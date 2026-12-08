@@ -274,5 +274,51 @@
         ]
       }
     ]
+  },
+  {
+    "componentId": "shot.open",
+    "version": "1.0.0",
+    "runs": [
+      {
+        "theme": "dark-grid",
+        "subject": "s1",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
+        "theme": "light-editorial",
+        "subject": "s1",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
+        "theme": "light-editorial",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
+        ]
+      }
+    ]
   }
 ]

@@ -14,6 +14,8 @@ const SUBJECTS = [
   { key: 'd', project: 'contract-d', component: 'hud.status', slots2: { label: 'alt' } },
   { key: 'e', project: 'contract-e', component: 'effect.pulse', slots2: {} },
   { key: 'f', project: 'contract-f', component: 'segment.intro', slots2: { title: 'alt' } },
+  // 真实全链路（valid-mp4 / valid-open / fx-cut-missing）实际用的就是这个组件，必须纳入契约覆盖
+  { key: 'g', project: 'contract-g', component: 'shot.open', slots2: { label: 'g2' } },
 ]
 const VARIANTS = ['s1', 's2']
 
@@ -59,6 +61,9 @@ for (const theme of THEMES) {
         assert.ok(g20.length > 0, 'G20 must run')
         assert.ok(!g20.some((v) => v.status === 'block'), 'G20 must not block: ' + JSON.stringify(g20))
         assert.ok(g20.some((v) => v.status === 'pass'), 'G20 solid must pass under ' + theme + ': ' + JSON.stringify(g20))
+        // 主题纪律也必须在两套主题下成立：写死字面量的组件在 light-editorial 下会被 G29 拦住
+        const g29 = payload.verdicts.filter((v) => v.gateId === 'G29')
+        assert.ok(!g29.some((v) => v.status === 'block'), 'G29 must not block under ' + theme + ': ' + JSON.stringify(g29))
         runs.push({ component: s.component, theme, subject, passed: true, verdicts: [...g3, ...g20].map((v) => v.ruleId + '=' + v.status) })
       })
     }
@@ -78,7 +83,7 @@ test('CT-THEME-01 同一素材在两套主题下出帧像素不同（换主题�
 })
 
 test('CT-MANIFEST-02 写出跨主题契约报告（6 组件 × 2 主题 × 2 题材）并落到 registry/contract-tests.json', () => {
-  assert.equal(runs.length, 24, 'expect 6 components x 2 themes x 2 subjects')
+  assert.equal(runs.length, 28, 'expect 7 components x 2 themes x 2 subjects')
   const byComponent = new Map<string, Run[]>()
   for (const r of runs) {
     const list = byComponent.get(r.component) ?? []
@@ -89,7 +94,7 @@ test('CT-MANIFEST-02 写出跨主题契约报告（6 组件 × 2 主题 × 2 题
     componentId, version: '1.0.0',
     runs: list.map((r) => ({ theme: r.theme, subject: r.subject, passed: r.passed, verdicts: r.verdicts })),
   }))
-  assert.equal(report.length, 6)
+  assert.equal(report.length, 7)
   for (const r of report) {
     assert.equal(new Set(r.runs.map((x) => x.theme)).size, 2, r.componentId + ' 应覆盖两套主题')
     assert.equal(new Set(r.runs.map((x) => x.subject)).size, 2, r.componentId + ' 应覆盖两种题材')

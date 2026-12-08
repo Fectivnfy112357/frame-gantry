@@ -1,12 +1,30 @@
 #!/usr/bin/env node
 // 门禁自测框架（§4.6）：只走 CLI 全链路，不直接调门禁函数。
 // 期望矩阵是数据（fixtures/faults/<name>/expectations.json），缺格即失败。
-import { readFileSync, existsSync, readdirSync, statSync, rmSync } from 'node:fs'
+import { readFileSync, existsSync, readdirSync, statSync, rmSync, mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { spawnSync } from 'node:child_process'
 
 const root = resolve(new URL('..', import.meta.url).pathname)
 const cli = join(root, 'packages/cli/src/index.ts')
+
+// 与 tests/helpers/render-lock.ts 同一把跨进程锁：自测若与其它渲染并发（例如刚跑完 test:gates
+// 还有 Chrome 子进程在收尾），会争用同一批资源导致偶发失败。串行化换取确定性。
+const lockDir = join(root, 'out', '.render-lock')
+function sleepSync(ms) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms) }
+function withRenderLock(fn) {
+  mkdirSync(join(root, 'out'), { recursive: true })
+  const deadline = Date.now() + 20 * 60 * 1000
+  for (;;) {
+    try { mkdirSync(lockDir, { recursive: false }); break } catch (err) {
+      if (err.code !== 'EEXIST') throw err
+      try { if (statSync(lockDir).mtimeMs < Date.now() - 20 * 60 * 1000) { rmSync(lockDir, { recursive: true, force: true }); continue } } catch { /* 刚释放 */ }
+      if (Date.now() > deadline) throw new Error('E_RENDER_LOCK_TIMEOUT')
+      sleepSync(200)
+    }
+  }
+  try { return fn() } finally { rmSync(lockDir, { recursive: true, force: true }) }
+}
 
 function parseArgs(argv) {
   const out = { fixture: null, all: false, expect: [], expectPass: [], expectStatus: [], force: null, reason: null, stallGap: null, stubLint: false, inject: [], json: false, noSelfCompare: false }
@@ -30,7 +48,7 @@ function parseArgs(argv) {
 
 function runCli(args) {
   const t0 = Date.now()
-  const res = spawnSync(process.execPath, ['--experimental-strip-types', cli, ...args], { cwd: root, encoding: 'utf8', timeout: 600000, env: { ...process.env, NODE_ENV: 'test' } })
+  const res = withRenderLock(() => spawnSync(process.execPath, ['--experimental-strip-types', cli, ...args], { cwd: root, encoding: 'utf8', timeout: 600000, env: { ...process.env, NODE_ENV: 'test' } }))
   const durationMs = Date.now() - t0
   let json = null
   const line = (res.stdout || '').trim().split('\n').find((l) => l.startsWith('{'))
