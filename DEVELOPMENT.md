@@ -328,7 +328,9 @@ export interface RenderBackend {
 
 **层级禁入由谁承担（2026-12-08 更正）**：原文档说由 ESLint `no-restricted-imports` 承担；实现里由 `dependency-cruiser`（`.dependency-cruiser.cjs`，118 条规则中的 9 条 forbidden）承担，**刻意不重复配置**，否则两套判据会漂移。仓库当前没有 `.eslintrc.cjs`。
 
-**工具链（独立工作树，尚未合入 main）**：工具链任务正在加 `typecheck` / `lint` / `format` / `format:check` / `verify` 五个脚本与 ESLint 10 flat config、Prettier 3.10；合入前 main 上不存在这些脚本与配置文件，本表以合入后的状态为准（合入后需回填本节）。
+**工具链（2026-12-08 已合入 main，以下为落地现状）**：`package.json` 实际提供 6 个命令 —— `typecheck`（`tsc -p tsconfig.json --noEmit`）、`lint`（`eslint .`）、`lint:fix`（`eslint . --fix`）、`format`（`prettier --write "**/*.{ts,mts,cts,js,mjs,cjs}"`）、`format:check`（同一 glob 的 `--check`）、`verify`（`typecheck → lint → format:check → depcruise → spec:sync → md:lint` 串联，不含测试）。
+配置文件与固定项：`eslint.config.js`（ESLint 10 flat config + `typescript-eslint` 8 `recommended`，不是 `.eslintrc.cjs`）、`.prettierrc.json`（`semi:false` / `singleQuote` / `printWidth:120` / `trailingComma:"none"` / `objectWrap:"preserve"`）、`.prettierignore`（锚定根目录排除 `/fixtures/`、`/registry/`、`/out/`、`*.md`、`package-lock.json`；未锚定的同名目录会误伤 `packages/registry/**`，2026-12-08 已修）、`.editorconfig`、`.gitattributes`、`.nvmrc`（26.8.1）；`package.json` 增 `engines.node >= 22.18.0` 与 `packageManager: npm@12.2.2`，devDependencies 增 `prettier` / `eslint` / `@eslint/js` / `typescript-eslint` / `globals`。
+两条落地取舍：① 层级禁入仍只由 depcruise 承担，ESLint 不配 `no-restricted-imports`（见上一节）；② `format` 单次调用即可让已收敛仓库通过 `format:check`，但 Prettier 对「返回对象类型的函数签名」一类构造首轮输出不幂等，首次把这类新文件纳入时可能需要再跑一次。
 
 **`tsconfig.json` 的 include 有一处空操作**：`"tools/**/*.mjs"` 在 `allowJs` 未开启（=false）时不会被编译，属代码侧小瑕疵，本轮只记录不改。
 
