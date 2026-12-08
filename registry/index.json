@@ -1,6 +1,6 @@
 {
   "indexVersion": "1.0.0",
-  "generatedAt": "2026-12-07T23:41:53.896Z",
+  "generatedAt": "2026-12-08T03:00:22.334Z",
   "entries": [
     {
       "id": "dataviz.bar-series",
@@ -17,6 +17,9 @@
         "redistributable": true,
         "kinds": [
           "MIT"
+        ],
+        "sources": [
+          "self"
         ]
       }
     },
@@ -34,6 +37,9 @@
         "redistributable": true,
         "kinds": [
           "MIT"
+        ],
+        "sources": [
+          "self"
         ]
       }
     },
@@ -52,6 +58,9 @@
         "redistributable": true,
         "kinds": [
           "MIT"
+        ],
+        "sources": [
+          "self"
         ]
       }
     },
@@ -69,6 +78,9 @@
         "redistributable": true,
         "kinds": [
           "MIT"
+        ],
+        "sources": [
+          "self"
         ]
       }
     },
@@ -87,6 +99,9 @@
         "redistributable": true,
         "kinds": [
           "MIT"
+        ],
+        "sources": [
+          "self"
         ]
       }
     },
@@ -105,6 +120,9 @@
         "redistributable": true,
         "kinds": [
           "MIT"
+        ],
+        "sources": [
+          "self"
         ]
       }
     },
@@ -123,6 +141,9 @@
         "redistributable": true,
         "kinds": [
           "MIT"
+        ],
+        "sources": [
+          "self"
         ]
       }
     },
@@ -141,6 +162,9 @@
         "redistributable": true,
         "kinds": [
           "MIT"
+        ],
+        "sources": [
+          "self"
         ]
       }
     },
@@ -159,6 +183,9 @@
         "redistributable": true,
         "kinds": [
           "MIT"
+        ],
+        "sources": [
+          "self"
         ]
       }
     },
@@ -177,6 +204,9 @@
         "redistributable": true,
         "kinds": [
           "MIT"
+        ],
+        "sources": [
+          "self"
         ]
       }
     }

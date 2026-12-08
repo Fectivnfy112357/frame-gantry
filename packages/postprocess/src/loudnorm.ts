@@ -12,6 +12,15 @@ export interface LoudnormMeasurement {
   inputThresh: number
 }
 
+/**
+ * AAC 编码会把真峰值再抬约 +1.7 dB（实测）。要让**最终 MP4** 满足 ≤ target.truePeakDbtp（交付口径 -1.0），
+ * 编码前必须先把峰值压到 target - 2.0 dB（即 -3.0 dBTP），留出编码余量与浮点误差。
+ */
+export const AAC_ENCODE_HEADROOM_DB = 2.0
+
+/** alimiter 的 level 默认 true（会把输出自动抬到接近 0 dBTP），必须显式关掉；这里集中成常量供单测核对。 */
+export const ALIMITER_ARGS = ':level=false'
+
 /** 第一遍：只测。必须解析 loudnorm 的 JSON，而不是用 input/output 估计值当结果（§3.8）。 */
 export async function measurePass(input: string, target: AudioTarget): Promise<LoudnormMeasurement> {
   const args = [
@@ -43,10 +52,13 @@ export async function measurePass(input: string, target: AudioTarget): Promise<L
 export async function normalizeAudio(input: string, output: string, target: AudioTarget): Promise<void> {
   if (target.lufs === null && target.truePeakDbtp === null) throw new Error('E_NO_AUDIO_TARGET: loudnorm 需要显式目标')
   const m = await measurePass(input, target)
-  const limit = Math.pow(10, (target.truePeakDbtp ?? -1) / 20)
+  // 编码前目标：最终目标 - AAC 抬升余量。loudnorm 的 TP 与 alimiter 的 limit 用同一个值，
+  // 避免 loudnorm 冲到 -1 之后被 limiter 再压到 -3（那会把 LUFS 一起拉低、产生二次失真）。
+  const preEncodeTp = (target.truePeakDbtp ?? -1) - AAC_ENCODE_HEADROOM_DB
+  const limit = Math.pow(10, preEncodeTp / 20)
   // 两个 filter 必须用逗号链接；冒号只在同一个 filter 的选项之间
   const loudnorm = [
-    'loudnorm=I=' + String(target.lufs ?? -16) + ':TP=' + String(target.truePeakDbtp ?? -1) + ':LRA=11',
+    'loudnorm=I=' + String(target.lufs ?? -16) + ':TP=' + String(preEncodeTp) + ':LRA=11',
     'measured_I=' +
       m.inputI +
       ':measured_TP=' +
@@ -57,6 +69,6 @@ export async function normalizeAudio(input: string, output: string, target: Audi
       m.inputThresh,
     'linear=true'
   ].join(':')
-  const filter = loudnorm + ',alimiter=limit=' + limit.toFixed(4) + ':level=false'
+  const filter = loudnorm + ',alimiter=limit=' + limit.toFixed(4) + ALIMITER_ARGS
   await mustRun('ffmpeg', ['-hide_banner', '-nostats', '-y', '-i', input, '-af', filter, '-ar', '48000', output])
 }

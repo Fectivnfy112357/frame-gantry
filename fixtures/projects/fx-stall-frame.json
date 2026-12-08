@@ -1,0 +1,23 @@
+{
+  "id": "fx-stall-frame",
+  "fps": 24,
+  "width": 320,
+  "height": 240,
+  "durationFrames": 8,
+  "seed": 7,
+  "theme": {
+    "base": "dark-grid"
+  },
+  "timeline": [
+    {
+      "id": "main",
+      "component": {
+        "id": "shot.stallframe",
+        "version": "1.0.0"
+      },
+      "startFrame": 0,
+      "durationFrames": 8,
+      "slots": {}
+    }
+  ]
+}

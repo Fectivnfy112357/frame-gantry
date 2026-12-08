@@ -36,7 +36,7 @@ export function indexEntryFor(m: ComponentManifest): RegistryIndexEntry {
     manifestDigest: manifestDigest(m),
     tokenSummary: [...m.themeTokens.consumes],
     assetBytes: m.assets.reduce((n, a) => n + a.bytes, 0),
-    licenseSummary: { redistributable: m.license.redistributable, kinds: [m.license.license] },
+    licenseSummary: { redistributable: m.license.redistributable, kinds: [m.license.license], sources: [m.license.source] },
   }
 }
 

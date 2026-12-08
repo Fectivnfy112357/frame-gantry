@@ -26,7 +26,8 @@ test('buildRegistryIndex：条目按 id 升序，摘要取自 manifest', () => {
   assert.equal(e.manifestDigest, manifestDigest(open))
   assert.deepEqual(e.tokenSummary, ['color.surface', 'color.text'])
   assert.equal(e.assetBytes, 0)
-  assert.deepEqual(e.licenseSummary, { redistributable: true, kinds: ['MIT'] })
+  // G26（许可准入）退役后，许可字段仍由索引摘要消费：source/license/redistributable 三项都在
+  assert.deepEqual(e.licenseSummary, { redistributable: true, kinds: ['MIT'], sources: ['self'] })
 })
 
 test('checkIndexSync：与磁盘一致 → 0 条', () => {

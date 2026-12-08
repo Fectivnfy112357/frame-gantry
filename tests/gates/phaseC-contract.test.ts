@@ -90,9 +90,11 @@ for (const theme of THEMES) {
         )
         // 主题纪律也必须在两套主题下成立：写死字面量的组件在 light-editorial 下会被 G29 拦住
         const g29 = payload.verdicts.filter((v) => v.gateId === 'G29')
+        // 必须真的拿到 G29 裁决，且不得是 block 或 needs-evidence：只排除 block 会被「无裁决」空过。
+        assert.ok(g29.length > 0, 'G29 must produce a verdict under ' + theme)
         assert.ok(
-          !g29.some((v) => v.status === 'block'),
-          'G29 must not block under ' + theme + ': ' + JSON.stringify(g29)
+          !g29.some((v) => v.status === 'block' || v.status === 'needs-evidence'),
+          'G29 must be pass under ' + theme + ': ' + JSON.stringify(g29)
         )
         runs.push({
           component: s.component,
@@ -126,7 +128,7 @@ test('CT-THEME-01 同一素材在两套主题下出帧像素不同（换主题�
   }
 })
 
-test('CT-MANIFEST-02 写出跨主题契约报告（6 组件 × 2 主题 × 2 题材）并落到 registry/contract-tests.json', () => {
+test('CT-MANIFEST-02 写出跨主题契约报告（7 组件 × 2 主题 × 2 题材）并落到 registry/contract-tests.json', () => {
   assert.equal(runs.length, 28, 'expect 7 components x 2 themes x 2 subjects')
   const byComponent = new Map<string, Run[]>()
   for (const r of runs) {

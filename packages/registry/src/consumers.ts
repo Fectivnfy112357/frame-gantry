@@ -35,9 +35,10 @@ export const MANIFEST_CONSUMERS: ReadonlyArray<ConsumerEntry> = [
   { field: 'assets[].sha256', consumers: ['G5/ASSET-DIGEST'] },
   { field: 'assets[].bytes', consumers: ['G5/ASSET-BYTES', 'G25/PUB-INDEX'] },
   { field: 'assets[].required', consumers: ['G5/ASSET-REQUIRED'] },
-  { field: 'license.source', consumers: ['G26/PUB-LICENSE-SOURCE'] },
-  { field: 'license.license', consumers: ['G26/PUB-LICENSE-KIND', 'G25/PUB-INDEX'] },
-  { field: 'license.redistributable', consumers: ['G26/PUB-LICENSE-DISTRIBUTABLE', 'G25/PUB-INDEX'] },
+  // G26（许可准入）已于 2026-12-08 退役：许可字段不再由门禁判，但仍是索引摘要的输入。
+  { field: 'license.source', consumers: ['G25/PUB-INDEX(licenseSummary.sources)'] },
+  { field: 'license.license', consumers: ['G25/PUB-INDEX(licenseSummary.kinds)'] },
+  { field: 'license.redistributable', consumers: ['G25/PUB-INDEX(licenseSummary.distributable)'] },
   { field: 'timing', consumers: ['G4/TIMING', 'G14/FRM'] },
   { field: 'timing.durationFrames', consumers: ['G4/TIMING', 'G14/FRM'] },
   { field: 'timing.cutPointsDeclared[]', consumers: ['G19/CUT'] },

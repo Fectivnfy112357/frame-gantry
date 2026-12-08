@@ -10,7 +10,11 @@ export interface RegistryIndexEntry {
   /** consumes 的有序列表：索引层不读全 manifest 也能判主题覆盖 */
   tokenSummary: string[]
   assetBytes: number
-  licenseSummary: { redistributable: boolean; kinds: string[] }
+  licenseSummary: {
+    redistributable: boolean
+    kinds: string[]
+    /** §4.3 G25⑤：许可出处（G26 退役后由索引消费） */ sources: string[]
+  }
 }
 
 export interface RegistryIndex {

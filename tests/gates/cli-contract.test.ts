@@ -34,14 +34,13 @@ test('UT-CLI-02 退出码按 §3.1 表映射', () => {
     10,
     '存在 needs-evidence → G31 阻断 → 10'
   )
-  // 契约覆盖 shot.open 之后 G25 对 valid-open 已全绿（无 CONTRACT-MISSING、无 FRAMEWORK-TOUCHED）：
-  // 剩下的阻断来自 PUB 段三道具名未实现的门（G26/G28/G30）与入口相关的 G17/G21，G31 因此仍 block → 10。
+  // 阻断来源有两类：① 入口相关的 G17/G21 与 PUB 段未实现门（G28/G30）；② 工作树相对基线改过 packages/** 时的 G25⑥。
+  // 两类都未被 force 时 → 10；只 force G31 不够（它不能绕过别的门的 block，故这里同时 force G25）。
   assert.equal(
     runCli(['full', '--project', 'fixtures/projects/valid-open.json', '--out', 'out/cli/f2-blocked', '--json']).code,
     10,
-    '仍有未实现门 → G31 阻断 → 10'
+    '仍有未实现门/框架 diff → G31 阻断 → 10'
   )
-  // 只有把这些门用 --force 留痕放行，才落到 12（产物存在但不可标合格）。
   assert.equal(
     runCli([
       'full',
@@ -50,34 +49,17 @@ test('UT-CLI-02 退出码按 §3.1 表映射', () => {
       '--out',
       'out/cli/f2-forced',
       '--force',
+      'G25',
+      '--reason',
+      'CLI contract: framework change recorded',
+      '--force',
       'G31',
       '--reason',
       'CLI contract: recorded delivery',
       '--json'
     ]).code,
     12,
-    '留痕放行后 → 12（不可标合格）'
-  )
-  // 对已经全绿的门再 force 一次不改变结论（仍 12），用于证明 force 不会把 12 变 10。
-  assert.equal(
-    runCli([
-      'full',
-      '--project',
-      'fixtures/projects/valid-open.json',
-      '--out',
-      'out/cli/f2-forced2',
-      '--force',
-      'G25',
-      '--reason',
-      'harmless',
-      '--force',
-      'G31',
-      '--reason',
-      'recorded',
-      '--json'
-    ]).code,
-    12,
-    'force 一个全绿的门仍是 12'
+    '阻断门也留痕放行后 → 12（不可标合格）'
   )
   // Phase B 起 mp4 已支持；仍属 F3 的是「不支持的渲染后端」
   assert.equal(

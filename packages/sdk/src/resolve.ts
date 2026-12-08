@@ -42,7 +42,6 @@ export const ALL_GATES: GateId[] = [
   'G21',
   'G23',
   'G25',
-  'G26',
   'G27',
   'G28',
   'G29',
