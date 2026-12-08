@@ -60,6 +60,8 @@ export interface RunOptions {
   candidateVersion?: string
   /** 测试/复现用：探针阶段显式关闭 WebGL（GT-G11-07 的复现通道） */
   probeNoWebgl?: boolean
+  /** 测试/复现用：探针阶段只保留 WebGL1（GT-G11-07b 的复现通道） */
+  probeWebgl1Only?: boolean
 }
 
 export interface RunOutcome {
@@ -225,7 +227,9 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
         indexHtml: c.artifact.entry,
         readinessTimeoutMs: c.project.thresholds.readinessTimeoutMs,
         families: (theme?.fonts ?? []).map((f) => f.family),
-        ...(opts.probeNoWebgl ? { disableWebgl: true } : {})
+        requiresThree: c.plan.envRequirement.requiresThree,
+        ...(opts.probeNoWebgl ? { disableWebgl: true } : {}),
+        ...(opts.probeWebgl1Only ? { disableWebgl2: true } : {})
       })
     } catch {
       probe = undefined

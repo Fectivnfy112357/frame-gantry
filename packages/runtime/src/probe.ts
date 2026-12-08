@@ -10,6 +10,14 @@ export interface ProbeOptions {
   browserPath?: string
   /** 测试/复现用：显式关闭 WebGL，用来证明 G11b 的 ENV-WEBGL-FAIL 真的会拦（GT-G11-07） */
   disableWebgl?: boolean
+  /**
+   * 工程是否含 three 组件。true 时 webglContextCreated 只认 **WebGL2**：
+   * three 0.187 不回落 WebGL1（实测 --disable-webgl2 下 WebGLRenderer 直接抛
+   * "Error creating WebGL context"，同页 renderCounts 为空），只认到 WebGL1 的读数会是假阳性。
+   */
+  requiresThree?: boolean
+  /** 测试/复现用：只保留 WebGL1（--disable-webgl2），用来证明上述收紧真的生效（GT-G11-07b） */
+  disableWebgl2?: boolean
 }
 
 /**
@@ -31,7 +39,8 @@ export async function probePage(opts: ProbeOptions): Promise<ProbeReport> {
       DISABLE_GPU_COMPOSITING,
       '--no-sandbox',
       '--disable-dev-shm-usage',
-      ...(opts.disableWebgl ? ['--disable-webgl', '--disable-webgl2', '--disable-3d-apis'] : [])
+      ...(opts.disableWebgl ? ['--disable-webgl', '--disable-webgl2', '--disable-3d-apis'] : []),
+      ...(opts.disableWebgl2 ? ['--disable-webgl2'] : [])
     ]
   })
   try {
@@ -39,7 +48,7 @@ export async function probePage(opts: ProbeOptions): Promise<ProbeReport> {
     const url = 'file://' + opts.indexHtml
     await page.goto(url, { waitUntil: 'domcontentloaded', timeout: opts.readinessTimeoutMs }).catch(() => undefined)
     const result = await page.evaluate(
-      async (families: string[], timeoutMs: number) => {
+      async (families: string[], timeoutMs: number, needWebgl2: boolean) => {
         const out: Record<string, unknown> = {
           webglContextCreated: false,
           readyResolved: false,
@@ -50,12 +59,13 @@ export async function probePage(opts: ProbeOptions): Promise<ProbeReport> {
           pending: []
         }
         try {
-          const canvas = document.createElement('canvas')
-          // three 0.187 用 WebGL2；同时接受 WebGL1 是因为 per-frame 渲染链在这两种上下文下都能出帧，
-          // 「只有 WebGL1 时 three 会失败」由真实渲染链路（G12/G14）而不是探针来判。
-          const gl2 = canvas.getContext('webgl2')
-          const gl = gl2 || canvas.getContext('webgl') || canvas.getContext('experimental-webgl')
-          out.webglContextCreated = Boolean(gl)
+          // 一个 canvas 只能拿一种上下文，分开建。
+          const gl2 = document.createElement('canvas').getContext('webgl2')
+          const gl1 =
+            document.createElement('canvas').getContext('webgl') ||
+            document.createElement('canvas').getContext('experimental-webgl')
+          // requiresThree 的工程只认 WebGL2（three 0.187 不回落）；其余工程保持「任一 WebGL 上下文」口径。
+          out.webglContextCreated = needWebgl2 ? Boolean(gl2) : Boolean(gl2 || gl1)
         } catch {
           out.webglContextCreated = false
         }
@@ -113,7 +123,8 @@ export async function probePage(opts: ProbeOptions): Promise<ProbeReport> {
         return out
       },
       opts.families,
-      opts.readinessTimeoutMs
+      opts.readinessTimeoutMs,
+      opts.requiresThree === true
     )
 
     const r = result as {

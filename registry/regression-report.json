@@ -21,5 +21,30 @@
   ],
   "hostChains": [
     "3d"
-  ]
+  ],
+  "notes": "手写登记（没有生成脚本）：记录 2026-12-08 为引入 three@0.187.0 而做的四类回归。数值与哈希来自下方 commands 的真实运行，日志与产物在 logs 给出的路径（out/ 不入库，需按命令重新生成）。G27 只读 status/四项/newDependencies/hostChains，本字段不影响裁决。",
+  "evidence": {
+    "recordedBy": "manual",
+    "recordedAt": "2026-12-08",
+    "subject": "shot.orbit@1.0.0（three 通道）640x360 / 24fps / 240 帧",
+    "commands": [
+      "NODE_ENV=test node --experimental-strip-types packages/cli/src/index.ts full --project fixtures/projects/three-240.json --out out/phaseD/three-240 --repro self-compare --json",
+      "node -e \"createHash sha256 over out/phaseD/three-240/frames/*.png vs run-b/frames/*.png\"  # 差异 0/240，240 个哈希互不相等",
+      "node_modules/.bin/hyperframes render --format=png-sequence --fps=24 --workers=1 --output=/tmp/seek120 --composition=out/phaseD/three-240/index.html --strict --no-best-effort --experimental-fast-capture=false --no-browser-gpu --debug --start=5 --end=5.041666666666667",
+      "npm run test:gates   # validator 全套（G18/G19/G23）在真实帧上跑",
+      "npm run verify       # 规格核验：typecheck / lint / format:check / depcruise / spec:sync / md:lint"
+    ],
+    "logs": [
+      "out/phaseD/three-240/run-manifest.json  # S6 两遍 35227ms；S7 校验扫描 2417ms",
+      "out/phaseD/three-240/hyperframes.log    # 240 行 render-count 通道，最后一次为 draws=241 renders=241",
+      "out/phaseD/three-240/validation-report.json  # 单遍扫描 + 8 组规则结果（G18/G19/G23 的输入）",
+      "/tmp/seek120/frame_000001.png           # 与 out/phaseD/three-240/frames/frame_000121.png 逐位一致"
+    ],
+    "results": {
+      "sequentialRerender": "两遍各 240 帧，逐帧 SHA-256 差异 0/240；S6=35227ms（单遍 ≈17.6s）",
+      "seek": "单帧 seek 1.94s；输出 frame_000001.png 与顺序渲染 frame_000121.png 哈希相同（帧号 120）",
+      "spec": "spec:sync 四组字段集合相等（Project 仍 12 字段）；depcruise 0 违规；md:lint 0 mismatch",
+      "validator": "240 帧扫描：G18（死帧/黑场）、G19（切点）、G23（归因）均 pass"
+    }
+  }
 }

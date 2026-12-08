@@ -64,7 +64,8 @@ export const g11b: Gate = {
           objectId: 'webgl',
           field: 'webglContextCreated',
           current: 'false',
-          limit: 'true when a component requires WebGL',
+          limit:
+            'true when a component requires WebGL; WebGL2 specifically when the project requires three (no WebGL1 fallback)',
           remediation: 'enable SwiftShader (--no-browser-gpu) or remove the WebGL-dependent component',
           evidence: 'out/probe/report.json#/webglContextCreated',
           measuredBy: 'chrome@' + p.chromeVersion,

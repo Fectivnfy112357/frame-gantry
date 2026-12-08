@@ -33,6 +33,7 @@ export interface ParsedArgs {
   forced: Array<{ gateId: GateId; reason: string; operator: string }>
   skipProbe: boolean
   probeNoWebgl: boolean
+  probeWebgl1Only: boolean
   reproStrategy?: 'self-compare' | 'registered-baseline' | 'none'
   strictIsolation: boolean
   accessLogPath: string | null
@@ -73,6 +74,7 @@ export function parseArgs(argv: string[]): ParsedArgs {
     forced: [],
     skipProbe: false,
     probeNoWebgl: false,
+    probeWebgl1Only: false,
     strictIsolation: false,
     accessLogPath: null,
     contractTestsPath: null,
@@ -114,6 +116,7 @@ export function parseArgs(argv: string[]): ParsedArgs {
     else if (t === '--stub-lint-clean') a.lintStub = true
     else if (t === '--fake-clock') a.fakeClock = true
     else if (t === '--probe-no-webgl') a.probeNoWebgl = true
+    else if (t === '--probe-webgl1-only') a.probeWebgl1Only = true
     else if (t === '--inject') {
       const v = next()
       if (v) a.faults.push(v)
@@ -151,7 +154,8 @@ const TEST_ONLY_FLAGS = [
   '--inject',
   '--drop-flag',
   '--unsafe-test-flags',
-  '--probe-no-webgl'
+  '--probe-no-webgl',
+  '--probe-webgl1-only'
 ]
 
 /** §3.1：测试专用开关只在 NODE_ENV=test 或显式 --unsafe-test-flags 下生效，生产入口拒绝。 */
@@ -266,6 +270,7 @@ export async function main(argv: string[]): Promise<number> {
       skipProbe: args.skipProbe,
       ...(args.candidateVersion ? { candidateVersion: args.candidateVersion } : {}),
       ...(args.probeNoWebgl ? { probeNoWebgl: true } : {}),
+      ...(args.probeWebgl1Only ? { probeWebgl1Only: true } : {}),
       ...(args.format ? { format: args.format } : {})
     })
 
