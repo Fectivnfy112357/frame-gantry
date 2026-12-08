@@ -9,10 +9,10 @@ export default {
   },
   drawAt(ctx) {
     if (ctx.frameIndex === 1) {
-      var acc = 0
+      let acc = 0
       // 上界必须远高于 stall-gap（3000ms）：1.2e10 实测约 2.5–3.9s，正好压在阈值边缘会抖；
       // watchdog 到 3s 就会杀掉进程，所以循环再长也不额外花时间。
-      for (var i = 0; i < 60000000000; i++) {
+      for (let i = 0; i < 60000000000; i++) {
         acc = (acc + i) | 0
       }
       if (acc === 12345) console.warn('unreachable')
