@@ -19,17 +19,16 @@
         "G14": "pass"
       },
       "knownGaps": {
-        "G24": "access.log 在宿主 0.10.17 下从不产生，因此 G24 恒 needs-evidence（与 SIL-06-b 的构造不可区分），登记为文档/环境缺口"
+        "G24": "2026-12-08 裁决：运行期请求白名单取消（客户端可加载任意外网素材），G24 退出交付链路，不再产生裁决；此格保留 id 与记录"
       }
     },
     {
       "id": "SIL-06-b",
       "reuse": "SIL-06-a",
-      "expectStatus": {
-        "G24": "needs-evidence"
-      },
-      "docExpected": {
-        "G24": "needs-evidence"
+      "docExpected": {},
+      "expectStatus": {},
+      "knownGaps": {
+        "G24": "2026-12-08 裁决：运行期请求白名单取消（客户端可加载任意外网素材），G24 退出交付链路，不再产生裁决；此格保留 id 与记录"
       }
     },
     {

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { readFileSync, existsSync, readdirSync } from 'node:fs'
+import { readFileSync, existsSync, readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 
 const root = new URL('../../', import.meta.url).pathname
@@ -9,9 +9,11 @@ const outDir = 'out/e2e/sample-240'
 
 /**
  * E2E-01：§5.3 完成判据②「240 帧 DOM 样片 render 成功且 G14 通过」。
- * 真 Chrome + 真 hyperframes，逐帧比对（G22）也一起断言。
+ * 真 Chrome + 真 hyperframes。
+ * 〔2026-12-08 裁决〕复现性逐位比对不再是交付判据：默认只渲一次，G22 退出链路。
  */
-test('E2E-01 240 帧样片：G14 帧数/尺寸 pass、G22 自比对 pass', () => {
+test('E2E-01 240 帧样片：G14 帧数/尺寸 pass（复现比对默认关闭，只渲一次）', () => {
+  rmSync(join(root, outDir), { recursive: true, force: true })
   const res = spawnSync(process.execPath, ['--experimental-strip-types', 'packages/cli/src/index.ts', 'full', '--project', 'fixtures/projects/sample-240.json', '--out', outDir, '--json'], {
     cwd: root, encoding: 'utf8', timeout: 600000, env: { ...process.env, NODE_ENV: 'test' },
   })
@@ -21,7 +23,8 @@ test('E2E-01 240 帧样片：G14 帧数/尺寸 pass、G22 自比对 pass', () =>
   const byGate = (g: string) => payload.verdicts.filter((v: { gateId: string }) => v.gateId === g).map((v: { status: string }) => v.status)
   assert.equal(payload.frames, 240, '必须真的出 240 帧')
   assert.ok(byGate('G14').includes('pass'), JSON.stringify(byGate('G14')))
-  assert.ok(byGate('G22').includes('pass'), JSON.stringify(byGate('G22')))
+  assert.equal(byGate('G22').length, 0, 'G22 已退出交付链路，不应产生裁决')
+  assert.equal(existsSync(join(root, outDir, 'run-b')), false, '默认不再渲染第二遍（复现比对成本翻倍已取消）')
   const frames = join(root, outDir, 'frames')
   assert.equal(readdirSync(frames).filter((f) => f.startsWith('frame_')).length, 240)
   const fp = join(root, outDir, 'fingerprint.json')

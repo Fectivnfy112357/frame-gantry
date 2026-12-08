@@ -95,10 +95,6 @@ export const g31: Gate = {
       out.push(makeVerdict({ gateId: 'G31', ruleId: 'G31/DELIVER-ENTRY-RENDER', status: 'block', objectKind: 'project', objectId: ctx.plan.compositionId, field: 'fingerprint.entry', current: 'render', limit: 'full (A/B/C/M/P/PUB all executed)', remediation: 're-run with the full entry so P and PUB stages execute before delivering', evidence: 'fingerprint.json#/entry', stage: 'PUB', inputTrust: ['B'] }))
     }
 
-    if (ctx.plan.reproStrategy === 'none') {
-      out.push(makeVerdict({ gateId: 'G31', ruleId: 'G31/DELIVER-NO-REPRO', status: 'block', objectKind: 'project', objectId: ctx.plan.compositionId, field: 'plan.reproStrategy', current: 'none', limit: 'self-compare or registered-baseline', remediation: 'enable reproducibility comparison before delivering', evidence: 'plan.json#/reproStrategy', stage: 'PUB', inputTrust: ['B'] }))
-    }
-
     if (out.length === 0) out.push(makeVerdict({ gateId: 'G31', ruleId: 'G31/DELIVER-OK', status: 'pass', objectKind: 'project', objectId: ctx.plan.compositionId, field: 'fingerprint', current: 'no non-pass verdicts, no skipped gates, no invalid waivers', limit: 'traceable delivery', evidence: 'run-manifest.json', stage: 'PUB', inputTrust: ['S', 'B'] }))
     return out
   },

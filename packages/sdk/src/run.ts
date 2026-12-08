@@ -237,7 +237,7 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
       argv: realArgv,
       ...(opts.stallGapMs !== undefined ? { stallGapMs: opts.stallGapMs } : {}),
       ...(opts.totalTimeoutMs !== undefined ? { totalTimeoutMs: opts.totalTimeoutMs } : {}),
-      ...(opts.selfCompare !== undefined ? { selfCompare: opts.selfCompare } : {}),
+      ...(opts.registerBaseline ? { selfCompare: opts.selfCompare ?? true } : (opts.selfCompare !== undefined ? { selfCompare: opts.selfCompare } : {})),
       ...(opts.faults ? { faults: opts.faults } : {}),
       ...(opts.accessLogPath ? { requestsLogPath: opts.accessLogPath } : {}),
     })

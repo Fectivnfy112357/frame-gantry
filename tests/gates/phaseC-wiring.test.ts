@@ -18,26 +18,15 @@ function cli(args: string[]) {
 const has = (p: { verdicts: Array<{ ruleId: string; status: string }> }, rule: string, status: string) =>
   p.verdicts.some((v) => v.ruleId === rule && v.status === status)
 
-test('GT-G24-05 真实 full + --access-log + --strict-isolation → G24/REQ-UNDECLARED block', () => {
-  const p = cli(['full', '--project', 'fixtures/projects/valid-open.json', '--out', 'out/gates/wiring/strict',
+test('G24-RETIRED 真实 full 接受 --access-log/--strict-isolation，但不再参与交付裁决', () => {
+  const withLog = cli(['full', '--project', 'fixtures/projects/valid-open.json', '--out', 'out/gates/wiring/flags',
     '--access-log', 'fixtures/gates/g24/live/undeclared.log', '--strict-isolation', '--json'])
-  assert.ok(has(p, 'G24/REQ-UNDECLARED', 'block'), JSON.stringify(p.verdicts.filter((v) => v.gateId === 'G24')))
-  assert.equal(p.exitCode, 10)
-})
-
-test('GR-G24-03 同一日志不开严格模式 → 只 warn，不阻断，也不再补 pass', () => {
-  const p = cli(['full', '--project', 'fixtures/projects/valid-open.json', '--out', 'out/gates/wiring/soft',
-    '--access-log', 'fixtures/gates/g24/live/undeclared.log', '--json'])
-  const g24 = p.verdicts.filter((v) => v.gateId === 'G24')
-  assert.ok(g24.some((v) => v.ruleId === 'G24/REQ-UNDECLARED' && v.status === 'warn'), JSON.stringify(g24))
-  assert.ok(!g24.some((v) => v.status === 'block'), JSON.stringify(g24))
-  assert.ok(!g24.some((v) => v.ruleId === 'G24/REQ-OK' && v.status === 'pass'), JSON.stringify(g24))
-})
-
-test('SIL-06-b 死锁保持：不提供访问日志 → needs-evidence（不得降级）', () => {
-  const p = cli(['full', '--project', 'fixtures/projects/valid-open.json', '--out', 'out/gates/wiring/nolog', '--json'])
-  assert.ok(has(p, 'G24/REQ-LOG-UNAVAILABLE', 'needs-evidence'), JSON.stringify(p.verdicts.filter((v) => v.gateId === 'G24')))
-  assert.equal(p.exitCode, 10)
+  const withoutLog = cli(['full', '--project', 'fixtures/projects/valid-open.json', '--out', 'out/gates/wiring/nolog', '--json'])
+  for (const p of [withLog, withoutLog]) {
+    assert.equal(p.verdicts.filter((v) => v.gateId === 'G24').length, 0, JSON.stringify(p.verdicts.filter((v) => v.gateId === 'G24')))
+  }
+  assert.equal(withLog.exitCode, withoutLog.exitCode, '访问日志与严格模式不得改变退出码')
+  assert.equal(withLog.exitCode, 10, '其余 PUB 段判据仍然拦交付')
 })
 
 test('GT-G29-RAW-MAP 真实 full：raw-calls.json 的 file 是真源码路径、line > 0', () => {

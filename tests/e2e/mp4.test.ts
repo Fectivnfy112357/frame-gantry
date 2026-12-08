@@ -23,7 +23,9 @@ test('E2E-02 mp4 全链路：媒体八项、响度复测、归因报告', () => 
   assert.ok(byGate('G17').includes('pass'), 'G17: ' + JSON.stringify(byGate('G17')))
   assert.ok(byGate('G21').includes('pass'), 'G21: ' + JSON.stringify(byGate('G21')))
   assert.ok(byGate('G23').includes('pass'), 'G23: ' + JSON.stringify(byGate('G23')))
-  // G24 死锁仍在（待裁决）：整体不可交付，但 P 段媒体门必须已经真的判过
+  // 不可交付来自 PUB 段（G25⑥ 框架 diff 阻断 + G26/G28/G30 未实现 + G31），
+  // 不再来自 G24（已按 2026-12-08 裁决退出交付链路）或 G22（复现比对取消）。
+  assert.equal(payload.verdicts.filter((v: { gateId: string }) => v.gateId === 'G24').length, 0)
   assert.equal(payload.exitCode, 10)
 
   const mp4 = join(root, outDir, 'out.mp4')

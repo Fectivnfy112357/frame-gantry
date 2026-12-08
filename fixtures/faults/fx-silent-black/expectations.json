@@ -11,7 +11,6 @@
       "expectPass": [
         "G14",
         "G19",
-        "G22",
         "G12"
       ],
       "docExpected": {
@@ -19,12 +18,12 @@
         "G20": "block",
         "G14": "pass",
         "G19": "pass",
-        "G22": "pass",
         "G12": "pass",
         "G17": "pass"
       },
       "knownGaps": {
-        "G17": "该夹具以 png-sequence 运行、不产媒体，G17 因此返回 not-implemented（G17 本身已实现，见 tests/unit/gates/g17-int.test.ts）"
+        "G17": "该夹具以 png-sequence 运行、不产媒体，G17 因此返回 not-implemented（G17 本身已实现，见 tests/unit/gates/g17-int.test.ts）",
+        "G22": "2026-12-08 裁决：复现性逐位比对取消，G22 退出交付链路，不再产生裁决；此格保留 id 与记录，不再断言门状态"
       }
     },
     {
@@ -40,11 +39,10 @@
     {
       "id": "SIL-01-c",
       "reuse": "SIL-01-a",
-      "expectPass": [
-        "G22"
-      ],
-      "docExpected": {
-        "G22": "pass"
+      "docExpected": {},
+      "expectPass": [],
+      "knownGaps": {
+        "G22": "2026-12-08 裁决：复现性逐位比对取消，G22 退出交付链路，不再产生裁决；此格保留 id 与记录，不再断言门状态"
       }
     },
     {

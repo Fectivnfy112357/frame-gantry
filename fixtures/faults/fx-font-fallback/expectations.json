@@ -8,14 +8,12 @@
         "G8": "block"
       },
       "expectPass": [
-        "G22",
         "G14",
         "G19",
         "G12"
       ],
       "docExpected": {
         "G8": "block",
-        "G22": "pass",
         "G14": "pass",
         "G19": "pass",
         "G12": "pass",
@@ -28,11 +26,10 @@
     {
       "id": "SIL-05-b",
       "reuse": "SIL-05-a",
-      "expectPass": [
-        "G22"
-      ],
-      "docExpected": {
-        "G22": "pass"
+      "expectPass": [],
+      "docExpected": {},
+      "knownGaps": {
+        "G22": "2026-12-08 裁决：复现性逐位比对取消，G22 退出交付链路，不再产生裁决；此格保留 id 与记录，不再断言门状态"
       }
     },
     {

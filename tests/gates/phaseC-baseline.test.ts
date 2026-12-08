@@ -27,13 +27,11 @@ test('CT-BASELINE-01 --register-baseline 在 C1 自比对下写出 baseline/<id>
   assert.equal(meta.frames, 4)
 })
 
-test('CT-BASELINE-02 --baseline 读回指纹：C1 且帧哈希一致 → G22/REP-OK pass', () => {
+test('CT-BASELINE-02 --baseline 读回指纹：不再产生 G22 裁决（复现比对已退出交付链路）', () => {
   const out = cli(['full', '--project', 'fixtures/projects/contract-a.json', '--out', 'out/gates/baseline/cmp', '--baseline', ID, '--json'])
+  assert.equal(out.code, 10, out.raw)
   const g22 = (out.payload?.verdicts ?? []).filter((v: any) => v.gateId === 'G22')
-  assert.ok(g22.length > 0, out.raw)
-  assert.ok(!g22.some((v: any) => v.ruleId === 'G22/REP-BASELINE-INVALID'), JSON.stringify(g22))
-  assert.ok(!g22.some((v: any) => v.ruleId === 'G22/REP-BASELINE-DIFF'), JSON.stringify(g22))
-  assert.ok(g22.some((v: any) => v.ruleId === 'G22/REP-OK' && v.status === 'pass'), JSON.stringify(g22))
+  assert.equal(g22.length, 0, 'G22 不再是交付判据: ' + JSON.stringify(g22))
 })
 
 test('CT-BASELINE-03 非 C1（关掉自比对）登记被拒：exit 11 且不写目录', () => {

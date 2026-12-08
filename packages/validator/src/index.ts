@@ -71,8 +71,10 @@ export function validateOutput(i: ValidateInput): ValidationReport {
     } else {
       rules.push({ ruleId: 'VAL-INT-001', status: 'incomplete', message: 'no media produced (png-sequence); integrity rules not executed' })
     }
+    // 2026-12-08 裁决：复现性逐位比对不再是交付判据。
+    // 未提供 rep 时不再记 incomplete（否则所有单跑产物的报告都会被判「需要阈值」）。
+    // 仍保留 ruleRep：显式提供两跑结果时照常比对并计数。
     if (i.rep) rules.push(...ruleRep(i.rep))
-    else rules.push({ ruleId: 'VAL-REP-001', status: 'incomplete', message: 'no second run or baseline to compare' })
     rules.push(...ruleAtt(rules))
   } catch (e) {
     rules.push(selfError(e))
