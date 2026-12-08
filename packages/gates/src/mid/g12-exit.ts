@@ -63,7 +63,7 @@ export const g12: Gate = {
             current: 'no --debug',
             limit: '--debug present (structured observation channel)',
             remediation: 'add --debug to REQUIRED_FLAGS; without it there is no structured observation',
-            evidence: 'runtime/src/argv.ts',
+            evidence: 'packages/runtime/src/argv.ts',
             stage: 'M',
             inputTrust: ['B']
           })

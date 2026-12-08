@@ -256,7 +256,7 @@ export const g29: Gate = {
           field: 'components/**',
           current: sources.length + ' files scanned, 0 unregistered literal hits, 0 ctx.raw calls',
           limit: 'library-wide theme discipline',
-          evidence: 'components/**',
+          evidence: 'components',
           stage: 'PUB',
           inputTrust: ['B', 'X']
         })

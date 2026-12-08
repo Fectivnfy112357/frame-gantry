@@ -1,0 +1,38 @@
+{
+  "contract": "project",
+  "version": "0.2.0",
+  "fields": [
+    "audio",
+    "durationFrames",
+    "encode",
+    "fps",
+    "height",
+    "id",
+    "renderMode",
+    "seed",
+    "theme",
+    "thresholds",
+    "timeline",
+    "width"
+  ],
+  "enums": {
+    "renderMode": [
+      "no-3d",
+      "standard"
+    ]
+  },
+  "types": {
+    "audio": "array<object>|undefined",
+    "durationFrames": "number",
+    "encode": "record|undefined",
+    "fps": "number",
+    "height": "number",
+    "id": "string",
+    "renderMode": "enum|undefined",
+    "seed": "number",
+    "theme": "object",
+    "thresholds": "record|undefined",
+    "timeline": "array<lazy>|undefined",
+    "width": "number"
+  }
+}

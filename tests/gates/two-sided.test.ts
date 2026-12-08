@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync, existsSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
-import { DEFAULT_THRESHOLDS, manifestKey } from '@render-sdk/schema'
+import { DEFAULT_THRESHOLDS, PLAN_VERSION, SDK_VERSION, manifestKey } from '@render-sdk/schema'
 import type { RenderPlan, GateVerdict, ComponentManifest } from '@render-sdk/schema'
 import type { GateContext } from '@render-sdk/gates'
 import { g02 } from '@render-sdk/gates/pre/g02-slot'
@@ -28,6 +28,7 @@ import { g23 } from '@render-sdk/gates/post/g23-attr'
 import { g3b } from '@render-sdk/gates/mid/g03b-guard'
 import { g25 } from '@render-sdk/gates/publish/g25-publish'
 import { g29 } from '@render-sdk/gates/publish/g29-theme-audit'
+import { g30 } from '@render-sdk/gates/publish/g30-version'
 import { g27 } from '@render-sdk/gates/publish/g27-deps'
 import { buildRegistryIndex } from '@render-sdk/registry'
 
@@ -737,6 +738,7 @@ test('UT-FIX-06 已实现门禁的两侧夹具齐全（缺一即失败）', () =
     'g25',
     'g27',
     'g29',
+    'g30',
     'g31'
   ]
   const missing: string[] = []
@@ -752,6 +754,57 @@ test('UT-FIX-06 已实现门禁的两侧夹具齐全（缺一即失败）', () =
 // ───────── 已退役的门（G22 复现比对 / G24 请求白名单）：实现与夹具保留，仅作历史能力 ─────────
 // 2026-12-08 裁决：二者退出交付链路（不参与任何交付裁决），下面这些用例只验证退役后的实现本身；
 // 真实 full 链路不再产生 G22/G24 裁决（见 tests/gates/phaseC-wiring.test.ts 的 G24-RETIRED）。
+
+// ────────────────────────── Phase E 新增门：G30 ──────────────────────────
+
+test('GR-G30-01 契约快照/版本号/文档三处一致 → pass（fixtures/gates/g30/must-pass）', () => {
+  const f = fx('g30/must-pass/ok.json')
+  const vs = g30.run(
+    base({ stage: 'PUB', plan: plan({ planVersion: f.planVersion, sdkVersion: f.sdkVersion }) })
+  ) as GateVerdict[]
+  assert.ok(clean(vs), JSON.stringify(vs))
+  assert.ok(vs.some((v) => v.ruleId === 'G30/PUB-OK'))
+})
+
+test('GT-G30-01 冻结快照里有当前代码已删掉的字段 → block（must-fail/contract-break）', () => {
+  const vs = g30.run(
+    base({
+      stage: 'PUB',
+      plan: plan({ planVersion: PLAN_VERSION, sdkVersion: SDK_VERSION }),
+      root: join(root, 'fixtures/gates/g30/must-fail/contract-break')
+    })
+  ) as GateVerdict[]
+  assert.ok(
+    vs.some((v) => v.ruleId === 'G30/PUB-VERSION-BREAK' && v.status === 'block'),
+    JSON.stringify(vs)
+  )
+})
+
+test('GT-G30-02 有版本线迁移但没有迁移说明 → block（must-fail/migration-gap）', () => {
+  const vs = g30.run(
+    base({
+      stage: 'PUB',
+      plan: plan({ planVersion: PLAN_VERSION, sdkVersion: SDK_VERSION }),
+      root: join(root, 'fixtures/gates/g30/must-fail/migration-gap')
+    })
+  ) as GateVerdict[]
+  assert.ok(
+    vs.some((v) => v.ruleId === 'G30/PUB-MIGRATION-MISSING' && v.status === 'block'),
+    JSON.stringify(vs)
+  )
+})
+
+test('GT-G30-02b plan 声明了旧 planVersion → block（must-fail/plan-version.json）', () => {
+  const f = fx('g30/must-fail/plan-version.json')
+  const vs = g30.run(
+    base({ stage: 'PUB', plan: plan({ planVersion: f.planVersion, sdkVersion: PLAN_VERSION }) })
+  ) as GateVerdict[]
+  assert.ok(
+    vs.some((v) => v.ruleId === 'G30/PUB-PLAN-UNSUPPORTED' && v.status === 'block'),
+    JSON.stringify(vs)
+  )
+})
+
 // ────────────────────────── Phase C 新增门：G25 / G29 ──────────────────────────
 
 const tokensFor = {

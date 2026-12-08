@@ -1,0 +1,70 @@
+{
+  "contract": "plan",
+  "version": "0.2.0",
+  "fields": [
+    "assets",
+    "colorMatrixLegacy",
+    "components",
+    "compositionHeight",
+    "compositionId",
+    "compositionWidth",
+    "cuts",
+    "durationFrames",
+    "encodeSpec",
+    "envDrift",
+    "envRequirement",
+    "expectedBlack",
+    "fps",
+    "frameAttribution",
+    "gates",
+    "outputHeight",
+    "outputWidth",
+    "planVersion",
+    "renderMode",
+    "reproStrategy",
+    "roundingLog",
+    "sdkVersion",
+    "seed",
+    "thresholds"
+  ],
+  "enums": {
+    "reproStrategy": [
+      "none",
+      "registered-baseline",
+      "self-compare"
+    ],
+    "cuts[].kind": [
+      "dissolve",
+      "hard"
+    ],
+    "renderMode": [
+      "no-3d",
+      "standard"
+    ]
+  },
+  "types": {
+    "assets": "array<object>",
+    "components": "array<object>",
+    "compositionHeight": "number",
+    "compositionId": "string",
+    "compositionWidth": "number",
+    "cuts": "array<object>",
+    "durationFrames": "number",
+    "encodeSpec": "record",
+    "envDrift": "boolean",
+    "envRequirement": "object",
+    "expectedBlack": "array<object>",
+    "fps": "number",
+    "frameAttribution": "object",
+    "gates": "array<string>",
+    "outputHeight": "number",
+    "outputWidth": "number",
+    "planVersion": "string",
+    "renderMode": "enum",
+    "reproStrategy": "enum",
+    "roundingLog": "array<object>",
+    "sdkVersion": "string",
+    "seed": "number",
+    "thresholds": "record"
+  }
+}

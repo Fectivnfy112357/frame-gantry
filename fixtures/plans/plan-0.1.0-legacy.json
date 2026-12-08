@@ -1,0 +1,30 @@
+{
+  "planVersion": "0.1.0",
+  "sdkVersion": "0.1.0",
+  "fps": 24,
+  "compositionId": "legacy-open",
+  "width": 320,
+  "height": 240,
+  "durationFrames": 24,
+  "seed": 7,
+  "components": [],
+  "cuts": [],
+  "expectedBlack": [],
+  "frameAttribution": {
+    "kind": "ranges",
+    "ranges": []
+  },
+  "thresholds": {},
+  "assets": [],
+  "envDrift": false,
+  "envRequirement": {
+    "requiresWebGL": false,
+    "requiresThree": false,
+    "requiresPixi": false,
+    "browserPathVar": "none"
+  },
+  "renderMode": "standard",
+  "roundingLog": [],
+  "gates": [],
+  "encodeSpec": {}
+}

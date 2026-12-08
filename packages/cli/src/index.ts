@@ -216,6 +216,18 @@ export async function main(argv: string[]): Promise<number> {
         alternatives: ['--backend chrome-swiftshader']
       })
     }
+    // §3.2：F2（needs-evidence）默认在交付路径降为 F1；--allow-unverified 是唯一的留痕出口，
+    // 落地形式就是一次 G31 的 forcedGate（status 变 unverified，G31(3) 会再验一遍）。
+    if (args.allowUnverified) {
+      if (args.noForce)
+        throw new UsageError('E_FORCE_DISABLED', '--allow-unverified cannot be combined with --no-force')
+      if (!args.forced.some((f) => f.gateId === 'G31'))
+        args.forced.push({
+          gateId: 'G31',
+          reason: '--allow-unverified (delivery recorded as unverified)',
+          operator: process.env.USER ?? 'local'
+        })
+    }
     if (args.registerBaseline && args.baselineId) {
       throw new UsageError('E_USAGE', '--register-baseline and --baseline are mutually exclusive')
     }
@@ -280,6 +292,7 @@ export async function main(argv: string[]): Promise<number> {
       frames: result.framesCount,
       status: result.fingerprint?.status ?? null,
       baseline: result.baselineRegistered ?? null,
+      delivery: result.deliveryPath ?? null,
       // 0 只用于交付合格；非交付入口即便全绿也是 12
       deliverable: result.exitCode === 0,
       verdicts: result.verdicts.map((v) => ({

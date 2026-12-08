@@ -27,7 +27,7 @@ export const g21: Gate = {
           current: 'no audio track',
           limit: 'an audio track to judge',
           remediation: 'add an audio track to the project or drop G21 from plan.gates for this entry',
-          evidence: 'plan.json#/encodeSpec/streamLayout',
+          evidence: 'plan.json',
           stage: 'P',
           inputTrust: ['D'],
           semantic: 'F2'

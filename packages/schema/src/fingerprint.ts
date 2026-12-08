@@ -80,6 +80,47 @@ export function fingerprintPlanDigest(plan: unknown): string {
   return digestOf(inputs)
 }
 
+/**
+ * UT-EV-01：fingerprint 的字段集合（只增）。这份常量与 packages/schema/contracts/fingerprint.json
+ * 的快照互为对照；真实运行的产物再在 tests/e2e/deliver.test.ts 里复核一次「快照 ⊆ 实际指纹」。
+ */
+export const FINGERPRINT_FIELDS = [
+  'projectDigest',
+  'planDigest',
+  'themeDigest',
+  'registryDigest',
+  'moduleDigest',
+  'assetDigest',
+  'sdkVersion',
+  'hostFramesVersion',
+  'ffmpegVersion',
+  'ffprobeVersion',
+  'machineId',
+  'fontDigest',
+  'chromeVersion',
+  'chromeFlagsBackend',
+  'rasterBackend',
+  'workers',
+  'fps',
+  'width',
+  'height',
+  'durationFrames',
+  'seed',
+  'renderMode',
+  'thresholds',
+  'baselineId',
+  'baselineSource',
+  'envDriftAllowed',
+  'captureModeActual',
+  'hostDerivedFlags',
+  'gatesExecuted',
+  'forcedGates',
+  'waivers',
+  'status',
+  'entry',
+  'skippedByBlock'
+] as const
+
 /** C1 参与比较的字段（§2.7 表）——顺序无关的集合必须逐元素比较。 */
 const COMPARE_FIELDS = [
   'projectDigest',

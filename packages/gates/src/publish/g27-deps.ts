@@ -1,4 +1,4 @@
-import { touchesLockfile } from '@render-sdk/schema'
+import { checkRegressionReportShape, touchesLockfile } from '@render-sdk/schema'
 import { makeVerdict } from '../index.ts'
 import type { Gate, GateContext } from '../index.ts'
 
@@ -78,6 +78,28 @@ export const g27: Gate = {
       ]
     }
     const out = []
+    // 形态先过：占位符模板 / 项里 status 不是 pass|fail 之类，一律不得当成报告继续读
+    const shape = checkRegressionReportShape(report)
+    if (!shape.ok) {
+      out.push(
+        makeVerdict({
+          gateId: 'G27',
+          ruleId: 'G27/PUB-REPORT-MALFORMED',
+          status: 'block',
+          objectKind: 'project',
+          objectId: ctx.plan.compositionId,
+          field: 'publish.regressionReport',
+          current: shape.issues.join('; '),
+          limit: 'status + four items with status pass|fail (see registry/regression-report.template.json)',
+          remediation: 'fill the template (registry/regression-report.template.json) with real results',
+          evidence: 'registry/regression-report.json',
+          stage: 'PUB',
+          inputTrust: ['X'],
+          semantic: 'F1'
+        })
+      )
+      return out
+    }
     if (report.status !== 'pass') {
       out.push(
         makeVerdict({
@@ -93,6 +115,26 @@ export const g27: Gate = {
           evidence: 'registry/regression-report.json#/status',
           stage: 'PUB',
           inputTrust: ['X']
+        })
+      )
+    }
+    const failedItems = REQUIRED_ITEMS.filter((k) => report[k]?.status === 'fail')
+    if (report.status === 'pass' && failedItems.length > 0) {
+      out.push(
+        makeVerdict({
+          gateId: 'G27',
+          ruleId: 'G27/PUB-REPORT-INCONSISTENT',
+          status: 'block',
+          objectKind: 'project',
+          objectId: ctx.plan.compositionId,
+          field: 'publish.regressionReport.status',
+          current: 'pass with failing items: ' + failedItems.join(','),
+          limit: 'status=pass requires all four items to pass',
+          remediation: 'set the report status to fail and fix the failing checks before bumping the lockfile',
+          evidence: 'registry/regression-report.json#/status',
+          stage: 'PUB',
+          inputTrust: ['X'],
+          semantic: 'F1'
         })
       )
     }

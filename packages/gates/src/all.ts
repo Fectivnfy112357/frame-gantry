@@ -26,6 +26,7 @@ import { g23 } from './post/g23-attr.ts'
 import { g25 } from './publish/g25-publish.ts'
 import { g27 } from './publish/g27-deps.ts'
 import { g29 } from './publish/g29-theme-audit.ts'
+import { g30 } from './publish/g30-version.ts'
 import { g28 } from './publish/g28-chrome.ts'
 import { g31 } from './publish/g31-deliver.ts'
 
@@ -64,6 +65,7 @@ export function registerAllGates(): void {
     g27,
     g28,
     g29,
+    g30,
     g31
   ]) {
     registerGate(g)

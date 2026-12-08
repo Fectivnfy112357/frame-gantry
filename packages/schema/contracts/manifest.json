@@ -1,0 +1,77 @@
+{
+  "contract": "manifest",
+  "version": "1.0.0",
+  "fields": [
+    "acceptance",
+    "assets",
+    "capabilities",
+    "children",
+    "drawContract",
+    "failureHints",
+    "granularity",
+    "id",
+    "inputs",
+    "license",
+    "manifestVersion",
+    "modality",
+    "randomness",
+    "themeTokens",
+    "timing",
+    "version"
+  ],
+  "enums": {
+    "granularity": [
+      "asset",
+      "atom",
+      "dataviz",
+      "effect",
+      "hud",
+      "layout",
+      "segment",
+      "shot"
+    ],
+    "modality": [
+      "dom",
+      "mixed",
+      "pixi",
+      "three"
+    ],
+    "inputs[].type": [
+      "asset-ref",
+      "color-role",
+      "component-ref",
+      "enum",
+      "number",
+      "series",
+      "text"
+    ],
+    "children.allowedGranularity[]": [
+      "asset",
+      "atom",
+      "dataviz",
+      "effect",
+      "hud",
+      "layout",
+      "segment",
+      "shot"
+    ]
+  },
+  "types": {
+    "acceptance": "object",
+    "assets": "array<object>",
+    "capabilities": "object",
+    "children": "object|null",
+    "drawContract": "object",
+    "failureHints": "record",
+    "granularity": "enum",
+    "id": "string",
+    "inputs": "array<object>",
+    "license": "object",
+    "manifestVersion": "string",
+    "modality": "enum",
+    "randomness": "object",
+    "themeTokens": "object",
+    "timing": "object",
+    "version": "string"
+  }
+}

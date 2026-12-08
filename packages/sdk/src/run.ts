@@ -22,6 +22,8 @@ import { RefuseError } from '@render-sdk/schema/internal/errors'
 import { BASELINE_ID_RE, readBaselineStore, writeBaselineStore } from './baseline.ts'
 import type { CandidateProbeReport, ProbeReport } from '@render-sdk/schema'
 import { loadTheme } from './theme-load.ts'
+import { buildEvidenceIndex } from './evidence.ts'
+import { buildDeliveryPackage } from './deliver.ts'
 
 export interface RunOptions {
   root: string
@@ -75,6 +77,8 @@ export interface RunOutcome {
   manifestPath?: string
   /** --register-baseline 写出的基线目录（相对仓库根） */
   baselineRegistered?: string
+  /** S10 交付包目录（只有 full 入口 + 有帧产物时才生成） */
+  deliveryPath?: string
 }
 
 const EXIT = { qualified: 0, block: 10, refuse: 11, unverified: 12, internal: 13, usage: 20 }
@@ -157,6 +161,8 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
 
   const verdicts: GateVerdict[] = [...c.verdictsA, ...c.verdictsB]
   writeFileSync(join(opts.outDir, 'plan.json'), JSON.stringify(c.plan, null, 2) + '\n')
+  // §3.11 留痕：G1/G2 的 evidence 指向调用者输入，落一份补齐默认值后的 project.json 让引用可回放
+  writeFileSync(join(opts.outDir, 'project.json'), JSON.stringify(c.project, null, 2) + '\n')
 
   // 真实 argv：与 G11c 判的是同一份（compile 内部用同一个 builder 生成并交给 B 段）
   const realArgv = buildHyperframesArgv({
@@ -185,7 +191,8 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
 
   if (opts.entry === 'declare') {
     const code = exitCodeFor(verdicts, false)
-    const manifestPath = writeManifest(opts, startedAt, 'declare', stages, verdicts, [], {})
+    const runId = digestOf([opts.outDir, startedAt]).slice(0, 16)
+    const manifestPath = writeManifest(opts, runId, startedAt, 'declare', stages, verdicts, [], {})
     return { entry: 'declare', plan: c.plan, verdicts, exitCode: code, manifestPath }
   }
 
@@ -260,7 +267,8 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
 
   if (opts.entry === 'preflight' || opts.entry === 'probe') {
     const code = exitCodeFor(verdicts, false)
-    const manifestPath = writeManifest(opts, startedAt, opts.entry, stages, verdicts, [], {})
+    const runId = digestOf([opts.outDir, startedAt]).slice(0, 16)
+    const manifestPath = writeManifest(opts, runId, startedAt, opts.entry, stages, verdicts, [], {})
     return { entry: opts.entry, plan: c.plan, verdicts, exitCode: code, manifestPath }
   }
 
@@ -589,9 +597,11 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
     baselineRegistered = relative(opts.root, dir)
   }
 
+  const runId = digestOf([opts.outDir, startedAt]).slice(0, 16)
   writeFileSync(join(opts.outDir, 'verdicts.json'), JSON.stringify(verdicts, null, 2) + '\n')
   const manifestPath = writeManifest(
     opts,
+    runId,
     startedAt,
     opts.entry,
     stages,
@@ -608,6 +618,41 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
     { faultInjectionFlags: opts.dropFlags ?? [] }
   )
 
+  // §3.11 L9：证据索引在 run-manifest 之后生成——G31 的 evidence 指向 run-manifest.json，
+  // 先写索引会把「本 run 自己的产物」误记成解析不到。
+  const evidenceIndex = buildEvidenceIndex({
+    runId,
+    entry: opts.entry,
+    verdicts,
+    outDir: opts.outDir,
+    root: opts.root
+  })
+  mkdirSync(join(opts.outDir, 'evidence'), { recursive: true })
+  writeFileSync(join(opts.outDir, 'evidence', 'index.json'), JSON.stringify(evidenceIndex, null, 2) + '\n')
+
+  // §3.3 S10 交付包：只有 full 入口且真的出了帧才封包（render 入口的产物由 G31(7) 拒绝交付）
+  let deliveryPath: string | undefined
+  if (opts.entry === 'full' && fingerprint && first) {
+    const pkg = buildDeliveryPackage({
+      outDir: opts.outDir,
+      root: opts.root,
+      entry: opts.entry,
+      status: finalStatus,
+      plan: c.plan,
+      fingerprint,
+      manifestPath,
+      evidenceIndex,
+      runId,
+      ...(existsSync(join(opts.outDir, 'validation-report.json'))
+        ? { reportPath: join(opts.outDir, 'validation-report.json') }
+        : {}),
+      ...(media ? { mediaPath: media.path } : {}),
+      framesDir: join(opts.outDir, 'frames'),
+      ...(first.frames.frameFileSha256 ? { frameHashes: first.frames.frameFileSha256 } : {})
+    })
+    deliveryPath = pkg.packageDir
+  }
+
   return {
     entry: opts.entry,
     plan: c.plan,
@@ -615,6 +660,7 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
     exitCode: finalBlocked ? EXIT.block : finalStatus === 'qualified' ? EXIT.qualified : EXIT.unverified,
     ...(fingerprint ? { fingerprint } : {}),
     ...(baselineRegistered ? { baselineRegistered } : {}),
+    ...(deliveryPath ? { deliveryPath } : {}),
     ...(first ? { framesCount: first.frames.count } : {}),
     reportPath: join(opts.outDir, 'verdicts.json'),
     manifestPath
@@ -643,6 +689,7 @@ function exitCodeFor(verdicts: GateVerdict[], deliverable: boolean): number {
 /** §3.11 RunManifest：G31 的 evidence 指向它，所以必须真的产出。 */
 function writeManifest(
   opts: RunOptions,
+  runId: string,
   startedAt: string,
   entry: Entry,
   stages: RunManifestStage[],
@@ -658,7 +705,7 @@ function writeManifest(
     .filter((v) => v.evidence)
     .map((v) => ({ gate: v.gateId, ruleId: v.ruleId, ref: v.evidence as string }))
   const manifest = {
-    runId: digestOf([opts.outDir, startedAt]).slice(0, 16),
+    runId,
     startedAt,
     finishedAt: new Date().toISOString(),
     entry,

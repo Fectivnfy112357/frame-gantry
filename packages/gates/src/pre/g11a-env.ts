@@ -134,7 +134,7 @@ export const g11a: Gate = {
           current: '--workers=' + workers,
           limit: '1 unless --allow-env-drift',
           remediation: 'set --workers 1 or add --allow-env-drift (output becomes C3/unverified)',
-          evidence: 'runtime/src/argv.ts',
+          evidence: 'packages/runtime/src/argv.ts',
           stage: 'B',
           inputTrust: ['B'],
           semantic: 'F3'

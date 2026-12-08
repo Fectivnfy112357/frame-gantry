@@ -35,7 +35,8 @@ export type GateStatus = 'pass' | 'warn' | 'block' | 'not-implemented' | 'needs-
 export type InputTrust = 'B' | 'S' | 'X' | 'D'
 export type GateStage = 'A' | 'B' | 'C' | 'M' | 'P' | 'PUB'
 export type FailSemantic = 'F1' | 'F2' | 'F3' | 'F4'
-export type ObjectKind = 'project' | 'component' | 'instance' | 'asset' | 'frame-range' | 'media' | 'env' | 'gate'
+export type ObjectKind =
+  'project' | 'component' | 'instance' | 'asset' | 'frame-range' | 'media' | 'env' | 'gate' | 'contract'
 
 export interface GateVerdict {
   gateId: GateId

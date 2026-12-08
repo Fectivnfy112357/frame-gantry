@@ -1326,9 +1326,9 @@ export async function runGates(stage: GateStage, ctx: GateContext): Promise<Gate
 | G25 组件入库 | `gates/src/publish/g25-publish.ts` | PUB | manifest(B)、contract test(X)、index(B)、源码 diff(X) | block | `GT-G25-*` / `GR-G25-*` |
 | ~~G26 许可准入~~（**已退役 2026-12-08**：资产不需要许可信息；**没有实现文件**，原 `g26-license.ts` 从未落地） | —（原计划 `gates/src/publish/g26-license.ts`，不存在） | — | 许可清单(B)、资产(B) | 不参与交付裁决；许可字段由 registry 索引 `licenseSummary` 消费 | `GT-G26-*` / `GR-G26-*` |
 | G27 依赖版本（**已实现 2026-12-08**：① lockfile 有 diff 无报告 → block；② 报告缺四项之一 → block；③ 新依赖缺许可字符串 → block；④ 宿主依赖变更需 3D/Pixi 链路） | `gates/src/publish/g27-deps.ts` | PUB | `lockfile diff`（对最新 baseline 标签）(X)、回归报告(X，`--regression-report`，缺省 `registry/regression-report.json`) | block / `needs-evidence`（无基线） | `GT-G27-*` / `GR-G27-*` |
-| G28 Chrome 升级（**未实现，Phase E**） | 计划 `gates/src/publish/g28-chrome.ts`（**文件不存在**） | PUB | 候选版本探针(X)、回归报告(X) | 当前 `not-implemented` | `GT-G28-*` / `GR-G28-*` |
+| G28 Chrome 升级（**已实现 2026-12-08**：Phase D 落地 `--candidate-version` 候选探针） | `gates/src/publish/g28-chrome.ts` | PUB | 候选版本探针(X)、回归报告(X) | block（阻断改锁定值）/ `needs-evidence`（探针未跑起来） | `GT-G28-*` / `GR-G28-*` |
 | G29 主题审计 | `gates/src/publish/g29-theme-audit.ts` | PUB | 组件库源码(B)、`ctx.raw` 计数(X)、overrides(D) | block / 记录 | `GT-G29-*` / `GR-G29-*` / `GN-G29-*` |
-| G30 契约破坏（**未实现，Phase E**） | 计划 `gates/src/publish/g30-version.ts`（**文件不存在**） | PUB | 三个版本号(B)、旧产物(B) | 当前 `not-implemented` | `GT-G30-*` / `GR-G30-*` |
+| G30 契约破坏（**已实现 2026-12-08**：冻结快照 + 显式迁移 + 文档↔schema 共用比对 + package.json 版本） | `gates/src/publish/g30-version.ts`（快照 `packages/schema/contracts/*.json`、迁移 `schema/src/migrations.ts`、比对 `gates/src/publish/contract-sync.ts`） | PUB | 三个版本号与根 `package.json`(B)、契约快照(B)、旧 plan(B)、设计文档(B) | block（①②③④）/ `needs-evidence`（快照或文档不可读） | `GT-G30-*` / `GR-G30-*` |
 | G31 交付留痕 | `gates/src/publish/g31-deliver.ts` | PUB | `fingerprint`(S，逐字段断言) | block | `GT-G31-*` / `GR-G31-*` / `GN-G31-*` |
 
 ### 4.3 逐门规格
@@ -1667,7 +1667,9 @@ export async function runGates(stage: GateStage, ctx: GateContext): Promise<Gate
 | 判据 | ① 破坏性变更（删字段/改语义/改枚举取值）必须升主版本；② 提供 `migration.md` 或迁移函数；③ 旧 `planVersion` 的 plan 必须被拒绝或显式迁移（不得「尽力解析」）；④ schema 与本文 §2.3/§2.4 的字段集合一致（`tools/spec-sync.mjs`） |
 | 裁决 | block（F1） |
 | 消息样例 | `[G30/DELIVER-VERSION-BREAK] object=project:demo-open field=plan.planVersion current=0.1.0 limit=0.2.0 (breaking: encodeSpec.colorMatrix added) remediation=bump PLAN_VERSION and add migration note, or regenerate the plan with the current compiler evidence=out/plan.json#/planVersion measuredBy=internal@0.1.0` |
-| 用例 | `GT-G30-01` 改字段不升版本 / `GT-G30-02` 旧 plan 被尽力解析 / `GT-G30-03` schema 与文档字段集合漂移 / `GR-G30-01` 升版本 + 迁移说明齐备 |
+| 用例 | `GT-G30-01` 改字段不升版本（含 `GT-G30-01a/b/c` 的删字段/枚举减少/类型变更三支） / `GT-G30-02` 旧 plan 被尽力解析（含 `GT-G30-02b` 无迁移路径的版本） / `GT-G30-03` schema 与文档字段集合漂移（含 `GT-G30-03b/c/d` 版本漂移、文档漂移、文档缺失） / `GR-G30-01` 快照+版本+文档三处一致 |
+| 实现说明（Phase E） | ① 判据① 的实现是「冻结快照 vs live schema」：`packages/schema/contracts/{plan,manifest,project}.json` 记录字段集合/枚举取值/字段类型，live 侧从 zod 现推；删字段、枚举取值变少、类型变化都判破坏性。② 判据② 走 `schema/src/migrations.ts`：`PLAN_MIGRATIONS` 是逐跳登记表（每跳带 `breaking[]` 与 `note`），`CONTRACT_MIGRATION_NOTES` 覆盖 manifest/schema 两条版本线；登记了却没有实现的跳会被 `E_PLAN_MIGRATION_NOT_IMPLEMENTED` 拒绝。③ 判据③ 由 `readPlanStrict` 落实：当前版本原样通过，旧版本直接 `RefuseError('E_PLAN_VERSION_REQUIRES_MIGRATION')`，显式迁移走 `migratePlan`（0.1.0→0.2.0 是一个真实步骤）；交付包的 `render-plan.json` 就是经它读出来的。④ 判据④ 与 `npm run spec:sync` 共用 `gates/src/publish/contract-sync.ts`，避免两份解析各自漂移。另按 §2.4 的 G30 行校验根 `package.json` 的 `version === SDK_VERSION`。 |
+
 
 #### G31 交付一致性与留痕（PUB）
 
@@ -1858,7 +1860,7 @@ flowchart LR
 |---|---|
 | 交付物 | ① L6 `postprocess`（两遍 loudnorm、alimiter、mux、解码复测）；② L7 `validator`（单遍扫描、NDJSON、8 组规则、归因、`VAL-SELF-001`）；③ P 段 7 道门（G17–G23）；④ G3b（渲染期越权读）；⑤ `ValidationReport` 与 `report.json` 输出；⑥ 音频 fixture（非静音 10s 1kHz、多轨、静音段） |
 | 进入条件 | Phase A 完成（有稳定 PNG 序列与可用的 `FrameSet`） |
-| 完成判据 | ① 四类注入（死帧、黑场、错位切点、越界颜色）各自被对应规则发现且 **exit 10**（§3.1 表没有 exit 1，2026-12-08 更正）；② 合法样例可交付（**当前仍 exit 10**：G28/G30 未实现，属 Phase E；G22/G24/G26 退役后不再是阻断源）；③ 240 帧 1080p 扫描峰值 RSS `< 300 MB`（对照架构实测 6.72 GB）；④ `GT-G18/G19/G20/G21/G23` 全绿（G22 已退役）；⑤ 报告含 `toolVersions` 与 `thresholdSource`；⑥ G20 对未实现的 `kind` 报 `needs-threshold` 而非 pass |
+| 完成判据 | ① 四类注入（死帧、黑场、错位切点、越界颜色）各自被对应规则发现且 **exit 10**（§3.1 表没有 exit 1，2026-12-08 更正）；② 合法样例可交付（**当前仍 exit 10**：G25⑥ 框架 diff 与 G31(5) 的 `needs-evidence` 阻断；G28 已在 Phase D、G30 已在 Phase E 实现，G22/G24/G26 退役后不再是阻断源）；③ 240 帧 1080p 扫描峰值 RSS `< 300 MB`（对照架构实测 6.72 GB）；④ `GT-G18/G19/G20/G21/G23` 全绿（G22 已退役）；⑤ 报告含 `toolVersions` 与 `thresholdSource`；⑥ G20 对未实现的 `kind` 报 `needs-threshold` 而非 pass |
 | 对应门禁 | **G3b、G17、G18、G19、G20、G21、G22、G23**（8 道） |
 | 可独立验证什么 | 「片子是否合格」，以及「不合格时是不是能指到具体组件与帧区间」。Phase B 结束时 `full` 入口能给出合格/不合格 + 归因报告 |
 | 不依赖的未决项 | 色差阈值（D3）→ `ramp/palette/effect` 三类走 `needs-threshold`，只启用 `solid`；LUFS/TP（D3）→ 恒 `needs-threshold`，不影响 mux 与测量链路实现 |
@@ -1937,6 +1939,42 @@ node_modules/.bin/hyperframes render --format=png-sequence --fps=24 --workers=1 
 | 可独立验证什么 | 「这份交付能不能追溯到条件与判据」——即需求 7 的「可校验」在交付层面的兑现 |
 | 不依赖的未决项 | D4（许可可接受性）→ 只判字段齐全；D5（`--force` 在 CI 是否允许）→ 默认允许但留痕，若裁「禁止」只改 `cli` 的一个开关 |
 | 风险 | `needs-evidence` 的 `--force` 出口会被滥用成「默认放行」→ G31(5) 必须把 `forcedGates` 写进 fingerprint 且 `status` 降 `unverified`，让下游 publish 拒绝 |
+
+| 实施现状（2026-12-08） | ① **G26** 已退役（用户裁决：资产不需要许可信息），**无实现文件**；交付包里的 `license-manifest.json` 由 `registry/index.json` 既有 `licenseSummary` 按本次 plan 的组件汇总（不新增资产元数据、不参与交付裁决），「组件包 ↔ 交付包两处一致」由 `npm run registry:index` 的索引同步（G25⑤）承接。② **G27**：模板落为 `registry/regression-report.template.json`（占位符故意非法），形态校验 `checkRegressionReportShape`，新增 `G27/PUB-REPORT-MALFORMED` 与 `G27/PUB-REPORT-INCONSISTENT` 两条收紧判据。③ **G30**：`gates/src/publish/g30-version.ts` + 冻结快照 `packages/schema/contracts/{plan,manifest,project,fingerprint}.json` + 显式迁移 `schema/src/migrations.ts`（`readPlanStrict` / `migratePlan`）+ 文档↔schema 比对 `gates/src/publish/contract-sync.ts`（与 `tools/spec-sync.mjs` 同一份实现）。④ **G31**：七条判据齐备；`needs-evidence` 的 `--force G31 --reason` 留痕出口由 `SIL-06-d2`（`expectFingerprintStatus: unverified`）与 `tests/unit/gates/g31.test.ts` 的 `GT-G31-07` 支路覆盖；§3.2 的 `--allow-unverified` 落实为一次 `G31` 的 forcedGate（不再是被解析但无效果的开关）。⑤ **L9 证据层**：`packages/sdk/src/evidence.ts` 产出 `evidence/index.json`（逐条 `kind / resolved / resolvedPath`），`run-manifest.json` 的 `artifacts[]` 与 `evidence[]` 同源同 runId。⑥ **交付包**：`packages/sdk/src/deliver.ts` 产出 `<outDir>/deliver/`——视频（`out.mp4`）或帧清单（`frames-index.json`）+ `validation-report.json` + `fingerprint.json` + `run-manifest.json` + `license-manifest.json` + `render-plan.json`（0444 只读副本，经 `readPlanStrict`）+ `evidence/index.json` + `package.json`（文件摘要与自洽结果）；不自洽直接抛 `E_DELIVER_INCONSISTENT`。⑦ **CI**：落地为 `tools/ci-full.mjs`（`npm run ci:full`），按序跑 verify → build → test → test:gates → test:silent → test:e2e，任一步非 0 立即停止。⑧ 用例：`GT-G30-01..04` / `GR-G30-01`、`GT-G27-05..07` / `GR-G27-03`、`UT-EV-01/02/03`、`E2E-03`（交付包 + 证据索引 + G30 全链路）。 || 与实现口径的差异 | 见 §5.7.1（逐条登记文档怎么说、代码怎么做、为什么按代码、证据位置） |
+
+#### 5.7.1 Phase E：文档与实现的差异登记（2026-12-08）
+
+每条都按「文档怎么说 → 代码怎么做 → 为什么按代码这一侧 → 证据位置」写；与实现相反或已不存在的旧条目不再保留。这些条目都不构成判据放松：判据要么没变、要么改严（E3/E9），要么只作用于新增能力（E5/E8/E11）。
+
+| # | 文档怎么说 | 代码怎么做 | 为什么按代码这一侧 | 证据位置 |
+|---|---|---|---|---|
+| E1 | §5.7 交付物① 要求「G26 许可清单（组件包 + 交付包两处）」，完成判据⑤ 要求「许可清单两处一致」 | G26 无实现文件（退役）；交付包内 `license-manifest.json` 由 `registry/index.json` 的 `licenseSummary` 汇总，缺项记 `missing[]` 并 `complete:false`，但不产生阻断裁决 | G26 已按用户裁决退役（资产不需要许可信息，且不新增许可元数据字段）；两处一致性改由索引同步承担，另写一份交付包清单会变成第三份真相 | `packages/gates/src/registry.ts`（PUB 段无 G26）；`packages/sdk/src/deliver.ts` 的 `buildLicenseManifest`；`registry/index.json#/entries[].licenseSummary` |
+| E2 | §5.7 完成判据④ 写「交付包自洽（fingerprint 的 `artifacts[]` 全部可解析）」 | 按 `RunManifest.artifacts[]` 校验：逐项在 `<outDir>` 下必须存在，`kind` 为 `plan`/`fingerprint` 时还要求摘要复算相等；`RenderFingerprint` 本身没有 `artifacts` 字段 | `RenderFingerprint` 的冻结字段里没有 `artifacts`（§2.7 全表无此字段），产物清单的唯一载体是 `RunManifest.artifacts`；按字面实现只能先给契约加字段，那需要升 planVersion（本阶段不做） | `packages/schema/src/evidence.ts`（`RunManifest`）；`packages/sdk/src/deliver.ts` 的 `verifyArtifacts`；`out/*/deliver/package.json#/checks` |
+| E3 | §5.7 交付物④ 写「G31 五项断言」，而 §7.7/§4.3 的 G31 是七条判据（v0.2 补了 `faultInjectionFlags` 与 `entry`） | 按七条实现：`G31/DELIVER-GATE-SKIP`、`FORCE-NO-REASON`、`CLAIMED-QUALIFIED`、`WAIVER-INVALID`、`NEEDS-EVIDENCE`（可 force）、`FAULT-INJECTION`、`ENTRY-RENDER` | 「五项」是 v0.1 的旧计数；两处自相矛盾时取更严格、更完整的一侧，且七条都有既有用例（`GT-G31-01..09` / `GR-G31-01/02`） | `packages/gates/src/publish/g31-deliver.ts`；`tests/unit/gates/g31.test.ts`；`tests/gates/two-sided.test.ts` 的 G31 两例 |
+| E4 | §3.11 的 `UT-EV-03` 要求「`RunManifest.evidence` 的每项 `ref` 必须能在 `artifacts` 里解析到（file 存在或 pointer 可取值）」 | `evidence/index.json` 逐条记录 `kind`（file / pointer / spec / command）、`resolved`、`resolvedPath`；只有 file / pointer 参与「可回放」判定，`spec`（`gates-spec:4.1`）与 `command`（`git diff …`）不声称读过文件；干净样片的 `unresolved` 必须为空（`E2E-03` 断言），block 裁决指向缺失文件时记 `resolved:false` 但仍写入索引 | 判据字面把 block 裁决的证据也算进必解析项，而那些引用指向的正是「本来就不该存在的文件」（例如缺回归报告时的 `registry/regression-report.json`）——按字面实现会把「正确报错」判成「证据造假」 | `packages/sdk/src/evidence.ts`（`resolveFile` / `pointerValue` / `buildEvidenceIndex`）；`tests/unit/schema/evidence.test.ts`；`tests/e2e/deliver.test.ts` |
+| E5 | §5.7 交付物⑦ 要求「CI 全量流水线」 | 落地为 `tools/ci-full.mjs`（`npm run ci:full`）：verify → build → test → test:gates → test:silent → test:e2e 顺序执行、失败即停；不新增 `.github/workflows/*` | 本仓无远端 CI 服务、无 runner，也没有既有 workflow 文件；写一份不会被执行的 YAML 只是不可验证的配置。流水线判据与本地脚本一致，接上 CI 只需调用同一个入口 | `tools/ci-full.mjs`；`package.json#/scripts/ci:full`；本文件 §6.7 的补充段 |
+| E6 | §4.2 总表把 G28/G30 记为「未实现，文件不存在」 | 两门均已实现：`g28-chrome.ts`（Phase D）与 `g30-version.ts`（Phase E）；表格已同步 | 表格是 v0.1 的计划快照；Phase D/E 各自落地后按实际状态改写，判据文本未改 | `packages/gates/src/publish/g28-chrome.ts`；`packages/gates/src/publish/g30-version.ts`；本文件 §4.2 的 G28/G30 行 |
+| E7 | §5.4 完成判据② 写「合法样例可交付（当前仍 exit 10：G28/G30 未实现）」 | G28/G30 实现后合法样片仍 exit 10，阻断来源是 G25⑥（工作树相对基线改过 `packages/**`）与 G31(5)（`needs-evidence`）；判据文字已同步 | 结论没变（不可交付），只有阻断来源变了；保留 exit 10 的断言，避免把「实现完成」误读成「现在可交付」 | `tests/gates/cli-contract.test.ts`（UT-CLI-02）；`tests/e2e/mp4.test.ts`；`E2E-03` 的 `status===10` 断言 |
+| E8 | §3.2 写「交付路径遇到 F2 即降 F1，除非调用者显式 `--allow-unverified`（进 `forcedGates[]`）」，但该开关此前只被解析、无效果 | `--allow-unverified` 现在注入一次 `G31` 的 forcedGate（reason 为 `--allow-unverified (delivery recorded as unverified)`，operator 取 `$USER`）；与 `--no-force` 同时出现按用法错误拒绝（20） | 开关存在却无效果是最坏的一类「静默通过」；判据未变（`needs-evidence` 仍不可标 qualified，`status` 变 `unverified`、退出码 12） | `packages/cli/src/index.ts`（`args.allowUnverified` 分支）；`packages/gates/src/publish/g31-deliver.ts` 判据 (3)(5) |
+| E9 | §5.7 交付物② 只写「依赖回归报告模板与校验」，未定义报告形态 | 模板 `registry/regression-report.template.json`（占位符非法）；`regressionReportSchema` + `checkRegressionReportShape`；新增 `G27/PUB-REPORT-MALFORMED`（形态）与 `G27/PUB-REPORT-INCONSISTENT`（自称 pass 却有项 fail） | 「模板」与「校验」都要可执行，否则模板会被直接当报告提交；两条新判据是收紧（此前形态错误的报告只会命中「缺项」或「status 不是 pass」，空许可串还停在 ③ 的语义上） | `packages/schema/src/publish.ts`（`regressionReportSchema` / `checkRegressionReportShape`）；`packages/gates/src/publish/g27-deps.ts`；`tests/unit/gates/g27.test.ts`（`GT-G27-05..07` / `GR-G27-03`） |
+| E10 | §2.7 注释写「`artifact.planDigest` 仍是整份 plan 的摘要（绑定落盘计划）」，实现里摘要在 `moduleDigest` 回填之前算出 | `sdk/compile.ts` 在回填循环之后重算 `artifact.planDigest`；`RunManifest` 的 plan 产物摘要因此与 `plan.json` 一致 | 这是实现缺陷而非口径分歧：不重算会让「留痕的 plan 摘要」与「落盘的 plan」对不上，交付包自洽核对直接失败（正是本轮 `E2E-03` 发现的）。修复方向与文档注释一致 | `packages/sdk/src/compile.ts`（回填循环后重算）；`out/*/run-manifest.json#/artifacts[kind=plan]`；`tests/e2e/deliver.test.ts` 的 `digestsVerified` 断言 |
+| E11 | 证据引用路径口径未成文：既有 evidence 字符串用 `out/<artifact>` 表示「本次 run 的产物目录」 | 解析口径写成三条 + 一条兼容规则：绝对路径 → 优先 `<outDir>/<ref>` → 其次 `<repo>/<ref>`；`out/` 前缀视为 outDir 别名（`out/plan.json` 等价于 `<outDir>/plan.json`）。另修 5 处明显错误的引用：G1 指向真实落盘的 `project.json`（新增输入副本）、G29 的 `components/**` 改为 `components`、`argv` 与 `runtime/src/argv.ts` 改为 `packages/runtime/src/argv.ts`、G21 的 N/A 证据改为 `plan.json`、G28 的 NOT-TRIGGERED 证据改为 `packages/runtime/src/chrome-lock.ts` | `--out` 可指向任意目录（例如 `out/e2e/deliver`），字面解析必然失败；这些字符串本身是对的（它们一直指 run 的产物），错的是解析器不知道 `out/` 是别名。修引用而不是放宽判据：干净样片的 `unresolved` 目标是 0 | `packages/sdk/src/evidence.ts`（`resolveFile` 注释与实现）；`packages/sdk/src/run.ts`（`project.json` 落盘）；`packages/gates/src/pre/g01-schema.ts`、`pre/g11c-argv.ts`、`pre/g11a-env.ts`、`mid/g12-exit.ts`、`mid/g14-frames.ts`、`post/g21-audio.ts`、`publish/g28-chrome.ts`、`publish/g29-theme-audit.ts` |
+| E12 | 文档未规定交付包的**可重复生成**（同一 outDir 再跑一次） | `deliver` 的 `writeJson` 在写入前对已存在目标先 `chmod 0644`，写完再按角色收紧（plan 副本 0444）；同一目录重复 `full` 仍产出同样的交付包 | `render-plan.json` 是只读副本，第二次运行若直接 `writeFileSync` 会 `EACCES`（本轮 `test:gates` 因此出现 exit 13）。交付包必须可重复生成，否则「留痕」会在第二次运行后变成不可信 | `packages/sdk/src/deliver.ts`（`writeJson` 注释与实现）；`tests/e2e/deliver.test.ts` 的 `E2E-03b` |
+
+**未验证项（是缺口，不是差异）**：Phase D 留下的三条缺口都不在 Phase E 的交付物清单里（§5.7 的①–⑦ 没有 GPU 成本、C3 对照报告、贴图/骨骼/KTX2/Draco），因此维持 §5.6.1 末段的登记，不在本阶段顺手扩范围：① GPU 路径的 3D 成本未测（CLI 仍拒绝 `--backend chrome-gpu`，本机无独显）；② `--workers 4` + `--allow-env-drift` 的 C3 对照报告未产出（G22 退役后链路里没有对应脚本）；③ 贴图／骨骼／动画／KTX2／Draco 未验证（3D 组件用程序化几何、无资产）。
+
+**复跑命令（Phase E 证据）**：
+
+```bash
+# 交付包 + 证据索引 + G30 全链路（24 帧 2D，约 4s）
+NODE_ENV=test node --experimental-strip-types tests/e2e/deliver.test.ts
+NODE_ENV=test node --experimental-strip-types packages/cli/src/index.ts full \
+  --project fixtures/projects/valid-open.json --out out/phaseE/deliver --json
+# 契约快照 / 迁移 / 文档漂移（纯函数，无 Chrome）
+node --test --experimental-strip-types tests/unit/schema/contracts.test.ts tests/unit/schema/contract-sync.test.ts
+# CI 全量流水线（等价入口）
+npm run ci:full
+```
 
 ### 5.8 阶段 × 门禁矩阵
 
@@ -2120,6 +2158,8 @@ tests/
 | `ci:e2e` | 每次 push | L4（2D + Pixi 各一条） | `< 5 min` |
 | `ci:regression` | nightly | L5（含 3D 240 帧自比对） | `< 20 min` |
 | `ci:3d-smoke` | 每次 push | 3D 24 帧 + G11b WebGL 分支 | `< 2 min` |
+
+**Phase E 落地（2026-12-08）**：本仓没有远端 CI 服务，也没有既有 workflow；上表五行是**预算与分层口径**，不是可执行配置。可执行入口是 `npm run ci:full`（`tools/ci-full.mjs`）：verify → build → test → test:gates → test:silent → test:e2e 顺序执行、失败即停并打印逐步耗时，等于把「每次 push」的三档合成一条本地流水线。nightly 的 3D 项不进 `ci:full`（会撞上表的预算），仍按上面的口径单独跑。单个环节可用 `node tools/ci-full.mjs --only <step>` 只跑一步（未知步骤名按用法错误拒绝，不静默跳过）。
 
 **3D 成本对排期的约束**（架构附录 B 的 〔实测〕数字）：
 

@@ -157,3 +157,45 @@ test('UT-CLI-05 人类可读输出使用 formatGateError 模板', () => {
   assert.match(r.out, /object=project:/)
   assert.match(r.out, /remediation=/)
 })
+
+/** §3.2：`--allow-unverified` 是 F2 的唯一留痕出口，落地为一次 G31 的 forcedGate。 */
+test('UT-CLI-07 --allow-unverified 把 needs-evidence 留在 forcedGates 里，status 变 unverified', () => {
+  rmSync(join(root, 'out/cli/allow-unverified'), { recursive: true, force: true })
+  const r = runCli([
+    'full',
+    '--project',
+    'fixtures/projects/valid-open.json',
+    '--out',
+    'out/cli/allow-unverified',
+    '--force',
+    'G25',
+    '--reason',
+    'CLI contract: framework change recorded',
+    '--allow-unverified',
+    '--json'
+  ])
+  assert.equal(r.code, 12, r.out)
+  const fp = JSON.parse(readFileSync(join(root, 'out/cli/allow-unverified/fingerprint.json'), 'utf8')) as {
+    status: string
+    forcedGates: Array<{ gateId: string; reason: string; operator: string }>
+  }
+  assert.equal(fp.status, 'unverified')
+  const g31 = fp.forcedGates.find((f) => f.gateId === 'G31')
+  assert.ok(g31, 'G31 必须进 forcedGates: ' + JSON.stringify(fp.forcedGates))
+  assert.match(g31!.reason, /allow-unverified/)
+})
+
+/** `--allow-unverified` 与 `--no-force` 互斥：两个开关同时出现是用法错误。 */
+test('UT-CLI-07b --allow-unverified + --no-force → 用法错误 20', () => {
+  const r = runCli([
+    'full',
+    '--project',
+    'fixtures/projects/valid-open.json',
+    '--out',
+    'out/cli/allow-unverified-noforce',
+    '--allow-unverified',
+    '--no-force',
+    '--json'
+  ])
+  assert.equal(r.code, 20, r.out)
+})

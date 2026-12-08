@@ -27,7 +27,8 @@
     "spec:sync": "node --experimental-strip-types tools/spec-sync.mjs",
     "md:lint": "node tools/md-table-lint.mjs",
     "test:contract": "node --test --experimental-strip-types \"tests/contract/**/*.test.ts\"",
-    "test:silent": "node tools/gate-selftest.mjs --all"
+    "test:silent": "node tools/gate-selftest.mjs --all",
+    "ci:full": "node tools/ci-full.mjs"
   },
   "dependencies": {
     "ajv": "^8.17.1",

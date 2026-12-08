@@ -77,6 +77,10 @@ export async function compile(input: unknown, opts: CompileOptions): Promise<Com
     const entry = artifact.componentClosure.find((e) => e.id === c.id && e.version === c.version)
     if (entry) c.moduleDigest = entry.moduleDigest
   }
+  // artifact.planDigest 的契约是「整份 plan 的摘要（绑定落盘计划）」（fingerprint.ts §2.7 注释），
+  // 而 moduleDigest 回填发生在 compilePlan 之后：不重算就会让 run-manifest 的 plan 摘要
+  // 与落盘的 plan.json 对不上（Phase E 的交付包自洽核对暴露了这处陈旧摘要）。
+  artifact.planDigest = digestOf(resolved.plan)
 
   registerAllGates()
   const componentDirs: Record<string, string> = {}

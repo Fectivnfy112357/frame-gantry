@@ -39,7 +39,7 @@ export const g14: Gate = {
           current: String(fs.count),
           limit: String(plan.durationFrames),
           remediation: 'fix the composition root marker so all frames are captured, then re-render',
-          evidence: 'out/frames (' + fs.count + ' files)',
+          evidence: 'out/frames',
           stage: 'M',
           inputTrust: ['B']
         })

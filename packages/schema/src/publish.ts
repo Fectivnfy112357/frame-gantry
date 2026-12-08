@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import type { Granularity, Modality } from './manifest.ts'
 
 /** §3.3 RegistryIndex 的可执行形态（Phase C 交付物①）。 */
@@ -63,6 +64,38 @@ export interface NewDependency {
   version: string
   license: string
 }
+/**
+ * §4.3 G27② 的报告形态（可机器校验）。额外字段（notes / evidence）允许出现：
+ * 报告是给人看的留痕，只约束判据会读的字段。
+ */
+export const regressionItemSchema = z.object({ status: z.enum(['pass', 'fail']) })
+
+export const regressionReportSchema = z.object({
+  status: z.enum(['pass', 'fail']),
+  sequentialRerender: regressionItemSchema.optional(),
+  seek: regressionItemSchema.optional(),
+  spec: regressionItemSchema.optional(),
+  validator: regressionItemSchema.optional(),
+  // 许可字符串的「有没有」由 G27③ 判（空串是那个判据的输入，不是形态错误）
+  newDependencies: z.array(z.object({ name: z.string(), version: z.string(), license: z.string() })).optional(),
+  hostChains: z.array(z.string()).optional()
+})
+
+export interface RegressionReportShapeCheck {
+  ok: boolean
+  issues: string[]
+}
+
+/** G27 的第一道：形态不合法（含模板占位符）不得当成报告。 */
+export function checkRegressionReportShape(raw: unknown): RegressionReportShapeCheck {
+  const parsed = regressionReportSchema.safeParse(raw)
+  if (parsed.success) return { ok: true, issues: [] }
+  return {
+    ok: false,
+    issues: parsed.error.issues.slice(0, 6).map((i) => (i.path.join('.') || '<root>') + ': ' + i.message)
+  }
+}
+
 export interface RegressionReport {
   status: 'pass' | 'fail'
   sequentialRerender?: RegressionItem
