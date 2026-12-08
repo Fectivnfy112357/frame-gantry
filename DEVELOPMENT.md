@@ -143,8 +143,8 @@ render-sdk/
     gen-schema.mjs              # zod → JSON Schema
     scan-memory-probe.mjs       # 扫描峰值 RSS 探针（§5.4 判据③）
     input-alias.json            # §2.5 输入表的别名表（UT-GATE-07 用）
-    md-lint-known-gaps.json     # 已知缺口登记（md:lint 的 knownGaps=1）
-  （七份文档在仓库根：ARCHITECTURE / DEBATE_ARCHITECTURE / DEBATE_DEVELOPMENT / DEVELOPMENT / REQUIREMENTS / TECHNICAL_DESIGN / TECH_STACK；没有 docs/ 目录）
+    md-lint-known-gaps.json     # 已知缺口登记（md:lint 的豁免清单，正常应为空）
+  （文档在仓库根，清单与归属见 AGENTS.md §1 入口表；没有 docs/ 目录）
   （计划中的 baseline-register.mjs / doc-coverage.mjs / make-pixels.mjs 均不存在，见 §1.11 说明）
 ```
 
@@ -1986,6 +1986,8 @@ node_modules/.bin/hyperframes render --format=png-sequence --fps=24 --workers=1 
 | E15 | §4.3 G30① 隐含假设「改了契约却没升版本」会被冻结快照拦下 | 只要快照文件跟着代码一起改（**同一提交或分几次提交都一样**：改 `schema/src/*.ts` 与改 `packages/schema/contracts/*.json`），比较结果就是「相等/只增」，G30① 不报任何问题 | 冻结快照把基线钉在仓库里，但快照随代码一起改就会消音——这是机检的天花板。当前防线只有两条：`G30/PUB-VERSION-BREAK` 的 remediation 文案（要求升主版本、换快照、写迁移说明），以及 code review。不引入「快照必须由工具生成 + CI 比对哈希」这类新机制：那会新增一条本轮无法验证的约束 | `packages/schema/contracts/*.json`；`packages/gates/src/publish/g30-version.ts`（`CONTRACT-SNAPSHOT-MISSING` 只防删除、不防改写） |
 
 | E16 | §1.2 目录树把 `components/{shared,atoms,assets}` 与 `components/hud` 画成目标形态 | 实际 `components/` 只有 `dataviz / effects / hud / layouts / segments / shots`：`shared/`、`atoms/`、`assets/` 不存在，共享代码目前没有独立目录 | 按实现为准：目录是增量长出来的，不预建空占位（空目录读起来像已覆盖）。§1.2 因此只作**设计期**目录树；目录级职责与改动落点改由 `CODE_MAP.md` 拥有，`npm run docs:check` 守「CODE_MAP 的包清单 ↔ 磁盘包目录」双向一致 | `ls components`；`CODE_MAP.md` §1–§2；`tools/docs-check.mjs` |
+| E17 | §1.2 目录树把 `md-lint-known-gaps.json` 注成「已知缺口登记（md:lint 的 knownGaps=1）」 | 该文件 `gaps` 为空数组，`npm run md:lint` 实际输出 `knownGaps=0` | 按实现这一侧：`knownGaps` 是**每次运行的结果**，不是配置值——豁免一条就变 1，修掉一条又回 0，把数字抄进目录树等于给一个每轮都变的量找第二个拥有者。判据未变（`tools/md-table-lint.mjs` 仍按 `gaps` 登记豁免，新增错位照样失败），所以不是判据放松，只是注释不该带这个数 | `tools/md-lint-known-gaps.json`（`"gaps": []`）；`npm run md:lint` 的 `knownGaps=0`；`tools/md-table-lint.mjs` |
+| E18 | §1.2 目录树列举「七份文档在仓库根：ARCHITECTURE / DEBATE_ARCHITECTURE / …」（2026-12-08 之前写的） | 仓根现有 10 份：新增 `AGENTS.md`、`CODE_MAP.md`、`NON_GOALS.md` | 按实现这一侧：文档清单是目录级事实，2026-12-08 起由 `AGENTS.md` §1 入口表拥有，`npm run docs:check` 守「仓根每份文档都在入口表」。树里再抄一份名单就是第二份会漂移的副本，所以删掉枚举、改成指向入口表，而不是补一份新名单（补了下次加文档还会漏） | `ls *.md`；`AGENTS.md` §1 入口表；`tools/docs-check.mjs` |
 
 **未验证项（是缺口，不是差异）**：Phase D 留下的三条缺口都不在 Phase E 的交付物清单里（§5.7 的①–⑦ 没有 GPU 成本、C3 对照报告、贴图/骨骼/KTX2/Draco），因此维持 §5.6.1 末段的登记，不在本阶段顺手扩范围：① GPU 路径的 3D 成本未测（CLI 仍拒绝 `--backend chrome-gpu`，本机无独显）；② `--workers 4` + `--allow-env-drift` 的 C3 对照报告未产出（G22 退役后链路里没有对应脚本）；③ 贴图／骨骼／动画／KTX2／Draco 未验证（3D 组件用程序化几何、无资产）；④ pixi 通道零消费：`compiler/src/adapters/pixi.ts`、`modality: 'pixi'` 枚举与 G27④ 的 `requiresPixi` 链路都已实现，但仓库 17 个组件里 0 个 `modality=pixi`（16 dom + 1 three），`pixi.js` 也不在 `package.json` 依赖里——新增 pixi 组件前要先加依赖并跑通链路，否则 G27④ 的 pixi 分支没有真实用例。
 

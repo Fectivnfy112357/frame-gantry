@@ -136,7 +136,7 @@ npm run ci:full        # 等价 CI 全量：按序跑上面六步，失败即停
 
 | 命令 | 守什么 | 没证明什么 |
 |---|---|---|
-| `npm run docs:check` | 每份仓根文档都在入口表出现；入口表与全仓的相对链接都能打开（路径存在）；CODE_MAP 的包清单与 `packages/` 磁盘双向一致；仓根之外没有游离文档 | 没证明链接目标的内容为真；`#fragment` 不校验（本仓证据引用用 `file#/pointer` 形态，不是锚点）；绝对 URL 与仓外目标不在定义域 |
+| `npm run docs:check` | 仓根的每份文档都在入口表出现；仓根文档里的相对链接都能打开（路径存在）；CODE_MAP 的包清单与 `packages/` 磁盘双向一致；`docs/` 目录里出现任何 `.md` 即报错 | 没证明链接目标的内容为真；**只扫仓根**，子目录里的文档不在覆盖范围（`docs/` 里有 `.md` 就报错；其余位置不报错，靠评审，例如 `fixtures/gates/g30/README.md`）；`#fragment` 不校验（本仓证据引用用 `file#/pointer` 形态，不是锚点）；绝对 URL 与仓外目标不在定义域 |
 | `npm run md:lint` | Markdown 表格列数一致（少一列会让整行判据失效） | 没证明表格内容正确；`tools/md-lint-known-gaps.json` 是豁免清单，只应保持为空 |
 | `npm run spec:sync` | ARCHITECTURE §5.2 表与 DEVELOPMENT 三个接口块的字段集合 == schema 字段集合 | 没证明字段语义、必填与类型正确；只覆盖这四处 |
 | `UT-GATE-07`（`tests/unit/gates/inputs.test.ts`） | 29 张门禁卡的输入 token 都能映射到 §2.5 的输入行，或登记为缺行并写清理由 | 没证明输入表里的判据本身正确 |

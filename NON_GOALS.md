@@ -94,4 +94,4 @@
 
 **那怎么办。** 文档留在仓根，靠 [AGENTS.md](AGENTS.md) §1 的入口表解决「找不到哪一份」。真要分层时，先改 `md-table-lint`、`docs-check` 与所有按路径读文档的门禁，再搬。
 
-**在哪被强制。** `tools/md-table-lint.mjs` 的扫描范围；`tools/docs-check.mjs` 把仓根之外的 `.md` 报为错误（有新生文档没被入口表与检查覆盖）。
+**在哪被强制。** `tools/md-table-lint.mjs` 的扫描范围；`tools/docs-check.mjs` 在 `docs/` 目录里发现任何 `.md` 时直接报错（有新生文档没被入口表与表格检查覆盖）。仓根以外的其它位置不在检查范围，靠评审。
