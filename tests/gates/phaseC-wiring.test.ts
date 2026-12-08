@@ -1,13 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { lockedSpawnSync } from '../helpers/render-lock.ts'
 const root = new URL('../../', import.meta.url).pathname
 
 function cli(args: string[]) {
-  const res = spawnSync(process.execPath, ['--experimental-strip-types', 'packages/cli/src/index.ts', ...args], {
+  const outAt = args.indexOf('--out')
+  if (outAt >= 0 && args[outAt + 1]) rmSync(join(root, args[outAt + 1] as string), { recursive: true, force: true })
+  const res = lockedSpawnSync(process.execPath, ['--experimental-strip-types', 'packages/cli/src/index.ts', ...args], {
     cwd: root, encoding: 'utf8', timeout: 300000, env: { ...process.env, NODE_ENV: 'test' },
   })
   const line = (res.stdout || '').trim().split('\n').find((l) => l.startsWith('{'))

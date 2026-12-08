@@ -1,11 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
 
+import { rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { lockedSpawnSync } from '../helpers/render-lock.ts'
 const root = new URL('../../', import.meta.url).pathname
 
 function runFull(project: string, outDir: string) {
-  const res = spawnSync(process.execPath, ['--experimental-strip-types', 'packages/cli/src/index.ts', 'full',
+  // 固定 out 目录每轮清空（P2-B）：避免上一轮残留的 frames / 日志被当成本轮观measure。
+  rmSync(join(root, outDir), { recursive: true, force: true })
+  const res = lockedSpawnSync(process.execPath, ['--experimental-strip-types', 'packages/cli/src/index.ts', 'full',
     '--project', project, '--out', outDir, '--json'], {
     cwd: root, encoding: 'utf8', timeout: 300000, env: { ...process.env, NODE_ENV: 'test' },
   })

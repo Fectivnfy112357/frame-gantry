@@ -1,5 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { SDK_VERSION } from '@render-sdk/schema'
+// G25⑥/G27① 的过滤谓词收敛在 schema（单一产源），这里只做再导出以保持既有导入路径可用。
+export { touchesPackages, touchesLockfile } from '@render-sdk/schema'
 
 /**
  * 版本基线（§4.3 G25⑥ / G27① 的 diff 基准）。
@@ -21,6 +23,28 @@ export interface GitBaseline {
   reason?: string
 }
 
+
+/**
+ * 取「最新可用的 baseline 标签」（用户 2026-12-08 09:12 裁决：版本升到 0.1.1 并新增 baseline/0.1.1）。
+ * 只看数字形式的 baseline/<major>[.<minor>[.<patch>]]，按数值取最大；
+ * `baseline/v0` 这类别名不参与比较（它不是文档形式，也不能表示新版本）。
+ * 一个都没有时回落到文档形式 baseline/<major>.<minor>，让报错文案仍然可读。
+ */
+export function resolveLatestBaselineTag(root: string, sdkVersion: string = SDK_VERSION): string {
+  try {
+    const tags = execFileSync('git', ['tag', '-l', BASELINE_TAG_PREFIX + '*'], { cwd: root, encoding: 'utf8', timeout: 20000 })
+      .trim().split('\n').filter(Boolean)
+    const numeric: Array<{ tag: string; key: [number, number, number] }> = []
+    for (const tag of tags) {
+      const m = /^baseline\/(\d+)\.(\d+)(?:\.(\d+))?$/.exec(tag)
+      if (!m) continue
+      numeric.push({ tag, key: [Number(m[1]), Number(m[2]), Number(m[3] ?? 0)] })
+    }
+    numeric.sort((a, b) => (b.key[0] - a.key[0]) || (b.key[1] - a.key[1]) || (b.key[2] - a.key[2]))
+    if (numeric.length > 0) return (numeric[0] as { tag: string }).tag
+  } catch { /* 非 git 仓库或无法执行 git：回落到文档形式 */ }
+  return expectedBaselineTag(sdkVersion)
+}
 function git(root: string, args: string[]): string {
   return execFileSync('git', args, { cwd: root, encoding: 'utf8', timeout: 20000 }).trim()
 }
@@ -30,7 +54,7 @@ function git(root: string, args: string[]): string {
  * `git ls-files --others --exclude-standard`（未跟踪的新文件，忽略 .gitignore 命中的）。
  * 不含被 .gitignore 排除的路径（out/、node_modules/、.worktrees/…）。
  */
-export function computeGitBaseline(root: string, tag: string = expectedBaselineTag()): GitBaseline {
+export function computeGitBaseline(root: string, tag: string = resolveLatestBaselineTag(root)): GitBaseline {
   try {
     git(root, ['rev-parse', '--verify', '--quiet', 'refs/tags/' + tag])
   } catch {
@@ -45,12 +69,3 @@ export function computeGitBaseline(root: string, tag: string = expectedBaselineT
   }
 }
 
-/** G25⑥：为适配新题材改框架源码的次数 = 触及 packages/** 的 diff 文件数。 */
-export function touchesPackages(files: string[]): string[] {
-  return files.filter((f) => f.startsWith('packages/'))
-}
-
-/** G27①：lockfile 是否在本次变更里。 */
-export function touchesLockfile(files: string[]): boolean {
-  return files.some((f) => /(^|\/)package-lock\.json$/.test(f))
-}

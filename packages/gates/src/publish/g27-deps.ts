@@ -1,11 +1,8 @@
+import { touchesLockfile } from '@render-sdk/schema'
 import { makeVerdict } from '../index.ts'
 import type { Gate, GateContext } from '../index.ts'
 
 const REQUIRED_ITEMS = ['sequentialRerender', 'seek', 'spec', 'validator'] as const
-
-function lockfileTouched(files: string[]): boolean {
-  return files.some((f) => /(^|\/)package-lock\.json$/.test(f))
-}
 
 /**
  * G27：依赖与版本（§4.3 判据 ①–④）。
@@ -25,7 +22,7 @@ export const g27: Gate = {
     }
     const diff = baseline.diffFiles ?? []
     const tag = baseline.tag ?? '<baseline>'
-    if (!lockfileTouched(diff)) {
+    if (!touchesLockfile(diff)) {
       return [makeVerdict({ gateId: 'G27', ruleId: 'G27/PUB-NO-DIFF', status: 'pass', objectKind: 'project', objectId: ctx.plan.compositionId, field: 'package-lock.json', current: 'unchanged since ' + tag, limit: 'no regression report needed when the lockfile did not move', evidence: 'git diff --name-only ' + tag, stage: 'PUB', inputTrust: ['X'] })]
     }
 

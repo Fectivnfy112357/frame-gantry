@@ -1,6 +1,6 @@
 import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs'
 import { basename, join } from 'node:path'
-import { manifestSchema, HOST_PACKAGES } from '@render-sdk/schema'
+import { manifestSchema, HOST_PACKAGES, touchesPackages } from '@render-sdk/schema'
 import type { ComponentManifest } from '@render-sdk/schema'
 import { checkAcceptance, checkFieldConsumers, checkIndexSync, checkManifestFields, readRegistryIndex } from '@render-sdk/registry'
 import { assertNoBarrel } from '@render-sdk/compiler'
@@ -131,9 +131,9 @@ export const g25: Gate = {
     // ⑥ 为适配新题材改框架源码次数 === 0（前提：基线 tag；缺基线 → needs-evidence，GT-G25-08）
     const baseline = ctx.publish?.baseline
     if (!baseline || !baseline.available) {
-      out.push(makeVerdict({ gateId: 'G25', ruleId: 'G25/PUB-BASELINE-UNAVAILABLE', status: 'needs-evidence', objectKind: 'env', objectId: 'baseline', field: 'publish.baseline', current: 'no baseline tag (not a git repository / not authorized)', limit: 'baseline/<major>.<minor> tag to diff against', remediation: 'establish the version baseline (pending user authorization), then re-run the publish audit', evidence: 'gates-spec:4.3/G25-6', stage: 'PUB', inputTrust: ['X'], semantic: 'F2' }))
+      out.push(makeVerdict({ gateId: 'G25', ruleId: 'G25/PUB-BASELINE-UNAVAILABLE', status: 'needs-evidence', objectKind: 'env', objectId: 'baseline', field: 'publish.baseline', current: 'no baseline tag found (git tag -l baseline/*)', limit: 'a baseline tag to diff against (latest numeric baseline/<version> is used)', remediation: 'create a version baseline tag (git tag -a baseline/<version>) on the release commit, then re-run the publish audit', evidence: 'git tag -l baseline/*', stage: 'PUB', inputTrust: ['X'], semantic: 'F2' }))
     } else {
-      const touched = (baseline.diffFiles ?? []).filter((f) => f.startsWith('packages/'))
+      const touched = touchesPackages(baseline.diffFiles ?? [])
       if (touched.length > 0) {
         out.push(makeVerdict({ gateId: 'G25', ruleId: 'G25/PUB-FRAMEWORK-TOUCHED', status: 'block', objectKind: 'project', objectId: ctx.plan.compositionId, field: 'publish.baseline.diffFiles[]', current: touched.slice(0, 3).join(',') + (touched.length > 3 ? '…(' + touched.length + ')' : ''), limit: 'no file under packages/** touched by a component addition', remediation: 'move the change into the component, or land it as a separate framework change with its own gate review', evidence: 'git diff --name-only ' + (baseline.tag ?? 'baseline/x.y'), stage: 'PUB', inputTrust: ['X'] }))
       }

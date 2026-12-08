@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 import { sha256Hex } from '@render-sdk/schema'
 import type { ComponentManifest } from '@render-sdk/schema'
 import { isRegisteredFinding, lintThemeSources } from '@render-sdk/compiler'
@@ -30,7 +30,8 @@ export function collectLibrarySources(root: string): LintThemeSource[] {
     const m = JSON.parse(readFileSync(join(c.dir, 'manifest.json'), 'utf8')) as ComponentManifest
     for (const f of readSrc(c.dir)) {
       out.push({
-        file: 'components/' + c.id + '/src/' + f.rel,
+        // 证据必须指得到磁盘上的文件：用仓库相对的真实路径（含分组目录 components/<group>/<name>/src/...）。
+        file: relative(root, join(c.dir, 'src', f.rel)),
         source: f.text,
         consumes: m.themeTokens.consumes,
         optional: m.themeTokens.optional ?? [],

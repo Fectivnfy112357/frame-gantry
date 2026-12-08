@@ -78,3 +78,13 @@ export interface PublishAudit {
 }
 
 export const HOST_PACKAGES: ReadonlyArray<string> = ['three', 'pixi.js', 'gsap', 'hyperframes']
+
+/** G25⑥：为适配新题材改框架源码的次数 = 触及 packages/** 的 diff 文件数。 */
+export function touchesPackages(files: readonly string[]): string[] {
+  return files.filter((f) => f.startsWith('packages/'))
+}
+
+/** G27①：lockfile 是否在本次变更里。 */
+export function touchesLockfile(files: readonly string[]): boolean {
+  return files.some((f) => /(^|\/)package-lock\.json$/.test(f))
+}

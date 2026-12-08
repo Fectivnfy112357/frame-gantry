@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, writeFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { g25 } from '@render-sdk/gates/publish/g25-publish'
 import { g29 } from '@render-sdk/gates/publish/g29-theme-audit'
@@ -189,7 +189,7 @@ test('GR-G29-03 lintWaivers 通道：三要素齐全且未过期的登记例外 
   writeFileSync(join(comp, 'src/index.ts'), "export default { mount(el) { el.style.background = '#ff0000' } }")
   const bare = run29({ root: dir })
   assert.ok(has(bare, 'G29/PUB-THEME-LITERAL', 'block'), JSON.stringify(bare))
-  const waiver = { ruleId: 'LINT-THEME-001', file: 'components/x/src/index.ts', line: 1, subject: 'alice', approver: 'bob', expiresAtVersion: '9.9.9' }
+  const waiver = { ruleId: 'LINT-THEME-001', file: 'components/shots/x/src/index.ts', line: 1, subject: 'alice', approver: 'bob', expiresAtVersion: '9.9.9' }
   const waived = run29({ root: dir, lintWaivers: [waiver] })
   assert.ok(!has(waived, 'G29/PUB-THEME-LITERAL', 'block'), JSON.stringify(waived))
   assert.ok(has(waived, 'G29/PUB-OK', 'pass'), JSON.stringify(waived))
@@ -202,7 +202,7 @@ test('GT-G29-04 lintWaivers 过期 → 仍然阻断（登记不是永久豁免�
   mkdirSync(join(comp, 'src'), { recursive: true })
   writeFileSync(join(comp, 'manifest.json'), JSON.stringify(manifestOf()))
   writeFileSync(join(comp, 'src/index.ts'), "export default { mount(el) { el.style.background = '#ff0000' } }")
-  const waiver = { ruleId: 'LINT-THEME-001', file: 'components/x/src/index.ts', line: 1, subject: 'alice', approver: 'bob', expiresAtVersion: '0.0.1' }
+  const waiver = { ruleId: 'LINT-THEME-001', file: 'components/shots/x/src/index.ts', line: 1, subject: 'alice', approver: 'bob', expiresAtVersion: '0.0.1' }
   assert.ok(has(run29({ root: dir, lintWaivers: [waiver] }), 'G29/PUB-THEME-LITERAL', 'block'))
 })
 
@@ -211,6 +211,42 @@ test('GR-G29-RAW-UNMAPPED 映射不到的 ctx.raw 调用 → needs-evidence（�
   const vs = run29({ rawCalls: raw })
   assert.ok(has(vs, 'G29/PUB-RAW-UNMAPPED', 'needs-evidence'), JSON.stringify(vs))
   assert.ok(!has(vs, 'G29/PUB-OK', 'pass'))
+})
+test('GT-G29-PATH 证据路径是仓库相对真实路径（含分组目录），且文件真的存在', () => {
+  const dir = join(root, 'out/gates/c-unit/lib-realpath')
+  rmSync(dir, { recursive: true, force: true })
+  const comp = join(dir, 'components/layouts/bad')
+  mkdirSync(join(comp, 'src'), { recursive: true })
+  writeFileSync(join(comp, 'manifest.json'), JSON.stringify(manifestOf()))
+  const rel = 'components/layouts/bad/src/index.ts'
+  writeFileSync(join(dir, rel), "export default { mount(el) { el.style.background = '#ff0000' } }")
+  const vs = run29({ root: dir })
+  const hit = vs.find((v) => v.ruleId === 'G29/PUB-THEME-LITERAL' && v.status === 'block') as { field?: string } | undefined
+  assert.ok(hit, JSON.stringify(vs))
+  assert.equal(hit!.field, rel + ':1', '证据必须是仓库相对真实路径')
+  assert.ok(existsSync(join(dir, rel)), '证据文件必须真的存在')
+})
+
+test('GR-G29-WAIVER 用真实路径登记的三要素 waiver 能命中（--lint-waivers 通道可用）', () => {
+  const dir = join(root, 'out/gates/c-unit/lib-realpath2')
+  rmSync(dir, { recursive: true, force: true })
+  const comp = join(dir, 'components/layouts/bad')
+  mkdirSync(join(comp, 'src'), { recursive: true })
+  writeFileSync(join(comp, 'manifest.json'), JSON.stringify(manifestOf()))
+  const rel = 'components/layouts/bad/src/index.ts'
+  writeFileSync(join(dir, rel), "export default { mount(el) { el.style.background = '#ff0000' } }")
+  const waiver = { ruleId: 'LINT-THEME-001', file: rel, line: 1, subject: 'alice', approver: 'bob', expiresAtVersion: '9.9.9' }
+  const waived = run29({ root: dir, lintWaivers: [waiver] })
+  assert.ok(!has(waived, 'G29/PUB-THEME-LITERAL', 'block'), JSON.stringify(waived))
+  assert.ok(has(waived, 'G29/PUB-OK', 'pass'), JSON.stringify(waived))
+})
+
+test('UT-G29-PATHS 真实库：collectLibrarySources 的每条路径都存在（机械核对）', async () => {
+  const { collectLibrarySources } = await import('../../../packages/gates/src/publish/g29-theme-audit.ts')
+  const sources = collectLibrarySources(root)
+  assert.ok(sources.length >= 10, 'should scan the 10 library components')
+  const missing = sources.filter((s) => !existsSync(join(root, s.file))).map((s) => s.file)
+  assert.deepEqual(missing, [], '每个证据路径都必须指向真实文件')
 })
 test('GR-G29-01 全库干净 → PUB-OK pass', () => {
   const vs = run29()

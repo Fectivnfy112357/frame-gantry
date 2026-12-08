@@ -553,7 +553,7 @@ export function buildFingerprint(
     renderMode: c.plan.renderMode,
     thresholds: c.plan.thresholds,
     baselineId: null,
-    baselineSource: c.plan.reproStrategy === 'registered-baseline' ? 'registered' : 'self-compare',
+    baselineSource: c.plan.reproStrategy === 'registered-baseline' ? 'registered' : (c.plan.reproStrategy === 'self-compare' ? 'self-compare' : null),
     envDriftAllowed: opts.envDrift,
     captureModeActual: first.renderEnv.captureModeActual,
     hostDerivedFlags: first.renderEnv.hostDerivedFlags,

@@ -46,7 +46,7 @@ export const WARN_RULE_WHITELIST: Readonly<Record<string, string>> = {
   'G7/LINT-WARN-FAVICON': 'favicon 404 不进入帧像素',
   'G7/LINT-CROSSWARN': '编译器自报与 L4 自跑 lint 的差异，裁决以 L4 为准',
   'G8/READY-RESOURCE-PENDING': '主判据（fonts/__ready/img）已独立成立，pending 只是辅助信号',
-  'G12/LOG-GPU-STALL': '只告警，像素已由 G18/G20/G22 判',
+  'G12/LOG-GPU-STALL': '只告警，像素已由 G18/G20 判（G22 已于 2026-12-08 退役）',
   'G12/LOG-PCF': 'three@0.187.0 的弃用警告只影响未来 API 可用性，不改变本次像素',
   'G18/BLK-NEAR-LIMIT': '黑场长度到达阈值 80% 但尚未越界，先告警以便提前发现',
   'G18/DFR-NEAR-LIMIT': '死帧重复数到达声明上限 80% 但尚未越界，先告警以便提前发现',

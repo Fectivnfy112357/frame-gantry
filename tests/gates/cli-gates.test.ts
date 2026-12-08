@@ -2,13 +2,13 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { spawnSync } from 'node:child_process'
 
+import { lockedSpawnSync } from '../helpers/render-lock.ts'
 const root = new URL('../../', import.meta.url).pathname
 const cli = join(root, 'packages/cli/src/index.ts')
 
 function cliRun(args: string[]) {
-  const res = spawnSync(process.execPath, ['--experimental-strip-types', cli, ...args], {
+  const res = lockedSpawnSync(process.execPath, ['--experimental-strip-types', cli, ...args], {
     cwd: root, encoding: 'utf8', timeout: 120000, env: { ...process.env, NODE_ENV: 'test' },
   })
   const line = (res.stdout || '').trim().split('\n').find((l) => l.startsWith('{'))
@@ -45,7 +45,7 @@ test('GR-G06-01 六条标记齐全的宿主页 → rescan 通过；GT-G06-01/03 
   const { rescanHostHtml } = await import('@render-sdk/gates/pre/g06-host')
   const okDir = join(root, 'out/gates/g06-pass')
   const failDir = join(root, 'out/gates/g06-fail')
-  spawnSync('mkdir', ['-p', okDir, failDir])
+  lockedSpawnSync('mkdir', ['-p', okDir, failDir])
   const fs = await import('node:fs')
   fs.copyFileSync(join(root, 'fixtures/gates/g06/must-pass/ok.html'), join(okDir, 'index.html'))
   fs.copyFileSync(join(root, 'fixtures/gates/g06/must-fail/no-root.html'), join(failDir, 'index.html'))
@@ -57,7 +57,7 @@ test('GR-G06-01 六条标记齐全的宿主页 → rescan 通过；GT-G06-01/03 
   assert.equal(bad.rootCount, 0)
 
   const arrDir = join(root, 'out/gates/g06-array')
-  spawnSync('mkdir', ['-p', arrDir])
+  lockedSpawnSync('mkdir', ['-p', arrDir])
   fs.copyFileSync(join(root, 'fixtures/gates/g06/must-fail/timeline-array.html'), join(arrDir, 'index.html'))
   assert.equal(rescanHostHtml(arrDir).timelineRegistryShape, 'array')
 })

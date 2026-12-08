@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { computeGitBaseline, expectedBaselineTag, touchesLockfile, touchesPackages } from '../../../packages/sdk/src/git-baseline.ts'
+import { computeGitBaseline, expectedBaselineTag, resolveLatestBaselineTag, touchesLockfile, touchesPackages } from '../../../packages/sdk/src/git-baseline.ts'
 
 const root = new URL('../../../', import.meta.url).pathname
 
@@ -77,4 +77,17 @@ test('GT-G27-01 lockfile 是否变更可从同一份 diff 推出', () => {
   assert.equal(touchesLockfile(computeGitBaseline(dir).diffFiles), false)
   writeFileSync(join(dir, 'package-lock.json'), '{"lockfileVersion":3,"x":1}\n')
   assert.equal(touchesLockfile(computeGitBaseline(dir).diffFiles), true)
+})
+
+test('resolveLatestBaselineTag 取数值最大的 baseline 标签，忽略 v0 别名（用户 09:12 裁决）', () => {
+  const dir = tempRepo('latest')
+  git(dir, ['tag', '-a', 'baseline/0.1.1', '-m', 'bump'])
+  git(dir, ['tag', '-a', 'baseline/v0', '-m', 'alias'])
+  assert.equal(resolveLatestBaselineTag(dir, '0.1.1'), 'baseline/0.1.1')
+  assert.equal(computeGitBaseline(dir).tag, 'baseline/0.1.1', 'computeGitBaseline 必须默认用最新标签')
+})
+
+test('没有任何 baseline 标签时回落到文档形式，供报错文案使用', () => {
+  const dir = tempRepo('no-tags', { tag: null })
+  assert.equal(resolveLatestBaselineTag(dir, '0.1.1'), 'baseline/0.1')
 })

@@ -154,10 +154,14 @@ export async function renderFrames(
   }
 }
 
-/** 宿主日志里的越权读行：__renderSdk:theme-violation {"instance":..,"token":..}。
- *  完全没有该通道（日志缺失）→ null，由 G3b 判 needs-evidence。 */
+/**
+ * 宿主日志里的越权读行：__renderSdk:theme-violation {"instance":..,"token":..}。
+ * **必须先看到哨兵 __renderSdk:theme-guard-channel** 才能把「没有越权行」读成「0 次越权读」；
+ * 日志缺失或没有哨兵（guard 未装上 / 绘制没执行 / 日志来自别的路径）→ null，由 G3b 判 needs-evidence。
+ */
 export function parseThemeViolations(logText: string): Array<{ instance: string; token: string }> | null {
   if (!logText) return null
+  if (!logText.includes('__renderSdk:theme-guard-channel')) return null
   const out: Array<{ instance: string; token: string }> = []
   for (const line of logText.split('\n')) {
     const at = line.indexOf('__renderSdk:theme-violation ')

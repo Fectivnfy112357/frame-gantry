@@ -1,14 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, statSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { lockedSpawnSync } from '../helpers/render-lock.ts'
 const root = new URL('../../', import.meta.url).pathname
 const cli = join(root, 'packages/cli/src/index.ts')
 
 function runCli(args: string[], env: Record<string, string> = { NODE_ENV: 'test' }) {
-  const res = spawnSync(process.execPath, ['--experimental-strip-types', cli, ...args], {
+  const res = lockedSpawnSync(process.execPath, ['--experimental-strip-types', cli, ...args], {
     cwd: root, encoding: 'utf8', timeout: 300000, env: { ...process.env, ...env },
   })
   return { code: res.status, out: (res.stdout || '') + (res.stderr || '') }

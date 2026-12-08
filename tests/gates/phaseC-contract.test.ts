@@ -1,10 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { openFrameSource, scanSequence } from '@render-sdk/validator'
 
+import { lockedSpawnSync } from '../helpers/render-lock.ts'
 const root = new URL('../../', import.meta.url).pathname
 const THEMES = ['dark-grid', 'light-editorial']
 const SUBJECTS = [
@@ -43,8 +43,9 @@ for (const theme of THEMES) {
     for (const subject of VARIANTS) {
       test('CT-MANIFEST-01 ' + s.component + ' ' + subject + ' 在 ' + theme + ' 下过 G3a 与 G20(solid)', () => {
         const dir = join(root, 'out/gates/phaseC', theme + '-' + s.key + '-' + subject)
+        rmSync(dir, { recursive: true, force: true })
         const projectFile = projectFor(s, theme, subject)
-        const res = spawnSync(process.execPath, ['--experimental-strip-types', 'packages/cli/src/index.ts', 'full',
+        const res = lockedSpawnSync(process.execPath, ['--experimental-strip-types', 'packages/cli/src/index.ts', 'full',
           '--project', projectFile, '--out', dir, '--json'], {
           cwd: root, encoding: 'utf8', timeout: 300000, env: { ...process.env, NODE_ENV: 'test' },
         })

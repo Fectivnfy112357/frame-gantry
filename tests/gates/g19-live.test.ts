@@ -1,7 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
 
+import { rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { lockedSpawnSync } from '../helpers/render-lock.ts'
 const root = new URL('../../', import.meta.url).pathname
 
 /**
@@ -9,7 +11,9 @@ const root = new URL('../../', import.meta.url).pathname
  * 这是「四类注入」里唯一还没有 CLI 级证据的一类（死帧/黑场/颜色已有 SIL 夹具）。
  */
 test('GT-G19-01 声明切点但整片无对应跳变 → G19/CUT-MISSING block', () => {
-  const res = spawnSync(process.execPath, ['--experimental-strip-types', 'packages/cli/src/index.ts', 'full',
+  // 固定 out 目录必须每轮清空：并行/重跑时残留的 frames 与日志会让裁决不可复现（P2-B）。
+  rmSync(join(root, 'out/gates/cut-missing'), { recursive: true, force: true })
+  const res = lockedSpawnSync(process.execPath, ['--experimental-strip-types', 'packages/cli/src/index.ts', 'full',
     '--project', 'fixtures/projects/fx-cut-missing.json', '--out', 'out/gates/cut-missing', '--json'], {
     cwd: root, encoding: 'utf8', timeout: 300000, env: { ...process.env, NODE_ENV: 'test' },
   })

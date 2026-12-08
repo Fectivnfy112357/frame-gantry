@@ -104,6 +104,8 @@ function bootstrap(plan: RenderPlan, instances: HostInstance[], faults: CompileF
     '  var INSTANCES = ' + JSON.stringify(data) + ';',
     '  var components = {};',
     '  window.__renderSdk = { instances: INSTANCES, components: components, frame: -1, themeViolations: [] };',
+    // 通道哨兵：有它才证明「guard 装上了且跑过」。没有它时日志非空也不能当成 0 次越权读（§2.5）。
+    '  console.info("__renderSdk:theme-guard-channel");',
     '  function comp(g) { var c = window[g]; return c && (c.default || c); }',
     '  for (var n = 0; n < INSTANCES.length; n++) {',
     '    var inst = INSTANCES[n];',
