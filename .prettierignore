@@ -3,13 +3,15 @@
 
 # 运行期产物与安装产物
 node_modules/
-out/
-.worktrees/
+/out/
+/.worktrees/
 
-# 门禁用夹具：fx-lint-error 等是故意写坏的输入，格式化会直接毁掉门禁输入
-fixtures/
+# 门禁用夹具：fx-lint-error 等是故意写坏的输入，格式化会直接毁掉门禁输入。
+# 必须锚定根目录：gitignore 风格里未锚定的 `fixtures/`、`registry/` 会匹配任意层级的同名目录，
+# 曾把 packages/registry/src/** 与 tests/unit/registry/** 一起跳过，形成检查漏覆盖。
+/fixtures/
 
 # 生成物：registry:index 的产物，重排会与生成器输出不一致
-registry/
+/registry/
 
-package-lock.json
+/package-lock.json

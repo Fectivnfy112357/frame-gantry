@@ -19,7 +19,13 @@ export interface TreeResult {
 }
 
 /** 秒 → 整数帧（Math.round），每次舍入都记 roundingLog（架构 4.1）。 */
-function toFrames(value: number | undefined, frames: number | undefined, fps: number, field: string, log: RoundingLogEntry[]): number | undefined {
+function toFrames(
+  value: number | undefined,
+  frames: number | undefined,
+  fps: number,
+  field: string,
+  log: RoundingLogEntry[]
+): number | undefined {
   if (frames !== undefined) return frames
   if (value === undefined) return undefined
   const exact = value * fps
@@ -31,17 +37,23 @@ function toFrames(value: number | undefined, frames: number | undefined, fps: nu
 export function buildInstanceTree(
   nodes: TimelineNode[],
   manifests: ComponentManifestSet,
-  opts: { fps: number; durationFrames: number; projectSeed: number },
+  opts: { fps: number; durationFrames: number; projectSeed: number }
 ): TreeResult {
   const instances: Instance[] = []
   const roundingLog: RoundingLogEntry[] = []
 
-  const walk = (list: TimelineNode[], parentPath: string | null, depth: number, inheritStart: number, inheritEnd: number) => {
+  const walk = (
+    list: TimelineNode[],
+    parentPath: string | null,
+    depth: number,
+    inheritStart: number,
+    inheritEnd: number
+  ) => {
     list.forEach((node, index) => {
       const path = parentPath === null ? node.id : parentPath + '/children[' + index + ']'
       const start = toFrames(node.startSeconds, node.startFrame, opts.fps, path + '.start', roundingLog) ?? inheritStart
       const dur = toFrames(node.durationSeconds, node.durationFrames, opts.fps, path + '.duration', roundingLog)
-      const end = dur !== undefined ? start + dur : (node.children?.length ? inheritEnd : inheritEnd)
+      const end = dur !== undefined ? start + dur : node.children?.length ? inheritEnd : inheritEnd
       const inst: Instance = {
         instancePath: path,
         id: node.component.id,
@@ -51,7 +63,7 @@ export function buildInstanceTree(
         parent: parentPath,
         depth,
         slots: node.slots ?? {},
-        children: [],
+        children: []
       }
       instances.push(inst)
       if (parentPath) {

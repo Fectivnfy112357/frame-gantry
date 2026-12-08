@@ -36,7 +36,11 @@ export function indexEntryFor(m: ComponentManifest): RegistryIndexEntry {
     manifestDigest: manifestDigest(m),
     tokenSummary: [...m.themeTokens.consumes],
     assetBytes: m.assets.reduce((n, a) => n + a.bytes, 0),
-    licenseSummary: { redistributable: m.license.redistributable, kinds: [m.license.license], sources: [m.license.source] },
+    licenseSummary: {
+      redistributable: m.license.redistributable,
+      kinds: [m.license.license],
+      sources: [m.license.source]
+    }
   }
 }
 
@@ -58,9 +62,10 @@ export function writeRegistryIndex(root: string, outPath: string, generatedAt: s
   const abs = join(root, outPath)
   const next = buildRegistryIndex(root, generatedAt)
   const prev = readRegistryIndex(root)
-  const unchanged = prev !== null
-    && prev.indexVersion === next.indexVersion
-    && JSON.stringify(prev.entries) === JSON.stringify(next.entries)
+  const unchanged =
+    prev !== null &&
+    prev.indexVersion === next.indexVersion &&
+    JSON.stringify(prev.entries) === JSON.stringify(next.entries)
   const finalIndex: RegistryIndex = unchanged ? { ...next, generatedAt: prev.generatedAt } : next
   const text = JSON.stringify(finalIndex, null, 2) + '\n'
   if (!unchanged || !existsSync(abs)) {
@@ -70,7 +75,11 @@ export function writeRegistryIndex(root: string, outPath: string, generatedAt: s
   return finalIndex
 }
 
-export interface IndexSyncViolation { ruleId: string; field: string; message: string }
+export interface IndexSyncViolation {
+  ruleId: string
+  field: string
+  message: string
+}
 
 const key = (id: string, version: string) => id + '@' + version
 
@@ -86,16 +95,32 @@ export function checkIndexSync(root: string, index: RegistryIndex): IndexSyncVio
   const inIndex = new Map(index.entries.map((e) => [key(e.id, e.version), e]))
   for (const [k, e] of disk) {
     const found = inIndex.get(k)
-    if (!found) { out.push({ ruleId: 'G25/PUB-INDEX-STALE', field: k, message: 'component on disk but missing from registry/index.json' }); continue }
+    if (!found) {
+      out.push({
+        ruleId: 'G25/PUB-INDEX-STALE',
+        field: k,
+        message: 'component on disk but missing from registry/index.json'
+      })
+      continue
+    }
     if (found.manifestDigest !== e.manifestDigest) {
-      out.push({ ruleId: 'G25/PUB-INDEX-DIGEST', field: k, message: 'manifestDigest ' + found.manifestDigest.slice(0, 8) + ' != ' + e.manifestDigest.slice(0, 8) })
+      out.push({
+        ruleId: 'G25/PUB-INDEX-DIGEST',
+        field: k,
+        message: 'manifestDigest ' + found.manifestDigest.slice(0, 8) + ' != ' + e.manifestDigest.slice(0, 8)
+      })
     }
     if (found.tokenSummary.join(',') !== e.tokenSummary.join(',')) {
-      out.push({ ruleId: 'G25/PUB-INDEX-SUMMARY', field: k, message: 'tokenSummary [' + found.tokenSummary.join(',') + '] != [' + e.tokenSummary.join(',') + ']' })
+      out.push({
+        ruleId: 'G25/PUB-INDEX-SUMMARY',
+        field: k,
+        message: 'tokenSummary [' + found.tokenSummary.join(',') + '] != [' + e.tokenSummary.join(',') + ']'
+      })
     }
   }
   for (const [k] of inIndex) {
-    if (!disk.has(k)) out.push({ ruleId: 'G25/PUB-INDEX-STALE', field: k, message: 'index entry has no component on disk' })
+    if (!disk.has(k))
+      out.push({ ruleId: 'G25/PUB-INDEX-STALE', field: k, message: 'index entry has no component on disk' })
   }
   return out
 }

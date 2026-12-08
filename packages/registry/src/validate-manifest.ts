@@ -29,7 +29,7 @@ export function codePointLength(s: string): number {
 export function checkInputs(
   inputs: InputSpec[],
   slots: Record<string, unknown> | undefined,
-  instancePath: string,
+  instancePath: string
 ): ManifestViolation[] {
   const out: ManifestViolation[] = []
   const vals = slots ?? {}
@@ -42,21 +42,38 @@ export function checkInputs(
     }
     switch (spec.type) {
       case 'text': {
-        if (typeof v !== 'string') { out.push({ ruleId: 'G2/SLOT-TYPE', field, message: 'expected string' }); break }
+        if (typeof v !== 'string') {
+          out.push({ ruleId: 'G2/SLOT-TYPE', field, message: 'expected string' })
+          break
+        }
         if (spec.maxLength !== undefined && codePointLength(v) > spec.maxLength) {
-          out.push({ ruleId: 'G2/SLOT-MAXLEN', field, message: 'length ' + codePointLength(v) + ' (code points) > ' + spec.maxLength })
+          out.push({
+            ruleId: 'G2/SLOT-MAXLEN',
+            field,
+            message: 'length ' + codePointLength(v) + ' (code points) > ' + spec.maxLength
+          })
         }
         break
       }
       case 'number': {
-        if (typeof v !== 'number' || !Number.isFinite(v)) { out.push({ ruleId: 'G2/SLOT-TYPE', field, message: 'expected finite number' }); break }
+        if (typeof v !== 'number' || !Number.isFinite(v)) {
+          out.push({ ruleId: 'G2/SLOT-TYPE', field, message: 'expected finite number' })
+          break
+        }
         if (spec.range && (v < spec.range[0] || v > spec.range[1])) {
-          out.push({ ruleId: 'G2/SLOT-RANGE', field, message: v + ' outside [' + spec.range[0] + ',' + spec.range[1] + ']' })
+          out.push({
+            ruleId: 'G2/SLOT-RANGE',
+            field,
+            message: v + ' outside [' + spec.range[0] + ',' + spec.range[1] + ']'
+          })
         }
         break
       }
       case 'series': {
-        if (!Array.isArray(v)) { out.push({ ruleId: 'G2/SLOT-TYPE', field, message: 'expected array' }); break }
+        if (!Array.isArray(v)) {
+          out.push({ ruleId: 'G2/SLOT-TYPE', field, message: 'expected array' })
+          break
+        }
         if (spec.maxItems !== undefined && v.length > spec.maxItems) {
           out.push({ ruleId: 'G2/SLOT-MAXITEMS', field, message: v.length + ' items > ' + spec.maxItems })
         }
@@ -82,14 +99,15 @@ export function checkInputs(
 }
 
 /** G4③：父的 children.allowedGranularity 必须含子的 granularity；atom 只能当叶子。 */
-export function checkNesting(
-  parent: ComponentManifest,
-  childGranularity: Granularity,
-): ManifestViolation[] {
+export function checkNesting(parent: ComponentManifest, childGranularity: Granularity): ManifestViolation[] {
   const out: ManifestViolation[] = []
   const allowed = parent.children?.allowedGranularity ?? []
   if (!allowed.includes(childGranularity)) {
-    out.push({ ruleId: 'G4/COMP-NESTING', field: 'children.allowedGranularity', message: parent.id + ' does not allow ' + childGranularity })
+    out.push({
+      ruleId: 'G4/COMP-NESTING',
+      field: 'children.allowedGranularity',
+      message: parent.id + ' does not allow ' + childGranularity
+    })
   }
   return out
 }
@@ -98,9 +116,18 @@ export function checkNesting(
 export function checkAcceptance(m: ComponentManifest): ManifestViolation[] {
   const out: ManifestViolation[] = []
   for (const [i, r] of (m.acceptance.colorDeviation?.sampleRegions ?? []).entries()) {
-    if (!r.expect) out.push({ ruleId: 'G20/COL-NOTJUDGED-MISSING', field: 'sampleRegions[' + i + ']', message: 'region has no expect' })
+    if (!r.expect)
+      out.push({
+        ruleId: 'G20/COL-NOTJUDGED-MISSING',
+        field: 'sampleRegions[' + i + ']',
+        message: 'region has no expect'
+      })
     else if (r.expect.kind === 'notJudged' && !r.expect.reason) {
-      out.push({ ruleId: 'G20/COL-NOTJUDGED-REASON', field: 'sampleRegions[' + i + '].expect', message: 'notJudged requires reason' })
+      out.push({
+        ruleId: 'G20/COL-NOTJUDGED-REASON',
+        field: 'sampleRegions[' + i + '].expect',
+        message: 'notJudged requires reason'
+      })
     }
   }
   return out

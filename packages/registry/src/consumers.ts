@@ -76,7 +76,7 @@ export const MANIFEST_CONSUMERS: ReadonlyArray<ConsumerEntry> = [
   { field: 'drawContract.perFrameRender', consumers: ['G14/FRM-DRAW'] },
   { field: 'drawContract.awaitReady', consumers: ['G8/READY'] },
   { field: 'drawContract.deterministic', consumers: ['G14/FRM-DETERMINISM'] },
-  { field: 'failureHints', consumers: ['G23/ATTR-REMEDIATION'] },
+  { field: 'failureHints', consumers: ['G23/ATTR-REMEDIATION'] }
 ]
 
 /** failureHints 是开放 Record，按整字段算一个叶子，不展开动态键。 */
@@ -84,16 +84,25 @@ const OPAQUE_PATHS = ['failureHints']
 
 function collectLeaves(value: unknown, path: string, out: string[]): void {
   if (Array.isArray(value)) {
-    if (value.length === 0) { out.push(path + '[]'); return }
+    if (value.length === 0) {
+      out.push(path + '[]')
+      return
+    }
     for (const v of value) collectLeaves(v, path + '[]', out)
     return
   }
   if (value !== null && typeof value === 'object') {
     const keys = Object.keys(value as Record<string, unknown>)
-    if (keys.length === 0) { out.push(path); return }
+    if (keys.length === 0) {
+      out.push(path)
+      return
+    }
     for (const k of keys) {
       const child = path ? path + '.' + k : k
-      if (OPAQUE_PATHS.includes(child)) { out.push(child); continue }
+      if (OPAQUE_PATHS.includes(child)) {
+        out.push(child)
+        continue
+      }
       collectLeaves((value as Record<string, unknown>)[k], child, out)
     }
     return
@@ -101,7 +110,11 @@ function collectLeaves(value: unknown, path: string, out: string[]): void {
   out.push(path)
 }
 
-export interface ConsumerViolation { ruleId: string; field: string; message: string }
+export interface ConsumerViolation {
+  ruleId: string
+  field: string
+  message: string
+}
 
 const TABLE = new Map(MANIFEST_CONSUMERS.map((e) => [e.field, e.consumers]))
 
@@ -116,7 +129,11 @@ export function checkFieldConsumers(m: Record<string, unknown>): ConsumerViolati
   const out: ConsumerViolation[] = []
   for (const leaf of collectManifestLeaves(m)) {
     if (TABLE.has(leaf)) continue
-    out.push({ ruleId: 'G25/PUB-CONSUMER', field: leaf, message: 'field ' + leaf + ' has no registered consumer (gate / validator / fingerprint)' })
+    out.push({
+      ruleId: 'G25/PUB-CONSUMER',
+      field: leaf,
+      message: 'field ' + leaf + ' has no registered consumer (gate / validator / fingerprint)'
+    })
   }
   return out
 }
@@ -125,10 +142,17 @@ export function checkConsumerTableIntegrity(): ConsumerViolation[] {
   const out: ConsumerViolation[] = []
   const seen = new Set<string>()
   for (const e of MANIFEST_CONSUMERS) {
-    if (seen.has(e.field)) out.push({ ruleId: 'G25/PUB-CONSUMER-TABLE', field: e.field, message: 'duplicate field entry' })
+    if (seen.has(e.field))
+      out.push({ ruleId: 'G25/PUB-CONSUMER-TABLE', field: e.field, message: 'duplicate field entry' })
     seen.add(e.field)
-    if (e.field.includes('*')) out.push({ ruleId: 'G25/PUB-CONSUMER-TABLE', field: e.field, message: 'wildcard is forbidden (must list every field)' })
-    if (e.consumers.length === 0) out.push({ ruleId: 'G25/PUB-CONSUMER-TABLE', field: e.field, message: 'no consumer listed' })
+    if (e.field.includes('*'))
+      out.push({
+        ruleId: 'G25/PUB-CONSUMER-TABLE',
+        field: e.field,
+        message: 'wildcard is forbidden (must list every field)'
+      })
+    if (e.consumers.length === 0)
+      out.push({ ruleId: 'G25/PUB-CONSUMER-TABLE', field: e.field, message: 'no consumer listed' })
     for (const c of e.consumers) {
       if (!c.trim()) out.push({ ruleId: 'G25/PUB-CONSUMER-TABLE', field: e.field, message: 'empty consumer string' })
     }

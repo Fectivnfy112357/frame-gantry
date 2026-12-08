@@ -12,14 +12,27 @@ function tmpRoot(name: string) {
   rmSync(dir, { recursive: true, force: true })
   const comp = join(dir, 'components/shots/x')
   mkdirSync(comp, { recursive: true })
-  writeFileSync(join(comp, 'manifest.json'), JSON.stringify({
-    manifestVersion: '1.0.0', id: 'shot.x', version: '1.0.0', granularity: 'shot', modality: 'dom',
-    inputs: [], children: null, themeTokens: { consumes: ['color.surface'], optional: [] },
-    assets: [], license: { source: 'self', license: 'MIT', redistributable: true }, timing: {},
-    randomness: { usesSeed: false }, acceptance: {},
-    capabilities: { requiresWebGL: false, requiresThree: false, requiresPixi: false, perFrameRender: false },
-    drawContract: { perFrameRender: true, awaitReady: true, deterministic: true }, failureHints: {},
-  }))
+  writeFileSync(
+    join(comp, 'manifest.json'),
+    JSON.stringify({
+      manifestVersion: '1.0.0',
+      id: 'shot.x',
+      version: '1.0.0',
+      granularity: 'shot',
+      modality: 'dom',
+      inputs: [],
+      children: null,
+      themeTokens: { consumes: ['color.surface'], optional: [] },
+      assets: [],
+      license: { source: 'self', license: 'MIT', redistributable: true },
+      timing: {},
+      randomness: { usesSeed: false },
+      acceptance: {},
+      capabilities: { requiresWebGL: false, requiresThree: false, requiresPixi: false, perFrameRender: false },
+      drawContract: { perFrameRender: true, awaitReady: true, deterministic: true },
+      failureHints: {}
+    })
+  )
   return dir
 }
 
@@ -40,7 +53,10 @@ test('P3-2b 条目变化时才更新 generatedAt', () => {
   writeRegistryIndex(dir, 'registry/index.json', '2026-01-01T00:00:00.000Z')
   const comp2 = join(dir, 'components/shots/y')
   mkdirSync(comp2, { recursive: true })
-  writeFileSync(join(comp2, 'manifest.json'), readFileSync(join(dir, 'components/shots/x/manifest.json'), 'utf8').replace('shot.x', 'shot.y'))
+  writeFileSync(
+    join(comp2, 'manifest.json'),
+    readFileSync(join(dir, 'components/shots/x/manifest.json'), 'utf8').replace('shot.x', 'shot.y')
+  )
   const next = writeRegistryIndex(dir, 'registry/index.json', '2026-02-02T00:00:00.000Z')
   assert.equal(next.generatedAt, '2026-02-02T00:00:00.000Z')
   assert.equal(next.entries.length, 2)

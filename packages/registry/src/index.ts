@@ -18,5 +18,11 @@ export interface Registry {
 
 export function openRegistry(root: string): Registry {
   const abs = resolve(root)
-  return { root: abs, findComponentDir: (id) => findComponentDir(abs, id), loadManifest: loadManifest, loadManifestSet, listComponents }
+  return {
+    root: abs,
+    findComponentDir: (id) => findComponentDir(abs, id),
+    loadManifest: loadManifest,
+    loadManifestSet,
+    listComponents
+  }
 }
