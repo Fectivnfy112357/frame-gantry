@@ -85,15 +85,12 @@ export function resolveDiffBaseTag(
   if (!head) return { tag: latest, fallbackFrom: null }
   if (commitOf(root, 'refs/tags/' + latest) !== head) return { tag: latest, fallbackFrom: null }
   const chain = [latest, ...listNumericBaselineTags(root).filter((t) => t !== latest)]
-  let lastOnHead = latest
   for (const tag of chain) {
     const commit = commitOf(root, 'refs/tags/' + tag)
     if (!commit) continue
     if (commit !== head) return { tag, fallbackFrom: latest === tag ? null : latest }
-    lastOnHead = tag
   }
   // 所有数字标签都指向 HEAD：保持**最新**那枚（没有更早的已验收状态可退；diff 恒 0 是仓库状态使然）
-  void lastOnHead
   return { tag: latest, fallbackFrom: null }
 }
 function git(root: string, args: string[]): string {
