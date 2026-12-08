@@ -7,7 +7,20 @@ const knownList = existsSync(gapFile) ? (JSON.parse(readFileSync(gapFile, 'utf8'
 const isKnown = (file, line) => knownList.some((g) => g.file === file && g.line === line)
 
 const files = process.argv.slice(2)
-const targets = files.length ? files : readdirSync('.').filter((f) => f.endsWith('.md'))
+// 无参时扫文档体系的全部位置：仓根 + doc/（递归）。生成器改扫描范围要同一次改这里与 docs-check。
+function defaultTargets() {
+  const out = readdirSync('.').filter((f) => f.endsWith('.md'))
+  const walk = (dir) => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const p = dir + '/' + e.name
+      if (e.isDirectory()) walk(p)
+      else if (e.name.endsWith('.md')) out.push(p)
+    }
+  }
+  if (existsSync('doc')) walk('doc')
+  return out
+}
+const targets = files.length ? files : defaultTargets()
 let bad = 0
 let known = 0
 let tables = 0

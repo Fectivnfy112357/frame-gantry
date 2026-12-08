@@ -14,9 +14,9 @@ function manifestSection(): string {
   const snap = readContractSnapshot(root, 'manifest')
   const rows = snap.fields.map((f) => '| `' + f + '` | x | y |').join('\n')
   return (
-    '### 5.2 manifest schema\n\n| 字段 | 类型 | 谁消费 |\n|---|---|---|\n' +
+    '#### 2.4.1 ComponentManifest 字段表（16 字段）\n\n| 字段 | 类型 | 谁消费 |\n|---|---|---|\n' +
     rows +
-    '\n\n### 5.3 字段 → 消费方（契约有效性自证）\n'
+    '\n\n#### 2.4.2 ComponentManifest 字段 → 消费方\n'
   )
 }
 
@@ -24,7 +24,9 @@ function devSection(planFields: string[], componentFields: string[], projectFiel
   const block = (name: string, fields: string[]) =>
     'export interface ' + name + ' {\n' + fields.map((f) => '  ' + f + ': unknown').join('\n') + '\n}\n'
   return (
-    '## 2.3 三份冻结契约\n\n' +
+    '## 2.4 契约字段专表\n\n' +
+    manifestSection() +
+    '\n## 2.3 三份冻结契约\n\n' +
     block('RenderPlan', planFields) +
     '\n' +
     block('PlanComponent', componentFields) +
@@ -59,9 +61,11 @@ function writeDocs(dir: string, opts: { planExtra?: string[]; planDrop?: string[
         )
       : []
   const project = readContractSnapshot(root, 'project').fields
-  mkdirSync(dir, { recursive: true })
-  writeFileSync(join(dir, 'ARCHITECTURE.md'), manifestSection())
-  writeFileSync(join(dir, 'DEVELOPMENT.md'), devSection([...plan, ...(opts.planExtra ?? [])], components, project))
+  mkdirSync(join(dir, 'doc'), { recursive: true })
+  writeFileSync(
+    join(dir, 'doc', 'development.md'),
+    devSection([...plan, ...(opts.planExtra ?? [])], components, project)
+  )
 }
 
 test('GR-G30-04 文档与 schema 等价时 spec-sync 判 ok', () => {

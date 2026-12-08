@@ -2,7 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
-const dev = readFileSync(new URL('../../../DEVELOPMENT.md', import.meta.url), 'utf8')
+// 门禁卡与输入表的拥有者文档：doc/gates.md（§5 逐门规格、§2 输入表）
+const dev = readFileSync(new URL('../../../doc/gates.md', import.meta.url), 'utf8')
 const alias = JSON.parse(readFileSync(new URL('../../../tools/input-alias.json', import.meta.url), 'utf8'))
 
 function cardInputs() {
@@ -24,7 +25,7 @@ function cardInputs() {
 function tableRows() {
   const lines = dev.split('\n')
   const start = lines.findIndex((l) => l.startsWith('| 输入 | 等级 | 来源 |'))
-  assert.ok(start > 0, '§2.5 输入表必须存在')
+  assert.ok(start > 0, 'doc/gates.md §2 输入表必须存在')
   let n = 0
   let i = start + 2
   while (i < lines.length && (lines[i] ?? '').startsWith('|')) {
@@ -34,7 +35,7 @@ function tableRows() {
   return n
 }
 
-test('UT-GATE-07 §2.5 输入表完备性（缺行必须登记且写理由）', () => {
+test('UT-GATE-07 gates §2 输入表完备性（缺行必须登记且写理由）', () => {
   const cards = cardInputs()
   assert.equal(cards.length, 29, '§4.3 必须是 29 张门禁卡')
   const rows = tableRows()
@@ -61,7 +62,13 @@ test('UT-GATE-07 §2.5 输入表完备性（缺行必须登记且写理由）', 
   const gapCount = Object.keys(alias.knownGaps).length
   const readRows = usedRows.size
   console.log(
-    '[UT-GATE-07] 卡片输入 token 已解析；§2.5 行被引用 ' + readRows + '/' + rows + '，仍缺 ' + gapCount + ' 类输入行'
+    '[UT-GATE-07] 卡片输入 token 已解析；gates §2 行被引用 ' +
+      readRows +
+      '/' +
+      rows +
+      '，仍缺 ' +
+      gapCount +
+      ' 类输入行'
   )
   assert.ok(gapCount <= 25, '缺行数量不设假通过：若继续增长说明表已失去约束力')
 })

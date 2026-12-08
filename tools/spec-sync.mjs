@@ -3,8 +3,8 @@
 // 解析与比对只有一份实现（packages/gates/src/publish/contract-sync.ts）：
 // 门禁 G30 与这个脚本读同一份逻辑，否则两边会各自漂移，正好绕过它要防的事。
 // 数据源是文档原文（不是手抄常量表）：
-//   - ComponentManifest：ARCHITECTURE.md §5.2 的 manifest schema 表
-//   - RenderPlan / PlanComponent / ProjectInput：DEVELOPMENT.md 的 TS 接口代码块
+//   - ComponentManifest：doc/development.md §2.4.1 的字段表
+//   - RenderPlan / PlanComponent / ProjectInput：同文件的 TS 接口代码块
 import { compareDocsToSchema } from '../packages/gates/src/publish/contract-sync.ts'
 
 const root = new URL('../', import.meta.url).pathname
