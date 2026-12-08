@@ -10,7 +10,8 @@ const REQUIRED_ITEMS = ['sequentialRerender', 'seek', 'spec', 'validator'] as co
  * ② 报告必须含四项（顺序复渲 / 独立 seek / 规格核验 / Validator 全套）
  * ③ 新增依赖必须记录包名/版本/许可字符串（依赖只作本机工具，不分发、不核许可条款）
  * ④ 宿主类依赖版本变更时，回归报告必须含 3D 与 Pixi 两条链路（仅当项目含对应模态）
- * 无基线时不得假装通过：报 needs-evidence（G27/PUB-BASELINE-UNAVAILABLE）。
+ * 基线是本地 main 的 HEAD（上一个已验收状态，不打版本标签）；
+ * main 不可用时不得假装通过：报 needs-evidence（G27/PUB-BASELINE-UNAVAILABLE）。
  */
 export const g27: Gate = {
   id: 'G27',
@@ -28,10 +29,10 @@ export const g27: Gate = {
           objectKind: 'env',
           objectId: 'baseline',
           field: 'publish.baseline',
-          current: 'no version baseline tag',
-          limit: 'a baseline/<major>.<minor> tag to diff the lockfile against',
-          remediation: 'create the version baseline (git tag baseline/<major>.<minor>) and re-run',
-          evidence: 'git tag',
+          current: 'no diff base (local main HEAD unavailable)',
+          limit: 'the local main branch to diff the lockfile against (main HEAD is the last accepted state)',
+          remediation: 'run the publish audit in a clone that has the local main branch (no version tag is created)',
+          evidence: 'git rev-parse main',
           stage: 'PUB',
           inputTrust: ['X'],
           semantic: 'F2'
@@ -39,7 +40,7 @@ export const g27: Gate = {
       ]
     }
     const diff = baseline.diffFiles ?? []
-    const tag = baseline.tag ?? '<baseline>'
+    const base = baseline.ref ?? 'main'
     if (!touchesLockfile(diff)) {
       return [
         makeVerdict({
@@ -49,9 +50,9 @@ export const g27: Gate = {
           objectKind: 'project',
           objectId: ctx.plan.compositionId,
           field: 'package-lock.json',
-          current: 'unchanged since ' + tag,
+          current: 'unchanged since ' + base,
           limit: 'no regression report needed when the lockfile did not move',
-          evidence: 'git diff --name-only ' + tag,
+          evidence: 'git diff --name-only ' + base,
           stage: 'PUB',
           inputTrust: ['X']
         })
@@ -222,7 +223,7 @@ export const g27: Gate = {
           objectKind: 'project',
           objectId: ctx.plan.compositionId,
           field: 'package-lock.json',
-          current: 'lockfile moved since ' + tag + ', report covers four checks',
+          current: 'lockfile moved since ' + base + ', report covers four checks',
           limit: 'regression report with status=pass',
           evidence: 'registry/regression-report.json',
           stage: 'PUB',

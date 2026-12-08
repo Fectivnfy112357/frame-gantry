@@ -876,7 +876,7 @@ function compRoot(name: string, manifest: any, src: string, opts: { index?: 'goo
 }
 
 const publishReady = {
-  baseline: { available: true, tag: 'baseline/v0', diffFiles: ['components/shots/x/src/index.ts'] },
+  baseline: { available: true, ref: 'main', diffFiles: ['components/shots/x/src/index.ts'] },
   contractTests: [
     {
       componentId: 'shot.x',
@@ -962,7 +962,7 @@ test('GT-G27-01 有 diff 无报告 → block（fixtures/gates/g27/must-fail）',
     base({
       stage: 'PUB',
       publish: {
-        baseline: { available: true, tag: 'baseline/0.1', diffFiles: f.diffFiles },
+        baseline: { available: true, ref: 'main', diffFiles: f.diffFiles },
         ...(f.regressionReport ? { regressionReport: f.regressionReport } : {})
       }
     })
@@ -976,7 +976,7 @@ test('GR-G27-02 报告四类齐全 → pass（fixtures/gates/g27/must-pass）', 
     base({
       stage: 'PUB',
       publish: {
-        baseline: { available: true, tag: 'baseline/0.1', diffFiles: f.diffFiles },
+        baseline: { available: true, ref: 'main', diffFiles: f.diffFiles },
         regressionReport: f.regressionReport
       }
     })

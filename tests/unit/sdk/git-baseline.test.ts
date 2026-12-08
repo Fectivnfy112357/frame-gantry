@@ -5,9 +5,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   computeGitBaseline,
-  expectedBaselineTag,
-  resolveDiffBaseTag,
-  resolveLatestBaselineTag,
+  resolveDiffBaseCommit,
   touchesLockfile,
   touchesPackages
 } from '../../../packages/sdk/src/git-baseline.ts'
@@ -18,7 +16,11 @@ function git(cwd: string, args: string[]) {
   return execFileSync('git', args, { cwd, encoding: 'utf8' }).trim()
 }
 
-function tempRepo(name: string, opts: { tag?: string | null } = {}) {
+/**
+ * diff 基准是本地 main 的 HEAD（上一个已验收状态），临时仓一律在 main 上打出初始验收提交。
+ * 2026-12-08 用户裁决移除版本基线标签机制，这里不再创建任何标签。
+ */
+function tempRepo(name: string, opts: { branch?: string } = {}) {
   const dir = join(root, 'out/gates/git-baseline', name)
   rmSync(dir, { recursive: true, force: true })
   mkdirSync(join(dir, 'packages'), { recursive: true })
@@ -26,32 +28,30 @@ function tempRepo(name: string, opts: { tag?: string | null } = {}) {
   writeFileSync(join(dir, '.gitignore'), 'out/\n')
   writeFileSync(join(dir, 'packages/a.ts'), 'export const a = 1\n')
   writeFileSync(join(dir, 'package-lock.json'), '{"lockfileVersion":3}\n')
-  git(dir, ['init', '-q', '-b', 'main'])
+  git(dir, ['init', '-q', '-b', opts.branch ?? 'main'])
   git(dir, ['config', 'user.name', 't'])
   git(dir, ['config', 'user.email', 't@t'])
   git(dir, ['add', '-A'])
   git(dir, ['commit', '-q', '-m', 'init'])
-  if (opts.tag !== null) git(dir, ['tag', '-a', opts.tag ?? expectedBaselineTag(), '-m', 'baseline'])
   return dir
 }
 
-test('expectedBaselineTag 按文档形式 baseline/<major>.<minor>', () => {
-  assert.equal(expectedBaselineTag('0.1.0'), 'baseline/0.1')
-  assert.equal(expectedBaselineTag('1.4.9'), 'baseline/1.4')
-})
-
-test('GT-G25-DIFF-01 没有基线标签 → available=false，不得当成「0 个改动」', () => {
-  const dir = tempRepo('no-tag', { tag: null })
+test('GT-G25-DIFF-01 没有 main 基准 → available=false，不得当成「0 个改动」', () => {
+  const dir = tempRepo('no-main', { branch: 'trunk' })
+  assert.equal(resolveDiffBaseCommit(dir), null)
   const b = computeGitBaseline(dir)
   assert.equal(b.available, false)
+  assert.equal(b.ref, null)
+  assert.equal(b.commit, null)
   assert.match(b.reason ?? '', /not found/)
 })
 
-test('GR-G25-DIFF-01 基线后无改动 → available=true 且 diffFiles 为空', () => {
+test('GR-G25-DIFF-01 main HEAD 干净 → available=true 且 diffFiles 为空', () => {
   const dir = tempRepo('clean')
   const b = computeGitBaseline(dir)
   assert.equal(b.available, true)
-  assert.equal(b.tag, 'baseline/0.1')
+  assert.equal(b.ref, 'main')
+  assert.equal(b.commit, git(dir, ['rev-parse', 'HEAD']), '基准提交必须就是 main 的 HEAD')
   assert.deepEqual(b.diffFiles, [])
 })
 
@@ -86,50 +86,31 @@ test('GT-G27-01 lockfile 是否变更可从同一份 diff 推出', () => {
   assert.equal(touchesLockfile(computeGitBaseline(dir).diffFiles), true)
 })
 
-test('resolveLatestBaselineTag 取数值最大的 baseline 标签，忽略 v0 别名（用户 09:12 裁决）', () => {
-  const dir = tempRepo('latest')
-  git(dir, ['tag', '-a', 'baseline/0.1.1', '-m', 'bump'])
-  git(dir, ['tag', '-a', 'baseline/v0', '-m', 'alias'])
-  assert.equal(resolveLatestBaselineTag(dir, '0.1.1'), 'baseline/0.1.1')
-  assert.equal(computeGitBaseline(dir).tag, 'baseline/0.1.1', 'computeGitBaseline 必须默认用最新标签')
-})
-
-test('没有任何 baseline 标签时回落到文档形式，供报错文案使用', () => {
-  const dir = tempRepo('no-tags', { tag: null })
-  assert.equal(resolveLatestBaselineTag(dir, '0.1.1'), 'baseline/0.1')
-})
-
 /**
- * 2026-12-08 Phase E 返工：最新数字标签若指向 HEAD，diff 恒 0 → G25⑥/G27① 在里程碑提交上空转。
- * 修法是回退到上一枚数字标签，把「本轮相对上一个已验收状态的改动」重新判出来。
+ * 2026-12-08 换基准后的核心回归：基准是 main 的 HEAD，不是 HEAD。
+ * 分支上已经提交（工作树里看不见）的改动必须仍然被算出来——否则「提交一次就消音」，
+ * 正是旧标签机制「标签打在里程碑提交上 → diff 恒 0」那类空转。判据文本未改。
  */
-test('GT-G25-DIFF-04 最新标签指向 HEAD 时回退到上一枚数字标签（里程碑提交不空转）', () => {
-  const dir = tempRepo('milestone', { tag: 'baseline/0.1' })
+test('GT-G25-DIFF-04 分支上已提交的改动仍计入（基准是 main，不是 HEAD）', () => {
+  const dir = tempRepo('branch')
+  git(dir, ['checkout', '-q', '-b', 'feat'])
   writeFileSync(join(dir, 'packages/a.ts'), 'export const a = 2\n')
-  git(dir, ['commit', '-qam', 'milestone'])
-  git(dir, ['tag', '-a', 'baseline/0.1.7', '-m', 'milestone'])
-  const chosen = resolveDiffBaseTag(dir)
-  assert.equal(chosen.tag, 'baseline/0.1', '最新标签指向 HEAD → 以上一枚为 diff 基准')
-  assert.equal(chosen.fallbackFrom, 'baseline/0.1.7')
+  git(dir, ['commit', '-qam', 'framework change'])
+  assert.equal(git(dir, ['rev-parse', 'HEAD']) === git(dir, ['rev-parse', 'main']), false)
   const b = computeGitBaseline(dir)
-  assert.equal(b.tag, 'baseline/0.1')
-  assert.deepEqual(b.diffFiles, ['packages/a.ts'], '本轮改过的框架文件必须被算出来')
+  assert.equal(b.ref, 'main')
+  assert.deepEqual(b.diffFiles, ['packages/a.ts'], '已提交的改动不能因为不在工作树里就消失')
   assert.deepEqual(touchesPackages(b.diffFiles), ['packages/a.ts'])
 })
 
-test('GR-G25-DIFF-04 最新标签不指向 HEAD 时不回退（常规基准不变）', () => {
-  const dir = tempRepo('post-milestone', { tag: 'baseline/0.1' })
-  writeFileSync(join(dir, 'packages/a.ts'), 'export const a = 2\n')
-  git(dir, ['commit', '-qam', 'milestone'])
-  git(dir, ['tag', '-a', 'baseline/0.1.7', '-m', 'milestone'])
+test('GR-G25-DIFF-04 分支只改组件 → 有 diff 但触及 packages/** 为 0', () => {
+  const dir = tempRepo('branch-component')
+  git(dir, ['checkout', '-q', '-b', 'feat'])
   mkdirSync(join(dir, 'components'), { recursive: true })
   writeFileSync(join(dir, 'components/x.ts'), 'export const x = 1\n')
   git(dir, ['add', '-A'])
   git(dir, ['commit', '-qm', 'component only'])
-  const chosen = resolveDiffBaseTag(dir)
-  assert.equal(chosen.tag, 'baseline/0.1.7', '常规情况仍以最新标签为基准')
-  assert.equal(chosen.fallbackFrom, null)
   const b = computeGitBaseline(dir)
-  assert.deepEqual(b.diffFiles, ['components/x.ts'], '只算本提交相对最新标签的改动')
+  assert.deepEqual(b.diffFiles, ['components/x.ts'])
   assert.deepEqual(touchesPackages(b.diffFiles), [])
 })

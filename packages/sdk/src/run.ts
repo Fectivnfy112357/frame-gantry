@@ -539,7 +539,8 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
     publish: {
       baseline: {
         available: gitBaseline.available,
-        ...(gitBaseline.tag ? { tag: gitBaseline.tag } : {}),
+        ...(gitBaseline.ref ? { ref: gitBaseline.ref } : {}),
+        ...(gitBaseline.commit ? { commit: gitBaseline.commit } : {}),
         ...(gitBaseline.available ? { diffFiles: gitBaseline.diffFiles } : {})
       },
       ...(regressionReport ? { regressionReport } : {}),

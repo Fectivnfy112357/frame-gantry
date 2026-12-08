@@ -58,7 +58,7 @@ export interface EvidenceRefParts {
 /**
  * evidence 字符串的分类（纯函数）。
  * 口径：只有 file / pointer 是「声称读了一个文件」，其余是规格引用（gates-spec:4.1）
- * 或命令（git diff --name-only <tag>），后者不参与「引用可回放」的判定。
+ * 或命令（git diff --name-only main），后者不参与「引用可回放」的判定。
  */
 export function classifyEvidenceRef(ref: string): EvidenceRefParts {
   const raw = String(ref ?? '').trim()

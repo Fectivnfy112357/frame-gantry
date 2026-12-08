@@ -110,7 +110,8 @@ export interface RegressionReport {
 
 /** §4.3 G25 的发布审计输入（B/X 混合；缺一项即对应子判据 needs-evidence）。 */
 export interface PublishAudit {
-  baseline: { available: boolean; tag?: string; diffFiles?: string[] }
+  /** G25⑥/G27① 的 diff 基准：本地 main 的 HEAD（ref + commit 供报告与复核） */
+  baseline: { available: boolean; ref?: string; commit?: string; diffFiles?: string[] }
   contractTests?: ContractTestReport[]
   /** esbuild metafile inputs：出现 node_modules/<宿主包> 即说明宿主类被内联进组件包 */
   bundleInputs?: Record<string, string[]>

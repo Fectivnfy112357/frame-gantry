@@ -375,7 +375,7 @@ export const g25: Gate = {
       }
     }
 
-    // ⑥ 为适配新题材改框架源码次数 === 0（前提：基线 tag；缺基线 → needs-evidence，GT-G25-08）
+    // ⑥ 为适配新题材改框架源码次数 === 0（前提：本地 main 作为基线；main 不可用 → needs-evidence，GT-G25-08）
     const baseline = ctx.publish?.baseline
     if (!baseline || !baseline.available) {
       out.push(
@@ -386,11 +386,11 @@ export const g25: Gate = {
           objectKind: 'env',
           objectId: 'baseline',
           field: 'publish.baseline',
-          current: 'no baseline tag found (git tag -l baseline/*)',
-          limit: 'a baseline tag to diff against (latest numeric baseline/<version> is used)',
+          current: 'no diff base found (git rev-parse main)',
+          limit: 'the local main branch, which records the last accepted state (main HEAD is the diff base)',
           remediation:
-            'create a version baseline tag (git tag -a baseline/<version>) on the release commit, then re-run the publish audit',
-          evidence: 'git tag -l baseline/*',
+            'run the publish audit in a clone that has the local main branch (no version tag is created: the diff base is main HEAD)',
+          evidence: 'git rev-parse main',
           stage: 'PUB',
           inputTrust: ['X'],
           semantic: 'F2'
@@ -411,7 +411,7 @@ export const g25: Gate = {
             limit: 'no file under packages/** touched by a component addition',
             remediation:
               'move the change into the component, or land it as a separate framework change with its own gate review',
-            evidence: 'git diff --name-only ' + (baseline.tag ?? 'baseline/x.y'),
+            evidence: 'git diff --name-only ' + (baseline.ref ?? 'main'),
             stage: 'PUB',
             inputTrust: ['X']
           })

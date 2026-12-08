@@ -52,10 +52,10 @@ const run = (over: any = {}, planOver: any = {}) =>
   }) as Array<{ ruleId: string; status: string; current?: string }>
 const has = (vs: any[], rule: string, status: string) => vs.some((v) => v.ruleId === rule && v.status === status)
 const withBaseline = (diffFiles: string[], r?: any) => ({
-  publish: { baseline: { available: true, tag: 'baseline/0.1', diffFiles }, ...(r ? { regressionReport: r } : {}) }
+  publish: { baseline: { available: true, ref: 'main', diffFiles }, ...(r ? { regressionReport: r } : {}) }
 })
 
-test('GN-G27-00 没有版本基线 → needs-evidence（不得当成免检）', () => {
+test('GN-G27-00 没有 diff 基准（main 不可用）→ needs-evidence（不得当成免检）', () => {
   const vs = run({ publish: { baseline: { available: false } } })
   assert.ok(has(vs, 'G27/PUB-BASELINE-UNAVAILABLE', 'needs-evidence'), JSON.stringify(vs))
 })
@@ -63,7 +63,7 @@ test('GN-G27-00 没有版本基线 → needs-evidence（不得当成免检）', 
 test('GR-G27-01 lockfile 没动 → 免检 pass', () => {
   const vs = run(withBaseline(['components/shots/x/src/index.ts']))
   assert.ok(has(vs, 'G27/PUB-NO-DIFF', 'pass'), JSON.stringify(vs))
-  assert.ok(vs[0]!.current!.includes('baseline/0.1'))
+  assert.ok(vs[0]!.current!.includes('main'), JSON.stringify(vs[0]))
 })
 
 test('GT-G27-01 有 diff 无报告 → block', () => {

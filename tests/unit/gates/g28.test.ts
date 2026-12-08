@@ -54,7 +54,7 @@ function ctx(over: { candidateProbe?: unknown; regressionReport?: unknown } = {}
     overrides: { forced: [], waivers: [], envDrift: false },
     ...(candidateProbe === undefined ? {} : { candidateProbe }),
     publish: {
-      baseline: { available: true, tag: 'baseline/0.1.4', diffFiles: [] },
+      baseline: { available: true, ref: 'main', diffFiles: [] },
       ...(over.regressionReport === undefined ? {} : { regressionReport: over.regressionReport })
     }
   } as unknown as GateContext

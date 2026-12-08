@@ -121,8 +121,8 @@ function mkCase(name: string, opts: any = {}) {
   return { dir, comp, manifest: m }
 }
 
-const publishAll = (tag = 'baseline/v0', diffFiles = ['components/shots/x/src/index.ts']) => ({
-  baseline: { available: true, tag, diffFiles },
+const publishAll = (ref = 'main', diffFiles = ['components/shots/x/src/index.ts']) => ({
+  baseline: { available: true, ref, diffFiles },
   contractTests: [
     {
       componentId: 'shot.x',
@@ -204,7 +204,7 @@ test('GT-G25-04b contract test 有失败 → PUB-CONTRACT-FAILED', () => {
 
 test('GT-G25-05 改了框架源码 → PUB-FRAMEWORK-TOUCHED', () => {
   const c = mkCase('touched', { indexMode: 'good' })
-  const pub = publishAll('baseline/v0', ['components/shots/x/src/index.ts', 'packages/gates/src/post/g20-color.ts'])
+  const pub = publishAll('main', ['components/shots/x/src/index.ts', 'packages/gates/src/post/g20-color.ts'])
   assert.ok(has(run25(c, { publish: pub }), 'G25/PUB-FRAMEWORK-TOUCHED', 'block'))
 })
 
@@ -219,7 +219,7 @@ test('GT-G25-07 组件包内联宿主类依赖 → PUB-HOST-INLINE', () => {
   assert.ok(has(run25(c, { publish: pub }), 'G25/PUB-HOST-INLINE', 'block'))
 })
 
-test('GT-G25-08 缺基线 tag → needs-evidence（GT-G25-06 不可算不得假装通过）', () => {
+test('GT-G25-08 缺 main 基准 → needs-evidence（G25⑥ 不可算不得假装通过）', () => {
   const c = mkCase('nobase', { indexMode: 'good' })
   const vs = run25(c, { publish: { ...publishAll(), baseline: { available: false } } })
   assert.ok(has(vs, 'G25/PUB-BASELINE-UNAVAILABLE', 'needs-evidence'))

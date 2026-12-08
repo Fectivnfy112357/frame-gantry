@@ -17,8 +17,8 @@ test('UT-EV-03 evidence 引用分类：file / pointer / spec / command 四类', 
     pointer: '#/encodeSpec'
   })
   assert.deepEqual(classifyEvidenceRef('gates-spec:4.1'), { kind: 'spec' })
-  assert.deepEqual(classifyEvidenceRef('git diff --name-only baseline/0.1.6'), { kind: 'command' })
-  assert.deepEqual(classifyEvidenceRef('git tag'), { kind: 'command' })
+  assert.deepEqual(classifyEvidenceRef('git diff --name-only main'), { kind: 'command' })
+  assert.deepEqual(classifyEvidenceRef('git rev-parse main'), { kind: 'command' })
   assert.deepEqual(classifyEvidenceRef('baseline/<id>/fingerprint.json'), { kind: 'spec' })
   assert.deepEqual(classifyEvidenceRef(''), { kind: 'spec' })
 })
