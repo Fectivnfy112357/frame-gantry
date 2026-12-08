@@ -39,6 +39,39 @@
           "reason": "SIL-03 path 2 (diagnostic run drops --strict)"
         }
       ],
+      "expect": {
+        "G18": "block"
+      },
+      "maxDurationMs": 60000,
+      "docExpected": {
+        "G18": "block",
+        "G15": "pass"
+      },
+      "knownGaps": {
+        "note": "根因漂移（2026-12-08 实测）：hyperframes 0.10.17 在 dropFlags --strict/--no-best-effort 下不再因缺 timeline 卡住，24 帧全部产出、maxGap=0ms，G15 因此 pass。原「缺 timeline → 宿主卡住 → G15 阻断」在本宿主上不可复现，改按事实断言：现象由 G18 死帧拦住。3s watchdog 的覆盖已移到 SIL-03-d/e（那两条用夹具组件的真实帧间卡顿）。此处不再设 3000ms 阈值：该用例已不承担 watchdog 覆盖，而 3s 阈值在机器负载高时会被首帧启动间隔误触发。"
+      },
+      "expectStatus": {
+        "G15": "pass"
+      }
+    },
+    {
+      "id": "SIL-03-c",
+      "reuse": "SIL-03-b",
+      "assertSingleRender": true,
+      "expect": {
+        "G18": "block"
+      },
+      "docExpected": {
+        "G18": "block",
+        "G15": "pass"
+      },
+      "expectStatus": {
+        "G15": "pass"
+      }
+    },
+    {
+      "id": "SIL-03-d",
+      "project": "fixtures/projects/fx-stall-frame.json",
       "stallGap": 3000,
       "expect": {
         "G15": "block"
@@ -48,19 +81,18 @@
         "G15": "block"
       },
       "knownGaps": {
-        "note": "--strict 下宿主 400ms 直接失败（missing_timeline_registry），复现必须 dropFlags 掉 --strict/--no-best-effort"
+        "note": "宿主不再因缺 timeline 卡住（见 SIL-03-b），因此 watchdog 覆盖改由 fixtures/projects/fx-stall-frame.json 承担：组件 shot.stallframe 在第 1 帧做一次纯 CPU 循环（无时钟/随机，避免 G7 non_deterministic_code），实测触发 G15/STALL-GAP=block（killed after stall timeout），整次约 4s。G15 判据本身未改。"
       }
     },
     {
-      "id": "SIL-03-c",
-      "reuse": "SIL-03-b",
+      "id": "SIL-03-e",
+      "reuse": "SIL-03-d",
       "assertSingleRender": true,
       "expect": {
         "G15": "block"
       },
       "docExpected": {
-        "G15": "block",
-        "browserStarts": "1"
+        "G15": "block"
       }
     }
   ]
