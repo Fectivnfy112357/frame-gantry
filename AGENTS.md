@@ -127,7 +127,7 @@ npm run ci:full        # 等价 CI 全量：按序跑上面六步，失败即停
 
 | 命令 | 守什么 | 没证明什么 |
 |---|---|---|
-| `npm run docs:check` | 仓根只有本文一份 Markdown；`doc/` 下每份文档都在入口表出现；本文与 `doc/*.md` 里的相对链接都能打开；文档里的「架构 §N」都命中 architecture.md 的现有小节；code-map 的包清单与 `packages/` 磁盘双向一致；`doc/`、仓根与 `fixtures/` 之外不出现游离 `.md` | 没证明链接目标的内容为真；`#fragment` 不校验（本仓证据引用用 `file#/pointer` 形态，不是锚点）；绝对 URL 与仓外目标不在定义域；`fixtures/gates/*/README.md` 被显式放行，内容归评审 |
+| `npm run docs:check` | 仓根只有本文一份 Markdown；`doc/` 下每份文档都在入口表出现；本文与 `doc/*.md` 里的相对链接都能打开；**代码围栏配平**（错位会让后续行被静默当成代码）；章节引用可解析（`§N`、缺 § 的旧式写法、裸 `N.M`、`第 N 项/规则 N` 与「第X节」的序号）；code-map 的包清单与 `packages/` 磁盘双向一致；`doc/`、仓根与 `fixtures/` 之外不出现游离 `.md` | 没证明链接目标的内容为真；`#fragment` 不校验（本仓证据引用用 `file#/pointer` 形态，不是锚点）；绝对 URL 与仓外目标不在定义域；`fixtures/gates/*/README.md` 被显式放行，内容归评审 |
 | `npm run md:lint` | Markdown 表格列数一致（少一列会让整行判据失效）；扫描范围是仓根与 `doc/` | 没证明表格内容正确；`tools/md-lint-known-gaps.json` 是豁免清单，只应保持为空 |
 | `npm run spec:sync` | [development.md](doc/development.md) 的 manifest 字段表与三个接口块的字段集合 == schema 字段集合 | 没证明字段语义、必填与类型正确；只覆盖这四处 |
 | `UT-GATE-07`（`tests/unit/gates/inputs.test.ts`） | 29 张门禁卡的输入 token 都能映射到 `doc/gates.md` §2 的输入行，或登记为缺行并写清理由 | 没证明输入表里的判据本身正确 |

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 文档体系的唯一机械判据（AGENTS.md §8）。六条断言，只读、不联网、从仓库根跑：
+// 文档体系的唯一机械判据（AGENTS.md §8）。七条断言，只读、不联网、从仓库根跑：
 //  1) 仓根只有 AGENTS.md 一份 Markdown
 //  2) doc/ 下每份文档都在 AGENTS.md §1 入口表出现（没有无入口的文档）
 //  3) 本文与 doc/**/*.md 里的相对链接都能打开（证明路径还在，不证明内容为真）
@@ -89,6 +89,64 @@ const docFiles = existsSync(join(root, DOC_DIR))
   : []
 if (docFiles.length === 0) {
   errors.push(DOC_DIR + '/  目录不存在或没有 Markdown\n    改法：文档都放 ' + DOC_DIR + '/，仓根只留 ' + ROOT_ENTRY)
+}
+
+// —— 1b) 代码围栏必须配平 ——
+// 其余检查都按行翻转围栏状态：围栏一旦错位，后续行会被当成代码或正文，检查会静默放过。
+// 判定规则：任何三反引号或三波浪线行翻转状态；在围栏内再出现「带语言标记的围栏行」= 上一段没闭合。
+const fenceTick = String.fromCharCode(96)
+const fenceTilde = '~'
+for (const file of [ROOT_ENTRY, ...docFiles]) {
+  const abs = join(root, file)
+  if (!existsSync(abs)) continue
+  let open = null
+  let openAt = 0
+  readFileSync(abs, 'utf8')
+    .split('\n')
+    .forEach((line, i) => {
+      const t = line.trimStart()
+      const ch = t.startsWith(fenceTick + fenceTick + fenceTick)
+        ? fenceTick
+        : t.startsWith(fenceTilde + fenceTilde + fenceTilde)
+          ? fenceTilde
+          : null
+      if (!ch) return
+      if (!open) {
+        open = ch
+        openAt = i + 1
+        return
+      }
+      if (ch !== open) {
+        errors.push(file + ':' + (i + 1) + '  围栏字符不匹配（第 ' + openAt + ' 行开的是 ' + open.repeat(3) + '）')
+        open = ch
+        openAt = i + 1
+        return
+      }
+      const info = t.replace(new RegExp('^(' + fenceTick + '{3,}|' + fenceTilde + '{3,})'), '').trim()
+      if (info !== '') {
+        errors.push(
+          file +
+            ':' +
+            (i + 1) +
+            '  上一段围栏未闭合（第 ' +
+            openAt +
+            ' 行开启后又出现带标记的 ' +
+            ch.repeat(3) +
+            info +
+            '）\n' +
+            '    改法：在上一段代码结束处补一行 ' +
+            ch.repeat(3) +
+            '，否则后续标题与接口会被吞进代码块'
+        )
+        openAt = i + 1
+        return
+      }
+      open = null
+      openAt = 0
+    })
+  if (open) {
+    errors.push(file + '  文件结束仍在围栏内（第 ' + openAt + ' 行开启）\n    改法：补一行 ' + open.repeat(3) + ' 收尾')
+  }
 }
 
 // —— 2) 相对链接可达 ——
@@ -340,6 +398,26 @@ for (const file of [ROOT_ENTRY, ...docFiles]) {
             '」\n' +
             '    改法：按内容描述那一条，或引用真实存在的编号'
         )
+      }
+    }
+    // 中文数字节号（「第七节」这类）：只认「第X节/章」，散文里的「第三条」不做机检（会误伤列举）
+    for (const m of line.matchAll(/第\s*([一二三四五六七八九十]+)\s*[节章]/g)) {
+      const cn = { 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 十: 10 }
+      let num = 0
+      let base = 0
+      for (const c of String(m[1])) {
+        if (c === '十') {
+          num += (base || 1) * 10
+          base = 0
+        } else {
+          base = cn[c] || 0
+        }
+      }
+      num += base
+      const before = line.slice(Math.max(0, m.index - 90), m.index)
+      const target = resolveDoc(before, file) || file
+      if (!allIds[target].has(String(num))) {
+        errors.push(where + '  「' + m[0] + '」→ §' + num + ' 在 ' + target + ' 里不存在')
       }
     }
   })

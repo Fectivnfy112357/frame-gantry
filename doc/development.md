@@ -450,6 +450,8 @@ export interface TimingObserved {
   maxGapMs: number
   totalMs: number
 }
+```
+
 #### 2.3.4 新增的三个类型（引用但从未定义）
 
 在 §1.7/[gates](gates.md) §4 引用 `ProbeReport`（G8/G11b 的输入）与 `Capabilities`（manifest 与 plan 共用），却没给类型定义；`RenderMetaEvent` 是新引入的宿主结构化观测。三者在此冻结。
@@ -503,7 +505,6 @@ export interface Capabilities {
 ```
 
 **为什么把元数据单列为输入**：把宿主当成「自由文本日志 + 退出码」的黑盒，于是 G12 只能做正则禁令、G15 只能用 mtime 猜 stall。宿主其实已经输出结构化的 `status`/`captureMode`/`framesCompleted`/`heartbeatIndex`/`forceScreenshot`。接进来后：G12 的「白名单外新模式阻断」变成对 `status==='error'` 与 `forceScreenshot===true` 的枚举判定；G15 的 stall 可以用 `heartbeatIndex` 推进间隔（B 类，结构化）与 mtime 双源交叉。**这不改架构结论，只把漏掉的可用输入接进来**；文本日志降为交叉证据（X 类），不再是唯一判据。
-```
 
 ### 2.4 契约字段专表（谁产出、谁消费、类型与取值范围）
 
@@ -1607,8 +1608,7 @@ tests/
 | # | 未解决项 | 本文的处理 | 仍待用户/需求侧定什么 | 状态 |
 |---|---|---|---|---|
 | 1 | **色差与 LUFS/TP 缺正式值** | 色差：只启用 `solid`（`maxDelta 6`（0–255）、sRGB、maxChannelDelta）；`ramp`/`palette`/`effect` 与 LUFS/TP 一律 `needs-threshold`，不得 pass | 正式数值（需求 §9 的「验收口径的量化阈值」与「许可策略」）与「色差用哪种度量」 | 保留 `needs-threshold`，**不写成硬约束** |
-| 2 | **G22 的 2× 成本** | 已随 G22 退役关闭：默认只渲一次，比较能力保留为留痕（不做自比对） | — | **已关闭**，不再列为待裁决 |
-| 3 | **`expect.kind` 与 `moduleDigest` 还只是契约** | `moduleDigest`：定死为「L3 输出的单文件 bundle 文本」的 sha256，L4 从落盘重算（§2.4）；`expect.kind`：五种判据族给出伪代码与阈值语义（[gates](gates.md) §5 G20），先实现 `solid`/`effect`/`notJudged` | ① `moduleDigest` 的取 hash 范围是否认可「bundle 文本」；② `ramp`/`palette` 是否用同一 `metric`；③ `atom` 与 `registerAtom` 并存是否要合并成「组件薄壳 + 原语内核」 | 已给实现口径，**算法与范围待确认** |
+| 2 | **`expect.kind` 与 `moduleDigest` 还只是契约** | `moduleDigest`：定死为「L3 输出的单文件 bundle 文本」的 sha256，L4 从落盘重算（§2.4）；`expect.kind`：五种判据族给出伪代码与阈值语义（[gates](gates.md) §5 G20），先实现 `solid`/`effect`/`notJudged` | ① `moduleDigest` 的取 hash 范围是否认可「bundle 文本」；② `ramp`/`palette` 是否用同一 `metric`；③ `atom` 与 `registerAtom` 并存是否要合并成「组件薄壳 + 原语内核」 | 已给实现口径，**算法与范围待确认** |
 
 **§7.2 里 `moduleDigest` 那一行的补充说明**：「哪些能力只能做 adapter 原语、哪些必须做可编排组件」的清单需要在开发文档定。本文已在 **§3.5 逐域给出裁决**（12 行表 + 判定规则），并允许「同一算法两处并存、契约各自独立」。这不是把未决项拍死：并存策略本身可回退（若用户要合并，删掉原语导出即可，组件契约不变）。
 
