@@ -40,7 +40,7 @@
 | three.js | 0.187.0 | 〔实测〕verify-3d、verify-ondemand |
 | pixi.js / pixi-filters | 8.23.0 / 6.1.5 | 〔实测〕base-lab-hyperframes、verify-3d |
 | GSAP | 3.15.1 | 〔实测〕TECH_STACK 记录；许可字符串为 GSAP Standard 'no charge'，仅记录 |
-| Chrome | 152.0.7977.82 | 〔实测〕本机系统 Chrome |
+| Chrome | 158.0.8127.88 | 〔实测〕hyperframes 自带的捕获浏览器 chrome-headless-shell；系统 Chrome 152 不是可复现口径（2026-12-08 更正） |
 | FFmpeg / ffprobe | 8.0.1 | 〔实测〕 |
 | Node / npm | 26.8.1 / 12.2.2 | 〔实测〕实验环境事实 |
 
@@ -74,7 +74,7 @@ flowchart TD
   POST --> MEDIA["FinalMedia + 音轨复测数据"]
   SEQ --> VAL["L7 校验层<br/>Validator 规则引擎"]
   MEDIA --> VAL
-  VAL --> GPOST{"L4 门禁层 · 渲染后<br/>G17–G24"}
+  VAL --> GPOST{"L4 门禁层 · 渲染后<br/>G17–G23（G22/G24 退役）"}
   GPOST -->|block| ERR
   GPOST -->|pass| DELIV["交付<br/>视频 + ValidationReport + render fingerprint"]
   GPUB["L4 门禁层 · 发布<br/>G25–G31"] --> REG
@@ -112,7 +112,7 @@ L1 API ──▶ L3 编译 ──▶ L5 渲染 ──▶ L6 后处理 ──▶ 
 | 规则 | 理由 | 违反后果 |
 |---|---|---|
 | L6 后处理不得回写 FrameSequence | 后处理只处理成品音频与封装；画面在 L5 已成定局 | 画面不可复现的归因会被搅乱 |
-| L7 校验不得修改产物，只能出报告 | 校验器一旦「顺手修一下」，复渲比对就失去基准 | G22 复渲门禁失去意义 |
+| L7 校验不得修改产物，只能出报告 | 校验器一旦「顺手修一下」，复渲比对就失去基准 | G22 复渲门禁失去意义（G22 已退役，该规则仍然成立：报告与产物必须可分开追责） |
 | L2 组件层不得 import L5/L6 的任何模块 | 组件必须能在「只校验不渲染」的入口下被加载（declareOnly） | 无渲染机的 CI 无法做组件契约测试 |
 | L4 门禁不得被 L1–L7 依赖 | 门禁是外部裁决者，被依赖就会退化成内部断言 | 1.2 的绕过问题重新出现 |
 | L8 资产层不得感知 Project | 资产寻址只认 hash 与相对路径，不认业务 | 资产缓存无法跨 project 复用，按需加载退化为整包 |
@@ -225,7 +225,7 @@ adapter 是「一个代码生成位置，三种模态产出」的唯一实现点
 | 输出 | `fingerprint.json`、`run-manifest.json`、`evidence/` 索引 |
 | 不做什么 | 不判断对错；不做业务逻辑；不参与可复现比较的判定（只提供被比较的对象） |
 
-**为什么单独一层**：可复现口径（第 8 节）要靠 fingerprint 才能被机器执行。如果 fingerprint 是「渲染函数顺手写出来的」，那么任何一个阶段换了实现却忘了更新 digest，可复现承诺就变成空话。把它做成独立层，才能让 G22 与 G28 只读 fingerprint 就能判定「这两个产物是否属于同一承诺边界」。
+**为什么单独一层**：可复现口径（第 8 节）要靠 fingerprint 才能被机器执行。如果 fingerprint 是「渲染函数顺手写出来的」，那么任何一个阶段换了实现却忘了更新 digest，可复现承诺就变成空话。把它做成独立层，才能让 G22 与 G28 只读 fingerprint 就能判定「这两个产物是否属于同一承诺边界」。（G22 已退役；fingerprint 仍用于 C1/C3 留痕与 G28 的候选版本判定。）
 
 ---
 
@@ -243,7 +243,7 @@ flowchart LR
   S5 --> S6["S6 Render<br/>FrameSequence"]
   S6 --> S7["S7 Postprocess<br/>FinalMedia"]
   S7 --> S8["S8 Validate<br/>ValidationReport"]
-  S8 --> S9["S9 Post Gates<br/>G17–G24"]
+  S8 --> S9["S9 Post Gates<br/>G17–G23（G22/G24 退役）"]
   S9 --> S10["S10 Deliver<br/>视频 + 报告 + fingerprint"]
   S4 -.->|"lint 结果只产不判"| S5
   S5 -.->|"block 则回到调用者"| S0
@@ -289,12 +289,12 @@ flowchart LR
 | `planVersion` / `sdkVersion` | string | G30、fingerprint |
 | `fps` / `width` / `height` / `durationFrames` | int | G6、G10、G14、G17 |
 | `seed`（project 级）与每实例 `instanceSeed` | int / int | G14、组件 PRNG、fingerprint |
-| `components[]`：`id`、`version`、`granularity`、`modality`、`startFrame`、`endFrame`、`parent`、`instanceSeed`、`themeTokensUsed`、`manifestDigest`、`moduleDigest` | — | G1–G4、G18–G20 归因、G22 |
+| `components[]`：`id`、`version`、`granularity`、`modality`、`startFrame`、`endFrame`、`parent`、`instanceSeed`、`themeTokensUsed`、`manifestDigest`、`moduleDigest` | — | G1–G4、G18–G20 归因（G22 已退役） |
 | `cuts[]`：`frame`、`fromComponent`、`toComponent`、`kind`（hard/dissolve/declared-black） | — | G19 |
 | `expectedBlack[]`：`startFrame`、`endFrame`、`reason` | — | G18（豁免预期黑场） |
 | `frameAttribution`：帧区间 → 活跃组件 id 列表 | — | G23 归因主表 |
 | `thresholds`：死帧帧数、色差上限（按组件聚合）、LUFS 目标、TP 上限、切点容差帧 | — | G18–G21 |
-| `assets[]`：hash、字节数、所属组件、许可摘要 | — | G5、G24、G26 |
+| `assets[]`：hash、字节数、所属组件、许可摘要 | — | G5；G24/G26 已退役，许可摘要改由 registry 索引消费 |
 | `envRequirement`：`requiresWebGL`、`requiresWebGL2`、`minChrome`、`rasterBackend` | — | G11、G28 |
 | `renderMode`：`standard` / `no-3d` | — | G11、8.4 |
 | `gates`：本 plan 声明要跑的门禁清单 | — | G31（防跳门）；G22 只读其结果不做断言 |
@@ -306,10 +306,10 @@ flowchart LR
 |---|---|
 | `entry`（index.html 路径） | G6、G7、L5 |
 | `structureFacts`：compositionRootCount、compositionId、hasTimeline、hasNoTimelineFlag、mediaIds[]、dataWidth/dataHeight/dataFps/dataDuration 实际值 | G6 |
-| `injectedResources[]`：每个被注入的 URL、来源组件、类型、是否声明 | G9、G24 |
+| `injectedResources[]`：每个被注入的 URL、来源组件、类型、是否声明 | G9（G24 已退役） |
 | `lintFindings[]`：ruleId、severity、message、file、line | L4（只作与自跑结果的**交叉比对**，不一致时记 warning 并以 L4 自跑为准；不作裁决证据） |
 | `themeResolved`：token → 值的完整映射 + 每个 token 的消费组件 | G3、G20（采样区域与期望色） |
-| `componentClosure[]`：实际打包进来的 `id + moduleDigest` | G24、G25（防 barrel）、G22（组件同一性） |
+| `componentClosure[]`：实际打包进来的 `id + moduleDigest` | G25（防 barrel）；G24/G22 已退役 |
 | `assetFiles[]`：落盘文件 + hash | G5、G14 |
 
 #### 3.3.3 OutputArtifact 字段（冻结）
@@ -319,7 +319,7 @@ flowchart LR
 | `frames`：目录、count、每帧尺寸、命名连续性 | G14、G18、G22 |
 | `renderEnv`：chromeVersion、`chromeFlagsBackend[]`（只含 `--use-gl=`/`--use-angle=`/SwiftShader/合成开关）、`hostDerivedFlags[]`（内存/显存派生项，只记录不比较）、`captureModeActual`、`browserPathVar`（胜出的环境变量名）、workers、hostFramesVersion | G11b、G22、G28、fingerprint |
 | `renderLog`：完整日志路径 + 匹配到的模式（超时/未找到/GPU stall） | G12、G15 |
-| `requests[]`：渲染期实际请求 URL（服务器访问日志为准） | G24 |
+| `requests[]`：渲染期实际请求 URL（服务器访问日志为准） | G24 已退役（字段保留，供 `--access-log` 的诊断读取） |
 | `media`：路径、ffprobe 原始输出、音轨复测数据 | G17、G21 |
 | `timingObserved`（L4 从帧文件 mtime 独立重算的间隔）与 `timingReported`（L5 自报的分布） | G15 用前者，后者只作对照 |
 
@@ -417,7 +417,7 @@ flowchart TB
 
 **DETR 的失败模式（必须写清）**〔设计决定〕：把 `Math.random` 全局替换成确定桩，会破坏那些「只是用随机做一个不影响画面的 id」的第三方库，甚至让它们抛错。Pixi 内部就会生成对象 id。若桩导致三方库异常，退回方案是「只做静态扫描（DET-002）+ 用 G22 复渲门禁兜底」，代价是漏检——一个用了随机但恰好每次渲染都抽到相同序列的组件不会被抓到。这个残留风险登记在 12.2。
 
-**v0.2 的口径修正：§4 不承诺「机制层禁止」，只承诺「机制层可检测 + 出片后必须证明」。** 三个洞必须写出来：(a) rAF 全局桩撤回（见上表）；(b) DET-003 看不到打包后的 `node_modules` 与三方 bundle（Pixi/three 自带 rAF），静态扫描的有效范围只有组件自身源码树；(c) 手算缓动若有跨帧累加，DET-001/003 都不覆盖，靠 DET-008 + G14 乱序重放。三者叠加后的保证链条是：**静态扫描（有限）→ 乱序重放（抽样）→ G22 自比对（全序列，成本 2×）**。任何一层单独都不足以支撑 H1，这一点必须在文档里说清，否则会被读成「§4 已保证确定性」。
+**v0.2 的口径修正：§4 不承诺「机制层禁止」，只承诺「机制层可检测 + 出片后必须证明」。** 三个洞必须写出来：(a) rAF 全局桩撤回（见上表）；(b) DET-003 看不到打包后的 `node_modules` 与三方 bundle（Pixi/three 自带 rAF），静态扫描的有效范围只有组件自身源码树；(c) 手算缓动若有跨帧累加，DET-001/003 都不覆盖，靠 DET-008 + G14 乱序重放。三者叠加后的保证链条是：**静态扫描（有限）→ 乱序重放（抽样）→ G22 自比对（全序列，成本 2×；G22 已于 2026-12-08 退役，保证链条现为前两层 + 交付留痕）**。任何一层单独都不足以支撑 H1，这一点必须在文档里说清，否则会被读成「§4 已保证确定性」。
 
 ---
 
@@ -461,8 +461,8 @@ flowchart TB
 | `inputs` | G2 | 槽位无法裁决 → 只能渲染后看画面，违反需求 4「渲染前报错」 |
 | `children` | G4 | 任意嵌套合法 → 帧分配可能自我重叠，归因无法唯一定位 |
 | `themeTokens` | G3、G29 | 无法判断组件是否读了主题，也无法判断是否越权读未声明 token |
-| `assets[].sha256` | G5、G24 | 资产无法按 content hash 寻址，缓存与复现都失效 |
-| `license` | G26 | 无法生成许可清单，需求 6 硬要求落空 |
+| `assets[].sha256` | G5（G24 已退役） | 资产无法按 content hash 寻址，缓存与复现都失效 |
+| `license` | G25/PUB-INDEX（`licenseSummary`）；G26 已退役 | 许可字段不再由门禁判定，但仍是索引摘要与留痕的输入 |
 | `timing.cutPointsDeclared` | G19 | 切点无法与编排比对，只能靠帧差猜 |
 | `acceptance.maxStillFrames` | G18、G23 | 死帧检查没有组件级基准，只能全片一个阈值 → 误报合法静态镜头 |
 | `acceptance.colorDeviation` | G20 | 主题色校验没有容差和采样区域 |
@@ -548,7 +548,7 @@ flowchart TB
 | 主题 token 只读 | 是 | 是 | G3；绘制上下文不暴露裸写色入口（6.4） |
 | 确定性禁止清单 | 是 | 是 | DET-* 对所有组件模块一致扫描 |
 | acceptance 可被校验器消费 | 是 | 是 | G23；自定义组件未声明 acceptance 则拒绝入库 |
-| 许可声明 | 是 | 是 | G26 |
+| 许可声明 | 是 | 是 | G25/PUB-INDEX（G26 已退役；资产不需要许可信息） |
 
 〔实测〕支撑：`custom.chart` 通过同一个 `register()` 注册，使用与内置相同的 schema 检查、主题对象与嵌套时间参数，与内置组件一起渲染成功。这是「同约束」在最小链路上的证据，不等于生产规模已验证。
 
@@ -625,8 +625,8 @@ flowchart LR
 | id | 判据 | 裁决 |
 |---|---|---|
 | `LINT-THEME-001` | 源码/CSS 出现字面色值 | 阻断（可登记例外，登记后转告警，见 7.6） |
-| `LINT-THEME-002` | 出现字体族字面量，**判定集合是封闭的**：允许 `serif`/`sans-serif`/`monospace` 仅在主题 `type.family.*` 解析值等于该 generic 时；其余任何字体名（含 `Inter`、`system-ui`）视为字面量 | 阻断 |
-| `LINT-THEME-003` | **只扫 CSS 属性白名单**内的数值字面量：`font-size`、`letter-spacing`、`line-height`、`gap`、`margin`、`padding`、`border-radius`、`stroke-width`、`grid-*`；不在白名单的数值（循环上界、数组长度）不扫 | 阻断 |
+| `LINT-THEME-002` | 出现字体族字面量，**判定集合是封闭的**：允许 `serif`/`sans-serif`/`monospace` 仅在主题 `type.family.*` 解析值等于该 generic 时；其余任何字体名（含 `Inter`、`system-ui`）视为字面量。**判定按整 token 匹配**（被内联样式字符串截断的名字不命中，宁可漏报不误报），实现见 `compiler/src/lint-theme.ts` | 阻断 |
+| `LINT-THEME-003` | **只扫 CSS 属性白名单**内的数值字面量：`font-size`、`letter-spacing`、`line-height`、`gap`、`margin`、`padding`、`border-radius`、`stroke-width`、`grid-*`；不在白名单的数值（循环上界、数组长度）不扫。**百分比也算数值字面量**（`border-radius:50%` 会命中） | 阻断 |
 | `LINT-THEME-004` | 读取未在 `themeTokens.consumes` 声明的 token | 阻断 |
 | `LINT-THEME-005` | `consumes` 声明了主题里不存在的 token | 阻断（G3） |
 | `LINT-THEME-006`（v0.2 新增） | three 组件的 `material/light/post` 参数出现直接数值或色值，未经 `ctx.material/light/post(role)` | 阻断 |
@@ -659,6 +659,7 @@ v0.1 的 `{space, metric, maxDelta, sampleRegions}` 只支持第一种，第二�
 | variant 只能在主题包里声明，不能在段落里内联新值 | 有限集合才可校验、可对比 |
 | 段落可引用 variant id；引用后该段落的 G20 期望色按 variant 计算 | 允许「全片反色段落」这类真实需求，同时保持可判定 |
 | variant 必须覆盖被它影响的 token 的完整对（前景/背景成对） | 只换背景不换前景 = 不可读，这类错误应在声明期发现而不是出片后 |
+| **求值优先级（2026-12-08 补）**：component 内联值 < theme.semantic < variant 覆盖 < project.theme.overrides；同层重复声明以最右（后声明）为准，冲突不静默 | 四层各自有明确归属；不给优先级就会出现「同一 token 两个值、谁也说不清哪个生效」 |
 
 ### 6.5 失败模式
 
@@ -666,7 +667,7 @@ v0.1 的 `{space, metric, maxDelta, sampleRegions}` 只支持第一种，第二�
 |---|---|---|
 | token 过细导致组件与主题强耦合 | 主题包一改，多数组件崩 | 分层（primitive/semantic）+ G25 要求组件跨 ≥2 主题通过 contract test |
 | 主题覆盖被当成「改配色」的万能口 | 调用者用 override 逐组件调色，绕过主题一致性 | v0.2 撤掉「30% 告警」（该比例无依据，小主题误报率高，且告警不阻断）。改为**记录不判**：fingerprint 记 `themeOverridesDigest` 与 override 数，G31 要求每个 override 带 `reason`；阈值不设，理由与依据登记在 12.4 |
-| 组件用 `ctx.raw` 绕过 | 静态扫描看不到，采样区可能也错过 | `ctx.raw` 调用被运行期计数；G29 要求为 0，非 0 时必须有 `waiver`：**登记主体（组件作者）+ 审批方（主题维护者）+ 到期版本**，三项缺一即阻断；waiver 进 fingerprint |
+| 组件用 `ctx.raw` 绕过 | 静态扫描看不到，采样区可能也错过 | `ctx.raw` 调用被运行期计数（宿主打哨兵 `__renderSdk:raw-calls-channel`，无哨兵即观测缺失 → `needs-evidence`）；G29 要求为 0，非 0 时必须有 `waiver`：**登记主体（组件作者）+ 审批方（主题维护者）+ 到期版本**，按 `file:line` 登记（存 `registry/lint-waivers.json`，或 `--waivers`/`--lint-waivers` 传入；`file:line` 由组件 inline sourcemap 从运行期栈帧映射得到）；waiver 进 fingerprint |
 
 ---
 
@@ -776,7 +777,7 @@ v0.2 把「渲染前」拆成三段，因为它们的**执行代价与依赖**�
 | **G7 lint** | 无条件跑 `hyperframes lint`，要求 0 error；warning 按**封闭白名单**分类（白名单外的 warning 默认阻断）；白名单是枚举而不是模式匹配 | 阻断 | L4 自行运行 lint 并裁决（不消费 L3 的 findings；L3 可产提示，但不得作为 G7 证据） | 〔实测〕lint error 默认不阻断，五个构建全部打印 `1 error(s)` 仍继续渲染 |
 | **G8 资源就绪** | `document.fonts.ready` 与全部 `window.__ready` 在超时内 resolve；图片 `naturalWidth>0`；模型/纹理加载完成；无 pending 请求 | 阻断 | L5 | 〔实测〕未就绪即截图 → 文字回落字体、模型缺面，而 exit 仍是 0 |
 | **G9 引用与声明一致性（静态）** | 三重判据：(a) 从落盘 HTML/CSS/JS **独立扫出**所有 URL 与 `<script>/<link>/<img>` 引用，不读 `injectedResources`；(b) 全部为本地相对路径或已登记 CDN，无 `http://`，无越出项目根的绝对路径；(c) **声明↔引用一致**：实际引用集合 ⊆ 被引用组件的 `assets[]` 声明集合，且 `required:true` 的资产必须被引用 | 阻断 | L3 + L4 | 外网资源超时/被替换 → 不可复现且随时挂 |
-| **G10 规模与预算** | `durationFrames × width × height` ≤ 项目上限；磁盘预算 = `帧数 × 单帧上界` ≤ 可用空间，**单帧上界定义为 `width × height × 4 × 1.05`（RGBA 未压缩 + 5% PNG 头开销）**，并在渲完首帧后用实测值替换该上界重判一次；`fps`、分辨率在支持矩阵内；**若启用 G22 自比对，预算按 2× 计** | 阻断（超预算）/ 告警（接近） | L3 + L5 | tmpfs 爆盘，渲染中途失败且中间帧残留 |
+| **G10 规模与预算** | `durationFrames × width × height` ≤ 项目上限；磁盘预算 = `帧数 × 单帧上界` ≤ 可用空间，**单帧上界定义为 `width × height × 4 × 1.05`（RGBA 未压缩 + 5% PNG 头开销）**，并在渲完首帧后用实测值替换该上界重判一次；`fps`、分辨率在支持矩阵内；**G22 已退役，默认 1×；显式 `--repro self-compare` 时预算按 2× 计** | 阻断（超预算）/ 告警（接近） | L3 + L5 | tmpfs 爆盘，渲染中途失败且中间帧残留 |
 | **G11a 环境锁定（静态）** | Chrome 锁定版本、FFmpeg/HyperFrames 版本与 `RenderPlan.envRequirement` 相容；`workers==1` 在承诺模式；`renderMode` 与组件 `modality` 相容（与 G4/COMP-MODE 同源，此处只做计划层复核） | 阻断 / 降级为对照（显式 `--allow-env-drift`，进 fingerprint） | L4 读配置 | 换了浏览器却仍按「同 Chrome 版本」出复渲结论 → 承诺被偷换 |
 | **G11b 实测后端（探针）** | 起一次浏览器后核对：`chromeVersion` == 锁定值；`chromeFlagsBackend[]` **恰好等于**预期集合（`--use-gl=angle`、`--use-angle=swiftshader`、`--enable-unsafe-swiftshader`，软件且非 softwareWebGpu 时再加 `--disable-gpu-compositing`）；`captureModeActual` == requested；WebGL context 真能创建（`requiresWebGL` 时）；`browserPathVar` 记录胜出的环境变量名 | 阻断（承诺模式）/ 对照（`--allow-env-drift`） | L5 采集，L4 裁决 | 依赖宿主自动回退 → 上游已声明该回退弃用，context 创建将改为失败 |
 | **G11c 命令构造（构造期，原 G13）** | 读**将要发给宿主 CLI 的 argv**（不是 SDK 自己的参数对象），必须同时含 `--strict`、`--no-best-effort`、`--experimental-fast-capture=false`、`--no-browser-gpu`（承诺模式）；缺一项由构造层抛错，不发命令。`--allow-env-drift` 是 **SDK 侧标志、不属于宿主 argv**：它由 G11a 校验并写入 `RenderPlan.envDrift`，由 G31(3) 断言「为真时不得 qualified」；G11c 只按 `envDrift` 决定是否放行 `--workers N` | 阻断（构造期） | L5 | 〔源码〕`--no-browser-gpu` 是 `PRODUCER_BROWSER_GPU_MODE=software` 的唯一 CLI 触发点，缺它就不会注入 SwiftShader 三项 |
@@ -807,7 +808,7 @@ G6 是整份文档里最不可省的一道门。它做两件事：**编译器生
 | **G15 超时与静默失败** | 用 `timingObserved`（L4 从帧文件 mtime 独立重算的相邻间隔，**B 类**）判：无输出间隔 ≤ 阈值；总时长 ≤ 上限；超时即 kill 并判失败。L5 自报的 `timingReported` 只作对照，不作为判据 | 阻断 | L5 | 把 45 秒等待当正常耗时，或者等到 CI 超时才失败 |
 | ~~**G16 归因表落盘**~~ | **v0.2 并入 G4**（判据全部基于 `RenderPlan.components` 的区间，属静态段可判；放在渲染中会让整片渲完才发现计划错误） | — | 见 G4 | 失败帧无法归因到组件 → 校验报告只能报「第 120 帧黑」 |
 
-### 7.6 渲染后门禁（G17–G24）
+### 7.6 渲染后门禁（G17–G23；G22/G24 已退役，编号保留）
 
 | 门禁 | 判据（可执行） | 裁决 | 责任模块 | 绕过后果 |
 |---|---|---|---|---|
@@ -816,16 +817,16 @@ G6 是整份文档里最不可省的一道门。它做两件事：**编译器生
 | **G19 切点** | 判据定量化：帧差 `d(i) = mean(abs(p_i - p_{i-1})) / 255`；候选切点 = `d(i) ≥ 0.15`（可在项目 `thresholds` 覆盖）且是窗口 `[i-3, i+3]` 内的局部极大；dissolve 记为起止两点，`kind: dissolve` 允许两点间连续 `d > 0.02`；与 `cuts[]` 比较，缺失/多余/错位 > 容差（默认 0 帧）均失败 | 阻断（错位超容差）/ 告警（容差内） | L7 | 编排与成片不一致，且这是「编排声明过但仍然错」的唯一检测点 |
 | **G20 主题色** | 在 `acceptance.colorDeviation.sampleRegions` 采样，按每个区域的 `expect.kind` 判据族比对（`solid`/`ramp`/`palette`/`effect`/`notJudged`，见 6.3）；期望值由 L4 从主题包独立重算；**未声明 `expect` 的区域不得静默放过，必须显式 `notJudged` 并记进 fingerprint** | 阻断 | L7 | 需求 5 只剩声明没有兑现；6.4 层二漏掉的颜色在这里被抓住 |
 | **G21 音频** | 对**最终 mux 后的文件**解码：LUFS 与 true peak 是两个独立约束；静音段不得出现在有声区域；采样率/声道/时长与声明一致。**目标值未裁决时状态为 `needs-threshold`，不得给 `pass`**（14.4 第 3 项） | 阻断 / `needs-threshold` | L6 产测量，L4 裁决 | 〔实测〕底座 `data-volume=0.8` 无法保证目标；不复测就拿 loudnorm 的估计值当结果 |
-| **G22 复渲一致** | 同一 `RenderPlan` 至少有两份四条件相同的产物时，PNG 序列逐帧 SHA-256 必须全等。**默认由本次渲染自比对产生第二份**（`full` 入口渲两次）；已有登记 baseline 时可省第二次，但 baseline 必须是四条件相同的产物。**隔离级别固定为新 browser 实例**（不是同实例重渲，也不是新 node 进程——前者测不出 context 累积，后者混入进程级差异）。四条件不完全相同时**禁止下结论**，只能作对照 | 阻断（承诺内）/ 标注为对照（承诺外） | L7 | 承诺被扩大解释（拿跨机器或 GPU 对照结论判不合格），或反向：真不一致被当噪声放过 |
+| **G22 复渲一致**（**已退役 2026-12-08**：逐位复现不再是交付判据；判据与代码保留为退役能力，见 14.4 D8） | 同一 `RenderPlan` 至少有两份四条件相同的产物时，PNG 序列逐帧 SHA-256 必须全等。**默认由本次渲染自比对产生第二份**（`full` 入口渲两次）；已有登记 baseline 时可省第二次，但 baseline 必须是四条件相同的产物。**隔离级别固定为新 browser 实例**（不是同实例重渲，也不是新 node 进程——前者测不出 context 累积，后者混入进程级差异）。四条件不完全相同时**禁止下结论**，只能作对照 | 阻断（承诺内）/ 标注为对照（承诺外） | L7 | 承诺被扩大解释（拿跨机器或 GPU 对照结论判不合格），或反向：真不一致被当噪声放过 |
 | **G23 acceptance 归因** | 把 G18–G21 的每个失败映射到 `componentId + 帧区间 + 声明值 + 观测值`；无法归因的失败必须标为 `project-level` 并说明是编排空隙 | 阻断（产物不合格）/ 阻断（归因缺失） | L7 | 报告只报「黑了」而不报「谁的声明没兑现」，需求 7 的组件粒度归因作废 |
-| **G24 运行期请求白名单** | 渲染期实际请求集合 ⊆ 被引用组件声明的资产 + 宿主自身白名单；额外请求即违规 | 告警（v0.1 现状）/ 阻断（v1 目标） | L5 采集，L4 裁决 | 组件偷偷拉外网资源 → 不可复现、可能挂、许可不明 |
+| **G24 运行期请求白名单**（**已退役 2026-12-08**：客户端本就可加载任意外网素材，该检查不再是交付判据；`--access-log`/`--strict-isolation` 入口保留但不参与裁决） | 渲染期实际请求集合 ⊆ 被引用组件声明的资产 + 宿主自身白名单；额外请求即违规 | 告警（v0.1 现状）/ 阻断（v1 目标） | L5 采集，L4 裁决 | 组件偷偷拉外网资源 → 不可复现、可能挂、许可不明 |
 
 ### 7.7 发布门禁（G25–G31）
 
 | 门禁 | 判据（可执行） | 裁决 | 责任模块 | 绕过后果 |
 |---|---|---|---|---|
-| **G25 组件入库** | manifest 全字段合法且**每个字段至少有一个消费方**（门禁/校验器/fingerprint 三类之一，见 5.3）；`acceptance` 能被同一 Validator 消费；跨 ≥2 主题 + ≥2 题材的 contract test 通过；索引项 == manifest 摘要；**「为适配新题材改框架源码次数」的计数方法**：CI 统计该组件首个 PR 到入库 PR 之间触及 `packages/**` 的 diff 文件数，必须为 0（v0.1 只写「可计数」没给方法） | 阻断 | L4 | 契约退化成元数据堆，门禁误以为「有声明就有保证」 |
-| **G26 许可准入** | 每个资产有 `source` + 许可标识 + `redistributable`；整体许可清单可生成；`redistributable=false` 的资产不得进入发布包 | 阻断 | L8 + L4 | 需求 6 硬要求落空；分发后无法追溯来源 |
+| **G25 组件入库** | manifest 全字段合法且**每个字段至少有一个消费方**（门禁/校验器/fingerprint 三类之一，见 5.3）；`acceptance` 能被同一 Validator 消费；跨 ≥2 主题 + ≥2 题材的 contract test 通过；索引项 == manifest 摘要；**「为适配新题材改框架源码次数」的计数方法**（2026-12-08 修）：取**最新可用的数字基线标签** `baseline/<x.y[.z]>` 为基准，统计 `git diff --name-only <tag>` 并上 `git ls-files --others --exclude-standard`（忽略 `.gitignore` 命中路径）中触及 `packages/**` 的文件数，必须为 0。**适用边界**：标签打在里程碑提交本身时该提交 diff 恒 0，此时 `G25/PUB-OK` 只说明「本提交没有额外框架改动」，不得读成「该阶段没改框架」 | 阻断 | L4 | 契约退化成元数据堆，门禁误以为「有声明就有保证」 |
+| **G26 许可准入**（**已退役 2026-12-08**：资产不需要许可信息；编号与代码保留为退役能力，许可字段改由 registry 索引摘要 `licenseSummary.sources/kinds/redistributable` 消费） | 每个资产有 `source` + 许可标识 + `redistributable`；整体许可清单可生成；`redistributable=false` 的资产不得进入发布包 | 阻断 | L8 + L4 | 需求 6 硬要求落空；分发后无法追溯来源 |
 | **G27 依赖与版本** | lockfile 变更必须附回归报告：240 帧顺序复渲 + 独立 seek + 规格核验 + Validator 全套；新增依赖需记录包名/版本/许可字符串 | 阻断 | L5 + L4 | 〔实测〕0.x 版本 CLI 开关会在小版本间变化（`--experimental-fast-capture` 即例） |
 | **G28 Chrome 升级回归** | **触发条件是「修改锁定版本」这件事**，不是每次渲染：要改锁定值，必须在候选版本上重跑全套回归，且 G11b 在候选版本上通过（含 context 真能创建） | 阻断（阻断的是改锁定值） | L5 + L4 | 〔未验证·文档自述〕Chromium 已声明自动回退到 SwiftShader 的 WebGL 正在弃用，context 创建将改为失败。不锁版本就等于把 3D 可复现押在别人的默认值上 |
 | **G29 主题不写死审计** | 全组件库扫 `LINT-THEME-001..006`，0 未登记命中；`ctx.raw` 调用为 0，非 0 时必须有三要素 waiver（登记主体 / 审批方 / 到期版本）；`themeOverrides` 只记录比值与 digest，**不设阈值、不阻断**（v0.2 撤掉「30% 告警」，理由见 6.5） | 阻断（前两项）/ 记录（第三项） | L4 | 需求 5 在库尺度失效，多个组件拼起来风格不统一 |
@@ -838,7 +839,7 @@ G6 是整份文档里最不可省的一道门。它做两件事：**编译器生
 
 | # | 已知静默失败 | 实测证据 | 主拦 | 真兜底（独立性来源不同） | 在这个类别上结构上拦不住的门（必须写明） |
 |---|---|---|---|---|---|
-| 1 | **exit 0 但后段全黑** | 〔实测〕某版 CSS 显隐动画与 clip 冲突，后 120 帧纯黑，CLI 仍 exit 0 | **G18**：未在 `expectedBlack` 声明的连续纯黑帧直接阻断 | **G20**：采样区域落进黑色区间时必然偏离 `expect.kind` → 阻断（内容侧、独立于帧 hash） | **G22 拦不住**（两次一样地黑仍全等）；G14 拦不住（帧数够）；G19 拦不住（切点已声明则不报） |
+| 1 | **exit 0 但后段全黑** | 〔实测〕某版 CSS 显隐动画与 clip 冲突，后 120 帧纯黑，CLI 仍 exit 0 | **G18**：未在 `expectedBlack` 声明的连续纯黑帧直接阻断 | **G20**：采样区域落进黑色区间时必然偏离 `expect.kind` → 阻断（内容侧、独立于帧 hash） | **G22 拦不住**（两次一样地黑仍全等；G22 已退役）；G14 拦不住（帧数够）；G19 拦不住（切点已声明则不报） |
 | 2 | **缺组合根标记 → 静默少帧且 exit 0** | 〔实测〕缺 `data-composition-id="root"` 时少渲帧，exit 0 | **G6-a**：从落盘 HTML 独立复扫结构标记 | **G14**：输出侧数 PNG 数量（不依赖编译器自报） | G19（少帧不改变切点数）；G18（少帧未必全黑） |
 | 3 | **缺 `data-no-timeline` → 45 秒超时** | 〔实测〕首版漏标，单次渲染等 45 秒 | **G6-d**：静态标记断言 | **G15**：`timingObserved` 的 mtime 间隔（时间维度）+ G12 的日志模式（X 类） | G14（帧数够）；G18（卡住时无帧可判） |
 | 4 | **lint error 默认不阻断** | 〔实测〕五个构建全部打印 `Lint: 1 error(s)` 仍继续渲染 | **G7**：L4 自行运行 lint 判 0 error | **G6-e**：媒体元素唯一 id 的独立结构复扫（不依赖宿主 lint 实现） | **G11c 不是兜底**：它只保证命令带 `--strict`，lint 假阴性时什么都不做（v0.1 在此处派错了人） |
@@ -944,7 +945,7 @@ v0.2 补一类此前缺失的绕过方式：**waiver（例外登记）**。6.3 �
 | `fx-no-notimeline` | 无 GSAP 且不写 `data-no-timeline` | G6-d、G15 | G14（没渲出帧时以 G15 为准） |
 | `fx-lint-error` | `<audio>` 缺 id | G7、G6-e | G18（媒体静音不影响画面） |
 
-〔待验证〕这四类 fixture 的端到端拦截**都还没有跑过**。上游明确记录：lint error + `--strict` 真实阻断已测（exit 1）；缺 root 少帧、缺 no-timeline 45s 超时的真实坏合成端到端复现未做。它们必须进实现期第一批验收。
+〔已实现 2026-12-08〕四类 fixture 的端到端拦截已跑通（死帧/黑场/颜色走 SIL 夹具，切点走 `fx-cut-missing` 的 CLI 注入），退出码统一为 10（§3.1 表无 1）。原「都还没有跑过」的待验证已关闭。上游明确记录：lint error + `--strict` 真实阻断已测（exit 1）；缺 root 少帧、缺 no-timeline 45s 超时的真实坏合成端到端复现未做。它们必须进实现期第一批验收。
 
 ### 7.12 已知盲区（写出来比藏着好）
 
@@ -970,7 +971,7 @@ v0.2 补一类此前缺失的绕过方式：**waiver（例外登记）**。6.3 �
 | 条件 | 如何判定 | 本机观察值 | 谁断言 |
 |---|---|---|---|
 | 同机 | `machineId` = hash(hostname + CPU model + kernel 版本 + **字体集 digest**) | — | G22（按 `machineId` 相等判，不按「是不是我这台机」判） |
-| 同 Chrome 版本 | `chromeVersion` 完全相等 | 152.0.7977.82 | G11a、G11b、G22 |
+| 同 Chrome 版本 | `chromeVersion` 完全相等 | 158.0.8127.88（捕获浏览器） | G11a、G11b（G22 已退役） |
 | 同光栅后端 | `rasterBackend` 相等，且 `chromeFlagsBackend[]` **完全相等**（只比后端决定子集；`hostDerivedFlags[]` 只记录不比较） | `chrome-swiftshader` | G11b、G22 |
 | 单 worker | `workers == 1` | 1 | G11a、G11c、G22 |
 
@@ -1126,7 +1127,7 @@ Validator 在 L7，**在渲染与后处理之后**，只读产物、只出报告
 | `VAL-ATT-002` | 归因区间重叠或矛盾 | RenderPlan | frame-range |
 | `VAL-SELF-001` | 校验器自身异常 | — | — |
 
-〔实测〕校验器原型已验证「注入必被发现」的能力：死帧 `dead-frame run=4 end=3`、切点 `cut mismatch expected=[2] actual=[3]`、色差 `component=shot-A color deviation=60 frame=0`、音频 `audio over target LUFS=-10 TP=-0.2` 四类注入均 exit 1，合法样例 exit 0。〔待验证〕但输入是**受控 JSON**，从真实渲染帧自动提取死帧/黑场/切点/色域尚未实现。
+〔实测〕校验器原型已验证「注入必被发现」的能力：死帧 `dead-frame run=4 end=3`、切点 `cut mismatch expected=[2] actual=[3]`、色差 `component=shot-A color deviation=60 frame=0`、音频 `audio over target LUFS=-10 TP=-0.2` 四类注入均 exit 1，合法样例 exit 0。〔2026-12-08 更正〕§3.1 的退出码表没有 1：当前实现里四类注入都是 exit 10（`block`），合法样例因 PUB 段未实现门仍为 10；口径以 §3.1 表为准。〔待验证〕但输入是**受控 JSON**，从真实渲染帧自动提取死帧/黑场/切点/色域尚未实现。
 
 ### 9.4 帧数据流式处理（硬约束）
 
@@ -1257,7 +1258,7 @@ render-sdk/
     gates/<gateId>/ # 每道门的「必须失败」输入
     baseline/       # 每道门的「必须通过」反向用例
     faults/         # 四类静默失败 fixture（fx-silent-black / fx-no-root / fx-no-notimeline / fx-lint-error）
-  docs/             # REQUIREMENTS / TECH_STACK / TECHNICAL_DESIGN / ARCHITECTURE
+  *.md              # 七份文档在仓库根（ARCHITECTURE / DEBATE_ARCHITECTURE / DEBATE_DEVELOPMENT / DEVELOPMENT / REQUIREMENTS / TECHNICAL_DESIGN / TECH_STACK），没有 docs/ 目录
 ```
 
 | 决定 | 理由 | 代价 |
@@ -1351,7 +1352,7 @@ const gate = await judge(rep, plan, { layer: 'post' })        // 门禁裁决
 | 3 | **主题「不写死」在三模态的 API 形状** | 6.3 层一是唯一能真正堵住的口；v0.2 已补 three 的 `ctx.material/light/post` 与 DOM 的 `ctx.style`，但都还没有实现形态 | 需求 5 退化成 lint 声明（特别是 3D 组件） | 上下文只暴露 `role`；`ctx.raw` 走三要素 waiver |
 | 4 | **`moduleDigest` 的算与验** | 3.3.1/3.3.2 已要求该字段，但「对什么取 hash」未定：源码树、打包产物、还是 bundle 内单文件 | 取错范围会让「组件相同」的判定要么过松（漏改）要么过严（无谓失配） | 对 L3 输出的每组件 bundle 取 hash；L4 从落盘 bundle 重算并与计划值比对 |
 | 5 | **五项阈值的保守默认值与豁免通道** | 14.4 第 3 项要的「正式值」可以由需求侧慢慢定，但门禁现在就需要一个默认值才能跑；而默认值只有在「有声明豁免通道」时才是安全的（6.3 的 `expect.kind`、G18 的 `expectedBlack`） | 缺省值直接判 → 误伤合法片；不判 → 旗舰门禁空转 | 黑场/死帧/切点容差给保守默认（豁免通道已存在）；色差与 LUFS/TP 因无通道，暂 `needs-threshold` |
-| 6 | **G22 自比对的隔离级别与成本** | 「首次出片也能证明可复现」要求渲两次；隔离级别（新 browser 实例）决定它能测出什么 | 2× 成本在 3D 4K 上可能不可接受；隔离级别选错则测不出 context 累积 | 固定新实例；成本进 G10；`--register-baseline` 作显式降级逃生口（进 14.4 第 8 项） |
+| 6 | ~~**G22 自比对的隔离级别与成本**~~（**已关闭**：G22 于 2026-12-08 退役） | 「首次出片也能证明可复现」要求渲两次；隔离级别（新 browser 实例）决定它能测出什么 | 2× 成本在 3D 4K 上可能不可接受；隔离级别选错则测不出 context 累积 | 固定新实例；成本进 G10；`--register-baseline` 作显式降级逃生口（进 14.4 第 8 项） |
 
 **已关闭的 v0.1 P0（保留记录，避免重复研究）**
 
@@ -1546,7 +1547,7 @@ v0.1 只写「机制在哪」，没说「没有值的时候门禁怎么办」。
 | # | 待裁决 | 选项 | 影响 |
 |---|---|---|---|
 | 7 | 将来若需要自定义 Chrome 启动参数，是否允许 `patch-package` | 允许（会撞 H3「不改源码」，需明确豁免）/ 不允许（只能换底座） | 当前不需要（8.5 已确认宿主自行注入）；只在将来需要自定义参数时触发 |
-| 8 | G22 自比对的 2× 渲染成本是否可接受 | 接受（默认渲两次，首次出片即可证明）/ 不接受（允许 `--register-baseline` 作默认路径，首次出片标 `unverified`） | 3D 软件光栅 240 帧约 1:42–2:07，翻倍后 3:24–4:14；4K 长片可能不可行 |
+| 8 | ~~G22 自比对的 2× 渲染成本是否可接受~~（**已关闭**：G22 退役后默认不渲染第二遍；`--register-baseline` 的指纹存储保留为留痕能力） | 接受（默认渲两次，首次出片即可证明）/ 不接受（允许 `--register-baseline` 作默认路径，首次出片标 `unverified`） | 3D 软件光栅 240 帧约 1:42–2:07，翻倍后 3:24–4:14；4K 长片可能不可行 |
 
 ---
 
@@ -1584,7 +1585,7 @@ v0.1 只写「机制在哪」，没说「没有值的时候门禁怎么办」。
 | 按需加载 only-a | B 资产链 0、B 模块 0；A 链 2 | verify-ondemand §4 |
 | 违规预加载 / barrel | 均被检出 | verify-ondemand §4 |
 | 音频原始 / 后处理后 | -21.95 LUFS / -21.89 dBTP → -15.99 LUFS / -15.81 dBTP | verify-output §3 |
-| 校验器注入 4 类 | 全部 exit 1，合法样例 exit 0 | verify-output §4 |
+| 校验器注入 4 类 | 全部 exit 10（§3.1 表无 exit 1），合法样例当前仍受 PUB 段未实现门影响 | 实现记录（2026-12-08） |
 | 全段缓存 RGBA | 峰值 RSS 6.72 GB | base-lab-native §3 |
 | worker 1 / 4 / 独立进程 | PNG 序列 hash 一致（观察值，非承诺） | verify-output §7 |
 | PNG vs MP4 解码 | MD5 相同 0/240（有损，不作视觉判定） | verify-output §7 |

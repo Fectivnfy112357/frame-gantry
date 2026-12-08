@@ -23,7 +23,7 @@
 | 音频后处理 | ffmpeg | 8.0.1 | — | loudnorm + alimiter，并对最终编码复测 |
 | 测量工具 | ffprobe / ffmpeg framemd5 | 8.0.1 | — | 规格核验、逐帧哈希、响度测量 |
 | 运行时 | Node.js / npm | 26.8.1 / 12.2.2 | — | 工具链 |
-| 浏览器 | 系统 Chrome | 152.0.7977.82 | — | 实际渲染进程 |
+| 浏览器 | 捕获浏览器 `chrome-headless-shell`（hyperframes 自带） | 158.0.8127.88 | — | 实际渲染进程；系统 Chrome 152 不参与（2026-12-08 更正） |
 
 **宿主关系**：直接依赖 HyperFrames，**不 fork**。理由与触发条件见 3.7。
 
@@ -98,7 +98,7 @@ DBUS_SESSION_BUS_ADDRESS=unix:path=/dev/null PUPPETEER_SKIP_DOWNLOAD=1 PUPPETEER
 - `--enable-unsafe-swiftshader`（opt-in 使用 SwiftShader 的 WebGL 回退，同时去掉控制台警告）；
 - `--use-gl=angle --use-angle=swiftshader`（把 SwiftShader 当 OpenGL ES 驱动，SwANGLE）；WebGL 回退场景官方写法是 `--use-angle=swiftshader-webgl`。
 
-Chrome 版本（本机实测 152.0.7977.82）要和这些开关一起锁进可复现口径——「同光栅后端」现在包含「同 Chrome 版本 + 同启动参数」。HyperFrames 0.10.17 透传 Chrome 启动参数的入口本轮未测，落地前先确认透传方式，不要假定它会沿用系统默认开关。
+捕获浏览器版本（本机实测 158.0.8127.88，`chrome-headless-shell`；系统 Chrome 152 不是口径）要和这些开关一起锁进可复现口径——「同光栅后端」现在包含「同 Chrome 版本 + 同启动参数」。HyperFrames 0.10.17 透传 Chrome 启动参数的入口本轮未测，落地前先确认透传方式，不要假定它会沿用系统默认开关。
 
 ### 3.5 已知失败模式（框架侧必须兜住）
 

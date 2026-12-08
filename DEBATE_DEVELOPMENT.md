@@ -124,7 +124,7 @@ R1-01 / R1-07 / R1-08 / R1-09 / R1-19（输入表与参数面）、R1-02 / R1-03
 
 ### 5.2 我按它给的方法实测（结果与它预测一致，但结论不同）
 
-命令（本机，hyperframes 0.10.17，Chrome 152.0.7977.82，`--start 0 --end 0.25`、`--workers 1`、四项承诺参数）：
+命令（本机，hyperframes 0.10.17，〔2026-12-08 更正〕出片实际用捕获浏览器 chrome-headless-shell 158.0.8127.88；152.0.7977.82 是系统 Chrome，`--start 0 --end 0.25`、`--workers 1`、四项承诺参数）：
 
 ```
 npx hyperframes render --composition index.html --format png-sequence --output /tmp/meta-probe/plain \
