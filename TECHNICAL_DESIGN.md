@@ -21,11 +21,11 @@
 | 动画时间 | GSAP paused timeline + 显式 film-time | timeline 必须暂停并按 composition id 注册到 window.__timelines；每帧状态由帧号/时间决定，不依赖墙钟或 rAF 次数。 |
 | 音频 | HyperFrames 音轨混合 + FFmpeg loudnorm/limiter/AAC | AAC 出片和非静音测量实测；精确目标由后处理和最终解码测量保证。 |
 | 质量校验 | 自建 Validator；ffprobe/FFmpeg + 流式帧处理 | Python/JSON 小原型测过注入；尚非可用于真实视频的生产校验器。 |
-| 依赖与资源 | npm lockfile；组件 manifest 与资产 hash | 建议。按需加载、许可元数据、完整资产 preflight 尚未实现。 |
+| 依赖与资源 | npm lockfile；组件 manifest 与资产 hash | 建议。按需加载与完整资产 preflight 尚未实现；**许可元数据已于 2026-12-08 退役**（资产不需要许可信息） |
 
 版本号只应有一个来源：lockfile（package-lock.json）。本文与 TECH_STACK.md 引用它，不各写一份；上一版本文的 0.180.0 是首批 3D 测试的残留，后续实测都在 0.187.0 上，现统一按 0.187.0 记。
 
-正式项目应锁定依赖及运行时（含 Chrome 版本，见第 11 节风险 3），升级时做完整回归。实验环境为 Node 26.8.1、npm 12.2.2、Chrome /usr/bin/google-chrome、FFmpeg 8.0.1；这些是实验事实，不是最低运行要求。npm 12 安装脚本应遵循项目的显式批准策略。许可只记录依赖观察值，不在本方案作许可判定。
+正式项目应锁定依赖及运行时（含 Chrome 版本，见第 11 节风险 3），升级时做完整回归。实验环境为 Node 26.8.1、npm 12.2.2、FFmpeg 8.0.1，以及 hyperframes 自带的捕获浏览器 `chrome-headless-shell` 158.0.8127.88（`/usr/bin/google-chrome` 是系统 Chrome 152，不参与出片）；这些是实验事实，不是最低运行要求。npm 12 安装脚本应遵循项目的显式批准策略。许可只记录依赖观察值，不在本方案作许可判定。
 
 ## 3. 架构与边界
 
@@ -48,7 +48,7 @@ HyperFrames 负责页面捕获与编码，不负责“画面正确”的业务�
 
 1. 名称、版本、粒度、输入 schema；slot 的必填、类型、数量/长度上限、值域和可执行错误说明。
 2. 可覆盖主题 token；字体、配色、材质等不得悄悄硬编码。
-3. 资产路径、hash、来源和许可字符串/链接，是否必需；只加载当前项目使用的组件资产。
+3. 资产路径、hash 是否必需；只加载当前项目使用的组件资产（**来源/许可字符串已随 G26 退役，不再要求**）。
 4. 时间行为及随机策略。随机必须显式 seed；运行时状态由 frame index 计算。
 5. acceptance 声明：最长静止帧数、预期切点、色彩偏差上限及适用条件。
 6. 失败定位信息：组件 id、帧区间、预期值、观测值。
@@ -63,7 +63,7 @@ HyperFrames 约束：composition 根必须有 data-composition-id；无 timeline
 
 ## 5. 端到端技术链
 
-1. 接收 Project；校验 schema、必填槽、长度/数量/值域、主题 token、组件声明、许可信息。
+1. 接收 Project；校验 schema、必填槽、长度/数量/值域、主题 token、组件声明（**许可信息不再校验**，2026-12-08）。
 2. 解析组件依赖与资产；按需加载资产、校验路径/hash，生成固定 seed 与 RenderPlan。
 3. 编译 HTML/CSS/JS；统一时间轴、composition root、timeline registry 与媒体 id。
 4. Preflight 检查根标识、timeline/no-timeline、lint errors、字体/图片/音频/模型就绪、网络资源、帧数/尺寸/时长；阻断错误必须在启动 Chrome 之前失败。
@@ -145,7 +145,7 @@ HyperFrames 约束：composition 根必须有 data-composition-id；无 timeline
 4. 网络请求仍未纳入白名单。404 已定位为宿主自己的 /favicon.ico（补 index.html 后计数为 0），但渲染阶段仍需记录请求 URL 并拒绝未知外部资源。
 5. **SwiftShader 弃用风险（高）**：Chromium 已声明「自动回退到 SwiftShader 的 WebGL」正在弃用，WebGL context 创建将改为失败而不是回退——[官方文档 docs/gpu/swiftshader.md](https://chromium.googlesource.com/chromium/src/+/main/docs/gpu/swiftshader.md) 原文："Allowing automatic fallback to WebGL backed by SwiftShader has been deprecated and WebGL context creation will soon fail instead of falling back to SwiftShader." 当前 3D 的可复现边界正好钉在这条路径上，Chrome 升级后 3D 可能直接创建 context 失败，而不是变慢。缓解：① 启动参数显式化（`--enable-unsafe-swiftshader`，或 `--use-gl=angle --use-angle=swiftshader`），不依赖自动回退；② Chrome 版本锁定进可复现口径，升级按显式回归处理；③ 准备「无 3D 也能出片」的降级档（DOM/CSS/SVG + PixiJS 仍可出片）。
 6. TypeScript 公共 API、manifest schema、组件加载机制是实现建议，尚未做兼容性/API 评审。
-7. 依赖与许可：依赖只作本机工具、不对外分发，不做许可条款核查；但仍需锁定版本与更新窗口。
+7. 依赖与许可：依赖只作本机工具、不对外分发，不做许可条款核查；仍需锁定版本与更新窗口。**资产许可要求已退役**（与依赖许可无关，依赖这条保留）。
 
 ## 12. 推荐落地阶段
 
