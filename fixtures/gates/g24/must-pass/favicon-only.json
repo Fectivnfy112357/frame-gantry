@@ -1,0 +1,12 @@
+{
+  "requestsAvailable": true,
+  "requests": [
+    {
+      "method": "GET",
+      "path": "/favicon.ico",
+      "status": 200,
+      "count": 1,
+      "origin": "server-log"
+    }
+  ]
+}

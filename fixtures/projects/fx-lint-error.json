@@ -1,0 +1,33 @@
+{
+  "id": "fx-lint-error",
+  "fps": 24,
+  "width": 320,
+  "height": 240,
+  "durationFrames": 24,
+  "seed": 7,
+  "theme": {
+    "base": "dark-grid"
+  },
+  "timeline": [
+    {
+      "id": "main",
+      "component": {
+        "id": "shot.open",
+        "version": "1.0.0"
+      },
+      "startFrame": 0,
+      "durationFrames": 24,
+      "slots": {
+        "label": "lint"
+      }
+    }
+  ],
+  "audio": [
+    {
+      "id": "voice",
+      "src": "fixtures/assets/silence.wav",
+      "startSeconds": 0,
+      "durationSeconds": 0.2
+    }
+  ]
+}

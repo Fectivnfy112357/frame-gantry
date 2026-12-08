@@ -1,0 +1,40 @@
+{
+  "manifestVersion": "1.0.0",
+  "id": "effect.rawprobe",
+  "version": "1.0.0",
+  "granularity": "effect",
+  "modality": "dom",
+  "inputs": [],
+  "children": null,
+  "themeTokens": {
+    "consumes": [
+      "color.surface"
+    ],
+    "optional": [
+      "color.accent"
+    ]
+  },
+  "assets": [],
+  "license": {
+    "source": "self",
+    "license": "MIT",
+    "redistributable": true
+  },
+  "timing": {},
+  "randomness": {
+    "usesSeed": false
+  },
+  "acceptance": {},
+  "capabilities": {
+    "requiresWebGL": false,
+    "requiresThree": false,
+    "requiresPixi": false,
+    "perFrameRender": false
+  },
+  "drawContract": {
+    "perFrameRender": true,
+    "awaitReady": true,
+    "deterministic": true
+  },
+  "failureHints": {}
+}

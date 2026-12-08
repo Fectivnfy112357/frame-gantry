@@ -1,0 +1,10 @@
+{
+  "argv": [
+    "render",
+    "--strict",
+    "--no-best-effort",
+    "--experimental-fast-capture=false",
+    "--no-browser-gpu",
+    "--workers=1"
+  ]
+}

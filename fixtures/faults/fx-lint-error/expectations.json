@@ -1,0 +1,50 @@
+{
+  "fixture": "fx-lint-error",
+  "project": "fixtures/projects/fx-lint-error.json",
+  "cases": [
+    {
+      "id": "SIL-04-a",
+      "inject": [
+        "no-media-id"
+      ],
+      "expect": {
+        "G7": "block",
+        "G6": "block"
+      },
+      "docExpected": {
+        "G7": "block",
+        "G6": "block"
+      },
+      "knownGaps": {
+        "G18": "A 段（G6/G7）阻断后不渲染，G18 无观测对象"
+      }
+    },
+    {
+      "id": "SIL-04-b",
+      "reuse": "SIL-04-a",
+      "expect": {
+        "G6": "block"
+      },
+      "docExpected": {
+        "G6": "block"
+      }
+    },
+    {
+      "id": "SIL-04-c",
+      "inject": [
+        "no-media-id"
+      ],
+      "stubLint": true,
+      "expect": {
+        "G6": "block"
+      },
+      "expectPass": [
+        "G7"
+      ],
+      "docExpected": {
+        "G6": "block",
+        "G7": "pass"
+      }
+    }
+  ]
+}

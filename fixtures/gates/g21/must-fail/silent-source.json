@@ -1,0 +1,16 @@
+{
+  "target": {
+    "lufs": -16,
+    "truePeakDbtp": -1
+  },
+  "audio": {
+    "source": "decoded-final",
+    "integratedLufs": -16.1,
+    "truePeakDbtp": -1.4,
+    "silenceRatio": 0.995,
+    "silentRuns": [],
+    "sampleRate": 48000,
+    "channels": 1,
+    "durationSec": 1
+  }
+}

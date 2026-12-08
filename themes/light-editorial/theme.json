@@ -1,0 +1,19 @@
+{
+  "id": "light-editorial",
+  "primitives": {
+    "paper": "#f7f5f2",
+    "ink": "#1b1b1b",
+    "crimson": "#b3261e",
+    "familyDisplay": "serif"
+  },
+  "semantic": {
+    "color.surface": "{paper}",
+    "color.text": "{ink}",
+    "color.accent": "{crimson}",
+    "type.family.body": "{familyDisplay}"
+  },
+  "variants": {
+    "default": "color.surface",
+    "inverse": "color.text"
+  }
+}

@@ -1,0 +1,192 @@
+{
+  "$ref": "#/definitions/project",
+  "definitions": {
+    "project": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "fps": {
+          "type": "number"
+        },
+        "width": {
+          "type": "number"
+        },
+        "height": {
+          "type": "number"
+        },
+        "durationFrames": {
+          "type": "number"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "renderMode": {
+          "type": "string",
+          "enum": [
+            "standard",
+            "no-3d"
+          ]
+        },
+        "theme": {
+          "type": "object",
+          "properties": {
+            "base": {
+              "type": "string",
+              "minLength": 1
+            },
+            "overrides": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "variants": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "base"
+          ],
+          "additionalProperties": false
+        },
+        "timeline": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "component": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "version": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "id",
+                  "version"
+                ],
+                "additionalProperties": false
+              },
+              "slots": {
+                "type": "object",
+                "additionalProperties": {}
+              },
+              "startFrame": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "startSeconds": {
+                "type": "number",
+                "minimum": 0
+              },
+              "durationFrames": {
+                "type": "integer",
+                "exclusiveMinimum": 0
+              },
+              "durationSeconds": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "children": {
+                "type": "array",
+                "items": {}
+              }
+            },
+            "required": [
+              "id",
+              "component"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "audio": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "src": {
+                "type": "string",
+                "minLength": 1
+              },
+              "startSeconds": {
+                "type": "number",
+                "minimum": 0
+              },
+              "durationSeconds": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "gain": {
+                "type": "number"
+              },
+              "silentSegments": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "startSeconds": {
+                      "type": "number"
+                    },
+                    "endSeconds": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "startSeconds",
+                    "endSeconds"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "id",
+              "src",
+              "startSeconds",
+              "durationSeconds"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "thresholds": {
+          "type": "object",
+          "additionalProperties": {}
+        },
+        "encode": {
+          "type": "object",
+          "additionalProperties": {}
+        }
+      },
+      "required": [
+        "id",
+        "fps",
+        "width",
+        "height",
+        "durationFrames",
+        "seed",
+        "theme"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "$schema": "http://json-schema.org/draft-07/schema#"
+}

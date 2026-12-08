@@ -1,0 +1,39 @@
+{
+  "name": "render-sdk",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "node --test --experimental-strip-types \"tests/unit/**/*.test.ts\" \"tests/contract/**/*.test.ts\"",
+    "test:gates": "node --test --experimental-strip-types \"tests/gates/**/*.test.ts\"",
+    "test:e2e": "node --test --experimental-strip-types \"tests/e2e/**/*.test.ts\"",
+    "depcruise": "depcruise --config .dependency-cruiser.cjs packages components",
+    "gen:schema": "node tools/gen-schema.mjs",
+    "registry:index": "node --experimental-strip-types tools/registry-index.mjs",
+    "spec:sync": "node --experimental-strip-types tools/spec-sync.mjs",
+    "md:lint": "node tools/md-table-lint.mjs",
+    "test:contract": "node --test --experimental-strip-types \"tests/contract/**/*.test.ts\"",
+    "test:silent": "node tools/gate-selftest.mjs --all"
+  },
+  "dependencies": {
+    "ajv": "^8.17.1",
+    "pngjs": "^7.0.0",
+    "postcss": "^8.4.47",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/pngjs": "^6.0.5",
+    "dependency-cruiser": "^16.10.4",
+    "esbuild": "^0.25.0",
+    "gsap": "^3.15.1",
+    "hyperframes": "^0.10.17",
+    "puppeteer-core": "^25.16.0",
+    "typescript": "^5.9.3",
+    "zod-to-json-schema": "^3.24.5"
+  }
+}

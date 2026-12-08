@@ -1,0 +1,13 @@
+{
+  "region": {
+    "id": "r",
+    "rect": {
+      "x": 0,
+      "y": 0,
+      "width": 8,
+      "height": 8
+    },
+    "expect": null
+  },
+  "token": "color.surface"
+}

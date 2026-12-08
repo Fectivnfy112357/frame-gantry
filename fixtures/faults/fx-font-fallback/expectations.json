@@ -1,0 +1,59 @@
+{
+  "fixture": "fx-font-fallback",
+  "project": "fixtures/projects/fx-font-fallback.json",
+  "cases": [
+    {
+      "id": "SIL-05-a",
+      "expect": {
+        "G8": "block"
+      },
+      "expectPass": [
+        "G22",
+        "G14",
+        "G19",
+        "G12"
+      ],
+      "docExpected": {
+        "G8": "block",
+        "G22": "pass",
+        "G14": "pass",
+        "G19": "pass",
+        "G12": "pass",
+        "G20": "pass-or-block"
+      },
+      "knownGaps": {
+        "G20": "纯色背景不受字形影响，文档列为「预期拦不住」——这里只作观察项，不要求 pass"
+      }
+    },
+    {
+      "id": "SIL-05-b",
+      "reuse": "SIL-05-a",
+      "expectPass": [
+        "G22"
+      ],
+      "docExpected": {
+        "G22": "pass"
+      }
+    },
+    {
+      "id": "SIL-05-c",
+      "reuse": "SIL-05-a",
+      "expectJson": [
+        {
+          "file": "probe/report.json",
+          "pointer": "/fonts/readyResolved",
+          "equals": true
+        },
+        {
+          "file": "probe/report.json",
+          "pointer": "/fonts/families/0/checkOk",
+          "equals": false
+        }
+      ],
+      "docExpected": {},
+      "knownGaps": {
+        "note": "该格断言的是探针字段（readyResolved=true 且 checkOk=false），不是门禁状态"
+      }
+    }
+  ]
+}

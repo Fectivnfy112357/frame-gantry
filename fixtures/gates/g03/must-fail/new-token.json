@@ -1,0 +1,9 @@
+{
+  "themeId": "dark-grid",
+  "overrides": {
+    "color.notInTheme": "#000000"
+  },
+  "consumes": [
+    "color.surface"
+  ]
+}

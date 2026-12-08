@@ -1,0 +1,24 @@
+{
+  "fixture": "fx-font-present",
+  "project": "fixtures/projects/fx-font-present.json",
+  "cases": [
+    {
+      "id": "SIL-05-d",
+      "expectPass": [
+        "G8",
+        "G12"
+      ],
+      "expectJson": [
+        {
+          "file": "probe/report.json",
+          "pointer": "/fonts/families/0/checkOk",
+          "equals": true
+        }
+      ],
+      "docExpected": {
+        "G8": "pass",
+        "G12": "pass"
+      }
+    }
+  ]
+}

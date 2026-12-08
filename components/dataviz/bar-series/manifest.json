@@ -1,0 +1,71 @@
+{
+  "manifestVersion": "1.0.0",
+  "id": "dataviz.bar-series",
+  "version": "1.0.0",
+  "granularity": "dataviz",
+  "modality": "dom",
+  "inputs": [
+    {
+      "name": "series",
+      "type": "series",
+      "required": false,
+      "maxItems": 12
+    }
+  ],
+  "children": null,
+  "themeTokens": {
+    "consumes": [
+      "color.surface",
+      "color.accent"
+    ],
+    "optional": [
+      "color.text"
+    ]
+  },
+  "assets": [],
+  "license": {
+    "source": "self",
+    "license": "MIT",
+    "redistributable": true
+  },
+  "timing": {},
+  "randomness": {
+    "usesSeed": false
+  },
+  "acceptance": {
+    "maxStillFrames": 0,
+    "colorDeviation": {
+      "space": "srgb",
+      "metric": "maxChannelDelta",
+      "maxDelta": 6,
+      "sampleRegions": [
+        {
+          "id": "field",
+          "frames": "all",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "width": 60,
+            "height": 40
+          },
+          "expect": {
+            "kind": "solid",
+            "token": "color.surface"
+          }
+        }
+      ]
+    }
+  },
+  "capabilities": {
+    "requiresWebGL": false,
+    "requiresThree": false,
+    "requiresPixi": false,
+    "perFrameRender": false
+  },
+  "drawContract": {
+    "perFrameRender": true,
+    "awaitReady": true,
+    "deterministic": true
+  },
+  "failureHints": {}
+}

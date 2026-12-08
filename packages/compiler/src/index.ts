@@ -1,0 +1,185 @@
+import { mkdirSync, writeFileSync, copyFileSync, existsSync } from 'node:fs'
+import { join, basename } from 'node:path'
+import { sha256Hex, manifestKey, digestOf } from '@render-sdk/schema'
+import type { BuildArtifact, RenderPlan, ResolvedTheme, ComponentManifestSet, StructureFacts, InjectedResource } from '@render-sdk/schema'
+import type { Instance } from '@render-sdk/registry'
+import { deriveInstanceSeed } from '@render-sdk/registry'
+import { bundleComponent } from './bundle.ts'
+import { renderHostHtml } from './host-template.ts'
+import { computeClosure } from './closure.ts'
+import type { CompileFault } from './host-template.ts'
+
+export * from './theme-resolve.ts'
+export * from './bundle.ts'
+export * from './closure.ts'
+export * from './host-template.ts'
+export * from './timeline-registry.ts'
+export * from './lint-theme.ts'
+export * from './sourcemap.ts'
+export * from './lint-theme-types.ts'
+
+export interface CompileOptions {
+  outDir: string
+  repoRoot: string
+  componentDirs: Map<string, string>
+  theme: ResolvedTheme
+  themeId: string
+  themeFonts?: Array<{ family: string; src: string; weight?: string; style?: string }>
+  themeCss?: string
+  faults?: CompileFault[]
+}
+
+function globalNameFor(index: number): string {
+  return '__rc_' + index
+}
+
+/** 侧通道：不写进 BuildArtifact（冻结契约），只供 G25⑦ 的发布审计取证。 */
+export interface CompileSideChannel {
+  bundleInputs: Record<string, string[]>
+  /** 已上盘 bundle 的 inline sourcemap（键 = index.html 里引用的相对路径），供 ctx.raw 的 file:line 映射 */
+  sourceMaps?: Record<string, string>
+}
+
+export async function compilePlan(
+  plan: RenderPlan,
+  instances: Instance[],
+  manifests: ComponentManifestSet,
+  opts: CompileOptions,
+  side?: CompileSideChannel,
+): Promise<BuildArtifact> {
+  const workDir = opts.outDir
+  mkdirSync(join(workDir, 'components'), { recursive: true })
+  mkdirSync(join(workDir, 'vendor'), { recursive: true })
+
+  const gsapSrc = join(opts.repoRoot, 'node_modules/gsap/dist/gsap.min.js')
+  if (existsSync(gsapSrc)) copyFileSync(gsapSrc, join(workDir, 'vendor/gsap.min.js'))
+
+  const unique: Array<{ key: string; id: string; dir: string }> = []
+  const seen = new Set<string>()
+  for (const inst of instances) {
+    const key = manifestKey(inst.id, inst.version)
+    if (seen.has(key)) continue
+    seen.add(key)
+    const dir = opts.componentDirs.get(inst.id)
+    if (dir) unique.push({ key, id: inst.id, dir })
+  }
+
+  const globals = new Map<string, string>()
+  const bundles = new Map<string, { digest: string; file: string }>()
+  const scriptFiles: string[] = []
+  for (const [i, u] of unique.entries()) {
+    const g = globalNameFor(i)
+    const entryTs = join(u.dir, 'src/index.ts')
+    const entryJs = join(u.dir, 'src/index.js')
+    const entry = existsSync(entryTs) ? entryTs : entryJs
+    const file = 'components/' + basename(u.dir) + '@' + (manifests.get(u.key)?.version ?? '0.0.0') + '.js'
+    const b = await bundleComponent(entry, g)
+    writeFileSync(join(workDir, file), b.text)
+    globals.set(u.key, g)
+    bundles.set(u.key, { digest: b.digest, file })
+    if (side) {
+      side.bundleInputs[u.key] = b.inputs
+      if (b.sourceMap) {
+        side.sourceMaps = side.sourceMaps ?? {}
+        side.sourceMaps['./' + file] = b.sourceMap
+      }
+    }
+    scriptFiles.push('./' + file)
+  }
+
+  const hostInstances = instances.map((inst) => ({
+    instancePath: inst.instancePath,
+    globalName: globals.get(manifestKey(inst.id, inst.version)) ?? '__rc_missing',
+    startFrame: inst.startFrame,
+    endFrame: inst.endFrame,
+    instanceSeed: deriveInstanceSeed(plan.seed, inst.instancePath),
+    slots: inst.slots,
+    allowedTokens: plan.components.find((x) => x.instancePath === inst.instancePath)?.themeTokensUsed ?? [],
+  }))
+
+  const fontCss = emitFontFaces(opts.theme, opts.themeId, opts.repoRoot, workDir, opts.themeFonts)
+  const themeCss = (opts.themeCss ?? themeToCss(opts.theme)) + (fontCss ? '\n' + fontCss : '')
+  const mediaList = (plan as unknown as { mediaTracks?: Array<{ src: string; role: string }> }).mediaTracks ?? []
+  const media = mediaList.map((m, i) => {
+    const abs = join(opts.repoRoot, m.src)
+    const base = m.src.split('/').pop() as string
+    if (existsSync(abs)) {
+      mkdirSync(join(workDir, 'assets'), { recursive: true })
+      copyFileSync(abs, join(workDir, 'assets', base))
+    }
+    return {
+    src: './assets/' + base,
+    durationSec: (plan as unknown as { audioDurations?: Record<string, number> }).audioDurations?.[base] ?? 0,
+    ...(opts.faults?.includes('no-media-id') ? {} : { id: 'media_' + (i + 1) + '_' + m.role }),
+    }
+  })
+  const html = renderHostHtml({ plan, instances: hostInstances, scriptFiles, extraCss: themeCss, media, themeTokens: opts.theme.tokens, faults: opts.faults })
+  writeFileSync(join(workDir, 'index.html'), html)
+
+  const structureFacts: StructureFacts = {
+    compositionRootCount: (html.match(/data-composition-id=/g) ?? []).length,
+    compositionId: plan.compositionId,
+    hasTimeline: !(opts.faults ?? []).includes('no-notimeline'),
+    hasNoTimelineFlag: html.includes('data-no-timeline'),
+    mediaIds: [],
+    dataWidth: plan.compositionWidth,
+    dataHeight: plan.compositionHeight,
+    dataFps: plan.fps,
+    dataDuration: plan.durationFrames / plan.fps,
+    timelineRegistryShape: (opts.faults ?? []).includes('no-notimeline') ? 'absent' : 'object',
+  }
+
+  const injectedResources: InjectedResource[] = [
+    { kind: 'script', url: './vendor/gsap.min.js', componentId: null },
+    ...scriptFiles.map((f) => ({ kind: 'script' as const, url: f, componentId: null })),
+  ]
+
+  const closure = computeClosure(instances, manifests, bundles)
+
+  return {
+    [Symbol.for('render-sdk.BuildArtifact')]: true,
+    planDigest: digestOf(plan),
+    workDir,
+    entry: join(workDir, 'index.html'),
+    structureFacts,
+    injectedResources,
+    lintFindings: [],
+    themeResolved: opts.theme,
+    componentClosure: closure,
+    assetFiles: [],
+    hostHtmlDigest: sha256Hex(html),
+  } as unknown as BuildArtifact
+}
+
+/**【字体】把主题声明的字体巨集发出去，并复制存在的文件；不存在的保留规则（让 404 真的发生）。 */
+export function emitFontFaces(
+  _theme: ResolvedTheme,
+  themeId: string,
+  repoRoot: string,
+  workDir: string,
+  fonts?: Array<{ family: string; src: string; weight?: string; style?: string }>,
+): string {
+  if (!fonts || fonts.length === 0) return ''
+  mkdirSync(join(workDir, 'assets'), { recursive: true })
+  const lines: string[] = []
+  for (const f of fonts) {
+    const src = join(repoRoot, 'themes', themeId, f.src)
+    const base = '/' + f.src.split('/').pop()
+    if (existsSync(src)) copyFileSync(src, join(workDir, 'assets', f.src.split('/').pop() as string))
+    lines.push('@font-face { font-family: "' + f.family + '"; src: url("./assets' + base + '");' + (f.weight ? ' font-weight: ' + f.weight + ';' : '') + (f.style ? ' font-style: ' + f.style + ';' : '') + ' }')
+  }
+  return lines.join('\n')
+}
+
+export function cssVarName(token: string): string {
+  // CSS 变量名是 <dashed-ident>，不允许出现点号（--color.surface 会让整条声明失效，
+  // 组件 background 变透明 → 整帧全黑，这是本轮实测踩到的坑）。
+  return '--' + token.replace(/[^A-Za-z0-9_-]/g, '-')
+}
+
+export function themeToCss(theme: ResolvedTheme): string {
+  const lines = [':root {']
+  for (const [k, v] of Object.entries(theme.tokens)) lines.push('  ' + cssVarName(k) + ': ' + v + ';')
+  lines.push('}')
+  return lines.join('\n')
+}

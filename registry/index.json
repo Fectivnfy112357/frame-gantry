@@ -1,0 +1,184 @@
+{
+  "indexVersion": "1.0.0",
+  "generatedAt": "2026-12-07T23:41:53.896Z",
+  "entries": [
+    {
+      "id": "dataviz.bar-series",
+      "version": "1.0.0",
+      "granularity": "dataviz",
+      "modality": "dom",
+      "manifestDigest": "cb2f2b98c71ea2dc8f8114a66731e2ec9f099ec2821b3fba909f6c4fd4ed9f62",
+      "tokenSummary": [
+        "color.surface",
+        "color.accent"
+      ],
+      "assetBytes": 0,
+      "licenseSummary": {
+        "redistributable": true,
+        "kinds": [
+          "MIT"
+        ]
+      }
+    },
+    {
+      "id": "effect.pulse",
+      "version": "1.0.0",
+      "granularity": "effect",
+      "modality": "dom",
+      "manifestDigest": "8935123164a309345a477d29e2666378bca68a3df918e252e4856e4972d16df8",
+      "tokenSummary": [
+        "color.surface"
+      ],
+      "assetBytes": 0,
+      "licenseSummary": {
+        "redistributable": true,
+        "kinds": [
+          "MIT"
+        ]
+      }
+    },
+    {
+      "id": "hud.status",
+      "version": "1.0.0",
+      "granularity": "hud",
+      "modality": "dom",
+      "manifestDigest": "d5bcf3cc01a32ea67767cc906fd5951e396853951b7913531100e084ab3f9857",
+      "tokenSummary": [
+        "color.surface",
+        "color.text"
+      ],
+      "assetBytes": 0,
+      "licenseSummary": {
+        "redistributable": true,
+        "kinds": [
+          "MIT"
+        ]
+      }
+    },
+    {
+      "id": "layout.grid-cards",
+      "version": "1.0.0",
+      "granularity": "layout",
+      "modality": "dom",
+      "manifestDigest": "225001dccf95996f33ada5f9c8e8b61000a2a805aa29f3c56bf777a4e46b5f73",
+      "tokenSummary": [
+        "color.surface"
+      ],
+      "assetBytes": 0,
+      "licenseSummary": {
+        "redistributable": true,
+        "kinds": [
+          "MIT"
+        ]
+      }
+    },
+    {
+      "id": "layout.two-column",
+      "version": "1.0.0",
+      "granularity": "layout",
+      "modality": "dom",
+      "manifestDigest": "b62128321af785eb742dedd3881ac7ed526b877127a35308a2147badd26eca59",
+      "tokenSummary": [
+        "color.surface",
+        "color.accent"
+      ],
+      "assetBytes": 0,
+      "licenseSummary": {
+        "redistributable": true,
+        "kinds": [
+          "MIT"
+        ]
+      }
+    },
+    {
+      "id": "segment.intro",
+      "version": "1.0.0",
+      "granularity": "segment",
+      "modality": "dom",
+      "manifestDigest": "7ad6404184e9dc6ca39c50fc6cc27222384b4eb917fb7a351857d3ee08252908",
+      "tokenSummary": [
+        "color.surface",
+        "color.text"
+      ],
+      "assetBytes": 0,
+      "licenseSummary": {
+        "redistributable": true,
+        "kinds": [
+          "MIT"
+        ]
+      }
+    },
+    {
+      "id": "shot.blacksilent",
+      "version": "1.0.0",
+      "granularity": "shot",
+      "modality": "dom",
+      "manifestDigest": "cabf1705331c34e7a8dbc0ce9f1b1bd1f5d926522a96b2846a1830f0a85a15b0",
+      "tokenSummary": [
+        "color.surface",
+        "color.text"
+      ],
+      "assetBytes": 0,
+      "licenseSummary": {
+        "redistributable": true,
+        "kinds": [
+          "MIT"
+        ]
+      }
+    },
+    {
+      "id": "shot.blacksilentplain",
+      "version": "1.0.0",
+      "granularity": "shot",
+      "modality": "dom",
+      "manifestDigest": "d48c901cba58d7070d8604531329e7418775a80819d61368a91c55daea088dd4",
+      "tokenSummary": [
+        "color.surface",
+        "color.text"
+      ],
+      "assetBytes": 0,
+      "licenseSummary": {
+        "redistributable": true,
+        "kinds": [
+          "MIT"
+        ]
+      }
+    },
+    {
+      "id": "shot.open",
+      "version": "1.0.0",
+      "granularity": "shot",
+      "modality": "dom",
+      "manifestDigest": "bf3185010b460f6f07ac0fcb7e0f923febb27d01ca54a6b16c2b82a99bb0dcb3",
+      "tokenSummary": [
+        "color.surface",
+        "color.text"
+      ],
+      "assetBytes": 0,
+      "licenseSummary": {
+        "redistributable": true,
+        "kinds": [
+          "MIT"
+        ]
+      }
+    },
+    {
+      "id": "shot.opencut",
+      "version": "1.0.0",
+      "granularity": "shot",
+      "modality": "dom",
+      "manifestDigest": "eebca3fc228146a6f776b7420a5678df6117eef0303b69ad080c2c9fa18565b6",
+      "tokenSummary": [
+        "color.surface",
+        "color.text"
+      ],
+      "assetBytes": 0,
+      "licenseSummary": {
+        "redistributable": true,
+        "kinds": [
+          "MIT"
+        ]
+      }
+    }
+  ]
+}

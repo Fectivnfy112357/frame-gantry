@@ -1,0 +1,13 @@
+{
+  "planGates": [
+    "G1",
+    "G2",
+    "G25"
+  ],
+  "executed": [
+    "G1",
+    "G2",
+    "G25"
+  ],
+  "skippedByBlock": []
+}

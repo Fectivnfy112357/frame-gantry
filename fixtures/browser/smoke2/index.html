@@ -1,0 +1,22 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>
+ html,body{margin:0;background:#000}#stage{width:160px;height:120px;background:#102030;position:relative;overflow:hidden}
+ .box{position:absolute;top:10px;width:20px;height:20px;background:#f0f0f0}
+</style></head>
+<body>
+<main data-composition-id="smoke2" data-width="160" data-height="120" data-fps="24" data-duration="0.5">
+  <div id="stage"><div class="box" id="box"></div></div>
+</main>
+<script src="./vendor/gsap.min.js"></script>
+<script>
+  const box = document.getElementById('box')
+  const fps = 24
+  function drawFrame(f) { box.style.left = (10 + f * 6) + 'px'; box.style.opacity = String(0.2 + (f % 5) * 0.15) }
+  drawFrame(0)
+  const state = { t: 0 }
+  const tl = gsap.timeline({ paused: true, onUpdate() { drawFrame(Math.round(tl.time() * fps)) } })
+  tl.to(state, { t: 1, duration: 0.5, ease: 'none' })
+  window.__timelines = { smoke2: tl }
+  window.__ready = Promise.resolve(true)
+</script>
+</body></html>

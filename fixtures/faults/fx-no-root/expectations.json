@@ -1,0 +1,64 @@
+{
+  "fixture": "fx-no-root",
+  "project": "fixtures/projects/fx-no-root.json",
+  "cases": [
+    {
+      "id": "SIL-02-a",
+      "inject": [
+        "no-root"
+      ],
+      "expect": {
+        "G6": "block"
+      },
+      "expectNoRender": true,
+      "expectExit": 10,
+      "docExpected": {
+        "G6": "block"
+      },
+      "knownGaps": {
+        "G14": "A 段阻断后不渲染，G14 无观测对象；文档 SIL-02 的双路径把该格拆到 SIL-02-b"
+      }
+    },
+    {
+      "id": "SIL-02-b",
+      "inject": [
+        "no-root"
+      ],
+      "forces": [
+        {
+          "gate": "G6",
+          "reason": "SIL-02 path 2 (structural)"
+        },
+        {
+          "gate": "G7",
+          "reason": "SIL-02 path 2 (lint sees no composition)"
+        }
+      ],
+      "expect": {
+        "G14": "block"
+      },
+      "docExpected": {
+        "G14": "block"
+      },
+      "knownGaps": {
+        "note": "除 G6 外还必须放行 G7：宿主 lint 对「无组合根」也报 error"
+      }
+    },
+    {
+      "id": "SIL-02-c",
+      "reuse": "SIL-02-b",
+      "expectAbsent": [
+        "G18"
+      ],
+      "expect": {
+        "G14": "block"
+      },
+      "docExpected": {
+        "G18": "pass"
+      },
+      "knownGaps": {
+        "G18": "§4.1 规定 M 段 block 则不进 P，因此 SIL-02-b 之后 G18 根本不会运行（不是 pass 也不是 needs-evidence）；文档把 G18 列为「少帧未必全黑 → 通过」与跨段短路冲突"
+      }
+    }
+  ]
+}

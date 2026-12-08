@@ -1,0 +1,139 @@
+import { z } from 'zod'
+import type { Granularity, Modality, AcceptanceSpec, DrawContract, Capabilities } from './manifest.ts'
+import type { Thresholds, RoundingLogEntry, RenderMode } from './project.ts'
+import type { GateId } from './verdict.ts'
+
+export type EncodeSpec = {
+  codec: 'h264' | 'hevc'
+  pix_fmt: 'yuv420p' | 'yuv422p' | 'yuv444p'
+  colorPrimaries: 'bt709' | 'bt2020'
+  colorTransfer: 'bt709' | 'smpte2084'
+  colorMatrix: 'bt709' | 'bt2020nc'
+  streamLayout: 'video+audio' | 'video'
+}
+
+export interface Cut {
+  frame: number
+  kind: 'hard' | 'dissolve'
+  endFrame?: number   // dissolve 的第二点
+}
+
+export interface ExpectedBlack {
+  startFrame: number
+  endFrame: number
+  reason: string
+}
+
+/** §3.3【建议口径·A2】区间表 + 二分查找，不存 durationFrames 长度的数组。 */
+export type FrameAttribution = {
+  kind: 'ranges'
+  ranges: Array<{ start: number; end: number; active: Array<{ id: string; version: string; depth: number }> }>
+}
+
+export interface PlanAsset {
+  logicalPath: string
+  sha256: string
+  bytes: number
+  componentId: string
+  required: boolean
+}
+
+export interface EnvRequirement {
+  requiresWebGL: boolean
+  requiresThree: boolean
+  requiresPixi: boolean
+  browserPathVar: string
+}
+
+export interface PlanComponent {
+  id: string
+  version: string
+  granularity: Granularity
+  modality: Modality
+  startFrame: number
+  endFrame: number
+  parent: string | null
+  instancePath: string
+  instanceSeed: number
+  themeTokensUsed: string[]
+  manifestDigest: string
+  moduleDigest: string
+  acceptance: AcceptanceSpec
+  capabilities: Capabilities
+  drawContract: DrawContract
+}
+
+export type ReproStrategy = 'self-compare' | 'registered-baseline' | 'none'
+
+export interface RenderPlan {
+  planVersion: string
+  sdkVersion: string
+  fps: number
+  compositionId: string
+  compositionWidth: number
+  compositionHeight: number
+  outputWidth: number
+  outputHeight: number
+  reproStrategy: ReproStrategy
+  durationFrames: number
+  seed: number
+  components: PlanComponent[]
+  cuts: Cut[]
+  expectedBlack: ExpectedBlack[]
+  frameAttribution: FrameAttribution
+  thresholds: Thresholds
+  assets: PlanAsset[]
+  envRequirement: EnvRequirement
+  renderMode: RenderMode
+  gates: GateId[]
+  encodeSpec: EncodeSpec
+  envDrift: boolean
+  roundingLog: RoundingLogEntry[]
+}
+
+export const cutSchema = z.strictObject({
+  frame: z.number().int().nonnegative(),
+  kind: z.enum(['hard', 'dissolve']),
+  endFrame: z.number().int().nonnegative().optional(),
+})
+
+export const frameAttributionSchema = z.strictObject({
+  kind: z.literal('ranges'),
+  ranges: z.array(z.strictObject({
+    start: z.number().int().nonnegative(),
+    end: z.number().int().nonnegative(),
+    active: z.array(z.strictObject({ id: z.string(), version: z.string(), depth: z.number().int() })),
+  })),
+})
+
+/** plan 的机器可校验形态（G30④ 的字段集合比对依据）。 */
+export const planSchema = z.strictObject({
+  planVersion: z.string(),
+  sdkVersion: z.string(),
+  fps: z.number(),
+  compositionId: z.string(),
+  compositionWidth: z.number(),
+  compositionHeight: z.number(),
+  outputWidth: z.number(),
+  outputHeight: z.number(),
+  reproStrategy: z.enum(['self-compare', 'registered-baseline', 'none']),
+  durationFrames: z.number().int().positive(),
+  seed: z.number().int(),
+  components: z.array(z.strictObject({
+    id: z.string(), version: z.string(), granularity: z.string(), modality: z.string(),
+    startFrame: z.number(), endFrame: z.number(), parent: z.string().nullable(), instancePath: z.string(),
+    instanceSeed: z.number(), themeTokensUsed: z.array(z.string()), manifestDigest: z.string(),
+    moduleDigest: z.string(), acceptance: z.any(), capabilities: z.any(), drawContract: z.any(),
+  })),
+  cuts: z.array(cutSchema),
+  expectedBlack: z.array(z.strictObject({ startFrame: z.number(), endFrame: z.number(), reason: z.string() })),
+  frameAttribution: frameAttributionSchema,
+  thresholds: z.record(z.string(), z.any()),
+  assets: z.array(z.strictObject({ logicalPath: z.string(), sha256: z.string(), bytes: z.number(), componentId: z.string(), required: z.boolean() })),
+  envRequirement: z.strictObject({ requiresWebGL: z.boolean(), requiresThree: z.boolean(), requiresPixi: z.boolean(), browserPathVar: z.string() }),
+  renderMode: z.enum(['standard', 'no-3d']),
+  gates: z.array(z.string()),
+  encodeSpec: z.record(z.string(), z.string()),
+  envDrift: z.boolean(),
+  roundingLog: z.array(z.strictObject({ field: z.string(), seconds: z.number(), frame: z.number(), residualFrames: z.number() })),
+})

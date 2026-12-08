@@ -1,0 +1,17 @@
+# 依赖与构建产物
+node_modules/
+
+# 运行期产物（frames / mp4 / 报告 / 指纹 / 访问日志）
+out/
+
+# 工作树（不进版本库）
+.worktrees/
+
+# 编辑器与系统噪音
+.idea/
+.vscode/
+.DS_Store
+*.tsbuildinfo
+
+# 注意：fixtures/**/*.log 是测试夹具（如 g24/live/*.log），
+# 不按 *.log 通配忽略，否则会静默丢掉门禁输入。

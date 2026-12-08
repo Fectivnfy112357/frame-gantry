@@ -1,0 +1,1 @@
+barrel（整包导入）违规夹具：只被 tests/gates/phaseC-wiring.test.ts 使用，不参与库尺度审计与索引发布。

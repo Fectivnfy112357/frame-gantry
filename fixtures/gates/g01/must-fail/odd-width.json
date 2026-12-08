@@ -1,0 +1,22 @@
+{
+  "id": "gt-g01-01",
+  "fps": 24,
+  "width": 1921,
+  "height": 1080,
+  "durationFrames": 24,
+  "seed": 7,
+  "theme": {
+    "base": "dark-grid"
+  },
+  "timeline": [
+    {
+      "id": "main",
+      "component": {
+        "id": "shot.open",
+        "version": "1.0.0"
+      },
+      "startFrame": 0,
+      "durationFrames": 24
+    }
+  ]
+}

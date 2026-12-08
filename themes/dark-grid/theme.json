@@ -1,0 +1,19 @@
+{
+  "id": "dark-grid",
+  "primitives": {
+    "gray900": "#0f172a",
+    "gray100": "#e2e8f0",
+    "accent": "#38bdf8",
+    "familyBody": "sans-serif"
+  },
+  "semantic": {
+    "color.surface": "{gray900}",
+    "color.text": "{gray100}",
+    "color.accent": "{accent}",
+    "type.family.body": "{familyBody}"
+  },
+  "variants": {
+    "default": "color.surface",
+    "inverse": "color.text"
+  }
+}

@@ -1,0 +1,80 @@
+{
+  "fixture": "fx-no-observation",
+  "project": "fixtures/projects/fx-no-observation.json",
+  "cases": [
+    {
+      "id": "SIL-06-a",
+      "inject": [
+        "truncate-meta",
+        "empty-log"
+      ],
+      "expectStatus": {
+        "G12": "needs-evidence"
+      },
+      "expectPass": [
+        "G14"
+      ],
+      "docExpected": {
+        "G12": "needs-evidence",
+        "G14": "pass"
+      },
+      "knownGaps": {
+        "G24": "access.log 在宿主 0.10.17 下从不产生，因此 G24 恒 needs-evidence（与 SIL-06-b 的构造不可区分），登记为文档/环境缺口"
+      }
+    },
+    {
+      "id": "SIL-06-b",
+      "reuse": "SIL-06-a",
+      "expectStatus": {
+        "G24": "needs-evidence"
+      },
+      "docExpected": {
+        "G24": "needs-evidence"
+      }
+    },
+    {
+      "id": "SIL-06-c",
+      "reuse": "SIL-06-a",
+      "expectPass": [
+        "G15"
+      ],
+      "docExpected": {
+        "G15": "pass"
+      }
+    },
+    {
+      "id": "SIL-06-d",
+      "inject": [
+        "truncate-meta",
+        "empty-log"
+      ],
+      "expect": {
+        "G31": "block"
+      },
+      "docExpected": {
+        "G31": "block"
+      }
+    },
+    {
+      "id": "SIL-06-d2",
+      "inject": [
+        "truncate-meta",
+        "empty-log"
+      ],
+      "forces": [
+        {
+          "gate": "G31",
+          "reason": "SIL-06 forced delivery"
+        }
+      ],
+      "expectPass": [
+        "G31"
+      ],
+      "expectFingerprintStatus": "unverified",
+      "docExpected": {
+        "G31": "pass",
+        "fingerprint": "unverified"
+      }
+    }
+  ]
+}

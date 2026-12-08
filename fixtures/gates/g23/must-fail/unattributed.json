@@ -1,0 +1,9 @@
+{
+  "rules": [
+    {
+      "ruleId": "VAL-BLK-001",
+      "status": "fail",
+      "message": "black run"
+    }
+  ]
+}

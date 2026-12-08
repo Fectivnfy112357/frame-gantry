@@ -1,0 +1,200 @@
+import { mkdirSync, readFileSync, existsSync, writeFileSync, copyFileSync } from 'node:fs'
+import { join, dirname } from 'node:path'
+import type { BuildArtifact, RenderPlan, FrameSet, RenderEnv, LogPatternHit, RequestRecord, TimingReported } from '@render-sdk/schema'
+import { buildHyperframesArgv } from './argv.ts'
+import type { RequiredFlag } from './argv.ts'
+import { spawnHyperframes } from './driver.ts'
+import { scanFrames } from './capture.ts'
+import { computeTimingObserved } from './watchdog.ts'
+import { parseRenderMeta } from './meta.ts'
+import { parseAccessLog } from './requests.ts'
+import { collectRenderEnv, resolveBrowserExecutable, parseBrowserLaunch, HF_EXPECTED_VERSION } from './render-env.ts'
+
+export * from './argv.ts'
+export * from './chrome-lock.ts'
+export * from './capture.ts'
+export * from './watchdog.ts'
+export * from './meta.ts'
+export * from './requests.ts'
+export * from './render-env.ts'
+export * from './driver.ts'
+export * from './probe.ts'
+export * from './backends.ts'
+
+export interface RenderOptions {
+  backend: 'chrome-swiftshader' | 'chrome-gpu'
+  workers: number
+  format: 'png-sequence' | 'mp4'
+  startFrame?: number
+  endFrame?: number
+  envDrift: boolean
+  stallGapMs?: number
+  totalTimeoutMs?: number
+  binPath: string
+  framesDir: string
+  logPath: string
+  requestsLogPath?: string
+  requiresWebGpu?: boolean
+  faultInjection?: { dropFlags: RequiredFlag[] }
+  faults?: string[]
+  /** 单一产源：调用方用 buildHyperframesArgv 建好后原样交进来，运行期不得再拼 */
+  argv?: string[]
+}
+
+export interface FrameStageResult {
+  frames: FrameSet
+  renderEnv: RenderEnv
+  renderLog: { path: string; patterns: LogPatternHit[] }
+  requests: RequestRecord[]
+  requestsAvailable: boolean
+  exitCode: number | null
+  signal: NodeJS.Signals | null
+  durationMs: number
+  killed: 'stall' | 'total-timeout' | null
+  timingReported?: TimingReported
+  timingObserved?: ReturnType<typeof computeTimingObserved>
+  metaEvents: ReturnType<typeof parseRenderMeta>
+  themeViolations: Array<{ instance: string; token: string }> | null
+}
+
+/**
+ * L5：故意不抛业务错误。exitCode/signal/frames 原样返回，由 G12/G14/G15 裁决。
+ * 只有「起不了进程」抛 InternalError('E_SPAWN')，退出码 13。
+ */
+export async function renderFrames(
+  artifact: BuildArtifact,
+  plan: RenderPlan,
+  opts: RenderOptions,
+): Promise<FrameStageResult> {
+  mkdirSync(opts.framesDir, { recursive: true })
+  const argv = opts.argv ?? buildHyperframesArgv({
+    compositionFile: artifact.entry,
+    outDir: opts.framesDir,
+    fps: plan.fps,
+    compositionWidth: plan.compositionWidth,
+    compositionHeight: plan.compositionHeight,
+    workers: opts.workers,
+    envDrift: opts.envDrift,
+    ...(opts.startFrame !== undefined && opts.endFrame !== undefined
+      ? { range: { startFrame: opts.startFrame, endFrame: opts.endFrame } }
+      : {}),
+    ...(opts.faultInjection ? { faultInjection: opts.faultInjection } : {}),
+  })
+
+  const env = process.env as Record<string, string | undefined>
+  const bp = resolveBrowserExecutable(env)
+  const driver = await spawnHyperframes(argv, {
+    binPath: opts.binPath,
+    cwd: dirname(artifact.entry),
+    logPath: opts.logPath,
+    framesDir: opts.framesDir,
+    stallGapMs: opts.stallGapMs ?? 45000,
+    totalTimeoutMs: opts.totalTimeoutMs ?? 600000,
+  })
+
+  // SIL-06：观测缺失类故障直接作用于落盘产物（不是 mock 门禁：门禁读到的确实是坏证据）
+  // 故障注入只能作用于「被测证据」，原始日志必须先留档，否则产品自己擦掉证据（reviewer P2#10）
+  if (opts.faults?.includes('empty-log') || opts.faults?.includes('truncate-meta')) {
+    copyFileSync(driver.logPath, driver.logPath.replace(/\.log$/, '.full.log'))
+  }
+  if (opts.faults?.includes('empty-log')) writeFileSync(driver.logPath, '')
+  if (opts.faults?.includes('truncate-meta')) {
+    const text = readFileSync(driver.logPath, 'utf8')
+    const firstTrace = text.split('\n').find((l) => l.includes('[Render:trace]')) ?? ''
+    writeFileSync(driver.logPath, firstTrace + '\n')
+  }
+  const frames = scanFrames(opts.framesDir)
+  const metaEvents = parseRenderMeta(driver.logPath)
+  const logText = existsSync(driver.logPath) ? readFileSync(driver.logPath, 'utf8') : ''
+  const patterns = scanLogPatterns(logText, driver.logPath)
+  const requests = opts.requestsLogPath ? parseAccessLog(opts.requestsLogPath) : null
+  const observedWorker = metaEvents.find((e) => typeof e.workerCount === 'number')?.workerCount
+  const observedGpuMode = metaEvents.find((e) => e.browserGpuMode)?.browserGpuMode
+  const launchText = existsSync(driver.logPath) ? readFileSync(driver.logPath, 'utf8') : ''
+  const launch = parseBrowserLaunch(launchText)
+  const renderEnv = collectRenderEnv({
+    argv,
+    browserPathVar: bp.varName,
+    browserPath: bp.path,
+    workers: opts.workers,
+    ...(observedWorker !== undefined ? { observedWorkerCount: observedWorker } : {}),
+    hostFramesVersion: HF_EXPECTED_VERSION,
+    requiresWebGpu: opts.requiresWebGpu ?? false,
+    launch,
+    ...(observedGpuMode ? { observedGpuMode } : {}),
+  })
+  const captureMeta = metaEvents.find((e) => e.captureMode)
+  if (captureMeta) renderEnv.captureModeActual = captureMeta.captureMode === 'screenshot' ? 'screenshot' : 'beginframe'
+  if (metaEvents.some((e) => e.phase === 'browser_probe') && renderEnv.chromeFlagsBackend.length === 0) {
+    renderEnv.chromeFlagsBackend = []
+  }
+
+  const reported: TimingReported | undefined = metaEvents.some((e) => typeof e.framesCompleted === 'number')
+    ? {
+        source: 'hyperframes-meta',
+        framesCompleted: metaEvents.map((e) => e.framesCompleted ?? 0),
+        elapsedMs: metaEvents[metaEvents.length - 1]?.elapsedMs ?? 0,
+      }
+    : undefined
+
+  return {
+    frames,
+    renderEnv,
+    renderLog: { path: driver.logPath, patterns },
+    requests: requests ?? [],
+    requestsAvailable: requests !== null,
+    exitCode: driver.exitCode,
+    signal: driver.signal,
+    durationMs: driver.durationMs,
+    killed: driver.killed,
+    ...(reported ? { timingReported: reported } : {}),
+    timingObserved: computeTimingObserved(opts.framesDir),
+    metaEvents,
+    themeViolations: parseThemeViolations(logText),
+  }
+}
+
+/** 宿主日志里的越权读行：__renderSdk:theme-violation {"instance":..,"token":..}。
+ *  完全没有该通道（日志缺失）→ null，由 G3b 判 needs-evidence。 */
+export function parseThemeViolations(logText: string): Array<{ instance: string; token: string }> | null {
+  if (!logText) return null
+  const out: Array<{ instance: string; token: string }> = []
+  for (const line of logText.split('\n')) {
+    const at = line.indexOf('__renderSdk:theme-violation ')
+    if (at < 0) continue
+    try {
+      const parsed = JSON.parse(line.slice(at + '__renderSdk:theme-violation '.length).trim()) as { instance: string; token: string }
+      if (parsed.instance && parsed.token) out.push({ instance: parsed.instance, token: parsed.token })
+    } catch { /* 截断行忽略 */ }
+  }
+  return out
+}
+
+/** 只保留 §4.3 G12④ 已证实会出现的 4 条「不得出现」字符串 + 2 条白名单。 */
+export const DENY_LOG_PATTERNS = [
+  'sub_timeline_readiness_timeout',
+  'No composition found',
+  'falling back to screenshot',
+  'Failed to load',
+] as const
+
+export const WARN_LOG_PATTERNS = ['GPU stall due to ReadPixels', 'PCFSoftShadowMap deprecated'] as const
+
+const FAILED_TO_LOAD_EXEMPTIONS = ['favicon.ico', '/__ready']
+
+export function scanLogPatterns(text: string, path: string): LogPatternHit[] {
+  const out: LogPatternHit[] = []
+  const lines = text.split('\n')
+  for (const [i, line] of lines.entries()) {
+    for (const p of DENY_LOG_PATTERNS) {
+      if (!line.includes(p)) continue
+      const exempted = p === 'Failed to load' && FAILED_TO_LOAD_EXEMPTIONS.some((e) => line.includes(e))
+      out.push({ pattern: p, line: i + 1, text: line.trim(), exempted })
+    }
+    for (const p of WARN_LOG_PATTERNS) {
+      if (line.includes(p)) out.push({ pattern: p, line: i + 1, text: line.trim(), exempted: true })
+    }
+  }
+  void path
+  return out
+}

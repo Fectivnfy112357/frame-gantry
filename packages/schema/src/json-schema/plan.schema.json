@@ -1,0 +1,362 @@
+{
+  "$ref": "#/definitions/plan",
+  "definitions": {
+    "plan": {
+      "type": "object",
+      "properties": {
+        "planVersion": {
+          "type": "string"
+        },
+        "sdkVersion": {
+          "type": "string"
+        },
+        "fps": {
+          "type": "number"
+        },
+        "compositionId": {
+          "type": "string"
+        },
+        "compositionWidth": {
+          "type": "number"
+        },
+        "compositionHeight": {
+          "type": "number"
+        },
+        "outputWidth": {
+          "type": "number"
+        },
+        "outputHeight": {
+          "type": "number"
+        },
+        "reproStrategy": {
+          "type": "string",
+          "enum": [
+            "self-compare",
+            "registered-baseline",
+            "none"
+          ]
+        },
+        "durationFrames": {
+          "type": "integer",
+          "exclusiveMinimum": 0
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "components": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "version": {
+                "type": "string"
+              },
+              "granularity": {
+                "type": "string"
+              },
+              "modality": {
+                "type": "string"
+              },
+              "startFrame": {
+                "type": "number"
+              },
+              "endFrame": {
+                "type": "number"
+              },
+              "parent": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "instancePath": {
+                "type": "string"
+              },
+              "instanceSeed": {
+                "type": "number"
+              },
+              "themeTokensUsed": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "manifestDigest": {
+                "type": "string"
+              },
+              "moduleDigest": {
+                "type": "string"
+              },
+              "acceptance": {},
+              "capabilities": {},
+              "drawContract": {}
+            },
+            "required": [
+              "id",
+              "version",
+              "granularity",
+              "modality",
+              "startFrame",
+              "endFrame",
+              "parent",
+              "instancePath",
+              "instanceSeed",
+              "themeTokensUsed",
+              "manifestDigest",
+              "moduleDigest"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "cuts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "frame": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "hard",
+                  "dissolve"
+                ]
+              },
+              "endFrame": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "frame",
+              "kind"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "expectedBlack": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "startFrame": {
+                "type": "number"
+              },
+              "endFrame": {
+                "type": "number"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "startFrame",
+              "endFrame",
+              "reason"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "frameAttribution": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "ranges"
+            },
+            "ranges": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "start": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "end": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "active": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "version": {
+                          "type": "string"
+                        },
+                        "depth": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "version",
+                        "depth"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "start",
+                  "end",
+                  "active"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "kind",
+            "ranges"
+          ],
+          "additionalProperties": false
+        },
+        "thresholds": {
+          "type": "object",
+          "additionalProperties": {}
+        },
+        "assets": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "logicalPath": {
+                "type": "string"
+              },
+              "sha256": {
+                "type": "string"
+              },
+              "bytes": {
+                "type": "number"
+              },
+              "componentId": {
+                "type": "string"
+              },
+              "required": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "logicalPath",
+              "sha256",
+              "bytes",
+              "componentId",
+              "required"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "envRequirement": {
+          "type": "object",
+          "properties": {
+            "requiresWebGL": {
+              "type": "boolean"
+            },
+            "requiresThree": {
+              "type": "boolean"
+            },
+            "requiresPixi": {
+              "type": "boolean"
+            },
+            "browserPathVar": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "requiresWebGL",
+            "requiresThree",
+            "requiresPixi",
+            "browserPathVar"
+          ],
+          "additionalProperties": false
+        },
+        "renderMode": {
+          "type": "string",
+          "enum": [
+            "standard",
+            "no-3d"
+          ]
+        },
+        "gates": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "encodeSpec": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "envDrift": {
+          "type": "boolean"
+        },
+        "roundingLog": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "field": {
+                "type": "string"
+              },
+              "seconds": {
+                "type": "number"
+              },
+              "frame": {
+                "type": "number"
+              },
+              "residualFrames": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "field",
+              "seconds",
+              "frame",
+              "residualFrames"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "planVersion",
+        "sdkVersion",
+        "fps",
+        "compositionId",
+        "compositionWidth",
+        "compositionHeight",
+        "outputWidth",
+        "outputHeight",
+        "reproStrategy",
+        "durationFrames",
+        "seed",
+        "components",
+        "cuts",
+        "expectedBlack",
+        "frameAttribution",
+        "thresholds",
+        "assets",
+        "envRequirement",
+        "renderMode",
+        "gates",
+        "encodeSpec",
+        "envDrift",
+        "roundingLog"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "$schema": "http://json-schema.org/draft-07/schema#"
+}

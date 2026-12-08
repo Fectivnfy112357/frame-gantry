@@ -1,0 +1,63 @@
+import type { Granularity, Modality } from './manifest.ts'
+
+/** §3.3 RegistryIndex 的可执行形态（Phase C 交付物①）。 */
+export interface RegistryIndexEntry {
+  id: string
+  version: string
+  granularity: Granularity
+  modality: Modality
+  manifestDigest: string
+  /** consumes 的有序列表：索引层不读全 manifest 也能判主题覆盖 */
+  tokenSummary: string[]
+  assetBytes: number
+  licenseSummary: { redistributable: boolean; kinds: string[] }
+}
+
+export interface RegistryIndex {
+  indexVersion: string
+  generatedAt: string
+  entries: RegistryIndexEntry[]
+}
+
+/** §4.3 G25④：跨 ≥2 主题 × ≥2 题材的 contract test 报告。 */
+export interface ContractTestRun {
+  theme: string
+  subject: string
+  passed: boolean
+  verdicts?: string[]
+}
+
+export interface ContractTestReport {
+  componentId: string
+  version: string
+  runs: ContractTestRun[]
+}
+
+/** §2.5：themeOverrides 是 D 类（调用者提供），只记录比值与 digest，不设阈值。 */
+export interface ThemeOverrideTrace {
+  digest: string
+  count: number
+  perToken: Record<string, number>
+  /** 架构 6.5 末段：每个 override 必须带 reason（缺 → 记录项） */
+  reasons: Record<string, string>
+}
+
+/** §2.5：ctx.raw 运行期计数（X 类，注入的计数桩落盘 raw-calls.json）。计数缺失不得当 0。 */
+export interface RawCallRecord {
+  instancePath: string
+  file: string
+  line: number
+  count: number
+}
+
+/** §4.3 G25 的发布审计输入（B/X 混合；缺一项即对应子判据 needs-evidence）。 */
+export interface PublishAudit {
+  baseline: { available: boolean; tag?: string; diffFiles?: string[] }
+  contractTests?: ContractTestReport[]
+  /** esbuild metafile inputs：出现 node_modules/<宿主包> 即说明宿主类被内联进组件包 */
+  bundleInputs?: Record<string, string[]>
+  /** 源码里对 barrel / @render-sdk/* 的导入（closure 静态检测） */
+  barrelImports?: Record<string, string[]>
+}
+
+export const HOST_PACKAGES: ReadonlyArray<string> = ['three', 'pixi.js', 'gsap', 'hyperframes']

@@ -1,0 +1,69 @@
+{
+  "manifestVersion": "1.0.0",
+  "id": "layout.two-column",
+  "version": "1.0.0",
+  "granularity": "layout",
+  "modality": "dom",
+  "inputs": [],
+  "children": {
+    "allowedGranularity": [
+      "shot",
+      "segment"
+    ]
+  },
+  "themeTokens": {
+    "consumes": [
+      "color.surface",
+      "color.accent"
+    ],
+    "optional": [
+      "color.text"
+    ]
+  },
+  "assets": [],
+  "license": {
+    "source": "self",
+    "license": "MIT",
+    "redistributable": true
+  },
+  "timing": {},
+  "randomness": {
+    "usesSeed": false
+  },
+  "acceptance": {
+    "maxStillFrames": 0,
+    "colorDeviation": {
+      "space": "srgb",
+      "metric": "maxChannelDelta",
+      "maxDelta": 6,
+      "sampleRegions": [
+        {
+          "id": "field",
+          "frames": "all",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "width": 80,
+            "height": 60
+          },
+          "expect": {
+            "kind": "solid",
+            "token": "color.surface"
+          }
+        }
+      ]
+    }
+  },
+  "capabilities": {
+    "requiresWebGL": false,
+    "requiresThree": false,
+    "requiresPixi": false,
+    "perFrameRender": false
+  },
+  "drawContract": {
+    "perFrameRender": true,
+    "awaitReady": true,
+    "deterministic": true
+  },
+  "failureHints": {}
+}

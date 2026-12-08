@@ -1,0 +1,13 @@
+{
+  "id": "gt-g01-02",
+  "fps": 24,
+  "width": 320,
+  "height": 240,
+  "durationFrames": 24,
+  "seed": 7,
+  "theme": {
+    "base": "dark-grid"
+  },
+  "timeline": [],
+  "notAField": 1
+}

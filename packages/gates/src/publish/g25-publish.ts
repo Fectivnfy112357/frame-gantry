@@ -1,0 +1,159 @@
+import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs'
+import { basename, join } from 'node:path'
+import { manifestSchema, HOST_PACKAGES } from '@render-sdk/schema'
+import type { ComponentManifest } from '@render-sdk/schema'
+import { checkAcceptance, checkFieldConsumers, checkIndexSync, checkManifestFields, readRegistryIndex } from '@render-sdk/registry'
+import { assertNoBarrel } from '@render-sdk/compiler'
+import { makeVerdict } from '../index.ts'
+import type { Gate, GateContext } from '../index.ts'
+
+/** 静态层禁止 barrel（整包导入）：组件只允许引用自身相对文件。 */
+export function extractImportSpecifiers(source: string): string[] {
+  const out: string[] = []
+  for (const m of Array.from(source.matchAll(/(?:from|import)\s*\(?\s*['"]([^'"]+)['"]/g))) out.push(m[1] as string)
+  return out
+}
+
+function readComponentSources(dir: string, rel = ''): string[] {
+  const base = join(dir, 'src', rel)
+  if (!existsSync(base) || !statSync(base).isDirectory()) return []
+  const out: string[] = []
+  for (const name of readdirSync(base)) {
+    const childRel = rel ? rel + '/' + name : name
+    const abs = join(dir, 'src', childRel)
+    if (statSync(abs).isDirectory()) { out.push(...readComponentSources(dir, childRel)); continue }
+    if (!/\.(ts|js|mjs|css)$/.test(name)) continue
+    out.push(readFileSync(abs, 'utf8'))
+  }
+  return out
+}
+
+const SUPPORTED_ACCEPTANCE = ['solid']
+
+/**
+ * G25：组件入库（§4.3 判据 ①–⑥ + v0.2 的 ⑦ 宿主类内联）。
+ * ① manifest 全字段合法 ② 每字段有消费方 ③ acceptance 可被同一 Validator 消费
+ * ④ 跨 ≥2 主题 × ≥2 题材 contract test ⑤ 索引项 == manifest 摘要 ⑥ 改框架源码数 === 0
+ * ⑦ 组件包内联了宿主类依赖（three/pixi.js/gsap/hyperframes）
+ */
+export const g25: Gate = {
+  id: 'G25', stage: 'PUB', title: '组件入库',
+  run(ctx: GateContext) {
+    const out = []
+    const entries = [...(ctx.manifestSet ?? new Map())]
+    if (entries.length === 0) {
+      return [makeVerdict({ gateId: 'G25', ruleId: 'G25/PUB-NO-COMPONENTS', status: 'needs-evidence', objectKind: 'project', objectId: ctx.plan.compositionId, field: 'manifestSet', current: 'no component manifest in scope', limit: 'at least one manifest to audit', remediation: 'run the publish audit on a project that references components', evidence: 'plan.json#/components', stage: 'PUB', inputTrust: ['B'], semantic: 'F2' })]
+    }
+
+    for (const [key, m] of entries) {
+      const id = key.split('@')[0] as string
+      // ② 每字段有消费方（先跑：新增字段既可能是 schema 未知键，也可能是表里没登记）
+      for (const v of checkFieldConsumers(m as unknown as Record<string, unknown>)) {
+        out.push(makeVerdict({ gateId: 'G25', ruleId: 'G25/PUB-CONSUMER', status: 'block', objectKind: 'component', objectId: key, field: v.field, current: 'no consumer', limit: 'each field consumed by a gate, the validator, or the fingerprint', remediation: 'remove ' + v.field + ' from ' + key + ' or add it to a gate criterion with a test id', evidence: 'components/*/*/manifest.json#/' + v.field, stage: 'PUB', inputTrust: ['B'] }))
+      }
+      const parsed = manifestSchema.safeParse(m)
+      if (!parsed.success) {
+        const issues = parsed.error.issues
+        // 纯未知键已经由 PUB-CONSUMER 精确定位（哪一字段、哪个组件），不再重复报通用 schema 错误。
+        const onlyUnknownKeys = issues.length > 0 && issues.every((i) => i.code === 'unrecognized_keys')
+        if (!onlyUnknownKeys) {
+          const issue = issues[0]
+          out.push(makeVerdict({ gateId: 'G25', ruleId: 'G25/PUB-MANIFEST', status: 'block', objectKind: 'component', objectId: key, field: (issue?.path ?? []).join('.'), current: (issue?.message ?? 'schema error').slice(0, 64), limit: 'manifest.json must satisfy manifestSchema (strict)', remediation: 'fix ' + key + ' manifest.json: ' + (issue?.message ?? 'schema error'), evidence: 'components/*/*/manifest.json', stage: 'PUB', inputTrust: ['B'] }))
+          // schema 不合法时后续字段级判据没有意义（字段可能整块缺失），跳过以免门自己崩溃。
+          continue
+        }
+        continue
+      }
+      for (const v of checkManifestFields(m as unknown as Record<string, unknown>)) {
+        out.push(makeVerdict({ gateId: 'G25', ruleId: 'G25/PUB-MANIFEST', status: 'block', objectKind: 'component', objectId: key, field: v.field, current: v.message, limit: 'all 16 manifest fields present', remediation: 'add ' + v.field + ' to ' + key + ' manifest.json', evidence: 'components/*/*/manifest.json', stage: 'PUB', inputTrust: ['B'] }))
+      }
+      for (const v of checkAcceptance(m)) {
+        out.push(makeVerdict({ gateId: 'G25', ruleId: 'G25/PUB-ACCEPTANCE', status: 'block', objectKind: 'component', objectId: key, field: v.field, current: v.message, limit: 'every sampleRegion declares expect (notJudged needs reason)', remediation: 'declare expect.kind for ' + v.field + ' in ' + key, evidence: 'components/*/*/manifest.json#/acceptance', stage: 'PUB', inputTrust: ['B'] }))
+      }
+      // ③ acceptance 可被同一 Validator 消费（D3 未裁的 kind 走 needs-threshold）
+      for (const region of m.acceptance.colorDeviation?.sampleRegions ?? []) {
+        if (SUPPORTED_ACCEPTANCE.includes(region.expect.kind)) continue
+        out.push(makeVerdict({ gateId: 'G25', ruleId: 'G25/PUB-ACCEPTANCE', status: 'needs-threshold', objectKind: 'component', objectId: key, field: 'acceptance.colorDeviation.sampleRegions[' + region.id + '].expect.kind', current: region.expect.kind, limit: SUPPORTED_ACCEPTANCE.join('|') + ' (D3: the rest is not implemented in v0.2)', remediation: 'wait for the D3 threshold ruling, or declare a solid region instead of ' + region.expect.kind, evidence: 'components/*/*/manifest.json#/acceptance', stage: 'PUB', inputTrust: ['B'], semantic: 'F2' }))
+      }
+      // ⑧ 目录名必须等于 id 的末段，且源码不得整包导入。
+      // 拿不到组件目录就不能证明「没有 barrel」，按证据不足处理，绝不静默跳过判 pass。
+      const dir = ctx.componentDirs?.[id]
+      if (!dir) {
+        out.push(makeVerdict({ gateId: 'G25', ruleId: 'G25/PUB-SOURCE-UNAVAILABLE', status: 'needs-evidence', objectKind: 'component', objectId: key, field: 'componentDirs[' + id + ']', current: 'no component directory in this context', limit: 'the on-disk component directory (for barrel + dirname checks)', remediation: 'pass componentDirs (id -> directory) into the PUB context so the static checks can run', evidence: 'components/*/*/src', stage: 'PUB', inputTrust: ['B'], semantic: 'F2' }))
+        continue
+      }
+      if (dir && basename(dir) !== id.split('.').pop()) {
+        out.push(makeVerdict({ gateId: 'G25', ruleId: 'G25/PUB-DIR-NAME', status: 'block', objectKind: 'component', objectId: key, field: 'directory', current: basename(dir), limit: id.split('.').pop() as string, remediation: 'rename the directory to the last segment of manifest.id', evidence: dir, stage: 'PUB', inputTrust: ['B'] }))
+      }
+      {
+        const sources = readComponentSources(dir)
+        if (sources.length === 0) {
+          out.push(makeVerdict({ gateId: 'G25', ruleId: 'G25/PUB-SOURCE-UNAVAILABLE', status: 'needs-evidence', objectKind: 'component', objectId: key, field: 'src/**', current: 'no source file under ' + dir + '/src', limit: 'at least one source file to prove there is no barrel import', remediation: 'add the component source under src/ or point componentDirs at the right directory', evidence: dir + '/src', stage: 'PUB', inputTrust: ['B'], semantic: 'F2' }))
+        }
+        for (const source of sources) {
+          const specs = extractImportSpecifiers(source)
+          const barrels = [...new Set([...assertNoBarrel(specs), ...specs.filter((s) => /(^|\/)\/?index(\.(ts|js|mjs))?$/.test(s) || s === '.' || s === '..')])]
+          if (barrels.length === 0) continue
+          out.push(makeVerdict({ gateId: 'G25', ruleId: 'G25/PUB-BARREL-IMPORT', status: 'block', objectKind: 'component', objectId: key, field: 'src imports[]', current: barrels.join(','), limit: 'relative files inside the component only', remediation: 'import the concrete module instead of ' + barrels[0] + ' (barrel defeats closure trimming)', evidence: dir + '/src', stage: 'PUB', inputTrust: ['B'] }))
+        }
+      }
+    }
+
+    // ④ contract test：跨 ≥2 主题 × ≥2 题材且全过
+    const reports = ctx.publish?.contractTests ?? []
+    const reported = new Set(reports.map((r) => r.componentId + '@' + r.version))
+    for (const [key] of entries) {
+      if (reported.has(key)) continue
+      out.push(makeVerdict({ gateId: 'G25', ruleId: 'G25/PUB-CONTRACT-MISSING', status: 'needs-evidence', objectKind: 'component', objectId: key, field: 'contractTests[]', current: 'no contract test run for this component', limit: '>=2 themes x >=2 subjects, all passed', remediation: 'run the cross-theme contract test for ' + key + ' and pass the report with --contract-tests <path>', evidence: 'registry/contract-tests.json', stage: 'PUB', inputTrust: ['X'], semantic: 'F2' }))
+    }
+    for (const r of reports) {
+      const themes = [...new Set(r.runs.map((x) => x.theme))]
+      const subjects = [...new Set(r.runs.map((x) => x.subject))]
+      if (themes.length < 2 || subjects.length < 2) {
+        out.push(makeVerdict({ gateId: 'G25', ruleId: 'G25/PUB-CONTRACT-COVERAGE', status: 'block', objectKind: 'component', objectId: r.componentId + '@' + r.version, field: 'contractTests[].runs[]', current: themes.length + ' themes x ' + subjects.length + ' subjects', limit: '>=2 themes and >=2 subjects', remediation: 'add the missing theme/subject runs to the contract test report', evidence: 'out/contract-tests.json', stage: 'PUB', inputTrust: ['X'] }))
+      }
+      const failed = r.runs.filter((x) => !x.passed)
+      if (failed.length > 0) {
+        out.push(makeVerdict({ gateId: 'G25', ruleId: 'G25/PUB-CONTRACT-FAILED', status: 'block', objectKind: 'component', objectId: r.componentId + '@' + r.version, field: 'contractTests[].runs[]', current: failed.map((x) => x.theme + '/' + x.subject).join(','), limit: 'every run passes G3a and G20(solid)', remediation: 'fix the component until it passes under every theme/subject combination', evidence: 'out/contract-tests.json', stage: 'PUB', inputTrust: ['X'] }))
+      }
+    }
+
+    // ⑤ 索引项 == manifest 摘要
+    const index = readRegistryIndex(ctx.root)
+    if (!index) {
+      out.push(makeVerdict({ gateId: 'G25', ruleId: 'G25/PUB-INDEX-MISSING', status: 'needs-evidence', objectKind: 'project', objectId: ctx.plan.compositionId, field: 'registry/index.json', current: 'absent', limit: 'a generated index that matches every manifest', remediation: 'run the registry index generator and commit registry/index.json', evidence: 'registry/index.json', stage: 'PUB', inputTrust: ['B'], semantic: 'F2' }))
+    } else {
+      for (const v of checkIndexSync(ctx.root, index)) {
+        out.push(makeVerdict({ gateId: 'G25', ruleId: v.ruleId, status: 'block', objectKind: 'component', objectId: v.field, field: 'registry/index.json', current: v.message, limit: 'index entry digest equals manifest digest', remediation: 'regenerate registry/index.json so every entry matches its manifest', evidence: 'registry/index.json', stage: 'PUB', inputTrust: ['B'] }))
+      }
+    }
+
+    // ⑥ 为适配新题材改框架源码次数 === 0（前提：基线 tag；缺基线 → needs-evidence，GT-G25-08）
+    const baseline = ctx.publish?.baseline
+    if (!baseline || !baseline.available) {
+      out.push(makeVerdict({ gateId: 'G25', ruleId: 'G25/PUB-BASELINE-UNAVAILABLE', status: 'needs-evidence', objectKind: 'env', objectId: 'baseline', field: 'publish.baseline', current: 'no baseline tag (not a git repository / not authorized)', limit: 'baseline/<major>.<minor> tag to diff against', remediation: 'establish the version baseline (pending user authorization), then re-run the publish audit', evidence: 'gates-spec:4.3/G25-6', stage: 'PUB', inputTrust: ['X'], semantic: 'F2' }))
+    } else {
+      const touched = (baseline.diffFiles ?? []).filter((f) => f.startsWith('packages/'))
+      if (touched.length > 0) {
+        out.push(makeVerdict({ gateId: 'G25', ruleId: 'G25/PUB-FRAMEWORK-TOUCHED', status: 'block', objectKind: 'project', objectId: ctx.plan.compositionId, field: 'publish.baseline.diffFiles[]', current: touched.slice(0, 3).join(',') + (touched.length > 3 ? '…(' + touched.length + ')' : ''), limit: 'no file under packages/** touched by a component addition', remediation: 'move the change into the component, or land it as a separate framework change with its own gate review', evidence: 'git diff --name-only ' + (baseline.tag ?? 'baseline/x.y'), stage: 'PUB', inputTrust: ['X'] }))
+      }
+    }
+
+    // ⑦ 组件包内联宿主类依赖
+    const bundleInputs = ctx.publish?.bundleInputs
+    if (!bundleInputs) {
+      out.push(makeVerdict({ gateId: 'G25', ruleId: 'G25/PUB-AUDIT-INPUT-MISSING', status: 'needs-evidence', objectKind: 'project', objectId: ctx.plan.compositionId, field: 'bundleInputs', current: 'no esbuild metafile inputs', limit: 'per-component bundle inputs', remediation: 'collect bundle inputs (esbuild metafile) during the publish audit', evidence: 'out/bundle-inputs.json', stage: 'PUB', inputTrust: ['X'], semantic: 'F2' }))
+    } else {
+      for (const [key, inputs] of Object.entries(bundleInputs)) {
+        const host = inputs.filter((p) => HOST_PACKAGES.some((h) => p.includes('node_modules/' + h + '/')))
+        if (host.length === 0) continue
+        out.push(makeVerdict({ gateId: 'G25', ruleId: 'G25/PUB-HOST-INLINE', status: 'block', objectKind: 'component', objectId: key, field: 'bundle.inputs[]', current: host[0] as string, limit: 'host packages stay external (deps are local tools, not redistributed)', remediation: 'mark ' + HOST_PACKAGES.join('/') + ' as external in the component bundle so it is not inlined', evidence: 'out/bundle-inputs.json', stage: 'PUB', inputTrust: ['X'] }))
+      }
+    }
+
+    if (!out.some((v) => v.status === 'block' || v.status === 'needs-evidence' || v.status === 'needs-threshold')) {
+      out.push(makeVerdict({ gateId: 'G25', ruleId: 'G25/PUB-OK', status: 'pass', objectKind: 'component', objectId: entries.map(([k]) => k).join(','), field: 'manifestSet', current: entries.length + ' components: manifest ok, consumers ok, index in sync, 0 framework files touched', limit: 'F1 publish criteria', evidence: 'registry/index.json', stage: 'PUB', inputTrust: ['B', 'X'] }))
+    }
+    return out
+  },
+}

@@ -1,0 +1,31 @@
+{
+  "spec": {
+    "codec": "h264",
+    "pix_fmt": "yuv420p",
+    "colorPrimaries": "bt709",
+    "colorTransfer": "bt709",
+    "colorMatrix": "bt709",
+    "streamLayout": "video"
+  },
+  "probe": {
+    "format": {
+      "durationSec": 1,
+      "formatName": "mov,mp4"
+    },
+    "streams": [
+      {
+        "index": 0,
+        "codecType": "video",
+        "codecName": "h264",
+        "width": 320,
+        "height": 240,
+        "nbFrames": 24,
+        "avgFrameRate": "60/1",
+        "pixFmt": "yuv420p",
+        "colorPrimaries": "bt709",
+        "colorTransfer": "bt709",
+        "colorSpace": "bt709"
+      }
+    ]
+  }
+}

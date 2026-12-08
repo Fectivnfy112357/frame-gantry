@@ -1,0 +1,8 @@
+{
+  "violations": [
+    {
+      "instance": "main",
+      "token": "color.accent"
+    }
+  ]
+}

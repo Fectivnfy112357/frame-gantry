@@ -1,0 +1,193 @@
+import { z } from 'zod'
+
+export type Granularity = 'atom' | 'asset' | 'effect' | 'shot' | 'segment' | 'layout' | 'dataviz' | 'hud'
+export const GRANULARITIES: ReadonlyArray<Granularity> = ['atom', 'asset', 'effect', 'shot', 'segment', 'layout', 'dataviz', 'hud']
+export type Modality = 'dom' | 'pixi' | 'three' | 'mixed'
+
+export type InputType = 'text' | 'number' | 'series' | 'color-role' | 'enum' | 'asset-ref' | 'component-ref'
+
+export interface InputSpec {
+  name: string
+  type: InputType
+  required: boolean
+  maxLength?: number      // text：按 Unicode 码点计（§4.3 G2）
+  maxItems?: number       // series / array
+  range?: [number, number]
+  enum?: string[]
+}
+
+export interface ChildrenSpec {
+  allowedGranularity: Granularity[]
+  min?: number
+  max?: number
+}
+
+export interface ThemeTokensSpec {
+  consumes: string[]
+  optional?: string[]
+}
+
+export interface AssetSpec {
+  path: string
+  sha256: string
+  bytes: number
+  required: boolean
+}
+
+export interface LicenseSpec {
+  source: string
+  license: string
+  redistributable: boolean
+}
+
+export interface TimingSpec {
+  durationFrames?: number
+  cutPointsDeclared?: number[]
+  ease?: string[]
+}
+
+export interface RandomnessSpec {
+  usesSeed: boolean
+  notes?: string
+}
+
+/** §2.4 expect.kind 的五种判别式。ramp/palette 判据已定但未实现 → needs-threshold。 */
+export type ExpectKind =
+  | { kind: 'solid'; token: string }
+  | { kind: 'ramp'; from: string; to: string }
+  | { kind: 'palette'; tokens: string[]; maxOutOfPalette?: number }
+  | { kind: 'effect' }
+  | { kind: 'notJudged'; reason: string }
+
+export interface SampleRegion {
+  id: string
+  frames: 'all' | number[]
+  rect: { x: number; y: number; width: number; height: number }
+  expect: ExpectKind
+}
+
+export interface ColorDeviation {
+  sampleRegions: SampleRegion[]
+  /** 〔建议默认·D3〕0–255 整数；null = 未裁决 → needs-threshold（仅 solid 可用默认值） */
+  maxDelta?: number | null
+  space?: 'srgb'
+  metric?: 'maxChannelDelta'
+}
+
+export interface AcceptanceSpec {
+  maxStillFrames?: number
+  blackFrameAllowed?: boolean
+  colorDeviation?: ColorDeviation
+  readyTimeoutMs?: number
+}
+
+export interface DrawContract {
+  perFrameRender: boolean
+  awaitReady: boolean
+  deterministic: boolean
+}
+
+export interface Capabilities {
+  requiresWebGL: boolean
+  requiresThree: boolean
+  requiresPixi: boolean
+  perFrameRender: boolean
+  // 明确不含 requiresWebGpu：schema 层直接拒绝该字段（H1 保持 WebGL）
+}
+
+export type FailureHints = Record<string, string>
+
+/** 组件契约 16 字段（架构 §5.2 表，逐行对应）。G25 的消费方表按此逐项核对。 */
+export interface ComponentManifest {
+  manifestVersion: string
+  id: string
+  version: string
+  granularity: Granularity
+  modality: Modality
+  inputs: InputSpec[]
+  children: ChildrenSpec | null
+  themeTokens: ThemeTokensSpec
+  assets: AssetSpec[]
+  license: LicenseSpec
+  timing: TimingSpec
+  randomness: RandomnessSpec
+  acceptance: AcceptanceSpec
+  capabilities: Capabilities
+  drawContract: DrawContract
+  failureHints: FailureHints
+}
+
+export const MANIFEST_FIELDS: ReadonlyArray<keyof ComponentManifest> = [
+  'manifestVersion', 'id', 'version', 'granularity', 'modality', 'inputs', 'children', 'themeTokens',
+  'assets', 'license', 'timing', 'randomness', 'acceptance', 'capabilities', 'drawContract', 'failureHints',
+]
+
+export const expectKindSchema = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('solid'), token: z.string().min(1) }),
+  z.strictObject({ kind: z.literal('ramp'), from: z.string().min(1), to: z.string().min(1) }),
+  z.strictObject({ kind: z.literal('palette'), tokens: z.array(z.string()).min(1), maxOutOfPalette: z.number().optional() }),
+  z.strictObject({ kind: z.literal('effect') }),
+  z.strictObject({ kind: z.literal('notJudged'), reason: z.string().min(1) }),
+])
+
+const sampleRegionSchema = z.strictObject({
+  id: z.string().min(1),
+  frames: z.union([z.literal('all'), z.array(z.number().int())]),
+  rect: z.strictObject({ x: z.number(), y: z.number(), width: z.number(), height: z.number() }),
+  expect: expectKindSchema,
+})
+
+export const manifestSchema = z.strictObject({
+  manifestVersion: z.string().regex(/^\d+\.\d+\.\d+$/),
+  id: z.string().min(1),
+  version: z.string().min(1),
+  granularity: z.enum(GRANULARITIES as unknown as [Granularity, ...Granularity[]]),
+  modality: z.enum(['dom', 'pixi', 'three', 'mixed']),
+  inputs: z.array(z.strictObject({
+    name: z.string().min(1),
+    type: z.enum(['text', 'number', 'series', 'color-role', 'enum', 'asset-ref', 'component-ref']),
+    required: z.boolean(),
+    maxLength: z.number().int().positive().optional(),
+    maxItems: z.number().int().positive().optional(),
+    range: z.tuple([z.number(), z.number()]).optional(),
+    'enum': z.array(z.string()).optional(),
+  })),
+  children: z.strictObject({
+    allowedGranularity: z.array(z.enum(GRANULARITIES as unknown as [Granularity, ...Granularity[]])),
+    min: z.number().int().optional(),
+    max: z.number().int().optional(),
+  }).nullable(),
+  themeTokens: z.strictObject({ consumes: z.array(z.string()), optional: z.array(z.string()).optional() }),
+  assets: z.array(z.strictObject({
+    path: z.string().min(1), sha256: z.string().regex(/^[0-9a-f]{64}$/), bytes: z.number().int().nonnegative(), required: z.boolean(),
+  })),
+  license: z.strictObject({ source: z.string().min(1), license: z.string().min(1), redistributable: z.boolean() }),
+  timing: z.strictObject({
+    durationFrames: z.number().int().positive().optional(),
+    cutPointsDeclared: z.array(z.number().int()).optional(),
+    ease: z.array(z.string()).optional(),
+  }),
+  randomness: z.strictObject({ usesSeed: z.boolean(), notes: z.string().optional() }),
+  acceptance: z.strictObject({
+    maxStillFrames: z.number().int().nonnegative().optional(),
+    blackFrameAllowed: z.boolean().optional(),
+    colorDeviation: z.strictObject({
+      sampleRegions: z.array(sampleRegionSchema),
+      maxDelta: z.number().nullable().optional(),
+      space: z.literal('srgb').optional(),
+      metric: z.literal('maxChannelDelta').optional(),
+    }).optional(),
+    readyTimeoutMs: z.number().int().positive().optional(),
+  }),
+  capabilities: z.strictObject({
+    requiresWebGL: z.boolean(),
+    requiresThree: z.boolean(),
+    requiresPixi: z.boolean(),
+    perFrameRender: z.boolean(),
+  }),
+  drawContract: z.strictObject({ perFrameRender: z.boolean(), awaitReady: z.boolean(), deterministic: z.boolean() }),
+  failureHints: z.record(z.string(), z.string()),
+})
+
+export type ComponentManifestSet = Map<string, ComponentManifest>
+export const manifestKey = (id: string, version: string) => id + '@' + version

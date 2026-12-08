@@ -1,0 +1,12 @@
+{
+  "available": true,
+  "strictIsolation": true,
+  "server": [
+    {
+      "method": "GET",
+      "path": "assets/extra-frame.png",
+      "status": 200,
+      "count": 4
+    }
+  ]
+}

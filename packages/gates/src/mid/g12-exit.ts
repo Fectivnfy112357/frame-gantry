@@ -1,0 +1,53 @@
+import { makeVerdict } from '../index.ts'
+import type { Gate, GateContext } from '../index.ts'
+import { DENY_LOG_PATTERNS } from '@render-sdk/runtime'
+
+export const g12: Gate = {
+  id: 'G12', stage: 'M', title: '退出与日志',
+  run(ctx: GateContext) {
+    const stage = ctx.frameStage
+    if (!stage) return [makeVerdict({ gateId: 'G12', ruleId: 'G12/EXIT-NO-STAGE', status: 'needs-evidence', objectKind: 'media', objectId: 'frames', field: 'frameStage', current: 'absent', limit: 'render result', remediation: 'run the render entry so exit status can be judged', evidence: 'gates-spec:4.3/G12', stage: 'M', inputTrust: ['X'], semantic: 'F2' })]
+    const out = []
+    if (stage.exitCode !== 0 || stage.signal !== null) {
+      out.push(makeVerdict({ gateId: 'G12', ruleId: 'G12/EXIT-NONZERO', status: 'block', objectKind: 'media', objectId: 'frames', field: 'exitCode', current: 'exit=' + String(stage.exitCode) + ' signal=' + String(stage.signal), limit: 'exit 0 with no signal', remediation: 'fix the host failure recorded in the render log, then re-render', evidence: stage.renderLog.path, measuredBy: 'hyperframes@0.10.17', stage: 'M', inputTrust: ['X'] }))
+    }
+
+    const meta = ctx.renderMeta ?? stage.metaEvents ?? []
+    const argv = ctx.argv ?? []
+    const hasDebug = argv.includes('--debug')
+    if (meta.length === 0) {
+      if (!hasDebug) {
+        out.push(makeVerdict({ gateId: 'G12', ruleId: 'G12/META-CHANNEL-OFF', status: 'block', objectKind: 'env', objectId: 'meta', field: 'argv', current: 'no --debug', limit: '--debug present (structured observation channel)', remediation: 'add --debug to REQUIRED_FLAGS; without it there is no structured observation', evidence: 'runtime/src/argv.ts', stage: 'M', inputTrust: ['B'] }))
+      } else {
+        out.push(makeVerdict({ gateId: 'G12', ruleId: 'G12/META-MISSING', status: 'needs-evidence', objectKind: 'env', objectId: 'meta', field: 'renderMeta', current: '0 events', limit: 'at least one [Render:trace] event', remediation: 'keep the render log so the structured trace can be re-read', evidence: stage.renderLog.path, stage: 'M', inputTrust: ['X'], semantic: 'F2' }))
+      }
+    } else {
+      const errEvent = meta.find((e) => e.status === 'error')
+      if (errEvent) {
+        out.push(makeVerdict({ gateId: 'G12', ruleId: 'G12/META-ERROR', status: 'block', objectKind: 'media', objectId: 'frames', field: 'renderMeta.status', current: 'error at phase ' + String(errEvent.phase), limit: 'no error event', remediation: 'fix the failing phase reported by the host trace, then re-render', evidence: stage.renderLog.path, measuredBy: 'hyperframes@0.10.17', stage: 'M', inputTrust: ['X'] }))
+      }
+      const completed = meta.some((e) => e.status === 'end' || (e.status === 'checkpoint' && /complete|validated/i.test(String(e.message ?? ''))))
+      if (!completed) {
+        out.push(makeVerdict({ gateId: 'G12', ruleId: 'G12/META-INCOMPLETE', status: 'needs-evidence', objectKind: 'env', objectId: 'meta', field: 'renderMeta', current: meta.length + ' events, no completion event', limit: 'trace stream must reach a completion event', remediation: 'keep the full --debug trace; a truncated stream cannot prove the render finished', evidence: stage.renderLog.path, stage: 'M', inputTrust: ['X'], semantic: 'F2' }))
+      }
+      const last = meta[meta.length - 1]
+      if (last && last.phase === 'browser_probe' && last.status !== 'end') {
+        out.push(makeVerdict({ gateId: 'G12', ruleId: 'G12/META-STUCK-PROBE', status: 'block', objectKind: 'env', objectId: 'chrome', field: 'renderMeta.phase', current: 'stuck at browser_probe', limit: 'phase must leave browser_probe', remediation: 'fix the browser probe failure (see the render log) before re-rendering', evidence: stage.renderLog.path, stage: 'M', inputTrust: ['X'] }))
+      }
+    }
+
+    for (const hit of ctx.frameStage?.renderLog.patterns ?? []) {
+      if (hit.exempted) continue
+      if (!(DENY_LOG_PATTERNS as ReadonlyArray<string>).includes(hit.pattern)) continue
+      const ruleMap: Record<string, string> = {
+        'sub_timeline_readiness_timeout': 'G12/LOG-READINESS-TIMEOUT',
+        'No composition found': 'G12/LOG-NO-COMPOSITION',
+        'falling back to screenshot': 'G12/CAPTURE-FALLBACK',
+        'Failed to load': 'G12/LOG-FAILED-TO-LOAD',
+      }
+      out.push(makeVerdict({ gateId: 'G12', ruleId: ruleMap[hit.pattern] ?? 'G12/LOG-PATTERN', status: 'block', objectKind: 'media', objectId: 'frames', field: 'renderLog', current: hit.pattern + ' (line ' + hit.line + ')', limit: 'must not appear in the render log', remediation: 'fix the condition reported by "' + hit.pattern + '" and re-render', evidence: stage.renderLog.path + '#L' + hit.line, measuredBy: 'hyperframes@0.10.17', stage: 'M', inputTrust: ['X'] }))
+    }
+    if (out.length === 0) out.push(makeVerdict({ gateId: 'G12', ruleId: 'G12/EXIT-OK', status: 'pass', objectKind: 'media', objectId: 'frames', field: 'exitCode', current: 'exit 0, trace clean', limit: 'exit 0 and no denial patterns', evidence: ctx.frameStage?.renderLog.path ?? 'render-log', measuredBy: 'hyperframes@0.10.17', stage: 'M', inputTrust: ['X'] }))
+    return out
+  },
+}

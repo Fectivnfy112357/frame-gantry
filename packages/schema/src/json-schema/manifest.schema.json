@@ -1,0 +1,519 @@
+{
+  "$ref": "#/definitions/manifest",
+  "definitions": {
+    "manifest": {
+      "type": "object",
+      "properties": {
+        "manifestVersion": {
+          "type": "string",
+          "pattern": "^\\d+\\.\\d+\\.\\d+$"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "granularity": {
+          "type": "string",
+          "enum": [
+            "atom",
+            "asset",
+            "effect",
+            "shot",
+            "segment",
+            "layout",
+            "dataviz",
+            "hud"
+          ]
+        },
+        "modality": {
+          "type": "string",
+          "enum": [
+            "dom",
+            "pixi",
+            "three",
+            "mixed"
+          ]
+        },
+        "inputs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "text",
+                  "number",
+                  "series",
+                  "color-role",
+                  "enum",
+                  "asset-ref",
+                  "component-ref"
+                ]
+              },
+              "required": {
+                "type": "boolean"
+              },
+              "maxLength": {
+                "type": "integer",
+                "exclusiveMinimum": 0
+              },
+              "maxItems": {
+                "type": "integer",
+                "exclusiveMinimum": 0
+              },
+              "range": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ]
+              },
+              "enum": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "name",
+              "type",
+              "required"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "children": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "allowedGranularity": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "atom",
+                      "asset",
+                      "effect",
+                      "shot",
+                      "segment",
+                      "layout",
+                      "dataviz",
+                      "hud"
+                    ]
+                  }
+                },
+                "min": {
+                  "type": "integer"
+                },
+                "max": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "allowedGranularity"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "themeTokens": {
+          "type": "object",
+          "properties": {
+            "consumes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "optional": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "consumes"
+          ],
+          "additionalProperties": false
+        },
+        "assets": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 1
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "required": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "path",
+              "sha256",
+              "bytes",
+              "required"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "license": {
+          "type": "object",
+          "properties": {
+            "source": {
+              "type": "string",
+              "minLength": 1
+            },
+            "license": {
+              "type": "string",
+              "minLength": 1
+            },
+            "redistributable": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "source",
+            "license",
+            "redistributable"
+          ],
+          "additionalProperties": false
+        },
+        "timing": {
+          "type": "object",
+          "properties": {
+            "durationFrames": {
+              "type": "integer",
+              "exclusiveMinimum": 0
+            },
+            "cutPointsDeclared": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              }
+            },
+            "ease": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "randomness": {
+          "type": "object",
+          "properties": {
+            "usesSeed": {
+              "type": "boolean"
+            },
+            "notes": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "usesSeed"
+          ],
+          "additionalProperties": false
+        },
+        "acceptance": {
+          "type": "object",
+          "properties": {
+            "maxStillFrames": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "blackFrameAllowed": {
+              "type": "boolean"
+            },
+            "colorDeviation": {
+              "type": "object",
+              "properties": {
+                "sampleRegions": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "frames": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "const": "all"
+                          },
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "integer"
+                            }
+                          }
+                        ]
+                      },
+                      "rect": {
+                        "type": "object",
+                        "properties": {
+                          "x": {
+                            "type": "number"
+                          },
+                          "y": {
+                            "type": "number"
+                          },
+                          "width": {
+                            "type": "number"
+                          },
+                          "height": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "x",
+                          "y",
+                          "width",
+                          "height"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "expect": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "const": "solid"
+                              },
+                              "token": {
+                                "type": "string",
+                                "minLength": 1
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "token"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "const": "ramp"
+                              },
+                              "from": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "to": {
+                                "type": "string",
+                                "minLength": 1
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "from",
+                              "to"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "const": "palette"
+                              },
+                              "tokens": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                },
+                                "minItems": 1
+                              },
+                              "maxOutOfPalette": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "tokens"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "const": "effect"
+                              }
+                            },
+                            "required": [
+                              "kind"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "const": "notJudged"
+                              },
+                              "reason": {
+                                "type": "string",
+                                "minLength": 1
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "reason"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "frames",
+                      "rect",
+                      "expect"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "maxDelta": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "space": {
+                  "type": "string",
+                  "const": "srgb"
+                },
+                "metric": {
+                  "type": "string",
+                  "const": "maxChannelDelta"
+                }
+              },
+              "required": [
+                "sampleRegions"
+              ],
+              "additionalProperties": false
+            },
+            "readyTimeoutMs": {
+              "type": "integer",
+              "exclusiveMinimum": 0
+            }
+          },
+          "additionalProperties": false
+        },
+        "capabilities": {
+          "type": "object",
+          "properties": {
+            "requiresWebGL": {
+              "type": "boolean"
+            },
+            "requiresThree": {
+              "type": "boolean"
+            },
+            "requiresPixi": {
+              "type": "boolean"
+            },
+            "perFrameRender": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "requiresWebGL",
+            "requiresThree",
+            "requiresPixi",
+            "perFrameRender"
+          ],
+          "additionalProperties": false
+        },
+        "drawContract": {
+          "type": "object",
+          "properties": {
+            "perFrameRender": {
+              "type": "boolean"
+            },
+            "awaitReady": {
+              "type": "boolean"
+            },
+            "deterministic": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "perFrameRender",
+            "awaitReady",
+            "deterministic"
+          ],
+          "additionalProperties": false
+        },
+        "failureHints": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "manifestVersion",
+        "id",
+        "version",
+        "granularity",
+        "modality",
+        "inputs",
+        "children",
+        "themeTokens",
+        "assets",
+        "license",
+        "timing",
+        "randomness",
+        "acceptance",
+        "capabilities",
+        "drawContract",
+        "failureHints"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "$schema": "http://json-schema.org/draft-07/schema#"
+}

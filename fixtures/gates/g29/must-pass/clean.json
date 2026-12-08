@@ -1,0 +1,3 @@
+{
+  "src": "export default { mount(el) { el.style.background = 'var(--color-surface)' } }"
+}

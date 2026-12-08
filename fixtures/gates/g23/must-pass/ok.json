@@ -1,0 +1,17 @@
+{
+  "rules": [
+    {
+      "ruleId": "VAL-BLK-001",
+      "status": "fail",
+      "message": "black run",
+      "objectRef": {
+        "kind": "component",
+        "id": "shot.x@1.0.0",
+        "frameRange": {
+          "start": 2,
+          "end": 9
+        }
+      }
+    }
+  ]
+}

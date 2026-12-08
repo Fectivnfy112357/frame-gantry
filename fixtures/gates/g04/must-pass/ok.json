@@ -1,0 +1,27 @@
+{
+  "components": [
+    {
+      "id": "shot.x",
+      "version": "1.0.0",
+      "granularity": "shot",
+      "modality": "dom",
+      "startFrame": 0,
+      "endFrame": 24,
+      "parent": null,
+      "instancePath": "a",
+      "instanceSeed": 1,
+      "acceptance": {},
+      "capabilities": {
+        "requiresWebGL": false,
+        "requiresThree": false,
+        "requiresPixi": false,
+        "perFrameRender": false
+      },
+      "drawContract": {
+        "perFrameRender": false,
+        "awaitReady": true,
+        "deterministic": true
+      }
+    }
+  ]
+}

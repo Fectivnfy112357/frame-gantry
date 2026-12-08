@@ -1,0 +1,71 @@
+{
+  "fixture": "fx-silent-black",
+  "project": "fixtures/projects/fx-silent-black.json",
+  "cases": [
+    {
+      "id": "SIL-01-a",
+      "expect": {
+        "G18": "block",
+        "G20": "block"
+      },
+      "expectPass": [
+        "G14",
+        "G19",
+        "G22",
+        "G12"
+      ],
+      "docExpected": {
+        "G18": "block",
+        "G20": "block",
+        "G14": "pass",
+        "G19": "pass",
+        "G22": "pass",
+        "G12": "pass",
+        "G17": "pass"
+      },
+      "knownGaps": {
+        "G17": "该夹具以 png-sequence 运行、不产媒体，G17 因此返回 not-implemented（G17 本身已实现，见 tests/unit/gates/g17-int.test.ts）"
+      }
+    },
+    {
+      "id": "SIL-01-b",
+      "reuse": "SIL-01-a",
+      "expect": {
+        "G20": "block"
+      },
+      "docExpected": {
+        "G20": "block"
+      }
+    },
+    {
+      "id": "SIL-01-c",
+      "reuse": "SIL-01-a",
+      "expectPass": [
+        "G22"
+      ],
+      "docExpected": {
+        "G22": "pass"
+      }
+    },
+    {
+      "id": "SIL-01-d",
+      "reuse": "SIL-01-a",
+      "expectPass": [
+        "G14"
+      ],
+      "docExpected": {
+        "G14": "pass"
+      }
+    },
+    {
+      "id": "SIL-01-e",
+      "reuse": "SIL-01-a",
+      "expectPass": [
+        "G19"
+      ],
+      "docExpected": {
+        "G19": "pass"
+      }
+    }
+  ]
+}

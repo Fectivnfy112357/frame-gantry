@@ -1,0 +1,1 @@
+ctx.raw 源映射的探针组件：只被 fixtures/projects/fx-rawcall.json 使用，不参与库尺度审计。

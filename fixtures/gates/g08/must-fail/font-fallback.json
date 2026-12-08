@@ -1,0 +1,24 @@
+{
+  "fonts": {
+    "readyResolved": true,
+    "readyMs": 10,
+    "families": [
+      {
+        "family": "Display",
+        "status": "error",
+        "checkOk": false
+      }
+    ]
+  },
+  "readyPromises": [
+    {
+      "instancePath": "a",
+      "resolved": true,
+      "ms": 1
+    }
+  ],
+  "images": [],
+  "pendingRequests": [],
+  "timedOut": false,
+  "webglContextCreated": true
+}

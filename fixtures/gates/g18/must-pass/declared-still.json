@@ -1,0 +1,8 @@
+{
+  "fps": 24,
+  "frames": 12,
+  "pixelPattern": "identical",
+  "meanLuma": 24,
+  "declaredMaxStillFrames": 12,
+  "note": "静态 HUD 必须靠声明通过（GR-G18-01）"
+}

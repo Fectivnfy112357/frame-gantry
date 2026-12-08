@@ -1,0 +1,25 @@
+{
+  "id": "fx-font-fallback",
+  "fps": 24,
+  "width": 320,
+  "height": 240,
+  "durationFrames": 24,
+  "seed": 7,
+  "theme": {
+    "base": "font-missing"
+  },
+  "timeline": [
+    {
+      "id": "main",
+      "component": {
+        "id": "shot.open",
+        "version": "1.0.0"
+      },
+      "startFrame": 0,
+      "durationFrames": 24,
+      "slots": {
+        "label": "fx-font-fallback"
+      }
+    }
+  ]
+}

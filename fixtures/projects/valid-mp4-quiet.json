@@ -1,0 +1,45 @@
+{
+  "id": "valid-mp4-quiet",
+  "fps": 24,
+  "width": 320,
+  "height": 240,
+  "durationFrames": 24,
+  "seed": 7,
+  "theme": {
+    "base": "dark-grid"
+  },
+  "timeline": [
+    {
+      "id": "main",
+      "component": {
+        "id": "shot.open",
+        "version": "1.0.0"
+      },
+      "startFrame": 0,
+      "durationFrames": 24,
+      "slots": {
+        "label": "quiet"
+      }
+    }
+  ],
+  "audio": [
+    {
+      "id": "tone",
+      "src": "fixtures/assets/tone-quiet.wav",
+      "startSeconds": 0,
+      "durationSeconds": 1
+    }
+  ],
+  "thresholds": {
+    "lufs": -16,
+    "truePeakDbtp": -1
+  },
+  "encode": {
+    "codec": "h264",
+    "pix_fmt": "yuv420p",
+    "colorPrimaries": "bt709",
+    "colorTransfer": "bt709",
+    "colorMatrix": "bt709",
+    "streamLayout": "video+audio"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "inputs": [
+    {
+      "name": "label",
+      "type": "text",
+      "required": true,
+      "maxLength": 4
+    }
+  ],
+  "slots": {
+    "label": "abc"
+  }
+}

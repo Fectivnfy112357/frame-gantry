@@ -1,0 +1,9 @@
+{
+  "declared": {
+    "path": "asset.txt",
+    "bytes": 3,
+    "required": true
+  },
+  "content": "abc",
+  "shaFromContent": true
+}

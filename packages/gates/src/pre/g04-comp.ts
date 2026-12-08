@@ -1,0 +1,127 @@
+import { readFileSync, existsSync } from 'node:fs'
+import { join } from 'node:path'
+import { manifestKey, sha256Hex, GRANULARITIES, MANIFEST_VERSION, major } from '@render-sdk/schema'
+import type { FrameAttribution, RenderPlan } from '@render-sdk/schema'
+import { checkManifestFields, checkNesting } from '@render-sdk/registry'
+import { makeVerdict } from '../index.ts'
+import type { Gate, GateContext } from '../index.ts'
+
+/** 从 plan.components 独立重建归因表（不复用 registry/instance-tree 的中间对象）。 */
+export function recomputeAttribution(plan: RenderPlan): FrameAttribution {
+  const points = new Set<number>([0, plan.durationFrames])
+  for (const c of plan.components) {
+    if (c.startFrame >= 0 && c.startFrame <= plan.durationFrames) points.add(c.startFrame)
+    if (c.endFrame >= 0 && c.endFrame <= plan.durationFrames) points.add(c.endFrame)
+  }
+  const sorted = [...points].sort((a, b) => a - b)
+  const ranges: FrameAttribution['ranges'] = []
+  for (let i = 0; i < sorted.length - 1; i++) {
+    const start = sorted[i] as number
+    const end = sorted[i + 1] as number
+    if (end <= start) continue
+    const active = plan.components
+      .filter((c) => c.startFrame <= start && c.endFrame >= end)
+      .map((c) => ({ id: c.id, version: c.version, depth: depthOf(plan, c.instancePath) }))
+    ranges.push({ start, end, active })
+  }
+  return { kind: 'ranges', ranges }
+}
+
+function depthOf(plan: RenderPlan, instancePath: string): number {
+  let d = 1
+  let p = instancePath
+  while (true) {
+    const parent = plan.components.find((c) => p.startsWith(c.instancePath + '/'))
+    if (!parent) break
+    d++
+    p = parent.instancePath
+  }
+  return d
+}
+
+export const g04: Gate = {
+  id: 'G4', stage: 'A', title: '组件契约',
+  run(ctx: GateContext) {
+    const out = []
+    const plan = ctx.plan
+
+    for (const c of plan.components) {
+      const m = ctx.manifestSet.get(manifestKey(c.id, c.version))
+      if (!m) {
+        out.push(makeVerdict({ gateId: 'G4', ruleId: 'G4/COMP-ID-UNRESOLVED', status: 'block', objectKind: 'component', objectId: c.id + '@' + c.version, field: 'components[].id', current: c.id, limit: 'a manifest.json under components/**', remediation: 'create components/<group>/' + c.id + '/manifest.json or remove the instance', evidence: 'plan.json#/components', stage: 'A', inputTrust: ['B'] }))
+        continue
+      }
+      for (const v of checkManifestFields(m as unknown as Record<string, unknown>)) {
+        out.push(makeVerdict({ gateId: 'G4', ruleId: v.ruleId, status: 'block', objectKind: 'component', objectId: c.id + '@' + c.version, field: 'manifest.' + v.field, current: v.message, limit: '16-field manifest per architecture §5.2', remediation: 'add the missing field ' + v.field + ' to the component manifest', evidence: 'components/' + c.id + '/manifest.json', stage: 'A', inputTrust: ['B'] }))
+      }
+      if (!(GRANULARITIES as ReadonlyArray<string>).includes(m.granularity)) {
+        out.push(makeVerdict({ gateId: 'G4', ruleId: 'G4/COMP-SCHEMA', status: 'block', objectKind: 'component', objectId: c.id + '@' + c.version, field: 'manifest.granularity', current: String(m.granularity), limit: GRANULARITIES.join('|'), remediation: 'set granularity to one of the 8 declared values', evidence: 'manifest.json#/granularity', stage: 'A', inputTrust: ['B'] }))
+      }
+      if (major(m.manifestVersion) !== major(MANIFEST_VERSION)) {
+        out.push(makeVerdict({ gateId: 'G4', ruleId: 'G4/COMP-VERSION', status: 'block', objectKind: 'component', objectId: c.id + '@' + c.version, field: 'manifest.manifestVersion', current: m.manifestVersion, limit: MANIFEST_VERSION + ' (major must match)', remediation: 'bump manifestVersion to ' + MANIFEST_VERSION + ' and migrate the fields', evidence: 'manifest.json#/manifestVersion', stage: 'A', inputTrust: ['B'] }))
+      }
+      // 嵌套合法性
+      if (c.parent) {
+        const parentComp = plan.components.find((x) => x.instancePath === c.parent)
+        const pm = parentComp ? ctx.manifestSet.get(manifestKey(parentComp.id, parentComp.version)) : undefined
+        if (pm) {
+          for (const v of checkNesting(pm, m.granularity)) {
+            out.push(makeVerdict({ gateId: 'G4', ruleId: v.ruleId, status: 'block', objectKind: 'component', objectId: c.id + '@' + c.version, field: v.field, current: m.granularity, limit: (pm.children?.allowedGranularity ?? []).join('|'), remediation: 'declare ' + m.granularity + ' in ' + pm.id + ' children.allowedGranularity or move the instance', evidence: 'plan.json#/components', stage: 'A', inputTrust: ['B'] }))
+          }
+          if (c.startFrame < parentComp!.startFrame || c.endFrame > parentComp!.endFrame) {
+            out.push(makeVerdict({ gateId: 'G4', ruleId: 'G4/COMP-RANGE', status: 'block', objectKind: 'component', objectId: c.id + '@' + c.version, field: 'components[].startFrame', current: c.startFrame + '-' + c.endFrame, limit: parentComp!.startFrame + '-' + parentComp!.endFrame, remediation: 'shrink the child instance range to fit inside its parent', evidence: 'plan.json#/components', stage: 'A', inputTrust: ['B'] }))
+          }
+        }
+        if (m.granularity === 'atom') {
+          out.push(makeVerdict({ gateId: 'G4', ruleId: 'G4/COMP-DEPTH', status: 'block', objectKind: 'component', objectId: c.id + '@' + c.version, field: 'manifest.granularity', current: 'atom at depth>1', limit: 'atom must be a leaf at depth 1..4', remediation: 'reparent the atom instance to the root or change its granularity', evidence: 'plan.json#/components', stage: 'A', inputTrust: ['B'] }))
+        }
+      }
+      const depth = depthOf(plan, c.instancePath)
+      if (depth > 4) {
+        out.push(makeVerdict({ gateId: 'G4', ruleId: 'G4/COMP-DEPTH', status: 'block', objectKind: 'component', objectId: c.id + '@' + c.version, field: 'components[].instancePath', current: 'depth ' + depth, limit: '<= 4', remediation: 'flatten the nesting so depth is at most 4', evidence: 'plan.json#/components', stage: 'A', inputTrust: ['B'] }))
+      }
+      // modality × renderMode：F3
+      if (plan.renderMode === 'no-3d' && m.modality === 'three') {
+        out.push(makeVerdict({ gateId: 'G4', ruleId: 'G4/COMP-MODE', status: 'block', objectKind: 'component', objectId: c.id + '@' + c.version, field: 'manifest.modality', current: 'three', limit: 'dom or pixi when renderMode=no-3d', remediation: 'remove the three component or set renderMode to standard', evidence: 'plan.json#/components', stage: 'A', inputTrust: ['B'], semantic: 'F3' }))
+      }
+      // moduleDigest 必须能从落盘 bundle 重算（B 类复核）
+      if (ctx.artifact) {
+        const entry = ctx.artifact.componentClosure.find((e) => e.id === c.id && e.version === c.version)
+        if (!entry) {
+          out.push(makeVerdict({ gateId: 'G4', ruleId: 'G4/COMP-DIGEST-MISSING', status: 'block', objectKind: 'component', objectId: c.id + '@' + c.version, field: 'artifact.componentClosure', current: 'absent', limit: 'one entry per referenced component', remediation: 'recompile so the component bundle is emitted into out/components', evidence: 'out/components', stage: 'A', inputTrust: ['B'] }))
+        } else {
+          const disk = join(ctx.workDir, entry.bundleFile)
+          if (!existsSync(disk)) {
+            out.push(makeVerdict({ gateId: 'G4', ruleId: 'G4/COMP-DIGEST-MISSING', status: 'block', objectKind: 'component', objectId: c.id + '@' + c.version, field: entry.bundleFile, current: 'missing on disk', limit: 'bundle file present in workDir', remediation: 'recompile so ' + entry.bundleFile + ' is written', evidence: disk, stage: 'A', inputTrust: ['B'] }))
+          } else {
+            const recomputed = sha256Hex(readFileSync(disk))
+            if (recomputed !== entry.moduleDigest) {
+              out.push(makeVerdict({ gateId: 'G4', ruleId: 'G4/COMP-DIGEST-MISMATCH', status: 'block', objectKind: 'component', objectId: c.id + '@' + c.version, field: 'moduleDigest', current: recomputed.slice(0, 12), limit: entry.moduleDigest.slice(0, 12), remediation: 'recompile from source; the on-disk bundle no longer matches the recorded digest', evidence: entry.bundleFile, stage: 'A', inputTrust: ['B'] }))
+            }
+          }
+        }
+      }
+    }
+
+    // 归因完备性（从 plan.components 重算）
+    const attr = recomputeAttribution(plan)
+    const ranges = attr.ranges
+    const first = ranges[0]
+    const last = ranges[ranges.length - 1]
+    if (!first || first.start !== 0 || !last || last.end !== plan.durationFrames) {
+      out.push(makeVerdict({ gateId: 'G4', ruleId: 'G4/COMP-ATTR-RANGE', status: 'block', objectKind: 'project', objectId: plan.compositionId, field: 'plan.frameAttribution', current: (first ? String(first.start) : 'none') + '-' + (last ? String(last.end) : 'none'), limit: '0-' + plan.durationFrames, remediation: 'declare instances covering every frame of the composition', evidence: 'plan.json#/frameAttribution', stage: 'A', inputTrust: ['B'] }))
+    }
+    for (let i = 0; i < ranges.length; i++) {
+      const r = ranges[i] as FrameAttribution['ranges'][number]
+      if (r.active.length === 0) {
+        out.push(makeVerdict({ gateId: 'G4', ruleId: 'G4/COMP-ATTR-GAP', status: 'block', objectKind: 'frame-range', objectId: 'frames ' + r.start + '-' + r.end, field: 'plan.frameAttribution', current: 'no active component', limit: '>= 1 active component per range', remediation: 'declare a component covering frames ' + r.start + '-' + r.end, evidence: 'plan.json#/frameAttribution', stage: 'A', inputTrust: ['B'] }))
+      }
+    }
+    if (ranges.length > 2 * plan.components.length + 1) {
+      out.push(makeVerdict({ gateId: 'G4', ruleId: 'G4/COMP-ATTR-SHAPE', status: 'block', objectKind: 'project', objectId: plan.compositionId, field: 'plan.frameAttribution.ranges', current: String(ranges.length), limit: String(2 * plan.components.length + 1), remediation: 'fix instance ranges; the attribution table has more ranges than 2N+1', evidence: 'plan.json#/frameAttribution', stage: 'A', inputTrust: ['B'] }))
+    }
+
+    if (out.length === 0) out.push(makeVerdict({ gateId: 'G4', ruleId: 'G4/COMP-OK', status: 'pass', objectKind: 'project', objectId: plan.compositionId, current: String(plan.components.length) + ' components valid', limit: 'all component contracts satisfied', stage: 'A', inputTrust: ['B'] }))
+    return out
+  },
+}

@@ -1,0 +1,67 @@
+{
+  "fixture": "fx-no-notimeline",
+  "project": "fixtures/projects/fx-no-notimeline.json",
+  "cases": [
+    {
+      "id": "SIL-03-a",
+      "inject": [
+        "no-notimeline"
+      ],
+      "expect": {
+        "G6": "block"
+      },
+      "expectNoRender": true,
+      "expectExit": 10,
+      "docExpected": {
+        "G6": "block"
+      }
+    },
+    {
+      "id": "SIL-03-b",
+      "inject": [
+        "no-notimeline"
+      ],
+      "dropFlags": [
+        "--strict",
+        "--no-best-effort"
+      ],
+      "forces": [
+        {
+          "gate": "G6",
+          "reason": "SIL-03 path 2 (structural)"
+        },
+        {
+          "gate": "G7",
+          "reason": "SIL-03 path 2 (lint sees no timeline)"
+        },
+        {
+          "gate": "G11",
+          "reason": "SIL-03 path 2 (diagnostic run drops --strict)"
+        }
+      ],
+      "stallGap": 3000,
+      "expect": {
+        "G15": "block"
+      },
+      "maxDurationMs": 60000,
+      "docExpected": {
+        "G15": "block"
+      },
+      "knownGaps": {
+        "note": "--strict 下宿主 400ms 直接失败（missing_timeline_registry），复现必须 dropFlags 掉 --strict/--no-best-effort"
+      }
+    },
+    {
+      "id": "SIL-03-c",
+      "reuse": "SIL-03-b",
+      "assertSingleRender": true,
+      "expect": {
+        "G15": "block"
+      },
+      "docExpected": {
+        "G15": "block",
+        "browserStarts": "1"
+      }
+    }
+  ]
+}

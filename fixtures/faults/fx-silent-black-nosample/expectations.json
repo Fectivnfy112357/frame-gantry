@@ -1,0 +1,22 @@
+{
+  "fixture": "fx-silent-black-nosample",
+  "project": "fixtures/projects/fx-silent-black-nosample.json",
+  "cases": [
+    {
+      "id": "SIL-01-f",
+      "expect": {
+        "G18": "block"
+      },
+      "expectPass": [
+        "G20"
+      ],
+      "docExpected": {
+        "G18": "block",
+        "G20": "pass"
+      },
+      "knownGaps": {
+        "note": "这是文档明确记录的「预期拦不住」格：黑场落在无 sampleRegions 的区域时 G20 看不见，只有 G18 能拦"
+      }
+    }
+  ]
+}

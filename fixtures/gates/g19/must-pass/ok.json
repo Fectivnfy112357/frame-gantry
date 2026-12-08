@@ -1,0 +1,12 @@
+{
+  "durationFrames": 12,
+  "cuts": [
+    {
+      "frame": 6,
+      "kind": "hard"
+    }
+  ],
+  "diffAt": [
+    6
+  ]
+}

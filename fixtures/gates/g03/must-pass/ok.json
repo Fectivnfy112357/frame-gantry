@@ -1,0 +1,10 @@
+{
+  "themeId": "dark-grid",
+  "overrides": {
+    "color.accent": "#00ff00"
+  },
+  "consumes": [
+    "color.surface",
+    "color.accent"
+  ]
+}

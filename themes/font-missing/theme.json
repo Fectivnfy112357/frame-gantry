@@ -1,0 +1,19 @@
+{
+  "id": "font-missing",
+  "primitives": {
+    "gray900": "#0f172a",
+    "gray100": "#e2e8f0",
+    "accent": "#38bdf8"
+  },
+  "semantic": {
+    "color.surface": "{gray900}",
+    "color.text": "{gray100}",
+    "color.accent": "{accent}"
+  },
+  "fonts": [
+    {
+      "family": "Display",
+      "src": "assets/font-display.woff2"
+    }
+  ]
+}
