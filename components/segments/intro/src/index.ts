@@ -4,12 +4,15 @@
 export default {
   mount(el, c) {
     const title = (c && c.slots && c.slots.title) || 'intro'
-    el.innerHTML = '<div class="bg" style="position:absolute;inset:0;background:var(--color-surface)"></div>' +
-      '<div class="t" style="position:absolute;left:16px;top:60px;font-family:var(--type-family-body);color:var(--color-text)">' + title + '</div>' +
+    el.innerHTML =
+      '<div class="bg" style="position:absolute;inset:0;background:var(--color-surface)"></div>' +
+      '<div class="t" style="position:absolute;left:16px;top:60px;font-family:var(--type-family-body);color:var(--color-text)">' +
+      title +
+      '</div>' +
       '<div class="u" style="position:absolute;left:16px;top:120px;height:2px;background:var(--color-accent)"></div>'
   },
   drawAt(ctx) {
     const u = ctx.el.querySelector('.u')
-    if (u) u.style.width = (20 + (ctx.frameIndex % 24) * 8) + 'px'
-  },
+    if (u) u.style.width = 20 + (ctx.frameIndex % 24) * 8 + 'px'
+  }
 }

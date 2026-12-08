@@ -2,8 +2,31 @@ import { stableStringify } from '@render-sdk/schema'
 import type { GateVerdict } from '@render-sdk/schema'
 
 export const RULE_CATEGORIES = [
-  'SCHEMA', 'SLOT', 'THEME', 'COMP', 'ASSET', 'HOST', 'LINT', 'READY', 'REF', 'SCALE', 'ENV',
-  'EXIT', 'FRM', 'STALL', 'INT', 'BLK', 'CUT', 'COL', 'AUD', 'REP', 'ATTR', 'REQ', 'PUB', 'DELIVER', 'GATE',
+  'SCHEMA',
+  'SLOT',
+  'THEME',
+  'COMP',
+  'ASSET',
+  'HOST',
+  'LINT',
+  'READY',
+  'REF',
+  'SCALE',
+  'ENV',
+  'EXIT',
+  'FRM',
+  'STALL',
+  'INT',
+  'BLK',
+  'CUT',
+  'COL',
+  'AUD',
+  'REP',
+  'ATTR',
+  'REQ',
+  'PUB',
+  'DELIVER',
+  'GATE'
 ] as const
 
 export function ruleId(gateId: string, category: string, detail: string): string {
@@ -29,17 +52,15 @@ export function assertRemediation(v: GateVerdict): void {
 export function formatValue(v: string | undefined): string {
   if (v === undefined) return '<missing>'
   const s = v.trim()
-  if (s === '[object Object]') throw new Error('InternalError: current/limit must be stableStringify-ed, got [object Object]')
+  if (s === '[object Object]')
+    throw new Error('InternalError: current/limit must be stableStringify-ed, got [object Object]')
   if (s.length <= 64) return s
   return s.slice(0, 61) + '…(len=' + s.length + ')'
 }
 
 export function formatGateError(v: GateVerdict): string {
   assertRemediation(v)
-  const parts = [
-    '[' + v.ruleId + ']',
-    'object=' + v.objectKind + ':' + v.objectId,
-  ]
+  const parts = ['[' + v.ruleId + ']', 'object=' + v.objectKind + ':' + v.objectId]
   if (v.field) parts.push('field=' + v.field)
   parts.push('current=' + formatValue(v.current))
   parts.push('limit=' + formatValue(v.limit))

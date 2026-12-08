@@ -19,8 +19,8 @@ function fromZod<T>(schema: z.ZodType<T>, input: unknown): ValidationResult<T> {
     errors: parsed.error.issues.map((i) => ({
       instancePath: '/' + i.path.join('/'),
       keyword: i.code,
-      message: i.message,
-    })),
+      message: i.message
+    }))
   }
 }
 
@@ -39,7 +39,7 @@ export function validatePlan(input: unknown): ValidationResult<unknown> {
 /** 对已落盘的 JSON Schema 做校验（CT-SCHEMA-01 用：证明存在机器可校验形态，而不是只有 TS 类型）。 */
 export function validateArtifactFact(
   schemaValidator: (data: unknown) => { valid: boolean; errors: SchemaError[] },
-  data: unknown,
+  data: unknown
 ): { valid: boolean; errors: SchemaError[] } {
   return schemaValidator(data)
 }

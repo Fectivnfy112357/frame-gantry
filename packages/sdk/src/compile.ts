@@ -49,21 +49,29 @@ export async function compile(input: unknown, opts: CompileOptions): Promise<Com
     root: opts.root,
     envDrift: opts.envDrift,
     gates: opts.gates,
-    ...(opts.reproStrategy ? { reproStrategy: opts.reproStrategy } : {}),
+    ...(opts.reproStrategy ? { reproStrategy: opts.reproStrategy } : {})
   })
   const themeRaw = loadTheme(opts.root, np.project.theme.base)
-  const theme = themeRaw ? resolveTheme(themeRaw, np.project.theme.overrides) : { id: np.project.theme.base, tokens: {} }
+  const theme = themeRaw
+    ? resolveTheme(themeRaw, np.project.theme.overrides)
+    : { id: np.project.theme.base, tokens: {} }
   mkdirSync(join(opts.outDir, 'frames'), { recursive: true })
   const side: { bundleInputs: Record<string, string[]>; sourceMaps?: Record<string, string> } = { bundleInputs: {} }
-  const artifact = await compilePlan(resolved.plan, resolved.instances, resolved.manifests, {
-    outDir: opts.outDir,
-    repoRoot: opts.root,
-    componentDirs: resolved.componentDirs,
-    theme,
-    themeId: np.project.theme.base,
-    ...(themeRaw?.fonts ? { themeFonts: themeRaw.fonts } : {}),
-    ...(opts.faults ? { faults: opts.faults } : {}),
-  }, side)
+  const artifact = await compilePlan(
+    resolved.plan,
+    resolved.instances,
+    resolved.manifests,
+    {
+      outDir: opts.outDir,
+      repoRoot: opts.root,
+      componentDirs: resolved.componentDirs,
+      theme,
+      themeId: np.project.theme.base,
+      ...(themeRaw?.fonts ? { themeFonts: themeRaw.fonts } : {}),
+      ...(opts.faults ? { faults: opts.faults } : {})
+    },
+    side
+  )
   // moduleDigest 由落盘 bundle 回填；G4 会独立重算比对
   for (const c of resolved.plan.components) {
     const entry = artifact.componentClosure.find((e) => e.id === c.id && e.version === c.version)
@@ -85,7 +93,7 @@ export async function compile(input: unknown, opts: CompileOptions): Promise<Com
     overrides: { forced: opts.forced ?? [], waivers: opts.waivers ?? [], envDrift: opts.envDrift },
     ...(opts.lintStub ? { lintStub: true } : {}),
     slotsByPath,
-    componentDirs,
+    componentDirs
   }
   const plannedArgv = buildHyperframesArgv({
     compositionFile: artifact.entry,
@@ -95,11 +103,21 @@ export async function compile(input: unknown, opts: CompileOptions): Promise<Com
     compositionHeight: resolved.plan.compositionHeight,
     workers: opts.workers ?? 1,
     envDrift: opts.envDrift,
-    ...(opts.dropFlags && opts.dropFlags.length ? { faultInjection: { dropFlags: opts.dropFlags as never } } : {}),
+    ...(opts.dropFlags && opts.dropFlags.length ? { faultInjection: { dropFlags: opts.dropFlags as never } } : {})
   })
   const verdictsA = await runGates('A', { ...baseCtx, stage: 'A' } as never)
   const verdictsB = await runGates('B', { ...baseCtx, argv: plannedArgv, stage: 'B' } as never)
   void digestOf
   void manifestKey
-  return { project: np.project, resolved, plan: resolved.plan, artifact, verdictsA, verdictsB, argv: plannedArgv, bundleInputs: side.bundleInputs, sourceMaps: side.sourceMaps ?? {} }
+  return {
+    project: np.project,
+    resolved,
+    plan: resolved.plan,
+    artifact,
+    verdictsA,
+    verdictsB,
+    argv: plannedArgv,
+    bundleInputs: side.bundleInputs,
+    sourceMaps: side.sourceMaps ?? {}
+  }
 }

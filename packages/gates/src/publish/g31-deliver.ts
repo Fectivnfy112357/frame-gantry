@@ -24,7 +24,9 @@ function semverLt(a: string, b: string): boolean {
  *  (7) entry==='render' 的产物被 publish 拒绝
  */
 export const g31: Gate = {
-  id: 'G31', stage: 'PUB', title: '交付一致性与留痕',
+  id: 'G31',
+  stage: 'PUB',
+  title: '交付一致性与留痕',
   run(ctx: GateContext) {
     const out = []
     const prior = ctx.priorVerdicts ?? []
@@ -39,38 +41,109 @@ export const g31: Gate = {
     // G31 是检查者本身，不可能出现在 priorVerdicts 里
     const neverRan = declared.filter((id) => id !== 'G31' && !executed.has(id) && !skippedByBlock.has(id))
     if (neverRan.length > 0) {
-      out.push(makeVerdict({
-        gateId: 'G31', ruleId: 'G31/DELIVER-GATE-SKIP', status: 'block', objectKind: 'project', objectId: ctx.plan.compositionId,
-        field: 'fingerprint.gatesExecuted', current: neverRan.join(','), limit: 'must include every gate in plan.gates (' + declared.length + ' declared)',
-        remediation: 'run the missing gates, or record them in plan.gates as skippedByBlock when an earlier stage blocked',
-        evidence: 'plan.json#/gates', stage: 'PUB', inputTrust: ['B'],
-      }))
+      out.push(
+        makeVerdict({
+          gateId: 'G31',
+          ruleId: 'G31/DELIVER-GATE-SKIP',
+          status: 'block',
+          objectKind: 'project',
+          objectId: ctx.plan.compositionId,
+          field: 'fingerprint.gatesExecuted',
+          current: neverRan.join(','),
+          limit: 'must include every gate in plan.gates (' + declared.length + ' declared)',
+          remediation:
+            'run the missing gates, or record them in plan.gates as skippedByBlock when an earlier stage blocked',
+          evidence: 'plan.json#/gates',
+          stage: 'PUB',
+          inputTrust: ['B']
+        })
+      )
     } else if (skippedByBlock.size > 0) {
-      out.push(makeVerdict({
-        gateId: 'G31', ruleId: 'G31/DELIVER-GATES-SKIPPED-BY-BLOCK', status: 'pass', objectKind: 'project', objectId: ctx.plan.compositionId,
-        field: 'fingerprint.skippedByBlock', current: [...skippedByBlock].join(','), limit: 'recorded, not reported as a skipped gate',
-        evidence: 'run-manifest.json#/stages', stage: 'PUB', inputTrust: ['B'],
-      }))
+      out.push(
+        makeVerdict({
+          gateId: 'G31',
+          ruleId: 'G31/DELIVER-GATES-SKIPPED-BY-BLOCK',
+          status: 'pass',
+          objectKind: 'project',
+          objectId: ctx.plan.compositionId,
+          field: 'fingerprint.skippedByBlock',
+          current: [...skippedByBlock].join(','),
+          limit: 'recorded, not reported as a skipped gate',
+          evidence: 'run-manifest.json#/stages',
+          stage: 'PUB',
+          inputTrust: ['B']
+        })
+      )
     }
 
     // (2) force 留痕
     for (const f of forced) {
       if (!f.reason || !f.operator) {
-        out.push(makeVerdict({ gateId: 'G31', ruleId: 'G31/DELIVER-FORCE-NO-REASON', status: 'block', objectKind: 'gate', objectId: f.gateId, field: 'forcedGates[]', current: 'missing reason or operator', limit: 'reason + operator required', remediation: 'record who forced ' + f.gateId + ' and why before delivering', evidence: 'run-manifest.json#/forcedGates', stage: 'PUB', inputTrust: ['B'] }))
+        out.push(
+          makeVerdict({
+            gateId: 'G31',
+            ruleId: 'G31/DELIVER-FORCE-NO-REASON',
+            status: 'block',
+            objectKind: 'gate',
+            objectId: f.gateId,
+            field: 'forcedGates[]',
+            current: 'missing reason or operator',
+            limit: 'reason + operator required',
+            remediation: 'record who forced ' + f.gateId + ' and why before delivering',
+            evidence: 'run-manifest.json#/forcedGates',
+            stage: 'PUB',
+            inputTrust: ['B']
+          })
+        )
       }
     }
 
     // (3) forced / envDrift 不得 qualified
     const claimed = ctx.fingerprint?.status
     if (claimed === 'qualified' && (forced.length > 0 || envDrift)) {
-      out.push(makeVerdict({ gateId: 'G31', ruleId: 'G31/DELIVER-CLAIMED-QUALIFIED', status: 'block', objectKind: 'project', objectId: ctx.plan.compositionId, field: 'fingerprint.status', current: 'qualified with ' + (forced.length ? 'forcedGates' : 'envDrift'), limit: 'unverified when any gate was forced or env drifted', remediation: 'set fingerprint.status to unverified and re-deliver', evidence: 'fingerprint.json#/status', stage: 'PUB', inputTrust: ['B'], semantic: 'F2' }))
+      out.push(
+        makeVerdict({
+          gateId: 'G31',
+          ruleId: 'G31/DELIVER-CLAIMED-QUALIFIED',
+          status: 'block',
+          objectKind: 'project',
+          objectId: ctx.plan.compositionId,
+          field: 'fingerprint.status',
+          current: 'qualified with ' + (forced.length ? 'forcedGates' : 'envDrift'),
+          limit: 'unverified when any gate was forced or env drifted',
+          remediation: 'set fingerprint.status to unverified and re-deliver',
+          evidence: 'fingerprint.json#/status',
+          stage: 'PUB',
+          inputTrust: ['B'],
+          semantic: 'F2'
+        })
+      )
     }
 
     // (4) waiver 三要素 + 未过期
     for (const w of ctx.overrides.waivers) {
       const missing = (['subject', 'approver', 'expiresAtVersion'] as const).filter((k) => !String(w[k] ?? '').trim())
       if (missing.length || w.subject === w.approver || semverLt(w.expiresAtVersion, ctx.plan.sdkVersion)) {
-        out.push(makeVerdict({ gateId: 'G31', ruleId: 'G31/DELIVER-WAIVER-INVALID', status: 'block', objectKind: 'project', objectId: ctx.plan.compositionId, field: 'waivers[]', current: missing.length ? 'missing ' + missing.join(',') : (w.subject === w.approver ? 'subject equals approver' : 'expired at ' + w.expiresAtVersion), limit: 'subject + approver (different) + expiresAtVersion >= ' + ctx.plan.sdkVersion, remediation: 'renew the waiver with a distinct approver or remove the wavier and fix the finding', evidence: 'fingerprint.json#/waivers', stage: 'PUB', inputTrust: ['B'] }))
+        out.push(
+          makeVerdict({
+            gateId: 'G31',
+            ruleId: 'G31/DELIVER-WAIVER-INVALID',
+            status: 'block',
+            objectKind: 'project',
+            objectId: ctx.plan.compositionId,
+            field: 'waivers[]',
+            current: missing.length
+              ? 'missing ' + missing.join(',')
+              : w.subject === w.approver
+                ? 'subject equals approver'
+                : 'expired at ' + w.expiresAtVersion,
+            limit: 'subject + approver (different) + expiresAtVersion >= ' + ctx.plan.sdkVersion,
+            remediation: 'renew the waiver with a distinct approver or remove the wavier and fix the finding',
+            evidence: 'fingerprint.json#/waivers',
+            stage: 'PUB',
+            inputTrust: ['B']
+          })
+        )
       }
     }
 
@@ -79,23 +152,99 @@ export const g31: Gate = {
     if (nonPass.length > 0) {
       const statuses = [...new Set(nonPass.map((v) => v.status))].join(',')
       if (forcedG31?.reason) {
-        out.push(makeVerdict({ gateId: 'G31', ruleId: 'G31/DELIVER-FORCED-UNVERIFIED', status: 'pass', objectKind: 'project', objectId: ctx.plan.compositionId, field: 'fingerprint.status', current: 'unverified (forced: ' + forcedG31.reason + ')', limit: 'qualified requires no non-pass verdict', evidence: 'fingerprint.json#/forcedGates', stage: 'PUB', inputTrust: ['S', 'B'] }))
+        out.push(
+          makeVerdict({
+            gateId: 'G31',
+            ruleId: 'G31/DELIVER-FORCED-UNVERIFIED',
+            status: 'pass',
+            objectKind: 'project',
+            objectId: ctx.plan.compositionId,
+            field: 'fingerprint.status',
+            current: 'unverified (forced: ' + forcedG31.reason + ')',
+            limit: 'qualified requires no non-pass verdict',
+            evidence: 'fingerprint.json#/forcedGates',
+            stage: 'PUB',
+            inputTrust: ['S', 'B']
+          })
+        )
       } else {
-        out.push(makeVerdict({ gateId: 'G31', ruleId: 'G31/DELIVER-NEEDS-EVIDENCE', status: 'block', objectKind: 'project', objectId: ctx.plan.compositionId, field: 'fingerprint.status', current: nonPass.length + ' non-pass verdicts (' + statuses + ')', limit: 'qualified requires zero non-pass verdicts', remediation: 'clear the listed gates, or record --force G31 --reason <why> and accept status=unverified', evidence: 'run-manifest.json#/verdicts', stage: 'PUB', inputTrust: ['S', 'B'], semantic: 'F2' }))
+        out.push(
+          makeVerdict({
+            gateId: 'G31',
+            ruleId: 'G31/DELIVER-NEEDS-EVIDENCE',
+            status: 'block',
+            objectKind: 'project',
+            objectId: ctx.plan.compositionId,
+            field: 'fingerprint.status',
+            current: nonPass.length + ' non-pass verdicts (' + statuses + ')',
+            limit: 'qualified requires zero non-pass verdicts',
+            remediation: 'clear the listed gates, or record --force G31 --reason <why> and accept status=unverified',
+            evidence: 'run-manifest.json#/verdicts',
+            stage: 'PUB',
+            inputTrust: ['S', 'B'],
+            semantic: 'F2'
+          })
+        )
       }
     }
 
     // (6) 故障注入一律拒绝
     if (ctx.faultInjection) {
-      out.push(makeVerdict({ gateId: 'G31', ruleId: 'G31/DELIVER-FAULT-INJECTION', status: 'block', objectKind: 'project', objectId: ctx.plan.compositionId, field: 'fingerprint.faultInjectionFlags', current: (ctx.faultInjection.dropFlags ?? []).join(','), limit: 'no dropped REQUIRED_FLAGS in a delivered run', remediation: 're-render without fault injection; diagnostic runs are never deliverable', evidence: 'run-manifest.json#/envNotes', stage: 'PUB', inputTrust: ['B'], semantic: 'F1' }))
+      out.push(
+        makeVerdict({
+          gateId: 'G31',
+          ruleId: 'G31/DELIVER-FAULT-INJECTION',
+          status: 'block',
+          objectKind: 'project',
+          objectId: ctx.plan.compositionId,
+          field: 'fingerprint.faultInjectionFlags',
+          current: (ctx.faultInjection.dropFlags ?? []).join(','),
+          limit: 'no dropped REQUIRED_FLAGS in a delivered run',
+          remediation: 're-render without fault injection; diagnostic runs are never deliverable',
+          evidence: 'run-manifest.json#/envNotes',
+          stage: 'PUB',
+          inputTrust: ['B'],
+          semantic: 'F1'
+        })
+      )
     }
 
     // (7) render 入口的产物不得交付（§8 A11）
     if (ctx.entry === 'render' || ctx.fingerprint?.entry === 'render') {
-      out.push(makeVerdict({ gateId: 'G31', ruleId: 'G31/DELIVER-ENTRY-RENDER', status: 'block', objectKind: 'project', objectId: ctx.plan.compositionId, field: 'fingerprint.entry', current: 'render', limit: 'full (A/B/C/M/P/PUB all executed)', remediation: 're-run with the full entry so P and PUB stages execute before delivering', evidence: 'fingerprint.json#/entry', stage: 'PUB', inputTrust: ['B'] }))
+      out.push(
+        makeVerdict({
+          gateId: 'G31',
+          ruleId: 'G31/DELIVER-ENTRY-RENDER',
+          status: 'block',
+          objectKind: 'project',
+          objectId: ctx.plan.compositionId,
+          field: 'fingerprint.entry',
+          current: 'render',
+          limit: 'full (A/B/C/M/P/PUB all executed)',
+          remediation: 're-run with the full entry so P and PUB stages execute before delivering',
+          evidence: 'fingerprint.json#/entry',
+          stage: 'PUB',
+          inputTrust: ['B']
+        })
+      )
     }
 
-    if (out.length === 0) out.push(makeVerdict({ gateId: 'G31', ruleId: 'G31/DELIVER-OK', status: 'pass', objectKind: 'project', objectId: ctx.plan.compositionId, field: 'fingerprint', current: 'no non-pass verdicts, no skipped gates, no invalid waivers', limit: 'traceable delivery', evidence: 'run-manifest.json', stage: 'PUB', inputTrust: ['S', 'B'] }))
+    if (out.length === 0)
+      out.push(
+        makeVerdict({
+          gateId: 'G31',
+          ruleId: 'G31/DELIVER-OK',
+          status: 'pass',
+          objectKind: 'project',
+          objectId: ctx.plan.compositionId,
+          field: 'fingerprint',
+          current: 'no non-pass verdicts, no skipped gates, no invalid waivers',
+          limit: 'traceable delivery',
+          evidence: 'run-manifest.json',
+          stage: 'PUB',
+          inputTrust: ['S', 'B']
+        })
+      )
     return out
-  },
+  }
 }

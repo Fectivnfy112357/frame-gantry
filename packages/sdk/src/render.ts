@@ -29,7 +29,11 @@ export interface RenderStageOutput {
   argvUsed: string[]
 }
 
-export async function renderArtifact(artifact: BuildArtifact, plan: RenderPlan, opts: RenderOptions): Promise<RenderStageOutput> {
+export async function renderArtifact(
+  artifact: BuildArtifact,
+  plan: RenderPlan,
+  opts: RenderOptions
+): Promise<RenderStageOutput> {
   const framesDir = opts.framesDir ?? join(opts.outDir, 'frames')
   mkdirSync(framesDir, { recursive: true })
   const first = await renderFrames(artifact, plan, {
@@ -45,11 +49,12 @@ export async function renderArtifact(artifact: BuildArtifact, plan: RenderPlan, 
     ...(opts.stallGapMs !== undefined ? { stallGapMs: opts.stallGapMs } : {}),
     ...(opts.totalTimeoutMs !== undefined ? { totalTimeoutMs: opts.totalTimeoutMs } : {}),
     ...(opts.faultInjection ? { faultInjection: opts.faultInjection } : {}),
-    ...(opts.faults ? { faults: opts.faults } : {}),
+    ...(opts.faults ? { faults: opts.faults } : {})
   })
 
   // 第一次渲染被 watchdog kill 或没出帧时，自比对没有比较对象：不再起第二个 browser
-  const wantSelfCompare = (opts.selfCompare ?? (plan.reproStrategy === 'self-compare')) && first.killed === null && first.frames.count > 0
+  const wantSelfCompare =
+    (opts.selfCompare ?? plan.reproStrategy === 'self-compare') && first.killed === null && first.frames.count > 0
   if (!wantSelfCompare) return { first, argvUsed: [] }
 
   // D8〔建议默认〕：self-compare = 第二次渲染（新 browser 实例），比较文件字节
@@ -66,7 +71,7 @@ export async function renderArtifact(artifact: BuildArtifact, plan: RenderPlan, 
     framesDir: secondDir,
     logPath: join(opts.outDir, 'run-b', 'hyperframes.log'),
     ...(opts.stallGapMs !== undefined ? { stallGapMs: opts.stallGapMs } : {}),
-    ...(opts.totalTimeoutMs !== undefined ? { totalTimeoutMs: opts.totalTimeoutMs } : {}),
+    ...(opts.totalTimeoutMs !== undefined ? { totalTimeoutMs: opts.totalTimeoutMs } : {})
   })
   const second = scanFrames(secondDir)
   return { first, second: secondRun, secondHashes: second.frameFileSha256 ?? [], argvUsed: [] }

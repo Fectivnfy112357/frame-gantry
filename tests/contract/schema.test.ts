@@ -9,14 +9,33 @@ const root = new URL('../../', import.meta.url).pathname
 const schemaDir = join(root, 'packages/schema/src/json-schema')
 
 const sampleManifest = {
-  manifestVersion: '1.0.0', id: 'shot.open', version: '1.0.0', granularity: 'shot', modality: 'dom',
+  manifestVersion: '1.0.0',
+  id: 'shot.open',
+  version: '1.0.0',
+  granularity: 'shot',
+  modality: 'dom',
   inputs: [{ name: 'label', type: 'text', required: false, maxLength: 24 }],
-  children: null, themeTokens: { consumes: ['color.surface'], optional: [] }, assets: [],
+  children: null,
+  themeTokens: { consumes: ['color.surface'], optional: [] },
+  assets: [],
   license: { source: 'self', license: 'MIT', redistributable: true },
-  timing: { durationFrames: 24, cutPointsDeclared: [] }, randomness: { usesSeed: false },
-  acceptance: { colorDeviation: { sampleRegions: [{ id: 'r', frames: 'all', rect: { x: 0, y: 0, width: 8, height: 8 }, expect: { kind: 'solid', token: 'color.surface' } }] } },
+  timing: { durationFrames: 24, cutPointsDeclared: [] },
+  randomness: { usesSeed: false },
+  acceptance: {
+    colorDeviation: {
+      sampleRegions: [
+        {
+          id: 'r',
+          frames: 'all',
+          rect: { x: 0, y: 0, width: 8, height: 8 },
+          expect: { kind: 'solid', token: 'color.surface' }
+        }
+      ]
+    }
+  },
   capabilities: { requiresWebGL: false, requiresThree: false, requiresPixi: false, perFrameRender: false },
-  drawContract: { perFrameRender: true, awaitReady: true, deterministic: true }, failureHints: {},
+  drawContract: { perFrameRender: true, awaitReady: true, deterministic: true },
+  failureHints: {}
 }
 
 test('CT-SCHEMA-01 手写 sample 能过落盘 JSON Schema；改一个枚举值必须失败', () => {
@@ -48,7 +67,9 @@ test('CT-SCHEMA-09 包前缀只在 naming.ts 出现一次；package.json name �
     }
   }
   walk(join(root, 'packages'))
-  const hits = files.filter((f) => !f.endsWith('naming.ts') && readFileSync(f, 'utf8').includes("'" + PACKAGE_SCOPE + "'"))
+  const hits = files.filter(
+    (f) => !f.endsWith('naming.ts') && readFileSync(f, 'utf8').includes("'" + PACKAGE_SCOPE + "'")
+  )
   assert.deepEqual(hits, [], '除 naming.ts 外不得出现包前缀字面量')
 
   for (const dir of readdirSync(join(root, 'packages'))) {

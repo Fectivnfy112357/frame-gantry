@@ -3,15 +3,55 @@ import assert from 'node:assert/strict'
 import { g27 } from '../../../packages/gates/src/publish/g27-deps.ts'
 import { DEFAULT_THRESHOLDS } from '../../../packages/schema/src/index.ts'
 
-const plan = (over: any = {}) => ({ planVersion: '0.2.0', sdkVersion: '0.1.0', fps: 24, compositionId: 'x', compositionWidth: 320, compositionHeight: 240, outputWidth: 320, outputHeight: 240, reproStrategy: 'self-compare', durationFrames: 24, seed: 7, components: [], cuts: [], expectedBlack: [], frameAttribution: { kind: 'ranges', ranges: [] }, thresholds: DEFAULT_THRESHOLDS, assets: [], envRequirement: { requiresWebGL: false, requiresThree: false, requiresPixi: false, browserPathVar: 'none' }, renderMode: 'standard', gates: ['G27'], encodeSpec: {}, envDrift: false, roundingLog: [], ...over })
-const report = (over: any = {}) => ({ status: 'pass', sequentialRerender: { status: 'pass' }, seek: { status: 'pass' }, spec: { status: 'pass' }, validator: { status: 'pass' }, ...over })
-const run = (over: any = {}, planOver: any = {}) => g27.run({
-  stage: 'PUB', plan: plan(planOver), project: { id: 'x' }, manifestSet: new Map(),
-  root: process.cwd(), workDir: process.cwd(), overrides: { forced: [], waivers: [], envDrift: false },
-  ...over,
-}) as Array<{ ruleId: string; status: string; current?: string }>
+const plan = (over: any = {}) => ({
+  planVersion: '0.2.0',
+  sdkVersion: '0.1.0',
+  fps: 24,
+  compositionId: 'x',
+  compositionWidth: 320,
+  compositionHeight: 240,
+  outputWidth: 320,
+  outputHeight: 240,
+  reproStrategy: 'self-compare',
+  durationFrames: 24,
+  seed: 7,
+  components: [],
+  cuts: [],
+  expectedBlack: [],
+  frameAttribution: { kind: 'ranges', ranges: [] },
+  thresholds: DEFAULT_THRESHOLDS,
+  assets: [],
+  envRequirement: { requiresWebGL: false, requiresThree: false, requiresPixi: false, browserPathVar: 'none' },
+  renderMode: 'standard',
+  gates: ['G27'],
+  encodeSpec: {},
+  envDrift: false,
+  roundingLog: [],
+  ...over
+})
+const report = (over: any = {}) => ({
+  status: 'pass',
+  sequentialRerender: { status: 'pass' },
+  seek: { status: 'pass' },
+  spec: { status: 'pass' },
+  validator: { status: 'pass' },
+  ...over
+})
+const run = (over: any = {}, planOver: any = {}) =>
+  g27.run({
+    stage: 'PUB',
+    plan: plan(planOver),
+    project: { id: 'x' },
+    manifestSet: new Map(),
+    root: process.cwd(),
+    workDir: process.cwd(),
+    overrides: { forced: [], waivers: [], envDrift: false },
+    ...over
+  }) as Array<{ ruleId: string; status: string; current?: string }>
 const has = (vs: any[], rule: string, status: string) => vs.some((v) => v.ruleId === rule && v.status === status)
-const withBaseline = (diffFiles: string[], r?: any) => ({ publish: { baseline: { available: true, tag: 'baseline/0.1', diffFiles }, ...(r ? { regressionReport: r } : {}) } })
+const withBaseline = (diffFiles: string[], r?: any) => ({
+  publish: { baseline: { available: true, tag: 'baseline/0.1', diffFiles }, ...(r ? { regressionReport: r } : {}) }
+})
 
 test('GN-G27-00 没有版本基线 → needs-evidence（不得当成免检）', () => {
   const vs = run({ publish: { baseline: { available: false } } })
@@ -29,12 +69,15 @@ test('GT-G27-01 有 diff 无报告 → block', () => {
 })
 
 test('GT-G27-02 报告缺 seek 项 → block', () => {
-  const bad = report(); delete (bad as any).seek
+  const bad = report()
+  delete (bad as any).seek
   assert.ok(has(run(withBaseline(['package-lock.json'], bad)), 'G27/PUB-REPORT-INCOMPLETE', 'block'))
 })
 
 test('GT-G27-02b 报告 status=fail → block', () => {
-  assert.ok(has(run(withBaseline(['package-lock.json'], report({ status: 'fail' }))), 'G27/PUB-REGRESSION-FAILED', 'block'))
+  assert.ok(
+    has(run(withBaseline(['package-lock.json'], report({ status: 'fail' }))), 'G27/PUB-REGRESSION-FAILED', 'block')
+  )
 })
 
 test('GT-G27-03 新依赖缺许可字符串 → block', () => {
@@ -43,7 +86,9 @@ test('GT-G27-03 新依赖缺许可字符串 → block', () => {
 })
 
 test('GT-G27-04 项目含 three 组件但报告没有 3d 链路 → block', () => {
-  const vs = run(withBaseline(['package-lock.json'], report({ hostChains: ['pixi'] })), { envRequirement: { requiresWebGL: true, requiresThree: true, requiresPixi: false, browserPathVar: 'none' } })
+  const vs = run(withBaseline(['package-lock.json'], report({ hostChains: ['pixi'] })), {
+    envRequirement: { requiresWebGL: true, requiresThree: true, requiresPixi: false, browserPathVar: 'none' }
+  })
   assert.ok(has(vs, 'G27/PUB-HOST-CHAIN-3D', 'block'), JSON.stringify(vs))
 })
 

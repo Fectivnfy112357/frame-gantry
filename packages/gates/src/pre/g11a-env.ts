@@ -24,27 +24,98 @@ function installedHostVersion(root: string): string | null {
  * 任何一条都取不到证据时，报 needs-evidence，绝不落 pass。
  */
 export const g11a: Gate = {
-  id: 'G11', stage: 'B', title: '环境（a 锁定版本与模式）',
+  id: 'G11',
+  stage: 'B',
+  title: '环境（a 锁定版本与模式）',
   run(ctx: GateContext) {
     const out = []
 
     // (1) 出片浏览器版本
-    const capturePath = findCaptureBrowser(process.env as Record<string, string | undefined>, process.env.HOME ?? '/root')
+    const capturePath = findCaptureBrowser(
+      process.env as Record<string, string | undefined>,
+      process.env.HOME ?? '/root'
+    )
     if (!capturePath) {
-      out.push(makeVerdict({ gateId: 'G11', ruleId: 'G11/ENV-CAPTURE-BROWSER-MISSING', status: 'needs-evidence', objectKind: 'env', objectId: 'chrome', field: 'captureBrowser', current: 'not found on disk', limit: 'a chrome-headless-shell matching ' + CAPTURE_BROWSER.version, remediation: 'let hyperframes provision its capture browser (HYPERFRAMES_BROWSER_PATH unset) or point it at the locked build', evidence: CAPTURE_BROWSER.glob, stage: 'B', inputTrust: ['B'], semantic: 'F2' }))
+      out.push(
+        makeVerdict({
+          gateId: 'G11',
+          ruleId: 'G11/ENV-CAPTURE-BROWSER-MISSING',
+          status: 'needs-evidence',
+          objectKind: 'env',
+          objectId: 'chrome',
+          field: 'captureBrowser',
+          current: 'not found on disk',
+          limit: 'a chrome-headless-shell matching ' + CAPTURE_BROWSER.version,
+          remediation:
+            'let hyperframes provision its capture browser (HYPERFRAMES_BROWSER_PATH unset) or point it at the locked build',
+          evidence: CAPTURE_BROWSER.glob,
+          stage: 'B',
+          inputTrust: ['B'],
+          semantic: 'F2'
+        })
+      )
     } else {
       const actual = detectChromeVersion(capturePath)
       if (actual !== CAPTURE_BROWSER.version) {
-        out.push(makeVerdict({ gateId: 'G11', ruleId: 'G11/ENV-CHROME-VERSION', status: 'block', objectKind: 'env', objectId: 'chrome@' + CAPTURE_BROWSER.version, field: 'captureBrowser.version', current: actual, limit: CAPTURE_BROWSER.version, remediation: 'install the locked capture browser build or run the G28 candidate flow before changing CAPTURE_BROWSER', evidence: capturePath, measuredBy: 'chrome-headless-shell@' + actual, stage: 'B', inputTrust: ['B'] }))
+        out.push(
+          makeVerdict({
+            gateId: 'G11',
+            ruleId: 'G11/ENV-CHROME-VERSION',
+            status: 'block',
+            objectKind: 'env',
+            objectId: 'chrome@' + CAPTURE_BROWSER.version,
+            field: 'captureBrowser.version',
+            current: actual,
+            limit: CAPTURE_BROWSER.version,
+            remediation:
+              'install the locked capture browser build or run the G28 candidate flow before changing CAPTURE_BROWSER',
+            evidence: capturePath,
+            measuredBy: 'chrome-headless-shell@' + actual,
+            stage: 'B',
+            inputTrust: ['B']
+          })
+        )
       }
     }
 
     // (2) 宿主包实测版本
     const host = installedHostVersion(ctx.root)
     if (!host) {
-      out.push(makeVerdict({ gateId: 'G11', ruleId: 'G11/ENV-HOST-UNREADABLE', status: 'needs-evidence', objectKind: 'env', objectId: 'hyperframes', field: 'node_modules/hyperframes/package.json', current: 'unreadable', limit: LOCKED_VERSIONS.hyperframes, remediation: 'install hyperframes@' + LOCKED_VERSIONS.hyperframes + ' as a devDependency', evidence: 'node_modules/hyperframes', stage: 'B', inputTrust: ['B'], semantic: 'F2' }))
+      out.push(
+        makeVerdict({
+          gateId: 'G11',
+          ruleId: 'G11/ENV-HOST-UNREADABLE',
+          status: 'needs-evidence',
+          objectKind: 'env',
+          objectId: 'hyperframes',
+          field: 'node_modules/hyperframes/package.json',
+          current: 'unreadable',
+          limit: LOCKED_VERSIONS.hyperframes,
+          remediation: 'install hyperframes@' + LOCKED_VERSIONS.hyperframes + ' as a devDependency',
+          evidence: 'node_modules/hyperframes',
+          stage: 'B',
+          inputTrust: ['B'],
+          semantic: 'F2'
+        })
+      )
     } else if (host !== LOCKED_VERSIONS.hyperframes) {
-      out.push(makeVerdict({ gateId: 'G11', ruleId: 'G11/ENV-HOST-VERSION', status: 'block', objectKind: 'env', objectId: 'hyperframes@' + host, field: 'hostFramesVersion', current: host, limit: LOCKED_VERSIONS.hyperframes, remediation: 'pin hyperframes to ' + LOCKED_VERSIONS.hyperframes + ' in package.json and reinstall', evidence: 'package-lock.json', measuredBy: 'hyperframes@' + host, stage: 'B', inputTrust: ['B'] }))
+      out.push(
+        makeVerdict({
+          gateId: 'G11',
+          ruleId: 'G11/ENV-HOST-VERSION',
+          status: 'block',
+          objectKind: 'env',
+          objectId: 'hyperframes@' + host,
+          field: 'hostFramesVersion',
+          current: host,
+          limit: LOCKED_VERSIONS.hyperframes,
+          remediation: 'pin hyperframes to ' + LOCKED_VERSIONS.hyperframes + ' in package.json and reinstall',
+          evidence: 'package-lock.json',
+          measuredBy: 'hyperframes@' + host,
+          stage: 'B',
+          inputTrust: ['B']
+        })
+      )
     }
 
     // (3) 多 worker 必须显式接受漂移
@@ -52,17 +123,63 @@ export const g11a: Gate = {
     const workersArg = argv.find((a) => a.startsWith('--workers='))
     const workers = workersArg ? Number(workersArg.split('=')[1]) : 1
     if (workers > 1 && !ctx.overrides.envDrift) {
-      out.push(makeVerdict({ gateId: 'G11', ruleId: 'G11/ENV-WORKERS-DRIFT', status: 'block', objectKind: 'env', objectId: 'argv', field: 'argv', current: '--workers=' + workers, limit: '1 unless --allow-env-drift', remediation: 'set --workers 1 or add --allow-env-drift (output becomes C3/unverified)', evidence: 'runtime/src/argv.ts', stage: 'B', inputTrust: ['B'], semantic: 'F3' }))
+      out.push(
+        makeVerdict({
+          gateId: 'G11',
+          ruleId: 'G11/ENV-WORKERS-DRIFT',
+          status: 'block',
+          objectKind: 'env',
+          objectId: 'argv',
+          field: 'argv',
+          current: '--workers=' + workers,
+          limit: '1 unless --allow-env-drift',
+          remediation: 'set --workers 1 or add --allow-env-drift (output becomes C3/unverified)',
+          evidence: 'runtime/src/argv.ts',
+          stage: 'B',
+          inputTrust: ['B'],
+          semantic: 'F3'
+        })
+      )
     }
 
     // (4) 模式与模态一致性
     if (ctx.plan.renderMode === 'no-3d' && ctx.plan.components.some((c) => c.modality === 'three')) {
-      out.push(makeVerdict({ gateId: 'G11', ruleId: 'G11/ENV-MODE-CONFLICT', status: 'block', objectKind: 'project', objectId: ctx.plan.compositionId, field: 'renderMode', current: 'no-3d with three components', limit: 'standard for three components', remediation: 'set renderMode to standard or remove the three component', evidence: 'plan.json#/renderMode', stage: 'B', inputTrust: ['B'], semantic: 'F3' }))
+      out.push(
+        makeVerdict({
+          gateId: 'G11',
+          ruleId: 'G11/ENV-MODE-CONFLICT',
+          status: 'block',
+          objectKind: 'project',
+          objectId: ctx.plan.compositionId,
+          field: 'renderMode',
+          current: 'no-3d with three components',
+          limit: 'standard for three components',
+          remediation: 'set renderMode to standard or remove the three component',
+          evidence: 'plan.json#/renderMode',
+          stage: 'B',
+          inputTrust: ['B'],
+          semantic: 'F3'
+        })
+      )
     }
 
     if (out.length === 0) {
-      out.push(makeVerdict({ gateId: 'G11', ruleId: 'G11/ENV-LOCK-OK', status: 'pass', objectKind: 'env', objectId: 'chrome@' + CAPTURE_BROWSER.version, field: 'captureBrowser.version', current: 'capture browser ' + CAPTURE_BROWSER.version + ', host ' + String(host), limit: 'both locked', measuredBy: 'chrome-headless-shell@' + CAPTURE_BROWSER.version, stage: 'B', inputTrust: ['B'] }))
+      out.push(
+        makeVerdict({
+          gateId: 'G11',
+          ruleId: 'G11/ENV-LOCK-OK',
+          status: 'pass',
+          objectKind: 'env',
+          objectId: 'chrome@' + CAPTURE_BROWSER.version,
+          field: 'captureBrowser.version',
+          current: 'capture browser ' + CAPTURE_BROWSER.version + ', host ' + String(host),
+          limit: 'both locked',
+          measuredBy: 'chrome-headless-shell@' + CAPTURE_BROWSER.version,
+          stage: 'B',
+          inputTrust: ['B']
+        })
+      )
     }
     return out
-  },
+  }
 }

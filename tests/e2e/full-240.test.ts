@@ -14,13 +14,33 @@ const outDir = 'out/e2e/sample-240'
  */
 test('E2E-01 240 帧样片：G14 帧数/尺寸 pass（复现比对默认关闭，只渲一次）', () => {
   rmSync(join(root, outDir), { recursive: true, force: true })
-  const res = spawnSync(process.execPath, ['--experimental-strip-types', 'packages/cli/src/index.ts', 'full', '--project', 'fixtures/projects/sample-240.json', '--out', outDir, '--json'], {
-    cwd: root, encoding: 'utf8', timeout: 600000, env: { ...process.env, NODE_ENV: 'test' },
-  })
-  const line = (res.stdout || '').trim().split('\n').find((l) => l.startsWith('{'))
+  const res = spawnSync(
+    process.execPath,
+    [
+      '--experimental-strip-types',
+      'packages/cli/src/index.ts',
+      'full',
+      '--project',
+      'fixtures/projects/sample-240.json',
+      '--out',
+      outDir,
+      '--json'
+    ],
+    {
+      cwd: root,
+      encoding: 'utf8',
+      timeout: 600000,
+      env: { ...process.env, NODE_ENV: 'test' }
+    }
+  )
+  const line = (res.stdout || '')
+    .trim()
+    .split('\n')
+    .find((l) => l.startsWith('{'))
   assert.ok(line, res.stdout + res.stderr)
   const payload = JSON.parse(line)
-  const byGate = (g: string) => payload.verdicts.filter((v: { gateId: string }) => v.gateId === g).map((v: { status: string }) => v.status)
+  const byGate = (g: string) =>
+    payload.verdicts.filter((v: { gateId: string }) => v.gateId === g).map((v: { status: string }) => v.status)
   assert.equal(payload.frames, 240, '必须真的出 240 帧')
   assert.ok(byGate('G14').includes('pass'), JSON.stringify(byGate('G14')))
   assert.equal(byGate('G22').length, 0, 'G22 已退出交付链路，不应产生裁决')

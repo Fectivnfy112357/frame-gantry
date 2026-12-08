@@ -1,6 +1,5 @@
 export type LintThemeRuleId =
-  | 'LINT-THEME-001' | 'LINT-THEME-002' | 'LINT-THEME-003'
-  | 'LINT-THEME-004' | 'LINT-THEME-005' | 'LINT-THEME-006'
+  'LINT-THEME-001' | 'LINT-THEME-002' | 'LINT-THEME-003' | 'LINT-THEME-004' | 'LINT-THEME-005' | 'LINT-THEME-006'
 
 export interface LintThemeFinding {
   ruleId: LintThemeRuleId

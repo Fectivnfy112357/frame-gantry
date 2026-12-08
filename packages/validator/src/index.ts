@@ -1,4 +1,16 @@
-import type { ValidationReport, RuleResult, ReportStatus, GateStatus, RenderPlan, ComponentManifestSet, ToolVersions, ThresholdSource, MediaProbe, AudioMeasurement, EncodeSpec } from '@render-sdk/schema'
+import type {
+  ValidationReport,
+  RuleResult,
+  ReportStatus,
+  GateStatus,
+  RenderPlan,
+  ComponentManifestSet,
+  ToolVersions,
+  ThresholdSource,
+  MediaProbe,
+  AudioMeasurement,
+  EncodeSpec
+} from '@render-sdk/schema'
 import { DEFAULT_THRESHOLDS } from '@render-sdk/schema'
 import type { FrameStats, RegionResult } from './scan.ts'
 import { ruleBlk } from './rules/blk.ts'
@@ -29,12 +41,27 @@ export interface ValidateInput {
   explicitThresholdKeys?: string[]
 }
 
-const THRESHOLD_NAMES = ['maxStillFramesDefault', 'blackLumaThreshold', 'blackFrameAllowed', 'cutToleranceFrames', 'cutThreshold', 'dissolveMaxFrames', 'lufs', 'truePeakDbtp', 'lufsTolerance', 'audioSilenceMinSec'] as const
+const THRESHOLD_NAMES = [
+  'maxStillFramesDefault',
+  'blackLumaThreshold',
+  'blackFrameAllowed',
+  'cutToleranceFrames',
+  'cutThreshold',
+  'dissolveMaxFrames',
+  'lufs',
+  'truePeakDbtp',
+  'lufsTolerance',
+  'audioSilenceMinSec'
+] as const
 
 function thresholdSource(plan: RenderPlan, explicit: ReadonlySet<string>): ThresholdSource[] {
   return THRESHOLD_NAMES.map((name) => {
     const value = plan.thresholds?.[name] ?? DEFAULT_THRESHOLDS[name]
-    const source: ThresholdSource['source'] = explicit.has(name) ? 'project' : value === null ? 'missing' : 'policy-default'
+    const source: ThresholdSource['source'] = explicit.has(name)
+      ? 'project'
+      : value === null
+        ? 'missing'
+        : 'policy-default'
     return { name, value: value as number | null, source }
   })
 }
@@ -65,11 +92,27 @@ export function validateOutput(i: ValidateInput): ValidationReport {
     rules.push(...ruleCut(input))
     rules.push(...ruleCol({ ...input, regions: i.regions ?? [] }))
     if (i.media) {
-      rules.push(...ruleInt({ probe: i.media.probe, encodeSpec: i.media.encodeSpec, fps: i.plan.fps, durationFrames: i.plan.durationFrames }))
+      rules.push(
+        ...ruleInt({
+          probe: i.media.probe,
+          encodeSpec: i.media.encodeSpec,
+          fps: i.plan.fps,
+          durationFrames: i.plan.durationFrames
+        })
+      )
       if (i.media.audio) rules.push(...ruleAud({ audio: i.media.audio, thresholds: i.plan.thresholds }))
-      else rules.push({ ruleId: 'VAL-INT-007', status: 'incomplete', message: 'no audio stream measured; audio rules not executed' })
+      else
+        rules.push({
+          ruleId: 'VAL-INT-007',
+          status: 'incomplete',
+          message: 'no audio stream measured; audio rules not executed'
+        })
     } else {
-      rules.push({ ruleId: 'VAL-INT-001', status: 'incomplete', message: 'no media produced (png-sequence); integrity rules not executed' })
+      rules.push({
+        ruleId: 'VAL-INT-001',
+        status: 'incomplete',
+        message: 'no media produced (png-sequence); integrity rules not executed'
+      })
     }
     // 2026-12-08 裁决：复现性逐位比对不再是交付判据。
     // 未提供 rep 时不再记 incomplete（否则所有单跑产物的报告都会被判「需要阈值」）。
@@ -80,5 +123,12 @@ export function validateOutput(i: ValidateInput): ValidationReport {
     rules.push(selfError(e))
   }
   const status = reportStatus(rules)
-  return { status, rules, toolVersions: i.toolVersions, thresholdSource: thresholdSource(i.plan, new Set(i.explicitThresholdKeys ?? [])), gateStatus: gateStatusOf(status), gateId: 'G23' }
+  return {
+    status,
+    rules,
+    toolVersions: i.toolVersions,
+    thresholdSource: thresholdSource(i.plan, new Set(i.explicitThresholdKeys ?? [])),
+    gateStatus: gateStatusOf(status),
+    gateId: 'G23'
+  }
 }

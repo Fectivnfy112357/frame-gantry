@@ -8,7 +8,14 @@ export interface RuleInput {
   manifests: ComponentManifestSet
 }
 
-export function rule(ruleId: string, status: RuleResult['status'], message: string, objectRef?: ObjectRef, measured?: number | string, limit?: number | string): RuleResult {
+export function rule(
+  ruleId: string,
+  status: RuleResult['status'],
+  message: string,
+  objectRef?: ObjectRef,
+  measured?: number | string,
+  limit?: number | string
+): RuleResult {
   const r: RuleResult = { ruleId, status, message }
   if (objectRef) r.objectRef = objectRef
   if (measured !== undefined) r.measured = measured
@@ -20,7 +27,8 @@ export function rule(ruleId: string, status: RuleResult['status'], message: stri
 export function attributeFrame(frame: number, plan: RenderPlan): ObjectRef {
   const range = plan.frameAttribution.ranges.find((r) => frame >= r.start && frame < r.end)
   const deepest = range ? [...range.active].sort((a, b) => b.depth - a.depth)[0] : undefined
-  if (deepest) return { kind: 'component', id: deepest.id + '@' + deepest.version, frameRange: { start: frame, end: frame + 1 } }
+  if (deepest)
+    return { kind: 'component', id: deepest.id + '@' + deepest.version, frameRange: { start: frame, end: frame + 1 } }
   return { kind: 'project', id: plan.compositionId, frameRange: { start: frame, end: frame + 1 } }
 }
 
@@ -38,7 +46,10 @@ export function stillLimitFor(frame: number, plan: RenderPlan, manifests: Compon
   return Math.max(projectDefault, declared.length ? Math.min(...declared) : projectDefault)
 }
 
-export function runsOf<T>(items: T[], eq: (a: T, b: T) => boolean): Array<{ start: number; end: number; length: number }> {
+export function runsOf<T>(
+  items: T[],
+  eq: (a: T, b: T) => boolean
+): Array<{ start: number; end: number; length: number }> {
   const out: Array<{ start: number; end: number; length: number }> = []
   let start = 0
   for (let i = 1; i <= items.length; i++) {

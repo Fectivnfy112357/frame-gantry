@@ -10,7 +10,7 @@ import type { RawCallRecord } from '@render-sdk/schema'
 export function resolveRawCalls(
   samples: RawCallSample[],
   sourceMaps: Record<string, string>,
-  repoRoot: string,
+  repoRoot: string
 ): RawCallRecord[] {
   const byKey = new Map<string, RawCallRecord>()
   for (const s of samples) {
@@ -24,7 +24,9 @@ export function resolveRawCalls(
           file = normalizeSourcePath(pos.source, repoRoot)
           line = pos.line
         }
-      } catch { /* 映射失败按 unmapped 处理 */ }
+      } catch {
+        /* 映射失败按 unmapped 处理 */
+      }
     }
     const key = file + ':' + String(line)
     const prev = byKey.get(key)

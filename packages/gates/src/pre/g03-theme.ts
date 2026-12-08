@@ -34,19 +34,54 @@ export function scanColorLiterals(root: string): Array<{ file: string; line: num
 }
 
 export const g03: Gate = {
-  id: 'G3', stage: 'A', title: '主题（3a 静态）',
+  id: 'G3',
+  stage: 'A',
+  title: '主题（3a 静态）',
   run(ctx: GateContext) {
     const out = []
     const theme = loadTheme(ctx.root, ctx.project.theme.base)
     if (!theme) {
-      return [makeVerdict({ gateId: 'G3', ruleId: 'G3/THEME-UNAVAILABLE', status: 'needs-evidence', objectKind: 'project', objectId: ctx.project.id, field: 'theme.base', current: String(ctx.project.theme.base), limit: 'existing themes/<id>/theme.json', remediation: 'add themes/' + String(ctx.project.theme.base) + '/theme.json or point theme.base at an existing theme', evidence: 'themes/' + String(ctx.project.theme.base), stage: 'A', inputTrust: ['B'], semantic: 'F2' })]
+      return [
+        makeVerdict({
+          gateId: 'G3',
+          ruleId: 'G3/THEME-UNAVAILABLE',
+          status: 'needs-evidence',
+          objectKind: 'project',
+          objectId: ctx.project.id,
+          field: 'theme.base',
+          current: String(ctx.project.theme.base),
+          limit: 'existing themes/<id>/theme.json',
+          remediation:
+            'add themes/' + String(ctx.project.theme.base) + '/theme.json or point theme.base at an existing theme',
+          evidence: 'themes/' + String(ctx.project.theme.base),
+          stage: 'A',
+          inputTrust: ['B'],
+          semantic: 'F2'
+        })
+      ]
     }
     let resolved: ReturnType<typeof resolveTheme> | null = null
     try {
       resolved = resolveTheme(theme, ctx.project.theme.overrides)
     } catch (err) {
       const e = err as { code?: string; token?: string }
-      out.push(makeVerdict({ gateId: 'G3', ruleId: 'G3/THEME-' + (e.code ?? 'UNRESOLVED'), status: 'block', objectKind: 'project', objectId: ctx.project.id, field: 'theme.overrides.' + String(e.token), current: String(e.code), limit: 'resolvable token in theme ' + theme.id, remediation: 'add ' + String(e.token) + ' to themes/' + theme.id + '/theme.json semantic tokens or remove the override', evidence: 'themes/' + theme.id + '/theme.json', stage: 'A', inputTrust: ['B'] }))
+      out.push(
+        makeVerdict({
+          gateId: 'G3',
+          ruleId: 'G3/THEME-' + (e.code ?? 'UNRESOLVED'),
+          status: 'block',
+          objectKind: 'project',
+          objectId: ctx.project.id,
+          field: 'theme.overrides.' + String(e.token),
+          current: String(e.code),
+          limit: 'resolvable token in theme ' + theme.id,
+          remediation:
+            'add ' + String(e.token) + ' to themes/' + theme.id + '/theme.json semantic tokens or remove the override',
+          evidence: 'themes/' + theme.id + '/theme.json',
+          stage: 'A',
+          inputTrust: ['B']
+        })
+      )
     }
     if (resolved && ctx.artifact) {
       const a = ctx.artifact.themeResolved.tokens
@@ -54,9 +89,36 @@ export const g03: Gate = {
       const keys = new Set([...Object.keys(a), ...Object.keys(b)])
       const diff = [...keys].filter((k) => a[k] !== b[k])
       if (diff.length) {
-        out.push(makeVerdict({ gateId: 'G3', ruleId: 'G3/THEME-MISMATCH', status: 'block', objectKind: 'project', objectId: ctx.project.id, field: 'themeResolved.tokens', current: diff.slice(0, 5).join(','), limit: 'identical to independently recomputed theme', remediation: 'recompile so injected theme equals themes/' + theme.id + ' + overrides', evidence: 'out/index.html:style', stage: 'A', inputTrust: ['B'] }))
+        out.push(
+          makeVerdict({
+            gateId: 'G3',
+            ruleId: 'G3/THEME-MISMATCH',
+            status: 'block',
+            objectKind: 'project',
+            objectId: ctx.project.id,
+            field: 'themeResolved.tokens',
+            current: diff.slice(0, 5).join(','),
+            limit: 'identical to independently recomputed theme',
+            remediation: 'recompile so injected theme equals themes/' + theme.id + ' + overrides',
+            evidence: 'out/index.html:style',
+            stage: 'A',
+            inputTrust: ['B']
+          })
+        )
       } else {
-        out.push(makeVerdict({ gateId: 'G3', ruleId: 'G3/THEME-OK', status: 'pass', objectKind: 'project', objectId: ctx.project.id, current: String(diff.length) + ' mismatched tokens', limit: '0', stage: 'A', inputTrust: ['B'] }))
+        out.push(
+          makeVerdict({
+            gateId: 'G3',
+            ruleId: 'G3/THEME-OK',
+            status: 'pass',
+            objectKind: 'project',
+            objectId: ctx.project.id,
+            current: String(diff.length) + ' mismatched tokens',
+            limit: '0',
+            stage: 'A',
+            inputTrust: ['B']
+          })
+        )
       }
     }
     if (resolved) {
@@ -65,14 +127,58 @@ export const g03: Gate = {
         if (!m) continue
         for (const t of m.themeTokens.consumes) {
           if (!(t in resolved.tokens) && !(m.themeTokens.optional ?? []).includes(t)) {
-            out.push(makeVerdict({ gateId: 'G3', ruleId: 'G3/THEME-UNRESOLVED', status: 'block', objectKind: 'component', objectId: c.id + '@' + c.version, field: 'manifest.themeTokens.consumes', current: t, limit: 'must exist in theme.' + theme.id, remediation: 'add ' + t + ' to theme.' + theme.id + ' semantic tokens or remove it from consumes', evidence: 'manifest.json#/themeTokens/consumes', stage: 'A', inputTrust: ['B'] }))
+            out.push(
+              makeVerdict({
+                gateId: 'G3',
+                ruleId: 'G3/THEME-UNRESOLVED',
+                status: 'block',
+                objectKind: 'component',
+                objectId: c.id + '@' + c.version,
+                field: 'manifest.themeTokens.consumes',
+                current: t,
+                limit: 'must exist in theme.' + theme.id,
+                remediation: 'add ' + t + ' to theme.' + theme.id + ' semantic tokens or remove it from consumes',
+                evidence: 'manifest.json#/themeTokens/consumes',
+                stage: 'A',
+                inputTrust: ['B']
+              })
+            )
           }
         }
       }
     }
     for (const hit of scanColorLiterals(ctx.root)) {
-      out.push(makeVerdict({ gateId: 'G3', ruleId: 'G3/THEME-LITERAL', status: 'block', objectKind: 'component', objectId: hit.file, field: hit.text, current: 'literal color in component source', limit: 'use a semantic token via ctx.style()', remediation: 'replace the literal color with the matching semantic token role', evidence: hit.file + ':' + hit.line, stage: 'A', inputTrust: ['B'] }))
+      out.push(
+        makeVerdict({
+          gateId: 'G3',
+          ruleId: 'G3/THEME-LITERAL',
+          status: 'block',
+          objectKind: 'component',
+          objectId: hit.file,
+          field: hit.text,
+          current: 'literal color in component source',
+          limit: 'use a semantic token via ctx.style()',
+          remediation: 'replace the literal color with the matching semantic token role',
+          evidence: hit.file + ':' + hit.line,
+          stage: 'A',
+          inputTrust: ['B']
+        })
+      )
     }
-    return out.length ? out : [makeVerdict({ gateId: 'G3', ruleId: 'G3/THEME-OK', status: 'pass', objectKind: 'project', objectId: ctx.project.id, current: 'theme resolved', limit: 'theme resolved', stage: 'A', inputTrust: ['B'] })]
-  },
+    return out.length
+      ? out
+      : [
+          makeVerdict({
+            gateId: 'G3',
+            ruleId: 'G3/THEME-OK',
+            status: 'pass',
+            objectKind: 'project',
+            objectId: ctx.project.id,
+            current: 'theme resolved',
+            limit: 'theme resolved',
+            stage: 'A',
+            inputTrust: ['B']
+          })
+        ]
+  }
 }

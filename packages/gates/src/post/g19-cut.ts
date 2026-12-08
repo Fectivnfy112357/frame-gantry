@@ -12,11 +12,29 @@ import type { Gate, GateContext } from '../index.ts'
  *  - 阈值覆盖（cutThreshold / cutToleranceFrames / dissolveMaxFrames）全部来自 thresholds-policy，覆盖值写进 verdict 的 limit 以便进指纹
  */
 export const g19: Gate = {
-  id: 'G19', stage: 'P', title: '切点',
+  id: 'G19',
+  stage: 'P',
+  title: '切点',
   run(ctx: GateContext) {
     const stats = ctx.frameStats
     if (!stats || stats.length < 2) {
-      return [makeVerdict({ gateId: 'G19', ruleId: 'G19/CUT-NO-DATA', status: 'needs-evidence', objectKind: 'media', objectId: 'frames', field: 'frameStats', current: 'absent', limit: 'at least two frames', remediation: 'run the validator scan so cuts can be judged', evidence: 'out/validate-scan.ndjson', stage: 'P', inputTrust: ['B'], semantic: 'F2' })]
+      return [
+        makeVerdict({
+          gateId: 'G19',
+          ruleId: 'G19/CUT-NO-DATA',
+          status: 'needs-evidence',
+          objectKind: 'media',
+          objectId: 'frames',
+          field: 'frameStats',
+          current: 'absent',
+          limit: 'at least two frames',
+          remediation: 'run the validator scan so cuts can be judged',
+          evidence: 'out/validate-scan.ndjson',
+          stage: 'P',
+          inputTrust: ['B'],
+          semantic: 'F2'
+        })
+      ]
     }
     const threshold = Number(effectiveOrDefault('cutThreshold', ctx.project.thresholds).value)
     const tolerance = Number(effectiveOrDefault('cutToleranceFrames', ctx.project.thresholds).value)
@@ -37,33 +55,132 @@ export const g19: Gate = {
     for (const d of declaredHard) {
       const insideDissolve = declaredDissolve.find((x) => x.endFrame !== undefined && d > x.frame && d < x.endFrame)
       if (insideDissolve) {
-        out.push(makeVerdict({ gateId: 'G19', ruleId: 'G19/CUT-KIND-MISMATCH', status: 'warn', objectKind: 'component', objectId: ctx.plan.compositionId, field: 'plan.cuts[].kind', current: 'hard at frame ' + d + ' inside dissolve ' + insideDissolve.frame + '-' + insideDissolve.endFrame, limit: 'kind must match the declared transition', remediation: 'declare the cut as dissolve or move it outside the dissolve range', evidence: 'plan.json#/cuts', stage: 'P', inputTrust: ['B'] }))
+        out.push(
+          makeVerdict({
+            gateId: 'G19',
+            ruleId: 'G19/CUT-KIND-MISMATCH',
+            status: 'warn',
+            objectKind: 'component',
+            objectId: ctx.plan.compositionId,
+            field: 'plan.cuts[].kind',
+            current: 'hard at frame ' + d + ' inside dissolve ' + insideDissolve.frame + '-' + insideDissolve.endFrame,
+            limit: 'kind must match the declared transition',
+            remediation: 'declare the cut as dissolve or move it outside the dissolve range',
+            evidence: 'plan.json#/cuts',
+            stage: 'P',
+            inputTrust: ['B']
+          })
+        )
       }
       const exact = observed.find((o) => o === d)
-      if (exact !== undefined) { claimed.add(exact); continue }
+      if (exact !== undefined) {
+        claimed.add(exact)
+        continue
+      }
       const withinTol = observed.find((o) => Math.abs(o - d) <= tolerance)
       if (withinTol !== undefined) {
         claimed.add(withinTol)
-        out.push(makeVerdict({ gateId: 'G19', ruleId: 'G19/CUT-WITHIN-TOLERANCE', status: 'warn', objectKind: 'component', objectId: ctx.plan.compositionId, field: 'plan.cuts[].frame', current: 'observed ' + withinTol + ' vs declared ' + d, limit: 'tolerance ' + tolerance + ' frames', remediation: 'declare the observed frame or tighten the edit so the cut lands on ' + d, evidence: 'plan.json#/cuts', stage: 'P', inputTrust: ['B'] }))
+        out.push(
+          makeVerdict({
+            gateId: 'G19',
+            ruleId: 'G19/CUT-WITHIN-TOLERANCE',
+            status: 'warn',
+            objectKind: 'component',
+            objectId: ctx.plan.compositionId,
+            field: 'plan.cuts[].frame',
+            current: 'observed ' + withinTol + ' vs declared ' + d,
+            limit: 'tolerance ' + tolerance + ' frames',
+            remediation: 'declare the observed frame or tighten the edit so the cut lands on ' + d,
+            evidence: 'plan.json#/cuts',
+            stage: 'P',
+            inputTrust: ['B']
+          })
+        )
         continue
       }
       const near = observed.find((o) => Math.abs(o - d) <= Math.max(6, tolerance * 3))
       if (near !== undefined) {
         claimed.add(near)
-        out.push(makeVerdict({ gateId: 'G19', ruleId: 'G19/CUT-MISALIGNED', status: 'block', objectKind: 'component', objectId: ctx.plan.compositionId, field: 'plan.cuts[].frame', current: 'observed ' + near + ' vs declared ' + d, limit: 'within tolerance ' + tolerance + ' frames', remediation: 're-edit so the cut lands on frame ' + d + ' (or ' + near + ' if that is the intended cut), then re-render', evidence: 'plan.json#/cuts', stage: 'P', inputTrust: ['B'] }))
+        out.push(
+          makeVerdict({
+            gateId: 'G19',
+            ruleId: 'G19/CUT-MISALIGNED',
+            status: 'block',
+            objectKind: 'component',
+            objectId: ctx.plan.compositionId,
+            field: 'plan.cuts[].frame',
+            current: 'observed ' + near + ' vs declared ' + d,
+            limit: 'within tolerance ' + tolerance + ' frames',
+            remediation:
+              're-edit so the cut lands on frame ' +
+              d +
+              ' (or ' +
+              near +
+              ' if that is the intended cut), then re-render',
+            evidence: 'plan.json#/cuts',
+            stage: 'P',
+            inputTrust: ['B']
+          })
+        )
         continue
       }
-      out.push(makeVerdict({ gateId: 'G19', ruleId: 'G19/CUT-MISSING', status: 'block', objectKind: 'component', objectId: ctx.plan.compositionId, field: 'plan.cuts[].frame', current: 'no observed cut near frame ' + d, limit: 'observed [' + observed.join(',') + ']', remediation: 'declare the observed cut or re-edit so the cut lands at frame ' + d, evidence: 'plan.json#/cuts', stage: 'P', inputTrust: ['B'] }))
+      out.push(
+        makeVerdict({
+          gateId: 'G19',
+          ruleId: 'G19/CUT-MISSING',
+          status: 'block',
+          objectKind: 'component',
+          objectId: ctx.plan.compositionId,
+          field: 'plan.cuts[].frame',
+          current: 'no observed cut near frame ' + d,
+          limit: 'observed [' + observed.join(',') + ']',
+          remediation: 'declare the observed cut or re-edit so the cut lands at frame ' + d,
+          evidence: 'plan.json#/cuts',
+          stage: 'P',
+          inputTrust: ['B']
+        })
+      )
     }
 
     for (const d of declaredDissolve) {
       if (d.endFrame === undefined) {
-        out.push(makeVerdict({ gateId: 'G19', ruleId: 'G19/CUT-DISSOLVE-SPAN', status: 'block', objectKind: 'component', objectId: ctx.plan.compositionId, field: 'plan.cuts[].endFrame', current: 'dissolve without endFrame', limit: 'two points within ' + dissolveMax + ' frames', remediation: 'declare endFrame for the dissolve at frame ' + d.frame, evidence: 'plan.json#/cuts', stage: 'P', inputTrust: ['B'] }))
+        out.push(
+          makeVerdict({
+            gateId: 'G19',
+            ruleId: 'G19/CUT-DISSOLVE-SPAN',
+            status: 'block',
+            objectKind: 'component',
+            objectId: ctx.plan.compositionId,
+            field: 'plan.cuts[].endFrame',
+            current: 'dissolve without endFrame',
+            limit: 'two points within ' + dissolveMax + ' frames',
+            remediation: 'declare endFrame for the dissolve at frame ' + d.frame,
+            evidence: 'plan.json#/cuts',
+            stage: 'P',
+            inputTrust: ['B']
+          })
+        )
         continue
       }
       const span = d.endFrame - d.frame
       if (span > dissolveMax) {
-        out.push(makeVerdict({ gateId: 'G19', ruleId: 'G19/CUT-DISSOLVE-SPAN', status: 'block', objectKind: 'component', objectId: ctx.plan.compositionId, field: 'plan.cuts[].endFrame', current: 'span ' + span + ' frames', limit: '<= ' + dissolveMax + ' frames', remediation: 'shorten the dissolve to at most ' + dissolveMax + ' frames or declare it as a separate segment', evidence: 'plan.json#/cuts', stage: 'P', inputTrust: ['B'] }))
+        out.push(
+          makeVerdict({
+            gateId: 'G19',
+            ruleId: 'G19/CUT-DISSOLVE-SPAN',
+            status: 'block',
+            objectKind: 'component',
+            objectId: ctx.plan.compositionId,
+            field: 'plan.cuts[].endFrame',
+            current: 'span ' + span + ' frames',
+            limit: '<= ' + dissolveMax + ' frames',
+            remediation:
+              'shorten the dissolve to at most ' + dissolveMax + ' frames or declare it as a separate segment',
+            evidence: 'plan.json#/cuts',
+            stage: 'P',
+            inputTrust: ['B']
+          })
+        )
       }
       // dissolve 必须真的被观测到：起点落在容差内，且区间内至少有一帧帧差超过连续带阈值
       const startHit = observed.find((o) => Math.abs(o - d.frame) <= tolerance)
@@ -71,12 +188,45 @@ export const g19: Gate = {
       const bandFrames = stats.filter((x) => x.frame > d.frame && x.frame <= (d.endFrame as number))
       const hasBand = bandFrames.some((x) => (x.diffPrev ?? 0) > DISSOLVE_BAND_THRESHOLD)
       if (startHit === undefined) {
-        out.push(makeVerdict({ gateId: 'G19', ruleId: 'G19/CUT-DISSOLVE-MISSING', status: 'block', objectKind: 'component', objectId: ctx.plan.compositionId, field: 'plan.cuts[].frame', current: 'declared dissolve at ' + d.frame + ' was never observed', limit: 'observed cut within tolerance ' + tolerance, remediation: 're-edit the transition so a frame difference appears at ' + d.frame + ', or remove the dissolve declaration', evidence: 'validate-scan.ndjson#L' + d.frame, stage: 'P', inputTrust: ['B'] }))
+        out.push(
+          makeVerdict({
+            gateId: 'G19',
+            ruleId: 'G19/CUT-DISSOLVE-MISSING',
+            status: 'block',
+            objectKind: 'component',
+            objectId: ctx.plan.compositionId,
+            field: 'plan.cuts[].frame',
+            current: 'declared dissolve at ' + d.frame + ' was never observed',
+            limit: 'observed cut within tolerance ' + tolerance,
+            remediation:
+              're-edit the transition so a frame difference appears at ' +
+              d.frame +
+              ', or remove the dissolve declaration',
+            evidence: 'validate-scan.ndjson#L' + d.frame,
+            stage: 'P',
+            inputTrust: ['B']
+          })
+        )
       } else {
         claimed.add(startHit)
       }
       if (!hasBand) {
-        out.push(makeVerdict({ gateId: 'G19', ruleId: 'G19/CUT-DISSOLVE-MISSING', status: 'block', objectKind: 'component', objectId: ctx.plan.compositionId, field: 'plan.cuts[].endFrame', current: 'no frame difference above ' + DISSOLVE_BAND_THRESHOLD + ' inside ' + d.frame + '-' + d.endFrame, limit: 'a continuous transition band', remediation: 'make the dissolve actually animate between the two frames, or declare a hard cut', evidence: 'validate-scan.ndjson#L' + d.frame, stage: 'P', inputTrust: ['B'] }))
+        out.push(
+          makeVerdict({
+            gateId: 'G19',
+            ruleId: 'G19/CUT-DISSOLVE-MISSING',
+            status: 'block',
+            objectKind: 'component',
+            objectId: ctx.plan.compositionId,
+            field: 'plan.cuts[].endFrame',
+            current: 'no frame difference above ' + DISSOLVE_BAND_THRESHOLD + ' inside ' + d.frame + '-' + d.endFrame,
+            limit: 'a continuous transition band',
+            remediation: 'make the dissolve actually animate between the two frames, or declare a hard cut',
+            evidence: 'validate-scan.ndjson#L' + d.frame,
+            stage: 'P',
+            inputTrust: ['B']
+          })
+        )
       }
     }
 
@@ -85,12 +235,54 @@ export const g19: Gate = {
       const declaredNear = declaredHard.some((d) => Math.abs(o - d) <= Math.max(tolerance, 0))
       const insideDissolve = declaredDissolve.some((x) => x.endFrame !== undefined && o >= x.frame && o <= x.endFrame)
       if (declaredNear || insideDissolve) continue
-      out.push(makeVerdict({ gateId: 'G19', ruleId: 'G19/CUT-EXTRA', status: 'block', objectKind: 'component', objectId: ctx.plan.compositionId, field: 'plan.cuts[]', current: 'observed cut at ' + o, limit: 'declared [' + declaredHard.join(',') + '] + dissolve [' + declaredDissolve.map((x) => x.frame + '-' + String(x.endFrame)).join(',') + ']', remediation: 'declare a cut at frame ' + o + ' or remove it from the edit', evidence: 'validate-scan.ndjson#L' + o, stage: 'P', inputTrust: ['B'] }))
+      out.push(
+        makeVerdict({
+          gateId: 'G19',
+          ruleId: 'G19/CUT-EXTRA',
+          status: 'block',
+          objectKind: 'component',
+          objectId: ctx.plan.compositionId,
+          field: 'plan.cuts[]',
+          current: 'observed cut at ' + o,
+          limit:
+            'declared [' +
+            declaredHard.join(',') +
+            '] + dissolve [' +
+            declaredDissolve.map((x) => x.frame + '-' + String(x.endFrame)).join(',') +
+            ']',
+          remediation: 'declare a cut at frame ' + o + ' or remove it from the edit',
+          evidence: 'validate-scan.ndjson#L' + o,
+          stage: 'P',
+          inputTrust: ['B']
+        })
+      )
     }
 
     if (out.length === 0) {
-      out.push(makeVerdict({ gateId: 'G19', ruleId: 'G19/CUT-OK', status: 'pass', objectKind: 'media', objectId: 'frames', field: 'cuts', current: 'observed [' + observed.join(',') + ']', limit: 'declared [' + declaredHard.join(',') + '] (threshold ' + threshold + ', tolerance ' + tolerance + ', dissolveMax ' + dissolveMax + ')', stage: 'P', inputTrust: ['B'] }))
+      out.push(
+        makeVerdict({
+          gateId: 'G19',
+          ruleId: 'G19/CUT-OK',
+          status: 'pass',
+          objectKind: 'media',
+          objectId: 'frames',
+          field: 'cuts',
+          current: 'observed [' + observed.join(',') + ']',
+          limit:
+            'declared [' +
+            declaredHard.join(',') +
+            '] (threshold ' +
+            threshold +
+            ', tolerance ' +
+            tolerance +
+            ', dissolveMax ' +
+            dissolveMax +
+            ')',
+          stage: 'P',
+          inputTrust: ['B']
+        })
+      )
     }
     return out
-  },
+  }
 }

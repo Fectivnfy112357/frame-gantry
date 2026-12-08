@@ -29,7 +29,7 @@ export function parseRenderMeta(logPath: string): RenderMetaEvent[] {
         browserGpuMode: typeof raw.browserGpuMode === 'string' ? raw.browserGpuMode : undefined,
         compositionHash: typeof raw.compositionHash === 'string' ? raw.compositionHash : undefined,
         elapsedMs: typeof raw.elapsedMs === 'number' ? raw.elapsedMs : undefined,
-        message: typeof raw.message === 'string' ? raw.message : undefined,
+        message: typeof raw.message === 'string' ? raw.message : undefined
       })
     } catch {
       // 截断的 trace 行：当作缺失，不猜
@@ -38,7 +38,10 @@ export function parseRenderMeta(logPath: string): RenderMetaEvent[] {
   return out
 }
 
-export function latestByStatus(events: RenderMetaEvent[], status: RenderMetaEvent['status']): RenderMetaEvent | undefined {
+export function latestByStatus(
+  events: RenderMetaEvent[],
+  status: RenderMetaEvent['status']
+): RenderMetaEvent | undefined {
   for (let i = events.length - 1; i >= 0; i--) if (events[i]?.status === status) return events[i]
   return undefined
 }

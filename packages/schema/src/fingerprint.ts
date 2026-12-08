@@ -82,28 +82,57 @@ export function fingerprintPlanDigest(plan: unknown): string {
 
 /** C1 参与比较的字段（§2.7 表）——顺序无关的集合必须逐元素比较。 */
 const COMPARE_FIELDS = [
-  'projectDigest', 'planDigest', 'themeDigest', 'registryDigest', 'moduleDigest', 'assetDigest',
-  'sdkVersion', 'hostFramesVersion', 'ffmpegVersion', 'ffprobeVersion',
-  'machineId', 'fontDigest', 'chromeVersion', 'chromeFlagsBackend', 'rasterBackend', 'workers',
-  'fps', 'width', 'height', 'durationFrames', 'seed', 'renderMode', 'thresholds', 'captureModeActual',
+  'projectDigest',
+  'planDigest',
+  'themeDigest',
+  'registryDigest',
+  'moduleDigest',
+  'assetDigest',
+  'sdkVersion',
+  'hostFramesVersion',
+  'ffmpegVersion',
+  'ffprobeVersion',
+  'machineId',
+  'fontDigest',
+  'chromeVersion',
+  'chromeFlagsBackend',
+  'rasterBackend',
+  'workers',
+  'fps',
+  'width',
+  'height',
+  'durationFrames',
+  'seed',
+  'renderMode',
+  'thresholds',
+  'captureModeActual'
 ] as const
 
 /** 只记录不比较（hostDerivedFlags / baseline* / gatesExecuted / forcedGates / waivers / status）。 */
 export const FINGERPRINT_RECORD_ONLY_FIELDS = [
-  'hostDerivedFlags', 'baselineId', 'baselineSource', 'gatesExecuted', 'forcedGates', 'waivers', 'status', 'entry', 'skippedByBlock',
+  'hostDerivedFlags',
+  'baselineId',
+  'baselineSource',
+  'gatesExecuted',
+  'forcedGates',
+  'waivers',
+  'status',
+  'entry',
+  'skippedByBlock'
 ] as const
 
 /** §2.7：返回三值。C2 只能由调用者显式请求，不进入自动判定。 */
 export function compareFingerprints(
   a: RenderFingerprint,
   b: RenderFingerprint,
-  opts?: { requestC2?: boolean },
+  opts?: { requestC2?: boolean }
 ): FingerprintComparison {
   if (opts?.requestC2) return { mode: 'C2', reasons: ['explicitly-requested'] }
   const reasons: string[] = []
   if (a.envDriftAllowed || b.envDriftAllowed) reasons.push('env-drift')
   for (const f of COMPARE_FIELDS) {
-    if (!deepEqual((a as unknown as Record<string, unknown>)[f], (b as unknown as Record<string, unknown>)[f])) reasons.push(f)
+    if (!deepEqual((a as unknown as Record<string, unknown>)[f], (b as unknown as Record<string, unknown>)[f]))
+      reasons.push(f)
   }
   return { mode: reasons.length === 0 ? 'C1' : 'C3', reasons }
 }

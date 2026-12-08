@@ -5,7 +5,12 @@ export function attribute(frame: number, attribution: FrameAttribution, plan: Re
   for (const range of attribution.ranges) {
     if (frame >= range.start && frame < range.end) {
       const deepest = [...range.active].sort((a, b) => b.depth - a.depth)[0]
-      if (deepest) return { kind: 'component', id: deepest.id + '@' + deepest.version, frameRange: { start: frame, end: frame + 1 } }
+      if (deepest)
+        return {
+          kind: 'component',
+          id: deepest.id + '@' + deepest.version,
+          frameRange: { start: frame, end: frame + 1 }
+        }
       break
     }
   }

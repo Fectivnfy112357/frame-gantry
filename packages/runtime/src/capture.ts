@@ -3,7 +3,14 @@ import { join } from 'node:path'
 import { sha256Hex } from '@render-sdk/schema'
 import type { FrameSet } from '@render-sdk/schema'
 
-export interface FrameFileRef { frame: number; path: string; bytes: number; mtimeMs: number; width: number; height: number }
+export interface FrameFileRef {
+  frame: number
+  path: string
+  bytes: number
+  mtimeMs: number
+  width: number
+  height: number
+}
 
 function pngSize(buf: Buffer): { width: number; height: number } {
   // PNG IHDR：宽高在第 16/20 字节
@@ -42,6 +49,6 @@ export function scanFrames(dir: string): FrameSet {
     count: files.length,
     sizes: files.map((f) => ({ frame: f.frame, width: f.width, height: f.height })),
     naming: { pattern: 'frame_%06d.png', first, last, gaps },
-    frameFileSha256: files.map((f) => sha256Hex(readFileSync(f.path))),
+    frameFileSha256: files.map((f) => sha256Hex(readFileSync(f.path)))
   }
 }

@@ -12,11 +12,11 @@ export const DEFAULT_THRESHOLDS: Thresholds = {
   blackLumaThreshold: 8,
   blackFrameAllowed: 1,
   cutToleranceFrames: 0,
-  colorMaxDelta: 6,           // 0–255 整数（v0.1 误写 6/255）
+  colorMaxDelta: 6, // 0–255 整数（v0.1 误写 6/255）
   colorSpace: 'srgb',
   colorMetric: 'maxChannelDelta',
   maxOutOfPalette: 0.02,
-  lufs: null,                 // needs-threshold：交付规格不是质量门限
+  lufs: null, // needs-threshold：交付规格不是质量门限
   truePeakDbtp: null,
   lufsTolerance: 1.0,
   audioSilenceMinSec: 0.5,
@@ -26,7 +26,7 @@ export const DEFAULT_THRESHOLDS: Thresholds = {
   stallGapMs: 45000,
   totalTimeoutMs: null,
   pixelBudget: 4800 * 3840 * 2160,
-  diskSafetyFactor: 0.9,
+  diskSafetyFactor: 0.9
 }
 
 /** totalTimeoutMs 的默认公式（§2.6）：frames/fps*1000*3 + 60000 */

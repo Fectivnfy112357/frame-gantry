@@ -5,7 +5,10 @@ import { openFrameSource } from '../packages/validator/src/frame-source.ts'
 import { scanSequence } from '../packages/validator/src/scan.ts'
 
 const dir = process.argv[2]
-if (!dir) { console.error('usage: scan-memory-probe.mjs <frames-dir>'); process.exit(2) }
+if (!dir) {
+  console.error('usage: scan-memory-probe.mjs <frames-dir>')
+  process.exit(2)
+}
 const src = openFrameSource(dir)
 const s = scanSequence(src.consume())
 const peakRssKb = process.resourceUsage().maxRSS

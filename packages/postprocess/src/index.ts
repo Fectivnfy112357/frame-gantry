@@ -22,7 +22,12 @@ export interface PostprocessInput {
   target: AudioTarget
 }
 
-export async function postprocess(i: PostprocessInput): Promise<{ mediaPath: string; probe: Awaited<ReturnType<typeof probeMedia>>; audio: Awaited<ReturnType<typeof measureAudio>> | null; audioError: string | null }> {
+export async function postprocess(i: PostprocessInput): Promise<{
+  mediaPath: string
+  probe: Awaited<ReturnType<typeof probeMedia>>
+  audio: Awaited<ReturnType<typeof measureAudio>> | null
+  audioError: string | null
+}> {
   mkdirSync(dirname(i.outFile), { recursive: true })
   let audioForMux = i.audio
   let normalizeError: string | null = null
@@ -37,7 +42,13 @@ export async function postprocess(i: PostprocessInput): Promise<{ mediaPath: str
       audioForMux = i.audio
     }
   }
-  const mediaPath = await mux({ framesDir: i.framesDir, fps: i.fps, audio: audioForMux, encodeSpec: i.encodeSpec, outFile: i.outFile })
+  const mediaPath = await mux({
+    framesDir: i.framesDir,
+    fps: i.fps,
+    audio: audioForMux,
+    encodeSpec: i.encodeSpec,
+    outFile: i.outFile
+  })
   const probe = await probeMedia(mediaPath)
   const hasAudio = probe.streams.some((s) => s.codecType === 'audio')
   // 音频测量异常不应该吞掉已经产出的媒体证据（G17 仍要能核对八项）
@@ -46,7 +57,8 @@ export async function postprocess(i: PostprocessInput): Promise<{ mediaPath: str
   if (hasAudio) {
     try {
       audio = await measureAudio(mediaPath)
-      if (audio.source !== 'decoded-final') throw new Error('E_ESTIMATE_AS_RESULT: measurement must come from the decoded final file')
+      if (audio.source !== 'decoded-final')
+        throw new Error('E_ESTIMATE_AS_RESULT: measurement must come from the decoded final file')
     } catch (err) {
       audio = null
       audioError = err instanceof Error ? err.message : String(err)

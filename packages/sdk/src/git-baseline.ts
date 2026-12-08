@@ -23,7 +23,6 @@ export interface GitBaseline {
   reason?: string
 }
 
-
 /**
  * 取「最新可用的 baseline 标签」（用户 2026-12-08 09:12 裁决：版本升到 0.1.1 并新增 baseline/0.1.1）。
  * 只看数字形式的 baseline/<major>[.<minor>[.<patch>]]，按数值取最大；
@@ -32,17 +31,25 @@ export interface GitBaseline {
  */
 export function resolveLatestBaselineTag(root: string, sdkVersion: string = SDK_VERSION): string {
   try {
-    const tags = execFileSync('git', ['tag', '-l', BASELINE_TAG_PREFIX + '*'], { cwd: root, encoding: 'utf8', timeout: 20000 })
-      .trim().split('\n').filter(Boolean)
+    const tags = execFileSync('git', ['tag', '-l', BASELINE_TAG_PREFIX + '*'], {
+      cwd: root,
+      encoding: 'utf8',
+      timeout: 20000
+    })
+      .trim()
+      .split('\n')
+      .filter(Boolean)
     const numeric: Array<{ tag: string; key: [number, number, number] }> = []
     for (const tag of tags) {
       const m = /^baseline\/(\d+)\.(\d+)(?:\.(\d+))?$/.exec(tag)
       if (!m) continue
       numeric.push({ tag, key: [Number(m[1]), Number(m[2]), Number(m[3] ?? 0)] })
     }
-    numeric.sort((a, b) => (b.key[0] - a.key[0]) || (b.key[1] - a.key[1]) || (b.key[2] - a.key[2]))
+    numeric.sort((a, b) => b.key[0] - a.key[0] || b.key[1] - a.key[1] || b.key[2] - a.key[2])
     if (numeric.length > 0) return (numeric[0] as { tag: string }).tag
-  } catch { /* 非 git 仓库或无法执行 git：回落到文档形式 */ }
+  } catch {
+    /* 非 git 仓库或无法执行 git：回落到文档形式 */
+  }
   return expectedBaselineTag(sdkVersion)
 }
 function git(root: string, args: string[]): string {
@@ -65,7 +72,11 @@ export function computeGitBaseline(root: string, tag: string = resolveLatestBase
     const untracked = git(root, ['ls-files', '--others', '--exclude-standard']).split('\n').filter(Boolean)
     return { available: true, tag, diffFiles: [...new Set([...changed, ...untracked])].sort() }
   } catch (err) {
-    return { available: false, tag, diffFiles: [], reason: String((err as Error).message).split('\n')[0] ?? 'git diff failed' }
+    return {
+      available: false,
+      tag,
+      diffFiles: [],
+      reason: String((err as Error).message).split('\n')[0] ?? 'git diff failed'
+    }
   }
 }
-

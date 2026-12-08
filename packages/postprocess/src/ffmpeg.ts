@@ -1,6 +1,10 @@
 import { spawn } from 'node:child_process'
 
-export interface ToolResult { code: number | null; stdout: string; stderr: string }
+export interface ToolResult {
+  code: number | null
+  stdout: string
+  stderr: string
+}
 export class ToolError extends Error {
   cmd: string
   code: number | null
@@ -20,8 +24,12 @@ export function runTool(cmd: string, args: string[], opts: { timeoutMs?: number 
     const child = spawn(cmd, args, { stdio: ['ignore', 'pipe', 'pipe'] })
     let stdout = ''
     let stderr = ''
-    child.stdout.on('data', (d: Buffer) => { stdout += d.toString() })
-    child.stderr.on('data', (d: Buffer) => { stderr += d.toString() })
+    child.stdout.on('data', (d: Buffer) => {
+      stdout += d.toString()
+    })
+    child.stderr.on('data', (d: Buffer) => {
+      stderr += d.toString()
+    })
     const timer = opts.timeoutMs ? setTimeout(() => child.kill('SIGKILL'), opts.timeoutMs) : null
     child.on('error', (err) => {
       if (timer) clearTimeout(timer)

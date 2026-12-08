@@ -27,5 +27,14 @@ export const themeSchema = z.strictObject({
   primitives: z.record(z.string(), z.string()),
   semantic: z.record(z.string(), z.string()),
   variants: z.record(z.string(), z.string()).optional(),
-  fonts: z.array(z.strictObject({ family: z.string().min(1), src: z.string().min(1), weight: z.string().optional(), style: z.string().optional() })).optional(),
+  fonts: z
+    .array(
+      z.strictObject({
+        family: z.string().min(1),
+        src: z.string().min(1),
+        weight: z.string().optional(),
+        style: z.string().optional()
+      })
+    )
+    .optional()
 })

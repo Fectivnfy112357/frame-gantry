@@ -8,18 +8,86 @@ import { CAPTURE_BROWSER } from '@render-sdk/runtime'
  * （pre/../mid g11b-render.ts）。这条拆分登记为文档缺口：§4.2 把 G11b 整段放 C。
  */
 export const g11b: Gate = {
-  id: 'G11', stage: 'C', title: '环境（b 探针）',
+  id: 'G11',
+  stage: 'C',
+  title: '环境（b 探针）',
   run(ctx: GateContext) {
     const p = ctx.probe
-    if (!p) return [makeVerdict({ gateId: 'G11', ruleId: 'G11/ENV-NO-PROBE', status: 'needs-evidence', objectKind: 'env', objectId: 'probe', field: 'probe', current: 'absent', limit: 'ProbeReport', remediation: 'run the probe entry so the backend can be judged', evidence: 'out/probe/report.json', stage: 'C', inputTrust: ['X'], semantic: 'F2' })]
+    if (!p)
+      return [
+        makeVerdict({
+          gateId: 'G11',
+          ruleId: 'G11/ENV-NO-PROBE',
+          status: 'needs-evidence',
+          objectKind: 'env',
+          objectId: 'probe',
+          field: 'probe',
+          current: 'absent',
+          limit: 'ProbeReport',
+          remediation: 'run the probe entry so the backend can be judged',
+          evidence: 'out/probe/report.json',
+          stage: 'C',
+          inputTrust: ['X'],
+          semantic: 'F2'
+        })
+      ]
     const out = []
     if (p.chromeVersion !== CAPTURE_BROWSER.version) {
-      out.push(makeVerdict({ gateId: 'G11', ruleId: 'G11/ENV-CHROME-VERSION', status: 'block', objectKind: 'env', objectId: 'chrome', field: 'chromeVersion', current: p.chromeVersion, limit: CAPTURE_BROWSER.version + ' (capture browser)', remediation: 'install the capture browser build or run the G28 candidate flow before changing CAPTURE_BROWSER', evidence: 'out/probe/report.json#/chromeVersion', measuredBy: 'chrome@' + p.chromeVersion, stage: 'C', inputTrust: ['X'] }))
+      out.push(
+        makeVerdict({
+          gateId: 'G11',
+          ruleId: 'G11/ENV-CHROME-VERSION',
+          status: 'block',
+          objectKind: 'env',
+          objectId: 'chrome',
+          field: 'chromeVersion',
+          current: p.chromeVersion,
+          limit: CAPTURE_BROWSER.version + ' (capture browser)',
+          remediation:
+            'install the capture browser build or run the G28 candidate flow before changing CAPTURE_BROWSER',
+          evidence: 'out/probe/report.json#/chromeVersion',
+          measuredBy: 'chrome@' + p.chromeVersion,
+          stage: 'C',
+          inputTrust: ['X']
+        })
+      )
     }
     if (!p.webglContextCreated && ctx.plan.envRequirement.requiresWebGL) {
-      out.push(makeVerdict({ gateId: 'G11', ruleId: 'G11/ENV-WEBGL-FAIL', status: 'block', objectKind: 'env', objectId: 'webgl', field: 'webglContextCreated', current: 'false', limit: 'true when a component requires WebGL', remediation: 'enable SwiftShader (--no-browser-gpu) or remove the WebGL-dependent component', evidence: 'out/probe/report.json#/webglContextCreated', measuredBy: 'chrome@' + p.chromeVersion, stage: 'C', inputTrust: ['X'], semantic: 'F3' }))
+      out.push(
+        makeVerdict({
+          gateId: 'G11',
+          ruleId: 'G11/ENV-WEBGL-FAIL',
+          status: 'block',
+          objectKind: 'env',
+          objectId: 'webgl',
+          field: 'webglContextCreated',
+          current: 'false',
+          limit: 'true when a component requires WebGL',
+          remediation: 'enable SwiftShader (--no-browser-gpu) or remove the WebGL-dependent component',
+          evidence: 'out/probe/report.json#/webglContextCreated',
+          measuredBy: 'chrome@' + p.chromeVersion,
+          stage: 'C',
+          inputTrust: ['X'],
+          semantic: 'F3'
+        })
+      )
     }
-    if (out.length === 0) out.push(makeVerdict({ gateId: 'G11', ruleId: 'G11/ENV-BACKEND-OK', status: 'pass', objectKind: 'env', objectId: 'chrome@' + p.chromeVersion, field: 'chromeVersion', current: 'capture browser version + webgl ok', limit: CAPTURE_BROWSER.version, measuredBy: 'chrome@' + p.chromeVersion, stage: 'C', inputTrust: ['X'] }))
+    if (out.length === 0)
+      out.push(
+        makeVerdict({
+          gateId: 'G11',
+          ruleId: 'G11/ENV-BACKEND-OK',
+          status: 'pass',
+          objectKind: 'env',
+          objectId: 'chrome@' + p.chromeVersion,
+          field: 'chromeVersion',
+          current: 'capture browser version + webgl ok',
+          limit: CAPTURE_BROWSER.version,
+          measuredBy: 'chrome@' + p.chromeVersion,
+          stage: 'C',
+          inputTrust: ['X']
+        })
+      )
     return out
-  },
+  }
 }

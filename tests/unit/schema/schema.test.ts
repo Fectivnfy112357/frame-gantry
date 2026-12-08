@@ -1,10 +1,21 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  validateProject, validateManifest, validatePlan,
-  GRANULARITIES, MANIFEST_FIELDS, isCompatible, SCHEMA_VERSION, PLAN_VERSION, MANIFEST_VERSION,
-  stableStringify, digestOf, sortedDigest, compareFingerprints,
-  NON_PASS_STATUSES, WARN_RULE_WHITELIST,
+  validateProject,
+  validateManifest,
+  validatePlan,
+  GRANULARITIES,
+  MANIFEST_FIELDS,
+  isCompatible,
+  SCHEMA_VERSION,
+  PLAN_VERSION,
+  MANIFEST_VERSION,
+  stableStringify,
+  digestOf,
+  sortedDigest,
+  compareFingerprints,
+  NON_PASS_STATUSES,
+  WARN_RULE_WHITELIST
 } from '@render-sdk/schema'
 import type { RenderFingerprint } from '@render-sdk/schema'
 
@@ -16,7 +27,7 @@ const validProject = {
   durationFrames: 240,
   seed: 7,
   theme: { base: 'dark-grid' },
-  timeline: [{ id: 'open', component: { id: 'shot.open', version: '1.0.0' }, startFrame: 0, durationFrames: 240 }],
+  timeline: [{ id: 'open', component: { id: 'shot.open', version: '1.0.0' }, startFrame: 0, durationFrames: 240 }]
 }
 
 test('UT-SCHEMA-01 未知字段被拒绝（strict）', () => {
@@ -33,13 +44,22 @@ test('UT-SCHEMA-02 §2.3 的手写 sample 通过 schema 校验', () => {
 test('UT-SCHEMA-04 granularity 是 8 值封闭枚举', () => {
   assert.equal(GRANULARITIES.length, 8)
   const base = {
-    manifestVersion: '1.0.0', id: 'shot.open', version: '1.0.0', granularity: 'shot', modality: 'dom',
-    inputs: [], children: null, themeTokens: { consumes: [] }, assets: [],
+    manifestVersion: '1.0.0',
+    id: 'shot.open',
+    version: '1.0.0',
+    granularity: 'shot',
+    modality: 'dom',
+    inputs: [],
+    children: null,
+    themeTokens: { consumes: [] },
+    assets: [],
     license: { source: 'self', license: 'MIT', redistributable: true },
-    timing: {}, randomness: { usesSeed: false },
-    acceptance: {}, capabilities: { requiresWebGL: false, requiresThree: false, requiresPixi: false, perFrameRender: false },
+    timing: {},
+    randomness: { usesSeed: false },
+    acceptance: {},
+    capabilities: { requiresWebGL: false, requiresThree: false, requiresPixi: false, perFrameRender: false },
     drawContract: { perFrameRender: false, awaitReady: false, deterministic: true },
-    failureHints: {},
+    failureHints: {}
   }
   assert.equal(validateManifest(base).ok, true)
   assert.equal(validateManifest({ ...base, granularity: 'sprite' }).ok, false)
@@ -54,27 +74,48 @@ test('UT-SCHEMA-05 三个版本号是 semver 且主版本决定兼容', () => {
 test('UT-SCHEMA-06 digest 与序列化顺序无关', () => {
   assert.equal(stableStringify({ b: 1, a: 2 }), stableStringify({ a: 2, b: 1 }))
   assert.equal(digestOf({ b: 1, a: 2 }), digestOf({ a: 2, b: 1 }))
-  assert.equal(sortedDigest([['a', '1'], ['b', '2']]), sortedDigest([['b', '2'], ['a', '1']]))
+  assert.equal(
+    sortedDigest([
+      ['a', '1'],
+      ['b', '2']
+    ]),
+    sortedDigest([
+      ['b', '2'],
+      ['a', '1']
+    ])
+  )
   assert.notEqual(digestOf({ a: 1 }), digestOf({ a: 2 }))
 })
 
 test('UT-SCHEMA-07 expect.kind 是五种判别式，且 notJudged 必须带 reason', () => {
   const mk = (expect: unknown) => ({
-    manifestVersion: '1.0.0', id: 'r1', version: '1.0.0', granularity: 'shot', modality: 'dom',
-    inputs: [], children: null, themeTokens: { consumes: [] }, assets: [],
-    license: { source: 'self', license: 'MIT', redistributable: true }, timing: {},
+    manifestVersion: '1.0.0',
+    id: 'r1',
+    version: '1.0.0',
+    granularity: 'shot',
+    modality: 'dom',
+    inputs: [],
+    children: null,
+    themeTokens: { consumes: [] },
+    assets: [],
+    license: { source: 'self', license: 'MIT', redistributable: true },
+    timing: {},
     randomness: { usesSeed: false },
-    acceptance: { colorDeviation: { sampleRegions: [{ id: 's', frames: 'all', rect: { x: 0, y: 0, width: 8, height: 8 }, expect }] } },
+    acceptance: {
+      colorDeviation: { sampleRegions: [{ id: 's', frames: 'all', rect: { x: 0, y: 0, width: 8, height: 8 }, expect }] }
+    },
     capabilities: { requiresWebGL: false, requiresThree: false, requiresPixi: false, perFrameRender: false },
-    drawContract: { perFrameRender: false, awaitReady: false, deterministic: true }, failureHints: {},
+    drawContract: { perFrameRender: false, awaitReady: false, deterministic: true },
+    failureHints: {}
   })
   for (const e of [
     { kind: 'solid', token: 'color.surface' },
     { kind: 'ramp', from: 'color.a', to: 'color.b' },
     { kind: 'palette', tokens: ['color.a'], maxOutOfPalette: 0.02 },
     { kind: 'effect' },
-    { kind: 'notJudged', reason: 'grain overlay' },
-  ]) assert.equal(validateManifest(mk(e)).ok, true, JSON.stringify(e))
+    { kind: 'notJudged', reason: 'grain overlay' }
+  ])
+    assert.equal(validateManifest(mk(e)).ok, true, JSON.stringify(e))
   assert.equal(validateManifest(mk({ kind: 'solid' })).ok, false, 'solid 缺 token 必须拒绝')
   assert.equal(validateManifest(mk({ kind: 'notJudged' })).ok, false, 'notJudged 缺 reason 必须拒绝')
   assert.equal(validateManifest(mk({ kind: 'unknown' })).ok, false)
@@ -95,15 +136,39 @@ test('UT-SCHEMA-09 ComponentManifest 恰好 16 个字段', () => {
 
 test('UT-SCHEMA-11 fingerprint 比较返回 C1/C3，envDrift 一律 C3', () => {
   const fp = (over: Partial<RenderFingerprint> = {}): RenderFingerprint => ({
-    projectDigest: 'p', planDigest: 'pl', themeDigest: 't', registryDigest: 'r', moduleDigest: 'm', assetDigest: 'a',
-    sdkVersion: '0.1.0', hostFramesVersion: '0.10.17', ffmpegVersion: '8.0.1', ffprobeVersion: '8.0.1',
-    machineId: 'mid', fontDigest: 'f', chromeVersion: '152.0.7977.82',
-    chromeFlagsBackend: ['--use-gl=angle'], rasterBackend: 'chrome-swiftshader', workers: 1,
-    fps: 24, width: 1920, height: 1080, durationFrames: 240, seed: 7, renderMode: 'standard',
+    projectDigest: 'p',
+    planDigest: 'pl',
+    themeDigest: 't',
+    registryDigest: 'r',
+    moduleDigest: 'm',
+    assetDigest: 'a',
+    sdkVersion: '0.1.0',
+    hostFramesVersion: '0.10.17',
+    ffmpegVersion: '8.0.1',
+    ffprobeVersion: '8.0.1',
+    machineId: 'mid',
+    fontDigest: 'f',
+    chromeVersion: '152.0.7977.82',
+    chromeFlagsBackend: ['--use-gl=angle'],
+    rasterBackend: 'chrome-swiftshader',
+    workers: 1,
+    fps: 24,
+    width: 1920,
+    height: 1080,
+    durationFrames: 240,
+    seed: 7,
+    renderMode: 'standard',
     thresholds: {} as RenderFingerprint['thresholds'],
-    baselineId: null, baselineSource: 'self-compare', envDriftAllowed: false, captureModeActual: 'screenshot',
-    hostDerivedFlags: [], gatesExecuted: [], forcedGates: [], waivers: [], status: 'qualified',
-    ...over,
+    baselineId: null,
+    baselineSource: 'self-compare',
+    envDriftAllowed: false,
+    captureModeActual: 'screenshot',
+    hostDerivedFlags: [],
+    gatesExecuted: [],
+    forcedGates: [],
+    waivers: [],
+    status: 'qualified',
+    ...over
   })
   assert.equal(compareFingerprints(fp(), fp()).mode, 'C1')
   assert.equal(compareFingerprints(fp(), fp({ workers: 2 })).mode, 'C3')
@@ -115,14 +180,29 @@ test('UT-SCHEMA-11 fingerprint 比较返回 C1/C3，envDrift 一律 C3', () => {
 
 test('UT-SCHEMA-13 plan 的尺寸/策略字段可被 schema 校验（v0.2 新增字段）', () => {
   const plan = {
-    planVersion: PLAN_VERSION, sdkVersion: '0.1.0', fps: 24, compositionId: 'demo-open',
-    compositionWidth: 1920, compositionHeight: 1080, outputWidth: 1920, outputHeight: 1080,
-    reproStrategy: 'self-compare', durationFrames: 240, seed: 7, components: [], cuts: [],
+    planVersion: PLAN_VERSION,
+    sdkVersion: '0.1.0',
+    fps: 24,
+    compositionId: 'demo-open',
+    compositionWidth: 1920,
+    compositionHeight: 1080,
+    outputWidth: 1920,
+    outputHeight: 1080,
+    reproStrategy: 'self-compare',
+    durationFrames: 240,
+    seed: 7,
+    components: [],
+    cuts: [],
     expectedBlack: [],
     frameAttribution: { kind: 'ranges', ranges: [{ start: 0, end: 240, active: [] }] },
-    thresholds: {}, assets: [],
+    thresholds: {},
+    assets: [],
     envRequirement: { requiresWebGL: false, requiresThree: false, requiresPixi: false, browserPathVar: 'none' },
-    renderMode: 'standard', gates: [], encodeSpec: {}, envDrift: false, roundingLog: [],
+    renderMode: 'standard',
+    gates: [],
+    encodeSpec: {},
+    envDrift: false,
+    roundingLog: []
   }
   assert.equal(validatePlan(plan).ok, true)
   assert.equal(validatePlan({ ...plan, reproStrategy: 'auto' }).ok, false)

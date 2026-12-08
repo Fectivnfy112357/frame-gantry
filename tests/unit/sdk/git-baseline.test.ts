@@ -3,7 +3,13 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { computeGitBaseline, expectedBaselineTag, resolveLatestBaselineTag, touchesLockfile, touchesPackages } from '../../../packages/sdk/src/git-baseline.ts'
+import {
+  computeGitBaseline,
+  expectedBaselineTag,
+  resolveLatestBaselineTag,
+  touchesLockfile,
+  touchesPackages
+} from '../../../packages/sdk/src/git-baseline.ts'
 
 const root = new URL('../../../', import.meta.url).pathname
 

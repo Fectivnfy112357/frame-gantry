@@ -6,7 +6,7 @@ export const REQUIRED_FLAGS = [
   '--no-best-effort',
   '--experimental-fast-capture=false',
   '--no-browser-gpu',
-  '--debug',
+  '--debug'
 ] as const
 export type RequiredFlag = (typeof REQUIRED_FLAGS)[number]
 
@@ -29,7 +29,7 @@ const PRESETS: ReadonlyArray<readonly [number, number, string]> = [
   [2160, 2160, 'square-4k'],
   [2560, 1440, 'landscape-1440p'],
   [1440, 2560, 'portrait-1440p'],
-  [1440, 1440, 'square-1440p'],
+  [1440, 1440, 'square-1440p']
 ]
 
 export function resolutionPresetFor(width: number, height: number): string | undefined {
@@ -41,7 +41,7 @@ export function resolutionPresetFor(width: number, height: number): string | und
 /** §3.7 修正一：宿主 --start/--end 的单位是秒；--end 含末帧需 +1 帧。 */
 export function framesToSecondsRange(
   range: { startFrame: number; endFrame: number },
-  fps: number,
+  fps: number
 ): { start: number; end: number } {
   return { start: range.startFrame / fps, end: (range.endFrame + 1) / fps }
 }
@@ -64,7 +64,7 @@ export function buildHyperframesArgv(o: BuildArgvOptions): string[] {
     throw new RefuseError('G11/WORKERS-DRIFT', {
       what: 'workers=' + String(o.workers) + ' with single-worker reproducibility promise',
       why: 'multi-worker renders are only a C3 control run (architecture 8.3)',
-      alternatives: ['set --workers 1', 'add --allow-env-drift to accept unverified output'],
+      alternatives: ['set --workers 1', 'add --allow-env-drift to accept unverified output']
     })
   }
 
@@ -78,7 +78,7 @@ export function buildHyperframesArgv(o: BuildArgvOptions): string[] {
     '--workers=' + String(o.workers),
     '--output=' + o.outDir,
     '--composition=' + o.compositionFile,
-    ...flags,
+    ...flags
   ]
 
   const preset = resolutionPresetFor(o.compositionWidth, o.compositionHeight)

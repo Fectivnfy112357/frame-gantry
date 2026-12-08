@@ -1,7 +1,14 @@
 import { mkdirSync, writeFileSync, copyFileSync, existsSync } from 'node:fs'
 import { join, basename } from 'node:path'
 import { sha256Hex, manifestKey, digestOf } from '@render-sdk/schema'
-import type { BuildArtifact, RenderPlan, ResolvedTheme, ComponentManifestSet, StructureFacts, InjectedResource } from '@render-sdk/schema'
+import type {
+  BuildArtifact,
+  RenderPlan,
+  ResolvedTheme,
+  ComponentManifestSet,
+  StructureFacts,
+  InjectedResource
+} from '@render-sdk/schema'
 import type { Instance } from '@render-sdk/registry'
 import { deriveInstanceSeed } from '@render-sdk/registry'
 import { bundleComponent } from './bundle.ts'
@@ -45,7 +52,7 @@ export async function compilePlan(
   instances: Instance[],
   manifests: ComponentManifestSet,
   opts: CompileOptions,
-  side?: CompileSideChannel,
+  side?: CompileSideChannel
 ): Promise<BuildArtifact> {
   const workDir = opts.outDir
   mkdirSync(join(workDir, 'components'), { recursive: true })
@@ -94,7 +101,7 @@ export async function compilePlan(
     endFrame: inst.endFrame,
     instanceSeed: deriveInstanceSeed(plan.seed, inst.instancePath),
     slots: inst.slots,
-    allowedTokens: plan.components.find((x) => x.instancePath === inst.instancePath)?.themeTokensUsed ?? [],
+    allowedTokens: plan.components.find((x) => x.instancePath === inst.instancePath)?.themeTokensUsed ?? []
   }))
 
   const fontCss = emitFontFaces(opts.theme, opts.themeId, opts.repoRoot, workDir, opts.themeFonts)
@@ -108,12 +115,20 @@ export async function compilePlan(
       copyFileSync(abs, join(workDir, 'assets', base))
     }
     return {
-    src: './assets/' + base,
-    durationSec: (plan as unknown as { audioDurations?: Record<string, number> }).audioDurations?.[base] ?? 0,
-    ...(opts.faults?.includes('no-media-id') ? {} : { id: 'media_' + (i + 1) + '_' + m.role }),
+      src: './assets/' + base,
+      durationSec: (plan as unknown as { audioDurations?: Record<string, number> }).audioDurations?.[base] ?? 0,
+      ...(opts.faults?.includes('no-media-id') ? {} : { id: 'media_' + (i + 1) + '_' + m.role })
     }
   })
-  const html = renderHostHtml({ plan, instances: hostInstances, scriptFiles, extraCss: themeCss, media, themeTokens: opts.theme.tokens, faults: opts.faults })
+  const html = renderHostHtml({
+    plan,
+    instances: hostInstances,
+    scriptFiles,
+    extraCss: themeCss,
+    media,
+    themeTokens: opts.theme.tokens,
+    faults: opts.faults
+  })
   writeFileSync(join(workDir, 'index.html'), html)
 
   const structureFacts: StructureFacts = {
@@ -126,12 +141,12 @@ export async function compilePlan(
     dataHeight: plan.compositionHeight,
     dataFps: plan.fps,
     dataDuration: plan.durationFrames / plan.fps,
-    timelineRegistryShape: (opts.faults ?? []).includes('no-notimeline') ? 'absent' : 'object',
+    timelineRegistryShape: (opts.faults ?? []).includes('no-notimeline') ? 'absent' : 'object'
   }
 
   const injectedResources: InjectedResource[] = [
     { kind: 'script', url: './vendor/gsap.min.js', componentId: null },
-    ...scriptFiles.map((f) => ({ kind: 'script' as const, url: f, componentId: null })),
+    ...scriptFiles.map((f) => ({ kind: 'script' as const, url: f, componentId: null }))
   ]
 
   const closure = computeClosure(instances, manifests, bundles)
@@ -147,7 +162,7 @@ export async function compilePlan(
     themeResolved: opts.theme,
     componentClosure: closure,
     assetFiles: [],
-    hostHtmlDigest: sha256Hex(html),
+    hostHtmlDigest: sha256Hex(html)
   } as unknown as BuildArtifact
 }
 
@@ -157,7 +172,7 @@ export function emitFontFaces(
   themeId: string,
   repoRoot: string,
   workDir: string,
-  fonts?: Array<{ family: string; src: string; weight?: string; style?: string }>,
+  fonts?: Array<{ family: string; src: string; weight?: string; style?: string }>
 ): string {
   if (!fonts || fonts.length === 0) return ''
   mkdirSync(join(workDir, 'assets'), { recursive: true })
@@ -166,7 +181,16 @@ export function emitFontFaces(
     const src = join(repoRoot, 'themes', themeId, f.src)
     const base = '/' + f.src.split('/').pop()
     if (existsSync(src)) copyFileSync(src, join(workDir, 'assets', f.src.split('/').pop() as string))
-    lines.push('@font-face { font-family: "' + f.family + '"; src: url("./assets' + base + '");' + (f.weight ? ' font-weight: ' + f.weight + ';' : '') + (f.style ? ' font-style: ' + f.style + ';' : '') + ' }')
+    lines.push(
+      '@font-face { font-family: "' +
+        f.family +
+        '"; src: url("./assets' +
+        base +
+        '");' +
+        (f.weight ? ' font-weight: ' + f.weight + ';' : '') +
+        (f.style ? ' font-style: ' + f.style + ';' : '') +
+        ' }'
+    )
   }
   return lines.join('\n')
 }

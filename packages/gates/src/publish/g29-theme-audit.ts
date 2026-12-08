@@ -16,7 +16,10 @@ function readSrc(dir: string, rel = ''): Array<{ rel: string; text: string }> {
   for (const name of readdirSync(base)) {
     const childRel = rel ? rel + '/' + name : name
     const abs = join(dir, 'src', childRel)
-    if (statSync(abs).isDirectory()) { out.push(...readSrc(dir, childRel)); continue }
+    if (statSync(abs).isDirectory()) {
+      out.push(...readSrc(dir, childRel))
+      continue
+    }
     if (!/\.(ts|js|mjs|css)$/.test(name)) continue
     out.push({ rel: childRel, text: readFileSync(abs, 'utf8') })
   }
@@ -35,7 +38,7 @@ export function collectLibrarySources(root: string): LintThemeSource[] {
         source: f.text,
         consumes: m.themeTokens.consumes,
         optional: m.themeTokens.optional ?? [],
-        modality: m.modality,
+        modality: m.modality
       })
     }
   }
@@ -61,12 +64,30 @@ function semverLt(a: string, b: string): boolean {
  * ④ 每个 override 必须带 reason（记录项）
  */
 export const g29: Gate = {
-  id: 'G29', stage: 'PUB', title: '主题不写实审计',
+  id: 'G29',
+  stage: 'PUB',
+  title: '主题不写实审计',
   run(ctx: GateContext) {
     const out = []
     const tokens = ctx.artifact?.themeResolved?.tokens
     if (!tokens || Object.keys(tokens).length === 0) {
-      return [makeVerdict({ gateId: 'G29', ruleId: 'G29/PUB-NO-THEME', status: 'needs-evidence', objectKind: 'env', objectId: 'theme', field: 'artifact.themeResolved.tokens', current: 'no resolved theme tokens', limit: 'resolved theme used by the build', remediation: 'run the publish audit after a compile that embeds themeResolved', evidence: 'out/plan.json#/components', stage: 'PUB', inputTrust: ['B'], semantic: 'F2' })]
+      return [
+        makeVerdict({
+          gateId: 'G29',
+          ruleId: 'G29/PUB-NO-THEME',
+          status: 'needs-evidence',
+          objectKind: 'env',
+          objectId: 'theme',
+          field: 'artifact.themeResolved.tokens',
+          current: 'no resolved theme tokens',
+          limit: 'resolved theme used by the build',
+          remediation: 'run the publish audit after a compile that embeds themeResolved',
+          evidence: 'out/plan.json#/components',
+          stage: 'PUB',
+          inputTrust: ['B'],
+          semantic: 'F2'
+        })
+      ]
     }
 
     const sdkVersion = ctx.plan.sdkVersion
@@ -74,29 +95,111 @@ export const g29: Gate = {
     const findings: LintThemeFinding[] = lintThemeSources({ themeTokens: tokens, sources })
     const unregistered = findings.filter((f) => !isRegisteredFinding(f, ctx.lintWaivers ?? [], sdkVersion))
     for (const f of unregistered.slice(0, 20)) {
-      out.push(makeVerdict({ gateId: 'G29', ruleId: 'G29/PUB-THEME-LITERAL', status: 'block', objectKind: 'component', objectId: f.file, field: f.file + ':' + f.line, current: f.ruleId + (f.token ? ' ' + f.token : '') + ' ' + f.text.slice(0, 40), limit: '0 unregistered LINT-THEME-001..006 hits across the library', remediation: 'use ctx.style/fill/stroke/text/material/light/post with a declared token, or register a 3-element waiver', evidence: f.file + ':' + f.line, stage: 'PUB', inputTrust: ['B'] }))
+      out.push(
+        makeVerdict({
+          gateId: 'G29',
+          ruleId: 'G29/PUB-THEME-LITERAL',
+          status: 'block',
+          objectKind: 'component',
+          objectId: f.file,
+          field: f.file + ':' + f.line,
+          current: f.ruleId + (f.token ? ' ' + f.token : '') + ' ' + f.text.slice(0, 40),
+          limit: '0 unregistered LINT-THEME-001..006 hits across the library',
+          remediation:
+            'use ctx.style/fill/stroke/text/material/light/post with a declared token, or register a 3-element waiver',
+          evidence: f.file + ':' + f.line,
+          stage: 'PUB',
+          inputTrust: ['B']
+        })
+      )
     }
     if (unregistered.length > 20) {
-      out.push(makeVerdict({ gateId: 'G29', ruleId: 'G29/PUB-THEME-LITERAL', status: 'block', objectKind: 'component', objectId: 'library', field: 'components/**', current: unregistered.length + ' unregistered hits (' + (unregistered.length - 20) + ' not listed)', limit: '0', remediation: 'fix the remaining literal hits; the first 20 are listed as separate verdicts', evidence: 'components/**', stage: 'PUB', inputTrust: ['B'] }))
+      out.push(
+        makeVerdict({
+          gateId: 'G29',
+          ruleId: 'G29/PUB-THEME-LITERAL',
+          status: 'block',
+          objectKind: 'component',
+          objectId: 'library',
+          field: 'components/**',
+          current: unregistered.length + ' unregistered hits (' + (unregistered.length - 20) + ' not listed)',
+          limit: '0',
+          remediation: 'fix the remaining literal hits; the first 20 are listed as separate verdicts',
+          evidence: 'components/**',
+          stage: 'PUB',
+          inputTrust: ['B']
+        })
+      )
     }
 
     // ② ctx.raw 运行期计数（X 类；缺失不得当 0）
     const raw = ctx.rawCalls
     if (raw === undefined || raw === null) {
-      out.push(makeVerdict({ gateId: 'G29', ruleId: 'G29/PUB-RAW-COUNTS-MISSING', status: 'needs-evidence', objectKind: 'env', objectId: 'rawCalls', field: 'raw-calls.json', current: 'no observation channel', limit: 'per-call counts from the injected stub', remediation: 'keep --debug so the host records __renderSdk:raw-call lines, then re-run', evidence: 'out/raw-calls.json', stage: 'PUB', inputTrust: ['X'], semantic: 'F2' }))
+      out.push(
+        makeVerdict({
+          gateId: 'G29',
+          ruleId: 'G29/PUB-RAW-COUNTS-MISSING',
+          status: 'needs-evidence',
+          objectKind: 'env',
+          objectId: 'rawCalls',
+          field: 'raw-calls.json',
+          current: 'no observation channel',
+          limit: 'per-call counts from the injected stub',
+          remediation: 'keep --debug so the host records __renderSdk:raw-call lines, then re-run',
+          evidence: 'out/raw-calls.json',
+          stage: 'PUB',
+          inputTrust: ['X'],
+          semantic: 'F2'
+        })
+      )
     } else {
       for (const call of raw.filter((c) => c.count > 0 && c.file === 'unmapped')) {
-        out.push(makeVerdict({ gateId: 'G29', ruleId: 'G29/PUB-RAW-UNMAPPED', status: 'needs-evidence', objectKind: 'component', objectId: call.instancePath, field: 'raw-calls.json#/file', current: call.count + ' call(s) without a source position', limit: 'a mapped file:line so the waiver can be matched', remediation: 'keep the component sourcemap so ctx.raw calls can be mapped back to src/index.ts', evidence: 'out/raw-calls.json', stage: 'PUB', inputTrust: ['X'], semantic: 'F2' }))
+        out.push(
+          makeVerdict({
+            gateId: 'G29',
+            ruleId: 'G29/PUB-RAW-UNMAPPED',
+            status: 'needs-evidence',
+            objectKind: 'component',
+            objectId: call.instancePath,
+            field: 'raw-calls.json#/file',
+            current: call.count + ' call(s) without a source position',
+            limit: 'a mapped file:line so the waiver can be matched',
+            remediation: 'keep the component sourcemap so ctx.raw calls can be mapped back to src/index.ts',
+            evidence: 'out/raw-calls.json',
+            stage: 'PUB',
+            inputTrust: ['X'],
+            semantic: 'F2'
+          })
+        )
       }
       for (const call of raw.filter((c) => c.count > 0 && c.file !== 'unmapped')) {
         const target = call.file + ':' + call.line
-        const waived = (ctx.overrides.waivers ?? []).some((w) =>
-          w.gateId === 'G29' && w.target === target &&
-          Boolean(w.subject && w.approver && w.expiresAtVersion) && w.subject !== w.approver &&
-          !semverLt(w.expiresAtVersion, sdkVersion),
+        const waived = (ctx.overrides.waivers ?? []).some(
+          (w) =>
+            w.gateId === 'G29' &&
+            w.target === target &&
+            Boolean(w.subject && w.approver && w.expiresAtVersion) &&
+            w.subject !== w.approver &&
+            !semverLt(w.expiresAtVersion, sdkVersion)
         )
         if (waived) continue
-        out.push(makeVerdict({ gateId: 'G29', ruleId: 'G29/PUB-THEME-RAW-CALLS', status: 'block', objectKind: 'component', objectId: call.instancePath, field: target + ' ctx.raw', current: call.count + ' calls', limit: '0 or a 3-element waiver', remediation: "replace ctx.raw with ctx.fill('color.accent') or register a waiver approved by the theme maintainer", evidence: target, stage: 'PUB', inputTrust: ['X'] }))
+        out.push(
+          makeVerdict({
+            gateId: 'G29',
+            ruleId: 'G29/PUB-THEME-RAW-CALLS',
+            status: 'block',
+            objectKind: 'component',
+            objectId: call.instancePath,
+            field: target + ' ctx.raw',
+            current: call.count + ' calls',
+            limit: '0 or a 3-element waiver',
+            remediation:
+              "replace ctx.raw with ctx.fill('color.accent') or register a waiver approved by the theme maintainer",
+            evidence: target,
+            stage: 'PUB',
+            inputTrust: ['X']
+          })
+        )
       }
     }
 
@@ -105,17 +208,60 @@ export const g29: Gate = {
     const names = Object.keys(overrides)
     if (names.length > 0) {
       const digest = sha256Hex(JSON.stringify(names.sort().map((n) => [n, overrides[n]])))
-      out.push(makeVerdict({ gateId: 'G29', ruleId: 'G29/OVERRIDE-RECORDED', status: 'pass', objectKind: 'project', objectId: ctx.plan.compositionId, field: 'theme.overrides', current: names.length + ' override(s), digest ' + digest.slice(0, 12), limit: 'record only: no threshold, no block (ARCH 6.5)', evidence: 'out/plan.json#/thresholds', stage: 'PUB', inputTrust: ['D'] }))
+      out.push(
+        makeVerdict({
+          gateId: 'G29',
+          ruleId: 'G29/OVERRIDE-RECORDED',
+          status: 'pass',
+          objectKind: 'project',
+          objectId: ctx.plan.compositionId,
+          field: 'theme.overrides',
+          current: names.length + ' override(s), digest ' + digest.slice(0, 12),
+          limit: 'record only: no threshold, no block (ARCH 6.5)',
+          evidence: 'out/plan.json#/thresholds',
+          stage: 'PUB',
+          inputTrust: ['D']
+        })
+      )
       const reasons = ctx.themeOverrideReasons ?? {}
       for (const n of names) {
         if (reasons[n] !== undefined && reasons[n]!.trim()) continue
-        out.push(makeVerdict({ gateId: 'G29', ruleId: 'G29/OVERRIDE-NO-REASON', status: 'warn', objectKind: 'project', objectId: ctx.plan.compositionId, field: 'theme.overrides[' + n + '].reason', current: 'missing', limit: 'every override carries a reason (record item)', evidence: 'plan.json#/theme', stage: 'PUB', inputTrust: ['D'], semantic: 'F4' }))
+        out.push(
+          makeVerdict({
+            gateId: 'G29',
+            ruleId: 'G29/OVERRIDE-NO-REASON',
+            status: 'warn',
+            objectKind: 'project',
+            objectId: ctx.plan.compositionId,
+            field: 'theme.overrides[' + n + '].reason',
+            current: 'missing',
+            limit: 'every override carries a reason (record item)',
+            evidence: 'plan.json#/theme',
+            stage: 'PUB',
+            inputTrust: ['D'],
+            semantic: 'F4'
+          })
+        )
       }
     }
 
     if (!out.some((v) => v.status === 'block' || v.status === 'needs-evidence' || v.status === 'needs-threshold')) {
-      out.push(makeVerdict({ gateId: 'G29', ruleId: 'G29/PUB-OK', status: 'pass', objectKind: 'component', objectId: 'library', field: 'components/**', current: sources.length + ' files scanned, 0 unregistered literal hits, 0 ctx.raw calls', limit: 'library-wide theme discipline', evidence: 'components/**', stage: 'PUB', inputTrust: ['B', 'X'] }))
+      out.push(
+        makeVerdict({
+          gateId: 'G29',
+          ruleId: 'G29/PUB-OK',
+          status: 'pass',
+          objectKind: 'component',
+          objectId: 'library',
+          field: 'components/**',
+          current: sources.length + ' files scanned, 0 unregistered literal hits, 0 ctx.raw calls',
+          limit: 'library-wide theme discipline',
+          evidence: 'components/**',
+          stage: 'PUB',
+          inputTrust: ['B', 'X']
+        })
+      )
     }
     return out
-  },
+  }
 }

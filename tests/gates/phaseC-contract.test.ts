@@ -15,15 +15,21 @@ const SUBJECTS = [
   { key: 'e', project: 'contract-e', component: 'effect.pulse', slots2: {} },
   { key: 'f', project: 'contract-f', component: 'segment.intro', slots2: { title: 'alt' } },
   // 真实全链路（valid-mp4 / valid-open / fx-cut-missing）实际用的就是这个组件，必须纳入契约覆盖
-  { key: 'g', project: 'contract-g', component: 'shot.open', slots2: { label: 'g2' } },
+  { key: 'g', project: 'contract-g', component: 'shot.open', slots2: { label: 'g2' } }
 ]
 const VARIANTS = ['s1', 's2']
 
-interface Run { component: string; theme: string; subject: string; passed: boolean; verdicts: string[] }
+interface Run {
+  component: string
+  theme: string
+  subject: string
+  passed: boolean
+  verdicts: string[]
+}
 const runs: Run[] = []
 
 /** s1 = 仓库里的 4 帧工程；s2 = 派生工程（seed 11 / 6 帧 / 另一组槽位），同一组件两种题材。 */
-function projectFor(s: typeof SUBJECTS[number], theme: string, subject: string) {
+function projectFor(s: (typeof SUBJECTS)[number], theme: string, subject: string) {
   const base = JSON.parse(readFileSync(join(root, 'fixtures/projects', s.project + '.json'), 'utf8'))
   base.theme = { base: theme }
   if (subject === 's2') {
@@ -47,11 +53,29 @@ for (const theme of THEMES) {
         const dir = join(root, 'out/gates/phaseC', theme + '-' + s.key + '-' + subject)
         rmSync(dir, { recursive: true, force: true })
         const projectFile = projectFor(s, theme, subject)
-        const res = lockedSpawnSync(process.execPath, ['--experimental-strip-types', 'packages/cli/src/index.ts', 'full',
-          '--project', projectFile, '--out', dir, '--json'], {
-          cwd: root, encoding: 'utf8', timeout: 300000, env: { ...process.env, NODE_ENV: 'test' },
-        })
-        const line = (res.stdout || '').trim().split('\n').find((l) => l.startsWith('{'))
+        const res = lockedSpawnSync(
+          process.execPath,
+          [
+            '--experimental-strip-types',
+            'packages/cli/src/index.ts',
+            'full',
+            '--project',
+            projectFile,
+            '--out',
+            dir,
+            '--json'
+          ],
+          {
+            cwd: root,
+            encoding: 'utf8',
+            timeout: 300000,
+            env: { ...process.env, NODE_ENV: 'test' }
+          }
+        )
+        const line = (res.stdout || '')
+          .trim()
+          .split('\n')
+          .find((l) => l.startsWith('{'))
         assert.ok(line, (res.stdout || '') + (res.stderr || ''))
         const payload = JSON.parse(line) as { verdicts: Array<{ gateId: string; ruleId: string; status: string }> }
         const g3 = payload.verdicts.filter((v) => v.gateId === 'G3')
@@ -60,11 +84,23 @@ for (const theme of THEMES) {
         assert.ok(!g3.some((v) => v.status === 'block'), 'G3a must not block: ' + JSON.stringify(g3))
         assert.ok(g20.length > 0, 'G20 must run')
         assert.ok(!g20.some((v) => v.status === 'block'), 'G20 must not block: ' + JSON.stringify(g20))
-        assert.ok(g20.some((v) => v.status === 'pass'), 'G20 solid must pass under ' + theme + ': ' + JSON.stringify(g20))
+        assert.ok(
+          g20.some((v) => v.status === 'pass'),
+          'G20 solid must pass under ' + theme + ': ' + JSON.stringify(g20)
+        )
         // 主题纪律也必须在两套主题下成立：写死字面量的组件在 light-editorial 下会被 G29 拦住
         const g29 = payload.verdicts.filter((v) => v.gateId === 'G29')
-        assert.ok(!g29.some((v) => v.status === 'block'), 'G29 must not block under ' + theme + ': ' + JSON.stringify(g29))
-        runs.push({ component: s.component, theme, subject, passed: true, verdicts: [...g3, ...g20].map((v) => v.ruleId + '=' + v.status) })
+        assert.ok(
+          !g29.some((v) => v.status === 'block'),
+          'G29 must not block under ' + theme + ': ' + JSON.stringify(g29)
+        )
+        runs.push({
+          component: s.component,
+          theme,
+          subject,
+          passed: true,
+          verdicts: [...g3, ...g20].map((v) => v.ruleId + '=' + v.status)
+        })
       })
     }
   }
@@ -73,11 +109,19 @@ for (const theme of THEMES) {
 test('CT-THEME-01 同一素材在两套主题下出帧像素不同（换主题外观确实变）', () => {
   for (const s of SUBJECTS) {
     for (const subject of VARIANTS) {
-      const dark = scanSequence(openFrameSource(join(root, 'out/gates/phaseC', 'dark-grid-' + s.key + '-' + subject, 'frames')).consume())
-      const light = scanSequence(openFrameSource(join(root, 'out/gates/phaseC', 'light-editorial-' + s.key + '-' + subject, 'frames')).consume())
+      const dark = scanSequence(
+        openFrameSource(join(root, 'out/gates/phaseC', 'dark-grid-' + s.key + '-' + subject, 'frames')).consume()
+      )
+      const light = scanSequence(
+        openFrameSource(join(root, 'out/gates/phaseC', 'light-editorial-' + s.key + '-' + subject, 'frames')).consume()
+      )
       assert.equal(dark.frames.length, light.frames.length, s.key + '/' + subject + ': 帧数应相同')
       assert.ok(dark.frames.length > 0, s.key + '/' + subject + ': 应有帧')
-      assert.notEqual(dark.frames[0]!.pixelSha256, light.frames[0]!.pixelSha256, s.key + '/' + subject + ': 首帧像素必须不同')
+      assert.notEqual(
+        dark.frames[0]!.pixelSha256,
+        light.frames[0]!.pixelSha256,
+        s.key + '/' + subject + ': 首帧像素必须不同'
+      )
     }
   }
 })
@@ -91,8 +135,9 @@ test('CT-MANIFEST-02 写出跨主题契约报告（6 组件 × 2 主题 × 2 题
     byComponent.set(r.component, list)
   }
   const report = [...byComponent].map(([componentId, list]) => ({
-    componentId, version: '1.0.0',
-    runs: list.map((r) => ({ theme: r.theme, subject: r.subject, passed: r.passed, verdicts: r.verdicts })),
+    componentId,
+    version: '1.0.0',
+    runs: list.map((r) => ({ theme: r.theme, subject: r.subject, passed: r.passed, verdicts: r.verdicts }))
   }))
   assert.equal(report.length, 7)
   for (const r of report) {

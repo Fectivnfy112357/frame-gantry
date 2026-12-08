@@ -1,7 +1,9 @@
 import { SdkError, DEFAULT_THRESHOLDS, defaultTotalTimeoutMs } from '@render-sdk/schema'
 import type { Project, NormalizedProject, Thresholds, RoundingLogEntry } from '@render-sdk/schema'
 
-export interface NormalizeOptions { strict?: boolean }
+export interface NormalizeOptions {
+  strict?: boolean
+}
 export interface NormalizeResult {
   project: NormalizedProject
   roundingLog: RoundingLogEntry[]
@@ -27,13 +29,23 @@ export function normalizeProject(p: Project, opts: NormalizeOptions = {}): Norma
     if (n.startSeconds !== undefined) {
       const exact = n.startSeconds * fps
       out.startFrame = Math.round(exact)
-      roundingLog.push({ field: n.id + '.startSeconds', seconds: n.startSeconds, frame: out.startFrame, residualFrames: exact - out.startFrame })
+      roundingLog.push({
+        field: n.id + '.startSeconds',
+        seconds: n.startSeconds,
+        frame: out.startFrame,
+        residualFrames: exact - out.startFrame
+      })
       delete out.startSeconds
     }
     if (n.durationSeconds !== undefined) {
       const exact = n.durationSeconds * fps
       out.durationFrames = Math.round(exact)
-      roundingLog.push({ field: n.id + '.durationSeconds', seconds: n.durationSeconds, frame: out.durationFrames, residualFrames: exact - out.durationFrames })
+      roundingLog.push({
+        field: n.id + '.durationSeconds',
+        seconds: n.durationSeconds,
+        frame: out.durationFrames,
+        residualFrames: exact - out.durationFrames
+      })
       delete out.durationSeconds
     }
     for (const r of roundingLog) {
@@ -45,7 +57,7 @@ export function normalizeProject(p: Project, opts: NormalizeOptions = {}): Norma
   return {
     project: { ...p, renderMode: p.renderMode ?? 'standard', timeline, thresholds: ts },
     roundingLog,
-    warnings,
+    warnings
   }
 }
 

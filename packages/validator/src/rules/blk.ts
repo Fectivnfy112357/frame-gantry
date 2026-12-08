@@ -13,10 +13,21 @@ export function ruleBlk(i: RuleInput): RuleResult[] {
     if (!blackFlags[run.start]) continue
     const startFrame = i.frames[run.start]!.frame
     const endFrame = i.frames[run.end]!.frame
-    const declared = i.plan.expectedBlack.find((e) => e.startFrame <= startFrame && e.endFrame >= endFrame && e.reason.trim().length > 0)
+    const declared = i.plan.expectedBlack.find(
+      (e) => e.startFrame <= startFrame && e.endFrame >= endFrame && e.reason.trim().length > 0
+    )
     if (declared) continue
     if (run.length <= allowed) continue
-    out.push(rule('VAL-BLK-001', 'fail', run.length + ' consecutive black frames without an expectedBlack declaration', attributeFrame(startFrame, i.plan), run.length, allowed))
+    out.push(
+      rule(
+        'VAL-BLK-001',
+        'fail',
+        run.length + ' consecutive black frames without an expectedBlack declaration',
+        attributeFrame(startFrame, i.plan),
+        run.length,
+        allowed
+      )
+    )
   }
   if (out.length === 0) out.push(rule('VAL-BLK-001', 'pass', 'no undeclared black run'))
   return out

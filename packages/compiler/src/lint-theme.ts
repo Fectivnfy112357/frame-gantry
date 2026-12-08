@@ -17,14 +17,29 @@ export interface LintThemeInput {
 const GENERIC_FAMILIES = ['serif', 'sans-serif', 'monospace']
 
 const KEBAB_NUMERIC = [
-  'font-size', 'letter-spacing', 'line-height', 'gap', 'margin', 'padding',
-  'border-radius', 'stroke-width', 'grid-template-columns', 'grid-template-rows',
-  'grid-gap', 'grid-column', 'grid-row', 'grid-column-gap', 'grid-row-gap',
+  'font-size',
+  'letter-spacing',
+  'line-height',
+  'gap',
+  'margin',
+  'padding',
+  'border-radius',
+  'stroke-width',
+  'grid-template-columns',
+  'grid-template-rows',
+  'grid-gap',
+  'grid-column',
+  'grid-row',
+  'grid-column-gap',
+  'grid-row-gap'
 ]
 
 const CAMEL_NUMERIC: Record<string, string> = {
-  fontSize: 'font-size', letterSpacing: 'letter-spacing', lineHeight: 'line-height',
-  borderRadius: 'border-radius', strokeWidth: 'stroke-width',
+  fontSize: 'font-size',
+  letterSpacing: 'letter-spacing',
+  lineHeight: 'line-height',
+  borderRadius: 'border-radius',
+  strokeWidth: 'stroke-width'
 }
 
 /** '//' 才算行注释，且必须前面不是 ':'（避免把 https:// 当注释）；'#' 是色值不是注释。 */
@@ -52,7 +67,8 @@ export function lintSource(input: LintThemeSource, themeTokens: Record<string, s
     const origin = raw
 
     // LINT-THEME-001 字面色值
-    if (/#[0-9a-fA-F]{3,8}\b/.test(line) || /\b(?:rgba?|hsla?)\s*\(/.test(line)) push('LINT-THEME-001', lineNo, 1, origin)
+    if (/#[0-9a-fA-F]{3,8}\b/.test(line) || /\b(?:rgba?|hsla?)\s*\(/.test(line))
+      push('LINT-THEME-001', lineNo, 1, origin)
 
     // LINT-THEME-002 字体族字面量（判定集合封闭）
     const families: string[] = []
@@ -77,18 +93,24 @@ export function lintSource(input: LintThemeSource, themeTokens: Record<string, s
     // LINT-THEME-003 只扫 CSS 属性白名单内的数值字面量
     for (const prop of KEBAB_NUMERIC) {
       const re = new RegExp('(?:^|[;{\\s])' + prop + '\\s*:\\s*-?\\d')
-      if (re.test(line)) { push('LINT-THEME-003', lineNo, 3, origin, prop); break }
+      if (re.test(line)) {
+        push('LINT-THEME-003', lineNo, 3, origin, prop)
+        break
+      }
     }
     for (const [camel, kebab] of Object.entries(CAMEL_NUMERIC)) {
       const re = new RegExp('\\b' + camel + '\\s*[:=]\\s*[\'"]?-?\\d')
-      if (re.test(line)) { push('LINT-THEME-003', lineNo, 3, origin, kebab); break }
+      if (re.test(line)) {
+        push('LINT-THEME-003', lineNo, 3, origin, kebab)
+        break
+      }
     }
 
     // LINT-THEME-004 读取未在 consumes 声明的 token
     const tokenReads = [
       ...Array.from(line.matchAll(/ctx\.(?:style|fill|stroke|text|color|font)\(\s*['"]([A-Za-z0-9_.-]+)['"]/g)),
       ...Array.from(line.matchAll(/ctx\.theme\[\s*['"]([A-Za-z0-9_.-]+)['"]\s*\]/g)),
-      ...Array.from(line.matchAll(/ctx\.theme\.([A-Za-z0-9_]+)/g)),
+      ...Array.from(line.matchAll(/ctx\.theme\.([A-Za-z0-9_]+)/g))
     ]
     for (const m of tokenReads) {
       const token = m[1] as string
@@ -105,10 +127,15 @@ export function lintSource(input: LintThemeSource, themeTokens: Record<string, s
 
   // LINT-THEME-005 consumes 声明了主题里不存在的 token（文件级）
   for (const token of input.consumes) {
-    if (!(token in themeTokens)) found.push({ line: 0, order: 5, f: { ruleId: 'LINT-THEME-005', file: input.file, line: 0, text: 'themeTokens.consumes', token } })
+    if (!(token in themeTokens))
+      found.push({
+        line: 0,
+        order: 5,
+        f: { ruleId: 'LINT-THEME-005', file: input.file, line: 0, text: 'themeTokens.consumes', token }
+      })
   }
 
-  found.sort((a, b) => (a.line - b.line) || (a.order - b.order))
+  found.sort((a, b) => a.line - b.line || a.order - b.order)
   return found.map((x) => x.f)
 }
 
@@ -131,10 +158,13 @@ function semverLt(a: string, b: string): boolean {
 
 /** 登记例外（架构 7.10）：三要素齐全、主体 ≠ 审批方、未过期，才算「已登记」。 */
 export function isRegisteredFinding(f: LintThemeFinding, waivers: RegisteredWaiver[], sdkVersion: string): boolean {
-  return waivers.some((w) =>
-    w.ruleId === f.ruleId && w.file === f.file && w.line === f.line &&
-    Boolean(w.subject && w.approver && w.expiresAtVersion) &&
-    w.subject !== w.approver &&
-    !semverLt(w.expiresAtVersion, sdkVersion),
+  return waivers.some(
+    (w) =>
+      w.ruleId === f.ruleId &&
+      w.file === f.file &&
+      w.line === f.line &&
+      Boolean(w.subject && w.approver && w.expiresAtVersion) &&
+      w.subject !== w.approver &&
+      !semverLt(w.expiresAtVersion, sdkVersion)
   )
 }

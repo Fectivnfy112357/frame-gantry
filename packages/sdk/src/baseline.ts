@@ -19,13 +19,19 @@ export function writeBaselineStore(
   root: string,
   id: string,
   fingerprint: RenderFingerprint,
-  frameFileSha256: string[],
+  frameFileSha256: string[]
 ): string {
   const dir = baselineDir(root, id)
   mkdirSync(dir, { recursive: true })
   writeFileSync(join(dir, 'fingerprint.json'), JSON.stringify(fingerprint, null, 2) + '\n')
-  writeFileSync(join(dir, 'frame-file-hashes.ndjson'), frameFileSha256.map((h) => JSON.stringify({ sha256: h })).join('\n') + '\n')
-  writeFileSync(join(dir, 'meta.json'), JSON.stringify({ id, frames: frameFileSha256.length, registeredAt: new Date().toISOString() }, null, 2) + '\n')
+  writeFileSync(
+    join(dir, 'frame-file-hashes.ndjson'),
+    frameFileSha256.map((h) => JSON.stringify({ sha256: h })).join('\n') + '\n'
+  )
+  writeFileSync(
+    join(dir, 'meta.json'),
+    JSON.stringify({ id, frames: frameFileSha256.length, registeredAt: new Date().toISOString() }, null, 2) + '\n'
+  )
   return dir
 }
 
@@ -36,7 +42,10 @@ export function readBaselineStore(root: string, id: string): StoredBaseline | nu
   const fingerprint = JSON.parse(readFileSync(fpPath, 'utf8')) as RenderFingerprint
   const ndPath = join(dir, 'frame-file-hashes.ndjson')
   const frameFileSha256 = existsSync(ndPath)
-    ? readFileSync(ndPath, 'utf8').split('\n').filter(Boolean).map((l) => (JSON.parse(l) as { sha256: string }).sha256)
+    ? readFileSync(ndPath, 'utf8')
+        .split('\n')
+        .filter(Boolean)
+        .map((l) => (JSON.parse(l) as { sha256: string }).sha256)
     : []
   return { id, fingerprint, frameFileSha256 }
 }

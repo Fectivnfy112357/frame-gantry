@@ -51,8 +51,14 @@ export interface RawCallRecord {
 }
 
 /** §4.3 G27② 的回归报告四项（顺序复渲 / 独立 seek / 规格核验 / Validator 全套）。 */
-export interface RegressionItem { status: 'pass' | 'fail' }
-export interface NewDependency { name: string; version: string; license: string }
+export interface RegressionItem {
+  status: 'pass' | 'fail'
+}
+export interface NewDependency {
+  name: string
+  version: string
+  license: string
+}
 export interface RegressionReport {
   status: 'pass' | 'fail'
   sequentialRerender?: RegressionItem

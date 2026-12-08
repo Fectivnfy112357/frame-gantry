@@ -15,7 +15,7 @@ export type EncodeSpec = {
 export interface Cut {
   frame: number
   kind: 'hard' | 'dissolve'
-  endFrame?: number   // dissolve 的第二点
+  endFrame?: number // dissolve 的第二点
 }
 
 export interface ExpectedBlack {
@@ -94,16 +94,18 @@ export interface RenderPlan {
 export const cutSchema = z.strictObject({
   frame: z.number().int().nonnegative(),
   kind: z.enum(['hard', 'dissolve']),
-  endFrame: z.number().int().nonnegative().optional(),
+  endFrame: z.number().int().nonnegative().optional()
 })
 
 export const frameAttributionSchema = z.strictObject({
   kind: z.literal('ranges'),
-  ranges: z.array(z.strictObject({
-    start: z.number().int().nonnegative(),
-    end: z.number().int().nonnegative(),
-    active: z.array(z.strictObject({ id: z.string(), version: z.string(), depth: z.number().int() })),
-  })),
+  ranges: z.array(
+    z.strictObject({
+      start: z.number().int().nonnegative(),
+      end: z.number().int().nonnegative(),
+      active: z.array(z.strictObject({ id: z.string(), version: z.string(), depth: z.number().int() }))
+    })
+  )
 })
 
 /** plan 的机器可校验形态（G30④ 的字段集合比对依据）。 */
@@ -119,21 +121,49 @@ export const planSchema = z.strictObject({
   reproStrategy: z.enum(['self-compare', 'registered-baseline', 'none']),
   durationFrames: z.number().int().positive(),
   seed: z.number().int(),
-  components: z.array(z.strictObject({
-    id: z.string(), version: z.string(), granularity: z.string(), modality: z.string(),
-    startFrame: z.number(), endFrame: z.number(), parent: z.string().nullable(), instancePath: z.string(),
-    instanceSeed: z.number(), themeTokensUsed: z.array(z.string()), manifestDigest: z.string(),
-    moduleDigest: z.string(), acceptance: z.any(), capabilities: z.any(), drawContract: z.any(),
-  })),
+  components: z.array(
+    z.strictObject({
+      id: z.string(),
+      version: z.string(),
+      granularity: z.string(),
+      modality: z.string(),
+      startFrame: z.number(),
+      endFrame: z.number(),
+      parent: z.string().nullable(),
+      instancePath: z.string(),
+      instanceSeed: z.number(),
+      themeTokensUsed: z.array(z.string()),
+      manifestDigest: z.string(),
+      moduleDigest: z.string(),
+      acceptance: z.any(),
+      capabilities: z.any(),
+      drawContract: z.any()
+    })
+  ),
   cuts: z.array(cutSchema),
   expectedBlack: z.array(z.strictObject({ startFrame: z.number(), endFrame: z.number(), reason: z.string() })),
   frameAttribution: frameAttributionSchema,
   thresholds: z.record(z.string(), z.any()),
-  assets: z.array(z.strictObject({ logicalPath: z.string(), sha256: z.string(), bytes: z.number(), componentId: z.string(), required: z.boolean() })),
-  envRequirement: z.strictObject({ requiresWebGL: z.boolean(), requiresThree: z.boolean(), requiresPixi: z.boolean(), browserPathVar: z.string() }),
+  assets: z.array(
+    z.strictObject({
+      logicalPath: z.string(),
+      sha256: z.string(),
+      bytes: z.number(),
+      componentId: z.string(),
+      required: z.boolean()
+    })
+  ),
+  envRequirement: z.strictObject({
+    requiresWebGL: z.boolean(),
+    requiresThree: z.boolean(),
+    requiresPixi: z.boolean(),
+    browserPathVar: z.string()
+  }),
   renderMode: z.enum(['standard', 'no-3d']),
   gates: z.array(z.string()),
   encodeSpec: z.record(z.string(), z.string()),
   envDrift: z.boolean(),
-  roundingLog: z.array(z.strictObject({ field: z.string(), seconds: z.number(), frame: z.number(), residualFrames: z.number() })),
+  roundingLog: z.array(
+    z.strictObject({ field: z.string(), seconds: z.number(), frame: z.number(), residualFrames: z.number() })
+  )
 })

@@ -12,13 +12,13 @@ export const LOCKED_VERSIONS = {
   three: '0.187.0',
   pixi: '8.23.0',
   gsap: '3.15.1',
-  node: '26.8.1',
+  node: '26.8.1'
 } as const
 
 export const BROWSER_PATH_VARS = [
   'HYPERFRAMES_BROWSER_PATH',
   'PRODUCER_HEADLESS_SHELL_PATH',
-  'PUPPETEER_EXECUTABLE_PATH',
+  'PUPPETEER_EXECUTABLE_PATH'
 ] as const
 
 export type BrowserPathVar = (typeof BROWSER_PATH_VARS)[number] | 'none'
@@ -40,6 +40,6 @@ export function refuseIfUnsupportedBackend(id: string): never {
   throw new RefuseError('BACKEND-NOT-IN-V1', {
     what: 'render backend ' + id,
     why: 'v1 only commits to chrome-swiftshader / chrome-gpu; node-skia is an interface stub (D2 未裁)',
-    alternatives: ['use --backend chrome-swiftshader', 'use --backend chrome-gpu with --allow-env-drift'],
+    alternatives: ['use --backend chrome-swiftshader', 'use --backend chrome-gpu with --allow-env-drift']
   })
 }

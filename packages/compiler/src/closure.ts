@@ -6,7 +6,7 @@ import { manifestKey } from '@render-sdk/schema'
 export function computeClosure(
   instances: Instance[],
   manifests: ComponentManifestSet,
-  bundles: Map<string, { digest: string; file: string }>,
+  bundles: Map<string, { digest: string; file: string }>
 ): ComponentClosureEntry[] {
   const seen = new Set<string>()
   const out: ComponentClosureEntry[] = []

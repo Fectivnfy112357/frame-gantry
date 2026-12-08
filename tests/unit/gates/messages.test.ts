@@ -5,15 +5,34 @@ import { WARN_RULE_WHITELIST } from '@render-sdk/schema'
 import type { GateVerdict } from '@render-sdk/schema'
 
 const v = (over: Partial<GateVerdict> = {}): GateVerdict => ({
-  gateId: 'G6', ruleId: 'G6/HOST-ROOT-COUNT', status: 'block', objectKind: 'project', objectId: 'demo-open',
-  field: 'index.html[main][data-composition-id]', current: '0', limit: 'exactly 1',
+  gateId: 'G6',
+  ruleId: 'G6/HOST-ROOT-COUNT',
+  status: 'block',
+  objectKind: 'project',
+  objectId: 'demo-open',
+  field: 'index.html[main][data-composition-id]',
+  current: '0',
+  limit: 'exactly 1',
   remediation: 'emit a single <main data-composition-id> from compiler/src/host-template.ts and recompile',
-  evidence: 'out/index.html', measuredBy: 'internal@0.1.0', stage: 'A', semantic: 'F1', ...over,
+  evidence: 'out/index.html',
+  measuredBy: 'internal@0.1.0',
+  stage: 'A',
+  semantic: 'F1',
+  ...over
 })
 
 test('UT-GATE-01 消息模板逐要素齐全（§2.2）', () => {
   const s = formatGateError(v())
-  for (const part of ['[G6/HOST-ROOT-COUNT]', 'object=project:demo-open', 'field=', 'current=0', 'limit=exactly 1', 'remediation=', 'evidence=', 'measuredBy=']) {
+  for (const part of [
+    '[G6/HOST-ROOT-COUNT]',
+    'object=project:demo-open',
+    'field=',
+    'current=0',
+    'limit=exactly 1',
+    'remediation=',
+    'evidence=',
+    'measuredBy='
+  ]) {
     assert.ok(s.includes(part), 'missing ' + part + ' in: ' + s)
   }
 })

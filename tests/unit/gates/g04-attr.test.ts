@@ -5,21 +5,59 @@ import { DEFAULT_THRESHOLDS } from '@render-sdk/schema'
 import type { RenderPlan } from '@render-sdk/schema'
 
 const comp = (over: Record<string, unknown>) => ({
-  id: 'shot.x', version: '1.0.0', granularity: 'shot', modality: 'dom', startFrame: 0, endFrame: 24,
-  parent: null, instancePath: 'a', instanceSeed: 1, themeTokensUsed: [], manifestDigest: 'm', moduleDigest: 'b',
-  acceptance: {}, capabilities: { requiresWebGL: false, requiresThree: false, requiresPixi: false, perFrameRender: false },
-  drawContract: { perFrameRender: false, awaitReady: true, deterministic: true }, ...over,
+  id: 'shot.x',
+  version: '1.0.0',
+  granularity: 'shot',
+  modality: 'dom',
+  startFrame: 0,
+  endFrame: 24,
+  parent: null,
+  instancePath: 'a',
+  instanceSeed: 1,
+  themeTokensUsed: [],
+  manifestDigest: 'm',
+  moduleDigest: 'b',
+  acceptance: {},
+  capabilities: { requiresWebGL: false, requiresThree: false, requiresPixi: false, perFrameRender: false },
+  drawContract: { perFrameRender: false, awaitReady: true, deterministic: true },
+  ...over
 })
 
 const plan = (components: unknown[]): RenderPlan => ({
-  planVersion: '0.2.0', sdkVersion: '0.1.0', fps: 24, compositionId: 'x', compositionWidth: 320, compositionHeight: 240,
-  outputWidth: 320, outputHeight: 240, reproStrategy: 'self-compare', durationFrames: 24, seed: 7,
-  components: components as never, cuts: [], expectedBlack: [], frameAttribution: { kind: 'ranges', ranges: [] },
-  thresholds: DEFAULT_THRESHOLDS, assets: [], envRequirement: { requiresWebGL: false, requiresThree: false, requiresPixi: false, browserPathVar: 'none' },
-  renderMode: 'standard', gates: [], encodeSpec: {} as RenderPlan['encodeSpec'], envDrift: false, roundingLog: [],
+  planVersion: '0.2.0',
+  sdkVersion: '0.1.0',
+  fps: 24,
+  compositionId: 'x',
+  compositionWidth: 320,
+  compositionHeight: 240,
+  outputWidth: 320,
+  outputHeight: 240,
+  reproStrategy: 'self-compare',
+  durationFrames: 24,
+  seed: 7,
+  components: components as never,
+  cuts: [],
+  expectedBlack: [],
+  frameAttribution: { kind: 'ranges', ranges: [] },
+  thresholds: DEFAULT_THRESHOLDS,
+  assets: [],
+  envRequirement: { requiresWebGL: false, requiresThree: false, requiresPixi: false, browserPathVar: 'none' },
+  renderMode: 'standard',
+  gates: [],
+  encodeSpec: {} as RenderPlan['encodeSpec'],
+  envDrift: false,
+  roundingLog: []
 })
 
-const ctx = (p: RenderPlan) => ({ plan: p, project: { id: 'x', theme: { base: 'dark-grid' } }, manifestSet: new Map(), root: process.cwd(), workDir: '/tmp', overrides: { forced: [], waivers: [], envDrift: false } }) as never
+const ctx = (p: RenderPlan) =>
+  ({
+    plan: p,
+    project: { id: 'x', theme: { base: 'dark-grid' } },
+    manifestSet: new Map(),
+    root: process.cwd(),
+    workDir: '/tmp',
+    overrides: { forced: [], waivers: [], envDrift: false }
+  }) as never
 
 test('GT-G04-04 归因出现「无活跃组件」的空档必须 block（COMP-ATTR-GAP）', () => {
   const vs = g04.run(ctx(plan([comp({ startFrame: 0, endFrame: 12 })]))) as Array<{ ruleId: string; status: string }>

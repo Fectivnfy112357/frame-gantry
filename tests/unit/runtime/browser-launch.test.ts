@@ -2,7 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { parseBrowserLaunch } from '@render-sdk/runtime'
 
-const REAL_LINE = '[BrowserManager] Browser launched (HeadlessChrome/158.0.8127.88, screenshot, gl=--use-gl=angle --use-angle=swiftshader, protocol=cdp)'
+const REAL_LINE =
+  '[BrowserManager] Browser launched (HeadlessChrome/158.0.8127.88, screenshot, gl=--use-gl=angle --use-angle=swiftshader, protocol=cdp)'
 
 test('UT-RT-13 解析宿主启动行：真实出片浏览器 / 捕获模式 / gl flags', () => {
   const o = parseBrowserLaunch(REAL_LINE)
@@ -19,7 +20,8 @@ test('UT-RT-13b 没有启动行时不猜（全部为 null/空）', () => {
 })
 
 test('UT-RT-13c hardware 模式可被识别（不被当成 software）', () => {
-  const line = '[BrowserManager] Browser launched (HeadlessChrome/158.0.8127.88, screenshot, gl=--use-gl=desktop, workerCount=1)'
+  const line =
+    '[BrowserManager] Browser launched (HeadlessChrome/158.0.8127.88, screenshot, gl=--use-gl=desktop, workerCount=1)'
   const o = parseBrowserLaunch(line)
   assert.deepEqual(o.glFlags, ['--use-gl=desktop'])
   assert.equal(o.captureMode, 'screenshot')

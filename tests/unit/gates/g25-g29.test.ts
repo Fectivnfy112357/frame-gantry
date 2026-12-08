@@ -10,22 +10,79 @@ import { DEFAULT_THRESHOLDS } from '@render-sdk/schema'
 const root = new URL('../../../', import.meta.url).pathname
 
 const manifestOf = (over: any = {}) => ({
-  manifestVersion: '1.0.0', id: 'shot.x', version: '1.0.0', granularity: 'shot', modality: 'dom',
-  inputs: [], children: null,
+  manifestVersion: '1.0.0',
+  id: 'shot.x',
+  version: '1.0.0',
+  granularity: 'shot',
+  modality: 'dom',
+  inputs: [],
+  children: null,
   themeTokens: { consumes: ['color.surface'], optional: [] },
-  assets: [], license: { source: 'self', license: 'MIT', redistributable: true },
-  timing: { durationFrames: 24 }, randomness: { usesSeed: false },
-  acceptance: { maxStillFrames: 0, colorDeviation: { space: 'srgb', metric: 'maxChannelDelta', maxDelta: 6,
-    sampleRegions: [{ id: 'field', frames: 'all', rect: { x: 0, y: 0, width: 10, height: 10 }, expect: { kind: 'solid', token: 'color.surface' } }] } },
+  assets: [],
+  license: { source: 'self', license: 'MIT', redistributable: true },
+  timing: { durationFrames: 24 },
+  randomness: { usesSeed: false },
+  acceptance: {
+    maxStillFrames: 0,
+    colorDeviation: {
+      space: 'srgb',
+      metric: 'maxChannelDelta',
+      maxDelta: 6,
+      sampleRegions: [
+        {
+          id: 'field',
+          frames: 'all',
+          rect: { x: 0, y: 0, width: 10, height: 10 },
+          expect: { kind: 'solid', token: 'color.surface' }
+        }
+      ]
+    }
+  },
   capabilities: { requiresWebGL: false, requiresThree: false, requiresPixi: false, perFrameRender: false },
   drawContract: { perFrameRender: true, awaitReady: true, deterministic: true },
   failureHints: {},
-  ...over,
+  ...over
 })
 
-const plan = { planVersion: '0.2.0', sdkVersion: '0.1.0', fps: 24, compositionId: 'x', compositionWidth: 320, compositionHeight: 240, outputWidth: 320, outputHeight: 240, reproStrategy: 'self-compare', durationFrames: 24, seed: 7, components: [], cuts: [], expectedBlack: [], frameAttribution: { kind: 'ranges', ranges: [] }, thresholds: DEFAULT_THRESHOLDS, assets: [], envRequirement: { requiresWebGL: false, requiresThree: false, requiresPixi: false, browserPathVar: 'none' }, renderMode: 'standard', gates: ['G25'], encodeSpec: { codec: 'h264', pix_fmt: 'yuv420p', colorPrimaries: 'bt709', colorTransfer: 'bt709', colorMatrix: 'bt709', streamLayout: 'video' }, envDrift: false, roundingLog: [] }
+const plan = {
+  planVersion: '0.2.0',
+  sdkVersion: '0.1.0',
+  fps: 24,
+  compositionId: 'x',
+  compositionWidth: 320,
+  compositionHeight: 240,
+  outputWidth: 320,
+  outputHeight: 240,
+  reproStrategy: 'self-compare',
+  durationFrames: 24,
+  seed: 7,
+  components: [],
+  cuts: [],
+  expectedBlack: [],
+  frameAttribution: { kind: 'ranges', ranges: [] },
+  thresholds: DEFAULT_THRESHOLDS,
+  assets: [],
+  envRequirement: { requiresWebGL: false, requiresThree: false, requiresPixi: false, browserPathVar: 'none' },
+  renderMode: 'standard',
+  gates: ['G25'],
+  encodeSpec: {
+    codec: 'h264',
+    pix_fmt: 'yuv420p',
+    colorPrimaries: 'bt709',
+    colorTransfer: 'bt709',
+    colorMatrix: 'bt709',
+    streamLayout: 'video'
+  },
+  envDrift: false,
+  roundingLog: []
+}
 
-const TOKENS = { 'color.surface': '#0f172a', 'color.text': '#e2e8f0', 'color.accent': '#38bdf8', 'type.family.body': 'sans-serif' }
+const TOKENS = {
+  'color.surface': '#0f172a',
+  'color.text': '#e2e8f0',
+  'color.accent': '#38bdf8',
+  'type.family.body': 'sans-serif'
+}
 
 function mkCase(name: string, opts: any = {}) {
   const dir = join(root, 'out/gates/c-unit', name)
@@ -48,24 +105,36 @@ function mkCase(name: string, opts: any = {}) {
 
 const publishAll = (tag = 'baseline/v0', diffFiles = ['components/shots/x/src/index.ts']) => ({
   baseline: { available: true, tag, diffFiles },
-  contractTests: [{ componentId: 'shot.x', version: '1.0.0', runs: [
-    { theme: 'dark-grid', subject: 'a', passed: true }, { theme: 'light-editorial', subject: 'a', passed: true },
-    { theme: 'dark-grid', subject: 'b', passed: true }, { theme: 'light-editorial', subject: 'b', passed: true },
-  ] }],
-  bundleInputs: { 'shot.x@1.0.0': ['components/shots/x/src/index.ts'] },
+  contractTests: [
+    {
+      componentId: 'shot.x',
+      version: '1.0.0',
+      runs: [
+        { theme: 'dark-grid', subject: 'a', passed: true },
+        { theme: 'light-editorial', subject: 'a', passed: true },
+        { theme: 'dark-grid', subject: 'b', passed: true },
+        { theme: 'light-editorial', subject: 'b', passed: true }
+      ]
+    }
+  ],
+  bundleInputs: { 'shot.x@1.0.0': ['components/shots/x/src/index.ts'] }
 })
 
-const ctxOf = (c: any, over: any = {}) => ({
-  stage: 'PUB', plan, project: { id: 'x', theme: { base: 'dark-grid' } },
-  manifestSet: new Map([[c.manifest.id + '@' + c.manifest.version, c.manifest]]),
-  root: c.dir, workDir: c.dir,
-  overrides: { forced: [], waivers: [], envDrift: false },
-  componentDirs: { [c.manifest.id]: c.comp },
-  artifact: { themeResolved: { id: 'dark-grid', tokens: TOKENS } },
-  publish: publishAll(),
-  rawCalls: [],
-  ...over,
-}) as never
+const ctxOf = (c: any, over: any = {}) =>
+  ({
+    stage: 'PUB',
+    plan,
+    project: { id: 'x', theme: { base: 'dark-grid' } },
+    manifestSet: new Map([[c.manifest.id + '@' + c.manifest.version, c.manifest]]),
+    root: c.dir,
+    workDir: c.dir,
+    overrides: { forced: [], waivers: [], envDrift: false },
+    componentDirs: { [c.manifest.id]: c.comp },
+    artifact: { themeResolved: { id: 'dark-grid', tokens: TOKENS } },
+    publish: publishAll(),
+    rawCalls: [],
+    ...over
+  }) as never
 
 const run25 = (c: any, over: any = {}) => g25.run(ctxOf(c, over)) as Array<{ ruleId: string; status: string }>
 const has = (vs: any[], rule: string, status: string) => vs.some((v) => v.ruleId === rule && v.status === status)
@@ -101,7 +170,10 @@ test('GT-G25-03 缺 acceptance（schema 不合法）→ PUB-MANIFEST', () => {
 test('GT-G25-04 只在一个主题下通过 → PUB-CONTRACT-COVERAGE', () => {
   const c = mkCase('one-theme', { indexMode: 'good' })
   const pub = publishAll()
-  pub.contractTests[0]!.runs = [{ theme: 'dark-grid', subject: 'a', passed: true }, { theme: 'dark-grid', subject: 'b', passed: true }]
+  pub.contractTests[0]!.runs = [
+    { theme: 'dark-grid', subject: 'a', passed: true },
+    { theme: 'dark-grid', subject: 'b', passed: true }
+  ]
   assert.ok(has(run25(c, { publish: pub }), 'G25/PUB-CONTRACT-COVERAGE', 'block'))
 })
 
@@ -148,7 +220,10 @@ test('GN-G25-ACCEPTANCE ramp 区在 D3 未裁前 → needs-threshold', () => {
 })
 
 test('GT-G25-BARREL-REAL 真实 PUB 上下文缺 componentDirs → needs-evidence，绝不 pass（reviewer A2）', () => {
-  const c = mkCase('barrel-real', { indexMode: 'good', src: "import { x } from '../index'\nexport default { mount() {} }" })
+  const c = mkCase('barrel-real', {
+    indexMode: 'good',
+    src: "import { x } from '../index'\nexport default { mount() {} }"
+  })
   // A1：与单测同构（带 componentDirs）→ 必须 block
   assert.ok(has(run25(c), 'G25/PUB-BARREL-IMPORT', 'block'))
   // A2：与产品旧路径同构（没有 componentDirs）→ 证据不足，且不得给 PASS
@@ -171,14 +246,20 @@ test('GN-G25-CONTRACT 契约报告没覆盖被审计组件 → needs-evidence（
   assert.ok(has(vs, 'G25/PUB-CONTRACT-MISSING', 'needs-evidence'), JSON.stringify(vs))
 })
 
-const run29 = (over: any = {}) => g29.run({
-  stage: 'PUB', plan, project: { id: 'x', theme: { base: 'dark-grid' }, thresholds: DEFAULT_THRESHOLDS },
-  manifestSet: new Map(), root, workDir: root,
-  overrides: { forced: [], waivers: [], envDrift: false },
-  artifact: { themeResolved: { id: 'dark-grid', tokens: TOKENS } },
-  rawCalls: [], componentDirs: {},
-  ...over,
-}) as Array<{ ruleId: string; status: string }>
+const run29 = (over: any = {}) =>
+  g29.run({
+    stage: 'PUB',
+    plan,
+    project: { id: 'x', theme: { base: 'dark-grid' }, thresholds: DEFAULT_THRESHOLDS },
+    manifestSet: new Map(),
+    root,
+    workDir: root,
+    overrides: { forced: [], waivers: [], envDrift: false },
+    artifact: { themeResolved: { id: 'dark-grid', tokens: TOKENS } },
+    rawCalls: [],
+    componentDirs: {},
+    ...over
+  }) as Array<{ ruleId: string; status: string }>
 
 test('GR-G29-03 lintWaivers 通道：三要素齐全且未过期的登记例外 → 字面量不阻断（P2-3 接线）', () => {
   const dir = join(root, 'out/gates/c-unit/lib-waived')
@@ -189,7 +270,14 @@ test('GR-G29-03 lintWaivers 通道：三要素齐全且未过期的登记例外 
   writeFileSync(join(comp, 'src/index.ts'), "export default { mount(el) { el.style.background = '#ff0000' } }")
   const bare = run29({ root: dir })
   assert.ok(has(bare, 'G29/PUB-THEME-LITERAL', 'block'), JSON.stringify(bare))
-  const waiver = { ruleId: 'LINT-THEME-001', file: 'components/shots/x/src/index.ts', line: 1, subject: 'alice', approver: 'bob', expiresAtVersion: '9.9.9' }
+  const waiver = {
+    ruleId: 'LINT-THEME-001',
+    file: 'components/shots/x/src/index.ts',
+    line: 1,
+    subject: 'alice',
+    approver: 'bob',
+    expiresAtVersion: '9.9.9'
+  }
   const waived = run29({ root: dir, lintWaivers: [waiver] })
   assert.ok(!has(waived, 'G29/PUB-THEME-LITERAL', 'block'), JSON.stringify(waived))
   assert.ok(has(waived, 'G29/PUB-OK', 'pass'), JSON.stringify(waived))
@@ -202,7 +290,14 @@ test('GT-G29-04 lintWaivers 过期 → 仍然阻断（登记不是永久豁免�
   mkdirSync(join(comp, 'src'), { recursive: true })
   writeFileSync(join(comp, 'manifest.json'), JSON.stringify(manifestOf()))
   writeFileSync(join(comp, 'src/index.ts'), "export default { mount(el) { el.style.background = '#ff0000' } }")
-  const waiver = { ruleId: 'LINT-THEME-001', file: 'components/shots/x/src/index.ts', line: 1, subject: 'alice', approver: 'bob', expiresAtVersion: '0.0.1' }
+  const waiver = {
+    ruleId: 'LINT-THEME-001',
+    file: 'components/shots/x/src/index.ts',
+    line: 1,
+    subject: 'alice',
+    approver: 'bob',
+    expiresAtVersion: '0.0.1'
+  }
   assert.ok(has(run29({ root: dir, lintWaivers: [waiver] }), 'G29/PUB-THEME-LITERAL', 'block'))
 })
 
@@ -221,7 +316,8 @@ test('GT-G29-PATH 证据路径是仓库相对真实路径（含分组目录）�
   const rel = 'components/layouts/bad/src/index.ts'
   writeFileSync(join(dir, rel), "export default { mount(el) { el.style.background = '#ff0000' } }")
   const vs = run29({ root: dir })
-  const hit = vs.find((v) => v.ruleId === 'G29/PUB-THEME-LITERAL' && v.status === 'block') as { field?: string } | undefined
+  const hit = vs.find((v) => v.ruleId === 'G29/PUB-THEME-LITERAL' && v.status === 'block') as
+    { field?: string } | undefined
   assert.ok(hit, JSON.stringify(vs))
   assert.equal(hit!.field, rel + ':1', '证据必须是仓库相对真实路径')
   assert.ok(existsSync(join(dir, rel)), '证据文件必须真的存在')
@@ -235,7 +331,14 @@ test('GR-G29-WAIVER 用真实路径登记的三要素 waiver 能命中（--lint-
   writeFileSync(join(comp, 'manifest.json'), JSON.stringify(manifestOf()))
   const rel = 'components/layouts/bad/src/index.ts'
   writeFileSync(join(dir, rel), "export default { mount(el) { el.style.background = '#ff0000' } }")
-  const waiver = { ruleId: 'LINT-THEME-001', file: rel, line: 1, subject: 'alice', approver: 'bob', expiresAtVersion: '9.9.9' }
+  const waiver = {
+    ruleId: 'LINT-THEME-001',
+    file: rel,
+    line: 1,
+    subject: 'alice',
+    approver: 'bob',
+    expiresAtVersion: '9.9.9'
+  }
   const waived = run29({ root: dir, lintWaivers: [waiver] })
   assert.ok(!has(waived, 'G29/PUB-THEME-LITERAL', 'block'), JSON.stringify(waived))
   assert.ok(has(waived, 'G29/PUB-OK', 'pass'), JSON.stringify(waived))
@@ -272,15 +375,39 @@ test('GT-G29-02 ctx.raw 无 waiver → PUB-THEME-RAW-CALLS block', () => {
 
 test('GR-G29-02 三要素 waiver 命中调用点 → 不阻断', () => {
   const raw = [{ instancePath: '/', file: 'components/shots/x/src/index.ts', line: 3, count: 2 }]
-  const waivers = [{ subject: 'alice', approver: 'bob', expiresAtVersion: '0.9.0', gateId: 'G29' as const, ruleId: 'G29/PUB-THEME-RAW-CALLS', target: 'components/shots/x/src/index.ts:3' }]
+  const waivers = [
+    {
+      subject: 'alice',
+      approver: 'bob',
+      expiresAtVersion: '0.9.0',
+      gateId: 'G29' as const,
+      ruleId: 'G29/PUB-THEME-RAW-CALLS',
+      target: 'components/shots/x/src/index.ts:3'
+    }
+  ]
   const vs = run29({ rawCalls: raw, overrides: { forced: [], waivers, envDrift: false } })
   assert.deepEqual(blocks(vs), [], JSON.stringify(vs))
 })
 
 test('GT-G29-03 waiver 过期 → 仍然 block', () => {
   const raw = [{ instancePath: '/', file: 'components/shots/x/src/index.ts', line: 3, count: 2 }]
-  const waivers = [{ subject: 'alice', approver: 'bob', expiresAtVersion: '0.0.9', gateId: 'G29' as const, ruleId: 'G29/PUB-THEME-RAW-CALLS', target: 'components/shots/x/src/index.ts:3' }]
-  assert.ok(has(run29({ rawCalls: raw, overrides: { forced: [], waivers, envDrift: false } }), 'G29/PUB-THEME-RAW-CALLS', 'block'))
+  const waivers = [
+    {
+      subject: 'alice',
+      approver: 'bob',
+      expiresAtVersion: '0.0.9',
+      gateId: 'G29' as const,
+      ruleId: 'G29/PUB-THEME-RAW-CALLS',
+      target: 'components/shots/x/src/index.ts:3'
+    }
+  ]
+  assert.ok(
+    has(
+      run29({ rawCalls: raw, overrides: { forced: [], waivers, envDrift: false } }),
+      'G29/PUB-THEME-RAW-CALLS',
+      'block'
+    )
+  )
 })
 
 test('GN-G29-RAW 计数缺失 → needs-evidence（不得当 0）', () => {
@@ -289,7 +416,10 @@ test('GN-G29-RAW 计数缺失 → needs-evidence（不得当 0）', () => {
 
 test('GT-G29-04 override 缺 reason → 记录项 warn，不阻断', () => {
   const vs = run29({ project: { id: 'x', theme: { base: 'dark-grid', overrides: { 'color.surface': '#000000' } } } })
-  assert.ok(vs.some((v) => v.ruleId === 'G29/OVERRIDE-NO-REASON' && v.status === 'warn'), JSON.stringify(vs))
+  assert.ok(
+    vs.some((v) => v.ruleId === 'G29/OVERRIDE-NO-REASON' && v.status === 'warn'),
+    JSON.stringify(vs)
+  )
   assert.deepEqual(blocks(vs), [])
   assert.ok(has(vs, 'G29/OVERRIDE-RECORDED', 'pass'))
 })

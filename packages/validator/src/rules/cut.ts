@@ -18,16 +18,46 @@ export function ruleCut(i: RuleInput): RuleResult[] {
   const claimed = new Set<number>()
   for (const d of declared) {
     const hit = observed.find((o) => Math.abs(o - d) <= tolerance)
-    if (hit !== undefined) { claimed.add(hit); continue }
+    if (hit !== undefined) {
+      claimed.add(hit)
+      continue
+    }
     const near = observed.find((o) => Math.abs(o - d) <= Math.max(6, tolerance * 3))
-    if (near !== undefined) { claimed.add(near); out.push(rule('VAL-CUT-003', 'fail', 'cut at ' + near + ' is ' + Math.abs(near - d) + ' frames off the declared ' + d, attributeFrame(near, i.plan), near, d)) ; continue }
-    out.push(rule('VAL-CUT-001', 'fail', 'declared cut at ' + d + ' was not observed', attributeFrame(d, i.plan), 'missing', d))
+    if (near !== undefined) {
+      claimed.add(near)
+      out.push(
+        rule(
+          'VAL-CUT-003',
+          'fail',
+          'cut at ' + near + ' is ' + Math.abs(near - d) + ' frames off the declared ' + d,
+          attributeFrame(near, i.plan),
+          near,
+          d
+        )
+      )
+      continue
+    }
+    out.push(
+      rule('VAL-CUT-001', 'fail', 'declared cut at ' + d + ' was not observed', attributeFrame(d, i.plan), 'missing', d)
+    )
   }
   for (const o of observed) {
     if (claimed.has(o)) continue
     if (declared.some((d) => Math.abs(o - d) <= Math.max(6, tolerance * 3))) continue
-    out.push(rule('VAL-CUT-002', 'fail', 'observed cut at ' + o + ' was not declared', attributeFrame(o, i.plan), o, declared.join(',')))
+    out.push(
+      rule(
+        'VAL-CUT-002',
+        'fail',
+        'observed cut at ' + o + ' was not declared',
+        attributeFrame(o, i.plan),
+        o,
+        declared.join(',')
+      )
+    )
   }
-  if (out.length === 0) out.push(rule('VAL-CUT-001', 'pass', 'observed [' + observed.join(',') + '] matches declared [' + declared.join(',') + ']'))
+  if (out.length === 0)
+    out.push(
+      rule('VAL-CUT-001', 'pass', 'observed [' + observed.join(',') + '] matches declared [' + declared.join(',') + ']')
+    )
   return out
 }

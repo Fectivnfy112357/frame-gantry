@@ -26,9 +26,44 @@ test('空日志 → null', () => {
   assert.equal(parseThemeViolations(''), null)
 })
 
-const plan = { planVersion: '0.2.0', sdkVersion: '0.1.1', fps: 24, compositionId: 'x', compositionWidth: 320, compositionHeight: 240, outputWidth: 320, outputHeight: 240, reproStrategy: 'none', durationFrames: 24, seed: 7, components: [], cuts: [], expectedBlack: [], frameAttribution: { kind: 'ranges', ranges: [] }, thresholds: DEFAULT_THRESHOLDS, assets: [], envRequirement: { requiresWebGL: false, requiresThree: false, requiresPixi: false, browserPathVar: 'none' }, renderMode: 'standard', gates: [], encodeSpec: {}, envDrift: false, roundingLog: [] }
-const run = (log: string) => g3b.run({ stage: 'M', plan, project: { id: 'x' }, manifestSet: new Map(), root: '/tmp', workDir: '/tmp', overrides: { forced: [], waivers: [], envDrift: false }, themeViolations: parseThemeViolations(log) } as never) as Array<{ ruleId: string; status: string }>
-const has = (vs: Array<{ ruleId: string; status: string }>, rule: string, status: string) => vs.some((v) => v.ruleId === rule && v.status === status)
+const plan = {
+  planVersion: '0.2.0',
+  sdkVersion: '0.1.1',
+  fps: 24,
+  compositionId: 'x',
+  compositionWidth: 320,
+  compositionHeight: 240,
+  outputWidth: 320,
+  outputHeight: 240,
+  reproStrategy: 'none',
+  durationFrames: 24,
+  seed: 7,
+  components: [],
+  cuts: [],
+  expectedBlack: [],
+  frameAttribution: { kind: 'ranges', ranges: [] },
+  thresholds: DEFAULT_THRESHOLDS,
+  assets: [],
+  envRequirement: { requiresWebGL: false, requiresThree: false, requiresPixi: false, browserPathVar: 'none' },
+  renderMode: 'standard',
+  gates: [],
+  encodeSpec: {},
+  envDrift: false,
+  roundingLog: []
+}
+const run = (log: string) =>
+  g3b.run({
+    stage: 'M',
+    plan,
+    project: { id: 'x' },
+    manifestSet: new Map(),
+    root: '/tmp',
+    workDir: '/tmp',
+    overrides: { forced: [], waivers: [], envDrift: false },
+    themeViolations: parseThemeViolations(log)
+  } as never) as Array<{ ruleId: string; status: string }>
+const has = (vs: Array<{ ruleId: string; status: string }>, rule: string, status: string) =>
+  vs.some((v) => v.ruleId === rule && v.status === status)
 
 test('GT-G03-09 日志非空但 guard 无输出 → G3/THEME-GUARD-UNOBSERVED needs-evidence（不是 pass）', () => {
   const vs = run('GET /index.html 200\nframe 0 done\n')

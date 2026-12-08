@@ -27,7 +27,10 @@ function tableRows() {
   assert.ok(start > 0, '§2.5 输入表必须存在')
   let n = 0
   let i = start + 2
-  while (i < lines.length && (lines[i] ?? '').startsWith('|')) { n++; i++ }
+  while (i < lines.length && (lines[i] ?? '').startsWith('|')) {
+    n++
+    i++
+  }
   return n
 }
 
@@ -42,7 +45,10 @@ test('UT-GATE-07 §2.5 输入表完备性（缺行必须登记且写理由）', 
   for (const { gate, tokens } of cards) {
     for (const t of tokens as string[]) {
       const idx = (alias.aliases as Record<string, number>)[t]
-      if (typeof idx === 'number') { usedRows.add(idx); continue }
+      if (typeof idx === 'number') {
+        usedRows.add(idx)
+        continue
+      }
       if ((alias.knownGaps as Record<string, string>)[t]) continue
       unresolved.push(gate + ':' + t)
     }
@@ -54,6 +60,8 @@ test('UT-GATE-07 §2.5 输入表完备性（缺行必须登记且写理由）', 
   }
   const gapCount = Object.keys(alias.knownGaps).length
   const readRows = usedRows.size
-  console.log('[UT-GATE-07] 卡片输入 token 已解析；§2.5 行被引用 ' + readRows + '/' + rows + '，仍缺 ' + gapCount + ' 类输入行')
+  console.log(
+    '[UT-GATE-07] 卡片输入 token 已解析；§2.5 行被引用 ' + readRows + '/' + rows + '，仍缺 ' + gapCount + ' 类输入行'
+  )
   assert.ok(gapCount <= 25, '缺行数量不设假通过：若继续增长说明表已失去约束力')
 })

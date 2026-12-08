@@ -28,11 +28,17 @@ export function spawnHyperframes(argv: string[], opts: DriverOptions): Promise<D
   return new Promise((resolve) => {
     const child = spawn(opts.binPath, argv, { cwd: opts.cwd, stdio: ['ignore', 'pipe', 'pipe'] })
     let killed: DriverResult['killed'] = null
-    const stop = watchFrames(opts.framesDir, { stallGapMs: opts.stallGapMs, totalTimeoutMs: opts.totalTimeoutMs }, (reason) => {
-      killed = reason
-      child.kill('SIGTERM')
-      setTimeout(() => { if (!child.killed) child.kill('SIGKILL') }, 2000).unref()
-    })
+    const stop = watchFrames(
+      opts.framesDir,
+      { stallGapMs: opts.stallGapMs, totalTimeoutMs: opts.totalTimeoutMs },
+      (reason) => {
+        killed = reason
+        child.kill('SIGTERM')
+        setTimeout(() => {
+          if (!child.killed) child.kill('SIGKILL')
+        }, 2000).unref()
+      }
+    )
     child.stdout?.pipe(log, { end: false })
     child.stderr?.pipe(log, { end: false })
     child.on('error', (err) => {
@@ -43,7 +49,13 @@ export function spawnHyperframes(argv: string[], opts: DriverOptions): Promise<D
     child.on('close', (code, signal) => {
       stop()
       log.end()
-      resolve({ exitCode: code, signal: signal as NodeJS.Signals | null, durationMs: Date.now() - startedAt, killed, logPath: opts.logPath })
+      resolve({
+        exitCode: code,
+        signal: signal as NodeJS.Signals | null,
+        durationMs: Date.now() - startedAt,
+        killed,
+        logPath: opts.logPath
+      })
     })
   })
 }

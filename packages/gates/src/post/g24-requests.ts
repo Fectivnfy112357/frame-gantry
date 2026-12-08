@@ -29,23 +29,80 @@ function declaredPaths(ctx: GateContext): Set<string> {
  *   Phase C 实现的是「有了日志之后的判据」与严格模式；(b) 未做，死锁维持原状。
  */
 export const g24: Gate = {
-  id: 'G24', stage: 'P', title: '运行期请求白名单',
+  id: 'G24',
+  stage: 'P',
+  title: '运行期请求白名单',
   run(ctx: GateContext) {
     const stage = ctx.frameStage
     const source = ctx.requests
-    if (!stage && !source) return [makeVerdict({ gateId: 'G24', ruleId: 'G24/REQ-NO-STAGE', status: 'needs-evidence', objectKind: 'env', objectId: 'requests', field: 'frameStage', current: 'absent', limit: 'server access log', remediation: 'run the render entry so requests can be observed', evidence: 'out/access.log', stage: 'P', inputTrust: ['X'], semantic: 'F2' })]
+    if (!stage && !source)
+      return [
+        makeVerdict({
+          gateId: 'G24',
+          ruleId: 'G24/REQ-NO-STAGE',
+          status: 'needs-evidence',
+          objectKind: 'env',
+          objectId: 'requests',
+          field: 'frameStage',
+          current: 'absent',
+          limit: 'server access log',
+          remediation: 'run the render entry so requests can be observed',
+          evidence: 'out/access.log',
+          stage: 'P',
+          inputTrust: ['X'],
+          semantic: 'F2'
+        })
+      ]
 
     const available = source ? source.available : Boolean(stage?.requestsAvailable)
     const server = source ? source.server : (stage?.requests ?? null)
     const page = source?.page ?? null
     if (!available || server === null) {
-      return [makeVerdict({ gateId: 'G24', ruleId: 'G24/REQ-LOG-UNAVAILABLE', status: 'needs-evidence', objectKind: 'env', objectId: 'requests', field: 'requests[]', current: 'server access log unreadable', limit: 'parseable access log', remediation: 'capture the access log; pending decision: (a) downgrade G24 to warn or (b) ship an SDK-owned server -- never treat this as pass', evidence: 'out/access.log', stage: 'P', inputTrust: ['X'], semantic: 'F2' })]
+      return [
+        makeVerdict({
+          gateId: 'G24',
+          ruleId: 'G24/REQ-LOG-UNAVAILABLE',
+          status: 'needs-evidence',
+          objectKind: 'env',
+          objectId: 'requests',
+          field: 'requests[]',
+          current: 'server access log unreadable',
+          limit: 'parseable access log',
+          remediation:
+            'capture the access log; pending decision: (a) downgrade G24 to warn or (b) ship an SDK-owned server -- never treat this as pass',
+          evidence: 'out/access.log',
+          stage: 'P',
+          inputTrust: ['X'],
+          semantic: 'F2'
+        })
+      ]
     }
 
     const out = []
     const merged = mergeRequestSources(server, page)
     if (merged.diverged) {
-      out.push(makeVerdict({ gateId: 'G24', ruleId: 'G24/REQ-SOURCE-DIVERGE', status: 'warn', objectKind: 'env', objectId: 'requests', field: 'requests[]', current: 'server-only: ' + (merged.onlyServer.join('|') || '-') + ' / page-only: ' + (merged.onlyPage.join('|') || '-'), limit: 'both sources observe the same set', remediation: 'keep the server log as the authority and investigate why the page observer missed or added requests', evidence: 'out/access.log', stage: 'P', inputTrust: ['X'], semantic: 'F4' }))
+      out.push(
+        makeVerdict({
+          gateId: 'G24',
+          ruleId: 'G24/REQ-SOURCE-DIVERGE',
+          status: 'warn',
+          objectKind: 'env',
+          objectId: 'requests',
+          field: 'requests[]',
+          current:
+            'server-only: ' +
+            (merged.onlyServer.join('|') || '-') +
+            ' / page-only: ' +
+            (merged.onlyPage.join('|') || '-'),
+          limit: 'both sources observe the same set',
+          remediation:
+            'keep the server log as the authority and investigate why the page observer missed or added requests',
+          evidence: 'out/access.log',
+          stage: 'P',
+          inputTrust: ['X'],
+          semantic: 'F4'
+        })
+      )
     }
 
     const declared = declaredPaths(ctx)
@@ -63,17 +120,62 @@ export const g24: Gate = {
     for (const r of records) {
       if (normalizeRequestPath(r.path).endsWith('favicon.ico')) continue
       if (isExternalRequest(r)) {
-        out.push(makeVerdict({ gateId: 'G24', ruleId: 'G24/REQ-EXTERNAL', status: 'block', objectKind: 'env', objectId: 'requests', field: 'requests[]', current: r.method + ' ' + r.path + ' x' + r.count, limit: 'only 127.0.0.1 / localhost / file://', remediation: 'remove the external fetch or vendor the resource into assets[] and declare it', evidence: 'out/access.log', stage: 'P', inputTrust: ['X'] }))
+        out.push(
+          makeVerdict({
+            gateId: 'G24',
+            ruleId: 'G24/REQ-EXTERNAL',
+            status: 'block',
+            objectKind: 'env',
+            objectId: 'requests',
+            field: 'requests[]',
+            current: r.method + ' ' + r.path + ' x' + r.count,
+            limit: 'only 127.0.0.1 / localhost / file://',
+            remediation: 'remove the external fetch or vendor the resource into assets[] and declare it',
+            evidence: 'out/access.log',
+            stage: 'P',
+            inputTrust: ['X']
+          })
+        )
         continue
       }
       if (allowed(r)) continue
-      out.push(makeVerdict({ gateId: 'G24', ruleId: 'G24/REQ-UNDECLARED', status: strict ? 'block' : 'warn', objectKind: 'env', objectId: 'requests', field: 'requests[]', current: r.method + ' ' + r.path + ' x' + r.count, limit: 'declared asset set + components/shared/ + host whitelist', remediation: 'declare ' + r.path + ' in the component assets[] or remove the runtime fetch', evidence: 'out/access.log', stage: 'P', inputTrust: ['X'], semantic: strict ? 'F1' : 'F4' }))
+      out.push(
+        makeVerdict({
+          gateId: 'G24',
+          ruleId: 'G24/REQ-UNDECLARED',
+          status: strict ? 'block' : 'warn',
+          objectKind: 'env',
+          objectId: 'requests',
+          field: 'requests[]',
+          current: r.method + ' ' + r.path + ' x' + r.count,
+          limit: 'declared asset set + components/shared/ + host whitelist',
+          remediation: 'declare ' + r.path + ' in the component assets[] or remove the runtime fetch',
+          evidence: 'out/access.log',
+          stage: 'P',
+          inputTrust: ['X'],
+          semantic: strict ? 'F1' : 'F4'
+        })
+      )
     }
 
     // 只有「零发现」才给 pass：有 warn 时再补一条 pass 会让同一结果自相矛盾（P3-1）。
     if (out.length === 0) {
-      out.push(makeVerdict({ gateId: 'G24', ruleId: 'G24/REQ-OK', status: 'pass', objectKind: 'env', objectId: 'requests', field: 'requests[]', current: records.length + ' request(s), all declared, 0 external', limit: 'declared assets only', evidence: 'out/access.log', stage: 'P', inputTrust: ['X'] }))
+      out.push(
+        makeVerdict({
+          gateId: 'G24',
+          ruleId: 'G24/REQ-OK',
+          status: 'pass',
+          objectKind: 'env',
+          objectId: 'requests',
+          field: 'requests[]',
+          current: records.length + ' request(s), all declared, 0 external',
+          limit: 'declared assets only',
+          evidence: 'out/access.log',
+          stage: 'P',
+          inputTrust: ['X']
+        })
+      )
     }
     return out
-  },
+  }
 }

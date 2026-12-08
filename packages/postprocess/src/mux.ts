@@ -18,9 +18,24 @@ export async function mux(i: MuxInput): Promise<string> {
   const args = ['-hide_banner', '-nostats', '-y', '-framerate', String(i.fps), '-i', pattern]
   if (i.audio) args.push('-i', i.audio)
   args.push('-c:v', 'libx264', '-pix_fmt', i.encodeSpec.pix_fmt, '-r', String(i.fps))
-  args.push('-colorspace', i.encodeSpec.colorMatrix, '-color_primaries', i.encodeSpec.colorPrimaries, '-color_trc', i.encodeSpec.colorTransfer)
+  args.push(
+    '-colorspace',
+    i.encodeSpec.colorMatrix,
+    '-color_primaries',
+    i.encodeSpec.colorPrimaries,
+    '-color_trc',
+    i.encodeSpec.colorTransfer
+  )
   // ffmpeg 8 的 -color_* 是容器级提示，h264 还需写进码流（否则 ffprobe 读不到 primaries/transfer）
-  args.push('-x264-params', 'colorprim=' + i.encodeSpec.colorPrimaries + ':transfer=' + i.encodeSpec.colorTransfer + ':colormatrix=' + i.encodeSpec.colorMatrix)
+  args.push(
+    '-x264-params',
+    'colorprim=' +
+      i.encodeSpec.colorPrimaries +
+      ':transfer=' +
+      i.encodeSpec.colorTransfer +
+      ':colormatrix=' +
+      i.encodeSpec.colorMatrix
+  )
   if (i.audio && i.encodeSpec.streamLayout === 'video+audio') args.push('-c:a', 'aac', '-shortest')
   else args.push('-an')
   args.push(i.outFile)

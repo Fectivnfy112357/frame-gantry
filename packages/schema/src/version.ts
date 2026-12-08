@@ -1,7 +1,7 @@
 import { PACKAGE_SCOPE } from './naming.ts'
 
 export const SCHEMA_VERSION = '0.2.0'
-export const PLAN_VERSION = '0.2.0'   // v0.1→v0.2 拆分 composition/output 尺寸并新增 reproStrategy（§2.3.1）
+export const PLAN_VERSION = '0.2.0' // v0.1→v0.2 拆分 composition/output 尺寸并新增 reproStrategy（§2.3.1）
 export const MANIFEST_VERSION = '1.0.0'
 export const SDK_VERSION = '0.1.1'
 export { PACKAGE_SCOPE }

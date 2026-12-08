@@ -9,11 +9,29 @@ const root = new URL('../../', import.meta.url).pathname
 function runFull(project: string, outDir: string) {
   // 固定 out 目录每轮清空（P2-B）：避免上一轮残留的 frames / 日志被当成本轮观measure。
   rmSync(join(root, outDir), { recursive: true, force: true })
-  const res = lockedSpawnSync(process.execPath, ['--experimental-strip-types', 'packages/cli/src/index.ts', 'full',
-    '--project', project, '--out', outDir, '--json'], {
-    cwd: root, encoding: 'utf8', timeout: 300000, env: { ...process.env, NODE_ENV: 'test' },
-  })
-  const line = (res.stdout || '').trim().split('\n').find((l) => l.startsWith('{'))
+  const res = lockedSpawnSync(
+    process.execPath,
+    [
+      '--experimental-strip-types',
+      'packages/cli/src/index.ts',
+      'full',
+      '--project',
+      project,
+      '--out',
+      outDir,
+      '--json'
+    ],
+    {
+      cwd: root,
+      encoding: 'utf8',
+      timeout: 300000,
+      env: { ...process.env, NODE_ENV: 'test' }
+    }
+  )
+  const line = (res.stdout || '')
+    .trim()
+    .split('\n')
+    .find((l) => l.startsWith('{'))
   assert.ok(line, (res.stdout || '') + (res.stderr || ''))
   return JSON.parse(line) as { verdicts: Array<{ gateId: string; ruleId: string; status: string; current?: string }> }
 }

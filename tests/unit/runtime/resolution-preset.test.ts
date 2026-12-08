@@ -21,8 +21,8 @@ test('UT-RT-05 尺寸到分辨率预设的映射', () => {
 
 test('UT-RT-05 宿主无对应预设时必须 omit（不得发明预设）', () => {
   assert.equal(resolutionPresetFor(320, 240), undefined)
-  assert.equal(resolutionPresetFor(1280, 720), undefined)   // 宿主无 720p 预设
-  assert.equal(resolutionPresetFor(1000, 1000), undefined)  // 非预设边长
+  assert.equal(resolutionPresetFor(1280, 720), undefined) // 宿主无 720p 预设
+  assert.equal(resolutionPresetFor(1000, 1000), undefined) // 非预设边长
   assert.equal(resolutionPresetFor(1920, 1080.5), undefined) // 非整数
 })
 

@@ -29,7 +29,7 @@ export async function bundleComponent(entry: string, globalName: string): Promis
     sourcemap: 'inline',
     legalComments: 'none',
     metafile: true,
-    logLevel: 'silent',
+    logLevel: 'silent'
   })
   const text = result.outputFiles[0]?.text ?? ''
   const inputs = Object.keys(result.metafile?.inputs ?? {}).sort()

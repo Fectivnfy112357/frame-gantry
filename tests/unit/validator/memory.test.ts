@@ -30,7 +30,11 @@ const child = (dir: string) => [join(root, 'tools/scan-memory-probe.mjs'), dir]
 test('UT-VAL-02 240 帧 1080p 单遍扫描峰值 RSS < 300MB（对照架构实测 6.72GB）', () => {
   const dir = join(root, 'out/mem/1080p')
   makeFrames(dir, 240, 1920, 1080)
-  const r = spawnSync(process.execPath, ['--experimental-strip-types', ...child(dir)], { cwd: root, encoding: 'utf8', timeout: 300000 })
+  const r = spawnSync(process.execPath, ['--experimental-strip-types', ...child(dir)], {
+    cwd: root,
+    encoding: 'utf8',
+    timeout: 300000
+  })
   assert.equal(r.status, 0, r.stderr)
   const out = JSON.parse(r.stdout.trim().split('\n').pop() as string) as { frames: number; peakRssKb: number }
   assert.equal(out.frames, 240)
@@ -41,7 +45,11 @@ test('UT-VAL-02 240 帧 1080p 单遍扫描峰值 RSS < 300MB（对照架构实�
 test('UT-VAL-02b 240 张 8x8 也能完整扫描（小尺寸档）', () => {
   const dir = join(root, 'out/mem/8x8')
   makeFrames(dir, 240, 8, 8)
-  const r = spawnSync(process.execPath, ['--experimental-strip-types', ...child(dir)], { cwd: root, encoding: 'utf8', timeout: 120000 })
+  const r = spawnSync(process.execPath, ['--experimental-strip-types', ...child(dir)], {
+    cwd: root,
+    encoding: 'utf8',
+    timeout: 120000
+  })
   assert.equal(r.status, 0, r.stderr)
   const out = JSON.parse(r.stdout.trim().split('\n').pop() as string)
   assert.equal(out.frames, 240)

@@ -1,7 +1,16 @@
 import { z } from 'zod'
 
 export type Granularity = 'atom' | 'asset' | 'effect' | 'shot' | 'segment' | 'layout' | 'dataviz' | 'hud'
-export const GRANULARITIES: ReadonlyArray<Granularity> = ['atom', 'asset', 'effect', 'shot', 'segment', 'layout', 'dataviz', 'hud']
+export const GRANULARITIES: ReadonlyArray<Granularity> = [
+  'atom',
+  'asset',
+  'effect',
+  'shot',
+  'segment',
+  'layout',
+  'dataviz',
+  'hud'
+]
 export type Modality = 'dom' | 'pixi' | 'three' | 'mixed'
 
 export type InputType = 'text' | 'number' | 'series' | 'color-role' | 'enum' | 'asset-ref' | 'component-ref'
@@ -10,8 +19,8 @@ export interface InputSpec {
   name: string
   type: InputType
   required: boolean
-  maxLength?: number      // text：按 Unicode 码点计（§4.3 G2）
-  maxItems?: number       // series / array
+  maxLength?: number // text：按 Unicode 码点计（§4.3 G2）
+  maxItems?: number // series / array
   range?: [number, number]
   enum?: string[]
 }
@@ -118,23 +127,41 @@ export interface ComponentManifest {
 }
 
 export const MANIFEST_FIELDS: ReadonlyArray<keyof ComponentManifest> = [
-  'manifestVersion', 'id', 'version', 'granularity', 'modality', 'inputs', 'children', 'themeTokens',
-  'assets', 'license', 'timing', 'randomness', 'acceptance', 'capabilities', 'drawContract', 'failureHints',
+  'manifestVersion',
+  'id',
+  'version',
+  'granularity',
+  'modality',
+  'inputs',
+  'children',
+  'themeTokens',
+  'assets',
+  'license',
+  'timing',
+  'randomness',
+  'acceptance',
+  'capabilities',
+  'drawContract',
+  'failureHints'
 ]
 
 export const expectKindSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('solid'), token: z.string().min(1) }),
   z.strictObject({ kind: z.literal('ramp'), from: z.string().min(1), to: z.string().min(1) }),
-  z.strictObject({ kind: z.literal('palette'), tokens: z.array(z.string()).min(1), maxOutOfPalette: z.number().optional() }),
+  z.strictObject({
+    kind: z.literal('palette'),
+    tokens: z.array(z.string()).min(1),
+    maxOutOfPalette: z.number().optional()
+  }),
   z.strictObject({ kind: z.literal('effect') }),
-  z.strictObject({ kind: z.literal('notJudged'), reason: z.string().min(1) }),
+  z.strictObject({ kind: z.literal('notJudged'), reason: z.string().min(1) })
 ])
 
 const sampleRegionSchema = z.strictObject({
   id: z.string().min(1),
   frames: z.union([z.literal('all'), z.array(z.number().int())]),
   rect: z.strictObject({ x: z.number(), y: z.number(), width: z.number(), height: z.number() }),
-  expect: expectKindSchema,
+  expect: expectKindSchema
 })
 
 export const manifestSchema = z.strictObject({
@@ -143,50 +170,61 @@ export const manifestSchema = z.strictObject({
   version: z.string().min(1),
   granularity: z.enum(GRANULARITIES as unknown as [Granularity, ...Granularity[]]),
   modality: z.enum(['dom', 'pixi', 'three', 'mixed']),
-  inputs: z.array(z.strictObject({
-    name: z.string().min(1),
-    type: z.enum(['text', 'number', 'series', 'color-role', 'enum', 'asset-ref', 'component-ref']),
-    required: z.boolean(),
-    maxLength: z.number().int().positive().optional(),
-    maxItems: z.number().int().positive().optional(),
-    range: z.tuple([z.number(), z.number()]).optional(),
-    'enum': z.array(z.string()).optional(),
-  })),
-  children: z.strictObject({
-    allowedGranularity: z.array(z.enum(GRANULARITIES as unknown as [Granularity, ...Granularity[]])),
-    min: z.number().int().optional(),
-    max: z.number().int().optional(),
-  }).nullable(),
+  inputs: z.array(
+    z.strictObject({
+      name: z.string().min(1),
+      type: z.enum(['text', 'number', 'series', 'color-role', 'enum', 'asset-ref', 'component-ref']),
+      required: z.boolean(),
+      maxLength: z.number().int().positive().optional(),
+      maxItems: z.number().int().positive().optional(),
+      range: z.tuple([z.number(), z.number()]).optional(),
+      enum: z.array(z.string()).optional()
+    })
+  ),
+  children: z
+    .strictObject({
+      allowedGranularity: z.array(z.enum(GRANULARITIES as unknown as [Granularity, ...Granularity[]])),
+      min: z.number().int().optional(),
+      max: z.number().int().optional()
+    })
+    .nullable(),
   themeTokens: z.strictObject({ consumes: z.array(z.string()), optional: z.array(z.string()).optional() }),
-  assets: z.array(z.strictObject({
-    path: z.string().min(1), sha256: z.string().regex(/^[0-9a-f]{64}$/), bytes: z.number().int().nonnegative(), required: z.boolean(),
-  })),
+  assets: z.array(
+    z.strictObject({
+      path: z.string().min(1),
+      sha256: z.string().regex(/^[0-9a-f]{64}$/),
+      bytes: z.number().int().nonnegative(),
+      required: z.boolean()
+    })
+  ),
   license: z.strictObject({ source: z.string().min(1), license: z.string().min(1), redistributable: z.boolean() }),
   timing: z.strictObject({
     durationFrames: z.number().int().positive().optional(),
     cutPointsDeclared: z.array(z.number().int()).optional(),
-    ease: z.array(z.string()).optional(),
+    ease: z.array(z.string()).optional()
   }),
   randomness: z.strictObject({ usesSeed: z.boolean(), notes: z.string().optional() }),
   acceptance: z.strictObject({
     maxStillFrames: z.number().int().nonnegative().optional(),
     blackFrameAllowed: z.boolean().optional(),
-    colorDeviation: z.strictObject({
-      sampleRegions: z.array(sampleRegionSchema),
-      maxDelta: z.number().nullable().optional(),
-      space: z.literal('srgb').optional(),
-      metric: z.literal('maxChannelDelta').optional(),
-    }).optional(),
-    readyTimeoutMs: z.number().int().positive().optional(),
+    colorDeviation: z
+      .strictObject({
+        sampleRegions: z.array(sampleRegionSchema),
+        maxDelta: z.number().nullable().optional(),
+        space: z.literal('srgb').optional(),
+        metric: z.literal('maxChannelDelta').optional()
+      })
+      .optional(),
+    readyTimeoutMs: z.number().int().positive().optional()
   }),
   capabilities: z.strictObject({
     requiresWebGL: z.boolean(),
     requiresThree: z.boolean(),
     requiresPixi: z.boolean(),
-    perFrameRender: z.boolean(),
+    perFrameRender: z.boolean()
   }),
   drawContract: z.strictObject({ perFrameRender: z.boolean(), awaitReady: z.boolean(), deterministic: z.boolean() }),
-  failureHints: z.record(z.string(), z.string()),
+  failureHints: z.record(z.string(), z.string())
 })
 
 export type ComponentManifestSet = Map<string, ComponentManifest>

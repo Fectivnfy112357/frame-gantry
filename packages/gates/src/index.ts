@@ -1,11 +1,36 @@
-import type { GateVerdict, GateStatus, GateStage, GateId, RenderPlan, NormalizedProject, ComponentManifestSet, BuildArtifact, ProbeReport, ValidationReport, RenderFingerprint, RenderMetaEvent, InputTrust } from '@render-sdk/schema'
+import type {
+  GateVerdict,
+  GateStatus,
+  GateStage,
+  GateId,
+  RenderPlan,
+  NormalizedProject,
+  ComponentManifestSet,
+  BuildArtifact,
+  ProbeReport,
+  ValidationReport,
+  RenderFingerprint,
+  RenderMetaEvent,
+  InputTrust
+} from '@render-sdk/schema'
 import { WARN_RULE_WHITELIST } from '@render-sdk/schema'
 import type { FrameStageResult } from '@render-sdk/runtime'
 import { assertRemediation } from './messages.ts'
 import { gatesForStage, stageGateIds, implementedGateIds, allowForce } from './registry.ts'
 
-export interface ForcedGate { gateId: GateId; reason: string; operator: string }
-export interface Waiver { subject: string; approver: string; expiresAtVersion: string; gateId: GateId; ruleId: string; /** 三要素 waiver 的作用点：file:line（G29 的 ctx.raw 按调用点登记） */ target?: string }
+export interface ForcedGate {
+  gateId: GateId
+  reason: string
+  operator: string
+}
+export interface Waiver {
+  subject: string
+  approver: string
+  expiresAtVersion: string
+  gateId: GateId
+  ruleId: string
+  /** 三要素 waiver 的作用点：file:line（G29 的 ctx.raw 按调用点登记） */ target?: string
+}
 
 export interface GateContext {
   stage: GateStage
@@ -16,17 +41,37 @@ export interface GateContext {
   probe?: ProbeReport
   frameStage?: FrameStageResult
   report?: ValidationReport
-  media?: { path: string; probe: import('@render-sdk/schema').MediaProbe; audio: import('@render-sdk/schema').AudioMeasurement | null }
+  media?: {
+    path: string
+    probe: import('@render-sdk/schema').MediaProbe
+    audio: import('@render-sdk/schema').AudioMeasurement | null
+  }
   themeViolations?: Array<{ instance: string; token: string }>
-  regionStats?: Array<{ key: string; worstFrame: number; worstRatio: number; worstMeanDelta: number; framesJudged: number; minMeanLuma: number }>
+  regionStats?: Array<{
+    key: string
+    worstFrame: number
+    worstRatio: number
+    worstMeanDelta: number
+    framesJudged: number
+    minMeanLuma: number
+  }>
   fingerprint?: RenderFingerprint
   renderMeta?: RenderMetaEvent[]
   faultInjection?: { dropFlags: string[] }
   root: string
   workDir: string
-  overrides: { forced: ForcedGate[]; waivers: Waiver[]; envDrift: boolean; /** §4.3 G24：项目声明「严格隔离」时阻断（调用者提供，RenderPlan 无此字段） */ strictIsolation?: boolean }
+  overrides: {
+    forced: ForcedGate[]
+    waivers: Waiver[]
+    envDrift: boolean
+    /** §4.3 G24：项目声明「严格隔离」时阻断（调用者提供，RenderPlan 无此字段） */ strictIsolation?: boolean
+  }
   /** §4.3 G24 的两个来源：服务器日志（权威）+ 页面 PerformanceObserver（交叉） */
-  requests?: { available: boolean; server: import('@render-sdk/schema').RequestRecord[] | null; page?: import('@render-sdk/schema').RequestRecord[] | null }
+  requests?: {
+    available: boolean
+    server: import('@render-sdk/schema').RequestRecord[] | null
+    page?: import('@render-sdk/schema').RequestRecord[] | null
+  }
   lintStub?: boolean
   slotsByPath?: Record<string, Record<string, unknown>>
   componentDirs?: Record<string, string>
@@ -41,7 +86,14 @@ export interface GateContext {
   priorVerdicts?: GateVerdict[]
   entry?: 'declare' | 'preflight' | 'probe' | 'render' | 'full'
   skippedByBlock?: GateId[]
-  frameStats?: Array<{ frame: number; width: number; height: number; pixelSha256: string; meanLuma: number; diffPrev?: number }>
+  frameStats?: Array<{
+    frame: number
+    width: number
+    height: number
+    pixelSha256: string
+    meanLuma: number
+    diffPrev?: number
+  }>
   compareFrameHashes?: string[]
   /** §4.3 G25 的发布审计输入（缺项由各子判据如实报 needs-evidence） */
   publish?: import('@render-sdk/schema').PublishAudit
@@ -50,7 +102,14 @@ export interface GateContext {
   /** §2.5 D 类：override 的 reason（缺 → G29/OVERRIDE-NO-REASON 记录项） */
   themeOverrideReasons?: Record<string, string>
   /** LINT-THEME-* 的登记例外（三要素 + 作用点） */
-  lintWaivers?: Array<{ ruleId: string; file: string; line: number; subject: string; approver: string; expiresAtVersion: string }>
+  lintWaivers?: Array<{
+    ruleId: string
+    file: string
+    line: number
+    subject: string
+    approver: string
+    expiresAtVersion: string
+  }>
 }
 
 export interface Gate {
@@ -73,18 +132,24 @@ export async function runGates(stage: GateStage, ctx: GateContext): Promise<Gate
   // D5：allowForce 为 false 时 --force 必须被拒绝（单点开关，默认允许但留痕）
   if (!allowForce && ctx.overrides.forced.length > 0) {
     out.push({
-      gateId: 'G31', ruleId: 'G31/DELIVER-FORCE-DISABLED', status: 'block',
-      objectKind: 'gate', objectId: ctx.overrides.forced[0]!.gateId,
+      gateId: 'G31',
+      ruleId: 'G31/DELIVER-FORCE-DISABLED',
+      status: 'block',
+      objectKind: 'gate',
+      objectId: ctx.overrides.forced[0]!.gateId,
       current: ctx.overrides.forced.length + ' forced gates with allowForce=false',
       limit: 'no --force when D5 rules it out',
       remediation: 'remove --force from the invocation; CI must pass without forcing gates',
-      evidence: 'gates/src/registry.ts:allowForce', stage, semantic: 'F1',
+      evidence: 'gates/src/registry.ts:allowForce',
+      stage,
+      semantic: 'F1'
     })
   }
   for (const g of gates) {
     const started = Date.now()
     // 段内先跑的门必须对后跑的门可见（否则 G31 会把同段已实现的 G25/G29 误报成「跳门」）。
-    const ctxForGate: GateContext = out.length > 0 ? { ...ctx, priorVerdicts: [...(ctx.priorVerdicts ?? []), ...out] } : ctx
+    const ctxForGate: GateContext =
+      out.length > 0 ? { ...ctx, priorVerdicts: [...(ctx.priorVerdicts ?? []), ...out] } : ctx
     try {
       const vs = await g.run(ctxForGate)
       for (const v of vs) {
@@ -109,7 +174,7 @@ export async function runGates(stage: GateStage, ctx: GateContext): Promise<Gate
         evidence: 'gates-spec:4.1',
         stage,
         durationMs: Date.now() - started,
-        semantic: 'F1',
+        semantic: 'F1'
       })
     }
   }
@@ -132,7 +197,7 @@ export async function runGates(stage: GateStage, ctx: GateContext): Promise<Gate
       evidence: 'gates-spec:4.2/' + id,
       stage,
       durationMs: 0,
-      semantic: 'F2',
+      semantic: 'F2'
     })
   }
 
@@ -147,7 +212,9 @@ function downgradeIfOrphanTrust(v: GateVerdict, prior: GateVerdict[]): GateVerdi
   if (!trusts.includes('S')) return v
   if (trusts.includes(B_TRUST)) return v
   const prefix = v.ruleId.split('/')[0] ?? v.ruleId
-  const hasBCross = prior.some((p) => p.ruleId.startsWith(prefix) && (p.inputTrust ?? []).includes(B_TRUST) && p.status === 'pass')
+  const hasBCross = prior.some(
+    (p) => p.ruleId.startsWith(prefix) && (p.inputTrust ?? []).includes(B_TRUST) && p.status === 'pass'
+  )
   if (hasBCross) return v
   return {
     ...v,
@@ -156,7 +223,7 @@ function downgradeIfOrphanTrust(v: GateVerdict, prior: GateVerdict[]): GateVerdi
     limit: 'a B-class cross-check with the same ruleId prefix',
     remediation: 'run the B-class recomputation for ' + prefix + ' or record the gap in forcedGates',
     evidence: 'gates-spec:2.5/' + prefix,
-    semantic: 'F2',
+    semantic: 'F2'
   }
 }
 
@@ -165,7 +232,11 @@ export * from './registry.ts'
 export * from './thresholds-policy.ts'
 
 /** 供 run() 在跑某段之前先合成「该段未实现」的裁决（G31 需要看到同段门）。 */
-export function notImplementedVerdicts(stage: GateStage, ids: GateId[], implemented: ReadonlySet<GateId>): GateVerdict[] {
+export function notImplementedVerdicts(
+  stage: GateStage,
+  ids: GateId[],
+  implemented: ReadonlySet<GateId>
+): GateVerdict[] {
   return ids
     .filter((id) => !implemented.has(id))
     .map((id) => ({
@@ -181,14 +252,25 @@ export function notImplementedVerdicts(stage: GateStage, ids: GateId[], implemen
       evidence: 'gates-spec:4.2/' + id,
       stage,
       durationMs: 0,
-      semantic: 'F2' as const,
+      semantic: 'F2' as const
     }))
 }
 
 export function makeVerdict(i: {
-  gateId: GateId; ruleId: string; status: GateStatus; objectKind: GateVerdict['objectKind']; objectId: string
-  stage: GateStage; inputTrust?: InputTrust[]; field?: string; current?: string; limit?: string
-  remediation?: string; evidence?: string; measuredBy?: string; semantic?: GateVerdict['semantic']
+  gateId: GateId
+  ruleId: string
+  status: GateStatus
+  objectKind: GateVerdict['objectKind']
+  objectId: string
+  stage: GateStage
+  inputTrust?: InputTrust[]
+  field?: string
+  current?: string
+  limit?: string
+  remediation?: string
+  evidence?: string
+  measuredBy?: string
+  semantic?: GateVerdict['semantic']
 }): GateVerdict {
   const v: GateVerdict = {
     gateId: i.gateId,
@@ -197,7 +279,7 @@ export function makeVerdict(i: {
     objectKind: i.objectKind,
     objectId: i.objectId,
     stage: i.stage,
-    semantic: i.semantic ?? (i.status === 'block' ? 'F1' : i.status === 'warn' ? 'F4' : 'F1'),
+    semantic: i.semantic ?? (i.status === 'block' ? 'F1' : i.status === 'warn' ? 'F4' : 'F1')
   }
   if (i.inputTrust) v.inputTrust = i.inputTrust
   if (i.field) v.field = i.field

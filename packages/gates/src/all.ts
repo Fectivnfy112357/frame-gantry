@@ -34,7 +34,36 @@ let registered = false
 export function registerAllGates(): void {
   if (registered) return
   registered = true
-  for (const g of [g01, g02, g03, g04, g05, g06, g07, g09, g10, g11a, g11c, g08, g11b, g11bRender, g12, g3b, g14, g15, g17, g18, g19, g20, g21, g23, g25, g27, g29, g31]) {
+  for (const g of [
+    g01,
+    g02,
+    g03,
+    g04,
+    g05,
+    g06,
+    g07,
+    g09,
+    g10,
+    g11a,
+    g11c,
+    g08,
+    g11b,
+    g11bRender,
+    g12,
+    g3b,
+    g14,
+    g15,
+    g17,
+    g18,
+    g19,
+    g20,
+    g21,
+    g23,
+    g25,
+    g27,
+    g29,
+    g31
+  ]) {
     registerGate(g)
   }
 }

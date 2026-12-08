@@ -22,13 +22,21 @@ export function parseRawCalls(logText: string): RawCallSample[] | null {
     const at = raw.indexOf('__renderSdk:raw-call ')
     if (at < 0) continue
     try {
-      const o = JSON.parse(raw.slice(at + '__renderSdk:raw-call '.length).trim()) as { instance?: string; why?: string; at?: string }
+      const o = JSON.parse(raw.slice(at + '__renderSdk:raw-call '.length).trim()) as {
+        instance?: string
+        why?: string
+        at?: string
+      }
       let bundle: string | null = null
       let line = 0
       let column = 0
       if (typeof o.at === 'string') {
         const m = o.at.match(/^(components\/[^:]+):(\d+):(\d+)$/)
-        if (m) { bundle = m[1] as string; line = Number(m[2]); column = Number(m[3]) }
+        if (m) {
+          bundle = m[1] as string
+          line = Number(m[2])
+          column = Number(m[3])
+        }
       }
       const instancePath = o.instance ?? '<unknown>'
       const why = o.why ?? ''
@@ -36,7 +44,9 @@ export function parseRawCalls(logText: string): RawCallSample[] | null {
       const prev = byKey.get(key)
       if (prev) prev.count += 1
       else byKey.set(key, { instancePath, why, bundle, line, column, count: 1 })
-    } catch { /* 截断行忽略 */ }
+    } catch {
+      /* 截断行忽略 */
+    }
   }
   return [...byKey.values()]
 }
@@ -70,13 +80,23 @@ export function parseAccessLogText(text: string, origin: RequestRecord['origin']
       try {
         const o = JSON.parse(s) as { method?: string; path?: string; url?: string; status?: number }
         const p = o.path ?? o.url
-        if (p) { add((o.method ?? 'GET').toUpperCase(), p, Number(o.status ?? 200)); continue }
-      } catch { /* 非法 JSON 行按下面的形态再试 */ }
+        if (p) {
+          add((o.method ?? 'GET').toUpperCase(), p, Number(o.status ?? 200))
+          continue
+        }
+      } catch {
+        /* 非法 JSON 行按下面的形态再试 */
+      }
     }
     const quoted = s.match(/"([A-Z]+)\s+(\S+)\s+HTTP\/[\d.]+"\s+(\d{3})/)
-    if (quoted) { add(quoted[1] as string, quoted[2] as string, Number(quoted[3])); continue }
+    if (quoted) {
+      add(quoted[1] as string, quoted[2] as string, Number(quoted[3]))
+      continue
+    }
     const simple = s.match(/^([A-Z]+)\s+(\S+)\s+(\d{3})\b/)
-    if (simple) { add(simple[1] as string, simple[2] as string, Number(simple[3])) }
+    if (simple) {
+      add(simple[1] as string, simple[2] as string, Number(simple[3]))
+    }
   }
   return [...byKey.values()]
 }

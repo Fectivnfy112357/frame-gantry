@@ -3,9 +3,35 @@ import type { Gate } from './index.ts'
 
 /** 29 道门：G1–G12、G14、G15、G17–G31。G13/G16 编号保留不复用。 */
 export const GATE_IDS: GateId[] = [
-  'G1','G2','G3','G4','G5','G6','G7','G8','G9','G10','G11','G12',
-  'G14','G15','G17','G18','G19','G20','G21','G22','G23','G24',
-  'G25','G26','G27','G28','G29','G30','G31',
+  'G1',
+  'G2',
+  'G3',
+  'G4',
+  'G5',
+  'G6',
+  'G7',
+  'G8',
+  'G9',
+  'G10',
+  'G11',
+  'G12',
+  'G14',
+  'G15',
+  'G17',
+  'G18',
+  'G19',
+  'G20',
+  'G21',
+  'G22',
+  'G23',
+  'G24',
+  'G25',
+  'G26',
+  'G27',
+  'G28',
+  'G29',
+  'G30',
+  'G31'
 ]
 
 /**
@@ -14,13 +40,13 @@ export const GATE_IDS: GateId[] = [
  * 否则 G11a 缺实现会被误报成 G11b 也缺。
  */
 export const STAGE_GATE_IDS: Record<GateStage, GateId[]> = {
-  A: ['G1','G2','G3','G4','G5','G6','G7','G9','G10'],
+  A: ['G1', 'G2', 'G3', 'G4', 'G5', 'G6', 'G7', 'G9', 'G10'],
   B: ['G11'],
-  C: ['G8','G11'],
-  M: ['G12','G14','G15'],
+  C: ['G8', 'G11'],
+  M: ['G12', 'G14', 'G15'],
   // 2026-12-08 裁决：G22（复现比对）与 G24（请求白名单）退出交付链路，不再进入任何段
-  P: ['G17','G18','G19','G20','G21','G23'],
-  PUB: ['G25','G26','G27','G28','G29','G30','G31'],
+  P: ['G17', 'G18', 'G19', 'G20', 'G21', 'G23'],
+  PUB: ['G25', 'G26', 'G27', 'G28', 'G29', 'G30', 'G31']
 }
 
 /** 顺序：段内按 GATE_IDS 声明顺序（§4.1）。 */
@@ -40,9 +66,7 @@ export function registerGate(g: Gate): void {
 }
 
 export function gatesForStage(stage: GateStage): Gate[] {
-  return registered
-    .filter((g) => g.stage === stage)
-    .sort((a, b) => GATE_IDS.indexOf(a.id) - GATE_IDS.indexOf(b.id))
+  return registered.filter((g) => g.stage === stage).sort((a, b) => GATE_IDS.indexOf(a.id) - GATE_IDS.indexOf(b.id))
 }
 
 export function allRegistered(): Gate[] {

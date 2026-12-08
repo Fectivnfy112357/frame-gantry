@@ -44,7 +44,9 @@ export function loadCdnAllowlist(root: string): string[] {
  *  (c) 实际引用集合 ⊆ 被引用组件的 assets[] 声明（REF-UNDECLARED）；required 资产必须被引用
  */
 export const g9: Gate = {
-  id: 'G9', stage: 'A', title: '引用与声明一致性',
+  id: 'G9',
+  stage: 'A',
+  title: '引用与声明一致性',
   run(ctx: GateContext) {
     const out = []
     const refs = scanDiskRefs(ctx.workDir)
@@ -61,12 +63,42 @@ export const g9: Gate = {
       if (external) {
         const ok = cdn.some((prefix) => r.url.startsWith(prefix))
         if (!ok) {
-          out.push(makeVerdict({ gateId: 'G9', ruleId: 'G9/REF-EXTERNAL', status: 'block', objectKind: 'asset', objectId: r.url, field: r.file + ':' + r.line, current: r.url, limit: 'local relative path or an entry in allowlist.json#/cdn', remediation: 'vendor the resource into the project or register its prefix in allowlist.json', evidence: r.file + ':' + r.line, stage: 'A', inputTrust: ['B'] }))
+          out.push(
+            makeVerdict({
+              gateId: 'G9',
+              ruleId: 'G9/REF-EXTERNAL',
+              status: 'block',
+              objectKind: 'asset',
+              objectId: r.url,
+              field: r.file + ':' + r.line,
+              current: r.url,
+              limit: 'local relative path or an entry in allowlist.json#/cdn',
+              remediation: 'vendor the resource into the project or register its prefix in allowlist.json',
+              evidence: r.file + ':' + r.line,
+              stage: 'A',
+              inputTrust: ['B']
+            })
+          )
         }
         continue
       }
       if (r.url.startsWith('/') || r.url.includes('..')) {
-        out.push(makeVerdict({ gateId: 'G9', ruleId: 'G9/REF-ESCAPE', status: 'block', objectKind: 'asset', objectId: r.url, field: r.file + ':' + r.line, current: r.url, limit: 'path inside the project root', remediation: 'use a project-relative path (./assets/...) instead of an absolute or escaping path', evidence: r.file + ':' + r.line, stage: 'A', inputTrust: ['B'] }))
+        out.push(
+          makeVerdict({
+            gateId: 'G9',
+            ruleId: 'G9/REF-ESCAPE',
+            status: 'block',
+            objectKind: 'asset',
+            objectId: r.url,
+            field: r.file + ':' + r.line,
+            current: r.url,
+            limit: 'path inside the project root',
+            remediation: 'use a project-relative path (./assets/...) instead of an absolute or escaping path',
+            evidence: r.file + ':' + r.line,
+            stage: 'A',
+            inputTrust: ['B']
+          })
+        )
         continue
       }
       if (r.url.includes('favicon')) continue
@@ -75,7 +107,22 @@ export const g9: Gate = {
       const logical = r.url.replace(/^\.\//, '')
       const isDeclared = [...declared].some((d) => logical === d || logical.endsWith('/' + d) || d.endsWith(logical))
       if (!isDeclared) {
-        out.push(makeVerdict({ gateId: 'G9', ruleId: 'G9/REF-UNDECLARED', status: 'block', objectKind: 'asset', objectId: r.url, field: r.file + ':' + r.line, current: r.url, limit: 'declared in some component manifest assets[]', remediation: 'declare ' + logical + ' in the owning component assets[] or stop referencing it', evidence: r.file + ':' + r.line, stage: 'A', inputTrust: ['B'] }))
+        out.push(
+          makeVerdict({
+            gateId: 'G9',
+            ruleId: 'G9/REF-UNDECLARED',
+            status: 'block',
+            objectKind: 'asset',
+            objectId: r.url,
+            field: r.file + ':' + r.line,
+            current: r.url,
+            limit: 'declared in some component manifest assets[]',
+            remediation: 'declare ' + logical + ' in the owning component assets[] or stop referencing it',
+            evidence: r.file + ':' + r.line,
+            stage: 'A',
+            inputTrust: ['B']
+          })
+        )
       }
     }
 
@@ -83,13 +130,41 @@ export const g9: Gate = {
       const referenced = refs.some((r) => r.url.includes(a) || r.url.includes(a.replace(/^\.\//, '')))
       const required = ctx.plan.assets.find((x) => x.logicalPath === a)?.required ?? false
       if (!referenced && required) {
-        out.push(makeVerdict({ gateId: 'G9', ruleId: 'G9/REF-DECLARED-UNUSED', status: 'block', objectKind: 'asset', objectId: a, field: 'manifest.assets[].required', current: 'declared but never referenced', limit: 'a required asset must be referenced by the composition', remediation: 'reference ' + a + ' in the component output or clear required', evidence: 'out/index.html', stage: 'A', inputTrust: ['B'] }))
+        out.push(
+          makeVerdict({
+            gateId: 'G9',
+            ruleId: 'G9/REF-DECLARED-UNUSED',
+            status: 'block',
+            objectKind: 'asset',
+            objectId: a,
+            field: 'manifest.assets[].required',
+            current: 'declared but never referenced',
+            limit: 'a required asset must be referenced by the composition',
+            remediation: 'reference ' + a + ' in the component output or clear required',
+            evidence: 'out/index.html',
+            stage: 'A',
+            inputTrust: ['B']
+          })
+        )
       }
     }
 
-    if (out.length === 0) out.push(makeVerdict({ gateId: 'G9', ruleId: 'G9/REF-OK', status: 'pass', objectKind: 'project', objectId: ctx.project.id, current: refs.length + ' local references, all declared or host-injected', limit: 'declared assets + host allowlist', stage: 'A', inputTrust: ['B'] }))
+    if (out.length === 0)
+      out.push(
+        makeVerdict({
+          gateId: 'G9',
+          ruleId: 'G9/REF-OK',
+          status: 'pass',
+          objectKind: 'project',
+          objectId: ctx.project.id,
+          current: refs.length + ' local references, all declared or host-injected',
+          limit: 'declared assets + host allowlist',
+          stage: 'A',
+          inputTrust: ['B']
+        })
+      )
     return out
-  },
+  }
 }
 
 /** 文件名与导出名的历史别名（all.ts 按 g09 引用）。 */

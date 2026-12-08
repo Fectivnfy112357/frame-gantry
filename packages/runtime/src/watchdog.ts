@@ -35,18 +35,29 @@ export function computeTimingObserved(dir: string): TimingObserved {
     intervalsMs.push((files[i] as { mtimeMs: number }).mtimeMs - (files[i - 1] as { mtimeMs: number }).mtimeMs)
   }
   const maxGapMs = intervalsMs.length ? Math.max(...intervalsMs) : 0
-  const totalMs = files.length >= 2 ? (files[files.length - 1] as { mtimeMs: number }).mtimeMs - (files[0] as { mtimeMs: number }).mtimeMs : 0
+  const totalMs =
+    files.length >= 2
+      ? (files[files.length - 1] as { mtimeMs: number }).mtimeMs - (files[0] as { mtimeMs: number }).mtimeMs
+      : 0
   const granularityNs = measureGranularityNs(dir)
   return { source: 'mtime', granularityNs, intervalsMs, maxGapMs, totalMs }
 }
 
-export interface WatchPolicy { stallGapMs: number; totalTimeoutMs: number; pollMs?: number }
+export interface WatchPolicy {
+  stallGapMs: number
+  totalTimeoutMs: number
+  pollMs?: number
+}
 
 /**
  * 超时与 stall：真正的 kill 在这里发生。G15 只判结果。
  * 判据依据是帧目录的**新增帧**（mtime），不是宿主自报的心跳。
  */
-export function watchFrames(framesDir: string, policy: WatchPolicy, onKill: (reason: 'stall' | 'total-timeout') => void): () => void {
+export function watchFrames(
+  framesDir: string,
+  policy: WatchPolicy,
+  onKill: (reason: 'stall' | 'total-timeout') => void
+): () => void {
   const startedAt = Date.now()
   let lastCount = -1
   let lastProgressAt = Date.now()
@@ -54,7 +65,10 @@ export function watchFrames(framesDir: string, policy: WatchPolicy, onKill: (rea
   const timer = setInterval(() => {
     if (stopped) return
     const count = existsSync(framesDir) ? readdirSync(framesDir).filter((f) => f.startsWith('frame_')).length : 0
-    if (count !== lastCount) { lastCount = count; lastProgressAt = Date.now() }
+    if (count !== lastCount) {
+      lastCount = count
+      lastProgressAt = Date.now()
+    }
     if (Date.now() - lastProgressAt >= policy.stallGapMs) {
       stopped = true
       onKill('stall')
@@ -65,5 +79,8 @@ export function watchFrames(framesDir: string, policy: WatchPolicy, onKill: (rea
       onKill('total-timeout')
     }
   }, policy.pollMs ?? 100)
-  return () => { stopped = true; clearInterval(timer) }
+  return () => {
+    stopped = true
+    clearInterval(timer)
+  }
 }

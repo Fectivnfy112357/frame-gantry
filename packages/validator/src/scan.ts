@@ -69,12 +69,22 @@ export function scanSequence(frames: FrameRef[], opts: ScanOptions | string = {}
     if (prev && prev.length === px.length) {
       let dsum = 0
       for (let i = 0; i < px.length; i += 4) {
-        dsum += Math.abs((px[i] as number) - (prev[i] as number)) + Math.abs((px[i + 1] as number) - (prev[i + 1] as number)) + Math.abs((px[i + 2] as number) - (prev[i + 2] as number))
+        dsum +=
+          Math.abs((px[i] as number) - (prev[i] as number)) +
+          Math.abs((px[i + 1] as number) - (prev[i + 1] as number)) +
+          Math.abs((px[i + 2] as number) - (prev[i + 2] as number))
       }
       diffPrev = dsum / (px.length / 4) / 3 / 255
     }
     const frameIndex = f.frame - 1
-    out.push({ frame: frameIndex, width: png.width, height: png.height, pixelSha256: sha256Hex(px), meanLuma, diffPrev })
+    out.push({
+      frame: frameIndex,
+      width: png.width,
+      height: png.height,
+      pixelSha256: sha256Hex(px),
+      meanLuma,
+      diffPrev
+    })
 
     // 区域统计（同一遍）
     for (const spec of regions) {
@@ -97,7 +107,11 @@ export function scanSequence(frames: FrameRef[], opts: ScanOptions | string = {}
           lumaSum += 0.2126 * r + 0.7152 * g + 0.0722 * b
           total++
           if (spec.expectRgb) {
-            const d = Math.max(Math.abs(r - spec.expectRgb.r), Math.abs(g - spec.expectRgb.g), Math.abs(b - spec.expectRgb.b))
+            const d = Math.max(
+              Math.abs(r - spec.expectRgb.r),
+              Math.abs(g - spec.expectRgb.g),
+              Math.abs(b - spec.expectRgb.b)
+            )
             deltaSum += d
             if (d > spec.maxDelta) bad++
           }
@@ -108,7 +122,14 @@ export function scanSequence(frames: FrameRef[], opts: ScanOptions | string = {}
       const meanLumaRegion = total ? lumaSum / total : 0
       const prevAgg = regionAgg.get(spec.key)
       if (!prevAgg) {
-        regionAgg.set(spec.key, { key: spec.key, worstFrame: frameIndex, worstRatio: ratio, worstMeanDelta: meanDelta, framesJudged: 1, minMeanLuma: meanLumaRegion })
+        regionAgg.set(spec.key, {
+          key: spec.key,
+          worstFrame: frameIndex,
+          worstRatio: ratio,
+          worstMeanDelta: meanDelta,
+          framesJudged: 1,
+          minMeanLuma: meanLumaRegion
+        })
       } else {
         prevAgg.framesJudged++
         prevAgg.minMeanLuma = Math.min(prevAgg.minMeanLuma, meanLumaRegion)
@@ -135,7 +156,7 @@ export function regionColorStats(
   path: string,
   rect: { x: number; y: number; width: number; height: number },
   expected: { r: number; g: number; b: number },
-  maxDelta: number,
+  maxDelta: number
 ): { total: number; outOfTolerance: number; ratio: number; meanDelta: number } {
   const png = PNG.sync.read(readFileSync(path))
   const px = png.data
@@ -148,7 +169,7 @@ export function regionColorStats(
       const d = Math.max(
         Math.abs((px[i] as number) - expected.r),
         Math.abs((px[i + 1] as number) - expected.g),
-        Math.abs((px[i + 2] as number) - expected.b),
+        Math.abs((px[i + 2] as number) - expected.b)
       )
       total++
       deltaSum += d

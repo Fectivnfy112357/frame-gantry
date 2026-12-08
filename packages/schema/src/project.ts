@@ -86,7 +86,7 @@ export const audioTrackSchema = z.strictObject({
   gain: z.number().optional(),
   sampleRate: z.number().int().positive().optional(),
   channels: z.number().int().positive().optional(),
-  silentSegments: z.array(z.strictObject({ startSeconds: z.number(), endSeconds: z.number() })).optional(),
+  silentSegments: z.array(z.strictObject({ startSeconds: z.number(), endSeconds: z.number() })).optional()
 })
 
 /** 浅校验 schema（defineProject / G1 共用）。未知字段一律拒绝（strict）。 */
@@ -101,10 +101,10 @@ export const projectSchema = z.strictObject({
   theme: z.strictObject({
     base: z.string().min(1),
     overrides: z.record(z.string(), z.string()).optional(),
-    variants: z.record(z.string(), z.string()).optional(),
+    variants: z.record(z.string(), z.string()).optional()
   }),
   timeline: timelineSchema.optional(),
   audio: z.array(audioTrackSchema).optional(),
   thresholds: z.record(z.string(), z.any()).optional(),
-  encode: z.record(z.string(), z.any()).optional(),
+  encode: z.record(z.string(), z.any()).optional()
 })

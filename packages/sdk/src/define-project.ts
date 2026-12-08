@@ -6,7 +6,10 @@ export function defineProject(input: unknown): Project {
   const r = validateProject(input)
   if (!r.ok) {
     const first = r.errors[0]
-    throw new SdkError('E_PROJECT_SHAPE', 'project shape invalid at ' + (first?.instancePath ?? '/') + ': ' + (first?.message ?? 'unknown'))
+    throw new SdkError(
+      'E_PROJECT_SHAPE',
+      'project shape invalid at ' + (first?.instancePath ?? '/') + ': ' + (first?.message ?? 'unknown')
+    )
   }
   return input as Project
 }

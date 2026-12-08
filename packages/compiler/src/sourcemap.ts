@@ -4,8 +4,15 @@
  */
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
 
-export interface SourceMapLike { sources: string[]; mappings: string }
-export interface SourcePosition { source: string; line: number; column: number }
+export interface SourceMapLike {
+  sources: string[]
+  mappings: string
+}
+export interface SourcePosition {
+  source: string
+  line: number
+  column: number
+}
 
 export function decodeVlq(segment: string): number[] {
   const out: number[] = []
@@ -16,7 +23,10 @@ export function decodeVlq(segment: string): number[] {
     if (d < 0) continue
     const cont = (d & 32) !== 0
     value += (d & 31) << shift
-    if (cont) { shift += 5; continue }
+    if (cont) {
+      shift += 5
+      continue
+    }
     const neg = (value & 1) !== 0
     const v = value >> 1
     out.push(neg ? -v : v)

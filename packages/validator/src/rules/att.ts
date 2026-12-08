@@ -11,11 +11,29 @@ export function ruleAtt(rules: RuleResult[]): RuleResult[] {
     if (r.status !== 'fail' && r.status !== 'error') continue
     const isPicture = /^VAL-(BLK|DFR|CUT|COL)/.test(r.ruleId)
     if (!r.objectRef) {
-      out.push(rule('VAL-ATT-001', 'fail', r.ruleId + ' reported without an objectRef', { kind: 'project', id: 'unattributed' }, r.ruleId, 'component id + frameRange'))
+      out.push(
+        rule(
+          'VAL-ATT-001',
+          'fail',
+          r.ruleId + ' reported without an objectRef',
+          { kind: 'project', id: 'unattributed' },
+          r.ruleId,
+          'component id + frameRange'
+        )
+      )
       continue
     }
     if (isPicture && !r.objectRef.frameRange) {
-      out.push(rule('VAL-ATT-001', 'fail', r.ruleId + ' picture failure without a frameRange', r.objectRef, 'missing frameRange', 'frameRange required'))
+      out.push(
+        rule(
+          'VAL-ATT-001',
+          'fail',
+          r.ruleId + ' picture failure without a frameRange',
+          r.objectRef,
+          'missing frameRange',
+          'frameRange required'
+        )
+      )
     }
   }
   if (out.length === 0) out.push(rule('VAL-ATT-001', 'pass', 'every failure carries an attributable objectRef'))

@@ -4,76 +4,191 @@ import { g31 } from '@render-sdk/gates/publish/g31-deliver'
 import { DEFAULT_THRESHOLDS } from '@render-sdk/schema'
 
 const plan = (over: Record<string, unknown> = {}) => ({
-  planVersion: '0.2.0', sdkVersion: '0.1.0', fps: 24, compositionId: 'x', compositionWidth: 320, compositionHeight: 240,
-  outputWidth: 320, outputHeight: 240, reproStrategy: 'self-compare', durationFrames: 24, seed: 7, components: [],
-  cuts: [], expectedBlack: [], frameAttribution: { kind: 'ranges', ranges: [] }, thresholds: DEFAULT_THRESHOLDS,
-  assets: [], envRequirement: { requiresWebGL: false, requiresThree: false, requiresPixi: false, browserPathVar: 'none' },
-  renderMode: 'standard', gates: ['G1', 'G2', 'G25'], encodeSpec: {}, envDrift: false, roundingLog: [], ...over,
+  planVersion: '0.2.0',
+  sdkVersion: '0.1.0',
+  fps: 24,
+  compositionId: 'x',
+  compositionWidth: 320,
+  compositionHeight: 240,
+  outputWidth: 320,
+  outputHeight: 240,
+  reproStrategy: 'self-compare',
+  durationFrames: 24,
+  seed: 7,
+  components: [],
+  cuts: [],
+  expectedBlack: [],
+  frameAttribution: { kind: 'ranges', ranges: [] },
+  thresholds: DEFAULT_THRESHOLDS,
+  assets: [],
+  envRequirement: { requiresWebGL: false, requiresThree: false, requiresPixi: false, browserPathVar: 'none' },
+  renderMode: 'standard',
+  gates: ['G1', 'G2', 'G25'],
+  encodeSpec: {},
+  envDrift: false,
+  roundingLog: [],
+  ...over
 })
 
-const ctx = (over: Record<string, unknown> = {}) => ({
-  plan: plan(), project: { id: 'x' }, manifestSet: new Map(), root: '/tmp', workDir: '/tmp',
-  overrides: { forced: [], waivers: [], envDrift: false }, priorVerdicts: [], stage: 'PUB', ...over,
-} as never)
+const ctx = (over: Record<string, unknown> = {}) =>
+  ({
+    plan: plan(),
+    project: { id: 'x' },
+    manifestSet: new Map(),
+    root: '/tmp',
+    workDir: '/tmp',
+    overrides: { forced: [], waivers: [], envDrift: false },
+    priorVerdicts: [],
+    stage: 'PUB',
+    ...over
+  }) as never
 
 const run = (c: unknown) => g31.run(c as never) as Array<{ ruleId: string; status: string }>
 const has = (vs: Array<{ ruleId: string; status: string }>, rule: string) => vs.some((v) => v.ruleId === rule)
 
 test('GT-G31-01 plan.gates 里有门从没跑且没记为 skippedByBlock → DELIVER-GATE-SKIP', () => {
-  const vs = run(ctx({ priorVerdicts: [{ gateId: 'G1', ruleId: 'G1/SCHEMA-OK', status: 'pass' }, { gateId: 'G2', ruleId: 'G2/SLOT-OK', status: 'pass' }] }))
+  const vs = run(
+    ctx({
+      priorVerdicts: [
+        { gateId: 'G1', ruleId: 'G1/SCHEMA-OK', status: 'pass' },
+        { gateId: 'G2', ruleId: 'G2/SLOT-OK', status: 'pass' }
+      ]
+    })
+  )
   assert.ok(has(vs, 'G31/DELIVER-GATE-SKIP'))
 })
 
 test('GR-G31-01 因前段阻断跳过的门不误报跳门（skippedByBlock）', () => {
-  const vs = run(ctx({
-    priorVerdicts: [{ gateId: 'G1', ruleId: 'G1/SCHEMA-OK', status: 'pass' }, { gateId: 'G2', ruleId: 'G2/SLOT-OK', status: 'pass' }],
-    skippedByBlock: ['G25'],
-  }))
+  const vs = run(
+    ctx({
+      priorVerdicts: [
+        { gateId: 'G1', ruleId: 'G1/SCHEMA-OK', status: 'pass' },
+        { gateId: 'G2', ruleId: 'G2/SLOT-OK', status: 'pass' }
+      ],
+      skippedByBlock: ['G25']
+    })
+  )
   assert.ok(!has(vs, 'G31/DELIVER-GATE-SKIP'))
   assert.ok(has(vs, 'G31/DELIVER-GATES-SKIPPED-BY-BLOCK'))
 })
 
 test('GT-G31-02 force 缺 reason → DELIVER-FORCE-NO-REASON', () => {
-  const vs = run(ctx({
-    overrides: { forced: [{ gateId: 'G6', reason: '', operator: 'me' }], waivers: [], envDrift: false },
-    priorVerdicts: [{ gateId: 'G1', ruleId: 'G1/A', status: 'pass' }, { gateId: 'G2', ruleId: 'G2/A', status: 'pass' }, { gateId: 'G25', ruleId: 'G25/A', status: 'pass' }],
-  }))
+  const vs = run(
+    ctx({
+      overrides: { forced: [{ gateId: 'G6', reason: '', operator: 'me' }], waivers: [], envDrift: false },
+      priorVerdicts: [
+        { gateId: 'G1', ruleId: 'G1/A', status: 'pass' },
+        { gateId: 'G2', ruleId: 'G2/A', status: 'pass' },
+        { gateId: 'G25', ruleId: 'G25/A', status: 'pass' }
+      ]
+    })
+  )
   assert.ok(has(vs, 'G31/DELIVER-FORCE-NO-REASON'))
 })
 
 test('GT-G31-03 forced 却声称 qualified / envDrift 却 qualified → DELIVER-CLAIMED-QUALIFIED', () => {
   const base = {
-    priorVerdicts: [{ gateId: 'G1', ruleId: 'G1/A', status: 'pass' }, { gateId: 'G2', ruleId: 'G2/A', status: 'pass' }, { gateId: 'G25', ruleId: 'G25/A', status: 'pass' }],
-    fingerprint: { status: 'qualified', entry: 'full' },
+    priorVerdicts: [
+      { gateId: 'G1', ruleId: 'G1/A', status: 'pass' },
+      { gateId: 'G2', ruleId: 'G2/A', status: 'pass' },
+      { gateId: 'G25', ruleId: 'G25/A', status: 'pass' }
+    ],
+    fingerprint: { status: 'qualified', entry: 'full' }
   }
-  assert.ok(has(run(ctx({ ...base, overrides: { forced: [{ gateId: 'G6', reason: 'demo', operator: 'me' }], waivers: [], envDrift: false } })), 'G31/DELIVER-CLAIMED-QUALIFIED'))
-  assert.ok(has(run(ctx({ ...base, overrides: { forced: [], waivers: [], envDrift: true } })), 'G31/DELIVER-CLAIMED-QUALIFIED'))
+  assert.ok(
+    has(
+      run(
+        ctx({
+          ...base,
+          overrides: { forced: [{ gateId: 'G6', reason: 'demo', operator: 'me' }], waivers: [], envDrift: false }
+        })
+      ),
+      'G31/DELIVER-CLAIMED-QUALIFIED'
+    )
+  )
+  assert.ok(
+    has(run(ctx({ ...base, overrides: { forced: [], waivers: [], envDrift: true } })), 'G31/DELIVER-CLAIMED-QUALIFIED')
+  )
 })
 
 test('GT-G31-04 waiver 缺审批方或已过期 → DELIVER-WAIVER-INVALID', () => {
-  const okPrior = [{ gateId: 'G1', ruleId: 'G1/A', status: 'pass' }, { gateId: 'G2', ruleId: 'G2/A', status: 'pass' }, { gateId: 'G25', ruleId: 'G25/A', status: 'pass' }]
-  const expired = run(ctx({ priorVerdicts: okPrior, overrides: { forced: [], waivers: [{ subject: 'a', approver: 'b', expiresAtVersion: '0.0.1', gateId: 'G3', ruleId: 'G3/X' }], envDrift: false } }))
+  const okPrior = [
+    { gateId: 'G1', ruleId: 'G1/A', status: 'pass' },
+    { gateId: 'G2', ruleId: 'G2/A', status: 'pass' },
+    { gateId: 'G25', ruleId: 'G25/A', status: 'pass' }
+  ]
+  const expired = run(
+    ctx({
+      priorVerdicts: okPrior,
+      overrides: {
+        forced: [],
+        waivers: [{ subject: 'a', approver: 'b', expiresAtVersion: '0.0.1', gateId: 'G3', ruleId: 'G3/X' }],
+        envDrift: false
+      }
+    })
+  )
   assert.ok(has(expired, 'G31/DELIVER-WAIVER-INVALID'))
-  const samePerson = run(ctx({ priorVerdicts: okPrior, overrides: { forced: [], waivers: [{ subject: 'a', approver: 'a', expiresAtVersion: '9.9.9', gateId: 'G3', ruleId: 'G3/X' }], envDrift: false } }))
+  const samePerson = run(
+    ctx({
+      priorVerdicts: okPrior,
+      overrides: {
+        forced: [],
+        waivers: [{ subject: 'a', approver: 'a', expiresAtVersion: '9.9.9', gateId: 'G3', ruleId: 'G3/X' }],
+        envDrift: false
+      }
+    })
+  )
   assert.ok(has(samePerson, 'G31/DELIVER-WAIVER-INVALID'))
 })
 
 test('GT-G31-05/06/09 非 pass / 故障注入 → 阻断', () => {
-  const nonPass = run(ctx({ priorVerdicts: [{ gateId: 'G1', ruleId: 'G1/A', status: 'pass' }, { gateId: 'G2', ruleId: 'G2/A', status: 'pass' }, { gateId: 'G25', ruleId: 'G25/A', status: 'pass' }, { gateId: 'G17', ruleId: 'G17/GATE-NOT-IMPLEMENTED', status: 'not-implemented' }] }))
+  const nonPass = run(
+    ctx({
+      priorVerdicts: [
+        { gateId: 'G1', ruleId: 'G1/A', status: 'pass' },
+        { gateId: 'G2', ruleId: 'G2/A', status: 'pass' },
+        { gateId: 'G25', ruleId: 'G25/A', status: 'pass' },
+        { gateId: 'G17', ruleId: 'G17/GATE-NOT-IMPLEMENTED', status: 'not-implemented' }
+      ]
+    })
+  )
   assert.ok(has(nonPass, 'G31/DELIVER-NEEDS-EVIDENCE'))
-  const injected = run(ctx({ priorVerdicts: [{ gateId: 'G1', ruleId: 'G1/A', status: 'pass' }, { gateId: 'G2', ruleId: 'G2/A', status: 'pass' }, { gateId: 'G25', ruleId: 'G25/A', status: 'pass' }], faultInjection: { dropFlags: ['--strict'] } }))
+  const injected = run(
+    ctx({
+      priorVerdicts: [
+        { gateId: 'G1', ruleId: 'G1/A', status: 'pass' },
+        { gateId: 'G2', ruleId: 'G2/A', status: 'pass' },
+        { gateId: 'G25', ruleId: 'G25/A', status: 'pass' }
+      ],
+      faultInjection: { dropFlags: ['--strict'] }
+    })
+  )
   assert.ok(has(injected, 'G31/DELIVER-FAULT-INJECTION'))
 })
 
 test('GT-G31-08 entry=render 的产物被拒', () => {
-  const vs = run(ctx({
-    priorVerdicts: [{ gateId: 'G1', ruleId: 'G1/A', status: 'pass' }, { gateId: 'G2', ruleId: 'G2/A', status: 'pass' }, { gateId: 'G25', ruleId: 'G25/A', status: 'pass' }],
-    entry: 'render',
-  }))
+  const vs = run(
+    ctx({
+      priorVerdicts: [
+        { gateId: 'G1', ruleId: 'G1/A', status: 'pass' },
+        { gateId: 'G2', ruleId: 'G2/A', status: 'pass' },
+        { gateId: 'G25', ruleId: 'G25/A', status: 'pass' }
+      ],
+      entry: 'render'
+    })
+  )
   assert.ok(has(vs, 'G31/DELIVER-ENTRY-RENDER'))
 })
 
 test('GR-G31-02 全绿的交付产物通过', () => {
-  const vs = run(ctx({ priorVerdicts: [{ gateId: 'G1', ruleId: 'G1/A', status: 'pass' }, { gateId: 'G2', ruleId: 'G2/A', status: 'pass' }, { gateId: 'G25', ruleId: 'G25/A', status: 'pass' }] }))
+  const vs = run(
+    ctx({
+      priorVerdicts: [
+        { gateId: 'G1', ruleId: 'G1/A', status: 'pass' },
+        { gateId: 'G2', ruleId: 'G2/A', status: 'pass' },
+        { gateId: 'G25', ruleId: 'G25/A', status: 'pass' }
+      ]
+    })
+  )
   assert.ok(has(vs, 'G31/DELIVER-OK'))
 })

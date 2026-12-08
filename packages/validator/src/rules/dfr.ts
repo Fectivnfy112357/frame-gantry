@@ -10,7 +10,16 @@ export function ruleDfr(i: RuleInput): RuleResult[] {
     const startFrame = i.frames[run.start]!.frame
     const limit = stillLimitFor(startFrame, i.plan, i.manifests)
     if (repeated > limit) {
-      out.push(rule('VAL-DFR-001', 'fail', run.length + ' identical frames (' + repeated + ' repeats) exceed maxStillFrames', attributeFrame(startFrame, i.plan), repeated, limit))
+      out.push(
+        rule(
+          'VAL-DFR-001',
+          'fail',
+          run.length + ' identical frames (' + repeated + ' repeats) exceed maxStillFrames',
+          attributeFrame(startFrame, i.plan),
+          repeated,
+          limit
+        )
+      )
     }
   }
   if (out.length === 0) out.push(rule('VAL-DFR-001', 'pass', 'no still run beyond its declared limit'))

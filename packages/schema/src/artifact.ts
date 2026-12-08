@@ -107,10 +107,19 @@ export interface TimingReported {
 export interface MediaProbe {
   format: { durationSec: number; formatName: string }
   streams: Array<{
-    index: number; codecType: 'video' | 'audio'; codecName: string; width?: number; height?: number
-    avgFrameRate?: string; nbFrames?: number; pixFmt?: string
-    colorPrimaries?: string; colorTransfer?: string; colorSpace?: string
-    sampleRate?: number; channels?: number
+    index: number
+    codecType: 'video' | 'audio'
+    codecName: string
+    width?: number
+    height?: number
+    avgFrameRate?: string
+    nbFrames?: number
+    pixFmt?: string
+    colorPrimaries?: string
+    colorTransfer?: string
+    colorSpace?: string
+    sampleRate?: number
+    channels?: number
   }>
 }
 

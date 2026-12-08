@@ -27,7 +27,14 @@ function assertedKeys(c: Record<string, unknown>): Set<string> {
  */
 test('UT-FIX-02 六个 fixture 的期望矩阵没有未登记的缺格', () => {
   const fixtures = readdirSync(faultsDir).filter((n) => existsSync(join(faultsDir, n, 'expectations.json')))
-  const required = ['fx-silent-black', 'fx-no-root', 'fx-no-notimeline', 'fx-lint-error', 'fx-font-fallback', 'fx-no-observation']
+  const required = [
+    'fx-silent-black',
+    'fx-no-root',
+    'fx-no-notimeline',
+    'fx-lint-error',
+    'fx-font-fallback',
+    'fx-no-observation'
+  ]
   for (const r of required) assert.ok(fixtures.includes(r), 'SIL-01..06 的 fixture 必须有 expectations.json: ' + r)
   assert.ok(fixtures.length >= 6, '至少要覆盖六类静默失败')
   const problems: string[] = []
@@ -52,12 +59,29 @@ test('UT-FIX-02 六个 fixture 的期望矩阵没有未登记的缺格', () => {
 
 test('UT-FIX-02b SIL 用例编号齐全（文档 §4.5 的 23 个 caseId）', () => {
   const want = [
-    'SIL-01-a','SIL-01-b','SIL-01-c','SIL-01-d','SIL-01-e','SIL-01-f',
-    'SIL-02-a','SIL-02-b','SIL-02-c',
-    'SIL-03-a','SIL-03-b','SIL-03-c',
-    'SIL-04-a','SIL-04-b','SIL-04-c',
-    'SIL-05-a','SIL-05-b','SIL-05-c','SIL-05-d',
-    'SIL-06-a','SIL-06-b','SIL-06-c','SIL-06-d',
+    'SIL-01-a',
+    'SIL-01-b',
+    'SIL-01-c',
+    'SIL-01-d',
+    'SIL-01-e',
+    'SIL-01-f',
+    'SIL-02-a',
+    'SIL-02-b',
+    'SIL-02-c',
+    'SIL-03-a',
+    'SIL-03-b',
+    'SIL-03-c',
+    'SIL-04-a',
+    'SIL-04-b',
+    'SIL-04-c',
+    'SIL-05-a',
+    'SIL-05-b',
+    'SIL-05-c',
+    'SIL-05-d',
+    'SIL-06-a',
+    'SIL-06-b',
+    'SIL-06-c',
+    'SIL-06-d'
   ]
   const present = new Set<string>()
   for (const f of readdirSync(faultsDir)) {

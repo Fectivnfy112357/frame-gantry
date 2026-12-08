@@ -10,7 +10,7 @@ mkdirSync(outDir, { recursive: true })
 const targets = [
   ['project.schema.json', projectSchema],
   ['manifest.schema.json', manifestSchema],
-  ['plan.schema.json', planSchema],
+  ['plan.schema.json', planSchema]
 ]
 
 for (const [name, schema] of targets) {

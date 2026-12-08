@@ -44,8 +44,8 @@ export const timelineNodeSchema: z.ZodType<TimelineNode> = z.lazy(() =>
     startSeconds: z.number().nonnegative().optional(),
     durationFrames: z.number().int().positive().optional(),
     durationSeconds: z.number().positive().optional(),
-    children: z.array(timelineNodeSchema).optional(),
-  }),
+    children: z.array(timelineNodeSchema).optional()
+  })
 )
 
 export const timelineSchema = z.array(timelineNodeSchema)
