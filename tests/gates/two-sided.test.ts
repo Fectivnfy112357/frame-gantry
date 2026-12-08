@@ -28,6 +28,7 @@ import { g23 } from '@render-sdk/gates/post/g23-attr'
 import { g3b } from '@render-sdk/gates/mid/g03b-guard'
 import { g25 } from '@render-sdk/gates/publish/g25-publish'
 import { g29 } from '@render-sdk/gates/publish/g29-theme-audit'
+import { g27 } from '@render-sdk/gates/publish/g27-deps'
 import { buildRegistryIndex } from '@render-sdk/registry'
 
 const root = new URL('../../', import.meta.url).pathname
@@ -353,7 +354,7 @@ test('GR-G03-03 无越权读 → pass；无观测 → needs-evidence', () => {
 
 /** §4.7 步骤 3 的机械核对：每道已实现的门都必须有 must-fail 与 must-pass 两侧。 */
 test('UT-FIX-06 已实现门禁的两侧夹具齐全（缺一即失败）', () => {
-  const implemented = ['g01', 'g02', 'g03', 'g03b', 'g04', 'g05', 'g06', 'g07', 'g08', 'g09', 'g10', 'g11', 'g12', 'g14', 'g15', 'g17', 'g18', 'g19', 'g20', 'g21', 'g22', 'g23', 'g24', 'g25', 'g29', 'g31']
+  const implemented = ['g01', 'g02', 'g03', 'g03b', 'g04', 'g05', 'g06', 'g07', 'g08', 'g09', 'g10', 'g11', 'g12', 'g14', 'g15', 'g17', 'g18', 'g19', 'g20', 'g21', 'g22', 'g23', 'g24', 'g25', 'g27', 'g29', 'g31']
   const missing: string[] = []
   for (const g of implemented) {
     for (const side of ['must-fail', 'must-pass']) {
@@ -444,5 +445,17 @@ test('GR-G29-01 只读 token 的源码 → pass（fixtures/gates/g29/must-pass�
   const f = fx('g29/must-pass/clean.json')
   const c = compRoot('g29-pass', manifestOf(), f.src)
   const vs = g29.run(base({ stage: 'PUB', plan: plan({ gates: ['G29'], sdkVersion: '0.1.0' }), root: c.dir, rawCalls: [], artifact: { themeResolved: { id: 'dark-grid', tokens: tokensFor } } })) as GateVerdict[]
+  assert.ok(clean(vs), JSON.stringify(vs))
+})
+
+test('GT-G27-01 有 diff 无报告 → block（fixtures/gates/g27/must-fail）', () => {
+  const f = fx('g27/must-fail/lockfile-no-report.json')
+  const vs = g27.run(base({ stage: 'PUB', publish: { baseline: { available: true, tag: 'baseline/0.1', diffFiles: f.diffFiles }, ...(f.regressionReport ? { regressionReport: f.regressionReport } : {}) } })) as GateVerdict[]
+  assert.ok(blocked(vs), JSON.stringify(vs))
+})
+
+test('GR-G27-02 报告四类齐全 → pass（fixtures/gates/g27/must-pass）', () => {
+  const f = fx('g27/must-pass/complete.json')
+  const vs = g27.run(base({ stage: 'PUB', publish: { baseline: { available: true, tag: 'baseline/0.1', diffFiles: f.diffFiles }, regressionReport: f.regressionReport } })) as GateVerdict[]
   assert.ok(clean(vs), JSON.stringify(vs))
 })

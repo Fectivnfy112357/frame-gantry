@@ -36,6 +36,8 @@ export interface GateContext {
   reproFirstPixels?: string[]
   reproSecondPixels?: string[]
   baseline?: { id: string; fingerprint: RenderFingerprint; frameFileSha256: string[]; framePixelSha256?: string[] }
+  /** baseline 模式：本次运行的指纹（没有第二跑时用它和 baseline 做 C1 比较） */
+  firstFingerprint?: RenderFingerprint
   priorVerdicts?: GateVerdict[]
   entry?: 'declare' | 'preflight' | 'probe' | 'render' | 'full'
   skippedByBlock?: GateId[]

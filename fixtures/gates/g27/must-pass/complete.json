@@ -1,0 +1,21 @@
+{
+  "diffFiles": [
+    "package-lock.json"
+  ],
+  "regressionReport": {
+    "status": "pass",
+    "sequentialRerender": {
+      "status": "pass"
+    },
+    "seek": {
+      "status": "pass"
+    },
+    "spec": {
+      "status": "pass"
+    },
+    "validator": {
+      "status": "pass"
+    },
+    "hostChains": []
+  }
+}

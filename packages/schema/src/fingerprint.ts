@@ -1,5 +1,6 @@
 import type { Thresholds } from './project.ts'
 import type { GateId } from './verdict.ts'
+import { digestOf } from './digest.ts'
 
 export type CompareMode = 'C1' | 'C2' | 'C3'
 
@@ -65,6 +66,18 @@ export interface RenderFingerprint {
 export interface FingerprintComparison {
   mode: CompareMode
   reasons: string[]
+}
+
+/**
+ * §2.7 的 planDigest 取法：**剔除 reproStrategy**。
+ * reproStrategy 决定「怎么比较」（self-compare / registered-baseline），不是渲染输入；
+ * 若把它算进输入同一性，切到 registered-baseline 的那一刻就必然 C3，基线比对永远无法成立。
+ * 只影响 fingerprint.planDigest；artifact.planDigest 仍是整份 plan 的摘要（绑定落盘计划）。
+ */
+export function fingerprintPlanDigest(plan: unknown): string {
+  const { reproStrategy: _compareMode, ...inputs } = plan as Record<string, unknown>
+  void _compareMode
+  return digestOf(inputs)
 }
 
 /** C1 参与比较的字段（§2.7 表）——顺序无关的集合必须逐元素比较。 */

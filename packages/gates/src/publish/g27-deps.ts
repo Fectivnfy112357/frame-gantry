@@ -1,0 +1,60 @@
+import { makeVerdict } from '../index.ts'
+import type { Gate, GateContext } from '../index.ts'
+
+const REQUIRED_ITEMS = ['sequentialRerender', 'seek', 'spec', 'validator'] as const
+
+function lockfileTouched(files: string[]): boolean {
+  return files.some((f) => /(^|\/)package-lock\.json$/.test(f))
+}
+
+/**
+ * G27：依赖与版本（§4.3 判据 ①–④）。
+ * ① lockfile 相对基线有变更时必须附回归报告且 status==='pass'
+ * ② 报告必须含四项（顺序复渲 / 独立 seek / 规格核验 / Validator 全套）
+ * ③ 新增依赖必须记录包名/版本/许可字符串（依赖只作本机工具，不分发、不核许可条款）
+ * ④ 宿主类依赖版本变更时，回归报告必须含 3D 与 Pixi 两条链路（仅当项目含对应模态）
+ * 无基线时不得假装通过：报 needs-evidence（G27/PUB-BASELINE-UNAVAILABLE）。
+ */
+export const g27: Gate = {
+  id: 'G27', stage: 'PUB', title: '依赖与版本',
+  run(ctx: GateContext) {
+    const audit = ctx.publish
+    const baseline = audit?.baseline
+    if (!baseline || !baseline.available) {
+      return [makeVerdict({ gateId: 'G27', ruleId: 'G27/PUB-BASELINE-UNAVAILABLE', status: 'needs-evidence', objectKind: 'env', objectId: 'baseline', field: 'publish.baseline', current: 'no version baseline tag', limit: 'a baseline/<major>.<minor> tag to diff the lockfile against', remediation: 'create the version baseline (git tag baseline/<major>.<minor>) and re-run', evidence: 'git tag', stage: 'PUB', inputTrust: ['X'], semantic: 'F2' })]
+    }
+    const diff = baseline.diffFiles ?? []
+    const tag = baseline.tag ?? '<baseline>'
+    if (!lockfileTouched(diff)) {
+      return [makeVerdict({ gateId: 'G27', ruleId: 'G27/PUB-NO-DIFF', status: 'pass', objectKind: 'project', objectId: ctx.plan.compositionId, field: 'package-lock.json', current: 'unchanged since ' + tag, limit: 'no regression report needed when the lockfile did not move', evidence: 'git diff --name-only ' + tag, stage: 'PUB', inputTrust: ['X'] })]
+    }
+
+    const report = audit?.regressionReport
+    if (!report) {
+      return [makeVerdict({ gateId: 'G27', ruleId: 'G27/PUB-REGRESSION-MISSING', status: 'block', objectKind: 'project', objectId: ctx.plan.compositionId, field: 'publish.regressionReport', current: 'lockfile changed, no report', limit: 'a regression report with status=pass', remediation: 'run the four regression checks and pass the report with --regression-report <path>', evidence: 'registry/regression-report.json', stage: 'PUB', inputTrust: ['X'] })]
+    }
+    const out = []
+    if (report.status !== 'pass') {
+      out.push(makeVerdict({ gateId: 'G27', ruleId: 'G27/PUB-REGRESSION-FAILED', status: 'block', objectKind: 'project', objectId: ctx.plan.compositionId, field: 'publish.regressionReport.status', current: report.status, limit: 'pass', remediation: 'fix the regression failures before bumping the lockfile', evidence: 'registry/regression-report.json#/status', stage: 'PUB', inputTrust: ['X'] }))
+    }
+    const missing = REQUIRED_ITEMS.filter((k) => report[k] === undefined)
+    if (missing.length > 0) {
+      out.push(makeVerdict({ gateId: 'G27', ruleId: 'G27/PUB-REPORT-INCOMPLETE', status: 'block', objectKind: 'project', objectId: ctx.plan.compositionId, field: 'publish.regressionReport', current: 'missing ' + missing.join(','), limit: REQUIRED_ITEMS.join(' + '), remediation: 'add the missing checks to the regression report (sequential re-render, seek, spec, validator)', evidence: 'registry/regression-report.json', stage: 'PUB', inputTrust: ['X'] }))
+    }
+    const noLicense = (report.newDependencies ?? []).filter((d) => !d.license || !d.license.trim())
+    if (noLicense.length > 0) {
+      out.push(makeVerdict({ gateId: 'G27', ruleId: 'G27/PUB-DEP-LICENSE', status: 'block', objectKind: 'project', objectId: ctx.plan.compositionId, field: 'publish.regressionReport.newDependencies[]', current: noLicense.map((d) => d.name + '@' + d.version).join(','), limit: 'name + version + license string for every new dependency', remediation: 'record the license string for ' + (noLicense[0]?.name ?? 'the new dependency'), evidence: 'registry/regression-report.json', stage: 'PUB', inputTrust: ['X'] }))
+    }
+    const chains = report.hostChains ?? []
+    if (ctx.plan.envRequirement.requiresThree && !chains.includes('3d')) {
+      out.push(makeVerdict({ gateId: 'G27', ruleId: 'G27/PUB-HOST-CHAIN-3D', status: 'block', objectKind: 'project', objectId: ctx.plan.compositionId, field: 'publish.regressionReport.hostChains[]', current: chains.join(',') || '<empty>', limit: 'must include 3d when the project has three components', remediation: 'add a 3D chain run to the regression report, or drop the host dependency bump', evidence: 'registry/regression-report.json#/hostChains', stage: 'PUB', inputTrust: ['X'] }))
+    }
+    if (ctx.plan.envRequirement.requiresPixi && !chains.includes('pixi')) {
+      out.push(makeVerdict({ gateId: 'G27', ruleId: 'G27/PUB-HOST-CHAIN-PIXI', status: 'block', objectKind: 'project', objectId: ctx.plan.compositionId, field: 'publish.regressionReport.hostChains[]', current: chains.join(',') || '<empty>', limit: 'must include pixi when the project has pixi components', remediation: 'add a Pixi chain run to the regression report, or drop the host dependency bump', evidence: 'registry/regression-report.json#/hostChains', stage: 'PUB', inputTrust: ['X'] }))
+    }
+    if (out.length === 0) {
+      out.push(makeVerdict({ gateId: 'G27', ruleId: 'G27/PUB-OK', status: 'pass', objectKind: 'project', objectId: ctx.plan.compositionId, field: 'package-lock.json', current: 'lockfile moved since ' + tag + ', report covers four checks', limit: 'regression report with status=pass', evidence: 'registry/regression-report.json', stage: 'PUB', inputTrust: ['X'] }))
+    }
+    return out
+  },
+}

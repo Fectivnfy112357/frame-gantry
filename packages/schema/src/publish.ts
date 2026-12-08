@@ -50,6 +50,21 @@ export interface RawCallRecord {
   count: number
 }
 
+/** §4.3 G27② 的回归报告四项（顺序复渲 / 独立 seek / 规格核验 / Validator 全套）。 */
+export interface RegressionItem { status: 'pass' | 'fail' }
+export interface NewDependency { name: string; version: string; license: string }
+export interface RegressionReport {
+  status: 'pass' | 'fail'
+  sequentialRerender?: RegressionItem
+  seek?: RegressionItem
+  spec?: RegressionItem
+  validator?: RegressionItem
+  /** §4.3 G27③：新增依赖必须记录包名/版本/许可字符串 */
+  newDependencies?: NewDependency[]
+  /** §4.3 G27④：宿主类依赖版本变更时报告必须含的链路（'3d' / 'pixi'） */
+  hostChains?: string[]
+}
+
 /** §4.3 G25 的发布审计输入（B/X 混合；缺一项即对应子判据 needs-evidence）。 */
 export interface PublishAudit {
   baseline: { available: boolean; tag?: string; diffFiles?: string[] }
@@ -58,6 +73,8 @@ export interface PublishAudit {
   bundleInputs?: Record<string, string[]>
   /** 源码里对 barrel / @render-sdk/* 的导入（closure 静态检测） */
   barrelImports?: Record<string, string[]>
+  /** §4.3 G27：lockfile 有变更时必须附的回归报告 */
+  regressionReport?: RegressionReport
 }
 
 export const HOST_PACKAGES: ReadonlyArray<string> = ['three', 'pixi.js', 'gsap', 'hyperframes']

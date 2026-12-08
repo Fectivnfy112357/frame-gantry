@@ -39,6 +39,8 @@ export interface ParsedArgs {
   lintWaiversPath: string | null
   overrideReasonsPath: string | null
   waiversPath: string | null
+  baselineId: string | null
+  regressionReportPath: string | null
 }
 
 const ENTRIES: Entry[] = ['declare', 'preflight', 'probe', 'render', 'full']
@@ -50,7 +52,7 @@ export function parseArgs(argv: string[]): ParsedArgs {
     allowUnverified: false, registerBaseline: null, candidateVersion: null, fixedHostname: false,
     noForce: false, unsafeTestFlags: false, lintStub: false, fakeClock: false,
     faults: [], dropFlags: [], forced: [], skipProbe: false,
-    strictIsolation: false, accessLogPath: null, contractTestsPath: null, lintWaiversPath: null, overrideReasonsPath: null, waiversPath: null,
+    strictIsolation: false, accessLogPath: null, contractTestsPath: null, lintWaiversPath: null, overrideReasonsPath: null, waiversPath: null, baselineId: null, regressionReportPath: null,
   }
   let i = 0
   if (argv[0] && (ENTRIES as string[]).includes(argv[0])) { a.entry = argv[0] as Entry; i = 1 }
@@ -93,6 +95,8 @@ export function parseArgs(argv: string[]): ParsedArgs {
     else if (t === '--lint-waivers') a.lintWaiversPath = next() ?? null
     else if (t === '--override-reasons') a.overrideReasonsPath = next() ?? null
     else if (t === '--waivers') a.waiversPath = next() ?? null
+    else if (t === '--baseline') a.baselineId = next() ?? null
+    else if (t === '--regression-report') a.regressionReportPath = next() ?? null
     else if (t === '--repro') { const v = next(); if (v === 'self-compare' || v === 'registered-baseline' || v === 'none') a.reproStrategy = v }
   }
   return a
@@ -134,8 +138,11 @@ export async function main(argv: string[]): Promise<number> {
     if (args.backend === 'chrome-gpu') {
       throw new RefuseError('E_BACKEND_GPU', { what: '--backend chrome-gpu', why: 'multi-backend output is a C3-only control path (architecture 8.3)', alternatives: ['--backend chrome-swiftshader'] })
     }
-    if (args.registerBaseline) {
-      throw new RefuseError('E_BASELINE_NOT_IN_PHASE_A', { what: '--register-baseline', why: 'baseline storage needs the version-baseline capability (D8 未裁 + git baseline 未授权，属 Phase E)；G22 在没有 baseline 时报 needs-evidence 而不是假装通过', alternatives: ['keep self-compare enabled', 'wait for the baseline store'] })
+    if (args.registerBaseline && args.baselineId) {
+      throw new UsageError('E_USAGE', '--register-baseline and --baseline are mutually exclusive')
+    }
+    for (const id of [args.registerBaseline, args.baselineId]) {
+      if (id && !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(id)) throw new UsageError('E_USAGE', 'invalid baseline id: ' + id + ' (allowed: [A-Za-z0-9._-], must not start with punctuation)')
     }
     if (args.candidateVersion) {
       throw new RefuseError('E_CANDIDATE_VERSION_PHASE_D', { what: '--candidate-version', why: 'G28 candidate flow is Phase D', alternatives: ['keep the locked capture browser'] })
@@ -168,6 +175,9 @@ export async function main(argv: string[]): Promise<number> {
       ...(args.lintWaiversPath ? { lintWaiversPath: resolve(args.lintWaiversPath) } : {}),
       ...(args.overrideReasonsPath ? { overrideReasonsPath: resolve(args.overrideReasonsPath) } : {}),
       ...(args.waiversPath ? { waivers: loadWaivers(resolve(args.waiversPath)) } : {}),
+      ...(args.registerBaseline ? { registerBaseline: args.registerBaseline } : {}),
+      ...(args.baselineId ? { baselineId: args.baselineId } : {}),
+      ...(args.regressionReportPath ? { regressionReportPath: resolve(args.regressionReportPath) } : {}),
       ...(args.selfCompare !== undefined ? { selfCompare: args.selfCompare } : {}),
       ...(args.reproStrategy ? { reproStrategy: args.reproStrategy } : {}),
       lintStub: args.lintStub,
@@ -183,6 +193,7 @@ export async function main(argv: string[]): Promise<number> {
       exitCode: result.exitCode,
       frames: result.framesCount,
       status: result.fingerprint?.status ?? null,
+      baseline: result.baselineRegistered ?? null,
       // 0 只用于交付合格；非交付入口即便全绿也是 12
       deliverable: result.exitCode === 0,
       verdicts: result.verdicts.map((v) => ({ gateId: v.gateId, ruleId: v.ruleId, status: v.status, objectId: v.objectId, current: v.current, limit: v.limit, remediation: v.remediation, evidence: v.evidence })),

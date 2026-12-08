@@ -18,11 +18,12 @@ export const g22: Gate = {
     // baseline 路径：条件不符直接阻断；没有 baseline 数据时不得假装通过
     const baseline = ctx.baseline
     if (baseline) {
-      const pmode = ctx.reproFingerprints
-        ? compareFingerprints(ctx.reproFingerprints.first, baseline.fingerprint)
+      const currentFp = ctx.firstFingerprint ?? ctx.reproFingerprints?.first
+      const pmode = currentFp
+        ? compareFingerprints(currentFp, baseline.fingerprint)
         : { mode: 'C3' as const, reasons: ['no first-run fingerprint to compare with the baseline'] }
       if (pmode.mode !== 'C1') {
-        return [makeVerdict({ gateId: 'G22', ruleId: 'G22/REP-BASELINE-INVALID', status: 'block', objectKind: 'frame-range', objectId: 'baseline:' + baseline.id, field: 'baseline.fingerprint', current: 'C3: ' + pmode.reasons.join(','), limit: 'C1 (identical inputs/tools/environment)', remediation: 're-register the baseline on this machine/Chrome/backend, or accept that this run is only a C3 comparison', evidence: 'baseline/fingerprint.json', stage: 'P', inputTrust: ['S'] })]
+        return [makeVerdict({ gateId: 'G22', ruleId: 'G22/REP-BASELINE-INVALID', status: 'block', objectKind: 'frame-range', objectId: 'baseline:' + baseline.id, field: 'baseline.fingerprint', current: 'C3: ' + pmode.reasons.join(','), limit: 'C1 (identical inputs/tools/environment)', remediation: 're-register the baseline on this machine/Chrome/backend, or accept that this run is only a C3 comparison', evidence: 'baseline/' + baseline.id + '/fingerprint.json', stage: 'P', inputTrust: ['S'] })]
       }
       const diffs = first.map((h, i) => (h === baseline.frameFileSha256[i] ? -1 : i)).filter((i) => i >= 0)
       if (diffs.length > 0) {
@@ -33,7 +34,7 @@ export const g22: Gate = {
     }
 
     if (ctx.plan.reproStrategy === 'registered-baseline') {
-      return [makeVerdict({ gateId: 'G22', ruleId: 'G22/REP-BASELINE-MISSING', status: 'needs-evidence', objectKind: 'frame-range', objectId: 'baseline', field: 'plan.reproStrategy', current: 'registered-baseline without a baseline record', limit: 'a registered baseline that passes C1', remediation: 'baseline storage is not authorized yet (D8 / Phase E): enable self-compare, or wait for the baseline store', evidence: 'sdk/src/resolve.ts', stage: 'P', inputTrust: ['S'], semantic: 'F2' })]
+      return [makeVerdict({ gateId: 'G22', ruleId: 'G22/REP-BASELINE-MISSING', status: 'needs-evidence', objectKind: 'frame-range', objectId: 'baseline', field: 'plan.reproStrategy', current: 'registered-baseline without a baseline record', limit: 'a registered baseline that passes C1', remediation: 'register one with --register-baseline <id> (after a C1 self-compare), or enable self-compare', evidence: 'baseline/<id>/fingerprint.json', stage: 'P', inputTrust: ['S'], semantic: 'F2' })]
     }
 
     const second = ctx.reproSecondRunHashes

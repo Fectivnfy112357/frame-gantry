@@ -1,8 +1,8 @@
 import { mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 import { cpus, release, hostname } from 'node:os'
-import { digestOf } from '@render-sdk/schema'
+import { digestOf, compareFingerprints, fingerprintPlanDigest } from '@render-sdk/schema'
 import type { GateVerdict, GateId, Entry, RenderFingerprint, GateStage } from '@render-sdk/schema'
 import { runGates } from '@render-sdk/gates'
 import { stageGateIds, implementedGateIds } from '@render-sdk/gates/registry'
@@ -17,6 +17,9 @@ import { compile } from './compile.ts'
 import { renderArtifact } from './render.ts'
 import { gatesForEntry } from './resolve.ts'
 import { resolveRawCalls } from './raw-calls.ts'
+import { computeGitBaseline } from './git-baseline.ts'
+import { RefuseError } from '@render-sdk/schema/internal/errors'
+import { BASELINE_ID_RE, readBaselineStore, writeBaselineStore } from './baseline.ts'
 import { loadTheme } from './theme-load.ts'
 
 export interface RunOptions {
@@ -46,6 +49,12 @@ export interface RunOptions {
   lintWaiversPath?: string
   /** themeOverrides 的 reason 表（缺省 registry/override-reasons.json） */
   overrideReasonsPath?: string
+  /** G27 的回归报告路径（缺省 registry/regression-report.json） */
+  regressionReportPath?: string
+  /** 把本次运行登记为 G22 的指纹基线：baseline/<id>/ */
+  registerBaseline?: string
+  /** 使用已登记的指纹基线（自动切到 registered-baseline 复渲口径） */
+  baselineId?: string
 }
 
 export interface RunOutcome {
@@ -57,6 +66,8 @@ export interface RunOutcome {
   framesCount?: number
   reportPath?: string
   manifestPath?: string
+  /** --register-baseline 写出的基线目录（相对仓库根） */
+  baselineRegistered?: string
 }
 
 const EXIT = { qualified: 0, block: 10, refuse: 11, unverified: 12, internal: 13, usage: 20 }
@@ -118,13 +129,16 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
   void argv
 
   const tCompile = Date.now()
+  const effectiveRepro = opts.baselineId ? 'registered-baseline' : opts.reproStrategy
+  if (opts.baselineId && !BASELINE_ID_RE.test(opts.baselineId)) throw new Error('E_BASELINE_ID: invalid baseline id ' + opts.baselineId)
+  if (opts.registerBaseline && !BASELINE_ID_RE.test(opts.registerBaseline)) throw new Error('E_BASELINE_ID: invalid baseline id ' + opts.registerBaseline)
   const c = await compile(input, {
     root: opts.root,
     outDir: opts.outDir,
     envDrift: opts.envDrift,
     entry: opts.entry,
     gates,
-    ...(opts.reproStrategy ? { reproStrategy: opts.reproStrategy } : {}),
+    ...(effectiveRepro ? { reproStrategy: effectiveRepro } : {}),
     ...(opts.faults ? { faults: opts.faults as never } : {}),
     ...(opts.lintStub ? { lintStub: true } : {}),
     ...(opts.forced ? { forced: opts.forced } : {}),
@@ -255,7 +269,15 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
   const contractTests = loadOptionalJson<import('@render-sdk/schema').ContractTestReport[]>(opts.root, opts.contractTestsPath, 'registry/contract-tests.json')
   const lintWaivers = loadOptionalJson<Array<{ ruleId: string; file: string; line: number; subject: string; approver: string; expiresAtVersion: string }>>(opts.root, opts.lintWaiversPath, 'registry/lint-waivers.json')
   const overrideReasons = loadOptionalJson<Record<string, string>>(opts.root, opts.overrideReasonsPath, 'registry/override-reasons.json')
+  const regressionReport = loadOptionalJson<import('@render-sdk/schema').RegressionReport>(opts.root, opts.regressionReportPath, 'registry/regression-report.json')
+  const gitBaseline = computeGitBaseline(opts.root)
+  const storedBaseline = opts.baselineId ? readBaselineStore(opts.root, opts.baselineId) : null
   if (rawCalls) writeFileSync(join(opts.outDir, 'raw-calls.json'), JSON.stringify(rawCalls, null, 2) + '\n')
+
+  // --register-baseline 需要用到块内的指纹与帧哈希：先留出外层的引用
+  let firstFpForBaseline: RenderFingerprint | undefined
+  let secondFpForBaseline: RenderFingerprint | undefined
+  let firstHashesForBaseline: string[] | undefined
 
   let frameStats: Awaited<ReturnType<typeof scanSequence>>['frames'] | undefined
   let media: { path: string; probe: Awaited<ReturnType<typeof postprocess>>['probe']; audio: Awaited<ReturnType<typeof postprocess>>['audio'] } | undefined
@@ -344,6 +366,10 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
       secondPixels = scanSequence(openFrameSource(join(opts.outDir, 'run-b', 'frames')).consume()).frames.map((f) => f.pixelSha256)
     }
 
+    firstFpForBaseline = fingerprintForCompare
+    secondFpForBaseline = secondFingerprint
+    firstHashesForBaseline = first.frames.frameFileSha256
+
     const verdictsP = await runGates('P', {
       stage: 'P', plan: c.plan, project: c.project, manifestSet: c.resolved.manifests, artifact: c.artifact,
       frameStage: first, renderMeta: first.metaEvents, frameStats,
@@ -357,6 +383,8 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
       root: opts.root, workDir: opts.outDir, overrides: baseOverrides,
       rawCalls,
       requests: { available: first.requestsAvailable, server: first.requestsAvailable ? first.requests : null },
+      firstFingerprint: fingerprintForCompare,
+      ...(storedBaseline ? { baseline: storedBaseline } : {}),
     } as never)
     verdicts.push(...verdictsP)
   }
@@ -382,7 +410,12 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
     rawCalls,
     componentDirs: Object.fromEntries(c.resolved.componentDirs),
     publish: {
-      baseline: { available: false },
+      baseline: {
+        available: gitBaseline.available,
+        ...(gitBaseline.tag ? { tag: gitBaseline.tag } : {}),
+        ...(gitBaseline.available ? { diffFiles: gitBaseline.diffFiles } : {}),
+      },
+      ...(regressionReport ? { regressionReport } : {}),
       bundleInputs: c.bundleInputs,
       ...(contractTests ? { contractTests } : {}),
     },
@@ -403,6 +436,21 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
     writeFileSync(join(opts.outDir, 'fingerprint.json'), JSON.stringify(fingerprint, null, 2) + '\n')
   }
 
+  // --register-baseline：只在 C1 条件下登记（否则基线本身不可复现，登记等于固化噪声）
+  let baselineRegistered: string | undefined
+  if (opts.registerBaseline) {
+    if (!firstFpForBaseline || !firstHashesForBaseline || firstHashesForBaseline.length === 0) {
+      throw new RefuseError('E_BASELINE_NO_ARTIFACT', { what: '--register-baseline', why: 'no completed render with frame hashes in this run', alternatives: ['run the full entry so frames are produced', 'use declare/preflight for a dry check'] })
+    }
+    const c1 = firstFpForBaseline !== undefined && secondFpForBaseline !== undefined
+      && compareFingerprints(firstFpForBaseline, secondFpForBaseline).mode === 'C1'
+    if (!c1) {
+      throw new RefuseError('E_BASELINE_NOT_C1', { what: '--register-baseline', why: 'the two runs are not C1 (same machine, capture browser, backend, single worker, identical inputs)', alternatives: ['keep self-compare enabled (default)', 're-run on the machine/browser that will own the baseline'] })
+    }
+    const dir = writeBaselineStore(opts.root, opts.registerBaseline, firstFpForBaseline, firstHashesForBaseline)
+    baselineRegistered = relative(opts.root, dir)
+  }
+
   writeFileSync(join(opts.outDir, 'verdicts.json'), JSON.stringify(verdicts, null, 2) + '\n')
   const manifestPath = writeManifest(opts, startedAt, opts.entry, stages, verdicts, [
     { kind: 'plan', path: 'plan.json', digest: c.artifact.planDigest },
@@ -414,6 +462,7 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
     entry: opts.entry, plan: c.plan, verdicts,
     exitCode: finalBlocked ? EXIT.block : finalStatus === 'qualified' ? EXIT.qualified : EXIT.unverified,
     ...(fingerprint ? { fingerprint } : {}),
+    ...(baselineRegistered ? { baselineRegistered } : {}),
     ...(first ? { framesCount: first.frames.count } : {}),
     reportPath: join(opts.outDir, 'verdicts.json'),
     manifestPath,
@@ -480,7 +529,7 @@ export function buildFingerprint(
   const fontDigest = digestOf((loadTheme(opts.root, c.project.theme.base)?.fonts ?? []).map((f) => f.family + ':' + f.src))
   return {
     projectDigest: digestOf(c.project),
-    planDigest: digestOf(c.plan),
+    planDigest: fingerprintPlanDigest(c.plan),
     themeDigest: digestOf(c.artifact.themeResolved),
     registryDigest: digestOf(c.plan.components.map((x) => x.id + '@' + x.version).sort()),
     moduleDigest: digestOf(c.artifact.componentClosure.map((x) => x.id + '@' + x.version + ':' + x.moduleDigest).sort()),
