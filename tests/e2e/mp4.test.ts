@@ -40,15 +40,26 @@ test('E2E-02 mp4 全链路：媒体八项、响度复测、归因报告', () => 
   assert.ok(line, (res.stdout || '') + (res.stderr || ''))
   const payload = JSON.parse(line) as {
     exitCode: number
+    status: string
+    deliverable: boolean
     verdicts: Array<{ gateId: string; status: string; ruleId: string }>
   }
   const byGate = (g: string) => payload.verdicts.filter((v) => v.gateId === g).map((v) => v.status)
   assert.ok(byGate('G17').includes('pass'), 'G17: ' + JSON.stringify(byGate('G17')))
   assert.ok(byGate('G21').includes('pass'), 'G21: ' + JSON.stringify(byGate('G21')))
   assert.ok(byGate('G23').includes('pass'), 'G23: ' + JSON.stringify(byGate('G23')))
-  // 不可交付来自 PUB 段（G25⑥ 框架 diff 阻断 + G28/G30 未实现 + G31；G26 已退役），
-  // 不再来自 G24（已按 2026-12-08 裁决退出交付链路）或 G22（复现比对取消）。
+  // 「合法样片能不能交付」的口径（2026-12-08 定）：媒体八项与响度全 pass，只说明**片子合格**；
+  // 交付裁决另由 PUB 段决定——本轮工作树改过 packages/**（G25⑥）且 G31(5) 看到非 pass 项，
+  // 因此 fingerprint 必须是 unverified、deliverable=false、exit 10。把「为什么不可交付」写成断言，
+  // 避免基线标签一指到 HEAD 就静默变成 exit 0（2026-12-08 Phase E 返工修的正是这一处空转）。
   assert.equal(payload.verdicts.filter((v: { gateId: string }) => v.gateId === 'G24').length, 0)
+  const g25 = payload.verdicts.filter((v) => v.gateId === 'G25')
+  assert.ok(
+    g25.some((v) => v.ruleId === 'G25/PUB-FRAMEWORK-TOUCHED' && v.status === 'block'),
+    '本轮改过 packages/** 就必须由 G25⑥ 阻断: ' + JSON.stringify(g25)
+  )
+  assert.equal(payload.status, 'unverified')
+  assert.equal(payload.deliverable, false)
   assert.equal(payload.exitCode, 10)
 
   const mp4 = join(root, outDir, 'out.mp4')

@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import {
   computeGitBaseline,
   expectedBaselineTag,
+  resolveDiffBaseTag,
   resolveLatestBaselineTag,
   touchesLockfile,
   touchesPackages
@@ -96,4 +97,39 @@ test('resolveLatestBaselineTag 取数值最大的 baseline 标签，忽略 v0 �
 test('没有任何 baseline 标签时回落到文档形式，供报错文案使用', () => {
   const dir = tempRepo('no-tags', { tag: null })
   assert.equal(resolveLatestBaselineTag(dir, '0.1.1'), 'baseline/0.1')
+})
+
+/**
+ * 2026-12-08 Phase E 返工：最新数字标签若指向 HEAD，diff 恒 0 → G25⑥/G27① 在里程碑提交上空转。
+ * 修法是回退到上一枚数字标签，把「本轮相对上一个已验收状态的改动」重新判出来。
+ */
+test('GT-G25-DIFF-04 最新标签指向 HEAD 时回退到上一枚数字标签（里程碑提交不空转）', () => {
+  const dir = tempRepo('milestone', { tag: 'baseline/0.1' })
+  writeFileSync(join(dir, 'packages/a.ts'), 'export const a = 2\n')
+  git(dir, ['commit', '-qam', 'milestone'])
+  git(dir, ['tag', '-a', 'baseline/0.1.7', '-m', 'milestone'])
+  const chosen = resolveDiffBaseTag(dir)
+  assert.equal(chosen.tag, 'baseline/0.1', '最新标签指向 HEAD → 以上一枚为 diff 基准')
+  assert.equal(chosen.fallbackFrom, 'baseline/0.1.7')
+  const b = computeGitBaseline(dir)
+  assert.equal(b.tag, 'baseline/0.1')
+  assert.deepEqual(b.diffFiles, ['packages/a.ts'], '本轮改过的框架文件必须被算出来')
+  assert.deepEqual(touchesPackages(b.diffFiles), ['packages/a.ts'])
+})
+
+test('GR-G25-DIFF-04 最新标签不指向 HEAD 时不回退（常规基准不变）', () => {
+  const dir = tempRepo('post-milestone', { tag: 'baseline/0.1' })
+  writeFileSync(join(dir, 'packages/a.ts'), 'export const a = 2\n')
+  git(dir, ['commit', '-qam', 'milestone'])
+  git(dir, ['tag', '-a', 'baseline/0.1.7', '-m', 'milestone'])
+  mkdirSync(join(dir, 'components'), { recursive: true })
+  writeFileSync(join(dir, 'components/x.ts'), 'export const x = 1\n')
+  git(dir, ['add', '-A'])
+  git(dir, ['commit', '-qm', 'component only'])
+  const chosen = resolveDiffBaseTag(dir)
+  assert.equal(chosen.tag, 'baseline/0.1.7', '常规情况仍以最新标签为基准')
+  assert.equal(chosen.fallbackFrom, null)
+  const b = computeGitBaseline(dir)
+  assert.deepEqual(b.diffFiles, ['components/x.ts'], '只算本提交相对最新标签的改动')
+  assert.deepEqual(touchesPackages(b.diffFiles), [])
 })
