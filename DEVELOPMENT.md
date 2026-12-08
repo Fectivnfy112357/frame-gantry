@@ -1,6 +1,6 @@
 # 图形化渲染框架 + SDK 详细开发文档
 
-版本：**v0.2**（详细开发设计阶段，**未实现**；v0.1 → v0.2 经三轮对抗式质询回改，记录见 `DEBATE_DEVELOPMENT.md`）
+版本：**v0.2**（v0.1 → v0.2 经三轮对抗式质询回改，记录见 `DEBATE_DEVELOPMENT.md`）。实现状态**不在标题行断言**：Phase 0–E 的实施现状与「文档↔实现」差异见 §5.7.1，未决项见 §7。
 上游：`ARCHITECTURE.md` v0.2（1606 行，架构已冻结）、`DEBATE_ARCHITECTURE.md`（五轮质询记录）、`REQUIREMENTS.md`、`TECHNICAL_DESIGN.md`、`TECH_STACK.md`。
 
 **v0.2 修订摘要**（逐条落到本文章节，不只在记录里写采纳）：
@@ -101,6 +101,8 @@ export const scopedName = (pkg: string) => PACKAGE_SCOPE + '/' + pkg
 ### 1.2 目录树（最终落法）
 
 对照架构 11.1 展开到文件级。★ 表示本文新增的具体文件（架构只给到包级）。
+
+**归属**：本节是**设计期**目录树（目标形态），随接口变化而变；目录级职责与改动落点以 `CODE_MAP.md` 为准。两者不一致时按实现为准，并记入 §5.7.1。
 
 ```
 render-sdk/
@@ -1983,7 +1985,9 @@ node_modules/.bin/hyperframes render --format=png-sequence --fps=24 --workers=1 
 | E14 | §4.3 G30① 要求「破坏性变更（删字段/**改语义**/改枚举取值）必须升主版本」 | 快照只记录字段集合、枚举取值与顶层字段类型；「改语义」（同名字段含义变化，例如 `encodeSpec.colorMatrix` 的取值语义改掉但字段名与类型不变）在快照里完全不可见，G30 不报 | 这不是实现取舍，是机检的边界：语义变化没有可判据的观测面。文档不假装它能被机检——判据仍要求人升版本 + 写迁移说明（`PLAN_MIGRATIONS.breaking[]` / `note`），G30② 只能验「有没有登记」，不能验「登记得对不对」 | `packages/schema/src/contracts.ts`（`diffContract` 只比 fields / enums / types）；`packages/gates/src/publish/g30-version.ts`（判据①②） |
 | E15 | §4.3 G30① 隐含假设「改了契约却没升版本」会被冻结快照拦下 | 只要快照文件跟着代码一起改（**同一提交或分几次提交都一样**：改 `schema/src/*.ts` 与改 `packages/schema/contracts/*.json`），比较结果就是「相等/只增」，G30① 不报任何问题 | 冻结快照把基线钉在仓库里，但快照随代码一起改就会消音——这是机检的天花板。当前防线只有两条：`G30/PUB-VERSION-BREAK` 的 remediation 文案（要求升主版本、换快照、写迁移说明），以及 code review。不引入「快照必须由工具生成 + CI 比对哈希」这类新机制：那会新增一条本轮无法验证的约束 | `packages/schema/contracts/*.json`；`packages/gates/src/publish/g30-version.ts`（`CONTRACT-SNAPSHOT-MISSING` 只防删除、不防改写） |
 
-**未验证项（是缺口，不是差异）**：Phase D 留下的三条缺口都不在 Phase E 的交付物清单里（§5.7 的①–⑦ 没有 GPU 成本、C3 对照报告、贴图/骨骼/KTX2/Draco），因此维持 §5.6.1 末段的登记，不在本阶段顺手扩范围：① GPU 路径的 3D 成本未测（CLI 仍拒绝 `--backend chrome-gpu`，本机无独显）；② `--workers 4` + `--allow-env-drift` 的 C3 对照报告未产出（G22 退役后链路里没有对应脚本）；③ 贴图／骨骼／动画／KTX2／Draco 未验证（3D 组件用程序化几何、无资产）。
+| E16 | §1.2 目录树把 `components/{shared,atoms,assets}` 与 `components/hud` 画成目标形态 | 实际 `components/` 只有 `dataviz / effects / hud / layouts / segments / shots`：`shared/`、`atoms/`、`assets/` 不存在，共享代码目前没有独立目录 | 按实现为准：目录是增量长出来的，不预建空占位（空目录读起来像已覆盖）。§1.2 因此只作**设计期**目录树；目录级职责与改动落点改由 `CODE_MAP.md` 拥有，`npm run docs:check` 守「CODE_MAP 的包清单 ↔ 磁盘包目录」双向一致 | `ls components`；`CODE_MAP.md` §1–§2；`tools/docs-check.mjs` |
+
+**未验证项（是缺口，不是差异）**：Phase D 留下的三条缺口都不在 Phase E 的交付物清单里（§5.7 的①–⑦ 没有 GPU 成本、C3 对照报告、贴图/骨骼/KTX2/Draco），因此维持 §5.6.1 末段的登记，不在本阶段顺手扩范围：① GPU 路径的 3D 成本未测（CLI 仍拒绝 `--backend chrome-gpu`，本机无独显）；② `--workers 4` + `--allow-env-drift` 的 C3 对照报告未产出（G22 退役后链路里没有对应脚本）；③ 贴图／骨骼／动画／KTX2／Draco 未验证（3D 组件用程序化几何、无资产）；④ pixi 通道零消费：`compiler/src/adapters/pixi.ts`、`modality: 'pixi'` 枚举与 G27④ 的 `requiresPixi` 链路都已实现，但仓库 17 个组件里 0 个 `modality=pixi`（16 dom + 1 three），`pixi.js` 也不在 `package.json` 依赖里——新增 pixi 组件前要先加依赖并跑通链路，否则 G27④ 的 pixi 分支没有真实用例。
 
 **复跑命令（Phase E 证据）**：
 
