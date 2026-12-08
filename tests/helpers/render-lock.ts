@@ -37,8 +37,10 @@ function acquire(): void {
           rmSync(lockDir, { recursive: true, force: true })
           continue
         }
-      } catch { /* 锁刚被释放 */ }
-      if (Date.now() > deadline) throw new Error('E_RENDER_LOCK_TIMEOUT: render lock held for too long')
+      } catch {
+        /* 锁刚被释放 */
+      }
+      if (Date.now() > deadline) throw new Error('E_RENDER_LOCK_TIMEOUT: render lock held for too long', { cause: err })
       sleepSync(200)
     }
   }
@@ -54,8 +56,22 @@ export function withRenderLock<T>(fn: () => T): T {
 }
 
 /** 所有真渲染的 CLI 调用都走这里（等价 spawnSync，只是全局串行）。 */
-export function lockedSpawnSync(command: string, args: readonly string[], options: SpawnSyncOptionsWithStringEncoding): SpawnSyncReturns<string>
-export function lockedSpawnSync(command: string, args: readonly string[], options?: SpawnSyncOptions): SpawnSyncReturns<string | Buffer>
-export function lockedSpawnSync(command: string, args: readonly string[], options?: SpawnSyncOptions): SpawnSyncReturns<string | Buffer> {
-  return withRenderLock(() => spawnSync(command, args as string[], options as SpawnSyncOptions)) as SpawnSyncReturns<string | Buffer>
+export function lockedSpawnSync(
+  command: string,
+  args: readonly string[],
+  options: SpawnSyncOptionsWithStringEncoding
+): SpawnSyncReturns<string>
+export function lockedSpawnSync(
+  command: string,
+  args: readonly string[],
+  options?: SpawnSyncOptions
+): SpawnSyncReturns<string | Buffer>
+export function lockedSpawnSync(
+  command: string,
+  args: readonly string[],
+  options?: SpawnSyncOptions
+): SpawnSyncReturns<string | Buffer> {
+  return withRenderLock(() => spawnSync(command, args as string[], options as SpawnSyncOptions)) as SpawnSyncReturns<
+    string | Buffer
+  >
 }

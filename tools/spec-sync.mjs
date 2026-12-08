@@ -20,7 +20,7 @@ function interfaceFields(doc, name) {
   for (let i = start + 1; i < lines.length; i++) {
     const line = lines[i]
     if (line === '}') break
-    const m = line.match(/^  ([A-Za-z_$][A-Za-z0-9_$]*)[?]?:/)
+    const m = line.match(/^ {2}([A-Za-z_$][A-Za-z0-9_$]*)[?]?:/)
     if (m) fields.push(m[1])
   }
   return fields
@@ -44,14 +44,27 @@ function archTableFields(doc, startHeading, endHeading) {
 function compare(label, docFields, schemaFields) {
   const a = new Set(docFields)
   const b = new Set(schemaFields)
-  return { label, docCount: docFields.length, onlyDoc: [...a].filter((x) => !b.has(x)), onlySchema: [...b].filter((x) => !a.has(x)) }
+  return {
+    label,
+    docCount: docFields.length,
+    onlyDoc: [...a].filter((x) => !b.has(x)),
+    onlySchema: [...b].filter((x) => !a.has(x))
+  }
 }
 
 const reports = [
-  compare('ComponentManifest (ARCHITECTURE §5.2)', archTableFields(arch, '### 5.2 manifest schema', '### 5.3 字段 → 消费方（契约有效性自证）'), Object.keys(manifestSchema.shape)),
+  compare(
+    'ComponentManifest (ARCHITECTURE §5.2)',
+    archTableFields(arch, '### 5.2 manifest schema', '### 5.3 字段 → 消费方（契约有效性自证）'),
+    Object.keys(manifestSchema.shape)
+  ),
   compare('RenderPlan (DEVELOPMENT §2.3.1)', interfaceFields(dev, 'RenderPlan'), Object.keys(planSchema.shape)),
-  compare('PlanComponent (DEVELOPMENT §2.3.1)', interfaceFields(dev, 'PlanComponent'), Object.keys(planSchema.shape.components.element.shape)),
-  compare('ProjectInput (DEVELOPMENT §3.2)', interfaceFields(dev, 'ProjectInput'), Object.keys(projectSchema.shape)),
+  compare(
+    'PlanComponent (DEVELOPMENT §2.3.1)',
+    interfaceFields(dev, 'PlanComponent'),
+    Object.keys(planSchema.shape.components.element.shape)
+  ),
+  compare('ProjectInput (DEVELOPMENT §3.2)', interfaceFields(dev, 'ProjectInput'), Object.keys(projectSchema.shape))
 ]
 
 let failed = false

@@ -1,6 +1,6 @@
 import { readFileSync, existsSync } from 'node:fs'
 import { resolve, join } from 'node:path'
-import { run, refuseOrRun } from '@render-sdk/sdk'
+import { refuseOrRun } from '@render-sdk/sdk'
 import { formatGateError } from '@render-sdk/gates/messages'
 import { RefuseError } from '@render-sdk/schema/internal/errors'
 import type { Entry, GateId } from '@render-sdk/schema'
@@ -47,15 +47,44 @@ const ENTRIES: Entry[] = ['declare', 'preflight', 'probe', 'render', 'full']
 
 export function parseArgs(argv: string[]): ParsedArgs {
   const a: ParsedArgs = {
-    entry: 'full', projectPath: null, stdin: false, outDir: '', workers: 1, envDrift: false, json: false,
-    theme: null, format: null, backend: null, renderMode: null, workersDriftNote: null,
-    allowUnverified: false, registerBaseline: null, candidateVersion: null, fixedHostname: false,
-    noForce: false, unsafeTestFlags: false, lintStub: false, fakeClock: false,
-    faults: [], dropFlags: [], forced: [], skipProbe: false,
-    strictIsolation: false, accessLogPath: null, contractTestsPath: null, lintWaiversPath: null, overrideReasonsPath: null, waiversPath: null, baselineId: null, regressionReportPath: null,
+    entry: 'full',
+    projectPath: null,
+    stdin: false,
+    outDir: '',
+    workers: 1,
+    envDrift: false,
+    json: false,
+    theme: null,
+    format: null,
+    backend: null,
+    renderMode: null,
+    workersDriftNote: null,
+    allowUnverified: false,
+    registerBaseline: null,
+    candidateVersion: null,
+    fixedHostname: false,
+    noForce: false,
+    unsafeTestFlags: false,
+    lintStub: false,
+    fakeClock: false,
+    faults: [],
+    dropFlags: [],
+    forced: [],
+    skipProbe: false,
+    strictIsolation: false,
+    accessLogPath: null,
+    contractTestsPath: null,
+    lintWaiversPath: null,
+    overrideReasonsPath: null,
+    waiversPath: null,
+    baselineId: null,
+    regressionReportPath: null
   }
   let i = 0
-  if (argv[0] && (ENTRIES as string[]).includes(argv[0])) { a.entry = argv[0] as Entry; i = 1 }
+  if (argv[0] && (ENTRIES as string[]).includes(argv[0])) {
+    a.entry = argv[0] as Entry
+    i = 1
+  }
   let pendingForce: GateId | null = null
   for (; i < argv.length; i++) {
     const t = argv[i] as string
@@ -82,12 +111,19 @@ export function parseArgs(argv: string[]): ParsedArgs {
     else if (t === '--no-self-compare') a.selfCompare = false
     else if (t === '--stub-lint-clean') a.lintStub = true
     else if (t === '--fake-clock') a.fakeClock = true
-    else if (t === '--inject') { const v = next(); if (v) a.faults.push(v) }
-    else if (t === '--drop-flag') { const v = next(); if (v) a.dropFlags.push(v) }
-    else if (t === '--force') pendingForce = (next() ?? null) as GateId | null
+    else if (t === '--inject') {
+      const v = next()
+      if (v) a.faults.push(v)
+    } else if (t === '--drop-flag') {
+      const v = next()
+      if (v) a.dropFlags.push(v)
+    } else if (t === '--force') pendingForce = (next() ?? null) as GateId | null
     else if (t === '--reason') {
       const r = next() ?? ''
-      if (pendingForce) { a.forced.push({ gateId: pendingForce, reason: r, operator: process.env.USER ?? 'local' }); pendingForce = null }
+      if (pendingForce) {
+        a.forced.push({ gateId: pendingForce, reason: r, operator: process.env.USER ?? 'local' })
+        pendingForce = null
+      }
     } else if (t === '--skip-probe') a.skipProbe = true
     else if (t === '--strict-isolation') a.strictIsolation = true
     else if (t === '--access-log') a.accessLogPath = next() ?? null
@@ -97,23 +133,47 @@ export function parseArgs(argv: string[]): ParsedArgs {
     else if (t === '--waivers') a.waiversPath = next() ?? null
     else if (t === '--baseline') a.baselineId = next() ?? null
     else if (t === '--regression-report') a.regressionReportPath = next() ?? null
-    else if (t === '--repro') { const v = next(); if (v === 'self-compare' || v === 'registered-baseline' || v === 'none') a.reproStrategy = v }
+    else if (t === '--repro') {
+      const v = next()
+      if (v === 'self-compare' || v === 'registered-baseline' || v === 'none') a.reproStrategy = v
+    }
   }
   return a
 }
 
-const TEST_ONLY_FLAGS = ['--stall-gap', '--fake-clock', '--stub-lint-clean', '--inject', '--drop-flag', '--unsafe-test-flags']
+const TEST_ONLY_FLAGS = [
+  '--stall-gap',
+  '--fake-clock',
+  '--stub-lint-clean',
+  '--inject',
+  '--drop-flag',
+  '--unsafe-test-flags'
+]
 
 /** §3.1：测试专用开关只在 NODE_ENV=test 或显式 --unsafe-test-flags 下生效，生产入口拒绝。 */
 export function usesTestFlags(argv: string[]): string[] {
   return TEST_ONLY_FLAGS.filter((f) => argv.includes(f))
 }
 
-function loadWaivers(path: string): Array<{ subject: string; approver: string; expiresAtVersion: string; gateId: GateId; ruleId: string; target?: string }> {
+function loadWaivers(path: string): Array<{
+  subject: string
+  approver: string
+  expiresAtVersion: string
+  gateId: GateId
+  ruleId: string
+  target?: string
+}> {
   if (!existsSync(path)) throw new UsageError('E_USAGE', 'cannot read waivers: ' + path)
   const parsed = JSON.parse(readFileSync(path, 'utf8')) as unknown
   if (!Array.isArray(parsed)) throw new UsageError('E_USAGE', 'waivers file must be a JSON array: ' + path)
-  return parsed as Array<{ subject: string; approver: string; expiresAtVersion: string; gateId: GateId; ruleId: string; target?: string }>
+  return parsed as Array<{
+    subject: string
+    approver: string
+    expiresAtVersion: string
+    gateId: GateId
+    ruleId: string
+    target?: string
+  }>
 }
 
 class UsageError extends Error {
@@ -129,30 +189,52 @@ export async function main(argv: string[]): Promise<number> {
     const args = parseArgs(argv)
     const testFlags = usesTestFlags(argv)
     if (testFlags.length > 0 && process.env.NODE_ENV !== 'test' && !args.unsafeTestFlags) {
-      throw new UsageError('E_TEST_FLAGS_IN_PRODUCTION', 'test-only flags require NODE_ENV=test or --unsafe-test-flags: ' + testFlags.join(' '))
+      throw new UsageError(
+        'E_TEST_FLAGS_IN_PRODUCTION',
+        'test-only flags require NODE_ENV=test or --unsafe-test-flags: ' + testFlags.join(' ')
+      )
     }
     if (args.noForce && args.forced.length > 0) {
-      throw new UsageError('E_FORCE_DISABLED', '--no-force is set but ' + args.forced.length + ' forced gate(s) were requested')
+      throw new UsageError(
+        'E_FORCE_DISABLED',
+        '--no-force is set but ' + args.forced.length + ' forced gate(s) were requested'
+      )
     }
     // Phase B：mp4 已由 L6 后处理支持；不支持的 backend/模式仍是 F3
     if (args.backend === 'chrome-gpu') {
-      throw new RefuseError('E_BACKEND_GPU', { what: '--backend chrome-gpu', why: 'multi-backend output is a C3-only control path (architecture 8.3)', alternatives: ['--backend chrome-swiftshader'] })
+      throw new RefuseError('E_BACKEND_GPU', {
+        what: '--backend chrome-gpu',
+        why: 'multi-backend output is a C3-only control path (architecture 8.3)',
+        alternatives: ['--backend chrome-swiftshader']
+      })
     }
     if (args.registerBaseline && args.baselineId) {
       throw new UsageError('E_USAGE', '--register-baseline and --baseline are mutually exclusive')
     }
     for (const id of [args.registerBaseline, args.baselineId]) {
-      if (id && !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(id)) throw new UsageError('E_USAGE', 'invalid baseline id: ' + id + ' (allowed: [A-Za-z0-9._-], must not start with punctuation)')
+      if (id && !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(id))
+        throw new UsageError(
+          'E_USAGE',
+          'invalid baseline id: ' + id + ' (allowed: [A-Za-z0-9._-], must not start with punctuation)'
+        )
     }
     if (args.candidateVersion) {
-      throw new RefuseError('E_CANDIDATE_VERSION_PHASE_D', { what: '--candidate-version', why: 'G28 candidate flow is Phase D', alternatives: ['keep the locked capture browser'] })
+      throw new RefuseError('E_CANDIDATE_VERSION_PHASE_D', {
+        what: '--candidate-version',
+        why: 'G28 candidate flow is Phase D',
+        alternatives: ['keep the locked capture browser']
+      })
     }
 
     let raw: string
     if (args.stdin) {
       raw = readFileSync(0, 'utf8')
     } else {
-      if (!args.projectPath) throw new UsageError('E_USAGE', 'usage: render-sdk <declare|preflight|probe|render|full> --project <file.json> | --stdin')
+      if (!args.projectPath)
+        throw new UsageError(
+          'E_USAGE',
+          'usage: render-sdk <declare|preflight|probe|render|full> --project <file.json> | --stdin'
+        )
       const projectPath = resolve(args.projectPath)
       if (!existsSync(projectPath)) throw new UsageError('E_USAGE', 'cannot read project: ' + projectPath)
       raw = readFileSync(projectPath, 'utf8')
@@ -185,7 +267,7 @@ export async function main(argv: string[]): Promise<number> {
       dropFlags: args.dropFlags,
       forced: args.forced,
       skipProbe: args.skipProbe,
-      ...(args.format ? { format: args.format } : {}),
+      ...(args.format ? { format: args.format } : {})
     })
 
     const payload = {
@@ -196,9 +278,18 @@ export async function main(argv: string[]): Promise<number> {
       baseline: result.baselineRegistered ?? null,
       // 0 只用于交付合格；非交付入口即便全绿也是 12
       deliverable: result.exitCode === 0,
-      verdicts: result.verdicts.map((v) => ({ gateId: v.gateId, ruleId: v.ruleId, status: v.status, objectId: v.objectId, current: v.current, limit: v.limit, remediation: v.remediation, evidence: v.evidence })),
+      verdicts: result.verdicts.map((v) => ({
+        gateId: v.gateId,
+        ruleId: v.ruleId,
+        status: v.status,
+        objectId: v.objectId,
+        current: v.current,
+        limit: v.limit,
+        remediation: v.remediation,
+        evidence: v.evidence
+      })),
       outDir,
-      reports: { verdicts: 'verdicts.json', fingerprint: 'fingerprint.json', manifest: 'run-manifest.json' },
+      reports: { verdicts: 'verdicts.json', fingerprint: 'fingerprint.json', manifest: 'run-manifest.json' }
     }
     if (args.json) {
       process.stdout.write(JSON.stringify(payload) + '\n')

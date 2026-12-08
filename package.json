@@ -3,11 +3,21 @@
   "version": "0.1.1",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "packageManager": "npm@12.2.2",
   "workspaces": [
     "packages/*"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write \"**/*.{ts,mts,cts,js,mjs,cjs}\" && prettier --write \"**/*.{ts,mts,cts,js,mjs,cjs}\"",
+    "format:check": "prettier --check \"**/*.{ts,mts,cts,js,mjs,cjs}\"",
+    "verify": "npm run typecheck && npm run lint && npm run format:check && npm run depcruise && npm run spec:sync && npm run md:lint",
     "test": "node --test --experimental-strip-types \"tests/unit/**/*.test.ts\" \"tests/contract/**/*.test.ts\"",
     "test:gates": "node --test --experimental-strip-types \"tests/gates/**/*.test.ts\"",
     "test:e2e": "node --test --experimental-strip-types \"tests/e2e/**/*.test.ts\"",
@@ -26,14 +36,19 @@
     "zod": "^3.23.8"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@types/node": "^22.10.0",
     "@types/pngjs": "^6.0.5",
     "dependency-cruiser": "^16.10.4",
     "esbuild": "^0.25.0",
+    "eslint": "^10.16.0",
+    "globals": "^17.15.0",
     "gsap": "^3.15.1",
     "hyperframes": "^0.10.17",
+    "prettier": "^3.10.2",
     "puppeteer-core": "^25.16.0",
     "typescript": "^5.9.3",
+    "typescript-eslint": "^8.75.0",
     "zod-to-json-schema": "^3.24.5"
   }
 }

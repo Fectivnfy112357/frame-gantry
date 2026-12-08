@@ -1,0 +1,15 @@
+# 只格式化代码；Markdown 由 npm run md:lint 负责，改动它会把七份设计文档重排
+*.md
+
+# 运行期产物与安装产物
+node_modules/
+out/
+.worktrees/
+
+# 门禁用夹具：fx-lint-error 等是故意写坏的输入，格式化会直接毁掉门禁输入
+fixtures/
+
+# 生成物：registry:index 的产物，重排会与生成器输出不一致
+registry/
+
+package-lock.json

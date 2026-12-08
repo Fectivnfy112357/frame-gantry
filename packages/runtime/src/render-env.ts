@@ -22,7 +22,7 @@ export const DISABLE_GPU_COMPOSITING = '--disable-gpu-compositing'
  *  /usr/bin/google-chrome 是系统 Chrome。这两个版本不同，可复现口径必须锁「捕获浏览器」。 */
 export const CAPTURE_BROWSER = {
   version: '158.0.8127.88',
-  glob: '~/.cache/hyperframes/chrome/chrome-headless-shell/*/chrome-headless-shell-linux64/chrome-headless-shell',
+  glob: '~/.cache/hyperframes/chrome/chrome-headless-shell/*/chrome-headless-shell-linux64/chrome-headless-shell'
 } as const
 
 export function findCaptureBrowser(env: Record<string, string | undefined>, home: string): string | null {
@@ -35,7 +35,9 @@ export function findCaptureBrowser(env: Record<string, string | undefined>, home
       const bin = join(base, dir, 'chrome-headless-shell-linux64/chrome-headless-shell')
       if (existsSync(bin)) return bin
     }
-  } catch { /* ignore */ }
+  } catch {
+    /* ignore */
+  }
   return null
 }
 
@@ -47,13 +49,20 @@ export function detectChromeVersion(browserPath: string | null): string {
   const cacheKey = browserPath ?? '<default>'
   const hit = chromeVersionCache.get(cacheKey)
   if (hit) return hit
-  const candidates = [browserPath, '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].filter(Boolean) as string[]
+  const candidates = [browserPath, '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].filter(
+    Boolean
+  ) as string[]
   for (const c of candidates) {
     try {
       const out = execFileSync(c, ['--version'], { encoding: 'utf8' })
       const m = out.match(/(\d+\.\d+\.\d+\.\d+)/)
-      if (m) { chromeVersionCache.set(cacheKey, m[1] as string); return m[1] as string }
-    } catch { /* 下一个候选 */ }
+      if (m) {
+        chromeVersionCache.set(cacheKey, m[1] as string)
+        return m[1] as string
+      }
+    } catch {
+      /* 下一个候选 */
+    }
   }
   return 'unknown'
 }
@@ -77,7 +86,10 @@ export function parseBrowserLaunch(logText: string): BrowserLaunchObservation {
   const version = line.match(/HeadlessChrome\/([0-9.]+)/)?.[1] ?? null
   const captureMode = /,\s*(screenshot|beginframe)\s*,/.exec(line)?.[1] as 'beginframe' | 'screenshot' | undefined
   const glPart = line.match(/gl=([^,)]+)/)?.[1] ?? ''
-  const glFlags = glPart.trim().split(/\s+/).filter((f) => f.startsWith('--'))
+  const glFlags = glPart
+    .trim()
+    .split(/\s+/)
+    .filter((f) => f.startsWith('--'))
   return { version, captureMode: captureMode ?? null, glFlags }
 }
 
@@ -101,9 +113,13 @@ export interface CollectEnvInput {
  */
 export function collectRenderEnv(i: CollectEnvInput): RenderEnv {
   // 兜底也不能退回系统 Chrome：优先日志实测 → 再探磁盘上的 capture browser → 最后 unknown
-  const captureFallback = findCaptureBrowser(process.env as Record<string, string | undefined>, process.env.HOME ?? '/root')
-  const chromeVersion = (i.launch?.version ?? null)
-    ?? (captureFallback ? detectChromeVersion(captureFallback) : 'unknown')
+  const captureFallback = findCaptureBrowser(
+    process.env as Record<string, string | undefined>,
+    process.env.HOME ?? '/root'
+  )
+  // 基线写法是 (i.launch?.version ?? null) ?? 兜底；去掉多余的 ?? null 后语义不变（undefined 与 null 都落到兜底），
+  // 但必须显式去掉，否则 tsc 的 TS2871「表达式恒为空」会判失败。
+  const chromeVersion = i.launch?.version ?? (captureFallback ? detectChromeVersion(captureFallback) : 'unknown')
   const captureModeRequested = classifyCaptureMode(i.argv.map(String))
   const forced = i.argv.includes('--no-browser-gpu')
   return {
@@ -122,11 +138,14 @@ export function collectRenderEnv(i: CollectEnvInput): RenderEnv {
     browserPath: captureFallback ?? i.browserPath,
     workers: i.observedWorkerCount ?? i.workers,
     rasterBackend: forced ? 'chrome-swiftshader' : 'chrome-gpu',
-    hostFramesVersion: i.hostFramesVersion,
+    hostFramesVersion: i.hostFramesVersion
   }
 }
 
-export function resolveBrowserExecutable(env: Record<string, string | undefined>): { path: string; varName: BrowserPathVar } {
+export function resolveBrowserExecutable(env: Record<string, string | undefined>): {
+  path: string
+  varName: BrowserPathVar
+} {
   for (const v of BROWSER_PATH_VARS) if (env[v]) return { path: env[v] as string, varName: v }
   return { path: '/usr/bin/google-chrome', varName: 'none' }
 }

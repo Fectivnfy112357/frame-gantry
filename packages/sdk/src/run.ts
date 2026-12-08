@@ -77,17 +77,13 @@ function loadOptionalJson<T>(root: string, explicit: string | undefined, fallbac
   const candidates = explicit ? [explicit] : [join(root, fallbackRel)]
   for (const p of candidates) {
     if (!existsSync(p)) continue
-    try { return JSON.parse(readFileSync(p, 'utf8')) as T } catch { return undefined }
+    try {
+      return JSON.parse(readFileSync(p, 'utf8')) as T
+    } catch {
+      return undefined
+    }
   }
   return undefined
-}
-
-function stageOfGate(id: GateId): GateStage[] {
-  const out: GateStage[] = []
-  for (const s of ['A', 'B', 'C', 'M', 'P', 'PUB'] as GateStage[]) {
-    if (stageGateIds(s).includes(id)) out.push(s)
-  }
-  return out
 }
 
 function stageGateIdsOf(stages: GateStage[]): GateId[] {
@@ -108,12 +104,14 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
   mkdirSync(opts.outDir, { recursive: true })
   const startedAt = new Date().toISOString()
   const stages: RunManifestStage[] = []
-  const mark = (stage: RunManifestStage['stage'], t0: number) => stages.push({ stage, startedAt: new Date(t0).toISOString(), durationMs: Date.now() - t0 })
+  const mark = (stage: RunManifestStage['stage'], t0: number) =>
+    stages.push({ stage, startedAt: new Date(t0).toISOString(), durationMs: Date.now() - t0 })
 
   const gates = gatesForEntry(opts.entry)
   // 项目里显式写过的阈值键（normalize 会把默认值铺满 plan.thresholds，报告必须能区分两者）
-  const explicitThresholdKeys = Object.keys((input as { thresholds?: Record<string, unknown> } | null)?.thresholds ?? {})
-  const format = opts.format ?? 'png-sequence'
+  const explicitThresholdKeys = Object.keys(
+    (input as { thresholds?: Record<string, unknown> } | null)?.thresholds ?? {}
+  )
   const framesDir = join(opts.outDir, 'frames')
 
   // §3.7 单一产源：这份 argv 同时用于 G11c 断言与真实 spawn，不允许两处各建一份。
@@ -124,14 +122,16 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
     compositionWidth: 0,
     compositionHeight: 0,
     workers: opts.workers,
-    envDrift: opts.envDrift,
+    envDrift: opts.envDrift
   })
   void argv
 
   const tCompile = Date.now()
   const effectiveRepro = opts.baselineId ? 'registered-baseline' : opts.reproStrategy
-  if (opts.baselineId && !BASELINE_ID_RE.test(opts.baselineId)) throw new Error('E_BASELINE_ID: invalid baseline id ' + opts.baselineId)
-  if (opts.registerBaseline && !BASELINE_ID_RE.test(opts.registerBaseline)) throw new Error('E_BASELINE_ID: invalid baseline id ' + opts.registerBaseline)
+  if (opts.baselineId && !BASELINE_ID_RE.test(opts.baselineId))
+    throw new Error('E_BASELINE_ID: invalid baseline id ' + opts.baselineId)
+  if (opts.registerBaseline && !BASELINE_ID_RE.test(opts.registerBaseline))
+    throw new Error('E_BASELINE_ID: invalid baseline id ' + opts.registerBaseline)
   const c = await compile(input, {
     root: opts.root,
     outDir: opts.outDir,
@@ -144,7 +144,7 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
     ...(opts.forced ? { forced: opts.forced } : {}),
     ...(opts.waivers ? { waivers: opts.waivers } : {}),
     workers: opts.workers,
-    ...(opts.dropFlags ? { dropFlags: opts.dropFlags } : {}),
+    ...(opts.dropFlags ? { dropFlags: opts.dropFlags } : {})
   })
   mark('S4', tCompile)
 
@@ -160,7 +160,9 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
     compositionHeight: c.plan.compositionHeight,
     workers: opts.workers,
     envDrift: opts.envDrift,
-    ...(opts.dropFlags && opts.dropFlags.length ? { faultInjection: { dropFlags: opts.dropFlags as RequiredFlag[] } } : {}),
+    ...(opts.dropFlags && opts.dropFlags.length
+      ? { faultInjection: { dropFlags: opts.dropFlags as RequiredFlag[] } }
+      : {})
   })
   if (JSON.stringify(realArgv) !== JSON.stringify(c.argv)) {
     // 单一产源被破坏时不能静默：直接失败，避免「判的 argv ≠ 跑的 argv」
@@ -171,7 +173,7 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
     forced: opts.forced ?? [],
     waivers: opts.waivers ?? [],
     envDrift: opts.envDrift,
-    ...(opts.strictIsolation ? { strictIsolation: true } : {}),
+    ...(opts.strictIsolation ? { strictIsolation: true } : {})
   }
 
   if (opts.entry === 'declare') {
@@ -199,9 +201,11 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
       probe = await probePage({
         indexHtml: c.artifact.entry,
         readinessTimeoutMs: c.project.thresholds.readinessTimeoutMs,
-        families: (theme?.fonts ?? []).map((f) => f.family),
+        families: (theme?.fonts ?? []).map((f) => f.family)
       })
-    } catch { probe = undefined }
+    } catch {
+      probe = undefined
+    }
     mark('S5', tProbe)
     if (probe) {
       const path = join(opts.outDir, 'probe/report.json')
@@ -211,9 +215,15 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
   }
   if (!aBlocked) {
     const verdictsC = await runGates('C', {
-      stage: 'C', plan: c.plan, project: c.project, manifestSet: c.resolved.manifests, artifact: c.artifact,
-      root: opts.root, workDir: opts.outDir, overrides: baseOverrides,
-      ...(probe ? { probe } : {}),
+      stage: 'C',
+      plan: c.plan,
+      project: c.project,
+      manifestSet: c.resolved.manifests,
+      artifact: c.artifact,
+      root: opts.root,
+      workDir: opts.outDir,
+      overrides: baseOverrides,
+      ...(probe ? { probe } : {})
     } as never)
     verdicts.push(...verdictsC)
   }
@@ -237,9 +247,13 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
       argv: realArgv,
       ...(opts.stallGapMs !== undefined ? { stallGapMs: opts.stallGapMs } : {}),
       ...(opts.totalTimeoutMs !== undefined ? { totalTimeoutMs: opts.totalTimeoutMs } : {}),
-      ...(opts.registerBaseline ? { selfCompare: opts.selfCompare ?? true } : (opts.selfCompare !== undefined ? { selfCompare: opts.selfCompare } : {})),
+      ...(opts.registerBaseline
+        ? { selfCompare: opts.selfCompare ?? true }
+        : opts.selfCompare !== undefined
+          ? { selfCompare: opts.selfCompare }
+          : {}),
       ...(opts.faults ? { faults: opts.faults } : {}),
-      ...(opts.accessLogPath ? { requestsLogPath: opts.accessLogPath } : {}),
+      ...(opts.accessLogPath ? { requestsLogPath: opts.accessLogPath } : {})
     })
     first = rendered.first
     secondHashes = rendered.secondHashes
@@ -247,11 +261,18 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
     mark('S6', tRender)
 
     const verdictsM = await runGates('M', {
-      stage: 'M', plan: c.plan, project: c.project, manifestSet: c.resolved.manifests, artifact: c.artifact,
-      frameStage: first, renderMeta: first.metaEvents,
+      stage: 'M',
+      plan: c.plan,
+      project: c.project,
+      manifestSet: c.resolved.manifests,
+      artifact: c.artifact,
+      frameStage: first,
+      renderMeta: first.metaEvents,
       ...(first.themeViolations ? { themeViolations: first.themeViolations } : {}),
-      root: opts.root, workDir: opts.outDir, overrides: baseOverrides,
-      argv: realArgv,
+      root: opts.root,
+      workDir: opts.outDir,
+      overrides: baseOverrides,
+      argv: realArgv
     } as never)
     verdicts.push(...verdictsM)
 
@@ -259,17 +280,30 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
     if (mBlocked) skipStages(['P'])
   }
 
-
   // §2.5 X 类：ctx.raw 计数落在渲染日志里；没有通道标记 → null（不得当 0）。
   const renderLogText = first && existsSync(first.renderLog.path) ? readFileSync(first.renderLog.path, 'utf8') : ''
   const rawSamples = first ? parseRawCalls(renderLogText) : null
   const rawCalls = rawSamples === null ? null : resolveRawCalls(rawSamples, c.sourceMaps, opts.root)
 
   // PUB 段的可选审计输入（产品入口：显式路径 > 仓库约定路径 > 缺失→门自报 needs-evidence）
-  const contractTests = loadOptionalJson<import('@render-sdk/schema').ContractTestReport[]>(opts.root, opts.contractTestsPath, 'registry/contract-tests.json')
-  const lintWaivers = loadOptionalJson<Array<{ ruleId: string; file: string; line: number; subject: string; approver: string; expiresAtVersion: string }>>(opts.root, opts.lintWaiversPath, 'registry/lint-waivers.json')
-  const overrideReasons = loadOptionalJson<Record<string, string>>(opts.root, opts.overrideReasonsPath, 'registry/override-reasons.json')
-  const regressionReport = loadOptionalJson<import('@render-sdk/schema').RegressionReport>(opts.root, opts.regressionReportPath, 'registry/regression-report.json')
+  const contractTests = loadOptionalJson<import('@render-sdk/schema').ContractTestReport[]>(
+    opts.root,
+    opts.contractTestsPath,
+    'registry/contract-tests.json'
+  )
+  const lintWaivers = loadOptionalJson<
+    Array<{ ruleId: string; file: string; line: number; subject: string; approver: string; expiresAtVersion: string }>
+  >(opts.root, opts.lintWaiversPath, 'registry/lint-waivers.json')
+  const overrideReasons = loadOptionalJson<Record<string, string>>(
+    opts.root,
+    opts.overrideReasonsPath,
+    'registry/override-reasons.json'
+  )
+  const regressionReport = loadOptionalJson<import('@render-sdk/schema').RegressionReport>(
+    opts.root,
+    opts.regressionReportPath,
+    'registry/regression-report.json'
+  )
   const gitBaseline = computeGitBaseline(opts.root)
   const storedBaseline = opts.baselineId ? readBaselineStore(opts.root, opts.baselineId) : null
   if (rawCalls) writeFileSync(join(opts.outDir, 'raw-calls.json'), JSON.stringify(rawCalls, null, 2) + '\n')
@@ -280,7 +314,13 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
   let firstHashesForBaseline: string[] | undefined
 
   let frameStats: Awaited<ReturnType<typeof scanSequence>>['frames'] | undefined
-  let media: { path: string; probe: Awaited<ReturnType<typeof postprocess>>['probe']; audio: Awaited<ReturnType<typeof postprocess>>['audio'] } | undefined
+  let media:
+    | {
+        path: string
+        probe: Awaited<ReturnType<typeof postprocess>>['probe']
+        audio: Awaited<ReturnType<typeof postprocess>>['audio']
+      }
+    | undefined
   if (first && !verdicts.some((v) => v.stage === 'M' && v.status === 'block' && !forcedIds.has(v.gateId))) {
     const tScan = Date.now()
     // 采样区规格（solid 才有期望色；ramp/palette 由 validator 记 incomplete，G20 记 needs-threshold）
@@ -301,7 +341,7 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
           maxDelta: c.project.thresholds.colorMaxDelta ?? 6,
           startFrame: comp.startFrame,
           endFrame: comp.endFrame,
-          frames: r.frames,
+          frames: r.frames
         })
       }
     }
@@ -323,7 +363,7 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
           audio: audioPath,
           encodeSpec: c.plan.encodeSpec,
           outFile,
-          target: { lufs: c.project.thresholds.lufs, truePeakDbtp: c.project.thresholds.truePeakDbtp },
+          target: { lufs: c.project.thresholds.lufs, truePeakDbtp: c.project.thresholds.truePeakDbtp }
         })
         media = { path: pp.mediaPath, probe: pp.probe, audio: pp.audio }
         writeFileSync(join(opts.outDir, 'probe.json'), JSON.stringify(pp.probe, null, 2) + '\n')
@@ -337,9 +377,10 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
     }
 
     // L7 校验报告（§5.4 完成判据⑤：含 toolVersions 与 thresholdSource）
-    const rep = secondHashes && first.frames.frameFileSha256
-      ? { firstHashes: first.frames.frameFileSha256, secondHashes }
-      : undefined
+    const rep =
+      secondHashes && first.frames.frameFileSha256
+        ? { firstHashes: first.frames.frameFileSha256, secondHashes }
+        : undefined
     const report = validateOutput({
       frames: scan.frames,
       regions: scan.regions,
@@ -353,8 +394,8 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
         hyperframes: LOCKED_VERSIONS.hyperframes,
         chrome: CAPTURE_BROWSER.version,
         ffmpeg: (await toolVersion('ffmpeg')) ?? 'unknown',
-        ffprobe: (await toolVersion('ffprobe')) ?? 'unknown',
-      },
+        ffprobe: (await toolVersion('ffprobe')) ?? 'unknown'
+      }
     })
     writeFileSync(join(opts.outDir, 'validation-report.json'), JSON.stringify(report, null, 2) + '\n')
 
@@ -362,8 +403,15 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
     const secondFingerprint = secondRun ? buildFingerprint(c, secondRun, [], opts, 'unverified') : undefined
     // 只在文件字节不等时才需要第二跑的像素 hash（避免每次都多扫一遍）
     let secondPixels: string[] | undefined
-    if (secondRun && secondHashes && first.frames.frameFileSha256 && secondHashes.some((h, i) => h !== first.frames.frameFileSha256![i])) {
-      secondPixels = scanSequence(openFrameSource(join(opts.outDir, 'run-b', 'frames')).consume()).frames.map((f) => f.pixelSha256)
+    if (
+      secondRun &&
+      secondHashes &&
+      first.frames.frameFileSha256 &&
+      secondHashes.some((h, i) => h !== first.frames.frameFileSha256![i])
+    ) {
+      secondPixels = scanSequence(openFrameSource(join(opts.outDir, 'run-b', 'frames')).consume()).frames.map(
+        (f) => f.pixelSha256
+      )
     }
 
     firstFpForBaseline = fingerprintForCompare
@@ -371,64 +419,102 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
     firstHashesForBaseline = first.frames.frameFileSha256
 
     const verdictsP = await runGates('P', {
-      stage: 'P', plan: c.plan, project: c.project, manifestSet: c.resolved.manifests, artifact: c.artifact,
-      frameStage: first, renderMeta: first.metaEvents, frameStats,
+      stage: 'P',
+      plan: c.plan,
+      project: c.project,
+      manifestSet: c.resolved.manifests,
+      artifact: c.artifact,
+      frameStage: first,
+      renderMeta: first.metaEvents,
+      frameStats,
       report,
       regionStats: scan.regions,
       ...(media ? { media } : {}),
       ...(secondHashes ? { reproSecondRunHashes: secondHashes } : {}),
-      ...(secondRun && fingerprintForCompare ? { reproFingerprints: { first: fingerprintForCompare, second: secondFingerprint } } : {}),
+      ...(secondRun && fingerprintForCompare
+        ? { reproFingerprints: { first: fingerprintForCompare, second: secondFingerprint } }
+        : {}),
       ...(secondRun && secondPixels ? { reproSecondPixels: secondPixels } : {}),
       ...(first.frames.frameFileSha256 ? { reproFirstPixels: scan.frames.map((f) => f.pixelSha256) } : {}),
-      root: opts.root, workDir: opts.outDir, overrides: baseOverrides,
+      root: opts.root,
+      workDir: opts.outDir,
+      overrides: baseOverrides,
       rawCalls,
       requests: { available: first.requestsAvailable, server: first.requestsAvailable ? first.requests : null },
       firstFingerprint: fingerprintForCompare,
-      ...(storedBaseline ? { baseline: storedBaseline } : {}),
+      ...(storedBaseline ? { baseline: storedBaseline } : {})
     } as never)
     verdicts.push(...verdictsP)
   }
 
-  const nonPass = verdicts.filter((v) => (['needs-evidence', 'needs-threshold', 'not-implemented'] as string[]).includes(v.status))
+  const nonPass = verdicts.filter((v) =>
+    (['needs-evidence', 'needs-threshold', 'not-implemented'] as string[]).includes(v.status)
+  )
   const blocked = verdicts.some((v) => v.status === 'block' && !forcedIds.has(v.gateId))
   const status: 'qualified' | 'unverified' = blocked || nonPass.length > 0 || opts.envDrift ? 'unverified' : 'qualified'
 
-  const fingerprint = first ? buildFingerprint(c, first, verdicts, opts, status, (opts.forced ?? []).find((f) => f.gateId === 'G31')) : undefined
+  const fingerprint = first
+    ? buildFingerprint(
+        c,
+        first,
+        verdicts,
+        opts,
+        status,
+        (opts.forced ?? []).find((f) => f.gateId === 'G31')
+      )
+    : undefined
   if (fingerprint) {
     fingerprint.skippedByBlock = skippedByBlock
     writeFileSync(join(opts.outDir, 'fingerprint.json'), JSON.stringify(fingerprint, null, 2) + '\n')
   }
 
   // PUB：先把该段未实现的门的 not-implemented 放进去，G31 才能做「跳门」比对
-  for (const v of notImplementedVerdicts('PUB', stageGateIds('PUB').filter((id) => c.plan.gates.includes(id)), implementedGateIds('PUB'))) {
+  for (const v of notImplementedVerdicts(
+    'PUB',
+    stageGateIds('PUB').filter((id) => c.plan.gates.includes(id)),
+    implementedGateIds('PUB')
+  )) {
     if (!verdicts.some((x) => x.gateId === v.gateId && x.ruleId === v.ruleId)) verdicts.push(v)
   }
   const verdictsPub = await runGates('PUB', {
-    stage: 'PUB', plan: c.plan, project: c.project, manifestSet: c.resolved.manifests, artifact: c.artifact,
-    root: opts.root, workDir: opts.outDir, overrides: baseOverrides,
-    priorVerdicts: verdicts, skippedByBlock, entry: opts.entry,
+    stage: 'PUB',
+    plan: c.plan,
+    project: c.project,
+    manifestSet: c.resolved.manifests,
+    artifact: c.artifact,
+    root: opts.root,
+    workDir: opts.outDir,
+    overrides: baseOverrides,
+    priorVerdicts: verdicts,
+    skippedByBlock,
+    entry: opts.entry,
     rawCalls,
     componentDirs: Object.fromEntries(c.resolved.componentDirs),
     publish: {
       baseline: {
         available: gitBaseline.available,
         ...(gitBaseline.tag ? { tag: gitBaseline.tag } : {}),
-        ...(gitBaseline.available ? { diffFiles: gitBaseline.diffFiles } : {}),
+        ...(gitBaseline.available ? { diffFiles: gitBaseline.diffFiles } : {})
       },
       ...(regressionReport ? { regressionReport } : {}),
       bundleInputs: c.bundleInputs,
-      ...(contractTests ? { contractTests } : {}),
+      ...(contractTests ? { contractTests } : {})
     },
     ...(lintWaivers ? { lintWaivers } : {}),
     ...(overrideReasons ? { themeOverrideReasons: overrideReasons } : {}),
     ...(fingerprint ? { fingerprint } : {}),
-    ...(opts.dropFlags && opts.dropFlags.length ? { faultInjection: { dropFlags: opts.dropFlags } } : {}),
+    ...(opts.dropFlags && opts.dropFlags.length ? { faultInjection: { dropFlags: opts.dropFlags } } : {})
   } as never)
   verdicts.push(...verdictsPub)
 
   const finalBlocked = verdicts.some((v) => v.status === 'block' && !forcedIds.has(v.gateId))
-  const finalNonPass = verdicts.filter((v) => (['needs-evidence', 'needs-threshold', 'not-implemented'] as string[]).includes(v.status) && !forcedIds.has(v.gateId))
-  const finalStatus: 'qualified' | 'unverified' = finalBlocked || finalNonPass.length > 0 || opts.envDrift ? 'unverified' : 'qualified'
+  const finalNonPass = verdicts.filter(
+    (v) =>
+      (['needs-evidence', 'needs-threshold', 'not-implemented'] as string[]).includes(v.status) &&
+      !forcedIds.has(v.gateId)
+  )
+  const finalStatus: 'qualified' | 'unverified' =
+    finalBlocked || finalNonPass.length > 0 || opts.envDrift ? 'unverified' : 'qualified'
   if (fingerprint) {
     // PUB 段跑完之后才能算 gatesExecuted（G31 自己也在里面），否则 fingerprint 会漏掉整个 PUB 段
     fingerprint.status = finalStatus
@@ -440,36 +526,67 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
   let baselineRegistered: string | undefined
   if (opts.registerBaseline) {
     if (!firstFpForBaseline || !firstHashesForBaseline || firstHashesForBaseline.length === 0) {
-      throw new RefuseError('E_BASELINE_NO_ARTIFACT', { what: '--register-baseline', why: 'no completed render with frame hashes in this run', alternatives: ['run the full entry so frames are produced', 'use declare/preflight for a dry check'] })
+      throw new RefuseError('E_BASELINE_NO_ARTIFACT', {
+        what: '--register-baseline',
+        why: 'no completed render with frame hashes in this run',
+        alternatives: ['run the full entry so frames are produced', 'use declare/preflight for a dry check']
+      })
     }
-    const c1 = firstFpForBaseline !== undefined && secondFpForBaseline !== undefined
-      && compareFingerprints(firstFpForBaseline, secondFpForBaseline).mode === 'C1'
+    const c1 =
+      firstFpForBaseline !== undefined &&
+      secondFpForBaseline !== undefined &&
+      compareFingerprints(firstFpForBaseline, secondFpForBaseline).mode === 'C1'
     if (!c1) {
-      throw new RefuseError('E_BASELINE_NOT_C1', { what: '--register-baseline', why: 'the two runs are not C1 (same machine, capture browser, backend, single worker, identical inputs)', alternatives: ['keep self-compare enabled (default)', 're-run on the machine/browser that will own the baseline'] })
+      throw new RefuseError('E_BASELINE_NOT_C1', {
+        what: '--register-baseline',
+        why: 'the two runs are not C1 (same machine, capture browser, backend, single worker, identical inputs)',
+        alternatives: [
+          'keep self-compare enabled (default)',
+          're-run on the machine/browser that will own the baseline'
+        ]
+      })
     }
     const dir = writeBaselineStore(opts.root, opts.registerBaseline, firstFpForBaseline, firstHashesForBaseline)
     baselineRegistered = relative(opts.root, dir)
   }
 
   writeFileSync(join(opts.outDir, 'verdicts.json'), JSON.stringify(verdicts, null, 2) + '\n')
-  const manifestPath = writeManifest(opts, startedAt, opts.entry, stages, verdicts, [
-    { kind: 'plan', path: 'plan.json', digest: c.artifact.planDigest },
-    ...(existsSync(join(opts.outDir, 'validate-scan.ndjson')) ? [{ kind: 'report' as const, path: 'validate-scan.ndjson', digest: digestOf('scan') }] : []),
-    ...(fingerprint ? [{ kind: 'fingerprint' as const, path: 'fingerprint.json', digest: digestOf(fingerprint) }] : []),
-  ], { faultInjectionFlags: opts.dropFlags ?? [] })
+  const manifestPath = writeManifest(
+    opts,
+    startedAt,
+    opts.entry,
+    stages,
+    verdicts,
+    [
+      { kind: 'plan', path: 'plan.json', digest: c.artifact.planDigest },
+      ...(existsSync(join(opts.outDir, 'validate-scan.ndjson'))
+        ? [{ kind: 'report' as const, path: 'validate-scan.ndjson', digest: digestOf('scan') }]
+        : []),
+      ...(fingerprint
+        ? [{ kind: 'fingerprint' as const, path: 'fingerprint.json', digest: digestOf(fingerprint) }]
+        : [])
+    ],
+    { faultInjectionFlags: opts.dropFlags ?? [] }
+  )
 
   return {
-    entry: opts.entry, plan: c.plan, verdicts,
+    entry: opts.entry,
+    plan: c.plan,
+    verdicts,
     exitCode: finalBlocked ? EXIT.block : finalStatus === 'qualified' ? EXIT.qualified : EXIT.unverified,
     ...(fingerprint ? { fingerprint } : {}),
     ...(baselineRegistered ? { baselineRegistered } : {}),
     ...(first ? { framesCount: first.frames.count } : {}),
     reportPath: join(opts.outDir, 'verdicts.json'),
-    manifestPath,
+    manifestPath
   }
 }
 
-interface RunManifestStage { stage: 'S0'|'S1'|'S2'|'S3'|'S4'|'S5'|'S6'|'S7'|'S8'|'S9'|'S10'; startedAt: string; durationMs: number }
+interface RunManifestStage {
+  stage: 'S0' | 'S1' | 'S2' | 'S3' | 'S4' | 'S5' | 'S6' | 'S7' | 'S8' | 'S9' | 'S10'
+  startedAt: string
+  durationMs: number
+}
 
 /**
  * §3.1 把退出码 0 定义为「交付合格（status==='qualified'）」。
@@ -479,7 +596,8 @@ interface RunManifestStage { stage: 'S0'|'S1'|'S2'|'S3'|'S4'|'S5'|'S6'|'S7'|'S8'
 function exitCodeFor(verdicts: GateVerdict[], deliverable: boolean): number {
   if (verdicts.some((v) => v.status === 'block')) return EXIT.block
   if (!deliverable) return EXIT.unverified
-  if (verdicts.some((v) => ['needs-evidence', 'needs-threshold', 'not-implemented'].includes(v.status))) return EXIT.unverified
+  if (verdicts.some((v) => ['needs-evidence', 'needs-threshold', 'not-implemented'].includes(v.status)))
+    return EXIT.unverified
   return EXIT.qualified
 }
 
@@ -490,8 +608,12 @@ function writeManifest(
   entry: Entry,
   stages: RunManifestStage[],
   verdicts: GateVerdict[],
-  artifacts: Array<{ kind: 'plan'|'build'|'frames'|'media'|'report'|'fingerprint'|'license'; path: string; digest: string }>,
-  envNotes: { faultInjectionFlags?: string[] },
+  artifacts: Array<{
+    kind: 'plan' | 'build' | 'frames' | 'media' | 'report' | 'fingerprint' | 'license'
+    path: string
+    digest: string
+  }>,
+  envNotes: { faultInjectionFlags?: string[] }
 ): string {
   const evidence = verdicts
     .filter((v) => v.evidence)
@@ -507,8 +629,8 @@ function writeManifest(
     evidence,
     forcedGates: opts.forced ?? [],
     envNotes: {
-      ...(envNotes.faultInjectionFlags?.length ? { faultInjectionFlags: envNotes.faultInjectionFlags } : {}),
-    },
+      ...(envNotes.faultInjectionFlags?.length ? { faultInjectionFlags: envNotes.faultInjectionFlags } : {})
+    }
   }
   const p = join(opts.outDir, 'run-manifest.json')
   writeFileSync(p, JSON.stringify(manifest, null, 2) + '\n')
@@ -517,22 +639,36 @@ function writeManifest(
 
 export function buildFingerprint(
   c: Awaited<ReturnType<typeof compile>>,
-  first: { renderEnv: { chromeVersion: string; chromeFlagsBackend: string[]; rasterBackend: 'chrome-swiftshader' | 'chrome-gpu' | 'node-skia'; workers: number; captureModeActual: 'beginframe' | 'screenshot' | 'unknown'; hostDerivedFlags: string[]; hostFramesVersion: string } },
+  first: {
+    renderEnv: {
+      chromeVersion: string
+      chromeFlagsBackend: string[]
+      rasterBackend: 'chrome-swiftshader' | 'chrome-gpu' | 'node-skia'
+      workers: number
+      captureModeActual: 'beginframe' | 'screenshot' | 'unknown'
+      hostDerivedFlags: string[]
+      hostFramesVersion: string
+    }
+  },
   verdicts: GateVerdict[],
   opts: RunOptions,
   status: 'qualified' | 'unverified',
-  forcedG31?: { gateId: GateId; reason: string; operator: string },
+  forcedG31?: { gateId: GateId; reason: string; operator: string }
 ): RenderFingerprint {
   void forcedG31
   // §2.7：machineId = hash(hostname + cpu + kernel + fontDigest)；缺一项就是伪证据，宁可写 unknown
   const cpuModel = cpus()[0]?.model ?? 'unknown-cpu'
-  const fontDigest = digestOf((loadTheme(opts.root, c.project.theme.base)?.fonts ?? []).map((f) => f.family + ':' + f.src))
+  const fontDigest = digestOf(
+    (loadTheme(opts.root, c.project.theme.base)?.fonts ?? []).map((f) => f.family + ':' + f.src)
+  )
   return {
     projectDigest: digestOf(c.project),
     planDigest: fingerprintPlanDigest(c.plan),
     themeDigest: digestOf(c.artifact.themeResolved),
     registryDigest: digestOf(c.plan.components.map((x) => x.id + '@' + x.version).sort()),
-    moduleDigest: digestOf(c.artifact.componentClosure.map((x) => x.id + '@' + x.version + ':' + x.moduleDigest).sort()),
+    moduleDigest: digestOf(
+      c.artifact.componentClosure.map((x) => x.id + '@' + x.version + ':' + x.moduleDigest).sort()
+    ),
     assetDigest: digestOf(c.plan.assets.map((a) => a.sha256).sort()),
     sdkVersion: c.plan.sdkVersion,
     hostFramesVersion: first.renderEnv.hostFramesVersion,
@@ -553,7 +689,12 @@ export function buildFingerprint(
     renderMode: c.plan.renderMode,
     thresholds: c.plan.thresholds,
     baselineId: null,
-    baselineSource: c.plan.reproStrategy === 'registered-baseline' ? 'registered' : (c.plan.reproStrategy === 'self-compare' ? 'self-compare' : null),
+    baselineSource:
+      c.plan.reproStrategy === 'registered-baseline'
+        ? 'registered'
+        : c.plan.reproStrategy === 'self-compare'
+          ? 'self-compare'
+          : null,
     envDriftAllowed: opts.envDrift,
     captureModeActual: first.renderEnv.captureModeActual,
     hostDerivedFlags: first.renderEnv.hostDerivedFlags,
@@ -561,7 +702,7 @@ export function buildFingerprint(
     forcedGates: opts.forced ?? [],
     waivers: opts.waivers ?? [],
     status,
-    entry: opts.entry,
+    entry: opts.entry
   }
 }
 

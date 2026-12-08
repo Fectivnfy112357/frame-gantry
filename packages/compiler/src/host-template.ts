@@ -1,12 +1,12 @@
 import type { RenderPlan } from '@render-sdk/schema'
 
 export type CompileFault =
-  | 'no-root'            // SIL-02：去掉 <main data-composition-id>
-  | 'no-notimeline'      // SIL-03：不写 window.__timelines，也不写 data-no-timeline
-  | 'truncate-meta'      // SIL-06：宿主 trace 只留第一行（runtime 层执行）
-  | 'empty-log'          // SIL-06：清空 render 日志（runtime 层执行）
-  | 'hide-requests'      // SIL-06：让访问日志不可读（runtime 层执行）
-  | 'no-media-id'        // SIL-04：媒体元素缺 id（G6-e 与 lint 各自独立发现）
+  | 'no-root' // SIL-02：去掉 <main data-composition-id>
+  | 'no-notimeline' // SIL-03：不写 window.__timelines，也不写 data-no-timeline
+  | 'truncate-meta' // SIL-06：宿主 trace 只留第一行（runtime 层执行）
+  | 'empty-log' // SIL-06：清空 render 日志（runtime 层执行）
+  | 'hide-requests' // SIL-06：让访问日志不可读（runtime 层执行）
+  | 'no-media-id' // SIL-04：媒体元素缺 id（G6-e 与 lint 各自独立发现）
 
 export interface HostInstance {
   instancePath: string
@@ -51,7 +51,6 @@ export function renderHostHtml(input: HostTemplateInput): string {
   const durationSeconds = plan.durationFrames / plan.fps
   // hasTimeline=false 时宿主需要 data-no-timeline；但 SIL-03 的构造是「两者都缺」，
   // 因此故障注入一律不写该属性（flag 与 registry 同源，才可能复现 45s 等待）。
-  const hasTimeline = !faults.includes('no-notimeline')
   const emitNoTimelineFlag = input.hasNoTimelineFlag === true && !faults.includes('no-notimeline')
 
   const rootAttrs = [
@@ -60,7 +59,7 @@ export function renderHostHtml(input: HostTemplateInput): string {
     ' data-height="' + String(plan.compositionHeight) + '"',
     ' data-fps="' + String(plan.fps) + '"',
     ' data-duration="' + String(durationSeconds) + '"',
-    emitNoTimelineFlag ? ' data-no-timeline=""' : '',
+    emitNoTimelineFlag ? ' data-no-timeline=""' : ''
   ].join('')
 
   const stageChildren = instances
@@ -74,14 +73,30 @@ export function renderHostHtml(input: HostTemplateInput): string {
     '<html lang="en"><head><meta charset="utf-8">',
     '<style>',
     'html,body{margin:0;padding:0;background:#000;overflow:hidden}',
-    '#__stage{position:relative;width:' + plan.compositionWidth + 'px;height:' + plan.compositionHeight + 'px;overflow:hidden;background:#000}',
+    '#__stage{position:relative;width:' +
+      plan.compositionWidth +
+      'px;height:' +
+      plan.compositionHeight +
+      'px;overflow:hidden;background:#000}',
     '.__inst{position:absolute;inset:0;width:100%;height:100%}',
     extraCss,
     '</style></head><body>',
     '<main id="__root"' + rootAttrs + '>',
     '  <div id="__stage">',
     stageChildren,
-    ...media.map((m) => '    <' + 'audio' + (m.id ? ' id="' + esc(m.id) + '"' : '') + ' data-start="0" data-duration="' + String(m.durationSec ?? 0) + '" src="' + esc(m.src) + '"></' + 'audio' + '>'),
+    ...media.map(
+      (m) =>
+        '    <' +
+        'audio' +
+        (m.id ? ' id="' + esc(m.id) + '"' : '') +
+        ' data-start="0" data-duration="' +
+        String(m.durationSec ?? 0) +
+        '" src="' +
+        esc(m.src) +
+        '"></' +
+        'audio' +
+        '>'
+    ),
     '  </div>',
     '</main>',
     '<script src="./vendor/gsap.min.js"></script>',
@@ -90,12 +105,25 @@ export function renderHostHtml(input: HostTemplateInput): string {
     bootstrap(plan, instances, faults, themeTokens),
     '</script>',
     '</body></html>',
-    '',
+    ''
   ].join('\n')
 }
 
-function bootstrap(plan: RenderPlan, instances: HostInstance[], faults: CompileFault[], themeTokens: Record<string, string>): string {
-  const data = instances.map((i) => ({ p: i.instancePath, g: i.globalName, s: i.startFrame, e: i.endFrame, seed: i.instanceSeed, slots: i.slots, a: i.allowedTokens }))
+function bootstrap(
+  plan: RenderPlan,
+  instances: HostInstance[],
+  faults: CompileFault[],
+  themeTokens: Record<string, string>
+): string {
+  const data = instances.map((i) => ({
+    p: i.instancePath,
+    g: i.globalName,
+    s: i.startFrame,
+    e: i.endFrame,
+    seed: i.instanceSeed,
+    slots: i.slots,
+    a: i.allowedTokens
+  }))
   const lines: string[] = [
     '(function(){',
     '  var FPS = ' + plan.fps + ';',
@@ -131,13 +159,13 @@ function bootstrap(plan: RenderPlan, instances: HostInstance[], faults: CompileF
     '      catch (err2) { console.error("mount failed", k2, err2 && err2.message); }',
     '    }',
     '  }',
-    '  function cssVar(token) { return \"var(--\" + String(token).replace(/[^A-Za-z0-9_-]/g, \"-\") + \")\" }',
+    '  function cssVar(token) { return "var(--" + String(token).replace(/[^A-Za-z0-9_-]/g, "-") + ")" }',
     '  function guardTheme(theme, allowed, instancePath) {',
     '    var allow = Array.isArray(allowed) ? allowed : []',
     '    return new Proxy(theme, { get: function (t, k) {',
-    '      if (typeof k === \"string\" && Object.prototype.hasOwnProperty.call(t, k) && allow.indexOf(k) === -1) {',
+    '      if (typeof k === "string" && Object.prototype.hasOwnProperty.call(t, k) && allow.indexOf(k) === -1) {',
     '        window.__renderSdk.themeViolations.push({ instance: instancePath, token: k })',
-    '        if (window.__renderSdk.themeViolations.length <= 20) console.warn(\"__renderSdk:theme-violation \" + JSON.stringify({ instance: instancePath, token: k }))',
+    '        if (window.__renderSdk.themeViolations.length <= 20) console.warn("__renderSdk:theme-violation " + JSON.stringify({ instance: instancePath, token: k }))',
     '      }',
     '      return t[k]',
     '    } })',
@@ -162,11 +190,11 @@ function bootstrap(plan: RenderPlan, instances: HostInstance[], faults: CompileF
     '      frameIndex: f - o.inst.s, filmTime: f / FPS, instanceSeed: o.inst.seed, slots: o.inst.slots, el: el, theme: o.theme,',
     '      style: function (role) { noteRole(role); return cssVar(role) },',
     '      fill: function (role) { noteRole(role); if (el) el.style.background = cssVar(role) },',
-    '      stroke: function (role, w) { noteRole(role); if (el) { el.style.borderColor = cssVar(role); el.style.borderWidth = (typeof w === \"number\" ? w : 1) + \"px\"; el.style.borderStyle = \"solid\" } },',
+    '      stroke: function (role, w) { noteRole(role); if (el) { el.style.borderColor = cssVar(role); el.style.borderWidth = (typeof w === "number" ? w : 1) + "px"; el.style.borderStyle = "solid" } },',
     '      text: function (role, s) { noteRole(role); if (el) { el.textContent = s; el.style.color = cssVar(role) } },',
     '      material: function () {}, light: function () {}, post: function () {},',
     '      primitives: {},',
-    '      ease: function (name, t) { return name === \"linear\" ? easeLinear(t) : easeInOut(t) },',
+    '      ease: function (name, t) { return name === "linear" ? easeLinear(t) : easeInOut(t) },',
     '      random: function () { return rand() },',
     '      raw: function (why) {',
     '        var rec = { instance: o.inst.p, frame: f, why: String(why) };',
@@ -181,14 +209,18 @@ function bootstrap(plan: RenderPlan, instances: HostInstance[], faults: CompileF
     '    }',
     '    return ctx',
     '  }',
-    '  drawAt(0);',
+    '  drawAt(0);'
   ]
 
   if (faults.includes('no-notimeline')) {
-    lines.push('  var tl = { paused: true, time: function(){ return 0; }, duration: function(){ return DURATION / FPS; }, pause: function(){}, seek: function(){}, progress: function(){ return 0; }, kill: function(){} };')
+    lines.push(
+      '  var tl = { paused: true, time: function(){ return 0; }, duration: function(){ return DURATION / FPS; }, pause: function(){}, seek: function(){}, progress: function(){ return 0; }, kill: function(){} };'
+    )
   } else {
     lines.push('  var state = { t: 0 };')
-    lines.push('  var tl = gsap.timeline({ paused: true, onUpdate: function(){ drawAt(Math.round(tl.time() * FPS)); } });')
+    lines.push(
+      '  var tl = gsap.timeline({ paused: true, onUpdate: function(){ drawAt(Math.round(tl.time() * FPS)); } });'
+    )
     lines.push('  tl.to(state, { t: 1, duration: DURATION / FPS, ease: "none" });')
     lines.push('  window.__timelines = {};')
     lines.push('  window.__timelines[' + JSON.stringify(plan.compositionId) + '] = tl;')

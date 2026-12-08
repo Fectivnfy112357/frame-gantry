@@ -1,0 +1,14 @@
+# 换行与二进制归一：避免 Windows 检出后整仓 diff
+* text=auto eol=lf
+
+# 二进制资产不做文本转换
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.mp3 binary
+*.mp4 binary
+*.wav binary
+*.woff binary
+*.woff2 binary
+*.ttf binary

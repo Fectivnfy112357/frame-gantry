@@ -9,7 +9,13 @@ import puppeteer from 'puppeteer-core'
 
 const root = new URL('../../', import.meta.url).pathname
 
-const MIME: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json' }
+const MIME: Record<string, string> = {
+  '.html': 'text/html',
+  '.js': 'text/javascript',
+  '.css': 'text/css',
+  '.png': 'image/png',
+  '.json': 'application/json'
+}
 
 /**
  * Phase C 完成判据①：only-a 时 B 组件的模块请求与资产链请求都为 0。
@@ -23,7 +29,10 @@ test('CT-CLOSURE-01 only-a：闭包只有 1 项，B 组件模块与资产请求�
 
   assert.equal(c.artifact.componentClosure.length, 1, 'closure must contain only the referenced component')
   assert.equal(c.artifact.componentClosure[0]!.id, 'layout.two-column')
-  assert.ok(!existsSync(join(outDir, 'components', 'open@1.0.0.js')), 'unreferenced component bundle must not be emitted')
+  assert.ok(
+    !existsSync(join(outDir, 'components', 'open@1.0.0.js')),
+    'unreferenced component bundle must not be emitted'
+  )
 
   const serverLog: string[] = []
   const server = createServer((req, res) => {
@@ -31,7 +40,11 @@ test('CT-CLOSURE-01 only-a：闭包只有 1 项，B 组件模块与资产请求�
     const pathname = decodeURIComponent(url.pathname)
     serverLog.push(pathname)
     const file = join(outDir, pathname === '/' ? 'index.html' : pathname)
-    if (!existsSync(file) || !statSync(file).isFile()) { res.statusCode = 404; res.end('nf'); return }
+    if (!existsSync(file) || !statSync(file).isFile()) {
+      res.statusCode = 404
+      res.end('nf')
+      return
+    }
     res.setHeader('content-type', MIME[extname(file)] ?? 'application/octet-stream')
     res.end(readFileSync(file))
   })
@@ -43,16 +56,18 @@ test('CT-CLOSURE-01 only-a：闭包只有 1 项，B 组件模块与资产请求�
   const browser = await puppeteer.launch({
     executablePath: browserPath!,
     headless: 'shell',
-    args: [...SWIFTSHADER_FLAGS, DISABLE_GPU_COMPOSITING, '--no-sandbox', '--disable-dev-shm-usage'],
+    args: [...SWIFTSHADER_FLAGS, DISABLE_GPU_COMPOSITING, '--no-sandbox', '--disable-dev-shm-usage']
   })
-  let pageSide: string[] = []
+  let pageSide!: string[]
   try {
     const page = await browser.newPage()
     await page.goto('http://127.0.0.1:' + port + '/index.html', { waitUntil: 'networkidle0', timeout: 30000 })
-    pageSide = await page.evaluate(() => performance
-      .getEntriesByType('resource')
-      .map((e) => new URL((e as PerformanceResourceTiming).name).pathname)
-      .filter((p) => !p.startsWith('/favicon')))
+    pageSide = await page.evaluate(() =>
+      performance
+        .getEntriesByType('resource')
+        .map((e) => new URL((e as PerformanceResourceTiming).name).pathname)
+        .filter((p) => !p.startsWith('/favicon'))
+    )
   } finally {
     await browser.close().catch(() => undefined)
     server.close()
@@ -60,7 +75,10 @@ test('CT-CLOSURE-01 only-a：闭包只有 1 项，B 组件模块与资产请求�
 
   const logged = serverLog.filter((p) => !p.startsWith('/favicon'))
   assert.ok(logged.includes('/index.html'), 'index.html must be requested: ' + logged.join(','))
-  assert.ok(logged.some((p) => p.endsWith('/two-column@1.0.0.js')), 'referenced component must be requested: ' + logged.join(','))
+  assert.ok(
+    logged.some((p) => p.endsWith('/two-column@1.0.0.js')),
+    'referenced component must be requested: ' + logged.join(',')
+  )
   assert.ok(!logged.some((p) => /open@/.test(p)), 'B component module must not be requested: ' + logged.join(','))
   assert.ok(!logged.some((p) => p.startsWith('/assets/')), 'no asset chain requests expected: ' + logged.join(','))
 

@@ -1,6 +1,14 @@
 import { mkdirSync, readFileSync, existsSync, writeFileSync, copyFileSync } from 'node:fs'
-import { join, dirname } from 'node:path'
-import type { BuildArtifact, RenderPlan, FrameSet, RenderEnv, LogPatternHit, RequestRecord, TimingReported } from '@render-sdk/schema'
+import { dirname } from 'node:path'
+import type {
+  BuildArtifact,
+  RenderPlan,
+  FrameSet,
+  RenderEnv,
+  LogPatternHit,
+  RequestRecord,
+  TimingReported
+} from '@render-sdk/schema'
 import { buildHyperframesArgv } from './argv.ts'
 import type { RequiredFlag } from './argv.ts'
 import { spawnHyperframes } from './driver.ts'
@@ -64,22 +72,24 @@ export interface FrameStageResult {
 export async function renderFrames(
   artifact: BuildArtifact,
   plan: RenderPlan,
-  opts: RenderOptions,
+  opts: RenderOptions
 ): Promise<FrameStageResult> {
   mkdirSync(opts.framesDir, { recursive: true })
-  const argv = opts.argv ?? buildHyperframesArgv({
-    compositionFile: artifact.entry,
-    outDir: opts.framesDir,
-    fps: plan.fps,
-    compositionWidth: plan.compositionWidth,
-    compositionHeight: plan.compositionHeight,
-    workers: opts.workers,
-    envDrift: opts.envDrift,
-    ...(opts.startFrame !== undefined && opts.endFrame !== undefined
-      ? { range: { startFrame: opts.startFrame, endFrame: opts.endFrame } }
-      : {}),
-    ...(opts.faultInjection ? { faultInjection: opts.faultInjection } : {}),
-  })
+  const argv =
+    opts.argv ??
+    buildHyperframesArgv({
+      compositionFile: artifact.entry,
+      outDir: opts.framesDir,
+      fps: plan.fps,
+      compositionWidth: plan.compositionWidth,
+      compositionHeight: plan.compositionHeight,
+      workers: opts.workers,
+      envDrift: opts.envDrift,
+      ...(opts.startFrame !== undefined && opts.endFrame !== undefined
+        ? { range: { startFrame: opts.startFrame, endFrame: opts.endFrame } }
+        : {}),
+      ...(opts.faultInjection ? { faultInjection: opts.faultInjection } : {})
+    })
 
   const env = process.env as Record<string, string | undefined>
   const bp = resolveBrowserExecutable(env)
@@ -89,7 +99,7 @@ export async function renderFrames(
     logPath: opts.logPath,
     framesDir: opts.framesDir,
     stallGapMs: opts.stallGapMs ?? 45000,
-    totalTimeoutMs: opts.totalTimeoutMs ?? 600000,
+    totalTimeoutMs: opts.totalTimeoutMs ?? 600000
   })
 
   // SIL-06：观测缺失类故障直接作用于落盘产物（不是 mock 门禁：门禁读到的确实是坏证据）
@@ -121,7 +131,7 @@ export async function renderFrames(
     hostFramesVersion: HF_EXPECTED_VERSION,
     requiresWebGpu: opts.requiresWebGpu ?? false,
     launch,
-    ...(observedGpuMode ? { observedGpuMode } : {}),
+    ...(observedGpuMode ? { observedGpuMode } : {})
   })
   const captureMeta = metaEvents.find((e) => e.captureMode)
   if (captureMeta) renderEnv.captureModeActual = captureMeta.captureMode === 'screenshot' ? 'screenshot' : 'beginframe'
@@ -133,7 +143,7 @@ export async function renderFrames(
     ? {
         source: 'hyperframes-meta',
         framesCompleted: metaEvents.map((e) => e.framesCompleted ?? 0),
-        elapsedMs: metaEvents[metaEvents.length - 1]?.elapsedMs ?? 0,
+        elapsedMs: metaEvents[metaEvents.length - 1]?.elapsedMs ?? 0
       }
     : undefined
 
@@ -150,7 +160,7 @@ export async function renderFrames(
     ...(reported ? { timingReported: reported } : {}),
     timingObserved: computeTimingObserved(opts.framesDir),
     metaEvents,
-    themeViolations: parseThemeViolations(logText),
+    themeViolations: parseThemeViolations(logText)
   }
 }
 
@@ -167,9 +177,14 @@ export function parseThemeViolations(logText: string): Array<{ instance: string;
     const at = line.indexOf('__renderSdk:theme-violation ')
     if (at < 0) continue
     try {
-      const parsed = JSON.parse(line.slice(at + '__renderSdk:theme-violation '.length).trim()) as { instance: string; token: string }
+      const parsed = JSON.parse(line.slice(at + '__renderSdk:theme-violation '.length).trim()) as {
+        instance: string
+        token: string
+      }
       if (parsed.instance && parsed.token) out.push({ instance: parsed.instance, token: parsed.token })
-    } catch { /* 截断行忽略 */ }
+    } catch {
+      /* 截断行忽略 */
+    }
   }
   return out
 }
@@ -179,7 +194,7 @@ export const DENY_LOG_PATTERNS = [
   'sub_timeline_readiness_timeout',
   'No composition found',
   'falling back to screenshot',
-  'Failed to load',
+  'Failed to load'
 ] as const
 
 export const WARN_LOG_PATTERNS = ['GPU stall due to ReadPixels', 'PCFSoftShadowMap deprecated'] as const

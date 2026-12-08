@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, writeFileSync, mkdirSync } from 'node:fs'
+import { mkdtempSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { recomputeAttribution } from '@render-sdk/gates/pre/g04-comp'
@@ -9,29 +9,60 @@ import { tokenToRgb } from '@render-sdk/gates/post/g20-color'
 import { g18 } from '@render-sdk/gates/post/g18-black'
 import { g19 } from '@render-sdk/gates/post/g19-cut'
 import { g20 } from '@render-sdk/gates/post/g20-color'
-import { g22 } from '@render-sdk/gates/post/g22-repro'
 import { colorDecision } from '@render-sdk/gates/thresholds-policy'
 import { DEFAULT_THRESHOLDS } from '@render-sdk/schema'
 import type { RenderPlan } from '@render-sdk/schema'
 import type { GateContext } from '@render-sdk/gates'
 
 const plan = (over: Partial<RenderPlan> = {}): RenderPlan => ({
-  planVersion: '0.2.0', sdkVersion: '0.1.0', fps: 24, compositionId: 'x',
-  compositionWidth: 320, compositionHeight: 240, outputWidth: 320, outputHeight: 240,
-  reproStrategy: 'self-compare', durationFrames: 24, seed: 7, components: [], cuts: [],
-  expectedBlack: [], frameAttribution: { kind: 'ranges', ranges: [] },
-  thresholds: DEFAULT_THRESHOLDS, assets: [],
+  planVersion: '0.2.0',
+  sdkVersion: '0.1.0',
+  fps: 24,
+  compositionId: 'x',
+  compositionWidth: 320,
+  compositionHeight: 240,
+  outputWidth: 320,
+  outputHeight: 240,
+  reproStrategy: 'self-compare',
+  durationFrames: 24,
+  seed: 7,
+  components: [],
+  cuts: [],
+  expectedBlack: [],
+  frameAttribution: { kind: 'ranges', ranges: [] },
+  thresholds: DEFAULT_THRESHOLDS,
+  assets: [],
   envRequirement: { requiresWebGL: false, requiresThree: false, requiresPixi: false, browserPathVar: 'none' },
-  renderMode: 'standard', gates: [], encodeSpec: {} as RenderPlan['encodeSpec'], envDrift: false, roundingLog: [],
-  ...over,
+  renderMode: 'standard',
+  gates: [],
+  encodeSpec: {} as RenderPlan['encodeSpec'],
+  envDrift: false,
+  roundingLog: [],
+  ...over
 })
 
-const ctx = (over: Record<string, unknown> = {}): GateContext => ({
-  stage: 'A', plan: plan(), project: { id: 'x', fps: 24, width: 320, height: 240, durationFrames: 24, seed: 7, renderMode: 'standard', theme: { base: 'dark-grid' }, timeline: [], thresholds: DEFAULT_THRESHOLDS },
-  manifestSet: new Map(), root: process.cwd(), workDir: tmpdir(),
-  overrides: { forced: [], waivers: [], envDrift: false },
-  ...over,
-} as unknown as GateContext)
+const ctx = (over: Record<string, unknown> = {}): GateContext =>
+  ({
+    stage: 'A',
+    plan: plan(),
+    project: {
+      id: 'x',
+      fps: 24,
+      width: 320,
+      height: 240,
+      durationFrames: 24,
+      seed: 7,
+      renderMode: 'standard',
+      theme: { base: 'dark-grid' },
+      timeline: [],
+      thresholds: DEFAULT_THRESHOLDS
+    },
+    manifestSet: new Map(),
+    root: process.cwd(),
+    workDir: tmpdir(),
+    overrides: { forced: [], waivers: [], envDrift: false },
+    ...over
+  }) as unknown as GateContext
 
 test('GT-G04-08 归因区间数超过 2N+1 时形状异常', () => {
   const p = plan({ components: [] })
@@ -44,9 +75,41 @@ test('GR-G04-01 合法两层嵌套的归因覆盖 [0,duration) 且无空档', ()
   const p = plan({
     durationFrames: 24,
     components: [
-      { id: 'segment.a', version: '1.0.0', granularity: 'segment', modality: 'dom', startFrame: 0, endFrame: 24, parent: null, instancePath: 'a', instanceSeed: 1, themeTokensUsed: [], manifestDigest: 'm', moduleDigest: 'b', acceptance: {}, capabilities: { requiresWebGL: false, requiresThree: false, requiresPixi: false, perFrameRender: false }, drawContract: { perFrameRender: false, awaitReady: true, deterministic: true } },
-      { id: 'shot.b', version: '1.0.0', granularity: 'shot', modality: 'dom', startFrame: 6, endFrame: 18, parent: 'a', instancePath: 'a/children[0]', instanceSeed: 2, themeTokensUsed: [], manifestDigest: 'm', moduleDigest: 'b', acceptance: {}, capabilities: { requiresWebGL: false, requiresThree: false, requiresPixi: false, perFrameRender: false }, drawContract: { perFrameRender: false, awaitReady: true, deterministic: true } },
-    ],
+      {
+        id: 'segment.a',
+        version: '1.0.0',
+        granularity: 'segment',
+        modality: 'dom',
+        startFrame: 0,
+        endFrame: 24,
+        parent: null,
+        instancePath: 'a',
+        instanceSeed: 1,
+        themeTokensUsed: [],
+        manifestDigest: 'm',
+        moduleDigest: 'b',
+        acceptance: {},
+        capabilities: { requiresWebGL: false, requiresThree: false, requiresPixi: false, perFrameRender: false },
+        drawContract: { perFrameRender: false, awaitReady: true, deterministic: true }
+      },
+      {
+        id: 'shot.b',
+        version: '1.0.0',
+        granularity: 'shot',
+        modality: 'dom',
+        startFrame: 6,
+        endFrame: 18,
+        parent: 'a',
+        instancePath: 'a/children[0]',
+        instanceSeed: 2,
+        themeTokensUsed: [],
+        manifestDigest: 'm',
+        moduleDigest: 'b',
+        acceptance: {},
+        capabilities: { requiresWebGL: false, requiresThree: false, requiresPixi: false, perFrameRender: false },
+        drawContract: { perFrameRender: false, awaitReady: true, deterministic: true }
+      }
+    ]
   })
   const attr = recomputeAttribution(p)
   assert.equal(attr.ranges[0]?.start, 0)
@@ -60,14 +123,20 @@ test('GR-G04-01 合法两层嵌套的归因覆盖 [0,duration) 且无空档', ()
 
 test('GT-G06-01..05 独立复扫宿主结构', () => {
   const dir = mkdtempSync(join(tmpdir(), 'g06-'))
-  writeFileSync(join(dir, 'index.html'), '<html><body><main data-width="320"><div></div></main><script>window.__timelines = [];</script></body></html>')
+  writeFileSync(
+    join(dir, 'index.html'),
+    '<html><body><main data-width="320"><div></div></main><script>window.__timelines = [];</script></body></html>'
+  )
   const r = rescanHostHtml(dir)
   assert.equal(r.rootCount, 0, 'GT-G06-01 缺组合根')
   assert.equal(r.timelineRegistryShape, 'array', 'GT-G06-03 数组形式必须被识别')
   assert.equal(r.dataWidth, 320)
   assert.equal(r.hasIndexHtml, true)
 
-  writeFileSync(join(dir, 'index.html'), '<html><body><main data-composition-id="x" data-width="320" data-height="240" data-fps="24" data-duration="1" data-no-timeline><audio src="a.wav"></audio></main></body></html>')
+  writeFileSync(
+    join(dir, 'index.html'),
+    '<html><body><main data-composition-id="x" data-width="320" data-height="240" data-fps="24" data-duration="1" data-no-timeline><audio src="a.wav"></audio></main></body></html>'
+  )
   const r2 = rescanHostHtml(dir)
   assert.equal(r2.mediaMissingId, 1, 'GT-G06-05 媒体缺 id')
   assert.equal(r2.hasNoTimelineFlag, true, 'GT-G06-04 的反向：有标记时必须看见')
@@ -75,7 +144,10 @@ test('GT-G06-01..05 独立复扫宿主结构', () => {
 
 test('GR-G06-01 六条标记齐全的宿主页', () => {
   const dir = mkdtempSync(join(tmpdir(), 'g06ok-'))
-  writeFileSync(join(dir, 'index.html'), '<main data-composition-id="x" data-width="320" data-height="240" data-fps="24" data-duration="1"></main><script>window.__timelines = {"x": 1};</script><audio id="media_1_voice" src="a.wav"></audio>')
+  writeFileSync(
+    join(dir, 'index.html'),
+    '<main data-composition-id="x" data-width="320" data-height="240" data-fps="24" data-duration="1"></main><script>window.__timelines = {"x": 1};</script><audio id="media_1_voice" src="a.wav"></audio>'
+  )
   const r = rescanHostHtml(dir)
   assert.equal(r.rootCount, 1)
   assert.equal(r.timelineRegistryShape, 'object')
@@ -84,38 +156,85 @@ test('GR-G06-01 六条标记齐全的宿主页', () => {
 })
 
 test('GT-G18-01 未声明黑场超过允许帧数必须 block', () => {
-  const stats = Array.from({ length: 12 }, (_, i) => ({ frame: i, width: 320, height: 240, pixelSha256: 'a', meanLuma: i < 6 ? 24 : 0, diffPrev: 0 }))
+  const stats = Array.from({ length: 12 }, (_, i) => ({
+    frame: i,
+    width: 320,
+    height: 240,
+    pixelSha256: 'a',
+    meanLuma: i < 6 ? 24 : 0,
+    diffPrev: 0
+  }))
   const vs = g18.run(ctx({ frameStats: stats })) as ReturnType<typeof g18.run>
   const blocked = (vs as Array<{ ruleId: string; status: string }>).filter((v) => v.status === 'block')
   assert.ok(blocked.some((v) => v.ruleId === 'G18/BLK-UNDECLARED'))
 })
 
 test('GT-G18-03 已声明黑场（带 reason）不误伤', () => {
-  const stats = Array.from({ length: 12 }, (_, i) => ({ frame: i, width: 320, height: 240, pixelSha256: 'a' + i, meanLuma: i < 6 ? 24 : 0, diffPrev: 0 }))
-  const p = plan({ durationFrames: 12, expectedBlack: [{ startFrame: 6, endFrame: 11, reason: 'declared fade to black' }] })
+  const stats = Array.from({ length: 12 }, (_, i) => ({
+    frame: i,
+    width: 320,
+    height: 240,
+    pixelSha256: 'a' + i,
+    meanLuma: i < 6 ? 24 : 0,
+    diffPrev: 0
+  }))
+  const p = plan({
+    durationFrames: 12,
+    expectedBlack: [{ startFrame: 6, endFrame: 11, reason: 'declared fade to black' }]
+  })
   const vs = g18.run(ctx({ plan: p, frameStats: stats })) as Array<{ ruleId: string; status: string }>
   assert.ok(!vs.some((v) => v.ruleId === 'G18/BLK-UNDECLARED'))
 })
 
 test('GT-G18-04 expectedBlack 缺 reason 不豁免', () => {
-  const stats = Array.from({ length: 12 }, (_, i) => ({ frame: i, width: 320, height: 240, pixelSha256: 'a' + i, meanLuma: i < 6 ? 24 : 0, diffPrev: 0 }))
+  const stats = Array.from({ length: 12 }, (_, i) => ({
+    frame: i,
+    width: 320,
+    height: 240,
+    pixelSha256: 'a' + i,
+    meanLuma: i < 6 ? 24 : 0,
+    diffPrev: 0
+  }))
   const p = plan({ durationFrames: 12, expectedBlack: [{ startFrame: 6, endFrame: 11, reason: '   ' }] })
   const vs = g18.run(ctx({ plan: p, frameStats: stats })) as Array<{ ruleId: string; status: string }>
   assert.ok(vs.some((v) => v.ruleId === 'G18/BLK-UNDECLARED'))
 })
 
 test('GT-G19-01/02 缺失与多余切点各自阻断（错位归 CUT-MISALIGNED）', () => {
-  const flat = Array.from({ length: 12 }, (_, i) => ({ frame: i, width: 320, height: 240, pixelSha256: 'x', meanLuma: 20, diffPrev: 0.01 }))
+  const flat = Array.from({ length: 12 }, (_, i) => ({
+    frame: i,
+    width: 320,
+    height: 240,
+    pixelSha256: 'x',
+    meanLuma: 20,
+    diffPrev: 0.01
+  }))
   const withCut = flat.map((f) => (f.frame === 6 ? { ...f, diffPrev: 0.4 } : f))
   // 没有任何切点被观测到 → MISSING
-  const missing = g19.run(ctx({ plan: plan({ durationFrames: 12, cuts: [{ frame: 3, kind: 'hard' }] }), frameStats: flat })) as Array<{ ruleId: string; status: string }>
-  assert.ok(missing.some((v) => v.ruleId === 'G19/CUT-MISSING' && v.status === 'block'), JSON.stringify(missing))
+  const missing = g19.run(
+    ctx({ plan: plan({ durationFrames: 12, cuts: [{ frame: 3, kind: 'hard' }] }), frameStats: flat })
+  ) as Array<{ ruleId: string; status: string }>
+  assert.ok(
+    missing.some((v) => v.ruleId === 'G19/CUT-MISSING' && v.status === 'block'),
+    JSON.stringify(missing)
+  )
   // 观测到但没声明 → EXTRA
-  const extra = g19.run(ctx({ plan: plan({ durationFrames: 12, cuts: [] }), frameStats: withCut })) as Array<{ ruleId: string; status: string }>
-  assert.ok(extra.some((v) => v.ruleId === 'G19/CUT-EXTRA' && v.status === 'block'), JSON.stringify(extra))
+  const extra = g19.run(ctx({ plan: plan({ durationFrames: 12, cuts: [] }), frameStats: withCut })) as Array<{
+    ruleId: string
+    status: string
+  }>
+  assert.ok(
+    extra.some((v) => v.ruleId === 'G19/CUT-EXTRA' && v.status === 'block'),
+    JSON.stringify(extra)
+  )
   // 声明与观测一致 → pass
-  const ok = g19.run(ctx({ plan: plan({ durationFrames: 12, cuts: [{ frame: 6, kind: 'hard' }] }), frameStats: withCut })) as Array<{ status: string }>
-  assert.ok(ok.every((v) => v.status === 'pass'), JSON.stringify(ok))
+  const ok = g19.run(
+    ctx({ plan: plan({ durationFrames: 12, cuts: [{ frame: 6, kind: 'hard' }] }), frameStats: withCut })
+  ) as Array<{ status: string }>
+  assert.ok(
+    ok.every((v) => v.status === 'pass'),
+    JSON.stringify(ok)
+  )
 })
 
 test('GN-G20-02/06 未实现的 expect.kind 必须是 needs-threshold，不得 pass', () => {
@@ -129,18 +248,66 @@ test('GN-G20-02/06 未实现的 expect.kind 必须是 needs-threshold，不得 p
 
 test('GT-G20-05 采样区缺 expect 阻断；GR-G20-02 notJudged 合规通过', () => {
   const comp = (expect: unknown) => ({
-    id: 'shot.x', version: '1.0.0', granularity: 'shot', modality: 'dom', startFrame: 0, endFrame: 24,
-    parent: null, instancePath: 'a', instanceSeed: 1, themeTokensUsed: [], manifestDigest: 'm', moduleDigest: 'b',
-    acceptance: { colorDeviation: { sampleRegions: [{ id: 'r', frames: 'all', rect: { x: 0, y: 0, width: 8, height: 8 }, expect }] } },
+    id: 'shot.x',
+    version: '1.0.0',
+    granularity: 'shot',
+    modality: 'dom',
+    startFrame: 0,
+    endFrame: 24,
+    parent: null,
+    instancePath: 'a',
+    instanceSeed: 1,
+    themeTokensUsed: [],
+    manifestDigest: 'm',
+    moduleDigest: 'b',
+    acceptance: {
+      colorDeviation: { sampleRegions: [{ id: 'r', frames: 'all', rect: { x: 0, y: 0, width: 8, height: 8 }, expect }] }
+    },
     capabilities: { requiresWebGL: false, requiresThree: false, requiresPixi: false, perFrameRender: false },
-    drawContract: { perFrameRender: false, awaitReady: true, deterministic: true },
+    drawContract: { perFrameRender: false, awaitReady: true, deterministic: true }
   })
-  const set = new Map([['shot.x@1.0.0', { id: 'shot.x', acceptance: { colorDeviation: { sampleRegions: [{ id: 'r', rect: { x: 0, y: 0, width: 8, height: 8 }, expect: undefined }] } } }]])
-  const missing = g20.run(ctx({ plan: plan({ components: [comp(undefined)] as never }), manifestSet: set as never, frameStats: [] })) as Array<{ ruleId: string; status: string }>
+  const set = new Map([
+    [
+      'shot.x@1.0.0',
+      {
+        id: 'shot.x',
+        acceptance: {
+          colorDeviation: { sampleRegions: [{ id: 'r', rect: { x: 0, y: 0, width: 8, height: 8 }, expect: undefined }] }
+        }
+      }
+    ]
+  ])
+  const missing = g20.run(
+    ctx({ plan: plan({ components: [comp(undefined)] as never }), manifestSet: set as never, frameStats: [] })
+  ) as Array<{ ruleId: string; status: string }>
   assert.ok(missing.some((v) => v.ruleId === 'G20/COL-NOTJUDGED-MISSING' && v.status === 'block'))
 
-  const okSet = new Map([['shot.x@1.0.0', { id: 'shot.x', acceptance: { colorDeviation: { sampleRegions: [{ id: 'r', rect: { x: 0, y: 0, width: 8, height: 8 }, expect: { kind: 'notJudged', reason: 'grain overlay' } }] } } }]])
-  const ok = g20.run(ctx({ plan: plan({ components: [comp({ kind: 'notJudged', reason: 'grain overlay' })] as never }), manifestSet: okSet as never, frameStats: [] })) as Array<{ ruleId: string; status: string }>
+  const okSet = new Map([
+    [
+      'shot.x@1.0.0',
+      {
+        id: 'shot.x',
+        acceptance: {
+          colorDeviation: {
+            sampleRegions: [
+              {
+                id: 'r',
+                rect: { x: 0, y: 0, width: 8, height: 8 },
+                expect: { kind: 'notJudged', reason: 'grain overlay' }
+              }
+            ]
+          }
+        }
+      }
+    ]
+  ])
+  const ok = g20.run(
+    ctx({
+      plan: plan({ components: [comp({ kind: 'notJudged', reason: 'grain overlay' })] as never }),
+      manifestSet: okSet as never,
+      frameStats: []
+    })
+  ) as Array<{ ruleId: string; status: string }>
   assert.ok(ok.every((v) => v.status === 'pass'))
 })
 
@@ -150,4 +317,3 @@ test('tokenToRgb 支持 #rgb / #rrggbb / rgb()', () => {
   assert.deepEqual(tokenToRgb({ a: 'rgb(1, 2, 3)' }, 'a'), { r: 1, g: 2, b: 3 })
   assert.equal(tokenToRgb({ a: 'var(--x)' }, 'a'), null)
 })
-
