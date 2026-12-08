@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { computeGitBaseline, touchesPackages } from '../../packages/sdk/src/git-baseline.ts'
 
 const root = new URL('../../', import.meta.url).pathname
 const outDir = 'out/e2e/mp4'
@@ -48,24 +49,44 @@ test('E2E-02 mp4 全链路：媒体八项、响度复测、归因报告', () => 
   assert.ok(byGate('G17').includes('pass'), 'G17: ' + JSON.stringify(byGate('G17')))
   assert.ok(byGate('G21').includes('pass'), 'G21: ' + JSON.stringify(byGate('G21')))
   assert.ok(byGate('G23').includes('pass'), 'G23: ' + JSON.stringify(byGate('G23')))
-  // 「合法样片能不能交付」的口径（2026-12-08 定）：媒体八项与响度全 pass，只说明**片子合格**；
-  // 交付裁决另由 PUB 段决定。硬断言只留「不可交付」这三件（status / deliverable / exitCode），
-  // **不与具体门或 git 状态耦合**：diff 基准是本地 main 的 HEAD，当它前进到不动 packages/** 的提交时
-  // G25⑥ 会（正确地）变 pass——把某一道门钉进断言，会让 E2E 因为仓库状态而误报红。
-  // 具体由哪道门阻断只作记录，便于人工核对「为什么不可交付」。
+  // 「合法样片能不能交付」的口径（2026-12-08 定，同日第二次返工改为**自洽断言**）：
+  // 媒体八项与响度全 pass 只说明**片子合格**，交付裁决另由 PUB 段决定，其中 G25⑥ 的基准是
+  // 「本地 main 的 HEAD」。所以这里不钉死某一道门，而是用**同一份基准自己算一遍**
+  // （computeGitBaseline：git diff --name-only <main HEAD> ∪ 未跟踪文件），
+  // 再断言交付裁决与之一致。耦合的是「相对 main 的 diff」，不是标签，也不是某一次提交的状态：
+  // 把「必须由 G25⑥ 阻断」钉死，会让分支合进 main（diff 为空）后 test:e2e 立刻变红。
+  const baseline = computeGitBaseline(root)
+  assert.equal(
+    baseline.available,
+    true,
+    'E2E 前置：本地 main 必须可用（G25⑥/G27① 的基准就是 main 的 HEAD）: ' + String(baseline.reason)
+  )
+  const touched = touchesPackages(baseline.diffFiles)
+  const g25 = payload.verdicts.filter((v) => v.gateId === 'G25')
+  const frameworkBlocked = g25.some((v) => v.ruleId === 'G25/PUB-FRAMEWORK-TOUCHED' && v.status === 'block')
   assert.equal(payload.verdicts.filter((v: { gateId: string }) => v.gateId === 'G24').length, 0)
-  assert.equal(payload.status, 'unverified')
-  assert.equal(payload.deliverable, false)
-  assert.equal(payload.exitCode, 10)
-  const notDeliverableBy = payload.verdicts.filter(
-    (v) => v.status === 'block' || ['needs-evidence', 'needs-threshold', 'not-implemented'].includes(v.status)
-  )
   console.log(
-    'E2E-02 不可交付来源（记录，不作断言）: ' +
-      (notDeliverableBy.length
-        ? notDeliverableBy.map((v) => v.gateId + '/' + v.ruleId + '=' + v.status).join(', ')
-        : '<none>')
+    'E2E-02 分支: ' +
+      (touched.length > 0 ? 'packages-touched' : 'clean') +
+      '（相对 main 触及 packages/** 的文件: ' +
+      (touched.join(',') || '<none>') +
+      '）'
   )
+  if (touched.length > 0) {
+    // 相对 main 改过框架源码 → G25⑥ 必须阻断，交付不可标合格。
+    assert.ok(frameworkBlocked, '相对 main 改过 packages/** → G25⑥ 必须阻断: ' + JSON.stringify(g25))
+    assert.equal(payload.status, 'unverified', 'G25⑥ block 时不得标合格')
+    assert.equal(payload.deliverable, false)
+    assert.equal(payload.exitCode, 10)
+  } else {
+    // 在 main 上（或分支未触及 packages/**）时 G25⑥ 合法通过，媒体链路全 pass → 可交付。
+    // 若将来出现**另外**一门阻断，下面三条会红；那时按实际裁决如实断言并在注释里写清是哪一道，
+    // 不要改回「钉死某道门」。
+    assert.equal(frameworkBlocked, false, '未触及 packages/** 时 G25⑥ 不得阻断: ' + JSON.stringify(g25))
+    assert.equal(payload.status, 'qualified')
+    assert.equal(payload.deliverable, true)
+    assert.equal(payload.exitCode, 0)
+  }
 
   const mp4 = join(root, outDir, 'out.mp4')
   assert.ok(existsSync(mp4), 'mp4 必须真的产出')
