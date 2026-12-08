@@ -10,7 +10,8 @@ import type { SpawnSyncOptions, SpawnSyncOptionsWithStringEncoding, SpawnSyncRet
  * 全量跑出现约 1/5 概率的真渲染用例失败（G19 的 P 段被前置 block 整体跳过、G3 的 guard 无输出）。
  * 门禁判据本身没问题，问题是资源争用 + 固定 out 目录：单个用例跑 3/3 通过、并发全量偶发失败。
  *
- * 代价：真渲染用例之间串行。实测全量 `test:gates` 墙钟 188–198s（串行前约 150s，+25%~30%），换来确定性。
+ * 代价：真渲染用例之间串行。实测全量 `test:gates` 墙钟 203–250s（111 例；串行前约 150s）。
+ * 注：契约覆盖扩到 7 组件 × 2 主题 × 2 题材后用例数由 107 升到 111，墙钟随之上升。
  * 非渲染用例（纯函数、契约、schema）仍按文件并发，不受影响。
  */
 const root = new URL('../../', import.meta.url).pathname
