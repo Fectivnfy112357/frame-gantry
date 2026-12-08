@@ -210,8 +210,26 @@ if (existsSync(archPath)) {
     if (!existsSync(abs)) continue
     const lines = readFileSync(abs, 'utf8').split('\n')
     lines.forEach((line, i) => {
-      for (const m of line.matchAll(/架构 ?§(\d+(?:\.\d+){0,2})(?:[–~](\d+(?:\.\d+){0,2}))?/g)) {
-        const [raw, first, second] = m
+      // 覆盖三种写法：「架构 §6.2」「架构 6.2」（旧式，无 §）、「架构 §3.1–§3.4」；
+      // 以及已被废弃的「架构 2/L4」层号写法（层号现在写作 §2.2 的 L 行）。
+      for (const m of line.matchAll(
+        /架构\s*§?\s*(\d+(?:\.\d+){0,2})(?:\s*[–~]\s*§?\s*(\d+(?:\.\d+){0,2}))?(\s*\/L\d+)?/g
+      )) {
+        const [raw, first, second, layerForm] = m
+        if (layerForm) {
+          errors.push(
+            file +
+              ':' +
+              (i + 1) +
+              '  「' +
+              raw +
+              '」是旧的层号写法' +
+              '\n    改法：层号改为「架构 §2.2 的 L' +
+              layerForm.replace(/[^0-9]/g, '') +
+              '」这种小节形式'
+          )
+          continue
+        }
         const miss = !sections.has(first) ? first : second && !sections.has(second) ? second : null
         if (miss) {
           errors.push(

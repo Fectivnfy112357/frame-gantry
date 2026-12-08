@@ -54,8 +54,8 @@
 |---|---|---|
 | 组合根标记 | main 元素带 data-composition-id="root" | 缺失时**静默少帧且 exit 0** |
 | 画布与时长 | data-width / data-height / data-fps / data-duration | 缺失则无法按声明渲染 |
-| 有 GSAP 时间线 | window.__timelines = { root: tl }（按 composition id 键控的对象） | 用数组 [tl] 不被识别，触发 45 秒 sub_timeline_readiness_timeout；实测单次渲染 49.4 秒，改正后 3.6 秒 |
-| 无时间线 | 宿主标记 data-no-timeline | 缺失则等 45 秒超时 |
+| 有 GSAP 时间线 | window.__timelines = { root: tl }（按 composition id 键控的对象） | 用数组 [tl] 不被识别，走到慢路径（实测单次渲染 49.4 秒，用对象键控后 3.6 秒）；锁定版本不再出现 45 秒 readiness 等待 |
+| 无时间线 | 宿主标记 data-no-timeline | 缺失时宿主行为不可控（旧版本会等 45 秒超时，锁定版本不再卡住但会静默产错帧） |
 | 媒体元素 | 必须有 id | 缺 id 时 lint 判为媒体静音 |
 | 项目根 | 必须有 index.html | 缺失时报 No composition found，且 favicon.ico 返回 404（非阻断） |
 

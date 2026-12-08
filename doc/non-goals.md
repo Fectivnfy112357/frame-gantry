@@ -21,7 +21,7 @@
 
 ### 我们不引入 WebGPU，也不改光栅后端
 
-**为什么。** 可复现口径钉在「同机 + 同浏览器版本 + 同光栅后端 + 单 worker」（[architecture](architecture.md) §5.4），后端一变像素就变，逐位比对失去基准。口径补充：可复现口径用的是宿主自带的 `chrome-headless-shell`，系统 Chrome 不算。
+**为什么。** 可复现口径钉在 [architecture](architecture.md) §5.4 定义的四个条件上，后端一变像素就变，逐位比对失去基准。另一条口径：出片用的是宿主自带的 `chrome-headless-shell`，系统 Chrome 不算。
 
 **那怎么办。** 需要对照多后端时，把它当 C3 的**对照指标**而不是可交付路径；正式出片只走软件光栅。
 
