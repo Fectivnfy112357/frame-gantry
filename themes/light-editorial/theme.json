@@ -4,13 +4,35 @@
     "paper": "#f7f5f2",
     "ink": "#1b1b1b",
     "crimson": "#b3261e",
-    "familyDisplay": "serif"
+    "familyDisplay": "serif",
+    "slate": "#6b7280",
+    "keyLight": "#fff8ec",
+    "fillLight": "#dbe6f5",
+    "ambientLight": "#f0e9df"
   },
   "semantic": {
     "color.surface": "{paper}",
     "color.text": "{ink}",
     "color.accent": "{crimson}",
-    "type.family.body": "{familyDisplay}"
+    "color.muted": "{slate}",
+    "type.family.body": "{familyDisplay}",
+    "material.roughness": "0.7",
+    "material.metalness": "0.05",
+    "material.grain": "0.04",
+    "light.key.color": "{keyLight}",
+    "light.key.intensity": "1.1",
+    "light.fill.color": "{fillLight}",
+    "light.fill.intensity": "0.6",
+    "light.ambient.color": "{ambientLight}",
+    "light.ambient.intensity": "0.5",
+    "light.shadow.softness": "0.6",
+    "camera.fov": "40",
+    "camera.near": "0.5",
+    "camera.far": "120",
+    "post.bloom.threshold": "0.8",
+    "post.bloom.strength": "0.2",
+    "post.grain.amount": "0.015",
+    "post.vignette": "0.12"
   },
   "variants": {
     "default": "color.surface",

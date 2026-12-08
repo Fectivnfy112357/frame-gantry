@@ -32,7 +32,9 @@ export const g11b: Gate = {
         })
       ]
     const out = []
-    if (p.chromeVersion !== CAPTURE_BROWSER.version) {
+    // §8 A5：候选版本模式下把「期望值」临时替换为候选值，否则必然构成循环
+    const expectedVersion = ctx.candidateProbe?.candidateVersion ?? CAPTURE_BROWSER.version
+    if (p.chromeVersion !== expectedVersion) {
       out.push(
         makeVerdict({
           gateId: 'G11',
@@ -42,7 +44,7 @@ export const g11b: Gate = {
           objectId: 'chrome',
           field: 'chromeVersion',
           current: p.chromeVersion,
-          limit: CAPTURE_BROWSER.version + ' (capture browser)',
+          limit: expectedVersion + (ctx.candidateProbe ? ' (--candidate-version)' : ' (capture browser)'),
           remediation:
             'install the capture browser build or run the G28 candidate flow before changing CAPTURE_BROWSER',
           evidence: 'out/probe/report.json#/chromeVersion',

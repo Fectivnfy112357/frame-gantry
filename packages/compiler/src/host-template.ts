@@ -1,4 +1,5 @@
 import type { RenderPlan } from '@render-sdk/schema'
+import type { ThreeInstanceConfig } from './adapters/three.ts'
 
 export type CompileFault =
   | 'no-root' // SIL-02：去掉 <main data-composition-id>
@@ -16,12 +17,16 @@ export interface HostInstance {
   instanceSeed: number
   slots: Record<string, unknown>
   allowedTokens: string[]
+  /** three 实例的场景配置（主题派生）；非 3D 实例为 undefined */
+  three?: ThreeInstanceConfig
 }
 
 export interface HostTemplateInput {
   plan: RenderPlan
   instances: HostInstance[]
   scriptFiles: string[]
+  /** 宿主级 vendor 脚本（gsap 之后的顺序：game、three、three-adapter） */
+  vendorScripts?: string[]
   extraCss: string
   media?: Array<{ src: string; id?: string; durationSec?: number }>
   hasNoTimelineFlag?: boolean
@@ -66,6 +71,7 @@ export function renderHostHtml(input: HostTemplateInput): string {
     .map((i, n) => '<div class="__inst" id="__inst_' + n + '" data-instance="' + esc(i.instancePath) + '"></div>')
     .join('\n')
 
+  const vendorScripts = (input.vendorScripts ?? []).map((f) => '<script src="' + esc(f) + '"></script>').join('\n')
   const scripts = scriptFiles.map((f) => '<script src="' + esc(f) + '"></script>').join('\n')
 
   return [
@@ -79,6 +85,7 @@ export function renderHostHtml(input: HostTemplateInput): string {
       plan.compositionHeight +
       'px;overflow:hidden;background:#000}',
     '.__inst{position:absolute;inset:0;width:100%;height:100%}',
+    '.__inst canvas{display:block;width:100%;height:100%}',
     extraCss,
     '</style></head><body>',
     '<main id="__root"' + rootAttrs + '>',
@@ -100,6 +107,7 @@ export function renderHostHtml(input: HostTemplateInput): string {
     '  </div>',
     '</main>',
     '<script src="./vendor/gsap.min.js"></script>',
+    vendorScripts,
     scripts,
     '<script>',
     bootstrap(plan, instances, faults, themeTokens),
@@ -122,7 +130,8 @@ function bootstrap(
     e: i.endFrame,
     seed: i.instanceSeed,
     slots: i.slots,
-    a: i.allowedTokens
+    a: i.allowedTokens,
+    ...(i.three ? { t: i.three } : {})
   }))
   const lines: string[] = [
     '(function(){',
@@ -130,32 +139,61 @@ function bootstrap(
     '  var DURATION = ' + plan.durationFrames + ';',
     '  var THEME = ' + JSON.stringify(themeTokens) + ';',
     '  var INSTANCES = ' + JSON.stringify(data) + ';',
+    '  var PRIMS = window.__renderSdkGame || {};',
     '  var components = {};',
-    '  window.__renderSdk = { instances: INSTANCES, components: components, frame: -1, themeViolations: [] };',
+    '  window.__renderSdk = { instances: INSTANCES, components: components, frame: -1, themeViolations: [], renderCounts: (window.__renderSdk && window.__renderSdk.renderCounts) || {}, drawCounts: {} };',
     // 通道哨兵：有它才证明「guard 装上了且跑过」。没有它时日志非空也不能当成 0 次越权读（§2.5）。
     '  console.info("__renderSdk:theme-guard-channel");',
     '  function comp(g) { var c = window[g]; return c && (c.default || c); }',
+    // three 通道：适配器由 vendor/three-adapter.js 提供，先建再 mount（mount 需要 scene/camera/material）
+    '  var THREE_RT = window.__renderSdkThreeAdapter ? window.__renderSdkThreeAdapter.installThreeRuntime(window) : null;',
     '  for (var n = 0; n < INSTANCES.length; n++) {',
     '    var inst = INSTANCES[n];',
     '    var el = document.getElementById("__inst_" + n);',
     '    var c = comp(inst.g);',
     '    if (!c || !el) continue;',
-    '    components[inst.p] = { c: c, el: el, inst: inst, theme: guardTheme(THEME, inst.a, inst.p) };',
+    '    var threeApi = null;',
+    '    if (inst.t && THREE_RT) {',
+    '      try { threeApi = THREE_RT.create(el, inst.t); } catch (err3) { console.error("three adapter failed", inst.p, err3 && err3.message); }',
+    '    }',
+    '    components[inst.p] = { c: c, el: el, inst: inst, threeApi: threeApi, draws: 0, renders: 0, theme: guardTheme(THEME, inst.a, inst.p) };',
+    '  }',
+    '  function threeExtras(o) {',
+    '    if (!o.threeApi) return {}',
+    '    return {',
+    '      three: window.THREE, scene: o.threeApi.scene, camera: o.threeApi.camera,',
+    '      material: function (token) { return o.threeApi.material(token) },',
+    '      light: function (kind) { return o.threeApi.light(kind) },',
+    '      post: function (kind) { return o.threeApi.post(kind) }',
+    '    }',
     '  }',
     '  function drawAt(f) {',
     '    window.__renderSdk.frame = f;',
     '    for (var k in components) {',
     '      var o = components[k];',
     '      if (f < o.inst.s || f >= o.inst.e) continue;',
+    '      o.draws++;',
+    '      window.__renderSdk.drawCounts[o.inst.p] = o.draws;',
     '      try {',
     '        o.c.drawAt(ctxFor(o, f));',
     '      } catch (err) { console.error("drawAt failed", k, err && err.message); }',
+    '      if (o.threeApi) {',
+    '        try { o.threeApi.render(f - o.inst.s); } catch (err4) { console.error("three render failed", k, err4 && err4.message); }',
+    '        o.renders = window.__renderSdk.renderCounts[o.inst.p] || 0;',
+    // DET-007 的观测通道：每帧一行，运行期只保留最后一条（draws 与 renders 必须相等）
+    '        console.info("__renderSdk:render-count " + JSON.stringify({ instance: o.inst.p, draws: o.draws, renders: o.renders }));',
+    '      }',
     '    }',
     '  }',
     '  for (var k2 in components) {',
     '    var o2 = components[k2];',
     '    if (typeof o2.c.mount === "function") {',
-    '      try { o2.c.mount(o2.el, { instanceSeed: o2.inst.seed, slots: o2.inst.slots }); }',
+    '      try {',
+    '        var extras = { instanceSeed: o2.inst.seed, slots: o2.inst.slots, primitives: PRIMS };',
+    '        var tx = threeExtras(o2);',
+    '        for (var key in tx) extras[key] = tx[key];',
+    '        o2.c.mount(o2.el, extras);',
+    '      }',
     '      catch (err2) { console.error("mount failed", k2, err2 && err2.message); }',
     '    }',
     '  }',
@@ -192,8 +230,10 @@ function bootstrap(
     '      fill: function (role) { noteRole(role); if (el) el.style.background = cssVar(role) },',
     '      stroke: function (role, w) { noteRole(role); if (el) { el.style.borderColor = cssVar(role); el.style.borderWidth = (typeof w === "number" ? w : 1) + "px"; el.style.borderStyle = "solid" } },',
     '      text: function (role, s) { noteRole(role); if (el) { el.textContent = s; el.style.color = cssVar(role) } },',
-    '      material: function () {}, light: function () {}, post: function () {},',
-    '      primitives: {},',
+    '      material: function (token) { noteRole(token); return o.threeApi ? o.threeApi.material(token) : null },',
+    '      light: function (kind) { return o.threeApi ? o.threeApi.light(kind) : null },',
+    '      post: function (kind) { return o.threeApi ? o.threeApi.post(kind) : {} },',
+    '      primitives: PRIMS,',
     '      ease: function (name, t) { return name === "linear" ? easeLinear(t) : easeInOut(t) },',
     '      random: function () { return rand() },',
     '      raw: function (why) {',
@@ -206,6 +246,11 @@ function bootstrap(
     '        window.__renderSdk.rawCalls.push(rec);',
     '        if (window.__renderSdk.rawCalls.length <= 20) console.info("__renderSdk:raw-call " + JSON.stringify(rec));',
     '      }',
+    '    }',
+    '    if (o.threeApi) {',
+    '      ctx.three = window.THREE',
+    '      ctx.scene = o.threeApi.scene',
+    '      ctx.camera = o.threeApi.camera',
     '    }',
     '    return ctx',
     '  }',
@@ -226,7 +271,7 @@ function bootstrap(
     lines.push('  window.__timelines[' + JSON.stringify(plan.compositionId) + '] = tl;')
   }
 
-  lines.push('  window.__ready = Promise.resolve(true);')
+  lines.push('  window.__ready = Promise.resolve(true)')
   lines.push('})();')
   return lines.join('\n')
 }

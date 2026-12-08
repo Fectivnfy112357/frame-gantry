@@ -32,6 +32,7 @@ export interface ParsedArgs {
   dropFlags: string[]
   forced: Array<{ gateId: GateId; reason: string; operator: string }>
   skipProbe: boolean
+  probeNoWebgl: boolean
   reproStrategy?: 'self-compare' | 'registered-baseline' | 'none'
   strictIsolation: boolean
   accessLogPath: string | null
@@ -71,6 +72,7 @@ export function parseArgs(argv: string[]): ParsedArgs {
     dropFlags: [],
     forced: [],
     skipProbe: false,
+    probeNoWebgl: false,
     strictIsolation: false,
     accessLogPath: null,
     contractTestsPath: null,
@@ -111,6 +113,7 @@ export function parseArgs(argv: string[]): ParsedArgs {
     else if (t === '--no-self-compare') a.selfCompare = false
     else if (t === '--stub-lint-clean') a.lintStub = true
     else if (t === '--fake-clock') a.fakeClock = true
+    else if (t === '--probe-no-webgl') a.probeNoWebgl = true
     else if (t === '--inject') {
       const v = next()
       if (v) a.faults.push(v)
@@ -147,7 +150,8 @@ const TEST_ONLY_FLAGS = [
   '--stub-lint-clean',
   '--inject',
   '--drop-flag',
-  '--unsafe-test-flags'
+  '--unsafe-test-flags',
+  '--probe-no-webgl'
 ]
 
 /** §3.1：测试专用开关只在 NODE_ENV=test 或显式 --unsafe-test-flags 下生效，生产入口拒绝。 */
@@ -218,13 +222,6 @@ export async function main(argv: string[]): Promise<number> {
           'invalid baseline id: ' + id + ' (allowed: [A-Za-z0-9._-], must not start with punctuation)'
         )
     }
-    if (args.candidateVersion) {
-      throw new RefuseError('E_CANDIDATE_VERSION_PHASE_D', {
-        what: '--candidate-version',
-        why: 'G28 candidate flow is Phase D',
-        alternatives: ['keep the locked capture browser']
-      })
-    }
 
     let raw: string
     if (args.stdin) {
@@ -267,6 +264,8 @@ export async function main(argv: string[]): Promise<number> {
       dropFlags: args.dropFlags,
       forced: args.forced,
       skipProbe: args.skipProbe,
+      ...(args.candidateVersion ? { candidateVersion: args.candidateVersion } : {}),
+      ...(args.probeNoWebgl ? { probeNoWebgl: true } : {}),
       ...(args.format ? { format: args.format } : {})
     })
 

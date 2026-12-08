@@ -4,13 +4,35 @@
     "gray900": "#0f172a",
     "gray100": "#e2e8f0",
     "accent": "#38bdf8",
-    "familyBody": "sans-serif"
+    "familyBody": "sans-serif",
+    "steel": "#94a3b8",
+    "keyLight": "#ffffff",
+    "fillLight": "#7fb3ff",
+    "ambientLight": "#22303f"
   },
   "semantic": {
     "color.surface": "{gray900}",
     "color.text": "{gray100}",
     "color.accent": "{accent}",
-    "type.family.body": "{familyBody}"
+    "color.muted": "{steel}",
+    "type.family.body": "{familyBody}",
+    "material.roughness": "0.55",
+    "material.metalness": "0.2",
+    "material.grain": "0.08",
+    "light.key.color": "{keyLight}",
+    "light.key.intensity": "1.4",
+    "light.fill.color": "{fillLight}",
+    "light.fill.intensity": "0.5",
+    "light.ambient.color": "{ambientLight}",
+    "light.ambient.intensity": "0.35",
+    "light.shadow.softness": "0.35",
+    "camera.fov": "42",
+    "camera.near": "0.5",
+    "camera.far": "120",
+    "post.bloom.threshold": "0.65",
+    "post.bloom.strength": "0.35",
+    "post.grain.amount": "0.03",
+    "post.vignette": "0.25"
   },
   "variants": {
     "default": "color.surface",

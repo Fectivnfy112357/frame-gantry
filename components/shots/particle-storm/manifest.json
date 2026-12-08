@@ -1,0 +1,76 @@
+{
+  "manifestVersion": "1.0.0",
+  "id": "shot.particle-storm",
+  "version": "1.0.0",
+  "granularity": "shot",
+  "modality": "dom",
+  "inputs": [
+    {
+      "name": "label",
+      "type": "text",
+      "required": false,
+      "maxLength": 24
+    }
+  ],
+  "children": null,
+  "themeTokens": {
+    "consumes": [
+      "color.surface",
+      "color.accent",
+      "color.text"
+    ],
+    "optional": []
+  },
+  "assets": [],
+  "license": {
+    "source": "self (procedural particles, no third-party asset)",
+    "license": "MIT",
+    "redistributable": true
+  },
+  "timing": {
+    "durationFrames": 48,
+    "cutPointsDeclared": []
+  },
+  "randomness": {
+    "usesSeed": true,
+    "notes": "particle jitter is derived from instanceSeed + particle index (no wall clock)"
+  },
+  "acceptance": {
+    "maxStillFrames": 0,
+    "colorDeviation": {
+      "space": "srgb",
+      "metric": "maxChannelDelta",
+      "maxDelta": 6,
+      "sampleRegions": [
+        {
+          "id": "burst",
+          "frames": "all",
+          "rect": {
+            "x": 240,
+            "y": 120,
+            "width": 160,
+            "height": 120
+          },
+          "expect": {
+            "kind": "effect"
+          }
+        }
+      ]
+    }
+  },
+  "capabilities": {
+    "requiresWebGL": false,
+    "requiresThree": false,
+    "requiresPixi": false,
+    "perFrameRender": false
+  },
+  "drawContract": {
+    "perFrameRender": false,
+    "awaitReady": true,
+    "deterministic": true
+  },
+  "failureHints": {
+    "G18": "the field must change every frame; maxStillFrames=0 declares that",
+    "G14": "drawAt must be a pure function of frameIndex"
+  }
+}

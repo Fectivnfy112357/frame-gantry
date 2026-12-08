@@ -101,6 +101,8 @@ export interface GateContext {
   rawCalls?: import('@render-sdk/schema').RawCallRecord[] | null
   /** §2.5 D 类：override 的 reason（缺 → G29/OVERRIDE-NO-REASON 记录项） */
   themeOverrideReasons?: Record<string, string>
+  /** §4.3 G28：--candidate-version 模式产出的候选版本报告（缺 = 未触发升级流程） */
+  candidateProbe?: import('@render-sdk/schema').CandidateProbeReport
   /** LINT-THEME-* 的登记例外（三要素 + 作用点） */
   lintWaivers?: Array<{
     ruleId: string

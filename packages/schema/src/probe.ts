@@ -19,3 +19,24 @@ export interface ProbeReport {
   pendingRequests: string[]
   timedOut: boolean
 }
+
+/**
+ * G28 候选版本报告（架构 7.7）。触发条件是「要改锁定版本」这件事：
+ * 必须先在候选浏览器上拿到 WebGL context 创建成功的硬证据，再改 LOCKED_VERSIONS。
+ */
+export interface CandidateProbeReport {
+  candidateVersion: string
+  capturedAt: string
+  /** 探针实测的二进制版本（必须等于 candidateVersion，否则说明跑的不是候选版本） */
+  chromeVersion: string
+  /** 探针是否真的跑起来了；false 时 webglContextCreated 不构成证据（不得当 false 判） */
+  probeAvailable: boolean
+  webglContextCreated: boolean
+  /** 候选版本上一次真实渲染观测到的后端 flags（G11b 子集判据）；未渲染则为空 */
+  chromeFlagsBackend: string[]
+  flagsSource: 'host-log' | 'none'
+  captureModeActual: 'beginframe' | 'screenshot' | 'unknown'
+  timeline: 'browser-supported' | 'chrome-too-old'
+  /** 探针原始报告；probeAvailable=false 时缺省 */
+  probe?: ProbeReport
+}

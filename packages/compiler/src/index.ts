@@ -11,7 +11,8 @@ import type {
 } from '@render-sdk/schema'
 import type { Instance } from '@render-sdk/registry'
 import { deriveInstanceSeed } from '@render-sdk/registry'
-import { bundleComponent } from './bundle.ts'
+import { bundleComponent, bundleVendor } from './bundle.ts'
+import { threeConfigFor, THREE_VENDOR_FILE, THREE_ADAPTER_FILE } from './adapters/three.ts'
 import { renderHostHtml } from './host-template.ts'
 import { computeClosure } from './closure.ts'
 import type { CompileFault } from './host-template.ts'
@@ -24,6 +25,8 @@ export * from './timeline-registry.ts'
 export * from './lint-theme.ts'
 export * from './sourcemap.ts'
 export * from './lint-theme-types.ts'
+export * from './adapters/three.ts'
+export * from './adapters/three-page.ts'
 
 export interface CompileOptions {
   outDir: string
@@ -71,6 +74,25 @@ export async function compilePlan(
     if (dir) unique.push({ key, id: inst.id, dir })
   }
 
+  // 宿主级 vendor：game 原语始终可用（ctx.primitives）；three 只在工程需要时注入（按需加载）
+  const vendorScripts: string[] = []
+  const gameEntry = join(opts.repoRoot, 'packages/game/src/index.ts')
+  if (existsSync(gameEntry)) {
+    const gv = await bundleVendor(gameEntry, '__renderSdkGame')
+    writeFileSync(join(workDir, 'vendor/game.min.js'), gv.text)
+    vendorScripts.push('./vendor/game.min.js')
+  }
+  if (plan.envRequirement.requiresThree) {
+    const threeVendor = await bundleVendor({ contents: "export * from 'three'", resolveDir: opts.repoRoot }, 'THREE')
+    writeFileSync(join(workDir, THREE_VENDOR_FILE), threeVendor.text)
+    const adapter = await bundleVendor(
+      join(opts.repoRoot, 'packages/compiler/src/adapters/three-page.ts'),
+      '__renderSdkThreeAdapter'
+    )
+    writeFileSync(join(workDir, THREE_ADAPTER_FILE), adapter.text)
+    vendorScripts.push('./' + THREE_VENDOR_FILE, './' + THREE_ADAPTER_FILE)
+  }
+
   const globals = new Map<string, string>()
   const bundles = new Map<string, { digest: string; file: string }>()
   const scriptFiles: string[] = []
@@ -94,15 +116,29 @@ export async function compilePlan(
     scriptFiles.push('./' + file)
   }
 
-  const hostInstances = instances.map((inst) => ({
-    instancePath: inst.instancePath,
-    globalName: globals.get(manifestKey(inst.id, inst.version)) ?? '__rc_missing',
-    startFrame: inst.startFrame,
-    endFrame: inst.endFrame,
-    instanceSeed: deriveInstanceSeed(plan.seed, inst.instancePath),
-    slots: inst.slots,
-    allowedTokens: plan.components.find((x) => x.instancePath === inst.instancePath)?.themeTokensUsed ?? []
-  }))
+  const hostInstances = instances.map((inst) => {
+    const m = manifests.get(manifestKey(inst.id, inst.version))
+    const needsThree = m?.capabilities.requiresThree === true || m?.modality === 'three'
+    return {
+      instancePath: inst.instancePath,
+      globalName: globals.get(manifestKey(inst.id, inst.version)) ?? '__rc_missing',
+      startFrame: inst.startFrame,
+      endFrame: inst.endFrame,
+      instanceSeed: deriveInstanceSeed(plan.seed, inst.instancePath),
+      slots: inst.slots,
+      allowedTokens: plan.components.find((x) => x.instancePath === inst.instancePath)?.themeTokensUsed ?? [],
+      // 缺 token 时 threeConfigFor 抛 E_THREE_TOKEN_MISSING：让编译期失败，而不是渲染出「默认外观」
+      ...(needsThree
+        ? {
+            three: threeConfigFor(opts.theme, {
+              instancePath: inst.instancePath,
+              width: plan.compositionWidth,
+              height: plan.compositionHeight
+            })
+          }
+        : {})
+    }
+  })
 
   const fontCss = emitFontFaces(opts.theme, opts.themeId, opts.repoRoot, workDir, opts.themeFonts)
   const themeCss = (opts.themeCss ?? themeToCss(opts.theme)) + (fontCss ? '\n' + fontCss : '')
@@ -124,6 +160,7 @@ export async function compilePlan(
     plan,
     instances: hostInstances,
     scriptFiles,
+    vendorScripts,
     extraCss: themeCss,
     media,
     themeTokens: opts.theme.tokens,

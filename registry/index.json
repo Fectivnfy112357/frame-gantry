@@ -1,6 +1,6 @@
 {
   "indexVersion": "1.0.0",
-  "generatedAt": "2026-12-08T03:00:22.334Z",
+  "generatedAt": "2026-12-08T05:55:12.141Z",
   "entries": [
     {
       "id": "dataviz.bar-series",
@@ -207,6 +207,89 @@
         ],
         "sources": [
           "self"
+        ]
+      }
+    },
+    {
+      "id": "shot.orbit",
+      "version": "1.0.0",
+      "granularity": "shot",
+      "modality": "three",
+      "manifestDigest": "b557ed4dc7ccded63d494596192e828143b33e808e60e12f2d101a109e4cee41",
+      "tokenSummary": [
+        "color.surface",
+        "color.accent",
+        "color.text",
+        "material.roughness",
+        "material.metalness",
+        "light.key.intensity",
+        "light.key.color",
+        "light.fill.intensity",
+        "light.fill.color",
+        "light.ambient.intensity",
+        "light.ambient.color",
+        "light.shadow.softness",
+        "camera.fov",
+        "camera.near",
+        "camera.far",
+        "post.bloom.threshold",
+        "post.bloom.strength",
+        "post.grain.amount",
+        "post.vignette"
+      ],
+      "assetBytes": 0,
+      "licenseSummary": {
+        "redistributable": true,
+        "kinds": [
+          "MIT"
+        ],
+        "sources": [
+          "self (procedural geometry, no third-party asset)"
+        ]
+      }
+    },
+    {
+      "id": "shot.particle-storm",
+      "version": "1.0.0",
+      "granularity": "shot",
+      "modality": "dom",
+      "manifestDigest": "0ab783040dfbbc09236e81c1e8792b2bae1519448478b89c65a53af638ddc4c7",
+      "tokenSummary": [
+        "color.surface",
+        "color.accent",
+        "color.text"
+      ],
+      "assetBytes": 0,
+      "licenseSummary": {
+        "redistributable": true,
+        "kinds": [
+          "MIT"
+        ],
+        "sources": [
+          "self (procedural particles, no third-party asset)"
+        ]
+      }
+    },
+    {
+      "id": "shot.sprite-runner",
+      "version": "1.0.0",
+      "granularity": "shot",
+      "modality": "dom",
+      "manifestDigest": "f9e396107d927f8461c9982bc0790cb4d32e39f2096d20ad11ceba62cc47d676",
+      "tokenSummary": [
+        "color.surface",
+        "color.text",
+        "color.accent",
+        "color.muted"
+      ],
+      "assetBytes": 0,
+      "licenseSummary": {
+        "redistributable": true,
+        "kinds": [
+          "MIT"
+        ],
+        "sources": [
+          "self (procedural sprite sheet, no third-party asset)"
         ]
       }
     }

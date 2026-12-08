@@ -102,6 +102,85 @@ export const g14: Gate = {
         })
       )
     }
+    // DET-007（架构 4.4）：three 未每帧显式 renderer.render。
+    // 判据范围 = **three 实例**（modality=three 或 capabilities.requiresThree）且声明了 perFrameRender。
+    // 为什么不能只看 drawContract.perFrameRender：DOM 组件也把它设为 true（语义是「每帧调 drawAt」），
+    // 但 DOM 通道没有 renderer.render，按声明判会把它们全部判成 needs-evidence（实测 SIL-01-a/d 与 E2E-01 回归）。
+    // 判据来源是宿主每帧输出的 __renderSdk:render-count 行；通道缺失 → needs-evidence（不得 pass）。
+    const perFrame = plan.components.filter(
+      (c) =>
+        c.drawContract?.perFrameRender === true && (c.modality === 'three' || c.capabilities?.requiresThree === true)
+    )
+    if (perFrame.length > 0) {
+      const counts = ctx.frameStage?.renderCounts
+      if (!counts) {
+        out.push(
+          makeVerdict({
+            gateId: 'G14',
+            ruleId: 'G14/DET-007-UNOBSERVED',
+            status: 'needs-evidence',
+            objectKind: 'component',
+            objectId: perFrame.map((c) => c.instancePath).join(','),
+            field: 'renderCounts',
+            current: 'no __renderSdk:render-count line in the host log',
+            limit: 'one render-count line per drawn frame',
+            remediation:
+              'keep the full host log so per-frame render counts can be read, or drop perFrameRender from the component',
+            evidence: 'out/hyperframes.log',
+            stage: 'M',
+            inputTrust: ['X'],
+            semantic: 'F2'
+          })
+        )
+      } else {
+        for (const c of perFrame) {
+          const rec = counts[c.instancePath]
+          if (!rec) {
+            out.push(
+              makeVerdict({
+                gateId: 'G14',
+                ruleId: 'G14/DET-007-UNOBSERVED',
+                status: 'needs-evidence',
+                objectKind: 'component',
+                objectId: c.instancePath,
+                field: 'renderCounts[' + c.instancePath + ']',
+                current: 'declared perFrameRender but no record for this instance',
+                limit: 'a render-count record for every perFrameRender instance',
+                remediation: 'render again with the full log, or drop perFrameRender for pure-function atoms',
+                evidence: 'out/hyperframes.log',
+                stage: 'M',
+                inputTrust: ['X'],
+                semantic: 'F2'
+              })
+            )
+            continue
+          }
+          const activeFrames = Math.max(0, c.endFrame - c.startFrame)
+          if (rec.renders !== rec.draws || rec.renders < activeFrames) {
+            out.push(
+              makeVerdict({
+                gateId: 'G14',
+                ruleId: 'G14/DET-007-PER-FRAME-RENDER',
+                status: 'block',
+                objectKind: 'component',
+                objectId: c.instancePath,
+                field: 'renderCounts.renders',
+                current: 'renders=' + rec.renders + ' draws=' + rec.draws + ' activeFrames=' + activeFrames,
+                limit: 'renders === draws and renders >= activeFrames (one explicit render per frame)',
+                remediation:
+                  'call renderer.render() once inside every drawAt of ' +
+                  c.instancePath +
+                  ' (three channel renders after drawAt; do not skip it)',
+                evidence: 'out/hyperframes.log#render-count',
+                stage: 'M',
+                inputTrust: ['X'],
+                semantic: 'F1'
+              })
+            )
+          }
+        }
+      }
+    }
     if (out.length === 0)
       out.push(
         makeVerdict({

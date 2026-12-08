@@ -1,51 +1,5 @@
 [
   {
-    "componentId": "layout.two-column",
-    "version": "1.0.0",
-    "runs": [
-      {
-        "theme": "dark-grid",
-        "subject": "s1",
-        "passed": true,
-        "verdicts": [
-          "G3/THEME-OK=pass",
-          "G3/THEME-GUARD-OK=pass",
-          "G20/COL-OK=pass"
-        ]
-      },
-      {
-        "theme": "dark-grid",
-        "subject": "s2",
-        "passed": true,
-        "verdicts": [
-          "G3/THEME-OK=pass",
-          "G3/THEME-GUARD-OK=pass",
-          "G20/COL-OK=pass"
-        ]
-      },
-      {
-        "theme": "light-editorial",
-        "subject": "s1",
-        "passed": true,
-        "verdicts": [
-          "G3/THEME-OK=pass",
-          "G3/THEME-GUARD-OK=pass",
-          "G20/COL-OK=pass"
-        ]
-      },
-      {
-        "theme": "light-editorial",
-        "subject": "s2",
-        "passed": true,
-        "verdicts": [
-          "G3/THEME-OK=pass",
-          "G3/THEME-GUARD-OK=pass",
-          "G20/COL-OK=pass"
-        ]
-      }
-    ]
-  },
-  {
     "componentId": "dataviz.bar-series",
     "version": "1.0.0",
     "runs": [
@@ -92,7 +46,7 @@
     ]
   },
   {
-    "componentId": "layout.grid-cards",
+    "componentId": "effect.pulse",
     "version": "1.0.0",
     "runs": [
       {
@@ -184,7 +138,53 @@
     ]
   },
   {
-    "componentId": "effect.pulse",
+    "componentId": "layout.grid-cards",
+    "version": "1.0.0",
+    "runs": [
+      {
+        "theme": "dark-grid",
+        "subject": "s1",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
+        "theme": "light-editorial",
+        "subject": "s1",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
+        "theme": "light-editorial",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
+        ]
+      }
+    ]
+  },
+  {
+    "componentId": "layout.two-column",
     "version": "1.0.0",
     "runs": [
       {
@@ -317,6 +317,168 @@
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
+        ]
+      }
+    ]
+  },
+  {
+    "componentId": "shot.orbit",
+    "version": "1.0.0",
+    "runs": [
+      {
+        "theme": "dark-grid",
+        "subject": "s1",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G18/BLK-OK=pass",
+          "G20/COL-KIND-UNSUPPORTED=needs-threshold",
+          "G29/PUB-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G18/BLK-OK=pass",
+          "G20/COL-KIND-UNSUPPORTED=needs-threshold",
+          "G29/PUB-OK=pass"
+        ]
+      },
+      {
+        "theme": "light-editorial",
+        "subject": "s1",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G18/BLK-OK=pass",
+          "G20/COL-KIND-UNSUPPORTED=needs-threshold",
+          "G29/PUB-OK=pass"
+        ]
+      },
+      {
+        "theme": "light-editorial",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G18/BLK-OK=pass",
+          "G20/COL-KIND-UNSUPPORTED=needs-threshold",
+          "G29/PUB-OK=pass"
+        ]
+      }
+    ]
+  },
+  {
+    "componentId": "shot.particle-storm",
+    "version": "1.0.0",
+    "runs": [
+      {
+        "theme": "dark-grid",
+        "subject": "s1",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G18/BLK-OK=pass",
+          "G20/COL-KIND-UNSUPPORTED=needs-threshold",
+          "G29/PUB-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G18/BLK-OK=pass",
+          "G20/COL-KIND-UNSUPPORTED=needs-threshold",
+          "G29/PUB-OK=pass"
+        ]
+      },
+      {
+        "theme": "light-editorial",
+        "subject": "s1",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G18/BLK-OK=pass",
+          "G20/COL-KIND-UNSUPPORTED=needs-threshold",
+          "G29/PUB-OK=pass"
+        ]
+      },
+      {
+        "theme": "light-editorial",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G18/BLK-OK=pass",
+          "G20/COL-KIND-UNSUPPORTED=needs-threshold",
+          "G29/PUB-OK=pass"
+        ]
+      }
+    ]
+  },
+  {
+    "componentId": "shot.sprite-runner",
+    "version": "1.0.0",
+    "runs": [
+      {
+        "theme": "dark-grid",
+        "subject": "s1",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G18/BLK-OK=pass",
+          "G20/COL-OK=pass",
+          "G29/PUB-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G18/BLK-OK=pass",
+          "G20/COL-OK=pass",
+          "G29/PUB-OK=pass"
+        ]
+      },
+      {
+        "theme": "light-editorial",
+        "subject": "s1",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G18/BLK-OK=pass",
+          "G20/COL-OK=pass",
+          "G29/PUB-OK=pass"
+        ]
+      },
+      {
+        "theme": "light-editorial",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G18/BLK-OK=pass",
+          "G20/COL-OK=pass",
+          "G29/PUB-OK=pass"
         ]
       }
     ]

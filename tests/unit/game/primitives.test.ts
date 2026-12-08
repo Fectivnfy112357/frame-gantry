@@ -1,0 +1,119 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  spriteFrame,
+  tileAt,
+  particlesAt,
+  simulateToFrame,
+  aabbOverlaps,
+  sweepAabb,
+  replayInput
+} from '@render-sdk/game'
+
+/**
+ * 游戏类原语的判据只有一条：同帧号同输入 → 同画面。
+ * 这里的期望值全部按定义手算成字面量（不从实现里反推），否则测试会自我证明。
+ */
+
+// UT-GAME-01：精灵表帧 → 图集矩形（列优先、按 count 取模回绕）
+test('UT-GAME-01 spriteFrame 按 columns 折行并与 count 取模', () => {
+  const sheet = { frameWidth: 32, frameHeight: 24, columns: 4, count: 5 }
+  assert.deepEqual(spriteFrame(sheet, 0), { x: 0, y: 0, width: 32, height: 24, index: 0 })
+  assert.deepEqual(spriteFrame(sheet, 3), { x: 96, y: 0, width: 32, height: 24, index: 3 })
+  assert.deepEqual(spriteFrame(sheet, 4), { x: 0, y: 24, width: 32, height: 24, index: 4 })
+  // 第 5 帧回绕到第 0 帧（count=5），不是画到第 2 行
+  assert.deepEqual(spriteFrame(sheet, 5), { x: 0, y: 0, width: 32, height: 24, index: 0 })
+  assert.deepEqual(spriteFrame(sheet, 7), { x: 64, y: 0, width: 32, height: 24, index: 2 })
+})
+
+// UT-GAME-02：瓦片查询（越界返回 null，不返回 0 之外的真值）
+test('UT-GAME-02 tileAt 按行列取 tile id，越界返回 null', () => {
+  const map = { columns: 3, rows: 2, data: [1, 2, 3, 4, 5, 6] }
+  assert.equal(tileAt(map, 0, 0), 1)
+  assert.equal(tileAt(map, 2, 0), 3)
+  assert.equal(tileAt(map, 0, 1), 4)
+  assert.equal(tileAt(map, 2, 1), 6)
+  assert.equal(tileAt(map, 3, 0), null)
+  assert.equal(tileAt(map, 0, 2), null)
+  assert.equal(tileAt(map, -1, 0), null)
+})
+
+// UT-GAME-03：粒子位置是帧号的函数（不依赖上一帧的累计状态）
+test('UT-GAME-03 particlesAt 同帧号同输出，且与调用顺序无关', () => {
+  const cfg = {
+    count: 3,
+    originX: 100,
+    originY: 50,
+    velocityX: 10,
+    velocityY: -4,
+    gravity: 2,
+    lifeFrames: 8,
+    jitter: 0,
+    seed: 7
+  }
+  const f2 = particlesAt(cfg, 2)
+  assert.equal(f2.length, 3)
+  for (const p of f2) {
+    assert.equal(p.x, 120) // 100 + 10*2
+    assert.equal(p.y, 46) // 50 + (-4*2) + (2*2*2)/2 = 50 - 8 + 4
+    assert.equal(p.life, 0.75) // 1 - 2/8
+  }
+  // 乱序求值：先算 5 帧再回到 2 帧，结果必须逐位相同
+  particlesAt(cfg, 5)
+  assert.deepEqual(particlesAt(cfg, 2), f2)
+  // 抖动必须由 seed 派生且可复现
+  const j1 = particlesAt({ ...cfg, jitter: 5 }, 2)
+  const j2 = particlesAt({ ...cfg, jitter: 5 }, 2)
+  assert.deepEqual(j1, j2)
+  assert.notDeepEqual(j1, f2)
+})
+
+// UT-GAME-04：确定性模拟必须能「从初始状态重放到第 N 帧」
+test('UT-GAME-04 simulateToFrame 等价于逐步推进，且不携带跨调用状态', () => {
+  const initial = { x: 0, y: 0, vx: 2, vy: 0 }
+  const step = (s: { x: number; y: number; vx: number; vy: number }, dt: number) => ({
+    x: s.x + s.vx * dt,
+    y: s.y + s.vy * dt + 3 * dt * dt,
+    vx: s.vx,
+    vy: s.vy + 6 * dt
+  })
+  const at3 = simulateToFrame(initial, 3, 0.5, step)
+  let manual = initial
+  for (let i = 0; i < 3; i++) manual = step(manual, 0.5)
+  assert.deepEqual(at3, manual)
+
+  // 乱序：先算第 9 帧再算第 3 帧，第 3 帧结果不变（DET-008：不许跨帧累加）
+  simulateToFrame(initial, 9, 0.5, step)
+  assert.deepEqual(simulateToFrame(initial, 3, 0.5, step), at3)
+})
+
+// UT-GAME-05：碰撞简版（AABB 相交 + 扫掠求最早命中时间）
+test('UT-GAME-05 aabbOverlaps 与 sweepAabb 的判据', () => {
+  assert.equal(aabbOverlaps({ x: 0, y: 0, width: 10, height: 10 }, { x: 5, y: 5, width: 10, height: 10 }), true)
+  assert.equal(aabbOverlaps({ x: 0, y: 0, width: 10, height: 10 }, { x: 10, y: 0, width: 5, height: 5 }), false)
+  assert.equal(aabbOverlaps({ x: 0, y: 0, width: 10, height: 10 }, { x: 9.9, y: 0, width: 5, height: 5 }), true)
+
+  const moving = { x: 0, y: 0, width: 10, height: 10 }
+  const target = { x: 20, y: 0, width: 10, height: 10 }
+  // 向左移动 10 px/帧：第 2 帧间距 20 → 仍不重叠；第 3 帧 x=30 越过，扫掠命中在第 2 帧末
+  assert.equal(sweepAabb(moving, { x: 10, y: 0 }, target), 2)
+  // 预算不够时返回 null（不是「永远不会碰到」）：1 px/帧 要到第 11 帧才碰上，只给 3 帧就查不到
+  assert.equal(sweepAabb(moving, { x: 1, y: 0 }, target, 3), null)
+})
+
+// UT-GAME-06：输入重放是帧号的纯函数（乱序重放不分叉）
+test('UT-GAME-06 replayInput 由帧号取值，乱序重放一致', () => {
+  const script = [
+    { frame: 0, left: false, right: true },
+    { frame: 10, left: true, right: false }
+  ]
+  const rightOnly = { left: false, right: true, jump: false }
+  const leftOnly = { left: true, right: false, jump: false }
+  assert.deepEqual(replayInput(script, 0), rightOnly)
+  assert.deepEqual(replayInput(script, 9), rightOnly)
+  assert.deepEqual(replayInput(script, 10), leftOnly)
+  assert.deepEqual(replayInput(script, 99), leftOnly)
+  const a = replayInput(script, 7)
+  replayInput(script, 12)
+  assert.deepEqual(replayInput(script, 7), a)
+})

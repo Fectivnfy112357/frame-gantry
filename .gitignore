@@ -7,6 +7,9 @@ out/
 # 工作树（不进版本库）
 .worktrees/
 
+# 宿主 hyperframes 每次渲染写出的会话状态（组合目录内的缓存）
+.hyperframes/
+
 # 编辑器与系统噪音
 .idea/
 .vscode/

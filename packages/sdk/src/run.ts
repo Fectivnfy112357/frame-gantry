@@ -20,6 +20,7 @@ import { resolveRawCalls } from './raw-calls.ts'
 import { computeGitBaseline } from './git-baseline.ts'
 import { RefuseError } from '@render-sdk/schema/internal/errors'
 import { BASELINE_ID_RE, readBaselineStore, writeBaselineStore } from './baseline.ts'
+import type { CandidateProbeReport, ProbeReport } from '@render-sdk/schema'
 import { loadTheme } from './theme-load.ts'
 
 export interface RunOptions {
@@ -55,6 +56,10 @@ export interface RunOptions {
   registerBaseline?: string
   /** 使用已登记的指纹基线（自动切到 registered-baseline 复渲口径） */
   baselineId?: string
+  /** §4.3 G28：候选 Chrome 版本（把 G11b 的期望值临时替换为该值，并产出候选报告） */
+  candidateVersion?: string
+  /** 测试/复现用：探针阶段显式关闭 WebGL（GT-G11-07 的复现通道） */
+  probeNoWebgl?: boolean
 }
 
 export interface RunOutcome {
@@ -193,6 +198,24 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
     skipStages(['B', 'C', 'M', 'P'])
   }
 
+  /** G28 候选报告：C 段先用探针构造（G11b 需要「期望版本」），渲染后再补齐 flags/captureMode */
+  const buildCandidateProbe = (
+    p: ProbeReport | undefined,
+    renderEnv?: { chromeFlagsBackend: string[]; flagsSource: string; captureModeActual: string; chromeVersion: string }
+  ): CandidateProbeReport => ({
+    candidateVersion: opts.candidateVersion as string,
+    capturedAt: new Date().toISOString(),
+    chromeVersion: p?.chromeVersion ?? renderEnv?.chromeVersion ?? 'unknown',
+    probeAvailable: p !== undefined,
+    webglContextCreated: p?.webglContextCreated === true,
+    chromeFlagsBackend: renderEnv?.chromeFlagsBackend ?? [],
+    flagsSource: (renderEnv?.flagsSource as 'host-log' | 'none' | undefined) ?? 'none',
+    captureModeActual:
+      (renderEnv?.captureModeActual as 'beginframe' | 'screenshot' | 'unknown' | undefined) ?? 'unknown',
+    timeline: 'browser-supported',
+    ...(p ? { probe: p } : {})
+  })
+
   let probe
   if (!aBlocked && !opts.skipProbe) {
     const tProbe = Date.now()
@@ -201,7 +224,8 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
       probe = await probePage({
         indexHtml: c.artifact.entry,
         readinessTimeoutMs: c.project.thresholds.readinessTimeoutMs,
-        families: (theme?.fonts ?? []).map((f) => f.family)
+        families: (theme?.fonts ?? []).map((f) => f.family),
+        ...(opts.probeNoWebgl ? { disableWebgl: true } : {})
       })
     } catch {
       probe = undefined
@@ -213,6 +237,7 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
       writeFileSync(path, JSON.stringify(probe, null, 2) + '\n')
     }
   }
+  const candidateProbeEarly = opts.candidateVersion ? buildCandidateProbe(probe) : undefined
   if (!aBlocked) {
     const verdictsC = await runGates('C', {
       stage: 'C',
@@ -223,7 +248,8 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
       root: opts.root,
       workDir: opts.outDir,
       overrides: baseOverrides,
-      ...(probe ? { probe } : {})
+      ...(probe ? { probe } : {}),
+      ...(candidateProbeEarly ? { candidateProbe: candidateProbeEarly } : {})
     } as never)
     verdicts.push(...verdictsC)
   }
@@ -304,6 +330,14 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
     opts.regressionReportPath,
     'registry/regression-report.json'
   )
+  // G28：候选版本报告落盘（渲染后的 flags/captureMode 才是实测值）
+  let candidateProbe: CandidateProbeReport | undefined
+  if (opts.candidateVersion) {
+    candidateProbe = buildCandidateProbe(probe, first?.renderEnv)
+    mkdirSync(join(opts.outDir, 'g28'), { recursive: true })
+    writeFileSync(join(opts.outDir, 'g28/candidate-probe.json'), JSON.stringify(candidateProbe, null, 2) + '\n')
+  }
+
   const gitBaseline = computeGitBaseline(opts.root)
   const storedBaseline = opts.baselineId ? readBaselineStore(opts.root, opts.baselineId) : null
   if (rawCalls) writeFileSync(join(opts.outDir, 'raw-calls.json'), JSON.stringify(rawCalls, null, 2) + '\n')
@@ -503,7 +537,8 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
     ...(lintWaivers ? { lintWaivers } : {}),
     ...(overrideReasons ? { themeOverrideReasons: overrideReasons } : {}),
     ...(fingerprint ? { fingerprint } : {}),
-    ...(opts.dropFlags && opts.dropFlags.length ? { faultInjection: { dropFlags: opts.dropFlags } } : {})
+    ...(opts.dropFlags && opts.dropFlags.length ? { faultInjection: { dropFlags: opts.dropFlags } } : {}),
+    ...(candidateProbe ? { candidateProbe } : {})
   } as never)
   verdicts.push(...verdictsPub)
 

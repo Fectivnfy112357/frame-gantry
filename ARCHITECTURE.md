@@ -1371,9 +1371,9 @@ const gate = await judge(rep, plan, { layer: 'post' })        // 门禁裁决
 | 2 | 同 WebGL context 累积 vs 新 context | 〔待验证〕harness 模块初始化超时 | 同 context 连续渲与全新 context 单帧逐位相同 | G22（新 browser 实例重渲即是该实验）/ Phase D |
 | 3 | 四类静默失败 fixture 端到端拦截 | 〔待验证〕只验证过 lint+`--strict` | 四个 fixture 各自被对应门禁拦下，且错误消息含 7.3 五要素 | 7.8 / Phase A |
 | 4 | 自动切点与色域采样在真实帧上 | 〔待验证〕只吃受控 JSON | 用已知切点的成片标定，误报/漏报率可接受 | 9.3 / Phase B |
-| 5 | 3D 相机推拉 | 〔待验证〕只测横纵移动/lookAt/滚转 | z 轴推拉渲染正确 | Phase D |
+| 5 | 3D 相机推拉 | 〔已测 2026-12-08〕`shot.orbit` 每帧改 `camera.position.z`（6→4）+ 横移 + lookAt，240 帧全部唯一、两遍逐帧 SHA-256 差异 0/240、单帧 seek 与顺序帧逐位一致 | z 轴推拉渲染正确 | Phase D（已验收） |
 | 6 | 贴图/骨骼/动画/KTX2/Draco | 〔待验证〕glTF 最小链路（.gltf + .bin）已通 | 各类型资产加载并渲染 | Phase D |
-| 7 | 游戏类全部原子 | 〔待验证〕完全未测 | 精灵表/瓦片/粒子/确定性模拟/碰撞简版逐项可渲 | Phase D |
+| 7 | 游戏类全部原子 | 〔已测 2026-12-08〕`packages/game` 的精灵表/瓦片/粒子/确定性模拟/碰撞简版/输入重放经 `ctx.primitives` 注入；`shot.sprite-runner` 与 `shot.particle-storm` 在两套主题 × 两种题材下出片且 G3/G18/G20/G29 不阻断 | 精灵表/瓦片/粒子/确定性模拟/碰撞简版逐项可渲 | Phase D（已验收） |
 | 8 | 音频原子 | 〔待验证〕cue/节拍/多轨/淡化未测 | 多轨混音 + cue 对齐 + 淡化曲线可复现 | Phase B |
 | 9 | 字体就绪与等待 | 〔待验证〕未测外部字体加载 | G8 能拦住字体未就绪并给出可执行错误 | Phase A |
 | 10 | Pixi lazy（mount 才加载） | 〔待验证〕只测 eager 顶层加载 | lazy 变体请求集合与非引用组件隔离仍成立 | 5.5 / Phase C |

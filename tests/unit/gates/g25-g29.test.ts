@@ -78,10 +78,28 @@ const plan = {
 }
 
 const TOKENS = {
-  'color.surface': '#0f172a',
-  'color.text': '#e2e8f0',
+  'color.surface': 'gray900',
+  'color.text': 'gray100',
   'color.accent': '#38bdf8',
-  'type.family.body': 'sans-serif'
+  'color.muted': '#94a3b8',
+  'type.family.body': 'sans-serif',
+  'material.roughness': '0.55',
+  'material.metalness': '0.2',
+  'material.grain': '0.08',
+  'light.key.color': '#ffffff',
+  'light.key.intensity': '1.4',
+  'light.fill.color': '#7fb3ff',
+  'light.fill.intensity': '0.5',
+  'light.ambient.color': '#22303f',
+  'light.ambient.intensity': '0.35',
+  'light.shadow.softness': '0.35',
+  'camera.fov': '42',
+  'camera.near': '0.5',
+  'camera.far': '120',
+  'post.bloom.threshold': '0.65',
+  'post.bloom.strength': '0.35',
+  'post.grain.amount': '0.03',
+  'post.vignette': '0.25'
 }
 
 function mkCase(name: string, opts: any = {}) {

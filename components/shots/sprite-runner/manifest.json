@@ -1,0 +1,78 @@
+{
+  "manifestVersion": "1.0.0",
+  "id": "shot.sprite-runner",
+  "version": "1.0.0",
+  "granularity": "shot",
+  "modality": "dom",
+  "inputs": [
+    {
+      "name": "label",
+      "type": "text",
+      "required": false,
+      "maxLength": 24
+    }
+  ],
+  "children": null,
+  "themeTokens": {
+    "consumes": [
+      "color.surface",
+      "color.text",
+      "color.accent",
+      "color.muted"
+    ],
+    "optional": []
+  },
+  "assets": [],
+  "license": {
+    "source": "self (procedural sprite sheet, no third-party asset)",
+    "license": "MIT",
+    "redistributable": true
+  },
+  "timing": {
+    "durationFrames": 48,
+    "cutPointsDeclared": []
+  },
+  "randomness": {
+    "usesSeed": true,
+    "notes": "sprite sheet cells are drawn deterministically; the seed drives tile twinkle only"
+  },
+  "acceptance": {
+    "maxStillFrames": 0,
+    "colorDeviation": {
+      "space": "srgb",
+      "metric": "maxChannelDelta",
+      "maxDelta": 6,
+      "sampleRegions": [
+        {
+          "id": "sky",
+          "frames": "all",
+          "rect": {
+            "x": 560,
+            "y": 8,
+            "width": 32,
+            "height": 32
+          },
+          "expect": {
+            "kind": "solid",
+            "token": "color.surface"
+          }
+        }
+      ]
+    }
+  },
+  "capabilities": {
+    "requiresWebGL": false,
+    "requiresThree": false,
+    "requiresPixi": false,
+    "perFrameRender": false
+  },
+  "drawContract": {
+    "perFrameRender": false,
+    "awaitReady": true,
+    "deterministic": true
+  },
+  "failureHints": {
+    "G18": "every frame must move the sprite; maxStillFrames=0 declares that",
+    "G20": "the sky region must stay exactly color.surface"
+  }
+}

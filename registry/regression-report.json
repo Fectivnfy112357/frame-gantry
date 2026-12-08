@@ -1,0 +1,25 @@
+{
+  "status": "pass",
+  "sequentialRerender": {
+    "status": "pass"
+  },
+  "seek": {
+    "status": "pass"
+  },
+  "spec": {
+    "status": "pass"
+  },
+  "validator": {
+    "status": "pass"
+  },
+  "newDependencies": [
+    {
+      "name": "three",
+      "version": "0.187.0",
+      "license": "MIT"
+    }
+  ],
+  "hostChains": [
+    "3d"
+  ]
+}

@@ -17,6 +17,8 @@ import { computeTimingObserved } from './watchdog.ts'
 import { parseRenderMeta } from './meta.ts'
 import { parseAccessLog } from './requests.ts'
 import { collectRenderEnv, resolveBrowserExecutable, parseBrowserLaunch, HF_EXPECTED_VERSION } from './render-env.ts'
+import { parseRenderCounts } from './render-counts.ts'
+import type { RenderCountRecord } from './render-counts.ts'
 
 export * from './argv.ts'
 export * from './chrome-lock.ts'
@@ -27,6 +29,7 @@ export * from './requests.ts'
 export * from './render-env.ts'
 export * from './driver.ts'
 export * from './probe.ts'
+export * from './render-counts.ts'
 export * from './backends.ts'
 
 export interface RenderOptions {
@@ -63,6 +66,8 @@ export interface FrameStageResult {
   timingObserved?: ReturnType<typeof computeTimingObserved>
   metaEvents: ReturnType<typeof parseRenderMeta>
   themeViolations: Array<{ instance: string; token: string }> | null
+  /** DET-007 的观测值；null = 通道缺失（不得当 0） */
+  renderCounts: Record<string, RenderCountRecord> | null
 }
 
 /**
@@ -160,7 +165,8 @@ export async function renderFrames(
     ...(reported ? { timingReported: reported } : {}),
     timingObserved: computeTimingObserved(opts.framesDir),
     metaEvents,
-    themeViolations: parseThemeViolations(logText)
+    themeViolations: parseThemeViolations(logText),
+    renderCounts: parseRenderCounts(logText)
   }
 }
 

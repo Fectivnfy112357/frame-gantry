@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { openFrameSource, scanSequence } from '@render-sdk/validator'
 
@@ -147,6 +147,13 @@ test('CT-MANIFEST-02 写出跨主题契约报告（7 组件 × 2 主题 × 2 题
     assert.equal(new Set(r.runs.map((x) => x.subject)).size, 2, r.componentId + ' 应覆盖两种题材')
   }
   writeFileSync(join(root, 'out/gates/phaseC/contract-tests.json'), JSON.stringify(report, null, 2) + '\n')
-  // 产品约定路径：G25④ 在没传 --contract-tests 时读它
-  writeFileSync(join(root, 'registry/contract-tests.json'), JSON.stringify(report, null, 2) + '\n')
+  // 产品约定路径：G25④ 在没传 --contract-tests 时读它。
+  // 合并而不是覆盖：Phase D 的组件契约报告也写这个文件，node --test 并行时覆盖会丢组件。
+  const path = join(root, 'registry/contract-tests.json')
+  const existing = existsSync(path) ? (JSON.parse(readFileSync(path, 'utf8')) as Array<{ componentId: string }>) : []
+  const mine = new Set(report.map((r) => r.componentId))
+  const merged = [...existing.filter((e) => !mine.has(e.componentId)), ...report].sort((a, b) =>
+    a.componentId.localeCompare(b.componentId)
+  )
+  writeFileSync(path, JSON.stringify(merged, null, 2) + '\n')
 })

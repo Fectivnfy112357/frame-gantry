@@ -1,0 +1,25 @@
+{
+  "id": "game-particles-24",
+  "fps": 24,
+  "width": 640,
+  "height": 360,
+  "durationFrames": 24,
+  "seed": 5,
+  "theme": {
+    "base": "dark-grid"
+  },
+  "timeline": [
+    {
+      "id": "main",
+      "component": {
+        "id": "shot.particle-storm",
+        "version": "1.0.0"
+      },
+      "startFrame": 0,
+      "durationFrames": 24,
+      "slots": {
+        "label": "storm"
+      }
+    }
+  ]
+}

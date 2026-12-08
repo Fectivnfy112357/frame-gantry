@@ -45,3 +45,36 @@ export async function bundleComponent(entry: string, globalName: string): Promis
 export function moduleDigestOf(bundleText: string): string {
   return sha256Hex(bundleText)
 }
+
+/**
+ * 宿主级 vendor 打包（three / three-adapter / game 原语）。
+ * 与组件 bundle 的区别：不打 inline sourcemap（体积），并且允许 beminify。
+ * 这些文件不是组件闭包的一部分，因此不进 G25⑦ 的 host 内联判定。
+ */
+export async function bundleVendor(
+  entry: string | { contents: string; resolveDir: string },
+  globalName: string
+): Promise<BundleResult> {
+  const result = await build({
+    ...(typeof entry === 'string'
+      ? { entryPoints: [entry] }
+      : { stdin: { contents: entry.contents, resolveDir: entry.resolveDir, loader: 'ts' as const } }),
+    bundle: true,
+    write: false,
+    format: 'iife',
+    globalName,
+    platform: 'browser',
+    target: 'es2022',
+    minify: true,
+    legalComments: 'none',
+    metafile: true,
+    logLevel: 'silent'
+  })
+  const text = result.outputFiles[0]?.text ?? ''
+  return {
+    text,
+    digest: moduleDigestOf(text),
+    inputs: Object.keys(result.metafile?.inputs ?? {}).sort(),
+    sourceMap: null
+  }
+}

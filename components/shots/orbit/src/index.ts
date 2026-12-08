@@ -1,0 +1,50 @@
+// 3D 场景组件：模型（程序化几何）+ 材质 + 灯光 + 阴影 + 后处理 + 相机推拉。
+// 全部外观参数来自主题（ctx.material/light/post 内部按 token 取值），组件不传数字与色值（LINT-THEME-006）。
+// 运动一律由 frameIndex 计算（DET-008）：不保留跨帧累加状态，乱序 seek 与顺序渲染同帧同画面。
+export default {
+  mount(el, opts) {
+    const three = opts && opts.three
+    const scene = opts && opts.scene
+    const camera = opts && opts.camera
+    const material = opts && opts.material
+    const light = opts && opts.light
+    if (!three || !scene || !camera || !material) return
+
+    light('key')
+    light('fill')
+    light('ambient')
+
+    const body = new three.Mesh(new three.BoxGeometry(1.6, 1.6, 1.6), material('color.accent'))
+    body.castShadow = true
+    scene.add(body)
+
+    const ground = new three.Mesh(new three.PlaneGeometry(12, 12), material('color.surface'))
+    ground.receiveShadow = true
+    ground.rotation.x = -Math.PI / 2
+    ground.position.y = -1.6
+    scene.add(ground)
+
+    const ring = new three.Mesh(new three.BoxGeometry(2.6, 0.08, 2.6), material('color.text'))
+    ring.position.y = 1.4
+    ring.castShadow = true
+    scene.add(ring)
+
+    el.__orbit = { body, ring, camera }
+  },
+
+  drawAt(ctx) {
+    const st = ctx.el && ctx.el.__orbit
+    if (!st) return
+    const f = ctx.frameIndex % 48
+    const t = f / 48
+    const spin = t * Math.PI * 2
+    st.body.rotation.y = spin
+    st.body.rotation.x = spin * 0.35
+    st.body.position.y = Math.sin(spin) * 0.3
+    st.ring.position.y = 1.4 + Math.cos(spin) * 0.2
+    // 相机推拉 + 轻微横移：z 轴推拉是架构 12.3#5 的验收项
+    st.camera.position.z = 6 - Math.sin(t * Math.PI) * 2
+    st.camera.position.x = Math.sin(spin) * 1.2
+    st.camera.lookAt(0, 0, 0)
+  }
+}

@@ -8,6 +8,8 @@ export interface ProbeOptions {
   readinessTimeoutMs: number
   families: string[]
   browserPath?: string
+  /** 测试/复现用：显式关闭 WebGL，用来证明 G11b 的 ENV-WEBGL-FAIL 真的会拦（GT-G11-07） */
+  disableWebgl?: boolean
 }
 
 /**
@@ -24,7 +26,13 @@ export async function probePage(opts: ProbeOptions): Promise<ProbeReport> {
   const browser = await puppeteer.launch({
     executablePath,
     headless: 'shell',
-    args: [...SWIFTSHADER_FLAGS, DISABLE_GPU_COMPOSITING, '--no-sandbox', '--disable-dev-shm-usage']
+    args: [
+      ...SWIFTSHADER_FLAGS,
+      DISABLE_GPU_COMPOSITING,
+      '--no-sandbox',
+      '--disable-dev-shm-usage',
+      ...(opts.disableWebgl ? ['--disable-webgl', '--disable-webgl2', '--disable-3d-apis'] : [])
+    ]
   })
   try {
     const page = await browser.newPage()
@@ -43,7 +51,10 @@ export async function probePage(opts: ProbeOptions): Promise<ProbeReport> {
         }
         try {
           const canvas = document.createElement('canvas')
-          const gl = canvas.getContext('webgl') || canvas.getContext('experimental-webgl')
+          // three 0.187 用 WebGL2；同时接受 WebGL1 是因为 per-frame 渲染链在这两种上下文下都能出帧，
+          // 「只有 WebGL1 时 three 会失败」由真实渲染链路（G12/G14）而不是探针来判。
+          const gl2 = canvas.getContext('webgl2')
+          const gl = gl2 || canvas.getContext('webgl') || canvas.getContext('experimental-webgl')
           out.webglContextCreated = Boolean(gl)
         } catch {
           out.webglContextCreated = false

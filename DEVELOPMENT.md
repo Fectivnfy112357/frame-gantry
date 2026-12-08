@@ -814,7 +814,7 @@ entry: declare | preflight | probe | render | full      （默认 full）
 --regression-report <path>       G27 回归报告（缺省 registry/regression-report.json）
 --json                           机器可读输出（stdout 单 JSON 对象）
 --no-color
---candidate-version <v>          G28 用：把 G11b 的期望 Chrome 版本临时替换为 <v>（SDK 侧开关）；**当前实现直接拒绝（`E_CANDIDATE_VERSION_PHASE_D`，exit 11），属 Phase D**
+--candidate-version <v>          G28 用：把 G11b 的期望 Chrome 版本临时替换为 <v>，产出 `out/g28/candidate-probe.json` 供 G28 裁决（Phase D 已实现）
 --fixed-hostname                 CI 用：把 hostname 写进 machineId 的固定部分（否则容器每次不同 → 只能落 C3，§6.6）
 --no-force                       CI 用：禁止 --force（D5 裁「禁止」时的实现位；默认不存在此开关）
 
@@ -822,6 +822,7 @@ entry: declare | preflight | probe | render | full      （默认 full）
 --stall-gap <ms>                 覆盖 stall 阈值（SIL-03 用 3000；生产默认 45000，由 §2.6 表定义）
 --fake-clock                     G15 的 mtime 场景注入（§4.6 允许的第二个 stub）
 --stub-lint-clean                把 lint 替换为「0 error」（仅 SIL-04-c）
+--probe-no-webgl                 探针阶段显式禁用 WebGL（GT-G11-07 的复现通道；生产入口拒绝）
 ```
 
 | 退出码 | 含义 | 对应语义 | 输出要求 |
@@ -1455,7 +1456,7 @@ export async function runGates(stage: GateStage, ctx: GateContext): Promise<Gate
 | 实现位置 | `gates/src/pre/g11a-env.ts`、`gates/src/probe/g11b-backend.ts`、`gates/src/pre/g11c-argv.ts` |
 | 输入 | a：`LOCKED_VERSIONS` 与 lockfile（**B**）、`plan.envRequirement`（**B**）、`plan.renderMode`（**B**）；b：探针回报（**X**）；c：`buildHyperframesArgv` 的输出（**B**） |
 | 判据 a | 锁定 Chrome 版本与 lockfile 一致；ffmpeg/ffprobe/HyperFrames 版本同锁；承诺模式下 `workers === 1`（否则要求 `envDrift`）；`renderMode` 与 `plan.components[].modality` 相容（计划层复核，与 G4 同源但独立执行） |
-| 判据 b | `chromeVersion == LOCKED.chrome`；`chromeFlagsBackend` **集合恰好等于**按分支算出的期望集（v0.2 改为三分支，见下）；`captureModeActual === 'screenshot'`（v0.2 按实测修正：`--experimental-fast-capture=false` 下宿主自报 `captureMode: "screenshot"`〔实测 2026-12-08〕；v0.1 的 `beginframe` 是**快照路径**的名字，不是承诺模式的值）；`requiresWebGL` 时 WebGL context 真能创建；`browserPathVar` 已记录；`workers` 以宿主元数据的 `workerCount` 为准（v0.2：不再是「我们写进 argv 的值」自证） |
+| 判据 b | `chromeVersion == LOCKED.chrome`（**`--candidate-version <v>` 模式下期望值临时替换为 <v>**，否则与 G28 构成循环，见 §8 A5；实现见 `gates/src/probe/g11b-backend.ts`）；`chromeFlagsBackend` **集合恰好等于**按分支算出的期望集（v0.2 改为三分支，见下）；`captureModeActual === 'screenshot'`（v0.2 按实测修正：`--experimental-fast-capture=false` 下宿主自报 `captureMode: "screenshot"`〔实测 2026-12-08〕；v0.1 的 `beginframe` 是**快照路径**的名字，不是承诺模式的值）；`requiresWebGL` 时 WebGL context 真能创建；`browserPathVar` 已记录；`workers` 以宿主元数据的 `workerCount` 为准（v0.2：不再是「我们写进 argv 的值」自证） |
 
 **期望 flag 集的三分支（v0.2，源码核实）**：`getBrowserGpuArgs('software')` 与 `getBrowserGpuArgs('auto')` 返回**相同的三项** `--use-gl=angle`/`--use-angle=swiftshader`/`--enable-unsafe-swiftshader`；`--disable-gpu-compositing` 只在 `browserGpuMode === 'software' && !softwareWebGpu` 时追加（`dist/chunk-CJZDRHX3.js:2291`）。
 
@@ -1488,10 +1489,10 @@ export async function runGates(stage: GateStage, ctx: GateContext): Promise<Gate
 |---|---|
 | 实现位置 | `gates/src/mid/g14-frames.ts`；重放在 `runtime/src/driver.ts` 的 `seekReplay`（v0.2 从 `capture.ts` 移出：`capture.ts` 只依赖 `node:fs`、职责是目录扫描，起不了浏览器。隔离级别改为**独立进程 + 独立 browser 实例**——宿主无 `connect` 能力，架构 8.5 已证 `browserURL`/`browserWSEndpoint`/`connect` 在 dist 零命中，故「同一实例内 seek」不可达，v0.1 的写法是空承诺） |
 | 输入 | `FrameSet`（**B**）、抽样帧重放 hash（**B**）、`plan.cuts[]`（**B**，决定抽样点） |
-| 判据 | ① `count === durationFrames`；② 每帧尺寸 == **`plan.outputWidth/Height`**（v0.2 拆分字段，见 §2.3.1：传 `--resolution` 时输出尺寸由 deviceScaleFactor 决定，与合成尺寸不同）；③ 命名 `frame_%06d.png` 连续无缺号（`gaps.length === 0`）；④ **抽样集合固定**：首帧、末帧、每个切点帧、随机 2 帧（随机源 = `plan.seed`，可复现）；每个抽样帧用 `--start/--end`（帧→秒换算，§3.7）**独立渲一次，同一帧渲两次**，比较 `frameFileSha256` 全等（`drawAt` 幂等）；⑤ 文件 mtime 单调不减，并与宿主元数据的 `framesCompleted` 序列双源交叉（v0.2：`heartbeatIndex` **在 0.10.17 的实测里不存在**，不要引用它；`framesCompleted` 单调递增才说明渲染在推进）。`--debug` 未启用 → G11c 已阻断；`--debug` 启用但 trace 行缺失 → `needs-evidence`（区分「通道未启用」与「通道启用但事件缺失」，见 §2.5）；⑥ 重放请求的帧数超过 `durationFrames` 时 `FRM-RANGE`；⑦ **P1 追加**：`GT-G14-06` 随机 20 个帧号各自独立 seek（nightly，架构 12.3 #1 的验收条件；v0.1 只固定 4~5 个抽样点，窄于上游验收项） |
+| 判据 | ① `count === durationFrames`；② 每帧尺寸 == **`plan.outputWidth/Height`**（v0.2 拆分字段，见 §2.3.1：传 `--resolution` 时输出尺寸由 deviceScaleFactor 决定，与合成尺寸不同）；③ 命名 `frame_%06d.png` 连续无缺号（`gaps.length === 0`）；④ **抽样集合固定**：首帧、末帧、每个切点帧、随机 2 帧（随机源 = `plan.seed`，可复现）；每个抽样帧用 `--start/--end`（帧→秒换算，§3.7）**独立渲一次，同一帧渲两次**，比较 `frameFileSha256` 全等（`drawAt` 幂等）；⑤ 文件 mtime 单调不减，并与宿主元数据的 `framesCompleted` 序列双源交叉（v0.2：`heartbeatIndex` **在 0.10.17 的实测里不存在**，不要引用它；`framesCompleted` 单调递增才说明渲染在推进）。`--debug` 未启用 → G11c 已阻断；`--debug` 启用但 trace 行缺失 → `needs-evidence`（区分「通道未启用」与「通道启用但事件缺失」，见 §2.5）；⑥ 重放请求的帧数超过 `durationFrames` 时 `FRM-RANGE`；⑦ **P1 追加**：`GT-G14-06` 随机 20 个帧号各自独立 seek（nightly，架构 12.3 #1 的验收条件；v0.1 只固定 4~5 个抽样点，窄于上游验收项）；⑧ **DET-007（Phase D）**：`drawContract.perFrameRender === true` 的实例，宿主每帧输出的 `__renderSdk:render-count` 必须满足 `renders === draws` 且 `renders >= 活跃帧数`；通道缺失 → `needs-evidence`（不得当 0 判 pass）；不声明 `perFrameRender` 的实例不参与（纯函数原子不渲染） |
 | 裁决 | block（F1） |
 | 消息样例 | `[G14/FRM-COUNT] object=media:frames current=213 limit=240 remediation=fix the composition root marker so all frames are captured and re-render evidence=out/demo/frames (213 files) measuredBy=internal@0.1.0` |
-| 用例 | `GT-G14-01` 帧数少（`fx-no-root`，**仅 `--force G6` 路径可达**，见 SIL-02）/ `GT-G14-02` 输出尺寸与 `outputWidth/Height` 不符 / `GT-G14-03` 缺号 / `GT-G14-04` 非幂等（专造跨帧累加状态的组件）/ `GT-G14-05` 抽样集合漏末帧（回归：证明集合是固定的）/ `GT-G14-06` 随机 20 帧独立 seek（nightly）/ `GR-G14-01` 240 帧全合法 / `GR-G14-02` `--resolution` 生效时输出尺寸 == 预设尺寸且合成尺寸不变 |
+| 用例 | `GT-G14-01` 帧数少（`fx-no-root`，**仅 `--force G6` 路径可达**，见 SIL-02）/ `GT-G14-02` 输出尺寸与 `outputWidth/Height` 不符 / `GT-G14-03` 缺号 / `GT-G14-04` 非幂等（专造跨帧累加状态的组件）/ `GT-G14-05` 抽样集合漏末帧（回归：证明集合是固定的）/ `GT-G14-06` 随机 20 帧独立 seek（nightly）/ `GR-G14-01` 240 帧全合法 / `GR-G14-02` `--resolution` 生效时输出尺寸 == 预设尺寸且合成尺寸不变 / `GT-G14-07` `renders != draws` → `DET-007-PER-FRAME-RENDER` block / `GR-G14-07` 每帧各渲染一次不报 / `GN-G14-07` 无观测通道 → `needs-evidence` / `GR-G14-08` `perFrameRender=false` 的实例不参与 |
 
 **帧数少为何归 G14 而不是 G6**：G6 判「标记在不在」，G14 判「产出够不够」。两者独立性来源不同（落盘 HTML vs 输出文件计数），构成 7.8 第 2 类的主拦 + 兜底。
 
@@ -1642,7 +1643,8 @@ export async function runGates(stage: GateStage, ctx: GateContext): Promise<Gate
 | 判据 | **触发条件是「修改锁定版本」这件事，不是每次渲染**。① 候选版本上 G11b 的**全部子判据**通过——用 `--candidate-version <v>` 模式把「期望值」临时改为候选值（否则「G11b 要求 `chromeVersion==` 锁定值」与「在候选版本上跑」构成循环，见 §8 A5）；② 回归报告覆盖四类（顺序复渲 / 独立 seek / 规格 / Validator）；③ 报告明确记录 `webglContextCreated: true`（SwiftShader 弃用风险的唯一硬证据） |
 | 裁决 | block（阻断的是「改锁定值」这个动作） |
 | 消息样例 | `[G28/ENV-CANDIDATE-PROBE] object=env:chrome@154.0.7000.1 field=chromeFlagsBackend current=webglContextCreated=false limit=true on the candidate version remediation=do not change LOCKED_VERSIONS.chrome until a candidate passes G11b with a created WebGL context evidence=out/g28/candidate-probe.json measuredBy=chrome@154.0.7000.1` |
-| 用例 | `GT-G28-01` 候选版本 context 创建失败 / `GT-G28-02` 缺回归报告 / `GT-G28-03` `--candidate-version` 模式绕过锁定值比较（回归：证明无循环）/ `GR-G28-01` 候选版本全通过并改锁定值 |
+| 用例 | `GT-G28-01` 候选版本 context 创建失败 / `GT-G28-02` 缺回归报告 / `GT-G28-03` 无候选流程 → `NOT-TRIGGERED`（回归：证明「锁定值未改」不构成循环）/ `GR-G28-01` 候选版本全通过并改锁定值 / `GT-G28-04` 实测版本与候选值不符 / `GT-G28-05` 候选版本跑成 beginframe / `GT-G28-06` 候选探针未跑起来 → `needs-evidence` |
+| 实现说明（Phase D） | 报告落在 `out/g28/candidate-probe.json`（`CandidateProbeReport`）；`probeAvailable=false` 时判 `needs-evidence` 而不是「context 创建失败」——探针没跑起来不构成失败证据 |
 
 #### G29 主题不写死审计（PUB）
 
@@ -1891,6 +1893,8 @@ flowchart LR
 | 3D 成本考量 | 240 帧软件光栅 1:42–2:07（〔实测〕），自比对 3:24–4:14；单帧 seek 6.33s。因此 3D 的 G22 不进每次 CI，进 nightly；每次 CI 只跑 24 帧 3D 冒烟（约 12–14s） |
 | /tdd 首批红测 | `GT-G22-01` 在 3D 组件上注入跨帧状态 / `UT-RT-03` `DET-007` 调用计数 == 帧数 |
 | 风险 | ① 软件光栅下 GPU stall 警告会让 G12 频繁告警 → 必须留在白名单（已有）；② 后处理（bloom）在 G20 下会被 `effect` 覆盖，若组件声明成 `solid` 会误伤 → 组件模板必须给 `effect` |
+| 实施现状（2026-12-08） | ① `adapter-three` 落在 `compiler/src/adapters/three.ts`（主题→场景配置，缺 token 抛 `E_THREE_TOKEN_MISSING`）+ `three-page.ts`（页面运行时：`material/light/post` 受控入口、每帧显式 render、单趟后处理）；② `components/shots/orbit`（模型+材质+灯光+阴影+后处理+相机推拉）；③ 游戏原语 `packages/game`（精灵表/瓦片/粒子/确定性模拟/碰撞/输入重放）经 `ctx.primitives` 注入，两个游戏组件 `shot.sprite-runner`、`shot.particle-storm`；④ G11b 的 WebGL 分支在 3D 项目上跑通（`GT-G11-07` 用 `--probe-no-webgl` 复现 block）；⑤ G28 的 `--candidate-version` 已实现（`gates/src/publish/g28-chrome.ts`）；⑥ 实测（本机 SwANGLE/SwiftShader、640×360）：240 帧单遍 S6 ≈ 17.6s，两遍 35.2s，两遍逐帧 SHA-256 差异 0/240；单帧 seek 1.94s 且与顺序渲染 frame#120 逐位一致；**GPU 路径未测**（CLI 拒绝 `--backend chrome-gpu`，本机也无独显） |
+| 与实现口径的差异 | `effect` 区域在 G20/G25 仍判 `needs-threshold`（`colorDecision` 只给 `solid` 正式值，D3 未裁），与 §6.3「effect 已实现」的表述不一致；本阶段按「不新增阈值」保留 `needs-threshold` |
 
 ### 5.7 Phase E：交付留痕与发布门禁收口
 
@@ -1910,14 +1914,14 @@ flowchart LR
 |---|---|---|---|---|---|---|
 | G1, G2, G3a, G5, G6, G7, G9, G10 | 类型 | **实现** | | | | |
 | G4 | 类型 | **实现** | | | | |
-| G8, G11a, G11b, G11c, G12, G14, G15 | | **实现** | | | D 补 WebGL 分支 | |
+| G8, G11a, G11b, G11c, G12, G14, G15 | | **实现** | | | **实现**（G11b WebGL 分支 / G14 DET-007） | |
 | G3b | | 采集 | **裁决** | | | |
 | G17, G18, G19, G20, G21, G23 | | | **实现** | | D 标定 | |
-| G22 | | 测试用 baseline | **实现** | | D 3D 全等 | |
+| G22 | | 测试用 baseline | **实现** | | 退役（3D 一致性改为留痕） | |
 | G24 | | 采集(warn) | | **严格模式** | | |
 | G25, G29 | | | | **实现** | | |
 | G26, G27, G30, G31 | 类型 | | | | | **实现** |
-| G28 | | | | | **实现** | 接入 CI |
+| G28 | | | | | **实现**（candidate-probe） | 接入 CI |
 
 「P0 类型」= 该门的输入/输出类型在 Phase 0 冻结；「采集」= 只记录不裁决；「实现」= 有判据、有 fixture、有测试编号。
 
