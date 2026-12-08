@@ -227,7 +227,7 @@ export async function runGates(stage: GateStage, ctx: GateContext): Promise<Gate
 | 输入 | `Project/NormalizedProject`（**B**，结构化输入可重读可重算）；JSON Schema（**B**，落盘） |
 | 判据 | `errors.length === 0`；`fps > 0` 且 `Number.isFinite`；`width/height` 为偶且 `>= 320`，且**必须落在「合成可渲染尺寸」上**（宿主 `--resolution` 只接受预设，无 720p、无 320×240、无任意 WxH，见 development §3.7 `resolutionPresetFor`。因此「任意尺寸」只能靠**合成自身尺寸**实现——`data-width/height` 写成目标值，且此时**不得传** `--resolution`，否则输出尺寸与合成尺寸会被 deviceScaleFactor 解耦，G6-b/G14②/G17① 三处对同一字段的期望分裂）；`durationFrames >= 1` 且为整数；所有时间点已映射为整数帧（`roundingLog.length` 覆盖所有秒值输入）；未知字段（`strict`）拒绝 |
 | 裁决 | block（F1）。schema 自身加载失败 → `status:'block'` + `ruleId:'G1/SCHEMA-UNAVAILABLE'` + 消息写「工具异常」 |
-| 消息样例 | `[G1/SCHEMA-DIM-ODD] object=project:demo-open field=width current=1921 limit=even integer >= 320 remediation=set width to 1920 or another even value evidence=project.json#/width measuredBy=zod@3.23.8` |
+| 消息样例 | `[G1/SCHEMA-DIM-ODD] object=project:demo-open field=width current=1921 limit=even integer >= 320 remediation=set width to 1920 or another even value evidence=project.json#/width measuredBy=zod@<lockfile>` |
 | 用例 | `GT-G01-01` 奇宽 / `GT-G01-02` 未知字段 / `GT-G01-03` `fps=0` / `GT-G01-04` `durationFrames=0` / `GT-G01-05` 秒值未落帧 / `GR-G01-01` 合法工程（1920×1080，映射到 `landscape`）/ `GR-G01-02` 最小合法（320×240，1 帧；**仅单元层**——宿主无该预设，端到端由 `E2E-02` 用 720×480 的合成尺寸验证，不传 `--resolution`）/ `GR-G01-03` 非预设尺寸（1000×1000）走合成尺寸路径且 `argv` 不含 `--resolution`（`UT-RT-05` 覆盖映射本身） |
 
 #### G2 槽位（A）
@@ -307,7 +307,7 @@ export async function runGates(stage: GateStage, ctx: GateContext): Promise<Gate
 | 输入 | 探针回报（**X**）：`fonts.ready` 状态与耗时、全部 `window.__ready` Promise 结果、图片 `naturalWidth`、pending 请求清单、探针超时 |
 | 判据 | ① `document.fonts.ready` 在 `readinessTimeoutMs`（默认 15000）内 resolve，**且**每个被 `theme.type.family.*` 声明引用的族满足 `document.fonts.check('16px "<family>"') === true` **且** 该 `FontFace.status === 'loaded'`（仅 `ready` 不足，见下）；② 每个 `drawContract.awaitReady` 的实例其 `__ready` resolve；③ 所有 `<img>` `naturalWidth > 0`；④ 主判据全过、但 `performance.getEntriesByType('resource')` 中有未 `responseEnd` 条目 → `warn`（`READY-RESOURCE-PENDING`，进 §1.1 的 warn 白名单；**不得**升 `needs-evidence`，否则 G31(5) 会让交付死锁，且 G28 在候选 Chrome 上跑 G8 时跨版本差异会误伤）；⑤ 探针本身超时 → `needs-evidence` 而非 block（无法区分「环境慢」与「页面坏」） |
 | 裁决 | block（F1）/ `needs-evidence`（探针超时） |
-| 消息样例 | `[G8/READY-FONTS-TIMEOUT] object=instance:shot.title-push@1.2.0/children[0] field=drawContract.awaitReady current=timeout after 15000ms limit=resolved within 15000ms remediation=await document.fonts.ready in mount() or mark drawContract.awaitReady=false evidence=out/probe/report.json#/ready/fonts measuredBy=chrome@158.0.8127.88` |
+| 消息样例 | `[G8/READY-FONTS-TIMEOUT] object=instance:shot.title-push@1.2.0/children[0] field=drawContract.awaitReady current=timeout after 15000ms limit=resolved within 15000ms remediation=await document.fonts.ready in mount() or mark drawContract.awaitReady=false evidence=out/probe/report.json#/ready/fonts measuredBy=chrome@<observed-version>` |
 | 用例 | `GT-G08-01` 字体未就绪 / `GT-G08-02` `__ready` 不 resolve / `GT-G08-03` 图片 0 宽 / `GT-G08-04` 就绪时仍有 pending → `warn`（不是 block） / `GN-G08-05` 探针超时 → `needs-evidence` / `GT-G08-06` **字体 404 但 `fonts.ready` 正常 resolve** → 仍必须 block（`FONT-FALLBACK`，新增；这是 SIL-05 的单测形态） / `GR-G08-01` 全部就绪 / `GR-G08-02` `awaitReady:false` 的纯同步组件不被要求 |
 
 **为什么仅 `document.fonts.ready` 不足以判「字体就绪」**〔规范〕：CSS Font Loading §1.2 规定，`FontFace` 加载**失败**时把它移入 `[[FailedFonts]]`、并从 `LoadingFonts` 移除，若该列表已空则「switch the FontFaceSet to loaded」——也就是**失败也会让 `ready` resolve**。因此的G8① 在字体 404 时会通过，组件静默回退到 `serif`，而这正是架构 §4.4 想拦的「看起来对、实际换字体」类失败。改成 `check()` + `status==='loaded'` 双条，并把该场景补成 SIL-05（§7）。
@@ -357,7 +357,7 @@ export async function runGates(stage: GateStage, ctx: GateContext): Promise<Gate
 |---|---|
 | 判据 c | `argv` 含全部 `REQUIRED_FLAGS` 四项；`workers>1` 时 `envDrift===true`；缺项由构造层抛错，**不发命令** |
 | 裁决 | block（承诺模式）/ 降级 C3（`envDrift`）/ `RefuseError`（WebGL 创建失败，F3） |
-| 消息样例 | `[G11/ENV-FLAG-MISMATCH] object=env:chrome@<observed-version> field=chromeFlagsBackend current=["--use-gl=angle","--disable-gpu-compositing"] limit=["--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader","--disable-gpu-compositing"] remediation=set PRODUCER_BROWSER_GPU_MODE=software via --no-browser-gpu and keep all four flags evidence=out/render-env.json#/chromeFlagsBackend measuredBy=chrome@158.0.8127.88` |
+| 消息样例 | `[G11/ENV-FLAG-MISMATCH] object=env:chrome@<observed-version> field=chromeFlagsBackend current=["--use-gl=angle","--disable-gpu-compositing"] limit=["--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader","--disable-gpu-compositing"] remediation=set PRODUCER_BROWSER_GPU_MODE=software via --no-browser-gpu and keep all four flags evidence=out/render-env.json#/chromeFlagsBackend measuredBy=chrome@<observed-version>` |
 | 用例 | `GT-G11-01` Chrome 版本不符 / `GT-G11-02` `workers>1` 无 drift / `GT-G11-03` `renderMode` 冲突 / `GT-G11-04` flag 集合少一项 / `GT-G11-05` 多 worker 带 drift → 落 C3 / `GT-G11-06` captureMode 回退 / `GT-G11-07` WebGL 创建失败（F3）/ `GT-G11-08` 缺 `--no-browser-gpu` / `GT-G11-09` 缺 `--strict` / `GT-G11-10` 缺 `--debug`（trace 通道未启用）/ `GN-G11-11` S2 分支（auto 回退）期望集不匹配 → block / `GN-G11-12` S3 分支（`requiresWebGpu`）→ `RefuseError` / `GR-G11-01` 全部匹配 / `GR-G11-02` `hostDerivedFlags` 变化不误伤（架构 §5.4 的「同光栅后端」的反向证明）/ `GR-G11-03` `browserPathVar` 三种优先级各一次 |
 
 #### G12 退出与日志（M）
@@ -530,7 +530,7 @@ export async function runGates(stage: GateStage, ctx: GateContext): Promise<Gate
 | 输入 | 候选版本上的探针回报（**X**）、候选版本回归报告（**X**）、当前锁定值（**B**） |
 | 判据 | **触发条件是「修改锁定版本」这件事，不是每次渲染**。① 候选版本上 G11b 的**全部子判据**通过——用 `--candidate-version <v>` 模式把「期望值」临时改为候选值（否则「G11b 要求 `chromeVersion==` 锁定值」与「在候选版本上跑」构成循环，见 §8 A5）；② 回归报告覆盖四类（顺序复渲 / 独立 seek / 规格 / Validator）；③ 报告明确记录 `webglContextCreated: true`（SwiftShader 弃用风险的唯一硬证据） |
 | 裁决 | block（阻断的是「改锁定值」这个动作） |
-| 消息样例 | `[G28/ENV-CANDIDATE-PROBE] object=env:chrome@154.0.7000.1 field=chromeFlagsBackend current=webglContextCreated=false limit=true on the candidate version remediation=do not change LOCKED_VERSIONS.chrome until a candidate passes G11b with a created WebGL context evidence=out/g28/candidate-probe.json measuredBy=chrome@154.0.7000.1` |
+| 消息样例 | `[G28/ENV-CANDIDATE-PROBE] object=env:chrome@<candidate-version> field=chromeFlagsBackend current=webglContextCreated=false limit=true on the candidate version remediation=do not change LOCKED_VERSIONS.chrome until a candidate passes G11b with a created WebGL context evidence=out/g28/candidate-probe.json measuredBy=chrome@<candidate-version>` |
 | 用例 | `GT-G28-01` 候选版本 context 创建失败 / `GT-G28-02` 缺回归报告 / `GT-G28-03` 无候选流程 → `NOT-TRIGGERED`（回归：证明「锁定值未改」不构成循环）/ `GR-G28-01` 候选版本全通过并改锁定值 / `GT-G28-04` 实测版本与候选值不符 / `GT-G28-05` 候选版本跑成 beginframe / `GT-G28-06` 候选探针未跑起来 → `needs-evidence` |
 | 实现说明（Phase D） | 报告落在 `out/g28/candidate-probe.json`（`CandidateProbeReport`）；`probeAvailable=false` 时判 `needs-evidence` 而不是「context 创建失败」——探针没跑起来不构成失败证据 |
 

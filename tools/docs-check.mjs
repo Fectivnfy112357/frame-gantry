@@ -327,6 +327,9 @@ for (const file of [ROOT_ENTRY, ...docFiles]) {
     if (inFence) return
     const line = raw.replace(new RegExp(TICK + '[^' + TICK + ']*' + TICK, 'g'), ' ')
     const where = file + ':' + (i + 1)
+    // 这一行若引用旧文档名（全大写 XXX.md，AGENTS.md 除外），它是在转述历史文档的状态，
+    // 不做章节校验：design-3d-and-game 的「待同步清单」逐行引用 ARCHITECTURE.md §5.2 这类已不存在的旧结构。
+    if (/(?:^|[^A-Za-z])(?!AGENTS\.md)[A-Z][A-Z0-9_]*\.md(?:[^A-Za-z]|$)/.test(line)) return
 
     const legacy = line.match(/架构\s*§?\s*\d+\/L\d+/)
     if (legacy) {
@@ -381,7 +384,10 @@ for (const file of [ROOT_ENTRY, ...docFiles]) {
       const head = line.slice(0, m.index)
       const refs = [...head.matchAll(/§\s*(\d+(?:\.\d+){0,2})/g)]
       if (refs.length === 0) {
-        errors.push(where + '  「' + m[0] + '」前文没有小节号\n    改法：写出它属于哪一节，或直接引用条目的名字')
+        // 序号挂在「有名字的清单」上（清单/列表/条目/表/行）时按行文放行：可读，且没有可校验的编号
+        if (!/(清单|列表|条目|表|行)[^，。；]{0,6}$/.test(line.slice(0, m.index))) {
+          errors.push(where + '  「' + m[0] + '」前文没有小节号\n    改法：写出它属于哪一节，或直接引用条目的名字')
+        }
         continue
       }
       const num = refs[refs.length - 1][1]

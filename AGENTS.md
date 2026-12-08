@@ -34,7 +34,7 @@
 | 文档说的和代码不一致，按哪个 | 发现分叉时 | [development.md](doc/development.md) §5.7.1 |
 | 为什么不做某件事、能不能加 | 想加能力、换底座、改流程之前 | [non-goals.md](doc/non-goals.md) |
 | 某个术语在这里指什么 | 读懂任一份文档之前 | [glossary.md](doc/glossary.md) |
-| 3D 与游戏能力的建模、场景、资产与游戏系统设计 | 动 3D / 游戏能力之前 | `doc/design-3d-and-game.md`（单独维护） |
+| 3D 与游戏能力的建模、场景、资产与游戏系统设计 | 动 3D / 游戏能力之前 | [design-3d-and-game.md](doc/design-3d-and-game.md) |
 
 **对外承诺类**：本仓 `private: true`、无远端、不分发。当前需要说清的对外面只有 Project / RenderPlan / manifest 契约与 CLI 退出码，前者在 [development.md](doc/development.md) §2 与 `packages/schema/contracts/`，后者在 [architecture.md](doc/architecture.md) §4.3。
 **外部强制义务**：因为不分发，本仓当前没有许可声明、漏洞披露、无障碍符合性这类分发条件义务。**开始对外分发或发布 npm 包的那一刻，这一类要先补，不能沿用「没有」**——理由记在 [non-goals.md](doc/non-goals.md)。
@@ -53,7 +53,7 @@
 | `doc/code-map.md` | 目录级职责、一次改动落到哪、唯一事实源清单 | 增删目录、新增包、换落点 |
 | `doc/non-goals.md` | 明确不做的事、理由、替代、被强制的位置 | 新增或推翻一条「不做」 |
 | `doc/glossary.md` | 术语的唯一含义 | 新增或改名一个术语 |
-| `doc/design-3d-and-game.md` | 3D 建模与场景、资产链路、游戏系统设计 | 由该主题的维护者更新；本文不代写 |
+| [design-3d-and-game.md](doc/design-3d-and-game.md) | 3D 建模与场景、资产链路、游戏系统设计 | 由该主题的维护者更新；本文不代写 |
 | `AGENTS.md` | 入口表、文档拥有者表、开发维护规范 | 文档增删改名、流程或边界变化 |
 
 ## 3. 上手与命令

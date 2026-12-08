@@ -170,7 +170,7 @@ GLTFLoader 来自 three/addons/loaders/GLTFLoader.js。
 ### 4.4 必须知道的限制
 
 - **软件光栅与 GPU 同帧不一致**：frame 200 有 161,330 差异像素、239,729 通道字节、最大通道差 255，240/240 帧全部有差异。因此可复现承诺必须限定渲染后端配置。
-- **3D 必须在浏览器宿主里跑**：本机 Node 侧 WebGL 不可用——headless-gl 没有 Node 26 的预编译包；装上后只有 WebGL 1.0；three 直接报 gl.texImage3D is not a function。
+- **3D 必须在浏览器宿主里跑**：本机 Node 侧 WebGL 不可用——headless-gl 没有当前 Node 大版本的预编译包；装上后只有 WebGL 1.0；three 直接报 gl.texImage3D is not a function。
 - 软件光栅下日志会出现 GPU stall due to ReadPixels 警告，不影响出片。
 
 ---
@@ -328,7 +328,7 @@ ffprobe -v error \
 
 ## 10. 运行时与工具链注意事项
 
-- Node / npm 取 lockfile 锁定的版本。**npm 12 起默认拦截 install 脚本**，需要 npm install-scripts approve <pkg> 单独批准，否则会出现 Cannot find module '../../dist/webgl.node' 之类报错。
+- Node / npm 取 lockfile 锁定的版本。**较新的 npm 默认拦截 install 脚本**，需要 npm install-scripts approve <pkg> 单独批准，否则会出现 Cannot find module '../../dist/webgl.node' 之类报错。
 - 装包前先 npm view <name> version 核验包名（@pixi/filters 是 404，正确是 pixi-filters）。
 - 无头 Chrome 需要 DBUS_SESSION_BUS_ADDRESS=unix:path=/dev/null。
 - 每个 worker 起一个独立 Chrome（约 256 MB）；内存紧张时用 --low-memory-mode。
