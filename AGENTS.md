@@ -53,7 +53,7 @@
 | `doc/code-map.md` | 目录级职责、一次改动落到哪、唯一事实源清单 | 增删目录、新增包、换落点 |
 | `doc/non-goals.md` | 明确不做的事、理由、替代、被强制的位置 | 新增或推翻一条「不做」 |
 | `doc/glossary.md` | 术语的唯一含义 | 新增或改名一个术语 |
-| [design-3d-and-game.md](doc/design-3d-and-game.md) | 3D 建模与场景、资产链路、游戏系统设计 | 由该主题的维护者更新；本文不代写 |
+| [doc/design-3d-and-game.md](doc/design-3d-and-game.md) | 3D 建模与场景、资产链路、游戏系统设计 | 由该主题的维护者更新；本文不代写 |
 | `AGENTS.md` | 入口表、文档拥有者表、开发维护规范 | 文档增删改名、流程或边界变化 |
 
 ## 3. 上手与命令

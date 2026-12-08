@@ -285,7 +285,7 @@ export async function runGates(stage: GateStage, ctx: GateContext): Promise<Gate
 | 输入 | 落盘 `index.html` + CSS + JS（**B**）、`artifact.structureFacts`（**S**，仅用于交叉比对，不作为判据来源） |
 | 判据 | a：`data-composition-id` 恰好 1 次且值 == `plan.compositionId`；b：四个 `data-*` 与 Plan 完全一致；c：`hasTimeline` 时 `window.__timelines` 为按 id 键控的对象且键存在（数组/缺键均拒）；d：`!hasTimeline` 时根元素有 `data-no-timeline`；e：每个 `audio/video` 有唯一 `id` 且不与组件内部 id 冲突；f：`workDir/index.html` 存在；**g：复扫结果与 `structureFacts` 不一致 → `HOST-MISMATCH`** |
 | 裁决 | block（F1）。g 的语义是「编译器自报与落盘不符」，即使单看两边都合法也阻断 |
-| 消息样例 | `[G6/HOST-ROOT-COUNT] object=project:demo-open field=index.html[main][data-composition-id] current=0 limit=exactly 1 remediation=emit a single <main data-composition-id> from compiler/src/host-template.ts and recompile evidence=out/demo/index.html:14 measuredBy=parse5@7.1.2`<br>（补 `remediation`：该样例缺这一项，而 §1.1 规定 block 必须有 remediation，`UT-GATE-04` 会判它自己不合格） |
+| 消息样例 | `[G6/HOST-ROOT-COUNT] object=project:demo-open field=index.html[main][data-composition-id] current=0 limit=exactly 1 remediation=emit a single <main data-composition-id> from compiler/src/host-template.ts and recompile evidence=out/demo/index.html:14 measuredBy=parse5@<lockfile>`<br>（补 `remediation`：该样例缺这一项，而 §1.1 规定 block 必须有 remediation，`UT-GATE-04` 会判它自己不合格） |
 | 用例 | `GT-G06-01` 缺组合根（`fixtures/faults/fx-no-root`）/ `GT-G06-02` `data-fps` 不符 / `GT-G06-03` `__timelines` 为数组 / `GT-G06-04` 缺 `data-no-timeline`（`fx-no-notimeline`）/ `GT-G06-05` 媒体缺 id（`fx-lint-error`）/ `GT-G06-06` 缺 `index.html` / `GT-G06-07` 自报与落盘不一致（手工改 HTML 制造）/ `GR-G06-01` 六条全合法的宿主页 |
 
 #### G7 lint（A）

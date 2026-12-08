@@ -165,7 +165,7 @@ GLTFLoader 来自 three/addons/loaders/GLTFLoader.js。
 | 三维相机 | 部分 | 横纵移动、lookAt、滚转已渲染；**推拉未测** |
 | 模型（glTF） | 最小链路实测通过 | GLTFLoader 加载真实 .gltf + 外部 .bin 成功并正确渲染；**贴图、骨骼、动画、KTX2、Draco 未测** |
 
-注意：PCFSoftShadowMap 在 0.187 已弃用，会自动回退到 PCFShadowMap 并打印警告，不影响出片。
+注意：PCFSoftShadowMap 在锁定的 three 版本已弃用，会自动回退到 PCFShadowMap 并打印警告，不影响出片。
 
 ### 4.4 必须知道的限制
 
