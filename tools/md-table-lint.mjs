@@ -5,6 +5,7 @@
 //  3) 单元格里不得出现连续分隔符 `||`——它通常意味着该行被空格或空行截断了。
 import { readFileSync, readdirSync, existsSync } from 'node:fs'
 
+const TICK = String.fromCharCode(96)
 const gapFile = new URL('./md-lint-known-gaps.json', import.meta.url)
 const knownList = existsSync(gapFile) ? (JSON.parse(readFileSync(gapFile, 'utf8')).gaps ?? []) : []
 const isKnown = (file, line) => knownList.some((g) => g.file === file && g.line === line)
@@ -28,12 +29,18 @@ let bad = 0
 let known = 0
 let tables = 0
 
+// 只按未被反斜线转义的竖线分列：\| 是单元格内的字面竖线（GFM 要求表格里的竖线转义，
+// 行内代码也一样）。「a || b」这类写法由空单元格检查放过，不在这里特判。
+const splitCells = (line) => line.split(/(?<!\\)\|/)
 const cellCount = (line) =>
-  line
-    .trim()
-    .replace(/^\|/, '')
-    .replace(/\|\s*$/, '')
-    .split('|').length
+  splitCells(
+    line
+      .trim()
+      .replace(/^\|/, '')
+      .replace(/\|\s*$/, '')
+  ).length
+// 连续空单元格：两侧都不是空格才算（避免误伤代码里的 a || b）
+const hasEmptyCell = (line) => /(?<!\s)\|\|(?!\s)/.test(line)
 
 const isSeparator = (line) => /^[\s|:-]+$/.test(line)
 
@@ -83,14 +90,14 @@ for (const file of targets) {
       sawSeparator = false
       tables++
       blockLines++
-      if (line.includes('||')) {
+      if (hasEmptyCell(line)) {
         bad++
         console.error(file + ':' + (i + 1) + ' 空单元格分隔符 ||')
       }
       continue
     }
     blockLines++
-    if (line.includes('||')) {
+    if (hasEmptyCell(line)) {
       bad++
       console.error(file + ':' + (i + 1) + ' 空单元格分隔符 ||')
     }

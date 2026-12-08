@@ -5,7 +5,7 @@
 //  3) 本文与 doc/**/*.md 里的相对链接都能打开（证明路径还在，不证明内容为真）
 //  4) doc/code-map.md 的 packages/<name> 行与磁盘上的包目录双向一致
 //  5) doc/ 之外（夹具说明除外）没有游离 .md：工具按固定范围扫描，搬走会静默失去覆盖
-//  6) 文档里的「架构 §N」必须命中 architecture.md 的现有小节：重整章节后引用不断链
+//  6) 章节引用必须可解析：§N、缺 § 的旧式写法、裸 N.M、以及「第 N 项/规则 N」的序号都要命中真实小节
 //
 // 定义域（不在范围内，必须显式报错而不是静默通过）：
 //  - 绝对 URL、mailto：外部目标，不校验可达性
@@ -198,57 +198,153 @@ if (!existsSync(mapAbs)) {
   }
 }
 
-// —— 6) 文档里的「架构 §N」必须命中 architecture.md 的现有小节 ——
-const archPath = join(root, DOC_DIR, 'architecture.md')
-if (existsSync(archPath)) {
-  const archText = readFileSync(archPath, 'utf8')
-  const sections = new Set()
-  for (const m of archText.matchAll(/^## (\d+)\./gm)) sections.add(m[1])
-  for (const m of archText.matchAll(/^### (\d+(?:\.\d+)+)/gm)) sections.add(m[1])
-  for (const file of [ROOT_ENTRY, ...docFiles]) {
-    const abs = join(root, file)
-    if (!existsSync(abs)) continue
-    const lines = readFileSync(abs, 'utf8').split('\n')
-    lines.forEach((line, i) => {
-      // 覆盖三种写法：「架构 §6.2」「架构 6.2」（旧式，无 §）、「架构 §3.1–§3.4」；
-      // 以及已被废弃的「架构 2/L4」层号写法（层号现在写作 §2.2 的 L 行）。
-      for (const m of line.matchAll(
-        /架构\s*§?\s*(\d+(?:\.\d+){0,2})(?:\s*[–~]\s*§?\s*(\d+(?:\.\d+){0,2}))?(\s*\/L\d+)?/g
-      )) {
-        const [raw, first, second, layerForm] = m
-        if (layerForm) {
-          errors.push(
-            file +
-              ':' +
-              (i + 1) +
-              '  「' +
-              raw +
-              '」是旧的层号写法' +
-              '\n    改法：层号改为「架构 §2.2 的 L' +
-              layerForm.replace(/[^0-9]/g, '') +
-              '」这种小节形式'
-          )
-          continue
-        }
-        const miss = !sections.has(first) ? first : second && !sections.has(second) ? second : null
-        if (miss) {
-          errors.push(
-            file +
-              ':' +
-              (i + 1) +
-              '  「' +
-              raw +
-              '」指向不存在的架构小节 §' +
-              miss +
-              '\n    改法：architecture.md 只有 ' +
-              [...sections].join(' / ') +
-              '；改成真实小节，或直接写「见 architecture」'
-          )
-        }
-      }
-    })
+// —— 6) 章节引用必须可解析 ——
+// 覆盖四种写法：①「架构 §6.2」「架构 6.2」（缺 § 的旧式）、「架构 2/L4」（废弃层号）；
+// ② 各文档的 §N；③ 裸 N.M（只在「别的文档有、本文没有」时报，视为缺文档前缀）；
+// ④「第 N 项/条/类」「规则 N」的序号必须在该小节里真实存在。目标文档由 § 前最近的文档名决定。
+const TICK = String.fromCharCode(96)
+const sectionsOf = (file) => {
+  const set = new Set()
+  if (!existsSync(join(root, file))) return set
+  for (const line of readFileSync(join(root, file), 'utf8').split('\n')) {
+    const m = line.match(/^#{2,6} (\d+(?:\.\d+)*)/)
+    if (m) set.add(m[1])
   }
+  return set
 }
+const allIds = {}
+for (const f of [ROOT_ENTRY, ...docFiles]) allIds[f] = sectionsOf(f)
+
+const DOC_NAMES = [
+  [/架构|architecture/, DOC_DIR + '/architecture.md'],
+  [/开发文档|development/, DOC_DIR + '/development.md'],
+  [/gates/, DOC_DIR + '/gates.md'],
+  [/需求|requirements/, DOC_DIR + '/requirements.md'],
+  [/tech-stack/, DOC_DIR + '/tech-stack.md'],
+  [/code-map/, DOC_DIR + '/code-map.md'],
+  [/glossary/, DOC_DIR + '/glossary.md'],
+  [/AGENTS\.md/, ROOT_ENTRY],
+  [/本文|本文件|本节/, null]
+]
+function resolveDoc(before, self) {
+  let best = null
+  let at = -1
+  for (const [re, target] of DOC_NAMES) {
+    for (const m of before.matchAll(new RegExp(re.source, 'g'))) {
+      if (m.index > at) {
+        at = m.index
+        best = target || self
+      }
+    }
+  }
+  return before.length - at <= 24 && best ? best : null
+}
+function sectionText(file, num) {
+  const lines = readFileSync(join(root, file), 'utf8').split('\n')
+  const esc = num.replace(/\./g, '\\.')
+  const start = lines.findIndex((l) => new RegExp('^#{2,6} ' + esc + '(?![0-9.])').test(l))
+  if (start < 0) return ''
+  const level = (lines[start].match(/^#+/) || ['#'])[0].length
+  let end = lines.length
+  for (let j = start + 1; j < lines.length; j++) {
+    const m = lines[j].match(/^(#+)/)
+    if (m && m[1].length <= level) {
+      end = j
+      break
+    }
+  }
+  return lines.slice(start, end).join('\n')
+}
+const UNITS = /^(s|GB|MB|ms|LU|dBTP|dB|LUFS|%|倍|帧|条|项|类|种)/
+for (const file of [ROOT_ENTRY, ...docFiles]) {
+  const abs = join(root, file)
+  if (!existsSync(abs)) continue
+  const lines = readFileSync(abs, 'utf8').split('\n')
+  let inFence = false
+  lines.forEach((raw, i) => {
+    if (raw.trimStart().startsWith(TICK + TICK + TICK)) {
+      inFence = !inFence
+      return
+    }
+    if (inFence) return
+    const line = raw.replace(new RegExp(TICK + '[^' + TICK + ']*' + TICK, 'g'), ' ')
+    const where = file + ':' + (i + 1)
+
+    const legacy = line.match(/架构\s*§?\s*\d+\/L\d+/)
+    if (legacy) {
+      errors.push(where + '  「' + legacy[0] + '」是旧的层号写法\n    改法：层号写成「架构 §2.2 的 Lx」这种小节形式')
+    }
+    const noSection = line.match(/架构\s+(\d+\.\d+(?:\.\d+)?)/)
+    if (noSection) {
+      errors.push(
+        where +
+          '  「' +
+          noSection[0] +
+          '」缺 §：本仓文档的章节号统一写成 §N.M\n    改法：改为「架构 §' +
+          noSection[1] +
+          '」'
+      )
+    }
+
+    for (const m of line.matchAll(/§\s*(\d+(?:\.\d+){0,2})/g)) {
+      const num = m[1]
+      const before = line.slice(Math.max(0, m.index - 90), m.index)
+      const target = resolveDoc(before, file) || file
+      if (!allIds[target].has(num)) {
+        errors.push(where + '  §' + num + ' 在 ' + target + ' 里不存在\n    改法：改成真实小节，或写明它属于哪份文档')
+      }
+    }
+
+    for (const m of line.matchAll(/(?<![\w.§:/−-])(\d+\.\d+)(?![\w.])/g)) {
+      const num = m[1]
+      const parts = num.split('.').map(Number)
+      if (parts.some((p) => p < 1 || p > 20)) continue
+      if (UNITS.test(line.slice(m.index + num.length).trim())) continue
+      if (allIds[file].has(num)) continue
+      const owners = Object.keys(allIds).filter((d) => allIds[d].has(num))
+      if (owners.length > 0) {
+        errors.push(
+          where +
+            '  裸 ' +
+            num +
+            '：只有 ' +
+            owners.join('、') +
+            ' 有小节 §' +
+            num +
+            '，本文没有\n' +
+            '    改法：补文档前缀（例如「架构 §' +
+            num +
+            '」），或确认它是数值而不是小节号'
+        )
+      }
+    }
+
+    for (const m of line.matchAll(/第\s*(\d+)\s*(项|条|类|种)|规则\s*(\d+)/g)) {
+      const head = line.slice(0, m.index)
+      const refs = [...head.matchAll(/§\s*(\d+(?:\.\d+){0,2})/g)]
+      if (refs.length === 0) {
+        errors.push(where + '  「' + m[0] + '」前文没有小节号\n    改法：写出它属于哪一节，或直接引用条目的名字')
+        continue
+      }
+      const num = refs[refs.length - 1][1]
+      const target = resolveDoc(head, file) || file
+      if (!sectionText(target, num).includes(m[0])) {
+        errors.push(
+          where +
+            '  §' +
+            num +
+            '（' +
+            target +
+            '）里没有「' +
+            m[0] +
+            '」\n' +
+            '    改法：按内容描述那一条，或引用真实存在的编号'
+        )
+      }
+    }
+  })
+}
+
 // —— 5) doc/ 之外没有游离文档 ——
 const stray = []
 const walk = (dir) => {
