@@ -1,10 +1,11 @@
 #!/usr/bin/env node
-// 文档体系的唯一机械判据（AGENTS.md §8）。五条断言，只读、不联网、从仓库根跑：
+// 文档体系的唯一机械判据（AGENTS.md §8）。六条断言，只读、不联网、从仓库根跑：
 //  1) 仓根只有 AGENTS.md 一份 Markdown
 //  2) doc/ 下每份文档都在 AGENTS.md §1 入口表出现（没有无入口的文档）
 //  3) 本文与 doc/**/*.md 里的相对链接都能打开（证明路径还在，不证明内容为真）
 //  4) doc/code-map.md 的 packages/<name> 行与磁盘上的包目录双向一致
 //  5) doc/ 之外（夹具说明除外）没有游离 .md：工具按固定范围扫描，搬走会静默失去覆盖
+//  6) 文档里的「架构 §N」必须命中 architecture.md 的现有小节：重整章节后引用不断链
 //
 // 定义域（不在范围内，必须显式报错而不是静默通过）：
 //  - 绝对 URL、mailto：外部目标，不校验可达性
@@ -197,6 +198,39 @@ if (!existsSync(mapAbs)) {
   }
 }
 
+// —— 6) 文档里的「架构 §N」必须命中 architecture.md 的现有小节 ——
+const archPath = join(root, DOC_DIR, 'architecture.md')
+if (existsSync(archPath)) {
+  const archText = readFileSync(archPath, 'utf8')
+  const sections = new Set()
+  for (const m of archText.matchAll(/^## (\d+)\./gm)) sections.add(m[1])
+  for (const m of archText.matchAll(/^### (\d+(?:\.\d+)+)/gm)) sections.add(m[1])
+  for (const file of [ROOT_ENTRY, ...docFiles]) {
+    const abs = join(root, file)
+    if (!existsSync(abs)) continue
+    const lines = readFileSync(abs, 'utf8').split('\n')
+    lines.forEach((line, i) => {
+      for (const m of line.matchAll(/架构 ?§(\d+(?:\.\d+){0,2})(?:[–~](\d+(?:\.\d+){0,2}))?/g)) {
+        const [raw, first, second] = m
+        const miss = !sections.has(first) ? first : second && !sections.has(second) ? second : null
+        if (miss) {
+          errors.push(
+            file +
+              ':' +
+              (i + 1) +
+              '  「' +
+              raw +
+              '」指向不存在的架构小节 §' +
+              miss +
+              '\n    改法：architecture.md 只有 ' +
+              [...sections].join(' / ') +
+              '；改成真实小节，或直接写「见 architecture」'
+          )
+        }
+      }
+    })
+  }
+}
 // —— 5) doc/ 之外没有游离文档 ——
 const stray = []
 const walk = (dir) => {

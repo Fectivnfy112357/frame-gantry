@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// §2.8 第三条断言：文档字段表 ↔ 实现 schema 的属性集合不得漂移（§4.3 G30④）。
+// development §2.7 的断言：文档字段表 ↔ 实现 schema 的属性集合不得漂移（G30④）。
 // 解析与比对只有一份实现（packages/gates/src/publish/contract-sync.ts）：
 // 门禁 G30 与这个脚本读同一份逻辑，否则两边会各自漂移，正好绕过它要防的事。
 // 数据源是文档原文（不是手抄常量表）：

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 表格列数一致性自检（DEBATE R5-a 的教训）：Markdown 表格某行少一列会让整行判据失效。
+// 表格列数一致性自检：Markdown 表格某行少一列会让整行判据失效。
 import { readFileSync, readdirSync, existsSync } from 'node:fs'
 
 const gapFile = new URL('./md-lint-known-gaps.json', import.meta.url)

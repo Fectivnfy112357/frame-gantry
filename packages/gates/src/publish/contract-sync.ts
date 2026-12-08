@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { manifestSchema, planSchema, projectSchema } from '@render-sdk/schema'
 
 /**
- * G30④ / npm run spec:sync 的同一份实现（§2.8 第三条断言）。
+ * G30④ / npm run spec:sync 的同一份实现（development §2.7 的双向一致断言）。
  *
  * 单个实现有两个消费方：
  *  - tools/spec-sync.mjs（verify 里跑，退出码即可）；
@@ -69,7 +69,7 @@ function compare(label: string, docFields: string[], schemaFields: string[]): Do
   }
 }
 
-/** §2.8：文档字段表 ↔ 实现 schema 双向比对（少一侧都算漂移）。 */
+/** development §2.7：文档字段表 ↔ 实现 schema 双向比对（少一侧都算漂移）。 */
 export function compareDocsToSchema(root: string): DocSchemaSync {
   const devPath = join(root, 'doc', 'development.md')
   if (!existsSync(devPath)) return { available: false, reason: 'missing ' + devPath, reports: [], ok: false }

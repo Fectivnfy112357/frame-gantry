@@ -105,7 +105,7 @@ npm run ci:full        # 等价 CI 全量：按序跑上面六步，失败即停
 
 ## 6. 门禁与提交约定
 
-- **退出码**：0 合格 / 10 阻断 / 11 拒绝 / 12 不可标合格 / 13 工具异常 / 20 用法错误。语义在各状态的含义见 [architecture.md](doc/architecture.md) §4.3，本文不复述。
+- **退出码**：取值、语义与逐项输出要求见 [architecture.md](doc/architecture.md) §4.3，本文不复述。
 - **断言前缀决定它该通过还是该失败**：`UT-` 单元、`CT-` 契约、`GT-` 门禁必失败、`GR-` 门禁必通过、`GN-` 门禁必须产生**指定的非通过状态**、`E2E-` 端到端、`SIL-` 静默失败、`REG-` 回归。定义在 [glossary.md](doc/glossary.md) §7。写新用例先选前缀，不要靠名字暗示意图。
 - **失败夹具落在** `fixtures/gates/<gateId>/must-fail/` 与 `must-pass/`：门禁没有「故障必须失败」的夹具就不算门禁。
 - **提交**：一次改动一个主题；提交信息写清改了哪条判据或哪个契约。不 push、不打标签、不合并到 main。
@@ -127,7 +127,7 @@ npm run ci:full        # 等价 CI 全量：按序跑上面六步，失败即停
 
 | 命令 | 守什么 | 没证明什么 |
 |---|---|---|
-| `npm run docs:check` | 仓根只有本文一份 Markdown；`doc/` 下每份文档都在入口表出现；本文与 `doc/*.md` 里的相对链接都能打开；code-map 的包清单与 `packages/` 磁盘双向一致；`doc/`、仓根与 `fixtures/` 之外不出现游离 `.md` | 没证明链接目标的内容为真；`#fragment` 不校验（本仓证据引用用 `file#/pointer` 形态，不是锚点）；绝对 URL 与仓外目标不在定义域；`fixtures/gates/*/README.md` 被显式放行，内容归评审 |
+| `npm run docs:check` | 仓根只有本文一份 Markdown；`doc/` 下每份文档都在入口表出现；本文与 `doc/*.md` 里的相对链接都能打开；文档里的「架构 §N」都命中 architecture.md 的现有小节；code-map 的包清单与 `packages/` 磁盘双向一致；`doc/`、仓根与 `fixtures/` 之外不出现游离 `.md` | 没证明链接目标的内容为真；`#fragment` 不校验（本仓证据引用用 `file#/pointer` 形态，不是锚点）；绝对 URL 与仓外目标不在定义域；`fixtures/gates/*/README.md` 被显式放行，内容归评审 |
 | `npm run md:lint` | Markdown 表格列数一致（少一列会让整行判据失效）；扫描范围是仓根与 `doc/` | 没证明表格内容正确；`tools/md-lint-known-gaps.json` 是豁免清单，只应保持为空 |
 | `npm run spec:sync` | [development.md](doc/development.md) 的 manifest 字段表与三个接口块的字段集合 == schema 字段集合 | 没证明字段语义、必填与类型正确；只覆盖这四处 |
 | `UT-GATE-07`（`tests/unit/gates/inputs.test.ts`） | 29 张门禁卡的输入 token 都能映射到 `doc/gates.md` §2 的输入行，或登记为缺行并写清理由 | 没证明输入表里的判据本身正确 |

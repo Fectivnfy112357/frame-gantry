@@ -158,7 +158,7 @@ render-sdk/
 | `src/errors.ts` | 错误层级 | `SdkError`、`GateBlockedError`（携带 `GateError[]`）、`RefuseError`（携带替代方案）、`InternalError` | `schema` | 不吞错误 |
 | `src/run.ts` | 四级入口统一实现 | `run(project, entry: Entry, opts): Promise<RunResult>` | 上述全部 | 不复制各阶段逻辑 |
 
-**关键决定：五个业务动词、四级入口靠 `stopAt`**〔沿架构 11.2，本文补实现形式〕：对外导出 `defineProject`/`compile`/`render`/`validate`/`judge`/`declareOnly` 六个符号，其中 `declareOnly` 是 `compile({stopAt:'declare'})` 的别名（不是独立阶段）。`compile` 接受 `stopAt: 'declare' | 'preflight' | 'compile'`；`render` 接受 `skipValidation`（对应 `render` 入口）；`run` 用 `entry` 枚举把停点翻译成 `stopAt`/`skipValidation` 的组合。**不新增第六个业务动词**：`run` 是入口编排器（entry → 停点映射），不是动词；把 那句含糊的「不新增第六个动词」按此定义，避免与导出六个符号矛盾。
+**关键决定：五个业务动词、四级入口靠 `stopAt`**〔沿架构 11.2，本文补实现形式〕：对外导出 `defineProject`/`compile`/`render`/`validate`/`judge`/`declareOnly` 六个符号，其中 `declareOnly` 是 `compile({stopAt:'declare'})` 的别名（不是独立阶段）。`compile` 接受 `stopAt: 'declare' | 'preflight' | 'compile'`；`render` 接受 `skipValidation`（对应 `render` 入口）；`run` 用 `entry` 枚举把停点翻译成 `stopAt`/`skipValidation` 的组合。**不新增第六个业务动词**：`run` 是入口编排器（entry → 停点映射），不是动词；把那句含糊的「不新增第六个动词」按此定义，避免与导出六个符号矛盾。
 
 ### 1.5 `packages/registry`（L2 的索引与加载部分）
 
@@ -172,7 +172,7 @@ render-sdk/
 | `src/validate-manifest.ts` | manifest 纯函数校验（供 G4/G25 共用） | `checkManifestFields`、`checkConsumers`、`checkNesting`、`checkAcceptance` | `schema` | 不做 I/O、不做裁决 |
 | `src/runtime-loader.ts` | 浏览器侧注册器（打进产物） | `__renderSdk.register`、`__renderSdk.drawAt`、`__renderSdk.ready` | 无（浏览器内零依赖） | 不 import 任何 Node 模块 |
 
-**分工**〔设计决定〕：`instance-tree.ts` 产计划（S3），`gates/pre/g04` 判计划（L4）。两者共用 `validate-manifest.ts` 的纯函数，但 **G4 必须从 `plan.components[]` 重算归因**，不得读 `instance-tree` 的中间对象（架构 §3.3 S 类规则、7.4.1 G4 行）。这是「同一函数、两次调用、比对结果」的模式，全文统一。
+**分工**〔设计决定〕：`instance-tree.ts` 产计划（S3），`gates/pre/g04` 判计划（L4）。两者共用 `validate-manifest.ts` 的纯函数，但 **G4 必须从 `plan.components[]` 重算归因**，不得读 `instance-tree` 的中间对象（架构 §3.3 的 S 类规则、[gates](gates.md) §5 的 G4 卡）。这是「同一函数、两次调用、比对结果」的模式，全文统一。
 
 ### 1.6 `packages/compiler`（L3）
 
@@ -236,31 +236,19 @@ render-sdk/
 | `gates/src/{pre,probe,mid,post,publish}/gNN-*.ts` | 每道门一个文件 | 见 [gates](gates.md) §5 | `schema`、对应层产物类型 | 不 import L1–L7 的业务模块（只读产物） |
 | `cli/src/index.ts` | `bin` | `main(argv): Promise<number>` | `sdk` | 不实现阶段逻辑 |
 | `cli/src/commands/*.ts` | 五个入口薄壳 | `declareCmd`…`fullCmd` | `sdk` | 不自行拼装 HTML |
-| `cli/src/output/{human,json}.ts` | 输出格式 | `renderHuman(result)`、`renderJson(result)` | `schema` | 不吞 `GateError`（架构 2/L0） |
+| `cli/src/output/{human,json}.ts` | 输出格式 | `renderHuman(result)`、`renderJson(result)` | `schema` | 不吞 `GateError`（架构的 L0 入口层） |
 | `cli/src/exit-codes.ts` | 退出码 | `ExitCode` | 无 | 不与失败语义脱钩（§3.11 映射） |
 
 ### 1.9 依赖方向：可执行形式
 
-架构 §2.3 的五条硬规则落成 5 条 `forbidden`；本文再补 3 条（`no-sdk-imports-components`、`no-gates-imports-sdk`、`no-runtime-validator-cross`）→ **合计 8 条**，与 `UT-DEP-01..08` 一一对应（写成「5 条 + 1 条 allowed」而代码块给了 6 条，条数口径自相矛盾，统一）。CI 跑 `npx depcruise --config .dependency-cruiser.cjs packages components`，违规即失败：
+层级禁入的唯一判据是 `.dependency-cruiser.cjs` 的 `forbidden` 数组：规则条数、每条 `from`/`to` 都以该文件为准，本文既不复制摘要也不记数（抄一份就会与实现漂移）。方向与理由见 [architecture](architecture.md) §2.3；CI 跑 `npx depcruise --config .dependency-cruiser.cjs packages components`，违规即失败。
 
-```js
-// 摘要：完整规则见实现；每条对应架构 §2.3 的一行
-forbidden: [
-  { name: 'no-postprocess-writes-frames', from: { path: '^packages/postprocess' }, to: { path: '^packages/(runtime|validator)' } },
-  { name: 'no-validator-mutates',        from: { path: '^packages/validator' }, to: { path: '^packages/(compiler|runtime|postprocess)' } },
-  { name: 'no-component-imports-runtime',from: { path: '^components' },          to: { path: '^packages/(runtime|postprocess|validator)' } },
-  { name: 'no-layer-imports-gates',      from: { path: '^packages/(sdk|compiler|runtime|postprocess|validator|registry|cli)' }, to: { path: '^packages/gates' } },
-  { name: 'no-assets-see-project',       from: { path: '^packages/(registry/src/loader|compiler/src/closure)' }, to: { path: '^packages/schema/src/project' } },
-  { name: 'no-sdk-imports-components',   from: { path: '^packages' }, to: { path: '^components' } },
-]
-```
+其中两条规则的理由值得单独留下（实现细节仍归那个文件）：
 
-补充两条本文新增的硬规则（架构未写，但缺了会破 1.3 的意图）：
-
-| 规则 | 理由 | 用例 |
+| 规则 | 理由 | 怎么证明 |
 |---|---|---|
-| `sdk` 不得被 `gates` 依赖（双向禁入） | 门禁若 import sdk 就能拿到编译中间态，「只读产物」退化为「读内存」 | `UT-DEP-07` |
-| `runtime` 不得 import `validator`；`validator` 不得 import `runtime` | G22 的独立性来源是「新 browser 实例重渲」，两条路径交叉会让「谁重渲」不可辨 | `UT-DEP-08` |
+| `sdk` 不得被 `gates` 依赖（双向禁入） | 门禁若 import sdk 就能拿到编译中间态，「只读产物」退化为「读内存」 | 构造负例，见 `tests/unit/deps/dep-rules.test.ts` |
+| `runtime` 与 `validator` 互不 import | 复查一致性的独立性来源是「新 browser 实例重渲」，两条路径交叉会让「谁重渲」不可辨 | 同上 |
 
 ### 1.10 五个扩展点的落点与强制手段
 
@@ -290,11 +278,11 @@ export interface RenderBackend {
 | 项 | 决定 | 理由 |
 |---|---|---|
 | 模块格式 | 纯 ESM（`"type": "module"`） | 浏览器与 Node 同一份源码；避免 CJS/ESM 双入口带来的行为差异 |
-| 语言 | TypeScript strict，`noUncheckedIndexedAccess: true`，`exactOptionalPropertyTypes: **false**`（按实现取值；早期稿写 true） | 文档原意是让「显式 undefined」与「未提供」在类型层可区分；实现取 false，该区别改由 zod `strictObject` 的运行期校验承担。**这是契约语义上的已知差异**：是否改回 true 属代码决策，未在本轮改动 |
+| 语言 | TypeScript strict，`noUncheckedIndexedAccess: true`，`exactOptionalPropertyTypes: **false**`（按实现取值；早期稿写 true） | 文档原意是让「显式 undefined」与「未提供」在类型层可区分；实现取 false，该区别改由 zod `strictObject` 的运行期校验承担。**这是契约语义上的已知差异**：是否改回 true 属代码决策，未在这次改动里 |
 | 编译 | `tsc -p tsconfig.json`（单配置、`noEmit: true`），**不产出 dist**，不做 bundle 分发 | 私有仓、本机工具（架构裁决 4）；运行时靠 `node --experimental-strip-types` 直跑 TS。原文档写 `tsc -b` + 10 个 project references，与实现不符 |
 | 包导出 | 每包 `exports: { ".": "./src/index.ts", "./*": "./src/*.ts" }`（直指源码，无 dist） | 同仓内用 node 的 strip-types 直接解析；原文档写 `./dist/*.js`，与实现不符 |
 | 依赖 | 运行依赖进 `dependencies`（`zod`/`ajv`/`esbuild`/`typescript`/`postcss`/`pngjs`）；宿主类（`hyperframes`/`three`/`pixi.js`/`pixi-filters`/`gsap`）进 `devDependencies` 且**不进分发包** | 架构 10.4：「会不会被交给别人」；宿主只作本机工具（裁决 4） |
-| 版本 | 三处版本号 `SCHEMA_VERSION`/`PLAN_VERSION`/`MANIFEST_VERSION` + `package.json`的`version`；CI 断言四者关系（G30） | 架构 §3.1.1「只允许增不允许语义变更，须升 planVersion」 |
+| 版本 | 三处版本号 `SCHEMA_VERSION`/`PLAN_VERSION`/`MANIFEST_VERSION` + `package.json`的`version`；CI 断言四者关系（G30） | 架构 §3.4「只允许增不允许语义变更，须升 planVersion」 |
 | 测试命令 | 命令清单的唯一来源是 `package.json` 的 `scripts`，怎么跑见 [AGENTS.md](../AGENTS.md) §3 | 私有仓、本机工具 |
 | 文档自检 | `npm run md:lint`（即 `node tools/md-table-lint.mjs`，无参数，扫仓根与 `doc/` 下的 `.md`） | 表格列数错位会让判据整行失效 |
 
@@ -332,7 +320,7 @@ themes/dark-grid/
 
 ### 2.3 三份冻结契约的 TS 形态
 
-#### 2.3.1 `RenderPlan`（架构 §3.1.1，字段只增不改语义）
+#### 2.3.1 `RenderPlan`（架构 §3.1，字段只增不改语义）
 
 ```ts
 export interface RenderPlan {
@@ -363,7 +351,7 @@ export interface RenderPlan {
 
 // 在 RenderPlan 上新增 4 个字段（`compositionId`/`outputWidth`/`outputHeight`/`reproStrategy`）与 1 处拆分
 // （`width`/`height` → `compositionWidth`/`compositionHeight` + 输出尺寸）。
-// 按架构 §3.1.1「只允许增字段、语义变更须升 planVersion」：**这几个字段使 PLAN_VERSION 从 0.1.0 升为 0.2.0**，
+// 按架构 §3.4「只允许增字段、语义变更须升 planVersion」：**这几个字段使 PLAN_VERSION 从 0.1.0 升为 0.2.0**，
 // 旧 plan 必须被 G30 拒绝或显式迁移（[gates](gates.md) §5 G30③），不得「尽力解析」。
 
 export interface PlanComponent {
@@ -385,7 +373,7 @@ export interface PlanComponent {
 }
 ```
 
-#### 2.3.2 `BuildArtifact`（架构 §3.1.2）
+#### 2.3.2 `BuildArtifact`（架构 §3.1）
 
 ```ts
 export interface BuildArtifact {
@@ -395,7 +383,7 @@ export interface BuildArtifact {
   entry: string                            // index.html 绝对路径
   structureFacts: StructureFacts
   injectedResources: InjectedResource[]
-  lintFindings: LintFinding[]              // 只作与 L4 自跑结果的交叉比对，不作裁决证据（架构 §3.1.2）
+  lintFindings: LintFinding[]              // 只作与 L4 自跑结果的交叉比对，不作裁决证据（架构 §3.1）
   themeResolved: ResolvedTheme
   componentClosure: ComponentClosureEntry[]   // { id, version, moduleDigest, bundleFile }
   assetFiles: AssetFile[]                  // { logicalPath, diskPath, sha256, bytes }
@@ -413,7 +401,7 @@ export interface StructureFacts {
 }
 ```
 
-#### 2.3.3 `OutputArtifact`（架构 §3.1.3）
+#### 2.3.3 `OutputArtifact`（架构 §3.1）
 
 ```ts
 export interface OutputArtifact {
@@ -519,13 +507,13 @@ export interface Capabilities {
 
 ### 2.4 契约字段专表（谁产出、谁消费、类型与取值范围）
 
-架构 §3.3 要求「每个字段标明可信等级」，§3.3.1 又补了四个曾被遗漏的字段。下表把**架构点名的 8 个字段**逐项落实；这是本文与原架构之间最容易出现理解偏差的地方，因此给到「取值域 + 越界行为」。
+架构 §3.3 要求「每个字段标明可信等级」，并在契约演进中补过四个曾被遗漏的字段。下表把**架构点名的 8 个字段**逐项落实；这是本文与原架构之间最容易出现理解偏差的地方，因此给到「取值域 + 越界行为」。
 
 | 字段 | 等级 | 产出方（文件） | 消费方 | 类型与取值域 | 越界/缺失行为 |
 |---|---|---|---|---|---|
 | `moduleDigest` | **B**（L4 从落盘 bundle 重算） | `compiler/src/bundle.ts` 先算；G4/G22 用 `sha256Hex(读落盘 bundle)` 重算 | G4（组件同一性）、fingerprint `moduleDigest`、G22（判「同输入」） | `string`，sha256 小写 hex，64 字符 | 缺失 → `G4/COMP-DIGEST-MISSING` 阻断；重算不等 → `G4/COMP-DIGEST-MISMATCH` 阻断。**取值范围必须定死为「该组件在 L3 输出的单文件 bundle 文本」**、不含 sourcemap、不含时间戳。**〔建议口径·待确认〕**：范围 = L3 输出的单文件 bundle 文本是本文实现口径，**不是裁决**（架构 §7.3 第 4 项仍属未解决，见 §7.2 第 3 条）；用户确认后只替换 `compiler/src/bundle.ts`的`moduleDigestOf` 一处 |
 | `encodeSpec` | **B**（值来自 plan，落盘可由 ffprobe 复核） | `sdk/normalize.ts` 从 `Project.encode` + 默认 profile 生成 | G17（八项比对）、L6 `mux` | `{ codec: h264 或 hevc; pix_fmt: yuv420p 或 yuv422p 或 yuv444p; colorPrimaries: bt709 或 bt2020; colorTransfer: bt709 或 smpte2084; colorMatrix: bt709 或 bt2020nc; streamLayout: video+audio 或 video }` | 缺失 → `G17/INT-SPEC-MISSING` 阻断（早期判据无字段可读） |
-| `timingObserved` | **B**（L4 从帧文件 mtime 重算） | `runtime/src/watchdog.ts` 采集，但**由 L4 重新 stat 一遍生成**，不读 L5的`timingReported` | G15（stall 与总时长） | `TimingObserved`；`intervalsMs` 长度 = 帧数-1；`granularityNs` 实测 | `granularityNs ≥ 1e6` → `G15/STALL-GRANULARITY` 转 `needs-evidence` 并登记（盲区 7.12），不得误判为 pass |
+| `timingObserved` | **B**（L4 从帧文件 mtime 重算） | `runtime/src/watchdog.ts` 采集，但**由 L4 重新 stat 一遍生成**，不读 L5的`timingReported` | G15（stall 与总时长） | `TimingObserved`；`intervalsMs` 长度 = 帧数-1；`granularityNs` 实测 | `granularityNs ≥ 1e6` → `G15/STALL-GRANULARITY` 转 `needs-evidence` 并登记（架构的盲区表），不得误判为 pass |
 | `granularity` | **S**（manifest 自报，但由 G4 从 `plan.components` 重算嵌套合法性） | 组件作者（`manifest.json`） | G4（嵌套/深度）、G25（分类规约）、fingerprint `registryDigest` | 8 值封闭枚举：`atom、asset、effect、shot、segment、layout、dataviz、hud` | 非法值 → `G4/COMP-SCHEMA` 阻断；`atom` 出现在非叶子位置 → `G4/COMP-DEPTH` 阻断 |
 | `expect.kind` | **D**（声明基线），但期望值本身是 **B**（L4 从主题包重算） | 组件作者声明 `kind` 与参数；期望色由 `gates/post/g20` 从 `theme.json + overrides` 重算 | G20（每个采样区域）、G23（归因）、fingerprint（`notJudged` 进 fingerprint） | 判别式联合：`{kind:'solid', token}` ｜ `{kind:'ramp', from, to}` ｜ `{kind:'palette', tokens[], maxOutOfPalette}` ｜ `{kind:'effect'}` ｜ `{kind:'notJudged', reason}` | 区域无 `expect` → `G20/COL-NOTJUDGED-MISSING` 阻断；`kind` 未实现（只有 solid）→ `G20/COL-KIND-UNSUPPORTED` 转 `needs-threshold`（不静默放过） |
 | `chromeFlagsBackend[]` | **X**（探针实测回报） | `runtime/src/render-env.ts` `classifyFlags` | G11b（恰好等于预期集合）、fingerprint（参与相等比较）、G22 | `string[]`，元素形如 `--use-gl=angle`；**顺序无关，集合相等**。仅允许出现三类：`--use-gl=`*、`--use-angle=`*、`--enable-unsafe-swiftshader`、`--disable-gpu-compositing` | 不等 → `G11/ENV-FLAG-MISMATCH`：承诺模式阻断，`envDrift` 时降 C3 |
@@ -612,7 +600,7 @@ manifest 是组件的可执行契约（[architecture](architecture.md) §3.2）�
 | 磁盘安全系数 | 有 | 可用空间 `× 0.9`；单帧上界 `w*h*4*1.05` | 无 | 可执行 | `gates/pre/g10-scale.ts` |
 | 像素预算 `pixelBudget` | 有 | `4800 × 3840 × 2160` | 项目 `thresholds.pixelBudget` | 可执行 | 同上 |
 
-**为什么色差可以给一个保守默认而 LUFS 不行**：色差有声明豁免通道（`notJudged` / `effect` 把未知区域显式排除），误伤面可控；LUFS 没有「这块音频不判」的通道，给了值就等于替需求侧定交付规格。这条判断沿架构 12.4 的口径，本文不改。
+**为什么色差可以给一个保守默认而 LUFS 不行**：色差有声明豁免通道（`notJudged` / `effect` 把未知区域显式排除），误伤面可控；LUFS 没有「这块音频不判」的通道，给了值就等于替需求侧定交付规格。这条判断沿阈值三态的口径（§2.5），本文不改。
 
 **这张表必须是全量，否则 D3 无法单点替换**：凡是本表之外的数值常量一律不得出现在 `gates/**` 与 `validator/**`，由 `UT-SCHEMA-12` 扫描常量字面量强制（不在表内即失败）。**字段集合的唯一来源是 `packages/schema/src/threshold-defaults.ts`**；本文按语义归并成下面这些行，不另记一个「共几项」的字段总数（数字抄进文档就会与代码漂移）。表内属于 D3 的项在 §7.1 D3 的「替换点」列标出。
 
@@ -857,7 +845,7 @@ export function moduleDigestOf(bundleText: string): string
 | `id` on `<audio>/<video>` | `media_<n>_<role>`，与组件内部 id 前缀隔离 | G6-e | lint 判媒体静音 |
 | `index.html` | 必在 `workDir` 根 | G6-f | No composition found + favicon 404 |
 
-**为什么 `data-width` 取 Plan 而非 Project**〔设计决定〕：Project 可能写秒或非整数帧，Plan 是唯一已归一化的真相（架构 §3.1.1「向下游它是唯一真相」）。若取 Project，G6-b 会变成「比对两个未归一化值」，永远对不上。
+**为什么 `data-width` 取 Plan 而非 Project**〔设计决定〕：Project 可能写秒或非整数帧，Plan 是唯一已归一化的真相（架构 §3.1「向下游它是唯一真相」）。若取 Project，G6-b 会变成「比对两个未归一化值」，永远对不上。
 
 **adapter 契约**（三种模态同一份，架构 §5.2）：
 
@@ -1026,7 +1014,7 @@ export function resolutionPresetFor(w: number, h: number): string | undefined
 
 | 约束 | 理由 | 用例 |
 |---|---|---|
-| `argv` 只有 `buildHyperframesArgv` 一个产源；调用者不得追加参数 | G11c 读的就是「将要发给宿主 CLI 的 argv」（架构 §6.2.1 G11c） | `UT-RT-01` |
+| `argv` 只有 `buildHyperframesArgv` 一个产源；调用者不得追加参数 | G11c 读的就是「将要发给宿主 CLI 的 argv」（架构 §6.2 G11c） | `UT-RT-01` |
 | `workers > 1` 且 `envDrift === false` → 抛 `RefuseError('G11/WORKERS-DRIFT')`，**不发命令** | 架构 §5.6：多 worker 只作对照，必须显式 `--allow-env-drift` | `GT-G11-05`（起该 id 只表示**无 drift 的多 worker 拒绝**；「多 worker 带 drift → C3」改用 `GR-G11-04`，一 id 两义） |
 | 三个浏览器路径变量：设置高优先级项后，其余两项必须显式清空（`delete process.env`）；`renderEnv.browserPathVar` 记录胜出者 | 只设最低优先级会被静默替换（架构 §5.4） | `UT-RT-02` |
 | `REQUIRED_FLAGS` 含 `--strict` 与 `--no-best-effort`，而这两项**会关闭四类静默失败的复现条件**（宿主 lint error 直接 exit 1、媒体未就绪直接失败） | [gates](gates.md) §7 的四类 fixture 靠「宿主不达标仍 exit 0」复现；两者互斥 | 夹具专用 `faultInjection.dropFlags`（仅 `projectId` 以 `fx-` 开头的工程可用），写入 fingerprint的`faultInjectionFlags[]` 并参与 C1 相等比较；G31 对任何交付物拒绝带该字段的 run（`GT-G31-09`） |
@@ -1167,8 +1155,8 @@ flowchart LR
 | 项 | 内容 |
 |---|---|
 | 交付物 | ① `packages/schema` 全部类型与 `json-schema/*.schema.json`；② `GateVerdict/GateError/ValidationReport/RenderFingerprint` 四个核心类型；③ `tools/spec-sync.mjs`（文档字段 ↔ schema 双向断言）；④ `fixtures/` 目录骨架与六个 faults fixture 的**空壳工程**（能编译、不渲染）：`fx-silent-black`/`fx-no-root`/`fx-no-notimeline`/`fx-lint-error`/`fx-font-fallback`/`fx-no-observation`；⑤ `.dependency-cruiser.cjs` 八条规则（5 条架构 + 3 条本文补充，§1.9）；⑥ `naming.ts` 占位 |
-| 进入条件 | 本文件评审通过；架构 不再变动；**`git init` + 本地 `main` 分支**（补：目标目录当前不是 git 仓库，而 G25⑥的diff 计数与 G27①的lockfile diff 都以 git 历史为前提，缺这一步两条判据不可执行。起基准是 main 的 HEAD——这里原本要求「打基线 tag `baseline/v0`」，该标签机制已按用户要求整体移除） |
-| 完成判据 | `npm run build` 通过；`UT-SCHEMA-*`（≥12 例）通过；`spec-sync` 报告 0 差异；`UT-DEP-01..08` 全部通过（含故意违规的负例）；四个 fault 工程能被 `hyperframes lint` 解析（证明结构合法） |
+| 进入条件 | 本文件评审通过；架构不再变动；**`git init` + 本地 `main` 分支**（补：目标目录当前不是 git 仓库，而 G25⑥的diff 计数与 G27①的lockfile diff 都以 git 历史为前提，缺这一步两条判据不可执行。起基准是 main 的 HEAD——这里原本要求「打基线 tag `baseline/v0`」，该标签机制已移除） |
+| 完成判据 | `npm run build` 通过；`UT-SCHEMA-*`（≥12 例）通过；`spec-sync` 报告 0 差异；`tests/unit/deps/dep-rules.test.ts` 全部通过（含故意违规的负例）；四个 fault 工程能被 `hyperframes lint` 解析（证明结构合法） |
 | 对应门禁 | 无门禁执行。**但定义 G1/G4/G6/G31 的输入类型**——这四道门对契约最敏感，类型错则后续全身返工 |
 | 可独立验证什么 | 「契约字段是否有机器可校验形态」：`CT-SCHEMA-01` 用一份 §2.3 的手写 sample 走 schema 校验必须通过，且故意改一个枚举值必须失败 |
 | 不依赖的未决项 | D1/D2/D4/D5/D7/D8 全不依赖；**D6（包名）用占位**；D3（阈值）只在类型里留 `number 或 null`，不给值 |
@@ -1185,7 +1173,7 @@ flowchart LR
 | 对应门禁 | **G1、G2、G3a、G4、G5、G6、G7、G8、G9、G10、G11a、G11b、G11c、G12、G14、G15**（14 道门 / 16 项判据，其中 G3b 在 Phase B 补） |
 | 可独立验证什么 | 「这台机器能不能按承诺模式出片」＋「六类静默失败会不会漏」＋「宿主结构生成是否正确」。Phase A 结束时，一个纯 DOM/Pixi 项目已经能出 PNG 序列并通过 A/B/C/M 段全部门禁 |
 | 不依赖的未决项 | D1（无 3D 模式）只影响 `renderMode=no-3d` 路径，Phase A 用 `standard` 全 DOM 即可；D2（Skia）不影响；~~D8（G22 成本）~~ 已随 G22 退役关闭 |
-| D8 的临时处理 | Phase A 不清 `full` 默认渲两次：改用 `--register-baseline` 在**测试夹具**里登记一次 baseline，第二次渲染与之比对（等价 C1，成本 1×）。**这是测试专用降级，不是产品默认**，因为 D8 未裁（§7.1 D8） |
+| G22 的测试侧处理 | 产品默认已改为只渲一次（G22 退役，§7.1 D8 已关闭）；`--register-baseline` 只作测试夹具的留痕能力 |
 | 3D 成本考量 | Phase A 不含 3D，240 帧 DOM 约 30 秒（〔实测〕30.2–30.4s），四类 fixture 合计 `< 6 分钟`，可进每次 CI |
 | /tdd 首批红测 | `GT-G06-01` 缺组合根 → 先写「期望 block」的测试，再实现 `g06`；之后 `GT-G14-01`、`SIL-01-a` |
 | 风险 | ① 探针段（G8/G11b）要起浏览器，CI 环境可能无 Chrome → 用 `SKIP_REAL_CHROME` 环境变量显式跳过并让 CI 报告「未执行」，**不允许**静默通过（否则 G8 变成 no-op）；② `fx-no-notimeline` 若被 G6-d 提前拦住，就测不到 G15 → 保留 `--force G6` 的第二条路径；**注意宿主漂移**：缺 timeline 不再导致卡住，watchdog 覆盖改用 `SIL-03-d/e`（`fx-stall-frame`） |
@@ -1200,10 +1188,10 @@ flowchart LR
 | 对应门禁 | **G3b、G17、G18、G19、G20、G21、G22、G23**（8 道） |
 | 可独立验证什么 | 「片子是否合格」，以及「不合格时是不是能指到具体组件与帧区间」。Phase B 结束时 `full` 入口能给出合格/不合格 + 归因报告 |
 | 不依赖的未决项 | 色差阈值（D3）→ `ramp/palette/effect` 三类走 `needs-threshold`，只启用 `solid`；LUFS/TP（D3）→ 恒 `needs-threshold`，不影响 mux 与测量链路实现 |
-| D8 影响 | ~~G22 默认自比对（2×）~~：**G22 已于 退役**，默认只渲一次（`reproStrategy='none'`），D8 的 2× 成本问题随之关闭；`--register-baseline`/`--baseline` 保留为指纹留痕能力 |
-| 3D 成本考量 | 本阶段用 2D 与 Pixi 帧；3D 帧的 G18/G20 标定留到 Phase D（架构 §7.3 第 4 项） |
+| D8 影响 | ~~G22 默认自比对（2×）~~：**G22 已退役**，默认只渲一次（`reproStrategy='none'`），D8 的 2× 成本问题随之关闭；`--register-baseline`/`--baseline` 保留为指纹留痕能力 |
+| 3D 成本考量 | 本阶段用 2D 与 Pixi 帧；3D 帧的 G18/G20 标定留到 Phase D（架构 §7.3 的「自动切点未标定」） |
 | /tdd 首批红测 | `GT-G19-03` 切点错位超容差（先用受控 PNG 序列，不依赖渲染）/ `UT-VAL-02` 内存上界 / `GT-G22-01` 单帧不同 |
-| 风险 | ① 自动切点在真实帧上可能误报（架构 §7.3#4）→ 先用已知切点的成片标定，记录误报率，再定 `cutThreshold`；② `ffmpeg` 版本差异影响 LUFS 读数 → 版本进报告与 fingerprint |
+| 风险 | ① 自动切点在真实帧上可能误报（架构 §7.3 的「自动切点未标定」）→ 先用已知切点的成片标定，记录误报率，再定 `cutThreshold`；② `ffmpeg` 版本差异影响 LUFS 读数 → 版本进报告与 fingerprint |
 
 ### 5.5 Phase C：组件库、主题、按需加载
 
@@ -1243,14 +1231,14 @@ flowchart LR
 |---|---|---|---|---|
 | D1 | §2.4 的 `expect.kind` 行把 `effect` 列为已实现（只判「区域非空且不是纯黑」），`g20-color` 的实现注释也这么写 | `colorDecision('effect')` 恒返回 `needs-threshold`，`effect` 分支排在阈值判定之后、当前不可达，产出 `G20/COL-KIND-UNSUPPORTED` | D3（色差阈值）未裁，本阶段不新增正式值；`needs-threshold` 不是 `pass`，不构成放行 | `packages/gates/src/thresholds-policy.ts:36`、`packages/gates/src/post/g20-color.ts:117`、`:134` |
 | D2 | §5.6 风险行要求 3D 组件模板声明 `effect`；§2.4 的 `expect.kind` 行把 `effect` 列为合法 kind | `SUPPORTED_ACCEPTANCE = ['solid']`，声明 `effect` 的组件入库时 `G25/PUB-ACCEPTANCE` 判 `needs-threshold` | 与 D1 同源；把 G25 的支持集扩到 `effect` 等于放宽入库判据，本阶段不做 | `packages/gates/src/publish/g25-publish.ts:39`、`:161` |
-| D3 | 修正前 [gates](gates.md) §5 G14⑧ 与 [architecture](architecture.md) §5.3 的 DET-007 都写「只对 `drawContract.perFrameRender: true` 的实例生效」，没有 three 限定 | 代码追加 three 限定：`modality === 'three'` 或 `capabilities.requiresThree === true` | 照字面实现会让既有 DOM 组件（`SIL-01-a/d`、`E2E-01`）在没有任何 three 调用时被判 `needs-evidence`；three 实例上仍强制 `renders === draws`；本判据是 Phase D 新增，此前不存在，因此没有「原有能力被放过」 | `packages/gates/src/mid/g14-frames.ts:110-112`；两处规格文本已于 同步修正 |
+| D3 | 修正前 [gates](gates.md) §5 G14⑧ 与 [architecture](architecture.md) §5.3 的 DET-007 都写「只对 `drawContract.perFrameRender: true` 的实例生效」，没有 three 限定 | 代码追加 three 限定：`modality === 'three'` 或 `capabilities.requiresThree === true` | 照字面实现会让既有 DOM 组件（`SIL-01-a/d`、`E2E-01`）在没有任何 three 调用时被判 `needs-evidence`；three 实例上仍强制 `renders === draws`；本判据是 Phase D 新增，此前不存在，因此没有「原有能力被放过」 | `packages/gates/src/mid/g14-frames.ts:110-112`；两处规格文本已同步修正 |
 | D4 | 未登记宿主的 lint 文件选择规则（哪些脚本参与确定性扫描） | vendor 产物必须命名 `*.min.js`；宿主的 `collectExternalScripts` 对 `*.min.m?js` 直接跳过扫描 | 用 `.js` 命名时 minified three 会被当组件源码判 `G7/LINT-ERROR`（实测 2 errors）；改名不是放宽 G7（组件包与内联脚本仍被扫），而是对齐宿主「已压缩第三方库不是组合源码」的既有约定（`gsap.min.js` 走同一条路） | `node_modules/hyperframes/dist/chunk-WN5SCLO5.js:12295`；`packages/compiler/src/adapters/three.ts`（`THREE_VENDOR_FILE`／`THREE_ADAPTER_FILE`） |
 | D5 | §7.7 G28① 要求「候选版本上 G11b 的**全部子判据**通过」 | 探针不渲帧：`chromeFlagsBackend`／`captureModeActual` 取自候选版本上的一次真实渲染（`buildCandidateProbe(probe, first.renderEnv)`）；探针没跑起来 → `probeAvailable=false` → `needs-evidence` | 探针阶段观测不到这两项；把「未观测」写成 `pass` 或 `block` 都是伪造证据 | `packages/sdk/src/run.ts:204`、`:340`；`packages/gates/src/publish/g28-chrome.ts` |
 | D6 | G11b 判据 b 写「`requiresWebGL` 时 WebGL context 真能创建」；`ProbeReport.webglContextCreated` 是单一布尔 | `requiresThree` 的工程只认 **WebGL2**；其余工程保持「任一 WebGL 上下文」（收紧） | 实测 `--disable-webgl2` 下旧读数仍为 `true`，但同一份 3D 页面 three 直接抛 `Error creating WebGL context`、`renderCounts` 为空 → 假阳性。收紧是**改严**，影响面仅含 three 组件的工程（本仓只有 `shot.orbit`），非 3D 工程读数不变 | `packages/runtime/src/probe.ts:68`；`tests/gates/g11-no-webgl.test.ts`（`GT-G11-07b`／`GR-G11-07`） |
 | D7 | 架构未定义 `ctx.primitives` 的形态 | 宿主把 `@render-sdk/game` 打成 `vendor/game.min.js`（全局 `__renderSdkGame`）并作为 `ctx.primitives` 注入；组件不 import 任何 `@render-sdk/*` | 组件 import `@render-sdk/*` 会被 G25 的 barrel 规则拦（`PUB-BARREL-IMPORT`）；宿主注入让内置与自定义组件走同一路径，不开特权通道 | `packages/compiler/src/index.ts`（vendor 打包）；`packages/compiler/src/host-template.ts`（`PRIMS`） |
 | D8 | 未写 `__renderSdk:render-count` 的计数口径 | bootstrap 在时间线推进前先 `drawAt(0)`，覆盖第 0 帧的 three 实例会多一次 draw → 240 帧工程实测 `draws=241, renders=241`；判据是 `renders === draws` 与 `renders >= 活跃帧数`，**不是** `renders === durationFrames` | 计数与活动帧数差 1 是构造使然（首帧预绘）；拿绝对帧数当判据会把正常工程误判成少渲 | `packages/compiler/src/host-template.ts:257`（`drawAt(0)`）、`:184`（计数行格式）；`out/phaseD/three-240/hyperframes.log:405`（本地产物，可按本节末的复跑命令重新生成） |
 
-**未验证项（是缺口，不是差异）**：① GPU 路径的 3D 成本未测——CLI 拒绝 `--backend chrome-gpu`（架构 §5.6 的 C3 控制路径），本机也无独显；② 架构 §12.3 #6 的贴图／骨骼／动画／KTX2／Draco 未验证——本轮 3D 组件用程序化几何、无资产（符合「不需要资产许可信息」的口径）；③ 完成判据②的 C3 对照报告（`--workers 4` + `--allow-env-drift`）未产出——G22 退役后链路里没有对应脚本，且 `--backend chrome-gpu` 被拒，只能走单 worker 软件光栅。
+**未验证项（是缺口，不是差异）**：① GPU 路径的 3D 成本未测——CLI 拒绝 `--backend chrome-gpu`（架构 §5.6 的 C3 控制路径），本机也无独显；② 架构 §7.3 的盲区表里登记的贴图／骨骼／动画／KTX2／Draco 仍未验证——这一版的 3D 组件用程序化几何、无资产（符合「不需要资产许可信息」的口径）；③ 完成判据②的 C3 对照报告（`--workers 4` + `--allow-env-drift`）未产出——G22 退役后链路里没有对应脚本，且 `--backend chrome-gpu` 被拒，只能走单 worker 软件光栅。
 
 **复跑命令（D8 与 240 帧证据）**：
 
@@ -1276,7 +1264,7 @@ node_modules/.bin/hyperframes render --format=png-sequence --fps=24 --workers=1 
 | 不依赖的未决项 | D4（许可可接受性）→ 只判字段齐全；D5（`--force` 在 CI 是否允许）→ 默认允许但留痕，若裁「禁止」只改 `cli` 的一个开关 |
 | 风险 | `needs-evidence`的`--force` 出口会被滥用成「默认放行」→ G31(5) 必须把 `forcedGates` 写进 fingerprint 且 `status` 降 `unverified`，让下游 publish 拒绝 |
 
-| 实施现状 | ① **G26** 已退役（用户裁决：资产不需要许可信息），**无实现文件**；交付包里的 `license-manifest.json` 由 `registry/index.json` 既有 `licenseSummary` 按本次 plan 的组件汇总（不新增资产元数据、不参与交付裁决），「组件包 ↔ 交付包两处一致」由 `npm run registry:index` 的索引同步（G25⑤）承接。② **G27**：模板落为 `registry/regression-report.template.json`（占位符故意非法），形态校验 `checkRegressionReportShape`，新增 `G27/PUB-REPORT-MALFORMED` 与 `G27/PUB-REPORT-INCONSISTENT` 两条收紧判据。③ **G30**：`gates/src/publish/g30-version.ts` + 冻结快照 `packages/schema/contracts/{plan,manifest,project,fingerprint}.json` + 显式迁移 `schema/src/migrations.ts`（`readPlanStrict` / `migratePlan`）+ 文档↔schema 比对 `gates/src/publish/contract-sync.ts`（与 `tools/spec-sync.mjs` 同一份实现）。④ **G31**：门禁实现与 `tests/unit/gates/g31.test.ts` **相对 main 逐字节未改**——七条判据是 main 既有实现，本轮只是追认、未改判据；`needs-evidence`的`--force G31 --reason` 留痕出口在 main 上已有 `fixtures/faults/fx-no-observation`的`SIL-06-d2` 覆盖（`expectFingerprintStatus: unverified`）；本轮新增的只有 §3.2的`--allow-unverified` 接线（注入一次 `G31`的forcedGate，配 `UT-CLI-07` / `UT-CLI-07b`）。[gates](gates.md) §5 用例表里的 `GT-G31-07` 是规格编号，全仓没有对应测试（见 E3）。⑤ **L9 证据层**：`packages/sdk/src/evidence.ts` 产出 `evidence/index.json`（逐条 `kind / resolved / resolvedPath`），`run-manifest.json`的`artifacts[]` 与 `evidence[]` 同源同 runId。⑥ **交付包**：`packages/sdk/src/deliver.ts` 产出 `<outDir>/deliver/`——视频（`out.mp4`）或帧清单（`frames-index.json`）+ `validation-report.json` + `fingerprint.json` + `run-manifest.json` + `license-manifest.json` + `render-plan.json`（0444 只读副本，经 `readPlanStrict`）+ `evidence/index.json` + `package.json`（文件摘要与自洽结果）；不自洽直接抛 `E_DELIVER_INCONSISTENT`。⑦ **CI**：落地为 `tools/ci-full.mjs`（`npm run ci:full`），按序跑 verify → build → test → test:gates → test:silent → test:e2e，任一步非 0 立即停止。⑧ 用例：`GT-G30-01..04` / `GR-G30-01`、`GT-G27-05..07` / `GR-G27-03`、`UT-EV-01/02/03`、`E2E-03` / `E2E-03b`（交付包 + 证据索引 + 幂等）、`UT-CLI-07` / `UT-CLI-07b`（--allow-unverified）、`GT-G25-DIFF-04` / `GR-G25-DIFF-04`（Phase E 当时的返工口径是「基线回退」；同日 17:27 用户裁决移除标签机制，基准改为本地 main 的 HEAD、回退逻辑已删除，见 E13）。 || 与实现口径的差异 | 见 §5.7.1（逐条登记文档怎么说、代码怎么做、为什么按代码、证据位置） |
+| 实施现状 | ① **G26** 已退役（用户裁决：资产不需要许可信息），**无实现文件**；交付包里的 `license-manifest.json` 由 `registry/index.json` 既有 `licenseSummary` 按本次 plan 的组件汇总（不新增资产元数据、不参与交付裁决），「组件包 ↔ 交付包两处一致」由 `npm run registry:index` 的索引同步（G25⑤）承接。② **G27**：模板落为 `registry/regression-report.template.json`（占位符故意非法），形态校验 `checkRegressionReportShape`，新增 `G27/PUB-REPORT-MALFORMED` 与 `G27/PUB-REPORT-INCONSISTENT` 两条收紧判据。③ **G30**：`gates/src/publish/g30-version.ts` + 冻结快照 `packages/schema/contracts/{plan,manifest,project,fingerprint}.json` + 显式迁移 `schema/src/migrations.ts`（`readPlanStrict` / `migratePlan`）+ 文档↔schema 比对 `gates/src/publish/contract-sync.ts`（与 `tools/spec-sync.mjs` 同一份实现）。④ **G31**：门禁实现与 `tests/unit/gates/g31.test.ts` **相对 main 逐字节未改**——七条判据是 main 既有实现，该实现未改判据；`needs-evidence`的`--force G31 --reason` 留痕出口在 main 上已有 `fixtures/faults/fx-no-observation`的`SIL-06-d2` 覆盖（`expectFingerprintStatus: unverified`）；这一版新增的只有 §3.2的`--allow-unverified` 接线（注入一次 `G31`的forcedGate，配 `UT-CLI-07` / `UT-CLI-07b`）。[gates](gates.md) §5 用例表里的 `GT-G31-07` 是规格编号，全仓没有对应测试（见 E3）。⑤ **L9 证据层**：`packages/sdk/src/evidence.ts` 产出 `evidence/index.json`（逐条 `kind / resolved / resolvedPath`），`run-manifest.json`的`artifacts[]` 与 `evidence[]` 同源同 runId。⑥ **交付包**：`packages/sdk/src/deliver.ts` 产出 `<outDir>/deliver/`——视频（`out.mp4`）或帧清单（`frames-index.json`）+ `validation-report.json` + `fingerprint.json` + `run-manifest.json` + `license-manifest.json` + `render-plan.json`（0444 只读副本，经 `readPlanStrict`）+ `evidence/index.json` + `package.json`（文件摘要与自洽结果）；不自洽直接抛 `E_DELIVER_INCONSISTENT`。⑦ **CI**：落地为 `tools/ci-full.mjs`（`npm run ci:full`），按序跑 verify → build → test → test:gates → test:silent → test:e2e，任一步非 0 立即停止。⑧ 用例：`GT-G30-01..04` / `GR-G30-01`、`GT-G27-05..07` / `GR-G27-03`、`UT-EV-01/02/03`、`E2E-03` / `E2E-03b`（交付包 + 证据索引 + 幂等）、`UT-CLI-07` / `UT-CLI-07b`（--allow-unverified）、`GT-G25-DIFF-04` / `GR-G25-DIFF-04`（Phase E 当时的返工口径是「基线回退」；用户裁决移除标签机制，基准改为本地 main 的 HEAD、回退逻辑已删除，见 E13）。 || 与实现口径的差异 | 见 §5.7.1（逐条登记文档怎么说、代码怎么做、为什么按代码、证据位置） |
 
 #### 5.7.1 Phase E：文档与实现的差异登记
 
@@ -1286,19 +1274,19 @@ node_modules/.bin/hyperframes render --format=png-sequence --fps=24 --workers=1 
 |---|---|---|---|---|
 | E1 | §5.7 交付物① 要求「G26 许可清单（组件包 + 交付包两处）」，完成判据⑤ 要求「许可清单两处一致」 | G26 无实现文件（退役）；交付包内 `license-manifest.json` 由 `registry/index.json`的`licenseSummary` 汇总，缺项记 `missing[]` 并 `complete:false`，但不产生阻断裁决 | G26 已按用户裁决退役（资产不需要许可信息，且不新增许可元数据字段）；两处一致性改由索引同步承担，另写一份交付包清单会变成第三份真相 | `packages/gates/src/registry.ts`（PUB 段无 G26）；`packages/sdk/src/deliver.ts`的`buildLicenseManifest`；`registry/index.json#/entries[].licenseSummary` |
 | E2 | §5.7 完成判据④ 写「交付包自洽（fingerprint的`artifacts[]` 全部可解析）」 | 按 `RunManifest.artifacts[]` 校验：逐项在 `<outDir>` 下必须存在，`kind` 为 `plan`/`fingerprint` 时还要求摘要复算相等；`RenderFingerprint` 本身没有 `artifacts` 字段 | `RenderFingerprint` 的冻结字段里没有 `artifacts`（§2.5 全表无此字段），产物清单的唯一载体是 `RunManifest.artifacts`；按字面实现只能先给契约加字段，那需要升 planVersion（本阶段不做） | `packages/schema/src/evidence.ts`（`RunManifest`）；`packages/sdk/src/deliver.ts`的`verifyArtifacts`；`out/*/deliver/package.json#/checks` |
-| E3 | §5.7 交付物④ 写「G31 五项断言 + 两档 `--force`」，而 §7.7/[gates](gates.md) §5 的 G31 是七条判据（补了 `faultInjectionFlags` 与 `entry`） | G31 的七条判据是 **main 既有实现**：`gates/src/publish/g31-deliver.ts` 与 `tests/unit/gates/g31.test.ts` 相对 main **逐字节未改**；本轮只把 §3.2的`--allow-unverified` 落成一次 G31 forcedGate（`packages/cli/src/index.ts`，配 `UT-CLI-07` / `UT-CLI-07b`） | 两处自相矛盾时取更严格、更完整的一侧（七条），但那是 main 已有的口径，不是本轮改动；「五项」是 旧计数。另：[gates](gates.md) §5 用例表列出的 `GT-G31-07` **全仓没有对应测试**（同一条 `needs-evidence` 留痕路径由 main 上既有的 `SIL-06-d2` 覆盖），属文档待补；本轮不新写只为凑编号的重复用例，登记在此 | `git diff main -- packages/gates/src/publish/g31-deliver.ts tests/unit/gates/g31.test.ts`（空）；`packages/cli/src/index.ts`的`args.allowUnverified` 分支；`fixtures/faults/fx-no-observation/expectations.json`的`SIL-06-d2`；`tests/gates/cli-contract.test.ts`的`UT-CLI-07/07b` |
+| E3 | §5.7 交付物④ 写「G31 五项断言 + 两档 `--force`」，而 §7.7/[gates](gates.md) §5 的 G31 是七条判据（补了 `faultInjectionFlags` 与 `entry`） | G31 的七条判据是 **main 既有实现**：`gates/src/publish/g31-deliver.ts` 与 `tests/unit/gates/g31.test.ts` 相对 main **逐字节未改**；这一版只把 §3.2的`--allow-unverified` 落成一次 G31 forcedGate（`packages/cli/src/index.ts`，配 `UT-CLI-07` / `UT-CLI-07b`） | 两处自相矛盾时取更严格、更完整的一侧（七条），但那是 main 已有的口径，不是这一版改动；「五项」是旧计数。另：[gates](gates.md) §5 用例表列出的 `GT-G31-07` **全仓没有对应测试**（同一条 `needs-evidence` 留痕路径由 main 上既有的 `SIL-06-d2` 覆盖），属文档待补；不为此新写只为凑编号的重复用例，登记在此 | `git diff main -- packages/gates/src/publish/g31-deliver.ts tests/unit/gates/g31.test.ts`（空）；`packages/cli/src/index.ts`的`args.allowUnverified` 分支；`fixtures/faults/fx-no-observation/expectations.json`的`SIL-06-d2`；`tests/gates/cli-contract.test.ts`的`UT-CLI-07/07b` |
 | E4 | §3.11的`UT-EV-03` 要求「`RunManifest.evidence` 的每项 `ref` 必须能在 `artifacts` 里解析到（file 存在或 pointer 可取值）」 | `evidence/index.json` 逐条记录 `kind`（file / pointer / spec / command）、`resolved`、`resolvedPath`；只有 file / pointer 参与「可回放」判定，`spec`（`gates-spec:4.1`）与 `command`（`git diff …`）不声称读过文件；干净样片的 `unresolved` 必须为空（`E2E-03` 断言），block 裁决指向缺失文件时记 `resolved:false` 但仍写入索引 | 判据字面把 block 裁决的证据也算进必解析项，而那些引用指向的正是「本来就不该存在的文件」（例如缺回归报告时的 `registry/regression-report.json`）——按字面实现会把「正确报错」判成「证据造假」 | `packages/sdk/src/evidence.ts`（`resolveFile` / `pointerValue` / `buildEvidenceIndex`）；`tests/unit/schema/evidence.test.ts`；`tests/e2e/deliver.test.ts` |
 | E5 | §5.7 交付物⑦ 要求「CI 全量流水线」 | 落地为 `tools/ci-full.mjs`（`npm run ci:full`）：verify → build → test → test:gates → test:silent → test:e2e 顺序执行、失败即停；不新增 `.github/workflows/*` | 本仓无远端 CI 服务、无 runner，也没有既有 workflow 文件；写一份不会被执行的 YAML 只是不可验证的配置。流水线判据与本地脚本一致，接上 CI 只需调用同一个入口 | `tools/ci-full.mjs`；`package.json#/scripts/ci:full`；本文件 §6.7 的补充段 |
 | E6 | [gates](gates.md) §4 总表把 G28/G30 记为「未实现，文件不存在」 | 两门均已实现：`g28-chrome.ts`（Phase D）与 `g30-version.ts`（Phase E）；表格已同步 | 表格是当时的计划快照；Phase D/E 各自落地后按实际状态改写，判据文本未改 | `packages/gates/src/publish/g28-chrome.ts`；`packages/gates/src/publish/g30-version.ts`；本文件 [gates](gates.md) §4 的 G28/G30 行 |
 | E7 | §5.4 完成判据② 写「合法样例可交付（当前仍 exit 10：G28/G30 未实现）」 | G28/G30 实现后，合法样片的交付裁决由**相对本地 main 的 diff** 决定（不再由标签决定），分两种情形：在功能分支上且相对 main 触及 `packages/**` 时 G25⑥ 阻断 → exit 10；在 main 上（或分支未触及 `packages/**`）时 G25⑥ 合法通过 → exit 0。png-sequence 下另有 G31(5) 见 G17/G21 `not-implemented`。**两次返工**：先是「标签指向 HEAD → G25⑥ 空转 → mp4 链路变 exit 0/qualified」，修法是回退上一枚标签；随后用户裁决去掉标签机制，基准改为 main 的 HEAD，回退逻辑随之删除 | 结论必须是「片子合格 ≠ 可交付」：媒体八项与响度全 pass 只说明内容合格，交付另由 PUB 段裁决。E2E-02 用同一份基准自己算是否触及 `packages/**`，再按上述两种情形断言交付裁决——只写「必须不可交付」会在分支合进 main（diff 为空）后误报红，只写「必须可交付」则在功能分支上误报红 | `tests/e2e/mp4.test.ts`（E2E-02）；`tests/gates/cli-contract.test.ts`（UT-CLI-02）；`packages/sdk/src/git-baseline.ts`（`computeGitBaseline`） |
 | E8 | §3.2 写「交付路径遇到 F2 即降 F1，除非调用者显式 `--allow-unverified`（进 `forcedGates[]`）」，但该开关此前只被解析、无效果 | `--allow-unverified` 现在注入一次 `G31`的forcedGate（reason 为 `--allow-unverified (delivery recorded as unverified)`，operator 取 `$USER`）；与 `--no-force` 同时出现按用法错误拒绝（20） | 开关存在却无效果是最坏的一类「静默通过」；判据未变（`needs-evidence` 仍不可标 qualified，`status` 变 `unverified`、退出码 12） | `packages/cli/src/index.ts`（`args.allowUnverified` 分支）；`packages/gates/src/publish/g31-deliver.ts` 判据 (3)(5) |
 | E9 | §5.7 交付物② 只写「依赖回归报告模板与校验」，未定义报告形态 | 模板 `registry/regression-report.template.json`（占位符非法）；`regressionReportSchema` + `checkRegressionReportShape`；新增 `G27/PUB-REPORT-MALFORMED`（形态）与 `G27/PUB-REPORT-INCONSISTENT`（自称 pass 却有项 fail） | 「模板」与「校验」都要可执行，否则模板会被直接当报告提交；两条新判据是收紧（此前形态错误的报告只会命中「缺项」或「status 不是 pass」，空许可串还停在 ③ 的语义上） | `packages/schema/src/publish.ts`（`regressionReportSchema` / `checkRegressionReportShape`）；`packages/gates/src/publish/g27-deps.ts`；`tests/unit/gates/g27.test.ts`（`GT-G27-05..07` / `GR-G27-03`） |
-| E10 | §2.5 注释写「`artifact.planDigest` 仍是整份 plan 的摘要（绑定落盘计划）」，实现里摘要在 `moduleDigest` 回填之前算出 | `sdk/compile.ts` 在回填循环之后重算 `artifact.planDigest`；`RunManifest`的plan 产物摘要因此与 `plan.json` 一致 | 这是实现缺陷而非口径分歧：不重算会让「留痕的 plan 摘要」与「落盘的 plan」对不上，交付包自洽核对直接失败（正是本轮 `E2E-03` 发现的）。修复方向与文档注释一致 | `packages/sdk/src/compile.ts`（回填循环后重算）；`out/*/run-manifest.json#/artifacts[kind=plan]`；`tests/e2e/deliver.test.ts`的`digestsVerified` 断言 |
+| E10 | §2.5 注释写「`artifact.planDigest` 仍是整份 plan 的摘要（绑定落盘计划）」，实现里摘要在 `moduleDigest` 回填之前算出 | `sdk/compile.ts` 在回填循环之后重算 `artifact.planDigest`；`RunManifest`的plan 产物摘要因此与 `plan.json` 一致 | 这是实现缺陷而非口径分歧：不重算会让「留痕的 plan 摘要」与「落盘的 plan」对不上，交付包自洽核对直接失败（正是 `E2E-03` 发现的）。修复方向与文档注释一致 | `packages/sdk/src/compile.ts`（回填循环后重算）；`out/*/run-manifest.json#/artifacts[kind=plan]`；`tests/e2e/deliver.test.ts`的`digestsVerified` 断言 |
 | E11 | 证据引用路径口径未成文：既有 evidence 字符串用 `out/<artifact>` 表示「本次 run 的产物目录」 | 解析口径写成三条 + 一条兼容规则：绝对路径 → 优先 `<outDir>/<ref>` → 其次 `<repo>/<ref>`；`out/` 前缀视为 outDir 别名（`out/plan.json` 等价于 `<outDir>/plan.json`）。另修 5 处明显错误的引用：G1 指向真实落盘的 `project.json`（新增输入副本）、G29的`components/**` 改为 `components`、`argv` 与 `runtime/src/argv.ts` 改为 `packages/runtime/src/argv.ts`、G21 的 N/A 证据改为 `plan.json`、G28 的 NOT-TRIGGERED 证据改为 `packages/runtime/src/chrome-lock.ts` | `--out` 可指向任意目录（例如 `out/e2e/deliver`），字面解析必然失败；这些字符串本身是对的（它们一直指 run 的产物），错的是解析器不知道 `out/` 是别名。修引用而不是放宽判据：干净样片的 `unresolved` 目标是 0 | `packages/sdk/src/evidence.ts`（`resolveFile` 注释与实现）；`packages/sdk/src/run.ts`（`project.json` 落盘）；`packages/gates/src/pre/g01-schema.ts`、`pre/g11c-argv.ts`、`pre/g11a-env.ts`、`mid/g12-exit.ts`、`mid/g14-frames.ts`、`post/g21-audio.ts`、`publish/g28-chrome.ts`、`publish/g29-theme-audit.ts` |
-| E12 | 文档未规定交付包的**可重复生成**（同一 outDir 再跑一次） | `deliver`的`writeJson` 在写入前对已存在目标先 `chmod 0644`，写完再按角色收紧（plan 副本 0444）；同一目录重复 `full` 仍产出同样的交付包 | `render-plan.json` 是只读副本，第二次运行若直接 `writeFileSync` 会 `EACCES`（本轮 `test:gates` 因此出现 exit 13）。交付包必须可重复生成，否则「留痕」会在第二次运行后变成不可信 | `packages/sdk/src/deliver.ts`（`writeJson` 注释与实现）；`tests/e2e/deliver.test.ts`的`E2E-03b` |
-| E13 | [gates](gates.md) §5 G25⑥ 的取法写「基准取最新可用的数字基线标签」，并把「标签打在里程碑提交本身时 diff 恒 0」写成**适用边界** | **用户裁决推翻该口径**：开发阶段不是发布阶段，不再为每次提交创建版本基线标签，机制整体移除（标签已全部删除，仓库无远端、提交历史未动）。基准改为**本地 main 的 HEAD**：main 只在验收合并时前进，就是「上一个已验收状态」；`computeGitBaseline` 只做 `git diff --name-only <main HEAD>` ∪ `git ls-files --others --exclude-standard`，`resolveDiffBaseTag` 与数字标签解析/回退全部删除。G25⑥ 判据文本未改（仍是「触及 `packages/**`的diff 文件数为 0」），G25⑥ 与 G27① 仍共用同一份基准；main 不可用 → needs-evidence（fail-closed）；真正发布时才打标签，标签不参与判据 | 「适用边界」本身就是空转来源：实测 `baseline/0.1.7` 指向 HEAD 时 G25⑥ 对本轮 `packages/**` 改动报 `PUB-OK`，mp4 链路错误变 exit 0 / qualified，E2E-02 由 10 变 0。用 main 当基准不需要额外状态、不需要每次提交创建对象，且分支上已提交的改动仍计入（`GT-G25-DIFF-04`），不会「提交一次就消音」 | `packages/sdk/src/git-baseline.ts`（`computeGitBaseline` / `resolveDiffBaseCommit`）；`packages/gates/src/publish/g25-publish.ts`、`g27-deps.ts`（基准 ref 文案）；`tests/unit/sdk/git-baseline.test.ts`（`GT-G25-DIFF-04` / `GR-G25-DIFF-04`）；`tests/e2e/mp4.test.ts`（E2E-02）；`git diff --name-only main` |
+| E12 | 文档未规定交付包的**可重复生成**（同一 outDir 再跑一次） | `deliver`的`writeJson` 在写入前对已存在目标先 `chmod 0644`，写完再按角色收紧（plan 副本 0444）；同一目录重复 `full` 仍产出同样的交付包 | `render-plan.json` 是只读副本，第二次运行若直接 `writeFileSync` 会 `EACCES`（`test:gates` 因此曾出现 exit 13）。交付包必须可重复生成，否则「留痕」会在第二次运行后变成不可信 | `packages/sdk/src/deliver.ts`（`writeJson` 注释与实现）；`tests/e2e/deliver.test.ts`的`E2E-03b` |
+| E13 | [gates](gates.md) §5 G25⑥ 的取法写「基准取最新可用的数字基线标签」，并把「标签打在里程碑提交本身时 diff 恒 0」写成**适用边界** | **用户裁决推翻该口径**：开发阶段不是发布阶段，不再为每次提交创建版本基线标签，机制整体移除（标签已全部删除，仓库无远端、提交历史未动）。基准改为**本地 main 的 HEAD**：main 只在验收合并时前进，就是「上一个已验收状态」；`computeGitBaseline` 只做 `git diff --name-only <main HEAD>` ∪ `git ls-files --others --exclude-standard`，`resolveDiffBaseTag` 与数字标签解析/回退全部删除。G25⑥ 判据文本未改（仍是「触及 `packages/**`的diff 文件数为 0」），G25⑥ 与 G27① 仍共用同一份基准；main 不可用 → needs-evidence（fail-closed）；真正发布时才打标签，标签不参与判据 | 「适用边界」本身就是空转来源：实测 `baseline/0.1.7` 指向 HEAD 时 G25⑥ 对 `packages/**` 改动报 `PUB-OK`，mp4 链路错误变 exit 0 / qualified，E2E-02 由 10 变 0。用 main 当基准不需要额外状态、不需要每次提交创建对象，且分支上已提交的改动仍计入（`GT-G25-DIFF-04`），不会「提交一次就消音」 | `packages/sdk/src/git-baseline.ts`（`computeGitBaseline` / `resolveDiffBaseCommit`）；`packages/gates/src/publish/g25-publish.ts`、`g27-deps.ts`（基准 ref 文案）；`tests/unit/sdk/git-baseline.test.ts`（`GT-G25-DIFF-04` / `GR-G25-DIFF-04`）；`tests/e2e/mp4.test.ts`（E2E-02）；`git diff --name-only main` |
 | E14 | [gates](gates.md) §5 G30① 要求「破坏性变更（删字段/**改语义**/改枚举取值）必须升主版本」 | 快照只记录字段集合、枚举取值与顶层字段类型；「改语义」（同名字段含义变化，例如 `encodeSpec.colorMatrix` 的取值语义改掉但字段名与类型不变）在快照里完全不可见，G30 不报 | 这不是实现取舍，是机检的边界：语义变化没有可判据的观测面。文档不假装它能被机检——判据仍要求人升版本 + 写迁移说明（`PLAN_MIGRATIONS.breaking[]` / `note`），G30② 只能验「有没有登记」，不能验「登记得对不对」 | `packages/schema/src/contracts.ts`（`diffContract` 只比 fields / enums / types）；`packages/gates/src/publish/g30-version.ts`（判据①②） |
-| E15 | [gates](gates.md) §5 G30① 隐含假设「改了契约却没升版本」会被冻结快照拦下 | 只要快照文件跟着代码一起改（**同一提交或分几次提交都一样**：改 `schema/src/*.ts` 与改 `packages/schema/contracts/*.json`），比较结果就是「相等/只增」，G30① 不报任何问题 | 冻结快照把基线钉在仓库里，但快照随代码一起改就会消音——这是机检的天花板。当前防线只有两条：`G30/PUB-VERSION-BREAK`的remediation 文案（要求升主版本、换快照、写迁移说明），以及 code review。不引入「快照必须由工具生成 + CI 比对哈希」这类新机制：那会新增一条本轮无法验证的约束 | `packages/schema/contracts/*.json`；`packages/gates/src/publish/g30-version.ts`（`CONTRACT-SNAPSHOT-MISSING` 只防删除、不防改写） |
+| E15 | [gates](gates.md) §5 G30① 隐含假设「改了契约却没升版本」会被冻结快照拦下 | 只要快照文件跟着代码一起改（**同一提交或分几次提交都一样**：改 `schema/src/*.ts` 与改 `packages/schema/contracts/*.json`），比较结果就是「相等/只增」，G30① 不报任何问题 | 冻结快照把基线钉在仓库里，但快照随代码一起改就会消音——这是机检的天花板。当前防线只有两条：`G30/PUB-VERSION-BREAK`的remediation 文案（要求升主版本、换快照、写迁移说明），以及 code review。不引入「快照必须由工具生成 + CI 比对哈希」这类新机制：那会新增一条当时无法验证的约束 | `packages/schema/contracts/*.json`；`packages/gates/src/publish/g30-version.ts`（`CONTRACT-SNAPSHOT-MISSING` 只防删除、不防改写） |
 
 | E16 | §1.2 目录树把 `components/{shared,atoms,assets}` 与 `components/hud` 画成目标形态 | 实际 `components/` 只有 `dataviz / effects / hud / layouts / segments / shots`：`shared/`、`atoms/`、`assets/` 不存在，共享代码目前没有独立目录 | 按实现为准：目录是增量长出来的，不预建空占位（空目录读起来像已覆盖）。§1.2 因此只作**设计期**目录树；目录级职责与改动落点改由 [code-map](code-map.md) 拥有，`npm run docs:check` 守「code-map 的包清单 ↔ 磁盘包目录」双向一致 | `ls components`；[code-map](code-map.md) §1–§2；`tools/docs-check.mjs` |
 | E17 | §1.2 目录树把 `md-lint-known-gaps.json` 注成「已知缺口登记（md:lint 的 knownGaps=1）」 | 该文件 `gaps` 为空数组，`npm run md:lint` 实际输出 `knownGaps=0` | 按实现这一侧：`knownGaps` 是**每次运行的结果**，不是配置值——豁免一条就变 1，修掉一条又回 0，把数字抄进目录树等于给一个每轮都变的量找第二个拥有者。判据未变（`tools/md-table-lint.mjs` 仍按 `gaps` 登记豁免，新增错位照样失败），所以不是判据放松，只是注释不该带这个数 | `tools/md-lint-known-gaps.json`（`"gaps": []`）；`npm run md:lint`的`knownGaps=0`；`tools/md-table-lint.mjs` |
@@ -1347,9 +1335,9 @@ npm run ci:full
 | D5 `--force` 是否允许进 CI | E 的 CI 配置 | A–D | CLI 开关存在但默认「允许 + 留痕」；裁「禁止」则 CI 加 `--no-force` |
 | D6 包名命名空间 | 发布 | A–E 的开发 | `naming.ts` 单点 |
 | D7 `patch-package` | 无（当前不需要） | 全部 | 不实现 |
-| ~~D8 G22 2× 成本~~ | 已关闭（G22 于 退役，默认只渲一次） | — | — |
+| ~~D8 G22 2× 成本~~ | 已关闭（G22 已退役，默认只渲一次） | — | — |
 
-**结论**：Phase 0 与 A 完全不被八项待裁决阻塞，可以立即开工；B 的 G20/G21 以 `needs-threshold` 状态推进；D 的成本上限受 D8 影响但不影响其**正确性**实现。D8（是否默认渲两次）已随 G22 退役关闭，八项待裁决不再阻塞任何阶段的默认行为。
+**结论**：Phase 0 与 A 完全不被八项待裁决阻塞，可以立即开工；B 的 G20/G21 以 `needs-threshold` 状态推进；D 的成本上限原先受 G22 自比对影响，该成本已随 G22 退役关闭，八项待裁决不再阻塞任何阶段的默认行为。
 
 ### 5.10 每个阶段的 /tdd 起点
 
@@ -1442,7 +1430,7 @@ tests/
 | 禁止 | 理由 | 违反后果 |
 |---|---|---|
 | mock 门禁本身 | 架构 §6.7：fixture 必须真的经过待验行为 | 门禁写成「什么都拦」也能全绿 |
-| mock 像素 | G18–G22 的判据是像素，mock 后无法证明真实帧上有效（架构 §7.3#4 的教训） | 色差/切点在真实帧上误报不会被发现 |
+| mock 像素 | G18–G22 的判据是像素，mock 后无法证明真实帧上有效（架构 §7.3 的「自动切点未标定」） | 色差/切点在真实帧上误报不会被发现 |
 | mock fingerprint | G22 的全部意义是比较真实环境读数 | 会复现「指纹相同、实际参数不同」（架构 §5.4） |
 
 ### 6.5 fixture 约定
@@ -1463,7 +1451,7 @@ tests/
 // fixtures/gates/g12/positive-log.json
 {
   "tool": "hyperframes",
-  "version": "0.10.17",
+  "version": "<lockfile>",
   "capturedAt": "",
   "command": "npx hyperframes render --composition fx-no-root.html --format png-sequence --output out/g12 --fps 24 --workers 1 --strict --no-best-effort",
   "strings": {
@@ -1484,12 +1472,12 @@ tests/
 
 | 项 | 内容 |
 |---|---|
-| 默认路径 | **只渲一次**（`reproStrategy='none'`，G22 已于 退役）；指纹照常产出用于留痕 |
+| 默认路径 | **只渲一次**（`reproStrategy='none'`，G22 已退役）；指纹照常产出用于留痕 |
 | `--register-baseline <id>` | 把本次产物登记为 `baseline/<id>/{fingerprint.json, frame-file-hashes.ndjson, meta.json}`；**只在 C1 条件下允许**（两跑指纹相等），否则 exit 11。G22 退役后仅作留痕能力 |
 | baseline 的资格 | 四条件必须与本次相同（`compareFingerprints === 'C1'`），否则 `REP-BASELINE-INVALID` |
 | CI 里的 machineId | 容器 hostname 每次不同 → `machineId` 不同 → 只能落 C3。**要跑 C1，必须固定 hostname 并把字体集打进镜像**（架构 §5.4 后果 1）。本文要求 CI 显式传 `--fixed-hostname`（已登记进 §3.1 参数表；引用了一个契约里不存在的开关），并在 `run-manifest.json`的`envNotes.ciMachineIdSource = 'ci-image'` 留痕（新增字段，见 §3.11） |
-| 阈值的稳定性 | baseline的`fingerprint.thresholds` 必须与本轮相等，否则不算同一比较 |
-| 基线腐化 | 失效**只由比较字段变化**触发（`moduleDigest`/`registryDigest`/工具版本/`chromeFlagsBackend`/`fontDigest` 任一变化），并提示重登记（`UT-EV-04`）。删掉 的「超过 30 天自动失效」：可复现是**环境同一性**，不是新鲜度；按日历失效会让一份仍然合规的 baseline 无故作废，与 §2.5 的 C1 定义冲突 |
+| 阈值的稳定性 | baseline的`fingerprint.thresholds` 必须与本次比较的基线相等，否则不算同一比较 |
+| 基线腐化 | 失效**只由比较字段变化**触发（`moduleDigest`/`registryDigest`/工具版本/`chromeFlagsBackend`/`fontDigest` 任一变化），并提示重登记（`UT-EV-04`）。删掉「超过 30 天自动失效」：可复现是**环境同一性**，不是新鲜度；按日历失效会让一份仍然合规的 baseline 无故作废，与 §2.5 的 C1 定义冲突 |
 | 基线存放 | `fixtures/baseline/<id>/{fingerprint.json, frame-file-hashes.ndjson, frame-pixel-hashes.ndjson}`；不含像素（像素由镜像重渲得到）。拆两份：`frameFileSha256` 供 G22/C1，`framePixelSha256` 供 G18（见 §2.3.3） |
 
 ### 6.7 CI 分层与时长预算
@@ -1606,11 +1594,11 @@ tests/
 
 | 项 | 内容 |
 |---|---|
-| 建议默认 | 作废：G22 于 退役，`full` 默认只渲一次；原「接受 2×」的建议不再适用 |
+| 建议默认 | 作废：G22 已退役，`full` 默认只渲一次；原「接受 2×」的建议不再适用 |
 | 成本口径 | 3D 240 帧软件光栅 1:42–2:07 → 3:24–4:14；4K 长片可能不可行（§7.1 第 8 项） |
 | 若裁「不接受」 | 允许 `--register-baseline` 作默认路径，首次出片标 `unverified`；此时 G22 的判据改为「与登记 baseline 比较」，且 baseline 必须过四条件检查 |
 | 影响面 | `sdk/run.ts` 的默认分支（1 处）；CI 时长（§6.7）；G10 的 2× 预算 |
-| 阻塞 | **这是唯一影响「默认行为」的未决项**；不影响正确性实现。Phase A/B 用测试侧 baseline 降 1× 绕开（修正：一边说「A 完全不被未决项阻塞」，一边把 `--register-baseline`（D8 待裁项）写进 Phase A 的完成路径；现在明确该绕开是**测试侧**，`plan.reproStrategy` 的产品默认仍待 D8） |
+| 状态 | **已关闭**：G22 退役后产品默认只渲一次（reproStrategy 取 none），不再有 2× 成本问题；`--register-baseline` 留作测试侧能力 |
 | 替换点 | `packages/sdk/src/run.ts`的`defaultReproStrategy`（取值 `self-compare` 或 `registered-baseline`），结果写进 `RenderPlan.reproStrategy`（新增字段，G10⑤ 与 G22 都读它） |
 
 ### 7.2 三条仍未闭合的项
@@ -1618,7 +1606,7 @@ tests/
 | # | 未解决项 | 本文的处理 | 仍待用户/需求侧定什么 | 状态 |
 |---|---|---|---|---|
 | 1 | **色差与 LUFS/TP 缺正式值** | 色差：只启用 `solid`（`maxDelta 6`（0–255）、sRGB、maxChannelDelta）；`ramp`/`palette`/`effect` 与 LUFS/TP 一律 `needs-threshold`，不得 pass | 正式数值（需求 9.5/9.6）与「色差用哪种度量」 | 保留 `needs-threshold`，**不写成硬约束** |
-| 2 | **G22 的 2× 成本没有裁决** | 等同 D8：默认自比对；测试侧用 baseline 降 1×；3D 自比对只进 nightly | 是否接受 2×（4K 长片可能不可行） | 〔待裁决 D8〕 |
+| 2 | **G22 的 2× 成本** | 已随 G22 退役关闭：默认只渲一次，比较能力保留为留痕（不做自比对） | — | **已关闭**，不再列为待裁决 |
 | 3 | **`expect.kind` 与 `moduleDigest` 还只是契约** | `moduleDigest`：定死为「L3 输出的单文件 bundle 文本」的 sha256，L4 从落盘重算（§2.4）；`expect.kind`：五种判据族给出伪代码与阈值语义（[gates](gates.md) §5 G20），先实现 `solid`/`effect`/`notJudged` | ① `moduleDigest` 的取 hash 范围是否认可「bundle 文本」；② `ramp`/`palette` 是否用同一 `metric`；③ `atom` 与 `registerAtom` 并存是否要合并成「组件薄壳 + 原语内核」 | 已给实现口径，**算法与范围待确认** |
 
 **第 3 条的补充说明**：「哪些能力只能做 adapter 原语、哪些必须做可编排组件」的清单需要在开发文档定。本文已在 **§3.5 逐域给出裁决**（12 行表 + 判定规则），并允许「同一算法两处并存、契约各自独立」。这不是把未决项拍死：并存策略本身可回退（若用户要合并，删掉原语导出即可，组件契约不变）。
@@ -1634,9 +1622,9 @@ tests/
 | D5 | 否 | 否 | 否 | 否 | 否 | CI 配置 |
 | D6 | 否（占位） | 否 | 否 | 否 | 否 | 发布时必需 |
 | D7 | 否 | 否 | 否 | 否 | 否 | 否 |
-| D8 | 否 | 测试侧绕开 | 默认行为待定 | 否 | CI 时长 | 否 |
+| ~~D8~~ | 否 | — | 已关闭（产品默认只渲一次） | — | — | — |
 
-**一句话**：八项里没有一项阻塞 Phase 0 与 Phase A 的开工；D8 决定 B 之后的默认行为，D6 决定发布时的包名，其余都可后置。
+**一句话**：八项里没有一项阻塞 Phase 0 与 Phase A 的开工；D8 已关闭，D6 决定发布时的包名，其余都可后置。
 
 ---
 
@@ -1648,20 +1636,20 @@ tests/
 
 | 项 | 内容 |
 |---|---|
-| 位置 | 架构 §3.1.1（字段表列了 `instanceSeed`，未说谁产出）、8.2（`status` 无产出方） |
+| 位置 | 架构 §3.1（字段表列了 `instanceSeed`，未说谁产出）、§5.5（`status` 无产出方） |
 | 缺口 | 三个字段出现在契约里，但没有责任模块；按 3.4 的反向规则会被判「无消费方」并要求删除 |
 | 影响 | G14/G22 的「同 seed」前提与 `status` 判定都没有实现位 |
-| 建议修法 | 3.3.1 补责任模块：`instanceSeed` → `registry/seed.ts`（按 `instancePath` 可重算，B 类）；`planVersion` → `sdk/normalize`；`status` → `sdk/run` 汇总 |
+| 建议修法 | 契约字段专表补责任模块：`instanceSeed` → `registry/seed.ts`（按 `instancePath` 可重算，B 类）；`planVersion` → `sdk/normalize`；`status` → `sdk/run` 汇总 |
 | 本文口径 | §2.4 已给产出方与取值域；`status` 只有 `qualified` 与 `unverified` 两值 |
 
 ### A2 `FrameAttribution` 的结构未定
 
 | 项 | 内容 |
 |---|---|
-| 位置 | 架构 §3.1.1「`frameAttribution`：帧区间 → 活跃组件 id 列表」 |
+| 位置 | 架构 §3.1「`frameAttribution`：帧区间 → 活跃组件 id 列表」 |
 | 缺口 | 未说存储形式（长度等于帧数的数组，还是区间表），而 G4 的「区间数上界」判据依赖形式 |
 | 影响 | G4的`COMP-ATTR-SHAPE` 无法定义；`durationFrames=4800` 时两种形式体积差约 10 倍 |
-| 建议修法 | 3.3.1 补一行：结构为 `{kind:'ranges', ranges[]}`，并要求覆盖完备、无空档 |
+| 建议修法 | 契约定义补一行：结构为 `{kind:'ranges', ranges[]}`，并要求覆盖完备、无空档 |
 | 本文口径 | §3.3 已定 `ranges` 形式与四条完备性判据 |
 
 ### A3 `ValidationReport.status` 与 `GateVerdict.status` 枚举不一致
@@ -1678,7 +1666,7 @@ tests/
 
 | 项 | 内容 |
 |---|---|
-| 位置 | 架构 §6.2 G18「取区间内活跃组件的最小值」；12.4「无声明则 0（任何静止帧都算异常）」；13 节「HUD的`maxStillFrames` 对静态读数友好」 |
+| 位置 | 架构 §6.2 G18「取区间内活跃组件的最小值」；§2.5 的阈值默认「无声明则 0（任何静止帧都算异常）」；需求 §3.2 的 HUD 成品对静态读数友好 |
 | 缺口与冲突 | ① 归因区间若有空档（无活跃组件），「最小值」不存在；② 默认 0 且取最小值，意味着区间内只要有一个未声明组件，整段任何静止帧都失败——与「HUD 静态读数友好」的意图相反 |
 | 影响 | 合法静态 HUD 被误伤，团队会把 `maxStillFrames` 全部调大以绕过，使 G18 退化 |
 | 建议修法 | 7.6 补：空档区间的死帧用项目级 `maxStillFramesDefault`；未声明组件取项目默认而非 0；「最小值」只在全部活跃组件都声明时使用 |
@@ -1688,7 +1676,7 @@ tests/
 
 | 项 | 内容 |
 |---|---|
-| 位置 | 架构 §6.2 G28「G11b 在候选版本上通过」；7.4.1 G11b「`chromeVersion` 等于锁定值」 |
+| 位置 | 架构 §6.2 G28「G11b 在候选版本上通过」；[gates](gates.md) §5 G11b「`chromeVersion` 等于锁定值」 |
 | 冲突 | 在候选版本上跑 G11b 时锁定值仍是旧版本，判据必然失败；若先改锁定值再跑，就绕过了 G28「改之前必须通过」 |
 | 影响 | G28 不可执行 |
 | 建议修法 | 7.7 补：G28 以 `--candidate-version <v>` 运行，把 G11b 的「期望 Chrome 版本」临时替换为该值；锁定值只在回归通过后才改写 |
@@ -1698,27 +1686,27 @@ tests/
 
 | 项 | 内容 |
 |---|---|
-| 位置 | 架构 2/L0「`declare` 停在 S1 之后，做 schema/槽位/主题/嵌套校验」；而槽位/主题/嵌套分别是 G2/G3a/G4，属 L4 且不在 S1 |
+| 位置 | 架构 §2.2 的 L0「`declare` 停在 S1 之后，做 schema/槽位/主题/嵌套校验」；而槽位/主题/嵌套分别是 G2/G3a/G4，属 L4 且不在 S1 |
 | 缺口 | 「停在 S1 之后」与「跑 G2/G3a/G4」不能同时成立：G2 需要 registry manifest，G3a 需要主题包与源码扫描 |
 | 影响 | `declare` 要么做不到宣称的事，要么偷偷跑 L4 而文档说它停在 S1 |
-| 建议修法 | 2/L0 改为「停在 S1 之后 + 静态段子集 G1/G2/G3a/G4（需要 registry 索引与主题包，不需要浏览器与 ffmpeg）」 |
+| 建议修法 | §2.2 的 L0 改为「停在 S1 之后 + 静态段子集 G1/G2/G3a/G4（需要 registry 索引与主题包，不需要浏览器与 ffmpeg）」 |
 | 本文口径 | §1.4的`run()` 把 `declare` 实现为 S1 加上述四门，并在 CLI 帮助里写明「需要 registry 与 themes 可读」 |
 
 ### A7 fingerprint的`gates` 字段名与引号
 
 | 项 | 内容 |
 |---|---|
-| 位置 | 架构 2/L0「fingerprint 里记录 `gates: "skipped"`」（原文引号不闭合） |
+| 位置 | 架构 §2.2 的 L0「fingerprint 里记录 `gates: "skipped"`」（原文引号不闭合） |
 | 缺口 | ① 引号错；② `gates` 这个字段名在 8.2 不存在，那里是 `gatesExecuted[]` 与 `forcedGates[]`；③「`render` 入口产物被 publish 拒绝」缺少承载字段 |
 | 影响 | G31 无法判「这个产物是不是 `render` 入口出的」 |
-| 建议修法 | 8.2 增 `gatesDeclared[]`（本 plan 声明）与 `gatesSkipped[]`（未执行但被跳过）；把 2/L0的`gates: skipped` 改为 `gatesSkipped: ["P","PUB"]` |
+| 建议修法 | 8.2 增 `gatesDeclared[]`（本 plan 声明）与 `gatesSkipped[]`（未执行但被跳过）；把 §2.2 的 L0 `gates: skipped` 改为 `gatesSkipped: ["P","PUB"]` |
 | 本文口径 | §2.5 用 `gatesExecuted[]` 与 `plan.gates` 的差集推出 `gatesSkipped`，**不新增 fingerprint 字段**（「只允许加字段」是架构硬规则，加字段要等架构下版） |
 
 ### A8 `needs-evidence` 被 `--force` 放行后的 `status` 未定义
 
 | 项 | 内容 |
 |---|---|
-| 位置 | 架构 §6.2 G31(5)「`needs-evidence` 阻断但允许 `--force G31 --reason` 留痕放行」；3.2「`needs-evidence` 不能用于交付」；8.2 `status` 只有两值 |
+| 位置 | 架构 §6.2 G31(5)「`needs-evidence` 阻断但允许 `--force G31 --reason` 留痕放行」；§4.2「`needs-evidence` 不能用于交付」；8.2 `status` 只有两值 |
 | 冲突 | 放行之后 `status` 是什么？若仍可 `qualified`，3.2 被违反；若一定 `unverified`，G31(3) 的「envDrift 时不得 qualified」需要扩展 |
 | 影响 | 与已发现的同类反例同型：状态没有失败语义就等于阻塞点 |
 | 建议修法 | 7.7 补一句：任何 `forcedGates` 或存活的 `needs-evidence` 都使 `status = unverified`；G31(3) 扩为「存在 force 或 envDrift 时不得 qualified」 |
@@ -1738,17 +1726,17 @@ tests/
 
 | 项 | 内容 |
 |---|---|
-| 位置 | 架构 §6.2.1 G10「渲完首帧后用实测值替换该上界重判一次」 |
+| 位置 | 架构 §6.2 G10「渲完首帧后用实测值替换该上界重判一次」 |
 | 缺口 | 复判失败时：是否 kill？已渲帧是否保留？退出码？§3.2 未覆盖「渲到一半才发现超预算」这一类 |
 | 影响 | 实现者可能选择「告警继续」，直接导致 tmpfs 爆盘（与 12.1 第 7 条同一风险） |
-| 建议修法 | 7.4.1 补：复判失败 → F1，立即 kill，保留已渲帧与日志作证据，退出码 10 |
+| 建议修法 | [gates](gates.md) §5 补：复判失败 → F1，立即 kill，保留已渲帧与日志作证据，退出码 10 |
 | 本文口径 | [gates](gates.md) §5 G10 判据 ④ 与 `GT-G10-04` |
 
 ### A11 `unvalidated` 没有对应枚举值
 
 | 项 | 内容 |
 |---|---|
-| 位置 | 架构 2/L0「产物标记 `unvalidated`」；8.2 `status` 只有 `qualified` 与 `unverified` |
+| 位置 | 架构 §2.2 的 L0「产物标记 `unvalidated`」；8.2 `status` 只有 `qualified` 与 `unverified` |
 | 冲突 | 无法表达 `render` 入口的产物状态 |
 | 影响 | publish 门禁无法区分「验证过但没过」与「根本没验证」 |
 | 建议修法 | 8.2 把 `status` 扩为三值 `qualified`/`unverified`/`unvalidated`，或新增 `validationStatus` 字段 |
@@ -1760,7 +1748,7 @@ tests/
 |---|---|
 | 位置 | 架构 §6.2 G19「dissolve 记为起止两点，`kind: dissolve` 允许两点间连续 `d > 0.02`」 |
 | 缺口 | 未说「何时算一个 dissolve（两点间距上限）」「hard 切点落在 dissolve 区间内算缺失还是多余」「多个 dissolve 相邻如何分段」 |
-| 影响 | G19 在真实转场素材上会误报；架构 §7.3#4 已承认「自动切点未在真实帧上标定」 |
+| 影响 | G19 在真实转场素材上会误报；架构 §7.3 已把「自动切点与色域采样未在真实帧上标定」列为盲区 |
 | 建议修法 | 7.6 补三条：dissolve 间距不超过 `max(dissolveMaxFrames, 2)`（默认 24 帧）；hard 落在 dissolve 区间内归 `CUT-KIND-MISMATCH`（warn）；相邻 dissolve 以局部极小点分段 |
 | 本文口径 | [gates](gates.md) §5 G19 按上述三条实现（已补进判据 ③，同样只登记在 §8 没落到卡上），`dissolveMaxFrames` 进 §2.5 阈值表；兜底策略是「先 warn 收集误报，Phase B 标定后再升级为 block」（不改判据，只改默认裁决强度） |
 
@@ -1778,7 +1766,7 @@ tests/
 
 | 项 | 内容 |
 |---|---|
-| 位置 | 架构 §4.4（四类）+ 7.12（盲区） |
+| 位置 | 架构 §4.4（四类）+ §7.3（盲区） |
 | 缺口 | ① 四类全是「输出错了」，没有一类是「观测没来」——而所有 X 类门禁的默认值等价于 pass，被「让宿主少说话」静默击败；② 没有「输出看着对但用了错字体」这一类，而 `document.fonts.ready` 在加载失败时也 resolve（CSS Font Loading [gates](gates.md) §1.2） |
 | 影响 | G12/G15/G24 可以在观测通道为空时全部 pass；字体回退完全不可见 |
 | 建议修法 | 7.8 增第五、六类，或明确「观测缺失一律 `needs-evidence`」为跨门禁规则 |
@@ -1788,17 +1776,17 @@ tests/
 
 | 项 | 内容 |
 |---|---|
-| 位置 | 架构 §3.1.1 `RenderPlan.width/height`；7.4.1 G6-b、G14②、G17① 都读它 |
+| 位置 | 架构 §3.1 `RenderPlan.width/height`；[gates](gates.md) §5 的 G6-b、G14②、G17① 都读它 |
 | 缺口 | 〔源码〕宿主 `--resolution` 只接受预设，机制是改 `deviceScaleFactor`（help："The composition is unchanged — Chrome renders at higher DPR"）。因此 **合成尺寸**（`data-width/height`）与 **输出帧尺寸**（PNG/ffprobe）可以是两个值，而契约只有一个 `width/height` |
 | 影响 | 传 `--resolution` 时 G6-b（比对 `data-width`）、G14②（帧尺寸）、G17①（ffprobe 分辨率）对同一字段的期望必然冲突；不传时又如「任意尺寸」不可表达 |
-| 建议修法 | 3.3.1 拆成 `compositionWidth/Height` 与 `outputWidth/Height`，并写明二者何时相等 |
+| 建议修法 | 契约字段拆成 `compositionWidth/Height` 与 `outputWidth/Height`，并写明二者何时相等 |
 | 本文口径 | §2.3.1 已拆；`resolutionPresetFor()` 匹配不到就不传 `--resolution`（按合成尺寸出片），调用方要别的输出尺寸走 `RefuseError('RES-NOT-SUPPORTED')` |
 
 ### A16 fingerprint 没有承载「入口」与「因前段阻断而跳过」的字段
 
 | 项 | 内容 |
 |---|---|
-| 位置 | 架构 §5.5 `status` 只有 `qualified`/`unverified`；2/L0 提到 `gates: "skipped"`（A7） |
+| 位置 | 架构 §5.5 `status` 只有 `qualified`/`unverified`；§2.2（L0 入口）提到 `gates: "skipped"`（A7） |
 | 缺口 | G31(1) 用 `gatesExecuted ⊇ plan.gates` 判跳门，但**无法区分**「入口本来不跑这段」与「前段 block 导致没跑」。后者是正常结果，报成跳门会产生不可执行的 remediation（"run the missing gates"） |
 | 影响 | 任一 A 段阻断的 run 都会附赠一条假跳门错误，掩盖真正的首因 |
 | 建议修法 | 8.2 增 `gatesSkipped: Array<{ gate: GateId; cause: 'entry' 或 'upstream-block' }>` |
@@ -1849,7 +1837,7 @@ tests/
 | Phase D 的 G22 只能在 nightly 跑 | 3D 自比对 3:24–4:14，塞进 push 会破 5 分钟基线 |
 | Phase D 的 push 级冒烟只跑 24 帧加 1 次 seek | 24 帧约 12–14s，seek 6.33s，合计少于 25s |
 | G14 的抽样重放（首帧/末帧/切点/随机 2 帧）在 3D 上是隐藏成本 | 5 次 seek 约 32s，必须显式计入 G10 预算 |
-| 4K 长片的 2× 自比对可能不可行 | 240 帧 1080p 已 4 分钟；4K 像素量 4 倍，须由 D8 裁决 |
+| 4K 长片的 2× 自比对可能不可行 | 已随 G22 退役关闭：默认只渲一次，不再有 2× 成本 |
 
 ### 9.2 顺序取舍：为什么先做 A，不先做 D
 
@@ -1873,7 +1861,7 @@ tests/
 | CI 里 `machineId` 每次不同 → 永远落 C3 | 中 | CI 无法证明 C1 | 固定 hostname + 字体进镜像；报告记 `machineIdSource` |
 | Validator 全段缓存导致 6.72 GB | 高 | OOM | 单遍 + NDJSON + 内存上界测试（`UT-VAL-02`） |
 | G24 未实现（告警） | 中 | 组件偷拉资源不可复现 | 默认 warn；严格模式 block；服务器日志为权威 |
-| G22 的 2× 成本 | 中 | 4K 长片不可行 | D8；测试侧 baseline 降 1×；G10 按 2× 预算 |
+| G22 的 2× 成本 | 已关闭 | 默认只渲一次 | — |
 | 双栈（Node Skia）成本 | 中 | 两套字体/颜色/组件 | D2 建议不进 v1；只留接口 |
 | 文档与 schema 漂移 | 中 | 判据与实现对不上 | `tools/spec-sync.mjs` + `md-table-lint`（列数错位会让判据整行失效） |
 | `--debug` 的中间产物撑爆磁盘 | 中 | 承诺模式必须带 `--debug` 才有观测，但它保留中间产物 | G10 的磁盘预算按「含 debug 产物」重算（[gates](gates.md) §5 G10②的`freeBytes×0.9` 已按 2× 计一次；`--debug` 的增量在 Phase A 实测后写进 §2.5 表） |
@@ -1888,9 +1876,9 @@ tests/
 | 可立即开工 | 依赖的未决项 | 如何处理 |
 |---|---|---|
 | Phase 0 全部 | 无（D6 用占位） | `naming.ts` 单点 |
-| Phase A 的 14 道门 | 无 | D8 只在测试侧用 baseline |
+| Phase A 的 14 道门 | 无 | 无（G22 已退役） |
 | Phase B 的 L6/L7 链路 | D3（阈值） | `needs-threshold` 路径 |
 | Phase C 的 registry/themes/closure | 无 | — |
-| Phase D 的 3D 正确性 | D8（成本） | nightly + 24 帧冒烟 |
+| Phase D 的 3D 正确性 | 无 | nightly + 24 帧冒烟 |
 | Phase E 的 G26/G27/G30/G31 | D4/D5 | 字段齐全 + 默认允许 force |
 
