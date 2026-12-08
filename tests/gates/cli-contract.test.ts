@@ -3,12 +3,13 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync, statSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { lockedSpawnSync } from '../helpers/render-lock.ts'
+// 有界渲染池（4 槽位）：只断言退出码与指纹字段，不依赖渲染时序。
+import { pooledSpawnSync } from '../helpers/render-lock.ts'
 const root = new URL('../../', import.meta.url).pathname
 const cli = join(root, 'packages/cli/src/index.ts')
 
 function runCli(args: string[], env: Record<string, string> = { NODE_ENV: 'test' }) {
-  const res = lockedSpawnSync(process.execPath, ['--experimental-strip-types', cli, ...args], {
+  const res = pooledSpawnSync(process.execPath, ['--experimental-strip-types', cli, ...args], {
     cwd: root,
     encoding: 'utf8',
     timeout: 300000,

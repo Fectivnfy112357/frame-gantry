@@ -6,39 +6,97 @@ import { join, resolve } from 'node:path'
 import { spawnSync } from 'node:child_process'
 
 const root = resolve(new URL('..', import.meta.url).pathname)
+// 每次运行独占自己的产物根目录：以前用 out/selftest/<fixture>/<case> 固定路径，
+// 两个套件同时在跑就会互相清目录（自测框架的固定 out 目录是渲染锁必须硬互斥的原因之一）。
+const outRoot = 'out/selftest/p' + process.pid + '-' + Date.now().toString(36)
 const cli = join(root, 'packages/cli/src/index.ts')
 
-// 与 tests/helpers/render-lock.ts 同一把跨进程锁：自测若与其它渲染并发（例如刚跑完 test:gates
-// 还有 Chrome 子进程在收尾），会争用同一批资源导致偶发失败。串行化换取确定性。
-const lockDir = join(root, 'out', '.render-lock')
+// 与 tests/helpers/render-lock.ts 同一套跨进程渲染池协议（P2-B → R1）。
+// 自测矩阵里带 maxDurationMs / --stall-gap 的用例断言的是「渲染行为/时序」，
+// 所以这里走独占（先立 .exclusive 挡住新申请，再取满全部 4 个槽位），
+// 不走池里的单槽位：CPU 饥饿会把 G15 这类时序判据变成偶发红。
+const poolDir = join(root, 'out', '.render-pool')
+const POOL_SLOTS = 4
+const STALE_MS = 20 * 60 * 1000
+const WAIT_MS = 20 * 60 * 1000
+const POLL_MS = 25
+
+const slotPath = (i) => join(poolDir, 'slot-' + i)
+const exclusivePath = () => join(poolDir, '.exclusive')
+
 function sleepSync(ms) {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
 }
+
+function existsQuiet(path) {
+  try {
+    statSync(path)
+    return true
+  } catch {
+    return false
+  }
+}
+
+function alive(path) {
+  if (!existsQuiet(path)) return false
+  try {
+    if (statSync(path).mtimeMs < Date.now() - STALE_MS) {
+      rmSync(path, { recursive: true, force: true })
+      return false
+    }
+  } catch {
+    return false
+  }
+  return true
+}
+
+function tryTakeSlot(i) {
+  try {
+    mkdirSync(slotPath(i), { recursive: false })
+    return true
+  } catch (err) {
+    if (err.code !== 'EEXIST') throw err
+    if (alive(slotPath(i))) return false
+    try {
+      mkdirSync(slotPath(i), { recursive: false })
+      return true
+    } catch {
+      return false // 别人抢先，下一轮再试
+    }
+  }
+}
+
 function withRenderLock(fn) {
-  mkdirSync(join(root, 'out'), { recursive: true })
-  const deadline = Date.now() + 20 * 60 * 1000
+  mkdirSync(poolDir, { recursive: true })
+  const deadline = Date.now() + WAIT_MS
   for (;;) {
     try {
-      mkdirSync(lockDir, { recursive: false })
+      mkdirSync(exclusivePath(), { recursive: false })
       break
     } catch (err) {
       if (err.code !== 'EEXIST') throw err
-      try {
-        if (statSync(lockDir).mtimeMs < Date.now() - 20 * 60 * 1000) {
-          rmSync(lockDir, { recursive: true, force: true })
-          continue
-        }
-      } catch {
-        /* 刚释放 */
-      }
-      if (Date.now() > deadline) throw new Error('E_RENDER_LOCK_TIMEOUT', { cause: err })
-      sleepSync(200)
+      if (!alive(exclusivePath())) continue
+      if (Date.now() > deadline)
+        throw new Error('E_RENDER_POOL_TIMEOUT: exclusive marker held for too long', { cause: err })
+      sleepSync(POLL_MS)
     }
   }
+  const held = []
   try {
+    for (let i = 0; i < POOL_SLOTS; i++) {
+      for (;;) {
+        if (tryTakeSlot(i)) {
+          held.push(i)
+          break
+        }
+        if (Date.now() > deadline) throw new Error('E_RENDER_POOL_TIMEOUT: exclusive render wait too long')
+        sleepSync(POLL_MS)
+      }
+    }
     return fn()
   } finally {
-    rmSync(lockDir, { recursive: true, force: true })
+    for (const i of held) rmSync(slotPath(i), { recursive: true, force: true })
+    rmSync(exclusivePath(), { recursive: true, force: true })
   }
 }
 
@@ -46,6 +104,7 @@ function parseArgs(argv) {
   const out = {
     fixture: null,
     all: false,
+    case: [],
     expect: [],
     expectPass: [],
     expectStatus: [],
@@ -60,6 +119,7 @@ function parseArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     const t = argv[i]
     if (t === '--fixture') out.fixture = argv[++i]
+    else if (t === '--case') out.case.push(...String(argv[++i]).split(','))
     else if (t === '--all') out.all = true
     else if (t === '--expect') out.expect.push(...String(argv[++i]).split(','))
     else if (t === '--expect-pass') out.expectPass.push(...String(argv[++i]).split(','))
@@ -206,13 +266,22 @@ function loadFixture(name) {
   return JSON.parse(readFileSync(p, 'utf8'))
 }
 
-function runFixture(fixtureFile, overrides) {
+function runFixture(fixtureFile, overrides, onlyCases) {
   const results = []
-  for (const c of fixtureFile.cases) {
+  // --case 只缩小「本次执行哪几个格」，不改变期望矩阵本身；未知 id 直接失败，
+  // 免得拼错 case 名静默跑 0 个格然后「全绿」。
+  if (onlyCases && onlyCases.length > 0) {
+    const unknown = onlyCases.filter((id) => !fixtureFile.cases.some((c) => c.id === id))
+    if (unknown.length > 0) throw new Error('unknown case id(s) for ' + fixtureFile.fixture + ': ' + unknown.join(','))
+  }
+  const selected =
+    onlyCases && onlyCases.length > 0 ? fixtureFile.cases.filter((c) => onlyCases.includes(c.id)) : fixtureFile.cases
+  if (selected.length === 0) throw new Error('no case selected for ' + fixtureFile.fixture)
+  for (const c of selected) {
     const spec = {
       ...c,
       project: c.project ?? fixtureFile.project,
-      outDir: 'out/selftest/' + fixtureFile.fixture + '/' + c.id
+      outDir: outRoot + '/' + fixtureFile.fixture + '/' + c.id
     }
     if (overrides?.force) {
       spec.force = overrides.force
@@ -229,7 +298,7 @@ function runFixture(fixtureFile, overrides) {
     const t0 = Date.now()
     let res
     if (spec.reuse) {
-      const priorOut = 'out/selftest/' + fixtureFile.fixture + '/' + spec.reuse
+      const priorOut = outRoot + '/' + fixtureFile.fixture + '/' + spec.reuse
       const verdictsPath = join(root, priorOut, 'verdicts.json')
       if (!existsSync(verdictsPath))
         throw new Error('reuse target not found: ' + priorOut + '（被复用的 case 必须排在前面）')
@@ -243,9 +312,9 @@ function runFixture(fixtureFile, overrides) {
       }
       spec.outDir = priorOut
       // 把产物软链接到本 case 目录，方便 expectJson / assertSingleRender 复用同一读法
-      rmSync(join(root, 'out/selftest/' + fixtureFile.fixture + '/' + c.id), { recursive: true, force: true })
-      spawnSync('cp', ['-r', join(root, priorOut), join(root, 'out/selftest/' + fixtureFile.fixture + '/' + c.id)])
-      spec.outDir = 'out/selftest/' + fixtureFile.fixture + '/' + c.id
+      rmSync(join(root, outRoot + '/' + fixtureFile.fixture + '/' + c.id), { recursive: true, force: true })
+      spawnSync('cp', ['-r', join(root, priorOut), join(root, outRoot + '/' + fixtureFile.fixture + '/' + c.id)])
+      spec.outDir = outRoot + '/' + fixtureFile.fixture + '/' + c.id
       void verdictsPath
     } else {
       res = runCli(buildArgs(spec))
@@ -270,25 +339,33 @@ function runFixture(fixtureFile, overrides) {
 }
 
 const args = parseArgs(process.argv.slice(2))
+if (args.all && args.case.length > 0) {
+  console.error('--case 只能与 --fixture 一起用')
+  process.exit(2)
+}
 let all = []
 if (args.all) {
   for (const name of readdirSync(join(root, 'fixtures/faults'))) {
     if (!statSync(join(root, 'fixtures/faults', name)).isDirectory()) continue
-    all = all.concat(runFixture(loadFixture(name), null))
+    all = all.concat(runFixture(loadFixture(name), null, args.case))
   }
 } else if (args.fixture) {
-  all = runFixture(loadFixture(args.fixture), {
-    force: args.force,
-    reason: args.reason,
-    stallGap: args.stallGap,
-    stubLint: args.stubLint,
-    inject: args.inject,
-    expect: args.expect,
-    expectPass: args.expectPass,
-    expectStatus: args.expectStatus
-  })
+  all = runFixture(
+    loadFixture(args.fixture),
+    {
+      force: args.force,
+      reason: args.reason,
+      stallGap: args.stallGap,
+      stubLint: args.stubLint,
+      inject: args.inject,
+      expect: args.expect,
+      expectPass: args.expectPass,
+      expectStatus: args.expectStatus
+    },
+    args.case
+  )
 } else {
-  console.error('usage: gate-selftest.mjs --fixture <name> | --all')
+  console.error('usage: gate-selftest.mjs --fixture <name> [--case <id,...>] | --all')
   process.exit(2)
 }
 const failed = all.filter((r) => !r.ok)

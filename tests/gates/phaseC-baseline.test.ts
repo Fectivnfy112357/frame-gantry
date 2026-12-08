@@ -3,14 +3,15 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { lockedSpawnSync } from '../helpers/render-lock.ts'
+// 有界渲染池（4 槽位）：只断言基线与退出码，不依赖渲染时序。
+import { pooledSpawnSync } from '../helpers/render-lock.ts'
 const root = new URL('../../', import.meta.url).pathname
 const ID = 'phase-c-probe'
 
 function cli(args: string[]) {
   const outAt = args.indexOf('--out')
   if (outAt >= 0 && args[outAt + 1]) rmSync(join(root, args[outAt + 1] as string), { recursive: true, force: true })
-  const res = lockedSpawnSync(process.execPath, ['--experimental-strip-types', 'packages/cli/src/index.ts', ...args], {
+  const res = pooledSpawnSync(process.execPath, ['--experimental-strip-types', 'packages/cli/src/index.ts', ...args], {
     cwd: root,
     encoding: 'utf8',
     timeout: 300000,

@@ -4,7 +4,8 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { join } from 'node:path'
 import { openFrameSource, scanSequence } from '@render-sdk/validator'
 
-import { lockedSpawnSync } from '../helpers/render-lock.ts'
+// 有界渲染池（4 槽位）：契约矩阵：只断言像素与裁决，不依赖渲染时序。
+import { pooledSpawnSync } from '../helpers/render-lock.ts'
 const root = new URL('../../', import.meta.url).pathname
 const THEMES = ['dark-grid', 'light-editorial']
 const SUBJECTS = [
@@ -53,7 +54,7 @@ for (const theme of THEMES) {
         const dir = join(root, 'out/gates/phaseC', theme + '-' + s.key + '-' + subject)
         rmSync(dir, { recursive: true, force: true })
         const projectFile = projectFor(s, theme, subject)
-        const res = lockedSpawnSync(
+        const res = pooledSpawnSync(
           process.execPath,
           [
             '--experimental-strip-types',

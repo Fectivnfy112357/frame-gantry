@@ -1,14 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { lockedSpawnSync } from '../helpers/render-lock.ts'
+// 有界渲染池（4 槽位）：只断言裁决与退出码（含 declare 入口），不依赖渲染时序。
+import { pooledSpawnSync } from '../helpers/render-lock.ts'
 const root = new URL('../../', import.meta.url).pathname
 const cli = join(root, 'packages/cli/src/index.ts')
 
 function cliRun(args: string[]) {
-  const res = lockedSpawnSync(process.execPath, ['--experimental-strip-types', cli, ...args], {
+  const res = pooledSpawnSync(process.execPath, ['--experimental-strip-types', cli, ...args], {
     cwd: root,
     encoding: 'utf8',
     timeout: 120000,
@@ -72,7 +73,9 @@ test('GR-G06-01 六条标记齐全的宿主页 → rescan 通过；GT-G06-01/03 
   const { rescanHostHtml } = await import('@render-sdk/gates/pre/g06-host')
   const okDir = join(root, 'out/gates/g06-pass')
   const failDir = join(root, 'out/gates/g06-fail')
-  lockedSpawnSync('mkdir', ['-p', okDir, failDir])
+  // mkdir 不启动渲染，不必占渲染槽位
+  mkdirSync(okDir, { recursive: true })
+  mkdirSync(failDir, { recursive: true })
   const fs = await import('node:fs')
   fs.copyFileSync(join(root, 'fixtures/gates/g06/must-pass/ok.html'), join(okDir, 'index.html'))
   fs.copyFileSync(join(root, 'fixtures/gates/g06/must-fail/no-root.html'), join(failDir, 'index.html'))
@@ -84,7 +87,7 @@ test('GR-G06-01 六条标记齐全的宿主页 → rescan 通过；GT-G06-01/03 
   assert.equal(bad.rootCount, 0)
 
   const arrDir = join(root, 'out/gates/g06-array')
-  lockedSpawnSync('mkdir', ['-p', arrDir])
+  mkdirSync(arrDir, { recursive: true })
   fs.copyFileSync(join(root, 'fixtures/gates/g06/must-fail/timeline-array.html'), join(arrDir, 'index.html'))
   assert.equal(rescanHostHtml(arrDir).timelineRegistryShape, 'array')
 })

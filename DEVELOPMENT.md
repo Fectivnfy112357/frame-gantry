@@ -323,7 +323,7 @@ export interface RenderBackend {
 | 包导出 | 每包 `exports: { ".": "./src/index.ts", "./*": "./src/*.ts" }`（直指源码，无 dist） | 同仓内用 node 的 strip-types 直接解析；原文档写 `./dist/*.js`，与实现不符 |
 | 依赖 | 运行依赖进 `dependencies`（`zod`/`ajv`/`esbuild`/`typescript`/`postcss`/`pngjs`）；宿主类（`hyperframes`/`three`/`pixi.js`/`pixi-filters`/`gsap`）进 `devDependencies` 且**不进分发包** | 架构 10.4：「会不会被交给别人」；宿主只作本机工具（裁决 4） |
 | 版本 | 三处版本号 `SCHEMA_VERSION`/`PLAN_VERSION`/`MANIFEST_VERSION` + `package.json` 的 `version`；CI 断言四者关系（G30） | 架构 3.3.1「只允许增不允许语义变更，须升 planVersion」 |
-| 测试命令 | `npm test`（unit+contract）、`npm run test:gates`（真渲染，跨文件串行）、`npm run test:e2e`（需 Chrome + ffmpeg）、`npm run test:silent`（SIL 期望矩阵）、`npm run test:contract`、`npm run depcruise`、`npm run spec:sync`、`npm run md:lint`、`npm run registry:index`。**不存在 `test:regression`，也不存在 `tests/regression/`**；G27 的回归报告改由调用者以 `--regression-report` 提供（缺省 `registry/regression-report.json`） | §6 分层；原文档列的 `test:regression` 从未实现 |
+| 测试命令 | `npm test`（unit+contract）、`npm run test:gates`（真渲染；契约矩阵 4 路有界并发，时序门独占，见 §4.6）、`npm run test:e2e`（需 Chrome + ffmpeg）、`npm run test:silent`（SIL 期望矩阵）、`npm run test:contract`、`npm run depcruise`、`npm run spec:sync`、`npm run md:lint`、`npm run registry:index`。**不存在 `test:regression`，也不存在 `tests/regression/`**；G27 的回归报告改由调用者以 `--regression-report` 提供（缺省 `registry/regression-report.json`） | §6 分层；原文档列的 `test:regression` 从未实现 |
 | 文档自检 | `npm run md:lint`（即 `node tools/md-table-lint.mjs`，无参数，扫仓库根七份 `.md`；`docs/` 目录不存在） | DEBATE R5-a：表格列数错位会让判据整行失效 |
 
 **层级禁入由谁承担（2026-12-08 更正）**：原文档说由 ESLint `no-restricted-imports` 承担；实现里由 `dependency-cruiser`（`.dependency-cruiser.cjs`，118 条规则中的 9 条 forbidden）承担，**刻意不重复配置**，否则两套判据会漂移。仓库当前没有 `.eslintrc.cjs`。
@@ -1783,9 +1783,28 @@ tools/gate-selftest.mjs
   --fake-clock                注入 mtime 时钟（仅 G15 粗粒度场景；v0.2 补登记）
   --stub-lint-clean           把 lint 工具替换为「0 error」（仅 SIL-04-c）
   --expect-absent G22         该门不得产生任何裁决（退役门/阶段跳过用；v0.2 补登记）
+  --case <id,...>             只跑指定格（否定路径自测用；未知 id 直接失败，不会静默跑 0 格）
   输出：{ fixture, verdicts: GateVerdict[], ok: boolean, diffs: string[] }
-  并发：自测与 tests/gates 的真渲染用例共用一把跨进程锁（out/.render-lock），全局串行；
-  实测量级：`test:gates` 墙钟 203–250s（111 例），`test:silent` 约 200s（26 例）
+  并发：自测与 tests/gates 的真渲染用例共用一套跨进程渲染池（out/.render-pool，**固定 4 槽位，
+        不跟 CPU 数走**）。分工按「是否对时序敏感」而不是按资源分组：
+        · 只断言像素/裁决/退出码的用例（phaseC/phaseD 契约矩阵、CLI 退出码、probe）取 1 个槽位并行；
+        · 时序类门（G19 切点、G3b 守卫）与自测矩阵（带 maxDurationMs / --stall-gap 预算）
+          取满 4 个槽位「独占」——等价于原来的全局串行，只等干净在跑的渲染，不再让新渲染插进来。
+        每次运行独占自己的产物根目录 out/selftest/p<pid>-<ts>/，不再用会被并发撞车的固定目录。
+  缓存（可随时删，不影响判据）：测试与门禁进程统一 NODE_COMPILE_CACHE=out/.node-cache（V8 代码缓存）；
+        UT-VAL-02 的 240 张 PNG 夹具按「生成器源码摘要 + 张数 + 宽高」内容寻址缓存在
+        out/.fixture-cache/png/，命中时逐张比对 sha256，不符即重建。
+  实测量级（2026-12-08 18:0x–18:3x，20 vCPU，每套件各跑一次）：`test:gates` 212.9s → 126.3s（暖编译缓存）/
+        134.0–139.4s（连跑 3 轮，每轮清空 out/ 且相对 main 改过 packages/**，三轮帧 sha256 汇总一致）、
+        `npm test` 37.7s → 11.5s、`test:e2e` 20.5s → 20.2s、`test:silent` 45.6s → 46.3s（独占不并发，故不变）。
+  用例数口径（与旧记录对不上时以本条为准）：`node --test` 打印的 `tests 134`/`tests 273` 是**运行时**计数；
+        tests/gates/*.test.ts 的 `test(` 声明行只有 96 行，差额 38 来自循环生成的矩阵格
+        （phaseC-contract 3 行声明 → 30 格，phaseD-contract 2 行 → 13 格）。静态数不等于用例数。
+  与旧句「`test:gates` 203–250s（111 例）／`test:silent` 约 200s（26 例）」的关系：
+        · 111 例写于 cf2b041（Phase C 期记录）；当前 HEAD 实测 134 例且 fail 0。我没有在 cf2b041 上跑过，
+          因此**不复现、也不推断差额来源**，只按实测改。
+        · 「约 200s」在当前 HEAD **不可复现**：本日两次独立测量 45.633s（本工作树基线）与 47.39s（同日诊断）。
+          旧数字的测量条件无法证实，故按实测改，并保留此说明备查。
 ```
 
 | 规则 | 内容 |

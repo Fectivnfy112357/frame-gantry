@@ -1,4 +1,4 @@
-import { statSync, readdirSync, existsSync, writeFileSync, rmSync } from 'node:fs'
+import { statSync, readdirSync, writeFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type { TimingObserved } from '@render-sdk/schema'
 import { scanFrameFiles } from './capture.ts'
@@ -43,6 +43,15 @@ export function computeTimingObserved(dir: string): TimingObserved {
   return { source: 'mtime', granularityNs, intervalsMs, maxGapMs, totalMs }
 }
 
+/** 读不到（目录被宿主换掉 / 尚未创建）一律按 0 帧：这是「这一拍没有进展」，不是错误。 */
+function countFrames(framesDir: string): number {
+  try {
+    return readdirSync(framesDir).filter((f) => f.startsWith('frame_')).length
+  } catch {
+    return 0
+  }
+}
+
 export interface WatchPolicy {
   stallGapMs: number
   totalTimeoutMs: number
@@ -64,7 +73,12 @@ export function watchFrames(
   let stopped = false
   const timer = setInterval(() => {
     if (stopped) return
-    const count = existsSync(framesDir) ? readdirSync(framesDir).filter((f) => f.startsWith('frame_')).length : 0
+    // 帧目录不是稳定存在的：hyperframes 收尾写 PNG 序列时会把 --out 目录**换掉**
+    // （实测 2026-12-08：10µs 级采样，4 次 24 帧渲染里 2 次观测到 frames 瞬时消失又出现，窗口 < 1ms）。
+    // 定时器里 readdirSync 抛未捕获 ENOENT 会直接打死渲染进程，变成一次假红（4 路并发下约每 3 轮命中 1 次）。
+    // 所以护住这次 syscall：读不到就按「这一拍 0 帧」处理 —— 与目录不存在时完全同语义，
+    // stall/超时仍由 lastProgressAt 判定，G12/G14/G15 的判据一个都没动。
+    const count = countFrames(framesDir)
     if (count !== lastCount) {
       lastCount = count
       lastProgressAt = Date.now()

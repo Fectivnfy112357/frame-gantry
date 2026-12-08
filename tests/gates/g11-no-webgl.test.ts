@@ -2,7 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { lockedSpawnSync } from '../helpers/render-lock.ts'
+// 有界渲染池（4 槽位）：只断言探针读数与裁决，不依赖渲染时序。
+import { pooledSpawnSync } from '../helpers/render-lock.ts'
 
 const root = new URL('../../', import.meta.url).pathname
 
@@ -16,7 +17,7 @@ const root = new URL('../../', import.meta.url).pathname
 test('GT-G11-07 禁 WebGL 环境 → G11/ENV-WEBGL-FAIL block（F3），exit 10', () => {
   const outDir = join(root, 'out/gates/g11-no-webgl')
   rmSync(outDir, { recursive: true, force: true })
-  const res = lockedSpawnSync(
+  const res = pooledSpawnSync(
     process.execPath,
     [
       '--experimental-strip-types',
@@ -56,7 +57,7 @@ test('GT-G11-07 禁 WebGL 环境 → G11/ENV-WEBGL-FAIL block（F3），exit 10'
 test('GT-G11-07b 只有 WebGL1 时，requiresThree 工程判 ENV-WEBGL-FAIL block（探针不再给假阳性）', () => {
   const outDir = join(root, 'out/gates/g11-webgl1-only')
   rmSync(outDir, { recursive: true, force: true })
-  const res = lockedSpawnSync(
+  const res = pooledSpawnSync(
     process.execPath,
     [
       '--experimental-strip-types',
@@ -97,7 +98,7 @@ test('GT-G11-07b 只有 WebGL1 时，requiresThree 工程判 ENV-WEBGL-FAIL bloc
 test('GR-G11-07 非 3D 工程在只有 WebGL1 时读数仍为 true（收紧只作用于 requiresThree）', () => {
   const outDir = join(root, 'out/gates/g11-webgl1-only-dom')
   rmSync(outDir, { recursive: true, force: true })
-  const res = lockedSpawnSync(
+  const res = pooledSpawnSync(
     process.execPath,
     [
       '--experimental-strip-types',
