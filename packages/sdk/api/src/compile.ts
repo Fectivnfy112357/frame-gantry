@@ -26,6 +26,10 @@ export interface CompileOptions {
   workers?: number
   waivers?: Array<{ subject: string; approver: string; expiresAtVersion: string; gateId: GateId; ruleId: string }>
   forced?: Array<{ gateId: GateId; reason: string; operator: string }>
+  /** 项目级自定义组件根（已由 CLI/调用者解析成绝对路径） */
+  componentRoots?: readonly string[]
+  /** 项目级自定义原语模块（已解析成绝对路径） */
+  primitiveModules?: readonly string[]
 }
 
 export interface CompileResult {
@@ -49,7 +53,8 @@ export async function compile(input: unknown, opts: CompileOptions): Promise<Com
     root: opts.root,
     envDrift: opts.envDrift,
     gates: opts.gates,
-    ...(opts.reproStrategy ? { reproStrategy: opts.reproStrategy } : {})
+    ...(opts.reproStrategy ? { reproStrategy: opts.reproStrategy } : {}),
+    ...(opts.componentRoots && opts.componentRoots.length > 0 ? { componentRoots: opts.componentRoots } : {})
   })
   const themeRaw = loadTheme(opts.root, np.project.theme.base)
   const theme = themeRaw
@@ -68,6 +73,9 @@ export async function compile(input: unknown, opts: CompileOptions): Promise<Com
       theme,
       themeId: np.project.theme.base,
       ...(themeRaw?.fonts ? { themeFonts: themeRaw.fonts } : {}),
+      ...(opts.primitiveModules && opts.primitiveModules.length > 0
+        ? { primitiveModules: [...opts.primitiveModules] }
+        : {}),
       ...(opts.faults ? { faults: opts.faults } : {})
     },
     side

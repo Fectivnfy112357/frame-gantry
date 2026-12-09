@@ -43,6 +43,10 @@ export interface ParsedArgs {
   waiversPath: string | null
   baselineId: string | null
   regressionReportPath: string | null
+  /** 项目级自定义组件根（可重复；相对路径按 cwd 解析） */
+  componentRoots: string[]
+  /** 项目级自定义原语模块（可重复；相对路径按 cwd 解析） */
+  primitiveModules: string[]
 }
 
 const ENTRIES: Entry[] = ['declare', 'preflight', 'probe', 'render', 'full']
@@ -82,7 +86,9 @@ export function parseArgs(argv: string[]): ParsedArgs {
     overrideReasonsPath: null,
     waiversPath: null,
     baselineId: null,
-    regressionReportPath: null
+    regressionReportPath: null,
+    componentRoots: [],
+    primitiveModules: []
   }
   let i = 0
   if (argv[0] && (ENTRIES as string[]).includes(argv[0])) {
@@ -139,6 +145,8 @@ export function parseArgs(argv: string[]): ParsedArgs {
     else if (t === '--waivers') a.waiversPath = next() ?? null
     else if (t === '--baseline') a.baselineId = next() ?? null
     else if (t === '--regression-report') a.regressionReportPath = next() ?? null
+    else if (t === '--components-dir') a.componentRoots.push(next() ?? '')
+    else if (t === '--primitive') a.primitiveModules.push(next() ?? '')
     else if (t === '--repro') {
       const v = next()
       if (v === 'self-compare' || v === 'registered-baseline' || v === 'none') a.reproStrategy = v
@@ -283,7 +291,9 @@ export async function main(argv: string[]): Promise<number> {
       ...(args.candidateVersion ? { candidateVersion: args.candidateVersion } : {}),
       ...(args.probeNoWebgl ? { probeNoWebgl: true } : {}),
       ...(args.probeWebgl1Only ? { probeWebgl1Only: true } : {}),
-      ...(args.format ? { format: args.format } : {})
+      ...(args.format ? { format: args.format } : {}),
+      ...(args.componentRoots.length > 0 ? { componentRoots: args.componentRoots.map((p) => resolve(p)) } : {}),
+      ...(args.primitiveModules.length > 0 ? { primitiveModules: args.primitiveModules.map((p) => resolve(p)) } : {})
     })
 
     const payload = {
@@ -324,6 +334,11 @@ export async function main(argv: string[]): Promise<number> {
     if (err instanceof UsageError) {
       process.stderr.write('usage error: ' + err.message + '\n')
       return 20
+    }
+    // 组件 id 冲突是「这份输入不支持」而不是打错字：按 F3 拒绝执行（11），并保留可执行的改法
+    if (e.code === 'E_COMPONENT_ID_CONFLICT') {
+      process.stderr.write('refused: ' + (e.message ?? '') + '\n')
+      return 11
     }
     // §3.12：SdkError（E_PROJECT_SHAPE / E_SCHEMA_UNKNOWN_FIELD）是用法错误 → 20
     if (e.name === 'SdkError' || (e.code ?? '').startsWith('E_')) {

@@ -81,6 +81,7 @@ npm run ci:full        # 等价 CI 全量：按序跑上面六步，失败即停
 | 阈值或数值常量 | [threshold-defaults.ts](packages/engine/schema/src/threshold-defaults.ts) | [development.md](doc/development.md) §2.5 |
 | 某个包的内部实现 | [code-map.md](doc/code-map.md) 的落点表 + [development.md](doc/development.md) §1.x | 该包的类型与测试 |
 | 新增组件 | [development.md](doc/development.md) §3.3 + [gates.md](doc/gates.md) 的 G4/G25 | `components/<group>/<id>/`、`npm run registry:index` |
+| 新增原语（绘制/合成/音频/确定性）或项目级自定义组件目录 | [development.md](doc/development.md) §3.5 + [design-3d-and-game.md](doc/design-3d-and-game.md) §8.7 | `packages/engine/compiler/src/primitives/`、`tests/unit/{compiler,registry,postprocess}/` |
 | 主题或 token | [development.md](doc/development.md) §3.4 + [gates.md](doc/gates.md) 的 G29 | `components/themes/<name>/` |
 | 渲染启动参数或帧捕获 | [development.md](doc/development.md) §3.7 + [gates.md](doc/gates.md) 的 G11 | `packages/engine/runtime/src/argv.ts`（唯一构造点） |
 | 音频与封装 | [development.md](doc/development.md) 的 postprocess 小节 | `packages/engine/postprocess/` |

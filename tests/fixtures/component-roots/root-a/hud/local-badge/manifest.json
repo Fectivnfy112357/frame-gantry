@@ -1,0 +1,65 @@
+{
+  "manifestVersion": "1.1.0",
+  "id": "hud.local-badge",
+  "version": "1.0.0",
+  "granularity": "hud",
+  "modality": "dom",
+  "inputs": [
+    {
+      "name": "label",
+      "type": "text",
+      "required": false,
+      "maxLength": 24
+    }
+  ],
+  "children": null,
+  "themeTokens": {
+    "consumes": [
+      "color.text",
+      "color.accent",
+      "color.surface"
+    ],
+    "optional": []
+  },
+  "assets": [],
+  "license": null,
+  "timing": {},
+  "randomness": {
+    "usesSeed": false,
+    "notes": "badge position is a pure function of frameIndex"
+  },
+  "acceptance": {
+    "maxStillFrames": 0,
+    "colorDeviation": {
+      "sampleRegions": [
+        {
+          "id": "badge-panel",
+          "frames": "all",
+          "rect": {
+            "x": 100,
+            "y": 70,
+            "width": 200,
+            "height": 80
+          },
+          "expect": {
+            "kind": "effect"
+          }
+        }
+      ]
+    }
+  },
+  "capabilities": {
+    "requiresWebGL": false,
+    "requiresThree": false,
+    "requiresPixi": false,
+    "perFrameRender": true
+  },
+  "drawContract": {
+    "perFrameRender": true,
+    "awaitReady": true,
+    "deterministic": true
+  },
+  "failureHints": {
+    "G29": "colors come from ctx.style tokens only"
+  }
+}

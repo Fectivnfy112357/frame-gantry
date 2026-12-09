@@ -62,10 +62,13 @@ export interface ResolveOptions {
   envDrift: boolean
   reproStrategy?: 'self-compare' | 'registered-baseline' | 'none'
   gates: GateId[]
+  /** 项目级自定义组件根（受控入口）；参与按 id 解析，不参与索引与发布判据 */
+  componentRoots?: readonly string[]
 }
 
 export function resolveProject(np: NormalizedProject, opts: ResolveOptions): ResolvedProject {
-  const { set, missing } = loadManifestSet(opts.root, np.timeline)
+  const extraRoots = opts.componentRoots ?? []
+  const { set, missing } = loadManifestSet(opts.root, np.timeline, extraRoots)
   const tree = buildInstanceTree(np.timeline, set, {
     fps: np.fps,
     durationFrames: np.durationFrames,
@@ -121,7 +124,7 @@ export function resolveProject(np: NormalizedProject, opts: ResolveOptions): Res
 
   const componentDirs = new Map<string, string>()
   for (const c of components) {
-    const dir = findComponentDir(opts.root, c.id)
+    const dir = findComponentDir(opts.root, c.id, extraRoots)
     if (dir) componentDirs.set(c.id, dir)
   }
 

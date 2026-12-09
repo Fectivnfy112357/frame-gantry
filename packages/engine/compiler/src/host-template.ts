@@ -41,6 +41,8 @@ export interface HostTemplateInput {
   themeTokens?: Record<string, string>
   /** 静态可枚举的资产映射：<componentId>#<logicalPath> → URL（唯一产源是编译器） */
   assetMap?: Record<string, string>
+  /** 项目级自定义原语模块（已打成 vendor 的脚本 + 全局名）；注册失败进 __ready */
+  customPrimitives?: Array<{ file: string; globalName: string }>
   /** required 资产的预取条目（只覆盖 required，不是整份清单预加载） */
   preloadAssets?: string[]
   faults?: CompileFault[]
@@ -151,7 +153,7 @@ export function renderHostHtml(input: HostTemplateInput): string {
     scripts,
     assetMapScript,
     '<script>',
-    bootstrap(plan, instances, faults, themeTokens),
+    bootstrap(plan, instances, faults, themeTokens, input.customPrimitives ?? []),
     '</script>',
     '</body></html>',
     ''
@@ -162,7 +164,8 @@ function bootstrap(
   plan: RenderPlan,
   instances: HostInstance[],
   faults: CompileFault[],
-  themeTokens: Record<string, string>
+  themeTokens: Record<string, string>,
+  customPrimitives: Array<{ file: string; globalName: string }> = []
 ): string {
   const data = instances.map((i) => ({
     p: i.instancePath,
@@ -183,6 +186,30 @@ function bootstrap(
     '  var THEME = ' + JSON.stringify(themeTokens) + ';',
     '  var INSTANCES = ' + JSON.stringify(data) + ';',
     '  var PRIMS = window.__renderSdkGame || {};',
+    // 原语通道（development §3.5）：内置与自定义原语共用一个注册表。注册失败汇进 mounts，
+    // 让「原语注册不上」变成渲染前失败，而不是少一个原语的静默降级。
+    '  var PRIM_BUNDLE = window.__renderSdkPrimitives || null;',
+    // vendor 是模块命名空间；页面侧注册表由 createPagePrimitives() 现建一份，避免模块级单例跨实例共享
+    '  var PRIM_PAGE = PRIM_BUNDLE && typeof PRIM_BUNDLE.createPagePrimitives === "function" ? PRIM_BUNDLE.createPagePrimitives() : null;',
+    '  var PRIM_NS = PRIM_PAGE ? PRIM_PAGE.ns : {};',
+    '  var PRIM_FAILURES = [];',
+    '  if (!PRIM_PAGE) PRIM_FAILURES.push("E_PRIM_VENDOR_MISSING: vendor/primitives.min.js must load before the host script");',
+    '  var CUSTOM_PRIMITIVES = ' + JSON.stringify(customPrimitives) + ';',
+    '  if (PRIM_PAGE) {',
+    '    for (var cpi = 0; cpi < CUSTOM_PRIMITIVES.length; cpi++) {',
+    '      var cps = window[CUSTOM_PRIMITIVES[cpi].globalName];',
+    '      var cpo = cps && (cps.default || cps.primitive || cps);',
+    '      if (!cpo || typeof cpo !== "object") { PRIM_FAILURES.push("E_PRIM_MODULE_EMPTY: " + CUSTOM_PRIMITIVES[cpi].file + " has no default export { name, kind, fn }"); continue; }',
+    '      var cpr = PRIM_PAGE.register(cpo);',
+    '      if (!cpr.ok) {',
+    '        var cprec = { file: CUSTOM_PRIMITIVES[cpi].file, code: cpr.code, message: cpr.message };',
+    '        PRIM_FAILURES.push(cpr.code + ": " + cpr.message);',
+    '        console.error("__renderSdk:primitive-register-failed " + JSON.stringify(cprec));',
+    '      } else {',
+    '        console.info("__renderSdk:primitive " + JSON.stringify({ name: cpr.name, file: CUSTOM_PRIMITIVES[cpi].file }));',
+    '      }',
+    '    }',
+    '  }',
     '  var ASSETS = window.__renderSdkAssets || Object.create(null);',
     '  window.__renderSdkAssetLoads = window.__renderSdkAssetLoads || [];',
     // 资产取用唯一入口：只接受清单里的逻辑路径，未声明即抛错（不回落、不拼路径）
@@ -281,10 +308,11 @@ function bootstrap(
     '  }',
     // mount 可以是异步（§3.4）：返回的 Promise 必须被收集，失败归因到组件，不吞掉
     '  var mounts = [];',
+    '  for (var pf = 0; pf < PRIM_FAILURES.length; pf++) mounts.push(Promise.reject(new Error("primitive registration failed: " + PRIM_FAILURES[pf])));',
     '  function runMount(o2) {',
     '    if (typeof o2.c.mount !== "function") return Promise.resolve();',
     // fps 的唯一来源是计划（plan.fps）；烘焙要固定步长 dt = 1/fps（设计 §6.3），组件不应自己猜
-    '    var extras = { instanceSeed: o2.inst.seed, slots: o2.inst.slots, primitives: PRIMS, fps: FPS };',
+    '    var extras = { instanceSeed: o2.inst.seed, slots: o2.inst.slots, primitives: PRIMS, prim: PRIM_NS, fps: FPS };',
     '    var tx = threeExtras(o2);',
     '    for (var key in tx) extras[key] = tx[key];',
     '    var px = pixiExtras(o2);',
@@ -335,6 +363,7 @@ function bootstrap(
     '      light: function (kind) { return o.threeApi ? o.threeApi.light(kind) : null },',
     '      post: function (kind) { return o.threeApi ? o.threeApi.post(kind) : {} },',
     '      primitives: PRIMS,',
+    '      prim: PRIM_NS,',
     '      pixi: o.pixiApi ? { app: o.pixiApi.app, stage: o.pixiApi.stage, PIXI: o.pixiApi.PIXI, filter: function (name) { return o.pixiApi.filter(name) }, color: function (token) { return o.pixiApi.color(token) } } : null,',
     '      ease: function (name, t) { return name === "linear" ? easeLinear(t) : easeInOut(t) },',
     '      random: function () { return rand() },',

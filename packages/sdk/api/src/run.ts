@@ -56,6 +56,10 @@ export interface RunOptions {
   registerBaseline?: string
   /** 使用已登记的指纹基线（自动切到 registered-baseline 复渲口径） */
   baselineId?: string
+  /** 项目级自定义组件根（受控入口，见 registry loader 的 resolveComponentRoots） */
+  componentRoots?: readonly string[]
+  /** 项目级自定义原语模块（受控入口，见 compiler 的 resolvePrimitiveModules） */
+  primitiveModules?: readonly string[]
   /** §4.3 G28：候选 Chrome 版本（把 G11b 的期望值临时替换为该值，并产出候选报告） */
   candidateVersion?: string
   /** 测试/复现用：探针阶段显式关闭 WebGL（GT-G11-07 的复现通道） */
@@ -153,7 +157,9 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
     ...(opts.forced ? { forced: opts.forced } : {}),
     ...(opts.waivers ? { waivers: opts.waivers } : {}),
     workers: opts.workers,
-    ...(opts.dropFlags ? { dropFlags: opts.dropFlags } : {})
+    ...(opts.dropFlags ? { dropFlags: opts.dropFlags } : {}),
+    ...(opts.componentRoots && opts.componentRoots.length > 0 ? { componentRoots: opts.componentRoots } : {}),
+    ...(opts.primitiveModules && opts.primitiveModules.length > 0 ? { primitiveModules: opts.primitiveModules } : {})
   })
   mark('S4', tCompile)
 
@@ -404,8 +410,19 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
     // mp4：L6 后处理 + 解码复测（G17/G21 的输入）
     if (opts.format === 'mp4') {
       const tPost = Date.now()
-      const audioTrack = (c.project.audio ?? [])[0]
+      const audioTracks = c.project.audio ?? []
+      const audioTrack = audioTracks[0]
       const audioPath = audioTrack ? join(opts.root, audioTrack.src) : null
+      // 多轨：走音频原语（cue/节拍/增益包络）拼成的混音图；单轨保持旧路径不变。
+      const mixTracks =
+        audioTracks.length > 1
+          ? audioTracks.map((a) => ({
+              src: join(opts.root, a.src),
+              startSeconds: a.startSeconds,
+              durationSeconds: a.durationSeconds,
+              ...(a.gain === undefined ? {} : { gain: a.gain })
+            }))
+          : undefined
       const outFile = join(opts.outDir, 'out.mp4')
       try {
         const pp = await postprocess({
@@ -414,6 +431,7 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
           audio: audioPath,
           encodeSpec: c.plan.encodeSpec,
           outFile,
+          ...(mixTracks ? { audioTracks: mixTracks, mixDurationSeconds: c.plan.durationFrames / c.plan.fps } : {}),
           target: { lufs: c.project.thresholds.lufs, truePeakDbtp: c.project.thresholds.truePeakDbtp }
         })
         media = { path: pp.mediaPath, probe: pp.probe, audio: pp.audio }

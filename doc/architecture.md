@@ -221,10 +221,10 @@ L0–L9 按「数据与裁决职责」横切，它回答得清「谁拦住谁」
 | 能力 | 现状 | 判据与落点 |
 |---|---|---|
 | 自定义组件的注册与接入 | **已成立**。组件 = 一个目录 + 一枚 `manifest.json`，`npm run registry:index` 生成索引；编译期把 vendor 打成宿主全局（`ctx.scene3d`、`ctx.primitives`、three 与 pixi 通道），内置与自定义组件走同一路径、没有特权通道；`G25/PUB-BARREL-IMPORT` 禁止组件 import 任何 `@framegantry/*` 包，自定义组件同样受约束 | `packages/engine/registry/src/loader.ts`（解析根与分组）、`components/registry/index.json`、`packages/engine/gates/src/publish/g25-publish.ts` |
-| 在自己项目里挂一个临时组件目录 | **未通**。组件解析根写死两个——生产根 `components/` 与夹具根 `tests/fixtures/components/`，没有第三个可配置根；开发文档也没有这条入口 | 同上（`COMPONENT_ROOTS`） |
-| 自定义原子、效果或渲染方式 | **基本未通**。`components/atoms/` 盘上只有 5 个原子（`rgbSplit`、`halftone`、`dither`、`crt`、`pixelate`），全部是像素采样类；2D 图形与文字、相机与合成、音频、确定性基础四个域没有对应原子。2D 侧现有的是 token 落值入口（`ctx.style/fill/stroke/text` 把语义 token 解析成 CSS 变量并写到一个元素上），不是能自造绘制方式的绘制 API；3D 侧有 `ctx.material/light/post`（受控材质、灯光与后处理链） | `components/atoms/`、`packages/engine/compiler/src/host-template.ts` 的 `ctx` 定义 |
+| 在自己项目里挂一个临时组件目录 | **已通（受控入口）**。CLI `--components-dir <path>`（可重复）与 `RunOptions.componentRoots` 显式声明项目级根：它参与按 id 解析，`listComponents` 仍只扫生产根，所以索引与发布判据不变。非法根与冲突都是显式错误（`E_COMPONENT_ROOT_*`、`E_COMPONENT_ID_CONFLICT`），不静默遮蔽 | `packages/engine/registry/src/loader.ts`（`resolveComponentRoots`／`findComponentDir`）、`packages/sdk/cli/src/index.ts`、[design-3d-and-game](design-3d-and-game.md) §8.7.1 |
+| 自定义原子、效果或渲染方式 | **已通（受控入口）**。可编排的自定义原子/效果 = 「目录 + manifest」，`granularity` 取 `atom`／`effect`，与内置组件同一份校验；纯函数型原语经 `--primitive <module>`（`RunOptions.primitiveModules`）注册，页面侧入口是 `ctx.prim`／`opts.prim`，不得占用内置命名空间 `draw`／`composite`／`audio`／`det`；注册失败汇入 `__ready`，渲染前停。四域原语（2D 图形与文字、相机与合成、音频、确定性基础）已落地，见 [design-3d-and-game](design-3d-and-game.md) §8.7 | `packages/engine/compiler/src/primitives/`、`packages/engine/postprocess/src/mix.ts`、`packages/engine/compiler/src/host-template.ts` 的 `ctx` 定义、`components/atoms/`（栅格组件 6 枚） |
 
-两条能力因此不对称：**「登记一个组件」有完整契约，「自定义一种画法」在 2D 侧只有 token 入口。** 这是现状口径，补齐方式属开发计划，不入本文。
+两条能力现在对称了一半也要说清：**「登记一个组件」有完整契约，「自定义一种画法」也已有受控入口，但两条的落点不同**——组件走画面能力层（manifest、索引、发布判据），原语走渲染内核层（注册表 + `ctx.prim`，不进门禁、不进索引）。哪一侧该用哪条，判据见 [development](development.md) §3.5 与 [design-3d-and-game](design-3d-and-game.md) §8.7。
 
 ---
 

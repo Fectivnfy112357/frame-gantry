@@ -26,6 +26,7 @@ import {
 } from './adapters/pixi.ts'
 import { planAssets, copyAssets, assetMapOf, requiredAssetUrls } from './assets.ts'
 import { renderHostHtml } from './host-template.ts'
+import { PRIMITIVES_VENDOR_FILE, resolvePrimitiveModules } from './primitives/custom.ts'
 import { computeClosure } from './closure.ts'
 import type { CompileFault } from './host-template.ts'
 
@@ -45,6 +46,8 @@ export * from './adapters/three-page.ts'
 export * from './adapters/pixi-page.ts'
 export * from './assets.ts'
 export * from './ready.ts'
+export * from './primitives/index.ts'
+export * from './primitives/custom.ts'
 
 export interface CompileOptions {
   outDir: string
@@ -54,6 +57,8 @@ export interface CompileOptions {
   themeId: string
   themeFonts?: Array<{ family: string; src: string; weight?: string; style?: string }>
   themeCss?: string
+  /** 项目级自定义原语模块（受控入口，见 primitives/custom.ts）；缺省无 */
+  primitiveModules?: string[]
   faults?: CompileFault[]
 }
 
@@ -88,6 +93,26 @@ export async function compilePlan(
   const gsapSrc = join(opts.repoRoot, 'node_modules/gsap/dist/gsap.min.js')
   if (existsSync(gsapSrc)) copyFileSync(gsapSrc, join(workDir, 'vendor/gsap.min.js'))
 
+  // 原语通道（development §3.5）：内置原语始终注入（很小、无外部依赖），
+  // 项目级自定义原语按 opts.primitiveModules 逐个打包成独立 vendor，顺序即注册顺序。
+  const primitivesVendor = await bundleVendor(
+    join(opts.repoRoot, 'packages/engine/compiler/src/primitives/index.ts'),
+    '__renderSdkPrimitives'
+  )
+  writeFileSync(join(workDir, PRIMITIVES_VENDOR_FILE), primitivesVendor.text)
+  const vendorScripts: string[] = []
+  vendorScripts.push('./' + PRIMITIVES_VENDOR_FILE)
+  const customPrimitives: Array<{ file: string; globalName: string }> = []
+  const primitiveModules = resolvePrimitiveModules(opts.repoRoot, opts.primitiveModules ?? [])
+  for (const [i, ref] of primitiveModules.entries()) {
+    const globalName = '__renderSdkPrimitiveCustom' + i
+    const bundled = await bundleVendor(ref.abs, globalName)
+    const file = 'vendor/primitive-custom-' + i + '.min.js'
+    writeFileSync(join(workDir, file), bundled.text)
+    vendorScripts.push('./' + file)
+    customPrimitives.push({ file: './' + file, globalName })
+  }
+
   const unique: Array<{ key: string; id: string; dir: string }> = []
   const seen = new Set<string>()
   for (const inst of instances) {
@@ -99,7 +124,6 @@ export async function compilePlan(
   }
 
   // 宿主级 vendor：game 原语始终可用（ctx.primitives）；three 只在工程需要时注入（按需加载）
-  const vendorScripts: string[] = []
   const gameEntry = join(opts.repoRoot, 'packages/engine/game/src/index.ts')
   if (existsSync(gameEntry)) {
     const gv = await bundleVendor(gameEntry, '__renderSdkGame')
@@ -242,6 +266,7 @@ export async function compilePlan(
     themeTokens: opts.theme.tokens,
     assetMap,
     preloadAssets,
+    customPrimitives,
     faults: opts.faults
   })
   writeFileSync(join(workDir, 'index.html'), html)
