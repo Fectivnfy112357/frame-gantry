@@ -47,6 +47,7 @@ interface ThreeLike {
   }
   AmbientLight: new (color: string, intensity: number) => unknown
   MeshStandardMaterial: new (p: Record<string, unknown>) => { params: Record<string, unknown> }
+  MeshPhysicalMaterial: new (p: Record<string, unknown>) => { params: Record<string, unknown> }
   PlaneGeometry: new (w: number, h: number) => unknown
   BoxGeometry: new (w: number, h: number, d: number) => unknown
   Mesh: new (
@@ -68,6 +69,8 @@ interface ThreeLike {
   }
   ShaderMaterial: new (p: Record<string, unknown>) => unknown
   Vector2: new (x: number, y: number) => unknown
+  /** 景深档要读场景深度：深度纹理只在 post.dof.* 登记后才创建（默认档不依赖它） */
+  DepthTexture: new (w: number, h: number) => unknown
   PCFShadowMap: unknown
   // 加载器与色彩空间：由 vendor 单包提供（addons 与核心同一份 three）
   GLTFLoader: new () => {
@@ -99,13 +102,49 @@ export interface ThreeHostWindow {
 /** 贴图色彩空间由材质通道声明，不由组件自己设（§3.5 / §3.6）。 */
 export type TextureChannel = 'albedo' | 'emissive' | 'normal' | 'roughness' | 'metalness'
 
+/**
+ * 自定义着色的 uniform 来源：**只有两种**（设计 §3.6「uniform 只接受 token 名或帧号派生值」）。
+ *
+ * - `{ token }`：取主题 token 的当前值。十六进制色 → Color 对象；数值 token → number；
+ *   其余按字符串原样给出（供 `#define` 之外的字符串 uniform 用，采样器不支持）。
+ * - `{ frame }`：帧号派生值 `frameIndex * scale`。scale 必须是有限数；它乘在帧号上，
+ *   因此「独立 seek 第 N 帧」与「顺序渲染第 N 帧」得到同一个值。
+ *
+ * 直接写裸数字（例如 `{ uK: 3 }`）会被拒绝：那等于把外观参数写进组件，与主题纪律冲突。
+ */
+export type ShaderUniformSource = { token: string } | { frame: number }
+
+/** 受控着色入口的规格。片段着色器必须有；顶点着色器缺省用内置的一版。 */
+export interface CustomShaderSpec {
+  fragment: string
+  vertex?: string
+  uniforms?: Record<string, ShaderUniformSource>
+}
+
+/**
+ * 标准材质档的可选参数（设计 §3.6 的「贴图槽」与「自发光」）。
+ *
+ * 两者都只接受**受控来源**：贴图必须是 `loadTexture` 返回的对象，自发光必须是主题 token 名。
+ * 组件传色值或裸数字仍会被 LINT-THEME-006 拦；这里再把「未知 token」显式拒掉。
+ */
+export interface MaterialOptions {
+  map?: unknown
+  emissive?: string
+}
+
 export interface ThreeAdapterApi {
   scene: unknown
   camera: unknown
   renderer: unknown
   /** 受控材质：只接受已声明 token；未知 token 返回 null（不回落默认色） */
   /** 受控材质：颜色取 token，粗糙度/金属度取 material.*（组件不传数字） */
-  material(token: string): { params: Record<string, unknown> } | null
+  material(token: string, options?: MaterialOptions): { params: Record<string, unknown> } | null
+  /**
+   * 受控着色：组件只提供 GLSL 源码与 uniform 来源声明，引擎负责建 ShaderMaterial、
+   * 绑定 token、按帧号刷新帧号派生的 uniform。规格不合约束（未知 token / 裸数字 /
+   * 非 u 前缀的 uniform 名 / 空源码）时返回 null，不回落任何默认外观。
+   */
+  shader(spec: CustomShaderSpec): unknown | null
   /** 受控灯光：kind ∈ key/fill/ambient；强度与颜色取 light.*；只有 key 投影 */
   light(kind: string): any
   /** 受控后处理参数：取值来自 post.*，返回实际生效值 */
@@ -130,30 +169,92 @@ export interface ThreeAdapterApi {
 
 const POST_SHADER_VERT = 'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.0,1.0);}'
 
-/** 单趟近似 bloom（阈值 + 9 抽径向模糊）+ 暗角 + 颗粒；颗粒相位由帧号决定（可复现）。 */
-const POST_SHADER_FRAG = [
+/** 受控着色的默认顶点着色器：标准模型变换 + 法线/视向量，自定义片段着色器可直接用。 */
+const SHADER_DEFAULT_VERT = [
+  'varying vec3 vNormal;',
+  'varying vec3 vViewDir;',
+  'void main(){',
+  '  vNormal = normalize(normalMatrix * normal);',
+  '  vec4 mv = modelViewMatrix * vec4(position, 1.0);',
+  '  vViewDir = -mv.xyz;',
+  '  gl_Position = projectionMatrix * mv;',
+  '}'
+].join('\n')
+
+/**
+ * 多趟后处理（设计 §3.6：composer 链替代单趟手写后处理）。
+ *
+ * 固定顺序：场景 → 亮度提取（半分辨率）→ 横向模糊 → 纵向模糊 → 合成
+ * （泛光叠加 + 可选景深 + 暗角 + 颗粒 + 输出色彩空间）。
+ * 每一趟只由「上一趟的 target + 主题参数 + 帧号」决定：没有噪声序列、没有时间累积，
+ * 所以独立 seek 第 N 帧与顺序渲染第 N 帧仍然是同一个值（DET 口径不变）。
+ */
+const BRIGHT_FRAG = [
   'precision highp float;',
   'varying vec2 vUv;',
   'uniform sampler2D uScene;',
-  'uniform vec2 uTexel;',
   'uniform float uThreshold;',
+  'void main(){',
+  '  vec3 c = texture2D(uScene, vUv).rgb;',
+  '  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));',
+  '  float w = smoothstep(uThreshold, uThreshold + 0.25, l);',
+  '  gl_FragColor = vec4(c * w, 1.0);',
+  '}'
+].join('\n')
+
+/** 可分离高斯（5 抽）：uDir 决定横向还是纵向，模糊半径由半分辨率 texel 决定。 */
+const BLUR_FRAG = [
+  'precision highp float;',
+  'varying vec2 vUv;',
+  'uniform sampler2D uScene;',
+  'uniform vec2 uDir;',
+  'void main(){',
+  '  vec3 acc = texture2D(uScene, vUv).rgb * 0.2270270270;',
+  '  acc += (texture2D(uScene, vUv + uDir * 1.3846153846).rgb + texture2D(uScene, vUv - uDir * 1.3846153846).rgb) * 0.3162162162;',
+  '  acc += (texture2D(uScene, vUv + uDir * 3.2307692308).rgb + texture2D(uScene, vUv - uDir * 3.2307692308).rgb) * 0.0702702703;',
+  '  gl_FragColor = vec4(acc, 1.0);',
+  '}'
+].join('\n')
+
+/**
+ * 合成趟：泛光叠加 → 景深（按场景深度算弥散圆，8 方向固定采样）→ 暗角 → 颗粒 → 输出色彩空间。
+ * 景深只在主题登记了 post.dof.* 时启用（uDofAperture 为 0 = 关闭，采样同样走固定序列）。
+ */
+const COMPOSITE_FRAG = [
+  'precision highp float;',
+  'varying vec2 vUv;',
+  'uniform sampler2D uScene;',
+  'uniform sampler2D uBloom;',
+  'uniform sampler2D uDepth;',
+  'uniform vec2 uTexel;',
   'uniform float uStrength;',
   'uniform float uGrain;',
   'uniform float uVignette;',
   'uniform float uFrame;',
+  'uniform float uNear;',
+  'uniform float uFar;',
+  'uniform float uDofAperture;',
+  'uniform float uDofFocus;',
+  'uniform float uDofRange;',
+  'float linearDepth(float d){',
+  '  float z = d * 2.0 - 1.0;',
+  '  return (2.0 * uNear * uFar) / (uFar + uNear - z * (uFar - uNear));',
+  '}',
   'void main(){',
-  '  vec4 base = texture2D(uScene, vUv);',
-  '  vec3 bloom = vec3(0.0);',
-  '  for (int i = -1; i <= 1; i++) {',
-  '    for (int j = -1; j <= 1; j++) {',
-  '      vec2 o = uTexel * vec2(float(i) * 2.0, float(j) * 2.0);',
-  '      vec3 s = texture2D(uScene, vUv + o).rgb;',
-  '      float l = dot(s, vec3(0.2126, 0.7152, 0.0722));',
-  '      bloom += s * smoothstep(uThreshold, uThreshold + 0.25, l);',
+  '  vec3 col = texture2D(uScene, vUv).rgb + texture2D(uBloom, vUv).rgb * uStrength;',
+  '  if (uDofAperture > 0.0) {',
+  '    float dist = linearDepth(texture2D(uDepth, vUv).x);',
+  '    float coc = clamp(abs(dist - uDofFocus) / max(uDofRange, 0.0001) - 1.0, 0.0, 1.0) * uDofAperture;',
+  '    if (coc > 0.0) {',
+  '      vec3 acc = vec3(0.0);',
+  '      for (int i = 0; i < 8; i++) {',
+  '        float a = float(i) * 0.7853981634;',
+  '        vec2 off = vec2(cos(a), sin(a)) * coc * 4.0 * uTexel;',
+  '        acc += texture2D(uScene, vUv + off).rgb;',
+  '      }',
+  '      col = mix(col, acc / 8.0, clamp(coc, 0.0, 1.0));',
   '    }',
   '  }',
-  '  bloom /= 9.0;',
-  '  vec3 col = base.rgb + bloom * uStrength;',
   '  float d = distance(vUv, vec2(0.5));',
   '  col *= 1.0 - uVignette * smoothstep(0.25, 0.75, d);',
   '  float n = fract(sin(dot(vUv + uFrame * 0.6180339887, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;',
@@ -169,7 +270,9 @@ const POST_SHADER_FRAG = [
 ].join('\n')
 
 const KNOWN_LIGHT_KINDS = new Set(['key', 'fill', 'ambient'])
-const KNOWN_POST_KINDS = new Set(['bloom', 'grain', 'vignette'])
+/** post(kind) 的可读投影：后处理链的生效档位与趟数（观测用，不参与裁决）。 */
+export const POST_PASS_COUNT = 5
+const KNOWN_POST_KINDS = new Set(['bloom', 'grain', 'vignette', 'dof', 'pipeline'])
 
 export function installThreeRuntime(win: ThreeHostWindow): {
   create(el: any, cfg: ThreeInstanceConfig): ThreeAdapterApi
@@ -208,32 +311,88 @@ export function installThreeRuntime(win: ThreeHostWindow): {
     camera.position.set(cfg.camera.position[0], cfg.camera.position[1], cfg.camera.position[2])
     camera.lookAt(cfg.camera.lookAt[0], cfg.camera.lookAt[1], cfg.camera.lookAt[2])
 
-    // 后处理：离屏 target + 全屏四边形；关闭时直渲屏幕
+    // 多趟后处理：场景 target + 半分辨率泛光两级缓冲 + 合成趟；关闭时直渲屏幕
     // 不传 minFilter/magFilter：three 的默认值就是 LinearFilter，而传字符串会让
     // glTexParameteri 收到非法枚举（实测：SwiftShader 下报 GL_INVALID_ENUM 且采样全黑）。
-    const target = new THREE.WebGLRenderTarget(cfg.width, cfg.height)
+    const halfW = Math.max(1, Math.floor(cfg.width / 2))
+    const halfH = Math.max(1, Math.floor(cfg.height / 2))
+    const dof = cfg.post.dof
+    // 深度纹理只在景深档登记后才创建：默认档（主题没有 post.dof.*）不依赖它。
+    const target = dof
+      ? new THREE.WebGLRenderTarget(cfg.width, cfg.height, {
+          depthTexture: new THREE.DepthTexture(cfg.width, cfg.height)
+        })
+      : new THREE.WebGLRenderTarget(cfg.width, cfg.height)
+    const bloomA = new THREE.WebGLRenderTarget(halfW, halfH)
+    const bloomB = new THREE.WebGLRenderTarget(halfW, halfH)
     const quadCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
-    const uniforms: Record<string, { value: unknown }> = {
+    const quadGeo = new THREE.PlaneGeometry(2, 2)
+
+    function pass(uniforms: Record<string, { value: unknown }>, fragment: string): any {
+      const s = new THREE.Scene()
+      s.add(
+        new THREE.Mesh(
+          quadGeo,
+          new THREE.ShaderMaterial({
+            uniforms,
+            vertexShader: POST_SHADER_VERT,
+            fragmentShader: fragment,
+            depthTest: false,
+            depthWrite: false
+          })
+        )
+      )
+      return s
+    }
+
+    // 趟 1：亮度提取（半分辨率，阈值取 post.bloom.threshold）
+    const brightUniforms: Record<string, { value: unknown }> = {
       uScene: { value: target.texture },
+      uThreshold: { value: cfg.post.bloom.threshold }
+    }
+    // 趟 2/3：横向与纵向模糊共用一份材质，只换 uDir 与输入 target
+    const blurUniforms: Record<string, { value: unknown }> = {
+      uScene: { value: bloomA.texture },
+      uDir: { value: new THREE.Vector2(0, 0) }
+    }
+    // 趟 4：合成（泛光 + 可选景深 + 暗角 + 颗粒 + 输出色彩空间）
+    const compositeUniforms: Record<string, { value: unknown }> = {
+      uScene: { value: target.texture },
+      uBloom: { value: bloomA.texture },
+      uDepth: { value: dof ? (target as { depthTexture?: unknown }).depthTexture : target.texture },
       uTexel: { value: new THREE.Vector2(1 / cfg.width, 1 / cfg.height) },
-      uThreshold: { value: cfg.post.bloom.threshold },
       uStrength: { value: cfg.post.bloom.strength },
       uGrain: { value: cfg.post.grain },
       uVignette: { value: cfg.post.vignette },
-      uFrame: { value: 0 }
+      uFrame: { value: 0 },
+      uNear: { value: cfg.camera.near },
+      uFar: { value: cfg.camera.far },
+      uDofAperture: { value: dof ? dof.aperture : 0 },
+      uDofFocus: { value: dof ? dof.focus : 0 },
+      uDofRange: { value: dof ? dof.range : 1 }
     }
-    const quad = new THREE.Mesh(
-      new THREE.PlaneGeometry(2, 2),
-      new THREE.ShaderMaterial({
-        uniforms,
-        vertexShader: POST_SHADER_VERT,
-        fragmentShader: POST_SHADER_FRAG,
-        depthTest: false,
-        depthWrite: false
-      })
-    )
-    const quadScene = new THREE.Scene()
-    quadScene.add(quad)
+    const brightScene = pass(brightUniforms, BRIGHT_FRAG)
+    const blurScene = pass(blurUniforms, BLUR_FRAG)
+    const compositeScene = pass(compositeUniforms, COMPOSITE_FRAG)
+    const halfTexel = new THREE.Vector2(1 / halfW, 1 / halfH) as { x: number; y: number }
+    // 帧号派生的 uniform（自定义着色）：每次 render 用「帧号 × scale」刷新，
+    // 因此独立 seek 同一帧与顺序渲染同一帧取值相同。
+    const frameUniforms: Array<{ uniform: { value: number }; scale: number }> = []
+
+    // 后处理链的观测通道：只在建实例时写一行（真实渲染链路里「多趟是否生效」可被断言，
+    // 不靠读源码猜）。不参与任何裁决。
+    if (cfg.post.enabled)
+      win.console.info(
+        '__renderSdk:post-pipeline ' +
+          JSON.stringify({ instance: cfg.instancePath, passes: POST_PASS_COUNT, dof: dof ? 1 : 0 })
+      )
+
+    /** token → uniform 值：十六进制色给 Color，数值给 number，其余原样（与主题值同形）。 */
+    function uniformValueFromToken(raw: string): unknown {
+      if (/^#[0-9a-fA-F]{3,8}$/.test(raw)) return new THREE.Color(raw)
+      const n = Number.parseFloat(raw)
+      return Number.isFinite(n) ? n : raw
+    }
 
     // 受控灯光登记表：组件只能拿到这里创建出来的灯
     const lights: Record<string, any> = {}
@@ -255,15 +414,90 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       scene,
       camera,
       renderer,
-      material(token) {
+      material(token, options) {
         // 未知 token 直接返回 null：不回落主题色，避免「写错 token 也能出图」
         if (typeof token !== 'string' || token.length === 0) return null
         const color = cfg.tokens?.[token]
         if (!color) return null
-        return new THREE.MeshStandardMaterial({
+        const params: Record<string, unknown> = {
           color,
           roughness: cfg.material.roughness,
           metalness: cfg.material.metalness
+        }
+        // 可选档：主题登记了清漆/透射/IOR 才升级成物理材质（没登记就不出现在参数里）
+        if (cfg.material.clearcoat !== null) params.clearcoat = cfg.material.clearcoat
+        if (cfg.material.transmission !== null) params.transmission = cfg.material.transmission
+        if (cfg.material.ior !== null) params.ior = cfg.material.ior
+        if (options && options.emissive !== undefined) {
+          if (typeof options.emissive !== 'string' || options.emissive.length === 0) return null
+          const emissive = cfg.tokens?.[options.emissive]
+          if (emissive === undefined || !/^#[0-9a-fA-F]{3,8}$/.test(emissive)) {
+            // 自发光只接受「主题里的颜色 token」：字符串恰好不是色值时不猜
+            win.console.error(
+              '__renderSdk:material-token-missing ' +
+                JSON.stringify({ instance: cfg.instancePath, token: options.emissive, field: 'emissive' })
+            )
+            return null
+          }
+          params.emissive = new THREE.Color(emissive)
+        }
+        if (options && options.map !== undefined) {
+          // 贴图槽只接受受控加载器返回的对象；空值不静默当「无贴图」
+          if (!options.map || typeof options.map !== 'object') return null
+          params.map = options.map
+        }
+        const Ctor =
+          params.clearcoat !== undefined || params.transmission !== undefined || params.ior !== undefined
+            ? THREE.MeshPhysicalMaterial
+            : THREE.MeshStandardMaterial
+        return new Ctor(params)
+      },
+      shader(spec) {
+        // 受控着色：只接受「片段源码 + uniform 来源声明」这一种形态。
+        // 任何一条不成立都返回 null——不回落默认外观，也不忽略写错的 uniform。
+        if (!spec || typeof spec !== 'object') return null
+        if (typeof spec.fragment !== 'string' || spec.fragment.trim().length === 0) return null
+        if (spec.vertex !== undefined && (typeof spec.vertex !== 'string' || spec.vertex.trim().length === 0))
+          return null
+        const sources = spec.uniforms ?? {}
+        const uniformsOut: Record<string, { value: unknown }> = {}
+        for (const name of Object.keys(sources)) {
+          // uniform 名限定 u 前缀 + 标识符：防止声明出与内置名冲突或不可寻址的键
+          if (!/^u[A-Za-z0-9_]+$/.test(name)) return null
+          const src = sources[name] as ShaderUniformSource
+          if (!src || typeof src !== 'object') return null
+          if (Object.keys(src).length !== 1) return null
+          if ('token' in src) {
+            const token = (src as { token: unknown }).token
+            if (typeof token !== 'string' || token.length === 0) return null
+            const raw = cfg.tokens?.[token]
+            if (raw === undefined) {
+              // 与 material() 同口径：未知 token 不回落主题色，也不静默当 0
+              win.console.error(
+                '__renderSdk:shader-token-missing ' + JSON.stringify({ instance: cfg.instancePath, token })
+              )
+              return null
+            }
+            uniformsOut[name] = { value: uniformValueFromToken(raw) }
+          } else if ('frame' in src) {
+            const scale = (src as { frame: unknown }).frame
+            // 帧号派生值必须是有限数；裸数字形态（{ uK: 3 }）在这里就被拒了
+            if (typeof scale !== 'number' || !Number.isFinite(scale)) return null
+            uniformsOut[name] = { value: 0 }
+            frameUniforms.push({ uniform: uniformsOut[name] as { value: number }, scale })
+          } else {
+            return null
+          }
+        }
+        // 受控着色的观测通道：绑定了哪些 uniform（token / 帧号）可被真实渲染日志核对
+        win.console.info(
+          '__renderSdk:shader ' +
+            JSON.stringify({ instance: cfg.instancePath, uniforms: Object.keys(uniformsOut).sort() })
+        )
+        return new THREE.ShaderMaterial({
+          uniforms: uniformsOut,
+          vertexShader: spec.vertex ?? SHADER_DEFAULT_VERT,
+          fragmentShader: spec.fragment
         })
       },
       light(kind) {
@@ -294,9 +528,18 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       post(kind): Record<string, number> {
         if (!KNOWN_POST_KINDS.has(kind)) return {}
         if (kind === 'bloom')
-          return { threshold: Number(uniforms.uThreshold!.value), strength: Number(uniforms.uStrength!.value) }
-        if (kind === 'grain') return { amount: Number(uniforms.uGrain!.value) }
-        return { amount: Number(uniforms.uVignette!.value) }
+          return {
+            threshold: Number(brightUniforms.uThreshold!.value),
+            strength: Number(compositeUniforms.uStrength!.value)
+          }
+        if (kind === 'grain') return { amount: Number(compositeUniforms.uGrain!.value) }
+        if (kind === 'vignette') return { amount: Number(compositeUniforms.uVignette!.value) }
+        if (kind === 'dof')
+          return dof
+            ? { aperture: dof.aperture, focus: dof.focus, range: dof.range }
+            : { aperture: 0, focus: 0, range: 0 }
+        // 观测：后处理链生效档位与趟数（不参与裁决）
+        return { passes: cfg.post.enabled ? POST_PASS_COUNT : 1, dof: dof ? 1 : 0, enabled: cfg.post.enabled ? 1 : 0 }
       },
       loadModel(url) {
         return track(
@@ -350,12 +593,30 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       },
       render(frameIndex?: number) {
         frames++
+        const f = typeof frameIndex === 'number' ? frameIndex : frames
+        // 帧号派生的 uniform 只在 render 时刷新：组件不持有任何跨帧状态
+        for (const u of frameUniforms) u.uniform.value = f * u.scale
         if (cfg.post.enabled) {
-          uniforms.uFrame!.value = typeof frameIndex === 'number' ? frameIndex : frames
+          compositeUniforms.uFrame!.value = f
+          // 趟 0：场景 → 场景 target（全分辨率）
           renderer.setRenderTarget(target)
           renderer.render(scene, camera)
+          // 趟 1：亮度提取（全分辨率 → 半分辨率 A）
+          renderer.setRenderTarget(bloomA)
+          renderer.render(brightScene, quadCamera)
+          // 趟 2：横向模糊（A → B）
+          blurUniforms.uScene!.value = bloomA.texture
+          ;(blurUniforms.uDir!.value as { set(x: number, y: number): void }).set(halfTexel.x, 0)
+          renderer.setRenderTarget(bloomB)
+          renderer.render(blurScene, quadCamera)
+          // 趟 3：纵向模糊（B → A）
+          blurUniforms.uScene!.value = bloomB.texture
+          ;(blurUniforms.uDir!.value as { set(x: number, y: number): void }).set(0, halfTexel.y)
+          renderer.setRenderTarget(bloomA)
+          renderer.render(blurScene, quadCamera)
+          // 趟 4：合成 → 屏幕（屏幕永远是最后一次目标）
           renderer.setRenderTarget(null)
-          renderer.render(quadScene, quadCamera)
+          renderer.render(compositeScene, quadCamera)
         } else {
           renderer.setRenderTarget(null)
           renderer.render(scene, camera)
@@ -365,6 +626,8 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       dispose() {
         try {
           target.dispose()
+          bloomA.dispose()
+          bloomB.dispose()
           renderer.dispose()
         } catch {
           /* 释放失败不影响裁决；泄漏检测仍是 12.2 的盲区 */

@@ -18,8 +18,18 @@ export interface ThreeInstanceConfig {
     position: [number, number, number]
     lookAt: [number, number, number]
   }
-  /** 材质默认值来自 material.* token：组件调用 material(role) 时不再传数字（LINT-THEME-006） */
-  material: { roughness: number; metalness: number }
+  /**
+   * 标准材质档（设计 §3.6）：粗糙度与金属度是必需项；清漆 / 透射 / IOR 是**可选档**——
+   * 主题登记了才生效（登记后用 MeshPhysicalMaterial），没登记就是 null。
+   * 「主题没启用这一档」与「用默认值冒充主题参数」是两件事，这里只做前者。
+   */
+  material: {
+    roughness: number
+    metalness: number
+    clearcoat: number | null
+    transmission: number | null
+    ior: number | null
+  }
   /** 灯光强度/颜色来自 light.* token */
   light: {
     key: { intensity: number; color: string }
@@ -32,6 +42,12 @@ export interface ThreeInstanceConfig {
     bloom: { threshold: number; strength: number }
     grain: number
     vignette: number
+    /**
+     * 景深档（可选）：只有主题自带 post.dof.* 三个 token 时才存在。
+     * 缺省为 null = 该档关闭；这不是「用默认值冒充主题参数」，而是「主题没启用这一档」。
+     * 三个 token 只出现一部分时按缺 token 失败（部分登记一定是写错了）。
+     */
+    dof: { aperture: number; focus: number; range: number } | null
   }
 }
 
@@ -84,6 +100,32 @@ function str(tokens: Record<string, string>, token: string): string {
   return raw
 }
 
+const DOF_TOKENS = ['post.dof.aperture', 'post.dof.focus', 'post.dof.range'] as const
+
+/**
+ * 景深档：整体可选、部分登记即失败。
+ * 「三个都没写」= 主题不启用景深；「写了两个」= 登记残缺，必须显式报错而不是静默丢弃一个参数。
+ */
+/** 可选数值 token：没登记返回 null（不是 0）；登记了但不是数就按缺 token 失败。 */
+function optionalNum(tokens: Record<string, string>, token: string): number | null {
+  if (tokens[token] === undefined) return null
+  return num(tokens, token)
+}
+
+function dofOrNull(tokens: Record<string, string>): { aperture: number; focus: number; range: number } | null {
+  const present = DOF_TOKENS.filter((t) => tokens[t] !== undefined)
+  if (present.length === 0) return null
+  if (present.length < DOF_TOKENS.length) {
+    const missing = DOF_TOKENS.find((t) => tokens[t] === undefined) as string
+    throw new ThreeTokenError(missing)
+  }
+  return {
+    aperture: num(tokens, 'post.dof.aperture'),
+    focus: num(tokens, 'post.dof.focus'),
+    range: num(tokens, 'post.dof.range')
+  }
+}
+
 export interface ThreeConfigInput {
   instancePath: string
   width: number
@@ -115,7 +157,10 @@ export function threeConfigFor(theme: Pick<ResolvedTheme, 'tokens'>, input: Thre
     },
     material: {
       roughness: num(t, 'material.roughness'),
-      metalness: num(t, 'material.metalness')
+      metalness: num(t, 'material.metalness'),
+      clearcoat: optionalNum(t, 'material.clearcoat'),
+      transmission: optionalNum(t, 'material.transmission'),
+      ior: optionalNum(t, 'material.ior')
     },
     light: {
       key: { intensity: num(t, 'light.key.intensity'), color: str(t, 'light.key.color') },
@@ -131,7 +176,8 @@ export function threeConfigFor(theme: Pick<ResolvedTheme, 'tokens'>, input: Thre
       enabled: true,
       bloom: { threshold: num(t, 'post.bloom.threshold'), strength: num(t, 'post.bloom.strength') },
       grain: num(t, 'post.grain.amount'),
-      vignette: num(t, 'post.vignette')
+      vignette: num(t, 'post.vignette'),
+      dof: dofOrNull(t)
     }
   }
 }

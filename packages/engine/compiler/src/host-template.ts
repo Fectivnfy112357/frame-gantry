@@ -231,7 +231,9 @@ function bootstrap(
     '    if (!o.threeApi) return {}',
     '    return {',
     '      three: window.THREE, scene: o.threeApi.scene, camera: o.threeApi.camera,',
-    '      material: function (token) { return o.threeApi.material(token) },',
+    '      material: function (token, options) { return o.threeApi.material(token, options) },',
+    // 受控着色入口（设计 §3.6）：uniform 只接受 token 名或帧号派生值，校验在适配器里
+    '      shader: function (spec) { return o.threeApi.shader(spec) },',
     '      light: function (kind) { return o.threeApi.light(kind) },',
     '      post: function (kind) { return o.threeApi.post(kind) },',
     // 加载器只在 mount 期可用：模型/贴图/环境都由受控入口创建，组件不自己 new 加载器
@@ -328,7 +330,8 @@ function bootstrap(
     '      stroke: function (role, w) { noteRole(role); if (el) { el.style.borderColor = cssVar(role); el.style.borderWidth = (typeof w === "number" ? w : 1) + "px"; el.style.borderStyle = "solid" } },',
     '      text: function (role, s) { noteRole(role); if (el) { el.textContent = s; el.style.color = cssVar(role) } },',
     '      asset: function (logicalPath) { return resolveAsset(o.inst.cid, logicalPath, o.inst.p) },',
-    '      material: function (token) { noteRole(token); return o.threeApi ? o.threeApi.material(token) : null },',
+    '      material: function (token, options) { noteRole(token); return o.threeApi ? o.threeApi.material(token, options) : null },',
+    '      shader: function (spec) { return o.threeApi ? o.threeApi.shader(spec) : null },',
     '      light: function (kind) { return o.threeApi ? o.threeApi.light(kind) : null },',
     '      post: function (kind) { return o.threeApi ? o.threeApi.post(kind) : {} },',
     '      primitives: PRIMS,',

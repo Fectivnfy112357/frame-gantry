@@ -492,22 +492,27 @@ Blender 是**引擎内置受支持的资产生产管线**，不是「想用就�
 
 ### 7.3 目录与脚本
 
-**设计期清单**：本节列出的 `src/tooling/scripts/blender/` 目录**当前尚未落地**；盘上现有的 3D 资产脚本是 `src/tooling/scripts/build-3d-assets.mjs`。
+**落地清单（2026-12-09）**：`src/tooling/scripts/blender/` 已按本节落地；盘上另有 `src/tooling/scripts/build-3d-assets.mjs`，那是**程序化**产物脚本，不属于这条管线。
 
 ```
 src/tooling/scripts/blender/
-  blender.lock.json      锁定项：版本、来源、校验和、导出参数、可执行路径约定
-  export.py              无头导出：读场景脚本参数，导出 .glb，失败以非零退出
-  build-assets.mjs       批量构建：扫组件资产清单 → 调 export.py → 写回登记（sha256/bytes）
-  verify-pipeline.mjs    管线自检：二进制可用、版本匹配、插件可调、最小场景可导出、产物结构断言
-  README.md              怎么装、怎么锁、怎么加资产、失败怎么读
+  blender.lock.json       锁定项：版本、按平台来源与校验和、导出参数、可执行路径约定
+  blender.sources.json    构建清单：组件 / 场景脚本 / 产物逻辑路径 / 期望的 GLB 结构
+  export.py               无头导出：一份场景脚本 → 一个 .glb，异常一律非零退出
+  build-assets.mjs        批量构建：解析二进制 → 导出到临时目录 → 校验结构 → 入库并写回登记（sha256/bytes）
+  verify-pipeline.mjs     管线自检：默认只跑可移植层（已提交产物的哈希/字节/结构）；--full 才需要 Blender
+  glb.mjs / resolve.mjs   共享件：GLB 头与 JSON chunk 解析；二进制解析与版本三元组断言
+  scenes/minimal.py       完整自检用的最小场景（立方体 + 灯 + 一段动画）
 ```
 
-三条规则：
+`README.md` 不单独新增，这是与设计期清单的唯一偏离：`npm run docs:check` 只允许 `doc/`、仓根与 `tests/fixtures/` 出现 Markdown（AGENTS.md §8），放在工具目录会变成游离文档。安装、锁定、新增资产与失败读法写在本文 §7.2 / §7.4 / §7.5 / §7.6 与脚本头部的用法注释里；两份文案必然漂移，所以只留一份。
+
+四条规则：
 
 1. **导出与构建分离**：`export.py` 只负责「一份场景脚本 → 一个 .glb」；批量与登记在 `build-assets.mjs`。分开的理由是单文件导出要能被单独调用与单独断言。
 2. **产物入库，构建可重跑**：`.glb` 提交进组件目录，登记哈希；构建脚本可以对同一脚本重跑，但**渲染不依赖重跑**。
 3. **不改 Blender 源码、不做自动下载**：下载与安装需要网络与用户授权，脚本只做检测与报错，不代替用户装。
+4. **构建入口 fail-closed、渲染入口零感知**：缺 Blender / 版本不符 / 导出失败 / 产物结构不符 → 构建入口非零退出且**一个文件都不写**；渲染、校验、门禁不探测 Blender（§7.5）。
 
 ### 7.4 产物如何进资产清单与哈希
 
@@ -555,6 +560,8 @@ src/tooling/scripts/blender/
 | 完整管线自检 | 版本断言、导出算子可用、最小场景导出、导出器版本 | 需要 | 环境不对或管线坏了 |
 
 流水线的默认步骤只跑可移植自检；完整管线自检挂在「资产再生成」这个显式入口上，并在说明里写清它不在默认流水线里。这样「没有 Blender 也能出片」与「管线可用性有执行者」两条同时成立。
+
+**入口（本机与 CI 同一套脚本，2026-12-09 落地）**：`npm run blender:verify` 是可移植层（已挂在 `npm run verify` 末尾，不需要 Blender，只读已提交产物的 sha256/字节数/GLB 结构）；`npm run blender:verify:full` 是完整管线层（二进制、版本三元组、导出算子、最小场景导出、异常非零退出、字节稳定性观测）；`npm run blender:build` 按 `src/tooling/scripts/blender/blender.sources.json` 重建产物并写回 `manifest.assets[].sha256/bytes`；重建后必须再跑 `npm run blender:verify` 与 `npm test`（G5 会重算哈希）。任何一步失败都非零退出，不会出现「构建成功但资产没更新」。
 
 ### 7.7 与既有门禁的关系
 
@@ -881,6 +888,19 @@ pixi 滤镜只作用于 pixi 自己的画布。DOM 文字不在它的舞台里�
 | P6 三维游戏 | 烘焙、物理、街机载具、地形、水面、相机、输入、AI、HUD | P3 | 10 秒竞速片段；烘焙摘要两次一致；乱序抽样一致 |
 | P7 收口 | 门禁判据落地、清单迁移、文档同步、成本测量 | 全部 | 静态检查全绿；受影响门禁子集通过；迁移差异只增字段 |
 
+**P1 实施现状（2026-12-09）**：三类加载器（`GLTFLoader` / `TextureLoader` / `HDRLoader`）与环境光照、固定阴影、失败回退沿用 P0/P1 既有实现；本次补齐材质通道其余三档与验收证据：
+
+- **自定义着色（受控入口）**：`ctx.shader(spec)`（mount 期是 `opts.shader`）。规格只有「片段/顶点源码 + uniform 来源声明」，来源封闭为 `{ token }`（主题 token 名）与 `{ frame }`（帧号派生 `frameIndex × scale`）两种；裸数字、非 `u` 前缀、未知 token、空源码一律返回 `null` 并留日志（`__renderSdk:shader-token-missing`），不回落默认外观。证据：`UT-THREE-07/08`；真实渲染里 `__renderSdk:shader {"uniforms":["uPhase","uTint"]}`（CT-P1-03）。
+- **标准材质档的可选参数**：`material(token, { emissive, map })` 提供自发光与贴图槽（贴图只能来自 `loadTexture`，自发光只能是主题颜色 token）；主题可选登记 `material.clearcoat / transmission / ior`，登记后升级 `MeshPhysicalMaterial`，没登记就保持 `MeshStandardMaterial` 且参数集合不变（UT-THREE-10）。**两套主题目前都没有这三个 token，组件层也还没接贴图槽**（组件由另一条任务负责），所以这一档只有单元级证据。
+- **多趟后处理**：场景 → 亮度提取（半分辨率）→ 横向模糊 → 纵向模糊 → 合成（泛光 + 可选景深 + 暗角 + 颗粒 + 输出色彩空间 OETF），固定 5 趟，无噪声序列、无时间累积；`post('pipeline')` 暴露趟数，实例建立时写一行 `__renderSdk:post-pipeline`。景深档要求主题登记 `post.dof.aperture/focus/range` 三项（部分登记按缺 token 失败），**当前两套主题都没有这三项，默认档只有泛光 + 暗角 + 颗粒 + 色彩空间**；能力与判据路径由 `UT-THREE-06/09` 覆盖。
+- **三张静帧**：角色 = `shot.modeldoc`（吉祥物 + 卡丁车）、地形 = `shot.scene-dunes`、水面 = `shot.scene-gorge`，各渲 2 帧取首帧作静帧，断言非黑且三张互不相同（CT-P1-01/02，产物在 `out/gates/phaseP1/`）。
+- **跨主题材质用例**：同一着色组件在 `dark-grid` / `light-editorial` 下画面随主题变化、G29 干净（CT-P1-03）。
+- **E2E-3D-01 进默认套件**：`npm test` 显式包含 `tests/e2e/asset3d.test.ts`。
+
+**P1 未验证**：多趟后处理（5 趟）在软件光栅下的单帧成本没有独立标定；景深档没有主题启用，只有单元级证据、没有真实渲染证据（§15）。
+
+**B 车道（Blender 管线）实施现状（2026-12-09）**：锁定清单、无头导出、批量构建、双层自检与契约测试一起落地（目录见 §7.3）。版本锁 `4.5.17`（4.5 LTS 线最新补丁，版本三元组逐字比对），下载地址与 sha256 取自 download.blender.org 官方 `.sha256`。缺 Blender 的行为按 §7.5 分开：`build-assets` 与 `verify-pipeline --full` 非零退出并打印期望版本与已查位置（CT-BLENDER-02/03），渲染路径把 `BLENDER_BIN` 指到不存在的路径仍照常出片（CT-BLENDER-06）。产物登记走 `manifest.assets[].sha256/bytes`，G5 只重算哈希与字节数（CT-BLENDER-04：篡改一字节即阻断）；默认流水线只跑可移植自检 `npm run blender:verify`（已挂在 `npm run verify` 末尾），完整自检是显式入口 `npm run blender:verify:full`。**本机未安装 Blender**，所以「真 Blender 导出一个 .glb 并算出哈希」与「最小场景产物入库」两段未验证（§15）；`blender.sources.json` 保持空清单——现有 `.glb` 是程序化脚本产的，写成 Blender 产物就是伪造 provenance。
+
 **P3 实施现状（2026-12-09）**：场景描述已落在 `packages/engine/scene3d/src/scene-doc.ts`（校验 + 构造；宿主经 `ctx.scene3d.buildScene` 注入，组件不 import 能力包），两个样片为 `components/shots/scene-gorge`、`components/shots/scene-dunes`（各 216 帧 / 9 秒，场景与模型描述都是清单里的 `kind: scene` / `model-doc` 资产）。验收证据：地形网格顶点逐项等于物理侧读的同一份 `heights` 数组（`UT-SCENE-02`）、水面相位等于「帧号 × 每帧推进量」（`UT-SCENE-03`）、两个样片单独 seek 第 120 帧与顺序渲染的第 121 张 PNG 逐位一致（sha256 相同，见 [development](development.md) §5.7.1 E26）。
 
 本阶段按「先做哪些」收窄了实现面，四条取舍记在此处（判据未放宽）：
@@ -1061,6 +1081,7 @@ pixi 滤镜只作用于 pixi 自己的画布。DOM 文字不在它的舞台里�
 | 真实模型在本仓出画面 | 没有用真实 .glb 渲过 | 一个带贴图与动画的模型能加载、首帧不空、可 seek |
 | 物理确定性 | 没有在本机无头环境做快照哈希对比 | 同输入两次烘焙摘要一致；换输入摘要变化 |
 | Blender 管线字节稳定性 | 没有实测同版本两次导出是否逐字节相同 | 若稳定则写进说明；不稳定则明确「按提交产物复现」，不写成判据 |
+| Blender 真实导出与产物哈希 | 本机未安装 Blender（`command -v blender` 无输出，也无 `/opt/blender*`）：脚本形状、缺 Blender 的拒绝路径、哈希登记与 G5 接入有契约测试（`CT-BLENDER-01..06`），但「真 Blender 导出一个 .glb 并算出哈希」没有观测；`blender.sources.json` 因此保持空清单，不伪造 provenance | 在装有锁定版本 4.5.17 的机器或 CI 上：`npm run blender:verify:full`（版本/算子/最小场景/异常非零退出）→ 在 `blender.sources.json` 加一条 job → `npm run blender:build` 产物入库 → `npm run blender:verify` 与 `npm test`（G5 重算哈希）全绿 |
 | 布尔运算回退 | 没有实测非流形输入的失败模式 | 非流形输入被标记降级且不中断出片 |
 | 第二个 WebGL 上下文成本 | 没有实测栅格层与三维层同页的成本 | 单帧耗时在预算内，或给出分层替代方案 |
 | 多趟后处理成本 | 没有实测软件光栅下的景深与泛光 | 单帧耗时在预算内；超预算给出降级档 |
