@@ -2,8 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { g27 } from '../../../packages/gates/src/publish/g27-deps.ts'
-import { DEFAULT_THRESHOLDS } from '../../../packages/schema/src/index.ts'
+import { g27 } from '../../../src/engine/gates/src/publish/g27-deps.ts'
+import { DEFAULT_THRESHOLDS } from '../../../src/engine/schema/src/index.ts'
 
 const plan = (over: any = {}) => ({
   planVersion: '0.2.0',
@@ -61,7 +61,7 @@ test('GN-G27-00 没有 diff 基准（main 不可用）→ needs-evidence（不�
 })
 
 test('GR-G27-01 lockfile 没动 → 免检 pass', () => {
-  const vs = run(withBaseline(['components/shots/x/src/index.ts']))
+  const vs = run(withBaseline(['src/components/shots/x/src/index.ts']))
   assert.ok(has(vs, 'G27/PUB-NO-DIFF', 'pass'), JSON.stringify(vs))
   assert.ok(vs[0]!.current!.includes('main'), JSON.stringify(vs[0]))
 })
@@ -112,13 +112,15 @@ test('GT-G27-06 报告自称 pass 但某一项 fail → REPORT-INCONSISTENT bloc
 })
 
 test('GT-G27-07 模板不是可交付报告：占位符被 schema 拒绝', () => {
-  const template = JSON.parse(readFileSync(join(process.cwd(), 'registry/regression-report.template.json'), 'utf8'))
+  const template = JSON.parse(
+    readFileSync(join(process.cwd(), 'src/components/registry/regression-report.template.json'), 'utf8')
+  )
   const vs = run(withBaseline(['package-lock.json'], template))
   assert.ok(has(vs, 'G27/PUB-REPORT-MALFORMED', 'block'), JSON.stringify(vs))
 })
 
 test('GR-G27-03 仓库里的真实回归报告过 schema（不是只在测试里构造得出来）', () => {
-  const real = JSON.parse(readFileSync(join(process.cwd(), 'registry/regression-report.json'), 'utf8'))
+  const real = JSON.parse(readFileSync(join(process.cwd(), 'src/components/registry/regression-report.json'), 'utf8'))
   const vs = run(withBaseline(['package-lock.json'], real))
   assert.ok(has(vs, 'G27/PUB-OK', 'pass'), JSON.stringify(vs))
 })

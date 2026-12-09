@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { g17, parseRational } from '@render-sdk/gates/post/g17-int'
-import { DEFAULT_THRESHOLDS } from '@render-sdk/schema'
+import { g17, parseRational } from '@framegantry/gates/post/g17-int'
+import { DEFAULT_THRESHOLDS } from '@framegantry/schema'
 
 const spec = {
   codec: 'h264',

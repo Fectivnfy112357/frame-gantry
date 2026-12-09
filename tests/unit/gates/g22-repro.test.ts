@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { g22 } from '@render-sdk/gates/post/g22-repro'
-import { DEFAULT_THRESHOLDS, compareFingerprints } from '@render-sdk/schema'
+import { g22 } from '@framegantry/gates/post/g22-repro'
+import { DEFAULT_THRESHOLDS, compareFingerprints } from '@framegantry/schema'
 
 const fp = (over: any = {}) => ({
   projectDigest: 'p',

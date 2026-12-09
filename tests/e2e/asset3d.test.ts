@@ -32,10 +32,10 @@ test('E2E-3D-01 真实 glb + 贴图 + HDR：渲出 48 帧且资产链路四道�
     process.execPath,
     [
       '--experimental-strip-types',
-      'packages/cli/src/index.ts',
+      'src/sdk/cli/src/index.ts',
       'full',
       '--project',
-      'fixtures/projects/asset-3d.json',
+      'tests/fixtures/projects/asset-3d.json',
       '--out',
       outDir,
       '--json'

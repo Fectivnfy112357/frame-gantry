@@ -18,14 +18,16 @@
     ],
     "baseUrl": ".",
     "paths": {
-      "@render-sdk/*": [
-        "packages/*/src/index.ts"
+      "@framegantry/*": [
+        "src/engine/*/src/index.ts",
+        "src/sdk/*/src/index.ts"
       ]
     }
   },
   "include": [
-    "packages/*/src/**/*.ts",
+    "src/engine/*/src/**/*.ts",
+    "src/sdk/*/src/**/*.ts",
     "tests/**/*.ts",
-    "tools/**/*.mjs"
+    "src/tooling/scripts/**/*.mjs"
   ]
 }

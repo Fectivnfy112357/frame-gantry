@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { installThreeRuntime, threeConfigFor } from '@render-sdk/compiler'
+import { installThreeRuntime, threeConfigFor } from '@framegantry/compiler'
 
 /**
  * 3D 通道的接缝是「组件拿到的受控入口 + 每帧一次 render」。

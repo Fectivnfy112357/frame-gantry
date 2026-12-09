@@ -3,8 +3,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { DEFAULT_THRESHOLDS } from '@render-sdk/schema'
-import { effectiveOrDefault, colorDecision } from '@render-sdk/gates/thresholds-policy'
+import { DEFAULT_THRESHOLDS } from '@framegantry/schema'
+import { effectiveOrDefault, colorDecision } from '@framegantry/gates/thresholds-policy'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 
@@ -21,7 +21,7 @@ function tsFiles(dir: string): string[] {
 test('UT-SCHEMA-12 §2.6 的阈值不得以字面量散落在 gates/validator', () => {
   const literals = ['45000', '15000', '0.15', '0.02', '4800', '0.9', '2160']
   const offenders: string[] = []
-  for (const dir of ['packages/gates/src', 'packages/validator/src']) {
+  for (const dir of ['src/engine/gates/src', 'src/engine/validator/src']) {
     for (const f of tsFiles(join(root, dir))) {
       if (f.endsWith('thresholds-policy.ts')) continue
       const text = readFileSync(f, 'utf8')

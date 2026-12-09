@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { runGates } from '@render-sdk/gates'
-import { registerGate } from '@render-sdk/gates/registry'
-import { DEFAULT_THRESHOLDS } from '@render-sdk/schema'
-import type { GateContext } from '@render-sdk/gates'
+import { runGates } from '@framegantry/gates'
+import { registerGate } from '@framegantry/gates/registry'
+import { DEFAULT_THRESHOLDS } from '@framegantry/schema'
+import type { GateContext } from '@framegantry/gates'
 
 // UT-GATE-03：pass 且 inputTrust 含 S 而无 B 类复核 → 必须降为 needs-evidence
 let registered = false

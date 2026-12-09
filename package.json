@@ -1,5 +1,5 @@
 {
-  "name": "render-sdk",
+  "name": "framegantry",
   "version": "0.1.1",
   "private": true,
   "type": "module",
@@ -8,7 +8,8 @@
   },
   "packageManager": "npm@12.2.2",
   "workspaces": [
-    "packages/*"
+    "src/engine/*",
+    "src/sdk/*"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
@@ -21,16 +22,16 @@
     "test": "NODE_COMPILE_CACHE=./out/.node-cache node --test --experimental-strip-types \"tests/unit/**/*.test.ts\" \"tests/contract/**/*.test.ts\"",
     "test:gates": "NODE_COMPILE_CACHE=./out/.node-cache node --test --experimental-strip-types \"tests/gates/**/*.test.ts\"",
     "test:e2e": "NODE_COMPILE_CACHE=./out/.node-cache node --test --experimental-strip-types \"tests/e2e/**/*.test.ts\"",
-    "depcruise": "depcruise --config .dependency-cruiser.cjs packages components",
-    "gen:schema": "node tools/gen-schema.mjs",
-    "registry:index": "node --experimental-strip-types tools/registry-index.mjs",
-    "spec:sync": "node --experimental-strip-types tools/spec-sync.mjs",
-    "md:lint": "node tools/md-table-lint.mjs",
-    "docs:check": "node tools/docs-check.mjs",
+    "depcruise": "depcruise --config .dependency-cruiser.cjs src/engine src/sdk src/components",
+    "gen:schema": "node src/tooling/scripts/gen-schema.mjs",
+    "registry:index": "node --experimental-strip-types src/tooling/scripts/registry-index.mjs",
+    "spec:sync": "node --experimental-strip-types src/tooling/scripts/spec-sync.mjs",
+    "md:lint": "node src/tooling/scripts/md-table-lint.mjs",
+    "docs:check": "node src/tooling/scripts/docs-check.mjs",
     "test:contract": "NODE_COMPILE_CACHE=./out/.node-cache node --test --experimental-strip-types \"tests/contract/**/*.test.ts\"",
-    "test:silent": "NODE_COMPILE_CACHE=./out/.node-cache node tools/gate-selftest.mjs --all",
-    "ci:full": "node tools/ci-full.mjs",
-    "docs:cases": "node tools/docs-case-audit.mjs"
+    "test:silent": "NODE_COMPILE_CACHE=./out/.node-cache node src/tooling/scripts/gate-selftest.mjs --all",
+    "ci:full": "node src/tooling/scripts/ci-full.mjs",
+    "docs:cases": "node src/tooling/scripts/docs-case-audit.mjs"
   },
   "dependencies": {
     "ajv": "^8.17.1",

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import * as THREE_CORE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { ADDITION, Brush, Evaluator, INTERSECTION, SUBTRACTION } from 'three-bvh-csg'
-import { createModelDoc, ModelDocError } from '../../../packages/scene3d/src/index.ts'
+import { createModelDoc, ModelDocError } from '../../../src/engine/scene3d/src/index.ts'
 
 const THREE = { ...THREE_CORE, RoundedBoxGeometry }
 const csg = { Brush, Evaluator, ops: { union: ADDITION, subtract: SUBTRACTION, intersect: INTERSECTION } }

@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
-import { g20 } from '@render-sdk/gates/post/g20-color'
-import { DEFAULT_THRESHOLDS } from '@render-sdk/schema'
+import { g20 } from '@framegantry/gates/post/g20-color'
+import { DEFAULT_THRESHOLDS } from '@framegantry/schema'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 

@@ -6,10 +6,10 @@ import {
   checkFieldConsumers,
   checkConsumerTableIntegrity,
   MANIFEST_CONSUMERS
-} from '../../../packages/registry/src/consumers.ts'
+} from '../../../src/engine/registry/src/consumers.ts'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
-const open = JSON.parse(readFileSync(root + 'components/shots/open/manifest.json', 'utf8'))
+const open = JSON.parse(readFileSync(root + 'src/components/shots/open/manifest.json', 'utf8'))
 
 test('GR-G25-01：真实组件的每个字段都有消费方', () => {
   assert.deepEqual(checkFieldConsumers(open), [])
@@ -146,7 +146,7 @@ test('GT-G25-CONSUMER-TARGET-g 登记了却没有任何消费方引用 → 判�
 })
 
 test('UT-G25-CONSUMER-GAPS 登记表本身：条数、键唯一、理由可读、kind 合法', async () => {
-  const { UNRESOLVED_GATE_CRITERIA } = await import('../../../packages/registry/src/consumers.ts')
+  const { UNRESOLVED_GATE_CRITERIA } = await import('../../../src/engine/registry/src/consumers.ts')
   const keys = UNRESOLVED_GATE_CRITERIA.map((g) => g.gate + '/' + g.criterion)
   assert.equal(new Set(keys).size, keys.length, 'duplicate registration')
   assert.ok(UNRESOLVED_GATE_CRITERIA.length > 0)

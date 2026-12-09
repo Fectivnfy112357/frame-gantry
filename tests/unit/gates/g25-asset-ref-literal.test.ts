@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { g25 } from '@render-sdk/gates/publish/g25-publish'
-import { DEFAULT_THRESHOLDS } from '@render-sdk/schema'
+import { g25 } from '@framegantry/gates/publish/g25-publish'
+import { DEFAULT_THRESHOLDS } from '@framegantry/schema'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 
@@ -38,7 +38,7 @@ const plan = {
 function runWithSource(name: string, source: string) {
   const dir = join(root, 'out/gates/g25-asset-ref', name)
   rmSync(dir, { recursive: true, force: true })
-  const comp = join(dir, 'components/shots/x')
+  const comp = join(dir, 'src/components/shots/x')
   mkdirSync(join(comp, 'src'), { recursive: true })
   writeFileSync(join(comp, 'manifest.json'), JSON.stringify(manifestOf, null, 2))
   writeFileSync(join(comp, 'src/index.ts'), source)

@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { openFrameSource, scanSequence } from '@render-sdk/validator'
+import { openFrameSource, scanSequence } from '@framegantry/validator'
 
 // 有界渲染池（4 槽位）：契约矩阵：只断言像素与裁决，不依赖渲染时序。
 import { pooledSpawnSync } from '../helpers/render-lock.ts'
@@ -32,7 +32,7 @@ const runs: Run[] = []
 
 /** s1 = 仓库里的 4 帧工程；s2 = 派生工程（seed 11 / 6 帧 / 另一组槽位），同一组件两种题材。 */
 function projectFor(s: (typeof SUBJECTS)[number], theme: string, subject: string) {
-  const base = JSON.parse(readFileSync(join(root, 'fixtures/projects', s.project + '.json'), 'utf8'))
+  const base = JSON.parse(readFileSync(join(root, 'tests/fixtures/projects', s.project + '.json'), 'utf8'))
   base.theme = { base: theme }
   if (subject === 's2') {
     base.id = base.id + '-s2'
@@ -59,7 +59,7 @@ for (const theme of THEMES) {
           process.execPath,
           [
             '--experimental-strip-types',
-            'packages/cli/src/index.ts',
+            'src/sdk/cli/src/index.ts',
             'full',
             '--project',
             projectFile,
@@ -130,7 +130,7 @@ test('CT-THEME-01 同一素材在两套主题下出帧像素不同（换主题�
   }
 })
 
-test('CT-MANIFEST-02 写出跨主题契约报告（7 组件 × 2 主题 × 2 题材）并落到 registry/contract-tests.json', () => {
+test('CT-MANIFEST-02 写出跨主题契约报告（7 组件 × 2 主题 × 2 题材）并落到 src/components/registry/contract-tests.json', () => {
   assert.equal(runs.length, 28, 'expect 7 components x 2 themes x 2 subjects')
   const byComponent = new Map<string, Run[]>()
   for (const r of runs) {
@@ -151,7 +151,7 @@ test('CT-MANIFEST-02 写出跨主题契约报告（7 组件 × 2 主题 × 2 题
   writeFileSync(join(root, 'out/gates/phaseC/contract-tests.json'), JSON.stringify(report, null, 2) + '\n')
   // 产品约定路径：G25④ 在没传 --contract-tests 时读它。
   // 合并而不是覆盖：Phase D 的组件契约报告也写这个文件，node --test 并行时覆盖会丢组件。
-  const path = join(root, 'registry/contract-tests.json')
+  const path = join(root, 'src/components/registry/contract-tests.json')
   const existing = existsSync(path) ? (JSON.parse(readFileSync(path, 'utf8')) as Array<{ componentId: string }>) : []
   const mine = new Set(report.map((r) => r.componentId))
   const merged = [...existing.filter((e) => !mine.has(e.componentId)), ...report].sort((a, b) =>

@@ -3,14 +3,14 @@ import assert from 'node:assert/strict'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { lintSource } from '@render-sdk/compiler'
-import { g29 } from '@render-sdk/gates/publish/g29-theme-audit'
+import { lintSource } from '@framegantry/compiler'
+import { g29 } from '@framegantry/gates/publish/g29-theme-audit'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
-const fx = (p: string) => JSON.parse(readFileSync(join(root, 'fixtures/gates/g29', p), 'utf8')) as { src: string }
+const fx = (p: string) => JSON.parse(readFileSync(join(root, 'tests/fixtures/gates/g29', p), 'utf8')) as { src: string }
 const find = (src: string) =>
   lintSource(
-    { file: 'components/shots/x/src/index.ts', source: src, consumes: ['color.surface', 'color.accent'] },
+    { file: 'src/components/shots/x/src/index.ts', source: src, consumes: ['color.surface', 'color.accent'] },
     { 'color.surface': '#111111', 'color.accent': '#38bdf8' }
   )
 
@@ -52,7 +52,7 @@ test('GR-G29-3D-04 受控入口 opts.material(token) → 不误伤', () => {
 function g29Run(name: string, source: string) {
   const dir = join(root, 'out/gates/g29-3d', name)
   rmSync(dir, { recursive: true, force: true })
-  const comp = join(dir, 'components/shots/x')
+  const comp = join(dir, 'src/components/shots/x')
   mkdirSync(join(comp, 'src'), { recursive: true })
   writeFileSync(
     join(comp, 'manifest.json'),
@@ -97,7 +97,7 @@ test('GT-G29-3D-05 门禁层面把裸色构造记成 G29/PUB-THEME-LITERAL', () 
     vs.some((v) => v.ruleId === 'G29/PUB-THEME-LITERAL' && v.status === 'block'),
     JSON.stringify(vs)
   )
-  assert.ok(vs.some((v) => String(v.objectId).includes('components/shots/x/src/index.ts')))
+  assert.ok(vs.some((v) => String(v.objectId).includes('src/components/shots/x/src/index.ts')))
 })
 
 test('GR-G29-3D-06 受控材质 + 着色器数值的全库 → pass（不误伤）', () => {

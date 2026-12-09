@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { g11bRender } from '@render-sdk/gates/mid/g11b-render'
-import { DEFAULT_THRESHOLDS } from '@render-sdk/schema'
+import { g11bRender } from '@framegantry/gates/mid/g11b-render'
+import { DEFAULT_THRESHOLDS } from '@framegantry/schema'
 
 const ctx = (env: Record<string, unknown>) =>
   ({

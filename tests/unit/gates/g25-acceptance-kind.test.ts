@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { g25 } from '@render-sdk/gates/publish/g25-publish'
-import { DEFAULT_THRESHOLDS } from '@render-sdk/schema'
+import { g25 } from '@framegantry/gates/publish/g25-publish'
+import { DEFAULT_THRESHOLDS } from '@framegantry/schema'
 
 const region = (id: string, expect: Record<string, unknown>, over: Record<string, unknown> = {}) => ({
   id,

@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { g04 } from '@render-sdk/gates/pre/g04-comp'
-import { DEFAULT_THRESHOLDS } from '@render-sdk/schema'
-import type { RenderPlan } from '@render-sdk/schema'
+import { g04 } from '@framegantry/gates/pre/g04-comp'
+import { DEFAULT_THRESHOLDS } from '@framegantry/schema'
+import type { RenderPlan } from '@framegantry/schema'
 
 const asset = (kind: string) => ({
   path: 'assets/x.glb',

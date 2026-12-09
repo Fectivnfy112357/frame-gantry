@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { g31 } from '@render-sdk/gates/publish/g31-deliver'
-import { DEFAULT_THRESHOLDS } from '@render-sdk/schema'
+import { g31 } from '@framegantry/gates/publish/g31-deliver'
+import { DEFAULT_THRESHOLDS } from '@framegantry/schema'
 
 const plan = (over: Record<string, unknown> = {}) => ({
   planVersion: '0.2.0',

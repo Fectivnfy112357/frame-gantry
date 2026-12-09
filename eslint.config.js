@@ -14,9 +14,9 @@ export default defineConfig([
       'out/**',
       '.worktrees/**',
       // 门禁夹具里有故意写坏的源码（fx-lint-error 等），lint/fix 会直接毁掉门禁输入
-      'fixtures/**',
+      'tests/fixtures/**',
       // 生成物，由 npm run registry:index 产出
-      'registry/**'
+      'src/components/registry/**'
     ]
   },
   {

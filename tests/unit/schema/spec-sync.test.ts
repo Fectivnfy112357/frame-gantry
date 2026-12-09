@@ -3,9 +3,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 
-test('UT-SCHEMA-10 文档字段表与实现 schema 双向一致（tools/spec-sync.mjs）', () => {
+test('UT-SCHEMA-10 文档字段表与实现 schema 双向一致（src/tooling/scripts/spec-sync.mjs）', () => {
   const root = fileURLToPath(new URL('../../../', import.meta.url))
-  const res = spawnSync(process.execPath, ['--experimental-strip-types', 'tools/spec-sync.mjs'], {
+  const res = spawnSync(process.execPath, ['--experimental-strip-types', 'src/tooling/scripts/spec-sync.mjs'], {
     cwd: root,
     encoding: 'utf8'
   })

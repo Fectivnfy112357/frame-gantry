@@ -1,0 +1,45 @@
+{
+  "_readme": [
+    "G27 依赖回归报告的模板：复制到 src/components/registry/regression-report.json 后把每个占位符换成真实结果。",
+    "四项（sequentialRerender / seek / spec / validator）都必须有 status，且必须是 pass 或 fail。",
+    "status=pass 时四项必须都是 pass（自称 pass 而某项 fail 会被 G27/PUB-REPORT-INCONSISTENT 拦）。",
+    "新增依赖必须写 name/version/license（许可字符串只记录，不作可接受性裁决）。",
+    "hostChains 记录本次跑过的链路（3d / pixi / dom），项目含对应模态时缺链路会被阻断。",
+    "模板本身故意保留占位符：占位符不是合法取值，直接当报告提交会被 G27/PUB-REPORT-MALFORMED 拒绝。"
+  ],
+  "status": "<pass|fail>",
+  "sequentialRerender": {
+    "status": "<pass|fail>"
+  },
+  "seek": {
+    "status": "<pass|fail>"
+  },
+  "spec": {
+    "status": "<pass|fail>"
+  },
+  "validator": {
+    "status": "<pass|fail>"
+  },
+  "newDependencies": [
+    {
+      "name": "<package>",
+      "version": "<version>",
+      "license": "<SPDX id or custom license string>"
+    }
+  ],
+  "hostChains": [
+    "<3d|pixi|dom>"
+  ],
+  "notes": "<what was re-run, on which machine, with which commands>",
+  "evidence": {
+    "recordedBy": "<name>",
+    "recordedAt": "<yyyy-mm-dd>",
+    "subject": "<project/composition, resolution, fps, frames>",
+    "commands": [
+      "<exact command>"
+    ],
+    "logs": [
+      "<path to the log this report points at>"
+    ]
+  }
+}

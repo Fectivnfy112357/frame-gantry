@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process'
 const root = fileURLToPath(new URL('../../', import.meta.url))
 
 function runCli(args: string[]) {
-  const res = spawnSync(process.execPath, ['--experimental-strip-types', 'packages/cli/src/index.ts', ...args], {
+  const res = spawnSync(process.execPath, ['--experimental-strip-types', 'src/sdk/cli/src/index.ts', ...args], {
     cwd: root,
     encoding: 'utf8',
     timeout: 120000,
@@ -31,7 +31,7 @@ test('UT-CLI-06 --candidate-version 被接受（不再 E_CANDIDATE_VERSION_PHASE
   const r = runCli([
     'declare',
     '--project',
-    'fixtures/projects/three-24.json',
+    'tests/fixtures/projects/three-24.json',
     '--out',
     'out/cli/candidate',
     '--candidate-version',

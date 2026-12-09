@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { parseThemeViolations } from '../../../packages/runtime/src/index.ts'
-import { g3b } from '../../../packages/gates/src/mid/g03b-guard.ts'
-import { DEFAULT_THRESHOLDS } from '../../../packages/schema/src/index.ts'
+import { parseThemeViolations } from '../../../src/engine/runtime/src/index.ts'
+import { g3b } from '../../../src/engine/gates/src/mid/g03b-guard.ts'
+import { DEFAULT_THRESHOLDS } from '../../../src/engine/schema/src/index.ts'
 
 const MARK = '__renderSdk:theme-guard-channel'
 const VIOLATION = '__renderSdk:theme-violation {"instance":"/main","token":"color.accent"}'

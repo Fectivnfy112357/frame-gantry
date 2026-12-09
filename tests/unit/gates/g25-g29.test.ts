@@ -3,10 +3,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { g25 } from '@render-sdk/gates/publish/g25-publish'
-import { g29 } from '@render-sdk/gates/publish/g29-theme-audit'
-import { buildRegistryIndex } from '@render-sdk/registry'
-import { DEFAULT_THRESHOLDS } from '@render-sdk/schema'
+import { g25 } from '@framegantry/gates/publish/g25-publish'
+import { g29 } from '@framegantry/gates/publish/g29-theme-audit'
+import { buildRegistryIndex } from '@framegantry/registry'
+import { DEFAULT_THRESHOLDS } from '@framegantry/schema'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 
@@ -107,7 +107,7 @@ function mkCase(name: string, opts: any = {}) {
   const dir = join(root, 'out/gates/c-unit', name)
   rmSync(dir, { recursive: true, force: true })
   const dirName = opts.dirName ?? 'x'
-  const comp = join(dir, 'components/shots', dirName)
+  const comp = join(dir, 'src/components/shots', dirName)
   mkdirSync(join(comp, 'src'), { recursive: true })
   const m = opts.manifest ?? manifestOf()
   writeFileSync(join(comp, 'manifest.json'), JSON.stringify(m, null, 2))
@@ -116,13 +116,13 @@ function mkCase(name: string, opts: any = {}) {
     const idx = buildRegistryIndex(dir, '2026-12-08T00:00:00.000Z')
     if (opts.indexMode === 'bad') idx.entries[0]!.manifestDigest = 'f'.repeat(64)
     if (opts.indexMode === 'stale') idx.entries = []
-    mkdirSync(join(dir, 'registry'), { recursive: true })
-    writeFileSync(join(dir, 'registry/index.json'), JSON.stringify(idx, null, 2))
+    mkdirSync(join(dir, 'src/components/registry'), { recursive: true })
+    writeFileSync(join(dir, 'src/components/registry/index.json'), JSON.stringify(idx, null, 2))
   }
   return { dir, comp, manifest: m }
 }
 
-const publishAll = (ref = 'main', diffFiles = ['components/shots/x/src/index.ts']) => ({
+const publishAll = (ref = 'main', diffFiles = ['src/components/shots/x/src/index.ts']) => ({
   baseline: { available: true, ref, diffFiles },
   contractTests: [
     {
@@ -136,7 +136,7 @@ const publishAll = (ref = 'main', diffFiles = ['components/shots/x/src/index.ts'
       ]
     }
   ],
-  bundleInputs: { 'shot.x@1.0.0': ['components/shots/x/src/index.ts'] }
+  bundleInputs: { 'shot.x@1.0.0': ['src/components/shots/x/src/index.ts'] }
 })
 
 const ctxOf = (c: any, over: any = {}) =>
@@ -205,7 +205,7 @@ test('GT-G25-04b contract test 有失败 → PUB-CONTRACT-FAILED', () => {
 
 test('GT-G25-05 改了框架源码 → PUB-FRAMEWORK-TOUCHED', () => {
   const c = mkCase('touched', { indexMode: 'good' })
-  const pub = publishAll('main', ['components/shots/x/src/index.ts', 'packages/gates/src/post/g20-color.ts'])
+  const pub = publishAll('main', ['src/components/shots/x/src/index.ts', 'src/engine/gates/src/post/g20-color.ts'])
   assert.ok(has(run25(c, { publish: pub }), 'G25/PUB-FRAMEWORK-TOUCHED', 'block'))
 })
 
@@ -216,7 +216,7 @@ test('GT-G25-06 目录名与 id 不符 → PUB-DIR-NAME', () => {
 test('GT-G25-07 组件包内联宿主类依赖 → PUB-HOST-INLINE', () => {
   const c = mkCase('inline', { indexMode: 'good' })
   const pub = publishAll()
-  pub.bundleInputs['shot.x@1.0.0'] = ['components/shots/x/src/index.ts', 'node_modules/three/build/three.module.js']
+  pub.bundleInputs['shot.x@1.0.0'] = ['src/components/shots/x/src/index.ts', 'node_modules/three/build/three.module.js']
   assert.ok(has(run25(c, { publish: pub }), 'G25/PUB-HOST-INLINE', 'block'))
 })
 
@@ -283,7 +283,7 @@ const run29 = (over: any = {}) =>
 test('GR-G29-03 lintWaivers 通道：三要素齐全且未过期的登记例外 → 字面量不阻断（P2-3 接线）', () => {
   const dir = join(root, 'out/gates/c-unit/lib-waived')
   rmSync(dir, { recursive: true, force: true })
-  const comp = join(dir, 'components/shots/x')
+  const comp = join(dir, 'src/components/shots/x')
   mkdirSync(join(comp, 'src'), { recursive: true })
   writeFileSync(join(comp, 'manifest.json'), JSON.stringify(manifestOf()))
   writeFileSync(join(comp, 'src/index.ts'), "export default { mount(el) { el.style.background = '#ff0000' } }")
@@ -291,7 +291,7 @@ test('GR-G29-03 lintWaivers 通道：三要素齐全且未过期的登记例外 
   assert.ok(has(bare, 'G29/PUB-THEME-LITERAL', 'block'), JSON.stringify(bare))
   const waiver = {
     ruleId: 'LINT-THEME-001',
-    file: 'components/shots/x/src/index.ts',
+    file: 'src/components/shots/x/src/index.ts',
     line: 1,
     subject: 'alice',
     approver: 'bob',
@@ -305,13 +305,13 @@ test('GR-G29-03 lintWaivers 通道：三要素齐全且未过期的登记例外 
 test('GT-G29-04 lintWaivers 过期 → 仍然阻断（登记不是永久豁免）', () => {
   const dir = join(root, 'out/gates/c-unit/lib-waived-expired')
   rmSync(dir, { recursive: true, force: true })
-  const comp = join(dir, 'components/shots/x')
+  const comp = join(dir, 'src/components/shots/x')
   mkdirSync(join(comp, 'src'), { recursive: true })
   writeFileSync(join(comp, 'manifest.json'), JSON.stringify(manifestOf()))
   writeFileSync(join(comp, 'src/index.ts'), "export default { mount(el) { el.style.background = '#ff0000' } }")
   const waiver = {
     ruleId: 'LINT-THEME-001',
-    file: 'components/shots/x/src/index.ts',
+    file: 'src/components/shots/x/src/index.ts',
     line: 1,
     subject: 'alice',
     approver: 'bob',
@@ -329,10 +329,10 @@ test('GR-G29-RAW-UNMAPPED 映射不到的 ctx.raw 调用 → needs-evidence（�
 test('GT-G29-PATH 证据路径是仓库相对真实路径（含分组目录），且文件真的存在', () => {
   const dir = join(root, 'out/gates/c-unit/lib-realpath')
   rmSync(dir, { recursive: true, force: true })
-  const comp = join(dir, 'components/layouts/bad')
+  const comp = join(dir, 'src/components/layouts/bad')
   mkdirSync(join(comp, 'src'), { recursive: true })
   writeFileSync(join(comp, 'manifest.json'), JSON.stringify(manifestOf()))
-  const rel = 'components/layouts/bad/src/index.ts'
+  const rel = 'src/components/layouts/bad/src/index.ts'
   writeFileSync(join(dir, rel), "export default { mount(el) { el.style.background = '#ff0000' } }")
   const vs = run29({ root: dir })
   const hit = vs.find((v) => v.ruleId === 'G29/PUB-THEME-LITERAL' && v.status === 'block') as
@@ -345,10 +345,10 @@ test('GT-G29-PATH 证据路径是仓库相对真实路径（含分组目录）�
 test('GR-G29-WAIVER 用真实路径登记的三要素 waiver 能命中（--lint-waivers 通道可用）', () => {
   const dir = join(root, 'out/gates/c-unit/lib-realpath2')
   rmSync(dir, { recursive: true, force: true })
-  const comp = join(dir, 'components/layouts/bad')
+  const comp = join(dir, 'src/components/layouts/bad')
   mkdirSync(join(comp, 'src'), { recursive: true })
   writeFileSync(join(comp, 'manifest.json'), JSON.stringify(manifestOf()))
-  const rel = 'components/layouts/bad/src/index.ts'
+  const rel = 'src/components/layouts/bad/src/index.ts'
   writeFileSync(join(dir, rel), "export default { mount(el) { el.style.background = '#ff0000' } }")
   const waiver = {
     ruleId: 'LINT-THEME-001',
@@ -364,7 +364,7 @@ test('GR-G29-WAIVER 用真实路径登记的三要素 waiver 能命中（--lint-
 })
 
 test('UT-G29-PATHS 真实库：collectLibrarySources 的每条路径都存在（机械核对）', async () => {
-  const { collectLibrarySources } = await import('../../../packages/gates/src/publish/g29-theme-audit.ts')
+  const { collectLibrarySources } = await import('../../../src/engine/gates/src/publish/g29-theme-audit.ts')
   const sources = collectLibrarySources(root)
   assert.ok(sources.length >= 10, 'should scan the 10 library components')
   const missing = sources.filter((s) => !existsSync(join(root, s.file))).map((s) => s.file)
@@ -379,7 +379,7 @@ test('GR-G29-01 全库干净 → PUB-OK pass', () => {
 test('GT-G29-01 库内字面色值 → PUB-THEME-LITERAL block', () => {
   const dir = join(root, 'out/gates/c-unit/lib-literal')
   rmSync(dir, { recursive: true, force: true })
-  const comp = join(dir, 'components/shots/x')
+  const comp = join(dir, 'src/components/shots/x')
   mkdirSync(join(comp, 'src'), { recursive: true })
   writeFileSync(join(comp, 'manifest.json'), JSON.stringify(manifestOf()))
   writeFileSync(join(comp, 'src/index.ts'), "export default { mount(el) { el.style.background = '#ff0000' } }")
@@ -388,12 +388,12 @@ test('GT-G29-01 库内字面色值 → PUB-THEME-LITERAL block', () => {
 })
 
 test('GT-G29-02 ctx.raw 无 waiver → PUB-THEME-RAW-CALLS block', () => {
-  const raw = [{ instancePath: '/', file: 'components/shots/x/src/index.ts', line: 3, count: 2 }]
+  const raw = [{ instancePath: '/', file: 'src/components/shots/x/src/index.ts', line: 3, count: 2 }]
   assert.ok(has(run29({ rawCalls: raw }), 'G29/PUB-THEME-RAW-CALLS', 'block'))
 })
 
 test('GR-G29-02 三要素 waiver 命中调用点 → 不阻断', () => {
-  const raw = [{ instancePath: '/', file: 'components/shots/x/src/index.ts', line: 3, count: 2 }]
+  const raw = [{ instancePath: '/', file: 'src/components/shots/x/src/index.ts', line: 3, count: 2 }]
   const waivers = [
     {
       subject: 'alice',
@@ -401,7 +401,7 @@ test('GR-G29-02 三要素 waiver 命中调用点 → 不阻断', () => {
       expiresAtVersion: '0.9.0',
       gateId: 'G29' as const,
       ruleId: 'G29/PUB-THEME-RAW-CALLS',
-      target: 'components/shots/x/src/index.ts:3'
+      target: 'src/components/shots/x/src/index.ts:3'
     }
   ]
   const vs = run29({ rawCalls: raw, overrides: { forced: [], waivers, envDrift: false } })
@@ -409,7 +409,7 @@ test('GR-G29-02 三要素 waiver 命中调用点 → 不阻断', () => {
 })
 
 test('GT-G29-03 waiver 过期 → 仍然 block', () => {
-  const raw = [{ instancePath: '/', file: 'components/shots/x/src/index.ts', line: 3, count: 2 }]
+  const raw = [{ instancePath: '/', file: 'src/components/shots/x/src/index.ts', line: 3, count: 2 }]
   const waivers = [
     {
       subject: 'alice',
@@ -417,7 +417,7 @@ test('GT-G29-03 waiver 过期 → 仍然 block', () => {
       expiresAtVersion: '0.0.9',
       gateId: 'G29' as const,
       ruleId: 'G29/PUB-THEME-RAW-CALLS',
-      target: 'components/shots/x/src/index.ts:3'
+      target: 'src/components/shots/x/src/index.ts:3'
     }
   ]
   assert.ok(

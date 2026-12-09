@@ -4,10 +4,10 @@ import assert from 'node:assert/strict'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
-import { mux, probeMedia } from '@render-sdk/postprocess'
-import { g17 } from '@render-sdk/gates/post/g17-int'
+import { mux, probeMedia } from '@framegantry/postprocess'
+import { g17 } from '@framegantry/gates/post/g17-int'
 
-import { DEFAULT_THRESHOLDS } from '@render-sdk/schema'
+import { DEFAULT_THRESHOLDS } from '@framegantry/schema'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
 
@@ -34,7 +34,7 @@ test('GT-G17-03 真实媒体帧率不符 → G17/INT-FPS block', async () => {
   const framesDir = join(root, 'out/e2e/fps/frames')
   makeFrames(framesDir, 24)
   const outFile = join(root, 'out/e2e/fps/out-30fps.mp4')
-  const encodeSpec: import('@render-sdk/schema').EncodeSpec = {
+  const encodeSpec: import('@framegantry/schema').EncodeSpec = {
     codec: 'h264',
     pix_fmt: 'yuv420p',
     colorPrimaries: 'bt709',

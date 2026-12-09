@@ -12,7 +12,7 @@ const ID = 'phase-c-probe'
 function cli(args: string[]) {
   const outAt = args.indexOf('--out')
   if (outAt >= 0 && args[outAt + 1]) rmSync(join(root, args[outAt + 1] as string), { recursive: true, force: true })
-  const res = pooledSpawnSync(process.execPath, ['--experimental-strip-types', 'packages/cli/src/index.ts', ...args], {
+  const res = pooledSpawnSync(process.execPath, ['--experimental-strip-types', 'src/sdk/cli/src/index.ts', ...args], {
     cwd: root,
     encoding: 'utf8',
     timeout: 300000,
@@ -33,7 +33,7 @@ test('CT-BASELINE-01 --register-baseline 在 C1 自比对下写出 baseline/<id>
   const out = cli([
     'full',
     '--project',
-    'fixtures/projects/contract-a.json',
+    'tests/fixtures/projects/contract-a.json',
     '--out',
     'out/gates/baseline/reg',
     '--register-baseline',
@@ -55,7 +55,7 @@ test('CT-BASELINE-02 --baseline 读回指纹：不再产生 G22 裁决（复现�
   const out = cli([
     'full',
     '--project',
-    'fixtures/projects/contract-a.json',
+    'tests/fixtures/projects/contract-a.json',
     '--out',
     'out/gates/baseline/cmp',
     '--baseline',
@@ -72,7 +72,7 @@ test('CT-BASELINE-03 非 C1（关掉自比对）登记被拒：exit 11 且不写
   const out = cli([
     'full',
     '--project',
-    'fixtures/projects/contract-a.json',
+    'tests/fixtures/projects/contract-a.json',
     '--out',
     'out/gates/baseline/refuse',
     '--register-baseline',

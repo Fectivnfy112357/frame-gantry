@@ -10,14 +10,14 @@ import {
   diffContract,
   isAdditiveOnly,
   liveContract
-} from '@render-sdk/schema'
-import { contractSnapshotPath, readContractSnapshot } from '@render-sdk/schema/contracts-io'
-import { FINGERPRINT_FIELDS } from '@render-sdk/schema/fingerprint'
-import { findPlanMigrationPath, migratePlan, readPlanStrict } from '@render-sdk/schema'
-import { planSchema } from '@render-sdk/schema/plan'
+} from '@framegantry/schema'
+import { contractSnapshotPath, readContractSnapshot } from '@framegantry/schema/contracts-io'
+import { FINGERPRINT_FIELDS } from '@framegantry/schema/fingerprint'
+import { findPlanMigrationPath, migratePlan, readPlanStrict } from '@framegantry/schema'
+import { planSchema } from '@framegantry/schema/plan'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
-const legacy = readFileSync(join(root, 'fixtures/plans/plan-0.1.0-legacy.json'), 'utf8')
+const legacy = readFileSync(join(root, 'tests/fixtures/plans/plan-0.1.0-legacy.json'), 'utf8')
 
 // —— G30① 的机械内核：破坏性变更 = 删字段 / 枚举取值减少 / 类型变更 ——
 
@@ -123,7 +123,7 @@ test('GR-G30-01d 当前版本的 plan 原样通过（不产生迁移记录）', 
 })
 
 test('UT-EV-01 fingerprint 字段集合只增：快照的每个字段都还在实现里', () => {
-  const snap = JSON.parse(readFileSync(join(root, 'packages/schema/contracts/fingerprint.json'), 'utf8')) as {
+  const snap = JSON.parse(readFileSync(join(root, 'src/engine/schema/contracts/fingerprint.json'), 'utf8')) as {
     version: string
     fields: string[]
   }
@@ -134,5 +134,5 @@ test('UT-EV-01 fingerprint 字段集合只增：快照的每个字段都还在�
 })
 
 test('UT-EV-01b 契约快照路径按契约名派生（不靠人工传路径）', () => {
-  assert.equal(contractSnapshotPath('/repo', 'plan'), '/repo/packages/schema/contracts/plan.json')
+  assert.equal(contractSnapshotPath('/repo', 'plan'), '/repo/src/engine/schema/contracts/plan.json')
 })

@@ -1,10 +1,10 @@
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { g18 } from '@render-sdk/gates/post/g18-black'
-import { g20 } from '@render-sdk/gates/post/g20-color'
-import { g21 } from '@render-sdk/gates/post/g21-audio'
-import { DEFAULT_THRESHOLDS, manifestKey } from '@render-sdk/schema'
+import { g18 } from '@framegantry/gates/post/g18-black'
+import { g20 } from '@framegantry/gates/post/g20-color'
+import { g21 } from '@framegantry/gates/post/g21-audio'
+import { DEFAULT_THRESHOLDS, manifestKey } from '@framegantry/schema'
 
 const repoRoot = fileURLToPath(new URL('../../../', import.meta.url))
 
