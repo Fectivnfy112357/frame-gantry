@@ -1,0 +1,458 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  SceneDocError,
+  bakeGame,
+  estimateTable,
+  validateGameSpec,
+  validateSceneDoc
+} from '../../../packages/engine/scene3d/src/index.ts'
+import type { BakeEntityInput, GameSpec, GameValidateContext } from '../../../packages/engine/scene3d/src/index.ts'
+
+/**
+ * P6 三维游戏系统（设计 §6）：烘焙表、固定步长物理、街机载具层、AI、HUD。
+ * 这一组全部是纯函数，不需要浏览器：烘焙表是数值，不是 three 对象。
+ */
+
+const CTX: GameValidateContext = {
+  entityIds: new Set(['kart', 'pylon', 'arch']),
+  dynamicIds: new Set(['kart']),
+  durationFrames: 240
+}
+
+function vehicle(over: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    entity: 'kart',
+    mass: 240,
+    wheelbase: 2.4,
+    track: 1.6,
+    wheelRadius: 0.32,
+    rideHeight: 0.45,
+    engineForce: 4200,
+    brakeForce: 6000,
+    drag: 0,
+    maxSpeed: 40,
+    steerMax: 24,
+    grip: 1,
+    suspension: { stiffness: 60, damping: 12 },
+    nitro: { boost: 0.6, durationSec: 1.5, rechargeSec: 6 },
+    wheelNodes: ['wheel-fl', 'wheel-fr', 'wheel-rl', 'wheel-rr'],
+    start: { position: [0, 0.45, 0], heading: 0 },
+    ...over
+  }
+}
+
+function gameDoc(over: Record<string, unknown> = {}): Record<string, unknown> {
+  return { vehicle: vehicle(), inputs: [], ...over }
+}
+
+function specOf(raw: Record<string, unknown>): GameSpec {
+  return validateGameSpec(raw, CTX)
+}
+
+const ENTITIES: BakeEntityInput[] = [
+  {
+    id: 'kart',
+    position: [0, 0.45, 0],
+    rotation: [0, 0, 0],
+    motion: 'dynamic',
+    collider: { shape: 'box', size: [1.8, 0.8, 3] }
+  },
+  {
+    id: 'pylon',
+    position: [6, 0.5, 20],
+    rotation: [0, 0, 0],
+    motion: 'static',
+    collider: { shape: 'box', size: [0.4, 1, 0.4] }
+  },
+  {
+    id: 'arch',
+    position: [-8, 2, -4],
+    rotation: [0, 0, 0],
+    motion: 'static',
+    collider: { shape: 'sphere', radius: 1.2 }
+  }
+]
+
+function bake(spec: GameSpec, over: Partial<Parameters<typeof bakeGame>[0]> = {}) {
+  return bakeGame({ spec, entities: ENTITIES, fps: 24, durationFrames: 240, ...over })
+}
+
+test('UT-SCENE-10 游戏文档：未知字段、动作封闭、值域越界都在校验期拒绝', () => {
+  const cases: Array<{ raw: Record<string, unknown>; code: string; what: string }> = [
+    { raw: { ...gameDoc(), drift: 1 }, code: 'E_SCENE_UNKNOWN_FIELD', what: 'unknown field' },
+    {
+      raw: gameDoc({ inputs: [{ frame: 0, action: 'drift', value: 1 }] }),
+      code: 'E_GAME_ACTION',
+      what: 'closed action enum'
+    },
+    {
+      raw: gameDoc({ inputs: [{ frame: 0, action: 'throttle', value: 1.2 }] }),
+      code: 'E_SCENE_NUMBER',
+      what: 'throttle range'
+    },
+    {
+      raw: gameDoc({ inputs: [{ frame: 0, action: 'steer', value: -1.5 }] }),
+      code: 'E_SCENE_NUMBER',
+      what: 'steer range'
+    },
+    {
+      raw: gameDoc({ inputs: [{ frame: 240, action: 'throttle', value: 1 }] }),
+      code: 'E_SCENE_NUMBER',
+      what: 'frame range'
+    },
+    {
+      raw: gameDoc({ inputs: [{ frame: 1.5, action: 'throttle', value: 1 }] }),
+      code: 'E_SCENE_NUMBER',
+      what: 'integer frame'
+    },
+    {
+      raw: gameDoc({ inputs: [{ frame: 3, action: 'camera', value: 0.5 }] }),
+      code: 'E_GAME_ACTION',
+      what: 'camera is a switch'
+    }
+  ]
+  for (const c of cases) {
+    assert.throws(
+      () => specOf(c.raw),
+      (err: unknown) => (err as SceneDocError).code === c.code,
+      c.what + ' 应返回 ' + c.code
+    )
+  }
+})
+
+test('UT-SCENE-11 车辆必须是场景里的 dynamic 实体：静态实体与未知 id 都被拒绝', () => {
+  assert.throws(
+    () => specOf(gameDoc({ vehicle: vehicle({ entity: 'pylon' }) })),
+    (err: unknown) => (err as SceneDocError).code === 'E_GAME_VEHICLE_MOTION'
+  )
+  assert.throws(
+    () => specOf(gameDoc({ vehicle: vehicle({ entity: 'ghost' }) })),
+    (err: unknown) => (err as SceneDocError).code === 'E_GAME_REF_MISSING'
+  )
+})
+
+test('UT-SCENE-12 同帧同动作后写覆盖先写，覆盖逐条留痕（不静默）', () => {
+  const spec = specOf(
+    gameDoc({
+      inputs: [
+        { frame: 1, action: 'throttle', value: 0.25 },
+        { frame: 1, action: 'throttle', value: 0.75 }
+      ]
+    })
+  )
+  const table = bake(spec, { durationFrames: 3 })
+  assert.deepEqual(table.overrides, [{ frame: 1, action: 'throttle', from: 0.25, to: 0.75 }])
+  // 后写生效：第 1 帧用 0.75 而非 0.25（dt=1/24，速度 = F/m * 0.75 * dt）
+  // 帧语义：第 f 帧姿态 = 执行了第 0..f-1 帧控制的结果，所以第 1 帧的事件首次体现在第 2 帧
+  const expected = (4200 / 240) * 0.75 * (1 / 24)
+  assert.ok(Math.abs(table.speedAt(2) - expected) < 1e-6, 'got ' + table.speedAt(2) + ' want ' + expected)
+})
+
+test('UT-SCENE-13 同一输入两次烘焙摘要相同；实体书写顺序不影响摘要', () => {
+  const spec = specOf(
+    gameDoc({
+      ai: {
+        waypoints: [
+          [0, 0, 0],
+          [10, 0, 10],
+          [20, 0, 0]
+        ],
+        targetSpeed: 12,
+        lookahead: 6
+      }
+    })
+  )
+  const a = bake(spec)
+  const b = bake(spec)
+  assert.equal(a.digest, b.digest)
+  const shuffled = bake(spec, { entities: [ENTITIES[2]!, ENTITIES[0]!, ENTITIES[1]!] })
+  assert.equal(a.digest, shuffled.digest, '构造顺序按 id 排序后必须消掉')
+  assert.deepEqual(a.entityIds, ['arch', 'kart', 'pylon'])
+  assert.equal(a.mode, 'per-frame')
+  assert.equal(a.framesStored, 240)
+})
+
+test('UT-SCENE-14 乱序抽样与顺序抽样逐值相等：poseAt 是帧号的纯函数', () => {
+  const spec = specOf(
+    gameDoc({
+      ai: {
+        waypoints: [
+          [0, 0, 0],
+          [12, 0, 12],
+          [24, 0, 0]
+        ],
+        targetSpeed: 14,
+        lookahead: 7
+      }
+    })
+  )
+  const order = Array.from({ length: 240 }, (_, i) => i)
+  const sequential = order.map((f) => JSON.stringify(bake(spec).poseAt(f)))
+  const shuffled = [...order].sort((x, y) => ((x * 7919) % 233) - ((y * 7919) % 233))
+  const table = bake(spec)
+  for (const f of shuffled) {
+    assert.equal(JSON.stringify(table.poseAt(f)), sequential[f] as string, 'frame ' + f)
+    // 同一帧取两次也必须一致（没有内部状态）
+    assert.equal(JSON.stringify(table.poseAt(f)), JSON.stringify(table.poseAt(f)))
+  }
+})
+
+test('UT-SCENE-15 固定步长：dt = 1/fps，速度按帧积分，不读墙钟', () => {
+  const spec = specOf(gameDoc({ inputs: [{ frame: 0, action: 'throttle', value: 1 }] }))
+  const table = bake(spec)
+  // 每步 accel = (F/m)*1，连续 24 步后速度 = F/m（dt 被 24 步抵消）
+  assert.ok(Math.abs(table.speedAt(24) - 4200 / 240) < 1e-4, 'speed@24 = ' + table.speedAt(24))
+  // 同样的总时长换成 12 fps：每步位移变了，但速度积分点落在同一秒上仍等于 F/m
+  const slow = bake(spec, { fps: 12, durationFrames: 120 })
+  assert.ok(Math.abs(slow.speedAt(12) - 4200 / 240) < 1e-4, 'speed@12fps = ' + slow.speedAt(12))
+  // 位移由帧号决定：第 0 帧必须正好是起点（表按 float32 存，浮点相等按 1e-6 判）
+  const start = table.poseAt(0).find((e) => e.id === 'kart')!.position
+  assert.ok(
+    Math.abs(start[0]) < 1e-6 && Math.abs(start[1] - 0.45) < 1e-6 && Math.abs(start[2]) < 1e-6,
+    JSON.stringify(start)
+  )
+})
+
+test('UT-SCENE-16 地形与物理同源：y 收敛到同一份 heightAt + rideHeight', () => {
+  let calls = 0
+  const heightAt = (x: number, z: number): number => {
+    calls++
+    return 1.25 + 0.02 * x + 0.01 * z
+  }
+  const spec = specOf(gameDoc({ inputs: [{ frame: 0, action: 'throttle', value: 0.2 }] }))
+  const table = bake(spec, { heightAt, durationFrames: 120 })
+  const kartAt = (f: number) => table.poseAt(f).find((e) => e.id === 'kart')!
+  const p = kartAt(90)
+  const want = heightAt(p.position[0], p.position[2]) + 0.45
+  assert.ok(Math.abs(p.position[1] - want) < 0.05, 'y=' + p.position[1] + ' want≈' + want)
+  assert.ok(calls > 0, '物理侧必须读调用方给的那份采样函数，而不是自己重新对噪声采样')
+})
+
+test('UT-SCENE-17 内存降级：超表上限切关键帧 + 插值，再超则渲前拒绝', () => {
+  const spec = specOf(
+    gameDoc({
+      ai: {
+        waypoints: [
+          [0, 0, 0],
+          [30, 0, 0],
+          [30, 0, 30]
+        ],
+        targetSpeed: 10,
+        lookahead: 5
+      }
+    })
+  )
+  const estimate = estimateTable(240, ENTITIES.length)
+  assert.equal(estimate.floats, 240 * 3 * 7)
+
+  const table = bake(spec, { maxTableFloats: 1000 })
+  assert.equal(table.mode, 'keyframe')
+  assert.ok(table.stride > 1)
+  assert.ok(table.floatsStored <= 1000)
+  assert.ok(table.framesStored < 240)
+  const full = bake(spec)
+  assert.notEqual(table.digest, full.digest, '存储模式进摘要：两种模式不能撞成同一个哈希')
+
+  // 关键帧之间线性插值：中点等于两端均值
+  const a = table.poseAt(0).find((e) => e.id === 'kart')!.position
+  const b = table.poseAt(table.stride).find((e) => e.id === 'kart')!.position
+  const mid = table.poseAt(table.stride / 2).find((e) => e.id === 'kart')!.position
+  assert.ok(Math.abs(mid[2] - (a[2] + b[2]) / 2) < 1e-4, 'mid=' + mid[2])
+
+  assert.throws(
+    () => bake(spec, { maxTableFloats: 7 }),
+    (err: unknown) => (err as SceneDocError).code === 'E_GAME_BAKE_BUDGET'
+  )
+})
+
+test('UT-SCENE-18 AI：航点 + 前瞻 + 速度剖面让车沿中心线前进，转向始终在值域内', () => {
+  const spec = specOf(
+    gameDoc({
+      ai: {
+        waypoints: [
+          [0, 0, 0],
+          [20, 0, 0],
+          [20, 0, 20],
+          [0, 0, 20]
+        ],
+        targetSpeed: 15,
+        speeds: [15, 8, 15, 8],
+        lookahead: 6
+      }
+    })
+  )
+  const table = bake(spec)
+  const end = table.hudAt(239)
+  assert.ok(end.progress > 0.15, 'progress=' + end.progress)
+  assert.ok(end.speedMs > 1, 'speed=' + end.speedMs)
+  for (const f of [30, 60, 120, 200]) {
+    const s = table.hudAt(f).steering
+    assert.ok(s >= -1 && s <= 1, 'steering ' + s + ' at ' + f)
+  }
+})
+
+test('UT-SCENE-19 HUD 是「帧号 → 数值」的纯函数', () => {
+  const spec = specOf(
+    gameDoc({
+      ai: {
+        waypoints: [
+          [0, 0, 0],
+          [15, 0, 15],
+          [30, 0, 0]
+        ],
+        targetSpeed: 12,
+        lookahead: 5
+      }
+    })
+  )
+  const table = bake(spec)
+  const a = table.hudAt(120)
+  const b = table.hudAt(120)
+  assert.deepEqual(a, b)
+  assert.ok(Math.abs(a.speedKmh - a.speedMs * 3.6) < 1e-6)
+  assert.ok(a.progress >= 0 && a.progress <= 1)
+  assert.ok(a.nitro >= 0 && a.nitro <= 1)
+  // 只由帧号决定：先取第 200 帧再取第 120 帧，结果不变
+  table.hudAt(200)
+  assert.deepEqual(table.hudAt(120), a)
+})
+
+test('UT-SCENE-20 声明式碰撞体拦停：车不会穿过障碍，撞击后速度下降', () => {
+  const spec = specOf(gameDoc({ inputs: [{ frame: 0, action: 'throttle', value: 1 }] }))
+  const entities: BakeEntityInput[] = [
+    {
+      id: 'kart',
+      position: [0, 0.45, 0],
+      rotation: [0, 0, 0],
+      motion: 'dynamic',
+      collider: { shape: 'box', size: [1.8, 0.8, 3] }
+    },
+    {
+      id: 'wall',
+      position: [0, 0.5, 8],
+      rotation: [0, 0, 0],
+      motion: 'static',
+      collider: { shape: 'box', size: [2, 1, 2] }
+    }
+  ]
+  const table = bake(spec, { entities, durationFrames: 120 })
+  const kart = table.poseAt(120 - 1).find((e) => e.id === 'kart')!
+  const r = Math.hypot(0.9, 1.5) + Math.hypot(1, 1)
+  assert.ok(
+    kart.position[2] < 8 - r + 0.05,
+    'z=' + kart.position[2] + ' must stay outside the wall (limit ' + (8 - r) + ')'
+  )
+  assert.ok(table.speedAt(119) < (4200 / 240) * 0.6, 'speed after impact = ' + table.speedAt(119))
+})
+
+test('UT-SCENE-21 视角切换：camera 事件在场景轨与烘焙跟随轨之间切换', () => {
+  const spec = specOf(
+    gameDoc({
+      inputs: [
+        { frame: 0, action: 'camera', value: 0 },
+        { frame: 60, action: 'camera', value: 1 }
+      ],
+      camera: { mode: 'chase', distance: 6, height: 3, lookAhead: 4, damping: 0 }
+    })
+  )
+  const table = bake(spec, { durationFrames: 120 })
+  assert.equal(table.cameraAt(30).kind, 'scene')
+  const chase = table.cameraAt(90)
+  assert.equal(chase.kind, 'chase')
+  const kart = table.poseAt(90).find((e) => e.id === 'kart')!
+  if (chase.kind === 'chase') {
+    // 跟随轨在车后 distance 处、高 height
+    const dx = chase.position[0] - kart.position[0]
+    const dz = chase.position[2] - kart.position[2]
+    assert.ok(Math.abs(Math.hypot(dx, dz) - 6) < 0.2, 'horizontal distance ' + Math.hypot(dx, dz))
+    assert.ok(Math.abs(chase.position[1] - (kart.position[1] + 3)) < 0.2)
+  }
+})
+
+test('UT-SCENE-22 场景文档携带 game 段：引用完整性在校验期可判（构造期不需要 three）', () => {
+  const scene = {
+    units: 'm',
+    terrain: {
+      size: [40, 40],
+      segments: 16,
+      heightScale: 2,
+      seed: 3,
+      colorBand: { low: 'color.surface', mid: 'color.muted', high: 'color.text' }
+    },
+    sky: { kind: 'gradient', zenith: 'color.surface', horizon: 'color.muted', sun: { elevation: 20, azimuth: 45 } },
+    lights: [{ id: 'sun', type: 'sun', direction: [0.4, 0.8, 0.3] }],
+    entities: [
+      {
+        id: 'kart',
+        model: 'kart',
+        transform: { position: [0, 0.45, 0] },
+        physics: { motion: 'dynamic', collider: { shape: 'box', size: [1.8, 0.8, 3] } }
+      }
+    ],
+    camera: { type: 'fixed', position: [0, 4, -8], lookAt: [0, 0, 0] },
+    timeline: { durationFrames: 240 },
+    game: { vehicle: vehicle(), inputs: [{ frame: 0, action: 'throttle', value: 1 }] }
+  }
+  const normalized = validateSceneDoc(scene)
+  assert.equal(normalized.game?.vehicle.entity, 'kart')
+  assert.equal(normalized.game?.inputs.length, 1)
+
+  // 引用不存在的实体 → 校验期就拒绝（不是等到渲染）
+  const broken = { ...scene, game: { vehicle: vehicle({ entity: 'ghost' }), inputs: [] } }
+  assert.throws(
+    () => validateSceneDoc(broken),
+    (err: unknown) => (err as SceneDocError).code === 'E_GAME_REF_MISSING'
+  )
+  // 静态实体当车辆 → 拒绝（烘焙驱动静态实体等于改场景语义）
+  const staticKart = {
+    ...scene,
+    entities: [
+      {
+        id: 'kart',
+        model: 'kart',
+        transform: { position: [0, 0.45, 0] },
+        physics: { motion: 'static', collider: { shape: 'box', size: [1.8, 0.8, 3] } }
+      }
+    ]
+  }
+  assert.throws(
+    () => validateSceneDoc(staticKart),
+    (err: unknown) => (err as SceneDocError).code === 'E_GAME_VEHICLE_MOTION'
+  )
+})
+
+test('UT-SCENE-23 橡皮筋与不可用档位：显式拒绝而不是静默忽略', () => {
+  assert.throws(
+    () =>
+      specOf(
+        gameDoc({
+          ai: {
+            waypoints: [
+              [0, 0, 0],
+              [10, 0, 10]
+            ],
+            targetSpeed: 10,
+            lookahead: 5,
+            rubberBand: 0.2
+          }
+        })
+      ),
+    (err: unknown) => (err as SceneDocError).code === 'E_GAME_RUBBER_BAND_NOT_IMPLEMENTED'
+  )
+  // 0 = 关，可用
+  const ok = specOf(
+    gameDoc({
+      ai: {
+        waypoints: [
+          [0, 0, 0],
+          [10, 0, 10]
+        ],
+        targetSpeed: 10,
+        lookahead: 5,
+        rubberBand: 0
+      }
+    })
+  )
+  assert.equal(ok.ai?.rubberBand, 0)
+})

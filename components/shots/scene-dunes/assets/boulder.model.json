@@ -1,0 +1,17 @@
+{
+  "materials": {
+    "rock": {
+      "base": "color.muted"
+    }
+  },
+  "nodes": [
+    {
+      "id": "body",
+      "type": "sphere",
+      "radius": 0.9,
+      "widthSegments": 20,
+      "heightSegments": 12,
+      "material": "rock"
+    }
+  ]
+}

@@ -1,0 +1,882 @@
+import type { Vec3 } from './model-doc.ts'
+import { fail, int, isObject, num, onlyKeys, vec } from './validate.ts'
+
+/**
+ * 3D 游戏系统（设计 §6）：烘焙表、固定步长物理、街机载具层、AI 控制、HUD 读数。
+ *
+ * 三条判据决定这里的所有形状：
+ *  - 产物是可重放的成片（§6.1）：帧是唯一时间单位，输入是「帧号 → 动作」的时间线；
+ *    没有实时输入、没有墙钟、没有可变步长。
+ *  - 烘焙而不是逐帧积分（§6.2）：mount 期一次算完全片，drawAt 只查表。
+ *    顺序渲染与任意帧 seek 因此同帧同画面；在 drawAt 里推进一步会让独立取帧分叉。
+ *  - 地形与物理同源（§6.5）：高度只经调用方给的 heightAt 读取，而它必须来自渲染网格
+ *    用的那一份 heights 数组（built.terrain.heightAt）。本模块不重新对噪声采样。
+ *
+ * 物理后端：设计 §6.3 写的是 Rapier（WASM）。本阶段用仓库内的固定步长求解器，
+ * 理由与影响面登记在 [development] §5.7.1 E27；判据（烘焙摘要、乱序抽样）不受影响。
+ * 形状：刚体（质量 + 惯性用位置/朝向表示）、四角高度采样 + 车身弹簧阻尼、
+ * 声明式碰撞体（box/sphere/capsule）的水平分离。单线程、按 id 排序后构造。
+ *
+ * 本模块不 import three：烘焙表是纯数值，单测不需要浏览器。
+ */
+
+export type GameAction = 'throttle' | 'brake' | 'steer' | 'nitro' | 'camera'
+
+/** 动作名是封闭枚举（§6.8）：新增动作要同时改这里与值域表。 */
+export const GAME_ACTIONS: readonly GameAction[] = ['throttle', 'brake', 'steer', 'nitro', 'camera']
+
+/** 每个动作的值域（§6.8 「值域声明」）。camera 只有 0 / 1 两档。 */
+const ACTION_RANGE: Record<GameAction, [number, number]> = {
+  throttle: [0, 1],
+  brake: [0, 1],
+  steer: [-1, 1],
+  nitro: [0, 1],
+  camera: [0, 1]
+}
+
+const ACTION_INDEX: Record<Exclude<GameAction, 'camera'>, number> = {
+  throttle: 0,
+  brake: 1,
+  steer: 2,
+  nitro: 3
+}
+
+export interface GameInput {
+  /** 整数帧号，范围 [0, durationFrames-1] */
+  frame: number
+  action: GameAction
+  value: number
+}
+
+export interface VehicleSpec {
+  /** 底盘实体 id：必须是场景里的 dynamic 实体（引用完整性在校验期判） */
+  entity: string
+  mass: number
+  wheelbase: number
+  track: number
+  wheelRadius: number
+  /** 底盘中心离地高度（悬挂静止长度） */
+  rideHeight: number
+  /** 驱动（N）/ 制动（N） */
+  engineForce: number
+  brakeForce: number
+  /** 空气/滚阻系数（1/s），作用在速度上：accel -= drag * speed */
+  drag: number
+  maxSpeed: number
+  /** 前轮最大转角（度），正值向右 */
+  steerMax: number
+  /** 侧向抓地 0..1：越小越容易漂；1 = 不产生侧滑 */
+  grip: number
+  suspension: { stiffness: number; damping: number }
+  nitro: { boost: number; durationSec: number; rechargeSec: number }
+  /** 需要按烘焙表转动的模型节点（轮子）；只记录角度，绑定由组件做 */
+  wheelNodes: string[]
+  start: { position: Vec3; heading: number }
+}
+
+export interface AiSpec {
+  /** 赛道中心线；闭环，按顺序连线，末点接回首点 */
+  waypoints: Vec3[]
+  /** 基础目标速度（m/s） */
+  targetSpeed: number
+  /** 每个航点的速度上限（与 waypoints 等长）；缺省用 targetSpeed */
+  speeds?: number[]
+  /** 前瞻距离（米）：取中心线上这一点做转向目标 */
+  lookahead: number
+  /** 橡皮筋属可选档；当前没有对照目标 → 非 0 值直接拒绝，不静默忽略 */
+  rubberBand?: number
+}
+
+export interface GameCameraSpec {
+  /** scene = 用场景文档里的相机；chase = 在烘焙里跟着车算一路（§6.7「一起烘焙」） */
+  mode: 'scene' | 'chase'
+  distance: number
+  height: number
+  lookAhead: number
+  /** 0 = 立即贴到目标位姿；1 = 最懒（每帧只走 5%） */
+  damping: number
+}
+
+export interface GameHudSpec {
+  speedUnit: 'kmh' | 'ms'
+  showNitro: boolean
+  showProgress: boolean
+}
+
+export interface GameSpec {
+  vehicle: VehicleSpec
+  inputs: GameInput[]
+  ai: AiSpec | null
+  camera: GameCameraSpec | null
+  hud: GameHudSpec
+  budget: { maxTableFloats?: number }
+}
+
+const GAME_KEYS = ['vehicle', 'inputs', 'ai', 'camera', 'hud', 'budget']
+const VEHICLE_KEYS = [
+  'entity',
+  'mass',
+  'wheelbase',
+  'track',
+  'wheelRadius',
+  'rideHeight',
+  'engineForce',
+  'brakeForce',
+  'drag',
+  'maxSpeed',
+  'steerMax',
+  'grip',
+  'suspension',
+  'nitro',
+  'wheelNodes',
+  'start'
+]
+const AI_KEYS = ['waypoints', 'targetSpeed', 'speeds', 'lookahead', 'rubberBand']
+const CAMERA_KEYS = ['mode', 'distance', 'height', 'lookAhead', 'damping']
+const HUD_KEYS = ['speedUnit', 'showNitro', 'showProgress']
+
+function clamp(v: number, lo: number, hi: number): number {
+  return v < lo ? lo : v > hi ? hi : v
+}
+
+function normalizeVehicle(raw: unknown, where: string, ctx: GameValidateContext): VehicleSpec {
+  if (!isObject(raw)) fail('E_GAME_SHAPE', where, 'vehicle must be an object')
+  onlyKeys(raw, VEHICLE_KEYS, where)
+  const entity = raw.entity
+  if (typeof entity !== 'string' || entity.length === 0)
+    fail('E_GAME_VEHICLE', where + '/entity', 'vehicle.entity must name the chassis entity')
+  if (!ctx.entityIds.has(entity))
+    fail('E_GAME_REF_MISSING', where + '/entity', 'unknown vehicle entity ' + entity + '; add it to scene entities')
+  if (!ctx.dynamicIds.has(entity))
+    fail(
+      'E_GAME_VEHICLE_MOTION',
+      where + '/entity',
+      'vehicle entity ' + entity + ' must declare physics.motion = dynamic (it is driven by the bake)'
+    )
+  const supRaw = raw.suspension
+  if (!isObject(supRaw)) fail('E_GAME_SHAPE', where + '/suspension', 'suspension must be an object')
+  onlyKeys(supRaw, ['stiffness', 'damping'], where + '/suspension')
+  const nitroRaw = raw.nitro
+  if (!isObject(nitroRaw)) fail('E_GAME_SHAPE', where + '/nitro', 'nitro must be an object')
+  onlyKeys(nitroRaw, ['boost', 'durationSec', 'rechargeSec'], where + '/nitro')
+  const startRaw = raw.start
+  if (!isObject(startRaw)) fail('E_GAME_SHAPE', where + '/start', 'start must be an object')
+  onlyKeys(startRaw, ['position', 'heading'], where + '/start')
+  if (!Array.isArray(raw.wheelNodes) || raw.wheelNodes.some((n) => typeof n !== 'string'))
+    fail('E_GAME_VEHICLE', where + '/wheelNodes', 'wheelNodes must be a string array of model node ids')
+  return {
+    entity,
+    mass: num(raw.mass, where + '/mass', { positive: true, max: 5000 }),
+    wheelbase: num(raw.wheelbase, where + '/wheelbase', { positive: true, max: 10 }),
+    track: num(raw.track, where + '/track', { positive: true, max: 6 }),
+    wheelRadius: num(raw.wheelRadius, where + '/wheelRadius', { positive: true, max: 2 }),
+    rideHeight: num(raw.rideHeight, where + '/rideHeight', { positive: true, max: 5 }),
+    engineForce: num(raw.engineForce, where + '/engineForce', { min: 0, max: 1000000 }),
+    brakeForce: num(raw.brakeForce, where + '/brakeForce', { min: 0, max: 1000000 }),
+    drag: num(raw.drag, where + '/drag', { min: 0, max: 100 }),
+    maxSpeed: num(raw.maxSpeed, where + '/maxSpeed', { positive: true, max: 120 }),
+    steerMax: num(raw.steerMax, where + '/steerMax', { positive: true, max: 60 }),
+    grip: num(raw.grip, where + '/grip', { min: 0, max: 1 }),
+    suspension: {
+      stiffness: num(supRaw.stiffness, where + '/suspension/stiffness', { min: 0, max: 100000 }),
+      damping: num(supRaw.damping, where + '/suspension/damping', { min: 0, max: 10000 })
+    },
+    nitro: {
+      boost: num(nitroRaw.boost, where + '/nitro/boost', { min: 0, max: 5 }),
+      durationSec: num(nitroRaw.durationSec, where + '/nitro/durationSec', { positive: true, max: 60 }),
+      rechargeSec: num(nitroRaw.rechargeSec, where + '/nitro/rechargeSec', { positive: true, max: 120 })
+    },
+    wheelNodes: raw.wheelNodes as string[],
+    start: {
+      position: vec(startRaw.position, 3, where + '/start/position') as Vec3,
+      heading: num(startRaw.heading, where + '/start/heading', { min: -720, max: 720 })
+    }
+  }
+}
+
+function normalizeInputs(raw: unknown, where: string, durationFrames: number): GameInput[] {
+  if (!Array.isArray(raw)) fail('E_GAME_SHAPE', where, 'inputs must be an array of {frame, action, value}')
+  return raw.map((item, i) => {
+    const at = where + '/' + i
+    if (!isObject(item)) fail('E_GAME_SHAPE', at, 'input must be an object')
+    onlyKeys(item, ['frame', 'action', 'value'], at)
+    const frame = int(item.frame, at + '/frame', 0, durationFrames - 1)
+    const action = item.action
+    if (typeof action !== 'string' || !(GAME_ACTIONS as readonly string[]).includes(action))
+      fail('E_GAME_ACTION', at + '/action', 'action must be one of ' + GAME_ACTIONS.join(', '))
+    const range = ACTION_RANGE[action as GameAction]
+    const value = num(item.value, at + '/value', { min: range[0], max: range[1] })
+    if (action === 'camera' && value !== Math.trunc(value))
+      fail('E_GAME_ACTION', at + '/value', 'camera is a switch: value must be 0 or 1, got ' + value)
+    return { frame, action: action as GameAction, value }
+  })
+}
+
+function normalizeAi(raw: unknown, where: string): AiSpec {
+  if (!isObject(raw)) fail('E_GAME_SHAPE', where, 'ai must be an object')
+  onlyKeys(raw, AI_KEYS, where)
+  if (!Array.isArray(raw.waypoints) || raw.waypoints.length < 2)
+    fail('E_GAME_AI', where + '/waypoints', 'ai needs >= 2 waypoints (a closed centre line)')
+  const waypoints = raw.waypoints.map((w, i) => vec(w, 3, where + '/waypoints/' + i) as Vec3)
+  const targetSpeed = num(raw.targetSpeed, where + '/targetSpeed', { positive: true, max: 200 })
+  const out: AiSpec = {
+    waypoints,
+    targetSpeed,
+    lookahead: num(raw.lookahead, where + '/lookahead', { positive: true, max: 200 })
+  }
+  if (raw.speeds !== undefined) {
+    if (!Array.isArray(raw.speeds) || raw.speeds.length !== waypoints.length)
+      fail('E_GAME_AI', where + '/speeds', 'speeds must have one entry per waypoint (' + waypoints.length + ')')
+    out.speeds = raw.speeds.map((s, i) => num(s, where + '/speeds/' + i, { positive: true, max: 200 }))
+  }
+  if (raw.rubberBand !== undefined) {
+    const rb = num(raw.rubberBand, where + '/rubberBand', { min: 0, max: 0.5 })
+    if (rb !== 0)
+      fail(
+        'E_GAME_RUBBER_BAND_NOT_IMPLEMENTED',
+        where + '/rubberBand',
+        'rubber band needs a reference pace to pull against; set rubberBand to 0 or omit it (design §6.9 optional tier)'
+      )
+    out.rubberBand = 0
+  }
+  return out
+}
+
+function normalizeCamera(raw: unknown, where: string): GameCameraSpec {
+  if (!isObject(raw)) fail('E_GAME_SHAPE', where, 'camera must be an object')
+  onlyKeys(raw, CAMERA_KEYS, where)
+  if (raw.mode !== 'scene' && raw.mode !== 'chase')
+    fail('E_GAME_CAMERA', where + '/mode', 'mode must be scene (scene doc rig) or chase (baked with the vehicle)')
+  return {
+    mode: raw.mode,
+    distance: num(raw.distance, where + '/distance', { positive: true, max: 100 }),
+    height: num(raw.height, where + '/height', { min: 0, max: 100 }),
+    lookAhead: num(raw.lookAhead, where + '/lookAhead', { min: 0, max: 100 }),
+    damping: num(raw.damping, where + '/damping', { min: 0, max: 1 })
+  }
+}
+
+function normalizeHud(raw: unknown, where: string): GameHudSpec {
+  if (!isObject(raw)) fail('E_GAME_SHAPE', where, 'hud must be an object')
+  onlyKeys(raw, HUD_KEYS, where)
+  const unit = raw.speedUnit ?? 'kmh'
+  if (unit !== 'kmh' && unit !== 'ms') fail('E_GAME_HUD', where + '/speedUnit', 'speedUnit must be kmh or ms')
+  const bool = (v: unknown, at: string, dflt: boolean): boolean => {
+    if (v === undefined) return dflt
+    if (typeof v !== 'boolean') fail('E_GAME_HUD', at, 'expected a boolean')
+    return v
+  }
+  return {
+    speedUnit: unit,
+    showNitro: bool(raw.showNitro, where + '/showNitro', true),
+    showProgress: bool(raw.showProgress, where + '/showProgress', true)
+  }
+}
+
+export interface GameValidateContext {
+  entityIds: Set<string>
+  /** 声明为 dynamic 的实体：车辆必须是其中之一（静态实体被烘焙驱动等于改场景语义） */
+  dynamicIds: Set<string>
+  durationFrames: number
+}
+
+/** 结构校验：未知字段拒绝、动作封闭、值域声明、引用完整性（§6.8）。 */
+export function validateGameSpec(raw: unknown, ctx: GameValidateContext): GameSpec {
+  if (!isObject(raw)) fail('E_GAME_SHAPE', '', 'game must be an object')
+  onlyKeys(raw, GAME_KEYS, '')
+  const spec: GameSpec = {
+    vehicle: normalizeVehicle(raw.vehicle, '/game/vehicle', ctx),
+    inputs: normalizeInputs(raw.inputs ?? [], '/game/inputs', ctx.durationFrames),
+    ai: raw.ai === undefined || raw.ai === null ? null : normalizeAi(raw.ai, '/game/ai'),
+    camera: raw.camera === undefined || raw.camera === null ? null : normalizeCamera(raw.camera, '/game/camera'),
+    hud:
+      raw.hud === undefined
+        ? { speedUnit: 'kmh', showNitro: true, showProgress: true }
+        : normalizeHud(raw.hud, '/game/hud'),
+    budget: {}
+  }
+  if (raw.budget !== undefined) {
+    if (!isObject(raw.budget)) fail('E_GAME_SHAPE', '/game/budget', 'budget must be an object')
+    onlyKeys(raw.budget, ['maxTableFloats'], '/game/budget')
+    if (raw.budget.maxTableFloats !== undefined) {
+      spec.budget.maxTableFloats = int(raw.budget.maxTableFloats, '/game/budget/maxTableFloats', 7, 1e9)
+    }
+  }
+  return spec
+}
+
+// ---------------------------------------------------------------------------
+// 烘焙表
+// ---------------------------------------------------------------------------
+
+export interface BakeEntityInput {
+  id: string
+  position: Vec3
+  rotation: Vec3
+  motion: 'static' | 'dynamic' | 'kinematic'
+  collider?:
+    | { shape: 'box'; size: Vec3 }
+    | { shape: 'sphere'; radius: number }
+    | { shape: 'capsule'; radius: number; height: number }
+}
+
+export interface BakeOptions {
+  spec: GameSpec
+  /** 场景里的实体（构造后的初始位姿）；内部按 id 排序，构造顺序不影响结果（§6.3） */
+  entities: BakeEntityInput[]
+  /** 与渲染网格同一份高度数组的采样函数；缺省 = 平地 0 */
+  heightAt?: (x: number, z: number) => number
+  fps: number
+  durationFrames: number
+  /** 表规模上限（float 个数）。只约束内存，不判质量；缺省不设限（阈值属 P7） */
+  maxTableFloats?: number
+}
+
+export interface BakedEntityPose {
+  id: string
+  position: Vec3
+  rotation: Vec3
+}
+
+export interface HudValues {
+  frame: number
+  speedMs: number
+  speedKmh: number
+  /** 氮气存量 0..1 */
+  nitro: number
+  /** 赛道进度 0..1（无 AI 时退化为帧进度） */
+  progress: number
+  /** 转向输入 -1..1（车轮转向视觉用） */
+  steering: number
+}
+
+export type BakedCamera = { kind: 'scene' } | { kind: 'chase'; position: Vec3; lookAt: Vec3 }
+
+export interface BakedTable {
+  /** per-frame = 每帧都存；keyframe = 只存关键帧 + 插值（§6.12 的内存降级） */
+  mode: 'per-frame' | 'keyframe'
+  stride: number
+  durationFrames: number
+  /** 已按 id 排序 */
+  entityIds: string[]
+  framesStored: number
+  floatsStored: number
+  /**
+   * 内容摘要（§6.11）：覆盖存储模式、时长、实体 id 与逐帧逐实体的位置/旋转。
+   * 它不是门禁判据（门禁仍看画面），是用来把「同一输入两次烘焙是否一致」变成一次哈希比较。
+   */
+  digest: string
+  /** 同帧同动作的后写覆盖先写：覆盖不静默，逐条留下记录（§6.8） */
+  overrides: Array<{ frame: number; action: GameAction; from: number; to: number }>
+  poseAt(frame: number): BakedEntityPose[]
+  cameraAt(frame: number): BakedCamera
+  hudAt(frame: number): HudValues
+  speedAt(frame: number): number
+  wheelSpinAt(frame: number): number
+}
+
+function fnv(seed: number, bytes: Uint8Array): number {
+  let h = seed >>> 0
+  for (let i = 0; i < bytes.length; i++) {
+    h ^= bytes[i] as number
+    h = Math.imul(h, 0x01000193) >>> 0
+  }
+  return h >>> 0
+}
+
+/** 规模估算：表 = 帧数 × 实体数 × 7 个 float（位置 3 + 旋转 3 + 轮转 1 不进表）。 */
+export function estimateTable(durationFrames: number, entityCount: number): { floats: number; bytes: number } {
+  const floats = Math.max(0, durationFrames) * Math.max(0, entityCount) * 7
+  return { floats, bytes: floats * 4 }
+}
+
+interface TrackIndex {
+  total: number
+  cum: number[]
+  segLen: number[]
+}
+
+function trackIndex(waypoints: Vec3[]): TrackIndex {
+  const n = waypoints.length
+  const segLen: number[] = []
+  const cum: number[] = [0]
+  let total = 0
+  for (let i = 0; i < n; i++) {
+    const a = waypoints[i] as Vec3
+    const b = waypoints[(i + 1) % n] as Vec3
+    const d = Math.hypot(b[0] - a[0], b[2] - a[2])
+    segLen.push(d)
+    total += d
+    cum.push(total)
+  }
+  return { total, cum, segLen }
+}
+
+function pointAtArc(waypoints: Vec3[], track: TrackIndex, arc: number): Vec3 {
+  const n = waypoints.length
+  if (track.total <= 0) return [...(waypoints[0] as Vec3)] as Vec3
+  let a = ((arc % track.total) + track.total) % track.total
+  for (let i = 0; i < n; i++) {
+    const len = track.segLen[i] as number
+    if (a <= len || i === n - 1) {
+      const t = len > 0 ? Math.min(1, a / len) : 0
+      const p = waypoints[i] as Vec3
+      const q = waypoints[(i + 1) % n] as Vec3
+      return [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t]
+    }
+    a -= len
+  }
+  return [...(waypoints[0] as Vec3)] as Vec3
+}
+
+/** 投影到中心线：返回弧长位置与最近航点下标。 */
+function projectOnTrack(waypoints: Vec3[], track: TrackIndex, x: number, z: number): { arc: number; index: number } {
+  const n = waypoints.length
+  let best = { d2: Infinity, arc: 0, index: 0 }
+  for (let i = 0; i < n; i++) {
+    const a = waypoints[i] as Vec3
+    const b = waypoints[(i + 1) % n] as Vec3
+    const dx = b[0] - a[0]
+    const dz = b[2] - a[2]
+    const len2 = dx * dx + dz * dz
+    const t = len2 > 0 ? clamp(((x - a[0]) * dx + (z - a[2]) * dz) / len2, 0, 1) : 0
+    const px = a[0] + dx * t
+    const pz = a[2] + dz * t
+    const d2 = (x - px) * (x - px) + (z - pz) * (z - pz)
+    if (d2 < best.d2) best = { d2, arc: (track.cum[i] as number) + (track.segLen[i] as number) * t, index: i }
+  }
+  return { arc: best.arc, index: best.index }
+}
+
+function horizontalRadius(c: BakeEntityInput['collider']): number {
+  if (!c) return 0
+  if (c.shape === 'box') return Math.hypot(c.size[0] / 2, c.size[2] / 2)
+  return c.radius
+}
+
+/**
+ * 一次烘焙：输入 = 场景实体 + 游戏配置 + 帧率，输出 = 逐帧查表（§6.2）。
+ * 固定步长 dt = 1/fps，单线程；不做任何跨调用状态。同一输入两次烘焙 digest 相同。
+ */
+export function bakeGame(opts: BakeOptions): BakedTable {
+  const spec = opts.spec
+  const v = spec.vehicle
+  const fps = opts.fps
+  if (!Number.isFinite(fps) || fps <= 0)
+    fail('E_GAME_FPS', '/game', 'fps must be a positive number; take it from the project plan')
+  const durationFrames = Math.max(1, Math.trunc(opts.durationFrames))
+  const dt = 1 / fps
+  const ground = opts.heightAt ?? (() => 0)
+
+  // 构造顺序不影响结果（§6.3）：实体按 id 排序
+  const entities = [...opts.entities].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+  const entityIds = entities.map((e) => e.id)
+  const entityCount = entities.length
+  if (entityCount === 0) fail('E_GAME_SHAPE', '/entities', 'bake needs at least one entity')
+  if (!entityIds.includes(v.entity))
+    fail('E_GAME_REF_MISSING', '/game/vehicle/entity', 'vehicle entity is not in the bake entity list')
+
+  // 表规模：先定存储模式（内存降级是 §6.12 的义务，阈值由调用方给）
+  const perFrameFloats = entityCount * 7
+  const rawFloats = durationFrames * perFrameFloats
+  const limit = opts.maxTableFloats ?? spec.budget.maxTableFloats
+  let mode: BakedTable['mode'] = 'per-frame'
+  let stride = 1
+  let storedFrames: number[] = []
+  if (limit !== undefined && rawFloats > limit) {
+    mode = 'keyframe'
+    stride = Math.max(1, Math.ceil(rawFloats / limit))
+    storedFrames = []
+    for (let f = 0; f < durationFrames; f += stride) storedFrames.push(f)
+    if ((storedFrames[storedFrames.length - 1] as number) !== durationFrames - 1) storedFrames.push(durationFrames - 1)
+    if (storedFrames.length * perFrameFloats > limit)
+      fail(
+        'E_GAME_BAKE_BUDGET',
+        '/game/budget',
+        storedFrames.length * perFrameFloats +
+          ' floats still exceed the limit ' +
+          limit +
+          '; shorten the clip, drop entities, or raise maxTableFloats'
+      )
+  } else {
+    for (let f = 0; f < durationFrames; f++) storedFrames.push(f)
+  }
+
+  // 控制时间线：同帧同动作后写覆盖先写，并逐条记录（§6.8）
+  const controls = new Float64Array(durationFrames * 4)
+  const cameraEvents = new Int8Array(durationFrames)
+  const written = new Uint8Array(durationFrames * 5)
+  const overrides: BakedTable['overrides'] = []
+  for (const input of spec.inputs) {
+    const base = input.frame * 5
+    if (input.action === 'camera') {
+      if (written[base + 4] === 1 && cameraEvents[input.frame] !== input.value)
+        overrides.push({
+          frame: input.frame,
+          action: 'camera',
+          from: cameraEvents[input.frame] as number,
+          to: input.value
+        })
+      written[base + 4] = 1
+      cameraEvents[input.frame] = input.value
+    } else {
+      const slot = ACTION_INDEX[input.action]
+      const at = input.frame * 4 + slot
+      if (written[base + slot] === 1 && controls[at] !== input.value)
+        overrides.push({ frame: input.frame, action: input.action, from: controls[at] as number, to: input.value })
+      written[base + slot] = 1
+      controls[at] = input.value
+    }
+  }
+
+  // 视角切换是「该帧及之前最后一个 camera 事件」→ 先做前缀展开，查询 O(1)。
+  // 展开必须用事件标记判断本帧是否被显式写过：否则显式写 0（切回场景轨）会被前一帧的 1 覆盖。
+  const cameraTrack = new Int8Array(durationFrames)
+  for (let f = 0; f < durationFrames; f++) {
+    cameraTrack[f] = written[f * 5 + 4] === 1 ? (cameraEvents[f] as number) : f > 0 ? (cameraTrack[f - 1] as number) : 0
+  }
+
+  // 控制量是「状态」而不是「一次性事件」：显式时间线里某动作一旦出现，之后每帧沿用（与 2D 输入重放同口径）。
+  // 这也是「按住油门」能成立的原因；只有出现过的通道才接管，未出现过的通道仍由 AI 填。
+  const held = new Float64Array(durationFrames * 4)
+  const heldActive = new Uint8Array(durationFrames * 4)
+  for (let f = 0; f < durationFrames; f++) {
+    for (let i = 0; i < 4; i++) {
+      const at = f * 4 + i
+      if (written[f * 5 + i] === 1) {
+        held[at] = controls[at] as number
+        heldActive[at] = 1
+      } else if (f > 0) {
+        held[at] = held[(f - 1) * 4 + i] as number
+        heldActive[at] = heldActive[(f - 1) * 4 + i] as number
+      }
+    }
+  }
+
+  const waypoints = spec.ai ? spec.ai.waypoints : null
+  const track = waypoints ? trackIndex(waypoints) : null
+
+  // 载具状态（§6.4 街机层）：位置、朝向、纵向速度、侧向滑移、垂向速度
+  let x = v.start.position[0]
+  let y = v.start.position[1]
+  let z = v.start.position[2]
+  let heading = (v.start.heading * Math.PI) / 180
+  let speed = 0
+  let lateral = 0
+  let vy = 0
+  let wheelSpin = 0
+  let nitro = 1
+  let steerNow = 0
+  let chase: [number, number, number] | null = null
+
+  const vehicleEntity = entities.find((e) => e.id === v.entity) as BakeEntityInput
+  const vehicleRadius = horizontalRadius(vehicleEntity.collider)
+  const obstacles = entities.filter((e) => e.id !== v.entity && e.motion !== 'dynamic' && e.collider)
+
+  const poses = new Float32Array(storedFrames.length * entityCount * 7)
+  const cam = spec.camera ? new Float32Array(storedFrames.length * 6) : null
+  const speeds = new Float32Array(storedFrames.length)
+  const spins = new Float32Array(storedFrames.length)
+  const nitros = new Float32Array(storedFrames.length)
+  const progress = new Float32Array(storedFrames.length)
+  const steers = new Float32Array(storedFrames.length)
+
+  function aiControl(): { throttle: number; brake: number; steer: number; nitro: number } {
+    const ai = spec.ai as AiSpec
+    const t = track as TrackIndex
+    if (!waypoints || !t) return { throttle: 0, brake: 0, steer: 0, nitro: 0 }
+    const proj = projectOnTrack(waypoints, t, x, z)
+    const target = pointAtArc(waypoints, t, proj.arc + ai.lookahead)
+    const dx = target[0] - x
+    const dz = target[2] - z
+    const len = Math.hypot(dx, dz) || 1
+    const fx = Math.sin(heading)
+    const fz = Math.cos(heading)
+    // 有符号转向：cross > 0 表示目标在左，取负号让 steer > 0 = 右转（与 yawRate 同号）
+    const cross = fx * (dz / len) - fz * (dx / len)
+    const dot = fx * (dx / len) + fz * (dz / len)
+    const steer = clamp(-cross * (dot < 0 ? 3 : 1.6), -1, 1)
+    const nextIdx = (proj.index + 1) % ai.waypoints.length
+    const cap = ai.speeds ? Math.min(ai.speeds[proj.index] as number, ai.speeds[nextIdx] as number) : ai.targetSpeed
+    const targetSpeed = Math.min(cap, ai.targetSpeed)
+    const throttle = speed < targetSpeed ? 1 : speed < targetSpeed * 1.05 ? 0.35 : 0
+    const brake = speed > targetSpeed * 1.08 ? 1 : 0
+    const boost = Math.abs(steer) < 0.15 && speed < targetSpeed && nitro > 0.2 ? 1 : 0
+    return { throttle, brake, steer, nitro: boost }
+  }
+
+  function collide(): void {
+    for (const o of obstacles) {
+      const r = vehicleRadius + horizontalRadius(o.collider)
+      if (r <= 0) continue
+      const dx = x - o.position[0]
+      const dz = z - o.position[2]
+      const d = Math.hypot(dx, dz)
+      if (d >= r) continue
+      const nx = d > 1e-6 ? dx / d : 1
+      const nz = d > 1e-6 ? dz / d : 0
+      x = o.position[0] + nx * r
+      z = o.position[2] + nz * r
+      // 撞击：纵向速度按比例衰减、侧滑清零（简化但确定；切向力不入模型）
+      speed *= 0.35
+      lateral = 0
+    }
+  }
+
+  function step(f: number): void {
+    const c4 = f * 4
+    const ai = spec.ai ? aiControl() : { throttle: 0, brake: 0, steer: 0, nitro: 0 }
+    // 显式时间线覆盖 AI：时间线是作者意图，AI 只是填充（§6.9 的「可选」控制源）
+    const throttle = heldActive[c4] === 1 ? (held[c4] as number) : ai.throttle
+    const brake = heldActive[c4 + 1] === 1 ? (held[c4 + 1] as number) : ai.brake
+    const steer = heldActive[c4 + 2] === 1 ? (held[c4 + 2] as number) : ai.steer
+    const nitroInput = heldActive[c4 + 3] === 1 ? (held[c4 + 3] as number) : ai.nitro
+    steerNow = steer
+
+    const boosting = nitroInput > 0 && nitro > 0
+    let accel = (v.engineForce / v.mass) * throttle
+    if (brake > 0 && speed > 0) accel -= (v.brakeForce / v.mass) * brake
+    if (boosting) accel += (v.engineForce / v.mass) * v.nitro.boost * nitroInput
+    accel -= v.drag * speed
+    speed = Math.max(0, speed + accel * dt)
+    const cap = v.maxSpeed * (boosting ? 1 + v.nitro.boost : 1)
+    if (speed > cap) speed = cap
+
+    const steerAngle = ((v.steerMax * Math.PI) / 180) * steer
+    const yawRate = (speed * steerAngle) / v.wheelbase
+    heading += yawRate * dt
+    // 侧滑：转向时产生，按抓地衰减；grip = 1 时不产生
+    lateral += speed * yawRate * (1 - v.grip) * dt
+    lateral *= Math.max(0, 1 - v.grip * 4 * dt)
+
+    const fx = Math.sin(heading)
+    const fz = Math.cos(heading)
+    const rx = Math.cos(heading)
+    const rz = -Math.sin(heading)
+    x += (fx * speed + rx * lateral) * dt
+    z += (fz * speed + rz * lateral) * dt
+
+    // 四角高度采样 + 车身弹簧阻尼（悬挂的参数化口径，§6.4）
+    const wb2 = v.wheelbase / 2
+    const tr2 = v.track / 2
+    const sample = (ox: number, oz: number): number => ground(x + rx * ox + fx * oz, z + rz * ox + fz * oz)
+    const fl = sample(-tr2, wb2)
+    const fr = sample(tr2, wb2)
+    const rl = sample(-tr2, -wb2)
+    const rr = sample(tr2, -wb2)
+    const avg = (fl + fr + rl + rr) / 4
+    const targetY = avg + v.rideHeight
+    vy += (v.suspension.stiffness * (targetY - y) - v.suspension.damping * vy) * dt
+    y += vy * dt
+    if (y <= targetY) {
+      y = targetY
+      if (vy < 0) vy = 0
+    }
+
+    collide()
+
+    wheelSpin += (speed * dt) / v.wheelRadius
+    if (boosting) nitro = Math.max(0, nitro - dt / v.nitro.durationSec)
+    else nitro = Math.min(1, nitro + dt / v.nitro.rechargeSec)
+  }
+
+  function currentRotation(): Vec3 {
+    const wb2 = v.wheelbase / 2
+    const tr2 = v.track / 2
+    const fx = Math.sin(heading)
+    const fz = Math.cos(heading)
+    const rx = Math.cos(heading)
+    const rz = -Math.sin(heading)
+    const sample = (ox: number, oz: number): number => ground(x + rx * ox + fx * oz, z + rz * ox + fz * oz)
+    const front = (sample(-tr2, wb2) + sample(tr2, wb2)) / 2
+    const rear = (sample(-tr2, -wb2) + sample(tr2, -wb2)) / 2
+    const right = (sample(tr2, wb2) + sample(tr2, -wb2)) / 2
+    const left = (sample(-tr2, wb2) + sample(-tr2, -wb2)) / 2
+    // 姿态只做视觉夹紧（±0.35 rad），不影响轨迹；顺序是 YXZ（组件按此设 Euler order）
+    const pitch = clamp(-(front - rear) / v.wheelbase, -0.35, 0.35)
+    const roll = clamp((right - left) / v.track, -0.35, 0.35)
+    return [pitch, heading, roll]
+  }
+
+  function chaseCamera(): { position: Vec3; lookAt: Vec3 } {
+    const spec2 = spec.camera as GameCameraSpec
+    const fx = Math.sin(heading)
+    const fz = Math.cos(heading)
+    const want: [number, number, number] = [x - fx * spec2.distance, y + spec2.height, z - fz * spec2.distance]
+    if (chase === null) chase = want
+    else {
+      const k = 1 - clamp(spec2.damping, 0, 1) * 0.95
+      chase = [
+        chase[0] + (want[0] - chase[0]) * k,
+        chase[1] + (want[1] - chase[1]) * k,
+        chase[2] + (want[2] - chase[2]) * k
+      ]
+    }
+    return {
+      position: [chase[0], chase[1], chase[2]] as Vec3,
+      lookAt: [x + fx * spec2.lookAhead, y + 0.6, z + fz * spec2.lookAhead] as Vec3
+    }
+  }
+
+  function record(f: number, slotIdx: number): void {
+    const rot = currentRotation()
+    for (let e = 0; e < entityCount; e++) {
+      const entity = entities[e] as BakeEntityInput
+      const base = (slotIdx * entityCount + e) * 7
+      if (entity.id === v.entity) {
+        poses[base] = x
+        poses[base + 1] = y
+        poses[base + 2] = z
+        poses[base + 3] = rot[0]
+        poses[base + 4] = rot[1]
+        poses[base + 5] = rot[2]
+      } else {
+        poses[base] = entity.position[0]
+        poses[base + 1] = entity.position[1]
+        poses[base + 2] = entity.position[2]
+        poses[base + 3] = entity.rotation[0]
+        poses[base + 4] = entity.rotation[1]
+        poses[base + 5] = entity.rotation[2]
+      }
+      poses[base + 6] = 0
+    }
+    speeds[slotIdx] = speed
+    spins[slotIdx] = wheelSpin
+    nitros[slotIdx] = nitro
+    steers[slotIdx] = steerNow
+    progress[slotIdx] =
+      waypoints && track
+        ? projectOnTrack(waypoints, track, x, z).arc / (track.total || 1)
+        : f / Math.max(1, durationFrames - 1)
+    if (cam) {
+      const c = chaseCamera()
+      const cb = slotIdx * 6
+      cam[cb] = c.position[0]
+      cam[cb + 1] = c.position[1]
+      cam[cb + 2] = c.position[2]
+      cam[cb + 3] = c.lookAt[0]
+      cam[cb + 4] = c.lookAt[1]
+      cam[cb + 5] = c.lookAt[2]
+    }
+  }
+
+  let storePtr = 0
+  for (let f = 0; f < durationFrames; f++) {
+    if (f > 0) step(f - 1)
+    if (storedFrames[storePtr] === f) {
+      record(f, storePtr)
+      storePtr++
+    }
+  }
+
+  function locate(frame: number): { a: number; b: number; t: number } {
+    const f = clamp(Math.trunc(frame), 0, durationFrames - 1)
+    const n = storedFrames.length
+    if (n === 1) return { a: 0, b: 0, t: 0 }
+    if (f >= (storedFrames[n - 1] as number)) return { a: n - 1, b: n - 1, t: 0 }
+    let lo = 0
+    let hi = n - 1
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1
+      if ((storedFrames[mid] as number) <= f) lo = mid
+      else hi = mid
+    }
+    const f0 = storedFrames[lo] as number
+    const f1 = storedFrames[hi] as number
+    return { a: lo, b: hi, t: f1 > f0 ? (f - f0) / (f1 - f0) : 0 }
+  }
+
+  function lerp(a: number, b: number, t: number): number {
+    return a + (b - a) * t
+  }
+
+  function readScalar(arr: Float32Array, frame: number): number {
+    const { a, b, t } = locate(frame)
+    return lerp(arr[a] as number, arr[b] as number, t)
+  }
+
+  function poseAt(frame: number): BakedEntityPose[] {
+    const { a, b, t } = locate(frame)
+    const out: BakedEntityPose[] = []
+    for (let e = 0; e < entityCount; e++) {
+      const ba = (a * entityCount + e) * 7
+      const bb = (b * entityCount + e) * 7
+      out.push({
+        id: entityIds[e] as string,
+        position: [
+          lerp(poses[ba] as number, poses[bb] as number, t),
+          lerp(poses[ba + 1] as number, poses[bb + 1] as number, t),
+          lerp(poses[ba + 2] as number, poses[bb + 2] as number, t)
+        ],
+        rotation: [
+          lerp(poses[ba + 3] as number, poses[bb + 3] as number, t),
+          lerp(poses[ba + 4] as number, poses[bb + 4] as number, t),
+          lerp(poses[ba + 5] as number, poses[bb + 5] as number, t)
+        ]
+      })
+    }
+    return out
+  }
+
+  function cameraAt(frame: number): BakedCamera {
+    const f = clamp(Math.trunc(frame), 0, durationFrames - 1)
+    if (!spec.camera || spec.camera.mode !== 'chase') return { kind: 'scene' }
+    // 视角切换：cameraTrack 已展开成「该帧生效值」（默认 0 = 场景相机轨）
+    if ((cameraTrack[f] as number) === 0) return { kind: 'scene' }
+    if (!cam) return { kind: 'scene' }
+    const { a, b, t } = locate(f)
+    const ca = a * 6
+    const cb2 = b * 6
+    return {
+      kind: 'chase',
+      position: [
+        lerp(cam[ca] as number, cam[cb2] as number, t),
+        lerp(cam[ca + 1] as number, cam[cb2 + 1] as number, t),
+        lerp(cam[ca + 2] as number, cam[cb2 + 2] as number, t)
+      ],
+      lookAt: [
+        lerp(cam[ca + 3] as number, cam[cb2 + 3] as number, t),
+        lerp(cam[ca + 4] as number, cam[cb2 + 4] as number, t),
+        lerp(cam[ca + 5] as number, cam[cb2 + 5] as number, t)
+      ]
+    }
+  }
+
+  function hudAt(frame: number): HudValues {
+    const f = clamp(Math.trunc(frame), 0, durationFrames - 1)
+    const ms = readScalar(speeds, f)
+    return {
+      frame: f,
+      speedMs: ms,
+      speedKmh: ms * 3.6,
+      nitro: readScalar(nitros, f),
+      progress: clamp(readScalar(progress, f), 0, 1),
+      steering: readScalar(steers, f)
+    }
+  }
+
+  // 摘要：模式 + 规模 + 实体顺序 + 位姿字节 + 相机字节（§6.11）
+  let digest = 0x811c9dc5
+  const head = new TextEncoder().encode(
+    (mode === 'per-frame' ? 'per-frame' : 'keyframe:' + stride) + '|' + durationFrames + '|' + entityIds.join(',') + '|'
+  )
+  digest = fnv(digest, head)
+  digest = fnv(digest, new Uint8Array(poses.buffer, poses.byteOffset, poses.byteLength))
+  if (cam) digest = fnv(digest, new Uint8Array(cam.buffer, cam.byteOffset, cam.byteLength))
+
+  return {
+    mode,
+    stride,
+    durationFrames,
+    entityIds,
+    framesStored: storedFrames.length,
+    floatsStored: poses.length + (cam ? cam.length : 0),
+    digest: digest.toString(16).padStart(8, '0'),
+    overrides,
+    poseAt,
+    cameraAt,
+    hudAt,
+    speedAt: (frame: number) => readScalar(speeds, frame),
+    wheelSpinAt: (frame: number) => readScalar(spins, frame)
+  }
+}

@@ -1,0 +1,174 @@
+{
+  "units": "m",
+  "materials": {
+    "shell": {
+      "base": "color.accent",
+      "roughness": 0.4,
+      "metalness": 0.35
+    },
+    "dark": {
+      "base": "color.surface",
+      "roughness": 0.7,
+      "metalness": 0.2
+    },
+    "trim": {
+      "base": "color.text",
+      "roughness": 0.5,
+      "metalness": 0.4
+    }
+  },
+  "nodes": [
+    {
+      "id": "body",
+      "type": "box",
+      "size": [
+        1.7,
+        0.45,
+        2.9
+      ],
+      "material": "shell",
+      "transform": {
+        "position": [
+          0,
+          0.35,
+          0
+        ]
+      }
+    },
+    {
+      "id": "nose",
+      "type": "box",
+      "size": [
+        1.1,
+        0.28,
+        0.8
+      ],
+      "material": "trim",
+      "transform": {
+        "position": [
+          0,
+          0.4,
+          1.35
+        ]
+      }
+    },
+    {
+      "id": "cockpit",
+      "type": "box",
+      "size": [
+        1.2,
+        0.5,
+        1.1
+      ],
+      "material": "trim",
+      "transform": {
+        "position": [
+          0,
+          0.75,
+          -0.2
+        ]
+      }
+    },
+    {
+      "id": "spoiler",
+      "type": "box",
+      "size": [
+        1.6,
+        0.12,
+        0.4
+      ],
+      "material": "trim",
+      "transform": {
+        "position": [
+          0,
+          1.05,
+          -1.35
+        ]
+      }
+    },
+    {
+      "id": "wheel-fl",
+      "type": "cylinder",
+      "radiusTop": 0.32,
+      "radiusBottom": 0.32,
+      "height": 0.26,
+      "radialSegments": 16,
+      "material": "dark",
+      "transform": {
+        "position": [
+          -0.85,
+          0.32,
+          1.15
+        ],
+        "rotation": [
+          0,
+          0,
+          1.5707963
+        ]
+      }
+    },
+    {
+      "id": "wheel-fr",
+      "type": "cylinder",
+      "radiusTop": 0.32,
+      "radiusBottom": 0.32,
+      "height": 0.26,
+      "radialSegments": 16,
+      "material": "dark",
+      "transform": {
+        "position": [
+          0.85,
+          0.32,
+          1.15
+        ],
+        "rotation": [
+          0,
+          0,
+          1.5707963
+        ]
+      }
+    },
+    {
+      "id": "wheel-rl",
+      "type": "cylinder",
+      "radiusTop": 0.32,
+      "radiusBottom": 0.32,
+      "height": 0.26,
+      "radialSegments": 16,
+      "material": "dark",
+      "transform": {
+        "position": [
+          -0.85,
+          0.32,
+          -1.15
+        ],
+        "rotation": [
+          0,
+          0,
+          1.5707963
+        ]
+      }
+    },
+    {
+      "id": "wheel-rr",
+      "type": "cylinder",
+      "radiusTop": 0.32,
+      "radiusBottom": 0.32,
+      "height": 0.26,
+      "radialSegments": 16,
+      "material": "dark",
+      "transform": {
+        "position": [
+          0.85,
+          0.32,
+          -1.15
+        ],
+        "rotation": [
+          0,
+          0,
+          1.5707963
+        ]
+      }
+    }
+  ]
+}

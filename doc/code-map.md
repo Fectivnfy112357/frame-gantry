@@ -33,7 +33,7 @@
 | `packages/engine/postprocess/` | 音频两遍响度处理、封装、ffprobe 探针、解码复测；唯一执行外部工具的地方 | `src/index.ts` |
 | `packages/engine/validator/` | 单遍帧扫描、规则引擎、归因到最内层对象 | `src/index.ts` |
 | `packages/engine/gates/` | 29 道门禁、消息模板、段与退役注册表、文档↔schema 比对、阈值策略 | `src/all.ts`（全门集合）、`src/registry.ts`（段与退役） |
-| `packages/engine/scene3d/` | 引擎原生建模：模型描述文档（ModelDoc）的校验与参数化几何构造、布尔运算与降级、几何摘要；**不 import three**（运行时从 vendor 单包的全局 `THREE` 取），由宿主以 `ctx.scene3d` 注入 | `src/index.ts`（vendor 入口 `src/vendor-entry.ts`） |
+| `packages/engine/scene3d/` | 引擎原生建模与场景：模型描述（ModelDoc）的校验与参数化几何构造、布尔运算与降级、几何摘要；场景描述（SceneDoc）的地形/水面/天空/灯光/实体/相机校验与构造；三维游戏层（GameDoc）的车辆/输入时间线/AI/相机轨/HUD 校验与**确定性烘焙**（固定步长物理、查表、烘焙摘要）；**不 import three**（运行时从 vendor 单包的全局 `THREE` 取），由宿主以 `ctx.scene3d` 注入（每实例绑定到该实例的 token guard） | `src/index.ts`（vendor 入口 `src/vendor-entry.ts`） |
 | `packages/engine/game/` | 游戏原语：精灵表、瓦片、粒子、确定性模拟、碰撞、输入重放 | `src/index.ts` |
 | `packages/sdk/cli/` | 命令行解析、命令分发、退出码、拒绝项（F3） | `src/index.ts` |
 
@@ -56,6 +56,8 @@
 | 交付包内容 | `packages/sdk/api/src/deliver.ts` | G31、`packages/sdk/api/src/evidence.ts` |
 | 新增一个组件 | `components/<group>/<id>/` | `npm run registry:index`、G4/G25 的 contract test |
 | 模型描述的结构或几何构造 | `packages/engine/scene3d/src/model-doc.ts` | `packages/engine/scene3d/src/digest.ts`（摘要）、`packages/engine/compiler/src/adapters/scene3d.ts`（vendor 落点与 three 别名）、组件里 `kind: model-doc` 的资产 |
+| 场景描述的结构、地形/水面/相机行为 | `packages/engine/scene3d/src/scene-doc.ts` | 组件里 `kind: scene` 的资产、`packages/engine/compiler/src/host-template.ts`（`ctx.scene3d` 的实例绑定与 `ctx.fps`）、`tests/unit/scene3d/scene-doc.test.ts` |
+| 三维游戏：车辆/输入时间线/AI/HUD、烘焙与固定步长物理 | `packages/engine/scene3d/src/game-doc.ts` | 场景描述里的 `game` 段、`vendor-entry.ts` 的 `buildScene`（拿到 fps 后烘焙）、`tests/unit/scene3d/game-doc.test.ts`、`tests/gates/phaseP6-contract.test.ts` |
 | CLI 参数或退出码 | `packages/sdk/cli/src/index.ts` | [development](development.md) §3.1、[architecture](architecture.md) §4.3 |
 | 文档或入口 | [AGENTS.md](../AGENTS.md) §1 | `npm run docs:check` |
 

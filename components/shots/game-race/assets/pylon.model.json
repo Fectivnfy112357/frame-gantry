@@ -1,0 +1,51 @@
+{
+  "units": "m",
+  "materials": {
+    "caution": {
+      "base": "color.accent",
+      "roughness": 0.6,
+      "metalness": 0.1
+    },
+    "band": {
+      "base": "color.text",
+      "roughness": 0.5,
+      "metalness": 0.1
+    }
+  },
+  "nodes": [
+    {
+      "id": "post",
+      "type": "box",
+      "size": [
+        0.4,
+        1.4,
+        0.4
+      ],
+      "material": "caution",
+      "transform": {
+        "position": [
+          0,
+          0.7,
+          0
+        ]
+      }
+    },
+    {
+      "id": "band",
+      "type": "box",
+      "size": [
+        0.44,
+        0.18,
+        0.44
+      ],
+      "material": "band",
+      "transform": {
+        "position": [
+          0,
+          1.1,
+          0
+        ]
+      }
+    }
+  ]
+}

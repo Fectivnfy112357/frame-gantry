@@ -1,6 +1,6 @@
 {
   "indexVersion": "1.0.0",
-  "generatedAt": "2026-12-09T02:11:56.400Z",
+  "generatedAt": "2026-12-09T07:40:59.934Z",
   "entries": [
     {
       "id": "dataviz.bar-series",
@@ -186,6 +186,38 @@
       }
     },
     {
+      "id": "shot.game-race",
+      "version": "1.0.0",
+      "granularity": "shot",
+      "modality": "three",
+      "manifestDigest": "885701f2843a3a2a5a5be65f0237946ab6bdc49f040fe4aedf5bfbe35a26ba2b",
+      "tokenSummary": [
+        "color.surface",
+        "color.text",
+        "color.accent",
+        "color.muted",
+        "material.roughness",
+        "material.metalness",
+        "light.key.color",
+        "light.key.intensity",
+        "light.ambient.color",
+        "light.ambient.intensity",
+        "light.shadow.softness",
+        "camera.fov",
+        "type.family.body"
+      ],
+      "assetBytes": 8611,
+      "licenseSummary": {
+        "redistributable": true,
+        "kinds": [
+          "MIT"
+        ],
+        "sources": [
+          "self (procedural terrain/water/sky + engine-native model docs)"
+        ]
+      }
+    },
+    {
       "id": "shot.modeldoc",
       "version": "1.0.0",
       "granularity": "shot",
@@ -303,6 +335,68 @@
         ],
         "sources": [
           "self (procedural particles, no third-party asset)"
+        ]
+      }
+    },
+    {
+      "id": "shot.scene-dunes",
+      "version": "1.0.0",
+      "granularity": "shot",
+      "modality": "three",
+      "manifestDigest": "1812a60eb3a1654a04cafe6efc3b5a22bf98c49e22c9f8d2f69cf655a060b6d9",
+      "tokenSummary": [
+        "color.surface",
+        "color.text",
+        "color.accent",
+        "color.muted",
+        "material.roughness",
+        "material.metalness",
+        "light.key.color",
+        "light.key.intensity",
+        "light.ambient.color",
+        "light.ambient.intensity",
+        "light.shadow.softness",
+        "camera.fov"
+      ],
+      "assetBytes": 2321,
+      "licenseSummary": {
+        "redistributable": true,
+        "kinds": [
+          "MIT"
+        ],
+        "sources": [
+          "self (procedural terrain/water/sky + engine-native model docs)"
+        ]
+      }
+    },
+    {
+      "id": "shot.scene-gorge",
+      "version": "1.0.0",
+      "granularity": "shot",
+      "modality": "three",
+      "manifestDigest": "fe4a8d1b6443e40111c70ba4e2e7166e4806ae958b54d7df7c5c1e4d6b48437d",
+      "tokenSummary": [
+        "color.surface",
+        "color.text",
+        "color.accent",
+        "color.muted",
+        "material.roughness",
+        "material.metalness",
+        "light.key.color",
+        "light.key.intensity",
+        "light.ambient.color",
+        "light.ambient.intensity",
+        "light.shadow.softness",
+        "camera.fov"
+      ],
+      "assetBytes": 3646,
+      "licenseSummary": {
+        "redistributable": true,
+        "kinds": [
+          "MIT"
+        ],
+        "sources": [
+          "self (procedural terrain/water/sky + engine-native model docs)"
         ]
       }
     },
