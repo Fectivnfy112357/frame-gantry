@@ -1,6 +1,6 @@
 {
   "indexVersion": "1.0.0",
-  "generatedAt": "2026-12-09T07:02:12.730Z",
+  "generatedAt": "2026-12-09T07:40:59.934Z",
   "entries": [
     {
       "id": "dataviz.bar-series",
@@ -182,6 +182,38 @@
         ],
         "sources": [
           "self"
+        ]
+      }
+    },
+    {
+      "id": "shot.game-race",
+      "version": "1.0.0",
+      "granularity": "shot",
+      "modality": "three",
+      "manifestDigest": "885701f2843a3a2a5a5be65f0237946ab6bdc49f040fe4aedf5bfbe35a26ba2b",
+      "tokenSummary": [
+        "color.surface",
+        "color.text",
+        "color.accent",
+        "color.muted",
+        "material.roughness",
+        "material.metalness",
+        "light.key.color",
+        "light.key.intensity",
+        "light.ambient.color",
+        "light.ambient.intensity",
+        "light.shadow.softness",
+        "camera.fov",
+        "type.family.body"
+      ],
+      "assetBytes": 8611,
+      "licenseSummary": {
+        "redistributable": true,
+        "kinds": [
+          "MIT"
+        ],
+        "sources": [
+          "self (procedural terrain/water/sky + engine-native model docs)"
         ]
       }
     },

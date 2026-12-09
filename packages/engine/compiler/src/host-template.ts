@@ -235,7 +235,8 @@ function bootstrap(
     '  var mounts = [];',
     '  function runMount(o2) {',
     '    if (typeof o2.c.mount !== "function") return Promise.resolve();',
-    '    var extras = { instanceSeed: o2.inst.seed, slots: o2.inst.slots, primitives: PRIMS };',
+    // fps 的唯一来源是计划（plan.fps）；烘焙要固定步长 dt = 1/fps（设计 §6.3），组件不应自己猜
+    '    var extras = { instanceSeed: o2.inst.seed, slots: o2.inst.slots, primitives: PRIMS, fps: FPS };',
     '    var tx = threeExtras(o2);',
     '    for (var key in tx) extras[key] = tx[key];',
     '    extras.asset = function (logicalPath) { return resolveAsset(o2.inst.cid, logicalPath, o2.inst.p); };',
@@ -273,7 +274,7 @@ function bootstrap(
     '      if (window.__renderSdk.themeViolations.length <= 20) console.warn("__renderSdk:theme-violation " + JSON.stringify({ instance: o.inst.p, token: role }))',
     '    }',
     '    var ctx = {',
-    '      frameIndex: f - o.inst.s, filmTime: f / FPS, instanceSeed: o.inst.seed, slots: o.inst.slots, el: el, theme: o.theme,',
+    '      frameIndex: f - o.inst.s, filmTime: f / FPS, fps: FPS, instanceSeed: o.inst.seed, slots: o.inst.slots, el: el, theme: o.theme,',
     '      style: function (role) { noteRole(role); return cssVar(role) },',
     '      fill: function (role) { noteRole(role); if (el) el.style.background = cssVar(role) },',
     '      stroke: function (role, w) { noteRole(role); if (el) { el.style.borderColor = cssVar(role); el.style.borderWidth = (typeof w === "number" ? w : 1) + "px"; el.style.borderStyle = "solid" } },',

@@ -1,6 +1,12 @@
 import { geometryDigest } from './digest.ts'
 import type { DigestableObject } from './digest.ts'
 import type { BuiltModel, Vec3 } from './model-doc.ts'
+import { ID, SceneDocError, fail, int, isObject, onlyKeys, num, token, vec } from './validate.ts'
+import type { BakedTable, GameSpec } from './game-doc.ts'
+import { validateGameSpec } from './game-doc.ts'
+
+// 错误类型与校验原语只有一份（validate.ts）；这里再导出是为了既有调用方按包根导入不改。
+export { SceneDocError } from './validate.ts'
 
 /**
  * 场景描述文档（SceneDoc，设计 §5）：{ terrain, water, sky, lights[], entities[], camera, timeline }。
@@ -18,17 +24,6 @@ import type { BuiltModel, Vec3 } from './model-doc.ts'
  *
  * 本包不 import three：THREE 由 vendor 单包提供为全局对象，运行时注入（§2.2 第 4 条）。
  */
-
-/** 结构错误：场景描述是内容，结构不成立时明确拒绝并给出指针，不做尽力解析。 */
-export class SceneDocError extends Error {
-  code: string
-  pointer: string
-  constructor(code: string, pointer: string, message: string) {
-    super(code + ' at ' + (pointer || '/') + ': ' + message)
-    this.code = code
-    this.pointer = pointer
-  }
-}
 
 export interface TerrainSpec {
   /** 世界尺寸 [x, z]（米） */
@@ -128,6 +123,12 @@ export interface SceneDoc {
   entities: EntitySpec[]
   camera: CameraSpec
   timeline: { durationFrames: number }
+  /**
+   * 3D 游戏系统配置（设计 §6）：车辆、输入时间线、AI、相机轨、HUD。
+   * 与场景同文件承载：输入时间线必须与场景实体/地形一起校验引用完整性，
+   * 拆成两份资产反而要在编译期维护一个「谁配谁」的映射。清单契约的新资产类型属 P7（§10.3）。
+   */
+  game?: unknown
 }
 
 /** 校验后的场景：只做结构归一（排序、补默认），不构造 three 对象。 */
@@ -141,59 +142,8 @@ export interface NormalizedScene {
   entities: EntitySpec[]
   camera: CameraSpec
   durationFrames: number
-}
-
-const TOKEN = /^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9]+)+$/
-const ID = /^[A-Za-z_][A-Za-z0-9_-]*$/
-
-function fail(code: string, pointer: string, message: string): never {
-  throw new SceneDocError(code, pointer, message)
-}
-
-function isObject(v: unknown): v is Record<string, unknown> {
-  return typeof v === 'object' && v !== null && !Array.isArray(v)
-}
-
-function onlyKeys(o: Record<string, unknown>, allowed: string[], where: string): void {
-  for (const k of Object.keys(o)) {
-    if (!allowed.includes(k)) fail('E_SCENE_UNKNOWN_FIELD', where + '/' + k, 'unknown field')
-  }
-}
-
-function num(v: unknown, where: string, extra: { positive?: boolean; min?: number; max?: number } = {}): number {
-  if (typeof v !== 'number' || !Number.isFinite(v)) fail('E_SCENE_NUMBER', where, 'expected a finite number')
-  if (extra.positive === true && v <= 0) fail('E_SCENE_NUMBER', where, 'expected a positive number, got ' + v)
-  if (extra.min !== undefined && v < extra.min)
-    fail('E_SCENE_NUMBER', where, 'expected >= ' + extra.min + ', got ' + v + '; lower the value or widen the range')
-  if (extra.max !== undefined && v > extra.max)
-    fail('E_SCENE_NUMBER', where, 'expected <= ' + extra.max + ', got ' + v + '; lower the value or widen the range')
-  return v
-}
-
-function int(v: unknown, where: string, min: number, max: number): number {
-  const n = num(v, where, { min, max })
-  if (!Number.isInteger(n))
-    fail('E_SCENE_NUMBER', where, 'expected an integer in [' + min + ',' + max + '], got ' + n + '; change it')
-  return n
-}
-
-function vec(v: unknown, len: 2 | 3, where: string): number[] {
-  if (!Array.isArray(v) || v.length !== len)
-    fail('E_SCENE_VECTOR', where, 'expected ' + len + ' numbers, got ' + JSON.stringify(v))
-  return v.map((x, i) => num(x, where + '[' + i + ']'))
-}
-
-function rgbLike(s: string): boolean {
-  return /^#/.test(s) || /^0x/i.test(s) || /^(rgb|hsl)a?\(/i.test(s)
-}
-
-/** 色值只允许 token 名：写死色值会让换主题不变（§5.2 材质行）。 */
-function token(v: unknown, where: string): string {
-  if (typeof v !== 'string' || v.length === 0)
-    fail('E_SCENE_TOKEN', where, 'expected a semantic token name such as color.surface')
-  if (rgbLike(v)) fail('E_SCENE_COLOR_LITERAL', where, 'literal colour ' + v + ' is forbidden; use a token')
-  if (!TOKEN.test(v)) fail('E_SCENE_TOKEN', where, 'expected a token like color.surface, got ' + v)
-  return v
+  /** 已校验的游戏配置；null = 这份场景不带游戏层 */
+  game: GameSpec | null
 }
 
 const TERRAIN_KEYS = ['size', 'segments', 'heightScale', 'seed', 'colorBand']
@@ -450,7 +400,7 @@ function normalizeCamera(raw: unknown, where: string): CameraSpec {
 /** 结构校验：未知字段拒绝、数值范围、引用完整性、时间线为正（§5.7）。 */
 export function validateSceneDoc(raw: unknown): NormalizedScene {
   if (!isObject(raw)) fail('E_SCENE_SHAPE', '', 'scene doc must be an object')
-  onlyKeys(raw, ['units', 'terrain', 'water', 'sky', 'lights', 'entities', 'camera', 'timeline'], '')
+  onlyKeys(raw, ['units', 'terrain', 'water', 'sky', 'lights', 'entities', 'camera', 'timeline', 'game'], '')
   if (raw.units !== undefined && raw.units !== 'm')
     fail('E_SCENE_UNITS', '/units', 'only metres are supported; convert elsewhere instead of mixing units')
   const terrain = raw.terrain === null ? null : normalizeTerrain(raw.terrain, '/terrain')
@@ -483,7 +433,16 @@ export function validateSceneDoc(raw: unknown): NormalizedScene {
   if (!isObject(tl)) fail('E_SCENE_SHAPE', '/timeline', 'timeline must be an object')
   onlyKeys(tl, ['durationFrames'], '/timeline')
   const durationFrames = int(tl.durationFrames, '/timeline/durationFrames', 1, 100000)
-  return { units: 'm', terrain, water, sky, lights, entities, camera, durationFrames }
+  // 游戏层引用车辆实体与场景实体，因此必须排在实体校验之后（引用完整性在校验期可判）
+  const game =
+    raw.game === undefined || raw.game === null
+      ? null
+      : validateGameSpec(raw.game, {
+          entityIds: new Set(entities.map((e) => e.id)),
+          dynamicIds: new Set(entities.filter((e) => e.physics.motion === 'dynamic').map((e) => e.id)),
+          durationFrames
+        })
+  return { units: 'm', terrain, water, sky, lights, entities, camera, durationFrames, game }
 }
 
 // ---------------------------------------------------------------------------
@@ -700,6 +659,14 @@ export interface BuiltScene {
   entities: BuiltEntity[]
   camera: CameraRig
   durationFrames: number
+  /**
+   * 已校验的游戏配置（设计 §6）。烘焙不在这里做：烘焙要 fps，而 fps 的唯一来源是
+   * 项目计划（宿主 ctx.fps），构造期拿不到就应当明确拒绝，不能猜一个默认帧率。
+   * 宿主入口 buildScene 拿到 fps 后调 bakeGame，把烘焙表挂在 game 上。
+   */
+  gameSpec: GameSpec | null
+  /** 宿主 buildScene 在拿到 fps 后挂上的烘焙结果；未经宿主入口构造时为缺省 */
+  game?: { spec: GameSpec; table: BakedTable }
   /** 同一文档 + 同一模型文档两次构造应相等（自测观测，不进交付门禁） */
   digest: string
 }
@@ -1154,6 +1121,7 @@ export function createSceneDoc(opts: SceneBuildOptions): {
       entities,
       camera,
       durationFrames: doc.durationFrames,
+      gameSpec: doc.game,
       digest: (h >>> 0).toString(16).padStart(8, '0')
     }
   }
