@@ -246,7 +246,7 @@ test('GN-G20-02/06 未实现的 expect.kind 必须是 needs-threshold，不得 p
   assert.equal(colorDecision('solid').value, 6)
 })
 
-test('GT-G20-05 采样区缺 expect 阻断；GR-G20-02 notJudged 合规通过', () => {
+test('GT-G20-05 采样区缺 expect 阻断；GR-G20-02 全 notJudged 不再通过、notJudged + 可判区才通过', () => {
   const comp = (expect: unknown) => ({
     id: 'shot.x',
     version: '1.0.0',
@@ -301,6 +301,7 @@ test('GT-G20-05 采样区缺 expect 阻断；GR-G20-02 notJudged 合规通过', 
       }
     ]
   ])
+  // §10.4：所有区域都 notJudged 时 checked=0——判据没有输入，不得以「判了 0 个区」通过。
   const ok = g20.run(
     ctx({
       plan: plan({ components: [comp({ kind: 'notJudged', reason: 'grain overlay' })] as never }),
@@ -308,7 +309,60 @@ test('GT-G20-05 采样区缺 expect 阻断；GR-G20-02 notJudged 合规通过', 
       frameStats: []
     })
   ) as Array<{ ruleId: string; status: string }>
-  assert.ok(ok.every((v) => v.status === 'pass'))
+  assert.ok(
+    ok.some((v) => v.ruleId === 'G20/COL-NO-JUDGEABLE' && v.status === 'block'),
+    JSON.stringify(ok)
+  )
+  assert.ok(!ok.some((v) => v.ruleId === 'G20/COL-OK'))
+
+  // 一个可判区 + 一个不判区：通过，理由进留痕
+  const mixedSet = new Map([
+    [
+      'shot.x@1.0.0',
+      {
+        id: 'shot.x',
+        acceptance: {
+          colorDeviation: {
+            sampleRegions: [
+              {
+                id: 'r',
+                rect: { x: 0, y: 0, width: 8, height: 8 },
+                expect: { kind: 'notJudged', reason: 'grain overlay' }
+              },
+              {
+                id: 'e',
+                rect: { x: 0, y: 0, width: 8, height: 8 },
+                expect: { kind: 'effect' }
+              }
+            ]
+          }
+        }
+      }
+    ]
+  ])
+  const mixed = g20.run(
+    ctx({
+      plan: plan({ components: [comp({ kind: 'notJudged', reason: 'grain overlay' })] as never }),
+      manifestSet: mixedSet as never,
+      frameStats: [],
+      regionStats: [
+        {
+          key: 'shot.x@1.0.0#e',
+          worstFrame: 0,
+          worstRatio: 0,
+          worstMeanDelta: 0,
+          framesJudged: 24,
+          minMeanLuma: 0,
+          framesWithContent: 1,
+          maxPixelLuma: 20
+        }
+      ]
+    })
+  ) as Array<{ ruleId: string; status: string }>
+  assert.ok(
+    mixed.some((v) => v.ruleId === 'G20/COL-OK' && v.status === 'pass'),
+    JSON.stringify(mixed)
+  )
 })
 
 test('tokenToRgb 支持 #rgb / #rrggbb / rgb()', () => {

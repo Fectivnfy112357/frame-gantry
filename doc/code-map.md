@@ -31,6 +31,7 @@
 | `packages/postprocess/` | 音频两遍响度处理、封装、ffprobe 探针、解码复测；唯一执行外部工具的地方 | `src/index.ts` |
 | `packages/validator/` | 单遍帧扫描、规则引擎、归因到最内层对象 | `src/index.ts` |
 | `packages/gates/` | 29 道门禁、消息模板、段与退役注册表、文档↔schema 比对、阈值策略 | `src/all.ts`（全门集合）、`src/registry.ts`（段与退役） |
+| `packages/scene3d/` | 引擎原生建模：模型描述文档（ModelDoc）的校验与参数化几何构造、布尔运算与降级、几何摘要；**不 import three**（运行时从 vendor 单包的全局 `THREE` 取），由宿主以 `ctx.scene3d` 注入 | `src/index.ts`（vendor 入口 `src/vendor-entry.ts`） |
 | `packages/game/` | 游戏原语：精灵表、瓦片、粒子、确定性模拟、碰撞、输入重放 | `src/index.ts` |
 | `packages/cli/` | 命令行解析、命令分发、退出码、拒绝项（F3） | `src/index.ts` |
 
@@ -52,6 +53,7 @@
 | 校验规则 | `packages/validator/src/rules/` | `rules/shared.ts`、G17–G23 的判据 |
 | 交付包内容 | `packages/sdk/src/deliver.ts` | G31、`packages/sdk/src/evidence.ts` |
 | 新增一个组件 | `components/<group>/<id>/` | `npm run registry:index`、G4/G25 的 contract test |
+| 模型描述的结构或几何构造 | `packages/scene3d/src/model-doc.ts` | `packages/scene3d/src/digest.ts`（摘要）、`packages/compiler/src/adapters/scene3d.ts`（vendor 落点与 three 别名）、组件里 `kind: model-doc` 的资产 |
 | CLI 参数或退出码 | `packages/cli/src/index.ts` | [development](development.md) §3.1、[architecture](architecture.md) §4.3 |
 | 文档或入口 | [AGENTS.md](../AGENTS.md) §1 | `npm run docs:check` |
 

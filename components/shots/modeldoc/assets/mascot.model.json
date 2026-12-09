@@ -1,0 +1,223 @@
+{
+  "units": "m",
+  "materials": {
+    "shell": {
+      "base": "color.accent",
+      "roughness": 0.35,
+      "metalness": 0.15
+    },
+    "face": {
+      "base": "color.text",
+      "roughness": 0.6,
+      "metalness": 0
+    },
+    "trim": {
+      "base": "color.muted",
+      "roughness": 0.8,
+      "metalness": 0.05
+    }
+  },
+  "nodes": [
+    {
+      "id": "body",
+      "type": "capsule",
+      "radius": 0.34,
+      "length": 0.42,
+      "capSegments": 8,
+      "radialSegments": 20,
+      "material": "shell"
+    },
+    {
+      "id": "head",
+      "type": "sphere",
+      "radius": 0.32,
+      "widthSegments": 32,
+      "heightSegments": 20,
+      "material": "shell",
+      "transform": {
+        "position": [
+          0,
+          0.62,
+          0
+        ]
+      }
+    },
+    {
+      "id": "face-cut",
+      "type": "sphere",
+      "radius": 0.19,
+      "widthSegments": 16,
+      "heightSegments": 12,
+      "material": "face",
+      "transform": {
+        "position": [
+          0,
+          0.64,
+          0.24
+        ]
+      }
+    },
+    {
+      "id": "visor",
+      "type": "csg",
+      "operation": "intersect",
+      "operands": [
+        "head",
+        "face-cut"
+      ],
+      "material": "face",
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "id": "ear",
+      "type": "cone",
+      "radius": 0.1,
+      "height": 0.28,
+      "radialSegments": 16,
+      "material": "trim"
+    },
+    {
+      "id": "ears",
+      "type": "instance",
+      "source": "ear",
+      "transforms": [
+        {
+          "position": [
+            -0.2,
+            0.92,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0.35
+          ]
+        },
+        {
+          "position": [
+            0.2,
+            0.92,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            -0.35
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eye",
+      "type": "sphere",
+      "radius": 0.045,
+      "widthSegments": 12,
+      "heightSegments": 8,
+      "material": "face"
+    },
+    {
+      "id": "eyes",
+      "type": "instance",
+      "source": "eye",
+      "transforms": [
+        {
+          "position": [
+            -0.11,
+            0.68,
+            0.28
+          ]
+        },
+        {
+          "position": [
+            0.11,
+            0.68,
+            0.28
+          ]
+        }
+      ]
+    },
+    {
+      "id": "skirt",
+      "type": "lathe",
+      "points": [
+        [
+          0.02,
+          0
+        ],
+        [
+          0.42,
+          0
+        ],
+        [
+          0.36,
+          0.16
+        ],
+        [
+          0.28,
+          0.2
+        ]
+      ],
+      "segments": 32,
+      "material": "trim",
+      "transform": {
+        "position": [
+          0,
+          -0.02,
+          0
+        ]
+      }
+    },
+    {
+      "id": "antenna",
+      "type": "tube",
+      "points": [
+        [
+          0,
+          0.94,
+          0
+        ],
+        [
+          0.02,
+          1.12,
+          0
+        ],
+        [
+          0.12,
+          1.24,
+          0
+        ]
+      ],
+      "radius": 0.012,
+      "tubularSegments": 8,
+      "radialSegments": 6,
+      "material": "face"
+    },
+    {
+      "id": "tail",
+      "type": "torus",
+      "radius": 0.1,
+      "tube": 0.03,
+      "radialSegments": 8,
+      "tubularSegments": 20,
+      "material": "trim",
+      "transform": {
+        "position": [
+          0,
+          0.1,
+          -0.36
+        ],
+        "rotation": [
+          0,
+          1.5708,
+          0
+        ]
+      }
+    }
+  ]
+}

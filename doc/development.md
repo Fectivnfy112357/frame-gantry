@@ -88,6 +88,7 @@ render-sdk/
     postprocess/
     validator/
     gates/
+    scene3d/                    # 模型描述构造（参数化几何 + 布尔 + 几何摘要）；不 import three
     game/
     cli/
   components/
@@ -516,7 +517,7 @@ export interface Capabilities {
 | `encodeSpec` | **B**（值来自 plan，落盘可由 ffprobe 复核） | `sdk/normalize.ts` 从 `Project.encode` + 默认 profile 生成 | G17（八项比对）、L6 `mux` | `{ codec: h264 或 hevc; pix_fmt: yuv420p 或 yuv422p 或 yuv444p; colorPrimaries: bt709 或 bt2020; colorTransfer: bt709 或 smpte2084; colorMatrix: bt709 或 bt2020nc; streamLayout: video+audio 或 video }` | 缺失 → `G17/INT-SPEC-MISSING` 阻断（早期判据无字段可读） |
 | `timingObserved` | **B**（L4 从帧文件 mtime 重算） | `runtime/src/watchdog.ts` 采集，但**由 L4 重新 stat 一遍生成**，不读 L5的`timingReported` | G15（stall 与总时长） | `TimingObserved`；`intervalsMs` 长度 = 帧数-1；`granularityNs` 实测 | `granularityNs ≥ 1e6` → `G15/STALL-GRANULARITY` 转 `needs-evidence` 并登记（架构的盲区表），不得误判为 pass |
 | `granularity` | **S**（manifest 自报，但由 G4 从 `plan.components` 重算嵌套合法性） | 组件作者（`manifest.json`） | G4（嵌套/深度）、G25（分类规约）、fingerprint `registryDigest` | 8 值封闭枚举：`atom、asset、effect、shot、segment、layout、dataviz、hud` | 非法值 → `G4/COMP-SCHEMA` 阻断；`atom` 出现在非叶子位置 → `G4/COMP-DEPTH` 阻断 |
-| `expect.kind` | **D**（声明基线），但期望值本身是 **B**（L4 从主题包重算） | 组件作者声明 `kind` 与参数；期望色由 `gates/post/g20` 从 `theme.json + overrides` 重算 | G20（每个采样区域）、G23（归因）、fingerprint（`notJudged` 进 fingerprint） | 判别式联合：`{kind:'solid', token}` ｜ `{kind:'ramp', from, to}` ｜ `{kind:'palette', tokens[], maxOutOfPalette}` ｜ `{kind:'effect'}` ｜ `{kind:'notJudged', reason}` | 区域无 `expect` → `G20/COL-NOTJUDGED-MISSING` 阻断；`kind` 未实现（只有 solid）→ `G20/COL-KIND-UNSUPPORTED` 转 `needs-threshold`（不静默放过） |
+| `expect.kind` | **D**（声明基线），但期望值本身是 **B**（L4 从主题包重算） | 组件作者声明 `kind` 与参数；期望色由 `gates/post/g20` 从 `theme.json + overrides` 重算 | G20（每个采样区域）、G23（归因）、fingerprint（`notJudged` 进 fingerprint） | 判别式联合：`{kind:'solid', token}` ｜ `{kind:'ramp', from, to}` ｜ `{kind:'palette', tokens[], maxOutOfPalette}` ｜ `{kind:'effect'}` ｜ `{kind:'notJudged', reason}` | 区域无 `expect` → `G20/COL-NOTJUDGED-MISSING` 阻断；**已实现 `solid` / `effect` / `notJudged` 三种**（`notJudged` 必须有非空 reason）；`ramp` / `palette` 的色差阈值未裁决 → `G20/COL-KIND-UNSUPPORTED` 转 `needs-threshold`（不静默放过）；所有区域都 `notJudged` 时 `G20/COL-NO-JUDGEABLE` 阻断（判据没有输入，不得以「判了 0 个区」通过） |
 | `chromeFlagsBackend[]` | **X**（探针实测回报） | `runtime/src/render-env.ts` `classifyFlags` | G11b（恰好等于预期集合）、fingerprint（参与相等比较）、G22 | `string[]`，元素形如 `--use-gl=angle`；**顺序无关，集合相等**。仅允许出现三类：`--use-gl=`*、`--use-angle=`*、`--enable-unsafe-swiftshader`、`--disable-gpu-compositing` | 不等 → `G11/ENV-FLAG-MISMATCH`：承诺模式阻断，`envDrift` 时降 C3 |
 | `hostDerivedFlags[]` | **X**（只记录） | 同上 | fingerprint（**只记录不比较**）、G31（存在性） | `string[]`，只含真正随宿主资源漂移的项：`--force-gpu-mem-available-mb=*`、`--js-flags=*`、`getLowMemoryFlags()` 产物 | 缺失不阻断；**任何门禁不得据它判失败**（用例 `GR-G11-06` 专门造「hostDerived 变化」证明不误伤） |
 | `captureModeActual` | **B**（宿主 trace 行，落盘可重读） | `runtime/src/meta.ts` 读 `[INFO] [Render:trace]`的`captureMode`（需 `--debug`）；缺失时退回日志解析（X，需正向 fixture） | G11b、fingerprint、G12 | `string`；**承诺模式期望 `screenshot`**〔实测〕，`beginframe` 与未知值视为异常 | ≠ `screenshot` → `G11/ENV-CAPTURE-MODE` 阻断；trace 行整体缺失 → 见 [gates](gates.md) §2「通道未启用 vs 事件缺失」两分 |
@@ -546,8 +547,8 @@ manifest 是组件的可执行契约（[architecture](architecture.md) §3.2）�
 | `inputs[]` | array | 是 | 每项：`name`、`type`（text/number/series/color-role/enum/asset-ref/component-ref）、`required`、`maxItems`、`maxLength`、`range`、`enum`、`unit`、`hint` | 槽位裁决的唯一依据 |
 | `children` | object | 否 | `allowedGranularity[]`、`allowedIds[]`、`maxItems`、`minItems` | 嵌套合法性 |
 | `themeTokens` | object | 是 | `consumes[]`（token 全名）、`optional[]`（带 fallback 的 token 全名） | 主题消费与越权读取判定 |
-| `assets[]` | array | 有资产时必填 | `id`、`path`、`sha256`、`bytes`、`kind`（model/texture/font/motion/audio）、`required`、`loadAt`（`mount`/`firstFrame`） | 资产寻址与按需加载 |
-| `license` | object | 有资产时必填 | 每资产 `source`、`spdx` 或 `custom`、`redistributable`、`attribution`、`notes` | 索引摘要与留痕（G26 已退役，不再参与准入裁决） |
+| `assets[]` | array | 有资产时必填（无资产可为空数组） | **实际字段只有 5 个**：`path`、`sha256`、`bytes`、`required`、`kind`。`kind` 是 1.1.0 新增的封闭枚举（9 值）：`model` / `scene` / `model-doc` / `texture` / `environment` / `font` / `animation` / `audio` / `other`。`kind` 决定加载器与 G5 的扩展名自洽判据 | 资产寻址、加载器选择与按需加载 |
+| `license` | object \| null | 否（可选，`null` = 未登记来源） | `source`、`license`、`redistributable`。**只作来源溯源留痕**：G26 已退役，`redistributable` 不参与任何准入裁决 | 索引摘要（`licenseSummary`）与留痕；缺省不阻断 |
 | `timing` | object | 是 | `minFrames`、`maxFrames`、`cutPointsDeclared[]`（相对组件起点的帧偏移）、`loopAllowed`、`staticTailFrames` | 切点与死帧判据的组件级基准 |
 | `randomness` | object | 是 | `needsSeed`、`prng`（算法 id）、`seedScope`（`instance`/`perFrame`） | 同种子同帧同画面 |
 | `acceptance` | object | 是 | `maxStillFrames`、`blackFrameAllowed`、`colorDeviation{space,metric,maxDelta,sampleRegions[]}`、`expectedCuts[]`、`audioTargets{lufs,truePeakDbtp}`（可选） | 内容类门禁与归因的声明来源 |
@@ -564,6 +565,7 @@ manifest 是组件的可执行契约（[architecture](architecture.md) §3.2）�
 | `children` | 嵌套门禁 | 任意嵌套合法 → 帧分配可能自我重叠，归因无法唯一定位 |
 | `themeTokens` | 主题门禁、主题不写死审计 | 无法判断组件是否读了主题，也无法判断是否越权读未声明 token |
 | `assets[].sha256` | 资产门禁 | 资产无法按 content hash 寻址，缓存与复现都失效 |
+| `assets[].kind` | 资产门禁（`G5/ASSET-KIND`，扩展名自洽）、编译器（`planAssets` 按类型选加载器与落盘子目录）、fingerprint（`assetDigest`，进比较集） | 编译器只能靠扩展名猜加载方式，G5 也只能靠扩展名判合法性；类型写错时加载器选错、画面静默缺件 |
 | `license` | 索引摘要（`licenseSummary`） | 许可字段不再由门禁判定，但仍是索引摘要与留痕的输入 |
 | `timing.cutPointsDeclared` | 切点门禁 | 切点无法与编排比对，只能靠帧差猜 |
 | `acceptance.maxStillFrames` | 死帧门禁、归因门禁 | 死帧检查没有组件级基准，只能全片一个阈值 → 误报合法静态镜头 |
@@ -669,7 +671,9 @@ zod 定义 → src/json-schema/*.schema.json（构建期 npm run gen:schema）
         → 断言 §2.4/[gates](gates.md) §2 的字段表与 schema 的属性集合相等（tools/spec-sync.mjs）
 ```
 
-第三条断言是本文新增的机械保证：**架构文档的字段表与实现 schema 不得漂移**。实现方式是把本文 §2.3/§2.4 的字段名列表抄进 `tools/spec-sync.mjs` 的常量表（一次性），CI 比对 schema 属性集合；差异即失败并输出「架构有、schema 无」与「schema 有、架构无」两列。用例 `UT-SCHEMA-10`。
+第三条断言是本文新增的机械保证：**文档的字段表与实现 schema 不得漂移**。实现方式不是手抄常量表，而是**解析文档原文**：`packages/gates/src/publish/contract-sync.ts` 读本文 §2.4.1 的 manifest 字段表与同文件的 `RenderPlan` / `PlanComponent` / `ProjectInput` 接口代码块，与 live zod schema 的**顶层字段集合**双向比对；`npm run spec:sync` 与 G30④ 共用这一份实现，差异即失败并输出「文档有、schema 无」与「schema 有、文档无」两列。用例 `UT-SCHEMA-10`。
+
+**它证明什么、不证明什么**：只比顶层字段集合与三个接口块的字段名。`assets[].kind` 这类嵌套字段、枚举取值与必填性都不在比对范围——`spec:sync` 绿**不代表** `kind` 已被文档描述，嵌套字段的准确性靠 §2.4.1 的字段行与 G5/G30 的判据各自承担。
 
 ---
 
@@ -1291,6 +1295,11 @@ node_modules/.bin/hyperframes render --format=png-sequence --fps=24 --workers=1 
 | E16 | §1.2 目录树把 `components/{shared,atoms,assets}` 与 `components/hud` 画成目标形态 | 实际 `components/` 只有 `dataviz / effects / hud / layouts / segments / shots`：`shared/`、`atoms/`、`assets/` 不存在，共享代码目前没有独立目录 | 按实现为准：目录是增量长出来的，不预建空占位（空目录读起来像已覆盖）。§1.2 因此只作**设计期**目录树；目录级职责与改动落点改由 [code-map](code-map.md) 拥有，`npm run docs:check` 守「code-map 的包清单 ↔ 磁盘包目录」双向一致 | `ls components`；[code-map](code-map.md) §1–§2；`tools/docs-check.mjs` |
 | E17 | §1.2 目录树把 `md-lint-known-gaps.json` 注成「已知缺口登记（md:lint 的 knownGaps=1）」 | 该文件 `gaps` 为空数组，`npm run md:lint` 实际输出 `knownGaps=0` | 按实现这一侧：`knownGaps` 是**每次运行的结果**，不是配置值——豁免一条就变 1，修掉一条又回 0，把数字抄进目录树等于给一个每轮都变的量找第二个拥有者。判据未变（`tools/md-table-lint.mjs` 仍按 `gaps` 登记豁免，新增错位照样失败），所以不是判据放松，只是注释不该带这个数 | `tools/md-lint-known-gaps.json`（`"gaps": []`）；`npm run md:lint`的`knownGaps=0`；`tools/md-table-lint.mjs` |
 | E18 | §1.2 目录树曾列举「仓根有哪些文档」 | 文档已集中到 `doc/`，仓根只留 `AGENTS.md`，另有 `fixtures/gates/*/README.md` 作夹具说明 | 按实现这一侧：文档清单是目录级事实，由 [AGENTS.md](../AGENTS.md) §1 入口表拥有，`npm run docs:check` 守「每份 `doc/*.md` 都在入口表 + 仓根无其它 `.md` + 范围外无游离 `.md`」。树里不再抄名单 | `ls *.md`；`ls doc`；`tools/docs-check.mjs` |
+| E19 | [design-3d-and-game](design-3d-and-game.md) 的「材质引用」一节要求「模型描述的材质只写 token，渲染期材质解析必须走受控入口」 | 模型描述的 `materials[].base` 由宿主注入的 `resolveToken` 直接从解析后的 `THEME` 映射取值；它**不经过** `ctx.theme` 的越权读 guard（guard 是 `ctx.theme` 的 Proxy，构造器读的是宿主闭包里的 token 表） | 构造发生在挂载期、由宿主注入的解析器完成，组件拿不到「裸色入口」；但「越权读 token」这件事对模型描述不可观测——`consumes` 声明仍由 G3④ 检查，G29 的静态扫描只看组件源码、不看 JSON 资产。不假装 guard 覆盖了它；要覆盖得给构造器加逐 token 的登记通道（属能力包 API 变更，不在本阶段） | `packages/compiler/src/host-template.ts`（`install(window, { resolveToken })`）；`packages/scene3d/src/model-doc.ts`（`buildMaterials`）；G3b 的 guard 实现 |
+| E20 | [design-3d-and-game](design-3d-and-game.md) 的「布尔运算与回退」一节只写「非流形输入或运算抛错 → 降级组合体」 | 闭合性预检只对**输入**成立（焊接后数边界边）。布尔库的输出是带 T 型接缝的非索引三角汤，同一个预检对它不成立，所以「布尔结果再当操作数」（嵌套布尔）会走降级而不是再次求值 | 这是观测到的事实：输出三角化后边被拆分，按几何焊接会出现 4 面共边。要支持嵌套布尔得先把输出重三角化成流形（或改判据为「库能算就算」），两者都不该在 P2 顺手改；当前行为是**显式降级**（`degraded[{node,reason}]` 进结果、进日志），不是静默替代 | `packages/scene3d/src/model-doc.ts`（`isClosedManifold` / `buildCsg`）；`tests/unit/scene3d/model-doc.test.ts` 的 `GT-MODELDOC-03`（开放面必降级）与 `GR-MODELDOC-02` 的边界注释 |
+| E21 | §2.4.2 的消费方表写「每个 manifest 字段至少有一个消费方」，读起来像「表里写的门禁规则都真实存在」 | 实测：85 条 G 前缀消费方里，46 条能落到实际发出的 `ruleId`（含同族前缀），39 条落不到；这 39 条去重成 **25 个判据名**（登记表实测：9 `missing` + 2 `alias` + 14 `aspect`），其中 9 个 `missing` 是**未实现的判据**（`G4/COMP-CHILDREN-COUNT`、`G4/TIMING`、`G4/TIMING-EASE`、`G3/THEME-OPTIONAL`、`G5/ASSET-REQUIRED`、`G14/FRM-DETERMINISM`、`G20/COL-RAMP`、`G20/COL-PALETTE`、`G23/ATTR-REMEDIATION`） | 硬收紧子判据会把真实条目一并误红（此前只校验门禁编号）。处理方式：能校验的先校验（子判据必须精确等于或同族前缀于实际发出的 ruleId），不能校验的逐条登记在 `UNRESOLVED_GATE_CRITERIA` 并标注 `alias` / `aspect` / `missing`；登记表由 `consumer-targets` 测试钉住（过期登记、孤儿登记、无理由登记都会失败）。**这不是放行**：新增字符串必须先登记，且 `missing` 条目就是这张表自己的欠账清单 | `packages/registry/src/consumers.ts`（`UNRESOLVED_GATE_CRITERIA` / `criterionGapOf` / `checkConsumerTableIntegrity`）；`tests/unit/registry/consumers.test.ts` 的 `GT-G25-CONSUMER-TARGET-d/f/g` 与 `UT-G25-CONSUMER-GAPS` |
+| E22 | 设计文档要求「凡引入新依赖的阶段都要先把回归报告模板与校验脚本落地，否则依赖变更本身就会被自己的门禁拦住」 | 本块新增 `three-bvh-csg` 与 `three-mesh-bvh`（`packages/scene3d` 的布尔运算依赖），lockfile 因此变更；模板与形态校验此前已落地（`registry/regression-report.template.json` + `checkRegressionReportShape`）；`registry/regression-report.json` **本来就在 main 上且被 git 跟踪**，真实缺口是它没覆盖本次新增的两个包（`newDependencies` 只有 `three@0.187.0`） | 回归证据是实跑的：`npm test` 353/353、`npm run test:gates` 135/135、`npm run test:silent` 26 例 0 失败、`npm run test:e2e` 8/8（含 240 帧样片与交付包）。不提交报告的理由有两条且都可复核：本块不跑 PUB 审计；合并到 main 后基准 diff 归零，G27 的「lockfile 变更」不触发。另一条更值得记住的边界：G27 只校验报告**形态与 status**，不把 `newDependencies` 与 lockfile 做覆盖比对，所以一份「形态合法但漏记新依赖」的报告仍会通过——本行登记的就是这个缺口，补报告要按四项真跑一次并填真实结果。**在合并前从分支跑发布审计时 G27 会因 lockfile 变更阻断**（缺报告），那是判据的正确结论，不是待修缺陷 | `package.json` / `package-lock.json`（新增依赖）；`registry/regression-report.template.json`；`packages/schema/src/publish.ts`（`checkRegressionReportShape`）；本次五套测试的真实输出 |
+| E23 | 设计 §9.2 要求组件入库带「跨主题跨题材契约测试」，[gates](gates.md) G25④ 要求每个被审计组件都有 contract test 报告 | `registry/contract-tests.json` 原有 10 条不含 `shot.modeldoc`，于是该组件真实出片时 G25 报 `PUB-CONTRACT-MISSING`（`needs-evidence`）、G31 随之 `DELIVER-NEEDS-EVIDENCE`。本块补 `tests/gates/phaseP2-contract.test.ts`：4 次真实运行（2 主题 × 2 题材；s1 取项目原样 48 帧、s2 换种子 6 帧），把实测 verdicts 写入报告并并入既有条目 | 报告必须是真实运行的产物，不能手写：该测试同时断言 G3/G18/G20/G29 不阻断、G5/G9 不阻断、帧数等于计划。**G31 在这条 png-sequence e2e 上仍判 block**：`G17/INT-NO-MEDIA` 与 `G21/AUD-NOT-APPLICABLE` 是 `not-implemented`，而 G31(5) 把 `not-implemented` 计入非 pass——这是 G31 的设计语义（没有媒体/音频证据不能标 qualified），不是契约缺口：同一判据在 `out/e2e/mp4/verdicts.json` 里是 `G31/DELIVER-OK=pass`。要让这条组件出「合格交付」，应把它放进媒体+音频的交付工程（P7/交付阶段），不是放宽 G31 | `tests/gates/phaseP2-contract.test.ts`；`registry/contract-tests.json`（`shot.modeldoc` 条目）；`out/e2e/model-doc/verdicts.json`（`needs-evidence` 已清零）；`out/e2e/mp4/verdicts.json`（G31 pass 对照） |
 
 **未验证项（是缺口，不是差异）**：Phase D 留下的三条缺口都不在 Phase E 的交付物清单里（§5.7 的①–⑦ 没有 GPU 成本、C3 对照报告、贴图/骨骼/KTX2/Draco），因此维持 §5.6.1 末段的登记，不在本阶段顺手扩范围：① GPU 路径的 3D 成本未测（CLI 仍拒绝 `--backend chrome-gpu`，本机无独显）；② `--workers 4` + `--allow-env-drift`的C3 对照报告未产出（G22 退役后链路里没有对应脚本）；③ 贴图／骨骼／动画／KTX2／Draco 未验证（3D 组件用程序化几何、无资产）；④ pixi 通道零消费：`compiler/src/adapters/pixi.ts`、`modality: 'pixi'` 枚举与 G27④的`requiresPixi` 链路都已实现，但仓库 17 个组件里 0 个 `modality=pixi`（16 dom + 1 three），`pixi.js` 也不在 `package.json` 依赖里——新增 pixi 组件前要先加依赖并跑通链路，否则 G27④的pixi 分支没有真实用例。
 

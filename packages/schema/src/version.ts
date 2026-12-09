@@ -14,3 +14,19 @@ export function major(v: string): number {
   const n = Number.parseInt(String(v).split('.')[0] ?? '', 10)
   return Number.isNaN(n) ? -1 : n
 }
+
+/** 语义化版本比较：a < b。片段非法按 0 处理（版本号本身已由 schema 正则约束）。 */
+export function versionLessThan(a: string, b: string): boolean {
+  const pa = String(a)
+    .split('.')
+    .map((x) => Number.parseInt(x, 10) || 0)
+  const pb = String(b)
+    .split('.')
+    .map((x) => Number.parseInt(x, 10) || 0)
+  for (let i = 0; i < Math.max(pa.length, pb.length, 3); i++) {
+    const x = pa[i] ?? 0
+    const y = pb[i] ?? 0
+    if (x !== y) return x < y
+  }
+  return false
+}

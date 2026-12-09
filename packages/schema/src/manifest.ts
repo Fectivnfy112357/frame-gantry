@@ -44,6 +44,13 @@ export interface ThemeTokensSpec {
 export type AssetKind =
   'model' | 'scene' | 'model-doc' | 'texture' | 'environment' | 'font' | 'animation' | 'audio' | 'other'
 
+/**
+ * assets[].kind 是在哪个清单版本引入的（§10.3 的「旧版本清单声明新类型 → 拒绝」）。
+ * 判据在 G4（COMP-VERSION-NEWTYPE）：manifestVersion 低于它却出现 kind → 阻断，
+ * 不能静默当 other。版本号只有这一处，迁移说明与门禁都从这里取。
+ */
+export const ASSET_KIND_SINCE = '1.1.0'
+
 export const ASSET_KINDS: ReadonlyArray<AssetKind> = [
   'model',
   'scene',

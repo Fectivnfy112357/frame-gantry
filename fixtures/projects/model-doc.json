@@ -1,0 +1,23 @@
+{
+  "id": "model-doc",
+  "fps": 24,
+  "width": 320,
+  "height": 240,
+  "durationFrames": 48,
+  "seed": 5,
+  "theme": {
+    "base": "dark-grid"
+  },
+  "timeline": [
+    {
+      "id": "main",
+      "component": {
+        "id": "shot.modeldoc",
+        "version": "1.0.0"
+      },
+      "startFrame": 0,
+      "durationFrames": 48,
+      "slots": {}
+    }
+  ]
+}

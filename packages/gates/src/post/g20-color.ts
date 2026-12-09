@@ -66,12 +66,14 @@ export const g20: Gate = {
     }
     const tokens = resolveTheme(themeRaw, ctx.project.theme.overrides).tokens
     let checked = 0
+    let declaredRegions = 0
     // §10.2：不判区的理由要进交付留痕（只记录、不比较）
     const notJudged: string[] = []
     for (const c of ctx.plan.components) {
       const m = ctx.manifestSet.get(manifestKey(c.id, c.version))
       const regions = m?.acceptance.colorDeviation?.sampleRegions ?? []
       for (const r of regions) {
+        declaredRegions++
         if (!r.expect) {
           out.push(
             makeVerdict({
@@ -316,6 +318,31 @@ export const g20: Gate = {
           )
         }
       }
+    }
+    // §10.4：所有区域都标 notJudged 时 checked=0，判据没有输入。
+    // 「什么都没判」不得以「判了 0 个区」的形式通过——那是空判据。组件完全不声明采样区
+    // 不走这条（没有声明的期望，就不是 G20 的对象），但声明了却一个都不判必须报出来。
+    if (
+      declaredRegions > 0 &&
+      checked === 0 &&
+      !out.some((v) => v.status === 'block' || v.status === 'needs-evidence' || v.status === 'needs-threshold')
+    ) {
+      out.push(
+        makeVerdict({
+          gateId: 'G20',
+          ruleId: 'G20/COL-NO-JUDGEABLE',
+          status: 'block',
+          objectKind: 'component',
+          objectId: ctx.plan.compositionId,
+          field: 'acceptance.colorDeviation.sampleRegions[]',
+          current: declaredRegions + ' region(s) declared, 0 judged',
+          limit: 'at least one region with a judgeable expect.kind (solid/effect)',
+          remediation: 'declare a solid/effect region whose expectation can be judged, or keep fewer notJudged regions',
+          evidence: 'manifest.json#/acceptance',
+          stage: 'P',
+          inputTrust: ['D']
+        })
+      )
     }
     if (out.length === 0)
       out.push(

@@ -1,0 +1,11 @@
+{
+  "note": "kind=texture 声明在 .glb 上：扩展名自洽判据必须拦（G5/ASSET-KIND）；sha/bytes 由测试按内容重算",
+  "content": "glTF-binary-fake",
+  "declared": {
+    "path": "assets/model.glb",
+    "sha256": "shaFromContent",
+    "bytes": "bytesFromContent",
+    "required": true,
+    "kind": "texture"
+  }
+}

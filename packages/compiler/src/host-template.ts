@@ -180,6 +180,12 @@ function bootstrap(
     '  function comp(g) { var c = window[g]; return c && (c.default || c); }',
     // three 通道：适配器由 vendor/three-adapter.js 提供，先建再 mount（mount 需要 scene/camera/material）
     '  var THREE_RT = window.__renderSdkThreeAdapter ? window.__renderSdkThreeAdapter.installThreeRuntime(window) : null;',
+    // scene3d（模型描述构造）：必须在 three 之后 install；失败不吞，日志里留原因
+    '  var SCENE3D = null;',
+    '  if (window.__renderSdkScene3dVendor && window.__renderSdkScene3dVendor.install) {',
+    '    try { SCENE3D = window.__renderSdkScene3dVendor.install(window, { resolveToken: function (t) { return THEME[t] } }) }',
+    '    catch (errS3) { console.error("scene3d install failed", errS3 && errS3.message) }',
+    '  }',
     '  for (var n = 0; n < INSTANCES.length; n++) {',
     '    var inst = INSTANCES[n];',
     '    var el = document.getElementById("__inst_" + n);',
@@ -201,7 +207,9 @@ function bootstrap(
     // 加载器只在 mount 期可用：模型/贴图/环境都由受控入口创建，组件不自己 new 加载器
     '      model: function (url) { return o.threeApi.loadModel(url) },',
     '      texture: function (url, role) { return o.threeApi.loadTexture(url, role) },',
-    '      environment: function (url) { return o.threeApi.setEnvironment(url) }',
+    '      environment: function (url) { return o.threeApi.setEnvironment(url) },',
+    // 模型描述构造器（设计 §2.2：宿主以 ctx 注入，组件不 import 能力包）
+    '      scene3d: SCENE3D',
     '    }',
     '  }',
     '  function drawAt(f) {',

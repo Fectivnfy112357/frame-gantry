@@ -17,7 +17,7 @@
     "lint:fix": "eslint . --fix",
     "format": "prettier --write \"**/*.{ts,mts,cts,js,mjs,cjs}\"",
     "format:check": "prettier --check \"**/*.{ts,mts,cts,js,mjs,cjs}\"",
-    "verify": "npm run typecheck && npm run lint && npm run format:check && npm run depcruise && npm run spec:sync && npm run md:lint && npm run docs:check",
+    "verify": "npm run typecheck && npm run lint && npm run format:check && npm run depcruise && npm run spec:sync && npm run md:lint && npm run docs:check && npm run docs:cases",
     "test": "NODE_COMPILE_CACHE=./out/.node-cache node --test --experimental-strip-types \"tests/unit/**/*.test.ts\" \"tests/contract/**/*.test.ts\"",
     "test:gates": "NODE_COMPILE_CACHE=./out/.node-cache node --test --experimental-strip-types \"tests/gates/**/*.test.ts\"",
     "test:e2e": "NODE_COMPILE_CACHE=./out/.node-cache node --test --experimental-strip-types \"tests/e2e/**/*.test.ts\"",
@@ -29,7 +29,8 @@
     "docs:check": "node tools/docs-check.mjs",
     "test:contract": "NODE_COMPILE_CACHE=./out/.node-cache node --test --experimental-strip-types \"tests/contract/**/*.test.ts\"",
     "test:silent": "NODE_COMPILE_CACHE=./out/.node-cache node tools/gate-selftest.mjs --all",
-    "ci:full": "node tools/ci-full.mjs"
+    "ci:full": "node tools/ci-full.mjs",
+    "docs:cases": "node tools/docs-case-audit.mjs"
   },
   "dependencies": {
     "ajv": "^8.17.1",
@@ -50,6 +51,8 @@
     "prettier": "^3.10.2",
     "puppeteer-core": "^25.16.0",
     "three": "^0.187.0",
+    "three-bvh-csg": "0.0.19",
+    "three-mesh-bvh": "0.10.0",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.75.0",
     "zod-to-json-schema": "^3.24.5"
