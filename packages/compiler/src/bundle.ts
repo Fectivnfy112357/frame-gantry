@@ -51,11 +51,36 @@ export function moduleDigestOf(bundleText: string): string {
  * 与组件 bundle 的区别：不打 inline sourcemap（体积），并且允许 beminify。
  * 这些文件不是组件闭包的一部分，因此不进 G25⑦ 的 host 内联判定。
  */
+export interface VendorBundleOptions {
+  /**
+   * 把 'three' 解析到这份「全局 THREE 再导出」垫片（设计 §2.2 第 4 条）。
+   * 能力包（scene3d 及其布尔库）因此不会在 vendor 里打进第二份 three。
+   */
+  aliasThree?: string
+}
+
+/** three 的 webgpu/tsl 子路径只被布尔库的可选 WebGPU 分支引用；本项目保持 WebGL，映射成空模块。 */
+function threeGlobalAlias(shimPath: string): import('esbuild').Plugin {
+  return {
+    name: 'three-global-alias',
+    setup(pluginBuild) {
+      pluginBuild.onResolve({ filter: /^three$/ }, () => ({ path: shimPath }))
+      pluginBuild.onResolve({ filter: /^three\/(tsl|webgpu)$/ }, () => ({ path: 'empty', namespace: 'three-stub' }))
+      pluginBuild.onLoad({ filter: /.*/, namespace: 'three-stub' }, () => ({
+        contents: 'export default {}',
+        loader: 'js'
+      }))
+    }
+  }
+}
+
 export async function bundleVendor(
   entry: string | { contents: string; resolveDir: string },
-  globalName: string
+  globalName: string,
+  opts: VendorBundleOptions = {}
 ): Promise<BundleResult> {
   const result = await build({
+    ...(opts.aliasThree ? { plugins: [threeGlobalAlias(opts.aliasThree)] } : {}),
     ...(typeof entry === 'string'
       ? { entryPoints: [entry] }
       : { stdin: { contents: entry.contents, resolveDir: entry.resolveDir, loader: 'ts' as const } }),

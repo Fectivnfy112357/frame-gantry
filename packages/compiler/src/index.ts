@@ -13,6 +13,7 @@ import type { Instance } from '@render-sdk/registry'
 import { deriveInstanceSeed } from '@render-sdk/registry'
 import { bundleComponent, bundleVendor } from './bundle.ts'
 import { threeConfigFor, THREE_VENDOR_FILE, THREE_ADAPTER_FILE, THREE_VENDOR_ENTRY } from './adapters/three.ts'
+import { SCENE3D_VENDOR_FILE, SCENE3D_ADAPTER_ENTRY, SCENE3D_THREE_SHIM } from './adapters/scene3d.ts'
 import { planAssets, copyAssets, assetMapOf, requiredAssetUrls } from './assets.ts'
 import { renderHostHtml } from './host-template.ts'
 import { computeClosure } from './closure.ts'
@@ -24,9 +25,11 @@ export * from './closure.ts'
 export * from './host-template.ts'
 export * from './timeline-registry.ts'
 export * from './lint-theme.ts'
+export * from './lint-asset-refs.ts'
 export * from './sourcemap.ts'
 export * from './lint-theme-types.ts'
 export * from './adapters/three.ts'
+export * from './adapters/scene3d.ts'
 export * from './adapters/three-page.ts'
 export * from './assets.ts'
 export * from './ready.ts'
@@ -100,6 +103,14 @@ export async function compilePlan(
     )
     writeFileSync(join(workDir, THREE_ADAPTER_FILE), adapter.text)
     vendorScripts.push('./' + THREE_VENDOR_FILE, './' + THREE_ADAPTER_FILE)
+    // 模型/场景构造：能力包 vendor 与 three 分开，但内部 'three' 别名到全局那一份（不打包第二份）
+    // 模块的全局名与公开 API 的全局名必须分开：同名时 install() 会看见「自己」而直接返回，
+    // 拿到的是模块命名空间（没有 build），表现为「vendor 注入了但 ctx.scene3d 不可用」（实测踩过）。
+    const scene3dVendor = await bundleVendor(join(opts.repoRoot, SCENE3D_ADAPTER_ENTRY), '__renderSdkScene3dVendor', {
+      aliasThree: join(opts.repoRoot, SCENE3D_THREE_SHIM)
+    })
+    writeFileSync(join(workDir, SCENE3D_VENDOR_FILE), scene3dVendor.text)
+    vendorScripts.push('./' + SCENE3D_VENDOR_FILE)
   }
 
   const globals = new Map<string, string>()

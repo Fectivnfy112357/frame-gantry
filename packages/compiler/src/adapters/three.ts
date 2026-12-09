@@ -51,7 +51,9 @@ export const THREE_ADAPTER_FILE = 'vendor/three-adapter.min.js'
 export const THREE_VENDOR_ENTRY = [
   "export * from 'three'",
   "export { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'",
-  "export { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js'"
+  "export { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js'",
+  // §4.2 box 的圆角：addon 与核心同一份 three（单包约束），模型描述只认这一个入口
+  "export { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'"
 ].join('\n')
 
 /** 缺 token 的错误码：与 RefuseError 区分，属于编译期构造缺陷。 */

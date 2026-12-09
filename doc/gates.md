@@ -261,10 +261,10 @@ export async function runGates(stage: GateStage, ctx: GateContext): Promise<Gate
 |---|---|
 | 实现位置 | `gates/src/pre/g04-comp.ts`；重算函数 `recomputeAttribution(plan)` 与 `recomputeModuleDigest(artifact)` 在本文件内，**不复用** `registry/instance-tree.ts` |
 | 输入 | `plan.components[]`（**S**，自报 → 用 `instancePath/startFrame/endFrame/parent` 独立重建树后重算）、`manifest`（**B**）、落盘 bundle 目录（**B**） |
-| 判据 | ① manifest schema 合法（16 字段，development §2.4/§2 全覆盖）；② `manifestVersion` 与 `MANIFEST_VERSION` 兼容（主版本相等）；③ `granularity` 嵌套合法：父的 `children.allowedGranularity` 含子的 `granularity`，且 `atom` 只能是叶子；④ 深度 `<= 4`（根 depth=1）；⑤ `parentStart <= childStart` 且 `childEnd <= parentEnd`；⑥ `maxInstancesPerProject` 未超；⑦ `modality × renderMode`：`no-3d` 下不得有 `modality==='three'`（`COMP-MODE`，**F3**）；⑧ **归因完备**：从 `components[]` 重算的区间表覆盖 `[0, durationFrames)`、无空档、每项 `active ⊆ components`、区间数 `<= 2*N+1`；⑨ `moduleDigest` 与落盘 bundle 重算值相等；⑩ 每个 `components[].id` 能在 registry 解析到 manifest（原语不在其中，development §3.5） |
+| 判据 | ① manifest schema 合法（16 字段，development §2.4/§2 全覆盖）；② `manifestVersion` 与 `MANIFEST_VERSION` 兼容（主版本相等），且**旧版本清单声明新类型即拒绝**：`manifestVersion < 1.1.0` 时出现 `assets[].kind` → `G4/COMP-VERSION-NEWTYPE` 阻断（不得静默当 `other`；引入版本取自 `schema/src/manifest.ts` 的 `ASSET_KIND_SINCE`，不here 另抄数字）；③ `granularity` 嵌套合法：父的 `children.allowedGranularity` 含子的 `granularity`，且 `atom` 只能是叶子；④ 深度 `<= 4`（根 depth=1）；⑤ `parentStart <= childStart` 且 `childEnd <= parentEnd`；⑥ `maxInstancesPerProject` 未超；⑦ `modality × renderMode`：`no-3d` 下不得有 `modality==='three'`（`COMP-MODE`，**F3**）；⑧ **归因完备**：从 `components[]` 重算的区间表覆盖 `[0, durationFrames)`、无空档、每项 `active ⊆ components`、区间数 `<= 2*N+1`；⑨ `moduleDigest` 与落盘 bundle 重算值相等；⑩ 每个 `components[].id` 能在 registry 解析到 manifest（原语不在其中，development §3.5） |
 | 裁决 | block（F1）；⑦ 为 `RefuseError` → F3，退出码 11，消息必须给两条路（改模式 / 去掉 three 组件） |
 | 消息样例 | `[G4/COMP-MODE] object=component:effect.particles-3d@1.0.0 field=manifest.modality current=three limit=dom or pixi when renderMode=no-3d remediation=remove the three component or set renderMode to standard evidence=plan.json#/components/7 measuredBy=internal@0.1.0` |
-| 用例 | `GT-G04-01` 深度 5 / `GT-G04-02` 子区间越界 / `GT-G04-03` `no-3d` 引用 three / `GT-G04-04` 归因空档 / `GT-G04-05` `moduleDigest` 不符 / `GT-G04-06` 未知 id（原语误用）/ `GT-G04-07` `atom` 作父节点 / `GT-G04-08` 归因区间形状异常 / `GT-G04-09` `maxInstances` 超限 / `GR-G04-01` 合法四层嵌套 / `GR-G04-02` 合法 `atom` 叶子 / `GR-G04-03` 合法 `no-3d` 全 DOM |
+| 用例 | `GT-G04-01` 深度 5 / `GT-G04-02` 子区间越界 / `GT-G04-03` `no-3d` 引用 three / `GT-G04-04` 归因空档 / `GT-G04-05` `moduleDigest` 不符 / `GT-G04-06` 未知 id（原语误用）/ `GT-G04-07` `atom` 作父节点 / `GT-G04-08` 归因区间形状异常 / `GT-G04-09` `maxInstances` 超限 / `GT-G04-KIND-01` 1.0.0 清单声明 `kind` → `COMP-VERSION-NEWTYPE` / `GR-G04-KIND-02` 1.1.0 清单声明 `kind` 不触发 / `GR-G04-01` 合法四层嵌套 / `GR-G04-02` 合法 `atom` 叶子 / `GR-G04-03` 合法 `no-3d` 全 DOM |
 
 #### G5 资产（A）
 
@@ -272,10 +272,10 @@ export async function runGates(stage: GateStage, ctx: GateContext): Promise<Gate
 |---|---|
 | 实现位置 | `gates/src/pre/g05-asset.ts` |
 | 输入 | `artifact.assetFiles[]`（**S**）、落盘字节（**B**，重算 sha256/bytes）、`manifest.assets[]` + `manifest.license`（**B**） |
-| 判据 | ① 每个被引用资产文件存在；② 重算 sha256 == 声明；③ 重算 bytes == 声明；④ `required:true` 的资产全在；⑤ 有资产就必须有 `license` 且 `source/license/redistributable` 可解析；⑥ **不得就地改写声明**——不符时磁盘保持原样（用 `mtime` 与 `digest` 双证） |
+| 判据 | ① 每个被引用资产文件存在；② 重算 sha256 == 声明；③ 重算 bytes == 声明；④ `required:true` 的资产全在；⑤ **资产类型与扩展名自洽**（`kind` 决定加载器：`model`→`.glb/.gltf`、`environment`→`.hdr/.exr`、`texture`→位图、`font`→字体、`audio`→音频；`other` 不限）；⑥ **不得就地改写声明**——不符时磁盘保持原样（用 `mtime` 与 `digest` 双证）。**许可要求已在 2026-12-08 退役**：`G5/ASSET-LICENSE` 整条删除，`license` 可选、只作来源溯源，缺它不阻断 |
 | 裁决 | block（F1） |
 | 消息样例 | `[G5/ASSET-HASH] object=asset:assets/modelA.gltf field=manifest.assets[0].sha256 current=9f2c…a41b limit=8c10…77de remediation=restore the original asset or bump the component version with the new sha256 evidence=components/assets/model-a/manifest.json#/assets/0 measuredBy=internal@0.1.0` |
-| 用例 | `GT-G05-01` 缺失 / `GT-G05-02` 就地替换（断言 G5 阻断且文件未被改写）/ `GT-G05-03` bytes 不符 / `GT-G05-04` required 缺失 / `GT-G05-05` license 字段缺 / `GR-G05-01` 去重后两份引用同一 hash |
+| 用例 | `GT-G05-01` 缺失 / `GT-G05-02` 就地替换（断言 G5 阻断且文件未被改写）/ `GT-G05-03` bytes 不符 / `GT-G05-04` required 缺失 / `GT-G05-05` `kind` 与扩展名不符（`GT-G05-KIND`）/ `GR-G05-01` 去重后两份引用同一 hash / `GR-G05-02` 带资产但**没有 license 字段**的组件不再被误伤（去许可的回归） |
 
 #### G6 宿主结构（A）
 
@@ -318,10 +318,10 @@ export async function runGates(stage: GateStage, ctx: GateContext): Promise<Gate
 |---|---|
 | 实现位置 | `gates/src/pre/g09-refs.ts`，`scanDiskRefs(workDir)` 独立扫三种文件 |
 | 输入 | 落盘 HTML/CSS/JS（**B**）、`manifest.assets[]`（**B**）、CDN 登记表（**B**，项目内 `allowlist.json`）；**不读** `injectedResources`（S 类，只作交叉） |
-| 判据 | (a) 扫出的 URL 集合与 `injectedResources` 交叉比对（差异只告警，因 (a) 的权威是落盘）；(b) 全部为本地相对路径或已登记 CDN；无 `http://`；无越出项目根的绝对路径（`path.relative` 不以 `..` 开头）；(c) 实际引用集合 ⊆ 被引用组件 `assets[]` 声明集合，且 `required:true` 必须被引用 |
+| 判据 | (a) 扫出的 URL 集合与 `injectedResources` 交叉比对（差异只告警，因 (a) 的权威是落盘）；(b) 全部为本地相对路径或已登记 CDN；无 `http://`；无越出项目根的绝对路径（`path.relative` 不以 `..` 开头）；(c) 入口三文件的实际引用集合 ⊆ 被引用组件 `assets[]` 声明集合；(d) **按归属扫组件产物**：`required:true` 资产的逻辑路径必须出现在**该资产所属组件**的 bundle 里（`artifact.componentClosure` 定位；别的组件里的同一字符串不能替它作证）→ `G9/REF-DECLARED-UNUSED`；无法定位所属组件 bundle → `G9/REF-OWNER-UNVERIFIED`（`needs-evidence`，不当 0）；(e) **资产映射与预取双向**：映射键 ⊆ 计划资产、`required` ⊆ 映射（`REF-MAP-UNDECLARED` / `REF-MAP-MISSING`），required 的 URL 必须出现在 `<link rel="preload">` 资源条目里（`REF-PRELOAD-MISSING`） |
 | 裁决 | block（F1） |
 | 消息样例 | `[G9/REF-UNDECLARED] object=component:hud.status@1.0.0 field=manifest.assets[] current=./assets/font.woff2 limit=declared in assets[] remediation=declare font.woff2 in the component manifest or remove the @font-face rule evidence=out/demo/index.css:12 measuredBy=internal@0.1.0` |
-| 用例 | `GT-G09-01` `http://` 外链 / `GT-G09-02` 绝对路径越界 / `GT-G09-03` 未声明引用 / `GT-G09-04` `required` 声明未被引用 / `GR-G09-01` 本地相对 + 已登记 CDN / `GR-G09-02` `favicon.ico` 不计入（宿主自身请求） |
+| 用例 | `GT-G09-01` `http://` 外链 / `GT-G09-02` 绝对路径越界 / `GT-G09-03` 未声明引用 / `GT-G09-04` `required` 声明未被引用 / `GT-G9-OWNER-01` required 不在所属组件产物（`tests/unit/gates/g09-artifact-refs.test.ts`）/ `GT-G9-OWNER-02` 只出现在别的组件产物 → 仍阻断（归属）/ `GT-G9-PRELOAD-01` 缺预取条目 / `GT-G9-MAP-01` 映射含未声明键 / `GT-G9-MAP-02` required 不在映射 / `GR-G9-OWNER-03` 所属产物 + 预取 + 映射齐全 / `GR-G9-MAP-03` 非 required 不要求预取 / `GR-G09-01` 本地相对 + 已登记 CDN / `GR-G09-02` `favicon.ico` 不计入（宿主自身请求） |
 
 #### G10 规模与预算（A + M 复判）
 
@@ -434,10 +434,10 @@ export async function runGates(stage: GateStage, ctx: GateContext): Promise<Gate
 |---|---|
 | 实现位置 | `gates/src/post/g20-color.ts`；期望值由 `recomputeTheme(theme, overrides)` 独立算出，不读 `artifact.themeResolved` |
 | 输入 | 帧像素（**B**）、`acceptance.colorDeviation.sampleRegions[]`（**D**）、每个区域的 `expect.kind`（**D**）、主题包与 overrides（**B**） |
-| 判据 | **帧采样策略（定义「95% 占比」的分母）**：区域按**该组件区间内的每一帧**逐帧判定（`sampleRegions[].frames` 默认 `'all'`），单帧内按像素算比例，**取最差帧**作该区域结论；任一无过即 block。理由：若按整段聚合，SIL-01 的「120 帧全黑」会被平均成 50%，是否 block 取决于区间长度，用例不可复现。**单遍扫描**：区域统计由同一次 `scanSequence` 产出（`ctx.regionStats`），G20 复用该结果，不得二次解码 PNG（不得二次解码）。<br>`solid(token)`：该帧区域内与期望色距离 `<= maxDelta` 的像素占比 `>= 95%`；`ramp(a,b)`：每像素到 A→B 线性插值色带距离 `<= maxDelta`；`palette(tokens)`：落在任一套容差球内，集合外占比 `<= maxOutOfPalette`（默认 0.02）；`effect`：区域非空且非纯黑；`notJudged(reason)`：不判，但必须写 `reason` 并进 fingerprint。度量默认 `space='srgb'`、`metric='maxChannelDelta'`（0–255 整数，见 development §2.6）〔建议默认〕 |
+| 判据 | **帧采样策略（定义「95% 占比」的分母）**：区域按**该组件区间内的每一帧**逐帧判定（`sampleRegions[].frames` 默认 `'all'`），单帧内按像素算比例，**取最差帧**作该区域结论；任一无过即 block。理由：若按整段聚合，SIL-01 的「120 帧全黑」会被平均成 50%，是否 block 取决于区间长度，用例不可复现。**单遍扫描**：区域统计由同一次 `scanSequence` 产出（`ctx.regionStats`），G20 复用该结果，不得二次解码 PNG（不得二次解码）。<br>`solid(token)`：该帧区域内与期望色距离 `<= maxDelta` 的像素占比 `>= 95%`；`ramp(a,b)`：每像素到 A→B 线性插值色带距离 `<= maxDelta`；`palette(tokens)`：落在任一套容差球内，集合外占比 `<= maxOutOfPalette`（默认 0.02）；`effect`：区域非空且非纯黑；`notJudged(reason)`：不判，但必须写 `reason` 并进 fingerprint。**至少一个可判区**：声明了采样区但一个都没被实际判定（全部 `notJudged`）→ `G20/COL-NO-JUDGEABLE` 阻断——判据没有输入时不得以「判了 0 个区」通过；组件完全不声明采样区不走这条。度量默认 `space='srgb'`、`metric='maxChannelDelta'`（0–255 整数，见 development §2.6）〔建议默认〕 |
 | 裁决 | block；**实现范围（统一口径）**：`solid`/`effect`/`notJudged` 已实现，`ramp`/`palette` 判据已定但**未实现** → `needs-threshold`（自相矛盾：development §2.4 说「只有 solid」，本卡说「solid/effect/notJudged」，却又给 ramp/palette 写了「必须 block」的用例）；区域缺 `expect` → block（`COL-NOTJUDGED-MISSING`） |
 | 消息样例 | `[G20/COL-SOLID] object=component:shot.title-push@1.2.0 field=acceptance.colorDeviation.sampleRegions[0].expect current=mean maxChannelDelta 41 over 61% of pixels limit=maxDelta 6 over <= 5% of pixels remediation=use ctx.style('color.surface') instead of a literal background color evidence=frame 0 region (120,80,640,200) measuredBy=internal@0.1.0` |
-| 用例 | `GT-G20-01` solid 偏色（取最差帧）/ `GN-G20-02` ramp 越界 → `needs-threshold`（未实现；写成 `GT-` 必失败） / `GN-G20-03` palette 占比超限 → `needs-threshold` / `GT-G20-08` 区域内只有 1 帧越界也必须 block（证明取最差帧而非平均）/ `GT-G20-04` effect 区纯黑 / `GT-G20-05` 区域无 `expect` / `GN-G20-06` `kind` 未实现 → `needs-threshold` / `GT-G20-07` `notJudged` 缺 `reason` / `GR-G20-01` 三区全对 / `GR-G20-02` `notJudged` 合规并进 fingerprint |
+| 用例 | `GT-G20-01` solid 偏色（取最差帧）/ `GN-G20-02` ramp 越界 → `needs-threshold`（未实现；写成 `GT-` 必失败） / `GN-G20-03` palette 占比超限 → `needs-threshold` / `GT-G20-08` 区域内只有 1 帧越界也必须 block（证明取最差帧而非平均）/ `GT-G20-04` effect 区纯黑 / `GT-G20-05` 区域无 `expect` / `GN-G20-06` `kind` 未实现 → `needs-threshold` / `GT-G20-07` `notJudged` 缺 `reason` / `GT-G20-JUDGE-01` 全部区域 `notJudged` → `COL-NO-JUDGEABLE` / `GR-G20-JUDGE-02` 一个可判区 + 一个不判区 → 通过且理由进留痕 / `GR-G20-01` 三区全对 / `GR-G20-02` `notJudged` 合规并进 fingerprint |
 
 #### G21 音频（P）
 
@@ -494,9 +494,10 @@ export async function runGates(stage: GateStage, ctx: GateContext): Promise<Gate
 | 实现位置 | `gates/src/publish/g25-publish.ts` |
 | 输入 | `manifest.json`（**B**）、contract test 报告（**X**，`--contract-tests`，缺省 `registry/contract-tests.json`，**每个被审计组件都要有**）、`registry/index.json`（**B**）、相对**本地 main 的 HEAD** 的源码 diff 清单（**X**） |
 | 判据 | ① manifest 全字段合法；② **每个字段至少有一个消费方**（门禁/校验器/fingerprint 三类，按 development §2.4/§2 的表机械核对，消费者清单是常量表不是人工判断）；③ `acceptance` 可被同一 Validator 消费（用 `validateOutput` 的规则集合做可行性检查）；④ 跨 ≥2 主题 × ≥2 题材的 contract test 通过（**每个被审计组件都要有报告**，`--contract-tests`，缺省 `registry/contract-tests.json`）；⑤ 索引项 == manifest 摘要；⑥ 「为适配新题材改框架源码次数」= 触及 `packages/**`的diff 文件数 `=== 0`。**取法**：基准取**本地 main 分支的 HEAD**——main 只在验收合并时前进，语义上就是「上一个已验收状态」；统计 `git diff --name-only <main HEAD>` 并上 `git ls-files --others --exclude-standard`（忽略 `.gitignore` 命中路径）中触及 `packages/**` 的文件数，必须为 0。判据文本未变（仍是「触及 `packages/**`的diff 文件数为 0」），变的只是基准来源。**不再有版本基线标签**：开发阶段「每次提交一个标签」的机制已按用户要求移除（标签已全部删除，仓库无远端、提交历史未动）；标签只在真正发布时出现，且不参与任何门禁判据。**fail-closed 与不空转**：main 不可用（非 git 仓库 / 没有 main 分支）→ `G25/PUB-BASELINE-UNAVAILABLE` needs-evidence，不得把「算不出来」读成「0 个改动」；分支上**已提交**的改动同样计入（基准是 main 而不是 HEAD），所以「提交一次就消音」的空转不再存在；反过来，在 main 上运行且工作树干净时 diff 为 0、G25⑥ 合法通过——那正是「相对上一个已验收状态什么都没改」的正确结论。**已知边界（fail-closed 方向）**：若本地分支**落后**于 main，且 main 上又有触及 `packages/**` 的提交，`git diff main` 会把这些**已合并进 main 的改动反向算成本分支的改动**，G25⑥ 会误阻断——方向是收紧而不是放行（先 `git merge main` 同步，或在该提交上重跑审计即可恢复）；不为此引入额外状态 |
+| 判据（续） | ⑧ **资产引用的静态可枚举性**：组件源码里 `*.asset(<arg>)` 的参数必须是字符串字面量，或同一文件里字面量集合（`string[]` / `{k: string}`）的成员访问；拼接、模板串插值、裸变量 → `G25/PUB-ASSET-REF-DYNAMIC` 阻断（运行期拼路径让「声明的资产」与「实际取用的资产」无法对应，required 语义与预取同时失效）。判据实现在 `compiler/src/lint-asset-refs.ts`，G25 只负责把命中转成裁决 |
 | 裁决 | block（F1） |
 | 消息样例 | `[G25/PUB-CONSUMER] object=component:shot.stat-panel@2.0.0 field=manifest.vignetteStrength current=<no consumer> limit=each field consumed by a gate, the validator, or the fingerprint remediation=remove the field or add it to a gate criterion with a test id evidence=components/shots/stat-panel/manifest.json#/vignetteStrength measuredBy=internal@0.1.0` |
-| 用例 | `GT-G25-01` 字段无消费方 / `GT-G25-02` index 与 manifest 不同步 / `GT-G25-03` 缺 `acceptance` / `GT-G25-04` 只在一个主题下通过 / `GT-G25-05` 改了框架源码 / `GT-G25-06` 目录名与 id 不符 / `GT-G25-07` 组件 bundle 内联了宿主类依赖（`three`/`pixi.js`/`gsap`，新增：不标 `external` 时 esbuild 会把它们打进组件包，而组件包是分发物，撞「依赖只作本机工具」的裁决） / `GT-G25-08` 缺 main 基准导致 diff 不可算 → `needs-evidence` / `GR-G25-01` 合法组件入库 / `GR-G25-02` 身份类字段（`modality` 等）被判有消费方 / `GT-G25-DIFF-04` 分支上已提交的改动仍计入（基准是 main，不是 HEAD，提交一次不会消音） / `GR-G25-DIFF-04` 分支只改组件时触及 `packages/**` 为 0 |
+| 用例 | `GT-G25-01` 字段无消费方 / `GT-G25-02` index 与 manifest 不同步 / `GT-G25-03` 缺 `acceptance` / `GT-G25-04` 只在一个主题下通过 / `GT-G25-05` 改了框架源码 / `GT-G25-06` 目录名与 id 不符 / `GT-G25-07` 组件 bundle 内联了宿主类依赖（`three`/`pixi.js`/`gsap`，新增：不标 `external` 时 esbuild 会把它们打进组件包，而组件包是分发物，撞「依赖只作本机工具」的裁决） / `GT-G25-08` 缺 main 基准导致 diff 不可算 → `needs-evidence` / `GR-G25-01` 合法组件入库 / `GR-G25-02` 身份类字段（`modality` 等）被判有消费方 / `GT-G25-DIFF-04` 分支上已提交的改动仍计入（基准是 main，不是 HEAD，提交一次不会消音） / `GR-G25-DIFF-04` 分支只改组件时触及 `packages/**` 为 0 / `GT-G25-ASSETREF-01` 拼接路径 / `GT-G25-ASSETREF-02` 模板串插值 / `GT-G25-ASSETREF-03` 裸变量 / `GR-G25-ASSETREF-04` 字面量与字面量集合成员访问放行（`tests/unit/gates/g25-asset-ref-literal.test.ts`） |
 
 #### G26 许可准入（PUB）——**已退役，编号保留、无实现文件**
 
@@ -540,10 +541,10 @@ export async function runGates(stage: GateStage, ctx: GateContext): Promise<Gate
 |---|---|
 | 实现位置 | `gates/src/publish/g29-theme-audit.ts`；扫描复用 `compiler/src/lint-theme.ts`，但**库尺度**跑全部组件 |
 | 输入 | 全部组件源码与 CSS（**B**）、`ctx.raw` 运行期计数（**X**）、`themeOverrides` 与数量（**D**） |
-| 判据 | ① 全库 `LINT-THEME-001..006` 未登记命中 `=== 0`（**证据路径是仓库相对真实路径 `components/<group>/<name>/src/...`**，非目录名拼出的伪路径）；② `ctx.raw` 调用次数 `=== 0`，非 0 时每个调用点必须有三要素 waiver（登记主体/审批方/到期版本，且主体 ≠ 审批方；**登记文件为 `registry/lint-waivers.json`，或 `--lint-waivers`/`--waivers` 传入**，按 `file:line` 命中，`file:line` 由组件 inline sourcemap 从运行期栈帧映射）；③ `themeOverrides` **只记录**比值与 `themeOverridesDigest`，**不设阈值、不阻断**（override 没有安全基准，理由见 development §3.4）；④ 每个 override 必须带 `reason`（见本文件 §5 的 G31 卡） |
+| 判据 | ① 全库 `LINT-THEME-001..007` 未登记命中 `=== 0`（**证据路径是仓库相对真实路径 `components/<group>/<name>/src/...`**，非目录名拼出的伪路径）。其中 **`LINT-THEME-007`（直接构造三维材质）**：材质构造（`new *Material(...)`）与外观属性赋值里出现数值或十六进制色值即命中；只判封闭白名单里的外观参数（颜色、自发光、强度、粗糙度、金属度、不透明度、透射），`ShaderMaterial`/`RawShaderMaterial` 整段豁免（着色器源码必然是数值），几何尺寸与 uniform 初值不判；扫描覆盖跨行构造，**扫不到 vendor**（只扫组件源码）；② `ctx.raw` 调用次数 `=== 0`，非 0 时每个调用点必须有三要素 waiver（登记主体/审批方/到期版本，且主体 ≠ 审批方；**登记文件为 `registry/lint-waivers.json`，或 `--lint-waivers`/`--waivers` 传入**，按 `file:line` 命中，`file:line` 由组件 inline sourcemap 从运行期栈帧映射）；③ `themeOverrides` **只记录**比值与 `themeOverridesDigest`，**不设阈值、不阻断**（override 没有安全基准，理由见 development §3.4）；④ 每个 override 必须带 `reason`（见本文件 §5 的 G31 卡） |
 | 裁决 | block（①②）/ 记录（③④） |
 | 消息样例 | `[G29/PUB-THEME-RAW-CALLS] object=component:effect.glitch@1.4.0 field=src/index.ts:22 ctx.raw current=2 calls limit=0 or 3-element waiver remediation=replace ctx.raw with ctx.fill('color.accent') or register a waiver approved by the theme maintainer evidence=components/effects/glitch/src/index.ts:22 measuredBy=internal@0.1.0` |
-| 用例 | `GT-G29-01` 库内字面色值 / `GT-G29-02` `ctx.raw` 无 waiver / `GT-G29-03` waiver 过期 / `GT-G29-04` override 无 `reason` / `GR-G29-01` 全库干净 / `GR-G29-02` 合规三项 waiver |
+| 用例 | `GT-G29-01` 库内字面色值 / `GT-G29-02` `ctx.raw` 无 waiver / `GT-G29-03` waiver 过期 / `GT-G29-04` override 无 `reason` / `GT-G29-3D-01` 单行裸色构造材质 / `GT-G29-3D-02` 跨行构造的外观数值 / `GT-G29-3D-05` 门禁层面记成 `G29/PUB-THEME-LITERAL` / `GR-G29-3D-03` 着色器数值不误伤 / `GR-G29-3D-04` 受控入口 `material(token)` 不误伤 / `GR-G29-01` 全库干净 / `GR-G29-02` 合规三项 waiver |
 
 #### G30 契约破坏（PUB）
 
