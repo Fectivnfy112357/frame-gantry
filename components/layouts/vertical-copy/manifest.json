@@ -1,0 +1,82 @@
+{
+  "manifestVersion": "1.0.0",
+  "id": "layout.vertical-copy",
+  "version": "1.0.0",
+  "granularity": "layout",
+  "modality": "dom",
+  "inputs": [
+    {
+      "name": "text",
+      "type": "text",
+      "required": false,
+      "maxLength": 24
+    },
+    {
+      "name": "side",
+      "type": "enum",
+      "required": false,
+      "enum": [
+        "left",
+        "right"
+      ]
+    }
+  ],
+  "children": null,
+  "themeTokens": {
+    "consumes": [
+      "color.surface",
+      "color.text",
+      "type.family.body"
+    ],
+    "optional": [
+      "color.accent",
+      "color.muted"
+    ]
+  },
+  "assets": [],
+  "license": {
+    "source": "self",
+    "license": "MIT",
+    "redistributable": true
+  },
+  "timing": {},
+  "randomness": {
+    "usesSeed": false
+  },
+  "acceptance": {
+    "maxStillFrames": 0,
+    "colorDeviation": {
+      "space": "srgb",
+      "metric": "maxChannelDelta",
+      "maxDelta": 6,
+      "sampleRegions": [
+        {
+          "id": "corner",
+          "frames": "all",
+          "rect": {
+            "x": 260,
+            "y": 0,
+            "width": 60,
+            "height": 40
+          },
+          "expect": {
+            "kind": "solid",
+            "token": "color.surface"
+          }
+        }
+      ]
+    }
+  },
+  "capabilities": {
+    "requiresWebGL": false,
+    "requiresThree": false,
+    "requiresPixi": false,
+    "perFrameRender": false
+  },
+  "drawContract": {
+    "perFrameRender": true,
+    "awaitReady": true,
+    "deterministic": true
+  },
+  "failureHints": {}
+}
