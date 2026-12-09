@@ -7,7 +7,7 @@ import {
   classifyCaptureMode,
   registerBackend
 } from '@framegantry/runtime'
-import { RefuseError } from '@framegantry/schema/internal/errors'
+import { RefuseError } from '@framegantry/schema'
 
 const base = {
   compositionFile: '/tmp/x/index.html',

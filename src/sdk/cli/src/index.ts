@@ -1,8 +1,8 @@
 import { readFileSync, existsSync } from 'node:fs'
 import { resolve, join } from 'node:path'
 import { refuseOrRun } from '@framegantry/sdk'
-import { formatGateError } from '@framegantry/gates/messages'
-import { RefuseError } from '@framegantry/schema/internal/errors'
+import { formatGateError } from '@framegantry/gates'
+import { RefuseError } from '@framegantry/schema'
 import type { Entry, GateId } from '@framegantry/schema'
 
 export interface ParsedArgs {

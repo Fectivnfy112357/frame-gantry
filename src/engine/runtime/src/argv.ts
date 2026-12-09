@@ -1,4 +1,4 @@
-import { RefuseError } from '@framegantry/schema/internal/errors'
+import { RefuseError } from '@framegantry/schema'
 
 // §3.7：argv 的唯一产源。任何调用者追加参数都会让 G11c 的断言失去意义（UT-RT-01）。
 export const REQUIRED_FLAGS = [

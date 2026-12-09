@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { formatGateError, formatValue, assertRemediation, ruleId, RULE_CATEGORIES } from '@framegantry/gates/messages'
+import { formatGateError, formatValue, assertRemediation, ruleId, RULE_CATEGORIES } from '@framegantry/gates'
 import { WARN_RULE_WHITELIST } from '@framegantry/schema'
 import type { GateVerdict } from '@framegantry/schema'
 

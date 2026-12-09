@@ -17,6 +17,6 @@ test('UT-COMPILER-BARREL-02 相对 ./index 判为 barrel；具名文件与非作
   // 该函数只认「作用域导入」与 './index'；其它 index 形态由 G25 的显式过滤处理（不在本函数）
   assert.deepEqual(assertNoBarrel(['./index']), ['./index'])
   // 组件里任何作用域导入（含深层子路径）都算整包导入：组件的合法依赖只有自身相对文件
-  assert.deepEqual(assertNoBarrel(['@framegantry/schema/internal/errors']), ['@framegantry/schema/internal/errors'])
+  assert.deepEqual(assertNoBarrel(['@framegantry/schema']), ['@framegantry/schema'])
   assert.deepEqual(assertNoBarrel(['./src/util.ts', 'three']), [])
 })

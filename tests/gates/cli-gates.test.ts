@@ -291,7 +291,7 @@ test('GT-G22-01 / GR-G22-01 fixture 数据：字节不等阻断、全等通过',
 
 test('UT-GATE-06 S 类 pass 有同 ruleId 前缀的 B 类复核时不被降级', async () => {
   const { runGates } = await import('@framegantry/gates')
-  const { registerGate } = await import('@framegantry/gates/registry')
+  const { registerGate } = await import('@framegantry/gates')
   const { DEFAULT_THRESHOLDS } = await import('@framegantry/schema')
   registerGate({
     id: 'G5',
