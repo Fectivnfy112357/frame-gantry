@@ -14,6 +14,16 @@ import { deriveInstanceSeed } from '@framegantry/registry'
 import { bundleComponent, bundleVendor } from './bundle.ts'
 import { threeConfigFor, THREE_VENDOR_FILE, THREE_ADAPTER_FILE, THREE_VENDOR_ENTRY } from './adapters/three.ts'
 import { SCENE3D_VENDOR_FILE, SCENE3D_ADAPTER_ENTRY, SCENE3D_THREE_SHIM } from './adapters/scene3d.ts'
+import {
+  pixiConfigFor,
+  PIXI_CORE_VENDOR_FILE,
+  PIXI_FILTERS_VENDOR_FILE,
+  PIXI_ADAPTER_FILE,
+  PIXI_CORE_DIST,
+  PIXI_FILTERS_ENTRY,
+  PIXI_CORE_SHIM,
+  PIXI_ADAPTER_ENTRY
+} from './adapters/pixi.ts'
 import { planAssets, copyAssets, assetMapOf, requiredAssetUrls } from './assets.ts'
 import { renderHostHtml } from './host-template.ts'
 import { computeClosure } from './closure.ts'
@@ -30,7 +40,9 @@ export * from './sourcemap.ts'
 export * from './lint-theme-types.ts'
 export * from './adapters/three.ts'
 export * from './adapters/scene3d.ts'
+export * from './adapters/pixi.ts'
 export * from './adapters/three-page.ts'
+export * from './adapters/pixi-page.ts'
 export * from './assets.ts'
 export * from './ready.ts'
 
@@ -112,6 +124,27 @@ export async function compilePlan(
     writeFileSync(join(workDir, SCENE3D_VENDOR_FILE), scene3dVendor.text)
     vendorScripts.push('./' + SCENE3D_VENDOR_FILE)
   }
+  // pixi 通道（设计 §8.2）：核心用官方 UMD 单文件原样复制，选中滤镜单独打包并别名到全局 PIXI。
+  // 顺序固定：核心先定义 window.PIXI，滤镜与适配器在它之后加载。
+  if (plan.envRequirement.requiresPixi) {
+    const pixiCore = join(opts.repoRoot, PIXI_CORE_DIST)
+    if (!existsSync(pixiCore))
+      throw new Error(
+        'E_PIXI_VENDOR_MISSING: ' + PIXI_CORE_DIST + ' not found (run npm ci so the locked pixi.js build is present)'
+      )
+    copyFileSync(pixiCore, join(workDir, PIXI_CORE_VENDOR_FILE))
+    const pixiFilters = await bundleVendor(
+      { contents: PIXI_FILTERS_ENTRY, resolveDir: opts.repoRoot },
+      'PIXI_FILTERS',
+      {
+        aliasPixiCore: join(opts.repoRoot, PIXI_CORE_SHIM)
+      }
+    )
+    writeFileSync(join(workDir, PIXI_FILTERS_VENDOR_FILE), pixiFilters.text)
+    const pixiAdapter = await bundleVendor(join(opts.repoRoot, PIXI_ADAPTER_ENTRY), '__renderSdkPixiAdapter')
+    writeFileSync(join(workDir, PIXI_ADAPTER_FILE), pixiAdapter.text)
+    vendorScripts.push('./' + PIXI_CORE_VENDOR_FILE, './' + PIXI_FILTERS_VENDOR_FILE, './' + PIXI_ADAPTER_FILE)
+  }
 
   const globals = new Map<string, string>()
   const bundles = new Map<string, { digest: string; file: string }>()
@@ -139,6 +172,16 @@ export async function compilePlan(
   const hostInstances = instances.map((inst) => {
     const m = manifests.get(manifestKey(inst.id, inst.version))
     const needsThree = m?.capabilities.requiresThree === true || m?.modality === 'three'
+    const needsPixi = m?.capabilities.requiresPixi === true || m?.modality === 'pixi'
+    // 声明了 pixi 通道但计划没要求注入 vendor：编译期失败，不产出「注入了却拿不到 ctx.pixi」的页面
+    if (needsPixi && !plan.envRequirement.requiresPixi)
+      throw new Error(
+        'E_PIXI_CAPABILITY_MISMATCH: ' +
+          inst.id +
+          '@' +
+          inst.version +
+          ' uses modality pixi but manifest.capabilities.requiresPixi is false'
+      )
     return {
       instancePath: inst.instancePath,
       componentId: inst.id,
@@ -157,7 +200,19 @@ export async function compilePlan(
               height: plan.compositionHeight
             })
           }
-        : {})
+        : {}),
+      ...(needsPixi
+        ? {
+            pixi: pixiConfigFor(opts.theme, {
+              instancePath: inst.instancePath,
+              width: plan.compositionWidth,
+              height: plan.compositionHeight,
+              fps: plan.fps
+            })
+          }
+        : {}),
+      // 层序由编译器产出（设计 §8.3）：three 底层 / pixi 中层 / DOM 顶层。组件不自己插画布。
+      layer: needsThree ? 1 : needsPixi ? 2 : 3
     }
   })
 

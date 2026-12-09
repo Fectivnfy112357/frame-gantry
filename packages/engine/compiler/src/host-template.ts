@@ -1,5 +1,6 @@
 import type { RenderPlan } from '@framegantry/schema'
 import type { ThreeInstanceConfig } from './adapters/three.ts'
+import type { PixiInstanceConfig } from './adapters/pixi.ts'
 import { READY_AGGREGATION_SOURCE } from './ready.ts'
 
 export type CompileFault =
@@ -22,6 +23,10 @@ export interface HostInstance {
   allowedTokens: string[]
   /** three 实例的场景配置（主题派生）；非 3D 实例为 undefined */
   three?: ThreeInstanceConfig
+  /** pixi 实例的栅格配置（主题派生）；非栅格实例为 undefined */
+  pixi?: PixiInstanceConfig
+  /** 叠放层序（设计 §8.3）：1 = three 底层 / 2 = pixi 中层 / 3 = DOM 顶层 */
+  layer: number
 }
 
 export interface HostTemplateInput {
@@ -74,8 +79,19 @@ export function renderHostHtml(input: HostTemplateInput): string {
     emitNoTimelineFlag ? ' data-no-timeline=""' : ''
   ].join('')
 
+  // 层序由编译器产出（设计 §8.3）：z-index 让 three / pixi / DOM 三段叠放与实例顺序解耦，
+  // 组件不自己插画布，也不靠「谁先声明谁在下」这种隐式规则。
   const stageChildren = instances
-    .map((i, n) => '<div class="__inst" id="__inst_' + n + '" data-instance="' + esc(i.instancePath) + '"></div>')
+    .map(
+      (i, n) =>
+        '<div class="__inst" id="__inst_' +
+        n +
+        '" data-instance="' +
+        esc(i.instancePath) +
+        '" style="z-index:' +
+        String(i.layer) +
+        '"></div>'
+    )
     .join('\n')
 
   const vendorScripts = (input.vendorScripts ?? []).map((f) => '<script src="' + esc(f) + '"></script>').join('\n')
@@ -153,7 +169,8 @@ function bootstrap(
     seed: i.instanceSeed,
     slots: i.slots,
     a: i.allowedTokens,
-    ...(i.three ? { t: i.three } : {})
+    ...(i.three ? { t: i.three } : {}),
+    ...(i.pixi ? { x: i.pixi } : {})
   }))
   const lines: string[] = [
     '(function(){',
@@ -180,6 +197,8 @@ function bootstrap(
     '  function comp(g) { var c = window[g]; return c && (c.default || c); }',
     // three 通道：适配器由 vendor/three-adapter.js 提供，先建再 mount（mount 需要 scene/camera/material）
     '  var THREE_RT = window.__renderSdkThreeAdapter ? window.__renderSdkThreeAdapter.installThreeRuntime(window) : null;',
+    // pixi 通道：适配器由 vendor/pixi-adapter.min.js 提供；安装失败只影响声明了 pixi 的实例（日志留原因）
+    '  var PIXI_RT = window.__renderSdkPixiAdapter ? window.__renderSdkPixiAdapter.installPixiRuntime(window) : null;',
     // scene3d（模型描述构造）：必须在 three 之后 install；失败不吞，日志里留原因
     '  var SCENE3D = null;',
     '  if (window.__renderSdkScene3dVendor && window.__renderSdkScene3dVendor.install) {',
@@ -195,7 +214,11 @@ function bootstrap(
     '    if (inst.t && THREE_RT) {',
     '      try { threeApi = THREE_RT.create(el, inst.t); } catch (err3) { console.error("three adapter failed", inst.p, err3 && err3.message); }',
     '    }',
-    '    components[inst.p] = { c: c, el: el, inst: inst, threeApi: threeApi, draws: 0, renders: 0, theme: guardTheme(THEME, inst.a, inst.p) };',
+    '    var pixiApi = null;',
+    '    if (inst.x && PIXI_RT) {',
+    '      try { pixiApi = PIXI_RT.create(el, inst.x); } catch (errP) { console.error("pixi adapter failed", inst.p, errP && errP.message); }',
+    '    }',
+    '    components[inst.p] = { c: c, el: el, inst: inst, threeApi: threeApi, pixiApi: pixiApi, draws: 0, renders: 0, theme: guardTheme(THEME, inst.a, inst.p) };',
     '  }',
     '  function threeExtras(o) {',
     '    if (!o.threeApi) return {}',
@@ -213,6 +236,17 @@ function bootstrap(
     '      scene3d: SCENE3D && typeof SCENE3D.bind === "function" ? SCENE3D.bind(o.theme) : SCENE3D',
     '    }',
     '  }',
+    // pixi 通道的受控入口（设计 §8.2）：应用 / 舞台 / 受控滤镜 / 色值。组件不自建画布、不 new 应用。
+    '  function pixiExtras(o) {',
+    '    if (!o.pixiApi) return {}',
+    '    return {',
+    '      pixi: {',
+    '        app: o.pixiApi.app, stage: o.pixiApi.stage, PIXI: o.pixiApi.PIXI,',
+    '        filter: function (name) { return o.pixiApi.filter(name) },',
+    '        color: function (token) { return o.pixiApi.color(token) }',
+    '      }',
+    '    }',
+    '  }',
     '  function drawAt(f) {',
     '    window.__renderSdk.frame = f;',
     '    for (var k in components) {',
@@ -225,6 +259,11 @@ function bootstrap(
     '      } catch (err) { console.error("drawAt failed", k, err && err.message); }',
     '      if (o.threeApi) {',
     '        try { o.threeApi.render(f - o.inst.s); } catch (err4) { console.error("three render failed", k, err4 && err4.message); }',
+    '      }',
+    '      if (o.pixiApi) {',
+    '        try { o.pixiApi.render(f - o.inst.s); } catch (errP2) { console.error("pixi render failed", k, errP2 && errP2.message); }',
+    '      }',
+    '      if (o.threeApi || o.pixiApi) {',
     '        o.renders = window.__renderSdk.renderCounts[o.inst.p] || 0;',
     // DET-007 的观测通道：每帧一行，运行期只保留最后一条（draws 与 renders 必须相等）
     '        console.info("__renderSdk:render-count " + JSON.stringify({ instance: o.inst.p, draws: o.draws, renders: o.renders }));',
@@ -239,6 +278,8 @@ function bootstrap(
     '    var extras = { instanceSeed: o2.inst.seed, slots: o2.inst.slots, primitives: PRIMS, fps: FPS };',
     '    var tx = threeExtras(o2);',
     '    for (var key in tx) extras[key] = tx[key];',
+    '    var px = pixiExtras(o2);',
+    '    for (var kp in px) extras[kp] = px[kp];',
     '    extras.asset = function (logicalPath) { return resolveAsset(o2.inst.cid, logicalPath, o2.inst.p); };',
     '    return Promise.resolve().then(function () { return o2.c.mount(o2.el, extras); }).then(function () {}, function (err2) {',
     '      console.error("mount failed", o2.inst.p, err2 && err2.message);',
@@ -284,6 +325,7 @@ function bootstrap(
     '      light: function (kind) { return o.threeApi ? o.threeApi.light(kind) : null },',
     '      post: function (kind) { return o.threeApi ? o.threeApi.post(kind) : {} },',
     '      primitives: PRIMS,',
+    '      pixi: o.pixiApi ? { app: o.pixiApi.app, stage: o.pixiApi.stage, PIXI: o.pixiApi.PIXI, filter: function (name) { return o.pixiApi.filter(name) }, color: function (token) { return o.pixiApi.color(token) } } : null,',
     '      ease: function (name, t) { return name === "linear" ? easeLinear(t) : easeInOut(t) },',
     '      random: function () { return rand() },',
     '      raw: function (why) {',

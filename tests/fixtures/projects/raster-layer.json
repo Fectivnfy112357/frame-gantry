@@ -1,0 +1,43 @@
+{
+  "id": "raster-layer",
+  "fps": 24,
+  "width": 640,
+  "height": 360,
+  "durationFrames": 6,
+  "seed": 7,
+  "theme": {
+    "base": "dark-grid"
+  },
+  "timeline": [
+    {
+      "id": "three",
+      "component": {
+        "id": "shot.orbit",
+        "version": "1.0.0"
+      },
+      "startFrame": 0,
+      "durationFrames": 6,
+      "slots": {}
+    },
+    {
+      "id": "pixi",
+      "component": {
+        "id": "atom.halftone",
+        "version": "1.0.0"
+      },
+      "startFrame": 0,
+      "durationFrames": 6,
+      "slots": {}
+    },
+    {
+      "id": "dom",
+      "component": {
+        "id": "hud.status",
+        "version": "1.0.0"
+      },
+      "startFrame": 0,
+      "durationFrames": 6,
+      "slots": {}
+    }
+  ]
+}

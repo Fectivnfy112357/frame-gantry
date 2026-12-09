@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { g25 } from '@framegantry/gates/publish/g25-publish'
 import { g29 } from '@framegantry/gates/publish/g29-theme-audit'
@@ -102,6 +102,21 @@ const TOKENS = {
   'post.grain.amount': '0.03',
   'post.vignette': '0.25'
 }
+
+/**
+ * 库真实消费的 raster.* 令牌（P4 起 5 个栅格原子声明了它们）。
+ * 从主题读**键**而不是在这里再抄一份值：抄一份就多一个会漂移的副本，
+ * 主题删/改令牌时这里会因为「表里没有」让 GR-G29-01 误红。判据本身不变（仍判未登记字面量）。
+ */
+const THEME_RASTER_KEYS = Object.keys(
+  (
+    JSON.parse(readFileSync(join(root, 'components/themes/dark-grid/theme.json'), 'utf8')) as {
+      semantic: Record<string, string>
+    }
+  ).semantic
+).filter((k) => k.startsWith('raster.'))
+const G29_TOKENS: Record<string, string> = { ...TOKENS }
+for (const k of THEME_RASTER_KEYS) G29_TOKENS[k] = '#000000'
 
 function mkCase(name: string, opts: any = {}) {
   const dir = join(root, 'out/gates/c-unit', name)
@@ -274,7 +289,7 @@ const run29 = (over: any = {}) =>
     root,
     workDir: root,
     overrides: { forced: [], waivers: [], envDrift: false },
-    artifact: { themeResolved: { id: 'dark-grid', tokens: TOKENS } },
+    artifact: { themeResolved: { id: 'dark-grid', tokens: G29_TOKENS } },
     rawCalls: [],
     componentDirs: {},
     ...over

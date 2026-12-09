@@ -17,34 +17,49 @@
       "name": "three",
       "version": "0.187.0",
       "license": "MIT"
+    },
+    {
+      "name": "pixi.js",
+      "version": "7.4.3",
+      "license": "MIT"
+    },
+    {
+      "name": "pixi-filters",
+      "version": "5.3.0",
+      "license": "MIT"
     }
   ],
   "hostChains": [
-    "3d"
+    "3d",
+    "pixi"
   ],
-  "notes": "手写登记（没有生成脚本）：记录 2026-12-08 为引入 three@0.187.0 而做的四类回归。数值与哈希来自下方 commands 的真实运行，日志与产物在 logs 给出的路径（out/ 不入库，需按命令重新生成）。G27 只读 status/四项/newDependencies/hostChains，本字段不影响裁决。",
+  "notes": "手写登记（仓库没有生成脚本）。2026-12-08 的记录对应引入 three@0.187.0；2026-12-09 为引入 pixi.js@7.4.3 + pixi-filters@5.3.0 按同样四项重跑，并把 pixi 链路补进 hostChains。G27 只读 status/四项/newDependencies/hostChains，本字段与 evidence 不参与裁决。pixi-filters 的传递依赖是一组 @pixi/filter-* 包（全部 MIT）；本报告只登记两个直接依赖，G27③ 不要求把传递依赖逐条列出（该缺口见 development §5.7.1 E22）。out/ 不入库，日志与帧需按 commands 重新生成。",
   "evidence": {
     "recordedBy": "manual",
-    "recordedAt": "2026-12-08",
-    "subject": "shot.orbit@1.0.0（three 通道）640x360 / 24fps / 240 帧",
+    "recordedAt": "2026-12-09",
+    "subject": " 3D：shot.orbit@1.0.0 640x360/24fps/240 帧；pixi：5 个栅格原子同页 640x360/24fps（复渲 8 帧、seek 与契约矩阵 12/6 帧）",
     "commands": [
-      "NODE_ENV=test node --experimental-strip-types packages/sdk/cli/src/index.ts full --project tests/fixtures/projects/three-240.json --out out/phaseD/three-240 --json",
-      "node -e \"createHash sha256 over out/phaseD/three-240/frames/*.png vs run-b/frames/*.png\"  # 差异 0/240，240 个哈希互不相等",
-      "node_modules/.bin/hyperframes render --format=png-sequence --fps=24 --workers=1 --output=/tmp/seek120 --composition=out/phaseD/three-240/index.html --strict --no-best-effort --experimental-fast-capture=false --no-browser-gpu --debug --start=5 --end=5.041666666666667",
-      "npm run test:gates   # validator 全套（G18/G19/G23）在真实帧上跑",
-      "npm run verify       # 规格核验：typecheck / lint / format:check / depcruise / spec:sync / md:lint / docs:check / docs:cases"
+      "NODE_ENV=test node --experimental-strip-types packages/sdk/cli/src/index.ts full --project tests/fixtures/projects/three-240.json --out out/p4/regress/three-a --json",
+      "NODE_ENV=test node --experimental-strip-types packages/sdk/cli/src/index.ts full --project tests/fixtures/projects/three-240.json --out out/p4/regress/three-b --json",
+      "node_modules/.bin/hyperframes render --format=png-sequence --fps=24 --workers=1 --output=/tmp/p4-seek3d --composition=out/p4/regress/three-a/index.html --strict --no-best-effort --experimental-fast-capture=false --no-browser-gpu --debug --start=5 --end=5.041666666666667",
+      "node_modules/.bin/hyperframes render --format=png-sequence --fps=24 --workers=1 --output=/tmp/p4-seekpixi --composition=out/gates/phaseP4/dark-grid-s1/index.html --strict --no-best-effort --experimental-fast-capture=false --no-browser-gpu --debug --start=0.20833333333333334 --end=0.25",
+      "node --test --experimental-strip-types tests/gates/phaseP4-contract.test.ts   # pixi 链路的契约矩阵 / 复渲 / 文字边界",
+      "npm run verify",
+      "npm run test:gates"
     ],
     "logs": [
-      "out/phaseD/three-240/run-manifest.json  # S6 两遍 35227ms；S7 校验扫描 2417ms",
-      "out/phaseD/three-240/hyperframes.log    # 240 行 render-count 通道，最后一次为 draws=241 renders=241",
-      "out/phaseD/three-240/validation-report.json  # 单遍扫描 + 8 组规则结果（G18/G19/G23 的输入）",
-      "/tmp/seek120/frame_000001.png           # 与 out/phaseD/three-240/frames/frame_000121.png 逐位一致"
+      "out/p4/regress/three-a/hyperframes.log  # 240 行 render-count，最后一次为 draws=241 renders=241",
+      "out/p4/regress/three-a/verdicts.json    # G18/BLK-OK、G19/CUT-OK、G23/ATTR-OK 均 pass",
+      "/tmp/p4-seek3d/frame_000001.png         # 与 out/p4/regress/three-a/frames/frame_000121.png 逐位一致（sha256 631641bb66c4bcfc…）",
+      "/tmp/p4-seekpixi/frame_000001.png       # 与 out/gates/phaseP4/dark-grid-s1/frames/frame_000006.png 逐位一致（sha256 eca29997178ea6b4…）",
+      "out/gates/phaseP4/dark-grid-s1/         # 5 个 pixi 实例同页：G18/G19/G20/G29 pass，render-count draws===renders",
+      "out/gates/phaseP4/compare/{dom,pixi,both}.png  # 三张对比帧"
     ],
     "results": {
-      "sequentialRerender": "两遍各 240 帧，逐帧 SHA-256 差异 0/240；S6=35227ms（单遍 ≈17.6s）",
-      "seek": "单帧 seek 1.94s；输出 frame_000001.png 与顺序渲染 frame_000121.png 哈希相同（帧号 120）",
-      "spec": "spec:sync 四组字段集合相等（Project 仍 12 字段）；depcruise 0 违规；md:lint 0 mismatch",
-      "validator": "240 帧扫描：G18（死帧/黑场）、G19（切点）、G23（归因）均 pass"
+      "sequentialRerender": "两遍各 240 帧，逐帧 SHA-256 差异 0/240，240 个哈希互不相等；单遍 20.31s / 21.37s",
+      "seek": "3D 单帧 seek（帧 120）与顺序帧逐位一致；pixi 单帧 seek（帧 5）与顺序帧逐位一致",
+      "spec": "verify 全绿：typecheck、eslint、prettier、depcruise（195 modules / 551 dependencies，0 违规）、spec:sync（4 组字段集合相等）、md:lint（237 表 0 mismatch）、docs:check、docs:cases（359 处编号）",
+      "validator": "240 帧三维样片 G18/G19/G23 全 pass；pixi 5 实例样片 G18/G19/G20/G29 全 pass"
     }
   }
 }

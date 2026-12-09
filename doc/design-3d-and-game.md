@@ -72,7 +72,7 @@
 | 编译器资产管线 | 既有包的改动：资产复制、资产映射、就绪聚合 | 编译层 | 只有编译层知道工作目录与闭包，运行时与组件都不该拼路径 |
 | pixi 适配器 | 新文件：`compiler/src/adapters/pixi.ts` 与页面运行时 | 编译层 | 与既有三种 modality 的每帧契约必须同一形状，适配器是唯一产源 |
 | Blender 管线 | `src/tooling/scripts/blender/` 下的锁定清单、导出脚本、自检脚本（**设计期，该目录当前不存在**；现有 `src/tooling/scripts/build-3d-assets.mjs` 是另一条简化链路） | 仓库工具层，不参与运行时 | 它只生产资产；让它进运行时就会变成第二个渲染器 |
-| 栅格原子 | `components/atoms/` 下的 5 个组件（**设计期，`components/atoms/` 当前不存在**） | 组件层 | 原子必须可编排、有 manifest、可被门禁判 |
+| 栅格原子 | `components/atoms/` 下的 5 个组件（**P4 已落地**：halftone / pixelate / dither / rgbSplit / crt） | 组件层 | 原子必须可编排、有 manifest、可被门禁判 |
 | 成品组件 | 5 批共 36–40 个 | 组件层 | 同上 |
 
 ### 2.2 注入方式
@@ -84,6 +84,7 @@
 编译器 → vendor/scene3d.min.js      （模型/场景/烘焙，全局 __renderSdkScene3d）
 编译器 → vendor/pixi.min.js         （pixi 核心）
 编译器 → vendor/pixi-filters.min.js （选中的滤镜）
+编译器 → vendor/pixi-adapter.min.js （二维栅格运行时，全局 __renderSdkPixiAdapter）
 编译器 → vendor/game.min.js         （既有 2D 原语）
 
 宿主 → ctx.three / ctx.scene3d / ctx.pixi / ctx.primitives
@@ -573,9 +574,16 @@ src/tooling/scripts/blender/
 
 ### 8.1 现状与缺口
 
-依赖不在、适配器不在、原子不在。文档里长期写着「栅格与采样落在 DOM 滤镜 + pixi 滤镜」，实际代码里没有 pixi，组件目录下的原子层是空的。所以这一块不是「加个依赖」，是「适配器 + 打包注入 + 原子组件 + 主题令牌 + 测试」一整块。
+**已落地（P4）**：依赖、适配器、打包注入、5 个原子、栅格令牌与测试一起进来，缺一块都不算接通——所以这一块从来不是「加个依赖」。
 
-依赖为 `pixi.js` 与 `pixi-filters`（版本以依赖锁文件为准），滤镜按子路径只引需要的几个。
+| 件 | 落点 | 证据 |
+|---|---|---|
+| 依赖 | `pixi.js@7.4.3` + `pixi-filters@5.3.0`（精确锁进 lockfile）；选 7 而非 8 的理由见 [development](development.md) §5.7.1 E28 | `package.json` / `package-lock.json` |
+| 适配器 | `packages/engine/compiler/src/adapters/pixi.ts`（主题→实例配置）与 `pixi-page.ts`（页面运行时），滤镜类经 `pixi-core-shim.ts` 别名到全局 PIXI | `tests/unit/compiler/pixi-adapter.test.ts`（UT-PIXI-01..06） |
+| 注入 | `vendor/pixi.min.js`（官方 UMD 原样复制）、`vendor/pixi-filters.min.js`（只打 4 个选中滤镜）、`vendor/pixi-adapter.min.js` | `tests/unit/compiler/pixi-wiring.test.ts`（UT-PIXI-07..09） |
+| 原子 | `components/atoms/{halftone,pixelate,dither,rgbSplit,crt}`，各带 manifest、`raster.*` 令牌与可验收声明 | `tests/gates/phaseP4-contract.test.ts`（CT-RASTER-01..04） |
+
+依赖为 `pixi.js` 与 `pixi-filters`（版本以依赖锁文件为准），滤镜按子路径只引需要的几个：Dot / Pixelate / RGBSplit / CRT 四个来自 pixi-filters，有序抖动没有现成滤镜，由适配器用一张常量内联的着色器提供（理由同上 E28）。
 
 ### 8.2 落法
 
@@ -1026,7 +1034,7 @@ pixi 滤镜只作用于 pixi 自己的画布。DOM 文字不在它的舞台里�
 
 | 事实 | 现在文档怎么写 | 实测是什么 | 影响 |
 |---|---|---|---|
-| 栅格适配器 | [development](development.md) §5.7.1 的差异登记里写「适配器、模态枚举、依赖回归链路都已实现」 | 适配器文件不存在；枚举与回归链路存在 | 会让读文档的人以为栅格层已接通；实现时要从零写适配器 |
+| 栅格适配器 | [development](development.md) §5.7.1 的差异登记曾写「适配器、模态枚举、依赖回归链路都已实现」（当时适配器文件不存在） | **P4 后已自洽**：`packages/engine/compiler/src/adapters/pixi.ts` / `pixi-page.ts` 与 5 个原子都在盘上，P4 的验收证据见 [development](development.md) §5.7.1 E28 | 该行留作历史：登记与实现不一致时以实现为准，修完即回填 |
 | 依赖安装状态 | [tech-stack](tech-stack.md) §13（版本锁定）按「已按锁定版本引入」叙述 | 动画库已安装，三维库未安装 | 基建修复阶段只该补三维库；照文档写会重复装动画库 |
 | 空阈值项 | 多处按「五项」口径叙述待裁决阈值（[development](development.md) §7.1 的 D3 条目、development §2.5 阈值表与 [glossary](glossary.md)），缺值数量与实现不符 | 实现里为空的只有响度、真峰值、总超时三项；「五项」中的死帧、黑场、切点容差与纯色色差有保守默认值，但都不是正式值；总超时另有派生公式 | 把默认值当成待裁决值，会让门禁实现去等一个不需要等的裁决 |
 
