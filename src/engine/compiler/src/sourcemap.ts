@@ -1,3 +1,11 @@
+import { COMPONENT_ROOT, TEST_COMPONENT_ROOT } from '@framegantry/registry'
+
+/**
+ * 组件源码在 sourcemap 里的路径锚点。两个根来自 loader 的常量（不另抄一份）：
+ * 生产根 src/components，测试根 tests/fixtures/components。
+ */
+const COMPONENT_PATH_ANCHORS: readonly string[] = [COMPONENT_ROOT + '/', TEST_COMPONENT_ROOT + '/']
+
 /**
  * 最小 VLQ 源映射（Source Map v3 的 mappings 字段）。
  * 只做「生成位置 → 原始位置」单向查询，不处理 names / sourcesContent。
@@ -86,13 +94,16 @@ export function extractInlineSourceMap(bundleText: string): SourceMapLike | null
 /** 把 map.sources 的条目归一成仓库相对路径（esbuild 会写成相对 cwd 的路径或绝对路径）。 */
 export function normalizeSourcePath(source: string, repoRoot: string): string {
   const p = source.replace(/\\/g, '/')
-  // M1 搬迁后组件在 src/components/。从更长的锚点切，才会得到仓库里真实存在的相对路径；
-  // 先试 src/components/ 再退回 components/（渲染工作目录里的产物路径就是后者）。
-  const atSrcComponents = p.indexOf('src/components/')
-  if (atSrcComponents >= 0) return p.slice(atSrcComponents)
-  const atComponents = p.indexOf('components/')
-  if (atComponents >= 0) return p.slice(atComponents)
+  // 先按组件根切：命中生产根或测试根都得到「磁盘上真实存在」的仓库相对路径。
+  // 顺序无所谓（两个前缀不重叠），但必须在最后的 components/ 兜底之前。
+  for (const anchor of COMPONENT_PATH_ANCHORS) {
+    const at = p.indexOf(anchor)
+    if (at >= 0) return p.slice(at)
+  }
   const root = repoRoot.replace(/\\/g, '/').replace(/\/$/, '') + '/'
   if (p.startsWith(root)) return p.slice(root.length)
+  // 渲染工作目录里的产物路径（out/components/<id>@<ver>.js）只写 components/…，没有根前缀。
+  const atComponents = p.indexOf('components/')
+  if (atComponents >= 0) return p.slice(atComponents)
   return p.replace(/^\.\//, '')
 }

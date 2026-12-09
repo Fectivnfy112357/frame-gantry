@@ -1,6 +1,6 @@
 {
   "fixture": "fx-font-present",
-  "project": "fixtures/projects/fx-font-present.json",
+  "project": "tests/fixtures/projects/fx-font-present.json",
   "cases": [
     {
       "id": "SIL-05-d",

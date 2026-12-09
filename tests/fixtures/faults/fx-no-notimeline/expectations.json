@@ -1,6 +1,6 @@
 {
   "fixture": "fx-no-notimeline",
-  "project": "fixtures/projects/fx-no-notimeline.json",
+  "project": "tests/fixtures/projects/fx-no-notimeline.json",
   "cases": [
     {
       "id": "SIL-03-a",
@@ -71,7 +71,7 @@
     },
     {
       "id": "SIL-03-d",
-      "project": "fixtures/projects/fx-stall-frame.json",
+      "project": "tests/fixtures/projects/fx-stall-frame.json",
       "stallGap": 3000,
       "expect": {
         "G15": "block"
@@ -81,7 +81,7 @@
         "G15": "block"
       },
       "knownGaps": {
-        "note": "宿主不再因缺 timeline 卡住（见 SIL-03-b），因此 watchdog 覆盖改由 fixtures/projects/fx-stall-frame.json 承担：组件 shot.stallframe 在第 1 帧做一次纯 CPU 循环（无时钟/随机，避免 G7 non_deterministic_code），实测触发 G15/STALL-GAP=block（killed after stall timeout），整次约 4s。G15 判据本身未改。"
+        "note": "宿主不再因缺 timeline 卡住（见 SIL-03-b），因此 watchdog 覆盖改由 tests/fixtures/projects/fx-stall-frame.json 承担：组件 shot.stallframe 在第 1 帧做一次纯 CPU 循环（无时钟/随机，避免 G7 non_deterministic_code），实测触发 G15/STALL-GAP=block（killed after stall timeout），整次约 4s。G15 判据本身未改。"
       }
     },
     {

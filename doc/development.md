@@ -1208,7 +1208,7 @@ flowchart LR
 |---|---|
 | 交付物 | ① `src/components/registry/index.json` 发布与同步校验；② 组件 manifest 全量校验 + 「字段必须有消费方」机械核对；③ 两套主题（`dark-grid`、`light-editorial`）与 `variants`；④ `ctx.style/fill/stroke/text/material/light/post` 的受控入口 + `ctx.raw` 计数（含哨兵 `raw-calls-channel`）；⑤ `closure` 裁剪与 barrel 禁止的静态检测；⑥ `runtime-loader` 浏览器侧注册；⑦ ~~G24 的服务器日志采集与严格模式~~（**G24 已退役**，`--access-log`/`--strict-isolation` 入口保留、不参与裁决）；⑧ 至少 6 个组件（2 `layout`、1 `dataviz`、1 `hud`、1 `effect`、1 `segment`）跑通跨主题 contract test；**实际落地为 7 个组件 × 2 主题 × 2 题材**（另含真实链路复用的 `shot.open`） |
 | 进入条件 | Phase A 完成（需要编译与渲染链路）；与 Phase B 可并行 |
-| 完成判据 | ① `only-a` 时 B 组件模块请求 0、B 资产链请求 0（真浏览器 + 真 HTTP 服务器双向核对）；② barrel 与「字段无消费方」被检出（夹具落法为 `src/components/shots/barrel` + `G25/PUB-CONSUMER`，不是 `viol-*` 这种命名）；③ 同一组件在两套主题下过 G3a、G20（`solid`）与 G29 主题纪律；④ 新增一个组件不改 `packages/**`（对**本地 main 的 HEAD** 取 diff，见 [gates](gates.md) §5 G25⑥；基准不依赖任何标签，分支上已提交的改动同样计入——因此里程碑提交不会被误判成「没改框架」）；⑤ ~~G24 严格模式~~（已退役，作废）；⑥ `GT-G29-01/02` 通过 |
+| 完成判据 | ① `only-a` 时 B 组件模块请求 0、B 资产链请求 0（真浏览器 + 真 HTTP 服务器双向核对）；② barrel 与「字段无消费方」被检出（夹具落法为 `tests/fixtures/components/shots/barrel` + `G25/PUB-CONSUMER`，不是 `viol-*` 这种命名）；③ 同一组件在两套主题下过 G3a、G20（`solid`）与 G29 主题纪律；④ 新增一个组件不改 `packages/**`（对**本地 main 的 HEAD** 取 diff，见 [gates](gates.md) §5 G25⑥；基准不依赖任何标签，分支上已提交的改动同样计入——因此里程碑提交不会被误判成「没改框架」）；⑤ ~~G24 严格模式~~（已退役，作废）；⑥ `GT-G29-01/02` 通过 |
 | 对应门禁 | **G25、G29**、G2/G3a 的库尺度复核（G24 已退役） |
 | 可独立验证什么 | 「加组件不改框架」「换主题外观确实变」「未用组件资产确实不加载」——三条都是需求 8 的判据 |
 | 不依赖的未决项 | ~~D4（许可准入规则）~~：**G26 已退役，D4 不再是阻塞项**；D6 仍是占位 |

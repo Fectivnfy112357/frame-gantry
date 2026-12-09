@@ -25,7 +25,7 @@
   "audio": [
     {
       "id": "voice",
-      "src": "fixtures/assets/silence.wav",
+      "src": "tests/fixtures/assets/silence.wav",
       "startSeconds": 0,
       "durationSeconds": 0.2
     }

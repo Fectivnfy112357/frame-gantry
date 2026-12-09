@@ -1,6 +1,6 @@
 {
   "fixture": "fx-no-root",
-  "project": "fixtures/projects/fx-no-root.json",
+  "project": "tests/fixtures/projects/fx-no-root.json",
   "cases": [
     {
       "id": "SIL-02-a",

@@ -25,7 +25,7 @@
   "audio": [
     {
       "id": "tone",
-      "src": "fixtures/assets/tone-quiet.wav",
+      "src": "tests/fixtures/assets/tone-quiet.wav",
       "startSeconds": 0,
       "durationSeconds": 1
     }

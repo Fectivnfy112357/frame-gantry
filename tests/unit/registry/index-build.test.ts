@@ -1,16 +1,27 @@
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import {
   buildRegistryIndex,
   canonicalJson,
   manifestDigest,
   checkIndexSync
 } from '../../../src/engine/registry/src/index-build.ts'
+import { findComponentDir, listComponents } from '../../../src/engine/registry/src/loader.ts'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 const open = JSON.parse(readFileSync(root + 'src/components/shots/open/manifest.json', 'utf8'))
+
+/** 门禁夹具组件：只住在测试根（tests/fixtures/components），不是库成员。 */
+const FIXTURE_COMPONENTS = [
+  { id: 'shot.barrel', short: 'barrel', rel: 'tests/fixtures/components/shots/barrel' },
+  { id: 'shot.stallframe', short: 'stallframe', rel: 'tests/fixtures/components/shots/stallframe' },
+  { id: 'shot.rogue', short: 'rogue', rel: 'tests/fixtures/components/shots/rogue' },
+  { id: 'effect.rawprobe', short: 'rawprobe', rel: 'tests/fixtures/components/effects/rawprobe' }
+] as const
 
 test('canonicalJson 与键序无关 → digest 稳定', () => {
   const a = { b: 1, a: { d: 2, c: [1, 2] } }
@@ -77,8 +88,69 @@ test('tokenSummary 漂移也要报（不能只看 digest）', () => {
   )
 })
 
-test('listComponents 跳过 .fixture 标记的目录（库尺度审计不含故障夹具）', async () => {
-  const { listComponents } = await import('../../../src/engine/registry/src/loader.ts')
-  const ids = listComponents(root).map((c) => c.id)
-  assert.ok(!ids.includes('rogue'), 'rogue 是 G3b 的故障夹具，必须排除')
+test('UT-REGISTRY-MULTIROOT-01 解析：生产根与测试根都按 id 找到组件', () => {
+  assert.equal(findComponentDir(root, 'shot.open'), join(root, 'src/components/shots/open'))
+  for (const f of FIXTURE_COMPONENTS) {
+    assert.equal(findComponentDir(root, f.id), join(root, f.rel), f.id + ' 应解析到测试根')
+  }
+})
+
+test('UT-REGISTRY-MULTIROOT-02 索引：生产 registry 索引不含测试根夹具', () => {
+  const listed = listComponents(root).map((c) => c.id)
+  const entryIds = buildRegistryIndex(root, '2026-12-08T00:00:00.000Z').entries.map((e) => e.id)
+  const committed = JSON.parse(readFileSync(root + 'src/components/registry/index.json', 'utf8')) as {
+    entries: Array<{ id: string }>
+  }
+  for (const f of FIXTURE_COMPONENTS) {
+    assert.ok(!listed.includes(f.short), f.id + ' 不得出现在 listComponents（枚举只扫生产根）')
+    assert.ok(!entryIds.includes(f.id), f.id + ' 不得进重建索引')
+    assert.ok(!committed.entries.some((e) => e.id === f.id), f.id + ' 不得进提交的索引')
+  }
+  // 反向兜底：生产组件仍在，排除不是因为索引被搬空
+  assert.ok(entryIds.includes('shot.open'), '生产组件必须仍在索引里')
+})
+
+test('UT-REGISTRY-MULTIROOT-03 同一 id 生产根优先，测试根独有组件可解析但不进枚举', () => {
+  const tmp = mkdtempSync(join(tmpdir(), 'fg-multiroot-'))
+  const write = (rel: string, id: string) => {
+    mkdirSync(join(tmp, rel), { recursive: true })
+    writeFileSync(join(tmp, rel, 'manifest.json'), JSON.stringify({ id }))
+  }
+  try {
+    write('src/components/shots/dual', 'shot.dual')
+    write('tests/fixtures/components/shots/dual', 'shot.dual')
+    write('tests/fixtures/components/shots/probe', 'shot.probe')
+    assert.equal(
+      findComponentDir(tmp, 'shot.dual'),
+      join(tmp, 'src/components/shots/dual'),
+      '同名组件在两处都存在时必须取生产根（夹具不得遮蔽库成员）'
+    )
+    assert.equal(findComponentDir(tmp, 'shot.probe'), join(tmp, 'tests/fixtures/components/shots/probe'))
+    assert.deepEqual(
+      listComponents(tmp).map((c) => c.id),
+      ['dual'],
+      '测试根独有的组件不进枚举'
+    )
+  } finally {
+    rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
+test('UT-REGISTRY-MULTIROOT-04 生产根内带 .fixture 标记的目录仍不参与枚举（纵深防御）', () => {
+  const tmp = mkdtempSync(join(tmpdir(), 'fg-multiroot-'))
+  const write = (rel: string, id: string) => {
+    mkdirSync(join(tmp, rel), { recursive: true })
+    writeFileSync(join(tmp, rel, 'manifest.json'), JSON.stringify({ id }))
+  }
+  try {
+    write('src/components/shots/marked', 'shot.marked')
+    writeFileSync(join(tmp, 'src/components/shots/marked/.fixture'), 'gate input, not a library member')
+    write('src/components/shots/plain', 'shot.plain')
+    assert.deepEqual(
+      listComponents(tmp).map((c) => c.id),
+      ['plain']
+    )
+  } finally {
+    rmSync(tmp, { recursive: true, force: true })
+  }
 })

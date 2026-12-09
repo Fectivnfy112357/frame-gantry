@@ -1,6 +1,6 @@
 {
   "fixture": "fx-silent-black",
-  "project": "fixtures/projects/fx-silent-black.json",
+  "project": "tests/fixtures/projects/fx-silent-black.json",
   "cases": [
     {
       "id": "SIL-01-a",
