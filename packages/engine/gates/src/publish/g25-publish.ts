@@ -436,8 +436,7 @@ export const g25: Gate = {
             objectId: ctx.plan.compositionId,
             field: 'publish.baseline.diffFiles[]',
             current: touched.slice(0, 3).join(',') + (touched.length > 3 ? '…(' + touched.length + ')' : ''),
-            limit:
-              'no file under the framework source (src/engine/**, src/sdk/**; legacy packages/**) touched by a component addition',
+            limit: 'no file under the framework source (packages/**) touched by a component addition',
             remediation:
               'move the change into the component, or land it as a separate framework change with its own gate review',
             evidence: 'git diff --name-only ' + (baseline.ref ?? 'main'),

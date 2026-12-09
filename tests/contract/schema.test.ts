@@ -7,7 +7,7 @@ import Ajv from 'ajv'
 import { PACKAGE_SCOPE } from '@framegantry/schema'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
-const schemaDir = join(root, 'src/engine/schema/src/json-schema')
+const schemaDir = join(root, 'packages/engine/schema/src/json-schema')
 
 const sampleManifest = {
   manifestVersion: '1.0.0',
@@ -67,9 +67,9 @@ test('CT-SCHEMA-09 包前缀只在 naming.ts 出现一次；package.json name �
       else if (name.name.endsWith('.ts')) files.push(p)
     }
   }
-  // M1 骨架搬迁：内核包在 src/engine/，SDK 在 src/sdk/。两处都要扫，且必须真扫到包——
+  // M4 骨架搬迁：内核包在 packages/engine/，SDK 在 packages/sdk/。两处都要扫，且必须真扫到包——
   // 目录扫空会让下面的 deepEqual 空过，把「改名没覆盖到」变成静默变绿。
-  const PKG_ROOTS = ['src/engine', 'src/sdk']
+  const PKG_ROOTS = ['packages/engine', 'packages/sdk']
   for (const pkgRoot of PKG_ROOTS) walk(join(root, pkgRoot))
   const hits = files.filter(
     (f) => !f.endsWith('naming.ts') && readFileSync(f, 'utf8').includes("'" + PACKAGE_SCOPE + "'")
@@ -84,8 +84,8 @@ test('CT-SCHEMA-09 包前缀只在 naming.ts 出现一次；package.json name �
       if (existsSync(file)) pkgs.push({ dir: d.name, file })
     }
   }
-  assert.equal(pkgs.length, 11, '必须真扫到 11 个包（src/engine 9 + src/sdk 2）')
-  // 目录名不总等于包名：src/sdk/api 里的包仍叫 @framegantry/sdk（改名口径是 @render-sdk/* → @framegantry/*）。
+  assert.equal(pkgs.length, 11, '必须真扫到 11 个包（packages/engine 9 + packages/sdk 2）')
+  // 目录名不总等于包名：packages/sdk/api 里的包仍叫 @framegantry/sdk（改名口径是 @render-sdk/* → @framegantry/*）。
   const PKG_NAME_OF_DIR: Record<string, string> = { api: 'sdk', cli: 'cli' }
   for (const { dir, file } of pkgs) {
     const pkg = JSON.parse(readFileSync(file, 'utf8'))

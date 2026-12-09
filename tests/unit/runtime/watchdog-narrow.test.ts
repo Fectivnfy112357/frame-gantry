@@ -85,6 +85,6 @@ test('UT-WD-05 仓库内不再有 fileURLToPath(new URL(..., import.meta.url))',
       if (childRel !== 'tests/unit/runtime/watchdog-narrow.test.ts' && text.includes(needle)) hits.push(childRel)
     }
   }
-  for (const dir of ['src/engine', 'src/sdk', 'src/tooling', 'src/components', 'tests']) walk(dir)
+  for (const dir of ['packages/engine', 'packages/sdk', 'src/tooling', 'src/components', 'tests']) walk(dir)
   assert.deepEqual(hits, [], 'use fileURLToPath(new URL(...)) instead of .pathname')
 })

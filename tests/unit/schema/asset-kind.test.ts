@@ -158,7 +158,7 @@ test('UT-SCHEMA-KIND-05 清单契约快照与版本一致，且记录了新增�
 
 test('UT-SCHEMA-KIND-06 JSON Schema 生成物包含 kind（不能只有 zod 改了）', () => {
   const json = JSON.parse(
-    readFileSync(join(root, 'src/engine/schema/src/json-schema/manifest.schema.json'), 'utf8')
+    readFileSync(join(root, 'packages/engine/schema/src/json-schema/manifest.schema.json'), 'utf8')
   ) as {
     definitions: {
       manifest: { properties: { assets: { items: { properties: Record<string, unknown>; required?: string[] } } } }

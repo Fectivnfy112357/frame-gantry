@@ -7,7 +7,7 @@ import { MANIFEST_VERSION, PLAN_VERSION, SCHEMA_VERSION } from './version.ts'
 /**
  * §4.3 G30①：契约「只允许增不允语义变更」的机械内核。
  *
- * 冻结快照（src/engine/schema/contracts/<contract>.json）记录**当前主版本线**的字段集合、
+ * 冻结快照（packages/engine/schema/contracts/<contract>.json）记录**当前主版本线**的字段集合、
  * 枚举取值与字段类型；live 侧每次运行从 zod schema 现推。比较方向固定为
  * 「快照 → live」：live 少了字段、枚举取值变少、类型变了 = 破坏性变更 → 必须升主版本
  * （并换一份新主版本线的快照，旧快照随迁移说明一起留档）。新增字段/新增枚举取值不阻断。

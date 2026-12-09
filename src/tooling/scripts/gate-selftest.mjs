@@ -10,7 +10,7 @@ const root = resolve(fileURLToPath(new URL('../../../', import.meta.url)))
 // 每次运行独占自己的产物根目录：以前用 out/selftest/<fixture>/<case> 固定路径，
 // 两个套件同时在跑就会互相清目录（自测框架的固定 out 目录是渲染锁必须硬互斥的原因之一）。
 const outRoot = 'out/selftest/p' + process.pid + '-' + Date.now().toString(36)
-const cli = join(root, 'src/sdk/cli/src/index.ts')
+const cli = join(root, 'packages/sdk/cli/src/index.ts')
 
 // 与 tests/helpers/render-lock.ts 同一套跨进程渲染池协议（P2-B → R1）。
 // 自测矩阵里带 maxDurationMs / --stall-gap 的用例断言的是「渲染行为/时序」，

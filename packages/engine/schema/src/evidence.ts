@@ -5,7 +5,7 @@ import type { Entry } from './invoke.ts'
  * §3.11 L9 证据层：RunManifest / evidence 索引 / 交付包清单的类型与纯函数。
  *
  * 这一层只回答「哪个门禁读了哪个文件」，不判断对错（架构 L9「不做什么」）。
- * 快照文件系统的那部分在 src/sdk/api/src/evidence.ts（schema 包要保持可在浏览器侧被引用）。
+ * 快照文件系统的那部分在 packages/sdk/api/src/evidence.ts（schema 包要保持可在浏览器侧被引用）。
  */
 
 export type RunManifestStageId = 'S0' | 'S1' | 'S2' | 'S3' | 'S4' | 'S5' | 'S6' | 'S7' | 'S8' | 'S9' | 'S10'

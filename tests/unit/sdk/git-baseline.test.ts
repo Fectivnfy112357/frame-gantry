@@ -9,7 +9,7 @@ import {
   resolveDiffBaseCommit,
   touchesLockfile,
   touchesPackages
-} from '../../../src/sdk/api/src/git-baseline.ts'
+} from '../../../packages/sdk/api/src/git-baseline.ts'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 
@@ -68,16 +68,16 @@ test('GT-G25-DIFF-02 改框架源码 → packages/** 被计入；改组件不计
 })
 
 /**
- * M1 骨架搬迁的核心回归：框架源码根从 packages/** 变成 src/engine/** 与 src/sdk/**。
- * 判据必须同时认新旧两种前缀——只认旧前缀会在搬迁后「一条都匹配不上」而静默变绿；
- * 只认裸的 src/ 又会把组件库与脚本算成框架源码（那是换判据，不是补前缀）。
+ * M4 骨架搬迁的核心回归：框架源码根收敛到 packages/ 一个前缀（引擎内核与 SDK 都在它下面）。
+ * 只认 packages/：把整棵 src/ 算成框架源码会把组件库与脚本也算进去（那是换判据，不是收敛前缀）；
+ * 反向也守住——src/engine/** 这类搬迁中的过渡前缀不再是框架源码根，多认一个前缀就是放宽判据。
  */
-test('GT-G25-DIFF-05 搬迁后新旧两种前缀都命中；src/components 与 src/tooling 不算框架源码', () => {
+test('GT-G25-DIFF-05 搬迁后只认 packages/ 一个根；src/components 与 src/tooling 不算框架源码', () => {
   const dir = tempRepo('relocated')
   git(dir, ['checkout', '-q', '-b', 'feat'])
   for (const p of [
-    'src/engine/schema/src/publish.ts',
-    'src/sdk/api/src/run.ts',
+    'packages/engine/schema/src/publish.ts',
+    'packages/sdk/api/src/run.ts',
     'src/components/shots/x/src/index.ts',
     'src/tooling/scripts/docs-check.mjs'
   ]) {
@@ -89,12 +89,18 @@ test('GT-G25-DIFF-05 搬迁后新旧两种前缀都命中；src/components 与 s
   const b = computeGitBaseline(dir)
   assert.deepEqual(
     touchesPackages(b.diffFiles),
-    ['src/engine/schema/src/publish.ts', 'src/sdk/api/src/run.ts'],
-    '新树里只有 src/engine/**、src/sdk/** 是框架源码'
+    ['packages/engine/schema/src/publish.ts', 'packages/sdk/api/src/run.ts'],
+    '新树里只有 packages/** 是框架源码'
   )
-  // 老基准（搬迁前的 packages/**）同样要命中：判据读的是历史 diff，不能只认新前缀
+  // 更早的基准（M1 前引擎直接放在 packages/<pkg>/）：同一个前缀，同样命中
   assert.deepEqual(touchesPackages(['packages/gates/src/index.ts']), ['packages/gates/src/index.ts'])
   assert.deepEqual(touchesPackages(['src/components/shots/x/src/index.ts', 'src/tooling/scripts/x.mjs']), [])
+  // 反向证据：收敛后不再认搬迁中的过渡前缀，多认一个前缀 = 放宽判据
+  assert.deepEqual(
+    touchesPackages(['src/engine/schema/src/publish.ts', 'src/sdk/api/src/run.ts']),
+    [],
+    'src/engine/** 与 src/sdk/** 已不再是框架源码根'
+  )
 })
 
 test('GT-G25-DIFF-03 未跟踪的新文件也要计入（新增 packages 文件不能漏）', () => {

@@ -21,7 +21,7 @@ function tsFiles(dir: string): string[] {
 test('UT-SCHEMA-12 §2.6 的阈值不得以字面量散落在 gates/validator', () => {
   const literals = ['45000', '15000', '0.15', '0.02', '4800', '0.9', '2160']
   const offenders: string[] = []
-  for (const dir of ['src/engine/gates/src', 'src/engine/validator/src']) {
+  for (const dir of ['packages/engine/gates/src', 'packages/engine/validator/src']) {
     for (const f of tsFiles(join(root, dir))) {
       if (f.endsWith('thresholds-policy.ts')) continue
       const text = readFileSync(f, 'utf8')

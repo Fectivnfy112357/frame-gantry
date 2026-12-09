@@ -3,7 +3,7 @@
 //  1) 仓根只有 AGENTS.md 一份 Markdown
 //  2) doc/ 下每份文档都在 AGENTS.md §1 入口表出现（没有无入口的文档）
 //  3) 本文与 doc/**/*.md 里的相对链接都能打开（证明路径还在，不证明内容为真）
-//  4) doc/code-map.md 的 src/engine/<name>、src/sdk/<name> 行与磁盘上的包目录双向一致
+//  4) doc/code-map.md 的 packages/engine/<name>、packages/sdk/<name> 行与磁盘上的包目录双向一致
 //  5) doc/ 之外（夹具说明除外）没有游离 .md：工具按固定范围扫描，搬走会静默失去覆盖
 //  6) 章节引用必须可解析：§N、缺 § 的旧式写法、裸 N.M、以及「第 N 项/规则 N」的序号都要命中真实小节
 //
@@ -24,8 +24,8 @@ const ROOT_ENTRY = 'AGENTS.md'
 // 夹具说明不是文档体系的一部分，显式放行而不是让它绕过整条命令（M1 后夹具在 tests/fixtures/）
 const ALLOWED_FIXTURE_README = /^tests[\\/]fixtures[\\/].*[\\/]README\.md$/
 
-// M1 骨架搬迁后的包根：内核包 src/engine/<name>，SDK src/sdk/<name>（api、cli）。
-const PKG_ROOTS = ['src/engine', 'src/sdk']
+// M4 骨架搬迁后的包根：内核包 packages/engine/<name>，SDK packages/sdk/<name>（api、cli）。
+const PKG_ROOTS = ['packages/engine', 'packages/sdk']
 function countPackages() {
   let n = 0
   for (const pkgRoot of PKG_ROOTS) {
@@ -237,10 +237,10 @@ if (!existsSync(mapAbs)) {
   errors.push(mapRel + '  不存在\n    改法：代码落点由它拥有，删掉它等于让「改动落到哪」无人可查')
 } else {
   const mapText = readFileSync(mapAbs, 'utf8')
-  // M1 骨架搬迁：内核包在 src/engine/<name>，SDK 在 src/sdk/<name>（api、cli）。两处都是「一个子目录一个包」。
+  // M4 骨架搬迁：内核包在 packages/engine/<name>，SDK 在 packages/sdk/<name>（api、cli）。两处都是「一个子目录一个包」。
   const listed = new Set()
   for (const line of mapText.split('\n')) {
-    const m = line.match(/^\|\s*`(src\/engine|src\/sdk)\/([a-z0-9-]+)\/?`\s*\|/)
+    const m = line.match(/^\|\s*`(packages\/engine|packages\/sdk)\/([a-z0-9-]+)\/?`\s*\|/)
     if (m) listed.add(m[1] + '/' + m[2])
   }
   const onDisk = new Set()

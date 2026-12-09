@@ -54,7 +54,7 @@ for (const theme of THEMES) {
           process.execPath,
           [
             '--experimental-strip-types',
-            'src/sdk/cli/src/index.ts',
+            'packages/sdk/cli/src/index.ts',
             'full',
             '--project',
             projectFile,

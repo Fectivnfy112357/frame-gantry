@@ -12,7 +12,7 @@ function runFull(args: string[]) {
   rmSync(join(root, outDir), { recursive: true, force: true })
   const res = spawnSync(
     process.execPath,
-    ['--experimental-strip-types', 'src/sdk/cli/src/index.ts', 'full', ...args, '--out', outDir, '--json'],
+    ['--experimental-strip-types', 'packages/sdk/cli/src/index.ts', 'full', ...args, '--out', outDir, '--json'],
     { cwd: root, encoding: 'utf8', timeout: 600000, env: { ...process.env, NODE_ENV: 'test' } }
   )
   const line = (res.stdout || '')
@@ -114,7 +114,7 @@ test('E2E-03 full 入口产出可追溯的交付包（结构、自洽、只读 p
   assert.ok(existsSync(join(root, outDir, 'evidence/index.json')), 'outDir 侧也要有证据索引')
 
   // UT-EV-01b：冻结的 fingerprint 字段快照必须全部出现在真实指纹里
-  const snap = JSON.parse(readFileSync(join(root, 'src/engine/schema/contracts/fingerprint.json'), 'utf8')) as {
+  const snap = JSON.parse(readFileSync(join(root, 'packages/engine/schema/contracts/fingerprint.json'), 'utf8')) as {
     fields: string[]
   }
   const fp = JSON.parse(readFileSync(join(root, outDir, 'fingerprint.json'), 'utf8')) as Record<string, unknown>
@@ -139,7 +139,7 @@ test('E2E-03b 同一 outDir 再跑一次 full 仍然成功（0444 的 plan 副�
     process.execPath,
     [
       '--experimental-strip-types',
-      'src/sdk/cli/src/index.ts',
+      'packages/sdk/cli/src/index.ts',
       'full',
       '--project',
       'tests/fixtures/projects/valid-open.json',

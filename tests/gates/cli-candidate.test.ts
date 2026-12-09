@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process'
 const root = fileURLToPath(new URL('../../', import.meta.url))
 
 function runCli(args: string[]) {
-  const res = spawnSync(process.execPath, ['--experimental-strip-types', 'src/sdk/cli/src/index.ts', ...args], {
+  const res = spawnSync(process.execPath, ['--experimental-strip-types', 'packages/sdk/cli/src/index.ts', ...args], {
     cwd: root,
     encoding: 'utf8',
     timeout: 120000,

@@ -88,7 +88,7 @@ export async function compilePlan(
 
   // 宿主级 vendor：game 原语始终可用（ctx.primitives）；three 只在工程需要时注入（按需加载）
   const vendorScripts: string[] = []
-  const gameEntry = join(opts.repoRoot, 'src/engine/game/src/index.ts')
+  const gameEntry = join(opts.repoRoot, 'packages/engine/game/src/index.ts')
   if (existsSync(gameEntry)) {
     const gv = await bundleVendor(gameEntry, '__renderSdkGame')
     writeFileSync(join(workDir, 'vendor/game.min.js'), gv.text)
@@ -98,7 +98,7 @@ export async function compilePlan(
     const threeVendor = await bundleVendor({ contents: THREE_VENDOR_ENTRY, resolveDir: opts.repoRoot }, 'THREE')
     writeFileSync(join(workDir, THREE_VENDOR_FILE), threeVendor.text)
     const adapter = await bundleVendor(
-      join(opts.repoRoot, 'src/engine/compiler/src/adapters/three-page.ts'),
+      join(opts.repoRoot, 'packages/engine/compiler/src/adapters/three-page.ts'),
       '__renderSdkThreeAdapter'
     )
     writeFileSync(join(workDir, THREE_ADAPTER_FILE), adapter.text)

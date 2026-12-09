@@ -122,7 +122,7 @@ test('GR-G30-01d 当前版本的 plan 原样通过（不产生迁移记录）', 
 })
 
 test('UT-EV-01 fingerprint 字段集合只增：快照的每个字段都还在实现里', () => {
-  const snap = JSON.parse(readFileSync(join(root, 'src/engine/schema/contracts/fingerprint.json'), 'utf8')) as {
+  const snap = JSON.parse(readFileSync(join(root, 'packages/engine/schema/contracts/fingerprint.json'), 'utf8')) as {
     version: string
     fields: string[]
   }
@@ -133,5 +133,5 @@ test('UT-EV-01 fingerprint 字段集合只增：快照的每个字段都还在�
 })
 
 test('UT-EV-01b 契约快照路径按契约名派生（不靠人工传路径）', () => {
-  assert.equal(contractSnapshotPath('/repo', 'plan'), '/repo/src/engine/schema/contracts/plan.json')
+  assert.equal(contractSnapshotPath('/repo', 'plan'), '/repo/packages/engine/schema/contracts/plan.json')
 })

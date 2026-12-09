@@ -205,7 +205,7 @@ test('GT-G25-04b contract test 有失败 → PUB-CONTRACT-FAILED', () => {
 
 test('GT-G25-05 改了框架源码 → PUB-FRAMEWORK-TOUCHED', () => {
   const c = mkCase('touched', { indexMode: 'good' })
-  const pub = publishAll('main', ['src/components/shots/x/src/index.ts', 'src/engine/gates/src/post/g20-color.ts'])
+  const pub = publishAll('main', ['src/components/shots/x/src/index.ts', 'packages/engine/gates/src/post/g20-color.ts'])
   assert.ok(has(run25(c, { publish: pub }), 'G25/PUB-FRAMEWORK-TOUCHED', 'block'))
 })
 
@@ -364,7 +364,7 @@ test('GR-G29-WAIVER 用真实路径登记的三要素 waiver 能命中（--lint-
 })
 
 test('UT-G29-PATHS 真实库：collectLibrarySources 的每条路径都存在（机械核对）', async () => {
-  const { collectLibrarySources } = await import('../../../src/engine/gates/src/publish/g29-theme-audit.ts')
+  const { collectLibrarySources } = await import('../../../packages/engine/gates/src/publish/g29-theme-audit.ts')
   const sources = collectLibrarySources(root)
   assert.ok(sources.length >= 10, 'should scan the 10 library components')
   const missing = sources.filter((s) => !existsSync(join(root, s.file))).map((s) => s.file)

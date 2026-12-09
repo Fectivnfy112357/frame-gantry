@@ -30,7 +30,7 @@ export const g28: Gate = {
           current: 'no lock change attempted in this run',
           limit: 'only a --candidate-version run can judge an upgrade',
           remediation: 'run with --candidate-version <v> before changing LOCKED_VERSIONS.chrome',
-          evidence: 'src/engine/runtime/src/chrome-lock.ts',
+          evidence: 'packages/engine/runtime/src/chrome-lock.ts',
           stage: 'PUB',
           inputTrust: ['X'],
           semantic: 'F2'

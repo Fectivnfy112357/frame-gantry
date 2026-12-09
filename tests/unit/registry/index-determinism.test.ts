@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { writeRegistryIndex } from '../../../src/engine/registry/src/index-build.ts'
+import { writeRegistryIndex } from '../../../packages/engine/registry/src/index-build.ts'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 

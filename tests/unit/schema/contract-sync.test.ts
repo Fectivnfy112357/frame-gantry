@@ -2,10 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { compareDocsToSchema } from '../../../src/engine/gates/src/publish/contract-sync.ts'
-import { g30 } from '../../../src/engine/gates/src/publish/g30-version.ts'
-import { readContractSnapshot } from '../../../src/engine/schema/src/contracts-io.ts'
-import { DEFAULT_THRESHOLDS, PLAN_VERSION, SDK_VERSION } from '../../../src/engine/schema/src/index.ts'
+import { compareDocsToSchema } from '../../../packages/engine/gates/src/publish/contract-sync.ts'
+import { g30 } from '../../../packages/engine/gates/src/publish/g30-version.ts'
+import { readContractSnapshot } from '../../../packages/engine/schema/src/contracts-io.ts'
+import { DEFAULT_THRESHOLDS, PLAN_VERSION, SDK_VERSION } from '../../../packages/engine/schema/src/index.ts'
 
 const root = process.cwd()
 const scratch = join(root, 'out/unit/contract-sync')

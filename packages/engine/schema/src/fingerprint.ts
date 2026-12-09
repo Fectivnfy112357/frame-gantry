@@ -81,7 +81,7 @@ export function fingerprintPlanDigest(plan: unknown): string {
 }
 
 /**
- * UT-EV-01：fingerprint 的字段集合（只增）。这份常量与 src/engine/schema/contracts/fingerprint.json
+ * UT-EV-01：fingerprint 的字段集合（只增）。这份常量与 packages/engine/schema/contracts/fingerprint.json
  * 的快照互为对照；真实运行的产物再在 tests/e2e/deliver.test.ts 里复核一次「快照 ⊆ 实际指纹」。
  */
 export const FINGERPRINT_FIELDS = [

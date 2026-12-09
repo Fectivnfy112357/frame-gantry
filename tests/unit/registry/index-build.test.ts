@@ -9,8 +9,8 @@ import {
   canonicalJson,
   manifestDigest,
   checkIndexSync
-} from '../../../src/engine/registry/src/index-build.ts'
-import { findComponentDir, listComponents } from '../../../src/engine/registry/src/loader.ts'
+} from '../../../packages/engine/registry/src/index-build.ts'
+import { findComponentDir, listComponents } from '../../../packages/engine/registry/src/loader.ts'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 const open = JSON.parse(readFileSync(root + 'src/components/shots/open/manifest.json', 'utf8'))
