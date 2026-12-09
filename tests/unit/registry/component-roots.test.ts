@@ -1,0 +1,134 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import {
+  ComponentRootError,
+  findComponentDir,
+  listComponents,
+  listComponentsIn,
+  loadManifest,
+  loadManifestSet,
+  resolveComponentRoots
+} from '@framegantry/registry'
+
+const root = fileURLToPath(new URL('../../../', import.meta.url))
+const rootA = 'tests/fixtures/component-roots/root-a'
+const scratch = join(root, 'out/unit/registry-roots')
+
+function freshScratch(): string {
+  rmSync(scratch, { recursive: true, force: true })
+  mkdirSync(scratch, { recursive: true })
+  return scratch
+}
+
+function writeComponent(rootAbs: string, group: string, dir: string, id: string): void {
+  const p = join(rootAbs, group, dir)
+  mkdirSync(join(p, 'src'), { recursive: true })
+  writeFileSync(
+    join(p, 'manifest.json'),
+    JSON.stringify({ id, version: '1.0.0', granularity: 'hud', modality: 'dom' }, null, 2) + '\n'
+  )
+  writeFileSync(join(p, 'src/index.ts'), 'export default { mount() {}, drawAt() {} }\n')
+}
+
+const codeOf = (fn: () => unknown): string => {
+  try {
+    fn()
+  } catch (err) {
+    return (err as ComponentRootError).code
+  }
+  return 'NO_THROW'
+}
+
+test('UT-REG-ROOT-01 项目级自定义根参与按 id 解析，且不进库成员枚举', () => {
+  const resolved = resolveComponentRoots(root, [rootA])
+  assert.equal(resolved.length, 1)
+  const dir = findComponentDir(root, 'hud.local-badge', [rootA])
+  assert.ok(dir && existsSync(join(dir, 'manifest.json')), 'custom root component must resolve')
+  const m = loadManifest(root, 'hud.local-badge', [rootA])
+  assert.equal(m?.id, 'hud.local-badge')
+  // 不给根时同一个 id 解析不到：自定义根是显式入口，不是隐式扫描
+  assert.equal(findComponentDir(root, 'hud.local-badge'), null)
+  // 索引口径不变：listComponents 只扫生产根
+  const library = listComponents(root).map((c) => c.id)
+  assert.ok(!library.includes('hud.local-badge'), 'custom root must not become a library member')
+  assert.ok(
+    listComponentsIn(resolved).some((c) => c.id === 'hud.local-badge'),
+    'listComponentsIn must see it'
+  )
+})
+
+test('UT-REG-ROOT-02 同一个 id 在多处出现时显式冲突，不静默遮蔽', () => {
+  const s = freshScratch()
+  // 与库内组件同名
+  writeComponent(s, 'hud', 'subtitle-bar', 'hud.subtitle-bar')
+  assert.equal(
+    codeOf(() => findComponentDir(root, 'hud.subtitle-bar', [s])),
+    'E_COMPONENT_ID_CONFLICT'
+  )
+  // 两个自定义根提供同一个 id
+  const s2 = join(s, 'second')
+  writeComponent(s2, 'hud', 'local-badge', 'hud.local-badge')
+  assert.equal(
+    codeOf(() => findComponentDir(root, 'hud.local-badge', [rootA, s2])),
+    'E_COMPONENT_ID_CONFLICT'
+  )
+})
+
+test('UT-REG-ROOT-03 非法根各有明确错误码（不存在/非目录/库内部/未知分组/重复声明）', () => {
+  const s = freshScratch()
+  assert.equal(
+    codeOf(() => resolveComponentRoots(root, [join(s, 'nope')])),
+    'E_COMPONENT_ROOT_MISSING'
+  )
+  writeComponent(s, 'hud', 'x', 'hud.x')
+  assert.equal(
+    codeOf(() => resolveComponentRoots(root, [join(s, 'hud/x/manifest.json')])),
+    'E_COMPONENT_ROOT_NOT_DIR'
+  )
+  assert.equal(
+    codeOf(() => resolveComponentRoots(root, ['components/atoms'])),
+    'E_COMPONENT_ROOT_INSIDE_LIBRARY'
+  )
+  const badGroup = join(s, 'bad-group')
+  mkdirSync(join(badGroup, 'widgets'), { recursive: true })
+  assert.equal(
+    codeOf(() => resolveComponentRoots(root, [badGroup])),
+    'E_COMPONENT_ROOT_GROUP_UNKNOWN'
+  )
+  assert.equal(
+    codeOf(() => resolveComponentRoots(root, [rootA, rootA])),
+    'E_COMPONENT_ROOT_DUPLICATE'
+  )
+})
+
+test('UT-REG-ROOT-04 loadManifestSet 走自定义根，missing 为空；缺失时仍如实报告', () => {
+  const nodes = [
+    {
+      id: 'badge',
+      component: { id: 'hud.local-badge', version: '1.0.0' },
+      startFrame: 0,
+      durationFrames: 4,
+      slots: {}
+    }
+  ]
+  const withRoot = loadManifestSet(root, nodes as never, [rootA])
+  assert.deepEqual(withRoot.missing, [])
+  assert.equal(withRoot.set.size, 1)
+  const without = loadManifestSet(root, nodes as never)
+  assert.deepEqual(without.missing, ['hud.local-badge'])
+  assert.equal(without.set.size, 0)
+})
+
+test('UT-REG-ROOT-05 assets 不在分组白名单：资产是清单路径，不是组件分组', async () => {
+  const loader = await import('@framegantry/registry')
+  assert.ok(!loader.COMPONENT_GROUPS.includes('assets'), 'assets must not be a component group')
+  const s = freshScratch()
+  mkdirSync(join(s, 'assets'), { recursive: true })
+  assert.equal(
+    codeOf(() => resolveComponentRoots(root, [s])),
+    'E_COMPONENT_ROOT_GROUP_UNKNOWN'
+  )
+})

@@ -1,0 +1,25 @@
+{
+  "id": "custom-root",
+  "fps": 24,
+  "width": 640,
+  "height": 360,
+  "durationFrames": 8,
+  "seed": 5,
+  "theme": {
+    "base": "dark-grid"
+  },
+  "timeline": [
+    {
+      "id": "badge",
+      "component": {
+        "id": "hud.local-badge",
+        "version": "1.0.0"
+      },
+      "startFrame": 0,
+      "durationFrames": 8,
+      "slots": {
+        "label": "LOCAL"
+      }
+    }
+  ]
+}

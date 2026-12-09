@@ -647,6 +647,74 @@ pixi 滤镜只作用于 pixi 自己的画布。DOM 文字不在它的舞台里�
 | 两个上下文成本过高 | 单帧耗时上涨 | 规模与预算门禁（按分辨率与上下文数估时） |
 | 期望「整帧滤镜」 | 文字不被网点化，被判不合格 | 组件说明与验收口径（8.4 三档） |
 
+### 8.7 原子能力四域：哪些是原语、哪些是组件
+
+需求 §3.1 的七个能力域里，栅格与采样、3D、游戏类已各自落成；剩下四域（2D 图形与文字、相机与合成、音频、确定性基础）此前只有「在每个组件里各写一遍」。本节的判决不是新口径，而是把 [development](development.md) §3.5 的分工表执行到位：**这四域的能力是原语（绘制动词与数学），不是可编排的树节点**——[glossary](glossary.md) 的「原子」条目已经写死「可编排的原子是 granularity: atom 的叶子组件；纯函数型的绘制原语不是树节点」。
+
+| 域 | 本次落地的原语（调用名） | 落点 | 为什么不做成组件 |
+|---|---|---|---|
+| 2D 图形与文字 | `draw.shape`、`draw.gradient-at`、`draw.gradient-css`、`draw.color`、`draw.blend`、`draw.transform`、`draw.type-lines` | `packages/engine/compiler/src/primitives/` | 形状/渐变/遮罩/变换是绘制动词，没有区间；文字排版规则是原语，版式成品属于 `layout` 组件 |
+| 相机与合成 | `composite.camera`（推拉摇移/滚转/震动）、`composite.parallax`、`composite.transition`、`composite.reveal` | 同上 | 相机「作用于父级」，不是叶子；转场原语只给数学，具体转场是 `effect` 组件；图层叠放的层序由编译器产出（§8.3），组件不自己插画布 |
+| 音频 | `audio.beat-grid`、`audio.cue-frame`、`audio.envelope`、`audio.mix-level` | 同上 + `packages/engine/postprocess/src/mix.ts`（ffmpeg 落值） | 音频不是树节点（架构附录 A 明列）：它不产生帧，进 `audio[]` 编排由 L6 处理 |
+| 确定性基础 | `det.rng`、`det.jitter`、`det.ease`、`det.spring`、`det.time`、`det.frame-at` | `packages/engine/compiler/src/primitives/` | 种子、时间函数、缓动、弹簧是非树节点：给的是「帧号 → 值」，不占帧区间 |
+
+**调用入口（三处同源，一份实现）**：
+
+| 消费方 | 入口 | 形态 |
+|---|---|---|
+| 组件 | `ctx.prim.<命名空间>.<成员>`（mount 期为 `opts.prim`） | 页面侧注册表，由 `vendor/primitives.min.js` 提供；不 import 任何 `@framegantry/*` |
+| Node 侧（SDK、后处理） | `@framegantry/compiler` 的同名导出 | 同一份纯函数，节拍/cue/增益求值不写第二遍 |
+| 页面加载 | `vendor/primitives.min.js` | 始终注入（很小、无外部依赖），顺序固定为「原语先、组件后」 |
+
+原语一律只吃「帧号、帧率、token 名或数字」，不吃墙钟、不攒跨帧状态：`det.rng` 的子流由 `(seed, label)` 决定，`det.rng(...).at(index)` 与顺序推进等价（乱序 seek 得到同一个值）；`det.spring` 用阻尼正弦的解析解，不做逐帧积分。未知名字、越界进度、非法色值、文字溢出都是一等错误（`E_DRAW_*`、`E_COMPOSITE_*`、`E_AUDIO_*`、`E_EASE_*`、`E_DET_*`），不静默退回默认值。
+
+**计数口径（本次改动后实测）**：`components/registry/index.json` 仍为 **52 条 = dom 32 + three 14 + pixi 6**；其中高级成品组件 **37** 枚、原子组件 **6** 枚（都是 pixi 栅格滤镜）、样片与门禁夹具 **9** 枚。四域原语共 **21 个注册符号**，不进索引、不计入任何组件数量——这就是「新增能力却不改计数」的原因，也是本节与 §9.1、§12.2 不冲突的依据：那两处的计数段落由计数口径收口任务维护，本次不需要改。
+
+#### 8.7.1 自定义接入：项目级组件目录、自定义原子与效果、自定义原语
+
+需求 §3.4 要两条能力：注册新组件；自定义原子/效果/渲染方式。落法是把「挂在哪」变成显式输入，而不是隐式扫描：
+
+| 能力 | 入口 | 校验与失败路径 | 不进入什么 |
+|---|---|---|---|
+| 项目级组件目录 | CLI `--components-dir <path>`（可重复）／`RunOptions.componentRoots` | 空/不存在/非目录 → `E_COMPONENT_ROOT_MISSING`／`E_COMPONENT_ROOT_NOT_DIR`（退出码 20）；位于库根内部 → `E_COMPONENT_ROOT_INSIDE_LIBRARY`；根下出现非分组目录 → `E_COMPONENT_ROOT_GROUP_UNKNOWN`；同一根声明两次 → `E_COMPONENT_ROOT_DUPLICATE`；同一 id 有多处命中 → `E_COMPONENT_ID_CONFLICT`（退出码 11，拒绝执行，不静默遮蔽） | 不进 registry 索引、不进 G25/G29 的库尺度审计：`listComponents` 只扫生产根 `components/` |
+| 自定义原子/效果 | 就是「组件目录 + 一枚 manifest」：`granularity` 取 `atom` 或 `effect` | 与内置组件同一份 manifest 校验、嵌套判据与槽位约束；能不能进发布判据由「它是不是库成员」决定 | 同上；想进库就把目录放进 `components/<group>/` 并重生成索引 |
+| 自定义原语 | CLI `--primitive <module>`（可重复）／`RunOptions.primitiveModules`；模块默认导出 `{ name, kind, fn }` | 编译期：路径缺失 `E_PRIM_MODULE_MISSING`、非文件 `E_PRIM_MODULE_NOT_FILE`、扩展名 `E_PRIM_MODULE_EXT`、import 运行层或 `node:` `E_PRIM_MODULE_FORBIDDEN_IMPORT`（退出码 20）；运行期：`E_PRIM_INVALID_NAME`／`E_PRIM_RESERVED_NAMESPACE`／`E_PRIM_UNKNOWN_KIND`／`E_PRIM_NOT_FUNCTION`／`E_PRIM_DUPLICATE`，注册失败汇入 `__ready`，渲染前失败 | 不进 registry 索引；不得占用内置命名空间 `draw`／`composite`／`audio`／`det` |
+
+**`assets` 组：不支持，维持现状。** `COMPONENT_GROUPS` 不含 `assets` 是既有裁决（资产是清单里 `assets[].path` 声明的文件，不是组件分组；把它当分组曾造成「索引里能列出、按 id 却找不到」的分叉）。自定义根走同一份分组白名单，因此资产目录放进自定义根会被 `E_COMPONENT_ROOT_GROUP_UNKNOWN` 拒绝，而不是被悄悄忽略。
+
+**六条边界必须一起读**（都是本次实测踩到或明确登记的限制）：
+
+1. **原语不进门禁。** G4/G25 判的是组件契约；原语的证据是单元与契约测试，不是 manifest 字段。
+2. **自定义原语不能靠「注册失败也照渲」蒙混。** 注册失败是一个被拒的 mount，`__ready` 不成立，渲染前就停。
+3. **mount 期没有 token 落值入口。** 组件在 `mount(el, opts)` 里只有 `el`／`slots`／`prim`／`asset`；`ctx.style/fill/stroke/text` 在 `drawAt(ctx)` 上。自定义组件把配色写进 mount 会直接抛错（本次实测：`opts.style is not a function`）。
+4. **黑场判据按整帧平均亮度。** 自定义组件画的色块太小，会被判「连续黑场」——这是判据口径，不是缺陷；样例把面板做到 56% 画面后两个主题都过。
+5. **原语不含裸色值。** `draw.color` 只解析 token 解析后的十六进制串，原语本身不给默认配色；组件仍受 G29 静态审计。
+6. **多轨混音只在 `audio.length > 1` 时启用。** 单轨路径与之前同源；混音图按声明顺序拼（`volume → afade → adelay → amix`），非法增益、淡入淡出越界、空轨直接失败。
+
+**agent 的用法（可直接抄）**：
+
+```bash
+# 1) 挂自己的组件目录：<dir>/<group>/<id>/{manifest.json,src/index.ts}，group 必须是 8 个分组之一
+node --experimental-strip-types packages/sdk/cli/src/index.ts render \
+  --project my-project.json --out out/my --components-dir ./my-components
+# 2) 再挂一个自定义原语：模块默认导出 { name: 'sample.stamp', kind: 'draw', fn }
+node --experimental-strip-types packages/sdk/cli/src/index.ts render \
+  --project my-project.json --out out/my --components-dir ./my-components --primitive ./my-primitives/stamp.ts
+```
+
+```ts
+// 组件里取值：ctx.prim.<命名空间>.<成员>；mount 期是 opts.prim（mount 没有风格入口）
+drawAt(ctx) {
+  const t = ctx.prim.draw.transform({ x: ctx.frameIndex % 4, y: 0, scale: 1.02 })
+  const beat = ctx.prim.audio.beatGrid({ bpm: 120, fps: ctx.fps, durationFrames: 48 })
+  box.style.transform = t.css
+  box.style.left = String(beat.frames[0] ?? 0) + 'px'
+}
+```
+
+**证据位置**：`tests/unit/compiler/primitives.test.ts`（UT-PRIM-01..07，四域数学与注册表）、`tests/unit/compiler/primitives-wiring.test.ts`（UT-PRIM-WIRING-01..04，注入顺序、自定义原语、非法模块、缺根）、`tests/unit/registry/component-roots.test.ts`（UT-REG-ROOT-01..05，自定义根与冲突）、`tests/unit/postprocess/mix.test.ts`（UT-MIX-01..03，混音图）、`tests/gates/phaseP7-contract.test.ts`（CT-PRIM-01..03，两个主题下的真实渲染与三条失败路径）。
+
+
 ---
 
 ## 9. 成品组件库分批

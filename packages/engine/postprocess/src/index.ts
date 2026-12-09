@@ -6,12 +6,16 @@ import { probeMedia } from './probe.ts'
 import { measureAudio } from './measure.ts'
 import { normalizeAudio } from './loudnorm.ts'
 import type { AudioTarget } from './loudnorm.ts'
+import { mixFilterGraph } from './mix.ts'
+import type { MixTrackInput } from './mix.ts'
+import { mustRun } from './ffmpeg.ts'
 
 export * from './ffmpeg.ts'
 export * from './loudnorm.ts'
 export * from './mux.ts'
 export * from './probe.ts'
 export * from './measure.ts'
+export * from './mix.ts'
 
 export interface PostprocessInput {
   framesDir: string
@@ -20,6 +24,13 @@ export interface PostprocessInput {
   encodeSpec: EncodeSpec
   outFile: string
   target: AudioTarget
+  /**
+   * 多轨混音（音频原语的落值入口）：给了 >=2 轨就先按包络混成一条，再走原有的响度处理。
+   * 只给 1 轨时与 `audio` 单轨路径等价；不给则完全走旧路径（既有夹具都是单轨，行为不变）。
+   */
+  audioTracks?: MixTrackInput[]
+  /** 混音时长（秒）；缺省按 durationFrames/fps 推 */
+  mixDurationSeconds?: number
 }
 
 export async function postprocess(i: PostprocessInput): Promise<{
@@ -30,6 +41,20 @@ export async function postprocess(i: PostprocessInput): Promise<{
 }> {
   mkdirSync(dirname(i.outFile), { recursive: true })
   let audioForMux = i.audio
+  // 多轨混音：只在显式给了 >=2 轨时生效。混音失败不吞：它是编排错误，不是可降级的工具异常。
+  if (i.audioTracks && i.audioTracks.length > 1) {
+    const duration = i.mixDurationSeconds
+    if (!Number.isFinite(duration) || (duration as number) <= 0) {
+      throw new Error('E_MIX_DURATION: audioTracks given without a positive mixDurationSeconds')
+    }
+    const graph = mixFilterGraph(i.audioTracks, duration as number)
+    const mixed = i.outFile.replace(/\.mp4$/, '.mix.wav')
+    const args = ['-hide_banner', '-nostats', '-y']
+    for (const src of graph.inputs) args.push('-i', src)
+    args.push('-filter_complex', graph.filterComplex, '-map', '[' + graph.label + ']', '-ac', '2', mixed)
+    await mustRun('ffmpeg', args, { timeoutMs: 300000 })
+    audioForMux = mixed
+  }
   let normalizeError: string | null = null
   if (i.audio && (i.target.lufs !== null || i.target.truePeakDbtp !== null)) {
     const normalized = i.outFile.replace(/\.mp4$/, '.loudnorm.wav')

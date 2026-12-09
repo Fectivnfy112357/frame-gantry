@@ -290,6 +290,8 @@ const DOC_NAMES = [
   [/需求|requirements/, DOC_DIR + '/requirements.md'],
   [/tech-stack/, DOC_DIR + '/tech-stack.md'],
   [/code-map/, DOC_DIR + '/code-map.md'],
+  // 设计文档有稳定的小节编号，§N 引用要能解析到它（曾因缺这一项被默认归到当前文件）
+  [/design-3d-and-game/, DOC_DIR + '/design-3d-and-game.md'],
   [/glossary/, DOC_DIR + '/glossary.md'],
   [/AGENTS\.md/, ROOT_ENTRY],
   [/本文|本文件|本节/, null]
