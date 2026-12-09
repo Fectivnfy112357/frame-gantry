@@ -72,3 +72,39 @@ test('十六个顶层字段全部在表里（缺一个就 red）', () => {
     assert.ok(tops.has(f), 'missing ' + f)
   }
 })
+
+/**
+ * §14 反自证：消费方字符串必须落到真实规则或符号。
+ * 旧实现只查「字段在表里」，于是随便写一个仓库里不存在的字符串也能满足 G25②。
+ */
+test('GR-G25-CONSUMER-TARGET 真实表的每条消费方都落到真实规则或符号', () => {
+  assert.deepEqual(checkConsumerTableIntegrity(root), [])
+})
+
+test('GT-G25-CONSUMER-TARGET 幻影消费方（曾经登记过的两条）会被抓到', () => {
+  for (const phantom of ['compiler/assetLoader', 'fingerprint.licenseSummary']) {
+    const v = checkConsumerTableIntegrity(root, [{ field: 'assets[].kind', consumers: [phantom] }])
+    assert.equal(v.length, 1, phantom + ' must be rejected')
+    assert.equal(v[0]!.ruleId, 'G25/PUB-CONSUMER-TARGET')
+    assert.match(v[0]!.message, new RegExp(phantom.split('/').pop()!.split('.').pop() as string))
+  }
+})
+
+test('GT-G25-CONSUMER-TARGET-b 未知门禁 / 未知 plan 字段 / 未知 fingerprint 字段都会被拦', () => {
+  const cases: Array<[string, RegExp]> = [
+    ['G99/FAKE', /not in GATE_IDS/],
+    ['plan.nonexistentField', /unknown plan field/],
+    ['fingerprint.nonexistentDigest', /unknown fingerprint field/],
+    ['G11z/FAKE', /appears nowhere in the repository/]
+  ]
+  for (const [consumer, why] of cases) {
+    const v = checkConsumerTableIntegrity(root, [{ field: 'x', consumers: [consumer] }])
+    assert.equal(v.length, 1, consumer)
+    assert.match(v[0]!.message, why, consumer)
+  }
+})
+
+test('GR-G25-CONSUMER-TARGET-c 不带 root 时只做结构检查（G25 运行期结论不变）', () => {
+  assert.deepEqual(checkConsumerTableIntegrity(), [])
+  assert.deepEqual(checkConsumerTableIntegrity(undefined, [{ field: 'x', consumers: ['nonsense.string'] }]), [])
+})

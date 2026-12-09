@@ -1,3 +1,7 @@
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+import { FINGERPRINT_FIELDS, planSchema } from '@render-sdk/schema'
+
 /**
  * §4.3 G25② 「每个字段至少有一个消费方」的常量表。
  *
@@ -35,10 +39,10 @@ export const MANIFEST_CONSUMERS: ReadonlyArray<ConsumerEntry> = [
   { field: 'assets[].sha256', consumers: ['G5/ASSET-DIGEST'] },
   { field: 'assets[].bytes', consumers: ['G5/ASSET-BYTES', 'G25/PUB-INDEX'] },
   { field: 'assets[].required', consumers: ['G5/ASSET-REQUIRED', 'G9/REF-DECLARED-UNUSED'] },
-  { field: 'assets[].kind', consumers: ['G5/ASSET-KIND', 'compiler/assetLoader', 'fingerprint.assetDigest'] },
+  { field: 'assets[].kind', consumers: ['G5/ASSET-KIND', 'compiler/planAssets', 'fingerprint.assetDigest'] },
   // G26（许可准入）已于 2026-12-08 退役：许可字段不再由门禁判，但仍是索引摘要的输入。
   // license 可选后，null 会让叶子落在 'license' 本身（不再是 source/license/redistributable）
-  { field: 'license', consumers: ['G25/PUB-INDEX(licenseSummary)', 'fingerprint.licenseSummary'] },
+  { field: 'license', consumers: ['G25/PUB-INDEX(licenseSummary)'] },
   { field: 'license.source', consumers: ['G25/PUB-INDEX(licenseSummary.sources)'] },
   { field: 'license.license', consumers: ['G25/PUB-INDEX(licenseSummary.kinds)'] },
   { field: 'license.redistributable', consumers: ['G25/PUB-INDEX(licenseSummary.distributable)'] },
@@ -141,10 +145,104 @@ export function checkFieldConsumers(m: Record<string, unknown>): ConsumerViolati
   return out
 }
 
-export function checkConsumerTableIntegrity(): ConsumerViolation[] {
+/**
+ * 消费方字符串必须落到「真实规则或符号」上（§14 的反自证要求）。
+ *
+ * 只查「字段在表里」等于允许随便写一个字符串满足 G25②：登记表是自报，没有第二处复核。
+ * 这里按前缀把字符串解析到具体命名空间，逐个核对它是否真的存在：
+ *   - `G<编号>/<子判据>`  → 编号必须在 packages/gates/src/registry.ts 的 GATE_IDS 里；
+ *   - `plan.<字段>`         → 必须在 planSchema 的顶层字段里；
+ *   - `fingerprint.<字段>`  → 必须在 FINGERPRINT_FIELDS 里；
+ *   - `compiler/<符号>`    → 必须在 packages/compiler 的源码里出现（词边界）；
+ *   - 其它形态              → 必须在仓库语料里逐字出现（规则 id 或标识符）。
+ * 语料排除本文件自身：表的文字不能证明表里的东西存在。
+ */
+const GATE_REF = /^G\d+[a-z]?\//
+// 语料不含 tests：测试里的字符串（尤其是本校验自己的反例）不能证明消费方在产物里真实存在
+const CORPUS_DIRS = ['packages', 'components', 'tools']
+const CORPUS_SKIP = new Set(['packages/registry/src/consumers.ts'])
+
+interface ResolveContext {
+  gateIds: Set<string>
+  planFields: Set<string>
+  fingerprintFields: Set<string>
+  corpus: string
+  compilerCorpus: string
+}
+
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^$${}()|[\]\\]/g, '\\$&')
+}
+
+function collectTree(root: string, rel: string, into: string[]): void {
+  for (const name of readdirSync(join(root, rel))) {
+    if (name === 'node_modules' || name === 'out' || name === '.git') continue
+    const child = rel + '/' + name
+    if (CORPUS_SKIP.has(child)) continue
+    const st = statSync(join(root, child))
+    if (st.isDirectory()) collectTree(root, child, into)
+    else if (/\.(ts|mts|js|mjs|cjs|json|md)$/.test(name)) into.push(child)
+  }
+}
+
+function buildResolveContext(root: string): ResolveContext | { error: string } {
+  const registryPath = join(root, 'packages/gates/src/registry.ts')
+  if (!existsSync(registryPath)) return { error: 'gate registry unreadable at ' + registryPath }
+  const gateIds = new Set(
+    [...readFileSync(registryPath, 'utf8').matchAll(/'(G\d+[a-z]?)'/g)].map((m) => m[1] as string)
+  )
+  const files: string[] = []
+  for (const dir of CORPUS_DIRS) if (existsSync(join(root, dir))) collectTree(root, dir, files)
+  const corpus = files.map((f) => readFileSync(join(root, f), 'utf8')).join('\n')
+  const compilerFiles: string[] = []
+  if (existsSync(join(root, 'packages/compiler/src'))) collectTree(root, 'packages/compiler/src', compilerFiles)
+  const compilerCorpus = compilerFiles.map((f) => readFileSync(join(root, f), 'utf8')).join('\n')
+  return {
+    gateIds,
+    planFields: new Set(Object.keys(planSchema.shape)),
+    fingerprintFields: new Set(FINGERPRINT_FIELDS as ReadonlyArray<string>),
+    corpus,
+    compilerCorpus
+  }
+}
+
+/** 解析不到就返回原因；解析得到返回 null。 */
+export function unresolvableConsumer(consumer: string, ctx: ResolveContext): string | null {
+  const primary = consumer.split('(')[0]!.trim()
+  if (GATE_REF.test(primary)) {
+    // G11 拆段后写作 G11a/G11b/G11c：基号必须在 GATE_IDS 里，段后缀必须真的在仓库里出现过
+    const ref = /^(G\d+)([a-z]?)\//.exec(primary) as RegExpExecArray
+    const base = ref[1] as string
+    const suffix = ref[2] ?? ''
+    if (!ctx.gateIds.has(base)) return 'references gate ' + base + ' which is not in GATE_IDS'
+    if (suffix && !ctx.corpus.includes(base + suffix))
+      return 'references stage ' + base + suffix + ' which appears nowhere in the repository'
+    return null
+  }
+  if (primary.startsWith('plan.')) {
+    const field = primary.slice('plan.'.length)
+    return ctx.planFields.has(field) ? null : 'references unknown plan field "' + field + '"'
+  }
+  if (primary.startsWith('fingerprint.')) {
+    const field = primary.slice('fingerprint.'.length)
+    return ctx.fingerprintFields.has(field) ? null : 'references unknown fingerprint field "' + field + '"'
+  }
+  if (primary.startsWith('compiler/')) {
+    const symbol = primary.slice('compiler/'.length)
+    return new RegExp('\\b' + escapeRegExp(symbol) + '\\b').test(ctx.compilerCorpus)
+      ? null
+      : 'references compiler symbol "' + symbol + '" which does not exist under packages/compiler'
+  }
+  return ctx.corpus.includes(primary) ? null : 'is neither a rule id nor a symbol found in the repository'
+}
+
+export function checkConsumerTableIntegrity(
+  root?: string,
+  table: ReadonlyArray<ConsumerEntry> = MANIFEST_CONSUMERS
+): ConsumerViolation[] {
   const out: ConsumerViolation[] = []
   const seen = new Set<string>()
-  for (const e of MANIFEST_CONSUMERS) {
+  for (const e of table) {
     if (seen.has(e.field))
       out.push({ ruleId: 'G25/PUB-CONSUMER-TABLE', field: e.field, message: 'duplicate field entry' })
     seen.add(e.field)
@@ -158,6 +256,21 @@ export function checkConsumerTableIntegrity(): ConsumerViolation[] {
       out.push({ ruleId: 'G25/PUB-CONSUMER-TABLE', field: e.field, message: 'no consumer listed' })
     for (const c of e.consumers) {
       if (!c.trim()) out.push({ ruleId: 'G25/PUB-CONSUMER-TABLE', field: e.field, message: 'empty consumer string' })
+    }
+  }
+  // 反自证：给了 root 才做「字符串能否落到真实规则/符号」的核对（G25 运行期不带 root，结论不变）
+  if (root) {
+    const ctx = buildResolveContext(root)
+    if ('error' in ctx) {
+      out.push({ ruleId: 'G25/PUB-CONSUMER-TARGET', field: 'root', message: ctx.error })
+      return out
+    }
+    for (const e of table) {
+      for (const c of e.consumers) {
+        if (!c.trim()) continue
+        const why = unresolvableConsumer(c, ctx)
+        if (why) out.push({ ruleId: 'G25/PUB-CONSUMER-TARGET', field: e.field, message: 'consumer "' + c + '" ' + why })
+      }
     }
   }
   return out
