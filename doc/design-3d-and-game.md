@@ -767,9 +767,9 @@ drawAt(ctx) {
 | 四 | 资产加载完成才出首帧；换主题后材质与光照跟着变；地形与物理同源 |
 | 五 | 烘焙摘要两次一致；乱序抽样重放一致；HUD 读数由帧号算出 |
 
-**验收片实施现状（2026-12-09）**：五批各出 2 段成片，共 10 段，走产品自己的 mp4 出片链路（`npm run evidence:acceptance`，脚本 `src/tooling/scripts/evidence-acceptance-clips.mjs`）。每段的 componentId、画幅、时长、帧数、片文件 sha256 与三张关键帧（首/中/末）sha256 记在 `components/registry/acceptance-clips.json`；视频本体在 `out/acceptance-clips/<id>/out.mp4`（`out/` 不进版本库，重跑脚本即可复现）。选件：批一 `layout.title-card` / `dataviz.line-series`；批二 `layout.window` / `layout.chat-panel`；批三 `atom.halftone` / `atom.crt`；批四 `shot.product-stage` / `shot.terrain-flyover`；批五 `effect.hit-impact` / `hud.minimap`。
+**验收片实施现状（2026-12-09）**：五批各出 2 段成片，共 10 段，走产品自己的 mp4 出片链路（`npm run evidence:acceptance`，脚本 `src/tooling/scripts/evidence-acceptance-clips.mjs`）。每段的 componentId、画幅、时长、帧数、片文件 sha256 与三张关键帧（首/中/末）sha256 记在 `components/registry/acceptance-clips.json`。**入库的只有两样**：这份清单与生成脚本 `src/tooling/scripts/evidence-acceptance-clips.mjs`；**不入库**的是 10 段 mp4 与解出来的关键帧 PNG——它们在 `out/acceptance-clips/<id>/out.mp4` 与 `out/acceptance-clips/<id>/keyframes/`，`out/` 被 `.gitignore` 忽略（运行期产物，重跑即得）。复现命令：`npm run evidence:acceptance`（= `node src/tooling/scripts/evidence-acceptance-clips.mjs`；脚本名与 `package.json#/scripts` 一致，同一命令加 `--only <id>` 可单出某一段）。本次没有做「重跑两次片哈希是否逐字节相同」的对照，所以只承诺「同机同 Chrome 版本能重新产出并重写同一份清单」，不承诺两次编码逐字节一致。选件：批一 `layout.title-card` / `dataviz.line-series`；批二 `layout.window` / `layout.chat-panel`；批三 `atom.halftone` / `atom.crt`；批四 `shot.product-stage` / `shot.terrain-flyover`；批五 `effect.hit-impact` / `hud.minimap`。
 
-画幅跟着组件自己的验收采样区域走（§10.2「区域必须完全落在合成画面内」）：dom 组件 320×240，栅格与三维组件 640×360——这批三维组件的区域到 440×280、`atom.crt` 到 620×340，缩到 320×240 会直接报 `G20/COL-EFFECT-BOUNDS`（实测）。这 10 段里 G3/G5/G9/G14/G17/G18/G20 全 pass；剩余两条非 pass 都是既定口径：G21 `AUD-NOT-APPLICABLE`（video-only 出片，没有音轨可判）与 G25 `PUB-FRAMEWORK-TOUCHED`（框架分支形态，见 §5 的 G25⑥ 口径）。
+画幅跟着组件自己的验收采样区域走（§10.2「区域必须完全落在合成画面内」）：dom 组件 320×240，栅格与三维组件 640×360——这批三维组件的区域到 440×280、`atom.crt` 到 620×340，缩到 320×240 会直接报 `G20/COL-EFFECT-BOUNDS`（实测）。这 10 段里 G3/G5/G9/G14/G17/G18/G20 全 pass；剩余三条非 pass 都是既定口径，不是缺陷：G21 `AUD-NOT-APPLICABLE`（video-only 出片，没有音轨可判）、G25 `PUB-FRAMEWORK-TOUCHED`（框架分支形态，见 §5 的 G25⑥ 口径），以及 G31 `DELIVER-NEEDS-EVIDENCE`。**G31 这条 block 是预期结果，且由 G21 触发**：G31 是交付聚合门，看到 G21 的 `not-implemented`（框架分支上还叠加 G25 的 block）就必然判 block 并把本次 status 记成 `unverified`——验收片本身并不缺证据，别把它当成缺陷；给工程加音轨让 G21 有东西可判、或到 main 上跑（G25 消失），这条会自己消失。
 
 ### 9.4 不做
 
@@ -1163,6 +1163,7 @@ drawAt(ctx) {
 | 布尔运算回退 | 没有实测非流形输入的失败模式 | 非流形输入被标记降级且不中断出片 |
 | 第二个 WebGL 上下文成本 | 没有实测栅格层与三维层同页的成本 | 单帧耗时在预算内，或给出分层替代方案 |
 | 多趟后处理的**单趟**成本 | 已实测「景深开着」的整段墙钟与 A/B 像素差（`components/registry/theme-tier-evidence.json`），但 5 趟各自的时间占比没有单独标定；透射档会额外触发一次透射渲染，成本也混在整段墙钟里 | 给出逐趟成本（或「景深/透射关闭」的对照墙钟），超预算时给降级档 |
+| 多轨混音的真实出片 | 混音只有单测 `UT-MIX-01..03`（`tests/unit/postprocess/mix.test.ts`，断言的是 ffmpeg 滤镜图参数与非法输入被拒），**没有用真实多轨音频跑过一次 ffmpeg 出片**；混音只在 `audio.length > 1` 时启用，因此现有 10 段验收片（video-only）也覆盖不到它 | 用 2–3 轨真实音频（时长/采样率/声道各不相同）出一次 mp4：`ffprobe` 的声道数与时长符合预期、`ebur128` 响度落在目标内、混音顺序与各轨淡入淡出/延迟可测（不是只看滤镜字符串） |
 | 长片烘焙 | 没有实测数千帧 × 数百实体的内存与耗时 | 给出预算公式与关键帧插值阈值 |
 | 验收类型扩展的误伤面 | 没有跑既有组件在扩展后的判据 | 既有二维组件判据不变；三维组件能拿到合格 |
 | 资产门禁去许可的影响面 | 没有跑索引摘要与交付包 | 索引摘要仍可生成；交付包不因缺许可字段而不自洽 |
