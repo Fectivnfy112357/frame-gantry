@@ -1,0 +1,126 @@
+{
+  "manifestVersion": "1.0.0",
+  "id": "shot.hud-beat",
+  "version": "1.0.0",
+  "granularity": "shot",
+  "modality": "dom",
+  "inputs": [
+    {
+      "name": "mode",
+      "type": "enum",
+      "required": false,
+      "enum": [
+        "beam",
+        "title",
+        "glyph",
+        "wave",
+        "radial",
+        "bars",
+        "panel",
+        "error",
+        "exec",
+        "poem",
+        "formula",
+        "heart",
+        "end"
+      ]
+    },
+    {
+      "name": "title",
+      "type": "text",
+      "required": false,
+      "maxLength": 200
+    },
+    {
+      "name": "sub",
+      "type": "text",
+      "required": false,
+      "maxLength": 200
+    },
+    {
+      "name": "index",
+      "type": "text",
+      "required": false,
+      "maxLength": 24
+    },
+    {
+      "name": "series",
+      "type": "series",
+      "required": false,
+      "maxItems": 24
+    },
+    {
+      "name": "rows",
+      "type": "series",
+      "required": false,
+      "maxItems": 24
+    },
+    {
+      "name": "glyphs",
+      "type": "text",
+      "required": false,
+      "maxLength": 48
+    },
+    {
+      "name": "glitch",
+      "type": "number",
+      "required": false
+    },
+    {
+      "name": "cols",
+      "type": "number",
+      "required": false
+    },
+    {
+      "name": "rows_n",
+      "type": "number",
+      "required": false
+    },
+    {
+      "name": "offset",
+      "type": "number",
+      "required": false
+    }
+  ],
+  "children": null,
+  "themeTokens": {
+    "consumes": [
+      "color.surface",
+      "color.text",
+      "color.accent",
+      "color.muted",
+      "type.family.body"
+    ],
+    "optional": []
+  },
+  "assets": [],
+  "license": {
+    "source": "self",
+    "license": "MIT",
+    "redistributable": true
+  },
+  "timing": {
+    "cutPointsDeclared": [
+      0
+    ]
+  },
+  "randomness": {
+    "usesSeed": false
+  },
+  "acceptance": {
+    "maxStillFrames": 0,
+    "blackFrameAllowed": false
+  },
+  "capabilities": {
+    "requiresWebGL": false,
+    "requiresThree": false,
+    "requiresPixi": false,
+    "perFrameRender": true
+  },
+  "drawContract": {
+    "perFrameRender": true,
+    "awaitReady": false,
+    "deterministic": true
+  },
+  "failureHints": {}
+}

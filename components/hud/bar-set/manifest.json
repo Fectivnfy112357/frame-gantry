@@ -1,0 +1,108 @@
+{
+  "manifestVersion": "1.0.0",
+  "id": "hud.bar-set",
+  "version": "1.0.0",
+  "granularity": "hud",
+  "modality": "dom",
+  "inputs": [
+    {
+      "name": "x",
+      "type": "number",
+      "required": false
+    },
+    {
+      "name": "y",
+      "type": "number",
+      "required": false
+    },
+    {
+      "name": "w",
+      "type": "number",
+      "required": false
+    },
+    {
+      "name": "h",
+      "type": "number",
+      "required": false
+    },
+    {
+      "name": "series",
+      "type": "series",
+      "required": false,
+      "maxItems": 32
+    },
+    {
+      "name": "labels",
+      "type": "text",
+      "required": false,
+      "maxLength": 240
+    },
+    {
+      "name": "title",
+      "type": "text",
+      "required": false,
+      "maxLength": 48
+    },
+    {
+      "name": "mode",
+      "type": "enum",
+      "required": false,
+      "enum": [
+        "horizontal",
+        "vertical"
+      ]
+    },
+    {
+      "name": "tone",
+      "type": "enum",
+      "required": false,
+      "enum": [
+        "accent",
+        "text",
+        "muted"
+      ]
+    },
+    {
+      "name": "offset",
+      "type": "number",
+      "required": false
+    }
+  ],
+  "children": null,
+  "themeTokens": {
+    "consumes": [
+      "color.surface",
+      "color.text",
+      "color.accent",
+      "color.muted",
+      "type.family.body"
+    ],
+    "optional": []
+  },
+  "assets": [],
+  "license": {
+    "source": "self",
+    "license": "MIT",
+    "redistributable": true
+  },
+  "timing": {},
+  "randomness": {
+    "usesSeed": false
+  },
+  "acceptance": {
+    "maxStillFrames": 0,
+    "blackFrameAllowed": false
+  },
+  "capabilities": {
+    "requiresWebGL": false,
+    "requiresThree": false,
+    "requiresPixi": false,
+    "perFrameRender": true
+  },
+  "drawContract": {
+    "perFrameRender": true,
+    "awaitReady": false,
+    "deterministic": true
+  },
+  "failureHints": {}
+}

@@ -1,0 +1,131 @@
+{
+  "manifestVersion": "1.0.0",
+  "id": "shot.style-art",
+  "version": "1.0.0",
+  "granularity": "shot",
+  "modality": "dom",
+  "inputs": [
+    {
+      "name": "x",
+      "type": "number",
+      "required": false
+    },
+    {
+      "name": "y",
+      "type": "number",
+      "required": false
+    },
+    {
+      "name": "w",
+      "type": "number",
+      "required": false
+    },
+    {
+      "name": "h",
+      "type": "number",
+      "required": false
+    },
+    {
+      "name": "style",
+      "type": "enum",
+      "required": false,
+      "enum": [
+        "fourier",
+        "word",
+        "ring",
+        "sketch",
+        "synth",
+        "ink",
+        "rank",
+        "game",
+        "type",
+        "phone",
+        "candy"
+      ]
+    },
+    {
+      "name": "quality",
+      "type": "enum",
+      "required": false,
+      "enum": [
+        "rich",
+        "flat"
+      ]
+    },
+    {
+      "name": "caption",
+      "type": "text",
+      "required": false,
+      "maxLength": 96
+    },
+    {
+      "name": "glyph",
+      "type": "text",
+      "required": false,
+      "maxLength": 8
+    },
+    {
+      "name": "onTone",
+      "type": "enum",
+      "required": false,
+      "enum": [
+        "surface",
+        "ink",
+        "accent"
+      ]
+    },
+    {
+      "name": "wash",
+      "type": "enum",
+      "required": false,
+      "enum": [
+        "none",
+        "surface",
+        "ink",
+        "accent"
+      ]
+    },
+    {
+      "name": "offset",
+      "type": "number",
+      "required": false
+    }
+  ],
+  "children": null,
+  "themeTokens": {
+    "consumes": [
+      "color.surface",
+      "color.text",
+      "color.accent",
+      "color.muted",
+      "type.family.body"
+    ],
+    "optional": []
+  },
+  "assets": [],
+  "license": {
+    "source": "self",
+    "license": "MIT",
+    "redistributable": true
+  },
+  "timing": {},
+  "randomness": {
+    "usesSeed": false
+  },
+  "acceptance": {
+    "maxStillFrames": 0,
+    "blackFrameAllowed": false
+  },
+  "capabilities": {
+    "requiresWebGL": false,
+    "requiresThree": false,
+    "requiresPixi": false,
+    "perFrameRender": true
+  },
+  "drawContract": {
+    "perFrameRender": true,
+    "awaitReady": false,
+    "deterministic": true
+  },
+  "failureHints": {}
+}

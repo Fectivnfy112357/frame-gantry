@@ -1,0 +1,109 @@
+{
+  "manifestVersion": "1.0.0",
+  "id": "hud.dot-grid",
+  "version": "1.0.0",
+  "granularity": "hud",
+  "modality": "dom",
+  "inputs": [
+    {
+      "name": "x",
+      "type": "number",
+      "required": false
+    },
+    {
+      "name": "y",
+      "type": "number",
+      "required": false
+    },
+    {
+      "name": "w",
+      "type": "number",
+      "required": false
+    },
+    {
+      "name": "h",
+      "type": "number",
+      "required": false
+    },
+    {
+      "name": "cols",
+      "type": "number",
+      "required": false
+    },
+    {
+      "name": "rows",
+      "type": "number",
+      "required": false
+    },
+    {
+      "name": "mode",
+      "type": "enum",
+      "required": false,
+      "enum": [
+        "starfield",
+        "wave",
+        "radial",
+        "glyph",
+        "noise"
+      ]
+    },
+    {
+      "name": "glyphs",
+      "type": "text",
+      "required": false,
+      "maxLength": 64
+    },
+    {
+      "name": "tone",
+      "type": "enum",
+      "required": false,
+      "enum": [
+        "text",
+        "muted",
+        "accent"
+      ]
+    },
+    {
+      "name": "offset",
+      "type": "number",
+      "required": false
+    }
+  ],
+  "children": null,
+  "themeTokens": {
+    "consumes": [
+      "color.surface",
+      "color.text",
+      "color.accent",
+      "color.muted",
+      "type.family.body"
+    ],
+    "optional": []
+  },
+  "assets": [],
+  "license": {
+    "source": "self",
+    "license": "MIT",
+    "redistributable": true
+  },
+  "timing": {},
+  "randomness": {
+    "usesSeed": false
+  },
+  "acceptance": {
+    "maxStillFrames": 0,
+    "blackFrameAllowed": false
+  },
+  "capabilities": {
+    "requiresWebGL": false,
+    "requiresThree": false,
+    "requiresPixi": false,
+    "perFrameRender": true
+  },
+  "drawContract": {
+    "perFrameRender": true,
+    "awaitReady": false,
+    "deterministic": true
+  },
+  "failureHints": {}
+}

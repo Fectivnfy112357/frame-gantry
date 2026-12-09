@@ -1,0 +1,72 @@
+{
+  "manifestVersion": "1.0.0",
+  "id": "hud.beat-slate",
+  "version": "1.0.0",
+  "granularity": "hud",
+  "modality": "dom",
+  "inputs": [
+    {
+      "name": "label",
+      "type": "text",
+      "required": false,
+      "maxLength": 48
+    },
+    {
+      "name": "beats",
+      "type": "number",
+      "required": false
+    },
+    {
+      "name": "title",
+      "type": "text",
+      "required": false,
+      "maxLength": 120
+    },
+    {
+      "name": "offset",
+      "type": "number",
+      "required": false
+    }
+  ],
+  "children": null,
+  "themeTokens": {
+    "consumes": [
+      "color.surface",
+      "color.text",
+      "color.accent",
+      "color.muted",
+      "type.family.body"
+    ],
+    "optional": []
+  },
+  "assets": [],
+  "license": {
+    "source": "self",
+    "license": "MIT",
+    "redistributable": true
+  },
+  "timing": {
+    "cutPointsDeclared": [
+      0
+    ]
+  },
+  "randomness": {
+    "usesSeed": false
+  },
+  "acceptance": {
+    "maxStillFrames": 0,
+    "blackFrameAllowed": false
+  },
+  "capabilities": {
+    "requiresWebGL": false,
+    "requiresThree": false,
+    "requiresPixi": false,
+    "perFrameRender": true
+  },
+  "drawContract": {
+    "perFrameRender": true,
+    "awaitReady": false,
+    "deterministic": true
+  },
+  "failureHints": {}
+}

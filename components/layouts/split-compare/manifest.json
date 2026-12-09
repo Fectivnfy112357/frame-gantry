@@ -1,0 +1,124 @@
+{
+  "manifestVersion": "1.0.0",
+  "id": "layout.split-compare",
+  "version": "1.0.0",
+  "granularity": "layout",
+  "modality": "dom",
+  "inputs": [
+    {
+      "name": "topLabel",
+      "type": "text",
+      "required": false,
+      "maxLength": 32
+    },
+    {
+      "name": "topTag",
+      "type": "text",
+      "required": false,
+      "maxLength": 32
+    },
+    {
+      "name": "topSub",
+      "type": "text",
+      "required": false,
+      "maxLength": 120
+    },
+    {
+      "name": "bottomLabel",
+      "type": "text",
+      "required": false,
+      "maxLength": 32
+    },
+    {
+      "name": "bottomTag",
+      "type": "text",
+      "required": false,
+      "maxLength": 32
+    },
+    {
+      "name": "bottomSub",
+      "type": "text",
+      "required": false,
+      "maxLength": 120
+    },
+    {
+      "name": "divider",
+      "type": "number",
+      "required": false
+    },
+    {
+      "name": "banner",
+      "type": "text",
+      "required": false,
+      "maxLength": 120
+    },
+    {
+      "name": "bannerSub",
+      "type": "text",
+      "required": false,
+      "maxLength": 120
+    },
+    {
+      "name": "topTone",
+      "type": "enum",
+      "required": false,
+      "enum": [
+        "surface",
+        "ink",
+        "accent"
+      ]
+    },
+    {
+      "name": "bottomTone",
+      "type": "enum",
+      "required": false,
+      "enum": [
+        "surface",
+        "ink",
+        "accent"
+      ]
+    },
+    {
+      "name": "offset",
+      "type": "number",
+      "required": false
+    }
+  ],
+  "children": null,
+  "themeTokens": {
+    "consumes": [
+      "color.surface",
+      "color.text",
+      "color.accent",
+      "color.muted",
+      "type.family.body"
+    ],
+    "optional": []
+  },
+  "assets": [],
+  "license": {
+    "source": "self",
+    "license": "MIT",
+    "redistributable": true
+  },
+  "timing": {},
+  "randomness": {
+    "usesSeed": false
+  },
+  "acceptance": {
+    "maxStillFrames": 0,
+    "blackFrameAllowed": false
+  },
+  "capabilities": {
+    "requiresWebGL": false,
+    "requiresThree": false,
+    "requiresPixi": false,
+    "perFrameRender": true
+  },
+  "drawContract": {
+    "perFrameRender": true,
+    "awaitReady": false,
+    "deterministic": true
+  },
+  "failureHints": {}
+}

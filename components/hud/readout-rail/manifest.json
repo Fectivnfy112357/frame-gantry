@@ -1,0 +1,89 @@
+{
+  "manifestVersion": "1.0.0",
+  "id": "hud.readout-rail",
+  "version": "1.0.0",
+  "granularity": "hud",
+  "modality": "dom",
+  "inputs": [
+    {
+      "name": "x",
+      "type": "number",
+      "required": false
+    },
+    {
+      "name": "y",
+      "type": "number",
+      "required": false
+    },
+    {
+      "name": "w",
+      "type": "number",
+      "required": false
+    },
+    {
+      "name": "h",
+      "type": "number",
+      "required": false
+    },
+    {
+      "name": "title",
+      "type": "text",
+      "required": false,
+      "maxLength": 48
+    },
+    {
+      "name": "rows",
+      "type": "series",
+      "required": false,
+      "maxItems": 48
+    },
+    {
+      "name": "tone",
+      "type": "text",
+      "required": false,
+      "maxLength": 16
+    },
+    {
+      "name": "offset",
+      "type": "number",
+      "required": false
+    }
+  ],
+  "children": null,
+  "themeTokens": {
+    "consumes": [
+      "color.surface",
+      "color.text",
+      "color.accent",
+      "color.muted",
+      "type.family.body"
+    ],
+    "optional": []
+  },
+  "assets": [],
+  "license": {
+    "source": "self",
+    "license": "MIT",
+    "redistributable": true
+  },
+  "timing": {},
+  "randomness": {
+    "usesSeed": false
+  },
+  "acceptance": {
+    "maxStillFrames": 0,
+    "blackFrameAllowed": false
+  },
+  "capabilities": {
+    "requiresWebGL": false,
+    "requiresThree": false,
+    "requiresPixi": false,
+    "perFrameRender": true
+  },
+  "drawContract": {
+    "perFrameRender": true,
+    "awaitReady": false,
+    "deterministic": true
+  },
+  "failureHints": {}
+}
