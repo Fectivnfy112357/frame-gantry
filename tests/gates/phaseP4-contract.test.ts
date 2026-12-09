@@ -266,18 +266,33 @@ test('CT-RASTER-03 三张对比帧 + 文字边界：DOM 文字不被 pixi 滤镜
   const domText = rectBytes(domPng, textRect)
   const bothText = rectBytes(bothPng, textRect)
   const pixiText = rectBytes(pixiPng, textRect)
-  assert.ok(domText.equals(bothText), 'DOM 文字像素必须与「无 pixi 层」时逐字节相同（滤镜不作用于 DOM）')
+  // 覆盖（设计 §8.3）：hud.status 自己的 30px 不透明状态条留在 DOM 层（z-index 3），
+  // 它确实盖住下面的 pixi 中层——所以文字区与「无 pixi 层」时逐字节相同。
+  assert.ok(domText.equals(bothText), '覆盖仍生效：组件自有元素盖住 pixi，文字区与无 pixi 时逐字节相同')
   assert.ok(!domText.equals(pixiText), '对照：只有 pixi 层时该区域不是 DOM 文字（否则断言没有区分力）')
 
-  // 栅格层单独存在时有内容；DOM 层在最上面时遮住它（层序由编译器产出）
+  // 铺底（设计 §8.3）：ctx.fill 落在 z-index 0 的铺底容器，不遮挡 pixi 中层。
+  // 这一条是「铺底」与「覆盖」的分界——修复前 hud.status 的 fill 写整帧实例 div（z-index 3），
+  // both 与 dom 整帧逐字节相同（830682f6…），pixi 层在这张对比帧里根本没有出现过。
   assert.ok(meanLuma(pixiPng, rasterRect) > 8, 'pixi 层必须真的画出非黑内容')
   assert.ok(
     rectBytes(pixiPng, rasterRect).equals(rectBytes(domPng, rasterRect)) === false,
     'pixi 与 dom 的栅格区必须不同'
   )
   assert.ok(
-    rectBytes(bothPng, rasterRect).equals(rectBytes(domPng, rasterRect)),
-    'DOM 层在最上面：both 的栅格区与 dom 相同'
+    rectBytes(bothPng, rasterRect).equals(rectBytes(pixiPng, rasterRect)),
+    '铺底不遮挡：both 的栅格区与「只有 pixi」时逐字节相同（DOM 的 ctx.fill 在最底层）'
+  )
+  // 铺底本身必须仍然生效：pixi 面板之外（y>180）没有上层内容，both 与 dom 同为铺底色，
+  // 而 pixi-only 工程该处是舞台黑底——两条一起才能区分「铺底生效」与「铺底被写没了」。
+  const backdropRect = { x: 40, y: 220, width: 120, height: 80 }
+  assert.ok(
+    rectBytes(bothPng, backdropRect).equals(rectBytes(domPng, backdropRect)),
+    '铺底仍生效：无上层内容处 both 与 dom 同为铺底色'
+  )
+  assert.ok(
+    rectBytes(domPng, backdropRect).equals(rectBytes(pixiPng, backdropRect)) === false,
+    '对照：pixi-only 工程该处是舞台黑底（否则铺底断言没有区分力）'
   )
 
   // both 工程里 pixi 实例确实渲染过（不是「因为没加载所以看不到」）
