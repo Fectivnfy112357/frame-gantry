@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
-const PKG_GROUPS = ['src/engine', 'src/sdk']
+const PKG_GROUPS = ['packages/engine', 'packages/sdk']
 
 interface Pkg {
   name: string
@@ -76,7 +76,11 @@ test('UT-EXPORTS-01 每个工作区包的 exports 是显式白名单：无通配
 })
 
 test('UT-EXPORTS-02 仓内所有 @framegantry/<pkg>/<sub> 导入都在该包 exports 白名单内', () => {
-  const specs = [...collectSpecifiers(join(root, 'src'), []), ...collectSpecifiers(join(root, 'tests'), [])]
+  const specs = [
+    ...collectSpecifiers(join(root, 'packages'), []),
+    ...collectSpecifiers(join(root, 'src'), []),
+    ...collectSpecifiers(join(root, 'tests'), [])
+  ]
   assert.ok(specs.length > 200, '扫描到的包作用域导入数异常: ' + specs.length)
   const byName = new Map(packages.map((p) => [p.name, p]))
   const offenders: string[] = []
@@ -156,7 +160,7 @@ test('UT-EXPORTS-05 深层导入不是靠 tsconfig paths 绕过的（paths 只�
   // 正向证据：包根解析到该包自己的 src 入口
   const resolved = import.meta.resolve('@framegantry/gates')
   assert.ok(
-    resolved.endsWith('/src/engine/gates/src/index.ts'),
-    '包根应解析到 src/engine/gates/src/index.ts: ' + resolved
+    resolved.endsWith('/packages/engine/gates/src/index.ts'),
+    '包根应解析到 packages/engine/gates/src/index.ts: ' + resolved
   )
 })

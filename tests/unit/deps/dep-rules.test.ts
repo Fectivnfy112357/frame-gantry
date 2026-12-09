@@ -1,8 +1,8 @@
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync, readdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { basename, dirname, join } from 'node:path'
 import { createRequire } from 'node:module'
 
 const require = createRequire(import.meta.url)
@@ -11,8 +11,8 @@ const cfg = require('../../../.dependency-cruiser.cjs') as {
 }
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 
-/** M1 骨架搬迁后的源码根：内核包 + SDK + 组件库（与被测规则里的前缀一一对应）。 */
-const SOURCE_ROOTS = ['src/engine', 'src/sdk', 'src/components']
+/** M4 骨架搬迁后的源码根：内核包 + SDK + 组件库（与被测规则里的前缀一一对应）。 */
+const SOURCE_ROOTS = ['packages/engine', 'packages/sdk', 'src/components']
 const ENGINE_PACKAGES = [
   'schema',
   'registry',
@@ -46,11 +46,11 @@ function collect(dir: string, edges: Edge[], relBase = ''): Edge[] {
   return edges
 }
 
-/** 作用域名 → 磁盘目录。SDK 的两个包不在 src/engine 下，不能在映射里压成同一层。 */
+/** 作用域名 → 磁盘目录。SDK 的两个包不在 packages/engine 下，不能在映射里压成同一层。 */
 function scopedPackageDir(pkg: string): string | null {
-  if (ENGINE_PACKAGES.includes(pkg)) return 'src/engine/' + pkg
-  if (pkg === 'sdk') return 'src/sdk/api'
-  if (pkg === 'cli') return 'src/sdk/cli'
+  if (ENGINE_PACKAGES.includes(pkg)) return 'packages/engine/' + pkg
+  if (pkg === 'sdk') return 'packages/sdk/api'
+  if (pkg === 'cli') return 'packages/sdk/cli'
   return null
 }
 
@@ -93,58 +93,75 @@ test('UT-DEP-01..08 八条依赖规则：真实源码零违规', () => {
     cfg.forbidden.map((r) => (r.name === 'no-validator-imports-runtime' ? 'no-runtime-validator-cross' : r.name))
   )
   assert.equal(logical.size, 8)
-  // 规则表不得残留搬迁前的路径前缀：磁盘上已经没有 packages/**，规则若还写旧前缀就是空规则
+  // 规则表不得残留搬迁前的路径前缀：引擎与 SDK 都在 packages/** 下，规则若还写 src/engine、src/sdk
+  // 就是空规则（组件仍在 src/components）。光看字面不够——前缀还得指得到磁盘上的真目录，
+  // 否则规则虽然能编译，却一条边都匹配不上（M1 踩过的「静默变绿」）。
   for (const rule of cfg.forbidden) {
-    assert.ok(!rule.from.path.includes('packages/'), 'from 仍在用旧前缀: ' + rule.name)
-    assert.ok(!rule.to.path.includes('packages/'), 'to 仍在用旧前缀: ' + rule.name)
+    for (const [side, path] of [
+      ['from', rule.from.path],
+      ['to', rule.to.path]
+    ] as const) {
+      assert.ok(
+        !path.includes('src/engine') && !path.includes('src/sdk'),
+        side + ' 仍在用搬迁前的路径前缀: ' + rule.name
+      )
+      assert.match(path, /^\^(packages|src)\//, side + ' 的路径必须锚定在 packages/ 或 src/ 下: ' + rule.name)
+      // 前缀可能指向目录（…/postprocess），也可能指向文件前缀（…/schema/src/project → project.ts）
+      const literal = path.replace(/^\^/, '').split('(')[0]!.replace(/\/$/, '')
+      const abs = join(root, literal)
+      const resolvable =
+        existsSync(abs) ||
+        (existsSync(dirname(abs)) && readdirSync(dirname(abs)).some((n) => n.startsWith(basename(abs))))
+      assert.ok(resolvable, side + ' 的前缀在磁盘上解析不到任何文件（空规则）: ' + rule.name + ' → ' + literal)
+    }
   }
 })
 
 test('UT-DEP-01..08b 每条规则都能拦住构造出的负例（不是空规则）', () => {
   const negative: Record<string, Edge> = {
     'no-postprocess-writes-frames': {
-      from: 'src/engine/postprocess/src/mux.ts',
-      to: 'src/engine/runtime/src/index.ts',
+      from: 'packages/engine/postprocess/src/mux.ts',
+      to: 'packages/engine/runtime/src/index.ts',
       spec: '@framegantry/runtime'
     },
     'no-validator-mutates': {
-      from: 'src/engine/validator/src/scan.ts',
-      to: 'src/engine/compiler/src/index.ts',
+      from: 'packages/engine/validator/src/scan.ts',
+      to: 'packages/engine/compiler/src/index.ts',
       spec: '@framegantry/compiler'
     },
     'no-component-imports-runtime': {
       from: 'src/components/shots/open/src/index.ts',
-      to: 'src/engine/runtime/src/index.ts',
+      to: 'packages/engine/runtime/src/index.ts',
       spec: '@framegantry/runtime'
     },
     'no-layer-imports-gates': {
-      from: 'src/sdk/api/src/run.ts',
-      to: 'src/engine/gates/src/index.ts',
+      from: 'packages/sdk/api/src/run.ts',
+      to: 'packages/engine/gates/src/index.ts',
       spec: '@framegantry/gates'
     },
     'no-assets-see-project': {
-      from: 'src/engine/registry/src/loader.ts',
-      to: 'src/engine/schema/src/project.ts',
+      from: 'packages/engine/registry/src/loader.ts',
+      to: 'packages/engine/schema/src/project.ts',
       spec: '@framegantry/schema/internal/project'
     },
     'no-sdk-imports-components': {
-      from: 'src/sdk/api/src/run.ts',
+      from: 'packages/sdk/api/src/run.ts',
       to: 'src/components/shots/open/src/index.ts',
       spec: '../../../components/shots/open/src/index.ts'
     },
     'no-gates-import-sdk': {
-      from: 'src/engine/gates/src/index.ts',
-      to: 'src/sdk/api/src/run.ts',
+      from: 'packages/engine/gates/src/index.ts',
+      to: 'packages/sdk/api/src/run.ts',
       spec: '@framegantry/sdk'
     },
     'no-runtime-validator-cross': {
-      from: 'src/engine/runtime/src/index.ts',
-      to: 'src/engine/validator/src/scan.ts',
+      from: 'packages/engine/runtime/src/index.ts',
+      to: 'packages/engine/validator/src/scan.ts',
       spec: '@framegantry/validator'
     },
     'no-validator-imports-runtime': {
-      from: 'src/engine/validator/src/index.ts',
-      to: 'src/engine/runtime/src/index.ts',
+      from: 'packages/engine/validator/src/index.ts',
+      to: 'packages/engine/runtime/src/index.ts',
       spec: '@framegantry/runtime'
     }
   }

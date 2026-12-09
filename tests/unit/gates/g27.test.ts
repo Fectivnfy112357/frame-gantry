@@ -2,8 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { g27 } from '../../../src/engine/gates/src/publish/g27-deps.ts'
-import { DEFAULT_THRESHOLDS } from '../../../src/engine/schema/src/index.ts'
+import { g27 } from '../../../packages/engine/gates/src/publish/g27-deps.ts'
+import { DEFAULT_THRESHOLDS } from '../../../packages/engine/schema/src/index.ts'
 
 const plan = (over: any = {}) => ({
   planVersion: '0.2.0',

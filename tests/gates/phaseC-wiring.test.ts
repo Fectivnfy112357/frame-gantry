@@ -11,12 +11,16 @@ const root = fileURLToPath(new URL('../../', import.meta.url))
 function cli(args: string[]) {
   const outAt = args.indexOf('--out')
   if (outAt >= 0 && args[outAt + 1]) rmSync(join(root, args[outAt + 1] as string), { recursive: true, force: true })
-  const res = pooledSpawnSync(process.execPath, ['--experimental-strip-types', 'src/sdk/cli/src/index.ts', ...args], {
-    cwd: root,
-    encoding: 'utf8',
-    timeout: 300000,
-    env: { ...process.env, NODE_ENV: 'test' }
-  })
+  const res = pooledSpawnSync(
+    process.execPath,
+    ['--experimental-strip-types', 'packages/sdk/cli/src/index.ts', ...args],
+    {
+      cwd: root,
+      encoding: 'utf8',
+      timeout: 300000,
+      env: { ...process.env, NODE_ENV: 'test' }
+    }
+  )
   const line = (res.stdout || '')
     .trim()
     .split('\n')

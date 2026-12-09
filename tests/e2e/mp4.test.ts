@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { computeGitBaseline, touchesPackages } from '../../src/sdk/api/src/git-baseline.ts'
+import { computeGitBaseline, touchesPackages } from '../../packages/sdk/api/src/git-baseline.ts'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const outDir = 'out/e2e/mp4'
@@ -18,7 +18,7 @@ test('E2E-02 mp4 全链路：媒体八项、响度复测、归因报告', () => 
     process.execPath,
     [
       '--experimental-strip-types',
-      'src/sdk/cli/src/index.ts',
+      'packages/sdk/cli/src/index.ts',
       'full',
       '--project',
       'tests/fixtures/projects/valid-mp4.json',

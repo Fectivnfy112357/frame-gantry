@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { normalizeAudio, AAC_ENCODE_HEADROOM_DB } from '../../src/engine/postprocess/src/loudnorm.ts'
+import { normalizeAudio, AAC_ENCODE_HEADROOM_DB } from '../../packages/engine/postprocess/src/loudnorm.ts'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const dir = join(root, 'out/e2e/audio-tp')

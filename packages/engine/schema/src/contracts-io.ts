@@ -9,7 +9,7 @@ import type { ContractName, ContractSnapshot } from './contracts.ts'
  * 读取文件系统的入口不能混进那条链路。
  */
 export function contractSnapshotPath(root: string, contract: ContractName): string {
-  return join(root, 'src/engine/schema/contracts', contract + '.json')
+  return join(root, 'packages/engine/schema/contracts', contract + '.json')
 }
 
 export function readContractSnapshot(root: string, contract: ContractName): ContractSnapshot {

@@ -18,7 +18,7 @@ test('GT-G19-01 声明切点但整片无对应跳变 → G19/CUT-MISSING block',
     process.execPath,
     [
       '--experimental-strip-types',
-      'src/sdk/cli/src/index.ts',
+      'packages/sdk/cli/src/index.ts',
       'full',
       '--project',
       'tests/fixtures/projects/fx-cut-missing.json',

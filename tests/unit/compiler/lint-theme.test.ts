@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { lintSource, lintThemeSources, isRegisteredFinding } from '../../../src/engine/compiler/src/lint-theme.ts'
+import { lintSource, lintThemeSources, isRegisteredFinding } from '../../../packages/engine/compiler/src/lint-theme.ts'
 
 const theme = {
   'color.surface': '#0f172a',

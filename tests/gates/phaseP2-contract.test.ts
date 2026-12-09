@@ -55,7 +55,16 @@ for (const theme of THEMES) {
       const { file, frames } = projectFor(theme, subject)
       const res = pooledSpawnSync(
         process.execPath,
-        ['--experimental-strip-types', 'src/sdk/cli/src/index.ts', 'full', '--project', file, '--out', dir, '--json'],
+        [
+          '--experimental-strip-types',
+          'packages/sdk/cli/src/index.ts',
+          'full',
+          '--project',
+          file,
+          '--out',
+          dir,
+          '--json'
+        ],
         { cwd: root, encoding: 'utf8', timeout: 600000, env: { ...process.env, NODE_ENV: 'test' } }
       )
       const line = (res.stdout || '')

@@ -12,7 +12,16 @@ function runFull(project: string, outDir: string) {
   rmSync(join(root, outDir), { recursive: true, force: true })
   const res = lockedSpawnSync(
     process.execPath,
-    ['--experimental-strip-types', 'src/sdk/cli/src/index.ts', 'full', '--project', project, '--out', outDir, '--json'],
+    [
+      '--experimental-strip-types',
+      'packages/sdk/cli/src/index.ts',
+      'full',
+      '--project',
+      project,
+      '--out',
+      outDir,
+      '--json'
+    ],
     {
       cwd: root,
       encoding: 'utf8',

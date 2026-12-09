@@ -21,7 +21,7 @@ export const g11c: Gate = {
           current: 'absent',
           limit: 'buildHyperframesArgv output',
           remediation: 'run the render path so the argv can be judged',
-          evidence: 'src/engine/runtime/src/argv.ts',
+          evidence: 'packages/engine/runtime/src/argv.ts',
           stage: 'B',
           inputTrust: ['B'],
           semantic: 'F2'
@@ -41,7 +41,7 @@ export const g11c: Gate = {
             current: f + ' absent',
             limit: 'all of ' + REQUIRED_FLAGS.join(' '),
             remediation: 'add ' + f + ' to runtime/src/argv.ts REQUIRED_FLAGS and re-render',
-            evidence: 'src/engine/runtime/src/argv.ts',
+            evidence: 'packages/engine/runtime/src/argv.ts',
             stage: 'B',
             inputTrust: ['B']
           })
@@ -61,7 +61,7 @@ export const g11c: Gate = {
           current: String(workers),
           limit: '1 unless --allow-env-drift',
           remediation: 'set --workers 1 or add --allow-env-drift (output becomes C3/unverified)',
-          evidence: 'src/engine/runtime/src/argv.ts',
+          evidence: 'packages/engine/runtime/src/argv.ts',
           stage: 'B',
           inputTrust: ['B'],
           semantic: 'F3'
@@ -80,7 +80,7 @@ export const g11c: Gate = {
           current: (ctx.faultInjection.dropFlags ?? []).join(','),
           limit: 'no dropped REQUIRED_FLAGS for a deliverable run',
           remediation: 'run without fault injection; fx- fixtures are diagnostic only',
-          evidence: 'src/engine/runtime/src/argv.ts',
+          evidence: 'packages/engine/runtime/src/argv.ts',
           stage: 'B',
           inputTrust: ['B']
         })

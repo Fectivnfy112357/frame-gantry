@@ -7,7 +7,7 @@ import { join } from 'node:path'
 // 有界渲染池（4 槽位）：只断言退出码与指纹字段，不依赖渲染时序。
 import { pooledSpawnSync } from '../helpers/render-lock.ts'
 const root = fileURLToPath(new URL('../../', import.meta.url))
-const cli = join(root, 'src/sdk/cli/src/index.ts')
+const cli = join(root, 'packages/sdk/cli/src/index.ts')
 
 function runCli(args: string[], env: Record<string, string> = { NODE_ENV: 'test' }) {
   const res = pooledSpawnSync(process.execPath, ['--experimental-strip-types', cli, ...args], {

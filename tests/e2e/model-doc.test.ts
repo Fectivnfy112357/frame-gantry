@@ -9,7 +9,7 @@ import * as THREE_CORE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { ADDITION, Brush, Evaluator, INTERSECTION, SUBTRACTION } from 'three-bvh-csg'
 import { resolveTheme } from '@framegantry/compiler'
-import { createModelDoc } from '../../src/engine/scene3d/src/index.ts'
+import { createModelDoc } from '../../packages/engine/scene3d/src/index.ts'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const outDir = 'out/e2e/model-doc'
@@ -37,7 +37,7 @@ test('E2E-MODELDOC-01 模型描述在浏览器内构造并出 48 帧，摘要与
     process.execPath,
     [
       '--experimental-strip-types',
-      'src/sdk/cli/src/index.ts',
+      'packages/sdk/cli/src/index.ts',
       'full',
       '--project',
       'tests/fixtures/projects/model-doc.json',

@@ -31,7 +31,7 @@ test('UT-EV-03b components 目录与 glob 的区分（目录能解析、glob 不
   assert.equal(classifyEvidenceRef('src/components/**').kind, 'file')
 })
 
-import { buildFingerprint } from '../../../src/sdk/api/src/run.ts'
+import { buildFingerprint } from '../../../packages/sdk/api/src/run.ts'
 import { DEFAULT_THRESHOLDS } from '@framegantry/schema'
 
 /** UT-EV-02：同输入 → 同 fingerprint（L9「只提供被比较的对象」的前提）。 */

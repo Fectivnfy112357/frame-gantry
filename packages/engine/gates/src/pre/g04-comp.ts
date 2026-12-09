@@ -14,7 +14,7 @@ import { checkManifestFields, checkNesting } from '@framegantry/registry'
 import { makeVerdict } from '../index.ts'
 import type { Gate, GateContext } from '../index.ts'
 
-/** 从 plan.components 独立重建归因表（不复用 src/engine/registry/src/instance-tree.ts 的中间对象）。 */
+/** 从 plan.components 独立重建归因表（不复用 packages/engine/registry/src/instance-tree.ts 的中间对象）。 */
 export function recomputeAttribution(plan: RenderPlan): FrameAttribution {
   const points = new Set<number>([0, plan.durationFrames])
   for (const c of plan.components) {

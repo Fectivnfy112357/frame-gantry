@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { assertNoBarrel } from '../../../src/engine/compiler/src/closure.ts'
+import { assertNoBarrel } from '../../../packages/engine/compiler/src/closure.ts'
 
 /**
  * 定向回归：作用域改名（@render-sdk → @framegantry）后，barrel 判据必须同时认两个作用域。

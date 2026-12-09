@@ -60,12 +60,14 @@ export const g30: Gate = {
             status: 'needs-evidence',
             objectKind: 'contract',
             objectId: name,
-            field: 'src/engine/schema/contracts/' + name + '.json',
+            field: 'packages/engine/schema/contracts/' + name + '.json',
             current: 'snapshot missing',
             limit: 'a frozen field/enum/type snapshot for the current major line',
             remediation:
-              'restore src/engine/schema/contracts/' + name + '.json (do not delete it to silence a drift finding)',
-            evidence: 'src/engine/schema/contracts/' + name + '.json',
+              'restore packages/engine/schema/contracts/' +
+              name +
+              '.json (do not delete it to silence a drift finding)',
+            evidence: 'packages/engine/schema/contracts/' + name + '.json',
             stage: 'PUB',
             inputTrust: ['B'],
             semantic: 'F2'
@@ -88,7 +90,7 @@ export const g30: Gate = {
             status: 'block',
             objectKind: 'contract',
             objectId: name,
-            field: 'src/engine/schema/contracts/' + name + '.json',
+            field: 'packages/engine/schema/contracts/' + name + '.json',
             current: CONTRACT_VERSIONS[name] + ' (' + parts.join('; ') + ')',
             limit:
               'only-additive changes within major ' +
@@ -98,7 +100,7 @@ export const g30: Gate = {
               ')',
             remediation:
               'bump ' + name + ' major version, add a migration note, and freeze a new snapshot for the new major line',
-            evidence: 'src/engine/schema/contracts/' + name + '.json',
+            evidence: 'packages/engine/schema/contracts/' + name + '.json',
             stage: 'PUB',
             inputTrust: ['B'],
             semantic: 'F1'
@@ -117,12 +119,12 @@ export const g30: Gate = {
             status: 'block',
             objectKind: 'contract',
             objectId: name,
-            field: 'src/engine/schema/contracts/' + name + '.json#/version',
+            field: 'packages/engine/schema/contracts/' + name + '.json#/version',
             current: snapshot.version + ' -> ' + CONTRACT_VERSIONS[name] + ' without a migration note',
             limit: 'a non-empty migration note for ' + snapshot.version + ' -> ' + CONTRACT_VERSIONS[name],
             remediation:
               'register the migration (schema/migrations.ts PLAN_MIGRATIONS or CONTRACT_MIGRATION_NOTES) with what broke and how to migrate',
-            evidence: 'src/engine/schema/src/migrations.ts',
+            evidence: 'packages/engine/schema/src/migrations.ts',
             stage: 'PUB',
             inputTrust: ['B'],
             semantic: 'F1'
@@ -287,7 +289,7 @@ export const g30: Gate = {
             CONTRACT_VERSIONS.manifest +
             ' consistent with snapshots, docs and package.json',
           limit: 'only-additive contract changes with migration notes',
-          evidence: 'src/engine/schema/contracts',
+          evidence: 'packages/engine/schema/contracts',
           stage: 'PUB',
           inputTrust: ['B']
         })

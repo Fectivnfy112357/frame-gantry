@@ -150,12 +150,12 @@ export function checkFieldConsumers(m: Record<string, unknown>): ConsumerViolati
  *
  * 只查「字段在表里」等于允许随便写一个字符串满足 G25②：登记表是自报，没有第二处复核。
  * 这里按前缀把字符串解析到具体命名空间，逐个核对它是否真的存在：
- *   - `G<编号>/<子判据>`  → 编号必须在 src/engine/gates/src/registry.ts 的 GATE_IDS 里；
+ *   - `G<编号>/<子判据>`  → 编号必须在 packages/engine/gates/src/registry.ts 的 GATE_IDS 里；
  *                            子判据必须是**实际发出的 ruleId**（精确相等或同族前缀），
  *                            或在 UNRESOLVED_GATE_CRITERIA 里逐条登记并写明理由；
  *   - `plan.<字段>`         → 必须在 planSchema 的顶层字段里；
  *   - `fingerprint.<字段>`  → 必须在 FINGERPRINT_FIELDS 里；
- *   - `compiler/<符号>`    → 必须在 src/engine/compiler 的源码里出现（词边界）；
+ *   - `compiler/<符号>`    → 必须在 packages/engine/compiler 的源码里出现（词边界）；
  *   - 其它形态              → 必须在仓库语料里逐字出现（规则 id 或标识符）。
  * 语料排除本文件自身：表的文字不能证明表里的东西存在。
  *
@@ -168,8 +168,8 @@ export function checkFieldConsumers(m: Record<string, unknown>): ConsumerViolati
  */
 const GATE_REF = /^G\d+[a-z]?\//
 // 语料不含 tests：测试里的字符串（尤其是本校验自己的反例）不能证明消费方在产物里真实存在
-const CORPUS_DIRS = ['src/engine', 'src/sdk', 'src/components', 'src/tooling']
-const CORPUS_SKIP = new Set(['src/engine/registry/src/consumers.ts'])
+const CORPUS_DIRS = ['packages/engine', 'packages/sdk', 'src/components', 'src/tooling']
+const CORPUS_SKIP = new Set(['packages/engine/registry/src/consumers.ts'])
 
 interface ResolveContext {
   gateIds: Set<string>
@@ -356,14 +356,14 @@ function collectTree(root: string, rel: string, into: string[]): void {
 
 /** 发 ruleId 的四个包：门禁、注册表（结构校验的 ruleId 由 G4/G25 转述）、校验器、运行时。 */
 const RULE_ID_DIRS = [
-  'src/engine/gates/src',
-  'src/engine/registry/src',
-  'src/engine/validator/src',
-  'src/engine/runtime/src'
+  'packages/engine/gates/src',
+  'packages/engine/registry/src',
+  'packages/engine/validator/src',
+  'packages/engine/runtime/src'
 ]
 
 function buildResolveContext(root: string): ResolveContext | { error: string } {
-  const registryPath = join(root, 'src/engine/gates/src/registry.ts')
+  const registryPath = join(root, 'packages/engine/gates/src/registry.ts')
   if (!existsSync(registryPath)) return { error: 'gate registry unreadable at ' + registryPath }
   const gateIds = new Set(
     [...readFileSync(registryPath, 'utf8').matchAll(/'(G\d+[a-z]?)'/g)].map((m) => m[1] as string)
@@ -372,7 +372,8 @@ function buildResolveContext(root: string): ResolveContext | { error: string } {
   for (const dir of CORPUS_DIRS) if (existsSync(join(root, dir))) collectTree(root, dir, files)
   const corpus = files.map((f) => readFileSync(join(root, f), 'utf8')).join('\n')
   const compilerFiles: string[] = []
-  if (existsSync(join(root, 'src/engine/compiler/src'))) collectTree(root, 'src/engine/compiler/src', compilerFiles)
+  if (existsSync(join(root, 'packages/engine/compiler/src')))
+    collectTree(root, 'packages/engine/compiler/src', compilerFiles)
   const compilerCorpus = compilerFiles.map((f) => readFileSync(join(root, f), 'utf8')).join('\n')
   const ruleIds = new Set<string>()
   for (const dir of RULE_ID_DIRS) {
@@ -450,7 +451,7 @@ export function unresolvableConsumer(
     const symbol = primary.slice('compiler/'.length)
     return new RegExp('\\b' + escapeRegExp(symbol) + '\\b').test(ctx.compilerCorpus)
       ? null
-      : 'references compiler symbol "' + symbol + '" which does not exist under src/engine/compiler'
+      : 'references compiler symbol "' + symbol + '" which does not exist under packages/engine/compiler'
   }
   return ctx.corpus.includes(primary) ? null : 'is neither a rule id nor a symbol found in the repository'
 }

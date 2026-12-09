@@ -22,7 +22,7 @@ test('GT-G11-07 禁 WebGL 环境 → G11/ENV-WEBGL-FAIL block（F3），exit 10'
     process.execPath,
     [
       '--experimental-strip-types',
-      'src/sdk/cli/src/index.ts',
+      'packages/sdk/cli/src/index.ts',
       'probe',
       '--project',
       'tests/fixtures/projects/three-24.json',
@@ -62,7 +62,7 @@ test('GT-G11-07b 只有 WebGL1 时，requiresThree 工程判 ENV-WEBGL-FAIL bloc
     process.execPath,
     [
       '--experimental-strip-types',
-      'src/sdk/cli/src/index.ts',
+      'packages/sdk/cli/src/index.ts',
       'probe',
       '--project',
       'tests/fixtures/projects/three-24.json',
@@ -103,7 +103,7 @@ test('GR-G11-07 非 3D 工程在只有 WebGL1 时读数仍为 true（收紧只�
     process.execPath,
     [
       '--experimental-strip-types',
-      'src/sdk/cli/src/index.ts',
+      'packages/sdk/cli/src/index.ts',
       'probe',
       '--project',
       'tests/fixtures/projects/contract-a.json',
