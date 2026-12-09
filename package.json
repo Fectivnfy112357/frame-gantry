@@ -49,6 +49,8 @@
     "globals": "^17.15.0",
     "gsap": "^3.15.1",
     "hyperframes": "^0.10.17",
+    "pixi-filters": "5.3.0",
+    "pixi.js": "7.4.3",
     "prettier": "^3.10.2",
     "puppeteer-core": "^25.16.0",
     "three": "^0.187.0",

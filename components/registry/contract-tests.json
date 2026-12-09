@@ -1,5 +1,315 @@
 [
   {
+    "componentId": "atom.crt",
+    "version": "1.0.0",
+    "runs": [
+      {
+        "theme": "dark-grid",
+        "subject": "s1",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G5/ASSET-OK=pass",
+          "G18/BLK-OK=pass",
+          "G19/CUT-OK=pass",
+          "G20/COL-OK=pass",
+          "G29/PUB-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G5/ASSET-OK=pass",
+          "G18/BLK-OK=pass",
+          "G19/CUT-OK=pass",
+          "G20/COL-OK=pass",
+          "G29/PUB-OK=pass"
+        ]
+      },
+      {
+        "theme": "light-editorial",
+        "subject": "s1",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G5/ASSET-OK=pass",
+          "G18/BLK-OK=pass",
+          "G19/CUT-OK=pass",
+          "G20/COL-OK=pass",
+          "G29/PUB-OK=pass"
+        ]
+      },
+      {
+        "theme": "light-editorial",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G5/ASSET-OK=pass",
+          "G18/BLK-OK=pass",
+          "G19/CUT-OK=pass",
+          "G20/COL-OK=pass",
+          "G29/PUB-OK=pass"
+        ]
+      }
+    ]
+  },
+  {
+    "componentId": "atom.dither",
+    "version": "1.0.0",
+    "runs": [
+      {
+        "theme": "dark-grid",
+        "subject": "s1",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G5/ASSET-OK=pass",
+          "G18/BLK-OK=pass",
+          "G19/CUT-OK=pass",
+          "G20/COL-OK=pass",
+          "G29/PUB-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G5/ASSET-OK=pass",
+          "G18/BLK-OK=pass",
+          "G19/CUT-OK=pass",
+          "G20/COL-OK=pass",
+          "G29/PUB-OK=pass"
+        ]
+      },
+      {
+        "theme": "light-editorial",
+        "subject": "s1",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G5/ASSET-OK=pass",
+          "G18/BLK-OK=pass",
+          "G19/CUT-OK=pass",
+          "G20/COL-OK=pass",
+          "G29/PUB-OK=pass"
+        ]
+      },
+      {
+        "theme": "light-editorial",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G5/ASSET-OK=pass",
+          "G18/BLK-OK=pass",
+          "G19/CUT-OK=pass",
+          "G20/COL-OK=pass",
+          "G29/PUB-OK=pass"
+        ]
+      }
+    ]
+  },
+  {
+    "componentId": "atom.halftone",
+    "version": "1.0.0",
+    "runs": [
+      {
+        "theme": "dark-grid",
+        "subject": "s1",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G5/ASSET-OK=pass",
+          "G18/BLK-OK=pass",
+          "G19/CUT-OK=pass",
+          "G20/COL-OK=pass",
+          "G29/PUB-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G5/ASSET-OK=pass",
+          "G18/BLK-OK=pass",
+          "G19/CUT-OK=pass",
+          "G20/COL-OK=pass",
+          "G29/PUB-OK=pass"
+        ]
+      },
+      {
+        "theme": "light-editorial",
+        "subject": "s1",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G5/ASSET-OK=pass",
+          "G18/BLK-OK=pass",
+          "G19/CUT-OK=pass",
+          "G20/COL-OK=pass",
+          "G29/PUB-OK=pass"
+        ]
+      },
+      {
+        "theme": "light-editorial",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G5/ASSET-OK=pass",
+          "G18/BLK-OK=pass",
+          "G19/CUT-OK=pass",
+          "G20/COL-OK=pass",
+          "G29/PUB-OK=pass"
+        ]
+      }
+    ]
+  },
+  {
+    "componentId": "atom.pixelate",
+    "version": "1.0.0",
+    "runs": [
+      {
+        "theme": "dark-grid",
+        "subject": "s1",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G5/ASSET-OK=pass",
+          "G18/BLK-OK=pass",
+          "G19/CUT-OK=pass",
+          "G20/COL-OK=pass",
+          "G29/PUB-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G5/ASSET-OK=pass",
+          "G18/BLK-OK=pass",
+          "G19/CUT-OK=pass",
+          "G20/COL-OK=pass",
+          "G29/PUB-OK=pass"
+        ]
+      },
+      {
+        "theme": "light-editorial",
+        "subject": "s1",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G5/ASSET-OK=pass",
+          "G18/BLK-OK=pass",
+          "G19/CUT-OK=pass",
+          "G20/COL-OK=pass",
+          "G29/PUB-OK=pass"
+        ]
+      },
+      {
+        "theme": "light-editorial",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G5/ASSET-OK=pass",
+          "G18/BLK-OK=pass",
+          "G19/CUT-OK=pass",
+          "G20/COL-OK=pass",
+          "G29/PUB-OK=pass"
+        ]
+      }
+    ]
+  },
+  {
+    "componentId": "atom.rgbSplit",
+    "version": "1.0.0",
+    "runs": [
+      {
+        "theme": "dark-grid",
+        "subject": "s1",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G5/ASSET-OK=pass",
+          "G18/BLK-OK=pass",
+          "G19/CUT-OK=pass",
+          "G20/COL-OK=pass",
+          "G29/PUB-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G5/ASSET-OK=pass",
+          "G18/BLK-OK=pass",
+          "G19/CUT-OK=pass",
+          "G20/COL-OK=pass",
+          "G29/PUB-OK=pass"
+        ]
+      },
+      {
+        "theme": "light-editorial",
+        "subject": "s1",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G5/ASSET-OK=pass",
+          "G18/BLK-OK=pass",
+          "G19/CUT-OK=pass",
+          "G20/COL-OK=pass",
+          "G29/PUB-OK=pass"
+        ]
+      },
+      {
+        "theme": "light-editorial",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G5/ASSET-OK=pass",
+          "G18/BLK-OK=pass",
+          "G19/CUT-OK=pass",
+          "G20/COL-OK=pass",
+          "G29/PUB-OK=pass"
+        ]
+      }
+    ]
+  },
+  {
     "componentId": "dataviz.bar-series",
     "version": "1.0.0",
     "runs": [

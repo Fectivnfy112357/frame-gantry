@@ -1,0 +1,63 @@
+{
+  "id": "raster-atoms",
+  "fps": 24,
+  "width": 640,
+  "height": 360,
+  "durationFrames": 20,
+  "seed": 7,
+  "theme": {
+    "base": "dark-grid"
+  },
+  "timeline": [
+    {
+      "id": "halftone",
+      "component": {
+        "id": "atom.halftone",
+        "version": "1.0.0"
+      },
+      "startFrame": 0,
+      "durationFrames": 20,
+      "slots": {}
+    },
+    {
+      "id": "pixelate",
+      "component": {
+        "id": "atom.pixelate",
+        "version": "1.0.0"
+      },
+      "startFrame": 0,
+      "durationFrames": 20,
+      "slots": {}
+    },
+    {
+      "id": "dither",
+      "component": {
+        "id": "atom.dither",
+        "version": "1.0.0"
+      },
+      "startFrame": 0,
+      "durationFrames": 20,
+      "slots": {}
+    },
+    {
+      "id": "rgbSplit",
+      "component": {
+        "id": "atom.rgbSplit",
+        "version": "1.0.0"
+      },
+      "startFrame": 0,
+      "durationFrames": 20,
+      "slots": {}
+    },
+    {
+      "id": "crt",
+      "component": {
+        "id": "atom.crt",
+        "version": "1.0.0"
+      },
+      "startFrame": 0,
+      "durationFrames": 20,
+      "slots": {}
+    }
+  ]
+}

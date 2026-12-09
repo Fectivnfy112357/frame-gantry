@@ -1,7 +1,127 @@
 {
   "indexVersion": "1.0.0",
-  "generatedAt": "2026-12-09T07:40:59.934Z",
+  "generatedAt": "2026-12-09T08:13:50.403Z",
   "entries": [
+    {
+      "id": "atom.crt",
+      "version": "1.0.0",
+      "granularity": "atom",
+      "modality": "pixi",
+      "manifestDigest": "2b97146f836d32a4fc998de1595774e8b300b972bf84c461e1000796276e464d",
+      "tokenSummary": [
+        "color.surface",
+        "raster.palette.ink",
+        "raster.palette.paper",
+        "raster.crt.curvature",
+        "raster.crt.line.width",
+        "raster.crt.line.contrast"
+      ],
+      "assetBytes": 0,
+      "licenseSummary": {
+        "redistributable": true,
+        "kinds": [
+          "MIT"
+        ],
+        "sources": [
+          "self (procedural pixi graphics, no external assets)"
+        ]
+      }
+    },
+    {
+      "id": "atom.dither",
+      "version": "1.0.0",
+      "granularity": "atom",
+      "modality": "pixi",
+      "manifestDigest": "007c20287e922bd81547eb26b1a026a045598eaa9e2cfd0610c5a2afd37c56df",
+      "tokenSummary": [
+        "color.surface",
+        "raster.palette.ink",
+        "raster.palette.paper",
+        "raster.threshold",
+        "raster.dither.matrix",
+        "raster.pixel.scale"
+      ],
+      "assetBytes": 0,
+      "licenseSummary": {
+        "redistributable": true,
+        "kinds": [
+          "MIT"
+        ],
+        "sources": [
+          "self (procedural pixi graphics, no external assets)"
+        ]
+      }
+    },
+    {
+      "id": "atom.halftone",
+      "version": "1.0.0",
+      "granularity": "atom",
+      "modality": "pixi",
+      "manifestDigest": "c118328090434f95ed96a0e5bbb24304df024b0a117e63b7f9a302e56a81924f",
+      "tokenSummary": [
+        "color.surface",
+        "raster.palette.ink",
+        "raster.palette.paper",
+        "raster.dot.size",
+        "raster.dot.angle"
+      ],
+      "assetBytes": 0,
+      "licenseSummary": {
+        "redistributable": true,
+        "kinds": [
+          "MIT"
+        ],
+        "sources": [
+          "self (procedural pixi graphics, no external assets)"
+        ]
+      }
+    },
+    {
+      "id": "atom.pixelate",
+      "version": "1.0.0",
+      "granularity": "atom",
+      "modality": "pixi",
+      "manifestDigest": "d4d14b4888efde0627298ee56c2c7ea5eece2eb882f5f39a04473bb4fe94a4ae",
+      "tokenSummary": [
+        "color.surface",
+        "raster.palette.ink",
+        "raster.palette.paper",
+        "raster.pixel.scale"
+      ],
+      "assetBytes": 0,
+      "licenseSummary": {
+        "redistributable": true,
+        "kinds": [
+          "MIT"
+        ],
+        "sources": [
+          "self (procedural pixi graphics, no external assets)"
+        ]
+      }
+    },
+    {
+      "id": "atom.rgbSplit",
+      "version": "1.0.0",
+      "granularity": "atom",
+      "modality": "pixi",
+      "manifestDigest": "fa618b4db098268dc81f9309ecf9dd28b3e80b02321a84c99a854145152fd345",
+      "tokenSummary": [
+        "color.surface",
+        "raster.palette.ink",
+        "raster.palette.paper",
+        "raster.channel.offset"
+      ],
+      "assetBytes": 0,
+      "licenseSummary": {
+        "redistributable": true,
+        "kinds": [
+          "MIT"
+        ],
+        "sources": [
+          "self (procedural pixi graphics, no external assets)"
+        ]
+      }
+    },
     {
       "id": "dataviz.bar-series",
       "version": "1.0.0",

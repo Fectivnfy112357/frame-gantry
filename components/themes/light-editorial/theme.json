@@ -32,7 +32,18 @@
     "post.bloom.threshold": "0.8",
     "post.bloom.strength": "0.2",
     "post.grain.amount": "0.015",
-    "post.vignette": "0.12"
+    "post.vignette": "0.12",
+    "raster.dot.size": "5",
+    "raster.dot.angle": "45",
+    "raster.threshold": "0.55",
+    "raster.palette.ink": "{ink}",
+    "raster.palette.paper": "{crimson}",
+    "raster.dither.matrix": "8",
+    "raster.pixel.scale": "6",
+    "raster.channel.offset": "4",
+    "raster.crt.curvature": "0.9",
+    "raster.crt.line.width": "1.2",
+    "raster.crt.line.contrast": "0.15"
   },
   "variants": {
     "default": "color.surface",

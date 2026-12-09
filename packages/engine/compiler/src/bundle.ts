@@ -57,6 +57,11 @@ export interface VendorBundleOptions {
    * 能力包（scene3d 及其布尔库）因此不会在 vendor 里打进第二份 three。
    */
   aliasThree?: string
+  /**
+   * 把 '@pixi/core' / 'pixi.js' 解析到「全局 PIXI 再导出」垫片（设计 §8.2）。
+   * 选中滤镜因此与 vendor/pixi.min.js 共用同一份 Filter 类，不会打进第二份 pixi。
+   */
+  aliasPixiCore?: string
 }
 
 /** three 的 webgpu/tsl 子路径只被布尔库的可选 WebGPU 分支引用；本项目保持 WebGL，映射成空模块。 */
@@ -74,13 +79,27 @@ function threeGlobalAlias(shimPath: string): import('esbuild').Plugin {
   }
 }
 
+/** 只映射选中滤镜实际 import 的模块；出现新名字时 esbuild 在打包期报 "No matching export"（响失败）。 */
+function pixiCoreAlias(shimPath: string): import('esbuild').Plugin {
+  return {
+    name: 'pixi-core-global-alias',
+    setup(pluginBuild) {
+      pluginBuild.onResolve({ filter: /^(pixi\.js|@pixi\/core)$/ }, () => ({ path: shimPath }))
+    }
+  }
+}
+
 export async function bundleVendor(
   entry: string | { contents: string; resolveDir: string },
   globalName: string,
   opts: VendorBundleOptions = {}
 ): Promise<BundleResult> {
+  const plugins = [
+    ...(opts.aliasThree ? [threeGlobalAlias(opts.aliasThree)] : []),
+    ...(opts.aliasPixiCore ? [pixiCoreAlias(opts.aliasPixiCore)] : [])
+  ]
   const result = await build({
-    ...(opts.aliasThree ? { plugins: [threeGlobalAlias(opts.aliasThree)] } : {}),
+    ...(plugins.length > 0 ? { plugins } : {}),
     ...(typeof entry === 'string'
       ? { entryPoints: [entry] }
       : { stdin: { contents: entry.contents, resolveDir: entry.resolveDir, loader: 'ts' as const } }),

@@ -155,7 +155,8 @@ test('UT-ASSET-04 assetMap 是逐键可读的静态映射；preload 只覆盖 re
         endFrame: 24,
         instanceSeed: 1,
         slots: {},
-        allowedTokens: []
+        allowedTokens: [],
+        layer: 3
       }
     ],
     scriptFiles: ['./components/a.js'],
