@@ -87,6 +87,7 @@
 | 归因 | 把失败映射到组件 id + 帧区间 + 声明值 + 观测值；归到最内层，无法归因时标项目级 |
 | 特权组件 | 拥有旁路能力的组件。架构规定不存在 |
 | 模型描述（ModelDoc） | 一份 JSON 资产：`units` + `materials` + `nodes`，节点是参数化几何/层级/实例/布尔。材质只写 token 名，不写色值；构造是纯函数，同一文档两次构造的几何摘要必须相等。见 [design-3d-and-game](design-3d-and-game.md) §4 |
+| 场景描述（SceneDoc） | 一份 JSON 资产：`terrain` + `water` + `sky` + `lights` + `entities` + `camera` + `timeline`。它是组件资产而不是项目字段；高度数组渲染与物理共用同一份，水面相位与相机位姿都只由帧号算出。见 [design-3d-and-game](design-3d-and-game.md) §5 |
 | 降级（布尔回退） | 布尔运算的输入非闭合或运算抛错时，不抛给调用者，而是回退成「操作数组合体」并记录 `degraded[{node,reason}]`；它是可见的标记，不是静默替代 |
 | 几何摘要 | 对构造出的顶点与索引按遍历顺序取的纯 JS 哈希，用于「同一文档两次构造是否同形」的自测观测；不是交付门禁 |
 | 资产映射 | 编译器写进入口 HTML 的 `<componentId>#<logicalPath> → URL` 表；G9 双向比对（映射 ⊆ 计划、required ⊆ 映射），组件只从映射取值 |

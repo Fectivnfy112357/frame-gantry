@@ -209,7 +209,8 @@ function bootstrap(
     '      texture: function (url, role) { return o.threeApi.loadTexture(url, role) },',
     '      environment: function (url) { return o.threeApi.setEnvironment(url) },',
     // 模型描述构造器（设计 §2.2：宿主以 ctx 注入，组件不 import 能力包）
-    '      scene3d: SCENE3D',
+    // 实例级绑定：token 解析走该实例的 guard（未声明 token 会被记成越权读，而不是静默取到值）
+    '      scene3d: SCENE3D && typeof SCENE3D.bind === "function" ? SCENE3D.bind(o.theme) : SCENE3D',
     '    }',
     '  }',
     '  function drawAt(f) {',

@@ -1,0 +1,131 @@
+{
+  "units": "m",
+  "terrain": {
+    "size": [
+      60,
+      60
+    ],
+    "segments": 56,
+    "heightScale": 3.6,
+    "seed": 733,
+    "colorBand": {
+      "low": "color.surface",
+      "mid": "color.muted",
+      "high": "color.text"
+    }
+  },
+  "water": {
+    "level": 0.35,
+    "size": [
+      60,
+      60
+    ],
+    "color": "color.accent",
+    "amplitude": 0.1,
+    "wavelength": 7,
+    "speed": 0.035,
+    "segments": 32
+  },
+  "sky": {
+    "kind": "gradient",
+    "zenith": "color.muted",
+    "horizon": "color.text",
+    "sun": {
+      "elevation": 26,
+      "azimuth": -35,
+      "disc": 0.02
+    },
+    "fog": {
+      "kind": "linear",
+      "color": "color.muted",
+      "near": 30,
+      "far": 92
+    }
+  },
+  "lights": [
+    {
+      "id": "sun",
+      "type": "sun",
+      "direction": [
+        -0.52,
+        0.44,
+        0.74
+      ],
+      "shadow": false
+    }
+  ],
+  "entities": [
+    {
+      "id": "boulder-a",
+      "model": "boulder",
+      "transform": {
+        "position": [
+          -6,
+          1.77,
+          2
+        ]
+      },
+      "physics": {
+        "motion": "static",
+        "collider": {
+          "shape": "sphere",
+          "radius": 0.9
+        }
+      }
+    },
+    {
+      "id": "boulder-b",
+      "model": "boulder",
+      "transform": {
+        "position": [
+          7,
+          0.9,
+          -5
+        ]
+      },
+      "physics": {
+        "motion": "static",
+        "collider": {
+          "shape": "sphere",
+          "radius": 0.9
+        }
+      }
+    },
+    {
+      "id": "boulder-c",
+      "model": "boulder",
+      "transform": {
+        "position": [
+          2,
+          1.36,
+          -14
+        ]
+      },
+      "physics": {
+        "motion": "static",
+        "collider": {
+          "shape": "sphere",
+          "radius": 0.9
+        }
+      }
+    }
+  ],
+  "camera": {
+    "type": "handheld",
+    "position": [
+      12,
+      7.5,
+      18
+    ],
+    "lookAt": [
+      -2,
+      1.2,
+      -8
+    ],
+    "seed": 733,
+    "amplitude": 0.14
+  },
+  "timeline": {
+    "durationFrames": 216
+  }
+}

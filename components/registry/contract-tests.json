@@ -484,6 +484,122 @@
     ]
   },
   {
+    "componentId": "shot.scene-dunes",
+    "version": "1.0.0",
+    "runs": [
+      {
+        "theme": "dark-grid",
+        "subject": "s1",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G8/READY-OK=pass",
+          "G18/BLK-OK=pass",
+          "G20/COL-OK=pass",
+          "G29/PUB-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G8/READY-OK=pass",
+          "G18/BLK-OK=pass",
+          "G20/COL-OK=pass",
+          "G29/PUB-OK=pass"
+        ]
+      },
+      {
+        "theme": "light-editorial",
+        "subject": "s1",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G8/READY-OK=pass",
+          "G18/BLK-OK=pass",
+          "G20/COL-OK=pass",
+          "G29/PUB-OK=pass"
+        ]
+      },
+      {
+        "theme": "light-editorial",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G8/READY-OK=pass",
+          "G18/BLK-OK=pass",
+          "G20/COL-OK=pass",
+          "G29/PUB-OK=pass"
+        ]
+      }
+    ]
+  },
+  {
+    "componentId": "shot.scene-gorge",
+    "version": "1.0.0",
+    "runs": [
+      {
+        "theme": "dark-grid",
+        "subject": "s1",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G8/READY-OK=pass",
+          "G18/BLK-OK=pass",
+          "G20/COL-OK=pass",
+          "G29/PUB-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G8/READY-OK=pass",
+          "G18/BLK-OK=pass",
+          "G20/COL-OK=pass",
+          "G29/PUB-OK=pass"
+        ]
+      },
+      {
+        "theme": "light-editorial",
+        "subject": "s1",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G8/READY-OK=pass",
+          "G18/BLK-OK=pass",
+          "G20/COL-OK=pass",
+          "G29/PUB-OK=pass"
+        ]
+      },
+      {
+        "theme": "light-editorial",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G8/READY-OK=pass",
+          "G18/BLK-OK=pass",
+          "G20/COL-OK=pass",
+          "G29/PUB-OK=pass"
+        ]
+      }
+    ]
+  },
+  {
     "componentId": "shot.sprite-runner",
     "version": "1.0.0",
     "runs": [
