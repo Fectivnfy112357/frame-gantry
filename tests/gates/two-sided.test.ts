@@ -881,20 +881,20 @@ test('GT-G24-03 components/shared/ 被引用 → 合法（tests/fixtures/gates/g
 function compRoot(name: string, manifest: any, src: string, opts: { index?: 'good' | 'none' } = {}) {
   const dir = join(root, 'out/gates/two-sided', name)
   rmSync(dir, { recursive: true, force: true })
-  const d = join(dir, 'src/components/shots/x')
+  const d = join(dir, 'components/shots/x')
   mkdirSync(join(d, 'src'), { recursive: true })
   writeFileSync(join(d, 'manifest.json'), JSON.stringify(manifest))
   writeFileSync(join(d, 'src/index.ts'), src)
   if (opts.index !== 'none') {
     const idx = buildRegistryIndex(dir, '2026-12-08T00:00:00.000Z')
-    mkdirSync(join(dir, 'src/components/registry'), { recursive: true })
-    writeFileSync(join(dir, 'src/components/registry/index.json'), JSON.stringify(idx))
+    mkdirSync(join(dir, 'components/registry'), { recursive: true })
+    writeFileSync(join(dir, 'components/registry/index.json'), JSON.stringify(idx))
   }
   return { dir, comp: d }
 }
 
 const publishReady = {
-  baseline: { available: true, ref: 'main', diffFiles: ['src/components/shots/x/src/index.ts'] },
+  baseline: { available: true, ref: 'main', diffFiles: ['components/shots/x/src/index.ts'] },
   contractTests: [
     {
       componentId: 'shot.x',
@@ -907,7 +907,7 @@ const publishReady = {
       ]
     }
   ],
-  bundleInputs: { 'shot.x@1.0.0': ['src/components/shots/x/src/index.ts'] }
+  bundleInputs: { 'shot.x@1.0.0': ['components/shots/x/src/index.ts'] }
 }
 
 test('GT-G25-01 字段无消费方 → block（tests/fixtures/gates/g25/must-fail）', () => {

@@ -72,7 +72,7 @@ export const g27: Gate = {
           current: 'lockfile changed, no report',
           limit: 'a regression report with status=pass',
           remediation: 'run the four regression checks and pass the report with --regression-report <path>',
-          evidence: 'src/components/registry/regression-report.json',
+          evidence: 'components/registry/regression-report.json',
           stage: 'PUB',
           inputTrust: ['X']
         })
@@ -91,10 +91,9 @@ export const g27: Gate = {
           objectId: ctx.plan.compositionId,
           field: 'publish.regressionReport',
           current: shape.issues.join('; '),
-          limit:
-            'status + four items with status pass|fail (see src/components/registry/regression-report.template.json)',
-          remediation: 'fill the template (src/components/registry/regression-report.template.json) with real results',
-          evidence: 'src/components/registry/regression-report.json',
+          limit: 'status + four items with status pass|fail (see components/registry/regression-report.template.json)',
+          remediation: 'fill the template (components/registry/regression-report.template.json) with real results',
+          evidence: 'components/registry/regression-report.json',
           stage: 'PUB',
           inputTrust: ['X'],
           semantic: 'F1'
@@ -114,7 +113,7 @@ export const g27: Gate = {
           current: report.status,
           limit: 'pass',
           remediation: 'fix the regression failures before bumping the lockfile',
-          evidence: 'src/components/registry/regression-report.json#/status',
+          evidence: 'components/registry/regression-report.json#/status',
           stage: 'PUB',
           inputTrust: ['X']
         })
@@ -133,7 +132,7 @@ export const g27: Gate = {
           current: 'pass with failing items: ' + failedItems.join(','),
           limit: 'status=pass requires all four items to pass',
           remediation: 'set the report status to fail and fix the failing checks before bumping the lockfile',
-          evidence: 'src/components/registry/regression-report.json#/status',
+          evidence: 'components/registry/regression-report.json#/status',
           stage: 'PUB',
           inputTrust: ['X'],
           semantic: 'F1'
@@ -153,7 +152,7 @@ export const g27: Gate = {
           current: 'missing ' + missing.join(','),
           limit: REQUIRED_ITEMS.join(' + '),
           remediation: 'add the missing checks to the regression report (sequential re-render, seek, spec, validator)',
-          evidence: 'src/components/registry/regression-report.json',
+          evidence: 'components/registry/regression-report.json',
           stage: 'PUB',
           inputTrust: ['X']
         })
@@ -172,7 +171,7 @@ export const g27: Gate = {
           current: noLicense.map((d) => d.name + '@' + d.version).join(','),
           limit: 'name + version + license string for every new dependency',
           remediation: 'record the license string for ' + (noLicense[0]?.name ?? 'the new dependency'),
-          evidence: 'src/components/registry/regression-report.json',
+          evidence: 'components/registry/regression-report.json',
           stage: 'PUB',
           inputTrust: ['X']
         })
@@ -191,7 +190,7 @@ export const g27: Gate = {
           current: chains.join(',') || '<empty>',
           limit: 'must include 3d when the project has three components',
           remediation: 'add a 3D chain run to the regression report, or drop the host dependency bump',
-          evidence: 'src/components/registry/regression-report.json#/hostChains',
+          evidence: 'components/registry/regression-report.json#/hostChains',
           stage: 'PUB',
           inputTrust: ['X']
         })
@@ -209,7 +208,7 @@ export const g27: Gate = {
           current: chains.join(',') || '<empty>',
           limit: 'must include pixi when the project has pixi components',
           remediation: 'add a Pixi chain run to the regression report, or drop the host dependency bump',
-          evidence: 'src/components/registry/regression-report.json#/hostChains',
+          evidence: 'components/registry/regression-report.json#/hostChains',
           stage: 'PUB',
           inputTrust: ['X']
         })
@@ -226,7 +225,7 @@ export const g27: Gate = {
           field: 'package-lock.json',
           current: 'lockfile moved since ' + base + ', report covers four checks',
           limit: 'regression report with status=pass',
-          evidence: 'src/components/registry/regression-report.json',
+          evidence: 'components/registry/regression-report.json',
           stage: 'PUB',
           inputTrust: ['X']
         })

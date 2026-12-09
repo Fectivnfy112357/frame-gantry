@@ -1,10 +1,16 @@
 import { COMPONENT_ROOT, TEST_COMPONENT_ROOT } from '@framegantry/registry'
 
 /**
- * 组件源码在 sourcemap 里的路径锚点。两个根来自 loader 的常量（不另抄一份）：
- * 生产根 src/components，测试根 tests/fixtures/components。
+ * 组件源码在 sourcemap 里的路径锚点，按长度降序。两个根来自 loader 的常量（不另抄一份）：
+ * 生产根 components，测试根 tests/fixtures/components。
+ *
+ * 顺序**不是**无所谓：测试根 `tests/fixtures/components/` 包含生产根 `components/` 这一段，
+ * 短锚点先匹配会把夹具源码错归成 `components/<group>/<id>/src/...`（丢掉 `tests/fixtures/`）。
+ * 长前缀优先才等价于「命中的是真正的那个根」。
  */
-const COMPONENT_PATH_ANCHORS: readonly string[] = [COMPONENT_ROOT + '/', TEST_COMPONENT_ROOT + '/']
+const COMPONENT_PATH_ANCHORS: readonly string[] = [COMPONENT_ROOT + '/', TEST_COMPONENT_ROOT + '/'].sort(
+  (a, b) => b.length - a.length
+)
 
 /**
  * 最小 VLQ 源映射（Source Map v3 的 mappings 字段）。
@@ -95,7 +101,7 @@ export function extractInlineSourceMap(bundleText: string): SourceMapLike | null
 export function normalizeSourcePath(source: string, repoRoot: string): string {
   const p = source.replace(/\\/g, '/')
   // 先按组件根切：命中生产根或测试根都得到「磁盘上真实存在」的仓库相对路径。
-  // 顺序无所谓（两个前缀不重叠），但必须在最后的 components/ 兜底之前。
+  // 长前缀优先（见 COMPONENT_PATH_ANCHORS），并且必须在最后的 components/ 兜底之前。
   for (const anchor of COMPONENT_PATH_ANCHORS) {
     const at = p.indexOf(anchor)
     if (at >= 0) return p.slice(at)

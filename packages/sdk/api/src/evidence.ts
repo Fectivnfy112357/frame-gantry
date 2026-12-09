@@ -7,7 +7,7 @@ import type { Entry, EvidenceIndex, EvidenceIndexEntry, GateVerdict } from '@fra
  * 证据引用的解析口径（三条，按序）：
  *  1) 绝对路径 → 原样查；
  *  2) 相对 run 的 outDir（门禁产出的产物都在这里）；
- *  3) 相对仓库根（src/components/registry/、src/components/、docs 这类仓库内文件）。
+ *  3) 相对仓库根（components/registry/、components/、docs 这类仓库内文件）。
  * 另有一条兼容规则：引用里的 `out/` 前缀在历史裁决里表示「本次 run 的产物目录」，
  * 因此 `out/plan.json` 等价于 `<outDir>/plan.json`——否则几十条既有 evidence 都要改写，
  * 而那些字符串本身是对的（它们一直指 run 的产物）。

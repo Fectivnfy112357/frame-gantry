@@ -91,7 +91,7 @@ export const g25: Gate = {
             current: 'no consumer',
             limit: 'each field consumed by a gate, the validator, or the fingerprint',
             remediation: 'remove ' + v.field + ' from ' + key + ' or add it to a gate criterion with a test id',
-            evidence: 'src/components/*/*/manifest.json#/' + v.field,
+            evidence: 'components/*/*/manifest.json#/' + v.field,
             stage: 'PUB',
             inputTrust: ['B']
           })
@@ -115,7 +115,7 @@ export const g25: Gate = {
               current: (issue?.message ?? 'schema error').slice(0, 64),
               limit: 'manifest.json must satisfy manifestSchema (strict)',
               remediation: 'fix ' + key + ' manifest.json: ' + (issue?.message ?? 'schema error'),
-              evidence: 'src/components/*/*/manifest.json',
+              evidence: 'components/*/*/manifest.json',
               stage: 'PUB',
               inputTrust: ['B']
             })
@@ -137,7 +137,7 @@ export const g25: Gate = {
             current: v.message,
             limit: 'all 16 manifest fields present',
             remediation: 'add ' + v.field + ' to ' + key + ' manifest.json',
-            evidence: 'src/components/*/*/manifest.json',
+            evidence: 'components/*/*/manifest.json',
             stage: 'PUB',
             inputTrust: ['B']
           })
@@ -155,7 +155,7 @@ export const g25: Gate = {
             current: v.message,
             limit: 'every sampleRegion declares expect (notJudged needs reason)',
             remediation: 'declare expect.kind for ' + v.field + ' in ' + key,
-            evidence: 'src/components/*/*/manifest.json#/acceptance',
+            evidence: 'components/*/*/manifest.json#/acceptance',
             stage: 'PUB',
             inputTrust: ['B']
           })
@@ -175,7 +175,7 @@ export const g25: Gate = {
             current: region.expect.kind,
             limit: SUPPORTED_ACCEPTANCE.join('|') + ' (ramp/palette still need the D3 colour threshold)',
             remediation: 'wait for the D3 threshold ruling, or declare a solid region instead of ' + region.expect.kind,
-            evidence: 'src/components/*/*/manifest.json#/acceptance',
+            evidence: 'components/*/*/manifest.json#/acceptance',
             stage: 'PUB',
             inputTrust: ['B'],
             semantic: 'F2'
@@ -197,7 +197,7 @@ export const g25: Gate = {
             current: 'no component directory in this context',
             limit: 'the on-disk component directory (for barrel + dirname checks)',
             remediation: 'pass componentDirs (id -> directory) into the PUB context so the static checks can run',
-            evidence: 'src/components/*/*/src',
+            evidence: 'components/*/*/src',
             stage: 'PUB',
             inputTrust: ['B'],
             semantic: 'F2'
@@ -313,7 +313,7 @@ export const g25: Gate = {
           limit: '>=2 themes x >=2 subjects, all passed',
           remediation:
             'run the cross-theme contract test for ' + key + ' and pass the report with --contract-tests <path>',
-          evidence: 'src/components/registry/contract-tests.json',
+          evidence: 'components/registry/contract-tests.json',
           stage: 'PUB',
           inputTrust: ['X'],
           semantic: 'F2'
@@ -372,11 +372,11 @@ export const g25: Gate = {
           status: 'needs-evidence',
           objectKind: 'project',
           objectId: ctx.plan.compositionId,
-          field: 'src/components/registry/index.json',
+          field: 'components/registry/index.json',
           current: 'absent',
           limit: 'a generated index that matches every manifest',
-          remediation: 'run the registry index generator and commit src/components/registry/index.json',
-          evidence: 'src/components/registry/index.json',
+          remediation: 'run the registry index generator and commit components/registry/index.json',
+          evidence: 'components/registry/index.json',
           stage: 'PUB',
           inputTrust: ['B'],
           semantic: 'F2'
@@ -391,11 +391,11 @@ export const g25: Gate = {
             status: 'block',
             objectKind: 'component',
             objectId: v.field,
-            field: 'src/components/registry/index.json',
+            field: 'components/registry/index.json',
             current: v.message,
             limit: 'index entry digest equals manifest digest',
-            remediation: 'regenerate src/components/registry/index.json so every entry matches its manifest',
-            evidence: 'src/components/registry/index.json',
+            remediation: 'regenerate components/registry/index.json so every entry matches its manifest',
+            evidence: 'components/registry/index.json',
             stage: 'PUB',
             inputTrust: ['B']
           })
@@ -502,7 +502,7 @@ export const g25: Gate = {
           field: 'manifestSet',
           current: entries.length + ' components: manifest ok, consumers ok, index in sync, 0 framework files touched',
           limit: 'F1 publish criteria',
-          evidence: 'src/components/registry/index.json',
+          evidence: 'components/registry/index.json',
           stage: 'PUB',
           inputTrust: ['B', 'X']
         })

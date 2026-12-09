@@ -78,6 +78,7 @@ test('UT-EXPORTS-01 每个工作区包的 exports 是显式白名单：无通配
 test('UT-EXPORTS-02 仓内所有 @framegantry/<pkg>/<sub> 导入都在该包 exports 白名单内', () => {
   const specs = [
     ...collectSpecifiers(join(root, 'packages'), []),
+    ...collectSpecifiers(join(root, 'components'), []),
     ...collectSpecifiers(join(root, 'src'), []),
     ...collectSpecifiers(join(root, 'tests'), [])
   ]

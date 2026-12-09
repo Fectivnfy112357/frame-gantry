@@ -12,7 +12,7 @@ const cfg = require('../../../.dependency-cruiser.cjs') as {
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 
 /** M4 骨架搬迁后的源码根：内核包 + SDK + 组件库（与被测规则里的前缀一一对应）。 */
-const SOURCE_ROOTS = ['packages/engine', 'packages/sdk', 'src/components']
+const SOURCE_ROOTS = ['packages/engine', 'packages/sdk', 'components']
 const ENGINE_PACKAGES = [
   'schema',
   'registry',
@@ -93,8 +93,8 @@ test('UT-DEP-01..08 八条依赖规则：真实源码零违规', () => {
     cfg.forbidden.map((r) => (r.name === 'no-validator-imports-runtime' ? 'no-runtime-validator-cross' : r.name))
   )
   assert.equal(logical.size, 8)
-  // 规则表不得残留搬迁前的路径前缀：引擎与 SDK 都在 packages/** 下，规则若还写 src/engine、src/sdk
-  // 就是空规则（组件仍在 src/components）。光看字面不够——前缀还得指得到磁盘上的真目录，
+  // 规则表不得残留搬迁前的路径前缀：引擎与 SDK 都在 packages/** 下、组件在 components/，规则若还写
+  // src/engine、src/sdk、src/components 就是空规则。光看字面不够——前缀还得指得到磁盘上的真目录，
   // 否则规则虽然能编译，却一条边都匹配不上（M1 踩过的「静默变绿」）。
   for (const rule of cfg.forbidden) {
     for (const [side, path] of [
@@ -102,10 +102,14 @@ test('UT-DEP-01..08 八条依赖规则：真实源码零违规', () => {
       ['to', rule.to.path]
     ] as const) {
       assert.ok(
-        !path.includes('src/engine') && !path.includes('src/sdk'),
+        !path.includes('src/engine') && !path.includes('src/sdk') && !path.includes('src/components'),
         side + ' 仍在用搬迁前的路径前缀: ' + rule.name
       )
-      assert.match(path, /^\^(packages|src)\//, side + ' 的路径必须锚定在 packages/ 或 src/ 下: ' + rule.name)
+      assert.match(
+        path,
+        /^\^(packages|components|src)(\/|$)/,
+        side + ' 的路径必须锚定在 packages/、components/ 或 src/ 下: ' + rule.name
+      )
       // 前缀可能指向目录（…/postprocess），也可能指向文件前缀（…/schema/src/project → project.ts）
       const literal = path.replace(/^\^/, '').split('(')[0]!.replace(/\/$/, '')
       const abs = join(root, literal)
@@ -130,7 +134,7 @@ test('UT-DEP-01..08b 每条规则都能拦住构造出的负例（不是空规�
       spec: '@framegantry/compiler'
     },
     'no-component-imports-runtime': {
-      from: 'src/components/shots/open/src/index.ts',
+      from: 'components/shots/open/src/index.ts',
       to: 'packages/engine/runtime/src/index.ts',
       spec: '@framegantry/runtime'
     },
@@ -146,7 +150,7 @@ test('UT-DEP-01..08b 每条规则都能拦住构造出的负例（不是空规�
     },
     'no-sdk-imports-components': {
       from: 'packages/sdk/api/src/run.ts',
-      to: 'src/components/shots/open/src/index.ts',
+      to: 'components/shots/open/src/index.ts',
       spec: '../../../components/shots/open/src/index.ts'
     },
     'no-gates-import-sdk': {

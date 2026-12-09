@@ -59,11 +59,11 @@ test('GR-G25-DIFF-01 main HEAD 干净 → available=true 且 diffFiles 为空', 
 test('GT-G25-DIFF-02 改框架源码 → packages/** 被计入；改组件不计入', () => {
   const dir = tempRepo('mixed')
   writeFileSync(join(dir, 'packages/a.ts'), 'export const a = 2\n')
-  mkdirSync(join(dir, 'src/components/x'), { recursive: true })
-  writeFileSync(join(dir, 'src/components/x/index.ts'), 'export {}\n')
+  mkdirSync(join(dir, 'components/x'), { recursive: true })
+  writeFileSync(join(dir, 'components/x/index.ts'), 'export {}\n')
   const b = computeGitBaseline(dir)
-  // computeGitBaseline 输出已按字典序排序：'packages/' 在 'src/' 之前
-  assert.deepEqual(b.diffFiles, ['packages/a.ts', 'src/components/x/index.ts'])
+  // computeGitBaseline 输出已按字典序排序：'components/' 在 'packages/' 之前
+  assert.deepEqual(b.diffFiles, ['components/x/index.ts', 'packages/a.ts'])
   assert.deepEqual(touchesPackages(b.diffFiles), ['packages/a.ts'])
 })
 
@@ -72,13 +72,13 @@ test('GT-G25-DIFF-02 改框架源码 → packages/** 被计入；改组件不计
  * 只认 packages/：把整棵 src/ 算成框架源码会把组件库与脚本也算进去（那是换判据，不是收敛前缀）；
  * 反向也守住——src/engine/** 这类搬迁中的过渡前缀不再是框架源码根，多认一个前缀就是放宽判据。
  */
-test('GT-G25-DIFF-05 搬迁后只认 packages/ 一个根；src/components 与 src/tooling 不算框架源码', () => {
+test('GT-G25-DIFF-05 搬迁后只认 packages/ 一个根；components 与 src/tooling 不算框架源码', () => {
   const dir = tempRepo('relocated')
   git(dir, ['checkout', '-q', '-b', 'feat'])
   for (const p of [
     'packages/engine/schema/src/publish.ts',
     'packages/sdk/api/src/run.ts',
-    'src/components/shots/x/src/index.ts',
+    'components/shots/x/src/index.ts',
     'src/tooling/scripts/docs-check.mjs'
   ]) {
     mkdirSync(join(dir, p.split('/').slice(0, -1).join('/')), { recursive: true })
@@ -94,7 +94,7 @@ test('GT-G25-DIFF-05 搬迁后只认 packages/ 一个根；src/components 与 sr
   )
   // 更早的基准（M1 前引擎直接放在 packages/<pkg>/）：同一个前缀，同样命中
   assert.deepEqual(touchesPackages(['packages/gates/src/index.ts']), ['packages/gates/src/index.ts'])
-  assert.deepEqual(touchesPackages(['src/components/shots/x/src/index.ts', 'src/tooling/scripts/x.mjs']), [])
+  assert.deepEqual(touchesPackages(['components/shots/x/src/index.ts', 'src/tooling/scripts/x.mjs']), [])
   // 反向证据：收敛后不再认搬迁中的过渡前缀，多认一个前缀 = 放宽判据
   assert.deepEqual(
     touchesPackages(['src/engine/schema/src/publish.ts', 'src/sdk/api/src/run.ts']),
@@ -144,11 +144,11 @@ test('GT-G25-DIFF-04 分支上已提交的改动仍计入（基准是 main，不
 test('GR-G25-DIFF-04 分支只改组件 → 有 diff 但触及 packages/** 为 0', () => {
   const dir = tempRepo('branch-component')
   git(dir, ['checkout', '-q', '-b', 'feat'])
-  mkdirSync(join(dir, 'src/components'), { recursive: true })
-  writeFileSync(join(dir, 'src/components/x.ts'), 'export const x = 1\n')
+  mkdirSync(join(dir, 'components'), { recursive: true })
+  writeFileSync(join(dir, 'components/x.ts'), 'export const x = 1\n')
   git(dir, ['add', '-A'])
   git(dir, ['commit', '-qm', 'component only'])
   const b = computeGitBaseline(dir)
-  assert.deepEqual(b.diffFiles, ['src/components/x.ts'])
+  assert.deepEqual(b.diffFiles, ['components/x.ts'])
   assert.deepEqual(touchesPackages(b.diffFiles), [])
 })

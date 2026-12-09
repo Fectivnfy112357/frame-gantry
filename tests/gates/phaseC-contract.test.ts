@@ -130,7 +130,7 @@ test('CT-THEME-01 同一素材在两套主题下出帧像素不同（换主题�
   }
 })
 
-test('CT-MANIFEST-02 写出跨主题契约报告（7 组件 × 2 主题 × 2 题材）并落到 src/components/registry/contract-tests.json', () => {
+test('CT-MANIFEST-02 写出跨主题契约报告（7 组件 × 2 主题 × 2 题材）并落到 components/registry/contract-tests.json', () => {
   assert.equal(runs.length, 28, 'expect 7 components x 2 themes x 2 subjects')
   const byComponent = new Map<string, Run[]>()
   for (const r of runs) {
@@ -151,7 +151,7 @@ test('CT-MANIFEST-02 写出跨主题契约报告（7 组件 × 2 主题 × 2 题
   writeFileSync(join(root, 'out/gates/phaseC/contract-tests.json'), JSON.stringify(report, null, 2) + '\n')
   // 产品约定路径：G25④ 在没传 --contract-tests 时读它。
   // 合并而不是覆盖：Phase D 的组件契约报告也写这个文件，node --test 并行时覆盖会丢组件。
-  const path = join(root, 'src/components/registry/contract-tests.json')
+  const path = join(root, 'components/registry/contract-tests.json')
   const existing = existsSync(path) ? (JSON.parse(readFileSync(path, 'utf8')) as Array<{ componentId: string }>) : []
   const mine = new Set(report.map((r) => r.componentId))
   const merged = [...existing.filter((e) => !mine.has(e.componentId)), ...report].sort((a, b) =>

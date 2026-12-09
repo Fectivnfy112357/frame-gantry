@@ -5,7 +5,7 @@ import type { ComponentManifest, RegistryIndex, RegistryIndexEntry } from '@fram
 import { listComponents } from './loader.ts'
 
 export const REGISTRY_INDEX_VERSION = '1.0.0'
-export const REGISTRY_INDEX_PATH = 'src/components/registry/index.json'
+export const REGISTRY_INDEX_PATH = 'components/registry/index.json'
 
 /** 键序无关的规范 JSON：digest 不能因为字段顺序变化而漂移。 */
 export function canonicalJson(value: unknown): string {
@@ -103,7 +103,7 @@ export function checkIndexSync(root: string, index: RegistryIndex): IndexSyncVio
       out.push({
         ruleId: 'G25/PUB-INDEX-STALE',
         field: k,
-        message: 'component on disk but missing from src/components/registry/index.json'
+        message: 'component on disk but missing from components/registry/index.json'
       })
       continue
     }

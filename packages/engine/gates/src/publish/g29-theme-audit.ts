@@ -33,7 +33,7 @@ export function collectLibrarySources(root: string): LintThemeSource[] {
     const m = JSON.parse(readFileSync(join(c.dir, 'manifest.json'), 'utf8')) as ComponentManifest
     for (const f of readSrc(c.dir)) {
       out.push({
-        // 证据必须指得到磁盘上的文件：用仓库相对的真实路径（含分组目录 src/components/<group>/<name>/src/...）。
+        // 证据必须指得到磁盘上的文件：用仓库相对的真实路径（含分组目录 components/<group>/<name>/src/...）。
         file: relative(root, join(c.dir, 'src', f.rel)),
         source: f.text,
         consumes: m.themeTokens.consumes,
@@ -121,11 +121,11 @@ export const g29: Gate = {
           status: 'block',
           objectKind: 'component',
           objectId: 'library',
-          field: 'src/components/**',
+          field: 'components/**',
           current: unregistered.length + ' unregistered hits (' + (unregistered.length - 20) + ' not listed)',
           limit: '0',
           remediation: 'fix the remaining literal hits; the first 20 are listed as separate verdicts',
-          evidence: 'src/components/**',
+          evidence: 'components/**',
           stage: 'PUB',
           inputTrust: ['B']
         })
@@ -253,10 +253,10 @@ export const g29: Gate = {
           status: 'pass',
           objectKind: 'component',
           objectId: 'library',
-          field: 'src/components/**',
+          field: 'components/**',
           current: sources.length + ' files scanned, 0 unregistered literal hits, 0 ctx.raw calls',
           limit: 'library-wide theme discipline',
-          evidence: 'src/components',
+          evidence: 'components',
           stage: 'PUB',
           inputTrust: ['B', 'X']
         })

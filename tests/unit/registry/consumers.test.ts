@@ -9,7 +9,7 @@ import {
 } from '../../../packages/engine/registry/src/consumers.ts'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
-const open = JSON.parse(readFileSync(root + 'src/components/shots/open/manifest.json', 'utf8'))
+const open = JSON.parse(readFileSync(root + 'components/shots/open/manifest.json', 'utf8'))
 
 test('GR-G25-01：真实组件的每个字段都有消费方', () => {
   assert.deepEqual(checkFieldConsumers(open), [])

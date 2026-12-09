@@ -5,9 +5,9 @@ import { classifyEvidenceRef } from '@framegantry/schema'
 
 /** UT-EV-03 的纯函数部分：证据引用必须能分类成「能回放」与「只是引用」两类。 */
 test('UT-EV-03 evidence 引用分类：file / pointer / spec / command 四类', () => {
-  assert.deepEqual(classifyEvidenceRef('src/components/registry/index.json'), {
+  assert.deepEqual(classifyEvidenceRef('components/registry/index.json'), {
     kind: 'file',
-    path: 'src/components/registry/index.json'
+    path: 'components/registry/index.json'
   })
   assert.deepEqual(classifyEvidenceRef('out/plan.json#/gates'), {
     kind: 'pointer',
@@ -28,7 +28,7 @@ test('UT-EV-03 evidence 引用分类：file / pointer / spec / command 四类', 
 
 test('UT-EV-03b components 目录与 glob 的区分（目录能解析、glob 不声称是文件）', () => {
   assert.deepEqual(classifyEvidenceRef('components'), { kind: 'file', path: 'components' })
-  assert.equal(classifyEvidenceRef('src/components/**').kind, 'file')
+  assert.equal(classifyEvidenceRef('components/**').kind, 'file')
 })
 
 import { buildFingerprint } from '../../../packages/sdk/api/src/run.ts'
