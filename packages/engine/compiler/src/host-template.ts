@@ -122,10 +122,14 @@ export function renderHostHtml(input: HostTemplateInput): string {
       'px;overflow:hidden;background:#000}',
     '.__inst{position:absolute;inset:0;width:100%;height:100%}',
     '.__inst canvas{display:block;width:100%;height:100%}',
+    // 铺底容器（设计 §8.3）：ctx.fill 只写这里，落在三层之下（z-index:0）。
+    // 它不遮挡 three(1) / pixi(2) / DOM(3)；要「盖住」就用组件自己的元素，那才是覆盖。
+    '#__backdrop{position:absolute;inset:0;z-index:0}',
     extraCss,
     '</style></head><body>',
     '<main id="__root"' + rootAttrs + '>',
     '  <div id="__stage">',
+    '    <div id="__backdrop"></div>',
     stageChildren,
     ...media.map(
       (m) =>
@@ -190,6 +194,9 @@ function bootstrap(
     '    }',
     '    return url;',
     '  }',
+    // fill 的目标是铺底容器，不是实例自己的整帧 div：实例 div 铺满画布，往它上面写背景
+    // 等于在顶层画一张不透明整帧色块，会把下面的 three / pixi 层整层盖掉（CT-RASTER-03 的成因）。
+    '  var BACKDROP = document.getElementById("__backdrop");',
     '  var components = {};',
     '  window.__renderSdk = { instances: INSTANCES, components: components, frame: -1, themeViolations: [], renderCounts: (window.__renderSdk && window.__renderSdk.renderCounts) || {}, drawCounts: {} };',
     // 通道哨兵：有它才证明「guard 装上了且跑过」。没有它时日志非空也不能当成 0 次越权读（§2.5）。
@@ -317,7 +324,7 @@ function bootstrap(
     '    var ctx = {',
     '      frameIndex: f - o.inst.s, filmTime: f / FPS, fps: FPS, instanceSeed: o.inst.seed, slots: o.inst.slots, el: el, theme: o.theme,',
     '      style: function (role) { noteRole(role); return cssVar(role) },',
-    '      fill: function (role) { noteRole(role); if (el) el.style.background = cssVar(role) },',
+    '      fill: function (role) { noteRole(role); if (BACKDROP) BACKDROP.style.background = cssVar(role) },',
     '      stroke: function (role, w) { noteRole(role); if (el) { el.style.borderColor = cssVar(role); el.style.borderWidth = (typeof w === "number" ? w : 1) + "px"; el.style.borderStyle = "solid" } },',
     '      text: function (role, s) { noteRole(role); if (el) { el.textContent = s; el.style.color = cssVar(role) } },',
     '      asset: function (logicalPath) { return resolveAsset(o.inst.cid, logicalPath, o.inst.p) },',
