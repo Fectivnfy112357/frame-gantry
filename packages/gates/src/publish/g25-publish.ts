@@ -8,7 +8,7 @@ import {
   checkManifestFields,
   readRegistryIndex
 } from '@render-sdk/registry'
-import { assertNoBarrel } from '@render-sdk/compiler'
+import { assertNoBarrel, scanAssetReferenceCalls } from '@render-sdk/compiler'
 import { makeVerdict } from '../index.ts'
 import type { Gate, GateContext } from '../index.ts'
 
@@ -19,10 +19,10 @@ export function extractImportSpecifiers(source: string): string[] {
   return out
 }
 
-function readComponentSources(dir: string, rel = ''): string[] {
+function readComponentSources(dir: string, rel = ''): Array<{ rel: string; text: string }> {
   const base = join(dir, 'src', rel)
   if (!existsSync(base) || !statSync(base).isDirectory()) return []
-  const out: string[] = []
+  const out: Array<{ rel: string; text: string }> = []
   for (const name of readdirSync(base)) {
     const childRel = rel ? rel + '/' + name : name
     const abs = join(dir, 'src', childRel)
@@ -31,7 +31,7 @@ function readComponentSources(dir: string, rel = ''): string[] {
       continue
     }
     if (!/\.(ts|js|mjs|css)$/.test(name)) continue
-    out.push(readFileSync(abs, 'utf8'))
+    out.push({ rel: childRel, text: readFileSync(abs, 'utf8') })
   }
   return out
 }
@@ -245,7 +245,7 @@ export const g25: Gate = {
           )
         }
         for (const source of sources) {
-          const specs = extractImportSpecifiers(source)
+          const specs = extractImportSpecifiers(source.text)
           const barrels = [
             ...new Set([
               ...assertNoBarrel(specs),
@@ -269,6 +269,29 @@ export const g25: Gate = {
               inputTrust: ['B']
             })
           )
+        }
+        // §10.4「资产引用的静态可枚举性」：资产取用入口的参数必须是字面量或字面量集合成员。
+        // 运行期拼路径让「声明的资产」与「实际取用的资产」无法对应，required 语义与预取同时失效。
+        for (const source of sources) {
+          for (const hit of scanAssetReferenceCalls(source.text)) {
+            out.push(
+              makeVerdict({
+                gateId: 'G25',
+                ruleId: 'G25/PUB-ASSET-REF-DYNAMIC',
+                status: 'block',
+                objectKind: 'component',
+                objectId: key,
+                field: 'src/' + source.rel + ':' + hit.line,
+                current: hit.reason + ': ' + hit.arg.slice(0, 60),
+                limit: 'asset() argument must be a string literal or a member of a literal collection',
+                remediation:
+                  'resolve the asset path at build time and pass a literal (or move the literal list into this file)',
+                evidence: join(dir, 'src', source.rel) + ':' + hit.line,
+                stage: 'PUB',
+                inputTrust: ['B']
+              })
+            )
+          }
         }
       }
     }

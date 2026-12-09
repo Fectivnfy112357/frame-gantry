@@ -452,9 +452,9 @@ test('GT-G20-05 采样区缺 expect → block（fixtures/gates/g20/must-fail）'
   ) as GateVerdict[]
   assert.ok(blocked(vs))
 })
-test('GR-G20-02 notJudged 带 reason → pass', () => {
+test('GR-G20-02 notJudged 合规 + 一个可判区 → pass（§10.4 至少一个可判区）', () => {
   const f = fx('g20/must-pass/not-judged.json')
-  const m = manifestOf({ acceptance: { colorDeviation: { sampleRegions: [f.region] } } })
+  const m = manifestOf({ acceptance: { colorDeviation: { sampleRegions: [f.region, f.judgeable] } } })
   const vs = g20.run(
     base({
       stage: 'P',
@@ -464,6 +464,23 @@ test('GR-G20-02 notJudged 带 reason → pass', () => {
     })
   ) as GateVerdict[]
   assert.ok(clean(vs), JSON.stringify(vs))
+})
+
+test('GT-G20-JUDGE-01 所有区域都 notJudged → COL-NO-JUDGEABLE 阻断', () => {
+  const f = fx('g20/must-fail/all-not-judged.json')
+  const m = manifestOf({ acceptance: { colorDeviation: { sampleRegions: f.regions } } })
+  const vs = g20.run(
+    base({
+      stage: 'P',
+      plan: plan({ components: [{ id: 'shot.x', version: '1.0.0' }] }),
+      manifestSet: new Map([['shot.x@1.0.0', m]]),
+      frameStats: [{ frame: 0, width: 8, height: 8, pixelSha256: 'p', meanLuma: 20, diffPrev: 0 }]
+    })
+  ) as GateVerdict[]
+  assert.ok(
+    vs.some((v) => v.ruleId === 'G20/COL-NO-JUDGEABLE' && v.status === 'block'),
+    JSON.stringify(vs)
+  )
 })
 
 test('SIL-06-b 访问日志不可读 → needs-evidence（fixtures/gates/g24/must-fail）', () => {

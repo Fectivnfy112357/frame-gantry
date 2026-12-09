@@ -1,0 +1,3 @@
+{
+  "src": "export default { mount(el, opts) {\n  const frag = ['void main(){ float x = 0.5; gl_FragColor = vec4(x, 0.25, 0.0, 1.0); }'].join('')\n  const m = new THREE.ShaderMaterial({ fragmentShader: frag, uniforms: { uAmount: { value: 0 } } })\n  const box = new THREE.Mesh(new THREE.BoxGeometry(2, 3, 4), opts.material('color.surface'))\n  opts.scene.add(box)\n} }"
+}

@@ -144,13 +144,33 @@ test('GR-G20-EFFECT-07 极小区域 + 一点亮点 → 通过，但登记为已�
 })
 
 test('GT-G20-EFFECT-08 notJudged 的理由进留痕（不是静默跳过）', () => {
+  // 至少一个可判区（§10.4 新增判据）：全不判的形态见 g20-no-judgeable.test.ts
   const vs = runG20({
-    regions: [region({ id: 'hud', expect: { kind: 'notJudged', reason: 'platform font metrics differ' } })],
-    regionStats: []
+    regions: [
+      region({ id: 'hud', expect: { kind: 'notJudged', reason: 'platform font metrics differ' } }),
+      region({ id: 'glow' })
+    ],
+    regionStats: [agg({ framesWithContent: 1, maxPixelLuma: 24 })]
   })
   const ok = vs.find((v) => v.ruleId === 'G20/COL-OK')
   assert.ok(ok, JSON.stringify(vs))
   assert.match(String(ok!.current ?? ''), /platform font metrics differ/)
+})
+
+test('GT-G20-EFFECT-09 全部区域 notJudged → 阻断（至少一个可判区）', () => {
+  const vs = runG20({
+    regions: [region({ id: 'hud', expect: { kind: 'notJudged', reason: 'platform font metrics differ' } })],
+    regionStats: []
+  })
+  assert.ok(
+    vs.some((v) => v.ruleId === 'G20/COL-NO-JUDGEABLE' && v.status === 'block'),
+    JSON.stringify(vs)
+  )
+  assert.deepEqual(
+    vs.filter((v) => v.ruleId === 'G20/COL-OK'),
+    [],
+    JSON.stringify(vs)
+  )
 })
 
 /** 夹具两侧：fixtures/gates/g20/must-fail 必须被拦，must-pass 必须放行（数据不是装饰）。 */

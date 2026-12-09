@@ -12,5 +12,19 @@
       "reason": "grain overlay"
     }
   },
+  "judgeable": {
+    "id": "r2",
+    "frames": "all",
+    "rect": {
+      "x": 0,
+      "y": 0,
+      "width": 8,
+      "height": 8
+    },
+    "expect": {
+      "kind": "solid",
+      "token": "color.surface"
+    }
+  },
   "token": "color.surface"
 }

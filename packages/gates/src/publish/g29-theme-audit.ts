@@ -58,7 +58,7 @@ function semverLt(a: string, b: string): boolean {
 
 /**
  * G29：主题不写死审计（库尺度，§4.3 判据 ①–④）。
- * ① LINT-THEME-001..006 未登记命中 === 0（block）
+ * ① LINT-THEME-001..007 未登记命中 === 0（block；007 = 直接构造三维材质）
  * ② ctx.raw 调用 === 0，非 0 时每个调用点要三要素 waiver；计数缺失 → needs-evidence（不得当 0）
  * ③ themeOverrides 只记录 digest/比值，不设阈值、不阻断
  * ④ 每个 override 必须带 reason（记录项）
@@ -104,7 +104,7 @@ export const g29: Gate = {
           objectId: f.file,
           field: f.file + ':' + f.line,
           current: f.ruleId + (f.token ? ' ' + f.token : '') + ' ' + f.text.slice(0, 40),
-          limit: '0 unregistered LINT-THEME-001..006 hits across the library',
+          limit: '0 unregistered LINT-THEME-001..007 hits across the library',
           remediation:
             'use ctx.style/fill/stroke/text/material/light/post with a declared token, or register a 3-element waiver',
           evidence: f.file + ':' + f.line,

@@ -49,6 +49,88 @@ function stripLineComment(line: string): string {
   return line.slice(0, m.index + m[1]!.length)
 }
 
+/**
+ * LINT-THEME-007：直接构造三维材质（设计 §10.4）。
+ *
+ * 现有两层扫描漏掉这一类：十六进制数字色（0xff0000）不在 001 的色值正则里，
+ * 构造函数参数不在 ctx.material/light/post 的受控入口匹配里。
+ *
+ * 三条边界（必须一起读）：
+ *  - **封闭白名单**：只判外观参数 color/emissive/emissiveIntensity/intensity/
+ *    roughness/metalness/opacity/transmission 的数值或十六进制色值。
+ *    写成「参数含数值即阻断」会把所有自定义着色器拦死。
+ *  - **着色器源码豁免**：ShaderMaterial / RawShaderMaterial 整段跳过（源码里必然全是数值）。
+ *  - **几何尺寸豁免**：只扫材质构造与外观属性赋值，BoxGeometry(1,2,3) 不在判据内。
+ *  - **跨行覆盖**：按括号配对取整段构造参数，逐行扫描只能抓到单行写法。
+ *
+ * 诚实边界：静态规则是补丁，不是保证；vendor 不在扫描范围（G29 只扫组件源码）。
+ */
+const APPEARANCE_KEYS = [
+  'color',
+  'emissive',
+  'emissiveIntensity',
+  'intensity',
+  'roughness',
+  'metalness',
+  'opacity',
+  'transmission'
+]
+const SHADER_MATERIALS = new Set(['ShaderMaterial', 'RawShaderMaterial'])
+const LITERAL_VALUE = /^(?:-?\d|0x[0-9a-fA-F]|['"]#[0-9a-fA-F])/
+
+function collectMaterialLiteralHits(source: string): Array<{ line: number; text: string }> {
+  const hits: Array<{ line: number; text: string }> = []
+  const lineAt = (index: number) => source.slice(0, index).split('\n').length
+  const ctor = /\bnew\s+(?:THREE\.)?([A-Za-z_$][A-Za-z0-9_$]*Material)\s*\(/g
+  for (const m of source.matchAll(ctor)) {
+    const name = m[1] as string
+    if (SHADER_MATERIALS.has(name)) continue
+    const open = (m.index ?? 0) + m[0].length - 1
+    let depth = 0
+    let end = -1
+    for (let i = open; i < source.length; i++) {
+      const ch = source[i]
+      if (ch === '(') depth++
+      else if (ch === ')') {
+        depth--
+        if (depth === 0) {
+          end = i
+          break
+        }
+      }
+    }
+    if (end < 0) continue
+    const args = source.slice(open + 1, end)
+    let offending: string | null = null
+    for (const key of APPEARANCE_KEYS) {
+      const re = new RegExp('\\b' + key + '\\s*:\\s*(new\\s+(?:THREE\\.)?Color\\(\\s*)?([^,}\\n]+)', 'g')
+      for (const km of args.matchAll(re)) {
+        const value = (km[2] ?? '').trim()
+        if (LITERAL_VALUE.test(value)) {
+          offending = key + ': ' + value.slice(0, 24)
+          break
+        }
+      }
+      if (offending) break
+    }
+    if (offending) hits.push({ line: lineAt(m.index ?? 0), text: 'new ' + name + '({ ' + offending })
+  }
+  // 直接给外观属性赋值 / Color.set：同样是「绕过受控入口」
+  const lines = source.split('\n')
+  for (const [i, line] of lines.entries()) {
+    const stripped = stripLineComment(line)
+    if (/\bnew\s+(?:THREE\.)?(?:Shader|RawShader)Material/.test(stripped)) continue
+    if (/\.(?:roughness|metalness|opacity|emissiveIntensity|transmission|intensity)\s*=\s*-?\d/.test(stripped))
+      hits.push({ line: i + 1, text: 'appearance assignment: ' + stripped.trim().slice(0, 48) })
+    else if (
+      /\.(?:color|emissive)\.set\(\s*(?:0x[0-9a-fA-F]|#[0-9a-fA-F]|-?\d)/.test(stripped) ||
+      /\bnew\s+(?:THREE\.)?Color\(\s*(?:0x[0-9a-fA-F]|#[0-9a-fA-F]|-?\d)/.test(stripped)
+    )
+      hits.push({ line: i + 1, text: 'direct colour: ' + stripped.trim().slice(0, 48) })
+  }
+  return hits
+}
+
 export function lintSource(input: LintThemeSource, themeTokens: Record<string, string>): LintThemeFinding[] {
   const found: Array<{ line: number; order: number; f: LintThemeFinding }> = []
   const declared = new Set([...input.consumes, ...(input.optional ?? [])])
@@ -133,6 +215,15 @@ export function lintSource(input: LintThemeSource, themeTokens: Record<string, s
         order: 5,
         f: { ruleId: 'LINT-THEME-005', file: input.file, line: 0, text: 'themeTokens.consumes', token }
       })
+  }
+
+  // LINT-THEME-007：直接构造三维材质（跨行构造按整段参数判，不是逐行）
+  for (const hit of collectMaterialLiteralHits(input.source)) {
+    found.push({
+      line: hit.line,
+      order: 7,
+      f: { ruleId: 'LINT-THEME-007', file: input.file, line: hit.line, text: hit.text }
+    })
   }
 
   found.sort((a, b) => a.line - b.line || a.order - b.order)
