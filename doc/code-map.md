@@ -11,14 +11,14 @@
 |---|---|---|
 | `packages/engine/` | 内核包，每个子目录一个 npm workspace 包（见 §2） | 实现改动 |
 | `packages/sdk/` | SDK 与 CLI 两个 npm workspace 包（`api/`、`cli/`，见 §2） | 实现改动 |
-| `src/components/` | 组件库，每个 `<group>/<id>/` 一枚 `manifest.json` + 实现 | 新增/修改组件 |
-| `src/components/themes/` | 主题包（token 与变体） | 新增/修改主题 |
+| `components/` | 组件库，每个 `<group>/<id>/` 一枚 `manifest.json` + 实现 | 新增/修改组件 |
+| `components/themes/` | 主题包（token 与变体） | 新增/修改主题 |
 | `tests/fixtures/` | 门禁与测试夹具。**含故意写坏的源码**，ESLint 与 Prettier 已排除 | 新增门禁时必须加 |
 | `tests/` | 四层测试：`unit/` `contract/` `gates/` `e2e/` | 写测试 |
 | `src/tooling/scripts/` | 仓库级脚本（不参与运行时）：门禁自测、文档检查、脚本化生成、CI 入口 | 改流程时 |
 | `src/tooling/data/` | 脚本读的数据表：输入别名、md:lint 豁免清单、文档用例欠账登记 | 改流程时 |
 | `doc/` | 文档体系。每份文档一个拥有者，见 [AGENTS.md](../AGENTS.md) §2 | 改文档时 |
-| `src/components/registry/` | 组件索引与登记表。`index.json` 是**生成物**，其余是登记数据 | 改组件后重生成 |
+| `components/registry/` | 组件索引与登记表。`index.json` 是**生成物**，其余是登记数据 | 改组件后重生成 |
 | `out/` | 运行期产物（帧、mp4、报告），已 gitignore | 不手改 |
 
 ## 2. 包清单
@@ -48,13 +48,13 @@
 | 阈值默认值或新常量 | `packages/engine/schema/src/threshold-defaults.ts` | [development](development.md) §2.5（`UT-SCHEMA-12` 会拦其它位置的数值常量） |
 | 命名空间前缀 | `packages/engine/schema/src/naming.ts` | 各 `package.json` 的 `name`、`CT-SCHEMA-09` |
 | 编译产物长什么样 | `packages/engine/compiler/src/host-template.ts`（结构标记唯一产源） | G6 的判据、`tests/fixtures/gates/g06/` |
-| 主题解析或 token 注入 | `packages/engine/compiler/src/theme-resolve.ts` | `src/components/themes/`、G3/G29 |
+| 主题解析或 token 注入 | `packages/engine/compiler/src/theme-resolve.ts` | `components/themes/`、G3/G29 |
 | 渲染启动参数 | `packages/engine/runtime/src/argv.ts`（唯一构造点） | G11 的三段、`packages/engine/runtime/src/backends.ts` |
 | 帧捕获或帧命名 | `packages/engine/runtime/src/capture.ts` | G14、fingerprint |
 | 音频响度或封装 | `packages/engine/postprocess/src/{loudnorm,mux,measure}.ts` | G21、`threshold-defaults.ts` 的 LUFS/TP |
 | 校验规则 | `packages/engine/validator/src/rules/` | `rules/shared.ts`、G17–G23 的判据 |
 | 交付包内容 | `packages/sdk/api/src/deliver.ts` | G31、`packages/sdk/api/src/evidence.ts` |
-| 新增一个组件 | `src/components/<group>/<id>/` | `npm run registry:index`、G4/G25 的 contract test |
+| 新增一个组件 | `components/<group>/<id>/` | `npm run registry:index`、G4/G25 的 contract test |
 | 模型描述的结构或几何构造 | `packages/engine/scene3d/src/model-doc.ts` | `packages/engine/scene3d/src/digest.ts`（摘要）、`packages/engine/compiler/src/adapters/scene3d.ts`（vendor 落点与 three 别名）、组件里 `kind: model-doc` 的资产 |
 | CLI 参数或退出码 | `packages/sdk/cli/src/index.ts` | [development](development.md) §3.1、[architecture](architecture.md) §4.3 |
 | 文档或入口 | [AGENTS.md](../AGENTS.md) §1 | `npm run docs:check` |
@@ -72,7 +72,7 @@
 | 契约字段集合 | `packages/engine/schema/src/{project,manifest,plan}.ts` | `npm run spec:sync` 与 G30④（同一实现） |
 | 门的段归属与退役 | `packages/engine/gates/src/registry.ts` | 门禁自测与 `GATE_IDS` |
 | 门禁卡输入行 ↔ 别名 | `src/tooling/data/input-alias.json` + [gates](gates.md) §2 | `UT-GATE-07` |
-| 组件清单与索引 | `src/components/*/*/manifest.json` | `npm run registry:index`（`src/components/registry/index.json` 是产物） |
+| 组件清单与索引 | `components/*/*/manifest.json` | `npm run registry:index`（`components/registry/index.json` 是产物） |
 | 文档入口与拥有者 | [AGENTS.md](../AGENTS.md) §1–§2 | `npm run docs:check`（只守覆盖与链接） |
 | 术语含义 | [glossary](glossary.md) | 评审 |
 | 明确不做的事 | [non-goals](non-goals.md) | 评审（`docs:check` 只验链接可达） |
