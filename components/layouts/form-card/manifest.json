@@ -1,0 +1,81 @@
+{
+  "manifestVersion": "1.0.0",
+  "id": "layout.form-card",
+  "version": "1.0.0",
+  "granularity": "layout",
+  "modality": "dom",
+  "inputs": [
+    {
+      "name": "title",
+      "type": "text",
+      "required": false,
+      "maxLength": 16
+    },
+    {
+      "name": "fields",
+      "type": "number",
+      "required": false,
+      "range": [
+        1,
+        5
+      ]
+    }
+  ],
+  "children": null,
+  "themeTokens": {
+    "consumes": [
+      "color.surface",
+      "color.text",
+      "color.muted",
+      "color.accent",
+      "type.family.body"
+    ],
+    "optional": []
+  },
+  "assets": [],
+  "license": {
+    "source": "self",
+    "license": "MIT",
+    "redistributable": true
+  },
+  "timing": {},
+  "randomness": {
+    "usesSeed": false
+  },
+  "acceptance": {
+    "maxStillFrames": 0,
+    "colorDeviation": {
+      "space": "srgb",
+      "metric": "maxChannelDelta",
+      "maxDelta": 6,
+      "sampleRegions": [
+        {
+          "id": "corner",
+          "frames": "all",
+          "rect": {
+            "x": 260,
+            "y": 0,
+            "width": 60,
+            "height": 40
+          },
+          "expect": {
+            "kind": "solid",
+            "token": "color.surface"
+          }
+        }
+      ]
+    }
+  },
+  "capabilities": {
+    "requiresWebGL": false,
+    "requiresThree": false,
+    "requiresPixi": false,
+    "perFrameRender": false
+  },
+  "drawContract": {
+    "perFrameRender": true,
+    "awaitReady": true,
+    "deterministic": true
+  },
+  "failureHints": {}
+}

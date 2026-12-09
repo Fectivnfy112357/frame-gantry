@@ -1,6 +1,6 @@
 {
   "indexVersion": "1.0.0",
-  "generatedAt": "2026-12-09T08:44:33.704Z",
+  "generatedAt": "2026-12-09T09:24:35.315Z",
   "entries": [
     {
       "id": "atom.crt",
@@ -40,6 +40,28 @@
         "raster.threshold",
         "raster.dither.matrix",
         "raster.pixel.scale"
+      ],
+      "assetBytes": 0,
+      "licenseSummary": {
+        "redistributable": true,
+        "kinds": [
+          "MIT"
+        ],
+        "sources": [
+          "self (procedural pixi graphics, no external assets)"
+        ]
+      }
+    },
+    {
+      "id": "atom.grain-scan",
+      "version": "1.0.0",
+      "granularity": "atom",
+      "modality": "pixi",
+      "manifestDigest": "939568694d2cdca23932f4a240263a5f557431908d7e854467b03d79cc68526d",
+      "tokenSummary": [
+        "color.surface",
+        "raster.palette.ink",
+        "raster.palette.paper"
       ],
       "assetBytes": 0,
       "licenseSummary": {
@@ -166,6 +188,102 @@
       }
     },
     {
+      "id": "dataviz.relation-graph",
+      "version": "1.0.0",
+      "granularity": "dataviz",
+      "modality": "dom",
+      "manifestDigest": "0cbecb60c1b57e444f1bbd50e2f09ae46e855f8f851f9e756be0cd0667bd753b",
+      "tokenSummary": [
+        "color.surface",
+        "color.text",
+        "color.muted",
+        "color.accent",
+        "type.family.body"
+      ],
+      "assetBytes": 0,
+      "licenseSummary": {
+        "redistributable": true,
+        "kinds": [
+          "MIT"
+        ],
+        "sources": [
+          "self"
+        ]
+      }
+    },
+    {
+      "id": "effect.brush-stroke",
+      "version": "1.0.0",
+      "granularity": "effect",
+      "modality": "dom",
+      "manifestDigest": "fd6f093208898707c967bba827ea556542dae981ad3ee1208a5c515f710f9b0c",
+      "tokenSummary": [
+        "color.surface",
+        "color.text",
+        "color.muted",
+        "color.accent",
+        "type.family.body"
+      ],
+      "assetBytes": 0,
+      "licenseSummary": {
+        "redistributable": true,
+        "kinds": [
+          "MIT"
+        ],
+        "sources": [
+          "self"
+        ]
+      }
+    },
+    {
+      "id": "effect.cursor-type",
+      "version": "1.0.0",
+      "granularity": "effect",
+      "modality": "dom",
+      "manifestDigest": "090e143d055d81c389ce8022ae1509ac1a5bb9b64f59022f3b47c4b17ac6734b",
+      "tokenSummary": [
+        "color.surface",
+        "color.text",
+        "color.muted",
+        "color.accent",
+        "type.family.body"
+      ],
+      "assetBytes": 0,
+      "licenseSummary": {
+        "redistributable": true,
+        "kinds": [
+          "MIT"
+        ],
+        "sources": [
+          "self"
+        ]
+      }
+    },
+    {
+      "id": "effect.hit-impact",
+      "version": "1.0.0",
+      "granularity": "effect",
+      "modality": "dom",
+      "manifestDigest": "216417cf5655573b5feb91be12b5ad6c61ecab90fcf2978677a7f9c960e50772",
+      "tokenSummary": [
+        "color.surface",
+        "color.text",
+        "color.muted",
+        "color.accent",
+        "type.family.body"
+      ],
+      "assetBytes": 0,
+      "licenseSummary": {
+        "redistributable": true,
+        "kinds": [
+          "MIT"
+        ],
+        "sources": [
+          "self"
+        ]
+      }
+    },
+    {
       "id": "effect.pulse",
       "version": "1.0.0",
       "granularity": "effect",
@@ -173,6 +291,54 @@
       "manifestDigest": "8935123164a309345a477d29e2666378bca68a3df918e252e4856e4972d16df8",
       "tokenSummary": [
         "color.surface"
+      ],
+      "assetBytes": 0,
+      "licenseSummary": {
+        "redistributable": true,
+        "kinds": [
+          "MIT"
+        ],
+        "sources": [
+          "self"
+        ]
+      }
+    },
+    {
+      "id": "hud.minimap",
+      "version": "1.0.0",
+      "granularity": "hud",
+      "modality": "dom",
+      "manifestDigest": "e0dfec02d9248fb158a7f79cf5bc77c77f86164abf51614cb409bca83ac1efe1",
+      "tokenSummary": [
+        "color.surface",
+        "color.text",
+        "color.muted",
+        "color.accent",
+        "type.family.body"
+      ],
+      "assetBytes": 0,
+      "licenseSummary": {
+        "redistributable": true,
+        "kinds": [
+          "MIT"
+        ],
+        "sources": [
+          "self"
+        ]
+      }
+    },
+    {
+      "id": "hud.race-readout",
+      "version": "1.0.0",
+      "granularity": "hud",
+      "modality": "dom",
+      "manifestDigest": "b69c333139c548209850a27501e79d774235c610479c148381ad6844822e606a",
+      "tokenSummary": [
+        "color.surface",
+        "color.text",
+        "color.muted",
+        "color.accent",
+        "type.family.body"
       ],
       "assetBytes": 0,
       "licenseSummary": {
@@ -300,6 +466,102 @@
       }
     },
     {
+      "id": "layout.chat-panel",
+      "version": "1.0.0",
+      "granularity": "layout",
+      "modality": "dom",
+      "manifestDigest": "e9c5ffb105e59260e2740fdc757dd164b332c66222f6f14118eb0fd4bb96362a",
+      "tokenSummary": [
+        "color.surface",
+        "color.text",
+        "color.muted",
+        "color.accent",
+        "type.family.body"
+      ],
+      "assetBytes": 0,
+      "licenseSummary": {
+        "redistributable": true,
+        "kinds": [
+          "MIT"
+        ],
+        "sources": [
+          "self"
+        ]
+      }
+    },
+    {
+      "id": "layout.device-shell",
+      "version": "1.0.0",
+      "granularity": "layout",
+      "modality": "dom",
+      "manifestDigest": "b8a0d86a7c0e160f5329e7eb1cf48c64e767c631cd2b1e328824886aced6f930",
+      "tokenSummary": [
+        "color.surface",
+        "color.text",
+        "color.muted",
+        "color.accent",
+        "type.family.body"
+      ],
+      "assetBytes": 0,
+      "licenseSummary": {
+        "redistributable": true,
+        "kinds": [
+          "MIT"
+        ],
+        "sources": [
+          "self"
+        ]
+      }
+    },
+    {
+      "id": "layout.file-card",
+      "version": "1.0.0",
+      "granularity": "layout",
+      "modality": "dom",
+      "manifestDigest": "4d0aec6f6ff70ba15964f8154f989a7d142b6e444a990cb79a9f076a2e45eddf",
+      "tokenSummary": [
+        "color.surface",
+        "color.text",
+        "color.muted",
+        "color.accent",
+        "type.family.body"
+      ],
+      "assetBytes": 0,
+      "licenseSummary": {
+        "redistributable": true,
+        "kinds": [
+          "MIT"
+        ],
+        "sources": [
+          "self"
+        ]
+      }
+    },
+    {
+      "id": "layout.form-card",
+      "version": "1.0.0",
+      "granularity": "layout",
+      "modality": "dom",
+      "manifestDigest": "505929cd883e384d382d77d4aedfc266bf54daa4638aa6d8166cc3ff04a52fe2",
+      "tokenSummary": [
+        "color.surface",
+        "color.text",
+        "color.muted",
+        "color.accent",
+        "type.family.body"
+      ],
+      "assetBytes": 0,
+      "licenseSummary": {
+        "redistributable": true,
+        "kinds": [
+          "MIT"
+        ],
+        "sources": [
+          "self"
+        ]
+      }
+    },
+    {
       "id": "layout.grid-cards",
       "version": "1.0.0",
       "granularity": "layout",
@@ -329,6 +591,30 @@
         "color.surface",
         "color.text",
         "color.muted",
+        "type.family.body"
+      ],
+      "assetBytes": 0,
+      "licenseSummary": {
+        "redistributable": true,
+        "kinds": [
+          "MIT"
+        ],
+        "sources": [
+          "self"
+        ]
+      }
+    },
+    {
+      "id": "layout.tilted-card",
+      "version": "1.0.0",
+      "granularity": "layout",
+      "modality": "dom",
+      "manifestDigest": "bb7f9093657a8776a575a04db445d0b5c42ba3c3cde050969c18ee12830ea4a2",
+      "tokenSummary": [
+        "color.surface",
+        "color.text",
+        "color.muted",
+        "color.accent",
         "type.family.body"
       ],
       "assetBytes": 0,
@@ -395,6 +681,30 @@
       "tokenSummary": [
         "color.surface",
         "color.text",
+        "type.family.body"
+      ],
+      "assetBytes": 0,
+      "licenseSummary": {
+        "redistributable": true,
+        "kinds": [
+          "MIT"
+        ],
+        "sources": [
+          "self"
+        ]
+      }
+    },
+    {
+      "id": "layout.window",
+      "version": "1.0.0",
+      "granularity": "layout",
+      "modality": "dom",
+      "manifestDigest": "a58fac042fd9c75011e6b07d279bcfbad9e67c7a450e6ec8b47d1b2af52cded2",
+      "tokenSummary": [
+        "color.surface",
+        "color.text",
+        "color.muted",
+        "color.accent",
         "type.family.body"
       ],
       "assetBytes": 0,
@@ -485,6 +795,76 @@
         ],
         "sources": [
           "self"
+        ]
+      }
+    },
+    {
+      "id": "shot.character",
+      "version": "1.0.0",
+      "granularity": "shot",
+      "modality": "three",
+      "manifestDigest": "f7e1bc7cd2a33e41ea914578c0c414e4d7e8df9c56230822cef88388b30728ff",
+      "tokenSummary": [
+        "color.surface",
+        "color.text",
+        "color.accent",
+        "color.muted",
+        "material.roughness",
+        "material.metalness",
+        "light.key.intensity",
+        "light.key.color",
+        "light.fill.intensity",
+        "light.fill.color",
+        "light.ambient.intensity",
+        "light.ambient.color",
+        "light.shadow.softness",
+        "camera.fov",
+        "camera.near",
+        "camera.far"
+      ],
+      "assetBytes": 0,
+      "licenseSummary": {
+        "redistributable": true,
+        "kinds": [
+          "MIT"
+        ],
+        "sources": [
+          "self (procedural geometry, no third-party asset)"
+        ]
+      }
+    },
+    {
+      "id": "shot.character-action",
+      "version": "1.0.0",
+      "granularity": "shot",
+      "modality": "three",
+      "manifestDigest": "2adfeee0e0906e0bdb7fbc763cbae864cc64f97007352fbbf2f5d9d85777ef8d",
+      "tokenSummary": [
+        "color.surface",
+        "color.text",
+        "color.accent",
+        "color.muted",
+        "material.roughness",
+        "material.metalness",
+        "light.key.intensity",
+        "light.key.color",
+        "light.fill.intensity",
+        "light.fill.color",
+        "light.ambient.intensity",
+        "light.ambient.color",
+        "light.shadow.softness",
+        "camera.fov",
+        "camera.near",
+        "camera.far"
+      ],
+      "assetBytes": 0,
+      "licenseSummary": {
+        "redistributable": true,
+        "kinds": [
+          "MIT"
+        ],
+        "sources": [
+          "self (procedural rig, no third-party asset)"
         ]
       }
     },
@@ -642,6 +1022,76 @@
       }
     },
     {
+      "id": "shot.product-stage",
+      "version": "1.0.0",
+      "granularity": "shot",
+      "modality": "three",
+      "manifestDigest": "a67a97f6a6d687bb5ae6d52676db899759a3916084ecd716078c25d1a09d039d",
+      "tokenSummary": [
+        "color.surface",
+        "color.text",
+        "color.accent",
+        "color.muted",
+        "material.roughness",
+        "material.metalness",
+        "light.key.intensity",
+        "light.key.color",
+        "light.fill.intensity",
+        "light.fill.color",
+        "light.ambient.intensity",
+        "light.ambient.color",
+        "light.shadow.softness",
+        "camera.fov",
+        "camera.near",
+        "camera.far"
+      ],
+      "assetBytes": 0,
+      "licenseSummary": {
+        "redistributable": true,
+        "kinds": [
+          "MIT"
+        ],
+        "sources": [
+          "self (procedural geometry, no third-party asset)"
+        ]
+      }
+    },
+    {
+      "id": "shot.prop",
+      "version": "1.0.0",
+      "granularity": "shot",
+      "modality": "three",
+      "manifestDigest": "e78d261d4c7957123d419b5a4ce41cfdeff72fb703274aaf36d00fc832951d2d",
+      "tokenSummary": [
+        "color.surface",
+        "color.text",
+        "color.accent",
+        "color.muted",
+        "material.roughness",
+        "material.metalness",
+        "light.key.intensity",
+        "light.key.color",
+        "light.fill.intensity",
+        "light.fill.color",
+        "light.ambient.intensity",
+        "light.ambient.color",
+        "light.shadow.softness",
+        "camera.fov",
+        "camera.near",
+        "camera.far"
+      ],
+      "assetBytes": 0,
+      "licenseSummary": {
+        "redistributable": true,
+        "kinds": [
+          "MIT"
+        ],
+        "sources": [
+          "self (procedural geometry, no third-party asset)"
+        ]
+      }
+    },
+    {
       "id": "shot.scene-dunes",
       "version": "1.0.0",
       "granularity": "shot",
@@ -704,6 +1154,41 @@
       }
     },
     {
+      "id": "shot.sky-environment",
+      "version": "1.0.0",
+      "granularity": "shot",
+      "modality": "three",
+      "manifestDigest": "094d8fe81e97abd240fd8b95d1f3fffd44ec58240526b58f7bb2d91eadddee32",
+      "tokenSummary": [
+        "color.surface",
+        "color.text",
+        "color.accent",
+        "color.muted",
+        "material.roughness",
+        "material.metalness",
+        "light.key.intensity",
+        "light.key.color",
+        "light.fill.intensity",
+        "light.fill.color",
+        "light.ambient.intensity",
+        "light.ambient.color",
+        "light.shadow.softness",
+        "camera.fov",
+        "camera.near",
+        "camera.far"
+      ],
+      "assetBytes": 0,
+      "licenseSummary": {
+        "redistributable": true,
+        "kinds": [
+          "MIT"
+        ],
+        "sources": [
+          "self (procedural geometry, no third-party asset)"
+        ]
+      }
+    },
+    {
       "id": "shot.sprite-runner",
       "version": "1.0.0",
       "granularity": "shot",
@@ -723,6 +1208,111 @@
         ],
         "sources": [
           "self (procedural sprite sheet, no third-party asset)"
+        ]
+      }
+    },
+    {
+      "id": "shot.terrain-flyover",
+      "version": "1.0.0",
+      "granularity": "shot",
+      "modality": "three",
+      "manifestDigest": "23e273f5dd727f32346c091c9e06c72f7505bd4698846730a1cbf2ff395f7f4a",
+      "tokenSummary": [
+        "color.surface",
+        "color.text",
+        "color.accent",
+        "color.muted",
+        "material.roughness",
+        "material.metalness",
+        "light.key.intensity",
+        "light.key.color",
+        "light.fill.intensity",
+        "light.fill.color",
+        "light.ambient.intensity",
+        "light.ambient.color",
+        "light.shadow.softness",
+        "camera.fov",
+        "camera.near",
+        "camera.far"
+      ],
+      "assetBytes": 0,
+      "licenseSummary": {
+        "redistributable": true,
+        "kinds": [
+          "MIT"
+        ],
+        "sources": [
+          "self (procedural geometry, no third-party asset)"
+        ]
+      }
+    },
+    {
+      "id": "shot.vehicle",
+      "version": "1.0.0",
+      "granularity": "shot",
+      "modality": "three",
+      "manifestDigest": "e54423616aae4e3fd4bb76c92ab4687a4bc726e1f07ecb5a775d07f128811488",
+      "tokenSummary": [
+        "color.surface",
+        "color.text",
+        "color.accent",
+        "color.muted",
+        "material.roughness",
+        "material.metalness",
+        "light.key.intensity",
+        "light.key.color",
+        "light.fill.intensity",
+        "light.fill.color",
+        "light.ambient.intensity",
+        "light.ambient.color",
+        "light.shadow.softness",
+        "camera.fov",
+        "camera.near",
+        "camera.far"
+      ],
+      "assetBytes": 0,
+      "licenseSummary": {
+        "redistributable": true,
+        "kinds": [
+          "MIT"
+        ],
+        "sources": [
+          "self (procedural geometry, no third-party asset)"
+        ]
+      }
+    },
+    {
+      "id": "shot.water-surface",
+      "version": "1.0.0",
+      "granularity": "shot",
+      "modality": "three",
+      "manifestDigest": "25d580728227c7efe3ae4117df9d090d1c2d1278967ade2ca6dd0af4d018621c",
+      "tokenSummary": [
+        "color.surface",
+        "color.text",
+        "color.accent",
+        "color.muted",
+        "material.roughness",
+        "material.metalness",
+        "light.key.intensity",
+        "light.key.color",
+        "light.fill.intensity",
+        "light.fill.color",
+        "light.ambient.intensity",
+        "light.ambient.color",
+        "light.shadow.softness",
+        "camera.fov",
+        "camera.near",
+        "camera.far"
+      ],
+      "assetBytes": 0,
+      "licenseSummary": {
+        "redistributable": true,
+        "kinds": [
+          "MIT"
+        ],
+        "sources": [
+          "self (procedural geometry, no third-party asset)"
         ]
       }
     }

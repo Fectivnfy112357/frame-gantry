@@ -1,0 +1,60 @@
+// shot.sky-environment：天空环境（天幕背板 + 日盘 + 云块）——三维对象那一档里的「天空底板」。
+// 云块漂移与日盘升降都是帧号的纯函数；天幕不吃光，只当背景板。
+const CLOUDS = 7
+
+export default {
+  mount(el, opts) {
+    const three = opts && opts.three
+    const scene = opts && opts.scene
+    const camera = opts && opts.camera
+    const material = opts && opts.material
+    if (!three || !scene || !camera || !material) throw new Error('shot.sky-environment requires the three channel')
+    opts.light('key')
+    opts.light('fill')
+    opts.light('ambient')
+
+    // 天幕：远距离大背板（材质取自主题的弱化色）
+    const sky = new three.Mesh(new three.PlaneGeometry(70, 40), material('color.surface'))
+    sky.position.set(0, 2, -24)
+    scene.add(sky)
+
+    const sun = new three.Mesh(new three.SphereGeometry(1.05, 24, 18), material('color.accent'))
+    sun.position.set(-4.2, 2.2, -20)
+    scene.add(sun)
+
+    const clouds = []
+    for (let i = 0; i < CLOUDS; i++) {
+      const cloud = new three.Mesh(new three.BoxGeometry(3.2, 0.7, 1.2), material('color.text'))
+      cloud.position.set(-14 + i * 4.4, 0.9 + (i % 3) * 0.8, -16 + (i % 2) * 2.4)
+      clouds.push({ mesh: cloud, baseX: cloud.position.x, baseY: cloud.position.y })
+      scene.add(cloud)
+    }
+
+    // 地平线：给画面一个落脚，避免只有天空
+    const horizon = new three.Mesh(new three.PlaneGeometry(70, 16), material('color.muted'))
+    horizon.rotation.x = -Math.PI / 2
+    horizon.position.y = -2.2
+    scene.add(horizon)
+
+    camera.position.set(0, 1.1, 6)
+    camera.lookAt(0, 1.4, -20)
+    el.__sky = { sun, clouds, horizon, camera }
+  },
+
+  drawAt(ctx) {
+    const st = ctx.el && ctx.el.__sky
+    if (!st) return
+    const f = ctx.frameIndex
+    for (let i = 0; i < st.clouds.length; i++) {
+      const c = st.clouds[i]
+      // 漂移 = 初值 + 帧号 × 每帧推进量；到边界回绕成线性，画面不跳
+      const span = 30
+      const x = ((((c.baseX + f * 0.06 + span / 2) % span) + span) % span) - span / 2
+      c.mesh.position.x = x
+      c.mesh.position.y = c.baseY + Math.sin(f * 0.05 + i) * 0.12
+    }
+    st.sun.position.y = 2.2 + Math.sin(f * 0.04) * 0.5
+    st.camera.position.y = 1.1 + Math.sin(f * 0.05) * 0.08
+    st.camera.lookAt(0, 1.4, -20)
+  }
+}

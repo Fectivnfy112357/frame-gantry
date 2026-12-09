@@ -660,6 +660,10 @@ pixi 滤镜只作用于 pixi 自己的画布。DOM 文字不在它的舞台里�
 
 **实施现状（批次一已入库）**：八个通用形态各自落地为一枚组件——`layout.title-card`（标题卡）、`layout.kinetic-type`（逐字解码）、`layout.vertical-copy`（竖排句）、`hud.subtitle-bar`（字幕条）、`hud.terminal-log`（终端日志）、`hud.readout-panel`（读数面板）、`dataviz.line-series`（折线）、`layout.chapter-card`（章节卡）；柱状序列由 Phase C 已有的 `dataviz.bar-series` 承担，不另造第二个。八个组件均通过两套主题 × 两种题材的契约测试（`tests/gates/phaseP5-contract.test.ts`，报告并入 `components/registry/contract-tests.json`），且 G25 入库判据全绿。
 
+**实施现状（批次二至五，2026-12-09）**：批二界面物料 8 枚（`layout.window`、`layout.device-shell`、`layout.chat-panel`、`layout.form-card`、`layout.file-card`、`effect.cursor-type`、`dataviz.relation-graph`、`layout.tilted-card`）；批三只补「颗粒与扫描」1 枚（`atom.grain-scan`）——半调、抖动、像素化、通道错位、CRT 五枚沿用 P4 的既有原子，不另造第二个；批四三维对象与镜头 7 枚（`shot.prop`、`shot.vehicle`、`shot.character`、`shot.product-stage`、`shot.terrain-flyover`、`shot.water-surface`、`shot.sky-environment`），环绕展示由既有 `shot.orbit` 承担；批五动效与游戏画面 5 枚（`shot.character-action`、`effect.brush-stroke`、`effect.hit-impact`、`hud.race-readout`、`hud.minimap`），状态条由既有 `hud.status` 承担。21 枚均通过两套主题 × 两种题材的契约矩阵（`tests/gates/phaseP5b-contract.test.ts`，报告并入 `components/registry/contract-tests.json`，按 componentId 有序、每组 4 次运行）。批四的三维组件用程序化几何（与 `shot.orbit` 同一落法），**没有**把模型描述与资产链路逐组件接线——那需要 6 份 model-doc 资产与逐组件的资产哈希证据，属后续项，不当作本批已完成。
+
+**计数口径**：registry 现为 52 条 = 高级成品组件 37 + 原子 6 + 样片与门禁夹具 9。高级成品组件按「20–40 个通用高级组件」的口径计（不含原子、不含样片与夹具）：版式 12、HUD 6、数据可视化 3、动效 4、段落 1、三维与游戏镜头 11。9 枚不计入规模的是：管线样片 `shot.asset3d`、`shot.modeldoc`、`shot.scene-gorge`、`shot.scene-dunes`、`shot.game-race`（只作验收与回归），门禁夹具与演示件 `shot.blacksilent`、`shot.blacksilentplain`、`shot.open`、`shot.opencut`。模态分布：dom 32 + three 14 + pixi 6 = 52。37 同时落在本文五批合计的目标区间与 requirements 的规模区间内。
+
 ### 9.2 单组件成本结构
 
 成本大头不是绘制代码，而是配套：
@@ -1037,7 +1041,7 @@ pixi 滤镜只作用于 pixi 自己的画布。DOM 文字不在它的舞台里�
 | 效果区判据的归因能力 | 文档没有写它能否证明「该组件画了东西」 | 合成画面无法反推像素归属；同帧兄弟组件会满足「区域非空」 | 写明判据只判「该区域非空」，不承担归因；按实例隔离的画面层列为范围外的架构变更 |
 | 采样帧集合 | 允许空数组且无校验 | 判据没有输入，可能被写成默认通过 | 空采样显式报「无证据」，并加一条夹具 |
 | 流水线步骤 | 硬编码六步、失败即停，没有外部工具自检入口 | 「CI 验证管线可用」与「没有 Blender 也能出片」互斥 | 默认步骤只跑可移植自检；完整管线自检挂在资产再生成入口 |
-| 全部组件的资产清单 | 31 个组件里只有 5 个声明了资产（共 13 项：`shot.asset3d` 3、`shot.game-race` 3、`shot.scene-gorge` 3、`shot.scene-dunes` 2、`shot.modeldoc` 2），其余 26 个是空数组 | 资产链路已在首批样片上真实运行：`shot.scene-gorge`、`shot.scene-dunes`、`shot.game-race` 在 `phaseP3-contract`／`phaseP6-contract` 里 G5/G9 不阻断（本仓实跑）；`shot.asset3d` 的 `E2E-3D-01` 断言 .glb／贴图／HDR 被复制进构建产物、`rel="preload"` 与 `__renderSdkAssets` 映射都出现在 `index.html`。**逐个组件的五段覆盖未统计** | 空清单组件不会触发资产链路，「链路跑过一次」不等于「每个组件都覆盖」；新增带资产的组件仍要单独跑出证据 |
+| 全部组件的资产清单 | 52 个组件里只有 5 个声明了资产（共 13 项：`shot.asset3d` 3、`shot.game-race` 3、`shot.scene-gorge` 3、`shot.scene-dunes` 2、`shot.modeldoc` 2），其余 47 个是空数组 | 资产链路已在首批样片上真实运行：`shot.scene-gorge`、`shot.scene-dunes`、`shot.game-race` 在 `phaseP3-contract`／`phaseP6-contract` 里 G5/G9 不阻断（本仓实跑）；`shot.asset3d` 的 `E2E-3D-01` 断言 .glb／贴图／HDR 被复制进构建产物、`rel="preload"` 与 `__renderSdkAssets` 映射都出现在 `index.html`。**逐个组件的五段覆盖未统计** | 空清单组件不会触发资产链路，「链路跑过一次」不等于「每个组件都覆盖」；新增带资产的组件仍要单独跑出证据 |
 ### 14.1 三处必须按实测写准的地方
 
 | 事实 | 现在文档怎么写 | 实测是什么 | 影响 |
@@ -1071,7 +1075,7 @@ pixi 滤镜只作用于 pixi 自己的画布。DOM 文字不在它的舞台里�
 | 依赖变更的回归脚本 | 依赖变更门禁要求附回归报告，仓库没有跑回归的脚本 | 脚本落地后再引入新依赖，否则第一次加依赖即被自己拦住 |
 | 效果区覆盖全画面这条收窄 | 未验证局部效果被收窄后的替代路径是否够用 | 至少一个局部发光效果能用不判区（带理由）表达 |
 | 许可可选化的索引构造 | 未实测缺许可字段时的索引生成 | 生成索引不抛错，摘要重建后一致 |
-| 资产链路的逐组件覆盖 | 首批 5 个带资产组件（13 项资产）已跑过：P3/P6 契约测试里 G5/G9 不阻断，`E2E-3D-01` 覆盖复制、预加载与映射；其余 26 个组件资产清单为空，五段在每个组件上的覆盖**未统计** | 每个带资产的组件都单独跑出复制/映射/预取/哈希/引用五段证据 |
+| 资产链路的逐组件覆盖 | 首批 5 个带资产组件（13 项资产）已跑过：P3/P6 契约测试里 G5/G9 不阻断，`E2E-3D-01` 覆盖复制、预加载与映射；其余 47 个组件资产清单为空，五段在每个组件上的覆盖**未统计** | 每个带资产的组件都单独跑出复制/映射/预取/哈希/引用五段证据 |
 | 效果区阈值的语义扩展 | 逐像素亮度复用整帧平均亮度那个常量，未验证误判 | 深色但合法的效果区域不被误判为空；全黑区域必失败 |
 | 效果区的归因 | 未验证同帧兄弟组件会不会让判据通过 | 一个完全不渲染的三维组件 + 一个铺满画面的兄弟组件，判据应能区分；做不到就写明这是判据能力的上限 |
 | 按实例隔离的画面层 | 未设计、未实现 | 只在需要「证明某组件画了东西」时立项；本设计不承诺 |
