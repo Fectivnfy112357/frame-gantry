@@ -387,6 +387,20 @@ export function installThreeRuntime(win: ThreeHostWindow): {
           JSON.stringify({ instance: cfg.instancePath, passes: POST_PASS_COUNT, dof: dof ? 1 : 0 })
       )
 
+    // 标准材质档的观测通道：主题登记了可选档才有值（null = 该主题没启用这一档）。
+    // 与 post-pipeline 同一口径：只在建实例时写一行，供真实渲染日志核对，不参与裁决。
+    const physical = cfg.material.clearcoat !== null || cfg.material.transmission !== null || cfg.material.ior !== null
+    win.console.info(
+      '__renderSdk:material-tier ' +
+        JSON.stringify({
+          instance: cfg.instancePath,
+          physical: physical ? 1 : 0,
+          clearcoat: cfg.material.clearcoat,
+          transmission: cfg.material.transmission,
+          ior: cfg.material.ior
+        })
+    )
+
     /** token → uniform 值：十六进制色给 Color，数值给 number，其余原样（与主题值同形）。 */
     function uniformValueFromToken(raw: string): unknown {
       if (/^#[0-9a-fA-F]{3,8}$/.test(raw)) return new THREE.Color(raw)
@@ -450,6 +464,17 @@ export function installThreeRuntime(win: ThreeHostWindow): {
           params.clearcoat !== undefined || params.transmission !== undefined || params.ior !== undefined
             ? THREE.MeshPhysicalMaterial
             : THREE.MeshStandardMaterial
+        // 受控可选档（自发光 / 贴图槽）的观测通道：只记录「真的从受控来源取到值」的那一次调用
+        if (options && (options.emissive !== undefined || options.map !== undefined))
+          win.console.info(
+            '__renderSdk:material-options ' +
+              JSON.stringify({
+                instance: cfg.instancePath,
+                token,
+                emissive: options.emissive ?? null,
+                map: options.map ? 1 : 0
+              })
+          )
         return new Ctor(params)
       },
       shader(spec) {

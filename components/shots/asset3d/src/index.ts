@@ -40,9 +40,18 @@ export default {
     ground.position.y = -1.8
     scene.add(ground)
 
-    const ring = new three.Mesh(new three.TorusGeometry(2.0, 0.05, 12, 96), opts.material('color.accent'))
+    // 自发光：受控可选档，值只接受主题颜色 token（这里用主题登记的 material.emissive）
+    const ring = new three.Mesh(
+      new three.TorusGeometry(2.0, 0.05, 12, 96),
+      opts.material('color.accent', { emissive: 'material.emissive' })
+    )
     ring.rotation.x = Math.PI / 2
     scene.add(ring)
+
+    // 贴图槽：只接受受控加载器（opts.texture）返回的对象，组件不自己拼 URL、不自己设色彩空间
+    const backdrop = new three.Mesh(new three.PlaneGeometry(3.2, 3.2), opts.material('color.text', { map: albedo }))
+    backdrop.position.set(-2.6, 0.4, -1.4)
+    scene.add(backdrop)
 
     el.__asset3d = { root, ring, camera }
   },
