@@ -5,7 +5,6 @@
 //  3) 单元格里不得出现连续分隔符 `||`——它通常意味着该行被空格或空行截断了。
 import { readFileSync, readdirSync, existsSync } from 'node:fs'
 
-const TICK = String.fromCharCode(96)
 const gapFile = new URL('./md-lint-known-gaps.json', import.meta.url)
 const knownList = existsSync(gapFile) ? (JSON.parse(readFileSync(gapFile, 'utf8')).gaps ?? []) : []
 const isKnown = (file, line) => knownList.some((g) => g.file === file && g.line === line)
@@ -50,7 +49,6 @@ for (const file of targets) {
   let inTable = false
   let inFence = false
   let blockStart = 0
-  let blockLines = 0
   let sawSeparator = false
 
   const closeBlock = () => {
@@ -66,7 +64,6 @@ for (const file of targets) {
     }
     inTable = false
     expected = null
-    blockLines = 0
     sawSeparator = false
   }
 
@@ -85,18 +82,15 @@ for (const file of targets) {
     if (!inTable) {
       inTable = true
       blockStart = i
-      blockLines = 0
       expected = cellCount(line)
       sawSeparator = false
       tables++
-      blockLines++
       if (hasEmptyCell(line)) {
         bad++
         console.error(file + ':' + (i + 1) + ' 空单元格分隔符 ||')
       }
       continue
     }
-    blockLines++
     if (hasEmptyCell(line)) {
       bad++
       console.error(file + ':' + (i + 1) + ' 空单元格分隔符 ||')
