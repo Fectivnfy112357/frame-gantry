@@ -19,10 +19,10 @@ test('E2E-01 240 帧样片：G14 帧数/尺寸 pass（复现比对默认关闭�
     process.execPath,
     [
       '--experimental-strip-types',
-      'packages/cli/src/index.ts',
+      'src/sdk/cli/src/index.ts',
       'full',
       '--project',
-      'fixtures/projects/sample-240.json',
+      'tests/fixtures/projects/sample-240.json',
       '--out',
       outDir,
       '--json'

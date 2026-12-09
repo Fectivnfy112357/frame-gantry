@@ -8,8 +8,8 @@ import { PNG } from 'pngjs'
 import * as THREE_CORE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { ADDITION, Brush, Evaluator, INTERSECTION, SUBTRACTION } from 'three-bvh-csg'
-import { resolveTheme } from '@render-sdk/compiler'
-import { createModelDoc } from '../../packages/scene3d/src/index.ts'
+import { resolveTheme } from '@framegantry/compiler'
+import { createModelDoc } from '../../src/engine/scene3d/src/index.ts'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const outDir = 'out/e2e/model-doc'
@@ -37,10 +37,10 @@ test('E2E-MODELDOC-01 模型描述在浏览器内构造并出 48 帧，摘要与
     process.execPath,
     [
       '--experimental-strip-types',
-      'packages/cli/src/index.ts',
+      'src/sdk/cli/src/index.ts',
       'full',
       '--project',
-      'fixtures/projects/model-doc.json',
+      'tests/fixtures/projects/model-doc.json',
       '--out',
       outDir,
       '--json'
@@ -61,7 +61,7 @@ test('E2E-MODELDOC-01 模型描述在浏览器内构造并出 48 帧，摘要与
     assert.ok(statuses(gate).includes('pass'), gate + ': ' + JSON.stringify(statuses(gate)))
   assert.ok(statuses('G4').includes('pass'), 'G4: ' + JSON.stringify(statuses('G4')))
 
-  // 契约报告缺口（G25④）：shot.modeldoc 必须已在 registry/contract-tests.json 里，
+  // 契约报告缺口（G25④）：shot.modeldoc 必须已在 src/components/registry/contract-tests.json 里，
   // 否则 G25/PUB-CONTRACT-MISSING 会让 G31 报 needs-evidence（本块修掉的真实缺口）。
   assert.equal(
     verdicts.filter((v) => v.ruleId === 'G25/PUB-CONTRACT-MISSING').length,
@@ -106,7 +106,7 @@ test('E2E-MODELDOC-01 模型描述在浏览器内构造并出 48 帧，摘要与
   assert.deepEqual(report.degraded, [], '卡丁车与吉祥物都不应降级')
 
   // Node 侧用同一份构造器重算：浏览器 bundle 与 Node 源码两次独立执行得到同一摘要
-  const themeRaw = JSON.parse(readFileSync(join(root, 'themes/dark-grid/theme.json'), 'utf8'))
+  const themeRaw = JSON.parse(readFileSync(join(root, 'src/components/themes/dark-grid/theme.json'), 'utf8'))
   const tokens = resolveTheme(themeRaw, {}).tokens
   const THREE = { ...THREE_CORE, RoundedBoxGeometry }
   const md = createModelDoc({
@@ -118,7 +118,9 @@ test('E2E-MODELDOC-01 模型描述在浏览器内构造并出 48 帧，摘要与
     ['kart', report.kart],
     ['mascot', report.mascot]
   ] as const) {
-    const doc = JSON.parse(readFileSync(join(root, 'components/shots/modeldoc/assets/' + name + '.model.json'), 'utf8'))
+    const doc = JSON.parse(
+      readFileSync(join(root, 'src/components/shots/modeldoc/assets/' + name + '.model.json'), 'utf8')
+    )
     const built = md.build(doc)
     assert.equal(built.digest, expected, name + ': browser and node must agree')
     assert.deepEqual(built.degraded, [], name + ' must not degrade')

@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { g04, recomputeAttribution } from '@render-sdk/gates/pre/g04-comp'
-import { DEFAULT_THRESHOLDS } from '@render-sdk/schema'
-import type { RenderPlan } from '@render-sdk/schema'
+import { g04, recomputeAttribution } from '@framegantry/gates/pre/g04-comp'
+import { DEFAULT_THRESHOLDS } from '@framegantry/schema'
+import type { RenderPlan } from '@framegantry/schema'
 
 const comp = (over: Record<string, unknown>) => ({
   id: 'shot.x',

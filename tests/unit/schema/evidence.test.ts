@@ -1,11 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
-import { classifyEvidenceRef } from '@render-sdk/schema'
+import { classifyEvidenceRef } from '@framegantry/schema'
 
 /** UT-EV-03 的纯函数部分：证据引用必须能分类成「能回放」与「只是引用」两类。 */
 test('UT-EV-03 evidence 引用分类：file / pointer / spec / command 四类', () => {
-  assert.deepEqual(classifyEvidenceRef('registry/index.json'), { kind: 'file', path: 'registry/index.json' })
+  assert.deepEqual(classifyEvidenceRef('src/components/registry/index.json'), {
+    kind: 'file',
+    path: 'src/components/registry/index.json'
+  })
   assert.deepEqual(classifyEvidenceRef('out/plan.json#/gates'), {
     kind: 'pointer',
     path: 'out/plan.json',
@@ -25,11 +28,11 @@ test('UT-EV-03 evidence 引用分类：file / pointer / spec / command 四类', 
 
 test('UT-EV-03b components 目录与 glob 的区分（目录能解析、glob 不声称是文件）', () => {
   assert.deepEqual(classifyEvidenceRef('components'), { kind: 'file', path: 'components' })
-  assert.equal(classifyEvidenceRef('components/**').kind, 'file')
+  assert.equal(classifyEvidenceRef('src/components/**').kind, 'file')
 })
 
-import { buildFingerprint } from '../../../packages/sdk/src/run.ts'
-import { DEFAULT_THRESHOLDS } from '@render-sdk/schema'
+import { buildFingerprint } from '../../../src/sdk/api/src/run.ts'
+import { DEFAULT_THRESHOLDS } from '@framegantry/schema'
 
 /** UT-EV-02：同输入 → 同 fingerprint（L9「只提供被比较的对象」的前提）。 */
 test('UT-EV-02 同一输入两次 buildFingerprint 深等（除 run 元数据外没有时间戳字段）', () => {

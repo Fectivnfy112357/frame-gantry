@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { g19 } from '@render-sdk/gates/post/g19-cut'
-import { g23 } from '@render-sdk/gates/post/g23-attr'
-import { DEFAULT_THRESHOLDS } from '@render-sdk/schema'
+import { g19 } from '@framegantry/gates/post/g19-cut'
+import { g23 } from '@framegantry/gates/post/g23-attr'
+import { DEFAULT_THRESHOLDS } from '@framegantry/schema'
 
 const plan = (over: any = {}) =>
   ({

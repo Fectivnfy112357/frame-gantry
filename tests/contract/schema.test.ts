@@ -1,13 +1,13 @@
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import Ajv from 'ajv'
-import { PACKAGE_SCOPE } from '@render-sdk/schema'
+import { PACKAGE_SCOPE } from '@framegantry/schema'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
-const schemaDir = join(root, 'packages/schema/src/json-schema')
+const schemaDir = join(root, 'src/engine/schema/src/json-schema')
 
 const sampleManifest = {
   manifestVersion: '1.0.0',
@@ -67,14 +67,29 @@ test('CT-SCHEMA-09 包前缀只在 naming.ts 出现一次；package.json name �
       else if (name.name.endsWith('.ts')) files.push(p)
     }
   }
-  walk(join(root, 'packages'))
+  // M1 骨架搬迁：内核包在 src/engine/，SDK 在 src/sdk/。两处都要扫，且必须真扫到包——
+  // 目录扫空会让下面的 deepEqual 空过，把「改名没覆盖到」变成静默变绿。
+  const PKG_ROOTS = ['src/engine', 'src/sdk']
+  for (const pkgRoot of PKG_ROOTS) walk(join(root, pkgRoot))
   const hits = files.filter(
     (f) => !f.endsWith('naming.ts') && readFileSync(f, 'utf8').includes("'" + PACKAGE_SCOPE + "'")
   )
   assert.deepEqual(hits, [], '除 naming.ts 外不得出现包前缀字面量')
 
-  for (const dir of readdirSync(join(root, 'packages'))) {
-    const pkg = JSON.parse(readFileSync(join(root, 'packages', dir, 'package.json'), 'utf8'))
-    assert.equal(pkg.name, PACKAGE_SCOPE + '/' + dir, 'package.json name 必须等于 PACKAGE_SCOPE + / + 目录名')
+  const pkgs: Array<{ dir: string; file: string }> = []
+  for (const pkgRoot of PKG_ROOTS) {
+    for (const d of readdirSync(join(root, pkgRoot), { withFileTypes: true })) {
+      if (!d.isDirectory()) continue
+      const file = join(root, pkgRoot, d.name, 'package.json')
+      if (existsSync(file)) pkgs.push({ dir: d.name, file })
+    }
+  }
+  assert.equal(pkgs.length, 11, '必须真扫到 11 个包（src/engine 9 + src/sdk 2）')
+  // 目录名不总等于包名：src/sdk/api 里的包仍叫 @framegantry/sdk（改名口径是 @render-sdk/* → @framegantry/*）。
+  const PKG_NAME_OF_DIR: Record<string, string> = { api: 'sdk', cli: 'cli' }
+  for (const { dir, file } of pkgs) {
+    const pkg = JSON.parse(readFileSync(file, 'utf8'))
+    const pkgName = PKG_NAME_OF_DIR[dir] ?? dir
+    assert.equal(pkg.name, PACKAGE_SCOPE + '/' + pkgName, 'package.json name 必须等于 PACKAGE_SCOPE + / + 包名')
   }
 })

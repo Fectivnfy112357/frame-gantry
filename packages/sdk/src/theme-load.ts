@@ -1,9 +1,0 @@
-import { existsSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
-import type { Theme } from '@render-sdk/schema'
-
-export function loadTheme(root: string, id: string): Theme | null {
-  const p = join(root, 'themes', id, 'theme.json')
-  if (!existsSync(p)) return null
-  return JSON.parse(readFileSync(p, 'utf8')) as Theme
-}

@@ -3,13 +3,13 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { measureAudio } from '@render-sdk/postprocess'
-import { normalizeAudio } from '@render-sdk/postprocess'
-import { probeMedia } from '@render-sdk/postprocess'
+import { measureAudio } from '@framegantry/postprocess'
+import { normalizeAudio } from '@framegantry/postprocess'
+import { probeMedia } from '@framegantry/postprocess'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 const work = join(root, 'out/pp')
-const tone = join(root, 'fixtures/assets/tone-1k-10s.wav')
+const tone = join(root, 'tests/fixtures/assets/tone-1k-10s.wav')
 
 test('UT-PP-02 解码复测必须标 decoded-final，且读的是最终文件而非 loudnorm 估计值', async () => {
   mkdirSync(work, { recursive: true })
@@ -23,7 +23,7 @@ test('UT-PP-03 两遍 loudnorm + alimiter：处理后 LUFS 明显靠近目标', 
   mkdirSync(work, { recursive: true })
   const quiet = join(work, 'quiet.wav')
   // 先做一个明显低于目标的素材（-30dB 增益）
-  const { runTool } = await import('@render-sdk/postprocess')
+  const { runTool } = await import('@framegantry/postprocess')
   const made = await runTool('ffmpeg', ['-hide_banner', '-nostats', '-y', '-i', tone, '-af', 'volume=0.05', quiet])
   assert.equal(made.code, 0, made.stderr)
   const before = await measureAudio(quiet)

@@ -16,8 +16,8 @@ import {
   compareFingerprints,
   NON_PASS_STATUSES,
   WARN_RULE_WHITELIST
-} from '@render-sdk/schema'
-import type { RenderFingerprint } from '@render-sdk/schema'
+} from '@framegantry/schema'
+import type { RenderFingerprint } from '@framegantry/schema'
 
 const validProject = {
   id: 'demo-open',

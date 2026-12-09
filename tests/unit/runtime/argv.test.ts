@@ -6,8 +6,8 @@ import {
   resolveBrowserPath,
   classifyCaptureMode,
   registerBackend
-} from '@render-sdk/runtime'
-import { RefuseError } from '@render-sdk/schema/internal/errors'
+} from '@framegantry/runtime'
+import { RefuseError } from '@framegantry/schema/internal/errors'
 
 const base = {
   compositionFile: '/tmp/x/index.html',

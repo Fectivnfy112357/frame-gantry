@@ -7,7 +7,7 @@ import { join } from 'node:path'
 // 有界渲染池（4 槽位）：只断言裁决与退出码（含 declare 入口），不依赖渲染时序。
 import { pooledSpawnSync } from '../helpers/render-lock.ts'
 const root = fileURLToPath(new URL('../../', import.meta.url))
-const cli = join(root, 'packages/cli/src/index.ts')
+const cli = join(root, 'src/sdk/cli/src/index.ts')
 
 function cliRun(args: string[]) {
   const res = pooledSpawnSync(process.execPath, ['--experimental-strip-types', cli, ...args], {
@@ -27,12 +27,12 @@ function statusOf(json: { verdicts: Array<{ gateId: string; status: string }> } 
   return (json?.verdicts ?? []).filter((v) => v.gateId === gate).map((v) => v.status)
 }
 
-/** fixtures/gates 下的必失败/必通过两侧（数据驱动，新增门禁要同步补格）。 */
+/** tests/fixtures/gates 下的必失败/必通过两侧（数据驱动，新增门禁要同步补格）。 */
 test('GT-G01-01 奇宽 → G1 block（门禁层）', () => {
   const r = cliRun([
     'declare',
     '--project',
-    'fixtures/gates/g01/must-fail/odd-width.json',
+    'tests/fixtures/gates/g01/must-fail/odd-width.json',
     '--out',
     'out/gates/g01-fail',
     '--json'
@@ -47,7 +47,7 @@ test('UT-CLI-01 未知字段是用法错误（exit 20），不是门禁裁决', 
   const r = cliRun([
     'declare',
     '--project',
-    'fixtures/gates/g01/must-fail/unknown-field.json',
+    'tests/fixtures/gates/g01/must-fail/unknown-field.json',
     '--out',
     'out/gates/g01-usage',
     '--json'
@@ -60,7 +60,7 @@ test('GR-G01-01 合法工程 → G1 pass；declare 入口退出码 12（0 只用
   const r = cliRun([
     'declare',
     '--project',
-    'fixtures/gates/g01/must-pass/ok.json',
+    'tests/fixtures/gates/g01/must-pass/ok.json',
     '--out',
     'out/gates/g01-pass',
     '--json'
@@ -71,15 +71,15 @@ test('GR-G01-01 合法工程 → G1 pass；declare 入口退出码 12（0 只用
 })
 
 test('GR-G06-01 六条标记齐全的宿主页 → rescan 通过；GT-G06-01/03 反例被识别', async () => {
-  const { rescanHostHtml } = await import('@render-sdk/gates/pre/g06-host')
+  const { rescanHostHtml } = await import('@framegantry/gates/pre/g06-host')
   const okDir = join(root, 'out/gates/g06-pass')
   const failDir = join(root, 'out/gates/g06-fail')
   // mkdir 不启动渲染，不必占渲染槽位
   mkdirSync(okDir, { recursive: true })
   mkdirSync(failDir, { recursive: true })
   const fs = await import('node:fs')
-  fs.copyFileSync(join(root, 'fixtures/gates/g06/must-pass/ok.html'), join(okDir, 'index.html'))
-  fs.copyFileSync(join(root, 'fixtures/gates/g06/must-fail/no-root.html'), join(failDir, 'index.html'))
+  fs.copyFileSync(join(root, 'tests/fixtures/gates/g06/must-pass/ok.html'), join(okDir, 'index.html'))
+  fs.copyFileSync(join(root, 'tests/fixtures/gates/g06/must-fail/no-root.html'), join(failDir, 'index.html'))
   const ok = rescanHostHtml(okDir)
   assert.equal(ok.rootCount, 1)
   assert.equal(ok.timelineRegistryShape, 'object')
@@ -89,13 +89,13 @@ test('GR-G06-01 六条标记齐全的宿主页 → rescan 通过；GT-G06-01/03 
 
   const arrDir = join(root, 'out/gates/g06-array')
   mkdirSync(arrDir, { recursive: true })
-  fs.copyFileSync(join(root, 'fixtures/gates/g06/must-fail/timeline-array.html'), join(arrDir, 'index.html'))
+  fs.copyFileSync(join(root, 'tests/fixtures/gates/g06/must-fail/timeline-array.html'), join(arrDir, 'index.html'))
   assert.equal(rescanHostHtml(arrDir).timelineRegistryShape, 'array')
 })
 
 test('GT/GR-G18 fixture 数据被门禁真实消费（identical → block，distinct → pass）', async () => {
-  const { g18 } = await import('@render-sdk/gates/post/g18-black')
-  const { DEFAULT_THRESHOLDS } = await import('@render-sdk/schema')
+  const { g18 } = await import('@framegantry/gates/post/g18-black')
+  const { DEFAULT_THRESHOLDS } = await import('@framegantry/schema')
   const mkCtx = (n: number, identical: boolean, declared?: number) => ({
     plan: {
       planVersion: '0.2.0',
@@ -168,7 +168,7 @@ test('GT/GR-G18 fixture 数据被门禁真实消费（identical → block，dist
       diffPrev: 0
     }))
   })
-  const identical = readFileSync(join(root, 'fixtures/gates/g18/must-fail/still.json'), 'utf8')
+  const identical = readFileSync(join(root, 'tests/fixtures/gates/g18/must-fail/still.json'), 'utf8')
   assert.match(identical, /identical/)
   const blocked = g18.run(mkCtx(12, true) as never) as Array<{ ruleId: string; status: string }>
   assert.ok(blocked.some((v) => v.ruleId === 'G18/DFR-EXCEEDED' && v.status === 'block'))
@@ -184,10 +184,10 @@ test('GT/GR-G18 fixture 数据被门禁真实消费（identical → block，dist
 })
 
 test('GT-G22-01 / GR-G22-01 fixture 数据：字节不等阻断、全等通过', async () => {
-  const { g22 } = await import('@render-sdk/gates/post/g22-repro')
-  const { DEFAULT_THRESHOLDS } = await import('@render-sdk/schema')
-  const fail = JSON.parse(readFileSync(join(root, 'fixtures/gates/g22/must-fail/hash-diff.json'), 'utf8'))
-  const pass = JSON.parse(readFileSync(join(root, 'fixtures/gates/g22/must-pass/hash-same.json'), 'utf8'))
+  const { g22 } = await import('@framegantry/gates/post/g22-repro')
+  const { DEFAULT_THRESHOLDS } = await import('@framegantry/schema')
+  const fail = JSON.parse(readFileSync(join(root, 'tests/fixtures/gates/g22/must-fail/hash-diff.json'), 'utf8'))
+  const pass = JSON.parse(readFileSync(join(root, 'tests/fixtures/gates/g22/must-pass/hash-same.json'), 'utf8'))
   const ctxFor = (hashes: string[]) => ({
     plan: {
       planVersion: '0.2.0',
@@ -290,9 +290,9 @@ test('GT-G22-01 / GR-G22-01 fixture 数据：字节不等阻断、全等通过',
 })
 
 test('UT-GATE-06 S 类 pass 有同 ruleId 前缀的 B 类复核时不被降级', async () => {
-  const { runGates } = await import('@render-sdk/gates')
-  const { registerGate } = await import('@render-sdk/gates/registry')
-  const { DEFAULT_THRESHOLDS } = await import('@render-sdk/schema')
+  const { runGates } = await import('@framegantry/gates')
+  const { registerGate } = await import('@framegantry/gates/registry')
+  const { DEFAULT_THRESHOLDS } = await import('@framegantry/schema')
   registerGate({
     id: 'G5',
     stage: 'A',

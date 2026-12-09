@@ -27,7 +27,7 @@ const runs: Run[] = []
  * s1 = 项目原样（48 帧）；s2 = 换种子、6 帧，证明时长与种子变化下仍不阻断。
  */
 function projectFor(theme: string, subject: string): { file: string; frames: number } {
-  const base = JSON.parse(readFileSync(join(root, 'fixtures/projects', PROJECT + '.json'), 'utf8')) as {
+  const base = JSON.parse(readFileSync(join(root, 'tests/fixtures/projects', PROJECT + '.json'), 'utf8')) as {
     id: string
     seed: number
     durationFrames: number
@@ -55,7 +55,7 @@ for (const theme of THEMES) {
       const { file, frames } = projectFor(theme, subject)
       const res = pooledSpawnSync(
         process.execPath,
-        ['--experimental-strip-types', 'packages/cli/src/index.ts', 'full', '--project', file, '--out', dir, '--json'],
+        ['--experimental-strip-types', 'src/sdk/cli/src/index.ts', 'full', '--project', file, '--out', dir, '--json'],
         { cwd: root, encoding: 'utf8', timeout: 600000, env: { ...process.env, NODE_ENV: 'test' } }
       )
       const line = (res.stdout || '')
@@ -118,9 +118,9 @@ for (const theme of THEMES) {
   }
 }
 
-test('CT-MANIFEST-05b 把 shot.modeldoc 并入 registry/contract-tests.json（保留既有条目）', () => {
+test('CT-MANIFEST-05b 把 shot.modeldoc 并入 src/components/registry/contract-tests.json（保留既有条目）', () => {
   assert.equal(runs.length, 4, 'expect 1 component x 2 themes x 2 subjects')
-  const path = join(root, 'registry/contract-tests.json')
+  const path = join(root, 'src/components/registry/contract-tests.json')
   const existing = existsSync(path)
     ? (JSON.parse(readFileSync(path, 'utf8')) as Array<{ componentId: string; version: string; runs: unknown[] }>)
     : []

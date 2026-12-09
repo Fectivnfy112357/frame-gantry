@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { parseBrowserLaunch } from '@render-sdk/runtime'
+import { parseBrowserLaunch } from '@framegantry/runtime'
 
 const REAL_LINE =
   '[BrowserManager] Browser launched (HeadlessChrome/158.0.8127.88, screenshot, gl=--use-gl=angle --use-angle=swiftshader, protocol=cdp)'

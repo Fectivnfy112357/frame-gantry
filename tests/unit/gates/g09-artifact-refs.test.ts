@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { g09 } from '@render-sdk/gates/pre/g09-refs'
-import { DEFAULT_THRESHOLDS } from '@render-sdk/schema'
+import { g09 } from '@framegantry/gates/pre/g09-refs'
+import { DEFAULT_THRESHOLDS } from '@framegantry/schema'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 const baseOut = join(root, 'out/gates/g09-unit')

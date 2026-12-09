@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { runGates } from '@render-sdk/gates'
-import { registerAllGates } from '@render-sdk/gates/all'
-import type { GateContext } from '@render-sdk/gates'
+import { runGates } from '@framegantry/gates'
+import { registerAllGates } from '@framegantry/gates/all'
+import type { GateContext } from '@framegantry/gates'
 
 /**
  * DET-007：three 组件的每帧显式 render 是 0 差异的根因（架构 5.8）。

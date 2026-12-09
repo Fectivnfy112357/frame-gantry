@@ -5,7 +5,7 @@ import { readFileSync, readdirSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
-const faultsDir = join(root, 'fixtures/faults')
+const faultsDir = join(root, 'tests/fixtures/faults')
 
 function assertedKeys(c: Record<string, unknown>): Set<string> {
   const keys = new Set<string>()

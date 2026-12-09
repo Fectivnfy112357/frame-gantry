@@ -7,10 +7,10 @@ import {
   canonicalJson,
   manifestDigest,
   checkIndexSync
-} from '../../../packages/registry/src/index-build.ts'
+} from '../../../src/engine/registry/src/index-build.ts'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
-const open = JSON.parse(readFileSync(root + 'components/shots/open/manifest.json', 'utf8'))
+const open = JSON.parse(readFileSync(root + 'src/components/shots/open/manifest.json', 'utf8'))
 
 test('canonicalJson 与键序无关 → digest 稳定', () => {
   const a = { b: 1, a: { d: 2, c: [1, 2] } }
@@ -78,7 +78,7 @@ test('tokenSummary 漂移也要报（不能只看 digest）', () => {
 })
 
 test('listComponents 跳过 .fixture 标记的目录（库尺度审计不含故障夹具）', async () => {
-  const { listComponents } = await import('../../../packages/registry/src/loader.ts')
+  const { listComponents } = await import('../../../src/engine/registry/src/loader.ts')
   const ids = listComponents(root).map((c) => c.id)
   assert.ok(!ids.includes('rogue'), 'rogue 是 G3b 的故障夹具，必须排除')
 })

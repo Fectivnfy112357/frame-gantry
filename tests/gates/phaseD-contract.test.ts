@@ -27,7 +27,7 @@ interface Run {
 const runs: Run[] = []
 
 function projectFor(s: (typeof SUBJECTS)[number], theme: string, subject: string) {
-  const base = JSON.parse(readFileSync(join(root, 'fixtures/projects', s.project + '.json'), 'utf8'))
+  const base = JSON.parse(readFileSync(join(root, 'tests/fixtures/projects', s.project + '.json'), 'utf8'))
   base.theme = { base: theme }
   if (subject === 's2') {
     base.id = base.id + '-s2'
@@ -54,7 +54,7 @@ for (const theme of THEMES) {
           process.execPath,
           [
             '--experimental-strip-types',
-            'packages/cli/src/index.ts',
+            'src/sdk/cli/src/index.ts',
             'full',
             '--project',
             projectFile,
@@ -127,9 +127,9 @@ for (const theme of THEMES) {
   }
 }
 
-test('CT-MANIFEST-04 把 Phase D 组件并入 registry/contract-tests.json（与 Phase C 的报告合并，不覆盖）', () => {
+test('CT-MANIFEST-04 把 Phase D 组件并入 src/components/registry/contract-tests.json（与 Phase C 的报告合并，不覆盖）', () => {
   assert.equal(runs.length, 12, 'expect 3 components x 2 themes x 2 subjects')
-  const path = join(root, 'registry/contract-tests.json')
+  const path = join(root, 'src/components/registry/contract-tests.json')
   const existing = existsSync(path) ? (JSON.parse(readFileSync(path, 'utf8')) as Array<{ componentId: string }>) : []
   const byComponent = new Map<string, Run[]>()
   for (const r of runs) {

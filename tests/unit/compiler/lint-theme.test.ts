@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { lintSource, lintThemeSources, isRegisteredFinding } from '../../../packages/compiler/src/lint-theme.ts'
+import { lintSource, lintThemeSources, isRegisteredFinding } from '../../../src/engine/compiler/src/lint-theme.ts'
 
 const theme = {
   'color.surface': '#0f172a',
@@ -10,7 +10,7 @@ const theme = {
 }
 
 const src = (source: string, consumes: string[] = ['color.surface', 'color.text']) => ({
-  file: 'components/shots/x/src/index.ts',
+  file: 'src/components/shots/x/src/index.ts',
   source,
   consumes,
   optional: [] as string[],

@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { runGates } from '@render-sdk/gates'
-import { registerAllGates } from '@render-sdk/gates/all'
-import type { GateContext } from '@render-sdk/gates'
+import { runGates } from '@framegantry/gates'
+import { registerAllGates } from '@framegantry/gates/all'
+import type { GateContext } from '@framegantry/gates'
 
 /**
  * G28 的触发条件是「修改锁定版本」这件事，不是每次渲染（架构 7.7）。

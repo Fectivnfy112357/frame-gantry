@@ -4,8 +4,8 @@ import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { readFileSync, existsSync, statSync } from 'node:fs'
 import { join, extname } from 'node:path'
-import { compile } from '@render-sdk/sdk'
-import { findCaptureBrowser, SWIFTSHADER_FLAGS, DISABLE_GPU_COMPOSITING } from '@render-sdk/runtime'
+import { compile } from '@framegantry/sdk'
+import { findCaptureBrowser, SWIFTSHADER_FLAGS, DISABLE_GPU_COMPOSITING } from '@framegantry/runtime'
 import puppeteer from 'puppeteer-core'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
@@ -25,7 +25,7 @@ const MIME: Record<string, string> = {
  */
 test('CT-CLOSURE-01 only-a：闭包只有 1 项，B 组件模块与资产请求均为 0', async () => {
   const outDir = join(root, 'out/gates/only-a')
-  const input = JSON.parse(readFileSync(join(root, 'fixtures/projects/contract-a.json'), 'utf8'))
+  const input = JSON.parse(readFileSync(join(root, 'tests/fixtures/projects/contract-a.json'), 'utf8'))
   const c = await compile(input, { root, outDir, envDrift: false, entry: 'declare', gates: ['G1', 'G2', 'G3'] })
 
   assert.equal(c.artifact.componentClosure.length, 1, 'closure must contain only the referenced component')

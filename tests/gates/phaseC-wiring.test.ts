@@ -11,7 +11,7 @@ const root = fileURLToPath(new URL('../../', import.meta.url))
 function cli(args: string[]) {
   const outAt = args.indexOf('--out')
   if (outAt >= 0 && args[outAt + 1]) rmSync(join(root, args[outAt + 1] as string), { recursive: true, force: true })
-  const res = pooledSpawnSync(process.execPath, ['--experimental-strip-types', 'packages/cli/src/index.ts', ...args], {
+  const res = pooledSpawnSync(process.execPath, ['--experimental-strip-types', 'src/sdk/cli/src/index.ts', ...args], {
     cwd: root,
     encoding: 'utf8',
     timeout: 300000,
@@ -32,18 +32,18 @@ test('G24-RETIRED 真实 full 接受 --access-log/--strict-isolation，但不再
   const withLog = cli([
     'full',
     '--project',
-    'fixtures/projects/valid-open.json',
+    'tests/fixtures/projects/valid-open.json',
     '--out',
     'out/gates/wiring/flags',
     '--access-log',
-    'fixtures/gates/g24/live/undeclared.log',
+    'tests/fixtures/gates/g24/live/undeclared.log',
     '--strict-isolation',
     '--json'
   ])
   const withoutLog = cli([
     'full',
     '--project',
-    'fixtures/projects/valid-open.json',
+    'tests/fixtures/projects/valid-open.json',
     '--out',
     'out/gates/wiring/nolog',
     '--json'
@@ -61,7 +61,7 @@ test('G24-RETIRED 真实 full 接受 --access-log/--strict-isolation，但不再
 
 test('GT-G29-RAW-MAP 真实 full：raw-calls.json 的 file 是真源码路径、line > 0', () => {
   const out = 'out/gates/wiring/rawcall'
-  const p = cli(['full', '--project', 'fixtures/projects/fx-rawcall.json', '--out', out, '--json'])
+  const p = cli(['full', '--project', 'tests/fixtures/projects/fx-rawcall.json', '--out', out, '--json'])
   assert.ok(has(p, 'G29/PUB-THEME-RAW-CALLS', 'block'), JSON.stringify(p.verdicts.filter((v) => v.gateId === 'G29')))
   const calls = JSON.parse(readFileSync(join(root, out, 'raw-calls.json'), 'utf8')) as Array<{
     file: string
@@ -69,7 +69,7 @@ test('GT-G29-RAW-MAP 真实 full：raw-calls.json 的 file 是真源码路径、
     count: number
   }>
   assert.equal(calls.length, 1, JSON.stringify(calls))
-  assert.ok(calls[0]!.file.endsWith('components/effects/rawprobe/src/index.ts'), calls[0]!.file)
+  assert.ok(calls[0]!.file.endsWith('src/components/effects/rawprobe/src/index.ts'), calls[0]!.file)
   assert.ok(calls[0]!.line > 0, 'line 必须是映射出来的源码行号')
   assert.ok(calls[0]!.count >= 1)
 })
@@ -103,7 +103,7 @@ test('GR-G29-RAW-MAP 用真实映射出的 file:line 登记 waiver → 不阻断
   const p = cli([
     'full',
     '--project',
-    'fixtures/projects/fx-rawcall.json',
+    'tests/fixtures/projects/fx-rawcall.json',
     '--out',
     'out/gates/wiring/rawcall-waived',
     '--waivers',
@@ -126,7 +126,7 @@ test('GT-G25-CONTRACT-WIRE 传 --contract-tests 后不再报 AUDIT-INPUT-MISSING
   const p = cli([
     'full',
     '--project',
-    'fixtures/projects/contract-a.json',
+    'tests/fixtures/projects/contract-a.json',
     '--out',
     'out/gates/wiring/contract',
     '--contract-tests',
@@ -168,7 +168,7 @@ test('GT-G25-BARREL-CLI 真实 full 链路：barrel 组件被 PUB-BARREL-IMPORT 
       2
     )
   )
-  // 组件是仓库内夹具（components/shots/barrel，带 .fixture），测试只写工程文件，不改仓库
+  // 组件是仓库内夹具（src/components/shots/barrel，带 .fixture），测试只写工程文件，不改仓库
   const p = cli(['full', '--project', projectPath, '--out', 'out/gates/wiring/barrel', '--json'])
   const g25 = p.verdicts.filter((v) => v.gateId === 'G25')
   assert.ok(

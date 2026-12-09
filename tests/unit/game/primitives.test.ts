@@ -8,7 +8,7 @@ import {
   aabbOverlaps,
   sweepAabb,
   replayInput
-} from '@render-sdk/game'
+} from '@framegantry/game'
 
 /**
  * 游戏类原语的判据只有一条：同帧号同输入 → 同画面。

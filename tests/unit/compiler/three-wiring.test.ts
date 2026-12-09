@@ -3,14 +3,14 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, existsSync, statSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { compile } from '@render-sdk/sdk'
+import { compile } from '@framegantry/sdk'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 
 async function compileFixture(name: string, out: string) {
   const dir = join(root, 'out/unit', out)
   rmSync(dir, { recursive: true, force: true })
-  const input = JSON.parse(readFileSync(join(root, 'fixtures/projects', name + '.json'), 'utf8'))
+  const input = JSON.parse(readFileSync(join(root, 'tests/fixtures/projects', name + '.json'), 'utf8'))
   const c = await compile(input, { root, outDir: dir, envDrift: false, entry: 'declare', gates: ['G1', 'G2', 'G3'] })
   return { c, html: readFileSync(c.artifact.entry, 'utf8'), dir }
 }

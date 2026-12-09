@@ -13,8 +13,8 @@ import {
   readyAggregateForTest,
   renderHostHtml,
   requiredAssetUrls
-} from '@render-sdk/compiler'
-import type { RenderPlan } from '@render-sdk/schema'
+} from '@framegantry/compiler'
+import type { RenderPlan } from '@framegantry/schema'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex')

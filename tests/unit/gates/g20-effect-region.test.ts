@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
-import { g20 } from '@render-sdk/gates/post/g20-color'
-import { DEFAULT_THRESHOLDS } from '@render-sdk/schema'
+import { g20 } from '@framegantry/gates/post/g20-color'
+import { DEFAULT_THRESHOLDS } from '@framegantry/schema'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 
@@ -173,11 +173,11 @@ test('GT-G20-EFFECT-09 全部区域 notJudged → 阻断（至少一个可判区
   )
 })
 
-/** 夹具两侧：fixtures/gates/g20/must-fail 必须被拦，must-pass 必须放行（数据不是装饰）。 */
+/** 夹具两侧：tests/fixtures/gates/g20/must-fail 必须被拦，must-pass 必须放行（数据不是装饰）。 */
 test('GR/GT-G20-FIXTURES 效果区两侧夹具按 §10.2 判', async () => {
   const { readFileSync, readdirSync } = await import('node:fs')
   const { join } = await import('node:path')
-  const fx = (p: string) => JSON.parse(readFileSync(join(root, 'fixtures/gates/g20', p), 'utf8'))
+  const fx = (p: string) => JSON.parse(readFileSync(join(root, 'tests/fixtures/gates/g20', p), 'utf8'))
   const runOne = (spec: {
     region: unknown
     regionStat: Record<string, unknown>
@@ -192,7 +192,7 @@ test('GR/GT-G20-FIXTURES 效果区两侧夹具按 §10.2 判', async () => {
 
   // 只取本设计新增的效果区夹具（同目录里还有 G20 早期的 region+token 形态，由 tests/gates 驱动）
   const effectFixtures = (sub: string) =>
-    readdirSync(join(root, 'fixtures/gates/g20', sub)).filter((n) => n.includes('effect'))
+    readdirSync(join(root, 'tests/fixtures/gates/g20', sub)).filter((n) => n.includes('effect'))
   for (const name of effectFixtures('must-fail')) {
     const vs = runOne(fx('must-fail/' + name))
     assert.ok(

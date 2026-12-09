@@ -5,7 +5,7 @@ import {
   isExternalRequest,
   mergeRequestSources,
   normalizeRequestPath
-} from '../../../packages/runtime/src/requests.ts'
+} from '../../../src/engine/runtime/src/requests.ts'
 
 test('nginx combined 行解析并聚合计数', () => {
   const log = [

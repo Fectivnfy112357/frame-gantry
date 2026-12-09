@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { formatGateError, formatValue, assertRemediation, ruleId, RULE_CATEGORIES } from '@render-sdk/gates/messages'
-import { WARN_RULE_WHITELIST } from '@render-sdk/schema'
-import type { GateVerdict } from '@render-sdk/schema'
+import { formatGateError, formatValue, assertRemediation, ruleId, RULE_CATEGORIES } from '@framegantry/gates/messages'
+import { WARN_RULE_WHITELIST } from '@framegantry/schema'
+import type { GateVerdict } from '@framegantry/schema'
 
 const v = (over: Partial<GateVerdict> = {}): GateVerdict => ({
   gateId: 'G6',

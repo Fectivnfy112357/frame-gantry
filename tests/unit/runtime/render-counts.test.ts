@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { parseRenderCounts } from '@render-sdk/runtime'
+import { parseRenderCounts } from '@framegantry/runtime'
 
 /**
  * UT-RT-03（Phase D 的首个红测）：DET-007 的调用计数通道。

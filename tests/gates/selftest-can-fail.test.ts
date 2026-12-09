@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process'
 const root = fileURLToPath(new URL('../../', import.meta.url))
 
 function selftest(args: string[]) {
-  return spawnSync(process.execPath, ['tools/gate-selftest.mjs', ...args], {
+  return spawnSync(process.execPath, ['src/tooling/scripts/gate-selftest.mjs', ...args], {
     cwd: root,
     encoding: 'utf8',
     timeout: 300000

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 
 // 门禁卡与输入表的拥有者文档：doc/gates.md（§5 逐门规格、§2 输入表）
 const dev = readFileSync(new URL('../../../doc/gates.md', import.meta.url), 'utf8')
-const alias = JSON.parse(readFileSync(new URL('../../../tools/input-alias.json', import.meta.url), 'utf8'))
+const alias = JSON.parse(readFileSync(new URL('../../../src/tooling/data/input-alias.json', import.meta.url), 'utf8'))
 
 function cardInputs() {
   const lines = dev.split('\n')

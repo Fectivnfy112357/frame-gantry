@@ -2,11 +2,11 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { g30 } from '../../../packages/gates/src/publish/g30-version.ts'
-import { DEFAULT_THRESHOLDS, PLAN_VERSION, SDK_VERSION } from '../../../packages/schema/src/index.ts'
+import { g30 } from '../../../src/engine/gates/src/publish/g30-version.ts'
+import { DEFAULT_THRESHOLDS, PLAN_VERSION, SDK_VERSION } from '../../../src/engine/schema/src/index.ts'
 
 const root = process.cwd()
-const fx = (p: string) => JSON.parse(readFileSync(join(root, 'fixtures/gates/g30', p), 'utf8'))
+const fx = (p: string) => JSON.parse(readFileSync(join(root, 'tests/fixtures/gates/g30', p), 'utf8'))
 
 const plan = (over: Record<string, unknown> = {}) => ({
   planVersion: PLAN_VERSION,
@@ -61,7 +61,7 @@ test('GR-G30-01 当前实现：快照、版本号、文档字段集合三处一�
 })
 
 test('GT-G30-01 删字段不升主版本 → VERSION-BREAK block', () => {
-  const vs = run({ root: join(root, 'fixtures/gates/g30/must-fail/contract-break') })
+  const vs = run({ root: join(root, 'tests/fixtures/gates/g30/must-fail/contract-break') })
   assert.ok(has(vs, 'G30/PUB-VERSION-BREAK', 'block'), JSON.stringify(vs))
   const v = vs.find((x) => x.ruleId === 'G30/PUB-VERSION-BREAK')
   assert.match(String(v?.current), /colorMatrixLegacy/)
@@ -69,7 +69,7 @@ test('GT-G30-01 删字段不升主版本 → VERSION-BREAK block', () => {
 })
 
 test('GT-G30-02 快照版本走到当前版本却没有迁移说明 → MIGRATION-MISSING block', () => {
-  const vs = run({ root: join(root, 'fixtures/gates/g30/must-fail/migration-gap') })
+  const vs = run({ root: join(root, 'tests/fixtures/gates/g30/must-fail/migration-gap') })
   assert.ok(has(vs, 'G30/PUB-MIGRATION-MISSING', 'block'), JSON.stringify(vs))
   assert.match(String(vs.find((x) => x.ruleId === 'G30/PUB-MIGRATION-MISSING')?.current), /0\.1\.5/)
 })
@@ -87,17 +87,17 @@ test('GT-G30-03 plan.sdkVersion 主版本与当前不符 → SDK-MAJOR block', (
 })
 
 test('GT-G30-03b 根 package.json 的 version 与 SDK_VERSION 漂移 → VERSION-DRIFT block', () => {
-  const vs = run({ root: join(root, 'fixtures/gates/g30/must-fail/version-drift') })
+  const vs = run({ root: join(root, 'tests/fixtures/gates/g30/must-fail/version-drift') })
   assert.ok(has(vs, 'G30/PUB-VERSION-DRIFT', 'block'), JSON.stringify(vs))
 })
 
 test('GT-G30-04 缺契约快照 → needs-evidence（不得当成通过）', () => {
-  const vs = run({ root: join(root, 'fixtures/gates/g30/must-pass') })
+  const vs = run({ root: join(root, 'tests/fixtures/gates/g30/must-pass') })
   assert.ok(has(vs, 'G30/PUB-CONTRACT-SNAPSHOT-MISSING', 'needs-evidence'), JSON.stringify(vs))
   assert.equal(has(vs, 'G30/PUB-OK', 'pass'), false)
 })
 
 test('GT-G30-04b 文档不可读 → SCHEMA-DRIFT 记 needs-evidence，不是 pass', () => {
-  const vs = run({ root: join(root, 'fixtures/gates/g30/must-pass') })
+  const vs = run({ root: join(root, 'tests/fixtures/gates/g30/must-pass') })
   assert.ok(has(vs, 'G30/PUB-SCHEMA-DRIFT', 'needs-evidence'), JSON.stringify(vs))
 })

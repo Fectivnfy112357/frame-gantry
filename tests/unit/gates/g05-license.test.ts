@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { g05 } from '@render-sdk/gates/pre/g05-asset'
+import { g05 } from '@framegantry/gates/pre/g05-asset'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 
@@ -13,7 +13,7 @@ const sha256 = (s: string) => createHash('sha256').update(s).digest('hex')
 function caseWith(name: string, opts: { content?: string; declared?: Record<string, unknown>; license?: unknown }) {
   const dir = join(root, 'out/tests/g05-license', name)
   rmSync(dir, { recursive: true, force: true })
-  const comp = join(dir, 'components/shots/asset3d')
+  const comp = join(dir, 'src/components/shots/asset3d')
   mkdirSync(join(comp, 'assets'), { recursive: true })
   const content = opts.content ?? 'abc'
   writeFileSync(join(comp, 'assets/model.glb'), content)
@@ -88,7 +88,7 @@ test('GT-G5-LICENSE-04 保留判据：字节数不符仍然阻断', () => {
 test('GT-G5-LICENSE-05 保留判据：声明的资产不在盘上仍然阻断', () => {
   const dir = join(root, 'out/tests/g05-license/missing')
   rmSync(dir, { recursive: true, force: true })
-  const comp = join(dir, 'components/shots/asset3d')
+  const comp = join(dir, 'src/components/shots/asset3d')
   mkdirSync(comp, { recursive: true })
   const ctx = {
     stage: 'A',
@@ -119,11 +119,11 @@ test('GT-G5-LICENSE-05 保留判据：声明的资产不在盘上仍然阻断', 
 })
 
 /** 夹具两侧：must-pass 的「无许可字段」必须放行，must-fail 的「资产缺失」必须拦。 */
-test('GR/GT-G05-FIXTURES fixtures/gates/g05 两侧夹具按 §10.1 判', async () => {
+test('GR/GT-G05-FIXTURES tests/fixtures/gates/g05 两侧夹具按 §10.1 判', async () => {
   const { readFileSync, readdirSync } = await import('node:fs')
   const { join } = await import('node:path')
   const spec = (p: string) =>
-    JSON.parse(readFileSync(join(root, 'fixtures/gates/g05', p), 'utf8')) as {
+    JSON.parse(readFileSync(join(root, 'tests/fixtures/gates/g05', p), 'utf8')) as {
       content: string | null
       declared: Record<string, unknown>
       license: unknown
@@ -131,7 +131,7 @@ test('GR/GT-G05-FIXTURES fixtures/gates/g05 两侧夹具按 §10.1 判', async (
 
   // 只取本设计新增的夹具（同目录的 ok.json 是 G5 早期形态，由 tests/gates/two-sided 驱动）
   const mine = (sub: string, needle: string) =>
-    readdirSync(join(root, 'fixtures/gates/g05', sub)).filter((n) => n.includes(needle))
+    readdirSync(join(root, 'tests/fixtures/gates/g05', sub)).filter((n) => n.includes(needle))
   for (const name of mine('must-pass', 'no-license')) {
     const s = spec('must-pass/' + name)
     const declared = { ...s.declared, sha256: sha256(s.content ?? '') }
@@ -153,7 +153,7 @@ test('GR/GT-G05-FIXTURES fixtures/gates/g05 两侧夹具按 §10.1 判', async (
       // 内容为 null = 资产根本不在盘上
       const dir = join(root, 'out/tests/g05-license', dirName)
       rmSync(dir, { recursive: true, force: true })
-      const comp = join(dir, 'components/shots/asset3d')
+      const comp = join(dir, 'src/components/shots/asset3d')
       mkdirSync(comp, { recursive: true })
       const ctx = {
         stage: 'A',
@@ -185,10 +185,12 @@ test('GR/GT-G05-FIXTURES fixtures/gates/g05 两侧夹具按 §10.1 判', async (
 
 /**
  * §10.1 ⑤：资产类型与扩展名自洽。本块之前这条判据零测试覆盖，
- * 夹具 fixtures/gates/g05/must-fail/kind-mismatch.json 声明 kind=texture 但文件是 .glb。
+ * 夹具 tests/fixtures/gates/g05/must-fail/kind-mismatch.json 声明 kind=texture 但文件是 .glb。
  */
 test('GT-G05-05 kind 与扩展名不符 → G5/ASSET-KIND 阻断', () => {
-  const spec = JSON.parse(readFileSync(join(root, 'fixtures/gates/g05/must-fail/kind-mismatch.json'), 'utf8')) as {
+  const spec = JSON.parse(
+    readFileSync(join(root, 'tests/fixtures/gates/g05/must-fail/kind-mismatch.json'), 'utf8')
+  ) as {
     content: string
     declared: Record<string, unknown>
   }

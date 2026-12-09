@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { resolutionPresetFor, framesToSecondsRange } from '@render-sdk/runtime'
+import { resolutionPresetFor, framesToSecondsRange } from '@framegantry/runtime'
 
 // doc/development.md §5.10：Phase 0 的第一个红测。
 // 判据（§3.7）：--resolution 只接受宿主预设；匹配不到就不传（返回 undefined）。

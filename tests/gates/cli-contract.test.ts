@@ -7,7 +7,7 @@ import { join } from 'node:path'
 // 有界渲染池（4 槽位）：只断言退出码与指纹字段，不依赖渲染时序。
 import { pooledSpawnSync } from '../helpers/render-lock.ts'
 const root = fileURLToPath(new URL('../../', import.meta.url))
-const cli = join(root, 'packages/cli/src/index.ts')
+const cli = join(root, 'src/sdk/cli/src/index.ts')
 
 function runCli(args: string[], env: Record<string, string> = { NODE_ENV: 'test' }) {
   const res = pooledSpawnSync(process.execPath, ['--experimental-strip-types', cli, ...args], {
@@ -24,22 +24,29 @@ test('UT-CLI-02 退出码按 §3.1 表映射', () => {
   assert.equal(runCli(['full']).code, 20, '缺 --project → 20')
   assert.equal(runCli(['full', '--project', 'no/such.json']).code, 20, '读不到工程 → 20')
   assert.equal(
-    runCli(['declare', '--project', 'fixtures/gates/g01/must-fail/odd-width.json', '--out', 'out/cli/block', '--json'])
-      .code,
+    runCli([
+      'declare',
+      '--project',
+      'tests/fixtures/gates/g01/must-fail/odd-width.json',
+      '--out',
+      'out/cli/block',
+      '--json'
+    ]).code,
     10,
     'G1 阻断 → 10'
   )
   // §4.3 G31(5)：needs-evidence 存在时 G31 阻断 → 10；只有「留痕放行」之后才是 12。
   // 这是 §3.1（12 = 产物存在但不可标合格）与 §4.3（G31 阻断 needs-evidence）之间的口径差，已列入文档待改清单。
   assert.equal(
-    runCli(['full', '--project', 'fixtures/projects/valid-open.json', '--out', 'out/cli/f2', '--json']).code,
+    runCli(['full', '--project', 'tests/fixtures/projects/valid-open.json', '--out', 'out/cli/f2', '--json']).code,
     10,
     '存在 needs-evidence → G31 阻断 → 10'
   )
   // 阻断来源有两类：① 入口相关的 G17/G21 与 PUB 段未实现门（G28/G30）；② 工作树相对基线改过 packages/** 时的 G25⑥。
   // 两类都未被 force 时 → 10；只 force G31 不够（它不能绕过别的门的 block，故这里同时 force G25）。
   assert.equal(
-    runCli(['full', '--project', 'fixtures/projects/valid-open.json', '--out', 'out/cli/f2-blocked', '--json']).code,
+    runCli(['full', '--project', 'tests/fixtures/projects/valid-open.json', '--out', 'out/cli/f2-blocked', '--json'])
+      .code,
     10,
     '仍有未实现门/框架 diff → G31 阻断 → 10'
   )
@@ -47,7 +54,7 @@ test('UT-CLI-02 退出码按 §3.1 表映射', () => {
     runCli([
       'full',
       '--project',
-      'fixtures/projects/valid-open.json',
+      'tests/fixtures/projects/valid-open.json',
       '--out',
       'out/cli/f2-forced',
       '--force',
@@ -68,7 +75,7 @@ test('UT-CLI-02 退出码按 §3.1 表映射', () => {
     runCli([
       'full',
       '--project',
-      'fixtures/projects/valid-open.json',
+      'tests/fixtures/projects/valid-open.json',
       '--backend',
       'chrome-gpu',
       '--out',
@@ -84,7 +91,15 @@ test('UT-CLI-03 生产环境使用测试开关被拒（exit 20）', () => {
   const env = { NODE_ENV: 'production' }
   assert.equal(
     runCli(
-      ['full', '--project', 'fixtures/projects/fx-no-notimeline.json', '--stall-gap', '3000', '--out', 'out/cli/prod'],
+      [
+        'full',
+        '--project',
+        'tests/fixtures/projects/fx-no-notimeline.json',
+        '--stall-gap',
+        '3000',
+        '--out',
+        'out/cli/prod'
+      ],
       env
     ).code,
     20
@@ -94,7 +109,7 @@ test('UT-CLI-03 生产环境使用测试开关被拒（exit 20）', () => {
       [
         'full',
         '--project',
-        'fixtures/projects/fx-lint-error.json',
+        'tests/fixtures/projects/fx-lint-error.json',
         '--inject',
         'no-media-id',
         '--out',
@@ -106,7 +121,14 @@ test('UT-CLI-03 生产环境使用测试开关被拒（exit 20）', () => {
   )
   assert.equal(
     runCli(
-      ['full', '--project', 'fixtures/projects/fx-lint-error.json', '--stub-lint-clean', '--out', 'out/cli/prod3'],
+      [
+        'full',
+        '--project',
+        'tests/fixtures/projects/fx-lint-error.json',
+        '--stub-lint-clean',
+        '--out',
+        'out/cli/prod3'
+      ],
       env
     ).code,
     20
@@ -117,7 +139,7 @@ test('UT-CLI-03 生产环境使用测试开关被拒（exit 20）', () => {
       [
         'declare',
         '--project',
-        'fixtures/projects/valid-open.json',
+        'tests/fixtures/projects/valid-open.json',
         '--stall-gap',
         '3000',
         '--unsafe-test-flags',
@@ -137,7 +159,7 @@ test('UT-CLI-04 --inject empty-log 保留原始日志（证据不可被产品自
   const r = runCli([
     'full',
     '--project',
-    'fixtures/projects/fx-no-observation.json',
+    'tests/fixtures/projects/fx-no-observation.json',
     '--inject',
     'empty-log',
     '--out',
@@ -154,7 +176,13 @@ test('UT-CLI-04 --inject empty-log 保留原始日志（证据不可被产品自
 
 /** 非 --json 输出必须走 §2.2 消息模板（含 remediation / evidence / measuredBy）。 */
 test('UT-CLI-05 人类可读输出使用 formatGateError 模板', () => {
-  const r = runCli(['declare', '--project', 'fixtures/gates/g01/must-fail/odd-width.json', '--out', 'out/cli/human'])
+  const r = runCli([
+    'declare',
+    '--project',
+    'tests/fixtures/gates/g01/must-fail/odd-width.json',
+    '--out',
+    'out/cli/human'
+  ])
   assert.match(r.out, /\[G1\/SCHEMA-DIM\]/)
   assert.match(r.out, /object=project:/)
   assert.match(r.out, /remediation=/)
@@ -166,7 +194,7 @@ test('UT-CLI-07 --allow-unverified 把 needs-evidence 留在 forcedGates 里，s
   const r = runCli([
     'full',
     '--project',
-    'fixtures/projects/valid-open.json',
+    'tests/fixtures/projects/valid-open.json',
     '--out',
     'out/cli/allow-unverified',
     '--force',
@@ -192,7 +220,7 @@ test('UT-CLI-07b --allow-unverified + --no-force → 用法错误 20', () => {
   const r = runCli([
     'full',
     '--project',
-    'fixtures/projects/valid-open.json',
+    'tests/fixtures/projects/valid-open.json',
     '--out',
     'out/cli/allow-unverified-noforce',
     '--allow-unverified',

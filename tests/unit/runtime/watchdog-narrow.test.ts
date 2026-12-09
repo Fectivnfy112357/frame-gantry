@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync, rmSync, chmodSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { isMissingPathError, measureGranularityNs, watchFrames } from '@render-sdk/runtime/watchdog'
+import { isMissingPathError, measureGranularityNs, watchFrames } from '@framegantry/runtime/watchdog'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 
@@ -85,6 +85,6 @@ test('UT-WD-05 仓库内不再有 fileURLToPath(new URL(..., import.meta.url))',
       if (childRel !== 'tests/unit/runtime/watchdog-narrow.test.ts' && text.includes(needle)) hits.push(childRel)
     }
   }
-  for (const dir of ['packages', 'tools', 'tests', 'components']) walk(dir)
+  for (const dir of ['src/engine', 'src/sdk', 'src/tooling', 'src/components', 'tests']) walk(dir)
   assert.deepEqual(hits, [], 'use fileURLToPath(new URL(...)) instead of .pathname')
 })
