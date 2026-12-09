@@ -27,6 +27,7 @@
 | 整体怎么分层、层间契约是什么、一条渲染主线怎么走、确定性与门禁靠什么兑现 | 改跨层契约、改阶段边界、改可复现口径之前 | [architecture.md](doc/architecture.md) |
 | 每道门禁的判据、输入等级、执行段、夹具与用例 | 加门禁、改判据、写失败用例 | [gates.md](doc/gates.md) |
 | 我要改的东西在哪个目录、哪个包 | 动手找落点 | [code-map.md](doc/code-map.md) |
+| 「引擎」指哪三层、某个目录属于哪一层 | 引用「引擎层」这个词、判断目录归属之前 | [architecture.md](doc/architecture.md) §2.6 与 [code-map.md](doc/code-map.md) §1–§2 |
 | 某个包里有哪些文件、导出什么、不许做什么 | 改包内实现、查文件级规格 | [development.md](doc/development.md) §1、§3 |
 | 契约字段（Project / manifest / RenderPlan / fingerprint）与冻结快照 | 改调用方输入或契约 | [development.md](doc/development.md) §2 |
 | 阈值取多少、哪些还没裁决 | 改判据数值、判断该报什么状态 | [threshold-defaults.ts](packages/engine/schema/src/threshold-defaults.ts) 与 [development.md](doc/development.md) §2.5 |
@@ -35,6 +36,8 @@
 | 为什么不做某件事、能不能加 | 想加能力、换底座、改流程之前 | [non-goals.md](doc/non-goals.md) |
 | 某个术语在这里指什么 | 读懂任一份文档之前 | [glossary.md](doc/glossary.md) |
 | 3D 与游戏能力的建模、场景、资产与游戏系统设计 | 动 3D / 游戏能力之前 | [design-3d-and-game.md](doc/design-3d-and-game.md) |
+
+**「引擎」在本文语境指三层**：画面能力层（画什么——`components/`、`components/themes/`，加上 `packages/engine/registry` 的清单与 manifest 校验）、渲染内核层（怎么画——`packages/engine/compiler/src/adapters`、`scene3d`、`game`、`postprocess` 的编码通道）、出片系统层（怎么变成一条片——`packages/engine` 的其余包与 `packages/sdk`）。**`packages/engine/` 不等于「引擎层」**：它同时装着渲染内核与出片系统，画面能力住在 `components/`。层与 L0–L9 的映射见 [architecture.md](doc/architecture.md) §2.6。
 
 **对外承诺类**：本仓 `private: true`、无远端、不分发。当前需要说清的对外面只有 Project / RenderPlan / manifest 契约与 CLI 退出码，前者在 [development.md](doc/development.md) §2 与 `packages/engine/schema/contracts/`，后者在 [architecture.md](doc/architecture.md) §4.3。
 **外部强制义务**：因为不分发，本仓当前没有许可声明、漏洞披露、无障碍符合性这类分发条件义务。**开始对外分发或发布 npm 包的那一刻，这一类要先补，不能沿用「没有」**——理由记在 [non-goals.md](doc/non-goals.md)。
@@ -47,7 +50,7 @@
 |---|---|---|
 | `doc/requirements.md` | 产品做什么、给谁、能力分层、内容槽与主题的业务要求、什么算不过拟合 | 目标或范围变化时（技术细节不写进来） |
 | `doc/tech-stack.md` | 选了什么技术、为什么、被排除的候选、升级门禁 | 换依赖、升版本、动用被排除的候选 |
-| `doc/architecture.md` | 分层与边界、三份冻结契约与可信等级、阶段与失败语义、确定性口径、门禁分层与裁决原则、不变量与盲区 | 改跨层契约、改判据设计、改可复现口径 |
+| `doc/architecture.md` | 三层视角（引擎的三层读法与包归属）、分层与边界、三份冻结契约与可信等级、阶段与失败语义、确定性口径、门禁分层与裁决原则、不变量与盲区 | 改跨层契约、改判据设计、改可复现口径 |
 | `doc/gates.md` | 每道门的可执行判据、输入与等级、执行段、夹具要求、自测与改动流程 | 加门禁、改判据、改夹具策略 |
 | `doc/development.md` | 文件级规格、契约字段表、阈值表、模块接口、分阶段计划、测试策略、实施现状与口径差异 | 改实现规格、发现文档↔实现分叉 |
 | `doc/code-map.md` | 目录级职责、一次改动落到哪、唯一事实源清单 | 增删目录、新增包、换落点 |
