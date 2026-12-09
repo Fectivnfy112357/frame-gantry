@@ -91,7 +91,7 @@ test('E2E-03 full 入口产出可追溯的交付包（结构、自洽、只读 p
     missing: string[]
     complete: boolean
   }
-  assert.equal(license.source, 'src/components/registry/index.json')
+  assert.equal(license.source, 'components/registry/index.json')
   assert.deepEqual(license.missing, [])
   assert.equal(license.complete, true)
   assert.ok(

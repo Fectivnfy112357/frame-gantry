@@ -105,7 +105,7 @@ export interface LicenseManifestEntry {
 
 export interface LicenseManifest {
   generatedAt: string
-  source: 'src/components/registry/index.json'
+  source: 'components/registry/index.json'
   entries: LicenseManifestEntry[]
   missing: string[]
   complete: boolean

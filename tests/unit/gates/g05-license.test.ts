@@ -13,7 +13,7 @@ const sha256 = (s: string) => createHash('sha256').update(s).digest('hex')
 function caseWith(name: string, opts: { content?: string; declared?: Record<string, unknown>; license?: unknown }) {
   const dir = join(root, 'out/tests/g05-license', name)
   rmSync(dir, { recursive: true, force: true })
-  const comp = join(dir, 'src/components/shots/asset3d')
+  const comp = join(dir, 'components/shots/asset3d')
   mkdirSync(join(comp, 'assets'), { recursive: true })
   const content = opts.content ?? 'abc'
   writeFileSync(join(comp, 'assets/model.glb'), content)
@@ -88,7 +88,7 @@ test('GT-G5-LICENSE-04 保留判据：字节数不符仍然阻断', () => {
 test('GT-G5-LICENSE-05 保留判据：声明的资产不在盘上仍然阻断', () => {
   const dir = join(root, 'out/tests/g05-license/missing')
   rmSync(dir, { recursive: true, force: true })
-  const comp = join(dir, 'src/components/shots/asset3d')
+  const comp = join(dir, 'components/shots/asset3d')
   mkdirSync(comp, { recursive: true })
   const ctx = {
     stage: 'A',
@@ -153,7 +153,7 @@ test('GR/GT-G05-FIXTURES tests/fixtures/gates/g05 两侧夹具按 §10.1 判', a
       // 内容为 null = 资产根本不在盘上
       const dir = join(root, 'out/tests/g05-license', dirName)
       rmSync(dir, { recursive: true, force: true })
-      const comp = join(dir, 'src/components/shots/asset3d')
+      const comp = join(dir, 'components/shots/asset3d')
       mkdirSync(comp, { recursive: true })
       const ctx = {
         stage: 'A',

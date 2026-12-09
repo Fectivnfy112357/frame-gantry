@@ -1,9 +1,9 @@
 // 架构 1.3 五条硬规则 + 本文补三条 = 8 条，与 UT-DEP-01..08 一一对应。
 // 该文件同时是 depcruise 的配置与测试的唯一规则表（tests/unit/deps 直接读它）。
 //
-// 当前路径口径（M4 骨架搬迁后）：
-//   - 内核包在 packages/engine/<pkg>/，SDK 在 packages/sdk/{api,cli}/，组件库与数据在 src/components/。
-//   - 规则里的路径前缀就是磁盘上的前言（packages/ 与 src/components/）。
+// 当前路径口径（M4 骨架搬迁 + 组件根外置后）：
+//   - 内核包在 packages/engine/<pkg>/，SDK 在 packages/sdk/{api,cli}/，组件库与数据在 components/。
+//   - 规则里的路径前缀就是磁盘上的真实目录（packages/ 与 components/）。
 //   - 读历史 diff 的 G25⑥ 也收敛到 packages/ 一个前缀：引擎与 SDK 都在它下面（见 schema/src/publish.ts）。
 module.exports = {
   forbidden: [
@@ -22,7 +22,7 @@ module.exports = {
     {
       name: 'no-component-imports-runtime',
       severity: 'error',
-      from: { path: '^src/components' },
+      from: { path: '^components' },
       to: { path: '^packages/engine/(runtime|postprocess|validator)' }
     },
     {
@@ -41,7 +41,7 @@ module.exports = {
       name: 'no-sdk-imports-components',
       severity: 'error',
       from: { path: '^packages/(engine|sdk)' },
-      to: { path: '^src/components' }
+      to: { path: '^components' }
     },
     {
       name: 'no-gates-import-sdk',

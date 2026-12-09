@@ -44,13 +44,13 @@ export interface RunOptions {
   strictIsolation?: boolean
   /** 调用者提供的服务器访问日志路径（缺省 <outDir>/access.log） */
   accessLogPath?: string
-  /** G25④ 的跨主题契约报告路径（缺省 src/components/registry/contract-tests.json） */
+  /** G25④ 的跨主题契约报告路径（缺省 components/registry/contract-tests.json） */
   contractTestsPath?: string
-  /** LINT-THEME-* 的登记例外（缺省 src/components/registry/lint-waivers.json） */
+  /** LINT-THEME-* 的登记例外（缺省 components/registry/lint-waivers.json） */
   lintWaiversPath?: string
-  /** themeOverrides 的 reason 表（缺省 src/components/registry/override-reasons.json） */
+  /** themeOverrides 的 reason 表（缺省 components/registry/override-reasons.json） */
   overrideReasonsPath?: string
-  /** G27 的回归报告路径（缺省 src/components/registry/regression-report.json） */
+  /** G27 的回归报告路径（缺省 components/registry/regression-report.json） */
   regressionReportPath?: string
   /** 把本次运行登记为 G22 的指纹基线：baseline/<id>/ */
   registerBaseline?: string
@@ -325,20 +325,20 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
   const contractTests = loadOptionalJson<import('@framegantry/schema').ContractTestReport[]>(
     opts.root,
     opts.contractTestsPath,
-    'src/components/registry/contract-tests.json'
+    'components/registry/contract-tests.json'
   )
   const lintWaivers = loadOptionalJson<
     Array<{ ruleId: string; file: string; line: number; subject: string; approver: string; expiresAtVersion: string }>
-  >(opts.root, opts.lintWaiversPath, 'src/components/registry/lint-waivers.json')
+  >(opts.root, opts.lintWaiversPath, 'components/registry/lint-waivers.json')
   const overrideReasons = loadOptionalJson<Record<string, string>>(
     opts.root,
     opts.overrideReasonsPath,
-    'src/components/registry/override-reasons.json'
+    'components/registry/override-reasons.json'
   )
   const regressionReport = loadOptionalJson<import('@framegantry/schema').RegressionReport>(
     opts.root,
     opts.regressionReportPath,
-    'src/components/registry/regression-report.json'
+    'components/registry/regression-report.json'
   )
   // G28：候选版本报告落盘（渲染后的 flags/captureMode 才是实测值）
   let candidateProbe: CandidateProbeReport | undefined

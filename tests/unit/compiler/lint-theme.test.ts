@@ -10,7 +10,7 @@ const theme = {
 }
 
 const src = (source: string, consumes: string[] = ['color.surface', 'color.text']) => ({
-  file: 'src/components/shots/x/src/index.ts',
+  file: 'components/shots/x/src/index.ts',
   source,
   consumes,
   optional: [] as string[],

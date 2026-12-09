@@ -193,7 +193,7 @@ export const g28: Gate = {
           current: 'candidate run without a regression report',
           limit: 'a report covering sequential re-render, seek, spec and the validator suite',
           remediation: 'pass --regression-report <path> with the candidate run',
-          evidence: 'src/components/registry/regression-report.json',
+          evidence: 'components/registry/regression-report.json',
           stage: 'PUB',
           inputTrust: ['X'],
           semantic: 'F1'
@@ -212,7 +212,7 @@ export const g28: Gate = {
             current: report.status,
             limit: 'pass',
             remediation: 'fix the regression failures before bumping the locked Chrome version',
-            evidence: 'src/components/registry/regression-report.json#/status',
+            evidence: 'components/registry/regression-report.json#/status',
             stage: 'PUB',
             inputTrust: ['X'],
             semantic: 'F1'
@@ -232,7 +232,7 @@ export const g28: Gate = {
             current: 'missing ' + missing.join(','),
             limit: REQUIRED_ITEMS.join(' + '),
             remediation: 'add the missing checks to the candidate regression report',
-            evidence: 'src/components/registry/regression-report.json',
+            evidence: 'components/registry/regression-report.json',
             stage: 'PUB',
             inputTrust: ['X'],
             semantic: 'F1'
@@ -251,7 +251,7 @@ export const g28: Gate = {
             current: (report.hostChains ?? []).join(',') || '<empty>',
             limit: 'must include 3d when the project has three components',
             remediation: 'add a 3D chain run to the candidate regression report',
-            evidence: 'src/components/registry/regression-report.json#/hostChains',
+            evidence: 'components/registry/regression-report.json#/hostChains',
             stage: 'PUB',
             inputTrust: ['X'],
             semantic: 'F1'

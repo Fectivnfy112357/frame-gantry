@@ -7,7 +7,7 @@ import { manifestKey } from '@framegantry/schema'
  * 组件库的生产根（相对调用方传入的 root）。
  * 只有这个根进 registry 索引、库尺度审计与发布判据；G3a 的字面量扫描共用同一个常量。
  */
-export const COMPONENT_ROOT = 'src/components'
+export const COMPONENT_ROOT = 'components'
 
 /**
  * 组件库的测试根：门禁夹具（带 .fixture 标记）住在这里。

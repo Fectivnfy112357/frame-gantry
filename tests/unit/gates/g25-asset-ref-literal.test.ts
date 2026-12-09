@@ -38,7 +38,7 @@ const plan = {
 function runWithSource(name: string, source: string) {
   const dir = join(root, 'out/gates/g25-asset-ref', name)
   rmSync(dir, { recursive: true, force: true })
-  const comp = join(dir, 'src/components/shots/x')
+  const comp = join(dir, 'components/shots/x')
   mkdirSync(join(comp, 'src'), { recursive: true })
   writeFileSync(join(comp, 'manifest.json'), JSON.stringify(manifestOf, null, 2))
   writeFileSync(join(comp, 'src/index.ts'), source)

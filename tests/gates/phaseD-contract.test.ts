@@ -127,9 +127,9 @@ for (const theme of THEMES) {
   }
 }
 
-test('CT-MANIFEST-04 把 Phase D 组件并入 src/components/registry/contract-tests.json（与 Phase C 的报告合并，不覆盖）', () => {
+test('CT-MANIFEST-04 把 Phase D 组件并入 components/registry/contract-tests.json（与 Phase C 的报告合并，不覆盖）', () => {
   assert.equal(runs.length, 12, 'expect 3 components x 2 themes x 2 subjects')
-  const path = join(root, 'src/components/registry/contract-tests.json')
+  const path = join(root, 'components/registry/contract-tests.json')
   const existing = existsSync(path) ? (JSON.parse(readFileSync(path, 'utf8')) as Array<{ componentId: string }>) : []
   const byComponent = new Map<string, Run[]>()
   for (const r of runs) {

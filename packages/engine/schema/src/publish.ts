@@ -129,7 +129,7 @@ export const HOST_PACKAGES: ReadonlyArray<string> = ['three', 'pixi.js', 'gsap',
  * 引擎内核包与 SDK 现在都在 packages/ 下（packages/engine/<pkg>/、packages/sdk/{api,cli}/），
  * 所以判据只认 `packages/` 一个根：新旧基准读到的都是同一个前缀，不再需要双写。
  *
- * 不写成裸前缀之外的东西：src/components/** 是组件库（合法的组件改动就在里面），
+ * 不写成裸前缀之外的东西：components/** 是组件库（合法的组件改动就在里面），
  * src/tooling/** 是脚本。把整棵 src/ 都算成框架源码等于把判据从「改了多少框架源码」改成
  * 「改了多少文件」，那不是收敛前缀，是换判据。
  */

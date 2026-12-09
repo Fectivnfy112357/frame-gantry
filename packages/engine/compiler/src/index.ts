@@ -238,7 +238,7 @@ export function emitFontFaces(
   mkdirSync(join(workDir, 'assets'), { recursive: true })
   const lines: string[] = []
   for (const f of fonts) {
-    const src = join(repoRoot, 'src/components/themes', themeId, f.src)
+    const src = join(repoRoot, 'components/themes', themeId, f.src)
     const base = '/' + f.src.split('/').pop()
     if (existsSync(src)) copyFileSync(src, join(workDir, 'assets', f.src.split('/').pop() as string))
     lines.push(

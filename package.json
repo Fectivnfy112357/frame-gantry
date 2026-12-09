@@ -22,7 +22,7 @@
     "test": "NODE_COMPILE_CACHE=./out/.node-cache node --test --experimental-strip-types \"tests/unit/**/*.test.ts\" \"tests/contract/**/*.test.ts\"",
     "test:gates": "NODE_COMPILE_CACHE=./out/.node-cache node --test --experimental-strip-types \"tests/gates/**/*.test.ts\"",
     "test:e2e": "NODE_COMPILE_CACHE=./out/.node-cache node --test --experimental-strip-types \"tests/e2e/**/*.test.ts\"",
-    "depcruise": "depcruise --config .dependency-cruiser.cjs packages/engine packages/sdk src/components",
+    "depcruise": "depcruise --config .dependency-cruiser.cjs packages/engine packages/sdk components",
     "gen:schema": "node src/tooling/scripts/gen-schema.mjs",
     "registry:index": "node --experimental-strip-types src/tooling/scripts/registry-index.mjs",
     "spec:sync": "node --experimental-strip-types src/tooling/scripts/spec-sync.mjs",

@@ -1,6 +1,6 @@
-// 生成 src/components/shots/asset3d 的三份真实资产（.glb 模型 / .png 贴图 / .hdr 环境）。
+// 生成 components/shots/asset3d 的三份真实资产（.glb 模型 / .png 贴图 / .hdr 环境）。
 //
-// 用法：node src/tooling/scripts/build-3d-assets.mjs src/components/shots/asset3d/assets
+// 用法：node src/tooling/scripts/build-3d-assets.mjs components/shots/asset3d/assets
 // 产物入库并登记 sha256/bytes；渲染不依赖重跑（重跑只用于改资产）。改完必须同步 manifest：
 //   - assets[].sha256 / bytes 用 sha256sum 与 stat 重算
 //   - npm run registry:index 重建索引

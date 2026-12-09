@@ -8,12 +8,12 @@ import { makeVerdict } from '../index.ts'
 import type { Gate, GateContext } from '../index.ts'
 
 export function loadTheme(root: string, id: string): Theme | null {
-  const p = join(root, 'src/components/themes', id, 'theme.json')
+  const p = join(root, 'components/themes', id, 'theme.json')
   if (!existsSync(p)) return null
   return JSON.parse(readFileSync(p, 'utf8')) as Theme
 }
 
-/** LINT-THEME-001：组件源码里的字面色值。只扫 src/components/<group>/<id>/src，不扫 node_modules。 */
+/** LINT-THEME-001：组件源码里的字面色值。只扫 components/<group>/<id>/src，不扫 node_modules。 */
 export function scanColorLiterals(root: string): Array<{ file: string; line: number; text: string }> {
   const hits: Array<{ file: string; line: number; text: string }> = []
   for (const g of COMPONENT_GROUPS) {
@@ -25,7 +25,7 @@ export function scanColorLiterals(root: string): Array<{ file: string; line: num
       const lines = readFileSync(src, 'utf8').split('\n')
       for (const [i, line] of lines.entries()) {
         if (/#[0-9a-fA-F]{3,8}\b|rgba?\(/.test(line) && !line.includes('// theme-ok')) {
-          hits.push({ file: 'src/components/' + g + '/' + name + '/src/index.ts', line: i + 1, text: line.trim() })
+          hits.push({ file: 'components/' + g + '/' + name + '/src/index.ts', line: i + 1, text: line.trim() })
         }
       }
     }
@@ -50,12 +50,12 @@ export const g03: Gate = {
           objectId: ctx.project.id,
           field: 'theme.base',
           current: String(ctx.project.theme.base),
-          limit: 'existing src/components/themes/<id>/theme.json',
+          limit: 'existing components/themes/<id>/theme.json',
           remediation:
-            'add src/components/themes/' +
+            'add components/themes/' +
             String(ctx.project.theme.base) +
             '/theme.json or point theme.base at an existing theme',
-          evidence: 'src/components/themes/' + String(ctx.project.theme.base),
+          evidence: 'components/themes/' + String(ctx.project.theme.base),
           stage: 'A',
           inputTrust: ['B'],
           semantic: 'F2'
@@ -80,10 +80,10 @@ export const g03: Gate = {
           remediation:
             'add ' +
             String(e.token) +
-            ' to src/components/themes/' +
+            ' to components/themes/' +
             theme.id +
             '/theme.json semantic tokens or remove the override',
-          evidence: 'src/components/themes/' + theme.id + '/theme.json',
+          evidence: 'components/themes/' + theme.id + '/theme.json',
           stage: 'A',
           inputTrust: ['B']
         })
@@ -105,7 +105,7 @@ export const g03: Gate = {
             field: 'themeResolved.tokens',
             current: diff.slice(0, 5).join(','),
             limit: 'identical to independently recomputed theme',
-            remediation: 'recompile so injected theme equals src/components/themes/' + theme.id + ' + overrides',
+            remediation: 'recompile so injected theme equals components/themes/' + theme.id + ' + overrides',
             evidence: 'out/index.html:style',
             stage: 'A',
             inputTrust: ['B']

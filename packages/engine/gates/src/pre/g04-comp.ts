@@ -67,8 +67,8 @@ export const g04: Gate = {
             objectId: c.id + '@' + c.version,
             field: 'components[].id',
             current: c.id,
-            limit: 'a manifest.json under src/components/**',
-            remediation: 'create src/components/<group>/' + c.id + '/manifest.json or remove the instance',
+            limit: 'a manifest.json under components/**',
+            remediation: 'create components/<group>/' + c.id + '/manifest.json or remove the instance',
             evidence: 'plan.json#/components',
             stage: 'A',
             inputTrust: ['B']
@@ -88,7 +88,7 @@ export const g04: Gate = {
             current: v.message,
             limit: '16-field manifest per architecture §5.2',
             remediation: 'add the missing field ' + v.field + ' to the component manifest',
-            evidence: 'src/components/' + c.id + '/manifest.json',
+            evidence: 'components/' + c.id + '/manifest.json',
             stage: 'A',
             inputTrust: ['B']
           })

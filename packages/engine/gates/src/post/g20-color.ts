@@ -55,9 +55,9 @@ export const g20: Gate = {
           objectId: ctx.project.id,
           field: 'theme.base',
           current: String(ctx.project.theme.base),
-          limit: 'existing src/components/themes/<id>/theme.json',
+          limit: 'existing components/themes/<id>/theme.json',
           remediation: 'restore the theme package so expected colours can be recomputed independently',
-          evidence: 'src/components/themes',
+          evidence: 'components/themes',
           stage: 'P',
           inputTrust: ['B'],
           semantic: 'F2'

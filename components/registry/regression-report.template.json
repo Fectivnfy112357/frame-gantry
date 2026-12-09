@@ -1,6 +1,6 @@
 {
   "_readme": [
-    "G27 依赖回归报告的模板：复制到 src/components/registry/regression-report.json 后把每个占位符换成真实结果。",
+    "G27 依赖回归报告的模板：复制到 components/registry/regression-report.json 后把每个占位符换成真实结果。",
     "四项（sequentialRerender / seek / spec / validator）都必须有 status，且必须是 pass 或 fail。",
     "status=pass 时四项必须都是 pass（自称 pass 而某项 fail 会被 G27/PUB-REPORT-INCONSISTENT 拦）。",
     "新增依赖必须写 name/version/license（许可字符串只记录，不作可接受性裁决）。",

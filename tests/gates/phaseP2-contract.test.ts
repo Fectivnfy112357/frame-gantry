@@ -127,9 +127,9 @@ for (const theme of THEMES) {
   }
 }
 
-test('CT-MANIFEST-05b 把 shot.modeldoc 并入 src/components/registry/contract-tests.json（保留既有条目）', () => {
+test('CT-MANIFEST-05b 把 shot.modeldoc 并入 components/registry/contract-tests.json（保留既有条目）', () => {
   assert.equal(runs.length, 4, 'expect 1 component x 2 themes x 2 subjects')
-  const path = join(root, 'src/components/registry/contract-tests.json')
+  const path = join(root, 'components/registry/contract-tests.json')
   const existing = existsSync(path)
     ? (JSON.parse(readFileSync(path, 'utf8')) as Array<{ componentId: string; version: string; runs: unknown[] }>)
     : []

@@ -34,7 +34,7 @@ function fileDigest(path: string): string {
 
 /**
  * §4.3 G26 退役（2026-12-08 裁决：资产不需要许可信息）之后，交付包里的许可清单只做一件事：
- * 把 src/components/registry/index.json 已有的 licenseSummary 按本次 plan 的组件汇总，并如实标出缺项。
+ * 把 components/registry/index.json 已有的 licenseSummary 按本次 plan 的组件汇总，并如实标出缺项。
  * 不新增资产元数据字段，也不参与交付裁决。
  */
 export function buildLicenseManifest(p: {
@@ -42,10 +42,10 @@ export function buildLicenseManifest(p: {
   plan: Pick<RenderPlan, 'components'>
   registryIndexPath?: string
 }): LicenseManifest {
-  const indexPath = join(p.root, p.registryIndexPath ?? 'src/components/registry/index.json')
+  const indexPath = join(p.root, p.registryIndexPath ?? 'components/registry/index.json')
   const manifest: LicenseManifest = {
     generatedAt: new Date().toISOString(),
-    source: 'src/components/registry/index.json',
+    source: 'components/registry/index.json',
     entries: [],
     missing: [],
     complete: true
