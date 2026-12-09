@@ -71,8 +71,8 @@
 | `packages/engine/scene3d` | 新包：模型描述构造器、场景描述校验、确定性烘焙 | 组件运行时能力，经 vendor 注入 | 组件不得 import 框架包（会被 barrel 规则拦），也不得 import 编译器层（撞层间禁入）；只能由宿主注入 |
 | 编译器资产管线 | 既有包的改动：资产复制、资产映射、就绪聚合 | 编译层 | 只有编译层知道工作目录与闭包，运行时与组件都不该拼路径 |
 | pixi 适配器 | 新文件：`compiler/src/adapters/pixi.ts` 与页面运行时 | 编译层 | 与既有三种 modality 的每帧契约必须同一形状，适配器是唯一产源 |
-| Blender 管线 | `src/tooling/scripts/blender/` 下的锁定清单、导出脚本、自检脚本（**设计期，该目录当前不存在**；现有 `src/tooling/scripts/build-3d-assets.mjs` 是另一条简化链路） | 仓库工具层，不参与运行时 | 它只生产资产；让它进运行时就会变成第二个渲染器 |
-| 栅格原子 | `components/atoms/` 下的 5 个组件（**P4 已落地**：halftone / pixelate / dither / rgbSplit / crt） | 组件层 | 原子必须可编排、有 manifest、可被门禁判 |
+| Blender 管线 | `src/tooling/scripts/blender/` 下的锁定清单、导出脚本、自检脚本（**2026-12-09 已落地**，文件清单见 §7.3；盘上另有程序化的 `src/tooling/scripts/build-3d-assets.mjs`，不属于这条管线） | 仓库工具层，不参与运行时 | 它只生产资产；让它进运行时就会变成第二个渲染器 |
+| 栅格原子 | `components/atoms/` 下的 6 个组件（**P4 落地 5 枚**：halftone / pixelate / dither / rgbSplit / crt；P5 批次三补 `atom.grain-scan`） | 组件层 | 原子必须可编排、有 manifest、可被门禁判 |
 | 成品组件 | 5 批共 36–40 个 | 组件层 | 同上 |
 
 ### 2.2 注入方式
@@ -196,7 +196,7 @@ window.__ready:        Promise.allSettled(所有 mount + 所有资产加载)
 | 标准材质 | 粗糙度、金属度、清漆、透射、自发光、贴图槽 | `material.*` token |
 | 环境光照 | 环境贴图 + 预过滤（PMREM/IBL），提供金属反射与柔和环境光 | `light.env.*` token + 资产 |
 | 自定义着色 | 组件提供片段着色器，uniform 只接受 token 名或帧号派生值 | token + 帧号 |
-| 后处理 | 泛光、景深、暗角、输出色彩空间；composer 链替代单趟手写后处理 | `post.*` token |
+| 后处理 | 泛光、景深、暗角、颗粒、输出色彩空间；composer 链替代单趟手写后处理 | `post.*` token |
 | 阴影 | 固定阴影贴图尺寸与固定排序，不做时域抖动 | `light.shadow.*` token |
 
 不做 SSAO / TAA / SSR：三者都引入时域或噪声，噪声种子与采样序列一变画面就变，与「任意帧可由帧号独立取回」冲突。要开必须同时给出「固定噪声序列 + 逐帧可复现」的证据，而现在没有。
@@ -581,7 +581,7 @@ src/tooling/scripts/blender/
 
 ### 8.1 现状与缺口
 
-**已落地（P4）**：依赖、适配器、打包注入、5 个原子、栅格令牌与测试一起进来，缺一块都不算接通——所以这一块从来不是「加个依赖」。
+**已落地（P4）**：依赖、适配器、打包注入、5 个原子、栅格令牌与测试一起进来，缺一块都不算接通——所以这一块从来不是「加个依赖」。P5 批次三补第 6 枚 `atom.grain-scan`（见 §9.1），原子总数 6 与模态分布里的 pixi 6 是同一组。
 
 | 件 | 落点 | 证据 |
 |---|---|---|
@@ -669,7 +669,7 @@ pixi 滤镜只作用于 pixi 自己的画布。DOM 文字不在它的舞台里�
 
 **实施现状（批次二至五，2026-12-09）**：批二界面物料 8 枚（`layout.window`、`layout.device-shell`、`layout.chat-panel`、`layout.form-card`、`layout.file-card`、`effect.cursor-type`、`dataviz.relation-graph`、`layout.tilted-card`）；批三只补「颗粒与扫描」1 枚（`atom.grain-scan`）——半调、抖动、像素化、通道错位、CRT 五枚沿用 P4 的既有原子，不另造第二个；批四三维对象与镜头 7 枚（`shot.prop`、`shot.vehicle`、`shot.character`、`shot.product-stage`、`shot.terrain-flyover`、`shot.water-surface`、`shot.sky-environment`），环绕展示由既有 `shot.orbit` 承担；批五动效与游戏画面 5 枚（`shot.character-action`、`effect.brush-stroke`、`effect.hit-impact`、`hud.race-readout`、`hud.minimap`），状态条由既有 `hud.status` 承担。21 枚均通过两套主题 × 两种题材的契约矩阵（`tests/gates/phaseP5b-contract.test.ts`，报告并入 `components/registry/contract-tests.json`，按 componentId 有序、每组 4 次运行）。批四的三维组件用程序化几何（与 `shot.orbit` 同一落法），**没有**把模型描述与资产链路逐组件接线——那需要 6 份 model-doc 资产与逐组件的资产哈希证据，属后续项，不当作本批已完成。
 
-**计数口径**：registry 现为 52 条 = 高级成品组件 37 + 原子 6 + 样片与门禁夹具 9。高级成品组件按「20–40 个通用高级组件」的口径计（不含原子、不含样片与夹具）：版式 12、HUD 6、数据可视化 3、动效 4、段落 1、三维与游戏镜头 11。9 枚不计入规模的是：管线样片 `shot.asset3d`、`shot.modeldoc`、`shot.scene-gorge`、`shot.scene-dunes`、`shot.game-race`（只作验收与回归），门禁夹具与演示件 `shot.blacksilent`、`shot.blacksilentplain`、`shot.open`、`shot.opencut`。模态分布：dom 32 + three 14 + pixi 6 = 52。37 同时落在本文五批合计的目标区间与 requirements 的规模区间内。
+**计数口径**：registry 现为 52 条 = 高级成品组件 37 + 原子 6 + 样片与门禁夹具 9。高级成品组件按「20–40 个通用高级组件」的口径计（不含原子、不含样片与夹具）：版式 12、HUD 6、数据可视化 3、动效 4、段落 1、三维与游戏镜头 11。9 枚不计入规模的是：管线样片 `shot.asset3d`、`shot.modeldoc`、`shot.scene-gorge`、`shot.scene-dunes`、`shot.game-race`（只作验收与回归），门禁夹具与演示件 `shot.blacksilent`、`shot.blacksilentplain`、`shot.open`、`shot.opencut`。模态分布：dom 32 + three 14 + pixi 6 = 52。37 同时落在本文五批合计的目标区间与 requirements 的规模区间内。夹具组件住 `tests/fixtures/components/`（P1 的 `shots/shaderstill` 就在其中），`listComponents` 只扫 `components/` 生产根，因此它们不进这 52 条，也不进 registry 索引。
 
 ### 9.2 单组件成本结构
 
@@ -1067,7 +1067,7 @@ pixi 滤镜只作用于 pixi 自己的画布。DOM 文字不在它的舞台里�
 | 事实 | 现在文档怎么写 | 实测是什么 | 影响 |
 |---|---|---|---|
 | 栅格适配器 | [development](development.md) §5.7.1 的差异登记曾写「适配器、模态枚举、依赖回归链路都已实现」（当时适配器文件不存在） | **P4 后已自洽**：`packages/engine/compiler/src/adapters/pixi.ts` / `pixi-page.ts` 与 5 个原子都在盘上，P4 的验收证据见 [development](development.md) §5.7.1 E28 | 该行留作历史：登记与实现不一致时以实现为准，修完即回填 |
-| 依赖安装状态 | [tech-stack](tech-stack.md) §13（版本锁定）按「已按锁定版本引入」叙述 | 动画库已安装，三维库未安装 | 基建修复阶段只该补三维库；照文档写会重复装动画库 |
+| 依赖安装状态 | [tech-stack](tech-stack.md) §13（版本锁定）按「已按锁定版本引入」叙述 | **P0 后已自洽**：动画库与三维库（`three` 及 `three-mesh-bvh`／`three-bvh-csg`）都已按锁文件引入；设计期的实测是只有动画库已安装 | 该行留作历史：当时基建修复只该补三维库，照当时文档写会重复装动画库 |
 | 空阈值项 | 多处按「五项」口径叙述待裁决阈值（[development](development.md) §7.1 的 D3 条目、development §2.5 阈值表与 [glossary](glossary.md)），缺值数量与实现不符 | 实现里为空的只有响度、真峰值、总超时三项；「五项」中的死帧、黑场、切点容差与纯色色差有保守默认值，但都不是正式值；总超时另有派生公式 | 把默认值当成待裁决值，会让门禁实现去等一个不需要等的裁决 |
 
 ---
