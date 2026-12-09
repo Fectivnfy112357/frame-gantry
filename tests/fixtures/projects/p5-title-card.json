@@ -1,0 +1,26 @@
+{
+  "id": "p5-title-card",
+  "fps": 24,
+  "width": 320,
+  "height": 240,
+  "durationFrames": 6,
+  "seed": 7,
+  "theme": {
+    "base": "dark-grid"
+  },
+  "timeline": [
+    {
+      "id": "main",
+      "component": {
+        "id": "layout.title-card",
+        "version": "1.0.0"
+      },
+      "startFrame": 0,
+      "durationFrames": 6,
+      "slots": {
+        "title": "Frame Gantry",
+        "kicker": "render sdk"
+      }
+    }
+  ]
+}

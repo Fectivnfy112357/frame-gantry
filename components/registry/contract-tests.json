@@ -46,6 +46,60 @@
     ]
   },
   {
+    "componentId": "dataviz.line-series",
+    "version": "1.0.0",
+    "runs": [
+      {
+        "theme": "dark-grid",
+        "subject": "s1",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G18/BLK-OK=pass",
+          "G20/COL-OK=pass",
+          "G29/PUB-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G18/BLK-OK=pass",
+          "G20/COL-OK=pass",
+          "G29/PUB-OK=pass"
+        ]
+      },
+      {
+        "theme": "light-editorial",
+        "subject": "s1",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G18/BLK-OK=pass",
+          "G20/COL-OK=pass",
+          "G29/PUB-OK=pass"
+        ]
+      },
+      {
+        "theme": "light-editorial",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G18/BLK-OK=pass",
+          "G20/COL-OK=pass",
+          "G29/PUB-OK=pass"
+        ]
+      }
+    ]
+  },
+  {
     "componentId": "effect.pulse",
     "version": "1.0.0",
     "runs": [
@@ -87,6 +141,60 @@
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
+        ]
+      }
+    ]
+  },
+  {
+    "componentId": "hud.readout-panel",
+    "version": "1.0.0",
+    "runs": [
+      {
+        "theme": "dark-grid",
+        "subject": "s1",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G18/BLK-OK=pass",
+          "G20/COL-OK=pass",
+          "G29/PUB-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G18/BLK-OK=pass",
+          "G20/COL-OK=pass",
+          "G29/PUB-OK=pass"
+        ]
+      },
+      {
+        "theme": "light-editorial",
+        "subject": "s1",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G18/BLK-OK=pass",
+          "G20/COL-OK=pass",
+          "G29/PUB-OK=pass"
+        ]
+      },
+      {
+        "theme": "light-editorial",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G18/BLK-OK=pass",
+          "G20/COL-OK=pass",
+          "G29/PUB-OK=pass"
         ]
       }
     ]
@@ -138,6 +246,168 @@
     ]
   },
   {
+    "componentId": "hud.subtitle-bar",
+    "version": "1.0.0",
+    "runs": [
+      {
+        "theme": "dark-grid",
+        "subject": "s1",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G18/BLK-OK=pass",
+          "G20/COL-OK=pass",
+          "G29/PUB-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G18/BLK-OK=pass",
+          "G20/COL-OK=pass",
+          "G29/PUB-OK=pass"
+        ]
+      },
+      {
+        "theme": "light-editorial",
+        "subject": "s1",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G18/BLK-OK=pass",
+          "G20/COL-OK=pass",
+          "G29/PUB-OK=pass"
+        ]
+      },
+      {
+        "theme": "light-editorial",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G18/BLK-OK=pass",
+          "G20/COL-OK=pass",
+          "G29/PUB-OK=pass"
+        ]
+      }
+    ]
+  },
+  {
+    "componentId": "hud.terminal-log",
+    "version": "1.0.0",
+    "runs": [
+      {
+        "theme": "dark-grid",
+        "subject": "s1",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G18/BLK-OK=pass",
+          "G20/COL-OK=pass",
+          "G29/PUB-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G18/BLK-OK=pass",
+          "G20/COL-OK=pass",
+          "G29/PUB-OK=pass"
+        ]
+      },
+      {
+        "theme": "light-editorial",
+        "subject": "s1",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G18/BLK-OK=pass",
+          "G20/COL-OK=pass",
+          "G29/PUB-OK=pass"
+        ]
+      },
+      {
+        "theme": "light-editorial",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G18/BLK-OK=pass",
+          "G20/COL-OK=pass",
+          "G29/PUB-OK=pass"
+        ]
+      }
+    ]
+  },
+  {
+    "componentId": "layout.chapter-card",
+    "version": "1.0.0",
+    "runs": [
+      {
+        "theme": "dark-grid",
+        "subject": "s1",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G18/BLK-OK=pass",
+          "G20/COL-OK=pass",
+          "G29/PUB-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G18/BLK-OK=pass",
+          "G20/COL-OK=pass",
+          "G29/PUB-OK=pass"
+        ]
+      },
+      {
+        "theme": "light-editorial",
+        "subject": "s1",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G18/BLK-OK=pass",
+          "G20/COL-OK=pass",
+          "G29/PUB-OK=pass"
+        ]
+      },
+      {
+        "theme": "light-editorial",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G18/BLK-OK=pass",
+          "G20/COL-OK=pass",
+          "G29/PUB-OK=pass"
+        ]
+      }
+    ]
+  },
+  {
     "componentId": "layout.grid-cards",
     "version": "1.0.0",
     "runs": [
@@ -184,6 +454,114 @@
     ]
   },
   {
+    "componentId": "layout.kinetic-type",
+    "version": "1.0.0",
+    "runs": [
+      {
+        "theme": "dark-grid",
+        "subject": "s1",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G18/BLK-OK=pass",
+          "G20/COL-OK=pass",
+          "G29/PUB-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G18/BLK-OK=pass",
+          "G20/COL-OK=pass",
+          "G29/PUB-OK=pass"
+        ]
+      },
+      {
+        "theme": "light-editorial",
+        "subject": "s1",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G18/BLK-OK=pass",
+          "G20/COL-OK=pass",
+          "G29/PUB-OK=pass"
+        ]
+      },
+      {
+        "theme": "light-editorial",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G18/BLK-OK=pass",
+          "G20/COL-OK=pass",
+          "G29/PUB-OK=pass"
+        ]
+      }
+    ]
+  },
+  {
+    "componentId": "layout.title-card",
+    "version": "1.0.0",
+    "runs": [
+      {
+        "theme": "dark-grid",
+        "subject": "s1",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G18/BLK-OK=pass",
+          "G20/COL-OK=pass",
+          "G29/PUB-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G18/BLK-OK=pass",
+          "G20/COL-OK=pass",
+          "G29/PUB-OK=pass"
+        ]
+      },
+      {
+        "theme": "light-editorial",
+        "subject": "s1",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G18/BLK-OK=pass",
+          "G20/COL-OK=pass",
+          "G29/PUB-OK=pass"
+        ]
+      },
+      {
+        "theme": "light-editorial",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G18/BLK-OK=pass",
+          "G20/COL-OK=pass",
+          "G29/PUB-OK=pass"
+        ]
+      }
+    ]
+  },
+  {
     "componentId": "layout.two-column",
     "version": "1.0.0",
     "runs": [
@@ -225,6 +603,60 @@
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
+        ]
+      }
+    ]
+  },
+  {
+    "componentId": "layout.vertical-copy",
+    "version": "1.0.0",
+    "runs": [
+      {
+        "theme": "dark-grid",
+        "subject": "s1",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G18/BLK-OK=pass",
+          "G20/COL-OK=pass",
+          "G29/PUB-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G18/BLK-OK=pass",
+          "G20/COL-OK=pass",
+          "G29/PUB-OK=pass"
+        ]
+      },
+      {
+        "theme": "light-editorial",
+        "subject": "s1",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G18/BLK-OK=pass",
+          "G20/COL-OK=pass",
+          "G29/PUB-OK=pass"
+        ]
+      },
+      {
+        "theme": "light-editorial",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G18/BLK-OK=pass",
+          "G20/COL-OK=pass",
+          "G29/PUB-OK=pass"
         ]
       }
     ]

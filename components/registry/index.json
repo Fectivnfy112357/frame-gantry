@@ -1,6 +1,6 @@
 {
   "indexVersion": "1.0.0",
-  "generatedAt": "2026-12-09T02:11:56.400Z",
+  "generatedAt": "2026-12-09T07:27:21.496Z",
   "entries": [
     {
       "id": "dataviz.bar-series",
@@ -24,6 +24,28 @@
       }
     },
     {
+      "id": "dataviz.line-series",
+      "version": "1.0.0",
+      "granularity": "dataviz",
+      "modality": "dom",
+      "manifestDigest": "06d689675cd071727814609abca4ff3518b8a97ec653e90c1d05d8b53b0bcb62",
+      "tokenSummary": [
+        "color.surface",
+        "color.accent",
+        "color.muted"
+      ],
+      "assetBytes": 0,
+      "licenseSummary": {
+        "redistributable": true,
+        "kinds": [
+          "MIT"
+        ],
+        "sources": [
+          "self"
+        ]
+      }
+    },
+    {
       "id": "effect.pulse",
       "version": "1.0.0",
       "granularity": "effect",
@@ -31,6 +53,29 @@
       "manifestDigest": "8935123164a309345a477d29e2666378bca68a3df918e252e4856e4972d16df8",
       "tokenSummary": [
         "color.surface"
+      ],
+      "assetBytes": 0,
+      "licenseSummary": {
+        "redistributable": true,
+        "kinds": [
+          "MIT"
+        ],
+        "sources": [
+          "self"
+        ]
+      }
+    },
+    {
+      "id": "hud.readout-panel",
+      "version": "1.0.0",
+      "granularity": "hud",
+      "modality": "dom",
+      "manifestDigest": "30ab75ecfd7f0b9a1b593332ef0ae4eb5914f7eee5823ef092e342ee4b4cfb2f",
+      "tokenSummary": [
+        "color.surface",
+        "color.text",
+        "color.accent",
+        "type.family.body"
       ],
       "assetBytes": 0,
       "licenseSummary": {
@@ -65,6 +110,76 @@
       }
     },
     {
+      "id": "hud.subtitle-bar",
+      "version": "1.0.0",
+      "granularity": "hud",
+      "modality": "dom",
+      "manifestDigest": "a79ace4e3a770680ea2f206a00e9ec3fe2e0d9f8c39f2061c1c5b502c136be71",
+      "tokenSummary": [
+        "color.surface",
+        "color.text",
+        "color.muted",
+        "type.family.body"
+      ],
+      "assetBytes": 0,
+      "licenseSummary": {
+        "redistributable": true,
+        "kinds": [
+          "MIT"
+        ],
+        "sources": [
+          "self"
+        ]
+      }
+    },
+    {
+      "id": "hud.terminal-log",
+      "version": "1.0.0",
+      "granularity": "hud",
+      "modality": "dom",
+      "manifestDigest": "229f2c10eeccd634edf4a2a244ca912c6bfab02c09e757b3c8ea06399888b150",
+      "tokenSummary": [
+        "color.surface",
+        "color.text",
+        "color.muted",
+        "color.accent",
+        "type.family.body"
+      ],
+      "assetBytes": 0,
+      "licenseSummary": {
+        "redistributable": true,
+        "kinds": [
+          "MIT"
+        ],
+        "sources": [
+          "self"
+        ]
+      }
+    },
+    {
+      "id": "layout.chapter-card",
+      "version": "1.0.0",
+      "granularity": "layout",
+      "modality": "dom",
+      "manifestDigest": "8a9352141c8ce89d1024063db44eed77abf40627ff9c14cbeda7277b12df9b93",
+      "tokenSummary": [
+        "color.surface",
+        "color.text",
+        "color.accent",
+        "type.family.body"
+      ],
+      "assetBytes": 0,
+      "licenseSummary": {
+        "redistributable": true,
+        "kinds": [
+          "MIT"
+        ],
+        "sources": [
+          "self"
+        ]
+      }
+    },
+    {
       "id": "layout.grid-cards",
       "version": "1.0.0",
       "granularity": "layout",
@@ -72,6 +187,52 @@
       "manifestDigest": "225001dccf95996f33ada5f9c8e8b61000a2a805aa29f3c56bf777a4e46b5f73",
       "tokenSummary": [
         "color.surface"
+      ],
+      "assetBytes": 0,
+      "licenseSummary": {
+        "redistributable": true,
+        "kinds": [
+          "MIT"
+        ],
+        "sources": [
+          "self"
+        ]
+      }
+    },
+    {
+      "id": "layout.kinetic-type",
+      "version": "1.0.0",
+      "granularity": "layout",
+      "modality": "dom",
+      "manifestDigest": "6e46fad875f82f0719b69188f288477afaf8d83c41029730feeefdf605b57eca",
+      "tokenSummary": [
+        "color.surface",
+        "color.text",
+        "color.muted",
+        "type.family.body"
+      ],
+      "assetBytes": 0,
+      "licenseSummary": {
+        "redistributable": true,
+        "kinds": [
+          "MIT"
+        ],
+        "sources": [
+          "self"
+        ]
+      }
+    },
+    {
+      "id": "layout.title-card",
+      "version": "1.0.0",
+      "granularity": "layout",
+      "modality": "dom",
+      "manifestDigest": "78f88ce1eedd442d1b46535ea981a22591b75e9ff44785ebdec5e4ef029e559f",
+      "tokenSummary": [
+        "color.surface",
+        "color.text",
+        "color.muted",
+        "type.family.body"
       ],
       "assetBytes": 0,
       "licenseSummary": {
@@ -93,6 +254,28 @@
       "tokenSummary": [
         "color.surface",
         "color.accent"
+      ],
+      "assetBytes": 0,
+      "licenseSummary": {
+        "redistributable": true,
+        "kinds": [
+          "MIT"
+        ],
+        "sources": [
+          "self"
+        ]
+      }
+    },
+    {
+      "id": "layout.vertical-copy",
+      "version": "1.0.0",
+      "granularity": "layout",
+      "modality": "dom",
+      "manifestDigest": "dac3b7c129666c2d626400ff395b7b90da88d834feff94877781ca98f7027659",
+      "tokenSummary": [
+        "color.surface",
+        "color.text",
+        "type.family.body"
       ],
       "assetBytes": 0,
       "licenseSummary": {
