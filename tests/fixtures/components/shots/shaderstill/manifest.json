@@ -1,0 +1,81 @@
+{
+  "manifestVersion": "1.1.0",
+  "id": "shot.shaderstill",
+  "version": "1.0.0",
+  "granularity": "shot",
+  "modality": "three",
+  "inputs": [],
+  "children": null,
+  "themeTokens": {
+    "consumes": [
+      "color.surface",
+      "color.accent"
+    ],
+    "optional": [
+      "post.bloom.strength",
+      "post.vignette"
+    ]
+  },
+  "assets": [],
+  "license": null,
+  "timing": {
+    "durationFrames": 2,
+    "cutPointsDeclared": []
+  },
+  "randomness": {
+    "usesSeed": false
+  },
+  "acceptance": {
+    "maxStillFrames": 0,
+    "colorDeviation": {
+      "space": "srgb",
+      "metric": "maxChannelDelta",
+      "maxDelta": 6,
+      "sampleRegions": [
+        {
+          "id": "subject",
+          "frames": "all",
+          "rect": {
+            "x": 100,
+            "y": 60,
+            "width": 120,
+            "height": 120
+          },
+          "expect": {
+            "kind": "effect"
+          }
+        },
+        {
+          "id": "corner",
+          "frames": "all",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "width": 24,
+            "height": 16
+          },
+          "expect": {
+            "kind": "notJudged",
+            "reason": "corner is intentionally empty frame margin; no subject there"
+          }
+        }
+      ]
+    }
+  },
+  "capabilities": {
+    "requiresWebGL": true,
+    "requiresThree": true,
+    "requiresPixi": false,
+    "perFrameRender": true
+  },
+  "drawContract": {
+    "perFrameRender": true,
+    "awaitReady": true,
+    "deterministic": true
+  },
+  "failureHints": {
+    "G3": "consumes must list every theme token the component reads",
+    "G29": "custom shading goes through ctx.shader: uniforms accept token names or frame-derived values only",
+    "G14": "perFrameRender=true requires exactly one scene render per drawn frame"
+  }
+}
