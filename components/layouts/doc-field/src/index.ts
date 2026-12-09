@@ -106,6 +106,17 @@ export default {
     const s = ctx.slots || {}
     const theme = ctx.theme
     const f = (ctx.frameIndex as number) + (typeof s.phase === 'number' ? s.phase : 0)
+
+    // 入退场：宿主在节点区间之外不再调用 drawAt，画面上会残留最后一帧（引擎没有实例卸载）。
+    // 因此节点在自己的末尾 10 帧把整层淡到 0，残留帧是完全透明的；开头 8 帧淡入，避免硬起。
+    const _el = ctx.el as HTMLElement
+    const _from = typeof s.fadeIn === 'number' ? s.fadeIn : -1e9
+    const _to = typeof s.fadeOut === 'number' ? s.fadeOut : 1e9
+    const _a = Math.max(0, Math.min(1, (f - _from) / 8, (_to - 1 - f) / 10))
+    const _aText = _a.toFixed(3)
+    if (_el.style.opacity !== _aText) _el.style.opacity = _aText
+    if (_a <= 0) return
+
     const paper = rgbOf(theme['color.surface'])
     const ink = rgbOf(theme['color.text'])
     const accent = rgbOf(theme['color.accent'])
@@ -124,7 +135,9 @@ export default {
       const gap = 22
       const total = widths.reduce((a: number, b: number) => a + b, 0) + gap * Math.max(0, items.length - 1)
       let x = (w - total) / 2
-      const y = h * 0.5 - 32
+      // y 槽位：0..1 指定这一行落在画面的哪个高度（默认居中），避免与大字标题撞在一起
+      const rowY = typeof s.y === 'number' ? Math.max(0, Math.min(1, s.y)) : 0.5
+      const y = h * rowY - 32
       for (let i = 0; i < items.length; i++) {
         const appear = easeOut((f - i * 2) / 10)
         if (appear <= 0) break

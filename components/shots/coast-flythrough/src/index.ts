@@ -103,6 +103,14 @@ export default {
     const theme = ctx.theme
     const span = typeof s.span === 'number' ? s.span : 387
     const local = (ctx.frameIndex as number) + (typeof s.phase === 'number' ? s.phase : 0)
+    // 入退场：宿主在节点区间之外不再调用 drawAt，画面上会残留最后一帧（引擎没有实例卸载）。
+    const _el = ctx.el as HTMLElement
+    const _from = typeof s.fadeIn === 'number' ? s.fadeIn : -1e9
+    const _to = typeof s.fadeOut === 'number' ? s.fadeOut : 1e9
+    const _a = Math.max(0, Math.min(1, (local - _from) / 8, (_to - 1 - local) / 10))
+    const _aText = _a.toFixed(3)
+    if (_el.style.opacity !== _aText) _el.style.opacity = _aText
+    if (_a <= 0) return
     const t = Math.max(0, Math.min(1, local / span))
 
     const sky = mixTo(rgbOf(theme['color.accent']), [255, 255, 255], 0.78)

@@ -54,9 +54,9 @@ const FILMS = {
     nodes: [
       bg(0, 1818, WARM),
       n('ch1', 'layout.chapter-label', 0, 420, { index: 1, label: 'Local, open-source', total: 4 }),
-      n('h1', 'layout.headline-reveal', 0, 300, { text: 'Your context is everywhere.', align: 'left', scale: 0.78 }),
       n('cap1', 'hud.caption-line', 60, 240, { text: 'It catches what matters, before you ask.' }),
-      n('sc1', 'layout.doc-field', 120, 280, {
+      n('h1', 'layout.headline-reveal', 0, 300, { text: 'Your context is everywhere.', align: 'left', scale: 0.78 }),
+      n('sc1', 'layout.doc-field', 120, 210, {
         mode: 'scatter',
         items: [
           'Re: Japan launch timeline',
@@ -151,7 +151,7 @@ const FILMS = {
     nodes: [
       bg(0, 836, WARM),
       n('h1', 'layout.headline-reveal', 0, 120, { text: 'Who can help me', align: 'left', scale: 0.86 }),
-      n('chips', 'layout.doc-field', 20, 150, { mode: 'row', items: ['Email', 'Slack', 'Calendar', 'Files'] }),
+      n('chips', 'layout.doc-field', 20, 150, { mode: 'row', y: 0.64, items: ['Email', 'Slack', 'Calendar', 'Files'] }),
       n('cap1', 'hud.caption-line', 40, 120, { text: 'Ask Linger anything, in plain words.' }),
       n('panel', 'layout.ui-panel', 150, 300, {
         title: 'All your context, connected',
@@ -166,7 +166,7 @@ const FILMS = {
         accentRow: 0
       }),
       n('cap2', 'hud.caption-line', 170, 260, { text: 'It searches your mail, chat, files and calendar at once.' }),
-      n('sc', 'layout.doc-field', 430, 200, {
+      n('sc', 'layout.doc-field', 380, 130, {
         mode: 'scatter',
         items: [
           'Re: Japan launch timeline',
@@ -177,8 +177,8 @@ const FILMS = {
           "Emre's doc 5.docx"
         ]
       }),
-      n('h2', 'layout.headline-reveal', 460, 200, { text: 'One line that matters.', align: 'center', scale: 0.8 }),
-      n('chat', 'layout.ui-chat', 560, 300, {
+      n('h2', 'layout.headline-reveal', 496, 110, { text: 'One line that matters.', align: 'center', scale: 0.8 }),
+      n('chat', 'layout.ui-chat', 556, 144, {
         title: 'Linger',
         handle: 'on your machine',
         anchor: 'left',
@@ -188,9 +188,9 @@ const FILMS = {
           { role: 'agent', text: 'Maya Chen can help. Here is a draft. Nothing is sent without you.' }
         ]
       }),
-      n('cap3', 'hud.caption-line', 580, 220, { text: 'It drafts the email. Nothing is sent without you.' }),
-      n('h3', 'layout.headline-reveal', 700, 140, { text: 'Less searching.', align: 'center', scale: 0.9 }),
-      n('end', 'layout.brand-endcard', 760, 76, {
+      n('cap3', 'hud.caption-line', 570, 120, { text: 'It drafts the email. Nothing is sent without you.' }),
+      n('h3', 'layout.headline-reveal', 706, 70, { text: 'Less searching.', align: 'center', scale: 0.9 }),
+      n('end', 'layout.brand-endcard', 776, 60, {
         wordmark: 'Linger',
         tagline: 'More moving forward.',
         footer: 'your agents - your machine - your rules',
@@ -208,7 +208,7 @@ const FILMS = {
         align: 'left',
         scale: 0.56
       }),
-      n('chips', 'layout.doc-field', 40, 150, { mode: 'row', items: ['Claude Code', 'ChatGPT', 'Gemini'] }),
+      n('chips', 'layout.doc-field', 40, 150, { mode: 'row', y: 0.66, items: ['Claude Code', 'ChatGPT', 'Gemini'] }),
       n('cap1', 'hud.caption-line', 60, 140, { text: 'One request for a whole launch.' }),
       n('room', 'layout.ui-panel', 180, 260, {
         title: 'New Room - v2.4 launch package',
@@ -280,11 +280,11 @@ const FILMS = {
 }
 
 const CHUNK_BY_FILM = {
-  'v1-linger-brand': 240,
-  'v2-linger-search': 240,
-  'v3-linger-room': 240,
-  'v4-coast-flythrough': 120,
-  'v5-mascot-typing': 240
+  'v1-linger-brand': 150,
+  'v2-linger-search': 150,
+  'v3-linger-room': 150,
+  'v4-coast-flythrough': 60,
+  'v5-mascot-typing': 150
 }
 
 function chunks(duration, size) {
@@ -297,16 +297,24 @@ function projectFor(name, film, chunk) {
   const len = chunk.end - chunk.start
   const timeline = []
   for (const node of film.nodes) {
-    const s = node.startFrame
-    const e = node.startFrame + node.durationFrames
-    const from = Math.max(s, chunk.start)
-    const to = Math.min(e, chunk.end)
+    const from = Math.max(node.startFrame, chunk.start)
+    const to = Math.min(node.startFrame + node.durationFrames, chunk.end)
     if (to <= from) continue
     timeline.push({
       ...node,
       startFrame: from - chunk.start,
       durationFrames: to - from,
-      slots: { ...(node.slots || {}), phase: from }
+      // phase：全局帧相位（分块后画面连续）；fadeIn/fadeOut：全局入退场帧，
+      // 组件据此淡入淡出，退场后残留的那一帧是完全透明的（宿主没有实例卸载）。
+      slots: {
+        ...(node.slots || {}),
+        phase: from,
+        fadeIn: node.startFrame,
+        // 片尾仍要可见：节点结束不早于整片时长时干脆不传 fadeOut（组件默认 1e9，不做淡出）
+        ...(node.startFrame + node.durationFrames >= film.duration
+          ? {}
+          : { fadeOut: node.startFrame + node.durationFrames })
+      }
     })
   }
   return {
@@ -342,7 +350,7 @@ function renderChunk(name, film, ch, dir) {
   const proj = join(PROJ, name + '-c' + ch.start + '.json')
   const outDir = join(dir, 'c' + ch.start)
   let ok = false
-  for (let attempt = 0; attempt < 2 && !ok; attempt++) {
+  for (let attempt = 0; attempt < 3 && !ok; attempt++) {
     rmSync(outDir, { recursive: true, force: true })
     ok = sh(
       'node',

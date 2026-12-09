@@ -54,6 +54,24 @@
         0,
         100000
       ]
+    },
+    {
+      "name": "fadeIn",
+      "type": "number",
+      "required": false,
+      "range": [
+        0,
+        100000
+      ]
+    },
+    {
+      "name": "fadeOut",
+      "type": "number",
+      "required": false,
+      "range": [
+        0,
+        100000
+      ]
     }
   ],
   "children": null,
