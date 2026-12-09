@@ -10,7 +10,9 @@
 |---|---|
 | 产品要做什么、不做什么、什么算过拟合 | [requirements](requirements.md) |
 | 每道门禁的可执行判据、输入、夹具与实现位置 | [gates](gates.md) |
-| 文件级规格、契约字段表、阈值表、测试策略、实施现状 | [development](development.md) |
+| 文件级规格、契约字段表、阈值表、测试策略、规格与实现的差异登记 | [development](development.md) |
+| 写下的这句话该归哪份文档、要不要新建、引用与表格怎么改不算改坏接口 | [doc-system](doc-system.md) |
+| 阶段计划、排期、成本、各阶段实施现状 | 事项目录（不在本仓；分界判据见 [doc-system](doc-system.md) §8） |
 | 目录职责与改动落点 | [code-map](code-map.md) |
 | 选了哪些技术、为什么、被排除的候选 | [tech-stack](tech-stack.md) |
 | 明确不做的事与被强制的位置 | [non-goals](non-goals.md) |
