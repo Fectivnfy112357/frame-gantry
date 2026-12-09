@@ -1,24 +1,25 @@
-# CODE_MAP.md — 代码在哪、改动落到哪
+# code-map — 代码在哪、改动落到哪
 
 本文回答两件事：**每个目录负责什么**、**我要改一件事该先动哪个文件**。
-它不回答「为什么这样切」（那是 [ARCHITECTURE.md](ARCHITECTURE.md) §1–§2 的事），也不写文件级规格（导出符号、允许依赖、不做什么在 [DEVELOPMENT.md](DEVELOPMENT.md) §1.3–§1.8）。
+它不回答「为什么这样切」（那是 [architecture](architecture.md) §2 的事），也不写文件级规格（导出符号、允许依赖、不做什么在 [development](development.md) §1.3–§1.8）。
 
-**它会过期**：目录增删要同一次改动里改本文。`npm run docs:check` 守一件事——本文列出的 `packages/<name>` 与磁盘上的包目录双向一致；其余行（落点、职责）归评审。
+**它会过期**：目录增删要同一次改动里改本文。`npm run docs:check` 守一件事——本文列出的 `packages/<name>` 与磁盘上的包目录双向一致；其余行（落点、职责）归评审。包数以磁盘为准，本文不另记一个「共几个」的数字。
 
 ## 1. 顶层目录
 
 | 目录 | 是什么 | 谁在改它 |
 |---|---|---|
-| `packages/` | 源码，10 个 npm workspaces 包（见 §2） | 实现改动 |
+| `packages/` | 源码，每个子目录一个 npm workspace 包（见 §2） | 实现改动 |
 | `components/` | 组件库，每个 `<group>/<id>/` 一枚 `manifest.json` + 实现 | 新增/修改组件 |
 | `themes/` | 主题包（token 与变体） | 新增/修改主题 |
 | `fixtures/` | 门禁与测试夹具。**含故意写坏的源码**，ESLint 与 Prettier 已排除 | 新增门禁时必须加 |
 | `tests/` | 四层测试：`unit/` `contract/` `gates/` `e2e/` | 写测试 |
 | `tools/` | 仓库级脚本（不参与运行时）：门禁自测、文档检查、脚本化生成、CI 入口 | 改流程时 |
+| `doc/` | 文档体系。每份文档一个拥有者，见 [AGENTS.md](../AGENTS.md) §2 | 改文档时 |
 | `registry/` | 组件索引与登记表。`index.json` 是**生成物**，其余是登记数据 | 改组件后重生成 |
 | `out/` | 运行期产物（帧、mp4、报告），已 gitignore | 不手改 |
 
-## 2. 十个包
+## 2. 包清单
 
 | 目录 | 职责 | 入口 |
 |---|---|---|
@@ -37,22 +38,22 @@
 
 | 我要改 | 先动这里 | 通常连带 |
 |---|---|---|
-| 某道门禁的判据 | `packages/gates/src/{pre,probe,mid,post,publish}/` 下的 `g<id>-*.ts` | `fixtures/gates/<gateId>/`、DEVELOPMENT §4.3 的卡片 |
-| 阻断消息的措辞或格式 | `packages/gates/src/messages.ts` | ARCHITECTURE §7.3 的模板与五要素 |
-| 门禁的段归属或退役 | `packages/gates/src/registry.ts` | ARCHITECTURE §7.4–§7.7、DEVELOPMENT §4.2 |
-| 契约字段或类型 | `packages/schema/src/{project,manifest,plan}.ts` | `contracts/*.json`、`json-schema/*.json`、ARCHITECTURE §5.2 表、DEVELOPMENT §2 |
-| 阈值默认值或新常量 | `packages/schema/src/threshold-defaults.ts` | DEVELOPMENT §2.6（`UT-SCHEMA-12` 会拦其它位置的数值常量） |
+| 某道门禁的判据 | `packages/gates/src/{pre,probe,mid,post,publish}/` 下的 `g<id>-*.ts` | `fixtures/gates/<gateId>/`、[gates](gates.md) §5 的卡片 |
+| 阻断消息的措辞或格式 | `packages/gates/src/messages.ts` | [gates](gates.md) §1.2 的模板与五要素 |
+| 门禁的段归属或退役 | `packages/gates/src/registry.ts` | [gates](gates.md) §4、[architecture](architecture.md) §6.2 |
+| 契约字段或类型 | `packages/schema/src/{project,manifest,plan}.ts` | `contracts/*.json`、`json-schema/*.json`、[development](development.md) §2 的字段表 |
+| 阈值默认值或新常量 | `packages/schema/src/threshold-defaults.ts` | [development](development.md) §2.5（`UT-SCHEMA-12` 会拦其它位置的数值常量） |
 | 命名空间前缀 | `packages/schema/src/naming.ts` | 各 `package.json` 的 `name`、`CT-SCHEMA-09` |
 | 编译产物长什么样 | `packages/compiler/src/host-template.ts`（结构标记唯一产源） | G6 的判据、`fixtures/gates/g06/` |
-| 主题解析或 token 注入 | `packages/compiler/src/theme-resolve.ts` | `themes/`、G3a/G29 |
-| 渲染启动参数 | `packages/runtime/src/argv.ts`（唯一构造点） | G11c、`packages/runtime/src/backends.ts` |
+| 主题解析或 token 注入 | `packages/compiler/src/theme-resolve.ts` | `themes/`、G3/G29 |
+| 渲染启动参数 | `packages/runtime/src/argv.ts`（唯一构造点） | G11 的三段、`packages/runtime/src/backends.ts` |
 | 帧捕获或帧命名 | `packages/runtime/src/capture.ts` | G14、fingerprint |
 | 音频响度或封装 | `packages/postprocess/src/{loudnorm,mux,measure}.ts` | G21、`threshold-defaults.ts` 的 LUFS/TP |
 | 校验规则 | `packages/validator/src/rules/` | `rules/shared.ts`、G17–G23 的判据 |
 | 交付包内容 | `packages/sdk/src/deliver.ts` | G31、`packages/sdk/src/evidence.ts` |
 | 新增一个组件 | `components/<group>/<id>/` | `npm run registry:index`、G4/G25 的 contract test |
-| CLI 参数或退出码 | `packages/cli/src/index.ts` | DEVELOPMENT §3.1、ARCHITECTURE §3.2 |
-| 文档或入口 | [AGENTS.md](AGENTS.md) §1 | `npm run docs:check` |
+| CLI 参数或退出码 | `packages/cli/src/index.ts` | [development](development.md) §3.1、[architecture](architecture.md) §4.3 |
+| 文档或入口 | [AGENTS.md](../AGENTS.md) §1 | `npm run docs:check` |
 
 ## 4. 唯一事实源
 
@@ -63,20 +64,21 @@
 | 包名前缀 `@render-sdk` | `packages/schema/src/naming.ts` | `CT-SCHEMA-09` |
 | 阈值默认值 | `packages/schema/src/threshold-defaults.ts` | `UT-SCHEMA-12` |
 | 层间依赖规则 | `.dependency-cruiser.cjs` 的 `forbidden` 数组（条数以该数组为准，不在文档里记数） | `npm run depcruise`、`tests/unit/deps` |
-| 依赖版本 | `package-lock.json` | 文档只引用版本观察值，不改写 lockfile |
+| 依赖版本 | `package-lock.json` | 文档不复述版本号 |
 | 契约字段集合 | `packages/schema/src/{project,manifest,plan}.ts` | `npm run spec:sync` 与 G30④（同一实现） |
 | 门的段归属与退役 | `packages/gates/src/registry.ts` | 门禁自测与 `GATE_IDS` |
-| 门禁卡输入行 ↔ 别名 | `tools/input-alias.json` + DEVELOPMENT §2.5 | `UT-GATE-07` |
+| 门禁卡输入行 ↔ 别名 | `tools/input-alias.json` + [gates](gates.md) §2 | `UT-GATE-07` |
 | 组件清单与索引 | `components/*/*/manifest.json` | `npm run registry:index`（`registry/index.json` 是产物） |
-| 文档入口与拥有者 | [AGENTS.md](AGENTS.md) §1–§2 | `npm run docs:check`（只守覆盖与链接） |
-| 明确不做的事 | [NON_GOALS.md](NON_GOALS.md) | 评审（`docs:check` 只验链接可达） |
+| 文档入口与拥有者 | [AGENTS.md](../AGENTS.md) §1–§2 | `npm run docs:check`（只守覆盖与链接） |
+| 术语含义 | [glossary](glossary.md) | 评审 |
+| 明确不做的事 | [non-goals](non-goals.md) | 评审（`docs:check` 只验链接可达） |
 
 ## 5. 改这个文件之前先看一眼谁在读它
 
 | 文件 | 谁在读 | 改它的后果 |
 |---|---|---|
-| `ARCHITECTURE.md` §5.2 表与 §5.3 标题 | `packages/gates/src/publish/contract-sync.ts`（解析到 §5.3 标题为止） | 改标题或删表 → `spec:sync` 报「文档结构不可解析」，G30④ 阻断 |
-| `DEVELOPMENT.md` 的 `export interface {RenderPlan,PlanComponent,ProjectInput}` | 同上（按两个空格缩进取字段名） | 改缩进或字段名 → 漂移报告 |
-| `DEVELOPMENT.md` 的 `#### G<id>` 标题与 §2.5 输入表行（首列为「输入」） | `tests/unit/gates/inputs.test.ts` | 少一张卡或改名 → `UT-GATE-07` 失败 |
-| 仓根任意 `.md` 的表格 | `tools/md-table-lint.mjs`（只扫仓根） | 某行少一列 → `md:lint` 失败 |
-| 仓根任意 `.md` 的相对链接 | `tools/docs-check.mjs` | 改名不更新链接 → `docs:check` 失败 |
+| `doc/development.md` 的 manifest 字段表与其后的「字段 → 消费方」标题 | `packages/gates/src/publish/contract-sync.ts`（解析到这个标题为止） | 改标题或删表 → `spec:sync` 报「文档结构不可解析」，G30④ 阻断 |
+| `doc/development.md` 的 `export interface {RenderPlan,PlanComponent,ProjectInput}` | 同上（按两个空格缩进取字段名） | 改缩进或字段名 → 漂移报告 |
+| `doc/gates.md` 的 `#### G<id>` 标题与 §2 输入表行（首列为「输入」） | `tests/unit/gates/inputs.test.ts` | 少一张卡或改名 → `UT-GATE-07` 失败 |
+| `AGENTS.md` 与 `doc/*.md` 的表格 | `tools/md-table-lint.mjs`（扫仓根与 `doc/`） | 某行少一列 → `md:lint` 失败 |
+| `AGENTS.md` 与 `doc/*.md` 的相对链接 | `tools/docs-check.mjs` | 改名不更新链接 → `docs:check` 失败 |

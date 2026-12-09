@@ -1,29 +1,28 @@
 # 图形化渲染框架 · 技术选择文档
 
-版本：v0.1（基于实测的技术选择）
-状态：选型已定（2026-12-07 的四项决定与本轮渲染后端方向已并入，见第 12 节）；部分条目仍待验证，见第 14 节。
+状态：选型已定（已裁决的四项决定与渲染后端方向见 §12）；部分条目仍待验证，见 §14。
 
-**本文定位**：只回答「实现这个图形化渲染框架要用哪些技术、这些技术怎么用」。不含 SDK 架构、模块划分、接口签名与交付形态。需求边界以同目录 REQUIREMENTS.md 为准，本文不修改需求。
+**本文定位**：只回答「实现这个图形化渲染框架要用哪些技术、这些技术怎么用」。不含 SDK 架构、模块划分、接口签名与交付形态。需求边界以 [requirements](requirements.md) 为准，本文不修改需求。
 
-**证据口径**：本文所有「实测」结论都来自本机实跑，报告位置见附录 B。许可只记录依赖包声明的许可字符串，不做许可判定。
+**证据口径**：本文所有「实测」结论都来自本机实跑。**依赖的具体版本以 lockfile 为准，本文不复述**——本文只说「选了什么、为什么、用在哪」，以及升级时必须守住什么。许可只记录依赖包声明的许可字符串，不做许可判定。
 
 ---
 
 ## 1. 结论速览
 
-| 层 | 选型 | 版本 | 许可字符串（仅记录） | 在框架里的角色 |
-|---|---|---|---|---|
-| 渲染宿主 | HyperFrames | 0.10.17 | Apache-2.0 | 本地 Chrome 页面捕获、按帧 seek、PNG 序列 / MP4 出片、AAC 混音、lint |
-| 3D | three.js | 0.187.0 | MIT | 模型、材质、灯光、三维相机、后处理 |
-| 2D 栅格绘制 | pixi.js | 8.23.0 | MIT | 精灵、粒子、Canvas 密集绘制、像素类效果 |
-| 2D 滤镜 | pixi-filters | 6.1.5 | MIT | pixelate / ascii / dot / rgb-split / crt 等 |
-| 2D 常规内容 | HTML / CSS / SVG | 宿主原生 | — | 文字排版、形状、遮罩、HUD、图表 |
-| 动画时间 | GSAP | 3.15.1 | GSAP Standard 'no charge' license | 暂停时间线，由宿主按帧号驱动 |
-| 音频出片 | 宿主 AAC 混音 | — | — | 只保证音轨存在 |
-| 音频后处理 | ffmpeg | 8.0.1 | — | loudnorm + alimiter，并对最终编码复测 |
-| 测量工具 | ffprobe / ffmpeg framemd5 | 8.0.1 | — | 规格核验、逐帧哈希、响度测量 |
-| 运行时 | Node.js / npm | 26.8.1 / 12.2.2 | — | 工具链 |
-| 浏览器 | 捕获浏览器 `chrome-headless-shell`（hyperframes 自带） | 158.0.8127.88 | — | 实际渲染进程；系统 Chrome 152 不参与（2026-12-08 更正） |
+| 层 | 选型 | 许可字符串（仅记录） | 在框架里的角色 |
+|---|---|---|---|
+| 渲染宿主 | HyperFrames | Apache-2.0 | 本地 Chrome 页面捕获、按帧 seek、PNG 序列 / MP4 出片、AAC 混音、lint |
+| 3D | three.js | MIT | 模型、材质、灯光、三维相机、后处理 |
+| 2D 栅格绘制 | pixi.js | MIT | 精灵、粒子、Canvas 密集绘制、像素类效果 |
+| 2D 滤镜 | pixi-filters | MIT | pixelate / ascii / dot / rgb-split / crt 等 |
+| 2D 常规内容 | HTML / CSS / SVG | — | 文字排版、形状、遮罩、HUD、图表 |
+| 动画时间 | GSAP | GSAP Standard 'no charge' license | 暂停时间线，由宿主按帧号驱动 |
+| 音频出片 | 宿主 AAC 混音 | — | 只保证音轨存在 |
+| 音频后处理 | ffmpeg | — | loudnorm + alimiter，并对最终编码复测 |
+| 测量工具 | ffprobe / ffmpeg framemd5 | — | 规格核验、逐帧哈希、响度测量 |
+| 运行时 | Node.js / npm | — | 工具链 |
+| 浏览器 | 捕获浏览器 `chrome-headless-shell`（宿主自带） | — | 实际渲染进程；系统 Chrome 不参与 |
 
 **宿主关系**：直接依赖 HyperFrames，**不 fork**。理由与触发条件见 3.7。
 
@@ -35,13 +34,13 @@
 
 1. **3D 原子可用**：模型、材质、灯光、三维相机、后处理能在同一宿主里跑。
 2. **能承载声明式组件与时间编排**：组件可注册、参数可声明、时间线可按帧 seek。
-3. **固定渲染后端配置下可复现**：同机 + 同 Chrome 版本 + 同光栅后端 + 单 worker 下，无损 PNG 序列重复渲染与任意顺序渲染逐位一致。超出这四个条件的比较只作对照，不参与合格判定。
+3. **固定渲染后端配置下可复现**：可复现条件的定义与判定见 [architecture](architecture.md) §5.4。选型层面的要求是「选中的技术栈必须能在该条件下稳定出片」；超出条件的比较只作对照，不参与合格判定。
 
 被排除的候选与理由见第 11 节。
 
 ---
 
-## 3. 渲染宿主：HyperFrames 0.10.17
+## 3. 渲染宿主：HyperFrames
 
 ### 3.1 它承担什么、不承担什么
 
@@ -55,8 +54,8 @@
 |---|---|---|
 | 组合根标记 | main 元素带 data-composition-id="root" | 缺失时**静默少帧且 exit 0** |
 | 画布与时长 | data-width / data-height / data-fps / data-duration | 缺失则无法按声明渲染 |
-| 有 GSAP 时间线 | window.__timelines = { root: tl }（按 composition id 键控的对象） | 用数组 [tl] 不被识别，触发 45 秒 sub_timeline_readiness_timeout；实测单次渲染 49.4 秒，改正后 3.6 秒 |
-| 无时间线 | 宿主标记 data-no-timeline | 缺失则等 45 秒超时 |
+| 有 GSAP 时间线 | window.__timelines = { root: tl }（按 composition id 键控的对象） | 用数组 [tl] 不被识别，走到慢路径（实测单次渲染 49.4 秒，用对象键控后 3.6 秒）；锁定版本不再出现 45 秒 readiness 等待 |
+| 无时间线 | 宿主标记 data-no-timeline | 缺失时宿主行为不可控（旧版本会等 45 秒超时，锁定版本不再卡住但会静默产错帧） |
 | 媒体元素 | 必须有 id | 缺 id 时 lint 判为媒体静音 |
 | 项目根 | 必须有 index.html | 缺失时报 No composition found，且 favicon.ico 返回 404（非阻断） |
 
@@ -98,12 +97,12 @@ DBUS_SESSION_BUS_ADDRESS=unix:path=/dev/null PUPPETEER_SKIP_DOWNLOAD=1 PUPPETEER
 - `--enable-unsafe-swiftshader`（opt-in 使用 SwiftShader 的 WebGL 回退，同时去掉控制台警告）；
 - `--use-gl=angle --use-angle=swiftshader`（把 SwiftShader 当 OpenGL ES 驱动，SwANGLE）；WebGL 回退场景官方写法是 `--use-angle=swiftshader-webgl`。
 
-捕获浏览器版本（本机实测 158.0.8127.88，`chrome-headless-shell`；系统 Chrome 152 不是口径）要和这些开关一起锁进可复现口径——「同光栅后端」现在包含「同 Chrome 版本 + 同启动参数」。HyperFrames 0.10.17 透传 Chrome 启动参数的入口本轮未测，落地前先确认透传方式，不要假定它会沿用系统默认开关。
+捕获浏览器的版本（宿主自带的 `chrome-headless-shell`；系统 Chrome 不是口径）要和这些开关一起锁进可复现口径——「同光栅后端」包含「同浏览器版本 + 同启动参数」。宿主是否透传浏览器的启动参数必须按锁定版本的发行包核对（结论：参数由宿主按 `browserGpuMode` 自行注入，没有透传入口），不要假定它会沿用系统默认开关。
 
 ### 3.5 已知失败模式（框架侧必须兜住）
 
 - **exit 0 不代表内容正确**：实测出现过后 120 帧全黑仍 exit 0。
-- **lint error 默认不阻断**：本轮五个构建全部打印 Lint: 1 error(s) 并继续渲染。
+- **lint error 默认不阻断**：五个构建全部打印 Lint: 1 error(s) 并继续渲染。
 - **best-effort 默认开启**：会用 warning 换取出片。
 - **静默少帧**：缺组合根标记时少帧且不报错。
 - **404（已定位，不是未决项）**：页面内资源日志确认是宿主服务器请求自己的 /favicon.ico，不是项目资产；补 index.html 后 404 计数为 0。
@@ -133,7 +132,7 @@ DBUS_SESSION_BUS_ADDRESS=unix:path=/dev/null PUPPETEER_SKIP_DOWNLOAD=1 PUPPETEER
 
 ---
 
-## 4. 3D：three.js 0.187.0
+## 4. 3D：three.js
 
 ### 4.1 引入方式
 
@@ -166,17 +165,17 @@ GLTFLoader 来自 three/addons/loaders/GLTFLoader.js。
 | 三维相机 | 部分 | 横纵移动、lookAt、滚转已渲染；**推拉未测** |
 | 模型（glTF） | 最小链路实测通过 | GLTFLoader 加载真实 .gltf + 外部 .bin 成功并正确渲染；**贴图、骨骼、动画、KTX2、Draco 未测** |
 
-注意：PCFSoftShadowMap 在 0.187 已弃用，会自动回退到 PCFShadowMap 并打印警告，不影响出片。
+注意：PCFSoftShadowMap 在锁定的 three 版本已弃用，会自动回退到 PCFShadowMap 并打印警告，不影响出片。
 
 ### 4.4 必须知道的限制
 
 - **软件光栅与 GPU 同帧不一致**：frame 200 有 161,330 差异像素、239,729 通道字节、最大通道差 255，240/240 帧全部有差异。因此可复现承诺必须限定渲染后端配置。
-- **3D 必须在浏览器宿主里跑**：本机 Node 侧 WebGL 不可用——headless-gl 没有 Node 26 的预编译包；装上后只有 WebGL 1.0；three 0.187 直接报 gl.texImage3D is not a function。
+- **3D 必须在浏览器宿主里跑**：本机 Node 侧 WebGL 不可用——headless-gl 没有当前 Node 大版本的预编译包；装上后只有 WebGL 1.0；three 直接报 gl.texImage3D is not a function。
 - 软件光栅下日志会出现 GPU stall due to ReadPixels 警告，不影响出片。
 
 ---
 
-### 4.5 渲染后端：保持 WebGL，不引入 WebGPU（2026-12-07 定）
+### 4.5 渲染后端：保持 WebGL，不引入 WebGPU（定）
 
 结论：3D 继续用 WebGLRenderer + 软件光栅（SwiftShader），**不引入 WebGPU**。理由：
 
@@ -190,10 +189,10 @@ GLTFLoader 来自 three/addons/loaders/GLTFLoader.js。
 ### 4.6 CPU 渲染只落实两处
 
 - **浏览器内软件光栅**：就是现在在用的 SwiftShader。启动参数必须显式写死（3.4、3.5），Chrome 版本一并锁进可复现口径——它决定像素，不锁就没有可复现承诺。
-- **Node 侧 Skia**：作为 2D 与游戏精灵类的确定性备选底座。本仓实测 240 帧 0 差异（附录 B：/tmp/base-lab-native/REPORT.md），但没有 3D；适合纯 2D 出片，也适合当「无 3D 降级档」的备选。
+- **Node 侧 Skia**：作为 2D 与游戏精灵类的确定性备选底座。本仓实测 240 帧 0 差异，但没有 3D；适合纯 2D 出片，也适合当「无 3D 降级档」的备选。
 - **不采用纯 WebAssembly 的 CPU 3D 光栅**：没有成熟引擎，自己写等于重做一遍 three 的渲染管线。
 
-## 5. 2D 栅格绘制层：pixi.js 8.23.0 + pixi-filters 6.1.5
+## 5. 2D 栅格绘制层：pixi.js + pixi-filters
 
 ### 5.1 模态分工
 
@@ -250,7 +249,7 @@ app.render();               // 每帧手动渲染
 
 ---
 
-## 7. 动画时间：GSAP 3.15.1
+## 7. 动画时间：GSAP
 
 - 时间线必须 paused: true，由宿主按帧 seek 驱动。
 - 注册方式：window.__timelines = { <composition-id>: tl }。
@@ -282,7 +281,7 @@ ffmpeg -i input.mp4 -vn -af 'loudnorm=I=-16:TP=-1.5:LRA=11,alimiter=limit=0.8413
 ffmpeg -i normalized.m4a -af loudnorm=I=-16:TP=-1.5:LRA=11:print_format=json -f null -
 ~~~
 
-实测复测结果：-15.99 LUFS / -15.81 dBTP。-16 LUFS 与 -1.5 dBTP 只是本轮实验阈值，**正式阈值尚未确定**。
+实测复测结果：-15.99 LUFS / -15.81 dBTP。-16 LUFS 与 -1.5 dBTP 只是实验阈值，**正式阈值尚未确定**。
 
 ### 8.4 硬规则
 
@@ -315,8 +314,8 @@ ffprobe -v error \
 ### 9.3 比较口径
 
 - PNG 无损：要求逐位一致。
-- MP4 有损：PNG 与 MP4 解码后 0/240 哈希相同属正常，不能据此判定视觉不合格；容差像素差本轮未测。
-- 复渲一致性实测：1 worker 与 4 worker 逐帧 SHA-256 序列一致；独立进程一致。注意这是观察值，可复现承诺只按 1 worker 口径成立（需求 7：同机 + 同 Chrome 版本 + 同光栅后端 + 单 worker）。
+- MP4 有损：PNG 与 MP4 解码后 0/240 哈希相同属正常，不能据此判定视觉不合格；容差像素差未测。
+- 复渲一致性实测：1 worker 与 4 worker 逐帧 SHA-256 序列一致；独立进程一致。注意这是观察值，可复现承诺只按 1 worker 口径成立（口径见 [architecture](architecture.md) §5.4）。
 
 ### 9.4 请求级取证（按需加载、404 定位）
 
@@ -329,11 +328,11 @@ ffprobe -v error \
 
 ## 10. 运行时与工具链注意事项
 
-- Node 26.8.1 / npm 12.2.2。**npm 12 默认拦截 install 脚本**，需要 npm install-scripts approve <pkg> 单独批准，否则会出现 Cannot find module '../../dist/webgl.node' 之类报错。
+- Node / npm 取 lockfile 锁定的版本。**较新的 npm 默认拦截 install 脚本**，需要 npm install-scripts approve <pkg> 单独批准，否则会出现 Cannot find module '../../dist/webgl.node' 之类报错。
 - 装包前先 npm view <name> version 核验包名（@pixi/filters 是 404，正确是 pixi-filters）。
 - 无头 Chrome 需要 DBUS_SESSION_BUS_ADDRESS=unix:path=/dev/null。
 - 每个 worker 起一个独立 Chrome（约 256 MB）；内存紧张时用 --low-memory-mode。
-- 本机 /tmp 是内存支撑的 tmpfs，大产物要注意容量。
+- 临时目录可能容量有限（本机的临时目录是内存支撑的），大产物要按可用空间规划；这项由磁盘预算门禁守着。
 
 ---
 
@@ -341,7 +340,7 @@ ffprobe -v error \
 
 | 候选 | 排除理由 |
 |---|---|
-| Node Skia（@napi-rs/canvas / skia-canvas） | 不作主底座：**无 3D**，补 3D 只有自写软件光栅、Node WebGL（本机不可用）、浏览器（变双栈）三条路，都不成立。改作 **2D 与游戏精灵类的确定性备选底座**：本仓实测 240 帧 0 差异（附录 B 的 /tmp/base-lab-native/REPORT.md），但没有 3D。见 4.6 |
+| Node Skia（@napi-rs/canvas / skia-canvas） | 不作主底座：**无 3D**，补 3D 只有自写软件光栅、Node WebGL（本机不可用）、浏览器（变双栈）三条路，都不成立。改作 **2D 与游戏精灵类的确定性备选底座**：本仓实测 240 帧 0 差异，但没有 3D。见 4.6 |
 | Godot | 官方有离线出片，[Creating movies 整章](https://docs.godotengine.org/en/stable/tutorials/animation/creating_movies.html) + CLI 的 [`--write-movie`](https://docs.godotengine.org/en/stable/tutorials/editor/command_line_tutorial.html)；`--headless` 的定义就是 `--display-driver headless --audio-driver Dummy`，不是「不出图」，官方还写明同一动画在更快硬件上只是渲得更快、视觉输出不变。**排除理由不是可复现**，而是：没有声明式组件层、排版与数据可视化弱、要自建整条 SDK 且换 GDScript |
 | ThorVG | 局部重绘依赖渲染历史；无 3D |
 | Babylon.js | 官方 [serverSide 页](https://doc.babylonjs.com/setup/support/serverSide) 确实写 NullEngine 不渲染，但当前路线里 three 也是在浏览器里渲的，这条理由不对称；实际结论是**与 three 等价、没有差异化收益**（同宿主、同光栅后端、同类 API 面） |
@@ -360,9 +359,9 @@ ffprobe -v error \
 
 ## 12. 与需求文档的差异与裁决
 
-四项已于 2026-12-07 裁决，本节改为记录结论：
+四项已裁决，本节改为记录结论：
 
-1. **需求 1.2「fork 后封装」→ 已裁决改为「封装，直接依赖、不改其源码」**，与本文「不 fork」一致。需求文档第 1.2 节与变更记录已同步。
+1. **需求 §1.2「fork 后封装」→ 已裁决改为「封装，直接依赖、不改其源码」**，与本文「不 fork」一致。需求 §1.2 已按此改写。
 2. 需求 9.1「技术底座」：已定为 HyperFrames（不 fork）。
 3. 需求 9.2「v1 范围」：**已裁决——3D 与游戏类都进 v1**。注意这是范围决定，不等于能力已验收：3D 仍有未测项（第 14 节），游戏类原子全部未测，按 Phase D 补齐后再按组件粒度声明支持范围。
 4. 许可：**已裁决——全部依赖只作本机工具、不对外分发，不核条款**；GSAP 不是 MIT / Apache 仅作记录。需求 6 里「组件自带资产要声明来源与许可」是另一件事（资产来源，不是依赖许可条款），仍然有效。
@@ -371,8 +370,8 @@ ffprobe -v error \
 
 ## 13. 版本锁定与升级门禁
 
-- **精确锁定版本**。HyperFrames 0.10.17 是 0.x，CLI 开关可能在小版本间变化（已遇到 --experimental-fast-capture 这类开关）。
-- **Chrome 版本同样锁定**，它是「同 Chrome 版本 + 同光栅后端」这个可复现条件的一部分（需求 7）。浏览器自动升级后继续出片等于换了后端，必须先跑回归再放行；SwiftShader 自动回退弃用让这一条更硬（见 3.4、3.5、4.5）。
+- **精确锁定版本**（唯一来源是 lockfile）。宿主仍是 0.x，CLI 开关可能在小版本间变化（已遇到 --experimental-fast-capture 这类开关）。
+- **浏览器版本同样锁定**，它是「同浏览器版本 + 同光栅后端」这个可复现条件的一部分（需求 7、[architecture](architecture.md) §5.4）。浏览器自动升级后继续出片等于换了后端，必须先跑回归再放行；SwiftShader 自动回退弃用让这一条更硬（见 3.4、3.5、4.5）。
 - **升级不是 npm update，而是一次显式回归**：240 帧顺序复渲 + 独立 seek + 出片规格核验 + 校验器全套。
 - 宿主结构（组合根标记、媒体 id、时间线注册、no-timeline 标记）必须由框架侧统一生成。
 
@@ -429,15 +428,8 @@ npm install-scripts approve <pkg>
 
 ---
 
-## 附录 B：实测报告与证据位置
+## 附录 B：实测结论综述
 
-| 报告 | 路径 | 覆盖内容 |
-|---|---|---|
-| 底座（HyperFrames + PixiJS） | /tmp/base-lab-hyperframes/REPORT.md | 2D 样片复渲、seek、成本、踩坑 |
-| Node Skia 对照 | /tmp/base-lab-native/REPORT.md | 240 帧复渲 0 差异、无 3D |
-| 3D 与绘制层可 seek 性 | /tmp/verify-3d/REPORT.md | 3D 原子、软件 vs GPU、Pixi 与滤镜 |
-| 组件契约可行性 | /tmp/verify-sdk/REPORT.md | 组件注册、槽位报错、主题令牌、嵌套 |
-| 出片音频与校验链 | /tmp/verify-output/REPORT.md | AAC、响度后处理、校验器注入回归、preflight |
-| 资产按需加载隔离 | /tmp/verify-ondemand/REPORT.md | 两组件两模型、五构建、请求级取证、glTF 加载、404 定位 |
+实测覆盖六块：底座渲染与 PixiJS 选型、Node 侧 Skia 对照、3D 与绘制层的可 seek 性、组件契约可行性、出片音频与校验链、资产按需加载隔离。结论分散在各节，这里只留一句口径提醒：
 
-实测产物（帧序列、日志）随 /tmp 生命周期存在，需要长期保留时应另行归档。
+实测产物（帧序列、日志）是运行期产物，不入库、不作为长期证据；需要长期保留的结论应写进本文对应的判据，而不是指向某个临时路径。

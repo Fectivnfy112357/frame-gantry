@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { resolutionPresetFor, framesToSecondsRange } from '@render-sdk/runtime'
 
-// DEVELOPMENT.md §5.10：Phase 0 的第一个红测。
+// doc/development.md §5.10：Phase 0 的第一个红测。
 // 判据（§3.7）：--resolution 只接受宿主预设；匹配不到就不传（返回 undefined）。
 // 依据：hyperframes@0.10.17 `render --help` 的 --resolution 清单（9 个预设）+ 别名，
 //       机制是 deviceScaleFactor，因此「任意 WxH」不可达。

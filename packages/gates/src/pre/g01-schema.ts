@@ -21,7 +21,7 @@ export const g01: Gate = {
             field: e.instancePath,
             current: e.message,
             limit: 'schema-conformant value',
-            remediation: 'fix ' + e.instancePath + ' to match DEVELOPMENT.md §3.2 schema',
+            remediation: 'fix ' + e.instancePath + ' to match the Project schema in doc/development.md §3.2',
             evidence: 'project.json#' + e.instancePath,
             measuredBy: 'zod@3.23.8',
             stage: 'A',
