@@ -195,7 +195,7 @@ GLTFLoader 来自 three/addons/loaders/GLTFLoader.js。
 ### 4.7 布尔运算：three-bvh-csg（含备选）
 
 - **选择**：`three-bvh-csg`（基于 `three-mesh-bvh` 的 BVH 布尔），用于模型描述的并/交/差。理由：three 生态里成熟、以 BufferGeometry 为输入、与既有单包 three 同一实例可共用；不引入第二套几何内核。
-- **不允许自带 three**：两个包在源码里 `import ... from 'three'`，打包时必须别名到全局那一份（`src/engine/scene3d/src/three-global-shim.ts`），否则 vendor 里会出现第二份 three，`instanceof` 与材质混用直接失效。
+- **不允许自带 three**：两个包在源码里 `import ... from 'three'`，打包时必须别名到全局那一份（`packages/engine/scene3d/src/three-global-shim.ts`），否则 vendor 里会出现第二份 three，`instanceof` 与材质混用直接失效。
 - **输入前提与回退**：布尔要求输入是闭合网格。非闭合输入（开放面）在送进布尔库之前按「边界边」判出来并降级为组合体；布尔库自身抛错也降级。**降级不是失败**：结果里记录 `degraded[{node,reason}]`，由作者决定是否修模型（设计 §4.4）。
 - **已知边界**：布尔输出是带 T 型接缝的非索引三角汤，闭合性预检对输出不成立，因此「布尔结果再当操作数」（嵌套布尔）目前会降级。要支持它需要先把输出重新三角化成流形；不在 v1 范围。
 - **备选**：自写 CSG 不做（等于重做一遍几何内核）；离线用 Blender 做布尔再导出 .glb 可行，但那把「模型描述」变成「外部资产」，与本能力的目标相反。

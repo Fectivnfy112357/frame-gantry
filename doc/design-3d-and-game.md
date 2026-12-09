@@ -68,11 +68,11 @@
 
 | 部件 | 形态 | 层位 | 为什么放这里 |
 |---|---|---|---|
-| `src/engine/scene3d` | 新包：模型描述构造器、场景描述校验、确定性烘焙 | 组件运行时能力，经 vendor 注入 | 组件不得 import 框架包（会被 barrel 规则拦），也不得 import 编译器层（撞层间禁入）；只能由宿主注入 |
+| `packages/engine/scene3d` | 新包：模型描述构造器、场景描述校验、确定性烘焙 | 组件运行时能力，经 vendor 注入 | 组件不得 import 框架包（会被 barrel 规则拦），也不得 import 编译器层（撞层间禁入）；只能由宿主注入 |
 | 编译器资产管线 | 既有包的改动：资产复制、资产映射、就绪聚合 | 编译层 | 只有编译层知道工作目录与闭包，运行时与组件都不该拼路径 |
 | pixi 适配器 | 新文件：`compiler/src/adapters/pixi.ts` 与页面运行时 | 编译层 | 与既有三种 modality 的每帧契约必须同一形状，适配器是唯一产源 |
-| Blender 管线 | `src/tooling/scripts/blender/` 下的锁定清单、导出脚本、自检脚本 | 仓库工具层，不参与运行时 | 它只生产资产；让它进运行时就会变成第二个渲染器 |
-| 栅格原子 | `src/components/atoms/` 下的 5 个组件 | 组件层 | 原子必须可编排、有 manifest、可被门禁判 |
+| Blender 管线 | `src/tooling/scripts/blender/` 下的锁定清单、导出脚本、自检脚本（**设计期，该目录当前不存在**；现有 `src/tooling/scripts/build-3d-assets.mjs` 是另一条简化链路） | 仓库工具层，不参与运行时 | 它只生产资产；让它进运行时就会变成第二个渲染器 |
+| 栅格原子 | `components/atoms/` 下的 5 个组件（**设计期，`components/atoms/` 当前不存在**） | 组件层 | 原子必须可编排、有 manifest、可被门禁判 |
 | 成品组件 | 5 批共 36–40 个 | 组件层 | 同上 |
 
 ### 2.2 注入方式
@@ -490,6 +490,8 @@ Blender 是**引擎内置受支持的资产生产管线**，不是「想用就�
 | 错误信息要能区分两种失败 | 「未安装」与「装了但版本不符」是两种完全不同的处理动作 | 报解析到的路径、实际版本、期望版本、已检查的位置 |
 
 ### 7.3 目录与脚本
+
+**设计期清单**：本节列出的 `src/tooling/scripts/blender/` 目录**当前尚未落地**；盘上现有的 3D 资产脚本是 `src/tooling/scripts/build-3d-assets.mjs`。
 
 ```
 src/tooling/scripts/blender/

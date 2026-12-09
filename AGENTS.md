@@ -77,8 +77,8 @@ npm run ci:full        # 等价 CI 全量：按序跑上面六步，失败即停
 | 契约字段（Project / manifest / RenderPlan） | [development.md](doc/development.md) §2 + [architecture.md](doc/architecture.md) §3 | `packages/engine/schema/src/*.ts`、`contracts/*.json`、development §2 的字段表 |
 | 阈值或数值常量 | [threshold-defaults.ts](packages/engine/schema/src/threshold-defaults.ts) | [development.md](doc/development.md) §2.5 |
 | 某个包的内部实现 | [code-map.md](doc/code-map.md) 的落点表 + [development.md](doc/development.md) §1.x | 该包的类型与测试 |
-| 新增组件 | [development.md](doc/development.md) §3.3 + [gates.md](doc/gates.md) 的 G4/G25 | `src/components/<group>/<id>/`、`npm run registry:index` |
-| 主题或 token | [development.md](doc/development.md) §3.4 + [gates.md](doc/gates.md) 的 G29 | `src/components/themes/<name>/` |
+| 新增组件 | [development.md](doc/development.md) §3.3 + [gates.md](doc/gates.md) 的 G4/G25 | `components/<group>/<id>/`、`npm run registry:index` |
+| 主题或 token | [development.md](doc/development.md) §3.4 + [gates.md](doc/gates.md) 的 G29 | `components/themes/<name>/` |
 | 渲染启动参数或帧捕获 | [development.md](doc/development.md) §3.7 + [gates.md](doc/gates.md) 的 G11 | `packages/engine/runtime/src/argv.ts`（唯一构造点） |
 | 音频与封装 | [development.md](doc/development.md) 的 postprocess 小节 | `packages/engine/postprocess/` |
 | CLI 参数与退出码 | [development.md](doc/development.md) §3.1 + [architecture.md](doc/architecture.md) §4.3 | `packages/sdk/cli/src/index.ts` |
@@ -99,7 +99,7 @@ npm run ci:full        # 等价 CI 全量：按序跑上面六步，失败即停
 
 - **门禁只读产物**：门禁不得改任何东西，校验器不得改产物，后处理不得回写帧。判据同上表第一行。
 - **不得把 `null` 阈值填成猜测值**：`needs-threshold` 是正确结论。要填必须先拿到用户裁决。
-- **生成物不得手改**：`src/components/registry/index.json` 用 `npm run registry:index`，`packages/engine/schema/src/json-schema/*.json` 用 `npm run gen:schema`。`packages/engine/schema/contracts/*.json` 是冻结快照，改它必须配 `schema/src/migrations.ts` 的迁移（见 [development.md](doc/development.md) §2）。
+- **生成物不得手改**：`components/registry/index.json` 用 `npm run registry:index`，`packages/engine/schema/src/json-schema/*.json` 用 `npm run gen:schema`。`packages/engine/schema/contracts/*.json` 是冻结快照，改它必须配 `packages/engine/schema/src/migrations.ts` 的迁移（见 [development.md](doc/development.md) §2）。
 - **开发阶段不打标签、不 push、不直接改 main**：合并只在验收时发生。
 - **已定口径改之前先读理由**：[non-goals.md](doc/non-goals.md)。直依赖不 fork、保持 WebGL、G22/G24/G26 退役、Project 契约 12 字段、默认只渲一次——这些不是遗留问题，是裁决结果。
 

@@ -15,7 +15,7 @@
 
 **那怎么办。** 需要不同行为时，用宿主已有的合法入口（argv 参数、composition 结构、注入的资源）表达；确需动内核时走 `patch-package` 薄补丁并单独立项，不把补丁写进主链路。
 
-**在哪被强制。** `package.json` 只有 `hyperframes` 的直接依赖与 lockfile 锁定，没有 `patch-package` 的 `postinstall`；`src/engine/runtime/src/argv.ts` 是唯一 argv 构造点，绕不过去追加参数。
+**在哪被强制。** `package.json` 只有 `hyperframes` 的直接依赖与 lockfile 锁定，没有 `patch-package` 的 `postinstall`；`packages/engine/runtime/src/argv.ts` 是唯一 argv 构造点，绕不过去追加参数。
 
 ---
 
@@ -25,7 +25,7 @@
 
 **那怎么办。** 需要对照多后端时，把它当 C3 的**对照指标**而不是可交付路径；正式出片只走软件光栅。
 
-**在哪被强制。** `src/sdk/cli/src/index.ts` 对 `--backend chrome-gpu` 抛 `RefuseError E_BACKEND_GPU`（含替代参数）；G11 的探针段检查渲染期 WebGL 可用性。
+**在哪被强制。** `packages/sdk/cli/src/index.ts` 对 `--backend chrome-gpu` 抛 `RefuseError E_BACKEND_GPU`（含替代参数）；G11 的探针段检查渲染期 WebGL 可用性。
 
 ---
 
@@ -33,9 +33,9 @@
 
 **为什么。** 已裁决：G22（复渲比对）与 G24（请求白名单）退出交付链路，G26（许可准入）退役——资产不需要许可信息。理由与影响记在 [gates](gates.md) §5 的退役标注与 [development](development.md) §5.7.1 的 E1。反方向（把它们加回来）会让「哪些检查真的在阻断」重新变得不可判定。
 
-**那怎么办。** 门禁编号保留、不复用（G13/G16 同理）；交付包的许可清单改由 `src/components/registry/index.json` 汇总，不新增资产元数据。要恢复任一条，必须同时改判据、夹具、段归属与文档，并按新裁决走，不能只改代码。
+**那怎么办。** 门禁编号保留、不复用（G13/G16 同理）；交付包的许可清单改由 `components/registry/index.json` 汇总，不新增资产元数据。要恢复任一条，必须同时改判据、夹具、段归属与文档，并按新裁决走，不能只改代码。
 
-**在哪被强制。** `src/engine/gates/src/registry.ts` 的 `GATE_IDS` 保留编号，`STAGE_GATE_IDS` 里没有任何段包含它们；退役原因写在同一个文件的注释里。
+**在哪被强制。** `packages/engine/gates/src/registry.ts` 的 `GATE_IDS` 保留编号，`STAGE_GATE_IDS` 里没有任何段包含它们；退役原因写在同一个文件的注释里。
 
 ---
 
@@ -45,7 +45,7 @@
 
 **那怎么办。** 提速只从「不做重复劳动」这一侧拿：去重夹具、并发槽位、跨套件共享一次渲染；不做事后的结果复用。
 
-**在哪被强制。** 缺少入口：`src/engine/runtime/src/index.ts` 每次调用都完整走 argv 构造 → 起宿主 → 帧捕获，没有命中判断；`src/engine/compiler/src/bundle.ts` 每次重新打包，没有产出缓存。
+**在哪被强制。** 缺少入口：`packages/engine/runtime/src/index.ts` 每次调用都完整走 argv 构造 → 起宿主 → 帧捕获，没有命中判断；`packages/engine/compiler/src/bundle.ts` 每次重新打包，没有产出缓存。
 
 ---
 
@@ -55,7 +55,7 @@
 
 **那怎么办。** G25⑥/G27① 的基准改为**本地 main 的 HEAD**——main 只在验收合并时前进，语义上就是「上一个已验收状态」；main 不可用则 fail-closed 报缺证据。真正发布时才打标签，且标签不参与任何判据。
 
-**在哪被强制。** `src/sdk/api/src/git-baseline.ts` 只有 `DIFF_BASE_REF = 'main'`，标签解析与回退函数已删除，没有第二个基准来源。
+**在哪被强制。** `packages/sdk/api/src/git-baseline.ts` 只有 `DIFF_BASE_REF = 'main'`，标签解析与回退函数已删除，没有第二个基准来源。
 
 ---
 

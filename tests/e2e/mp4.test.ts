@@ -68,7 +68,7 @@ test('E2E-02 mp4 全链路：媒体八项、响度复测、归因报告', () => 
   assert.equal(payload.verdicts.filter((v: { gateId: string }) => v.gateId === 'G24').length, 0)
   console.log(
     'E2E-02 分支: ' +
-      (touched.length > 0 ? 'packages-touched' : 'clean') +
+      (touched.length > 0 ? 'framework-touched' : 'clean') +
       '（相对 main 触及 packages/** 的文件: ' +
       (touched.join(',') || '<none>') +
       '）'

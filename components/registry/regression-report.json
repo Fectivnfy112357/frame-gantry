@@ -28,11 +28,11 @@
     "recordedAt": "2026-12-08",
     "subject": "shot.orbit@1.0.0（three 通道）640x360 / 24fps / 240 帧",
     "commands": [
-      "NODE_ENV=test node --experimental-strip-types packages/cli/src/index.ts full --project fixtures/projects/three-240.json --out out/phaseD/three-240 --repro self-compare --json",
+      "NODE_ENV=test node --experimental-strip-types packages/sdk/cli/src/index.ts full --project tests/fixtures/projects/three-240.json --out out/phaseD/three-240 --json",
       "node -e \"createHash sha256 over out/phaseD/three-240/frames/*.png vs run-b/frames/*.png\"  # 差异 0/240，240 个哈希互不相等",
       "node_modules/.bin/hyperframes render --format=png-sequence --fps=24 --workers=1 --output=/tmp/seek120 --composition=out/phaseD/three-240/index.html --strict --no-best-effort --experimental-fast-capture=false --no-browser-gpu --debug --start=5 --end=5.041666666666667",
       "npm run test:gates   # validator 全套（G18/G19/G23）在真实帧上跑",
-      "npm run verify       # 规格核验：typecheck / lint / format:check / depcruise / spec:sync / md:lint"
+      "npm run verify       # 规格核验：typecheck / lint / format:check / depcruise / spec:sync / md:lint / docs:check / docs:cases"
     ],
     "logs": [
       "out/phaseD/three-240/run-manifest.json  # S6 两遍 35227ms；S7 校验扫描 2417ms",
