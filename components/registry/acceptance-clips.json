@@ -1,0 +1,405 @@
+{
+  "generatedAt": "2026-12-09T10:16:23.925Z",
+  "clips": [
+    {
+      "batch": "批一 版式与叙事",
+      "componentId": "layout.title-card",
+      "projectId": "accept-b1-title-card",
+      "theme": "dark-grid",
+      "clip": "out/acceptance-clips/b1-title-card/out.mp4",
+      "bytes": 5686,
+      "clipSha256": "a6e4ee60556fbc02a00a49bd1b2ae2d63502647780af62adf52d9aa82d65296f",
+      "media": {
+        "codec": "h264",
+        "pixFmt": "yuv420p",
+        "width": 320,
+        "height": 240,
+        "fps": "24/1",
+        "nbFrames": 48,
+        "durationSeconds": 2
+      },
+      "keyframes": [
+        {
+          "sourceFrame": 0,
+          "png": "out/acceptance-clips/b1-title-card/keyframes/frame_001.png",
+          "sha256": "0a87525502af404aaea6a2bd0d34ecb24559438d408ef17369e97ebedc2691c7"
+        },
+        {
+          "sourceFrame": 24,
+          "png": "out/acceptance-clips/b1-title-card/keyframes/frame_002.png",
+          "sha256": "a47de6f0501073ff91d3123e578ca4c2ac943fa86329ca99cb28c25413d6b588"
+        },
+        {
+          "sourceFrame": 47,
+          "png": "out/acceptance-clips/b1-title-card/keyframes/frame_003.png",
+          "sha256": "c0e7d7fe88ec9d2feb3033fe1df853a7bf8348c62f58cb1d81dc0acd402f0fc4"
+        }
+      ],
+      "nonPassVerdicts": [
+        "G21/G21/AUD-NOT-APPLICABLE=not-implemented",
+        "G25/G25/PUB-FRAMEWORK-TOUCHED=block",
+        "G31/G31/DELIVER-NEEDS-EVIDENCE=block"
+      ]
+    },
+    {
+      "batch": "批一 版式与叙事",
+      "componentId": "dataviz.line-series",
+      "projectId": "accept-b1-line-series",
+      "theme": "light-editorial",
+      "clip": "out/acceptance-clips/b1-line-series/out.mp4",
+      "bytes": 7382,
+      "clipSha256": "b3be5f3cb31d8d63ca9f94243ed4be835038b5e54d24a28456ef4321128baf86",
+      "media": {
+        "codec": "h264",
+        "pixFmt": "yuv420p",
+        "width": 320,
+        "height": 240,
+        "fps": "24/1",
+        "nbFrames": 48,
+        "durationSeconds": 2
+      },
+      "keyframes": [
+        {
+          "sourceFrame": 0,
+          "png": "out/acceptance-clips/b1-line-series/keyframes/frame_001.png",
+          "sha256": "266dd200ba17e10206f1b42ff4589d79359c485f8173a913fd4a52b8e4650189"
+        },
+        {
+          "sourceFrame": 24,
+          "png": "out/acceptance-clips/b1-line-series/keyframes/frame_002.png",
+          "sha256": "d261c188ad0e034f15e751fe003fe21600ea4be68fff34551c7e8fba57e2eec4"
+        },
+        {
+          "sourceFrame": 47,
+          "png": "out/acceptance-clips/b1-line-series/keyframes/frame_003.png",
+          "sha256": "b0b26111d17081bd759b3c5ce804d85e2f162bc29c9f73f635496da2c681d304"
+        }
+      ],
+      "nonPassVerdicts": [
+        "G21/G21/AUD-NOT-APPLICABLE=not-implemented",
+        "G25/G25/PUB-FRAMEWORK-TOUCHED=block",
+        "G31/G31/DELIVER-NEEDS-EVIDENCE=block"
+      ]
+    },
+    {
+      "batch": "批二 界面物料",
+      "componentId": "layout.window",
+      "projectId": "accept-b2-window",
+      "theme": "dark-grid",
+      "clip": "out/acceptance-clips/b2-window/out.mp4",
+      "bytes": 13325,
+      "clipSha256": "73fba43ad625725fa5644159a4bfd329ae9cf061e8a1db053ced82ac8da17233",
+      "media": {
+        "codec": "h264",
+        "pixFmt": "yuv420p",
+        "width": 320,
+        "height": 240,
+        "fps": "24/1",
+        "nbFrames": 48,
+        "durationSeconds": 2
+      },
+      "keyframes": [
+        {
+          "sourceFrame": 0,
+          "png": "out/acceptance-clips/b2-window/keyframes/frame_001.png",
+          "sha256": "2045b8d24f2407844a1a038d8db1530f2be04a848498b8ff73d1b53c2727d626"
+        },
+        {
+          "sourceFrame": 24,
+          "png": "out/acceptance-clips/b2-window/keyframes/frame_002.png",
+          "sha256": "2378dbc0ea0b4d321511525291efd80a81fabe68bc2aed4d9c81003dfa6222b5"
+        },
+        {
+          "sourceFrame": 47,
+          "png": "out/acceptance-clips/b2-window/keyframes/frame_003.png",
+          "sha256": "0e98d5a8d2509d24ad9d7d4a9702543ce42bda6b907ad015451fb9235dbd6236"
+        }
+      ],
+      "nonPassVerdicts": [
+        "G21/G21/AUD-NOT-APPLICABLE=not-implemented",
+        "G25/G25/PUB-FRAMEWORK-TOUCHED=block",
+        "G31/G31/DELIVER-NEEDS-EVIDENCE=block"
+      ]
+    },
+    {
+      "batch": "批二 界面物料",
+      "componentId": "layout.chat-panel",
+      "projectId": "accept-b2-chat-panel",
+      "theme": "light-editorial",
+      "clip": "out/acceptance-clips/b2-chat-panel/out.mp4",
+      "bytes": 7060,
+      "clipSha256": "61374772dc1d2c9f56a958a4e849db3f63844c23a614ceaff758404dcdf40219",
+      "media": {
+        "codec": "h264",
+        "pixFmt": "yuv420p",
+        "width": 320,
+        "height": 240,
+        "fps": "24/1",
+        "nbFrames": 48,
+        "durationSeconds": 2
+      },
+      "keyframes": [
+        {
+          "sourceFrame": 0,
+          "png": "out/acceptance-clips/b2-chat-panel/keyframes/frame_001.png",
+          "sha256": "9ee7f3c441d09ae954a9d4089a6198d2b2892ca55f553b145ff8f2b48aec164b"
+        },
+        {
+          "sourceFrame": 24,
+          "png": "out/acceptance-clips/b2-chat-panel/keyframes/frame_002.png",
+          "sha256": "bac2779eefb031228cd8bf19e2c793f470a13d285b8f24add3fa8b17c953c5af"
+        },
+        {
+          "sourceFrame": 47,
+          "png": "out/acceptance-clips/b2-chat-panel/keyframes/frame_003.png",
+          "sha256": "a9cfbfb9bc7ca87208ca9fcc79878f57c973686ba4024e3124027ed5f7d15ac5"
+        }
+      ],
+      "nonPassVerdicts": [
+        "G21/G21/AUD-NOT-APPLICABLE=not-implemented",
+        "G25/G25/PUB-FRAMEWORK-TOUCHED=block",
+        "G31/G31/DELIVER-NEEDS-EVIDENCE=block"
+      ]
+    },
+    {
+      "batch": "批三 栅格与印刷",
+      "componentId": "atom.halftone",
+      "projectId": "accept-b3-halftone",
+      "theme": "dark-grid",
+      "clip": "out/acceptance-clips/b3-halftone/out.mp4",
+      "bytes": 98559,
+      "clipSha256": "7e92f561ba68307233439367bd09bac2ca69a9b52075cdad4b7025cdf412c3f8",
+      "media": {
+        "codec": "h264",
+        "pixFmt": "yuv420p",
+        "width": 640,
+        "height": 360,
+        "fps": "24/1",
+        "nbFrames": 48,
+        "durationSeconds": 2
+      },
+      "keyframes": [
+        {
+          "sourceFrame": 0,
+          "png": "out/acceptance-clips/b3-halftone/keyframes/frame_001.png",
+          "sha256": "242719b32ceb5499c6f6a7d23642e15b19d5e12145a886142dd7576fe7a42fb2"
+        },
+        {
+          "sourceFrame": 24,
+          "png": "out/acceptance-clips/b3-halftone/keyframes/frame_002.png",
+          "sha256": "2525fd747441ecf06204790a8bdd3e7e48abbb7827385baeed25f2e31d3bc798"
+        },
+        {
+          "sourceFrame": 47,
+          "png": "out/acceptance-clips/b3-halftone/keyframes/frame_003.png",
+          "sha256": "fecbd644b4ba58cdafc9740d5b83fb599c65d3f60b5165fa85a65ddac800123a"
+        }
+      ],
+      "nonPassVerdicts": [
+        "G21/G21/AUD-NOT-APPLICABLE=not-implemented",
+        "G25/G25/PUB-FRAMEWORK-TOUCHED=block",
+        "G31/G31/DELIVER-NEEDS-EVIDENCE=block"
+      ]
+    },
+    {
+      "batch": "批三 栅格与印刷",
+      "componentId": "atom.crt",
+      "projectId": "accept-b3-crt",
+      "theme": "dark-grid",
+      "clip": "out/acceptance-clips/b3-crt/out.mp4",
+      "bytes": 14628,
+      "clipSha256": "a59ffbea2fcf9be4a7ff1dbd8225ca14411f23fb40abed0274bd837707ffb266",
+      "media": {
+        "codec": "h264",
+        "pixFmt": "yuv420p",
+        "width": 640,
+        "height": 360,
+        "fps": "24/1",
+        "nbFrames": 48,
+        "durationSeconds": 2
+      },
+      "keyframes": [
+        {
+          "sourceFrame": 0,
+          "png": "out/acceptance-clips/b3-crt/keyframes/frame_001.png",
+          "sha256": "a5b14e8bbd32680ac314eee761b7526ae21b38721d6ec00e75dfda6ce8fb42df"
+        },
+        {
+          "sourceFrame": 24,
+          "png": "out/acceptance-clips/b3-crt/keyframes/frame_002.png",
+          "sha256": "7d99a212eb38bc5301bddee1ad8f98372700062b86aff78b255012d4a8570094"
+        },
+        {
+          "sourceFrame": 47,
+          "png": "out/acceptance-clips/b3-crt/keyframes/frame_003.png",
+          "sha256": "70e7c27ac7bd8bfccec4b19a13a2a87296683b1b1d2ad47ae8d6be100ad5d843"
+        }
+      ],
+      "nonPassVerdicts": [
+        "G21/G21/AUD-NOT-APPLICABLE=not-implemented",
+        "G25/G25/PUB-FRAMEWORK-TOUCHED=block",
+        "G31/G31/DELIVER-NEEDS-EVIDENCE=block"
+      ]
+    },
+    {
+      "batch": "批四 三维对象与镜头",
+      "componentId": "shot.product-stage",
+      "projectId": "accept-b4-product-stage",
+      "theme": "dark-grid",
+      "clip": "out/acceptance-clips/b4-product-stage/out.mp4",
+      "bytes": 1777966,
+      "clipSha256": "614903af0c61a434e07be85a804be9d964a56af49d54d9e33150fcefbdb6c130",
+      "media": {
+        "codec": "h264",
+        "pixFmt": "yuv420p",
+        "width": 640,
+        "height": 360,
+        "fps": "24/1",
+        "nbFrames": 48,
+        "durationSeconds": 2
+      },
+      "keyframes": [
+        {
+          "sourceFrame": 0,
+          "png": "out/acceptance-clips/b4-product-stage/keyframes/frame_001.png",
+          "sha256": "ff22e7639475ec4f860f774b49154cd6931ac2712f117bc01ddeabbeb463dbf1"
+        },
+        {
+          "sourceFrame": 24,
+          "png": "out/acceptance-clips/b4-product-stage/keyframes/frame_002.png",
+          "sha256": "0c246b2fbd4fce95d48527a1a124f04cd9e73fc0da4dd87622b821faf80602c0"
+        },
+        {
+          "sourceFrame": 47,
+          "png": "out/acceptance-clips/b4-product-stage/keyframes/frame_003.png",
+          "sha256": "93780e7a92be4a785325c356b1ab48b8215cf34de247aec9f5d877624cb0f76f"
+        }
+      ],
+      "nonPassVerdicts": [
+        "G21/G21/AUD-NOT-APPLICABLE=not-implemented",
+        "G25/G25/PUB-FRAMEWORK-TOUCHED=block",
+        "G31/G31/DELIVER-NEEDS-EVIDENCE=block"
+      ]
+    },
+    {
+      "batch": "批四 三维对象与镜头",
+      "componentId": "shot.terrain-flyover",
+      "projectId": "accept-b4-terrain-flyover",
+      "theme": "light-editorial",
+      "clip": "out/acceptance-clips/b4-terrain-flyover/out.mp4",
+      "bytes": 42899,
+      "clipSha256": "ba967805cb755818f6ad49baf97cf15a242e30104d7cafc3c8b65bcc135bf196",
+      "media": {
+        "codec": "h264",
+        "pixFmt": "yuv420p",
+        "width": 640,
+        "height": 360,
+        "fps": "24/1",
+        "nbFrames": 48,
+        "durationSeconds": 2
+      },
+      "keyframes": [
+        {
+          "sourceFrame": 0,
+          "png": "out/acceptance-clips/b4-terrain-flyover/keyframes/frame_001.png",
+          "sha256": "3e75b938020c2dac92efa33642545e31951c71e6a76c8911ffd07a8212eef342"
+        },
+        {
+          "sourceFrame": 24,
+          "png": "out/acceptance-clips/b4-terrain-flyover/keyframes/frame_002.png",
+          "sha256": "5dd81b72b9b20a37a2c0f37107674175e3b14d3d5cf089ab9b40ca73816462fa"
+        },
+        {
+          "sourceFrame": 47,
+          "png": "out/acceptance-clips/b4-terrain-flyover/keyframes/frame_003.png",
+          "sha256": "14b259dfee7f100fae818225aa39d467ae8e377c22865304278d337385d1275c"
+        }
+      ],
+      "nonPassVerdicts": [
+        "G21/G21/AUD-NOT-APPLICABLE=not-implemented",
+        "G25/G25/PUB-FRAMEWORK-TOUCHED=block",
+        "G31/G31/DELIVER-NEEDS-EVIDENCE=block"
+      ]
+    },
+    {
+      "batch": "批五 动效与游戏画面",
+      "componentId": "effect.hit-impact",
+      "projectId": "accept-b5-hit-impact",
+      "theme": "dark-grid",
+      "clip": "out/acceptance-clips/b5-hit-impact/out.mp4",
+      "bytes": 43072,
+      "clipSha256": "8290e7a75b110967ab6cc98e8d3f06a60b777165dc29989c5374d125c396e29c",
+      "media": {
+        "codec": "h264",
+        "pixFmt": "yuv420p",
+        "width": 320,
+        "height": 240,
+        "fps": "24/1",
+        "nbFrames": 48,
+        "durationSeconds": 2
+      },
+      "keyframes": [
+        {
+          "sourceFrame": 0,
+          "png": "out/acceptance-clips/b5-hit-impact/keyframes/frame_001.png",
+          "sha256": "8b57d8cf4323ee2cf75fe08739084f22db365e3d85670d0421ae718c54484c46"
+        },
+        {
+          "sourceFrame": 24,
+          "png": "out/acceptance-clips/b5-hit-impact/keyframes/frame_002.png",
+          "sha256": "b78579b0f233a8baa656059f859b28f8619c92a340d5d56b808f9859d5f1391b"
+        },
+        {
+          "sourceFrame": 47,
+          "png": "out/acceptance-clips/b5-hit-impact/keyframes/frame_003.png",
+          "sha256": "a4aaea44f613af0cf844bf6010d54b1a55bb5011bd4f5e17d5d225faa05b4504"
+        }
+      ],
+      "nonPassVerdicts": [
+        "G21/G21/AUD-NOT-APPLICABLE=not-implemented",
+        "G25/G25/PUB-FRAMEWORK-TOUCHED=block",
+        "G31/G31/DELIVER-NEEDS-EVIDENCE=block"
+      ]
+    },
+    {
+      "batch": "批五 动效与游戏画面",
+      "componentId": "hud.minimap",
+      "projectId": "accept-b5-minimap",
+      "theme": "light-editorial",
+      "clip": "out/acceptance-clips/b5-minimap/out.mp4",
+      "bytes": 8358,
+      "clipSha256": "9abc1a84b65a69a98d514047ce72aa6e29f768f1fcce21da610a172bf8fb41cf",
+      "media": {
+        "codec": "h264",
+        "pixFmt": "yuv420p",
+        "width": 320,
+        "height": 240,
+        "fps": "24/1",
+        "nbFrames": 48,
+        "durationSeconds": 2
+      },
+      "keyframes": [
+        {
+          "sourceFrame": 0,
+          "png": "out/acceptance-clips/b5-minimap/keyframes/frame_001.png",
+          "sha256": "8502b673d6718971fdad9ea1f3421f28d42d510862dd730cc3acf35e2216a074"
+        },
+        {
+          "sourceFrame": 24,
+          "png": "out/acceptance-clips/b5-minimap/keyframes/frame_002.png",
+          "sha256": "fcd74dffb6b2f559b9c4c8e0cfba1c43868800f18174797c466a0e6b2e5220a3"
+        },
+        {
+          "sourceFrame": 47,
+          "png": "out/acceptance-clips/b5-minimap/keyframes/frame_003.png",
+          "sha256": "e62137bba414b73b8c359aed285e4f9acc6c4676286e985a34ecebd29c01dcb4"
+        }
+      ],
+      "nonPassVerdicts": [
+        "G21/G21/AUD-NOT-APPLICABLE=not-implemented",
+        "G25/G25/PUB-FRAMEWORK-TOUCHED=block",
+        "G31/G31/DELIVER-NEEDS-EVIDENCE=block"
+      ]
+    }
+  ]
+}
