@@ -1,5 +1,6 @@
 import type { RenderPlan } from '@render-sdk/schema'
 import type { ThreeInstanceConfig } from './adapters/three.ts'
+import { READY_AGGREGATION_SOURCE } from './ready.ts'
 
 export type CompileFault =
   | 'no-root' // SIL-02：去掉 <main data-composition-id>
@@ -11,6 +12,8 @@ export type CompileFault =
 
 export interface HostInstance {
   instancePath: string
+  /** 组件 id：ctx.asset() 按它找资产映射的命名空间 */
+  componentId: string
   globalName: string
   startFrame: number
   endFrame: number
@@ -31,6 +34,10 @@ export interface HostTemplateInput {
   media?: Array<{ src: string; id?: string; durationSec?: number }>
   hasNoTimelineFlag?: boolean
   themeTokens?: Record<string, string>
+  /** 静态可枚举的资产映射：<componentId>#<logicalPath> → URL（唯一产源是编译器） */
+  assetMap?: Record<string, string>
+  /** required 资产的预取条目（只覆盖 required，不是整份清单预加载） */
+  preloadAssets?: string[]
   faults?: CompileFault[]
 }
 
@@ -73,10 +80,23 @@ export function renderHostHtml(input: HostTemplateInput): string {
 
   const vendorScripts = (input.vendorScripts ?? []).map((f) => '<script src="' + esc(f) + '"></script>').join('\n')
   const scripts = scriptFiles.map((f) => '<script src="' + esc(f) + '"></script>').join('\n')
+  // required 资产用 preload 表达「被引用」：编译器只在文件确实落盘时才发条目（§3.3 的代价与边界）。
+  const preload = (input.preloadAssets ?? [])
+    .map((u) => '<link rel="preload" href="' + esc(u) + '" as="fetch" crossorigin>')
+    .join('\n')
+  // 资产映射：逐键赋值语句，静态可解析（不是一串 JSON 字符串，扫描正则下可见）。
+  const assetMapLines = ['<script>', 'window.__renderSdkAssets = Object.create(null);']
+  for (const k of Object.keys(input.assetMap ?? {}).sort())
+    assetMapLines.push(
+      'window.__renderSdkAssets[' + JSON.stringify(k) + '] = ' + JSON.stringify((input.assetMap ?? {})[k]) + ';'
+    )
+  assetMapLines.push('</script>')
+  const assetMapScript = assetMapLines.join('\n')
 
   return [
     '<!doctype html>',
     '<html lang="en"><head><meta charset="utf-8">',
+    preload,
     '<style>',
     'html,body{margin:0;padding:0;background:#000;overflow:hidden}',
     '#__stage{position:relative;width:' +
@@ -109,6 +129,7 @@ export function renderHostHtml(input: HostTemplateInput): string {
     '<script src="./vendor/gsap.min.js"></script>',
     vendorScripts,
     scripts,
+    assetMapScript,
     '<script>',
     bootstrap(plan, instances, faults, themeTokens),
     '</script>',
@@ -125,6 +146,7 @@ function bootstrap(
 ): string {
   const data = instances.map((i) => ({
     p: i.instancePath,
+    cid: i.componentId,
     g: i.globalName,
     s: i.startFrame,
     e: i.endFrame,
@@ -140,6 +162,17 @@ function bootstrap(
     '  var THEME = ' + JSON.stringify(themeTokens) + ';',
     '  var INSTANCES = ' + JSON.stringify(data) + ';',
     '  var PRIMS = window.__renderSdkGame || {};',
+    '  var ASSETS = window.__renderSdkAssets || Object.create(null);',
+    '  window.__renderSdkAssetLoads = window.__renderSdkAssetLoads || [];',
+    // 资产取用唯一入口：只接受清单里的逻辑路径，未声明即抛错（不回落、不拼路径）
+    '  function resolveAsset(cid, logicalPath, instancePath) {',
+    '    var url = ASSETS[cid + "#" + logicalPath];',
+    '    if (!url) {',
+    '      console.error("__renderSdk:asset-undeclared " + JSON.stringify({ instance: instancePath, component: cid, asset: String(logicalPath) }));',
+    '      throw new Error("E_ASSET_UNDECLARED: " + logicalPath + " is not declared in " + cid + " manifest assets[]");',
+    '    }',
+    '    return url;',
+    '  }',
     '  var components = {};',
     '  window.__renderSdk = { instances: INSTANCES, components: components, frame: -1, themeViolations: [], renderCounts: (window.__renderSdk && window.__renderSdk.renderCounts) || {}, drawCounts: {} };',
     // 通道哨兵：有它才证明「guard 装上了且跑过」。没有它时日志非空也不能当成 0 次越权读（§2.5）。
@@ -164,7 +197,11 @@ function bootstrap(
     '      three: window.THREE, scene: o.threeApi.scene, camera: o.threeApi.camera,',
     '      material: function (token) { return o.threeApi.material(token) },',
     '      light: function (kind) { return o.threeApi.light(kind) },',
-    '      post: function (kind) { return o.threeApi.post(kind) }',
+    '      post: function (kind) { return o.threeApi.post(kind) },',
+    // 加载器只在 mount 期可用：模型/贴图/环境都由受控入口创建，组件不自己 new 加载器
+    '      model: function (url) { return o.threeApi.loadModel(url) },',
+    '      texture: function (url, role) { return o.threeApi.loadTexture(url, role) },',
+    '      environment: function (url) { return o.threeApi.setEnvironment(url) }',
     '    }',
     '  }',
     '  function drawAt(f) {',
@@ -185,18 +222,20 @@ function bootstrap(
     '      }',
     '    }',
     '  }',
-    '  for (var k2 in components) {',
-    '    var o2 = components[k2];',
-    '    if (typeof o2.c.mount === "function") {',
-    '      try {',
-    '        var extras = { instanceSeed: o2.inst.seed, slots: o2.inst.slots, primitives: PRIMS };',
-    '        var tx = threeExtras(o2);',
-    '        for (var key in tx) extras[key] = tx[key];',
-    '        o2.c.mount(o2.el, extras);',
-    '      }',
-    '      catch (err2) { console.error("mount failed", k2, err2 && err2.message); }',
-    '    }',
+    // mount 可以是异步（§3.4）：返回的 Promise 必须被收集，失败归因到组件，不吞掉
+    '  var mounts = [];',
+    '  function runMount(o2) {',
+    '    if (typeof o2.c.mount !== "function") return Promise.resolve();',
+    '    var extras = { instanceSeed: o2.inst.seed, slots: o2.inst.slots, primitives: PRIMS };',
+    '    var tx = threeExtras(o2);',
+    '    for (var key in tx) extras[key] = tx[key];',
+    '    extras.asset = function (logicalPath) { return resolveAsset(o2.inst.cid, logicalPath, o2.inst.p); };',
+    '    return Promise.resolve().then(function () { return o2.c.mount(o2.el, extras); }).then(function () {}, function (err2) {',
+    '      console.error("mount failed", o2.inst.p, err2 && err2.message);',
+    '      throw new Error("mount failed: " + o2.inst.p + ": " + String((err2 && err2.message) || err2));',
+    '    });',
     '  }',
+    '  for (var k2 in components) mounts.push(runMount(components[k2]));',
     '  function cssVar(token) { return "var(--" + String(token).replace(/[^A-Za-z0-9_-]/g, "-") + ")" }',
     '  function guardTheme(theme, allowed, instancePath) {',
     '    var allow = Array.isArray(allowed) ? allowed : []',
@@ -230,6 +269,7 @@ function bootstrap(
     '      fill: function (role) { noteRole(role); if (el) el.style.background = cssVar(role) },',
     '      stroke: function (role, w) { noteRole(role); if (el) { el.style.borderColor = cssVar(role); el.style.borderWidth = (typeof w === "number" ? w : 1) + "px"; el.style.borderStyle = "solid" } },',
     '      text: function (role, s) { noteRole(role); if (el) { el.textContent = s; el.style.color = cssVar(role) } },',
+    '      asset: function (logicalPath) { return resolveAsset(o.inst.cid, logicalPath, o.inst.p) },',
     '      material: function (token) { noteRole(token); return o.threeApi ? o.threeApi.material(token) : null },',
     '      light: function (kind) { return o.threeApi ? o.threeApi.light(kind) : null },',
     '      post: function (kind) { return o.threeApi ? o.threeApi.post(kind) : {} },',
@@ -253,8 +293,7 @@ function bootstrap(
     '      ctx.camera = o.threeApi.camera',
     '    }',
     '    return ctx',
-    '  }',
-    '  drawAt(0);'
+    '  }'
   ]
 
   if (faults.includes('no-notimeline')) {
@@ -271,7 +310,20 @@ function bootstrap(
     lines.push('  window.__timelines[' + JSON.stringify(plan.compositionId) + '] = tl;')
   }
 
-  lines.push('  window.__ready = Promise.resolve(true)')
+  // §3.4 就绪聚合：所有 mount + 所有资产加载。失败一次报全；任一失败都不进入绘制。
+  lines.push('  ' + READY_AGGREGATION_SOURCE)
+  lines.push('  window.__renderSdk.ready = null;')
+  lines.push(
+    '  window.__ready = readyAggregate(mounts, function () { return window.__renderSdkAssetLoads || []; }).then(function (r) {'
+  )
+  lines.push('    window.__renderSdk.ready = r;')
+  lines.push('    if (!r.ok) {')
+  lines.push('      console.error("__renderSdk:ready-failed " + JSON.stringify(r.failures));')
+  lines.push('      throw new Error("__ready failed: " + r.failures.join(" | "));')
+  lines.push('    }')
+  lines.push('    drawAt(0);')
+  lines.push('    return true;')
+  lines.push('  });')
   lines.push('})();')
   return lines.join('\n')
 }

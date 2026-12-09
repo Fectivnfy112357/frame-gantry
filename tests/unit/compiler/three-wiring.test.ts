@@ -1,10 +1,11 @@
+import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, existsSync, statSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { compile } from '@render-sdk/sdk'
 
-const root = new URL('../../../', import.meta.url).pathname
+const root = fileURLToPath(new URL('../../../', import.meta.url))
 
 async function compileFixture(name: string, out: string) {
   const dir = join(root, 'out/unit', out)

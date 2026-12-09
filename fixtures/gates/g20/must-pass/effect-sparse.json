@@ -1,0 +1,26 @@
+{
+  "note": "§10.2：稀疏粒子区域平均亮度低但存在非黑像素 → 通过（「存在性」判据不误伤均值低的效果）",
+  "region": {
+    "id": "glow",
+    "frames": "all",
+    "rect": {
+      "x": 40,
+      "y": 30,
+      "width": 80,
+      "height": 60
+    },
+    "expect": {
+      "kind": "effect"
+    }
+  },
+  "regionStat": {
+    "framesJudged": 24,
+    "framesWithContent": 3,
+    "maxPixelLuma": 12,
+    "minMeanLuma": 0.2
+  },
+  "composition": {
+    "width": 320,
+    "height": 240
+  }
+}

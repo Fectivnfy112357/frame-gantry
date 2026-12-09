@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, rmSync } from 'node:fs'
@@ -5,7 +6,7 @@ import { join } from 'node:path'
 // 有界渲染池（4 槽位）：只断言探针读数与裁决，不依赖渲染时序。
 import { pooledSpawnSync } from '../helpers/render-lock.ts'
 
-const root = new URL('../../', import.meta.url).pathname
+const root = fileURLToPath(new URL('../../', import.meta.url))
 
 /**
  * GT-G11-07（Phase D 完成判据⑤）：WebGL 创建失败 → F3。

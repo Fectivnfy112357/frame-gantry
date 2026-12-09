@@ -1,8 +1,9 @@
+import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 
-const root = new URL('../../', import.meta.url).pathname
+const root = fileURLToPath(new URL('../../', import.meta.url))
 
 function selftest(args: string[]) {
   return spawnSync(process.execPath, ['tools/gate-selftest.mjs', ...args], {

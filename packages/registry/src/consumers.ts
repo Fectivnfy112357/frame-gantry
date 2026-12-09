@@ -34,8 +34,11 @@ export const MANIFEST_CONSUMERS: ReadonlyArray<ConsumerEntry> = [
   { field: 'assets[].path', consumers: ['G5/ASSET-PATH', 'G25/PUB-INDEX'] },
   { field: 'assets[].sha256', consumers: ['G5/ASSET-DIGEST'] },
   { field: 'assets[].bytes', consumers: ['G5/ASSET-BYTES', 'G25/PUB-INDEX'] },
-  { field: 'assets[].required', consumers: ['G5/ASSET-REQUIRED'] },
+  { field: 'assets[].required', consumers: ['G5/ASSET-REQUIRED', 'G9/REF-DECLARED-UNUSED'] },
+  { field: 'assets[].kind', consumers: ['G5/ASSET-KIND', 'compiler/assetLoader', 'fingerprint.assetDigest'] },
   // G26（许可准入）已于 2026-12-08 退役：许可字段不再由门禁判，但仍是索引摘要的输入。
+  // license 可选后，null 会让叶子落在 'license' 本身（不再是 source/license/redistributable）
+  { field: 'license', consumers: ['G25/PUB-INDEX(licenseSummary)', 'fingerprint.licenseSummary'] },
   { field: 'license.source', consumers: ['G25/PUB-INDEX(licenseSummary.sources)'] },
   { field: 'license.license', consumers: ['G25/PUB-INDEX(licenseSummary.kinds)'] },
   { field: 'license.redistributable', consumers: ['G25/PUB-INDEX(licenseSummary.distributable)'] },

@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -15,7 +16,7 @@ import { FINGERPRINT_FIELDS } from '@render-sdk/schema/fingerprint'
 import { findPlanMigrationPath, migratePlan, readPlanStrict } from '@render-sdk/schema'
 import { planSchema } from '@render-sdk/schema/plan'
 
-const root = new URL('../../../', import.meta.url).pathname
+const root = fileURLToPath(new URL('../../../', import.meta.url))
 const legacy = readFileSync(join(root, 'fixtures/plans/plan-0.1.0-legacy.json'), 'utf8')
 
 // —— G30① 的机械内核：破坏性变更 = 删字段 / 枚举取值减少 / 类型变更 ——

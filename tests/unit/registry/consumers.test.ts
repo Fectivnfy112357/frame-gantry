@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -7,7 +8,7 @@ import {
   MANIFEST_CONSUMERS
 } from '../../../packages/registry/src/consumers.ts'
 
-const root = new URL('../../../', import.meta.url).pathname
+const root = fileURLToPath(new URL('../../../', import.meta.url))
 const open = JSON.parse(readFileSync(root + 'components/shots/open/manifest.json', 'utf8'))
 
 test('GR-G25-01：真实组件的每个字段都有消费方', () => {

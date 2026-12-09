@@ -1,10 +1,11 @@
+import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { lockedSpawnSync } from '../helpers/render-lock.ts'
-const root = new URL('../../', import.meta.url).pathname
+const root = fileURLToPath(new URL('../../', import.meta.url))
 
 function runFull(project: string, outDir: string) {
   // 固定 out 目录每轮清空（P2-B）：避免上一轮残留的 frames / 日志被当成本轮观measure。

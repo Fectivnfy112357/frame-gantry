@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
@@ -8,7 +9,7 @@ const require = createRequire(import.meta.url)
 const cfg = require('../../../.dependency-cruiser.cjs') as {
   forbidden: Array<{ name: string; from: { path: string }; to: { path: string } }>
 }
-const root = new URL('../../../', import.meta.url).pathname
+const root = fileURLToPath(new URL('../../../', import.meta.url))
 
 interface Edge {
   from: string

@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import { mkdirSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
@@ -24,7 +25,7 @@ import type { SpawnSyncOptions, SpawnSyncOptionsWithStringEncoding, SpawnSyncRet
  * 池申请者每次轮询都先看标记；独占申请者立完标记再等槽位全空。这样独占申请者
  * 不会被源源不断的新申请饿死（没有标记时就是先到先得）。
  */
-const root = new URL('../../', import.meta.url).pathname
+const root = fileURLToPath(new URL('../../', import.meta.url))
 const poolDir = join(root, 'out', '.render-pool')
 const SLOTS = 4
 const STALE_MS = 20 * 60 * 1000

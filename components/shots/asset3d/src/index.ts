@@ -1,0 +1,61 @@
+// 3D 资产链路组件：真实 .glb 模型 + 真实贴图 + 真实 HDR 环境。
+// 全部取用走 ctx.asset(logicalPath)（清单声明 → 编译器映射），组件不拼路径、不写绝对路径。
+// 外观参数只能来自主题：材质走 opts.material(token)，灯光走 opts.light(kind)。
+export default {
+  // mount 是异步的：宿主必须等它落定才允许首帧（设计文档 §3.4）
+  async mount(el, opts) {
+    const three = opts && opts.three
+    const scene = opts && opts.scene
+    const camera = opts && opts.camera
+    if (!three || !scene || !camera) throw new Error('shot.asset3d requires the three channel')
+
+    opts.light('key')
+    opts.light('fill')
+    opts.light('ambient')
+
+    // 环境光照：HDR → PMREM → scene.environment（金属反射与柔和环境光）
+    await opts.environment(opts.asset('assets/studio-sky.hdr'))
+
+    const gltf = await opts.model(opts.asset('assets/knot-metal.glb'))
+    const albedo = await opts.texture(opts.asset('assets/weave-albedo.png'), 'albedo')
+
+    const root = gltf.scene
+    root.traverse((node) => {
+      if (!node || node.isMesh !== true) return
+      node.castShadow = true
+      node.receiveShadow = true
+      const base = Array.isArray(node.material) ? node.material[0] : node.material
+      if (!base) return
+      const material = typeof base.clone === 'function' ? base.clone() : base
+      material.map = albedo
+      material.needsUpdate = true
+      node.material = material
+    })
+    scene.add(root)
+
+    // 地面与色环：颜色只从主题 token 来（不在源码里写字面色值）
+    const ground = new three.Mesh(new three.PlaneGeometry(16, 16), opts.material('color.surface'))
+    ground.receiveShadow = true
+    ground.rotation.x = -Math.PI / 2
+    ground.position.y = -1.8
+    scene.add(ground)
+
+    const ring = new three.Mesh(new three.TorusGeometry(2.0, 0.05, 12, 96), opts.material('color.accent'))
+    ring.rotation.x = Math.PI / 2
+    scene.add(ring)
+
+    el.__asset3d = { root, ring, camera }
+  },
+
+  // 运动只由 frameIndex 算出：不保留跨帧累加状态，乱序 seek 与顺序渲染同帧同画面。
+  drawAt(ctx) {
+    const st = ctx.el && ctx.el.__asset3d
+    if (!st) return
+    const spin = (ctx.frameIndex / 48) * Math.PI * 2
+    st.root.rotation.y = spin
+    st.root.rotation.z = spin * 0.4
+    st.ring.rotation.z = spin * 0.6
+    st.camera.position.set(Math.sin(spin) * 2.6, 1.2 + Math.sin(spin * 0.7) * 0.4, 5.2 - Math.cos(spin) * 1.2)
+    st.camera.lookAt(0, 0, 0)
+  }
+}

@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
@@ -7,7 +8,7 @@ import { g29 } from '@render-sdk/gates/publish/g29-theme-audit'
 import { buildRegistryIndex } from '@render-sdk/registry'
 import { DEFAULT_THRESHOLDS } from '@render-sdk/schema'
 
-const root = new URL('../../../', import.meta.url).pathname
+const root = fileURLToPath(new URL('../../../', import.meta.url))
 
 const manifestOf = (over: any = {}) => ({
   manifestVersion: '1.0.0',

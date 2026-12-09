@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
@@ -5,7 +6,7 @@ import { mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { normalizeAudio, AAC_ENCODE_HEADROOM_DB } from '../../packages/postprocess/src/loudnorm.ts'
 
-const root = new URL('../../', import.meta.url).pathname
+const root = fileURLToPath(new URL('../../', import.meta.url))
 const dir = join(root, 'out/e2e/audio-tp')
 const ff = (args: string[]) =>
   spawnSync('ffmpeg', ['-hide_banner', '-nostats', ...args], { encoding: 'utf8', timeout: 120000 })

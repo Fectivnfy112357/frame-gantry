@@ -36,11 +36,15 @@ export function indexEntryFor(m: ComponentManifest): RegistryIndexEntry {
     manifestDigest: manifestDigest(m),
     tokenSummary: [...m.themeTokens.consumes],
     assetBytes: m.assets.reduce((n, a) => n + a.bytes, 0),
-    licenseSummary: {
-      redistributable: m.license.redistributable,
-      kinds: [m.license.license],
-      sources: [m.license.source]
-    }
+    // §10.1：license 可选后，缺省分支必须存在——否则「校验放行了、索引生成崩了」。
+    // 缺省只表达「未登记来源」，不再参与任何准入裁决。
+    licenseSummary: m.license
+      ? {
+          redistributable: m.license.redistributable,
+          kinds: [m.license.license],
+          sources: [m.license.source]
+        }
+      : { redistributable: true, kinds: [], sources: [] }
   }
 }
 

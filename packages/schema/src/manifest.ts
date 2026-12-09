@@ -36,11 +36,32 @@ export interface ThemeTokensSpec {
   optional?: string[]
 }
 
+/**
+ * 资产类型（§10.3）：封闭枚举。
+ * 「场景」与「模型描述」不是贴图也不是模型文件；没有类型，编译器只能靠扩展名猜加载方式，
+ * 门禁也只能靠扩展名判合法性。类型进比较集（它影响加载器选择，进而影响画面）。
+ */
+export type AssetKind =
+  'model' | 'scene' | 'model-doc' | 'texture' | 'environment' | 'font' | 'animation' | 'audio' | 'other'
+
+export const ASSET_KINDS: ReadonlyArray<AssetKind> = [
+  'model',
+  'scene',
+  'model-doc',
+  'texture',
+  'environment',
+  'font',
+  'animation',
+  'audio',
+  'other'
+]
+
 export interface AssetSpec {
   path: string
   sha256: string
   bytes: number
   required: boolean
+  kind: AssetKind
 }
 
 export interface LicenseSpec {
@@ -117,7 +138,8 @@ export interface ComponentManifest {
   children: ChildrenSpec | null
   themeTokens: ThemeTokensSpec
   assets: AssetSpec[]
-  license: LicenseSpec
+  /** §10.1：许可字段改为可选（null = 未登记来源），只作留痕，不再参与任何准入裁决 */
+  license: LicenseSpec | null
   timing: TimingSpec
   randomness: RandomnessSpec
   acceptance: AcceptanceSpec
@@ -194,10 +216,13 @@ export const manifestSchema = z.strictObject({
       path: z.string().min(1),
       sha256: z.string().regex(/^[0-9a-f]{64}$/),
       bytes: z.number().int().nonnegative(),
-      required: z.boolean()
+      required: z.boolean(),
+      kind: z.enum(ASSET_KINDS as unknown as [AssetKind, ...AssetKind[]])
     })
   ),
-  license: z.strictObject({ source: z.string().min(1), license: z.string().min(1), redistributable: z.boolean() }),
+  license: z
+    .strictObject({ source: z.string().min(1), license: z.string().min(1), redistributable: z.boolean() })
+    .nullable(),
   timing: z.strictObject({
     durationFrames: z.number().int().positive().optional(),
     cutPointsDeclared: z.array(z.number().int()).optional(),
@@ -226,6 +251,34 @@ export const manifestSchema = z.strictObject({
   drawContract: z.strictObject({ perFrameRender: z.boolean(), awaitReady: z.boolean(), deterministic: z.boolean() }),
   failureHints: z.record(z.string(), z.string())
 })
+
+/**
+ * §10.3 的显式迁移：旧清单没有 kind → 按扩展名与内容嗅探推断一次并写回。
+ * 推断不了的落 other；推断结果进指纹（kind 在比较集里）。
+ * 这不是「事到临头的尽力解析」：只在迁移步骤里调用，正常加载读到的清单必须自带 kind。
+ */
+export function inferAssetKind(path: string, content?: string): AssetKind {
+  const lower = path.toLowerCase()
+  if (/\.(glb|gltf)$/.test(lower)) return 'model'
+  if (/\.(hdr|exr)$/.test(lower)) return 'environment'
+  if (/\.(png|jpe?g|webp|avif|ktx2?|basis|bmp|tga)$/.test(lower)) return 'texture'
+  if (/\.(woff2?|ttf|otf)$/.test(lower)) return 'font'
+  if (/\.(mp3|wav|ogg|m4a|aac|flac)$/.test(lower)) return 'audio'
+  if (/\.(anim|clip)\.json$/.test(lower)) return 'animation'
+  if (/\.json$/.test(lower)) {
+    if (!content) return 'other'
+    try {
+      const v = JSON.parse(content) as Record<string, unknown>
+      if (Array.isArray(v.nodes) && v.materials !== undefined) return 'model-doc'
+      if (v.terrain !== undefined || v.sky !== undefined || v.entities !== undefined || v.water !== undefined)
+        return 'scene'
+      return 'other'
+    } catch {
+      return 'other'
+    }
+  }
+  return 'other'
+}
 
 export type ComponentManifestSet = Map<string, ComponentManifest>
 export const manifestKey = (id: string, version: string) => id + '@' + version

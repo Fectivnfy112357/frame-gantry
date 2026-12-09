@@ -333,7 +333,7 @@
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G18/BLK-OK=pass",
-          "G20/COL-KIND-UNSUPPORTED=needs-threshold",
+          "G20/COL-OK=pass",
           "G29/PUB-OK=pass"
         ]
       },
@@ -345,7 +345,7 @@
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G18/BLK-OK=pass",
-          "G20/COL-KIND-UNSUPPORTED=needs-threshold",
+          "G20/COL-OK=pass",
           "G29/PUB-OK=pass"
         ]
       },
@@ -357,7 +357,7 @@
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G18/BLK-OK=pass",
-          "G20/COL-KIND-UNSUPPORTED=needs-threshold",
+          "G20/COL-OK=pass",
           "G29/PUB-OK=pass"
         ]
       },
@@ -369,7 +369,7 @@
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G18/BLK-OK=pass",
-          "G20/COL-KIND-UNSUPPORTED=needs-threshold",
+          "G20/COL-OK=pass",
           "G29/PUB-OK=pass"
         ]
       }
@@ -387,7 +387,7 @@
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G18/BLK-OK=pass",
-          "G20/COL-KIND-UNSUPPORTED=needs-threshold",
+          "G20/COL-OK=pass",
           "G29/PUB-OK=pass"
         ]
       },
@@ -399,7 +399,7 @@
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G18/BLK-OK=pass",
-          "G20/COL-KIND-UNSUPPORTED=needs-threshold",
+          "G20/COL-OK=pass",
           "G29/PUB-OK=pass"
         ]
       },
@@ -411,7 +411,7 @@
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G18/BLK-OK=pass",
-          "G20/COL-KIND-UNSUPPORTED=needs-threshold",
+          "G20/COL-OK=pass",
           "G29/PUB-OK=pass"
         ]
       },
@@ -423,7 +423,7 @@
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G18/BLK-OK=pass",
-          "G20/COL-KIND-UNSUPPORTED=needs-threshold",
+          "G20/COL-OK=pass",
           "G29/PUB-OK=pass"
         ]
       }

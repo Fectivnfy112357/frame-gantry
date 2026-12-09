@@ -138,6 +138,14 @@
               "gain": {
                 "type": "number"
               },
+              "sampleRate": {
+                "type": "integer",
+                "exclusiveMinimum": 0
+              },
+              "channels": {
+                "type": "integer",
+                "exclusiveMinimum": 0
+              },
               "silentSegments": {
                 "type": "array",
                 "items": {

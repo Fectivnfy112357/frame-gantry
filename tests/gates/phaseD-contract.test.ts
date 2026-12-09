@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs'
@@ -5,7 +6,7 @@ import { join } from 'node:path'
 // 有界渲染池（4 槽位）：契约矩阵：只断言像素与裁决，不依赖渲染时序。
 import { pooledSpawnSync } from '../helpers/render-lock.ts'
 
-const root = new URL('../../', import.meta.url).pathname
+const root = fileURLToPath(new URL('../../', import.meta.url))
 const THEMES = ['dark-grid', 'light-editorial']
 
 /** Phase D 的三个新组件：3D 场景 + 两个游戏组件（精灵表/瓦片/碰撞、粒子/确定性模拟）。 */

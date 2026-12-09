@@ -377,18 +377,25 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
       const m = c.resolved.manifests.get(comp.id + '@' + comp.version)
       for (const r of m?.acceptance.colorDeviation?.sampleRegions ?? []) {
         const expect = r.expect
-        if (!expect || expect.kind !== 'solid') continue
-        const rgb = tokenToRgb(tokens, expect.token)
-        if (!rgb) continue
-        regions.push({
-          key: comp.id + '@' + comp.version + '#' + r.id,
+        if (!expect) continue
+        const key = comp.id + '@' + comp.version + '#' + r.id
+        const base = {
+          key,
           rect: r.rect,
-          expectRgb: rgb,
-          maxDelta: c.project.thresholds.colorMaxDelta ?? 6,
           startFrame: comp.startFrame,
           endFrame: comp.endFrame,
           frames: r.frames
-        })
+        }
+        if (expect.kind === 'effect') {
+          // §10.2：效果区也要进区域统计——否则「区域内有没有非黑像素」没有取数处。
+          // 效果区不判色差，所以 expectRgb=null、maxDelta 不参与。
+          regions.push({ ...base, expectRgb: null, maxDelta: 0 })
+          continue
+        }
+        if (expect.kind !== 'solid') continue
+        const rgb = tokenToRgb(tokens, expect.token)
+        if (!rgb) continue
+        regions.push({ ...base, expectRgb: rgb, maxDelta: c.project.thresholds.colorMaxDelta ?? 6 })
       }
     }
     const src = openFrameSource(framesDir)
@@ -756,7 +763,8 @@ export function buildFingerprint(
     moduleDigest: digestOf(
       c.artifact.componentClosure.map((x) => x.id + '@' + x.version + ':' + x.moduleDigest).sort()
     ),
-    assetDigest: digestOf(c.plan.assets.map((a) => a.sha256).sort()),
+    // §10.3：资产类型进比较集（它影响加载器选择，进而影响画面）。
+    assetDigest: digestOf(c.plan.assets.map((a) => a.kind + ':' + a.sha256).sort()),
     sdkVersion: c.plan.sdkVersion,
     hostFramesVersion: first.renderEnv.hostFramesVersion,
     // ffmpeg/ffprobe 用实测版本；取不到就写 'unknown'（不编造 §2.5 的 B 类证据）

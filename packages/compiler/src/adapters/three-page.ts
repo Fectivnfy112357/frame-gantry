@@ -69,6 +69,20 @@ interface ThreeLike {
   ShaderMaterial: new (p: Record<string, unknown>) => unknown
   Vector2: new (x: number, y: number) => unknown
   PCFShadowMap: unknown
+  // 加载器与色彩空间：由 vendor 单包提供（addons 与核心同一份 three）
+  GLTFLoader: new () => {
+    load(url: string, onLoad: (gltf: any) => void, onProgress?: unknown, onError?: (e: unknown) => void): void
+  }
+  TextureLoader: new () => {
+    load(url: string, onLoad: (t: any) => void, onProgress?: unknown, onError?: (e: unknown) => void): void
+  }
+  HDRLoader: new () => {
+    load(url: string, onLoad: (t: any) => void, onProgress?: unknown, onError?: (e: unknown) => void): void
+  }
+  PMREMGenerator: new (renderer: unknown) => { fromEquirectangular(t: any): { texture: unknown }; dispose(): void }
+  SRGBColorSpace: string
+  NoColorSpace: string
+  EquirectangularReflectionMapping: number
 }
 
 export interface ThreeHostWindow {
@@ -78,7 +92,12 @@ export interface ThreeHostWindow {
   console: { info(m: string): void; warn(m: string): void; error(...a: unknown[]): void }
   __renderSdk?: { renderCounts?: Record<string, number> }
   __renderSdkThree?: unknown
+  /** 资产加载的观测通道：宿主把这里所有 Promise 并进 __ready（§3.4「所有资产加载」） */
+  __renderSdkAssetLoads?: Array<Promise<unknown>>
 }
+
+/** 贴图色彩空间由材质通道声明，不由组件自己设（§3.5 / §3.6）。 */
+export type TextureChannel = 'albedo' | 'emissive' | 'normal' | 'roughness' | 'metalness'
 
 export interface ThreeAdapterApi {
   scene: unknown
@@ -91,6 +110,15 @@ export interface ThreeAdapterApi {
   light(kind: string): any
   /** 受控后处理参数：取值来自 post.*，返回实际生效值 */
   post(kind: string): Record<string, number>
+  /**
+   * 模型加载（GLTFLoader）：优先单文件 .glb（贴图内嵌）；返回 glTF 结果（.scene + .animations）。
+   * 失败必须 reject：宿主把它并进 __ready，缺模型时明确报错而不是静默出空帧。
+   */
+  loadModel(url: string): Promise<{ scene: unknown; animations?: unknown[] }>
+  /** 贴图加载（TextureLoader）：色彩空间按通道声明（albedo/emissive 走 sRGB）。 */
+  loadTexture(url: string, channel?: TextureChannel): Promise<unknown>
+  /** 环境光照（HDRLoader + PMREM）：设置 scene.environment，提供金属反射与柔和环境光。 */
+  setEnvironment(url: string): Promise<unknown>
   /**
    * 每帧渲染入口：后处理开启时先渲离屏再合成，屏幕永远是最后一次目标。
    * frameIndex 必须传相对帧号（不是「第几次调用」）：颗粒/任何随帧变化的参数只能由帧号算，
@@ -211,6 +239,18 @@ export function installThreeRuntime(win: ThreeHostWindow): {
     const lights: Record<string, any> = {}
     let frames = 0
 
+    // 资产加载登记：一开始就进 __renderSdkAssetLoads，宿主按它把「所有资产加载」并进 __ready。
+    // 组件即使不 await 也不会被漏掉；失败由 allSettled 读到（不是静默）。
+    const assetLoads = (win.__renderSdkAssetLoads = win.__renderSdkAssetLoads ?? [])
+    function track<T>(p: Promise<T>): Promise<T> {
+      assetLoads.push(p)
+      p.catch(() => undefined)
+      return p
+    }
+    function loadError(what: string, url: string, err: unknown): Error {
+      return new Error(what + ' load failed: ' + url + ': ' + String((err as Error)?.message ?? err))
+    }
+
     const api: ThreeAdapterApi = {
       scene,
       camera,
@@ -257,6 +297,56 @@ export function installThreeRuntime(win: ThreeHostWindow): {
           return { threshold: Number(uniforms.uThreshold!.value), strength: Number(uniforms.uStrength!.value) }
         if (kind === 'grain') return { amount: Number(uniforms.uGrain!.value) }
         return { amount: Number(uniforms.uVignette!.value) }
+      },
+      loadModel(url) {
+        return track(
+          new Promise((resolve, reject) => {
+            new THREE.GLTFLoader().load(
+              url,
+              (gltf: { scene: unknown; animations?: unknown[] }) => resolve(gltf),
+              undefined,
+              (err: unknown) => reject(loadError('model', url, err))
+            )
+          })
+        )
+      },
+      loadTexture(url, channel) {
+        return track(
+          new Promise((resolve, reject) => {
+            new THREE.TextureLoader().load(
+              url,
+              (tex: any) => {
+                // 通道决定色彩空间：颜色通道是 sRGB，数据通道保持线性
+                tex.colorSpace =
+                  channel === 'albedo' || channel === 'emissive' ? THREE.SRGBColorSpace : THREE.NoColorSpace
+                tex.needsUpdate = true
+                resolve(tex)
+              },
+              undefined,
+              (err: unknown) => reject(loadError('texture', url, err))
+            )
+          })
+        )
+      },
+      setEnvironment(url) {
+        return track(
+          new Promise((resolve, reject) => {
+            new THREE.HDRLoader().load(
+              url,
+              (tex: any) => {
+                tex.mapping = THREE.EquirectangularReflectionMapping
+                const pmrem = new THREE.PMREMGenerator(renderer)
+                const env = pmrem.fromEquirectangular(tex).texture
+                pmrem.dispose()
+                ;(scene as { environment?: unknown }).environment = env
+                tex.dispose()
+                resolve(env)
+              },
+              undefined,
+              (err: unknown) => reject(loadError('environment', url, err))
+            )
+          })
+        )
       },
       render(frameIndex?: number) {
         frames++

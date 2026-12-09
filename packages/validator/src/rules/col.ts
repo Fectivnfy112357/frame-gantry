@@ -30,6 +30,59 @@ export function ruleCol(i: RuleInput & { regions: RegionResult[] }): RuleResult[
         continue
       }
       if (expect.kind === 'notJudged') continue
+      // §10.2：效果区按区域内「存在非黑像素」判，至少一帧即可（淡入/闪白合法）。
+      if (expect.kind === 'effect') {
+        if (Array.isArray(r.frames) && r.frames.length === 0) {
+          out.push(
+            rule('VAL-COL-005', 'incomplete', 'region ' + r.id + ' declares an empty sample frame set', {
+              kind: 'component',
+              id: c.id + '@' + c.version
+            })
+          )
+          continue
+        }
+        const aggEffect = regionByKey.get(key)
+        if (!aggEffect || typeof aggEffect.framesWithContent !== 'number') {
+          out.push(
+            rule('VAL-COL-002', 'incomplete', 'region ' + r.id + ' was not scanned', {
+              kind: 'component',
+              id: c.id + '@' + c.version
+            })
+          )
+          continue
+        }
+        if (aggEffect.framesWithContent > 0) {
+          out.push(
+            rule(
+              'VAL-COL-005',
+              'pass',
+              'effect region ' +
+                r.id +
+                ' has content on ' +
+                aggEffect.framesWithContent +
+                ' of ' +
+                aggEffect.framesJudged +
+                ' frames'
+            )
+          )
+        } else {
+          out.push(
+            rule(
+              'VAL-COL-005',
+              'fail',
+              'effect region ' + r.id + ' stayed black over ' + aggEffect.framesJudged + ' frames',
+              {
+                kind: 'component',
+                id: c.id + '@' + c.version,
+                frameRange: { start: aggEffect.worstFrame, end: aggEffect.worstFrame + 1 }
+              },
+              aggEffect.maxPixelLuma,
+              '> blackLumaThreshold'
+            )
+          )
+        }
+        continue
+      }
       if (expect.kind !== 'solid') {
         out.push(
           rule(

@@ -1,6 +1,6 @@
 {
   "indexVersion": "1.0.0",
-  "generatedAt": "2026-12-08T05:55:12.141Z",
+  "generatedAt": "2026-12-09T00:27:37.927Z",
   "entries": [
     {
       "id": "dataviz.bar-series",
@@ -124,6 +124,23 @@
         "sources": [
           "self"
         ]
+      }
+    },
+    {
+      "id": "shot.asset3d",
+      "version": "1.0.0",
+      "granularity": "shot",
+      "modality": "three",
+      "manifestDigest": "ad9a579f1a0916b61a501913cfd529505fbb6f7d306a12ebcf0690ac957326ea",
+      "tokenSummary": [
+        "color.surface",
+        "color.accent"
+      ],
+      "assetBytes": 232913,
+      "licenseSummary": {
+        "redistributable": true,
+        "kinds": [],
+        "sources": []
       }
     },
     {
