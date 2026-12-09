@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { g05 } from '@render-sdk/gates/pre/g05-asset'
@@ -181,4 +181,33 @@ test('GR/GT-G05-FIXTURES fixtures/gates/g05 两侧夹具按 §10.1 判', async (
       )
     }
   }
+})
+
+/**
+ * §10.1 ⑤：资产类型与扩展名自洽。本块之前这条判据零测试覆盖，
+ * 夹具 fixtures/gates/g05/must-fail/kind-mismatch.json 声明 kind=texture 但文件是 .glb。
+ */
+test('GT-G05-05 kind 与扩展名不符 → G5/ASSET-KIND 阻断', () => {
+  const spec = JSON.parse(readFileSync(join(root, 'fixtures/gates/g05/must-fail/kind-mismatch.json'), 'utf8')) as {
+    content: string
+    declared: Record<string, unknown>
+  }
+  const content = spec.content
+  const vs = caseWith('kind-mismatch', {
+    content,
+    declared: { ...spec.declared, sha256: sha256(content), bytes: Buffer.byteLength(content) }
+  })
+  assert.ok(
+    vs.some((v) => v.ruleId === 'G5/ASSET-KIND' && v.status === 'block'),
+    JSON.stringify(vs)
+  )
+})
+
+test('GR-G05-03 kind 与扩展名一致 → 不报 ASSET-KIND', () => {
+  const vs = caseWith('kind-match', { declared: { kind: 'model' } })
+  assert.deepEqual(
+    vs.filter((v) => v.ruleId === 'G5/ASSET-KIND'),
+    [],
+    JSON.stringify(vs)
+  )
 })

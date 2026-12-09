@@ -219,6 +219,8 @@ export async function runGates(stage: GateStage, ctx: GateContext): Promise<Gate
 
 每张卡给六项：**实现位置 / 输入与等级 / 可执行判据 / 裁决与语义 / 失败消息样例 / 用例编号**。消息样例按 §1.2 模板生成，是实现快照测试的期望值（`UT-GATE-02` 用它们做 golden）。
 
+**用例编号分两种，不要混读**：`GT-/GR-/GN-/E2E-` 是**用例编号**；其中「已经在 `tests/` 或 `fixtures/` 落地」与「只是本卡定义的规格项、尚无测试」不是一回事。是否落地由 `npm run docs:cases`（`tools/docs-case-audit.mjs`，只读）机械区分：落地编号必须能在 tests/fixtures 里查到；未落地的登记在 `tools/docs-case-gaps.json`，登记项一旦有测试就必须删除（脚本会判过期登记）。新增编号先写测试，或用登记表明确它是规格项。
+
 #### G1 输入结构（A）
 
 | 项 | 内容 |
@@ -275,7 +277,7 @@ export async function runGates(stage: GateStage, ctx: GateContext): Promise<Gate
 | 判据 | ① 每个被引用资产文件存在；② 重算 sha256 == 声明；③ 重算 bytes == 声明；④ `required:true` 的资产全在；⑤ **资产类型与扩展名自洽**（`kind` 决定加载器：`model`→`.glb/.gltf`、`environment`→`.hdr/.exr`、`texture`→位图、`font`→字体、`audio`→音频；`other` 不限）；⑥ **不得就地改写声明**——不符时磁盘保持原样（用 `mtime` 与 `digest` 双证）。**许可要求已在 2026-12-08 退役**：`G5/ASSET-LICENSE` 整条删除，`license` 可选、只作来源溯源，缺它不阻断 |
 | 裁决 | block（F1） |
 | 消息样例 | `[G5/ASSET-HASH] object=asset:assets/modelA.gltf field=manifest.assets[0].sha256 current=9f2c…a41b limit=8c10…77de remediation=restore the original asset or bump the component version with the new sha256 evidence=components/assets/model-a/manifest.json#/assets/0 measuredBy=internal@0.1.0` |
-| 用例 | `GT-G05-01` 缺失 / `GT-G05-02` 就地替换（断言 G5 阻断且文件未被改写）/ `GT-G05-03` bytes 不符 / `GT-G05-04` required 缺失 / `GT-G05-05` `kind` 与扩展名不符（`GT-G05-KIND`）/ `GR-G05-01` 去重后两份引用同一 hash / `GR-G05-02` 带资产但**没有 license 字段**的组件不再被误伤（去许可的回归） |
+| 用例 | `GT-G05-02` sha 不符（`tests/gates/two-sided.test.ts`）/ `GT-G05-05` `kind` 与扩展名不符（`tests/unit/gates/g05-license.test.ts`，夹具 `fixtures/gates/g05/must-fail/kind-mismatch.json`）/ `GR-G05-01` sha 与 bytes 一致 → pass / `GT-G5-LICENSE-03` bytes 不符 / `GT-G5-LICENSE-05` 资产不在盘上 / `GR/GT-G05-FIXTURES` 两侧夹具（含**没有 license 字段**的去许可回归） |
 
 #### G6 宿主结构（A）
 
@@ -437,7 +439,7 @@ export async function runGates(stage: GateStage, ctx: GateContext): Promise<Gate
 | 判据 | **帧采样策略（定义「95% 占比」的分母）**：区域按**该组件区间内的每一帧**逐帧判定（`sampleRegions[].frames` 默认 `'all'`），单帧内按像素算比例，**取最差帧**作该区域结论；任一无过即 block。理由：若按整段聚合，SIL-01 的「120 帧全黑」会被平均成 50%，是否 block 取决于区间长度，用例不可复现。**单遍扫描**：区域统计由同一次 `scanSequence` 产出（`ctx.regionStats`），G20 复用该结果，不得二次解码 PNG（不得二次解码）。<br>`solid(token)`：该帧区域内与期望色距离 `<= maxDelta` 的像素占比 `>= 95%`；`ramp(a,b)`：每像素到 A→B 线性插值色带距离 `<= maxDelta`；`palette(tokens)`：落在任一套容差球内，集合外占比 `<= maxOutOfPalette`（默认 0.02）；`effect`：区域非空且非纯黑；`notJudged(reason)`：不判，但必须写 `reason` 并进 fingerprint。**至少一个可判区**：声明了采样区但一个都没被实际判定（全部 `notJudged`）→ `G20/COL-NO-JUDGEABLE` 阻断——判据没有输入时不得以「判了 0 个区」通过；组件完全不声明采样区不走这条。度量默认 `space='srgb'`、`metric='maxChannelDelta'`（0–255 整数，见 development §2.6）〔建议默认〕 |
 | 裁决 | block；**实现范围（统一口径）**：`solid`/`effect`/`notJudged` 已实现，`ramp`/`palette` 判据已定但**未实现** → `needs-threshold`（自相矛盾：development §2.4 说「只有 solid」，本卡说「solid/effect/notJudged」，却又给 ramp/palette 写了「必须 block」的用例）；区域缺 `expect` → block（`COL-NOTJUDGED-MISSING`） |
 | 消息样例 | `[G20/COL-SOLID] object=component:shot.title-push@1.2.0 field=acceptance.colorDeviation.sampleRegions[0].expect current=mean maxChannelDelta 41 over 61% of pixels limit=maxDelta 6 over <= 5% of pixels remediation=use ctx.style('color.surface') instead of a literal background color evidence=frame 0 region (120,80,640,200) measuredBy=internal@0.1.0` |
-| 用例 | `GT-G20-01` solid 偏色（取最差帧）/ `GN-G20-02` ramp 越界 → `needs-threshold`（未实现；写成 `GT-` 必失败） / `GN-G20-03` palette 占比超限 → `needs-threshold` / `GT-G20-08` 区域内只有 1 帧越界也必须 block（证明取最差帧而非平均）/ `GT-G20-04` effect 区纯黑 / `GT-G20-05` 区域无 `expect` / `GN-G20-06` `kind` 未实现 → `needs-threshold` / `GT-G20-07` `notJudged` 缺 `reason` / `GT-G20-JUDGE-01` 全部区域 `notJudged` → `COL-NO-JUDGEABLE` / `GR-G20-JUDGE-02` 一个可判区 + 一个不判区 → 通过且理由进留痕 / `GR-G20-01` 三区全对 / `GR-G20-02` `notJudged` 合规并进 fingerprint |
+| 用例 | `GT-G20-01` solid 偏色（取最差帧）/ `GN-G20-02` ramp 越界 → `needs-threshold`（未实现；写成 `GT-` 必失败） / `GN-G20-03` palette 占比超限 → `needs-threshold` / `GT-G20-08` 区域内只有 1 帧越界也必须 block（证明取最差帧而非平均）/ `GT-G20-04` effect 区纯黑 / `GT-G20-05` 区域无 `expect` / `GN-G20-06` `kind` 未实现 → `needs-threshold` / `GT-G20-07` `notJudged` 缺 `reason` / `GT-G20-JUDGE-01` 全部区域 `notJudged` → `COL-NO-JUDGEABLE` / `GR-G20-JUDGE-02` 一个可判区 + 一个不判区 → 通过且理由进留痕 / `GR-G20-01` 三区全对 / `GR-G20-02` `notJudged` 必须**与至少一个可判区同时存在**才通过，理由进留痕 |
 
 #### G21 音频（P）
 

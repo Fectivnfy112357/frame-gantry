@@ -61,6 +61,19 @@ test('E2E-MODELDOC-01 模型描述在浏览器内构造并出 48 帧，摘要与
     assert.ok(statuses(gate).includes('pass'), gate + ': ' + JSON.stringify(statuses(gate)))
   assert.ok(statuses('G4').includes('pass'), 'G4: ' + JSON.stringify(statuses('G4')))
 
+  // 契约报告缺口（G25④）：shot.modeldoc 必须已在 registry/contract-tests.json 里，
+  // 否则 G25/PUB-CONTRACT-MISSING 会让 G31 报 needs-evidence（本块修掉的真实缺口）。
+  assert.equal(
+    verdicts.filter((v) => v.ruleId === 'G25/PUB-CONTRACT-MISSING').length,
+    0,
+    'G25/PUB-CONTRACT-MISSING: ' + JSON.stringify(verdicts.filter((v) => v.status === 'needs-evidence'))
+  )
+  assert.deepEqual(
+    verdicts.filter((v) => v.status === 'needs-evidence').map((v) => v.ruleId),
+    [],
+    'this composition must have no needs-evidence verdicts left'
+  )
+
   const frames = join(root, outDir, 'frames')
   const names = readdirSync(frames)
     .filter((f) => f.startsWith('frame_'))

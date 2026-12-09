@@ -246,7 +246,7 @@ test('GN-G20-02/06 未实现的 expect.kind 必须是 needs-threshold，不得 p
   assert.equal(colorDecision('solid').value, 6)
 })
 
-test('GT-G20-05 采样区缺 expect 阻断；GR-G20-02 notJudged 合规通过', () => {
+test('GT-G20-05 采样区缺 expect 阻断；GR-G20-02 全 notJudged 不再通过、notJudged + 可判区才通过', () => {
   const comp = (expect: unknown) => ({
     id: 'shot.x',
     version: '1.0.0',
