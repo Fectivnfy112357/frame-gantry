@@ -1,6 +1,6 @@
 {
   "indexVersion": "1.0.0",
-  "generatedAt": "2026-12-09T09:24:35.315Z",
+  "generatedAt": "2026-12-09T10:09:43.124Z",
   "entries": [
     {
       "id": "atom.crt",
@@ -744,10 +744,12 @@
       "version": "1.0.0",
       "granularity": "shot",
       "modality": "three",
-      "manifestDigest": "ad9a579f1a0916b61a501913cfd529505fbb6f7d306a12ebcf0690ac957326ea",
+      "manifestDigest": "24bc26946eeae0ef6c6a99b0df0cb3d961f72cf650d56c84291a9a9c0d557898",
       "tokenSummary": [
         "color.surface",
-        "color.accent"
+        "color.accent",
+        "color.text",
+        "material.emissive"
       ],
       "assetBytes": 232913,
       "licenseSummary": {

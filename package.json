@@ -34,6 +34,8 @@
     "docs:cases": "node src/tooling/scripts/docs-case-audit.mjs",
     "blender:build": "node --experimental-strip-types src/tooling/scripts/blender/build-assets.mjs",
     "blender:verify": "node --experimental-strip-types src/tooling/scripts/blender/verify-pipeline.mjs",
+    "evidence:theme-tiers": "node src/tooling/scripts/evidence-theme-tiers.mjs",
+    "evidence:acceptance": "node src/tooling/scripts/evidence-acceptance-clips.mjs",
     "blender:verify:full": "node --experimental-strip-types src/tooling/scripts/blender/verify-pipeline.mjs --full"
   },
   "dependencies": {

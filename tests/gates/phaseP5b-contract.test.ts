@@ -3,8 +3,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-// 有界渲染池：与 Phase C/D/P2/P4/P5 的契约矩阵共用同一把渲染锁。
-import { pooledSpawnSync } from '../helpers/render-lock.ts'
+// 有界渲染池：与 Phase C/D/P2/P4/P5 的契约矩阵共用同一把渲染锁（本文件用异步版，见下方并发说明）。
+import { pooledSpawn } from '../helpers/render-lock.ts'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const THEMES = ['dark-grid', 'light-editorial']
@@ -210,82 +210,94 @@ function projectFor(s: (typeof SUBJECTS)[number], theme: string, subject: string
   return { file, frames: base.durationFrames }
 }
 
-for (const theme of THEMES) {
-  for (const s of SUBJECTS) {
-    for (const subject of VARIANTS) {
-      test(
-        'CT-MANIFEST-07 ' + s.component + ' ' + subject + ' 在 ' + theme + ' 下不阻断（G3/G5/G9/G18/G20/G29）',
-        () => {
-          const dir = join(root, 'out/gates/phaseP5b', theme + '-' + s.key + '-' + subject)
-          rmSync(dir, { recursive: true, force: true })
-          const { file, frames } = projectFor(s, theme, subject)
-          const res = pooledSpawnSync(
-            process.execPath,
-            [
-              '--experimental-strip-types',
-              'packages/sdk/cli/src/index.ts',
-              'full',
-              '--project',
-              file,
-              '--out',
-              dir,
-              '--json'
-            ],
-            { cwd: root, encoding: 'utf8', timeout: 300000, env: { ...process.env, NODE_ENV: 'test' } }
+/**
+ * 渲染并发（R6）：整组是 84 次真渲染（21 组件 × 2 主题 × 2 题材）。
+ * node:test 的顶层用例恒串行，`concurrency` 只作用于子用例，所以把整组包进一个父用例：
+ * 父用例开并发、子用例全部注册后统一等待；渲染并发仍由 render-lock 的有界池压到 4 路。
+ * 用例名、断言与 --out 目录逐字不变，改的只是「谁在等谁」。
+ */
+test('CT-MANIFEST-07 批次二至五契约矩阵（21 组件 × 2 主题 × 2 题材，真渲染）', { concurrency: true }, async (t) => {
+  const pending: Array<Promise<unknown>> = []
+  for (const theme of THEMES) {
+    for (const s of SUBJECTS) {
+      for (const subject of VARIANTS) {
+        pending.push(
+          t.test(
+            'CT-MANIFEST-07 ' + s.component + ' ' + subject + ' 在 ' + theme + ' 下不阻断（G3/G5/G9/G18/G20/G29）',
+            async () => {
+              const dir = join(root, 'out/gates/phaseP5b', theme + '-' + s.key + '-' + subject)
+              rmSync(dir, { recursive: true, force: true })
+              const { file, frames } = projectFor(s, theme, subject)
+              const res = await pooledSpawn(
+                process.execPath,
+                [
+                  '--experimental-strip-types',
+                  'packages/sdk/cli/src/index.ts',
+                  'full',
+                  '--project',
+                  file,
+                  '--out',
+                  dir,
+                  '--json'
+                ],
+                { cwd: root, encoding: 'utf8', timeout: 300000, env: { ...process.env, NODE_ENV: 'test' } }
+              )
+              const line = (res.stdout || '')
+                .trim()
+                .split('\n')
+                .find((l) => l.startsWith('{'))
+              assert.ok(line, (res.stdout || '') + (res.stderr || ''))
+              const payload = JSON.parse(line) as {
+                frames: number
+                verdicts: Array<{ gateId: string; ruleId: string; status: string; current?: string }>
+              }
+              assert.equal(payload.frames, frames, 'frames must match durationFrames')
+              const byGate = (g: string) => payload.verdicts.filter((v) => v.gateId === g)
+              const mustNotBlock = ['G3', 'G5', 'G9', 'G18']
+              for (const g of mustNotBlock) {
+                const list = byGate(g)
+                assert.equal(
+                  list.some((v) => v.status === 'block'),
+                  false,
+                  g + ' must not block: ' + JSON.stringify(list)
+                )
+              }
+              const g20 = byGate('G20')
+              assert.ok(g20.length > 0, 'G20 must run')
+              assert.equal(
+                g20.some((v) => v.status === 'block'),
+                false,
+                'G20 must not block: ' + JSON.stringify(g20)
+              )
+              assert.ok(
+                g20.some((v) => v.status === 'pass'),
+                'G20 must judge at least one region under ' + theme + ': ' + JSON.stringify(g20)
+              )
+              // 主题纪律：只排除 block 会被「无裁决」空过，因此要求 G29 真的产出裁决且不是 block/needs-evidence
+              const g29 = byGate('G29')
+              assert.ok(g29.length > 0, 'G29 must produce a verdict under ' + theme)
+              assert.equal(
+                g29.some((v) => v.status === 'block' || v.status === 'needs-evidence'),
+                false,
+                'G29 must be pass under ' + theme + ': ' + JSON.stringify(g29)
+              )
+              runs.push({
+                component: s.component,
+                theme,
+                subject,
+                passed: true,
+                verdicts: [...byGate('G3'), ...byGate('G18'), ...byGate('G20'), ...byGate('G29')].map(
+                  (v) => v.ruleId + '=' + v.status
+                )
+              })
+            }
           )
-          const line = (res.stdout || '')
-            .trim()
-            .split('\n')
-            .find((l) => l.startsWith('{'))
-          assert.ok(line, (res.stdout || '') + (res.stderr || ''))
-          const payload = JSON.parse(line) as {
-            frames: number
-            verdicts: Array<{ gateId: string; ruleId: string; status: string; current?: string }>
-          }
-          assert.equal(payload.frames, frames, 'frames must match durationFrames')
-          const byGate = (g: string) => payload.verdicts.filter((v) => v.gateId === g)
-          const mustNotBlock = ['G3', 'G5', 'G9', 'G18']
-          for (const g of mustNotBlock) {
-            const list = byGate(g)
-            assert.equal(
-              list.some((v) => v.status === 'block'),
-              false,
-              g + ' must not block: ' + JSON.stringify(list)
-            )
-          }
-          const g20 = byGate('G20')
-          assert.ok(g20.length > 0, 'G20 must run')
-          assert.equal(
-            g20.some((v) => v.status === 'block'),
-            false,
-            'G20 must not block: ' + JSON.stringify(g20)
-          )
-          assert.ok(
-            g20.some((v) => v.status === 'pass'),
-            'G20 must judge at least one region under ' + theme + ': ' + JSON.stringify(g20)
-          )
-          // 主题纪律：只排除 block 会被「无裁决」空过，因此要求 G29 真的产出裁决且不是 block/needs-evidence
-          const g29 = byGate('G29')
-          assert.ok(g29.length > 0, 'G29 must produce a verdict under ' + theme)
-          assert.equal(
-            g29.some((v) => v.status === 'block' || v.status === 'needs-evidence'),
-            false,
-            'G29 must be pass under ' + theme + ': ' + JSON.stringify(g29)
-          )
-          runs.push({
-            component: s.component,
-            theme,
-            subject,
-            passed: true,
-            verdicts: [...byGate('G3'), ...byGate('G18'), ...byGate('G20'), ...byGate('G29')].map(
-              (v) => v.ruleId + '=' + v.status
-            )
-          })
-        }
-      )
+        )
+      }
     }
   }
-}
+  await Promise.all(pending)
+})
 
 test('CT-MANIFEST-08 把批次二至五的 21 个组件并入 components/registry/contract-tests.json（按 componentId 有序，保留既有条目）', () => {
   assert.equal(runs.length, SUBJECTS.length * THEMES.length * VARIANTS.length, '每个组件 2 主题 x 2 题材')
@@ -302,7 +314,10 @@ test('CT-MANIFEST-08 把批次二至五的 21 个组件并入 components/registr
   const mine = [...byComponent.entries()].map(([componentId, list]) => ({
     componentId,
     version: '1.0.0',
-    runs: list.map((r) => ({ theme: r.theme, subject: r.subject, passed: r.passed, verdicts: r.verdicts }))
+    // 并发跑完后完成顺序不定：按 (theme, subject) 排序，让报告与串行时的逐字节内容一致
+    runs: [...list]
+      .sort((a, b) => a.theme.localeCompare(b.theme) || a.subject.localeCompare(b.subject))
+      .map((r) => ({ theme: r.theme, subject: r.subject, passed: r.passed, verdicts: r.verdicts }))
   }))
   const mineIds = new Set(mine.map((m) => m.componentId))
   const merged = [...existing.filter((e) => !mineIds.has(e.componentId)), ...mine].sort((a, b) =>

@@ -73,7 +73,7 @@
 | pixi 适配器 | 新文件：`compiler/src/adapters/pixi.ts` 与页面运行时 | 编译层 | 与既有三种 modality 的每帧契约必须同一形状，适配器是唯一产源 |
 | Blender 管线 | `src/tooling/scripts/blender/` 下的锁定清单、导出脚本、自检脚本（**2026-12-09 已落地**，文件清单见 §7.3；盘上另有程序化的 `src/tooling/scripts/build-3d-assets.mjs`，不属于这条管线） | 仓库工具层，不参与运行时 | 它只生产资产；让它进运行时就会变成第二个渲染器 |
 | 栅格原子 | `components/atoms/` 下的 6 个组件（**P4 落地 5 枚**：halftone / pixelate / dither / rgbSplit / crt；P5 批次三补 `atom.grain-scan`） | 组件层 | 原子必须可编排、有 manifest、可被门禁判 |
-| 成品组件 | 5 批共 36–40 个 | 组件层 | 同上 |
+| 成品组件 | 5 批交付合计 36–40 个（**这是含批三栅格原子与批次间复用既有成品的口径**；不含原子的成品口径是 37，两个基数的来源与差异见 §9.1） | 组件层 | 同上 |
 
 ### 2.2 注入方式
 
@@ -731,13 +731,17 @@ drawAt(ctx) {
 
 合计 35–42，取「36–40」为目标区间：批次四与批次五按实际能力上限取值，不为了凑数把演示件包装成成品。
 
+**两套基数的构成与差异（别混用）**：本节与 §2.1 的「36–40」是**五批交付合计口径**——把批三的 5–6 枚栅格原子（半调、抖动、像素化、通道错位、CRT，加 P5 补的颗粒与扫描）和批次间复用的既有成品（`shot.orbit`、`dataviz.bar-series`、`hud.status` 这类不另造的）一起算进去；按这个口径实测是 **43**（成品组件 37 + 栅格原子 6），已经越过目标上界 40，不掩饰。后文「计数口径」与 §9.1 的 **37** 是**成品组件口径**：不含原子、不含样片与门禁夹具——两者不是同一个集合，所以「36–40 里写着 37，而 37 又明确不含原子」不是矛盾，37 落在区间内只是数值巧合。跨口径比较一律以 [requirements](requirements.md) §8 的「**20–40 个通用高级组件**」规模目标为准，那是成品组件口径，37 在其中。
+
 选件的理由按通用形态给，不按参考视频给：每一批都要能回答「这类内容普遍需要什么」，而不是「某个片子用了什么」。参考视频只在验收时作代表性例子（例如批三的半调效果、批四的载具追逐各举一支作对照），不作为选件依据。
 
 **实施现状（批次一已入库）**：八个通用形态各自落地为一枚组件——`layout.title-card`（标题卡）、`layout.kinetic-type`（逐字解码）、`layout.vertical-copy`（竖排句）、`hud.subtitle-bar`（字幕条）、`hud.terminal-log`（终端日志）、`hud.readout-panel`（读数面板）、`dataviz.line-series`（折线）、`layout.chapter-card`（章节卡）；柱状序列由 Phase C 已有的 `dataviz.bar-series` 承担，不另造第二个。八个组件均通过两套主题 × 两种题材的契约测试（`tests/gates/phaseP5-contract.test.ts`，报告并入 `components/registry/contract-tests.json`），且 G25 入库判据全绿。
 
 **实施现状（批次二至五，2026-12-09）**：批二界面物料 8 枚（`layout.window`、`layout.device-shell`、`layout.chat-panel`、`layout.form-card`、`layout.file-card`、`effect.cursor-type`、`dataviz.relation-graph`、`layout.tilted-card`）；批三只补「颗粒与扫描」1 枚（`atom.grain-scan`）——半调、抖动、像素化、通道错位、CRT 五枚沿用 P4 的既有原子，不另造第二个；批四三维对象与镜头 7 枚（`shot.prop`、`shot.vehicle`、`shot.character`、`shot.product-stage`、`shot.terrain-flyover`、`shot.water-surface`、`shot.sky-environment`），环绕展示由既有 `shot.orbit` 承担；批五动效与游戏画面 5 枚（`shot.character-action`、`effect.brush-stroke`、`effect.hit-impact`、`hud.race-readout`、`hud.minimap`），状态条由既有 `hud.status` 承担。21 枚均通过两套主题 × 两种题材的契约矩阵（`tests/gates/phaseP5b-contract.test.ts`，报告并入 `components/registry/contract-tests.json`，按 componentId 有序、每组 4 次运行）。批四的三维组件用程序化几何（与 `shot.orbit` 同一落法），**没有**把模型描述与资产链路逐组件接线——那需要 6 份 model-doc 资产与逐组件的资产哈希证据，属后续项，不当作本批已完成。
 
-**计数口径**：registry 现为 52 条 = 高级成品组件 37 + 原子 6 + 样片与门禁夹具 9。高级成品组件按「20–40 个通用高级组件」的口径计（不含原子、不含样片与夹具）：版式 12、HUD 6、数据可视化 3、动效 4、段落 1、三维与游戏镜头 11。9 枚不计入规模的是：管线样片 `shot.asset3d`、`shot.modeldoc`、`shot.scene-gorge`、`shot.scene-dunes`、`shot.game-race`（只作验收与回归），门禁夹具与演示件 `shot.blacksilent`、`shot.blacksilentplain`、`shot.open`、`shot.opencut`。模态分布：dom 32 + three 14 + pixi 6 = 52。37 同时落在本文五批合计的目标区间与 requirements 的规模区间内。夹具组件住 `tests/fixtures/components/`（P1 的 `shots/shaderstill` 就在其中），`listComponents` 只扫 `components/` 生产根，因此它们不进这 52 条，也不进 registry 索引。
+**计数口径**：registry 现为 52 条 = 高级成品组件 37 + 原子 6 + 样片与门禁夹具 9。高级成品组件按「20–40 个通用高级组件」的口径计（不含原子、不含样片与夹具）：版式 12、HUD 6、数据可视化 3、动效 4、段落 1、三维与游戏镜头 11。9 枚不计入规模的是：管线样片 `shot.asset3d`、`shot.modeldoc`、`shot.scene-gorge`、`shot.scene-dunes`、`shot.game-race`（只作验收与回归），门禁夹具与演示件 `shot.blacksilent`、`shot.blacksilentplain`、`shot.open`、`shot.opencut`。模态分布：dom 32 + three 14 + pixi 6 = 52。37 落在 requirements 的 20–40 规模区间内；五批交付合计口径的实测是 43（见上一段），两者不是一个基数。夹具组件住 `tests/fixtures/components/`（P1 的 `shots/shaderstill` 就在其中），`listComponents` 只扫 `components/` 生产根，因此它们不进这 52 条，也不进 registry 索引。
+
+**与「36–40」不是同一基数**：36–40 是五批交付合计口径（含 6 枚栅格原子与批次间复用的既有成品，实测 43），37 是成品组件口径（不含原子）；跨口径比较以 [requirements](requirements.md) §8 的 20–40 规模目标为准。两套基数的完整构成见本节「合计 35–42」之后那一段。
 
 ### 9.2 单组件成本结构
 
@@ -762,6 +766,10 @@ drawAt(ctx) {
 | 三 | 同一帧两次渲染哈希相等；独立取回与顺序渲染相等；文字不被滤镜覆盖这条有明确断言 |
 | 四 | 资产加载完成才出首帧；换主题后材质与光照跟着变；地形与物理同源 |
 | 五 | 烘焙摘要两次一致；乱序抽样重放一致；HUD 读数由帧号算出 |
+
+**验收片实施现状（2026-12-09）**：五批各出 2 段成片，共 10 段，走产品自己的 mp4 出片链路（`npm run evidence:acceptance`，脚本 `src/tooling/scripts/evidence-acceptance-clips.mjs`）。每段的 componentId、画幅、时长、帧数、片文件 sha256 与三张关键帧（首/中/末）sha256 记在 `components/registry/acceptance-clips.json`；视频本体在 `out/acceptance-clips/<id>/out.mp4`（`out/` 不进版本库，重跑脚本即可复现）。选件：批一 `layout.title-card` / `dataviz.line-series`；批二 `layout.window` / `layout.chat-panel`；批三 `atom.halftone` / `atom.crt`；批四 `shot.product-stage` / `shot.terrain-flyover`；批五 `effect.hit-impact` / `hud.minimap`。
+
+画幅跟着组件自己的验收采样区域走（§10.2「区域必须完全落在合成画面内」）：dom 组件 320×240，栅格与三维组件 640×360——这批三维组件的区域到 440×280、`atom.crt` 到 620×340，缩到 320×240 会直接报 `G20/COL-EFFECT-BOUNDS`（实测）。这 10 段里 G3/G5/G9/G14/G17/G18/G20 全 pass；剩余两条非 pass 都是既定口径：G21 `AUD-NOT-APPLICABLE`（video-only 出片，没有音轨可判）与 G25 `PUB-FRAMEWORK-TOUCHED`（框架分支形态，见 §5 的 G25⑥ 口径）。
 
 ### 9.4 不做
 
@@ -959,13 +967,15 @@ drawAt(ctx) {
 **P1 实施现状（2026-12-09）**：三类加载器（`GLTFLoader` / `TextureLoader` / `HDRLoader`）与环境光照、固定阴影、失败回退沿用 P0/P1 既有实现；本次补齐材质通道其余三档与验收证据：
 
 - **自定义着色（受控入口）**：`ctx.shader(spec)`（mount 期是 `opts.shader`）。规格只有「片段/顶点源码 + uniform 来源声明」，来源封闭为 `{ token }`（主题 token 名）与 `{ frame }`（帧号派生 `frameIndex × scale`）两种；裸数字、非 `u` 前缀、未知 token、空源码一律返回 `null` 并留日志（`__renderSdk:shader-token-missing`），不回落默认外观。证据：`UT-THREE-07/08`；真实渲染里 `__renderSdk:shader {"uniforms":["uPhase","uTint"]}`（CT-P1-03）。
-- **标准材质档的可选参数**：`material(token, { emissive, map })` 提供自发光与贴图槽（贴图只能来自 `loadTexture`，自发光只能是主题颜色 token）；主题可选登记 `material.clearcoat / transmission / ior`，登记后升级 `MeshPhysicalMaterial`，没登记就保持 `MeshStandardMaterial` 且参数集合不变（UT-THREE-10）。**两套主题目前都没有这三个 token，组件层也还没接贴图槽**（组件由另一条任务负责），所以这一档只有单元级证据。
-- **多趟后处理**：场景 → 亮度提取（半分辨率）→ 横向模糊 → 纵向模糊 → 合成（泛光 + 可选景深 + 暗角 + 颗粒 + 输出色彩空间 OETF），固定 5 趟，无噪声序列、无时间累积；`post('pipeline')` 暴露趟数，实例建立时写一行 `__renderSdk:post-pipeline`。景深档要求主题登记 `post.dof.aperture/focus/range` 三项（部分登记按缺 token 失败），**当前两套主题都没有这三项，默认档只有泛光 + 暗角 + 颗粒 + 色彩空间**；能力与判据路径由 `UT-THREE-06/09` 覆盖。
+- **标准材质档的可选参数**：`material(token, { emissive, map })` 提供自发光与贴图槽（贴图只能来自 `loadTexture`，自发光只能是主题颜色 token）；主题可选登记 `material.clearcoat / transmission / ior`，登记后升级 `MeshPhysicalMaterial`，没登记就保持 `MeshStandardMaterial` 且参数集合不变（UT-THREE-10）。**主题侧已落档（2026-12-09）**：`dark-grid` 登记完整集（clearcoat 0.45 / transmission 0.16 / ior 1.48，外加颜色 token `material.emissive`），`light-editorial` 选择性登记（clearcoat 0.06 + `material.emissive`，不透射、不改 IOR）——两套主题因此留下有意义的外观差异。样片 `shot.asset3d` 接上了这两条受控可选档：色环走 `material('color.accent', { emissive: 'material.emissive' })`，贴图片走 `material('color.text', { map })`（`map` 只能来自 `loadTexture`）。
+- **多趟后处理**：场景 → 亮度提取（半分辨率）→ 横向模糊 → 纵向模糊 → 合成（泛光 + 可选景深 + 暗角 + 颗粒 + 输出色彩空间 OETF），固定 5 趟，无噪声序列、无时间累积；`post('pipeline')` 暴露趟数，实例建立时写一行 `__renderSdk:post-pipeline`。景深档要求主题登记 `post.dof.aperture/focus/range` 三项（部分登记按缺 token 失败），**两套主题都已登记这三项**（`dark-grid` 0.8 / 6.0 / 3.2，`light-editorial` 0.35 / 8.0 / 5.0，选择性差异在强度与焦段）；判据路径仍由 `UT-THREE-06/09` 覆盖。
 - **三张静帧**：角色 = `shot.modeldoc`（吉祥物 + 卡丁车）、地形 = `shot.scene-dunes`、水面 = `shot.scene-gorge`，各渲 2 帧取首帧作静帧，断言非黑且三张互不相同（CT-P1-01/02，产物在 `out/gates/phaseP1/`）。
 - **跨主题材质用例**：同一着色组件在 `dark-grid` / `light-editorial` 下画面随主题变化、G29 干净（CT-P1-03）。
 - **E2E-3D-01 进默认套件**：`npm test` 显式包含 `tests/e2e/asset3d.test.ts`。
 
-**P1 未验证**：多趟后处理（5 趟）在软件光栅下的单帧成本没有独立标定；景深档没有主题启用，只有单元级证据、没有真实渲染证据（§15）。
+**P1 真实渲染证据（2026-12-09，`npm run evidence:theme-tiers`）**：同一份 `tests/fixtures/projects/asset-3d.json`（48 帧 / 320×240）在三个变体下各渲一遍，日志里读到 `__renderSdk:post-pipeline {"passes":5,"dof":1}` 与 `__renderSdk:material-tier {"physical":1,"clearcoat":0.45,"transmission":0.16,"ior":1.48}`（`light-editorial` 是 `clearcoat:0.06` + `transmission:null` + `ior:null`），以及 `__renderSdk:material-options` 两行（`emissive:"material.emissive"` 与 `map:1`）。景深 A/B：同一主题只把 `post.dof.aperture` 从 0.8 覆盖成 0，第 12 帧逐像素差为通道均值 1.675、超过 1/255 的像素占 5.3%——滤镜趟真的改了像素，不是只打了一行日志。逐帧 sha256 与三变体的完整读数在 `components/registry/theme-tier-evidence.json`。
+
+**P1 未验证**：多趟后处理（5 趟）的**单趟**成本没有独立标定（只测到整段渲染的墙钟，见 §12.1 的成本表）；自发光/贴图槽只在样片 `shot.asset3d` 上接起来，成品组件还没有用到这两档（§15）。
 
 **B 车道（Blender 管线）实施现状（2026-12-09）**：锁定清单、无头导出、批量构建、双层自检与契约测试一起落地（目录见 §7.3）。版本锁 `4.5.17`（4.5 LTS 线最新补丁，版本三元组逐字比对），下载地址与 sha256 取自 download.blender.org 官方 `.sha256`。缺 Blender 的行为按 §7.5 分开：`build-assets` 与 `verify-pipeline --full` 非零退出并打印期望版本与已查位置（CT-BLENDER-02/03），渲染路径把 `BLENDER_BIN` 指到不存在的路径仍照常出片（CT-BLENDER-06）。产物登记走 `manifest.assets[].sha256/bytes`，G5 只重算哈希与字节数（CT-BLENDER-04：篡改一字节即阻断）；默认流水线只跑可移植自检 `npm run blender:verify`（已挂在 `npm run verify` 末尾），完整自检是显式入口 `npm run blender:verify:full`。**本机未安装 Blender**，所以「真 Blender 导出一个 .glb 并算出哈希」与「最小场景产物入库」两段未验证（§15）；`blender.sources.json` 保持空清单——现有 `.glb` 是程序化脚本产的，写成 Blender 产物就是伪造 provenance。
 
@@ -1152,7 +1162,7 @@ drawAt(ctx) {
 | Blender 真实导出与产物哈希 | 本机未安装 Blender（`command -v blender` 无输出，也无 `/opt/blender*`）：脚本形状、缺 Blender 的拒绝路径、哈希登记与 G5 接入有契约测试（`CT-BLENDER-01..06`），但「真 Blender 导出一个 .glb 并算出哈希」没有观测；`blender.sources.json` 因此保持空清单，不伪造 provenance | 在装有锁定版本 4.5.17 的机器或 CI 上：`npm run blender:verify:full`（版本/算子/最小场景/异常非零退出）→ 在 `blender.sources.json` 加一条 job → `npm run blender:build` 产物入库 → `npm run blender:verify` 与 `npm test`（G5 重算哈希）全绿 |
 | 布尔运算回退 | 没有实测非流形输入的失败模式 | 非流形输入被标记降级且不中断出片 |
 | 第二个 WebGL 上下文成本 | 没有实测栅格层与三维层同页的成本 | 单帧耗时在预算内，或给出分层替代方案 |
-| 多趟后处理成本 | 没有实测软件光栅下的景深与泛光 | 单帧耗时在预算内；超预算给出降级档 |
+| 多趟后处理的**单趟**成本 | 已实测「景深开着」的整段墙钟与 A/B 像素差（`components/registry/theme-tier-evidence.json`），但 5 趟各自的时间占比没有单独标定；透射档会额外触发一次透射渲染，成本也混在整段墙钟里 | 给出逐趟成本（或「景深/透射关闭」的对照墙钟），超预算时给降级档 |
 | 长片烘焙 | 没有实测数千帧 × 数百实体的内存与耗时 | 给出预算公式与关键帧插值阈值 |
 | 验收类型扩展的误伤面 | 没有跑既有组件在扩展后的判据 | 既有二维组件判据不变；三维组件能拿到合格 |
 | 资产门禁去许可的影响面 | 没有跑索引摘要与交付包 | 索引摘要仍可生成；交付包不因缺许可字段而不自洽 |

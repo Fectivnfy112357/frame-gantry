@@ -9,7 +9,9 @@
   "themeTokens": {
     "consumes": [
       "color.surface",
-      "color.accent"
+      "color.accent",
+      "color.text",
+      "material.emissive"
     ],
     "optional": []
   },
