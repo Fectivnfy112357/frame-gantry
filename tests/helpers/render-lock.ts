@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import { mkdirSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import type { SpawnSyncOptions, SpawnSyncOptionsWithStringEncoding, SpawnSyncReturns } from 'node:child_process'
 
 /**
@@ -15,6 +15,8 @@ import type { SpawnSyncOptions, SpawnSyncOptionsWithStringEncoding, SpawnSyncRet
  * R1 改的是粒度：0/1 硬互斥 → 固定 4 槽位的有界池。
  *   - 上限固定 4，不跟 CPU 数走（实测 4 路 1.89×、2 路 1.47×，再多就过载）。
  *   - 只断言像素与裁决的契约矩阵走 `pooledSpawnSync`（phaseC/phaseD 等）。
+ *   - 用例数量多的矩阵（P5b：84 次渲染）走 `pooledSpawn`：把它包进开并发的父用例后，
+ *     等待槽位必须是异步的——同步 `Atomics.wait` 会卡住事件循环，让「同时在等」的渲染互相饿死。
  *   - 时序类门（G19 切点、G3b 守卫、带 stall/duration 预算的自测矩阵）走
  *     `lockedSpawnSync`：先立独占标记挡住新申请，再取满全部 4 个槽位 —— 等价于
  *     原来的「独占」语义，既等在跑的渲染收尾，也不再让新渲染插进来。
@@ -138,6 +140,89 @@ export function withRenderSlot<T>(fn: () => T): T {
     return fn()
   } finally {
     dropSlots([i])
+  }
+}
+
+/** 异步版取槽：等槽位时让出事件循环（父用例开并发时，多个子用例同时在等）。 */
+function takeOneAsync(deadline: number): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const tick = () => {
+      if (!alive(exclusivePath())) {
+        for (let i = 0; i < SLOTS; i++)
+          if (tryTakeSlot(i)) {
+            resolve(i)
+            return
+          }
+      }
+      if (Date.now() > deadline) {
+        reject(new Error('E_RENDER_POOL_TIMEOUT: no render slot for too long'))
+        return
+      }
+      setTimeout(tick, POLL_MS)
+    }
+    tick()
+  })
+}
+
+/** spawn 的 promise 版：返回与 spawnSync 同形的结果（stdout/stderr 是字符串），供断言原样读。 */
+function spawnAsync(
+  command: string,
+  args: readonly string[],
+  options: SpawnSyncOptions
+): Promise<SpawnSyncReturns<string>> {
+  return new Promise((resolve) => {
+    const child = spawn(command, args as string[], {
+      cwd: options.cwd as string | undefined,
+      env: options.env as NodeJS.ProcessEnv | undefined
+    })
+    let stdout = ''
+    let stderr = ''
+    let timedOut = false
+    const timer = options.timeout
+      ? setTimeout(() => {
+          timedOut = true
+          child.kill('SIGKILL')
+        }, options.timeout)
+      : null
+    child.stdout?.setEncoding('utf8')
+    child.stderr?.setEncoding('utf8')
+    child.stdout?.on('data', (d: string) => (stdout += d))
+    child.stderr?.on('data', (d: string) => (stderr += d))
+    let error: Error | undefined
+    child.on('error', (e) => {
+      error = e
+    })
+    child.on('close', (code, signal) => {
+      if (timer) clearTimeout(timer)
+      const failed: Error | undefined =
+        error ?? (timedOut ? new Error('ETIMEDOUT: killed after ' + String(options.timeout) + 'ms') : undefined)
+      resolve({
+        pid: child.pid ?? 0,
+        output: [stdout, stderr],
+        stdout,
+        stderr,
+        status: code,
+        signal,
+        ...(failed ? { error: failed } : {})
+      } as SpawnSyncReturns<string>)
+    })
+  })
+}
+
+/**
+ * 异步有界池 spawn：契约矩阵在「父用例开并发」时用它，避免同步等槽卡住事件循环。
+ * 语义与 `pooledSpawnSync` 相同：拿一个槽位 → 跑完 → 释放；上限固定 4。
+ */
+export async function pooledSpawn(
+  command: string,
+  args: readonly string[],
+  options: SpawnSyncOptions
+): Promise<SpawnSyncReturns<string>> {
+  const slot = await takeOneAsync(Date.now() + WAIT_MS)
+  try {
+    return await spawnAsync(command, args, options)
+  } finally {
+    dropSlots([slot])
   }
 }
 
