@@ -1,0 +1,64 @@
+{
+  "manifestVersion": "1.0.0",
+  "id": "shot.duotone-wash",
+  "version": "1.0.0",
+  "granularity": "shot",
+  "modality": "dom",
+  "inputs": [
+    {
+      "name": "scheme",
+      "type": "enum",
+      "required": false,
+      "enum": ["paper", "ink"]
+    },
+    {
+      "name": "density",
+      "type": "enum",
+      "required": false,
+      "enum": ["fine", "coarse"]
+    },
+    {
+      "name": "frames",
+      "type": "number",
+      "required": false,
+      "range": [1, 20000]
+    },
+    {
+      "name": "offset",
+      "type": "number",
+      "required": false,
+      "range": [0, 20000]
+    }
+  ],
+  "children": null,
+  "themeTokens": {
+    "consumes": ["color.surface", "color.text", "color.accent", "color.muted", "raster.dot.size", "raster.dot.angle"],
+    "optional": []
+  },
+  "assets": [],
+  "license": {
+    "source": "self",
+    "license": "MIT",
+    "redistributable": true
+  },
+  "timing": {},
+  "randomness": {
+    "usesSeed": true
+  },
+  "acceptance": {
+    "maxStillFrames": 0,
+    "blackFrameAllowed": false
+  },
+  "capabilities": {
+    "requiresWebGL": false,
+    "requiresThree": false,
+    "requiresPixi": false,
+    "perFrameRender": true
+  },
+  "drawContract": {
+    "perFrameRender": true,
+    "awaitReady": true,
+    "deterministic": true
+  },
+  "failureHints": {}
+}

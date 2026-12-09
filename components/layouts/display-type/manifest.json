@@ -1,0 +1,94 @@
+{
+  "manifestVersion": "1.0.0",
+  "id": "layout.display-type",
+  "version": "1.0.0",
+  "granularity": "layout",
+  "modality": "dom",
+  "inputs": [
+    {
+      "name": "text",
+      "type": "text",
+      "required": true,
+      "maxLength": 24
+    },
+    {
+      "name": "mode",
+      "type": "enum",
+      "required": false,
+      "enum": ["solid", "halftone", "vertical", "glitch", "veil"]
+    },
+    {
+      "name": "size",
+      "type": "enum",
+      "required": false,
+      "enum": ["m", "l", "xl"]
+    },
+    {
+      "name": "align",
+      "type": "enum",
+      "required": false,
+      "enum": ["left", "center", "right"]
+    },
+    {
+      "name": "kicker",
+      "type": "text",
+      "required": false,
+      "maxLength": 40
+    },
+    {
+      "name": "frames",
+      "type": "number",
+      "required": false,
+      "range": [1, 20000]
+    },
+    {
+      "name": "offset",
+      "type": "number",
+      "required": false,
+      "range": [0, 20000]
+    },
+    {
+      "name": "tone",
+      "type": "enum",
+      "required": false,
+      "enum": ["ink", "paper", "accent"]
+    },
+    {
+      "name": "anchor",
+      "type": "enum",
+      "required": false,
+      "enum": ["top", "middle", "bottom"]
+    }
+  ],
+  "children": null,
+  "themeTokens": {
+    "consumes": ["color.surface", "color.text", "color.accent", "color.muted", "type.family.body", "raster.dot.size"],
+    "optional": []
+  },
+  "assets": [],
+  "license": {
+    "source": "self",
+    "license": "MIT",
+    "redistributable": true
+  },
+  "timing": {},
+  "randomness": {
+    "usesSeed": false
+  },
+  "acceptance": {
+    "maxStillFrames": 0,
+    "blackFrameAllowed": true
+  },
+  "capabilities": {
+    "requiresWebGL": false,
+    "requiresThree": false,
+    "requiresPixi": false,
+    "perFrameRender": true
+  },
+  "drawContract": {
+    "perFrameRender": true,
+    "awaitReady": true,
+    "deterministic": true
+  },
+  "failureHints": {}
+}

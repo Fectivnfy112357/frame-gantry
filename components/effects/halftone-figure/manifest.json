@@ -1,0 +1,70 @@
+{
+  "manifestVersion": "1.0.0",
+  "id": "effect.halftone-figure",
+  "version": "1.0.0",
+  "granularity": "effect",
+  "modality": "dom",
+  "inputs": [
+    {
+      "name": "mode",
+      "type": "enum",
+      "required": true,
+      "enum": ["portrait", "silhouette", "eye", "burst", "tentacle", "bands", "emblem"]
+    },
+    {
+      "name": "index",
+      "type": "number",
+      "required": false,
+      "range": [0, 99]
+    },
+    {
+      "name": "tone",
+      "type": "enum",
+      "required": false,
+      "enum": ["ink", "accent", "paper"]
+    },
+    {
+      "name": "frames",
+      "type": "number",
+      "required": false,
+      "range": [1, 20000]
+    },
+    {
+      "name": "offset",
+      "type": "number",
+      "required": false,
+      "range": [0, 20000]
+    }
+  ],
+  "children": null,
+  "themeTokens": {
+    "consumes": ["color.surface", "color.text", "color.accent", "color.muted", "raster.dot.size"],
+    "optional": []
+  },
+  "assets": [],
+  "license": {
+    "source": "self",
+    "license": "MIT",
+    "redistributable": true
+  },
+  "timing": {},
+  "randomness": {
+    "usesSeed": true
+  },
+  "acceptance": {
+    "maxStillFrames": 0,
+    "blackFrameAllowed": true
+  },
+  "capabilities": {
+    "requiresWebGL": false,
+    "requiresThree": false,
+    "requiresPixi": false,
+    "perFrameRender": true
+  },
+  "drawContract": {
+    "perFrameRender": true,
+    "awaitReady": true,
+    "deterministic": true
+  },
+  "failureHints": {}
+}

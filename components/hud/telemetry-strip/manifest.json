@@ -1,0 +1,76 @@
+{
+  "manifestVersion": "1.0.0",
+  "id": "hud.telemetry-strip",
+  "version": "1.0.0",
+  "granularity": "hud",
+  "modality": "dom",
+  "inputs": [
+    {
+      "name": "title",
+      "type": "text",
+      "required": false,
+      "maxLength": 32
+    },
+    {
+      "name": "channel",
+      "type": "text",
+      "required": false,
+      "maxLength": 24
+    },
+    {
+      "name": "caption",
+      "type": "text",
+      "required": false,
+      "maxLength": 48
+    },
+    {
+      "name": "scheme",
+      "type": "enum",
+      "required": false,
+      "enum": ["paper", "ink"]
+    },
+    {
+      "name": "progress",
+      "type": "number",
+      "required": false,
+      "range": [0, 1]
+    },
+    {
+      "name": "offset",
+      "type": "number",
+      "required": false,
+      "range": [0, 20000]
+    }
+  ],
+  "children": null,
+  "themeTokens": {
+    "consumes": ["color.surface", "color.text", "color.accent", "color.muted", "type.family.body"],
+    "optional": []
+  },
+  "assets": [],
+  "license": {
+    "source": "self",
+    "license": "MIT",
+    "redistributable": true
+  },
+  "timing": {},
+  "randomness": {
+    "usesSeed": false
+  },
+  "acceptance": {
+    "maxStillFrames": 0,
+    "blackFrameAllowed": true
+  },
+  "capabilities": {
+    "requiresWebGL": false,
+    "requiresThree": false,
+    "requiresPixi": false,
+    "perFrameRender": true
+  },
+  "drawContract": {
+    "perFrameRender": true,
+    "awaitReady": true,
+    "deterministic": true
+  },
+  "failureHints": {}
+}
