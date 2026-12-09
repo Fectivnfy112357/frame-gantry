@@ -19,7 +19,7 @@
 | `tests/` | 不属于三层 | 四层测试：`unit/` `contract/` `gates/` `e2e/` | 写测试 |
 | `src/tooling/scripts/` | 不属于三层 | 仓库级脚本（不参与运行时）：门禁自测、文档检查、脚本化生成、CI 入口 | 改流程时 |
 | `src/tooling/data/` | 不属于三层 | 脚本读的数据表：输入别名、md:lint 豁免清单、文档用例欠账登记 | 改流程时 |
-| `doc/` | 不属于三层 | 文档体系。每份文档一个拥有者，见 [AGENTS.md](../AGENTS.md) §2 | 改文档时 |
+| `doc/` | 不属于三层 | 文档体系。每份文档一个拥有者，见 [AGENTS.md](../AGENTS.md) §2；体系判据（一份事实归谁、何时新建、引用怎么写）见 [doc-system](doc-system.md) | 改文档时 |
 | `components/registry/` | 画面能力层 | 组件索引与登记表。`index.json` 是**生成物**，其余是登记数据 | 改组件后重生成 |
 | `out/` | 不属于三层 | 运行期产物（帧、mp4、报告），已 gitignore | 不手改 |
 
@@ -83,6 +83,7 @@
 | 门禁卡输入行 ↔ 别名 | `src/tooling/data/input-alias.json` + [gates](gates.md) §2 | `UT-GATE-07` |
 | 组件清单与索引 | `components/*/*/manifest.json` | `npm run registry:index`（`components/registry/index.json` 是产物） |
 | 文档入口与拥有者 | [AGENTS.md](../AGENTS.md) §1–§2 | `npm run docs:check`（只守覆盖与链接） |
+| 文档体系判据（选择、新建、引用、检查清单） | [doc-system](doc-system.md) | 评审（`docs:check` 只验链接与入口覆盖） |
 | 术语含义 | [glossary](glossary.md) | 评审 |
 | 明确不做的事 | [non-goals](non-goals.md) | 评审（`docs:check` 只验链接可达） |
 

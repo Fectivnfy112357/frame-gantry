@@ -343,7 +343,7 @@ export async function runGates(stage: GateStage, ctx: GateContext): Promise<Gate
 | 实现位置 | `gates/src/pre/g11a-env.ts`、`gates/src/probe/g11b-backend.ts`、`gates/src/pre/g11c-argv.ts` |
 | 输入 | a：`LOCKED_VERSIONS` 与 lockfile（**B**）、`plan.envRequirement`（**B**）、`plan.renderMode`（**B**）；b：探针回报（**X**）；c：`buildHyperframesArgv` 的输出（**B**） |
 | 判据 a | 锁定 Chrome 版本与 lockfile 一致；ffmpeg/ffprobe/HyperFrames 版本同锁；承诺模式下 `workers === 1`（否则要求 `envDrift`）；`renderMode` 与 `plan.components[].modality` 相容（计划层复核，与 G4 同源但独立执行） |
-| 判据 b | `chromeVersion == LOCKED.chrome`（**`--candidate-version <v>` 模式下期望值临时替换为 <v>**，否则与 G28 构成循环，见 §8 A5；实现见 `gates/src/probe/g11b-backend.ts`）；`chromeFlagsBackend` **集合恰好等于**按分支算出的期望集（三分支见下）；`captureModeActual === 'screenshot'`〔实测〕（`--experimental-fast-capture=false` 下宿主自报 `captureMode: "screenshot"`；`beginframe` 是**快照路径**的名字，不是承诺模式的值）；`requiresWebGL` 时 WebGL context 真能创建（**`requiresThree` 的工程只认 WebGL2**：锁定的 three 不回落 WebGL1，实测 `--disable-webgl2` 下 `WebGLRenderer` 直接抛 `Error creating WebGL context`；非 3D 工程保持「任一 WebGL 上下文」口径，见 development §5.6.1 D6）；`browserPathVar` 已记录；`workers` 以宿主元数据的 `workerCount` 为准（不用「我们写进 argv 的值」自证） |
+| 判据 b | `chromeVersion == LOCKED.chrome`（**`--candidate-version <v>` 模式下期望值临时替换为 <v>**，否则与 G28 构成循环，见 §8 A5；实现见 `gates/src/probe/g11b-backend.ts`）；`chromeFlagsBackend` **集合恰好等于**按分支算出的期望集（三分支见下）；`captureModeActual === 'screenshot'`〔实测〕（`--experimental-fast-capture=false` 下宿主自报 `captureMode: "screenshot"`；`beginframe` 是**快照路径**的名字，不是承诺模式的值）；`requiresWebGL` 时 WebGL context 真能创建（**`requiresThree` 的工程只认 WebGL2**：锁定的 three 不回落 WebGL1，实测 `--disable-webgl2` 下 `WebGLRenderer` 直接抛 `Error creating WebGL context`；非 3D 工程保持「任一 WebGL 上下文」口径，见 development §5.1 的 D6）；`browserPathVar` 已记录；`workers` 以宿主元数据的 `workerCount` 为准（不用「我们写进 argv 的值」自证） |
 
 **期望 flag 集的三分支（源码核实）**：`getBrowserGpuArgs('software')` 与 `getBrowserGpuArgs('auto')` 返回**相同的三项** `--use-gl=angle`/`--use-angle=swiftshader`/`--enable-unsafe-swiftshader`；`--disable-gpu-compositing` 只在 `browserGpuMode === 'software' && !softwareWebGpu` 时追加（`dist/chunk-CJZDRHX3.js:2291`）。
 
@@ -570,7 +570,7 @@ export async function runGates(stage: GateStage, ctx: GateContext): Promise<Gate
 | 判据 | (1) `gatesExecuted ⊇ plan.gates`，**但区分两种缺项**：`skippedByChoice`（入口未声明该段）→ 阻断；`skippedByBlock`（前段已 block 导致该段未执行）→ 只记录、不重复报 `DELIVER-GATE-SKIP`（会把「因为 G6 block 而没渲」误报成「跳门」，且 remediation「run the missing gates」不可执行）；(2) 每个 `forcedGates` 有 `reason` + `operator`；(3) `forcedGates.length > 0` **或** `envDriftAllowed === true` 时 `status !== 'qualified'`（按 §8 A8 扩展）；(4) 每个 waiver 有三要素且未过期；(5) `status==='qualified'` 时不存在 `not-implemented/needs-threshold/needs-evidence` 项：前两者一律阻断，`needs-evidence` 阻断但允许 `--force G31 --reason` 留痕放行；(6) `faultInjectionFlags.length > 0` → **一律拒绝**（不论 force），因为这类 run 为了复现故障故意关掉了 `--strict`/`--no-best-effort`，它的产物不能当交付物；(7) `entry === 'render'`（`gatesExecuted` 不含 P 段）→ 拒绝（§8 A11 的落地形式） |
 | 裁决 | block（`needs-evidence` 可 force 留痕） |
 | 消息样例 | `[G31/DELIVER-GATE-SKIP] object=project:demo-open field=fingerprint.gatesExecuted current=["G1","G2","G3","G4","G5","G6","G7","G9","G10"] limit=must include G8, G11, G12, G14, G15, G17-G24, G25-G31 per plan.gates remediation=run the missing gates or record them in forcedGates with a reason evidence=out/fingerprint.json#/gatesExecuted measuredBy=internal@0.1.0` |
-| 用例 | `GT-G31-01` 跳门（`skippedByChoice`）/ `GT-G31-02` force 无 reason / `GT-G31-03` envDrift 且 qualified / `GT-G31-04` waiver 过期 / `GT-G31-05` qualified 且有 `not-implemented` / `GT-G31-06` qualified 且有 `needs-threshold` / `GT-G31-07` `needs-evidence` 被 force 放行（断言 status 变 unverified）/ `GT-G31-08` **`entry==='render'` 的产物被 publish 拒绝**（新增：在 development §5.7/development §5.10 引用了一个不存在的 id `GT-GR-G31-01`，本 id 是它的正名）/ `GT-G31-09` 带 `faultInjectionFlags`的run 被拒绝 / `GR-G31-01` `skippedByBlock` 不报跳门（前段 block 时 G31 仍 pass）/ `GR-G31-02` 合法交付产物全过 |
+| 用例 | `GT-G31-01` 跳门（`skippedByChoice`）/ `GT-G31-02` force 无 reason / `GT-G31-03` envDrift 且 qualified / `GT-G31-04` waiver 过期 / `GT-G31-05` qualified 且有 `not-implemented` / `GT-G31-06` qualified 且有 `needs-threshold` / `GT-G31-07` `needs-evidence` 被 force 放行（断言 status 变 unverified）/ `GT-G31-08` **`entry==='render'` 的产物被 publish 拒绝**（新增：与原交付计划的两处引用共用一个不存在的 id `GT-GR-G31-01`，本 id 是它的正名）/ `GT-G31-09` 带 `faultInjectionFlags`的run 被拒绝 / `GR-G31-01` `skippedByBlock` 不报跳门（前段 block 时 G31 仍 pass）/ `GR-G31-02` 合法交付产物全过 |
 
 ## 6. X 类与 D 类的夹具要求
 
@@ -581,12 +581,12 @@ tests/fixtures/gates/g12/
 # 注意：本文件曾写 must-fail/{exit1.log,...} 与 positive-log.txt / probe.json，
 # 这些路径在盘上不存在（当前 g12 只有上面两个文件）。正向基线现以内联常量
 # 形式落在 packages/engine/gates/src/mid/g12-exit.ts；`positive-*` 目录约定
-# 与 UT-FIX-01/03/04 尚未落地，见 §5.7.1 E25（development）。
+# 与 UT-FIX-01/03/04 尚未落地，见 development §5.2 的 E25。
 ```
 
 | 要求 | 判据 | 用例 |
 |---|---|---|
-| 每个否定断言都有正向 fixture（**未落地**：当前无 `tests/fixtures/gates/*/positive-*`，也无 `UT-FIX-01`/`assertLiteralProduced`；现状由内联常量与真实样本承担，见 development §5.7.1 E25） | `positive-*.{log,json,txt}` 里的字符串必须能在锁定工具版本的真实输出中找到；测试用 `assertLiteralProduced` 检查 | `UT-FIX-01`（规格项，无测试） |
+| 每个否定断言都有正向 fixture（**未落地**：当前无 `tests/fixtures/gates/*/positive-*`，也无 `UT-FIX-01`/`assertLiteralProduced`；现状由内联常量与真实样本承担，见 development §5.2 的 E25） | `positive-*.{log,json,txt}` 里的字符串必须能在锁定工具版本的真实输出中找到；测试用 `assertLiteralProduced` 检查 | `UT-FIX-01`（规格项，无测试） |
 | **白名单（允许出现）项不要求正向 fixture**（澄清） | 正向 fixture 只约束「否定断言」（判「不得出现」的字符串）。白名单是「出现了也只告警」，若也要求正向捕获，等于把 `three`的console 警告当成必须复现的宿主行为。但白名单项必须钉住**产生方 + 版本**（`PCFSoftShadowMap deprecated` → `three` 经宿主转发），否则无法区分「永不着火的白名单」与「已腐烂的规则」 | `UT-FIX-03`（白名单项必须写 `producedBy`） |
 | X 类输入的**缺失/截断**必须有 fixture | 每类 X 输入（宿主日志、元数据流、探针回报、访问日志、ffprobe、mtime）各一个「通道为空/截断/不可解析」的样例，断言对应门禁是 `needs-evidence` 而**不是 pass** | `UT-FIX-04` + §7 SIL-06 |
 | 正向 fixture 随工具升级更新 | `G27` 的报告必须含「正向 fixture 已重跑」一项 | `GT-G27-04` |
@@ -659,7 +659,7 @@ tests/fixtures/gates/g12/
 | 执行 | `node src/tooling/scripts/gate-selftest.mjs --fixture fx-no-observation --expect-status G12=needs-evidence,G24=needs-evidence --expect-pass G14,G17` |
 | 用例编号 | `SIL-06-a`（G12 缺元数据）/ `SIL-06-b`（G24 访问日志不可读）/ `SIL-06-c`（G15 元数据缺失但 mtime 可用 → 仍可判）/ `SIL-06-d`（G31 阻断交付） |
 
-**六类 fixture 的分工**：SIL-01..04 是 **Phase A 的第一批验收**（development §5.3），SIL-05 随 G8 进 Phase A，SIL-06 随 G12/G24 进 Phase A/C——门禁先证明能拦住这些类，才允许写其他门。SIL-05（字体回退）与 SIL-06（观测缺失）是架构 §4.4 四类之外的两类，**登记 [development](development.md) §8 的 A14**，不改架构 §4.4 的划分。
+**六类 fixture 的分工**：SIL-01..04 是 **Phase A 的第一批验收**（阶段计划归事项目录，本仓只留判据），SIL-05 随 G8 进 Phase A，SIL-06 随 G12/G24 进 Phase A/C——门禁先证明能拦住这些类，才允许写其他门。SIL-05（字体回退）与 SIL-06（观测缺失）是架构 §4.4 四类之外的两类，**登记 [development](development.md) §8 的 A14**，不改架构 §4.4 的划分。
 
 ## 8. 门禁自测框架
 

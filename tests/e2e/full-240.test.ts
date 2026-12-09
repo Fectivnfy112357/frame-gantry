@@ -9,7 +9,7 @@ const root = fileURLToPath(new URL('../../', import.meta.url))
 const outDir = 'out/e2e/sample-240'
 
 /**
- * E2E-01：§5.3 完成判据②「240 帧 DOM 样片 render 成功且 G14 通过」。
+ * E2E-01：原 Phase A 完成判据②「240 帧 DOM 样片 render 成功且 G14 通过」（阶段计划已移出事项目录，此处只标出处）。
  * 真 Chrome + 真 hyperframes。
  * 〔2026-12-08 裁决〕复现性逐位比对不再是交付判据：默认只渲一次，G22 退出链路。
  */

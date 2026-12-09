@@ -505,7 +505,7 @@ src/tooling/scripts/blender/
   scenes/minimal.py       完整自检用的最小场景（立方体 + 灯 + 一段动画）
 ```
 
-`README.md` 不单独新增，这是与设计期清单的唯一偏离：`npm run docs:check` 只允许 `doc/`、仓根与 `tests/fixtures/` 出现 Markdown（AGENTS.md §8），放在工具目录会变成游离文档。安装、锁定、新增资产与失败读法写在本文 §7.2 / §7.4 / §7.5 / §7.6 与脚本头部的用法注释里；两份文案必然漂移，所以只留一份。
+`README.md` 不单独新增，这是与设计期清单的唯一偏离：`npm run docs:check` 只允许 `doc/`、仓根与 `tests/fixtures/` 出现 Markdown（AGENTS.md §11），放在工具目录会变成游离文档。安装、锁定、新增资产与失败读法写在本文 §7.2 / §7.4 / §7.5 / §7.6 与脚本头部的用法注释里；两份文案必然漂移，所以只留一份。
 
 四条规则：
 
@@ -585,7 +585,7 @@ src/tooling/scripts/blender/
 
 | 件 | 落点 | 证据 |
 |---|---|---|
-| 依赖 | `pixi.js@7.4.3` + `pixi-filters@5.3.0`（精确锁进 lockfile）；选 7 而非 8 的理由见 [development](development.md) §5.7.1 E28 | `package.json` / `package-lock.json` |
+| 依赖 | `pixi.js@7.4.3` + `pixi-filters@5.3.0`（精确锁进 lockfile）；选 7 而非 8 的理由见 [development](development.md) §5.2 的 E28 | `package.json` / `package-lock.json` |
 | 适配器 | `packages/engine/compiler/src/adapters/pixi.ts`（主题→实例配置）与 `pixi-page.ts`（页面运行时），滤镜类经 `pixi-core-shim.ts` 别名到全局 PIXI | `tests/unit/compiler/pixi-adapter.test.ts`（UT-PIXI-01..06） |
 | 注入 | `vendor/pixi.min.js`（官方 UMD 原样复制）、`vendor/pixi-filters.min.js`（只打 4 个选中滤镜）、`vendor/pixi-adapter.min.js` | `tests/unit/compiler/pixi-wiring.test.ts`（UT-PIXI-07..09） |
 | 原子 | `components/atoms/{halftone,pixelate,dither,rgbSplit,crt}`，各带 manifest、`raster.*` 令牌与可验收声明 | `tests/gates/phaseP4-contract.test.ts`（CT-RASTER-01..04） |
@@ -668,7 +668,7 @@ pixi 滤镜只作用于 pixi 自己的画布。DOM 文字不在它的舞台里�
 
 原语一律只吃「帧号、帧率、token 名或数字」，不吃墙钟、不攒跨帧状态：`det.rng` 的子流由 `(seed, label)` 决定，`det.rng(...).at(index)` 与顺序推进等价（乱序 seek 得到同一个值）；`det.spring` 用阻尼正弦的解析解，不做逐帧积分。未知名字、越界进度、非法色值、文字溢出都是一等错误（`E_DRAW_*`、`E_COMPOSITE_*`、`E_AUDIO_*`、`E_EASE_*`、`E_DET_*`），不静默退回默认值。
 
-**计数口径（本次改动后实测）**：`components/registry/index.json` 仍为 **52 条 = dom 32 + three 14 + pixi 6**；其中高级成品组件 **37** 枚、原子组件 **6** 枚（都是 pixi 栅格滤镜）、样片与门禁夹具 **9** 枚。四域原语共 **21 个注册符号**，不进索引、不计入任何组件数量——这就是「新增能力却不改计数」的原因，也是本节与 §9.1、§12.2 不冲突的依据：那两处的计数段落由计数口径收口任务维护，本次不需要改。
+**计数口径（本次改动后实测）**：`components/registry/index.json` 仍为 **52 条 = dom 32 + three 14 + pixi 6**；其中高级成品组件 **37** 枚、原子组件 **6** 枚（都是 pixi 栅格滤镜）、样片与门禁夹具 **9** 枚。四域原语共 **21 个注册符号**，不进索引、不计入任何组件数量——这就是「新增能力却不改计数」的原因，也是本节与 §9.1 不冲突的依据（§9.1 是计数口径的唯一正本）。
 
 #### 8.7.1 自定义接入：项目级组件目录、自定义原子与效果、自定义原语
 
@@ -715,37 +715,41 @@ drawAt(ctx) {
 **证据位置**：`tests/unit/compiler/primitives.test.ts`（UT-PRIM-01..07，四域数学与注册表）、`tests/unit/compiler/primitives-wiring.test.ts`（UT-PRIM-WIRING-01..04，注入顺序、自定义原语、非法模块、缺根）、`tests/unit/registry/component-roots.test.ts`（UT-REG-ROOT-01..05，自定义根与冲突）、`tests/unit/postprocess/mix.test.ts`（UT-MIX-01..03，混音图）、`tests/gates/phaseP7-contract.test.ts`（CT-PRIM-01..03，两个主题下的真实渲染与三条失败路径）。
 
 
+
+#### 8.7.2 四域原语与受控自定义入口：验收标准与状态
+
+这一线（原子四域的 P7 收口）的验收不靠数量，靠三条能跑出观测的契约，测试在 `tests/gates/phaseP7-contract.test.ts`。**每条判据都写成「必须观测到什么」，没观测到就是未验证，不是通过**：
+
+| 编号 | 验收标准（必须观测到） | 反例（出现即算失败） |
+|---|---|---|
+| `CT-PRIM-01` | 挂一个项目级组件根后，两套主题各渲 8 帧：帧数等于计划；G3/G5/G8/G9/G14/G18/G19/G20/G29 都不出现 block / warn / needs-evidence；日志里没有 `drawAt failed` 与 `primitive-register-failed`；同一帧号在两套主题下的 sha256 不同 | 任一道栅格或像素门告警；`ctx.prim` 缺失让 `drawAt` 抛错；两套主题出同一张图（说明颜色写死） |
+| `CT-PRIM-02` | `--primitive` 挂自定义原语后：注册成功写进页面日志（以 `__renderSdk:primitive` 开头、带原语名），并产出 `vendor/primitive-custom-0.min.js` | 注册静默失败（不写日志、不产 vendor）却照常出片 |
+| `CT-PRIM-03` | 三条失败路径都在编译前拒绝、退出码可判、不产出半份产物：缺根 `E_COMPONENT_ROOT_MISSING`（20）、id 冲突 `E_COMPONENT_ID_CONFLICT`（11）、原语 import 运行时 `E_PRIM_MODULE_FORBIDDEN_IMPORT`（20） | 静默取第一个命中；静默跳过非法原语；拒绝后仍写出产物 |
+
+**状态**：这一线已落地（21 个内置原语符号、`--components-dir` 与 `--primitive` 两个受控入口、上表三条契约）。**P7 收口的其余项——清单契约的资产类型迁移、成本测量、文档同步——不在本节断言完成**：阶段状态与剩余项归事项目录，本仓只保留这张验收表。**计数不变**：索引仍是 52 条，21 个原语不进索引（§9.1）。
+
 ---
 
-## 9. 成品组件库分批
+## 9. 组件库：计数口径与入库要求
 
-### 9.1 分批
+五批的批次划分、每批的数量、验收片与排期成本都归事项目录；本节只留两件长期事实——**怎么数**、**入库要满足什么**。
 
-| 批 | 内容 | 覆盖的通用形态 | 前置 | 数量 |
-|---|---|---|---|---|
-| 一 | 版式与叙事：标题卡、逐字解码、竖排句、字幕条、终端日志、读数面板、柱状/折线、章节卡 | 常见版式、章节结构、数据与读数叙事 | 无（DOM + 动画库） | 8–10 |
-| 二 | 界面物料：窗口、设备外壳、聊天面板、表单卡片、文件卡、光标与打字、关系图、倾斜卡片 | 常见界面物料、流程与关系表达 | 模型描述（外壳） | 8 |
-| 三 | 栅格与印刷效果：半调、抖动、像素化、通道错位、CRT、颗粒与扫描 | 常见印刷与屏幕栅格风格、笔触底层 | 栅格滤镜层 | 5–6 |
-| 四 | 三维对象与镜头：道具、载具、角色、产品台、环绕展示、地形飞越、水面、天空环境 | 常见三维主体与镜头运动 | 资产链路 + 模型描述 + 场景 | 8–10 |
-| 五 | 动效与游戏画面：角色动作、笔触、打击特效、状态条、竞速读数、小地图 | 常见动作表现与游戏读数 | 游戏系统 + 栅格层 | 6–8 |
+### 9.1 计数口径
 
-合计 35–42，取「36–40」为目标区间：批次四与批次五按实际能力上限取值，不为了凑数把演示件包装成成品。
+**两套基数，别混用。**
 
-**两套基数的构成与差异（别混用）**：本节与 §2.1 的「36–40」是**五批交付合计口径**——把批三的 5–6 枚栅格原子（半调、抖动、像素化、通道错位、CRT，加 P5 补的颗粒与扫描）和批次间复用的既有成品（`shot.orbit`、`dataviz.bar-series`、`hud.status` 这类不另造的）一起算进去；按这个口径实测是 **43**（成品组件 37 + 栅格原子 6），已经越过目标上界 40，不掩饰。后文「计数口径」与 §9.1 的 **37** 是**成品组件口径**：不含原子、不含样片与门禁夹具——两者不是同一个集合，所以「36–40 里写着 37，而 37 又明确不含原子」不是矛盾，37 落在区间内只是数值巧合。跨口径比较一律以 [requirements](requirements.md) §8 的「**20–40 个通用高级组件**」规模目标为准，那是成品组件口径，37 在其中。
+- **成品组件口径**（对外报数用这个）：通用高级组件，不含原子、不含样片与门禁夹具。当前 **37** 枚，构成是版式 12、HUD 6、数据可视化 3、动效 4、段落 1、三维与游戏镜头 11。它落在 [requirements](requirements.md) §8 的 20–40 规模目标里。
+- **五批交付合计口径**（设计期的交付合计）：把批三的 6 枚栅格原子（半调、抖动、像素化、通道错位、CRT、颗粒与扫描）与批次间复用的既有成品（`shot.orbit`、`dataviz.bar-series`、`hud.status` 这类不另造的）一起算进去，当前 **43**——已越过当时定的 36–40 上界，不掩饰，也不为了凑数把演示件包装成成品。它与上面的 37 不是同一个集合，跨口径比较一律以 requirements §8 的 20–40 为准。
 
-选件的理由按通用形态给，不按参考视频给：每一批都要能回答「这类内容普遍需要什么」，而不是「某个片子用了什么」。参考视频只在验收时作代表性例子（例如批三的半调效果、批四的载具追逐各举一支作对照），不作为选件依据。
+**索引的实际构成**：`components/registry/index.json` 现为 **52 条 = 成品组件 37 + 原子 6 + 样片与门禁夹具 9**；模态分布 dom 32 + three 14 + pixi 6。9 枚不计入规模的是管线样片（`shot.asset3d`、`shot.modeldoc`、`shot.scene-gorge`、`shot.scene-dunes`、`shot.game-race`，只作验收与回归）与门禁夹具/演示件（`shot.blacksilent`、`shot.blacksilentplain`、`shot.open`、`shot.opencut`）。夹具组件住 `tests/fixtures/components/`（`shots/shaderstill` 就在其中），`listComponents` 只扫 `components/` 生产根，所以它们不进这 52 条、也不进索引。
 
-**实施现状（批次一已入库）**：八个通用形态各自落地为一枚组件——`layout.title-card`（标题卡）、`layout.kinetic-type`（逐字解码）、`layout.vertical-copy`（竖排句）、`hud.subtitle-bar`（字幕条）、`hud.terminal-log`（终端日志）、`hud.readout-panel`（读数面板）、`dataviz.line-series`（折线）、`layout.chapter-card`（章节卡）；柱状序列由 Phase C 已有的 `dataviz.bar-series` 承担，不另造第二个。八个组件均通过两套主题 × 两种题材的契约测试（`tests/gates/phaseP5-contract.test.ts`，报告并入 `components/registry/contract-tests.json`），且 G25 入库判据全绿。
+**四域原语**共 21 个注册符号：不进索引、不计入任何组件数（能力面见 §8.7，验收见 §8.7.2）。
 
-**实施现状（批次二至五，2026-12-09）**：批二界面物料 8 枚（`layout.window`、`layout.device-shell`、`layout.chat-panel`、`layout.form-card`、`layout.file-card`、`effect.cursor-type`、`dataviz.relation-graph`、`layout.tilted-card`）；批三只补「颗粒与扫描」1 枚（`atom.grain-scan`）——半调、抖动、像素化、通道错位、CRT 五枚沿用 P4 的既有原子，不另造第二个；批四三维对象与镜头 7 枚（`shot.prop`、`shot.vehicle`、`shot.character`、`shot.product-stage`、`shot.terrain-flyover`、`shot.water-surface`、`shot.sky-environment`），环绕展示由既有 `shot.orbit` 承担；批五动效与游戏画面 5 枚（`shot.character-action`、`effect.brush-stroke`、`effect.hit-impact`、`hud.race-readout`、`hud.minimap`），状态条由既有 `hud.status` 承担。21 枚均通过两套主题 × 两种题材的契约矩阵（`tests/gates/phaseP5b-contract.test.ts`，报告并入 `components/registry/contract-tests.json`，按 componentId 有序、每组 4 次运行）。批四的三维组件用程序化几何（与 `shot.orbit` 同一落法），**没有**把模型描述与资产链路逐组件接线——那需要 6 份 model-doc 资产与逐组件的资产哈希证据，属后续项，不当作本批已完成。
+**维护规矩**：本文是唯一给出数值的地方。改组件时同一次改动里更新这里的实测值并重生成 `index.json`；计数口径本身的规矩（怎么算、索引必须与磁盘一致）在 [AGENTS.md](../AGENTS.md) §4.3，对外规模目标那一句在 [requirements](requirements.md) §8。
 
-**计数口径**：registry 现为 52 条 = 高级成品组件 37 + 原子 6 + 样片与门禁夹具 9。高级成品组件按「20–40 个通用高级组件」的口径计（不含原子、不含样片与夹具）：版式 12、HUD 6、数据可视化 3、动效 4、段落 1、三维与游戏镜头 11。9 枚不计入规模的是：管线样片 `shot.asset3d`、`shot.modeldoc`、`shot.scene-gorge`、`shot.scene-dunes`、`shot.game-race`（只作验收与回归），门禁夹具与演示件 `shot.blacksilent`、`shot.blacksilentplain`、`shot.open`、`shot.opencut`。模态分布：dom 32 + three 14 + pixi 6 = 52。37 落在 requirements 的 20–40 规模区间内；五批交付合计口径的实测是 43（见上一段），两者不是一个基数。夹具组件住 `tests/fixtures/components/`（P1 的 `shots/shaderstill` 就在其中），`listComponents` 只扫 `components/` 生产根，因此它们不进这 52 条，也不进 registry 索引。
+### 9.2 单组件入库要求
 
-**与「36–40」不是同一基数**：36–40 是五批交付合计口径（含 6 枚栅格原子与批次间复用的既有成品，实测 43），37 是成品组件口径（不含原子）；跨口径比较以 [requirements](requirements.md) §8 的 20–40 规模目标为准。两套基数的完整构成见本节「合计 35–42」之后那一段。
-
-### 9.2 单组件成本结构
-
-成本大头不是绘制代码，而是配套：
+入库判据的输入是下面七项，缺一项就不能入库：
 
 | 项 | 要求 | 谁判 |
 |---|---|---|
@@ -757,25 +761,10 @@ drawAt(ctx) {
 | 索引同步 | 索引项与清单摘要一致 | 入库门禁 |
 | 不内联宿主依赖 | 三维、栅格、动画库都外置 | 内联判据 |
 
-### 9.3 每批验收
-
-| 批 | 验收证据 |
-|---|---|
-| 一 | 两套主题各出一段 3–5 秒片；文字溢出与超长在渲染前报错 |
-| 二 | 外壳类用模型描述构造而非外部文件；倾斜与透视在帧号驱动下可 seek |
-| 三 | 同一帧两次渲染哈希相等；独立取回与顺序渲染相等；文字不被滤镜覆盖这条有明确断言 |
-| 四 | 资产加载完成才出首帧；换主题后材质与光照跟着变；地形与物理同源 |
-| 五 | 烘焙摘要两次一致；乱序抽样重放一致；HUD 读数由帧号算出 |
-
-**验收片实施现状（2026-12-09）**：五批各出 2 段成片，共 10 段，走产品自己的 mp4 出片链路（`npm run evidence:acceptance`，脚本 `src/tooling/scripts/evidence-acceptance-clips.mjs`）。每段的 componentId、画幅、时长、帧数、片文件 sha256 与三张关键帧（首/中/末）sha256 记在 `components/registry/acceptance-clips.json`。**入库的只有两样**：这份清单与生成脚本 `src/tooling/scripts/evidence-acceptance-clips.mjs`；**不入库**的是 10 段 mp4 与解出来的关键帧 PNG——它们在 `out/acceptance-clips/<id>/out.mp4` 与 `out/acceptance-clips/<id>/keyframes/`，`out/` 被 `.gitignore` 忽略（运行期产物，重跑即得）。复现命令：`npm run evidence:acceptance`（= `node src/tooling/scripts/evidence-acceptance-clips.mjs`；脚本名与 `package.json#/scripts` 一致，同一命令加 `--only <id>` 可单出某一段）。本次没有做「重跑两次片哈希是否逐字节相同」的对照，所以只承诺「同机同 Chrome 版本能重新产出并重写同一份清单」，不承诺两次编码逐字节一致。选件：批一 `layout.title-card` / `dataviz.line-series`；批二 `layout.window` / `layout.chat-panel`；批三 `atom.halftone` / `atom.crt`；批四 `shot.product-stage` / `shot.terrain-flyover`；批五 `effect.hit-impact` / `hud.minimap`。
-
-画幅跟着组件自己的验收采样区域走（§10.2「区域必须完全落在合成画面内」）：dom 组件 320×240，栅格与三维组件 640×360——这批三维组件的区域到 440×280、`atom.crt` 到 620×340，缩到 320×240 会直接报 `G20/COL-EFFECT-BOUNDS`（实测）。这 10 段里 G3/G5/G9/G14/G17/G18/G20 全 pass；剩余三条非 pass 都是既定口径，不是缺陷：G21 `AUD-NOT-APPLICABLE`（video-only 出片，没有音轨可判）、G25 `PUB-FRAMEWORK-TOUCHED`（框架分支形态，见 §5 的 G25⑥ 口径），以及 G31 `DELIVER-NEEDS-EVIDENCE`。**G31 这条 block 是预期结果，且由 G21 触发**：G31 是交付聚合门，看到 G21 的 `not-implemented`（框架分支上还叠加 G25 的 block）就必然判 block 并把本次 status 记成 `unverified`——验收片本身并不缺证据，别把它当成缺陷；给工程加音轨让 G21 有东西可判、或到 main 上跑（G25 消失），这条会自己消失。
-
-### 9.4 不做
-
-不靠外部模板库冒充通用组件（模板带具体片子与业务命名，且主题不可覆盖）；不把演示件计入成品；不为适配某一部片新增框架能力（计数为 0 是判据）。
+这七项是入库判据的输入，不是建议。每批的验收片、批次状态与成本拆分归事项目录。
 
 ---
+
 ## 10. 门禁判据变更
 
 门禁仍是独立裁决层：只读产物与声明、不改任何东西、默认 fail-closed。本节只设计判据形态，不实现代码。
@@ -948,99 +937,20 @@ drawAt(ctx) {
 
 ---
 
-## 12. 落地顺序
+## 12. 落地顺序与成本：归属已移出
 
-### 12.1 阶段表
+P0–P7 的阶段表、前置依赖、各阶段实施现状与取舍、成本拆分与顺序约束都归事项目录。本仓不复制：它们随执行变化，仓库里留一份就会与事项目录并存两个版本。
 
-| 阶段 | 做什么 | 前置 | 验收证据 |
-|---|---|---|---|
-| P0 基建修复 | 在干净工作树里先装依赖（工作树可能根本没有依赖目录）；确认三维库可解析（动画库已在依赖清单里，不重复装）；三维库与 addons 打单包并补「只出现一次」的断言；资产落盘、实际清单、资产映射、required 静态引用；挂载可异步与就绪聚合；外置名单扩项 | 无 | 一个真实模型组件能加载、首帧不空、资产与就绪两道门禁通过；并有一条带真实模型资产的端到端夹具——现有组件的资产清单全为空，这条夹具是资产链路的首次真实运行，不能用既有绿测推断它可用 |
-| P1 三维资产与材质 | 三类加载器；材质通道（环境光照、自定义着色、多趟后处理、固定阴影）；失败回退 | P0 | 三张静帧（角色、地形、水面各一，题材任选）；换主题材质随之变化；材质无字面量 |
-| B 车道：Blender 管线 | 锁定清单、无头导出脚本、批量构建、管线自检、最小场景产物入库 | P1 的资产落盘可验证 | 自检脚本通过；缺 Blender 明确拒绝；产物哈希过资产门禁 |
-| P2 模型描述 | 文档结构、构造器、13 种节点、布尔与回退、导出缓存可选路径 | P0 | 用描述构造出卡丁车与吉祥物；两次构造哈希一致；非流形输入被标记降级而不抛错 |
-| P3 场景 | 地形、水面、天空、灯光、实体、相机；两个 8–12 秒样片 | P1、P2 | 地形与物理同源；水面时间只取帧号；样片可 seek |
-| P4 栅格层 | 适配器、打包注入、5 个原子、栅格令牌 | P0（可与 P1、P2 并行） | 三张对比帧；同帧两次渲染一致；文字边界有断言 |
-| P5 组件库 | 5 批 36–40 个 | 批次一依赖 P0；批次二依赖 P2；批次三依赖 P4；批次四依赖 P3；批次五依赖 P6 | 入库门禁全绿；每批按通用形态选 2–3 个用法各出一段验收片 |
-| P6 三维游戏 | 烘焙、物理、街机载具、地形、水面、相机、输入、AI、HUD | P3 | 10 秒竞速片段；烘焙摘要两次一致；乱序抽样一致 |
-| P7 收口 | 门禁判据落地、清单迁移、文档同步、成本测量 | 全部 | 静态检查全绿；受影响门禁子集通过；迁移差异只增字段 |
+本仓只保留**验收标准**，而且落在拥有那项能力的页上，形式是「哪条测试编号证明它」：
 
-**P1 实施现状（2026-12-09）**：三类加载器（`GLTFLoader` / `TextureLoader` / `HDRLoader`）与环境光照、固定阴影、失败回退沿用 P0/P1 既有实现；本次补齐材质通道其余三档与验收证据：
-
-- **自定义着色（受控入口）**：`ctx.shader(spec)`（mount 期是 `opts.shader`）。规格只有「片段/顶点源码 + uniform 来源声明」，来源封闭为 `{ token }`（主题 token 名）与 `{ frame }`（帧号派生 `frameIndex × scale`）两种；裸数字、非 `u` 前缀、未知 token、空源码一律返回 `null` 并留日志（`__renderSdk:shader-token-missing`），不回落默认外观。证据：`UT-THREE-07/08`；真实渲染里 `__renderSdk:shader {"uniforms":["uPhase","uTint"]}`（CT-P1-03）。
-- **标准材质档的可选参数**：`material(token, { emissive, map })` 提供自发光与贴图槽（贴图只能来自 `loadTexture`，自发光只能是主题颜色 token）；主题可选登记 `material.clearcoat / transmission / ior`，登记后升级 `MeshPhysicalMaterial`，没登记就保持 `MeshStandardMaterial` 且参数集合不变（UT-THREE-10）。**主题侧已落档（2026-12-09）**：`dark-grid` 登记完整集（clearcoat 0.45 / transmission 0.16 / ior 1.48，外加颜色 token `material.emissive`），`light-editorial` 选择性登记（clearcoat 0.06 + `material.emissive`，不透射、不改 IOR）——两套主题因此留下有意义的外观差异。样片 `shot.asset3d` 接上了这两条受控可选档：色环走 `material('color.accent', { emissive: 'material.emissive' })`，贴图片走 `material('color.text', { map })`（`map` 只能来自 `loadTexture`）。
-- **多趟后处理**：场景 → 亮度提取（半分辨率）→ 横向模糊 → 纵向模糊 → 合成（泛光 + 可选景深 + 暗角 + 颗粒 + 输出色彩空间 OETF），固定 5 趟，无噪声序列、无时间累积；`post('pipeline')` 暴露趟数，实例建立时写一行 `__renderSdk:post-pipeline`。景深档要求主题登记 `post.dof.aperture/focus/range` 三项（部分登记按缺 token 失败），**两套主题都已登记这三项**（`dark-grid` 0.8 / 6.0 / 3.2，`light-editorial` 0.35 / 8.0 / 5.0，选择性差异在强度与焦段）；判据路径仍由 `UT-THREE-06/09` 覆盖。
-- **三张静帧**：角色 = `shot.modeldoc`（吉祥物 + 卡丁车）、地形 = `shot.scene-dunes`、水面 = `shot.scene-gorge`，各渲 2 帧取首帧作静帧，断言非黑且三张互不相同（CT-P1-01/02，产物在 `out/gates/phaseP1/`）。
-- **跨主题材质用例**：同一着色组件在 `dark-grid` / `light-editorial` 下画面随主题变化、G29 干净（CT-P1-03）。
-- **E2E-3D-01 进默认套件**：`npm test` 显式包含 `tests/e2e/asset3d.test.ts`。
-
-**P1 真实渲染证据（2026-12-09，`npm run evidence:theme-tiers`）**：同一份 `tests/fixtures/projects/asset-3d.json`（48 帧 / 320×240）在三个变体下各渲一遍，日志里读到 `__renderSdk:post-pipeline {"passes":5,"dof":1}` 与 `__renderSdk:material-tier {"physical":1,"clearcoat":0.45,"transmission":0.16,"ior":1.48}`（`light-editorial` 是 `clearcoat:0.06` + `transmission:null` + `ior:null`），以及 `__renderSdk:material-options` 两行（`emissive:"material.emissive"` 与 `map:1`）。景深 A/B：同一主题只把 `post.dof.aperture` 从 0.8 覆盖成 0，第 12 帧逐像素差为通道均值 1.675、超过 1/255 的像素占 5.3%——滤镜趟真的改了像素，不是只打了一行日志。逐帧 sha256 与三变体的完整读数在 `components/registry/theme-tier-evidence.json`。
-
-**P1 未验证**：多趟后处理（5 趟）的**单趟**成本没有独立标定（只测到整段渲染的墙钟，见 §12.1 的成本表）；自发光/贴图槽只在样片 `shot.asset3d` 上接起来，成品组件还没有用到这两档（§15）。
-
-**B 车道（Blender 管线）实施现状（2026-12-09）**：锁定清单、无头导出、批量构建、双层自检与契约测试一起落地（目录见 §7.3）。版本锁 `4.5.17`（4.5 LTS 线最新补丁，版本三元组逐字比对），下载地址与 sha256 取自 download.blender.org 官方 `.sha256`。缺 Blender 的行为按 §7.5 分开：`build-assets` 与 `verify-pipeline --full` 非零退出并打印期望版本与已查位置（CT-BLENDER-02/03），渲染路径把 `BLENDER_BIN` 指到不存在的路径仍照常出片（CT-BLENDER-06）。产物登记走 `manifest.assets[].sha256/bytes`，G5 只重算哈希与字节数（CT-BLENDER-04：篡改一字节即阻断）；默认流水线只跑可移植自检 `npm run blender:verify`（已挂在 `npm run verify` 末尾），完整自检是显式入口 `npm run blender:verify:full`。**本机未安装 Blender**，所以「真 Blender 导出一个 .glb 并算出哈希」与「最小场景产物入库」两段未验证（§15）；`blender.sources.json` 保持空清单——现有 `.glb` 是程序化脚本产的，写成 Blender 产物就是伪造 provenance。
-
-**P3 实施现状（2026-12-09）**：场景描述已落在 `packages/engine/scene3d/src/scene-doc.ts`（校验 + 构造；宿主经 `ctx.scene3d.buildScene` 注入，组件不 import 能力包），两个样片为 `components/shots/scene-gorge`、`components/shots/scene-dunes`（各 216 帧 / 9 秒，场景与模型描述都是清单里的 `kind: scene` / `model-doc` 资产）。验收证据：地形网格顶点逐项等于物理侧读的同一份 `heights` 数组（`UT-SCENE-02`）、水面相位等于「帧号 × 每帧推进量」（`UT-SCENE-03`）、两个样片单独 seek 第 120 帧与顺序渲染的第 121 张 PNG 逐位一致（sha256 相同，见 [development](development.md) §5.7.1 E26）。
-
-本阶段按「先做哪些」收窄了实现面，四条取舍记在此处（判据未放宽）：
-
-| 项 | 设计写的是 | 本阶段做的是 | 理由 |
-|---|---|---|---|
-| 实体来源 | 模型描述名**或**资产路径 | 只接受模型描述名（文档里写名字，模型 JSON 由组件以字面量路径取） | required 资产必须在组件产物里以字面量出现（G9），路径由数据给出时静态引用不成立；引用完整性也要在校验期可判 |
-| 雾 | 密度来自 token | 颜色取 token，距离/密度取文档参数 | 主题目前没有雾 token；新增 token 属主题契约变更，不在本阶段 |
-| 物理 | 与物理同源、静态/动态分开预算 | 高度数组同源 + 碰撞体在文档声明并按模型包围盒校验；**不引入物理引擎** | 物理引擎（Rapier）是 P6 的前置，P3 只保证「同一份高度数据」与「形状可校验」 |
-| 天空 / 水面 | 渐变或物理天空；水面反射为可选档 | 只做渐变天空 + 单趟风格化水面 | 物理天空、反射档属可选能力，纳入条件是成本可测（§1.4）；默认档不做多 pass |
-
-**P6 实施现状（2026-12-09）**：游戏系统落在 `packages/engine/scene3d/src/game-doc.ts`（`validateGameSpec` / `bakeGame` / `estimateTable`），由宿主的 `buildScene` 在拿到 `ctx.fps` 后烘焙并把 `{ spec, table }` 挂到 `built.game`；样片是 `components/shots/game-race`（240 帧 / 10 秒，场景与模型描述都是清单资产，游戏段内嵌在 `scene.json` 的 `game` 里）。验收证据：两次独立全长渲染 240 张 PNG 逐位一致（sha256 全等）且烘焙摘要同为 `86d958bb`；同一输入两次烘焙摘要相等、打乱实体书写顺序后摘要不变（`UT-SCENE-13`）；按打乱顺序取帧与逐帧新建表取值完全一致（`UT-SCENE-14`）；跨主题（dark-grid / light-editorial）两次独立渲染的摘要相同（`CT-MANIFEST-09`）。
-
-本阶段按「先做哪些」收窄了实现面，六条取舍记在此处（判据未放宽）：
-
-| 项 | 设计写的是 | 本阶段做的是 | 理由 |
-|---|---|---|---|
-| 物理后端 | Rapier（WASM，版本锁定、单线程、固定步长） | 仓库内固定步长求解器（单线程、按 id 排序构造、dt = 1/fps）：位置/朝向刚体、四角高度采样 + 车身弹簧阻尼、声明式碰撞体的水平分离 | 引入 Rapier 会改 lockfile，而 G27 要求附 240 帧回归报告；仓库仍无产出该报告的脚本（见 §12.3 的顺序约束：加依赖会改锁文件，而没有回归脚本就会被自己的门禁拦住），模块化前的依赖变更会被自己的门禁拦住。求解器藏在 `bakeGame` 内、对外只有烘焙表，换 Rapier 只替换这一个函数；偏离与影响面登记在 [development](development.md) §5.7.1 E27 |
-| 游戏配置的承载 | 输入时间线、车辆、AI 各自是数据 | 全部内嵌在场景描述的 `game` 段（`{ vehicle, inputs, ai, camera, hud, budget }`），与实体/地形一起做引用完整性校验 | 清单契约的新资产类型（`kind: game`）要配版本迁移，属 P7「清单契约资产类型扩展」（§10.3）；内嵌不新增契约字段，也不产生「谁配谁」的映射 |
-| 控制量语义 | 输入是 `{frame, action, value}` 时间线 | 动作名封闭（throttle/brake/steer/nitro/camera）、值域声明、同帧同动作后写覆盖先写并逐条留痕（`overrides`）；某动作一旦出现即按帧锁存（「按住油门」），未出现过的通道由 AI 填 | 一次性事件无法表达持续输入；2D 输入重放（`replayInput`「取最后一个 frame ≤ N」）已是同口径。锁存不静默：覆盖有记录，AI 与显式时间线的优先级写在代码注释里 |
-| 悬挂 | 四轮射线检测 + 各自弹簧阻尼 | 四角高度采样算车身高度与俯仰/侧倾，弹簧阻尼作用在车身上（不是逐轮独立弹簧） | 视觉上等价（转速、侧倾、姿态都由同一份高度数据决定），参数少四个；逐轮独立弹簧的收益要等车身做翻滚/离地姿态才显现 |
-| 橡皮筋 | AI 可选档 | 校验期拒绝非 0 值（`E_GAME_RUBBER_BAND_NOT_IMPLEMENTED`），不静默忽略 | 只有一个 AI 时没有对照目标；凭空造一个「参考配速」等于发明判据。显式拒绝让「要这个档」这件事有明确的入口 |
-| HUD 内容 | 速度、圈速、名次、氮气 + 小地图 + 名次表 | 速度（km/h）、氮气存量、赛道进度三条读数，DOM 覆盖层 | 10 秒单圈片段里圈速与名次没有可判的值；小地图与名次表属可选档，纳入条件是成本可测（§1.4）。读数仍是「帧号 → 数值」的纯函数（`hudAt`） |
-
-**P6 未验证项**：渲染级「任意帧 seek 与顺序帧逐位一致」没有拿到证据。用 `hyperframes --start/--end` 单帧渲染同一份产物得到的 PNG 与整段渲染的同帧不一致（连第 0 帧都不一致），说明该抓帧路径与整段渲染的时机不同（画面是未完成绘制的噪声），不是烘焙分叉——烘焙表层的乱序一致性已由 `UT-SCENE-14` 证明。这条不是「已验证」，按缺口记录。
-
-### 12.2 成本口径与拆分
-
-| 目标 | 范围 | 估算 |
+| 能力线 | 验收证据（测试编号） | 登记位置 |
 |---|---|---|
-| 完整覆盖 | 六块能力全部到位：三维资产与材质、原生建模、场景、三维游戏系统（含角色/地形/水面/AI）、栅格滤镜层、36–40 个组件；Blender 管线含版本锁定与自检 | 110–150 人日 |
+| 四域原语与受控自定义入口（P7 原子线） | `CT-PRIM-01`、`CT-PRIM-02`、`CT-PRIM-03` | 本文 §8.7.2 |
+| 三维资产与材质通道 | `CT-P1-01`～`CT-P1-03`、`UT-THREE-06`～`UT-THREE-10` | 本文 §3.6 的受控入口与 §15 的未验证项 |
+| 模型描述、场景与三维游戏 | `UT-SCENE-01`～`UT-SCENE-23`、`CT-MANIFEST-08`～`CT-MANIFEST-10` | 本文 §4、§5、§6 |
+| 组件库入库 | 每批的契约测试报告并入 `components/registry/contract-tests.json` | 本文 §9.2 |
 
-只有这一个目标口径，不再有「朴素版」档。按更低档交付必须显式降级并写明缺哪一块，不能拿它当默认目标。拆分如下（工程与组件两块相加即总量区间）：
-
-| 分类 | 拆分项 | 估算 |
-|---|---|---|
-| 工程 | P0 基建修复 | 4–6 |
-| 工程 | P1 三维资产与材质 | 12–16 |
-| 工程 | Blender 管线（含版本锁定、导出脚本、管线自检） | 3–5 |
-| 工程 | P2 模型描述 | 8–11 |
-| 工程 | P3 场景 | 8–11 |
-| 工程 | P4 栅格层 | 5–7 |
-| 工程 | P6 三维游戏（含角色、地形、水面、AI） | 25–30 |
-| 工程 | P7 收口 | 8–9 |
-| 工程 | 小计 | 73–95 |
-| 组件 | 批一版式与叙事 | 6–8 |
-| 组件 | 批二界面物料 | 8–10 |
-| 组件 | 批三栅格与印刷效果 | 4–6 |
-| 组件 | 批四三维对象与镜头 | 12–18 |
-| 组件 | 批五动效与游戏画面 | 7–13 |
-| 组件 | 小计 | 37–55 |
-| 合计 | 工程 + 组件 | 110–150 |
-
-三条读法，避免把估算当承诺：这是单一目标口径，任何降级都要显式说明缺哪块能力，不能悄悄按低档交付；分项是估算与排序依据，相加落在总量区间内，但仍不构成对外承诺；人日不含审美迭代与每次三维渲染的真实机时（软件光栅下三维出片是分钟级，另计机时）。
-
-### 12.3 顺序约束
-
-三条硬约束：
-
-1. **游戏系统不能先于场景**。没有资产、材质、相机，游戏系统只能做方块演示，无法证明它能出片。
-2. **门禁判据要在组件库批次四之前落地**。否则三维组件只能停在「缺阈值」，组件库无法验收——这不是能力问题，是判据问题。
-3. **加依赖会改依赖锁文件，而依赖变更的门禁要求附回归报告。** 仓库目前没有跑回归的脚本，所以凡引入新依赖的阶段（三维补全、栅格层、物理）都要先把回归报告模板与校验脚本落地，否则依赖变更本身就会被自己的门禁拦住。这一点不写进顺序表就会在第一次加依赖时卡住。
+**阶段是否完成不在仓库文档里断言**：那是事项目录的状态。仓库只回答「这条能力线做完没有，看哪条测试」。
 
 ---
 
@@ -1064,89 +974,11 @@ drawAt(ctx) {
 | 单帧取回也烘焙全片 | 只渲一帧却算 N 帧 | 预算按总帧数估时，渲前拒绝而不是渲到一半 |
 
 ---
-## 14. 待同步清单
+## 14. 待同步清单：归属已移出
 
-这一节列出其它文档中与新设计冲突或被实测证伪的表述，按「先改哪一份」排序。本文档不改这些文件；改法与理由在此，由文档重整统一执行。
+本节曾按「先改哪一份」排了四十余条待同步项，用来支撑一次文档重整。重整已执行：与文档体系相关的部分（文档位置、入口表、相对链接、被机器解析的形状）按本仓的检查收口；与实现相关的部分以实现为准，差异进 [development](development.md) §5.2 的登记，未验证的进 §15。
 
-「文档 / 章节」两列给的是这些议题**现在**所在的位置（重整后的路径与小节）；「冲突」一列记录的是重整前的表述。
-
-| 文档 | 章节 | 冲突 | 建议改法 |
-|---|---|---|---|
-| [architecture](architecture.md) | §2.2（组件层 / 编译层 / 资产层） | 把 pixi 绘制与适配器写成已存在；资产层名为「资产与许可层」 | pixi 通道标为待接入；资产层改名，许可只在留痕处出现 |
-| [development](development.md) | §2.4.1（assets 行） | 写了 7 个资产字段（含 id、kind、loadAt），实现只有 4 个（path、sha256、bytes、required） | 按实际字段集写，并把 kind 作为本次新增字段单列 |
-| [development](development.md) | §2.4.1（license 行） | 「有资产时必填」与「资产不需要许可信息」冲突 | 改可选，语义收窄为来源溯源；字段名遗留问题统一处理 |
-| —（无对应小节） | 现有文档没有 token 分组的载体（架构 §3.5 只讲语义 token 与变体，未列三维 token 分组）；需在详细开发文档新增 | 三维令牌只有 material/light/camera/post 四组示例，缺环境光照、贴图、水面、阴影、栅格具体项 | 补全并写清各组由谁消费 |
-| [gates](gates.md) | §5 的 G20（`expect.kind`） | 把效果区写成已实现；不判区「进指纹」写了但没有承载字段 | 标注效果区判据现状，并把不判区留痕列为契约新增 |
-| [gates](gates.md) | §5 的 G5 | 判据含「有资产必须有许可且字段可解析」 | 删除该子判据与相应限值文案 |
-| [gates](gates.md) | §5 的 G25 | 验收类型只认纯色区的语义 | 改为三类，并补消费方表新增项 |
-| [architecture](architecture.md) | §7.2（依赖与资产的分界）与 [development](development.md) §3.10（许可清单） | 许可清单结构与「资产必须声明来源与许可」的分界 | 许可改留痕；分界表改为「是否进入分发物」单条 |
-| [requirements](requirements.md) | §6（资产与许可） | 仍写「声明资产来源与许可，清单随组件分发」并由已退役门禁兜底 | 改为只要求来源溯源，门禁列改为资产门禁 |
-| [requirements](requirements.md) | §3.1（栅格与采样、游戏类行） | 栅格写「DOM 滤镜 + Pixi 滤镜」、游戏类写「Pixi 原子」 | 栅格标待接入；游戏原语写明为注入式 2D 原语，三维游戏系统单列 |
-| [code-map](code-map.md) | §2（包清单） | 缺三维能力包、栅格原子目录、Blender 工具目录、vendor 说明 | 补齐并注明 vendor 命名约束 |
-| [tech-stack](tech-stack.md) | §4.3（原子表：贴图/骨骼/动画/KTX2/Draco 未测）与 §14（仍未验证清单） | 贴图/骨骼/动画/KTX2/Draco 混在一条「未验证」 | 拆成「贴图与动画待验证」与「Draco/KTX2 明确不做」 |
-| [development](development.md) | §2.5（阈值表） | 称「五项阈值」；实现里只有响度、真峰值、总超时三项为空 | 改为三项为空，其余给的是默认值不是正式值 |
-| [development](development.md) | §7.1（D3） | 同样按「五项」列，且写「仅色差与响度仍缺」 | 改为「为空的是响度、真峰值、总超时三项；色差缺的是非纯色区的判据，不是数值」 |
-| [development](development.md) | §7.1（D3）、development §2.5 与 [glossary](glossary.md) | 三处都按「五项阈值」叙述，并把实现期常量与待裁决项混在一起数 | 统一为「待裁决的是正式值，不是空值数量」；空值只有三项；实现期常量另列 |
-| [development](development.md) | §7.1（D4） | 「组件库与资产的许可准入规则」仍列为待裁决 | 标注已由既有裁决关闭 |
-| [glossary](glossary.md) | 全文（术语） | 缺模型描述、场景描述、烘焙、资产映射、外置名单 | 补五个术语 |
-| [development](development.md) | development §5.7.1（未验证项第四条） | 写「compiler/src/adapters/pixi.ts、pixi 模态枚举与依赖回归链路都已实现」，实际适配器文件不存在（该登记在 development §5.7.1，不在 development §5.6.1） | 改为「枚举与回归链路已存在、适配器未实现」，并保留位置 |
-| [development](development.md) | §1.2（目录树） | 缺三维能力包、栅格原子目录、Blender 工具目录 | 补齐 |
-| [gates](gates.md) | §5 的 G5 / G25 | 判据文本含许可与纯色区限定 | 按第 10.1、10.2 节改判据文本；卡片标题与输入行形状不动 |
-| [development](development.md) | §2.5（阈值表与默认值） | 称「五项」，且未说明总超时可派生 | 改为三项为空并注明派生公式 |
-| [development](development.md) | §2.4.2（字段 → 消费方） | 缺资产类型字段的三个消费方 | 补三行，禁止通配 |
-| [development](development.md) | §3.4（L3 compiler） | 资产清单恒空、只复制音频与字体 | 按第 3.2、3.3 节改：复制资产、写实际清单、产静态引用 |
-| [development](development.md) | §3.4（`Adapter.mount`：必须 await 资源就绪并 resolve `__ready`）与 [gates](gates.md) §5 的 G8（资源就绪） | 就绪信号恒真、挂载未被等待 | 按第 3.4 节改：聚合就绪、首帧等待 |
-| [development](development.md) | §5.6（Phase D） | 三维阶段只到「场景组件 + 相机推拉」 | 扩到资产链路、原生建模、场景、游戏系统与 Blender 管线，并给每阶段验收证据 |
-| [tech-stack](tech-stack.md) | §4.1 | 用 importmap 指向依赖目录，与「单包 vendor 注入」并存会出现两份三维库 | 统一为单包 vendor；importmap 只作开发期手段并注明不得同时启用 |
-| [tech-stack](tech-stack.md) | §4.3 | 模型只到「最小链路实测」，无贴图/动画/环境光照 | 补贴图、动画 seek、环境光照三条，未测的明确标注 |
-| [tech-stack](tech-stack.md) | §5.5 | 半调/抖动/色板/像素化列为未测 | 改为本次落地的原子清单，并保留未测项 |
-| [tech-stack](tech-stack.md) | §11 | 没有 `three-bvh-csg`、Rapier 与 Blender 的定位 | 新增一节：布尔库与物理库的选型与备选；Blender 为内置受支持的资产管线，出帧仍由宿主完成 |
-| [tech-stack](tech-stack.md) | §13 | 只锁宿主、浏览器、依赖，未含外部工具 | 补 Blender 版本锁定与变更须附管线自检 |
-| [tech-stack](tech-stack.md) | §1（结论速览） | 未说明动画库已安装、三维库未安装 | 在第 1 节结论表补现状，并写明基建修复只补三维库 |
-| [requirements](requirements.md) | §3.1（三维行） | 只写「模型、材质、灯光、三维相机、后处理」 | 补「引擎原生构建模型与场景」这一能力项 |
-| [requirements](requirements.md) | §3.1（游戏类行） | 只到 2D 原语与碰撞简版 | 补「三维游戏系统：确定性烘焙、物理、地形、相机、AI」 |
-| [requirements](requirements.md) | §3.1（栅格与采样行） | 未区分已接入与待接入 | 注明栅格滤镜通道待接入 |
-| [requirements](requirements.md) | §9（v1 范围） | 未含三维游戏系统与 Blender 资产管线 | 补两项并说明「资产管线内置受支持、出帧仍由宿主完成」 |
-| [non-goals](non-goals.md) | 全文 | 缺五条新的「不做」 | 新增：不做实时可玩游戏；不做引擎内雕刻/绑定/UV/烘焙；不用 Blender 出帧；不做依赖历史帧的效果；不接 Draco/KTX2。每条必须写「在哪被强制」 |
-| [non-goals](non-goals.md) | 「文档不散放」一条 | 与新增 doc/ 目录的文档重整方向冲突 | 由文档重整任务裁决并改写该条及其强制位置 |
-| [code-map](code-map.md) | §2 | 十个包 | 增为十一（三维能力包）；包清单由文档检查守双向一致 |
-| [code-map](code-map.md) | §3 | 缺资产落盘与映射、pixi 适配器、三维构造与烘焙、Blender 管线、外置名单 | 各补一行并写连带文件 |
-| [code-map](code-map.md) | §4 | 未登记外置依赖名单；阈值行未注明三项为空 | 补外置名单为唯一产源；阈值行注明空值项 |
-| AGENTS.md | §5 边界表 | 「阈值常量只允许来自默认值表」未提本次复用黑场亮度 | 注明效果区复用例行默认值；若将来新增常量须进表 |
-| AGENTS.md | §1 入口表 | 未收录本文档 | 由文档重整任务决定收录方式与归属 |
-| src/tooling/scripts/docs-check.mjs | 全文 | 只扫仓根、遇 docs/ 内 .md 直接报错；doc/ 不在其定义域 | 若文档迁入 doc/，需改扫描范围与豁免规则（归文档重整任务） |
-| [development](development.md) | §1.6（`src/closure.ts`：script 与 preload 只注入被引用组件，不做整包预加载）与 [tech-stack](tech-stack.md) §9.4（实测「整份资产清单预加载」被检出） | 层二写「禁止整份资产清单预加载」，与新增的 required 预取相邻 | 写明边界：只对被引用组件的 required 资产预取；未引用组件的请求数必须仍为 0，并给夹具 |
-| [gates](gates.md) | §5 的 G9 | 「required 必须被引用」在新机制下可能变成自证 | 改为双条件：出现在预取集合里，且出现在组件 bundle 的引用里 |
-| [development](development.md) | §2.4.1（assets 行：类型与 loadAt）与 development §3.10（寻址） | 与 §5.2 同样写了资产类型与加载时机 | 与 §5.2 同步，只保留实现有的字段加本次新增的类型 |
-| [development](development.md) | §3.10（许可清单）与 [gates](gates.md) §5 的 G25 | 仍写「由已退役的许可门禁兜底」 | 改为资产门禁（存在性/哈希）与索引摘要 |
-| [architecture](architecture.md) | §7.3（盲区表） | 「三维场景的主题约束只到参数层」 | 补：能力包 API 形状是主防线，静态规则是补丁；vendor 不在静态扫描范围 |
-| 组件消费方登记表 | 资产的 required 字段 | 登记为「资产门禁」，但该门禁从不读它；真正读它的是引用一致性 | 改登记为引用一致性；并给「消费方字符串必须能 grep 到同名规则」加一条验收 |
-| 清单契约迁移说明 | 迁移说明的生成 | 目前只覆盖计划契约，其余契约的说明需手写 | 清单升版本时必须手工补一条，否则「升了版本但没迁移说明」直接阻断 |
-| 指纹字段清单 / 契约快照 / 交付包自洽核对 | 新增字段 | 加字段要四处同改，且要决定进不进比较集 | 三处同改；资产类型进比较集，不判区理由只记录 |
-| 门禁卡与输入别名测试 | 卡数量与别名行数 | 硬编码卡数；新增或改行必须同改别名表 | 改判据文本不改卡形状；若新增卡，别名表同改 |
-| 依赖规则测试 | 规则条数断言 | 若为能力包新增层间规则，条数断言与负例都要同改 | 两处同改并补一条负例 |
-| `.gitattributes` | 二进制归一清单 | 缺模型、场景、环境资产的扩展名；跨平台检出可能改写字节 | 加入 `.glb`、`.gltf`、`.bin`、`.hdr`，否则资产门禁会在 Windows 检出后误红 |
-| —（无需同步） | 版本观察值表已按「文档不复述依赖版本号」移除，版本唯一来源是 `package-lock.json`，本行无需同步（该口径的拥有者是 [code-map](code-map.md) §4 与 [tech-stack](tech-stack.md) §13） | 记了栅格库版本，但依赖清单里没有这两个包 | 加依赖时同改；并注意依赖变更门禁要求回归报告 |
-| 仓库工具脚本 | 导出脚本语言 | 导出脚本是 Python，JS 工具链不检查它 | 管线自检用 JS 写，由它断言导出脚本的退出码与产物结构 |
-| [code-map](code-map.md) | §2 与 §4 | 新增能力包与外部工具版本都需要登记；文档检查守包清单双向一致 | 同一次改动落地，否则文档检查直接失败；外部工具版本登记为唯一产源 |
-| [gates](gates.md) | §2（输入表 assetFiles 行） | 写「编译器自报、由资产门禁重算」，但该门禁不读它 | 生产实际清单后必须指定消费方（引用一致性与证据层），否则又是一个无人消费的自报输入 |
-| [requirements](requirements.md) | §8（不过拟合的判据） | 现有条目按参考视频的类型组织能力清单，组件数量写作 20–40 | 改为「能力按普遍形态定义、参考视频只作验收与回归」；组件数量与完整覆盖口径（36–40）对齐；新增能力时以「这类内容普遍需要什么」为判据 |
-| 生成的 JSON Schema 与契约样例 | 清单字段 | 落盘 Schema 是生成物，契约样例的资产是空数组，加字段不会红 | 改字段的同一次改动重跑生成；把新字段加进样例的资产条目，让分叉变成可判定的红 |
-| 组件索引的摘要与许可字段 | 索引项摘要按整份清单取哈希 | 清单加字段会改掉所有组件的摘要 → 索引同步判据直接阻断；索引构造还无条件读许可字段，字段可选化会让生成索引时抛错 | 同一次改动重建索引；许可可选化时给索引构造加缺省分支，否则是构建崩而不是门禁报错 |
-| 资产引用槽位 | 输入类型里有「资产引用」，校验与声明集合都不处理它 | 通过槽位传的路径不被资产门禁校验、不被引用一致性看见、也没有运行期观测；当前零组件使用，是可安全收紧的窗口 | 明确 v1 不用它传资产路径（资产只来自清单声明）；若保留类型，使用时给可执行错误 |
-| 引用一致性判据的文件范围 | 现只扫入口三个文件 | 组件产物里的字面量引用不被看见 | 判据扩到组件产物（不压缩，字面量可读）；这属于判据形态变更，需同改卡片与夹具 |
-| 引用一致性判据的归属 | 判据只按逻辑路径做子串包含 | 按产物整体扫描时，别的组件产物里的同一字符串会替它作证 | 扫描按资产所属组件归属（计划里已有所属组件字段），并给一条「跨组件字符串不生效」的夹具 |
-| 效果区判据的归因能力 | 文档没有写它能否证明「该组件画了东西」 | 合成画面无法反推像素归属；同帧兄弟组件会满足「区域非空」 | 写明判据只判「该区域非空」，不承担归因；按实例隔离的画面层列为范围外的架构变更 |
-| 采样帧集合 | 允许空数组且无校验 | 判据没有输入，可能被写成默认通过 | 空采样显式报「无证据」，并加一条夹具 |
-| 流水线步骤 | 硬编码六步、失败即停，没有外部工具自检入口 | 「CI 验证管线可用」与「没有 Blender 也能出片」互斥 | 默认步骤只跑可移植自检；完整管线自检挂在资产再生成入口 |
-| 全部组件的资产清单 | 52 个组件里只有 5 个声明了资产（共 13 项：`shot.asset3d` 3、`shot.game-race` 3、`shot.scene-gorge` 3、`shot.scene-dunes` 2、`shot.modeldoc` 2），其余 47 个是空数组 | 资产链路已在首批样片上真实运行：`shot.scene-gorge`、`shot.scene-dunes`、`shot.game-race` 在 `phaseP3-contract`／`phaseP6-contract` 里 G5/G9 不阻断（本仓实跑）；`shot.asset3d` 的 `E2E-3D-01` 断言 .glb／贴图／HDR 被复制进构建产物、`rel="preload"` 与 `__renderSdkAssets` 映射都出现在 `index.html`。**逐个组件的五段覆盖未统计** | 空清单组件不会触发资产链路，「链路跑过一次」不等于「每个组件都覆盖」；新增带资产的组件仍要单独跑出证据 |
-### 14.1 三处必须按实测写准的地方
-
-| 事实 | 现在文档怎么写 | 实测是什么 | 影响 |
-|---|---|---|---|
-| 栅格适配器 | [development](development.md) §5.7.1 的差异登记曾写「适配器、模态枚举、依赖回归链路都已实现」（当时适配器文件不存在） | **P4 后已自洽**：`packages/engine/compiler/src/adapters/pixi.ts` / `pixi-page.ts` 与 5 个原子都在盘上，P4 的验收证据见 [development](development.md) §5.7.1 E28 | 该行留作历史：登记与实现不一致时以实现为准，修完即回填 |
-| 依赖安装状态 | [tech-stack](tech-stack.md) §13（版本锁定）按「已按锁定版本引入」叙述 | **P0 后已自洽**：动画库与三维库（`three` 及 `three-mesh-bvh`／`three-bvh-csg`）都已按锁文件引入；设计期的实测是只有动画库已安装 | 该行留作历史：当时基建修复只该补三维库，照当时文档写会重复装动画库 |
-| 空阈值项 | 多处按「五项」口径叙述待裁决阈值（[development](development.md) §7.1 的 D3 条目、development §2.5 阈值表与 [glossary](glossary.md)），缺值数量与实现不符 | 实现里为空的只有响度、真峰值、总超时三项；「五项」中的死帧、黑场、切点容差与纯色色差有保守默认值，但都不是正式值；总超时另有派生公式 | 把默认值当成待裁决值，会让门禁实现去等一个不需要等的裁决 |
+清单原件作为执行记录归事项目录，本仓不再保留——它是任务列表，做完即失效，留着会让下一次重整重复核对。仍开放的两条已并入 §15 的未验证项（探针段与渲染段的传输差异、依赖变更的回归脚本），不在这里重复。
 
 ---
 
