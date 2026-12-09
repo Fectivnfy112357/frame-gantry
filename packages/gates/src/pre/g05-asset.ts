@@ -4,6 +4,24 @@ import { manifestKey, sha256Hex } from '@render-sdk/schema'
 import { makeVerdict } from '../index.ts'
 import type { Gate, GateContext } from '../index.ts'
 
+/**
+ * §10.1 新增判据：资产类型与扩展名自洽。
+ * 类型决定加载器（.glb 走 GLTFLoader、.hdr 走 HDRLoader、贴图走 TextureLoader），
+ * 类型写错时加载器选错、画面静默缺件，所以扩展名与类型必须对得上。
+ * kind 只有'revealed' by 扩展名这一条，不做「哪个工具产的」判断（产物来源不进门禁）。
+ */
+const KIND_EXTENSIONS: Record<string, RegExp | null> = {
+  model: /\.(glb|gltf)$/i,
+  scene: /\.json$/i,
+  'model-doc': /\.json$/i,
+  texture: /\.(png|jpe?g|webp|avif|ktx2?|basis|bmp|tga)$/i,
+  environment: /\.(hdr|exr)$/i,
+  font: /\.(woff2?|ttf|otf)$/i,
+  animation: /\.json$/i,
+  audio: /\.(mp3|wav|ogg|m4a|aac|flac)$/i,
+  other: null
+}
+
 export const g05: Gate = {
   id: 'G5',
   stage: 'A',
@@ -13,25 +31,28 @@ export const g05: Gate = {
     for (const c of ctx.plan.components) {
       const m = ctx.manifestSet.get(manifestKey(c.id, c.version))
       if (!m) continue
-      if (m.assets.length > 0 && (m.license === null || m.license === undefined)) {
-        out.push(
-          makeVerdict({
-            gateId: 'G5',
-            ruleId: 'G5/ASSET-LICENSE',
-            status: 'block',
-            objectKind: 'component',
-            objectId: c.id + '@' + c.version,
-            field: 'manifest.license',
-            current: 'missing',
-            limit: 'source + license + redistributable',
-            remediation: 'declare license{source,license,redistributable} in the component manifest',
-            evidence: 'manifest.json#/license',
-            stage: 'A',
-            inputTrust: ['B']
-          })
-        )
-      }
+      // §10.1：G5/ASSET-LICENSE 整条删除。资产不需要许可信息（既有裁决）；
+      // license 语义收窄为「来源溯源」，缺省（null / 不写）不再阻断。
       for (const a of m.assets) {
+        const pattern = KIND_EXTENSIONS[a.kind as string]
+        if (pattern === undefined || (pattern !== null && !pattern.test(a.path))) {
+          out.push(
+            makeVerdict({
+              gateId: 'G5',
+              ruleId: 'G5/ASSET-KIND',
+              status: 'block',
+              objectKind: 'asset',
+              objectId: a.path,
+              field: 'manifest.assets[].kind',
+              current: String(a.kind),
+              limit: 'kind must match the file extension (the compiler picks the loader by kind)',
+              remediation: 'set assets[].kind to the type that matches ' + a.path,
+              evidence: 'manifest.json#/assets',
+              stage: 'A',
+              inputTrust: ['B']
+            })
+          )
+        }
         const dir = ctx.componentDirs?.[c.id]
         const disk = dir ? join(dir, a.path) : null
         if (!disk || !existsSync(disk)) {

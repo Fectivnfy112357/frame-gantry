@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
@@ -8,7 +9,7 @@ import { g17 } from '@render-sdk/gates/post/g17-int'
 
 import { DEFAULT_THRESHOLDS } from '@render-sdk/schema'
 
-const root = new URL('../../', import.meta.url).pathname
+const root = fileURLToPath(new URL('../../', import.meta.url))
 
 function makeFrames(dir: string, n: number) {
   rmSync(dir, { recursive: true, force: true })

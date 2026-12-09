@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
@@ -7,7 +8,7 @@ import { compile } from '@render-sdk/sdk'
 import { findCaptureBrowser, SWIFTSHADER_FLAGS, DISABLE_GPU_COMPOSITING } from '@render-sdk/runtime'
 import puppeteer from 'puppeteer-core'
 
-const root = new URL('../../', import.meta.url).pathname
+const root = fileURLToPath(new URL('../../', import.meta.url))
 
 const MIME: Record<string, string> = {
   '.html': 'text/html',

@@ -1,4 +1,7 @@
 import puppeteer from 'puppeteer-core'
+import { createServer } from 'node:http'
+import { readFileSync, statSync } from 'node:fs'
+import { basename, join, normalize, resolve } from 'node:path'
 import type { ProbeReport } from '@render-sdk/schema'
 import { detectChromeVersion, findCaptureBrowser } from './render-env.ts'
 import { SWIFTSHADER_FLAGS, DISABLE_GPU_COMPOSITING } from './render-env.ts'
@@ -18,6 +21,71 @@ export interface ProbeOptions {
   requiresThree?: boolean
   /** 测试/复现用：只保留 WebGL1（--disable-webgl2），用来证明上述收紧真的生效（GT-G11-07b） */
   disableWebgl2?: boolean
+}
+
+const MIME: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.svg': 'image/svg+xml',
+  '.glb': 'model/gltf-binary',
+  '.gltf': 'model/gltf+json',
+  '.bin': 'application/octet-stream',
+  '.hdr': 'image/vnd.radiance',
+  '.exr': 'image/x-exr',
+  '.woff2': 'font/woff2',
+  '.woff': 'font/woff',
+  '.ttf': 'font/ttf',
+  '.mp3': 'audio/mpeg',
+  '.wav': 'audio/wav',
+  '.mp4': 'video/mp4'
+}
+
+/**
+ * 探针段的传输方式必须与渲染段一致（§3.4 的前提）。
+ *
+ * 实测 2026-12-09：渲染段（hyperframes）经本地 HTTP 提供页面，模型/贴图/HDR 能加载；
+ * 探针段原先是 file://，three 的加载器走 fetch，file:// 下直接被拦（Failed to fetch），
+ * 于是「同一份工程，渲染段有货、探针段就绪失败」——判据在两种传输下结论不同。
+ * 这里把探针段也改成同一种传输（本地静态服务），不去改判据、也不把「未观测」写成通过。
+ */
+export async function serveWorkDir(root: string): Promise<{ url: string; close(): Promise<void> }> {
+  const absRoot = resolve(root)
+  const server = createServer((req, res) => {
+    const rawPath = decodeURIComponent((req.url ?? '/').split('?')[0] ?? '/')
+    const target = resolve(join(absRoot, normalize(rawPath)))
+    if (!target.startsWith(absRoot)) {
+      res.writeHead(403)
+      res.end('forbidden')
+      return
+    }
+    try {
+      const stat = statSync(target)
+      if (!stat.isFile()) throw new Error('not a file')
+      const ext = target.slice(target.lastIndexOf('.')).toLowerCase()
+      res.writeHead(200, {
+        'content-type': MIME[ext] ?? 'application/octet-stream',
+        'content-length': stat.size
+      })
+      res.end(readFileSync(target))
+    } catch {
+      res.writeHead(404)
+      res.end('not found')
+    }
+  })
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done))
+  const addr = server.address()
+  const port = typeof addr === 'object' && addr ? addr.port : 0
+  return {
+    url: 'http://127.0.0.1:' + port,
+    close: () => new Promise<void>((done) => server.close(() => done()))
+  }
 }
 
 /**
@@ -43,9 +111,10 @@ export async function probePage(opts: ProbeOptions): Promise<ProbeReport> {
       ...(opts.disableWebgl2 ? ['--disable-webgl2'] : [])
     ]
   })
+  const served = await serveWorkDir(opts.indexHtml.replace(/[^/]*$/, '') || '.')
   try {
     const page = await browser.newPage()
-    const url = 'file://' + opts.indexHtml
+    const url = served.url + '/' + basename(opts.indexHtml)
     await page.goto(url, { waitUntil: 'domcontentloaded', timeout: opts.readinessTimeoutMs }).catch(() => undefined)
     const result = await page.evaluate(
       async (families: string[], timeoutMs: number, needWebgl2: boolean) => {
@@ -100,14 +169,27 @@ export async function probePage(opts: ProbeOptions): Promise<ProbeReport> {
         }
         out.families = fams
 
-        const readyPromises: Array<{ instancePath: string; resolved: boolean; ms: number }> = []
+        const readyPromises: Array<{ instancePath: string; resolved: boolean; ms: number; error?: string }> = []
         const sdk = (window as unknown as { __renderSdk?: { instances?: Array<{ p: string }> } }).__renderSdk
         void sdk
         const winReady = (window as unknown as { __ready?: Promise<unknown> }).__ready
         if (winReady) {
           const t1 = Date.now()
-          const r = await withTimeout(winReady)
-          readyPromises.push({ instancePath: '/', resolved: r !== '__timeout__', ms: Date.now() - t1 })
+          let r: unknown = '__timeout__'
+          let readyError: string | undefined
+          try {
+            r = await withTimeout(winReady)
+          } catch (err) {
+            // __ready 被拒绝 = 就绪失败（mount 抛错 / required 资产加载失败）。
+            // 记成「未就绪 + 原因」，不是让探针自己崩掉（否则 G8 拿不到可归因的证据）。
+            readyError = String((err as Error)?.message ?? err)
+          }
+          readyPromises.push({
+            instancePath: '/',
+            resolved: r !== '__timeout__' && readyError === undefined,
+            ms: Date.now() - t1,
+            ...(readyError === undefined ? {} : { error: readyError })
+          })
         }
         out.readyPromises = readyPromises
 
@@ -132,7 +214,7 @@ export async function probePage(opts: ProbeOptions): Promise<ProbeReport> {
       readyResolved: boolean
       readyMs: number
       families: Array<{ family: string; status: string; checkOk: boolean }>
-      readyPromises: Array<{ instancePath: string; resolved: boolean; ms: number }>
+      readyPromises: Array<{ instancePath: string; resolved: boolean; ms: number; error?: string }>
       images: Array<{ src: string; naturalWidth: number; naturalHeight: number }>
       pending: string[]
     }
@@ -150,12 +232,13 @@ export async function probePage(opts: ProbeOptions): Promise<ProbeReport> {
           checkOk: f.checkOk
         }))
       },
-      readyPromises: r.readyPromises,
+      readyPromises: r.readyPromises.map((x) => ({ ...x, ...(x.error === undefined ? {} : { error: x.error }) })),
       images: r.images,
       pendingRequests: r.pending,
       timedOut: !r.readyResolved
     }
   } finally {
     await browser.close().catch(() => undefined)
+    await served.close().catch(() => undefined)
   }
 }

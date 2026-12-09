@@ -66,6 +66,8 @@ export const g20: Gate = {
     }
     const tokens = resolveTheme(themeRaw, ctx.project.theme.overrides).tokens
     let checked = 0
+    // §10.2：不判区的理由要进交付留痕（只记录、不比较）
+    const notJudged: string[] = []
     for (const c of ctx.plan.components) {
       const m = ctx.manifestSet.get(manifestKey(c.id, c.version))
       const regions = m?.acceptance.colorDeviation?.sampleRegions ?? []
@@ -107,6 +109,7 @@ export const g20: Gate = {
                 inputTrust: ['D']
               })
             )
+          else notJudged.push(r.id + ': ' + r.expect.reason)
           continue
         }
         const decision = colorDecision(r.expect.kind, ctx.project.thresholds)
@@ -132,9 +135,92 @@ export const g20: Gate = {
           continue
         }
         if (r.expect.kind === 'effect') {
-          const frames = ctx.frameStats?.filter((s) => s.frame >= c.startFrame && s.frame < c.endFrame) ?? []
-          const anyContent = frames.some((f) => f.meanLuma >= 1)
-          if (!anyContent) {
+          // ① 区域必须完全落在合成画面内。越界区域会被像素扫描夹到边缘（可能只剩一个像素），
+          //    夹完再判等于把「声明越界」悄悄换成「一个更小的区域」，判据就失去意义。
+          const inBounds =
+            r.rect.x >= 0 &&
+            r.rect.y >= 0 &&
+            r.rect.width > 0 &&
+            r.rect.height > 0 &&
+            r.rect.x + r.rect.width <= ctx.plan.compositionWidth &&
+            r.rect.y + r.rect.height <= ctx.plan.compositionHeight
+          if (!inBounds) {
+            out.push(
+              makeVerdict({
+                gateId: 'G20',
+                ruleId: 'G20/COL-EFFECT-BOUNDS',
+                status: 'block',
+                objectKind: 'component',
+                objectId: c.id + '@' + c.version,
+                field: 'acceptance.colorDeviation.sampleRegions[' + r.id + '].rect',
+                current:
+                  r.rect.x +
+                  ',' +
+                  r.rect.y +
+                  ' ' +
+                  r.rect.width +
+                  'x' +
+                  r.rect.height +
+                  ' in ' +
+                  ctx.plan.compositionWidth +
+                  'x' +
+                  ctx.plan.compositionHeight,
+                limit: 'the region must sit entirely inside the composition',
+                remediation: 'shrink or move region ' + r.id + ' so it fits inside the composition',
+                evidence: 'manifest.json#/acceptance',
+                stage: 'P',
+                inputTrust: ['B']
+              })
+            )
+            continue
+          }
+          // ② 采样帧集合必须非空：空集合没有输入，报「无证据」而不是默认通过。
+          if (Array.isArray(r.frames) && r.frames.length === 0) {
+            out.push(
+              makeVerdict({
+                gateId: 'G20',
+                ruleId: 'G20/COL-NO-EVIDENCE',
+                status: 'needs-evidence',
+                objectKind: 'component',
+                objectId: c.id + '@' + c.version,
+                field: 'acceptance.colorDeviation.sampleRegions[' + r.id + '].frames',
+                current: 'empty sample frame set',
+                limit: 'at least one sampled frame, or frames="all"',
+                remediation: 'list the frames to sample for region ' + r.id + ', or use "all"',
+                evidence: 'manifest.json#/acceptance',
+                stage: 'P',
+                inputTrust: ['D'],
+                semantic: 'F2'
+              })
+            )
+            continue
+          }
+          // ③ 取区域统计（单遍扫描给出）。缺统计 = 没有观测通道：既不判死也不默认通过。
+          const key = c.id + '@' + c.version + '#' + r.id
+          const agg = ctx.regionStats?.find((x) => x.key === key)
+          if (!agg || typeof agg.framesWithContent !== 'number') {
+            out.push(
+              makeVerdict({
+                gateId: 'G20',
+                ruleId: 'G20/COL-NO-EVIDENCE',
+                status: 'needs-evidence',
+                objectKind: 'component',
+                objectId: c.id + '@' + c.version,
+                field: 'regionStats[' + r.id + ']',
+                current: 'no region statistics for this region',
+                limit: 'a scan that produced per-region content statistics',
+                remediation: 'run the scan pass with region ' + r.id + ' declared so content can be measured',
+                evidence: 'out/validate-scan.ndjson',
+                stage: 'P',
+                inputTrust: ['B'],
+                semantic: 'F2'
+              })
+            )
+            continue
+          }
+          // ④「至少一帧有非黑像素」，不收紧成「每一帧」（淡入/闪白合法），也不用区域平均亮度
+          //    （稀疏粒子会被均值判成空）。
+          if (agg.framesWithContent <= 0) {
             out.push(
               makeVerdict({
                 gateId: 'G20',
@@ -143,14 +229,20 @@ export const g20: Gate = {
                 objectKind: 'component',
                 objectId: c.id + '@' + c.version,
                 field: 'expect.kind',
-                current: 'all sampled frames are black',
-                limit: 'effect region must contain content',
-                remediation: 'fix the effect so it draws inside its instance range',
+                current:
+                  'region stays black over ' +
+                  agg.framesJudged +
+                  ' sampled frames (max pixel luma ' +
+                  Math.round(agg.maxPixelLuma ?? 0) +
+                  ')',
+                limit: 'at least one sampled frame with a pixel above the black-luma threshold',
+                remediation: 'fix the effect so it draws inside region ' + r.id + ' within its instance range',
                 evidence: 'out/validate-scan.ndjson',
                 stage: 'P',
                 inputTrust: ['B']
               })
             )
+            continue
           }
           checked++
           continue
@@ -234,7 +326,10 @@ export const g20: Gate = {
           objectKind: 'project',
           objectId: ctx.plan.compositionId,
           field: 'sampleRegions',
-          current: checked + ' regions judged (solid/effect)',
+          current:
+            checked +
+            ' regions judged (solid/effect)' +
+            (notJudged.length ? '; not judged: ' + notJudged.join('; ') : ''),
           limit: 'all sampled regions within tolerance',
           stage: 'P',
           inputTrust: ['B']

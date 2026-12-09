@@ -12,3 +12,8 @@
 *.woff binary
 *.woff2 binary
 *.ttf binary
+# 3D / 环境资产：跨平台检出改写字节会让资产门禁（sha256/bytes）误红
+*.glb binary
+*.gltf binary
+*.bin binary
+*.hdr binary

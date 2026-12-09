@@ -1,6 +1,6 @@
 {
   "contract": "manifest",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "fields": [
     "acceptance",
     "assets",
@@ -54,6 +54,17 @@
       "layout",
       "segment",
       "shot"
+    ],
+    "assets[].kind": [
+      "animation",
+      "audio",
+      "environment",
+      "font",
+      "model",
+      "model-doc",
+      "other",
+      "scene",
+      "texture"
     ]
   },
   "types": {
@@ -66,7 +77,7 @@
     "granularity": "enum",
     "id": "string",
     "inputs": "array<object>",
-    "license": "object",
+    "license": "object|null",
     "manifestVersion": "string",
     "modality": "enum",
     "randomness": "object",

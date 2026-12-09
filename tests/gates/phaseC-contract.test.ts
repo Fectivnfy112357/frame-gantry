@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -6,7 +7,7 @@ import { openFrameSource, scanSequence } from '@render-sdk/validator'
 
 // 有界渲染池（4 槽位）：契约矩阵：只断言像素与裁决，不依赖渲染时序。
 import { pooledSpawnSync } from '../helpers/render-lock.ts'
-const root = new URL('../../', import.meta.url).pathname
+const root = fileURLToPath(new URL('../../', import.meta.url))
 const THEMES = ['dark-grid', 'light-editorial']
 const SUBJECTS = [
   { key: 'a', project: 'contract-a', component: 'layout.two-column', slots2: {} },

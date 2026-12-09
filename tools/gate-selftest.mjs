@@ -1,11 +1,12 @@
 #!/usr/bin/env node
+import { fileURLToPath } from 'node:url'
 // 门禁自测框架（§4.6）：只走 CLI 全链路，不直接调门禁函数。
 // 期望矩阵是数据（fixtures/faults/<name>/expectations.json），缺格即失败。
 import { readFileSync, existsSync, readdirSync, statSync, rmSync, mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { spawnSync } from 'node:child_process'
 
-const root = resolve(new URL('..', import.meta.url).pathname)
+const root = resolve(fileURLToPath(new URL('..', import.meta.url)))
 // 每次运行独占自己的产物根目录：以前用 out/selftest/<fixture>/<case> 固定路径，
 // 两个套件同时在跑就会互相清目录（自测框架的固定 out 目录是渲染锁必须硬互斥的原因之一）。
 const outRoot = 'out/selftest/p' + process.pid + '-' + Date.now().toString(36)

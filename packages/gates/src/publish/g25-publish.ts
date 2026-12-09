@@ -36,7 +36,12 @@ function readComponentSources(dir: string, rel = ''): string[] {
   return out
 }
 
-const SUPPORTED_ACCEPTANCE = ['solid']
+/**
+ * §10.2：验收类型扩到 纯色 / 效果 / 不判。
+ * effect 复用既有黑场亮度默认值判「区域里有没有内容」，不新增数值；
+ * notJudged 要求非空理由。渐变/色板要色差阈值，仍属未裁决 → 仍 needs-threshold。
+ */
+const SUPPORTED_ACCEPTANCE = ['solid', 'effect', 'notJudged']
 
 /**
  * G25：组件入库（§4.3 判据 ①–⑥ + v0.2 的 ⑦ 宿主类内联）。
@@ -168,7 +173,7 @@ export const g25: Gate = {
             objectId: key,
             field: 'acceptance.colorDeviation.sampleRegions[' + region.id + '].expect.kind',
             current: region.expect.kind,
-            limit: SUPPORTED_ACCEPTANCE.join('|') + ' (D3: the rest is not implemented in v0.2)',
+            limit: SUPPORTED_ACCEPTANCE.join('|') + ' (ramp/palette still need the D3 colour threshold)',
             remediation: 'wait for the D3 threshold ruling, or declare a solid region instead of ' + region.expect.kind,
             evidence: 'components/*/*/manifest.json#/acceptance',
             stage: 'PUB',

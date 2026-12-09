@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// development §2.7 的断言：文档字段表 ↔ 实现 schema 的属性集合不得漂移（G30④）。
+import { fileURLToPath } from 'node:url'
+// development §2.7 第三条断言：文档字段表 ↔ 实现 schema 的属性集合不得漂移（G30④）。
 // 解析与比对只有一份实现（packages/gates/src/publish/contract-sync.ts）：
 // 门禁 G30 与这个脚本读同一份逻辑，否则两边会各自漂移，正好绕过它要防的事。
 // 数据源是文档原文（不是手抄常量表）：
@@ -7,7 +8,7 @@
 //   - RenderPlan / PlanComponent / ProjectInput：同文件的 TS 接口代码块
 import { compareDocsToSchema } from '../packages/gates/src/publish/contract-sync.ts'
 
-const root = new URL('../', import.meta.url).pathname
+const root = fileURLToPath(new URL('../', import.meta.url))
 const sync = compareDocsToSchema(root)
 
 if (!sync.available) {

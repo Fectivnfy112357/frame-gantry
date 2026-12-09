@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { PNG } from 'pngjs'
-import { sha256Hex } from '@render-sdk/schema'
+import { DEFAULT_THRESHOLDS, sha256Hex } from '@render-sdk/schema'
 import type { FrameRef } from './frame-source.ts'
 
 export interface FrameStats {
@@ -30,8 +30,12 @@ export interface RegionResult {
   worstRatio: number
   worstMeanDelta: number
   framesJudged: number
-  /** 区域平均亮度：用于 effect 区「非空且非纯黑」 */
+  /** 区域平均亮度：只作记录（平均亮度会误判稀疏效果，见 §10.2） */
   minMeanLuma: number
+  /** 至少存在一个非黑像素的帧数（effect 区判据的唯一取数处，不做帧内平均） */
+  framesWithContent: number
+  /** 区域内单像素最大亮度（0–255）：稀疏粒子的存在性证据 */
+  maxPixelLuma: number
 }
 
 export interface ScanSummary {
@@ -98,13 +102,16 @@ export function scanSequence(frames: FrameRef[], opts: ScanOptions | string = {}
       let bad = 0
       let deltaSum = 0
       let lumaSum = 0
+      let frameMaxLuma = 0
       for (let y = y0; y < y1; y++) {
         for (let x = x0; x < x1; x++) {
           const i = (png.width * y + x) * 4
           const r = px[i] as number
           const g = px[i + 1] as number
           const b = px[i + 2] as number
-          lumaSum += 0.2126 * r + 0.7152 * g + 0.0722 * b
+          const luma = 0.2126 * r + 0.7152 * g + 0.0722 * b
+          lumaSum += luma
+          if (luma > frameMaxLuma) frameMaxLuma = luma
           total++
           if (spec.expectRgb) {
             const d = Math.max(
@@ -120,6 +127,8 @@ export function scanSequence(frames: FrameRef[], opts: ScanOptions | string = {}
       const ratio = total ? bad / total : 1
       const meanDelta = total ? deltaSum / total : 255
       const meanLumaRegion = total ? lumaSum / total : 0
+      // §10.2：「存在非黑像素」用逐像素阈值（复用黑场亮度默认值），不用区域平均亮度。
+      const hasContent = total > 0 && frameMaxLuma > DEFAULT_THRESHOLDS.blackLumaThreshold
       const prevAgg = regionAgg.get(spec.key)
       if (!prevAgg) {
         regionAgg.set(spec.key, {
@@ -128,11 +137,15 @@ export function scanSequence(frames: FrameRef[], opts: ScanOptions | string = {}
           worstRatio: ratio,
           worstMeanDelta: meanDelta,
           framesJudged: 1,
-          minMeanLuma: meanLumaRegion
+          minMeanLuma: meanLumaRegion,
+          framesWithContent: hasContent ? 1 : 0,
+          maxPixelLuma: frameMaxLuma
         })
       } else {
         prevAgg.framesJudged++
         prevAgg.minMeanLuma = Math.min(prevAgg.minMeanLuma, meanLumaRegion)
+        if (hasContent) prevAgg.framesWithContent++
+        if (frameMaxLuma > prevAgg.maxPixelLuma) prevAgg.maxPixelLuma = frameMaxLuma
         if (ratio > prevAgg.worstRatio) {
           prevAgg.worstRatio = ratio
           prevAgg.worstFrame = frameIndex

@@ -1,9 +1,10 @@
+import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { g24 } from '../../../packages/gates/src/post/g24-requests.ts'
 import { DEFAULT_THRESHOLDS } from '../../../packages/schema/src/index.ts'
 
-const root = new URL('../../../', import.meta.url).pathname
+const root = fileURLToPath(new URL('../../../', import.meta.url))
 const plan = {
   planVersion: '0.2.0',
   sdkVersion: '0.1.0',

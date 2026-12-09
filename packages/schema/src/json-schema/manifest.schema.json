@@ -176,38 +176,60 @@
               },
               "required": {
                 "type": "boolean"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "model",
+                  "scene",
+                  "model-doc",
+                  "texture",
+                  "environment",
+                  "font",
+                  "animation",
+                  "audio",
+                  "other"
+                ]
               }
             },
             "required": [
               "path",
               "sha256",
               "bytes",
-              "required"
+              "required",
+              "kind"
             ],
             "additionalProperties": false
           }
         },
         "license": {
-          "type": "object",
-          "properties": {
-            "source": {
-              "type": "string",
-              "minLength": 1
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "source": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "license": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "redistributable": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "source",
+                "license",
+                "redistributable"
+              ],
+              "additionalProperties": false
             },
-            "license": {
-              "type": "string",
-              "minLength": 1
-            },
-            "redistributable": {
-              "type": "boolean"
+            {
+              "type": "null"
             }
-          },
-          "required": [
-            "source",
-            "license",
-            "redistributable"
-          ],
-          "additionalProperties": false
+          ]
         },
         "timing": {
           "type": "object",

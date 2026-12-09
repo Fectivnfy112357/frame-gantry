@@ -96,7 +96,7 @@ export const g08: Gate = {
           objectKind: 'instance',
           objectId: r.instancePath,
           field: 'drawContract.awaitReady',
-          current: 'unresolved after ' + r.ms + 'ms',
+          current: r.error ?? 'unresolved after ' + r.ms + 'ms',
           limit: 'resolved',
           remediation: 'resolve window.__ready after mount completes, or set drawContract.awaitReady=false',
           evidence: 'out/probe/report.json#/readyPromises',

@@ -114,7 +114,8 @@ export function resolveProject(np: NormalizedProject, opts: ResolveOptions): Res
         sha256: a.sha256,
         bytes: a.bytes,
         componentId: key.split('@')[0] as string,
-        required: a.required
+        required: a.required,
+        kind: a.kind
       })
   }
 

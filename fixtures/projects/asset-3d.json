@@ -1,0 +1,23 @@
+{
+  "id": "asset-3d",
+  "fps": 24,
+  "width": 320,
+  "height": 240,
+  "durationFrames": 48,
+  "seed": 5,
+  "theme": {
+    "base": "dark-grid"
+  },
+  "timeline": [
+    {
+      "id": "main",
+      "component": {
+        "id": "shot.asset3d",
+        "version": "1.0.0"
+      },
+      "startFrame": 0,
+      "durationFrames": 48,
+      "slots": {}
+    }
+  ]
+}

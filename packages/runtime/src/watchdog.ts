@@ -3,6 +3,16 @@ import { join } from 'node:path'
 import type { TimingObserved } from '@render-sdk/schema'
 import { scanFrameFiles } from './capture.ts'
 
+/**
+ * 只有「路径不存在」这一类 fs 错误算预期状态：读不到就是这一拍没有进展。
+ * 其它错误（EACCES/ENOSPC/EIO…）是环境故障，必须冒出来——把它当成「0 帧」会把
+ * 「磁盘坏了」渲染成「渲染很慢」，最后只报一条 stall 超时，真正的故障被盖掉。
+ */
+export function isMissingPathError(err: unknown): boolean {
+  const code = (err as NodeJS.ErrnoException | null | undefined)?.code
+  return code === 'ENOENT' || code === 'ENOTDIR'
+}
+
 /** 文件系统 mtime 粒度实测：同一文件连续 stat 的最小非零差（纳秒）。 */
 export function measureGranularityNs(dir: string): number {
   // 连写两次同一文件，比较 mtimeNs 的差：差为 0 说明该 fs 的时间戳粒度 >= 两次写入间隔，
@@ -22,8 +32,10 @@ export function measureGranularityNs(dir: string): number {
     }
     rmSync(p, { force: true })
     return min === 0n ? 1_000_000_000 : Number(min)
-  } catch {
-    return 1_000_000_000
+  } catch (err) {
+    // 目录不存在/不是目录：粒度无从测量 → 返回「不可信」哨兵（不是 0，也不是通过）
+    if (isMissingPathError(err)) return 1_000_000_000
+    throw err
   }
 }
 
@@ -47,8 +59,11 @@ export function computeTimingObserved(dir: string): TimingObserved {
 function countFrames(framesDir: string): number {
   try {
     return readdirSync(framesDir).filter((f) => f.startsWith('frame_')).length
-  } catch {
-    return 0
+  } catch (err) {
+    if (isMissingPathError(err)) return 0
+    // 非「路径不存在」的读失败不得被当成 0 帧：抛出去，让这次渲染失败并带上原因，
+    // 而不是等 45s stall 超时（那时日志里只剩「没有新帧」）。
+    throw err
   }
 }
 

@@ -54,6 +54,10 @@ export interface GateContext {
     worstMeanDelta: number
     framesJudged: number
     minMeanLuma: number
+    /** §10.2：区域内存在非黑像素的帧数（effect 区判据的唯一取数处） */
+    framesWithContent?: number
+    /** 区域内单像素最大亮度（0–255） */
+    maxPixelLuma?: number
   }>
   fingerprint?: RenderFingerprint
   renderMeta?: RenderMetaEvent[]

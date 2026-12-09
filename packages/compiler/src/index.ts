@@ -12,7 +12,8 @@ import type {
 import type { Instance } from '@render-sdk/registry'
 import { deriveInstanceSeed } from '@render-sdk/registry'
 import { bundleComponent, bundleVendor } from './bundle.ts'
-import { threeConfigFor, THREE_VENDOR_FILE, THREE_ADAPTER_FILE } from './adapters/three.ts'
+import { threeConfigFor, THREE_VENDOR_FILE, THREE_ADAPTER_FILE, THREE_VENDOR_ENTRY } from './adapters/three.ts'
+import { planAssets, copyAssets, assetMapOf, requiredAssetUrls } from './assets.ts'
 import { renderHostHtml } from './host-template.ts'
 import { computeClosure } from './closure.ts'
 import type { CompileFault } from './host-template.ts'
@@ -27,6 +28,8 @@ export * from './sourcemap.ts'
 export * from './lint-theme-types.ts'
 export * from './adapters/three.ts'
 export * from './adapters/three-page.ts'
+export * from './assets.ts'
+export * from './ready.ts'
 
 export interface CompileOptions {
   outDir: string
@@ -61,6 +64,12 @@ export async function compilePlan(
   mkdirSync(join(workDir, 'components'), { recursive: true })
   mkdirSync(join(workDir, 'vendor'), { recursive: true })
 
+  // 资产先规划与校验：缺资产/哈希不符在渲染前 Refuse，不进入「渲一半」。
+  const plannedAssets = planAssets(plan, opts.componentDirs)
+  const assetFiles = copyAssets(workDir, plannedAssets)
+  const assetMap = assetMapOf(plannedAssets)
+  const preloadAssets = requiredAssetUrls(plannedAssets)
+
   const gsapSrc = join(opts.repoRoot, 'node_modules/gsap/dist/gsap.min.js')
   if (existsSync(gsapSrc)) copyFileSync(gsapSrc, join(workDir, 'vendor/gsap.min.js'))
 
@@ -83,7 +92,7 @@ export async function compilePlan(
     vendorScripts.push('./vendor/game.min.js')
   }
   if (plan.envRequirement.requiresThree) {
-    const threeVendor = await bundleVendor({ contents: "export * from 'three'", resolveDir: opts.repoRoot }, 'THREE')
+    const threeVendor = await bundleVendor({ contents: THREE_VENDOR_ENTRY, resolveDir: opts.repoRoot }, 'THREE')
     writeFileSync(join(workDir, THREE_VENDOR_FILE), threeVendor.text)
     const adapter = await bundleVendor(
       join(opts.repoRoot, 'packages/compiler/src/adapters/three-page.ts'),
@@ -121,6 +130,7 @@ export async function compilePlan(
     const needsThree = m?.capabilities.requiresThree === true || m?.modality === 'three'
     return {
       instancePath: inst.instancePath,
+      componentId: inst.id,
       globalName: globals.get(manifestKey(inst.id, inst.version)) ?? '__rc_missing',
       startFrame: inst.startFrame,
       endFrame: inst.endFrame,
@@ -164,6 +174,8 @@ export async function compilePlan(
     extraCss: themeCss,
     media,
     themeTokens: opts.theme.tokens,
+    assetMap,
+    preloadAssets,
     faults: opts.faults
   })
   writeFileSync(join(workDir, 'index.html'), html)
@@ -198,7 +210,7 @@ export async function compilePlan(
     lintFindings: [],
     themeResolved: opts.theme,
     componentClosure: closure,
-    assetFiles: [],
+    assetFiles,
     hostHtmlDigest: sha256Hex(html)
   } as unknown as BuildArtifact
 }

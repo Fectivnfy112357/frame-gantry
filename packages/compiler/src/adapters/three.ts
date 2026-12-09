@@ -43,6 +43,17 @@ export interface ThreeInstanceConfig {
 export const THREE_VENDOR_FILE = 'vendor/three.min.js'
 export const THREE_ADAPTER_FILE = 'vendor/three-adapter.min.js'
 
+/**
+ * vendor 单包入口（§2.2 第 2 条硬约束）：three 核心 + 选中 addons 打成一个文件。
+ * 两份 three 会让 instanceof 判定失效、材质与几何混用报错，所以 addons 必须与核心同包。
+ * v1 不接 Draco / KTX2（要额外解码器与 wasm 资源，会把「资产能否加载」变成「解码器版本对不对」）。
+ */
+export const THREE_VENDOR_ENTRY = [
+  "export * from 'three'",
+  "export { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'",
+  "export { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js'"
+].join('\n')
+
 /** 缺 token 的错误码：与 RefuseError 区分，属于编译期构造缺陷。 */
 export class ThreeTokenError extends Error {
   code = 'E_THREE_TOKEN_MISSING'

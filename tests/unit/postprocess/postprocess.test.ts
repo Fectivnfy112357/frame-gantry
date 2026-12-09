@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
@@ -6,7 +7,7 @@ import { measureAudio } from '@render-sdk/postprocess'
 import { normalizeAudio } from '@render-sdk/postprocess'
 import { probeMedia } from '@render-sdk/postprocess'
 
-const root = new URL('../../../', import.meta.url).pathname
+const root = fileURLToPath(new URL('../../../', import.meta.url))
 const work = join(root, 'out/pp')
 const tone = join(root, 'fixtures/assets/tone-1k-10s.wav')
 

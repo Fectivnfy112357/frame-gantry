@@ -1,10 +1,11 @@
+import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { lockedSpawnSync } from '../helpers/render-lock.ts'
-const root = new URL('../../', import.meta.url).pathname
+const root = fileURLToPath(new URL('../../', import.meta.url))
 
 /**
  * GT-G19-01（CLI 级注入）：组件声明了 frame 3 的切点，但画面没有对应变化。

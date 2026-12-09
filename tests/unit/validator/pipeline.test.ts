@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync, rmSync, writeFileSync, readFileSync } from 'node:fs'
@@ -11,7 +12,7 @@ import { validateOutput } from '@render-sdk/validator'
 import { attributeFrame } from '@render-sdk/validator'
 import { selfError } from '@render-sdk/validator'
 
-const root = new URL('../../../', import.meta.url).pathname
+const root = fileURLToPath(new URL('../../../', import.meta.url))
 
 function writeFrames(dir: string, n: number, colorAt: (i: number) => [number, number, number], w = 8, h = 8): string {
   rmSync(dir, { recursive: true, force: true })

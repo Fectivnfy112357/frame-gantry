@@ -1,5 +1,6 @@
 import { z } from 'zod'
-import type { Granularity, Modality, AcceptanceSpec, DrawContract, Capabilities } from './manifest.ts'
+import { ASSET_KINDS } from './manifest.ts'
+import type { Granularity, Modality, AcceptanceSpec, DrawContract, Capabilities, AssetKind } from './manifest.ts'
 import type { Thresholds, RoundingLogEntry, RenderMode } from './project.ts'
 import type { GateId } from './verdict.ts'
 
@@ -36,6 +37,8 @@ export interface PlanAsset {
   bytes: number
   componentId: string
   required: boolean
+  /** 资产类型（编译器按它选加载器与落盘子目录，门禁按它判扩展名自洽） */
+  kind: AssetKind
 }
 
 export interface EnvRequirement {
@@ -150,7 +153,8 @@ export const planSchema = z.strictObject({
       sha256: z.string(),
       bytes: z.number(),
       componentId: z.string(),
-      required: z.boolean()
+      required: z.boolean(),
+      kind: z.enum(ASSET_KINDS as unknown as [AssetKind, ...AssetKind[]])
     })
   ),
   envRequirement: z.strictObject({

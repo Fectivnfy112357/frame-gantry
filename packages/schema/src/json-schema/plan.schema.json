@@ -244,6 +244,20 @@
               },
               "required": {
                 "type": "boolean"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "model",
+                  "scene",
+                  "model-doc",
+                  "texture",
+                  "environment",
+                  "font",
+                  "animation",
+                  "audio",
+                  "other"
+                ]
               }
             },
             "required": [
@@ -251,7 +265,8 @@
               "sha256",
               "bytes",
               "componentId",
-              "required"
+              "required",
+              "kind"
             ],
             "additionalProperties": false
           }

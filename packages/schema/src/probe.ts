@@ -14,7 +14,8 @@ export interface ProbeReport {
     readyMs: number
     families: FontFamilyProbe[]
   }
-  readyPromises: Array<{ instancePath: string; resolved: boolean; ms: number }>
+  /** error：__ready 被拒绝时的原因（mount 失败或 required 资产加载失败），缺失表示没有失败 */
+  readyPromises: Array<{ instancePath: string; resolved: boolean; ms: number; error?: string }>
   images: Array<{ src: string; naturalWidth: number; naturalHeight: number }>
   pendingRequests: string[]
   timedOut: boolean

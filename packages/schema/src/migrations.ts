@@ -1,5 +1,6 @@
 import { RefuseError } from './internal/errors.ts'
-import { PLAN_VERSION } from './version.ts'
+import { MANIFEST_VERSION, PLAN_VERSION } from './version.ts'
+import { inferAssetKind } from './manifest.ts'
 
 /**
  * §4.3 G30②③：版本兼容与迁移。
@@ -60,12 +61,44 @@ export interface ContractMigrationNote {
   note: string
 }
 
-export const CONTRACT_MIGRATION_NOTES: ContractMigrationNote[] = PLAN_MIGRATIONS.map((m) => ({
-  contract: 'plan' as const,
-  from: m.from,
-  to: m.to,
-  note: m.note
-}))
+export const CONTRACT_MIGRATION_NOTES: ContractMigrationNote[] = [
+  ...PLAN_MIGRATIONS.map((m) => ({ contract: 'plan' as const, from: m.from, to: m.to, note: m.note })),
+  {
+    contract: 'manifest',
+    from: '1.0.0',
+    to: '1.1.0',
+    note:
+      'assets[] 新增必填字段 kind（封闭枚举：model/scene/model-doc/texture/environment/font/animation/audio/other）；' +
+      'license 改为可空（null = 未登记来源，只作溯源留痕，不再参与任何准入裁决）。' +
+      '迁移：用 migrateManifestAssets() 为旧条目按扩展名与内容推断一次 kind 并写回；推断不了的落 other。' +
+      '旧版本清单声明新类型（例如 kind=scene 但 manifestVersion=1.0.0）应拒绝，不得静默当 other。'
+  }
+]
+
+export interface MigratedManifest {
+  manifestVersion: string
+  assets: unknown[]
+  [key: string]: unknown
+}
+
+/**
+ * 清单契约 1.0.0 → 1.1.0 的显式迁移（§10.3）。
+ * 只补 kind 与版本号；不做其它字段猜测（拒绝「尽力解析」）。
+ */
+export function migrateManifestAssets(
+  raw: Record<string, unknown>,
+  readContent?: (path: string) => string | undefined
+): MigratedManifest {
+  const assets = Array.isArray(raw.assets) ? raw.assets : []
+  const migrated = assets.map((a) => {
+    const entry = a as Record<string, unknown>
+    if (typeof entry.kind === 'string' && entry.kind.trim() !== '') return entry
+    const path = typeof entry.path === 'string' ? entry.path : ''
+    const content = readContent && path ? readContent(path) : undefined
+    return { ...entry, kind: inferAssetKind(path, content) }
+  })
+  return { ...raw, manifestVersion: MANIFEST_VERSION, assets: migrated }
+}
 
 const STEPS: Record<string, MigrationStep> = {
   '0.1.0->0.2.0': step_0_1_0_to_0_2_0

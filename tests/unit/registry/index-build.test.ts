@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -8,7 +9,7 @@ import {
   checkIndexSync
 } from '../../../packages/registry/src/index-build.ts'
 
-const root = new URL('../../../', import.meta.url).pathname
+const root = fileURLToPath(new URL('../../../', import.meta.url))
 const open = JSON.parse(readFileSync(root + 'components/shots/open/manifest.json', 'utf8'))
 
 test('canonicalJson 与键序无关 → digest 稳定', () => {

@@ -26,13 +26,17 @@ export function effectiveOrDefault(name: ThresholdName, project?: Partial<Thresh
   return { name, value: d as number, status: 'ok' }
 }
 
-/** 色差：solid 有保守默认；其余 kind 一律 needs-threshold（不得因为给了默认就判 pass）。 */
+/**
+ * 色差：solid 有保守默认；effect / notJudged 不使用色差（§10.2 判区域里有没有内容、
+ * 或由作者给出不判理由）→ 直接放行，不给数值；ramp / palette 仍 needs-threshold。
+ */
 export function colorDecision(kind: ExpectKind['kind'], project?: Partial<Thresholds>): ThresholdDecision {
   if (kind === 'solid') {
     const v = project?.colorMaxDelta
     if (v === null) return { name: 'colorMaxDelta:non-solid', value: null, status: 'needs-threshold' }
     return { name: 'colorMaxDelta', value: v ?? (DEFAULT_THRESHOLDS.colorMaxDelta as number), status: 'ok' }
   }
+  if (kind === 'effect' || kind === 'notJudged') return { name: 'colorMaxDelta:non-solid', value: null, status: 'ok' }
   return { name: 'colorMaxDelta:non-solid', value: null, status: 'needs-threshold' }
 }
 

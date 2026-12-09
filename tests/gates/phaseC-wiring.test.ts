@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -5,7 +6,7 @@ import { join } from 'node:path'
 
 // 有界渲染池（4 槽位）：只断言裁决与退出码，不依赖渲染时序。
 import { pooledSpawnSync } from '../helpers/render-lock.ts'
-const root = new URL('../../', import.meta.url).pathname
+const root = fileURLToPath(new URL('../../', import.meta.url))
 
 function cli(args: string[]) {
   const outAt = args.indexOf('--out')

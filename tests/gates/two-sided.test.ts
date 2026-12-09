@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync, existsSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
@@ -32,7 +33,7 @@ import { g30 } from '@render-sdk/gates/publish/g30-version'
 import { g27 } from '@render-sdk/gates/publish/g27-deps'
 import { buildRegistryIndex } from '@render-sdk/registry'
 
-const root = new URL('../../', import.meta.url).pathname
+const root = fileURLToPath(new URL('../../', import.meta.url))
 const fx = (p: string) => JSON.parse(readFileSync(join(root, 'fixtures/gates', p), 'utf8'))
 const sha = (s: string) => createHash('sha256').update(s).digest('hex')
 
