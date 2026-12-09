@@ -69,7 +69,7 @@ test('GT-G29-RAW-MAP 真实 full：raw-calls.json 的 file 是真源码路径、
     count: number
   }>
   assert.equal(calls.length, 1, JSON.stringify(calls))
-  assert.ok(calls[0]!.file.endsWith('src/components/effects/rawprobe/src/index.ts'), calls[0]!.file)
+  assert.ok(calls[0]!.file.endsWith('tests/fixtures/components/effects/rawprobe/src/index.ts'), calls[0]!.file)
   assert.ok(calls[0]!.line > 0, 'line 必须是映射出来的源码行号')
   assert.ok(calls[0]!.count >= 1)
 })
@@ -168,7 +168,7 @@ test('GT-G25-BARREL-CLI 真实 full 链路：barrel 组件被 PUB-BARREL-IMPORT 
       2
     )
   )
-  // 组件是仓库内夹具（src/components/shots/barrel，带 .fixture），测试只写工程文件，不改仓库
+  // 组件是仓库内夹具（tests/fixtures/components/shots/barrel，带 .fixture），测试只写工程文件，不改仓库
   const p = cli(['full', '--project', projectPath, '--out', 'out/gates/wiring/barrel', '--json'])
   const g25 = p.verdicts.filter((v) => v.gateId === 'G25')
   assert.ok(

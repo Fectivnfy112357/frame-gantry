@@ -1,6 +1,6 @@
 {
   "fixture": "fx-no-observation",
-  "project": "fixtures/projects/fx-no-observation.json",
+  "project": "tests/fixtures/projects/fx-no-observation.json",
   "cases": [
     {
       "id": "SIL-06-a",

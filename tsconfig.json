@@ -29,5 +29,8 @@
     "src/sdk/*/src/**/*.ts",
     "tests/**/*.ts",
     "src/tooling/scripts/**/*.mjs"
-  ]
+  ],
+  // 门禁夹具是输入，不是库代码：里面故意有违规源码（barrel 整包导入等）。
+  // eslint 与 prettier 已按同一理由忽略它们，typecheck 也保持不覆盖。
+  "exclude": ["tests/fixtures"]
 }

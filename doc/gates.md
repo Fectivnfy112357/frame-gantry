@@ -395,7 +395,7 @@ export async function runGates(stage: GateStage, ctx: GateContext): Promise<Gate
 | 判据 | ① `granularityNs < 1000000`（1ms）；否则 `needs-evidence` 并登记（架构 §7.3 盲区）；② `maxGapMs <= stallGapMs`（默认 45000）；③ `totalMs <= totalTimeoutMs`（默认 `frames * 1000 / fps * 3 + 60000`）；④ 超时即 kill（由 `watchdog` 执行，G15 只判结果） |
 | 裁决 | block（F1）；① 为 `needs-evidence` |
 | 消息样例 | `[G15/STALL-GAP] object=media:frames field=mtime-interval current=45012ms at frame 12 limit=45000ms remediation=add data-no-timeline to the composition root or register window.__timelines keyed by composition id evidence=out/demo/frames/frame_000012.png (mtime delta) measuredBy=internal@0.1.0` |
-| 用例 | `GT-G15-01` stall 间隔（卡顿夹具 `src/components/shots/stallframe`）/ `GT-G15-02` 总时长超限 / `GN-G15-03` 粗粒度 mtime → `needs-evidence` / `GR-G15-01` 正常间隔 / `GR-G15-02` `timingReported` 造假但 `timingObserved` 正常 → 不误伤（证明不读自报） |
+| 用例 | `GT-G15-01` stall 间隔（卡顿夹具 `tests/fixtures/components/shots/stallframe`）/ `GT-G15-02` 总时长超限 / `GN-G15-03` 粗粒度 mtime → `needs-evidence` / `GR-G15-01` 正常间隔 / `GR-G15-02` `timingReported` 造假但 `timingObserved` 正常 → 不误伤（证明不读自报） |
 
 #### G17 完整性（P）
 
@@ -621,7 +621,7 @@ tests/fixtures/gates/g12/
 | 项 | 内容 |
 |---|---|
 | 构造 | 路径 1：无 GSAP timeline 且不写 `data-no-timeline`（`--inject no-notimeline`）。**实测漂移**：锁定版本的宿主在 dropFlags `--strict/--no-best-effort` 下**不再卡住**——24 帧全部产出、`maxGap=0ms`，G15 因此 pass；现象改由 G18 死帧拦住。3s watchdog 的覆盖改由路径 2 的卡顿夹具承担（见下） |
-| 期望矩阵 | `SIL-03-a`：必须失败 **G6-d**（静态阻断，渲前，`spawnCalls===0`）。`SIL-03-b/c`：宿主不再卡住 → **G18 block**（24 帧死帧）+ **G15 pass**。`SIL-03-d/e`（用 `stallframe` 夹具）：夹具组件 `src/components/shots/stallframe` 在第 1 帧做一次纯 CPU 循环（无时钟/随机，避免 G7 `non_deterministic_code`）→ **G15/STALL-GAP block**（watchdog 在 3s 杀掉进程，整次约 4s） |
+| 期望矩阵 | `SIL-03-a`：必须失败 **G6-d**（静态阻断，渲前，`spawnCalls===0`）。`SIL-03-b/c`：宿主不再卡住 → **G18 block**（24 帧死帧）+ **G15 pass**。`SIL-03-d/e`（用 `stallframe` 夹具）：夹具组件 `tests/fixtures/components/shots/stallframe` 在第 1 帧做一次纯 CPU 循环（无时钟/随机，避免 G7 `non_deterministic_code`）→ **G15/STALL-GAP block**（watchdog 在 3s 杀掉进程，整次约 4s） |
 | 双路径断言 | 路径 1：正常 `full` → G6-d 在 A 段阻断，浏览器不起（`spawnCalls === 0`）；路径 2：`--force G6` 放行后用卡顿夹具 → G15 以 `mtime` 间隔阻断（`killed after stall timeout`），耗时 < 60s。**不能再用「缺 timeline 会等待 45s」作为断言**：该现象在锁定版本上已不可复现 |
 | 执行 | `node src/tooling/scripts/gate-selftest.mjs --fixture fx-no-notimeline`（a/b/c/d/e 五格；b/c 不设 `--stall-gap`，d/e 用 3000） |
 | 用例编号 | `SIL-03-a`..`SIL-03-e`；e 复用 d 并断言只起一次 browser |
