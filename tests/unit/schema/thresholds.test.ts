@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { DEFAULT_THRESHOLDS } from '@framegantry/schema'
-import { effectiveOrDefault, colorDecision } from '@framegantry/gates/thresholds-policy'
+import { effectiveOrDefault, colorDecision } from '@framegantry/gates'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 

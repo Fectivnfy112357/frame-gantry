@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { runGates } from '@framegantry/gates'
-import { registerGate } from '@framegantry/gates/registry'
+import { registerGate } from '@framegantry/gates'
 import { DEFAULT_THRESHOLDS } from '@framegantry/schema'
 import type { GateContext } from '@framegantry/gates'
 

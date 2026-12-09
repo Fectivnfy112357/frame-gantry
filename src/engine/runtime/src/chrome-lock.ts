@@ -1,4 +1,4 @@
-import { RefuseError } from '@framegantry/schema/internal/errors'
+import { RefuseError } from '@framegantry/schema'
 
 // §3.7 LOCKED_VERSIONS〔实测 2026-12-08〕：可复现口径锁的是**捕获浏览器**，
 // 即 hyperframes 自带的 chrome-headless-shell 158.0.8127.88（见 render-env.ts 的 CAPTURE_BROWSER）。

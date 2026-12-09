@@ -9,12 +9,11 @@ import {
   SCHEMA_VERSION,
   diffContract,
   isAdditiveOnly,
-  liveContract
+  liveContract,
+  FINGERPRINT_FIELDS
 } from '@framegantry/schema'
 import { contractSnapshotPath, readContractSnapshot } from '@framegantry/schema/contracts-io'
-import { FINGERPRINT_FIELDS } from '@framegantry/schema/fingerprint'
-import { findPlanMigrationPath, migratePlan, readPlanStrict } from '@framegantry/schema'
-import { planSchema } from '@framegantry/schema/plan'
+import { findPlanMigrationPath, migratePlan, readPlanStrict, planSchema } from '@framegantry/schema'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 const legacy = readFileSync(join(root, 'tests/fixtures/plans/plan-0.1.0-legacy.json'), 'utf8')

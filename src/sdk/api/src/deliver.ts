@@ -1,7 +1,7 @@
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { digestOf, readPlanStrict, sha256Hex } from '@framegantry/schema'
-import { InternalError } from '@framegantry/schema/internal/errors'
+import { InternalError } from '@framegantry/schema'
 import type {
   DeliveryPackage,
   DeliveryPackageFile,
