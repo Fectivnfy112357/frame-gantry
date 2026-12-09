@@ -1,0 +1,114 @@
+{
+  "manifestVersion": "1.0.0",
+  "id": "layout.headline-reveal",
+  "version": "1.0.0",
+  "granularity": "layout",
+  "modality": "dom",
+  "inputs": [
+    {
+      "name": "text",
+      "type": "text",
+      "required": true,
+      "maxLength": 96
+    },
+    {
+      "name": "accent",
+      "type": "text",
+      "required": false,
+      "maxLength": 48
+    },
+    {
+      "name": "sub",
+      "type": "text",
+      "required": false,
+      "maxLength": 96
+    },
+    {
+      "name": "align",
+      "type": "enum",
+      "required": false,
+      "enum": [
+        "center",
+        "left"
+      ]
+    },
+    {
+      "name": "scale",
+      "type": "number",
+      "required": false,
+      "range": [
+        0.5,
+        1.6
+      ]
+    },
+    {
+      "name": "caret",
+      "type": "boolean",
+      "required": false
+    },
+    {
+      "name": "phase",
+      "type": "number",
+      "required": false,
+      "range": [
+        0,
+        100000
+      ]
+    }
+  ],
+  "children": null,
+  "themeTokens": {
+    "consumes": [
+      "color.text",
+      "color.accent",
+      "color.muted",
+      "type.family.body"
+    ],
+    "optional": []
+  },
+  "assets": [],
+  "license": {
+    "source": "self",
+    "license": "MIT",
+    "redistributable": true
+  },
+  "timing": {},
+  "randomness": {
+    "usesSeed": false
+  },
+  "acceptance": {
+    "maxStillFrames": 0,
+    "colorDeviation": {
+      "space": "srgb",
+      "metric": "maxChannelDelta",
+      "maxDelta": 6,
+      "sampleRegions": [
+        {
+          "id": "field",
+          "frames": "all",
+          "rect": {
+            "x": 168,
+            "y": 380,
+            "width": 900,
+            "height": 300
+          },
+          "expect": {
+            "kind": "effect"
+          }
+        }
+      ]
+    }
+  },
+  "capabilities": {
+    "requiresWebGL": false,
+    "requiresThree": false,
+    "requiresPixi": false,
+    "perFrameRender": true
+  },
+  "drawContract": {
+    "perFrameRender": true,
+    "awaitReady": true,
+    "deterministic": true
+  },
+  "failureHints": {}
+}

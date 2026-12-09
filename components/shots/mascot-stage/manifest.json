@@ -1,0 +1,82 @@
+{
+  "manifestVersion": "1.0.0",
+  "id": "shot.mascot-stage",
+  "version": "1.0.0",
+  "granularity": "shot",
+  "modality": "dom",
+  "inputs": [
+    {
+      "name": "span",
+      "type": "number",
+      "required": false,
+      "range": [
+        30,
+        4000
+      ]
+    },
+    {
+      "name": "phase",
+      "type": "number",
+      "required": false,
+      "range": [
+        0,
+        100000
+      ]
+    }
+  ],
+  "children": null,
+  "themeTokens": {
+    "consumes": [
+      "color.surface",
+      "color.text",
+      "color.accent",
+      "color.muted"
+    ],
+    "optional": []
+  },
+  "assets": [],
+  "license": {
+    "source": "self (procedural shapes, no third-party asset)",
+    "license": "MIT",
+    "redistributable": true
+  },
+  "timing": {},
+  "randomness": {
+    "usesSeed": false
+  },
+  "acceptance": {
+    "maxStillFrames": 0,
+    "colorDeviation": {
+      "space": "srgb",
+      "metric": "maxChannelDelta",
+      "maxDelta": 6,
+      "sampleRegions": [
+        {
+          "id": "subject",
+          "frames": "all",
+          "rect": {
+            "x": 700,
+            "y": 600,
+            "width": 600,
+            "height": 400
+          },
+          "expect": {
+            "kind": "effect"
+          }
+        }
+      ]
+    }
+  },
+  "capabilities": {
+    "requiresWebGL": false,
+    "requiresThree": false,
+    "requiresPixi": false,
+    "perFrameRender": true
+  },
+  "drawContract": {
+    "perFrameRender": true,
+    "awaitReady": true,
+    "deterministic": true
+  },
+  "failureHints": {}
+}

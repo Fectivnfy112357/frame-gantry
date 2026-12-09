@@ -1,0 +1,7 @@
+{
+  "color.accent": "复刻片需要暖橙强调色（参考片的品牌色是橙），light-editorial 的 crimson 替代不了；只改取值不改令牌集合",
+  "color.surface": "参考片是暖奶油纸面，light-editorial 的 paper #f7f5f2 偏冷",
+  "color.text": "近黑但略暖，匹配纸面上的油墨色",
+  "color.muted": "暖灰替代冷灰，与奶油底不打架",
+  "type.family.body": "参考片全片是中性无衬线体；light-editorial 默认 serif 与产品片气质不符"
+}

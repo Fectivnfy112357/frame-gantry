@@ -1,0 +1,26 @@
+{
+  "id": "probe-1080b",
+  "fps": 30,
+  "width": 1920,
+  "height": 1080,
+  "durationFrames": 120,
+  "seed": 11,
+  "theme": {
+    "base": "light-editorial"
+  },
+  "timeline": [
+    {
+      "id": "a",
+      "component": {
+        "id": "layout.window",
+        "version": "1.0.0"
+      },
+      "startFrame": 0,
+      "durationFrames": 120,
+      "slots": {
+        "title": "probe",
+        "status": "ok"
+      }
+    }
+  ]
+}

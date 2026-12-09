@@ -1,0 +1,33 @@
+{
+  "id": "probe-long",
+  "fps": 30,
+  "width": 1920,
+  "height": 1080,
+  "durationFrames": 1818,
+  "seed": 9,
+  "theme": {
+    "base": "lab"
+  },
+  "timeline": [
+    {
+      "id": "p2",
+      "component": {
+        "id": "layout.canvas-opaque",
+        "version": "1.0.0"
+      },
+      "startFrame": 0,
+      "durationFrames": 1818,
+      "slots": {}
+    },
+    {
+      "id": "p3",
+      "component": {
+        "id": "hud.small-alpha",
+        "version": "1.0.0"
+      },
+      "startFrame": 0,
+      "durationFrames": 1818,
+      "slots": {}
+    }
+  ]
+}

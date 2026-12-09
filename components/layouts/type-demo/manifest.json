@@ -1,0 +1,92 @@
+{
+  "manifestVersion": "1.0.0",
+  "id": "layout.type-demo",
+  "version": "1.0.0",
+  "granularity": "layout",
+  "modality": "dom",
+  "inputs": [
+    {
+      "name": "text",
+      "type": "text",
+      "required": true,
+      "maxLength": 64
+    },
+    {
+      "name": "button",
+      "type": "text",
+      "required": false,
+      "maxLength": 24
+    },
+    {
+      "name": "tip",
+      "type": "text",
+      "required": false,
+      "maxLength": 48
+    },
+    {
+      "name": "phase",
+      "type": "number",
+      "required": false,
+      "range": [
+        0,
+        100000
+      ]
+    }
+  ],
+  "children": null,
+  "themeTokens": {
+    "consumes": [
+      "color.surface",
+      "color.text",
+      "color.accent",
+      "color.muted",
+      "type.family.body"
+    ],
+    "optional": []
+  },
+  "assets": [],
+  "license": {
+    "source": "self",
+    "license": "MIT",
+    "redistributable": true
+  },
+  "timing": {},
+  "randomness": {
+    "usesSeed": false
+  },
+  "acceptance": {
+    "maxStillFrames": 0,
+    "colorDeviation": {
+      "space": "srgb",
+      "metric": "maxChannelDelta",
+      "maxDelta": 6,
+      "sampleRegions": [
+        {
+          "id": "field",
+          "frames": "all",
+          "rect": {
+            "x": 480,
+            "y": 380,
+            "width": 900,
+            "height": 380
+          },
+          "expect": {
+            "kind": "effect"
+          }
+        }
+      ]
+    }
+  },
+  "capabilities": {
+    "requiresWebGL": false,
+    "requiresThree": false,
+    "requiresPixi": false,
+    "perFrameRender": true
+  },
+  "drawContract": {
+    "perFrameRender": true,
+    "awaitReady": true,
+    "deterministic": true
+  },
+  "failureHints": {}
+}

@@ -1,0 +1,23 @@
+{
+  "id": "probe-opaque-600",
+  "fps": 30,
+  "width": 1920,
+  "height": 1080,
+  "durationFrames": 600,
+  "seed": 5,
+  "theme": {
+    "base": "lab"
+  },
+  "timeline": [
+    {
+      "id": "p",
+      "component": {
+        "id": "layout.canvas-opaque",
+        "version": "1.0.0"
+      },
+      "startFrame": 0,
+      "durationFrames": 600,
+      "slots": {}
+    }
+  ]
+}

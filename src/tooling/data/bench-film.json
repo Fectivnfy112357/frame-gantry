@@ -1,0 +1,99 @@
+{
+  "id": "bench-film",
+  "fps": 30,
+  "width": 1920,
+  "height": 1080,
+  "durationFrames": 300,
+  "seed": 41,
+  "theme": {
+    "base": "light-editorial",
+    "overrides": {
+      "color.accent": "#e8873a",
+      "color.surface": "#f4efe6",
+      "color.text": "#191614",
+      "color.muted": "#7b7167",
+      "type.family.body": "sans-serif"
+    }
+  },
+  "timeline": [
+    {
+      "id": "bg",
+      "component": {
+        "id": "layout.film-backdrop",
+        "version": "1.0.0"
+      },
+      "startFrame": 0,
+      "durationFrames": 300,
+      "slots": {
+        "phase": 0
+      }
+    },
+    {
+      "id": "hl",
+      "component": {
+        "id": "layout.headline-reveal",
+        "version": "1.0.0"
+      },
+      "startFrame": 0,
+      "durationFrames": 300,
+      "slots": {
+        "phase": 0,
+        "text": "All your context, connected.",
+        "align": "left",
+        "scale": 0.72
+      }
+    },
+    {
+      "id": "ch",
+      "component": {
+        "id": "layout.chapter-label",
+        "version": "1.0.0"
+      },
+      "startFrame": 0,
+      "durationFrames": 300,
+      "slots": {
+        "index": 2,
+        "label": "All your context, connected",
+        "total": 4
+      }
+    },
+    {
+      "id": "cap",
+      "component": {
+        "id": "hud.caption-line",
+        "version": "1.0.0"
+      },
+      "startFrame": 0,
+      "durationFrames": 300,
+      "slots": {
+        "text": "It searches your mail, chat, files and calendar at once."
+      }
+    },
+    {
+      "id": "up",
+      "component": {
+        "id": "layout.ui-panel",
+        "version": "1.0.0"
+      },
+      "startFrame": 90,
+      "durationFrames": 210,
+      "slots": {
+        "title": "All your context, connected",
+        "status": "Live",
+        "rail": [
+          "Project X",
+          "Maya Chen",
+          "Launch package",
+          "Notes — Nov 2"
+        ],
+        "rows": [
+          "Jordan Lee — Q4 pricing",
+          "Notes — design",
+          "Blood test results.pdf",
+          "Find someone who can help"
+        ],
+        "accentRow": 0
+      }
+    }
+  ]
+}

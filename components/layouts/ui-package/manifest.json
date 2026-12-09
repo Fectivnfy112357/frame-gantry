@@ -1,0 +1,98 @@
+{
+  "manifestVersion": "1.0.0",
+  "id": "layout.ui-package",
+  "version": "1.0.0",
+  "granularity": "layout",
+  "modality": "dom",
+  "inputs": [
+    {
+      "name": "title",
+      "type": "text",
+      "required": true,
+      "maxLength": 48
+    },
+    {
+      "name": "badge",
+      "type": "text",
+      "required": false,
+      "maxLength": 16
+    },
+    {
+      "name": "items",
+      "type": "series",
+      "required": true,
+      "maxItems": 6
+    },
+    {
+      "name": "footnote",
+      "type": "text",
+      "required": false,
+      "maxLength": 72
+    },
+    {
+      "name": "phase",
+      "type": "number",
+      "required": false,
+      "range": [
+        0,
+        100000
+      ]
+    }
+  ],
+  "children": null,
+  "themeTokens": {
+    "consumes": [
+      "color.surface",
+      "color.text",
+      "color.accent",
+      "color.muted",
+      "type.family.body"
+    ],
+    "optional": []
+  },
+  "assets": [],
+  "license": {
+    "source": "self",
+    "license": "MIT",
+    "redistributable": true
+  },
+  "timing": {},
+  "randomness": {
+    "usesSeed": false
+  },
+  "acceptance": {
+    "maxStillFrames": 0,
+    "colorDeviation": {
+      "space": "srgb",
+      "metric": "maxChannelDelta",
+      "maxDelta": 6,
+      "sampleRegions": [
+        {
+          "id": "field",
+          "frames": "all",
+          "rect": {
+            "x": 560,
+            "y": 360,
+            "width": 800,
+            "height": 300
+          },
+          "expect": {
+            "kind": "effect"
+          }
+        }
+      ]
+    }
+  },
+  "capabilities": {
+    "requiresWebGL": false,
+    "requiresThree": false,
+    "requiresPixi": false,
+    "perFrameRender": true
+  },
+  "drawContract": {
+    "perFrameRender": true,
+    "awaitReady": true,
+    "deterministic": true
+  },
+  "failureHints": {}
+}

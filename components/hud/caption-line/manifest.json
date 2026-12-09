@@ -1,0 +1,88 @@
+{
+  "manifestVersion": "1.0.0",
+  "id": "hud.caption-line",
+  "version": "1.0.0",
+  "granularity": "hud",
+  "modality": "dom",
+  "inputs": [
+    {
+      "name": "text",
+      "type": "text",
+      "required": true,
+      "maxLength": 96
+    },
+    {
+      "name": "tone",
+      "type": "enum",
+      "required": false,
+      "enum": [
+        "light",
+        "dark"
+      ]
+    },
+    {
+      "name": "phase",
+      "type": "number",
+      "required": false,
+      "range": [
+        0,
+        100000
+      ]
+    }
+  ],
+  "children": null,
+  "themeTokens": {
+    "consumes": [
+      "color.text",
+      "color.accent",
+      "color.surface",
+      "type.family.body"
+    ],
+    "optional": []
+  },
+  "assets": [],
+  "license": {
+    "source": "self",
+    "license": "MIT",
+    "redistributable": true
+  },
+  "timing": {},
+  "randomness": {
+    "usesSeed": false
+  },
+  "acceptance": {
+    "maxStillFrames": 0,
+    "colorDeviation": {
+      "space": "srgb",
+      "metric": "maxChannelDelta",
+      "maxDelta": 6,
+      "sampleRegions": [
+        {
+          "id": "field",
+          "frames": "all",
+          "rect": {
+            "x": 168,
+            "y": 900,
+            "width": 700,
+            "height": 80
+          },
+          "expect": {
+            "kind": "effect"
+          }
+        }
+      ]
+    }
+  },
+  "capabilities": {
+    "requiresWebGL": false,
+    "requiresThree": false,
+    "requiresPixi": false,
+    "perFrameRender": true
+  },
+  "drawContract": {
+    "perFrameRender": true,
+    "awaitReady": true,
+    "deterministic": true
+  },
+  "failureHints": {}
+}

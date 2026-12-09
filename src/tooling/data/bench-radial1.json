@@ -1,0 +1,1 @@
+{"id":"bench-radial1","fps":30,"width":1920,"height":1080,"durationFrames":60,"seed":3,"theme":{"base":"lab"},"timeline":[{"id":"p","component":{"id":"layout.fill-bench","version":"1.0.0"},"startFrame":0,"durationFrames":60,"slots":{"mode":"radial1"}}]}
