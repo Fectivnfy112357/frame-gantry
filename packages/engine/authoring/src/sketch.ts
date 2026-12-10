@@ -98,6 +98,18 @@ export interface SketchPart {
   /** 材质走向：strand = 沿长轴的条纹（头发、布纹） */
   grain?: 'strand'
   /**
+   * 件内结构：凸/凹/脊/沟/褶 + 相对量。作者用结构名词写，引擎把它变成高度场，
+   * 件内因此有分区；同一套词对躯干、发束都成立，不新增类型也不新增参数。
+   */
+  structures?: Array<{
+    kind: 'bump' | 'dent' | 'ridge' | 'groove' | 'fold'
+    at: Pt
+    to?: Pt
+    r: MeasureSpec
+    h: number
+    sharp?: number
+  }>
+  /**
    * 材质类别：'line' = 线（五官、描边、发丝）。引擎据此决定是否跨版擦除：
    * 暗底（点越亮）时线要从亮版里挖出缝，亮底时线自己画实线。作者只声明「这是线」。
    */
@@ -457,6 +469,7 @@ interface Instance {
   stroke?: { width: number; cells: number; hint: string; tone?: ToneRole }
   grain?: 'strand'
   knockout?: { widthCells: number }
+  structures?: SketchPart['structures']
 }
 
 function expandPart(part: SketchPart, rank: number, frames: Map<string, Frame>, ctx: MeasureContext): Instance[] {
@@ -498,6 +511,7 @@ function expandPart(part: SketchPart, rank: number, frames: Map<string, Frame>, 
     stroke,
     grain: part.grain,
     material: part.material,
+    structures: part.structures,
     // 线角色：宽度由引擎按「这件最薄的方向」定，至少 1 格；具体挖多宽在出图时算
     knockout:
       part.material === 'line'
@@ -721,6 +735,16 @@ export function resolveSketch(input: SketchDoc): ResolvedSketch {
         geometry: { path: p.path },
         fill: { ramp: 'tone', level: a.tone }
       }
+      // ---- 件内结构：作者的水平写法 → design 坐标 ----
+      const structures = (inst.structures ?? []).map((s) => ({
+        kind: s.kind,
+        at: resolvePt(s.at, frames) as [number, number],
+        to: s.to ? (resolvePt(s.to, frames) as [number, number]) : undefined,
+        r: resolveMeasure(s.r, ctx),
+        h: s.h,
+        sharp: s.sharp
+      }))
+      if (structures.length > 0) out.structures = structures
       // ---- 明暗场：窗口来自角色（中心）+ 引擎常量（半宽），场由形体/主光/走向推出 ----
       const inkDef = inksById.get(p.ink) ?? (doc.inks[0] as SketchInkDef)
       if (!FLAT_ROLES.has(p.role)) {
@@ -805,8 +829,10 @@ export interface SketchRender {
 export interface PlateCalibration {
   /** 该墨的最大点径（pitch 的比例） */
   maxNorm: number
-  /** 整体曝光：所有明暗窗口一起平移（音调空间） */
+  /** 整体曝光（历史字段；现为 gamma 曲线指数） */
   exposure: number
+  /** 音调曲线指数 t^gamma（逐件渲染时必须复用同一个，否则和定标对不上） */
+  gamma: number
   /** 定标后用于出屏的音调表（已含曝光） */
   tone: Float32Array
   /** 定标后的实测指标 */
@@ -926,6 +952,7 @@ function calibratePlate(
   return {
     maxNorm: safeMax,
     exposure: safeDelta,
+    gamma: safeDelta,
     tone,
     p5: Number.isFinite(q.p5) ? q.p5 : 0,
     p50: Number.isFinite(q.p50) ? q.p50 : 0,
@@ -988,6 +1015,8 @@ export interface CollectData {
   reliefOf: Record<string, Float32Array>
   /** 擦除掩码（线角色在亮版上挖出的缝），用于量「线」的实测宽度与连续性 */
   knockMask: Float32Array
+  /** 每格最后落墨的那张墨（合成顺序的实测结果） */
+  cellInk: string[]
 }
 
 export function renderSketch(
@@ -1081,7 +1110,93 @@ export function renderSketch(
   const ceilW = Math.ceil(width / pitch) * pitch
   const ceilH = Math.ceil(height / pitch) * pitch
 
+  // ---- 第一遍：按墨定标（整版一起算，量程指标仍是整幅口径）----
+  const calByInk = new Map<string, PlateCalibration>()
   for (const ink of doc.inks) {
+    const plate = layers.filter((l) => inkOfLayer(l.from) === ink.id)
+    if (plate.length === 0) continue
+    const tone0 = renderToneMap(plate, ceilW, ceilH, { cell: pitch, anchor: [0, 0], base: polarity === 'inverse' ? 1 : 0 })
+    const inkRgbC = parseHex(ink.color)
+    const inkLumC = (inkRgbC.r * 0.299 + inkRgbC.g * 0.587 + inkRgbC.b * 0.114) / 255
+    const paperLumC = (paperRgb.r * 0.299 + paperRgb.g * 0.587 + paperRgb.b * 0.114) / 255
+    const calC = calibratePlate(tone0, paperLumC, inkLumC, polarity, pitch, targets)
+    calByInk.set(ink.id, calC)
+    plates.push(ink.id)
+    if (opts.collect) platesTone.push({ ink: ink.id, width: tone0.width, height: tone0.height, data: calC.tone })
+  }
+
+  // ---- 第二遍：按部件声明的层序**逐件上屏** ----
+  // 之前是按墨合成：一张墨的**所有**部件都压在先声明的墨之上，于是「后声明的头发墨」
+  // 把「先声明的皮肤墨」整片盖掉（实测脸框内皮肤墨在最上面只有 0.0%，只换墨序就 88.8%）。
+  // 现在墨只决定颜色/网角，谁压谁完全由部件层序决定。
+  const inkById = new Map(doc.inks.map((i) => [i.id, i] as [string, SketchInkDef]))
+  const drawOrder = [...resolved.parts].sort((a, b) => a.order - b.order)
+  const cellInk = new Array<string>(cellCount).fill('')
+  for (const part of drawOrder) {
+    const partLayers = layers.filter((l) => (l.from.split(':')[1] ?? '') === part.id)
+    if (partLayers.length === 0) continue
+    const ink = inkById.get(part.ink) as SketchInkDef
+    const cal = calByInk.get(part.ink)
+    if (!cal) continue
+    const raw = renderToneMap(partLayers, ceilW, ceilH, {
+      cell: pitch,
+      anchor: [0, 0],
+      base: polarity === 'inverse' ? 1 : 0,
+      captureRaw: opts.collect ? undefined : undefined
+    })
+    const baseV = polarity === 'inverse' ? 1 : 0
+    const tone = { width: raw.width, height: raw.height, data: new Float32Array(raw.data.length) }
+    for (let i = 0; i < raw.data.length; i++) {
+      const t0 = raw.data[i] as number
+      if (!Number.isFinite(t0) || Math.abs(t0 - baseV) < 1e-6) {
+        tone.data[i] = baseV
+        continue
+      }
+      const t = Math.max(0, Math.min(1, t0))
+      tone.data[i] = cal.gamma === 1 ? t : Math.pow(t, cal.gamma)
+    }
+    if (hasKnock && polarity === 'screen') {
+      for (let i = 0; i < tone.data.length; i++) if (knockMask[i]! >= 0.5) tone.data[i] = baseV
+    }
+    const screen = {
+      id: ink.id,
+      pitch,
+      ground: doc.paper,
+      ink: ink.color,
+      angle: ink.angle ?? 0,
+      polarity,
+      radius: { min: 0, max: cal.maxNorm },
+      mapping: ink.mapping ?? 'ink'
+    }
+    const out = applyScreensTone(tone, [screen], resolveHex, {
+      outWidth: width,
+      outHeight: height,
+      toneCell: pitch,
+      base: image,
+      skipGround: true
+    })
+    image = out.image
+    dots += out.observations.dots
+    if (out.observations.dots > 0) {
+      rMin = Math.min(rMin, out.observations.radiusUsed[0] * pitch)
+      rMax = Math.max(rMax, out.observations.radiusUsed[1] * pitch)
+    }
+    for (let i = 0; i < tone.data.length; i++) {
+      const want = polarity === 'inverse' ? 1 - (tone.data[i] as number) : (tone.data[i] as number)
+      if (want <= 0.001) continue
+      const rad = pitch * cal.maxNorm * Math.sqrt(Math.min(1, want))
+      if (rad > 0.25) {
+        dotRadiiPx.push(rad)
+        if (opts.collect) {
+          if (rad > (maxRadius[i] as number)) maxRadius[i] = rad
+          const cov = Math.min(1, (Math.PI * rad * rad) / (pitch * pitch))
+          if (cov > (maxCoverage[i] as number)) maxCoverage[i] = cov
+          cellInk[i] = ink.id
+        }
+      }
+    }
+  }
+  if (false) for (const ink of doc.inks) {
     const plate = layers.filter((l) => inkOfLayer(l.from) === ink.id)
     if (plate.length === 0) continue
     plates.push(ink.id)
@@ -1206,7 +1321,7 @@ export function renderSketch(
       const partId = layerId.replace(/\.(outline|inset)$/, '')
       if (partId) reliefOf[partId] = grid
     }
-    collect = { platesTone: platesTone, cellRadius: maxRadius, cellCoverage: maxCoverage, topPart, visibility, reliefOf, knockMask }
+    collect = { platesTone: platesTone, cellRadius: maxRadius, cellCoverage: maxCoverage, topPart, visibility, reliefOf, knockMask, cellInk }
     void byId
   }
 
