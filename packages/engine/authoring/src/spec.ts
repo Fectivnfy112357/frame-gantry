@@ -23,6 +23,8 @@ export interface JsonSchema {
   description?: string
   default?: unknown
   additionalProperties?: boolean
+  /** true 时允许 null；约定是「null = 用预设/由解算器决定」，不是缺省值缺失 */
+  nullable?: boolean
 }
 
 /** 一个成员（求解函数）的完整规格：参数面、默认值、具名错误、求解分级。 */
@@ -87,6 +89,10 @@ export function validateParams(schema: JsonSchema, input: unknown, path = '/'): 
 }
 
 function walk(schema: JsonSchema, value: unknown, path: string, out: string[]): void {
+  if (value === null) {
+    if (!schema.nullable) out.push(path + ': null is not allowed')
+    return
+  }
   if (schema.type === 'object') {
     if (typeof value !== 'object' || value === null || Array.isArray(value)) {
       out.push(path + ': expected object')

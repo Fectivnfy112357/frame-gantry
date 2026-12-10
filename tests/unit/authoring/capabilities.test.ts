@@ -37,6 +37,12 @@ test('UT-AUTHORING-C01 贴格剪影：格集 IoU 与「不加密就掉格」的�
   const triCmds = [['M', 0.3, 0.4], ['L', 8.7, 0.4], ['L', 8.7, 5.2], ['Z']]
   const triCoarse = authoring['form.path']({ cmds: triCmds as never, closed: true, snap: { cell: 1, densify: false } })
   assert.equal(polygonArea(triCoarse.points), 0, '锐角三角形不做加密时塌成零面积（形状被削光）')
+
+  // 锐角处的保持度上限：钉住读数（与 N2b 的高频参考同一处理），否则文档里的数字会静默漂移
+  const triRaw = authoring['form.path']({ cmds: triCmds as never, closed: true })
+  const triSnap = authoring['form.path']({ cmds: triCmds as never, closed: true, snap: { cell: 1 } })
+  const triIou = iouOf(maskOf(triSnap.points, n), maskOf(triRaw.points, n)).iou
+  assert.ok(Math.abs(triIou - 0.9231) <= 5e-4, '锐角三角形贴格保持度上限已变：' + triIou.toFixed(4))
 })
 
 test('UT-AUTHORING-C02 格内渐变与第二色通道：规格逐格下发，红判据是同值', () => {
@@ -132,7 +138,8 @@ test('UT-AUTHORING-C05 局部前后：裁剪层插到目标件之上半层', () 
   )
 })
 
-test('UT-AUTHORING-C11 图层按 order 稳定排序：后追加的层必须回到自己的层序位置', () => {
+test('UT-AUTHORING-C11 图层按 order 排序：读 doc.layers 的声明；重复 order 的坏输入必被判错', () => {
+  // 正例：数组顺序是 base→mid→late，层序声明要求 late 排在 mid 之前
   const doc = {
     kind: 'shape' as const,
     id: 's',
@@ -140,22 +147,50 @@ test('UT-AUTHORING-C11 图层按 order 稳定排序：后追加的层必须回�
     parts: [
       { id: 'base', contour: square(0, 0, 4, 4) },
       { id: 'mid', contour: square(1, 1, 4, 4) },
-      { id: 'over', contour: square(0, 0, 2, 2), frontIn: { over: 'base', contour: square(0, 0, 2, 2) } },
       { id: 'late', contour: square(2, 2, 4, 4) }
     ],
-    layers: []
+    layers: [
+      { order: 0, parts: ['base'] },
+      { order: 0.5, parts: ['late'] },
+      { order: 1, parts: ['mid'] }
+    ]
   }
   const solved = shapeSolve(doc, { frame: 0 })
-  const orders = solved.layers.map((l) => l.order)
-  assert.deepEqual(
-    orders,
-    [...orders].sort((x, y) => x - y),
-    '输出严格按 order 升序（不是按追加顺序）'
-  )
   assert.deepEqual(
     solved.layers.map((l) => l.id),
-    ['base', 'over.front', 'mid', 'over', 'late'],
-    '后追加的裁剪层回到 base 之上、mid 之下'
+    ['base', 'late', 'mid'],
+    '声明层序压过数组顺序'
+  )
+  assert.deepEqual(
+    solved.layers.map((l) => l.order),
+    [0, 0.5, 1]
+  )
+  // 没被任何层引用的部件退回数组下标（不会掉层）；同为 order 0 时保持数组顺序
+  const partial = shapeSolve({ ...doc, layers: [{ order: 0, parts: ['late'] }] }, { frame: 0 })
+  assert.deepEqual(
+    partial.layers.map((l) => l.id),
+    ['base', 'late', 'mid']
+  )
+
+  // 反例（坏输入）：两层声明同一个 order → 层序不可判定，必须具名报错
+  assert.throws(
+    () =>
+      shapeSolve(
+        {
+          ...doc,
+          layers: [
+            { order: 0, parts: ['base'] },
+            { order: 0, parts: ['mid'] }
+          ]
+        },
+        { frame: 0 }
+      ),
+    /E_AUTHORING_SOLVE_ORDER/
+  )
+  // 反例（坏输入）：层引用不存在的部件
+  assert.throws(
+    () => shapeSolve({ ...doc, layers: [{ order: 0, parts: ['ghost'] }] }, { frame: 0 }),
+    /E_AUTHORING_SOLVE_DANGLING/
   )
 })
 
@@ -319,7 +354,8 @@ test('UT-AUTHORING-C10 相邻档线性插值：颜色多于档数、整数档仍
   assert.equal(new Set(coarse.levels).size, 8, '红：不插值时颜色数就等于档数')
 })
 
-test('UT-AUTHORING-C12 轮廓挖洞：洞内 0 格有归属（既有通道）', () => {
+test('UT-AUTHORING-C12 轮廓挖洞：洞内 0 格有归属（既有通道；判据是算术比较型）', () => {
+  // 判据类型：算术比较（「挖洞后的格数 < 未挖洞的格数」），不是构造一份错误输入。
   const outer = square(0, 0, 10, 10)
   const hole = square(2, 2, 6, 6)
   const holed = authoring['form.boolean']({ op: 'subtract', a: outer, b: hole })
@@ -356,8 +392,25 @@ test('UT-AUTHORING-C13 逐格归属回读：一个格只有一个所有者', () 
   const cells = solved.owners.map((o) => o.cell)
   assert.equal(new Set(cells).size, cells.length, '归属不重复写（' + cells.length + ' 格）')
   assert.equal(solved.owners.find((o) => o.cell === '4,1')?.part, 'right', '重叠处归后写的件（与成像同一次判定）')
-  // 反例：两件逐件归属相加会得到 72 格；并集只有 54 格
-  assert.ok(cells.length < 72, '红：逐件相加会重复计格')
+  // 判据类型：上面「不重复计格」是算术比较（与逐件相加的 72 格比），不是错误输入。
+  // 坏输入反例另补一条：重复 part id 会让归属不可判，必须具名报错而不是「后写覆盖先写」。
+  assert.throws(
+    () =>
+      shapeSolve(
+        {
+          kind: 'shape',
+          id: 'dup',
+          levels: 4,
+          parts: [
+            { id: 'same', contour: square(0, 0, 4, 4) },
+            { id: 'same', contour: square(2, 2, 4, 4) }
+          ],
+          layers: []
+        },
+        { frame: 0 }
+      ),
+    /E_AUTHORING_SOLVE_DUPLICATE/
+  )
 })
 
 test('UT-AUTHORING-C14 外部色场直通：0 格不符，维度不对必红', () => {
@@ -376,7 +429,9 @@ test('UT-AUTHORING-C14 外部色场直通：0 格不符，维度不对必红', (
   )
 })
 
-test('GN-AUTHORING-01 材质档色差没有正式阈值：结论是 needs-threshold，不是 pass', async () => {
+test('GN-AUTHORING-01 材质档色差：测试本地推导出 needs-threshold（引擎里没有这条阈值，故不是引擎结论）', async () => {
+  // 事实：materialGradeColorMaxDelta 在引擎里没有消费方——本用例只是推导「没有阈值就不该报 pass」，
+  // 不是跑门禁得到的 verdict；把它写成「门禁报 needs-threshold」会高估证据强度。
   const { DEFAULT_THRESHOLDS } = await import('@framegantry/schema')
   const key = 'materialGradeColorMaxDelta'
   const hasThreshold = Object.prototype.hasOwnProperty.call(DEFAULT_THRESHOLDS, key)

@@ -16,8 +16,6 @@ import { pointInPoly } from './geometry/geom.ts'
 import { cameraDof, cameraPath, cameraRig, type CameraState, type CameraKind, type Vec3 } from './motion/camera.ts'
 import { animKey, type AnimInterp, type KeyFrame } from './motion/anim.ts'
 import { celRamp } from './shading/ramp.ts'
-import { geoModule, geoArray, type ModuleKind } from './geometry/module.ts'
-import { lightRig } from './shading/material.ts'
 
 /** 求解器接受的部件：schema 的 ShapePart + 作者面可选字段（unit / frontIn）。 */
 export interface SolveShapePart {
@@ -117,7 +115,7 @@ export function shapeSolve(doc: SolveShapeDoc | FigureDoc, q: SolveQuery): Shape
         })
       })
     })
-    layers.sort((a, b) => a.order - b.order)
+    layers.sort((a, b) => a.order - b.order || 0)
     const owners = new Map<string, string>()
     for (const layer of layers) for (const cell of cellsOf(layer.contour)) owners.set(cell, layer.id)
     return {
@@ -132,6 +130,35 @@ export function shapeSolve(doc: SolveShapeDoc | FigureDoc, q: SolveQuery): Shape
   const shapeDoc = doc as SolveShapeDoc
   const levels = shapeDoc.levels ?? 4
   const layers: ResolvedLayer[] = []
+
+  // part id 必须唯一：重复 id 会让 `owners` 的归属在「后写覆盖先写」下不可判，这是输入错误不是取舍
+  const ids = new Set<string>()
+  shapeDoc.parts.forEach((part, i) => {
+    if (typeof part.id !== 'string' || part.id.length === 0) {
+      fail('E_AUTHORING_SOLVE_PART', '/parts/' + i + '/id', 'part needs a non-empty id')
+    }
+    if (ids.has(part.id))
+      fail('E_AUTHORING_SOLVE_DUPLICATE', '/parts/' + i + '/id', 'duplicate part id "' + part.id + '"')
+    ids.add(part.id)
+  })
+
+  // 层序由 `doc.layers` 声明（order 唯一）；没被任何层引用的部件退回数组下标。
+  // 这是「图层按 order 排序」的来源：不是把数组顺序当 order，而是读作者声明。
+  const declaredOrder = new Map<string, number>()
+  const seenOrder = new Set<number>()
+  ;(shapeDoc.layers ?? []).forEach((layer, i) => {
+    if (seenOrder.has(layer.order)) {
+      fail('E_AUTHORING_SOLVE_ORDER', '/layers/' + i + '/order', 'layer order ' + layer.order + ' is declared twice')
+    }
+    seenOrder.add(layer.order)
+    layer.parts.forEach((id, k) => {
+      if (!ids.has(id)) {
+        fail('E_AUTHORING_SOLVE_DANGLING', '/layers/' + i + '/parts/' + k, 'layer references unknown part "' + id + '"')
+      }
+      declaredOrder.set(id, layer.order)
+    })
+  })
+
   for (const [index, part] of shapeDoc.parts.entries()) {
     if (!Array.isArray(part.contour) || part.contour.length < 3) {
       fail('E_AUTHORING_SOLVE_PART', '/parts/' + index + '/contour', 'part contour needs at least 3 points')
@@ -139,7 +166,7 @@ export function shapeSolve(doc: SolveShapeDoc | FigureDoc, q: SolveQuery): Shape
     const tone = part.tone ?? []
     if (tone.length > levels)
       fail('E_AUTHORING_SOLVE_RAMP', '/parts/' + index + '/tone', 'tone has more steps than levels')
-    const order = index
+    const order = declaredOrder.get(part.id) ?? index
     layers.push({
       id: part.id,
       order,
@@ -157,11 +184,11 @@ export function shapeSolve(doc: SolveShapeDoc | FigureDoc, q: SolveQuery): Shape
           '/parts/' + index + '/frontIn/over',
           'unknown part "' + part.frontIn.over + '"'
         )
-      const overIndex = shapeDoc.parts.indexOf(target)
+      const overOrder = declaredOrder.get(target.id) ?? shapeDoc.parts.indexOf(target)
       // 「局部前后」：同一件的裁剪层插到目标件之上半层（order + 0.5），不改变目标件本身
       layers.push({
         id: part.id + '.front',
-        order: overIndex + 0.5,
+        order: overOrder + 0.5,
         contour: part.frontIn.contour,
         tone,
         levels,
@@ -263,45 +290,6 @@ export function cameraSolve(plan: CameraPlan, frame: number): CameraState & { fr
 
 function clamp01(v: number): number {
   return v < 0 ? 0 : v > 1 ? 1 : v
-}
-
-export interface StageDocLike {
-  units?: string
-  modules?: Array<{
-    kind: ModuleKind
-    params: Record<string, number>
-    grid?: { cols: number; rows: number; spacing: [number, number] }
-    openings?: Array<{ x: number; y: number; w: number; h: number }>
-  }>
-  instances?: Array<{
-    count: number
-    step: [number, number, number]
-    kind?: 'linear' | 'ring'
-    radius?: number
-    origin?: [number, number, number]
-  }>
-  material?: { grade: string; base: string }
-  lights?: { kind: string }
-}
-
-export function stageAssemble(stage: StageDocLike): {
-  boxes: Array<{ kind: string; min: [number, number, number]; max: [number, number, number] }>
-  instances: Array<{ translate: [number, number, number]; rotationY: number }>
-  material: { grade: string; base: string } | null
-  lights: unknown
-} {
-  if (typeof stage !== 'object' || stage === null) fail('E_AUTHORING_SOLVE_STAGE', '/', 'expected a stage doc')
-  const boxes: Array<{ kind: string; min: [number, number, number]; max: [number, number, number] }> = []
-  for (const module of stage.modules ?? []) {
-    const built = geoModule(module)
-    boxes.push(...built.boxes.map((b) => ({ kind: b.kind, min: b.min, max: b.max })))
-  }
-  const instances: Array<{ translate: [number, number, number]; rotationY: number }> = []
-  for (const inst of stage.instances ?? []) instances.push(...geoArray(inst).transforms)
-  const material = stage.material ? { grade: stage.material.grade, base: stage.material.base } : null
-  let lights: unknown = null
-  if (stage.lights) lights = lightRig({ kind: stage.lights.kind as never }).lights
-  return { boxes, instances, material, lights }
 }
 
 export interface MotionTrack {

@@ -1291,8 +1291,12 @@ export interface RunManifest {
 
 **入参出参**：每个成员是纯函数（不读墙钟、不攒跨帧状态）。入参是可 JSON 序列化的对象，出参是普通数据
 （`Pt`/`Poly`/档位/位姿）。越界输入抛 `AuthoringError`：`E_AUTHORING_<域>_<原因>` + JSON 指针，
-不返回「差不多」的结果。参数面、默认值与错误码的唯一产源是 `packages/engine/authoring/src/catalog.ts`；
-`catalog.json` 由 `npm run authoring:catalog` 生成，`UT-AUTHORING-000b` 守源码与生成物同名同序。
+不返回「差不多」的结果。参数面、默认值与错误码**定义在五个子目录的实现文件里**（与函数同文件，避免规格与实现分居）；
+`src/catalog.ts` 只是聚合与注册表（`MEMBER_NAMES` + 名称 ↔ 规格），`catalog.json` 是它的生成物
+（`npm run authoring:catalog`），`UT-AUTHORING-000b` 逐字段比对源码与生成物（数量、顺序、`params`/`defaults`/`errors` 内容）。
+**`defaults` 为空对象 = 该成员没有可省略参数（全部必填）**；覆盖槽（`light.rig` 的 key/fill/rim/ambient、
+`figure.ik` 的 poleHint）默认 `null` = 用该 kind 的预设 / 由解算器选边，`geo.module` 与 `geo.scatter` 的可选参数
+给了与「不写」等价的默认值（1×1 网格、空 openings、空 avoid）。
 
 **K-1 三组合并（计划名字表的 34 → 31）**，判据是「同一份数据 + 同一套数学」：
 
@@ -1324,19 +1328,19 @@ export interface RunManifest {
 | `form.measure` | geometry | — | MEASURE_INPUT / MEASURE_DEGENERATE |
 | `path.spline` | geometry | tension 0.5；segments 12；fit.maxAnchors 32；fit.snap.cell 1 | SPLINE_INPUT / SPLINE_CONTOUR / SPLINE_ANCHORS / SPLINE_TENSION / SPLINE_SEGMENTS / SNAP_CELL / SNAP_DEGENERATE |
 | `path.at` | geometry | s 0 | PATH_S / PATH_INPUT / PATH_DEGENERATE |
-| `geo.module` | geometry | — | MODULE_INPUT / MODULE_KIND / MODULE_PARAMS / MODULE_GRID |
+| `geo.module` | geometry | grid {cols:1,rows:1,spacing:[0,0]}；openings [] | MODULE_INPUT / MODULE_KIND / MODULE_PARAMS / MODULE_GRID |
 | `geo.array` | geometry | kind linear；origin [0,0,0] | ARRAY_INPUT / ARRAY_COUNT / ARRAY_STEP / ARRAY_ORIGIN / ARRAY_KIND / ARRAY_RADIUS |
-| `geo.scatter` | geometry | — | SCATTER_INPUT / SCATTER_COUNT / SCATTER_SEED / SCATTER_REGION / SCATTER_AVOID / SCATTER_BUDGET |
+| `geo.scatter` | geometry | avoid [] | SCATTER_INPUT / SCATTER_COUNT / SCATTER_SEED / SCATTER_REGION / SCATTER_AVOID / SCATTER_BUDGET |
 | `cel.ramp` | shading | curve linear | RAMP_INPUT / RAMP_ROLE / RAMP_LEVELS / RAMP_CURVE |
 | `cel.shade` | shading | light {dir:[0,−1],intensity:1,ambient:0.2}；baseLevel 0.35；step 1 | SHADE_INPUT / SHADE_RAMP / SHADE_REGION / SHADE_SAMPLE / SHADE_LIGHT / SHADE_BASE / SHADE_STEP / SHADE_HIGHLIGHT / SHADE_GRADIENT / SHADE_ALT / SHADE_FIELD |
 | `palette.ramp` | shading | space rgb | PALETTE_INPUT / PALETTE_DERIVE / PALETTE_STEPS / PALETTE_SAMPLES / PALETTE_SPACE / PALETTE_STOPS / PALETTE_AXIS / PALETTE_REGION / COLOR_HEX |
 | `palette.lock` | shading | — | LOCK_INPUT / PALETTE_EMPTY / PALETTE_LIMIT / COLOR_HEX |
 | `material.grade` | shading | roughness 0.6；metalness 0 | MATERIAL_INPUT / MATERIAL_GRADE / MATERIAL_BASE / MATERIAL_RANGE |
 | `material.surface` | shading | samples 16 | SURFACE_INPUT / SURFACE_NOISE / SURFACE_SCALE / SURFACE_AMOUNT / SURFACE_SEED / SURFACE_SAMPLES |
-| `light.rig` | shading | — | LIGHT_INPUT / LIGHT_KIND / LIGHT_DIR / LIGHT_INTENSITY |
+| `light.rig` | shading | key/fill/rim/ambient 均为 null（= 用 kind 预设） | LIGHT_INPUT / LIGHT_KIND / LIGHT_DIR / LIGHT_INTENSITY |
 | `figure.rig` | figure | height 7；headRatio 1/7；shoulder 0.24；arm 0.18；leg 0.47 | RIG_INPUT / RIG_UNITS / RIG_PROPORTION |
 | `figure.fk` | figure | angles {} | FK_INPUT / FK_RIG / FK_JOINT / FK_ANGLE |
-| `figure.ik` | figure | — | IK_INPUT / IK_TARGET / IK_LENGTH |
+| `figure.ik` | figure | poleHint null（= 解算器选边） | IK_INPUT / IK_TARGET / IK_LENGTH |
 | `figure.attach` | figure | offset [0,0]；rotation 0 | ATTACH_INPUT / ATTACH_JOINT / ATTACH_OFFSET / ATTACH_ROTATION |
 | `type.metrics` | typography | weight 400；vertical false | TYPE_INPUT / TYPE_TEXT / TYPE_SCALE / TYPE_FAMILY / TYPE_WEIGHT |
 | `type.layout` | typography | tracking 0；leading 1.4；vertical false；punctuateSqueeze false | LAYOUT_INPUT / TYPE_TEXT / LAYOUT_BLOCK / LAYOUT_TRACKING / LAYOUT_LEADING |
@@ -1365,21 +1369,25 @@ export interface RunManifest {
 **N2 轮廓拟合**：`path.spline` 的 `fit` 分支（参考轮廓 → 锚点预算内拟合 → 贴格）。
 读数（`UT-AUTHORING-N2`）：程序化参考 A 上格集 IoU **0.9541**、锚点 31（预算 32）、顶点全在格线；
 反例①只吸附锚点（不加密）IoU **0.8781** < 0.95，必红；反例②完全不吸附时顶点不在格线，必红。
-**已知上限**（`UT-AUTHORING-N2b`）：高频参考 B 上只有 **0.9362** < 0.95，锐角三角形贴格只有 **0.9231**——
-贴格的保持度随轮廓曲率升高而下降，这不是通过。参考由测试程序化生成（不是答案数据），
-与 §3.13 记的 0.865（对外部答案掩码）不是同一比较口径。
+**已知上限**：高频参考 B（`UT-AUTHORING-N2b`）上只有 **0.9362** < 0.95；锐角三角形贴格 **0.9231**
+（`UT-AUTHORING-C01` 把该读数钉住，容差 5e-4，漂了对不上即红）——贴格的保持度随轮廓曲率升高而下降，
+这不是通过。参考由测试程序化生成（不是答案数据），与 §3.13 记的 0.865（对外部答案掩码）不是同一比较口径。
 
 **N3 区域分色相**：`palette.ramp` 的 `bands[].axis = 'region'`。读数（`UT-AUTHORING-N3`）：
-分区后区域间色相跨度 **173.0°** ≥ 25°，平均色差不劣于「收窄成单轴」；反例单轴窄带跨度 **0°** < 25°、必红。
-代价：每个区域要写一条 `bands`，声明量随区域数线性增长；绝对色差上限仍 `needs-threshold`
-（`GN-AUTHORING-01` 证明没有拿 `colorMaxDelta` 冒充材质档阈值）。
+分区后区域间色相跨度 **176.9°** ≥ 25°（复算值：测试只断言 ≥25°，不钉具体度数，所以这行数字要靠人工同步；
+测得值随 bands 的取样位置变，改断言或改取样点时必须同一次改这一行），平均色差不劣于「收窄成单轴」；
+反例单轴窄带跨度 **0°** < 25°、必红。
+代价：每个区域要写一条 `bands`，声明量随区域数线性增长。绝对色差没有正式阈值：`GN-AUTHORING-01` 是
+**测试本地推导**（`materialGradeColorMaxDelta` 在引擎里没有消费方），结论「不报 pass」由这条用例守住，
+但**不是引擎或门禁给出的 verdict**——不要把它引用成「门禁路径报 needs-threshold」。
 
 **已知边界（能力边界，不是静默降级）**：
 
 | 边界 | 表现 | 证据 |
 |---|---|---|
 | 布尔只支持非退化简单多边形 | 共线重叠边、自交环、互切于一点 → `E_AUTHORING_BOOL_UNRESOLVED`（不猜、不用栅格化兜底） | `UT-AUTHORING-003` |
-| 贴格在锐角处保持度下降 | 锐角三角形 0.9231；不做加密时塌成零面积 | `UT-AUTHORING-C01` |
+| 贴格在锐角处保持度下降 | 锐角三角形 0.9231（已钉住）；不做加密时塌成零面积 | `UT-AUTHORING-C01` |
+| C12/C13 的「红」是算术比较型 | 挖洞与归属的判据与算术值比较（100 vs 64、72 vs 54），不构造错误输入；C13 另有重复 part id 的坏输入反例（`E_AUTHORING_SOLVE_DUPLICATE`） | `UT-AUTHORING-C12`、`UT-AUTHORING-C13` |
 | 描述面不深导入 | 包根 6 导出 ⇒ `describe`（P5）读生成物 `catalog.json`，不得 `@framegantry/authoring/src/**` | `UT-AUTHORING-000` |
 
 ## 5. 规格与实现的差异登记

@@ -562,7 +562,14 @@
         "required": ["kind", "params"],
         "additionalProperties": false
       },
-      "defaults": {},
+      "defaults": {
+        "grid": {
+          "cols": 1,
+          "rows": 1,
+          "spacing": [0, 0]
+        },
+        "openings": []
+      },
       "errors": [
         "E_AUTHORING_MODULE_INPUT",
         "E_AUTHORING_MODULE_KIND",
@@ -689,7 +696,9 @@
         "required": ["count", "region", "seed"],
         "additionalProperties": false
       },
-      "defaults": {},
+      "defaults": {
+        "avoid": []
+      },
       "errors": [
         "E_AUTHORING_SCATTER_INPUT",
         "E_AUTHORING_SCATTER_COUNT",
@@ -1219,7 +1228,8 @@
               }
             },
             "required": ["dir", "intensity"],
-            "additionalProperties": false
+            "additionalProperties": false,
+            "nullable": true
           },
           "fill": {
             "type": "object",
@@ -1241,7 +1251,8 @@
               }
             },
             "required": ["dir", "intensity"],
-            "additionalProperties": false
+            "additionalProperties": false,
+            "nullable": true
           },
           "rim": {
             "type": "object",
@@ -1263,7 +1274,8 @@
               }
             },
             "required": ["dir", "intensity"],
-            "additionalProperties": false
+            "additionalProperties": false,
+            "nullable": true
           },
           "ambient": {
             "type": "object",
@@ -1277,13 +1289,19 @@
               }
             },
             "required": ["intensity"],
-            "additionalProperties": false
+            "additionalProperties": false,
+            "nullable": true
           }
         },
         "required": ["kind"],
         "additionalProperties": false
       },
-      "defaults": {},
+      "defaults": {
+        "key": null,
+        "fill": null,
+        "rim": null,
+        "ambient": null
+      },
       "errors": [
         "E_AUTHORING_LIGHT_INPUT",
         "E_AUTHORING_LIGHT_KIND",
@@ -1453,13 +1471,16 @@
               "type": "number"
             },
             "minItems": 2,
-            "maxItems": 2
+            "maxItems": 2,
+            "nullable": true
           }
         },
         "required": ["root", "target", "lengths"],
         "additionalProperties": false
       },
-      "defaults": {},
+      "defaults": {
+        "poleHint": null
+      },
       "errors": ["E_AUTHORING_IK_INPUT", "E_AUTHORING_IK_TARGET", "E_AUTHORING_IK_LENGTH"]
     },
     {

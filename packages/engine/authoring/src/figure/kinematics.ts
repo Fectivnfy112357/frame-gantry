@@ -137,11 +137,11 @@ export const IK_SPEC: MemberSpec = spec({
       root: arr(num(), { minItems: 2, maxItems: 2 }),
       target: arr(num(), { minItems: 2, maxItems: 2 }),
       lengths: arr(num(), { minItems: 2, maxItems: 2 }),
-      poleHint: arr(num(), { minItems: 2, maxItems: 2 })
+      poleHint: { ...arr(num(), { minItems: 2, maxItems: 2 }), nullable: true }
     },
     ['root', 'target', 'lengths']
   ),
-  defaults: {},
+  defaults: { poleHint: null },
   errors: ['E_AUTHORING_IK_INPUT', 'E_AUTHORING_IK_TARGET', 'E_AUTHORING_IK_LENGTH'],
   since: '0.1.0'
 })

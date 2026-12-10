@@ -24,7 +24,8 @@ export const authoring = {
   ...MOTION_MEMBERS
 }
 
-export { shapeSolve, cameraSolve, stageAssemble, motionSolve } from './solve.ts'
+export { shapeSolve, cameraSolve, motionSolve } from './solve.ts'
+export { stageAssemble } from './assemble.ts'
 export type {
   SolveQuery,
   SolveShapeDoc,
@@ -34,12 +35,12 @@ export type {
   UnitReport,
   CameraPlan,
   CameraShot,
-  StageDocLike,
   MotionDoc,
   MotionTrack
 } from './solve.ts'
 // 只导出类型：常量表（MEMBER_NAMES / AUTHORING_CATALOG）不进包根，否则运行期导出会变成 9 个。
 // describe（P5）读的是 `catalog.json`（由 npm run authoring:catalog 生成），不是深导入。
+export type { StageDocLike } from './assemble.ts'
 export type { MemberName } from './catalog.ts'
 export type { MemberSpec, JsonSchema } from './spec.ts'
 

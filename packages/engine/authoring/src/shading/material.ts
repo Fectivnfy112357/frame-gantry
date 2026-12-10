@@ -191,10 +191,14 @@ export function lightRig(input: LightRigInput): { kind: string; lights: LightSpe
   return { kind: input.kind, lights }
 }
 
-const lightSlot = obj({ dir: arr(num(), { minItems: 3, maxItems: 3 }), role: str(), intensity: num({ minimum: 0 }) }, [
-  'dir',
-  'intensity'
-])
+const lightSlot = {
+  ...obj({ dir: arr(num(), { minItems: 3, maxItems: 3 }), role: str(), intensity: num({ minimum: 0 }) }, [
+    'dir',
+    'intensity'
+  ]),
+  // null = 不覆盖，用 kind 对应的预设（describe 读到的就是这个语义，不是「没有默认值」）
+  nullable: true
+}
 
 export const MATERIAL_GRADE_SPEC: MemberSpec = spec({
   name: 'material.grade',
@@ -258,11 +262,11 @@ export const LIGHT_RIG_SPEC: MemberSpec = spec({
       key: lightSlot,
       fill: lightSlot,
       rim: lightSlot,
-      ambient: obj({ role: str(), intensity: num({ minimum: 0 }) }, ['intensity'])
+      ambient: { ...obj({ role: str(), intensity: num({ minimum: 0 }) }, ['intensity']), nullable: true }
     },
     ['kind']
   ),
-  defaults: {},
+  defaults: { key: null, fill: null, rim: null, ambient: null },
   errors: ['E_AUTHORING_LIGHT_INPUT', 'E_AUTHORING_LIGHT_KIND', 'E_AUTHORING_LIGHT_DIR', 'E_AUTHORING_LIGHT_INTENSITY'],
   since: '0.1.0'
 })

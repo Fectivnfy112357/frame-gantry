@@ -313,7 +313,8 @@ export const MODULE_SPEC: MemberSpec = spec({
     },
     ['kind', 'params']
   ),
-  defaults: {},
+  // 可选参数的默认值：1×1 网格 = 不复制；空 openings = 不开洞（两者与「不写」行为一致）
+  defaults: { grid: { cols: 1, rows: 1, spacing: [0, 0] }, openings: [] },
   errors: [
     'E_AUTHORING_MODULE_INPUT',
     'E_AUTHORING_MODULE_KIND',
@@ -369,7 +370,8 @@ export const SCATTER_SPEC: MemberSpec = spec({
     },
     ['count', 'region', 'seed']
   ),
-  defaults: {},
+  // 空 avoid = 不避开任何区域（与「不写」等价）
+  defaults: { avoid: [] },
   errors: [
     'E_AUTHORING_SCATTER_INPUT',
     'E_AUTHORING_SCATTER_COUNT',

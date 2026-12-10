@@ -97,12 +97,19 @@ test('UT-AUTHORING-000b 31 成员的参数面/默认值/错误码齐全，catalo
   const generated = JSON.parse(readFileSync(join(pkgRoot, 'catalog.json'), 'utf8')) as {
     members: Array<Record<string, unknown>>
   }
-  assert.equal(generated.members.length, 31)
-  assert.deepEqual(
-    generated.members.map((m) => m.name),
-    entries.map((e) => e.name),
-    '生成物与源码同序同名（改源码后跑 npm run authoring:catalog）'
-  )
+  // 逐字段比对，而不是只比数量/名字：`params`/`defaults`/`errors` 任一漂移都必须红，
+  // 否则 describe（P5）读到的是过期参数面而没人知道。
+  const projected = entries.map((e) => ({
+    name: e.name,
+    dir: e.dir,
+    summary: e.summary,
+    level: e.level,
+    since: e.since,
+    params: e.params,
+    defaults: e.defaults,
+    errors: [...e.errors]
+  }))
+  assert.deepEqual(generated.members, projected, '生成物必须逐字段等于源码（改源码后跑 npm run authoring:catalog）')
 })
 
 test('UT-AUTHORING-000c K-1 三组合并：被合并的名字消失、能力仍在保留名里', () => {
