@@ -80,8 +80,10 @@ framegantry/
   tsconfig.json                 # 单一配置：strict、ES2022、moduleResolution=Bundler、noUncheckedIndexedAccess、noEmit
   .dependency-cruiser.cjs       # 架构 §2.3 五条硬规则 + 本文补充的可执行形式（§1.9）；层级禁入只由它承担
   package-lock.json             # 版本唯一来源（架构 §1.3）
-  packages/engine/              # 九个内核包，一个子目录一个 npm workspace 包
-    schema/                     # 零运行时依赖（除 ajv 由 devDependency 提供校验）
+  packages/engine/              # 十一个内核包，一个子目录一个 npm workspace 包
+    schema/                     # 零运行时依赖（除 ajv 由 devDependency 提供校验）；src/docs/ 是装配文档骨架
+    det/                        # 确定性基础（rng/ease/spring/time）；不 import 其它 @framegantry 包
+    raster/                     # 栅格适配层（网格/采样/限色/抖动/网点/通道/扫描线/颗粒/场/fillPoly/PNG）
     registry/
     compiler/
     runtime/
@@ -950,6 +952,13 @@ export interface Adapter {
 **判定规则（可执行）**：一个能力若要进 timeline，必须在 `components/` 下有 `manifest.json` 且 `granularity ∈ 8 值枚举`；`registerAtom` 注册的符号**不在 `plan.components[].id` 可解析集合内**，因此 G4 `COMP-ID-UNRESOLVED` 会在计划期直接拒绝。这使「原语被误当组件」成为计划期错误而不是渲染期怪象。
 
 **残留边界**（登记到 §7.3）：同一算法可能在原语与组件两处各实现一份（例如抖动：`ctx.dither(role)` 与 `atom.dither@1.0.0`）。本文不禁止，但要求两者 `moduleDigest` 独立、且组件那句必须通过 `ctx.raw` 之外的正规入口调用原语。是否要合并成「组件薄壳 + 原语内核」由用户在 D3 之外另裁，本文按「允许并存、契约各自独立」实现。**实现现状（2026-12-09，§5.2 E29）**：表里判给原语的四域已落地为 `packages/engine/compiler/src/primitives/`——2D 图形与文字 `draw.*`（形状、渐变、色值、混合、变换、排版断行）、相机与合成 `composite.*`（推拉摇移/滚转/震动、视差、转场、遮罩揭示）、音频 `audio.*`（节拍网格、cue 对齐、增益包络、混音求和；ffmpeg 落值在 `packages/engine/postprocess/src/mix.ts`）、确定性基础 `det.*`（种子子流、抖动、缓动、解析弹簧、时间换算）。入口三条且同源：组件用 `ctx.prim`（mount 期为 `opts.prim`），Node 侧从 `@framegantry/compiler` 导入，页面由 `vendor/primitives.min.js` 提供。判据没有放宽：原语不进 timeline（G4 的可解析集合不含它们）、不进 registry 索引，证据是单元与契约测试而不是 manifest 字段——「哪些能力只做原语、哪些必须做可编排组件」仍以本表为准。**项目级接入（同日落地）**：自定义**组件**（含 `granularity: atom`／`effect`）走 `--components-dir`，由 `packages/engine/registry/src/loader.ts` 的 `resolveComponentRoots` 校验；自定义**原语**走 `--primitive`，由 `src/primitives/custom.ts` 在编译期拒绝缺失路径、非文件、非法扩展名与 import 运行层或 Node 内置模块。两条都在编译前失败，不产出「少一个组件/少一个原语」的页面；失败码与用法见 [design-3d-and-game](design-3d-and-game.md) §8.7.1。
+
+**P3 落地（2026-12-10，计划文件的 Phase 3 动作表）**：
+
+- **原语清单 21 → 25**：新增 `audio.beat-quantize`（帧 → 拍子，nearest/floor/ceil，偏差保留浮点帧）、`audio.duck`（触发帧表 → 本帧增益，顺序无关、无跨帧状态）、`audio.align`（cue → 帧 + 拍子偏差毫秒）、`det.spring-config`（名字闭集 → (frequency, damping)）。`det.spring` 签名不变，四域词条仍是 `draw`／`composite`／`audio`／`det`，不开第五域。
+- **`det` 迁出**：`det.*` 的实现在 `packages/engine/det/`（`rng`／`ease`／`spring`／`time` 四个模块），`compiler/src/primitives/{rng,ease}.ts` 只留转发，因此既有的 `from '@framegantry/compiler'` 一字不改。依赖顺序：schema → det → {raster, authoring} → {scene3d, game} → compiler。
+- **adapter 级能力落新包**：`packages/engine/raster/` 承载 6 个 adapter 函数（`grid`／`sample`／`quantize`／`threshold`、`field.value`／`field.flow`）与 6 枚栅格原子要用的像素算子；页面侧入口是 `vendor/raster.min.js`（`window.__renderSdkRaster.api`），宿主注入 `extras.raster`／`ctx.raster`，组件仍不 import `@framegantry/*`。**不进 `builtin.ts`、不进 registry 索引**。`compiler/src/adapters/raster.ts` 只做接线，其中面板定序 `resolvePanel`（rect → `slots.panel` → 整帧）是唯一实现。
+- **装配文档骨架**：`schema/src/docs/` 出 `ShapeDoc`／`FigureDoc`／`TypeDoc`／`RasterChainDoc` 四个类型与 zod 形态（生成到 `schema/src/json-schema/docs/*.json`），`sdk/api` 出 `define{Shape,Figure,Type,RasterChain}Doc`（错误码 `E_<KIND>_DOC_SHAPE` + JSON 指针）与 `checkDoc`（六类闭包错误 + 结构错误，全部带指针）。`ctx.ease` 同期改为转发 `det.ease`，宿主不再自带 inOut 降级表。
 
 ### 3.6 L5 runtime
 

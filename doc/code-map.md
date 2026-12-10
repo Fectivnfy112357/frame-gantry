@@ -27,7 +27,9 @@
 
 | 目录 | 职责 | 入口 | 归属层次 |
 |---|---|---|---|
-| `packages/engine/schema/` | 类型与 zod schema、JSON Schema、冻结契约快照、命名、阈值默认值、终止模型、fingerprint | `src/index.ts` | 出片系统层 |
+| `packages/engine/schema/` | 类型与 zod schema、JSON Schema、冻结契约快照、命名、阈值默认值、终止模型、fingerprint、**装配文档骨架（`src/docs/`：Shape/Figure/Type/RasterChain 四份 + 闭包预检）** | `src/index.ts` | 出片系统层 |
+| `packages/engine/det/` | 确定性基础的实现宿主：种子子流与抖动、闭集缓动、解析弹簧与预设、帧↔秒换算。**不 import 任何其它 `@framegantry` 包**，页面侧与 Node 侧同源 | `src/index.ts` | 渲染内核层 |
+| `packages/engine/raster/` | 栅格适配层：图像容器与整数倍放大、design-space 网格、采样、限色、色阶阈值、边缘保持像素化、Bayer 抖动、AM 网点（含角度台阶）、通道错位、扫描线、颗粒、标量场/流场、多边形覆盖率（fillPoly）与 PNG 编解码。不进 `builtin.ts`、不进 registry 索引 | `src/index.ts`（浏览器安全入口 `src/browser.ts`；`src/png.ts` 走 node） | 渲染内核层 |
 | `packages/sdk/api/` | 编排层：defineProject → compile → render → validate → judge；交付包、证据索引、git 基准 | `src/index.ts` | 出片系统层 |
 | `packages/engine/registry/` | 组件索引读写、闭包解析与按需加载、实例树与归因、manifest 纯函数校验 | `src/index.ts` | 画面能力层 |
 | `packages/engine/compiler/` | 计划 → 宿主产物：HTML 模板、主题解析与注入、闭包裁剪、esbuild 打包、静态扫描、三种 adapter | `src/index.ts` | 出片系统层（`src/adapters/*` 属渲染内核层） |
