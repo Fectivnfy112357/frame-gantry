@@ -12,7 +12,7 @@
 |---|---|---|
 | 版本 | 开发阶段，未发布；版本号只出现在 lockfile | `package.json` 与 `package-lock.json` |
 | 远端 | 无。不 push、不建 PR、不打标签 | `git remote -v` |
-| 门禁 | 29 道：G1–G12、G14、G15、G17–G31；G13/G16 编号保留不复用 | `packages/engine/gates/src/registry.ts` |
+| 门禁 | **编号 29 个 / 在役 26 道**：编号 G1–G12、G14、G15、G17–G31；G13/G16 并入其它门后留洞，G22/G24/G26 已退役，编号一律不复用 | `packages/engine/gates/src/registry.ts` 的 `GATE_IDS`（29 个编号）与 `STAGE_GATE_IDS`（在役 26 道） |
 | 退出码 | 0 合格、10 阻断、12 不可标合格 | [architecture.md](doc/architecture.md) §4.3 |
 | 待裁决阈值 | 未裁的项在代码里保持 `null`；门禁报 `needs-threshold` 是**正确结论**，不是待办 | `packages/engine/schema/src/threshold-defaults.ts` |
 | 实施进度与阶段状态 | **不在本仓**：阶段表、落地顺序、成本、各阶段实施现状与取舍记录归事项目录，本仓只留指针（见 §2） | 事项目录的 `context.md` |
@@ -38,8 +38,9 @@
 | 为什么不做某件事、能不能加 | 想加能力、换底座、改流程之前 | [non-goals.md](doc/non-goals.md) |
 | 某个术语在这里指什么 | 读懂任一份文档之前 | [glossary.md](doc/glossary.md) |
 | 3D 与游戏能力的建模、场景、资产与游戏系统设计 | 动 3D / 游戏能力之前 | [design-3d-and-game.md](doc/design-3d-and-game.md) |
+| `out/analysis/` 那六份过程稿是什么、其中的接口名与计数还能不能引用 | 读到旧报告、想复用其中结论之前 | [analysis-index.md](doc/analysis-index.md) |
 
-**“引擎”在本文语境指三层**：画面能力层（画什么——`components/`、`components/themes/`，加上 `packages/engine/registry` 的清单与 manifest 校验）、渲染内核层（怎么画——`packages/engine/compiler/src/adapters`、`scene3d`、`game`、`postprocess` 的编码通道）、出片系统层（怎么变成一条片——`packages/engine` 的其余包与 `packages/sdk`）。**`packages/engine/` 不等于“引擎层”**：它同时装着渲染内核与出片系统，画面能力住在 `components/`。层与 L0–L9 的映射见 [architecture.md](doc/architecture.md) §2.6。
+**“引擎”指哪三层、每层装什么**：正本只有一处——[architecture.md](doc/architecture.md) §2.6；词条与不要用的替代词见 [glossary.md](doc/glossary.md)。这里只留一条否命题：**`packages/engine/` 目录不等于“引擎层”**（理由在架构 §2.6.3）。
 
 **对外承诺类**：本仓 `private: true`、无远端、不分发。当前需要说清的对外面只有 Project / RenderPlan / manifest 契约与 CLI 退出码，前者在 [development.md](doc/development.md) §2 与 `packages/engine/schema/contracts/`，后者在 [architecture.md](doc/architecture.md) §4.3。
 **外部强制义务**：因为不分发，本仓当前没有许可声明、漏洞披露、无障碍符合性这类分发条件义务。**开始对外分发或发布 npm 包的那一刻，这一类要先补，不能沿用“没有”**——理由记在 [non-goals.md](doc/non-goals.md)。
@@ -60,9 +61,10 @@
 | `doc/glossary.md` | 术语的唯一含义 | 新增或改名一个术语 |
 | `doc/design-3d-and-game.md` | 3D 建模与场景、资产链路、游戏系统设计、四域原语的验收标准与未验证项 | 改 3D / 游戏 / 原语能力时 |
 | `doc/doc-system.md` | 文档体系的判据：一份事实归谁、何时新建、引用与机器读取的规矩、检查清单与停点 | 文档增删改名、检查增删、拆分规则变化 |
-| `AGENTS.md` | 入口表、文档拥有者表、布局与计数口径、依赖与门禁纪律、提交与决策边界 | 流程或边界变化 |
+| `doc/analysis-index.md` | 六份过程稿的状态、已废除的旧名、目标接口与目标契约（标未实现）、现行值与目标值对照、还能不能引用 | 新增、作废或取代一份过程稿，或某个目标值落地时 |
+| `AGENTS.md` | 入口表、文档拥有者表、布局与计数口径、依赖与门禁纪律、开发维护规范、提交与决策边界 | 流程或边界变化 |
 
-**开发计划类内容不在本仓。** 阶段表、落地顺序、成本拆分、各阶段实施现状与取舍记录、待同步清单都归事项目录（本事项的目录名与文件由派单方给出），仓库只留指针。指针写成正文里的“事项目录 + 文件名”，**不写成 Markdown 链接**——本仓没有站点，以斜杠开头的链接会被 `docs:check` 判成站点根路径。分界判据与“什么留、什么走”的清单在 [doc-system.md](doc/doc-system.md) §8。
+**开发计划类内容不在本仓。** 阶段表、落地顺序、成本拆分、各阶段实施现状与取舍记录、待同步清单都归事项目录（本事项的文件是 `development-plan.md`），仓库只留指针。指针写成正文里的“事项目录 + 文件名”，**不写成 Markdown 链接**——本仓没有站点，以斜杠开头的链接会被 `docs:check` 判成站点根路径。分界判据与“什么留、什么走”的清单在 [doc-system.md](doc/doc-system.md) §8。
 
 ## 3. 上手与命令
 
@@ -157,20 +159,81 @@ npm run ci:full        # 等价 CI 全量：按序跑上面六步，失败即停
 | 渲染启动参数或帧捕获 | [development.md](doc/development.md) §3.7 与 G11 | `packages/engine/runtime/src/argv.ts`（唯一构造点） |
 | 音频与封装 | [development.md](doc/development.md) 的 postprocess 小节 | `packages/engine/postprocess/` |
 | CLI 参数与退出码 | [development.md](doc/development.md) §3.1 与 [architecture.md](doc/architecture.md) §4.3 | `packages/sdk/cli/src/index.ts` |
+| 改 SDK 对外导出（`packages/sdk/api`） | [development.md](doc/development.md) §1.4 的“五个业务动词”裁决，与 [development.md](doc/development.md) §3.2 的接口规格 | CLI 的帮助与退出码、[architecture.md](doc/architecture.md) §4.3、[glossary.md](doc/glossary.md) 里的产物词条 |
+| 改测试或夹具 | [development.md](doc/development.md) §6 的分层与命名、[gates.md](doc/gates.md) §6 的夹具要求 | 用例前缀（本文 §7.4）、两侧夹具、`src/tooling/data/docs-case-gaps.json` 的登记 |
+| 改 3D 场景 / 模型 / 游戏的描述契约 | [design-3d-and-game.md](doc/design-3d-and-game.md) §4–§6，以及 [design-3d-and-game.md](doc/design-3d-and-game.md) §10.3 的清单契约变更 | `packages/engine/schema` 的类型与迁移、`scene3d`、[glossary.md](doc/glossary.md) 的 ModelDoc / SceneDoc / GameDoc 三个词条 |
+| 改计数口径或入库一批组件 | [design-3d-and-game.md](doc/design-3d-and-game.md) §9.1（**唯一给数处**）与本文 §4.3 | `npm run registry:index`、[requirements.md](doc/requirements.md) §8 的对外口径 |
+| 改交付留痕与证据（`deliver` / `evidence`） | [architecture.md](doc/architecture.md) §4.1 与 [gates.md](doc/gates.md) 的 G31 卡 | `packages/sdk/api/src/{deliver,evidence}.ts`、`OutputArtifact` 的字段 |
+| 改过程稿（`out/analysis/`） | [analysis-index.md](doc/analysis-index.md) 的状态栏 | 作废或取代一份就必须改索引；目标值落地时同一次改动改索引的「现行值」与对应正本 |
 | 文档本身 | [doc-system.md](doc/doc-system.md) §4–§6 | 入口表、拥有者表、`npm run docs:check` |
 
-## 7. 门禁纪律
+## 7. 开发维护规范：工作树、门禁、失败语义、用例与句子
 
-门禁耗时是真实成本，**重复跑同一道门禁不产生新证据**。四条规矩：
+本章是**可执行的操作规程**：照着做就够，不必回问。它和 §8（文档同步矩阵）、§9（提交与分支）、§10（决策边界）合起来是本仓的维护规程——四节各拥有自己的规矩，**互不重述**，需要时互相指。
 
-1. **同一道门禁在一次改动里只跑一次**，跑完就记结论。要再跑，先说出“哪条输入变了”。
-2. **合并到 main 不构成重跑理由**。合并前后代码相同，重跑得到的是同一个结论；需要全量证据时用 `npm run ci:full` 跑一次并贴输出。
-3. **发现哪条有问题，只单跑那一条**：`node --test --experimental-strip-types tests/gates/<file>.test.ts`；不要为了定位一条失败把 29 道门禁整体再跑一遍。
-4. **失败优先于假绿**：任何“算不出来”“没实现”“缺阈值”都必须显式报 `needs-evidence` / `not-implemented` / `needs-threshold`，不得当成 0 或 pass。
+### 7.1 工作树纪律
 
-配套约定：**断言前缀决定它该通过还是该失败**——`UT-` 单元、`CT-` 契约、`GT-` 门禁必失败、`GR-` 门禁必通过、`GN-` 门禁必须产生指定的非通过状态、`E2E-` 端到端、`SIL-` 静默失败、`REG-` 回归。定义在 [glossary.md](doc/glossary.md) §7，写新用例先选前缀，不要靠名字暗示意图。失败夹具落在 `tests/fixtures/gates/<gateId>/must-fail/` 与 `must-pass/`：门禁没有“故障必须失败”的夹具就不算门禁。编号退役后不复用（G13/G16 就是留的洞）。
+改**被跟踪的产品代码**（`packages/**`、`components/**`、`src/tooling/**`、`tests/**`、`package.json`）时：
 
-## 8. 文档与代码同步
+```bash
+git worktree add .worktrees/<主题>-<YYYYMMDD> -b <分支名>   # 从当前 HEAD 切
+cd .worktrees/<主题>-<YYYYMMDD>
+```
+
+- 在**工作树里**改，不直接改主目录：主目录保持成可随时对照的干净基线。
+- **只改文档**（`doc/**`、`AGENTS.md`）**不进工作树**：文档没有“跑起来才验证”的部分，多一个工作树只多一次合并。
+- 开工第一步 `git status --short` **必须是空的**；有输出先问清是谁的改动，不要盖。
+- 收尾 `git status --short` **必须仍是空的**：不留调试产物、临时脚本与 `out/` 副本（`out/` 已 gitignore，但仍不要提交它的副本）。
+- 最后一条回复写清**工作树路径与分支名**；合并只在验收时发生（§9）。
+
+### 7.2 门禁只跑一次
+
+门禁耗时是真实成本，**重复跑同一道门禁不产生新证据**。五条，写死：
+
+1. **同一道门禁、同一套全量门禁，在一次核对里只跑一次。** 跑完就把命令、退出码、用例数与耗时贴出来，之后按这份输出判，不按记忆判。
+2. **开发方已经跑过并通过的，核对方与后续步骤一律不重跑**：只读它贴出的真实输出与日志。**合并到 main、收尾再确认、换目录**都不构成重跑理由——三者都不改变输入。
+3. **发现哪一条有问题，只单跑那一条**，并在跑之前**先说清**：跑哪条、达到什么条件就停（例：「跑到退出码 10 且 `verdicts.json` 里出现 `G6/HOST-MISMATCH` 就停」）。`node --test --experimental-strip-types tests/gates/<file>.test.ts`。
+4. **只有一种情况跑一次全量**：改动落在**被多套测试共用的生产模块**（`packages/engine/{schema,compiler,runtime,registry}`、`packages/sdk/api` 这类被两个以上套件 import 的模块），或改了 `package.json` 的 scripts 与依赖。跑完给**实测数字**（各套用例数、耗时），不给形容词。
+5. **重跑的唯一正当理由是“输入变了”**，而且要说出变了哪条输入（改了哪个文件、升了哪个版本、换了哪台机器）。
+
+### 7.3 失败优先于假绿
+
+- `needs-evidence` / `not-implemented` / `needs-threshold` 必须显式报出来，**不得当成 0、不得当成 pass**，也不得写成「大部分绿」「基本通过」——这三句在本文里等于没有结论。
+- 门禁没有「故障状态下必须失败」的夹具，就不算门禁（§7.4）。
+- 跳过要附代价说明：跳过哪一项、为什么跳、它本来能证明什么。
+- **测试全绿而现象仍在**：按用户的实际入口复现，查测试漏掉了什么，不许以“测试是绿的”结案。
+- 说「通过」必须给得出退出码与用例数；没有实测就写「未验证」，两者不许混。
+
+### 7.4 用例前缀与故障夹具
+
+**前缀决定它该红还是该绿**，不靠名字暗示意图。定义在 [glossary.md](doc/glossary.md) §7，写新用例先选前缀：
+
+| 前缀 | 这条用例必须是 | 前缀 | 这条用例必须是 |
+|---|---|---|---|
+| `UT-` | 单元测试通过 | `GN-` | 门禁必须产生**指定的非通过状态**（`not-implemented`/`needs-threshold`/`needs-evidence`/`warn`） |
+| `CT-` | 契约测试通过 | `E2E-` | 端到端通过（真 Chrome、真 HyperFrames 产物） |
+| `GT-` | 门禁**必须失败**（block） | `SIL-` | 静默失败被拦住 |
+| `GR-` | 门禁**必须通过** | `REG-` | 回归基线一致 |
+
+三条配套要求：
+
+1. **两侧夹具**：每道门在 `tests/fixtures/gates/<gateId>/` 下有 `must-fail/` 与 `must-pass/`；合法基线不通过的反向用例同样必须有，否则门禁会写成“什么都拦”。
+2. **否定式断言要有正向夹具**：断言「日志中不得出现 X」时，必须有一份夹具证明锁定版本仍会发出 X，否则上游换措辞后这道门静默变成空操作。
+3. **编号退役不复用**：G13、G16 是留的洞，G22、G24、G26 也留洞；用例编号同理，退役后不许把旧号发给新用例。
+
+文档里写的用例编号必须**查得到**，或登记进 `src/tooling/data/docs-case-gaps.json` 并写清理由（`npm run docs:cases` 判这一条，过期登记与孤儿登记都失败）。
+
+### 7.5 三类不许写的句子
+
+| 类型 | 长什么样 | 改法 |
+|---|---|---|
+| **把设计决定写成已验证** | 「已落地」「已通过」「已验证」，而后面既没有测试编号、也没有输出或证据位置 | 标〔设计决定〕，或补上证据编号／`文件#/指针`；给不出证据就只能写“设计意图” |
+| **把未验证项写成已达成** | 把“缺什么观测才叫验证过”的条目从未验证段落搬进正文，当成已完成的事实 | 留在拥有该能力的页的未验证段落（3D 与游戏在 [design-3d-and-game.md](doc/design-3d-and-game.md) §15），正文只留一句指向它 |
+| **换了指标的论证** | 用「代码行数下降」证明「填文档比画 canvas 容易」——行数变化与“哪种工作更容易”不是同一命题；同理，用“用例数变多”证明“质量变高” | 删掉。要论证“更容易”，只能给完成同一件事的实际步骤数、返工次数与失败率 |
+
+**这一章之外，还有一条同样硬**：文档同步矩阵的唯一正本在 §8，改契约字段、改门禁判据、改包、改原语集合、改组件数，都要按那张表同一次改完，不留“下次补”。
+
+## 8. 文档同步矩阵：改什么、连改哪几份
 
 同一次改动里完成，不留“下次补”。**判断“该写进哪份”的方法**在 [doc-system.md](doc/doc-system.md) §4。
 
@@ -178,22 +241,24 @@ npm run ci:full        # 等价 CI 全量：按序跑上面六步，失败即停
 |---|---|
 | 契约字段 | schema 源码、`contracts/*.json` 与迁移、[development.md](doc/development.md) §2 的字段表；`npm run spec:sync` 双向比对，缺一侧就失败 |
 | 门禁判据 | [gates.md](doc/gates.md) §4 总表、§5 的卡片与 §2 的“输入”行（`#### G<id>` 与输入行的形状被 `tests/unit/gates/inputs.test.ts` 解析）；两侧夹具 |
-| 组件数或计数口径 | [design-3d-and-game.md](doc/design-3d-and-game.md) §9.1 的实测值（唯一给数的地方）与 [requirements.md](doc/requirements.md) §8 的对外口径，并重生成 `index.json` |
+| 组件数或计数口径（含原语符号数） | [design-3d-and-game.md](doc/design-3d-and-game.md) §9.1 的实测值（**唯一给数的地方**）与 [requirements.md](doc/requirements.md) §8 的对外口径，并 `npm run registry:index` 重生成索引。其它任何页只写“怎么算、去哪看”，**不写数字** |
 | 原语集合 | `builtin.ts`、[design-3d-and-game.md](doc/design-3d-and-game.md) §8.7 的原语表与其验收标准段 |
 | 目录或包 | [code-map.md](doc/code-map.md) 的包表；`docs:check` 守包清单与磁盘双向一致 |
 | 实现偏离规格且不能当场统一 | [development.md](doc/development.md) §5.2 的差异登记，四列都要写：文档怎么说 / 代码怎么做 / 为什么按代码 / 证据位置。**不要悄悄改文档，也不要悄悄改代码** |
 | 一条结论被实测推翻（变“未验证”） | 写进拥有那项能力页的未验证段落（3D 与游戏在 [design-3d-and-game.md](doc/design-3d-and-game.md) §15），不要留在正文里当已验证 |
 | 新增“明确不做” | [non-goals.md](doc/non-goals.md)：必须写出“在哪被强制”，写不出来就不是承诺 |
-| 新增、改名或删除文档 | 放 `doc/`，改本文 §1 与 §2，跑 `npm run docs:check` |
+| 新增、改名或删除文档 | 放 `doc/`，改本文 §1 与 §2、[doc-system.md](doc/doc-system.md) §2 与 §3.2，跑 `npm run docs:check` |
+| 某项选型、依赖或某段“已落地 / 未实测”的状态变化 | [tech-stack.md](doc/tech-stack.md) 对应小节 + 拥有那项能力的页（3D 与游戏在 [design-3d-and-game.md](doc/design-3d-and-game.md) §15 的未验证段落）。状态与证据编号一起改，只改一边就是下一条“设计决定写成已验证” |
+| 新增、作废或取代一份过程稿 | [analysis-index.md](doc/analysis-index.md) 的状态栏（索引进 `docs:check` 覆盖，但「状态是否为真」仍归评审） |
 | **阶段状态变化** | **不改仓库文档**：状态归事项目录。只有能力的验收标准变了才改仓库，形式是把它落成测试编号写进拥有那项能力的页 |
 
 ## 9. 提交与分支
 
-- **分支**：在独立工作树（`.worktrees/` 下）或功能分支上改，**不直接改 main**；合并只在验收时发生。
+- **分支**：按 §7.1 在 `.worktrees/` 下的独立工作树或功能分支上改，**不直接改 main**；合并只在验收时发生。工作树的建法、开工与收尾的判据都在 §7.1，本节不重述。
 - **一次改动一个主题**：提交信息写清改了哪条判据、哪个契约或哪个计数口径。跨主题的改动拆成多次提交。
 - **不 push、不建 PR、不打标签**：仓库没有远端，开发阶段不发布。真正发布时才打标签，且标签不参与任何判据（[non-goals.md](doc/non-goals.md)）。
 - **提交前只跑受影响的那一段**（§3 的表格），全量证据用 `npm run ci:full` 一次。
-- **工作树收尾要干净**：`git status --short` 应无输出；不要留调试产物、临时脚本与 `out/` 下的东西（`out/` 已 gitignore，但仍不要提交它的副本）。
+- **收尾判据**：`git status --short` 无输出，判法同 §7.1（那里是唯一登记处）。
 
 ## 10. 决策边界：什么必须问用户、什么自己定
 

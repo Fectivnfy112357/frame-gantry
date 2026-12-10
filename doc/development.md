@@ -28,12 +28,13 @@
 
 | 项 | 约定 |
 |---|---|
-| 门禁数 | **29 道**：G1–G12、G14、G15、G17–G31。G13 并入 G11c、G16 并入 G4，**编号保留不复用**；目录见 [gates](gates.md) |
+| 门禁数 | **编号 29 个 / 在役 26 道**：编号 G1–G12、G14、G15、G17–G31；G13 并入 G11c、G16 并入 G4，G22/G24/G26 已退役，**编号一律保留不复用**；目录见 [gates](gates.md) |
 | 子判据 | G3 分 a（静态）/b（渲染中越权读）；G6 分 a–f；G11 分 a（静态）/b（探针）/c（构造期）。子判据共享 gateId，用 ruleId 区分 |
 | 阶段 | S0–S10 与 [architecture](architecture.md) §4.1 一致；本文不新增阶段 |
 | 门禁执行段 | `A` 静态 / `B` 构造期 / `C` 探针 / `M` 渲染中 / `P` 渲染后 / `PUB` 发布（[architecture](architecture.md) §6.2 的六段） |
 | 失败语义 | F1 fail-closed / F2 fail-soft / F3 refuse / F4 warn（[architecture](architecture.md) §4.2），本文不新增语义 |
 | 可信等级 | B 落盘可重算 / S 自报须配 B 类复核 / X 外部工具产物 / D 声明基线（[architecture](architecture.md) §3.3） |
+| 章节编号 | 本文的章节号是**引用接口**：`§5.2` 被二十多处（含代码注释与测试）按号引用，所以**不重排、不复用**。编号从 3 直接跳到 5——中间那一格在本文件的全部历史版本里都没有内容，它不是被删掉的计划段，也**不补一个空节**去填号（空节读起来像已经覆盖，实际什么都没说）。同类留洞：编号 13 与 16 在门禁编号里也不复用 |
 | 用例编号 | `UT-` 单元、`CT-` 契约、`GT-` 门禁必失败（block）、`GR-` 门禁必通过、`GN-` 门禁必须产生**指定的非 pass 状态**（`not-implemented`/`needs-threshold`/`needs-evidence`/`warn`，形如 `GN-G20-02 needs-threshold`）、`E2E-` 端到端、`SIL-` 静默失败、`REG-` 回归基线 |
 | Phase | Phase 0 与 Phase A–D 的命名沿用早期可行性方案（A 最小闭环 / B 音频与校验 / C 组件库与主题 / D 3D 与游戏），另加 Phase E（交付与发布门禁收口）。**不重命名既有 Phase** |
 
@@ -198,7 +199,7 @@ framegantry/
 | `src/adapters/dom.ts` | DOM/CSS/SVG 通道 | `domAdapter`、`ctxStyle`、`ctxFillDom` | `schema` | 不自动播放 CSS 动画 |
 | `src/adapters/pixi.ts` | **P4 已落地**（§5.2 E28）：主题 → 实例配置 `pixiConfigFor`，以及三段 vendor 的文件名常量；页面运行时是同目录 `pixi-page.ts` 的 `installPixiRuntime(win)` | `pixiConfigFor`、`PixiInstanceConfig`、`PIXI_CORE_VENDOR_FILE`／`PIXI_FILTERS_VENDOR_FILE`／`PIXI_ADAPTER_FILE`；`installPixiRuntime`（`pixi-page.ts`） | `schema`、`pixi.js`／`pixi-filters`（只在 vendor 层） | 不启动 ticker（关自动推进、每帧手动渲染，见 design-3d-and-game.md 的「确定性」一节） |
 | `src/adapters/three.ts` | three 通道 | `threeAdapter`、`ctxMaterial`、`ctxLight`、`ctxPost` | `schema` | 不做每帧 rAF 自走 |
-| `src/primitives/` | **已落地**（§5.2 E29，取代 E24 里这一条）：目录含 `registry.ts`（`PrimitiveRegistry`、命名空间摊平）、`draw.ts`／`composite.ts`／`audio.ts`／`ease.ts`／`rng.ts`（四域原语）、`builtin.ts`（21 个内置符号的唯一清单）、`custom.ts`（项目级原语模块的解析与校验）、`index.ts`（`createPagePrimitives`） | `PrimitiveRegistry`、`createBuiltinRegistry`、`createPagePrimitives`、`resolvePrimitiveModules`、`BUILTIN_PRIMITIVES`、四域函数与各自的 `*Error` | `schema`（只用类型） | 不产生可编排实例（§3.5 分工表）；不 import `node:` 与浏览器全局（同一份代码既进页面 vendor 又被 Node 侧调用） |
+| `src/primitives/` | **已落地**（§5.2 E29，取代 E24 里这一条）：目录含 `registry.ts`（`PrimitiveRegistry`、命名空间摊平）、`draw.ts`／`composite.ts`／`audio.ts`／`ease.ts`／`rng.ts`（四域原语）、`builtin.ts`（内置符号的唯一清单，符号数只在 [design-3d-and-game](design-3d-and-game.md) §9.1 给）、`custom.ts`（项目级原语模块的解析与校验）、`index.ts`（`createPagePrimitives`） | `PrimitiveRegistry`、`createBuiltinRegistry`、`createPagePrimitives`、`resolvePrimitiveModules`、`BUILTIN_PRIMITIVES`、四域函数与各自的 `*Error` | `schema`（只用类型） | 不产生可编排实例（§3.5 分工表）；不 import `node:` 与浏览器全局（同一份代码既进页面 vendor 又被 Node 侧调用） |
 
 ### 1.7 `packages/engine/runtime`（L5）
 
@@ -234,7 +235,7 @@ framegantry/
 | `validator/src/thresholds.ts` | 生效阈值解析 | `resolveThresholds(plan, manifests): EffectiveThresholds`、`ThresholdSource` | `schema` | 不设默认值（默认在 gates/thresholds-policy） |
 | `validator/src/selfcheck.ts` | `VAL-SELF-001` | `selfError(e): RuleResult` | `schema` | 不把工具异常报成内容不合格 |
 | `gates/src/index.ts` | 门禁门面 | `runGates(stage, ctx): Promise<GateVerdict[]>` | 下列 | 不修改任何产物 |
-| `gates/src/registry.ts` | 29 道门的清单与执行顺序 | `GATE_IDS`、`gatesForStage(stage)` | `schema` | 不与 `RenderPlan.gates` 脱钩（G31 校验） |
+| `gates/src/registry.ts` | 门禁编号清单（29 个编号、在役 26 道）与执行顺序 | `GATE_IDS`、`gatesForStage(stage)` | `schema` | 不与 `RenderPlan.gates` 脱钩（G31 校验） |
 | `gates/src/messages.ts` | 7.3 模板与 ruleId 枚举 | `formatGateError(v): string`、`RULE_CATEGORIES`、`ruleId` | `schema` | 不做裁决 |
 | `gates/src/waivers.ts` | 三要素 waiver | `checkWaiver(w): WaiverCheck` | `schema` | 不自动延期 |
 | `gates/src/thresholds-policy.ts` | `needs-threshold` 产生的唯一处 | `effectiveOrDefault(name, ctx): ThresholdDecision` | `schema` | 不静默用 0 |
@@ -1211,7 +1212,7 @@ node_modules/.bin/hyperframes render --format=png-sequence --fps=24 --workers=1 
 | E26 | 设计 §5「场景」给的是能力与边界，未定实体来源的收窄、雾的承载、物理引擎与可选档的实现期次 | 实现：实体只接**模型描述名**（模型 JSON 由组件以字面量路径取）；雾颜色取 token、距离/密度取文档参数；只做渐变天空与单趟风格化水面（水面法线取波形的解析导数，不用随机噪声采样）；**不引入物理引擎**，碰撞体在文档声明并按模型包围盒校验（容差 35%），动态件规模预算随物理引擎一起留到 P6；天空球半径固定 55 且**跟随相机** | 前四条是把可选/后续项显式降级并写清缺哪块（物理引擎是 P6 前置；雾 token 与物理天空/反射档属契约或成本议题），判据未放宽。天空球一条是渲染事实：`camera.far` 由主题 token 给定（120），几何半径一旦超过「相机到 far 的距离」就会被裁掉，露出的 clearColor 看起来像「远处有一团黑山」——实测踩过，跟随相机是最小代价的正确做法 | `packages/engine/scene3d/src/scene-doc.ts`（`validateSceneDoc`/`build`/`buildSky`）；`components/shots/scene-gorge`、`components/shots/scene-dunes`；`tests/unit/scene3d/scene-doc.test.ts`（`UT-SCENE-01..09`）；`tests/gates/phaseP3-contract.test.ts`；216 帧 ×2 实跑 + 单帧 seek 与顺序帧逐位一致 |
 | E27 | [design-3d-and-game](design-3d-and-game.md) §6.3 把物理写成 Rapier（WASM、版本锁定、单线程、固定步长），并把它列为 P6 的前置 | 实现用仓库内的固定步长求解器（`packages/engine/scene3d/src/game-doc.ts` 的 `bakeGame`）：dt = 1/fps、单线程、实体按 id 排序后构造、不读墙钟；形状是位置/朝向刚体 + 四角高度采样（与渲染共用同一份 `heights`）+ 车身弹簧阻尼 + 声明式碰撞体（box/sphere/capsule）的水平分离；对外只有烘焙表（`poseAt` / `cameraAt` / `hudAt` / `digest`） | 三条都可复核：① G27 只要 lockfile 变更就要求附 240 帧回归报告，而仓库仍没有产出该报告的脚本（[design-3d-and-game](design-3d-and-game.md) 的落地顺序里「加依赖会改锁文件」那一条），此时加依赖会被自己的门禁拦住；② Rapier 要进 vendor 单包（约 1–2 MB WASM）并锁定版本，而「单包 + 别名到全局 three」的注入链只对 JS 模块验证过；③ 求解器只出现在一个函数里，换 Rapier 不动调用方，也不动任何判据（烘焙摘要、乱序抽样、地形同源三条都由烘焙表表达）。**这是显式降级，不是「判据放宽」** | `packages/engine/scene3d/src/game-doc.ts`（`bakeGame` / `estimateTable`）；`packages/engine/scene3d/src/vendor-entry.ts`（`buildScene` 在拿到 `ctx.fps` 后烘焙）；`tests/unit/scene3d/game-doc.test.ts`（`UT-SCENE-10..23`）；`tests/gates/phaseP6-contract.test.ts`（`CT-MANIFEST-08/09/10`）；240 帧 ×2 实跑逐帧 sha256 全等 |
 | E28 | [design-3d-and-game](design-3d-and-game.md) §8.1 把 pixi 通道写成「依赖、适配器、注入、原子、令牌一起进来」，并把选 7 而非 8 的理由指向本节 E28；本文件 §1.6 在 P4 之前一直把 `src/adapters/pixi.ts` 登记为「未落地」（E24） | P4 后两边都已自洽：`packages/engine/compiler/src/adapters/pixi.ts`（`pixiConfigFor` + 三段 vendor 文件名常量）与 `pixi-page.ts`（`installPixiRuntime`）在盘上；`vendor/pixi.min.js`、`vendor/pixi-filters.min.js`（只打 4 个选中滤镜）、`vendor/pixi-adapter.min.js` 由编译器注入；5 个原子与 `raster.*` 令牌见 `components/atoms/`。选 7 而不是 8 是实现事实：7.x 的滤镜类能通过 `pixi-core-shim.ts` 别名到全局 `PIXI`，8.x 把 `Application` 初始化改成异步 `init()`，与宿主「同步建画布 + 每帧手动渲染」的契约不合，且 `pixi-filters` 要跟着升主版本 | 这一条不放松任何判据，只登记「文档曾说的未落地」与「现在盘上有什么」；原先「零消费」的缺口（本文件 §5.2 未验证项④）随 P4 关闭。同批修掉一处语义缺陷：`ctx.fill` 原本写实例自己的整帧 div（`inset:0`、z-index 3），DOM 组件一 fill 就把 three／pixi 层整层遮住（`CT-RASTER-03` 的 `both.png` 与 `dom.png` 同哈希 `830682f6…`）；现改为写 z-index 0 的铺底容器，层序 1/2/3 与全部阈值未动，见 design-3d-and-game.md 的「与 three 画布的叠放」一节 | `tests/unit/compiler/pixi-adapter.test.ts`（UT-PIXI-01..06）；`tests/unit/compiler/pixi-wiring.test.ts`（UT-PIXI-07..09）；`tests/gates/phaseP4-contract.test.ts`（CT-RASTER-01..04）；`packages/engine/compiler/src/host-template.ts`（`#__backdrop` 与 `ctx.fill`） |
-| E29 | 设计文档把原子落点写成「栅格原子 6 枚」，2D 图形与文字、相机与合成、音频、确定性基础四域没有对应项；[architecture](architecture.md) §2.6.4 把「项目级组件目录」写成**未通**、把「自定义原子/效果/渲染方式」写成**基本未通**；本文件 §1.6 的 `src/primitives.ts` 一直登记为**未落地**（E24） | 四域按 §3.5 落地为**原语**而非组件：`packages/engine/compiler/src/primitives/`（`draw.*`／`composite.*`／`audio.*`／`det.*` 共 21 个内置符号；`PrimitiveRegistry` 校验名字、命名空间、kind 与重名），页面经 `vendor/primitives.min.js` + `ctx.prim`（mount 期为 `opts.prim`）暴露，Node 侧同源导出。项目级接入改成显式输入：`--components-dir`（`resolveComponentRoots`：5 个 `E_COMPONENT_ROOT_*` 与 `E_COMPONENT_ID_CONFLICT`）与 `--primitive`（`resolvePrimitiveModules`：4 个 `E_PRIM_MODULE_*`），自定义原语注册失败汇入 `__ready`。音频的 ffmpeg 落值在 `postprocess/src/mix.ts`，只在 `audio.length > 1` 时启用 | 三条都按既有裁决执行，不是新口径：[glossary](glossary.md) 的「原子」已写明「纯函数型的绘制原语不是树节点」，§3.5 已把四域判给原语、把音频判成「不做组件」。给原语发 manifest 会造出「能登记、不能编排」的第四种登记物，并与 G4 的可解析集合直接冲突。索引与计数因此不变：`components/registry/index.json` 仍 52 条 = dom 32 + three 14 + pixi 6（成品 37、栅格原子组件 6、样片与夹具 9），设计文档里两处组件计数段落不需要改 | `packages/engine/compiler/src/primitives/`（含 `custom.ts`）、`packages/engine/registry/src/loader.ts`、`packages/engine/postprocess/src/mix.ts`、`packages/sdk/{api,cli}/src`；`tests/unit/compiler/primitives.test.ts`（UT-PRIM-01..07）、`tests/unit/compiler/primitives-wiring.test.ts`（UT-PRIM-WIRING-01..04）、`tests/unit/registry/component-roots.test.ts`（UT-REG-ROOT-01..05）、`tests/unit/postprocess/mix.test.ts`（UT-MIX-01..03）、`tests/gates/phaseP7-contract.test.ts`（CT-PRIM-01..03） |
+| E29 | 设计文档把原子落点写成「栅格原子 6 枚」，2D 图形与文字、相机与合成、音频、确定性基础四域没有对应项；[architecture](architecture.md) §2.6.4 把「项目级组件目录」写成**未通**、把「自定义原子/效果/渲染方式」写成**基本未通**；本文件 §1.6 的 `src/primitives.ts` 一直登记为**未落地**（E24） | 四域按 §3.5 落地为**原语**而非组件：`packages/engine/compiler/src/primitives/`（`draw.*`／`composite.*`／`audio.*`／`det.*` 四域内置符号；`PrimitiveRegistry` 校验名字、命名空间、kind 与重名；符号数只在 [design-3d-and-game](design-3d-and-game.md) §9.1 给），页面经 `vendor/primitives.min.js` + `ctx.prim`（mount 期为 `opts.prim`）暴露，Node 侧同源导出。项目级接入改成显式输入：`--components-dir`（`resolveComponentRoots`：5 个 `E_COMPONENT_ROOT_*` 与 `E_COMPONENT_ID_CONFLICT`）与 `--primitive`（`resolvePrimitiveModules`：4 个 `E_PRIM_MODULE_*`），自定义原语注册失败汇入 `__ready`。音频的 ffmpeg 落值在 `postprocess/src/mix.ts`，只在 `audio.length > 1` 时启用 | 三条都按既有裁决执行，不是新口径：[glossary](glossary.md) 的「原子」已写明「纯函数型的绘制原语不是树节点」，§3.5 已把四域判给原语、把音频判成「不做组件」。给原语发 manifest 会造出「能登记、不能编排」的第四种登记物，并与 G4 的可解析集合直接冲突。索引与计数因此不变：原语不进索引，索引条目与各口径构成只在 [design-3d-and-game](design-3d-and-game.md) §9.1 给，本轮不动那两个计数段落 | `packages/engine/compiler/src/primitives/`（含 `custom.ts`）、`packages/engine/registry/src/loader.ts`、`packages/engine/postprocess/src/mix.ts`、`packages/sdk/{api,cli}/src`；`tests/unit/compiler/primitives.test.ts`（UT-PRIM-01..07）、`tests/unit/compiler/primitives-wiring.test.ts`（UT-PRIM-WIRING-01..04）、`tests/unit/registry/component-roots.test.ts`（UT-REG-ROOT-01..05）、`tests/unit/postprocess/mix.test.ts`（UT-MIX-01..03）、`tests/gates/phaseP7-contract.test.ts`（CT-PRIM-01..03） |
 **未验证项（是缺口，不是差异）**：Phase D 留下的三条缺口都不在 Phase E 的交付物清单里（原 Phase E 的七项交付物里没有 GPU 成本、C3 对照报告、贴图/骨骼/KTX2/Draco），因此维持 §5.1 末段的登记，不在本阶段顺手扩范围：① GPU 路径的 3D 成本未测（CLI 仍拒绝 `--backend chrome-gpu`，本机无独显）；② `--workers 4` + `--allow-env-drift`的C3 对照报告未产出（G22 退役后链路里没有对应脚本）；③ 贴图／骨骼／动画／KTX2／Draco 未验证（3D 组件用程序化几何、无资产）；④ pixi 通道**已接通，不再是零消费**（P4，§5.2 E28）：适配器 `packages/engine/compiler/src/adapters/pixi.ts`（`pixiConfigFor`）与 `pixi-page.ts`（`installPixiRuntime`）、三段 vendor 注入（`pixi.min.js`／`pixi-filters.min.js`／`pixi-adapter.min.js`）、P4 的 5 个栅格原子（`components/atoms/{halftone,pixelate,dither,rgbSplit,crt}`）与 P5 批次三补的 `atom.grain-scan` 与 `raster.*` 令牌都在盘上，`pixi.js@7.4.3` + `pixi-filters@5.3.0` 已精确锁进 lockfile；仓库 52 个组件里 6 个 `modality=pixi`（32 dom + 14 three + 6 pixi），`G27④` 的 `requiresPixi` 分支因此有真实用例（`tests/gates/phaseP4-contract.test.ts` 的 CT-RASTER-01..04）。仍未验证的是**第二个 WebGL 上下文成本**（栅格层与三维层同页的单帧耗时，见 design-3d-and-game.md 的「未验证项」一节），不是通道本身。
 
 **复跑命令（Phase E 证据）**：
@@ -1236,7 +1237,7 @@ npm run ci:full
 |---|---|---|---|---|
 | L1 单元 | 纯函数正确性（schema、消息格式、种子派生、帧差、主题求值、指纹比较） | 否 | 否 | `< 5s` |
 | L2 契约 | 组件 manifest 契约、跨主题/跨题材、API 形状（brand、五动词） | 否（`declareOnly`） | 否 | `< 15s` |
-| L3 门禁 | 29 道门的必失败/必通过两侧 + 六类静默失败矩阵 | **是** | 部分（G17/G21） | `3–12 min`（无 3D，3 shard，见 §6.7） |
+| L3 门禁 | 在役 26 道门的必失败/必通过两侧 + 六类静默失败矩阵 | **是** | 部分（G17/G21） | `3–12 min`（无 3D，3 shard，见 §6.7） |
 | L4 端到端 | 声明式 project → 编译 → 渲染 → 后处理 → 校验 → 交付 | **是** | **是** | `1–3 min`（2D）、`5–10 min`（3D） |
 | L5 回归基线 | C1 逐位复渲、C3 对照报告、fingerprint 稳定 | **否（G22 已退役）** | 否 | 不再有 2× 成本 |
 
@@ -1387,7 +1388,7 @@ tests/
 
 | 要求 | 判据 | 检查方式 |
 |---|---|---|
-| 29 道门都有两侧 fixture | `tests/fixtures/gates/*/must-fail` 与 `must-pass` 非空 | `UT-FIX-02` |
+| 每一道在役门禁都有两侧 fixture | `tests/fixtures/gates/*/must-fail` 与 `must-pass` 非空 | `UT-FIX-02` |
 | 每道门有测试编号 | 本文件 [gates](gates.md) §5 每卡都有 `GT-`/`GR-` | **`src/tooling/scripts/doc-coverage.mjs` 不存在**（计划中未实现）；当前靠 `tests/gates/two-sided.test.ts`的`UT-FIX-06` 机械核对「已实现门必须有两侧夹具」 |
 | 六类静默失败有期望矩阵 | `expectations.json` 含 pass 格 | `UT-FIX-03` |
 | 契约字段有消费方 | §2.4.1 字段表与 §2.4.2 消费方表都与实现一致 | `UT-SCHEMA-10` |

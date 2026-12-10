@@ -2,7 +2,7 @@
 
 本文件拥有**每道门的可执行判据**：它读什么输入（含可信等级）、在哪个段执行、什么状态下阻断、失败说什么话、以及用哪条用例证明它真的会拦。分层原则、裁决哲学与「什么算重复门禁」在 [architecture](architecture.md) §6，本文不重复。
 
-门禁总数为 **29 道**：编号在 G1–G31 之间，G13 与 G16 并入其它门后编号保留、不复用。段与编号的唯一来源是 `packages/engine/gates/src/registry.ts`。
+门禁**编号 29 个、在役 26 道**：编号在 G1–G31 之间；G13 与 G16 并入其它门、G22/G24/G26 已退役，编号一律保留、不复用。段与编号的唯一来源是 `packages/engine/gates/src/registry.ts`。
 
 ## 1. 裁决模型与消息格式
 
@@ -72,7 +72,7 @@ export interface GateError extends GateVerdict { status: 'block' | 'needs-thresh
 | `<file>` | 整份日志/报告 | 日志类 | `out/hyperframes.log` |
 | `<file>#L<offset>` | 日志偏移 | X 类 | `out/hyperframes.log#L1832` |
 
-`current` 超 64 字符截断为 `"<前 61 字符>…"` 并追加 `(len=N)`；对象型值必须 `stableStringify` 后再截断，禁止 `[object Object]`（架构 §4.3 反例）。**格式化是纯函数**，实现位置 `gates/src/messages.ts`，测试 `UT-GATE-01/02`（含 29 个真实样例的快照）。
+`current` 超 64 字符截断为 `"<前 61 字符>…"` 并追加 `(len=N)`；对象型值必须 `stableStringify` 后再截断，禁止 `[object Object]`（架构 §4.3 反例）。**格式化是纯函数**，实现位置 `gates/src/messages.ts`，测试 `UT-GATE-01/02`（含真实样例的快照）。
 
 
 ---
@@ -177,11 +177,11 @@ export async function runGates(stage: GateStage, ctx: GateContext): Promise<Gate
 | 情形 | 行为 |
 |---|---|
 | `plan.gates` 缺某道门 | 该门不跑；G31(1) 断言 `gatesExecuted ⊇ plan.gates` 仍成立（因为 plan 自己没声明）——**这正是跳过门禁的攻击面**，所以 `plan.gates` 由 `sdk/compile` 从 `entry` 推导，调用者不能直接写 |
-| `entry==='full'` | `plan.gates` = 全部 29 道（含 PUB 段） |
+| `entry==='full'` | `plan.gates` = 全部**在役 26 道**（含 PUB 段；G22/G24/G26 已退役，不在 `ALL_GATES` 里） |
 | `entry==='render'` | `plan.gates` = A/B/C/M 段（不含 P/PUB），fingerprint `status:'unverified'` |
 | 调用者声明「严格隔离」 | `plan.gates` 追加 G24，且 G24 从 warn 升为 block（按需加载层三的承诺切换，见 development §3.3） |
 
-## 4. 29 道门总表（实现位置 / 段 / 输入等级 / 裁决 / 用例前缀）
+## 4. 门禁总表：编号 29 个、在役 26 道（实现位置 / 段 / 输入等级 / 裁决 / 用例前缀）
 
 | 门禁 | 实现文件 | 段 | 输入（等级） | 默认裁决 | 用例 |
 |---|---|---|---|---|---|
@@ -274,7 +274,7 @@ export async function runGates(stage: GateStage, ctx: GateContext): Promise<Gate
 |---|---|
 | 实现位置 | `gates/src/pre/g05-asset.ts` |
 | 输入 | `artifact.assetFiles[]`（**S**）、落盘字节（**B**，重算 sha256/bytes）、`manifest.assets[]` + `manifest.license`（**B**） |
-| 判据 | ① 每个被引用资产文件存在；② 重算 sha256 == 声明；③ 重算 bytes == 声明；④ `required:true` 的资产全在；⑤ **资产类型与扩展名自洽**（`kind` 决定加载器：`model`→`.glb/.gltf`、`environment`→`.hdr/.exr`、`texture`→位图、`font`→字体、`audio`→音频；`other` 不限）；⑥ **不得就地改写声明**——不符时磁盘保持原样（用 `mtime` 与 `digest` 双证）。**许可要求已在 2026-12-08 退役**：`G5/ASSET-LICENSE` 整条删除，`license` 可选、只作来源溯源，缺它不阻断 |
+| 判据 | ① 每个被引用资产文件存在；② 重算 sha256 == 声明；③ 重算 bytes == 声明；④ `required:true` 的资产全在；⑤ **资产类型与扩展名自洽**（`kind` 决定加载器，九种取值都要能裁决：`model`→`.glb/.gltf`；`scene`、`model-doc`、`animation` 三者都是 `.json`（`animation` 只认 `.json`，命名约定是 `*.anim.json` / `*.clip.json`）；`environment`→`.hdr/.exr`；`texture`→位图（`.png/.jpg/.webp/.avif/.ktx2/.basis/.bmp/.tga`）；`font`→`.woff/.woff2/.ttf/.otf`；`audio`→`.mp3/.wav/.ogg/.m4a/.aac/.flac`；`other` 不限。**这条门禁只判扩展名，不读内容**：`scene` 与 `model-doc` 的区分靠清单里声明的 `kind`，靠内容嗅探区分只发生在迁移（`schema/src/manifest.ts` 的 `inferAssetKind`），不是判据）；⑥ **不得就地改写声明**——不符时磁盘保持原样（用 `mtime` 与 `digest` 双证）。**许可要求已在 2026-12-08 退役**：`G5/ASSET-LICENSE` 整条删除，`license` 可选、只作来源溯源，缺它不阻断 |
 | 裁决 | block（F1） |
 | 消息样例 | `[G5/ASSET-HASH] object=asset:assets/modelA.gltf field=manifest.assets[0].sha256 current=9f2c…a41b limit=8c10…77de remediation=restore the original asset or bump the component version with the new sha256 evidence=components/shots/asset3d/manifest.json#/assets/0 measuredBy=internal@0.1.0` |
 | 用例 | `GT-G05-02` sha 不符（`tests/gates/two-sided.test.ts`）/ `GT-G05-05` `kind` 与扩展名不符（`tests/unit/gates/g05-license.test.ts`，夹具 `tests/fixtures/gates/g05/must-fail/kind-mismatch.json`）/ `GR-G05-01` sha 与 bytes 一致 → pass / `GT-G5-LICENSE-03` bytes 不符 / `GT-G5-LICENSE-05` 资产不在盘上 / `GR/GT-G05-FIXTURES` 两侧夹具（含**没有 license 字段**的去许可回归） |

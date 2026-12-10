@@ -3,7 +3,7 @@
 本文回答两件事：**每个目录负责什么**、**我要改一件事该先动哪个文件**。
 它不回答「为什么这样切」（那是 [architecture](architecture.md) §2 的事），也不写文件级规格（导出符号、允许依赖、不做什么在 [development](development.md) §1.3–§1.8）。
 
-**层次一列的口径**在 [architecture](architecture.md) §2.6：画面能力层（画什么）、渲染内核层（怎么画）、出片系统层（怎么变成一条片）。本文只给目录落点，不重复层的定义；`packages/engine/` 是一个包根，**不是「引擎层」**。
+**「层次」一列的口径**在 [architecture](architecture.md) §2.6，本文不重述三层各装什么；`packages/engine/` 是一个包根，**不是「引擎层」**。
 
 **它会过期**：目录增删要同一次改动里改本文。`npm run docs:check` 守一件事——本文列出的 `packages/engine/<name>`、`packages/sdk/<name>` 与磁盘上的包目录双向一致；其余行（落点、职责）归评审。包数以磁盘为准，本文不另记一个「共几个」的数字。
 
@@ -34,7 +34,7 @@
 | `packages/engine/runtime/` | 渲染执行：argv 唯一构造点、起宿主进程、帧捕获、watchdog、探针、请求日志解析 | `src/index.ts` | 出片系统层（`src/{argv,backends,chrome-lock,probe}.ts` 属渲染内核层） |
 | `packages/engine/postprocess/` | 音频两遍响度处理、封装、ffprobe 探针、解码复测；唯一执行外部工具的地方 | `src/index.ts` | 出片系统层（`src/{ffmpeg,mux}.ts` 属渲染内核层） |
 | `packages/engine/validator/` | 单遍帧扫描、规则引擎、归因到最内层对象 | `src/index.ts` | 出片系统层 |
-| `packages/engine/gates/` | 29 道门禁、消息模板、段与退役注册表、文档↔schema 比对、阈值策略 | `src/all.ts`（全门集合）、`src/registry.ts`（段与退役） | 出片系统层 |
+| `packages/engine/gates/` | 门禁（编号 29 个、在役 26 道）、消息模板、段与退役注册表、文档↔schema 比对、阈值策略 | `src/all.ts`（全门集合）、`src/registry.ts`（段与退役） | 出片系统层 |
 | `packages/engine/scene3d/` | 引擎原生建模与场景：模型描述（ModelDoc）的校验与参数化几何构造、布尔运算与降级、几何摘要；场景描述（SceneDoc）的地形/水面/天空/灯光/实体/相机校验与构造；三维游戏层（GameDoc）的车辆/输入时间线/AI/相机轨/HUD 校验与**确定性烘焙**（固定步长物理、查表、烘焙摘要）；**不 import three**（运行时从 vendor 单包的全局 `THREE` 取），由宿主以 `ctx.scene3d` 注入（每实例绑定到该实例的 token guard） | `src/index.ts`（vendor 入口 `src/vendor-entry.ts`） | 渲染内核层 |
 | `packages/engine/game/` | 游戏原语：精灵表、瓦片、粒子、确定性模拟、碰撞、输入重放 | `src/index.ts` | 渲染内核层 |
 | `packages/sdk/cli/` | 命令行解析、命令分发、退出码、拒绝项（F3） | `src/index.ts` | 出片系统层 |

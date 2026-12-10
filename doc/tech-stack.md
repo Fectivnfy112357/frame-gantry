@@ -242,9 +242,16 @@ app.render();               // 每帧手动渲染
 | rgb-split | 27,680 |
 | crt | 16,112 |
 
-### 5.5 未测
+### 5.5 落地状态（原「未测」，2026-12-10 按代码与测试刷新）
 
-游戏类原子（精灵与精灵表、瓦片地图、粒子、确定性模拟与输入重放、碰撞简版）；半调、抖动、色板映射、色阶与阈值。
+**栅格原子已成组件**：半调 `halftone`、抖动 `dither`、像素化 `pixelate`、通道错位 `rgbSplit`、CRT `crt`、颗粒与扫描 `grain-scan` 六枚落在 `components/atoms/`，外观参数一律来自 `raster.*` 主题令牌。证据：`tests/gates/phaseP4-contract.test.ts` 的 `CT-RASTER-01..04`（2 主题 × 2 题材真渲染不阻断、两次渲染逐帧 sha256 全等、DOM 文字不被 pixi 覆盖、入库报告）与 `tests/unit/compiler/pixi-adapter.test.ts`、`pixi-wiring.test.ts` 的 `UT-PIXI-01..09`。
+
+**色板映射与色阶阈值不是独立原子**：它们在同一批原子上作参数存在（`raster.palette.ink`、`raster.palette.paper`、`raster.threshold`，六枚原子都在读），因此既没有独立符号，也不单独计入组件数——不是「没测」，是「不作为独立能力」。
+
+
+**游戏类已成原语**：`packages/engine/game/src/{sprite,tilemap,particles,sim,collide,input}.ts` 给出精灵帧、瓦片取值、粒子、确定性逐步推进、AABB/扫掠、输入重放六个纯函数，证据 `tests/unit/game/primitives.test.ts` 的 `UT-GAME-01..06`（同帧号同输出、乱序重放一致、不携带跨调用状态）。3D 侧的运动学在挂载期一次烘焙（`packages/engine/scene3d/src/game-doc.ts` 的 `bakeGame`），**没有引入物理引擎**，这是显式降级而非判据放宽，理由见 [development](development.md) §5.2 的 E27。
+
+仍然成立的那条限制：pixi 滤镜不作用于 DOM 文本，文字必须由 DOM 画（[design-3d-and-game](design-3d-and-game.md) §8.4）。
 
 ---
 
@@ -299,9 +306,11 @@ ffmpeg -i normalized.m4a -af loudnorm=I=-16:TP=-1.5:LRA=11:print_format=json -f 
 - 静音素材不能作为「控制有效」的证据。
 - 响度目标与峰值上限是两个独立约束。
 
-### 8.5 未测
+### 8.5 音频原子的落地状态（原「未测」，2026-12-10 刷新）
 
-cue、节拍对齐、多轨混音、音量与淡入淡出曲线。
+cue、节拍对齐、多轨混音、音量与淡入淡出都已落地，形态是**原语**而不是组件：`audio.cue-frame`（秒 → 整数帧）、`audio.beat-grid`（bpm/fps → 帧对齐节拍网格）、`audio.mix-level`（多轨求和）、`audio.envelope`（增益 + 淡入淡出 → 某帧电平）。证据：`tests/unit/compiler/primitives.test.ts` 的 `UT-PRIM-01..07` 与 `tests/unit/postprocess/mix.test.ts` 的 `UT-MIX-01..03`；为什么判给原语而不发 manifest，见 [development](development.md) §3.5 与 §5.2 的 E29。ffmpeg 侧的落值在 `packages/engine/postprocess/src/mix.ts`，只在多轨（轨道数 > 1）时启用。
+
+仍然未验证的只有一件：**成片响度的正式阈值**（第 8.3 节的 -16 LUFS 与 -1.5 dBTP 是实验值，正式值仍待裁决）。
 
 ---
 
@@ -392,8 +401,6 @@ ffprobe -v error \
 - 3D：相机推拉；贴图 / 骨骼 / 动画 / KTX2 / Draco；同一 WebGL context 累积与新 context 的隔离。
 - 随机多点乱序序列（目前只测了单点 seek）。
 - 跨机器、跨 Chrome 版本、跨驱动一致性（软件与 GPU 已实测不一致）。
-- 游戏类原子；半调、抖动、色板映射、色阶阈值。
-- 音频原子：cue、节拍对齐、多轨混音、淡入淡出。
 - 校验器从真实渲染帧自动提取死帧 / 黑场 / 切点 / 色域（目前只吃受控 JSON）。
 - 两类静默失败的端到端拦截复现（缺组合根标记少帧、缺 no-timeline 超时）。
 - PNG 与 MP4 的容差像素差。
