@@ -151,16 +151,17 @@ export function checkClosed(d: string, tolerance = 0.6): { closed: boolean; deta
 /** 变换：先行缩放/旋转、再平移（rigid + uniform scale）。 */
 export function transformPolygon(
   poly: Polygon,
-  t: { tx: number; ty: number; rot: number; scale?: number }
+  t: { tx: number; ty: number; rot: number; scale?: number; mirrorX?: boolean }
 ): Polygon {
   const k = t.scale ?? 1
   const c = Math.cos(t.rot)
   const s = Math.sin(t.rot)
+  const mx = t.mirrorX ? -1 : 1
   return {
     closed: poly.closed,
     points: poly.points.map((p) => ({
-      x: t.tx + (p.x * c - p.y * s) * k,
-      y: t.ty + (p.x * s + p.y * c) * k
+      x: t.tx + (p.x * mx * c - p.y * s) * k,
+      y: t.ty + (p.x * mx * s + p.y * c) * k
     }))
   }
 }

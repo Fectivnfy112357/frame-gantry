@@ -13,12 +13,15 @@ export interface Bind {
   joint: string
   offset?: [number, number]
   rotation?: number
+  /** 沿关节 x 轴镜像（左右对称体的唯一入口，不会改绕向语义） */
+  mirror?: boolean
 }
 
 export interface PartTransform {
   tx: number
   ty: number
   rot: number
+  mirrorX?: boolean
 }
 
 export function attachTransform(pose: Pose, bind: Bind | undefined, fallbackJoint = 'root'): PartTransform {
@@ -28,7 +31,7 @@ export function attachTransform(pose: Pose, bind: Bind | undefined, fallbackJoin
   const offset = bind?.offset ?? [0, 0]
   const rot = node.rot + (bind?.rotation ?? 0)
   const shifted = rotate({ x: offset[0], y: offset[1] }, node.rot)
-  return { tx: node.pos.x + shifted.x, ty: node.pos.y + shifted.y, rot }
+  return { tx: node.pos.x + shifted.x, ty: node.pos.y + shifted.y, rot, mirrorX: bind?.mirror === true }
 }
 
 export function jointWorld(pose: Pose, id: string): Vec2 {

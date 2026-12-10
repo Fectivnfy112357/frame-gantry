@@ -41,6 +41,10 @@ export interface ResolvedLayer {
   lighting?: LightingSpec
   /** 沿方向插值的档位渐变（音调源）：level = from → to 在包围盒上线性插值 */
   gradient?: { normal: [number, number]; from: number; to: number; bbox: { x: number; y: number; w: number; h: number } }
+  /** 程序化场调制：把场值混进档位（形体明暗） */
+  field?: { spec: import('../../schema/src/authoring-docs.ts').FieldSpec; mode: 'mix' | 'mul'; amount: number; maxLevel: number }
+  /** 内缩环图层：polygon 为部件本身，环由渲染器用 coverage 差算出 */
+  inset?: { widthCells: number; level: number }
   order: number
   from: string
 }
@@ -98,7 +102,7 @@ function solveParts(
   for (const part of parts) {
     const t = attachTransform(pose, part.bind)
     transforms.set(part.id, t)
-    worlds.set(part.id, transformPolygon(partPolygon(part), { tx: t.tx, ty: t.ty, rot: t.rot }))
+    worlds.set(part.id, transformPolygon(partPolygon(part), { tx: t.tx, ty: t.ty, rot: t.rot, mirrorX: t.mirrorX }))
   }
 
   const layers: ResolvedLayer[] = []
@@ -151,9 +155,29 @@ function solveParts(
             bbox: measure(world).bbox
           }
         : undefined,
+      field: part.field
+        ? {
+            spec: part.field.spec,
+            mode: part.field.mode ?? 'mix',
+            amount: part.field.amount ?? 0.5,
+            maxLevel: roll.levels - 1
+          }
+        : undefined,
       order: part.order,
       from: label + ':' + part.id
     })
+
+    if (part.insetShade) {
+      layers.push({
+        id: part.id + '.inset',
+        role: part.fill.ramp,
+        level: part.insetShade.level,
+        polygon: world,
+        inset: { widthCells: part.insetShade.widthCells, level: part.insetShade.level },
+        order: part.order,
+        from: label + ':' + part.id + ':inset'
+      })
+    }
 
     if (part.shade && part.shade.length > 0) {
       const center = measure(world).centroid
@@ -163,7 +187,7 @@ function solveParts(
         light,
         regions: part.shade.map((r) => ({
           id: r.id,
-          polygon: transformPolygon(pathToPolygon(r.path), { tx: t.tx, ty: t.ty, rot: t.rot }),
+          polygon: transformPolygon(pathToPolygon(r.path), { tx: t.tx, ty: t.ty, rot: t.rot, mirrorX: t.mirrorX }),
           baseLevel,
           bias: r.bias ?? 'auto'
         }))

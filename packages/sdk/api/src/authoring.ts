@@ -27,18 +27,23 @@ import {
 } from '../../../engine/authoring/src/check.ts'
 import { shapeSolve, cameraSolve, type ResolvedLayer } from '../../../engine/authoring/src/solve.ts'
 import { parseHex } from '../../../engine/authoring/src/shading/palette.ts'
-import { createCellCanvas, fillCells } from '../../../engine/authoring/src/rasterize/gridfill.ts'
+import { createCellCanvas, coverageOf, fillCells, paintCoverage } from '../../../engine/authoring/src/rasterize/gridfill.ts'
 import { terminatorBias } from '../../../engine/authoring/src/shading/terminator.ts'
 import { encodePng } from '../../../engine/authoring/src/rasterize/png.ts'
 import {
   checkChainOrder,
   rasterApply,
   applyScreens,
+  applyScreenDoc,
   upscaleNearest,
   createImage,
   type RasterImage,
-  type HalftoneScreen
+  type HalftoneScreen,
+  type ScreenDoc
 } from '../../../engine/raster/src/index.ts'
+import { offsetPolygon } from '../../../engine/authoring/src/geometry/offset.ts'
+import { tonalFieldFromBytes, tonalFieldToImage, type TonalSourceSpec } from '../../../engine/authoring/src/tonal.ts'
+import { evalField } from '../../../engine/authoring/src/field.ts'
 
 export type DocKind = 'shape' | 'figure' | 'raster-chain' | 'camera-plan' | 'palette'
 
@@ -172,6 +177,11 @@ export interface FilmSpec {
    * 与栅格链是两段：链在图元网格上算（quantize/dither），屏在放大后的像素上算（点径必须连续）。
    */
   screens?: HalftoneScreen[]
+  /**
+   * 位图音调源（path A）：给了它就不再渲染文档，画面明度直接来自这张位图。
+   * 引擎只吃字节，不读文件——文件读取属于调用方。
+   */
+  tonal?: { spec: TonalSourceSpec; bytes: Uint8Array }
   figure?: FigureDoc
   shape?: ShapeDoc
   palette: PaletteDoc
@@ -305,7 +315,7 @@ export function drawFrame(
   frame: number
 ): { image: RasterImage; observations: { uniqueColors: number; ops: string[]; warnings: string[]; layers: number } } {
   const doc = spec.figure ?? spec.shape
-  if (!doc) throw new SdkError('E_FILM_SPEC', 'film spec carries neither a figure nor a shape doc')
+  if (!doc && !spec.tonal) throw new SdkError('E_FILM_SPEC', 'film spec carries neither a doc nor a tonal source')
   const cell = spec.cell ?? spec.chain?.grid.cell ?? 4
   if (spec.canvas.width % cell !== 0 || spec.canvas.height % cell !== 0) {
     throw new SdkError('E_RASTER_GRID', 'canvas ' + spec.canvas.width + 'x' + spec.canvas.height + ' is not a multiple of cell ' + cell)
@@ -313,72 +323,73 @@ export function drawFrame(
   const cols = spec.canvas.width / cell
   const rows = spec.canvas.height / cell
   const camera = spec.camera ? cameraSolve(spec.camera, frame, { totalFrames: spec.durationFrames ?? 1 }) : null
-  const solved = shapeSolve(doc, { frame, cell })
-  const canvas = createCellCanvas(cols, rows, cell, spec.chain?.grid.anchor ?? [0, 0], parseRgba(spec.background ?? '#f0e9dc'))
-  for (const layer of solved.layers) {
-    const base = paletteColor(spec.palette, layer)
-    const lighting = layer.lighting
-    const gradient = layer.gradient
-    const gradientAt = gradient
-      ? (cx: number, cy: number): [number, number, number, number] => {
-          const [nx, ny] = gradient.normal
-          const { x, y, w, h } = gradient.bbox
-          const cxMid = x + w / 2
-          const cyMid = y + h / 2
-          const half = Math.max(1e-6, (Math.abs(nx) * w) / 2 + (Math.abs(ny) * h) / 2)
-          const t = Math.max(0, Math.min(1, ((cx - cxMid) * nx + (cy - cyMid) * ny) / half / 2 + 0.5))
-          return rampColor(spec.palette, layer.role, gradient.from + (gradient.to - gradient.from) * t)
-        }
-      : undefined
-    fillCells(canvas, layer.polygon, base, {
-      clip: layer.clip,
-      exclude: layer.exclude,
-      colorAt: lighting
-        ? (cx: number, cy: number) =>
-            rampColor(
-              spec.palette,
-              layer.role,
-              lighting.baseLevel +
-                terminatorBias(cx, cy, {
-                  center: lighting.center,
-                  radius: lighting.radius,
-                  light: lighting.light,
-                  hi: lighting.hi,
-                  lo: lighting.lo
-                })
-            )
-        : gradientAt
-    })
+  let observationsOut = { uniqueColors: 0, ops: [] as string[], warnings: [] as string[], layers: 0 }
+  let image: RasterImage
+
+  if (spec.tonal) {
+    // path A：画面明度来自位图音调源，不再渲染文档
+    const tonal = tonalFieldFromBytes(spec.tonal.spec, spec.tonal.bytes, spec.canvas)
+    image = tonalFieldToImage(tonal)
+    observationsOut.warnings.push('tonal: ' + spec.tonal.spec.id + ' ' + spec.tonal.spec.width + 'x' + spec.tonal.spec.height)
+  } else {
+    const solved = shapeSolve(doc as ShapeDoc | FigureDoc, { frame, cell })
+    observationsOut.layers = solved.layers.length
+    const canvas = createCellCanvas(cols, rows, cell, spec.chain?.grid.anchor ?? [0, 0], parseRgba(spec.background ?? '#f0e9dc'))
+    for (const layer of solved.layers) {
+      if (layer.inset) {
+        // 形体光照：部件覆盖率 − 内缩轮廓覆盖率 = 沿轮廓的环
+        const cov = coverageOf(layer.polygon, canvas)
+        const inner = offsetPolygon(layer.polygon, -layer.inset.widthCells * cell, 2)
+        const covIn = coverageOf(inner, canvas)
+        const ring = new Float32Array(cov.length)
+        for (let i = 0; i < cov.length; i++) ring[i] = Math.max(0, (cov[i] as number) - (covIn[i] as number))
+        paintCoverage(canvas, ring, rampColor(spec.palette, layer.role, layer.inset.level), { threshold: 0.5 })
+        continue
+      }
+      fillCells(canvas, layer.polygon, paletteColor(spec.palette, layer), {
+        clip: layer.clip,
+        exclude: layer.exclude,
+        colorAt: levelFunction(spec.palette, layer)
+      })
+    }
+    image = { width: cols, height: rows, data: canvas.data }
   }
-  let image: RasterImage = { width: cols, height: rows, data: canvas.data }
-  let observations = { uniqueColors: 0, ops: [] as string[], warnings: [] as string[], layers: solved.layers.length }
-  if (spec.chain) {
+  if (spec.chain && spec.chain.ops.length > 0) {
     const applied = rasterApply(
       spec.chain,
       image,
-      { x: 0, y: 0, w: cols, h: rows },
+      { x: 0, y: 0, w: image.width, h: image.height },
       (id) => (id === spec.palette.id ? flattenRamps(spec.palette) : undefined)
     )
     image = applied.image
-    observations = {
-      ...observations,
+    observationsOut = {
+      ...observationsOut,
       uniqueColors: applied.observations.uniqueColors,
       ops: applied.observations.ops,
-      warnings: applied.observations.warnings
+      warnings: [...observationsOut.warnings, ...applied.observations.warnings]
     }
   }
   const upscale = spec.upscale ?? 1
   if (upscale !== 1) image = upscaleNearest(image, upscale)
-  if (spec.screens && spec.screens.length > 0) {
-    const screened = applyScreens(image, spec.screens, (hexOrRole) => resolveScreenColor(spec.palette, hexOrRole))
+  const resolveColor = (hexOrRole: string): [number, number, number] => resolveScreenColor(spec.palette, hexOrRole)
+  const screenDoc = spec.chain?.screen as ScreenDoc | undefined
+  if (screenDoc) {
+    const screened = applyScreenDoc(image, screenDoc, resolveColor)
     image = screened.image
-    observations.warnings.push(
+    observationsOut.warnings.push(
+      'screen(regions): ' + screened.observations.screens.join('+') + ' dots=' + screened.observations.dots +
+      ' radiusUsed=[' + screened.observations.radiusUsed.map((n) => n.toFixed(3)).join(',') + ']'
+    )
+  } else if (spec.screens && spec.screens.length > 0) {
+    const screened = applyScreens(image, spec.screens, resolveColor)
+    image = screened.image
+    observationsOut.warnings.push(
       'screens: ' + screened.observations.screens.join('+') + ' dots=' + screened.observations.dots +
       ' radiusUsed=[' + screened.observations.radiusUsed.map((n) => n.toFixed(3)).join(',') + ']'
     )
   }
-  if (camera && camera.progress > 0) observations.warnings.push('camera progress ' + camera.progress.toFixed(2) + ' is not applied in this build')
-  return { image, observations }
+  if (camera && camera.progress > 0) observationsOut.warnings.push('camera progress ' + camera.progress.toFixed(2) + ' is not applied in this build')
+  return { image, observations: observationsOut }
 }
 
 /** 高层：只编码（CFR；每段首帧 IDR 由 ffmpeg 保证）。本版未接线到成像测试。 */
@@ -429,6 +440,46 @@ export function describe(query: { kind?: DocKind } = {}): Record<string, unknown
     return { kind: query.kind, supported: catalog.docs.includes(query.kind) }
   }
   return catalog
+}
+
+/** 把 gradient / field / lighting 三种调制合成「按格心取色」；都没有就返回 undefined（走纯色）。 */
+function levelFunction(
+  palette: PaletteDoc,
+  layer: ResolvedLayer
+): ((cx: number, cy: number) => [number, number, number, number]) | undefined {
+  const { gradient, field, lighting } = layer
+  if (!gradient && !field && !lighting) return undefined
+  return (cx: number, cy: number): [number, number, number, number] => {
+    let level = layer.level
+    if (gradient) {
+      const [nx, ny] = gradient.normal
+      const { x, y, w, h } = gradient.bbox
+      const cxMid = x + w / 2
+      const cyMid = y + h / 2
+      const half = Math.max(1e-6, (Math.abs(nx) * w) / 2 + (Math.abs(ny) * h) / 2)
+      const t = Math.max(0, Math.min(1, ((cx - cxMid) * nx + (cy - cyMid) * ny) / half / 2 + 0.5))
+      level = gradient.from + (gradient.to - gradient.from) * t
+    }
+    if (field) {
+      const v = evalField(field.spec, cx, cy)
+      const max = Math.max(1, field.maxLevel)
+      const t0 = Math.max(0, Math.min(1, level / max))
+      const t1 = field.mode === 'mul' ? t0 * (0.5 + v) : t0 * (1 - field.amount) + v * field.amount
+      level = Math.max(0, Math.min(1, t1)) * max
+    }
+    if (lighting) {
+      level =
+        lighting.baseLevel +
+        terminatorBias(cx, cy, {
+          center: lighting.center,
+          radius: lighting.radius,
+          light: lighting.light,
+          hi: lighting.hi,
+          lo: lighting.lo
+        })
+    }
+    return rampColor(palette, layer.role, level)
+  }
 }
 
 /** 屏色：支持 #rrggbb 与 palette role（role 取该 ramp 的基档，ramp 只有一档时取它）。 */

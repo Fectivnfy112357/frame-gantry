@@ -75,3 +75,20 @@ node --experimental-strip-types src/tooling/demo/screen-reference.mjs /tmp/refan
 参考帧实测（`/tmp/refanalysis` 里的探针，非引擎）：网点间距 10 px（两区相同）、
 点径 0–7.6 px、墨量峰值 0.45（左）/0.50（右）、斜切 `x = -0.267·y + 730`（15° 偏离竖直）、
 左区 `#e00080` 底 + `#990854` 点、右区 `#121413` 底 + `#c7c8c7` 点、分隔线 `#22181e` 3 px。
+
+## 第四个 demo：潮汐帧 A / B 两路（1191×606）
+
+```bash
+node --experimental-strip-types src/tooling/demo/tidal-a.mjs   # A 位图音调源
+node --experimental-strip-types src/tooling/demo/tidal-b.mjs   # B 纯参数化（不读任何位图）
+node --experimental-strip-types src/tooling/demo/screen-selfcheck.mjs   # 网点屏四项判据
+```
+
+产物：`out/demo/tidal-a/frame-00000.png`、`out/demo/tidal-b/frame-00000.png`。
+
+- **A**：人物明暗来自外部素材 `src/tooling/demo/assets/ref-tone-gray8-596x303.raw`（参考帧反解的灰度音调图），
+  网点、两区掩码、斜切、分隔线、配色全部由引擎按参数算出。
+- **B**：不读任何位图。人物是路径造型 + `fill.gradient` + `fill.field`（程序化主光）+ `fill.insetShade`（沿轮廓内缩环）。
+- 两条路径共用同一条 `chain.screen`（`regions[]`：左区洋红底暗点、右区黑底亮点、斜切半平面 + 3px 分隔线）。
+
+新增引擎能力（本轮）见主回复的能力表；判据自检见 `screen-selfcheck.mjs` 的四项。

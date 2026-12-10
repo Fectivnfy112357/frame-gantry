@@ -11,12 +11,20 @@
 /** 资产 kind 的新增值（manifest.ASSET_KINDS 的 9 值 → 本版只在文档侧声明，未改枚举）。 */
 export type AuthoringDocKind = 'shape' | 'figure' | 'raster-chain' | 'camera-plan'
 
+/** 程序化音调场（field.value）的规范定义；求值在 @framegantry/authoring 的 evalField。 */
+export type FieldSpec =
+  | { kind: 'constant'; value: number }
+  | { kind: 'linear'; from: [number, number]; to: [number, number]; a: number; b: number }
+  | { kind: 'radial'; center: [number, number]; radius: number; a: number; b: number; falloff?: 'smooth' | 'linear' | 'inverse' }
+  | { kind: 'noise'; seed: number; scale: number; octaves?: number; lacunarity?: number; a?: number; b?: number; ridged?: boolean }
+  | { kind: 'combine'; op: 'add' | 'mul' | 'min' | 'max' | 'over'; items: FieldSpec[] }
+
 export interface ShapePartDoc {
   id: string
   /** 几何：路径串（M/L/H/V/C/Q/Z 绝对命令）在**部件本地坐标**里 */
   geometry: { path: string } | { ref: string }
-  /** 绑定到关节；缺省绑 root */
-  bind?: { joint: string; offset?: [number, number]; rotation?: number }
+  /** 绑定到关节；缺省绑 root。mirror 沿关节的 x 轴镜像（左右对称体的唯一入口） */
+  bind?: { joint: string; offset?: [number, number]; rotation?: number; mirror?: boolean }
   /**
    * 填充：语义 ramp 名 + 档位（数字或 'auto'）。
    * gradient：沿 normal 方向在部件包围盒上把档位从 from 线性插到 to——
@@ -34,6 +42,10 @@ export interface ShapePartDoc {
   stroke?: { width: number; role: string; join?: 'miter'; over?: string[] }
   /** 光向分档（cel）：按格心相对部件中心的投影给档，不再依赖作者画区域 */
   terminator?: { hi?: number; lo?: number; radius?: number }
+  /** 程序化场调制音调（field.value）：把场值混进档位，做出形体明暗 */
+  field?: { spec: FieldSpec; mode?: 'mix' | 'mul'; amount?: number }
+  /** 沿轮廓的内缩环（形体光照的最小实现）：环内降/升档 */
+  insetShade?: { widthCells: number; level: number; side?: 'all' }
   /** 阴影/高光区域：同一 ramp 的其它档位，按 order 依次叠在填充之上 */
   shade?: Array<{ id: string; path: string; bias?: number | 'auto' }>
   /** 全序；重复即 E_SHAPE_ORDER */
@@ -96,6 +108,34 @@ export interface RasterChainDoc {
   /** 调色板资产 id */
   palette?: string
   ops: RasterOpDoc[]
+  /**
+   * 网点屏（raster.halftone）。regions 让同一块网屏在不同区域有各自的掩码/映射/底色/点色——
+   * 参考帧的「洋红底暗点 | 斜切 | 黑底亮点」就是一条屏的两个 region，不再是 SDK 层的临时拼装。
+   */
+  screen?: ScreenDoc
+}
+
+export interface ScreenRegionDoc {
+  id: string
+  /** 作用域；缺省 = 全幅 */
+  mask?: { kind: 'halfplane'; point: [number, number]; normal: [number, number] }
+  ground: string
+  ink: string
+  radius?: { min: number; max: number }
+  mapping?: 'area' | 'radius'
+  polarity?: 'screen' | 'inverse'
+  divider?: { width: number; color: string }
+}
+
+export interface ScreenDoc {
+  kind: 'halftone'
+  /** 网点间距（输出像素） */
+  pitch: number
+  angle?: number
+  phase?: [number, number]
+  dotShape?: 'round' | 'square'
+  curve?: { gamma?: number; contrast?: number }
+  regions: ScreenRegionDoc[]
 }
 
 export interface CameraPlan {
