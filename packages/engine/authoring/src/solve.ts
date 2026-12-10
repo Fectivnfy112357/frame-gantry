@@ -129,7 +129,9 @@ function solveParts(
         cell,
         role: part.stroke.role,
         join: part.stroke.join,
-        miterLimit: 3
+        miterLimit: 3,
+        light: [light.x, light.y],
+        taper: part.stroke.taper ?? 1
       })
       const exclude = (part.stroke.over ?? [])
         .map((id) => worlds.get(id))

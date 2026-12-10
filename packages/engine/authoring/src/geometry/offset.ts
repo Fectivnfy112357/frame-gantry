@@ -10,6 +10,14 @@ import type { Polygon } from './path.ts'
 import { signedArea } from './measure.ts'
 
 export function offsetPolygon(poly: Polygon, delta: number, miterLimit = 3): Polygon {
+  return offsetPolygonVar(poly, () => delta, miterLimit)
+}
+
+/**
+ * 逐顶点变宽的外扩：回调拿到顶点序号与外法线，返回该点的外扩量。
+ * 「描边沿线变粗」就靠它——同一圈描边在背光侧更重、受光侧更细。
+ */
+export function offsetPolygonVar(poly: Polygon, deltaAt: (i: number, outward: Vec2) => number, miterLimit = 3): Polygon {
   const pts = poly.points
   const n = pts.length
   if (n < 3) return { points: [...pts], closed: poly.closed }
@@ -25,9 +33,11 @@ export function offsetPolygon(poly: Polygon, delta: number, miterLimit = 3): Pol
     const n1 = { x: e1.y * s, y: -e1.x * s }
     const n2 = { x: e2.y * s, y: -e2.x * s }
     const sum = { x: n1.x + n2.x, y: n1.y + n2.y }
+    const delta = deltaAt(i, unit(sum))
     if (Math.hypot(sum.x, sum.y) < 1e-6) {
       // 180° 折返：退化顶点，沿 n1 推
-      out.push({ x: cur.x + n1.x * delta, y: cur.y + n1.y * delta })
+      const d0 = deltaAt(i, n1)
+      out.push({ x: cur.x + n1.x * d0, y: cur.y + n1.y * d0 })
       continue
     }
     const bis = unit(sum)

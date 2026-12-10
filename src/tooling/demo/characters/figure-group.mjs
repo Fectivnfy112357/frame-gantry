@@ -155,6 +155,7 @@ export const figureGroups = {
         id: 'pupil',
         order: { after: '#iris' },
         tone: 'ink',
+        material: 'line',
         ink: S('lineInk'),
         mirror: true,
         shape: {
@@ -185,6 +186,7 @@ export const figureGroups = {
         id: 'lash',
         order: { after: '#eyeWh' },
         tone: 'ink',
+        material: 'line',
         ink: S('lineInk'),
         mirror: true,
         shape: {
@@ -203,6 +205,7 @@ export const figureGroups = {
         id: 'brow',
         order: { after: '#face' },
         tone: 'ink',
+        material: 'line',
         ink: S('lineInk'),
         mirror: true,
         shape: {
@@ -237,6 +240,7 @@ export const figureGroups = {
         id: 'mouth',
         order: { after: '#face' },
         tone: 'ink',
+        material: 'line',
         ink: S('lineInk'),
         clipTo: '#face',
         shape: {

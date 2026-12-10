@@ -51,6 +51,8 @@ import {
 } from './tone/roles.ts'
 import { diagnose, diagnoseTone, type Diagnostic } from './diagnose.ts'
 import { shapeSolve } from './solve.ts'
+import { coverageOf, cellMask } from './rasterize/gridfill.ts'
+import { offsetPolygon } from './geometry/offset.ts'
 import { renderToneMap } from './tone.ts'
 import { encodePng } from './rasterize/png.ts'
 import { parseHex } from './shading/palette.ts'
@@ -95,6 +97,11 @@ export interface SketchPart {
   relief?: number
   /** 材质走向：strand = 沿长轴的条纹（头发、布纹） */
   grain?: 'strand'
+  /**
+   * 材质类别：'line' = 线（五官、描边、发丝）。引擎据此决定是否跨版擦除：
+   * 暗底（点越亮）时线要从亮版里挖出缝，亮底时线自己画实线。作者只声明「这是线」。
+   */
+  material?: 'line' | 'area'
   /** 对称：true = 沿 shape 所在 frame 的竖直中线镜像；{about} = 沿给定点的竖轴 */
   mirror?: true | { about: Pt }
   /** 绕一个点旋转整个部件（度） */
@@ -194,7 +201,7 @@ const EPS = 1e-9
  * 一件内部的点径跨度约 3.1px —— 参考图一块脸从 ~3.8px 走到 ~0.6px 就是这个量级。
  * 这是**引擎常量**：作者面不出现它，也不出现基准档；角色只决定窗口中心。
  */
-const RELIEF_WINDOW = 0.155
+const RELIEF_WINDOW = 0.22
 
 /** 参考图实测的量程目标（只作为默认值；不是拟合，是区间） */
 const DEFAULT_TARGETS = { medianDotPx: 1.95, p5: 0.06, p95: 0.54 }
@@ -431,6 +438,7 @@ export interface ResolvedPart {
   sizeHint: string
   closed: boolean
   stroke?: { width: number; cells: number; hint: string; tone?: ToneRole }
+  knockout?: { widthCells: number }
 }
 
 interface Instance {
@@ -447,6 +455,7 @@ interface Instance {
   subtractShapes?: Array<{ path: string }>
   stroke?: { width: number; cells: number; hint: string; tone?: ToneRole }
   grain?: 'strand'
+  knockout?: { widthCells: number }
 }
 
 function expandPart(part: SketchPart, rank: number, frames: Map<string, Frame>, ctx: MeasureContext): Instance[] {
@@ -486,7 +495,22 @@ function expandPart(part: SketchPart, rank: number, frames: Map<string, Frame>, 
     sizeHint,
     subtract: (part.subtract ?? []).filter((x): x is string => typeof x === 'string'),
     stroke,
-    grain: part.grain
+    grain: part.grain,
+    // 线角色：宽度由引擎按「这件最薄的方向」定，至少 1 格；具体挖多宽在出图时算
+    knockout:
+      part.material === 'line'
+        ? {
+            widthCells: Math.max(
+              1,
+              Math.round(
+                Math.min(
+                  Math.abs(measure(pathToPolygon(basePath)).bbox.w),
+                  Math.abs(measure(pathToPolygon(basePath)).bbox.h)
+                ) / ctx.cell
+              )
+            )
+          }
+        : undefined
   }
   const out: Instance[] = [
     {
@@ -674,7 +698,8 @@ export function resolveSketch(input: SketchDoc): ResolvedSketch {
       spread: a.spread,
       sizeHint: inst.sizeHint,
       closed: contours.find((c) => c.id === inst.id)?.closed ?? false,
-      stroke: inst.stroke
+      stroke: inst.stroke,
+      knockout: inst.knockout
     }
   })
 
@@ -698,7 +723,8 @@ export function resolveSketch(input: SketchDoc): ResolvedSketch {
       if (!FLAT_ROLES.has(p.role)) {
         const sc = dotScaleOf(inkDef)
         const mul = (instances[k] as Instance & { relief?: number }).relief ?? 1
-        const loN = Math.max(0, a.norm - RELIEF_WINDOW * mul)
+        // 下沿只放 0.6 倍（暗部要留纸，不能一路压到黑），上沿放宽（受光面要走满墨）
+        const loN = Math.max(0, a.norm - RELIEF_WINDOW * mul * 0.6)
         const hiN = Math.min(sc.maxNorm, a.norm + RELIEF_WINDOW * mul)
         const [lx0, ly0] = doc.light
         const ll = Math.hypot(lx0, ly0) || 1
@@ -709,7 +735,8 @@ export function resolveSketch(input: SketchDoc): ResolvedSketch {
           edgeWeight: 0.55,
           lightWeight: 0.45,
           light: [lx0 / ll, ly0 / ll],
-          edgeCells: Math.max(1.5, Math.min(9, edgeBase * 0.5)),
+          // 形体项的半径：越小，受光面越大（亮部面积靠它，不是靠调窗口）
+          edgeCells: Math.max(1.5, Math.min(9, edgeBase * 0.3)),
           strand: inst.grain === 'strand' ? { weight: 0.34, freqCells: 2.4, along: p.bbox.h >= p.bbox.w ? 'x' : 'y' } : undefined
         }
       }
@@ -831,21 +858,31 @@ function calibratePlate(
     const q = (arr: number[], p: number): number => (arr.length ? (arr[Math.min(arr.length - 1, Math.floor(arr.length * p))] as number) : 0)
     return { p5: q(lums, 0.05), p50: q(lums, 0.5), p95: q(lums, 0.95), medianDotPx: q(radii, 0.5) }
   }
-  let best = { delta: 0, maxNorm: 0.42, err: Infinity, q: { p5: 0, p50: 0, p95: 0, medianDotPx: 0 } }
-  for (let i = 0; i <= 7; i++) {
-    const maxNorm = 0.14 + i * 0.05
-    for (let j = -4; j <= 4; j++) {
-      const delta = j * 0.06
-      const q = evaluate(delta, maxNorm)
-      // p95 与中位各占一半权重；p5 只在明显不够暗时惩罚
-      const err =
-        Math.abs(q.p95 - targets.p95) * 3 +
-        Math.abs(q.medianDotPx - targets.medianDotPx) / pitch +
-        Math.max(0, q.p5 - targets.p5 - 0.05) * 3
-      if (err < best.err) best = { delta, maxNorm, err, q }
+  /**
+   * 两阶段定标（先把亮度钉住，再把点径钉住）：
+   *   阶段一：曝光 0 时，二分最大点径 → 画面 p95 命中目标；
+   *   阶段二：固定最大点径，二分曝光 → 点径中位命中目标；
+   *   两轮交替（曝光会改变分布，所以回代一次）。
+   * 早期版本用「p95×3 + 中位/10」的单目标搜索，权重差 30 倍，
+   * 结果亮度达标、点径翻倍——这正是要拆成两阶段的原因。
+   */
+  const bisect = (fn: (x: number) => number, target: number, lo: number, hi: number): number => {
+    let a = lo
+    let b = hi
+    for (let k = 0; k < 14; k++) {
+      const m = (a + b) / 2
+      if (fn(m) < target) a = m
+      else b = m
     }
+    return (a + b) / 2
   }
-  // 防守：定标结果如果是非有限值就退回默认，绝不让 NaN 流进网点屏
+  let maxNorm = bisect((m) => evaluate(0, m).p95, targets.p95, 0.05, 0.5)
+  let exposure = 0
+  for (let round = 0; round < 2; round++) {
+    exposure = bisect((d) => evaluate(d, maxNorm).medianDotPx, targets.medianDotPx, -0.5, 0.5)
+    maxNorm = bisect((m) => evaluate(exposure, m).p95, targets.p95, 0.05, 0.5)
+  }
+  const best = { delta: exposure, maxNorm, q: evaluate(exposure, maxNorm) }
   const safeMax = Number.isFinite(best.maxNorm) && best.maxNorm > 0 ? best.maxNorm : 0.42
   const safeDelta = Number.isFinite(best.delta) ? best.delta : 0
   const tone = new Float32Array(tone0.data.length)
@@ -863,12 +900,18 @@ function calibratePlate(
 }
 
 /** 从**渲出来的画面**按网点格统计明度分位（与离线 measure 脚本同一口径）。 */
-function toneStatsOf(img: RasterImage, pitch: number): { p5: number; p50: number; p95: number; cells: number } {
+function toneStatsOf(
+  img: RasterImage,
+  pitch: number,
+  mask?: Uint8Array
+): { p5: number; p50: number; p95: number; cells: number } {
   const cols = Math.floor(img.width / pitch)
   const rows = Math.floor(img.height / pitch)
   const vals: number[] = []
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
+      // 口径：只统计**有墨覆盖**的格子（留白会把 p5 稀释掉）
+      if (mask && mask[r * cols + c] !== 1) continue
       let s = 0
       for (let j = 0; j < pitch; j++) {
         const row = r * pitch + j
@@ -919,6 +962,60 @@ export function renderSketch(input: SketchDoc, opts: { outDir: string; name?: st
   let rMax = -Infinity
   const plates: string[] = []
   const dotRadiiPx: number[] = []
+  // ---- 有墨区（统计口径）+ 擦除掩码（线角色的跨版挖空）----
+  const cellGrid = gridCanvas(width, height, pitch)
+  const cellCount = cellGrid.cols * cellGrid.rows
+  const inkMask = new Uint8Array(cellCount)
+  const knockMask = new Float32Array(cellCount)
+  let hasKnock = false
+  for (const p of resolved.parts) {
+    const m = cellMask(p.polygon, cellGrid)
+    for (let i = 0; i < cellCount; i++) if (m.on[i] === 1) inkMask[i] = 1
+    if (p.knockout) {
+      const w = p.knockout.widthCells * pitch
+      // 保证最小点径下也至少空出一格：细线向外扩到满一格
+      const grow = Math.max(0, (pitch - w) / 2)
+      const grown = grow > 0 ? offsetPolygon(p.polygon, grow, 2) : p.polygon
+      const cov = coverageOf(grown, cellGrid, 2)
+      for (let i = 0; i < cellCount; i++) if ((cov[i] as number) > knockMask[i]!) knockMask[i] = cov[i] as number
+      hasKnock = true
+    }
+  }
+  // 描边环：只挖**背光侧**。整圈挖会把亮部吃掉一圈（实测 p95 0.312→0.178），
+  // 而参考图的轮廓本来就只在暗侧压重——这也正是 stroke.taper 想表达的那件事。
+  const [lnx, lny] = doc.light
+  const lLen = Math.hypot(lnx, lny) || 1
+  const lxu = lnx / lLen
+  const lyu = lny / lLen
+  for (const l of solved.layers) {
+    if (!l.id.endsWith('.outline')) continue
+    const pts = l.polygon.points
+    if (pts.length === 0) continue
+    let cx = 0
+    let cy = 0
+    for (const q of pts) {
+      cx += q.x
+      cy += q.y
+    }
+    cx /= pts.length
+    cy /= pts.length
+    const cov = coverageOf(l.polygon, cellGrid, 2)
+    const anchor = cellGrid.anchor
+    for (let ry = 0; ry < cellGrid.rows; ry++) {
+      for (let rx = 0; rx < cellGrid.cols; rx++) {
+        const i = ry * cellGrid.cols + rx
+        const v = cov[i] as number
+        if (v <= knockMask[i]!) continue
+        const px = anchor[0] + (rx + 0.5) * pitch - cx
+        const py = anchor[1] + (ry + 0.5) * pitch - cy
+        const len = Math.hypot(px, py) || 1
+        const facing = (px / len) * lxu + (py / len) * lyu
+        if (facing > -0.15) continue // 受光侧不挖
+        knockMask[i] = v
+        hasKnock = true
+      }
+    }
+  }
   const ceilW = Math.ceil(width / pitch) * pitch
   const ceilH = Math.ceil(height / pitch) * pitch
 
@@ -935,6 +1032,11 @@ export function renderSketch(input: SketchDoc, opts: { outDir: string; name?: st
     const paperLum0 = (paperRgb.r * 0.299 + paperRgb.g * 0.587 + paperRgb.b * 0.114) / 255
     const cal = calibratePlate(tone0, paperLum0, inkLum0, polarity, pitch, targets)
     const tone = { width: tone0.width, height: tone0.height, data: cal.tone }
+    // ---- 跨版擦除：线角色在「点越大越亮」的纸上必须是一道缝 ----
+    if (hasKnock && polarity === 'screen') {
+      const base = polarity === 'inverse' ? 1 : 0
+      for (let i = 0; i < tone.data.length; i++) if (knockMask[i]! >= 0.5) tone.data[i] = base
+    }
     const screen = {
       id: ink.id,
       pitch,
@@ -970,7 +1072,7 @@ export function renderSketch(input: SketchDoc, opts: { outDir: string; name?: st
   const tB = Date.now()
 
   // ---- 量程验收指标（与离线 measure 脚本同口径，直接从渲出来的画面算）----
-  const toneStats = toneStatsOf(image, pitch)
+  const toneStats = toneStatsOf(image, pitch, inkMask)
   dotRadiiPx.sort((a, b) => a - b)
   const medianDotPx = dotRadiiPx.length > 0 ? (dotRadiiPx[Math.floor(dotRadiiPx.length / 2)] as number) : 0
   const stats = {

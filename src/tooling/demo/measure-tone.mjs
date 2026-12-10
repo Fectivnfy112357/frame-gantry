@@ -76,15 +76,22 @@ const x1 = Number(a1)
 const y0 = Number(b0)
 const y1 = Number(b1)
 const pitch = Number(ps ?? 10)
-const vals = []
+const inkOnly = process.argv.includes('--ink')
+const all = []
 for (let y = y0; y + pitch <= y1; y += pitch) {
   for (let x = x0; x + pitch <= x1; x += pitch) {
     let s = 0
     for (let j = 0; j < pitch; j++) for (let i = 0; i < pitch; i++) s += img.lum[(y + j) * img.width + (x + i)]
-    vals.push(s / (pitch * pitch))
+    all.push(s / (pitch * pitch))
   }
 }
-const mean = vals.reduce((a, b) => a + b, 0) / vals.length
+// 有墨区口径：先取明度众数当背景，只留有墨的格子
+const hist = new Map()
+for (const v of all) { const k = Math.round(v * 100) / 100; hist.set(k, (hist.get(k) ?? 0) + 1) }
+let mode = 0, modeN = -1
+for (const [k, n] of hist) if (n > modeN) { modeN = n; mode = k }
+const vals = inkOnly ? all.filter((v) => Math.abs(v - mode) > 0.02) : all
+const mean = vals.reduce((a, b) => a + b, 0) / (vals.length || 1)
 const sd = Math.sqrt(vals.reduce((a, b) => a + (b - mean) ** 2, 0) / vals.length)
 const bins = new Map()
 for (const v of vals) {
@@ -95,7 +102,7 @@ const levels = [...bins.values()].filter((n) => n >= 3).length
 const sorted = vals.slice().sort((a, b) => a - b)
 console.log(
   (file.split('/').pop().slice(0, 14) + ' ' + [x0, x1, y0, y1].join(',')).padEnd(30) +
-    ' 格数 ' + String(vals.length).padStart(4) +
+    ' 格数 ' + String(vals.length).padStart(4) + (inkOnly ? '(有墨区)' : '(整幅)') + 
     '  均值 ' + mean.toFixed(2) +
     '  标准差 ' + sd.toFixed(3) +
     '  可辨层次 ' + String(levels).padStart(2) +

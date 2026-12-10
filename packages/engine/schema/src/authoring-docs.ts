@@ -50,7 +50,14 @@ export interface ShapePartDoc {
      * 描边的可见性必须是作者能给的，不能写死。
      */
     level?: number
+    /** 描边变宽幅度 0..1（1 = 背光侧更重、受光侧更细）；0 = 等宽 */
+    taper?: number
   }
+  /**
+   * 跨版擦除（knockout）：本件所在的那一圈要从**所有墨版**里挖空，
+   * 于是暗底上它读成一道缝、亮底上读成一条实线。宽度由引擎按网点间距定，不写这里。
+   */
+  knockout?: { widthCells: number }
   /** 光向分档（cel）：按格心相对部件中心的投影给档，不再依赖作者画区域 */
   terminator?: { hi?: number; lo?: number; radius?: number }
   /** 程序化场调制音调（field.value）：把场值混进档位，做出形体明暗 */

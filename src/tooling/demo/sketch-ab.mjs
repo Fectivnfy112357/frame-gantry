@@ -5,6 +5,7 @@
 import { renderSketch } from '../../../packages/engine/authoring/src/sketch.ts'
 import { doc as miku } from './sketch-miku.mjs'
 import { doc as tianyi } from './sketch-luotianyi.mjs'
+import { figureGroups } from './characters/figure-group.mjs'
 
 const OUT = new URL('../../../out/demo/ab/', import.meta.url).pathname
 
@@ -42,8 +43,25 @@ function report(name, before, after, note) {
   )
 }
 
+const stripLine = (parts) =>
+  parts.map((q) => {
+    if ('use' in q) return q
+    const np = { ...q, material: undefined }
+    return np
+  })
 const base1 = renderSketch(miku, { outDir: OUT + '/miku', name: 'final' })
 console.log('[ab] 基准 miku  sha=' + base1.sha256.slice(0, 12) + ' plates=' + base1.plates.join('+') + ' dots=' + base1.dots)
+
+// 0a) 跨版擦除：组内四个 line 部件不再声明为线 → 不挖缝
+{
+  const v = { ...miku, groups: { figure: { ...figureGroups.figure, parts: stripLine(figureGroups.figure.parts) } } }
+  report('擦除→关', renderSketch(v, { outDir: OUT + '/miku', name: 'no-knockout' }), base1, '（线退回自己那张版）')
+}
+// 0b) 描边变宽：stroke.taper = 0 → 等宽外扩
+{
+  const v = { ...miku, groups: { figure: { ...figureGroups.figure, parts: figureGroups.figure.parts.map((q) => ('stroke' in q && q.stroke ? { ...q, stroke: { ...q.stroke, taper: 0 } } : q)) } } }
+  report('描边变宽→关', renderSketch(v, { outDir: OUT + '/miku', name: 'no-taper' }), base1, '（等宽外扩）')
+}
 
 // 1) ribbon → 两点（等价于 taper）
 {
