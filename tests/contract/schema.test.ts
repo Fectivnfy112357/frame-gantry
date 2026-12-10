@@ -84,7 +84,7 @@ test('CT-SCHEMA-09 包前缀只在 naming.ts 出现一次；package.json name �
       if (existsSync(file)) pkgs.push({ dir: d.name, file })
     }
   }
-  assert.equal(pkgs.length, 11, '必须真扫到 11 个包（packages/engine 9 + packages/sdk 2）')
+  assert.equal(pkgs.length, 13, '必须真扫到 13 个包（packages/engine 11 + packages/sdk 2）')
   // 目录名不总等于包名：packages/sdk/api 里的包仍叫 @framegantry/sdk（改名口径是旧作用域 → @framegantry/*）。
   const PKG_NAME_OF_DIR: Record<string, string> = { api: 'sdk', cli: 'cli' }
   for (const { dir, file } of pkgs) {

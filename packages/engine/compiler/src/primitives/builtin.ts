@@ -8,9 +8,10 @@
 import type { PrimitiveSpec } from './registry.ts'
 import { blendMode, cssLinearGradient, gradientAt, parseColor, shapePoints, transformOf, typeLines } from './draw.ts'
 import { cameraAt, parallaxOffsets, revealRect, transitionAt } from './composite.ts'
-import { beatGrid, cueFrame, envelopeAt, mixLevelAt } from './audio.ts'
-import { ease, frameAt, spring, timeOf } from './ease.ts'
-import { jitter, rngStream } from './rng.ts'
+import { alignAudio, beatGrid, beatQuantize, cueFrame, duckAt, envelopeAt, mixLevelAt } from './audio.ts'
+// det.* 的实现在 @framegantry/det（§4.3 C1 迁出）；本文件只登记名字与签名，不持有实现
+import { ease, frameAt, spring, springConfig, timeOf } from '@framegantry/det'
+import { jitter, rngStream } from '@framegantry/det'
 
 type Fn = (...args: never[]) => unknown
 const as = (fn: unknown): Fn => fn as Fn
@@ -64,6 +65,19 @@ export const BUILTIN_PRIMITIVES: readonly PrimitiveSpec[] = [
   { name: 'audio.cue-frame', kind: 'audio', fn: as(cueFrame), summary: 'seconds → integer frame' },
   { name: 'audio.envelope', kind: 'audio', fn: as(envelopeAt), summary: 'gain + fades → level at t' },
   { name: 'audio.mix-level', kind: 'audio', fn: as(mixLevelAt), summary: 'tracks → summed level at t' },
+  {
+    name: 'audio.beat-quantize',
+    kind: 'audio',
+    fn: as(beatQuantize),
+    summary: 'frame → beat (nearest/floor/ceil); float beat frame kept for reconciliation'
+  },
+  {
+    name: 'audio.duck',
+    kind: 'audio',
+    fn: as(duckAt),
+    summary: 'trigger frames + depth → gain at frame (no cross-frame state)'
+  },
+  { name: 'audio.align', kind: 'audio', fn: as(alignAudio), summary: 'cue seconds → frame + beat offset in ms' },
   // 确定性基础
   { name: 'det.rng', kind: 'determinism', fn: as(rngStream), summary: 'seed + label → reproducible substream' },
   {
@@ -74,6 +88,12 @@ export const BUILTIN_PRIMITIVES: readonly PrimitiveSpec[] = [
   },
   { name: 'det.ease', kind: 'determinism', fn: as(ease), summary: 'named easing (closed set)' },
   { name: 'det.spring', kind: 'determinism', fn: as(spring), summary: 'analytic damped spring at a frame' },
+  {
+    name: 'det.spring-config',
+    kind: 'determinism',
+    fn: as(springConfig),
+    summary: 'named spring preset → (frequency, damping); closed set, unknown throws'
+  },
   { name: 'det.time', kind: 'determinism', fn: as(timeOf), summary: 'frame → seconds (fps is the only clock)' },
   { name: 'det.frame-at', kind: 'determinism', fn: as(frameAt), summary: 'seconds → nearest integer frame' }
 ]
