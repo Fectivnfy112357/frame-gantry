@@ -41,7 +41,7 @@ export interface ShapePartDoc {
      * 为什么需要：一个部件只能有一条色带时，头发八百多格共用一个色相族，整图颜色上不去。
      * from/to 是**归一化位置**（0 = 该轴起点，1 = 终点），带与带之间不重叠。
      */
-    bands?: Array<{ ramp: string; from: number; to: number; axis?: 'x' | 'y' }>
+    bands?: Array<{ ramp: string; from: number; to: number; axis?: 'x' | 'y' | 'r' }>
   }
   /**
    * 描边。width 用 design 单位给，渲染时按 cell 取整成整数格宽（保证粗细一致）。

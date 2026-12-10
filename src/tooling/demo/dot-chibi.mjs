@@ -60,9 +60,9 @@ const palette = definePaletteDoc({
     band: { stops: ['#5c1220', '#a3243a', '#e0576b', '#ffa3b0'], steps: 12 },
     strand: { stops: ['#6e79b4', '#b9c6ea', '#f2f6ff'], steps: 10 },
     zone: { stops: ['#241f38', '#453a66', '#6f5c9c', '#a08ec8'], steps: 12 },
-    hair0: { stops: ['#39405f', '#434b70', '#4a5578'], steps: 24 },
-    hair1: { stops: ['#4a5578', '#545f8c', '#5a659d'], steps: 24 },
-    hair2: { stops: ['#5a659d', '#6a76ab', '#8a94c4'], steps: 24 },
+    hair0: { stops: ['#2b2440', '#3a2f5c', '#4a4272'], steps: 24 },
+    hair1: { stops: ['#4a4272', '#5f6a9e', '#6e79b4'], steps: 24 },
+    hair2: { stops: ['#6e79b4', '#9fb0e0', '#dfe8fb'], steps: 24 },
     bandRed: { stops: ['#4a0e1a', '#a3243a', '#ff8fa0'], steps: 24 },
     strandBlue: { stops: ['#7d8cb8', '#c8d6f2', '#ffffff'], steps: 20 },
     apron: { stops: ['#b9c0d0', '#e8ecf5', '#ffffff'], steps: 20 },
@@ -101,9 +101,9 @@ part({
     { path: polygonPath([{ x: sx(0.60), y: sy(0.545) }, { x: sx(0.82), y: sy(0.545) }, { x: sx(0.82), y: sy(0.620) }, { x: sx(0.60), y: sy(0.620) }]) }
   ],
   fill: { ramp: 'hair', altLevel: 4, bands: [
-    { ramp: 'hair0', from: 0, to: 0.34 },
-    { ramp: 'hair1', from: 0.34, to: 0.68 },
-    { ramp: 'hair2', from: 0.68, to: 1 }
+    { ramp: 'hair0', from: 0, to: 0.45, axis: 'r' },
+    { ramp: 'hair1', from: 0.45, to: 0.78, axis: 'r' },
+    { ramp: 'hair2', from: 0.78, to: 1, axis: 'r' }
   ] },
   relief: { lo: 7, hi: 20, edgeWeight: 0.45, lightWeight: 0.55, edgeCells: 7, heightWeight: 0.25, rim: { widthCells: 1, gain: -9 }, highlights: [{ at: [0.5 * S, 0.10 * S], radius: 0.5 * S, gain: 7, falloff: 'edge', dir: [0, -1], widthCells: 1 }] },
   shade: [
@@ -196,7 +196,7 @@ part({
 })
 part({
   id: 'apron',
-  geometry: { path: ell(sx(0.5), sy(0.755), sx(0.088), sy(0.058)) },
+  geometry: { path: ell(sx(0.5), sy(0.752), sx(0.098), sy(0.064)) },
   fill: { ramp: 'apron' },
   relief: { lo: 1, hi: 9, edgeWeight: 0.7, lightWeight: 0.3, edgeCells: 3 }
 })

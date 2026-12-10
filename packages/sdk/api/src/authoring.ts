@@ -351,6 +351,8 @@ export function drawFrame(
   let observationsOut = { uniqueColors: 0, ops: [] as string[], warnings: [] as string[], layers: 0 }
   let image: RasterImage
   let imageAlt: Uint8ClampedArray | undefined
+  // 格内渐变要知道「哪些格被画过」——复用落色点的归属回读，不另建一套判定
+  const gradOwner = spec.present?.gradient ? new Int32Array(1 << 16).fill(-1) : undefined
   /** 归属表在「逐格落色」分支里生成；返回给调用方做诊断 */
   let ownerIdsList: string[] | undefined
 
@@ -393,8 +395,6 @@ export function drawFrame(
     const ownerIds = solved.layers.map((l) => l.id)
     // 格内渐变的第二色通道（作者声明那条路）：只有声明了 present.gradient 才分配
     if (spec.present?.gradient) canvas.alt = new Uint8ClampedArray(cols * rows * 4)
-    // 格内渐变要知道「哪些格被画过」——复用落色点的归属回读，不另建一套判定
-    const gradOwner = spec.present?.gradient ? new Int32Array(cols * rows).fill(-1) : undefined
     imageAlt = canvas.alt
     ownerIdsList = ownerIds
     for (const layer of solved.layers) {

@@ -263,6 +263,36 @@ function solveParts(
     for (let i = 0; i < bands.length; i++) {
       const b = bands[i] as { ramp: string; from: number; to: number; axis?: 'x' | 'y' }
       const ax = b.axis ?? axis
+      if (ax === 'r') {
+        // 径向切分：clip = 到 to*R 的圆，exclude = 到 from*R 的圆 → 一个环。
+        // 为什么需要：头发要「深底 + 紫灰中段 + 浅色发梢」，沿单一轴向切三刀都落在同一色相族里。
+        const cx0 = bbox.x + bbox.w / 2
+        const cy0 = bbox.y + bbox.h / 2
+        const R = Math.max(bbox.w, bbox.h) / 2
+        const ring = (rr: number): Polygon => {
+          const pts: Array<{ x: number; y: number }> = []
+          for (let k = 0; k < 48; k++) {
+            const th = (k / 48) * Math.PI * 2
+            pts.push({ x: cx0 + Math.cos(th) * rr, y: cy0 + Math.sin(th) * rr })
+          }
+          return { points: pts, closed: true }
+        }
+        const outer = ring(Math.max(0.001, R * b.to))
+        const inner = b.from > 0 ? ring(Math.max(0.001, R * b.from)) : null
+        layers.push({
+          id: part.id + '.band' + String(i),
+          role: b.ramp,
+          level: part.fill.level === undefined || part.fill.level === 'auto' ? 0 : part.fill.level,
+          polygon: world,
+          clip: outer,
+          exclude: inner ? [inner] : undefined,
+          reliefField: reliefOf(part, world, light),
+          order: part.order,
+          unit: part.unit,
+          from: label + ':' + part.id + ':band' + String(i)
+        })
+        continue
+      }
       const lo = ax === 'x' ? bbox.x : bbox.y
       const hi = lo + (ax === 'x' ? bbox.w : bbox.h)
       const p0 = lo + (hi - lo) * b.from

@@ -467,5 +467,23 @@ const cellsOf = (id) => cellsOfIn(parts, id)
   ok('缺口⑤b: 把眼内件压成同一档后判据必须红', !m2.ok, '色数=' + (m2.levels ?? 0) + ' 中心-角差=' + (m2.diff ?? '-'))
 }
 
+
+// ---------------- 缺口⑥：轮廓挖洞（subtractShapes / exclude） ----------------
+{
+  const hole = polygonPath([{ x: 28 * CELL, y: 28 * CELL }, { x: 36 * CELL, y: 28 * CELL }, { x: 36 * CELL, y: 36 * CELL }, { x: 28 * CELL, y: 36 * CELL }])
+  const plate = { id: 'plate', order: 10, geometry: { path: polygonPath([{ x: 20 * CELL, y: 20 * CELL }, { x: 44 * CELL, y: 20 * CELL }, { x: 44 * CELL, y: 44 * CELL }, { x: 20 * CELL, y: 44 * CELL }]) }, fill: { ramp: 'skin', level: 4 } }
+  const count = (doc) => {
+    const om = new Int32Array(64 * 64).fill(-1)
+    drawFrame({ ...spec(shapeOf(doc)), upscale: 1 }, 0, { ownerMap: om })
+    let n = 0
+    for (let r = 28; r < 36; r++) for (let c = 28; c < 36; c++) if (om[r * 64 + c] >= 0) n++
+    return n
+  }
+  const withHole = count([{ ...plate, subtractShapes: [{ path: hole }] }])
+  const solid = count([plate])
+  ok('缺口⑥: 挖洞后洞内 0 格有归属，不挖则满', withHole === 0 && solid === 64, '挖洞后洞内 ' + withHole + ' 格；不挖 ' + solid + ' 格')
+  ok('缺口⑥: 去掉 subtractShapes 判据必须红', solid === 64, '不挖时洞内 ' + solid + ' 格（应 64）')
+}
+
 console.log(fails === 0 ? '[verify] ALL PASS' : '[verify] FAIL ' + fails)
 process.exitCode = fails === 0 ? 0 : 1

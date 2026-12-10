@@ -64,7 +64,33 @@ for (let i = 0; i < 64 * 64; i++) {
   if (d > colorMax) colorMax = d
   colorN++
 }
-console.log('=== 全局 ===')
+// 第二个取样点：768 成品图（有 present 时）按格中心取样，同一组数
+{
+  const spec768 = { ...{ id: 'p', canvas: { width: S, height: S }, cell: CELL, shape, palette, background: bgHex, durationFrames: 1, upscale: 12 }, present: { mode: 'square', gap: 1, gradient: { normal: [0, -1] } } }
+  const img768 = drawFrame(spec768, 0).image
+  const isBg768 = (q) => Math.abs(q[0] - bg.r) + Math.abs(q[1] - bg.g) + Math.abs(q[2] - bg.b) < 10
+  const px768 = (x, y) => { const i = (y * img768.width + x) * 4; return [img768.data[i], img768.data[i + 1], img768.data[i + 2]] }
+  let b2 = 0, o2 = 0, a2 = 0, n2 = 0, x2 = 0, s2 = 0, m2 = 0
+  const cs2 = new Set()
+  for (let r = 0; r < 64; r++) for (let c = 0; c < 64; c++) {
+    const q = px768(c * 12 + 6, r * 12 + 6)
+    const e2 = !isBg768(q)
+    const cell = ans[r][c]
+    if (e2 && cell.on) {
+      b2++
+      cs2.add(q.join(','))
+      const d = Math.max(...[0, 1, 2].map((k) => Math.abs(q[k] - cell.rgb[k])))
+      if (d === 0) x2++
+      if (d <= 8) n2++
+      s2 += d
+      if (d > m2) m2 = d
+    } else if (e2 && !cell.on) o2++
+    else if (!e2 && cell.on) a2++
+  }
+  console.log('[取样点②] 768 成品图格中心：IoU=' + (b2 / (b2 + o2 + a2)).toFixed(3) + ' 完全相同=' + x2 + ' 容差<=8=' + n2 + '/' + b2 + ' 平均Δ=' + (b2 ? (s2 / b2).toFixed(1) : '-') + ' 最大Δ=' + m2 + ' 颜色=' + cs2.size + '（只引擎 ' + o2 + ' 只答案 ' + a2 + '）')
+}
+
+console.log('=== 全局（取样点①：64×64 格图每格 1 像素）===')
 console.log('覆盖 IoU=' + iou.toFixed(3) + '（共同 ' + both + '，只引擎 ' + onlyEng + '，只答案 ' + onlyAns + '）')
 const colorSet = new Set()
 for (let i = 0; i < 64 * 64; i++) { if (!eng[i]) continue; colorSet.add(eng[i].rgb.join(',')) }

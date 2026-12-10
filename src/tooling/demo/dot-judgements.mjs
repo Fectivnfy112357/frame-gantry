@@ -46,6 +46,7 @@ const colors = new Set()
 for (let i = 0; i < 64 * 64; i++) { const p = px(base.img, i); if (!isBg(p)) colors.add(p.join(',')) }
 ok('判据①: 整图不同颜色种数 >= 200', colors.size >= 200, '实测 ' + colors.size + ' 种')
 // 改坏：把色带压成一个色标（两档同色）后必须红
+// 改坏：所有色带压成同一个单色标（色相多样性消失）
 const flatPal = { ...palette, ramps: Object.fromEntries(Object.entries(palette.ramps).map(([k, v]) => [k, [v[0], v[0]]])) }
 const flat = drawFrame({ ...specs(), palette: flatPal }, 0).image
 const flatColors = new Set()
