@@ -1,8 +1,8 @@
 /**
  * shapeSolve / figureSolve / cameraSolve —— 文档 → 中间表示（ResolvedLayer[]）。
  *
- * 只依赖几何 + det + 本文档类型，不碰渲染、不碰浏览器：所以 Node 侧与页面侧能共用同一份求解。
- * 层序是全序（order 重复直接报错），因为并列会让绘制顺序退化成数组顺序。
+ * 只依赖几何 + 本文档类型，不碰渲染、不碰浏览器，所以 Node 侧与页面侧共用同一份求解。
+ * 三条规则在这里兑现：层序全序、描边按格取整、同材质连续体的接缝描边可被压掉。
  */
 import type { FigureDoc, ShapeDoc, ShapePartDoc, CameraPlan } from '../../schema/src/authoring-docs.ts'
 import type { Polygon } from './geometry/path.ts'
@@ -12,22 +12,34 @@ import { FormError } from './geometry/bezier.ts'
 import type { Vec2 } from './geometry/vec.ts'
 import { rigFromProportions } from './figure/rig.ts'
 import { fk, degrees } from './figure/fk.ts'
-import { attachTransform } from './figure/attach.ts'
+import { attachTransform, type PartTransform } from './figure/attach.ts'
 import { celRamp } from './shading/ramp.ts'
 import { celShade } from './shading/shade.ts'
 import { celOutline } from './shading/outline.ts'
 
+/** 逐格光向分档的参数：渲染器拿它在每格上求 bias。 */
+export interface LightingSpec {
+  center: Vec2
+  radius: number
+  light: Vec2
+  hi: number
+  lo: number
+  baseLevel: number
+}
+
 export interface ResolvedLayer {
   id: string
-  /** 语义色角色（palette 里的键） */
   role: string
   level: number
   polygon: Polygon
   outline?: { polygon: Polygon; role: string }
-  /** 色区图层必须被部件轮廓裁剪（不裁就会溢到相邻部件上） */
+  /** 色区图层必须被部件轮廓裁剪 */
   clip?: Polygon
+  /** 这些部件的填充压掉本层的接缝段（只对描边层有意义） */
+  exclude?: Polygon[]
+  /** 逐格分档光照；给了就忽略固定 level（按格心求 bias） */
+  lighting?: LightingSpec
   order: number
-  /** 来源部件（排错用） */
   from: string
 }
 
@@ -35,13 +47,13 @@ export interface SolveQuery {
   frame: number
   pose?: string
   expression?: string
-  /** 虚拟光向，design-space 坐标；默认左上 */
   light?: Vec2
+  /** 每格 design 单位；描边宽度按它取整 */
+  cell?: number
 }
 
 export interface SolveResult {
   layers: ResolvedLayer[]
-  /** ramp 名 → 档数，供 checkDoc 与渲染期解析调色板 */
   ramps: Record<string, number>
   pose: Record<string, { pos: Vec2; rot: number }>
 }
@@ -76,35 +88,63 @@ function solveParts(
 ): SolveResult {
   assertTotalOrder(parts)
   const light = q.light ?? DEFAULT_LIGHT
+  const cell = q.cell && q.cell > 0 ? q.cell : 4
+
+  // 第一遍：所有部件的世界轮廓与变换。描边的 exclude 需要引用别的部件。
+  const worlds = new Map<string, Polygon>()
+  const transforms = new Map<string, PartTransform>()
+  for (const part of parts) {
+    const t = attachTransform(pose, part.bind)
+    transforms.set(part.id, t)
+    worlds.set(part.id, transformPolygon(partPolygon(part), { tx: t.tx, ty: t.ty, rot: t.rot }))
+  }
+
   const layers: ResolvedLayer[] = []
   const ramps: Record<string, number> = {}
   const ordered = [...parts].sort((a, b) => a.order - b.order)
   for (const part of ordered) {
-    const t = attachTransform(pose, part.bind)
-    const local = partPolygon(part)
-    const world = transformPolygon(local, { tx: t.tx, ty: t.ty, rot: t.rot })
+    const t = transforms.get(part.id) as PartTransform
+    const world = worlds.get(part.id) as Polygon
     const roll = celRamp({ baseRole: part.fill.ramp, levels: 3 })
     ramps[part.fill.ramp] = roll.levels
-    const baseLevel = part.fill.level === undefined || part.fill.level === 'auto' ? Math.floor(roll.levels / 2) : part.fill.level
+    const baseLevel =
+      part.fill.level === undefined || part.fill.level === 'auto' ? Math.floor(roll.levels / 2) : part.fill.level
+
     if (part.stroke) {
-      const outline = celOutline(world, { width: part.stroke.width, role: part.stroke.role, join: part.stroke.join })
+      const widthCells = Math.max(1, Math.round(part.stroke.width / cell))
+      const outline = celOutline(world, {
+        widthCells,
+        cell,
+        role: part.stroke.role,
+        join: part.stroke.join,
+        miterLimit: 3
+      })
+      const exclude = (part.stroke.over ?? [])
+        .map((id) => worlds.get(id))
+        .filter((p): p is Polygon => Array.isArray(p))
       layers.push({
         id: part.id + '.outline',
         role: outline.role,
         level: 0,
         polygon: outline.polygon,
+        exclude: exclude.length > 0 ? exclude : undefined,
         order: part.order,
         from: label + ':' + part.id
       })
     }
+
     layers.push({
       id: part.id,
       role: part.fill.ramp,
       level: baseLevel,
       polygon: world,
+      lighting: part.terminator
+        ? terminatorFor(world, part, light, baseLevel)
+        : undefined,
       order: part.order,
       from: label + ':' + part.id
     })
+
     if (part.shade && part.shade.length > 0) {
       const center = measure(world).centroid
       const shaped = celShade({
@@ -119,7 +159,7 @@ function solveParts(
         }))
       })
       for (const s of shaped) {
-        if (s.level === baseLevel) continue // 与基档相同就不产生新层，避免无谓重绘
+        if (s.level === baseLevel) continue
         layers.push({
           id: part.id + '.' + s.id,
           role: part.fill.ramp,
@@ -133,6 +173,20 @@ function solveParts(
     }
   }
   return { layers, ramps, pose }
+}
+
+function terminatorFor(world: Polygon, part: ShapePartDoc, light: Vec2, baseLevel: number): LightingSpec {
+  const m = measure(world)
+  const spec = part.terminator ?? {}
+  const radius = spec.radius ?? Math.max(m.bbox.w, m.bbox.h) / 2
+  return {
+    center: m.centroid,
+    radius: radius > 0 ? radius : 1,
+    light,
+    hi: spec.hi ?? 0.3,
+    lo: spec.lo ?? -0.35,
+    baseLevel
+  }
 }
 
 function partPolygon(part: ShapePartDoc): Polygon {
@@ -157,16 +211,12 @@ export interface CameraState {
   progress: number
 }
 
-/** cameraSolve：L1 逐帧纯查询，O(1)、无表。 */
 export function cameraSolve(plan: CameraPlan, frame: number, q: { totalFrames?: number } = {}): CameraState {
   if (!Number.isInteger(frame) || frame < 0) throw new FormError('E_CAMERA_FRAME', 'frame must be a non-negative integer')
   const total = q.totalFrames && q.totalFrames > 0 ? q.totalFrames : 1
   const p = Math.min(1, Math.max(0, frame / Math.max(1, total - 1)))
   const from = plan.rig.from ?? plan.target
   const to = plan.rig.to ?? plan.target
-  const position: [number, number] = [
-    from[0] + (to[0] - from[0]) * p,
-    from[1] + (to[1] - from[1]) * p
-  ]
+  const position: [number, number] = [from[0] + (to[0] - from[0]) * p, from[1] + (to[1] - from[1]) * p]
   return { position, fov: plan.fov[0] + (plan.fov[1] - plan.fov[0]) * p, progress: p }
 }

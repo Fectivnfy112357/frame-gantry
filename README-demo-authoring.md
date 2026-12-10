@@ -1,7 +1,7 @@
 # demo：点阵像素二次元少女（authoring 工具链可行性验证）
 
-这不是交付物，是**一次链路验证**：一份角色文档 + 一条栅格链 → authoring 求解 → 栅格链 → 一张 PNG。
-没有一行「逐像素操作」，也没有接 HyperFrames 的浏览器渲染路径（Node 侧最小离屏光栅器替代）。
+不是交付物，是一次链路验证：一份角色文档 + 一条栅格链 → authoring 求解 → 栅格链 → 一张 PNG。
+没有逐像素操作；没有接 HyperFrames 浏览器路径（Node 侧离屏光栅器替代）。
 
 ## 跑法
 
@@ -13,27 +13,43 @@ node --experimental-strip-types src/tooling/demo/draw-pixel-girl.mjs
 
 产物（`out/` 已 gitignore）：
 
-- `out/demo/pixel-girl/frame-00000.png` —— 主图，quantize → dither，768×960（256×320 网格 ×3）
-- `out/demo/pixel-girl-poster/frame-00000.png` —— 同角色 + 另一条链，threshold(4 阶) → quantize → dither(8)
+- `out/demo/pixel-girl/frame-00000.png` —— 主图（cell=2 → 512×640 采样网格 → ×2 → 1024×1280）
+- `out/demo/pixel-girl-poster/frame-00000.png` —— 同角色换链：threshold(4 阶) → quantize → dither(8)
 
-## 这份 demo 用到了什么
+`NO_RUN=1` 只导出文档不渲图，供探针脚本 import。
 
-| 层 | 入口 | 落在哪 |
+## 成像链路（2026-12-10 修正后）
+
+```
+FigureDoc/PaletteDoc/RasterChainDoc
+  → checkDoc（闭合/层序/档位/网格余数/op 序）
+  → shapeSolve(立即求值，带 cell)
+       · figure.rig / fk / attach   → 每部件世界轮廓
+       · 描边：widthCells = round(width/cell)，form.offset（绕向感知）
+       · 光照：cel.shade 手写区域（clip 到部件） 或 terminator 逐格分档
+  → 直接按采样网格落格（rasterize/gridfill.ts：子扫描线覆盖率 ≥ 0.5 落色）
+  → rasterApply（quantize / dither，可选 threshold）
+  → 整数倍最近邻放大 → PNG
+```
+
+**注意**：旧版是「design 分辨率抗锯齿合成 → raster.pixelate 按格投票」。该两段式采样已从主链
+移除（见 `raster/src/pixelate.ts` 顶部说明），`pixelate` 仍保留但不再是渲染路径。
+
+## 引擎改动（本轮）
+
+| 改动 | 文件 | 修的问题 |
 |---|---|---|
-| 高层 | `renderFrames(project, { outDir, range })` | `packages/sdk/api/src/authoring.ts` |
-| 中层 | `composeProject` / `defineFigureDoc` / `definePaletteDoc` / `defineRasterChainDoc` / `defineCameraPlanDoc` / `checkDoc` | 同上 |
-| 求解 | `shapeSolve` / `figureSolve` / `cameraSolve` | `packages/engine/authoring/src/solve.ts` |
-| 几何 | `form.path` `form.bezier` `form.offset` `form.measure` | `packages/engine/authoring/src/geometry/` |
-| 骨架 | `figure.rig` `figure.fk` `figure.attach` | `packages/engine/authoring/src/figure/` |
-| 上色 | `cel.ramp` `cel.shade` `cel.outline` `palette.ramp` `palette.lock` | `packages/engine/authoring/src/shading/` |
-| 栅格 | `raster.grid` `raster.sample` `raster.pixelate` `raster.quantize` `raster.dither` `raster.threshold` `rasterApply` | `packages/engine/raster/src/` |
-| 确定性 | `det.rng` `det.jitter` `det.ease` `det.spring` `det.time` `det.frame-at` | `packages/engine/det/src/` |
-| 文档类型 | ShapeDoc / FigureDoc / RasterChainDoc / CameraPlan / PaletteDoc | `packages/engine/schema/src/authoring-docs.ts` |
+| 网格原生栅格化 | `authoring/src/rasterize/gridfill.ts` | 双重采样导致的边界抖动与描边塌陷 |
+| 描边按格取整 | `authoring/src/shading/outline.ts`、`authoring/src/solve.ts` | 描边粗细随相位在 1/2 格之间跳 |
+| 绕向感知 offset | `authoring/src/geometry/offset.ts` | 镜像部件的描边往内缩（右侧细、左侧粗） |
+| 接缝描边压制 | `solve.ts` 的 `stroke.over` | 同材质连续体各描一圈，手/臂、袜/腿像分段香肠 |
+| 逐格光向分档 | `authoring/src/shading/terminator.ts` | 区域质心单值 bias 导致的矩形色块 |
 
-## 已知粗糙（都在主回复里列了，这里只留最短版）
+## 已知粗糙
 
-- 色区（`cel.shade`）的 auto 法线是「区域质心相对部件质心的方向」，不是真法线。
-- `form.offset` 只做 miter，凹角会自交；没有 `form.boolean`，所以真凹形描边会出现尖刺。
-- 离屏光栅器是 demo 落点：even-odd 填充、4 条子扫描线超采样、无渐变/文字/布尔。
-- `composeProject` 产出的 Project 字段齐备但**没有跑 zod 校验**；文档也没有真的写进 `manifest.assets[]`。
-- `encodeFrames` 调 ffmpeg 的代码在，但没跑过（demo 不需要视频）。
+- `terminator` 的分界是**直线半平面**：大件上会看到一条直的明暗边，不是沿轮廓弯曲的形体阴影。
+- `form.offset` 只做 miter，没有布尔自剪；凹角环会自交（起点/发梢能看到轻微尖刺）。
+- 光栅器 even-odd 填充、无渐变/文字/布尔；`clip`/`exclude` 是逐格点测试，不做边缘抗锯齿。
+- `composeProject` 产出的 Project 字段齐备但没跑 zod；文档没写进 `manifest.assets[]`。
+- `encodeFrames` 调 ffmpeg 的代码在，但没跑过。
+- 角色几何是手工调的：手臂是四段直线、没有肌肉起伏、没有手指、头发没有分束——这些是内容工作量。

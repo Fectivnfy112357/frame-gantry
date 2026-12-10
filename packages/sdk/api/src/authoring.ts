@@ -26,11 +26,11 @@ import {
 } from '../../../engine/authoring/src/check.ts'
 import { shapeSolve, cameraSolve, type ResolvedLayer } from '../../../engine/authoring/src/solve.ts'
 import { parseHex } from '../../../engine/authoring/src/shading/palette.ts'
-import { createCanvas, fillPolygon } from '../../../engine/authoring/src/rasterize/scanline.ts'
+import { createCellCanvas, fillCells } from '../../../engine/authoring/src/rasterize/gridfill.ts'
+import { terminatorBias } from '../../../engine/authoring/src/shading/terminator.ts'
 import { encodePng } from '../../../engine/authoring/src/rasterize/png.ts'
 import {
   checkChainOrder,
-  pixelate,
   rasterApply,
   upscaleNearest,
   createImage,
@@ -156,6 +156,8 @@ export interface FilmSpec {
   canvas: { width: number; height: number }
   /** 输出放大倍数（整数），栅格链产出的图按它放大 */
   upscale?: number
+  /** 采样网格边长（design 单位）；缺省取栅格链的 grid.cell */
+  cell?: number
   figure?: FigureDoc
   shape?: ShapeDoc
   palette: PaletteDoc
@@ -277,35 +279,67 @@ export async function renderFrames(project: ComposedProject, opts: RenderOptions
   }
 }
 
-/** 单帧成像：求解 → 画到 design-space → 栅格链 → 整数倍放大。 */
+/**
+ * 单帧成像：求解 → 直接按采样网格落格 → 栅格链 → 整数倍放大。
+ *
+ * 与上一版的区别是架构性的：不再「在 design 分辨率做抗锯齿合成、再按格投票缩小」。
+ * 网格就是采样网格（设计文档 §3.1.3 的原文），每个格子按子扫描线算覆盖率、过阈值落色。
+ * 收益：边界归属由几何决定、描边宽度是整数格、不再出现投票出来的第三种颜色。
+ */
 export function drawFrame(
   spec: FilmSpec,
   frame: number
 ): { image: RasterImage; observations: { uniqueColors: number; ops: string[]; warnings: string[]; layers: number } } {
   const doc = spec.figure ?? spec.shape
   if (!doc) throw new SdkError('E_FILM_SPEC', 'film spec carries neither a figure nor a shape doc')
-  const camera = spec.camera ? cameraSolve(spec.camera, frame, { totalFrames: spec.durationFrames ?? 1 }) : null
-  const solved = shapeSolve(doc, { frame })
-  const canvas = createCanvas(spec.canvas.width, spec.canvas.height, parseRgba(spec.background ?? '#f0e9dc'))
-  for (const layer of solved.layers) {
-    const color = paletteColor(spec.palette, layer)
-    fillPolygon(canvas, layer.polygon, color, layer.clip ? { clip: layer.clip } : {})
+  const cell = spec.cell ?? spec.chain?.grid.cell ?? 4
+  if (spec.canvas.width % cell !== 0 || spec.canvas.height % cell !== 0) {
+    throw new SdkError('E_RASTER_GRID', 'canvas ' + spec.canvas.width + 'x' + spec.canvas.height + ' is not a multiple of cell ' + cell)
   }
-  let image: RasterImage = { width: canvas.width, height: canvas.height, data: canvas.data }
+  const cols = spec.canvas.width / cell
+  const rows = spec.canvas.height / cell
+  const camera = spec.camera ? cameraSolve(spec.camera, frame, { totalFrames: spec.durationFrames ?? 1 }) : null
+  const solved = shapeSolve(doc, { frame, cell })
+  const canvas = createCellCanvas(cols, rows, cell, spec.chain?.grid.anchor ?? [0, 0], parseRgba(spec.background ?? '#f0e9dc'))
+  for (const layer of solved.layers) {
+    const base = paletteColor(spec.palette, layer)
+    const lighting = layer.lighting
+    fillCells(canvas, layer.polygon, base, {
+      clip: layer.clip,
+      exclude: layer.exclude,
+      colorAt: lighting
+        ? (cx: number, cy: number) =>
+            rampColor(
+              spec.palette,
+              layer.role,
+              lighting.baseLevel +
+                terminatorBias(cx, cy, {
+                  center: lighting.center,
+                  radius: lighting.radius,
+                  light: lighting.light,
+                  hi: lighting.hi,
+                  lo: lighting.lo
+                })
+            )
+        : undefined
+    })
+  }
+  let image: RasterImage = { width: cols, height: rows, data: canvas.data }
   let observations = { uniqueColors: 0, ops: [] as string[], warnings: [] as string[], layers: solved.layers.length }
   if (spec.chain) {
-    const pix = pixelate(image, { x: 0, y: 0, w: image.width, h: image.height }, {
-      grid: { cell: spec.chain.grid.cell, anchor: spec.chain.grid.anchor },
-      edgePreserve: true
-    })
     const applied = rasterApply(
       spec.chain,
-      pix.image,
-      { x: 0, y: 0, w: pix.cols, h: pix.rows },
+      image,
+      { x: 0, y: 0, w: cols, h: rows },
       (id) => (id === spec.palette.id ? flattenRamps(spec.palette) : undefined)
     )
     image = applied.image
-    observations = { ...observations, uniqueColors: applied.observations.uniqueColors, ops: applied.observations.ops, warnings: applied.observations.warnings }
+    observations = {
+      ...observations,
+      uniqueColors: applied.observations.uniqueColors,
+      ops: applied.observations.ops,
+      warnings: applied.observations.warnings
+    }
   }
   const upscale = spec.upscale ?? 1
   if (upscale !== 1) image = upscaleNearest(image, upscale)
@@ -361,6 +395,16 @@ export function describe(query: { kind?: DocKind } = {}): Record<string, unknown
     return { kind: query.kind, supported: catalog.docs.includes(query.kind) }
   }
   return catalog
+}
+
+function rampColor(palette: PaletteDoc, role: string, level: number): [number, number, number, number] {
+  const ramp = palette.ramps[role]
+  if (!ramp || ramp.length === 0) {
+    throw new SdkError('E_PALETTE_ROLE', 'palette "' + palette.id + '" has no ramp for role "' + role + '"')
+  }
+  const idx = Math.min(ramp.length - 1, Math.max(0, Math.round(level)))
+  const c = parseHex(ramp[idx] as string)
+  return [c.r, c.g, c.b, 255]
 }
 
 function paletteColor(palette: PaletteDoc, layer: ResolvedLayer): [number, number, number, number] {

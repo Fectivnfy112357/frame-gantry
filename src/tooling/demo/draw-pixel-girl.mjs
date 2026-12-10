@@ -87,30 +87,27 @@ parts.push(part({
   geometry: {
     path: d([
       ['M', 0, -118],
-      ['C', 58, -118, 100, -80, 104, -16],
-      ['C', 108, 46, 112, 130, 116, 214],
-      ['C', 118, 270, 108, 320, 88, 356],
-      ['L', -88, 356],
-      ['C', -108, 320, -118, 270, -116, 214],
-      ['C', -112, 130, -108, 46, -104, -16],
-      ['C', -100, -80, -58, -118, 0, -118],
+      ['C', 56, -118, 92, -80, 96, -16],
+      ['C', 100, 46, 104, 130, 108, 214],
+      ['C', 110, 270, 100, 320, 82, 356],
+      ['L', -82, 356],
+      ['C', -100, 320, -110, 270, -108, 214],
+      ['C', -104, 130, -100, 46, -96, -16],
+      ['C', -92, -80, -56, -118, 0, -118],
       ['Z']
     ])
   },
   fill: { ramp: 'hair' },
   stroke: { width: 7, role: 'ink' },
-  shade: [
-    { id: 'gloss', path: d([['M', -90, -86], ['L', 90, -86], ['L', 82, -56], ['L', -82, -56], ['Z']]), bias: 'auto' },
-    { id: 'depth', path: d([['M', -92, 140], ['L', 92, 140], ['L', 88, 356], ['L', -88, 356], ['Z']]), bias: -1 }
-  ]
+  terminator: { hi: 0.28, lo: -0.3 }
 }))
 
 const tail = [
-  ['M', -116, -30],
-  ['C', -156, 40, -192, 130, -200, 230],
-  ['C', -206, 330, -202, 440, -192, 540],
-  ['C', -170, 520, -158, 440, -156, 340],
-  ['C', -154, 240, -148, 100, -116, -30],
+  ['M', -112, -26],
+  ['C', -150, 26, -186, 108, -196, 196],
+  ['C', -201, 286, -195, 384, -184, 470],
+  ['C', -166, 448, -156, 384, -154, 312],
+  ['C', -152, 226, -140, 96, -112, -26],
   ['Z']
 ]
 parts.push(part({
@@ -119,7 +116,7 @@ parts.push(part({
   geometry: { path: d(tail) },
   fill: { ramp: 'tail' },
   stroke: { width: 7, role: 'ink' },
-  shade: [{ id: 'depth', path: d([['M', -202, 200], ['L', -156, 200], ['L', -156, 540], ['L', -190, 540], ['L', -200, 340], ['Z']]), bias: -1 }]
+  terminator: { hi: 0.25, lo: -0.32 }
 }))
 parts.push(part({
   id: 'hair.tailR',
@@ -127,7 +124,7 @@ parts.push(part({
   geometry: { path: d(mir(tail)) },
   fill: { ramp: 'tail' },
   stroke: { width: 7, role: 'ink' },
-  shade: [{ id: 'depth', path: d([['M', 202, 200], ['L', 156, 200], ['L', 156, 540], ['L', 190, 540], ['L', 200, 340], ['Z']]), bias: -1 }]
+  terminator: { hi: 0.25, lo: -0.32 }
 }))
 // 发带
 parts.push(part({
@@ -155,21 +152,23 @@ for (const side of ['L', 'R']) {
     geometry: { path: leg([['M', -34, -8], ['L', 34, -8], ['L', 29, 312], ['L', -29, 312], ['Z']]) },
     fill: { ramp: 'skin' },
     stroke: { width: 7, role: 'ink' },
-    shade: [{ id: 'inner', path: leg([['M', s === -1 ? 8 : -34, 20], ['L', 34, 20], ['L', 29, 312], ['L', 8, 312], ['Z']]), bias: -1 }]
+    shade: [{ id: 'innerEdge', path: leg([['M', s === -1 ? 16 : -34, 10], ['L', 34, 10], ['L', 29, 312], ['L', 16, 312], ['Z']]), bias: -1 }]
   }))
   parts.push(part({
     id: 'leg.calf' + side,
     bind: { joint: 'knee' + side },
     geometry: { path: leg([['M', -29, -18], ['L', 29, -18], ['L', 24, 269], ['L', -24, 269], ['Z']]) },
     fill: { ramp: 'skin' },
-    stroke: { width: 6, role: 'ink' }
+    stroke: { width: 6, role: 'ink', over: ['leg.thigh' + side] },
+
   }))
   parts.push(part({
     id: 'leg.sock' + side,
     bind: { joint: 'knee' + side },
     geometry: { path: leg([['M', -25, 26], ['L', 25, 26], ['L', 23, 274], ['L', -23, 274], ['Z']]) },
     fill: { ramp: 'sock' },
-    stroke: { width: 6, role: 'ink' }
+    stroke: { width: 6, role: 'ink', over: ['leg.calf' + side] },
+    shade: [{ id: 'cuff', path: leg([['M', -25, 26], ['L', 25, 26], ['L', 25, 40], ['L', -25, 40], ['Z']]), bias: -1 }]
   }))
   parts.push(part({
     id: 'leg.shoe' + side,
@@ -199,8 +198,10 @@ parts.push(part({
   fill: { ramp: 'skirt' },
   stroke: { width: 7, role: 'ink' },
   shade: [
-    { id: 'pleat1', path: d([['M', -52, -100], ['L', -40, -100], ['L', -48, 198], ['L', -68, 198], ['Z']]), bias: -1 },
-    { id: 'pleat2', path: d([['M', 30, -100], ['L', 44, -100], ['L', 58, 200], ['L', 38, 200], ['Z']]), bias: -1 },
+    { id: 'litSide', path: d([['M', -78, -100], ['L', -60, -100], ['L', -96, 196], ['L', -118, 196], ['Z']]), bias: 1 },
+    { id: 'backSide', path: d([['M', 58, -100], ['L', 78, -100], ['C', 100, -20, 130, 100, 144, 196], ['L', 100, 196], ['C', 88, 100, 70, -10, 58, -100], ['Z']]), bias: -1 },
+    { id: 'pleat1', path: d([['M', -46, -100], ['L', -38, -100], ['L', -46, 198], ['L', -58, 198], ['Z']]), bias: -1 },
+    { id: 'pleat2', path: d([['M', 34, -100], ['L', 42, -100], ['L', 54, 200], ['L', 42, 200], ['Z']]), bias: -1 },
     { id: 'hem', path: d([['M', -138, 178], ['L', 138, 178], ['L', 146, 200], ['L', -146, 200], ['Z']]), bias: -1 }
   ]
 }))
@@ -225,10 +226,8 @@ parts.push(part({
   fill: { ramp: 'cloth' },
   stroke: { width: 7, role: 'ink' },
   shade: [
-    { id: 'side', path: d([['M', 84, -56], ['L', 126, -72], ['L', 130, -20], ['L', 128, 40], ['L', 116, 96], ['L', 94, 100], ['Z']]), bias: -1 },
-    { id: 'armholeL', path: d([['M', -124, -66], ['L', -98, -62], ['L', -100, 10], ['L', -122, 14], ['Z']]), bias: -1 },
-    { id: 'armholeR', path: d([['M', 124, -66], ['L', 98, -62], ['L', 100, 10], ['L', 122, 14], ['Z']]), bias: -1 },
-    { id: 'light', path: d([['M', -104, -60], ['L', -40, -84], ['L', 10, -84], ['L', 4, -40], ['L', -96, -30], ['Z']]), bias: 1 }
+    { id: 'sideBack', path: d([['M', 86, -62], ['C', 110, -58, 118, -12, 116, 38], ['C', 113, 98, 100, 136, 84, 152], ['L', 62, 148], ['C', 84, 118, 94, 68, 92, 8], ['Z']]), bias: -1 },
+    { id: 'shoulderLight', path: d([['M', -102, -56], ['C', -72, -82, -22, -90, 18, -88], ['L', 14, -62], ['C', -22, -64, -68, -56, -98, -32], ['Z']]), bias: 1 }
   ]
 }))
 
@@ -262,34 +261,34 @@ for (const side of ['L', 'R']) {
   parts.push(part({
     id: 'arm.sleeve' + side,
     bind: { joint: 'shoulder' + side },
-    geometry: { path: arm([['M', -39, -16], ['C', -43, 26, -25, 58, 0, 62], ['C', 25, 58, 43, 26, 39, -16], ['C', 25, -32, -25, -32, -39, -16], ['Z']]) },
+    geometry: { path: arm([['M', -43, -14], ['C', -47, 24, -28, 60, 0, 66], ['C', 28, 60, 47, 24, 43, -14], ['C', 26, -32, -26, -32, -43, -14], ['Z']]) },
     fill: { ramp: 'cloth' },
-    stroke: { width: 7, role: 'ink' },
-    shade: [{ id: 'under', path: arm([['M', -34, 24], ['L', 34, 24], ['L', 22, 60], ['L', -22, 60], ['Z']]), bias: -1 }]
+    stroke: { width: 7, role: 'ink', over: ['torso.blouse'] },
+    terminator: { hi: 0.34, lo: -0.28 }
   }))
   parts.push(part({
     id: 'arm.upper' + side,
     bind: { joint: 'shoulder' + side },
-    geometry: { path: arm([['M', -20, 36], ['L', 20, 36], ['L', 17, 172], ['L', -17, 172], ['Z']]) },
+    geometry: { path: arm([['M', -24, 42], ['L', 24, 42], ['L', 20, 174], ['L', -20, 174], ['Z']]) },
     fill: { ramp: 'skin' },
-    stroke: { width: 6, role: 'ink' }
+    stroke: { width: 6, role: 'ink', over: ['arm.sleeve' + side] }
   }))
   parts.push(part({
     id: 'arm.fore' + side,
     bind: { joint: 'elbow' + side },
-    geometry: { path: arm([['M', -17, -12], ['L', 17, -12], ['L', 13, 176], ['L', -13, 176], ['Z']]) },
+    geometry: { path: arm([['M', -20, -14], ['L', 20, -14], ['L', 14, 176], ['L', -14, 176], ['Z']]) },
     fill: { ramp: 'skin' },
-    stroke: { width: 6, role: 'ink' },
-    shade: [{ id: 'side', path: arm([['M', s === -1 ? 3 : -17, -10], ['L', 17, -10], ['L', 13, 176], ['L', 3, 176], ['Z']]), bias: -1 }]
+    stroke: { width: 6, role: 'ink', over: ['arm.upper' + side] },
+    shade: [{ id: 'outEdge', path: arm([['M', s === -1 ? -18 : 4, -10], ['L', 18, -10], ['L', 14, 176], ['L', 4, 176], ['Z']]), bias: -1 }]
   }))
   parts.push(part({
     id: 'arm.hand' + side,
     bind: { joint: 'wrist' + side },
     geometry: {
-      path: arm([['M', -15, 0], ['C', 6, -10, 19, 8, 16, 32], ['C', 13, 54, -12, 52, -15, 34], ['C', -18, 18, -16, 4, -15, 0], ['Z']])
+      path: arm([['M', -17, -2], ['C', 4, -12, 21, 4, 19, 28], ['C', 17, 52, -11, 54, -15, 34], ['C', -19, 16, -19, 4, -17, -2], ['Z']])
     },
     fill: { ramp: 'skin' },
-    stroke: { width: 6, role: 'ink' }
+    stroke: { width: 6, role: 'ink', over: ['arm.fore' + side] }
   }))
 }
 
@@ -300,7 +299,7 @@ parts.push(part({
   geometry: { path: d([['M', -21, -18], ['L', 21, -18], ['L', 24, 34], ['L', -24, 34], ['Z']]) },
   fill: { ramp: 'skin' },
   stroke: { width: 7, role: 'ink' },
-  shade: [{ id: 'jawshadow', path: d([['M', -22, -18], ['L', 22, -18], ['L', 23, 0], ['L', -23, 0], ['Z']]), bias: -1 }]
+  terminator: { hi: 0.4, lo: -0.5 }
 }))
 parts.push(part({
   id: 'head.face',
@@ -316,12 +315,8 @@ parts.push(part({
     ])
   },
   fill: { ramp: 'skin' },
-  stroke: { width: 7, role: 'ink' },
-  shade: [
-    { id: 'fringes', path: d([['M', -64, -18], ['L', 64, -18], ['L', 60, 6], ['L', -60, 6], ['Z']]), bias: -1 },
-    { id: 'cheekL', path: d(ellipse(-46, 40, 16, 12)), bias: -1 },
-    { id: 'cheekR', path: d(ellipse(46, 40, 16, 12)), bias: -1 }
-  ]
+  stroke: { width: 7, role: 'ink', over: ['neck'] },
+  terminator: { hi: 0.34, lo: -0.5 }
 }))
 
 // 表情通道：腮红、眼、眉、嘴
@@ -346,33 +341,33 @@ for (const side of ['L', 'R']) {
   parts.push(part({
     id: 'eye.white' + side,
     bind: { joint: 'head' },
-    geometry: { path: eye(ellipse(-34, 14, 25, 21)) },
+    geometry: { path: eye(ellipse(-33, 18, 19, 17)) },
     fill: { ramp: 'white' },
-    stroke: { width: 5, role: 'ink' }
+    stroke: { width: 4, role: 'ink' }
   }))
   parts.push(part({
     id: 'eye.iris' + side,
     bind: { joint: 'head' },
-    geometry: { path: eye(ellipse(-34, 16, 18, 19)) },
+    geometry: { path: eye(ellipse(-33, 20, 14, 15)) },
     fill: { ramp: 'eye' },
-    shade: [{ id: 'lower', path: eye([['M', -52, 24], ['L', -16, 24], ['L', -18, 36], ['L', -50, 36], ['Z']]), bias: 1 }]
+    shade: [{ id: 'lower', path: eye([['M', -47, 29], ['L', -19, 29], ['L', -21, 38], ['L', -45, 38], ['Z']]), bias: 1 }]
   }))
   parts.push(part({
     id: 'eye.pupil' + side,
     bind: { joint: 'head' },
-    geometry: { path: eye(ellipse(-34, 17, 8, 10)) },
+    geometry: { path: eye(ellipse(-33, 21, 6, 7.5)) },
     fill: { ramp: 'eye', level: 0 }
   }))
   parts.push(part({
     id: 'eye.glint' + side,
     bind: { joint: 'head' },
-    geometry: { path: eye(ellipse(-41, 7, 7, 6)) },
+    geometry: { path: eye(ellipse(-39, 13, 5, 4.5)) },
     fill: { ramp: 'white', level: 1 }
   }))
   parts.push(part({
     id: 'eye.glint2' + side,
     bind: { joint: 'head' },
-    geometry: { path: eye(ellipse(-27, 22, 3.5, 3)) },
+    geometry: { path: eye(ellipse(-27, 27, 2.6, 2.4)) },
     fill: { ramp: 'white', level: 1 }
   }))
   parts.push(part({
@@ -380,12 +375,12 @@ for (const side of ['L', 'R']) {
     bind: { joint: 'head' },
     geometry: {
       path: eye([
-        ['M', -59, 4],
-        ['C', -58, -14, -46, -24, -34, -24],
-        ['C', -22, -24, -10, -14, -9, 4],
-        ['L', -9, 10],
-        ['C', -12, -8, -22, -15, -34, -15],
-        ['C', -46, -15, -56, -8, -59, 10],
+        ['M', -52, 12],
+        ['C', -51, 0, -43, -6, -33, -6],
+        ['C', -23, -6, -15, 0, -14, 12],
+        ['L', -14, 17],
+        ['C', -17, 6, -24, 1, -33, 1],
+        ['C', -42, 1, -49, 6, -52, 17],
         ['Z']
       ])
     },
@@ -394,7 +389,7 @@ for (const side of ['L', 'R']) {
   parts.push(part({
     id: 'eye.brow' + side,
     bind: { joint: 'head' },
-    geometry: { path: eye([['M', -55, -34], ['C', -44, -42, -24, -42, -13, -32], ['L', -15, -26], ['C', -26, -35, -44, -35, -54, -28], ['Z']]) },
+    geometry: { path: eye([['M', -50, -30], ['C', -40, -37, -22, -37, -15, -28], ['L', -16, -24], ['C', -23, -31, -40, -31, -49, -25], ['Z']]) },
     fill: { ramp: 'ink' }
   }))
 }
@@ -409,7 +404,7 @@ parts.push(part({
 parts.push(part({
   id: 'face.mouth',
   bind: { joint: 'head' },
-  geometry: { path: d([['M', -12, 52], ['C', -5, 61, 5, 61, 12, 52], ['C', 5, 55, -5, 55, -12, 52], ['Z']]) },
+  geometry: { path: d([['M', -14, 52], ['C', -6, 62, 6, 62, 14, 52], ['C', 6, 56, -6, 56, -14, 52], ['Z']]) },
   fill: { ramp: 'mouth', level: 0 }
 }))
 
@@ -438,17 +433,15 @@ parts.push(part({
       ['M', -66, -6],
       ['C', -68, -58, -38, -88, 0, -88],
       ['C', 38, -88, 68, -58, 66, -6],
-      ['L', 56, -2],
-      ['L', 48, -26],
-      ['L', 38, 2],
-      ['L', 28, -28],
-      ['L', 16, 4],
-      ['L', 4, -30],
-      ['L', -8, 4],
-      ['L', -20, -28],
-      ['L', -32, 2],
-      ['L', -44, -26],
-      ['L', -56, 0],
+      ['L', 54, -10],
+      ['L', 44, -42],
+      ['L', 32, -14],
+      ['L', 18, -44],
+      ['L', 4, -12],
+      ['L', -10, -44],
+      ['L', -24, -14],
+      ['L', -38, -42],
+      ['L', -52, -10],
       ['Z']
     ])
   },
@@ -468,7 +461,7 @@ const figure = defineFigureDoc({
   id: 'figure.pixel-girl',
   units: 'design',
   rig: {
-    proportions: { headRatio: 1 / 6.88, shoulderWidth: 1.46, waistWidth: 0.9, hipWidth: 1.28, headWidth: 0.78, armLength: 1.75, armOut: 0.6 },
+    proportions: { headRatio: 1 / 6.88, shoulderWidth: 1.40, waistWidth: 0.92, hipWidth: 1.28, headWidth: 0.78, armLength: 1.75, armOut: 0.6 },
     feet: [512, 1226],
     totalHeight: 1176
   },
@@ -511,7 +504,7 @@ const chain = defineRasterChainDoc({
   schemaVersion: 1,
   id: 'chain.pixel',
   source: { kind: 'layer', ref: 'figure.pixel-girl' },
-  grid: { cell: 4, anchor: [0, 0] },
+  grid: { cell: 2, anchor: [0, 0] },
   palette: 'girl-palette',
   // 顺序固定：quantize 先于 dither（反序会被 checkDoc 判 E_RASTER_OP_ORDER）
   ops: [
@@ -526,7 +519,7 @@ const posterChain = defineRasterChainDoc({
   schemaVersion: 1,
   id: 'chain.poster',
   source: { kind: 'layer', ref: 'figure.pixel-girl' },
-  grid: { cell: 4, anchor: [0, 0] },
+  grid: { cell: 2, anchor: [0, 0] },
   palette: 'girl-palette',
   ops: [
     { op: 'threshold', levels: 4 },
@@ -545,7 +538,11 @@ const camera = defineCameraPlanDoc({
   fov: [32, 32]
 })
 
+export { figure, palette, chain, posterChain }
+const SKIP_RENDER = process.env.NO_RUN === '1'
+
 // ---------- 校验 → 组合 → 渲染 ----------
+if (!SKIP_RENDER) {
 const checks = {
   figure: checkDoc(figure),
   palette: checkDoc(palette),
@@ -561,6 +558,9 @@ const closedPaths = checks.figure.closures.closedPaths
 console.log('[check] closed paths', closedPaths + '/' + totalPaths)
 const rem = (a, cell) => ((a % cell) + cell) % cell
 console.log(
+  '[render] cell=' + chain.grid.cell + ' design=1024x1280 grid=' + (1024 / chain.grid.cell) + 'x' + (1280 / chain.grid.cell) + ' output x' + 2
+)
+console.log(
   '[check] grid remainder cell=' + chain.grid.cell +
   ' design=' + 1024 + 'x' + 1280 +
   ' → (' + rem(1024, chain.grid.cell) + ',' + rem(1280, chain.grid.cell) + ')'
@@ -570,7 +570,8 @@ const project = composeProject({
   id: 'demo.pixel-girl',
   fps: 24,
   canvas: { width: 1024, height: 1280 },
-  upscale: 3,
+  cell: 2,
+  upscale: 2,
   figure,
   palette,
   chain,
@@ -615,7 +616,8 @@ const posterProject = composeProject({
   id: 'demo.pixel-girl-poster',
   fps: 24,
   canvas: { width: 1024, height: 1280 },
-  upscale: 3,
+  cell: 2,
+  upscale: 2,
   figure,
   palette,
   chain: posterChain,
@@ -630,3 +632,4 @@ for (const f of posters.frames) {
 console.log('[render] poster uniqueColors', posters.observations.uniqueColors, 'ops', posters.observations.ops.join(' → '))
 
 console.log('[describe]', JSON.stringify(describe()).slice(0, 240), '...')
+}

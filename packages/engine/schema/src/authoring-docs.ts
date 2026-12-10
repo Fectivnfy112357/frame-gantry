@@ -19,7 +19,13 @@ export interface ShapePartDoc {
   bind?: { joint: string; offset?: [number, number]; rotation?: number }
   /** 填充：语义 ramp 名 + 档位（数字或 'auto'） */
   fill: { ramp: string; level?: number | 'auto' }
-  stroke?: { width: number; role: string; join?: 'miter' }
+  /**
+   * 描边。width 用 design 单位给，渲染时按 cell 取整成整数格宽（保证粗细一致）。
+   * over：这些部件的填充会压掉本件描边的接缝段（上臂→前臂这类同材质连续体不再各自描一圈）。
+   */
+  stroke?: { width: number; role: string; join?: 'miter'; over?: string[] }
+  /** 光向分档（cel）：按格心相对部件中心的投影给档，不再依赖作者画区域 */
+  terminator?: { hi?: number; lo?: number; radius?: number }
   /** 阴影/高光区域：同一 ramp 的其它档位，按 order 依次叠在填充之上 */
   shade?: Array<{ id: string; path: string; bias?: number | 'auto' }>
   /** 全序；重复即 E_SHAPE_ORDER */
