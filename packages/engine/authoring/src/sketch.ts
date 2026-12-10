@@ -439,6 +439,7 @@ export interface ResolvedPart {
   closed: boolean
   stroke?: { width: number; cells: number; hint: string; tone?: ToneRole }
   knockout?: { widthCells: number }
+  material?: 'line' | 'area'
 }
 
 interface Instance {
@@ -496,6 +497,7 @@ function expandPart(part: SketchPart, rank: number, frames: Map<string, Frame>, 
     subtract: (part.subtract ?? []).filter((x): x is string => typeof x === 'string'),
     stroke,
     grain: part.grain,
+    material: part.material,
     // 线角色：宽度由引擎按「这件最薄的方向」定，至少 1 格；具体挖多宽在出图时算
     knockout:
       part.material === 'line'
@@ -699,7 +701,8 @@ export function resolveSketch(input: SketchDoc): ResolvedSketch {
       sizeHint: inst.sizeHint,
       closed: contours.find((c) => c.id === inst.id)?.closed ?? false,
       stroke: inst.stroke,
-      knockout: inst.knockout
+      knockout: inst.knockout,
+      material: inst.material
     }
   })
 
@@ -788,6 +791,8 @@ export interface SketchRender {
   timings: { resolveMs: number; diagnosticsMs: number; toneMs: number; screenMs: number; encodeMs: number; totalMs: number }
   /** 量程验收指标（从渲出来的画面按网点格算） */
   stats: { p5: number; p50: number; p95: number; medianDotPx: number; dots: number; cells: number }
+  /** 实验探针（只有 collect:true 时给） */
+  collect?: CollectData
   diagnostics: Diagnostic[]
   adjustments: ToneAdjustment[]
 }
@@ -966,7 +971,29 @@ function resolveHex(hexOrRole: string): [number, number, number] {
   return [c.r, c.g, c.b]
 }
 
-export function renderSketch(input: SketchDoc, opts: { outDir: string; name?: string }): SketchRender {
+export interface CollectData {
+  /** 每张墨半调之前的连续明暗场 */
+  platesTone: Array<{ ink: string; width: number; height: number; data: Float32Array }>
+  /** 每格实际用到的点径（px，取各墨最大值）与覆盖率 */
+  cellRadius: Float32Array
+  cellCoverage: Float32Array
+  /** 每格最上面那件（谁盖住了别的） */
+  topPart: string[]
+  /** 每件的声明格数 / 可见格数 / 主要遮挡者 */
+  visibility: Array<{ id: string; declared: number; visible: number; ratio: number; occluders: Array<{ id: string; cells: number }> }>
+  /**
+   * 每件自己的连续明暗场（按**声明范围**求值，与遮挡无关）。
+   * 「脸平不平」要看这个，而不是看画面上被头发盖住之后的样子。
+   */
+  reliefOf: Record<string, Float32Array>
+  /** 擦除掩码（线角色在亮版上挖出的缝），用于量「线」的实测宽度与连续性 */
+  knockMask: Float32Array
+}
+
+export function renderSketch(
+  input: SketchDoc,
+  opts: { outDir: string; name?: string; mapping?: 'legacy' | 'compress'; collect?: boolean }
+): SketchRender {
   const t0 = Date.now()
   const resolved = resolveSketch(input)
   const doc = resolved.doc
@@ -995,6 +1022,10 @@ export function renderSketch(input: SketchDoc, opts: { outDir: string; name?: st
   // ---- 有墨区（统计口径）+ 擦除掩码（线角色的跨版挖空）----
   const cellGrid = gridCanvas(width, height, pitch)
   const cellCount = cellGrid.cols * cellGrid.rows
+  const platesTone: Array<{ ink: string; width: number; height: number; data: Float32Array }> = []
+  const rawByLayer = new Map<string, Float32Array>()
+  const maxRadius = new Float32Array(cellCount)
+  const maxCoverage = new Float32Array(cellCount)
   const inkMask = new Uint8Array(cellCount)
   const knockMask = new Float32Array(cellCount)
   let hasKnock = false
@@ -1056,7 +1087,13 @@ export function renderSketch(input: SketchDoc, opts: { outDir: string; name?: st
     plates.push(ink.id)
     // 「这张墨不覆盖的地方」= 纸本身：inverse 极性下纸是最亮（1），screen 极性下是最暗（0）。
     // 初始化错了就会让每张墨把整幅画满（实测 30k 点、满屏摩尔纹）。
-    const tone0 = renderToneMap(plate, ceilW, ceilH, { cell: pitch, anchor: [0, 0], base: polarity === 'inverse' ? 1 : 0 })
+    const tone0 = renderToneMap(plate, ceilW, ceilH, {
+      cell: pitch,
+      anchor: [0, 0],
+      base: polarity === 'inverse' ? 1 : 0,
+      compressInput: opts.mapping === 'compress',
+      captureRaw: opts.collect ? (id, g) => rawByLayer.set(id, g) : undefined
+    })
     // ---- 量程自动定标（最大点径 × 曝光）----
     const inkRgb0 = parseHex(ink.color)
     const inkLum0 = (inkRgb0.r * 0.299 + inkRgb0.g * 0.587 + inkRgb0.b * 0.114) / 255
@@ -1094,7 +1131,13 @@ export function renderSketch(input: SketchDoc, opts: { outDir: string; name?: st
       if (want <= 0.001) continue
       const rad = pitch * cal.maxNorm * Math.sqrt(Math.min(1, want))
       if (rad > 0.25) dotRadiiPx.push(rad)
+      if (opts.collect) {
+        if (rad > (maxRadius[i] as number)) maxRadius[i] = rad
+        const cov = Math.min(1, (Math.PI * rad * rad) / (pitch * pitch))
+        if (cov > (maxCoverage[i] as number)) maxCoverage[i] = cov
+      }
     }
+    if (opts.collect) platesTone.push({ ink: ink.id, width: tone.width, height: tone.height, data: tone.data })
     if (out.observations.dots > 0) {
       rMin = Math.min(rMin, out.observations.radiusUsed[0] * pitch)
       rMax = Math.max(rMax, out.observations.radiusUsed[1] * pitch)
@@ -1122,6 +1165,51 @@ export function renderSketch(input: SketchDoc, opts: { outDir: string; name?: st
     intent
   })
 
+  // ---- 实验探针：明暗场 / 每格点径 / 谁盖谁 ----
+  let collect: CollectData | undefined
+  if (opts.collect) {
+    const topPart = new Array<string>(cellCount).fill('')
+    const orderOf = new Map(resolved.parts.map((p) => [p.id, p.order] as [string, number]))
+    const byId = new Map(resolved.parts.map((p) => [p.id, p] as [string, ResolvedPart]))
+    for (let i = 0; i < cellCount; i++) {
+      let best = -1
+      let bestId = ''
+      for (const p of resolved.parts) {
+        const m = partMasks.get(p.id) as ReturnType<typeof cellMask>
+        if (m.on[i] !== 1) continue
+        const o = orderOf.get(p.id) ?? 0
+        if (o > best) {
+          best = o
+          bestId = p.id
+        }
+      }
+      topPart[i] = bestId
+    }
+    const visibility = resolved.parts.map((p) => {
+      const m = partMasks.get(p.id) as ReturnType<typeof cellMask>
+      let visible = 0
+      for (let i = 0; i < cellCount; i++) if (topPart[i] === p.id) visible++
+      // 谁盖了它：同一格上、order 更大的件
+      const occ = new Map<string, number>()
+      for (let i = 0; i < cellCount; i++) {
+        if (m.on[i] !== 1) continue
+        const t = topPart[i] as string
+        if (t !== '' && t !== p.id) occ.set(t, (occ.get(t) ?? 0) + 1)
+      }
+      const occluders = [...occ.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id, cells]) => ({ id, cells }))
+      return { id: p.id, declared: m.area, visible, ratio: m.area > 0 ? visible / m.area : 0, occluders }
+    })
+    // 每件自己的明暗场：用渲染时**真正用的**那张逐格场（从 renderToneMap 捕获，未压缩、未夹）
+    const reliefOf: Record<string, Float32Array> = {}
+    for (const [layerId, grid] of rawByLayer) {
+      // 填充层的 layer.id 就是部件 id（描边/内缩层带后缀，它们没有明暗场）
+      const partId = layerId.replace(/\.(outline|inset)$/, '')
+      if (partId) reliefOf[partId] = grid
+    }
+    collect = { platesTone: platesTone, cellRadius: maxRadius, cellCoverage: maxCoverage, topPart, visibility, reliefOf, knockMask }
+    void byId
+  }
+
   const png = encodePng({ width: image.width, height: image.height, data: image.data })
   const name = opts.name ?? 'sketch'
   mkdirSync(opts.outDir, { recursive: true })
@@ -1147,6 +1235,7 @@ export function renderSketch(input: SketchDoc, opts: { outDir: string; name?: st
       totalMs: tC - t0
     },
     stats,
+    collect,
     diagnostics: [...resolved.diagnostics, ...toneDiag],
     adjustments: resolved.adjustments
   }

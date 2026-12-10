@@ -100,6 +100,14 @@ export interface ToneRenderOptions {
   anchor?: [number, number]
   /** 底色音调 */
   base?: number
+  /**
+   * 实验开关（默认关）：把「明暗场算出来的连续值」的取值范围**单调压缩**到 [0,1] 之后
+   * 再交给「深浅 → 点大小」。压缩用的是本次实际观测到的 p2..p98，不是给点径加上限。
+   * 关掉时走原路径（逐字节不变）。
+   */
+  compressInput?: boolean
+  /** 实验用：把每层「半调之前的逐格连续值」交出来（原样，未压缩、未夹） */
+  captureRaw?: (layerId: string, grid: Float32Array) => void
 }
 
 /** 形体光在「光向 + 形体」合成里的权重：0 = 只看光向，1 = 只看形体。 */
@@ -144,6 +152,33 @@ export function renderToneMap(
     const fs = layer.formShade
     const dist = rf || fs ? distanceTransform(cov, cols, rows) : null
     const hasSpread = Boolean(layer.gradient || layer.field)
+    // 压缩实验：先把逐格「连续明暗值」整层算出来，再按观测区间单调映射
+    let rawLevel: Float32Array | null = null
+    let rawLo = 0
+    let rawHi = 0
+    if ((opts.compressInput || opts.captureRaw) && rf) {
+      rawLevel = new Float32Array(cols * rows)
+      const vals: number[] = []
+      for (let row = 0; row < rows; row++) {
+        for (let col = 0; col < cols; col++) {
+          const i = row * cols + col
+          if ((cov[i] as number) < 0.5) continue
+          const cx0 = canvas.anchor[0] + (col + 0.5) * cell
+          const cy0 = canvas.anchor[1] + (row + 0.5) * cell
+          rawLevel[i] = reliefRawLevel(rf, dist ? (dist[i] as number) : 0, cx0, cy0, cell)
+          vals.push(rawLevel[i] as number)
+        }
+      }
+      if (opts.captureRaw) opts.captureRaw(layer.id, rawLevel as Float32Array)
+      if (vals.length > 20) {
+        vals.sort((a, b) => a - b)
+        rawLo = vals[Math.floor(vals.length * 0.02)] as number
+        rawHi = vals[Math.floor(vals.length * 0.98)] as number
+      } else {
+        rawLevel = null
+      }
+      if (!opts.compressInput) rawLevel = null
+    }
     for (let row = 0; row < rows; row++) {
       for (let col = 0; col < cols; col++) {
         const i = row * cols + col
@@ -151,7 +186,11 @@ export function renderToneMap(
         const cx = canvas.anchor[0] + (col + 0.5) * cell
         const cy = canvas.anchor[1] + (row + 0.5) * cell
         let level = layer.level
-        if (rf && dist) {
+        if (rawLevel) {
+          const span = Math.max(1e-6, rawHi - rawLo)
+          const t = ((rawLevel[i] as number) - rawLo) / span
+          level = (t < 0 ? 0 : t > 1 ? 1 : t) * Math.max(1, layer.maxLevel ?? 4)
+        } else if (rf && dist) {
           // ---- 引擎推导的明暗场 ----
           const b = rf.bbox
           const mid = { x: b.x + b.w / 2, y: b.y + b.h / 2 }
@@ -208,6 +247,29 @@ export function renderToneMap(
       }
     }
   }
+/**
+ * 明暗场的逐格连续值（音调）。抽成独立函数，是为了让「输入区间压缩」实验
+ * 能先在整层上取观测区间（p2..p98），再单调映射到 [0,1]。
+ */
+function reliefRawLevel(rf: ReliefField, dist: number, cx: number, cy: number, cell: number): number {
+  const b = rf.bbox
+  const mid = { x: b.x + b.w / 2, y: b.y + b.h / 2 }
+  const k = Math.min(1, dist / Math.max(0.001, rf.edgeCells))
+  const edgeLit = k * k * (3 - 2 * k)
+  const [lx, ly] = rf.light
+  const half = Math.max(1e-6, (Math.abs(lx) * b.w) / 2 + (Math.abs(ly) * b.h) / 2)
+  const lightLit = Math.max(0, Math.min(1, ((cx - mid.x) * lx + (cy - mid.y) * ly) / half / 2 + 0.5))
+  const e = Math.min(1, Math.max(0, rf.edgeWeight * edgeLit))
+  const g = Math.min(1, Math.max(0, rf.lightWeight * lightLit))
+  let lit = 1 - (1 - e) * (1 - g)
+  if (rf.strand) {
+    const proj = rf.strand.along === 'x' ? cx - mid.x : cy - mid.y
+    const s = 0.5 + 0.5 * Math.sin((2 * Math.PI * proj) / (rf.strand.freqCells * cell))
+    lit = lit * (1 - rf.strand.weight) + s * rf.strand.weight
+  }
+  return rf.lo + (rf.hi - rf.lo) * (lit < 0 ? 0 : lit > 1 ? 1 : lit)
+}
+
   return { width: cols, height: rows, data: tone }
 }
 
