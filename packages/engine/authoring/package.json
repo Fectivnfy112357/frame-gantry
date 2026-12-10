@@ -5,5 +5,9 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@thi.ng/rasterize": "^1.0.201",
+    "pngjs": "^7.0.0"
   }
 }

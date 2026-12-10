@@ -5,5 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@thi.ng/pixel-dither": "^1.1.207"
   }
 }

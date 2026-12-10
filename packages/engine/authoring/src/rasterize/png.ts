@@ -1,11 +1,14 @@
 /**
- * 最小 PNG 编码器（8 位 RGBA，filter=0）。
+ * PNG 编码（8 位 RGBA）——改用 pngjs，不再手写分块与 CRC。
  *
- * 自己写而不是拉 pngjs：demo 要在没有 node_modules 的工作树里也能跑，且输出必须逐字节确定
- * （zlib 参数固定、filter 固定、无时间戳分块）。
+ * 为什么可以换了：旧版自己写是为了「工作树里不装依赖也能跑」，代价是 CRC32、分块、
+ * zlib 参数全要自己维护。pngjs 已经是仓库根依赖（validator 与工具脚本在用），
+ * 统一到同一个编码器后，产物只剩一种写 PNG 的方式。
+ *
+ * 确定性：pngjs 的 sync.write 不写时间戳/文本块；下面三个参数固定（filter=0、
+ * deflate 默认策略、level 9），同输入同版本重复运行逐字节一致（实测见本轮报告）。
  */
-import { deflateSync } from 'node:zlib'
-import { crc32 } from './crc32.ts'
+import { PNG } from 'pngjs'
 
 export interface PngSource {
   width: number
@@ -13,49 +16,14 @@ export interface PngSource {
   data: Uint8ClampedArray | Uint8Array
 }
 
-function chunk(type: string, body: Uint8Array): Uint8Array {
-  const out = new Uint8Array(12 + body.length)
-  const view = new DataView(out.buffer)
-  view.setUint32(0, body.length)
-  for (let i = 0; i < 4; i++) out[4 + i] = type.charCodeAt(i)
-  out.set(body, 8)
-  view.setUint32(8 + body.length, crc32(out.subarray(4, 8 + body.length)))
-  return out
-}
-
 export function encodePng(src: PngSource): Uint8Array {
   const { width, height, data } = src
   if (data.length !== width * height * 4) {
     throw new Error('E_PNG_SIZE: expected ' + String(width * height * 4) + ' bytes, got ' + String(data.length))
   }
-  const stride = width * 4 + 1
-  const raw = new Uint8Array(stride * height)
-  for (let y = 0; y < height; y++) {
-    raw[y * stride] = 0 // filter type 0（None）
-    raw.set(data.subarray(y * width * 4, (y + 1) * width * 4), y * stride + 1)
-  }
-  const ihdr = new Uint8Array(13)
-  const hv = new DataView(ihdr.buffer)
-  hv.setUint32(0, width)
-  hv.setUint32(4, height)
-  ihdr[8] = 8 // bit depth
-  ihdr[9] = 6 // color type RGBA
-  ihdr[10] = 0
-  ihdr[11] = 0
-  ihdr[12] = 0
-  const idat = new Uint8Array(deflateSync(raw, { level: 9, memLevel: 9 }))
-  const parts = [
-    new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    chunk('IHDR', ihdr),
-    chunk('IDAT', idat),
-    chunk('IEND', new Uint8Array(0))
-  ]
-  const total = parts.reduce((n, p) => n + p.length, 0)
-  const out = new Uint8Array(total)
-  let off = 0
-  for (const p of parts) {
-    out.set(p, off)
-    off += p.length
-  }
-  return out
+  const png = new PNG({ width, height, colorType: 6 })
+  const pixels = Buffer.allocUnsafe(data.length)
+  pixels.set(data)
+  png.data = pixels
+  return new Uint8Array(PNG.sync.write(png, { deflateLevel: 9, deflateStrategy: 0, filterType: 0 }))
 }

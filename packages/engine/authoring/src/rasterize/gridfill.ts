@@ -7,9 +7,37 @@
  *
  * 现在每个格子直接按子扫描线算覆盖率，覆盖率达到阈值就落色（默认 0.5），
  * 于是：边界归属由几何决定、没有第三种混色、1 格细线不会被投票吃掉。
+ *
+ * 扫描线本身不再自写：交给 @thi.ng/rasterize 的 fillPoly（它按 Darel Rex Finley 的
+ * polygon fill 走整数扫描线）。本文件只做两件事——把格子包围盒放大成 s×s 的采样网格、
+ * 把采样结果按格数成覆盖率。fillPoly 是二进制填充（没有覆盖值），所以抗锯齿仍然靠
+ * s×s 超采样，和旧实现的差别在「水平方向也从精确重叠改成了 s 等分点采样」。
  */
+import { fillPoly } from '@thi.ng/rasterize'
 import type { Polygon } from '../geometry/path.ts'
 import { FormError } from '../geometry/bezier.ts'
+
+/**
+ * fillPoly 只认 IGrid2D；这里给它一张 Uint8 采样网格。
+ * 只实现 fillPoly 用到的两个成员（size / setAtUnsafe）——这是库要求的宿主接口，
+ * 不是第二套光栅器：扫线、交点排序、奇偶配对全在库里。
+ */
+interface SampleGrid {
+  size: [number, number]
+  data: Uint8Array
+  setAtUnsafe(x: number, y: number, v: number): void
+}
+
+function makeSampleGrid(width: number, height: number): SampleGrid {
+  const data = new Uint8Array(width * height)
+  return {
+    size: [width, height],
+    data,
+    setAtUnsafe(x, y, v) {
+      data[y * width + x] = v
+    }
+  }
+}
 
 export interface CellCanvas {
   cols: number
@@ -77,33 +105,28 @@ export function coverageOf(poly: Polygon, canvas: CellCanvas, subsamples = 4): F
   const c1 = Math.min(canvas.cols - 1, Math.floor((maxX - ax) / cell))
   const r0 = Math.max(0, Math.floor((minY - ay) / cell))
   const r1 = Math.min(canvas.rows - 1, Math.floor((maxY - ay) / cell))
-  const xs: number[] = []
+  if (c1 < c0 || r1 < r0) return cov
+  // 采样网格：每格 s×s 个采样点，坐标原点挪到包围盒左上格，单位 = 设计空间 × s/cell
+  const gw = (c1 - c0 + 1) * s
+  const gh = (r1 - r0 + 1) * s
+  const ox = ax + c0 * cell
+  const oy = ay + r0 * cell
+  const k = s / cell
+  const local: number[][] = pts.map((p) => [(p.x - ox) * k, (p.y - oy) * k])
+  const grid = makeSampleGrid(gw, gh)
+  // 库只认 IGrid2D 的完整形状；这里给它我们那张最小网格（见 makeSampleGrid 注释）
+  fillPoly(grid as unknown as Parameters<typeof fillPoly>[0], local, 1)
+  const per = s * s
   for (let row = r0; row <= r1; row++) {
-    for (let k = 0; k < s; k++) {
-      const y = ay + row * cell + ((k + 0.5) / s) * cell
-      xs.length = 0
-      for (let i = 0; i < pts.length; i++) {
-        const a = pts[i] as { x: number; y: number }
-        const b = pts[(i + 1) % pts.length] as { x: number; y: number }
-        if (a.y <= y === b.y <= y) continue
-        xs.push(a.x + ((y - a.y) / (b.y - a.y)) * (b.x - a.x))
+    const gy = (row - r0) * s
+    for (let col = c0; col <= c1; col++) {
+      const gx = (col - c0) * s
+      let hits = 0
+      for (let yy = 0; yy < s; yy++) {
+        const base = (gy + yy) * gw + gx
+        for (let xx = 0; xx < s; xx++) hits += grid.data[base + xx] as number
       }
-      if (xs.length < 2) continue
-      xs.sort((m, n) => m - n)
-      for (let i = 0; i + 1 < xs.length; i += 2) {
-        const sx = xs[i] as number
-        const ex = xs[i + 1] as number
-        if (ex <= sx) continue
-        const colStart = Math.max(c0, Math.floor((sx - ax) / cell))
-        const colEnd = Math.min(c1, Math.floor((ex - ax) / cell))
-        for (let col = colStart; col <= colEnd; col++) {
-          const bx0 = ax + col * cell
-          const bx1 = bx0 + cell
-          const overlap = Math.min(ex, bx1) - Math.max(sx, bx0)
-          if (overlap <= 0) continue
-          cov[row * canvas.cols + col] += overlap / cell / s
-        }
-      }
+      cov[row * canvas.cols + col] = hits / per
     }
   }
   return cov

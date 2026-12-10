@@ -4,21 +4,21 @@
  * 抖动只在「调色板索引」上做：先按抖动阈值偏移颜色，再贴回最近的调色板色，
  * 所以输出严格落在调色板内（与 maxOutOfPalette 判据不冲突；设计文档 Q3 提到的 alpha 混色路由这里没走）。
  * 误差扩散（mode: 'diffusion'）只在单帧内做，不跨帧保存中间行。
+ *
+ * 矩阵不再手抄：阈值核由 @thi.ng/pixel-dither 的 defBayer 生成（size 2/4/8），
+ * 实测它与旧硬编码表的 0..n²−1 排列逐项相同，所以换库后抖动结果不变。
+ * 库的 orderedDither 是**逐通道分层量化**（不接受调色板、也没有 strength），
+ * 与本模块「偏移后贴回最近调色板色」的契约不同，故只取矩阵生成这一层。
  */
+import { defBayer } from '@thi.ng/pixel-dither'
 import { parseHex, type Rgb } from '../../authoring/src/shading/palette.ts'
 import { cloneImage, pixelAt, setPixel, type RasterImage, type Rect } from './image.ts'
 import { RasterError } from './image.ts'
 import { nearest } from './quantize.ts'
 
-const BAYER_2 = [0, 2, 3, 1]
-const BAYER_4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
-const BAYER_8 = [
-  0, 32, 8, 40, 2, 34, 10, 42, 48, 16, 56, 24, 50, 18, 58, 26, 12, 44, 4, 36, 14, 46, 6, 38, 60, 28, 52, 20, 62, 30,
-  54, 22, 3, 35, 11, 43, 1, 33, 9, 41, 51, 19, 59, 27, 49, 17, 57, 25, 15, 47, 7, 39, 13, 45, 5, 37, 63, 31, 55, 23,
-  61, 29, 53, 21
-]
+const bayer = (size: 2 | 4 | 8): readonly number[] => defBayer(size).mat.flat()
 
-export const BAYER_MATRICES: Record<2 | 4 | 8, readonly number[]> = { 2: BAYER_2, 4: BAYER_4, 8: BAYER_8 }
+export const BAYER_MATRICES: Record<2 | 4 | 8, readonly number[]> = { 2: bayer(2), 4: bayer(4), 8: bayer(8) }
 
 export interface DitherOptions {
   matrix: 2 | 4 | 8
