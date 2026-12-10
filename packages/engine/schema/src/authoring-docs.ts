@@ -250,6 +250,8 @@ export interface PaletteDoc {
   schemaVersion: 1
   id: string
   ramps: Record<string, string[]>
+  /** 多色标色带：definePaletteDoc 会展开成 ramps（色相/饱和/明度一起走），渲染侧只认 ramps */
+  bands?: Record<string, { stops: string[]; steps: number; space?: 'rgb' | 'hsl' }>
 }
 
 export const AUTHORING_DOC_KINDS: ReadonlyArray<AuthoringDocKind> = ['shape', 'figure', 'raster-chain', 'camera-plan']

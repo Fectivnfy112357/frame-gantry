@@ -26,7 +26,7 @@ import {
   type DocError
 } from '../../../engine/authoring/src/check.ts'
 import { shapeSolve, cameraSolve, type ResolvedLayer } from '../../../engine/authoring/src/solve.ts'
-import { parseHex } from '../../../engine/authoring/src/shading/palette.ts'
+import { parseHex, expandBand } from '../../../engine/authoring/src/shading/palette.ts'
 import { createCellCanvas, coverageOf, fillCells, paintCoverage } from '../../../engine/authoring/src/rasterize/gridfill.ts'
 import { terminatorBias } from '../../../engine/authoring/src/shading/terminator.ts'
 import { encodePng } from '../../../engine/authoring/src/rasterize/png.ts'
@@ -99,6 +99,17 @@ export function defineCameraPlanDoc(input: unknown): CameraPlan {
 
 export function definePaletteDoc(input: unknown): PaletteDoc {
   const doc = assertObject(input) as PaletteDoc
+  // 多色标色带在这里展开成稠密 ramps：颜色数学只有 expandBand 一处，渲染侧不认 bands
+  if (doc.bands) {
+    doc.ramps = { ...doc.ramps }
+    for (const [role, band] of Object.entries(doc.bands)) {
+      try {
+        doc.ramps[role] = expandBand(band)
+      } catch (err) {
+        throw new SdkError('E_PALETTE_BAND', role + ': ' + (err instanceof Error ? err.message : String(err)))
+      }
+    }
+  }
   const errors: DocError[] = []
   if (doc.kind !== 'palette') errors.push({ code: 'E_DOC_KIND', pointer: 'kind', detail: 'expected kind "palette"' })
   for (const [role, colorList] of Object.entries(doc.ramps ?? {})) {

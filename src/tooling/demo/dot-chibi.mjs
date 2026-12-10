@@ -47,14 +47,19 @@ const palette = definePaletteDoc({
   ramps: {
     bg: ['#0b0f14', '#10151c'],
     ink: ['#0d1220', '#151d30', '#1f2a42'],
-    hair: ['#4A5578', '#505B82', '#55608C', '#5A659D', '#626DA6', '#7884B4'],
-    tail: ['#3E4560', '#4A5375', '#56618C', '#66709F'],
-    skin: ['#C6A79C', '#DCC0B4', '#EBCFC2', '#F6DED2', '#FDECE5'],
     blush: ['#e8a49c', '#f0b8ac', '#f7cfc2', '#fbe2d8'],
-    cloth: ['#1E1C2C', '#262338', '#2D2A40', '#383450'],
-    clothLight: ['#D8D9E2', '#EDEFF4', '#FFF5F6'],
     eye: ['#1b2740', '#2b4a74', '#3f76ad', '#79b7dc', '#d8f0fa'],
     mouth: ['#6b2f34', '#94444b', '#b96a6a']
+  },
+  bands: {
+    hair: { stops: ['#141b30', '#2b3457', '#4a5578', '#6e79b4', '#a9b6e0', '#e6ecfb'], steps: 24 },
+    tail: { stops: ['#2a3145', '#4a5375', '#7d8cb8', '#c2cee8'], steps: 16 },
+    skin: { stops: ['#b98a7c', '#e0b7a6', '#f6ded2', '#fff3ec'], steps: 16 },
+    cloth: { stops: ['#14121e', '#2d2a40', '#4a4468', '#6a5f92'], steps: 14 },
+    clothLight: { stops: ['#c8cbd8', '#eef1f7', '#ffffff'], steps: 10 },
+    band: { stops: ['#5c1220', '#a3243a', '#e0576b', '#ffa3b0'], steps: 12 },
+    strand: { stops: ['#6e79b4', '#b9c6ea', '#f2f6ff'], steps: 10 },
+    zone: { stops: ['#241f38', '#453a66', '#6f5c9c', '#a08ec8'], steps: 12 }
   }
 })
 
@@ -85,7 +90,7 @@ part({
   id: 'hair.back',
   geometry: { path: snappedPath([{ x: sx(0.25), y: sy(0.0625) }, { x: sx(0.2812), y: sy(0.125) }, { x: sx(0.2188), y: sy(0.1875) }, { x: sx(0.1875), y: sy(0.25) }, { x: sx(0.1719), y: sy(0.3125) }, { x: sx(0.1562), y: sy(0.375) }, { x: sx(0.125), y: sy(0.4375) }, { x: sx(0.0781), y: sy(0.5) }, { x: sx(0.1562), y: sy(0.5625) }, { x: sx(0.0938), y: sy(0.625) }, { x: sx(0.0781), y: sy(0.6875) }, { x: sx(0.0625), y: sy(0.75) }, { x: sx(0.125), y: sy(0.8125) }, { x: sx(0.2656), y: sy(0.875) }, { x: sx(0.7969), y: sy(0.875) }, { x: sx(0.8438), y: sy(0.8125) }, { x: sx(0.875), y: sy(0.75) }, { x: sx(0.9219), y: sy(0.6875) }, { x: sx(0.7969), y: sy(0.625) }, { x: sx(0.7812), y: sy(0.5625) }, { x: sx(0.75), y: sy(0.5) }, { x: sx(0.7969), y: sy(0.4375) }, { x: sx(0.75), y: sy(0.375) }, { x: sx(0.75), y: sy(0.3125) }, { x: sx(0.6875), y: sy(0.25) }, { x: sx(0.6562), y: sy(0.1875) }, { x: sx(0.5938), y: sy(0.125) }, { x: sx(0.3906), y: sy(0.0625) }]) },
   fill: { ramp: 'hair', altLevel: 4 },
-  relief: { lo: 1.6, hi: 4.4, edgeWeight: 0.45, lightWeight: 0.55, edgeCells: 7, heightWeight: 0.25, rim: { widthCells: 1, gain: -2.2 }, highlights: [{ at: [0.5 * S, 0.10 * S], radius: 0.5 * S, gain: 1.6, falloff: 'edge', dir: [0, -1], widthCells: 1 }] },
+  relief: { lo: 7, hi: 20, edgeWeight: 0.45, lightWeight: 0.55, edgeCells: 7, heightWeight: 0.25, rim: { widthCells: 1, gain: -9 }, highlights: [{ at: [0.5 * S, 0.10 * S], radius: 0.5 * S, gain: 7, falloff: 'edge', dir: [0, -1], widthCells: 1 }] },
   shade: [
     { id: 'strandA', path: polygonPath([{ x: sx(0.24), y: sy(0.30) }, { x: sx(0.33), y: sy(0.24) }, { x: sx(0.30), y: sy(0.55) }, { x: sx(0.21), y: sy(0.55) }]), bias: -1 },
     { id: 'strandB', path: polygonPath([{ x: sx(0.60), y: sy(0.22) }, { x: sx(0.70), y: sy(0.30) }, { x: sx(0.74), y: sy(0.55) }, { x: sx(0.64), y: sy(0.55) }]), bias: 1 },
@@ -105,7 +110,7 @@ part({
     ], [sx(0.072), sx(0.086), sx(0.07), sx(0.02)], 'round', 'point')
   },
   fill: { ramp: 'tail' },
-  relief: { lo: 0.6, hi: 3.4, edgeWeight: 0.45, lightWeight: 0.55, edgeCells: 5, rim: { widthCells: 1, gain: -1.8 } },
+  relief: { lo: 3, hi: 17, edgeWeight: 0.45, lightWeight: 0.55, edgeCells: 5, rim: { widthCells: 1, gain: -7 } },
 })
 
 // ③ 耳朵（左小右大）
@@ -113,7 +118,7 @@ part({
   id: 'ear.left',
   geometry: { path: segs([{ x: sx(P.earL.x), y: sy(P.earL.y + P.earL.h) }, { x: sx(P.earL.x + P.earL.w * 0.35), y: sy(P.earL.y) }], [sx(P.earL.w), sx(P.earL.w * 0.16)], 'flat', 'point') },
   fill: { ramp: 'hair', level: 2 },
-  relief: { lo: 2, hi: 2, edgeWeight: 0, lightWeight: 0, edgeCells: 1, rim: { widthCells: 1, gain: -1 } },
+  relief: { lo: 9, hi: 9, edgeWeight: 0, lightWeight: 0, edgeCells: 1, rim: { widthCells: 1, gain: -4 } },
 })
 part({
   id: 'ear.right',
@@ -132,7 +137,7 @@ part({
     { x: sx(P.body.cx - P.body.wBottom), y: sy(P.body.bottom) }
   ]) },
   fill: { ramp: 'cloth' },
-  relief: { lo: 1.0, hi: 2.9, edgeWeight: 0.5, lightWeight: 0.5, edgeCells: 5, rim: { widthCells: 1, gain: -1.6 } },
+  relief: { lo: 4, hi: 11, edgeWeight: 0.5, lightWeight: 0.5, edgeCells: 5, rim: { widthCells: 1, gain: -6 } },
 })
 part({ id: 'sleeve.left', geometry: { path: segs([{ x: sx(0.5 - P.body.wTop + 0.02), y: sy(P.sleeve.top) }, { x: sx(0.5 - P.sleeve.dx), y: sy(P.sleeve.bottom) }], [sx(0.062), sx(0.040)], 'round', 'round') }, fill: { ramp: 'cloth', level: 2 } })
 part({ id: 'sleeve.right', geometry: { path: segs([{ x: sx(0.5 + P.body.wTop - 0.02), y: sy(P.sleeve.top) }, { x: sx(0.5 + P.sleeve.dx), y: sy(P.sleeve.bottom) }], [sx(0.062), sx(0.040)], 'round', 'round') }, fill: { ramp: 'cloth', level: 2 } })
@@ -172,7 +177,7 @@ part({
   id: 'face',
   geometry: { path: ell(sx(P.head.cx), sy(P.head.cy), sx(P.head.rx), sy(P.head.ry)) },
   fill: { ramp: 'skin', altLevel: 4 },
-  relief: { lo: 1.6, hi: 3.8, edgeWeight: 0.5, lightWeight: 0.5, edgeCells: 6, rim: { widthCells: 1, gain: -1.8 } },
+  relief: { lo: 5, hi: 12, edgeWeight: 0.5, lightWeight: 0.5, edgeCells: 6, rim: { widthCells: 1, gain: -7 } },
 })
 
 // ⑥ 腮红（裁剪到脸内）
@@ -215,7 +220,7 @@ part({
     ' L ' + sx(0.560) + ' ' + sy(0.362) + ' L ' + sx(0.505) + ' ' + sy(0.322) + ' L ' + sx(0.448) + ' ' + sy(0.362) +
     ' L ' + sx(0.382) + ' ' + sy(0.318) + ' L ' + sx(0.332) + ' ' + sy(0.352) + ' L ' + sx(0.300) + ' ' + sy(0.330) + ' Z' },
   fill: { ramp: 'hair' },
-  relief: { lo: 2.2, hi: 4.6, edgeWeight: 0.4, lightWeight: 0.6, edgeCells: 5, rim: { widthCells: 1, gain: -1.8 } },
+  relief: { lo: 10, hi: 21, edgeWeight: 0.4, lightWeight: 0.6, edgeCells: 5, rim: { widthCells: 1, gain: -7 } },
 })
 part({ id: 'hair.lock.left', geometry: { path: segs([
   { x: sx(0.255), y: sy(0.335) }, { x: sx(0.215), y: sy(0.47) }, { x: sx(0.225), y: sy(0.60) }
