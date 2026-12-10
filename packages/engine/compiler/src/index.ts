@@ -24,6 +24,7 @@ import {
   PIXI_CORE_SHIM,
   PIXI_ADAPTER_ENTRY
 } from './adapters/pixi.ts'
+import { RASTER_ADAPTER_ENTRY, RASTER_VENDOR_FILE } from './adapters/raster.ts'
 import { planAssets, copyAssets, assetMapOf, requiredAssetUrls } from './assets.ts'
 import { renderHostHtml } from './host-template.ts'
 import { PRIMITIVES_VENDOR_FILE, resolvePrimitiveModules } from './primitives/custom.ts'
@@ -44,6 +45,7 @@ export * from './adapters/scene3d.ts'
 export * from './adapters/pixi.ts'
 export * from './adapters/three-page.ts'
 export * from './adapters/pixi-page.ts'
+export * from './adapters/raster.ts'
 export * from './assets.ts'
 export * from './ready.ts'
 export * from './primitives/index.ts'
@@ -167,7 +169,12 @@ export async function compilePlan(
     writeFileSync(join(workDir, PIXI_FILTERS_VENDOR_FILE), pixiFilters.text)
     const pixiAdapter = await bundleVendor(join(opts.repoRoot, PIXI_ADAPTER_ENTRY), '__renderSdkPixiAdapter')
     writeFileSync(join(workDir, PIXI_ADAPTER_FILE), pixiAdapter.text)
+    // 栅格通道（§4.3 C3）：6 枚栅格原子的像素算子来自 @framegantry/raster，页面侧只拿 vendor 里的那张表。
+    // 与 pixi 同一段注入：只有声明了 pixi 的工程才需要它（其它工程的宿主标记因此逐位不变）。
+    const rasterAdapter = await bundleVendor(join(opts.repoRoot, RASTER_ADAPTER_ENTRY), '__renderSdkRaster')
+    writeFileSync(join(workDir, RASTER_VENDOR_FILE), rasterAdapter.text)
     vendorScripts.push('./' + PIXI_CORE_VENDOR_FILE, './' + PIXI_FILTERS_VENDOR_FILE, './' + PIXI_ADAPTER_FILE)
+    vendorScripts.push('./' + RASTER_VENDOR_FILE)
   }
 
   const globals = new Map<string, string>()

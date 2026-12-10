@@ -39,6 +39,8 @@
     "blender:verify:full": "node --experimental-strip-types src/tooling/scripts/blender/verify-pipeline.mjs --full"
   },
   "dependencies": {
+    "@thi.ng/pixel-dither": "^1.1.207",
+    "@thi.ng/rasterize": "^1.0.201",
     "ajv": "^8.17.1",
     "pngjs": "^7.0.0",
     "postcss": "^8.4.47",
