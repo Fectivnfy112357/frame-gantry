@@ -93,7 +93,7 @@
           "additionalProperties": false
         }
       },
-      "required": ["kind", "id", "schemaVersion", "cues"],
+      "required": ["kind", "id", "schemaVersion", "variants", "cues"],
       "additionalProperties": false
     }
   },

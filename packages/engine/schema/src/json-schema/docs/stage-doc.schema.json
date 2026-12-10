@@ -203,7 +203,7 @@
           "additionalProperties": false
         }
       },
-      "required": ["kind", "id", "schemaVersion", "units", "modules"],
+      "required": ["kind", "id", "schemaVersion", "variants", "units", "modules"],
       "additionalProperties": false
     }
   },

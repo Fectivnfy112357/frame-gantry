@@ -123,7 +123,7 @@
           "additionalProperties": false
         }
       },
-      "required": ["kind", "id", "schemaVersion", "tracks"],
+      "required": ["kind", "id", "schemaVersion", "variants", "tracks"],
       "additionalProperties": false
     }
   },

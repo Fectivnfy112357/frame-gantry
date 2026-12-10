@@ -43,7 +43,9 @@ test('UT-PIXI-07 pixi 工程注入 pixi/pixi-filters/pixi-adapter 三个 vendor�
 })
 
 test('UT-PIXI-08 纯 DOM 工程不注入 pixi vendor（栅格依赖按需加载）', async () => {
-  const { html, dir } = await compileFixture('contract-a', 'dom-wiring')
+  // 目录名必须与 three-wiring.test.ts 的 'dom-wiring' 区分：两个文件并行跑，
+  // 共用同一个 out 目录时一方 rmSync 会把另一方正在写的 vendor/ 删掉（ENOENT: vendor/game.min.js）
+  const { html, dir } = await compileFixture('contract-a', 'dom-wiring-pixi')
   assert.ok(!html.includes('./vendor/pixi.min.js'), 'pixi must not be loaded for dom-only projects')
   assert.ok(!existsSync(join(dir, 'vendor/pixi.min.js')), 'pixi vendor must not be emitted')
   assert.ok(html.includes('z-index:3'), 'dom instances must sit on the top layer')

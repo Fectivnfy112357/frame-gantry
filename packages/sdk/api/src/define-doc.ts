@@ -29,7 +29,11 @@ import type {
 import type { z } from 'zod'
 
 /**
- * 装配文档的九个 `define*Doc`（§4.3 C6；P4 批三补齐后五个）。
+ * 装配文档的十一个 `define*Doc`（§4.3 C6；P4 批三补齐七个）。
+ *
+ * 为什么是 11 而不是出口条件里的 9：那 9 个（Stage/CameraPlan/Motion/AudioScore/Play + 既有四个）
+ * 之外，`CharacterDoc` / `TimelineDoc` 是 D4 新增的两份文档——不给自己带定义入口，它们就只是
+ * 「有 schema 但不可用」。九与十一的差集是这两个，不是漏项也不是加项。
  *
  * 形态与 defineProject 同构：只做结构校验（必填、类型、枚举），语义闭包交给 checkDoc。
  * 错误码固定为 E_<KIND>_DOC_SHAPE，消息以 JSON 指针开头——作者据此知道改哪个字段。
@@ -73,7 +77,7 @@ export function defineRasterChainDoc(input: unknown): RasterChainDoc {
 
 // ── P4 批三（D4）的五个：Stage / CameraPlan / Motion / AudioScore / Play ──────────────
 // 另三份（Character / Timeline / 以及 stage 之外的资产文档）与上面四个同属「资产文档族」，
-// 本批一并给出定义入口——九个 define*Doc 的清单在 §5.8 出口条件里是 9 条。
+// 本批一并给出定义入口：出口条件的 9 条之外再补 Character / Timeline 两份（共 11 个）。
 
 export function defineCharacterDoc(input: unknown): CharacterDoc {
   return parse<CharacterDoc>(characterDocSchema, input, 'E_CHARACTER_DOC_SHAPE')

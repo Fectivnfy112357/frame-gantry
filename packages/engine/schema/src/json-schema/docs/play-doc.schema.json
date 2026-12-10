@@ -115,7 +115,7 @@
           "additionalProperties": false
         }
       },
-      "required": ["kind", "id", "schemaVersion", "durationFrames", "fps", "rules", "spawn", "budget"],
+      "required": ["kind", "id", "schemaVersion", "variants", "durationFrames", "fps", "rules", "spawn", "budget"],
       "additionalProperties": false
     }
   },

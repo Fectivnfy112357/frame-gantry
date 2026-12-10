@@ -43,7 +43,9 @@ export const stageDocSchema = z.strictObject({
   kind: z.literal('stage'),
   id: z.string().min(1),
   schemaVersion: schemaVersionSchema,
-  variants: variantsSchema.optional(),
+  // 铁律 3（设计稿 §2.8.2）：资产文档**必带** variants —— 允许空对象 {}，但不许省字段。
+  // 省字段会让「这份文档没有变体」与「作者忘了写」不可区分，V 集合也就无从取数。
+  variants: variantsSchema,
   units: z.enum(['m', 'cm', 'mm']),
   modules: z
     .array(

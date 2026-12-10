@@ -189,7 +189,7 @@
           ]
         }
       },
-      "required": ["kind", "id", "schemaVersion", "rig", "target", "fov"],
+      "required": ["kind", "id", "schemaVersion", "variants", "rig", "target", "fov"],
       "additionalProperties": false
     }
   },

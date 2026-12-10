@@ -269,7 +269,7 @@
           }
         }
       },
-      "required": ["kind", "id", "schemaVersion", "atlas", "bones", "slots"],
+      "required": ["kind", "id", "schemaVersion", "variants", "atlas", "bones", "slots"],
       "additionalProperties": false
     }
   },

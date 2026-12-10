@@ -131,7 +131,7 @@
           "minItems": 1
         }
       },
-      "required": ["kind", "id", "schemaVersion", "durationFrames", "tracks"],
+      "required": ["kind", "id", "schemaVersion", "variants", "durationFrames", "tracks"],
       "additionalProperties": false
     }
   },

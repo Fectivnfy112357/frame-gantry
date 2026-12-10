@@ -80,6 +80,7 @@ const timeline = {
   kind: 'timeline',
   id: 'opening',
   schemaVersion: '1.0.0',
+  variants: {},
   durationFrames: 48,
   beats: { bpm: 120, offsetSeconds: 0, snap: 'beat' },
   tracks: [
@@ -120,6 +121,7 @@ const camera = {
   kind: 'camera-plan',
   id: 'dolly-in',
   schemaVersion: '1.0.0',
+  variants: {},
   rig: { kind: 'dolly', distance: 6 },
   target: { kind: 'entity', nodeId: 'hero' },
   damping: { position: 0.2, rotation: 0.1 },
@@ -148,6 +150,7 @@ const stage = {
   kind: 'stage',
   id: 'hall',
   schemaVersion: '1.0.0',
+  variants: {},
   units: 'm',
   modules: [{ kind: 'wall', params: { width: 8, height: 4 }, grid: { cols: 2, rows: 1, spacing: [4, 0] } }],
   instances: [{ count: 2, step: [2, 0, 0], kind: 'linear' }],
@@ -167,6 +170,7 @@ const motion = {
   kind: 'motion',
   id: 'pop',
   schemaVersion: '1.0.0',
+  variants: {},
   fps: 24,
   tracks: [
     {
@@ -200,6 +204,7 @@ const audioScore = {
   kind: 'audio-score',
   id: 'bed',
   schemaVersion: '1.0.0',
+  variants: {},
   durationFrames: 48,
   cues: [{ at: 0, asset: 'audio/theme.mp3', gain: 0.8, fadeIn: 6, fadeOut: 6 }],
   loudness: { target: -16, truePeak: -1 }
@@ -217,6 +222,7 @@ const play = {
   kind: 'play',
   id: 'runner',
   schemaVersion: '1.0.0',
+  variants: {},
   durationFrames: 240,
   fps: 24,
   rules: { gravity: -9.8, speed: 4, jump: 6 },
@@ -271,4 +277,32 @@ test('CT-DOCFAMILY-08 变体集：≤3 组、选择进 V 集合、未知 kind �
   assert.equal(projectFields.includes('documents'), false)
   assert.equal(projectFields.includes('docs'), false)
   assert.equal(projectFields.length, 12, 'Project 仍是 12 字段')
+})
+
+/**
+ * 铁律 3 的机器判据：**必带 variants**（允许 `{}`，但不许省字段）。
+ * 七份资产文档各试一次——省字段时错误码必须是各自的 `E_<KIND>_DOC_SHAPE`，指针指到 `/variants`。
+ */
+test('CT-DOCFAMILY-09 资产文档必带 variants（允许 {}，缺字段即拒）', () => {
+  const cases: Array<[string, (doc: unknown) => unknown, Record<string, unknown>]> = [
+    ['character', defineCharacterDoc, character],
+    ['timeline', defineTimelineDoc, timeline],
+    ['camera-plan', defineCameraPlanDoc, camera],
+    ['stage', defineStageDoc, stage],
+    ['motion', defineMotionDoc, motion],
+    ['audio-score', defineAudioScoreDoc, audioScore],
+    ['play', definePlayDoc, play]
+  ]
+  for (const [kind, define, sample] of cases) {
+    const withoutVariants = { ...sample }
+    delete (withoutVariants as Record<string, unknown>).variants
+    assert.throws(
+      () => define(withoutVariants),
+      (err: Error & { code?: string }) =>
+        err.code === 'E_' + kind.toUpperCase().replace(/-/g, '_') + '_DOC_SHAPE' && err.message.startsWith('/variants'),
+      kind + ' 缺 variants 必须被结构层拒，且指针落在 /variants'
+    )
+    // 空对象合法（「这份文档没有变体」是真实值）
+    assert.doesNotThrow(() => define({ ...sample, variants: {} }), kind + ' 允许 variants: {}')
+  }
 })
