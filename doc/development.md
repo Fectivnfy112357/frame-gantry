@@ -769,7 +769,7 @@ export async function main(argv: string[]): Promise<number>
 | 编码参数唯一产源 | `postprocess/src/mux.ts` 的 `encoderArgs` / `audioArgs`；`muxArgs`（帧序列）与 `concatArgs`（段拼接）都从这两个取参 | `SIL-ENC-04`（全仓 `libx264` 只允许出现在 mux.ts）、`UT-ENC-01`/`03` |
 | 段与 `segments.json` | 每段落进 `frames/seg-XXXX`，渲完**硬链**成规范的 `frames/frame_%06d.png`（下游判据的输入形态不变）；`segments.json` 记段号/帧数/首末帧 `sha256`/成片段文件/等锁时长 | `UT-SEG-02…05`、`GT-SEG-03`、`E2E-ENC` |
 | 续渲 | 段元数据（计划摘要 + 段边界 + 帧数 + 环境观测）与本次计划一致且帧数正好 → **零重渲**；帧数不足（被中途杀掉）必须重渲 | `segment.meta.json` 的 `planDigest`；code-map 的 `render.ts` 落点 |
-| 两类 block | `hard`（缺资产 / Project 非法 / 组件解析不到 / 门崩溃）→ 不出帧、非 0 退出；`constructible`（A/B 段静态检查，如主题越权、lint、规模预算）→ 照常出片并记 `unverified`；**未知规则一律 hard（fail-closed）** | `UT-BLK-01…04`；实测：G3 越权 → 24 帧 + `unverified`，缺组件 → 0 帧 + 退出 10 |
+| 两类 block | `hard`（缺资产 / Project 非法 / 组件解析不到 / 门崩溃）→ 不出帧、非 0 退出；`constructible`（A/B 段静态检查，如主题越权、lint、规模预算）→ 照常出片并记 `unverified`；**未知规则一律 hard（fail-closed）** | `UT-BLK-01…04`；实测：G3 越权 → 24 帧 + `unverified`，G2 超长槽位 → 4 帧 + 退出 10，缺组件 → 0 帧 + 退出 10 |
 | 入口 → 段 | PUB 段只在 `full`（发布入口）跑；`render`/`renderFrames`/`renderFilm` 不跑 PUB，也不再合成它的 `not-implemented`。判据一条未改，只改段调度 | `render` 实测 `verdicts.json` 里没有任何 PUB 成员 |
 | 退出码补充 | 0 只用于**交付合格**：`render` 入口与 `--range` 的部分片段最好结果是 12 | 实测：1080p 影片 `render --format mp4` → 12 |
 

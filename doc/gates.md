@@ -239,7 +239,7 @@ export async function runGates(stage: GateStage, ctx: GateContext): Promise<Gate
 | 实现位置 | `gates/src/pre/g02-slot.ts`；纯函数在 `packages/engine/registry/src/validate-manifest.ts` `checkInputs`（G2 与 `declare` 入口共用同一函数，**但 G2 自己调用**，不读 L1 的结果） |
 | 输入 | 实例 `slots`（**B**，来自 Project，可重读）；`manifest.inputs[]`（**B**，落盘 manifest） |
 | 判据 | 对每个实例、每个 `inputs[]`：类型匹配（`text/number/series/color-role/enum/asset-ref/component-ref`）；`required` 存在；`maxItems`（series/array）；`maxLength`（text，按 Unicode 码点计，不按 UTF-16 单元）；`range`（number 闭区间）；`enum` 成员；**递归到所有子组件**（子实例的 `slots` 用子组件的 `inputs` 校验） |
-| 裁决 | block（F1）。溢出**不得**截断后继续（架构需求 4 硬要求） |
+| 裁决 | block（F1）。溢出**不得**截断后继续（架构需求 4 硬要求）。本门属**可构造候选**：`render` / `renderFrames` 入口照常出片、`status` 记 `unverified`、退出码 10，**不得**用「不出帧」判本门生效——「不出帧」只用于硬错误（G1/G4/G5 与 `ASSET-` / `COMP-` 类规则），口径见 [development](development.md) §3.1.1，两侧用例 `CT-SLOT-MAXLEN-02` / `CT-BLOCK-HARD-01` |
 | 消息样例 | `[G2/SLOT-MAXLEN] object=component:shot.title-push@1.2.0 field=manifest.inputs[0].maxLength current="XXX…(29 chars)" limit=28 remediation=shorten slots.title to at most 28 characters evidence=plan.json#/components/3 measuredBy=internal@0.1.0` |
 | 用例 | `GT-G02-01` 超长（含 emoji 计数）/ `GT-G02-02` 缺必填 / `GT-G02-03` `maxItems` 溢出 / `GT-G02-04` 类型错 / `GT-G02-05` `range` 越界 / `GT-G02-06` `enum` 非成员 / `GT-G02-07` 嵌套子组件槽位错 / `GR-G02-01` 四类合法值 / `GR-G02-02` `series` 恰好 `maxItems` |
 

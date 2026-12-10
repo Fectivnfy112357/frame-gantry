@@ -86,24 +86,46 @@ test('UT-CLI-02 退出码按 §3.1 表映射', () => {
   )
 })
 
-/** §3.1：测试开关只在 NODE_ENV=test 或 --unsafe-test-flags 下生效，生产入口拒绝。 */
+/**
+ * §3.1：测试开关只在 NODE_ENV=test 或 --unsafe-test-flags 下生效，生产入口拒绝。
+ *
+ * P2 / B5 之后 --stall-gap 已从 TEST_ONLY_FLAGS 移出、成为正式参数（缺省按段推导），
+ * 因此它不再是这条规则的取证对象——旧断言（生产环境 + --stall-gap → 20）随契约变更失效，
+ * 不是行为回归。仍在名单里的是 --inject 这一类，用它们取证，并加一条对照断言：
+ * 同一生产环境下 --stall-gap 不得再触发「test-only flags」拒绝。
+ */
 test('UT-CLI-03 生产环境使用测试开关被拒（exit 20）', () => {
   const env = { NODE_ENV: 'production' }
-  assert.equal(
-    runCli(
-      [
-        'full',
-        '--project',
-        'tests/fixtures/projects/fx-no-notimeline.json',
-        '--stall-gap',
-        '3000',
-        '--out',
-        'out/cli/prod'
-      ],
-      env
-    ).code,
-    20
+  const injected = runCli(
+    [
+      'full',
+      '--project',
+      'tests/fixtures/projects/fx-no-notimeline.json',
+      '--inject',
+      'no-media-id',
+      '--out',
+      'out/cli/prod'
+    ],
+    env
   )
+  assert.equal(injected.code, 20, '测试开关在生产环境必须被拒：' + injected.out)
+  assert.match(injected.out, /test-only flags/, '拒绝理由必须是「测试开关」，不是别的用法错误')
+  // 对照（B5）：--stall-gap 已是正式参数，生产环境不再按测试开关拒绝；
+  // 它先走到「读不到工程」的用法错误，说明没有命中 TEST_ONLY_FLAGS 分支。
+  const stallGap = runCli(
+    [
+      'full',
+      '--project',
+      'tests/fixtures/projects/does-not-exist.json',
+      '--stall-gap',
+      '3000',
+      '--out',
+      'out/cli/prod-stall'
+    ],
+    env
+  )
+  assert.equal(stallGap.code, 20)
+  assert.doesNotMatch(stallGap.out, /test-only flags/, '--stall-gap 不得再按测试开关拒绝：' + stallGap.out)
   assert.equal(
     runCli(
       [
