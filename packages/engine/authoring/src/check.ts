@@ -71,11 +71,13 @@ function checkPart(part: ShapePartDoc, index: number, joints: readonly string[] 
   } else if (part.fill.level !== undefined && part.fill.level !== 'auto') {
     // 档位的上界属于 palette（ramp 长度），不属于文档本身；这里只查「是不是合法档号」，
     // 真正的越界由 checkLevelsAgainstPalette(doc, palette) 判。
-    if (!Number.isInteger(part.fill.level) || part.fill.level < 0) {
+    // level 是「音调坐标」：音调直通路径里可以是小数（0..maxLevel 连续），
+    // 调色板路径里会被 rampColor 取整。上界由 checkLevelsAgainstPalette 判。
+    if (!Number.isFinite(part.fill.level) || part.fill.level < 0) {
       errors.push({
         code: 'E_CEL_LEVEL',
         pointer: ptr + '.fill.level',
-        detail: 'level must be a non-negative integer, got ' + String(part.fill.level)
+        detail: 'level must be a finite number >= 0, got ' + String(part.fill.level)
       })
     }
   }
@@ -192,7 +194,7 @@ export function checkLevelsAgainstPalette(
       return
     }
     const max = ramp.length - 1
-    if (p.fill.level !== undefined && p.fill.level !== 'auto' && Number.isInteger(p.fill.level) && p.fill.level > max) {
+    if (p.fill.level !== undefined && p.fill.level !== 'auto' && p.fill.level > max) {
       errors.push({ code: 'E_CEL_LEVEL', pointer: ptr + '.level', detail: 'level ' + p.fill.level + ' exceeds ramp "' + p.fill.ramp + '" length ' + ramp.length })
     }
     if (p.fill.gradient && (p.fill.gradient.from > max || p.fill.gradient.to > max)) {

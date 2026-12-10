@@ -92,3 +92,14 @@ node --experimental-strip-types src/tooling/demo/screen-selfcheck.mjs   # 网点
 - 两条路径共用同一条 `chain.screen`（`regions[]`：左区洋红底暗点、右区黑底亮点、斜切半平面 + 3px 分隔线）。
 
 新增引擎能力（本轮）见主回复的能力表；判据自检见 `screen-selfcheck.mjs` 的四项。
+
+## 第五个 demo：B 路径第三版（按网点尺度重画）
+
+```bash
+node --experimental-strip-types src/tooling/demo/tidal-b3.mjs
+```
+
+产物 `out/demo/tidal-b3/frame-00000.png`。相对 b2 的引擎侧修正：
+音调直通（`tone.ts`）、`mapping:'ink'`（音调不再在 0.5 饱和）、
+`maxLevel` 从调色板 ramp 长度取（之前硬编码 3 档导致脸部音调饱和成 1.0）、
+`formShade` 距离场形体光照、屏前 `edgeBoost` 局部对比增强。

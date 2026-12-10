@@ -45,7 +45,7 @@ export interface HalftoneScreen {
    *   'area'   墨量 ∝ 明度，半径 ∝ √明度（AM 网点屏的定义，参考帧实测是这个）
    *   'radius' 半径 ∝ 明度（线性，会让中间调偏小；上一版用的就是它，覆盖率只有参考的 1/7）
    */
-  mapping?: 'area' | 'radius'
+  mapping?: 'ink' | 'area' | 'radius'
   curve?: ScreenCurve
   dotShape?: 'round' | 'square'
   /** 点色（#rrggbb 或 palette role） */
@@ -98,7 +98,7 @@ export function applyScreens(
       const want = clamp01(screen.polarity === 'inverse' ? 1 - shaped : shaped)
       const mapping = screen.mapping ?? 'area'
       // area：targetCoverage = want → r/pitch = √(want/π)；radius：r/pitch 直接线性
-      const norm = mapping === 'area' ? Math.sqrt(want / Math.PI) : min + (max - min) * want
+      const norm = mapping === 'ink' ? max * Math.sqrt(want) : mapping === 'area' ? Math.sqrt(want / Math.PI) : min + (max - min) * want
       const radius = screen.pitch * Math.min(max, Math.max(min, norm))
       rMin = Math.min(rMin, radius / screen.pitch)
       rMax = Math.max(rMax, radius / screen.pitch)
@@ -178,7 +178,7 @@ function cellLuminance(img: RasterImage, cx: number, cy: number, pitch: number, 
   return n > 0 ? sum / n : 0
 }
 
-function insideMask(mask: HalfPlaneMask | undefined, x: number, y: number): boolean {
+export function insideMask(mask: HalfPlaneMask | undefined, x: number, y: number): boolean {
   if (!mask) return true
   const [nx, ny] = mask.normal
   const [px, py] = mask.point
@@ -202,7 +202,7 @@ function paintGround(out: RasterImage, src: RasterImage, screen: HalftoneScreen,
  * 旧版用距离近似 clamp(r+0.5−d) 在点径 1 px 附近会产生系统性亚像素条带
  * （半径 1.25 px、间距 10 px 时相邻列落在不同的子像素相位上）。子采样把这个问题抹平。
  */
-function drawDot(
+export function drawDot(
   out: RasterImage,
   cx: number,
   cy: number,

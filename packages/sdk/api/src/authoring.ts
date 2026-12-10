@@ -35,6 +35,8 @@ import {
   rasterApply,
   applyScreens,
   applyScreenDoc,
+  applyScreensTone,
+  expandScreenDoc,
   upscaleNearest,
   createImage,
   type RasterImage,
@@ -44,6 +46,7 @@ import {
 import { offsetPolygon } from '../../../engine/authoring/src/geometry/offset.ts'
 import { tonalFieldFromBytes, tonalFieldToImage, type TonalSourceSpec } from '../../../engine/authoring/src/tonal.ts'
 import { evalField } from '../../../engine/authoring/src/field.ts'
+import { renderToneMap, boostLocalContrast } from '../../../engine/authoring/src/tone.ts'
 
 export type DocKind = 'shape' | 'figure' | 'raster-chain' | 'camera-plan' | 'palette'
 
@@ -331,6 +334,32 @@ export function drawFrame(
     const tonal = tonalFieldFromBytes(spec.tonal.spec, spec.tonal.bytes, spec.canvas)
     image = tonalFieldToImage(tonal)
     observationsOut.warnings.push('tonal: ' + spec.tonal.spec.id + ' ' + spec.tonal.spec.width + 'x' + spec.tonal.spec.height)
+  } else if (spec.chain?.screen) {
+    // 音调直通：先渲成 0..1 连续音调表，再交由网点屏采样（音调分辨率不再受 ramp 档数限制）
+    const solved = shapeSolve(doc as ShapeDoc | FigureDoc, { frame, cell })
+    observationsOut.layers = solved.layers.length
+    const screenDoc = spec.chain.screen as ScreenDoc
+    // maxLevel（音调归一化分母）必须来自调色板里的 ramp 长度，不能用 solve 里的默认 3 档：
+    // 少了这一步，5 档 ramp 的 level 会被除以 2 直接饱和成 1.0（实测脸区格音调 1.000）。
+    const toneLayers = solved.layers.map((l) => ({
+      ...l,
+      maxLevel: Math.max(1, (spec.palette.ramps[l.role]?.length ?? 3) - 1)
+    }))
+    const tone = renderToneMap(toneLayers, spec.canvas.width, spec.canvas.height, {
+      cell,
+      anchor: spec.chain.grid.anchor ?? [0, 0],
+      base: 0
+    })
+    const boosted = screenDoc.edgeBoost
+      ? boostLocalContrast(tone, screenDoc.edgeBoost.radiusPx, screenDoc.edgeBoost.amount)
+      : tone
+    const screened = applyScreensTone(boosted, expandScreenDoc(screenDoc), (h) => resolveScreenColor(spec.palette, h))
+    image = screened.image
+    observationsOut.warnings.push(
+      'tone-path: ' + tone.width + 'x' + tone.height + ' dots=' + screened.observations.dots +
+      ' radiusUsed=[' + screened.observations.radiusUsed.map((n) => n.toFixed(3)).join(',') + ']' +
+      (screenDoc.edgeBoost ? ' edgeBoost=' + screenDoc.edgeBoost.amount : '')
+    )
   } else {
     const solved = shapeSolve(doc as ShapeDoc | FigureDoc, { frame, cell })
     observationsOut.layers = solved.layers.length
@@ -373,7 +402,8 @@ export function drawFrame(
   if (upscale !== 1) image = upscaleNearest(image, upscale)
   const resolveColor = (hexOrRole: string): [number, number, number] => resolveScreenColor(spec.palette, hexOrRole)
   const screenDoc = spec.chain?.screen as ScreenDoc | undefined
-  if (screenDoc) {
+  const screenAppliedByTone = Boolean(screenDoc && !spec.tonal)
+  if (screenDoc && !screenAppliedByTone) {
     const screened = applyScreenDoc(image, screenDoc, resolveColor)
     image = screened.image
     observationsOut.warnings.push(

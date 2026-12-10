@@ -15,7 +15,7 @@ export interface ScreenRegionDoc {
   ground: string
   ink: string
   radius?: { min: number; max: number }
-  mapping?: 'area' | 'radius'
+  mapping?: 'ink' | 'area' | 'radius'
   polarity?: 'screen' | 'inverse'
   divider?: { width: number; color: string }
 }

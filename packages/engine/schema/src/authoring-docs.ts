@@ -46,6 +46,11 @@ export interface ShapePartDoc {
   field?: { spec: FieldSpec; mode?: 'mix' | 'mul'; amount?: number }
   /** 沿轮廓的内缩环（形体光照的最小实现）：环内降/升档 */
   insetShade?: { widthCells: number; level: number; side?: 'all' }
+  /**
+   * 形体光照（距离场）：部件内部按「到边界的距离」从 near 衰减到 far。
+   * 明暗跟着形体走，而不是整块一个档——这是脸有体积、不是平贴面的前置。
+   */
+  formShade?: { radiusCells: number; near: number; far: number }
   /** 阴影/高光区域：同一 ramp 的其它档位，按 order 依次叠在填充之上 */
   shade?: Array<{ id: string; path: string; bias?: number | 'auto' }>
   /** 全序；重复即 E_SHAPE_ORDER */
@@ -122,7 +127,7 @@ export interface ScreenRegionDoc {
   ground: string
   ink: string
   radius?: { min: number; max: number }
-  mapping?: 'area' | 'radius'
+  mapping?: 'ink' | 'area' | 'radius'
   polarity?: 'screen' | 'inverse'
   divider?: { width: number; color: string }
 }
@@ -135,6 +140,8 @@ export interface ScreenDoc {
   phase?: [number, number]
   dotShape?: 'round' | 'square'
   curve?: { gamma?: number; contrast?: number }
+  /** 屏之前的局部对比增强：让 3–4px 的特征（发丝/眼线/唇线）仍能改变点径 */
+  edgeBoost?: { radiusPx: number; amount: number }
   regions: ScreenRegionDoc[]
 }
 

@@ -45,6 +45,10 @@ export interface ResolvedLayer {
   field?: { spec: import('../../schema/src/authoring-docs.ts').FieldSpec; mode: 'mix' | 'mul'; amount: number; maxLevel: number }
   /** 内缩环图层：polygon 为部件本身，环由渲染器用 coverage 差算出 */
   inset?: { widthCells: number; level: number }
+  /** 形体光照（距离场）：渲染器用内部距离做 near→far 衰减 */
+  formShade?: { radiusCells: number; near: number; far: number }
+  /** 该角色 ramp 的最大档号（音调直通时用来把 level 归一化到 0..1） */
+  maxLevel?: number
   order: number
   from: string
 }
@@ -155,6 +159,8 @@ function solveParts(
             bbox: measure(world).bbox
           }
         : undefined,
+      maxLevel: roll.levels - 1,
+      formShade: part.formShade,
       field: part.field
         ? {
             spec: part.field.spec,
