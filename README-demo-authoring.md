@@ -116,3 +116,37 @@ node --experimental-strip-types src/tooling/demo/compare-ref.mjs /tmp/refanalysi
 
 本轮引擎新增：`regions[].tone`（分区音调重映射 scale/black/white/gamma）、`FilmSpec.baseTone`、
 `mapping:'ink'`（已在上轮）、`maxLevel` 从调色板 ramp 长度取（修掉硬编码 3 档导致的音调饱和）。
+
+## 第七个 demo：3D 情景（夜色街角便利店）
+
+```bash
+node --experimental-strip-types src/tooling/demo/render-shop.mjs               # 夜间广角
+node --experimental-strip-types src/tooling/demo/render-shop.mjs --variant b   # 换店招尺寸 / 机位 / 时段
+node --experimental-strip-types src/tooling/demo/render-shop.mjs --probe float # 注入缺陷看诊断
+```
+
+产物（`out/` 已 gitignore）：`out/demo/store-3d/frame-00000.png`、`out/demo/store-3d-b/frame-00000.png`。
+
+**能力落在 `packages/engine/solid/`，六个能力族各住一个目录**：
+
+| 目录 | 能力 | 使用面（不写矩阵/顶点） |
+|---|---|---|
+| `mesh/` | 参数化原语 + 修改器栈 | `box`（可圆角）、`cylinder`、`revolve`（剖面旋转体）、`loft`（截面放样）、`extrude`（轮廓挤出）、`torus`；`bevel`/`array`/`mirror`/`subtract` |
+| `assembly/` | 场景装配 | 资产目录、`on`/`against`/`face`/`u`/`v`/`span`/`drop` 关系摆放、命名锚点与插槽、人体尺度表 |
+| `look/` | 材质与光照预设 | 材质按角色（混凝土/玻璃/金属/发光招牌/湿地面…）、光照预设（夜间/深夜/黄昏 + 主光方位 + 色温 + 店内灯箱）、曝光目标 |
+| `camera/` | 语义机位 | 景别（wide/medium/close）、`from`、`offset`、`height`、`pitch`、`focal`、`aim`（视线瞄准锚点） |
+| `render/` | 软件光栅 | z-buffer、阴影贴图、平面反射、玻璃透射、自发光、程序化纹理、招牌贴花、曝光解算、ACES + gamma |
+| `diagnose/` | 不变量诊断 | 比例尺、穿模、悬空、法线一致、非流形/不闭合、曝光区间、贴图密度；每条带可执行改法 |
+
+场景文档 `src/tooling/demo/shop-scene.mjs` 是一份「参数 → 数据」的工厂：同一份文档换参数就是另一处店。
+文档里出现 `matrix`/`vertices`/`normals`/`quaternion`/`positions` 这类键，或长度 ≥9 的数字数组，
+`assertSemanticDoc` 会直接判不合规并在运行器第一段打印（当前实测：违规键 0、长数字数组 0、925 键 / 深度 8）。
+
+**粗糙点（已知）**：
+
+- 阴影只来自主光方向（一张正交阴影贴图），点光源不投影。
+- 平面反射是「镜像几何 + 同机位重绘 + 竖直模糊」，只在水平面上成立，不是屏幕空间反射。
+- 玻璃是薄盒 + 菲涅尔混合，不做折射/厚度吸收；室内亮度靠点光源，没有 GI。
+- `subtract` 要求主体是凸体；凸切割体的接缝靠按位置插点缝合，**曲面切割体（如圆柱）仍会留开边**。
+- 招牌文字是 5×7 位图贴花，字高按面板高度缩放，不支持任意字体与排版。
+- 穿模判据是包围盒级：靠墙斜置的自行车、贴近的锥桶会误报（见诊断输出里的 INV-CLIP 提示）。
