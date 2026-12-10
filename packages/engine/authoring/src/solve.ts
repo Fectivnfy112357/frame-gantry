@@ -135,7 +135,7 @@ function solveParts(
       layers.push({
         id: part.id + '.outline',
         role: outline.role,
-        level: 0,
+        level: part.stroke.level ?? 0,
         polygon: outline.polygon,
         exclude: exclude.length > 0 ? exclude : undefined,
         order: part.order,

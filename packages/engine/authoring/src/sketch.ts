@@ -38,6 +38,7 @@ import {
   assignRoles,
   gridAdjacency,
   gridCanvas,
+  ROLE_CENTERS_NORM,
   roleIndex,
   TONE_ROLES,
   type AdjacencyPair,
@@ -69,6 +70,13 @@ export interface SketchPart {
   /** 绘制序，缺省按数组下标 ×10 */
   order?: number
   shape: ShapeSpec
+  /**
+   * 绕一个点旋转整个部件（度，y 轴向下时正角往顺时针）。
+   * 为什么要它：profile 只有竖直轴，而发束、袖、配件几乎都不是竖直的；
+   * 没有旋转就只能用 taper 画「对称楔形」，画不出「有走势的发束」。
+   * 顺序：先旋转基本件，再 mirror 复制旋转后的结果。
+   */
+  rotate?: { about: Pt; deg: number }
   /** 对称：true = 沿 shape 所在 frame 的竖直中线镜像；{about} = 沿给定点的竖轴 */
   mirror?: true | { about: Pt }
   /** 沿直线阵列：count 份，从 from 均匀走到 to，每份额外旋转 rotate 度 */
@@ -119,7 +127,7 @@ export interface ResolvedPart {
   spread: number
   sizeHint: string
   closed: boolean
-  stroke?: { width: number; cells: number; hint: string }
+  stroke?: { width: number; cells: number; hint: string; tone?: ToneRole }
 }
 
 export interface ResolvedSketch {
@@ -185,10 +193,13 @@ interface Instance {
   sourceId: string
   path: string
   sizeHint: string
+  /** 作者给的相对先后（缺省按数组下标 ×10） */
   order: number
+  /** 同一部件展开出的第几份（mirror / repeat） */
+  seq: number
   clipTo?: string
   subtract?: string[]
-  stroke?: { width: number; cells: number; hint: string }
+  stroke?: { width: number; cells: number; hint: string; tone?: ToneRole }
 }
 
 function sizeHintOf(spec: ShapeSpec, ctx: MeasureContext): string {
@@ -244,7 +255,18 @@ function expandPart(
   doc: SketchDoc
 ): Instance[] {
   const baseOrder = part.order ?? index * 10
-  const basePath = resolveGeometry(part.shape, frames, ctx)
+  let basePath = resolveGeometry(part.shape, frames, ctx)
+  if (part.rotate) {
+    const c = resolvePt(part.rotate.about, frames)
+    const rad = (part.rotate.deg * Math.PI) / 180
+    const cos = Math.cos(rad)
+    const sin = Math.sin(rad)
+    basePath = remapPath(basePath, (q) => {
+      const x = q.x - c.x
+      const y = q.y - c.y
+      return { x: c.x + x * cos - y * sin, y: c.y + x * sin + y * cos }
+    })
+  }
   const sizeHint = sizeHintOf(part.shape, ctx)
   const stroke = part.stroke
     ? (() => {
@@ -252,19 +274,20 @@ function expandPart(
         return {
           width,
           cells: lenToCells(width, ctx.cell),
-          hint: measureLabel(part.stroke.width)
+          hint: measureLabel(part.stroke.width),
+          tone: part.stroke.tone
         }
       })()
     : undefined
   const common = { sourceId: part.id, sizeHint, clipTo: part.clipTo, subtract: part.subtract, stroke }
-  const out: Instance[] = [{ id: part.id, path: basePath, order: baseOrder, ...common }]
+  const out: Instance[] = [{ id: part.id, path: basePath, order: baseOrder, seq: 0, ...common }]
 
   if (part.mirror) {
     const axisX =
       part.mirror === true
         ? at(frameOf((part.shape as { frame?: string }).frame ?? 'canvas', frames), 0.5, 0.5).x
         : resolvePt(part.mirror.about, frames).x
-    out.push({ id: part.id + '.m', path: mirrorPathX(basePath, axisX), order: baseOrder + 1, ...common })
+    out.push({ id: part.id + '.m', path: mirrorPathX(basePath, axisX), order: baseOrder, seq: 1, ...common })
   }
 
   if (part.repeat) {
@@ -290,7 +313,7 @@ function expandPart(
           return { x: cx + x * c - y * s, y: cy + x * s + y * c }
         })
       }
-      out.push({ id: part.id + '.r' + i, path: d, order: baseOrder + i, ...common })
+      out.push({ id: part.id + '.r' + i, path: d, order: baseOrder, seq: 1 + i, ...common })
     }
   }
   void doc
@@ -323,6 +346,29 @@ export function resolveSketch(doc: SketchDoc): ResolvedSketch {
     // 坐标系只登记**基本件**（不登记镜像/阵列出的副本），作者后续引用的是它
     const first = expanded[0] as Instance
     frames.set(part.id, frameOfAnchors(deriveAnchors(part.id, pathToPolygon(first.path))))
+  })
+
+  // ---- 布尔引用随副本走 ----
+  // 引用写的是源部件 id（如 subtract: ['braid.hole']），但镜像出的 ring.m 必须减掉 hole.m，
+  // 否则右边的环会去减左边那个洞 —— 位置上不重叠，于是静默变成「没有孔」。
+  const bySuffix = (id: string): string => {
+    const dot = id.lastIndexOf('.')
+    return dot > 0 ? id.slice(dot + 1) : ''
+  }
+  const ids = new Set(instances.map((i) => i.id))
+  for (const inst of instances) {
+    const suffix = bySuffix(inst.id)
+    if (!suffix || (suffix !== 'm' && !suffix.startsWith('r'))) continue
+    const remap = (ref: string): string => (ids.has(ref + '.' + suffix) ? ref + '.' + suffix : ref)
+    if (inst.clipTo) inst.clipTo = remap(inst.clipTo)
+    if (inst.subtract) inst.subtract = inst.subtract.map(remap)
+  }
+
+  // ---- 层序统一编号：作者只决定相对先后，副本（mirror / repeat）排在原件之后 ----
+  // 不这么做的话「显式 order + mirror」会撞号（镜像副本占 base+1，正好撞上下一个部件的 order）。
+  instances.sort((a, b) => a.order - b.order || a.seq - b.seq)
+  instances.forEach((inst, k) => {
+    inst.order = k
   })
 
   // ---- 三：音调角色 ----
@@ -389,7 +435,15 @@ export function resolveSketch(doc: SketchDoc): ResolvedSketch {
       if (a.formShade) out.formShade = a.formShade
       if (inst.clipTo) out.clip = inst.clipTo
       if (inst.subtract) out.subtract = inst.subtract
-      if (inst.stroke) out.stroke = { width: inst.stroke.width, role: 'tone' }
+      if (inst.stroke) {
+        // 描边的档位也按角色走：ink 在暗底上 = 一条「暗缝」，正好用来把同色的两块分开
+        const strokeTone = inst.stroke.tone ?? 'ink'
+        out.stroke = {
+          width: inst.stroke.width,
+          role: 'tone',
+          level: scale.normToTone(ROLE_CENTERS_NORM[strokeTone])
+        }
+      }
       return out
     })
   }
@@ -417,6 +471,7 @@ export function resolveSketch(doc: SketchDoc): ResolvedSketch {
       .map((p) => ({ id: p.id + '.stroke', width: (p.stroke as { width: number }).width, cells: (p.stroke as { cells: number }).cells, hint: (p.stroke as { hint: string }).hint })),
     adjacency,
     canvas,
+    operands: parts.flatMap((p) => instances.filter((i) => i.id === p.id).flatMap((i) => [i.clipTo, ...(i.subtract ?? [])])).filter((x): x is string => typeof x === 'string'),
     grid: { pitch, minCells },
     minDotDeltaPx: minDeltaPx,
     normToPx: (n) => n * pitch,

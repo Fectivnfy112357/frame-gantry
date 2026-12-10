@@ -21,6 +21,7 @@ export type DiagCode =
   | 'E_DIAG_ADJACENT_INDISTINCT'
   | 'E_DIAG_CONTOUR_OPEN'
   | 'W_DIAG_OCCLUSION_SUSPECT'
+  | 'W_DIAG_VOID'
 
 export interface Diagnostic {
   code: DiagCode
@@ -68,6 +69,11 @@ export interface DiagnoseInput {
   normToPx: (norm: number) => number
   /** 闭合预检结果（由调用方用 geometry/path.ts 的 checkClosed 算出，避免第二套判定） */
   contours?: ReadonlyArray<{ id: string; closed: boolean; detail: string }>
+  /**
+   * 只作为布尔操作数（clipTo / subtract 的引用目标）使用的部件。
+   * 它们本来就该被盖住/被挖掉，不参与「几乎看不见 = 废件」的判据。
+   */
+  operands?: readonly string[]
 }
 
 export function diagnose(input: DiagnoseInput): Diagnostic[] {
@@ -76,8 +82,118 @@ export function diagnose(input: DiagnoseInput): Diagnostic[] {
     ...featureTooSmall(input, pitch, minCells),
     ...contourOpen(input),
     ...occlusion(input, pitch),
-    ...adjacentIndistinct(input, pitch)
+    ...adjacentIndistinct(input, pitch),
+    ...closedVoids(input, pitch)
   ]
+}
+
+/**
+ * 封闭空洞：从画布四边洪泛，淹不到的空格就是「被部件包围、但自己没被任何部件覆盖」的区域。
+ * 在网点画面上它就是一个纯背景色的洞——轮到自己画的时候最容易漏，眼睛还很难定位。
+ * 改法用**画布比例**给（不是像素）：给得出 u/v 范围才写得出下一步。
+ */
+function closedVoids(input: DiagnoseInput, pitch: number): Diagnostic[] {
+  const cols = input.canvas.cols
+  const rows = input.canvas.rows
+  const total = cols * rows
+  const covered = new Uint8Array(total)
+  for (const p of input.parts) {
+    const m = cellMask(p.polygon, input.canvas)
+    for (let i = 0; i < total; i++) if (m.on[i] === 1) covered[i] = 1
+  }
+  const outside = new Uint8Array(total)
+  const stack: number[] = []
+  for (let x = 0; x < cols; x++) {
+    stack.push(x, (rows - 1) * cols + x)
+  }
+  for (let y = 0; y < rows; y++) {
+    stack.push(y * cols, y * cols + cols - 1)
+  }
+  while (stack.length > 0) {
+    const i = stack.pop() as number
+    if (outside[i] === 1 || covered[i] === 1) continue
+    outside[i] = 1
+    const x = i % cols
+    const y = (i - x) / cols
+    if (x > 0) stack.push(i - 1)
+    if (x < cols - 1) stack.push(i + 1)
+    if (y > 0) stack.push(i - cols)
+    if (y < rows - 1) stack.push(i + cols)
+  }
+  const seen = new Uint8Array(total)
+  const out: Diagnostic[] = []
+  for (let i = 0; i < total; i++) {
+    if (covered[i] === 1 || outside[i] === 1 || seen[i] === 1) continue
+    let n = 0
+    let x0 = cols
+    let x1 = -1
+    let y0 = rows
+    let y1 = -1
+    const st = [i]
+    seen[i] = 1
+    while (st.length > 0) {
+      const j = st.pop() as number
+      const x = j % cols
+      const y = (j - x) / cols
+      n++
+      if (x < x0) x0 = x
+      if (x > x1) x1 = x
+      if (y < y0) y0 = y
+      if (y > y1) y1 = y
+      const push = (k: number): void => {
+        if (covered[k] === 1 || outside[k] === 1 || seen[k] === 1) return
+        seen[k] = 1
+        st.push(k)
+      }
+      if (x > 0) push(j - 1)
+      if (x < cols - 1) push(j + 1)
+      if (y > 0) push(j - cols)
+      if (y < rows - 1) push(j + cols)
+    }
+    if (n < 6) continue
+    const u0 = (x0 / cols).toFixed(2)
+    const u1 = (x1 / cols).toFixed(2)
+    const v0 = (y0 / rows).toFixed(2)
+    const v1 = (y1 / rows).toFixed(2)
+    const near = nearestPart(input.parts, { x0, x1, y0, y1 }, pitch)
+    out.push({
+      code: 'W_DIAG_VOID',
+      severity: 'warn',
+      subjects: near ? [near] : [],
+      measured: n + ' 格封闭空白（' + (x1 - x0 + 1) + '×' + (y1 - y0 + 1) + ' 格）',
+      limit: '被部件包围的空白 < 6 格',
+      detail:
+        '画布 u ' + u0 + '–' + u1 + ' / v ' + v0 + '–' + v1 +
+        ' 这一块被周围部件围住，却没有任何部件覆盖：在 ' + pitch + 'px 网点上它是一个纯底色的洞。',
+      fix:
+        (near ? '把离它最近的 "' + near + '" 往这边扩（改它的 w/h 或 u/v），' : '') +
+        '或加一件覆盖 { frame: "canvas", u: ' + u0 + '–' + u1 + ', v: ' + v0 + '–' + v1 +
+        ' }；如果这里本来就该是背景，说明周围的形状把画面切断了，也要改。'
+    })
+  }
+  return out
+}
+
+/** 离空洞最近的部件（在格子空间算 bbox 间距），用于把改法指向具体一件。 */
+function nearestPart(parts: readonly DiagPart[], rect: { x0: number; x1: number; y0: number; y1: number }, pitch: number): string {
+  if (parts.length === 0) return ''
+  let best = ''
+  let bestD = Infinity
+  for (const p of parts) {
+    const bb = measure(p.polygon).bbox
+    const px0 = bb.x / pitch
+    const px1 = (bb.x + bb.w) / pitch
+    const py0 = bb.y / pitch
+    const py1 = (bb.y + bb.h) / pitch
+    const dx = px0 > rect.x1 ? px0 - rect.x1 : px1 < rect.x0 ? rect.x0 - px1 : 0
+    const dy = py0 > rect.y1 ? py0 - rect.y1 : py1 < rect.y0 ? rect.y0 - py1 : 0
+    const d = Math.hypot(dx, dy)
+    if (d < bestD) {
+      bestD = d
+      best = p.id
+    }
+  }
+  return best
 }
 
 function featureTooSmall(input: DiagnoseInput, pitch: number, minCells: number): Diagnostic[] {
@@ -172,7 +288,9 @@ function occlusion(input: DiagnoseInput, pitch: number): Diagnostic[] {
   const out: Diagnostic[] = []
   if (input.parts.length < 2) return out
   const masks = new Map(input.parts.map((p) => [p.id, cellMask(p.polygon, input.canvas)] as [string, ReturnType<typeof cellMask>]))
+  const operands = new Set(input.operands ?? [])
   for (const p of input.parts) {
+    if (operands.has(p.id)) continue
     const self = masks.get(p.id) as ReturnType<typeof cellMask>
     if (self.area === 0) continue
     let visible = 0

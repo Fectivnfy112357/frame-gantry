@@ -39,7 +39,18 @@ export interface ShapePartDoc {
    * 描边。width 用 design 单位给，渲染时按 cell 取整成整数格宽（保证粗细一致）。
    * over：这些部件的填充会压掉本件描边的接缝段（上臂→前臂这类同材质连续体不再各自描一圈）。
    */
-  stroke?: { width: number; role: string; join?: 'miter'; over?: string[] }
+  stroke?: {
+    width: number
+    role: string
+    join?: 'miter'
+    over?: string[]
+    /**
+     * 描边档位（音调直通路径用）。缺省 0 = 最暗。
+     * 为什么要它：暗底亮点的画面上「最暗」等于没有点，描边会静默消失；
+     * 描边的可见性必须是作者能给的，不能写死。
+     */
+    level?: number
+  }
   /** 光向分档（cel）：按格心相对部件中心的投影给档，不再依赖作者画区域 */
   terminator?: { hi?: number; lo?: number; radius?: number }
   /** 程序化场调制音调（field.value）：把场值混进档位，做出形体明暗 */
