@@ -304,5 +304,13 @@ test('CT-DOCFAMILY-09 资产文档必带 variants（允许 {}，缺字段即拒�
     )
     // 空对象合法（「这份文档没有变体」是真实值）
     assert.doesNotThrow(() => define({ ...sample, variants: {} }), kind + ' 允许 variants: {}')
+    // checkDoc 那条入口是**另一个错误码**：它走 authoringDocSchema 的判别联合，
+    // 结构错误统一归 E_DOC_SHAPE（指针仍是 /variants），不是 E_<KIND>_DOC_SHAPE。
+    const viaCheckDoc = checkDocResult(withoutVariants)
+    assert.equal(viaCheckDoc.ok, false)
+    assert.ok(
+      viaCheckDoc.ok === false && viaCheckDoc.errors.some((e) => e.code === 'E_DOC_SHAPE' && e.path === '/variants'),
+      kind + ' 缺 variants 经 checkDoc 必须是 E_DOC_SHAPE@/variants，实际 ' + JSON.stringify(viaCheckDoc)
+    )
   }
 })

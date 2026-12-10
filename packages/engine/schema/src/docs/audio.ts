@@ -25,7 +25,8 @@ export interface AudioScoreDoc {
   kind: 'audio-score'
   id: string
   schemaVersion: string
-  variants?: Record<string, DocVariantSet>
+  /** 变体集：**必填**（允许 `{}`）；与 zod 的 `variantsSchema` 同一条铁律，缺字段编译期就不过 */
+  variants: Record<string, DocVariantSet>
   /** 允许的总时长（帧）；缺省由调用方给 */
   durationFrames?: number
   cues: AudioCue[]

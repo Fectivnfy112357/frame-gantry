@@ -30,7 +30,8 @@ export interface MotionDoc {
   kind: 'motion'
   id: string
   schemaVersion: string
-  variants?: Record<string, DocVariantSet>
+  /** 变体集：**必填**（允许 `{}`）；与 zod 的 `variantsSchema` 同一条铁律，缺字段编译期就不过 */
+  variants: Record<string, DocVariantSet>
   fps?: number
   tracks: MotionTrack[]
   beats?: { bpm: number; offsetSeconds: number; snap: 'beat' | 'bar' | 'none' }
