@@ -1,6 +1,7 @@
 import { RefuseError } from './internal/errors.ts'
-import { MANIFEST_VERSION, PLAN_VERSION } from './version.ts'
-import { inferAssetKind } from './manifest.ts'
+import { PLAN_VERSION } from './version.ts'
+import { inferAssetKind, layoutSchema, slotSchema } from './manifest.ts'
+import { versionLessThan } from './version.ts'
 
 /**
  * §4.3 G30②③：版本兼容与迁移。
@@ -38,6 +39,9 @@ const step_0_1_0_to_0_2_0: MigrationStep = (plan) => {
   }
 }
 
+/** 0.2.0 → 0.3.0：两个新字段都是可选的，迁移只升版本号，不改任何数据。 */
+const step_0_2_0_to_0_3_0: MigrationStep = (plan) => ({ ...plan, planVersion: '0.3.0' })
+
 export const PLAN_MIGRATIONS: PlanMigration[] = [
   {
     from: '0.1.0',
@@ -47,6 +51,17 @@ export const PLAN_MIGRATIONS: PlanMigration[] = [
       'added reproStrategy (default none: one render per run)'
     ],
     note: 'DEVELOPMENT §2.3.1 v0.2 修正：G22 退役后默认只渲一次，旧 plan 迁移时补 reproStrategy=none'
+  },
+  {
+    from: '0.2.0',
+    to: '0.3.0',
+    breaking: [
+      'PlanComponent gained optional rect (absent = full frame, same pixels as before)',
+      'PlanComponent gained optional nodeId (stable addressing for CameraDoc.target and slots)'
+    ],
+    note:
+      'v0.3：只加两个可选字段，缺省语义与 0.2.0 逐位一致（rect 缺省=整帧、nodeId 缺省=无按节点寻址）；' +
+      '迁移不改数据，只升 planVersion——不补 rect，补了就等于把「缺省」固化成值。'
   }
 ]
 
@@ -72,6 +87,16 @@ export const CONTRACT_MIGRATION_NOTES: ContractMigrationNote[] = [
       'license 改为可空（null = 未登记来源，只作溯源留痕，不再参与任何准入裁决）。' +
       '迁移：用 migrateManifestAssets() 为旧条目按扩展名与内容推断一次 kind 并写回；推断不了的落 other。' +
       '旧版本清单声明新类型（例如 kind=scene 但 manifestVersion=1.0.0）应拒绝，不得静默当 other。'
+  },
+  {
+    contract: 'manifest',
+    from: '1.1.0',
+    to: '1.2.0',
+    note:
+      '新增两个可选字段：layout{designWidth,designHeight,origin}（缺省 320×240 + top-left）与 ' +
+      'slots[]{name,accepts,required}（缺省空集）；assets[].kind 扩到 13 值（新增 character/timeline/' +
+      'camera-plan/palette，按 kind 记引入版本，1.1.0 清单声明这四个 kind 由 G4 阻断）。' +
+      '迁移：migrateManifest() 补缺省并返回 warnings；写坏的值不改写、只记 warn 让 schema 继续拒。'
   }
 ]
 
@@ -97,11 +122,65 @@ export function migrateManifestAssets(
     const content = readContent && path ? readContent(path) : undefined
     return { ...entry, kind: inferAssetKind(path, content) }
   })
-  return { ...raw, manifestVersion: MANIFEST_VERSION, assets: migrated }
+  return { ...raw, manifestVersion: '1.1.0', assets: migrated }
+}
+
+export interface MigratedManifestResult {
+  manifest: Record<string, unknown>
+  /** 实际执行的跳（'1.0.0->1.1.0' 形式），按序 */
+  migrations: string[]
+  /** 缺省回退与「值写坏了」的留痕；空数组 = 无需迁移 */
+  warnings: string[]
+}
+
+/**
+ * 清单契约的逐跳迁移（1.0.0 → 1.1.0 → 1.2.0）。
+ *
+ * 纪律与 plan 侧一致：**只补缺省，不猜已有值**。写坏的 layout/slots 不改写，
+ * 只记 warn，让 manifestSchema 继续拒——迁移器不是「修复器」，把坏值修成好值
+ * 会让「作者写错了」这件事在门禁之前就消失。
+ */
+export function migrateManifest(
+  raw: Record<string, unknown>,
+  readContent?: (path: string) => string | undefined
+): MigratedManifestResult {
+  const from = typeof raw.manifestVersion === 'string' ? raw.manifestVersion : ''
+  const need110 = !from || versionLessThan(from, '1.1.0')
+  const need120 = !from || versionLessThan(from, '1.2.0')
+  let current: Record<string, unknown> = { ...raw }
+  const migrations: string[] = []
+  const warnings: string[] = []
+
+  if (need110) {
+    current = migrateManifestAssets(current, readContent) as Record<string, unknown>
+    migrations.push('1.0.0->1.1.0')
+  }
+  if (need120) {
+    if (current.layout === undefined) {
+      current.layout = { designWidth: 320, designHeight: 240, origin: 'top-left' }
+      warnings.push(
+        'manifest.layout missing → default {designWidth:320,designHeight:240,origin:"top-left"} (same pixels as before; declare it to scale to 1080p)'
+      )
+    } else if (!layoutSchema.safeParse(current.layout).success) {
+      warnings.push('manifest.layout present but invalid → not repaired; manifestSchema will reject it')
+    }
+    if (current.slots === undefined) {
+      current.slots = []
+      warnings.push(
+        'manifest.slots missing → default [] (named slots are opt-in; declare them to let a TimelineDoc bind here)'
+      )
+    } else if (!Array.isArray(current.slots) || current.slots.some((s) => !slotSchema.safeParse(s).success)) {
+      warnings.push('manifest.slots present but invalid → not repaired; manifestSchema will reject it')
+    }
+    current.manifestVersion = '1.2.0'
+    migrations.push('1.1.0->1.2.0')
+  }
+  return { manifest: current, migrations, warnings }
 }
 
 const STEPS: Record<string, MigrationStep> = {
-  '0.1.0->0.2.0': step_0_1_0_to_0_2_0
+  '0.1.0->0.2.0': step_0_1_0_to_0_2_0,
+  '0.2.0->0.3.0': step_0_2_0_to_0_3_0
 }
 
 /** 返回 from → to 的逐跳迁移清单；已是 to 时返回 []；没有登记路径返回 null。 */

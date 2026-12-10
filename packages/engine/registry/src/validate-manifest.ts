@@ -1,4 +1,4 @@
-import { MANIFEST_FIELDS, GRANULARITIES } from '@framegantry/schema'
+import { MANIFEST_FIELDS, MANIFEST_OPTIONAL_FIELDS, GRANULARITIES } from '@framegantry/schema'
 import type { ComponentManifest, InputSpec, Granularity } from '@framegantry/schema'
 
 export interface ManifestViolation {
@@ -7,10 +7,16 @@ export interface ManifestViolation {
   message: string
 }
 
-/** G4① / G25①：16 字段齐全 + 枚举合法（纯函数，无 I/O）。 */
+/**
+ * G4① / G25①：18 字段齐全 + 枚举合法（纯函数，无 I/O）。
+ * 「齐全」只对必填集合成立：layout/slots 是 1.2.0 的可选字段，缺省由迁移补，
+ * 一并按必填核会把 1.1.0 的存量清单全判红（判据未变，变的是字段集合的可选性）。
+ */
 export function checkManifestFields(m: Record<string, unknown>): ManifestViolation[] {
   const out: ManifestViolation[] = []
+  const optional = new Set<string>(MANIFEST_OPTIONAL_FIELDS)
   for (const f of MANIFEST_FIELDS) {
+    if (optional.has(f)) continue
     if (!(f in m)) out.push({ ruleId: 'G4/COMP-SCHEMA', field: f, message: 'missing required field ' + f })
   }
   const g = m.granularity

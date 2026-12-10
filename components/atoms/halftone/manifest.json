@@ -4,7 +4,26 @@
   "version": "1.0.0",
   "granularity": "atom",
   "modality": "pixi",
-  "inputs": [],
+  "inputs": [
+    {
+      "name": "pitch",
+      "type": "number",
+      "required": false,
+      "range": [
+        2,
+        64
+      ]
+    },
+    {
+      "name": "angle",
+      "type": "number",
+      "required": false,
+      "range": [
+        0,
+        90
+      ]
+    }
+  ],
   "children": null,
   "themeTokens": {
     "consumes": [

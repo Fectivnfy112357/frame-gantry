@@ -14,7 +14,7 @@ function manifestSection(): string {
   const snap = readContractSnapshot(root, 'manifest')
   const rows = snap.fields.map((f) => '| `' + f + '` | x | y |').join('\n')
   return (
-    '#### 2.4.1 ComponentManifest 字段表（16 字段）\n\n| 字段 | 类型 | 谁消费 |\n|---|---|---|\n' +
+    '#### 2.4.1 ComponentManifest 字段表（18 字段）\n\n| 字段 | 类型 | 谁消费 |\n|---|---|---|\n' +
     rows +
     '\n\n#### 2.4.2 ComponentManifest 字段 → 消费方\n'
   )
@@ -56,7 +56,9 @@ function writeDocs(dir: string, opts: { planExtra?: string[]; planDrop?: string[
             moduleDigest: 1,
             acceptance: 1,
             capabilities: 1,
-            drawContract: 1
+            drawContract: 1,
+            rect: 1,
+            nodeId: 1
           }
         )
       : []

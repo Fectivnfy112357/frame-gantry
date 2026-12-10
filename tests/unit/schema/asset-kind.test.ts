@@ -5,7 +5,9 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   ASSET_KINDS,
+  ASSET_KIND_SINCE,
   MANIFEST_VERSION,
+  assetKindSince,
   inferAssetKind,
   manifestSchema,
   migrateManifestAssets,
@@ -49,18 +51,66 @@ const manifest = (assets: unknown[], over: Record<string, unknown> = {}) => ({
  * 判据：kind 缺失或被封闭枚举拒绝；场景与模型描述必须是独立取值
  * （否则编译器只能靠扩展名猜加载方式）。
  */
-test('UT-SCHEMA-KIND-01 ASSET_KINDS 是设计文档的九个取值', () => {
+test('UT-SCHEMA-KIND-01 ASSET_KINDS 是设计文档的十三个取值（9 原有 + 4 新增）', () => {
   assert.deepEqual([...ASSET_KINDS].sort(), [
     'animation',
     'audio',
+    'camera-plan',
+    'character',
     'environment',
     'font',
     'model',
     'model-doc',
     'other',
+    'palette',
     'scene',
-    'texture'
+    'texture',
+    'timeline'
   ])
+})
+
+/**
+ * 版本栅栏必须是「按 kind」而不是「一刀切」：四个新 kind 记 1.2.0，
+ * 旧九个仍是 1.1.0——否则 1.1.0 清单声明 model 也会被拒（那会把 11 枚
+ * 已在库的组件一起判红，等于用新 kind 的名义改旧判据）。
+ */
+test('UT-SCHEMA-KIND-07 版本栅栏按 kind 取值：新四种 1.2.0，旧九种 1.1.0', () => {
+  assert.equal(ASSET_KIND_SINCE, '1.1.0')
+  for (const kind of ['character', 'timeline', 'camera-plan', 'palette'] as const) {
+    assert.equal(assetKindSince(kind), '1.2.0', kind)
+  }
+  for (const kind of [
+    'model',
+    'scene',
+    'model-doc',
+    'texture',
+    'environment',
+    'font',
+    'animation',
+    'audio',
+    'other'
+  ] as const) {
+    assert.equal(assetKindSince(kind), '1.1.0', kind)
+  }
+})
+
+/** 新 kind 只由作者显式声明：迁移不猜（猜不到就 other，绝不猜成新 kind）。 */
+test('UT-SCHEMA-KIND-08 inferAssetKind 永不推断出四个新 kind', () => {
+  const NEW = ['character', 'timeline', 'camera-plan', 'palette']
+  const samples = ['a.json', 'a.glb', 'a.png', 'a.hdr', 'a.woff2', 'a.mp3', 'a.anim.json', 'a.clip.json']
+  const contents = [
+    undefined,
+    '{}',
+    JSON.stringify({ bones: [], slots: [], skins: {} }),
+    JSON.stringify({ tracks: [] }),
+    JSON.stringify({ rig: {}, target: 'hero' }),
+    JSON.stringify({ colors: ['#fff'] })
+  ]
+  for (const s of samples) {
+    for (const c of contents) {
+      assert.equal(NEW.includes(inferAssetKind(s, c)), false, s + ' / ' + String(c))
+    }
+  }
 })
 
 test('UT-SCHEMA-KIND-02 合法 kind 通过，缺失与未知 kind 被拒', () => {
@@ -144,13 +194,13 @@ test('UT-SCHEMA-KIND-04 旧清单迁移：按扩展名与内容推断一次并�
     manifestVersion: '1.0.0',
     assets: [{ path: 'assets/model.glb', sha256: 'a'.repeat(64), bytes: 12, required: true }]
   })
-  assert.equal(migrated.manifestVersion, MANIFEST_VERSION)
+  assert.equal(migrated.manifestVersion, '1.1.0', '单个迁移函数只走一跳；到 1.2.0 由 migrateManifest 继续')
   assert.equal((migrated.assets as Array<{ kind: string }>)[0]!.kind, 'model')
   assert.equal(manifestSchema.safeParse(manifest(migrated.assets as unknown[])).success, true)
 })
 
 test('UT-SCHEMA-KIND-05 清单契约快照与版本一致，且记录了新增枚举', () => {
-  assert.equal(MANIFEST_VERSION, '1.1.0')
+  assert.equal(MANIFEST_VERSION, '1.2.0')
   const snap = readContractSnapshot(root, 'manifest')
   assert.equal(snap.version, MANIFEST_VERSION)
   assert.deepEqual(snap.enums['assets[].kind'], [...ASSET_KINDS].sort())

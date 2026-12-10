@@ -11,6 +11,6 @@ test('UT-SCHEMA-10 文档字段表与实现 schema 双向一致（src/tooling/sc
   })
   const out = (res.stdout || '') + (res.stderr || '')
   assert.equal(res.status, 0, out)
-  assert.match(out, /ComponentManifest .*16 字段/)
+  assert.match(out, /ComponentManifest .*18 字段/)
   assert.match(out, /RenderPlan .*23 字段/)
 })

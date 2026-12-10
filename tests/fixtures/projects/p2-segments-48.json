@@ -1,0 +1,35 @@
+{
+  "id": "p2-segments-48",
+  "fps": 24,
+  "width": 320,
+  "height": 240,
+  "durationFrames": 48,
+  "seed": 7,
+  "theme": {
+    "base": "dark-grid"
+  },
+  "timeline": [
+    {
+      "id": "part-a",
+      "component": {
+        "id": "layout.title-card",
+        "version": "1.0.0"
+      },
+      "startFrame": 0,
+      "durationFrames": 24,
+      "slots": {
+        "title": "Segment A",
+        "kicker": "part one"
+      }
+    },
+    {
+      "id": "part-b",
+      "component": {
+        "id": "hud.subtitle-bar",
+        "version": "1.0.0"
+      },
+      "startFrame": 24,
+      "durationFrames": 24
+    }
+  ]
+}

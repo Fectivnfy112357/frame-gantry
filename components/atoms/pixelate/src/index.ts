@@ -1,54 +1,92 @@
-// atom.pixelate：像素化：亮底 + 棋盘块，像素尺度取 raster.pixel.scale
-// 设计 §8.2：组件不自建画布、不 new 应用；只从 ctx.pixi 拿舞台、受控滤镜与色值。
-// 滤镜参数全部来自 raster.* 令牌（适配器在编译期解析成实例配置），色彩只写令牌名。
-// 面板位置与逐帧位移都只由常量与 ctx.frameIndex 算出（DET-008），乱序 seek 与顺序渲染同帧同画面。
-const COLS = 4
-const ROWS = 2
-
-// 面板：原子是「可叠加的一段栅格内容」，默认占据自己的区域；画布其余部分保持透明，
-// 因此多个原子同帧叠加时互不遮挡（设计 §8.3 的中层叠放）。
-const PANEL = { x: 256, y: 0, w: 192, h: 180 }
+// atom.pixelate：像素化：亮底 + 棋盘块，像素尺度取 raster.pixel.scale（可由 slots.scale 覆盖）
+// 设计 §8.2：组件不自建应用、只从 ctx.pixi 拿舞台；本版进一步把「图案几何 + 像素呈现」交给 raster 包。
+// 面板不再自持（旧实现是 PANEL={256,0,192,180}）：rect > slots.panel > 整帧。
+// 面板由实例给（rect > slots.panel > 整帧）；像素算子全部来自注入的 raster 表（§4.3 C4）。
+function tokenNum(px, name) {
+  const raw = px.color(name)
+  const v = raw === null || raw === undefined ? NaN : Number.parseFloat(raw)
+  if (!Number.isFinite(v)) throw new Error('E_PIXI_TOKEN_MISSING: ' + name)
+  return v
+}
+function numSlot(slots, name, fallback) {
+  const v = slots ? slots[name] : undefined
+  return typeof v === 'number' && Number.isFinite(v) ? v : fallback
+}
+function rgbaOf(R, hex, token) {
+  if (typeof hex !== 'string') throw new Error('E_PIXI_TOKEN_MISSING: ' + token)
+  const c = R.parseColor(hex)
+  return [c.r, c.g, c.b, 255]
+}
+function setup(el, opts, name) {
+  const px = opts && opts.pixi
+  const R = opts && opts.raster
+  if (!px) throw new Error(name + ' requires ctx.pixi (modality pixi)')
+  if (!R) throw new Error('E_RASTER_API_MISSING: ' + name + ' needs vendor/raster.min.js (raster channel)')
+  const panel = R.panel(opts.rect, opts.slots, opts.composition)
+  const w = Math.max(1, Math.round(panel.w))
+  const h = Math.max(1, Math.round(panel.h))
+  const canvas = document.createElement('canvas')
+  canvas.width = w
+  canvas.height = h
+  const g2d = canvas.getContext('2d')
+  if (!g2d) throw new Error('E_RASTER_CANVAS: 2d context unavailable for ' + name)
+  const PIXI = px.PIXI
+  const texture = PIXI.Texture.from(canvas)
+  // 整数倍像素呈现：插值会把「块」糊成渐变，等于把像素化的判据自己抹掉
+  texture.baseTexture.scaleMode = PIXI.SCALE_MODES.NEAREST
+  const sprite = new PIXI.Sprite(texture)
+  sprite.position.set(panel.x, panel.y)
+  sprite.width = w
+  sprite.height = h
+  px.stage.addChild(sprite)
+  return {
+    px: px,
+    R: R,
+    panel: panel,
+    canvas: canvas,
+    g2d: g2d,
+    texture: texture,
+    sprite: sprite,
+    w: w,
+    h: h,
+    inkHex: px.color('raster.palette.ink'),
+    paperHex: px.color('raster.palette.paper')
+  }
+}
+function commit(st, image) {
+  st.g2d.putImageData(new ImageData(image.data, image.width, image.height), 0, 0)
+  st.texture.baseTexture.update()
+}
 
 export default {
   mount(el, opts) {
-    const px = opts && opts.pixi
-    if (!px) throw new Error('atom.pixelate requires ctx.pixi (modality pixi)')
-    const PIXI = px.PIXI
-    const ink = px.color('raster.palette.ink')
-    const paper = px.color('raster.palette.paper')
-    const w = PANEL.w
-    const h = PANEL.h
-
-    const layer = new PIXI.Container()
-    layer.x = PANEL.x
-    layer.y = PANEL.y
-    const base = new PIXI.Graphics()
-    base.beginFill(paper)
-    base.drawRect(0, 0, w, h)
-    base.endFill()
-
-    const pattern = new PIXI.Graphics()
-    pattern.beginFill(ink)
-    for (let i = 0; i < COLS; i++) {
-      for (let j = 0; j < ROWS; j++) {
-        if ((i + j) % 2 !== 0) continue
-        pattern.drawRect(i * (w / COLS), j * (h / ROWS), w / (COLS * 2), h / (ROWS * 2))
-      }
-    }
-    pattern.endFill()
-
-    layer.addChild(base, pattern)
-    layer.filters = [px.filter('pixelate')]
-    px.stage.addChild(layer)
-    el.__pixiLayer = layer
-    el.__pixiPattern = pattern
+    const st = setup(el, opts, 'atom.pixelate')
+    const tokenScale = tokenNum(st.px, 'raster.pixel.scale')
+    st.cell = Math.max(2, Math.round(numSlot(opts.slots, 'scale', tokenScale)))
+    st.ink = rgbaOf(st.R, st.inkHex, 'raster.palette.ink')
+    st.paper = rgbaOf(st.R, st.paperHex, 'raster.palette.paper')
+    el.__rasterAtom = st
+    // 首帧即出画：mount 后到第一个 drawAt 之间宿主也可能截一张图（G20 的「至少一帧非黑」）
+    commit(st, paint(st, 0))
   },
-
   drawAt(ctx) {
-    const pattern = ctx.el && ctx.el.__pixiPattern
-    if (!pattern) return
-    // 图案在面板内平移 1px/帧：相邻帧像素必然不同（G18），位移远低于切点阈值（G19）；
-    // 底衬不动，所以面板边缘不会因为位移露出黑边。
-    pattern.x = ctx.frameIndex % 4
+    const st = ctx.el && ctx.el.__rasterAtom
+    if (!st) return
+    commit(st, paint(st, ctx.frameIndex))
   }
+}
+
+function paint(st, frame) {
+  const R = st.R
+  // 多建一格再裁：位移靠「裁窗偏移」实现，图案本身不重画（重画会改变整块的相位）
+  const cols = Math.max(1, Math.ceil(st.w / st.cell)) + 2
+  const rows = Math.max(1, Math.ceil(st.h / st.cell)) + 1
+  const cells = R.create(cols, rows)
+  for (let j = 0; j < rows; j++) {
+    for (let i = 0; i < cols; i++) {
+      R.setPixel(cells, i, j, (i + j) % 2 === 0 ? st.ink : st.paper)
+    }
+  }
+  // 平移 1px/帧：相邻帧像素必然不同（G18），而整块相位不变、变化只落在一条边界列上（G19）
+  return R.crop(R.upscale(cells, st.cell), { x: frame % 2, y: 0, w: st.w, h: st.h })
 }

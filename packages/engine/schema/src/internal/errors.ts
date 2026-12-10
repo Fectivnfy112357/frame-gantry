@@ -8,6 +8,11 @@ export type ErrorCode =
   | 'E_CAPTURE_MODE_UNSPECIFIED'
   | 'E_ESTIMATE_AS_RESULT'
   | 'E_RESCAN'
+  // 装配文档（§4.3 C6）：四个骨架的 define*Doc 各一个码；检查面另有 E_DOC_* 具名错误（见 docs/check.ts）
+  | 'E_SHAPE_DOC_SHAPE'
+  | 'E_FIGURE_DOC_SHAPE'
+  | 'E_TYPE_DOC_SHAPE'
+  | 'E_RASTER_CHAIN_DOC_SHAPE'
 
 export class SdkError extends Error {
   code: ErrorCode

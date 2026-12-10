@@ -4,7 +4,17 @@
   "version": "1.0.0",
   "granularity": "atom",
   "modality": "pixi",
-  "inputs": [],
+  "inputs": [
+    {
+      "name": "lineWidth",
+      "type": "number",
+      "required": false,
+      "range": [
+        0.5,
+        8
+      ]
+    }
+  ],
   "children": null,
   "themeTokens": {
     "consumes": [

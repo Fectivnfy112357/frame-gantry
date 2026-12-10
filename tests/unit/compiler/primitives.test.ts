@@ -27,7 +27,11 @@ import {
   beatGrid,
   cueFrame,
   envelopeAt,
-  mixLevelAt
+  mixLevelAt,
+  alignAudio,
+  beatQuantize,
+  duckAt,
+  springConfig
 } from '@framegantry/compiler'
 
 /** 四域原语（2D 图形与文字 / 相机与合成 / 音频 / 确定性基础）的可执行规格。 */
@@ -206,4 +210,92 @@ test('UT-PRIM-07 音频：节拍网格、cue 对齐、增益包络与混音求�
   assert.equal(mixLevelAt(tracks, 0.5), 1)
   assert.equal(mixLevelAt(tracks, 1.5), 1.5)
   assert.equal(mixLevelAt(tracks, 1.5), mixLevelAt([...tracks].reverse(), 1.5), 'mix is order independent')
+})
+
+test('UT-PRIM-24 清单 25 个符号：四个新成员在案，四域词条不变', () => {
+  const names = createBuiltinRegistry().names()
+  assert.equal(names.length, 25, 'the builtin list is 25 symbols after §4.3 C2')
+  assert.deepEqual(names, [...names].sort())
+  const byName = new Map(
+    createBuiltinRegistry()
+      .specs()
+      .map((s) => [s.name, s.kind])
+  )
+  assert.equal(byName.get('audio.beat-quantize'), 'audio')
+  assert.equal(byName.get('audio.duck'), 'audio')
+  assert.equal(byName.get('audio.align'), 'audio')
+  assert.equal(byName.get('det.spring-config'), 'determinism')
+  // 四域封闭：names() 的前缀集合仍是这四个，没有第五域
+  assert.deepEqual([...new Set(names.map((n) => n.split('.')[0]))].sort(), ['audio', 'composite', 'det', 'draw'])
+})
+
+test('UT-PRIM-25 audio.beat-quantize：同帧同值、方向可选、乱序 seek 一致', () => {
+  const base = { bpm: 120, fps: 24 }
+  // 120bpm@24fps：12 帧/拍
+  assert.equal(beatQuantize({ ...base, frame: 13 }).frame, 12)
+  assert.equal(beatQuantize({ ...base, frame: 13 }).beatIndex, 1)
+  assert.equal(beatQuantize({ ...base, frame: 13, direction: 'ceil' }).frame, 24)
+  assert.equal(beatQuantize({ ...base, frame: 13, direction: 'floor' }).frame, 12)
+  // 浮点拍帧保留：140bpm 的 10.2857… 帧/拍不会被先取整再累积
+  const odd = beatQuantize({ bpm: 140, fps: 24, frame: 31 })
+  assert.ok(Math.abs(odd.exactFrame - 3 * (60 / 140) * 24) < 1e-9)
+  // 同输入两次同值（纯函数）
+  assert.deepEqual(beatQuantize({ ...base, frame: 13 }), beatQuantize({ ...base, frame: 13 }))
+  // 乱序 seek：先 40 后 7 与先 7 后 40 得到同一对结果
+  const fwd = [beatQuantize({ ...base, frame: 7 }), beatQuantize({ ...base, frame: 40 })]
+  const rev = [beatQuantize({ ...base, frame: 40 }), beatQuantize({ ...base, frame: 7 })].reverse()
+  assert.deepEqual(fwd, rev)
+  assert.throws(() => beatQuantize({ ...base, frame: 1, direction: 'sideways' as never }), /E_AUDIO_DIRECTION/)
+  assert.throws(() => beatQuantize({ ...base, frame: -1 }), /E_AUDIO_FRAME/)
+  assert.throws(() => beatQuantize({ bpm: 0, fps: 24, frame: 1 }), /E_AUDIO_BPM/)
+})
+
+test('UT-PRIM-26 audio.duck：触发帧表顺序无关、不攒状态、边界显式', () => {
+  const spec = { fps: 24, frame: 8, depth: 0.8, attackFrames: 4, releaseFrames: 12 }
+  const a = duckAt({ ...spec, triggers: [0, 20] })
+  const b = duckAt({ ...spec, triggers: [20, 0] })
+  assert.equal(a, b, 'trigger order must not matter')
+  assert.equal(duckAt({ ...spec, triggers: [] }), 1, 'no trigger = untouched')
+  assert.equal(duckAt({ ...spec, triggers: [100] }), 1, 'future trigger does not duck yet')
+  assert.equal(duckAt({ ...spec, frame: 0, triggers: [0] }), 1, 'instant of the hit: attack starts at 0')
+  assert.ok(duckAt({ ...spec, frame: 4, triggers: [0] }) < a, 'full attack ducks deeper than mid-attack')
+  // 越界深度与非法帧：显式错误，不静默夹取
+  assert.throws(() => duckAt({ ...spec, depth: 1.5, triggers: [0] }), /E_AUDIO_DEPTH/)
+  assert.throws(() => duckAt({ ...spec, triggers: [1.5] }), /E_AUDIO_TRACK/)
+  assert.equal(duckAt({ ...spec, depth: 0, triggers: [0] }), 1, 'depth 0 is a pass-through')
+})
+
+test('UT-PRIM-27 audio.align：cue 与拍子的偏差是可断言的毫秒数', () => {
+  // 120bpm@24fps，cue 在 0.5s = 12 帧，正好落在第 1 拍
+  assert.deepEqual(alignAudio({ cueSeconds: 0.5, fps: 24, bpm: 120 }), {
+    frame: 12,
+    beatFrame: 12,
+    offsetFrames: 0,
+    residualMs: 0
+  })
+  // 0.52s = 12.48 → 12 帧（G2 口径四舍五入），仍在拍上
+  assert.equal(alignAudio({ cueSeconds: 0.52, fps: 24, bpm: 120 }).offsetFrames, 0)
+  // 0.6s = 14.4 → 14 帧，最近拍 12，晚 2 帧 ≈ 83.3ms
+  const late = alignAudio({ cueSeconds: 0.6, fps: 24, bpm: 120 })
+  assert.equal(late.frame, 14)
+  assert.equal(late.offsetFrames, 2)
+  assert.ok(Math.abs(late.residualMs - (2 / 24) * 1000) < 1e-9)
+  assert.throws(() => alignAudio({ cueSeconds: 0.6, fps: 24, bpm: 0 }), /E_AUDIO_BPM/)
+})
+
+test('UT-PRIM-28 det.spring-config：预设是闭集，产出可直接喂 spring()', () => {
+  const cfg = springConfig('standard')
+  assert.deepEqual(cfg, { name: 'standard', frequency: 2, damping: 0.75 })
+  assert.throws(() => springConfig('wobbly'), /E_SPRING_PRESET/)
+  const at = (frame: number) =>
+    spring({ from: 0, to: 100, fps: 24, frequency: cfg.frequency, damping: cfg.damping, frame })
+  assert.equal(at(0), 0, 'starts at from')
+  assert.equal(at(0), at(0), 'same frame twice = same value')
+  // 解析解：越往后越靠近 to，且过阻尼预设不振荡（单调）
+  const critical = springConfig('critical')
+  const seq = [0, 6, 12, 24, 48].map((f) =>
+    spring({ from: 0, to: 100, fps: 24, frequency: critical.frequency, damping: critical.damping, frame: f })
+  )
+  for (let i = 1; i < seq.length; i++) assert.ok((seq[i] as number) >= (seq[i - 1] as number))
+  assert.ok((seq[seq.length - 1] as number) > 90)
 })

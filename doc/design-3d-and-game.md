@@ -657,8 +657,8 @@ pixi 滤镜只作用于 pixi 自己的画布。DOM 文字不在它的舞台里�
 |---|---|---|---|
 | 2D 图形与文字 | `draw.shape`、`draw.gradient-at`、`draw.gradient-css`、`draw.color`、`draw.blend`、`draw.transform`、`draw.type-lines` | `packages/engine/compiler/src/primitives/` | 形状/渐变/遮罩/变换是绘制动词，没有区间；文字排版规则是原语，版式成品属于 `layout` 组件 |
 | 相机与合成 | `composite.camera`（推拉摇移/滚转/震动）、`composite.parallax`、`composite.transition`、`composite.reveal` | 同上 | 相机「作用于父级」，不是叶子；转场原语只给数学，具体转场是 `effect` 组件；图层叠放的层序由编译器产出（§8.3），组件不自己插画布 |
-| 音频 | `audio.beat-grid`、`audio.cue-frame`、`audio.envelope`、`audio.mix-level` | 同上 + `packages/engine/postprocess/src/mix.ts`（ffmpeg 落值） | 音频不是树节点（架构附录 A 明列）：它不产生帧，进 `audio[]` 编排由 L6 处理 |
-| 确定性基础 | `det.rng`、`det.jitter`、`det.ease`、`det.spring`、`det.time`、`det.frame-at` | `packages/engine/compiler/src/primitives/` | 种子、时间函数、缓动、弹簧是非树节点：给的是「帧号 → 值」，不占帧区间 |
+| 音频 | `audio.beat-grid`、`audio.cue-frame`、`audio.envelope`、`audio.mix-level`、`audio.beat-quantize`、`audio.duck`、`audio.align` | 同上 + `packages/engine/postprocess/src/mix.ts`（ffmpeg 落值） | 音频不是树节点（架构附录 A 明列）：它不产生帧，进 `audio[]` 编排由 L6 处理。三个新成员（2026-12-10）都只看帧号与本帧输入：节拍吸附（nearest/floor/ceil，偏差保留浮点帧）、侧链压低的每帧增益（触发帧表顺序无关、不攒跨帧状态）、cue 与拍子的毫秒对账 |
+| 确定性基础 | `det.rng`、`det.jitter`、`det.ease`、`det.spring`、`det.spring-config`、`det.time`、`det.frame-at` | **`packages/engine/det/`**（2026-12-10 迁出 compiler；`compiler/src/primitives/{rng,ease}.ts` 只留转发） | 种子、时间函数、缓动、弹簧是非树节点：给的是「帧号 → 值」，不占帧区间。`det.spring-config` 是 `det.spring` 的同伴：名字闭集预设 → (frequency, damping)，未知预设抛 `E_SPRING_PRESET`，不回落 standard |
 
 **调用入口（三处同源，一份实现）**：
 
@@ -670,7 +670,11 @@ pixi 滤镜只作用于 pixi 自己的画布。DOM 文字不在它的舞台里�
 
 原语一律只吃「帧号、帧率、token 名或数字」，不吃墙钟、不攒跨帧状态：`det.rng` 的子流由 `(seed, label)` 决定，`det.rng(...).at(index)` 与顺序推进等价（乱序 seek 得到同一个值）；`det.spring` 用阻尼正弦的解析解，不做逐帧积分。未知名字、越界进度、非法色值、文字溢出都是一等错误（`E_DRAW_*`、`E_COMPOSITE_*`、`E_AUDIO_*`、`E_EASE_*`、`E_DET_*`），不静默退回默认值。
 
-**计数口径**：本节不重复数值——索引条目数、各口径的构成与四域原语符号数只在 §9.1（唯一给数的地方）。这里只留结论：四域原语**不进索引、不计入任何组件口径**，所以把四域从「组件」改判成「原语」不改变任何计数。
+**adapter 级能力与 6 枚栅格原子的薄壳化（2026-12-10，计划文件的 C3／C4 两项）**：栅格算子不是原语（它们吃的是图像与网格，不是帧号），落在 **`packages/engine/raster`** 新包——6 个 adapter 函数（`raster.grid`／`sample`／`quantize`／`threshold`、`field.value`／`flow`）加 6 枚原子用到的像素算子（`pixelate`／`dither`／`halftone`／`channelOffset`／`scanlines`／`grain`）。页面侧由 `vendor/raster.min.js` 暴露成 `extras.raster`／`ctx.raster`，组件因此仍不 import 任何 `@framegantry/*`；`compiler/src/adapters/raster.ts` 只做接线（vendor 名、面板定序、API 类型），`raster-page.ts` 只摊表。**它们不进 `builtin.ts`**：`names()` 仍是 25 个四域符号，raster 一个都不占。`ctx.ease` 同期改为直接转发 `det.ease`（闭集），宿主不再自带「非 linear 一律 inOut」的降级表。
+
+6 枚栅格原子（`atom.pixelate`／`dither`／`halftone`／`rgbSplit`／`crt`／`grain-scan`）**不再自持面板常量**：面板按 rect → `slots.panel` → 整帧定序，图案与像素呈现全部走 raster 表。这一步**不保持逐像素一致**：同一夹具（`tests/fixtures/projects/raster-atoms.json`，面板由 `slots.panel` 给成旧值）换实现前后 20 帧实测 **3109287/4608000 = 67.48% 的像素不同，平均最大通道差 97.4，alpha 零变化**。因此「同参数同画面」在本 phase **不成立**，基线重定按计划文件里的「统一渲染段的超采样与基线重定」一节留到 P4 起点；这里只留对照帧与这组读数，不把旧基线当合格线。
+
+**计数口径**：本节不重复数值——索引条目数、各口径的构成与四域原语符号数只在 §9.1（唯一给数的地方）。这里只留结论：四域原语**不进索引、不计入任何组件口径**，所以把四域从「组件」改判成「原语」不改变任何计数；raster 的 adapter 函数同理不进任何计数。
 
 #### 8.7.1 自定义接入：项目级组件目录、自定义原子与效果、自定义原语
 
@@ -1016,3 +1020,8 @@ P0–P7 的阶段表、前置依赖、各阶段实施现状与取舍、成本拆
 | 按实例隔离的画面层 | 未设计、未实现 | 只在需要「证明某组件画了东西」时立项；本设计不承诺 |
 | 空采样集合的语义 | 未实现 | 空采样报「无证据」而不是通过 |
 | 带真实资产的端到端夹具 | 已有 `tests/e2e/asset3d.test.ts`（`E2E-3D-01`）：真实 .glb + 贴图 + HDR 出 48 帧，断言资产复制、`rel=preload`、`__renderSdkAssets` 映射与 G5/G9/G8/G14；但它只覆盖 `shot.asset3d` 一个组件 | 多组件同工程、资产名冲突、欠声明路径仍无夹具 |
+| `field.value`／`field.flow` 的表达力 | **demo 未验证项**（计划文件的 demo 回填结论第 4 组）：验证分支没有在复刻任务里用过这两个函数。本 phase 只落地「纯函数 + 整数格点 + 平滑插值」并配 `UT-RASTER-10`（值域 [0,1]、同坐标同值、平坦区不出 NaN） | 用它驱动一次形体明暗（明暗随场变化且可复现），或明确它只作诊断——在拿到该观测之前不得写「已验证」 |
+| 6 枚栅格原子换实现后的观感与同参同画面 | 20 帧对照已跑：**67.48% 像素不同**（3109287/4608000，平均最大通道差 97.4，alpha 零变化），属计划文件预期内的换库差异；**基线未重定**，观感也不在机器判据里 | P4 起点按计划文件里的一次性重定做基线，并人工并排看同一组帧（机器只能验可复现，验不了「是不是变丑」） |
+| 网点角度台阶的取值（N4） | 实现已按 15° 台阶运行并把请求角/落盘角打进 `__renderSdk:raster-screen` 日志，但**台阶值本身是待裁值**（判据形态 `needs-threshold`） | 用户裁定台阶值与是否阻断；在此之前不得据此判合格 |
+| 两个新依赖的 G27 回归报告 | 本 phase 引入 `@thi.ng/pixel-dither` 与 `@thi.ng/rasterize`（`pngjs` 此前已在根依赖里），lockfile 因此变更；按 G27① 发布段需要附四项回归报告，而仓库现有脚本产不出该报告 | 先把回归脚本落地并跑通，再走第一次发布判定；渲染入口（`render`）不跑 PUB 段，所以不影响本 phase 的出片 |
+| `halftone` 的曲率与 `crt` 的几何扭曲 | `atom.crt` 读 `raster.crt.curvature` 但**不做几何扭曲**（只做扫描线压暗）；`atom.halftone` 不做非圆形网点以外的变形 | 要么实现曲率（含可复现的采样核），要么在清单里把该 token 标为未消费并说明；当前是「读了但没用作变形」 |

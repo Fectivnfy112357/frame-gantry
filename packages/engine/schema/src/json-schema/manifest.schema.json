@@ -188,6 +188,10 @@
                   "font",
                   "animation",
                   "audio",
+                  "character",
+                  "timeline",
+                  "camera-plan",
+                  "palette",
                   "other"
                 ]
               }
@@ -513,6 +517,70 @@
           "type": "object",
           "additionalProperties": {
             "type": "string"
+          }
+        },
+        "layout": {
+          "type": "object",
+          "properties": {
+            "designWidth": {
+              "type": "integer",
+              "exclusiveMinimum": 0
+            },
+            "designHeight": {
+              "type": "integer",
+              "exclusiveMinimum": 0
+            },
+            "origin": {
+              "type": "string",
+              "enum": [
+                "top-left",
+                "center"
+              ]
+            }
+          },
+          "required": [
+            "designWidth",
+            "designHeight",
+            "origin"
+          ],
+          "additionalProperties": false
+        },
+        "slots": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]*$"
+              },
+              "accepts": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "atom",
+                    "asset",
+                    "effect",
+                    "shot",
+                    "segment",
+                    "layout",
+                    "dataviz",
+                    "hud"
+                  ]
+                },
+                "minItems": 1
+              },
+              "required": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "name",
+              "accepts",
+              "required"
+            ],
+            "additionalProperties": false
           }
         }
       },

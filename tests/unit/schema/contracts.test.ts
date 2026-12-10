@@ -90,7 +90,7 @@ test('GR-G30-01c 显式迁移后 planVersion 升到当前值且通过 schema', (
   assert.equal(parsed.success, true, parsed.success ? '' : JSON.stringify(parsed.error.issues.slice(0, 3)))
   assert.deepEqual(
     migrated.migrations.map((m) => m.from + '->' + m.to),
-    ['0.1.0->0.2.0']
+    ['0.1.0->0.2.0', '0.2.0->0.3.0']
   )
 })
 

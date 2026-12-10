@@ -60,6 +60,23 @@ module.exports = {
       severity: 'error',
       from: { path: '^packages/engine/validator' },
       to: { path: '^packages/engine/runtime' }
+    },
+    // §4.3 C5：族包（det / raster / authoring / scene3d / game）只被更下游的层 import，
+    // 自己不得反向 import compiler/runtime/validator/gates/postprocess/sdk。
+    // 依赖顺序：schema → det → {raster, authoring} → {scene3d, game} → compiler → sdk。
+    {
+      name: 'no-family-imports-downstream',
+      severity: 'error',
+      from: { path: '^packages/engine/(det|raster|authoring|scene3d|game)' },
+      to: { path: '^packages/(engine/(compiler|runtime|validator|gates|postprocess)|sdk)' }
+    },
+    // §4.3 C5：跨包只能走包根或 package.json exports 声明的子路径；
+    // @framegantry/<pkg>/src/** 深导入禁止（它绕过 exports 白名单，也让「改了内部文件」变成跨包破坏）。
+    {
+      name: 'no-deep-package-imports',
+      severity: 'error',
+      from: { path: '^packages' },
+      module: { path: '^@framegantry/[a-z0-9-]+/src/' }
     }
   ],
   options: { doNotFollow: { path: 'node_modules' }, tsPreCompilationDeps: true }

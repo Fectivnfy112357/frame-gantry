@@ -10,15 +10,19 @@ const root = fileURLToPath(new URL('../../../', import.meta.url))
 
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex')
 
-function caseWith(name: string, opts: { content?: string; declared?: Record<string, unknown>; license?: unknown }) {
+function caseWith(
+  name: string,
+  opts: { content?: string; declared?: Record<string, unknown>; license?: unknown; file?: string }
+) {
   const dir = join(root, 'out/tests/g05-license', name)
   rmSync(dir, { recursive: true, force: true })
   const comp = join(dir, 'components/shots/asset3d')
   mkdirSync(join(comp, 'assets'), { recursive: true })
   const content = opts.content ?? 'abc'
-  writeFileSync(join(comp, 'assets/model.glb'), content)
+  const file = opts.file ?? 'assets/model.glb'
+  writeFileSync(join(comp, file), content)
   const declared = {
-    path: 'assets/model.glb',
+    path: file,
     sha256: sha256(content),
     bytes: Buffer.byteLength(content),
     required: true,
@@ -212,4 +216,34 @@ test('GR-G05-03 kind 与扩展名一致 → 不报 ASSET-KIND', () => {
     [],
     JSON.stringify(vs)
   )
+})
+
+/**
+ * 1.2.0 的四个新 kind 是 JSON 文档资产：扩展名自洽这条判据必须把新取值纳入
+ * 同一张表，否则「schema 收得下、门禁一律 block」。两侧都要有：
+ * 同一个 kind 换成 .png 必须仍然阻断（否则是把映射写成通配）。
+ */
+test('GR-G05-07 四个新 kind 声明在 .json 上 → 不报 ASSET-KIND', () => {
+  for (const kind of ['character', 'timeline', 'camera-plan', 'palette']) {
+    const vs = caseWith('new-kind-' + kind, {
+      file: 'assets/doc.json',
+      content: JSON.stringify({ kind }),
+      declared: { kind }
+    })
+    assert.deepEqual(
+      vs.filter((v) => v.ruleId === 'G5/ASSET-KIND'),
+      [],
+      kind + ' → ' + JSON.stringify(vs)
+    )
+  }
+})
+
+test('GT-G05-06 新 kind 但文件是位图 → G5/ASSET-KIND 阻断（映射不是通配）', () => {
+  for (const kind of ['character', 'timeline', 'camera-plan', 'palette']) {
+    const vs = caseWith('new-kind-bad-ext-' + kind, { file: 'assets/doc.png', declared: { kind } })
+    assert.ok(
+      vs.some((v) => v.ruleId === 'G5/ASSET-KIND' && v.status === 'block'),
+      kind + ' → ' + JSON.stringify(vs)
+    )
+  }
 })

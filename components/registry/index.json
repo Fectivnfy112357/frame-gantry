@@ -1,13 +1,13 @@
 {
   "indexVersion": "1.0.0",
-  "generatedAt": "2026-12-09T10:09:43.124Z",
+  "generatedAt": "2026-12-10T10:37:29.642Z",
   "entries": [
     {
       "id": "atom.crt",
       "version": "1.0.0",
       "granularity": "atom",
       "modality": "pixi",
-      "manifestDigest": "2b97146f836d32a4fc998de1595774e8b300b972bf84c461e1000796276e464d",
+      "manifestDigest": "b7b50722263fb5414a2464a250cd9b717569244497897f648c729999658847fc",
       "tokenSummary": [
         "color.surface",
         "raster.palette.ink",
@@ -32,7 +32,7 @@
       "version": "1.0.0",
       "granularity": "atom",
       "modality": "pixi",
-      "manifestDigest": "007c20287e922bd81547eb26b1a026a045598eaa9e2cfd0610c5a2afd37c56df",
+      "manifestDigest": "390515eb857b50e9fec1ae5befa0dae4b26557d3decfea8070725cad2521721c",
       "tokenSummary": [
         "color.surface",
         "raster.palette.ink",
@@ -57,7 +57,7 @@
       "version": "1.0.0",
       "granularity": "atom",
       "modality": "pixi",
-      "manifestDigest": "939568694d2cdca23932f4a240263a5f557431908d7e854467b03d79cc68526d",
+      "manifestDigest": "606ce67928c48b2ed6d83d0f89a88705e4e915499854b5e73f850ade65f76708",
       "tokenSummary": [
         "color.surface",
         "raster.palette.ink",
@@ -79,7 +79,7 @@
       "version": "1.0.0",
       "granularity": "atom",
       "modality": "pixi",
-      "manifestDigest": "c118328090434f95ed96a0e5bbb24304df024b0a117e63b7f9a302e56a81924f",
+      "manifestDigest": "a483897e3c861eae5800ce14debb458e4030ca25195e9ff8059a7448561e21cf",
       "tokenSummary": [
         "color.surface",
         "raster.palette.ink",
@@ -103,7 +103,7 @@
       "version": "1.0.0",
       "granularity": "atom",
       "modality": "pixi",
-      "manifestDigest": "d4d14b4888efde0627298ee56c2c7ea5eece2eb882f5f39a04473bb4fe94a4ae",
+      "manifestDigest": "bcfa7d98f56a20dfec9dde4cb04f61f46a9d68fff315178814592e58e92f12c6",
       "tokenSummary": [
         "color.surface",
         "raster.palette.ink",
@@ -126,7 +126,7 @@
       "version": "1.0.0",
       "granularity": "atom",
       "modality": "pixi",
-      "manifestDigest": "fa618b4db098268dc81f9309ecf9dd28b3e80b02321a84c99a854145152fd345",
+      "manifestDigest": "e726fefd0f6fe686afd887d55ee39468a231db5c47d7002f1fc598ff5bfeec14",
       "tokenSummary": [
         "color.surface",
         "raster.palette.ink",

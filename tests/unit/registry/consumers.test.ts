@@ -49,7 +49,7 @@ test('children=null 与 children 带值两种形态都被覆盖', () => {
   assert.deepEqual(checkFieldConsumers(withChildren), [])
 })
 
-test('十六个顶层字段全部在表里（缺一个就 red）', () => {
+test('十八个顶层字段全部在表里（缺一个就 red）', () => {
   const tops = new Set(MANIFEST_CONSUMERS.map((e) => e.field.split('.')[0]!.split('[')[0]!))
   for (const f of [
     'manifestVersion',
@@ -67,7 +67,9 @@ test('十六个顶层字段全部在表里（缺一个就 red）', () => {
     'acceptance',
     'capabilities',
     'drawContract',
-    'failureHints'
+    'failureHints',
+    'layout',
+    'slots'
   ]) {
     assert.ok(tops.has(f), 'missing ' + f)
   }

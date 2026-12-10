@@ -22,3 +22,29 @@ export function registerBackend(backend: RenderBackend): void {
 export function getBackend(id: string): RenderBackend | undefined {
   return registry.get(id)
 }
+
+/**
+ * 采集后端（B8 / A5-4 的第二步「后端开关」）。
+ *
+ * **不新增渲染后端 id**：这里切的是「整屏是否需要 alpha」这一维度，不是换 Chrome 路径
+ * （换后端是 `doc/non-goals.md` 的硬线）。
+ *
+ * 现状取证：hyperframes 0.10.17 的 png-sequence 捕获只提供 RGBA 一种落盘方式，
+ * 没有 alpha/opaque 的宿主开关；因此 `opaque` 在本版**只影响帧数预算的适用性**
+ * （整屏不透明时 alpha 崩溃的前提不成立，就不按 alpha 预算切段）并被记进
+ * `FrameStageResult.captureBackend`。它**不改变任何像素**——这一点是结构性的，
+ * 由 E2E-… 的同帧逐像素比对守住（差非 0 就必须回退开关而不是接受差异）。
+ */
+export type CaptureBackend = 'alpha' | 'opaque'
+
+export const CAPTURE_BACKENDS: readonly CaptureBackend[] = ['alpha', 'opaque']
+
+export function parseCaptureBackend(value: string): CaptureBackend {
+  if (value === 'alpha' || value === 'opaque') return value
+  throw new Error('E_CAPTURE_BACKEND: ' + value + ' (allowed: ' + CAPTURE_BACKENDS.join(' | ') + ')')
+}
+
+/** alpha 帧数预算是否适用于该采集后端：opaque 不适用（没有整屏 alpha 可崩）。 */
+export function alphaBudgetApplies(backend: CaptureBackend): boolean {
+  return backend === 'alpha'
+}

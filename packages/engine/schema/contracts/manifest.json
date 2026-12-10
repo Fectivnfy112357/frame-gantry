@@ -1,6 +1,6 @@
 {
   "contract": "manifest",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "fields": [
     "acceptance",
     "assets",
@@ -11,10 +11,12 @@
     "granularity",
     "id",
     "inputs",
+    "layout",
     "license",
     "manifestVersion",
     "modality",
     "randomness",
+    "slots",
     "themeTokens",
     "timing",
     "version"
@@ -55,16 +57,34 @@
       "segment",
       "shot"
     ],
+    "layout.origin": [
+      "center",
+      "top-left"
+    ],
+    "slots[].accepts[]": [
+      "asset",
+      "atom",
+      "dataviz",
+      "effect",
+      "hud",
+      "layout",
+      "segment",
+      "shot"
+    ],
     "assets[].kind": [
       "animation",
       "audio",
+      "camera-plan",
+      "character",
       "environment",
       "font",
       "model",
       "model-doc",
       "other",
+      "palette",
       "scene",
-      "texture"
+      "texture",
+      "timeline"
     ]
   },
   "types": {
@@ -77,10 +97,12 @@
     "granularity": "enum",
     "id": "string",
     "inputs": "array<object>",
+    "layout": "object|undefined",
     "license": "object|null",
     "manifestVersion": "string",
     "modality": "enum",
     "randomness": "object",
+    "slots": "array<object>|undefined",
     "themeTokens": "object",
     "timing": "object",
     "version": "string"

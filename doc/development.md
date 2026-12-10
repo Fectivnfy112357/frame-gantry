@@ -80,8 +80,10 @@ framegantry/
   tsconfig.json                 # 单一配置：strict、ES2022、moduleResolution=Bundler、noUncheckedIndexedAccess、noEmit
   .dependency-cruiser.cjs       # 架构 §2.3 五条硬规则 + 本文补充的可执行形式（§1.9）；层级禁入只由它承担
   package-lock.json             # 版本唯一来源（架构 §1.3）
-  packages/engine/              # 九个内核包，一个子目录一个 npm workspace 包
-    schema/                     # 零运行时依赖（除 ajv 由 devDependency 提供校验）
+  packages/engine/              # 十一个内核包，一个子目录一个 npm workspace 包
+    schema/                     # 零运行时依赖（除 ajv 由 devDependency 提供校验）；src/docs/ 是装配文档骨架
+    det/                        # 确定性基础（rng/ease/spring/time）；不 import 其它 @framegantry 包
+    raster/                     # 栅格适配层（网格/采样/限色/抖动/网点/通道/扫描线/颗粒/场/fillPoly/PNG）
     registry/
     compiler/
     runtime/
@@ -135,7 +137,7 @@ framegantry/
 | `src/project.ts` | 调用者输入 | `Project`、`NormalizedProject`、`RenderMode`、`Thresholds`、`AudioTrack`、`RoundingLogEntry` | `zod`（见下） | 不做归一化计算（在 `sdk/normalize`） |
 | `src/theme.ts` | 主题与 token | `Theme`、`ThemeOverrides`、`ResolvedTheme`、`TokenRef`、`ThemeVariant`、`TokenGroup` | `project.ts` | 不做解析（在 `compiler/theme-resolve`） |
 | `src/timeline.ts` | 编排树 | `TimelineNode`、`ComponentInstance`、`InstancePath`、`SlotValue`、`RelativeFrame`（branded） | `project.ts` | 不做帧分配（在 `packages/engine/registry/src/instance-tree.ts`） |
-| `src/manifest.ts` | 组件契约 16 字段 | `ComponentManifest`、`InputSpec`、`ChildrenSpec`、`ThemeTokensSpec`、`AssetSpec`、`LicenseSpec`、`TimingSpec`、`RandomnessSpec`、`AcceptanceSpec`、`ColorDeviation`、`ExpectKind`、`DrawContract`、`FailureHints`、`Granularity`、`Modality`、`Capabilities` | `theme.ts`、`timeline.ts` | 不读磁盘 |
+| `src/manifest.ts` | 组件契约 18 字段（16 必填 + `layout`/`slots` 可选） | `ComponentManifest`、`InputSpec`、`ChildrenSpec`、`ThemeTokensSpec`、`AssetSpec`、`LicenseSpec`、`TimingSpec`、`RandomnessSpec`、`AcceptanceSpec`、`ColorDeviation`、`ExpectKind`、`DrawContract`、`FailureHints`、`Granularity`、`Modality`、`Capabilities` | `theme.ts`、`timeline.ts` | 不读磁盘 |
 | `src/plan.ts` | S3 冻结计划 | `RenderPlan`、`PlanComponent`、`Cut`、`ExpectedBlack`、`FrameAttribution`、`EncodeSpec`、`EnvRequirement`、`PlanGates` | `manifest.ts`、`project.ts` | 不含运行时观测值 |
 | `src/artifact.ts` | 编译与输出产物 | `BuildArtifact`、`StructureFacts`、`InjectedResource`、`LintFinding`、`ComponentClosureEntry`、`AssetFile`、`OutputArtifact`、`FrameSet`、`RenderEnv`、`MediaProbe`、`AudioMeasurement`、`TimingObserved`、`TimingReported` | `plan.ts` | 不含门禁结论 |
 | `src/verdict.ts` | 裁决模型 | `GateId`、`GateStatus`、`InputTrust`、`GateVerdict`、`GateError`、`FailSemantic`、`GateStage`、`RuleId` | 无 | 不做格式化（在 `gates/messages`） |
@@ -304,7 +306,7 @@ export interface RenderBackend {
 
 ```
 components/shots/open/
-  manifest.json          # 16 字段（§2.4.1），G4/G25 的唯一输入
+  manifest.json          # 18 字段（16 必填 + layout/slots 可选，§2.4.1），G4/G25 的唯一输入
   src/index.ts           # export default defineComponent({ mount, drawAt, unmount? })
   assets/                # 可选；按 content hash 寻址
 components/themes/dark-grid/
@@ -376,8 +378,12 @@ export interface PlanComponent {
   acceptance: AcceptanceSpec    // 从 manifest 复制，供 L7/G23 不必回读 registry
   capabilities: Capabilities
   drawContract: DrawContract
+  rect?: { x: number; y: number; w: number; h: number }   // v0.3 新增：缺省 = 整帧（合成尺寸下的像素，不是 design-space）
+  nodeId?: string                                        // v0.3 新增：稳定寻址键（CameraDoc.target / slots 绑定的前置）
 }
 ```
+
+> **v0.2 → v0.3（planVersion）**：只加 `rect` 与 `nodeId` 两个**可选**字段，缺省语义与 0.2.0 逐位一致（整帧 + 无按节点寻址）；迁移只升版本号、**不补字段**——补 `rect` 会把「缺省」固化成值。消费实现在 P2 的 `host-template` 与 P4 的 `CameraPlan`，本契约层只收形态。
 
 #### 2.3.2 `BuildArtifact`（架构 §3.1）
 
@@ -537,9 +543,11 @@ export interface Capabilities {
 | `planVersion` | **S** | `sdk/normalize.ts` 写入常量 | G30、fingerprint | semver；与 `PLAN_VERSION` 不等时 G30 要求迁移说明或拒绝 |
 | `status`（fingerprint） | **S**（由门禁结论推导） | `sdk/run.ts` 汇总时写入 | G31、publish 门禁、交付包 | `qualified 或 unverified`；**不允许第三种**（架构 §5.5） |
 
-#### 2.4.1 ComponentManifest 字段表（16 字段）
+#### 2.4.1 ComponentManifest 字段表（18 字段）
 
 manifest 是组件的可执行契约（[architecture](architecture.md) §3.2）。下表是字段集合的唯一文档来源；`npm run spec:sync` 与 G30④ 会把它与 `packages/engine/schema/src/manifest.ts` 双向比对，缺一侧即失败。
+
+**18 字段 = 16 必填 + 2 可选**（`layout`、`slots`，1.2.0 新增，`MANIFEST_OPTIONAL_FIELDS`）。可选字段缺省由 `migrateManifest()` 补（`layout` → 320×240 + `top-left`，`slots` → 空集）并记 `warn`；G4①/G25① 的「字段齐全」只对必填集合成立。
 
 | 字段 | 类型 | 必填 | 约束 | 语义 |
 |---|---|---|---|---|
@@ -548,17 +556,19 @@ manifest 是组件的可执行契约（[architecture](architecture.md) §3.2）�
 | `version` | string | 是 | semver；已发布版本禁止原地修改 | 进 fingerprint；改内容必须升版本 |
 | `granularity` | enum | 是 | `atom` / `asset` / `effect` / `shot` / `segment` / `layout` / `dataviz` / `hud` | 决定可嵌套位置；`atom` 是叶子粒度 |
 | `modality` | enum | 是 | `dom` / `pixi` / `three` / `mixed` | 决定 adapter 与后端需求 |
-| `capabilities` | object | 是 | `requiresWebGL`、`requiresWebGL2`、`minChrome`、`maxInstancesPerProject` | 环境要求与实例上限 |
-| `inputs[]` | array | 是 | 每项：`name`、`type`（text/number/series/color-role/enum/asset-ref/component-ref）、`required`、`maxItems`、`maxLength`、`range`、`enum`、`unit`、`hint` | 槽位裁决的唯一依据 |
-| `children` | object | 否 | `allowedGranularity[]`、`allowedIds[]`、`maxItems`、`minItems` | 嵌套合法性 |
+| `capabilities` | object | 是 | 四个必填布尔：`requiresWebGL`、`requiresThree`、`requiresPixi`、`perFrameRender`（**没有** `requiresWebGL2` / `minChrome` / `maxInstancesPerProject`；也**不允许** `requiresWebGpu`，schema 直接拒绝该字段） | 环境要求与每帧渲染的适用范围 |
+| `inputs[]` | array | 是 | 每项：`name`、`type`（text/number/series/color-role/enum/asset-ref/component-ref）、`required`；可选 `maxLength`、`maxItems`、`range`、`enum`（**没有** `unit` / `hint`） | 槽位裁决的唯一依据 |
+| `children` | object \| null | 否 | `allowedGranularity[]`、`min`、`max`（**没有** `allowedIds` / `minItems` / `maxItems`） | 嵌套合法性 |
 | `themeTokens` | object | 是 | `consumes[]`（token 全名）、`optional[]`（带 fallback 的 token 全名） | 主题消费与越权读取判定 |
-| `assets[]` | array | 有资产时必填（无资产可为空数组） | **实际字段只有 5 个**：`path`、`sha256`、`bytes`、`required`、`kind`。`kind` 是 1.1.0 新增的封闭枚举（9 值）：`model` / `scene` / `model-doc` / `texture` / `environment` / `font` / `animation` / `audio` / `other`。`kind` 决定加载器与 G5 的扩展名自洽判据 | 资产寻址、加载器选择与按需加载 |
+| `assets[]` | array | 有资产时必填（无资产可为空数组） | **实际字段只有 5 个**：`path`、`sha256`、`bytes`、`required`、`kind`。`kind` 是 1.1.0 新增、1.2.0 扩到 13 值的封闭枚举：`model` / `scene` / `model-doc` / `texture` / `environment` / `font` / `animation` / `audio` / `other`（1.1.0 九值）+ `character` / `timeline` / `camera-plan` / `palette`（1.2.0 四值）。**栅栏按取值判**（`ASSET_KIND_INTRODUCED` → `assetKindSince`）：1.1.0 清单声明那四个新 kind 由 G4 阻断，声明旧九值不触发。`shape` / `figure` / `raster-chain` **不另立 kind**：前两者是 `character` 的文档形态（由文档内部结构区分），`raster-chain` 是内联文档、不进 `assets[]` | 资产寻址、加载器选择与按需加载 |
 | `license` | object \| null | 否（可选，`null` = 未登记来源） | `source`、`license`、`redistributable`。**只作来源溯源留痕**：G26 已退役，`redistributable` 不参与任何准入裁决 | 索引摘要（`licenseSummary`）与留痕；缺省不阻断 |
-| `timing` | object | 是 | `minFrames`、`maxFrames`、`cutPointsDeclared[]`（相对组件起点的帧偏移）、`loopAllowed`、`staticTailFrames` | 切点与死帧判据的组件级基准 |
-| `randomness` | object | 是 | `needsSeed`、`prng`（算法 id）、`seedScope`（`instance`/`perFrame`） | 同种子同帧同画面 |
-| `acceptance` | object | 是 | `maxStillFrames`、`blackFrameAllowed`、`colorDeviation{space,metric,maxDelta,sampleRegions[]}`、`expectedCuts[]`、`audioTargets{lufs,truePeakDbtp}`（可选） | 内容类门禁与归因的声明来源 |
+| `timing` | object | 是 | `durationFrames`、`cutPointsDeclared[]`（相对组件起点的帧偏移）、`ease[]`（**没有** `minFrames` / `maxFrames` / `loopAllowed` / `staticTailFrames`） | 切点与死帧判据的组件级基准 |
+| `randomness` | object | 是 | `usesSeed`（boolean）、`notes`（可选说明）（**没有** `needsSeed` / `prng` / `seedScope`） | 同种子同帧同画面 |
+| `acceptance` | object | 是 | `maxStillFrames`、`blackFrameAllowed`、`colorDeviation{sampleRegions[],maxDelta,space,metric}`、`readyTimeoutMs`（**没有** `expectedCuts` / `audioTargets`；LUFS/TP 是项目级阈值，不进 manifest） | 内容类门禁与归因的声明来源 |
 | `failureHints` | object | 是 | 每类失败给出「该报哪个字段名」的映射 | 生成可执行的阻断消息 |
-| `drawContract` | object | 是 | 入口符号名、`mount` 是否异步、是否 `await __ready`、是否每帧显式 render | 就绪判定与每帧渲染计数 |
+| `drawContract` | object | 是 | 三个必填布尔：`perFrameRender`、`awaitReady`、`deterministic`（**没有**「入口符号名」「`mount` 是否异步」这两个字段） | 就绪判定与每帧渲染计数 |
+| `layout` | object | 否（1.2.0 新增） | `designWidth`（正整数）、`designHeight`（正整数）、`origin`（`top-left` / `center`）三键齐全，严格对象。缺省 `{320,240,'top-left'}`：与今天「按 320×240 绝对像素从左上角排」逐位一致 | 编译期按 `compositionWidth / designWidth` 注入缩放；**不改**任何既有字段的语义 |
+| `slots` | array | 否（1.2.0 新增） | 每项 `name`（`[a-z][a-z0-9-]*`）、`accepts`（粒度闭集，非空）、`required`（boolean）。**没有** `children` 那种嵌套语义：槽不建实例、不成树、不计深度；一槽一绑 | 命名槽：`TimelineDoc` 的轨道靠 `bind` 指向它；未解析报 `E_SLOT_UNRESOLVED`，未绑定且 `required` 报 `E_SLOT_UNBOUND` |
 
 #### 2.4.2 ComponentManifest 字段 → 消费方
 
@@ -584,6 +594,8 @@ manifest 是组件的可执行契约（[architecture](architecture.md) §3.2）�
 | `granularity` | 嵌套合法性、入库分类规约 | 任意嵌套合法，帧分配可自我重叠 |
 | `modality` | 嵌套（modality × 渲染模式）、adapter 选择 | `no-3d` 模式下引用 three 组件不会被拒 |
 | `capabilities` | 环境锁定、升级回归 | 组件要求 WebGL2 而环境只有 WebGL1 时不报错 |
+| `layout` | 编译期缩放注入、fingerprint（消费实现 P2 / B10） | 组件按 320×240 绝对像素排版，放 1080p 只占左上角；缺它不阻断（缺省 320×240），但**声明了才可缩放** |
+| `slots` | `E_SLOT_UNRESOLVED` / `E_SLOT_UNBOUND` 校验与 fingerprint（消费实现 P4） | `TimelineDoc` 只能绑整帧实例：同一份时间线无法复用到不同实例 |
 
 ### 2.5 D 类的「声明豁免通道」与阈值三态
 
@@ -722,9 +734,17 @@ entry: declare | preflight | probe | render | full      （默认 full）
 --candidate-version <v>          G28 用：把 G11b 的期望 Chrome 版本临时替换为 <v>，产出 `out/g28/candidate-probe.json` 供 G28 裁决（Phase D 已实现）
 --fixed-hostname                 CI 用：把 hostname 写进 machineId 的固定部分（否则容器每次不同 → 只能落 C3，§6.6）
 --no-force                       CI 用：禁止 --force（D5 裁「禁止」时的实现位；默认不存在此开关）
+--help                          打印参数面（UT-CLI-01 核对这四个 P2 参数可见）
+
+# P2（一条命令出片）：分段、静默间隔、采集后端
+--range <a:b|n|a:>              只渲这一段（帧号、含末帧）；切点必须落段落边界或转场中点
+--segments <a:b,b:c,...>        有序不重叠的分段；产出 `segments.json`（同一条切点对齐判据）
+--stall-gap <ms>                静默判定间隔（**正式参数**，不再是测试专用）；缺省按段推导
+                                `clamp(段帧数 ÷ fps × 10, 45000, 600000)`，显式值优先；非法值 → 退出码 20
+--capture-backend <alpha|opaque> 采集后端；opaque 不适用 alpha 帧数预算，开关前后帧逐像素相同
+--frame-budget <n>              alpha 采集的单段帧数预算：超过就在预算处切段（技术切点，不进切点对齐判据）
 
 # 测试专用开关（只在 `NODE_ENV=test` 或显式 `--unsafe-test-flags` 下生效，生产入口拒绝）
---stall-gap <ms>                 覆盖 stall 阈值（SIL-03 用 3000；生产默认 45000，由 §2.5 表定义）
 --fake-clock                     G15 的 mtime 场景注入（[gates](gates.md) §8 允许的第二个 stub）
 --stub-lint-clean                把 lint 替换为「0 error」（仅 SIL-04-c）
 --probe-no-webgl                 探针阶段显式禁用 WebGL（GT-G11-07 的复现通道；生产入口拒绝）
@@ -740,6 +760,20 @@ entry: declare | preflight | probe | render | full      （默认 full）
 export async function main(argv: string[]): Promise<number>
 // 约定：不得 throw 到顶层；所有异常在 main 内转成退出码 + 消息（用例 UT-CLI-01）
 ```
+
+#### 3.1.1 P2 的入口语义：三动词、两类 block、段与退出码
+
+| 事实 | 内容 | 判据 |
+|---|---|---|
+| 三个高层动词 | `renderFrames`（只渲帧）/ `encodeFrames`（只编码，不触发渲染）/ `renderFilm`（组合糖：前者 + 后者） | 三动词都在 `packages/sdk/api` 的导出面；`renderFilm` 不含第三份实现 |
+| 编码参数唯一产源 | `postprocess/src/mux.ts` 的 `encoderArgs` / `audioArgs`；`muxArgs`（帧序列）与 `concatArgs`（段拼接）都从这两个取参 | `SIL-ENC-04`（全仓 `libx264` 只允许出现在 mux.ts）、`UT-ENC-01`/`03` |
+| 段与 `segments.json` | 每段落进 `frames/seg-XXXX`，渲完**硬链**成规范的 `frames/frame_%06d.png`（下游判据的输入形态不变）；`segments.json` 记段号/帧数/首末帧 `sha256`/成片段文件/等锁时长 | `UT-SEG-02…05`、`GT-SEG-03`、`E2E-ENC` |
+| 续渲 | 段元数据（计划摘要 + 段边界 + 帧数 + 环境观测）与本次计划一致且帧数正好 → **零重渲**；帧数不足（被中途杀掉）必须重渲 | `segment.meta.json` 的 `planDigest`；code-map 的 `render.ts` 落点 |
+| 两类 block | `hard`（缺资产 / Project 非法 / 组件解析不到 / 门崩溃）→ 不出帧、非 0 退出；`constructible`（A/B 段静态检查，如主题越权、lint、规模预算）→ 照常出片并记 `unverified`；**未知规则一律 hard（fail-closed）** | `UT-BLK-01…04`；实测：G3 越权 → 24 帧 + `unverified`，G2 超长槽位 → 4 帧 + 退出 10，缺组件 → 0 帧 + 退出 10 |
+| 入口 → 段 | PUB 段只在 `full`（发布入口）跑；`render`/`renderFrames`/`renderFilm` 不跑 PUB，也不再合成它的 `not-implemented`。判据一条未改，只改段调度 | `render` 实测 `verdicts.json` 里没有任何 PUB 成员 |
+| 退出码补充 | 0 只用于**交付合格**：`render` 入口与 `--range` 的部分片段最好结果是 12 | 实测：1080p 影片 `render --format mp4` → 12 |
+
+> 不裁阈值时出片状态一律 `unverified`（[threshold-defaults.ts](../packages/engine/schema/src/threshold-defaults.ts) 仍全 `null`），这是设计允许的诚实状态，不是未完成。
 
 ### 3.2 L1：`defineProject` / `normalize`
 
@@ -919,6 +953,13 @@ export interface Adapter {
 
 **残留边界**（登记到 §7.3）：同一算法可能在原语与组件两处各实现一份（例如抖动：`ctx.dither(role)` 与 `atom.dither@1.0.0`）。本文不禁止，但要求两者 `moduleDigest` 独立、且组件那句必须通过 `ctx.raw` 之外的正规入口调用原语。是否要合并成「组件薄壳 + 原语内核」由用户在 D3 之外另裁，本文按「允许并存、契约各自独立」实现。**实现现状（2026-12-09，§5.2 E29）**：表里判给原语的四域已落地为 `packages/engine/compiler/src/primitives/`——2D 图形与文字 `draw.*`（形状、渐变、色值、混合、变换、排版断行）、相机与合成 `composite.*`（推拉摇移/滚转/震动、视差、转场、遮罩揭示）、音频 `audio.*`（节拍网格、cue 对齐、增益包络、混音求和；ffmpeg 落值在 `packages/engine/postprocess/src/mix.ts`）、确定性基础 `det.*`（种子子流、抖动、缓动、解析弹簧、时间换算）。入口三条且同源：组件用 `ctx.prim`（mount 期为 `opts.prim`），Node 侧从 `@framegantry/compiler` 导入，页面由 `vendor/primitives.min.js` 提供。判据没有放宽：原语不进 timeline（G4 的可解析集合不含它们）、不进 registry 索引，证据是单元与契约测试而不是 manifest 字段——「哪些能力只做原语、哪些必须做可编排组件」仍以本表为准。**项目级接入（同日落地）**：自定义**组件**（含 `granularity: atom`／`effect`）走 `--components-dir`，由 `packages/engine/registry/src/loader.ts` 的 `resolveComponentRoots` 校验；自定义**原语**走 `--primitive`，由 `src/primitives/custom.ts` 在编译期拒绝缺失路径、非文件、非法扩展名与 import 运行层或 Node 内置模块。两条都在编译前失败，不产出「少一个组件/少一个原语」的页面；失败码与用法见 [design-3d-and-game](design-3d-and-game.md) §8.7.1。
 
+**P3 落地（2026-12-10，计划文件的 Phase 3 动作表）**：
+
+- **原语清单 21 → 25**：新增 `audio.beat-quantize`（帧 → 拍子，nearest/floor/ceil，偏差保留浮点帧）、`audio.duck`（触发帧表 → 本帧增益，顺序无关、无跨帧状态）、`audio.align`（cue → 帧 + 拍子偏差毫秒）、`det.spring-config`（名字闭集 → (frequency, damping)）。`det.spring` 签名不变，四域词条仍是 `draw`／`composite`／`audio`／`det`，不开第五域。
+- **`det` 迁出**：`det.*` 的实现在 `packages/engine/det/`（`rng`／`ease`／`spring`／`time` 四个模块），`compiler/src/primitives/{rng,ease}.ts` 只留转发，因此既有的 `from '@framegantry/compiler'` 一字不改。依赖顺序：schema → det → {raster, authoring} → {scene3d, game} → compiler。
+- **adapter 级能力落新包**：`packages/engine/raster/` 承载 6 个 adapter 函数（`grid`／`sample`／`quantize`／`threshold`、`field.value`／`field.flow`）与 6 枚栅格原子要用的像素算子；页面侧入口是 `vendor/raster.min.js`（`window.__renderSdkRaster.api`），宿主注入 `extras.raster`／`ctx.raster`，组件仍不 import `@framegantry/*`。**不进 `builtin.ts`、不进 registry 索引**。`compiler/src/adapters/raster.ts` 只做接线，其中面板定序 `resolvePanel`（rect → `slots.panel` → 整帧）是唯一实现。
+- **装配文档骨架**：`schema/src/docs/` 出 `ShapeDoc`／`FigureDoc`／`TypeDoc`／`RasterChainDoc` 四个类型与 zod 形态（生成到 `schema/src/json-schema/docs/*.json`），`sdk/api` 出 `define{Shape,Figure,Type,RasterChain}Doc`（错误码 `E_<KIND>_DOC_SHAPE` + JSON 指针）与 `checkDoc`（六类闭包错误 + 结构错误，全部带指针）。`ctx.ease` 同期改为转发 `det.ease`，宿主不再自带 inOut 降级表。
+
 ### 3.6 L5 runtime
 
 ```ts
@@ -1031,6 +1072,14 @@ export function resolutionPresetFor(w: number, h: number): string | undefined
 | 三个浏览器路径变量：设置高优先级项后，其余两项必须显式清空（`delete process.env`）；`renderEnv.browserPathVar` 记录胜出者 | 只设最低优先级会被静默替换（架构 §5.4） | `UT-RT-02` |
 | `REQUIRED_FLAGS` 含 `--strict` 与 `--no-best-effort`，而这两项**会关闭四类静默失败的复现条件**（宿主 lint error 直接 exit 1、媒体未就绪直接失败） | [gates](gates.md) §7 的四类 fixture 靠「宿主不达标仍 exit 0」复现；两者互斥 | 夹具专用 `faultInjection.dropFlags`（仅 `projectId` 以 `fx-` 开头的工程可用），写入 fingerprint的`faultInjectionFlags[]` 并参与 C1 相等比较；G31 对任何交付物拒绝带该字段的 run（`GT-G31-09`） |
 
+**P2 在 argv 之上的两条**（不动上面三条约束，只加派生用法）：
+
+| 事实 | 内容 | 用例/证据 |
+|---|---|---|
+| 分段的 argv 仍是同一份 | 每段只替换 `--output=` 一项（与 self-compare 第二跑同一种改法），区间用 `range` 参数重算；不另拼参数 | `E2E` 分段等价：48 帧逐帧 `sha256` 一致 |
+| 静默间隔来源三态 | `explicit`（`--stall-gap`）> `derived`（按段推导）> `policy-default`（45000）；三者都写进 `FrameStageResult.stallGap` 与 `segments.json`，`threshold-defaults.ts` 仍是 `null` | `UT-SEG-06`；实测 `segments.json` 的 `stallGapSource=derived` |
+| 看门狗双信号 | 帧目录 + 宿主 `[Render:trace] framesCompleted` 任一有进展即不判 stall；等锁（宿主 `waiting for … to finish with this project` 行、且尚未出帧）只计 wall-clock 上限 | `GN-WD-01…04`、`UT-WD-06/07` |
+
 ### 3.8 L6 postprocess
 
 ```ts
@@ -1040,6 +1089,13 @@ export interface AudioTarget { lufs: number | null; truePeakDbtp: number | null;
 export async function postprocess(i: {
   frames: FrameSet; audio: AudioTrack | null; encodeSpec: EncodeSpec; outFile: string; target: AudioTarget
 }): Promise<{ mediaPath: string; probe: MediaProbe; audio: AudioMeasurement | null }>
+
+// P2：编码参数的唯一构造点（muxArgs 与 concatArgs 共用 encoderArgs/audioArgs）
+export function encoderArgs(encodeSpec: EncodeSpec, fps: number): string[]
+export function audioArgs(encodeSpec: EncodeSpec, hasAudio: boolean): string[]
+export function muxArgs(i: MuxInput): string[]            // 帧序列 → mp4；forceKeyframeAtStart 只给段编码用
+export function concatArgs(i: ConcatInput): string[]      // 段拼接：-c copy，不二次编码视频
+export async function countFrames(path: string): Promise<number>  // ffprobe -count_frames 的 nb_read_frames（自检用）
 
 export async function measureAudio(path: string): Promise<AudioMeasurement>
 // 必须对**最终 mux 后的文件**解码测量（架构 §2.2 的 L6、[tech-stack](tech-stack.md) 的音频章节）；实现为
@@ -1263,6 +1319,9 @@ node_modules/.bin/hyperframes render --format=png-sequence --fps=24 --workers=1 
 | E27 | [design-3d-and-game](design-3d-and-game.md) §6.3 把物理写成 Rapier（WASM、版本锁定、单线程、固定步长），并把它列为 P6 的前置 | 实现用仓库内的固定步长求解器（`packages/engine/scene3d/src/game-doc.ts` 的 `bakeGame`）：dt = 1/fps、单线程、实体按 id 排序后构造、不读墙钟；形状是位置/朝向刚体 + 四角高度采样（与渲染共用同一份 `heights`）+ 车身弹簧阻尼 + 声明式碰撞体（box/sphere/capsule）的水平分离；对外只有烘焙表（`poseAt` / `cameraAt` / `hudAt` / `digest`） | 三条都可复核：① G27 只要 lockfile 变更就要求附 240 帧回归报告，而仓库仍没有产出该报告的脚本（[design-3d-and-game](design-3d-and-game.md) 的落地顺序里「加依赖会改锁文件」那一条），此时加依赖会被自己的门禁拦住；② Rapier 要进 vendor 单包（约 1–2 MB WASM）并锁定版本，而「单包 + 别名到全局 three」的注入链只对 JS 模块验证过；③ 求解器只出现在一个函数里，换 Rapier 不动调用方，也不动任何判据（烘焙摘要、乱序抽样、地形同源三条都由烘焙表表达）。**这是显式降级，不是「判据放宽」** | `packages/engine/scene3d/src/game-doc.ts`（`bakeGame` / `estimateTable`）；`packages/engine/scene3d/src/vendor-entry.ts`（`buildScene` 在拿到 `ctx.fps` 后烘焙）；`tests/unit/scene3d/game-doc.test.ts`（`UT-SCENE-10..23`）；`tests/gates/phaseP6-contract.test.ts`（`CT-MANIFEST-08/09/10`）；240 帧 ×2 实跑逐帧 sha256 全等 |
 | E28 | [design-3d-and-game](design-3d-and-game.md) §8.1 把 pixi 通道写成「依赖、适配器、注入、原子、令牌一起进来」，并把选 7 而非 8 的理由指向本节 E28；本文件 §1.6 在 P4 之前一直把 `src/adapters/pixi.ts` 登记为「未落地」（E24） | P4 后两边都已自洽：`packages/engine/compiler/src/adapters/pixi.ts`（`pixiConfigFor` + 三段 vendor 文件名常量）与 `pixi-page.ts`（`installPixiRuntime`）在盘上；`vendor/pixi.min.js`、`vendor/pixi-filters.min.js`（只打 4 个选中滤镜）、`vendor/pixi-adapter.min.js` 由编译器注入；5 个原子与 `raster.*` 令牌见 `components/atoms/`。选 7 而不是 8 是实现事实：7.x 的滤镜类能通过 `pixi-core-shim.ts` 别名到全局 `PIXI`，8.x 把 `Application` 初始化改成异步 `init()`，与宿主「同步建画布 + 每帧手动渲染」的契约不合，且 `pixi-filters` 要跟着升主版本 | 这一条不放松任何判据，只登记「文档曾说的未落地」与「现在盘上有什么」；原先「零消费」的缺口（本文件 §5.2 未验证项④）随 P4 关闭。同批修掉一处语义缺陷：`ctx.fill` 原本写实例自己的整帧 div（`inset:0`、z-index 3），DOM 组件一 fill 就把 three／pixi 层整层遮住（`CT-RASTER-03` 的 `both.png` 与 `dom.png` 同哈希 `830682f6…`）；现改为写 z-index 0 的铺底容器，层序 1/2/3 与全部阈值未动，见 design-3d-and-game.md 的「与 three 画布的叠放」一节 | `tests/unit/compiler/pixi-adapter.test.ts`（UT-PIXI-01..06）；`tests/unit/compiler/pixi-wiring.test.ts`（UT-PIXI-07..09）；`tests/gates/phaseP4-contract.test.ts`（CT-RASTER-01..04）；`packages/engine/compiler/src/host-template.ts`（`#__backdrop` 与 `ctx.fill`） |
 | E29 | 设计文档把原子落点写成「栅格原子 6 枚」，2D 图形与文字、相机与合成、音频、确定性基础四域没有对应项；[architecture](architecture.md) §2.6.4 把「项目级组件目录」写成**未通**、把「自定义原子/效果/渲染方式」写成**基本未通**；本文件 §1.6 的 `src/primitives.ts` 一直登记为**未落地**（E24） | 四域按 §3.5 落地为**原语**而非组件：`packages/engine/compiler/src/primitives/`（`draw.*`／`composite.*`／`audio.*`／`det.*` 四域内置符号；`PrimitiveRegistry` 校验名字、命名空间、kind 与重名；符号数只在 [design-3d-and-game](design-3d-and-game.md) §9.1 给），页面经 `vendor/primitives.min.js` + `ctx.prim`（mount 期为 `opts.prim`）暴露，Node 侧同源导出。项目级接入改成显式输入：`--components-dir`（`resolveComponentRoots`：5 个 `E_COMPONENT_ROOT_*` 与 `E_COMPONENT_ID_CONFLICT`）与 `--primitive`（`resolvePrimitiveModules`：4 个 `E_PRIM_MODULE_*`），自定义原语注册失败汇入 `__ready`。音频的 ffmpeg 落值在 `postprocess/src/mix.ts`，只在 `audio.length > 1` 时启用 | 三条都按既有裁决执行，不是新口径：[glossary](glossary.md) 的「原子」已写明「纯函数型的绘制原语不是树节点」，§3.5 已把四域判给原语、把音频判成「不做组件」。给原语发 manifest 会造出「能登记、不能编排」的第四种登记物，并与 G4 的可解析集合直接冲突。索引与计数因此不变：原语不进索引，索引条目与各口径构成只在 [design-3d-and-game](design-3d-and-game.md) §9.1 给，本轮不动那两个计数段落 | `packages/engine/compiler/src/primitives/`（含 `custom.ts`）、`packages/engine/registry/src/loader.ts`、`packages/engine/postprocess/src/mix.ts`、`packages/sdk/{api,cli}/src`；`tests/unit/compiler/primitives.test.ts`（UT-PRIM-01..07）、`tests/unit/compiler/primitives-wiring.test.ts`（UT-PRIM-WIRING-01..04）、`tests/unit/registry/component-roots.test.ts`（UT-REG-ROOT-01..05）、`tests/unit/postprocess/mix.test.ts`（UT-MIX-01..03）、`tests/gates/phaseP7-contract.test.ts`（CT-PRIM-01..03） |
+| K-3 | §2.4.1 的字段表把 `inputs` 写成含 `unit`/`hint`、`capabilities` 写成 `requiresWebGL2`/`minChrome`/`maxInstancesPerProject`、`timing` 写成 `minFrames`/`maxFrames`/`loopAllowed`/`staticTailFrames`；另有 `children.allowedIds`/`minItems`/`maxItems`、`randomness.needsSeed`/`prng`/`seedScope`、`acceptance.expectedCuts`/`audioTargets`、`drawContract` 的「入口符号名 / `mount` 是否异步」——共七处 | `manifestSchema` 与 `ComponentManifest` 只有 `manifest.ts` 那一套：`inputs{name,type,required,maxLength?,maxItems?,range?,enum?}`、`capabilities{requiresWebGL,requiresThree,requiresPixi,perFrameRender}`、`children{allowedGranularity,min?,max?}`、`timing{durationFrames?,cutPointsDeclared[]?,ease[]?}`、`randomness{usesSeed,notes?}`、`acceptance{maxStillFrames?,blackFrameAllowed?,colorDeviation?,readyTimeoutMs?}`、`drawContract{perFrameRender,awaitReady,deterministic}` | **定「以代码（`manifest.ts`）为准」**：`spec:sync` 与 G30④ 只比**顶层**字段名，嵌套字段的偏差不会被机检发现——所以必须先人工把文档对齐到代码，再加 `layout`/`slots`，否则「加字段后 `spec:sync` 红」时无法判断是哪一侧错了。代价：文档里那批嵌套字段名从未被实现过，按文档写 manifest 的作者会被 schema 拒绝；这是文档错，不是代码缺口。判据未变（G4①/G25① 仍按 `MANIFEST_FIELDS` 核字段齐全） | `packages/engine/schema/src/manifest.ts` 的 `InputSpec`、`ChildrenSpec`、`TimingSpec`、`RandomnessSpec`、`AcceptanceSpec`、`Capabilities`、`DrawContract` 与 `manifestSchema`；本文件 §2.4.1 逐行对照；`npm run spec:sync` |
+| K-2 | 设计稿「能力族 → 模块落点映射」的兼容性说明里写着「`det.*` 与 `audio.*` 的实现都要迁出 compiler」 | 代码现状：`audio.*` 在 `compiler/src/primitives/audio.ts`、`det.*` 在 `compiler/src/primitives/{rng,ease}.ts`，两者都还在 compiler 里；计划按 F0/F3 的表执行——`det` 迁出到新包、`audio` **留** compiler（`compiler → det` 不成环） | 按 F0/F3 的表执行：兼容性说明里「`audio.*` 也迁出」那半个从句按笔误处理。代价与残留：迁出后 `builtin.ts` 的同一张清单里 `audio.*` 是同包引用、`det.*` 是跨包引用，两域 import 形态不一致——这是 K-2 的可观测残留，不是遗漏；`audio` 的 3 个新成员（`beat-quantize`/`duck`/`align`）也因此在 compiler 内落地，不进 `det` 包 | `packages/engine/compiler/src/primitives/builtin.ts`（唯一清单）、`packages/engine/compiler/src/primitives/audio.ts`；设计稿「能力族 → 模块落点映射」的 F0/F3 两行 |
+
 **未验证项（是缺口，不是差异）**：Phase D 留下的三条缺口都不在 Phase E 的交付物清单里（原 Phase E 的七项交付物里没有 GPU 成本、C3 对照报告、贴图/骨骼/KTX2/Draco），因此维持 §5.1 末段的登记，不在本阶段顺手扩范围：① GPU 路径的 3D 成本未测（CLI 仍拒绝 `--backend chrome-gpu`，本机无独显）；② `--workers 4` + `--allow-env-drift`的C3 对照报告未产出（G22 退役后链路里没有对应脚本）；③ 贴图／骨骼／动画／KTX2／Draco 未验证（3D 组件用程序化几何、无资产）；④ pixi 通道**已接通，不再是零消费**（P4，§5.2 E28）：适配器 `packages/engine/compiler/src/adapters/pixi.ts`（`pixiConfigFor`）与 `pixi-page.ts`（`installPixiRuntime`）、三段 vendor 注入（`pixi.min.js`／`pixi-filters.min.js`／`pixi-adapter.min.js`）、P4 的 5 个栅格原子（`components/atoms/{halftone,pixelate,dither,rgbSplit,crt}`）与 P5 批次三补的 `atom.grain-scan` 与 `raster.*` 令牌都在盘上，`pixi.js@7.4.3` + `pixi-filters@5.3.0` 已精确锁进 lockfile；仓库 52 个组件里 6 个 `modality=pixi`（32 dom + 14 three + 6 pixi），`G27④` 的 `requiresPixi` 分支因此有真实用例（`tests/gates/phaseP4-contract.test.ts` 的 CT-RASTER-01..04）。仍未验证的是**第二个 WebGL 上下文成本**（栅格层与三维层同页的单帧耗时，见 design-3d-and-game.md 的「未验证项」一节），不是通道本身。
 
 **复跑命令（Phase E 证据）**：

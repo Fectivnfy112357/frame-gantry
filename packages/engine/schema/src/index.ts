@@ -20,3 +20,5 @@ export * from './migrations.ts'
 export * from './evidence.ts'
 export * from './validate.ts'
 export * from './internal/errors.ts'
+// 装配文档骨架（§4.3 C6）：ShapeDoc / FigureDoc / TypeDoc / RasterChainDoc + 闭包预检
+export * from './docs/index.ts'

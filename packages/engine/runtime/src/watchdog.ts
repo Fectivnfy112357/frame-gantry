@@ -1,4 +1,4 @@
-import { statSync, readdirSync, writeFileSync, rmSync } from 'node:fs'
+import { statSync, readdirSync, writeFileSync, rmSync, openSync, readSync, closeSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { TimingObserved } from '@framegantry/schema'
 import { scanFrameFiles } from './capture.ts'
@@ -67,25 +67,125 @@ function countFrames(framesDir: string): number {
   }
 }
 
+/**
+ * 宿主的锁等待行（唯一来源：hyperframes dist 的 sayWaiting，见 B6 的取证记录）：
+ * `[hyperframes] waiting for <command> (pid N, running Ns) to finish with this project; waiting up to Ns`。
+ * 别的 `waiting for …`（browser initialization / fonts）不是锁等待，不能算进度。
+ */
+const LOCK_WAIT_RE = /\[hyperframes\] waiting for .* to finish with this project/
+
+export function isWaitingLockLine(line: string): boolean {
+  return LOCK_WAIT_RE.test(line)
+}
+
+/** 宿主锁等待提示的间隔（dist 的 NOTICE_EVERY_MS = 30s）；窗口取两倍提示间隔。 */
+export const LOCK_NOTICE_INTERVAL_MS = 30_000
+
+/**
+ * 从一段日志里读结构化进度：只认 `[Render:trace] {…framesCompleted}`。
+ * 任意文本里的数字不得当成进度（否则「打印了一个帧数」就等于「出了帧」）。
+ */
+export function readHeartbeat(text: string): { framesCompleted: number | null; lockWait: boolean } {
+  let framesCompleted: number | null = null
+  let at = text.indexOf('[Render:trace] ')
+  while (at >= 0) {
+    const rest = text.slice(at + '[Render:trace] '.length)
+    const end = rest.indexOf('\n')
+    const json = (end >= 0 ? rest.slice(0, end) : rest).trim()
+    try {
+      const parsed = JSON.parse(json) as { framesCompleted?: unknown }
+      if (typeof parsed.framesCompleted === 'number') framesCompleted = parsed.framesCompleted
+    } catch {
+      // 截断行：当作缺失，不猜
+    }
+    at = text.indexOf('[Render:trace] ', at + 1)
+  }
+  return { framesCompleted, lockWait: text.split('\n').some((l) => isWaitingLockLine(l)) }
+}
+
 export interface WatchPolicy {
   stallGapMs: number
   totalTimeoutMs: number
   pollMs?: number
+  /** 宿主结构化 trace 日志（`[Render:trace]` 心跳与锁等待行的来源） */
+  heartbeatLogPath?: string
+}
+
+export interface WatchSnapshot {
+  state: 'running' | 'waiting-lock' | 'stopped'
+  killed: 'stall' | 'total-timeout' | null
+  waitingLockMs: number
+  framesSeen: number
+  heartbeatFrames: number | null
+  lastSignal: 'frames' | 'heartbeat' | 'lock' | 'none'
+}
+
+export interface WatchHandle {
+  stop(): void
+  snapshot(): WatchSnapshot
 }
 
 /**
- * 超时与 stall：真正的 kill 在这里发生。G15 只判结果。
- * 判据依据是帧目录的**新增帧**（mtime），不是宿主自报的心跳。
+ * 双信号看门狗（B4/B6）：**帧目录**与**宿主结构化 trace 心跳**任一有进展就不判 stall。
+ *
+ * 为什么必须两条：宿主是缓冲落盘，帧目录会长时间不动而画面其实在出（这是「45s 误杀」的
+ * 直接机制，不是「阈值调小了」）；反过来只看心跳也会漏掉「心跳通道死了但帧还在落」。
+ *
+ * waiting-lock（B6）：还没出过任何帧、且最近仍在打印锁等待行 → 处于排队而非卡死，
+ * 只计 wall-clock 总上限，不产生 STALL-GAP。一旦出过帧，锁等待行不再豁免。
  */
 export function watchFrames(
   framesDir: string,
   policy: WatchPolicy,
   onKill: (reason: 'stall' | 'total-timeout') => void
-): () => void {
+): WatchHandle {
   const startedAt = Date.now()
-  let lastCount = -1
   let lastProgressAt = Date.now()
+  let framesSeen = 0
+  let heartbeatFrames: number | null = null
+  let lastSignal: WatchSnapshot['lastSignal'] = 'none'
+  let lastLockAt = 0
+  let waitingLockStart: number | null = null
+  let waitingLockEndedAt: number | null = null
+  let state: WatchSnapshot['state'] = 'running'
+  let killed: WatchSnapshot['killed'] = null
   let stopped = false
+  let logOffset = 0
+  let logFd: number | null = null
+  const lockGraceMs = LOCK_NOTICE_INTERVAL_MS * 2
+
+  const pump = () => {
+    if (!policy.heartbeatLogPath || !existsSync(policy.heartbeatLogPath)) return
+    if (logFd === null) {
+      try {
+        logFd = openSync(policy.heartbeatLogPath, 'r')
+      } catch (err) {
+        if (isMissingPathError(err)) return
+        throw err
+      }
+    }
+    const size = statSync(policy.heartbeatLogPath).size
+    if (size <= logOffset) return
+    const buf = Buffer.alloc(size - logOffset)
+    const read = readSync(logFd, buf, 0, buf.length, logOffset)
+    logOffset += read
+    const text = buf.subarray(0, read).toString('utf8')
+    const hb = readHeartbeat(text)
+    if (hb.framesCompleted !== null) {
+      if (heartbeatFrames === null || hb.framesCompleted > heartbeatFrames) {
+        heartbeatFrames = hb.framesCompleted
+        lastProgressAt = Date.now()
+        lastSignal = 'heartbeat'
+      }
+    }
+    if (hb.lockWait) {
+      lastLockAt = Date.now()
+      lastProgressAt = Date.now()
+      lastSignal = 'lock'
+      if (waitingLockStart === null && framesSeen === 0) waitingLockStart = Date.now()
+    }
+  }
+
   const timer = setInterval(() => {
     if (stopped) return
     // 帧目录不是稳定存在的：hyperframes 收尾写 PNG 序列时会把 --out 目录**换掉**
@@ -94,22 +194,53 @@ export function watchFrames(
     // 所以护住这次 syscall：读不到就按「这一拍 0 帧」处理 —— 与目录不存在时完全同语义，
     // stall/超时仍由 lastProgressAt 判定，G12/G14/G15 的判据一个都没动。
     const count = countFrames(framesDir)
-    if (count !== lastCount) {
-      lastCount = count
+    if (count !== framesSeen) {
+      framesSeen = count
       lastProgressAt = Date.now()
+      lastSignal = 'frames'
+      if (waitingLockEndedAt === null) waitingLockEndedAt = Date.now()
     }
-    if (Date.now() - lastProgressAt >= policy.stallGapMs) {
+    pump()
+    const now = Date.now()
+    const waitingLock = framesSeen === 0 && lastLockAt > 0 && now - lastLockAt <= lockGraceMs
+    state = waitingLock ? 'waiting-lock' : 'running'
+    if (!waitingLock && now - lastProgressAt >= policy.stallGapMs) {
       stopped = true
+      killed = 'stall'
       onKill('stall')
       return
     }
-    if (Date.now() - startedAt >= policy.totalTimeoutMs) {
+    if (now - startedAt >= policy.totalTimeoutMs) {
       stopped = true
+      killed = 'total-timeout'
       onKill('total-timeout')
     }
   }, policy.pollMs ?? 100)
-  return () => {
-    stopped = true
-    clearInterval(timer)
+
+  return {
+    stop() {
+      stopped = true
+      state = 'stopped'
+      clearInterval(timer)
+      if (logFd !== null) {
+        try {
+          closeSync(logFd)
+        } catch {
+          /* 已关闭 */
+        }
+        logFd = null
+      }
+    },
+    snapshot(): WatchSnapshot {
+      const lockEnd = waitingLockEndedAt ?? Date.now()
+      return {
+        state,
+        killed,
+        waitingLockMs: waitingLockStart === null ? 0 : Math.max(0, lockEnd - waitingLockStart),
+        framesSeen,
+        heartbeatFrames,
+        lastSignal
+      }
+    }
   }
 }

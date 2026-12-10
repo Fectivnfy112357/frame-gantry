@@ -48,6 +48,18 @@ export interface EnvRequirement {
   browserPathVar: string
 }
 
+/**
+ * 组件实例在合成画幅内的矩形（planVersion 0.3.0 新增，缺省 = 整帧）。
+ * 坐标是**合成尺寸**下的像素，不是 design-space、也不是输出分辨率——
+ * design-space 的换算由 `manifest.layout` 承担，两者不混。
+ */
+export interface PlanRect {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
 export interface PlanComponent {
   id: string
   version: string
@@ -64,6 +76,14 @@ export interface PlanComponent {
   acceptance: AcceptanceSpec
   capabilities: Capabilities
   drawContract: DrawContract
+  /** 0.3.0 新增，可选：缺省整帧（与今天的行为逐位一致）。w/h 必须为正。 */
+  rect?: PlanRect
+  /**
+   * 0.3.0 新增，可选：稳定寻址键，供 `CameraDoc.target` 与 `slots` 绑定。
+   * 稳定性口径 = 由调用方显式给出并在同一次运行内唯一；不从 instancePath 派生
+   * （后者含 children 下标，插入一个子节点就会整体位移）。
+   */
+  nodeId?: string
 }
 
 export type ReproStrategy = 'self-compare' | 'registered-baseline' | 'none'
@@ -140,7 +160,16 @@ export const planSchema = z.strictObject({
       moduleDigest: z.string(),
       acceptance: z.any(),
       capabilities: z.any(),
-      drawContract: z.any()
+      drawContract: z.any(),
+      rect: z
+        .strictObject({
+          x: z.number(),
+          y: z.number(),
+          w: z.number().positive(),
+          h: z.number().positive()
+        })
+        .optional(),
+      nodeId: z.string().min(1).optional()
     })
   ),
   cuts: z.array(cutSchema),

@@ -25,11 +25,11 @@ test('UT-WD-02 帧目录不存在 → 按 0 帧处理，不抛（ENOENT 是预�
   const dir = join(root, 'out/tests/watchdog/missing')
   rmSync(dir, { recursive: true, force: true })
   let killed = false
-  const stop = watchFrames(dir, { stallGapMs: 10_000, totalTimeoutMs: 10_000, pollMs: 5 }, () => {
+  const handle = watchFrames(dir, { stallGapMs: 10_000, totalTimeoutMs: 10_000, pollMs: 5 }, () => {
     killed = true
   })
   assert.equal(killed, false)
-  stop()
+  handle.stop()
 })
 
 test('UT-WD-03 非 ENOENT 的 fs 错误不得被吞（否则磁盘故障只剩 stall 超时）', (t) => {

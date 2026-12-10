@@ -1,5 +1,5 @@
-import { existsSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, writeFileSync, mkdirSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import type { EncodeSpec } from '@framegantry/schema'
 import { mustRun } from './ffmpeg.ts'
 
@@ -9,15 +9,90 @@ export interface MuxInput {
   audio: string | null
   encodeSpec: EncodeSpec
   outFile: string
+  /** 段编码：每段首帧强制 IDR，否则 concat 后接缝处会多出可辨的预测残差 */
+  forceKeyframeAtStart?: boolean
+}
+
+/**
+ * 视频编码参数的**唯一构造点**（B1 的硬要求）。
+ *
+ * `muxArgs`（整片/单段帧序列）与 `concatArgs`（段拼接）都从这里取编码参数；
+ * 任何其它文件再拼一份 `-c:v libx264 …`，就等于「同一批帧有两种成片」，
+ * C1 口径当场失效。SIL-ENC-04 用扫描守住这一条。
+ */
+export function encoderArgs(encodeSpec: EncodeSpec, fps: number): string[] {
+  return [
+    '-c:v',
+    'libx264',
+    '-pix_fmt',
+    encodeSpec.pix_fmt,
+    '-r',
+    String(fps),
+    '-colorspace',
+    encodeSpec.colorMatrix,
+    '-color_primaries',
+    encodeSpec.colorPrimaries,
+    '-color_trc',
+    encodeSpec.colorTransfer,
+    // ffmpeg 8 的 -color_* 是容器级提示，h264 还需写进码流（否则 ffprobe 读不到 primaries/transfer）
+    '-x264-params',
+    'colorprim=' +
+      encodeSpec.colorPrimaries +
+      ':transfer=' +
+      encodeSpec.colorTransfer +
+      ':colormatrix=' +
+      encodeSpec.colorMatrix
+  ]
+}
+
+/** 音轨参数的唯一构造点（与 encoderArgs 成对，concat 复用同一对）。 */
+export function audioArgs(encodeSpec: EncodeSpec, hasAudio: boolean): string[] {
+  if (hasAudio && encodeSpec.streamLayout === 'video+audio') return ['-c:a', 'aac', '-shortest']
+  return ['-an']
+}
+
+/** 帧序列 → mp4 的完整参数。 */
+export function muxArgs(i: MuxInput): string[] {
+  const pattern = join(i.framesDir, 'frame_%06d.png')
+  const args = ['-hide_banner', '-nostats', '-y', '-framerate', String(i.fps), '-i', pattern]
+  if (i.audio) args.push('-i', i.audio)
+  args.push(...encoderArgs(i.encodeSpec, i.fps))
+  args.push(...audioArgs(i.encodeSpec, i.audio !== null))
+  if (i.forceKeyframeAtStart) args.push('-force_key_frames', '0')
+  args.push(i.outFile)
+  return args
 }
 
 /** 封装：帧序列 + 可选音轨 → mp4。编码参数严格来自 encodeSpec（不改写）。 */
 export async function mux(i: MuxInput): Promise<string> {
   const pattern = join(i.framesDir, 'frame_%06d.png')
   if (!existsSync(join(i.framesDir, 'frame_000001.png'))) throw new Error('E_NO_FRAMES: ' + i.framesDir)
-  const args = ['-hide_banner', '-nostats', '-y', '-framerate', String(i.fps), '-i', pattern]
-  if (i.audio) args.push('-i', i.audio)
-  args.push('-c:v', 'libx264', '-pix_fmt', i.encodeSpec.pix_fmt, '-r', String(i.fps))
+  void pattern
+  await mustRun('ffmpeg', muxArgs(i), { timeoutMs: 300000 })
+  return i.outFile
+}
+
+export interface ConcatInput {
+  /** 已编码段文件，按播放顺序 */
+  segments: readonly string[]
+  fps: number
+  audio: string | null
+  encodeSpec: EncodeSpec
+  outFile: string
+  /** concat 清单落盘路径（缺省 outFile + '.concat.txt'） */
+  listFile?: string
+  /** 整条片的音轨（段内已 -an 时用这个；为 null 则不混入音频） */
+  audioForFilm?: string | null
+}
+
+/**
+ * 段拼接参数：**不二次编码视频**（每段已按 encoderArgs 编好，首帧是 IDR），
+ * 只做容器级重封装 + 颜色标记 + 音轨。颜色/音频参数与 muxArgs 同源。
+ */
+export function concatArgs(i: ConcatInput): string[] {
+  const listFile = i.listFile ?? i.outFile + '.concat.txt'
+  const audio = i.audioForFilm ?? i.audio
+  const args = ['-hide_banner', '-nostats', '-y', '-f', 'concat', '-safe', '0', '-i', listFile, '-c', 'copy']
   args.push(
     '-colorspace',
     i.encodeSpec.colorMatrix,
@@ -26,19 +101,16 @@ export async function mux(i: MuxInput): Promise<string> {
     '-color_trc',
     i.encodeSpec.colorTransfer
   )
-  // ffmpeg 8 的 -color_* 是容器级提示，h264 还需写进码流（否则 ffprobe 读不到 primaries/transfer）
-  args.push(
-    '-x264-params',
-    'colorprim=' +
-      i.encodeSpec.colorPrimaries +
-      ':transfer=' +
-      i.encodeSpec.colorTransfer +
-      ':colormatrix=' +
-      i.encodeSpec.colorMatrix
-  )
-  if (i.audio && i.encodeSpec.streamLayout === 'video+audio') args.push('-c:a', 'aac', '-shortest')
-  else args.push('-an')
+  args.push(...audioArgs(i.encodeSpec, audio !== null))
   args.push(i.outFile)
-  await mustRun('ffmpeg', args, { timeoutMs: 300000 })
+  return args
+}
+
+export async function concatSegments(i: ConcatInput): Promise<string> {
+  if (i.segments.length === 0) throw new Error('E_CONCAT_NO_SEGMENTS: nothing to concat')
+  const listFile = i.listFile ?? i.outFile + '.concat.txt'
+  mkdirSync(dirname(listFile), { recursive: true })
+  writeFileSync(listFile, i.segments.map((s) => "file '" + s.replace(/'/g, "'\\''") + "'").join('\n') + '\n')
+  await mustRun('ffmpeg', concatArgs({ ...i, listFile, audio: i.audioForFilm ?? i.audio }), { timeoutMs: 300000 })
   return i.outFile
 }

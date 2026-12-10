@@ -192,7 +192,9 @@ function compareProject(kind: 'dom' | 'pixi' | 'both'): { file: string; outDir: 
       component: { id: 'atom.dither', version: '1.0.0' },
       startFrame: 0,
       durationFrames: 6,
-      slots: {}
+      // 面板由实例给（§4.3 C4）：这条用例要的是「pixi 层只占一块区域、其余交给铺底」，
+      // 所以必须显式给面板；不给则是整帧面板，铺底在面板之外也就无从观察。
+      slots: { panel: { x: 448, y: 0, w: 192, h: 180 } }
     })
   const project = {
     id: 'raster-compare-' + kind,

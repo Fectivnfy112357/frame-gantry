@@ -5,11 +5,11 @@ import {
   sha256Hex,
   GRANULARITIES,
   MANIFEST_VERSION,
-  ASSET_KIND_SINCE,
+  assetKindSince,
   major,
   versionLessThan
 } from '@framegantry/schema'
-import type { FrameAttribution, RenderPlan } from '@framegantry/schema'
+import type { AssetKind, FrameAttribution, RenderPlan } from '@framegantry/schema'
 import { checkManifestFields, checkNesting } from '@framegantry/registry'
 import { makeVerdict } from '../index.ts'
 import type { Gate, GateContext } from '../index.ts'
@@ -130,32 +130,45 @@ export const g04: Gate = {
           })
         )
       }
-      // §10.3「旧版本清单声明新类型 → 拒绝」：kind 是 1.1.0 引入的字段。
+      // §10.3「旧版本清单声明新类型 → 拒绝」：kind 字段自 1.1.0 引入，四个新取值自 1.2.0 引入。
       // 主版本相同（1.x）时旧清单会被 COMP-VERSION 放行，所以必须单独判一次；
       // 静默当 other 会让「旧工具读新清单」看起来成功。
-      if (versionLessThan(m.manifestVersion, ASSET_KIND_SINCE)) {
-        const declared = (m.assets ?? []).filter((a) => typeof (a as { kind?: unknown }).kind === 'string')
-        if (declared.length > 0) {
-          out.push(
-            makeVerdict({
-              gateId: 'G4',
-              ruleId: 'G4/COMP-VERSION-NEWTYPE',
-              status: 'block',
-              objectKind: 'component',
-              objectId: c.id + '@' + c.version,
-              field: 'manifest.assets[].kind',
-              current: m.manifestVersion + ' declares assets[].kind on ' + declared.length + ' asset(s)',
-              limit: 'assets[].kind requires manifestVersion >= ' + ASSET_KIND_SINCE,
-              remediation:
-                'migrate the manifest to ' +
-                MANIFEST_VERSION +
-                ' (schema/src/migrations.ts migrateManifestAssets) or drop kind',
-              evidence: 'manifest.json#/manifestVersion',
-              stage: 'A',
-              inputTrust: ['B']
-            })
-          )
-        }
+      // **按取值判**（assetKindSince）：一刀切到 MANIFEST_VERSION 会把 1.1.0 清单
+      // 声明 model/texture 也判红——那是拿「加了新取值」的名义改旧判据，存量组件会全红。
+      const tooNew = (m.assets ?? []).filter((a) => {
+        const kind = (a as { kind?: unknown }).kind
+        return typeof kind === 'string' && versionLessThan(m.manifestVersion, assetKindSince(kind as AssetKind))
+      })
+      if (tooNew.length > 0) {
+        const firstKind = (tooNew[0] as { kind: string }).kind
+        const since = assetKindSince(firstKind as AssetKind)
+        out.push(
+          makeVerdict({
+            gateId: 'G4',
+            ruleId: 'G4/COMP-VERSION-NEWTYPE',
+            status: 'block',
+            objectKind: 'component',
+            objectId: c.id + '@' + c.version,
+            field: 'manifest.assets[].kind',
+            current:
+              m.manifestVersion +
+              ' declares ' +
+              firstKind +
+              ' (introduced in ' +
+              since +
+              ') on ' +
+              tooNew.length +
+              ' asset(s)',
+            limit: 'assets[].kind ' + firstKind + ' requires manifestVersion >= ' + since,
+            remediation:
+              'migrate the manifest to ' +
+              MANIFEST_VERSION +
+              ' (schema/src/migrations.ts migrateManifest) or drop the new kind',
+            evidence: 'manifest.json#/manifestVersion',
+            stage: 'A',
+            inputTrust: ['B']
+          })
+        )
       }
       // 嵌套合法性
       if (c.parent) {

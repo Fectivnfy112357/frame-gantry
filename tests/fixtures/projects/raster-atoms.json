@@ -17,7 +17,9 @@
       },
       "startFrame": 0,
       "durationFrames": 20,
-      "slots": {}
+      "slots": {
+        "panel": {"x":0,"y":0,"w":256,"h":180}
+      }
     },
     {
       "id": "pixelate",
@@ -27,7 +29,9 @@
       },
       "startFrame": 0,
       "durationFrames": 20,
-      "slots": {}
+      "slots": {
+        "panel": {"x":256,"y":0,"w":192,"h":180}
+      }
     },
     {
       "id": "dither",
@@ -37,7 +41,9 @@
       },
       "startFrame": 0,
       "durationFrames": 20,
-      "slots": {}
+      "slots": {
+        "panel": {"x":448,"y":0,"w":192,"h":180}
+      }
     },
     {
       "id": "rgbSplit",
@@ -47,7 +53,9 @@
       },
       "startFrame": 0,
       "durationFrames": 20,
-      "slots": {}
+      "slots": {
+        "panel": {"x":0,"y":180,"w":320,"h":180}
+      }
     },
     {
       "id": "crt",
@@ -57,7 +65,9 @@
       },
       "startFrame": 0,
       "durationFrames": 20,
-      "slots": {}
+      "slots": {
+        "panel": {"x":320,"y":180,"w":320,"h":180}
+      }
     }
   ]
 }

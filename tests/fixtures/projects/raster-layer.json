@@ -27,7 +27,9 @@
       },
       "startFrame": 0,
       "durationFrames": 6,
-      "slots": {}
+      "slots": {
+        "panel": { "x": 0, "y": 0, "w": 256, "h": 180 }
+      }
     },
     {
       "id": "dom",

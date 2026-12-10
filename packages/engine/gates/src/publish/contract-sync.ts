@@ -81,7 +81,7 @@ export function compareDocsToSchema(root: string): DocSchemaSync {
         'ComponentManifest (development §2.4.1)',
         archTableFields(
           dev,
-          '#### 2.4.1 ComponentManifest 字段表（16 字段）',
+          '#### 2.4.1 ComponentManifest 字段表（18 字段）',
           '#### 2.4.2 ComponentManifest 字段 → 消费方'
         ),
         Object.keys(manifestSchema.shape)

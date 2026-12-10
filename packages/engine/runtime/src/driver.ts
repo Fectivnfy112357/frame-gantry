@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import { createWriteStream, mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { watchFrames } from './watchdog.ts'
+import type { WatchSnapshot } from './watchdog.ts'
 
 export interface DriverOptions {
   binPath: string
@@ -18,6 +19,9 @@ export interface DriverResult {
   durationMs: number
   killed: 'stall' | 'total-timeout' | null
   logPath: string
+  /** 等锁时长（B6）：只作报告字段，不进 verdict */
+  waitingLockMs: number
+  watch: WatchSnapshot
 }
 
 /** 起进程、收 exit/log。不解析业务错误（交 G12）。 */
@@ -28,9 +32,9 @@ export function spawnHyperframes(argv: string[], opts: DriverOptions): Promise<D
   return new Promise((resolve) => {
     const child = spawn(opts.binPath, argv, { cwd: opts.cwd, stdio: ['ignore', 'pipe', 'pipe'] })
     let killed: DriverResult['killed'] = null
-    const stop = watchFrames(
+    const watch = watchFrames(
       opts.framesDir,
-      { stallGapMs: opts.stallGapMs, totalTimeoutMs: opts.totalTimeoutMs },
+      { stallGapMs: opts.stallGapMs, totalTimeoutMs: opts.totalTimeoutMs, heartbeatLogPath: opts.logPath },
       (reason) => {
         killed = reason
         child.kill('SIGTERM')
@@ -42,19 +46,30 @@ export function spawnHyperframes(argv: string[], opts: DriverOptions): Promise<D
     child.stdout?.pipe(log, { end: false })
     child.stderr?.pipe(log, { end: false })
     child.on('error', (err) => {
-      stop()
+      watch.stop()
       log.end('spawn error: ' + err.message + '\n')
-      resolve({ exitCode: null, signal: null, durationMs: Date.now() - startedAt, killed, logPath: opts.logPath })
+      resolve({
+        exitCode: null,
+        signal: null,
+        durationMs: Date.now() - startedAt,
+        killed,
+        logPath: opts.logPath,
+        waitingLockMs: watch.snapshot().waitingLockMs,
+        watch: watch.snapshot()
+      })
     })
     child.on('close', (code, signal) => {
-      stop()
+      watch.stop()
       log.end()
+      const snap = watch.snapshot()
       resolve({
         exitCode: code,
         signal: signal as NodeJS.Signals | null,
         durationMs: Date.now() - startedAt,
         killed,
-        logPath: opts.logPath
+        logPath: opts.logPath,
+        waitingLockMs: snap.waitingLockMs,
+        watch: snap
       })
     })
   })

@@ -267,7 +267,7 @@ test('CT-SLOT-MAXLEN-01 批次一各组件的 text 槽位超过 maxLength 必被
   assert.ok(checked >= 8, '批次一的 text 输入都要覆盖（实测 ' + checked + ' 项）')
 })
 
-test('CT-SLOT-MAXLEN-02 超长标题在渲染前被 G2 拦住，且不产出任何帧', () => {
+test('CT-SLOT-MAXLEN-02 超长标题被 G2 阻断：可构造候选照常出片且记 unverified', () => {
   const dir = join(root, 'out/gates/phaseP5/maxlen')
   rmSync(dir, { recursive: true, force: true })
   const project = {
@@ -305,16 +305,63 @@ test('CT-SLOT-MAXLEN-02 超长标题在渲染前被 G2 拦住，且不产出任�
   const payload = JSON.parse(line) as {
     exitCode: number
     frames?: number
+    status?: string | null
     verdicts: Array<{ gateId: string; ruleId: string; status: string; current?: string }>
   }
   assert.equal(payload.exitCode, 10, '超长槽位必须是阻断裁决（exit 10）')
   const maxlen = payload.verdicts.filter((v) => v.ruleId === 'G2/SLOT-MAXLEN')
   assert.equal(maxlen.length, 1, 'G2/SLOT-MAXLEN must fire: ' + JSON.stringify(payload.verdicts))
   assert.equal(maxlen[0]!.status, 'block')
-  // 「渲染前」的判据：没有帧计数，也没有任何帧文件——不是先渲完再判错。
-  // （宿主会先建出空的 frames/ 目录，因此判「文件数为 0」而不是「目录不存在」。）
-  assert.equal(payload.frames, undefined, '阻断发生在渲染前：payload 不应带 frames')
+  // B3（P2）把 block 分成两类：G2 属「可构造候选」——画面仍构造得出来，因此照常出片，
+  // 但 status 必须记 unverified（可以拿去评，不能拿去发）。「溢出不得截断后继续」由
+  // block 裁决 + unverified 承载，不再由「不出帧」承载；硬错误不出帧由下一条用例对照。
+  assert.equal(payload.frames, 4, '可构造候选照常出片：durationFrames=4')
+  assert.equal(payload.status, 'unverified', '阻断未 force → 不得标 qualified')
   const framesDir = join(dir, 'frames')
   const written = existsSync(framesDir) ? readdirSync(framesDir).filter((f) => f.endsWith('.png')).length : 0
-  assert.equal(written, 0, '阻断发生在渲染前：frames/ 里不应有 PNG（实测 ' + written + '）')
+  assert.equal(written, 4, '可构造候选出片：frames/ 里应有 4 张 PNG（实测 ' + written + '）')
+})
+
+/**
+ * B3 的另一半：硬错误（输入构造不出来）一律不出帧。
+ * 与 CT-SLOT-MAXLEN-02 成对——只判「出片」会把硬错误退化成假产物，
+ * 只判「不出帧」会把可构造候选写成什么都拦。
+ */
+test('CT-BLOCK-HARD-01 缺组件（硬错误）不出帧且退出 10', () => {
+  const dir = join(root, 'out/gates/phaseP5/hard-block')
+  rmSync(dir, { recursive: true, force: true })
+  const res = pooledSpawnSync(
+    process.execPath,
+    [
+      '--experimental-strip-types',
+      'packages/sdk/cli/src/index.ts',
+      'full',
+      '--project',
+      'tests/fixtures/projects/p2-missing-component.json',
+      '--out',
+      dir,
+      '--json'
+    ],
+    { cwd: root, encoding: 'utf8', timeout: 300000, env: { ...process.env, NODE_ENV: 'test' } }
+  )
+  const line = (res.stdout || '')
+    .trim()
+    .split('\n')
+    .find((l) => l.startsWith('{'))
+  assert.ok(line, (res.stdout || '') + (res.stderr || ''))
+  const payload = JSON.parse(line) as {
+    exitCode: number
+    frames?: number
+    status?: string | null
+    verdicts: Array<{ gateId: string; ruleId: string; status: string }>
+  }
+  assert.equal(payload.exitCode, 10, '缺组件是硬错误 → 阻断（exit 10）')
+  assert.ok(
+    payload.verdicts.some((v) => v.status === 'block' && (v.gateId === 'G4' || v.gateId === 'G5')),
+    '硬错误必须来自 G4/G5：' + JSON.stringify(payload.verdicts)
+  )
+  assert.equal(payload.frames, undefined, '硬错误：payload 不应带 frames')
+  const framesDir = join(dir, 'frames')
+  const written = existsSync(framesDir) ? readdirSync(framesDir).filter((f) => f.endsWith('.png')).length : 0
+  assert.equal(written, 0, '硬错误不出帧：frames/ 里不应有 PNG（实测 ' + written + '）')
 })

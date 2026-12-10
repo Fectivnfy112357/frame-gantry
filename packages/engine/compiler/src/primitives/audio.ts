@@ -151,3 +151,177 @@ export function mixLevelAt(tracks: readonly MixTrack[], at: number): number {
   }
   return sum
 }
+
+/* ─────────────────────────── beat-quantize ─────────────────────────── */
+
+/** 吸附方向：nearest = 最近的拍；floor = 不晚于本帧的拍；ceil = 不早于本帧的拍。 */
+export type BeatSnapDirection = 'nearest' | 'floor' | 'ceil'
+
+const SNAP_DIRECTIONS: readonly BeatSnapDirection[] = ['nearest', 'floor', 'ceil']
+
+export interface BeatQuantizeSpec {
+  bpm: number
+  fps: number
+  /** 待吸附的帧（整数） */
+  frame: number
+  /** 第 0 拍落在第几帧（默认 0） */
+  offsetFrames?: number
+  /** 缺省 nearest */
+  direction?: BeatSnapDirection
+}
+
+export interface BeatQuantizeResult {
+  /** 吸附后的整数帧 */
+  frame: number
+  /** 拍子的浮点帧（未取整），用于对账「差了多少」 */
+  exactFrame: number
+  /** 拍序号（0 起） */
+  beatIndex: number
+  /** 原帧 − 浮点拍帧（正 = 原来是晚的，被提前了） */
+  deltaFrames: number
+  /** 同一偏差换算成秒 */
+  deltaSeconds: number
+}
+
+/**
+ * 节拍吸附：只吃 (bpm, fps, frame, offset, direction)，同一输入恒等，
+ * 与调用顺序无关（不读上一帧）。偏差保留浮点帧，取整只发生在输出帧上——
+ * 先取整再算偏差会把 140bpm 的 10.2857 帧/拍累积成整拍误差。
+ */
+export function beatQuantize(spec: BeatQuantizeSpec): BeatQuantizeResult {
+  const { bpm, fps, frame } = spec
+  if (!Number.isFinite(bpm) || bpm <= 0)
+    throw new AudioPrimitiveError('E_AUDIO_BPM', 'bpm must be positive, got ' + String(bpm))
+  if (!Number.isFinite(fps) || fps <= 0)
+    throw new AudioPrimitiveError('E_AUDIO_FPS', 'fps must be positive, got ' + String(fps))
+  if (!Number.isInteger(frame) || frame < 0) {
+    throw new AudioPrimitiveError('E_AUDIO_FRAME', 'frame must be a non-negative integer, got ' + String(frame))
+  }
+  const offset = spec.offsetFrames ?? 0
+  if (!Number.isInteger(offset) || offset < 0) {
+    throw new AudioPrimitiveError(
+      'E_AUDIO_OFFSET',
+      'offsetFrames must be a non-negative integer, got ' + String(offset)
+    )
+  }
+  const direction = spec.direction ?? 'nearest'
+  if (!SNAP_DIRECTIONS.includes(direction)) {
+    throw new AudioPrimitiveError(
+      'E_AUDIO_DIRECTION',
+      'direction must be one of ' + SNAP_DIRECTIONS.join('|') + ', got "' + String(direction) + '"'
+    )
+  }
+  const beatFrames = (60 / bpm) * fps
+  const raw = (frame - offset) / beatFrames
+  const beatIndex = direction === 'floor' ? Math.floor(raw) : direction === 'ceil' ? Math.ceil(raw) : Math.round(raw)
+  const exactFrame = offset + beatIndex * beatFrames
+  return {
+    frame: Math.round(exactFrame),
+    exactFrame,
+    beatIndex,
+    deltaFrames: frame - exactFrame,
+    deltaSeconds: (frame - exactFrame) / fps
+  }
+}
+
+/* ─────────────────────────────── duck ─────────────────────────────── */
+
+export interface DuckSpec {
+  /** 触发帧表（整数帧；乱序与重复都不改变结果，因为取的是各触发者的包络最大值） */
+  triggers: readonly number[]
+  fps: number
+  /** 取样帧（整数） */
+  frame: number
+  /** 压深度 0..1：1 = 完全压到 0，0 = 不压 */
+  depth: number
+  /** 起音帧数（从触发帧算起，达到满压深度所需帧） */
+  attackFrames: number
+  /** 释放帧数（起音之后线性回到 1 所需帧） */
+  releaseFrames: number
+}
+
+/**
+ * 侧链压低（duck）：返回本帧的增益（1 = 不压）。
+ *
+ * 语义固定为「每个触发点一条独立的三角包络，取最大值」：
+ *  - 只看本帧与触发帧表，不攒状态，因此乱序 seek 与顺序渲染同帧同值（DET-008）；
+ *  - 触发帧表顺序无关（max 是交换的），重复触发不会叠加成更深的压；
+ *  - attackFrames = 0 视为瞬时满压；releaseFrames = 0 视为瞬时恢复。
+ */
+export function duckAt(spec: DuckSpec): number {
+  const { fps, frame, depth } = spec
+  if (!Array.isArray(spec.triggers)) throw new AudioPrimitiveError('E_AUDIO_TRACKS', 'triggers must be an array')
+  if (!Number.isFinite(fps) || fps <= 0)
+    throw new AudioPrimitiveError('E_AUDIO_FPS', 'fps must be positive, got ' + String(fps))
+  if (!Number.isInteger(frame) || frame < 0) {
+    throw new AudioPrimitiveError('E_AUDIO_FRAME', 'frame must be a non-negative integer, got ' + String(frame))
+  }
+  if (!Number.isFinite(depth) || depth < 0 || depth > 1) {
+    throw new AudioPrimitiveError('E_AUDIO_DEPTH', 'depth must be within [0,1], got ' + String(depth))
+  }
+  for (const [k, v] of Object.entries({ attack: spec.attackFrames, release: spec.releaseFrames })) {
+    if (!Number.isInteger(v) || v < 0) {
+      throw new AudioPrimitiveError('E_AUDIO_FADE', k + 'Frames must be a non-negative integer, got ' + String(v))
+    }
+  }
+  if (depth === 0) return 1
+  let env = 0
+  for (const [i, t] of spec.triggers.entries()) {
+    if (!Number.isInteger(t) || t < 0) {
+      throw new AudioPrimitiveError('E_AUDIO_TRACK', 'triggers[' + i + '] must be a non-negative integer frame')
+    }
+    const d = frame - t
+    if (d < 0) continue
+    const rise = spec.attackFrames === 0 ? 1 : Math.min(1, d / spec.attackFrames)
+    const fall =
+      spec.releaseFrames === 0
+        ? d < spec.attackFrames
+          ? 1
+          : 0
+        : Math.max(0, 1 - Math.max(0, d - spec.attackFrames) / spec.releaseFrames)
+    const own = Math.min(rise, fall)
+    if (own > env) env = own
+  }
+  return 1 - depth * env
+}
+
+/* ─────────────────────────────── align ─────────────────────────────── */
+
+export interface AlignSpec {
+  /** cue 的时刻（秒） */
+  cueSeconds: number
+  fps: number
+  bpm: number
+  offsetFrames?: number
+  direction?: BeatSnapDirection
+}
+
+export interface AlignResult {
+  /** cue 四舍五入到整数帧的结果（G2 口径） */
+  frame: number
+  /** 吸附到的拍子的整数帧 */
+  beatFrame: number
+  /** cue 相对拍子的偏差（帧，正 = cue 晚于拍子） */
+  offsetFrames: number
+  /** 同一偏差的毫秒数（本函数唯一的毫秒口径：fps 是唯一时钟） */
+  residualMs: number
+}
+
+/** cue 与节拍的对账：把「该在拍上」这件事变成一个可断言的数（毫秒）。 */
+export function alignAudio(spec: AlignSpec): AlignResult {
+  const frame = cueFrame(spec.cueSeconds, spec.fps)
+  const beat = beatQuantize({
+    bpm: spec.bpm,
+    fps: spec.fps,
+    frame,
+    ...(spec.offsetFrames === undefined ? {} : { offsetFrames: spec.offsetFrames }),
+    ...(spec.direction === undefined ? {} : { direction: spec.direction })
+  })
+  const offsetFrames = frame - beat.frame
+  return {
+    frame,
+    beatFrame: beat.frame,
+    offsetFrames,
+    residualMs: (offsetFrames / spec.fps) * 1000
+  }
+}

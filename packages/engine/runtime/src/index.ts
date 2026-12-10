@@ -40,7 +40,11 @@ export interface RenderOptions {
   endFrame?: number
   envDrift: boolean
   stallGapMs?: number
+  /** 推导出的 stall 间隔（B5）：显式值优先，其次这里，最后才是 45000 回退 */
+  derivedStallGapMs?: number
   totalTimeoutMs?: number
+  /** 采集后端（B8）：alpha = 整屏可能带透明；opaque = 整屏不透明（alpha 帧数预算不适用） */
+  captureBackend?: 'alpha' | 'opaque'
   binPath: string
   framesDir: string
   logPath: string
@@ -62,6 +66,12 @@ export interface FrameStageResult {
   signal: NodeJS.Signals | null
   durationMs: number
   killed: 'stall' | 'total-timeout' | null
+  /** 等锁时长（B6）：报告字段，不是 verdict —— 等锁不产生 STALL-GAP */
+  waitingLockMs: number
+  /** 本次用的采集后端（B8）：结构化字段，不靠 grep 文本 */
+  captureBackend: 'alpha' | 'opaque'
+  /** stall 间隔的实际来源（B5）：阈值表仍是 null，这里是运行期推导留痕 */
+  stallGap: { ms: number; source: 'explicit' | 'derived' | 'policy-default' }
   timingReported?: TimingReported
   timingObserved?: ReturnType<typeof computeTimingObserved>
   metaEvents: ReturnType<typeof parseRenderMeta>
@@ -98,12 +108,22 @@ export async function renderFrames(
 
   const env = process.env as Record<string, string | undefined>
   const bp = resolveBrowserExecutable(env)
+  // B5：显式值 > 推导值 > 45000 回退。三者都留痕在结果里（报告要能回答「这个 45s 是怎么来的」）。
+  const stallGap = {
+    ms: opts.stallGapMs ?? opts.derivedStallGapMs ?? 45000,
+    source: (opts.stallGapMs !== undefined
+      ? 'explicit'
+      : opts.derivedStallGapMs !== undefined
+        ? 'derived'
+        : 'policy-default') as 'explicit' | 'derived' | 'policy-default'
+  }
+  const captureBackend = opts.captureBackend ?? 'alpha'
   const driver = await spawnHyperframes(argv, {
     binPath: opts.binPath,
     cwd: dirname(artifact.entry),
     logPath: opts.logPath,
     framesDir: opts.framesDir,
-    stallGapMs: opts.stallGapMs ?? 45000,
+    stallGapMs: stallGap.ms,
     totalTimeoutMs: opts.totalTimeoutMs ?? 600000
   })
 
@@ -162,6 +182,9 @@ export async function renderFrames(
     signal: driver.signal,
     durationMs: driver.durationMs,
     killed: driver.killed,
+    waitingLockMs: driver.waitingLockMs,
+    captureBackend,
+    stallGap,
     ...(reported ? { timingReported: reported } : {}),
     timingObserved: computeTimingObserved(opts.framesDir),
     metaEvents,

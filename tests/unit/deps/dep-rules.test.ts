@@ -7,7 +7,7 @@ import { createRequire } from 'node:module'
 
 const require = createRequire(import.meta.url)
 const cfg = require('../../../.dependency-cruiser.cjs') as {
-  forbidden: Array<{ name: string; from: { path: string }; to: { path: string } }>
+  forbidden: Array<{ name: string; from: { path: string }; to?: { path: string }; module?: { path: string } }>
 }
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 
@@ -15,6 +15,8 @@ const root = fileURLToPath(new URL('../../../', import.meta.url))
 const SOURCE_ROOTS = ['packages/engine', 'packages/sdk', 'components']
 const ENGINE_PACKAGES = [
   'schema',
+  'det',
+  'raster',
   'registry',
   'compiler',
   'runtime',
@@ -71,11 +73,22 @@ function resolveTarget(fromRel: string, spec: string): string | null {
   return out.join('/')
 }
 
-function violates(rule: { from: { path: string }; to: { path: string } }, edge: Edge): boolean {
-  return new RegExp(rule.from.path).test(edge.from) && new RegExp(rule.to.path).test(edge.to)
+/**
+ * 两种判据：
+ *  - to.path：按解析后的目标路径（磁盘上的文件）判；
+ *  - module.path（规则级，不是 to 的属性）：按源码里写的模块说明符判——
+ *    深导入只有这一种判法，因为解析后它与包根同形。
+ */
+function violates(
+  rule: { from: { path: string }; to?: { path: string }; module?: { path: string } },
+  edge: Edge
+): boolean {
+  if (!new RegExp(rule.from.path).test(edge.from)) return false
+  if (rule.module) return new RegExp(rule.module.path).test(edge.spec)
+  return new RegExp((rule.to as { path: string }).path).test(edge.to)
 }
 
-test('UT-DEP-01..08 八条依赖规则：真实源码零违规', () => {
+test('UT-DEP-01..08 十条依赖规则（8 条骨架 + 族下行与深导入）：真实源码零违规', () => {
   const edges: Edge[] = []
   for (const dir of SOURCE_ROOTS) collect(join(root, dir), edges, '')
   const withTarget = edges.map((e) => ({ ...e, to: resolveTarget(e.from, e.spec) ?? '' }))
@@ -86,21 +99,21 @@ test('UT-DEP-01..08 八条依赖规则：真实源码零违规', () => {
     }
   }
   assert.deepEqual(violations, [])
-  // 8 条逻辑规则：第 8 条（runtime ↔ validator 双向禁入）在 depcruise 里必须拆成两条，
-  // 因此配置文件有 9 个 forimed 项。
-  assert.equal(cfg.forbidden.length, 9)
+  // 10 条逻辑规则（8 条骨架 + §4.3 C5 的族下行与深导入）：runtime ↔ validator 双向禁入在 depcruise 里
+  // 必须拆成两条，因此配置文件有 11 个 forbidden 项。
+  assert.equal(cfg.forbidden.length, 11)
   const logical = new Set(
     cfg.forbidden.map((r) => (r.name === 'no-validator-imports-runtime' ? 'no-runtime-validator-cross' : r.name))
   )
-  assert.equal(logical.size, 8)
+  assert.equal(logical.size, 10)
   // 规则表不得残留搬迁前的路径前缀：引擎与 SDK 都在 packages/** 下、组件在 components/，规则若还写
   // src/engine、src/sdk、src/components 就是空规则。光看字面不够——前缀还得指得到磁盘上的真目录，
   // 否则规则虽然能编译，却一条边都匹配不上（M1 踩过的「静默变绿」）。
   for (const rule of cfg.forbidden) {
-    for (const [side, path] of [
-      ['from', rule.from.path],
-      ['to', rule.to.path]
-    ] as const) {
+    const sides: Array<[string, string]> = [['from', rule.from.path]]
+    // module 判据的「路径」是模块说明符，不是磁盘前缀，不参与「前缀能在磁盘上解析」这一条
+    if (rule.to?.path) sides.push(['to', rule.to.path])
+    for (const [side, path] of sides) {
       assert.ok(
         !path.includes('src/engine') && !path.includes('src/sdk') && !path.includes('src/components'),
         side + ' 仍在用搬迁前的路径前缀: ' + rule.name
@@ -167,6 +180,16 @@ test('UT-DEP-01..08b 每条规则都能拦住构造出的负例（不是空规�
       from: 'packages/engine/validator/src/index.ts',
       to: 'packages/engine/runtime/src/index.ts',
       spec: '@framegantry/runtime'
+    },
+    'no-family-imports-downstream': {
+      from: 'packages/engine/raster/src/browser.ts',
+      to: 'packages/engine/compiler/src/index.ts',
+      spec: '@framegantry/compiler'
+    },
+    'no-deep-package-imports': {
+      from: 'packages/engine/compiler/src/index.ts',
+      to: 'packages/engine/schema/src/plan.ts',
+      spec: '@framegantry/schema/src/plan.ts'
     }
   }
   for (const rule of cfg.forbidden) {

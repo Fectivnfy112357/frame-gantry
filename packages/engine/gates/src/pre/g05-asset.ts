@@ -19,6 +19,13 @@ const KIND_EXTENSIONS: Record<string, RegExp | null> = {
   font: /\.(woff2?|ttf|otf)$/i,
   animation: /\.json$/i,
   audio: /\.(mp3|wav|ogg|m4a|aac|flac)$/i,
+  // 1.2.0 新增的四类文档资产：都是纯数据 JSON（见 design-3d §2.8.2 的文档族）。
+  // 不加这四行，schema 收得下、G5 却一律判 block——那是「旧判据误伤新类型」，
+  // 不是判据严；扩展名自洽这一条的判法没变，只是把新取值纳入同一张表。
+  character: /\.json$/i,
+  timeline: /\.json$/i,
+  'camera-plan': /\.json$/i,
+  palette: /\.json$/i,
   other: null
 }
 
