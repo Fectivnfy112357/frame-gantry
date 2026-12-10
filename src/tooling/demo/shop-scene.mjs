@@ -36,12 +36,13 @@ export function shopSceneDoc(params = {}) {
     shot: 'wide',
     from: 'front-right',
     focal: 24,
-    fill: 0.66,
-    height: 1.45,
-    pitch: 0,
+    fill: 0.72,
+    height: 1.48,
+    pitch: -3,
     azimuth: 10,
     width: 1600,
     heightPx: 900,
+    exposureTarget: undefined,
     ...params
   }
   const halfW = P.storeWidth / 2
@@ -59,6 +60,18 @@ export function shopSceneDoc(params = {}) {
           box('road', [34, 0.2, 12], 'asphalt.wet', { on: 'ground', offset: { y: -0.2, z: -9.6 } }, { tags: ['ground'] }),
           box('walk', [14, 0.24, 4.0], 'paver.wet', { on: 'ground', offset: { y: -0.12, z: -1.6 } }, { tags: ['ground'] }),
           { id: 'kerb', shape: { kind: 'box', size: [14, 0.26, 0.22], radius: 0.035, segments: 3 }, look: 'concrete.pavers', place: { on: 'ground', offset: { y: -0.13, z: -3.49 } } },
+          {
+            id: 'drain',
+            shape: { kind: 'box', size: [0.045, 0.035, 0.42] }, look: 'metal.steel',
+            mods: [{ kind: 'array', axis: 'x', count: 7, pitch: 0.075 }],
+            place: { on: 'ground', offset: { x: 3.1, y: 0.125, z: -3.28 } }
+          },
+          {
+            id: 'tactile',
+            shape: { kind: 'box', size: [0.055, 0.02, 0.055] }, look: 'concrete.pavers',
+            mods: [{ kind: 'array', axis: 'x', count: 26, pitch: 0.16 }],
+            place: { on: 'ground', offset: { x: -2.0, y: 0.122, z: -2.95 } }
+          },
           {
             id: 'lane',
             shape: { kind: 'box', size: [0.9, 0.012, 0.14] }, look: 'road.paint',
@@ -90,6 +103,17 @@ export function shopSceneDoc(params = {}) {
           box('upperBand', [P.storeWidth + 0.1, 0.3, 0.45], 'metal.dark', { on: 'ground', offset: { y: 4.26, z: 0.1 } }),
           box('upperWall', [P.storeWidth, P.upperHeight, 0.38], 'plaster.panel', { on: 'ground', offset: { y: 4.56, z: 0.12 } }),
           box('parapet', [P.storeWidth + 0.2, 0.18, 0.5], 'metal.dark', { on: 'ground', offset: { y: 4.56 + P.upperHeight, z: 0.14 } }),
+          // 立面精度：板缝、檐口线脚、落水管——这些是「细节密度」的来源
+          {
+            id: 'panelJoint',
+            shape: { kind: 'box', size: [0.05, P.upperHeight - 0.2, 0.05] }, look: 'metal.dark',
+            mods: [{ kind: 'array', axis: 'x', count: 7, pitch: P.storeWidth / 7 }],
+            place: { on: 'ground', offset: { y: 4.66, z: -0.06 } }
+          },
+          box('cornice', [P.storeWidth + 0.3, 0.1, 0.62], 'metal.dark', { on: 'ground', offset: { y: 4.36, z: -0.12 } }),
+          cyl('downpipe', 0.055, 6.3, 'metal.dark', { on: 'ground', offset: { x: -halfW + 0.05, z: -0.14 } }, { segments: 8 }),
+          box('pipeBracketA', [0.16, 0.05, 0.12], 'metal.dark', { on: 'ground', offset: { x: -halfW + 0.05, y: 2.2, z: -0.14 } }),
+          box('pipeBracketB', [0.16, 0.05, 0.12], 'metal.dark', { on: 'ground', offset: { x: -halfW + 0.05, y: 4.9, z: -0.14 } }),
 
           // 店面：踢脚、玻璃、竖框、过梁、檐口、柱
           box('kick', [P.storeWidth - 0.6, 0.35, 0.22], 'metal.dark', { on: 'ground', offset: { z: 0.02 } }),
@@ -113,6 +137,18 @@ export function shopSceneDoc(params = {}) {
             mods: [{ kind: 'array', axis: 'x', count: 3, pitch: 3.5 }],
             place: { on: 'ground', offset: { y: 3.36, z: 2.5 } }
           },
+          // 垂直于橱窗的货架排：从橱窗望进去是「一排排后退的货架」，而不是一堵被照亮的墙
+          { id: 'gondolaA', shape: { kind: 'box', size: [0.85, 1.34, 3.1] }, look: 'shelf.goods', place: { on: 'ground', offset: { x: -4.1, z: 3.2 } } },
+          { id: 'gondolaB', shape: { kind: 'box', size: [0.85, 1.34, 3.1] }, look: 'shelf.goods', place: { on: 'ground', offset: { x: -2.0, z: 3.2 } } },
+          { id: 'gondolaC', shape: { kind: 'box', size: [0.85, 1.34, 3.1] }, look: 'shelf.goods', place: { on: 'ground', offset: { x: 0.2, z: 3.2 } } },
+          { id: 'gondolaD', shape: { kind: 'box', size: [0.85, 1.34, 3.1] }, look: 'shelf.goods', place: { on: 'ground', offset: { x: 2.4, z: 3.2 } } },
+          { id: 'gondolaRailA', shape: { kind: 'box', size: [0.9, 0.05, 3.15] }, look: 'shelf.metal', place: { on: 'ground', offset: { x: -4.1, y: 1.34, z: 3.2 } } },
+          { id: 'gondolaRailB', shape: { kind: 'box', size: [0.9, 0.05, 3.15] }, look: 'shelf.metal', place: { on: 'ground', offset: { x: -2.0, y: 1.34, z: 3.2 } } },
+          { id: 'gondolaRailC', shape: { kind: 'box', size: [0.9, 0.05, 3.15] }, look: 'shelf.metal', place: { on: 'ground', offset: { x: 0.2, y: 1.34, z: 3.2 } } },
+          { id: 'gondolaRailD', shape: { kind: 'box', size: [0.9, 0.05, 3.15] }, look: 'shelf.metal', place: { on: 'ground', offset: { x: 2.4, y: 1.34, z: 3.2 } } },
+          // 吊装灯带：从橱窗往里看能看到它，室内才有「顶光」的方向感
+          { id: 'stripA', shape: { kind: 'box', size: [0.16, 0.05, 4.0] }, look: 'interior.lightbox', place: { on: 'ground', offset: { x: -3.0, y: 3.02, z: 3.0 } } },
+          { id: 'stripB', shape: { kind: 'box', size: [0.16, 0.05, 4.0] }, look: 'interior.lightbox', place: { on: 'ground', offset: { x: 1.3, y: 3.02, z: 3.0 } } },
           { id: 'shelfA', shape: { kind: 'box', size: [3.2, 1.42, 0.5] }, look: 'shelf.goods', place: { against: { part: 'backWall', face: 'front' }, u: 0.16, v: 0 } },
           { id: 'shelfB', shape: { kind: 'box', size: [3.2, 1.42, 0.5] }, look: 'shelf.goods', place: { against: { part: 'backWall', face: 'front' }, u: 0.5, v: 0 } },
           { id: 'shelfC', shape: { kind: 'box', size: [3.2, 1.42, 0.5] }, look: 'shelf.goods', place: { against: { part: 'backWall', face: 'front' }, u: 0.84, v: 0 } },
@@ -266,15 +302,18 @@ export function shopSceneDoc(params = {}) {
 
     lights: [
       { anchor: 'lamp.slots.lampHead', role: 'street-lamp' },
-      { anchor: 'store.anchors.entranceL', role: 'entrance', offset: { z: -0.85, y: -0.25 } },
-      { anchor: 'store.anchors.entranceC', role: 'entrance', offset: { z: -0.85, y: -0.25 } },
-      { anchor: 'store.anchors.entranceR', role: 'entrance', offset: { z: -0.85, y: -0.25 } },
+      { anchor: 'store.anchors.entranceL', role: 'entrance', offset: { z: -1.5, y: 0.15 } },
+      { anchor: 'store.anchors.entranceC', role: 'entrance', offset: { z: -1.5, y: 0.15 } },
+      { anchor: 'store.anchors.entranceR', role: 'entrance', offset: { z: -1.5, y: 0.15 } },
       { anchor: 'store.anchors.interiorL', role: 'interior' },
       { anchor: 'store.anchors.interiorC', role: 'interior' },
       { anchor: 'store.anchors.interiorR', role: 'interior' }
     ],
 
-    light: { preset: P.lightPreset, key: 'behind-left', colorTemp: 4200, interior: P.interior, sign: P.signLit },
+    light: {
+      preset: P.lightPreset, key: 'behind-left', colorTemp: 4200, interior: P.interior, sign: P.signLit,
+      exposureTarget: P.exposureTarget
+    },
 
     camera: {
       shot: P.shot,

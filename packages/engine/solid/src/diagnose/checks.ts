@@ -11,6 +11,7 @@ import type { Bounds } from '../mesh/mesh.ts'
 import { ERGONOMICS, human } from '../assembly/scale.ts'
 import { MATERIALS } from '../look/materials.ts'
 import { aabbOverlapVolume, faceNormal, meshStats, weld } from '../mesh/mesh.ts'
+import { checkTargets } from '../render/quality.ts'
 
 export interface Issue {
   code: string
@@ -25,6 +26,8 @@ export interface DiagnoseInput {
   scene: ResolvedScene
   camera: Camera
   stats?: RenderStats
+  /** 成品图的画质度量（目标见 render/quality.ts）；缺省则不判画质 */
+  quality?: import('../render/quality.ts').QualityMetrics
   humanScale?: string
   /** 场景文档里声明的语义标签映射：solidId → 角色（door/counter/sign/...） */
   roles?: Record<string, string>
@@ -141,10 +144,12 @@ export function diagnose(input: DiagnoseInput): Issue[] {
   for (const [name, g] of groupList) {
     if (g.bounds.min[1] > 0.03) {
       let supported = false
-      for (const [other, og] of groupList) {
-        if (other === name) continue
-        if (og.bounds.max[1] < g.bounds.min[1] - 0.03) continue
-        if (contactKind(g.bounds, og.bounds) === 'above' || contactKind(g.bounds, og.bounds) === 'side') { supported = true; break }
+      // 逐实体判接触：按组算会被「同组里最高的部件」带偏（例如场地组里一根 0.16m 的排水沟）
+      for (const s2 of scene.solids) {
+        if (s2.id.startsWith(name + '.')) continue
+        if (s2.bounds.max[1] < g.bounds.min[1] - 0.03) continue
+        const ck = contactKind(g.bounds, s2.bounds)
+        if (ck === 'above' || ck === 'side') { supported = true; break }
       }
       if (!supported) {
         issues.push({
@@ -267,9 +272,48 @@ export function diagnose(input: DiagnoseInput): Issue[] {
     }
   }
 
-  // ---- 统计一下尺寸，便于对照参考图
+  // ---- 画质目标（不达标就报，带可执行改法；不靠作者肉眼调参）
+  if (input.quality) {
+    const checks = checkTargets(input.quality, 'global')
+    for (const c of checks) {
+      if (c.pass) continue
+      const lo = c.value < c.min
+      const fix = QUALITY_FIX[c.name] ?? '按 render/quality.ts 的区间调整对应参数'
+      issues.push({
+        code: 'QUALITY-' + c.name.toUpperCase(),
+        severity: 'warn',
+        where: 'frame',
+        message: c.name + ' 实测 ' + c.value.toFixed(4) + '，目标区间 [' + c.min + ', ' + c.max + ']（参考图 ' + c.ref + '），' + (lo ? '偏低' : '偏高'),
+        fix,
+        data: { value: c.value, min: c.min, max: c.max, ref: c.ref }
+      })
+    }
+  }
+
   void meshStats
   return issues
+}
+
+/** 每个画质目标的「改哪里」：只改一个地方，且能直接落到参数名上。 */
+const QUALITY_FIX: Record<string, string> = {
+  p50: '整体亮度：调 light preset 的 exposure.target（中位数偏低→调高 target，偏高→调低），不要改单个材质反照率',
+  p90: '高光面积过大：压 sign.panel / interior.lightbox 的 emissive，或把亮面材质反照率降一档',
+  p95: '高光平台：招牌 emissive × signBoost 的乘积要让 aces(emis×exposure)≈0.63；改 emissive 不要改曝光',
+  p99: '仍有像素在高光平台之上：检查是否有第二块高亮面（灯箱/窗）超过招牌亮度',
+  dark: '暗部占比不足：整张偏亮，调 exposure.target 或降低 ambient',
+  shadow: '阴影区占比异常：检查 AO 强度与 indirect 光的比例',
+  mid: '中间调面积：玻璃/店内整体亮度偏高，降 interior 材质反照率或玻璃透射',
+  highlight: '亮部面积过大：多半是发光面或湿地面反射过亮',
+  blown: '过曝面积：降低最亮发光面的 emissive 或 exposure.target',
+  localContrastP50: '暗部细节太干净：给墙面/路面加 grain 图案（pattern: grain），或加强 AO',
+  localContrastMean: '整体细节密度：增加几何细节（板缝、线脚、管道）或纹理特征尺度',
+  edgeP90: '边缘过软：检查抗锯齿与贴图分辨率，必要时提高渲染分辨率',
+  edgeShare: '细节密度不足：加立面/街道小物（板缝、落水、排水沟、护柱反光带）',
+  bottomMean: '湿地面整体太暗：提高 paver.wet/asphalt.wet 的反照率或提 reflection 权重',
+  bottomP95: '湿地面亮痕不足：提点光高光增益（wetSpec gain）或反射增益',
+  bottomVerticalAutocorr: '倒影没有被拉长：加大反射的竖向模糊跨度（spanPx）',
+  topMean: '上半区亮度：天空与上层立面，检查 sky 与 fog',
+  midBandMean: '中带亮度：玻璃与店内，降 interior 反照率或玻璃表面反射'
 }
 
 const LIGHT_MIN = 0.5

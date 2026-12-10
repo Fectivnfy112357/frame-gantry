@@ -51,6 +51,8 @@ export interface Material {
   decal?: Decal
   /** 双面渲染（玻璃薄片） */
   thin?: boolean
+  /** 玻璃厚度（米）：折射位移与吸收都按它算 */
+  thickness?: number
   /** 自发光泄漏到环境的强度（灯箱会照亮周围） */
   spill?: number
 }
@@ -59,10 +61,10 @@ const M = (albedo: [number, number, number], rough: number, extra: Partial<Mater
 
 export const MATERIALS: Record<string, Material> = {
   // 结构与外墙
-  'concrete.cold': M([0.055, 0.058, 0.062], 0.82, { pattern: 'none', grain: 0.6 }),
+  'concrete.cold': M([0.055, 0.058, 0.062], 0.82, { pattern: 'grain', grain: 0.55 }),
   'concrete.pavers': M([0.062, 0.064, 0.068], 0.72, { pattern: 'tiles', grain: 0.45 }),
   'plaster.warm': M([0.10, 0.085, 0.072], 0.78, { pattern: 'plank', grain: 0.35 }),
-  'plaster.panel': M([0.030, 0.029, 0.028], 0.88, { pattern: 'tiles', grain: 0.9 }),
+  'plaster.panel': M([0.030, 0.029, 0.028], 0.88, { pattern: 'grain', grain: 0.7 }),
   'metal.dark': M([0.030, 0.031, 0.034], 0.42, { metal: 0.85 }),
   'metal.steel': M([0.16, 0.165, 0.175], 0.34, { metal: 0.9 }),
   'metal.alu': M([0.30, 0.31, 0.32], 0.30, { metal: 0.95 }),
@@ -77,15 +79,15 @@ export const MATERIALS: Record<string, Material> = {
   'road.paint': M([0.42, 0.43, 0.44], 0.45, { reflect: 0.35 }),
 
   // 店面
-  'glass.clear': M([0.55, 0.62, 0.66], 0.05, { transmission: 0.06, thin: true, metal: 0.0 }),
+  'glass.clear': M([0.42, 0.50, 0.54], 0.03, { transmission: 0.06, thin: true, metal: 0.0, thickness: 0.012 }),
   'glass.tint': M([0.30, 0.36, 0.40], 0.08, { transmission: 0.18, thin: true }),
-  'sign.panel': M([0.80, 0.80, 0.78], 0.55, {
-    emissive: [0.46, 0.455, 0.44],
+  'sign.panel': M([0.80, 0.80, 0.78], 0.88, {
+    emissive: [0.225, 0.223, 0.216],
     pattern: 'none',
     grain: 1.2,
     decal: { kind: 'label', text: 'HOSHIZORA', height: 0.34, at: [0.5, 0.56], ink: [0.02, 0.02, 0.02], tracking: 0.16 }
   }),
-  'sign.sub': M([0.80, 0.80, 0.78], 0.55, {
+  'sign.sub': M([0.80, 0.80, 0.78], 0.88, {
     emissive: [1.0, 0.98, 0.94],
     decal: { kind: 'label', text: 'MART', height: 0.10, at: [0.5, 0.30], ink: [0.05, 0.05, 0.05], tracking: 0.5 }
   }),
@@ -98,13 +100,13 @@ export const MATERIALS: Record<string, Material> = {
   'lamp.lens': M([0.9, 0.86, 0.78], 0.4, { emissive: [1.0, 0.88, 0.66], spill: 1.0 }),
 
   // 店内
-  'interior.wall': M([0.33, 0.32, 0.30], 0.9),
-  'interior.ceiling': M([0.20, 0.198, 0.19], 0.92),
+  'interior.wall': M([0.070, 0.069, 0.066], 0.93, { pattern: 'grain', grain: 0.35 }),
+  'interior.ceiling': M([0.048, 0.047, 0.046], 0.94, { pattern: 'grain', grain: 0.25 }),
   'interior.lightbox': M([0.85, 0.84, 0.80], 0.5, { emissive: [1.0, 0.96, 0.88], spill: 1.0 }),
   'shelf.metal': M([0.34, 0.33, 0.31], 0.55, { metal: 0.6 }),
   'shelf.goods': M([0.50, 0.48, 0.44], 0.7, { pattern: 'goods', grain: 0.18, emissive: [0.05, 0.048, 0.042] }),
   'counter.white': M([0.40, 0.395, 0.385], 0.62),
-  'floor.tile': M([0.19, 0.187, 0.18], 0.45, { pattern: 'tiles', grain: 0.6 }),
+  'floor.tile': M([0.045, 0.044, 0.043], 0.40, { pattern: 'tiles', grain: 0.45 }),
 
   // 小物
   'bin.steel': M([0.22, 0.22, 0.225], 0.42, { metal: 0.75 }),

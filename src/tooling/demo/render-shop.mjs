@@ -12,7 +12,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   resolveScene, frameCamera, solveLighting, renderScene, diagnose, formatIssues, summarize,
-  assertSemanticDoc, bounds
+  assertSemanticDoc, measureQuality, checkTargets, formatQuality
 } from '../../../packages/engine/solid/src/index.ts'
 import { encodePng } from '../../../packages/engine/authoring/src/rasterize/png.ts'
 import { shopSceneDoc } from './shop-scene.mjs'
@@ -24,6 +24,31 @@ const variant = args.includes('--variant') ? args[args.indexOf('--variant') + 1]
 
 const VARIANTS = {
   a: { out: 'out/demo/store-3d', doc: {} },
+  c: {
+    out: 'out/demo/store-3d-c',
+    doc: {
+      // 第三张：同一套能力的另一处店——更窄的店面、清晨前最暗的一段、正对机位、长焦
+      signText: 'NIGHTFALL',
+      signSub: 'STORE',
+      hoursText: '24',
+      signWidth: 8.6,
+      signHeight: 1.35,
+      storeWidth: 7.6,
+      glassHeight: 2.15,
+      upperHeight: 1.4,
+      bollardCount: 3,
+      bollardPitch: 2.2,
+      lightPreset: 'late-night',
+      interior: 'open',
+      exposureTarget: 0.036,
+      shot: 'close',
+      from: 'front',
+      focal: 60,
+      fill: 0.72,
+      height: 1.75,
+      pitch: -1
+    }
+  },
   b: {
     out: 'out/demo/store-3d-b',
     doc: {
@@ -40,6 +65,7 @@ const VARIANTS = {
       bollardPitch: 2.6,
       lightPreset: 'late-night',
       interior: 'dim',
+      exposureTarget: 0.036,
       shot: 'medium',
       from: 'front-right',
       focal: 45,
@@ -63,6 +89,10 @@ if (probe === 'float') {
   const panel = doc.assets.store.parts.find((p) => p.id === 'signPanel')
   panel.shape = { ...panel.shape, size: [panel.shape.size[0], 0.42, panel.shape.size[2]] }
   doc.signLabel = { ...doc.signLabel, panelHeight: 0.42 }
+} else if (probe === 'glassoff') {
+  // 诊断用：把玻璃换成不透明深色，直接看室内到底有多亮
+  const g = doc.assets.store.parts.find((p) => p.id === 'glass')
+  g.look = 'panel.dark'
 } else if (probe === 'clip') {
   const cone = doc.instances.find((i) => i.as === 'cone')
   cone.nudge = { x: 2.2, z: 0.9 }
@@ -118,9 +148,9 @@ const signDecal = {
   text: label.text,
   // 招牌文字是按面板高度算的贴花：字高、副标、24H 三块都跟着面板尺寸缩放
   blocks: [
-    { text: label.text, height: ph * 0.29, ink: [0.02, 0.02, 0.02], at: [0.42, 0.56], tracking: 0.2 },
-    { text: label.sub, height: ph * 0.075, ink: [0.05, 0.05, 0.05], at: [0.42, 0.31], tracking: 0.55 },
-    { text: label.hours, height: ph * 0.18, ink: [0.02, 0.02, 0.02], at: [0.87, 0.6], tracking: 0.12 }
+    { text: label.text, height: ph * 0.40, ink: [0.02, 0.02, 0.02], at: [0.42, 0.55], tracking: 0.26 },
+    { text: label.sub, height: ph * 0.095, ink: [0.05, 0.05, 0.05], at: [0.42, 0.26], tracking: 0.7 },
+    { text: label.hours, height: ph * 0.26, ink: [0.02, 0.02, 0.02], at: [0.87, 0.6], tracking: 0.16 }
   ]
 }
 
@@ -150,8 +180,17 @@ console.log('\n== 渲染 ==')
 console.log(JSON.stringify(stats, null, 1))
 console.log('  PNG           :', pngPath, '(' + (png.length / 1024).toFixed(0) + ' KB)')
 
+// 4b) 画质目标（先量化，再判）
+const metrics = measureQuality(image)
+const checks = checkTargets(metrics, 'all')
+const globalChecks = checks.filter((c) => !c.name.endsWith('*'))
+console.log('\n== 画质目标（参考图实测 vs 本图；带 * 的与参考构图绑定）==')
+console.log(formatQuality(checks))
+console.log('  构图无关项 ' + globalChecks.filter((c) => c.pass).length + '/' + globalChecks.length +
+  '，构图相关项 ' + checks.filter((c) => c.name.endsWith('*') && c.pass).length + '/' + checks.filter((c) => c.name.endsWith('*')).length)
+
 // 5) 诊断
-const issues = diagnose({ scene, camera, stats, humanScale: 'adult-1.72', roles: doc.roles })
+const issues = diagnose({ scene, camera, stats, quality: metrics, humanScale: 'adult-1.72', roles: doc.roles })
 const sum = summarize(issues)
 console.log('\n== 诊断（' + sum.errors + ' error / ' + sum.warns + ' warn / ' + sum.infos + ' info）==')
 console.log(formatIssues(issues, 8))

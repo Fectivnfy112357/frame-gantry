@@ -47,13 +47,13 @@ export const LIGHT_PRESETS: Record<string, LightPreset> = {
     key: { az: -118, el: 42, color: [0.52, 0.62, 0.82], intensity: 0.45, shadow: true, shadowRes: 2048 },
     fill: { az: 96, el: 18, color: [0.20, 0.24, 0.34], intensity: 0.10 },
     interior: { color: [1.0, 0.90, 0.74], intensity: 2.3, spill: 1.0 },
-    signBoost: 1.75,
+    signBoost: 1.05,
     practicals: [
       { at: 'street-lamp', color: [1.0, 0.86, 0.62], intensity: 26, radius: 12 },
-      { at: 'entrance', color: [1.0, 0.92, 0.80], intensity: 11, radius: 9 }
+      { at: 'entrance', color: [1.0, 0.92, 0.80], intensity: 4.2, radius: 9 }
     ],
     fog: { color: [0.016, 0.019, 0.028], density: 0.028 },
-    exposure: { min: 0.6, max: 2.6, target: 0.06 },
+    exposure: { min: 0.6, max: 2.6, target: 0.048 },
     ground: { reflectTint: [0.85, 0.88, 0.95], wetness: 1.0 }
   },
   'late-night': {
@@ -63,7 +63,7 @@ export const LIGHT_PRESETS: Record<string, LightPreset> = {
     key: { az: -110, el: 50, color: [0.44, 0.56, 0.86], intensity: 0.32, shadow: true, shadowRes: 2048 },
     fill: { az: 90, el: 22, color: [0.16, 0.20, 0.30], intensity: 0.08 },
     interior: { color: [1.0, 0.92, 0.78], intensity: 1.9, spill: 0.8 },
-    signBoost: 1.5,
+    signBoost: 1.0,
     practicals: [
       { at: 'street-lamp', color: [1.0, 0.85, 0.60], intensity: 18, radius: 11 },
       { at: 'entrance', color: [1.0, 0.90, 0.78], intensity: 7, radius: 8 }
@@ -79,7 +79,7 @@ export const LIGHT_PRESETS: Record<string, LightPreset> = {
     key: { az: -100, el: 16, color: [0.95, 0.72, 0.55], intensity: 0.7, shadow: true, shadowRes: 2048 },
     fill: { az: 110, el: 30, color: [0.35, 0.42, 0.62], intensity: 0.22 },
     interior: { color: [1.0, 0.95, 0.88], intensity: 1.4, spill: 0.55 },
-    signBoost: 1.35,
+    signBoost: 1.0,
     practicals: [
       { at: 'street-lamp', color: [1.0, 0.88, 0.66], intensity: 10, radius: 12 },
       { at: 'entrance', color: [1.0, 0.94, 0.86], intensity: 3.2, radius: 7 }
