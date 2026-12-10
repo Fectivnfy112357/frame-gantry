@@ -612,9 +612,22 @@ function rampColor(palette: PaletteDoc, role: string, level: number): [number, n
   if (!ramp || ramp.length === 0) {
     throw new SdkError('E_PALETTE_ROLE', 'palette "' + palette.id + '" has no ramp for role "' + role + '"')
   }
-  const idx = Math.min(ramp.length - 1, Math.max(0, Math.round(level)))
-  const c = parseHex(ramp[idx] as string)
-  return [c.r, c.g, c.b, 255]
+  // 连续插值：档位是连续量，按小数部分在相邻两档之间线性插值。
+  // 旧实现 Math.round(level) 会把连续量压回整数档——24 档的色带每层实际只用到 1–3 档，
+  // 这是「整图只有几十种颜色」的直接原因。色带本身仍由作者声明，没有第二份颜色数学。
+  const n = ramp.length
+  const x = Math.max(0, Math.min(n - 1, level))
+  const i0 = Math.floor(x)
+  const i1 = Math.min(n - 1, i0 + 1)
+  const f = x - i0
+  const a = parseHex(ramp[i0] as string)
+  const b = parseHex(ramp[i1] as string)
+  return [
+    Math.round(a.r + (b.r - a.r) * f),
+    Math.round(a.g + (b.g - a.g) * f),
+    Math.round(a.b + (b.b - a.b) * f),
+    255
+  ]
 }
 
 function paletteColor(palette: PaletteDoc, layer: ResolvedLayer): [number, number, number, number] {

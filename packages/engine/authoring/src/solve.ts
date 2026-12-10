@@ -306,6 +306,10 @@ function solveParts(
       from: label + ':' + part.id + ':front'
     })
   }
+  // 按 order 排序：色带层/局部前后层是后追加的，必须回到它们自己的层序位置，
+  // 否则会画在最后、把所有更早的部件盖掉（实测把脸/眼/嘴整个盖住）。
+  layers.sort((a, b) => a.order - b.order)
+
   // 布尔引用必须先存在，否则静默变成「无掩码」——这正是 demo 里最常见的假绿
   for (const part of ordered) {
     for (const ref of [part.clip, ...(part.subtract ?? [])]) {

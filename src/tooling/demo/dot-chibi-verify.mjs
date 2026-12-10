@@ -73,8 +73,15 @@ const shapeOf = (partsList) => defineShapeDoc({ kind: 'shape', schemaVersion: 1,
     const t = Math.max(0, Math.min(1, ((cy - mid) * -1) / half / 2 + 0.5))
     const wantIdx = Math.round(0 + (4 - 0) * t)
     const p = pixelAt(img, 30, row)
+    // 连续插值后格色不再恰好等于某一档：按「离哪一档最近」反查档号（判据仍是逐格档位对账）
     const hex = ('#' + [p[0], p[1], p[2]].map((v) => v.toString(16).padStart(2, '0')).join('')).toLowerCase()
-    const gotIdx = ramp.findIndex((h) => h.toLowerCase() === hex)
+    let gotIdx = -1
+    let best = Infinity
+    ramp.forEach((h, k) => {
+      const q = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16))
+      const d = Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]) + Math.abs(p[2] - q[2])
+      if (d < best) { best = d; gotIdx = k }
+    })
     rows.push('r' + row + ':' + gotIdx)
     checked++
     if (gotIdx !== wantIdx) bad++
@@ -352,14 +359,14 @@ const cellsOf = (id) => cellsOfIn(parts, id)
   const lvl = (gain) => {
     const img = drawFrame({ ...spec(make(gain)), palette: pal }, 0).image
     const p = pixelAt(img, 32, 32)
-    const hex = '#' + [p[0], p[1], p[2]].map((v) => v.toString(16).padStart(2, '0')).join('')
-    return pal.ramps.t.indexOf(hex)
+    // 连续插值后改用明度代理档（5 档灰，明度线性对应档号）
+    return Math.round((0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2]) / 17)
   }
   const center = lvl(2)
   const away = (() => {
     const img = drawFrame({ ...spec(make(0)), palette: pal }, 0).image
     const p = pixelAt(img, 32, 32)
-    return pal.ramps.t.indexOf('#' + [p[0], p[1], p[2]].map((v) => v.toString(16).padStart(2, '0')).join(''))
+    return Math.round((0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2]) / 17)
   })()
   ok('缺口③: 局部高光让指定点比无高光高 >=2 档', center - away >= 2, '高光处 ' + center + ' 档，无高光 ' + away + ' 档')
   ok('缺口③: gain=0 时判据必须红', lvl(0) - away === 0, '差 ' + (lvl(0) - away))
