@@ -1,0 +1,211 @@
+{
+  "$ref": "#/definitions/stage-doc",
+  "definitions": {
+    "stage-doc": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "stage"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "schemaVersion": {
+          "type": "string",
+          "pattern": "^\\d+\\.\\d+\\.\\d+$"
+        },
+        "variants": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "options": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "minItems": 1,
+                "maxItems": 16
+              },
+              "select": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": ["options"],
+            "additionalProperties": false
+          },
+          "propertyNames": {
+            "minLength": 1
+          }
+        },
+        "units": {
+          "type": "string",
+          "enum": ["m", "cm", "mm"]
+        },
+        "modules": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": ["wall", "floor", "column", "beam", "arch", "block"]
+              },
+              "params": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "propertyNames": {
+                  "minLength": 1
+                }
+              },
+              "grid": {
+                "type": "object",
+                "properties": {
+                  "cols": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0
+                  },
+                  "rows": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0
+                  },
+                  "spacing": {
+                    "type": "array",
+                    "minItems": 2,
+                    "maxItems": 2,
+                    "items": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "number"
+                      }
+                    ]
+                  }
+                },
+                "required": ["cols", "rows", "spacing"],
+                "additionalProperties": false
+              },
+              "openings": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "x": {
+                      "type": "number"
+                    },
+                    "y": {
+                      "type": "number"
+                    },
+                    "w": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "h": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    }
+                  },
+                  "required": ["x", "y", "w", "h"],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": ["kind", "params"],
+            "additionalProperties": false
+          },
+          "minItems": 1
+        },
+        "instances": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "count": {
+                "type": "integer",
+                "exclusiveMinimum": 0
+              },
+              "step": {
+                "type": "array",
+                "minItems": 3,
+                "maxItems": 3,
+                "items": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ]
+              },
+              "kind": {
+                "type": "string",
+                "enum": ["linear", "ring"]
+              },
+              "radius": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "origin": {
+                "type": "array",
+                "minItems": 3,
+                "maxItems": 3,
+                "items": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ]
+              }
+            },
+            "required": ["count", "step"],
+            "additionalProperties": false
+          }
+        },
+        "material": {
+          "type": "object",
+          "properties": {
+            "grade": {
+              "type": "string",
+              "minLength": 1
+            },
+            "base": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": ["grade", "base"],
+          "additionalProperties": false
+        },
+        "lights": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": ["kind"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["kind", "id", "schemaVersion", "units", "modules"],
+      "additionalProperties": false
+    }
+  },
+  "$schema": "http://json-schema.org/draft-07/schema#"
+}

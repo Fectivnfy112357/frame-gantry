@@ -4,9 +4,16 @@ import { projectSchema } from '../../../packages/engine/schema/src/project.ts'
 import { manifestSchema } from '../../../packages/engine/schema/src/manifest.ts'
 import { planSchema } from '../../../packages/engine/schema/src/plan.ts'
 import {
+  audioScoreDocSchema,
+  cameraDocSchema,
+  characterDocSchema,
   figureDocSchema,
+  motionDocSchema,
+  playDocSchema,
   rasterChainDocSchema,
   shapeDocSchema,
+  stageDocSchema,
+  timelineDocSchema,
   typeDocSchema
 } from '../../../packages/engine/schema/src/docs/schemas.ts'
 
@@ -33,7 +40,15 @@ const docTargets = [
   ['shape-doc.schema.json', shapeDocSchema],
   ['figure-doc.schema.json', figureDocSchema],
   ['type-doc.schema.json', typeDocSchema],
-  ['raster-chain-doc.schema.json', rasterChainDocSchema]
+  ['raster-chain-doc.schema.json', rasterChainDocSchema],
+  // P4 批三（D3/D4）：ModelDoc 扩字段不另生成（它的可执行校验在 scene3d），其余七份按 kind 各一份
+  ['character-doc.schema.json', characterDocSchema],
+  ['timeline-doc.schema.json', timelineDocSchema],
+  ['camera-doc.schema.json', cameraDocSchema],
+  ['stage-doc.schema.json', stageDocSchema],
+  ['motion-doc.schema.json', motionDocSchema],
+  ['audio-score-doc.schema.json', audioScoreDocSchema],
+  ['play-doc.schema.json', playDocSchema]
 ]
 for (const [name, schema] of docTargets) {
   const json = zodToJsonSchema(schema, { name: name.replace('.schema.json', ''), $refStrategy: 'none' })

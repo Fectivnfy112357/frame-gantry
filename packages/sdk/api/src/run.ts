@@ -2,13 +2,14 @@ import { mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { join, relative } from 'node:path'
 import { cpus, release, hostname } from 'node:os'
-import { digestOf, compareFingerprints, fingerprintPlanDigest } from '@framegantry/schema'
+import { digestOf, compareFingerprints, fingerprintPlanDigest, collectVariantSelections } from '@framegantry/schema'
 import type { GateVerdict, GateId, Entry, RenderFingerprint, GateStage } from '@framegantry/schema'
 import { runGates, stageGateIds, implementedGateIds, notImplementedVerdicts } from '@framegantry/gates'
 import { scanSequence, openFrameSource, validateOutput } from '@framegantry/validator'
 import type { RegionSpec } from '@framegantry/validator'
 import { postprocess, toolVersion } from '@framegantry/postprocess'
 import { resolveTheme, supersampleEnabled } from '@framegantry/compiler'
+import { authoring } from '@framegantry/authoring'
 import { probePage, buildHyperframesArgv, LOCKED_VERSIONS, CAPTURE_BROWSER, parseRawCalls } from '@framegantry/runtime'
 import type { RequiredFlag } from '@framegantry/runtime'
 import { compile } from './compile.ts'
@@ -81,6 +82,30 @@ export interface RunOptions {
   probeNoWebgl?: boolean
   /** 测试/复现用：探针阶段只保留 WebGL1（GT-G11-07b 的复现通道） */
   probeWebgl1Only?: boolean
+  /**
+   * authoring 通道（D5）：本次渲染用到的资产文档与页面侧回传的降级记录。
+   *
+   * 只用来算 fingerprint 的 V 集合（变体选择）与降级留痕——**不改 Project、不改 plan**：
+   * 文档是第三类可寻址对象，走 `manifest.assets[]`，不进项目字段。
+   * 不给时 `variantSelections` 为 `{}`、`authoringDegraded` 为 `[]`（两者都是「没有文档」的
+   * 真实值，不是缺省补空）。
+   */
+  authoring?: {
+    /** 纯数据文档：只读 kind / id / variants 三项，别的字段一概不看 */
+    documents?: ReadonlyArray<{
+      kind: string
+      id?: string
+      variants?: Record<string, { options: string[]; select?: string }>
+    }>
+    /** 页面通道解析出来的降级记录（runtime 的 authoringDegraded；缺省 []） */
+    degraded?: Array<{
+      node: string
+      level: 'L0' | 'L1' | 'L2'
+      reason: string
+      errorBound?: number
+      storageMode?: 'baked' | 'keyframes'
+    }>
+  }
 }
 
 export interface RunOutcome {
@@ -921,6 +946,14 @@ export function buildFingerprint(
       hostDerivedFlags: string[]
       hostFramesVersion: string
     }
+    /** 页面 __renderSdk:authoring-degraded 通道的解析结果；null = 通道缺失（不得当 0） */
+    authoringDegraded?: Array<{
+      node: string
+      level: 'L0' | 'L1' | 'L2'
+      reason: string
+      errorBound?: number
+      storageMode?: 'baked' | 'keyframes'
+    }> | null
   },
   verdicts: GateVerdict[],
   opts: RunOptions,
@@ -980,8 +1013,30 @@ export function buildFingerprint(
     // 采样格 n×n 是策略常量（4），写进 P4 基线记录；不塞进冻结契约（加字段要配迁移）。
     supersample: supersampleEnabled(c.plan.components.map((p) => p.modality)),
     segmentParallelism: 1,
-    entry: opts.entry
+    entry: opts.entry,
+    // V 集合（§2.10 / D3/D4）：文档的变体选择结果，稳定序列化（键排序）
+    variantSelections: collectVariantSelections(opts.authoring?.documents ?? []),
+    // T 集合（§2.10 / D5）：求解器版本。生成器版本不锁，同一份文档换一版就可能出另一种几何。
+    authoringVersion: authoringSolverVersion(),
+    // 降级留痕（D5）：只记录不比较——它是产物侧的观测，不是输入。
+    // 来源优先页面通道（实测到的降级），其次调用方显式给的清单。
+    authoringDegraded: (first.authoringDegraded ?? opts.authoring?.degraded ?? []).map((d) => ({
+      node: d.node,
+      level: d.level,
+      reason: d.reason,
+      ...(d.errorBound !== undefined ? { errorBound: d.errorBound } : {}),
+      ...(d.storageMode !== undefined ? { storageMode: d.storageMode } : {})
+    }))
   }
+}
+
+/**
+ * 求解器版本：唯一产源是 `authoring` 命名空间的 `meta.solverVersion`。
+ * 走命名空间而不是新开包根导出——包根的 6 个运行期导出是形态上限（见 authoring/src/index.ts）。
+ */
+function authoringSolverVersion(): string {
+  const meta = (authoring as { meta?: { solverVersion?: string } }).meta
+  return typeof meta?.solverVersion === 'string' ? meta.solverVersion : 'unknown'
 }
 
 import { tokenToRgb } from '@framegantry/gates/post/g20-color'

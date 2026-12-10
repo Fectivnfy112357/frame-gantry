@@ -299,12 +299,22 @@ export interface MotionTrack {
   spring?: { stiffness: number; damping: number; mass: number }
 }
 
-export interface MotionDoc {
+/**
+ * 求解器接受的运动文档：**只要求 tracks/beats**（schema 的 `MotionDoc` 是它的超集，
+ * 带 kind/id/schemaVersion/variants；传进来一样能用）。单独命名是为了不让「作者面文档」
+ * 与「求解器入参」被读成同一份类型——前者有版本与变体，后者只关心轨道。
+ */
+export interface MotionDocLike {
   tracks: MotionTrack[]
   beats?: { bpm: number; offsetSeconds: number; snap: 'beat' | 'bar' | 'none' }
 }
 
-export function motionSolve(doc: MotionDoc, frame: number, fps = 24): Record<string, number> {
+/** @deprecated 用 `MotionDocLike`；保留别名只为不打断既有调用方（P5 的 describe 会一并收口）。 */
+export type MotionDoc = MotionDocLike
+
+export type MotionTrackLike = MotionTrack
+
+export function motionSolve(doc: MotionDocLike, frame: number, fps = 24): Record<string, number> {
   if (typeof doc !== 'object' || doc === null || !Array.isArray(doc.tracks)) {
     fail('E_AUTHORING_SOLVE_MOTION', '/tracks', 'motion doc needs tracks[]')
   }

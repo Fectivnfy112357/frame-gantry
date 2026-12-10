@@ -12,6 +12,7 @@ import type {
 import type { Instance } from '@framegantry/registry'
 import { deriveInstanceSeed } from '@framegantry/registry'
 import { bundleComponent, bundleVendor } from './bundle.ts'
+import { AUTHORING_VENDOR_ENTRY, AUTHORING_VENDOR_FILE } from './authoring-channel.ts'
 import { threeConfigFor, THREE_VENDOR_FILE, THREE_ADAPTER_FILE, THREE_VENDOR_ENTRY } from './adapters/three.ts'
 import { SCENE3D_VENDOR_FILE, SCENE3D_ADAPTER_ENTRY, SCENE3D_THREE_SHIM } from './adapters/scene3d.ts'
 import {
@@ -133,6 +134,14 @@ export async function compilePlan(
     const gv = await bundleVendor(gameEntry, '__renderSdkGame')
     writeFileSync(join(workDir, 'vendor/game.min.js'), gv.text)
     vendorScripts.push('./vendor/game.min.js')
+  }
+  // authoring 通道（D5）：与 game 同级——始终可用，是否使用由组件决定。
+  // 只打 solve/query 两条通道；checkDoc 不进页面（它带 zod，编译期在 node 侧做闭包预检）。
+  const authoringEntry = join(opts.repoRoot, AUTHORING_VENDOR_ENTRY)
+  if (existsSync(authoringEntry)) {
+    const av = await bundleVendor(authoringEntry, '__renderSdkAuthoringVendor')
+    writeFileSync(join(workDir, AUTHORING_VENDOR_FILE), av.text)
+    vendorScripts.push('./' + AUTHORING_VENDOR_FILE)
   }
   if (plan.envRequirement.requiresThree) {
     const threeVendor = await bundleVendor({ contents: THREE_VENDOR_ENTRY, resolveDir: opts.repoRoot }, 'THREE')

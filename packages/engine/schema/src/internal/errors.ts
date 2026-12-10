@@ -13,6 +13,13 @@ export type ErrorCode =
   | 'E_FIGURE_DOC_SHAPE'
   | 'E_TYPE_DOC_SHAPE'
   | 'E_RASTER_CHAIN_DOC_SHAPE'
+  | 'E_CHARACTER_DOC_SHAPE'
+  | 'E_TIMELINE_DOC_SHAPE'
+  | 'E_STAGE_DOC_SHAPE'
+  | 'E_CAMERA_PLAN_DOC_SHAPE'
+  | 'E_MOTION_DOC_SHAPE'
+  | 'E_AUDIO_SCORE_DOC_SHAPE'
+  | 'E_PLAY_DOC_SHAPE'
 
 export class SdkError extends Error {
   code: ErrorCode

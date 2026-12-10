@@ -4,7 +4,13 @@ import { join, basename } from 'node:path'
 import { scanFrames, scanFrameFiles } from '@framegantry/runtime'
 import type { FrameStageResult } from '@framegantry/runtime'
 import { renderFrames as renderFramesStage, computeTimingObserved, parseRenderMeta } from '@framegantry/runtime'
-import { scanLogPatterns, parseThemeViolations, parseRenderCounts, parseAccessLog } from '@framegantry/runtime'
+import {
+  scanLogPatterns,
+  parseThemeViolations,
+  parseRenderCounts,
+  parseAuthoringDegraded,
+  parseAccessLog
+} from '@framegantry/runtime'
 import type { BuildArtifact, RenderPlan } from '@framegantry/schema'
 import type { RequiredFlag } from '@framegantry/runtime'
 import type { SegmentPlanEntry } from './segments.ts'
@@ -242,6 +248,7 @@ async function renderSegmented(
     metaEvents,
     themeViolations: parseThemeViolations(logText),
     renderCounts: parseRenderCounts(logText),
+    authoringDegraded: parseAuthoringDegraded(logText),
     ...(reported ? { timingReported: reported } : {})
   }
   return { first, argvUsed: [], segments: outcomes }

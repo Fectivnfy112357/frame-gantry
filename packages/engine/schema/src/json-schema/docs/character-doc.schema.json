@@ -1,0 +1,277 @@
+{
+  "$ref": "#/definitions/character-doc",
+  "definitions": {
+    "character-doc": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "character"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "schemaVersion": {
+          "type": "string",
+          "pattern": "^\\d+\\.\\d+\\.\\d+$"
+        },
+        "variants": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "options": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "minItems": 1,
+                "maxItems": 16
+              },
+              "select": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": ["options"],
+            "additionalProperties": false
+          },
+          "propertyNames": {
+            "minLength": 1
+          }
+        },
+        "rig": {
+          "type": "string",
+          "const": "2d-bone"
+        },
+        "atlas": {
+          "type": "object",
+          "properties": {
+            "image": {
+              "type": "string",
+              "minLength": 1
+            },
+            "regions": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "x": {
+                    "type": "number"
+                  },
+                  "y": {
+                    "type": "number"
+                  },
+                  "w": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "h": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  }
+                },
+                "required": ["name", "x", "y", "w", "h"],
+                "additionalProperties": false
+              },
+              "minItems": 1
+            }
+          },
+          "required": ["image", "regions"],
+          "additionalProperties": false
+        },
+        "bones": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "parent": {
+                "type": "string",
+                "minLength": 1
+              },
+              "length": {
+                "type": "number",
+                "minimum": 0
+              },
+              "rotation": {
+                "type": "number"
+              },
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              }
+            },
+            "required": ["id", "length"],
+            "additionalProperties": false
+          },
+          "minItems": 1
+        },
+        "slots": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "bone": {
+                "type": "string",
+                "minLength": 1
+              },
+              "order": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "attachment": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": ["id", "bone", "order"],
+            "additionalProperties": false
+          },
+          "minItems": 1
+        },
+        "skins": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "minLength": 1
+            },
+            "propertyNames": {
+              "minLength": 1
+            }
+          },
+          "propertyNames": {
+            "minLength": 1
+          }
+        },
+        "attachments": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "region": {
+                "type": "string",
+                "minLength": 1
+              },
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              },
+              "rotation": {
+                "type": "number"
+              }
+            },
+            "required": ["region"],
+            "additionalProperties": false
+          },
+          "propertyNames": {
+            "minLength": 1
+          }
+        },
+        "animations": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "durationFrames": {
+                "type": "integer",
+                "exclusiveMinimum": 0
+              },
+              "bones": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "t": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "rotation": {
+                        "type": "number"
+                      },
+                      "x": {
+                        "type": "number"
+                      },
+                      "y": {
+                        "type": "number"
+                      }
+                    },
+                    "required": ["t"],
+                    "additionalProperties": false
+                  },
+                  "minItems": 1
+                },
+                "propertyNames": {
+                  "minLength": 1
+                }
+              },
+              "slots": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "t": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "attachment": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": ["t", "attachment"],
+                    "additionalProperties": false
+                  },
+                  "minItems": 1
+                },
+                "propertyNames": {
+                  "minLength": 1
+                }
+              }
+            },
+            "required": ["durationFrames"],
+            "additionalProperties": false
+          },
+          "propertyNames": {
+            "minLength": 1
+          }
+        },
+        "params": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "propertyNames": {
+            "minLength": 1
+          }
+        }
+      },
+      "required": ["kind", "id", "schemaVersion", "atlas", "bones", "slots"],
+      "additionalProperties": false
+    }
+  },
+  "$schema": "http://json-schema.org/draft-07/schema#"
+}

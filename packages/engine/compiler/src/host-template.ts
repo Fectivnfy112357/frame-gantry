@@ -3,6 +3,7 @@ import type { ThreeInstanceConfig } from './adapters/three.ts'
 import type { PixiInstanceConfig } from './adapters/pixi.ts'
 import { READY_AGGREGATION_SOURCE } from './ready.ts'
 import { SUPERSAMPLE_POLICY, SUPERSAMPLE_PAGE_INLINE } from './supersample.ts'
+import { AUTHORING_PAGE_INLINE } from './authoring-channel.ts'
 
 export type CompileFault =
   | 'no-root' // SIL-02：去掉 <main data-composition-id>
@@ -296,7 +297,13 @@ function bootstrap(
     // 等于在顶层画一张不透明整帧色块，会把下面的 three / pixi 层整层盖掉（CT-RASTER-03 的成因）。
     '  var BACKDROP = document.getElementById("__backdrop");',
     '  var components = {};',
-    '  window.__renderSdk = { instances: INSTANCES, components: components, frame: -1, themeViolations: [], renderCounts: (window.__renderSdk && window.__renderSdk.renderCounts) || {}, drawCounts: {} };',
+    '  window.__renderSdk = { instances: INSTANCES, components: components, frame: -1, themeViolations: [], authoringDegraded: (window.__renderSdk && window.__renderSdk.authoringDegraded) || [], renderCounts: (window.__renderSdk && window.__renderSdk.renderCounts) || {}, drawCounts: {} };',
+    // authoring 双通道（D5）：声明在这里、装配在 mount/ctx 两处，降级一律走 authoringDegraded 通道。
+    // 通道源码压成一行：宿主结构行数贴着 G7 的 300 行线（见 authoring-channel.ts）。
+    '  var AUTHORING_API = window.__renderSdkAuthoring || null;',
+    '  var authoringNote = function (rec) { window.__renderSdk.authoringDegraded.push(rec); if (window.__renderSdk.authoringDegraded.length <= 20) console.info("__renderSdk:authoring-degraded " + JSON.stringify(rec)); };',
+    '  ' + AUTHORING_PAGE_INLINE,
+    '  var AUTHORING_MOUNT = __fgAuthoringMount(AUTHORING_API, authoringNote);',
     // 通道哨兵：有它才证明「guard 装上了且跑过」。没有它时日志非空也不能当成 0 次越权读（§2.5）。
     '  console.info("__renderSdk:theme-guard-channel");',
     '  function comp(g) { var c = window[g]; return c && (c.default || c); }',
@@ -340,7 +347,7 @@ function bootstrap(
     '      environment: function (url) { return o.threeApi.setEnvironment(url) },',
     // 模型描述构造器（设计 §2.2：宿主以 ctx 注入，组件不 import 能力包）
     // 实例级绑定：token 解析走该实例的 guard（未声明 token 会被记成越权读，而不是静默取到值）
-    '      scene3d: SCENE3D && typeof SCENE3D.bind === "function" ? SCENE3D.bind(o.theme) : SCENE3D',
+    '      scene3d: SCENE3D && typeof SCENE3D.bind === "function" ? SCENE3D.bind(o.theme, { onDegraded: authoringNote }) : SCENE3D',
     '    }',
     '  }',
     // pixi 通道的受控入口（设计 §8.2）：应用 / 舞台 / 受控滤镜 / 色值。组件不自建画布、不 new 应用。
@@ -384,7 +391,7 @@ function bootstrap(
     '    if (typeof o2.c.mount !== "function") return Promise.resolve();',
     // fps 的唯一来源是计划（plan.fps）；烘焙要固定步长 dt = 1/fps（设计 §6.3），组件不应自己猜
     '    var extras = { instanceSeed: o2.inst.seed, slots: o2.inst.slots, primitives: PRIMS, prim: PRIM_NS, fps: FPS,',
-    '      rect: o2.inst.r || null, composition: { width: COMP_W, height: COMP_H }, raster: RASTER_API,',
+    '      rect: o2.inst.r || null, composition: { width: COMP_W, height: COMP_H }, raster: RASTER_API, authoring: AUTHORING_MOUNT,',
     '      supersample: o2.ss || null };',
     '    var tx = threeExtras(o2);',
     '    for (var key in tx) extras[key] = tx[key];',
@@ -444,6 +451,8 @@ function bootstrap(
     '      raster: RASTER_API,',
     // 统一渲染段入口：只有采样格 > 1 的模态拿到它（其余模态显式 null，而不是「给了却不用」）
     '      supersample: o.ss || null,',
+    // L1 只给纯查询：挂载期的 solve 通道不进 ctx（drawAt 里重算几何 = 每帧重建，D5 禁止）
+    '      authoring: __fgAuthoringQuery(AUTHORING_API),',
     '      pixi: o.pixiApi ? { app: o.pixiApi.app, stage: o.pixiApi.stage, PIXI: o.pixiApi.PIXI, filter: function (name) { return o.pixiApi.filter(name) }, color: function (token) { return o.pixiApi.color(token) } } : null,',
     '      ease: function (name, t) { return PRIM_NS.det.ease(name, t) },',
     '      random: function () { return rand() },',

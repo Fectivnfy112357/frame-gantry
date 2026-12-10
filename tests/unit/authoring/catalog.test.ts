@@ -25,8 +25,14 @@ test('UT-AUTHORING-000 包形态：6 个导出、5 个子目录、31 成员、�
     ['authoring', 'cameraSolve', 'checkDoc', 'motionSolve', 'shapeSolve', 'stageAssemble'],
     '包根恰好 6 个运行期导出'
   )
-  assert.equal(Object.keys(authoring).length, 31, '命名空间 31 个成员')
-  assert.deepEqual(Object.keys(authoring).sort(), [...MEMBER_NAMES].sort())
+  // P4 批三（D4/D5）：31 个求解成员之外，命名空间多挂 4 个「文档消费者 / 元信息」键。
+  // 它们**不进** MEMBER_NAMES 与 catalog.json——§7.2 的 31 是求解函数的口径，
+  // 把文档入口混进去会让「31 个求解」这句话静默变成 35。
+  const docConsumers = ['doc.character', 'doc.timeline', 'doc.camera', 'meta']
+  assert.equal(Object.keys(authoring).length, 31 + docConsumers.length, '命名空间 = 31 求解 + 4 文档消费者/meta')
+  for (const name of MEMBER_NAMES) assert.ok(name in authoring, name + ' 必须在命名空间上')
+  const extras = Object.keys(authoring).filter((k) => !(MEMBER_NAMES as readonly string[]).includes(k))
+  assert.deepEqual(extras.sort(), [...docConsumers].sort(), '命名空间的额外键恰好是这 4 个')
 
   const dirs = readdirSync(join(pkgRoot, 'src'), { withFileTypes: true })
     .filter((d) => d.isDirectory())

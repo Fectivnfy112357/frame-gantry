@@ -12,6 +12,15 @@
  * 结构错误（字段名写错、类型不对）另归 E_DOC_SHAPE，指针来自 zod 的 issue path。
  */
 import type { AuthoringDoc, DocPoint, RasterOpDoc, ShapeDoc, TypeDoc } from './types.ts'
+import {
+  checkAudioScore,
+  checkCameraPlan,
+  checkCharacter,
+  checkMotion,
+  checkPlay,
+  checkStage,
+  checkTimeline
+} from './check-asset.ts'
 import { AUTHORING_DOC_KINDS } from './types.ts'
 import { authoringDocSchema } from './schemas.ts'
 
@@ -246,6 +255,14 @@ export function docIssues(input: unknown): DocIssue[] {
   }
   if (doc.kind === 'type') out.push(...checkType(doc))
   if (doc.kind === 'raster-chain') out.push(...checkRasterChain(doc.ops))
+  // 资产文档族（D4）：引号里的语义判据都在 check-asset.ts，本文件只按 kind 分派
+  if (doc.kind === 'character') out.push(...checkCharacter(doc))
+  if (doc.kind === 'timeline') out.push(...checkTimeline(doc))
+  if (doc.kind === 'camera-plan') out.push(...checkCameraPlan(doc))
+  if (doc.kind === 'stage') out.push(...checkStage(doc))
+  if (doc.kind === 'motion') out.push(...checkMotion(doc))
+  if (doc.kind === 'audio-score') out.push(...checkAudioScore(doc))
+  if (doc.kind === 'play') out.push(...checkPlay(doc))
 
   // 往返：JSON 之后必须逐字段相同（NaN/undefined/函数会在这里现形）
   const round = JSON.parse(JSON.stringify(doc)) as unknown

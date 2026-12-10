@@ -36,6 +36,12 @@ const fp = (over: any = {}) => ({
   forcedGates: [],
   waivers: [],
   status: 'unverified',
+  supersample: false,
+  segmentParallelism: 1,
+  // V/T 集合（P4 批三）：缺项会被判 C3，所以工厂里必须给真实值
+  variantSelections: {},
+  authoringVersion: '0.2.0',
+  authoringDegraded: [],
   ...over
 })
 const plan = (over: any = {}) => ({

@@ -1,0 +1,139 @@
+{
+  "$ref": "#/definitions/timeline-doc",
+  "definitions": {
+    "timeline-doc": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "timeline"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "schemaVersion": {
+          "type": "string",
+          "pattern": "^\\d+\\.\\d+\\.\\d+$"
+        },
+        "variants": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "options": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "minItems": 1,
+                "maxItems": 16
+              },
+              "select": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": ["options"],
+            "additionalProperties": false
+          },
+          "propertyNames": {
+            "minLength": 1
+          }
+        },
+        "durationFrames": {
+          "type": "integer",
+          "exclusiveMinimum": 0
+        },
+        "beats": {
+          "type": "object",
+          "properties": {
+            "bpm": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "offsetSeconds": {
+              "type": "number"
+            },
+            "snap": {
+              "type": "string",
+              "enum": ["beat", "bar", "none"]
+            }
+          },
+          "required": ["bpm", "offsetSeconds", "snap"],
+          "additionalProperties": false
+        },
+        "tracks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "kind": {
+                "type": "string",
+                "enum": ["value", "state", "audio"]
+              },
+              "bind": {
+                "type": "string",
+                "minLength": 1
+              },
+              "clips": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "from": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "to": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "keys": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "t": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "value": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          }
+                        },
+                        "required": ["t", "value"],
+                        "additionalProperties": false
+                      },
+                      "minItems": 1
+                    },
+                    "ease": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": ["from", "to", "keys"],
+                  "additionalProperties": false
+                },
+                "minItems": 1
+              }
+            },
+            "required": ["id", "kind", "bind", "clips"],
+            "additionalProperties": false
+          },
+          "minItems": 1
+        }
+      },
+      "required": ["kind", "id", "schemaVersion", "durationFrames", "tracks"],
+      "additionalProperties": false
+    }
+  },
+  "$schema": "http://json-schema.org/draft-07/schema#"
+}

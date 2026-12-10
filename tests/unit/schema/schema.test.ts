@@ -170,6 +170,9 @@ test('UT-SCHEMA-11 fingerprint 比较返回 C1/C3，envDrift 一律 C3', () => {
     status: 'qualified',
     supersample: false,
     segmentParallelism: 1,
+    variantSelections: {},
+    authoringVersion: '0.2.0',
+    authoringDegraded: [],
     ...over
   })
   // B11 的两位是「只记录不比较」，PL3 之前恒 false / 恒 1：它们不得改变 C1 判定

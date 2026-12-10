@@ -89,7 +89,13 @@
 | acceptance | 组件自报的验收声明：最长静止帧数、切点、色偏上限与采样区域 |
 | 归因 | 把失败映射到组件 id + 帧区间 + 声明值 + 观测值；归到最内层，无法归因时标项目级 |
 | 特权组件 | 拥有旁路能力的组件。架构规定不存在 |
-| 模型描述（ModelDoc） | 一份 JSON 资产：`units` + `materials` + `nodes`，节点是参数化几何/层级/实例/布尔。材质只写 token 名，不写色值；构造是纯函数，同一文档两次构造的几何摘要必须相等。见 [design-3d-and-game](design-3d-and-game.md) §4 |
+| 模型描述（ModelDoc） | 一份 JSON 资产：`units` + `materials` + `nodes`，节点是参数化几何/层级/实例/布尔；P4 起另有 `tool` + `params`（产出节点树的求解工具与参数面）与 `variants`（变体集，单 doc ≤ 3 组）。材质只写 token 名，不写色值；构造是纯函数，同一文档两次构造的几何摘要必须相等。见 [design-3d-and-game](design-3d-and-game.md) §4 |
+| 资产文档族 | 不进 `Project`、不发 manifest、不进 registry 索引的第三类可寻址对象：`ModelDoc` / `CharacterDoc` / `TimelineDoc` / `CameraDoc`，另有同铁律下的 `StageDoc` / `MotionDoc` / `AudioScoreDoc` / `PlayDoc`。三条铁律：纯数据可哈希（序列化往返逐字节相等）、不进 Project（走 `manifest.assets[]`）、必带 `schemaVersion` + `variants` |
+| 角色描述（CharacterDoc） | 2D 骨骼文档（Spine JSON 子集 + atlas）：`bones` + `slots` + `skins` + `attachments` + `animations` + `params`。本批只解释 2D 骨骼；3D 蒙皮与 clip 裁剪是 v1.1，不在文档字段里 |
+| 时间线描述（TimelineDoc） | 资产侧的轨道文档：`tracks[{id,kind,bind,clips}]` + 可选 `beats`。只有「轨道 + 绑定名 + 关键帧」，实例树在 RenderPlan——一槽一绑（同一 `bind` 不得被两条轨道占用） |
+| 镜头描述（CameraDoc） | 虚拟相机的文档（`kind` = `camera-plan`）：`rig` + `target` + `damping` + `fov[from,to]` + 可选 `shake`（**必带 `seed`**，抖动量由 `(frame, seed)` 决定，不用随机数） |
+| 三级求解（L0/L1/L2） | 求解时机的三分：**L0** 静态预计算（mount 期一次，随几何量）、**L1** 逐帧纯查询（O(1)、无表，4 ms〔建议值〕，超时即失败不降级）、**L2** 有界烘焙（mount 期一次成表、drawAt 只查表，256 B/帧/实体与 64 MB〔建议值〕）。超预算必须报 `degraded` 并给误差上限或明确拒绝；禁止静默线性插值。数字可调，降级语义不可调 |
+| 变体集（variants） | 文档里的「组合而非复制」：`variants[<setName>] = { options[], select? }`，选择结果取 `select ?? options[0]`，单 doc ≤ 3 组。选择结果进 fingerprint 的 V 集合（`variantSelections`），换一个变体就是另一份输入 |
 | 场景描述（SceneDoc） | 一份 JSON 资产：`terrain` + `water` + `sky` + `lights` + `entities` + `camera` + `timeline`。它是组件资产而不是项目字段；高度数组渲染与物理共用同一份，水面相位与相机位姿都只由帧号算出。见 [design-3d-and-game](design-3d-and-game.md) §5 |
 | 降级（布尔回退） | 布尔运算的输入非闭合或运算抛错时，不抛给调用者，而是回退成「操作数组合体」并记录 `degraded[{node,reason}]`；它是可见的标记，不是静默替代 |
 | 几何摘要 | 对构造出的顶点与索引按遍历顺序取的纯 JS 哈希，用于「同一文档两次构造是否同形」的自测观测；不是交付门禁 |

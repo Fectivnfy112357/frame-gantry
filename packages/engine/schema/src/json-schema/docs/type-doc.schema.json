@@ -28,10 +28,7 @@
               "maximum": 1000
             }
           },
-          "required": [
-            "family",
-            "weight"
-          ],
+          "required": ["family", "weight"],
           "additionalProperties": false
         },
         "size": {
@@ -55,13 +52,7 @@
           }
         }
       },
-      "required": [
-        "kind",
-        "id",
-        "text",
-        "font",
-        "size"
-      ],
+      "required": ["kind", "id", "text", "font", "size"],
       "additionalProperties": false
     }
   },

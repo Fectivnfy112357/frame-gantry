@@ -34,12 +34,7 @@
               "exclusiveMinimum": 0
             }
           },
-          "required": [
-            "x",
-            "y",
-            "w",
-            "h"
-          ],
+          "required": ["x", "y", "w", "h"],
           "additionalProperties": false
         },
         "ops": {
@@ -59,10 +54,7 @@
                     "maximum": 16
                   }
                 },
-                "required": [
-                  "op",
-                  "levels"
-                ],
+                "required": ["op", "levels"],
                 "additionalProperties": false
               },
               {
@@ -78,16 +70,10 @@
                   },
                   "metric": {
                     "type": "string",
-                    "enum": [
-                      "rgb",
-                      "weighted"
-                    ]
+                    "enum": ["rgb", "weighted"]
                   }
                 },
-                "required": [
-                  "op",
-                  "palette"
-                ],
+                "required": ["op", "palette"],
                 "additionalProperties": false
               },
               {
@@ -99,11 +85,7 @@
                   },
                   "matrix": {
                     "type": "number",
-                    "enum": [
-                      2,
-                      4,
-                      8
-                    ]
+                    "enum": [2, 4, 8]
                   },
                   "strength": {
                     "type": "number",
@@ -111,11 +93,7 @@
                     "maximum": 1
                   }
                 },
-                "required": [
-                  "op",
-                  "matrix",
-                  "strength"
-                ],
+                "required": ["op", "matrix", "strength"],
                 "additionalProperties": false
               },
               {
@@ -133,10 +111,7 @@
                     "type": "number"
                   }
                 },
-                "required": [
-                  "op",
-                  "pitch"
-                ],
+                "required": ["op", "pitch"],
                 "additionalProperties": false
               },
               {
@@ -153,11 +128,7 @@
                     "type": "integer"
                   }
                 },
-                "required": [
-                  "op",
-                  "dx",
-                  "dy"
-                ],
+                "required": ["op", "dx", "dy"],
                 "additionalProperties": false
               },
               {
@@ -177,11 +148,7 @@
                     "maximum": 1
                   }
                 },
-                "required": [
-                  "op",
-                  "lineWidth",
-                  "contrast"
-                ],
+                "required": ["op", "lineWidth", "contrast"],
                 "additionalProperties": false
               },
               {
@@ -197,10 +164,7 @@
                     "maximum": 1
                   }
                 },
-                "required": [
-                  "op",
-                  "amount"
-                ],
+                "required": ["op", "amount"],
                 "additionalProperties": false
               }
             ]
@@ -208,11 +172,7 @@
           "minItems": 1
         }
       },
-      "required": [
-        "kind",
-        "id",
-        "ops"
-      ],
+      "required": ["kind", "id", "ops"],
       "additionalProperties": false
     }
   },
