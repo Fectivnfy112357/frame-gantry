@@ -160,8 +160,11 @@ export function renderToneMap(
           const [lx, ly] = rf.light
           const half = Math.max(1e-6, (Math.abs(lx) * b.w) / 2 + (Math.abs(ly) * b.h) / 2)
           const lightLit = Math.max(0, Math.min(1, ((cx - mid.x) * lx + (cy - mid.y) * ly) / half / 2 + 0.5))
-          const wSum = Math.max(1e-6, rf.edgeWeight + rf.lightWeight)
-          let lit = (rf.edgeWeight * edgeLit + rf.lightWeight * lightLit) / wSum
+          // 软并集而不是加权平均：任一项强就接近 1，受光面因此是**宽平顶**而不是单峰。
+          // 加权平均只会得到一个尖峰，满墨面积不到 5%，p95 上不去（实测 0.36 vs 目标 0.55）。
+          const e = Math.min(1, Math.max(0, rf.edgeWeight * edgeLit))
+          const g = Math.min(1, Math.max(0, rf.lightWeight * lightLit))
+          let lit = 1 - (1 - e) * (1 - g)
           if (rf.strand) {
             const proj = rf.strand.along === 'x' ? cx - mid.x : cy - mid.y
             const s = 0.5 + 0.5 * Math.sin((2 * Math.PI * proj) / (rf.strand.freqCells * cell))

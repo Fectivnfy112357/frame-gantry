@@ -57,6 +57,13 @@ console.log('[ab] 基准 miku  sha=' + base1.sha256.slice(0, 12) + ' plates=' + 
   const v = { ...miku, groups: { figure: { ...figureGroups.figure, parts: stripLine(figureGroups.figure.parts) } } }
   report('擦除→关', renderSketch(v, { outDir: OUT + '/miku', name: 'no-knockout' }), base1, '（线退回自己那张版）')
 }
+// 0c) 描边变宽**在关掉擦除的前提下**单独比：擦除会把描边环挖成缝，两者叠在一起看不出变宽
+{
+  const noKnock = { ...miku, groups: { figure: { ...figureGroups.figure, parts: stripLine(figureGroups.figure.parts) } } }
+  const a = renderSketch(noKnock, { outDir: OUT + '/miku', name: 'taper-on-noknock' })
+  const flatStroke = { ...noKnock, groups: { figure: { ...figureGroups.figure, parts: stripLine(figureGroups.figure.parts).map((q) => ('stroke' in q && q.stroke ? { ...q, stroke: { ...q.stroke, taper: 0 } } : q)) } } }
+  report('变宽(关擦除后)', renderSketch(flatStroke, { outDir: OUT + '/miku', name: 'taper-off-noknock' }), a, '（等宽外扩）')
+}
 // 0b) 描边变宽：stroke.taper = 0 → 等宽外扩
 {
   const v = { ...miku, groups: { figure: { ...figureGroups.figure, parts: figureGroups.figure.parts.map((q) => ('stroke' in q && q.stroke ? { ...q, stroke: { ...q.stroke, taper: 0 } } : q)) } } }

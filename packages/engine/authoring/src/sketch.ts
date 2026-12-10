@@ -732,11 +732,12 @@ export function resolveSketch(input: SketchDoc): ResolvedSketch {
         out.relief = {
           lo: sc.normToTone(loN),
           hi: sc.normToTone(hiN),
-          edgeWeight: 0.55,
-          lightWeight: 0.45,
+          edgeWeight: 0.85,
+          lightWeight: 0.85,
           light: [lx0 / ll, ly0 / ll],
           // 形体项的半径：越小，受光面越大（亮部面积靠它，不是靠调窗口）
-          edgeCells: Math.max(1.5, Math.min(9, edgeBase * 0.3)),
+          // 边带宽度：参考图的脸是「大面积受光 + 窄暗边」，所以只取 0.15×最短边
+          edgeCells: Math.max(1.5, Math.min(6, edgeBase * 0.15)),
           strand: inst.grain === 'strand' ? { weight: 0.34, freqCells: 2.4, along: p.bbox.h >= p.bbox.w ? 'x' : 'y' } : undefined
         }
       }
@@ -837,17 +838,23 @@ function calibratePlate(
   }
   // 曝光只作用于**有墨的格子**：没有覆盖的格子是纸，加上曝光会重新落墨（实测满屏小点）
   const baseValue = polarity === 'inverse' ? 1 : 0
-  const shifted = (i: number, delta: number): number => {
+  /**
+   * 音调曲线：t' = t^γ。γ 是**形状**参数而不是平移——
+   *   压中低段（点变小、中位下移），但 t=1 的顶部保持不变（p95 不被拖下来）。
+   * 之前用「整体曝光」压中位，顶部一起被压掉，结果 p95 从 0.63 掉到 0.43（第五轮回退的机理）。
+   */
+  const curved = (i: number, gamma: number): number => {
     const t0 = tone0.data[i] as number
     if (!Number.isFinite(t0)) return baseValue
     if (Math.abs(t0 - baseValue) < 1e-6) return baseValue
-    return Math.max(0, Math.min(1, t0 + delta))
+    const t = Math.max(0, Math.min(1, t0))
+    return gamma === 1 ? t : Math.pow(t, gamma)
   }
-  const evaluate = (delta: number, maxNorm: number): { p5: number; p50: number; p95: number; medianDotPx: number } => {
+  const evaluate = (gamma: number, maxNorm: number): { p5: number; p50: number; p95: number; medianDotPx: number } => {
     const lums: number[] = []
     const radii: number[] = []
     for (let i = 0; i < tone0.data.length; i++) {
-      const t = shifted(i, delta)
+      const t = curved(i, gamma)
       lums.push(lumAt(t, maxNorm))
       const want = Math.max(0, Math.min(1, polarity === 'inverse' ? 1 - t : t))
       const r = pitch * maxNorm * Math.sqrt(want)
@@ -876,17 +883,40 @@ function calibratePlate(
     }
     return (a + b) / 2
   }
-  let maxNorm = bisect((m) => evaluate(0, m).p95, targets.p95, 0.05, 0.5)
-  let exposure = 0
-  for (let round = 0; round < 2; round++) {
-    exposure = bisect((d) => evaluate(d, maxNorm).medianDotPx, targets.medianDotPx, -0.5, 0.5)
-    maxNorm = bisect((m) => evaluate(exposure, m).p95, targets.p95, 0.05, 0.5)
+  /**
+   * (γ, 最大点径) 的**二维网格搜索**，两项误差各自归一化后再相加：
+   *   γ 负责分布形状（压中低段），最大点径负责顶部；两者会互相抵消，
+   *   交替二分是发散的（实测 γ↑→p95↓→最大点径↑→中位↑）。
+   * 同时加一条**覆盖率约束**：亮到目标 p95 的格子必须占够一定比例，
+   * 否则「p95 达标」只是少数几个点撑起来的假达标。
+   */
+  const COVER_TARGET = 0.03
+  let best = { gamma: 1, maxNorm: 0.42, err: Infinity, q: { p5: 0, p50: 0, p95: 0, medianDotPx: 0 }, cover: 0 }
+  for (let gi = 0; gi <= 8; gi++) {
+    const gamma = 0.4 + gi * 0.25
+    for (let mi = 0; mi <= 8; mi++) {
+      const maxNorm = 0.15 + mi * 0.05
+      const q = evaluate(gamma, maxNorm)
+      // 亮部占比：明度 >= 目标 p95 的格子比例
+      let high = 0
+      for (let i = 0; i < tone0.data.length; i++) {
+        if (lumAt(curved(i, gamma), maxNorm) >= targets.p95 - 0.03 && Math.abs((tone0.data[i] as number) - baseValue) > 1e-6) high++
+      }
+      const cover = high / Math.max(1, tone0.data.length)
+      const err =
+        Math.pow((q.p95 - targets.p95) / 0.08, 2) +
+        Math.pow((q.medianDotPx - targets.medianDotPx) / 0.5, 2) +
+        Math.pow(Math.max(0, COVER_TARGET - cover) / COVER_TARGET, 2) * 2
+      if (err < best.err) best = { gamma, maxNorm, err, q, cover }
+    }
   }
-  const best = { delta: exposure, maxNorm, q: evaluate(exposure, maxNorm) }
+  const gamma = best.gamma
+  const maxNorm = best.maxNorm
+  void bisect
   const safeMax = Number.isFinite(best.maxNorm) && best.maxNorm > 0 ? best.maxNorm : 0.42
-  const safeDelta = Number.isFinite(best.delta) ? best.delta : 0
+  const safeDelta = Number.isFinite(best.gamma) ? best.gamma : 1
   const tone = new Float32Array(tone0.data.length)
-  for (let i = 0; i < tone0.data.length; i++) tone[i] = shifted(i, safeDelta)
+  for (let i = 0; i < tone0.data.length; i++) tone[i] = curved(i, safeDelta)
   const q = best.q
   return {
     maxNorm: safeMax,
@@ -968,12 +998,20 @@ export function renderSketch(input: SketchDoc, opts: { outDir: string; name?: st
   const inkMask = new Uint8Array(cellCount)
   const knockMask = new Float32Array(cellCount)
   let hasKnock = false
+  const partMasks = new Map<string, ReturnType<typeof cellMask>>()
   for (const p of resolved.parts) {
     const m = cellMask(p.polygon, cellGrid)
+    partMasks.set(p.id, m)
     for (let i = 0; i < cellCount; i++) if (m.on[i] === 1) inkMask[i] = 1
-    if (p.knockout) {
-      const w = p.knockout.widthCells * pitch
-      // 保证最小点径下也至少空出一格：细线向外扩到满一格
+  }
+  /** 按给定宽度倍率重建擦除掩码；只挖 material:'line' 自己那条缝。 */
+  const buildKnock = (widthScale: number): void => {
+    knockMask.fill(0)
+    hasKnock = false
+    for (const p of resolved.parts) {
+      if (!p.knockout) continue
+      const w = p.knockout.widthCells * pitch * widthScale
+      // 缝宽 = 线宽本身 + 至多一格余量（保证最小点径下也空得出一格）
       const grow = Math.max(0, (pitch - w) / 2)
       const grown = grow > 0 ? offsetPolygon(p.polygon, grow, 2) : p.polygon
       const cov = coverageOf(grown, cellGrid, 2)
@@ -981,41 +1019,34 @@ export function renderSketch(input: SketchDoc, opts: { outDir: string; name?: st
       hasKnock = true
     }
   }
-  // 描边环：只挖**背光侧**。整圈挖会把亮部吃掉一圈（实测 p95 0.312→0.178），
-  // 而参考图的轮廓本来就只在暗侧压重——这也正是 stroke.taper 想表达的那件事。
-  const [lnx, lny] = doc.light
-  const lLen = Math.hypot(lnx, lny) || 1
-  const lxu = lnx / lLen
-  const lyu = lny / lLen
-  for (const l of solved.layers) {
-    if (!l.id.endsWith('.outline')) continue
-    const pts = l.polygon.points
-    if (pts.length === 0) continue
-    let cx = 0
-    let cy = 0
-    for (const q of pts) {
-      cx += q.x
-      cy += q.y
+  /**
+   * 硬约束：挖完之后任何部件的有效覆盖率不得低于 KNOCK_FLOOR（关掉擦除时的覆盖率 × floor）。
+   * 违反就把缝宽收窄再试；收到底仍违反则由诊断报出（带「收到几格」的改法）。
+   */
+  const KNOCK_FLOOR = 0.8
+  const coverageViolations: Array<{ id: string; ratio: number; widthCells: number }> = []
+  const checkCoverage = (): Array<{ id: string; ratio: number; widthCells: number }> => {
+    const bad: Array<{ id: string; ratio: number; widthCells: number }> = []
+    for (const p of resolved.parts) {
+      const m = partMasks.get(p.id) as ReturnType<typeof cellMask>
+      if (m.area === 0) continue
+      let after = 0
+      for (let i = 0; i < cellCount; i++) if (m.on[i] === 1 && knockMask[i]! < 0.5) after++
+      const ratio = after / m.area
+      if (ratio < KNOCK_FLOOR) bad.push({ id: p.id, ratio, widthCells: p.knockout?.widthCells ?? 0 })
     }
-    cx /= pts.length
-    cy /= pts.length
-    const cov = coverageOf(l.polygon, cellGrid, 2)
-    const anchor = cellGrid.anchor
-    for (let ry = 0; ry < cellGrid.rows; ry++) {
-      for (let rx = 0; rx < cellGrid.cols; rx++) {
-        const i = ry * cellGrid.cols + rx
-        const v = cov[i] as number
-        if (v <= knockMask[i]!) continue
-        const px = anchor[0] + (rx + 0.5) * pitch - cx
-        const py = anchor[1] + (ry + 0.5) * pitch - cy
-        const len = Math.hypot(px, py) || 1
-        const facing = (px / len) * lxu + (py / len) * lyu
-        if (facing > -0.15) continue // 受光侧不挖
-        knockMask[i] = v
-        hasKnock = true
-      }
-    }
+    return bad
   }
+  buildKnock(1)
+  let violations = checkCoverage()
+  if (violations.length > 0) {
+    buildKnock(0.6)
+    violations = checkCoverage()
+  }
+  coverageViolations.push(...violations)
+  // 擦除源**只有** material:'line' 的部件自己。
+  // 上一轮把「描边环」也算进来，而描边环是 outward 出来的，横跨相邻部件的主体，
+  // 于是整幅被挖成筛子（点数 5740→2725，头发主体消失）。这一条不再做。
   const ceilW = Math.ceil(width / pitch) * pitch
   const ceilH = Math.ceil(height / pitch) * pitch
 
