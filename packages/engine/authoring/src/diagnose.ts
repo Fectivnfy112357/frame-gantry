@@ -423,3 +423,96 @@ function occlusion(input: DiagnoseInput, pitch: number): Diagnostic[] {
   void pitch
   return out
 }
+
+/**
+ * 按格回读：每件在网格上到底占了几格、宽高几格、落在哪、离指定部件几个格。
+ *
+ * 为什么要有它：作者写的是 design 单位的路径（rx=0.04），画面只存在于格子上；
+ * 没有这份回读，「眼睛 5×6 格、嘴 2×1 格」这类判据只能渲完再看图，改一件要重看一遍，
+ * 而 64 格尺度上一两格就是「像」和「不像」的区别。**这是判据，不是美化**：
+ * 它只报实测，不修文档。
+ *
+ * 格子归属复用 cellMask（同一份覆盖率判据），不另算一套。
+ */
+export interface PartCellEntry {
+  /** 图层 id：部件的填充层等于部件 id，描边是 id.outline，内缩环是 id.inset，色区是 id.<shadeId> */
+  id: string
+  /** 归属部件 id（取自 layer.from 的部件段） */
+  part: string
+  kind: 'fill' | 'outline' | 'inset' | 'shade' | 'other'
+  role: string
+  /** 该层在网格上占的格数（覆盖率 >= 0.5） */
+  cells: number
+  /** 包围盒宽/高（格，含端点） */
+  wCells: number
+  hCells: number
+  bbox: { c0: number; r0: number; c1: number; r1: number }
+  /** 相对指定部件**填充层**中心的偏移（格，右/下为正） */
+  rel?: Record<string, { dx: number; dy: number }>
+}
+
+export interface PartCellReportOptions {
+  /** 相对位置参照的部件 id（取它的 fill 层中心） */
+  relativeTo?: readonly string[]
+}
+
+export function partCellReport(
+  solved: { layers: readonly import('./solve.ts').ResolvedLayer[] },
+  canvas: CellCanvas,
+  opts: PartCellReportOptions = {}
+): PartCellEntry[] {
+  const out: PartCellEntry[] = []
+  for (const layer of solved.layers) {
+    const seg = layer.from.split(':')
+    const part = seg[1] ?? layer.id
+    const suffix = layer.id === part ? '' : layer.id.slice(part.length + 1)
+    const kind: PartCellEntry['kind'] =
+      suffix === '' ? 'fill' : suffix === 'outline' ? 'outline' : suffix === 'inset' ? 'inset' : 'shade'
+    const mask = cellMask(layer.polygon, canvas)
+    const empty = mask.area === 0
+    out.push({
+      id: layer.id,
+      part,
+      kind,
+      role: layer.role,
+      cells: mask.area,
+      wCells: empty ? 0 : mask.bbox.c1 - mask.bbox.c0 + 1,
+      hCells: empty ? 0 : mask.bbox.r1 - mask.bbox.r0 + 1,
+      bbox: mask.bbox
+    })
+  }
+  const refs = opts.relativeTo ?? []
+  if (refs.length > 0) {
+    const centerOf = new Map<string, { x: number; y: number }>()
+    for (const e of out) {
+      if (e.kind !== 'fill' || e.cells === 0) continue
+      centerOf.set(e.part, { x: (e.bbox.c0 + e.bbox.c1 + 1) / 2, y: (e.bbox.r0 + e.bbox.r1 + 1) / 2 })
+    }
+    for (const e of out) {
+      if (e.cells === 0) continue
+      const c = { x: (e.bbox.c0 + e.bbox.c1 + 1) / 2, y: (e.bbox.r0 + e.bbox.r1 + 1) / 2 }
+      const rel: Record<string, { dx: number; dy: number }> = {}
+      let any = false
+      for (const ref of refs) {
+        const rc = centerOf.get(ref)
+        if (!rc) continue
+        rel[ref] = { dx: c.x - rc.x, dy: c.y - rc.y }
+        any = true
+      }
+      if (any) e.rel = rel
+    }
+  }
+  return out
+}
+
+/** 墨色占落格的比例（描边层格数 / 非空 fill 层格数之和），用来判「描边是否把画面糊住」。 */
+export function inkRatio(report: readonly PartCellEntry[]): number {
+  let fill = 0
+  let ink = 0
+  for (const e of report) {
+    if (e.kind === 'fill') fill += e.cells
+    else if (e.kind === 'outline') ink += e.cells
+  }
+  return fill > 0 ? ink / fill : 0
+}
+

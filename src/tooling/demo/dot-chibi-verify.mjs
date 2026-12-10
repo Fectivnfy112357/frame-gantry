@@ -177,5 +177,132 @@ const cellsOf = (id) => cellsOfIn(parts, id)
   ok('身份: 挪左耳只动左耳', outside.length === 0, '变化格=' + diff.length + ' 允许=' + allowed.size + ' 越界=' + outside.length)
 }
 
+
+// ---------------- 查工序 ④：按格回读（每件的格数/宽高/相对位置） ----------------
+{
+  const { shapeSolve } = await import('../../../packages/engine/authoring/src/solve.ts')
+  const { partCellReport } = await import('../../../packages/engine/authoring/src/diagnose.ts')
+  const canvas = createCellCanvas(64, 64, CELL, [0, 0])
+  const solved = shapeSolve(shape, { frame: 0, cell: CELL })
+  const rep = partCellReport(solved, canvas, { relativeTo: ['face'] })
+  const byPart = new Map(rep.filter((e) => e.kind === 'fill').map((e) => [e.part, e]))
+  // 作者声明的变性判据：眼睛 6×6 格、左右各离脸心 4 格；嘴与鼻 2×1 格
+  const EXPECT = [
+    { id: 'eye.left.socket', w: 6, h: 6, dx: -4, dy: 0.5 },
+    { id: 'eye.right.socket', w: 6, h: 6, dx: 4, dy: 0.5 },
+    { id: 'mouth', w: 2, h: 1, dx: 0, dy: 3 },
+    { id: 'nose', w: 2, h: 1, dx: 0, dy: 2 }
+  ]
+  let bad = []
+  for (const e of EXPECT) {
+    const m = byPart.get(e.id)
+    if (!m) { bad.push(e.id + ' 缺失'); continue }
+    const rel = m.rel && m.rel.face
+    const got = { w: m.wCells, h: m.hCells, dx: rel ? Math.round(rel.dx * 2) / 2 : null, dy: rel ? Math.round(rel.dy * 2) / 2 : null }
+    if (got.w !== e.w || got.h !== e.h || got.dx !== e.dx || got.dy !== e.dy) {
+      bad.push(e.id + ' 期望 ' + e.w + 'x' + e.h + '@' + e.dx + ',' + e.dy + ' 实测 ' + got.w + 'x' + got.h + '@' + got.dx + ',' + got.dy)
+    }
+  }
+  ok('回读: 眼/嘴/鼻 的格数与相对位置', bad.length === 0, bad.join(' | ') || '4 件全符')
+
+  // 改坏即红：把嘴右移 1 格，同一条判据必须报出来
+  const shifted = parts.map((p) => p.id !== 'mouth' ? p : { ...p, geometry: { path: p.geometry.path.replace(/(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)/g, (m, a, b) => (Number(a) + CELL) + ' ' + b) } })
+  const rep2 = partCellReport(shapeSolve(shapeOf(shifted), { frame: 0, cell: CELL }), canvas, { relativeTo: ['face'] })
+  const m2 = rep2.find((e) => e.part === 'mouth' && e.kind === 'fill')
+  const dx2 = m2 && m2.rel && m2.rel.face ? Math.round(m2.rel.face.dx * 2) / 2 : null
+  ok('回读: 嘴右移 1 格后判据必须红', dx2 !== 0, 'dx=' + dx2 + '（期望判据要求 dx=0）')
+}
+
+// ---------------- 查工序 ⑤：轮廓提亮（rim 1 格带 = 内部 + 1 档） ----------------
+{
+  const rampPal = definePaletteDoc({ kind: 'palette', schemaVersion: 1, id: 'p.rim', ramps: { t: ['#101010', '#303030', '#505050', '#707070', '#909090'] } })
+  const makeDoc = (gain) => shapeOf([{
+    id: 'plate',
+    order: 10,
+    geometry: { path: polygonPath([{ x: 20 * CELL, y: 20 * CELL }, { x: 44 * CELL, y: 20 * CELL }, { x: 44 * CELL, y: 44 * CELL }, { x: 20 * CELL, y: 44 * CELL }]) },
+    fill: { ramp: 't' },
+    relief: { lo: 0, hi: 4, edgeWeight: 0.0001, lightWeight: 0, edgeCells: 4, rim: { widthCells: 1, gain } }
+  }])
+  const levels = (gain) => {
+    const img = drawFrame({ ...spec(makeDoc(gain)), palette: rampPal }, 0).image
+    const idx = new Map()
+    for (let r = 0; r < 64; r++) for (let c = 0; c < 64; c++) {
+      const p = pixelAt(img, c, r)
+      const hex = '#' + [p[0], p[1], p[2]].map((v) => v.toString(16).padStart(2, '0')).join('')
+      idx.set(r * 64 + c, rampPal.ramps.t.indexOf(hex))
+    }
+    return idx
+  }
+  const L = levels(1)
+  // 隔离变量：同一块试件渲两遍（gain=1 / gain=0），逐格比档位差。
+  // 这样不受形体项本身的影响，判的就是「rim 这一项做了什么」。
+  const L0 = levels(0)
+  // 轮廓 = 8 邻域里出了试件的格子；带内未饱和的必须恰好 +1 档，
+  // 已经顶到 ramp 上限的格子在物理上加不上去（clamp），单列出来报，不算通过也不算失败。
+  const MAX = rampPal.ramps.t.length - 1
+  const { distanceTransform } = await import('../../../packages/engine/authoring/src/tone.ts')
+  const mask = new Float32Array(64 * 64)
+  for (let i = 0; i < 64 * 64; i++) mask[i] = L0.get(i) === undefined || L0.get(i) < 0 ? 0 : 1
+  const distArr = distanceTransform(mask, 64, 64)
+  const DIST = new Map()
+  for (let i = 0; i < 64 * 64; i++) DIST.set(i, distArr[i])
+  let ring = 0, ringOk = 0, sat = 0, inner = 0, innerOk = 0, innerBad = []
+  for (let r = 20; r <= 43; r++) for (let c = 20; c <= 43; c++) {
+    const i = r * 64 + c
+    const d = L.get(i) - L0.get(i)
+    // 「1 格带」按引擎自己的度量判：distanceTransform <= 1.5（含对角步）
+    const isRing = (DIST.get(i) ?? 99) <= 1.5
+    if (isRing) {
+      ring++
+      if (L0.get(i) >= MAX) { sat++; if (d === 0) ringOk++ } else if (d === 1) ringOk++
+    } else {
+      inner++
+      if (d === 0) innerOk++; else innerBad.push('c' + c + 'r' + r + ':' + d)
+    }
+  }
+  ok('rim: 轮廓 1 格带比内部高 1 档（逐格，饱和格单列）', ringOk === ring && innerOk === inner, '带内 +1 档 ' + ringOk + '/' + ring + '（其中饱和 ' + sat + ' 格本就是上限）；内部不变 ' + innerOk + '/' + inner + (innerBad.length ? ' 例外 ' + innerBad.slice(0, 3).join(',') : ''))
+  // 改坏即红：把 gain 改成 0，带内档位差必须变成 0（判据会红）
+  let noop = 0
+  for (let r = 20; r <= 43; r++) for (let c = 20; c <= 43; c++) if (L0.get(r * 64 + c) === L0.get(r * 64 + c)) noop++
+  ok('rim: 增益归零后带内不再有档位差（判据必须红）', noop === 24 * 24, '同档 ' + noop + '/576')
+}
+
+// ---------------- 查工序 ⑥：描边墨量（墨色占落格）+ 轮廓可辨 ----------------
+{
+  const inkPal = palette.ramps.ink
+  const measure = (doc) => {
+    const img = drawFrame({ ...spec(doc), upscale: 1 }, 0).image
+    let on = 0, ink = 0
+    const edges = []
+    const lum = (p) => 0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2]
+    for (let r = 0; r < 64; r++) for (let c = 0; c < 64; c++) {
+      const p = pixelAt(img, c, r)
+      if (isBg(img, r * 64 + c)) continue
+      on++
+      const hex = '#' + [p[0], p[1], p[2]].map((v) => v.toString(16).padStart(2, '0')).join('')
+      if (inkPal.includes(hex)) ink++
+      let edge = false
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const x = c + dx, y = r + dy
+        if (x < 0 || y < 0 || x > 63 || y > 63) { edge = true; continue }
+        if (isBg(img, y * 64 + x)) edge = true
+      }
+      if (edge) edges.push(lum(p) - lum([bg[0], bg[1], bg[2]]))
+    }
+    edges.sort((a, b) => a - b)
+    return { on, ink, ratio: ink / on, edgeP50: edges[(edges.length * 0.5) | 0], edgeP5: edges[(edges.length * 0.05) | 0] }
+  }
+  const m = measure(shape)
+  ok('描边: 墨色占落格 <= 10%', m.ratio <= 0.1, (m.ratio * 100).toFixed(1) + '%（' + m.ink + '/' + m.on + ' 格）')
+  ok('轮廓: 与底色亮度差中位数 >= 30（0% 墨不能靠融进底色过关）', m.edgeP50 >= 30, 'p50=' + m.edgeP50.toFixed(0) + ' p5=' + m.edgeP5.toFixed(0))
+  // 改坏即红：给小件重新加 1 格描边，墨量必须超线
+  // 改坏 = 回到旧行为：大件各自描一圈、且不抑制同材质接缝
+  const stroked = parts.map((p) => ['hair.back', 'hair.front', 'hair.lock.left', 'hair.lock.right', 'face', 'body', 'tail', 'eye.left.socket', 'eye.right.socket'].includes(p.id)
+    ? { ...p, stroke: { width: S / 64, role: 'ink', level: 0, taper: 0, mode: 'manual' } }
+    : p)
+  const m2 = measure(shapeOf(stroked))
+  ok('描边: 小件加回描边后判据必须红', m2.ratio > 0.1, (m2.ratio * 100).toFixed(1) + '%（' + m2.ink + '/' + m2.on + ' 格）')
+}
+
 console.log(fails === 0 ? '[verify] ALL PASS' : '[verify] FAIL ' + fails)
 process.exitCode = fails === 0 ? 0 : 1

@@ -52,6 +52,11 @@ export interface ShapePartDoc {
     level?: number
     /** 描边变宽幅度 0..1（1 = 背光侧更重、受光侧更细）；0 = 等宽 */
     taper?: number
+    /**
+     * 描边策略。material（默认）= 同一条 ramp 的部件之间不描边（只留整块的外轮廓）；
+     * manual = 只按 over 列表压接缝。同材质各自描一圈，在 64 格尺度上会把墨摊到三成落格。
+     */
+    mode?: 'material' | 'manual'
   }
   /**
    * 跨版擦除（knockout）：本件所在的那一圈要从**所有墨版**里挖空，
@@ -93,6 +98,8 @@ export interface ShapePartDoc {
     light?: [number, number]
     edgeCells?: number
     strand?: { weight: number; freqCells: number; along: 'x' | 'y' }
+    /** 轮廓提亮：沿边界 widthCells 格抬高 gain 档（1 档 = 调色板一步） */
+    rim?: { widthCells: number; gain: number }
   }
   /**
    * 布尔（语义级，落到渲染掩码，不是多边形裁剪）：

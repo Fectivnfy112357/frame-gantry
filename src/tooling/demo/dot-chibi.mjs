@@ -85,8 +85,8 @@ part({
       ' L ' + sx(0.72) + ' ' + sy(0.66) + ' L ' + sx(0.63) + ' ' + sy(0.575) + ' L ' + sx(0.55) + ' ' + sy(0.685) +
       ' L ' + sx(0.45) + ' ' + sy(0.575) + ' L ' + sx(0.36) + ' ' + sy(0.675) + ' L ' + sx(0.28) + ' ' + sy(0.655) + ' Z'
   },
-  fill: { ramp: 'hair', gradient: { normal: [-0.35, -1], from: 1.6, to: 4.4 } },
-  stroke: { width: IW, role: 'ink', level: 0, taper: 0 },
+  fill: { ramp: 'hair' },
+  relief: { lo: 1.1, hi: 4.4, edgeWeight: 0.45, lightWeight: 0.55, edgeCells: 7, rim: { widthCells: 1, gain: -2.2 } },
   shade: [
     { id: 'strandA', path: polygonPath([{ x: sx(0.24), y: sy(0.30) }, { x: sx(0.33), y: sy(0.24) }, { x: sx(0.30), y: sy(0.55) }, { x: sx(0.21), y: sy(0.55) }]), bias: -1 },
     { id: 'strandB', path: polygonPath([{ x: sx(0.60), y: sy(0.22) }, { x: sx(0.70), y: sy(0.30) }, { x: sx(0.74), y: sy(0.55) }, { x: sx(0.64), y: sy(0.55) }]), bias: 1 },
@@ -105,8 +105,8 @@ part({
       { x: sx(P.tail.tip + 0.11), y: sy(P.tail.tip + 0.06) }
     ], [sx(0.072), sx(0.086), sx(0.07), sx(0.02)], 'round', 'point')
   },
-  fill: { ramp: 'tail', gradient: { normal: [-0.4, -1], from: 3.2, to: 0.3 } },
-  stroke: { width: IW, role: 'ink', level: 0, taper: 0 }
+  fill: { ramp: 'tail' },
+  relief: { lo: 0.6, hi: 3.4, edgeWeight: 0.45, lightWeight: 0.55, edgeCells: 5, rim: { widthCells: 1, gain: -1.8 } },
 })
 
 // ③ 耳朵（左小右大）
@@ -114,13 +114,13 @@ part({
   id: 'ear.left',
   geometry: { path: segs([{ x: sx(P.earL.x), y: sy(P.earL.y + P.earL.h) }, { x: sx(P.earL.x + P.earL.w * 0.35), y: sy(P.earL.y) }], [sx(P.earL.w), sx(P.earL.w * 0.16)], 'flat', 'point') },
   fill: { ramp: 'hair', level: 2 },
-  stroke: { width: IW, role: 'ink', level: 0, taper: 0 }
+  relief: { lo: 2, hi: 2, edgeWeight: 0, lightWeight: 0, edgeCells: 1, rim: { widthCells: 1, gain: -1 } },
 })
 part({
   id: 'ear.right',
   geometry: { path: segs([{ x: sx(P.earR.x), y: sy(P.earR.y + P.earR.h) }, { x: sx(P.earR.x - P.earR.w * 0.3), y: sy(P.earR.y) }], [sx(P.earR.w), sx(P.earR.w * 0.14)], 'flat', 'point') },
   fill: { ramp: 'hair', level: 2 },
-  stroke: { width: IW, role: 'ink', level: 0, taper: 0 }
+  relief: { lo: 2, hi: 2, edgeWeight: 0, lightWeight: 0, edgeCells: 1, rim: { widthCells: 1, gain: -1 } },
 })
 
 // ④ 身体 / 袖 / 袖口 / 领
@@ -132,13 +132,13 @@ part({
     { x: sx(P.body.cx + P.body.wBottom), y: sy(P.body.bottom) },
     { x: sx(P.body.cx - P.body.wBottom), y: sy(P.body.bottom) }
   ]) },
-  fill: { ramp: 'cloth', gradient: { normal: [0, -1], from: 0.4, to: 2.6 } },
-  stroke: { width: IW, role: 'ink', level: 0, taper: 0 }
+  fill: { ramp: 'cloth' },
+  relief: { lo: 1.0, hi: 2.9, edgeWeight: 0.5, lightWeight: 0.5, edgeCells: 5, rim: { widthCells: 1, gain: -1.6 } },
 })
-part({ id: 'sleeve.left', geometry: { path: segs([{ x: sx(0.5 - P.body.wTop + 0.02), y: sy(P.sleeve.top) }, { x: sx(0.5 - P.sleeve.dx), y: sy(P.sleeve.bottom) }], [sx(0.062), sx(0.040)], 'round', 'round') }, fill: { ramp: 'cloth', level: 2 }, stroke: { width: IW, role: 'ink', level: 0, taper: 0 } })
-part({ id: 'sleeve.right', geometry: { path: segs([{ x: sx(0.5 + P.body.wTop - 0.02), y: sy(P.sleeve.top) }, { x: sx(0.5 + P.sleeve.dx), y: sy(P.sleeve.bottom) }], [sx(0.062), sx(0.040)], 'round', 'round') }, fill: { ramp: 'cloth', level: 2 }, stroke: { width: IW, role: 'ink', level: 0, taper: 0 } })
-part({ id: 'cuff.left', geometry: { path: ell(sx(0.5 - P.sleeve.dx), sy(P.cuff.dy), sx(P.cuff.w), sy(P.cuff.h)) }, fill: { ramp: 'clothLight' }, stroke: { width: IW, role: 'ink', level: 0, taper: 0 } })
-part({ id: 'cuff.right', geometry: { path: ell(sx(0.5 + P.sleeve.dx), sy(P.cuff.dy), sx(P.cuff.w), sy(P.cuff.h)) }, fill: { ramp: 'clothLight' }, stroke: { width: IW, role: 'ink', level: 0, taper: 0 } })
+part({ id: 'sleeve.left', geometry: { path: segs([{ x: sx(0.5 - P.body.wTop + 0.02), y: sy(P.sleeve.top) }, { x: sx(0.5 - P.sleeve.dx), y: sy(P.sleeve.bottom) }], [sx(0.062), sx(0.040)], 'round', 'round') }, fill: { ramp: 'cloth', level: 2 } })
+part({ id: 'sleeve.right', geometry: { path: segs([{ x: sx(0.5 + P.body.wTop - 0.02), y: sy(P.sleeve.top) }, { x: sx(0.5 + P.sleeve.dx), y: sy(P.sleeve.bottom) }], [sx(0.062), sx(0.040)], 'round', 'round') }, fill: { ramp: 'cloth', level: 2 } })
+part({ id: 'cuff.left', geometry: { path: ell(sx(0.5 - P.sleeve.dx), sy(P.cuff.dy), sx(P.cuff.w), sy(P.cuff.h)) }, fill: { ramp: 'clothLight' } })
+part({ id: 'cuff.right', geometry: { path: ell(sx(0.5 + P.sleeve.dx), sy(P.cuff.dy), sx(P.cuff.w), sy(P.cuff.h)) }, fill: { ramp: 'clothLight' } })
 part({
   id: 'collar',
   geometry: { path: polygonPath([
@@ -149,19 +149,18 @@ part({
     { x: sx(0.5 - P.collar.w * 0.55), y: sy(P.collar.top + P.collar.drop) }
   ]) },
   fill: { ramp: 'clothLight' },
-  stroke: { width: IW, role: 'ink', level: 0, taper: 0 }
 })
 
 part({ id: 'bow.left', geometry: { path: polygonPath([
   { x: sx(0.5 - 0.006), y: sy(0.690) },
   { x: sx(0.5 - 0.070), y: sy(0.662) },
   { x: sx(0.5 - 0.070), y: sy(0.718) }
-]) }, fill: { ramp: 'tail', level: 2 }, stroke: { width: IW, role: 'ink', level: 0, taper: 0 } })
+]) }, fill: { ramp: 'tail', level: 2 } })
 part({ id: 'bow.right', geometry: { path: polygonPath([
   { x: sx(0.5 + 0.006), y: sy(0.690) },
   { x: sx(0.5 + 0.070), y: sy(0.662) },
   { x: sx(0.5 + 0.070), y: sy(0.718) }
-]) }, fill: { ramp: 'tail', level: 2 }, stroke: { width: IW, role: 'ink', level: 0, taper: 0 } })
+]) }, fill: { ramp: 'tail', level: 2 } })
 part({ id: 'bow.knot', geometry: { path: ell(sx(0.5), sy(0.690), sx(0.016), sy(0.016)) }, fill: { ramp: 'tail', level: 3 } })
 // ⑤ 脖子 + 脸
 part({ id: 'neck', geometry: { path: polygonPath([
@@ -173,8 +172,8 @@ part({ id: 'neck', geometry: { path: polygonPath([
 part({
   id: 'face',
   geometry: { path: ell(sx(P.head.cx), sy(P.head.cy), sx(P.head.rx), sy(P.head.ry)) },
-  fill: { ramp: 'skin', gradient: { normal: [0, -1], from: 1.6, to: 3.6 } },
-  stroke: { width: IW, role: 'ink', level: 0, taper: 0 }
+  fill: { ramp: 'skin' },
+  relief: { lo: 1.6, hi: 3.8, edgeWeight: 0.5, lightWeight: 0.5, edgeCells: 6, rim: { widthCells: 1, gain: -1.8 } },
 })
 
 // ⑥ 腮红（裁剪到脸内）
@@ -186,7 +185,7 @@ const eye = (side) => {
   const tag = side < 0 ? 'left' : 'right'
   const cx = sx(P.head.cx + side * P.eye.dx)
   const cy = sy(P.head.cy + P.eye.dy)
-  part({ id: 'eye.' + tag + '.socket', geometry: { path: ell(cx, cy, sx(P.eye.rx), sy(P.eye.ry)) }, fill: { ramp: 'eye', level: 1 }, stroke: { width: IW, role: 'ink', level: 0, taper: 0 } })
+  part({ id: 'eye.' + tag + '.socket', geometry: { path: ell(cx, cy, sx(P.eye.rx), sy(P.eye.ry)) }, fill: { ramp: 'eye', level: 1 } })
   part({ id: 'eye.' + tag + '.iris', geometry: { path: ell(cx, cy + sy(0.004), sx(P.eye.rx * 0.72), sy(P.eye.ry * 0.78)) }, fill: { ramp: 'eye' }, relief: { lo: 1.4, hi: 4.4, edgeWeight: 0.4, lightWeight: 0.6, edgeCells: 3 } })
   part({ id: 'eye.' + tag + '.pupil', geometry: { path: ell(cx, cy + sy(0.008), sx(P.pupil.rx), sy(P.pupil.ry)) }, fill: { ramp: 'eye', level: 0 } })
   part({ id: 'eye.' + tag + '.spark', geometry: { path: ell(cx - sx(0.017), cy - sy(0.017), sx(0.013), sy(0.013)) }, fill: { ramp: 'eye', level: 4 } })
@@ -212,22 +211,22 @@ part({
     ' L ' + sx(0.700) + ' ' + sy(0.330) + ' L ' + sx(0.668) + ' ' + sy(0.352) + ' L ' + sx(0.618) + ' ' + sy(0.318) +
     ' L ' + sx(0.560) + ' ' + sy(0.362) + ' L ' + sx(0.505) + ' ' + sy(0.322) + ' L ' + sx(0.448) + ' ' + sy(0.362) +
     ' L ' + sx(0.382) + ' ' + sy(0.318) + ' L ' + sx(0.332) + ' ' + sy(0.352) + ' L ' + sx(0.300) + ' ' + sy(0.330) + ' Z' },
-  fill: { ramp: 'hair', gradient: { normal: [-0.3, -1], from: 2.6, to: 4.6 } },
-  stroke: { width: IW, role: 'ink', level: 0, taper: 0 }
+  fill: { ramp: 'hair' },
+  relief: { lo: 2.0, hi: 4.4, edgeWeight: 0.4, lightWeight: 0.6, edgeCells: 5, rim: { widthCells: 1, gain: -1.8 } },
 })
 part({ id: 'hair.lock.left', geometry: { path: segs([
   { x: sx(0.255), y: sy(0.335) }, { x: sx(0.215), y: sy(0.47) }, { x: sx(0.225), y: sy(0.60) }
-], [sx(0.072), sx(0.084), sx(0.034)], 'round', 'point') }, fill: { ramp: 'hair', gradient: { normal: [0, -1], from: 1.4, to: 4.0 } }, stroke: { width: IW, role: 'ink', level: 0, taper: 0 } })
+], [sx(0.072), sx(0.084), sx(0.034)], 'round', 'point') }, fill: { ramp: 'hair', gradient: { normal: [0, -1], from: 1.4, to: 4.0 } } })
 part({ id: 'hair.lock.right', geometry: { path: segs([
   { x: sx(0.745), y: sy(0.335) }, { x: sx(0.79), y: sy(0.48) }, { x: sx(0.778), y: sy(0.615) }
-], [sx(0.076), sx(0.088), sx(0.036)], 'round', 'point') }, fill: { ramp: 'hair', gradient: { normal: [0, -1], from: 1.4, to: 4.0 } }, stroke: { width: IW, role: 'ink', level: 0, taper: 0 } })
+], [sx(0.076), sx(0.088), sx(0.036)], 'round', 'point') }, fill: { ramp: 'hair', gradient: { normal: [0, -1], from: 1.4, to: 4.0 } } })
 
 // ⑨ 呆毛
 part({ id: 'ahoge', geometry: { path: segs([
   { x: sx(P.ahoge.x), y: sy(P.ahoge.y) },
   { x: sx(P.ahoge.x - 0.02), y: sy(P.ahoge.y - 0.075) },
   { x: sx(P.ahoge.x + 0.035), y: sy(P.ahoge.y - 0.115) }
-], [sx(0.028), sx(0.024), sx(0.006)], 'round', 'point') }, fill: { ramp: 'hair', level: 3 }, stroke: { width: IW, role: 'ink', level: 0, taper: 0 } })
+], [sx(0.028), sx(0.024), sx(0.006)], 'round', 'point') }, fill: { ramp: 'hair', level: 3 } })
 
 const shape = defineShapeDoc({ kind: 'shape', schemaVersion: 1, id: 'shape.dot-chibi', units: 'design', parts })
 

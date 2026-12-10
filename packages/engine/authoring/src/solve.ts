@@ -133,9 +133,21 @@ function solveParts(
         light: [light.x, light.y],
         taper: part.stroke.taper ?? 1
       })
-      const exclude = (part.stroke.over ?? [])
+      // 同材质的部件之间不描边：只留整块的外轮廓。
+      // 旧行为是每件各描一圈，叠起来墨占三成落格，画面对平；over 只是逐对接缝压制，
+      // 压不住「头发前片/后片/发绺」这种同族堆叠。mode='manual' 回到旧行为。
+      // 'material'（默认）：同 ramp 的邻居压掉本件描边；'silhouette'：任何其它部件都压掉，
+      // 于是墨只落在整块的**外轮廓**上（部件内部的分界靠颜色对比，不靠墨）；'manual' 回到旧行为。
+      const mode = part.stroke.mode ?? 'material'
+      const suppress = mode === 'manual' ? [] : parts
+        .filter((other) => other.id !== part.id && (mode === 'silhouette' || other.fill.ramp === part.fill.ramp))
+        .map((other) => worlds.get(other.id))
+        .filter((p): p is Polygon => p !== undefined)
+      const sameRamp = suppress
+      const overRefs = (part.stroke.over ?? [])
         .map((id) => worlds.get(id))
         .filter((p): p is Polygon => p !== undefined)
+      const exclude = [...overRefs, ...sameRamp]
       layers.push({
         id: part.id + '.outline',
         role: outline.role,
@@ -176,6 +188,7 @@ function solveParts(
             light: part.relief.light ?? [light.x, light.y],
             edgeCells: part.relief.edgeCells ?? 6,
             strand: part.relief.strand,
+            rim: part.relief.rim,
             structures: part.structures,
             bbox: measure(world).bbox
           }

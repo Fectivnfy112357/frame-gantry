@@ -93,6 +93,12 @@ export interface ReliefField {
   /** 件内结构（凸/凹/脊/沟/褶），design 坐标 */
   structures?: ReadonlyArray<{ kind: string; at: [number, number]; to?: [number, number]; r: number; h: number; sharp?: number }>
   strand?: { weight: number; freqCells: number; along: 'x' | 'y' }
+  /**
+   * 轮廓提亮（rim light）：沿部件边界 widthCells 格内，把档位抬高 gain 档（1 档 = 调色板一步）。
+   * 为什么需要：形体项是「离边越远越亮」，轮廓因此比内部暗；参考口径要的恰恰相反——
+   * 轮廓那一圈比内部亮一档。这是模型缺项，不是 lo/hi 能调出来的。
+   */
+  rim?: { widthCells: number; gain: number }
   /** 部件包围盒（design 坐标），由解算层填 */
   bbox: { x: number; y: number; w: number; h: number }
 }
@@ -287,7 +293,16 @@ function reliefRawLevel(
     const s = 0.5 + 0.5 * Math.sin((2 * Math.PI * proj) / (rf.strand.freqCells * cell))
     lit = lit * (1 - rf.strand.weight) + s * rf.strand.weight
   }
-  return rf.lo + (rf.hi - rf.lo) * (lit < 0 ? 0 : lit > 1 ? 1 : lit)
+  const span = Math.max(1e-6, rf.hi - rf.lo)
+  let level = rf.lo + (rf.hi - rf.lo) * (lit < 0 ? 0 : lit > 1 ? 1 : lit)
+  void span
+  if (rf.rim && rf.rim.widthCells > 0 && dist <= 0.5 + rf.rim.widthCells) {
+    // rim 直接加在**档位**上，不加在 0..1 的 lit 上：边缘恰好是高度场梯度最大的地方，
+    // lit 常常先到 1，加在 lit 上就白加了（实测 92 格里 43 格没加上）。
+    // 加档位后按 ramp 两端夹，所以「饱和格加不上去」是物理事实，不是实现漏了。
+    level = Math.max(rf.lo, Math.min(rf.hi, level + rf.rim.gain))
+  }
+  return level
 }
 
 /**
