@@ -175,6 +175,8 @@ export interface FilmSpec {
   upscale?: number
   /** 采样网格边长（design 单位）；缺省取栅格链的 grid.cell */
   cell?: number
+  /** 音调直通路径的底色音调（背景墨量），默认 0 */
+  baseTone?: number
   /**
    * 网点屏（raster.halftone）：在**输出分辨率**上把画面重新打成网点。
    * 与栅格链是两段：链在图元网格上算（quantize/dither），屏在放大后的像素上算（点径必须连续）。
@@ -348,7 +350,7 @@ export function drawFrame(
     const tone = renderToneMap(toneLayers, spec.canvas.width, spec.canvas.height, {
       cell,
       anchor: spec.chain.grid.anchor ?? [0, 0],
-      base: 0
+      base: spec.baseTone ?? 0
     })
     const boosted = screenDoc.edgeBoost
       ? boostLocalContrast(tone, screenDoc.edgeBoost.radiusPx, screenDoc.edgeBoost.amount)

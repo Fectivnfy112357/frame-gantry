@@ -37,7 +37,8 @@ export function applyScreensTone(
     const { min, max } = screen.radius
     for (const [cx, cy] of grid) {
       if (!insideMask(screen.mask, Math.round(cx), Math.round(cy))) continue
-      const t = cellTone(tone, cx, cy, screen.pitch)
+      const raw = cellTone(tone, cx, cy, screen.pitch)
+      const t = remapTone(raw, screen.tone)
       const shaped = shapeTone(t, screen.curve)
       const want = Math.max(0, Math.min(1, screen.polarity === 'inverse' ? 1 - shaped : shaped))
       const mapping = screen.mapping ?? 'area'
@@ -115,6 +116,19 @@ function cellTone(tone: ToneMap, cx: number, cy: number, pitch: number): number 
     }
   }
   return n > 0 ? sum / n : 0
+}
+
+/** 屏前音调重映射：t' = clamp(((t·scale − black) / (white − black)))^gamma */
+export function remapTone(t: number, tone?: { scale?: number; black?: number; white?: number; gamma?: number }): number {
+  if (!tone) return t
+  const scale = tone.scale ?? 1
+  const black = tone.black ?? 0
+  const white = tone.white ?? 1
+  const span = Math.max(1e-6, white - black)
+  let v = (t * scale - black) / span
+  v = v < 0 ? 0 : v > 1 ? 1 : v
+  const g = tone.gamma ?? 1
+  return g === 1 ? v : Math.pow(v, g)
 }
 
 function shapeTone(t: number, curve?: { gamma?: number; contrast?: number }): number {

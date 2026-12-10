@@ -9,6 +9,16 @@ import { applyScreens, type HalfPlaneMask, type HalftoneScreen, type ScreenResul
 import type { RasterImage } from './image.ts'
 import { RasterError } from './image.ts'
 
+export interface ToneRemapDoc {
+  /** 音调乘数（区域整体变淡/变浓） */
+  scale?: number
+  /** 黑场/白场：t' = (t*scale - black) / (white - black) */
+  black?: number
+  white?: number
+  /** 之后取幂（>1 压暗中间调） */
+  gamma?: number
+}
+
 export interface ScreenRegionDoc {
   id: string
   mask?: HalfPlaneMask
@@ -18,6 +28,11 @@ export interface ScreenRegionDoc {
   mapping?: 'ink' | 'area' | 'radius'
   polarity?: 'screen' | 'inverse'
   divider?: { width: number; color: string }
+  /**
+   * 区域级音调重映射：同一张音调图在左右两个区可以一浓一淡（参考帧就是左淡右浓）。
+   * 这是"分区各自成图"的最小表达，不需要两份音调源。
+   */
+  tone?: ToneRemapDoc
 }
 
 export interface ScreenDoc {
@@ -48,7 +63,8 @@ export function expandScreenDoc(doc: ScreenDoc): HalftoneScreen[] {
     ground: r.ground,
     ink: r.ink,
     mask: r.mask,
-    divider: r.divider
+    divider: r.divider,
+    tone: r.tone
   }))
 }
 

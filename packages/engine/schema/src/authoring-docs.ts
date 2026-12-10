@@ -130,6 +130,7 @@ export interface ScreenRegionDoc {
   mapping?: 'ink' | 'area' | 'radius'
   polarity?: 'screen' | 'inverse'
   divider?: { width: number; color: string }
+  tone?: { scale?: number; black?: number; white?: number; gamma?: number }
 }
 
 export interface ScreenDoc {

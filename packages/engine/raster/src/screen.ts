@@ -57,6 +57,8 @@ export interface HalftoneScreen {
   divider?: { width: number; color: string }
   /** 明度采样每格每边的采样数，默认 4 */
   samples?: number
+  /** 屏前音调重映射（黑场/白场/幂），把音调直方图拉开或压扁 */
+  tone?: { scale?: number; black?: number; white?: number; gamma?: number }
 }
 
 export interface ScreenResult {

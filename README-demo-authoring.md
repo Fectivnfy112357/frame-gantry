@@ -103,3 +103,16 @@ node --experimental-strip-types src/tooling/demo/tidal-b3.mjs
 音调直通（`tone.ts`）、`mapping:'ink'`（音调不再在 0.5 饱和）、
 `maxLevel` 从调色板 ramp 长度取（之前硬编码 3 档导致脸部音调饱和成 1.0）、
 `formShade` 距离场形体光照、屏前 `edgeBoost` 局部对比增强。
+
+## 第六轮：量化比对（compare-ref）与区域音调重映射
+
+```bash
+node --experimental-strip-types src/tooling/demo/tidal-b4.mjs
+node --experimental-strip-types src/tooling/demo/compare-ref.mjs /tmp/refanalysis/ref-rgb.raw out/demo/tidal-b4/frame-00000.png
+```
+
+`compare-ref` 把产物与原图都按 10px 网格量墨量场（左区暗点 <0.25、右区亮点 >0.55），
+逐区域输出相关系数 r、轮廓 IoU、RMSE 与主要可读性指标（σ）。
+
+本轮引擎新增：`regions[].tone`（分区音调重映射 scale/black/white/gamma）、`FilmSpec.baseTone`、
+`mapping:'ink'`（已在上轮）、`maxLevel` 从调色板 ramp 长度取（修掉硬编码 3 档导致的音调饱和）。
