@@ -393,6 +393,8 @@ export function drawFrame(
     const ownerIds = solved.layers.map((l) => l.id)
     // 格内渐变的第二色通道（作者声明那条路）：只有声明了 present.gradient 才分配
     if (spec.present?.gradient) canvas.alt = new Uint8ClampedArray(cols * rows * 4)
+    // 格内渐变要知道「哪些格被画过」——复用落色点的归属回读，不另建一套判定
+    const gradOwner = spec.present?.gradient ? new Int32Array(cols * rows).fill(-1) : undefined
     imageAlt = canvas.alt
     ownerIdsList = ownerIds
     for (const layer of solved.layers) {
@@ -424,12 +426,14 @@ export function drawFrame(
             return rampColor(spec.palette, layer.role, lv === undefined || Number.isNaN(lv) ? layer.level : lv)
           }
         : levelFunction(spec.palette, layer)
+      const ownerIdForGradient = gradOwner ? ownerIds.indexOf(layer.id) : undefined
       const ownerId = opts.ownerMap ? ownerIds.indexOf(layer.id) : undefined
       fillCells(canvas, layer.polygon, paletteColor(spec.palette, layer), {
         clip: layer.clip,
         exclude: layer.exclude,
         colorAt,
         altColor: layer.altLevel === undefined ? undefined : rampColor(spec.palette, layer.role, layer.altLevel),
+        ownerMap: ownerIdForGradient ?? opts.ownerMap,
         ownerMap: opts.ownerMap,
         ownerId: ownerId === undefined ? undefined : ownerId
       })
@@ -457,7 +461,7 @@ export function drawFrame(
     const bgc = parseHex(spec.background ?? '#000000')
     const altBuf = spec.present.gradient ? (imageAlt as Uint8ClampedArray | undefined) : undefined
     if (altBuf) {
-      image = presentCellField({ cols: image.width, rows: image.height, data: image.data, alt: altBuf }, {
+      image = presentCellField({ cols: image.width, rows: image.height, data: image.data, alt: altBuf, owner: gradOwner }, {
         scale: upscale,
         mode: spec.present.mode,
         gap: spec.present.gap,

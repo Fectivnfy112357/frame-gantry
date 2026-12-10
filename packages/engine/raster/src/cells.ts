@@ -112,6 +112,8 @@ export interface CellField {
   data: Uint8Array | Uint8ClampedArray
   /** 可选：每格第二色（同布局）；给了 gradient 就在格内按方向混合两色 */
   alt?: Uint8Array | Uint8ClampedArray
+  /** 可选：每格归属（<0 = 没人画过）。给了就只对这些格做格内渐变，空格保持纯底色 */
+  owner?: Int32Array
 }
 
 export function presentCellField(field: CellField, opts: CellPresentOptions): RasterImage {
@@ -129,6 +131,7 @@ export function presentCellField(field: CellField, opts: CellPresentOptions): Ra
     for (let cx = 0; cx < field.cols; cx++) {
       const i = (cy * field.cols + cx) * 4
       if (field.data[i + 3] === 0) continue
+      if (field.owner && (field.owner[cy * field.cols + cx] as number) < 0) continue  // 空格：回到纯底色
       if (field.alt[i + 3] === 0) continue  // 这格没声明第二色 → 保持原色
       const c0 = [field.data[i] as number, field.data[i + 1] as number, field.data[i + 2] as number]
       const c1 = [field.alt[i] as number, field.alt[i + 1] as number, field.alt[i + 2] as number]

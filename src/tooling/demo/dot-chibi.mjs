@@ -54,7 +54,7 @@ const palette = definePaletteDoc({
   bands: {
     hair: { stops: ['#141b30', '#2b3457', '#4a5578', '#6e79b4', '#a9b6e0', '#e6ecfb'], steps: 24 },
     tail: { stops: ['#2a3145', '#4a5375', '#7d8cb8', '#c2cee8'], steps: 16 },
-    skin: { stops: ['#b98a7c', '#e0b7a6', '#f6ded2', '#fff3ec'], steps: 16 },
+    skin: { stops: ['#e2b8ab', '#f0d2c8', '#f4dad6', '#fdeee9'], steps: 16 },
     cloth: { stops: ['#14121e', '#2d2a40', '#4a4468', '#6a5f92'], steps: 14 },
     clothLight: { stops: ['#c8cbd8', '#eef1f7', '#ffffff'], steps: 10 },
     band: { stops: ['#5c1220', '#a3243a', '#e0576b', '#ffa3b0'], steps: 12 },
@@ -96,6 +96,10 @@ const segs = (spine, widths, cap0 = 'round', cap1 = 'round', per = 6) => {
 part({
   id: 'hair.back',
   geometry: { path: snappedPath([{ x: sx(0.25), y: sy(0.0625) }, { x: sx(0.2812), y: sy(0.125) }, { x: sx(0.2188), y: sy(0.1875) }, { x: sx(0.1875), y: sy(0.25) }, { x: sx(0.1719), y: sy(0.3125) }, { x: sx(0.1562), y: sy(0.375) }, { x: sx(0.125), y: sy(0.4375) }, { x: sx(0.0781), y: sy(0.5) }, { x: sx(0.1562), y: sy(0.5625) }, { x: sx(0.0938), y: sy(0.625) }, { x: sx(0.0781), y: sy(0.6875) }, { x: sx(0.0625), y: sy(0.75) }, { x: sx(0.125), y: sy(0.8125) }, { x: sx(0.2656), y: sy(0.875) }, { x: sx(0.7969), y: sy(0.875) }, { x: sx(0.8438), y: sy(0.8125) }, { x: sx(0.875), y: sy(0.75) }, { x: sx(0.9219), y: sy(0.6875) }, { x: sx(0.7969), y: sy(0.625) }, { x: sx(0.7812), y: sy(0.5625) }, { x: sx(0.75), y: sy(0.5) }, { x: sx(0.7969), y: sy(0.4375) }, { x: sx(0.75), y: sy(0.375) }, { x: sx(0.75), y: sy(0.3125) }, { x: sx(0.6875), y: sy(0.25) }, { x: sx(0.6562), y: sy(0.1875) }, { x: sx(0.5938), y: sy(0.125) }, { x: sx(0.3906), y: sy(0.0625) }]) },
+  subtractShapes: [
+    { path: polygonPath([{ x: sx(0.18), y: sy(0.545) }, { x: sx(0.40), y: sy(0.545) }, { x: sx(0.40), y: sy(0.620) }, { x: sx(0.18), y: sy(0.620) }]) },
+    { path: polygonPath([{ x: sx(0.60), y: sy(0.545) }, { x: sx(0.82), y: sy(0.545) }, { x: sx(0.82), y: sy(0.620) }, { x: sx(0.60), y: sy(0.620) }]) }
+  ],
   fill: { ramp: 'hair', altLevel: 4, bands: [
     { ramp: 'hair0', from: 0, to: 0.34 },
     { ramp: 'hair1', from: 0.34, to: 0.68 },
@@ -112,14 +116,7 @@ part({
 // ② 尾巴（右侧，不对称结构）
 part({
   id: 'tail',
-  geometry: {
-    path: segs([
-      { x: sx(P.tail.x0), y: sy(P.tail.y0) },
-      { x: sx(P.tail.out - 0.04), y: sy(P.tail.y0 - 0.07) },
-      { x: sx(P.tail.out), y: sy(P.tail.y0 + 0.03) },
-      { x: sx(P.tail.tip + 0.11), y: sy(P.tail.tip + 0.06) }
-    ], [sx(0.072), sx(0.086), sx(0.07), sx(0.02)], 'round', 'point')
-  },
+  geometry: { path: segs([{ x: sx(0.760), y: sy(0.430) }, { x: sx(0.845), y: sy(0.470) }, { x: sx(0.890), y: sy(0.560) }, { x: sx(0.930), y: sy(0.640) }], [sx(0.026), sx(0.032), sx(0.026), sx(0.008)], 'round', 'point') },
   fill: { ramp: 'tail' },
   relief: { lo: 3, hi: 17, edgeWeight: 0.45, lightWeight: 0.55, edgeCells: 5, rim: { widthCells: 1, gain: -7 } },
 })

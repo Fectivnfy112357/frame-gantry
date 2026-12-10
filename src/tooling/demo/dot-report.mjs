@@ -66,7 +66,10 @@ for (let i = 0; i < 64 * 64; i++) {
 }
 console.log('=== 全局 ===')
 console.log('覆盖 IoU=' + iou.toFixed(3) + '（共同 ' + both + '，只引擎 ' + onlyEng + '，只答案 ' + onlyAns + '）')
+const colorSet = new Set()
+for (let i = 0; i < 64 * 64; i++) { if (!eng[i]) continue; colorSet.add(eng[i].rgb.join(',')) }
 console.log('同时有墨的格 ' + colorN + '：完全相同 ' + exact + '，容差<=8 ' + near + '，平均通道差 ' + (colorSum / colorN).toFixed(1) + '，最大 ' + colorMax)
+console.log('整图颜色种数 ' + colorSet.size + '（口径：64×64 格图每格取 1 像素 = 格中心；有墨判定不限色，只按归属表）')
 
 // ---------- 按部件 ----------
 const byOwner = new Map()
