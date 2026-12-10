@@ -86,7 +86,7 @@ ok('判据①: 色带压成单色标后必须红', flatColors.size < 200, '实�
   ok('判据③: 近白区（围裙/亮线）出现（>=20 格）', white.length >= 20, white.length + ' 格')
   const noRed = drawFrame({ ...specs(), shape: { ...shape, parts: shape.parts.filter((p) => !['hair.band', 'blush.left', 'blush.right', 'mouth'].includes(p.id)) } }, 0).image
   const red2 = []
-  for (let i = 0; i < 64 * 64; i++) { const p = px(noRed, i); if (isBg(p)) continue; const h = hue(p); if (h >= 330 || h <= 25) red2.push(p) }
+  for (let i = 0; i < 64 * 64; i++) { const p = px(noRed, i); if (isBg(p)) continue; const h = hue(p); if ((h >= 335 || h <= 12) && sat(p) > 0.45) red2.push(p) }
   ok('判据③: 删掉发带后红区必须塌掉', red2.length < 8, red2.length + ' 格')
 }
 

@@ -20,8 +20,8 @@ const OUT = join(REPO, 'out', 'demo', 'dot-chibi')
 const S = 1024
 const P = {
   head: { cx: 0.5, cy: 0.440, rx: 0.180, ry: 0.166 },
-  eye: { dx: 0.068, dy: 0.000, rx: 0.048, ry: 0.054 },
-  pupil: { rx: 0.016, ry: 0.019 },
+  eye: { dx: 0.062, dy: 0.002, rx: 0.055, ry: 0.064 },
+  pupil: { rx: 0.018, ry: 0.022 },
   brow: { dx: 0.068, dy: -0.062, w: 0.044, h: 0.010 },
   mouth: { dy: 0.056, w: 0.046, h: 0.016 },
   blush: { dx: 0.086, dy: 0.026, rx: 0.034, ry: 0.016 },
@@ -60,9 +60,9 @@ const palette = definePaletteDoc({
     band: { stops: ['#5c1220', '#a3243a', '#e0576b', '#ffa3b0'], steps: 12 },
     strand: { stops: ['#6e79b4', '#b9c6ea', '#f2f6ff'], steps: 10 },
     zone: { stops: ['#241f38', '#453a66', '#6f5c9c', '#a08ec8'], steps: 12 },
-    hair0: { stops: ['#0e1330', '#241f4a', '#3a3068', '#4a3f80'], steps: 24 },
-    hair1: { stops: ['#3a3068', '#4a5578', '#5d6ba8', '#6e79b4'], steps: 24 },
-    hair2: { stops: ['#6e79b4', '#94a2d8', '#a9b6e0', '#e6ecfb'], steps: 24 },
+    hair0: { stops: ['#39405f', '#434b70', '#4a5578'], steps: 24 },
+    hair1: { stops: ['#4a5578', '#545f8c', '#5a659d'], steps: 24 },
+    hair2: { stops: ['#5a659d', '#6a76ab', '#8a94c4'], steps: 24 },
     bandRed: { stops: ['#4a0e1a', '#a3243a', '#ff8fa0'], steps: 24 },
     strandBlue: { stops: ['#7d8cb8', '#c8d6f2', '#ffffff'], steps: 20 },
     apron: { stops: ['#b9c0d0', '#e8ecf5', '#ffffff'], steps: 20 },
@@ -199,10 +199,7 @@ part({
 })
 part({
   id: 'apron',
-  geometry: { path: polygonPath([
-    { x: sx(0.5 - 0.085), y: sy(0.700) }, { x: sx(0.5 + 0.085), y: sy(0.700) },
-    { x: sx(0.5 + 0.070), y: sy(0.800) }, { x: sx(0.5 - 0.070), y: sy(0.800) }
-  ]) },
+  geometry: { path: ell(sx(0.5), sy(0.755), sx(0.088), sy(0.058)) },
   fill: { ramp: 'apron' },
   relief: { lo: 1, hi: 9, edgeWeight: 0.7, lightWeight: 0.3, edgeCells: 3 }
 })

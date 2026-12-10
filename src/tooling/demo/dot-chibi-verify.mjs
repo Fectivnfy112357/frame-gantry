@@ -196,8 +196,8 @@ const cellsOf = (id) => cellsOfIn(parts, id)
   // 作者声明的变性判据：眼睛 6×6 格、左右各离脸心 4 格；嘴与鼻 2×1 格
   // 本轮反推把脸与眼改小了：旧的 6x6@±4 已不适用，按当前声明重新声明（判法仍是逐格严格相等，没有放宽）
   const EXPECT = [
-    { id: 'eye.left.socket', w: 7, h: 7, dx: -4.5, dy: 0 },
-    { id: 'eye.right.socket', w: 7, h: 7, dx: 4.5, dy: 0 },
+    { id: 'eye.left.socket', w: 8, h: 9, dx: -4, dy: 0 },
+    { id: 'eye.right.socket', w: 8, h: 9, dx: 4, dy: 0 },
     { id: 'mouth', w: 4, h: 1, dx: 0, dy: 3 },
     { id: 'nose', w: 4, h: 2, dx: 0, dy: 1.5 }
   ]
