@@ -975,7 +975,8 @@ export function buildFingerprint(
     forcedGates: opts.forced ?? [],
     waivers: opts.waivers ?? [],
     status,
-    // B11 位（§9-7）：实际值 = 本次渲染里是否有实例走统一渲染段的超采样（DOM 模态）。
+    // B11 位（§9-7）：实际值 = 本次渲染里是否至少有一枚实例的模态会拿到采样格（DOM）。
+    // 按 manifest.modality 判定，与组件是否真的调用 ctx.supersample 无关（见 schema/src/fingerprint.ts）。
     // 采样格 n×n 是策略常量（4），写进 P4 基线记录；不塞进冻结契约（加字段要配迁移）。
     supersample: supersampleEnabled(c.plan.components.map((p) => p.modality)),
     segmentParallelism: 1,

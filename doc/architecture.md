@@ -473,8 +473,11 @@ flowchart LR
 | 关闭模态 | three / pixi / mixed 的采样格 = 1：渲染器仍 `antialias:false`，帧必须与开启前逐位相同——这本身是判据 |
 | 从哪次提交起 | `0faeb0b`（D8 落地的唯一代码提交）。旧产物与更早的基线不回溯；本轮**没有创建任何标签**：标签机制已于 2026-12-08 整体移除，G25⑥/G27① 的 diff 基准是本地 main 的 HEAD |
 | 参考帧集合 | `tests/fixtures/projects/p4-baseline.json`（three + pixi + DOM，8 帧全片）与 `tests/fixtures/projects/p4-aa.json`（DOM 探针 ×2 + pixi + three，8 帧全片）；对照帧与 `fingerprint.json` 落 `out/`（gitignore），不进仓库 |
-| `fingerprint.supersample` | 写本次的**实际值**：有 DOM 实例 → `true`，否则 `false`。它是只记录不比较字段（`FINGERPRINT_RECORD_ONLY_FIELDS`） |
-| 实测 | 未开启模态：`p4-baseline` 开启前后 8/8 帧 sha256 相同。开启模态：`p4-aa` 连跑 3 次 8/8 帧相同。同帧内 4×4 段与 1×1 段相差 1.77% 像素（最大通道差 28，平均 0.14） |
+| `fingerprint.supersample` | 写本次的**实际值**：有实例的模态会拿到采样格（`dom`）→ `true`，否则 `false`。**按 `manifest.modality` 判定，与组件是否真的调用无关**——`mode=raw` 的实例不创建 stage，指纹仍是 `true`。它是只记录不比较字段（`FINGERPRINT_RECORD_ONLY_FIELDS`） |
+| 实测·新段未被调用 | `p4-baseline`（three + pixi + DOM）在 D8 落地前后 8/8 帧 sha256 相同：pre 侧宿主里根本没有超采样注入，post 侧注入已就位但全仓没有组件调用 `ctx.supersample`。这条证明的是「新段不影响未调用它的内容」，**不是关闭态对照**——post 的 `fingerprint.supersample` 就是 `true` |
+| 实测·4×4 与 1×1 | `p4-aa` 同一帧、同一几何：左窗走 4×4、右窗 1×1。8 帧全片差异像素 **1.71–1.78%**、平均最大通道差 **0.095–0.136**、最大通道差 **26–33**。并排图取 frame 5（1.78% / 0.0946 / 26）；frame 1 是 1.77% / 0.136 / 28——**两帧的数不可混用** |
+| 实测·重复性 | `p4-aa` 连跑 3 次 8/8 帧 sha256 相同；`p4-baseline` 的 pre/post 也是 8/8 相同 |
+| 实测·耗时 | 8 帧 640×360、单 worker、整条 `render` 入口墙钟（含浏览器启动，不只是超采样段）：开启 4281 / 4309 / 4395 ms，关闭 4242 / 4253 / 4346 ms（中位 4309 / 4253，差 56 ms）。两侧区间重叠，**只读作「未观察到显著增加」，不给精确增量**。读数与三次运行的输出目录见 `out/p4-baseline/timing.json`（gitignore） |
 
 **三条边界，写清以免被当成通用豁免**：① C1 不放宽——重定不是「像素可以变」；② 不回溯更早的基线，不删任何旧产物；③ 范围不扩到未开启的模态，未开启的模态与旧帧逐位相同是硬判据，不一致即失败而不是重新定基线。
 
@@ -485,6 +488,7 @@ flowchart LR
 **这一段不构成「观感更好」的证据**：浏览器对 canvas 2D 本来就做抗锯齿，引擎段带来的是**确定的采样点位置**，不是更清晰。画质是否真的提升只能并排看片（[development](development.md) §6.9 的逼近度口径不参与合格判定）。
 
 ---
+
 ## 6. 门禁：分层与裁决
 
 ### 6.1 为什么门禁是独立层

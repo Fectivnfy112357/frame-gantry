@@ -62,9 +62,11 @@ export interface RenderFingerprint {
   entry?: 'declare' | 'preflight' | 'probe' | 'render' | 'full'
   skippedByBlock?: GateId[]
   /**
-   * 统一渲染段的超采样是否真的启用（P4 起写实际值，此前恒 false）。
+   * 本次渲染里**是否至少有一枚实例的模态会拿到采样格**（P4 起写实际值，此前恒 false）。
    * **只加字段不改语义**：它是**只记录不比较**字段（见 FINGERPRINT_RECORD_ONLY_FIELDS），
-   * 取值 = 本次渲染里是否有实例走超采样段（§9.1 第 7 条：只对 D2 矢量路径所在的模态开）。
+   * 取值按 `manifest.modality` 判定（§9.1 第 7 条：只对 D2 矢量路径所在的模态开）——
+   * 与组件是否真的调用无关：不调用 `ctx.supersample` 的 DOM 实例、甚至只声明了 DOM 模态
+   * 却走 1×1 路径的实例，本字段都是 true。别把它读成「这一帧真的有超采样像素」。
    * 采样格 n×n 是策略常量，不是逐次输入，因此不进本字段（记录在 architecture §5.9）。
    */
   supersample: boolean
