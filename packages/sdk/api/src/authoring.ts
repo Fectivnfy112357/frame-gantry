@@ -324,8 +324,9 @@ export async function renderFrames(project: ComposedProject, opts: RenderOptions
  */
 export function drawFrame(
   spec: FilmSpec,
-  frame: number
-): { image: RasterImage; observations: { uniqueColors: number; ops: string[]; warnings: string[]; layers: number } } {
+  frame: number,
+  opts: { ownerMap?: Int32Array } = {}
+): { image: RasterImage; observations: { uniqueColors: number; ops: string[]; warnings: string[]; layers: number }; ownerIds?: string[] } {
   const doc = spec.figure ?? spec.shape
   if (!doc && !spec.tonal) throw new SdkError('E_FILM_SPEC', 'film spec carries neither a doc nor a tonal source')
   const cell = spec.cell ?? spec.chain?.grid.cell ?? 4
@@ -337,6 +338,8 @@ export function drawFrame(
   const camera = spec.camera ? cameraSolve(spec.camera, frame, { totalFrames: spec.durationFrames ?? 1 }) : null
   let observationsOut = { uniqueColors: 0, ops: [] as string[], warnings: [] as string[], layers: 0 }
   let image: RasterImage
+  /** 归属表在「逐格落色」分支里生成；返回给调用方做诊断 */
+  let ownerIdsList: string[] | undefined
 
   if (spec.tonal) {
     // path A：画面明度来自位图音调源，不再渲染文档
@@ -373,6 +376,9 @@ export function drawFrame(
     const solved = shapeSolve(doc as ShapeDoc | FigureDoc, { frame, cell })
     observationsOut.layers = solved.layers.length
     const canvas = createCellCanvas(cols, rows, cell, spec.chain?.grid.anchor ?? [0, 0], parseRgba(spec.background ?? '#f0e9dc'))
+    // 归属表与图层一一对应：索引即 ownerId，绘制顺序即覆盖顺序（后画的赢）
+    const ownerIds = solved.layers.map((l) => l.id)
+    ownerIdsList = ownerIds
     for (const layer of solved.layers) {
       if (layer.inset) {
         // 形体光照：部件覆盖率 − 内缩轮廓覆盖率 = 沿轮廓的环
@@ -381,7 +387,11 @@ export function drawFrame(
         const covIn = coverageOf(inner, canvas)
         const ring = new Float32Array(cov.length)
         for (let i = 0; i < cov.length; i++) ring[i] = Math.max(0, (cov[i] as number) - (covIn[i] as number))
-        paintCoverage(canvas, ring, rampColor(spec.palette, layer.role, layer.inset.level), { threshold: 0.5 })
+        paintCoverage(canvas, ring, rampColor(spec.palette, layer.role, layer.inset.level), {
+          threshold: 0.5,
+          ownerMap: opts.ownerMap,
+          ownerId: opts.ownerMap ? ownerIds.indexOf(layer.id) : undefined
+        })
         continue
       }
       // 引擎推导的明暗场（relief）此前只接在网点输出上；每格取色这里补上同一条值。
@@ -398,10 +408,13 @@ export function drawFrame(
             return rampColor(spec.palette, layer.role, lv === undefined || Number.isNaN(lv) ? layer.level : lv)
           }
         : levelFunction(spec.palette, layer)
+      const ownerId = opts.ownerMap ? ownerIds.indexOf(layer.id) : undefined
       fillCells(canvas, layer.polygon, paletteColor(spec.palette, layer), {
         clip: layer.clip,
         exclude: layer.exclude,
-        colorAt
+        colorAt,
+        ownerMap: opts.ownerMap,
+        ownerId: ownerId === undefined ? undefined : ownerId
       })
     }
     image = { width: cols, height: rows, data: canvas.data }
@@ -454,7 +467,7 @@ export function drawFrame(
     )
   }
   if (camera && camera.progress > 0) observationsOut.warnings.push('camera progress ' + camera.progress.toFixed(2) + ' is not applied in this build')
-  return { image, observations: observationsOut }
+  return { image, observations: observationsOut, ownerIds: opts.ownerMap ? ownerIdsList : undefined }
 }
 
 /** 高层：只编码（CFR；每段首帧 IDR 由 ffmpeg 保证）。本版未接线到成像测试。 */

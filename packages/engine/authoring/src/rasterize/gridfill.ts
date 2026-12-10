@@ -61,6 +61,12 @@ export interface FillCellsOptions {
   opacity?: number
   /** 按格心颜色取色（cel 分档、渐变、抖动都在这里挂） */
   colorAt?: (cx: number, cy: number) => readonly [number, number, number, number]
+  /**
+   * 归属回读：给了就把「这一格最后被哪个 id 画上」写进去（诊断用，不参与成像）。
+   * 写在**真正落色的那一行**里，所以归属与成像用的是同一次判定，不存在第二份实现。
+   */
+  ownerMap?: Int32Array
+  ownerId?: number
 }
 
 export function createCellCanvas(
@@ -163,6 +169,7 @@ export function paintCoverage(
       const da = (canvas.data[i + 3] as number) / 255
       const oa = a + da * (1 - a)
       if (oa <= 0) continue
+      if (opts.ownerMap && opts.ownerId !== undefined) opts.ownerMap[row * canvas.cols + col] = opts.ownerId
       canvas.data[i] = (color[0] * a + (canvas.data[i] as number) * da * (1 - a)) / oa
       canvas.data[i + 1] = (color[1] * a + (canvas.data[i + 1] as number) * da * (1 - a)) / oa
       canvas.data[i + 2] = (color[2] * a + (canvas.data[i + 2] as number) * da * (1 - a)) / oa

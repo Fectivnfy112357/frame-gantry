@@ -19,12 +19,12 @@ const OUT = join(REPO, 'out', 'demo', 'dot-chibi')
 const S = 1024
 const P = {
   head: { cx: 0.5, cy: 0.440, rx: 0.180, ry: 0.166 },
-  eye: { dx: 0.062, dy: 0.004, rx: 0.040, ry: 0.044 },
-  pupil: { rx: 0.014, ry: 0.018 },
-  brow: { dx: 0.066, dy: -0.072, w: 0.046, h: 0.010 },
-  mouth: { dy: 0.058, w: 0.028, h: 0.012 },
-  blush: { dx: 0.098, dy: 0.028, rx: 0.036, ry: 0.016 },
-  body: { cx: 0.5, top: 0.648, bottom: 0.905, wTop: 0.205, wBottom: 0.300 },
+  eye: { dx: 0.055, dy: 0.000, rx: 0.030, ry: 0.032 },
+  pupil: { rx: 0.011, ry: 0.013 },
+  brow: { dx: 0.055, dy: -0.055, w: 0.036, h: 0.008 },
+  mouth: { dy: 0.048, w: 0.024, h: 0.010 },
+  blush: { dx: 0.082, dy: 0.022, rx: 0.028, ry: 0.012 },
+  body: { cx: 0.5, top: 0.625, bottom: 0.820, wTop: 0.150, wBottom: 0.165 },
   collar: { top: 0.648, drop: 0.036, w: 0.062 },
   sleeve: { dx: 0.180, top: 0.700, bottom: 0.845, w: 0.045 },
   cuff: { dy: 0.840, w: 0.050, h: 0.024 },
@@ -46,12 +46,12 @@ const palette = definePaletteDoc({
   ramps: {
     bg: ['#0b0f14', '#10151c'],
     ink: ['#0d1220', '#151d30', '#1f2a42'],
-    hair: ['#243352', '#33486f', '#47628f', '#5f83b0', '#8fb6da', '#b9d8ee'],
-    tail: ['#2b3448', '#3d4c68', '#5a708f', '#8aa4c2'],
-    skin: ['#96655a', '#bd8878', '#d8a894', '#ecc9b6', '#f7dfd0'],
+    hair: ['#4A5578', '#505B82', '#55608C', '#5A659D', '#626DA6', '#7884B4'],
+    tail: ['#3E4560', '#4A5375', '#56618C', '#66709F'],
+    skin: ['#C6A79C', '#DCC0B4', '#EBCFC2', '#F6DED2', '#FDECE5'],
     blush: ['#e8a49c', '#f0b8ac', '#f7cfc2', '#fbe2d8'],
-    cloth: ['#1a2233', '#26314a', '#354566', '#4a5d82'],
-    clothLight: ['#8fa0b8', '#b6c4d6', '#dbe4ef'],
+    cloth: ['#1E1C2C', '#262338', '#2D2A40', '#383450'],
+    clothLight: ['#D8D9E2', '#EDEFF4', '#FFF5F6'],
     eye: ['#1b2740', '#2b4a74', '#3f76ad', '#79b7dc', '#d8f0fa'],
     mouth: ['#6b2f34', '#94444b', '#b96a6a']
   }
@@ -80,16 +80,9 @@ const segs = (spine, widths, cap0 = 'round', cap1 = 'round', per = 6) => {
 // ① 后发
 part({
   id: 'hair.back',
-  geometry: {
-    path: 'M ' + sx(0.20) + ' ' + sy(0.60) +
-      ' C ' + sx(0.13) + ' ' + sy(0.47) + ' ' + sx(0.125) + ' ' + sy(0.30) + ' ' + sx(0.26) + ' ' + sy(0.235) +
-      ' C ' + sx(0.37) + ' ' + sy(0.185) + ' ' + sx(0.63) + ' ' + sy(0.185) + ' ' + sx(0.74) + ' ' + sy(0.235) +
-      ' C ' + sx(0.875) + ' ' + sy(0.30) + ' ' + sx(0.87) + ' ' + sy(0.47) + ' ' + sx(0.80) + ' ' + sy(0.60) +
-      ' L ' + sx(0.72) + ' ' + sy(0.66) + ' L ' + sx(0.63) + ' ' + sy(0.575) + ' L ' + sx(0.55) + ' ' + sy(0.685) +
-      ' L ' + sx(0.45) + ' ' + sy(0.575) + ' L ' + sx(0.36) + ' ' + sy(0.675) + ' L ' + sx(0.28) + ' ' + sy(0.655) + ' Z'
-  },
+  geometry: { path: polygonPath([{ x: sx(0.25), y: sy(0.0625) }, { x: sx(0.2812), y: sy(0.125) }, { x: sx(0.2188), y: sy(0.1875) }, { x: sx(0.1875), y: sy(0.25) }, { x: sx(0.1719), y: sy(0.3125) }, { x: sx(0.1562), y: sy(0.375) }, { x: sx(0.125), y: sy(0.4375) }, { x: sx(0.0781), y: sy(0.5) }, { x: sx(0.1562), y: sy(0.5625) }, { x: sx(0.0938), y: sy(0.625) }, { x: sx(0.0781), y: sy(0.6875) }, { x: sx(0.0625), y: sy(0.75) }, { x: sx(0.125), y: sy(0.8125) }, { x: sx(0.2656), y: sy(0.875) }, { x: sx(0.7969), y: sy(0.875) }, { x: sx(0.8438), y: sy(0.8125) }, { x: sx(0.875), y: sy(0.75) }, { x: sx(0.9219), y: sy(0.6875) }, { x: sx(0.7969), y: sy(0.625) }, { x: sx(0.7812), y: sy(0.5625) }, { x: sx(0.75), y: sy(0.5) }, { x: sx(0.7969), y: sy(0.4375) }, { x: sx(0.75), y: sy(0.375) }, { x: sx(0.75), y: sy(0.3125) }, { x: sx(0.6875), y: sy(0.25) }, { x: sx(0.6562), y: sy(0.1875) }, { x: sx(0.5938), y: sy(0.125) }, { x: sx(0.3906), y: sy(0.0625) }]) },
   fill: { ramp: 'hair' },
-  relief: { lo: 1.1, hi: 5.2, edgeWeight: 0.45, lightWeight: 0.55, edgeCells: 7, rim: { widthCells: 1, gain: -2.2 } },
+  relief: { lo: 1.6, hi: 4.4, edgeWeight: 0.45, lightWeight: 0.55, edgeCells: 7, rim: { widthCells: 1, gain: -2.2 } },
   shade: [
     { id: 'strandA', path: polygonPath([{ x: sx(0.24), y: sy(0.30) }, { x: sx(0.33), y: sy(0.24) }, { x: sx(0.30), y: sy(0.55) }, { x: sx(0.21), y: sy(0.55) }]), bias: -1 },
     { id: 'strandB', path: polygonPath([{ x: sx(0.60), y: sy(0.22) }, { x: sx(0.70), y: sy(0.30) }, { x: sx(0.74), y: sy(0.55) }, { x: sx(0.64), y: sy(0.55) }]), bias: 1 },
@@ -215,7 +208,7 @@ part({
     ' L ' + sx(0.560) + ' ' + sy(0.362) + ' L ' + sx(0.505) + ' ' + sy(0.322) + ' L ' + sx(0.448) + ' ' + sy(0.362) +
     ' L ' + sx(0.382) + ' ' + sy(0.318) + ' L ' + sx(0.332) + ' ' + sy(0.352) + ' L ' + sx(0.300) + ' ' + sy(0.330) + ' Z' },
   fill: { ramp: 'hair' },
-  relief: { lo: 2.0, hi: 5.2, edgeWeight: 0.4, lightWeight: 0.6, edgeCells: 5, rim: { widthCells: 1, gain: -1.8 } },
+  relief: { lo: 2.2, hi: 4.6, edgeWeight: 0.4, lightWeight: 0.6, edgeCells: 5, rim: { widthCells: 1, gain: -1.8 } },
 })
 part({ id: 'hair.lock.left', geometry: { path: segs([
   { x: sx(0.255), y: sy(0.335) }, { x: sx(0.215), y: sy(0.47) }, { x: sx(0.225), y: sy(0.60) }
