@@ -100,6 +100,10 @@ export interface SketchPart {
   /**
    * 件内结构：凸/凹/脊/沟/褶 + 相对量。作者用结构名词写，引擎把它变成高度场，
    * 件内因此有分区；同一套词对躯干、发束都成立，不新增类型也不新增参数。
+   *
+   * 五个字段都有消费方：kind 决定高低符号（凹/沟为负）与折线（褶走 sharp=1）；
+   * at/to 给位置或走向（脊/沟必须有 to）；r 是影响半径；h 是无量纲幅度（1 ≈ 与形体项同高）；
+   * sharp 给其他名词可选的圆滑/折线之分（2 圆滑、1 折线）。
    */
   structures?: Array<{
     kind: 'bump' | 'dent' | 'ridge' | 'groove' | 'fold'
@@ -207,6 +211,12 @@ export function normalizeSketch(doc: SketchDoc): SketchDoc & { pitch: number; pa
 }
 
 const EPS = 1e-9
+
+/**
+ * 件内结构的名词 → 高度符号。凹/沟自动为负，凸/脊为正，褶（折线）保留作者给的符号。
+ * 这样作者写名词就够，不必自己记住负号；也是 kind 这个字段的消费方。
+ */
+const STRUCTURE_SIGN: Record<string, number> = { bump: 1, ridge: 1, dent: -1, groove: -1, fold: 0 }
 
 /**
  * 明暗窗口半宽（点径 / pitch）。0.155 × pitch 10 ≈ 1.55px，
@@ -736,14 +746,32 @@ export function resolveSketch(input: SketchDoc): ResolvedSketch {
         fill: { ramp: 'tone', level: a.tone }
       }
       // ---- 件内结构：作者的水平写法 → design 坐标 ----
-      const structures = (inst.structures ?? []).map((s) => ({
-        kind: s.kind,
-        at: resolvePt(s.at, frames) as [number, number],
-        to: s.to ? (resolvePt(s.to, frames) as [number, number]) : undefined,
-        r: resolveMeasure(s.r, ctx),
-        h: s.h,
-        sharp: s.sharp
-      }))
+      // resolvePt 返回的是 {x,y}，结构项要的是二元组。这里必须显式取 x/y：
+      // 直接把对象强转成 [number, number] 会得到 [undefined, undefined]，高度场整层变 NaN，
+      // 而 NaN 参与比较恒为 false，验收脚本会静默显示「0 格变化」而不是报错（踩过一次）。
+      const structures = (inst.structures ?? []).map((s) => {
+        const pa = resolvePt(s.at, frames)
+        const pb = s.to ? resolvePt(s.to, frames) : undefined
+        const rr = resolveMeasure(s.r, ctx)
+        if (!Number.isFinite(pa.x) || !Number.isFinite(pa.y) || !(rr > 0) || !Number.isFinite(s.h)) {
+          throw new Error('E_SKETCH_STRUCTURE: part "' + p.id + '" structure "' + s.kind + '" needs finite at, r > 0, finite h')
+        }
+        // 名词决定符号与线型：作者写「凹/沟」就得到凹/沟，不必记住要写负的 h。
+        // 五种名词因此不是别名——kind 有消费方，凹/沟为负、褶用折线（sharp=1）。
+        const sign = STRUCTURE_SIGN[s.kind]
+        if (sign === undefined) throw new Error('E_SKETCH_STRUCTURE: unknown kind "' + String(s.kind) + '"')
+        if ((s.kind === 'ridge' || s.kind === 'groove') && !pb) {
+          throw new Error('E_SKETCH_STRUCTURE: part "' + p.id + '" ' + s.kind + ' needs a "to" point (a ridge without a path is a bump)')
+        }
+        return {
+          kind: s.kind,
+          at: [pa.x, pa.y] as [number, number],
+          to: pb ? ([pb.x, pb.y] as [number, number]) : undefined,
+          r: rr,
+          h: sign === 0 ? s.h : Math.abs(s.h) * sign,
+          sharp: s.kind === 'fold' ? 1 : s.sharp
+        }
+      })
       if (structures.length > 0) out.structures = structures
       // ---- 明暗场：窗口来自角色（中心）+ 引擎常量（半宽），场由形体/主光/走向推出 ----
       const inkDef = inksById.get(p.ink) ?? (doc.inks[0] as SketchInkDef)
@@ -1017,6 +1045,13 @@ export interface CollectData {
   knockMask: Float32Array
   /** 每格最后落墨的那张墨（合成顺序的实测结果） */
   cellInk: string[]
+  /** 每件的高度场（查工序对账用） */
+  heightOf: Record<string, Float32Array>
+  /**
+   * 每件**自己**落在每格上的点径（像素），与遮挡无关。
+   * 「这张脸自己有没有层次」用它量；cellRadius 是格上最后落墨的那件，被压住的部位量不到。
+   */
+  radiusOf: Record<string, Float32Array>
 }
 
 export function renderSketch(
@@ -1053,6 +1088,7 @@ export function renderSketch(
   const cellCount = cellGrid.cols * cellGrid.rows
   const platesTone: Array<{ ink: string; width: number; height: number; data: Float32Array }> = []
   const rawByLayer = new Map<string, Float32Array>()
+  const heightByLayer = new Map<string, Float32Array>()
   const maxRadius = new Float32Array(cellCount)
   const maxCoverage = new Float32Array(cellCount)
   const inkMask = new Uint8Array(cellCount)
@@ -1132,6 +1168,7 @@ export function renderSketch(
   const inkById = new Map(doc.inks.map((i) => [i.id, i] as [string, SketchInkDef]))
   const drawOrder = [...resolved.parts].sort((a, b) => a.order - b.order)
   const cellInk = new Array<string>(cellCount).fill('')
+  const radiusByPart = new Map<string, Float32Array>()
   for (const part of drawOrder) {
     const partLayers = layers.filter((l) => (l.from.split(':')[1] ?? '') === part.id)
     if (partLayers.length === 0) continue
@@ -1142,7 +1179,8 @@ export function renderSketch(
       cell: pitch,
       anchor: [0, 0],
       base: polarity === 'inverse' ? 1 : 0,
-      captureRaw: opts.collect ? undefined : undefined
+      captureRaw: opts.collect ? (id, g) => rawByLayer.set(id, g) : undefined,
+      captureHeight: opts.collect ? (id, g) => heightByLayer.set(id, g) : undefined
     })
     const baseV = polarity === 'inverse' ? 1 : 0
     const tone = { width: raw.width, height: raw.height, data: new Float32Array(raw.data.length) }
@@ -1188,6 +1226,11 @@ export function renderSketch(
       if (rad > 0.25) {
         dotRadiiPx.push(rad)
         if (opts.collect) {
+          // 每件自己的点径：脸的指标必须按脸自己的点算，不能按「格上最后落墨的那件」算
+          // （脸有 1/3 被头发压着，用合成结果当指标会让件内变化大半量不出来）。
+          const own = radiusByPart.get(part.id) ?? new Float32Array(cellCount)
+          if (!radiusByPart.has(part.id)) radiusByPart.set(part.id, own)
+          if (rad > (own[i] as number)) own[i] = rad
           if (rad > (maxRadius[i] as number)) maxRadius[i] = rad
           const cov = Math.min(1, (Math.PI * rad * rad) / (pitch * pitch))
           if (cov > (maxCoverage[i] as number)) maxCoverage[i] = cov
@@ -1321,7 +1364,9 @@ export function renderSketch(
       const partId = layerId.replace(/\.(outline|inset)$/, '')
       if (partId) reliefOf[partId] = grid
     }
-    collect = { platesTone: platesTone, cellRadius: maxRadius, cellCoverage: maxCoverage, topPart, visibility, reliefOf, knockMask, cellInk }
+    const heightOf: Record<string, Float32Array> = {}
+    for (const [layerId, grid] of heightByLayer) heightOf[layerId.replace(/\.(outline|inset)$/, '')] = grid
+    collect = { platesTone, cellRadius: maxRadius, cellCoverage: maxCoverage, topPart, visibility, reliefOf, knockMask, cellInk, heightOf, radiusOf: Object.fromEntries(radiusByPart) }
     void byId
   }
 

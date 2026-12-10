@@ -70,6 +70,7 @@ export const figureGroups = {
         id: 'body',
         order: { before: '#neck' },
         tone: 'mid',
+        structures: [{ kind: 'bump', at: { frame: '#body', u: 0.5, v: 0.35 }, r: { of: '#body', dim: 'w', k: 0.2 }, h: 0.5 }],
         ink: S('clothInk'),
         relief: 0.9,
         shape: {
@@ -86,6 +87,14 @@ export const figureGroups = {
         id: 'face',
         order: 20,
         tone: 'light',
+        structures: [
+          { kind: 'dent', at: { frame: '#face', u: 0.3, v: 0.46 }, r: { of: '#face', dim: 'w', k: 0.15 }, h: -0.55 },
+          { kind: 'dent', at: { frame: '#face', u: 0.7, v: 0.46 }, r: { of: '#face', dim: 'w', k: 0.15 }, h: -0.55 },
+          { kind: 'ridge', at: { frame: '#face', u: 0.5, v: 0.3 }, to: { frame: '#face', u: 0.5, v: 0.62 }, r: { of: '#face', dim: 'w', k: 0.05 }, h: 0.45 },
+          { kind: 'bump', at: { frame: '#face', u: 0.24, v: 0.62 }, r: { of: '#face', dim: 'w', k: 0.17 }, h: 0.35 },
+          { kind: 'bump', at: { frame: '#face', u: 0.76, v: 0.62 }, r: { of: '#face', dim: 'w', k: 0.17 }, h: 0.35 },
+          { kind: 'bump', at: { frame: '#face', u: 0.5, v: 0.88 }, r: { of: '#face', dim: 'w', k: 0.12 }, h: 0.3 }
+        ],
         ink: S('skinInk'),
         relief: P('reliefFace'),
         shape: {

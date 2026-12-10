@@ -176,6 +176,7 @@ function solveParts(
             light: part.relief.light ?? [light.x, light.y],
             edgeCells: part.relief.edgeCells ?? 6,
             strand: part.relief.strand,
+            structures: part.structures,
             bbox: measure(world).bbox
           }
         : undefined,

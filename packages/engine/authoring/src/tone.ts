@@ -90,6 +90,8 @@ export interface ReliefField {
   light: [number, number]
   /** 形体项的「离边缘多少格算最亮」 */
   edgeCells: number
+  /** 件内结构（凸/凹/脊/沟/褶），design 坐标 */
+  structures?: ReadonlyArray<{ kind: string; at: [number, number]; to?: [number, number]; r: number; h: number; sharp?: number }>
   strand?: { weight: number; freqCells: number; along: 'x' | 'y' }
   /** 部件包围盒（design 坐标），由解算层填 */
   bbox: { x: number; y: number; w: number; h: number }
@@ -108,6 +110,7 @@ export interface ToneRenderOptions {
   compressInput?: boolean
   /** 实验用：把每层「半调之前的逐格连续值」交出来（原样，未压缩、未夹） */
   captureRaw?: (layerId: string, grid: Float32Array) => void
+  captureHeight?: (layerId: string, grid: Float32Array) => void
 }
 
 /** 形体光在「光向 + 形体」合成里的权重：0 = 只看光向，1 = 只看形体。 */
@@ -151,6 +154,8 @@ export function renderToneMap(
     const rf = layer.reliefField
     const fs = layer.formShade
     const dist = rf || fs ? distanceTransform(cov, cols, rows) : null
+    const Hgrid = rf && dist ? reliefHeightGrid(rf, dist, cov, cols, rows, cell, canvas.anchor) : null
+    if (opts.captureHeight && Hgrid) opts.captureHeight(layer.id, Hgrid)
     const hasSpread = Boolean(layer.gradient || layer.field)
     // 压缩实验：先把逐格「连续明暗值」整层算出来，再按观测区间单调映射
     let rawLevel: Float32Array | null = null
@@ -165,7 +170,14 @@ export function renderToneMap(
           if ((cov[i] as number) < 0.5) continue
           const cx0 = canvas.anchor[0] + (col + 0.5) * cell
           const cy0 = canvas.anchor[1] + (row + 0.5) * cell
-          rawLevel[i] = reliefRawLevel(rf, dist ? (dist[i] as number) : 0, cx0, cy0, cell)
+          rawLevel[i] = reliefRawLevel(
+            rf,
+            dist ? (dist[i] as number) : 0,
+            cx0,
+            cy0,
+            cell,
+            Hgrid ? litFromHeight(Hgrid, cols, rows, cell, rf.light, LIGHT_GAIN, col, row) : undefined
+          )
           vals.push(rawLevel[i] as number)
         }
       }
@@ -191,25 +203,16 @@ export function renderToneMap(
           const t = ((rawLevel[i] as number) - rawLo) / span
           level = (t < 0 ? 0 : t > 1 ? 1 : t) * Math.max(1, layer.maxLevel ?? 4)
         } else if (rf && dist) {
-          // ---- 引擎推导的明暗场 ----
-          const b = rf.bbox
-          const mid = { x: b.x + b.w / 2, y: b.y + b.h / 2 }
-          const k = Math.min(1, (dist[i] as number) / Math.max(0.001, rf.edgeCells))
-          const edgeLit = k * k * (3 - 2 * k)
-          const [lx, ly] = rf.light
-          const half = Math.max(1e-6, (Math.abs(lx) * b.w) / 2 + (Math.abs(ly) * b.h) / 2)
-          const lightLit = Math.max(0, Math.min(1, ((cx - mid.x) * lx + (cy - mid.y) * ly) / half / 2 + 0.5))
-          // 软并集而不是加权平均：任一项强就接近 1，受光面因此是**宽平顶**而不是单峰。
-          // 加权平均只会得到一个尖峰，满墨面积不到 5%，p95 上不去（实测 0.36 vs 目标 0.55）。
-          const e = Math.min(1, Math.max(0, rf.edgeWeight * edgeLit))
-          const g = Math.min(1, Math.max(0, rf.lightWeight * lightLit))
-          let lit = 1 - (1 - e) * (1 - g)
-          if (rf.strand) {
-            const proj = rf.strand.along === 'x' ? cx - mid.x : cy - mid.y
-            const s = 0.5 + 0.5 * Math.sin((2 * Math.PI * proj) / (rf.strand.freqCells * cell))
-            lit = lit * (1 - rf.strand.weight) + s * rf.strand.weight
-          }
-          level = rf.lo + (rf.hi - rf.lo) * (lit < 0 ? 0 : lit > 1 ? 1 : lit)
+          // 引擎推导的明暗场：与「输入区间压缩」那条探针共用同一个求值函数，
+          // 这样 reliefOf 量到的就是渲染真正用的值（有高度场时由高度场给 lit）。
+          level = reliefRawLevel(
+            rf,
+            dist[i] as number,
+            cx,
+            cy,
+            cell,
+            Hgrid ? litFromHeight(Hgrid, cols, rows, cell, rf.light, LIGHT_GAIN, col, row) : undefined
+          )
         } else if (layer.gradient) {
           const g = layer.gradient
           const [nx, ny] = g.normal
@@ -248,10 +251,18 @@ export function renderToneMap(
     }
   }
 /**
- * 明暗场的逐格连续值（音调）。抽成独立函数，是为了让「输入区间压缩」实验
- * 能先在整层上取观测区间（p2..p98），再单调映射到 [0,1]。
+ * 明暗场的逐格连续值（音调）。**渲染与探针都走这一个函数**：主循环与「输入区间压缩」
+ * 的预扫用同一条求值路径，探针（collect.reliefOf）因此不会量到一份过时的旧公式。
+ * litOverride 给了就跳过形体/主光项（件内结构存在时由高度场法线给出 lit）。
  */
-function reliefRawLevel(rf: ReliefField, dist: number, cx: number, cy: number, cell: number): number {
+function reliefRawLevel(
+  rf: ReliefField,
+  dist: number,
+  cx: number,
+  cy: number,
+  cell: number,
+  litOverride?: number
+): number {
   const b = rf.bbox
   const mid = { x: b.x + b.w / 2, y: b.y + b.h / 2 }
   const k = Math.min(1, dist / Math.max(0.001, rf.edgeCells))
@@ -259,9 +270,11 @@ function reliefRawLevel(rf: ReliefField, dist: number, cx: number, cy: number, c
   const [lx, ly] = rf.light
   const half = Math.max(1e-6, (Math.abs(lx) * b.w) / 2 + (Math.abs(ly) * b.h) / 2)
   const lightLit = Math.max(0, Math.min(1, ((cx - mid.x) * lx + (cy - mid.y) * ly) / half / 2 + 0.5))
+  // 软并集而不是加权平均：任一项强就接近 1，受光面因此是**宽平顶**而不是单峰。
+  // 加权平均只会得到一个尖峰，满墨面积不到 5%，p95 上不去（实测 0.36 vs 目标 0.55）。
   const e = Math.min(1, Math.max(0, rf.edgeWeight * edgeLit))
   const g = Math.min(1, Math.max(0, rf.lightWeight * lightLit))
-  let lit = 1 - (1 - e) * (1 - g)
+  let lit = litOverride !== undefined ? litOverride : 1 - (1 - e) * (1 - g)
   if (rf.strand) {
     const proj = rf.strand.along === 'x' ? cx - mid.x : cy - mid.y
     const s = 0.5 + 0.5 * Math.sin((2 * Math.PI * proj) / (rf.strand.freqCells * cell))
@@ -319,3 +332,86 @@ export function boostLocalContrast(tone: ToneMap, radiusPx: number, amount: numb
   }
   return { width, height, data: out }
 }
+
+// ---------------------------------------------------------------- 件内结构（高度场）
+
+/** 结构项的解析高度（可逐格与闭式解对账）。sharp=2 圆滑、sharp=1 折线（褶）。 */
+export function structureHeight(
+  s: { kind: string; at: [number, number]; to?: [number, number]; r: number; h: number; sharp?: number },
+  x: number,
+  y: number
+): number {
+  const p = s.sharp === 1 ? 1 : 2
+  let d: number
+  if (s.to) {
+    const ax = s.at[0]
+    const ay = s.at[1]
+    const dx = s.to[0] - ax
+    const dy = s.to[1] - ay
+    const L2 = dx * dx + dy * dy
+    const t = L2 > 0 ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L2)) : 0
+    d = Math.hypot(x - (ax + dx * t), y - (ay + dy * t))
+  } else {
+    d = Math.hypot(x - s.at[0], y - s.at[1])
+  }
+  const u = d / Math.max(1e-6, s.r)
+  if (u >= 1) return 0
+  return s.h * (p === 1 ? 1 - u : 1 - u * u)
+}
+
+/** 整层高度场：形体项（到边界距离的平滑台阶）+ 结构项。 */
+export function reliefHeightGrid(
+  rf: ReliefField,
+  dist: Float32Array,
+  cov: Float32Array,
+  cols: number,
+  rows: number,
+  cell: number,
+  anchor: [number, number]
+): Float32Array {
+  const H = new Float32Array(cols * rows)
+  const structs = rf.structures ?? []
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < cols; col++) {
+      const i = row * cols + col
+      if ((cov[i] as number) < 0.5) continue
+      const k = Math.min(1, (dist[i] as number) / Math.max(0.001, rf.edgeCells))
+      let h = k * k * (3 - 2 * k)
+      if (structs.length > 0) {
+        const cx = anchor[0] + (col + 0.5) * cell
+        const cy = anchor[1] + (row + 0.5) * cell
+        for (const s of structs) h += structureHeight(s, cx, cy)
+      }
+      H[i] = h
+    }
+  }
+  return H
+}
+
+/**
+ * 受光量：高度梯度的法线与主光点积 → 0..1。这是「明暗来自形体」的落点。
+ *
+ * 梯度按**每格的格高差**求，不按每像素：结构半径是以几十像素计的，按像素求导会把斜率
+ * 削掉一个 pitch（实测结构对画面零影响），而按格求导后 gain 与网点间距无关——
+ * 换 pitch 不用重调参数，这也符合「结构半径用相对量」的初衷。
+ * cell 只用于保持签名稳定（斜率已归一化到格），不参与求值。
+ */
+export function litFromHeight(
+  H: Float32Array,
+  cols: number,
+  rows: number,
+  cell: number,
+  light: [number, number],
+  gain: number,
+  col: number,
+  row: number
+): number {
+  const at = (c: number, r: number): number => H[r * cols + c] as number
+  const hx = col > 0 && col < cols - 1 ? (at(col + 1, row) - at(col - 1, row)) / 2 : 0
+  const hy = row > 0 && row < rows - 1 ? (at(col, row + 1) - at(col, row - 1)) / 2 : 0
+  const v = 0.5 + gain * (-hx * light[0] - hy * light[1])
+  return v < 0 ? 0 : v > 1 ? 1 : v
+}
+
+/** 高度 → 受光量的放大系数（引擎常量） */
+const LIGHT_GAIN = 2.2

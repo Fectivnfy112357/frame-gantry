@@ -70,6 +70,18 @@ export interface ShapePartDoc {
    */
   formShade?: { radiusCells: number; near: number; far: number }
   /**
+   * 件内结构（凸/凹/脊/沟/褶）：作者用结构名词 + 相对量声明，引擎把它变成高度场。
+   * 坐标是 design 坐标；h 是无量纲幅度，高低由 kind 决定（凹/沟为负）。
+   */
+  structures?: Array<{
+    kind: 'bump' | 'dent' | 'ridge' | 'groove' | 'fold'
+    at: [number, number]
+    to?: [number, number]
+    r: number
+    h: number
+    sharp?: number
+  }>
+  /**
    * 引擎推导的明暗场（形体 + 主光 + 走向）。作者只声明「要有明暗」，
    * 窗口 lo/hi 由引擎按量程定标给出，不在这里手调。
    */
