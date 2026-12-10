@@ -17,8 +17,16 @@ export interface ShapePartDoc {
   geometry: { path: string } | { ref: string }
   /** 绑定到关节；缺省绑 root */
   bind?: { joint: string; offset?: [number, number]; rotation?: number }
-  /** 填充：语义 ramp 名 + 档位（数字或 'auto'） */
-  fill: { ramp: string; level?: number | 'auto' }
+  /**
+   * 填充：语义 ramp 名 + 档位（数字或 'auto'）。
+   * gradient：沿 normal 方向在部件包围盒上把档位从 from 线性插到 to——
+   * 半调/网点需要一个**连续音调源**，平涂一件一个档只能画出剪影。
+   */
+  fill: {
+    ramp: string
+    level?: number | 'auto'
+    gradient?: { normal: [number, number]; from: number; to: number }
+  }
   /**
    * 描边。width 用 design 单位给，渲染时按 cell 取整成整数格宽（保证粗细一致）。
    * over：这些部件的填充会压掉本件描边的接缝段（上臂→前臂这类同材质连续体不再各自描一圈）。

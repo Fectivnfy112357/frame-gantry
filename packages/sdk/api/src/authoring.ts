@@ -20,6 +20,7 @@ import {
   checkCameraPlan,
   checkFigureDoc,
   checkGridAlign,
+  checkLevelsAgainstPalette,
   checkShapeDoc,
   type CheckResult,
   type DocError
@@ -32,9 +33,11 @@ import { encodePng } from '../../../engine/authoring/src/rasterize/png.ts'
 import {
   checkChainOrder,
   rasterApply,
+  applyScreens,
   upscaleNearest,
   createImage,
-  type RasterImage
+  type RasterImage,
+  type HalftoneScreen
 } from '../../../engine/raster/src/index.ts'
 
 export type DocKind = 'shape' | 'figure' | 'raster-chain' | 'camera-plan' | 'palette'
@@ -106,14 +109,20 @@ export function definePaletteDoc(input: unknown): PaletteDoc {
 }
 
 /** 只校验：给 doc 与 kind，返回结构化错误；不起浏览器、不渲一帧。 */
-export function checkDoc(doc: unknown, kind?: DocKind): DocCheck {
+export function checkDoc(doc: unknown, kind?: DocKind, palette?: PaletteDoc): DocCheck {
   const d = assertObject(doc) as { kind?: string }
   const k = (kind ?? d.kind) as DocKind
+  const merge = (base: CheckResult): DocCheck => {
+    if (!palette) return toCheck(base)
+    const extra = checkLevelsAgainstPalette(d as ShapeDoc, palette.ramps)
+    const errors = [...base.errors, ...extra.errors]
+    return { ok: errors.length === 0, errors, closures: base.closures }
+  }
   switch (k) {
     case 'shape':
-      return toCheck(checkShapeDoc(d as ShapeDoc))
+      return merge(checkShapeDoc(d as ShapeDoc))
     case 'figure':
-      return toCheck(checkFigureDoc(d as FigureDoc))
+      return merge(checkFigureDoc(d as FigureDoc))
     case 'camera-plan':
       return toCheck(checkCameraPlan(d as CameraPlan))
     case 'raster-chain': {
@@ -158,6 +167,11 @@ export interface FilmSpec {
   upscale?: number
   /** 采样网格边长（design 单位）；缺省取栅格链的 grid.cell */
   cell?: number
+  /**
+   * 网点屏（raster.halftone）：在**输出分辨率**上把画面重新打成网点。
+   * 与栅格链是两段：链在图元网格上算（quantize/dither），屏在放大后的像素上算（点径必须连续）。
+   */
+  screens?: HalftoneScreen[]
   figure?: FigureDoc
   shape?: ShapeDoc
   palette: PaletteDoc
@@ -304,6 +318,18 @@ export function drawFrame(
   for (const layer of solved.layers) {
     const base = paletteColor(spec.palette, layer)
     const lighting = layer.lighting
+    const gradient = layer.gradient
+    const gradientAt = gradient
+      ? (cx: number, cy: number): [number, number, number, number] => {
+          const [nx, ny] = gradient.normal
+          const { x, y, w, h } = gradient.bbox
+          const cxMid = x + w / 2
+          const cyMid = y + h / 2
+          const half = Math.max(1e-6, (Math.abs(nx) * w) / 2 + (Math.abs(ny) * h) / 2)
+          const t = Math.max(0, Math.min(1, ((cx - cxMid) * nx + (cy - cyMid) * ny) / half / 2 + 0.5))
+          return rampColor(spec.palette, layer.role, gradient.from + (gradient.to - gradient.from) * t)
+        }
+      : undefined
     fillCells(canvas, layer.polygon, base, {
       clip: layer.clip,
       exclude: layer.exclude,
@@ -321,7 +347,7 @@ export function drawFrame(
                   lo: lighting.lo
                 })
             )
-        : undefined
+        : gradientAt
     })
   }
   let image: RasterImage = { width: cols, height: rows, data: canvas.data }
@@ -343,6 +369,14 @@ export function drawFrame(
   }
   const upscale = spec.upscale ?? 1
   if (upscale !== 1) image = upscaleNearest(image, upscale)
+  if (spec.screens && spec.screens.length > 0) {
+    const screened = applyScreens(image, spec.screens, (hexOrRole) => resolveScreenColor(spec.palette, hexOrRole))
+    image = screened.image
+    observations.warnings.push(
+      'screens: ' + screened.observations.screens.join('+') + ' dots=' + screened.observations.dots +
+      ' radiusUsed=[' + screened.observations.radiusUsed.map((n) => n.toFixed(3)).join(',') + ']'
+    )
+  }
   if (camera && camera.progress > 0) observations.warnings.push('camera progress ' + camera.progress.toFixed(2) + ' is not applied in this build')
   return { image, observations }
 }
@@ -395,6 +429,21 @@ export function describe(query: { kind?: DocKind } = {}): Record<string, unknown
     return { kind: query.kind, supported: catalog.docs.includes(query.kind) }
   }
   return catalog
+}
+
+/** 屏色：支持 #rrggbb 与 palette role（role 取该 ramp 的基档，ramp 只有一档时取它）。 */
+function resolveScreenColor(palette: PaletteDoc, hexOrRole: string): [number, number, number] {
+  if (/^#[0-9a-fA-F]{6}$/.test(hexOrRole)) {
+    const c = parseHex(hexOrRole)
+    return [c.r, c.g, c.b]
+  }
+  const ramp = palette.ramps[hexOrRole]
+  if (!ramp || ramp.length === 0) {
+    throw new SdkError('E_PALETTE_ROLE', 'screen color "' + hexOrRole + '" is neither #rrggbb nor a palette role')
+  }
+  const hex = ramp[Math.min(ramp.length - 1, 1)] as string
+  const c = parseHex(hex)
+  return [c.r, c.g, c.b]
 }
 
 function rampColor(palette: PaletteDoc, role: string, level: number): [number, number, number, number] {

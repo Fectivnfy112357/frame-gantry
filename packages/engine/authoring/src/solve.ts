@@ -39,6 +39,8 @@ export interface ResolvedLayer {
   exclude?: Polygon[]
   /** 逐格分档光照；给了就忽略固定 level（按格心求 bias） */
   lighting?: LightingSpec
+  /** 沿方向插值的档位渐变（音调源）：level = from → to 在包围盒上线性插值 */
+  gradient?: { normal: [number, number]; from: number; to: number; bbox: { x: number; y: number; w: number; h: number } }
   order: number
   from: string
 }
@@ -140,6 +142,14 @@ function solveParts(
       polygon: world,
       lighting: part.terminator
         ? terminatorFor(world, part, light, baseLevel)
+        : undefined,
+      gradient: part.fill.gradient
+        ? {
+            normal: part.fill.gradient.normal,
+            from: part.fill.gradient.from,
+            to: part.fill.gradient.to,
+            bbox: measure(world).bbox
+          }
         : undefined,
       order: part.order,
       from: label + ':' + part.id

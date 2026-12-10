@@ -69,13 +69,25 @@ function checkPart(part: ShapePartDoc, index: number, joints: readonly string[] 
   if (typeof part.fill?.ramp !== 'string' || part.fill.ramp.length === 0) {
     errors.push({ code: 'E_CEL_RAMP', pointer: ptr + '.fill.ramp', detail: 'fill.ramp must name a semantic ramp' })
   } else if (part.fill.level !== undefined && part.fill.level !== 'auto') {
-    const roll = celRamp({ baseRole: part.fill.ramp, levels: 3 })
-    if (!Number.isInteger(part.fill.level) || part.fill.level < 0 || part.fill.level >= roll.levels) {
+    // 档位的上界属于 palette（ramp 长度），不属于文档本身；这里只查「是不是合法档号」，
+    // 真正的越界由 checkLevelsAgainstPalette(doc, palette) 判。
+    if (!Number.isInteger(part.fill.level) || part.fill.level < 0) {
       errors.push({
         code: 'E_CEL_LEVEL',
         pointer: ptr + '.fill.level',
-        detail: 'level ' + String(part.fill.level) + ' is outside [0,' + String(roll.levels - 1) + ']'
+        detail: 'level must be a non-negative integer, got ' + String(part.fill.level)
       })
+    }
+  }
+  if (part.fill.gradient) {
+    const g = part.fill.gradient
+    const okNums = [g.from, g.to, g.normal[0], g.normal[1]].every((n) => Number.isFinite(n))
+    if (!okNums) {
+      errors.push({ code: 'E_CEL_GRADIENT', pointer: ptr + '.fill.gradient', detail: 'gradient needs finite normal/from/to' })
+    } else if (Math.hypot(g.normal[0], g.normal[1]) < 1e-6) {
+      errors.push({ code: 'E_CEL_GRADIENT', pointer: ptr + '.fill.gradient.normal', detail: 'gradient normal must not be zero' })
+    } else if (g.from < 0 || g.to < 0) {
+      errors.push({ code: 'E_CEL_GRADIENT', pointer: ptr + '.fill.gradient', detail: 'gradient from/to must be >= 0' })
     }
   }
   if (part.stroke && !(part.stroke.width > 0)) {
@@ -161,6 +173,37 @@ export function checkCameraPlan(doc: CameraPlan): CheckResult {
     errors.push({ code: 'E_CAMERA_FOV', pointer: 'fov', detail: 'fov must be within (0,180)' })
   }
   return { ok: errors.length === 0, errors, closures: emptyClosures() }
+}
+
+/**
+ * 档位闭包（对 palette）：每个部件的 fill.level 与 gradient from/to 必须落在该 ramp 的长度内。
+ * 这条判据需要 palette，所以不放进 checkShapeDoc（那份只看文档自身）。
+ */
+export function checkLevelsAgainstPalette(
+  doc: ShapeDoc | FigureDoc,
+  ramps: Record<string, readonly string[]>
+): CheckResult {
+  const errors: DocError[] = []
+  doc.parts.forEach((p, i) => {
+    const ramp = ramps[p.fill.ramp]
+    const ptr = 'parts[' + i + '].fill'
+    if (!ramp) {
+      errors.push({ code: 'E_PALETTE_ROLE', pointer: ptr + '.ramp', detail: 'palette has no ramp "' + p.fill.ramp + '"' })
+      return
+    }
+    const max = ramp.length - 1
+    if (p.fill.level !== undefined && p.fill.level !== 'auto' && Number.isInteger(p.fill.level) && p.fill.level > max) {
+      errors.push({ code: 'E_CEL_LEVEL', pointer: ptr + '.level', detail: 'level ' + p.fill.level + ' exceeds ramp "' + p.fill.ramp + '" length ' + ramp.length })
+    }
+    if (p.fill.gradient && (p.fill.gradient.from > max || p.fill.gradient.to > max)) {
+      errors.push({
+        code: 'E_CEL_GRADIENT',
+        pointer: ptr + '.gradient',
+        detail: 'gradient from/to must be within [0,' + max + '] for ramp "' + p.fill.ramp + '"'
+      })
+    }
+  })
+  return { ok: errors.length === 0, errors, closures: { totalPaths: 0, closedPaths: 0, levels: {} } }
 }
 
 /** 网格对齐：design-space 尺寸与 anchor 必须是 cell 的整数倍（判据「网格对齐」）。 */

@@ -53,3 +53,25 @@ FigureDoc/PaletteDoc/RasterChainDoc
 - `composeProject` 产出的 Project 字段齐备但没跑 zod；文档没写进 `manifest.assets[]`。
 - `encodeFrames` 调 ffmpeg 的代码在，但没跑过。
 - 角色几何是手工调的：手臂是四段直线、没有肌肉起伏、没有手指、头发没有分束——这些是内容工作量。
+
+## 第三个 demo：网点屏（tidal-frame）
+
+```bash
+node --experimental-strip-types src/tooling/demo/tidal-frame.mjs
+# 交叉验证（需要先把参考帧解成裸 RGB，解码不属于引擎）：
+#   cp <ref> /tmp/refanalysis/ref.jpg
+#   python3 -c "from PIL import Image; d=Image.open('/tmp/refanalysis/ref.jpg').convert('RGB').tobytes(); open('/tmp/refanalysis/ref-rgb.raw','wb').write(d)"
+node --experimental-strip-types src/tooling/demo/screen-reference.mjs /tmp/refanalysis/ref-rgb.raw 1191 606
+```
+
+产物：`out/demo/tidal-frame/frame-00000.png`（引擎自绘）、`out/demo/tidal-frame/reference-rescreened.png`（用引擎屏算子重打参考帧的音调场）。
+
+**引擎承担**：`packages/engine/raster/src/screen.ts` 的 `applyScreens`——
+网点间距/角度/相位、点径上下限、`mapping: area|radius`、gamma/contrast、圆/方点、
+半平面遮罩、分隔线、点色与底色。它作用于**任意已渲染的 RasterImage**，不认识角色与题材。
+
+**内容承担**：音调图（人像剪影的路径与档位/渐变）、两区各自的底色与点色、斜切的位置与斜率。
+
+参考帧实测（`/tmp/refanalysis` 里的探针，非引擎）：网点间距 10 px（两区相同）、
+点径 0–7.6 px、墨量峰值 0.45（左）/0.50（右）、斜切 `x = -0.267·y + 730`（15° 偏离竖直）、
+左区 `#e00080` 底 + `#990854` 点、右区 `#121413` 底 + `#c7c8c7` 点、分隔线 `#22181e` 3 px。
