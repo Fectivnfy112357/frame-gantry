@@ -1,0 +1,69 @@
+{
+  "$ref": "#/definitions/type-doc",
+  "definitions": {
+    "type-doc": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "type"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "text": {
+          "type": "string"
+        },
+        "font": {
+          "type": "object",
+          "properties": {
+            "family": {
+              "type": "string",
+              "minLength": 1
+            },
+            "weight": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            }
+          },
+          "required": [
+            "family",
+            "weight"
+          ],
+          "additionalProperties": false
+        },
+        "size": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "tracking": {
+          "type": "number"
+        },
+        "levels": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 16
+        },
+        "ramp": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        }
+      },
+      "required": [
+        "kind",
+        "id",
+        "text",
+        "font",
+        "size"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "$schema": "http://json-schema.org/draft-07/schema#"
+}
