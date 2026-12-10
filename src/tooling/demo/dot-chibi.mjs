@@ -24,7 +24,7 @@ const P = {
   pupil: { rx: 0.016, ry: 0.019 },
   brow: { dx: 0.068, dy: -0.062, w: 0.044, h: 0.010 },
   mouth: { dy: 0.056, w: 0.046, h: 0.016 },
-  blush: { dx: 0.086, dy: 0.026, rx: 0.026, ry: 0.012 },
+  blush: { dx: 0.086, dy: 0.026, rx: 0.034, ry: 0.016 },
   body: { cx: 0.5, top: 0.625, bottom: 0.820, wTop: 0.150, wBottom: 0.165 },
   collar: { top: 0.648, drop: 0.036, w: 0.062 },
   sleeve: { dx: 0.180, top: 0.700, bottom: 0.845, w: 0.045 },
@@ -59,7 +59,14 @@ const palette = definePaletteDoc({
     clothLight: { stops: ['#c8cbd8', '#eef1f7', '#ffffff'], steps: 10 },
     band: { stops: ['#5c1220', '#a3243a', '#e0576b', '#ffa3b0'], steps: 12 },
     strand: { stops: ['#6e79b4', '#b9c6ea', '#f2f6ff'], steps: 10 },
-    zone: { stops: ['#241f38', '#453a66', '#6f5c9c', '#a08ec8'], steps: 12 }
+    zone: { stops: ['#241f38', '#453a66', '#6f5c9c', '#a08ec8'], steps: 12 },
+    hair0: { stops: ['#0e1428', '#1b2545', '#2b3457', '#3b4a76'], steps: 24 },
+    hair1: { stops: ['#2b3457', '#4a5578', '#6e79b4', '#93a0d0'], steps: 24 },
+    hair2: { stops: ['#6e79b4', '#a9b6e0', '#e6ecfb', '#ffffff'], steps: 24 },
+    bandRed: { stops: ['#4a0e1a', '#a3243a', '#ff8fa0'], steps: 24 },
+    strandBlue: { stops: ['#7d8cb8', '#c8d6f2', '#ffffff'], steps: 20 },
+    apron: { stops: ['#b9c0d0', '#e8ecf5', '#ffffff'], steps: 20 },
+    trim: { stops: ['#4a2f14', '#8a5a22', '#c8963e', '#f0cf7a'], steps: 20 }
   }
 })
 
@@ -89,7 +96,11 @@ const segs = (spine, widths, cap0 = 'round', cap1 = 'round', per = 6) => {
 part({
   id: 'hair.back',
   geometry: { path: snappedPath([{ x: sx(0.25), y: sy(0.0625) }, { x: sx(0.2812), y: sy(0.125) }, { x: sx(0.2188), y: sy(0.1875) }, { x: sx(0.1875), y: sy(0.25) }, { x: sx(0.1719), y: sy(0.3125) }, { x: sx(0.1562), y: sy(0.375) }, { x: sx(0.125), y: sy(0.4375) }, { x: sx(0.0781), y: sy(0.5) }, { x: sx(0.1562), y: sy(0.5625) }, { x: sx(0.0938), y: sy(0.625) }, { x: sx(0.0781), y: sy(0.6875) }, { x: sx(0.0625), y: sy(0.75) }, { x: sx(0.125), y: sy(0.8125) }, { x: sx(0.2656), y: sy(0.875) }, { x: sx(0.7969), y: sy(0.875) }, { x: sx(0.8438), y: sy(0.8125) }, { x: sx(0.875), y: sy(0.75) }, { x: sx(0.9219), y: sy(0.6875) }, { x: sx(0.7969), y: sy(0.625) }, { x: sx(0.7812), y: sy(0.5625) }, { x: sx(0.75), y: sy(0.5) }, { x: sx(0.7969), y: sy(0.4375) }, { x: sx(0.75), y: sy(0.375) }, { x: sx(0.75), y: sy(0.3125) }, { x: sx(0.6875), y: sy(0.25) }, { x: sx(0.6562), y: sy(0.1875) }, { x: sx(0.5938), y: sy(0.125) }, { x: sx(0.3906), y: sy(0.0625) }]) },
-  fill: { ramp: 'hair', altLevel: 4 },
+  fill: { ramp: 'hair', altLevel: 4, bands: [
+    { ramp: 'hair0', from: 0, to: 0.34 },
+    { ramp: 'hair1', from: 0.34, to: 0.68 },
+    { ramp: 'hair2', from: 0.68, to: 1 }
+  ] },
   relief: { lo: 7, hi: 20, edgeWeight: 0.45, lightWeight: 0.55, edgeCells: 7, heightWeight: 0.25, rim: { widthCells: 1, gain: -9 }, highlights: [{ at: [0.5 * S, 0.10 * S], radius: 0.5 * S, gain: 7, falloff: 'edge', dir: [0, -1], widthCells: 1 }] },
   shade: [
     { id: 'strandA', path: polygonPath([{ x: sx(0.24), y: sy(0.30) }, { x: sx(0.33), y: sy(0.24) }, { x: sx(0.30), y: sy(0.55) }, { x: sx(0.21), y: sy(0.55) }]), bias: -1 },
@@ -166,6 +177,42 @@ part({ id: 'bow.right', geometry: { path: polygonPath([
   { x: sx(0.5 + 0.070), y: sy(0.718) }
 ]) }, fill: { ramp: 'tail', level: 2 } })
 part({ id: 'bow.knot', geometry: { path: ell(sx(0.5), sy(0.690), sx(0.016), sy(0.016)) }, fill: { ramp: 'tail', level: 3 } })
+
+// ⑩ 颜色区域（原图的多色就靠这些区域）
+part({
+  id: 'hair.band',
+  geometry: { path: segs([{ x: sx(0.30), y: sy(0.225) }, { x: sx(0.50), y: sy(0.205) }, { x: sx(0.70), y: sy(0.228) }], [sx(0.030), sx(0.034), sx(0.030)], 'round', 'round') },
+  fill: { ramp: 'bandRed' },
+  relief: { lo: 1, hi: 8, edgeWeight: 0.6, lightWeight: 0.4, edgeCells: 2 }
+})
+part({
+  id: 'hair.strand.left',
+  geometry: { path: segs([{ x: sx(0.36), y: sy(0.30) }, { x: sx(0.30), y: sy(0.44) }, { x: sx(0.29), y: sy(0.58) }], [sx(0.013), sx(0.015), sx(0.010)], 'round', 'round') },
+  fill: { ramp: 'strandBlue' },
+  relief: { lo: 0, hi: 7, edgeWeight: 0.5, lightWeight: 0.5, edgeCells: 2 }
+})
+part({
+  id: 'hair.strand.right',
+  geometry: { path: segs([{ x: sx(0.64), y: sy(0.30) }, { x: sx(0.70), y: sy(0.45) }, { x: sx(0.71), y: sy(0.58) }], [sx(0.013), sx(0.015), sx(0.010)], 'round', 'round') },
+  fill: { ramp: 'strandBlue' },
+  relief: { lo: 0, hi: 7, edgeWeight: 0.5, lightWeight: 0.5, edgeCells: 2 }
+})
+part({
+  id: 'apron',
+  geometry: { path: polygonPath([
+    { x: sx(0.5 - 0.085), y: sy(0.700) }, { x: sx(0.5 + 0.085), y: sy(0.700) },
+    { x: sx(0.5 + 0.070), y: sy(0.800) }, { x: sx(0.5 - 0.070), y: sy(0.800) }
+  ]) },
+  fill: { ramp: 'apron' },
+  relief: { lo: 1, hi: 9, edgeWeight: 0.7, lightWeight: 0.3, edgeCells: 3 }
+})
+part({
+  id: 'apron.trim',
+  geometry: { path: segs([{ x: sx(0.5 - 0.075), y: sy(0.797) }, { x: sx(0.5 + 0.075), y: sy(0.797) }], [sy(0.012), sy(0.012)], 'flat', 'flat') },
+  fill: { ramp: 'trim' },
+  relief: { lo: 2, hi: 8, edgeWeight: 0.5, lightWeight: 0.5, edgeCells: 2 }
+})
+
 // ⑤ 脖子 + 脸
 part({ id: 'neck', geometry: { path: polygonPath([
   { x: sx(0.5 - 0.055), y: sy(0.545) },

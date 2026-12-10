@@ -252,6 +252,39 @@ function solveParts(
       }
     }
   }
+  // 同件多色带：按归一化位置把部件切成带，每带一个 clip 矩形 + 自己的 ramp。
+  // 落点只有这一处：渲染侧仍按「一个图层一个色带」处理，不知道 bands 的存在。
+  for (const part of ordered) {
+    const bands = part.fill.bands
+    if (!bands || bands.length === 0) continue
+    const world = worlds.get(part.id) as Polygon
+    const bbox = measure(world).bbox
+    const axis = bands[0]?.axis ?? 'y'
+    for (let i = 0; i < bands.length; i++) {
+      const b = bands[i] as { ramp: string; from: number; to: number; axis?: 'x' | 'y' }
+      const ax = b.axis ?? axis
+      const lo = ax === 'x' ? bbox.x : bbox.y
+      const hi = lo + (ax === 'x' ? bbox.w : bbox.h)
+      const p0 = lo + (hi - lo) * b.from
+      const p1 = lo + (hi - lo) * b.to
+      const rect = ax === 'x'
+        ? pathToPolygon('M ' + p0 + ' ' + bbox.y + ' L ' + p1 + ' ' + bbox.y + ' L ' + p1 + ' ' + (bbox.y + bbox.h) + ' L ' + p0 + ' ' + (bbox.y + bbox.h) + ' Z')
+        : pathToPolygon('M ' + bbox.x + ' ' + p0 + ' L ' + (bbox.x + bbox.w) + ' ' + p0 + ' L ' + (bbox.x + bbox.w) + ' ' + p1 + ' L ' + bbox.x + ' ' + p1 + ' Z')
+      layers.push({
+        id: part.id + '.band' + String(i),
+        role: b.ramp,
+        level: part.fill.level === undefined || part.fill.level === 'auto' ? 0 : part.fill.level,
+        polygon: world,
+        clip: rect,
+        reliefField: reliefOf(part, world, light),
+        maxLevel: (part.fill.bandsStep ?? 1) > 0 ? 23 : 23,
+        order: part.order,
+        unit: part.unit,
+        from: label + ':' + part.id + ':band' + String(i)
+      })
+    }
+  }
+
   // 局部前后：把「这件在某个区域里压到指定部件之上」落成一条追加图层。
   // 全局 order 只能给一个全序，同一条头发在额头要在前、在肩后要在后——那需要按区域改前后。
   for (const part of ordered) {
@@ -295,6 +328,24 @@ function terminatorFor(world: Polygon, part: ShapePartDoc, light: Vec2, baseLeve
     hi: spec.hi ?? 0.3,
     lo: spec.lo ?? -0.35,
     baseLevel
+  }
+}
+
+function reliefOf(part: ShapePartDoc, world: Polygon, light: Vec2) {
+  if (!part.relief) return undefined
+  return {
+    lo: part.relief.lo,
+    hi: part.relief.hi,
+    edgeWeight: part.relief.edgeWeight ?? 0.5,
+    lightWeight: part.relief.lightWeight ?? 0.5,
+    light: part.relief.light ?? [light.x, light.y],
+    edgeCells: part.relief.edgeCells ?? 6,
+    strand: part.relief.strand,
+    rim: part.relief.rim,
+    highlights: part.relief.highlights,
+    heightWeight: part.relief.heightWeight,
+    structures: part.structures,
+    bbox: measure(world).bbox
   }
 }
 
