@@ -20,11 +20,11 @@ const OUT = join(REPO, 'out', 'demo', 'dot-chibi')
 const S = 1024
 const P = {
   head: { cx: 0.5, cy: 0.440, rx: 0.180, ry: 0.166 },
-  eye: { dx: 0.055, dy: 0.000, rx: 0.030, ry: 0.032 },
-  pupil: { rx: 0.011, ry: 0.013 },
-  brow: { dx: 0.055, dy: -0.055, w: 0.036, h: 0.008 },
-  mouth: { dy: 0.048, w: 0.024, h: 0.010 },
-  blush: { dx: 0.082, dy: 0.022, rx: 0.028, ry: 0.012 },
+  eye: { dx: 0.068, dy: 0.000, rx: 0.048, ry: 0.054 },
+  pupil: { rx: 0.016, ry: 0.019 },
+  brow: { dx: 0.068, dy: -0.062, w: 0.044, h: 0.010 },
+  mouth: { dy: 0.056, w: 0.046, h: 0.016 },
+  blush: { dx: 0.086, dy: 0.026, rx: 0.026, ry: 0.012 },
   body: { cx: 0.5, top: 0.625, bottom: 0.820, wTop: 0.150, wBottom: 0.165 },
   collar: { top: 0.648, drop: 0.036, w: 0.062 },
   sleeve: { dx: 0.180, top: 0.700, bottom: 0.845, w: 0.045 },
@@ -85,7 +85,7 @@ part({
   id: 'hair.back',
   geometry: { path: snappedPath([{ x: sx(0.25), y: sy(0.0625) }, { x: sx(0.2812), y: sy(0.125) }, { x: sx(0.2188), y: sy(0.1875) }, { x: sx(0.1875), y: sy(0.25) }, { x: sx(0.1719), y: sy(0.3125) }, { x: sx(0.1562), y: sy(0.375) }, { x: sx(0.125), y: sy(0.4375) }, { x: sx(0.0781), y: sy(0.5) }, { x: sx(0.1562), y: sy(0.5625) }, { x: sx(0.0938), y: sy(0.625) }, { x: sx(0.0781), y: sy(0.6875) }, { x: sx(0.0625), y: sy(0.75) }, { x: sx(0.125), y: sy(0.8125) }, { x: sx(0.2656), y: sy(0.875) }, { x: sx(0.7969), y: sy(0.875) }, { x: sx(0.8438), y: sy(0.8125) }, { x: sx(0.875), y: sy(0.75) }, { x: sx(0.9219), y: sy(0.6875) }, { x: sx(0.7969), y: sy(0.625) }, { x: sx(0.7812), y: sy(0.5625) }, { x: sx(0.75), y: sy(0.5) }, { x: sx(0.7969), y: sy(0.4375) }, { x: sx(0.75), y: sy(0.375) }, { x: sx(0.75), y: sy(0.3125) }, { x: sx(0.6875), y: sy(0.25) }, { x: sx(0.6562), y: sy(0.1875) }, { x: sx(0.5938), y: sy(0.125) }, { x: sx(0.3906), y: sy(0.0625) }]) },
   fill: { ramp: 'hair', altLevel: 4 },
-  relief: { lo: 1.6, hi: 4.4, edgeWeight: 0.45, lightWeight: 0.55, edgeCells: 7, rim: { widthCells: 1, gain: -2.2 }, highlights: [{ at: [0.5 * S, 0.10 * S], radius: 0.5 * S, gain: 1.6, falloff: 'edge', dir: [0, -1], widthCells: 1 }] },
+  relief: { lo: 1.6, hi: 4.4, edgeWeight: 0.45, lightWeight: 0.55, edgeCells: 7, heightWeight: 0.25, rim: { widthCells: 1, gain: -2.2 }, highlights: [{ at: [0.5 * S, 0.10 * S], radius: 0.5 * S, gain: 1.6, falloff: 'edge', dir: [0, -1], widthCells: 1 }] },
   shade: [
     { id: 'strandA', path: polygonPath([{ x: sx(0.24), y: sy(0.30) }, { x: sx(0.33), y: sy(0.24) }, { x: sx(0.30), y: sy(0.55) }, { x: sx(0.21), y: sy(0.55) }]), bias: -1 },
     { id: 'strandB', path: polygonPath([{ x: sx(0.60), y: sy(0.22) }, { x: sx(0.70), y: sy(0.30) }, { x: sx(0.74), y: sy(0.55) }, { x: sx(0.64), y: sy(0.55) }]), bias: 1 },
@@ -199,7 +199,7 @@ const eye = (side) => {
 }
 eye(-1)
 eye(1)
-part({ id: 'nose', geometry: { path: ell(sx(0.5), sy(P.head.cy + 0.030), sx(0.010), sy(0.008)) }, fill: { ramp: 'skin', level: 1 } })
+part({ id: 'nose', geometry: { path: ell(sx(0.5), sy(P.head.cy + 0.030), sx(0.022), sy(0.014)) }, fill: { ramp: 'skin', level: 0 } })
 part({ id: 'mouth', geometry: { path: segs([
   { x: sx(0.5 - P.mouth.w * 0.55), y: sy(P.head.cy + P.mouth.dy - 0.004) },
   { x: sx(0.5 + P.mouth.w * 0.55), y: sy(P.head.cy + P.mouth.dy - 0.004) }

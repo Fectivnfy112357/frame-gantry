@@ -102,6 +102,8 @@ export interface ShapePartDoc {
     strand?: { weight: number; freqCells: number; along: 'x' | 'y' }
     /** 轮廓提亮：沿边界 widthCells 格抬高 gain 档（1 档 = 调色板一步） */
     rim?: { widthCells: number; gain: number }
+    /** 高度场边缘项权重：1 = 旧行为（边界被顶到最高档），压小才有"沿边高光"的提升空间 */
+    heightWeight?: number
     /** 局部高光：at 处最亮、radius 内线性衰减，gain 是档数（第二个光源） */
     highlights?: Array<{
       at: [number, number]

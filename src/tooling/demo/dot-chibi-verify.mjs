@@ -189,10 +189,10 @@ const cellsOf = (id) => cellsOfIn(parts, id)
   // 作者声明的变性判据：眼睛 6×6 格、左右各离脸心 4 格；嘴与鼻 2×1 格
   // 本轮反推把脸与眼改小了：旧的 6x6@±4 已不适用，按当前声明重新声明（判法仍是逐格严格相等，没有放宽）
   const EXPECT = [
-    { id: 'eye.left.socket', w: 5, h: 5, dx: -3.5, dy: 0 },
-    { id: 'eye.right.socket', w: 5, h: 5, dx: 3.5, dy: 0 },
-    { id: 'mouth', w: 2, h: 1, dx: 0, dy: 3 },
-    { id: 'nose', w: 2, h: 1, dx: 0, dy: 2 }
+    { id: 'eye.left.socket', w: 7, h: 7, dx: -4.5, dy: 0 },
+    { id: 'eye.right.socket', w: 7, h: 7, dx: 4.5, dy: 0 },
+    { id: 'mouth', w: 4, h: 1, dx: 0, dy: 3 },
+    { id: 'nose', w: 4, h: 2, dx: 0, dy: 1.5 }
   ]
   let bad = []
   for (const e of EXPECT) {
@@ -405,7 +405,7 @@ const cellsOf = (id) => cellsOfIn(parts, id)
     id: 'plate', order: 10,
     geometry: { path: polygonPath([{ x: 20 * CELL, y: 20 * CELL }, { x: 44 * CELL, y: 20 * CELL }, { x: 44 * CELL, y: 44 * CELL }, { x: 20 * CELL, y: 44 * CELL }]) },
     fill: { ramp: 't' },
-    relief: { lo: 0, hi: 8, edgeWeight: 0.0001, lightWeight: 0, edgeCells: 4, rim: { widthCells: 0, gain: 0 }, highlights: gain === 0 ? [] : [{ at: [32 * CELL, 32 * CELL], radius: 30 * CELL, gain, falloff: 'edge', dir, widthCells: 1 }] }
+    relief: { lo: 0, hi: 8, edgeWeight: 0.0001, lightWeight: 0, edgeCells: 4, heightWeight: 0, rim: { widthCells: 0, gain: 0 }, highlights: gain === 0 ? [] : [{ at: [32 * CELL, 32 * CELL], radius: 30 * CELL, gain, falloff: 'edge', dir, widthCells: 1 }] }
   }])
   const lvlAt = (dir, gain, x, y) => {
     const img = drawFrame({ ...spec(make(dir, gain)), palette: pal }, 0).image
@@ -431,21 +431,31 @@ const cellsOf = (id) => cellsOfIn(parts, id)
     const units = unitCellReport(solved, canvas)
     const u = units.find((x) => x.parts.length >= 4)
     if (!u) return { ok: false, why: '没有复合单元' }
-    const img = drawFrame({ ...spec(doc), upscale: 1 }, 0).image
+    // 只统计**单元自己的格**（用归属表过滤），不是 bbox —— bbox 里混着别件的颜色
+    const om = new Int32Array(64 * 64).fill(-1)
+    const res = drawFrame({ ...spec(doc), upscale: 1 }, 0, { ownerMap: om })
+    const img = res.image
+    const ids = res.ownerIds ?? []
+    const mine = new Set(ids.map((id, i) => (u.parts.some((part) => id === part || id.startsWith(part + '.')) ? i : -1)).filter((i) => i >= 0))
     const colors = new Set()
+    let midPx = null
+    let cornerPx = null
     for (let r = u.bbox.r0; r <= u.bbox.r1; r++) for (let c = u.bbox.c0; c <= u.bbox.c1; c++) {
+      if (!mine.has(om[r * 64 + c])) continue
       const p = pixelAt(img, c, r)
       colors.add(p[0] + ',' + p[1] + ',' + p[2])
+      if (!cornerPx) cornerPx = p
     }
     const mid = (a, b) => Math.round((a + b) / 2)
-    const pc = pixelAt(img, mid(u.bbox.c0, u.bbox.c1), mid(u.bbox.r0, u.bbox.r1))
-    const p0 = pixelAt(img, u.bbox.c0, u.bbox.r0)
+    midPx = pixelAt(img, mid(u.bbox.c0, u.bbox.c1), mid(u.bbox.r0, u.bbox.r1))
+    const pc = midPx
+    const p0 = cornerPx ?? pixelAt(img, u.bbox.c0, u.bbox.r0)
     const diff = Math.max(...[0, 1, 2].map((k) => Math.abs(pc[k] - p0[k])))
     return { ok: colors.size >= 3 && diff > 0, levels: colors.size, diff, cells: u.cells }
   }
   const m = measure(shape)
   ok('缺口⑤b: 眼部单元内 >=3 种颜色且中心格与角格不同色', m.ok, '色数=' + m.levels + ' 中心-角差=' + m.diff + ' 单元格=' + m.cells)
-  const flat = shapeOf(parts.map((p) => p.unit !== undefined && p.parts === undefined && (p.id.endsWith('.iris') || p.id.endsWith('.pupil') || p.id.endsWith('.spark')) ? { ...p, fill: { ...p.fill, ramp: 'eye', level: 1 }, relief: undefined } : p))
+  const flat = shapeOf(parts.map((p) => (p.unit === 'eye.left' || p.unit === 'eye.right' || p.unit === 'eye.left' || p.unit === 'eye.right') ? { ...p, fill: { ramp: 'eye', level: 1 }, relief: undefined } : p))
   const m2 = measure(flat)
   ok('缺口⑤b: 把眼内件压成同一档后判据必须红', !m2.ok, '色数=' + (m2.levels ?? 0) + ' 中心-角差=' + (m2.diff ?? '-'))
 }

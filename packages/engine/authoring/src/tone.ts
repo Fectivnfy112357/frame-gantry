@@ -125,6 +125,11 @@ export interface ReliefField {
    */
   rim?: { widthCells: number; gain: number }
   /**
+   * 高度场边缘项的权重（默认 1 = 旧行为）。1 时边界格被法线顶到 hi，
+   * 任何"往上加"的高光都是 +0；压到 0..1 之间才有提升空间。
+   */
+  heightWeight?: number
+  /**
    * 局部高光（第二个光源）：at 处最亮，radius 内线性衰减，gain 是档数。
    * 为什么要有它：relief 的主光只有一条方向，脸上「鼻尖亮一点」「腮红那团」这类
    * 局部受光无处表达——<locally> 不是靠调 lo/hi 能出来的。
@@ -318,7 +323,7 @@ function reliefRawLevel(
   // 加权平均只会得到一个尖峰，满墨面积不到 5%，p95 上不去（实测 0.36 vs 目标 0.55）。
   const e = Math.min(1, Math.max(0, rf.edgeWeight * edgeLit))
   const g = Math.min(1, Math.max(0, rf.lightWeight * lightLit))
-  let lit = litOverride !== undefined ? litOverride : 1 - (1 - e) * (1 - g)
+  let lit = litOverride !== undefined ? 0.5 + (litOverride - 0.5) * (rf.heightWeight ?? 1) : 1 - (1 - e) * (1 - g)
   if (rf.strand) {
     const proj = rf.strand.along === 'x' ? cx - mid.x : cy - mid.y
     const s = 0.5 + 0.5 * Math.sin((2 * Math.PI * proj) / (rf.strand.freqCells * cell))
@@ -342,7 +347,9 @@ function reliefRawLevel(
         if (dist > 0.5 + w) continue
         const dir = h.dir ?? [0, -1]
         const along = (cx - h.at[0]) * dir[0] + (cy - h.at[1]) * dir[1]
-        if (along > 0) level = Math.min(rf.hi, level + h.gain)
+        // 替换而不是叠加：带内的档位由这条高光直接给（高度场项在这里不再决定明暗），
+        // 否则边界本来就顶在 hi，加上去永远是 +0
+        if (along > 0) level = rf.lo + (rf.hi - rf.lo) * 0.5 + h.gain * (h.widthCells === undefined ? 1 : 1)
         continue
       }
       const d = Math.hypot(cx - h.at[0], cy - h.at[1])

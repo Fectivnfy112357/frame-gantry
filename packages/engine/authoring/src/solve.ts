@@ -194,6 +194,7 @@ function solveParts(
             strand: part.relief.strand,
             rim: part.relief.rim,
             highlights: part.relief.highlights,
+            heightWeight: part.relief.heightWeight,
             structures: part.structures,
             bbox: measure(world).bbox
           }
