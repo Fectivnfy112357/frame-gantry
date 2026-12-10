@@ -1,16 +1,17 @@
 /**
- * sketch —— 作者文档（**不含任何坐标**）→ 解算 → 诊断 → 网点出图。
+ * sketch —— 作者文档（**不含任何坐标**）→ 解算 → 诊断 → 多墨套印出图。
  *
- * 这是四类底层工具的装配点，本身不含新几何、不含新网点数学：
- *   一 相对定位  → layout/anchor.ts（命名锚点）+ layout/frame.ts（坐标系、单位、对齐到格）
- *   二 轮廓形体  → form/profile.ts（剖面）、form/taper.ts（束带）、form/shapes.ts（基础形），
- *                  mirror / repeat / 布尔在本文展开（都是**路径级**变换，不重写几何）
- *   三 音调角色  → tone/roles.ts（角色 → 点径，含相邻点径差）
- *   四 诊断      → diagnose.ts
+ * 这是底层工具的装配点，本身不含新几何、不含新网点数学：
+ *   一 相对定位  → layout/anchor.ts（命名锚点）+ layout/frame.ts（坐标系 / 命名单位 / 对齐到格）
+ *   二 轮廓形体  → form/profile.ts（剖面，左右可不同）、form/taper.ts（两点束带）、
+ *                  form/ribbon.ts（带宽度沿路径的线，S 形靠它）、form/shapes.ts（基础形）
+ *   三 音调角色  → tone/roles.ts（角色 → 点径 + 内部连续过渡）
+ *   四 诊断      → diagnose.ts（含按角色分档、遮挡按面积、空洞）
+ * 文档级能力：groups（带参数复用）、order 相对引用、内联布尔操作数、inks（多墨套印）。
  * 出图复用既有链：shapeSolve → renderToneMap（音调直通）→ applyScreensTone（网点屏）→ encodePng。
  *
  * 为什么出图不调 sdk 的 renderFrames：那条路径要求画布尺寸是 cell 的整数倍（1191 % 10 ≠ 0），
- * 而网点屏本来就可以在非整数倍画布上按相位铺点。这里只做三件事的编排，不改任何一条判据。
+ * 而网点屏本来就可以在非整数倍画布上按相位铺点。
  */
 import { createHash } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -33,6 +34,7 @@ import { pathToPolygon, checkClosed, mirrorPathX, remapPath, translatePath, type
 import { measure } from './geometry/measure.ts'
 import { profilePath, type ProfileSpec } from './form/profile.ts'
 import { taperPath, type TaperSpec } from './form/taper.ts'
+import { ribbonPath, type RibbonSpec } from './form/ribbon.ts'
 import { ellipsePath, rrectPath, polygonPath } from './form/shapes.ts'
 import {
   assignRoles,
@@ -52,40 +54,72 @@ import { shapeSolve } from './solve.ts'
 import { renderToneMap } from './tone.ts'
 import { encodePng } from './rasterize/png.ts'
 import { parseHex } from './shading/palette.ts'
-import { applyScreensTone, expandScreenDoc, toneFromRadiusNorm, toneToRadiusNorm } from '../../raster/src/index.ts'
+import { applyScreensTone, createImage, expandScreenDoc, toneFromRadiusNorm, toneToRadiusNorm, type RasterImage } from '../../raster/src/index.ts'
 
 // ---------------------------------------------------------------- 作者文档
 
 export type ShapeSpec =
   | ProfileSpec
   | TaperSpec
+  | RibbonSpec
   | { kind: 'ellipse'; frame: string; u: number; v: number; rx: MeasureSpec; ry: MeasureSpec }
   | { kind: 'rrect'; frame: string; u: number; v: number; w: MeasureSpec; h: MeasureSpec; r: MeasureSpec }
   | { kind: 'polygon'; pts: Pt[] }
 
+/** 一张墨：颜色 + 网角 + 点径区间。多张墨按数组顺序套印，纸色由 doc.paper 铺一次。 */
+export interface SketchInkDef {
+  id: string
+  /** 墨色 #rrggbb */
+  color: string
+  /** 网角（度）：多墨套印靠角度分开，避免同一套网格叠出大块摩尔纹 */
+  angle?: number
+  mapping?: 'ink' | 'area' | 'radius'
+  radius?: { min: number; max: number }
+  /** screen = 点径 ∝ 明度；inverse = 点径 ∝ 1−明度（浅纸 + 深墨用它） */
+  polarity?: 'screen' | 'inverse'
+}
+
+/** 顺序：直接给数，或「在谁之后 / 在谁之前」。后者不需要作者自己算魔法数字。 */
+export type OrderSpec = number | { after?: string | string[]; before?: string | string[] }
+
 export interface SketchPart {
   id: string
-  /** 音调角色（三）。引擎按光向与形体算出具体档位。 */
+  /** 音调角色（三）：决定点径档位与内部过渡幅度 */
   tone: ToneRole
-  /** 绘制序，缺省按数组下标 ×10 */
-  order?: number
+  /** 用哪张墨（四）。缺省取 inks[0] */
+  ink?: string
+  /** 层序：数或相对引用 */
+  order?: OrderSpec
   shape: ShapeSpec
-  /**
-   * 绕一个点旋转整个部件（度，y 轴向下时正角往顺时针）。
-   * 为什么要它：profile 只有竖直轴，而发束、袖、配件几乎都不是竖直的；
-   * 没有旋转就只能用 taper 画「对称楔形」，画不出「有走势的发束」。
-   * 顺序：先旋转基本件，再 mirror 复制旋转后的结果。
-   */
-  rotate?: { about: Pt; deg: number }
+  /** 内部过渡幅度（占该角色半档宽度的比例，0 = 平涂），默认 1 */
+  relief?: number
   /** 对称：true = 沿 shape 所在 frame 的竖直中线镜像；{about} = 沿给定点的竖轴 */
   mirror?: true | { about: Pt }
-  /** 沿直线阵列：count 份，从 from 均匀走到 to，每份额外旋转 rotate 度 */
+  /** 绕一个点旋转整个部件（度） */
+  rotate?: { about: Pt; deg: number }
+  /** 沿直线阵列 */
   repeat?: { count: number; from: Pt; to: Pt; rotate?: number }
-  /** 布尔交/减（语义，落到网点格的画/不画） */
-  clipTo?: string
-  subtract?: string[]
+  /** 布尔交/减：可以引用别的部件 id，也可以给内联形状（不需要造一件假部件） */
+  clipTo?: string | ShapeSpec
+  subtract?: Array<string | ShapeSpec>
   /** 描边：宽度用 MeasureSpec（建议 {cells:n}），颜色走 ink 角色 */
   stroke?: { width: MeasureSpec; tone?: ToneRole }
+}
+
+/**
+ * 带参数的部件组：组内部件用 '#' 前缀引用同组部件（帧、布尔、层序都适用）。
+ * 参数引用三种写法：{p:'x'} 数值、{p:'x', k:0.72} 数值乘系数、{s:'x'} 字符串。
+ */
+export interface GroupDef {
+  params: Record<string, number | string>
+  parts: SketchPart[]
+}
+
+/** 在 parts 数组里占一项：展开成 as.<组内部件 id> 的一组部件。 */
+export interface GroupUse {
+  use: string
+  as: string
+  params?: Record<string, number | string>
 }
 
 export interface SketchDoc {
@@ -93,53 +127,55 @@ export interface SketchDoc {
   schemaVersion: 1
   id: string
   canvas: { width: number; height: number }
-  /** 网点屏（复用既有 ScreenDoc；pitch = 网点间距） */
-  screen: ScreenDoc
+  /** 网点间距（输出像素） */
+  pitch: number
+  /** 纸色：整幅先铺一次 */
+  paper: string
+  /** 墨：按数组顺序套印 */
+  inks: SketchInkDef[]
   /** 光向（指向光源） */
   light: [number, number]
-  /** 命名单位：{ head: { of: 'head', dim: 'h' } } → 之后可写 { unit: 'head', k: 0.12 } */
+  /** 命名单位 */
   units?: Record<string, { of: string; dim: 'w' | 'h' }>
-  /** 最小特征尺度（格），默认 2 */
+  /** 最小特征尺度（格），默认 2；墨线/高光自动降一档 */
   minCells?: number
-  /** 相邻部位点径差下限（像素），默认 pitch × 0.05 */
+  /** 相邻同墨部位的点径差下限（像素），默认 pitch × 0.05 */
   minDotDeltaPx?: number
   /** 长度对齐到格（默认开） */
   snap?: { sizes?: 'cell' | 'none' }
+  /** 兼容单屏写法（旧文档）：没有 inks 时从这里推一张墨 + 纸色 */
+  screen?: ScreenDoc
+  groups?: Record<string, GroupDef>
+  parts: Array<SketchPart | GroupUse>
   baseTone?: number
-  parts: SketchPart[]
 }
 
-// ---------------------------------------------------------------- 解算结果
+// ---------------------------------------------------------------- 文档归一与校验
 
-export interface ResolvedPart {
-  id: string
-  /** 作者 id（mirror/repeat 展开前的那个） */
-  sourceId: string
-  role: ToneRole
-  roleIndex: number
-  order: number
-  path: string
-  polygon: Polygon
-  bbox: { x: number; y: number; w: number; h: number }
-  cells: { w: number; h: number; min: number }
-  norm: number
-  tone: number
-  spread: number
-  sizeHint: string
-  closed: boolean
-  stroke?: { width: number; cells: number; hint: string; tone?: ToneRole }
-}
-
-export interface ResolvedSketch {
-  doc: SketchDoc
-  parts: ResolvedPart[]
-  adjacency: AdjacencyPair[]
-  shape: ShapeDoc
-  palette: PaletteDoc
-  diagnostics: Diagnostic[]
-  adjustments: ToneAdjustment[]
-  scale: DotScale
-  timings: { resolveMs: number; diagnosticsMs: number }
+/** 旧写法（单屏 screen）→ 新写法（paper + inks 一张墨）。两者渲染等价。 */
+export function normalizeSketch(doc: SketchDoc): SketchDoc & { pitch: number; paper: string; inks: SketchInkDef[] } {
+  const pitch = doc.pitch ?? doc.screen?.pitch
+  if (!(pitch > 0)) throw new Error('E_SKETCH_DOC: needs pitch > 0')
+  if (doc.inks && doc.inks.length > 0) {
+    return { ...doc, pitch, paper: doc.paper ?? '#000000', inks: doc.inks }
+  }
+  const region = doc.screen?.regions?.[0]
+  if (!region) throw new Error('E_SKETCH_DOC: needs inks[] or screen.regions[0]')
+  return {
+    ...doc,
+    pitch,
+    paper: doc.paper ?? region.ground,
+    inks: [
+      {
+        id: region.id ?? 'main',
+        color: region.ink,
+        angle: doc.screen?.angle ?? 0,
+        mapping: region.mapping ?? 'area',
+        radius: region.radius ?? { min: 0, max: 0.5 },
+        polarity: region.polarity ?? 'screen'
+      }
+    ]
+  }
 }
 
 const EPS = 1e-9
@@ -149,64 +185,168 @@ function assertSketchDoc(doc: SketchDoc): void {
   if (doc?.kind !== 'sketch') errs.push('kind must be "sketch"')
   if (doc?.schemaVersion !== 1) errs.push('schemaVersion must be 1')
   if (!doc?.canvas || !(doc.canvas.width > 0) || !(doc.canvas.height > 0)) errs.push('canvas needs positive width/height')
-  if (!doc?.screen || !(doc.screen.pitch > 0)) errs.push('screen.pitch must be > 0')
   if (!Array.isArray(doc?.parts) || doc.parts.length === 0) errs.push('parts must be a non-empty array')
   if (!doc?.light || !(Math.hypot(doc.light[0], doc.light[1]) > EPS)) errs.push('light must be a non-zero vector')
-  // 角色分配用的是「音调 → 点径」的解析式；屏上若再叠一层音调重映射，两者会不一致。
   for (const r of doc?.screen?.regions ?? []) {
-    if (r.tone) errs.push('screen.regions[].tone 重映射与音调角色的解析式不能同时用：把 black/white/scale/gamma 从 region 里去掉')
+    if (r.tone) errs.push('screen.regions[].tone 重映射与音调角色的解析式不能同时用')
   }
   if (doc?.screen?.curve && ((doc.screen.curve.gamma ?? 1) !== 1 || (doc.screen.curve.contrast ?? 1) !== 1)) {
-    errs.push('screen.curve 必须是恒等（gamma=1, contrast=1），否则角色给的点径与实际点径不一致')
+    errs.push('screen.curve 必须是恒等（gamma=1, contrast=1）')
   }
   const ids = new Set<string>()
-  for (const p of doc?.parts ?? []) {
-    if (ids.has(p.id)) errs.push('duplicate part id "' + p.id + '"')
-    ids.add(p.id)
-    if (typeof p.id !== 'string' || p.id.length === 0) errs.push('part id must be a non-empty string')
-    if (!(TONE_ROLES as readonly string[]).includes(p.tone)) {
-      errs.push('part "' + p.id + '" tone must be one of ' + TONE_ROLES.join('|') + ', got ' + String(p.tone))
-    }
-    if ('frame' in p.shape && p.shape.frame !== 'canvas' && !ids.has(p.shape.frame)) {
-      errs.push(
-        'part "' + p.id + '" 的 shape.frame "' + p.shape.frame +
-          '" 还不是已声明的部件：坐标系只能引用「更早声明的部件」或 "canvas"'
-      )
+  const walk = (parts: readonly SketchPart[], prefix: string): void => {
+    for (const p of parts) {
+      const id = prefix ? prefix + '.' + p.id : p.id
+      if (ids.has(id)) errs.push('duplicate part id "' + id + '"')
+      ids.add(id)
+      if (!(TONE_ROLES as readonly string[]).includes(p.tone)) {
+        errs.push('part "' + id + '" tone must be one of ' + TONE_ROLES.join('|') + ', got ' + String(p.tone))
+      }
+      const frameOfSpec = (s: ShapeSpec): string | null => (s && typeof s === 'object' && 'frame' in s ? (s as { frame: string }).frame : null)
+      const f = frameOfSpec(p.shape)
+      if (f && f !== 'canvas' && !f.startsWith('#')) {
+        // 不在这里判「是否已声明」：组展开与声明顺序会让它误判，解析期给出更准的错误
+      }
     }
   }
+  const direct: SketchPart[] = []
+  for (const entry of doc?.parts ?? []) {
+    if ('use' in entry) {
+      const g = doc?.groups?.[entry.use]
+      if (!g) errs.push('unknown group "' + entry.use + '"')
+      else walk(g.parts, entry.as)
+    } else direct.push(entry)
+  }
+  walk(direct, '')
   if (errs.length > 0) throw new Error('E_SKETCH_DOC: ' + errs.join('; '))
 }
 
-function dotScaleOf(doc: SketchDoc): DotScale {
-  const region = (doc.screen.regions ?? [])[0]
-  if (!region) throw new Error('E_SKETCH_SCREEN: screen needs at least one region')
-  const mapping = { mapping: region.mapping ?? 'area', radius: region.radius ?? { min: 0, max: 0.5 } }
-  return {
-    toneToNorm: (t) => toneToRadiusNorm(t, mapping),
-    normToTone: (n) => toneFromRadiusNorm(n, mapping),
-    maxNorm: mapping.radius.max
+// ---------------------------------------------------------------- 部件组（带参数复用）
+
+/** 把 { p: 'name' } 递归替换成参数值。参数只能进数值位，不能进字符串位。 */
+function subst(value: unknown, params: Record<string, number | string>): unknown {
+  if (Array.isArray(value)) return value.map((v) => subst(v, params))
+  if (value && typeof value === 'object') {
+    const o = value as Record<string, unknown>
+    if (typeof o.s === 'string') {
+      const k = o.s
+      if (!(k in params) || typeof params[k] !== 'string') throw new Error('E_SKETCH_GROUP_PARAM: unknown string param "' + k + '"')
+      return params[k]
+    }
+    if (typeof o.p === 'string') {
+      const k = o.p
+      if (!(k in params) || typeof params[k] !== 'number') throw new Error('E_SKETCH_GROUP_PARAM: unknown param "' + k + '"')
+      return (params[k] as number) * (typeof o.k === 'number' ? o.k : 1)
+    }
+    const out: Record<string, unknown> = {}
+    for (const [k, v] of Object.entries(o)) out[k] = subst(v, params)
+    return out
   }
+  return value
 }
 
-interface Instance {
-  id: string
-  sourceId: string
-  path: string
-  sizeHint: string
-  /** 作者给的相对先后（缺省按数组下标 ×10） */
-  order: number
-  /** 同一部件展开出的第几份（mirror / repeat） */
-  seq: number
-  clipTo?: string
-  subtract?: string[]
-  stroke?: { width: number; cells: number; hint: string; tone?: ToneRole }
+/** 组内引用：任何以 '#' 开头的字符串 = 同组的某个部件（帧、布尔 id、层序引用都适用一条规则）。 */
+function prefixLocal(value: unknown, as: string): unknown {
+  if (typeof value === 'string') return value.startsWith('#') ? as + '.' + value.slice(1) : value
+  if (Array.isArray(value)) return value.map((v) => prefixLocal(v, as))
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {}
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) out[k] = prefixLocal(v, as)
+    return out
+  }
+  return value
 }
+
+export function expandGroups(doc: SketchDoc): SketchPart[] {
+  const groups = doc.groups ?? {}
+  const out: SketchPart[] = []
+  for (const entry of doc.parts) {
+    if (!('use' in entry)) {
+      out.push(entry as SketchPart)
+      continue
+    }
+    const use = entry as GroupUse
+    const g = groups[use.use]
+    if (!g) throw new Error('E_SKETCH_GROUP: unknown group "' + use.use + '"')
+    const params = { ...g.params, ...(use.params ?? {}) }
+    for (const gp of g.parts) {
+      const withParams = subst(gp, params) as SketchPart
+      const local = prefixLocal(withParams, use.as) as SketchPart
+      out.push({ ...local, id: use.as + '.' + gp.id })
+    }
+  }
+  return out
+}
+
+// ---------------------------------------------------------------- 层序（相对引用）
+
+function asList(x: string | string[] | undefined): string[] {
+  if (x === undefined) return []
+  return Array.isArray(x) ? x : [x]
+}
+
+/**
+ * 层序：数字照旧；{after/before} 走拓扑排序，作者不需要算魔法数字。
+ * 优先级 = 数字 order（没给则按下标 ×10），所以「声明顺序」仍然是默认的绘制顺序。
+ */
+export function resolveOrders(parts: readonly SketchPart[]): Map<string, number> {
+  const idx = new Map(parts.map((p, i) => [p.id, i] as [string, number]))
+  const prio = new Map<string, number>()
+  for (let i = 0; i < parts.length; i++) {
+    const p = parts[i] as SketchPart
+    prio.set(p.id, typeof p.order === 'number' ? p.order : i * 10)
+  }
+  const adj = new Map<string, Set<string>>()
+  const indeg = new Map<string, number>()
+  for (const p of parts) {
+    adj.set(p.id, new Set())
+    indeg.set(p.id, 0)
+  }
+  const addEdge = (a: string, b: string): void => {
+    if (!idx.has(a)) throw new Error('E_SKETCH_ORDER: order ref "' + a + '" is not a declared part')
+    if (!idx.has(b)) throw new Error('E_SKETCH_ORDER: order ref "' + b + '" is not a declared part')
+    const set = adj.get(a) as Set<string>
+    if (set.has(b)) return
+    set.add(b)
+    indeg.set(b, (indeg.get(b) as number) + 1)
+  }
+  for (const p of parts) {
+    const o = p.order
+    if (!o || typeof o === 'number') continue
+    for (const dep of asList(o.after)) addEdge(dep, p.id)
+    for (const dep of asList(o.before)) addEdge(p.id, dep)
+  }
+  const rank = new Map<string, number>()
+  const done = new Set<string>()
+  while (done.size < parts.length) {
+    let pick: string | null = null
+    let pickPrio = Infinity
+    for (const p of parts) {
+      if (done.has(p.id) || (indeg.get(p.id) as number) > 0) continue
+      const pr = prio.get(p.id) as number
+      if (pr < pickPrio) {
+        pickPrio = pr
+        pick = p.id
+      }
+    }
+    if (pick === null) {
+      const left = parts.filter((p) => !done.has(p.id)).map((p) => p.id)
+      throw new Error('E_SKETCH_ORDER: cyclic order constraints among ' + left.join(', '))
+    }
+    done.add(pick)
+    rank.set(pick, done.size - 1)
+    for (const nxt of adj.get(pick) as Set<string>) indeg.set(nxt, (indeg.get(nxt) as number) - 1)
+  }
+  return rank
+}
+
+// ---------------------------------------------------------------- 几何
 
 function sizeHintOf(spec: ShapeSpec, ctx: MeasureContext): string {
-  if (spec.kind === 'taper') {
-    const a = resolveMeasure(spec.w0, ctx)
-    const b = resolveMeasure(spec.w1, ctx)
-    return 'min(' + measureLabel(spec.w0) + ', ' + measureLabel(spec.w1) + ')'
+  if (spec.kind === 'taper') return 'min(' + measureLabel(spec.w0) + ', ' + measureLabel(spec.w1) + ')'
+  if (spec.kind === 'ribbon') {
+    const w = Array.isArray(spec.widths) ? spec.widths : [spec.widths]
+    return 'ribbon 最窄 ' + w.map((x) => measureLabel(x)).join(' / ')
   }
   if (spec.kind === 'ellipse') return '2 × ' + measureLabel(spec.ry)
   if (spec.kind === 'rrect') return 'min(' + measureLabel(spec.w) + ', ' + measureLabel(spec.h) + ')'
@@ -230,6 +370,8 @@ function resolveGeometry(spec: ShapeSpec, frames: Map<string, Frame>, ctx: Measu
       return profilePath(spec, frameOf(spec.frame, frames)).path
     case 'taper':
       return taperPath(spec, frames, ctx).path
+    case 'ribbon':
+      return ribbonPath(spec, frames, ctx).path
     case 'ellipse': {
       const c = at(frameOf(spec.frame, frames), spec.u, spec.v)
       return ellipsePath(c.x, c.y, resolveMeasure(spec.rx, ctx), resolveMeasure(spec.ry, ctx))
@@ -247,47 +389,109 @@ function resolveGeometry(spec: ShapeSpec, frames: Map<string, Frame>, ctx: Measu
   }
 }
 
-function expandPart(
-  part: SketchPart,
-  index: number,
-  frames: Map<string, Frame>,
-  ctx: MeasureContext,
-  doc: SketchDoc
-): Instance[] {
-  const baseOrder = part.order ?? index * 10
-  let basePath = resolveGeometry(part.shape, frames, ctx)
-  if (part.rotate) {
+function isShapeSpec(x: unknown): x is ShapeSpec {
+  return Boolean(x) && typeof x === 'object'
+}
+
+export interface ResolvedPart {
+  id: string
+  sourceId: string
+  ink: string
+  role: ToneRole
+  order: number
+  path: string
+  polygon: Polygon
+  bbox: { x: number; y: number; w: number; h: number }
+  cells: { w: number; h: number; min: number }
+  norm: number
+  tone: number
+  spread: number
+  sizeHint: string
+  closed: boolean
+  stroke?: { width: number; cells: number; hint: string; tone?: ToneRole }
+}
+
+interface Instance {
+  id: string
+  sourceId: string
+  ink: string
+  path: string
+  sizeHint: string
+  order: number
+  seq: number
+  clipTo?: string
+  clipShape?: { path: string }
+  subtract?: string[]
+  subtractShapes?: Array<{ path: string }>
+  stroke?: { width: number; cells: number; hint: string; tone?: ToneRole }
+}
+
+function expandPart(part: SketchPart, rank: number, frames: Map<string, Frame>, ctx: MeasureContext): Instance[] {
+  const raw = resolveGeometry(part.shape, frames, ctx)
+  const opsRaw = (part.subtract ?? []).filter(isShapeSpec).map((s) => resolveGeometry(s, frames, ctx))
+  const clipRaw = part.clipTo !== undefined && isShapeSpec(part.clipTo) ? resolveGeometry(part.clipTo, frames, ctx) : undefined
+
+  // 旋转 / 镜像必须对「内联操作数」一起做：否则镜像出的环会去减另一边那个孔
+  const rotateOnly = (d: string): string => {
+    if (!part.rotate) return d
     const c = resolvePt(part.rotate.about, frames)
     const rad = (part.rotate.deg * Math.PI) / 180
     const cos = Math.cos(rad)
     const sin = Math.sin(rad)
-    basePath = remapPath(basePath, (q) => {
+    return remapPath(d, (q) => {
       const x = q.x - c.x
       const y = q.y - c.y
       return { x: c.x + x * cos - y * sin, y: c.y + x * sin + y * cos }
     })
   }
+  // 基本件：先旋转；副本：镜像(旋转(原件))，这样「左马尾往左甩」镜像出来就是「右马尾往右甩」
+  const basePath = rotateOnly(raw)
+  const baseOps = opsRaw.map(rotateOnly)
+  const baseClip = clipRaw !== undefined ? rotateOnly(clipRaw) : undefined
+
   const sizeHint = sizeHintOf(part.shape, ctx)
   const stroke = part.stroke
     ? (() => {
         const width = resolveMeasure(part.stroke.width, ctx)
-        return {
-          width,
-          cells: lenToCells(width, ctx.cell),
-          hint: measureLabel(part.stroke.width),
-          tone: part.stroke.tone
-        }
+        return { width, cells: lenToCells(width, ctx.cell), hint: measureLabel(part.stroke.width), tone: part.stroke.tone }
       })()
     : undefined
-  const common = { sourceId: part.id, sizeHint, clipTo: part.clipTo, subtract: part.subtract, stroke }
-  const out: Instance[] = [{ id: part.id, path: basePath, order: baseOrder, seq: 0, ...common }]
+
+  const common = {
+    sourceId: part.id,
+    ink: part.ink ?? '',
+    sizeHint,
+    subtract: (part.subtract ?? []).filter((x): x is string => typeof x === 'string'),
+    stroke
+  }
+  const out: Instance[] = [
+    {
+      id: part.id,
+      path: basePath,
+      order: rank,
+      seq: 0,
+      ...common,
+      clipTo: typeof part.clipTo === 'string' ? part.clipTo : undefined,
+      clipShape: baseClip !== undefined ? { path: baseClip } : undefined,
+      subtractShapes: baseOps.map((p) => ({ path: p }))
+    }
+  ]
 
   if (part.mirror) {
     const axisX =
       part.mirror === true
         ? at(frameOf((part.shape as { frame?: string }).frame ?? 'canvas', frames), 0.5, 0.5).x
         : resolvePt(part.mirror.about, frames).x
-    out.push({ id: part.id + '.m', path: mirrorPathX(basePath, axisX), order: baseOrder, seq: 1, ...common })
+    out.push({
+      id: part.id + '.m',
+      path: mirrorPathX(basePath, axisX),
+      order: rank,
+      seq: 1,
+      ...common,
+      clipTo: typeof part.clipTo === 'string' ? part.clipTo : undefined,
+      clipShape: baseClip !== undefined ? { path: mirrorPathX(baseClip, axisX) } : undefined,
+      subtractShapes: baseOps.map((p) => ({ path: mirrorPathX(p, axisX) }))
+    })
   }
 
   if (part.repeat) {
@@ -295,103 +499,137 @@ function expandPart(
     if (!Number.isInteger(count) || count < 2) throw new Error('E_SKETCH_REPEAT: "' + part.id + '" repeat.count must be an integer >= 2')
     const p0 = resolvePt(from, frames)
     const p1 = resolvePt(to, frames)
-    const rad = (((part.repeat.rotate ?? 0) * Math.PI) / 180)
+    const rad = ((part.repeat.rotate ?? 0) * Math.PI) / 180
     for (let i = 1; i < count; i++) {
       const t = i / (count - 1)
       const dx = (p1.x - p0.x) * t
       const dy = (p1.y - p0.y) * t
-      let d = translatePath(basePath, dx, dy)
-      if (rad !== 0) {
-        const cx = p0.x + dx
-        const cy = p0.y + dy
-        const ang = rad * i
-        const c = Math.cos(ang)
-        const s = Math.sin(ang)
-        d = remapPath(d, (q) => {
-          const x = q.x - cx
-          const y = q.y - cy
-          return { x: cx + x * c - y * s, y: cy + x * s + y * c }
-        })
+      const place = (d: string): string => {
+        let res = translatePath(d, dx, dy)
+        if (rad !== 0) {
+          const cx = p0.x + dx
+          const cy = p0.y + dy
+          const ang = rad * i
+          const c = Math.cos(ang)
+          const s = Math.sin(ang)
+          res = remapPath(res, (q) => {
+            const x = q.x - cx
+            const y = q.y - cy
+            return { x: cx + x * c - y * s, y: cy + x * s + y * c }
+          })
+        }
+        return res
       }
-      out.push({ id: part.id + '.r' + i, path: d, order: baseOrder, seq: 1 + i, ...common })
+      out.push({
+        id: part.id + '.r' + i,
+        path: place(basePath),
+        order: rank,
+        seq: 1 + i,
+        ...common,
+        clipTo: typeof part.clipTo === 'string' ? part.clipTo : undefined,
+        clipShape: baseClip !== undefined ? { path: place(baseClip) } : undefined,
+        subtractShapes: baseOps.map((p) => ({ path: place(p) }))
+      })
     }
   }
-  void doc
   return out
 }
 
-export function resolveSketch(doc: SketchDoc): ResolvedSketch {
+// ---------------------------------------------------------------- 解算
+
+export interface ResolvedSketch {
+  doc: SketchDoc & { pitch: number; paper: string; inks: SketchInkDef[] }
+  parts: ResolvedPart[]
+  adjacency: AdjacencyPair[]
+  shape: ShapeDoc
+  palette: PaletteDoc
+  diagnostics: Diagnostic[]
+  adjustments: ToneAdjustment[]
+  timings: { resolveMs: number; diagnosticsMs: number }
+}
+
+function dotScaleOf(ink: SketchInkDef): DotScale {
+  const mapping = { mapping: ink.mapping ?? 'ink', radius: ink.radius ?? { min: 0, max: 0.42 } }
+  return {
+    toneToNorm: (t) => toneToRadiusNorm(t, mapping),
+    normToTone: (n) => toneFromRadiusNorm(n, mapping),
+    maxNorm: mapping.radius.max
+  }
+}
+
+export function resolveSketch(input: SketchDoc): ResolvedSketch {
   const t0 = Date.now()
-  assertSketchDoc(doc)
-  const pitch = doc.screen.pitch
+  assertSketchDoc(input)
+  const doc = normalizeSketch(input)
+  const pitch = doc.pitch
   const minCells = doc.minCells ?? 2
+  const defs = expandGroups(doc)
+  const ranks = resolveOrders(defs)
   const frames = new Map<string, Frame>()
   frames.set('canvas', canvasFrame(doc.canvas.width, doc.canvas.height))
-  const ctx: MeasureContext = {
-    frames,
-    units: doc.units ?? {},
-    cell: pitch,
-    snap: doc.snap?.sizes !== 'none'
-  }
+  const ctx: MeasureContext = { frames, units: doc.units ?? {}, cell: pitch, snap: doc.snap?.sizes !== 'none' }
+  const inksById = new Map(doc.inks.map((i) => [i.id, i] as [string, SketchInkDef]))
+  const defaultInk = (doc.inks[0] as SketchInkDef).id
 
-  const instances: Array<Instance & { role: ToneRole }> = []
+  const instances: Array<Instance & { role: ToneRole; relief: number }> = []
   const contours: Array<{ id: string; closed: boolean; detail: string }> = []
-  doc.parts.forEach((part, index) => {
-    const expanded = expandPart(part, index, frames, ctx, doc)
+  for (const def of defs) {
+    const expanded = expandPart(def, ranks.get(def.id) ?? 0, frames, ctx)
+    const ink = def.ink ?? defaultInk
+    if (!inksById.has(ink)) throw new Error('E_SKETCH_INK: part "' + def.id + '" uses ink "' + ink + '" which is not declared')
     for (const inst of expanded) {
       const check = checkClosed(inst.path)
       contours.push({ id: inst.id, closed: check.closed, detail: check.detail })
-      instances.push({ ...inst, role: part.tone })
+      instances.push({ ...inst, ink, role: def.tone, relief: def.relief ?? 1 })
     }
-    // 坐标系只登记**基本件**（不登记镜像/阵列出的副本），作者后续引用的是它
     const first = expanded[0] as Instance
-    frames.set(part.id, frameOfAnchors(deriveAnchors(part.id, pathToPolygon(first.path))))
-  })
+    frames.set(def.id, frameOfAnchors(deriveAnchors(def.id, pathToPolygon(first.path))))
+  }
 
-  // ---- 布尔引用随副本走 ----
-  // 引用写的是源部件 id（如 subtract: ['braid.hole']），但镜像出的 ring.m 必须减掉 hole.m，
-  // 否则右边的环会去减左边那个洞 —— 位置上不重叠，于是静默变成「没有孔」。
-  const bySuffix = (id: string): string => {
+  // 布尔引用随副本走
+  const suffixOf = (id: string): string => {
     const dot = id.lastIndexOf('.')
     return dot > 0 ? id.slice(dot + 1) : ''
   }
-  const ids = new Set(instances.map((i) => i.id))
+  const idsNow = new Set(instances.map((i) => i.id))
   for (const inst of instances) {
-    const suffix = bySuffix(inst.id)
+    const suffix = suffixOf(inst.id)
     if (!suffix || (suffix !== 'm' && !suffix.startsWith('r'))) continue
-    const remap = (ref: string): string => (ids.has(ref + '.' + suffix) ? ref + '.' + suffix : ref)
+    const remap = (ref: string): string => (idsNow.has(ref + '.' + suffix) ? ref + '.' + suffix : ref)
     if (inst.clipTo) inst.clipTo = remap(inst.clipTo)
     if (inst.subtract) inst.subtract = inst.subtract.map(remap)
   }
 
-  // ---- 层序统一编号：作者只决定相对先后，副本（mirror / repeat）排在原件之后 ----
-  // 不这么做的话「显式 order + mirror」会撞号（镜像副本占 base+1，正好撞上下一个部件的 order）。
+  // 层序统一编号：副本排在原件之后
   instances.sort((a, b) => a.order - b.order || a.seq - b.seq)
   instances.forEach((inst, k) => {
     inst.order = k
   })
 
-  // ---- 三：音调角色 ----
   const canvas = gridCanvas(doc.canvas.width, doc.canvas.height, pitch)
   const polys = instances.map((i) => ({ id: i.id, polygon: pathToPolygon(i.path) }))
-  const adjacency = gridAdjacency(polys, canvas)
-  const scale = dotScaleOf(doc)
+  const polyById = new Map(polys.map((p) => [p.id, p.polygon] as [string, Polygon]))
+  const bboxById = new Map(instances.map((i, k) => [i.id, measure((polys[k] as { polygon: Polygon }).polygon).bbox] as [string, { x: number; y: number; w: number; h: number }]))
+  const allPairs = gridAdjacency(polys, canvas)
+  // 不同墨本来就能靠颜色分开 → 点径可辨性只在**同墨**内部要求
+  const sameInk = (a: string, b: string): boolean => (instances.find((i) => i.id === a) as Instance).ink === (instances.find((i) => i.id === b) as Instance).ink
+  const adjacency = allPairs.filter((p) => sameInk(p.a, p.b))
+
+  const assignments = new Map<string, RoleAssignment>()
+  const adjustments: ToneAdjustment[] = []
   const minDeltaPx = doc.minDotDeltaPx ?? pitch * 0.05
-  const { assignments, adjustments } = assignRoles(
-    instances.map((inst, k) => ({
-      id: inst.id,
-      role: inst.role,
-      bbox: measure((polys[k] as { polygon: Polygon }).polygon).bbox
-    })),
-    adjacency,
-    {
-      light: { x: doc.light[0], y: doc.light[1] },
-      cell: pitch,
-      minDeltaNorm: minDeltaPx / pitch,
-      scale,
-      pitch
-    }
-  )
+  for (const ink of doc.inks) {
+    const members = instances.filter((i) => i.ink === ink.id)
+    if (members.length === 0) continue
+    const ids = new Set(members.map((m) => m.id))
+    const result = assignRoles(
+      members.map((m) => ({ id: m.id, role: m.role, bbox: bboxById.get(m.id) as { x: number; y: number; w: number; h: number }, relief: m.relief })),
+      adjacency.filter((p) => ids.has(p.a)),
+      { light: { x: doc.light[0], y: doc.light[1] }, cell: pitch, minDeltaNorm: minDeltaPx / pitch, scale: dotScaleOf(ink), pitch }
+    )
+    for (const [k, v] of result.assignments) assignments.set(k, v)
+    adjustments.push(...result.adjustments)
+  }
 
   const parts: ResolvedPart[] = instances.map((inst, k) => {
     const polygon = (polys[k] as { polygon: Polygon }).polygon
@@ -400,8 +638,8 @@ export function resolveSketch(doc: SketchDoc): ResolvedSketch {
     return {
       id: inst.id,
       sourceId: inst.sourceId,
+      ink: inst.ink,
       role: inst.role,
-      roleIndex: roleIndex(inst.role),
       order: inst.order,
       path: inst.path,
       polygon,
@@ -434,63 +672,49 @@ export function resolveSketch(doc: SketchDoc): ResolvedSketch {
       if (a.gradient) out.fill.gradient = a.gradient
       if (a.formShade) out.formShade = a.formShade
       if (inst.clipTo) out.clip = inst.clipTo
-      if (inst.subtract) out.subtract = inst.subtract
+      if (inst.clipShape) out.clipShape = inst.clipShape
+      if (inst.subtract && inst.subtract.length > 0) out.subtract = inst.subtract
+      if (inst.subtractShapes && inst.subtractShapes.length > 0) out.subtractShapes = inst.subtractShapes
       if (inst.stroke) {
-        // 描边的档位也按角色走：ink 在暗底上 = 一条「暗缝」，正好用来把同色的两块分开
         const strokeTone = inst.stroke.tone ?? 'ink'
-        out.stroke = {
-          width: inst.stroke.width,
-          role: 'tone',
-          level: scale.normToTone(ROLE_CENTERS_NORM[strokeTone])
-        }
+        out.stroke = { width: inst.stroke.width, role: 'tone', level: dotScaleOf(inksById.get(p.ink) ?? (doc.inks[0] as SketchInkDef)).normToTone(ROLE_CENTERS_NORM[strokeTone]) }
       }
       return out
     })
   }
 
-  const palette: PaletteDoc = {
-    kind: 'palette',
-    schemaVersion: 1,
-    id: 'palette.' + doc.id,
-    // 音调直通路径只把 ramp 当「满量程」用：两档 = 0..1 连续音调
-    ramps: { tone: ['#000000', '#ffffff'] }
-  }
+  const palette: PaletteDoc = { kind: 'palette', schemaVersion: 1, id: 'palette.' + doc.id, ramps: { tone: ['#000000', '#ffffff'] } }
 
   const t1 = Date.now()
+  const operands = instances.flatMap((i) => [i.clipTo, ...(i.subtract ?? [])]).filter((x): x is string => typeof x === 'string')
   const diagnostics = diagnose({
-    parts: parts.map((p) => ({
-      id: p.id,
-      role: p.role,
-      norm: p.norm,
-      polygon: p.polygon,
-      order: p.order,
-      sizeHint: p.sizeHint
-    })),
+    parts: parts.map((p) => ({ id: p.id, role: p.role, norm: p.norm, polygon: p.polygon, order: p.order, sizeHint: p.sizeHint })),
     strokes: parts
       .filter((p) => p.stroke)
       .map((p) => ({ id: p.id + '.stroke', width: (p.stroke as { width: number }).width, cells: (p.stroke as { cells: number }).cells, hint: (p.stroke as { hint: string }).hint })),
     adjacency,
     canvas,
-    operands: parts.flatMap((p) => instances.filter((i) => i.id === p.id).flatMap((i) => [i.clipTo, ...(i.subtract ?? [])])).filter((x): x is string => typeof x === 'string'),
+    operands,
     grid: { pitch, minCells },
     minDotDeltaPx: minDeltaPx,
     normToPx: (n) => n * pitch,
     contours
   })
   const t2 = Date.now()
-
-  return { doc, parts, adjacency, shape, palette, diagnostics, adjustments, scale, timings: { resolveMs: t1 - t0, diagnosticsMs: t2 - t1 } }
+  return { doc, parts, adjacency, shape, palette, diagnostics, adjustments, timings: { resolveMs: t1 - t0, diagnosticsMs: t2 - t1 } }
 }
 
-// ---------------------------------------------------------------- 出图
+// ---------------------------------------------------------------- 出图（多墨套印）
 
 export interface SketchRender {
   path: string
   sha256: string
   bytes: number
   image: { width: number; height: number }
+  pixels: Uint8ClampedArray
   dots: number
   radiusPx: [number, number]
+  plates: string[]
   timings: { resolveMs: number; diagnosticsMs: number; toneMs: number; screenMs: number; encodeMs: number; totalMs: number }
   diagnostics: Diagnostic[]
   adjustments: ToneAdjustment[]
@@ -498,66 +722,96 @@ export interface SketchRender {
 
 function resolveHex(hexOrRole: string): [number, number, number] {
   if (!/^#[0-9a-fA-F]{6}$/.test(hexOrRole)) {
-    throw new Error('E_SKETCH_COLOR: screen colors must be #rrggbb in a sketch doc, got "' + hexOrRole + '"')
+    throw new Error('E_SKETCH_COLOR: colors must be #rrggbb in a sketch doc, got "' + hexOrRole + '"')
   }
   const c = parseHex(hexOrRole)
   return [c.r, c.g, c.b]
 }
 
-/** 一帧：解算 → 音调表（网点分辨率）→ 网点屏（输出分辨率）→ PNG。 */
-export function renderSketch(doc: SketchDoc, opts: { outDir: string; name?: string }): SketchRender {
+export function renderSketch(input: SketchDoc, opts: { outDir: string; name?: string }): SketchRender {
   const t0 = Date.now()
-  const resolved = resolveSketch(doc)
-  const pitch = doc.screen.pitch
+  const resolved = resolveSketch(input)
+  const doc = resolved.doc
+  const pitch = doc.pitch
   const width = doc.canvas.width
   const height = doc.canvas.height
 
   const tA = Date.now()
   const solved = shapeSolve(resolved.shape, { frame: 0, cell: pitch })
-  // 音调空间满量程 = 1：角色的 tone 就是 0..1 的连续音调，不再被 ramp 档数除
   const layers = solved.layers.map((l) => ({ ...l, maxLevel: 1 }))
-  const tone = renderToneMap(layers, Math.ceil(width / pitch) * pitch, Math.ceil(height / pitch) * pitch, {
-    cell: pitch,
-    anchor: [0, 0],
-    base: doc.baseTone ?? 0
-  })
+  const inkOfLayer = (from: string): string => {
+    const partId = from.split(':')[1] ?? ''
+    return resolved.parts.find((p) => p.id === partId)?.ink ?? (doc.inks[0] as SketchInkDef).id
+  }
+  const paperRgb = parseHex(doc.paper)
+  let image: RasterImage = createImage(width, height, [paperRgb.r, paperRgb.g, paperRgb.b, 255])
+  let dots = 0
+  let rMin = Infinity
+  let rMax = -Infinity
+  const plates: string[] = []
+  const ceilW = Math.ceil(width / pitch) * pitch
+  const ceilH = Math.ceil(height / pitch) * pitch
+
+  for (const ink of doc.inks) {
+    const plate = layers.filter((l) => inkOfLayer(l.from) === ink.id)
+    if (plate.length === 0) continue
+    plates.push(ink.id)
+    // 「这张墨不覆盖的地方」= 纸本身：inverse 极性下纸是最亮（1），screen 极性下是最暗（0）。
+    // 初始化错了就会让每张墨把整幅画满（实测 30k 点、满屏摩尔纹）。
+    const polarity = ink.polarity ?? 'inverse'
+    const tone = renderToneMap(plate, ceilW, ceilH, { cell: pitch, anchor: [0, 0], base: polarity === 'inverse' ? 1 : 0 })
+    const screen = {
+      id: ink.id,
+      pitch,
+      // 这两项仍然要给：applyScreensTone 用它们解析颜色（纸色铺一次、点色就是该墨）
+      ground: doc.paper,
+      ink: ink.color,
+      angle: ink.angle ?? 0,
+      polarity,
+      radius: ink.radius ?? { min: 0, max: 0.42 },
+      mapping: ink.mapping ?? 'ink'
+    }
+    const out = applyScreensTone(tone, [screen], resolveHex, {
+      outWidth: width,
+      outHeight: height,
+      toneCell: pitch,
+      base: image,
+      skipGround: true
+    })
+    image = out.image
+    dots += out.observations.dots
+    if (out.observations.dots > 0) {
+      rMin = Math.min(rMin, out.observations.radiusUsed[0] * pitch)
+      rMax = Math.max(rMax, out.observations.radiusUsed[1] * pitch)
+    }
+  }
   const tB = Date.now()
 
-  const screened = applyScreensTone(tone, expandScreenDoc(doc.screen), resolveHex, {
-    outWidth: width,
-    outHeight: height,
-    toneCell: pitch
-  })
-  const tC = Date.now()
-
-  const png = encodePng({ width: screened.image.width, height: screened.image.height, data: screened.image.data })
+  const png = encodePng({ width: image.width, height: image.height, data: image.data })
   const name = opts.name ?? 'sketch'
   mkdirSync(opts.outDir, { recursive: true })
   const path = join(opts.outDir, name + '.png')
   writeFileSync(path, png)
-  const tD = Date.now()
+  const tC = Date.now()
 
   return {
     path,
     sha256: createHash('sha256').update(png).digest('hex'),
     bytes: png.length,
-    image: { width: screened.image.width, height: screened.image.height },
-    dots: screened.observations.dots,
-    radiusPx: [
-      screened.observations.radiusUsed[0] * pitch,
-      screened.observations.radiusUsed[1] * pitch
-    ],
+    image: { width: image.width, height: image.height },
+    pixels: image.data,
+    dots,
+    radiusPx: [Number.isFinite(rMin) ? rMin : 0, Number.isFinite(rMax) ? rMax : 0],
+    plates,
     timings: {
       resolveMs: resolved.timings.resolveMs,
       diagnosticsMs: resolved.timings.diagnosticsMs,
       toneMs: tB - tA,
-      screenMs: tC - tB,
-      encodeMs: tD - tC,
-      totalMs: tD - t0
+      screenMs: tB - tA,
+      encodeMs: tC - tB,
+      totalMs: tC - t0
     },
     diagnostics: resolved.diagnostics,
     adjustments: resolved.adjustments
   }
 }
-
-// 聚合导出在 ./index.ts：这里不重复导出同名符号（export * 遇到同名会变成歧义）

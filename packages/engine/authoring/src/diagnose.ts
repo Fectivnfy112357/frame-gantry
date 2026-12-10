@@ -76,6 +76,16 @@ export interface DiagnoseInput {
   operands?: readonly string[]
 }
 
+/**
+ * 最小尺度按角色分档。判据原本一视同仁，于是 1 格的高光/瞳孔/发丝每条都报——
+ * 但那几类本来就是「一个点」，不是「塌掉」。形状类（暗部/中间/亮部）才需要 2 格。
+ */
+const FLAT_ROLES: ReadonlySet<string> = new Set(['ink', 'highlight'])
+
+export function minCellsForRole(role: string, base: number): number {
+  return FLAT_ROLES.has(role) ? Math.max(1, base - 1) : base
+}
+
 export function diagnose(input: DiagnoseInput): Diagnostic[] {
   const { pitch, minCells } = input.grid
   return [
@@ -150,7 +160,8 @@ function closedVoids(input: DiagnoseInput, pitch: number): Diagnostic[] {
       if (y > 0) push(j - cols)
       if (y < rows - 1) push(j + cols)
     }
-    if (n < 6) continue
+    // 阈值：小面积（< 12 格 ≈ 100×120px）读不出「洞」，报出来只会训练作者忽略诊断
+    if (n < 12) continue
     const u0 = (x0 / cols).toFixed(2)
     const u1 = (x1 / cols).toFixed(2)
     const v0 = (y0 / rows).toFixed(2)
@@ -161,7 +172,7 @@ function closedVoids(input: DiagnoseInput, pitch: number): Diagnostic[] {
       severity: 'warn',
       subjects: near ? [near] : [],
       measured: n + ' 格封闭空白（' + (x1 - x0 + 1) + '×' + (y1 - y0 + 1) + ' 格）',
-      limit: '被部件包围的空白 < 6 格',
+      limit: '被部件包围的空白 < 12 格（更小的读不出洞）',
       detail:
         '画布 u ' + u0 + '–' + u1 + ' / v ' + v0 + '–' + v1 +
         ' 这一块被周围部件围住，却没有任何部件覆盖：在 ' + pitch + 'px 网点上它是一个纯底色的洞。',
@@ -203,33 +214,35 @@ function featureTooSmall(input: DiagnoseInput, pitch: number, minCells: number):
     const cellsW = m.bbox.w / pitch
     const cellsH = m.bbox.h / pitch
     const cells = Math.min(cellsW, cellsH)
-    if (cells >= minCells - 0.001) continue
-    const needK = minCells / Math.max(1e-6, cells)
+    const minCellsForThis = minCellsForRole(p.role, minCells)
+    if (cells >= minCellsForThis - 0.001) continue
+    const needK = minCellsForThis / Math.max(1e-6, cells)
     out.push({
       code: 'E_DIAG_FEATURE_TOO_SMALL',
       severity: 'error',
       subjects: [p.id],
       measured:
         cells.toFixed(2) + ' 格（' + (cells * pitch).toFixed(1) + 'px；包围盒 ' + cellsW.toFixed(1) + '×' + cellsH.toFixed(1) + ' 格）',
-      limit: '最短边 >= ' + minCells + ' 格（' + minCells * pitch + 'px）',
+      limit: '最短边 >= ' + minCellsForThis + ' 格（' + minCellsForThis * pitch + 'px，角色 ' + p.role + ' 的分档）',
       detail:
         '"' + p.id + '" 在 ' + pitch + 'px 网点下最窄处只有 ' + cells.toFixed(2) + ' 格：它会被压成一格灰或被整格吃掉，这正是上一轮五官塌成一团的那类东西。',
       fix:
         '把 "' + p.id + '" 的宽度放大到 ' + (needK * 1.1).toFixed(2) + ' 倍（当前写法 ' + p.sizeHint + '）；' +
-        '最小可写法是 { cells: ' + minCells + ' }（' + minCells * pitch + 'px），或把系数 ×' + (needK * 1.1).toFixed(2) +
+        '最小可写法是 { cells: ' + minCellsForThis + ' }（' + minCellsForThis * pitch + 'px），或把系数 ×' + (needK * 1.1).toFixed(2) +
         '；两者都不行就并进相邻部件当细节。'
     })
   }
+  const strokeMin = Math.max(1, minCells - 1)
   for (const s of input.strokes ?? []) {
-    if (s.cells >= minCells - 0.001) continue
+    if (s.cells >= strokeMin - 0.001) continue
     out.push({
       code: 'E_DIAG_FEATURE_TOO_SMALL',
       severity: 'error',
       subjects: [s.id],
       measured: s.cells.toFixed(2) + ' 格（' + s.width.toFixed(1) + 'px）',
-      limit: '描边 >= ' + minCells + ' 格',
+      limit: '描边 >= ' + strokeMin + ' 格（墨线分档）',
       detail: '"' + s.id + '" 的描边只有 ' + s.cells.toFixed(2) + ' 格宽，网点屏上它既是线也是点，粗细会随相位跳。',
-      fix: '把描边从 ' + s.hint + ' 改成 { cells: ' + minCells + ' }（' + minCells * pitch + 'px），或者干脆不描边、靠音调角色拉开与相邻件的点径差。'
+      fix: '把描边从 ' + s.hint + ' 改成 { cells: ' + strokeMin + ' }（' + strokeMin * pitch + 'px）或更粗，或者干脆不描边、靠音调角色拉开与相邻件的点径差。'
     })
   }
   return out
@@ -293,9 +306,10 @@ function occlusion(input: DiagnoseInput, pitch: number): Diagnostic[] {
     if (operands.has(p.id)) continue
     const self = masks.get(p.id) as ReturnType<typeof cellMask>
     if (self.area === 0) continue
+    // 关键：按「盖住多少格」排，而不是按层序取最后一个。
+    // 按层序取会指向最晚上色的那件（常常只是压住一个小角），真凶往往是更早、更大的一件。
+    const coveredBy = new Map<string, number>()
     let visible = 0
-    let topOccluder = ''
-    let topOccluderOrder = -Infinity
     for (let i = 0; i < self.on.length; i++) {
       if (self.on[i] !== 1) continue
       let covered = false
@@ -304,28 +318,37 @@ function occlusion(input: DiagnoseInput, pitch: number): Diagnostic[] {
         const mq = masks.get(q.id) as ReturnType<typeof cellMask>
         if (mq.on[i] === 1) {
           covered = true
-          if (q.order > topOccluderOrder) {
-            topOccluderOrder = q.order
-            topOccluder = q.id
-          }
+          coveredBy.set(q.id, (coveredBy.get(q.id) ?? 0) + 1)
         }
       }
       if (!covered) visible++
     }
+    const ranked = [...coveredBy.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    const top = ranked[0]
+    if (top === undefined) continue
     const ratio = visible / self.area
-    if (ratio >= 0.12 || topOccluder === '') continue
+    if (ratio >= 0.12) continue
+    const topOccluder = top[0]
+    const topOccluderOrder = input.parts.find((q) => q.id === topOccluder)?.order ?? 0
+    const others = ranked
+      .slice(1, 3)
+      .map(([id, n]) => id + ' ' + n + ' 格')
+      .join('、')
     out.push({
       code: 'W_DIAG_OCCLUSION_SUSPECT',
       severity: 'warn',
       subjects: [p.id, topOccluder],
-      measured: '可见 ' + (ratio * 100).toFixed(1) + '%（' + visible + '/' + self.area + ' 格）',
+      measured:
+        '可见 ' + (ratio * 100).toFixed(1) + '%（' + visible + '/' + self.area + ' 格）；被盖：' +
+        ranked.slice(0, 2).map(([id, n]) => id + ' ' + n + ' 格').join('、'),
       limit: '可见 >= 12%',
       detail:
-        '"' + p.id + '" 的格子有 ' + ((1 - ratio) * 100).toFixed(1) + '% 被更晚的 "' + topOccluder +
-        '"（order ' + topOccluderOrder + '）盖住：按当前层序它几乎画不出来。',
+        '"' + p.id + '" 的格子有 ' + ((1 - ratio) * 100).toFixed(1) + '% 被盖住，其中盖得最多的是 "' + topOccluder +
+        '"（' + top[1] + ' 格，order ' + topOccluderOrder + '）' + (others ? '；其次 ' + others : '') +
+        '：按当前层序它几乎画不出来。',
       fix:
-        '把 "' + p.id + '" 的 order 提到 "' + topOccluder + '" 之前（例如 order ' + (topOccluderOrder - 1) +
-        '）；或者删掉它——被盖住的部件不会给画面任何信息。'
+        '把 "' + p.id + '" 放到 "' + topOccluder + '" 之前：order: { before: \'' + topOccluder + '\' }；' +
+        '或者删掉它——被盖住的部件不会给画面任何信息。'
     })
   }
   void pitch

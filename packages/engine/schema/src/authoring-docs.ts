@@ -71,6 +71,13 @@ export interface ShapePartDoc {
    */
   clip?: string
   subtract?: string[]
+  /**
+   * 内联操作数：直接给路径（编译期已解析成 design 坐标）。
+   * 用来表达「挖一个孔」这类不该变成一件部件的东西——环形辫的洞就是内联的，
+   * 否则那件「洞」既会被判成废件，也要占一个 id 与一个层序。
+   */
+  clipShape?: { path: string }
+  subtractShapes?: Array<{ path: string }>
   /** 阴影/高光区域：同一 ramp 的其它档位，按 order 依次叠在填充之上 */
   shade?: Array<{ id: string; path: string; bias?: number | 'auto' }>
   /** 全序；重复即 E_SHAPE_ORDER */

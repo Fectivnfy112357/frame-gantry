@@ -20,6 +20,13 @@ export interface ToneScreenOptions {
   outHeight?: number
   /** 音调表每格对应多少输出像素，默认 1 */
   toneCell?: number
+  /**
+   * 已有画面：网点直接叠在它上面。多墨套印（每张墨一个网角）靠它串起来，
+   * 否则每一张墨都会先把整幅铺成自己的底色，把前一张的网点抹掉。
+   */
+  base?: RasterImage
+  /** 跳过底色填充（纸色已由调用方铺好） */
+  skipGround?: boolean
 }
 
 export function applyScreensTone(
@@ -32,17 +39,19 @@ export function applyScreensTone(
   const outW = Math.max(1, Math.round(opts.outWidth ?? tone.width))
   const outH = Math.max(1, Math.round(opts.outHeight ?? tone.height))
   const toneCell = opts.toneCell && opts.toneCell > 0 ? opts.toneCell : 1
-  let out = createImage(outW, outH, [0, 0, 0, 255])
+  let out = opts.base ?? createImage(outW, outH, [0, 0, 0, 255])
   let dots = 0
   let rMin = Infinity
   let rMax = -Infinity
   for (const screen of screens) {
     const ground = resolve(screen.ground)
     const ink = resolve(screen.ink)
-    for (let y = 0; y < out.height; y++) {
-      for (let x = 0; x < out.width; x++) {
-        if (!insideMask(screen.mask, x, y)) continue
-        setPixel(out, x, y, [ground[0], ground[1], ground[2], 255])
+    if (!opts.skipGround) {
+      for (let y = 0; y < out.height; y++) {
+        for (let x = 0; x < out.width; x++) {
+          if (!insideMask(screen.mask, x, y)) continue
+          setPixel(out, x, y, [ground[0], ground[1], ground[2], 255])
+        }
       }
     }
     const grid = gridPoints(outW, outH, screen)

@@ -160,11 +160,8 @@ function solveParts(
           }
         : undefined,
       maxLevel: roll.levels - 1,
-      clip: part.clip ? worlds.get(part.clip) : undefined,
-      exclude:
-        part.subtract && part.subtract.length > 0
-          ? part.subtract.map((id) => worlds.get(id)).filter((p): p is Polygon => p !== undefined)
-          : undefined,
+      clip: part.clipShape ? pathToPolygon(part.clipShape.path) : part.clip ? worlds.get(part.clip) : undefined,
+      exclude: mergePolys(part.subtract, part.subtractShapes, worlds),
       formShade: part.formShade,
       field: part.field
         ? {
@@ -245,6 +242,21 @@ function terminatorFor(world: Polygon, part: ShapePartDoc, light: Vec2, baseLeve
 function partPolygon(part: ShapePartDoc): Polygon {
   if ('path' in part.geometry) return pathToPolygon(part.geometry.path)
   throw new FormError('E_SHAPE_REF', 'geometry.ref is not resolved in this build (part "' + part.id + '")')
+}
+
+/** 布尔减的操作数：既有「引用别的部件」，也有「内联路径」。 */
+function mergePolys(
+  ids: readonly string[] | undefined,
+  shapes: ReadonlyArray<{ path: string }> | undefined,
+  worlds: Map<string, Polygon>
+): Polygon[] | undefined {
+  const out: Polygon[] = []
+  for (const id of ids ?? []) {
+    const p = worlds.get(id)
+    if (p) out.push(p)
+  }
+  for (const s of shapes ?? []) out.push(pathToPolygon(s.path))
+  return out.length > 0 ? out : undefined
 }
 
 export function assertTotalOrder(parts: readonly ShapePartDoc[]): void {

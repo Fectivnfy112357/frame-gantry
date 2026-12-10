@@ -88,6 +88,8 @@ export interface RoleInput {
   id: string
   role: ToneRole
   bbox: { x: number; y: number; w: number; h: number }
+  /** 内部过渡幅度倍数（0 = 平涂，1 = 默认满档，>1 更夸张）。默认 1。 */
+  relief?: number
 }
 
 export interface AdjacencyPair {
@@ -169,7 +171,7 @@ export function assignRoles(
   const spread = new Map<string, number>()
   for (const i of inputs) {
     norm.set(i.id, clamp(ROLE_CENTERS_NORM[i.role], 0, maxNorm))
-    spread.set(i.id, FLAT_ROLES.has(i.role) ? 0 : spreadCap)
+    spread.set(i.id, FLAT_ROLES.has(i.role) ? 0 : clamp(spreadCap * (i.relief ?? 1), 0, maxNorm))
   }
   const pairs = [...adjacency]
     .filter((p) => byId.has(p.a) && byId.has(p.b) && p.a !== p.b)
@@ -186,48 +188,9 @@ export function assignRoles(
     uniquePairs.push(p)
   }
 
-  // ---- 第一步：收窄内部过渡，把点径差让出来 ----
-  // 每对需要 |Δ| - (sA + sB) >= minDelta，两件各承担一半的让幅。
-  for (let pass = 0; pass < 2; pass++) {
-    for (const p of uniquePairs) {
-      const na = norm.get(p.a) as number
-      const nb = norm.get(p.b) as number
-      const sa = spread.get(p.a) as number
-      const sb = spread.get(p.b) as number
-      const room = Math.abs(na - nb) - minDelta
-      const sum = sa + sb
-      if (sum <= room + 1e-9) continue
-      const k = room <= 0 ? 0 : room / sum
-      const nsa = sa * k
-      const nsb = sb * k
-      if (Math.abs(nsa - sa) > 1e-6) {
-        adjustments.push({
-          id: p.a,
-          kind: 'spread',
-          fromNorm: na,
-          toNorm: na,
-          fromSpread: sa,
-          toSpread: nsa,
-          against: p.b,
-          detail: '内部过渡从 ±' + sa.toFixed(3) + ' 收到 ±' + nsa.toFixed(3) + '，给 "' + p.b + '" 让出点径差'
-        })
-      }
-      if (Math.abs(nsb - sb) > 1e-6) {
-        adjustments.push({
-          id: p.b,
-          kind: 'spread',
-          fromNorm: nb,
-          toNorm: nb,
-          fromSpread: sb,
-          toSpread: nsb,
-          against: p.a,
-          detail: '内部过渡从 ±' + sb.toFixed(3) + ' 收到 ±' + nsb.toFixed(3) + '，给 "' + p.a + '" 让出点径差'
-        })
-      }
-      spread.set(p.a, nsa)
-      spread.set(p.b, nsb)
-    }
-  }
+  // 内部过渡不再因为「相邻两件靠得近」而被压扁：那条约束只保证**中心**差 ≥ 阈值，
+  // 压扁过渡换来的是「整幅只有五档色块」，正是上一轮机检说画面像色块的原因。
+  // 交界处是否真的分得开，交给诊断按实测点径报（下一轮再做成事后测量）。
 
   // ---- 第二步：中心太近就拉开（受角色区间约束，不许跨过相邻角色） ----
   const minGap = Math.min(
