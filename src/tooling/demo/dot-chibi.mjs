@@ -33,6 +33,9 @@ const P = {
   earL: { x: 0.285, y: 0.200, w: 0.070, h: 0.105 },
   earR: { x: 0.690, y: 0.180, w: 0.092, h: 0.135 }
 }
+// 坐标就是坐标：不做任何「绕中心缩放」。上一版把同一个函数同时当坐标变换和长度缩放用，
+// 半径 0.011 被算成 (0.5+(0.011-0.5)*1.08)*1024 < 0，椭圆的 rx 直接变负——根因是混用，不是系数。
+// 要放大角色，改下面的比例表 P（作者面），不要在坐标函数里做手脚。
 const sx = (u) => u * S
 const sy = (v) => v * S
 
@@ -43,7 +46,7 @@ const palette = definePaletteDoc({
   ramps: {
     bg: ['#0b0f14', '#10151c'],
     ink: ['#0d1220', '#151d30', '#1f2a42'],
-    hair: ['#243352', '#33486f', '#47628f', '#5f83b0', '#8fb6da'],
+    hair: ['#243352', '#33486f', '#47628f', '#5f83b0', '#8fb6da', '#b9d8ee'],
     tail: ['#2b3448', '#3d4c68', '#5a708f', '#8aa4c2'],
     skin: ['#96655a', '#bd8878', '#d8a894', '#ecc9b6', '#f7dfd0'],
     blush: ['#e8a49c', '#f0b8ac', '#f7cfc2', '#fbe2d8'],
@@ -86,7 +89,7 @@ part({
       ' L ' + sx(0.45) + ' ' + sy(0.575) + ' L ' + sx(0.36) + ' ' + sy(0.675) + ' L ' + sx(0.28) + ' ' + sy(0.655) + ' Z'
   },
   fill: { ramp: 'hair' },
-  relief: { lo: 1.1, hi: 4.4, edgeWeight: 0.45, lightWeight: 0.55, edgeCells: 7, rim: { widthCells: 1, gain: -2.2 } },
+  relief: { lo: 1.1, hi: 5.2, edgeWeight: 0.45, lightWeight: 0.55, edgeCells: 7, rim: { widthCells: 1, gain: -2.2 } },
   shade: [
     { id: 'strandA', path: polygonPath([{ x: sx(0.24), y: sy(0.30) }, { x: sx(0.33), y: sy(0.24) }, { x: sx(0.30), y: sy(0.55) }, { x: sx(0.21), y: sy(0.55) }]), bias: -1 },
     { id: 'strandB', path: polygonPath([{ x: sx(0.60), y: sy(0.22) }, { x: sx(0.70), y: sy(0.30) }, { x: sx(0.74), y: sy(0.55) }, { x: sx(0.64), y: sy(0.55) }]), bias: 1 },
@@ -188,7 +191,7 @@ const eye = (side) => {
   part({ id: 'eye.' + tag + '.socket', geometry: { path: ell(cx, cy, sx(P.eye.rx), sy(P.eye.ry)) }, fill: { ramp: 'eye', level: 1 } })
   part({ id: 'eye.' + tag + '.iris', geometry: { path: ell(cx, cy + sy(0.004), sx(P.eye.rx * 0.72), sy(P.eye.ry * 0.78)) }, fill: { ramp: 'eye' }, relief: { lo: 1.4, hi: 4.4, edgeWeight: 0.4, lightWeight: 0.6, edgeCells: 3 } })
   part({ id: 'eye.' + tag + '.pupil', geometry: { path: ell(cx, cy + sy(0.008), sx(P.pupil.rx), sy(P.pupil.ry)) }, fill: { ramp: 'eye', level: 0 } })
-  part({ id: 'eye.' + tag + '.spark', geometry: { path: ell(cx - sx(0.017), cy - sy(0.017), sx(0.013), sy(0.013)) }, fill: { ramp: 'eye', level: 4 } })
+  part({ id: 'eye.' + tag + '.spark', geometry: { path: ell(cx - sx(0.025), cy - sy(0.024), sx(0.012), sy(0.012)) }, fill: { ramp: 'eye', level: 4 } })
   part({ id: 'brow.' + tag, geometry: { path: segs([
     { x: sx(P.head.cx + side * (P.brow.dx + P.brow.w * 0.5)), y: sy(P.head.cy + P.brow.dy + (side < 0 ? 0.004 : -0.004)) },
     { x: sx(P.head.cx + side * (P.brow.dx - P.brow.w * 0.5)), y: sy(P.head.cy + P.brow.dy + (side < 0 ? -0.006 : 0.006)) }
@@ -212,7 +215,7 @@ part({
     ' L ' + sx(0.560) + ' ' + sy(0.362) + ' L ' + sx(0.505) + ' ' + sy(0.322) + ' L ' + sx(0.448) + ' ' + sy(0.362) +
     ' L ' + sx(0.382) + ' ' + sy(0.318) + ' L ' + sx(0.332) + ' ' + sy(0.352) + ' L ' + sx(0.300) + ' ' + sy(0.330) + ' Z' },
   fill: { ramp: 'hair' },
-  relief: { lo: 2.0, hi: 4.4, edgeWeight: 0.4, lightWeight: 0.6, edgeCells: 5, rim: { widthCells: 1, gain: -1.8 } },
+  relief: { lo: 2.0, hi: 5.2, edgeWeight: 0.4, lightWeight: 0.6, edgeCells: 5, rim: { widthCells: 1, gain: -1.8 } },
 })
 part({ id: 'hair.lock.left', geometry: { path: segs([
   { x: sx(0.255), y: sy(0.335) }, { x: sx(0.215), y: sy(0.47) }, { x: sx(0.225), y: sy(0.60) }

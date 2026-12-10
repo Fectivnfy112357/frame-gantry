@@ -19,6 +19,31 @@ import { offsetPolygon } from './geometry/offset.ts'
 import { evalField } from './field.ts'
 import { coverageOf, createCellCanvas, type CellCanvas } from './rasterize/gridfill.ts'
 
+/**
+ * 「w 格带」的**唯一定义**：distanceTransform 的度量是格子（轴向 1、对角 4/3），
+ * 所以最外一圈的 dist 是 1 或 1.333，带宽取 w + 0.5 正好把它们都算进来。
+ * 实现（reliefRawLevel）与验收（rimBandMask）都只认这一条，不许各写一份。
+ */
+export const RIM_BAND_SLACK = 0.5
+
+export function rimBandOf(dist: number, widthCells: number): boolean {
+  return widthCells > 0 && dist <= widthCells + RIM_BAND_SLACK
+}
+
+/**
+ * 一层的 rim 带掩码：覆盖率（与取色同一份掩码判据）→ 距离变换 → band。
+ * 验收脚本调它来分类「带内/带外」，所以判据与实现量的是同一个东西。
+ */
+export function rimBandMask(layer: ResolvedLayer, canvas: CellCanvas, widthCells: number): Uint8Array {
+  const cov = maskedCoverage(layer, canvas)
+  const dist = distanceTransform(cov, canvas.cols, canvas.rows)
+  const out = new Uint8Array(cov.length)
+  for (let i = 0; i < cov.length; i++) {
+    if ((cov[i] as number) >= 0.5 && rimBandOf(dist[i] as number, widthCells)) out[i] = 1
+  }
+  return out
+}
+
 export interface ToneMap {
   width: number
   height: number
@@ -296,7 +321,7 @@ function reliefRawLevel(
   const span = Math.max(1e-6, rf.hi - rf.lo)
   let level = rf.lo + (rf.hi - rf.lo) * (lit < 0 ? 0 : lit > 1 ? 1 : lit)
   void span
-  if (rf.rim && rf.rim.widthCells > 0 && dist <= 0.5 + rf.rim.widthCells) {
+  if (rf.rim && rimBandOf(dist, rf.rim.widthCells)) {
     // rim 直接加在**档位**上，不加在 0..1 的 lit 上：边缘恰好是高度场梯度最大的地方，
     // lit 常常先到 1，加在 lit 上就白加了（实测 92 格里 43 格没加上）。
     // 加档位后按 ramp 两端夹，所以「饱和格加不上去」是物理事实，不是实现漏了。

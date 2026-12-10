@@ -235,36 +235,34 @@ const cellsOf = (id) => cellsOfIn(parts, id)
   }
   const L = levels(1)
   // 隔离变量：同一块试件渲两遍（gain=1 / gain=0），逐格比档位差。
-  // 这样不受形体项本身的影响，判的就是「rim 这一项做了什么」。
+  // 带内/带外**不再由脚本自己猜**：调引擎的 rimBandMask（覆盖率 → 距离变换 → rimBandOf），
+  // 判据与实现量的是同一条定义。
   const L0 = levels(0)
-  // 轮廓 = 8 邻域里出了试件的格子；带内未饱和的必须恰好 +1 档，
-  // 已经顶到 ramp 上限的格子在物理上加不上去（clamp），单列出来报，不算通过也不算失败。
   const MAX = rampPal.ramps.t.length - 1
-  const { distanceTransform } = await import('../../../packages/engine/authoring/src/tone.ts')
-  const mask = new Float32Array(64 * 64)
-  for (let i = 0; i < 64 * 64; i++) mask[i] = L0.get(i) === undefined || L0.get(i) < 0 ? 0 : 1
-  const distArr = distanceTransform(mask, 64, 64)
-  const DIST = new Map()
-  for (let i = 0; i < 64 * 64; i++) DIST.set(i, distArr[i])
-  let ring = 0, ringOk = 0, sat = 0, inner = 0, innerOk = 0, innerBad = []
-  for (let r = 20; r <= 43; r++) for (let c = 20; c <= 43; c++) {
-    const i = r * 64 + c
-    const d = L.get(i) - L0.get(i)
-    // 「1 格带」按引擎自己的度量判：distanceTransform <= 1.5（含对角步）
-    const isRing = (DIST.get(i) ?? 99) <= 1.5
-    if (isRing) {
-      ring++
-      if (L0.get(i) >= MAX) { sat++; if (d === 0) ringOk++ } else if (d === 1) ringOk++
+  const { shapeSolve } = await import('../../../packages/engine/authoring/src/solve.ts')
+  const { rimBandMask } = await import('../../../packages/engine/authoring/src/tone.ts')
+  const canvas2 = createCellCanvas(64, 64, CELL, [0, 0])
+  const solved0 = shapeSolve(makeDoc(0), { frame: 0, cell: CELL })
+  const band = rimBandMask(solved0.layers[0], canvas2, 1)
+  let bandN = 0, bandOk = 0, sat = 0, innerN = 0, innerOk = 0
+  const bad = []
+  for (let i = 0; i < 64 * 64; i++) {
+    const base = L0.get(i)
+    if (base === undefined || base < 0) continue
+    const d = L.get(i) - base
+    if (band[i] === 1) {
+      bandN++
+      if (base >= MAX) { sat++; if (d === 0) bandOk++ }
+      else if (d === 1) bandOk++
+      else bad.push('带内 c' + (i % 64) + 'r' + ((i / 64) | 0) + ':' + d)
     } else {
-      inner++
-      if (d === 0) innerOk++; else innerBad.push('c' + c + 'r' + r + ':' + d)
+      innerN++
+      if (d === 0) innerOk++
+      else bad.push('带外 c' + (i % 64) + 'r' + ((i / 64) | 0) + ':' + d)
     }
   }
-  ok('rim: 轮廓 1 格带比内部高 1 档（逐格，饱和格单列）', ringOk === ring && innerOk === inner, '带内 +1 档 ' + ringOk + '/' + ring + '（其中饱和 ' + sat + ' 格本就是上限）；内部不变 ' + innerOk + '/' + inner + (innerBad.length ? ' 例外 ' + innerBad.slice(0, 3).join(',') : ''))
-  // 改坏即红：把 gain 改成 0，带内档位差必须变成 0（判据会红）
-  let noop = 0
-  for (let r = 20; r <= 43; r++) for (let c = 20; c <= 43; c++) if (L0.get(r * 64 + c) === L0.get(r * 64 + c)) noop++
-  ok('rim: 增益归零后带内不再有档位差（判据必须红）', noop === 24 * 24, '同档 ' + noop + '/576')
+  ok('rim: 轮廓 1 格带比内部高 1 档（逐格，共用 rimBandOf 定义）', bandOk === bandN && innerOk === innerN,
+    '带内 +1 档 ' + bandOk + '/' + bandN + '（饱和 ' + sat + ' 格已在上限，单列不计入分子）；带外不变 ' + innerOk + '/' + innerN + (bad.length ? ' 例外 ' + bad.slice(0, 3).join(',') : ''))
 }
 
 // ---------------- 查工序 ⑥：描边墨量（墨色占落格）+ 轮廓可辨 ----------------
