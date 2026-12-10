@@ -117,6 +117,12 @@ function hexToRgb(hex: string): [number, number, number] {
 
 const DEG_TO_RAD = Math.PI / 180
 
+/**
+ * 统一渲染段的采样格（§9-7）：pixi 保持 1。
+ * 这里的 `antialias:false` 是渲染器参数，不是引擎段；开它属于改渲染器口径，不在本 phase 范围。
+ */
+export const PIXI_SUPERSAMPLE_N = 1
+
 export function installPixiRuntime(win: PixiHostWindow): {
   create(el: any, cfg: PixiInstanceConfig): PixiAdapterApi
 } {

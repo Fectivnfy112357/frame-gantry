@@ -8,7 +8,7 @@ import { runGates, stageGateIds, implementedGateIds, notImplementedVerdicts } fr
 import { scanSequence, openFrameSource, validateOutput } from '@framegantry/validator'
 import type { RegionSpec } from '@framegantry/validator'
 import { postprocess, toolVersion } from '@framegantry/postprocess'
-import { resolveTheme } from '@framegantry/compiler'
+import { resolveTheme, supersampleEnabled } from '@framegantry/compiler'
 import { probePage, buildHyperframesArgv, LOCKED_VERSIONS, CAPTURE_BROWSER, parseRawCalls } from '@framegantry/runtime'
 import type { RequiredFlag } from '@framegantry/runtime'
 import { compile } from './compile.ts'
@@ -975,8 +975,9 @@ export function buildFingerprint(
     forcedGates: opts.forced ?? [],
     waivers: opts.waivers ?? [],
     status,
-    // B11 预留位：P4 之前恒 false / 恒 1（只加字段，不改语义）
-    supersample: false,
+    // B11 位（§9-7）：实际值 = 本次渲染里是否有实例走统一渲染段的超采样（DOM 模态）。
+    // 采样格 n×n 是策略常量（4），写进 P4 基线记录；不塞进冻结契约（加字段要配迁移）。
+    supersample: supersampleEnabled(c.plan.components.map((p) => p.modality)),
     segmentParallelism: 1,
     entry: opts.entry
   }

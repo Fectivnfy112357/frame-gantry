@@ -40,12 +40,14 @@ export * from './lint-theme.ts'
 export * from './lint-asset-refs.ts'
 export * from './sourcemap.ts'
 export * from './lint-theme-types.ts'
+export * from './adapters/dom.ts'
 export * from './adapters/three.ts'
 export * from './adapters/scene3d.ts'
 export * from './adapters/pixi.ts'
 export * from './adapters/three-page.ts'
 export * from './adapters/pixi-page.ts'
 export * from './adapters/raster.ts'
+export * from './supersample.ts'
 export * from './assets.ts'
 export * from './ready.ts'
 export * from './primitives/index.ts'
@@ -255,7 +257,9 @@ export async function compilePlan(
           }
         : {}),
       // 层序由编译器产出（设计 §8.3）：three 底层 / pixi 中层 / DOM 顶层。组件不自己插画布。
-      layer: needsThree ? 1 : needsPixi ? 2 : 3
+      layer: needsThree ? 1 : needsPixi ? 2 : 3,
+      // 模态下传只为统一渲染段的采样格（§9-7）：DOM 取 4，其余取 1。清单缺失时按 mixed（= 1）保守处理
+      modality: (m?.modality ?? 'mixed') as 'dom' | 'pixi' | 'three' | 'mixed'
     }
   })
 

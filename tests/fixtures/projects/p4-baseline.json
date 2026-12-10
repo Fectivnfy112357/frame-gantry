@@ -1,0 +1,54 @@
+{
+  "id": "p4-baseline",
+  "fps": 24,
+  "width": 640,
+  "height": 360,
+  "durationFrames": 8,
+  "seed": 13,
+  "theme": {
+    "base": "dark-grid"
+  },
+  "timeline": [
+    {
+      "id": "dom",
+      "component": {
+        "id": "layout.title-card",
+        "version": "1.0.0"
+      },
+      "startFrame": 0,
+      "durationFrames": 8,
+      "slots": {
+        "label": "P4 baseline"
+      }
+    },
+    {
+      "id": "pixi",
+      "component": {
+        "id": "atom.halftone",
+        "version": "1.0.0"
+      },
+      "startFrame": 0,
+      "durationFrames": 8,
+      "slots": {
+        "panel": {
+          "x": 320,
+          "y": 0,
+          "w": 320,
+          "h": 360
+        }
+      }
+    },
+    {
+      "id": "three",
+      "component": {
+        "id": "shot.orbit",
+        "version": "1.0.0"
+      },
+      "startFrame": 0,
+      "durationFrames": 8,
+      "slots": {
+        "label": "orbit"
+      }
+    }
+  ]
+}

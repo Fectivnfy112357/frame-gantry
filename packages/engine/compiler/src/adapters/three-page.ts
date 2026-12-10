@@ -274,6 +274,12 @@ const KNOWN_LIGHT_KINDS = new Set(['key', 'fill', 'ambient'])
 export const POST_PASS_COUNT = 5
 const KNOWN_POST_KINDS = new Set(['bloom', 'grain', 'vignette', 'dof', 'pipeline'])
 
+/**
+ * 统一渲染段的采样格（§9-7）：three 保持 1。
+ * 渲染器仍是 `antialias:false`；改它要连带重定基线，不在本 phase 的开启范围。
+ */
+export const THREE_SUPERSAMPLE_N = 1
+
 export function installThreeRuntime(win: ThreeHostWindow): {
   create(el: any, cfg: ThreeInstanceConfig): ThreeAdapterApi
 } {

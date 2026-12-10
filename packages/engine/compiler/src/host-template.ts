@@ -2,6 +2,7 @@ import type { RenderPlan } from '@framegantry/schema'
 import type { ThreeInstanceConfig } from './adapters/three.ts'
 import type { PixiInstanceConfig } from './adapters/pixi.ts'
 import { READY_AGGREGATION_SOURCE } from './ready.ts'
+import { SUPERSAMPLE_POLICY, SUPERSAMPLE_PAGE_INLINE } from './supersample.ts'
 
 export type CompileFault =
   | 'no-root' // SIL-02：去掉 <main data-composition-id>
@@ -37,6 +38,12 @@ export interface HostInstance {
   pixi?: PixiInstanceConfig
   /** 叠放层序（设计 §8.3）：1 = three 底层 / 2 = pixi 中层 / 3 = DOM 顶层 */
   layer: number
+  /**
+   * 组件模态（manifest.modality）：统一渲染段按它取采样格（§9-7）。
+   * 只有 DOM（D2 矢量路径所在模态）拿到 > 1 的采样格，其余模态保持 1。
+   * 缺省（例如只构造宿主标记的单测）按 1 处理：不写就等于不开。
+   */
+  modality?: 'dom' | 'pixi' | 'three' | 'mixed'
 }
 
 export interface HostTemplateInput {
@@ -220,6 +227,7 @@ function bootstrap(
   const data = instances.map((i) => ({
     p: i.instancePath,
     cid: i.componentId,
+    m: i.modality,
     g: i.globalName,
     s: i.startFrame,
     e: i.endFrame,
@@ -240,6 +248,13 @@ function bootstrap(
     // 栅格通道的页面 API（vendor/raster.min.js）；没有声明 pixi 的工程里它是 null，组件 mount 期显式失败
     '  var RASTER_API = window.__renderSdkRaster && window.__renderSdkRaster.api ? window.__renderSdkRaster.api : null;',
     '  var THEME = ' + JSON.stringify(themeTokens) + ';',
+    // 统一渲染段（D8 / §9-7）：采样格按模态取（DOM=4，three/pixi=1），采样点位置固定（整数 4×4 网格，不随机）。
+    // **单行是硬约束**：宿主的结构行数已贴着 G7 的 300 行线，多行贴进去会把既有工程推过去（见 supersample.ts）。
+    '  var SUPERSAMPLE = ' +
+      JSON.stringify(SUPERSAMPLE_POLICY) +
+      ';' +
+      SUPERSAMPLE_PAGE_INLINE +
+      '; function supersampleFor(m) { var n = SUPERSAMPLE[m] || 1; return n > 1 ? __fgCreateSupersample(n) : null; }',
     '  var INSTANCES = ' + JSON.stringify(data) + ';',
     '  var PRIMS = window.__renderSdkGame || {};',
     // 原语通道（development §3.5）：内置与自定义原语共用一个注册表。注册失败汇进 mounts，
@@ -308,7 +323,7 @@ function bootstrap(
     '    if (inst.x && PIXI_RT) {',
     '      try { pixiApi = PIXI_RT.create(el, inst.x); } catch (errP) { console.error("pixi adapter failed", inst.p, errP && errP.message); }',
     '    }',
-    '    components[inst.p] = { c: c, el: el, inst: inst, threeApi: threeApi, pixiApi: pixiApi, draws: 0, renders: 0, theme: guardTheme(THEME, inst.a, inst.p) };',
+    '    components[inst.p] = { c: c, el: el, inst: inst, threeApi: threeApi, pixiApi: pixiApi, ss: supersampleFor(inst.m), draws: 0, renders: 0, theme: guardTheme(THEME, inst.a, inst.p) };',
     '  }',
     '  function threeExtras(o) {',
     '    if (!o.threeApi) return {}',
@@ -369,7 +384,8 @@ function bootstrap(
     '    if (typeof o2.c.mount !== "function") return Promise.resolve();',
     // fps 的唯一来源是计划（plan.fps）；烘焙要固定步长 dt = 1/fps（设计 §6.3），组件不应自己猜
     '    var extras = { instanceSeed: o2.inst.seed, slots: o2.inst.slots, primitives: PRIMS, prim: PRIM_NS, fps: FPS,',
-    '      rect: o2.inst.r || null, composition: { width: COMP_W, height: COMP_H }, raster: RASTER_API };',
+    '      rect: o2.inst.r || null, composition: { width: COMP_W, height: COMP_H }, raster: RASTER_API,',
+    '      supersample: o2.ss || null };',
     '    var tx = threeExtras(o2);',
     '    for (var key in tx) extras[key] = tx[key];',
     '    var px = pixiExtras(o2);',
@@ -426,6 +442,8 @@ function bootstrap(
     '      rect: o.inst.r || null,',
     '      composition: { width: COMP_W, height: COMP_H },',
     '      raster: RASTER_API,',
+    // 统一渲染段入口：只有采样格 > 1 的模态拿到它（其余模态显式 null，而不是「给了却不用」）
+    '      supersample: o.ss || null,',
     '      pixi: o.pixiApi ? { app: o.pixiApi.app, stage: o.pixiApi.stage, PIXI: o.pixiApi.PIXI, filter: function (name) { return o.pixiApi.filter(name) }, color: function (token) { return o.pixiApi.color(token) } } : null,',
     '      ease: function (name, t) { return PRIM_NS.det.ease(name, t) },',
     '      random: function () { return rand() },',

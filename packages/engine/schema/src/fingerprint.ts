@@ -62,9 +62,10 @@ export interface RenderFingerprint {
   entry?: 'declare' | 'preflight' | 'probe' | 'render' | 'full'
   skippedByBlock?: GateId[]
   /**
-   * P2 预留位（B11）：是否启用超采样 / AA。
-   * **只加字段不改语义**：P4 之前恒为 false，不参与比较（见 FINGERPRINT_RECORD_ONLY_FIELDS）。
-   * §9.1 第 7 条：统一渲染段只对 D2 矢量路径所在的模态开启，其余模态必须与旧基线逐位一致。
+   * 统一渲染段的超采样是否真的启用（P4 起写实际值，此前恒 false）。
+   * **只加字段不改语义**：它是**只记录不比较**字段（见 FINGERPRINT_RECORD_ONLY_FIELDS），
+   * 取值 = 本次渲染里是否有实例走超采样段（§9.1 第 7 条：只对 D2 矢量路径所在的模态开）。
+   * 采样格 n×n 是策略常量，不是逐次输入，因此不进本字段（记录在 architecture §5.9）。
    */
   supersample: boolean
   /**
