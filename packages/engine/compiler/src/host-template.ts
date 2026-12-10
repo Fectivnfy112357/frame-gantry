@@ -226,6 +226,7 @@ function bootstrap(
     seed: i.instanceSeed,
     slots: i.slots,
     a: i.allowedTokens,
+    ...(i.rect ? { r: i.rect } : {}),
     ...(i.three ? { t: i.three } : {}),
     ...(i.pixi ? { x: i.pixi } : {})
   }))
@@ -233,6 +234,11 @@ function bootstrap(
     '(function(){',
     '  var FPS = ' + plan.fps + ';',
     '  var DURATION = ' + plan.durationFrames + ';',
+    // 合成画幅是「没有实例面板」时的唯一兜底（§4.3 C4：组件不持有绝对面板常量）
+    '  var COMP_W = ' + plan.compositionWidth + ';',
+    '  var COMP_H = ' + plan.compositionHeight + ';',
+    // 栅格通道的页面 API（vendor/raster.min.js）；没有声明 pixi 的工程里它是 null，组件 mount 期显式失败
+    '  var RASTER_API = window.__renderSdkRaster && window.__renderSdkRaster.api ? window.__renderSdkRaster.api : null;',
     '  var THEME = ' + JSON.stringify(themeTokens) + ';',
     '  var INSTANCES = ' + JSON.stringify(data) + ';',
     '  var PRIMS = window.__renderSdkGame || {};',
@@ -362,7 +368,8 @@ function bootstrap(
     '  function runMount(o2) {',
     '    if (typeof o2.c.mount !== "function") return Promise.resolve();',
     // fps 的唯一来源是计划（plan.fps）；烘焙要固定步长 dt = 1/fps（设计 §6.3），组件不应自己猜
-    '    var extras = { instanceSeed: o2.inst.seed, slots: o2.inst.slots, primitives: PRIMS, prim: PRIM_NS, fps: FPS };',
+    '    var extras = { instanceSeed: o2.inst.seed, slots: o2.inst.slots, primitives: PRIMS, prim: PRIM_NS, fps: FPS,',
+    '      rect: o2.inst.r || null, composition: { width: COMP_W, height: COMP_H }, raster: RASTER_API };',
     '    var tx = threeExtras(o2);',
     '    for (var key in tx) extras[key] = tx[key];',
     '    var px = pixiExtras(o2);',
@@ -385,8 +392,10 @@ function bootstrap(
     '      return t[k]',
     '    } })',
     '  }',
-    '  function easeLinear(t) { return t }',
-    '  function easeInOut(t) { return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2 }',
+    // ctx.ease 的唯一实现是 det.ease（闭集）；宿主不再自带「非 linear 一律 inOut」的降级表——
+    // 那张表把「写了不存在的缓动名」变成「动效不够快」，在成片里看不出来（§4.3 C7 的 SIL 缺陷）。
+    // 未知名字由 det.ease 抛 E_EASE_UNKNOWN：drawAt 的 catch 会把它变成该实例本帧的失败日志，
+    // 而不是静默画出 inOut。
     '  function rng(seed) { var s = seed >>> 0; return function () { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296 } }',
     '  window.__renderSdk.rawCalls = []',
     // 通道标记：有了它才能把「观察到 0 次」与「没有观测通道」区分开（G29② 不得把缺失当 0）。
@@ -414,8 +423,11 @@ function bootstrap(
     '      post: function (kind) { return o.threeApi ? o.threeApi.post(kind) : {} },',
     '      primitives: PRIMS,',
     '      prim: PRIM_NS,',
+    '      rect: o.inst.r || null,',
+    '      composition: { width: COMP_W, height: COMP_H },',
+    '      raster: RASTER_API,',
     '      pixi: o.pixiApi ? { app: o.pixiApi.app, stage: o.pixiApi.stage, PIXI: o.pixiApi.PIXI, filter: function (name) { return o.pixiApi.filter(name) }, color: function (token) { return o.pixiApi.color(token) } } : null,',
-    '      ease: function (name, t) { return name === "linear" ? easeLinear(t) : easeInOut(t) },',
+    '      ease: function (name, t) { return PRIM_NS.det.ease(name, t) },',
     '      random: function () { return rand() },',
     '      raw: function (why) {',
     '        var rec = { instance: o.inst.p, frame: f, why: String(why) };',

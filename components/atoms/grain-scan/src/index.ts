@@ -1,55 +1,90 @@
-// atom.grain-scan：颗粒与扫描（胶片颗粒 + 扫描线）——批三「颗粒与扫描」那一档的落点。
-// 设计 §8.2：组件不自建画布、不 new 应用；只从 ctx.pixi 拿舞台、受控滤镜与色值。
-// 扫描线整体按帧平移，颗粒点是 (序号, 帧号) 的纯函数：乱序 seek 与顺序渲染同帧同画面（DET-008）。
-const PANEL = { x: 0, y: 0, w: 256, h: 180 }
+// atom.grain-scan：颗粒与扫描（胶片颗粒 + 扫描线）。
+// 本版把「扫描线相位」与「颗粒」都交给 raster 包：颗粒用整数哈希 (x,y,seed,frame)，不用 rng。
+// 面板不再自持（旧实现是 PANEL={0,0,256,180}）：rect > slots.panel > 整帧。
+// 面板由实例给（rect > slots.panel > 整帧）；像素算子全部来自注入的 raster 表（§4.3 C4）。
+function numSlot(slots, name, fallback) {
+  const v = slots ? slots[name] : undefined
+  return typeof v === 'number' && Number.isFinite(v) ? v : fallback
+}
+function rgbaOf(R, hex, token) {
+  if (typeof hex !== 'string') throw new Error('E_PIXI_TOKEN_MISSING: ' + token)
+  const c = R.parseColor(hex)
+  return [c.r, c.g, c.b, 255]
+}
+function mix(a, b, t) {
+  const k = t < 0 ? 0 : t > 1 ? 1 : t
+  return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k, 255]
+}
+function setup(el, opts, name) {
+  const px = opts && opts.pixi
+  const R = opts && opts.raster
+  if (!px) throw new Error(name + ' requires ctx.pixi (modality pixi)')
+  if (!R) throw new Error('E_RASTER_API_MISSING: ' + name + ' needs vendor/raster.min.js (raster channel)')
+  const panel = R.panel(opts.rect, opts.slots, opts.composition)
+  const w = Math.max(1, Math.round(panel.w))
+  const h = Math.max(1, Math.round(panel.h))
+  const canvas = document.createElement('canvas')
+  canvas.width = w
+  canvas.height = h
+  const g2d = canvas.getContext('2d')
+  if (!g2d) throw new Error('E_RASTER_CANVAS: 2d context unavailable for ' + name)
+  const PIXI = px.PIXI
+  const texture = PIXI.Texture.from(canvas)
+  // 整数倍像素呈现：插值会把「块」糊成渐变，等于把像素化的判据自己抹掉
+  texture.baseTexture.scaleMode = PIXI.SCALE_MODES.NEAREST
+  const sprite = new PIXI.Sprite(texture)
+  sprite.position.set(panel.x, panel.y)
+  sprite.width = w
+  sprite.height = h
+  px.stage.addChild(sprite)
+  return {
+    px: px,
+    R: R,
+    panel: panel,
+    canvas: canvas,
+    g2d: g2d,
+    texture: texture,
+    sprite: sprite,
+    w: w,
+    h: h,
+    inkHex: px.color('raster.palette.ink'),
+    paperHex: px.color('raster.palette.paper')
+  }
+}
+function commit(st, image) {
+  st.g2d.putImageData(new ImageData(image.data, image.width, image.height), 0, 0)
+  st.texture.baseTexture.update()
+}
+
 const LINES = 18
-const DOTS = 96
 
 export default {
   mount(el, opts) {
-    const px = opts && opts.pixi
-    if (!px) throw new Error('atom.grain-scan requires ctx.pixi (modality pixi)')
-    const PIXI = px.PIXI
-    const ink = px.color('raster.palette.ink')
-    const paper = px.color('raster.palette.paper')
-
-    const layer = new PIXI.Container()
-    layer.x = PANEL.x
-    layer.y = PANEL.y
-
-    const base = new PIXI.Graphics()
-    base.beginFill(paper)
-    base.drawRect(0, 0, PANEL.w, PANEL.h)
-    base.endFill()
-
-    // 扫描线：一组等距横条，整体平移的偏移量由 drawAt 给出
-    const scan = new PIXI.Graphics()
-    scan.beginFill(ink, 0.35)
-    for (let i = 0; i < LINES; i++) scan.drawRect(0, i * (PANEL.h / LINES), PANEL.w, 1.5)
-    scan.endFill()
-
-    const grain = new PIXI.Graphics()
-
-    layer.addChild(base, scan, grain)
-    px.stage.addChild(layer)
-    el.__grainScan = { scan, grain, ink }
+    const st = setup(el, opts, 'atom.grain-scan')
+    st.amount = numSlot(opts.slots, 'amount', 0.35)
+    st.seed = opts.instanceSeed | 0
+    st.ink = rgbaOf(st.R, st.inkHex, 'raster.palette.ink')
+    st.paper = rgbaOf(st.R, st.paperHex, 'raster.palette.paper')
+    el.__rasterAtom = st
+    commit(st, paint(st, 0))
   },
-
   drawAt(ctx) {
-    const st = ctx.el && ctx.el.__grainScan
+    const st = ctx.el && ctx.el.__rasterAtom
     if (!st) return
-    const f = ctx.frameIndex
-    // 扫描线按帧整体下移 1px：相邻帧像素必然不同（G18），幅度远低于切点阈值（G19）
-    st.scan.y = f % 4
-    // 颗粒：位置是「序号 × 帧号」的纯函数，没有随机数也没有跨帧状态
-    const g = st.grain
-    g.clear()
-    g.beginFill(st.ink, 0.28)
-    for (let i = 0; i < DOTS; i++) {
-      const x = ((i * 73 + f * 37) % 251) / 251
-      const y = ((i * 151 + f * 89) % 179) / 179
-      g.drawRect(x * PANEL.w, y * PANEL.h, 1.5, 1.5)
-    }
-    g.endFill()
+    commit(st, paint(st, ctx.frameIndex))
   }
+}
+
+function paint(st, frame) {
+  const R = st.R
+  const base = R.create(st.w, st.h, st.paper)
+  // 扫描线：等距横条，整体按帧下移 1px（相邻帧不同，G18）
+  const gap = st.h / LINES
+  const shift = frame % 4
+  for (let i = 0; i < LINES; i++) {
+    const y0 = Math.round(i * gap) + shift
+    if (y0 >= st.h) continue
+    for (let x = 0; x < st.w; x++) R.setPixel(base, x, y0, mix(st.paper, st.ink, 0.35))
+  }
+  return R.grain(base, { amount: st.amount, seed: st.seed, frame: frame, rect: { x: 0, y: 0, w: st.w, h: st.h } })
 }
