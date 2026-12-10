@@ -250,10 +250,17 @@ export function renderToneMap(
       }
     }
   }
+
+  return { width: cols, height: rows, data: tone }
+}
+
 /**
  * 明暗场的逐格连续值（音调）。**渲染与探针都走这一个函数**：主循环与「输入区间压缩」
  * 的预扫用同一条求值路径，探针（collect.reliefOf）因此不会量到一份过时的旧公式。
  * litOverride 给了就跳过形体/主光项（件内结构存在时由高度场法线给出 lit）。
+ *
+ * 它原先写在 renderToneMap 里面（只被那条路径用）；逐格取色也要用同一份公式，
+ * 所以提到模块级——**公式没有第二份**。
  */
 function reliefRawLevel(
   rf: ReliefField,
@@ -281,9 +288,6 @@ function reliefRawLevel(
     lit = lit * (1 - rf.strand.weight) + s * rf.strand.weight
   }
   return rf.lo + (rf.hi - rf.lo) * (lit < 0 ? 0 : lit > 1 ? 1 : lit)
-}
-
-  return { width: cols, height: rows, data: tone }
 }
 
 /**
@@ -415,3 +419,38 @@ export function litFromHeight(
 
 /** 高度 → 受光量的放大系数（引擎常量） */
 const LIGHT_GAIN = 2.2
+
+/**
+ * 逐格取色用的明暗场：把音调直通路径的连续值**按格**算出来，供「每格一色」当 ramp 档用。
+ *
+ * 为什么需要它：引擎已经能从形体距离场 + 主光 + 件内结构推导明暗，但那条值此前只接在
+ * 网点输出上；每格取色的路径只认 gradient/field/terminator，64 格尺度上头发这种大件
+ * 于是只能出「三块硬色」。这里把同一份 reliefRawLevel/litFromHeight 搬到格子级，
+ * 上调色板前只差一次四舍五入——公式仍然只有一份。
+ */
+export function reliefLevelGrid(
+  layer: ResolvedLayer,
+  cols: number,
+  rows: number,
+  cell: number,
+  anchor: [number, number]
+): Float32Array | null {
+  const rf = layer.reliefField
+  if (!rf) return null
+  const maskCanvas = createCellCanvas(cols, rows, cell, anchor)
+  const cov = maskedCoverage(layer, maskCanvas)
+  const dist = distanceTransform(cov, cols, rows)
+  const H = reliefHeightGrid(rf, dist, cov, cols, rows, cell, anchor)
+  const out = new Float32Array(cols * rows)
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < cols; col++) {
+      const i = row * cols + col
+      if ((cov[i] as number) < 0.5) continue
+      const cx = anchor[0] + (col + 0.5) * cell
+      const cy = anchor[1] + (row + 0.5) * cell
+      const lit = litFromHeight(H, cols, rows, cell, rf.light, LIGHT_GAIN, col, row)
+      out[i] = reliefRawLevel(rf, dist[i] as number, cx, cy, cell, lit)
+    }
+  }
+  return out
+}

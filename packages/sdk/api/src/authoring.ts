@@ -37,6 +37,7 @@ import {
   applyScreenDoc,
   applyScreensTone,
   expandScreenDoc,
+  presentCells,
   upscaleNearest,
   createImage,
   type RasterImage,
@@ -46,7 +47,7 @@ import {
 import { offsetPolygon } from '../../../engine/authoring/src/geometry/offset.ts'
 import { tonalFieldFromBytes, tonalFieldToImage, type TonalSourceSpec } from '../../../engine/authoring/src/tonal.ts'
 import { evalField } from '../../../engine/authoring/src/field.ts'
-import { renderToneMap, boostLocalContrast } from '../../../engine/authoring/src/tone.ts'
+import { renderToneMap, boostLocalContrast, reliefLevelGrid } from '../../../engine/authoring/src/tone.ts'
 
 export type DocKind = 'shape' | 'figure' | 'raster-chain' | 'camera-plan' | 'palette'
 
@@ -171,8 +172,14 @@ export interface FilmSpec {
   id: string
   fps?: number
   canvas: { width: number; height: number }
-  /** 输出放大倍数（整数），栅格链产出的图按它放大 */
+  /** 输出放大倍数（整数），栅格链产出的图按它放大；给了 present 时它就是「每格输出像素」 */
   upscale?: number
+  /**
+   * 点阵呈现：把「每格一色」的格图落成成品像素。
+   * square = 留缝方块（gap 单位是输出像素）；dot = 圆点（radius 是点半径占格宽的比例）。
+   * 不给就保持整数倍最近邻放大（旧行为，逐字节不变）。
+   */
+  present?: { mode: 'square' | 'dot'; gap?: number; radius?: number; samples?: number }
   /** 采样网格边长（design 单位）；缺省取栅格链的 grid.cell */
   cell?: number
   /** 音调直通路径的底色音调（背景墨量），默认 0 */
@@ -377,10 +384,24 @@ export function drawFrame(
         paintCoverage(canvas, ring, rampColor(spec.palette, layer.role, layer.inset.level), { threshold: 0.5 })
         continue
       }
+      // 引擎推导的明暗场（relief）此前只接在网点输出上；每格取色这里补上同一条值。
+      // 没有 relief 的层保持原路径（gradient / field / terminator），旧行为不变。
+      const anchor = spec.chain?.grid.anchor ?? [0, 0]
+      const relief =
+        layer.reliefField && !layer.inset ? reliefLevelGrid(layer, cols, rows, cell, anchor) : null
+      const colorAt = relief
+        ? (cx: number, cy: number): [number, number, number, number] => {
+            const col = Math.floor((cx - anchor[0]) / cell)
+            const row = Math.floor((cy - anchor[1]) / cell)
+            const i = row * cols + col
+            const lv = relief[i] as number | undefined
+            return rampColor(spec.palette, layer.role, lv === undefined || Number.isNaN(lv) ? layer.level : lv)
+          }
+        : levelFunction(spec.palette, layer)
       fillCells(canvas, layer.polygon, paletteColor(spec.palette, layer), {
         clip: layer.clip,
         exclude: layer.exclude,
-        colorAt: levelFunction(spec.palette, layer)
+        colorAt
       })
     }
     image = { width: cols, height: rows, data: canvas.data }
@@ -401,7 +422,19 @@ export function drawFrame(
     }
   }
   const upscale = spec.upscale ?? 1
-  if (upscale !== 1) image = upscaleNearest(image, upscale)
+  if (spec.present) {
+    const bgc = parseHex(spec.background ?? '#000000')
+    image = presentCells(image, {
+      scale: upscale,
+      mode: spec.present.mode,
+      gap: spec.present.gap,
+      radius: spec.present.radius,
+      samples: spec.present.samples,
+      background: [bgc.r, bgc.g, bgc.b]
+    })
+  } else if (upscale !== 1) {
+    image = upscaleNearest(image, upscale)
+  }
   const resolveColor = (hexOrRole: string): [number, number, number] => resolveScreenColor(spec.palette, hexOrRole)
   const screenDoc = spec.chain?.screen as ScreenDoc | undefined
   const screenAppliedByTone = Boolean(screenDoc && !spec.tonal)
