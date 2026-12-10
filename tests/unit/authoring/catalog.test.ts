@@ -1,0 +1,149 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import * as pkg from '@framegantry/authoring'
+import { authoring } from '@framegantry/authoring'
+import { MEMBER_NAMES, catalogEntries } from '../../../packages/engine/authoring/src/catalog.ts'
+import { validateParams, type JsonSchema } from '../../../packages/engine/authoring/src/spec.ts'
+
+const here = dirname(fileURLToPath(import.meta.url))
+const pkgRoot = resolve(here, '../../../packages/engine/authoring')
+
+/**
+ * 包形态与 31 成员清单（计划 §5.3 D1、§5.5「包形态不超限」、§7.2 名字表）。
+ *
+ * 这条用例同时是 K-1 三组合并的登记处：合并后的名字必须**消失**在成员表里，
+ * 且被合并方的能力必须能从保留名进得去（否则不是合并，是删除）。
+ */
+
+test('UT-AUTHORING-000 包形态：6 个导出、5 个子目录、31 成员、单文件 ≤400 行、跨族依赖 <3', () => {
+  const runtimeExports = Object.keys(pkg).sort()
+  assert.deepEqual(
+    runtimeExports,
+    ['authoring', 'cameraSolve', 'checkDoc', 'motionSolve', 'shapeSolve', 'stageAssemble'],
+    '包根恰好 6 个运行期导出'
+  )
+  assert.equal(Object.keys(authoring).length, 31, '命名空间 31 个成员')
+  assert.deepEqual(Object.keys(authoring).sort(), [...MEMBER_NAMES].sort())
+
+  const dirs = readdirSync(join(pkgRoot, 'src'), { withFileTypes: true })
+    .filter((d) => d.isDirectory())
+    .map((d) => d.name)
+    .sort()
+  assert.deepEqual(dirs, ['figure', 'geometry', 'motion', 'shading', 'typography'], '5 个子目录')
+
+  const files: string[] = []
+  const walk = (dir: string): void => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const p = join(dir, e.name)
+      if (e.isDirectory()) walk(p)
+      else if (e.name.endsWith('.ts')) files.push(p)
+    }
+  }
+  walk(join(pkgRoot, 'src'))
+  for (const file of files) {
+    const lines = readFileSync(file, 'utf8').split('\n').length
+    assert.ok(lines <= 400, file.replace(pkgRoot + '/', '') + ' 有 ' + lines + ' 行，超过 400 行上限')
+  }
+
+  // 跨族依赖：只允许 schema 与 det（设计 §2.3 的 schema → det → authoring）
+  const families = new Set<string>()
+  for (const file of files) {
+    for (const m of readFileSync(file, 'utf8').matchAll(/from '(@framegantry\/[a-z-]+)/g)) families.add(m[1] as string)
+  }
+  assert.deepEqual([...families].sort(), ['@framegantry/det', '@framegantry/schema'], '跨族依赖 2 个 < 3')
+  assert.ok(statSync(pkgRoot).isDirectory())
+})
+
+test('UT-AUTHORING-000b 31 成员的参数面/默认值/错误码齐全，catalog.json 与源码一致', () => {
+  const entries = catalogEntries()
+  assert.equal(entries.length, 31)
+  const dirs = new Set(['geometry', 'shading', 'figure', 'typography', 'motion'])
+  for (const spec of entries) {
+    assert.match(spec.name, /^[a-z]+\.[a-z-]+$/)
+    assert.ok(dirs.has(spec.dir), spec.name + ' 的子目录合法')
+    assert.ok(['L0', 'L1', 'L2'].includes(spec.level))
+    assert.equal(spec.params.type, 'object', spec.name + ' 的参数面是对象')
+    assert.ok(spec.errors.length > 0, spec.name + ' 有具名错误')
+    assert.ok(
+      spec.errors.every((e) => e.startsWith('E_AUTHORING_')),
+      spec.name + ' 的错误码前缀统一'
+    )
+    assert.equal(spec.since, '0.1.0')
+    // 默认值只覆盖「可省略项」，所以按去掉 required 的参数面对账；点号写法（fit.maxAnchors）先展开成嵌套
+    const nested: Record<string, unknown> = {}
+    for (const [key, value] of Object.entries(spec.defaults)) {
+      const path = key.split('.')
+      let cursor = nested
+      for (const part of path.slice(0, -1)) {
+        const next = (cursor[part] as Record<string, unknown> | undefined) ?? {}
+        cursor[part] = next
+        cursor = next
+      }
+      cursor[path[path.length - 1] as string] = value
+    }
+    const relaxed = JSON.parse(JSON.stringify(spec.params)) as { type?: string; properties?: Record<string, unknown> }
+    const dropRequired = (node: Record<string, unknown>): void => {
+      delete node.required
+      for (const child of Object.values((node.properties as Record<string, unknown>) ?? {}))
+        dropRequired(child as Record<string, unknown>)
+    }
+    dropRequired(relaxed as Record<string, unknown>)
+    const problems = validateParams(relaxed as JsonSchema, nested)
+    assert.deepEqual(problems, [], spec.name + ' 的默认值能通过自己的参数面')
+  }
+  const generated = JSON.parse(readFileSync(join(pkgRoot, 'catalog.json'), 'utf8')) as {
+    members: Array<Record<string, unknown>>
+  }
+  assert.equal(generated.members.length, 31)
+  assert.deepEqual(
+    generated.members.map((m) => m.name),
+    entries.map((e) => e.name),
+    '生成物与源码同序同名（改源码后跑 npm run authoring:catalog）'
+  )
+})
+
+test('UT-AUTHORING-000c K-1 三组合并：被合并的名字消失、能力仍在保留名里', () => {
+  // G-1 form.bezier → form.path（bezier 分支）
+  assert.equal(Object.keys(authoring).includes('form.bezier'), false)
+  const viaBezier = authoring['form.path']({
+    bezier: {
+      points: [
+        { x: 0, y: 0 },
+        { x: 1, y: 2 },
+        { x: 2, y: 2 },
+        { x: 3, y: 0 }
+      ],
+      segments: 4
+    }
+  })
+  assert.equal(viaBezier.points.length, 5, 'form.path 的 bezier 分支承担原 form.bezier')
+  // G-2 cel.outline → form.offset（stroke 模式）
+  assert.equal(Object.keys(authoring).includes('cel.outline'), false)
+  const stroke = authoring['form.offset']({
+    path: [
+      { x: 0, y: 0 },
+      { x: 4, y: 0 },
+      { x: 4, y: 4 },
+      { x: 0, y: 4 }
+    ],
+    width: 1,
+    role: 'shadow'
+  })
+  assert.equal(stroke.mode, 'stroke', 'form.offset 的 stroke 模式承担原 cel.outline')
+  // G-3 camera.at → camera.path（s 为归一化弧长）
+  assert.equal(Object.keys(authoring).includes('camera.at'), false)
+  const pose = authoring['camera.path']({
+    spline: {
+      points: [
+        [0, 0, 0],
+        [10, 0, 0]
+      ]
+    },
+    lookAt: { kind: 'point', at: [0, 0, 0] },
+    s: 0.5
+  })
+  assert.ok(Math.abs(pose.position[0] - 5) < 1e-6, 'camera.path 的 s 承担原 camera.at 的弧长查询')
+})

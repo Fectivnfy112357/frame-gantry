@@ -1,0 +1,185 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { authoring, cameraSolve, motionSolve } from '@framegantry/authoring'
+
+/** motion/ 的 7 个求解成员 + 两个 solver 的纯函数性（乱序 seek 与顺序一致）。 */
+
+test('UT-AUTHORING-025 camera.rig：机位骨架与闭集 kind', () => {
+  const dolly = authoring['camera.rig']({ kind: 'dolly', target: [0, 0, 0], distance: 5 })
+  assert.deepEqual(dolly.position, [0, 0, 5])
+  assert.equal(dolly.fov, 35)
+  assert.deepEqual(dolly.up, [0, 1, 0])
+  const crane = authoring['camera.rig']({ kind: 'crane', target: [0, 0, 0], distance: 5 })
+  assert.ok(Math.abs(Math.hypot(...crane.position) - 6) < 1e-9, 'crane 有 1.2 的机距系数')
+  assert.throws(
+    () => authoring['camera.rig']({ kind: 'drone' as never, target: [0, 0, 0], distance: 5 }),
+    /E_AUTHORING_CAMERA_KIND/
+  )
+  assert.throws(
+    () => authoring['camera.rig']({ kind: 'dolly', target: [0, 0, 0], distance: 0 }),
+    /E_AUTHORING_CAMERA_DISTANCE/
+  )
+})
+
+test('UT-AUTHORING-026 camera.path：弧长等速（0.25/0.5/0.75 等距）', () => {
+  const spline = {
+    points: [
+      [0, 0, 0],
+      [10, 0, 0],
+      [20, 0, 0]
+    ] as Array<[number, number, number]>,
+    tension: 0
+  }
+  const at = (s: number) => authoring['camera.path']({ spline, lookAt: { kind: 'point', at: [0, 0, 0] }, s })
+  const xs = [0, 0.25, 0.5, 0.75, 1].map((s) => at(s).position[0])
+  for (let i = 2; i < xs.length; i++) {
+    const step = (xs[i] as number) - (xs[i - 1] as number)
+    assert.ok(Math.abs(step - 5) < 1e-6, '等速段每 25% 走 5 单位，实测 ' + step)
+  }
+  assert.ok(Math.abs((at(0.5).arcLength as number) - 20) < 1e-6)
+  assert.throws(
+    () => authoring['camera.path']({ spline, lookAt: { kind: 'point', at: [0, 0, 0] }, s: 2 }),
+    /E_AUTHORING_CAMERA_S/
+  )
+  assert.throws(
+    () => authoring['camera.path']({ spline, lookAt: { kind: 'point', at: [0, 0, 0] }, s: 0.5, from: 0.8, to: 0.2 }),
+    /E_AUTHORING_CAMERA_RANGE/
+  )
+})
+
+test('UT-AUTHORING-027 camera.match：同轴/反打/越轴判定', () => {
+  const a = {
+    position: [0, 0, 5] as [number, number, number],
+    target: [0, 0, 0] as [number, number, number],
+    fov: 35,
+    roll: 0,
+    up: [0, 1, 0] as [number, number, number]
+  }
+  const b = {
+    position: [0, 0, -5] as [number, number, number],
+    target: [0, 0, 0] as [number, number, number],
+    fov: 35,
+    roll: 0,
+    up: [0, 1, 0] as [number, number, number]
+  }
+  assert.equal(authoring['camera.match']({ a, b: a, mode: 'same-axis' }).verdict, 'same-axis')
+  assert.equal(authoring['camera.match']({ a, b, mode: 'reverse' }).verdict, 'reverse')
+  assert.ok(Math.abs(authoring['camera.match']({ a, b, mode: 'reverse' }).deviationDeg - 180) < 1e-6)
+  assert.equal(authoring['camera.match']({ a, b: b, mode: 'cross' }).ok, false)
+  assert.throws(() => authoring['camera.match']({ a, b, mode: 'jump' as never }), /E_AUTHORING_CAMERA_MATCH/)
+})
+
+test('UT-AUTHORING-028 camera.dof：对焦面/光圈/范围', () => {
+  const dof = authoring['camera.dof']({ focus: 10, aperture: 2, range: 4 })
+  assert.deepEqual(dof, { near: 8, far: 12, cocScale: 0.2 })
+  assert.throws(() => authoring['camera.dof']({ focus: 0, aperture: 2, range: 4 }), /E_AUTHORING_DOF_FOCUS/)
+  assert.throws(() => authoring['camera.dof']({ focus: 10, aperture: 2, range: 0 }), /E_AUTHORING_DOF_RANGE/)
+})
+
+test('UT-AUTHORING-029 anim.key：插值闭集、hold、越界夹取', () => {
+  const keys = [
+    { at: 0, value: 0 },
+    { at: 10, value: 1 }
+  ]
+  assert.equal(authoring['anim.key']({ keys, at: 5 }).value, 0.5)
+  assert.equal(
+    authoring['anim.key']({
+      keys: [
+        { at: 0, value: 0, interp: 'hold' },
+        { at: 10, value: 1 }
+      ],
+      at: 5
+    }).value,
+    0
+  )
+  assert.equal(authoring['anim.key']({ keys, at: -3 }).value, 0)
+  assert.equal(authoring['anim.key']({ keys, at: 99 }).value, 1)
+  assert.throws(
+    () =>
+      authoring['anim.key']({
+        keys: [
+          { at: 10, value: 1 },
+          { at: 0, value: 0 }
+        ],
+        at: 5
+      }),
+    /E_AUTHORING_ANIM_KEYS/
+  )
+  assert.throws(() => authoring['anim.key']({ keys: [], at: 5 }), /E_AUTHORING_ANIM_KEYS/)
+  assert.throws(
+    () => authoring['anim.key']({ keys: [{ at: 0, value: 0, interp: 'bounce' as never }], at: 5 }),
+    /E_AUTHORING_ANIM_INTERP/
+  )
+})
+
+test('UT-AUTHORING-030 anim.curve：monotone 不过冲、hold/linear 口径', () => {
+  // t 是整条曲线的归一化位置（x = t·(n−1)），不是段内位置：t=0.5 落在第 2 段中点
+  const points = [0, 0, 1, 0]
+  const monotone = authoring['anim.curve']({ points, kind: 'monotone', t: 0.5 })
+  assert.equal(monotone.value.toFixed(6), '0.500000')
+  const catmull = authoring['anim.curve']({ points, kind: 'catmull', tension: 0.5, t: 0.5 })
+  assert.ok(Math.abs(catmull.value - monotone.value) > 1e-3, '两种曲线不是同一实现：' + catmull.value.toFixed(6))
+  for (let i = 0; i <= 10; i++) {
+    const v = authoring['anim.curve']({ points, kind: 'monotone', t: i / 10 }).value
+    assert.ok(v >= -1e-9 && v <= 1 + 1e-9, 'monotone 不越过端点值')
+  }
+  assert.equal(authoring['anim.curve']({ points, kind: 'hold', t: 0.9 }).value, 1)
+  assert.equal(authoring['anim.curve']({ points: [0, 10], kind: 'linear', t: 0.5 }).value, 5)
+  assert.throws(() => authoring['anim.curve']({ points: [1], kind: 'linear', t: 0.5 }), /E_AUTHORING_CURVE_POINTS/)
+  assert.throws(() => authoring['anim.curve']({ points, kind: 'bezier' as never, t: 0.5 }), /E_AUTHORING_ANIM_KIND/)
+})
+
+test('UT-AUTHORING-031 anim.stagger：错峰延迟与总量', () => {
+  const s = authoring['anim.stagger']({ index: 2, count: 4, step: 3 })
+  assert.equal(s.delayFrames, 6)
+  assert.equal(s.totalFrames, 9)
+  assert.equal(s.t.toFixed(6), '0.666667')
+  assert.equal(authoring['anim.stagger']({ index: 0, count: 4, step: 3 }).t, 0)
+  assert.equal(authoring['anim.stagger']({ index: 3, count: 4, step: 3 }).t, 1)
+  assert.throws(() => authoring['anim.stagger']({ index: 4, count: 4, step: 3 }), /E_AUTHORING_STAGGER_INDEX/)
+  assert.throws(() => authoring['anim.stagger']({ index: 0, count: 0, step: 3 }), /E_AUTHORING_STAGGER_COUNT/)
+})
+
+test('UT-AUTHORING-032 solver 纯函数性：乱序 seek 与顺序一致（cameraSolve / motionSolve）', () => {
+  const plan = {
+    id: 'p',
+    shots: [
+      {
+        span: [0, 12] as [number, number],
+        rig: 'dolly' as const,
+        path: {
+          points: [
+            [0, 0, 0],
+            [12, 0, 0]
+          ] as Array<[number, number, number]>,
+          tension: 0
+        },
+        lookAt: { kind: 'point' as const, at: [0, 0, 0] as [number, number, number] }
+      },
+      {
+        span: [12, 24] as [number, number],
+        rig: 'orbit' as const,
+        lookAt: { kind: 'point' as const, at: [0, 0, 0] as [number, number, number] }
+      }
+    ]
+  }
+  const sequential = [0, 1, 2, 3, 11, 12, 20].map((f) => cameraSolve(plan, f))
+  const shuffled = [20, 3, 11, 0, 12, 2, 1].map((f) => cameraSolve(plan, f))
+  assert.deepEqual(shuffled[0], sequential[6])
+  assert.deepEqual(shuffled[1], sequential[3])
+
+  const doc = {
+    tracks: [
+      {
+        target: 'opacity',
+        keys: [
+          { at: 0, value: 0 },
+          { at: 24, value: 1 }
+        ]
+      }
+    ]
+  }
+  const seq = [0, 6, 12, 18, 24].map((f) => motionSolve(doc, f).opacity)
+  const rev = [24, 18, 12, 6, 0].map((f) => motionSolve(doc, f).opacity).reverse()
+  assert.deepEqual(rev, seq)
+})

@@ -179,7 +179,7 @@ L0–L9 按「数据与裁决职责」横切，它回答得清「谁拦住谁」
 | 层 | 回答什么问题 | 装什么（包与目录） | 对应 L | 典型失败出现在哪一段 |
 |---|---|---|---|---|
 | **画面能力层**（画什么） | 这一刻屏幕上应该出现什么；这些画面单元凭什么能被换掉、被复用、被归因 | `components/`（原子与高级组件）、`components/themes/`（token 与变体）、`packages/engine/registry`（清单、闭包、manifest 校验、实例树与归因） | L2；L8 的组件侧（loader 做寻址与 hash） | 槽位溢出、主题越权、嵌套非法、manifest 字段无消费方 → 静态段与发布段；黑场、死帧、偏色 → 渲染后段（测量在 L7，裁决在 L4） |
-| **渲染内核层**（怎么画） | 同一份输入凭什么每次都产出同一批像素 | `packages/engine/compiler/src/adapters`（DOM / Pixi / three 的每帧渲染与 seek）、`packages/engine/scene3d`（参数化几何构造、布尔与降级、固定步长烘焙）、`packages/engine/game`（精灵表、瓦片、粒子、碰撞、确定性模拟与输入重放）、`packages/engine/postprocess` 的编码通道（`ffmpeg.ts` 的外部工具调用与参数口径、`mux.ts` 的容器封装） | L3 的适配子集、L6 的输出通道子集；帧契约本身横跨 L2 / L3 / L5（组件怎么写、编译成什么、怎么被逐帧驱动） | CSS 自动播放、ticker 自走、只在初始化渲染一次、跨帧累加、后端参数被改写 → 构造期、探针与渲染中段；「两次渲染不一致」→ C1 比对（§5.6） |
+| **渲染内核层**（怎么画） | 同一份输入凭什么每次都产出同一批像素 | `packages/engine/compiler/src/adapters`（DOM / Pixi / three 的每帧渲染与 seek）、`packages/engine/authoring`（声明 → 中间表示：路径/布尔/外扩/色阶/骨架/排版/机位/关键帧的求解）、`packages/engine/scene3d`（参数化几何构造、布尔与降级、固定步长烘焙）、`packages/engine/game`（精灵表、瓦片、粒子、碰撞、确定性模拟与输入重放）、`packages/engine/postprocess` 的编码通道（`ffmpeg.ts` 的外部工具调用与参数口径、`mux.ts` 的容器封装） | L3 的适配子集、L6 的输出通道子集；帧契约本身横跨 L2 / L3 / L5（组件怎么写、编译成什么、怎么被逐帧驱动） | CSS 自动播放、ticker 自走、只在初始化渲染一次、跨帧累加、后端参数被改写 → 构造期、探针与渲染中段；「两次渲染不一致」→ C1 比对（§5.6） |
 | **出片系统层**（怎么变成一条片） | 一串帧如何经过计划、门禁、封装、校验与留痕，变成一份能判合格或不合格的交付物 | `packages/engine/schema`（契约词汇表与阈值）、`packages/engine/compiler`（除 `src/adapters`）、`packages/engine/runtime`（起浏览器、帧捕获、watchdog、探针）、`packages/engine/postprocess`（除编码通道）、`packages/engine/validator`、`packages/engine/gates`、`packages/sdk/{api,cli}` | L0、L1、L3、L4、L5、L6、L7、L9；L8 的编译侧 | 结构标记缺失而宿主退出 0、静默少帧、跳过校验、未验证交付、阈值未裁 → 渲染前、渲染中、渲染后与发布段 |
 
 #### 2.6.2 L0–L9 怎么落到三层

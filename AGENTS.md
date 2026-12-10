@@ -87,7 +87,7 @@ npm run ci:full        # 等价 CI 全量：按序跑上面六步，失败即停
 
 | 目录 | 是什么 | 计不计入组件生产索引 |
 |---|---|---|
-| `packages/engine/{schema,det,raster,registry,compiler,runtime,postprocess,validator,gates,scene3d,game}` | 十一个内核包（每个子目录一个 workspace 包）：类型与契约（含装配文档骨架）、确定性基础、栅格适配、组件索引、编译、渲染执行、音频与封装、校验、门禁、三维建模与场景、游戏原语 | 否 |
+| `packages/engine/{schema,det,raster,authoring,registry,compiler,runtime,postprocess,validator,gates,scene3d,game}` | 十二个内核包（每个子目录一个 workspace 包）：类型与契约（含装配文档骨架）、确定性基础、栅格适配、造型求解、组件索引、编译、渲染执行、音频与封装、校验、门禁、三维建模与场景、游戏原语 | 否 |
 | `packages/sdk/api`、`packages/sdk/cli` | SDK 编排与命令行（两个 workspace 包） | 否 |
 | `components/<group>/<id>/` | **组件生产根**：每枚组件一个 `manifest.json` 加实现，`group` 取 §4.2 的分组之一 | **是** |
 | `components/themes/<name>/` | 主题包（token 与变体） | 否 |
