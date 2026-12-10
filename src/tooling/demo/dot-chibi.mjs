@@ -181,10 +181,14 @@ const eye = (side) => {
   const tag = side < 0 ? 'left' : 'right'
   const cx = sx(P.head.cx + side * P.eye.dx)
   const cy = sy(P.head.cy + P.eye.dy)
-  part({ id: 'eye.' + tag + '.socket', geometry: { path: ell(cx, cy, sx(P.eye.rx), sy(P.eye.ry)) }, fill: { ramp: 'eye', level: 1 } })
-  part({ id: 'eye.' + tag + '.iris', geometry: { path: ell(cx, cy + sy(0.004), sx(P.eye.rx * 0.72), sy(P.eye.ry * 0.78)) }, fill: { ramp: 'eye' }, relief: { lo: 1.4, hi: 4.4, edgeWeight: 0.4, lightWeight: 0.6, edgeCells: 3 } })
-  part({ id: 'eye.' + tag + '.pupil', geometry: { path: ell(cx, cy + sy(0.008), sx(P.pupil.rx), sy(P.pupil.ry)) }, fill: { ramp: 'eye', level: 0 } })
-  part({ id: 'eye.' + tag + '.spark', geometry: { path: ell(cx - sx(0.025), cy - sy(0.024), sx(0.012), sy(0.012)) }, fill: { ramp: 'eye', level: 4 } })
+  part({ id: 'eye.' + tag + '.socket',
+    unit: 'eye.' + tag, geometry: { path: ell(cx, cy, sx(P.eye.rx), sy(P.eye.ry)) }, fill: { ramp: 'eye', level: 1 } })
+  part({ id: 'eye.' + tag + '.iris',
+    unit: 'eye.' + tag, geometry: { path: ell(cx, cy + sy(0.004), sx(P.eye.rx * 0.72), sy(P.eye.ry * 0.78)) }, fill: { ramp: 'eye' }, relief: { lo: 1.4, hi: 4.4, edgeWeight: 0.4, lightWeight: 0.6, edgeCells: 3 } })
+  part({ id: 'eye.' + tag + '.pupil',
+    unit: 'eye.' + tag, geometry: { path: ell(cx, cy + sy(0.008), sx(P.pupil.rx), sy(P.pupil.ry)) }, fill: { ramp: 'eye', level: 0 } })
+  part({ id: 'eye.' + tag + '.spark',
+    unit: 'eye.' + tag, geometry: { path: ell(cx - sx(0.025), cy - sy(0.024), sx(0.012), sy(0.012)) }, fill: { ramp: 'eye', level: 4 } })
   part({ id: 'brow.' + tag, geometry: { path: segs([
     { x: sx(P.head.cx + side * (P.brow.dx + P.brow.w * 0.5)), y: sy(P.head.cy + P.brow.dy + (side < 0 ? 0.004 : -0.004)) },
     { x: sx(P.head.cx + side * (P.brow.dx - P.brow.w * 0.5)), y: sy(P.head.cy + P.brow.dy + (side < 0 ? -0.006 : 0.006)) }

@@ -24,6 +24,8 @@ export interface CellPresentOptions {
   radius?: number
   /** 圆点边缘每像素的子采样数（默认 4） */
   samples?: number
+  /** 格内渐变的混合方向（单位向量，输出像素坐标）；只有 presentCellField 且给了 alt 时生效 */
+  gradient?: { normal: [number, number] }
 }
 
 export function presentCells(img: RasterImage, opts: CellPresentOptions): RasterImage {
@@ -108,6 +110,8 @@ export interface CellField {
   rows: number
   /** 每格 RGBA8（length = cols*rows*4）；alpha=0 视为空格，由 background 填 */
   data: Uint8Array | Uint8ClampedArray
+  /** 可选：每格第二色（同布局）；给了 gradient 就在格内按方向混合两色 */
+  alt?: Uint8Array | Uint8ClampedArray
 }
 
 export function presentCellField(field: CellField, opts: CellPresentOptions): RasterImage {
@@ -115,6 +119,32 @@ export function presentCellField(field: CellField, opts: CellPresentOptions): Ra
   if (field.data.length !== want) {
     throw new RasterError('E_CELL_FIELD_SIZE', 'field data must be ' + String(want) + ' bytes (' + field.cols + 'x' + field.rows + '), got ' + String(field.data.length))
   }
-  return presentCells({ width: field.cols, height: field.rows, data: new Uint8ClampedArray(field.data) }, opts)
+  const out = presentCells({ width: field.cols, height: field.rows, data: new Uint8ClampedArray(field.data) }, opts)
+  if (!opts.gradient || !field.alt) return out
+  // 格内渐变：每格在自己的 scale×scale 方块里，沿 normal 从 data 色插值到 alt 色。
+  // 一格里出现连续过渡（而不是一格一色），这是呈现层的能力，格数据本身没变。
+  const [nx, ny] = opts.gradient.normal
+  const scale = opts.scale
+  for (let cy = 0; cy < field.rows; cy++) {
+    for (let cx = 0; cx < field.cols; cx++) {
+      const i = (cy * field.cols + cx) * 4
+      if (field.data[i + 3] === 0) continue
+      const c0 = [field.data[i] as number, field.data[i + 1] as number, field.data[i + 2] as number]
+      const c1 = [field.alt[i] as number, field.alt[i + 1] as number, field.alt[i + 2] as number]
+      const mid = (scale - 1) / 2
+      for (let y = 0; y < scale; y++) {
+        for (let x = 0; x < scale; x++) {
+          const t = Math.max(0, Math.min(1, 0.5 + ((x - mid) * nx + (y - mid) * ny) / scale))
+          setPixel(out, cx * scale + x, cy * scale + y, [
+            c0[0] as number + ((c1[0] as number) - (c0[0] as number)) * t,
+            c0[1] as number + ((c1[1] as number) - (c0[1] as number)) * t,
+            c0[2] as number + ((c1[2] as number) - (c0[2] as number)) * t,
+            255
+          ])
+        }
+      }
+    }
+  }
+  return out
 }
 

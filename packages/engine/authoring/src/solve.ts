@@ -29,6 +29,8 @@ export interface LightingSpec {
 
 export interface ResolvedLayer {
   id: string
+  /** 复合件：多个原子件可以声明同一个 unit，验收与诊断按单元聚合 */
+  unit?: string
   role: string
   level: number
   polygon: Polygon
@@ -189,6 +191,7 @@ function solveParts(
             edgeCells: part.relief.edgeCells ?? 6,
             strand: part.relief.strand,
             rim: part.relief.rim,
+            highlights: part.relief.highlights,
             structures: part.structures,
             bbox: measure(world).bbox
           }
@@ -202,6 +205,7 @@ function solveParts(
           }
         : undefined,
       order: part.order,
+      unit: part.unit,
       from: label + ':' + part.id
     })
 
@@ -243,6 +247,27 @@ function solveParts(
         })
       }
     }
+  }
+  // 局部前后：把「这件在某个区域里压到指定部件之上」落成一条追加图层。
+  // 全局 order 只能给一个全序，同一条头发在额头要在前、在肩后要在后——那需要按区域改前后。
+  for (const part of ordered) {
+    if (!part.frontIn) continue
+    const target = ordered.find((p) => p.id === (part.frontIn as { over: string }).over)
+    if (!target) {
+      throw new FormError('E_SHAPE_FRONT_IN', 'part "' + part.id + '" declares frontIn.over="' + part.frontIn.over + '" which is not declared')
+    }
+    const world = worlds.get(part.id) as Polygon
+    const lvl = part.fill.level === undefined || part.fill.level === 'auto' ? 1 : part.fill.level
+    layers.push({
+      id: part.id + '.front',
+      role: part.fill.ramp,
+      level: lvl,
+      polygon: world,
+      clip: pathToPolygon(part.frontIn.path),
+      order: target.order + 0.5,
+      unit: part.unit,
+      from: label + ':' + part.id + ':front'
+    })
   }
   // 布尔引用必须先存在，否则静默变成「无掩码」——这正是 demo 里最常见的假绿
   for (const part of ordered) {

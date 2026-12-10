@@ -124,6 +124,12 @@ export interface ReliefField {
    * 轮廓那一圈比内部亮一档。这是模型缺项，不是 lo/hi 能调出来的。
    */
   rim?: { widthCells: number; gain: number }
+  /**
+   * 局部高光（第二个光源）：at 处最亮，radius 内线性衰减，gain 是档数。
+   * 为什么要有它：relief 的主光只有一条方向，脸上「鼻尖亮一点」「腮红那团」这类
+   * 局部受光无处表达——<locally> 不是靠调 lo/hi 能出来的。
+   */
+  highlights?: ReadonlyArray<{ at: [number, number]; radius: number; gain: number }>
   /** 部件包围盒（design 坐标），由解算层填 */
   bbox: { x: number; y: number; w: number; h: number }
 }
@@ -326,6 +332,12 @@ function reliefRawLevel(
     // lit 常常先到 1，加在 lit 上就白加了（实测 92 格里 43 格没加上）。
     // 加档位后按 ramp 两端夹，所以「饱和格加不上去」是物理事实，不是实现漏了。
     level = Math.max(rf.lo, Math.min(rf.hi, level + rf.rim.gain))
+  }
+  if (rf.highlights) {
+    for (const h of rf.highlights) {
+      const d = Math.hypot(cx - h.at[0], cy - h.at[1])
+      if (d < h.radius) level = Math.min(rf.hi, level + h.gain * (1 - d / h.radius))
+    }
   }
   return level
 }

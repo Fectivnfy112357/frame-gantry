@@ -100,6 +100,8 @@ export interface ShapePartDoc {
     strand?: { weight: number; freqCells: number; along: 'x' | 'y' }
     /** 轮廓提亮：沿边界 widthCells 格抬高 gain 档（1 档 = 调色板一步） */
     rim?: { widthCells: number; gain: number }
+    /** 局部高光：at 处最亮、radius 内线性衰减，gain 是档数（第二个光源） */
+    highlights?: Array<{ at: [number, number]; radius: number; gain: number }>
   }
   /**
    * 布尔（语义级，落到渲染掩码，不是多边形裁剪）：
@@ -119,6 +121,13 @@ export interface ShapePartDoc {
   subtractShapes?: Array<{ path: string }>
   /** 阴影/高光区域：同一 ramp 的其它档位，按 order 依次叠在填充之上 */
   shade?: Array<{ id: string; path: string; bias?: number | 'auto' }>
+  /** 复合件 id：多件声明同一个 unit 时，验收/诊断按单元聚合（引擎不解释它的语义） */
+  unit?: string
+  /**
+   * 局部前后：在 path 这个区域内，本件压到 over 那件之上（不改全局 order）。
+   * 用来表达「同一件在前额要在前、在肩后要在后」这类按区域的前后关系。
+   */
+  frontIn?: { over: string; path: string }
   /** 全序；重复即 E_SHAPE_ORDER */
   order: number
 }

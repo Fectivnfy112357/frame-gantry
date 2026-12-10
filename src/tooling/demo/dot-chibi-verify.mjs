@@ -303,5 +303,99 @@ const cellsOf = (id) => cellsOfIn(parts, id)
   ok('描边: 小件加回描边后判据必须红', m2.ratio > 0.1, (m2.ratio * 100).toFixed(1) + '%（' + m2.ink + '/' + m2.on + ' 格）')
 }
 
+
+// ---------------- 缺口①：轮廓按格吸附 ----------------
+{
+  const { snapPolygonToGrid, pathToPolygon } = await import('../../../packages/engine/authoring/src/geometry/path.ts')
+  const poly = pathToPolygon(polygonPath([{ x: 21.3 * CELL, y: 22.6 * CELL }, { x: 41.9 * CELL, y: 25.2 * CELL }, { x: 33.4 * CELL, y: 41.7 * CELL }]))
+  const snapped = snapPolygonToGrid(poly, CELL, [0, 0])
+  const offGrid = snapped.points.filter((p) => Math.abs(p.x / CELL - Math.round(p.x / CELL)) > 1e-9 || Math.abs(p.y / CELL - Math.round(p.y / CELL)) > 1e-9).length
+  const canvasP = createCellCanvas(64, 64, CELL, [0, 0])
+  const a = coverageOf(poly, canvasP, 4)
+  const b = coverageOf(snapped, canvasP, 4)
+  let inter = 0, uni = 0
+  for (let i = 0; i < a.length; i++) {
+    const x = (a[i]) >= 0.5, y = (b[i]) >= 0.5
+    if (x && y) inter++
+    if (x || y) uni++
+  }
+  const iou = uni ? inter / uni : 1
+  ok('缺口①: 吸附后顶点全在格线上且形状不跑', offGrid === 0 && iou >= 0.95, '离网格点 ' + offGrid + ' 个，吸附前后格集 IoU=' + iou.toFixed(3))
+  const rawOff = poly.points.filter((p) => Math.abs(p.x / CELL - Math.round(p.x / CELL)) > 1e-9 || Math.abs(p.y / CELL - Math.round(p.y / CELL)) > 1e-9).length
+  ok('缺口①: 不吸附时判据必须红', rawOff > 0, '原始顶点离网格点 ' + rawOff + '/' + poly.points.length)
+}
+
+// ---------------- 缺口②：格内渐变 ----------------
+{
+  const { presentCellField } = await import('../../../packages/engine/raster/src/cells.ts')
+  const one = { cols: 1, rows: 1, data: new Uint8ClampedArray([0, 0, 0, 255]), alt: new Uint8ClampedArray([255, 255, 255, 255]) }
+  const img = presentCellField(one, { scale: 12, mode: 'square', gap: 0, background: [0, 0, 0], gradient: { normal: [0, 1] } })
+  const col = (y) => pixelAt(img, 6, y)[0]
+  const vals = Array.from({ length: 12 }, (_, y) => col(y))
+  const distinct = new Set(vals).size
+  const mono = vals.every((v, i) => i === 0 || v >= (vals[i - 1]))
+  ok('缺口②: 一格内两色按方向连续混合', vals[0] <= 32 && vals[11] >= 223 && distinct >= 8 && mono, '首/末=' + vals[0] + '/' + vals[11] + ' 不同值 ' + distinct + ' 单调=' + mono)
+  const flat = presentCellField({ ...one, alt: new Uint8ClampedArray([0, 0, 0, 255]) }, { scale: 12, mode: 'square', gap: 0, gradient: { normal: [0, 1] } })
+  const flatVals = new Set(Array.from({ length: 12 }, (_, y) => pixelAt(flat, 6, y)[0]))
+  ok('缺口②: 两色相同时判据必须红（没有渐变）', flatVals.size === 1, '不同值 ' + flatVals.size)
+}
+
+// ---------------- 缺口③：局部高光 ----------------
+{
+  const pal = definePaletteDoc({ kind: 'palette', schemaVersion: 1, id: 'p.hl', ramps: { t: ['#101010', '#303030', '#505050', '#707070', '#909090'] } })
+  const make = (gain) => shapeOf([{
+    id: 'plate', order: 10,
+    geometry: { path: polygonPath([{ x: 20 * CELL, y: 20 * CELL }, { x: 44 * CELL, y: 20 * CELL }, { x: 44 * CELL, y: 44 * CELL }, { x: 20 * CELL, y: 44 * CELL }]) },
+    fill: { ramp: 't' },
+    relief: { lo: 0, hi: 4, edgeWeight: 0.0001, lightWeight: 0, edgeCells: 4, rim: { widthCells: 0, gain: 0 }, highlights: gain === 0 ? [] : [{ at: [32 * CELL, 32 * CELL], radius: 5 * CELL, gain }] }
+  }])
+  const lvl = (gain) => {
+    const img = drawFrame({ ...spec(make(gain)), palette: pal }, 0).image
+    const p = pixelAt(img, 32, 32)
+    const hex = '#' + [p[0], p[1], p[2]].map((v) => v.toString(16).padStart(2, '0')).join('')
+    return pal.ramps.t.indexOf(hex)
+  }
+  const center = lvl(2)
+  const away = (() => {
+    const img = drawFrame({ ...spec(make(0)), palette: pal }, 0).image
+    const p = pixelAt(img, 32, 32)
+    return pal.ramps.t.indexOf('#' + [p[0], p[1], p[2]].map((v) => v.toString(16).padStart(2, '0')).join(''))
+  })()
+  ok('缺口③: 局部高光让指定点比无高光高 >=2 档', center - away >= 2, '高光处 ' + center + ' 档，无高光 ' + away + ' 档')
+  ok('缺口③: gain=0 时判据必须红', lvl(0) - away === 0, '差 ' + (lvl(0) - away))
+}
+
+// ---------------- 缺口④：局部前后 ----------------
+{
+  const A = { id: 'A', order: 10, geometry: { path: polygonPath([{ x: 10 * CELL, y: 10 * CELL }, { x: 40 * CELL, y: 10 * CELL }, { x: 40 * CELL, y: 30 * CELL }, { x: 10 * CELL, y: 30 * CELL }]) }, fill: { ramp: 't', level: 4 } }
+  const B = { id: 'B', order: 20, geometry: { path: polygonPath([{ x: 20 * CELL, y: 10 * CELL }, { x: 40 * CELL, y: 10 * CELL }, { x: 40 * CELL, y: 30 * CELL }, { x: 20 * CELL, y: 30 * CELL }]) }, fill: { ramp: 't', level: 0 } }
+  const leftHalf = polygonPath([{ x: 0, y: 0 }, { x: 30 * CELL, y: 0 }, { x: 30 * CELL, y: 64 * CELL }, { x: 0, y: 64 * CELL }])
+  const pal = definePaletteDoc({ kind: 'palette', schemaVersion: 1, id: 'p.fo', ramps: { t: ['#101010', '#303030', '#505050', '#707070', '#f0f0f0'] } })
+  const read = (doc) => {
+    const img = drawFrame({ ...spec(shapeOf(doc)), palette: pal }, 0).image
+    const c = (x, y) => { const p = pixelAt(img, x, y); return '#' + [p[0], p[1], p[2]].map((v) => v.toString(16).padStart(2, '0')).join('') }
+    return { inside: c(25, 20), outside: c(35, 20) }
+  }
+  const without = read([A, B])
+  const withFront = read([{ ...A, frontIn: { over: 'B', path: leftHalf } }, B])
+  ok('缺口④: 声明区域里 A 压到 B 之上，区域外仍是 B', withFront.inside === '#f0f0f0' && withFront.outside === '#101010', '区内 ' + withFront.inside + ' 区外 ' + withFront.outside + '（无 frontIn 时区内 ' + without.inside + '）')
+  ok('缺口④: 去掉 frontIn 判据必须红', without.inside === '#101010', '无 frontIn 时区内 ' + without.inside)
+}
+
+// ---------------- 缺口⑤：复合件按单元聚合 ----------------
+{
+  const { shapeSolve } = await import('../../../packages/engine/authoring/src/solve.ts')
+  const { unitCellReport } = await import('../../../packages/engine/authoring/src/diagnose.ts')
+  const canvas = createCellCanvas(64, 64, CELL, [0, 0])
+  const solved = shapeSolve(shape, { frame: 0, cell: CELL })
+  const units = unitCellReport(solved, canvas)
+  const u = units.find((x) => x.parts.length >= 4)
+  ok('缺口⑤: 眼部复合件聚成一个单元且不重复计格', Boolean(u) && u.cells > 0 && u.cells <= 200, u ? u.unit + ' 件数=' + u.parts.length + ' 格=' + u.cells : '没有 >=4 件的单元')
+  // 改坏：把 unit 声明去掉，聚合必须为空
+  const bare = shapeOf(parts.map((p) => { const q = { ...p }; delete q.unit; return q }))
+  const none = unitCellReport(shapeSolve(bare, { frame: 0, cell: CELL }), canvas)
+  ok('缺口⑤: 去掉 unit 声明后判据必须红', none.length === 0, '单元数 ' + none.length)
+}
+
 console.log(fails === 0 ? '[verify] ALL PASS' : '[verify] FAIL ' + fails)
 process.exitCode = fails === 0 ? 0 : 1

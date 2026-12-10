@@ -447,6 +447,8 @@ export interface PartCellEntry {
   wCells: number
   hCells: number
   bbox: { c0: number; r0: number; c1: number; r1: number }
+  /** 归属单元（part.unit），没有就是 undefined */
+  unit?: string
   /** 相对指定部件**填充层**中心的偏移（格，右/下为正） */
   rel?: Record<string, { dx: number; dy: number }>
 }
@@ -475,6 +477,7 @@ export function partCellReport(
       part,
       kind,
       role: layer.role,
+      unit: layer.unit,
       cells: mask.area,
       wCells: empty ? 0 : mask.bbox.c1 - mask.bbox.c0 + 1,
       hCells: empty ? 0 : mask.bbox.r1 - mask.bbox.r0 + 1,
@@ -501,6 +504,54 @@ export function partCellReport(
       }
       if (any) e.rel = rel
     }
+  }
+  return out
+}
+
+/**
+ * 按**复合单元**聚合：把同一个 unit 的各件填充层并成一个掩码（并集，不重复计）。
+ * 为什么要有它：眼睛是 socket/iris/pupil/spark 四件，按件验收永远说不清「这一团到底清不清楚」；
+ * 按单元才有一致的读数。引擎只做聚合，不解释 unit 的语义。
+ */
+export interface UnitCellEntry {
+  unit: string
+  parts: string[]
+  cells: number
+  bbox: { c0: number; r0: number; c1: number; r1: number }
+}
+
+export function unitCellReport(
+  solved: { layers: readonly import('./solve.ts').ResolvedLayer[] },
+  canvas: CellCanvas
+): UnitCellEntry[] {
+  const groups = new Map<string, { parts: Set<string>; on: Uint8Array }>()
+  for (const layer of solved.layers) {
+    if (!layer.unit) continue
+    const m = cellMask(layer.polygon, canvas)
+    let g = groups.get(layer.unit)
+    if (!g) {
+      g = { parts: new Set<string>(), on: new Uint8Array(m.on.length) }
+      groups.set(layer.unit, g)
+    }
+    const seg = layer.from.split(':')
+    if (seg[1]) g.parts.add(seg[1])
+    for (let i = 0; i < m.on.length; i++) if (m.on[i] === 1) g.on[i] = 1
+  }
+  const out: UnitCellEntry[] = []
+  for (const [unit, g] of groups) {
+    let cells = 0
+    let c0 = Infinity, r0 = Infinity, c1 = -Infinity, r1 = -Infinity
+    for (let i = 0; i < g.on.length; i++) {
+      if (g.on[i] !== 1) continue
+      cells++
+      const col = i % canvas.cols
+      const row = (i / canvas.cols) | 0
+      if (col < c0) c0 = col
+      if (col > c1) c1 = col
+      if (row < r0) r0 = row
+      if (row > r1) r1 = row
+    }
+    out.push({ unit, parts: [...g.parts], cells, bbox: Number.isFinite(c0) ? { c0, r0, c1, r1 } : { c0: 0, r0: 0, c1: -1, r1: -1 } })
   }
   return out
 }

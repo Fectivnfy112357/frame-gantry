@@ -250,3 +250,35 @@ export function inverseTransformPoint(
   const dy = p.y - t.ty
   return { x: (dx * c - dy * s) / k, y: (dx * s + dy * c) / k }
 }
+
+/**
+ * 轮廓按格吸附：把多边形的每个顶点并到最近的格线，并按 L 形补角。
+ *
+ * 为什么要有它：作者的路径是 design 坐标手写的，画面只存在于格子上——顶点落在格线之间时，
+ * 相邻两格谁属谁全看相位。吸附之后边界只有「整格」，格归属不再随相位抖动。
+ * 这是形状表达的能力，不是后处理：吸附后的多边形可以直接当 geometry 用。
+ */
+export function snapPolygonToGrid(poly: Polygon, cell: number, anchor: [number, number] = [0, 0]): Polygon {
+  if (!(cell > 0)) throw new FormError('E_PATH_SNAP', 'cell must be > 0, got ' + String(cell))
+  const snap = (v: number, o: number): number => o + Math.round((v - o) / cell) * cell
+  // 先按 <=cell/2 加密：长边只挪两个端点会把形状削掉一大块（实测 IoU 0.32），
+  // 加密后吸附只影响边界附近半格
+  const dense: Array<{ x: number; y: number }> = []
+  const raw = poly.points
+  for (let i = 0; i < raw.length; i++) {
+    const a = raw[i] as { x: number; y: number }
+    const b = raw[(i + 1) % raw.length] as { x: number; y: number }
+    const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / (cell / 2)))
+    for (let k = 0; k < n; k++) dense.push({ x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n })
+  }
+  const pts = dense.map((pt) => ({ x: snap(pt.x, anchor[0]), y: snap(pt.y, anchor[1]) }))
+  const out: Array<{ x: number; y: number }> = []
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i] as { x: number; y: number }
+    const b = pts[(i + 1) % pts.length] as { x: number; y: number }
+    out.push(a)
+    // 两个坐标都变了就补一个 L 角，保证每条边都是轴向的
+    if (a.x !== b.x && a.y !== b.y) out.push({ x: b.x, y: a.y })
+  }
+  return { ...poly, points: out }
+}
