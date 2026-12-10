@@ -201,6 +201,22 @@ GLTFLoader 来自 three/addons/loaders/GLTFLoader.js。
 - **备选**：自写 CSG 不做（等于重做一遍几何内核）；离线用 Blender 做布尔再导出 .glb 可行，但那把「模型描述」变成「外部资产」，与本能力的目标相反。
 - **版本**：精确锁定，唯一来源是 lockfile；升级时重跑几何摘要自测（同文档两次构造一致）与出片回归。
 
+### 4.8 three 作为 3D 执行路径（验证分支实测）
+
+**状态**：验证分支 `feat/demo-3d-authoring`（提交 `b45324c`）在锁定的 headless Chrome + SwiftShader 上跑通 three 的 `WebGLRenderer`，与自写软件光栅并列成第二条执行路径；`solid/mesh` 与装配契约没有改，只加渲染目录下的文件族。**main 未包含。**
+
+| 项 | WebGL（three） | 自写软件光栅 |
+|---|---|---|
+| 首帧墙钟（含初始化） | 500 ms（render 68.8 / readback 281.4） | 3166 ms |
+| 复用会话再渲一帧 | 384 ms；另一轮 8 帧的会话读数是 0.31–0.48 s/帧 | 同一轮 8 帧读数 2.0–2.7 s/帧 |
+| 同机重复 | 同会话重复帧与第二次独立会话，RGBA 与 PNG 的 sha256 全等 | — |
+| 外部图像读取 | bundle 内无纹理/网络加载调用；strace 全进程树图像打开 0 次 | — |
+| 几何量 | 唯一三角形 7700 / three 提交 16360（含阴影 pass 与双面）/ 51 draw call | 同一份场景（7700 三角形） |
+
+**与软件版的画面差异还没有收口**：同一脚本两次运行的读数不同——会话报告 PSNR **13.03 dB**、亮度相关 0.656；`out/demo/store-3d-three/report.json` 记录 PSNR **13.65 dB**、亮度相关 0.71、MAE 34.0、RMSE 53.0、Δ>16 的像素占 55.1%。两次的差异来源没有定位（曝光解算、帧数、运行轮次都可能），所以**不能把 13.03 当稳定值引用**，只能说「两条路径的画面差异在 PSNR 13–14 dB 量级」。差异集中在未移植的程序化纹理、招牌文字、反射与玻璃。
+
+**边界**：这条比较属 [architecture](architecture.md) §5.6 的 C3 对照，不参与可复现承诺——软件光栅与 WebGL 本来就不要求一致。three 路径的优化点在读回（281 ms 占单帧一半以上），不在绘制。§4.5「不引入 WebGPU」不变。
+
 ## 5. 2D 栅格绘制层：pixi.js + pixi-filters
 
 ### 5.1 模态分工
@@ -252,6 +268,26 @@ app.render();               // 每帧手动渲染
 **游戏类已成原语**：`packages/engine/game/src/{sprite,tilemap,particles,sim,collide,input}.ts` 给出精灵帧、瓦片取值、粒子、确定性逐步推进、AABB/扫掠、输入重放六个纯函数，证据 `tests/unit/game/primitives.test.ts` 的 `UT-GAME-01..06`（同帧号同输出、乱序重放一致、不携带跨调用状态）。3D 侧的运动学在挂载期一次烘焙（`packages/engine/scene3d/src/game-doc.ts` 的 `bakeGame`），**没有引入物理引擎**，这是显式降级而非判据放宽，理由见 [development](development.md) §5.2 的 E27。
 
 仍然成立的那条限制：pixi 滤镜不作用于 DOM 文本，文字必须由 DOM 画（[design-3d-and-game](design-3d-and-game.md) §8.4）。
+
+### 5.6 离屏栅格化与 PNG 编码：成熟库替换（验证分支实测）
+
+**状态**：验证分支 `feat/demo-authoring-toolchain` 的提交 `8ddd0a5`（「扫描线 / 覆盖率 / 抖动矩阵 / PNG 编码换成成熟库」）。**main 未包含**；这一节记的是「若把作者声明链路并入，栅格底座用哪三个库、各自取到哪一层」。
+
+| 原来 | 换成 | 取的接口 | 没取的部分与理由 |
+|---|---|---|---|
+| 自写「交点排序 + 精确 x 重叠」扫描线算格覆盖率 | `@thi.ng/rasterize` 的 `fillPoly` | 在格子包围盒放大的 s×s 采样网格上填充，再按格数成覆盖率；对外接口与 0.5 阈值语义不变 | `fillPoly` 是二进制填充、没有覆盖值，抗锯齿仍靠 s×s 超采样；水平方向从「精确重叠」变成「s 等分点采样」，这是 0.667% 像素差的来源 |
+| 手抄 Bayer 2/4/8 表 | `@thi.ng/pixel-dither` 的 `defBayer` | **只取矩阵生成**这一层 | 库的 `orderedDither` 是逐通道分层量化（不接受调色板、没有 strength），与本模块「偏移后贴回最近调色板色」的契约不同，不取 |
+| 自写分块 / CRC / deflate 的 PNG 编码 | `pngjs` 的 `sync.write` | `filter=0`、`strategy=0`、`level=9` | 删除只服务自写编码的 `rasterize/crc32.ts` |
+
+**实测（pixel-girl，cell=2，512×640 网格）**：girl 33954 B → 33694 B、poster 44241 B → 44149 B；像素差异 8748/1310720 = **0.667%**（poster 8720 = 0.665%），全部落在部件色界，alpha 零变化；重复渲染逐字节一致；`Math.random` / `crypto` 调用计数 0；Bayer 矩阵与旧硬编码表的 0..n²−1 排列逐项相同，所以换库后抖动结果不变。
+
+**遗留项（并入前必须处理）**：
+
+1. 两个包（`packages/engine/authoring` 与 `packages/engine/raster`，在 main 上都不存在）**没有单测**：`tests/unit/` 下没有 `authoring` 或 `raster` 目录，这两处替换只有 demo 脚本的判据，没有 `UT-`/`CT-` 用例。换库的正确性目前靠「像素差 0.667% + 重复渲染一致」这一组观测，不足以进 CI。
+2. `rasterize/scanline.ts` 在改动后**没有调用方**（grep 只命中 `build-3d-assets.mjs` 注释里的 HDR 术语），是残留文件；并入时删除，或写明保留理由。
+3. **覆盖率的内存峰值未测**：实现每算一个部件就分配一张「格包围盒 × subsamples²」的 `Uint8` 采样网格，峰值与 `subsamples²` 成正比；大画布 + 高 subsamples 的峰值没有读数。
+4. **网点屏的 `angle` 接受任意角度**，没有按印刷惯例做台阶校验或查表；是否需要台阶属于产品裁决，当前既没实现也没判据（不要把它写成「已支持 15° 台阶」）。
+5. **选型边界**：这两个库只用于**离屏作者声明链路**，不是 pixi 滤镜层的替代——pixi 仍是运行期栅格绘制层（§5.1）。
 
 ---
 
@@ -407,6 +443,8 @@ ffprobe -v error \
 - 20–40 个组件规模、真实资产。
 - HyperFrames 透传 Chrome 启动参数的入口（`--enable-unsafe-swiftshader` / `--use-angle=swiftshader` 能否从 CLI 传入）。
 - EffectCraft 的 headless 出图链路与逐帧确定性（候选实测项，未排期）。
+- 2D 作者声明链路（验证分支）：`@thi.ng/rasterize` / `pngjs` 替换后的单测与覆盖率内存峰值；`scanline.ts` 无调用方的残留；网点角度是否有台阶要求（§5.6 遗留项）。
+- 3D 执行路径（验证分支）：three WebGL 与自写软件光栅的 PSNR 两次读数不一致（13.03 / 13.65 dB），差异来源未定位；同一差异能否在多帧上复现也未测（§4.8）。
 
 ---
 

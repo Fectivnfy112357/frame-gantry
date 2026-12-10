@@ -468,6 +468,8 @@ Blender 是**引擎内置受支持的资产生产管线**，不是「想用就�
 
 同时有一条边界不变：**出帧永远由 three + WebGL 完成，Blender 不参与渲染**。把 Blender 放进渲染链会同时推翻「同 Chrome 版本 + 同光栅后端」的可复现口径和「底座为唯一渲染宿主」的分层，代价是门禁与证据链整体重写。
 
+**操作桥接的定位**：把 Blender 当「可被引擎侧命令驱动」的过程（读 Blender MCP 的连接—执行—回传结构，自建桥接）属于**开发期资产生产入口**，不是运行时组件，也不在渲染链上。桥接必须复用 §7.3 的导出脚本与 §7.2 的版本断言，不许另开一条「直接改 .blend、绕过锁定清单」的路。桥接本身未进仓库，状态见 §15。
+
 ### 7.2 版本锁定
 
 | 锁定项 | 形态 | 为什么必须锁 |
@@ -991,7 +993,8 @@ P0–P7 的阶段表、前置依赖、各阶段实施现状与取舍、成本拆
 | 真实模型在本仓出画面 | 没有用真实 .glb 渲过 | 一个带贴图与动画的模型能加载、首帧不空、可 seek |
 | 物理确定性 | 没有在本机无头环境做快照哈希对比 | 同输入两次烘焙摘要一致；换输入摘要变化 |
 | Blender 管线字节稳定性 | 没有实测同版本两次导出是否逐字节相同 | 若稳定则写进说明；不稳定则明确「按提交产物复现」，不写成判据 |
-| Blender 真实导出与产物哈希 | 本机未安装 Blender（`command -v blender` 无输出，也无 `/opt/blender*`）：脚本形状、缺 Blender 的拒绝路径、哈希登记与 G5 接入有契约测试（`CT-BLENDER-01..06`），但「真 Blender 导出一个 .glb 并算出哈希」没有观测；`blender.sources.json` 因此保持空清单，不伪造 provenance | 在装有锁定版本 4.5.17 的机器或 CI 上：`npm run blender:verify:full`（版本/算子/最小场景/异常非零退出）→ 在 `blender.sources.json` 加一条 job → `npm run blender:build` 产物入库 → `npm run blender:verify` 与 `npm test`（G5 重算哈希）全绿 |
+| Blender 真实导出与产物哈希 | **本机已装 4.5.17 LTS**（`command -v blender` → `~/.local/bin/blender`，实测 `blender --version` 与锁定值一致、官方 SHA256 与 `blender.lock.json` 对得上；headless 建 torus 导 GLB 成功）——原先「本机未安装」的登记已被这次安装推翻。但**没有 Blender 产物入库**：仓库里已提交的 .glb 全部由程序化脚本产出，`blender.sources.json` 仍是空清单；`npm run blender:verify:full` 也没有在本次整合里复跑 | 在本机或 CI 上按锁定版本 4.5.17：`npm run blender:verify:full`（版本/算子/最小场景/异常非零退出）→ 在 `blender.sources.json` 加一条 job → `npm run blender:build` 产物入库 → `npm run blender:verify` 与 `npm test`（G5 重算哈希）全绿 |
+| Blender 操作桥接 | 读过 `ahujasid/blender-mcp`（GPL-3.0）的连接—执行—回传结构，并在临时 `tools/blender-bridge/` 写过原型（一条命令驱动 headless Blender 建 ico_sphere → 导 GLB → 回传 33816 B / sha256，连跑三次一致）；但**原型未提交，现已不在仓库内**，没有门禁、没有单测、没有纳入 §7.3 的脚本族 | 要么落进 `src/tooling/scripts/blender/`，复用 §7.2 的版本三元组断言与 §7.3 的导出脚本，补「缺二进制 / 版本不符 / 导出失败」三态测试；要么明确不做，只保留命令行导出 |
 | 布尔运算回退 | 没有实测非流形输入的失败模式 | 非流形输入被标记降级且不中断出片 |
 | 第二个 WebGL 上下文成本 | 没有实测栅格层与三维层同页的成本 | 单帧耗时在预算内，或给出分层替代方案 |
 | 多趟后处理的**单趟**成本 | 已实测「景深开着」的整段墙钟与 A/B 像素差（`components/registry/theme-tier-evidence.json`），但 5 趟各自的时间占比没有单独标定；透射档会额外触发一次透射渲染，成本也混在整段墙钟里 | 给出逐趟成本（或「景深/透射关闭」的对照墙钟），超预算时给降级档 |
