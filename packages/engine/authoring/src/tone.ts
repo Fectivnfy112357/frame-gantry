@@ -335,6 +335,16 @@ function reliefRawLevel(
   }
   if (rf.highlights) {
     for (const h of rf.highlights) {
+      if (h.falloff === 'edge') {
+        // 沿边高光：只照亮「贴边界 widthCells 格内」+「朝 dir 那一侧」的一条带。
+        // 圆点光只能做鼻尖那种小点，做不出「轮廓受光的一整条」。
+        const w = h.widthCells ?? 1
+        if (dist > 0.5 + w) continue
+        const dir = h.dir ?? [0, -1]
+        const along = (cx - h.at[0]) * dir[0] + (cy - h.at[1]) * dir[1]
+        if (along > 0) level = Math.min(rf.hi, level + h.gain)
+        continue
+      }
       const d = Math.hypot(cx - h.at[0], cy - h.at[1])
       if (d < h.radius) level = Math.min(rf.hi, level + h.gain * (1 - d / h.radius))
     }

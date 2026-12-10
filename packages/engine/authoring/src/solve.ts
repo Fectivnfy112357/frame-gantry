@@ -51,6 +51,8 @@ export interface ResolvedLayer {
   formShade?: { radiusCells: number; near: number; far: number }
   /** 引擎推导的明暗场（形体 + 主光 + 走向），优先于 gradient / formShade */
   reliefField?: import('./tone.ts').ReliefField
+  /** 格内渐变的另一端档位（作者声明 fill.altLevel） */
+  altLevel?: number
   /** 该角色 ramp 的最大档号（音调直通时用来把 level 归一化到 0..1） */
   maxLevel?: number
   order: number
@@ -206,6 +208,7 @@ function solveParts(
         : undefined,
       order: part.order,
       unit: part.unit,
+      altLevel: part.fill.altLevel,
       from: label + ':' + part.id
     })
 

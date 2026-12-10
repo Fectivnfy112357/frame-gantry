@@ -38,6 +38,7 @@ import {
   applyScreensTone,
   expandScreenDoc,
   presentCells,
+  presentCellField,
   upscaleNearest,
   createImage,
   type RasterImage,
@@ -338,6 +339,7 @@ export function drawFrame(
   const camera = spec.camera ? cameraSolve(spec.camera, frame, { totalFrames: spec.durationFrames ?? 1 }) : null
   let observationsOut = { uniqueColors: 0, ops: [] as string[], warnings: [] as string[], layers: 0 }
   let image: RasterImage
+  let imageAlt: Uint8ClampedArray | undefined
   /** 归属表在「逐格落色」分支里生成；返回给调用方做诊断 */
   let ownerIdsList: string[] | undefined
 
@@ -378,6 +380,9 @@ export function drawFrame(
     const canvas = createCellCanvas(cols, rows, cell, spec.chain?.grid.anchor ?? [0, 0], parseRgba(spec.background ?? '#f0e9dc'))
     // 归属表与图层一一对应：索引即 ownerId，绘制顺序即覆盖顺序（后画的赢）
     const ownerIds = solved.layers.map((l) => l.id)
+    // 格内渐变的第二色通道（作者声明那条路）：只有声明了 present.gradient 才分配
+    if (spec.present?.gradient) canvas.alt = new Uint8ClampedArray(cols * rows * 4)
+    imageAlt = canvas.alt
     ownerIdsList = ownerIds
     for (const layer of solved.layers) {
       if (layer.inset) {
@@ -413,11 +418,13 @@ export function drawFrame(
         clip: layer.clip,
         exclude: layer.exclude,
         colorAt,
+        altColor: layer.altLevel === undefined ? undefined : rampColor(spec.palette, layer.role, layer.altLevel),
         ownerMap: opts.ownerMap,
         ownerId: ownerId === undefined ? undefined : ownerId
       })
     }
     image = { width: cols, height: rows, data: canvas.data }
+    imageAlt = canvas.alt
   }
   if (spec.chain && spec.chain.ops.length > 0) {
     const applied = rasterApply(
@@ -437,6 +444,20 @@ export function drawFrame(
   const upscale = spec.upscale ?? 1
   if (spec.present) {
     const bgc = parseHex(spec.background ?? '#000000')
+    const altBuf = spec.present.gradient ? (imageAlt as Uint8ClampedArray | undefined) : undefined
+    if (altBuf) {
+      image = presentCellField({ cols: image.width, rows: image.height, data: image.data, alt: altBuf }, {
+        scale: upscale,
+        mode: spec.present.mode,
+        gap: spec.present.gap,
+        radius: spec.present.radius,
+        samples: spec.present.samples,
+        gradient: spec.present.gradient,
+        background: [bgc.r, bgc.g, bgc.b]
+      })
+      if (camera && camera.progress > 0) observationsOut.warnings.push('camera progress ' + camera.progress.toFixed(2) + ' is not applied in this build')
+      return { image, observations: observationsOut, ownerIds: opts.ownerMap ? ownerIdsList : undefined }
+    }
     image = presentCells(image, {
       scale: upscale,
       mode: spec.present.mode,

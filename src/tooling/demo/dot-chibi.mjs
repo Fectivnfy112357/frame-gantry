@@ -10,6 +10,7 @@ import { mkdirSync, statSync } from 'node:fs'
 import { composeProject, definePaletteDoc, defineShapeDoc, renderFrames, describe } from '../../../packages/sdk/api/src/authoring.ts'
 import { buildBand, densify } from '../../../packages/engine/authoring/src/form/ribbon.ts'
 import { ellipsePath, polygonPath } from '../../../packages/engine/authoring/src/form/shapes.ts'
+import { snapPolygonToGrid, pathToPolygon } from '../../../packages/engine/authoring/src/geometry/path.ts'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const REPO = join(HERE, '..', '..', '..')
@@ -62,6 +63,8 @@ const parts = []
 const part = (spec) => { parts.push({ ...spec, order: (order += 10) }) }
 const ell = (cx, cy, rx, ry) => ellipsePath(cx, cy, rx, ry)
 const IW = S / 64
+/** 把一串点做成路径，并按格吸附（形状贴格能力） */
+const snappedPath = (pts) => polygonPath(snapPolygonToGrid(pathToPolygon(polygonPath(pts)), IW, [0, 0]).points)
 
 /** 脊线 + 每点宽度 → 闭合带：先加密脊线，宽度按同一参数插值（buildBand 要求等长）。 */
 const segs = (spine, widths, cap0 = 'round', cap1 = 'round', per = 6) => {
@@ -80,9 +83,9 @@ const segs = (spine, widths, cap0 = 'round', cap1 = 'round', per = 6) => {
 // ① 后发
 part({
   id: 'hair.back',
-  geometry: { path: polygonPath([{ x: sx(0.25), y: sy(0.0625) }, { x: sx(0.2812), y: sy(0.125) }, { x: sx(0.2188), y: sy(0.1875) }, { x: sx(0.1875), y: sy(0.25) }, { x: sx(0.1719), y: sy(0.3125) }, { x: sx(0.1562), y: sy(0.375) }, { x: sx(0.125), y: sy(0.4375) }, { x: sx(0.0781), y: sy(0.5) }, { x: sx(0.1562), y: sy(0.5625) }, { x: sx(0.0938), y: sy(0.625) }, { x: sx(0.0781), y: sy(0.6875) }, { x: sx(0.0625), y: sy(0.75) }, { x: sx(0.125), y: sy(0.8125) }, { x: sx(0.2656), y: sy(0.875) }, { x: sx(0.7969), y: sy(0.875) }, { x: sx(0.8438), y: sy(0.8125) }, { x: sx(0.875), y: sy(0.75) }, { x: sx(0.9219), y: sy(0.6875) }, { x: sx(0.7969), y: sy(0.625) }, { x: sx(0.7812), y: sy(0.5625) }, { x: sx(0.75), y: sy(0.5) }, { x: sx(0.7969), y: sy(0.4375) }, { x: sx(0.75), y: sy(0.375) }, { x: sx(0.75), y: sy(0.3125) }, { x: sx(0.6875), y: sy(0.25) }, { x: sx(0.6562), y: sy(0.1875) }, { x: sx(0.5938), y: sy(0.125) }, { x: sx(0.3906), y: sy(0.0625) }]) },
-  fill: { ramp: 'hair' },
-  relief: { lo: 1.6, hi: 4.4, edgeWeight: 0.45, lightWeight: 0.55, edgeCells: 7, rim: { widthCells: 1, gain: -2.2 } },
+  geometry: { path: snappedPath([{ x: sx(0.25), y: sy(0.0625) }, { x: sx(0.2812), y: sy(0.125) }, { x: sx(0.2188), y: sy(0.1875) }, { x: sx(0.1875), y: sy(0.25) }, { x: sx(0.1719), y: sy(0.3125) }, { x: sx(0.1562), y: sy(0.375) }, { x: sx(0.125), y: sy(0.4375) }, { x: sx(0.0781), y: sy(0.5) }, { x: sx(0.1562), y: sy(0.5625) }, { x: sx(0.0938), y: sy(0.625) }, { x: sx(0.0781), y: sy(0.6875) }, { x: sx(0.0625), y: sy(0.75) }, { x: sx(0.125), y: sy(0.8125) }, { x: sx(0.2656), y: sy(0.875) }, { x: sx(0.7969), y: sy(0.875) }, { x: sx(0.8438), y: sy(0.8125) }, { x: sx(0.875), y: sy(0.75) }, { x: sx(0.9219), y: sy(0.6875) }, { x: sx(0.7969), y: sy(0.625) }, { x: sx(0.7812), y: sy(0.5625) }, { x: sx(0.75), y: sy(0.5) }, { x: sx(0.7969), y: sy(0.4375) }, { x: sx(0.75), y: sy(0.375) }, { x: sx(0.75), y: sy(0.3125) }, { x: sx(0.6875), y: sy(0.25) }, { x: sx(0.6562), y: sy(0.1875) }, { x: sx(0.5938), y: sy(0.125) }, { x: sx(0.3906), y: sy(0.0625) }]) },
+  fill: { ramp: 'hair', altLevel: 4 },
+  relief: { lo: 1.6, hi: 4.4, edgeWeight: 0.45, lightWeight: 0.55, edgeCells: 7, rim: { widthCells: 1, gain: -2.2 }, highlights: [{ at: [0.5 * S, 0.10 * S], radius: 0.5 * S, gain: 1.6, falloff: 'edge', dir: [0, -1], widthCells: 1 }] },
   shade: [
     { id: 'strandA', path: polygonPath([{ x: sx(0.24), y: sy(0.30) }, { x: sx(0.33), y: sy(0.24) }, { x: sx(0.30), y: sy(0.55) }, { x: sx(0.21), y: sy(0.55) }]), bias: -1 },
     { id: 'strandB', path: polygonPath([{ x: sx(0.60), y: sy(0.22) }, { x: sx(0.70), y: sy(0.30) }, { x: sx(0.74), y: sy(0.55) }, { x: sx(0.64), y: sy(0.55) }]), bias: 1 },
@@ -168,7 +171,7 @@ part({ id: 'neck', geometry: { path: polygonPath([
 part({
   id: 'face',
   geometry: { path: ell(sx(P.head.cx), sy(P.head.cy), sx(P.head.rx), sy(P.head.ry)) },
-  fill: { ramp: 'skin' },
+  fill: { ramp: 'skin', altLevel: 4 },
   relief: { lo: 1.6, hi: 3.8, edgeWeight: 0.5, lightWeight: 0.5, edgeCells: 6, rim: { widthCells: 1, gain: -1.8 } },
 })
 
@@ -217,7 +220,7 @@ part({
 part({ id: 'hair.lock.left', geometry: { path: segs([
   { x: sx(0.255), y: sy(0.335) }, { x: sx(0.215), y: sy(0.47) }, { x: sx(0.225), y: sy(0.60) }
 ], [sx(0.072), sx(0.084), sx(0.034)], 'round', 'point') }, fill: { ramp: 'hair', gradient: { normal: [0, -1], from: 1.4, to: 4.0 } } })
-part({ id: 'hair.lock.right', geometry: { path: segs([
+part({ id: 'hair.lock.right', frontIn: { over: 'body', path: polygonPath([{ x: sx(0.55), y: sy(0.70) }, { x: sx(0.90), y: sy(0.70) }, { x: sx(0.90), y: sy(0.95) }, { x: sx(0.55), y: sy(0.95) }]) }, geometry: { path: segs([
   { x: sx(0.745), y: sy(0.335) }, { x: sx(0.79), y: sy(0.48) }, { x: sx(0.778), y: sy(0.615) }
 ], [sx(0.076), sx(0.088), sx(0.036)], 'round', 'point') }, fill: { ramp: 'hair', gradient: { normal: [0, -1], from: 1.4, to: 4.0 } } })
 

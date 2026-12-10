@@ -47,6 +47,8 @@ export interface CellCanvas {
   /** 网格原点（design-space） */
   anchor: [number, number]
   data: Uint8ClampedArray
+  /** 可选的第二色通道（格内渐变的另一端）；长度同 data */
+  alt?: Uint8ClampedArray
 }
 
 export interface FillCellsOptions {
@@ -67,6 +69,8 @@ export interface FillCellsOptions {
    */
   ownerMap?: Int32Array
   ownerId?: number
+  /** 第二色（格内渐变的另一端）；给了就写进 canvas.alt */
+  altColor?: readonly [number, number, number, number]
 }
 
 export function createCellCanvas(
@@ -170,6 +174,12 @@ export function paintCoverage(
       const oa = a + da * (1 - a)
       if (oa <= 0) continue
       if (opts.ownerMap && opts.ownerId !== undefined) opts.ownerMap[row * canvas.cols + col] = opts.ownerId
+      if (opts.altColor && canvas.alt) {
+        canvas.alt[i] = opts.altColor[0]
+        canvas.alt[i + 1] = opts.altColor[1]
+        canvas.alt[i + 2] = opts.altColor[2]
+        canvas.alt[i + 3] = 255
+      }
       canvas.data[i] = (color[0] * a + (canvas.data[i] as number) * da * (1 - a)) / oa
       canvas.data[i + 1] = (color[1] * a + (canvas.data[i + 1] as number) * da * (1 - a)) / oa
       canvas.data[i + 2] = (color[2] * a + (canvas.data[i + 2] as number) * da * (1 - a)) / oa

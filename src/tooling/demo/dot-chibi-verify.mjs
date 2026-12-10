@@ -397,5 +397,58 @@ const cellsOf = (id) => cellsOfIn(parts, id)
   ok('缺口⑤: 去掉 unit 声明后判据必须红', none.length === 0, '单元数 ' + none.length)
 }
 
+
+// ---------------- 缺口③b：沿边高光的方向性 ----------------
+{
+  const pal = definePaletteDoc({ kind: 'palette', schemaVersion: 1, id: 'p.dir', ramps: { t: ['#101010', '#202020', '#303030', '#404040', '#505050', '#606060', '#707070', '#808080', '#909090'] } })
+  const make = (dir, gain) => shapeOf([{
+    id: 'plate', order: 10,
+    geometry: { path: polygonPath([{ x: 20 * CELL, y: 20 * CELL }, { x: 44 * CELL, y: 20 * CELL }, { x: 44 * CELL, y: 44 * CELL }, { x: 20 * CELL, y: 44 * CELL }]) },
+    fill: { ramp: 't' },
+    relief: { lo: 0, hi: 8, edgeWeight: 0.0001, lightWeight: 0, edgeCells: 4, rim: { widthCells: 0, gain: 0 }, highlights: gain === 0 ? [] : [{ at: [32 * CELL, 32 * CELL], radius: 30 * CELL, gain, falloff: 'edge', dir, widthCells: 1 }] }
+  }])
+  const lvlAt = (dir, gain, x, y) => {
+    const img = drawFrame({ ...spec(make(dir, gain)), palette: pal }, 0).image
+    const p = pixelAt(img, x, y)
+    return pal.ramps.t.indexOf('#' + [p[0], p[1], p[2]].map((v) => v.toString(16).padStart(2, '0')).join(''))
+  }
+  const topUp = lvlAt([0, -1], 2, 32, 20)
+  const topBase = lvlAt([0, -1], 0, 32, 20)
+  const botUp = lvlAt([0, -1], 2, 32, 43)
+  const botBase = lvlAt([0, -1], 0, 32, 43)
+  ok('缺口③b: 沿边高光只照亮朝 dir 那一侧', topUp - topBase >= 2 && botUp - botBase === 0, '上边 +' + (topUp - topBase) + ' 档，下边 +' + (botUp - botBase) + ' 档')
+  const revUp = lvlAt([0, 1], 2, 32, 20)
+  ok('缺口③b: 方向反过来判据必须红（上边不再亮）', revUp - topBase === 0, '上边 +' + (revUp - topBase))
+}
+
+// ---------------- 缺口⑤b：按视觉单元验收（档数 + 中心/角不同色） ----------------
+{
+  const { shapeSolve } = await import('../../../packages/engine/authoring/src/solve.ts')
+  const { unitCellReport } = await import('../../../packages/engine/authoring/src/diagnose.ts')
+  const canvas = createCellCanvas(64, 64, CELL, [0, 0])
+  const measure = (doc) => {
+    const solved = shapeSolve(doc, { frame: 0, cell: CELL })
+    const units = unitCellReport(solved, canvas)
+    const u = units.find((x) => x.parts.length >= 4)
+    if (!u) return { ok: false, why: '没有复合单元' }
+    const img = drawFrame({ ...spec(doc), upscale: 1 }, 0).image
+    const colors = new Set()
+    for (let r = u.bbox.r0; r <= u.bbox.r1; r++) for (let c = u.bbox.c0; c <= u.bbox.c1; c++) {
+      const p = pixelAt(img, c, r)
+      colors.add(p[0] + ',' + p[1] + ',' + p[2])
+    }
+    const mid = (a, b) => Math.round((a + b) / 2)
+    const pc = pixelAt(img, mid(u.bbox.c0, u.bbox.c1), mid(u.bbox.r0, u.bbox.r1))
+    const p0 = pixelAt(img, u.bbox.c0, u.bbox.r0)
+    const diff = Math.max(...[0, 1, 2].map((k) => Math.abs(pc[k] - p0[k])))
+    return { ok: colors.size >= 3 && diff > 0, levels: colors.size, diff, cells: u.cells }
+  }
+  const m = measure(shape)
+  ok('缺口⑤b: 眼部单元内 >=3 种颜色且中心格与角格不同色', m.ok, '色数=' + m.levels + ' 中心-角差=' + m.diff + ' 单元格=' + m.cells)
+  const flat = shapeOf(parts.map((p) => p.unit !== undefined && p.parts === undefined && (p.id.endsWith('.iris') || p.id.endsWith('.pupil') || p.id.endsWith('.spark')) ? { ...p, fill: { ...p.fill, ramp: 'eye', level: 1 }, relief: undefined } : p))
+  const m2 = measure(flat)
+  ok('缺口⑤b: 把眼内件压成同一档后判据必须红', !m2.ok, '色数=' + (m2.levels ?? 0) + ' 中心-角差=' + (m2.diff ?? '-'))
+}
+
 console.log(fails === 0 ? '[verify] ALL PASS' : '[verify] FAIL ' + fails)
 process.exitCode = fails === 0 ? 0 : 1

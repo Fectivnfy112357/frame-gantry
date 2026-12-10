@@ -34,6 +34,8 @@ export interface ShapePartDoc {
     ramp: string
     level?: number | 'auto'
     gradient?: { normal: [number, number]; from: number; to: number }
+    /** 格内渐变的另一端档位：给了就在同一格里从本档平滑过渡到这一档（呈现层按覆盖率逐像素混合） */
+    altLevel?: number
   }
   /**
    * 描边。width 用 design 单位给，渲染时按 cell 取整成整数格宽（保证粗细一致）。
@@ -101,7 +103,15 @@ export interface ShapePartDoc {
     /** 轮廓提亮：沿边界 widthCells 格抬高 gain 档（1 档 = 调色板一步） */
     rim?: { widthCells: number; gain: number }
     /** 局部高光：at 处最亮、radius 内线性衰减，gain 是档数（第二个光源） */
-    highlights?: Array<{ at: [number, number]; radius: number; gain: number }>
+    highlights?: Array<{
+      at: [number, number]
+      radius: number
+      gain: number
+      /** 'edge' = 只照亮朝 dir 那一侧、贴边界 widthCells 格内的一条带（沿边高光）；缺省是圆点光 */
+      falloff?: 'radial' | 'edge'
+      dir?: [number, number]
+      widthCells?: number
+    }>
   }
   /**
    * 布尔（语义级，落到渲染掩码，不是多边形裁剪）：
