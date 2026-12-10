@@ -13,6 +13,10 @@ import { probePage, buildHyperframesArgv, LOCKED_VERSIONS, CAPTURE_BROWSER, pars
 import type { RequiredFlag } from '@framegantry/runtime'
 import { compile } from './compile.ts'
 import { renderArtifact } from './render.ts'
+import { encodeFrames } from './encode.ts'
+import { deriveStallGapMs, parseFrameRange, planSegments, segmentsJsonPath } from './segments.ts'
+import type { SegmentPlanEntry } from './segments.ts'
+import { partitionBlocks } from './blocks.ts'
 import { gatesForEntry } from './resolve.ts'
 import { resolveRawCalls } from './raw-calls.ts'
 import { computeGitBaseline } from './git-baseline.ts'
@@ -31,6 +35,17 @@ export interface RunOptions {
   envDrift: boolean
   stallGapMs?: number
   totalTimeoutMs?: number
+  /**
+   * B2：`--range` 的原始写法（`12` / `a:b` / `a:`）。在 run() 内按**计划**的
+   * durationFrames 解析——CLI 层拿不到归一化后的时长，提前解析会在秒/帧上分叉。
+   */
+  rangeText?: string
+  /** B2：`--segments` 的原始写法（逗号分隔的区间，有序不重叠） */
+  segmentsText?: string
+  /** B8：采集后端；只影响 alpha 预算适用性与报告字段，不改像素 */
+  captureBackend?: 'alpha' | 'opaque'
+  /** B8：alpha 帧数预算（单段超过就切段）；缺省 = 不按预算切 */
+  frameBudget?: number
   selfCompare?: boolean
   lintStub?: boolean
   faults?: string[]
@@ -201,15 +216,51 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
   }
 
   const forcedIds = new Set((opts.forced ?? []).map((f) => f.gateId))
+  // B3：两类 block 分开判。硬错误不出帧；可构造候选照常出片（status 记 unverified）。
+  const blockParts = partitionBlocks(verdicts, forcedIds)
   const aBlocked = verdicts.some((v) => v.status === 'block' && !forcedIds.has(v.gateId))
   const skippedByBlock: GateId[] = []
   const skipStages = (from: GateStage[]) => {
     for (const id of stageGateIdsOf(from)) if (!skippedByBlock.includes(id)) skippedByBlock.push(id)
   }
 
-  if (aBlocked) {
+  if (blockParts.hard.length > 0) {
     skipStages(['B', 'C', 'M', 'P'])
+  } else if (blockParts.constructible.length > 0) {
+    // 可构造候选：B（argv/环境）与 C（就绪探针）不再有意义，M/P 仍要跑，
+    // 因为「出片了但不可交付」的证据正是帧与校验报告本身。
+    skipStages(['B', 'C'])
   }
+
+  // B2：分段计划。range/segments 在拿到计划时长之后才解析（帧号依赖 durationFrames）。
+  const parsedRanges =
+    opts.segmentsText !== undefined
+      ? opts.segmentsText
+          .split(',')
+          .map((t) => t.trim())
+          .filter((t) => t.length > 0)
+          .map((t) => parseFrameRange(t, c.plan.durationFrames))
+      : opts.rangeText !== undefined
+        ? [parseFrameRange(opts.rangeText, c.plan.durationFrames)]
+        : undefined
+  const alphaBudget =
+    opts.captureBackend === 'opaque' || opts.frameBudget === undefined || opts.frameBudget <= 0
+      ? undefined
+      : opts.frameBudget
+  const segmentPlan: SegmentPlanEntry[] = planSegments(c.plan, parsedRanges, {
+    ...(opts.rangeText !== undefined && opts.segmentsText === undefined ? { partial: true } : {}),
+    ...(alphaBudget !== undefined ? { frameBudget: alphaBudget } : {})
+  })
+  // 只渲了一个片段（--range 且没铺满整片）：整片判据（G14 帧数/G17 完整性）在这里没有意义，
+  // 如实跳过并留痕，而不是让它们报一个「帧数不对」的假阻断。
+  const partialRender =
+    segmentPlan.length === 1 &&
+    ((segmentPlan[0] as SegmentPlanEntry).start > 0 ||
+      (segmentPlan[0] as SegmentPlanEntry).end < c.plan.durationFrames - 1)
+  const stallGapDerived = deriveStallGapMs({
+    segmentFrames: Math.max(...segmentPlan.map((s) => s.frames)),
+    fps: c.plan.fps
+  })
 
   /** G28 候选报告：C 段先用探针构造（G11b 需要「期望版本」），渲染后再补齐 flags/captureMode */
   const buildCandidateProbe = (
@@ -230,7 +281,7 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
   })
 
   let probe
-  if (!aBlocked && !opts.skipProbe) {
+  if (!aBlocked && !partialRender && !opts.skipProbe) {
     const tProbe = Date.now()
     try {
       const theme = loadTheme(opts.root, c.project.theme.base)
@@ -253,7 +304,7 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
     }
   }
   const candidateProbeEarly = opts.candidateVersion ? buildCandidateProbe(probe) : undefined
-  if (!aBlocked) {
+  if (!aBlocked && !partialRender) {
     const verdictsC = await runGates('C', {
       stage: 'C',
       plan: c.plan,
@@ -279,7 +330,12 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
   let first: Awaited<ReturnType<typeof renderArtifact>>['first'] | undefined
   let secondHashes: string[] | undefined
   let secondRun: Awaited<ReturnType<typeof renderArtifact>>['second'] | undefined
-  if (!aBlocked) {
+  /** B7：分段明细（未编码态），segments.json 的帧侧来源 */
+  let segmentOutcomes: Awaited<ReturnType<typeof renderArtifact>>['segments'] = []
+  /** B7：分段编码报告（编码态），segments.json 的成片侧来源 */
+  let encodedSegments: Array<{ index: number; file: string | null; frames: number }> | undefined
+  if (partialRender) skipStages(['M', 'P'])
+  if (blockParts.hard.length === 0) {
     const tRender = Date.now()
     const rendered = await renderArtifact(c.artifact, c.plan, {
       root: opts.root,
@@ -287,6 +343,21 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
       workers: opts.workers,
       envDrift: opts.envDrift,
       argv: realArgv,
+      segments: segmentPlan,
+      // 分段 argv 与整片 argv 同源：都来自 buildHyperframesArgv，只换区间
+      buildArgv: (range) =>
+        buildHyperframesArgv({
+          compositionFile: c.artifact.entry,
+          outDir: framesDir,
+          fps: c.plan.fps,
+          compositionWidth: c.plan.compositionWidth,
+          compositionHeight: c.plan.compositionHeight,
+          workers: opts.workers,
+          envDrift: opts.envDrift,
+          range
+        }),
+      derivedStallGapMs: stallGapDerived.stallGapMs,
+      ...(opts.captureBackend ? { captureBackend: opts.captureBackend } : {}),
       ...(opts.stallGapMs !== undefined ? { stallGapMs: opts.stallGapMs } : {}),
       ...(opts.totalTimeoutMs !== undefined ? { totalTimeoutMs: opts.totalTimeoutMs } : {}),
       ...(opts.registerBaseline
@@ -300,22 +371,29 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
     first = rendered.first
     secondHashes = rendered.secondHashes
     secondRun = rendered.second
+    segmentOutcomes = rendered.segments
     mark('S6', tRender)
 
-    const verdictsM = await runGates('M', {
-      stage: 'M',
-      plan: c.plan,
-      project: c.project,
-      manifestSet: c.resolved.manifests,
-      artifact: c.artifact,
-      frameStage: first,
-      renderMeta: first.metaEvents,
-      ...(first.themeViolations ? { themeViolations: first.themeViolations } : {}),
-      root: opts.root,
-      workDir: opts.outDir,
-      overrides: baseOverrides,
-      argv: realArgv
-    } as never)
+    // B2：只渲一个片段时，整片判据（G14 帧数 / G17 完整性 / G19 切点）的输入本就不完整，
+    // 如实跳过并留痕，不让它们报一个「帧数不对」的假阻断。
+    if (partialRender) skipStages(['M', 'P'])
+
+    const verdictsM = partialRender
+      ? []
+      : await runGates('M', {
+          stage: 'M',
+          plan: c.plan,
+          project: c.project,
+          manifestSet: c.resolved.manifests,
+          artifact: c.artifact,
+          frameStage: first,
+          renderMeta: first.metaEvents,
+          ...(first.themeViolations ? { themeViolations: first.themeViolations } : {}),
+          root: opts.root,
+          workDir: opts.outDir,
+          overrides: baseOverrides,
+          argv: realArgv
+        } as never)
     verdicts.push(...verdictsM)
 
     const mBlocked = verdictsM.some((v) => v.status === 'block')
@@ -371,7 +449,11 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
         audio: Awaited<ReturnType<typeof postprocess>>['audio']
       }
     | undefined
-  if (first && !verdicts.some((v) => v.stage === 'M' && v.status === 'block' && !forcedIds.has(v.gateId))) {
+  if (
+    first &&
+    !partialRender &&
+    !verdicts.some((v) => v.stage === 'M' && v.status === 'block' && !forcedIds.has(v.gateId))
+  ) {
     const tScan = Date.now()
     // 采样区规格（solid 才有期望色；ramp/palette 由 validator 记 incomplete，G20 记 needs-threshold）
     const themeRaw = loadTheme(opts.root, c.project.theme.base)
@@ -425,19 +507,49 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
           : undefined
       const outFile = join(opts.outDir, 'out.mp4')
       try {
-        const pp = await postprocess({
-          framesDir,
-          fps: c.plan.fps,
-          audio: audioPath,
-          encodeSpec: c.plan.encodeSpec,
-          outFile,
-          ...(mixTracks ? { audioTracks: mixTracks, mixDurationSeconds: c.plan.durationFrames / c.plan.fps } : {}),
-          target: { lufs: c.project.thresholds.lufs, truePeakDbtp: c.project.thresholds.truePeakDbtp }
-        })
-        media = { path: pp.mediaPath, probe: pp.probe, audio: pp.audio }
-        writeFileSync(join(opts.outDir, 'probe.json'), JSON.stringify(pp.probe, null, 2) + '\n')
-        if (pp.audio) writeFileSync(join(opts.outDir, 'audio-measure.json'), JSON.stringify(pp.audio, null, 2) + '\n')
-        if (pp.audioError) writeFileSync(join(opts.outDir, 'audio-measure-error.txt'), pp.audioError + '\n')
+        if (segmentPlan.length > 1) {
+          // B7 边渲边编：每段已落盘，逐段编码再 concat；nb_frames 自检在 encodeFrames 内，
+          // 差一帧就抛错（不产「差一帧也发片」的成片）。
+          if (audioTracks.length > 1)
+            throw new Error('E_MIX_UNSUPPORTED_SEGMENTED: multi-track mixing is single-segment only')
+          const film = await encodeFrames({
+            fps: c.plan.fps,
+            encodeSpec: c.plan.encodeSpec,
+            outFile,
+            segments: segmentOutcomes.map((s) => ({
+              index: s.index,
+              dir: s.dir,
+              startFrame: s.startFrame,
+              endFrame: s.endFrame,
+              frames: s.frames
+            })),
+            audio: audioPath,
+            durationFrames: c.plan.durationFrames,
+            target: { lufs: c.project.thresholds.lufs, truePeakDbtp: c.project.thresholds.truePeakDbtp }
+          })
+          if (film.probe) {
+            media = { path: outFile, probe: film.probe, audio: film.audio ?? null }
+            writeFileSync(join(opts.outDir, 'probe.json'), JSON.stringify(film.probe, null, 2) + '\n')
+            if (film.audio)
+              writeFileSync(join(opts.outDir, 'audio-measure.json'), JSON.stringify(film.audio, null, 2) + '\n')
+            if (film.audioError) writeFileSync(join(opts.outDir, 'audio-measure-error.txt'), film.audioError + '\n')
+          }
+          encodedSegments = film.segments
+        } else {
+          const pp = await postprocess({
+            framesDir,
+            fps: c.plan.fps,
+            audio: audioPath,
+            encodeSpec: c.plan.encodeSpec,
+            outFile,
+            ...(mixTracks ? { audioTracks: mixTracks, mixDurationSeconds: c.plan.durationFrames / c.plan.fps } : {}),
+            target: { lufs: c.project.thresholds.lufs, truePeakDbtp: c.project.thresholds.truePeakDbtp }
+          })
+          media = { path: pp.mediaPath, probe: pp.probe, audio: pp.audio }
+          writeFileSync(join(opts.outDir, 'probe.json'), JSON.stringify(pp.probe, null, 2) + '\n')
+          if (pp.audio) writeFileSync(join(opts.outDir, 'audio-measure.json'), JSON.stringify(pp.audio, null, 2) + '\n')
+          if (pp.audioError) writeFileSync(join(opts.outDir, 'audio-measure-error.txt'), pp.audioError + '\n')
+        }
       } catch (err) {
         // 工具异常不冒充内容不合格：写进报告由 VAL-SELF-001 归类
         writeFileSync(join(opts.outDir, 'postprocess-error.txt'), String((err as Error).message) + '\n')
@@ -516,6 +628,42 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
     verdicts.push(...verdictsP)
   }
 
+  // B2/B7：segments.json —— 段号/帧数/首末帧 sha256/成片段文件，续渲与复核都以它为依据。
+  // 放在整片判据之外：`--range` 的部分渲染没有 G14/G17 报告，但仍有段明细。
+  if (first && segmentOutcomes.length > 0) {
+    writeFileSync(
+      segmentsJsonPath(opts.outDir),
+      JSON.stringify(
+        {
+          version: 1,
+          fps: c.plan.fps,
+          durationFrames: c.plan.durationFrames,
+          captureBackend: first.captureBackend,
+          frameBudget: alphaBudget ?? null,
+          stallGapMs: first.stallGap.ms,
+          stallGapSource: first.stallGap.source,
+          stallGapInputs: stallGapDerived.inputs,
+          partial: partialRender,
+          segments: segmentOutcomes.map((s) => ({
+            index: s.index,
+            startFrame: s.startFrame,
+            endFrame: s.endFrame,
+            frames: s.frames,
+            dir: relative(opts.outDir, s.dir),
+            waitingLockMs: s.waitingLockMs,
+            ...(s.firstSha256 ? { firstSha256: s.firstSha256 } : {}),
+            ...(s.lastSha256 ? { lastSha256: s.lastSha256 } : {}),
+            ...(encodedSegments?.find((e) => e.index === s.index)?.file
+              ? { encoded: relative(opts.outDir, encodedSegments.find((e) => e.index === s.index)?.file as string) }
+              : {})
+          }))
+        },
+        null,
+        2
+      ) + '\n'
+    )
+  }
+
   const nonPass = verdicts.filter((v) =>
     (['needs-evidence', 'needs-threshold', 'not-implemented'] as string[]).includes(v.status)
   )
@@ -537,45 +685,53 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
     writeFileSync(join(opts.outDir, 'fingerprint.json'), JSON.stringify(fingerprint, null, 2) + '\n')
   }
 
-  // PUB：先把该段未实现的门的 not-implemented 放进去，G31 才能做「跳门」比对
-  for (const v of notImplementedVerdicts(
-    'PUB',
-    stageGateIds('PUB').filter((id) => c.plan.gates.includes(id)),
-    implementedGateIds('PUB')
-  )) {
-    if (!verdicts.some((x) => x.gateId === v.gateId && x.ruleId === v.ruleId)) verdicts.push(v)
+  // B9 / A5-1：PUB 段是**发布闸门**，不是渲染闸门。只有 full（发布入口）跑它；
+  // render / renderFrames / renderFilm 出片时不背发布判据，也不再合成 PUB 的 not-implemented。
+  // 判据一条都没改——改的只是段调度。
+  const publishEntry = opts.entry === 'full'
+  if (publishEntry) {
+    // PUB：先把该段未实现的门的 not-implemented 放进去，G31 才能做「跳门」比对
+    for (const v of notImplementedVerdicts(
+      'PUB',
+      stageGateIds('PUB').filter((id) => c.plan.gates.includes(id)),
+      implementedGateIds('PUB')
+    )) {
+      if (!verdicts.some((x) => x.gateId === v.gateId && x.ruleId === v.ruleId)) verdicts.push(v)
+    }
   }
-  const verdictsPub = await runGates('PUB', {
-    stage: 'PUB',
-    plan: c.plan,
-    project: c.project,
-    manifestSet: c.resolved.manifests,
-    artifact: c.artifact,
-    root: opts.root,
-    workDir: opts.outDir,
-    overrides: baseOverrides,
-    priorVerdicts: verdicts,
-    skippedByBlock,
-    entry: opts.entry,
-    rawCalls,
-    componentDirs: Object.fromEntries(c.resolved.componentDirs),
-    publish: {
-      baseline: {
-        available: gitBaseline.available,
-        ...(gitBaseline.ref ? { ref: gitBaseline.ref } : {}),
-        ...(gitBaseline.commit ? { commit: gitBaseline.commit } : {}),
-        ...(gitBaseline.available ? { diffFiles: gitBaseline.diffFiles } : {})
-      },
-      ...(regressionReport ? { regressionReport } : {}),
-      bundleInputs: c.bundleInputs,
-      ...(contractTests ? { contractTests } : {})
-    },
-    ...(lintWaivers ? { lintWaivers } : {}),
-    ...(overrideReasons ? { themeOverrideReasons: overrideReasons } : {}),
-    ...(fingerprint ? { fingerprint } : {}),
-    ...(opts.dropFlags && opts.dropFlags.length ? { faultInjection: { dropFlags: opts.dropFlags } } : {}),
-    ...(candidateProbe ? { candidateProbe } : {})
-  } as never)
+  const verdictsPub = publishEntry
+    ? await runGates('PUB', {
+        stage: 'PUB',
+        plan: c.plan,
+        project: c.project,
+        manifestSet: c.resolved.manifests,
+        artifact: c.artifact,
+        root: opts.root,
+        workDir: opts.outDir,
+        overrides: baseOverrides,
+        priorVerdicts: verdicts,
+        skippedByBlock,
+        entry: opts.entry,
+        rawCalls,
+        componentDirs: Object.fromEntries(c.resolved.componentDirs),
+        publish: {
+          baseline: {
+            available: gitBaseline.available,
+            ...(gitBaseline.ref ? { ref: gitBaseline.ref } : {}),
+            ...(gitBaseline.commit ? { commit: gitBaseline.commit } : {}),
+            ...(gitBaseline.available ? { diffFiles: gitBaseline.diffFiles } : {})
+          },
+          ...(regressionReport ? { regressionReport } : {}),
+          bundleInputs: c.bundleInputs,
+          ...(contractTests ? { contractTests } : {})
+        },
+        ...(lintWaivers ? { lintWaivers } : {}),
+        ...(overrideReasons ? { themeOverrideReasons: overrideReasons } : {}),
+        ...(fingerprint ? { fingerprint } : {}),
+        ...(opts.dropFlags && opts.dropFlags.length ? { faultInjection: { dropFlags: opts.dropFlags } } : {}),
+        ...(candidateProbe ? { candidateProbe } : {})
+      } as never)
+    : []
   verdicts.push(...verdictsPub)
 
   const finalBlocked = verdicts.some((v) => v.status === 'block' && !forcedIds.has(v.gateId))
@@ -681,7 +837,13 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
     entry: opts.entry,
     plan: c.plan,
     verdicts,
-    exitCode: finalBlocked ? EXIT.block : finalStatus === 'qualified' ? EXIT.qualified : EXIT.unverified,
+    // §4.3：0 只用于**交付合格**。render 入口与部分片段没有交付判定（PUB 段不跑），
+    // 所以它的最好结果是 12（产物存在但不可标合格），不是 0。
+    exitCode: finalBlocked
+      ? EXIT.block
+      : finalStatus === 'qualified' && opts.entry === 'full' && !partialRender
+        ? EXIT.qualified
+        : EXIT.unverified,
     ...(fingerprint ? { fingerprint } : {}),
     ...(baselineRegistered ? { baselineRegistered } : {}),
     ...(deliveryPath ? { deliveryPath } : {}),
@@ -813,6 +975,9 @@ export function buildFingerprint(
     forcedGates: opts.forced ?? [],
     waivers: opts.waivers ?? [],
     status,
+    // B11 预留位：P4 之前恒 false / 恒 1（只加字段，不改语义）
+    supersample: false,
+    segmentParallelism: 1,
     entry: opts.entry
   }
 }

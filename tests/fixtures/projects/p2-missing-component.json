@@ -1,0 +1,22 @@
+{
+  "id": "p2-missing-component",
+  "fps": 24,
+  "width": 320,
+  "height": 240,
+  "durationFrames": 12,
+  "seed": 3,
+  "theme": {
+    "base": "dark-grid"
+  },
+  "timeline": [
+    {
+      "id": "main",
+      "component": {
+        "id": "shot.does-not-exist",
+        "version": "1.0.0"
+      },
+      "startFrame": 0,
+      "durationFrames": 12
+    }
+  ]
+}

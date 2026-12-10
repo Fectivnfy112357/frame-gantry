@@ -40,3 +40,27 @@ export async function probeMedia(path: string): Promise<MediaProbe> {
     streams
   }
 }
+
+/**
+ * 解码后的真实帧数（`nb_read_frames`，不是容器自报）。
+ * 段拼接的自检用它：`nb_frames == durationFrames` 差一帧就必须拒绝出片，
+ * 不允许「差一帧也发片」——那是把时长错误留到成片里。
+ */
+export async function countFrames(path: string): Promise<number> {
+  const r = await mustRun('ffprobe', [
+    '-hide_banner',
+    '-v',
+    'error',
+    '-select_streams',
+    'v:0',
+    '-count_frames',
+    '-show_entries',
+    'stream=nb_read_frames',
+    '-of',
+    'default=nokey=1:noprint_wrappers=1',
+    path
+  ])
+  const n = Number.parseInt(r.stdout.trim(), 10)
+  if (!Number.isFinite(n)) throw new Error('E_FRAME_COUNT_UNREADABLE: ' + path + ' → ' + JSON.stringify(r.stdout))
+  return n
+}

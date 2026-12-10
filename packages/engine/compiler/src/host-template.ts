@@ -13,6 +13,16 @@ export type CompileFault =
 
 export interface HostInstance {
   instancePath: string
+  /**
+   * 实例在**合成画幅**内的矩形（plan 0.3.0 的 `rect`，缺省 = 整帧）。
+   * 与 `layout` 不在同一坐标系：rect 是摆位，layout 是组件内部的设计空间。
+   */
+  rect?: { x: number; y: number; w: number; h: number }
+  /**
+   * 组件声明的设计空间（manifest 1.2.0 的 `layout`）。
+   * **只有声明了才缩放**：没声明的组件按今天的绝对像素排版，逐位不变。
+   */
+  layout?: { designWidth: number; designHeight: number; origin: 'top-left' | 'center' }
   /** 组件 id：ctx.asset() 按它找资产映射的命名空间 */
   componentId: string
   globalName: string
@@ -83,17 +93,55 @@ export function renderHostHtml(input: HostTemplateInput): string {
 
   // 层序由编译器产出（设计 §8.3）：z-index 让 three / pixi / DOM 三段叠放与实例顺序解耦，
   // 组件不自己插画布，也不靠「谁先声明谁在下」这种隐式规则。
+  // 换算顺序固定：先按 layout 把组件内容缩放到它的设计尺寸，再由 rect 把该实例摆进画幅。
+  // 两个字段都缺省时**必须逐位保持今天的标记形态**（旧 plan 重放的对照条件）。
   const stageChildren = instances
-    .map(
-      (i, n) =>
-        '<div class="__inst" id="__inst_' +
-        n +
-        '" data-instance="' +
-        esc(i.instancePath) +
-        '" style="z-index:' +
-        String(i.layer) +
-        '"></div>'
-    )
+    .map((i, n) => {
+      const id = '__inst_' + n
+      const dataAttr = ' data-instance="' + esc(i.instancePath) + '"'
+      if (!i.rect && !i.layout)
+        return '<div class="__inst" id="' + id + '"' + dataAttr + ' style="z-index:' + String(i.layer) + '"></div>'
+      const box = i.rect ?? { x: 0, y: 0, w: plan.compositionWidth, h: plan.compositionHeight }
+      const boxStyle = 'left:' + box.x + 'px;top:' + box.y + 'px;width:' + box.w + 'px;height:' + box.h + 'px'
+      const z = 'z-index:' + String(i.layer) + ';'
+      if (!i.layout)
+        return (
+          '<div class="__box" style="' +
+          z +
+          boxStyle +
+          '"><div class="__inst" id="' +
+          id +
+          '"' +
+          dataAttr +
+          '></div></div>'
+        )
+      const sx = box.w / i.layout.designWidth
+      const sy = box.h / i.layout.designHeight
+      const origin = i.layout.origin === 'center' ? 'center center' : '0 0'
+      const frameStyle =
+        'width:' +
+        i.layout.designWidth +
+        'px;height:' +
+        i.layout.designHeight +
+        'px;transform:scale(' +
+        sx +
+        ',' +
+        sy +
+        ');transform-origin:' +
+        origin
+      return (
+        '<div class="__box" style="' +
+        z +
+        boxStyle +
+        '"><div class="__inst" id="' +
+        id +
+        '"' +
+        dataAttr +
+        ' style="' +
+        frameStyle +
+        '"></div></div>'
+      )
+    })
     .join('\n')
 
   const vendorScripts = (input.vendorScripts ?? []).map((f) => '<script src="' + esc(f) + '"></script>').join('\n')
@@ -123,6 +171,8 @@ export function renderHostHtml(input: HostTemplateInput): string {
       plan.compositionHeight +
       'px;overflow:hidden;background:#000}',
     '.__inst{position:absolute;inset:0;width:100%;height:100%}',
+    // rect/layout 的摆位盒：只在声明了 rect 或 layout 时才出现在标记里（缺省标记不变）
+    '.__box{position:absolute;overflow:hidden}',
     '.__inst canvas{display:block;width:100%;height:100%}',
     // 铺底容器（设计 §8.3）：ctx.fill 只写这里，落在三层之下（z-index:0）。
     // 它不遮挡 three(1) / pixi(2) / DOM(3)；要「盖住」就用组件自己的元素，那才是覆盖。

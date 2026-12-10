@@ -732,9 +732,17 @@ entry: declare | preflight | probe | render | full      （默认 full）
 --candidate-version <v>          G28 用：把 G11b 的期望 Chrome 版本临时替换为 <v>，产出 `out/g28/candidate-probe.json` 供 G28 裁决（Phase D 已实现）
 --fixed-hostname                 CI 用：把 hostname 写进 machineId 的固定部分（否则容器每次不同 → 只能落 C3，§6.6）
 --no-force                       CI 用：禁止 --force（D5 裁「禁止」时的实现位；默认不存在此开关）
+--help                          打印参数面（UT-CLI-01 核对这四个 P2 参数可见）
+
+# P2（一条命令出片）：分段、静默间隔、采集后端
+--range <a:b|n|a:>              只渲这一段（帧号、含末帧）；切点必须落段落边界或转场中点
+--segments <a:b,b:c,...>        有序不重叠的分段；产出 `segments.json`（同一条切点对齐判据）
+--stall-gap <ms>                静默判定间隔（**正式参数**，不再是测试专用）；缺省按段推导
+                                `clamp(段帧数 ÷ fps × 10, 45000, 600000)`，显式值优先；非法值 → 退出码 20
+--capture-backend <alpha|opaque> 采集后端；opaque 不适用 alpha 帧数预算，开关前后帧逐像素相同
+--frame-budget <n>              alpha 采集的单段帧数预算：超过就在预算处切段（技术切点，不进切点对齐判据）
 
 # 测试专用开关（只在 `NODE_ENV=test` 或显式 `--unsafe-test-flags` 下生效，生产入口拒绝）
---stall-gap <ms>                 覆盖 stall 阈值（SIL-03 用 3000；生产默认 45000，由 §2.5 表定义）
 --fake-clock                     G15 的 mtime 场景注入（[gates](gates.md) §8 允许的第二个 stub）
 --stub-lint-clean                把 lint 替换为「0 error」（仅 SIL-04-c）
 --probe-no-webgl                 探针阶段显式禁用 WebGL（GT-G11-07 的复现通道；生产入口拒绝）
@@ -750,6 +758,20 @@ entry: declare | preflight | probe | render | full      （默认 full）
 export async function main(argv: string[]): Promise<number>
 // 约定：不得 throw 到顶层；所有异常在 main 内转成退出码 + 消息（用例 UT-CLI-01）
 ```
+
+#### 3.1.1 P2 的入口语义：三动词、两类 block、段与退出码
+
+| 事实 | 内容 | 判据 |
+|---|---|---|
+| 三个高层动词 | `renderFrames`（只渲帧）/ `encodeFrames`（只编码，不触发渲染）/ `renderFilm`（组合糖：前者 + 后者） | 三动词都在 `packages/sdk/api` 的导出面；`renderFilm` 不含第三份实现 |
+| 编码参数唯一产源 | `postprocess/src/mux.ts` 的 `encoderArgs` / `audioArgs`；`muxArgs`（帧序列）与 `concatArgs`（段拼接）都从这两个取参 | `SIL-ENC-04`（全仓 `libx264` 只允许出现在 mux.ts）、`UT-ENC-01`/`03` |
+| 段与 `segments.json` | 每段落进 `frames/seg-XXXX`，渲完**硬链**成规范的 `frames/frame_%06d.png`（下游判据的输入形态不变）；`segments.json` 记段号/帧数/首末帧 `sha256`/成片段文件/等锁时长 | `UT-SEG-02…05`、`GT-SEG-03`、`E2E-ENC` |
+| 续渲 | 段元数据（计划摘要 + 段边界 + 帧数 + 环境观测）与本次计划一致且帧数正好 → **零重渲**；帧数不足（被中途杀掉）必须重渲 | `segment.meta.json` 的 `planDigest`；code-map 的 `render.ts` 落点 |
+| 两类 block | `hard`（缺资产 / Project 非法 / 组件解析不到 / 门崩溃）→ 不出帧、非 0 退出；`constructible`（A/B 段静态检查，如主题越权、lint、规模预算）→ 照常出片并记 `unverified`；**未知规则一律 hard（fail-closed）** | `UT-BLK-01…04`；实测：G3 越权 → 24 帧 + `unverified`，缺组件 → 0 帧 + 退出 10 |
+| 入口 → 段 | PUB 段只在 `full`（发布入口）跑；`render`/`renderFrames`/`renderFilm` 不跑 PUB，也不再合成它的 `not-implemented`。判据一条未改，只改段调度 | `render` 实测 `verdicts.json` 里没有任何 PUB 成员 |
+| 退出码补充 | 0 只用于**交付合格**：`render` 入口与 `--range` 的部分片段最好结果是 12 | 实测：1080p 影片 `render --format mp4` → 12 |
+
+> 不裁阈值时出片状态一律 `unverified`（[threshold-defaults.ts](../packages/engine/schema/src/threshold-defaults.ts) 仍全 `null`），这是设计允许的诚实状态，不是未完成。
 
 ### 3.2 L1：`defineProject` / `normalize`
 
@@ -1041,6 +1063,14 @@ export function resolutionPresetFor(w: number, h: number): string | undefined
 | 三个浏览器路径变量：设置高优先级项后，其余两项必须显式清空（`delete process.env`）；`renderEnv.browserPathVar` 记录胜出者 | 只设最低优先级会被静默替换（架构 §5.4） | `UT-RT-02` |
 | `REQUIRED_FLAGS` 含 `--strict` 与 `--no-best-effort`，而这两项**会关闭四类静默失败的复现条件**（宿主 lint error 直接 exit 1、媒体未就绪直接失败） | [gates](gates.md) §7 的四类 fixture 靠「宿主不达标仍 exit 0」复现；两者互斥 | 夹具专用 `faultInjection.dropFlags`（仅 `projectId` 以 `fx-` 开头的工程可用），写入 fingerprint的`faultInjectionFlags[]` 并参与 C1 相等比较；G31 对任何交付物拒绝带该字段的 run（`GT-G31-09`） |
 
+**P2 在 argv 之上的两条**（不动上面三条约束，只加派生用法）：
+
+| 事实 | 内容 | 用例/证据 |
+|---|---|---|
+| 分段的 argv 仍是同一份 | 每段只替换 `--output=` 一项（与 self-compare 第二跑同一种改法），区间用 `range` 参数重算；不另拼参数 | `E2E` 分段等价：48 帧逐帧 `sha256` 一致 |
+| 静默间隔来源三态 | `explicit`（`--stall-gap`）> `derived`（按段推导）> `policy-default`（45000）；三者都写进 `FrameStageResult.stallGap` 与 `segments.json`，`threshold-defaults.ts` 仍是 `null` | `UT-SEG-06`；实测 `segments.json` 的 `stallGapSource=derived` |
+| 看门狗双信号 | 帧目录 + 宿主 `[Render:trace] framesCompleted` 任一有进展即不判 stall；等锁（宿主 `waiting for … to finish with this project` 行、且尚未出帧）只计 wall-clock 上限 | `GN-WD-01…04`、`UT-WD-06/07` |
+
 ### 3.8 L6 postprocess
 
 ```ts
@@ -1050,6 +1080,13 @@ export interface AudioTarget { lufs: number | null; truePeakDbtp: number | null;
 export async function postprocess(i: {
   frames: FrameSet; audio: AudioTrack | null; encodeSpec: EncodeSpec; outFile: string; target: AudioTarget
 }): Promise<{ mediaPath: string; probe: MediaProbe; audio: AudioMeasurement | null }>
+
+// P2：编码参数的唯一构造点（muxArgs 与 concatArgs 共用 encoderArgs/audioArgs）
+export function encoderArgs(encodeSpec: EncodeSpec, fps: number): string[]
+export function audioArgs(encodeSpec: EncodeSpec, hasAudio: boolean): string[]
+export function muxArgs(i: MuxInput): string[]            // 帧序列 → mp4；forceKeyframeAtStart 只给段编码用
+export function concatArgs(i: ConcatInput): string[]      // 段拼接：-c copy，不二次编码视频
+export async function countFrames(path: string): Promise<number>  // ffprobe -count_frames 的 nb_read_frames（自检用）
 
 export async function measureAudio(path: string): Promise<AudioMeasurement>
 // 必须对**最终 mux 后的文件**解码测量（架构 §2.2 的 L6、[tech-stack](tech-stack.md) 的音频章节）；实现为

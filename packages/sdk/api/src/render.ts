@@ -1,10 +1,13 @@
-import { mkdirSync } from 'node:fs'
-import { join } from 'node:path'
-import { scanFrames } from '@framegantry/runtime'
+import { mkdirSync, linkSync, copyFileSync, existsSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
+import { digestOf, fingerprintPlanDigest } from '@framegantry/schema'
+import { join, basename } from 'node:path'
+import { scanFrames, scanFrameFiles } from '@framegantry/runtime'
 import type { FrameStageResult } from '@framegantry/runtime'
-import { renderFrames } from '@framegantry/runtime'
+import { renderFrames as renderFramesStage, computeTimingObserved, parseRenderMeta } from '@framegantry/runtime'
+import { scanLogPatterns, parseThemeViolations, parseRenderCounts, parseAccessLog } from '@framegantry/runtime'
 import type { BuildArtifact, RenderPlan } from '@framegantry/schema'
 import type { RequiredFlag } from '@framegantry/runtime'
+import type { SegmentPlanEntry } from './segments.ts'
 
 export interface RenderOptions {
   root: string
@@ -12,14 +15,37 @@ export interface RenderOptions {
   workers: number
   envDrift: boolean
   stallGapMs?: number
+  /** B5：按段推导出的 stall 间隔（显式值优先） */
+  derivedStallGapMs?: number
   totalTimeoutMs?: number
   framesDir?: string
   selfCompare?: boolean
   faultInjection?: { dropFlags: RequiredFlag[] }
   faults?: string[]
   argv: string[]
+  /** 分段时按区间重建同源 argv（单一产源仍是 buildHyperframesArgv） */
+  buildArgv?: (range: { startFrame: number; endFrame: number }) => string[]
+  segments?: readonly SegmentPlanEntry[]
+  /** B8 采集后端：只影响 alpha 预算的适用性，不改像素 */
+  captureBackend?: 'alpha' | 'opaque'
   /** 调用者提供的访问日志（产品入口；缺省仍是 <outDir>/access.log，宿主不写就 needs-evidence） */
   requestsLogPath?: string
+}
+
+export interface SegmentRunOutcome {
+  index: number
+  startFrame: number
+  endFrame: number
+  frames: number
+  dir: string
+  logPath: string
+  killed: 'stall' | 'total-timeout' | null
+  waitingLockMs: number
+  durationMs: number
+  firstSha256?: string
+  lastSha256?: string
+  /** 段的环境观测（同一后端、同一浏览器；整片的 renderEnv 取第一段） */
+  env: FrameStageResult['renderEnv']
 }
 
 export interface RenderStageOutput {
@@ -27,6 +53,198 @@ export interface RenderStageOutput {
   second?: FrameStageResult
   secondHashes?: string[]
   argvUsed: string[]
+  /** 分段明细：kill 后续渲与「分段等价」复核都读它 */
+  segments: SegmentRunOutcome[]
+}
+
+const pad = (n: number) => String(n).padStart(6, '0')
+
+/**
+ * 只替换 argv 里的 `--output=` 一项：分段的 argv 仍来自同一个 builder（单一产源），
+ * 绝不是「另拼一份参数」。与 self-compare 的第二跑用的是同一种改法。
+ */
+function withOutput(argv: string[], outDir: string): string[] {
+  return argv.map((a) => (a.startsWith('--output=') ? '--output=' + outDir : a))
+}
+
+function linkOrCopy(from: string, to: string): void {
+  try {
+    linkSync(from, to)
+  } catch {
+    copyFileSync(from, to)
+  }
+}
+
+/**
+ * 分段渲染（B7 的前半：分段落盘）。
+ *
+ * 每段落进自己的目录（`frames/seg-0000`），磁盘峰值因此只有一段；渲完再**硬链**成
+ * 规范的 `frames/frame_%06d.png`（同一 inode，不额外占盘），让下游校验器与门禁看到的
+ * 仍是「一个整片帧目录」——分段不改变任何判据的输入形态。
+ * 硬链失败（跨设备/不支持）退回复制：宁可多占盘，也不让「分段」变成「渲不出来」。
+ */
+async function renderSegmented(
+  artifact: BuildArtifact,
+  plan: RenderPlan,
+  opts: RenderOptions,
+  segments: readonly SegmentPlanEntry[],
+  framesDir: string
+): Promise<RenderStageOutput> {
+  mkdirSync(framesDir, { recursive: true })
+  const outcomes: SegmentRunOutcome[] = []
+  const logs: string[] = []
+  const base = segments[0]?.start ?? 0
+  for (const seg of segments) {
+    const dir = join(framesDir, 'seg-' + String(seg.index).padStart(4, '0'))
+    mkdirSync(dir, { recursive: true })
+    const logPath = join(opts.outDir, 'hyperframes.seg-' + String(seg.index).padStart(4, '0') + '.log')
+    // kill 后续渲（B7）：**已落盘的完整段零重渲**。判据是「段元数据与本次计划一致 + 帧数正好」，
+    // 不是「目录存在」——目录存在但被中途杀掉时帧数不足，必须重渲，否则会把半段当整段。
+    const metaPath = join(dir, 'segment.meta.json')
+    const planDigest = digestOf({
+      plan: fingerprintPlanDigest(plan),
+      start: seg.start,
+      end: seg.end,
+      frames: seg.frames
+    })
+    if (existsSync(metaPath)) {
+      try {
+        const meta = JSON.parse(readFileSync(metaPath, 'utf8')) as {
+          planDigest?: string
+          frames?: number
+          env?: FrameStageResult['renderEnv']
+        }
+        const present = scanFrameFiles(dir).length
+        // 环境观测也必须落到段元数据里：没有它就不续渲（整片的 renderEnv 取第一段，
+        // 编不出「段的环境」会让 fingerprint 记成 unknown，比重渲一次更贵）。
+        if (
+          meta.planDigest === planDigest &&
+          meta.frames === seg.frames &&
+          present === seg.frames &&
+          meta.env !== undefined
+        ) {
+          const files = scanFrameFiles(dir)
+          outcomes.push({
+            index: seg.index,
+            startFrame: seg.start,
+            endFrame: seg.end,
+            frames: files.length,
+            dir,
+            logPath,
+            killed: null,
+            waitingLockMs: 0,
+            durationMs: 0,
+            env: meta.env
+          })
+          continue
+        }
+      } catch {
+        // 元数据损坏：当作「没有落盘过」，重渲这一段（不猜）
+      }
+    }
+    const argv = withOutput(
+      opts.buildArgv !== undefined ? opts.buildArgv({ startFrame: seg.start, endFrame: seg.end }) : opts.argv,
+      dir
+    )
+    const result = await renderFramesStage(artifact, plan, {
+      backend: 'chrome-swiftshader',
+      workers: opts.workers,
+      format: 'png-sequence',
+      envDrift: opts.envDrift,
+      binPath: join(opts.root, 'node_modules/.bin/hyperframes'),
+      argv,
+      framesDir: dir,
+      logPath,
+      ...(opts.requestsLogPath ? { requestsLogPath: opts.requestsLogPath } : {}),
+      ...(opts.stallGapMs !== undefined ? { stallGapMs: opts.stallGapMs } : {}),
+      ...(opts.derivedStallGapMs !== undefined ? { derivedStallGapMs: opts.derivedStallGapMs } : {}),
+      ...(opts.totalTimeoutMs !== undefined ? { totalTimeoutMs: opts.totalTimeoutMs } : {}),
+      ...(opts.captureBackend ? { captureBackend: opts.captureBackend } : {})
+    })
+    logs.push(result.renderLog.path)
+    const files = scanFrameFiles(dir)
+    // 段元数据：下次续渲的判据（计划摘要 + 段边界 + 帧数）
+    writeFileSync(
+      metaPath,
+      JSON.stringify(
+        { planDigest, start: seg.start, end: seg.end, frames: seg.frames, env: result.renderEnv },
+        null,
+        2
+      ) + '\n'
+    )
+    outcomes.push({
+      index: seg.index,
+      startFrame: seg.start,
+      endFrame: seg.end,
+      frames: files.length,
+      dir,
+      logPath: result.renderLog.path,
+      killed: result.killed,
+      waitingLockMs: result.waitingLockMs,
+      durationMs: result.durationMs,
+      env: result.renderEnv,
+      ...(result.frames.frameFileSha256?.[0] ? { firstSha256: result.frames.frameFileSha256[0] } : {}),
+      ...(result.frames.frameFileSha256?.at(-1) ? { lastSha256: result.frames.frameFileSha256.at(-1) as string } : {})
+    })
+  }
+
+  // 组装规范帧目录（硬链优先）：编号从段的全局帧号起算，整片覆盖时与一次跑完完全同序。
+  // 同一批里同名 = 分段编号算错（必须失败）；盘上已有的同名 = 上一次运行的产物（续渲时替换）。
+  const produced = new Set<string>()
+  for (const out of outcomes) {
+    const files = scanFrameFiles(out.dir)
+    for (const f of files) {
+      // 宿主的段内编号从 1 起（--start 后 clip 从 0 开始），这里换算成整片全局编号
+      const name = 'frame_' + pad(out.startFrame - base + f.frame) + '.png'
+      if (produced.has(name)) throw new Error('E_SEGMENT_FRAME_COLLISION: ' + name)
+      produced.add(name)
+      const target = join(framesDir, name)
+      if (existsSync(target)) rmSync(target, { force: true })
+      linkOrCopy(f.path, target)
+    }
+  }
+  void basename
+
+  // 合并日志：门禁读的是「整片那一份」日志，不能只看第一段
+  const combined = logs.map((p) => (existsSync(p) ? readFileSync(p, 'utf8') : '')).join('')
+  const logPath = join(opts.outDir, 'hyperframes.log')
+  writeFileSync(logPath, combined)
+  const assembled = scanFrames(framesDir)
+  const requests = opts.requestsLogPath ? parseAccessLog(opts.requestsLogPath) : null
+  const firstRun = outcomes[0] as SegmentRunOutcome
+  const metaEvents = parseRenderMeta(logPath)
+  const logText = combined
+  const reported = metaEvents.some((e) => typeof e.framesCompleted === 'number')
+    ? {
+        source: 'hyperframes-meta' as const,
+        framesCompleted: metaEvents.map((e) => e.framesCompleted ?? 0),
+        elapsedMs: metaEvents[metaEvents.length - 1]?.elapsedMs ?? 0
+      }
+    : undefined
+  const first: FrameStageResult = {
+    frames: assembled,
+    renderEnv: firstRun.env,
+    renderLog: { path: logPath, patterns: scanLogPatterns(logText, logPath) },
+    requests: requests ?? [],
+    requestsAvailable: requests !== null,
+    exitCode: outcomes.every((o) => o.killed === null) ? 0 : null,
+    signal: null,
+    durationMs: outcomes.reduce((a, o) => a + o.durationMs, 0),
+    killed: outcomes.find((o) => o.killed !== null)?.killed ?? null,
+    waitingLockMs: outcomes.reduce((a, o) => a + o.waitingLockMs, 0),
+    captureBackend: opts.captureBackend ?? 'alpha',
+    stallGap: {
+      ms: opts.stallGapMs ?? opts.derivedStallGapMs ?? 45000,
+      source:
+        opts.stallGapMs !== undefined ? 'explicit' : opts.derivedStallGapMs !== undefined ? 'derived' : 'policy-default'
+    },
+    timingObserved: computeTimingObserved(framesDir),
+    metaEvents,
+    themeViolations: parseThemeViolations(logText),
+    renderCounts: parseRenderCounts(logText),
+    ...(reported ? { timingReported: reported } : {})
+  }
+  return { first, argvUsed: [], segments: outcomes }
 }
 
 export async function renderArtifact(
@@ -36,7 +254,18 @@ export async function renderArtifact(
 ): Promise<RenderStageOutput> {
   const framesDir = opts.framesDir ?? join(opts.outDir, 'frames')
   mkdirSync(framesDir, { recursive: true })
-  const first = await renderFrames(artifact, plan, {
+
+  const segments = opts.segments ?? []
+  if (segments.length > 1) return renderSegmented(artifact, plan, opts, segments, framesDir)
+
+  const only = segments[0]
+  const partial = only !== undefined && (only.start > 0 || only.end < plan.durationFrames - 1) ? only : undefined
+  const argv =
+    partial && opts.buildArgv
+      ? withOutput(opts.buildArgv({ startFrame: partial.start, endFrame: partial.end }), framesDir)
+      : opts.argv
+
+  const first = await renderFramesStage(artifact, plan, {
     backend: 'chrome-swiftshader',
     workers: opts.workers,
     format: 'png-sequence',
@@ -45,23 +274,42 @@ export async function renderArtifact(
     framesDir,
     logPath: join(opts.outDir, 'hyperframes.log'),
     requestsLogPath: opts.requestsLogPath ?? join(opts.outDir, 'access.log'),
-    argv: opts.argv,
+    argv,
     ...(opts.stallGapMs !== undefined ? { stallGapMs: opts.stallGapMs } : {}),
+    ...(opts.derivedStallGapMs !== undefined ? { derivedStallGapMs: opts.derivedStallGapMs } : {}),
     ...(opts.totalTimeoutMs !== undefined ? { totalTimeoutMs: opts.totalTimeoutMs } : {}),
+    ...(opts.captureBackend ? { captureBackend: opts.captureBackend } : {}),
     ...(opts.faultInjection ? { faultInjection: opts.faultInjection } : {}),
     ...(opts.faults ? { faults: opts.faults } : {})
   })
 
+  const segmentOutcomes: SegmentRunOutcome[] = [
+    {
+      index: only?.index ?? 0,
+      startFrame: only?.start ?? 0,
+      endFrame: only?.end ?? plan.durationFrames - 1,
+      frames: first.frames.count,
+      dir: framesDir,
+      logPath: first.renderLog.path,
+      killed: first.killed,
+      waitingLockMs: first.waitingLockMs,
+      durationMs: first.durationMs,
+      env: first.renderEnv,
+      ...(first.frames.frameFileSha256?.[0] ? { firstSha256: first.frames.frameFileSha256[0] } : {}),
+      ...(first.frames.frameFileSha256?.at(-1) ? { lastSha256: first.frames.frameFileSha256.at(-1) as string } : {})
+    }
+  ]
+
   // 第一次渲染被 watchdog kill 或没出帧时，自比对没有比较对象：不再起第二个 browser
   const wantSelfCompare =
     (opts.selfCompare ?? plan.reproStrategy === 'self-compare') && first.killed === null && first.frames.count > 0
-  if (!wantSelfCompare) return { first, argvUsed: [] }
+  if (!wantSelfCompare) return { first, argvUsed: [], segments: segmentOutcomes }
 
   // D8〔建议默认〕：self-compare = 第二次渲染（新 browser 实例），比较文件字节
   const secondDir = join(opts.outDir, 'run-b', 'frames')
   mkdirSync(secondDir, { recursive: true })
-  const secondArgv = opts.argv.map((a) => (a.startsWith('--output=') ? '--output=' + secondDir : a))
-  const secondRun = await renderFrames(artifact, plan, {
+  const secondArgv = argv.map((a) => (a.startsWith('--output=') ? '--output=' + secondDir : a))
+  const secondRun = await renderFramesStage(artifact, plan, {
     backend: 'chrome-swiftshader',
     workers: opts.workers,
     format: 'png-sequence',
@@ -71,8 +319,15 @@ export async function renderArtifact(
     framesDir: secondDir,
     logPath: join(opts.outDir, 'run-b', 'hyperframes.log'),
     ...(opts.stallGapMs !== undefined ? { stallGapMs: opts.stallGapMs } : {}),
+    ...(opts.derivedStallGapMs !== undefined ? { derivedStallGapMs: opts.derivedStallGapMs } : {}),
     ...(opts.totalTimeoutMs !== undefined ? { totalTimeoutMs: opts.totalTimeoutMs } : {})
   })
   const second = scanFrames(secondDir)
-  return { first, second: secondRun, secondHashes: second.frameFileSha256 ?? [], argvUsed: [] }
+  return {
+    first,
+    second: secondRun,
+    secondHashes: second.frameFileSha256 ?? [],
+    argvUsed: [],
+    segments: segmentOutcomes
+  }
 }

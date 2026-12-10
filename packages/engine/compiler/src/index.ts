@@ -215,6 +215,18 @@ export async function compilePlan(
       instanceSeed: deriveInstanceSeed(plan.seed, inst.instancePath),
       slots: inst.slots,
       allowedTokens: plan.components.find((x) => x.instancePath === inst.instancePath)?.themeTokensUsed ?? [],
+      // B10：P1 的两个新契约。rect 来自 plan（缺省整帧）；layout 只在 manifest 显式声明时下传
+      // （迁移补的缺省值不进这里：那会让「没声明设计空间」的组件在 1080p 上整体缩放，
+      //  与「缺省时行为与今天一致」冲突）。
+      ...(() => {
+        const pc = plan.components.find((x) => x.instancePath === inst.instancePath)
+        if (!pc) return {}
+        const own = manifests.get(manifestKey(inst.id, inst.version))
+        return {
+          ...(pc.rect ? { rect: pc.rect } : {}),
+          ...(own?.layout ? { layout: own.layout } : {})
+        }
+      })(),
       // 缺 token 时 threeConfigFor 抛 E_THREE_TOKEN_MISSING：让编译期失败，而不是渲染出「默认外观」
       ...(needsThree
         ? {

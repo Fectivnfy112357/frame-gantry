@@ -61,6 +61,17 @@ export interface RenderFingerprint {
   /** v0.2（§8 A16）：入口与因前段阻断而跳过的门，避免 G31 把 skippedByBlock 误报成跳门 */
   entry?: 'declare' | 'preflight' | 'probe' | 'render' | 'full'
   skippedByBlock?: GateId[]
+  /**
+   * P2 预留位（B11）：是否启用超采样 / AA。
+   * **只加字段不改语义**：P4 之前恒为 false，不参与比较（见 FINGERPRINT_RECORD_ONLY_FIELDS）。
+   * §9.1 第 7 条：统一渲染段只对 D2 矢量路径所在的模态开启，其余模态必须与旧基线逐位一致。
+   */
+  supersample: boolean
+  /**
+   * P2 预留位（B11）：段并行数。现状 `argv.ts` 拒绝 `workers>1`，因此恒为 1；
+   * 段并行（L3）验收前不得在这位写任何实测倍数。
+   */
+  segmentParallelism: number
 }
 
 export interface FingerprintComparison {
@@ -118,7 +129,9 @@ export const FINGERPRINT_FIELDS = [
   'waivers',
   'status',
   'entry',
-  'skippedByBlock'
+  'skippedByBlock',
+  'supersample',
+  'segmentParallelism'
 ] as const
 
 /** C1 参与比较的字段（§2.7 表）——顺序无关的集合必须逐元素比较。 */
@@ -159,7 +172,9 @@ export const FINGERPRINT_RECORD_ONLY_FIELDS = [
   'waivers',
   'status',
   'entry',
-  'skippedByBlock'
+  'skippedByBlock',
+  'supersample',
+  'segmentParallelism'
 ] as const
 
 /** §2.7：返回三值。C2 只能由调用者显式请求，不进入自动判定。 */
