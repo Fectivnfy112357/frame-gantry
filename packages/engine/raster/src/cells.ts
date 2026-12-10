@@ -95,3 +95,26 @@ export function presentCells(img: RasterImage, opts: CellPresentOptions): Raster
   }
   return out
 }
+
+/**
+ * 外部给定的「每格一色」色场 → 成品像素（方块 / 圆点）。
+ *
+ * 为什么是独立入口：格色可能来自上游渲染，也可能来自别的工具解出来的色场（集成/对照场景）。
+ * 这个入口只做两件事——校验长度、把色场当成一张 cols×rows 的格图交给 presentCells。
+ * **既有路径（presentCells 吃 RasterImage）行为一个字节都不变**，这里不复制任何呈现逻辑。
+ */
+export interface CellField {
+  cols: number
+  rows: number
+  /** 每格 RGBA8（length = cols*rows*4）；alpha=0 视为空格，由 background 填 */
+  data: Uint8Array | Uint8ClampedArray
+}
+
+export function presentCellField(field: CellField, opts: CellPresentOptions): RasterImage {
+  const want = field.cols * field.rows * 4
+  if (field.data.length !== want) {
+    throw new RasterError('E_CELL_FIELD_SIZE', 'field data must be ' + String(want) + ' bytes (' + field.cols + 'x' + field.rows + '), got ' + String(field.data.length))
+  }
+  return presentCells({ width: field.cols, height: field.rows, data: new Uint8ClampedArray(field.data) }, opts)
+}
+
