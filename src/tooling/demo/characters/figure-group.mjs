@@ -49,6 +49,7 @@ export const figureGroups = {
         tone: 'mid',
         ink: S('hairInk'),
         relief: P('reliefHair'),
+        grain: 'strand',
         stroke: { width: { cells: 2 }, tone: 'ink' },
         shape: {
           kind: 'profile',

@@ -63,6 +63,19 @@ export interface ShapePartDoc {
    */
   formShade?: { radiusCells: number; near: number; far: number }
   /**
+   * 引擎推导的明暗场（形体 + 主光 + 走向）。作者只声明「要有明暗」，
+   * 窗口 lo/hi 由引擎按量程定标给出，不在这里手调。
+   */
+  relief?: {
+    lo: number
+    hi: number
+    edgeWeight?: number
+    lightWeight?: number
+    light?: [number, number]
+    edgeCells?: number
+    strand?: { weight: number; freqCells: number; along: 'x' | 'y' }
+  }
+  /**
    * 布尔（语义级，落到渲染掩码，不是多边形裁剪）：
    *   clip：本件只画在这个部件内部（交）= ResolvedLayer.clip
    *   subtract：本件不画在这些部件上（差）= ResolvedLayer.exclude

@@ -16,12 +16,81 @@ import { measure } from './geometry/measure.ts'
 import { cellMask, type CellCanvas } from './rasterize/gridfill.ts'
 import { rolesMustSeparate, type AdjacencyPair, type ToneRole } from './tone/roles.ts'
 
+export interface ToneStatInput {
+  p5: number
+  p50: number
+  p95: number
+  medianDotPx: number
+  targetP5: number
+  targetP95: number
+  targetMedianDotPx: number
+  intent: 'noir' | 'light'
+}
+
+/**
+ * 量程判据：画质不再靠作者调参，而是「渲出来的画面必须落在目标区间里」。
+ * 目标区间来自参考图实测（p5 0.06 / p95 0.54 / 点径中位 1.95px）。
+ * 这三条只在出图后才有意义（要从画面算），所以单独成一个入口。
+ */
+export function diagnoseTone(r: ToneStatInput): Diagnostic[] {
+  const out: Diagnostic[] = []
+  const tol = 0.06
+  if (r.p5 > r.targetP5 + tol) {
+    out.push({
+      code: 'E_DIAG_TONE_P5',
+      severity: 'error',
+      subjects: [],
+      measured: 'p5 = ' + r.p5.toFixed(3),
+      limit: 'p5 <= ' + (r.targetP5 + tol).toFixed(3) + '（目标 ' + r.targetP5.toFixed(2) + '）',
+      detail: '画面最暗处不够暗：' + (r.intent === 'noir' ? '暗底被点盖满了' : '浅纸被墨盖满了') + '，对比度起不来。',
+      fix:
+        r.intent === 'noir'
+          ? '把每张墨的点径窗口下沿往下压（暗部要留出纸色），或把最暗那件的 role 从 shadow 降到 ink；也可以缩小 radius 的定标目标后重渲。'
+          : '把每张墨的点径窗口上沿收住（亮部要留出纸色），或把最亮那件的 role 从 light 提到 highlight。'
+    })
+  }
+  if (r.p95 < r.targetP95 - tol) {
+    out.push({
+      code: 'E_DIAG_TONE_P95',
+      severity: 'error',
+      subjects: [],
+      measured: 'p95 = ' + r.p95.toFixed(3),
+      limit: 'p95 >= ' + (r.targetP95 - tol).toFixed(3) + '（目标 ' + r.targetP95.toFixed(2) + '）',
+      detail: '画面最亮处不够亮：受光面没有走到满墨，整幅偏灰。',
+      fix: '把主光一侧的 role 提一档（light → highlight），或把明暗窗口半宽调大让受光面真正走到满墨。'
+    })
+  }
+  const lo = r.targetMedianDotPx * 0.7
+  const hi = r.targetMedianDotPx * 1.4
+  if (r.medianDotPx > 0 && (r.medianDotPx < lo || r.medianDotPx > hi)) {
+    out.push({
+      code: 'E_DIAG_TONE_DOTMEDIAN',
+      severity: 'error',
+      subjects: [],
+      measured: '点径中位 ' + r.medianDotPx.toFixed(2) + 'px',
+      limit: lo.toFixed(2) + '–' + hi.toFixed(2) + 'px（目标 ' + r.targetMedianDotPx.toFixed(2) + 'px）',
+      detail:
+        r.medianDotPx > hi
+          ? '点太大太满：相邻点快相碰，整幅发白/发糊。'
+          : '点太小：网点存在感不足，层次塌成一档浅色。',
+      fix:
+        r.medianDotPx > hi
+          ? '把定标目标 medianDotPx 调小，或把明暗窗口整体往暗侧移（减少满墨面积）。'
+          : '把定标目标 medianDotPx 调大，或让更多件的 role 落在 mid/light。'
+    })
+  }
+  return out
+}
+
 export type DiagCode =
   | 'E_DIAG_FEATURE_TOO_SMALL'
   | 'E_DIAG_ADJACENT_INDISTINCT'
   | 'E_DIAG_CONTOUR_OPEN'
   | 'W_DIAG_OCCLUSION_SUSPECT'
   | 'W_DIAG_VOID'
+  | 'E_DIAG_TONE_P5'
+  | 'E_DIAG_TONE_P95'
+  | 'E_DIAG_TONE_DOTMEDIAN'
 
 export interface Diagnostic {
   code: DiagCode

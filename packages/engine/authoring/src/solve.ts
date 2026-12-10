@@ -47,6 +47,8 @@ export interface ResolvedLayer {
   inset?: { widthCells: number; level: number }
   /** 形体光照（距离场）：渲染器用内部距离做 near→far 衰减 */
   formShade?: { radiusCells: number; near: number; far: number }
+  /** 引擎推导的明暗场（形体 + 主光 + 走向），优先于 gradient / formShade */
+  reliefField?: import('./tone.ts').ReliefField
   /** 该角色 ramp 的最大档号（音调直通时用来把 level 归一化到 0..1） */
   maxLevel?: number
   order: number
@@ -163,6 +165,18 @@ function solveParts(
       clip: part.clipShape ? pathToPolygon(part.clipShape.path) : part.clip ? worlds.get(part.clip) : undefined,
       exclude: mergePolys(part.subtract, part.subtractShapes, worlds),
       formShade: part.formShade,
+      reliefField: part.relief
+        ? {
+            lo: part.relief.lo,
+            hi: part.relief.hi,
+            edgeWeight: part.relief.edgeWeight ?? 0.5,
+            lightWeight: part.relief.lightWeight ?? 0.5,
+            light: part.relief.light ?? [light.x, light.y],
+            edgeCells: part.relief.edgeCells ?? 6,
+            strand: part.relief.strand,
+            bbox: measure(world).bbox
+          }
+        : undefined,
       field: part.field
         ? {
             spec: part.field.spec,

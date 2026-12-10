@@ -49,7 +49,7 @@ import {
   type ToneAdjustment,
   type ToneRole
 } from './tone/roles.ts'
-import { diagnose, type Diagnostic } from './diagnose.ts'
+import { diagnose, diagnoseTone, type Diagnostic } from './diagnose.ts'
 import { shapeSolve } from './solve.ts'
 import { renderToneMap } from './tone.ts'
 import { encodePng } from './rasterize/png.ts'
@@ -91,8 +91,10 @@ export interface SketchPart {
   /** 层序：数或相对引用 */
   order?: OrderSpec
   shape: ShapeSpec
-  /** 内部过渡幅度（占该角色半档宽度的比例，0 = 平涂），默认 1 */
+  /** 内部过渡幅度倍数（1 = 引擎默认满窗口；0 = 平涂） */
   relief?: number
+  /** 材质走向：strand = 沿长轴的条纹（头发、布纹） */
+  grain?: 'strand'
   /** 对称：true = 沿 shape 所在 frame 的竖直中线镜像；{about} = 沿给定点的竖轴 */
   mirror?: true | { about: Pt }
   /** 绕一个点旋转整个部件（度） */
@@ -131,6 +133,13 @@ export interface SketchDoc {
   pitch: number
   /** 纸色：整幅先铺一次 */
   paper: string
+  /**
+   * 纸墨关系（意图）：noir = 暗底亮点（点越大越亮）；light = 浅纸暗点（点越大越暗）。
+   * 极性由它推出来，作者不写 polarity。
+   */
+  intent?: 'noir' | 'light'
+  /** 量程目标（缺省 = 参考图实测值）；引擎按它自动定标点径 */
+  targets?: { medianDotPx?: number; p5?: number; p95?: number }
   /** 墨：按数组顺序套印 */
   inks: SketchInkDef[]
   /** 光向（指向光源） */
@@ -179,6 +188,19 @@ export function normalizeSketch(doc: SketchDoc): SketchDoc & { pitch: number; pa
 }
 
 const EPS = 1e-9
+
+/**
+ * 明暗窗口半宽（点径 / pitch）。0.155 × pitch 10 ≈ 1.55px，
+ * 一件内部的点径跨度约 3.1px —— 参考图一块脸从 ~3.8px 走到 ~0.6px 就是这个量级。
+ * 这是**引擎常量**：作者面不出现它，也不出现基准档；角色只决定窗口中心。
+ */
+const RELIEF_WINDOW = 0.155
+
+/** 参考图实测的量程目标（只作为默认值；不是拟合，是区间） */
+const DEFAULT_TARGETS = { medianDotPx: 1.95, p5: 0.06, p95: 0.54 }
+
+/** 平涂角色：线/高光内部没有明暗可言，给了也是噪声 */
+const FLAT_ROLES: ReadonlySet<string> = new Set(['ink', 'highlight'])
 
 function assertSketchDoc(doc: SketchDoc): void {
   const errs: string[] = []
@@ -424,6 +446,7 @@ interface Instance {
   subtract?: string[]
   subtractShapes?: Array<{ path: string }>
   stroke?: { width: number; cells: number; hint: string; tone?: ToneRole }
+  grain?: 'strand'
 }
 
 function expandPart(part: SketchPart, rank: number, frames: Map<string, Frame>, ctx: MeasureContext): Instance[] {
@@ -462,7 +485,8 @@ function expandPart(part: SketchPart, rank: number, frames: Map<string, Frame>, 
     ink: part.ink ?? '',
     sizeHint,
     subtract: (part.subtract ?? []).filter((x): x is string => typeof x === 'string'),
-    stroke
+    stroke,
+    grain: part.grain
   }
   const out: Instance[] = [
     {
@@ -669,8 +693,26 @@ export function resolveSketch(input: SketchDoc): ResolvedSketch {
         geometry: { path: p.path },
         fill: { ramp: 'tone', level: a.tone }
       }
-      if (a.gradient) out.fill.gradient = a.gradient
-      if (a.formShade) out.formShade = a.formShade
+      // ---- 明暗场：窗口来自角色（中心）+ 引擎常量（半宽），场由形体/主光/走向推出 ----
+      const inkDef = inksById.get(p.ink) ?? (doc.inks[0] as SketchInkDef)
+      if (!FLAT_ROLES.has(p.role)) {
+        const sc = dotScaleOf(inkDef)
+        const mul = (instances[k] as Instance & { relief?: number }).relief ?? 1
+        const loN = Math.max(0, a.norm - RELIEF_WINDOW * mul)
+        const hiN = Math.min(sc.maxNorm, a.norm + RELIEF_WINDOW * mul)
+        const [lx0, ly0] = doc.light
+        const ll = Math.hypot(lx0, ly0) || 1
+        const edgeBase = Math.min(p.bbox.w, p.bbox.h) / pitch
+        out.relief = {
+          lo: sc.normToTone(loN),
+          hi: sc.normToTone(hiN),
+          edgeWeight: 0.55,
+          lightWeight: 0.45,
+          light: [lx0 / ll, ly0 / ll],
+          edgeCells: Math.max(1.5, Math.min(9, edgeBase * 0.5)),
+          strand: inst.grain === 'strand' ? { weight: 0.34, freqCells: 2.4, along: p.bbox.h >= p.bbox.w ? 'x' : 'y' } : undefined
+        }
+      }
       if (inst.clipTo) out.clip = inst.clipTo
       if (inst.clipShape) out.clipShape = inst.clipShape
       if (inst.subtract && inst.subtract.length > 0) out.subtract = inst.subtract
@@ -716,8 +758,131 @@ export interface SketchRender {
   radiusPx: [number, number]
   plates: string[]
   timings: { resolveMs: number; diagnosticsMs: number; toneMs: number; screenMs: number; encodeMs: number; totalMs: number }
+  /** 量程验收指标（从渲出来的画面按网点格算） */
+  stats: { p5: number; p50: number; p95: number; medianDotPx: number; dots: number; cells: number }
   diagnostics: Diagnostic[]
   adjustments: ToneAdjustment[]
+}
+
+/**
+ * 量程自动定标：点亮径的中位数由「该墨最大点径 × √want」决定，
+ * 所以反解 maxNorm = 目标中位点径 / (pitch · √median(want))。
+ * 作者不再写 radius；进不了目标区间由诊断报出来。
+ */
+export interface PlateCalibration {
+  /** 该墨的最大点径（pitch 的比例） */
+  maxNorm: number
+  /** 整体曝光：所有明暗窗口一起平移（音调空间） */
+  exposure: number
+  /** 定标后用于出屏的音调表（已含曝光） */
+  tone: Float32Array
+  /** 定标后的实测指标 */
+  p5: number
+  p50: number
+  p95: number
+  medianDotPx: number
+}
+
+/**
+ * 量程自动定标（二维搜索：最大点径 × 整体曝光）。
+ *
+ * 两条约束各有归属：
+ *   · p95 亮度 由**最大点径**决定（受光面能不能走到满墨）；
+ *   · 点径中位 由**整体曝光**决定（整幅偏亮还是偏暗）。
+ * 因此不能只按中位数反解 max —— 那样会把最亮点一起压下去（实测最大点径从 4.2 掉到 2.6px，
+ * 画面变灰）。这里在两张一维网格上搜，取联合误差最小的一对。
+ *
+ * 曝光等价于「所有窗口一起平移」，所以只需把音调表整体后移一次，不必重渲几何。
+ */
+function calibratePlate(
+  tone0: Float32Array,
+  paperLum: number,
+  inkLum: number,
+  polarity: 'screen' | 'inverse',
+  pitch: number,
+  targets: { medianDotPx: number; p5: number; p95: number }
+): PlateCalibration {
+  const lumAt = (t: number, maxNorm: number): number => {
+    const want = Math.max(0, Math.min(1, polarity === 'inverse' ? 1 - t : t))
+    const r = pitch * maxNorm * Math.sqrt(want)
+    const cov = Math.min(1, (Math.PI * r * r) / (pitch * pitch))
+    return paperLum * (1 - cov) + inkLum * cov
+  }
+  // 曝光只作用于**有墨的格子**：没有覆盖的格子是纸，加上曝光会重新落墨（实测满屏小点）
+  const baseValue = polarity === 'inverse' ? 1 : 0
+  const shifted = (i: number, delta: number): number => {
+    const t0 = tone0.data[i] as number
+    if (!Number.isFinite(t0)) return baseValue
+    if (Math.abs(t0 - baseValue) < 1e-6) return baseValue
+    return Math.max(0, Math.min(1, t0 + delta))
+  }
+  const evaluate = (delta: number, maxNorm: number): { p5: number; p50: number; p95: number; medianDotPx: number } => {
+    const lums: number[] = []
+    const radii: number[] = []
+    for (let i = 0; i < tone0.data.length; i++) {
+      const t = shifted(i, delta)
+      lums.push(lumAt(t, maxNorm))
+      const want = Math.max(0, Math.min(1, polarity === 'inverse' ? 1 - t : t))
+      const r = pitch * maxNorm * Math.sqrt(want)
+      if (r > 0.25) radii.push(r)
+    }
+    lums.sort((a, b) => a - b)
+    radii.sort((a, b) => a - b)
+    const q = (arr: number[], p: number): number => (arr.length ? (arr[Math.min(arr.length - 1, Math.floor(arr.length * p))] as number) : 0)
+    return { p5: q(lums, 0.05), p50: q(lums, 0.5), p95: q(lums, 0.95), medianDotPx: q(radii, 0.5) }
+  }
+  let best = { delta: 0, maxNorm: 0.42, err: Infinity, q: { p5: 0, p50: 0, p95: 0, medianDotPx: 0 } }
+  for (let i = 0; i <= 7; i++) {
+    const maxNorm = 0.14 + i * 0.05
+    for (let j = -4; j <= 4; j++) {
+      const delta = j * 0.06
+      const q = evaluate(delta, maxNorm)
+      // p95 与中位各占一半权重；p5 只在明显不够暗时惩罚
+      const err =
+        Math.abs(q.p95 - targets.p95) * 3 +
+        Math.abs(q.medianDotPx - targets.medianDotPx) / pitch +
+        Math.max(0, q.p5 - targets.p5 - 0.05) * 3
+      if (err < best.err) best = { delta, maxNorm, err, q }
+    }
+  }
+  // 防守：定标结果如果是非有限值就退回默认，绝不让 NaN 流进网点屏
+  const safeMax = Number.isFinite(best.maxNorm) && best.maxNorm > 0 ? best.maxNorm : 0.42
+  const safeDelta = Number.isFinite(best.delta) ? best.delta : 0
+  const tone = new Float32Array(tone0.data.length)
+  for (let i = 0; i < tone0.data.length; i++) tone[i] = shifted(i, safeDelta)
+  const q = best.q
+  return {
+    maxNorm: safeMax,
+    exposure: safeDelta,
+    tone,
+    p5: Number.isFinite(q.p5) ? q.p5 : 0,
+    p50: Number.isFinite(q.p50) ? q.p50 : 0,
+    p95: Number.isFinite(q.p95) ? q.p95 : 0,
+    medianDotPx: Number.isFinite(q.medianDotPx) ? q.medianDotPx : 0
+  }
+}
+
+/** 从**渲出来的画面**按网点格统计明度分位（与离线 measure 脚本同一口径）。 */
+function toneStatsOf(img: RasterImage, pitch: number): { p5: number; p50: number; p95: number; cells: number } {
+  const cols = Math.floor(img.width / pitch)
+  const rows = Math.floor(img.height / pitch)
+  const vals: number[] = []
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      let s = 0
+      for (let j = 0; j < pitch; j++) {
+        const row = r * pitch + j
+        for (let i = 0; i < pitch; i++) {
+          const o = (row * img.width + c * pitch + i) * 4
+          s += ((img.data[o] as number) * 0.299 + (img.data[o + 1] as number) * 0.587 + (img.data[o + 2] as number) * 0.114) / 255
+        }
+      }
+      vals.push(s / (pitch * pitch))
+    }
+  }
+  vals.sort((a, b) => a - b)
+  const at = (q: number): number => vals[Math.min(vals.length - 1, Math.max(0, Math.floor(vals.length * q)))] as number
+  return { p5: at(0.05), p50: at(0.5), p95: at(0.95), cells: vals.length }
 }
 
 function resolveHex(hexOrRole: string): [number, number, number] {
@@ -743,12 +908,17 @@ export function renderSketch(input: SketchDoc, opts: { outDir: string; name?: st
     const partId = from.split(':')[1] ?? ''
     return resolved.parts.find((p) => p.id === partId)?.ink ?? (doc.inks[0] as SketchInkDef).id
   }
+  const targets = { ...DEFAULT_TARGETS, ...(doc.targets ?? {}) }
+  /** 纸墨关系：noir = 暗底亮点（点越大越亮）；light = 浅纸暗点 */
+  const intent = doc.intent ?? 'noir'
+  const polarity: 'screen' | 'inverse' = intent === 'noir' ? 'screen' : 'inverse'
   const paperRgb = parseHex(doc.paper)
   let image: RasterImage = createImage(width, height, [paperRgb.r, paperRgb.g, paperRgb.b, 255])
   let dots = 0
   let rMin = Infinity
   let rMax = -Infinity
   const plates: string[] = []
+  const dotRadiiPx: number[] = []
   const ceilW = Math.ceil(width / pitch) * pitch
   const ceilH = Math.ceil(height / pitch) * pitch
 
@@ -758,8 +928,13 @@ export function renderSketch(input: SketchDoc, opts: { outDir: string; name?: st
     plates.push(ink.id)
     // 「这张墨不覆盖的地方」= 纸本身：inverse 极性下纸是最亮（1），screen 极性下是最暗（0）。
     // 初始化错了就会让每张墨把整幅画满（实测 30k 点、满屏摩尔纹）。
-    const polarity = ink.polarity ?? 'inverse'
-    const tone = renderToneMap(plate, ceilW, ceilH, { cell: pitch, anchor: [0, 0], base: polarity === 'inverse' ? 1 : 0 })
+    const tone0 = renderToneMap(plate, ceilW, ceilH, { cell: pitch, anchor: [0, 0], base: polarity === 'inverse' ? 1 : 0 })
+    // ---- 量程自动定标（最大点径 × 曝光）----
+    const inkRgb0 = parseHex(ink.color)
+    const inkLum0 = (inkRgb0.r * 0.299 + inkRgb0.g * 0.587 + inkRgb0.b * 0.114) / 255
+    const paperLum0 = (paperRgb.r * 0.299 + paperRgb.g * 0.587 + paperRgb.b * 0.114) / 255
+    const cal = calibratePlate(tone0, paperLum0, inkLum0, polarity, pitch, targets)
+    const tone = { width: tone0.width, height: tone0.height, data: cal.tone }
     const screen = {
       id: ink.id,
       pitch,
@@ -768,7 +943,7 @@ export function renderSketch(input: SketchDoc, opts: { outDir: string; name?: st
       ink: ink.color,
       angle: ink.angle ?? 0,
       polarity,
-      radius: ink.radius ?? { min: 0, max: 0.42 },
+      radius: { min: 0, max: cal.maxNorm },
       mapping: ink.mapping ?? 'ink'
     }
     const out = applyScreensTone(tone, [screen], resolveHex, {
@@ -780,12 +955,39 @@ export function renderSketch(input: SketchDoc, opts: { outDir: string; name?: st
     })
     image = out.image
     dots += out.observations.dots
+    // 每个实际落下的点的半径（与网点屏同一公式：r = pitch · maxNorm · √want）
+    for (let i = 0; i < tone.data.length; i++) {
+      const want = polarity === 'inverse' ? 1 - (tone.data[i] as number) : (tone.data[i] as number)
+      if (want <= 0.001) continue
+      const rad = pitch * cal.maxNorm * Math.sqrt(Math.min(1, want))
+      if (rad > 0.25) dotRadiiPx.push(rad)
+    }
     if (out.observations.dots > 0) {
       rMin = Math.min(rMin, out.observations.radiusUsed[0] * pitch)
       rMax = Math.max(rMax, out.observations.radiusUsed[1] * pitch)
     }
   }
   const tB = Date.now()
+
+  // ---- 量程验收指标（与离线 measure 脚本同口径，直接从渲出来的画面算）----
+  const toneStats = toneStatsOf(image, pitch)
+  dotRadiiPx.sort((a, b) => a - b)
+  const medianDotPx = dotRadiiPx.length > 0 ? (dotRadiiPx[Math.floor(dotRadiiPx.length / 2)] as number) : 0
+  const stats = {
+    p5: toneStats.p5,
+    p50: toneStats.p50,
+    p95: toneStats.p95,
+    medianDotPx,
+    dots: dotRadiiPx.length,
+    cells: toneStats.cells
+  }
+  const toneDiag = diagnoseTone({
+    ...stats,
+    targetP5: targets.p5,
+    targetP95: targets.p95,
+    targetMedianDotPx: targets.medianDotPx,
+    intent
+  })
 
   const png = encodePng({ width: image.width, height: image.height, data: image.data })
   const name = opts.name ?? 'sketch'
@@ -811,7 +1013,8 @@ export function renderSketch(input: SketchDoc, opts: { outDir: string; name?: st
       encodeMs: tC - tB,
       totalMs: tC - t0
     },
-    diagnostics: resolved.diagnostics,
+    stats,
+    diagnostics: [...resolved.diagnostics, ...toneDiag],
     adjustments: resolved.adjustments
   }
 }

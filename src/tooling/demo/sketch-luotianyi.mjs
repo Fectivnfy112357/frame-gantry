@@ -21,13 +21,14 @@ export const doc = {
   id: 'luotianyi.sketch',
   canvas: { width: 1191, height: 606 },
   pitch: 10,
+  intent: 'light',
   paper: '#f7f8fb',
   inks: [
     { id: 'skin', color: '#f4cdb6', angle: 15 },
     { id: 'hair', color: '#b9c3cd', angle: 45 },
     { id: 'eye', color: '#4a9a64', angle: 30 },
     { id: 'cloth', color: '#66ccff', angle: 75 },
-    { id: 'line', color: '#0e1420', angle: 0, radius: { min: 0, max: 0.36 } }
+    { id: 'line', color: '#0e1420', angle: 0 }
   ],
   light: [-0.55, -0.83],
   minCells: 2,

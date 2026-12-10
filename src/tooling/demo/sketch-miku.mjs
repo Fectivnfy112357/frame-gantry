@@ -22,13 +22,14 @@ export const doc = {
   id: 'miku.sketch',
   canvas: { width: 1191, height: 606 },
   pitch: 10,
-  /** 纸色：浅纸 + 深墨（每张墨都 polarity:'inverse'，点越大越暗） */
-  paper: '#f6f9f8',
+  /** 暗底亮点（noir）：纸是暗的，点越大越亮 —— 极性由 intent 推出来，作者不写 */
+  intent: 'noir',
+  paper: '#0a0d10',
   inks: [
-    { id: 'skin', color: '#f2c3a4', angle: 15 },
-    { id: 'hair', color: '#2fb8ae', angle: 45 },
-    { id: 'cloth', color: '#22303a', angle: 75 },
-    { id: 'line', color: '#0c1216', angle: 0, radius: { min: 0, max: 0.36 } }
+    { id: 'skin', color: '#f3c7a8', angle: 15 },
+    { id: 'hair', color: '#3ecfc4', angle: 45 },
+    { id: 'cloth', color: '#9aa7b0', angle: 75 },
+    { id: 'line', color: '#f2f7f6', angle: 0 }
   ],
   light: [-0.55, -0.83],
   minCells: 2,
@@ -57,8 +58,8 @@ export const doc = {
         neckV: 0.78,
         bodyV: 0.56,
         bandBend: 0.19,
-        reliefFace: 3.6,
-        reliefHair: 2.4
+        reliefFace: 1,
+        reliefHair: 1
       }
     },
     // ---------- 初音独有 ----------
@@ -69,7 +70,7 @@ export const doc = {
       tone: 'mid',
       ink: 'hair',
       mirror: true,
-      relief: 1.3,
+      grain: 'strand',
       stroke: { width: { cells: 2 }, tone: 'ink' },
       shape: {
         kind: 'ribbon',
@@ -100,7 +101,6 @@ export const doc = {
       tone: 'light',
       ink: 'cloth',
       mirror: true,
-      relief: 0.8,
       shape: {
         kind: 'ribbon',
         spine: [
@@ -166,4 +166,9 @@ for (const d of resolved.diagnostics) {
 const r = renderSketch(doc, { outDir: OUT, name: 'miku' })
 console.log('[render]', r.path.replace(REPO + '/', ''), r.image.width + '×' + r.image.height, r.bytes + 'B', 'plates=' + r.plates.join('+'))
 console.log('[render] sha256=' + r.sha256.slice(0, 16) + ' dots=' + r.dots + ' 点径 ' + r.radiusPx[0].toFixed(2) + '–' + r.radiusPx[1].toFixed(2) + 'px')
+console.log('[tone] p5=' + r.stats.p5.toFixed(3) + ' p50=' + r.stats.p50.toFixed(3) + ' p95=' + r.stats.p95.toFixed(3) + ' 点径中位=' + r.stats.medianDotPx.toFixed(2) + 'px 点数=' + r.stats.dots)
+for (const d of r.diagnostics.filter((x) => x.code.startsWith('E_DIAG_TONE'))) {
+  console.log('[' + d.code + '] 实测 ' + d.measured + ' / 判据 ' + d.limit)
+  console.log('   改法 ' + d.fix)
+}
 console.log('[render] ' + r.timings.totalMs + 'ms = resolve ' + r.timings.resolveMs + ' + diagnose ' + r.timings.diagnosticsMs + ' + tone/screen ' + r.timings.toneMs + ' + png ' + r.timings.encodeMs)

@@ -70,6 +70,31 @@ export function distanceTransform(mask: Float32Array, cols: number, rows: number
   return d
 }
 
+/**
+ * 引擎推导的明暗场（不是作者手写的参数）。
+ *
+ * 三个物理项各自归一到 [0,1]，再按权重合成一个「受光量」lit：
+ *   · edge   —— 到部件边界的距离（形体：边缘暗、离边缘 1 个半径处最亮）
+ *   · light  —— 主光方向在部件包围盒上的投影（主光渐变）
+ *   · strand —— 沿部件长轴的条纹（头发、布料这类有走向的材质）
+ * 然后 lit 线性映射到本件的音调窗口 [lo, hi]，**窗口跨满**，所以同一块内部
+ * 点径能从纸色一路走到满墨——这正是「连续明暗」与「五档色块」的分界。
+ */
+export interface ReliefField {
+  /** 音调窗口：lit=0 → lo（暗），lit=1 → hi（亮） */
+  lo: number
+  hi: number
+  /** 三项权重 */
+  edgeWeight: number
+  lightWeight: number
+  light: [number, number]
+  /** 形体项的「离边缘多少格算最亮」 */
+  edgeCells: number
+  strand?: { weight: number; freqCells: number; along: 'x' | 'y' }
+  /** 部件包围盒（design 坐标），由解算层填 */
+  bbox: { x: number; y: number; w: number; h: number }
+}
+
 export interface ToneRenderOptions {
   cell: number
   anchor?: [number, number]
@@ -115,8 +140,9 @@ export function renderToneMap(
       continue
     }
 
+    const rf = layer.reliefField
     const fs = layer.formShade
-    const dist = fs ? distanceTransform(cov, cols, rows) : null
+    const dist = rf || fs ? distanceTransform(cov, cols, rows) : null
     const hasSpread = Boolean(layer.gradient || layer.field)
     for (let row = 0; row < rows; row++) {
       for (let col = 0; col < cols; col++) {
@@ -125,7 +151,24 @@ export function renderToneMap(
         const cx = canvas.anchor[0] + (col + 0.5) * cell
         const cy = canvas.anchor[1] + (row + 0.5) * cell
         let level = layer.level
-        if (layer.gradient) {
+        if (rf && dist) {
+          // ---- 引擎推导的明暗场 ----
+          const b = rf.bbox
+          const mid = { x: b.x + b.w / 2, y: b.y + b.h / 2 }
+          const k = Math.min(1, (dist[i] as number) / Math.max(0.001, rf.edgeCells))
+          const edgeLit = k * k * (3 - 2 * k)
+          const [lx, ly] = rf.light
+          const half = Math.max(1e-6, (Math.abs(lx) * b.w) / 2 + (Math.abs(ly) * b.h) / 2)
+          const lightLit = Math.max(0, Math.min(1, ((cx - mid.x) * lx + (cy - mid.y) * ly) / half / 2 + 0.5))
+          const wSum = Math.max(1e-6, rf.edgeWeight + rf.lightWeight)
+          let lit = (rf.edgeWeight * edgeLit + rf.lightWeight * lightLit) / wSum
+          if (rf.strand) {
+            const proj = rf.strand.along === 'x' ? cx - mid.x : cy - mid.y
+            const s = 0.5 + 0.5 * Math.sin((2 * Math.PI * proj) / (rf.strand.freqCells * cell))
+            lit = lit * (1 - rf.strand.weight) + s * rf.strand.weight
+          }
+          level = rf.lo + (rf.hi - rf.lo) * (lit < 0 ? 0 : lit > 1 ? 1 : lit)
+        } else if (layer.gradient) {
           const g = layer.gradient
           const [nx, ny] = g.normal
           const { x, y, w, h } = g.bbox
@@ -134,7 +177,7 @@ export function renderToneMap(
           const t = Math.max(0, Math.min(1, ((cx - mid.x) * nx + (cy - mid.y) * ny) / half / 2 + 0.5))
           level = g.from + (g.to - g.from) * t
         }
-        if (layer.field) {
+        if (!rf && layer.field) {
           const v = evalField(layer.field.spec, cx, cy)
           const amount = layer.field.amount
           if (layer.field.mode === 'mul') level = level * (0.5 + v)
@@ -142,7 +185,7 @@ export function renderToneMap(
           else level = level * (1 - amount) + v * amount * maxLevel
           level = Math.max(0, Math.min(maxLevel, level))
         }
-        if (fs && dist) {
+        if (!rf && fs && dist) {
           // 距离 0（边界）→ near；距离 >= radiusCells → far
           const k = Math.min(1, (dist[i] as number) / Math.max(0.001, fs.radiusCells))
           const smooth = k * k * (3 - 2 * k)
@@ -150,7 +193,7 @@ export function renderToneMap(
           // 只有形体光时完全按旧行为（保持既有文档出图不变）；两者都给时按权重合成
           level = hasSpread ? level * (1 - FORM_WEIGHT) + formLevel * FORM_WEIGHT : formLevel
         }
-        if (layer.lighting) {
+        if (!rf && layer.lighting) {
           const L = layer.lighting
           const [lx, ly] = [L.light.x, L.light.y]
           const r = Math.max(1e-6, L.radius)
