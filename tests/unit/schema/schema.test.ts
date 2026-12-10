@@ -129,9 +129,9 @@ test('UT-SCHEMA-08 不可通过状态集合与 warn 白名单是封闭枚举', (
   }
 })
 
-test('UT-SCHEMA-09 ComponentManifest 恰好 16 个字段', () => {
-  assert.equal(MANIFEST_FIELDS.length, 16)
-  assert.equal(new Set(MANIFEST_FIELDS).size, 16)
+test('UT-SCHEMA-09 ComponentManifest 恰好 18 个字段（16 必填 + layout/slots 可选）', () => {
+  assert.equal(MANIFEST_FIELDS.length, 18)
+  assert.equal(new Set(MANIFEST_FIELDS).size, 18)
 })
 
 test('UT-SCHEMA-11 fingerprint 比较返回 C1/C3，envDrift 一律 C3', () => {

@@ -92,7 +92,37 @@
               },
               "acceptance": {},
               "capabilities": {},
-              "drawContract": {}
+              "drawContract": {},
+              "rect": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "number"
+                  },
+                  "y": {
+                    "type": "number"
+                  },
+                  "w": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "h": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  }
+                },
+                "required": [
+                  "x",
+                  "y",
+                  "w",
+                  "h"
+                ],
+                "additionalProperties": false
+              },
+              "nodeId": {
+                "type": "string",
+                "minLength": 1
+              }
             },
             "required": [
               "id",
@@ -256,6 +286,10 @@
                   "font",
                   "animation",
                   "audio",
+                  "character",
+                  "timeline",
+                  "camera-plan",
+                  "palette",
                   "other"
                 ]
               }

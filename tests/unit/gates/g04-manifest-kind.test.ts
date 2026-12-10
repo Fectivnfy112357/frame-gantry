@@ -83,7 +83,7 @@ const run = (m: ReturnType<typeof manifest>) =>
     root: process.cwd(),
     workDir: '/tmp',
     overrides: { forced: [], waivers: [], envDrift: false }
-  } as never) as Array<{ ruleId: string; status: string; current?: string }>
+  } as never) as Array<{ ruleId: string; status: string; current?: string; limit?: string }>
 
 /**
  * §10.3「拒绝：旧版本清单声明新类型 → 拒绝（不能静默当其它）」。
@@ -99,6 +99,34 @@ test('GT-G04-KIND-01 1.0.0 清单声明 kind → 阻断', () => {
 
 test('GR-G04-KIND-02 1.1.0 清单声明 kind → 不触发新判据', () => {
   const vs = run(manifest('1.1.0', [asset('model')]))
+  assert.deepEqual(
+    vs.filter((v) => v.ruleId === 'G4/COMP-VERSION-NEWTYPE'),
+    [],
+    JSON.stringify(vs)
+  )
+})
+
+/** 新 kind 的版本栅栏：1.1.0 清单声明 1.2.0 才引入的 kind 必须阻断，不得静默复用旧清单。 */
+test('GT-G04-KIND-04 1.1.0 清单声明 palette（1.2.0 引入）→ 阻断，且消息写出该 kind 的引入版本', () => {
+  const vs = run(manifest('1.1.0', [asset('palette')]))
+  const hit = vs.find((v) => v.ruleId === 'G4/COMP-VERSION-NEWTYPE')
+  assert.ok(hit, JSON.stringify(vs))
+  assert.equal(hit?.status, 'block')
+  assert.match(String(hit?.current), /palette/)
+  assert.match(String(hit?.limit), /1\.2\.0/)
+})
+
+test('GR-G04-KIND-05 1.2.0 清单声明 palette → 不触发（版本到位）', () => {
+  const vs = run(manifest('1.2.0', [asset('palette')]))
+  assert.deepEqual(
+    vs.filter((v) => v.ruleId === 'G4/COMP-VERSION-NEWTYPE'),
+    [],
+    JSON.stringify(vs)
+  )
+})
+
+test('GR-G04-KIND-06 栅栏不是一刀切：1.1.0 清单声明旧 kind（texture）仍不触发', () => {
+  const vs = run(manifest('1.1.0', [asset('texture')]))
   assert.deepEqual(
     vs.filter((v) => v.ruleId === 'G4/COMP-VERSION-NEWTYPE'),
     [],

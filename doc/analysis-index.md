@@ -61,8 +61,8 @@
 
 | 项 | 现行值（`doc/` 与代码） | 目标值与出处 | 状态 |
 |---|---|---|---|
-| manifest 字段 | **16**，由 `npm run spec:sync` 双向比对（[development.md](development.md) §2.4.1 的字段表就是解析输入） | **18**（加 `layout` + `slots`）：设计稿的「与现有 21 原语、16 字段的关系总览」与「推翻现有契约的代价与迁移」两节；迁移方式见计划的「契约迁移三项：迁移方式 / 兼容窗口 / 回退路径 / 验证判据」一节第 1 行（`manifestVersion` 1.1.0 → 1.2.0） | 未落地；Phase 1 实施 |
-| `assets[].kind` | **9 种**（`model`、`scene`、`model-doc`、`texture`、`environment`、`font`、`animation`、`audio`、`other`，见 `ASSET_KINDS`） | **13 种**（新增 `character`、`timeline`、`camera-plan`、`palette`）：设计稿的「推翻现有契约的代价与迁移」一节；迁移见计划「契约迁移三项」一节第 2 行（`ASSET_KIND_SINCE` 记 1.2.0，旧清单用新 `kind` 直接阻断） | 未落地；Phase 1 实施 |
+| manifest 字段 | **18**（16 必填 + `layout`/`slots` 可选），由 `npm run spec:sync` 双向比对（[development.md](development.md) §2.4.1 的字段表就是解析输入） | **18**（加 `layout` + `slots`）：设计稿的「与现有 21 原语、16 字段的关系总览」与「推翻现有契约的代价与迁移」两节；迁移方式见计划的「契约迁移三项：迁移方式 / 兼容窗口 / 回退路径 / 验证判据」一节第 1 行（`manifestVersion` 1.1.0 → 1.2.0） | **已统一（P1，2026-12-10）**：现行值已等于目标值 |
+| `assets[].kind` | **13 种**（原有九种 + `character`、`timeline`、`camera-plan`、`palette`，见 `ASSET_KINDS`；按取值记引入版本 `ASSET_KIND_INTRODUCED`，1.1.0 清单声明新四种由 G4 阻断） | **13 种**（新增 `character`、`timeline`、`camera-plan`、`palette`）：设计稿的「推翻现有契约的代价与迁移」一节；迁移见计划「契约迁移三项」一节第 2 行 | **已统一（P1，2026-12-10）**：现行值已等于目标值；`shape`/`figure`/`raster-chain` 不另立 kind（前两者是 `character` 的文档形态，`raster-chain` 是内联文档） |
 | 四域原语符号 | **21 个**，数值只在 [design-3d-and-game.md](design-3d-and-game.md) §9.1 给 | **25 个**（+4 个新原语，**0 个新命名空间**）：设计稿的「低层：原语（四个新增成员）与 mount 期求解通道」与「与现有 21 原语、16 字段的关系总览」两节，计入 57 个里的"4 原语" | 未落地；Phase 1 / Phase 3 实施 |
 | 工作项总数 | —— | **57 = 47 必须新建 + 7 需改造扩展 + 3 契约变更**：设计稿的「工作项清单」一节，复算表在计划的「57 的复算（唯一总数）」一节 | 计划口径，不是进度 |
 | 门禁 | **编号 29 个 / 在役 26 道**（G22、G24、G26 已退役） | **3 道硬候选待装**：G32 造型/文档闭包、G37 参数化审计、Q3 抖动不混色；装不装由用户裁（计划「需要用户裁决的点」一节里关于硬候选那一条，Phase 5） | 未安装；判据是裁决结果，不是待办 |

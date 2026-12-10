@@ -1,8 +1,8 @@
 import { PACKAGE_SCOPE } from './naming.ts'
 
 export const SCHEMA_VERSION = '0.2.0'
-export const PLAN_VERSION = '0.2.0' // v0.1→v0.2 拆分 composition/output 尺寸并新增 reproStrategy（§2.3.1）
-export const MANIFEST_VERSION = '1.1.0' // 1.1.0：assets[].kind 新增封闭枚举；license 改为可空（只作来源溯源）
+export const PLAN_VERSION = '0.3.0' // v0.2→v0.3：PlanComponent 加 rect/nodeId（只加字段，缺省整帧）
+export const MANIFEST_VERSION = '1.2.0' // 1.2.0：加 layout/slots；assets[].kind 扩到 13 值（1.1.0 = kind 字段 + license 可空）
 export const SDK_VERSION = '0.1.1'
 export { PACKAGE_SCOPE }
 

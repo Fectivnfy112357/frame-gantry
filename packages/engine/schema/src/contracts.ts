@@ -86,7 +86,9 @@ function zodTypeOf(schema: unknown): string {
 
 /** 枚举取值：递归收集 zod 树里的 ZodEnum，路径用 a.b / a[].b 表示。 */
 function collectEnums(schema: unknown, prefix: string, out: Record<string, string[]>, depth = 0): void {
-  if (depth > 4) return
+  // 6 层：manifest → slots(可选) → [] → 对象 → 字段 → 枚举。4 层会在
+  // 「对象数组的字段枚举」上截断，让快照记了 slots[].accepts[]、live 侧却读不到。
+  if (depth > 6) return
   const def = (schema as { _def?: Record<string, unknown> } | null)?._def
   if (!def) return
   const typeName = def.typeName

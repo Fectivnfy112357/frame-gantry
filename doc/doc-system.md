@@ -257,7 +257,7 @@ requirements、tech-stack、architecture、gates、code-map、development、desi
 | R2 | 门禁相关的计数口径（编号数、在役数、卡片数、快照样例数），以及文档里的每一处 | 评审（`UT-GATE-07` 只断言卡数 29） | 读 `GATE_IDS` 与 `STAGE_GATE_IDS` 的差集，再扫文档里的数字 | 下一批（第一批） |
 | R3 | 组件计数（成品 / 原子 / 样片与夹具 / 索引总数 / 模态分布）只在 [design-3d-and-game.md](design-3d-and-game.md) §9.1 出现 | 评审 + "重生成索引后差异为空"（那个只守索引，不守文档里的数字） | 重生成索引后数条目，与 [design-3d-and-game.md](design-3d-and-game.md) §9.1 的数逐一比对 | 下一批（第一批） |
 | R4 | 四域原语符号数只在 [design-3d-and-game.md](design-3d-and-game.md) §9.1 出现 | 评审 | 从 `builtin.ts` 取符号数比对文档 | 下一批（第一批） |
-| R5 | `assets[].kind` 的取值集合与 [gates.md](gates.md) G5 卡片写的映射一致（9 种） | 评审 | 读 `ASSET_KINDS` 与 G5 卡片的扩展名表比对 | 下一批 |
+| R5 | `assets[].kind` 的取值集合与 [gates.md](gates.md) G5 卡片写的映射一致（13 种） | 评审 | 读 `ASSET_KINDS` 与 G5 卡片的扩展名表比对 | 下一批 |
 | R6 | 校验器自检（§7.2 的三条下限与样本） | 评审 | 给 `docs:check` / `md:lint` 加"命中数下限 + 已知样本 + 范围非空"三条断言 | 下一批（第一批） |
 | R7 | glossary 词条覆盖率（术语在正文被用到但词条缺失，例如"引擎"长期没有词条） | 评审 | 抽正文里被反引号或加粗强调的术语，与词条表比对 | 下一批 |
 | R8 | [development.md](development.md) 的章节号连续性（编号从 3 跳到 5 这类断层） | 评审 + [development.md](development.md) §0.2 的人工标注 | 解析 `^## N` 序列，报跳号与重号 | 下一批 |

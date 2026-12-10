@@ -83,7 +83,18 @@ export const MANIFEST_CONSUMERS: ReadonlyArray<ConsumerEntry> = [
   { field: 'drawContract.perFrameRender', consumers: ['G14/FRM-DRAW'] },
   { field: 'drawContract.awaitReady', consumers: ['G8/READY'] },
   { field: 'drawContract.deterministic', consumers: ['G14/FRM-DETERMINISM'] },
-  { field: 'failureHints', consumers: ['G23/ATTR-REMEDIATION'] }
+  { field: 'failureHints', consumers: ['G23/ATTR-REMEDIATION'] },
+  // manifest 1.2.0 新增两个字段：消费方分别在 P2（编译期缩放注入）与 P4（槽绑定校验 + 指纹）
+  // 落地，现阶段如实登记为 missing（见下方 UNRESOLVED_GATE_CRITERIA），不写幻影消费方。
+  // 与 children 的分工是硬边界：槽是命名引用，不建实例、不成树（设计稿 §5.8）。
+  { field: 'layout', consumers: ['G4/COMP-LAYOUT'] },
+  { field: 'layout.designWidth', consumers: ['G4/COMP-LAYOUT'] },
+  { field: 'layout.designHeight', consumers: ['G4/COMP-LAYOUT'] },
+  { field: 'layout.origin', consumers: ['G4/COMP-LAYOUT'] },
+  { field: 'slots[]', consumers: ['G4/COMP-SLOTS'] },
+  { field: 'slots[].name', consumers: ['G4/COMP-SLOTS'] },
+  { field: 'slots[].accepts[]', consumers: ['G4/COMP-SLOTS'] },
+  { field: 'slots[].required', consumers: ['G4/COMP-SLOTS'] }
 ]
 
 /** failureHints 是开放 Record，按整字段算一个叶子，不展开动态键。 */
@@ -200,6 +211,18 @@ export interface CriterionGapEntry {
 }
 
 export const UNRESOLVED_GATE_CRITERIA: ReadonlyArray<CriterionGapEntry> = [
+  {
+    gate: 'G4',
+    criterion: 'COMP-LAYOUT',
+    kind: 'missing',
+    why: 'layout 的消费方是编译期缩放注入（compositionWidth/designWidth → transform:scale），实现落在 P2 的 host-template 与参数透传；schema 先收字段，门禁尚无读取点——落地后删本条'
+  },
+  {
+    gate: 'G4',
+    criterion: 'COMP-SLOTS',
+    kind: 'missing',
+    why: 'slots 的消费方是 E_SLOT_UNRESOLVED / E_SLOT_UNBOUND 校验与指纹（P4）；落地后删本条'
+  },
   {
     gate: 'G1',
     criterion: 'SCHEMA-VERSION',
