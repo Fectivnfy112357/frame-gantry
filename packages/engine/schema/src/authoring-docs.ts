@@ -51,6 +51,15 @@ export interface ShapePartDoc {
    * 明暗跟着形体走，而不是整块一个档——这是脸有体积、不是平贴面的前置。
    */
   formShade?: { radiusCells: number; near: number; far: number }
+  /**
+   * 布尔（语义级，落到渲染掩码，不是多边形裁剪）：
+   *   clip：本件只画在这个部件内部（交）= ResolvedLayer.clip
+   *   subtract：本件不画在这些部件上（差）= ResolvedLayer.exclude
+   * 为什么不做通用多边形裁剪：网点尺度下「画/不画在某格」就是全部效果，
+   * 而多边形布尔自交在凹角上要一整套裁剪算法；这里只保证同一条判据（格子归属）只有一份实现。
+   */
+  clip?: string
+  subtract?: string[]
   /** 阴影/高光区域：同一 ramp 的其它档位，按 order 依次叠在填充之上 */
   shade?: Array<{ id: string; path: string; bias?: number | 'auto' }>
   /** 全序；重复即 E_SHAPE_ORDER */

@@ -61,6 +61,38 @@ export interface HalftoneScreen {
   tone?: { scale?: number; black?: number; white?: number; gamma?: number }
 }
 
+/** 音调 → 点径的映射参数（网点屏与音调角色共用同一份判据） */
+export interface ToneMapping {
+  mapping?: 'ink' | 'area' | 'radius'
+  radius: { min: number; max: number }
+}
+
+/**
+ * 音调 → 点径（pitch 的比例）。**网点数学的唯一实现**：
+ *   ink    : r/pitch = max·√t        （点面积随音调线性增长：最接近印刷网点的面积律）
+ *   area   : r/pitch = √(t/π)        （让覆盖率等于音调）
+ *   radius : r/pitch = min+(max−min)·t（直接线性给半径）
+ * 三种都先夹到 [min,max]；返回的是 pitch 的比例，乘 pitch 才是像素。
+ */
+export function toneToRadiusNorm(tone: number, m: ToneMapping): number {
+  const { min, max } = m.radius
+  const want = tone < 0 ? 0 : tone > 1 ? 1 : tone
+  const mapping = m.mapping ?? 'area'
+  const raw =
+    mapping === 'ink' ? max * Math.sqrt(want) : mapping === 'area' ? Math.sqrt(want / Math.PI) : min + (max - min) * want
+  return Math.min(max, Math.max(min, raw))
+}
+
+/** 点径 → 音调（反解）。「把点径差拉到阈值」要在这里算，不能在各处手写开方。 */
+export function toneFromRadiusNorm(norm: number, m: ToneMapping): number {
+  const { min, max } = m.radius
+  const mapping = m.mapping ?? 'area'
+  const n = Math.min(max, Math.max(0, norm))
+  if (mapping === 'ink') return max <= 0 ? 0 : Math.min(1, (n / max) * (n / max))
+  if (mapping === 'area') return Math.min(1, n * n * Math.PI)
+  return max <= min ? 0 : Math.min(1, Math.max(0, (n - min) / (max - min)))
+}
+
 export interface ScreenResult {
   image: RasterImage
   observations: {
@@ -98,10 +130,8 @@ export function applyScreens(
       const t = cellLuminance(src, cx, cy, screen.pitch, screen.samples ?? 4)
       const shaped = shapeTone(t, screen.curve)
       const want = clamp01(screen.polarity === 'inverse' ? 1 - shaped : shaped)
-      const mapping = screen.mapping ?? 'area'
-      // area：targetCoverage = want → r/pitch = √(want/π)；radius：r/pitch 直接线性
-      const norm = mapping === 'ink' ? max * Math.sqrt(want) : mapping === 'area' ? Math.sqrt(want / Math.PI) : min + (max - min) * want
-      const radius = screen.pitch * Math.min(max, Math.max(min, norm))
+      const norm = toneToRadiusNorm(want, screen)
+      const radius = screen.pitch * norm
       rMin = Math.min(rMin, radius / screen.pitch)
       rMax = Math.max(rMax, radius / screen.pitch)
       if (radius <= 0.25) continue

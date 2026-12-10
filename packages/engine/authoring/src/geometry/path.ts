@@ -62,6 +62,78 @@ export function parsePath(d: string): PathSeg[] {
   return segs
 }
 
+/**
+ * 路径级仿射重映射：点 → 点。H/V 会被展开成 L（水平/垂直线在一般映射下不再水平/垂直），
+ * C/Q 的控制点一起映射，所以镜像与阵列不会把曲线压成折线。
+ *
+ * 与 transformPolygon 的分工：那个吃**已经采样过的多边形**（骨架变换用），
+ * 这个吃**路径串**（镜像、阵列这些作者级展开用），曲线保持原样。
+ */
+export function remapPath(d: string, fn: (p: Vec2) => Vec2, digits = 3): string {
+  const segs = parsePath(d)
+  const out: string[] = []
+  const fmt = (n: number): string => String(Math.round(n * Math.pow(10, digits)) / Math.pow(10, digits))
+  let cur = v(0, 0)
+  for (const s of segs) {
+    const a = s.args
+    switch (s.cmd) {
+      case 'M': {
+        cur = v(a[0] as number, a[1] as number)
+        const p = fn(cur)
+        out.push('M ' + fmt(p.x) + ' ' + fmt(p.y))
+        break
+      }
+      case 'L': {
+        cur = v(a[0] as number, a[1] as number)
+        const p = fn(cur)
+        out.push('L ' + fmt(p.x) + ' ' + fmt(p.y))
+        break
+      }
+      case 'H': {
+        cur = v(a[0] as number, cur.y)
+        const p = fn(cur)
+        out.push('L ' + fmt(p.x) + ' ' + fmt(p.y))
+        break
+      }
+      case 'V': {
+        cur = v(cur.x, a[0] as number)
+        const p = fn(cur)
+        out.push('L ' + fmt(p.x) + ' ' + fmt(p.y))
+        break
+      }
+      case 'C': {
+        cur = v(a[4] as number, a[5] as number)
+        const p1 = fn(v(a[0] as number, a[1] as number))
+        const p2 = fn(v(a[2] as number, a[3] as number))
+        const p3 = fn(cur)
+        out.push('C ' + [p1.x, p1.y, p2.x, p2.y, p3.x, p3.y].map(fmt).join(' '))
+        break
+      }
+      case 'Q': {
+        cur = v(a[2] as number, a[3] as number)
+        const p1 = fn(v(a[0] as number, a[1] as number))
+        const p2 = fn(cur)
+        out.push('Q ' + [p1.x, p1.y, p2.x, p2.y].map(fmt).join(' '))
+        break
+      }
+      case 'Z':
+        out.push('Z')
+        break
+    }
+  }
+  return out.join(' ')
+}
+
+/** 镜像到一条竖轴：2·axisX − x。mirror 的唯一实现。 */
+export function mirrorPathX(d: string, axisX: number): string {
+  return remapPath(d, (p) => ({ x: 2 * axisX - p.x, y: p.y }))
+}
+
+/** 平移（阵列展开用）。 */
+export function translatePath(d: string, dx: number, dy: number): string {
+  return remapPath(d, (p) => ({ x: p.x + dx, y: p.y + dy }))
+}
+
 export interface Polygon {
   points: Vec2[]
   closed: boolean

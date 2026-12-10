@@ -1,0 +1,215 @@
+/**
+ * 诊断 —— 渲染前后各看一遍，给出**结构化、带改法**的问题清单。
+ *
+ * 四类判据（全部以网点格为尺度，因为作者的画面最终只存在于网点上）：
+ *   1. 特征小于最小尺度（默认 2 格）：这件在下一次渲染里必然塌掉；
+ *   2. 相邻部位分不开：两件在网点格上挨着/重叠，但点径差不到阈值；
+ *   3. 轮廓不闭合：路径没有回到起点，填充会漏；
+ *   4. 遮挡顺序可疑：这件几乎全被后来的部件盖住，但它不是底色。
+ *
+ * 每条都带 measured（实测）、limit（判据）、fix（可执行的下一步）。
+ * 这个模块只判定与出话，不修文档：修文档是作者看诊断之后的事。
+ * 格子归属（cellMask / masksTouch）与邻接（gridAdjacency）都复用既有实现，这里不另建一套。
+ */
+import type { Polygon } from './geometry/path.ts'
+import { measure } from './geometry/measure.ts'
+import { cellMask, type CellCanvas } from './rasterize/gridfill.ts'
+import { rolesMustSeparate, type AdjacencyPair, type ToneRole } from './tone/roles.ts'
+
+export type DiagCode =
+  | 'E_DIAG_FEATURE_TOO_SMALL'
+  | 'E_DIAG_ADJACENT_INDISTINCT'
+  | 'E_DIAG_CONTOUR_OPEN'
+  | 'W_DIAG_OCCLUSION_SUSPECT'
+
+export interface Diagnostic {
+  code: DiagCode
+  severity: 'error' | 'warn'
+  /** 牵涉的部件 id（一到两个） */
+  subjects: string[]
+  /** 实测值，带单位 */
+  measured: string
+  /** 判据 */
+  limit: string
+  detail: string
+  /** 可执行的改法：改哪个字段、改成什么 */
+  fix: string
+}
+
+export interface DiagPart {
+  id: string
+  role: ToneRole
+  /** 目标点径（pitch 的比例） */
+  norm: number
+  polygon: Polygon
+  order: number
+  /** 作者侧的尺寸写法，用于把改法写回作者的语言（如 "0.05 × head.h"） */
+  sizeHint: string
+}
+
+export interface DiagStroke {
+  id: string
+  /** design 单位宽度 */
+  width: number
+  cells: number
+  /** 作者侧的写法，如 "1 格" */
+  hint: string
+}
+
+export interface DiagnoseInput {
+  parts: readonly DiagPart[]
+  strokes?: readonly DiagStroke[]
+  /** 网点邻接关系（由 tone/roles.ts 的 gridAdjacency 算出，这里不重算） */
+  adjacency?: readonly AdjacencyPair[]
+  canvas: CellCanvas
+  grid: { pitch: number; minCells: number }
+  minDotDeltaPx: number
+  /** 点径（pitch 比例）→ 像素 */
+  normToPx: (norm: number) => number
+  /** 闭合预检结果（由调用方用 geometry/path.ts 的 checkClosed 算出，避免第二套判定） */
+  contours?: ReadonlyArray<{ id: string; closed: boolean; detail: string }>
+}
+
+export function diagnose(input: DiagnoseInput): Diagnostic[] {
+  const { pitch, minCells } = input.grid
+  return [
+    ...featureTooSmall(input, pitch, minCells),
+    ...contourOpen(input),
+    ...occlusion(input, pitch),
+    ...adjacentIndistinct(input, pitch)
+  ]
+}
+
+function featureTooSmall(input: DiagnoseInput, pitch: number, minCells: number): Diagnostic[] {
+  const out: Diagnostic[] = []
+  for (const p of input.parts) {
+    const m = measure(p.polygon)
+    const cellsW = m.bbox.w / pitch
+    const cellsH = m.bbox.h / pitch
+    const cells = Math.min(cellsW, cellsH)
+    if (cells >= minCells - 0.001) continue
+    const needK = minCells / Math.max(1e-6, cells)
+    out.push({
+      code: 'E_DIAG_FEATURE_TOO_SMALL',
+      severity: 'error',
+      subjects: [p.id],
+      measured:
+        cells.toFixed(2) + ' 格（' + (cells * pitch).toFixed(1) + 'px；包围盒 ' + cellsW.toFixed(1) + '×' + cellsH.toFixed(1) + ' 格）',
+      limit: '最短边 >= ' + minCells + ' 格（' + minCells * pitch + 'px）',
+      detail:
+        '"' + p.id + '" 在 ' + pitch + 'px 网点下最窄处只有 ' + cells.toFixed(2) + ' 格：它会被压成一格灰或被整格吃掉，这正是上一轮五官塌成一团的那类东西。',
+      fix:
+        '把 "' + p.id + '" 的宽度放大到 ' + (needK * 1.1).toFixed(2) + ' 倍（当前写法 ' + p.sizeHint + '）；' +
+        '最小可写法是 { cells: ' + minCells + ' }（' + minCells * pitch + 'px），或把系数 ×' + (needK * 1.1).toFixed(2) +
+        '；两者都不行就并进相邻部件当细节。'
+    })
+  }
+  for (const s of input.strokes ?? []) {
+    if (s.cells >= minCells - 0.001) continue
+    out.push({
+      code: 'E_DIAG_FEATURE_TOO_SMALL',
+      severity: 'error',
+      subjects: [s.id],
+      measured: s.cells.toFixed(2) + ' 格（' + s.width.toFixed(1) + 'px）',
+      limit: '描边 >= ' + minCells + ' 格',
+      detail: '"' + s.id + '" 的描边只有 ' + s.cells.toFixed(2) + ' 格宽，网点屏上它既是线也是点，粗细会随相位跳。',
+      fix: '把描边从 ' + s.hint + ' 改成 { cells: ' + minCells + ' }（' + minCells * pitch + 'px），或者干脆不描边、靠音调角色拉开与相邻件的点径差。'
+    })
+  }
+  return out
+}
+
+function contourOpen(input: DiagnoseInput): Diagnostic[] {
+  const out: Diagnostic[] = []
+  for (const c of input.contours ?? []) {
+    if (c.closed) continue
+    out.push({
+      code: 'E_DIAG_CONTOUR_OPEN',
+      severity: 'error',
+      subjects: [c.id],
+      measured: '未闭合',
+      limit: '末段必须是 Z，或端点重合',
+      detail: '"' + c.id + '": ' + c.detail,
+      fix: '在路径末尾补 Z；如果是 profile / taper 生成的轮廓，检查 ridge 是否少于 2 点、或首尾半宽为 0 导致重合成一条线。'
+    })
+  }
+  return out
+}
+
+function adjacentIndistinct(input: DiagnoseInput, pitch: number): Diagnostic[] {
+  const out: Diagnostic[] = []
+  const byId = new Map(input.parts.map((p) => [p.id, p] as [string, DiagPart]))
+  for (const pair of input.adjacency ?? []) {
+    const pa = byId.get(pair.a)
+    const pb = byId.get(pair.b)
+    if (!pa || !pb) continue
+    // 同角色 = 同材质，相邻读成一块是设计结果，不判「分不开」
+    if (!rolesMustSeparate(pa.role, pb.role)) continue
+    const dPx = Math.abs(pa.norm - pb.norm) * pitch
+    if (dPx >= input.minDotDeltaPx - 1e-6) continue
+    const darker = pa.norm <= pb.norm ? pa : pb
+    const brighter = darker === pa ? pb : pa
+    out.push({
+      code: 'E_DIAG_ADJACENT_INDISTINCT',
+      severity: 'error',
+      subjects: [pa.id, pb.id],
+      measured:
+        '点径差 ' + dPx.toFixed(2) + 'px（' + darker.id + ' ' + input.normToPx(darker.norm).toFixed(2) + 'px vs ' +
+        brighter.id + ' ' + input.normToPx(brighter.norm).toFixed(2) + 'px）',
+      limit: '相邻部位点径差 >= ' + input.minDotDeltaPx.toFixed(2) + 'px',
+      detail:
+        '"' + pa.id + '"（' + pa.role + '）与 "' + pb.id + '"（' + pb.role + '）在网点格上相邻，点径只差 ' +
+        dPx.toFixed(2) + 'px：在 ' + pitch + 'px 网点上它们读成同一块灰度，边界只能靠猜。',
+      fix:
+        '把 "' + darker.id + '" 的角色降一档，或把 "' + brighter.id + '" 升一档；两件已经相邻到无档可挪时，' +
+        '把 pitch 从 ' + pitch + ' 降到 ' + Math.floor(pitch * 0.8) + '（点径量程 ×1.25），或在两者之间加一条 ink 线并被最小尺度判据接受。'
+    })
+  }
+  return out
+}
+
+function occlusion(input: DiagnoseInput, pitch: number): Diagnostic[] {
+  const out: Diagnostic[] = []
+  if (input.parts.length < 2) return out
+  const masks = new Map(input.parts.map((p) => [p.id, cellMask(p.polygon, input.canvas)] as [string, ReturnType<typeof cellMask>]))
+  for (const p of input.parts) {
+    const self = masks.get(p.id) as ReturnType<typeof cellMask>
+    if (self.area === 0) continue
+    let visible = 0
+    let topOccluder = ''
+    let topOccluderOrder = -Infinity
+    for (let i = 0; i < self.on.length; i++) {
+      if (self.on[i] !== 1) continue
+      let covered = false
+      for (const q of input.parts) {
+        if (q.id === p.id || q.order <= p.order) continue
+        const mq = masks.get(q.id) as ReturnType<typeof cellMask>
+        if (mq.on[i] === 1) {
+          covered = true
+          if (q.order > topOccluderOrder) {
+            topOccluderOrder = q.order
+            topOccluder = q.id
+          }
+        }
+      }
+      if (!covered) visible++
+    }
+    const ratio = visible / self.area
+    if (ratio >= 0.12 || topOccluder === '') continue
+    out.push({
+      code: 'W_DIAG_OCCLUSION_SUSPECT',
+      severity: 'warn',
+      subjects: [p.id, topOccluder],
+      measured: '可见 ' + (ratio * 100).toFixed(1) + '%（' + visible + '/' + self.area + ' 格）',
+      limit: '可见 >= 12%',
+      detail:
+        '"' + p.id + '" 的格子有 ' + ((1 - ratio) * 100).toFixed(1) + '% 被更晚的 "' + topOccluder +
+        '"（order ' + topOccluderOrder + '）盖住：按当前层序它几乎画不出来。',
+      fix:
+        '把 "' + p.id + '" 的 order 提到 "' + topOccluder + '" 之前（例如 order ' + (topOccluderOrder - 1) +
+        '）；或者删掉它——被盖住的部件不会给画面任何信息。'
+    })
+  }
+  void pitch
+  return out
+}

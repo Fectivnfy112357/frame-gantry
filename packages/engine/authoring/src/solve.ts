@@ -131,7 +131,7 @@ function solveParts(
       })
       const exclude = (part.stroke.over ?? [])
         .map((id) => worlds.get(id))
-        .filter((p): p is Polygon => Array.isArray(p))
+        .filter((p): p is Polygon => p !== undefined)
       layers.push({
         id: part.id + '.outline',
         role: outline.role,
@@ -160,6 +160,11 @@ function solveParts(
           }
         : undefined,
       maxLevel: roll.levels - 1,
+      clip: part.clip ? worlds.get(part.clip) : undefined,
+      exclude:
+        part.subtract && part.subtract.length > 0
+          ? part.subtract.map((id) => worlds.get(id)).filter((p): p is Polygon => p !== undefined)
+          : undefined,
       formShade: part.formShade,
       field: part.field
         ? {
@@ -209,6 +214,14 @@ function solveParts(
           order: part.order,
           from: label + ':' + part.id + ':' + s.id
         })
+      }
+    }
+  }
+  // 布尔引用必须先存在，否则静默变成「无掩码」——这正是 demo 里最常见的假绿
+  for (const part of ordered) {
+    for (const ref of [part.clip, ...(part.subtract ?? [])]) {
+      if (ref !== undefined && !worlds.has(ref)) {
+        throw new FormError('E_SHAPE_BOOLEAN_REF', 'part "' + part.id + '" refers to "' + ref + '" which is not declared')
       }
     }
   }

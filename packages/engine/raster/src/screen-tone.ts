@@ -6,7 +6,7 @@
  */
 import { createImage, setPixel, uniqueColors, type RasterImage } from './image.ts'
 import { RasterError } from './image.ts'
-import { drawDot, insideMask, type HalftoneScreen, type ScreenResult } from './screen.ts'
+import { drawDot, insideMask, toneToRadiusNorm, type HalftoneScreen, type ScreenResult } from './screen.ts'
 
 export interface ToneMap {
   width: number
@@ -14,13 +14,25 @@ export interface ToneMap {
   data: Float32Array
 }
 
+export interface ToneScreenOptions {
+  /** 输出像素尺寸。音调表可以是**网点分辨率**（一格一个网点），不必逐像素给。 */
+  outWidth?: number
+  outHeight?: number
+  /** 音调表每格对应多少输出像素，默认 1 */
+  toneCell?: number
+}
+
 export function applyScreensTone(
   tone: ToneMap,
   screens: readonly HalftoneScreen[],
-  resolve: (hexOrRole: string) => [number, number, number]
+  resolve: (hexOrRole: string) => [number, number, number],
+  opts: ToneScreenOptions = {}
 ): ScreenResult {
   if (screens.length === 0) throw new RasterError('E_SCREEN_EMPTY', 'applyScreensTone needs at least one screen')
-  let out = createImage(tone.width, tone.height, [0, 0, 0, 255])
+  const outW = Math.max(1, Math.round(opts.outWidth ?? tone.width))
+  const outH = Math.max(1, Math.round(opts.outHeight ?? tone.height))
+  const toneCell = opts.toneCell && opts.toneCell > 0 ? opts.toneCell : 1
+  let out = createImage(outW, outH, [0, 0, 0, 255])
   let dots = 0
   let rMin = Infinity
   let rMax = -Infinity
@@ -33,17 +45,16 @@ export function applyScreensTone(
         setPixel(out, x, y, [ground[0], ground[1], ground[2], 255])
       }
     }
-    const grid = gridPoints(tone.width, tone.height, screen)
+    const grid = gridPoints(outW, outH, screen)
     const { min, max } = screen.radius
     for (const [cx, cy] of grid) {
       if (!insideMask(screen.mask, Math.round(cx), Math.round(cy))) continue
-      const raw = cellTone(tone, cx, cy, screen.pitch)
+      const raw = cellTone(tone, cx, cy, screen.pitch, toneCell)
       const t = remapTone(raw, screen.tone)
       const shaped = shapeTone(t, screen.curve)
       const want = Math.max(0, Math.min(1, screen.polarity === 'inverse' ? 1 - shaped : shaped))
-      const mapping = screen.mapping ?? 'area'
-      const norm = mapping === 'ink' ? max * Math.sqrt(want) : mapping === 'area' ? Math.sqrt(want / Math.PI) : min + (max - min) * want
-      const radius = screen.pitch * Math.min(max, Math.max(min, norm))
+      const norm = toneToRadiusNorm(want, screen)
+      const radius = screen.pitch * norm
       rMin = Math.min(rMin, radius / screen.pitch)
       rMax = Math.max(rMax, radius / screen.pitch)
       if (radius <= 0.25) continue
@@ -101,7 +112,11 @@ function gridPoints(width: number, height: number, screen: HalftoneScreen): Arra
   return pts
 }
 
-function cellTone(tone: ToneMap, cx: number, cy: number, pitch: number): number {
+/**
+ * 一个网点范围内的音调：在**输出像素**上取 4×4 子采样，再按 toneCell 折回音调表的索引。
+ * toneCell = 1 时与「音调表就是输出分辨率」完全等价（老调用方的行为不变）。
+ */
+function cellTone(tone: ToneMap, cx: number, cy: number, pitch: number, toneCell: number): number {
   const s = 4
   const step = pitch / s
   let sum = 0
@@ -110,8 +125,10 @@ function cellTone(tone: ToneMap, cx: number, cy: number, pitch: number): number 
     for (let i = 0; i < s; i++) {
       const x = Math.round(cx - pitch / 2 + (i + 0.5) * step)
       const y = Math.round(cy - pitch / 2 + (j + 0.5) * step)
-      if (x < 0 || y < 0 || x >= tone.width || y >= tone.height) continue
-      sum += tone.data[y * tone.width + x] as number
+      const tx = Math.floor(x / toneCell)
+      const ty = Math.floor(y / toneCell)
+      if (tx < 0 || ty < 0 || tx >= tone.width || ty >= tone.height) continue
+      sum += tone.data[ty * tone.width + tx] as number
       n++
     }
   }

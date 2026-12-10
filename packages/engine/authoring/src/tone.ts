@@ -1,18 +1,23 @@
 /**
  * 音调直通（tone pass）：把画面渲染成 0..1 的连续音调表，而不是调色板颜色。
  *
- * 为什么需要它：网点屏只能"看清"它拿到的东西。上一版走的是 RGBA 路径，音调在进屏之前
- * 就被 rampColor 四舍五入到 ramp 档位（实测 2 个角色只剩 8 个亮度值、6 种点径），
- * 于是明暗必然是块面。音调直通把 level 当作连续坐标（level / (ramp.length-1)），不再取整。
+ * 为什么需要它：网点屏只能「看清」它拿到的东西。走 RGBA 路径时，音调在进屏之前
+ * 就被取整到 ramp 档位，于是明暗必然是块面。音调直通把 level 当连续坐标。
  *
- * 另外两个能力也挂在这里：
- *   · 形体光照 formShade：用「到部件边界的距离」（倒角距离变换）做明暗衰减，明暗跟着形体走；
- *   · 内缩环 insetShade：环宽按格给，环内是另一个音调。
+ * 三个能力挂在这里：
+ *   · 形体光照 formShade：用「到部件边界的距离」（倒角距离变换）做明暗衰减；
+ *   · 内缩环 insetShade：环宽按格给，环内是另一个音调；
+ *   · 布尔掩码 clip / subtract：本件只画在 / 不画在某部件上（语义布尔落到格子归属）。
+ *
+ * 与音调角色（tone/roles.ts）的分工：角色决定「这一件应该在哪个点径档」，
+ * 这里决定「同一件内部怎么从暗走到亮」——gradient（光向）与 formShade（形体）合成，
+ * 而合成结果始终落在角色给出的音调区间内，所以相邻部件的点径差不会被内部过渡吃掉。
  */
 import type { ResolvedLayer } from './solve.ts'
 import type { Polygon } from './geometry/path.ts'
 import { offsetPolygon } from './geometry/offset.ts'
 import { evalField } from './field.ts'
+import { coverageOf, createCellCanvas, type CellCanvas } from './rasterize/gridfill.ts'
 
 export interface ToneMap {
   width: number
@@ -65,59 +70,6 @@ export function distanceTransform(mask: Float32Array, cols: number, rows: number
   return d
 }
 
-function coverageOfPoly(poly: Polygon, canvas: ToneCanvas, subsamples = 2): Float32Array {
-  const cov = new Float32Array(canvas.cols * canvas.rows)
-  const pts = poly.points
-  if (pts.length < 3) return cov
-  let minX = Infinity
-  let minY = Infinity
-  let maxX = -Infinity
-  let maxY = -Infinity
-  for (const p of pts) {
-    minX = Math.min(minX, p.x)
-    minY = Math.min(minY, p.y)
-    maxX = Math.max(maxX, p.x)
-    maxY = Math.max(maxY, p.y)
-  }
-  const cell = canvas.cell
-  const [ax, ay] = canvas.anchor
-  const c0 = Math.max(0, Math.floor((minX - ax) / cell))
-  const c1 = Math.min(canvas.cols - 1, Math.floor((maxX - ax) / cell))
-  const r0 = Math.max(0, Math.floor((minY - ay) / cell))
-  const r1 = Math.min(canvas.rows - 1, Math.floor((maxY - ay) / cell))
-  const s = Math.max(1, subsamples)
-  const xs: number[] = []
-  for (let row = r0; row <= r1; row++) {
-    for (let k = 0; k < s; k++) {
-      const y = ay + row * cell + ((k + 0.5) / s) * cell
-      xs.length = 0
-      for (let i = 0; i < pts.length; i++) {
-        const a = pts[i] as { x: number; y: number }
-        const b = pts[(i + 1) % pts.length] as { x: number; y: number }
-        if (a.y <= y === b.y <= y) continue
-        xs.push(a.x + ((y - a.y) / (b.y - a.y)) * (b.x - a.x))
-      }
-      if (xs.length < 2) continue
-      xs.sort((m, n) => m - n)
-      for (let i = 0; i + 1 < xs.length; i += 2) {
-        const sx = xs[i] as number
-        const ex = xs[i + 1] as number
-        if (ex <= sx) continue
-        const cs = Math.max(c0, Math.floor((sx - ax) / cell))
-        const ce = Math.min(c1, Math.floor((ex - ax) / cell))
-        for (let col = cs; col <= ce; col++) {
-          const bx0 = ax + col * cell
-          const bx1 = bx0 + cell
-          const overlap = Math.min(ex, bx1) - Math.max(sx, bx0)
-          if (overlap <= 0) continue
-          cov[row * canvas.cols + col] += overlap / cell / s
-        }
-      }
-    }
-  }
-  return cov
-}
-
 export interface ToneRenderOptions {
   cell: number
   anchor?: [number, number]
@@ -125,29 +77,47 @@ export interface ToneRenderOptions {
   base?: number
 }
 
-/** 把解出来的图层渲染成连续音调表。level 视为 0..maxLevel 的连续坐标，不再取整。 */
-export function renderToneMap(layers: readonly ResolvedLayer[], width: number, height: number, opts: ToneRenderOptions): ToneMap {
+/** 形体光在「光向 + 形体」合成里的权重：0 = 只看光向，1 = 只看形体。 */
+const FORM_WEIGHT = 0.45
+
+/**
+ * 把解出来的图层渲染成连续音调表。
+ *
+ * 网格就是**音调采样网格**：给 cell = 网点间距，一格一个网点，渲染成本与画布像素数无关
+ * （1191×606 的画面在 pitch 10 下只有 120×61 格），这是「秒级反馈」的落点。
+ */
+export function renderToneMap(
+  layers: readonly ResolvedLayer[],
+  width: number,
+  height: number,
+  opts: ToneRenderOptions
+): ToneMap {
   const cell = opts.cell
-  const cols = Math.floor(width / cell)
-  const rows = Math.floor(height / cell)
+  if (!(cell > 0)) throw new Error('E_TONE_CELL: cell must be > 0, got ' + String(cell))
+  const cols = Math.max(1, Math.floor(width / cell))
+  const rows = Math.max(1, Math.floor(height / cell))
   const canvas: ToneCanvas = { cols, rows, cell, anchor: opts.anchor ?? [0, 0] }
+  const maskCanvas = createCellCanvas(cols, rows, cell, canvas.anchor)
   const tone = new Float32Array(cols * rows)
   tone.fill(opts.base ?? 0)
+
   for (const layer of layers) {
-    const cov = coverageOfPoly(layer.polygon, canvas, cell === 1 ? 2 : 2)
+    const cov = maskedCoverage(layer, maskCanvas)
     const maxLevel = Math.max(1, layer.maxLevel ?? 4)
+
     if (layer.inset) {
       const inner = offsetPolygon(layer.polygon, -layer.inset.widthCells * cell, 2)
-      const covIn = coverageOfPoly(inner, canvas, 2)
+      const covIn = coverageOf(inner, maskCanvas, 2)
       const value = Math.max(0, Math.min(1, layer.inset.level / maxLevel))
       for (let i = 0; i < cov.length; i++) {
         if ((cov[i] as number) >= 0.5 && (covIn[i] as number) < 0.5) tone[i] = value
       }
       continue
     }
-    // formShade：用内部距离场做形体明暗
+
     const fs = layer.formShade
     const dist = fs ? distanceTransform(cov, cols, rows) : null
+    const hasSpread = Boolean(layer.gradient || layer.field)
     for (let row = 0; row < rows; row++) {
       for (let col = 0; col < cols; col++) {
         const i = row * cols + col
@@ -176,7 +146,9 @@ export function renderToneMap(layers: readonly ResolvedLayer[], width: number, h
           // 距离 0（边界）→ near；距离 >= radiusCells → far
           const k = Math.min(1, (dist[i] as number) / Math.max(0.001, fs.radiusCells))
           const smooth = k * k * (3 - 2 * k)
-          level = fs.near + (fs.far - fs.near) * smooth
+          const formLevel = fs.near + (fs.far - fs.near) * smooth
+          // 只有形体光时完全按旧行为（保持既有文档出图不变）；两者都给时按权重合成
+          level = hasSpread ? level * (1 - FORM_WEIGHT) + formLevel * FORM_WEIGHT : formLevel
         }
         if (layer.lighting) {
           const L = layer.lighting
@@ -185,11 +157,31 @@ export function renderToneMap(layers: readonly ResolvedLayer[], width: number, h
           const t = ((cx - L.center.x) * lx + (cy - L.center.y) * ly) / r
           level = L.baseLevel + (t > L.hi ? 1 : t < L.lo ? -1 : 0)
         }
-        tone[i] = Math.max(0, Math.min(1, level / maxLevel))
+        const v = level / maxLevel
+        tone[i] = v < 0 ? 0 : v > 1 ? 1 : v
       }
     }
   }
   return { width: cols, height: rows, data: tone }
+}
+
+/**
+ * 覆盖率 × 布尔掩码。clip = 只保留掩码内；exclude = 掩码内一律不画。
+ * 掩码用同一套 coverageOf（同一份格子归属判据），不引入第二套裁剪。
+ */
+function maskedCoverage(layer: ResolvedLayer, canvas: CellCanvas): Float32Array {
+  const cov = coverageOf(layer.polygon, canvas, 2)
+  if (layer.clip) {
+    const c = coverageOf(layer.clip, canvas, 2)
+    for (let i = 0; i < cov.length; i++) cov[i] = (cov[i] as number) * (c[i] as number)
+  }
+  if (layer.exclude && layer.exclude.length > 0) {
+    for (const poly of layer.exclude) {
+      const c = coverageOf(poly, canvas, 2)
+      for (let i = 0; i < cov.length; i++) cov[i] = (cov[i] as number) * (1 - (c[i] as number))
+    }
+  }
+  return cov
 }
 
 /** 局部对比增强（unsharp）：让 3–4px 的特征在 10px 网点格里仍能改变点径。 */

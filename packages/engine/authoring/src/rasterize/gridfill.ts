@@ -158,6 +158,75 @@ export function pointInPoly(pts: readonly { x: number; y: number }[], x: number,
   return inside
 }
 
+/** 一个部件在网点格上的占位掩码（含格子包围盒，用于快速排除不相交的对）。 */
+export interface CellMask {
+  cols: number
+  rows: number
+  on: Uint8Array
+  area: number
+  bbox: { c0: number; r0: number; c1: number; r1: number }
+}
+
+/**
+ * 覆盖率 → 0/1 掩码。**「某件在网点上占了哪些格」只有这一处判定**：
+ * 音调角色的邻接关系与诊断的遮挡/邻接判据都吃它，避免两套格子归属。
+ */
+export function cellMask(poly: Polygon, canvas: CellCanvas, threshold = 0.5): CellMask {
+  const cov = coverageOf(poly, canvas, 2)
+  const on = new Uint8Array(cov.length)
+  let area = 0
+  let c0 = Infinity
+  let r0 = Infinity
+  let c1 = -Infinity
+  let r1 = -Infinity
+  for (let row = 0; row < canvas.rows; row++) {
+    for (let col = 0; col < canvas.cols; col++) {
+      const i = row * canvas.cols + col
+      if ((cov[i] as number) < threshold) continue
+      on[i] = 1
+      area++
+      if (col < c0) c0 = col
+      if (col > c1) c1 = col
+      if (row < r0) r0 = row
+      if (row > r1) r1 = row
+    }
+  }
+  return {
+    cols: canvas.cols,
+    rows: canvas.rows,
+    on,
+    area,
+    bbox: Number.isFinite(c0) ? { c0, r0, c1, r1 } : { c0: 0, r0: 0, c1: -1, r1: -1 }
+  }
+}
+
+/** 两件在网点上相接（8 邻域）或同格重叠。先比格子包围盒，再逐格。 */
+export function masksTouch(a: CellMask, b: CellMask): boolean {
+  if (a.area === 0 || b.area === 0) return false
+  if (a.bbox.c1 + 1 < b.bbox.c0 || b.bbox.c1 + 1 < a.bbox.c0) return false
+  if (a.bbox.r1 + 1 < b.bbox.r0 || b.bbox.r1 + 1 < a.bbox.r0) return false
+  const [small, big] = a.area <= b.area ? [a, b] : [b, a]
+  const c0 = Math.max(0, small.bbox.c0)
+  const c1 = Math.min(small.cols - 1, small.bbox.c1)
+  const r0 = Math.max(0, small.bbox.r0)
+  const r1 = Math.min(small.rows - 1, small.bbox.r1)
+  for (let y = r0; y <= r1; y++) {
+    for (let x = c0; x <= c1; x++) {
+      if (small.on[y * small.cols + x] !== 1) continue
+      for (let dy = -1; dy <= 1; dy++) {
+        const yy = y + dy
+        if (yy < 0 || yy >= big.rows) continue
+        for (let dx = -1; dx <= 1; dx++) {
+          const xx = x + dx
+          if (xx < 0 || xx >= big.cols) continue
+          if (big.on[yy * big.cols + xx] === 1) return true
+        }
+      }
+    }
+  }
+  return false
+}
+
 export function cellToImage(canvas: CellCanvas, upscale = 1) {
   return { width: canvas.cols, height: canvas.rows, data: canvas.data, upscale }
 }
