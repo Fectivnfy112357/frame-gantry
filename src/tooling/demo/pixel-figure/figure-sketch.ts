@@ -22,7 +22,7 @@ type Placement = { kind: 'frame'; at: Landmark; width: Width; height: Width; sca
     profile?: WidthProfile; extent?: Range }
   | { kind: 'ribbon'; through: readonly Landmark[]; width: Width; profile: RibbonProfile; edges?: RibbonEdges;
     fork?: RibbonFork; spacing?: 'arc'; tipBend?: number; cutout?: { along: Range; across: BandAcross };
-    guideWidths?: readonly { left: number; right: number }[] }
+    guideWidths?: readonly { left: number; right: number }[]; tension?: number }
   | { kind: 'band'; on: string; along: Range; across: BandAcross }
   | { kind: 'panel'; on: string; along: Range; lane: 'left' | 'center' | 'right'; breadth: number }
   | { kind: 'region'; through: readonly Landmark[]; roundness: number }
@@ -109,6 +109,8 @@ export const figureSketchTools = {
     ({ ...placement, guideWidths }),
   bendRibbonTip: (placement: Extract<Placement, { kind: 'ribbon' }>,
     amount: number): Extract<Placement, { kind: 'ribbon' }> => ({ ...placement, tipBend: amount }),
+  shapeRibbonBends: (placement: Extract<Placement, { kind: 'ribbon' }>,
+    tension: number): Extract<Placement, { kind: 'ribbon' }> => ({ ...placement, tension }),
   cutRibbon: (placement: Extract<Placement, { kind: 'ribbon' }>, along: Range, across: BandAcross):
     Extract<Placement, { kind: 'ribbon' }> => ({ ...placement, cutout: { along, across } }),
   band: (on: string, along: Range, across: BandAcross): Extract<Placement, { kind: 'band' }> =>
@@ -423,7 +425,7 @@ export function compileFigureSketch(sketch: FigureSketch) {
         throw new Error('Ribbon tip bend must be within [-1, 1]: ' + part.id)
       }
       const segments = 10
-      const spline = pathSpline({ points: guide, segments })
+      const spline = pathSpline({ points: guide, segments, tension: placement.tension })
       if (bend) {
         const start = guide[guide.length - 2]
         const tip = guide[guide.length - 1]

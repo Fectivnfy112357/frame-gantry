@@ -1,5 +1,5 @@
 export function buildCourier(draw) {
-  const { frame, span, ribbon, band, panel, between, region,
+  const { frame, span, ribbon, shapeRibbonBends, band, panel, between, region,
     capsule, lens, flare, cover, resizeFrame, orientFrame } = draw
   const rounded = capsule({ lean: 0, taper: .1, roundness: .3 })
   const boot = flare({ opening: .72, hem: 1, slant: .08 })
@@ -35,8 +35,8 @@ export function buildCourier(draw) {
         placement: panel('coat', [.15, .90], 'center', .12) },
       ...['left', 'right'].flatMap((side) => [
         { id: side + '-sleeve', color: 'rose', tint: [-14, -.13, -.17], lighting: 'satin',
-          placement: ribbon(['shoulder-' + side, 'elbow-' + side, between('elbow-' + side, 'hand-' + side, .85)],
-            'limb', 'open-ended', { left: [1.15, .90, .82], right: [1.15, .90, .82] }) },
+          placement: shapeRibbonBends(ribbon(['shoulder-' + side, 'elbow-' + side, between('elbow-' + side, 'hand-' + side, .85)],
+            'limb', 'open-ended', { left: [1.15, .90, .82], right: [1.15, .90, .82] }), .72) },
         { id: side + '-glove', shape: rounded, color: 'ink',
           placement: orientFrame(frame('hand-' + side, 'narrow', 'finger'), 'elbow-' + side) }
       ]),

@@ -1,5 +1,6 @@
 export function buildFigure(draw, alternate = false) {
-  const { frame, resizeFrame, orientFrame, span, ribbon, spaceRibbonByLength, pinRibbonWidths, bendRibbonTip, cutRibbon, band, panel, between, beyond, region, cover,
+  const { frame, resizeFrame, orientFrame, span, ribbon, spaceRibbonByLength, pinRibbonWidths, bendRibbonTip,
+    shapeRibbonBends, cutRibbon, band, panel, between, beyond, region, cover,
     capsule, lens, arc, flare, materialLight, silhouette } = draw
   const garment = capsule({ lean: -.12, taper: .38, roundness: .19 })
   const stocking = capsule({ lean: .07, taper: -.11, roundness: .10 })
@@ -17,7 +18,7 @@ export function buildFigure(draw, alternate = false) {
     const edges = side === 'left'
       ? { left: [.44, .47, .96, .27, .60], right: [1.2, 1.35, .94, .51, .8] }
       : { left: [1, .72, .34, 0, .84], right: [.80, .71, 1.06, .88, .44] }
-    return spaceRibbonByLength(ribbon(joints, 'limb', 'open-ended', edges))
+    return spaceRibbonByLength(shapeRibbonBends(ribbon(joints, 'limb', 'open-ended', edges), side === 'left' ? .62 : .5))
   }
   return {
     cols: 90, rows: 130, pitch: 6,
@@ -53,11 +54,12 @@ export function buildFigure(draw, alternate = false) {
       ...(alternate ? [] : ['left', 'right']).flatMap((side) => [
         { id: side + '-tress', color: side === 'left' ? 'cyan' : 'turquoise',
           outlineStrength: .32,
-          placement: ribbon(['temple-' + side, 'tress-sweep-' + side, 'tress-turn-' + side, 'tress-' + side], 'flowing', 'flowing',
+          placement: shapeRibbonBends(ribbon(['temple-' + side, 'tress-sweep-' + side, 'tress-turn-' + side, 'tress-' + side],
+            'flowing', 'flowing',
             side === 'left'
               ? { left: [.252, .725, 1.12, .48, .05], right: [1.201, 1.301, .85, .299, .002] }
               : { left: [1.301, 1.31, .949, .55, .70], right: [2.17, 1.10, 1.15, .20, .67] },
-            side === 'left' ? { depth: .24, spread: .25 } : undefined),
+            side === 'left' ? { depth: .24, spread: .25 } : undefined), side === 'right' ? .12 : .5),
           lighting: side === 'left' ? 'lacquer' : materialLight('lacquer', -.30),
           tint: side === 'left' ? [-9, -.10, -.03] : [0, 0, .15],
           contrast: side === 'left' ? .6 : 1.25,
