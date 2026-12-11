@@ -39,7 +39,7 @@ export function buildFigure(draw, alternate = false) {
           placement: ribbon(['temple-' + side, 'tress-sweep-' + side, 'tress-turn-' + side, 'tress-' + side], 'flowing', 'flowing',
             side === 'left'
               ? { left: [.45, .725, 1.12, .48, .05], right: [1.3, 1.4, .85, .20, .20] }
-              : { left: [1.4, 1.31, .70, .52, .70], right: [1.95, 1.10, 1.15, .15, .67] },
+              : { left: [1.4, 1.31, .85, .55, .70], right: [1.95, 1.10, 1.15, .20, .67] },
             side === 'left' ? { depth: .24, spread: .25 } : undefined),
           lighting: side === 'left' ? 'lacquer' : materialLight('lacquer', -.30),
           tint: side === 'left' ? [-9, -.10, -.03] : [0, 0, .15],
