@@ -20,10 +20,11 @@ type Placement = { kind: 'frame'; at: Joint; width: Width; height: Width }
     profile?: WidthProfile; extent?: Range }
   | { kind: 'ribbon'; through: Joint[]; width: Width; profile: RibbonProfile; edges?: RibbonEdges;
     fork?: RibbonFork }
-  | { kind: 'band'; on: string; along: Range; across: Range }
+  | { kind: 'band'; on: string; along: Range; across: BandAcross }
   | { kind: 'panel'; on: string; along: Range; lane: 'left' | 'center' | 'right'; breadth: number }
   | { kind: 'region'; through: readonly Landmark[]; roundness: number }
 type Range = readonly [number, number]
+type BandAcross = Range | { start: Range; middle: Range; end: Range }
 type RibbonEdges = { left: WidthProfile; right: WidthProfile }
 type RibbonProfile = 'flowing' | 'tapered' | 'open-ended'
 type RibbonFork = { depth: number; spread: number }
@@ -88,7 +89,7 @@ export const figureSketchTools = {
   ribbon: (through: Joint[], width: Width, profile: RibbonProfile,
     edges?: RibbonEdges, fork?: RibbonFork): Extract<Placement, { kind: 'ribbon' }> =>
     ({ kind: 'ribbon', through, width, profile, edges, fork }),
-  band: (on: string, along: Range, across: Range): Extract<Placement, { kind: 'band' }> =>
+  band: (on: string, along: Range, across: BandAcross): Extract<Placement, { kind: 'band' }> =>
     ({ kind: 'band', on, along, across }),
   panel: (on: string, along: Range, lane: 'left' | 'center' | 'right',
     breadth: number): Extract<Placement, { kind: 'panel' }> =>
@@ -183,8 +184,11 @@ function splitTip(polygon: Point[], { depth, spread }: RibbonFork): Point[] {
   return [...outsideLeft, ...insideLeft.reverse(), ...insideRight.slice(1), ...outsideRight.reverse()]
 }
 
-function bandPolygon(polygon: Point[], along: Range, across: Range): Point[] {
-  for (const [start, end] of [along, across]) {
+function bandPolygon(polygon: Point[], along: Range, across: BandAcross): Point[] {
+  const [head, middleSection, tail] = 'start' in across
+    ? [across.start, across.middle, across.end]
+    : [across, across, across]
+  for (const [start, end] of [along, head, middleSection, tail]) {
     if (!(start >= 0 && start < end && end <= 1)) throw new Error('Band intervals must increase within [0, 1]')
   }
   const last = polygon.length / 2 - 1
@@ -199,8 +203,10 @@ function bandPolygon(polygon: Point[], along: Range, across: Range): Point[] {
     const b = mixPoint(polygon[polygon.length - 1 - i], polygon[polygon.length - 2 - i], station - i)
     const t = (station - start) / (end - start)
     const taper = Math.min(1, t * 8, (1 - t) * 8)
-    const middle = (across[0] + across[1]) / 2
-    const half = (across[1] - across[0]) * taper / 2
+    const lower = widthScale([head[0], middleSection[0], tail[0]], t)
+    const upper = widthScale([head[1], middleSection[1], tail[1]], t)
+    const middle = (lower + upper) / 2
+    const half = (upper - lower) * taper / 2
     return [mixPoint(a, b, middle - half), mixPoint(a, b, middle + half)]
   })
   return [...sections.map(([left]) => left), ...sections.reverse().map(([, right]) => right)]
