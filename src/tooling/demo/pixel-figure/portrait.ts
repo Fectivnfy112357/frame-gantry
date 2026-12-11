@@ -18,7 +18,9 @@ export function buildFigure(draw, alternate = false) {
     const edges = side === 'left'
       ? { left: [.44, .47, .96, .27, .60], right: [1.2, 1.35, .94, .51, .8] }
       : { left: [1, .72, .34, 0, .84], right: [.80, .71, 1.06, .88, .44] }
-    return spaceRibbonByLength(shapeRibbonBends(ribbon(joints, 'limb', 'open-ended', edges), side === 'left' ? .62 : .5))
+    return spaceRibbonByLength(bowRibbonSegments(
+      shapeRibbonBends(ribbon(joints, 'limb', 'open-ended', edges), side === 'left' ? .62 : .5),
+      side === 'left' ? [-.02, 0] : [-.02, -.02]))
   }
   return {
     cols: 90, rows: 130, pitch: 6,

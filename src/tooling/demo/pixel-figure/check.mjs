@@ -25,8 +25,9 @@ function checkRender(label, sketch) {
 }
 
 const alternateSketch = buildFigure(figureSketchTools, true)
-const image = checkRender('reference', buildFigure(figureSketchTools))
-const diagnostic = { ...compileFigureSketch(buildFigure(figureSketchTools)), pitch: 1 }
+const referenceSketch = buildFigure(figureSketchTools)
+const image = checkRender('reference', referenceSketch)
+const diagnostic = { ...compileFigureSketch(referenceSketch), pitch: 1 }
 const logicalPixels = diagnostic.cells * diagnostic.rows
 const trace = { owner: new Int32Array(logicalPixels), u: new Float32Array(logicalPixels),
   v: new Float32Array(logicalPixels), contributions: [] }
@@ -85,6 +86,7 @@ let foreground = 0
 let foregroundError = 0
 let countAtOrAbove = 0
 const misses = { silhouetteOnly: 0, sharedForeground: 0, sharedBackground: 0 }
+const missesByRenderedLayer = new Map()
 const highError = new Uint8Array(image.width * image.height)
 const materialHoldout = { sum: 0, count: 0, misses: 0 }
 const white = (data, i) => data[i] >= 250 && data[i + 1] >= 250 && data[i + 2] >= 250
@@ -110,9 +112,14 @@ for (let i = 0; i < baseline.data.length; i += 4) {
   if (a && b) occlusion++
   if (error / 765 >= .05) {
     countAtOrAbove++
-    if (a !== b) misses.silhouetteOnly++
-    else if (a) misses.sharedForeground++
-    else misses.sharedBackground++
+    const category = a !== b ? 'silhouetteOnly' : a ? 'sharedForeground' : 'sharedBackground'
+    misses[category]++
+    const cell = Math.floor(row / referenceSketch.pitch) * diagnostic.cells + Math.floor(column / referenceSketch.pitch)
+    const owner = trace.contributions[cell]?.at(-1)?.layer ?? trace.owner[cell]
+    const layer = diagnostic.parts[owner]?.id ?? 'background'
+    const counts = missesByRenderedLayer.get(layer) ?? { silhouetteOnly: 0, sharedForeground: 0, sharedBackground: 0 }
+    counts[category]++
+    missesByRenderedLayer.set(layer, counts)
   }
 }
 
@@ -151,7 +158,8 @@ const pixels = baseline.width * baseline.height
 console.log(JSON.stringify({ pixels, referenceAndAlternateMatchSdk: true, courierMatchesSdk: true,
   mean: total / (pixels * 765), visibleMean: foregroundError / (foreground * 765),
   silhouetteIou: occlusion / foreground, worst: max / 765, pixelsAtOrAboveFivePercent: countAtOrAbove,
-  misses, largestRegionsAtOrAbove25Percent: largestErrorRegions(highError, image.width, image.height),
+  misses, missesByRenderedLayer: Object.fromEntries(missesByRenderedLayer),
+  largestRegionsAtOrAbove25Percent: largestErrorRegions(highError, image.width, image.height),
   materialHoldout: { pixels: materialHoldout.count, mean: materialHoldout.sum / (materialHoldout.count * 765),
     pixelsAtOrAboveFivePercent: materialHoldout.misses },
   passed: countAtOrAbove === 0 }, null, 2))
