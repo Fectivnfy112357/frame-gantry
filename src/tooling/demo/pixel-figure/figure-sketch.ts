@@ -81,6 +81,7 @@ export interface FigureSketch {
   pieces: Piece[]
   palette?: 'stage' | 'graphite'
   paletteShift?: ColorAdjustment
+  stockingTop?: Partial<Record<Side, number>>
 }
 
 export const figureSketchTools = {
@@ -238,7 +239,7 @@ function bandPolygon(polygon: Point[], along: Range, across: BandAcross): Point[
   return [...sections.map(([left]) => left), ...sections.reverse().map(([, right]) => right)]
 }
 
-function figureAnchors({ cols, rows, proportion, bodyRatios, stance, hands, pose, draping, fill = .955,
+function figureAnchors({ cols, rows, proportion, bodyRatios, stance, hands, pose, draping, stockingTop, fill = .955,
   groundMargin = .013 }: FigureSketch) {
   if (!Number.isInteger(cols) || !Number.isInteger(rows) || cols < 16 || rows < 16) {
     throw new Error('Figure canvas requires integer columns and rows of at least 16')
@@ -344,7 +345,9 @@ function figureAnchors({ cols, rows, proportion, bodyRatios, stance, hands, pose
     body[`hand-${side}`] = hand
     body[`thigh-${side}`] = thigh
     body[`knee-${side}`] = knee
-    body[`stocking-top-${side}`] = along(thigh, knee, .44)
+    const sockStart = stockingTop?.[side] ?? .44
+    if (!(sockStart > 0 && sockStart < 1)) throw new Error('Stocking top must be within (0, 1): ' + side)
+    body[`stocking-top-${side}`] = along(thigh, knee, sockStart)
     body[`ankle-${side}`] = ankle
     const landingX = ankle.x + .065 * height * landing * d
     body[`floor-${side}`] = { x: landingX + .013 * height * d, y: floor - .017 * height }

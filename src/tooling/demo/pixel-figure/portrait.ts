@@ -44,6 +44,7 @@ export function buildFigure(draw, alternate = false) {
       : { left: { gesture: 'touch-collar', reach: .9, sleeve: .82 },
           right: { gesture: 'rest', reach: .3, flare: -.3, sleeve: .62 } },
     palette: alternate ? 'graphite' : 'stage',
+    stockingTop: alternate ? { left: .52, right: .38 } : { right: .46 },
     paletteShift: alternate ? undefined : {
       linen: [8.4, .102, 0], skin: [8.4, -.17, .018], iris: [-14, .17, .06], coral: [14, -.17, .06]
     },
@@ -79,6 +80,9 @@ export function buildFigure(draw, alternate = false) {
       ]),
       ...['left', 'right'].flatMap((side) => [
         { id: side + '-thigh', shape: stocking, color: 'skin',
+          tintField: alternate ? undefined : side === 'left'
+            ? { topLeft: [-14, -.15, -.08], topRight: [-14, -.15, -.064] }
+            : { topLeft: [14, -.15, .04], topRight: [14, -.15, .032] },
           placement: fitted('thigh-' + side, 'stocking-top-' + side, 'sleeve', .65), lighting: 'skin' },
         { id: side + '-stocking', color: 'ink', tint: darkFabric, contrast: alternate ? .75 : .6,
           tintField: alternate ? undefined : side === 'left' ? { topLeft: [0, .20, 0], bottomRight: [-11, 0, 0] }
