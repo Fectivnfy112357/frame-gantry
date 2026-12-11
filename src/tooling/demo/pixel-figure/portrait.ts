@@ -143,6 +143,9 @@ export function buildFigure(draw, alternate = false) {
       { id: 'bangs', shape: 'bangs', color: 'cyan', contrast: alternate ? undefined : .3,
         contour: alternate ? undefined : silhouette({ left: -.32, top: -.22 }),
         placement: frame('head', 'head', 'sleeve'), lighting: 'satin' },
+      ...(alternate ? [{ id: 'face-lock', color: 'blue', outline: false, lighting: 'satin',
+        placement: ribbon([between('crown', 'temple-left', .35), between('temple-left', 'eye-left', .45),
+          between('eye-left', 'chin', .70)], 'narrow', 'tapered') }] : []),
       ...['left', 'right'].flatMap((side) => [
         { id: side + '-temple', shape: arc({ curvature: -.25, thickness: .44, turn: -.5 }), color: 'ink',
           placement: frame('temple-' + side, 'finger', 'narrow'), mirror: side === 'right' },

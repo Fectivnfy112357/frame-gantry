@@ -6,7 +6,7 @@ import type { PathCmd } from '../../../../packages/engine/authoring/src/geometry
 import { drawPixelScene, materialLight, widthScale, type ColorAdjustment, type Part, type WidthProfile } from '../pixel-paint/drawing.ts'
 import { pixelShapes } from '../pixel-paint/shapes.ts'
 
-type Joint = 'head' | 'neck' | 'chest' | 'hip' | 'collar' | 'waist' | 'skirt-hem' | 'chin'
+type Joint = 'head' | 'crown' | 'neck' | 'chest' | 'hip' | 'collar' | 'waist' | 'skirt-hem' | 'chin'
   | 'face' | 'tie-tip' | `temple-${Side}` | `eye-${Side}` | `shoulder-${Side}`
   | `elbow-${Side}` | `hand-${Side}` | `thigh-${Side}` | `knee-${Side}`
   | `sleeve-top-${Side}` | `stocking-top-${Side}`
@@ -19,7 +19,7 @@ type Landmark = Joint | { from: Joint; to: Joint; fraction: number }
 type Placement = { kind: 'frame'; at: Joint; width: Width; height: Width }
   | { kind: 'span'; from: Joint; to: Joint; width: Width; overlap: 'none' | 'join'; breadth?: number;
     profile?: WidthProfile; extent?: Range }
-  | { kind: 'ribbon'; through: Joint[]; width: Width; profile: RibbonProfile; edges?: RibbonEdges;
+  | { kind: 'ribbon'; through: readonly Landmark[]; width: Width; profile: RibbonProfile; edges?: RibbonEdges;
     fork?: RibbonFork }
   | { kind: 'band'; on: string; along: Range; across: BandAcross }
   | { kind: 'panel'; on: string; along: Range; lane: 'left' | 'center' | 'right'; breadth: number }
@@ -90,7 +90,7 @@ export const figureSketchTools = {
     ({ kind: 'span', from, to, width, overlap, breadth, profile }),
   cover: (placement: Extract<Placement, { kind: 'span' }>, extent: Range): Extract<Placement, { kind: 'span' }> =>
     ({ ...placement, extent }),
-  ribbon: (through: Joint[], width: Width, profile: RibbonProfile,
+  ribbon: (through: readonly Landmark[], width: Width, profile: RibbonProfile,
     edges?: RibbonEdges, fork?: RibbonFork): Extract<Placement, { kind: 'ribbon' }> =>
     ({ kind: 'ribbon', through, width, profile, edges, fork }),
   band: (on: string, along: Range, across: BandAcross): Extract<Placement, { kind: 'band' }> =>
@@ -258,7 +258,7 @@ function figureAnchors({ cols, rows, proportion, bodyRatios, stance, hands, pose
   const chest = translate('chest')
   const hip = translate('hip')
   const body: Partial<Record<Joint, Point>> = {
-    head, neck, chest, hip,
+    head, neck, chest, hip, crown: localHead(0, -.075),
     face: localHead(faceTurn * .6, .015),
     mouth: localHead(.011 + faceTurn, .055),
     chin: localHead(faceTurn * .6, .075),
@@ -346,17 +346,18 @@ function figureAnchors({ cols, rows, proportion, bodyRatios, stance, hands, pose
 
 export function compileFigureSketch(sketch: FigureSketch) {
   const { anchors, height } = figureAnchors(sketch)
+  const resolve = (landmark: Landmark): Point => {
+    if (typeof landmark === 'string') return anchors[landmark]
+    if (!(landmark.fraction >= 0 && landmark.fraction <= 1)) {
+      throw new Error('Landmark interpolation must be within [0, 1]')
+    }
+    return mixPoint(anchors[landmark.from], anchors[landmark.to], landmark.fraction)
+  }
   const ribbons = new Map<string, Point[]>()
   const spans = new Map<string, { center: Point; angle: number; width: number; length: number; profile?: WidthProfile }>()
   const parts: Part[] = sketch.pieces.map(({ placement, ...part }) => {
     if (placement.kind === 'region') {
-      const points = placement.through.map((landmark) => {
-        if (typeof landmark === 'string') return anchors[landmark]
-        if (!(landmark.fraction >= 0 && landmark.fraction <= 1)) {
-          throw new Error('Landmark interpolation must be within [0, 1]: ' + part.id)
-        }
-        return mixPoint(anchors[landmark.from], anchors[landmark.to], landmark.fraction)
-      })
+      const points = placement.through.map(resolve)
       return { ...part, shape: 'oval', size: [1, 1], coverageSamples: 4,
         resolvedPath: regionPath(points, placement.roundness) }
     }
@@ -387,7 +388,7 @@ export function compileFigureSketch(sketch: FigureSketch) {
     }
     const width = widths[placement.width] * height
     if (placement.kind === 'ribbon') {
-      const { points } = pathSpline({ points: placement.through.map((name) => anchors[name]), segments: 10 })
+      const { points } = pathSpline({ points: placement.through.map(resolve), segments: 10 })
       const widths = points.map((_, index) => {
         const t = index / (points.length - 1)
         const shape = placement.profile === 'open-ended' ? 1 : placement.profile === 'flowing'
