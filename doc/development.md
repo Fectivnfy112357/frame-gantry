@@ -1024,6 +1024,8 @@ export interface Adapter {
 - **adapter 级能力落新包**：`packages/engine/raster/` 承载 6 个 adapter 函数（`grid`／`sample`／`quantize`／`threshold`、`field.value`／`field.flow`）与 6 枚栅格原子要用的像素算子；页面侧入口是 `vendor/raster.min.js`（`window.__renderSdkRaster.api`），宿主注入 `extras.raster`／`ctx.raster`，组件仍不 import `@framegantry/*`。**不进 `builtin.ts`、不进 registry 索引**。`compiler/src/adapters/raster.ts` 只做接线，其中面板定序 `resolvePanel`（rect → `slots.panel` → 整帧）是唯一实现。
 - **装配文档骨架**：canonical 文档 schema、`define*Doc` 解析与闭包预检均由 `packages/engine/schema/src/docs/` 拥有（JSON Schema 生成至 `schema/src/json-schema/docs/*.json`）；SDK 根显式重导出 canonical `define*Doc`，并由 `packages/sdk/api/src/check-doc.ts` 提供唯一用户侧 `checkDoc` / `assertDoc` 入口。`ctx.ease` 同期直接使用 `det.ease`，宿主不再自带 inOut 降级表。
 
+**内部受控矢量绘制接缝**： compiler/src/adapters/vector-atom.ts  消费引擎生成的几何/样式数据，产出独立 DOM/SVG 绘制，不接作者脚本、任意 SVG 或原生句柄。闭合轮廓按 even-odd 填洞（可消费造型布尔输出），裁剪限制实绘区域；圆环/弧、宽虚线与线性/径向色标使用显式参数，不变更各适配器 AA。颜色当前仅为本地 SVG 的 sRGB 行为，不承诺跨模态、线性合成或媒体标记。 vector-lanes.ts  的重复按顶点预算先拒绝再分配，线芯/光晕共轨，输出含裁剪框。相对容器由 authoring 的  geometry/relative-panel.ts  拥有； typography/glyph-cells.ts  只接明确版本 ID 的夹具字形，并区分缺字体、缺字及溢出，不偷偷回退系统字体； det/src/retime.ts  用现有时基保持停留帧和末帧终态。由 UT-QP1-01 至 UT-QP1-08 与显式启动 Chrome 的 CT-QP1-01 核对。以上只从测试入口消费，不注册组件、不扩四域公开原语、不变更 SDK、通用字体或冻结契约。
+
 ### 3.6 L5 runtime
 
 ```ts
