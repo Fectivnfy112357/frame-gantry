@@ -42,6 +42,9 @@ const withoutCutout = { ...alternateSketch, pieces: alternateSketch.pieces.map((
   ? { ...piece, placement: { ...piece.placement, cutout: undefined } } : piece) }
 assert.notDeepEqual(alternate.data, renderFigureSketch(withoutCutout).pixels)
 const posedParts = compileFigureSketch(alternateSketch).parts
+const sharedHeadTilt = compileFigureSketch({ ...alternateSketch, pose: { ...alternateSketch.pose, faceTilt: undefined } }).parts
+assert.deepEqual(posedParts.find((part) => part.id === 'hair-cap'), sharedHeadTilt.find((part) => part.id === 'hair-cap'))
+assert.notDeepEqual(posedParts.find((part) => part.id === 'right-eye'), sharedHeadTilt.find((part) => part.id === 'right-eye'))
 const symmetricParts = compileFigureSketch({ ...alternateSketch, pose: { ...alternateSketch.pose, legs: undefined } }).parts
 for (const id of ['left-stocking', 'left-boot', 'left-boot-toe']) {
   assert.deepEqual(posedParts.find((part) => part.id === id), symmetricParts.find((part) => part.id === id))

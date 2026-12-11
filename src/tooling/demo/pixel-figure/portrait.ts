@@ -29,7 +29,7 @@ export function buildFigure(draw, alternate = false) {
     stance: alternate ? 'balanced' : 'relaxed',
     pose: alternate
       ? { weightShift: .5, shoulderTilt: .4, footSpread: .3, kneeSpread: -.2,
-          headTilt: -.4, headTurn: -.35, gazeHeight: .35, footTurn: .30,
+          headTilt: -.4, faceTilt: .15, headTurn: -.35, gazeHeight: .35, footTurn: .30,
           legs: { right: { kneeSpread: .48, footSpread: .6, kneeHeight: .28, landing: .18 } } }
       : { weightShift: -.2, shoulderTilt: -.9, footSpread: .5, kneeSpread: .4,
           headTilt: 1, headTurn: 1, gazeHeight: -.1, footTurn: -.70,

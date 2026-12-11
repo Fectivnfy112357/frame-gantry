@@ -51,6 +51,7 @@ interface Pose {
   footSpread?: number
   kneeSpread?: number
   headTilt?: number
+  faceTilt?: number
   headTurn?: number
   gazeHeight?: number
   footTurn?: number
@@ -253,8 +254,8 @@ function figureAnchors({ cols, rows, proportion, bodyRatios, stance, hands, pose
   const floor = rows * (1 - groundMargin)
   const relaxed = stance === 'relaxed'
   const { weightShift = 0, shoulderTilt = 0, footSpread = 0, kneeSpread = 0,
-    headTilt = 0, headTurn = 0, gazeHeight = 0, footTurn = 0 } = pose ?? {}
-  if ([weightShift, shoulderTilt, footSpread, kneeSpread, headTilt, headTurn, gazeHeight, footTurn]
+    headTilt = 0, faceTilt = headTilt, headTurn = 0, gazeHeight = 0, footTurn = 0 } = pose ?? {}
+  if ([weightShift, shoulderTilt, footSpread, kneeSpread, headTilt, faceTilt, headTurn, gazeHeight, footTurn]
     .some((value) => !Number.isFinite(value) || Math.abs(value) > 1)) {
     throw new Error('Figure pose controls must be finite and within [-1, 1]')
   }
@@ -265,22 +266,26 @@ function figureAnchors({ cols, rows, proportion, bodyRatios, stance, hands, pose
       y: floor - base.y }
   }
   const head = translate('head')
-  const headAngle = headTilt * Math.PI / 6
-  const headCos = Math.cos(headAngle)
-  const headSin = Math.sin(headAngle)
-  const localHead = (x: number, y: number): Point => ({
-    x: head.x + height * headSize * (x * headCos - y * headSin),
-    y: head.y + height * headSize * (x * headSin + y * headCos)
-  })
+  const headSpace = (tilt: number) => {
+    const angle = tilt * Math.PI / 6
+    const cosine = Math.cos(angle)
+    const sine = Math.sin(angle)
+    return (x: number, y: number): Point => ({
+      x: head.x + height * headSize * (x * cosine - y * sine),
+      y: head.y + height * headSize * (x * sine + y * cosine)
+    })
+  }
+  const localHead = headSpace(headTilt)
+  const localFace = headSpace(faceTilt)
   const faceTurn = .023 * headTurn
   const neck = translate('neck')
   const chest = translate('chest')
   const hip = translate('hip')
   const body: Partial<Record<Joint, Point>> = {
     head, neck, chest, hip, crown: localHead(0, -.075),
-    face: localHead(faceTurn * .6, .015),
-    mouth: localHead(.011 + faceTurn, .055),
-    chin: localHead(faceTurn * .6, .075),
+    face: localFace(faceTurn * .6, .015),
+    mouth: localFace(.011 + faceTurn, .055),
+    chin: localFace(faceTurn * .6, .075),
     collar: { x: neck.x, y: neck.y + .028 * height },
     waist: { x: hip.x - .011 * height, y: hip.y - .075 * height },
     'skirt-hem': { x: hip.x, y: hip.y + .055 * height },
@@ -330,7 +335,7 @@ function figureAnchors({ cols, rows, proportion, bodyRatios, stance, hands, pose
     const { mid } = figureIk({ root, target: [hand.x, hand.y], lengths,
       poleHint: [shoulder.x + .3 * height * d, shoulder.y + .16 * height] })
     body[`temple-${side}`] = localHead(.065 * d, -.047)
-    body[`eye-${side}`] = localHead(.027 * d * (1 - .25 * Math.abs(headTurn)) + faceTurn, .019 - .013 * gazeHeight)
+    body[`eye-${side}`] = localFace(.027 * d * (1 - .25 * Math.abs(headTurn)) + faceTurn, .019 - .013 * gazeHeight)
     body[`shoulder-${side}`] = shoulder
     body[`elbow-${side}`] = mid
     body[`sleeve-top-${side}`] = along(shoulder, mid, sleeve)
@@ -494,6 +499,9 @@ export function compileFigureSketch(sketch: FigureSketch) {
       const origin = placement.axisFrom ? anchors[placement.axisFrom] : undefined
       const primary = typeof placement.at === 'string' ? placement.at : placement.at.from
       const onHead = /^(head|crown|face|chin|mouth|temple-|eye-)/.test(primary)
+      const onFace = /^(face|chin|mouth|eye-)/.test(primary)
+      const headTilt = sketch.pose?.headTilt ?? 0
+      const tilt = onFace ? sketch.pose?.faceTilt ?? headTilt : onHead ? headTilt : 0
       const scale = onHead ? sketch.bodyRatios?.head ?? 1 : 1
       const { width: across = 1, height: along = 1 } = placement.scale ?? {}
       if (![across, along].every((value) => Number.isFinite(value) && value > 0)) {
@@ -503,7 +511,7 @@ export function compileFigureSketch(sketch: FigureSketch) {
         size: [width * scale * across / sketch.cols, widths[placement.height] * height * scale * along / sketch.rows],
         offset: [at.x / sketch.cols - .5, at.y / sketch.rows - .5], coverageSamples: 4,
         rotation: origin ? Math.atan2(at.y - origin.y, at.x - origin.x) * 180 / Math.PI
-          : onHead ? (sketch.pose?.headTilt ?? 0) * 30 : 0 }
+          : tilt * 30 }
     }
     const [start, end] = placement.extent ?? [0, 1]
     if (!(start >= -.5 && start < end && end <= 1.5)) {
