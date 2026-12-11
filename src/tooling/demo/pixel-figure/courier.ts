@@ -1,5 +1,5 @@
 export function buildCourier(draw) {
-  const { frame, span, ribbon, shapeRibbonBends, band, panel, between, region,
+  const { frame, span, ribbon, shapeRibbonBends, band, fringe, panel, between, region,
     capsule, lens, flare, cover, resizeFrame, orientFrame } = draw
   const rounded = capsule({ lean: 0, taper: .1, roundness: .3 })
   const boot = flare({ opening: .72, hem: 1, slant: .08 })
@@ -51,6 +51,8 @@ export function buildCourier(draw) {
           between('elbow-right', 'tress-sweep-right', .48)], 'narrow', 'flowing') },
       { id: 'scarf-border', color: 'cuff', outline: false, materialFlow: 'along-ribbon',
         placement: band('breeze-scarf', [.1, .9], [.69, .9]) },
+      { id: 'scarf-fringe', color: 'cuff', outline: false,
+        placement: fringe('breeze-scarf', [.52, .96], [.87, 1.30]) },
       { id: 'neck', shape: rounded, color: 'skin', outline: false,
         placement: span('face', 'collar', 'narrow'), lighting: 'skin' },
       { id: 'head', shape: 'oval', color: 'skin', placement: frame('face', 'face'), lighting: 'skin' },

@@ -1,6 +1,6 @@
 export function buildFigure(draw, alternate = false) {
   const { frame, resizeFrame, orientFrame, span, ribbon, spaceRibbonByLength, pinRibbonWidths, bendRibbonTip,
-    shapeRibbonBends, cutRibbon, band, panel, between, beyond, region, cover,
+    shapeRibbonBends, cutRibbon, band, fringe, panel, between, beyond, region, cover,
     capsule, lens, arc, flare, materialLight, silhouette } = draw
   const garment = capsule({ lean: -.12, taper: .38, roundness: .19 })
   const stocking = capsule({ lean: .07, taper: -.11, roundness: .10 })
@@ -72,6 +72,9 @@ export function buildFigure(draw, alternate = false) {
           contour: silhouette(side === 'left' ? { left: -.03, right: .052, top: -.186, bottom: -.0825 }
             : { left: .11, bottom: -.11 }),
           materialFlow: side === 'right' ? 'along-ribbon' : undefined },
+        ...(side === 'right' ? [{ id: 'right-tail-fringe', color: 'turquoise', outline: false,
+          tint: [0, -.20, -.24], feather: .13, lighting: materialLight('lacquer', 0),
+          placement: fringe('right-tress', [.68, 1], [.83, 1.25]) }] : []),
         { id: side + '-tress-shadow', color: side === 'left' ? 'cyan' : 'turquoise',
           placement: band(side + '-tress', side === 'left' ? [.30, .90] : [.40, 1],
             side === 'left' ? [.78, 1] : { start: [.25, .86], middle: [.15, .83], end: [.48, 1] }),

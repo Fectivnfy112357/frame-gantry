@@ -23,7 +23,7 @@ type Placement = { kind: 'frame'; at: Landmark; width: Width; height: Width; sca
   | { kind: 'ribbon'; through: readonly Landmark[]; width: Width; profile: RibbonProfile; edges?: RibbonEdges;
     fork?: RibbonFork; spacing?: 'arc'; tipBend?: number; cutout?: { along: Range; across: BandAcross };
     guideWidths?: readonly { left: number; right: number }[]; tension?: number }
-  | { kind: 'band'; on: string; along: Range; across: BandAcross }
+  | { kind: 'band'; on: string; along: Range; across: BandAcross; extend?: true }
   | { kind: 'panel'; on: string; along: Range; lane: 'left' | 'center' | 'right'; breadth: number }
   | { kind: 'region'; through: readonly Landmark[]; roundness: number }
 type Range = readonly [number, number]
@@ -116,6 +116,8 @@ export const figureSketchTools = {
     Extract<Placement, { kind: 'ribbon' }> => ({ ...placement, cutout: { along, across } }),
   band: (on: string, along: Range, across: BandAcross): Extract<Placement, { kind: 'band' }> =>
     ({ kind: 'band', on, along, across }),
+  fringe: (on: string, along: Range, across: BandAcross): Extract<Placement, { kind: 'band' }> =>
+    ({ kind: 'band', on, along, across, extend: true }),
   panel: (on: string, along: Range, lane: 'left' | 'center' | 'right',
     breadth: number): Extract<Placement, { kind: 'panel' }> =>
     ({ kind: 'panel', on, along, lane, breadth }),
@@ -211,12 +213,16 @@ function splitTip(polygon: Point[], { depth, spread }: RibbonFork): Point[] {
   return [...outsideLeft, ...insideLeft.reverse(), ...insideRight.slice(1), ...outsideRight.reverse()]
 }
 
-function bandPolygon(polygon: Point[], along: Range, across: BandAcross): Point[] {
+function bandPolygon(polygon: Point[], along: Range, across: BandAcross, extend = false): Point[] {
   const [head, middleSection, tail] = 'start' in across
     ? [across.start, across.middle, across.end]
     : [across, across, across]
-  for (const [start, end] of [along, head, middleSection, tail]) {
-    if (!(start >= 0 && start < end && end <= 1)) throw new Error('Band intervals must increase within [0, 1]')
+  if (!(along[0] >= 0 && along[0] < along[1] && along[1] <= 1)) {
+    throw new Error('Band length interval must increase within [0, 1]')
+  }
+  const [min, max] = extend ? [-.75, 1.75] : [0, 1]
+  for (const [start, end] of [head, middleSection, tail]) {
+    if (!(start >= min && start < end && end <= max)) throw new Error('Band width is outside its permitted range')
   }
   const last = polygon.length / 2 - 1
   const [start, end] = along.map((t) => t * last)
@@ -418,7 +424,8 @@ export function compileFigureSketch(sketch: FigureSketch) {
       return { ...part, shape: 'oval', size: [1, 1], coverageSamples: 4,
         ...('materialFlow' in part && part.materialFlow === 'along-ribbon'
           ? { materialCoordinates: ribbonCoordinates(parent) } : {}),
-        clipTo: placement.on, resolvedPath: polygonPath(bandPolygon(parent, placement.along, placement.across)) }
+        clipTo: placement.extend ? part.clipTo : placement.on,
+        resolvedPath: polygonPath(bandPolygon(parent, placement.along, placement.across, placement.extend)) }
     }
     const width = widths[placement.width] * height
     if (placement.kind === 'ribbon') {
