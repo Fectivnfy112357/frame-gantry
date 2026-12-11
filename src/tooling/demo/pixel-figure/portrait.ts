@@ -30,9 +30,10 @@ export function buildFigure(draw, alternate = false) {
     pose: alternate
       ? { weightShift: .5, shoulderTilt: .4, footSpread: .3, kneeSpread: -.2,
           headTilt: -.4, headTurn: -.35, gazeHeight: .35, footTurn: .30,
-          legs: { right: { kneeSpread: .48, footSpread: .6, kneeHeight: .28 } } }
+          legs: { right: { kneeSpread: .48, footSpread: .6, kneeHeight: .28, landing: .18 } } }
       : { weightShift: -.2, shoulderTilt: -.9, footSpread: .5, kneeSpread: .4,
-          headTilt: 1, headTurn: 1, gazeHeight: -.1, footTurn: -.70 },
+          headTilt: 1, headTurn: 1, gazeHeight: -.1, footTurn: -.70,
+          legs: { left: { landing: -.35 }, right: { landing: -.35 } } },
     draping: alternate ? { right: { sweep: -.6, swing: -.4, drop: -.7, curl: -.8, tipDrop: -.35 } } : {
       left: { swing: -.1, drop: -.1, curl: -.7 },
       right: { sweep: -.02, swing: -.1, drop: -.54, curl: -.65, tipDrop: .50 }

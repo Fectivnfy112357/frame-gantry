@@ -54,7 +54,7 @@ interface Pose {
   headTurn?: number
   gazeHeight?: number
   footTurn?: number
-  legs?: Partial<Record<Side, { kneeSpread?: number; footSpread?: number; kneeHeight?: number }>>
+  legs?: Partial<Record<Side, { kneeSpread?: number; footSpread?: number; kneeHeight?: number; landing?: number }>>
 }
 interface Draping {
   sweep?: number
@@ -295,7 +295,8 @@ function figureAnchors({ cols, rows, proportion, bodyRatios, stance, hands, pose
     const sideFootSpread = pose?.legs?.[side]?.footSpread ?? footSpread
     const sideKneeSpread = pose?.legs?.[side]?.kneeSpread ?? kneeSpread
     const kneeHeight = pose?.legs?.[side]?.kneeHeight ?? 0
-    if (![sideFootSpread, sideKneeSpread, kneeHeight].every((value) => Number.isFinite(value) && Math.abs(value) <= 1)) {
+    const landing = pose?.legs?.[side]?.landing ?? 0
+    if (![sideFootSpread, sideKneeSpread, kneeHeight, landing].every((value) => Number.isFinite(value) && Math.abs(value) <= 1)) {
       throw new Error('Leg pose controls must be finite and within [-1, 1]: ' + side)
     }
     ankle.x += ((relaxed ? (side === 'right' ? .041 : .038) : .008) + .041 * sideFootSpread) * height * d
@@ -336,10 +337,11 @@ function figureAnchors({ cols, rows, proportion, bodyRatios, stance, hands, pose
     body[`knee-${side}`] = knee
     body[`stocking-top-${side}`] = along(thigh, knee, .44)
     body[`ankle-${side}`] = ankle
-    body[`floor-${side}`] = { x: ankle.x + .013 * height * d, y: floor - .017 * height }
-    body[`heel-${side}`] = { x: ankle.x - .011 * height * d, y: floor - .022 * height }
+    const landingX = ankle.x + .065 * height * landing * d
+    body[`floor-${side}`] = { x: landingX + .013 * height * d, y: floor - .017 * height }
+    body[`heel-${side}`] = { x: landingX - .011 * height * d, y: floor - .022 * height }
     body[`toe-${side}`] = {
-      x: ankle.x + (.025 + .025 * footTurn) * height * d,
+      x: landingX + (.025 + .025 * footTurn) * height * d,
       y: floor - (.014 - .008 * footTurn) * height
     }
     const { sweep = 0, swing = 0, drop = 0, curl = 0, tipDrop = 0 } = draping?.[side] ?? {}
