@@ -15,6 +15,7 @@ import { solveCharacter } from './figure/character.ts'
 import { solveTimeline } from './motion/timeline.ts'
 import { solveCameraDoc } from './motion/camera-doc.ts'
 import { MEMBER_NAMES } from './catalog.ts'
+import { paintPixels } from '../../../../src/tooling/demo/pixel-paint/paint.ts'
 
 export const AUTHORING_GLOBAL = '__renderSdkAuthoring'
 
@@ -27,6 +28,7 @@ export function install(win: any): any {
     toolNames: MEMBER_NAMES.filter((name) => /^(geo|form|path)\./.test(name)),
     /** L0 静态预计算 + L2 有界烘焙（mount 期一次） */
     solve: {
+      pixelPaint: paintPixels,
       shape: shapeSolve,
       stage: stageAssemble,
       character: solveCharacter,
