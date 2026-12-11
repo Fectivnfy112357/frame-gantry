@@ -39,7 +39,8 @@ type Piece = Omit<Part, 'parent' | 'offset' | 'at' | 'size' | 'rotation' | 'reso
   'widthProfile' | 'materialCoordinates'> & (
   { placement: Extract<Placement, { kind: 'frame' | 'span' | 'panel' }>; shape: Part['shape'] }
   | { placement: Extract<Placement, { kind: 'ribbon' }>; shape?: never; materialFlow?: 'along-ribbon' }
-  | { placement: Extract<Placement, { kind: 'band' | 'region' }>; shape?: never }
+  | { placement: Extract<Placement, { kind: 'band' }>; shape?: never; materialFlow?: 'along-ribbon' }
+  | { placement: Extract<Placement, { kind: 'region' }>; shape?: never }
 )
 type Gesture = 'rest' | 'touch-collar' | 'wave'
 type ArmGuide = { gesture: Gesture; reach?: number; flare?: number; sleeve?: number }
@@ -395,6 +396,8 @@ export function compileFigureSketch(sketch: FigureSketch) {
       const parent = ribbons.get(placement.on)
       if (!parent) throw new Error('A band requires an earlier unclipped ribbon: ' + placement.on)
       return { ...part, shape: 'oval', size: [1, 1], coverageSamples: 4,
+        ...('materialFlow' in part && part.materialFlow === 'along-ribbon'
+          ? { materialCoordinates: ribbonCoordinates(parent) } : {}),
         clipTo: placement.on, resolvedPath: polygonPath(bandPolygon(parent, placement.along, placement.across)) }
     }
     const width = widths[placement.width] * height

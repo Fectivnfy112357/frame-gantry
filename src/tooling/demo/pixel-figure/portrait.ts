@@ -56,9 +56,10 @@ export function buildFigure(draw, alternate = false) {
         { id: side + '-tress-shadow', color: side === 'left' ? 'cyan' : 'turquoise',
           placement: band(side + '-tress', side === 'left' ? [.30, .90] : [.40, 1],
             side === 'left' ? [.78, 1] : { start: [.25, .86], middle: [.15, .83], end: [.48, 1] }),
-          outline: false, feather: .22, opacity: side === 'left' ? .45 : 1,
-          tint: [0, 0, side === 'left' ? -.29 : .04],
-          lighting: materialLight('lacquer', side === 'left' ? -.60 : 0) }
+          outline: false, feather: .22, opacity: side === 'left' ? .45 : .70,
+          tint: [0, 0, side === 'left' ? -.36 : -.12],
+          materialFlow: 'along-ribbon',
+          lighting: materialLight('lacquer', side === 'left' ? 0 : .65) }
       ]),
       ...['left', 'right'].flatMap((side) => [
         { id: side + '-thigh', shape: stocking, color: 'skin',
@@ -105,7 +106,7 @@ export function buildFigure(draw, alternate = false) {
       ...(alternate ? [{ id: 'sash', color: 'rose', outline: false, lighting: 'lacquer',
         placement: cutRibbon(ribbon(['shoulder-left', 'chest', 'waist', 'thigh-right'], 'limb', 'tapered',
           { left: [1, .7, 1], right: [1, 1.3, 1] }, { depth: .22, spread: .5 }), [.22, .75], [.18, .82]) },
-      { id: 'sash-trim', color: 'pearl', outline: false,
+      { id: 'sash-trim', color: 'pearl', outline: false, materialFlow: 'along-ribbon',
         placement: band('sash', [.36, .57], { start: [.40, .60], middle: [.50, .70], end: [.60, .80] }) }] : []),
       { id: 'tie', shape: capsule({ lean: -.36, taper: .32, roundness: .11 }), color: 'cyan',
         placement: cover(fitted('collar', 'tie-tip', 'narrow', 1.35), alternate ? [0, 1] : [.20, 1.1]), lighting: 'enamel' },
