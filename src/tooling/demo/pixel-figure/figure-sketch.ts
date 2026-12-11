@@ -17,7 +17,7 @@ type Side = 'left' | 'right'
 type Point = { x: number; y: number }
 type Landmark = Joint | { from: Joint; to: Joint; fraction: number }
 type FrameScale = { width?: number; height?: number }
-type Placement = { kind: 'frame'; at: Joint; width: Width; height: Width; scale?: FrameScale; axisFrom?: Joint }
+type Placement = { kind: 'frame'; at: Landmark; width: Width; height: Width; scale?: FrameScale; axisFrom?: Joint }
   | { kind: 'span'; from: Joint; to: Joint; width: Width; overlap: 'none' | 'join'; breadth?: number;
     profile?: WidthProfile; extent?: Range }
   | { kind: 'ribbon'; through: readonly Landmark[]; width: Width; profile: RibbonProfile; edges?: RibbonEdges;
@@ -87,7 +87,7 @@ export const figureSketchTools = {
   materialLight,
   silhouette: ({ top = 0, right = 0, bottom = 0, left = 0 }: OutlineSides): NonNullable<Part['contour']> =>
     ({ radius: [0, 0, 0, 0], detail: [right, bottom, left, top] }),
-  frame: (at: Joint, width: Width, height = width): Extract<Placement, { kind: 'frame' }> =>
+  frame: (at: Landmark, width: Width, height = width): Extract<Placement, { kind: 'frame' }> =>
     ({ kind: 'frame', at, width, height }),
   resizeFrame: (placement: Extract<Placement, { kind: 'frame' }>, scale: FrameScale): Extract<Placement, { kind: 'frame' }> =>
     ({ ...placement, scale }),
@@ -485,9 +485,10 @@ export function compileFigureSketch(sketch: FigureSketch) {
     }
     if (!part.shape) throw new Error('A frame or span requires a shape: ' + part.id)
     if (placement.kind === 'frame') {
-      const at = anchors[placement.at]
+      const at = resolve(placement.at)
       const origin = placement.axisFrom ? anchors[placement.axisFrom] : undefined
-      const onHead = /^(head|face|chin|mouth|temple-|eye-)/.test(placement.at)
+      const primary = typeof placement.at === 'string' ? placement.at : placement.at.from
+      const onHead = /^(head|crown|face|chin|mouth|temple-|eye-)/.test(primary)
       const scale = onHead ? sketch.bodyRatios?.head ?? 1 : 1
       const { width: across = 1, height: along = 1 } = placement.scale ?? {}
       if (![across, along].every((value) => Number.isFinite(value) && value > 0)) {

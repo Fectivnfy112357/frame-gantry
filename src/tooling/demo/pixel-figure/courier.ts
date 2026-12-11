@@ -3,6 +3,7 @@ export function buildCourier(draw) {
     capsule, lens, flare, cover, resizeFrame, orientFrame } = draw
   const rounded = capsule({ lean: 0, taper: .1, roundness: .3 })
   const boot = flare({ opening: .72, hem: 1, slant: .08 })
+  const bagAnchor = between('thigh-left', 'waist', .24)
   return {
     cols: 90, rows: 130, pitch: 6,
     proportion: 'tall',
@@ -40,10 +41,10 @@ export function buildCourier(draw) {
           placement: orientFrame(frame('hand-' + side, 'narrow', 'finger'), 'elbow-' + side) }
       ]),
       { id: 'satchel-strap', color: 'pleat', outline: false,
-        placement: ribbon(['shoulder-right', 'chest', 'waist', 'thigh-left'], 'finger', 'open-ended') },
+        placement: ribbon(['shoulder-right', 'chest', 'waist', bagAnchor], 'finger', 'open-ended') },
       { id: 'satchel', color: 'pleat', shape: flare({ opening: .82, hem: 1, lean: .06 }),
-        placement: resizeFrame(frame('thigh-left', 'sleeve', 'limb'), { width: 1.12 }), lighting: 'enamel' },
-      { id: 'satchel-buckle', color: 'cuff', shape: 'oval', placement: frame('thigh-left', 'detail') },
+        placement: resizeFrame(frame(bagAnchor, 'sleeve', 'limb'), { width: 1.12 }), lighting: 'enamel' },
+      { id: 'satchel-buckle', color: 'cuff', shape: 'oval', placement: frame(bagAnchor, 'detail') },
       { id: 'breeze-scarf', color: 'linen', outline: false, lighting: 'satin', materialFlow: 'along-ribbon',
         placement: ribbon(['collar', between('shoulder-right', 'elbow-right', .42),
           between('elbow-right', 'tress-sweep-right', .48)], 'narrow', 'flowing') },
