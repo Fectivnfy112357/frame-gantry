@@ -6,6 +6,9 @@ export function buildFigure(draw, alternate = false) {
     cols: 90, rows: 130, pitch: 6,
     proportion: alternate ? 'compact' : 'tall',
     stance: alternate ? 'balanced' : 'relaxed',
+    pose: alternate
+      ? { weightShift: .5, shoulderTilt: .4, footSpread: .3, kneeSpread: -.2 }
+      : { weightShift: -.2, shoulderTilt: -.9, footSpread: .5, kneeSpread: .4 },
     hands: alternate ? { left: 'rest', right: 'wave' } : { left: 'touch-collar', right: 'rest' },
     palette: alternate ? 'graphite' : 'stage',
     pieces: [

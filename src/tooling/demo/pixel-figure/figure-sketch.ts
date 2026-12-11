@@ -30,6 +30,12 @@ type Piece = Omit<Part, 'parent' | 'offset' | 'at' | 'size' | 'rotation' | 'reso
   | { placement: Extract<Placement, { kind: 'ribbon' | 'band' }>; shape?: never }
 )
 type Gesture = 'rest' | 'touch-collar' | 'wave'
+interface Pose {
+  weightShift?: number
+  shoulderTilt?: number
+  footSpread?: number
+  kneeSpread?: number
+}
 
 export interface FigureSketch {
   cols: number
@@ -38,6 +44,7 @@ export interface FigureSketch {
   proportion: 'tall' | 'compact'
   stance: 'relaxed' | 'balanced'
   hands: Record<Side, Gesture>
+  pose?: Pose
   pieces: Piece[]
   palette?: 'stage' | 'graphite'
 }
@@ -95,7 +102,7 @@ function edgeScale([root, middle, tip]: EdgeProfile, t: number): number {
   return from + (to - from) * blend
 }
 
-function figureAnchors({ cols, rows, proportion, stance, hands }: FigureSketch) {
+function figureAnchors({ cols, rows, proportion, stance, hands, pose }: FigureSketch) {
   if (!Number.isInteger(cols) || !Number.isInteger(rows) || cols < 16 || rows < 16) {
     throw new Error('Figure canvas requires integer columns and rows of at least 16')
   }
@@ -104,10 +111,15 @@ function figureAnchors({ cols, rows, proportion, stance, hands }: FigureSketch) 
     shoulderRatio: proportion === 'tall' ? .155 : .175, legRatio: proportion === 'tall' ? .564 : .43 } })
   const floor = rows * .987
   const relaxed = stance === 'relaxed'
+  const { weightShift = 0, shoulderTilt = 0, footSpread = 0, kneeSpread = 0 } = pose ?? {}
+  if ([weightShift, shoulderTilt, footSpread, kneeSpread].some((value) => !Number.isFinite(value) || Math.abs(value) > 1)) {
+    throw new Error('Figure pose controls must be finite and within [-1, 1]')
+  }
   const translate = (name: string): Point => {
     const base = rig.joints[name]
     const sway = relaxed ? .014 * base.y - .068 * height * Math.sin(Math.PI * base.y / height) : 0
-    return { x: cols * .50 + base.x + sway, y: floor - base.y }
+    return { x: cols * .50 + base.x + sway + .068 * height * weightShift * Math.sin(Math.PI * base.y / height),
+      y: floor - base.y }
   }
   const head = translate('head')
   const neck = translate('neck')
@@ -129,12 +141,13 @@ function figureAnchors({ cols, rows, proportion, stance, hands }: FigureSketch) 
     const d = side === 'left' ? -1 : 1
     const suffix = side === 'left' ? 'L' : 'R'
     const shoulder = translate('shoulder' + suffix)
+    shoulder.y += d * .034 * height * shoulderTilt
     const ankle = translate('foot' + suffix)
-    ankle.x += (relaxed ? (side === 'right' ? .041 : .038) : .008) * height * d
+    ankle.x += ((relaxed ? (side === 'right' ? .041 : .038) : .008) + .041 * footSpread) * height * d
     ankle.y -= .061 * height
     const thigh = { x: hip.x + .047 * height * d, y: hip.y }
     const knee = translate('knee' + suffix)
-    knee.x += (relaxed && side === 'right' ? .028 : 0) * height
+    knee.x += ((relaxed && side === 'right' ? .028 : 0) + d * .036 * kneeSpread) * height
     const gesture = hands[side]
     const target = gesture === 'touch-collar' ? { x: neck.x + .041 * height * d, y: neck.y + .067 * height }
       : gesture === 'wave' ? { x: shoulder.x + d * .149 * height, y: shoulder.y - .085 * height }
