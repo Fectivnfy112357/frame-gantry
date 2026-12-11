@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ASSEMBLY_VERSION, RefuseError, readCaptureCredential } from '@framegantry/schema'
@@ -64,6 +64,38 @@ test('CT-QC-01 候选编译链：凭据封存可复算，篡改 bundle 后在接
     (err: unknown) => err instanceof RefuseError && (err as RefuseError).reason === 'E_CAPTURE_COMPOSITION_UNBOUND'
   )
   assert.doesNotThrow(() => assertCaptureArgv(compiled.artifact, ['--composition=' + compiled.artifact.entry]))
+  // 重复旗标：宿主若取最后一次，只查第一处就是旁路——两处都必须指回产物
+  const dupGoodLast = ['--composition=' + compiled.artifact.entry, '--composition=' + otherPage]
+  const dupGoodFirst = ['--composition=' + otherPage, '--composition=' + compiled.artifact.entry]
+  for (const argv of [dupGoodLast, dupGoodFirst]) {
+    assert.throws(
+      () => assertCaptureArgv(compiled.artifact, argv),
+      (err: unknown) => err instanceof RefuseError && (err as RefuseError).reason === 'E_CAPTURE_COMPOSITION_MISMATCH'
+    )
+  }
+
+  // 分片旁路（第二轮复核的阻断项）：真正 spawn 的 argv 来自 buildArgv，也必须被绑住
+  const bypassFrames = join(compiled.artifact.workDir, 'frames-bypass')
+  await assert.rejects(
+    () =>
+      renderArtifact(compiled.artifact, compiled.plan, {
+        root,
+        outDir: compiled.artifact.workDir,
+        framesDir: bypassFrames,
+        workers: 1,
+        envDrift: false,
+        argv: ['--composition=' + compiled.artifact.entry, '--output=' + bypassFrames],
+        segments: [
+          { index: 0, start: 0, end: 4, frames: 5 },
+          { index: 1, start: 5, end: 9, frames: 5 }
+        ],
+        buildArgv: () => ['--composition=' + otherPage, '--output=' + bypassFrames]
+      }),
+    (err: unknown) => err instanceof RefuseError && (err as RefuseError).reason === 'E_CAPTURE_COMPOSITION_MISMATCH'
+  )
+  // 目录本身会在接纳后先建出来；判据是「没有新帧」，不是「目录不存在」
+  const bypassFrameFiles = existsSync(bypassFrames) ? readdirSync(bypassFrames).filter((n) => n.endsWith('.png')) : []
+  assert.deepEqual(bypassFrameFiles, [], 'bind failure must not produce any frame')
 
   // 篡改：往同一个 bundle 里追加一段（同名替换资源/改产物的最简形式）
   const bundle = credential.sealed.components[0]!.bundleFile

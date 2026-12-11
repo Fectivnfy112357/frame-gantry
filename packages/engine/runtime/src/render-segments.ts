@@ -160,6 +160,8 @@ async function renderSegmented(
       opts.buildArgv !== undefined ? opts.buildArgv({ startFrame: seg.start, endFrame: seg.end }) : opts.argv,
       dir
     )
+    // 分片真正 spawn 的是这份重建后的 argv：与接纳处同一判据，不能只查 opts.argv
+    assertCaptureArgv(artifact, argv)
     const result = await renderFramesStage(artifact, plan, {
       backend: 'chrome-swiftshader',
       workers: opts.workers,
@@ -291,6 +293,8 @@ export async function renderArtifact(
     partial && opts.buildArgv
       ? withOutput(opts.buildArgv({ startFrame: partial.start, endFrame: partial.end }), framesDir)
       : opts.argv
+  // 最终 spawn 用的 argv（可能来自 buildArgv）都要绑回产物
+  assertCaptureArgv(artifact, argv)
 
   const first = await renderFramesStage(artifact, plan, {
     backend: 'chrome-swiftshader',

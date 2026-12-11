@@ -184,20 +184,24 @@ export const COMPOSITION_FLAG = '--composition='
  * 凭据是捕获身份的唯一权威，所以「抓哪一页」不能由调用方在接纳之后重写。
  */
 export function assertCaptureArgv(artifact: BuildArtifact, argv: readonly string[]): void {
-  const flag = argv.find((a) => a.startsWith(COMPOSITION_FLAG))
-  if (!flag) {
+  // 查**全部** `--composition=`：只看第一处在「宿主取最后一次」时就是一条旁路。
+  const flags = argv.filter((a) => a.startsWith(COMPOSITION_FLAG))
+  if (flags.length === 0) {
     throw new RefuseError('E_CAPTURE_COMPOSITION_UNBOUND', {
       what: 'argv 里没有 ' + COMPOSITION_FLAG + '，无法把这次捕获绑到产物',
       why: '没有 --composition= 时宿主抓哪一页不由产物决定，凭据也就失去约束力',
       alternatives: ['用 buildHyperframesArgv({ compositionFile: artifact.entry, ... }) 生成 argv']
     })
   }
-  const target = resolve(flag.slice(COMPOSITION_FLAG.length))
-  if (target !== resolve(artifact.entry)) {
-    throw new RefuseError('E_CAPTURE_COMPOSITION_MISMATCH', {
-      what: 'argv 的合成页与产物不符：' + target,
-      why: '凭据绑定的是编译产物那一页；用同一份凭据抓别的页面会让下游把它当成该闭包的捕获',
-      alternatives: ['把 --composition 指回 ' + artifact.entry]
-    })
+  const entry = resolve(artifact.entry)
+  for (const [i, flag] of flags.entries()) {
+    const target = resolve(flag.slice(COMPOSITION_FLAG.length))
+    if (target !== entry) {
+      throw new RefuseError('E_CAPTURE_COMPOSITION_MISMATCH', {
+        what: 'argv 第 ' + (i + 1) + ' 个合成页与产物不符：' + target,
+        why: '凭据绑定的是编译产物那一页；用同一份凭据抓别的页面会让下游把它当成该闭包的捕获',
+        alternatives: ['把 --composition 全部指回 ' + artifact.entry]
+      })
+    }
   }
 }
