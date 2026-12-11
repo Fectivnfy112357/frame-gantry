@@ -1,4 +1,4 @@
-import { readFileSync, existsSync } from 'node:fs'
+import { readFileSync, existsSync, realpathSync } from 'node:fs'
 import { resolve, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { refuseOrRun, parseCaptureBackend, loadTheme } from '@framegantry/sdk'
@@ -93,6 +93,13 @@ export const HELP_TEXT = [
   '  --assembly <file>             候选装配图（独立版本 qpa/1.0.0）；只做 render|preflight，不跑发布门禁',
   '',
   'assembly: 成功也只返回 12（候选链不产生发布合格结论）；图不可解释返回 11（F3），旗标/外层形状错误返回 20',
+  '',
+  'inspect（显式诊断，不是 Entry）: framegantry inspect --media <film.mp4> [--out <runDir>]',
+  '  --structure <record.json>     读内部结构记录（缺省读 <out>/internal/structure-record.json）',
+  '  --credential <file.json>      黑场凭证（可重复）；只豁免与之匹配的区间，分母仍是全片',
+  '  --preset <file.json>          对照预设（可重复）；口径未证明等价时只报「不可比」',
+  '  --expected-black <file.json>  作者自标黑场（只标注不豁免）  --step <n> --max-frames <n>',
+  '  退出码：0 体检完成；20 用法错；13 成片不可解码（不是 0）',
   '',
   'other: --out <dir> --workers <n> --json --theme <id> --baseline <id> --register-baseline <id>',
   ''
@@ -296,10 +303,110 @@ export async function runDescribeCommand(argv: string[]): Promise<number> {
   return -1
 }
 
+/**
+ * `inspect`：显式诊断入口（QP4-03）。它不是 `Entry`，
+ * 因此不占 Sheet 里的入口枚举、不改退出码语义：成功 0、用法错 20、成片不可解码 13。
+ */
+export async function runInspectCommand(argv: string[]): Promise<number> {
+  let media: string | undefined
+  let outDir: string | undefined
+  let structure: string | undefined
+  let json = false
+  let step: number | undefined
+  let maxFrames: number | undefined
+  const credentialFiles: string[] = []
+  const presetFiles: string[] = []
+  let expectedBlackFile: string | undefined
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i]
+    if (arg === '--media') media = argv[++i]
+    else if (arg === '--out') outDir = argv[++i]
+    else if (arg === '--structure') structure = argv[++i]
+    else if (arg === '--credential') credentialFiles.push(argv[++i] ?? '')
+    else if (arg === '--preset') presetFiles.push(argv[++i] ?? '')
+    else if (arg === '--expected-black') expectedBlackFile = argv[++i]
+    else if (arg === '--step') step = Number.parseInt(argv[++i] ?? '', 10)
+    else if (arg === '--max-frames') maxFrames = Number.parseInt(argv[++i] ?? '', 10)
+    else if (arg === '--json') json = true
+    else throw new UsageError('E_USAGE', 'unknown inspect option: ' + arg)
+  }
+  if (!media) throw new UsageError('E_USAGE', 'inspect requires --media <film.mp4>')
+  const mediaPath = resolve(media)
+  if (!existsSync(mediaPath)) throw new UsageError('E_USAGE', 'cannot read media: ' + mediaPath)
+  const readJson = (file: string): unknown => {
+    const at = resolve(file)
+    if (!existsSync(at)) throw new UsageError('E_USAGE', 'cannot read ' + at)
+    try {
+      return JSON.parse(readFileSync(at, 'utf8')) as unknown
+    } catch {
+      throw new UsageError('E_USAGE', 'not JSON: ' + at)
+    }
+  }
+  const { inspectFilm } = await import('@framegantry/sdk')
+  const report = await inspectFilm({
+    mediaPath,
+    ...(outDir ? { outDir: resolve(outDir) } : {}),
+    ...(structure ? { structureRecordPath: resolve(structure) } : {}),
+    ...(credentialFiles.length > 0 ? { credentials: credentialFiles.map((f) => readJson(f)) as never } : {}),
+    ...(presetFiles.length > 0 ? { presets: presetFiles.map((f) => readJson(f)) as never } : {}),
+    ...(expectedBlackFile
+      ? { expectedBlack: (readJson(expectedBlackFile) as { expectedBlack?: never })?.expectedBlack }
+      : {}),
+    ...(Number.isFinite(step) ? { step: step as number } : {}),
+    ...(Number.isFinite(maxFrames) ? { maxFrames: maxFrames as number } : {})
+  })
+  if (json) process.stdout.write(JSON.stringify(report) + '\n')
+  else {
+    process.stdout.write(
+      'coverage: ' +
+        report.coverage.pct.toFixed(2) +
+        '% (denominator=' +
+        report.coverage.denominator +
+        ', reference band ' +
+        report.coverage.referenceBand.lower +
+        '-' +
+        report.coverage.referenceBand.upper +
+        '% ' +
+        (report.coverage.referenceBand.comparable ? 'comparable' : 'NOT comparable') +
+        ')\n'
+    )
+    process.stdout.write('deviations: ' + String(report.deviations.filter((d) => !d.exempted).length) + '\n')
+    for (const d of report.deviations) {
+      if (d.exempted) continue
+      process.stdout.write(
+        '  frames ' +
+          d.startFrame +
+          '..' +
+          d.endFrame +
+          ' (' +
+          d.tStartSec.toFixed(2) +
+          's..' +
+          d.tEndSec.toFixed(2) +
+          's)' +
+          (d.declared ? ' [declared, unverified]' : '') +
+          '\n'
+      )
+    }
+    for (const issue of report.credentialIssues)
+      process.stdout.write('credential #' + issue.index + ': ' + issue.reason + '\n')
+  }
+  return 0
+}
+
 export async function main(argv: string[]): Promise<number> {
   try {
     const metaCode = await runDescribeCommand(argv)
     if (metaCode >= 0) return metaCode
+    if (argv[0] === 'inspect') {
+      try {
+        return await runInspectCommand(argv.slice(1))
+      } catch (err) {
+        if (err instanceof UsageError) throw err
+        // 成片不可解码/量不到：这是「体检没做成」，不是用法错，也不是 0。
+        process.stderr.write('inspect failed: ' + (err instanceof Error ? err.message : String(err)) + '\n')
+        return 13
+      }
+    }
     const args = parseArgs(argv)
     if (args.help) {
       process.stdout.write(HELP_TEXT ?? '')
@@ -560,5 +667,18 @@ export async function main(argv: string[]): Promise<number> {
   }
 }
 
-const invokedDirectly = process.argv[1] !== undefined && /cli\/src\/index\.ts$/.test(process.argv[1])
+// 直接执行判定要同时认三种落点：仓库里的 .ts、打包后的 .js、以及 npm bin shim（argv[1] 是 .bin/ 下的软链）。
+// 用 realpath 与 import.meta.url 比，而不是匹配路径字符串：shim 路径不以 index.js 结尾，
+// 只按后缀判会让装完的 CLI 静默退出 0（本轮实际踩到）。
+const entryScript = (process.argv[1] ?? '').split('\\').join('/')
+const invokedDirectly =
+  entryScript.endsWith('/cli/src/index.ts') ||
+  (() => {
+    if (entryScript.length === 0) return false
+    try {
+      return realpathSync(process.argv[1] as string) === fileURLToPath(import.meta.url)
+    } catch {
+      return false
+    }
+  })()
 if (invokedDirectly) void main(process.argv.slice(2)).then((c) => process.exit(c))
