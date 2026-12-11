@@ -7,6 +7,26 @@ import { drawPixelScene } from '../pixel-paint/drawing.ts'
 import { buildFigure } from './portrait.ts'
 import { buildCourier } from './courier.ts'
 
+const clipRect = (left, right) => [
+  ['M', left, 2], ['L', right, 2], ['L', right, 12], ['L', left, 12], ['Z']
+]
+const clipFixture = [
+  { id: 'base', color: 'linen', resolvedPath: clipRect(2, 8) },
+  { id: 'window', color: 'ink', resolvedPath: clipRect(5, 12), clipTo: 'base' },
+  { id: 'insert', color: 'cyan', resolvedPath: clipRect(6, 11), clipTo: 'window' },
+].map((part) => ({ shape: 'oval', size: [1, 1], outline: false, ...part }))
+for (const edgeSampling of ['hard', 'area']) {
+  const scene = { cells: 16, rows: 16, pitch: 1, grid: false, background: '#ffffff', edgeSampling }
+  const { pixels } = drawPixelScene({ ...scene, parts: clipFixture })
+  const { pixels: exposed } = drawPixelScene({ ...scene, parts: clipFixture.map((part) => part.id === 'window'
+    ? { ...part, clipTo: undefined } : part) })
+  const outside = (6 * 16 + 9) * 4
+  const inside = (6 * 16 + 6) * 4
+  assert.deepEqual(pixels.slice(outside, outside + 4), new Uint8ClampedArray([255, 255, 255, 255]))
+  assert.notDeepEqual(exposed.slice(outside, outside + 4), pixels.slice(outside, outside + 4))
+  assert.deepEqual(exposed.slice(inside, inside + 4), pixels.slice(inside, inside + 4))
+}
+
 for (const client of ['portrait', 'courier']) {
   const spriteSource = readFileSync('src/tooling/demo/pixel-figure/' + client + '.ts', 'utf8')
   assert.doesNotMatch(spriteSource, /art-direction|baseline|size\s*:|offset\s*:|#[\da-f]{6}\b|\[\s*['"][MLQCVZ]['"]/i)

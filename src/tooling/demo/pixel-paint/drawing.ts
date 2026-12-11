@@ -218,6 +218,7 @@ export function drawPixelScene({ cells, rows = cells, pitch, parts, colorAdjustm
   const paths = new Map<string, PathCmd[]>()
   const cutouts = new Map<string, PathCmd[][]>()
   const contours = new Map<string, ContourAdjustment>()
+  const clipChains = new Map<string, NonNullable<Layer['ancestorClips']>>()
   const layers: Layer[] = parts.map((part) => {
     const { x, y, w, h } = boxes.get(part.id)
     const [hue, saturation, light] = tones[part.color]
@@ -239,6 +240,10 @@ export function drawPixelScene({ cells, rows = cells, pitch, parts, colorAdjustm
     const path = part.resolvedPath ?? pathFor(part.shape, x, y, w, h, part.mirror ?? false, part.rotation, part.widthProfile)
     const clip = part.clipTo ? paths.get(part.clipTo) : undefined
     if (part.clipTo && !clip) throw new Error('Unknown clipping shape: ' + part.clipTo)
+    const parentChain = part.clipTo ? clipChains.get(part.clipTo) : undefined
+    if (clip && part.clipTo) {
+      clipChains.set(part.id, [{ path: clip, contour: contours.get(part.clipTo) }, ...(parentChain ?? [])])
+    }
     paths.set(part.id, path)
     const knockouts = part.clipTo ? [...(cutouts.get(part.clipTo) ?? [])] : []
     if (part.resolvedCutout) knockouts.push(part.resolvedCutout)
@@ -254,6 +259,7 @@ export function drawPixelScene({ cells, rows = cells, pitch, parts, colorAdjustm
       ...(part.materialSampling ? { materialSampling: part.materialSampling } : {}),
       ...(part.folds ? { folds: part.folds } : {}),
       ...(clip ? { clip } : {}),
+      ...(parentChain?.length ? { ancestorClips: parentChain } : {}),
       ...(part.contour ? { contour: part.contour } : {}),
       ...(part.clipTo && contours.has(part.clipTo) ? { clipContour: contours.get(part.clipTo) } : {}),
       color: [shade(-0.18, shadowHue), shade(0, 0), shade(0.22, highlightHue)],

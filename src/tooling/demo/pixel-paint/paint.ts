@@ -27,6 +27,7 @@ export interface Layer {
   knockouts?: PathCmd[][]
   contour?: ContourAdjustment
   clipContour?: ContourAdjustment
+  ancestorClips?: { path: PathCmd[]; contour?: ContourAdjustment }[]
   color: string | readonly [string, string, string]
   samples?: number
   outline?: string
@@ -241,6 +242,10 @@ export function paintPixels({ width, height, background, layers, edgeSampling = 
     const clip = !smoothEdge && clipPoints ? toMask(clipPoints) : undefined
     const fillSamples = smoothEdge ? areaMask(width, height, samples, points, phase) : undefined
     const clipSamples = smoothEdge && clipPoints ? areaMask(width, height, samples, clipPoints, phase) : undefined
+    const ancestorMasks = layer.ancestorClips?.map(({ path, contour }) => {
+      const boundary = adjustedOutline(formPath({ cmds: path, closed: true }).points, contour)
+      return smoothEdge ? areaMask(width, height, samples, boundary, phase) : toMask(boundary)
+    })
     const knockouts = layer.knockouts?.map((path) => {
       const { points: hole } = formPath({ cmds: path, closed: true })
       return smoothEdge ? areaMask(width, height, samples, hole, phase) : toMask(hole)
@@ -396,6 +401,7 @@ export function paintPixels({ width, height, background, layers, edgeSampling = 
         const i = y * width + x
         if (smoothEdge ? coverage[i] === 0 : coverage[i] < .5 || (clip && clip[i] < .5)) continue
         if (!smoothEdge && knockouts?.some((mask) => mask[i] >= .5)) continue
+        if (!smoothEdge && ancestorMasks?.some((mask) => mask[i] < .5)) continue
         const edge = Boolean(outline && [i - 1, i + 1, i - width, i + width].some((n) =>
           coverage[n] < .5 && (!joinedCoverage || joinedCoverage.every((mask) => !(mask[n] >= .5)))))
         const center = sampleMaterial ? undefined : shadeAt(x + .5, y + .5, edge)
@@ -405,6 +411,7 @@ export function paintPixels({ width, height, background, layers, edgeSampling = 
               const index = (y * samples + sy) * width * samples + x * samples + sx
               if ((fillSamples && !fillSamples[index]) || (clipSamples && !clipSamples[index])) continue
               if (smoothEdge && knockouts?.some((mask) => mask[index])) continue
+              if (smoothEdge && ancestorMasks?.some((mask) => !mask[index])) continue
               const { fill, alpha, materialU, materialV } = center ??
                 shadeAt(x + (sx + .5 + phase) / samples, y + (sy + .5 + phase) / samples, edge)
               if (samplesTrace && alpha > 0) samplesTrace.set(index, compositeContribution(samplesTrace.get(index),

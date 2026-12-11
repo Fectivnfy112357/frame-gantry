@@ -5,6 +5,9 @@ export function buildFigure(draw, alternate = false, attachedReturn = false, fab
   const garment = capsule({ lean: -.12, taper: .38, roundness: .19 })
   const stocking = capsule({ lean: .07, taper: -.11, roundness: .10 })
   const darkFabric = alternate ? undefined : [9, -.10, -.04]
+  const eyeAnchor = (side) => alternate ? 'eye-' + side
+    : between('eye-' + side, 'chin', side === 'left' ? .15 : .28)
+  const eyeEdgeSampling = (side) => !alternate && side === 'left' ? 'area' : 'hard'
   const fitted = (from, to, size, breadth, profile) =>
     span(from, to, size, 'join', alternate ? 1 : breadth, profile)
   const inlay = (on, color, along, lane, breadth, finish) => ({
@@ -237,8 +240,12 @@ export function buildFigure(draw, alternate = false, attachedReturn = false, fab
             : side === 'right' ? span('crown', 'temple-right', 'detail', 'none')
               : frame(beyond('head', 'temple-left', .40), 'detail'), mirror: side === 'right' },
         { id: side + '-eye', shape: lens({ lift: .61, belly: .39, tilt: side === 'left' ? .20 : -.18 }),
-          color: 'linen', edgeSampling: 'hard', placement: frame('eye-' + side, 'finger', 'detail') },
-        { id: side + '-iris', shape: 'oval', color: 'iris', edgeSampling: 'hard', placement: frame('eye-' + side, 'detail'),
+          color: 'linen', edgeSampling: eyeEdgeSampling(side),
+          ...(!alternate ? { clipTo: 'face' } : {}),
+          placement: resizeFrame(frame(eyeAnchor(side), 'finger', 'detail'), alternate ? {}
+            : side === 'left' ? { height: 1.25 } : { width: 1.32 }) },
+        { id: side + '-iris', shape: 'oval', color: 'iris', edgeSampling: eyeEdgeSampling(side),
+          placement: resizeFrame(frame(eyeAnchor(side), 'detail'), !alternate && side === 'left' ? { height: 1.25 } : {}),
           clipTo: side + '-eye', lighting: 'enamel' }
       ]),
       { id: 'mouth', shape: lens({ lift: .38, belly: .62, tilt: .18 }), color: 'coral',
