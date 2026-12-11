@@ -1,5 +1,5 @@
 export function buildFigure(draw, alternate = false) {
-  const { frame, span, ribbon, band, panel, capsule, lens, arc, materialLight, silhouette } = draw
+  const { frame, span, ribbon, band, panel, capsule, lens, arc, flare, materialLight, silhouette } = draw
   const garment = capsule({ lean: -.12, taper: .38, roundness: .19 })
   const stocking = capsule({ lean: .07, taper: -.11, roundness: .10 })
   const darkFabric = alternate ? undefined : [9, -.10, -.04]
@@ -43,7 +43,7 @@ export function buildFigure(draw, alternate = false) {
           lighting: side === 'left' ? 'lacquer' : materialLight('lacquer', -.30),
           tint: side === 'left' ? [-9, -.10, -.03] : [0, 0, .15],
           contrast: side === 'left' ? .6 : 1.25,
-          contour: silhouette(side === 'left' ? { left: -.11, top: -.11, bottom: -.11 }
+          contour: silhouette(side === 'left' ? { left: -.0825, top: -.0825, bottom: -.0825 }
             : { left: .11, bottom: -.11 }),
           materialFlow: side === 'right' ? 'along-ribbon' : undefined },
         { id: side + '-tress-shadow', color: side === 'left' ? 'cyan' : 'turquoise',
@@ -60,13 +60,15 @@ export function buildFigure(draw, alternate = false) {
             alternate ? { left: [.9, .8, .7], right: [.9, .8, .7] }
               : { left: [.72, .46, .32], right: [1.08, .82, .68] }),
           lighting: 'satin' },
-        { id: side + '-boot', shape: capsule({ lean: .24, taper: .52, roundness: .15 }), color: 'ink', tint: darkFabric,
+        { id: side + '-boot', shape: !alternate && side === 'left' ? flare({ opening: .70, hem: 1, lean: -.15 })
+          : capsule({ lean: .24, taper: .52, roundness: .15 }), color: 'ink', tint: darkFabric,
           placement: fitted('ankle-' + side, 'floor-' + side, 'limb', .65, alternate ? undefined : [.65, .65, .8]),
           lighting: 'enamel' },
         { id: side + '-boot-trim', shape: lens({ lift: .38, belly: .62, squareness: .6 }), color: 'cyan',
           placement: frame('floor-' + side, 'limb', 'detail'), outline: false }
       ]),
-      { id: 'skirt', shape: 'skirt', color: 'ink', tint: alternate ? undefined : [9, -.10, .13],
+      { id: 'skirt', shape: alternate ? flare({ opening: .55, hem: 1, slant: .10 }) : 'skirt',
+        color: 'ink', tint: alternate ? undefined : [9, -.10, .13],
         contrast: alternate ? undefined : .85,
         contour: silhouette(alternate ? { right: -.16, bottom: .20 } : { right: .32, top: -.11, bottom: -.32 }),
         placement: fitted('waist', 'skirt-hem', 'skirt', 1.35, alternate ? undefined : [1.4, .95, .65]),

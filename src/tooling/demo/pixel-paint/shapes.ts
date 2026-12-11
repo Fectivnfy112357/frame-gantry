@@ -25,17 +25,20 @@ type Capsule = {
   roundness: number
   bend?: number
 }
+type Flare = { opening: number; hem: number; lean?: number; slant?: number }
 export type ConstructedShape =
   | { kind: 'stroke'; spec: Stroke }
   | { kind: 'lens'; spec: Lens }
   | { kind: 'arc'; spec: Arc }
   | { kind: 'capsule'; spec: Capsule }
+  | { kind: 'flare'; spec: Flare }
 
 export const pixelShapes = {
   stroke: (spec: Stroke): ConstructedShape => ({ kind: 'stroke', spec }),
   lens: (spec: Lens): ConstructedShape => ({ kind: 'lens', spec }),
   arc: (spec: Arc): ConstructedShape => ({ kind: 'arc', spec }),
-  capsule: (spec: Capsule): ConstructedShape => ({ kind: 'capsule', spec })
+  capsule: (spec: Capsule): ConstructedShape => ({ kind: 'capsule', spec }),
+  flare: (spec: Flare): ConstructedShape => ({ kind: 'flare', spec })
 }
 
 type Point = [number, number]
@@ -80,10 +83,23 @@ function capsuleOutline({ lean, taper, roundness, bend = 0 }: Capsule): Point[] 
   return contour(side(-1), side(1))
 }
 
+function flareOutline({ opening, hem, lean = 0, slant = 0 }: Flare): Point[] {
+  if (![opening, hem].every((value) => value > 0 && value <= 1)
+    || ![lean, slant].every((value) => Number.isFinite(value) && Math.abs(value) <= .5)) {
+    throw new Error('Flare requires opening and hem within (0, 1] and lean and slant within [-.5, .5]')
+  }
+  const side = (sign: number) => samples.map((t): Point => [
+    lean * (t - .5) + sign * (opening + (hem - opening) * t) / 2,
+    t + sign * slant * t / 2
+  ])
+  return contour(side(-1), side(1))
+}
+
 export function buildOutline(shape: ConstructedShape): PathCmd[] {
   const data = shape.kind === 'stroke' ? strokeOutline(shape.spec)
     : shape.kind === 'lens' ? lensOutline(shape.spec)
-      : shape.kind === 'capsule' ? capsuleOutline(shape.spec) : arcOutline(shape.spec)
+      : shape.kind === 'capsule' ? capsuleOutline(shape.spec)
+        : shape.kind === 'flare' ? flareOutline(shape.spec) : arcOutline(shape.spec)
   const left = Math.min(...data.map(([x]) => x))
   const right = Math.max(...data.map(([x]) => x))
   const top = Math.min(...data.map(([, y]) => y))
