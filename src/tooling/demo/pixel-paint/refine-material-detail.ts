@@ -13,6 +13,7 @@ const scene = compilePixelSketch(sketch, 'portrait-study')
 const { cells, pitch } = scene
 const count = cells ** 2
 const directional = process.argv[3] === 'directional'
+const crisp = process.argv[3] === 'crisp'
 const trace = { owner: new Int32Array(count).fill(-1), u: new Float32Array(count),
   v: new Float32Array(count), contributions: [] as MaterialContribution[][] }
 const logical = drawPixelScene({ ...scene, pitch: 1 }, trace).pixels
@@ -52,8 +53,15 @@ for (const [layer, part] of scene.parts.entries()) {
     if ([11, 15, 20].every((value, c) => Math.abs(reference.data[i + c] - value) <= 5)) return []
     return [{ ...fragment, sample }]
   })
-  if (observations.length < (directional ? 9 : 18)) continue
-  const brushes = directional
+  if (observations.length < (directional || crisp ? 9 : 18)) continue
+  const brushes = crisp ? [
+      { radiusU: .17, radiusV: .065, angle: 0, hardness: .52 },
+      { radiusU: .19, radiusV: .07, angle: Math.PI / 4, hardness: .48 },
+      { radiusU: .18, radiusV: .065, angle: Math.PI / 2, hardness: .52 },
+      { radiusU: .19, radiusV: .07, angle: -Math.PI / 4, hardness: .48 },
+      { radiusU: .095, radiusV: .095, hardness: .58 },
+      { radiusU: .14, radiusV: .11, hardness: .45 }
+    ] : directional
     ? [
         { radiusU: .23, radiusV: .075, angle: 0 },
         { radiusU: .23, radiusV: .08, angle: Math.PI / 4 },
@@ -63,7 +71,7 @@ for (const [layer, part] of scene.parts.entries()) {
       ]
     : [.14, .22, .32].map((radius) => ({ radiusU: radius, radiusV: radius }))
   const candidates = brushes.flatMap((brush) => {
-    const division = directional ? 12 : brush.radiusU < .20 ? 10 : 7
+    const division = crisp ? 15 : directional ? 12 : brush.radiusU < .20 ? 10 : 7
     return Array.from({ length: (division + 1) ** 2 }, (_, k) => {
       const detail = { ...brush, u: k % (division + 1) / division, v: Math.floor(k / (division + 1)) / division }
       const influence = observations.flatMap(({ u, v, weight, sample }) => {
@@ -71,13 +79,14 @@ for (const [layer, part] of scene.parts.entries()) {
         return strength > .045 ? [{ strength, sample }] : []
       })
       return { detail, influence }
-    }).filter(({ influence }) => influence.length >= (directional ? 4 : 7))
+    }).filter(({ influence }) => influence.length >= (crisp || directional ? 4 : 7))
   })
 
   const original = part.materialDetails ?? []
   const staged: MaterialDetail[] = []
   const changed = new Map<number, number[]>()
-  const iterations = Math.min(directional ? 24 : 16, Math.ceil(observations.length / (directional ? 7 : 10)))
+  const iterations = Math.min(crisp ? 30 : directional ? 24 : 16,
+    Math.ceil(observations.length / (crisp ? 6 : directional ? 7 : 10)))
   for (let i = 0; i < iterations; i++) {
     let next: MaterialDetail | undefined
     let nextInfluence: { strength: number; sample: number }[] = []

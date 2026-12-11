@@ -66,12 +66,17 @@ export function buildSketch(draw) {
           { id: id + '-light', parent: id, shape: 'oval', color: 'pearl', dock: draw.dock('left', 'upper'), fit: draw.fit('compact', 'compact'), outline: false },
           { id: id + '-bounce', parent: id, clipTo: id, shape: 'oval', color: 'cyan', dock: draw.dock('center', 'bottom'),
             fit: draw.fit('medium', 'small'), outline: false, feather: .25 },
+          ...(side === 'right' ? [{ id: id + '-inner-corner', parent: id, clipTo: id,
+            shape: draw.lens({ lift: .43, belly: .57, tilt: .32, squareness: .52 }), color: 'lash',
+            dock: draw.dock('left', 'middle'), fit: draw.fit('small'), outline: false }] : []),
           { id: id + '-blush', parent: 'face', shape: 'oval', color: 'rose', dock: draw.dock(side, 'lower'), fit: draw.fit('compact', 'small'), outline: false, lighting: 'skin', feather: .30 }
         ]
       }),
       { id: 'mouth', parent: 'face', shape: 'oval', color: 'coral', dock: draw.dock('center', 'bottom'), fit: draw.fit('small', 'small'), outline: false },
       { id: 'cap', parent: 'fringe-base', shape: 'cap', color: 'linen', dock: draw.dock('center', 'top'), fit: draw.fit('full', 'broad'),
         lighting: 'satin' },
+      { id: 'cap-ruffle', parent: 'cap', shape: draw.lens({ lift: .5, belly: .5, squareness: .46 }),
+        color: 'linen', dock: draw.dock('left', 'upper'), fit: draw.fit('tiny'), outline: false },
       { id: 'tuft', parent: 'fringe-base', color: 'blue', dock: draw.dock('left', 'top'), fit: draw.fit('medium', 'compact'),
         shape: draw.arc({ curvature: -.90, thickness: .09, turn: .62, taper: .52 }), outline: false },
       { id: 'clip', parent: 'bangs', shape: 'bow', color: 'cyan', dock: draw.dock('right', 'middle'), fit: draw.fit('small', 'compact'), lighting: 'enamel' },

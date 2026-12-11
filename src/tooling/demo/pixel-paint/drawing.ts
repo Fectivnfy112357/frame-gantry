@@ -105,6 +105,23 @@ export function gridResponse(x: number, y: number, pitch: number) {
   return { gain: gridGain[gx] * gridGain[gy], bias: gridBias[gx] * gridGain[gy] + gridBias[gy] }
 }
 
+export function resolvePartBoxes(cells: number, parts: Part[]) {
+  const canvas = { x: 0, y: 0, w: cells, h: cells }
+  const boxes = new Map<string, typeof canvas>()
+  for (const part of parts) {
+    const parent = part.parent ? boxes.get(part.parent) : canvas
+    if (!parent) throw new Error('Unknown parent: ' + part.parent)
+    const [horizontal, vertical] = part.at ?? ['center', 'middle']
+    const [dx, dy] = part.offset ?? [0, 0]
+    const w = parent.w * part.size[0]
+    const h = parent.h * part.size[1]
+    const x = parent.x + parent.w * (xAnchor[horizontal] + dx) - w / 2
+    const y = parent.y + parent.h * (yAnchor[vertical] + dy) - h / 2
+    boxes.set(part.id, { x, y, w, h })
+  }
+  return boxes
+}
+
 function pathFor(shape: Part['shape'], left: number, top: number, w: number, h: number, mirror: boolean): PathCmd[] {
   const tokens = (typeof shape === 'string' ? outlines[shape] : buildOutline(shape).flat().join(' ')).split(' ')
   const path: PathCmd[] = []
@@ -129,20 +146,11 @@ export function drawPixelScene({ cells, pitch, parts, colorAdjustment }: {
 }, trace?: Parameters<typeof paintPixels>[1]) {
   const background = '#0b0f14'
   const bg = parseHex(background)
-  const canvas = { x: 0, y: 0, w: cells, h: cells }
-  const boxes = new Map<string, typeof canvas>()
+  const boxes = resolvePartBoxes(cells, parts)
   const paths = new Map<string, PathCmd[]>()
   const contours = new Map<string, ContourAdjustment>()
   const layers: Layer[] = parts.map((part) => {
-    const parent = part.parent ? boxes.get(part.parent) : canvas
-    if (!parent) throw new Error('Unknown parent: ' + part.parent)
-    const [horizontal, vertical] = part.at ?? ['center', 'middle']
-    const [dx, dy] = part.offset ?? [0, 0]
-    const w = parent.w * part.size[0]
-    const h = parent.h * part.size[1]
-    const x = parent.x + parent.w * (xAnchor[horizontal] + dx) - w / 2
-    const y = parent.y + parent.h * (yAnchor[vertical] + dy) - h / 2
-    boxes.set(part.id, { x, y, w, h })
+    const { x, y, w, h } = boxes.get(part.id)
     const [hue, saturation, light] = tones[part.color]
     const [hueShift, saturationShift, lightShift] = colorAdjustment?.[part.color] ?? [0, 0, 0]
     const [localHue, localSaturation, localLight] = part.tint ?? [0, 0, 0]

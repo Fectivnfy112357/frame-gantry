@@ -113,6 +113,7 @@ export interface MaterialDetail {
   radiusU: number
   radiusV: number
   angle?: number
+  hardness?: number
   tint: [number, number, number]
 }
 
@@ -124,7 +125,9 @@ export function detailWeight(u: number, v: number, detail: Omit<MaterialDetail, 
   const sine = angle ? Math.sin(angle) : 0
   const distance = ((dx * cosine + dy * sine) / detail.radiusU) ** 2
     + ((-dx * sine + dy * cosine) / detail.radiusV) ** 2
-  return Math.max(0, 1 - distance) ** 2
+  const hardness = detail.hardness ?? 0
+  const falloff = Math.max(0, 1 - Math.max(0, distance - hardness) / (1 - hardness))
+  return falloff ** 2
 }
 
 export interface MaterialContribution {
