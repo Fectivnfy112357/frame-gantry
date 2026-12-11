@@ -240,3 +240,23 @@ test('CT-QC-14 声明的曲线进渲染链：响应值按实例逐帧注入宿�
   assert.equal(missing.faults[0]!.code, 'E_ASM_R4_RESPONSE_SLOT_MISSING')
   assert.equal(missing.faults[0]!.pointer, '/camera/shots/0/response/source')
 })
+
+test('CT-QC-14 旧图只有效果区间（没有 curve）：解释零失败、宿主页无 rsp', async () => {
+  const plain = doc()
+  const legacy = doc({
+    camera: {
+      shots: [
+        {
+          ...plain.camera!.shots[0]!,
+          response: { stage: 'three' as const, from: 0, to: 11 }
+        }
+      ]
+    }
+  } as Partial<AssemblyDoc>)
+  const out = interpretAssembly(legacy, flightResolution())
+  assert.deepEqual(out.faults, [], '只有 stage/from/to 的 response 不是绑定声明，不该被要求 scale/source')
+  const compiled = await compileInto('legacy-response', legacy)
+  const html = readFileSync(compiled.artifact.entry, 'utf8')
+  assert.ok(!html.includes('"rsp":'), '没有 curve 的 response 不产生逐帧响应值，宿主页不多出字段')
+  assert.ok(html.includes('var CAMERA_TRACK = ['), '旧图的相机链仍然工作')
+})
