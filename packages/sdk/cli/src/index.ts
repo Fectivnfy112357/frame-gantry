@@ -343,14 +343,24 @@ export async function runInspectCommand(argv: string[]): Promise<number> {
     }
   }
   const { inspectFilm } = await import('@framegantry/sdk')
+  type BlackIntervalCredential = import('@framegantry/sdk').BlackIntervalCredential
+  type PresetRange = import('@framegantry/sdk').PresetRange
   const report = await inspectFilm({
     mediaPath,
     ...(outDir ? { outDir: resolve(outDir) } : {}),
     ...(structure ? { structureRecordPath: resolve(structure) } : {}),
-    ...(credentialFiles.length > 0 ? { credentials: credentialFiles.map((f) => readJson(f)) as never } : {}),
-    ...(presetFiles.length > 0 ? { presets: presetFiles.map((f) => readJson(f)) as never } : {}),
+    ...(credentialFiles.length > 0
+      ? { credentials: credentialFiles.map((f) => readJson(f) as BlackIntervalCredential) }
+      : {}),
+    ...(presetFiles.length > 0 ? { presets: presetFiles.map((f) => readJson(f) as PresetRange) } : {}),
     ...(expectedBlackFile
-      ? { expectedBlack: (readJson(expectedBlackFile) as { expectedBlack?: never })?.expectedBlack }
+      ? {
+          expectedBlack: (
+            readJson(expectedBlackFile) as {
+              expectedBlack?: Array<{ startFrame: number; endFrame: number; reason: string }>
+            }
+          )?.expectedBlack
+        }
       : {}),
     ...(Number.isFinite(step) ? { step: step as number } : {}),
     ...(Number.isFinite(maxFrames) ? { maxFrames: maxFrames as number } : {})

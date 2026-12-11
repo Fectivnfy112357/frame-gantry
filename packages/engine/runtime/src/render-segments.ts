@@ -300,10 +300,6 @@ async function renderSegmented(
  * 对外入口：跑完真实渲染后补「合成时刻」结构事实（QP4-01 的 runtime 段）。
  * 记录缺失时什么都不做——不为了能写记录而拦住出片（K2：记录不是前置条件）。
  */
-/**
- * 对外入口：跑完真实渲染后补「合成时刻」结构事实（QP4-01 的 runtime 段）。
- * 记录缺失时什么都不做——不为了能写记录而拦住出片（K2：记录不是前置条件）。
- */
 export async function renderArtifact(
   artifact: BuildArtifact,
   plan: RenderPlan,
