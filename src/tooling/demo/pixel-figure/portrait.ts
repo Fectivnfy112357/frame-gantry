@@ -13,6 +13,8 @@ export function buildFigure(draw, alternate = false) {
     cols: 90, rows: 130, pitch: 6,
     edgeSampling: alternate ? 'area' : 'hard',
     proportion: alternate ? 'compact' : 'tall',
+    fill: alternate ? .88 : .945,
+    groundMargin: alternate ? .04 : .021,
     stance: alternate ? 'balanced' : 'relaxed',
     pose: alternate
       ? { weightShift: .5, shoulderTilt: .4, footSpread: .3, kneeSpread: -.2,

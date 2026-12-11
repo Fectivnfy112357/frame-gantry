@@ -58,6 +58,8 @@ export interface FigureSketch {
   pitch: number
   edgeSampling?: 'hard' | 'area'
   proportion: 'tall' | 'compact'
+  fill?: number
+  groundMargin?: number
   stance: 'relaxed' | 'balanced'
   hands: Record<Side, Gesture | ArmGuide>
   pose?: Pose
@@ -178,14 +180,17 @@ function bandPolygon(polygon: Point[], along: Range, across: Range): Point[] {
   return [...sections.map(([left]) => left), ...sections.reverse().map(([, right]) => right)]
 }
 
-function figureAnchors({ cols, rows, proportion, stance, hands, pose, draping }: FigureSketch) {
+function figureAnchors({ cols, rows, proportion, stance, hands, pose, draping, fill = .955,
+  groundMargin = .013 }: FigureSketch) {
   if (!Number.isInteger(cols) || !Number.isInteger(rows) || cols < 16 || rows < 16) {
     throw new Error('Figure canvas requires integer columns and rows of at least 16')
   }
-  const height = rows * .955
+  if (!(fill > 0 && fill <= 1)) throw new Error('Figure fill must be within (0, 1]')
+  if (!(groundMargin >= 0 && groundMargin < 1)) throw new Error('Figure ground margin must be within [0, 1)')
+  const height = rows * fill
   const rig = figureRig({ proportions: { height, headRatio: proportion === 'tall' ? .146 : .20,
     shoulderRatio: proportion === 'tall' ? .155 : .175, legRatio: proportion === 'tall' ? .564 : .43 } })
-  const floor = rows * .987
+  const floor = rows * (1 - groundMargin)
   const relaxed = stance === 'relaxed'
   const { weightShift = 0, shoulderTilt = 0, footSpread = 0, kneeSpread = 0,
     headTilt = 0, headTurn = 0, gazeHeight = 0 } = pose ?? {}
