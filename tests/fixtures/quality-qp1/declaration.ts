@@ -292,7 +292,8 @@ export function renderDeclarationFrame(
   decl: Declaration,
   deliveryName: string,
   frame: number,
-  fonts: readonly FontTable[]
+  fonts: readonly FontTable[],
+  basis: 'design' | 'composition' = 'design'
 ): ResolvedFrame {
   if (!decl || decl.version !== 'qp1-decl-v1') fail('E_DECL_VERSION', '/version', 'expected qp1-decl-v1')
   if (!Number.isFinite(decl.fps) || decl.fps <= 0) fail('E_DECL_FPS', '/fps', 'expected positive fps')
@@ -308,14 +309,43 @@ export function renderDeclarationFrame(
   const groups = decl.groups.map((group, g) => {
     const resolved = atomsOf(decl, group, frame, fonts, phase)
     const clip = group.clip ? (nums(group.clip, 4, 'E_DECL_CLIP', '/' + group.id + '/clip') as unknown as Rect) : undefined
-    // 与实现者夹具同一口径：SVG 按设计尺寸出图，画幅缩放交给页面上的 transform
-    const svg = renderVectorAtoms(resolved.design[0], resolved.design[1], resolved.atoms, clip)
+    // 两种采样基准：design = 按设计尺寸出 SVG 再 CSS 放大（实现者夹具口径）；composition = SVG 自己按画幅
+    // 光栅化（viewBox 仍是设计尺寸）。后者用于和历史侧「直接在合成尺寸画布上绘制」对齐比较。
+    const svg =
+      basis === 'composition'
+        ? renderVectorAtoms(resolved.design[0], resolved.design[1], resolved.atoms, clip).replace(
+            'x="0" y="0" width="' + resolved.design[0] + '" height="' + resolved.design[1] + '"',
+            'width="' + width + '" height="' + height + '" viewBox="0 0 ' + resolved.design[0] + ' ' + resolved.design[1] + '"'
+          )
+        : renderVectorAtoms(resolved.design[0], resolved.design[1], resolved.atoms, clip)
     return {
       id: group.id,
       svg: g === 0 ? svg : svg.replaceAll('vp-clip', 'decl-clip-' + group.id).replaceAll('vp-g', 'decl-g-' + group.id + '-')
     }
   })
   const [x, y] = fit.bounds
+  if (basis === 'composition') {
+    // 合成基准：不靠 CSS 放大，SVG 直接铺满画幅，留白即背景
+    const body = groups
+      .map((g, i) =>
+        i === 0
+          ? g.svg
+          : '<div style="position:absolute;inset:0">' +
+            g.svg.replace(
+              'x="0" y="0" width="' + dw + '" height="' + dh + '"',
+              'width="' + width + '" height="' + height + '" viewBox="0 0 ' + dw + ' ' + dh + '"'
+            ) +
+            '</div>'
+      )
+      .join('')
+    return {
+      groups,
+      html: '<div style="position:absolute;inset:0;background:' + decl.background + '">' + body + '</div>',
+      phase,
+      scale: fit.scale,
+      bounds: fit.bounds
+    }
+  }
   const head =
     '<div style="position:absolute;inset:0;background:' +
     decl.background +
