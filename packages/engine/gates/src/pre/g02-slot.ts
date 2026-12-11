@@ -26,8 +26,13 @@ export const g02: Gate = {
             limit: 'within the declared input constraints',
             remediation:
               v.ruleId === 'G2/SLOT-MAXLEN'
-                ? 'shorten slots.' + v.field.replace(/^inputs\[/, '').replace(/\]$/, '') + ' to at most ' +
-                  String(m.inputs.find((input) => 'inputs[' + input.name + ']' === v.field)?.maxLength ?? 'the declared maxLength') +
+                ? 'shorten slots.' +
+                  v.field.replace(/^inputs\[/, '').replace(/\]$/, '') +
+                  ' to at most ' +
+                  String(
+                    m.inputs.find((input) => 'inputs[' + input.name + ']' === v.field)?.maxLength ??
+                      'the declared maxLength'
+                  ) +
                   ' Unicode code points'
                 : 'adjust slots.' + v.field.replace(/^inputs\[/, '').replace(/\]$/, '') + ' to satisfy manifest.inputs',
             evidence: 'plan.json#/components/' + inst.instancePath,

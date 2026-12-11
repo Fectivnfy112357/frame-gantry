@@ -254,33 +254,57 @@ export function scanPerFrameFullScreenGradient(file: string, source: string) {
       continue
     }
     if (blockComment) {
-      if (ch === '*' && next === '/') { blockComment = false; i++ }
+      if (ch === '*' && next === '/') {
+        blockComment = false
+        i++
+      }
       continue
     }
     if (quote) {
-      if (ch === '\\') { i++; continue }
+      if (ch === '\\') {
+        i++
+        continue
+      }
       if (ch === quote) quote = ''
       continue
     }
-    if (ch === '/' && next === '/') { lineComment = true; i++; continue }
-    if (ch === '/' && next === '*') { blockComment = true; i++; continue }
-    if (ch === "'" || ch === '"' || ch.charCodeAt(0) === 96) { quote = ch; continue }
+    if (ch === '/' && next === '/') {
+      lineComment = true
+      i++
+      continue
+    }
+    if (ch === '/' && next === '*') {
+      blockComment = true
+      i++
+      continue
+    }
+    if (ch === "'" || ch === '"' || ch.charCodeAt(0) === 96) {
+      quote = ch
+      continue
+    }
     if (ch === '{') depth++
-    if (ch === '}' && --depth === 0) { bodyEnd = i; break }
+    if (ch === '}' && --depth === 0) {
+      bodyEnd = i
+      break
+    }
   }
   if (bodyEnd < 0) return []
   const body = source.slice(open + 1, bodyEnd)
   const hasGradient = /createLinearGradient\s*\(/.test(body)
-  const hasFullCanvasFill = /\bfillRect\s*\(\s*0\s*,\s*0\s*,\s*(?:canvas\.)?width\s*,\s*(?:canvas\.)?height\s*\)/.test(body)
+  const hasFullCanvasFill = /\bfillRect\s*\(\s*0\s*,\s*0\s*,\s*(?:canvas\.)?width\s*,\s*(?:canvas\.)?height\s*\)/.test(
+    body
+  )
   if (!hasGradient || !hasFullCanvasFill) return []
   const line = source.slice(0, drawAt.index).split('\n').length
-  return [{
-    severity: 'warning' as const,
-    rule: 'M10/FULLSCREEN-PERFRAME-GRADIENT',
-    file,
-    line,
-    message: 'drawAt rebuilds a full-composition canvas gradient on every frame; review the unbudgeted fill cost'
-  }]
+  return [
+    {
+      severity: 'warning' as const,
+      rule: 'M10/FULLSCREEN-PERFRAME-GRADIENT',
+      file,
+      line,
+      message: 'drawAt rebuilds a full-composition canvas gradient on every frame; review the unbudgeted fill cost'
+    }
+  ]
 }
 
 function semverLt(a: string, b: string): boolean {

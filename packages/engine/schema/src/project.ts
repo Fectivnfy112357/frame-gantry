@@ -103,10 +103,7 @@ export const projectSchema = z.strictObject({
     overrides: z
       .record(
         z.string(),
-        z.union([
-          z.string(),
-          z.strictObject({ value: z.string(), reason: z.string().trim().min(1) })
-        ])
+        z.union([z.string(), z.strictObject({ value: z.string(), reason: z.string().trim().min(1) })])
       )
       .optional(),
     variants: z.record(z.string(), z.string()).optional()
