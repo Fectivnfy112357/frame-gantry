@@ -54,6 +54,7 @@ export function buildFigure(draw, alternate = false) {
           'narrow', 'tapered'), .45)) }] : []),
       ...(alternate ? [] : ['left', 'right']).flatMap((side) => [
         { id: side + '-tress', color: side === 'left' ? 'cyan' : 'turquoise',
+          coveragePhase: 'center',
           outlineStrength: .32,
           placement: shapeRibbonBends(ribbon(['temple-' + side, 'tress-sweep-' + side, 'tress-turn-' + side, 'tress-' + side],
             'flowing', 'flowing',
@@ -73,6 +74,7 @@ export function buildFigure(draw, alternate = false) {
             : { left: .11, bottom: -.11 }),
           materialFlow: side === 'right' ? 'along-ribbon' : undefined },
         ...(side === 'left' ? [{ id: 'left-middle-fringe', color: 'turquoise', outline: false,
+          coveragePhase: 'center',
           tint: [0, -.12, .06], feather: .13, lighting: materialLight('lacquer', 0),
           placement: fringe('left-tress', [.38, .78], [.83, 1.25]) }] : []),
         ...(side === 'right' ? [{ id: 'right-tail-fringe', color: 'turquoise', outline: false,
@@ -190,6 +192,7 @@ export function buildFigure(draw, alternate = false) {
           alternate ? { width: 1.1, height: .94 } : { width: .85 }),
         lighting: 'skin', tint: alternate ? undefined : [0, -.30, .04] },
       { id: 'bangs', shape: 'bangs', color: 'cyan', contrast: alternate ? undefined : .3,
+        coveragePhase: alternate ? 'grid' : 'center',
         contour: alternate ? undefined : silhouette({ left: -.32, top: -.22 }),
         placement: frame('head', 'head', 'sleeve'), lighting: 'satin' },
       ...(alternate ? [{ id: 'face-lock', color: 'blue', outline: false, lighting: 'satin',

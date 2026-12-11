@@ -33,6 +33,7 @@ export interface Layer {
   feather?: number
   opacity?: number
   edgeSampling?: 'hard' | 'area'
+  coveragePhase?: 'grid' | 'center'
   surface?: Surface
   materialDetails?: MaterialDetail[]
   materialPose?: MaterialPose
@@ -174,11 +175,12 @@ interface PixelArt {
   background: string
   layers: Layer[]
   edgeSampling?: 'hard' | 'area'
+  coveragePhase?: 'grid' | 'center'
 }
 
-function areaMask(width: number, height: number, samples: number, points: Outline) {
+function areaMask(width: number, height: number, samples: number, points: Outline, phase: number) {
   return coverageMask(width * samples, height * samples,
-    points.map(({ x, y }) => [x * samples, y * samples]), { subsamples: 1 }).coverage
+    points.map(({ x, y }) => [x * samples - phase, y * samples - phase]), { subsamples: 1 }).coverage
 }
 
 function distanceToContour(points: { x: number; y: number }[], x: number, y: number): number {
@@ -195,7 +197,7 @@ function distanceToContour(points: { x: number; y: number }[], x: number, y: num
   return nearest
 }
 
-export function paintPixels({ width, height, background, layers, edgeSampling = 'hard' }: PixelArt, trace?: {
+export function paintPixels({ width, height, background, layers, edgeSampling = 'hard', coveragePhase = 'grid' }: PixelArt, trace?: {
   owner: Int32Array; u: Float32Array; v: Float32Array; contributions?: MaterialContribution[][]
 }) {
   const pixels = new Uint8ClampedArray(width * height * 4)
@@ -218,18 +220,19 @@ export function paintPixels({ width, height, background, layers, edgeSampling = 
     const shape = formPath({ cmds: layer.path, closed: true })
     const points = adjustedOutline(shape.points, layer.contour)
     const smoothEdge = (layer.edgeSampling ?? edgeSampling) === 'area'
+    const phase = (layer.coveragePhase ?? coveragePhase) === 'center' ? .5 : 0
     const subsamples = smoothEdge ? samples : layer.coverageSamples ?? 1
-    const { coverage } = coverageMask(width, height, points.map(({ x, y }) => [x, y]), { subsamples })
+    const toMask = (shape: Outline) => coverageMask(width, height,
+      shape.map(({ x, y }) => [x - phase / subsamples, y - phase / subsamples]), { subsamples }).coverage
+    const coverage = toMask(points)
     const clipPoints = layer.clip
       ? adjustedOutline(formPath({ cmds: layer.clip, closed: true }).points, layer.clipContour) : undefined
-    const clip = !smoothEdge && clipPoints ? coverageMask(width, height,
-      clipPoints.map(({ x, y }) => [x, y]), { subsamples }).coverage : undefined
-    const fillSamples = smoothEdge ? areaMask(width, height, samples, points) : undefined
-    const clipSamples = smoothEdge && clipPoints ? areaMask(width, height, samples, clipPoints) : undefined
+    const clip = !smoothEdge && clipPoints ? toMask(clipPoints) : undefined
+    const fillSamples = smoothEdge ? areaMask(width, height, samples, points, phase) : undefined
+    const clipSamples = smoothEdge && clipPoints ? areaMask(width, height, samples, clipPoints, phase) : undefined
     const knockouts = layer.knockouts?.map((path) => {
       const { points: hole } = formPath({ cmds: path, closed: true })
-      return smoothEdge ? areaMask(width, height, samples, hole)
-        : coverageMask(width, height, hole.map(({ x, y }) => [x, y]), { subsamples }).coverage
+      return smoothEdge ? areaMask(width, height, samples, hole, phase) : toMask(hole)
     })
     const top = Math.min(...shape.points.map(({ y }) => y))
     const bottom = Math.max(...shape.points.map(({ y }) => y))

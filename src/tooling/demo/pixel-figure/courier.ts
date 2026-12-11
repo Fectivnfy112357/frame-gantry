@@ -13,6 +13,7 @@ export function buildCourier(draw) {
     palette: 'graphite',
     paletteShift: { rose: [-12, .12, -.03], linen: [28, .12, .03], cuff: [10, .10, .01] },
     edgeSampling: 'area',
+    coveragePhase: 'center',
     pose: { weightShift: .45, shoulderTilt: .4, headTilt: -.25, footTurn: .4,
       legs: { right: { footSpread: .65, kneeSpread: .45, kneeHeight: -.25 } } },
     hands: { left: { gesture: 'wave', flare: .5, sleeve: .20 }, right: 'rest' },

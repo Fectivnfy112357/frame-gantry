@@ -70,6 +70,7 @@ export interface FigureSketch {
   rows: number
   pitch: number
   edgeSampling?: 'hard' | 'area'
+  coveragePhase?: 'grid' | 'center'
   proportion: 'tall' | 'compact'
   bodyRatios?: { head?: number; shoulders?: number; legs?: number }
   fill?: number
@@ -561,7 +562,7 @@ export function compileFigureSketch(sketch: FigureSketch) {
     colorAdjustment[role] = [hue + shift[0], saturation + shift[1], lightness + shift[2]]
   }
   return { cells: sketch.cols, rows: sketch.rows, pitch: sketch.pitch, background: '#ffffff', grid: false,
-    parts, colorAdjustment, edgeSampling: sketch.edgeSampling }
+    parts, colorAdjustment, edgeSampling: sketch.edgeSampling, coveragePhase: sketch.coveragePhase }
 }
 
 export function renderFigureSketch(sketch: FigureSketch) {

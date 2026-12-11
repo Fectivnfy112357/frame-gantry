@@ -32,6 +32,7 @@ export interface Part {
   feather?: number
   opacity?: Layer['opacity']
   edgeSampling?: Layer['edgeSampling']
+  coveragePhase?: Layer['coveragePhase']
   tint?: [number, number, number]
   contrast?: number | { shadow: number; highlight: number }
   surface?: Surface
@@ -194,7 +195,7 @@ function pathFor(shape: Part['shape'], left: number, top: number, w: number, h: 
 }
 
 export function drawPixelScene({ cells, rows = cells, pitch, parts, colorAdjustment, background = '#0b0f14', grid = true,
-  edgeSampling }: {
+  edgeSampling, coveragePhase }: {
   cells: number
   rows?: number
   pitch: number
@@ -203,6 +204,7 @@ export function drawPixelScene({ cells, rows = cells, pitch, parts, colorAdjustm
   background?: string
   grid?: boolean
   edgeSampling?: 'hard' | 'area'
+  coveragePhase?: 'grid' | 'center'
 }, trace?: Parameters<typeof paintPixels>[1]) {
   const bg = parseHex(background)
   const boxes = resolvePartBoxes(cells, parts, rows)
@@ -246,6 +248,7 @@ export function drawPixelScene({ cells, rows = cells, pitch, parts, colorAdjustm
       ...(part.feather ? { feather: part.feather } : {}),
       ...(part.opacity !== undefined ? { opacity: part.opacity } : {}),
       ...(part.edgeSampling !== undefined ? { edgeSampling: part.edgeSampling } : {}),
+      ...(part.coveragePhase !== undefined ? { coveragePhase: part.coveragePhase } : {}),
       ...(part.surface ? { surface: part.surface } : {}),
       ...(part.materialDetails ? { materialDetails: part.materialDetails } : {}),
       ...(part.materialPose ? { materialPose: part.materialPose } : {}),
@@ -254,7 +257,7 @@ export function drawPixelScene({ cells, rows = cells, pitch, parts, colorAdjustm
       ...(part.shine ? { shine: part.shine } : {})
     }
   })
-  const logical = paintPixels({ width: cells, height: rows, background, layers, edgeSampling }, trace)
+  const logical = paintPixels({ width: cells, height: rows, background, layers, edgeSampling, coveragePhase }, trace)
   if (pitch === 1) return logical
   const width = cells * pitch
   const height = rows * pitch
