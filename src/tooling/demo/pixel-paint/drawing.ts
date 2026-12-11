@@ -20,6 +20,7 @@ export interface Part {
   at?: [Horizontal, Vertical]
   offset?: [number, number]
   mirror?: boolean
+  rotation?: number
   outline?: boolean
   outlineStrength?: number
   feather?: number
@@ -106,8 +107,8 @@ export function gridResponse(x: number, y: number, pitch: number) {
   return { gain: gridGain[gx] * gridGain[gy], bias: gridBias[gx] * gridGain[gy] + gridBias[gy] }
 }
 
-export function resolvePartBoxes(cells: number, parts: Part[]) {
-  const canvas = { x: 0, y: 0, w: cells, h: cells }
+export function resolvePartBoxes(cells: number, parts: Part[], rows = cells) {
+  const canvas = { x: 0, y: 0, w: cells, h: rows }
   const boxes = new Map<string, typeof canvas>()
   for (const part of parts) {
     const parent = part.parent ? boxes.get(part.parent) : canvas
@@ -123,31 +124,39 @@ export function resolvePartBoxes(cells: number, parts: Part[]) {
   return boxes
 }
 
-function pathFor(shape: Part['shape'], left: number, top: number, w: number, h: number, mirror: boolean): PathCmd[] {
+function pathFor(shape: Part['shape'], left: number, top: number, w: number, h: number, mirror: boolean, rotation = 0): PathCmd[] {
   const tokens = (typeof shape === 'string' ? outlines[shape] : buildOutline(shape).flat().join(' ')).split(' ')
   const path: PathCmd[] = []
+  const theta = rotation * Math.PI / 180
+  const cos = Math.cos(theta)
+  const sin = Math.sin(theta)
   while (tokens.length) {
     const command = tokens.shift()
     const pairs = command === 'C' ? 3 : command === 'Q' ? 2 : command === 'Z' ? 0 : 1
     const values = Array.from({ length: pairs }, () => {
       const x = Number(tokens.shift())
       const y = Number(tokens.shift())
-      return [left + (mirror ? 1 - x : x) * w, top + y * h]
+      if (!rotation) return [left + (mirror ? 1 - x : x) * w, top + y * h]
+      const dx = ((mirror ? 1 - x : x) - .5) * w
+      const dy = (y - .5) * h
+      return [left + w / 2 + dx * cos - dy * sin, top + h / 2 + dx * sin + dy * cos]
     }).flat()
     path.push([command, ...values] as PathCmd)
   }
   return path
 }
 
-export function drawPixelScene({ cells, pitch, parts, colorAdjustment }: {
+export function drawPixelScene({ cells, rows = cells, pitch, parts, colorAdjustment, background = '#0b0f14', grid = true }: {
   cells: number
+  rows?: number
   pitch: number
   parts: Part[]
   colorAdjustment?: ColorAdjustment
+  background?: string
+  grid?: boolean
 }, trace?: Parameters<typeof paintPixels>[1]) {
-  const background = '#0b0f14'
   const bg = parseHex(background)
-  const boxes = resolvePartBoxes(cells, parts)
+  const boxes = resolvePartBoxes(cells, parts, rows)
   const paths = new Map<string, PathCmd[]>()
   const contours = new Map<string, ContourAdjustment>()
   const layers: Layer[] = parts.map((part) => {
@@ -160,7 +169,7 @@ export function drawPixelScene({ cells, pitch, parts, colorAdjustment }: {
       toHex(hslToRgb(hue + hueShift + localHue + shift,
         Math.max(0, Math.min(1, saturation + saturationShift + localSaturation)),
         Math.max(0, Math.min(1, light + lightShift + localLight + delta * contrast))))
-    const path = pathFor(part.shape, x, y, w, h, part.mirror ?? false)
+    const path = pathFor(part.shape, x, y, w, h, part.mirror ?? false, part.rotation)
     const clip = part.clipTo ? paths.get(part.clipTo) : undefined
     if (part.clipTo && !clip) throw new Error('Unknown clipping shape: ' + part.clipTo)
     paths.set(part.id, path)
@@ -183,14 +192,15 @@ export function drawPixelScene({ cells, pitch, parts, colorAdjustment }: {
       ...(part.shine ? { shine: part.shine } : {})
     }
   })
-  const logical = paintPixels({ width: cells, height: cells, background, layers }, trace)
+  const logical = paintPixels({ width: cells, height: rows, background, layers }, trace)
   if (pitch === 1) return logical
   const width = cells * pitch
-  const pixels = new Uint8ClampedArray(width * width * 4)
+  const height = rows * pitch
+  const pixels = new Uint8ClampedArray(width * height * 4)
   // 网格线跨两侧像素。使用一套共享滤波响应，保持每格内部颜色和边缘过渡。
   const response = Array.from({ length: pitch * pitch }, (_, i) =>
     gridResponse(i % pitch, Math.floor(i / pitch), pitch))
-  for (let y = 0; y < width; y++) {
+  for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const src = (Math.floor(y / pitch) * cells + Math.floor(x / pitch)) * 4
       const dst = (y * width + x) * 4
@@ -198,10 +208,10 @@ export function drawPixelScene({ cells, pitch, parts, colorAdjustment }: {
       const { gain, bias } = response[(y % pitch) * pitch + x % pitch]
       for (let c = 0; c < 3; c++) {
         const color = logical.pixels[src + c]
-        pixels[dst + c] = foreground ? color * gain + bias : color
+        pixels[dst + c] = grid && foreground ? color * gain + bias : color
       }
       pixels[dst + 3] = 255
     }
   }
-  return { width, height: width, pixels }
+  return { width, height, pixels }
 }

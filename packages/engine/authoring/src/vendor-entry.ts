@@ -19,6 +19,7 @@ import { paintPixels } from '../../../../src/tooling/demo/pixel-paint/paint.ts'
 import { drawPixelScene } from '../../../../src/tooling/demo/pixel-paint/drawing.ts'
 import { pixelTools } from '../../../../src/tooling/demo/pixel-paint/layout.ts'
 import { renderPixelSketch } from '../../../../src/tooling/demo/pixel-paint/render-sketch.ts'
+import { figureSketchTools, renderFigureSketch } from '../../../../src/tooling/demo/pixel-figure/figure-sketch.ts'
 
 export const AUTHORING_GLOBAL = '__renderSdkAuthoring'
 
@@ -35,6 +36,8 @@ export function install(win: any): any {
       pixelScene: drawPixelScene,
       pixelTools,
       pixelSketch: renderPixelSketch,
+      pixelFigureTools: figureSketchTools,
+      pixelFigure: renderFigureSketch,
       shape: shapeSolve,
       stage: stageAssemble,
       character: solveCharacter,

@@ -1,0 +1,76 @@
+export function buildFigure(draw, alternate = false) {
+  const { frame, span, capsule, lens, arc } = draw
+  const garment = capsule({ lean: -.12, taper: .38, roundness: .19 })
+  const stocking = capsule({ lean: .07, taper: -.11, roundness: .10 })
+  const silk = capsule({ lean: .48, bend: .21, taper: .21, roundness: .48 })
+  return {
+    cols: 90, rows: 130, pitch: 6,
+    proportion: alternate ? 'compact' : 'tall',
+    stance: alternate ? 'balanced' : 'relaxed',
+    hands: alternate ? { left: 'rest', right: 'wave' } : { left: 'touch-collar', right: 'rest' },
+    palette: alternate ? 'graphite' : 'stage',
+    pieces: [
+      ...(alternate ? [] : ['left', 'right']).flatMap((side) => [
+        { id: side + '-tress', shape: silk, mirror: side === 'left', color: 'cyan',
+          placement: span('temple-' + side, 'tress-' + side, 'flowing'), lighting: 'satin' },
+        { id: side + '-tress-shadow', shape: capsule({ lean: -.32, bend: .32, taper: .44, roundness: .3 }),
+          mirror: side === 'right', color: 'blue', placement: span('temple-' + side, 'tress-' + side, 'head', 'none'),
+          clipTo: side + '-tress', outline: false, feather: .22, lighting: 'satin' }
+      ]),
+      ...['left', 'right'].flatMap((side) => [
+        { id: side + '-thigh', shape: stocking, color: 'skin',
+          placement: span('thigh-' + side, 'stocking-top-' + side, 'sleeve'), lighting: 'skin' },
+        { id: side + '-stocking', shape: stocking, color: 'ink',
+          placement: span('stocking-top-' + side, 'ankle-' + side, 'limb'), lighting: 'satin' },
+        { id: side + '-boot', shape: capsule({ lean: .24, taper: .52, roundness: .15 }), color: 'ink',
+          placement: span('ankle-' + side, 'floor-' + side, 'sleeve'), lighting: 'enamel' },
+        { id: side + '-boot-trim', shape: lens({ lift: .38, belly: .62, squareness: .6 }), color: 'cyan',
+          placement: frame('floor-' + side, 'limb', 'detail'), outline: false }
+      ]),
+      { id: 'skirt', shape: 'skirt', color: 'ink', placement: span('waist', 'skirt-hem', 'skirt'), lighting: 'folds' },
+      { id: 'shoulder-yoke', shape: capsule({ lean: 0, taper: 0, roundness: .25 }), color: 'linen',
+        placement: span('shoulder-left', 'shoulder-right', 'narrow'), outline: false },
+      { id: 'vest', shape: garment, color: 'linen', placement: span('collar', 'waist', 'torso'), lighting: 'folds' },
+      { id: 'tie', shape: capsule({ lean: -.36, taper: .32, roundness: .11 }), color: 'cyan',
+        placement: span('collar', 'tie-tip', 'narrow'), lighting: 'enamel' },
+      ...['left', 'right'].flatMap((side) => [
+        { id: side + '-upper', shape: garment, color: 'skin',
+          placement: span('shoulder-' + side, 'sleeve-top-' + side, 'narrow'), lighting: 'skin' },
+        { id: side + '-sleeve', shape: capsule({ lean: .02, taper: .12, roundness: .15 }), color: 'ink',
+          placement: span('sleeve-top-' + side, 'elbow-' + side, 'limb'), lighting: 'enamel' },
+        { id: side + '-cuff', shape: capsule({ lean: .09, taper: .98, roundness: .16 }), color: 'ink',
+          placement: span('elbow-' + side, 'hand-' + side, 'sleeve'), lighting: 'enamel' },
+        { id: side + '-hand', shape: lens({ lift: .43, belly: .57, tilt: -.28, squareness: .38 }),
+          color: 'skin', placement: frame('hand-' + side, 'narrow', 'finger'), lighting: 'skin' }
+      ]),
+      { id: 'neck', shape: 'oval', color: 'skin', placement: span('head', 'collar', 'narrow'), lighting: 'skin' },
+      { id: 'collar', shape: 'bow', color: 'linen', placement: frame('collar', 'limb', 'finger') },
+      { id: 'hair-cap', shape: 'oval', color: 'cyan', placement: frame('head', 'head', 'torso'), lighting: 'satin' },
+      { id: 'face', shape: lens({ lift: .42, belly: .58, tilt: -.13, squareness: .42 }), color: 'skin',
+        placement: frame('face', 'face'), lighting: 'skin' },
+      { id: 'bangs', shape: 'bangs', color: 'cyan', placement: frame('head', 'head', 'sleeve'), lighting: 'satin' },
+      ...['left', 'right'].flatMap((side) => [
+        { id: side + '-temple', shape: arc({ curvature: -.25, thickness: .44, turn: -.5 }), color: 'ink',
+          placement: frame('temple-' + side, 'finger', 'narrow'), mirror: side === 'right' },
+        { id: side + '-eye', shape: lens({ lift: .61, belly: .39, tilt: side === 'left' ? .20 : -.18 }),
+          color: 'linen', placement: frame('eye-' + side, 'finger', 'detail') },
+        { id: side + '-iris', shape: 'oval', color: 'iris', placement: frame('eye-' + side, 'detail'),
+          clipTo: side + '-eye', lighting: 'enamel' }
+      ]),
+      { id: 'mouth', shape: lens({ lift: .38, belly: .62, tilt: .18 }), color: 'coral',
+        placement: frame('mouth', 'detail'), outline: false }
+    ]
+  }
+}
+
+export default {
+  mount(el, { authoring, slots }) {
+    const pixels = authoring.solve.pixelFigure(buildFigure(authoring.solve.pixelFigureTools, slots.label === 'alternate'))
+    const canvas = document.createElement('canvas')
+    canvas.width = pixels.width
+    canvas.height = pixels.height
+    canvas.getContext('2d').putImageData(new ImageData(pixels.pixels, pixels.width, pixels.height), 0, 0)
+    el.appendChild(canvas)
+  },
+  drawAt() {}
+}

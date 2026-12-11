@@ -1,0 +1,59 @@
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { readFileSync, readdirSync } from 'node:fs'
+import { decodePng } from '../../../../packages/engine/raster/src/png.ts'
+import { figureSketchTools, renderFigureSketch } from './figure-sketch.ts'
+import { buildFigure } from './portrait.ts'
+
+const spriteSource = readFileSync('src/tooling/demo/pixel-figure/portrait.ts', 'utf8')
+assert.doesNotMatch(spriteSource, /art-direction|baseline|size\s*:|offset\s*:|#[\da-f]{6}\b|\[\s*['"][MLQCVZ]['"]/i)
+
+function checkRender(label, alternate) {
+  const directory = 'out/pixel-figure/' + label + '/render/frames'
+  const frames = readdirSync(directory).filter((name) => name.endsWith('.png'))
+  assert.equal(frames.length, 1)
+  const actual = decodePng(readFileSync(directory + '/' + frames[0]))
+  const expected = renderFigureSketch(buildFigure(figureSketchTools, alternate))
+  assert.equal(actual.width, expected.width)
+  assert.equal(actual.height, expected.height)
+  assert.deepEqual(actual.data, expected.pixels)
+  return actual
+}
+
+const image = checkRender('reference', false)
+const alternate = checkRender('alternate', true)
+assert.notDeepEqual(image.data, alternate.data)
+
+const bytes = readFileSync('out/pixel-figure/baseline.png')
+assert.equal(createHash('sha256').update(bytes).digest('hex'),
+  'aeb7d71e64198155092bd304c499f9f6c53d92db51ec405b0f1bf73be2c23996')
+const baseline = decodePng(bytes)
+assert.equal(image.width, baseline.width)
+assert.equal(image.height, baseline.height)
+let total = 0
+let max = 0
+let occlusion = 0
+let foreground = 0
+let foregroundError = 0
+let countAtOrAbove = 0
+const white = (data, i) => data[i] >= 250 && data[i + 1] >= 250 && data[i + 2] >= 250
+for (let i = 0; i < baseline.data.length; i += 4) {
+  const a = !white(image.data, i)
+  const b = !white(baseline.data, i)
+  const error = Math.abs(image.data[i] - baseline.data[i]) + Math.abs(image.data[i + 1] - baseline.data[i + 1])
+    + Math.abs(image.data[i + 2] - baseline.data[i + 2])
+  total += error
+  max = Math.max(max, error)
+  if (a || b) {
+    foreground++
+    foregroundError += error
+  }
+  if (a && b) occlusion++
+  if (error / 765 >= .05) countAtOrAbove++
+}
+const pixels = baseline.width * baseline.height
+console.log(JSON.stringify({ pixels, referenceAndAlternateMatchSdk: true,
+  mean: total / (pixels * 765), visibleMean: foregroundError / (foreground * 765),
+  silhouetteIou: occlusion / foreground, worst: max / 765, pixelsAtOrAboveFivePercent: countAtOrAbove,
+  passed: countAtOrAbove === 0 }, null, 2))
+if (countAtOrAbove) process.exitCode = 10
