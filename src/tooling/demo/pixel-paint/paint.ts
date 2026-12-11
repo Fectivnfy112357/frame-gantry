@@ -154,6 +154,13 @@ export interface MaterialContribution {
   weight: number
 }
 
+function compositeContribution(previous: MaterialContribution[] | undefined, item: MaterialContribution) {
+  const visible = item.weight === 1 ? [] : (previous ?? []).map(({ weight, ...source }) =>
+    ({ ...source, weight: weight * (1 - item.weight) })).filter(({ weight }) => weight > .001)
+  visible.push(item)
+  return visible
+}
+
 export function surfaceBasis(u: number, v: number, columns: number, rows: number): number[] {
   const x = Math.max(0, Math.min(columns - 1, u * (columns - 1)))
   const y = Math.max(0, Math.min(rows - 1, v * (rows - 1)))
@@ -200,8 +207,8 @@ export function paintPixels({ width, height, background, layers, edgeSampling = 
   const needsArea = layers.some((layer) => (layer.edgeSampling ?? edgeSampling) === 'area')
   const areaBytes = needsArea ? coveragePeakBytes(width, height, samples) * 3 : 0
   if (areaBytes > COVERAGE_BYTE_LIMIT) throw new Error('Area sampling exceeds the pixel buffer limit')
-  if (areaBytes && trace) throw new Error('Material tracing requires hard edge sampling')
   const area = areaBytes ? new Uint8ClampedArray(areaBytes) : undefined
+  const samplesTrace = trace && area ? new Map<number, MaterialContribution[]>() : undefined
   if (area) for (let i = 0; i < area.length; i += 3) area.set([bg.r, bg.g, bg.b], i)
 
   for (const [layerIndex, layer] of layers.entries()) {
@@ -293,15 +300,13 @@ export function paintPixels({ width, height, background, layers, edgeSampling = 
         const fill = hsl ? hslToRgb(hsl.h + hue + hueShift,
           Math.max(0, Math.min(1, hsl.s + saturationShift)), Math.max(0, Math.min(1, hsl.l + lightShift))) : [r, g, b]
         const alpha = opacity * (feather ? Math.min(1, distanceToContour(points, x + .5, y + .5) / feather) : 1)
-        if (trace && alpha > 0) {
+        if (trace && !samplesTrace && alpha > 0) {
           trace.owner[i] = alpha === 1 ? layerIndex : -1
           trace.u[i] = materialU
           trace.v[i] = materialV
           if (trace.contributions) {
-            const previous = trace.contributions[i] ?? []
-            trace.contributions[i] = alpha === 1 ? [] : previous.map(({ weight, ...item }) =>
-              ({ ...item, weight: weight * (1 - alpha) })).filter(({ weight }) => weight > .001)
-            trace.contributions[i].push({ layer: layerIndex, u: materialU, v: materialV, weight: alpha })
+            trace.contributions[i] = compositeContribution(trace.contributions[i],
+              { layer: layerIndex, u: materialU, v: materialV, weight: alpha })
           }
         }
         if (edge) {
@@ -331,6 +336,8 @@ export function paintPixels({ width, height, background, layers, edgeSampling = 
               const index = (y * samples + sy) * width * samples + x * samples + sx
               if ((fillSamples && !fillSamples[index]) || (clipSamples && !clipSamples[index])) continue
               if (smoothEdge && knockouts?.some((mask) => mask[index])) continue
+              if (samplesTrace && alpha > 0) samplesTrace.set(index, compositeContribution(samplesTrace.get(index),
+                { layer: layerIndex, u: materialU, v: materialV, weight: alpha }))
               for (let c = 0; c < 3; c++) area[index * 3 + c] += (fill[c] - area[index * 3 + c]) * alpha
             }
           }
@@ -345,6 +352,28 @@ export function paintPixels({ width, height, background, layers, edgeSampling = 
   }
   if (area) {
     for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      const visible = samplesTrace ? new Map<number, MaterialContribution>() : undefined
+      if (samplesTrace && visible && trace) {
+        for (let sy = 0; sy < samples; sy++) for (let sx = 0; sx < samples; sx++) {
+          const index = (y * samples + sy) * width * samples + x * samples + sx
+          for (const item of samplesTrace.get(index) ?? []) {
+            const weight = item.weight / sampleCount
+            const current = visible.get(item.layer) ?? { layer: item.layer, u: 0, v: 0, weight: 0 }
+            current.u += item.u * weight
+            current.v += item.v * weight
+            current.weight += weight
+            visible.set(item.layer, current)
+          }
+        }
+        const items = [...visible.values()].sort((a, b) => a.layer - b.layer).map((item) =>
+          ({ ...item, u: item.u / item.weight, v: item.v / item.weight }))
+        const pixel = y * width + x
+        const last = items.at(-1)
+        trace.owner[pixel] = last?.weight === 1 ? last.layer : -1
+        trace.u[pixel] = last?.u ?? 0
+        trace.v[pixel] = last?.v ?? 0
+        if (trace.contributions) trace.contributions[pixel] = items
+      }
       for (let c = 0; c < 3; c++) {
         let sum = 0
         for (let sy = 0; sy < samples; sy++) for (let sx = 0; sx < samples; sx++) {

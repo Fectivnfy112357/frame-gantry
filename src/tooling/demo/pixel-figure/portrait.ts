@@ -89,6 +89,8 @@ export function buildFigure(draw, alternate = false) {
             : { topLeft: [-11, 0, 0], topRight: [-11, 0, 0], bottomLeft: [0, 0, .08], bottomRight: [0, .20, 0] },
           placement: stockingPlacement(side),
           lighting: 'satin' },
+        ...(!alternate && side === 'left' ? [{ id: 'left-stocking-detail', color: 'ink', outline: false, opacity: .55,
+          placement: band('left-stocking', [.03, .18], [.15, .37]) }] : []),
         { id: side + '-boot', shape: !alternate && side === 'left' ? flare({ opening: .85, hem: 1, lean: .04 })
           : capsule({ lean: .24, taper: .52, roundness: .15 }), color: 'ink', tint: darkFabric,
           placement: cover(fitted(!alternate && side === 'left' ? between('ankle-left', 'knee-left', .15) : 'ankle-' + side,
@@ -152,6 +154,9 @@ export function buildFigure(draw, alternate = false) {
         ...(side === 'right' ? [alternate
           ? inlay('right-cuff', 'rose', [.55, .82], 'right', .35, { opacity: .60 })
           : inlay('right-cuff', 'ink', [.18, .40], 'center', .44, { opacity: .25, tint: [0, 0, .06] })] : []),
+        ...(!alternate && side === 'right' ? [{ id: 'right-cuff-detail', color: 'ink', outline: false, opacity: .55,
+          shape: capsule({ lean: 0, taper: .17, roundness: .18 }),
+          placement: panel('right-cuff', [.55, .86], 'right', .22) }] : []),
         { id: side + '-hand', shape: lens({ lift: .43, belly: .57, tilt: -.28, squareness: .38 }),
           color: 'skin',
           placement: alternate

@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import { decodePng } from '../../../../packages/engine/raster/src/png.ts'
 import { compileFigureSketch, figureSketchTools, renderFigureSketch } from './figure-sketch.ts'
+import { drawPixelScene } from '../pixel-paint/drawing.ts'
 import { buildFigure } from './portrait.ts'
 import { buildCourier } from './courier.ts'
 
@@ -25,6 +26,13 @@ function checkRender(label, sketch) {
 
 const alternateSketch = buildFigure(figureSketchTools, true)
 const image = checkRender('reference', buildFigure(figureSketchTools))
+const diagnostic = { ...compileFigureSketch(buildFigure(figureSketchTools)), pitch: 1 }
+const logicalPixels = diagnostic.cells * diagnostic.rows
+const trace = { owner: new Int32Array(logicalPixels), u: new Float32Array(logicalPixels),
+  v: new Float32Array(logicalPixels), contributions: [] }
+assert.deepEqual(drawPixelScene(diagnostic, trace).pixels, drawPixelScene(diagnostic).pixels)
+assert.ok(trace.contributions.some((items) => items.length > 1 && items.every((item) => item.weight < 1)))
+assert.ok(trace.contributions.every((items) => items.reduce((sum, item) => sum + item.weight, 0) <= 1 + 1e-9))
 const alternate = checkRender('alternate', alternateSketch)
 const courierSketch = buildCourier(figureSketchTools)
 const courier = checkRender('courier', courierSketch)
