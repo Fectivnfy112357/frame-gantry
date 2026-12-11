@@ -76,23 +76,26 @@ function entitiesOf(i: DeclaredStructureInput): StructureRecord['entities'] {
   const claimed = new Set<string>()
   const entities: StructureEntity[] = []
   for (const e of declaredEntities) {
-    const canonicalPath = canonical.get(e.instance) ?? e.instance
-    const planComponent = planByInstance.get(canonicalPath)
-    if (!planComponent) continue
-    claimed.add(canonicalPath)
-    entities.push({
-      entityId: e.name,
-      appearances: [
-        {
-          instancePath: canonicalPath,
-          componentId: planComponent.id,
-          componentVersion: planComponent.version,
-          stage: stageOf(i.interpretation, e.instance),
-          startFrame: planComponent.startFrame,
-          endFrame: planComponent.endFrame
-        }
-      ]
-    })
+    // 一实体多表象：instance 与 additionalInstances 共同构成该实体的表象集合，
+    // 每条表象各自带实例/组件/阶段/帧窗，身份仍是同一个 entityId。
+    const appearances: StructureAppearance[] = []
+    for (const declared of [e.instance, ...(e.additionalInstances ?? [])]) {
+      const canonicalPath = canonical.get(declared) ?? declared
+      if (appearances.some((a) => a.instancePath === canonicalPath)) continue
+      const planComponent = planByInstance.get(canonicalPath)
+      if (!planComponent) continue
+      claimed.add(canonicalPath)
+      appearances.push({
+        instancePath: canonicalPath,
+        componentId: planComponent.id,
+        componentVersion: planComponent.version,
+        stage: stageOf(i.interpretation, declared),
+        startFrame: planComponent.startFrame,
+        endFrame: planComponent.endFrame
+      })
+    }
+    if (appearances.length === 0) continue
+    entities.push({ entityId: e.name, appearances })
   }
   const unclaimed = i.plan.components.map((c) => c.instancePath).filter((p) => !claimed.has(p))
   const value: EntityTableValue = {

@@ -1469,7 +1469,7 @@ export interface RunManifest {
 
 | 落点 | 文件 | 拥有的事实 |
 | --- | --- | --- |
-| 装配契约 | `packages/engine/schema/src/assembly.ts` | 独立版本线 `qpa/1.0.0`、阶段/表面原子表、禁绑定键、有界上限、R1/R2/R3 形状、`AssemblyRefusal` |
+| 装配契约 | `packages/engine/schema/src/assembly.ts` | 独立版本线 `qpa/1.0.0`、阶段/表面原子表、禁绑定键、有界上限、R1/R2/R3 形状、`AssemblyRefusal`；R2 实体的加性字段 `additionalInstances`（一实体多表象：额外实例只承载身份，外观 token 仍绑 `instance`） |
 | 捕获凭据 | `packages/engine/schema/src/assembly-credential.ts` | 凭据封存、逐面比对、不可枚举挂载（不进任何序列化产物） |
 | 装配解析 | `packages/engine/registry/src/assembly-resolve.ts` | 根覆盖/补充/冲突、根内重复、版本不回落、夹具根隔离 |
 | 全量命中 | `packages/engine/registry/src/loader.ts` 的 `componentHits` | 按来源分类的全部命中（解析器不取第一个） |
@@ -1479,9 +1479,9 @@ export interface RunManifest {
 
 **拒绝映射（不造码、不加门号）**：图/装配层不可解释抛 `AssemblyRefusal`（继承 `RefuseError`，`reason` 是 `E_ASM_*`），CLI 走既有 F3 → 退出码 11；旗标互斥、文件缺失、非 JSON 等外层输入问题仍是用法错误 20；合法图进入后由既有门禁结果决定 10/12，候选链自身不回 0。捕获接纳失败抛 `RefuseError("E_CAPTURE_CREDENTIAL_ABSENT" | "E_CAPTURE_CREDENTIAL_MISMATCH")`，同样 11，且不产生帧目录；它不是 `GateVerdict`，`--force`/waiver 对它无效。
 
-**用例**：`UT-QC-01`～`UT-QC-04`（契约：版本/字段/禁绑定、有界、规范路径、求解级别与 authoring 一致）、`UT-QC-05`～`UT-QC-10`（解析：覆盖/补充/冲突/根内重复/版本不回落/夹具根/额外根越界与缺失）、`UT-QC-11`～`UT-QC-13`（阶段/槽位/求解臂）、`UT-QC-14`（分片续用判据）、`SIL-QC-01`（超预算不降级、错阶段不换臂、未知槽位不吞）、`CT-QC-01`（凭据可复算 + 篡改 bundle 后接纳拒绝且不出帧）、`CT-QC-02`（安装态来源与项目根覆盖）、`CT-QC-04`～`CT-QC-06`（R1/R2/R3 结构正反例）、`CT-QC-07`（CLI 11/20/12 三分）。
+**用例**：`UT-QC-01`～`UT-QC-04`（契约：版本/字段/禁绑定、有界、规范路径、求解级别与 authoring 一致）、`UT-QC-05`～`UT-QC-10`（解析：覆盖/补充/冲突/根内重复/版本不回落/夹具根/额外根越界与缺失）、`UT-QC-11`～`UT-QC-13`（阶段/槽位/求解臂）、`UT-QC-14`（分片续用判据）、`SIL-QC-01`（超预算不降级、错阶段不换臂、未知槽位不吞）、`CT-QC-01`（凭据可复算 + 篡改 bundle 后接纳拒绝且不出帧）、`CT-QC-02`（安装态来源与项目根覆盖）、`CT-QC-04`～`CT-QC-06`（R1/R2/R3 结构正反例）、`CT-QC-07`（CLI 11/20/12 三分）、`CT-QC-12`（一实体多表象：契约接纳、记录多表象、同名不同实体仍拒、额外表象未绑定/重复/被两实体认领各自拒绝）。
 
-**未证**：R1/R2/R3 只做结构判定，不做语义识别与遮挡取证（归 QP4）；真 HyperFrames 的分片续渲只验证了纯判据 `segmentReuseVerdict`，没有跑多段续渲；`--assembly` 不支持 `--range`/`--segments`（显式 20，不静默忽略）。
+**未证**：R1/R2/R3 只做结构判定，不做语义识别；遮挡取证目前只有 `operations[].visible` 的合成期可见性见证（§3.17），3D 尺度参照与「速度/高度绑定材质、尾迹、遮挡响应」的原子仍未建（A03，归 QP1-03 → QP3-04）；真 HyperFrames 的分片续渲只验证了纯判据 `segmentReuseVerdict`，没有跑多段续渲；`--assembly` 不支持 `--range`/`--segments`（显式 20，不静默忽略）。
 
 ### 3.16 渲染底座与技术定标（QP3）：公共色彩、受控调色、曝光窗与素材支持
 
@@ -1517,7 +1517,10 @@ export interface RunManifest {
 | 落点 | 文件 | 拥有的事实 |
 | --- | --- | --- |
 | 内部结构记录 | `packages/engine/schema/src/internal/structure-record.ts` | 记录契约 `qps/1.0.0`：四栏（已证实／已声明未证实／未声明／不适用）、七节（实体、相机、操作、字幕、字号、合成时刻、输出摘要）、按「实例/实体 ID + 绝对帧」归并（同值去重、不同值记冲突且不择一，并**把该节降级为已声明未证实**；跨工人交换目前只有单测，没有端到端接线）、产物绑定（不可枚举字段）、读回校验只认本版本 |
-| 声明与解算侧 | `packages/engine/compiler/src/structure-record.ts` | 从装配声明生成实体/表象表（未声明实体记「未声明」，素材内部对象数未知记 null）、操作链延迟（trigger→state 可算，trigger→首次可见无合成见证即「已声明未证实」）、相机位姿与速度（声明坐标系/秒、跨镜与硬切不差分、纯平移不产角速度）、字号只记声明值 |
+| 声明与解算侧 | `packages/engine/compiler/src/structure-record.ts` | 从装配声明生成实体/表象表（一实体多表象时同一 `entityId` 多条 `appearances`；未声明实体记「未声明」，素材内部对象数未知记 null）、操作链延迟（trigger→state 可算，trigger→首次可见无合成见证即「已声明未证实」）、相机位姿与速度（声明坐标系/秒、跨镜与硬切不差分、纯平移不产角速度）、字号只记声明值 |
+| 可见性见证对照图 | `packages/engine/compiler/src/assembly-variant.ts` | `visibilityWitnessVariant`：把目标实例的时间窗推到渲染窗口之外做单点差异对照图，自己断言除该节点时间窗外逐字相同（`E_VIS_VARIANT_DRIFT`）；目标本来就不在窗口内直接拒绝（`E_VIS_VARIANT_NOOP`） |
+| 可见性见证比对 | `packages/engine/postprocess/src/visibility-witness.ts` | `qpv/1.0.0`：同一帧「有这条实例 / 这条实例不参与」整帧 RGB24 逐像素差，尺寸不同与帧数不同直接拒绝；不缩放对齐、不子采样 |
+| 首次可见判定 | `packages/engine/schema/src/internal/structure-record.ts` 的 `applyVisibilityWitness` | 窗口取 trigger..state 每一帧；缺帧记「不完整曝光窗」不判；整窗差为 0 记「完全遮没／未进入／半透明透不出来，见证区分不开」；首个差 > 0 的帧记 `confirmed(composition, frame)` 并留见证方法与覆盖帧数；同帧读数冲突不择一 |
 | 合成时刻 | `packages/engine/runtime/src/render-segments.ts`（`attachRenderFacts`） | 分片明细、渲染出的绝对帧跨度、凭据摘要（只引用不授权）、帧率与总帧数 |
 | 输出摘要与裁剪/PTS 对账 | `packages/engine/postprocess/src/output-summary.ts` | 成片字节摘要、解码帧数与容器自报分开、逐帧真实 PTS（等距与否、最小/最大步长）、声明输出尺寸与解码尺寸的对账（缺一边记 unknown） |
 | 320 px 指标 | `packages/engine/postprocess/src/pixel-metrics.ts` | 长边 320、保比例、偶数取整（银行家舍入）、短源不放大、RGB24 + area 缩放、真实 PTS；集中度（每 3 点抽样里最高 10% 显著度的份额）、留白（16×9 低对比网格比例）、主色（12 色相 + 4 中性明度桶）、覆盖率（焦点掩膜：抽样 99.8 分位 ×0.45 阈值、5×5 闭、8 连通、面积 ≥ max(8, 0.1%·n)）；片级取时长加权中位数（离散取值，不插值：与参考的线性插值差 0.007 pp）、信号不足记 null；主色桶号只在逐帧同桶时给值，否则 null |
@@ -1535,7 +1538,7 @@ export interface RunManifest {
 
 **用例**：`UT-QC-01`（320 px 尺寸/取整/加权统计/真实帧复算/全黑片缺值）、`UT-QC-02`（黑场有凭证与无凭证成对、错证据不豁免、部分覆盖不豁免、分母不变）、`CT-QC-04`（操作链延迟与归并冲突）、`CT-QC-05`（实体去重与未声明实例）、`CT-QC-06`（相机等速/停住/硬切不差分、记录不可枚举与版本校验）、`CT-QC-07`（读只读、版本不符不读、预设不可比不给差值、静态调用面、CLI 入口）。
 
-**未证**：结构记录目前只在候选装配线（`compileAssembly` + `renderFilm`）产出；生产 `Project` 路径没有接入（QP4 不切生产）。字幕轨与字号两节在候选声明面没有字段（`undeclared`），机器可证的只有「声明值」这一层；投影框与解析字号要等排版结果进编译。相机位姿只在调用方提供可求解相机计划时才有；装配图的镜绑定（subject/reference）不产生位姿。首次可见一律「已声明未证实」，因为引擎还没有合成期可见性见证。
+**未证**：结构记录目前只在候选装配线（`compileAssembly` + `renderFilm`）产出；生产 `Project` 路径没有接入（QP4 不切生产）。字幕轨与字号两节在候选声明面没有字段（`undeclared`），机器可证的只有「声明值」这一层；投影框与解析字号要等排版结果进编译。相机位姿只在调用方提供可求解相机计划时才有；装配图的镜绑定（subject/reference）不产生位姿。首次可见的 `confirmed` 只在调用方**显式跑过见证**（双份渲染 + 整帧逐像素差）时成立；`compileAssembly` 自身不渲染，生产装配线仍产出 `declared-unconfirmed`。见证区分不开「完全遮没」与「未进入画面」，也不覆盖半透明目标的「透出多少」。
 
 ## 5. 规格与实现的差异登记
 

@@ -137,6 +137,29 @@ export interface CameraTrackValue {
  *  - trigger -> 首次可见：需要合成见证，缺见证时 status 就是 declared-unconfirmed。
  * 都不冒充应用后端耗时。
  */
+/** 合成期可见性见证的一帧读数（A01）：整帧 RGB24 逐像素差。 */
+export interface VisibilityFrameFact {
+  frame: number
+  changedPixels: number
+  totalPixels: number
+}
+
+/**
+ * 合成期可见性见证（A01）。
+ *
+ * 判定的唯一来源是「同一帧、有这条实例 vs 这条实例不参与」两张画面的整帧逐像素差：
+ * 差为 0 = 这一帧没有它的像素进入最终画面（完全遮没／未进入／半透明但透不出来，本见证区分不开，
+ * 报告里如实并列）；差大于 0 = 它有像素进入了画面。不凭边框、深度或少量子采样判首次可见。
+ */
+export interface VisibilityWitnessFact {
+  /** 目标实例的声明路径（与 operations[].visible 同一写法）。 */
+  instancePath: string
+  method: 'full-frame-exact-diff'
+  /** 见证实现版本（`qpv/1.0.0` 起）。 */
+  version: string
+  frames: VisibilityFrameFact[]
+}
+
 export interface OperationLatency {
   id: string
   triggerFrame: number
@@ -144,7 +167,18 @@ export interface OperationLatency {
   intermediateFrame: number | null
   visiblePaths: string[]
   delayToStateFrames: number
-  firstVisible: Fact<{ frames: number; frame: number }>
+  firstVisible: Fact<{
+    frames: number
+    frame: number
+    /** 有合成期见证时给：见证方法与首个有像素贡献的绝对帧。 */
+    witness?: {
+      method: 'full-frame-exact-diff'
+      instancePath: string
+      firstVisibleFrame: number
+      checkedFrames: number
+      changedPixels: number
+    }
+  }>
 }
 
 /** 字幕轨（S5）。候选声明面没有字幕轨时是 undeclared，不是「没有字幕」。 */
@@ -411,6 +445,100 @@ export function withOutputFacts(record: StructureRecord, value: OutputSummaryVal
   const next: StructureRecord = { ...record, output: confirmed('composition', 'film', value) }
   if (value.mediaDigest) next.outputDigest = value.mediaDigest
   return next
+}
+
+/**
+ * 把合成期可见性见证套到操作链的 `firstVisible` 上（A01）。
+ *
+ * 规则（先写定、再看读数）：
+ *  1 见证只对 `operations[].visible` 里列出的路径生效；没有该路径的见证不参与；
+ *  2 窗口取 trigger..state 的**每一帧**；缺任何一帧就是「不完整曝光窗」，不作首次可见判定；
+ *  3 同一实例的多次见证按帧号合并：同帧同值去重，同帧不同值不择一（保留未证实并写原因）；
+ *  4 全窗口差为 0 → 不确认，并写明「完全遮没／未进入画面」本见证区分不开；
+ *  5 首个差 > 0 的帧就是首次可见，来源记 `composition`、粒度 `frame`，并留下见证方法与覆盖帧数。
+ *
+ * 纯函数：不改入参，返回新记录；拿不到完整见证时原样保留 `declared-unconfirmed`。
+ */
+export function applyVisibilityWitness(
+  record: StructureRecord,
+  witnesses: readonly VisibilityWitnessFact[]
+): StructureRecord {
+  const ops = record.operations
+  if (ops.status !== 'confirmed' || !Array.isArray(ops.value)) return record
+  const next = ops.value.map((op) => {
+    const window: number[] = []
+    for (let frame = op.triggerFrame; frame <= op.stateFrame; frame++) window.push(frame)
+    const candidates = witnesses.filter((w) => op.visiblePaths.includes(w.instancePath))
+    if (candidates.length === 0) return op
+    const readings = new Map<number, { changedPixels: number; totalPixels: number }>()
+    let conflictFrame: number | null = null
+    for (const witness of candidates) {
+      for (const fact of witness.frames) {
+        const seen = readings.get(fact.frame)
+        if (seen && seen.changedPixels !== fact.changedPixels) {
+          conflictFrame = fact.frame
+          continue
+        }
+        readings.set(fact.frame, { changedPixels: fact.changedPixels, totalPixels: fact.totalPixels })
+      }
+    }
+    if (conflictFrame !== null) {
+      return {
+        ...op,
+        firstVisible: declaredUnconfirmed(
+          'frame',
+          '见证之间在同一帧（' + conflictFrame + '）给出不同读数：不择一补值，首次可见保留未证实',
+          { frames: op.delayToStateFrames, frame: op.stateFrame }
+        )
+      }
+    }
+    const missing = window.filter((frame) => !readings.has(frame))
+    if (missing.length > 0) {
+      return {
+        ...op,
+        firstVisible: declaredUnconfirmed(
+          'frame',
+          '见证只覆盖 ' +
+            (window.length - missing.length) +
+            '/' +
+            window.length +
+            ' 帧（缺 ' +
+            missing.slice(0, 8).join(',') +
+            (missing.length > 8 ? '…' : '') +
+            '）：不完整曝光窗不作首次可见判定',
+          { frames: op.delayToStateFrames, frame: op.stateFrame }
+        )
+      }
+    }
+    const firstVisibleFrame = window.find((frame) => (readings.get(frame)!.changedPixels ?? 0) > 0)
+    const witnessPath = candidates[0]!.instancePath
+    if (firstVisibleFrame === undefined) {
+      return {
+        ...op,
+        firstVisible: declaredUnconfirmed(
+          'frame',
+          '合成期见证（整帧逐像素差）在 trigger..state 每一帧都为 0：该实体在这个窗口里没有像素进入最终画面' +
+            '（完全遮没、未进入画面、或半透明到透不出来，本见证区分不开）',
+          { frames: op.delayToStateFrames, frame: op.stateFrame }
+        )
+      }
+    }
+    return {
+      ...op,
+      firstVisible: confirmed('composition', 'frame', {
+        frames: op.delayToStateFrames,
+        frame: op.stateFrame,
+        witness: {
+          method: 'full-frame-exact-diff',
+          instancePath: witnessPath,
+          firstVisibleFrame,
+          checkedFrames: window.length,
+          changedPixels: readings.get(firstVisibleFrame)!.changedPixels
+        }
+      })
+    }
+  })
+  return { ...record, operations: confirmed('declaration', 'operation', next) }
 }
 
 /**

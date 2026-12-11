@@ -210,12 +210,21 @@ const operationSchema = z.strictObject({
 export interface AssemblyEntity {
   name: string
   instance: string
+  /**
+   * 同一实体的其它表象实例（跨镜/跨段复用同一身份）。
+   *
+   * 加性字段：只承载身份，不承载外观 token —— 外观仍绑 `instance`，额外表象的
+   * 分量/阶段由装配树本身决定。写入后每条必须指向真实实例、互不重复，且同一实例
+   * 不得被两个实体认领（同名不同实体仍然拒绝，不做合并）。
+   */
+  additionalInstances?: string[]
   appearance: { tokens?: string[]; variant?: string }
 }
 
 const entitySchema = z.strictObject({
   name: z.string().min(1).max(60),
   instance: pathSchema,
+  additionalInstances: z.array(pathSchema).max(ASSEMBLY_LIMITS.maxEntities).optional(),
   appearance: z
     .strictObject({
       tokens: z.array(z.string().min(1).max(80)).max(32).optional(),

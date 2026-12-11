@@ -22,6 +22,7 @@ export * from './labels.ts'
 export * from './output-summary.ts'
 export * from './pixel-metrics.ts'
 export * from './diagnostics.ts'
+export * from './visibility-witness.ts'
 
 export interface PostprocessInput {
   framesDir: string

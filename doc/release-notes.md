@@ -21,6 +21,19 @@
 候选装配线（`compileAssembly` → `renderFilm`）在产物目录下写 `internal/structure-record.json`（契约 `qps/1.0.0`）：实体与表象表、相机位姿与速度、操作链的声明延迟、合成时刻的绝对帧与分片明细、成片输出摘要与裁剪/PTS 对账。它带四栏（已证实／已声明未证实／未声明／不适用），缺证写 null 与原因，不填 0。
 
 它不是公开 sidecar、不是 `fingerprint.json`、不是捕获凭据，也不是 G30/G31 的证据；唯一的生产消费者是上面的按需体检。缺记录不影响出片与凭据成立，写盘失败也不改变出片结果。生产 `Project` 路径本轮未接入。
+### 候选装配图：R2 实体可声明「一实体多表象」（加性字段）
+
+`entities[]` 新增可选 `additionalInstances: string[]`：同一实体在其它镜/段的表象实例。**省略时与旧图逐字等价**，版本线仍是 `qpa/1.0.0`（加性可选字段，不改变任何既有字段的含义与校验）。
+
+约束与拒绝：额外表象必须指向真实实例（`E_ASM_R2_UNBOUND`）、同一实体里不得重复（`E_ASM_R2_APPEARANCE_DUPLICATE`）、同一实例不得被两个实体认领（`E_ASM_R2_INSTANCE_CLAIMED`）；**同名不同实体仍被拒**（`E_ASM_R2_ENTITY_DUPLICATE`，不合并）。额外表象只承载身份，外观 token 仍绑 `instance`。结构记录里同一 `entityId` 会给出多条 `appearances`（各自实例、组件版本、阶段与帧窗），去重实体数仍按实体计。
+
+### 合成期可见性见证（引擎内部，opt-in，不是公开 SDK 面）
+
+新增三段内部能力：`visibilityWitnessVariant`（`@framegantry/compiler`，把目标实例的时间窗推到渲染窗口之外，造只差这一处时间窗的对照图）、`witnessFrames`（`@framegantry/postprocess`，`qpv/1.0.0`，同一帧两版整帧 RGB24 逐像素差）、`applyVisibilityWitness`（`@framegantry/schema/internal`，把见证套到操作链的 `firstVisible`）。
+
+它只在调用方**显式跑过见证**时把 `firstVisible` 从「已声明未证实」变成 `confirmed(composition, frame)`；`compileAssembly` 自己不渲染，生产装配线仍产出「已声明未证实」。窗口缺帧记「不完整曝光窗」不判；整窗差为 0 记「完全遮没／未进入画面／半透明到透不出来，见证区分不开」——**完全遮挡不会被判成首次可见**。不凭边框、深度或子采样。
+
+候选包版本随之升到 `0.1.1-local.10`（仍未发布、未切生产入口）。
 
 
 ### 场景层色彩按 v1 映射出帧（three 通道）

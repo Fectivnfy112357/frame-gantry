@@ -412,6 +412,7 @@ export function interpretAssembly(
 
   // R2：实体/表象
   const entityNames = new Map<string, string>()
+  const instanceOwners = new Map<string, string>()
   ;(doc.entities ?? []).forEach((entity, i) => {
     const base = '/entities/' + i
     const previous = entityNames.get(entity.name)
@@ -436,6 +437,49 @@ export function interpretAssembly(
         alternatives: ['改成装配树里真实存在的实例 id']
       })
     }
+    // 一实体多表象（加性）：instance + additionalInstances 一起作为该实体的表象集合。
+    // 每条都必须真实、互不重复，且同一实例只能被一个实体认领；同名不同实体仍然拒绝，不做合并。
+    const claims = [entity.instance, ...(entity.additionalInstances ?? [])]
+    const seenClaims = new Set<string>()
+    claims.forEach((claim, k) => {
+      const pointer = k === 0 ? base + '/instance' : base + '/additionalInstances/' + (k - 1)
+      if (seenClaims.has(claim)) {
+        faults.push({
+          code: 'E_ASM_R2_APPEARANCE_DUPLICATE',
+          pointer,
+          stage: 'structure',
+          what: '实体 ' + entity.name + ' 把实例 ' + claim + ' 重复写成本实体的表象',
+          why: '同一实例在一个实体声明里出现两次，分不清是笔误还是两条表象',
+          alternatives: ['删掉重复的一条']
+        })
+        return
+      }
+      seenClaims.add(claim)
+      if (k > 0 && !refExists(canonical, claim)) {
+        faults.push({
+          code: 'E_ASM_R2_UNBOUND',
+          pointer,
+          stage: 'structure',
+          what: '实体 ' + entity.name + ' 的额外表象绑到不存在的实例 ' + claim,
+          why: '额外表象也必须是既有实例路径（不另造实例树）',
+          alternatives: ['改成装配树里真实存在的实例 id，或删掉这一条']
+        })
+        return
+      }
+      const owner = instanceOwners.get(claim)
+      if (owner !== undefined && owner !== entity.name) {
+        faults.push({
+          code: 'E_ASM_R2_INSTANCE_CLAIMED',
+          pointer,
+          stage: 'structure',
+          what: '实例 ' + claim + ' 同时被实体 ' + owner + ' 与 ' + entity.name + ' 认领',
+          why: '同一实例只能属于一个实体；两个实体争一个实例时，跨镜身份会变成猜测',
+          alternatives: ['让其中一个实体改绑自己的实例，或合并成同一个实体']
+        })
+        return
+      }
+      instanceOwners.set(claim, entity.name)
+    })
     const node = nodes.get(entity.instance)?.node
     const component = node ? resolved.components.find((c) => c.declaredPath === node.path) : undefined
     const consumes = component?.manifest.themeTokens.consumes ?? []
