@@ -19,15 +19,23 @@ type Arc = {
   turn?: number
   taper?: number
 }
+type Capsule = {
+  lean: number
+  taper: number
+  roundness: number
+  bend?: number
+}
 export type ConstructedShape =
   | { kind: 'stroke'; spec: Stroke }
   | { kind: 'lens'; spec: Lens }
   | { kind: 'arc'; spec: Arc }
+  | { kind: 'capsule'; spec: Capsule }
 
 export const pixelShapes = {
   stroke: (spec: Stroke): ConstructedShape => ({ kind: 'stroke', spec }),
   lens: (spec: Lens): ConstructedShape => ({ kind: 'lens', spec }),
-  arc: (spec: Arc): ConstructedShape => ({ kind: 'arc', spec })
+  arc: (spec: Arc): ConstructedShape => ({ kind: 'arc', spec }),
+  capsule: (spec: Capsule): ConstructedShape => ({ kind: 'capsule', spec })
 }
 
 type Point = [number, number]
@@ -63,9 +71,19 @@ function arcOutline({ curvature, thickness, turn = 0, taper = 0 }: Arc): Point[]
   return contour(side(1), side(-1))
 }
 
+function capsuleOutline({ lean, taper, roundness, bend = 0 }: Capsule): Point[] {
+  const side = (sign: number) => samples.map((t): Point => {
+    const center = .5 + lean * (t - .5) + bend * Math.sin(t * Math.PI)
+    const width = .5 * Math.sin(Math.PI * t) ** roundness * (1 + taper * (t - .5))
+    return [center + sign * width, t]
+  })
+  return contour(side(-1), side(1))
+}
+
 export function buildOutline(shape: ConstructedShape): PathCmd[] {
   const data = shape.kind === 'stroke' ? strokeOutline(shape.spec)
-    : shape.kind === 'lens' ? lensOutline(shape.spec) : arcOutline(shape.spec)
+    : shape.kind === 'lens' ? lensOutline(shape.spec)
+      : shape.kind === 'capsule' ? capsuleOutline(shape.spec) : arcOutline(shape.spec)
   const left = Math.min(...data.map(([x]) => x))
   const right = Math.max(...data.map(([x]) => x))
   const top = Math.min(...data.map(([, y]) => y))

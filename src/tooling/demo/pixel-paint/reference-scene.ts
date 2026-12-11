@@ -12,6 +12,8 @@ export function buildSketch(draw) {
     parts: [
       { id: 'tail', shape: 'tail', color: 'ink', dock: draw.dock('right', 'lower'), fit: draw.fit('compact', 'compact'), lighting: 'satin' },
       { id: 'left-lock', shape: leftHair, color: 'blue', dock: draw.dock('left', 'lower'), fit: draw.fit('medium', 'broad'), lighting: 'satin' },
+      { id: 'left-lock-wisp', parent: 'left-lock', shape: draw.lens({ lift: .37, belly: .63, tilt: -.26, squareness: .54 }),
+        color: 'cyan', dock: draw.dock('left', 'lower'), fit: draw.fit('tiny'), outline: false },
       { id: 'right-lock', shape: rightHair, color: 'blue', dock: draw.dock('right', 'lower'), fit: draw.fit('medium', 'broad'), lighting: 'satin' },
       { id: 'left-tip', parent: 'left-lock', clipTo: 'left-lock', shape: curvedRibbon, color: 'cyan',
         dock: draw.dock('left', 'bottom'), fit: draw.fit('wide', 'large'), lighting: 'satin', outline: false, feather: .21 },
@@ -37,7 +39,8 @@ export function buildSketch(draw) {
       { id: 'dress', parent: 'skirt', shape: 'skirt', color: 'ink', fit: draw.fit('full', 'full'), lighting: 'folds' },
       { id: 'shirt', parent: 'dress', shape: 'oval', color: 'linen', dock: draw.dock('center', 'upper'), fit: draw.fit('broad', 'broad'), },
       ...['left', 'right'].map((side) => ({
-        id: 'hand-' + side, parent: 'shirt', shape: 'oval', color: 'cuff', dock: draw.dock(side, 'lower'),
+        id: 'hand-' + side, parent: 'shirt',
+        shape: side === 'right' ? draw.capsule({ lean: .32, taper: .40, roundness: .42, bend: -.14 }) : 'oval', color: 'cuff', dock: draw.dock(side, 'lower'),
         fit: draw.fit('medium', 'broad'),
       })),
       ...['left', 'right'].map((side) => ({
