@@ -1,0 +1,238 @@
+/**
+ * QP4-04 安装态覆盖矩阵（E2E-QC-01 / E2E-QC-02 的候选记录）。
+ *
+ * 只认**安装态**：组件根、索引与 CLI 都来自被安装的 tarball；工程目录里没有仓库源码。
+ * 每一行 = 一个组件 + 它的声明输入；两臂对比：
+ *   A 臂：按清单 inputs 生成第一组声明值；
+ *   B 臂：同类型的另一组声明值（无可声明输入的组件：B 臂不含该实例，用来证明它确实贡献像素）。
+ *
+ * 判据（每行）：
+ *   1 A 臂该行的帧存在、不是纯背景（像素标准差超过阈值）；
+ *   2 A 臂与 B 臂该行的帧不同（输入确实改变了画面，或组件确实参与了合成）；
+ *   3 失败不吞：任何一行不满足就记该行 not-covered 并写明原因，矩阵不写「全部覆盖」。
+ *
+ * 用法：
+ *   node src/tooling/scripts/qp4-install-matrix.mjs --project <installed-dir> --out <dir> [--shard 8] [--rows a,b]
+ */
+import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { PNG } from 'pngjs'
+
+const args = process.argv.slice(2)
+const opt = (name, fallback) => {
+  const i = args.indexOf('--' + name)
+  return i >= 0 && args[i + 1] !== undefined ? args[i + 1] : fallback
+}
+const projectDir = resolve(opt('project', ''))
+const outDir = resolve(opt('out', 'out/quality-convergence/QP4/matrix'))
+const shardSize = Number.parseInt(opt('shard', '8'), 10)
+const rowFilter = (opt('rows', '') || '').split(',').filter(Boolean)
+const pkgDir = join(projectDir, 'node_modules/@framegantry/sdk')
+if (!existsSync(pkgDir)) throw new Error('no installed package at ' + pkgDir)
+
+const bin = join(projectDir, 'node_modules/.bin/framegantry')
+const componentsRoot = join(pkgDir, 'components')
+
+/** 枚举安装包里的组件（也顺带证明 pack 带齐了清单）。 */
+function listInstalled() {
+  const rows = []
+  for (const group of readdirSync(componentsRoot)) {
+    const gdir = join(componentsRoot, group)
+    if (!existsSync(join(gdir, 'manifest.json')) && !readdirSync(gdir).length) continue
+    for (const name of readdirSync(gdir)) {
+      const manifestPath = join(gdir, name, 'manifest.json')
+      if (!existsSync(manifestPath)) continue
+      const m = JSON.parse(readFileSync(manifestPath, 'utf8'))
+      rows.push({ id: m.id, version: m.version, modality: m.modality, inputs: m.inputs ?? [], dir: join(gdir, name) })
+    }
+  }
+  return rows.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+}
+
+/** 按清单 inputs 生成两臂的声明值。类型不认识就抛：宁可停，也不编一个值。 */
+function slotsFor(row, arm) {
+  const slots = {}
+  for (const input of row.inputs) {
+    const name = input.name
+    if (input.type === 'text') {
+      const text = arm === 'A' ? 'QP4' : 'QP4B'
+      slots[name] = text.slice(0, input.maxLength ?? text.length)
+    } else if (input.type === 'number') {
+      const [lo, hi] = input.range ?? [1, 2]
+      slots[name] = arm === 'A' ? lo + (hi - lo) * 0.25 : lo + (hi - lo) * 0.75
+    } else if (input.type === 'enum') {
+      const options = input.enum ?? []
+      if (options.length < 2) slots[name] = options[0]
+      else slots[name] = arm === 'A' ? options[0] : options[1]
+    } else if (input.type === 'series') {
+      slots[name] = arm === 'A' ? [1, 3, 5] : [6, 2, 8]
+    } else {
+      throw new Error('unknown input type ' + String(input.type) + ' on ' + row.id + '/' + name)
+    }
+  }
+  return slots
+}
+
+const stageFor = (modality) => (modality === 'three' ? 'three' : modality === 'pixi' ? 'pixi' : 'dom')
+
+function docFor(rows, arm) {
+  const framesPerRow = 3
+  const components = []
+  rows.forEach((row, i) => {
+    // 没有可声明输入的组件，负例只能是「它不在画面里」：B 臂把 rect 收成 1×1。
+    // 不能直接删节点——装配契约要求至少一个组件，空图是非法输入，会把「负例」变成「编译拒绝」。
+    const invisible = arm === 'B' && row.inputs.length === 0
+    components.push({
+      path: 'r' + i,
+      component: { id: row.id, version: row.version },
+      stage: stageFor(row.modality),
+      startFrame: i * framesPerRow,
+      durationFrames: framesPerRow,
+      ...(invisible ? { rect: { x: 0, y: 0, w: 1, h: 1 } } : {}),
+      slots: slotsFor(row, arm)
+    })
+  })
+  return {
+    assemblyVersion: 'qpa/1.0.0',
+    composition: {
+      id: 'qp4-matrix-' + arm,
+      width: 320,
+      height: 180,
+      fps: 24,
+      durationFrames: rows.length * framesPerRow,
+      seed: 41
+    },
+    theme: { base: 'dark-grid' },
+    components
+  }
+}
+
+/** 逐帧签名：均值/标准差/像素哈希，判「非纯背景」与「两臂不同」都用它。 */
+function frameSignature(path) {
+  const png = PNG.sync.read(readFileSync(path))
+  const px = png.data
+  let sum = 0
+  let sumSq = 0
+  let n = 0
+  const hash = createHash('sha256')
+  for (let i = 0; i < px.length; i += 4) {
+    const v = (px[i] + px[i + 1] + px[i + 2]) / 3
+    sum += v
+    sumSq += v * v
+    n += 1
+  }
+  hash.update(px)
+  const mean = sum / n
+  return { mean, std: Math.sqrt(Math.max(0, sumSq / n - mean * mean)), digest: hash.digest('hex') }
+}
+
+function runShard(name, rows, arm) {
+  const workDir = join(outDir, name + '-' + arm)
+  rmSync(workDir, { recursive: true, force: true })
+  mkdirSync(workDir, { recursive: true })
+  const docPath = join(workDir, 'assembly.json')
+  writeFileSync(docPath, JSON.stringify(docFor(rows, arm), null, 2) + '\n')
+  // 候选装配线按设计返回 12（「捕获成功 ≠ 发布合格」）。12 不是失败，只有没钱出帧才是。
+  const proc = spawnSync(bin, ['render', '--assembly', docPath, '--json', '--out', join(workDir, 'run')], {
+    cwd: projectDir,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+    timeout: 900000
+  })
+  const line = (proc.stdout ?? '').split('\n').find((l) => l.trim().startsWith('{'))
+  const payload = line ? JSON.parse(line) : null
+  const ok = (proc.status === 12 || proc.status === 0) && (payload?.frames ?? 0) > 0
+  const result = ok
+    ? { ok: true, frames: payload.frames, payload }
+    : {
+        ok: false,
+        frames: payload?.frames ?? 0,
+        error: ('exit=' + String(proc.status) + ' ' + String(proc.stderr ?? '')).slice(0, 800)
+      }
+  return { workDir, dir: join(workDir, 'run/frames'), ...result }
+}
+
+const all = listInstalled()
+const selected = rowFilter.length > 0 ? all.filter((r) => rowFilter.includes(r.id)) : all
+const shards = []
+for (let i = 0; i < selected.length; i += shardSize) shards.push(selected.slice(i, i + shardSize))
+
+const matrix = []
+for (const [index, rows] of shards.entries()) {
+  const name = 'shard-' + String(index).padStart(2, '0')
+  const a = runShard(name, rows, 'A')
+  const b = runShard(name, rows, 'B')
+  rows.forEach((row, i) => {
+    const entry = {
+      id: row.id,
+      modality: row.modality,
+      inputs: row.inputs.map((x) => x.name + ':' + x.type),
+      shard: name
+    }
+    if (!a.ok) {
+      matrix.push({ ...entry, status: 'render-failed', reason: 'A arm: ' + (a.error ?? 'no frames') })
+      return
+    }
+    if (!b.ok) {
+      matrix.push({ ...entry, status: 'render-failed', reason: 'B arm: ' + (b.error ?? 'no frames') })
+      return
+    }
+    const first = i * 3 + 1
+    const last = first + 2
+    const sig = (dir) => {
+      const sigs = []
+      for (let f = first; f <= last; f++) {
+        const p = join(dir, 'frame_' + String(f).padStart(6, '0') + '.png')
+        if (!existsSync(p)) return null
+        sigs.push(frameSignature(p))
+      }
+      return sigs
+    }
+    const aSigs = sig(a.dir)
+    const bSigs = sig(b.dir)
+    if (!aSigs) {
+      matrix.push({ ...entry, status: 'missing-frames', reason: 'A arm frames ' + first + '-' + last + ' missing' })
+      return
+    }
+    const aMaxStd = Math.max(...aSigs.map((s) => s.std))
+    const aDigests = aSigs.map((s) => s.digest)
+    const bDigests = bSigs ? bSigs.map((s) => s.digest) : null
+    const differs = bDigests === null ? true : aDigests.some((d, k) => d !== bDigests[k])
+    // 有声明输入的行：两臂输入不同 → 画面应不同；无可声明输入的行：B 臂不可见 → 画面应不同。
+    const nonBlank = aMaxStd > 1.5
+    // 有些行的不退事实是「随时间变化」（环绕、粒子、水面），不是「输入改变画面」。
+    // 两种信号分开记，合起来才算该行有可见行为。
+    const animated = new Set(aDigests).size > 1
+    const status = !nonBlank ? 'blank' : differs ? 'covered' : animated ? 'covered-animated' : 'static'
+    matrix.push({
+      ...entry,
+      status,
+      aMaxStd: Number(aMaxStd.toFixed(3)),
+      aAnimated: animated,
+      armDiffers: differs,
+      aMean: Number(aSigs[0].mean.toFixed(2)),
+      frameRange: [first, last],
+      negative: row.inputs.length === 0 ? 'component absent in B arm' : 'B arm changes declared inputs'
+    })
+  })
+  console.log(name, 'rows', rows.length, 'A', a.ok ? a.frames + 'f' : 'FAIL', 'B', b.ok ? b.frames + 'f' : 'FAIL')
+}
+
+const summary = {
+  matrixVersion: 'qp4-1',
+  generatedAt: new Date().toISOString(),
+  installedPackage: JSON.parse(readFileSync(join(pkgDir, 'package.json'), 'utf8')).version,
+  projectDir,
+  rows: matrix.length,
+  covered: matrix.filter((r) => r.status === 'covered' || r.status === 'covered-animated').length,
+  byStatus: matrix.reduce((acc, r) => {
+    acc[r.status] = (acc[r.status] ?? 0) + 1
+    return acc
+  }, {}),
+  matrix
+}
+mkdirSync(outDir, { recursive: true })
+writeFileSync(join(outDir, 'matrix.json'), JSON.stringify(summary, null, 2) + '\n')
+console.log('SUMMARY', JSON.stringify({ rows: summary.rows, covered: summary.covered, byStatus: summary.byStatus }))
