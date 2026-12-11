@@ -22,9 +22,9 @@ export function buildFigure(draw, alternate = false) {
           headTilt: -.4, headTurn: -.35, gazeHeight: .35 }
       : { weightShift: -.2, shoulderTilt: -.9, footSpread: .5, kneeSpread: .4,
           headTilt: 1, headTurn: 1, gazeHeight: -.1 },
-    draping: alternate ? { right: { sweep: -.6, swing: -.4, drop: -.7, curl: -.8 } } : {
+    draping: alternate ? { right: { sweep: -.6, swing: -.4, drop: -.7, curl: -.8, tipDrop: -.35 } } : {
       left: { swing: -.1, drop: -.1, curl: -.7 },
-      right: { sweep: -.02, swing: -.1, drop: -.54, curl: -.68 }
+      right: { sweep: -.02, swing: -.1, drop: -.54, curl: -.65, tipDrop: .50 }
     },
     hands: alternate
       ? { left: 'rest', right: { gesture: 'wave', reach: -.2, flare: .35, sleeve: .55 } }
@@ -39,7 +39,7 @@ export function buildFigure(draw, alternate = false) {
           placement: ribbon(['temple-' + side, 'tress-sweep-' + side, 'tress-turn-' + side, 'tress-' + side], 'flowing', 'flowing',
             side === 'left'
               ? { left: [.45, .725, 1.12, .48, .05], right: [1.3, 1.4, .85, .20, .20] }
-              : { left: [1.4, 1.31, .70, .52, .70], right: [1.95, 1.10, 1.05, .15, .57] },
+              : { left: [1.4, 1.31, .70, .52, .70], right: [1.95, 1.10, 1.15, .15, .67] },
             side === 'left' ? { depth: .24, spread: .25 } : undefined),
           lighting: side === 'left' ? 'lacquer' : materialLight('lacquer', -.30),
           tint: side === 'left' ? [-9, -.10, -.03] : [0, 0, .15],

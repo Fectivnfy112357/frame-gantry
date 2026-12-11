@@ -55,6 +55,7 @@ interface Draping {
   swing?: number
   drop?: number
   curl?: number
+  tipDrop?: number
 }
 
 export interface FigureSketch {
@@ -309,8 +310,8 @@ function figureAnchors({ cols, rows, proportion, bodyRatios, stance, hands, pose
     body[`stocking-top-${side}`] = along(thigh, knee, .44)
     body[`ankle-${side}`] = ankle
     body[`floor-${side}`] = { x: ankle.x + .013 * height * d, y: floor - .017 * height }
-    const { sweep = 0, swing = 0, drop = 0, curl = 0 } = draping?.[side] ?? {}
-    if ([sweep, swing, drop, curl].some((value) => !Number.isFinite(value) || Math.abs(value) > 1)) {
+    const { sweep = 0, swing = 0, drop = 0, curl = 0, tipDrop = 0 } = draping?.[side] ?? {}
+    if ([sweep, swing, drop, curl, tipDrop].some((value) => !Number.isFinite(value) || Math.abs(value) > 1)) {
       throw new Error('Draping controls must be finite and within [-1, 1]: ' + side)
     }
     body[`tress-sweep-${side}`] = {
@@ -322,7 +323,7 @@ function figureAnchors({ cols, rows, proportion, bodyRatios, stance, hands, pose
       y: floor - (.22 - .07 * drop) * height
     }
     body[`tress-${side}`] = {
-      x: cols * .50 + cols * (.40 + .10 * curl) * d, y: floor - (.13 - .08 * drop) * height
+      x: cols * .50 + cols * (.40 + .10 * curl) * d, y: floor - (.13 - .08 * drop - .13 * tipDrop) * height
     }
   }
   return { anchors: body as Record<Joint, Point>, height }
