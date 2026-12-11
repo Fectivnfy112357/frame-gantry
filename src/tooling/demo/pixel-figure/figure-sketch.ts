@@ -15,7 +15,7 @@ type Joint = 'head' | 'crown' | 'neck' | 'chest' | 'hip' | 'collar' | 'waist' | 
   | 'mouth'
 type Side = 'left' | 'right'
 type Point = { x: number; y: number }
-type Landmark = Joint | { from: Joint; to: Joint; fraction: number }
+type Landmark = Joint | { from: Joint; to: Joint; fraction: number; extrapolate?: true }
 type FrameScale = { width?: number; height?: number }
 type Placement = { kind: 'frame'; at: Landmark; width: Width; height: Width; scale?: FrameScale; axisFrom?: Joint }
   | { kind: 'span'; from: Joint; to: Joint; width: Width; overlap: 'none' | 'join'; breadth?: number;
@@ -116,6 +116,8 @@ export const figureSketchTools = {
     breadth: number): Extract<Placement, { kind: 'panel' }> =>
     ({ kind: 'panel', on, along, lane, breadth }),
   between: (from: Joint, to: Joint, fraction: number): Landmark => ({ from, to, fraction }),
+  beyond: (from: Joint, to: Joint, extension: number): Landmark =>
+    ({ from, to, fraction: 1 + extension, extrapolate: true }),
   region: (through: readonly Landmark[], roundness = 0): Extract<Placement, { kind: 'region' }> =>
     ({ kind: 'region', through, roundness })
 }
@@ -367,8 +369,9 @@ export function compileFigureSketch(sketch: FigureSketch) {
   const { anchors, height } = figureAnchors(sketch)
   const resolve = (landmark: Landmark): Point => {
     if (typeof landmark === 'string') return anchors[landmark]
-    if (!(landmark.fraction >= 0 && landmark.fraction <= 1)) {
-      throw new Error('Landmark interpolation must be within [0, 1]')
+    const [min, max] = landmark.extrapolate ? [1, 2] : [0, 1]
+    if (!(landmark.fraction >= min && landmark.fraction <= max)) {
+      throw new Error('Landmark fraction is outside its permitted range')
     }
     return mixPoint(anchors[landmark.from], anchors[landmark.to], landmark.fraction)
   }

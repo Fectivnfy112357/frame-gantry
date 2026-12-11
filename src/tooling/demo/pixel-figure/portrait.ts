@@ -1,5 +1,5 @@
 export function buildFigure(draw, alternate = false) {
-  const { frame, resizeFrame, orientFrame, span, ribbon, spaceRibbonByLength, pinRibbonWidths, bendRibbonTip, cutRibbon, band, panel, between, region, cover,
+  const { frame, resizeFrame, orientFrame, span, ribbon, spaceRibbonByLength, pinRibbonWidths, bendRibbonTip, cutRibbon, band, panel, between, beyond, region, cover,
     capsule, lens, arc, flare, materialLight, silhouette } = draw
   const garment = capsule({ lean: -.12, taper: .38, roundness: .19 })
   const stocking = capsule({ lean: .07, taper: -.11, roundness: .10 })
@@ -169,8 +169,10 @@ export function buildFigure(draw, alternate = false) {
         placement: ribbon([between('crown', 'temple-left', .35), between('temple-left', 'eye-left', .45),
           between('eye-left', 'chin', .70)], 'narrow', 'tapered') }] : []),
       ...['left', 'right'].flatMap((side) => [
-        { id: side + '-temple', shape: arc({ curvature: -.25, thickness: .44, turn: -.5 }), color: 'ink',
-          placement: frame('temple-' + side, 'finger', 'narrow'), mirror: side === 'right' },
+        { id: side + '-temple', shape: alternate ? arc({ curvature: -.25, thickness: .44, turn: -.5 })
+          : flare({ opening: .6, hem: 1, lean: side === 'right' ? .18 : -.18 }), color: 'ink',
+          placement: alternate ? frame(beyond('head', 'temple-' + side, .18), 'finger', 'narrow')
+            : frame(beyond('head', 'temple-' + side, .40), 'detail'), mirror: side === 'right' },
         { id: side + '-eye', shape: lens({ lift: .61, belly: .39, tilt: side === 'left' ? .20 : -.18 }),
           color: 'linen', edgeSampling: 'hard', placement: frame('eye-' + side, 'finger', 'detail') },
         { id: side + '-iris', shape: 'oval', color: 'iris', edgeSampling: 'hard', placement: frame('eye-' + side, 'detail'),
