@@ -7,13 +7,16 @@
       <stop stop-color="#35787b"/><stop offset=".36" stop-color="#98cfc8"/><stop offset=".61" stop-color="#559ea1"/><stop offset="1" stop-color="#286e75"/>
     </linearGradient>
     <linearGradient id="cf-sweep" x1=".05" y1=".18" x2=".84" y2=".85" gradientUnits="objectBoundingBox">
-      <stop stop-color="#549897"/><stop offset=".33" stop-color="#9bd2c8"/><stop offset=".53" stop-color="#6db0ae"/><stop offset=".95" stop-color="#579593"/>
+      <stop stop-color="#438d90"/><stop offset=".33" stop-color="#8acac5"/><stop offset=".53" stop-color="#60a5a5"/><stop offset=".95" stop-color="#498c90"/>
     </linearGradient>
     <linearGradient id="cf-side" x1=".08" y1=".2" x2=".83" y2=".67" gradientUnits="objectBoundingBox">
-      <stop stop-color="#216269"/><stop offset=".48" stop-color="#4b999a"/><stop offset=".77" stop-color="#a0d5ca"/><stop offset="1" stop-color="#326a72"/>
+      <stop stop-color="#215d69"/><stop offset=".48" stop-color="#438995"/><stop offset=".77" stop-color="#89c7c6"/><stop offset="1" stop-color="#326a72"/>
     </linearGradient>
     <linearGradient id="cf-right-lock" x1=".25" y1=".24" x2=".90" y2=".92" gradientUnits="objectBoundingBox">
       <stop stop-color="#95c6c0"/><stop offset=".51" stop-color="#70b0aa"/><stop offset="1" stop-color="#2e7577"/>
+    </linearGradient>
+    <linearGradient id="cf-crown-lock" x1=".18" y1=".1" x2=".74" y2=".95" gradientUnits="objectBoundingBox">
+      <stop stop-color="#70b7b2"/><stop offset=".27" stop-color="#addcd1"/><stop offset=".63" stop-color="#8cc9c6"/><stop offset="1" stop-color="#4c9298"/>
     </linearGradient>
     <linearGradient id="cf-iris" x1=".1" y1="0" x2=".73" y2="1" gradientUnits="objectBoundingBox">
       <stop stop-color="#203838"/><stop offset=".33" stop-color="#24636a"/><stop offset=".72" stop-color="#519582"/><stop offset="1" stop-color="#a8d2bd"/>
@@ -40,6 +43,16 @@
     d="M127.8 75C127.7 64.8 135.9 58.2 145 54.9C154.9 49.4 164.6 48.3 173.7 50.2C185 51.3 194.3 56.5 197.8 66.1C202.7 80.9 198.4 93.9 193 104.1L181.6 111.9C178 119.9 175.6 124.3 168.1 126.7C174.9 121.5 174.6 117.8 168 116.2L152.5 117.9C154.5 121.3 157.6 125.2 161.4 127.1C152 124.4 144.2 119 140.6 114.9C134.3 109.1 128.8 101 127.7 93.6C126.6 87.9 127 80.9 127.8 75Z"/>
   <path fill="#c4e9d8" opacity=".43" d="M146.6 56.3C156.1 51.9 167.2 50.4 174.4 52.9C176.7 55.6 176 60.4 169.8 63.9C157.8 62 150 66.2 144.3 68.9C144.3 64.2 145.1 60.6 146.6 56.3Z"/>
   <path fill="#307a7b" opacity=".60" d="M129.6 78.4C133.4 72.1 137.9 69 143.7 68.8C137.9 75.6 135.7 85.7 137.2 95.7C131.4 92.2 128.5 85.8 129.6 78.4Z"/>
+  <path data-part="left-root-shadow" fill="#2c777a" opacity=".82"
+    d="M128.5 75.6C130.1 65.8 137.7 59.4 146 56.8C145.6 58.9 143.2 61.2 144.2 63.5C138.2 66.3 135.1 73.8 132.3 81C132.4 77.1 130.9 76.3 128.5 75.6Z"/>
+  <path fill="#63aaa6" d="M134.6 66.9C137.9 63.2 141.8 61.5 146.3 60.6L144.8 63.2C139.9 63.6 137.1 67.5 134.6 71.4Z"/>
+  <path fill="#326d76" opacity=".83" d="M177.9 53.8C185.5 54.9 194.9 60.8 196.8 68.9C199 79.3 195.4 86.4 193.3 90.2C193.1 76.4 187.9 64.9 177.9 53.8Z"/>
+  <path data-part="crown-lock" fill="url(#cf-crown-lock)"
+    d="M144.7 58.7C150.1 53.4 163.9 50.3 173.5 52.1C180.5 52.7 184.7 56.9 186.9 62.6C182.6 61.1 178.6 60.6 174.1 61.5C168.7 61.6 161 67.1 156.3 72.4C149.6 73.5 145.9 69.1 145.9 65.4C145.9 62.4 147.4 61.4 148.8 60.2Z"/>
+  <path fill="none" stroke="#d3eddc" stroke-width=".82" opacity=".62" stroke-linecap="round"
+    d="M154.6 55.6C161.3 52.9 167.9 52.2 173.2 53.3M181.2 56.2Q183.4 57.2 184.6 59.7"/>
+  <path fill="#e0efdb" opacity=".51" d="M158.1 62.4C161.8 63 165.8 62.6 168.4 61.2L168 62.9C165.1 64.2 162.6 64.7 160.6 64.2ZM170.6 60.5L173 59.6L172.3 61.1L170.3 61.9Z"/>
+  <path fill="#4d9293" opacity=".48" d="M147 64.3C152.4 62.1 158.2 62 162.9 63.5C157.5 63.5 152.1 64.8 148.1 67.2Z"/>
 
   <use href="#cf-face-contour" fill="url(#cf-skin)" stroke="#625c51" stroke-width=".66"/>
   <g clip-path="url(#cf-skin-mask)">
@@ -48,6 +61,12 @@
     <ellipse cx="151.1" cy="106.8" rx="8.6" ry="5.7" fill="url(#cf-blush)"/>
     <ellipse cx="176.7" cy="105.4" rx="8.7" ry="6.3" fill="url(#cf-blush)"/>
     <path fill="#8d7b62" opacity=".18" d="M144.6 107C150 116 157.5 120.6 164.5 121.8C171.4 120.1 176.3 117.1 179.5 113.6C178.3 119.6 170.2 124.9 163.2 124.3C154.5 121.3 148.2 115.1 144.6 107Z"/>
+  </g>
+
+  <!-- 眉毛放在脸与刘海之间，留出参照中的断续露出。 -->
+  <g clip-path="url(#cf-skin-mask)" fill="#456c64">
+    <path data-part="left-brow" opacity=".72" d="M146.9 96.8C149.4 95.2 151.9 95.6 154.5 96.6L156.7 97.7C153.3 96.6 150.6 96.4 146.9 96.8Z"/>
+    <path data-part="right-brow" opacity=".80" d="M168.8 93.2C171.0 91.1 174.3 90.1 177.5 90.1C179.0 90 180.4 90.3 181.4 90.9C179.1 90.6 176.9 90.9 174.8 91.3C172.1 91.7 170.1 92.6 168.8 93.2Z"/>
   </g>
 
   <!-- 单独画出近侧和远侧的眼形、虹膜和上睑。 -->
@@ -81,16 +100,27 @@
 
   <!-- 刘海前后次序单独画，保留贴脸发丝和下巴轮廓。 -->
   <path data-part="fringe-center" fill="url(#cf-sweep)" stroke="#4d8782" stroke-width=".46"
-    d="M136 71.6C144.8 65.2 154.7 68.3 164.8 73.3C169.8 80.9 176.9 89.1 183.4 93.2C175.4 92.9 166.9 89.1 160.8 84.2C162.8 91 165.4 96.2 170.3 99.2C165.5 98.9 160.7 95.6 157.7 93.7C152.9 91 148.4 89.1 144.5 86.3C145.1 90.3 143.7 93.4 141.9 95.8C138 89 135.5 82.2 136 71.6Z"/>
+    d="M136 71.6C144.8 65.2 154.7 68.3 164.8 73.3C169.8 80.9 176.9 89.1 183.4 93.2C174.2 92.9 165.0 87.5 158.8 82.8C161.1 89.9 164.9 94.5 168.8 98.8C164.4 98.4 160.0 95.1 157.0 93.7C152.9 91 148.4 89.1 144.9 85.1C146.2 88.7 146.5 92.9 146.7 95.5C143.6 95.7 141.6 91.9 139.9 89.4C137.7 84.8 135.5 80.6 136 71.6Z"/>
   <path fill="#afdacb" opacity=".54" d="M143.9 74.6C151.8 70.9 157 73.9 163 79.8C166.4 85 170.3 89.8 174.6 92.2C166.6 89.7 161.4 85.3 158.5 83.9C161.7 89.2 165.1 93.4 168.5 96.8C160.7 94 155.3 89 150.7 85.9C146.9 82.3 144.9 79.6 143.9 74.6Z"/>
+  <path data-part="fringe-underlap" fill="#347f82" opacity=".77"
+    d="M139.9 72.2C143.4 74.8 146.5 78.5 149.5 83.3C151.5 86.4 156.5 90.4 159.6 92.9C153.3 90.6 147.8 87.6 144.4 83.3C141.8 80.1 141.0 77.3 139.9 72.2Z"/>
+  <path fill="none" stroke="#c4ded0" stroke-width=".68" stroke-linecap="round" opacity=".74" d="M146.1 81.7C150.9 87.6 157.1 91.1 161.9 93.2M164.8 94.7l3.4 2.2"/>
+  <path fill="#548e89" opacity=".66" d="M155.4 83.3C158.1 86.2 161.5 90.9 163.4 93.9C158.6 91.8 155.4 87.6 155.4 83.3Z"/>
   <path fill="url(#cf-side)" stroke="#427f80" stroke-width=".53" d="M135.7 73.4C135.4 82.2 139.3 91.6 142.3 100.2C144.8 107.5 147.8 113.7 153.7 116.7C147 115.9 140.3 111.7 136 105.4C130.3 96.7 128.1 85.4 135.7 73.4Z"/>
   <path fill="#8bc3ba" opacity=".75" d="M136.3 80.8C135.8 87.5 139.1 98.1 143.9 106.9C139.1 102.5 135.1 94.6 135.1 88.4Z"/>
+  <path fill="#246774" opacity=".70" d="M133.2 80.4C131.9 91.6 138 102.6 144.4 111.6C137.8 106.7 132.4 98.2 131.5 90.7C131.1 87.2 132.5 83 133.2 80.4Z"/>
+  <path fill="none" stroke="#b4d9cd" stroke-width=".5" stroke-linecap="round" d="M136.3 83.3Q136.2 90.3 138.9 96.4M140.1 99.4l3.1 6.7"/>
   <path fill="none" stroke="#609c95" stroke-width=".71" stroke-linecap="round" d="M140.1 101.7C141.6 110 151 120.9 159.9 127.9"/>
   <path fill="none" stroke="#6b9b92" stroke-width=".59" stroke-linecap="round" d="M145.8 110.9C149.8 117.6 151.3 122.5 159.1 125.2"/>
 
   <path fill="url(#cf-right-lock)" stroke="#4b8581" stroke-width=".58"
     d="M152.4 70.6C161.4 63.5 172.3 64.9 182.6 72.7C191.4 80.3 195.7 87.6 194.7 96.1C192.8 103.8 188.8 111.9 184 117.5C181 121.7 175.6 124.7 170.2 125.9C177.2 120.5 181.2 114.1 182.7 106.9C185 98.6 184.1 92.1 177.9 86.3C171 79.5 160.3 75.3 152.4 70.6Z"/>
   <path fill="#c1e2d4" opacity=".72" d="M157.2 69.9C167.4 65.8 177.9 70.3 184.7 77.9C190 83.7 191.7 89 191.7 93.4C187.2 81.6 176.1 72.3 165 71.9C162.8 72.2 160.5 71.4 157.2 69.9Z"/>
+  <path data-part="swept-lock-shadow" fill="#448a88" opacity=".79"
+    d="M155.5 71.9C167.5 72.3 178.4 78.5 185.3 86.2C189.3 89.7 191.2 95 192.4 96.8C188.4 94.7 186.9 91.9 184.3 88.6C177.8 81.1 167.7 76 159.9 74.8Z"/>
+  <path fill="#dcf1d9" opacity=".66" d="M165.8 68.5C170.9 68.6 175 70.3 178.1 72.6L176.8 73.1C172.1 70.9 169.2 70.3 165.8 70.3ZM181.6 74.9L184.2 77.1L183.3 77.8L180.5 75.4Z"/>
+  <path fill="none" stroke="#b7ded2" stroke-width=".65" stroke-linecap="round"
+    d="M187.3 83.6Q190.6 88.1 192.7 93.8M185.5 109.5Q183.8 115.1 181.1 118.6"/>
   <path fill="#3c8986" opacity=".63" d="M184.1 105.6C185.9 110.3 182.5 117.1 177.6 121.7C183.6 118.2 189.9 111.5 190.5 103.2Z"/>
   <path fill="none" stroke="#83b7ab" stroke-width=".72" stroke-linecap="round" d="M185.6 103.1C190.3 105.5 195.6 110.2 196 118.2"/>
 

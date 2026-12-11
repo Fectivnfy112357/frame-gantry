@@ -117,16 +117,25 @@ writeFileSync(join(out, 'face.png'), encodePng(upscaleNearest(crop(actual, box),
 
 const grid = { cell: 2, anchor: [0, 0] }
 const regions = {
-  face: { x: 132, y: 80, w: 72, h: 52 },
-  eyes: { x: 144, y: 92, w: 40, h: 18 },
-  chin: { x: 148, y: 110, w: 44, h: 18 }
+  hair: [{ x: 130, y: 53, w: 62, h: 36 }],
+  brows: [
+    { x: 144, y: 92, w: 14, h: 6 },
+    { x: 168, y: 88, w: 14, h: 6 }
+  ],
+  face: [{ x: 132, y: 80, w: 72, h: 52 }],
+  eyes: [{ x: 144, y: 92, w: 40, h: 18 }],
+  chin: [{ x: 148, y: 110, w: 44, h: 18 }]
 }
-function compare(zone, image) {
-  const a = sampleGrid(target, zone, grid, 'area').color
-  const b = sampleGrid(image, zone, grid, 'area').color
+function compare(windows, image) {
   let delta = 0
-  for (let i = 0; i < a.length; i++) if (i % 4 !== 3) delta += Math.abs(a[i] - b[i])
-  return +((delta * 100) / (a.length * 0.75 * 255)).toFixed(3)
+  let channels = 0
+  for (const zone of windows) {
+    const a = sampleGrid(target, zone, grid, 'area').color
+    const b = sampleGrid(image, zone, grid, 'area').color
+    for (let i = 0; i < a.length; i++) if (i % 4 !== 3) delta += Math.abs(a[i] - b[i])
+    channels += a.length * 0.75
+  }
+  return +((delta * 100) / (channels * 255)).toFixed(3)
 }
 const report = {
   resolution: [actual.width, actual.height],
@@ -134,7 +143,7 @@ const report = {
   scores: Object.fromEntries(
     Object.entries(regions).map(([name, zone]) => [
       name,
-      { engineFace: compare(zone, baseline), clientFace: compare(zone, actual) }
+      { baseline: compare(zone, baseline), clientFace: compare(zone, actual) }
     ])
   )
 }
