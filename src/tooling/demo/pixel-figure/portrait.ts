@@ -24,7 +24,7 @@ export function buildFigure(draw, alternate = false) {
           headTilt: 1, headTurn: 1, gazeHeight: -.1 },
     draping: alternate ? { right: { sweep: -.6, swing: -.4, drop: -.7, curl: -.8 } } : {
       left: { swing: -.1, drop: -.1, curl: -.7 },
-      right: { sweep: .1, swing: -.1, drop: -.6, curl: -.8 }
+      right: { sweep: -.02, swing: -.1, drop: -.54, curl: -.68 }
     },
     hands: alternate
       ? { left: 'rest', right: { gesture: 'wave', reach: -.2, flare: .35, sleeve: .55 } }

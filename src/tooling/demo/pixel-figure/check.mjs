@@ -37,12 +37,14 @@ let foreground = 0
 let foregroundError = 0
 let countAtOrAbove = 0
 const misses = { silhouetteOnly: 0, sharedForeground: 0, sharedBackground: 0 }
+const highError = new Uint8Array(image.width * image.height)
 const white = (data, i) => data[i] >= 250 && data[i + 1] >= 250 && data[i + 2] >= 250
 for (let i = 0; i < baseline.data.length; i += 4) {
   const a = !white(image.data, i)
   const b = !white(baseline.data, i)
   const error = Math.abs(image.data[i] - baseline.data[i]) + Math.abs(image.data[i + 1] - baseline.data[i + 1])
     + Math.abs(image.data[i + 2] - baseline.data[i + 2])
+  if (error / 765 >= .25) highError[i / 4] = 1
   total += error
   max = Math.max(max, error)
   if (a || b) {
@@ -57,9 +59,42 @@ for (let i = 0; i < baseline.data.length; i += 4) {
     else misses.sharedBackground++
   }
 }
+
+function largestErrorRegions(mask, width, height) {
+  const regions = []
+  for (let seed = 0; seed < mask.length; seed++) {
+    if (!mask[seed]) continue
+    const queue = [seed]
+    mask[seed] = 0
+    let left = width, right = 0, top = height, bottom = 0
+    for (let i = 0; i < queue.length; i++) {
+      const pixel = queue[i]
+      const x = pixel % width
+      const y = Math.floor(pixel / width)
+      left = Math.min(left, x)
+      right = Math.max(right, x)
+      top = Math.min(top, y)
+      bottom = Math.max(bottom, y)
+      const neighbors = []
+      if (x > 0) neighbors.push(pixel - 1)
+      if (x + 1 < width) neighbors.push(pixel + 1)
+      if (y > 0) neighbors.push(pixel - width)
+      if (y + 1 < height) neighbors.push(pixel + width)
+      for (const neighbor of neighbors) {
+        if (!mask[neighbor]) continue
+        mask[neighbor] = 0
+        queue.push(neighbor)
+      }
+    }
+    regions.push({ left, top, right, bottom, pixels: queue.length })
+  }
+  return regions.sort((a, b) => b.pixels - a.pixels).slice(0, 5)
+}
+
 const pixels = baseline.width * baseline.height
 console.log(JSON.stringify({ pixels, referenceAndAlternateMatchSdk: true,
   mean: total / (pixels * 765), visibleMean: foregroundError / (foreground * 765),
   silhouetteIou: occlusion / foreground, worst: max / 765, pixelsAtOrAboveFivePercent: countAtOrAbove,
-  misses, passed: countAtOrAbove === 0 }, null, 2))
+  misses, largestRegionsAtOrAbove25Percent: largestErrorRegions(highError, image.width, image.height),
+  passed: countAtOrAbove === 0 }, null, 2))
 if (countAtOrAbove) process.exitCode = 10
