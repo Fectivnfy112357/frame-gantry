@@ -37,7 +37,7 @@ export interface Layer {
   opacity?: number
   edgeSampling?: 'hard' | 'area'
   materialSampling?: 'area'
-  contactShadow?: Pick<Layer, 'path' | 'contour'> & { width: number; strength: number }
+  contactShadow?: Pick<Layer, 'path' | 'contour'> & { opening?: PathCmd[]; width: number; strength: number }
   folds?: readonly { at: number; slope: number; width: number; depth: number }[]
   coveragePhase?: 'grid' | 'center'
   surface?: Surface
@@ -260,12 +260,39 @@ export function paintPixels({ width, height, background, layers, edgeSampling = 
     }
     const shadowPoints = shadow
       ? adjustedOutline(formPath({ cmds: shadow.path, closed: true }).points, shadow.contour) : undefined
+    if (shadow?.opening && coveragePeakBytes(width, height, samples) * 2 > COVERAGE_BYTE_LIMIT) {
+      throw new Error('Contact shadow sampling exceeds the pixel buffer limit')
+    }
+    const shadowCoverage = shadowPoints && shadow?.opening ? areaMask(width, height, samples, shadowPoints, phase) : undefined
+    if (shadowCoverage && shadow?.opening) {
+      const opening = areaMask(width, height, samples, formPath({ cmds: shadow.opening, closed: true }).points, phase)
+      for (let i = 0; i < shadowCoverage.length; i++) if (opening[i]) shadowCoverage[i] = 0
+    }
     const shadowWidth = shadow ? shadow.width * Math.min(right - left, bottom - top) : 0
     const shadowBounds = shadowPoints && {
       left: Math.min(...shadowPoints.map((p) => p.x)) - shadowWidth,
       right: Math.max(...shadowPoints.map((p) => p.x)) + shadowWidth,
       top: Math.min(...shadowPoints.map((p) => p.y)) - shadowWidth,
       bottom: Math.max(...shadowPoints.map((p) => p.y)) + shadowWidth
+    }
+    const shadowDistance = (x: number, y: number): number => {
+      if (!shadowCoverage) return distanceToContour(shadowPoints!, x, y)
+      const centerX = x * samples - .5 - phase
+      const centerY = y * samples - .5 - phase
+      const radius = shadowWidth * samples
+      const stride = width * samples
+      let nearest = radius * radius
+      for (let row = Math.max(0, Math.ceil(centerY - radius));
+        row <= Math.min(height * samples - 1, Math.floor(centerY + radius)); row++) {
+        const dy = (row - centerY) ** 2
+        if (dy >= nearest) continue
+        for (let column = Math.max(0, Math.ceil(centerX - radius));
+          column <= Math.min(stride - 1, Math.floor(centerX + radius)); column++) {
+          const distance = (column - centerX) ** 2 + dy
+          if (distance < nearest && shadowCoverage[row * stride + column]) nearest = distance
+        }
+      }
+      return Math.sqrt(nearest) / samples
     }
     const feather = (layer.feather ?? 0) * Math.min(right - left, bottom - top)
     const color = layer.color
@@ -387,9 +414,9 @@ export function paintPixels({ width, height, background, layers, edgeSampling = 
         }
         for (let c = 0; c < 3; c++) fill[c] = Math.max(0, Math.min(255, fill[c]))
       }
-      if (shadow && shadowPoints && shadowBounds && shadowWidth > 0 &&
+      if (shadow && shadowBounds && shadowWidth > 0 &&
         x >= shadowBounds.left && x <= shadowBounds.right && y >= shadowBounds.top && y <= shadowBounds.bottom) {
-        const t = Math.max(0, 1 - distanceToContour(shadowPoints, x, y) / shadowWidth)
+        const t = Math.max(0, 1 - shadowDistance(x, y) / shadowWidth)
         const shade = 1 - shadow.strength * t * t * (3 - 2 * t)
         for (let c = 0; c < 3; c++) fill[c] *= shade
       }

@@ -26,6 +26,25 @@ for (const edgeSampling of ['hard', 'area']) {
   assert.notDeepEqual(exposed.slice(outside, outside + 4), pixels.slice(outside, outside + 4))
   assert.deepEqual(exposed.slice(inside, inside + 4), pixels.slice(inside, inside + 4))
 }
+const shadowFixture = {
+  cells: 16, rows: 16, pitch: 1, grid: false, edgeSampling: 'area',
+  parts: [
+    { id: 'receiver', shape: 'oval', size: [1, 1], color: 'linen', outline: false,
+      resolvedPath: clipRect(1, 14), contactShadow: { from: 'caster', width: .3, strength: .3 } },
+    { id: 'caster', shape: 'oval', size: [1, 1], color: 'ink', outline: false,
+      resolvedPath: clipRect(2, 13),
+      resolvedCutout: [['M', 5, 4], ['L', 11, 4], ['L', 11, 10], ['L', 5, 10], ['Z']] },
+  ]
+}
+const noShadow = { ...shadowFixture, parts: [
+  { ...shadowFixture.parts[0], contactShadow: undefined }, shadowFixture.parts[1]
+] }
+const unshaded = drawPixelScene(noShadow).pixels
+const shaded = drawPixelScene(shadowFixture).pixels
+const innerEdge = (6 * 16 + 5) * 4
+assert.ok(shaded[innerEdge] < unshaded[innerEdge])
+const occluded = (6 * 16 + 3) * 4
+assert.deepEqual(shaded.slice(occluded, occluded + 4), unshaded.slice(occluded, occluded + 4))
 
 for (const client of ['portrait', 'courier']) {
   const spriteSource = readFileSync('src/tooling/demo/pixel-figure/' + client + '.ts', 'utf8')

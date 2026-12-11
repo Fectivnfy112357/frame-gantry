@@ -284,11 +284,12 @@ export function drawPixelScene({ cells, rows = cells, pitch, parts, colorAdjustm
     if (shadow) {
       const sourceIndex = parts.findIndex(({ id }) => id === shadow.from)
       const source = layers[sourceIndex]
-      if (sourceIndex <= index || !source || source.clip || source.knockouts?.length ||
+      if (sourceIndex <= index || !source || source.clip || (source.knockouts?.length ?? 0) > 1 ||
         (source.opacity ?? 1) !== 1 || source.feather) {
-        throw new Error('Contact shadow requires a later opaque, uncut layer: ' + shadow.from)
+        throw new Error('Contact shadow requires a later opaque, unclipped layer with at most one opening: ' + shadow.from)
       }
-      layers[index].contactShadow = { path: source.path, contour: source.contour, width: shadow.width, strength: shadow.strength }
+      layers[index].contactShadow = { path: source.path, contour: source.contour, opening: source.knockouts?.[0],
+        width: shadow.width, strength: shadow.strength }
     }
     if (!part.joinsOutlineWith) continue
     const child = layerById.get(part.id)!
