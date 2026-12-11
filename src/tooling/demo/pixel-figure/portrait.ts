@@ -49,8 +49,11 @@ export function buildFigure(draw, alternate = false) {
       ...['left', 'right'].flatMap((side) => [
         { id: side + '-thigh', shape: stocking, color: 'skin',
           placement: fitted('thigh-' + side, 'stocking-top-' + side, 'sleeve', .65), lighting: 'skin' },
-        { id: side + '-stocking', shape: stocking, color: 'ink', tint: darkFabric,
-          placement: fitted('stocking-top-' + side, 'ankle-' + side, 'limb', .75), lighting: 'satin' },
+        { id: side + '-stocking', color: 'ink', tint: darkFabric,
+          placement: ribbon(['stocking-top-' + side, 'knee-' + side, 'ankle-' + side], 'limb', 'open-ended',
+            alternate ? { left: [.9, .8, .7], right: [.9, .8, .7] }
+              : { left: [.72, .46, .32], right: [1.08, .82, .68] }),
+          lighting: 'satin' },
         { id: side + '-boot', shape: capsule({ lean: .24, taper: .52, roundness: .15 }), color: 'ink', tint: darkFabric,
           placement: fitted('ankle-' + side, 'floor-' + side, 'limb', .65, alternate ? undefined : [.65, .65, .8]),
           lighting: 'enamel' },

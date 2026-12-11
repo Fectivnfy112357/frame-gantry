@@ -16,12 +16,13 @@ type Side = 'left' | 'right'
 type Point = { x: number; y: number }
 type Placement = { kind: 'frame'; at: Joint; width: Width; height: Width }
   | { kind: 'span'; from: Joint; to: Joint; width: Width; overlap: 'none' | 'join'; breadth?: number; profile?: WidthProfile }
-  | { kind: 'ribbon'; through: Joint[]; width: Width; profile: 'flowing' | 'tapered'; edges?: RibbonEdges;
+  | { kind: 'ribbon'; through: Joint[]; width: Width; profile: RibbonProfile; edges?: RibbonEdges;
     fork?: RibbonFork }
   | { kind: 'band'; on: string; along: Range; across: Range }
   | { kind: 'panel'; on: string; along: Range; lane: 'left' | 'center' | 'right'; breadth: number }
 type Range = readonly [number, number]
 type RibbonEdges = { left: WidthProfile; right: WidthProfile }
+type RibbonProfile = 'flowing' | 'tapered' | 'open-ended'
 type RibbonFork = { depth: number; spread: number }
 type Width = keyof typeof widths
 const widths = { detail: .018, finger: .028, narrow: .045, limb: .067, sleeve: .105, face: .121,
@@ -73,7 +74,7 @@ export const figureSketchTools = {
   span: (from: Joint, to: Joint, width: Width, overlap: 'none' | 'join' = 'join',
     breadth = 1, profile?: WidthProfile): Extract<Placement, { kind: 'span' }> =>
     ({ kind: 'span', from, to, width, overlap, breadth, profile }),
-  ribbon: (through: Joint[], width: Width, profile: 'flowing' | 'tapered',
+  ribbon: (through: Joint[], width: Width, profile: RibbonProfile,
     edges?: RibbonEdges, fork?: RibbonFork): Extract<Placement, { kind: 'ribbon' }> =>
     ({ kind: 'ribbon', through, width, profile, edges, fork }),
   band: (on: string, along: Range, across: Range): Extract<Placement, { kind: 'band' }> =>
@@ -320,7 +321,7 @@ export function compileFigureSketch(sketch: FigureSketch) {
       const { points } = pathSpline({ points: placement.through.map((name) => anchors[name]), segments: 10 })
       const widths = points.map((_, index) => {
         const t = index / (points.length - 1)
-        const shape = placement.profile === 'flowing'
+        const shape = placement.profile === 'open-ended' ? 1 : placement.profile === 'flowing'
           ? Math.sin(Math.PI * t) ** .73 * (.35 + .80 * t)
           : Math.sin(Math.PI * t) ** 1.4 * (1 - .42 * t)
         return Math.max(.07, .5 * width * shape)
