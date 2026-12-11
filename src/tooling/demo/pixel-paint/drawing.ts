@@ -15,6 +15,7 @@ export interface Part {
   id: string
   parent?: string
   clipTo?: string
+  joinsOutlineWith?: string
   shape: Shape | ConstructedShape
   resolvedPath?: PathCmd[]
   resolvedCutout?: PathCmd[]
@@ -264,6 +265,15 @@ export function drawPixelScene({ cells, rows = cells, pitch, parts, colorAdjustm
       ...(part.shine ? { shine: part.shine } : {})
     }
   })
+  const layerById = new Map(parts.map((part, index) => [part.id, layers[index]]))
+  for (const part of parts) {
+    if (!part.joinsOutlineWith) continue
+    const child = layerById.get(part.id)!
+    const parent = layerById.get(part.joinsOutlineWith)
+    if (!parent) throw new Error('Unknown outline join: ' + part.joinsOutlineWith)
+    child.outlineJoins = [...(child.outlineJoins ?? []), { path: parent.path, contour: parent.contour }]
+    parent.outlineJoins = [...(parent.outlineJoins ?? []), { path: child.path, contour: child.contour }]
+  }
   const logical = paintPixels({ width: cells, height: rows, background, layers, edgeSampling, coveragePhase }, trace)
   if (pitch === 1) return logical
   const width = cells * pitch

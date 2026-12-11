@@ -81,7 +81,7 @@ export function buildFigure(draw, alternate = false, attachedReturn = false) {
           tint: [0, -.12, .06], feather: .13, lighting: materialLight('lacquer', 0),
           placement: fringe('left-tress', [.38, .78], [.83, 1.25]) }] : []),
         ...(side === 'right' ? [{ id: 'right-tail-fringe', color: 'turquoise', outline: false,
-          tint: [0, -.20, -.24], feather: .13, lighting: materialLight('lacquer', 0),
+          tint: [0, -.20, -.24], feather: attachedReturn ? undefined : .13, lighting: materialLight('lacquer', 0),
           placement: attachedReturn
             ? ribbon([attach('right-tress', { along: .9, side: 'right' }),
                 between('tress-right', 'tress-turn-right', .18)], 'narrow', 'tapered')

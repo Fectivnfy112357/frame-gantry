@@ -30,6 +30,7 @@ export interface Layer {
   color: string | readonly [string, string, string]
   samples?: number
   outline?: string
+  outlineJoins?: Pick<Layer, 'path' | 'contour'>[]
   outlineStrength?: number
   feather?: number
   opacity?: number
@@ -227,6 +228,8 @@ export function paintPixels({ width, height, background, layers, edgeSampling = 
     const toMask = (shape: Outline) => coverageMask(width, height,
       shape.map(({ x, y }) => [x - phase / subsamples, y - phase / subsamples]), { subsamples }).coverage
     const coverage = toMask(points)
+    const joinedCoverage = layer.outline && layer.outlineJoins?.map(({ path, contour }) =>
+      toMask(adjustedOutline(formPath({ cmds: path, closed: true }).points, contour)))
     const clipPoints = layer.clip
       ? adjustedOutline(formPath({ cmds: layer.clip, closed: true }).points, layer.clipContour) : undefined
     const clip = !smoothEdge && clipPoints ? toMask(clipPoints) : undefined
@@ -268,7 +271,8 @@ export function paintPixels({ width, height, background, layers, edgeSampling = 
         const i = y * width + x
         if (smoothEdge ? coverage[i] === 0 : coverage[i] < .5 || (clip && clip[i] < .5)) continue
         if (!smoothEdge && knockouts?.some((mask) => mask[i] >= .5)) continue
-        const edge = outline && [i - 1, i + 1, i - width, i + width].some((n) => coverage[n] < 0.5)
+        const edge = outline && [i - 1, i + 1, i - width, i + width].some((n) =>
+          coverage[n] < .5 && (!joinedCoverage || joinedCoverage.every((mask) => !(mask[n] >= .5))))
         const [u, v] = layer.materialCoordinates?.(x + .5, y + .5) ?? [
           (x + .5 - left) / Math.max(1, right - left), (y + .5 - top) / Math.max(1, bottom - top)
         ]

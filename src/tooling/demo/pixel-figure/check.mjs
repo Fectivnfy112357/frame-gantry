@@ -51,6 +51,13 @@ assert.strictEqual(courierSketch.pieces.find((part) => part.id === 'scarf-return
 const missingParent = { ...courierSketch, pieces: courierSketch.pieces.filter((part) =>
   !['breeze-scarf', 'scarf-border', 'scarf-fringe'].includes(part.id)) }
 assert.throws(() => compileFigureSketch(missingParent), /earlier uncut ribbon: breeze-scarf/)
+const seamDemo = { ...courierSketch, pieces: courierSketch.pieces.map((part) =>
+  ['breeze-scarf', 'scarf-return'].includes(part.id)
+    ? { ...part, outline: true, outlineStrength: 1 } : part) }
+const joinedSeam = compileFigureSketch(seamDemo)
+assert.equal(joinedSeam.parts.find((part) => part.id === 'scarf-return').joinsOutlineWith, 'breeze-scarf')
+const separateSeam = { ...joinedSeam, parts: joinedSeam.parts.map(({ joinsOutlineWith, ...part }) => part) }
+assert.notDeepEqual(drawPixelScene(joinedSeam).pixels, drawPixelScene(separateSeam).pixels)
 assert.notDeepEqual(courier.data, renderFigureSketch(curvedCourier).pixels)
 const neutralCourier = { ...courierSketch, paletteShift: undefined }
 const comparableParts = (sketch) => compileFigureSketch(sketch).parts.map(({ materialCoordinates, ...part }) => part)

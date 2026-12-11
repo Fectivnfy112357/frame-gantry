@@ -548,6 +548,9 @@ export function compileFigureSketch(sketch: FigureSketch) {
         })
       }
       return { ...part, shape: 'oval', size: [1, 1], coverageSamples: 4,
+        ...(root && typeof firstLandmark === 'object' && 'ribbon' in firstLandmark &&
+          !part.clipTo && !placement.cutout && (part.opacity ?? 1) === 1 && !part.feather
+          ? { joinsOutlineWith: firstLandmark.ribbon } : {}),
         ...(placement.cutout ? { resolvedCutout: polygonPath(bandPolygon(polygon,
           placement.cutout.along, placement.cutout.across)) } : {}),
         ...('materialFlow' in part && part.materialFlow === 'along-ribbon' ? { materialCoordinates: ribbonCoordinates(polygon) } : {}),
