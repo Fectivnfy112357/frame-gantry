@@ -24,7 +24,7 @@ export function buildCourier(draw) {
           placement: ribbon(['thigh-' + side, 'knee-' + side, 'ankle-' + side], 'limb', 'open-ended',
             { left: [1.05, .87, .75], right: [1.05, .87, .75] }) },
         { id: side + '-boot', color: 'ink', shape: boot,
-          placement: cover(span('ankle-' + side, 'floor-' + side, 'limb'), [-.25, 1]) },
+          placement: span(between('ankle-' + side, 'knee-' + side, .20), 'floor-' + side, 'limb') },
         { id: side + '-sole', color: 'cuff', shape: rounded,
           placement: span('heel-' + side, 'toe-' + side, 'finger') }
       ]),

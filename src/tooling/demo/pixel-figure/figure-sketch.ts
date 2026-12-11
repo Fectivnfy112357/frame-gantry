@@ -18,7 +18,7 @@ type Point = { x: number; y: number }
 type Landmark = Joint | { from: Joint; to: Joint; fraction: number; extrapolate?: true }
 type FrameScale = { width?: number; height?: number }
 type Placement = { kind: 'frame'; at: Landmark; width: Width; height: Width; scale?: FrameScale; axisFrom?: Joint }
-  | { kind: 'span'; from: Joint; to: Joint; width: Width; overlap: 'none' | 'join'; breadth?: number;
+  | { kind: 'span'; from: Landmark; to: Landmark; width: Width; overlap: 'none' | 'join'; breadth?: number;
     profile?: WidthProfile; extent?: Range }
   | { kind: 'ribbon'; through: readonly Landmark[]; width: Width; profile: RibbonProfile; edges?: RibbonEdges;
     fork?: RibbonFork; spacing?: 'arc'; tipBend?: number; cutout?: { along: Range; across: BandAcross };
@@ -93,7 +93,7 @@ export const figureSketchTools = {
     ({ ...placement, scale }),
   orientFrame: (placement: Extract<Placement, { kind: 'frame' }>, axisFrom: Joint): Extract<Placement, { kind: 'frame' }> =>
     ({ ...placement, axisFrom }),
-  span: (from: Joint, to: Joint, width: Width, overlap: 'none' | 'join' = 'join',
+  span: (from: Landmark, to: Landmark, width: Width, overlap: 'none' | 'join' = 'join',
     breadth = 1, profile?: WidthProfile): Extract<Placement, { kind: 'span' }> =>
     ({ kind: 'span', from, to, width, overlap, breadth, profile }),
   cover: (placement: Extract<Placement, { kind: 'span' }>, extent: Range): Extract<Placement, { kind: 'span' }> =>
@@ -509,8 +509,8 @@ export function compileFigureSketch(sketch: FigureSketch) {
     if (!(start >= -.5 && start < end && end <= 1.5)) {
       throw new Error('Span extent must increase within [-.5, 1.5]: ' + part.id)
     }
-    const first = anchors[placement.from]
-    const last = anchors[placement.to]
+    const first = resolve(placement.from)
+    const last = resolve(placement.to)
     const from = start === 0 ? first : mixPoint(first, last, start)
     const to = end === 1 ? last : mixPoint(first, last, end)
     const dx = to.x - from.x

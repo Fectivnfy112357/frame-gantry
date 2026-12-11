@@ -82,9 +82,10 @@ export function buildFigure(draw, alternate = false) {
             : { topLeft: [-11, 0, 0], topRight: [-11, 0, 0], bottomLeft: [0, 0, .08], bottomRight: [0, .20, 0] },
           placement: stockingPlacement(side),
           lighting: 'satin' },
-        { id: side + '-boot', shape: !alternate && side === 'left' ? flare({ opening: .70, hem: 1, lean: -.15 })
+        { id: side + '-boot', shape: !alternate && side === 'left' ? flare({ opening: .85, hem: 1, lean: .04 })
           : capsule({ lean: .24, taper: .52, roundness: .15 }), color: 'ink', tint: darkFabric,
-          placement: cover(fitted('ankle-' + side, 'floor-' + side, 'limb', .65,
+          placement: cover(fitted(!alternate && side === 'left' ? between('ankle-left', 'knee-left', .15) : 'ankle-' + side,
+            'floor-' + side, 'limb', .65,
             alternate ? undefined : [.65, .65, .8]), alternate ? [.08, 1] : [0, 1.1]),
           lighting: 'enamel' },
         { id: side + '-boot-toe', shape: capsule({ lean: 0, taper: .20, roundness: .25 }),
