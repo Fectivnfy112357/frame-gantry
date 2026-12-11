@@ -1,8 +1,7 @@
 export function buildFigure(draw, alternate = false) {
-  const { frame, span, capsule, lens, arc } = draw
+  const { frame, span, ribbon, capsule, lens, arc } = draw
   const garment = capsule({ lean: -.12, taper: .38, roundness: .19 })
   const stocking = capsule({ lean: .07, taper: -.11, roundness: .10 })
-  const silk = capsule({ lean: .48, bend: .21, taper: .21, roundness: .48 })
   return {
     cols: 90, rows: 130, pitch: 6,
     proportion: alternate ? 'compact' : 'tall',
@@ -11,10 +10,12 @@ export function buildFigure(draw, alternate = false) {
     palette: alternate ? 'graphite' : 'stage',
     pieces: [
       ...(alternate ? [] : ['left', 'right']).flatMap((side) => [
-        { id: side + '-tress', shape: silk, mirror: side === 'left', color: 'cyan',
-          placement: span('temple-' + side, 'tress-' + side, 'flowing'), lighting: 'satin' },
-        { id: side + '-tress-shadow', shape: capsule({ lean: -.32, bend: .32, taper: .44, roundness: .3 }),
-          mirror: side === 'right', color: 'blue', placement: span('temple-' + side, 'tress-' + side, 'head', 'none'),
+        { id: side + '-tress', color: side === 'left' ? 'cyan' : 'turquoise',
+          placement: ribbon(['temple-' + side, 'tress-sweep-' + side, 'tress-turn-' + side, 'tress-' + side], 'flowing', 'flowing'),
+          lighting: 'lacquer' },
+        { id: side + '-tress-shadow', color: side === 'left' ? 'blue' : 'cyan',
+          placement: ribbon(['temple-' + side, 'tress-sweep-' + side, 'tress-turn-' + side, 'tress-' + side],
+            side === 'left' ? 'limb' : 'narrow', 'tapered'),
           clipTo: side + '-tress', outline: false, feather: .22, lighting: 'satin' }
       ]),
       ...['left', 'right'].flatMap((side) => [
@@ -23,7 +24,7 @@ export function buildFigure(draw, alternate = false) {
         { id: side + '-stocking', shape: stocking, color: 'ink',
           placement: span('stocking-top-' + side, 'ankle-' + side, 'limb'), lighting: 'satin' },
         { id: side + '-boot', shape: capsule({ lean: .24, taper: .52, roundness: .15 }), color: 'ink',
-          placement: span('ankle-' + side, 'floor-' + side, 'sleeve'), lighting: 'enamel' },
+          placement: span('ankle-' + side, 'floor-' + side, 'limb'), lighting: 'enamel' },
         { id: side + '-boot-trim', shape: lens({ lift: .38, belly: .62, squareness: .6 }), color: 'cyan',
           placement: frame('floor-' + side, 'limb', 'detail'), outline: false }
       ]),
@@ -31,6 +32,8 @@ export function buildFigure(draw, alternate = false) {
       { id: 'shoulder-yoke', shape: capsule({ lean: 0, taper: 0, roundness: .25 }), color: 'linen',
         placement: span('shoulder-left', 'shoulder-right', 'narrow'), outline: false },
       { id: 'vest', shape: garment, color: 'linen', placement: span('collar', 'waist', 'torso'), lighting: 'folds' },
+      ...(alternate ? [{ id: 'sash', color: 'rose', outline: false, lighting: 'lacquer',
+        clipTo: 'vest', placement: ribbon(['shoulder-left', 'chest', 'waist', 'thigh-right'], 'limb', 'tapered') }] : []),
       { id: 'tie', shape: capsule({ lean: -.36, taper: .32, roundness: .11 }), color: 'cyan',
         placement: span('collar', 'tie-tip', 'narrow'), lighting: 'enamel' },
       ...['left', 'right'].flatMap((side) => [

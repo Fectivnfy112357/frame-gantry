@@ -6,7 +6,7 @@ import { buildOutline, type ConstructedShape } from './shapes.ts'
 
 type Shape = 'oval' | 'lock' | 'bangs' | 'cap' | 'skirt' | 'apron' | 'tail' | 'tuft' | 'bow'
 type Color = 'blue' | 'cyan' | 'ink' | 'linen' | 'skin' | 'rose' | 'iris' | 'lash' | 'pleat' | 'pearl'
-  | 'ear' | 'coral' | 'cuff'
+  | 'ear' | 'coral' | 'cuff' | 'turquoise'
 type Horizontal = 'left' | 'center' | 'right'
 type Vertical = 'top' | 'upper' | 'middle' | 'lower' | 'bottom'
 
@@ -15,6 +15,7 @@ export interface Part {
   parent?: string
   clipTo?: string
   shape: Shape | ConstructedShape
+  resolvedPath?: PathCmd[]
   color: Color
   size: [number, number]
   at?: [Horizontal, Vertical]
@@ -31,7 +32,7 @@ export interface Part {
   coverageSamples?: Layer['coverageSamples']
   contour?: ContourAdjustment
   shine?: { at: number; slope: number; width: number; strength: number }
-  lighting?: 'satin' | 'skin' | 'folds' | 'enamel' | NonNullable<Layer['finish']>
+  lighting?: 'satin' | 'skin' | 'folds' | 'enamel' | 'lacquer' | NonNullable<Layer['finish']>
 }
 
 export type ColorAdjustment = Partial<Record<Color, [number, number, number]>>
@@ -51,6 +52,7 @@ const outlines: Record<Shape, string> = {
 const tones: Record<Color, [number, number, number]> = {
   blue: [229, 0.32, 0.43],
   cyan: [205, 0.38, 0.55],
+  turquoise: [184, 0.59, 0.69],
   ink: [238, 0.23, 0.29],
   linen: [326, 0.09, 0.90],
   skin: [11, 0.65, 0.88],
@@ -65,6 +67,7 @@ const tones: Record<Color, [number, number, number]> = {
 }
 
 const finishes: Record<NonNullable<Part['lighting']>, NonNullable<Layer['finish']>> = {
+  lacquer: { across: .04, curve: .23, hueDrift: 3, rim: -.06 },
   satin: {
     across: .20, curve: .07, hueDrift: 15, rim: -.18,
     spots: [
@@ -169,7 +172,7 @@ export function drawPixelScene({ cells, rows = cells, pitch, parts, colorAdjustm
       toHex(hslToRgb(hue + hueShift + localHue + shift,
         Math.max(0, Math.min(1, saturation + saturationShift + localSaturation)),
         Math.max(0, Math.min(1, light + lightShift + localLight + delta * contrast))))
-    const path = pathFor(part.shape, x, y, w, h, part.mirror ?? false, part.rotation)
+    const path = part.resolvedPath ?? pathFor(part.shape, x, y, w, h, part.mirror ?? false, part.rotation)
     const clip = part.clipTo ? paths.get(part.clipTo) : undefined
     if (part.clipTo && !clip) throw new Error('Unknown clipping shape: ' + part.clipTo)
     paths.set(part.id, path)

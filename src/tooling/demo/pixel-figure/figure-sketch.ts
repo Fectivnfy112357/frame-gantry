@@ -1,5 +1,8 @@
 import { figureRig } from '../../../../packages/engine/authoring/src/figure/rig.ts'
 import { figureIk } from '../../../../packages/engine/authoring/src/figure/kinematics.ts'
+import { formOffset } from '../../../../packages/engine/authoring/src/geometry/offset.ts'
+import { pathSpline } from '../../../../packages/engine/authoring/src/geometry/spline.ts'
+import type { PathCmd } from '../../../../packages/engine/authoring/src/geometry/path.ts'
 import { drawPixelScene, type ColorAdjustment, type Part } from '../pixel-paint/drawing.ts'
 import { pixelShapes } from '../pixel-paint/shapes.ts'
 
@@ -7,16 +10,21 @@ type Joint = 'head' | 'neck' | 'chest' | 'hip' | 'collar' | 'waist' | 'skirt-hem
   | 'face' | 'tie-tip' | `temple-${Side}` | `eye-${Side}` | `shoulder-${Side}`
   | `elbow-${Side}` | `hand-${Side}` | `thigh-${Side}` | `knee-${Side}`
   | `sleeve-top-${Side}` | `stocking-top-${Side}`
-  | `ankle-${Side}` | `floor-${Side}` | `tress-${Side}` | 'mouth'
+  | `ankle-${Side}` | `floor-${Side}` | `tress-${Side}` | `tress-sweep-${Side}` | `tress-turn-${Side}`
+  | 'mouth'
 type Side = 'left' | 'right'
 type Point = { x: number; y: number }
 type Placement = { kind: 'frame'; at: Joint; width: Width; height: Width }
   | { kind: 'span'; from: Joint; to: Joint; width: Width; overlap: 'none' | 'join' }
+  | { kind: 'ribbon'; through: Joint[]; width: Width; profile: 'flowing' | 'tapered' }
 type Width = keyof typeof widths
 const widths = { detail: .018, finger: .028, narrow: .045, limb: .067, sleeve: .105, face: .121,
   head: .142, torso: .167, skirt: .201, flowing: .232 } as const
 
-type Piece = Omit<Part, 'parent' | 'offset' | 'at' | 'size' | 'rotation'> & { placement: Placement }
+type Piece = Omit<Part, 'parent' | 'offset' | 'at' | 'size' | 'rotation' | 'resolvedPath' | 'shape'> & (
+  { placement: Exclude<Placement, { kind: 'ribbon' }>; shape: Part['shape'] }
+  | { placement: Extract<Placement, { kind: 'ribbon' }>; shape?: never }
+)
 type Gesture = 'rest' | 'touch-collar' | 'wave'
 
 export interface FigureSketch {
@@ -32,9 +40,12 @@ export interface FigureSketch {
 
 export const figureSketchTools = {
   ...pixelShapes,
-  frame: (at: Joint, width: Width, height = width): Placement => ({ kind: 'frame', at, width, height }),
-  span: (from: Joint, to: Joint, width: Width, overlap: 'none' | 'join' = 'join'): Placement =>
-    ({ kind: 'span', from, to, width, overlap })
+  frame: (at: Joint, width: Width, height = width): Extract<Placement, { kind: 'frame' }> =>
+    ({ kind: 'frame', at, width, height }),
+  span: (from: Joint, to: Joint, width: Width, overlap: 'none' | 'join' = 'join'): Extract<Placement, { kind: 'span' }> =>
+    ({ kind: 'span', from, to, width, overlap }),
+  ribbon: (through: Joint[], width: Width, profile: 'flowing' | 'tapered'): Extract<Placement, { kind: 'ribbon' }> =>
+    ({ kind: 'ribbon', through, width, profile })
 }
 
 function figureAnchors({ cols, rows, proportion, stance, hands }: FigureSketch) {
@@ -80,14 +91,17 @@ function figureAnchors({ cols, rows, proportion, stance, hands }: FigureSketch) 
     const gesture = hands[side]
     const target = gesture === 'touch-collar' ? { x: neck.x + .041 * height * d, y: neck.y + .067 * height }
       : gesture === 'wave' ? { x: shoulder.x + d * .149 * height, y: shoulder.y - .085 * height }
-        : { x: shoulder.x + d * .042 * height, y: shoulder.y + .323 * height }
+        : { x: shoulder.x + d * .036 * height, y: shoulder.y + .346 * height }
     const root: [number, number] = [shoulder.x, shoulder.y]
     const dx = target.x - shoulder.x
     const dy = target.y - shoulder.y
     const distance = Math.hypot(dx, dy)
-    const reach = Math.min(1, (.17 + .16) * height / distance)
+    // 投影到前视画面后，朝镜头弯起的手臂显示得更短。
+    const lengths: [number, number] = gesture === 'touch-collar' ? [.137 * height, .133 * height]
+      : [.179 * height, .174 * height]
+    const reach = Math.min(1, (lengths[0] + lengths[1]) / distance)
     const hand: Point = { x: shoulder.x + dx * reach, y: shoulder.y + dy * reach }
-    const { mid } = figureIk({ root, target: [hand.x, hand.y], lengths: [.17 * height, .16 * height],
+    const { mid } = figureIk({ root, target: [hand.x, hand.y], lengths,
       poleHint: [shoulder.x + .3 * height * d, shoulder.y + .16 * height] })
     body[`temple-${side}`] = { x: head.x + .065 * height * d, y: head.y - .047 * height }
     body[`eye-${side}`] = { x: head.x + .027 * height * d, y: head.y + .019 * height }
@@ -100,7 +114,9 @@ function figureAnchors({ cols, rows, proportion, stance, hands }: FigureSketch) 
     body[`stocking-top-${side}`] = along(thigh, knee, .44)
     body[`ankle-${side}`] = ankle
     body[`floor-${side}`] = { x: ankle.x + .013 * height * d, y: floor - .017 * height }
-    body[`tress-${side}`] = { x: cols * .50 + cols * .35 * d, y: floor - .14 * height }
+    body[`tress-sweep-${side}`] = { x: cols * .50 + cols * (relaxed && side === 'left' ? .26 : .30) * d, y: hip.y + .055 * height }
+    body[`tress-turn-${side}`] = { x: cols * .50 + cols * (relaxed && side === 'left' ? .31 : .265) * d, y: floor - .22 * height }
+    body[`tress-${side}`] = { x: cols * .50 + cols * .40 * d, y: floor - .13 * height }
   }
   return { anchors: body as Record<Joint, Point>, height }
 }
@@ -109,9 +125,24 @@ export function compileFigureSketch(sketch: FigureSketch) {
   const { anchors, height } = figureAnchors(sketch)
   const parts: Part[] = sketch.pieces.map(({ placement, ...part }) => {
     const width = widths[placement.width] * height
+    if (placement.kind === 'ribbon') {
+      const { points } = pathSpline({ points: placement.through.map((name) => anchors[name]), segments: 10 })
+      const widths = points.map((_, index) => {
+        const t = index / (points.length - 1)
+        const shape = placement.profile === 'flowing'
+          ? Math.sin(Math.PI * t) ** .73 * (.35 + .80 * t)
+          : Math.sin(Math.PI * t) ** 1.4 * (1 - .42 * t)
+        return Math.max(.07, .5 * width * shape)
+      })
+      const [polygon] = formOffset({ path: points, widths }).polygons
+      const commands: PathCmd[] = polygon.map(({ x, y }, index) => [index === 0 ? 'M' : 'L', x, y])
+      commands.push(['Z'])
+      return { ...part, shape: 'oval', size: [1, 1], coverageSamples: 4, resolvedPath: commands }
+    }
+    if (!part.shape) throw new Error('A frame or span requires a shape: ' + part.id)
     if (placement.kind === 'frame') {
       const at = anchors[placement.at]
-      return { ...part, size: [width / sketch.cols, widths[placement.height] * height / sketch.rows],
+      return { ...part, shape: part.shape, size: [width / sketch.cols, widths[placement.height] * height / sketch.rows],
         offset: [at.x / sketch.cols - .5, at.y / sketch.rows - .5], coverageSamples: 4 }
     }
     const from = anchors[placement.from]
@@ -119,7 +150,7 @@ export function compileFigureSketch(sketch: FigureSketch) {
     const dx = to.x - from.x
     const dy = to.y - from.y
     const length = Math.hypot(dx, dy) + (placement.overlap === 'join' ? width * .28 : 0)
-    return { ...part, size: [width / sketch.cols, length / sketch.rows],
+    return { ...part, shape: part.shape, size: [width / sketch.cols, length / sketch.rows],
       offset: [(from.x + to.x) / (2 * sketch.cols) - .5, (from.y + to.y) / (2 * sketch.rows) - .5],
       rotation: -Math.atan2(dx, dy) * 180 / Math.PI, coverageSamples: 4 }
   })
