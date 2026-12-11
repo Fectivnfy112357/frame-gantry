@@ -54,7 +54,8 @@ test('UT-SCHEMA-PROJECT-RECT-01 Project timeline rect 可选且形状严格', ()
     'w/h must be positive'
   )
   assert.equal(
-    validateProject({ ...validProject, timeline: [{ ...item, rect: { x: 16, y: 24, w: 320, h: 180, extra: true } }] }).ok,
+    validateProject({ ...validProject, timeline: [{ ...item, rect: { x: 16, y: 24, w: 320, h: 180, extra: true } }] })
+      .ok,
     false,
     'rect must reject unknown keys'
   )

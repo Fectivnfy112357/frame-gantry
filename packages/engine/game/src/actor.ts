@@ -66,9 +66,8 @@ export function spriteActor(spec: SpriteActorSpec, frameIndex: number): SpriteAc
   }
 
   const sequenceFrame = Math.floor(frameIndex / frameDuration)
-  const selected = spec.loop === false
-    ? Math.min(sequenceFrame, spec.sequence.length - 1)
-    : sequenceFrame % spec.sequence.length
+  const selected =
+    spec.loop === false ? Math.min(sequenceFrame, spec.sequence.length - 1) : sequenceFrame % spec.sequence.length
   return {
     x: spec.anchor[0],
     y: spec.anchor[1],

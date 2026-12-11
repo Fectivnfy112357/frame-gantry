@@ -76,28 +76,33 @@ export function checkSubject(input: SubjectCheckInput): SubjectReport {
   const requiredFine = requiredCount(input.minimumSamples?.fine, '/minimumSamples/fine')
 
   const seenFrames = new Set<number>()
-  const samples = input.samples.map((raw, index) => {
-    const path = '/samples/' + index
-    if (!raw || typeof raw !== 'object') fail('E_AUTHORING_SUBJECT_SAMPLE', path, 'sample must be an object')
-    const sample = raw as SubjectFrameSample
-    if (!Number.isInteger(sample.frame) || sample.frame < 0 || sample.frame >= input.durationFrames) {
-      fail('E_AUTHORING_SUBJECT_SAMPLE', path + '/frame', 'frame must be in [0,durationFrames)')
-    }
-    if (seenFrames.has(sample.frame)) fail('E_AUTHORING_SUBJECT_SAMPLE', path + '/frame', 'frame is sampled more than once')
-    seenFrames.add(sample.frame)
-    if (sample.tier !== 'coarse' && sample.tier !== 'fine') {
-      fail('E_AUTHORING_SUBJECT_SAMPLE', path + '/tier', 'tier must be coarse or fine')
-    }
-    const visibleRatio = ratio(sample.visibleRatio, path + '/visibleRatio')
-    if (typeof sample.occluded !== 'boolean') {
-      fail('E_AUTHORING_SUBJECT_SAMPLE', path + '/occluded', 'occluded must be a boolean observation')
-    }
-    return { frame: sample.frame, tier: sample.tier, visibleRatio, occluded: sample.occluded }
-  }).sort((a, b) => a.frame - b.frame)
+  const samples = input.samples
+    .map((raw, index) => {
+      const path = '/samples/' + index
+      if (!raw || typeof raw !== 'object') fail('E_AUTHORING_SUBJECT_SAMPLE', path, 'sample must be an object')
+      const sample = raw as SubjectFrameSample
+      if (!Number.isInteger(sample.frame) || sample.frame < 0 || sample.frame >= input.durationFrames) {
+        fail('E_AUTHORING_SUBJECT_SAMPLE', path + '/frame', 'frame must be in [0,durationFrames)')
+      }
+      if (seenFrames.has(sample.frame))
+        fail('E_AUTHORING_SUBJECT_SAMPLE', path + '/frame', 'frame is sampled more than once')
+      seenFrames.add(sample.frame)
+      if (sample.tier !== 'coarse' && sample.tier !== 'fine') {
+        fail('E_AUTHORING_SUBJECT_SAMPLE', path + '/tier', 'tier must be coarse or fine')
+      }
+      const visibleRatio = ratio(sample.visibleRatio, path + '/visibleRatio')
+      if (typeof sample.occluded !== 'boolean') {
+        fail('E_AUTHORING_SUBJECT_SAMPLE', path + '/occluded', 'occluded must be a boolean observation')
+      }
+      return { frame: sample.frame, tier: sample.tier, visibleRatio, occluded: sample.occluded }
+    })
+    .sort((a, b) => a.frame - b.frame)
 
   const coarseCount = samples.filter((sample) => sample.tier === 'coarse').length
   const fineCount = samples.length - coarseCount
-  const outOfFrameFrames = samples.filter((sample) => sample.visibleRatio < minVisibleRatio).map((sample) => sample.frame)
+  const outOfFrameFrames = samples
+    .filter((sample) => sample.visibleRatio < minVisibleRatio)
+    .map((sample) => sample.frame)
   const occludedFrames = samples.filter((sample) => sample.occluded).map((sample) => sample.frame)
   const sampledFrameCount = samples.length
   const observedOccludedRatio = sampledFrameCount === 0 ? null : occludedFrames.length / sampledFrameCount
