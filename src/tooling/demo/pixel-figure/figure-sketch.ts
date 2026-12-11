@@ -17,7 +17,7 @@ type Side = 'left' | 'right'
 type Point = { x: number; y: number }
 type Landmark = Joint | { from: Joint; to: Joint; fraction: number }
 type FrameScale = { width?: number; height?: number }
-type Placement = { kind: 'frame'; at: Joint; width: Width; height: Width; scale?: FrameScale }
+type Placement = { kind: 'frame'; at: Joint; width: Width; height: Width; scale?: FrameScale; axisFrom?: Joint }
   | { kind: 'span'; from: Joint; to: Joint; width: Width; overlap: 'none' | 'join'; breadth?: number;
     profile?: WidthProfile; extent?: Range }
   | { kind: 'ribbon'; through: readonly Landmark[]; width: Width; profile: RibbonProfile; edges?: RibbonEdges;
@@ -88,6 +88,8 @@ export const figureSketchTools = {
     ({ kind: 'frame', at, width, height }),
   resizeFrame: (placement: Extract<Placement, { kind: 'frame' }>, scale: FrameScale): Extract<Placement, { kind: 'frame' }> =>
     ({ ...placement, scale }),
+  orientFrame: (placement: Extract<Placement, { kind: 'frame' }>, axisFrom: Joint): Extract<Placement, { kind: 'frame' }> =>
+    ({ ...placement, axisFrom }),
   span: (from: Joint, to: Joint, width: Width, overlap: 'none' | 'join' = 'join',
     breadth = 1, profile?: WidthProfile): Extract<Placement, { kind: 'span' }> =>
     ({ kind: 'span', from, to, width, overlap, breadth, profile }),
@@ -417,6 +419,7 @@ export function compileFigureSketch(sketch: FigureSketch) {
     if (!part.shape) throw new Error('A frame or span requires a shape: ' + part.id)
     if (placement.kind === 'frame') {
       const at = anchors[placement.at]
+      const origin = placement.axisFrom ? anchors[placement.axisFrom] : undefined
       const onHead = /^(head|face|chin|mouth|temple-|eye-)/.test(placement.at)
       const scale = onHead ? sketch.bodyRatios?.head ?? 1 : 1
       const { width: across = 1, height: along = 1 } = placement.scale ?? {}
@@ -426,7 +429,8 @@ export function compileFigureSketch(sketch: FigureSketch) {
       return { ...part, shape: part.shape,
         size: [width * scale * across / sketch.cols, widths[placement.height] * height * scale * along / sketch.rows],
         offset: [at.x / sketch.cols - .5, at.y / sketch.rows - .5], coverageSamples: 4,
-        rotation: onHead ? (sketch.pose?.headTilt ?? 0) * 30 : 0 }
+        rotation: origin ? Math.atan2(at.y - origin.y, at.x - origin.x) * 180 / Math.PI
+          : onHead ? (sketch.pose?.headTilt ?? 0) * 30 : 0 }
     }
     const [start, end] = placement.extent ?? [0, 1]
     if (!(start >= -.5 && start < end && end <= 1.5)) {

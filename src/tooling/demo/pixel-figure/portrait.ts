@@ -1,5 +1,5 @@
 export function buildFigure(draw, alternate = false) {
-  const { frame, resizeFrame, span, ribbon, band, panel, between, region, cover,
+  const { frame, resizeFrame, orientFrame, span, ribbon, band, panel, between, region, cover,
     capsule, lens, arc, flare, materialLight, silhouette } = draw
   const garment = capsule({ lean: -.12, taper: .38, roundness: .19 })
   const stocking = capsule({ lean: .07, taper: -.11, roundness: .10 })
@@ -128,7 +128,13 @@ export function buildFigure(draw, alternate = false) {
           ? inlay('right-cuff', 'rose', [.55, .82], 'right', .35, { opacity: .60 })
           : inlay('right-cuff', 'ink', [.18, .40], 'center', .44, { opacity: .25, tint: [0, 0, .06] })] : []),
         { id: side + '-hand', shape: lens({ lift: .43, belly: .57, tilt: -.28, squareness: .38 }),
-          color: 'skin', placement: frame('hand-' + side, 'narrow', 'finger'), lighting: 'skin' }
+          color: 'skin',
+          placement: alternate
+            ? orientFrame(frame('hand-' + side, 'narrow', 'finger'), 'elbow-' + side)
+            : side === 'left'
+              ? orientFrame(resizeFrame(frame('hand-left', 'narrow', 'finger'), { width: 1.35, height: 1.15 }), 'elbow-left')
+              : resizeFrame(frame('hand-right', 'narrow', 'finger'), { width: .65, height: .65 }),
+          lighting: 'skin' }
       ]),
       { id: 'neck', shape: 'oval', color: 'skin', placement: span('head', 'collar', 'narrow'), lighting: 'skin' },
       { id: 'collar', shape: 'bow', color: 'linen', placement: frame('collar', 'limb', 'finger') },
