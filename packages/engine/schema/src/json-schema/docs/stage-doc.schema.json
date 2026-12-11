@@ -35,7 +35,9 @@
                 "minLength": 1
               }
             },
-            "required": ["options"],
+            "required": [
+              "options"
+            ],
             "additionalProperties": false
           },
           "propertyNames": {
@@ -44,7 +46,11 @@
         },
         "units": {
           "type": "string",
-          "enum": ["m", "cm", "mm"]
+          "enum": [
+            "m",
+            "cm",
+            "mm"
+          ]
         },
         "modules": {
           "type": "array",
@@ -53,7 +59,14 @@
             "properties": {
               "kind": {
                 "type": "string",
-                "enum": ["wall", "floor", "column", "beam", "arch", "block"]
+                "enum": [
+                  "wall",
+                  "floor",
+                  "column",
+                  "beam",
+                  "arch",
+                  "block"
+                ]
               },
               "params": {
                 "type": "object",
@@ -89,7 +102,11 @@
                     ]
                   }
                 },
-                "required": ["cols", "rows", "spacing"],
+                "required": [
+                  "cols",
+                  "rows",
+                  "spacing"
+                ],
                 "additionalProperties": false
               },
               "openings": {
@@ -112,12 +129,20 @@
                       "exclusiveMinimum": 0
                     }
                   },
-                  "required": ["x", "y", "w", "h"],
+                  "required": [
+                    "x",
+                    "y",
+                    "w",
+                    "h"
+                  ],
                   "additionalProperties": false
                 }
               }
             },
-            "required": ["kind", "params"],
+            "required": [
+              "kind",
+              "params"
+            ],
             "additionalProperties": false
           },
           "minItems": 1
@@ -149,7 +174,10 @@
               },
               "kind": {
                 "type": "string",
-                "enum": ["linear", "ring"]
+                "enum": [
+                  "linear",
+                  "ring"
+                ]
               },
               "radius": {
                 "type": "number",
@@ -172,7 +200,10 @@
                 ]
               }
             },
-            "required": ["count", "step"],
+            "required": [
+              "count",
+              "step"
+            ],
             "additionalProperties": false
           }
         },
@@ -188,7 +219,10 @@
               "minLength": 1
             }
           },
-          "required": ["grade", "base"],
+          "required": [
+            "grade",
+            "base"
+          ],
           "additionalProperties": false
         },
         "lights": {
@@ -199,11 +233,20 @@
               "minLength": 1
             }
           },
-          "required": ["kind"],
+          "required": [
+            "kind"
+          ],
           "additionalProperties": false
         }
       },
-      "required": ["kind", "id", "schemaVersion", "variants", "units", "modules"],
+      "required": [
+        "kind",
+        "id",
+        "schemaVersion",
+        "variants",
+        "units",
+        "modules"
+      ],
       "additionalProperties": false
     }
   },

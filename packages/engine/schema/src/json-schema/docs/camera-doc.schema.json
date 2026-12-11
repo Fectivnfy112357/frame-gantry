@@ -35,7 +35,9 @@
                 "minLength": 1
               }
             },
-            "required": ["options"],
+            "required": [
+              "options"
+            ],
             "additionalProperties": false
           },
           "propertyNames": {
@@ -47,7 +49,13 @@
           "properties": {
             "kind": {
               "type": "string",
-              "enum": ["static", "dolly", "orbit", "crane", "handheld"]
+              "enum": [
+                "static",
+                "dolly",
+                "orbit",
+                "crane",
+                "handheld"
+              ]
             },
             "position": {
               "type": "array",
@@ -89,7 +97,9 @@
               "type": "number"
             }
           },
-          "required": ["kind"],
+          "required": [
+            "kind"
+          ],
           "additionalProperties": false
         },
         "target": {
@@ -97,7 +107,11 @@
           "properties": {
             "kind": {
               "type": "string",
-              "enum": ["point", "entity", "layer"]
+              "enum": [
+                "point",
+                "entity",
+                "layer"
+              ]
             },
             "at": {
               "type": "array",
@@ -120,7 +134,9 @@
               "minLength": 1
             }
           },
-          "required": ["kind"],
+          "required": [
+            "kind"
+          ],
           "additionalProperties": false
         },
         "damping": {
@@ -137,7 +153,10 @@
               "maximum": 1
             }
           },
-          "required": ["position", "rotation"],
+          "required": [
+            "position",
+            "rotation"
+          ],
           "additionalProperties": false
         },
         "fov": {
@@ -170,7 +189,11 @@
               "type": "integer"
             }
           },
-          "required": ["amplitude", "frequency", "seed"],
+          "required": [
+            "amplitude",
+            "frequency",
+            "seed"
+          ],
           "additionalProperties": false
         },
         "span": {
@@ -189,7 +212,15 @@
           ]
         }
       },
-      "required": ["kind", "id", "schemaVersion", "variants", "rig", "target", "fov"],
+      "required": [
+        "kind",
+        "id",
+        "schemaVersion",
+        "variants",
+        "rig",
+        "target",
+        "fov"
+      ],
       "additionalProperties": false
     }
   },

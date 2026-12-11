@@ -6,10 +6,19 @@ import { fileURLToPath } from 'node:url'
 import * as pkg from '@framegantry/authoring'
 import { authoring } from '@framegantry/authoring'
 import { MEMBER_NAMES, catalogEntries } from '../../../packages/engine/authoring/src/catalog.ts'
+import { install as installAuthoring } from '../../../packages/engine/authoring/src/vendor-entry.ts'
 import { validateParams, type JsonSchema } from '../../../packages/engine/authoring/src/spec.ts'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const pkgRoot = resolve(here, '../../../packages/engine/authoring')
+
+test('UT-AUTHORING-049 ModelDoc 工具名单只从 MEMBER_NAMES 派生并经 vendor 注入', () => {
+  const installed = installAuthoring({}) as { toolNames: readonly string[] }
+  const expected = MEMBER_NAMES.filter((name) => /^(geo|form|path)\./.test(name))
+  assert.deepEqual(installed.toolNames, expected)
+  assert.ok(installed.toolNames.includes('geo.module'))
+  assert.ok(!installed.toolNames.includes('camera.rig'))
+})
 
 /**
  * 包形态与 31 成员清单（计划 §5.3 D1、§5.5「包形态不超限」、§7.2 名字表）。
@@ -25,11 +34,10 @@ test('UT-AUTHORING-000 包形态：6 个导出、5 个子目录、31 成员、�
     ['authoring', 'cameraSolve', 'checkDoc', 'motionSolve', 'shapeSolve', 'stageAssemble'],
     '包根恰好 6 个运行期导出'
   )
-  // P4 批三（D4/D5）：31 个求解成员之外，命名空间多挂 4 个「文档消费者 / 元信息」键。
-  // 它们**不进** MEMBER_NAMES 与 catalog.json——§7.2 的 31 是求解函数的口径，
-  // 把文档入口混进去会让「31 个求解」这句话静默变成 35。
-  const docConsumers = ['doc.character', 'doc.timeline', 'doc.camera', 'meta']
-  assert.equal(Object.keys(authoring).length, 31 + docConsumers.length, '命名空间 = 31 求解 + 4 文档消费者/meta')
+  // P4 文档消费者：31 个求解成员之外，命名空间另有 4 个文档入口与 meta。
+  // 它们**不进** MEMBER_NAMES 与 catalog.json——§7.2 的 31 是求解函数口径。
+  const docConsumers = ['doc.character', 'doc.timeline', 'doc.camera', 'doc.subject', 'meta']
+  assert.equal(Object.keys(authoring).length, 31 + docConsumers.length, '命名空间 = 31 求解 + 4 文档消费者 + meta')
   for (const name of MEMBER_NAMES) assert.ok(name in authoring, name + ' 必须在命名空间上')
   const extras = Object.keys(authoring).filter((k) => !(MEMBER_NAMES as readonly string[]).includes(k))
   assert.deepEqual(extras.sort(), [...docConsumers].sort(), '命名空间的额外键恰好是这 4 个')

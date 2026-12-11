@@ -35,7 +35,9 @@
                 "minLength": 1
               }
             },
-            "required": ["options"],
+            "required": [
+              "options"
+            ],
             "additionalProperties": false
           },
           "propertyNames": {
@@ -65,7 +67,10 @@
               "exclusiveMinimum": 0
             }
           },
-          "required": ["gravity", "speed"],
+          "required": [
+            "gravity",
+            "speed"
+          ],
           "additionalProperties": false
         },
         "spawn": {
@@ -73,7 +78,11 @@
           "properties": {
             "anchor": {
               "type": "string",
-              "enum": ["feet", "center", "head"]
+              "enum": [
+                "feet",
+                "center",
+                "head"
+              ]
             },
             "count": {
               "type": "integer",
@@ -96,7 +105,11 @@
               ]
             }
           },
-          "required": ["anchor", "count", "at"],
+          "required": [
+            "anchor",
+            "count",
+            "at"
+          ],
           "additionalProperties": false
         },
         "budget": {
@@ -111,11 +124,24 @@
               "exclusiveMinimum": 0
             }
           },
-          "required": ["particles", "entities"],
+          "required": [
+            "particles",
+            "entities"
+          ],
           "additionalProperties": false
         }
       },
-      "required": ["kind", "id", "schemaVersion", "variants", "durationFrames", "fps", "rules", "spawn", "budget"],
+      "required": [
+        "kind",
+        "id",
+        "schemaVersion",
+        "variants",
+        "durationFrames",
+        "fps",
+        "rules",
+        "spawn",
+        "budget"
+      ],
       "additionalProperties": false
     }
   },

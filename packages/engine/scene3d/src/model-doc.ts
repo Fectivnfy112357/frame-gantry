@@ -17,9 +17,8 @@ export type { DocVariantSet, MaterialSpec, ModelDoc, ModelNode, Transform, Vec2,
  * 本包不 import three：THREE 由 vendor 单包提供为全局对象，运行时注入（§2.2 第 4 条）。
  *
  * P4 批三（D3）：文档多了 `tool` / `params` / `variants` 三个字段。
- *  - `tool` + `params`：产出节点树的求解工具与它的参数面。工具名的封闭名单在
- *    `authoring` 的 `MEMBER_NAMES`（本包只校验名字形状与 params 的纯数据类型），
- *    `build()` 把两者原样放进结果，组件据此读到「这份模型是哪个工具按什么参数生成的」。
+ *  - `tool` + `params`：工具名由 authoring 从 `MEMBER_NAMES` 派生并经宿主注入；scene3d 在
+ *    validate/build 期拒绝名单外名称。`params` 仍是纯数据并原样透出，不在本批执行求解。
  *  - `variants`：单 doc ≤ 3 组；选择结果（`select ?? options[0]`）进 `BuiltModel.variants`，
  *    由调用方交给 fingerprint 的 V 集合。**几何摘要只看几何**，变体不进 digest——
  *    换变体是换组合，不是换构造。
@@ -148,7 +147,7 @@ export function modelVariantSelection(doc: NormalizedDoc): Record<string, string
 }
 
 /** 结构校验：未知字段拒绝、数值范围、材质只允许 token/数值、引用完整性。 */
-export function validateModelDoc(raw: unknown): NormalizedDoc {
+export function validateModelDoc(raw: unknown, toolNames: ReadonlySet<string> = new Set()): NormalizedDoc {
   if (!isObject(raw)) fail('E_MODEL_SHAPE', '', 'model doc must be an object')
   for (const k of Object.keys(raw)) {
     if (!['units', 'materials', 'nodes', 'tool', 'params', 'variants'].includes(k))
@@ -209,6 +208,7 @@ export function validateModelDoc(raw: unknown): NormalizedDoc {
   if (tool !== undefined || params !== undefined) {
     if (typeof tool !== 'string' || !TOOL.test(tool))
       fail('E_MODEL_TOOL', '/tool', 'tool must be "<namespace>.<member>" such as geo.module, got ' + String(tool))
+    if (!toolNames.has(tool)) fail('E_MODEL_TOOL_UNKNOWN', '/tool', 'unknown authoring tool ' + tool)
     if (!isObject(params)) fail('E_MODEL_TOOL_PARAMS', '/params', 'tool needs a params object (pure JSON data)')
   }
   if (tool === undefined && params !== undefined)
@@ -360,6 +360,8 @@ export interface BuildOptions {
   csg?: CsgAdapter
   /** token 解析：材质只接受 token 名；解析不到时**报错**，不回落默认色 */
   resolveToken?: (token: string) => string | number | null
+  /** authoring 注入的封闭工具名单；不提供时有 tool 的 ModelDoc 会 fail-closed */
+  toolNames?: readonly string[]
 }
 
 /**
@@ -413,6 +415,7 @@ export function createModelDoc(opts: BuildOptions): {
 } {
   const THREE = opts.THREE
   if (!THREE) throw new Error('createModelDoc requires THREE (vendor single bundle)')
+  const toolNames = new Set(opts.toolNames ?? [])
 
   function scaleVec(v: unknown, len: 2 | 3, where: string, s: number): number[] {
     return vec(v, len, where).map((n) => n * s)
@@ -624,7 +627,7 @@ export function createModelDoc(opts: BuildOptions): {
   }
 
   function build(docRaw: unknown): BuiltModel {
-    const doc = validateModelDoc(docRaw)
+    const doc = validateModelDoc(docRaw, toolNames)
     const materials = buildMaterials(doc)
     const degraded: DegradedBoolean[] = []
     const nodeIndex: Record<string, unknown> = {}
@@ -746,5 +749,5 @@ export function createModelDoc(opts: BuildOptions): {
     }
   }
 
-  return { build, validate: validateModelDoc, isClosedManifold }
+  return { build, validate: (doc) => validateModelDoc(doc, toolNames), isClosedManifold }
 }

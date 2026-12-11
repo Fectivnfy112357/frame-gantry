@@ -14,6 +14,7 @@ import { stageAssemble } from './assemble.ts'
 import { solveCharacter } from './figure/character.ts'
 import { solveTimeline } from './motion/timeline.ts'
 import { solveCameraDoc } from './motion/camera-doc.ts'
+import { MEMBER_NAMES } from './catalog.ts'
 
 export const AUTHORING_GLOBAL = '__renderSdkAuthoring'
 
@@ -22,6 +23,8 @@ export function install(win: any): any {
   const api = {
     version: AUTHORING_SOLVER_VERSION,
     levels: AUTHORING_BUDGETS,
+    // ModelDoc 只允许 authoring 清单中能产出几何/路径的求解成员；scene3d 不反向 import 本包。
+    toolNames: MEMBER_NAMES.filter((name) => /^(geo|form|path)\./.test(name)),
     /** L0 静态预计算 + L2 有界烘焙（mount 期一次） */
     solve: {
       shape: shapeSolve,

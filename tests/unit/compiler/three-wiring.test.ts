@@ -36,5 +36,6 @@ test('UT-THREE-07 纯 DOM 工程不注入 three vendor（3D 依赖按需加载�
   assert.ok(!html.includes('./vendor/three.min.js'), 'three must not be loaded for dom-only projects')
   assert.ok(!existsSync(join(dir, 'vendor/three.min.js')), 'three vendor must not be emitted')
   assert.ok(html.includes('./vendor/game.min.js'), 'game primitives are host-level and always available')
-  assert.ok(html.includes('primitives'), 'ctx.primitives must be wired')
+  assert.ok(html.includes('var PRIMS = window.__renderSdkGame || {};'), 'host must take ctx.primitives from the game vendor')
+  assert.ok(html.includes('primitives: PRIMS'), 'ctx.primitives must expose the game vendor namespace')
 })

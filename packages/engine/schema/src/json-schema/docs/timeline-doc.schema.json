@@ -35,7 +35,9 @@
                 "minLength": 1
               }
             },
-            "required": ["options"],
+            "required": [
+              "options"
+            ],
             "additionalProperties": false
           },
           "propertyNames": {
@@ -58,10 +60,18 @@
             },
             "snap": {
               "type": "string",
-              "enum": ["beat", "bar", "none"]
+              "enum": [
+                "beat",
+                "bar",
+                "none"
+              ]
             }
           },
-          "required": ["bpm", "offsetSeconds", "snap"],
+          "required": [
+            "bpm",
+            "offsetSeconds",
+            "snap"
+          ],
           "additionalProperties": false
         },
         "tracks": {
@@ -75,7 +85,11 @@
               },
               "kind": {
                 "type": "string",
-                "enum": ["value", "state", "audio"]
+                "enum": [
+                  "value",
+                  "state",
+                  "audio"
+                ]
               },
               "bind": {
                 "type": "string",
@@ -109,7 +123,10 @@
                             "maximum": 1
                           }
                         },
-                        "required": ["t", "value"],
+                        "required": [
+                          "t",
+                          "value"
+                        ],
                         "additionalProperties": false
                       },
                       "minItems": 1
@@ -119,19 +136,35 @@
                       "minLength": 1
                     }
                   },
-                  "required": ["from", "to", "keys"],
+                  "required": [
+                    "from",
+                    "to",
+                    "keys"
+                  ],
                   "additionalProperties": false
                 },
                 "minItems": 1
               }
             },
-            "required": ["id", "kind", "bind", "clips"],
+            "required": [
+              "id",
+              "kind",
+              "bind",
+              "clips"
+            ],
             "additionalProperties": false
           },
           "minItems": 1
         }
       },
-      "required": ["kind", "id", "schemaVersion", "variants", "durationFrames", "tracks"],
+      "required": [
+        "kind",
+        "id",
+        "schemaVersion",
+        "variants",
+        "durationFrames",
+        "tracks"
+      ],
       "additionalProperties": false
     }
   },

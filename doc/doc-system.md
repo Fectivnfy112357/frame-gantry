@@ -50,6 +50,7 @@
 | 我写下的这句话该归哪页、要不要新开一份、引用与表格怎么改才不算改坏接口 | 一 | 本文 §4、§5、§6 | 动笔改文档的人 |
 | 阶段表、落地顺序、成本、各阶段实施现状在哪 | 一 | 不在本仓：事项目录（分界判据与指针写法见 §8） | 排期与验收的人 |
 | `out/analysis/` 那些过程稿是什么、还能不能引用其中的说法 | 一 | [analysis-index.md](analysis-index.md)（索引、状态、现行值与目标值对照） | 读到旧报告、想复用其中结论的人 |
+| 发布时需要告知调用方哪些行为变化与兼容影响 | 一 | [release-notes.md](release-notes.md) | 准备发布的人与受影响的调用方 |
 
 **"暂时由代码回答"的问题**（入口表里没有对应页，而且不该为它建页）：
 
@@ -76,6 +77,7 @@
 | 3D 与游戏怎么做 | 慢 | 只有部分（模型与场景描述的校验）可检 | 动 3D 或游戏能力的人 | 独立一篇 [design-3d-and-game.md](design-3d-and-game.md)：读者与触发时刻都不同，与架构的通用分层没有共变关系 |
 | 不做的事 | 只加不减 | 每条必须指到"在哪被强制"，指不到就不是承诺 | 想推翻某个决定的人 | 独立一篇 [non-goals.md](non-goals.md)：读者是来反驳的，按"被拒的事"排列 |
 | 某个词指什么 | 慢 | 不能机检（含义无法断言） | 所有人；读第一份文档之前 | 独立一篇 [glossary.md](glossary.md)：只在"同一个词被独立解释过两次"时才建，本仓已出现（"引擎"被读成 `packages/engine/`） |
+| 用户可见的版本行为变化与升级提醒 | 随版本变化 | 内容正确性只能人工核对 | 发布负责人、调用方；每次准备发布前 | 独立一篇 [release-notes.md](release-notes.md)：只列外部可观察变化、兼容影响与调用方动作，不复述实现过程 |
 | 同一个事实，规格说 A、代码做 B | 随实现变 | 可行号与命令复现 | 读到文档与代码不一致的人 | 留在 [development.md](development.md) §5 的差异登记里：它是长期知识，不是进度 |
 | 过程稿、评审记录、调研报告 | 一次成型，之后基本不动 | 不可检，且**必然过期** | 追溯"当时怎么想的"的人 | 过程稿留在 `out/analysis/`；索引进仓库：[analysis-index.md](analysis-index.md)（§8 末段） |
 
@@ -90,6 +92,7 @@
 | [architecture.md](architecture.md) | 改跨层契约、改判据设计、改可复现口径的人 | 分层、契约、阶段语义、确定性口径变化时 | 评审（`docs:check` 只守它的链接与章节引用可解析） |
 | [gates.md](gates.md) | 加门禁、改判据、写失败用例的人 | 判据、段归属、夹具策略变化时 | `UT-GATE-07`（29 张卡的输入 token 映射）+ `docs:cases`（用例编号可查） |
 | [development.md](development.md) | 改实现、改契约字段、查阈值的人 | 实现规格、字段表、阈值、差异登记变化时 | `spec:sync`（字段集合双向）+ `docs:cases`（用例编号可查）+ `docs:check`（章节引用） |
+| [release-notes.md](release-notes.md) | 发布负责人、受影响的调用方 | 发生用户可见行为变化时，以及每次准备发布前 | `md:lint` + `docs:check` 守格式与入口；实际行为与兼容影响由评审核对 |
 | [code-map.md](code-map.md) | 找落点的人 | 增删目录、新增包、换落点 | `docs:check` 的包清单段（双向一致）；落点与职责归评审 |
 | [non-goals.md](non-goals.md) | 想推翻某个决定的人 | 新增或推翻一条"不做" | 评审：每条"在哪被强制"指到的位置是否仍在强制它，只能读代码 |
 | [glossary.md](glossary.md) | 所有人 | 新增或改名一个术语 | 评审（`docs:check` 只验链接可达；词条覆盖率见 §7.3 的 R7） |
@@ -100,7 +103,7 @@
 
 ### 3.3 没有合并的与合并了的
 
-requirements、tech-stack、architecture、gates、code-map、development、design、non-goals、glossary 九份各自命中至少一条"该分"的判据（变化速度、可检查性、读者与触发时刻三者至少一条不同）。反过来，`development.md` 内部没有再拆成"契约篇/接口篇/测试篇"——同一读者、同一触发时刻，三份加起来仍是他在一次改动里要一起读的东西，拆开只会多三个入口行。
+requirements、tech-stack、architecture、gates、code-map、development、design、non-goals、glossary 九份各自命中至少一条"该分"的判据（变化速度、可检查性、读者与触发时刻三者至少一条不同）；`release-notes.md` 另因读者与触发时刻不同，按版本记录对调用方可见的变化。反过来，`development.md` 内部没有再拆成"契约篇/接口篇/测试篇"——同一读者、同一触发时刻，三份加起来仍是他在一次改动里要一起读的东西，拆开只会多三个入口行。
 
 **体量只用来判"合"**：两份加起来不到一屏就先合成一页两节（本仓没有这种情况）。判"分"不用体量，用 §5 那三个可观察信号。
 
@@ -227,6 +230,7 @@ requirements、tech-stack、architecture、gates、code-map、development、desi
 | 全部 `doc/*.md` 与 AGENTS.md | `npm run docs:check` | 仓根只有 AGENTS.md 一份 Markdown；`doc/` 下每份文档都在入口表出现；相对链接能打开；代码围栏配平；章节引用可解析；code-map 的包清单与磁盘双向一致；范围外无游离 `.md` | 链接目标的内容为真；#fragment 锚点；绝对 URL 与仓外目标；`out/` 下的一切；表格列数以内的内容 | 抓到过：文档集中前仓根与子目录散放的 `.md`（[development.md](development.md) §5.2 的 E18） |
 | 全部 `doc/*.md` 与 AGENTS.md | `npm run md:lint` | 表格列数一致；表头后有分隔行；单元格里没有连续竖线 | 表格内容正确；豁免清单 `src/tooling/data/md-lint-known-gaps.json` 应当保持为空 | 无失败记录（豁免清单至今为空） |
 | [development.md](development.md) | `npm run spec:sync` | manifest 字段表与三个接口块的字段集合等于 schema 字段集合 | 字段语义、必填、类型正确；只覆盖这四处 | 抓到过：文档结构不可解析时它显式失败而不是报零漂移（`contract-sync.ts` 的 `available/reason` 分支） |
+| [release-notes.md](release-notes.md) | `npm run md:lint` + `npm run docs:check` + 评审 | Markdown 表格/链接及入口存在；评审核对本次真实行为变化、兼容影响，且 Unreleased 与已发布状态不混淆 | 文案是否足以覆盖所有调用方；工具不校验代码行为或发布状态 | — |
 | [gates.md](gates.md) 与 [development.md](development.md) | `npm run docs:cases` | 文档里的 GT、GR、GN、E2E 编号要么在 `tests/` 与 `tests/fixtures/` 查得到，要么在 `src/tooling/data/docs-case-gaps.json` 登记并写明理由；过期登记与孤儿登记都失败 | 登记的规格项应该存在、测试判得对；只有这四类前缀在它的定义域内（`UT-`/`CT-`/`SIL-` 不在） | 上线起因即它咬到过：文档写着 `GT-G05-KIND` 而 `tests/` 里没有这类幻影编号（见脚本头注释） |
 | [gates.md](gates.md) | `UT-GATE-07` | 29 张卡（含 G22/G24/G26 退役门的卡）的输入 token 都映射到 §2 的输入行，或登记为缺行并写清理由 | 输入表里的判据本身正确；**在役门禁数没有被它断言** | 抓到过：卡片与输入表行数不匹配（`input-alias.json` 的 `rows` 断言） |
 | [code-map.md](code-map.md) | `docs:check` 的包清单段 | 包目录双向一致 | 落点与职责写得对不对 | 表驱动，未单独失败过 |

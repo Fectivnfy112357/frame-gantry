@@ -7,9 +7,9 @@
  * 所以这里只放「形状」，可执行的那一份在 `scene3d/src/model-doc.ts`（它 `import type` 本文件）。
  *
  * 本批新增的三个字段（计划 §5.3 D3「需改造 7 之一」）：
- *  - `tool`：产出本份节点树的求解工具名（`geo.*` / `form.*` / `path.*` 之一）。封闭名单的
- *    唯一产源是 `authoring` 的 `MEMBER_NAMES`——文档侧只校验名字形状，不认识的名字在求解期由
- *    authoring 拒绝（一处裁决，不写第二张表）。
+ *  - `tool`：产出本份节点树的求解工具名（`geo.*` / `form.*` / `path.*` 之一）。封闭名单由
+ *    `authoring` 从 `MEMBER_NAMES` 派生并注入 scene3d；scene3d 在 validate/build 期拒绝名单外名称。
+ *    `params` 仅保留工具参数面，本批不执行工具求解。
  *  - `params`：该工具的参数面。纯数据（JSON 标量/数组/对象），必带 `tool` 才有意义。
  *  - `variants`：变体集声明（组合而非复制），单 doc ≤ 3 组；选择结果进 fingerprint 的 V 集合。
  *    布尔失败仍走 `degraded[]`，与变体无关。

@@ -43,7 +43,10 @@
                       "type": "number"
                     }
                   },
-                  "required": ["x", "y"],
+                  "required": [
+                    "x",
+                    "y"
+                  ],
                   "additionalProperties": false
                 },
                 "minItems": 3
@@ -61,7 +64,10 @@
                 "exclusiveMinimum": 0
               }
             },
-            "required": ["id", "contour"],
+            "required": [
+              "id",
+              "contour"
+            ],
             "additionalProperties": false
           },
           "minItems": 1
@@ -84,13 +90,21 @@
                 "minItems": 1
               }
             },
-            "required": ["order", "parts"],
+            "required": [
+              "order",
+              "parts"
+            ],
             "additionalProperties": false
           },
           "minItems": 1
         }
       },
-      "required": ["kind", "id", "parts", "layers"],
+      "required": [
+        "kind",
+        "id",
+        "parts",
+        "layers"
+      ],
       "additionalProperties": false
     }
   },

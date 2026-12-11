@@ -7,6 +7,7 @@ import {
   MANIFEST_VERSION,
   PLAN_VERSION,
   SCHEMA_VERSION,
+  CONTRACT_MIGRATION_NOTES,
   diffContract,
   isAdditiveOnly,
   liveContract,
@@ -20,6 +21,15 @@ const root = fileURLToPath(new URL('../../../', import.meta.url))
 const legacy = readFileSync(join(root, 'tests/fixtures/plans/plan-0.1.0-legacy.json'), 'utf8')
 
 // —— G30① 的机械内核：破坏性变更 = 删字段 / 枚举取值减少 / 类型变更 ——
+
+test('UT-SCHEMA-PROJECT-RECT-MIGRATION Project 0.2 → 0.3 明确记录可选 rect 迁移', () => {
+  assert.equal(SCHEMA_VERSION, '0.3.0')
+  assert.ok(
+    CONTRACT_MIGRATION_NOTES.some(
+      (m) => m.contract === 'project' && m.from === '0.2.0' && m.to === '0.3.0' && m.note.includes('rect')
+    )
+  )
+})
 
 test('GR-G30-01 三个契约的 live 字段集合相对冻结快照只增不减', () => {
   const expected: Record<string, string> = { plan: PLAN_VERSION, manifest: MANIFEST_VERSION, project: SCHEMA_VERSION }

@@ -1,0 +1,44 @@
+{
+  "evidenceSource": "synthetic-fixture",
+  "reports": [
+    {
+      "format": "subject-report/v1",
+      "subjectId": "subject-80-percent-out-of-frame",
+      "status": "fail",
+      "sampleCount": 4,
+      "sampling": {
+        "coarse": { "actual": 2, "required": 2 },
+        "fine": { "actual": 2, "required": 2 }
+      },
+      "visibility": { "minimumRatio": 0.5, "outOfFrameFrames": [0, 1, 2, 3] },
+      "occlusion": { "occludedFrames": [], "denominator": 4, "ratio": 0, "maximumRatio": 0.25 },
+      "reasons": ["SUBJECT_VISIBILITY_BELOW_MINIMUM"]
+    },
+    {
+      "format": "subject-report/v1",
+      "subjectId": "column-behind-subject",
+      "status": "pass",
+      "sampleCount": 4,
+      "sampling": {
+        "coarse": { "actual": 2, "required": 2 },
+        "fine": { "actual": 2, "required": 2 }
+      },
+      "visibility": { "minimumRatio": 0.5, "outOfFrameFrames": [] },
+      "occlusion": { "occludedFrames": [], "denominator": 4, "ratio": 0, "maximumRatio": 0.25 },
+      "reasons": []
+    },
+    {
+      "format": "subject-report/v1",
+      "subjectId": "column-covers-face",
+      "status": "fail",
+      "sampleCount": 4,
+      "sampling": {
+        "coarse": { "actual": 2, "required": 2 },
+        "fine": { "actual": 2, "required": 2 }
+      },
+      "visibility": { "minimumRatio": 0.5, "outOfFrameFrames": [] },
+      "occlusion": { "occludedFrames": [1, 2, 3], "denominator": 4, "ratio": 0.75, "maximumRatio": 0.25 },
+      "reasons": ["SUBJECT_OCCLUDED_RATIO_EXCEEDED"]
+    }
+  ]
+}

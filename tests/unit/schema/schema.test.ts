@@ -41,6 +41,25 @@ test('UT-SCHEMA-02 §2.3 的手写 sample 通过 schema 校验', () => {
   assert.equal(r.ok, true)
 })
 
+test('UT-SCHEMA-PROJECT-RECT-01 Project timeline rect 可选且形状严格', () => {
+  const item = validProject.timeline[0]!
+  const withRect = validateProject({
+    ...validProject,
+    timeline: [{ ...item, rect: { x: 16, y: 24, w: 320, h: 180 } }]
+  })
+  assert.equal(withRect.ok, true)
+  assert.equal(
+    validateProject({ ...validProject, timeline: [{ ...item, rect: { x: 16, y: 24, w: 0, h: 180 } }] }).ok,
+    false,
+    'w/h must be positive'
+  )
+  assert.equal(
+    validateProject({ ...validProject, timeline: [{ ...item, rect: { x: 16, y: 24, w: 320, h: 180, extra: true } }] }).ok,
+    false,
+    'rect must reject unknown keys'
+  )
+})
+
 test('UT-SCHEMA-04 granularity 是 8 值封闭枚举', () => {
   assert.equal(GRANULARITIES.length, 8)
   const base = {

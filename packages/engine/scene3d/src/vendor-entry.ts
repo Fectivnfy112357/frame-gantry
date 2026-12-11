@@ -24,7 +24,10 @@ interface CsgAdapter {
   ops: { union: unknown; subtract: unknown; intersect: unknown }
 }
 
-export function install(win: any, options: { resolveToken?: (token: string) => string | number | null } = {}): any {
+export function install(
+  win: any,
+  options: { resolveToken?: (token: string) => string | number | null; toolNames?: readonly string[] } = {}
+): any {
   if (win && win[SCENE3D_GLOBAL]) return win[SCENE3D_GLOBAL]
   const THREE = win && win.THREE
   if (!THREE) throw new Error('E_SCENE3D_NO_THREE: vendor/three.min.js must run before vendor/scene3d.min.js')
@@ -35,7 +38,7 @@ export function install(win: any, options: { resolveToken?: (token: string) => s
   }
 
   function makeApi(resolveToken?: (token: string) => string | number | null) {
-    const modelApi = createModelDoc({ THREE, resolveToken, csg: csg as any })
+    const modelApi = createModelDoc({ THREE, resolveToken, toolNames: options.toolNames, csg: csg as any })
     const sceneApi = createSceneDoc({ THREE, resolveToken, buildModel: modelApi.build })
     /**
      * 带游戏层时在这里烘焙（设计 §6.2）：fps 的唯一来源是项目计划（宿主 ctx.fps），

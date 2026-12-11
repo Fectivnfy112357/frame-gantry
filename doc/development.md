@@ -165,7 +165,7 @@ framegantry/
 | `src/validate.ts` | **未落地**（§5.2 E24）：无同名模块，编排在 `src/run.ts` | `validate(out, plan, manifests, baseline?): Promise<ValidationReport>` | `postprocess`、`validator`、`gates` | 不改产物 |
 | `src/judge.ts` | **未落地**（§5.2 E24）：无同名模块，编排在 `src/run.ts` | `judge(report, plan, ctx: JudgeContext): Promise<GateVerdict[]>` | `gates` | 不测量（只裁决） |
 | `src/errors.ts` | **未落地**（§5.2 E24）：无同名模块，`SdkError` 在 `packages/engine/schema/src/internal/errors.ts`，SDK 侧拒绝项在 `src/refuse.ts` | `SdkError`、`GateBlockedError`（携带 `GateError[]`）、`RefuseError`（携带替代方案）、`InternalError` | `schema` | 不吞错误 |
-| `src/run.ts` | 四级入口统一实现 | `run(project, entry: Entry, opts): Promise<RunResult>` | 上述全部 | 不复制各阶段逻辑 |
+| `src/run.ts` | 四级入口统一实现；编译前经 `play-bake.ts` 装配 kind=play 文档并核对调用方粒子请求 | `run(project, entry: Entry, opts): Promise<RunOutcome>`；`RunOptions.authoring.particleRequests` 按 `playDocId` 提供请求，结果经 `RunOutcome.playBakes` 返回 | 上述全部、`scene3d/playBake` | 不复制各阶段逻辑、不扩 PlayDoc schema |
 
 **关键决定：五个业务动词、四级入口靠 `stopAt`**〔停点划分见架构 §2.4，声明式面见 §3.2；本文给实现形式〕：对外导出 `defineProject`/`compile`/`render`/`validate`/`judge`/`declareOnly` 六个符号，其中 `declareOnly` 是 `compile({stopAt:'declare'})` 的别名（不是独立阶段）。`compile` 接受 `stopAt: 'declare' | 'preflight' | 'compile'`；`render` 接受 `skipValidation`（对应 `render` 入口）；`run` 用 `entry` 枚举把停点翻译成 `stopAt`/`skipValidation` 的组合。**不新增第六个业务动词**：`run` 是入口编排器（entry → 停点映射），不是动词；把那句含糊的「不新增第六个动词」按此定义，避免与导出六个符号矛盾。
 
@@ -345,14 +345,14 @@ packages/engine/authoring/
   src/shading/         # cel.* / palette.* / material.* / light.rig（7 个成员）
   src/figure/          # figure.*（4 个成员）+ character.ts（doc.character：2D 骨骼解释器）
   src/typography/      # type.*（3 个成员）
-  src/motion/          # camera.* / anim.*（7 个成员）+ timeline.ts（doc.timeline）/ camera-doc.ts（doc.camera）
+  src/motion/          # camera.* / anim.*（7 个成员）+ timeline.ts / camera-doc.ts / subject-check.ts（doc.timeline / doc.camera / doc.subject）
 ```
 
 | 约束 | 值 | 判据 |
 |---|---|---|
 | 包根导出（运行期） | 6 = 1 命名空间 + 4 solver + 1 `checkDoc` | `UT-AUTHORING-000` |
 | 成员数 | 31（只给 `describe` 用，不展开成 31 个导出） | `UT-AUTHORING-000` |
-| 命名空间键 | 35 = 31 求解 + 3 文档消费者（`doc.character`/`doc.timeline`/`doc.camera`）+ `meta`（求解器版本与预算） | `UT-AUTHORING-000`（额外键必须恰好是这 4 个，多余或缺失都红） |
+| 命名空间键 | 36 = 31 求解 + 4 文档消费者（`doc.character`/`doc.timeline`/`doc.camera`/`doc.subject`）+ `meta`（求解器版本与预算） | `UT-AUTHORING-000`（额外键必须恰好是这 5 个，多余或缺失都红） |
 | `src/` 一级子目录 | 5 | 同上 |
 | 单文件行数 | ≤400 | 同上 |
 | 跨族依赖 | 2（`@framegantry/det`、`@framegantry/schema`），< 3 | 同上 + `npm run depcruise` |
@@ -836,13 +836,14 @@ export interface ProjectInput {
   seed: number
   renderMode?: 'standard' | 'no-3d'
   theme: { base: string; overrides?: ThemeOverrides; variants?: Record<string, string> }
-  timeline: TimelineNode[]
+  timeline: TimelineNode[] // 节点可选 rect?: { x, y, w, h }，坐标为合成画幅像素
   audio?: AudioTrack[]
   thresholds?: Partial<Thresholds>
   encode?: Partial<EncodeSpec>
 }
 
 export function defineProject(input: ProjectInput): Project
+
 // 浅校验范围：必填存在、类型正确、枚举合法。深度校验（槽位/嵌套/主题）在 G1–G4。
 // 失败：抛 SdkError('E_PROJECT_SHAPE')，message 含字段路径；不返回半成品（用例 UT-SDK-01）
 
@@ -855,6 +856,8 @@ export interface NormalizeResult {
 
 export function normalizeProject(p: Project, opts?: NormalizeOptions): NormalizeResult
 ```
+
+`TimelineNode.rect` 是可选的 `{ x, y, w, h }`：x/y 为合成画幅像素坐标，w/h 必须为正数；归一化与实例树保留该值，resolve 写入对应 `PlanComponent.rect`。省略时不写入 Plan，宿主继续按整帧处理。Project 契约 0.2.0 → 0.3.0 的迁移只记录兼容说明，不为旧节点补 rect。
 
 | 规则（架构 §5.1 / 3.3 S1） | 可执行形式 | 失败 |
 |---|---|---|
@@ -1401,6 +1404,10 @@ export interface RunManifest {
 | C12/C13 的「红」是算术比较型 | 挖洞与归属的判据与算术值比较（100 vs 64、72 vs 54），不构造错误输入；C13 另有重复 part id 的坏输入反例（`E_AUTHORING_SOLVE_DUPLICATE`） | `UT-AUTHORING-C12`、`UT-AUTHORING-C13` |
 | 描述面不深导入 | 包根 6 导出 ⇒ `describe`（P5）读生成物 `catalog.json`，不得 `@framegantry/authoring/src/**` | `UT-AUTHORING-000` |
 
+**D6 游戏原语的消费边界**：`spriteActor` / `trailRibbon` 从 `packages/engine/game/src/` 导出，并打入 `vendor/game.min.js`；宿主将该 vendor 作为 `ctx.primitives` 注入 mount 与 drawAt（`UT-THREE-07`），两个函数本身由 `UT-GAME-01..05` 覆盖。它们按显式帧/轨迹输入返回纯数据，不推进物理。`PlayDoc` 仍只负责规则、spawn 与预算；`run()` 将调用方的粒子请求交给 `playBake` 并返回结果（`UT-SDK-PLAY-01..07`），本批没有把 actor/trail 接入 PlayDoc，也没有扩 PlayDoc schema。
+
+**D10 `checkSubject` 的报告边界**：它只校验调用方提供的 `visibleRatio` / `occluded` 样本并做阈值算术，不渲染、不采帧、不判定画面里的前后或遮挡关系。`tests/fixtures/subject/subject-report.json` 标记 `evidenceSource: synthetic-fixture`；三例是给定观测的自证：可见比例 0.2（80% 出画）→ `fail` / `SUBJECT_VISIBILITY_BELOW_MINIMUM`；后方柱子的 `occluded=false` → `pass`；遮脸样本 3/4 帧 `occluded=true` → `fail` / `SUBJECT_OCCLUDED_RATIO_EXCEEDED`、`occlusion.ratio=0.75`。这些结果不构成真实画面采样证据。用例：`UT-AUTHORING-SUBJECT-01..05`。
+
 ## 5. 规格与实现的差异登记
 
 本节只登记**已经发生**的规格与实现分叉：每一条都能被一条命令或一处代码复核。阶段计划、落地顺序、各阶段实施现状与成本不在本仓（见 §9），所以本节不按阶段组织，只按发现它所处的能力线分两组。
@@ -1477,8 +1484,8 @@ node_modules/.bin/hyperframes render --format=png-sequence --fps=24 --workers=1 
 | E33 | E30 里「`unit`/`frontIn` 要不要进文档契约」这一条 | 本批**不改**：`ShapeDoc` 仍是 `{parts[].{contour,tone,arcLength}, levels}`，`unit`/`frontIn` 仍只在 `SolveShapePart` 上；`defineShapeDoc` 与 `checkDoc` 都不认识它们 | 同一件事在 D3 已给出裁决口径：`ModelDoc` 扩字段是「需改造 7 之一」（计划点了名），`ShapeDoc` 的两个字段没被点名，加进去等于自行扩大契约面。要把它们纳入契约，走一次 `shape` 文档的 schema 迁移（同一次改动里改 `json-schema/docs/shape-doc.schema.json`、`defineShapeDoc`、`checkDoc`） | `packages/engine/authoring/src/solve.ts`（`SolveShapePart`）、`packages/engine/schema/src/docs/{types,schemas}.ts`、`UT-AUTHORING-C05`、`UT-AUTHORING-C06` |
 | E34 | `ModelDoc` **没有 `kind` 字段**（它是 P2 就有的三维建模文档，形状是 `{units,materials,nodes}`），因此不进 `authoringDocSchema` 的判别联合，也不在 `AUTHORING_DOC_KINDS` 的 11 类里 | 预检入口是 `scene3d` 的 `validate`（`createModelDoc().validate`，页面 vendor 里也有一份）；错误码是 `E_MODEL_*`，不是 `E_DOC_*`。`checkDoc` 对 ModelDoc 返回 `E_DOC_SHAPE`（判别式缺 `kind`，实测值，不是 `E_DOC_KIND`——后者只在 kind 存在但不在闭集时出现） | 这是分工而不是遗漏：ModelDoc 的校验要节点参数封闭表、引用完整性与环检测，且 `build()` 需要 three；把它塞进 schema 侧等于在 schema 里复制一份 `NODE_PARAMS`。代价要写清：作者面对两套错误码（`E_MODEL_*` 与 `E_DOC_*`），且 ModelDoc 不走 `define*Doc` 的入口口径（11 个 = 既有 4 个 + P4 批三补的 5 个：`defineStageDoc`／`defineCameraPlanDoc`／`defineMotionDoc`／`defineAudioScoreDoc`／`definePlayDoc`，再加 D4 新增文档自带的 `defineCharacterDoc`／`defineTimelineDoc`）。同一分工下 `ModelDoc` 也**没有 `schemaVersion`**，其 `variants` 在类型与校验两侧都是可选（不按版本迁移、也不强制声明变体集）；V 集合只从带 `variants` 的文档收集，缺声明即不贡献条目，不会被补成空选择 | `packages/engine/scene3d/src/model-doc.ts`（`validateModelDoc`）、`packages/engine/schema/src/docs/types.ts`（`AUTHORING_DOC_KINDS`）、`UT-MODEL-10..13`、`CT-DOCFAMILY-08` |
 | E35 | D5 的 L0 写成「mount 期一次」；本批在 `authoring/src/levels.ts` 只给了**声明**（`AUTHORING_BUDGETS.L0.timing = 'mount-once'` 与常量 `L0_ONCE`），**没有任何可执行校验**能证明「某个求解器只在 mount 期被调用过一次」 | 宿主不记录每个求解器的调用次数；但 `ctx.authoring` 只有 L1 的 `query`（`solve` 不进 ctx），所以 drawAt 期**拿不到** `solve`——这是结构性约束，不是计数判据。`L0_ONCE` 目前全仓无消费方（纯声明） | 结构性约束能拦住「在 drawAt 里调 solve」（拿不到就是拿不到），但拦不住「在 mount 里重复算两次」——后者白烧时间却不改画面，属性能问题而非承诺问题，因此本批只登记、不做判据。要判它需要一条调用计数观测通道（宿主 + 报告字段），那是 P5 `describe` 公开面同一批的事 | `packages/engine/authoring/src/levels.ts`（`L0_ONCE` / `AUTHORING_BUDGETS.L0`）、`packages/engine/compiler/src/host-template.ts`（`AUTHORING_MOUNT` 与 `__fgAuthoringQuery`）、`UT-AUTHORING-046` |
-| E36 | ModelDoc 的 `tool` 是求解工具名（设计稿写「模块构件作为 tool 的一种」，工具面来自 `authoring` 的成员表），但**封闭名单没有落地**：`scene3d` 只校验名字形状（`E_MODEL_TOOL`）并原样透传，`MEMBER_NAMES` 只用于 catalog 自检与 describe | 现状：一份 `tool: 'geo.nonexistent'` 的 ModelDoc 能通过 `validate` 与 `build`（`BuiltModel.tool` 原样带出），没有任何一处在**求解期**拒绝不存在的工具名；也还没有「把 `params` 交给该工具求解」的执行入口（本批只做字段与校验） | 封闭名单的唯一产源必须在 `authoring`（成员表在那里），而 `scene3d` 不能运行期 import `authoring`（会把求解器与依赖打进三维 vendor，且方向反了）。正确做法是**求解期由 authoring 校验**：`stageAssemble` 拿到 `tool/params` 时先查 `MEMBER_NAMES`，不认识就具名报错——这属于「工具真正被消费」之后那一步（D6/D10 之后），本批不做，也不假装它已被拒绝 | `packages/engine/scene3d/src/model-doc.ts`（`TOOL` 正则、tool/params 校验）、`packages/engine/authoring/src/catalog.ts`（`MEMBER_NAMES`）、`UT-MODEL-10` |
-| E37 | D3/D4 要求「文档的变体选择结果进 fingerprint 的 V 集合」；实现里库入口已接（`run()` 的 `RunOptions.authoring.documents`），但**命令行没有对应参数** | 命令行路径（`framegantry render/full`）拿不到任何文档，因此 `fingerprint.variantSelections` 恒为 `{}`；该字段在 CLI 侧是**已接好但无生产者**。库调用方（`run()` / `buildFingerprint()`）能拿到真实值，已由 `CT-FPV-01..03` 与 `E2E-FPV-01` 钉住 | 不在本批加 CLI 参数：文档要成为「有身份的输入」得先能经 `manifest.assets[]` 登记（E31 已裁本阶段不扩资产 kind），否则 `--doc` 只是把一个没人消费的路径写进 CLI 契约。留 P5 与 `describe` 公开面、资产登记一起裁 | `packages/sdk/cli/src/index.ts`（无 authoring 参数）、`packages/sdk/api/src/run.ts`（`opts.authoring.documents` → `collectVariantSelections`）、`tests/e2e/fingerprint-variants-run.test.ts` |
+| E36 | `ModelDoc.tool` 名单未闭合：原实现不拒绝名单外名称 | authoring vendor 从 `MEMBER_NAMES` 派生 `geo.*`/`form.*`/`path.*` 名单，由宿主注入 scene3d；`validate` / `build` 对名单外名称（未注入时名单为空）报 `E_MODEL_TOOL_UNKNOWN`。这是校验/构造期名单检查，不是求解期执行；`params` 仍透传 | 本批不新增反向依赖或工具执行分发契约：当前 ModelDoc 没有求解器调度入口，因此不把“名单校验”表述成“工具已求解”。未注入 `toolNames` 时从接受任意名称变为 fail-closed，用户可见兼容行为变化已记入 [release-notes](release-notes.md) | `packages/engine/authoring/src/vendor-entry.ts`、`packages/engine/compiler/src/host-template.ts`、`packages/engine/scene3d/src/{vendor-entry,model-doc}.ts`、`UT-AUTHORING-049`、`UT-MODEL-10` |
+| E37 | D3/D4 要求「文档的变体选择结果进 fingerprint 的 V 集合」；实现里库入口已接（`run()` 的 `RunOptions.authoring.documents`），但**命令行没有对应参数** | 命令行路径（`framegantry render/full`）拿不到任何文档，因此 `fingerprint.variantSelections` 恒为 `{}`；该字段在 CLI 侧是**已接好但无生产者**。库调用方（`run()` / `buildFingerprint()`）能拿到真实值，已由 `CT-FPV-01..03` 与 `E2E-FPV-01` 钉住；此外 `run()` 会把 `kind=play` 文档与 `authoring.particleRequests` 按 `playDocId` 交给 `playBake`，预算超限在输出目录创建与 Project 编译前拒绝，装配结果从 `RunOutcome.playBakes` 返回，PlayDoc schema 不扩字段 | 不在本批加 CLI 参数：文档要成为「有身份的输入」得先能经 `manifest.assets[]` 登记（E31 已裁本阶段不扩资产 kind），否则 `--doc` 只是把一个没人消费的路径写进 CLI 契约。留 P5 与 `describe` 公开面、资产登记一起裁 | `packages/sdk/cli/src/index.ts`（无 authoring 参数）、`packages/sdk/api/src/run.ts`（文档 → V 集合与 `playBakes`）、`packages/sdk/api/src/play-bake.ts`、`tests/e2e/fingerprint-variants-run.test.ts`、`tests/unit/sdk/play-bake.test.ts` |
 | K-3 | §2.4.1 的字段表把 `inputs` 写成含 `unit`/`hint`、`capabilities` 写成 `requiresWebGL2`/`minChrome`/`maxInstancesPerProject`、`timing` 写成 `minFrames`/`maxFrames`/`loopAllowed`/`staticTailFrames`；另有 `children.allowedIds`/`minItems`/`maxItems`、`randomness.needsSeed`/`prng`/`seedScope`、`acceptance.expectedCuts`/`audioTargets`、`drawContract` 的「入口符号名 / `mount` 是否异步」——共七处 | `manifestSchema` 与 `ComponentManifest` 只有 `manifest.ts` 那一套：`inputs{name,type,required,maxLength?,maxItems?,range?,enum?}`、`capabilities{requiresWebGL,requiresThree,requiresPixi,perFrameRender}`、`children{allowedGranularity,min?,max?}`、`timing{durationFrames?,cutPointsDeclared[]?,ease[]?}`、`randomness{usesSeed,notes?}`、`acceptance{maxStillFrames?,blackFrameAllowed?,colorDeviation?,readyTimeoutMs?}`、`drawContract{perFrameRender,awaitReady,deterministic}` | **定「以代码（`manifest.ts`）为准」**：`spec:sync` 与 G30④ 只比**顶层**字段名，嵌套字段的偏差不会被机检发现——所以必须先人工把文档对齐到代码，再加 `layout`/`slots`，否则「加字段后 `spec:sync` 红」时无法判断是哪一侧错了。代价：文档里那批嵌套字段名从未被实现过，按文档写 manifest 的作者会被 schema 拒绝；这是文档错，不是代码缺口。判据未变（G4①/G25① 仍按 `MANIFEST_FIELDS` 核字段齐全） | `packages/engine/schema/src/manifest.ts` 的 `InputSpec`、`ChildrenSpec`、`TimingSpec`、`RandomnessSpec`、`AcceptanceSpec`、`Capabilities`、`DrawContract` 与 `manifestSchema`；本文件 §2.4.1 逐行对照；`npm run spec:sync` |
 | K-2 | 设计稿「能力族 → 模块落点映射」的兼容性说明里写着「`det.*` 与 `audio.*` 的实现都要迁出 compiler」 | 代码现状：`audio.*` 在 `compiler/src/primitives/audio.ts`、`det.*` 在 `compiler/src/primitives/{rng,ease}.ts`，两者都还在 compiler 里；计划按 F0/F3 的表执行——`det` 迁出到新包、`audio` **留** compiler（`compiler → det` 不成环） | 按 F0/F3 的表执行：兼容性说明里「`audio.*` 也迁出」那半个从句按笔误处理。代价与残留：迁出后 `builtin.ts` 的同一张清单里 `audio.*` 是同包引用、`det.*` 是跨包引用，两域 import 形态不一致——这是 K-2 的可观测残留，不是遗漏；`audio` 的 3 个新成员（`beat-quantize`/`duck`/`align`）也因此在 compiler 内落地，不进 `det` 包 | `packages/engine/compiler/src/primitives/builtin.ts`（唯一清单）、`packages/engine/compiler/src/primitives/audio.ts`；设计稿「能力族 → 模块落点映射」的 F0/F3 两行 |
 

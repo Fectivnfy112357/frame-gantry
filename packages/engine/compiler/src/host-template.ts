@@ -300,7 +300,7 @@ function bootstrap(
     '  window.__renderSdk = { instances: INSTANCES, components: components, frame: -1, themeViolations: [], authoringDegraded: (window.__renderSdk && window.__renderSdk.authoringDegraded) || [], renderCounts: (window.__renderSdk && window.__renderSdk.renderCounts) || {}, drawCounts: {} };',
     // authoring 双通道（D5）：声明在这里、装配在 mount/ctx 两处，降级一律走 authoringDegraded 通道。
     // 通道源码压成一行：宿主结构行数贴着 G7 的 300 行线（见 authoring-channel.ts）。
-    '  var AUTHORING_API = window.__renderSdkAuthoring || null;',
+    '  var AUTHORING_API = window.__renderSdkAuthoring || (window.__renderSdkAuthoringVendor && window.__renderSdkAuthoringVendor.install ? window.__renderSdkAuthoringVendor.install(window) : null);',
     '  var authoringNote = function (rec) { window.__renderSdk.authoringDegraded.push(rec); if (window.__renderSdk.authoringDegraded.length <= 20) console.info("__renderSdk:authoring-degraded " + JSON.stringify(rec)); };',
     '  ' + AUTHORING_PAGE_INLINE,
     '  var AUTHORING_MOUNT = __fgAuthoringMount(AUTHORING_API, authoringNote);',
@@ -314,7 +314,7 @@ function bootstrap(
     // scene3d（模型描述构造）：必须在 three 之后 install；失败不吞，日志里留原因
     '  var SCENE3D = null;',
     '  if (window.__renderSdkScene3dVendor && window.__renderSdkScene3dVendor.install) {',
-    '    try { SCENE3D = window.__renderSdkScene3dVendor.install(window, { resolveToken: function (t) { return THEME[t] } }) }',
+    '    try { SCENE3D = window.__renderSdkScene3dVendor.install(window, { resolveToken: function (t) { return THEME[t] }, toolNames: AUTHORING_API && AUTHORING_API.toolNames || [] }) }',
     '    catch (errS3) { console.error("scene3d install failed", errS3 && errS3.message) }',
     '  }',
     '  for (var n = 0; n < INSTANCES.length; n++) {',

@@ -62,7 +62,11 @@
                 ]
               }
             },
-            "required": ["id", "shape", "layer"],
+            "required": [
+              "id",
+              "shape",
+              "layer"
+            ],
             "additionalProperties": false
           },
           "minItems": 1
@@ -85,13 +89,22 @@
                 "minItems": 1
               }
             },
-            "required": ["order", "parts"],
+            "required": [
+              "order",
+              "parts"
+            ],
             "additionalProperties": false
           },
           "minItems": 1
         }
       },
-      "required": ["kind", "id", "shapes", "parts", "layers"],
+      "required": [
+        "kind",
+        "id",
+        "shapes",
+        "parts",
+        "layers"
+      ],
       "additionalProperties": false
     }
   },

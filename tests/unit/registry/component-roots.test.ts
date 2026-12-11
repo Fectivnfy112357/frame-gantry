@@ -15,6 +15,7 @@ import {
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 const rootA = 'tests/fixtures/component-roots/root-a'
+const p4Shells = 'tests/fixtures/component-roots/p4-shells'
 const scratch = join(root, 'out/unit/registry-roots')
 
 function freshScratch(): string {
@@ -131,4 +132,42 @@ test('UT-REG-ROOT-05 assets 不在分组白名单：资产是清单路径，不�
     codeOf(() => resolveComponentRoots(root, [s])),
     'E_COMPONENT_ROOT_GROUP_UNKNOWN'
   )
+})
+
+test('UT-REG-ROOT-06 P4 薄壳仅在自定义根可发现并消费注入能力', async () => {
+  const ids = ['shared.camera-shell', 'shared.raster-shell', 'shared.shape-shell']
+  const roots = resolveComponentRoots(root, [p4Shells])
+  assert.deepEqual(listComponentsIn(roots).map((c) => c.id).sort(), ids)
+  const production = listComponents(root).map((c) => c.id)
+  for (const id of ids) {
+    assert.ok(!production.includes(id), id + ' must stay out of the production component root/index')
+    assert.ok(findComponentDir(root, id, [p4Shells]))
+    assert.equal(findComponentDir(root, id), null)
+    assert.equal(loadManifest(root, id, [p4Shells])?.id, id)
+  }
+
+  const shapeCalls: unknown[] = []
+  const shapeEl: Record<string, unknown> = {}
+  const shape = (await import('../../fixtures/component-roots/p4-shells/shared/shape-shell/src/index.ts')).default
+  shape.mount(shapeEl, { authoring: { solve: { shape: (spec: unknown) => { shapeCalls.push(spec); return { solved: true } } } } })
+  assert.deepEqual(shapeCalls, [{}])
+  assert.deepEqual(shapeEl.__p4Shape, { solved: true })
+
+  const rasterCalls: unknown[] = []
+  const rasterEl: Record<string, unknown> = {}
+  const raster = (await import('../../fixtures/component-roots/p4-shells/shared/raster-shell/src/index.ts')).default
+  raster.mount(rasterEl, { raster: { grid: (spec: unknown) => { rasterCalls.push(spec); return { grid: true } } } })
+  assert.deepEqual(rasterCalls, [{}])
+  assert.deepEqual(rasterEl.__p4Raster, { grid: true })
+
+  const cameraCalls: unknown[] = []
+  const cameraEl: Record<string, unknown> = {}
+  const camera = (await import('../../fixtures/component-roots/p4-shells/shared/camera-shell/src/index.ts')).default
+  camera.mount(cameraEl, {})
+  camera.drawAt({ el: cameraEl, authoring: { query: { camera: (query: unknown) => { cameraCalls.push(query); return { camera: 'queried' } } } } })
+  assert.deepEqual(cameraCalls, [{}])
+  assert.deepEqual(cameraEl.__p4Camera, { camera: 'queried' })
+  assert.equal(Object.hasOwn(shapeEl, 'draw'), false)
+  assert.equal(Object.hasOwn(rasterEl, 'draw'), false)
+  assert.equal(Object.hasOwn(cameraEl, 'draw'), false)
 })

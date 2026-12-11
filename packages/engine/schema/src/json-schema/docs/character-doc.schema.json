@@ -35,7 +35,9 @@
                 "minLength": 1
               }
             },
-            "required": ["options"],
+            "required": [
+              "options"
+            ],
             "additionalProperties": false
           },
           "propertyNames": {
@@ -77,13 +79,22 @@
                     "exclusiveMinimum": 0
                   }
                 },
-                "required": ["name", "x", "y", "w", "h"],
+                "required": [
+                  "name",
+                  "x",
+                  "y",
+                  "w",
+                  "h"
+                ],
                 "additionalProperties": false
               },
               "minItems": 1
             }
           },
-          "required": ["image", "regions"],
+          "required": [
+            "image",
+            "regions"
+          ],
           "additionalProperties": false
         },
         "bones": {
@@ -113,7 +124,10 @@
                 "type": "number"
               }
             },
-            "required": ["id", "length"],
+            "required": [
+              "id",
+              "length"
+            ],
             "additionalProperties": false
           },
           "minItems": 1
@@ -140,7 +154,11 @@
                 "minLength": 1
               }
             },
-            "required": ["id", "bone", "order"],
+            "required": [
+              "id",
+              "bone",
+              "order"
+            ],
             "additionalProperties": false
           },
           "minItems": 1
@@ -180,7 +198,9 @@
                 "type": "number"
               }
             },
-            "required": ["region"],
+            "required": [
+              "region"
+            ],
             "additionalProperties": false
           },
           "propertyNames": {
@@ -217,7 +237,9 @@
                         "type": "number"
                       }
                     },
-                    "required": ["t"],
+                    "required": [
+                      "t"
+                    ],
                     "additionalProperties": false
                   },
                   "minItems": 1
@@ -242,7 +264,10 @@
                         "minLength": 1
                       }
                     },
-                    "required": ["t", "attachment"],
+                    "required": [
+                      "t",
+                      "attachment"
+                    ],
                     "additionalProperties": false
                   },
                   "minItems": 1
@@ -252,7 +277,9 @@
                 }
               }
             },
-            "required": ["durationFrames"],
+            "required": [
+              "durationFrames"
+            ],
             "additionalProperties": false
           },
           "propertyNames": {
@@ -269,7 +296,15 @@
           }
         }
       },
-      "required": ["kind", "id", "schemaVersion", "variants", "atlas", "bones", "slots"],
+      "required": [
+        "kind",
+        "id",
+        "schemaVersion",
+        "variants",
+        "atlas",
+        "bones",
+        "slots"
+      ],
       "additionalProperties": false
     }
   },

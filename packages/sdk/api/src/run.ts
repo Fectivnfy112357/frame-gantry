@@ -10,6 +10,8 @@ import type { RegionSpec } from '@framegantry/validator'
 import { postprocess, toolVersion } from '@framegantry/postprocess'
 import { resolveTheme, supersampleEnabled } from '@framegantry/compiler'
 import { authoring } from '@framegantry/authoring'
+import { compilePlayDocuments } from './play-bake.ts'
+import type { PlayBakeResult } from '@framegantry/scene3d'
 import { probePage, buildHyperframesArgv, LOCKED_VERSIONS, CAPTURE_BROWSER, parseRawCalls } from '@framegantry/runtime'
 import type { RequiredFlag } from '@framegantry/runtime'
 import { compile } from './compile.ts'
@@ -83,20 +85,17 @@ export interface RunOptions {
   /** 测试/复现用：探针阶段只保留 WebGL1（GT-G11-07b 的复现通道） */
   probeWebgl1Only?: boolean
   /**
-   * authoring 通道（D5）：本次渲染用到的资产文档与页面侧回传的降级记录。
-   *
-   * 只用来算 fingerprint 的 V 集合（变体选择）与降级留痕——**不改 Project、不改 plan**：
-   * 文档是第三类可寻址对象，走 `manifest.assets[]`，不进项目字段。
-   * 不给时 `variantSelections` 为 `{}`、`authoringDegraded` 为 `[]`（两者都是「没有文档」的
-   * 真实值，不是缺省补空）。
+   * authoring 通道（D5/D6）：资产文档、页面侧降级记录与编译调用方给出的 PlayDoc 粒子请求。
+   * 文档仍不进入 Project/RenderPlan；普通文档只参与 V 集合，kind=play 的文档会在编译前校验并装配。
    */
   authoring?: {
-    /** 纯数据文档：只读 kind / id / variants 三项，别的字段一概不看 */
     documents?: ReadonlyArray<{
       kind: string
       id?: string
       variants?: Record<string, { options: string[]; select?: string }>
     }>
+    /** 按 PlayDoc id 归属的实际粒子请求；未列出的 PlayDoc 本次请求数为 0。 */
+    particleRequests?: ReadonlyArray<{ playDocId: string; id?: string; count: number }>
     /** 页面通道解析出来的降级记录（runtime 的 authoringDegraded；缺省 []） */
     degraded?: Array<{
       node: string
@@ -117,6 +116,8 @@ export interface RunOutcome {
   framesCount?: number
   reportPath?: string
   manifestPath?: string
+  /** 编译期装配出的 PlayDoc spawn 表与粒子预算读数；无 PlayDoc 时省略。 */
+  playBakes?: PlayBakeResult[]
   /** --register-baseline 写出的基线目录（相对仓库根） */
   baselineRegistered?: string
   /** S10 交付包目录（只有 full 入口 + 有帧产物时才生成） */
@@ -154,6 +155,8 @@ function detectToolVersion(cmd: string, args: string[]): string | null {
 }
 
 export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome> {
+  const playBakes = compilePlayDocuments(opts.authoring?.documents ?? [], opts.authoring?.particleRequests ?? [])
+  const playBakeOutput = playBakes.length > 0 ? { playBakes } : {}
   mkdirSync(opts.outDir, { recursive: true })
   const startedAt = new Date().toISOString()
   const stages: RunManifestStage[] = []
@@ -237,7 +240,7 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
     const code = exitCodeFor(verdicts, false)
     const runId = digestOf([opts.outDir, startedAt]).slice(0, 16)
     const manifestPath = writeManifest(opts, runId, startedAt, 'declare', stages, verdicts, [], {})
-    return { entry: 'declare', plan: c.plan, verdicts, exitCode: code, manifestPath }
+    return { ...playBakeOutput, entry: 'declare', plan: c.plan, verdicts, exitCode: code, manifestPath }
   }
 
   const forcedIds = new Set((opts.forced ?? []).map((f) => f.gateId))
@@ -349,7 +352,7 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
     const code = exitCodeFor(verdicts, false)
     const runId = digestOf([opts.outDir, startedAt]).slice(0, 16)
     const manifestPath = writeManifest(opts, runId, startedAt, opts.entry, stages, verdicts, [], {})
-    return { entry: opts.entry, plan: c.plan, verdicts, exitCode: code, manifestPath }
+    return { ...playBakeOutput, entry: opts.entry, plan: c.plan, verdicts, exitCode: code, manifestPath }
   }
 
   let first: Awaited<ReturnType<typeof renderArtifact>>['first'] | undefined
@@ -859,6 +862,7 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
   }
 
   return {
+    ...playBakeOutput,
     entry: opts.entry,
     plan: c.plan,
     verdicts,

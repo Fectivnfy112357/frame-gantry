@@ -1,0 +1,40 @@
+{
+  "minimumSamples": { "coarse": 2, "fine": 2 },
+  "minVisibleRatio": 0.5,
+  "occludedRatio": 0.25,
+  "scenarios": [
+    {
+      "id": "subject-80-percent-out-of-frame",
+      "description": "80% of the silhouette lies outside the composition",
+      "durationFrames": 4,
+      "samples": [
+        { "frame": 0, "tier": "coarse", "visibleRatio": 0.2, "occluded": false },
+        { "frame": 1, "tier": "coarse", "visibleRatio": 0.2, "occluded": false },
+        { "frame": 2, "tier": "fine", "visibleRatio": 0.2, "occluded": false },
+        { "frame": 3, "tier": "fine", "visibleRatio": 0.2, "occluded": false }
+      ]
+    },
+    {
+      "id": "column-behind-subject",
+      "description": "A column behind the subject does not occlude it",
+      "durationFrames": 4,
+      "samples": [
+        { "frame": 0, "tier": "coarse", "visibleRatio": 1, "occluded": false },
+        { "frame": 1, "tier": "coarse", "visibleRatio": 1, "occluded": false },
+        { "frame": 2, "tier": "fine", "visibleRatio": 1, "occluded": false },
+        { "frame": 3, "tier": "fine", "visibleRatio": 1, "occluded": false }
+      ]
+    },
+    {
+      "id": "column-covers-face",
+      "description": "A column occludes the face across three of four sampled frames",
+      "durationFrames": 4,
+      "samples": [
+        { "frame": 0, "tier": "coarse", "visibleRatio": 0.95, "occluded": false },
+        { "frame": 1, "tier": "coarse", "visibleRatio": 0.95, "occluded": true },
+        { "frame": 2, "tier": "fine", "visibleRatio": 0.95, "occluded": true },
+        { "frame": 3, "tier": "fine", "visibleRatio": 0.95, "occluded": true }
+      ]
+    }
+  ]
+}

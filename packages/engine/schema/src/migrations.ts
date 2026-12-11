@@ -79,6 +79,14 @@ export interface ContractMigrationNote {
 export const CONTRACT_MIGRATION_NOTES: ContractMigrationNote[] = [
   ...PLAN_MIGRATIONS.map((m) => ({ contract: 'plan' as const, from: m.from, to: m.to, note: m.note })),
   {
+    contract: 'project',
+    from: '0.2.0',
+    to: '0.3.0',
+    note:
+      'TimelineNode 新增可选 rect{x,y,w,h}，坐标为合成画幅像素，供相同实例的 RenderPlan.rect 与栅格面板消费。' +
+      '旧 Project 无需改写：缺省 rect 继续表示整帧；迁移不注入默认矩形，需使用局部面板时由调用方显式声明。'
+  },
+  {
     contract: 'manifest',
     from: '1.0.0',
     to: '1.1.0',

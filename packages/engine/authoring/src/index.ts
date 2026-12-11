@@ -1,7 +1,7 @@
 /**
  * `@framegantry/authoring` 的包根：**恰好 6 个运行期导出符号**（设计 §2.7.2 的导出面口径）。
  *
- *   1 个命名空间 `authoring`（31 个求解成员 + 3 个文档消费者 + 1 个 meta，只给 describe/宿主用）
+ *   1 个命名空间 `authoring`（31 个求解成员 + 4 个文档消费者 + 1 个 meta，只给 describe/宿主用）
  *   4 个 solver：`shapeSolve` / `cameraSolve` / `stageAssemble` / `motionSolve`
  *   1 个 `checkDoc`：编译前闭包预检（复用 schema 的唯一实现，不在本包重写一份）
  *
@@ -13,6 +13,7 @@
  *  - `doc.character` / `doc.timeline` / `doc.camera`：三份资产文档各自的求解入口。
  *    它们不在 §7.2 的 31 个候选名里（那份表是「求解函数」，这三条是「文档 → 中间表示」），
  *    所以不进 `MEMBER_NAMES` 与 `catalog.json`——否则「31 个求解」这个口径会被静默改写。
+ *  - `doc.subject`：调用方提供两档采样观测与门槛，返回只读构图/可见性报告；不采帧、不改画面。
  *  - `meta`：求解器版本与三级预算。fingerprint 的 T 集合读这里，避免为常量大开一个包根导出。
  */
 import { checkDocResult } from '@framegantry/schema'

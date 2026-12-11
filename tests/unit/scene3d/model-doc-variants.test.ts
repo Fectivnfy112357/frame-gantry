@@ -15,7 +15,7 @@ import { VARIANT_MAX_SETS, readVariantSelection } from '@framegantry/schema'
 
 const THREE = { ...THREE_CORE }
 const TOKENS: Record<string, string> = { 'color.surface': '#1f2937', 'material.roughness': '#777777' }
-const md = createModelDoc({ THREE, resolveToken: (t) => TOKENS[t] ?? null })
+const md = createModelDoc({ THREE, resolveToken: (t) => TOKENS[t] ?? null, toolNames: ['geo.module'] })
 
 const baseDoc = {
   units: 'm' as const,
@@ -48,6 +48,13 @@ test('UT-MODEL-10 tool+params 成对出现、名字形状合法、原样透出�
     (err: Error) => (err as ModelDocError).code === 'E_MODEL_TOOL',
     'tool 名字必须是 <ns>.<member>'
   )
+  for (const operation of [md.validate, md.build]) {
+    assert.throws(
+      () => operation({ ...baseDoc, tool: 'geo.nonexistent', params: {} }),
+      (err: Error) => (err as ModelDocError).code === 'E_MODEL_TOOL_UNKNOWN',
+      '名单外 tool 必须在 validate/build 期具名拒绝'
+    )
+  }
 })
 
 test('UT-MODEL-11 variants ≤ 3 组、select ∈ options；选择结果稳定且与 schema 的取法一致', () => {
