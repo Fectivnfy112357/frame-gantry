@@ -30,6 +30,7 @@ export interface Layer {
   feather?: number
   surface?: Surface
   materialDetails?: MaterialDetail[]
+  materialPose?: MaterialPose
   coverageSamples?: 1 | 2 | 4 | 8
   shine?: Shine
   finish?: {
@@ -117,6 +118,14 @@ export interface MaterialDetail {
   tint: [number, number, number]
 }
 
+export interface MaterialPose {
+  shiftU: number
+  shiftV: number
+  stretchU: number
+  stretchV: number
+  shear: number
+}
+
 export function detailWeight(u: number, v: number, detail: Omit<MaterialDetail, 'tint'>): number {
   const dx = u - detail.u
   const dy = v - detail.v
@@ -201,6 +210,9 @@ export function paintPixels({ width, height, background, layers }: PixelArt, tra
         const edge = outline && [i - 1, i + 1, i - width, i + width].some((n) => coverage[n] < 0.5)
         const u = (x + 0.5 - left) / Math.max(1, right - left)
         const v = (y + 0.5 - top) / Math.max(1, bottom - top)
+        const pose = layer.materialPose
+        const materialU = pose ? .5 + (u - .5) * pose.stretchU + (v - .5) * pose.shear + pose.shiftU : u
+        const materialV = pose ? .5 + (v - .5) * pose.stretchV + pose.shiftV : v
         const shine = layer.shine
         const band = shine ? Math.max(0, 1 - Math.abs(v - shine.at - shine.slope * (u - 0.5)) / shine.width) : 0
         const finish = layer.finish
@@ -225,13 +237,13 @@ export function paintPixels({ width, height, background, layers }: PixelArt, tra
         const alpha = feather ? Math.min(1, distanceToContour(points, x + .5, y + .5) / feather) : 1
         if (trace && alpha > 0) {
           trace.owner[i] = alpha === 1 ? layerIndex : -1
-          trace.u[i] = u
-          trace.v[i] = v
+          trace.u[i] = materialU
+          trace.v[i] = materialV
           if (trace.contributions) {
             const previous = trace.contributions[i] ?? []
             trace.contributions[i] = alpha === 1 ? [] : previous.map(({ weight, ...item }) =>
               ({ ...item, weight: weight * (1 - alpha) })).filter(({ weight }) => weight > .001)
-            trace.contributions[i].push({ layer: layerIndex, u, v, weight: alpha })
+            trace.contributions[i].push({ layer: layerIndex, u: materialU, v: materialV, weight: alpha })
           }
         }
         if (edge) {
@@ -242,7 +254,7 @@ export function paintPixels({ width, height, background, layers }: PixelArt, tra
         }
         if (layer.surface) {
           const { columns, rows, controls } = layer.surface
-          const weights = surfaceBasis(u, v, columns, rows)
+          const weights = surfaceBasis(materialU, materialV, columns, rows)
           for (let c = 0; c < 3; c++) {
             const adjustment = controls.reduce((sum, point, k) => sum + point[c] * weights[k], 0)
             fill[c] = Math.max(0, Math.min(255, fill[c] + adjustment))
@@ -250,7 +262,7 @@ export function paintPixels({ width, height, background, layers }: PixelArt, tra
         }
         if (layer.materialDetails) {
           for (const detail of layer.materialDetails) {
-            const weight = detailWeight(u, v, detail)
+            const weight = detailWeight(materialU, materialV, detail)
             for (let c = 0; c < 3; c++) fill[c] += detail.tint[c] * weight
           }
           for (let c = 0; c < 3; c++) fill[c] = Math.max(0, Math.min(255, fill[c]))

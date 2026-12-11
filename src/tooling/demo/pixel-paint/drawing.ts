@@ -1,7 +1,7 @@
 import type { PathCmd } from '../../../../packages/engine/authoring/src/geometry/path.ts'
 import { hslToRgb, toHex } from '../../../../packages/engine/authoring/src/shading/color.ts'
 import { parseHex } from '../../../../packages/engine/raster/src/color.ts'
-import { paintPixels, type ContourAdjustment, type Layer, type MaterialDetail, type Surface } from './paint.ts'
+import { paintPixels, type ContourAdjustment, type Layer, type MaterialDetail, type MaterialPose, type Surface } from './paint.ts'
 import { buildOutline, type ConstructedShape } from './shapes.ts'
 
 type Shape = 'oval' | 'lock' | 'bangs' | 'cap' | 'skirt' | 'apron' | 'tail' | 'tuft' | 'bow'
@@ -26,6 +26,7 @@ export interface Part {
   tint?: [number, number, number]
   surface?: Surface
   materialDetails?: MaterialDetail[]
+  materialPose?: MaterialPose
   coverageSamples?: Layer['coverageSamples']
   contour?: ContourAdjustment
   shine?: { at: number; slope: number; width: number; strength: number }
@@ -176,6 +177,7 @@ export function drawPixelScene({ cells, pitch, parts, colorAdjustment }: {
       ...(part.feather ? { feather: part.feather } : {}),
       ...(part.surface ? { surface: part.surface } : {}),
       ...(part.materialDetails ? { materialDetails: part.materialDetails } : {}),
+      ...(part.materialPose ? { materialPose: part.materialPose } : {}),
       ...(part.coverageSamples ? { coverageSamples: part.coverageSamples } : {}),
       ...(part.lighting ? { finish: typeof part.lighting === 'string' ? finishes[part.lighting] : part.lighting } : {}),
       ...(part.shine ? { shine: part.shine } : {})

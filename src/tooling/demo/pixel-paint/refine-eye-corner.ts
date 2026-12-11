@@ -9,7 +9,8 @@ import { compareCoordinates, loadReference } from './reference-metrics.ts'
 const ref = loadReference(process.argv[2])
 const sketch = buildSketch(pixelTools) as Sketch
 const scene = compilePixelSketch(sketch, 'portrait-study')
-const eyeName = 'eye-right'
+const side = process.argv[3] === 'left' ? 'left' : 'right'
+const eyeName = 'eye-' + side
 const last = scene.parts.findIndex(({ id }) => id === eyeName + '-bounce')
 assert.ok(last >= 0)
 const eye = resolvePartBoxes(scene.cells, scene.parts).get(eyeName)
@@ -26,7 +27,7 @@ const x = Math.floor(point.x / scene.pitch) + .5
 const y = Math.floor(point.y / scene.pitch) + .5
 assert.ok(x >= eye.x - 1 && x < eye.x + eye.w && y >= eye.y && y < eye.y + eye.h)
 const corner: SketchPart = {
-  id: 'eye-right-inner-corner', parent: eyeName, clipTo: eyeName,
+  id: eyeName + '-inner-corner', parent: eyeName, clipTo: eyeName,
   shape: pixelTools.lens({ lift: .43, belly: .57, tilt: .32, squareness: .52 }),
   color: 'lash', dock: pixelTools.dock('left', 'middle'), fit: pixelTools.fit('small'), outline: false
 }
@@ -43,7 +44,7 @@ for (const dy of [-.56, 0, .56]) {
     for (const width of [1, 1.4, 1.8]) {
       for (const height of [1, 1.45, 2]) {
         part.size = [width / eye.w, height / eye.h]
-        for (const light of [-.05, .02, .07]) {
+        for (const light of (side === 'left' ? [-.13, -.08, -.03] : [-.05, .02, .07])) {
           part.tint = [-4, -.02, light]
           const candidate = report()
           if (candidate.worstPixelNormalizedError >= best.worstPixelNormalizedError
@@ -63,7 +64,11 @@ Object.assign(part, winner)
 const calibration = calibrateSketch(sketch, scene)
 const sourcePath = 'src/tooling/demo/pixel-paint/reference-scene.ts'
 const source = readFileSync(sourcePath, 'utf8')
-const next = source.replace("          { id: id + '-blush',",
+const next = side === 'left' ? source.replace("...(side === 'right' ? [{ id: id + '-inner-corner',",
+  "...([{ id: id + '-inner-corner',").replace(
+    "dock: draw.dock('left', 'middle'), fit: draw.fit('small'), outline: false }] : []),",
+    "dock: draw.dock('left', 'middle'), fit: draw.fit('small'), outline: false }]),"
+  ) : source.replace("          { id: id + '-blush',",
   "          ...(side === 'right' ? [{ id: id + '-inner-corner', parent: id, clipTo: id,\n"
   + "            shape: draw.lens({ lift: .43, belly: .57, tilt: .32, squareness: .52 }), color: 'lash',\n"
   + "            dock: draw.dock('left', 'middle'), fit: draw.fit('small'), outline: false }] : []),\n"
