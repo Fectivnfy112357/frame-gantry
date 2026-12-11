@@ -1,5 +1,5 @@
 export function buildFigure(draw, alternate = false) {
-  const { frame, resizeFrame, orientFrame, span, ribbon, spaceRibbonByLength, bendRibbonTip, cutRibbon, band, panel, between, region, cover,
+  const { frame, resizeFrame, orientFrame, span, ribbon, spaceRibbonByLength, pinRibbonWidths, bendRibbonTip, cutRibbon, band, panel, between, region, cover,
     capsule, lens, arc, flare, materialLight, silhouette } = draw
   const garment = capsule({ lean: -.12, taper: .38, roundness: .19 })
   const stocking = capsule({ lean: .07, taper: -.11, roundness: .10 })
@@ -10,6 +10,15 @@ export function buildFigure(draw, alternate = false) {
     id: on + '-inlay', shape: capsule({ taper: .35, lean: 0, roundness: .20 }),
     color, outline: false, placement: panel(on, along, lane, breadth), ...finish
   })
+  const stockingPlacement = (side) => {
+    const joints = ['stocking-top-' + side, 'knee-' + side, 'ankle-' + side]
+    if (alternate) return pinRibbonWidths(spaceRibbonByLength(ribbon(joints, 'limb', 'open-ended')),
+      [{ left: .9, right: .9 }, { left: .8, right: .8 }, { left: .7, right: .7 }])
+    const edges = side === 'left'
+      ? { left: [.44, .47, .96, .27, .60], right: [1.2, 1.35, .94, .51, .8] }
+      : { left: [1, .72, .34, 0, .84], right: [.80, .71, 1.06, .88, .44] }
+    return spaceRibbonByLength(ribbon(joints, 'limb', 'open-ended', edges))
+  }
   return {
     cols: 90, rows: 130, pitch: 6,
     edgeSampling: alternate ? 'area' : 'hard',
@@ -67,11 +76,7 @@ export function buildFigure(draw, alternate = false) {
         { id: side + '-stocking', color: 'ink', tint: darkFabric, contrast: alternate ? .75 : .6,
           tintField: alternate ? undefined : side === 'left' ? { topLeft: [0, .20, 0], bottomRight: [-11, 0, 0] }
             : { topLeft: [-11, 0, 0], topRight: [-11, 0, 0], bottomLeft: [0, 0, .08], bottomRight: [0, .20, 0] },
-          placement: spaceRibbonByLength(ribbon(['stocking-top-' + side, 'knee-' + side, 'ankle-' + side], 'limb', 'open-ended',
-            alternate ? { left: [.9, .86, .8, .72, .7], right: [.9, .86, .8, .72, .7] }
-              : side === 'left'
-                ? { left: [.44, .47, .96, .27, .60], right: [1.2, 1.35, .94, .51, .8] }
-                : { left: [1, .72, .34, 0, .84], right: [.80, .71, 1.06, .88, .44] })),
+          placement: stockingPlacement(side),
           lighting: 'satin' },
         { id: side + '-boot', shape: !alternate && side === 'left' ? flare({ opening: .70, hem: 1, lean: -.15 })
           : capsule({ lean: .24, taper: .52, roundness: .15 }), color: 'ink', tint: darkFabric,

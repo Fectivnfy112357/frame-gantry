@@ -21,7 +21,8 @@ type Placement = { kind: 'frame'; at: Joint; width: Width; height: Width; scale?
   | { kind: 'span'; from: Joint; to: Joint; width: Width; overlap: 'none' | 'join'; breadth?: number;
     profile?: WidthProfile; extent?: Range }
   | { kind: 'ribbon'; through: readonly Landmark[]; width: Width; profile: RibbonProfile; edges?: RibbonEdges;
-    fork?: RibbonFork; spacing?: 'arc'; tipBend?: number; cutout?: { along: Range; across: BandAcross } }
+    fork?: RibbonFork; spacing?: 'arc'; tipBend?: number; cutout?: { along: Range; across: BandAcross };
+    guideWidths?: readonly { left: number; right: number }[] }
   | { kind: 'band'; on: string; along: Range; across: BandAcross }
   | { kind: 'panel'; on: string; along: Range; lane: 'left' | 'center' | 'right'; breadth: number }
   | { kind: 'region'; through: readonly Landmark[]; roundness: number }
@@ -101,6 +102,9 @@ export const figureSketchTools = {
     ({ kind: 'ribbon', through, width, profile, edges, fork }),
   spaceRibbonByLength: (placement: Extract<Placement, { kind: 'ribbon' }>): Extract<Placement, { kind: 'ribbon' }> =>
     ({ ...placement, spacing: 'arc' }),
+  pinRibbonWidths: (placement: Extract<Placement, { kind: 'ribbon' }>,
+    guideWidths: readonly { left: number; right: number }[]): Extract<Placement, { kind: 'ribbon' }> =>
+    ({ ...placement, guideWidths }),
   bendRibbonTip: (placement: Extract<Placement, { kind: 'ribbon' }>,
     amount: number): Extract<Placement, { kind: 'ribbon' }> => ({ ...placement, tipBend: amount }),
   cutRibbon: (placement: Extract<Placement, { kind: 'ribbon' }>, along: Range, across: BandAcross):
@@ -439,7 +443,36 @@ export function compileFigureSketch(sketch: FigureSketch) {
         ![3, 5].includes(profile.length) || profile.some((scale) => !Number.isFinite(scale) || scale < 0))) {
         throw new Error('Each ribbon edge needs three or five finite, non-negative width scales: ' + part.id)
       }
-      const polygon = placement.edges
+      const guideWidths = placement.guideWidths
+      if (guideWidths && (guideWidths.length !== guide.length || guideWidths.some(({ left, right }) =>
+        !Number.isFinite(left) || left < 0 || !Number.isFinite(right) || right < 0))) {
+        throw new Error('Ribbon requires two non-negative widths per landmark: ' + part.id)
+      }
+      const stations = [0]
+      if (guideWidths && placement.spacing === 'arc') {
+        let distance = 0
+        for (let i = 1; i < spline.points.length; i++) {
+          const from = spline.points[i - 1]
+          const to = spline.points[i]
+          distance += Math.hypot(to.x - from.x, to.y - from.y)
+          if (i % segments === 0) stations.push(distance)
+        }
+        for (let i = 1; i < stations.length; i++) stations[i] /= distance
+      } else if (guideWidths) {
+        for (let i = 1; i < guide.length; i++) stations.push(i / (guide.length - 1))
+      }
+      const pinnedOutline = (side: Side, controls: NonNullable<typeof guideWidths>) => formOffset({ path: points, widths: widths.map((w, i) => {
+        const t = i / (points.length - 1)
+        const next = stations.findIndex((station) => station >= t && station > 0)
+        const from = Math.max(1, next) - 1
+        const fraction = (t - stations[from]) / (stations[from + 1] - stations[from])
+        const scale = controls[from][side] + (controls[from + 1][side] - controls[from][side]) * fraction
+        return Math.max(.07, w * scale)
+      }) }).polygons[0]
+      const polygon = guideWidths
+        ? [...pinnedOutline('left', guideWidths).slice(0, points.length),
+            ...pinnedOutline('right', guideWidths).slice(points.length)]
+        : placement.edges
         ? [...outline(placement.edges.left).slice(0, points.length), ...outline(placement.edges.right).slice(points.length)]
         : outline()
       if (!part.clipTo) ribbons.set(part.id, polygon)
