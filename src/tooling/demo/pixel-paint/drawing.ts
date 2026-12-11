@@ -202,7 +202,7 @@ function pathFor(shape: Part['shape'], left: number, top: number, w: number, h: 
 }
 
 export function drawPixelScene({ cells, rows = cells, pitch, parts, colorAdjustment, background = '#0b0f14', grid = true,
-  edgeSampling, coveragePhase }: {
+  edgeSampling, coveragePhase, continuousColor, colorLighting }: {
   cells: number
   rows?: number
   pitch: number
@@ -211,6 +211,8 @@ export function drawPixelScene({ cells, rows = cells, pitch, parts, colorAdjustm
   background?: string
   grid?: boolean
   edgeSampling?: 'hard' | 'area'
+  continuousColor?: boolean
+  colorLighting?: Parameters<typeof paintPixels>[0]['colorLighting']
   coveragePhase?: 'grid' | 'center'
 }, trace?: Parameters<typeof paintPixels>[1]) {
   const bg = parseHex(background)
@@ -298,7 +300,8 @@ export function drawPixelScene({ cells, rows = cells, pitch, parts, colorAdjustm
     child.outlineJoins = [...(child.outlineJoins ?? []), { path: parent.path, contour: parent.contour }]
     parent.outlineJoins = [...(parent.outlineJoins ?? []), { path: child.path, contour: child.contour }]
   }
-  const logical = paintPixels({ width: cells, height: rows, background, layers, edgeSampling, coveragePhase }, trace)
+  const logical = paintPixels({ width: cells, height: rows, background, layers, edgeSampling, coveragePhase,
+    continuousColor, colorLighting }, trace)
   if (pitch === 1) return logical
   const width = cells * pitch
   const height = rows * pitch

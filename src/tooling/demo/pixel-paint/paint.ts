@@ -2,7 +2,7 @@ import { formPath, type PathCmd } from '../../../../packages/engine/authoring/sr
 import { paletteRamp } from '../../../../packages/engine/authoring/src/shading/ramp.ts'
 import { COVERAGE_BYTE_LIMIT, coverageMask, coveragePeakBytes } from '../../../../packages/engine/raster/src/polygon.ts'
 import { parseHex } from '../../../../packages/engine/raster/src/color.ts'
-import { hslToRgb, rgbToHsl } from '../../../../packages/engine/authoring/src/shading/color.ts'
+import { hslToRgb, mixRgb, rgbToHsl } from '../../../../packages/engine/authoring/src/shading/color.ts'
 
 interface Shine {
   at: number
@@ -183,6 +183,8 @@ interface PixelArt {
   background: string
   layers: Layer[]
   edgeSampling?: 'hard' | 'area'
+  continuousColor?: boolean
+  colorLighting?: { across: number; along: number; strength: number }
   coveragePhase?: 'grid' | 'center'
 }
 
@@ -205,20 +207,28 @@ function distanceToContour(points: { x: number; y: number }[], x: number, y: num
   return nearest
 }
 
-export function paintPixels({ width, height, background, layers, edgeSampling = 'hard', coveragePhase = 'grid' }: PixelArt, trace?: {
+export function paintPixels({ width, height, background, layers, edgeSampling = 'hard', coveragePhase = 'grid',
+  continuousColor = false, colorLighting }: PixelArt, trace?: {
   owner: Int32Array; u: Float32Array; v: Float32Array; contributions?: MaterialContribution[][]
 }) {
   const pixels = new Uint8ClampedArray(width * height * 4)
   const bg = parseHex(background)
+  if (colorLighting && (
+    !Number.isFinite(colorLighting.across) || Math.abs(colorLighting.across) > 1 ||
+    !Number.isFinite(colorLighting.along) || Math.abs(colorLighting.along) > 1 ||
+    !(colorLighting.strength >= 0 && colorLighting.strength <= 64)
+  )) throw new Error('Color lighting direction must fit within [-1, 1] and strength within [0, 64]')
   for (let i = 0; i < pixels.length; i += 4) pixels.set([bg.r, bg.g, bg.b, 255], i)
   // 各层在同一套子像素样本上合成，最后再归并成像素块。
   const samples = 4
   const sampleCount = samples * samples
   const needsArea = layers.some((layer) => layer.materialSampling === 'area' ||
     (layer.edgeSampling ?? edgeSampling) === 'area')
-  const areaBytes = needsArea ? coveragePeakBytes(width, height, samples) * 3 : 0
+  const areaChannels = needsArea ? coveragePeakBytes(width, height, samples) * 3 : 0
+  const areaBytes = areaChannels * (continuousColor ? Float32Array.BYTES_PER_ELEMENT : 1)
   if (areaBytes > COVERAGE_BYTE_LIMIT) throw new Error('Area sampling exceeds the pixel buffer limit')
-  const area = areaBytes ? new Uint8ClampedArray(areaBytes) : undefined
+  const area = areaChannels ? (continuousColor ? new Float32Array(areaChannels) : new Uint8ClampedArray(areaChannels)) : undefined
+  const flat = continuousColor && !area ? Float32Array.from(pixels) : pixels
   const samplesTrace = trace && area ? new Map<number, MaterialContribution[]>() : undefined
   if (area) for (let i = 0; i < area.length; i += 3) area.set([bg.r, bg.g, bg.b], i)
 
@@ -296,9 +306,11 @@ export function paintPixels({ width, height, background, layers, edgeSampling = 
     }
     const feather = (layer.feather ?? 0) * Math.min(right - left, bottom - top)
     const color = layer.color
+    const stops = continuousColor && typeof color !== 'string'
+      ? color.map((hex) => { const { r, g, b } = parseHex(hex); return [r, g, b] as [number, number, number] }) : undefined
     const tones = typeof color === 'string'
       ? [parseHex(color)]
-      : paletteRamp({
+      : stops ? [] : paletteRamp({
         from: color[0], to: color[2], steps: 3, derivesFrom: 'demo.layer',
         bands: [{ axis: 'y', samples: layer.samples ?? 16,
           stops: [{ at: 0, color: color[0] }, { at: 0.5, color: color[1] }, { at: 1, color: color[2] }] }]
@@ -358,7 +370,11 @@ export function paintPixels({ width, height, background, layers, edgeSampling = 
         }
       }
       const tone = Math.min(1, Math.max(0, light))
-      const { r, g, b } = tones[Math.round(tone * (tones.length - 1))]
+      const swatch = tones[Math.round(tone * (tones.length - 1))]
+      const [r, g, b] = stops ? (tone < .5
+        ? mixRgb(stops[0], stops[1], tone * 2)
+        : mixRgb(stops[1], stops[2], tone * 2 - 1))
+        : [swatch.r, swatch.g, swatch.b]
       const hsl = hue || controls || toneEdge || toneAlong ? rgbToHsl([r, g, b]) : undefined
       let hueShift = 0
       let saturationShift = 0
@@ -406,6 +422,17 @@ export function paintPixels({ width, height, background, layers, edgeSampling = 
           const adjustment = controls.reduce((sum, point, k) => sum + point[c] * weights[k], 0)
           fill[c] = Math.max(0, Math.min(255, fill[c] + adjustment))
         }
+      }
+      if (colorLighting) {
+        const { across, along, strength } = colorLighting
+        const u = 2 * Math.max(0, Math.min(1, materialU)) - 1
+        const v = 2 * Math.max(0, Math.min(1, materialV)) - 1
+        const key = u * across + v * along
+        const fillLight = -u * along + v * across
+        fill[0] += strength * (key * .56 + fillLight * .35)
+        fill[1] += strength * (key * .17 + fillLight * .55)
+        fill[2] += strength * (-key * .58 + fillLight * .27)
+        for (let c = 0; c < 3; c++) fill[c] = Math.max(0, Math.min(255, fill[c]))
       }
       if (layer.materialDetails) {
         for (const detail of layer.materialDetails) {
@@ -459,7 +486,7 @@ export function paintPixels({ width, height, background, layers, edgeSampling = 
         }
         const pixel = i * 4
         for (let channel = 0; channel < 3; channel++) {
-          pixels[pixel + channel] += (fill[channel] - pixels[pixel + channel]) * alpha
+          flat[pixel + channel] += (fill[channel] - flat[pixel + channel]) * alpha
         }
       }
     }
@@ -497,5 +524,6 @@ export function paintPixels({ width, height, background, layers, edgeSampling = 
       }
     }
   }
+  if (flat !== pixels) pixels.set(flat)
   return { width, height, pixels }
 }

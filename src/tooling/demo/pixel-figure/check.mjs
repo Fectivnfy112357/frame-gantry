@@ -4,8 +4,8 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { decodePng } from '../../../../packages/engine/raster/src/png.ts'
 import { compileFigureSketch, figureSketchTools, renderFigureSketch } from './figure-sketch.ts'
 import { drawPixelScene } from '../pixel-paint/drawing.ts'
-import { buildFigure } from './portrait.ts'
-import { buildCourier } from './courier.ts'
+import { buildFigure, portraitColorLighting } from './portrait.ts'
+import { buildCourier, courierColorLighting } from './courier.ts'
 
 const clipRect = (left, right) => [
   ['M', left, 2], ['L', right, 2], ['L', right, 12], ['L', left, 12], ['Z']
@@ -66,6 +66,7 @@ function checkRender(label, sketch) {
 const alternateSketch = buildFigure(figureSketchTools, true)
 const referenceSketch = buildFigure(figureSketchTools)
 const image = checkRender('reference', referenceSketch)
+const colorStudy = checkRender('color-study', { ...referenceSketch, colorLighting: portraitColorLighting })
 const fabricSketch = buildFigure(figureSketchTools, false, false, true)
 const fabric = checkRender('fabric-study', fabricSketch)
 assert.deepEqual(fabricSketch.pieces.filter(({ id }) => id !== 'vest'),
@@ -81,6 +82,7 @@ assert.ok(trace.contributions.every((items) => items.reduce((sum, item) => sum +
 const alternate = checkRender('alternate', alternateSketch)
 const courierSketch = buildCourier(figureSketchTools)
 const courier = checkRender('courier', courierSketch)
+const courierColor = checkRender('courier-color', { ...courierSketch, colorLighting: courierColorLighting })
 const { frame, openFrame, region, between } = figureSketchTools
 const opened = { ...courierSketch, pieces: [...courierSketch.pieces,
   { id: 'opening-probe', color: 'blue', outline: false, shape: 'oval',
@@ -218,6 +220,8 @@ let occlusion = 0
 let foreground = 0
 let foregroundError = 0
 let countAtOrAbove = 0
+let colorStudyAtOrAbove = 0
+let colorStudyError = 0
 let fabricAtOrAbove = 0
 let attachedReturnAtOrAbove = 0
 const misses = { silhouetteOnly: 0, sharedForeground: 0, sharedBackground: 0 }
@@ -230,6 +234,10 @@ for (let i = 0; i < baseline.data.length; i += 4) {
   const b = !white(baseline.data, i)
   const error = Math.abs(image.data[i] - baseline.data[i]) + Math.abs(image.data[i + 1] - baseline.data[i + 1])
     + Math.abs(image.data[i + 2] - baseline.data[i + 2])
+  const colorError = Math.abs(colorStudy.data[i] - baseline.data[i])
+    + Math.abs(colorStudy.data[i + 1] - baseline.data[i + 1]) + Math.abs(colorStudy.data[i + 2] - baseline.data[i + 2])
+  colorStudyError += colorError
+  if (colorError / 765 >= .05) colorStudyAtOrAbove++
   const attachedError = Math.abs(attachedReturn.data[i] - baseline.data[i])
     + Math.abs(attachedReturn.data[i + 1] - baseline.data[i + 1])
     + Math.abs(attachedReturn.data[i + 2] - baseline.data[i + 2])
@@ -297,6 +305,26 @@ function largestErrorRegions(mask, width, height) {
 }
 
 const pixels = baseline.width * baseline.height
+function paletteSize(image, pitch) {
+  const all = new Set()
+  const visible = new Set()
+  for (let y = 0; y < image.height; y += pitch) for (let x = 0; x < image.width; x += pitch) {
+    const i = (y * image.width + x) * 4
+    const key = image.data[i] * 65536 + image.data[i + 1] * 256 + image.data[i + 2]
+    all.add(key)
+    if (!white(image.data, i)) visible.add(key)
+  }
+  return { colors: all.size, foreground: visible.size }
+}
+const colorCounts = {
+  baseline: paletteSize(baseline, referenceSketch.pitch),
+  reference: paletteSize(image, referenceSketch.pitch),
+  colorStudy: paletteSize(colorStudy, referenceSketch.pitch),
+  courier: paletteSize(courier, courierSketch.pitch),
+  courierColor: paletteSize(courierColor, courierSketch.pitch),
+}
+assert.ok(colorCounts.colorStudy.foreground >= colorCounts.baseline.foreground)
+assert.ok(colorCounts.courierColor.foreground > colorCounts.courier.foreground)
 console.log(JSON.stringify({ pixels, referenceAndAlternateMatchSdk: true, courierMatchesSdk: true,
   mean: total / (pixels * 765), visibleMean: foregroundError / (foreground * 765),
   silhouetteIou: occlusion / foreground, worst: max / 765, pixelsAtOrAboveFivePercent: countAtOrAbove,
@@ -305,5 +333,6 @@ console.log(JSON.stringify({ pixels, referenceAndAlternateMatchSdk: true, courie
   largestRegionsAtOrAbove25Percent: largestErrorRegions(highError, image.width, image.height),
   materialHoldout: { pixels: materialHoldout.count, mean: materialHoldout.sum / (materialHoldout.count * 765),
     pixelsAtOrAboveFivePercent: materialHoldout.misses },
+  colorCounts, colorStudyAtOrAbove, colorStudyMean: colorStudyError / (pixels * 765),
   passed: countAtOrAbove === 0 }, null, 2))
 if (countAtOrAbove) process.exitCode = 10

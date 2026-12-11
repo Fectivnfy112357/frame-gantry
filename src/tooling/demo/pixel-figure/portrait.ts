@@ -270,10 +270,15 @@ export function buildFigure(draw, alternate = false, attachedReturn = false, fab
   }
 }
 
+export const portraitColorLighting = { across: -1, along: .45, strength: 12 }
+
 export default {
   mount(el, { authoring, slots }) {
-    const pixels = authoring.solve.pixelFigure(buildFigure(authoring.solve.pixelFigureTools,
-      slots.label === 'alternate', slots.label === 'attached-return', slots.label === 'fabric-study'))
+    const sketch = buildFigure(authoring.solve.pixelFigureTools,
+      slots.label === 'alternate', slots.label === 'attached-return', slots.label === 'fabric-study')
+    const pixels = authoring.solve.pixelFigure({
+      ...sketch, colorLighting: slots.label === 'color-study' ? portraitColorLighting : undefined,
+    })
     const canvas = document.createElement('canvas')
     canvas.width = pixels.width
     canvas.height = pixels.height

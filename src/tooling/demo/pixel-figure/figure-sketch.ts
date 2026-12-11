@@ -75,6 +75,7 @@ export interface FigureSketch {
   pitch: number
   edgeSampling?: 'hard' | 'area'
   coveragePhase?: 'grid' | 'center'
+  colorLighting?: Parameters<typeof drawPixelScene>[0]['colorLighting']
   proportion: 'tall' | 'compact'
   bodyRatios?: { head?: number; shoulders?: number; legs?: number }
   fill?: number
@@ -671,7 +672,9 @@ export function compileFigureSketch(sketch: FigureSketch) {
     colorAdjustment[role] = [hue + shift[0], saturation + shift[1], lightness + shift[2]]
   }
   return { cells: sketch.cols, rows: sketch.rows, pitch: sketch.pitch, background: '#ffffff', grid: false,
-    parts, colorAdjustment, edgeSampling: sketch.edgeSampling, coveragePhase: sketch.coveragePhase }
+    parts: sketch.colorLighting ? parts.map((part): Part => ({ ...part, materialSampling: 'area' })) : parts,
+    colorAdjustment, edgeSampling: sketch.edgeSampling, coveragePhase: sketch.coveragePhase,
+    continuousColor: Boolean(sketch.colorLighting), colorLighting: sketch.colorLighting }
 }
 
 export function renderFigureSketch(sketch: FigureSketch) {

@@ -80,9 +80,14 @@ export function buildCourier(draw, fabricStudy = false) {
   }
 }
 
+export const courierColorLighting = { across: -.65, along: 1, strength: 12 }
+
 export default {
   mount(el, { authoring, slots }) {
-    const pixels = authoring.solve.pixelFigure(buildCourier(authoring.solve.pixelFigureTools, slots.label === 'courier-fabric'))
+    const sketch = buildCourier(authoring.solve.pixelFigureTools, slots.label === 'courier-fabric')
+    const pixels = authoring.solve.pixelFigure({
+      ...sketch, colorLighting: slots.label === 'courier-color' ? courierColorLighting : undefined,
+    })
     const canvas = document.createElement('canvas')
     canvas.width = pixels.width
     canvas.height = pixels.height

@@ -2,7 +2,8 @@ import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 
 const label = process.argv[2] ?? 'reference'
-if (!['reference', 'alternate', 'attached-return', 'courier', 'fabric-study', 'courier-fabric'].includes(label)) {
+if (!['reference', 'alternate', 'attached-return', 'courier', 'fabric-study', 'courier-fabric',
+  'color-study', 'courier-color'].includes(label)) {
   throw new Error('Unknown figure demo: ' + label)
 }
 const root = 'out/pixel-figure/' + label
