@@ -59,3 +59,5 @@ export type { AuthoringDegrade, SolveLevel, BakedTable, BakeInput, LevelBudget, 
 export type { CharacterQuery, BoneState, SlotState, RigState } from './figure/character.ts'
 export type { TimelineQuery, TimelineTable } from './motion/timeline.ts'
 export type { CameraDocQuery, CameraDocState } from './motion/camera-doc.ts'
+
+export type { RibbonScene } from './figure/ribbon.ts'

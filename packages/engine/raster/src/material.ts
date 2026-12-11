@@ -1,20 +1,24 @@
 import { parseHex } from './color.ts'
 import { createImage, RasterError, type RasterImage } from './image.ts'
-import { COVERAGE_BYTE_LIMIT, coverageMask, coveragePeakBytes } from './polygon.ts'
+import { COVERAGE_BYTE_LIMIT, coveragePeakBytes } from './polygon.ts'
 
 type Point = readonly [number, number]
 type Polygon = readonly Point[]
 type RgbOffset = readonly [number, number, number]
 
 export interface MaterialLayer {
+  id?: string
   contour: Polygon
   /** 所有遮罩相交，所有开口从覆盖中扣除。 */
   clips?: readonly Polygon[]
+  clipTo?: string
   openings?: readonly Polygon[]
   /** 按等距色标插值。方向使用本层包围盒内的归一化空间。 */
   colors: readonly string[]
+  materialSpace?: Polygon
   direction?: Point
   opacity?: number
+  contactShadow?: { from: string; radius: number; strength: number }
   light?: { direction: Point; from: RgbOffset; to: RgbOffset }
 }
 
@@ -50,19 +54,114 @@ function clamp(value: number, max: number): number {
   return Math.max(0, Math.min(max, value))
 }
 
+// 逐样本合成需要半开区间和精确的采样中心，整数填多边形会把边界向左偏一列。
+function sampleMask(polygon: Polygon, stride: number, rows: number, scale: number): Uint8Array {
+  const coverage = new Uint8Array(stride * rows)
+  const intersections: number[] = []
+  for (let row = 0; row < rows; row++) {
+    const y = (row + 0.5) / scale
+    intersections.length = 0
+    let previous = polygon[polygon.length - 1]!
+    for (const current of polygon) {
+      if (previous[1] > y !== current[1] > y) {
+        const t = (y - previous[1]) / (current[1] - previous[1])
+        intersections.push(previous[0] + (current[0] - previous[0]) * t)
+      }
+      previous = current
+    }
+    intersections.sort((a, b) => a - b)
+    for (let i = 0; i + 1 < intersections.length; i += 2) {
+      const start = clamp(Math.ceil(intersections[i]! * scale - 0.5), stride)
+      const end = clamp(Math.ceil(intersections[i + 1]! * scale - 0.5), stride)
+      coverage.fill(1, row * stride + start, row * stride + end)
+    }
+  }
+  return coverage
+}
+
+// 双向扫描用 3/4 步长近似欧氏距离，开销与投影半径无关。
+function shadowDistances(coverage: Uint8Array, stride: number): Float32Array {
+  const field = Float32Array.from(coverage, (covered) => (covered ? 0 : Infinity))
+  for (const step of [1, -1]) {
+    const row = stride * step
+    for (let i = step === 1 ? 0 : field.length - 1; i >= 0 && i < field.length; i += step) {
+      const column = i % stride
+      const previousColumn = step === 1 ? column > 0 : column < stride - 1
+      const nextColumn = step === 1 ? column < stride - 1 : column > 0
+      field[i] = Math.min(
+        field[i]!,
+        previousColumn ? (field[i - step] ?? Infinity) + 3 : Infinity,
+        (field[i - row] ?? Infinity) + 3,
+        previousColumn ? (field[i - row - step] ?? Infinity) + 4 : Infinity,
+        nextColumn ? (field[i - row + step] ?? Infinity) + 4 : Infinity
+      )
+    }
+  }
+  return field
+}
+
 export function compositeMaterials(scene: MaterialScene): RasterImage {
+  return renderMaterials(scene).image
+}
+
+/** 返回命名图层在每个输出像素中的可见 alpha 权重，顺序与 RGBA 像素一致。 */
+export function inspectMaterials(
+  scene: MaterialScene,
+  layerId: string
+): {
+  image: RasterImage
+  contribution: Float32Array
+} {
+  const result = renderMaterials(scene, layerId)
+  return { image: result.image, contribution: result.contribution! }
+}
+
+function renderMaterials(scene: MaterialScene, layerId?: string) {
   const { width, height, layers, subsamples = 4 } = scene
   if (![1, 2, 4, 8].includes(subsamples)) {
     throw new RasterError('E_RASTER_SUBSAMPLES', 'material subsamples must be 1, 2, 4 or 8')
   }
   const samples = coveragePeakBytes(width, height, subsamples)
-  // 峰值包含浮点合成缓冲、保留的覆盖掩码和下一张掩码的扫描线工作区。
-  const peakBytes = samples * (4 * Float64Array.BYTES_PER_ELEMENT + 9) + width * height * 4
+  // 最多同时保留接收层和投影源的覆盖掩码，以及距离场。
+  const maskBytes = layers.some((layer) => layer.contactShadow) ? 6 : 2
+  const traceBytes = layerId === undefined ? 0 : Float32Array.BYTES_PER_ELEMENT
+  const peakBytes =
+    samples * (4 * Float64Array.BYTES_PER_ELEMENT + maskBytes + traceBytes) + width * height * (4 + traceBytes)
   if (peakBytes > COVERAGE_BYTE_LIMIT) {
     throw new RasterError('E_RASTER_MEMORY', 'material scene would need ' + peakBytes + ' bytes')
   }
-  const prepared = layers.map((layer) => {
+  const named = new Map<string, number>()
+  layers.forEach((layer, index) => {
+    if (layer.id === undefined) return
+    if (!layer.id || named.has(layer.id))
+      throw new RasterError('E_RASTER_MATERIAL', 'layer IDs must be unique and nonempty')
+    named.set(layer.id, index)
+  })
+  const tracked = layerId === undefined ? undefined : named.get(layerId)
+  if (layerId !== undefined && tracked === undefined) {
+    throw new RasterError('E_RASTER_MATERIAL', 'unknown layer for inspection: ' + layerId)
+  }
+  const prepared = layers.map((layer, index) => {
+    const parent = layer.clipTo === undefined ? undefined : named.get(layer.clipTo)
+    if (layer.clipTo !== undefined && (parent === undefined || parent >= index)) {
+      throw new RasterError('E_RASTER_MATERIAL', 'clipTo needs an earlier layer: ' + layer.clipTo)
+    }
+    const shadow = layer.contactShadow
+    const caster = shadow ? named.get(shadow.from) : undefined
+    if (
+      shadow &&
+      (caster === undefined ||
+        caster <= index ||
+        !(shadow.radius > 0 && shadow.radius <= Math.hypot(width, height)) ||
+        !(shadow.strength >= 0 && shadow.strength <= 1))
+    ) {
+      throw new RasterError(
+        'E_RASTER_MATERIAL',
+        'contact shadow needs a later layer, a positive radius within the canvas diagonal, and strength within [0, 1]'
+      )
+    }
     checkPolygon(layer.contour)
+    if (layer.materialSpace) checkPolygon(layer.materialSpace)
     for (const polygon of [...(layer.clips ?? []), ...(layer.openings ?? [])]) checkPolygon(polygon)
     if (!Array.isArray(layer.colors) || !layer.colors.length) {
       throw new RasterError('E_RASTER_MATERIAL', 'material needs at least one color stop')
@@ -80,6 +179,9 @@ export function compositeMaterials(scene: MaterialScene): RasterImage {
     }
     return {
       layer,
+      index,
+      caster,
+      parent,
       colors: layer.colors.map(parseHex),
       direction: axis(layer.direction ?? [0, 1]),
       lightAxis: light ? axis(light.direction) : undefined,
@@ -89,33 +191,46 @@ export function compositeMaterials(scene: MaterialScene): RasterImage {
   const bg = parseHex(scene.background ?? '#00000000')
   const alpha = bg.a / 255
   const buffer = new Float64Array(samples * 4)
+  const trace = tracked === undefined ? undefined : new Float32Array(samples)
   for (let i = 0; i < buffer.length; i += 4) buffer.set([bg.r * alpha, bg.g * alpha, bg.b * alpha, alpha], i)
   const stride = width * subsamples
   const sampleRows = height * subsamples
-  const mask = (polygon: Polygon) =>
-    coverageMask(
-      stride,
-      sampleRows,
-      polygon.map(([x, y]) => [x * subsamples - 0.5, y * subsamples - 0.5]),
-      { subsamples: 1 }
-    ).coverage
-  for (const { layer, colors, direction, lightAxis, opacity } of prepared) {
-    if (!opacity) continue
-    const coverage = mask(layer.contour)
-    for (const [polygons, keep] of [
-      [layer.clips ?? [], 1],
-      [layer.openings ?? [], 0]
-    ] as const) {
-      for (const polygon of polygons) {
-        const cut = mask(polygon)
-        for (let i = 0; i < samples; i++) if (cut[i] !== keep) coverage[i] = 0
-      }
+  const mask = (polygon: Polygon) => sampleMask(polygon, stride, sampleRows, subsamples)
+  const coverageOf = (entry: (typeof prepared)[number]) => {
+    const coverage = mask(entry.layer.contour)
+    const apply = (polygon: Polygon, keep: number) => {
+      const cut = mask(polygon)
+      for (let i = 0; i < samples; i++) if (cut[i] !== keep) coverage[i] = 0
     }
+    const extras = (layer: MaterialLayer) => {
+      for (const clip of layer.clips ?? []) apply(clip, 1)
+      for (const opening of layer.openings ?? []) apply(opening, 0)
+    }
+    extras(entry.layer)
+    for (let parent = entry.parent; parent !== undefined;) {
+      const ancestor = prepared[parent]!
+      apply(ancestor.layer.contour, 1)
+      extras(ancestor.layer)
+      parent = ancestor.parent
+    }
+    return coverage
+  }
+  for (const entry of prepared) {
+    const { layer, index, colors, direction, lightAxis, opacity, caster } = entry
+    if (!opacity) continue
+    const coverage = coverageOf(entry)
+    const shadow = layer.contactShadow
+    const source = caster === undefined ? undefined : prepared[caster]
+    const distance =
+      shadow && source?.opacity && source.colors.some((color) => color.a)
+        ? shadowDistances(coverageOf(source), stride)
+        : undefined
+    const range = (shadow?.radius ?? 0) * subsamples * 3
     let left = Infinity,
       top = Infinity,
       right = -Infinity,
       bottom = -Infinity
-    for (const [x, y] of layer.contour) {
+    for (const [x, y] of layer.materialSpace ?? layer.contour) {
       left = Math.min(left, x)
       right = Math.max(right, x)
       top = Math.min(top, y)
@@ -133,22 +248,29 @@ export function compositeMaterials(scene: MaterialScene): RasterImage {
       const t = level % 1
       const lightT = lightAxis ? clamp(0.5 + u * lightAxis[0] + v * lightAxis[1], 1) : 0
       const sourceAlpha = ((low.a + (high.a - low.a) * t) * opacity) / 255
+      const shade =
+        distance && shadow && distance[sample]! < range
+          ? 1 - (1 - distance[sample]! / range) * shadow.strength * source!.opacity
+          : 1
       const at = sample * 4
       for (const [c, channel] of (['r', 'g', 'b'] as const).entries()) {
         const shift = light ? light.from[c]! + (light.to[c]! - light.from[c]!) * lightT : 0
         const value = clamp(low[channel] + (high[channel] - low[channel]) * t + shift, 255)
-        buffer[at + c] = value * sourceAlpha + buffer[at + c]! * (1 - sourceAlpha)
+        buffer[at + c] = value * shade * sourceAlpha + buffer[at + c]! * (1 - sourceAlpha)
       }
+      if (trace) trace[sample] = index === tracked ? sourceAlpha : trace[sample]! * (1 - sourceAlpha)
       buffer[at + 3] = sourceAlpha + buffer[at + 3]! * (1 - sourceAlpha)
     }
   }
   const image = createImage(width, height)
+  const contribution = trace ? new Float32Array(width * height) : undefined
   for (let y = 0; y < height; y++)
     for (let x = 0; x < width; x++) {
       let r = 0,
         g = 0,
         b = 0,
-        a = 0
+        a = 0,
+        weight = 0
       for (let sy = 0; sy < subsamples; sy++)
         for (let sx = 0; sx < subsamples; sx++) {
           const at = ((y * subsamples + sy) * stride + x * subsamples + sx) * 4
@@ -156,8 +278,10 @@ export function compositeMaterials(scene: MaterialScene): RasterImage {
           g += buffer[at + 1]!
           b += buffer[at + 2]!
           a += buffer[at + 3]!
+          if (trace) weight += trace[at / 4]!
         }
+      if (contribution) contribution[y * width + x] = weight / (subsamples * subsamples)
       if (a > 0) image.data.set([r / a, g / a, b / a, (a * 255) / (subsamples * subsamples)], (y * width + x) * 4)
     }
-  return image
+  return { image, contribution }
 }

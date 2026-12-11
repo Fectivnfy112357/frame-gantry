@@ -11,6 +11,7 @@
 import { AUTHORING_BUDGETS, AUTHORING_SOLVER_VERSION, type AuthoringDegrade } from './levels.ts'
 import { shapeSolve, cameraSolve, motionSolve } from './solve.ts'
 import { stageAssemble } from './assemble.ts'
+import { solveRibbons } from './figure/ribbon.ts'
 import { solveCharacter } from './figure/character.ts'
 import { solveTimeline } from './motion/timeline.ts'
 import { solveCameraDoc } from './motion/camera-doc.ts'
@@ -30,6 +31,7 @@ export function install(win: any): any {
       shape: shapeSolve,
       stage: stageAssemble,
       character: solveCharacter,
+      ribbon: solveRibbons,
       timeline: solveTimeline,
       camera: solveCameraDoc
     },

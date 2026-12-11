@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { compositeMaterials, pixelAt, uniqueColors, type MaterialScene } from '@framegantry/raster'
+import { compositeMaterials, inspectMaterials, pixelAt, uniqueColors, type MaterialScene } from '@framegantry/raster'
 
 const box = (x: number, y: number, right: number, bottom: number) =>
   [
@@ -33,7 +33,7 @@ test('UT-RASTER-13 continuous material uses both spatial axes and renders determ
 
 test('UT-RASTER-14 opacity, clipping and openings share each color sample', () => {
   const image = compositeMaterials({
-    width: 12,
+    width: 13,
     height: 12,
     subsamples: 4,
     layers: [
@@ -53,7 +53,7 @@ test('UT-RASTER-14 opacity, clipping and openings share each color sample', () =
   assert.deepEqual(pixelAt(image, 4, 4), [102, 0, 153, 160])
   const edge = (subsamples: MaterialScene['subsamples']) =>
     compositeMaterials({
-      width: 12,
+      width: 13,
       height: 12,
       subsamples,
       layers: [{ contour: box(2.5, 0, 12, 12), colors: ['#ff0000'] }]
@@ -77,4 +77,102 @@ test('UT-RASTER-15 material compositor rejects invalid declarations and excessiv
       { code: 'E_RASTER_MATERIAL' }
     )
   }
+})
+
+test('UT-RASTER-16 casts contact shadows from clipped coverage and leaves cutouts open', () => {
+  const box = (left: number, right: number): [number, number][] => [
+    [left, 0],
+    [right, 0],
+    [right, 4],
+    [left, 4]
+  ]
+  const receiver = {
+    contour: box(0, 13),
+    colors: ['#ffffff'],
+    contactShadow: { from: 'caster', radius: 3, strength: 1 }
+  }
+  const caster = { id: 'caster', contour: box(2, 12), clips: [box(4, 10)], openings: [box(8, 10)], colors: ['#000000'] }
+  const result = compositeMaterials({ width: 13, height: 4, layers: [receiver, caster] })
+  assert.equal(pixelAt(result, 0, 2)[0], 255)
+  assert.ok(pixelAt(result, 3, 2)[0] < pixelAt(result, 2, 2)[0])
+  assert.equal(pixelAt(result, 6, 2)[0], 0)
+  assert.ok(pixelAt(result, 8, 2)[0] > 0)
+  assert.equal(pixelAt(result, 11, 2)[0], 255)
+  assert.throws(() => compositeMaterials({ width: 13, height: 4, layers: [caster, receiver] }), {
+    code: 'E_RASTER_MATERIAL'
+  })
+})
+
+test('UT-RASTER-17 reports visible layer alpha without changing composited pixels', () => {
+  const contour = [
+    [0, 0],
+    [3, 0],
+    [3, 1],
+    [0, 1]
+  ] as const
+  const scene: MaterialScene = {
+    width: 3,
+    height: 1,
+    layers: [
+      { id: 'base', contour, colors: ['#ffffff'] },
+      {
+        contour: [
+          [1, 0],
+          [3, 0],
+          [3, 1],
+          [1, 1]
+        ],
+        colors: ['#000000'],
+        opacity: 0.5
+      },
+      {
+        contour: [
+          [2, 0],
+          [3, 0],
+          [3, 1],
+          [2, 1]
+        ],
+        colors: ['#ff0000']
+      }
+    ]
+  }
+  const result = inspectMaterials(scene, 'base')
+  assert.deepEqual(result.contribution, new Float32Array([1, 0.5, 0]))
+  assert.deepEqual(result.image.data, compositeMaterials(scene).data)
+  assert.throws(() => inspectMaterials(scene, 'missing'), { code: 'E_RASTER_MATERIAL' })
+})
+
+test('UT-RASTER-18 inherits ancestor openings and can share the parent material space', () => {
+  const contour = [
+    [0, 0],
+    [5, 0],
+    [5, 1],
+    [0, 1]
+  ] as const
+  const opening = [
+    [2, 0],
+    [3, 0],
+    [3, 1],
+    [2, 1]
+  ] as const
+  const region = [
+    [1, 0],
+    [4, 0],
+    [4, 1],
+    [1, 1]
+  ] as const
+  const scene: MaterialScene = {
+    width: 5,
+    height: 1,
+    subsamples: 1,
+    layers: [
+      { id: 'parent', contour, openings: [opening], colors: ['#ffffff'], opacity: 0 },
+      { id: 'child', clipTo: 'parent', contour, colors: ['#ffffff'], opacity: 0 },
+      { clipTo: 'child', contour: region, materialSpace: contour, direction: [1, 0], colors: ['#000000', '#ffffff'] }
+    ]
+  }
+  const image = compositeMaterials(scene)
+  assert.deepEqual(pixelAt(image, 1, 0), [76, 76, 76, 255])
+  assert.deepEqual(pixelAt(image, 2, 0), [0, 0, 0, 0])
+  assert.deepEqual(pixelAt(image, 3, 0), [178, 178, 178, 255])
 })

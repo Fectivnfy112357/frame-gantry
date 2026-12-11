@@ -6,7 +6,7 @@
 
 ### 栅格通道增加连续材质合成
 
-已有 raster 通道的组件可在 mount 期通过 `opts.raster.compositeMaterials(scene)` 声明从后到前的多边形材质。色标、遮罩、开口和定向补光使用共享的子像素样本计算，合成后输出 RGBA8。详见 [development](development.md) §3.13.1。
+组件可在 mount 期使用 `opts.authoring.solve.ribbon(scene)` 把具名锚点、宽度曲线和相对附着位置展开为轮廓。已有 raster 通道的组件可通过 `opts.raster.compositeMaterials(scene)` 合成色标、遮罩、开口、定向补光和接触阴影，并通过 `opts.raster.inspectMaterials(scene, layerId)` 检查指定层的可见覆盖贡献。详见 [development](development.md) §3.13.1。
 
 ### 阶段实现归位至 engine owner，SDK 根仅保留流程入口
 
