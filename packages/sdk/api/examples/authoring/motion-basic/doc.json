@@ -1,0 +1,23 @@
+{
+  "kind": "motion",
+  "id": "motion-basic",
+  "schemaVersion": "1.0.0",
+  "variants": {},
+  "fps": 24,
+  "tracks": [
+    {
+      "target": "title.opacity",
+      "keys": [
+        {
+          "at": 0,
+          "value": 0
+        },
+        {
+          "at": 24,
+          "value": 1
+        }
+      ],
+      "interp": "linear"
+    }
+  ]
+}

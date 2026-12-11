@@ -337,7 +337,12 @@ export const ARRAY_SPEC: MemberSpec = spec({
       radius: num({ minimum: 0 }),
       origin: arr(num(), { minItems: 3, maxItems: 3 })
     },
-    ['count', 'step']
+    ['count', 'step'],
+    {
+      branchGroups: [
+        { id: 'ring-radius', relation: 'requires', when: { member: 'kind', equals: 'ring' }, members: ['radius'] }
+      ]
+    }
   ),
   defaults: { kind: 'linear', origin: [0, 0, 0] },
   errors: [

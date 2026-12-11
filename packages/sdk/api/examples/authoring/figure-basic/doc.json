@@ -1,0 +1,22 @@
+{
+  "kind": "figure",
+  "id": "badge",
+  "shapes": [
+    "triangle"
+  ],
+  "parts": [
+    {
+      "id": "body",
+      "shape": "triangle",
+      "layer": 0
+    }
+  ],
+  "layers": [
+    {
+      "order": 0,
+      "parts": [
+        "body"
+      ]
+    }
+  ]
+}

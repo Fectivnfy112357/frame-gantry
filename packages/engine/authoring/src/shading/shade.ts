@@ -280,7 +280,8 @@ export const CEL_SHADE_SPEC: MemberSpec = spec({
         'colors'
       ])
     },
-    ['ramp', 'regions']
+    ['ramp'],
+    { branchGroups: [{ id: 'shade-input', relation: 'exactly-one', members: ['regions', 'field'] }] }
   ),
   // 顶层默认值只列参数面里真实存在的属性；regions[] 内部的默认写在 items 的 default 上（下面两行）
   defaults: { light: { dir: [0, -1], intensity: 1, ambient: 0.2 } },

@@ -120,7 +120,17 @@ export const FK_SPEC: MemberSpec = spec({
       angles: obj({}, [], { description: '关节名 → 角度（度）' }),
       root: arr(num(), { minItems: 2, maxItems: 2 })
     },
-    ['rig', 'angles']
+    ['rig'],
+    {
+      branchGroups: [
+        {
+          id: 'root-from-rig',
+          relation: 'derived-default',
+          members: ['root'],
+          from: 'rig.joints[hip] or rig.bones[0][0]'
+        }
+      ]
+    }
   ),
   defaults: { angles: {} },
   errors: ['E_AUTHORING_FK_INPUT', 'E_AUTHORING_FK_RIG', 'E_AUTHORING_FK_JOINT', 'E_AUTHORING_FK_ANGLE'],

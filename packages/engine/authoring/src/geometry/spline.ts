@@ -128,7 +128,24 @@ export const SPLINE_SPEC: MemberSpec = spec({
         ['contour']
       )
     },
-    []
+    [],
+    {
+      branchGroups: [
+        { id: 'spline-source', relation: 'exactly-one', members: ['points', 'fit'] },
+        {
+          id: 'closed-fit-default',
+          relation: 'conditional-default',
+          when: { member: 'fit' },
+          defaults: { closed: true }
+        },
+        {
+          id: 'closed-points-default',
+          relation: 'conditional-default',
+          when: { member: 'fit', present: false },
+          defaults: { closed: false }
+        }
+      ]
+    }
   ),
   defaults: { tension: 0.5, segments: 12, 'fit.maxAnchors': DEFAULT_MAX_ANCHORS, 'fit.snap.cell': 1 },
   errors: [
@@ -154,9 +171,10 @@ export const PATH_AT_SPEC: MemberSpec = spec({
       spline: obj({ points: arr(obj({ x: num(), y: num() }, ['x', 'y'])), tension: num(), closed: bool() }),
       s: num({ minimum: 0, maximum: 1 })
     },
-    ['s']
+    ['s'],
+    { branchGroups: [{ id: 'path-source', relation: 'exactly-one', members: ['points', 'spline'] }] }
   ),
-  defaults: { s: 0 },
+  defaults: {},
   errors: ['E_AUTHORING_PATH_S', 'E_AUTHORING_PATH_INPUT', 'E_AUTHORING_PATH_DEGENERATE'],
   since: '0.1.0'
 })

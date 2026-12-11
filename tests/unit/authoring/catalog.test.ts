@@ -101,6 +101,7 @@ test('UT-AUTHORING-000b 31 成员的参数面/默认值/错误码齐全，catalo
     const relaxed = JSON.parse(JSON.stringify(spec.params)) as { type?: string; properties?: Record<string, unknown> }
     const dropRequired = (node: Record<string, unknown>): void => {
       delete node.required
+      delete node.branchGroups
       for (const child of Object.values((node.properties as Record<string, unknown>) ?? {}))
         dropRequired(child as Record<string, unknown>)
     }

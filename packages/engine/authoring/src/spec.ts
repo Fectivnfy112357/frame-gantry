@@ -10,6 +10,22 @@
 import { fail } from './errors.ts'
 
 /** JSON Schema 的受支持子集（describe 读它，validateParams 执行它）。 */
+export type ParameterBranchGroup =
+  | { id: string; relation: 'exactly-one'; members: string[] }
+  | {
+      id: string
+      relation: 'requires'
+      when: { member: string; equals?: unknown; present?: boolean; anyOf?: string[] }
+      members: string[]
+    }
+  | {
+      id: string
+      relation: 'conditional-default'
+      when: { member: string; equals?: unknown; present?: boolean; anyOf?: string[] }
+      defaults: Record<string, unknown>
+    }
+  | { id: string; relation: 'derived-default'; members: string[]; from: string }
+
 export interface JsonSchema {
   type?: 'object' | 'array' | 'number' | 'string' | 'boolean'
   properties?: Record<string, JsonSchema>
@@ -25,6 +41,8 @@ export interface JsonSchema {
   additionalProperties?: boolean
   /** true 时允许 null；约定是「null = 用预设/由解算器决定」，不是缺省值缺失 */
   nullable?: boolean
+  /** P5 E3：显式描述互斥、条件必填与真实的条件/派生默认语义。 */
+  branchGroups?: ParameterBranchGroup[]
 }
 
 /** 一个成员（求解函数）的完整规格：参数面、默认值、具名错误、求解分级。 */
@@ -101,6 +119,24 @@ function walk(schema: JsonSchema, value: unknown, path: string, out: string[]): 
     const rec = value as Record<string, unknown>
     for (const key of schema.required ?? []) {
       if (!(key in rec)) out.push(path + '/' + key + ': required')
+    }
+    for (const group of schema.branchGroups ?? []) {
+      if (group.relation === 'exactly-one') {
+        const count = group.members.filter((key) => key in rec).length
+        if (count !== 1)
+          out.push(path + ': branch group ' + group.id + ' requires exactly one of ' + group.members.join(', '))
+      } else if (group.relation === 'requires') {
+        const matches = group.when.anyOf
+          ? group.when.anyOf.some((member) => member in rec)
+          : group.when.equals !== undefined
+            ? rec[group.when.member] === group.when.equals
+            : group.when.present === false
+              ? !(group.when.member in rec)
+              : group.when.member in rec
+        if (matches)
+          for (const key of group.members)
+            if (!(key in rec)) out.push(path + '/' + key + ': required by branch group ' + group.id)
+      }
     }
     for (const [key, sub] of Object.entries(schema.properties ?? {})) {
       if (key in rec) walk(sub, rec[key], path === '/' ? '/' + key : path + '/' + key, out)
