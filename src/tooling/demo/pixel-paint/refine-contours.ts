@@ -9,7 +9,8 @@ import { compareCoordinates, loadReference } from './reference-metrics.ts'
 const reference = loadReference(process.argv[2])
 const sketch = buildSketch(pixelTools) as Sketch
 const scene = compilePixelSketch(sketch, 'portrait-study')
-const detail = process.argv[3] === 'detail'
+const seam = process.argv[3] === 'seam'
+const detail = process.argv[3] === 'detail' || seam
 const extreme = process.argv[3] === 'extreme' || detail
 const logicalSize = scene.cells
 const targets = Array.from({ length: logicalSize * logicalSize }, (_, index) => {
@@ -45,18 +46,21 @@ const movable = new Set(['cap', 'face', 'fringe-base', 'bangs', 'eye-left', 'eye
   'ear-right', 'skirt', 'dress', 'apron', 'shirt', 'hand-left', 'hand-right', 'tail', 'tuft'])
 if (detail) {
   movable.clear()
-  for (const id of ['cap', 'apron', 'left-lock', 'right-lock', 'skirt', 'face', 'bangs']) movable.add(id)
+  for (const id of (seam ? ['cap', 'apron', 'left-lock', 'right-lock', 'skirt', 'face', 'bangs',
+    'ear-left', 'ear-right', 'eye-left', 'eye-right', 'eye-left-iris', 'eye-right-iris']
+    : ['cap', 'apron', 'left-lock', 'right-lock', 'skirt', 'face', 'bangs'])) movable.add(id)
 }
-for (const step of detail ? [.065, .032] : extreme ? [.055, .028, .015] : [.10, .055, .025]) {
+for (const step of seam ? [.028, .014] : detail ? [.065, .032] : extreme ? [.055, .028, .015] : [.10, .055, .025]) {
   for (const part of scene.parts.filter(({ id }) => movable.has(id))) {
     const contour = part.contour ??= { radius: Array(extreme ? 12 : 8).fill(0) }
-    const radius = detail ? contour.detail ??= Array(24).fill(0) : contour.radius
+    const radius = seam ? contour.edge ??= Array(25).fill(0)
+      : detail ? contour.detail ??= Array(24).fill(0) : contour.radius
     for (let index = 0; index < radius.length; index++) {
       const original = radius[index]
       let chosen = original
       for (const direction of [-1, 1]) {
         const value = original + step * direction
-        if (Math.abs(value) > .30) continue
+        if (Math.abs(value) > (seam ? .085 : .30)) continue
         radius[index] = value
         const candidate = fittingCost() + 140 * Math.abs(value)
         if (candidate < best) {

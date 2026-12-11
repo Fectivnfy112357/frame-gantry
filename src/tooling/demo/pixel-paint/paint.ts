@@ -14,6 +14,7 @@ interface Shine {
 export interface ContourAdjustment {
   radius: number[]
   detail?: number[]
+  edge?: number[]
 }
 
 export interface Layer {
@@ -41,10 +42,10 @@ type Outline = { x: number; y: number }[]
 
 function adjustedOutline(points: Outline, adjustment?: ContourAdjustment): Outline {
   if (!adjustment) return points
-  const { radius, detail } = adjustment
+  const { radius, detail, edge } = adjustment
   const invalid = (ring: number[]) => ring.length < 3 || ring.some((value) => !Number.isFinite(value) || Math.abs(value) > .35)
-  if (invalid(radius) || (detail && invalid(detail))) {
-    throw new Error('Contour radii require at least three finite adjustments within ±0.35')
+  if (invalid(radius) || (detail && invalid(detail)) || (edge && invalid(edge))) {
+    throw new Error('Contour controls require at least three finite adjustments within ±0.35')
   }
   const minX = Math.min(...points.map(({ x }) => x))
   const maxX = Math.max(...points.map(({ x }) => x))
@@ -62,7 +63,7 @@ function adjustedOutline(points: Outline, adjustment?: ContourAdjustment): Outli
     return ring[index] * (1 - t) + ring[(index + 1) % ring.length] * t
   }
   // 先细分长直边，避免局部轮廓调整只能推开已有的路径端点。
-  const sampled = detail ? points.flatMap((point, i) => {
+  const sampled = detail || edge ? points.flatMap((point, i) => {
     const next = points[(i + 1) % points.length]
     const count = Math.max(1, Math.ceil(Math.hypot((next.x - point.x) / width, (next.y - point.y) / height) * 42))
     return Array.from({ length: count }, (_, j) => ({
@@ -70,10 +71,29 @@ function adjustedOutline(points: Outline, adjustment?: ContourAdjustment): Outli
       y: point.y + (next.y - point.y) * j / count
     }))
   }) : points
-  return sampled.map(({ x, y }) => {
+  const arcLength = [0]
+  let orientation = 0
+  if (edge) {
+    for (const [i, point] of sampled.entries()) {
+      const next = sampled[(i + 1) % sampled.length]
+      arcLength.push(arcLength[i] + Math.hypot((next.x - point.x) / width, (next.y - point.y) / height))
+      orientation += point.x * next.y - next.x * point.y
+    }
+  }
+  return sampled.map(({ x, y }, i) => {
     const angle = Math.atan2((y - centerY) / height, (x - centerX) / width)
     const scale = 1 + ringAt(angle, radius) + (detail ? ringAt(angle, detail) : 0)
-    return { x: centerX + (x - centerX) * scale, y: centerY + (y - centerY) * scale }
+    const radialX = centerX + (x - centerX) * scale
+    const radialY = centerY + (y - centerY) * scale
+    if (!edge) return { x: radialX, y: radialY }
+    const previous = sampled[(i + sampled.length - 1) % sampled.length]
+    const next = sampled[(i + 1) % sampled.length]
+    const dx = (next.x - previous.x) / width
+    const dy = (next.y - previous.y) / height
+    const length = Math.hypot(dx, dy) || 1
+    const position = arcLength[i] / arcLength[sampled.length]
+    const push = ringAt(position * Math.PI * 2, edge) * Math.sign(orientation)
+    return { x: radialX + dy * push * width / length, y: radialY - dx * push * height / length }
   })
 }
 
@@ -81,6 +101,13 @@ export interface Surface {
   columns: number
   rows: number
   controls: [number, number, number][]
+}
+
+export interface MaterialContribution {
+  layer: number
+  u: number
+  v: number
+  weight: number
 }
 
 export function surfaceBasis(u: number, v: number, columns: number, rows: number): number[] {
@@ -112,7 +139,7 @@ function distanceToContour(points: { x: number; y: number }[], x: number, y: num
 }
 
 export function paintPixels({ width, height, background, layers }: PixelArt, trace?: {
-  owner: Int32Array; u: Float32Array; v: Float32Array
+  owner: Int32Array; u: Float32Array; v: Float32Array; contributions?: MaterialContribution[][]
 }) {
   const pixels = new Uint8ClampedArray(width * height * 4)
   const bg = parseHex(background)
@@ -172,6 +199,12 @@ export function paintPixels({ width, height, background, layers }: PixelArt, tra
           trace.owner[i] = alpha === 1 ? layerIndex : -1
           trace.u[i] = u
           trace.v[i] = v
+          if (trace.contributions) {
+            const previous = trace.contributions[i] ?? []
+            trace.contributions[i] = alpha === 1 ? [] : previous.map(({ weight, ...item }) =>
+              ({ ...item, weight: weight * (1 - alpha) })).filter(({ weight }) => weight > .001)
+            trace.contributions[i].push({ layer: layerIndex, u, v, weight: alpha })
+          }
         }
         if (edge) {
           const strength = layer.outlineStrength ?? 1
