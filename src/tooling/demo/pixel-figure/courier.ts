@@ -1,4 +1,4 @@
-export function buildCourier(draw) {
+export function buildCourier(draw, fabricStudy = false) {
   const { frame, span, ribbon, attach, shapeRibbonBends, band, fringe, panel, between, region,
     capsule, lens, flare, cover, resizeFrame, orientFrame } = draw
   const rounded = capsule({ lean: 0, taper: .1, roundness: .3 })
@@ -31,6 +31,9 @@ export function buildCourier(draw) {
       ]),
       { id: 'coat', shape: flare({ opening: .90, hem: 1, lean: .12 }), color: 'rose',
         shadeHue: { shadow: -18, highlight: 16 },
+        ...(fabricStudy ? { materialSampling: 'area',
+          folds: [{ at: .22, slope: .26, width: .16, depth: .7 },
+            { at: .78, slope: -.25, width: .19, depth: -.65 }] } : {}),
         placement: cover(span('collar', 'skirt-hem', 'torso', 'join', 1.16, [.95, .82, 1.10]), [0, .92]),
         lighting: 'satin', tint: [-14, -.13, -.17], contrast: { shadow: 1.25, highlight: .45 },
         toneEdge: { at: .28, slope: .32, softness: .08, tint: [-9, -.12, -.09] },
@@ -76,8 +79,8 @@ export function buildCourier(draw) {
 }
 
 export default {
-  mount(el, { authoring }) {
-    const pixels = authoring.solve.pixelFigure(buildCourier(authoring.solve.pixelFigureTools))
+  mount(el, { authoring, slots }) {
+    const pixels = authoring.solve.pixelFigure(buildCourier(authoring.solve.pixelFigureTools, slots.label === 'courier-fabric'))
     const canvas = document.createElement('canvas')
     canvas.width = pixels.width
     canvas.height = pixels.height

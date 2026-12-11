@@ -35,6 +35,8 @@ export interface Layer {
   feather?: number
   opacity?: number
   edgeSampling?: 'hard' | 'area'
+  materialSampling?: 'area'
+  folds?: readonly { at: number; slope: number; width: number; depth: number }[]
   coveragePhase?: 'grid' | 'center'
   surface?: Surface
   materialDetails?: MaterialDetail[]
@@ -210,7 +212,8 @@ export function paintPixels({ width, height, background, layers, edgeSampling = 
   // 各层在同一套子像素样本上合成，最后再归并成像素块。
   const samples = 4
   const sampleCount = samples * samples
-  const needsArea = layers.some((layer) => (layer.edgeSampling ?? edgeSampling) === 'area')
+  const needsArea = layers.some((layer) => layer.materialSampling === 'area' ||
+    (layer.edgeSampling ?? edgeSampling) === 'area')
   const areaBytes = needsArea ? coveragePeakBytes(width, height, samples) * 3 : 0
   if (areaBytes > COVERAGE_BYTE_LIMIT) throw new Error('Area sampling exceeds the pixel buffer limit')
   const area = areaBytes ? new Uint8ClampedArray(areaBytes) : undefined
@@ -223,7 +226,8 @@ export function paintPixels({ width, height, background, layers, edgeSampling = 
     if (opacity === 0) continue
     const shape = formPath({ cmds: layer.path, closed: true })
     const points = adjustedOutline(shape.points, layer.contour)
-    const smoothEdge = (layer.edgeSampling ?? edgeSampling) === 'area'
+    const sampleMaterial = layer.materialSampling === 'area'
+    const smoothEdge = sampleMaterial || (layer.edgeSampling ?? edgeSampling) === 'area'
     const phase = (layer.coveragePhase ?? coveragePhase) === 'center' ? .5 : 0
     const subsamples = smoothEdge ? samples : layer.coverageSamples ?? 1
     const toMask = (shape: Outline) => coverageMask(width, height,
@@ -259,6 +263,10 @@ export function paintPixels({ width, height, background, layers, edgeSampling = 
       ? [tintField.topLeft, tintField.topRight, tintField.bottomLeft, tintField.bottomRight, tintField.center] : undefined
     const toneEdge = layer.toneEdge
     const toneAlong = layer.toneAlong
+    if (layer.folds?.some(({ at, slope, width, depth }) =>
+      !(at >= 0 && at <= 1 && Math.abs(slope) <= 1 && width > 0 && width <= 1 && Math.abs(depth) <= 1))) {
+      throw new Error('Fabric fold parameters are outside their permitted range')
+    }
     if (toneAlong && (!(toneAlong.center >= 0 && toneAlong.center <= 1)
       || !(toneAlong.radius > 0 && toneAlong.radius <= 1))) {
       throw new Error('Material tone along needs center within [0, 1] and radius within (0, 1]')
@@ -271,115 +279,129 @@ export function paintPixels({ width, height, background, layers, edgeSampling = 
       !Number.isFinite(value) || Math.abs(value) > (component === 0 ? 180 : 1)))) {
       throw new Error('Material tint shifts must be finite and fit the HSL component ranges')
     }
+    const shadeAt = (x: number, y: number, edge: boolean) => {
+      const [u, v] = layer.materialCoordinates?.(x, y) ?? [
+        (x - left) / Math.max(1, right - left), (y - top) / Math.max(1, bottom - top)
+      ]
+      const pose = layer.materialPose
+      const materialU = pose ? .5 + (u - .5) * pose.stretchU + (v - .5) * pose.shear + pose.shiftU : u
+      const materialV = pose ? .5 + (v - .5) * pose.stretchV + pose.shiftV : v
+      const shine = layer.shine
+      const band = shine ? Math.max(0, 1 - Math.abs(v - shine.at - shine.slope * (u - 0.5)) / shine.width) : 0
+      const finish = layer.finish
+      let light = (1 - v) * (finish?.falloff ?? .76) + band * (shine?.strength ?? 0)
+      let hue = 0
+      if (finish) {
+        const center = u - 0.5
+        light += finish.across * center + finish.curve * (0.25 - center * center) * 4
+        light += finish.rim * (Math.abs(center) * 2) ** 3
+        hue = finish.hueDrift * center
+        for (const spot of finish.spots ?? []) {
+          const distance = ((u - spot.x) / spot.rx) ** 2 + ((v - spot.y) / spot.ry) ** 2
+          const weight = Math.max(0, 1 - distance)
+          light += spot.light * weight
+          hue += (spot.hue ?? 0) * weight
+        }
+      }
+      // 相邻的亮面与背光面共享一条折线，离开折线后平滑回到原材质。
+      for (const fold of layer.folds ?? []) {
+        const distance = (materialU - fold.at - (materialV - .5) * fold.slope) / fold.width
+        if (Math.abs(distance) < 1) {
+          const profile = 1 - distance * distance
+          light += fold.depth * distance * profile * profile
+        }
+      }
+      const tone = Math.min(1, Math.max(0, light))
+      const { r, g, b } = tones[Math.round(tone * (tones.length - 1))]
+      const hsl = hue || controls || toneEdge || toneAlong ? rgbToHsl([r, g, b]) : undefined
+      let hueShift = 0
+      let saturationShift = 0
+      let lightShift = 0
+      if (controls) {
+        const weights = surfaceBasis(materialU, materialV, 2, 2)
+        weights.push(Math.max(0, 1 - 2 * Math.abs(materialU - .5))
+          * Math.max(0, 1 - 2 * Math.abs(materialV - .5)))
+        for (const [index, tint] of controls.entries()) {
+          if (tint) {
+            hueShift += tint[0] * weights[index]
+            saturationShift += tint[1] * weights[index]
+            lightShift += tint[2] * weights[index]
+          }
+        }
+      }
+      if (toneEdge) {
+        const distance = toneEdge.at + (materialU - .5) * toneEdge.slope - materialV
+        const weight = toneEdge.softness === 0 ? Number(distance >= 0)
+          : Math.max(0, Math.min(1, .5 + distance / toneEdge.softness))
+        hueShift += toneEdge.tint[0] * weight
+        saturationShift += toneEdge.tint[1] * weight
+        lightShift += toneEdge.tint[2] * weight
+      }
+      if (toneAlong) {
+        const t = Math.max(0, 1 - Math.abs(materialV - toneAlong.center) / toneAlong.radius)
+        const weight = t * t * (3 - 2 * t)
+        hueShift += toneAlong.tint[0] * weight
+        saturationShift += toneAlong.tint[1] * weight
+        lightShift += toneAlong.tint[2] * weight
+      }
+      const fill = hsl ? hslToRgb(hsl.h + hue + hueShift,
+        Math.max(0, Math.min(1, hsl.s + saturationShift)), Math.max(0, Math.min(1, hsl.l + lightShift))) : [r, g, b]
+      const alpha = opacity * (feather ? Math.min(1, distanceToContour(points, x, y) / feather) : 1)
+      if (edge && outline) {
+        const strength = layer.outlineStrength ?? 1
+        fill[0] += (outline.r - fill[0]) * strength
+        fill[1] += (outline.g - fill[1]) * strength
+        fill[2] += (outline.b - fill[2]) * strength
+      }
+      if (layer.surface) {
+        const { columns, rows, controls } = layer.surface
+        const weights = surfaceBasis(materialU, materialV, columns, rows)
+        for (let c = 0; c < 3; c++) {
+          const adjustment = controls.reduce((sum, point, k) => sum + point[c] * weights[k], 0)
+          fill[c] = Math.max(0, Math.min(255, fill[c] + adjustment))
+        }
+      }
+      if (layer.materialDetails) {
+        for (const detail of layer.materialDetails) {
+          const weight = detailWeight(materialU, materialV, detail)
+          for (let c = 0; c < 3; c++) fill[c] += detail.tint[c] * weight
+        }
+        for (let c = 0; c < 3; c++) fill[c] = Math.max(0, Math.min(255, fill[c]))
+      }
+      return { fill, alpha, materialU, materialV }
+    }
     const border = smoothEdge ? 0 : 1
     for (let y = border; y < height - border; y++) {
       for (let x = border; x < width - border; x++) {
         const i = y * width + x
         if (smoothEdge ? coverage[i] === 0 : coverage[i] < .5 || (clip && clip[i] < .5)) continue
         if (!smoothEdge && knockouts?.some((mask) => mask[i] >= .5)) continue
-        const edge = outline && [i - 1, i + 1, i - width, i + width].some((n) =>
-          coverage[n] < .5 && (!joinedCoverage || joinedCoverage.every((mask) => !(mask[n] >= .5))))
-        const [u, v] = layer.materialCoordinates?.(x + .5, y + .5) ?? [
-          (x + .5 - left) / Math.max(1, right - left), (y + .5 - top) / Math.max(1, bottom - top)
-        ]
-        const pose = layer.materialPose
-        const materialU = pose ? .5 + (u - .5) * pose.stretchU + (v - .5) * pose.shear + pose.shiftU : u
-        const materialV = pose ? .5 + (v - .5) * pose.stretchV + pose.shiftV : v
-        const shine = layer.shine
-        const band = shine ? Math.max(0, 1 - Math.abs(v - shine.at - shine.slope * (u - 0.5)) / shine.width) : 0
-        const finish = layer.finish
-        let light = (1 - v) * (finish?.falloff ?? .76) + band * (shine?.strength ?? 0)
-        let hue = 0
-        if (finish) {
-          const center = u - 0.5
-          light += finish.across * center + finish.curve * (0.25 - center * center) * 4
-          light += finish.rim * (Math.abs(center) * 2) ** 3
-          hue = finish.hueDrift * center
-          for (const spot of finish.spots ?? []) {
-            const distance = ((u - spot.x) / spot.rx) ** 2 + ((v - spot.y) / spot.ry) ** 2
-            const weight = Math.max(0, 1 - distance)
-            light += spot.light * weight
-            hue += (spot.hue ?? 0) * weight
-          }
-        }
-        const tone = Math.min(1, Math.max(0, light))
-        const { r, g, b } = tones[Math.round(tone * (tones.length - 1))]
-        const hsl = hue || controls || toneEdge || toneAlong ? rgbToHsl([r, g, b]) : undefined
-        let hueShift = 0
-        let saturationShift = 0
-        let lightShift = 0
-        if (controls) {
-          const weights = surfaceBasis(materialU, materialV, 2, 2)
-          weights.push(Math.max(0, 1 - 2 * Math.abs(materialU - .5))
-            * Math.max(0, 1 - 2 * Math.abs(materialV - .5)))
-          for (const [index, tint] of controls.entries()) {
-            if (tint) {
-              hueShift += tint[0] * weights[index]
-              saturationShift += tint[1] * weights[index]
-              lightShift += tint[2] * weights[index]
-            }
-          }
-        }
-        if (toneEdge) {
-          const distance = toneEdge.at + (materialU - .5) * toneEdge.slope - materialV
-          const weight = toneEdge.softness === 0 ? Number(distance >= 0)
-            : Math.max(0, Math.min(1, .5 + distance / toneEdge.softness))
-          hueShift += toneEdge.tint[0] * weight
-          saturationShift += toneEdge.tint[1] * weight
-          lightShift += toneEdge.tint[2] * weight
-        }
-        if (toneAlong) {
-          const t = Math.max(0, 1 - Math.abs(materialV - toneAlong.center) / toneAlong.radius)
-          const weight = t * t * (3 - 2 * t)
-          hueShift += toneAlong.tint[0] * weight
-          saturationShift += toneAlong.tint[1] * weight
-          lightShift += toneAlong.tint[2] * weight
-        }
-        const fill = hsl ? hslToRgb(hsl.h + hue + hueShift,
-          Math.max(0, Math.min(1, hsl.s + saturationShift)), Math.max(0, Math.min(1, hsl.l + lightShift))) : [r, g, b]
-        const alpha = opacity * (feather ? Math.min(1, distanceToContour(points, x + .5, y + .5) / feather) : 1)
-        if (trace && !samplesTrace && alpha > 0) {
-          trace.owner[i] = alpha === 1 ? layerIndex : -1
-          trace.u[i] = materialU
-          trace.v[i] = materialV
-          if (trace.contributions) {
-            trace.contributions[i] = compositeContribution(trace.contributions[i],
-              { layer: layerIndex, u: materialU, v: materialV, weight: alpha })
-          }
-        }
-        if (edge) {
-          const strength = layer.outlineStrength ?? 1
-          fill[0] += (outline.r - fill[0]) * strength
-          fill[1] += (outline.g - fill[1]) * strength
-          fill[2] += (outline.b - fill[2]) * strength
-        }
-        if (layer.surface) {
-          const { columns, rows, controls } = layer.surface
-          const weights = surfaceBasis(materialU, materialV, columns, rows)
-          for (let c = 0; c < 3; c++) {
-            const adjustment = controls.reduce((sum, point, k) => sum + point[c] * weights[k], 0)
-            fill[c] = Math.max(0, Math.min(255, fill[c] + adjustment))
-          }
-        }
-        if (layer.materialDetails) {
-          for (const detail of layer.materialDetails) {
-            const weight = detailWeight(materialU, materialV, detail)
-            for (let c = 0; c < 3; c++) fill[c] += detail.tint[c] * weight
-          }
-          for (let c = 0; c < 3; c++) fill[c] = Math.max(0, Math.min(255, fill[c]))
-        }
+        const edge = Boolean(outline && [i - 1, i + 1, i - width, i + width].some((n) =>
+          coverage[n] < .5 && (!joinedCoverage || joinedCoverage.every((mask) => !(mask[n] >= .5)))))
+        const center = sampleMaterial ? undefined : shadeAt(x + .5, y + .5, edge)
         if (area) {
           for (let sy = 0; sy < samples; sy++) {
             for (let sx = 0; sx < samples; sx++) {
               const index = (y * samples + sy) * width * samples + x * samples + sx
               if ((fillSamples && !fillSamples[index]) || (clipSamples && !clipSamples[index])) continue
               if (smoothEdge && knockouts?.some((mask) => mask[index])) continue
+              const { fill, alpha, materialU, materialV } = center ??
+                shadeAt(x + (sx + .5 + phase) / samples, y + (sy + .5 + phase) / samples, edge)
               if (samplesTrace && alpha > 0) samplesTrace.set(index, compositeContribution(samplesTrace.get(index),
                 { layer: layerIndex, u: materialU, v: materialV, weight: alpha }))
               for (let c = 0; c < 3; c++) area[index * 3 + c] += (fill[c] - area[index * 3 + c]) * alpha
             }
           }
           continue
+        }
+        if (!center) throw new Error('Area material sampling requires an area buffer')
+        const { fill, alpha, materialU, materialV } = center
+        if (trace && alpha > 0) {
+          trace.owner[i] = alpha === 1 ? layerIndex : -1
+          trace.u[i] = materialU
+          trace.v[i] = materialV
+          if (trace.contributions) trace.contributions[i] = compositeContribution(trace.contributions[i],
+            { layer: layerIndex, u: materialU, v: materialV, weight: alpha })
         }
         const pixel = i * 4
         for (let channel = 0; channel < 3; channel++) {

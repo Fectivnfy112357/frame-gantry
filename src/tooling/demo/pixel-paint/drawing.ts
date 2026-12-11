@@ -24,6 +24,8 @@ export interface Part {
   tintField?: Layer['tintField']
   toneEdge?: Layer['toneEdge']
   toneAlong?: Layer['toneAlong']
+  materialSampling?: Layer['materialSampling']
+  folds?: Layer['folds']
   color: Color
   size: [number, number]
   at?: [Horizontal, Vertical]
@@ -248,6 +250,8 @@ export function drawPixelScene({ cells, rows = cells, pitch, parts, colorAdjustm
       ...(part.tintField ? { tintField: part.tintField } : {}),
       ...(part.toneEdge ? { toneEdge: part.toneEdge } : {}),
       ...(part.toneAlong ? { toneAlong: part.toneAlong } : {}),
+      ...(part.materialSampling ? { materialSampling: part.materialSampling } : {}),
+      ...(part.folds ? { folds: part.folds } : {}),
       ...(clip ? { clip } : {}),
       ...(part.contour ? { contour: part.contour } : {}),
       ...(part.clipTo && contours.has(part.clipTo) ? { clipContour: contours.get(part.clipTo) } : {}),

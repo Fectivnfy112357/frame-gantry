@@ -1,4 +1,4 @@
-export function buildFigure(draw, alternate = false, attachedReturn = false) {
+export function buildFigure(draw, alternate = false, attachedReturn = false, fabricStudy = false) {
   const { frame, resizeFrame, orientFrame, span, ribbon, attach, spaceRibbonByLength, pinRibbonWidths, bendRibbonTip,
     shapeRibbonBends, bowRibbonSegments, cutRibbon, band, fringe, panel, between, beyond, beside, region, cover,
     capsule, lens, arc, flare, materialLight, silhouette } = draw
@@ -150,7 +150,10 @@ export function buildFigure(draw, alternate = false, attachedReturn = false) {
         placement: span('shoulder-left', 'shoulder-right', 'narrow'), outline: false },
       { id: 'vest', shape: garment, color: 'linen', tint: alternate ? undefined : [-12, .01, -.10],
         toneEdge: alternate ? undefined : { at: .25, slope: -.32, softness: .12, tint: [0, 0, -.18] },
-        contrast: alternate ? undefined : 0,
+        contrast: fabricStudy ? .65 : alternate ? undefined : 0,
+        ...(fabricStudy ? { materialSampling: 'area',
+          folds: [{ at: .28, slope: .16, width: .19, depth: .65 },
+            { at: .68, slope: -.26, width: .14, depth: -.55 }] } : {}),
         outlineStrength: alternate ? .3 : 0,
         contour: alternate ? undefined : silhouette({ left: -.35, top: -.058 }),
         placement: cover(fitted('collar', 'waist', 'torso', .85, alternate ? undefined : [1.55, 1.1, 1.1]),
@@ -247,7 +250,7 @@ export function buildFigure(draw, alternate = false, attachedReturn = false) {
 export default {
   mount(el, { authoring, slots }) {
     const pixels = authoring.solve.pixelFigure(buildFigure(authoring.solve.pixelFigureTools,
-      slots.label === 'alternate', slots.label === 'attached-return'))
+      slots.label === 'alternate', slots.label === 'attached-return', slots.label === 'fabric-study'))
     const canvas = document.createElement('canvas')
     canvas.width = pixels.width
     canvas.height = pixels.height

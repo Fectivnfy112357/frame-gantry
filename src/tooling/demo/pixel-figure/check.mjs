@@ -27,6 +27,10 @@ function checkRender(label, sketch) {
 const alternateSketch = buildFigure(figureSketchTools, true)
 const referenceSketch = buildFigure(figureSketchTools)
 const image = checkRender('reference', referenceSketch)
+const fabricSketch = buildFigure(figureSketchTools, false, false, true)
+const fabric = checkRender('fabric-study', fabricSketch)
+assert.deepEqual(fabricSketch.pieces.filter(({ id }) => id !== 'vest'),
+  referenceSketch.pieces.filter(({ id }) => id !== 'vest'))
 const attachedReturn = checkRender('attached-return', buildFigure(figureSketchTools, false, true))
 const diagnostic = { ...compileFigureSketch(referenceSketch), pitch: 1 }
 const logicalPixels = diagnostic.cells * diagnostic.rows
@@ -38,6 +42,11 @@ assert.ok(trace.contributions.every((items) => items.reduce((sum, item) => sum +
 const alternate = checkRender('alternate', alternateSketch)
 const courierSketch = buildCourier(figureSketchTools)
 const courier = checkRender('courier', courierSketch)
+const courierFabricSketch = buildCourier(figureSketchTools, true)
+const courierFabric = checkRender('courier-fabric', courierFabricSketch)
+const centerFabric = { ...courierFabricSketch, pieces: courierFabricSketch.pieces.map((part) => part.id === 'coat'
+  ? { ...part, edgeSampling: 'area', materialSampling: undefined } : part) }
+assert.ok(renderFigureSketch(centerFabric).pixels.some((value, i) => value !== courierFabric.data[i]))
 const shadedScarf = { ...courierSketch, pieces: courierSketch.pieces.map((part) => part.id === 'breeze-scarf'
   ? { ...part, toneAlong: { center: .55, radius: .22, tint: [0, 0, .11] } } : part) }
 const scarfPath = (sketch) => compileFigureSketch(sketch).parts.find((part) => part.id === 'breeze-scarf').resolvedPath
@@ -138,6 +147,7 @@ let occlusion = 0
 let foreground = 0
 let foregroundError = 0
 let countAtOrAbove = 0
+let fabricAtOrAbove = 0
 let attachedReturnAtOrAbove = 0
 const misses = { silhouetteOnly: 0, sharedForeground: 0, sharedBackground: 0 }
 const missesByRenderedLayer = new Map()
@@ -153,6 +163,9 @@ for (let i = 0; i < baseline.data.length; i += 4) {
     + Math.abs(attachedReturn.data[i + 1] - baseline.data[i + 1])
     + Math.abs(attachedReturn.data[i + 2] - baseline.data[i + 2])
   if (attachedError / 765 >= .05) attachedReturnAtOrAbove++
+  const fabricError = Math.abs(fabric.data[i] - baseline.data[i])
+    + Math.abs(fabric.data[i + 1] - baseline.data[i + 1]) + Math.abs(fabric.data[i + 2] - baseline.data[i + 2])
+  if (fabricError / 765 >= .05) fabricAtOrAbove++
   const column = (i / 4) % image.width
   const row = Math.floor(i / (4 * image.width))
   if ((Math.floor(column / 24) + Math.floor(row / 24)) % 3 === 0) {
@@ -216,7 +229,8 @@ const pixels = baseline.width * baseline.height
 console.log(JSON.stringify({ pixels, referenceAndAlternateMatchSdk: true, courierMatchesSdk: true,
   mean: total / (pixels * 765), visibleMean: foregroundError / (foreground * 765),
   silhouetteIou: occlusion / foreground, worst: max / 765, pixelsAtOrAboveFivePercent: countAtOrAbove,
-  misses, attachedReturnAtOrAbove, changedBranchCells, missesByRenderedLayer: Object.fromEntries(missesByRenderedLayer),
+  misses, attachedReturnAtOrAbove, fabricAtOrAbove, changedBranchCells,
+  missesByRenderedLayer: Object.fromEntries(missesByRenderedLayer),
   largestRegionsAtOrAbove25Percent: largestErrorRegions(highError, image.width, image.height),
   materialHoldout: { pixels: materialHoldout.count, mean: materialHoldout.sum / (materialHoldout.count * 765),
     pixelsAtOrAboveFivePercent: materialHoldout.misses },
