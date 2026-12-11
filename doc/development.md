@@ -1348,6 +1348,14 @@ export interface RunManifest {
 
 初音整图逐格验收、人形场景在新入口的重跑及连续着色在典型项目中的成本仍待验证。正式端到端证据目前来自手工声明的独立几何场景。
 
+#### 3.13.2 冻结脸部造型的引擎重绘实验
+
+验证分支实现，main 未包含。实现位于 `codex/figure-authoring-probe-20261211@1ed7357`，基线为同分支 `71e23aa` 的客户端造型及其 Chrome 单帧。客户端通过注入的 `raster.renderVectorArtwork(source)` 传入原有造型数据。引擎解析有限的矢量子集，求曲线边界、线性和径向渐变的映射、组内裁剪及绘制顺序，返回透明 Canvas。目标 PNG 仅供比对。曲线极值和相对路径的回归用例为 `UT-RASTER-19`。
+
+第五轮在真实 Chrome 以 352 × 558 出帧，与第三轮的 PNG 摘要相同。对比冻结客户端帧，29 个 RGB 像素有差异，均在头部裁切内。发束明暗区与眉毛区各有 2 个像素相差 1 个色阶，最大通道差 23 出现在画面右侧眼睛边缘。第四轮在合成之后应用组裁剪使差异扩大到 210 个像素，因此保留逐条绘制命令共享裁剪的方式。证据见 `out/figure-authoring-probe/engine-face-round-5/receipt.json` 和第三轮目录下的 `client-vs-engine.png`。单帧渲染 CLI 退出码为 12，未执行交付判定。
+
+这次实验覆盖完整矢量输入经引擎重绘的单帧保真度。从少量语义参数求出新脸型以及换姿态后重算造型，仍需独立验证。
+
 ### 3.14 authoring 求解（31 名 + 4 solver）
 
 **包根边界**：authoring 只导出 `authoring` 命名空间与 4 个 solver；作者文档结构与闭包预检由 schema 拥有，SDK 根唯一导出用户入口 `checkDoc` / `assertDoc`。
