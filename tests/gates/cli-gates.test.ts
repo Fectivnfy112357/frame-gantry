@@ -277,7 +277,10 @@ test('GT-G22-01 / GR-G22-01 fixture 数据：字节不等阻断、全等通过',
     gatesExecuted: [],
     forcedGates: [],
     waivers: [],
-    status: 'unverified'
+    status: 'unverified',
+    variantSelections: {},
+    authoringVersion: 'test-authoring-1',
+    authoringDegraded: []
   }
   const good = g22.run({
     ...ctxFor(pass.first),
