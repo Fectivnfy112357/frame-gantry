@@ -1,0 +1,85 @@
+import assert from 'node:assert/strict'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { build } from 'esbuild'
+import { PNG } from 'pngjs'
+import puppeteer from 'puppeteer-core'
+
+const out = process.env.QP1_OUTPUT
+const chrome = process.env.QP1_CHROME
+const opts = { skip: !chrome && 'set QP1_CHROME to the capture browser' }
+
+async function capture(contents, name) {
+  const { outputFiles } = await build({
+    stdin: { contents, resolveDir: process.cwd() },
+    bundle: true,
+    write: false,
+    platform: 'browser'
+  })
+  const browser = await puppeteer.launch({
+    executablePath: chrome,
+    args: [
+      '--no-sandbox',
+      '--disable-dev-shm-usage',
+      '--use-angle=swiftshader',
+      '--enable-unsafe-swiftshader',
+      '--force-color-profile=srgb'
+    ]
+  })
+  try {
+    const page = await browser.newPage()
+    await page.setViewport({ width: 96, height: 64, deviceScaleFactor: 1 })
+    await page.setContent('<body style="margin:0;display:flex">')
+    await page.addScriptTag({ content: outputFiles[0].text })
+    await page.waitForFunction(() => Boolean(window.qp1Done), { timeout: 5000 })
+    assert.equal(await page.evaluate(() => window.qp1Done), 'ok')
+    const shot = await page.screenshot({ type: 'png' })
+    if (out) {
+      mkdirSync(out, { recursive: true })
+      writeFileSync(join(out, name + '.png'), shot)
+    }
+    return PNG.sync.read(Buffer.from(shot))
+  } finally {
+    await browser.close()
+  }
+}
+const px = (png, x, y) => Array.from(png.data.subarray((y * png.width + x) * 4, (y * png.width + x) * 4 + 3))
+
+test('CT-QP1-02 Pixi 和 Three 真消费透明矢量层，保留洞、裁剪、弧和渐变', opts, async () => {
+  const png = await capture(
+    "import * as P from 'pixi.js';import * as T from 'three';" +
+      "import {pathAtom,annularAtom} from './packages/engine/compiler/src/adapters/vector-atom.ts';" +
+      "import {pixiVectorLayer,threeVectorLayer} from './packages/engine/compiler/src/adapters/vector-surface.ts';" +
+      "(async()=>{const a=pathAtom({contours:[[[2,2],[42,2],[42,58],[2,58]],[[16,20],[30,20],[30,44],[16,44]]],closed:true,fill:'#ff0000'});" +
+      "const b=annularAtom({center:[24,32],radius:5,inner:2,sweep:360,fill:'#ffffff'}); const g=pathAtom({contours:[[[8,47],[40,47],[40,54],[8,54]]],closed:true,fill:{kind:'linear',from:[8,47],to:[40,47],stops:[{at:0,color:'#ff0000'},{at:1,color:'#0000ff'}]}});" +
+      'const input={width:48,height:64,atoms:[a,b,g],clip:[8,8,32,48]};' +
+      'const p=new P.Application({width:48,height:64,antialias:false,resolution:1,autoStart:false,backgroundColor:0x102030});document.body.append(p.view);const pl=await pixiVectorLayer(P,input);p.stage.addChild(pl.object);p.render();' +
+      "const t=new T.WebGLRenderer({antialias:false,preserveDrawingBuffer:true});t.setSize(48,64);t.setPixelRatio(1);document.body.append(t.domElement);const s=new T.Scene();s.background=new T.Color('#102030');const c=new T.OrthographicCamera(-24,24,32,-32,0.1,10);c.position.z=2;const tl=await threeVectorLayer(T,input);s.add(tl.object);t.render(s,c);})().then(()=>window.qp1Done='ok',e=>window.qp1Done=String(e));",
+    'vector-pixi-three'
+  )
+  for (const o of [0, 48]) {
+    assert.deepEqual(px(png, o + 10, 12), [255, 0, 0])
+    assert.deepEqual(px(png, o + 20, 23), [16, 32, 48])
+    assert.deepEqual(px(png, o + 5, 12), [16, 32, 48])
+    assert.deepEqual(px(png, o + 27, 32), [255, 255, 255])
+    assert.deepEqual(px(png, o + 24, 32), [16, 32, 48])
+    assert.ok(px(png, o + 10, 50)[0] > px(png, o + 36, 50)[0] && px(png, o + 10, 50)[2] < px(png, o + 36, 50)[2])
+  }
+})
+
+test('CT-QP1-03 盒体积分随遮挡截断，世界线网可见', opts, async () => {
+  const png = await capture(
+    "import * as T from 'three';import {attachBoxEffects} from './packages/engine/compiler/src/adapters/box-effects.ts';" +
+      "try{const r=new T.WebGLRenderer({antialias:false,preserveDrawingBuffer:true});r.setPixelRatio(1);r.setSize(96,64);document.body.append(r.domElement);const scene=new T.Scene();scene.background=new T.Color('#000000');const c=new T.OrthographicCamera(-3,3,2,-2,0.1,20);c.position.z=8;" +
+      "const f=attachBoxEffects(T,{view:[-3,-2,3,2],eyeZ:8,far:20,volume:{min:[-2,-1,-1],max:[2,1,1],density:0.7,color:'#ff0000'},occluder:{min:[-0.5,-0.45,0.4],max:[0.5,0.45,0.6],color:'#000000'},wire:{min:[-2.5,-1.5,-1],max:[2.5,1.5,0],color:'#00ff00'}});scene.add(f.object);r.render(scene,c);window.qp1Done='ok';}catch(e){window.qp1Done=String(e)}",
+    'three-volume-wire'
+  )
+  assert.deepEqual(px(png, 4, 32), [0, 0, 0])
+  const full = px(png, 25, 32)[0],
+    blocked = px(png, 48, 32)[0]
+  assert.ok(full > blocked && blocked > 0, 'volume accumulates only until opaque box front')
+  let green = 0
+  for (let y = 6; y < 10; y++) for (let x = 10; x < 86; x++) if (px(png, x, y)[1] > 200) green++
+  assert.ok(green > 20, 'visible native line geometry')
+})
