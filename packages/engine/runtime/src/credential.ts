@@ -100,10 +100,35 @@ export function recomputeCaptureFacets(
     if (actual !== v.digest) mismatches.push({ facet: 'vendor/' + v.file, expected: v.digest, actual })
   }
 
+  // 资产按**多重集**核对，不按 logicalPath 取第一条。
+  //
+  // 为什么：落盘、URL 与 __renderSdkAssets 的键都已经按 componentId 隔离
+  // （assets/<componentId>/<path>、<componentId>#<logicalPath>），但凭据的资产面只存
+  // {logicalPath, sha256, bytes}——两个组件声明同一条逻辑路径（比如都写 assets/kart.model.json）
+  // 且字节不同时，按 logicalPath 取第一条会把另一条判成「被替换」，整片被拒。
+  // 这里改成：每条封存资产必须能匹配到一条同 logicalPath、同 sha、同 bytes 的文件（每条文件只能被认领一次），
+  // 再核对盘上字节没变。**没有给封存结构加字段**（那也是 QP2 已签的类型）。
+  const claimed = new Set<string>()
   for (const asset of sealed.assets) {
-    const file = artifact.assetFiles.find((a) => a.logicalPath === asset.logicalPath)
-    const path = file ? file.diskPath : join(artifact.workDir, 'assets', asset.logicalPath.split('/').pop() ?? '')
-    const actual = existsSync(path) ? fileDigest(path) : 'MISSING'
+    const candidates = artifact.assetFiles.filter(
+      (a) =>
+        a.logicalPath === asset.logicalPath &&
+        a.sha256 === asset.sha256 &&
+        a.bytes === asset.bytes &&
+        !claimed.has(a.diskPath)
+    )
+    const file = candidates[0]
+    if (!file) {
+      const fallback = artifact.assetFiles.find((a) => a.logicalPath === asset.logicalPath)
+      const path = fallback
+        ? fallback.diskPath
+        : join(artifact.workDir, 'assets', asset.logicalPath.split('/').pop() ?? '')
+      const actual = existsSync(path) ? fileDigest(path) : 'MISSING'
+      mismatches.push({ facet: 'assets/' + asset.logicalPath, expected: asset.sha256, actual })
+      continue
+    }
+    claimed.add(file.diskPath)
+    const actual = existsSync(file.diskPath) ? fileDigest(file.diskPath) : 'MISSING'
     if (actual !== asset.sha256) {
       mismatches.push({ facet: 'assets/' + asset.logicalPath, expected: asset.sha256, actual })
     }
