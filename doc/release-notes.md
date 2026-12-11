@@ -4,6 +4,10 @@
 
 ## Unreleased
 
+### SDK 本地 tarball 直接使用随包组件与主题
+
+SDK 根据自身安装位置解析包内 `components/`，外部工程不再需要手工复制内置组件。工程自己的 `components/` 与主题文件优先；缺失的组件或主题由包内内容补充。工程目录没有 `packages/engine` 源码也可调用 SDK 流程。该说明是本地包行为记录，不表示仓库已对外发布。
+
 ### 栅格通道增加连续材质合成
 
 组件可在 mount 期使用 `opts.authoring.solve.ribbon(scene)` 把具名锚点、宽度曲线和相对附着位置展开为轮廓。已有 raster 通道的组件可通过 `opts.raster.compositeMaterials(scene)` 合成色标、遮罩、开口、定向补光和接触阴影，并通过 `opts.raster.inspectMaterials(scene, layerId)` 检查指定层的可见覆盖贡献。详见 [development](development.md) §3.13.1。

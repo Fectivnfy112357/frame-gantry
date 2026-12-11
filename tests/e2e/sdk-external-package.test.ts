@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { access, cp, mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { access, mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 
@@ -32,13 +32,12 @@ test(
         timeout: 180_000
       })
       assert.equal(install.status, 0, install.stdout + install.stderr)
-      const packageRoot = join(projectRoot, 'node_modules/@framegantry/sdk')
-      await cp(join(packageRoot, 'components'), join(projectRoot, 'components'), { recursive: true })
       assert.equal(
         await exists(join(projectRoot, 'packages/engine')),
         false,
         'consumer project must not contain engine sources'
       )
+      assert.equal(await exists(join(projectRoot, 'components')), false, 'built-in components must not need copying')
 
       const project = {
         id: 'external-sdk-e2e',
@@ -85,6 +84,12 @@ test(
       assert.equal(result.status, 'unverified')
       assert.equal(result.exitCode, 12)
       assert.ok(result.verdicts.some((v) => v.gateId === 'G21' && v.status === 'not-implemented'))
+      assert.ok(
+        !result.verdicts.some(
+          (v) => (v.gateId === 'G3' && v.ruleId === 'G3/THEME-UNAVAILABLE') || v.ruleId === 'G20/COL-THEME-UNAVAILABLE'
+        ),
+        'packaged theme must be available without a project components directory'
+      )
       const outputDir = join(projectRoot, 'out/render')
       assert.equal(
         (await readdir(join(outputDir, 'frames'))).filter((name) => /^frame_\d+\.png$/.test(name)).length,

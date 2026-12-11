@@ -57,9 +57,10 @@ export async function compile(input: unknown, opts: CompileOptions): Promise<Com
     envDrift: opts.envDrift,
     gates: opts.gates,
     ...(opts.reproStrategy ? { reproStrategy: opts.reproStrategy } : {}),
-    ...(opts.componentRoots && opts.componentRoots.length > 0 ? { componentRoots: opts.componentRoots } : {})
+    ...(opts.componentRoots && opts.componentRoots.length > 0 ? { componentRoots: opts.componentRoots } : {}),
+    packagedComponentRoot: join(sdkToolchainRoot, 'components')
   })
-  const themeRaw = loadTheme(opts.root, np.project.theme.base)
+  const themeRaw = loadTheme(opts.root, np.project.theme.base, sdkToolchainRoot)
   const theme = themeRaw
     ? resolveTheme(themeRaw, np.project.theme.overrides)
     : { id: np.project.theme.base, tokens: {} }
@@ -105,6 +106,7 @@ export async function compile(input: unknown, opts: CompileOptions): Promise<Com
     manifestSet: resolved.manifests,
     artifact,
     root: opts.root,
+    packagedComponentRoot: join(sdkToolchainRoot, 'components'),
     workDir: opts.outDir,
     overrides: { forced: opts.forced ?? [], waivers: opts.waivers ?? [], envDrift: opts.envDrift },
     ...(opts.lintStub ? { lintStub: true } : {}),

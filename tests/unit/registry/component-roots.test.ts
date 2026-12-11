@@ -123,6 +123,44 @@ test('UT-REG-ROOT-04 loadManifestSet 走自定义根，missing 为空；缺失�
   assert.equal(without.set.size, 0)
 })
 
+test('UT-REG-ROOT-07 package components supplement the project root while project components override same ids', () => {
+  const s = freshScratch()
+  const packagedComponents = join(s, 'sdk-components')
+  writeComponent(packagedComponents, 'hud', 'package-only', 'hud.package-only')
+  writeComponent(packagedComponents, 'layouts', 'title-card', 'layout.title-card')
+
+  assert.equal(
+    findComponentDir(root, 'layout.title-card', [], packagedComponents),
+    join(root, 'components/layouts/title-card'),
+    'project components/ must override the packaged copy with the same id'
+  )
+  assert.equal(
+    findComponentDir(root, 'hud.package-only', [], packagedComponents),
+    join(packagedComponents, 'hud/package-only'),
+    'components absent from the project must resolve from the installed package'
+  )
+
+  const nodes = [
+    {
+      id: 'title',
+      component: { id: 'layout.title-card', version: '1.0.0' },
+      startFrame: 0,
+      durationFrames: 4,
+      slots: {}
+    },
+    {
+      id: 'extra',
+      component: { id: 'hud.package-only', version: '1.0.0' },
+      startFrame: 4,
+      durationFrames: 4,
+      slots: {}
+    }
+  ]
+  const resolved = loadManifestSet(root, nodes as never, [], packagedComponents)
+  assert.deepEqual(resolved.missing, [])
+  assert.equal(resolved.set.size, 2)
+})
+
 test('UT-REG-ROOT-05 assets 不在分组白名单：资产是清单路径，不是组件分组', async () => {
   const loader = await import('@framegantry/registry')
   assert.ok(!loader.COMPONENT_GROUPS.includes('assets'), 'assets must not be a component group')

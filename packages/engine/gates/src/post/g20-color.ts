@@ -18,7 +18,7 @@ export const g20: Gate = {
   run(ctx: GateContext) {
     const out = []
     // §4.3 G20：期望色由主题包 + overrides 独立重算，不读 artifact.themeResolved
-    const themeRaw = loadTheme(ctx.root, ctx.project.theme.base)
+    const themeRaw = loadTheme(ctx.root, ctx.project.theme.base, ctx.packagedComponentRoot)
     if (!themeRaw) {
       return [
         makeVerdict({

@@ -104,7 +104,7 @@ export const g9: Gate = {
     for (const set of declByComponent.values()) for (const p of set) declared.add(p)
     // 主题包声明的字体：由 host template 注入 @font-face，出处是 theme.json 而不是 manifest.assets
     const projectAudio = new Set((ctx.project.audio ?? []).map((a) => String(a.src.split('/').pop())))
-    const theme = loadTheme(ctx.root, ctx.project.theme.base)
+    const theme = loadTheme(ctx.root, ctx.project.theme.base, ctx.packagedComponentRoot)
     for (const f of theme?.fonts ?? []) declared.add(f.src.replace(/^assets\//, ''))
 
     for (const r of refs) {

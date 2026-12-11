@@ -162,7 +162,7 @@ framegantry/
 | `src/index.ts` | 对外唯一入口 | `defineProject`、SDK 流程入口、`checkDoc` 与 SDK 专属留痕类型 | 下表各模块 | 不实现任何阶段逻辑（只编排）；engine 的阶段函数不在此重复导出 |
 | `src/brand.ts` | **未落地**（§5.2 E24）：无同名模块，`artifactBrand` 实际在 `packages/engine/schema/src/artifact.ts` | `artifactBrand`（unique symbol）、`assertBuildArtifact` | `schema` | 不导出绕过函数 |
 | `src/define-project.ts` | S0 构造与浅校验 | `defineProject(input: ProjectInput): Project` | `schema` | 不做归一化 |
-| `src/compile.ts` | S1–S4 编排 | `compile(project, opts: CompileOptions): Promise<CompileResult>`；S1 归一化由 schema、S2 解析与计划由 registry、S4 编译由 compiler 承担 | `schema`、`registry`、`compiler`、`gates` | 不实现阶段算法、不启动浏览器 |
+| `src/compile.ts` | S1–S4 编排 | `compile(project, opts: CompileOptions): Promise<CompileResult>`；S1 归一化由 schema、S2 解析与计划由 registry、S4 编译由 compiler 承担；SDK 将安装包内 `components/` 作为内置解析根 | `schema`、`registry`、`compiler`、`gates` | 不实现阶段算法、不启动浏览器 |
 | `src/encode.ts` | S6–S7 高层编排 | `renderFrames`、`renderFilm`；分段渲染委托 runtime，编码委托 postprocess | `runtime`、`postprocess` | 不实现分段策略或编码算法 |
 | `src/validate.ts` | **未落地**（§5.2 E24）：无同名模块，编排在 `src/run.ts` | `validate(out, plan, manifests, baseline?): Promise<ValidationReport>` | `postprocess`、`validator`、`gates` | 不改产物 |
 | `src/judge.ts` | **未落地**（§5.2 E24）：无同名模块，编排在 `src/run.ts` | `judge(report, plan, ctx: JudgeContext): Promise<GateVerdict[]>` | `gates` | 不测量（只裁决） |
@@ -170,6 +170,8 @@ framegantry/
 | `src/run.ts` | 四级入口统一编排与 I/O | `run(project, entry: Entry, opts): Promise<RunOutcome>`；play 文档委托 `scene3d` 编译 | 各 engine owner、CLI 输入与输出文件系统 | 不复制阶段算法、不扩 PlayDoc schema |
 | `src/evidence-types.ts` | SDK 留痕与交付专属类型 | `EvidenceIndex`、`DeliveryPackage`、`LicenseManifest` 与 evidence ref 分类 | `schema` 的 `Entry` / `GateVerdict` | 不定义跨层 `RunManifest`（归 schema） |
 | `src/check-doc.ts` | SDK 唯一 `checkDoc` / `assertDoc` 入口 | `checkDoc`、`assertDoc` | `schema` | 不复制预检判据 |
+
+SDK tarball 从包入口的 `import.meta.url` 定位安装包根，并将其内置 `components/` 交给 registry 作为后备根。调用工程自己的 `components/` 命中优先于包内同 id 组件；包内根补充工程未提供的 id。主题同样先读工程 `components/themes/`，缺失时回退到包内主题。该根只用于 SDK 的组件/主题解析，不改变生产 registry 索引的枚举口径；显式 `componentRoots` 的同名冲突仍拒绝。
 
 **关键决定：五个业务动词、四级入口靠 `stopAt`**〔停点划分见架构 §2.4，声明式面见 §3.2；本文给实现形式〕：对外导出 `defineProject`/`compile`/`render`/`validate`/`judge`/`declareOnly` 六个符号，其中 `declareOnly` 是 `compile({stopAt:'declare'})` 的别名（不是独立阶段）。`compile` 接受 `stopAt: 'declare' | 'preflight' | 'compile'`；`render` 接受 `skipValidation`（对应 `render` 入口）；`run` 用 `entry` 枚举把停点翻译成 `stopAt`/`skipValidation` 的组合。**不新增第六个业务动词**：`run` 是入口编排器（entry → 停点映射），不是动词；把那句含糊的「不新增第六个动词」按此定义，避免与导出六个符号矛盾。
 
