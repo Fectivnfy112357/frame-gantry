@@ -82,7 +82,7 @@ export function buildFigure(draw, alternate = false) {
             alternate ? [0, 1] : [0, .70]) }
       ]),
       { id: 'skirt', shape: alternate ? flare({ opening: .55, hem: 1, slant: .10 }) : 'skirt',
-        color: 'ink', tint: alternate ? undefined : [9, -.10, .13],
+        color: 'ink', tint: alternate ? undefined : [9, -.24, .13],
         edgeSampling: 'area',
         tintField: { topLeft: [0, -.20, 0] },
         contrast: alternate ? undefined : .85,
@@ -93,7 +93,7 @@ export function buildFigure(draw, alternate = false) {
       ...(!alternate ? [inlay('skirt', 'cyan', [.50, .95], 'left', .24, { opacity: .25, tint: [0, 0, -.22] })] : []),
       { id: 'shoulder-yoke', shape: capsule({ lean: 0, taper: 0, roundness: .25 }), color: 'linen',
         placement: span('shoulder-left', 'shoulder-right', 'narrow'), outline: false },
-      { id: 'vest', shape: garment, color: 'linen', tint: alternate ? undefined : [0, -.06, -.10],
+      { id: 'vest', shape: garment, color: 'linen', tint: alternate ? undefined : [-12, .01, -.10],
         contrast: alternate ? undefined : 0,
         contour: alternate ? undefined : silhouette({ left: -.32, top: -.11 }),
         placement: fitted('collar', 'waist', 'torso', .85, alternate ? undefined : [1.55, 1.1, 1.1]), lighting: 'folds' },

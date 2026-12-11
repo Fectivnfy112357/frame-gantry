@@ -47,12 +47,20 @@ let foregroundError = 0
 let countAtOrAbove = 0
 const misses = { silhouetteOnly: 0, sharedForeground: 0, sharedBackground: 0 }
 const highError = new Uint8Array(image.width * image.height)
+const materialHoldout = { sum: 0, count: 0, misses: 0 }
 const white = (data, i) => data[i] >= 250 && data[i + 1] >= 250 && data[i + 2] >= 250
 for (let i = 0; i < baseline.data.length; i += 4) {
   const a = !white(image.data, i)
   const b = !white(baseline.data, i)
   const error = Math.abs(image.data[i] - baseline.data[i]) + Math.abs(image.data[i + 1] - baseline.data[i + 1])
     + Math.abs(image.data[i + 2] - baseline.data[i + 2])
+  const column = (i / 4) % image.width
+  const row = Math.floor(i / (4 * image.width))
+  if ((Math.floor(column / 24) + Math.floor(row / 24)) % 3 === 0) {
+    materialHoldout.sum += error
+    materialHoldout.count++
+    if (error / 765 >= .05) materialHoldout.misses++
+  }
   if (error / 765 >= .25) highError[i / 4] = 1
   total += error
   max = Math.max(max, error)
@@ -105,5 +113,7 @@ console.log(JSON.stringify({ pixels, referenceAndAlternateMatchSdk: true,
   mean: total / (pixels * 765), visibleMean: foregroundError / (foreground * 765),
   silhouetteIou: occlusion / foreground, worst: max / 765, pixelsAtOrAboveFivePercent: countAtOrAbove,
   misses, largestRegionsAtOrAbove25Percent: largestErrorRegions(highError, image.width, image.height),
+  materialHoldout: { pixels: materialHoldout.count, mean: materialHoldout.sum / (materialHoldout.count * 765),
+    pixelsAtOrAboveFivePercent: materialHoldout.misses },
   passed: countAtOrAbove === 0 }, null, 2))
 if (countAtOrAbove) process.exitCode = 10
