@@ -366,7 +366,7 @@ function bootstrap(
     '    for (var k in components) {',
     '      var o = components[k];',
     '      var active = f >= o.inst.s && f < o.inst.e;',
-    '      o.el.style.visibility = active ? \"visible\" : \"hidden\";',
+    '      o.el.style.visibility = active ? "visible" : "hidden";',
     '      if (!active) continue;',
     '      o.draws++;',
     '      window.__renderSdk.drawCounts[o.inst.p] = o.draws;',

@@ -112,7 +112,7 @@ test('UT-HOST-05 时间线外实例隐藏，活动实例保持可见', () => {
     scriptFiles: [],
     extraCss: ''
   })
-  const visibility = 'o.el.style.visibility = active ? \"visible\" : \"hidden\";'
+  const visibility = 'o.el.style.visibility = active ? "visible" : "hidden";'
   assert.ok(html.includes('var active = f >= o.inst.s && f < o.inst.e;'), html)
   assert.ok(html.includes(visibility), html)
   assert.ok(html.includes('if (!active) continue;'), html)
