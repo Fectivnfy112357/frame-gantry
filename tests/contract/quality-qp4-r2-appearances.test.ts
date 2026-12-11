@@ -149,7 +149,20 @@ test('CT-QC-12 一实体多表象：契约接纳、结构记录给同一实体�
   )
   assert.equal(duplicate.faults[0]!.code, 'E_ASM_R2_APPEARANCE_DUPLICATE')
 
-  // 反例 4：一个实例被两个实体认领
+  // 加性边界：两个实体绑定同一实例、且都省略 additionalInstances —— 旧行为不变（不新增拒绝）。
+  // 「额外表象抢既有实例」才拒；主 instance 之间怎么用属于旧图既有自由度。
+  const sharedPrimary = interpretAssembly(
+    doc({
+      entities: [
+        { name: 'left', instance: 'a', appearance: {} },
+        { name: 'right', instance: 'a', appearance: {} }
+      ]
+    }),
+    resolutionFor(['a', 'b'])
+  )
+  assert.deepEqual(sharedPrimary.faults, [])
+
+  // 反例 4：一个实例被另一个实体当作额外表象认领
   const claimedTwice = interpretAssembly(
     doc({
       entities: [

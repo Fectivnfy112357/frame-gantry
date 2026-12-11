@@ -412,7 +412,6 @@ export function interpretAssembly(
 
   // R2：实体/表象
   const entityNames = new Map<string, string>()
-  const instanceOwners = new Map<string, string>()
   ;(doc.entities ?? []).forEach((entity, i) => {
     const base = '/entities/' + i
     const previous = entityNames.get(entity.name)
@@ -437,12 +436,35 @@ export function interpretAssembly(
         alternatives: ['改成装配树里真实存在的实例 id']
       })
     }
-    // 一实体多表象（加性）：instance + additionalInstances 一起作为该实体的表象集合。
-    // 每条都必须真实、互不重复，且同一实例只能被一个实体认领；同名不同实体仍然拒绝，不做合并。
-    const claims = [entity.instance, ...(entity.additionalInstances ?? [])]
-    const seenClaims = new Set<string>()
-    claims.forEach((claim, k) => {
-      const pointer = k === 0 ? base + '/instance' : base + '/additionalInstances/' + (k - 1)
+    const node = nodes.get(entity.instance)?.node
+    const component = node ? resolved.components.find((c) => c.declaredPath === node.path) : undefined
+    const consumes = component?.manifest.themeTokens.consumes ?? []
+    for (const [k, token] of (entity.appearance.tokens ?? []).entries()) {
+      if (consumes.length > 0 && !consumes.includes(token)) {
+        faults.push({
+          code: 'E_ASM_R2_TOKEN_UNKNOWN',
+          pointer: base + '/appearance/tokens/' + k,
+          stage: 'structure',
+          what: '实体 ' + entity.name + ' 的外观 token ' + token + ' 不在该组件消费集里',
+          why: '表象只能由组件真正消费的 token 决定；写一个没人读的 token 是假表象',
+          alternatives: ['改成 ' + (consumes.join(' / ') || '(该组件不消费 token)')]
+        })
+      }
+    }
+  })
+
+  // 一实体多表象（加性，第二遍）：先把所有主 instance 登记完，再看额外表象——
+  // 结果与实体声明顺序无关。主 instance 之间仍按旧行为允许共享（旧代码没有这条
+  // 判据，加性扩展不在那里收紧）；额外表象是新增面，必须不与任何实体的既有实例相撞。
+  const instanceOwners = new Map<string, string>()
+  for (const entity of doc.entities ?? []) {
+    if (!instanceOwners.has(entity.instance)) instanceOwners.set(entity.instance, entity.name)
+  }
+  ;(doc.entities ?? []).forEach((entity, i) => {
+    const base = '/entities/' + i
+    const seenClaims = new Set<string>([entity.instance])
+    ;(entity.additionalInstances ?? []).forEach((claim, k) => {
+      const pointer = base + '/additionalInstances/' + k
       if (seenClaims.has(claim)) {
         faults.push({
           code: 'E_ASM_R2_APPEARANCE_DUPLICATE',
@@ -455,7 +477,7 @@ export function interpretAssembly(
         return
       }
       seenClaims.add(claim)
-      if (k > 0 && !refExists(canonical, claim)) {
+      if (!refExists(canonical, claim)) {
         faults.push({
           code: 'E_ASM_R2_UNBOUND',
           pointer,
@@ -472,29 +494,14 @@ export function interpretAssembly(
           code: 'E_ASM_R2_INSTANCE_CLAIMED',
           pointer,
           stage: 'structure',
-          what: '实例 ' + claim + ' 同时被实体 ' + owner + ' 与 ' + entity.name + ' 认领',
-          why: '同一实例只能属于一个实体；两个实体争一个实例时，跨镜身份会变成猜测',
-          alternatives: ['让其中一个实体改绑自己的实例，或合并成同一个实体']
+          what: '实例 ' + claim + ' 已被实体 ' + owner + ' 认领，不能再作为 ' + entity.name + ' 的额外表象',
+          why: '一个实例只能属于一个实体；额外表象是新增面，不能抢既有实例',
+          alternatives: ['让 ' + entity.name + ' 改绑自己的实例，或把它并进 ' + owner]
         })
         return
       }
       instanceOwners.set(claim, entity.name)
     })
-    const node = nodes.get(entity.instance)?.node
-    const component = node ? resolved.components.find((c) => c.declaredPath === node.path) : undefined
-    const consumes = component?.manifest.themeTokens.consumes ?? []
-    for (const [k, token] of (entity.appearance.tokens ?? []).entries()) {
-      if (consumes.length > 0 && !consumes.includes(token)) {
-        faults.push({
-          code: 'E_ASM_R2_TOKEN_UNKNOWN',
-          pointer: base + '/appearance/tokens/' + k,
-          stage: 'structure',
-          what: '实体 ' + entity.name + ' 的外观 token ' + token + ' 不在该组件消费集里',
-          why: '表象只能由组件真正消费的 token 决定；写一个没人读的 token 是假表象',
-          alternatives: ['改成 ' + (consumes.join(' / ') || '(该组件不消费 token)')]
-        })
-      }
-    }
   })
 
   // R3：相机轨（镜）
