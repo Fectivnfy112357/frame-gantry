@@ -343,23 +343,20 @@ export function withConflicts(
   if (conflicts.length === 0) return record
   const next: StructureRecord = { ...record, conflicts: [...record.conflicts, ...conflicts] }
   const reason = '合并出现 ' + String(conflicts.length) + ' 处同键不同值：未择一，该节降级'
-  if (section === 'camera') {
-    next.camera = {
-      status: 'declared-unconfirmed',
-      source: record.camera.source,
-      granularity: record.camera.granularity,
-      value: record.camera.value,
-      reason
-    }
-  } else {
-    next.operations = {
-      status: 'declared-unconfirmed',
-      source: record.operations.source,
-      granularity: record.operations.granularity,
-      value: record.operations.value,
-      reason
-    }
-  }
+  // 只把**原本已证实**的节降级。未声明/不适用/已未证实的节本来就没有「因冲突而失去可信度」
+  // 这一步；硬改成 declared-unconfirmed 会造出 source=null 的未证实事实，违反 Fact 的不变量。
+  const downgrade = <T>(fact: Fact<T>): Fact<T> =>
+    fact.status === 'confirmed'
+      ? {
+          status: 'declared-unconfirmed',
+          source: fact.source,
+          granularity: fact.granularity,
+          value: fact.value,
+          reason
+        }
+      : fact
+  if (section === 'camera') next.camera = downgrade(record.camera)
+  else next.operations = downgrade(record.operations)
   return next
 }
 

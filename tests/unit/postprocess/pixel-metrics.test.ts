@@ -179,4 +179,57 @@ test('UT-QC-01 全黑片：没有显著区时覆盖率是 0、集中度是缺值
   assert.equal(m.coveragePct, 0, '没有任何可检测显著区')
   assert.equal(m.spatial.concentration, null, '信号不足记缺值，不能填 0')
   assert.ok(m.spatial.whitespace > 99, '全黑的留白比例接近 100：' + m.spatial.whitespace)
+  // 单色片只有中性桶：桶号是可判定的单值，不是「多桶取中位」。
+  assert.equal(typeof m.spatial.dominantBucket, 'number', '单桶片应给出桶号')
+})
+
+test('UT-QC-01 多桶片：片级主色桶号是 null（桶号不能取中位数）', async () => {
+  ensureDir()
+  const film = join(scratch, 'two-bucket.mp4')
+  // 前 8 帧纯蓝、后 8 帧纯黄：两种帧的主色桶必然不同。
+  const frames = 16
+  const w = 32
+  const h = 18
+  const raw = Buffer.alloc(frames * w * h * 3)
+  for (let f = 0; f < frames; f++) {
+    const base = f * w * h * 3
+    for (let i = 0; i < w * h; i++) {
+      if (f < 8) {
+        raw[base + i * 3 + 2] = 255
+      } else {
+        raw[base + i * 3] = 255
+        raw[base + i * 3 + 1] = 255
+      }
+    }
+  }
+  execFileSync(
+    'ffmpeg',
+    [
+      '-hide_banner',
+      '-v',
+      'error',
+      '-y',
+      '-f',
+      'rawvideo',
+      '-pix_fmt',
+      'rgb24',
+      '-s',
+      w + 'x' + h,
+      '-r',
+      '24',
+      '-i',
+      'pipe:0',
+      '-c:v',
+      'libx264',
+      '-pix_fmt',
+      'yuv444p',
+      '-preset',
+      'ultrafast',
+      film
+    ],
+    { input: raw, stdio: ['pipe', 'ignore', 'pipe'] }
+  )
+  const m = await measureFilm({ mediaPath: film })
+  assert.equal(m.spatial.dominantBucket, null, '逐帧主色桶不同时，片级桶号是 null')
+  assert.ok(m.spatial.dominantShare > 90, '单色帧的主色份额仍接近 100%')
 })

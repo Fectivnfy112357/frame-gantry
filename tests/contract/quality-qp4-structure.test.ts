@@ -105,6 +105,13 @@ test('CT-QC-05 实体表：按声明计去重数，未声明实体是「未声�
   }
   assert.equal(pv.dedupCount, 1)
   assert.equal(pv.unclaimedInstances.length, 1, '实例 b 没有被任何实体声明')
+
+  // 完全没有任何实体声明：去重数是「未知」（null），不是 0。
+  const none = await compile('none', doc())
+  const nv = readStructureRecord(none.artifact)?.entities
+  assert.equal(nv?.status, 'declared-unconfirmed')
+  assert.equal((nv?.value as { dedupCount: number | null }).dedupCount, null, '没有实体声明时 dedupCount 必须是 null')
+  assert.equal((nv?.value as { unclaimedInstances: string[] }).unclaimedInstances.length, 2)
 })
 
 test('CT-QC-05 同名不同实体在声明期就被拒（不给记录编一个去重结果）', async () => {
@@ -155,7 +162,11 @@ test('CT-QC-04 操作链：触发→状态可算，触发→首次可见没有�
 })
 
 test('CT-QC-04 冲突落进记录并把该节降级（不是只返回 conflicts 就完事）', () => {
-  const base = emptyRecordForTest()
+  // 先把相机节造成「已证实」，否则「降级」无从谈起（未证实的节不该被改成另一种未证实）。
+  const base = {
+    ...emptyRecordForTest(),
+    camera: { status: 'confirmed' as const, source: 'solve' as const, granularity: 'frame', value: null, reason: null }
+  }
   const left = [
     {
       frame: 1,
@@ -186,6 +197,12 @@ test('CT-QC-04 冲突落进记录并把该节降级（不是只返回 conflicts 
   // 没有冲突时不动记录。
   const clean = withConflicts(base, [], 'camera')
   assert.equal(clean, base)
+
+  // 原本就未证实/不适用的节：冲突只记进 conflicts，不改它的 status（不造 source=null 的未证实事实）。
+  const notApplicable = emptyRecordForTest()
+  const kept = withConflicts(notApplicable, merged.conflicts, 'camera')
+  assert.equal(kept.camera.status, 'not-applicable', '不适用的节不因冲突被改成未证实')
+  assert.equal(kept.conflicts.length, 1, '冲突仍然要落进记录')
 })
 
 test('CT-QC-04 归并：同键同值去重、同键不同值记冲突且不择一', () => {
