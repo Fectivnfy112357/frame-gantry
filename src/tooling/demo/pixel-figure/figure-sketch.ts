@@ -14,12 +14,14 @@ type Joint = 'head' | 'neck' | 'chest' | 'hip' | 'collar' | 'waist' | 'skirt-hem
   | 'mouth'
 type Side = 'left' | 'right'
 type Point = { x: number; y: number }
+type Landmark = Joint | { from: Joint; to: Joint; fraction: number }
 type Placement = { kind: 'frame'; at: Joint; width: Width; height: Width }
   | { kind: 'span'; from: Joint; to: Joint; width: Width; overlap: 'none' | 'join'; breadth?: number; profile?: WidthProfile }
   | { kind: 'ribbon'; through: Joint[]; width: Width; profile: RibbonProfile; edges?: RibbonEdges;
     fork?: RibbonFork }
   | { kind: 'band'; on: string; along: Range; across: Range }
   | { kind: 'panel'; on: string; along: Range; lane: 'left' | 'center' | 'right'; breadth: number }
+  | { kind: 'region'; through: readonly Landmark[]; roundness: number }
 type Range = readonly [number, number]
 type RibbonEdges = { left: WidthProfile; right: WidthProfile }
 type RibbonProfile = 'flowing' | 'tapered' | 'open-ended'
@@ -33,7 +35,7 @@ type Piece = Omit<Part, 'parent' | 'offset' | 'at' | 'size' | 'rotation' | 'reso
   'widthProfile' | 'materialCoordinates'> & (
   { placement: Extract<Placement, { kind: 'frame' | 'span' | 'panel' }>; shape: Part['shape'] }
   | { placement: Extract<Placement, { kind: 'ribbon' }>; shape?: never; materialFlow?: 'along-ribbon' }
-  | { placement: Extract<Placement, { kind: 'band' }>; shape?: never }
+  | { placement: Extract<Placement, { kind: 'band' | 'region' }>; shape?: never }
 )
 type Gesture = 'rest' | 'touch-collar' | 'wave'
 type ArmGuide = { gesture: Gesture; reach?: number; flare?: number; sleeve?: number }
@@ -87,7 +89,10 @@ export const figureSketchTools = {
     ({ kind: 'band', on, along, across }),
   panel: (on: string, along: Range, lane: 'left' | 'center' | 'right',
     breadth: number): Extract<Placement, { kind: 'panel' }> =>
-    ({ kind: 'panel', on, along, lane, breadth })
+    ({ kind: 'panel', on, along, lane, breadth }),
+  between: (from: Joint, to: Joint, fraction: number): Landmark => ({ from, to, fraction }),
+  region: (through: readonly Landmark[], roundness = 0): Extract<Placement, { kind: 'region' }> =>
+    ({ kind: 'region', through, roundness })
 }
 
 function mixPoint(a: Point, b: Point, t: number): Point {
@@ -98,6 +103,20 @@ function polygonPath(polygon: Point[]): PathCmd[] {
   const commands: PathCmd[] = polygon.map(({ x, y }, index) => [index === 0 ? 'M' : 'L', x, y])
   commands.push(['Z'])
   return commands
+}
+
+function regionPath(points: Point[], roundness: number): PathCmd[] {
+  if (points.length < 3 || !(roundness >= 0 && roundness <= .45)) {
+    throw new Error('A region needs at least three landmarks and roundness within [0, .45]')
+  }
+  if (roundness === 0) return polygonPath(points)
+  const commands: PathCmd[] = []
+  for (const [i, corner] of points.entries()) {
+    const from = mixPoint(corner, points[(i + points.length - 1) % points.length], roundness)
+    const to = mixPoint(corner, points[(i + 1) % points.length], roundness)
+    commands.push([i === 0 ? 'M' : 'L', from.x, from.y], ['Q', corner.x, corner.y, to.x, to.y])
+  }
+  return [...commands, ['Z']]
 }
 
 function ribbonCoordinates(polygon: Point[]): NonNullable<Part['materialCoordinates']> {
@@ -305,6 +324,17 @@ export function compileFigureSketch(sketch: FigureSketch) {
   const ribbons = new Map<string, Point[]>()
   const spans = new Map<string, { center: Point; angle: number; width: number; length: number; profile?: WidthProfile }>()
   const parts: Part[] = sketch.pieces.map(({ placement, ...part }) => {
+    if (placement.kind === 'region') {
+      const points = placement.through.map((landmark) => {
+        if (typeof landmark === 'string') return anchors[landmark]
+        if (!(landmark.fraction >= 0 && landmark.fraction <= 1)) {
+          throw new Error('Landmark interpolation must be within [0, 1]: ' + part.id)
+        }
+        return mixPoint(anchors[landmark.from], anchors[landmark.to], landmark.fraction)
+      })
+      return { ...part, shape: 'oval', size: [1, 1], coverageSamples: 4,
+        resolvedPath: regionPath(points, placement.roundness) }
+    }
     if (placement.kind === 'panel') {
       const span = spans.get(placement.on)
       if (!span || !part.shape) throw new Error('A panel requires a shape and an earlier unclipped span: ' + part.id)

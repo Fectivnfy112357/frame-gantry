@@ -1,5 +1,5 @@
 export function buildFigure(draw, alternate = false) {
-  const { frame, span, ribbon, band, panel, capsule, lens, arc, flare, materialLight, silhouette } = draw
+  const { frame, span, ribbon, band, panel, between, region, capsule, lens, arc, flare, materialLight, silhouette } = draw
   const garment = capsule({ lean: -.12, taper: .38, roundness: .19 })
   const stocking = capsule({ lean: .07, taper: -.11, roundness: .10 })
   const darkFabric = alternate ? undefined : [9, -.10, -.04]
@@ -80,6 +80,9 @@ export function buildFigure(draw, alternate = false) {
         contrast: alternate ? undefined : 0,
         contour: alternate ? undefined : silhouette({ left: -.32, top: -.11 }),
         placement: fitted('collar', 'waist', 'torso', .85, alternate ? undefined : [1.55, 1.1, 1.1]), lighting: 'folds' },
+      ...(!alternate ? [{ id: 'left-lapel', color: 'cyan', outline: false,
+        placement: region([between('collar', 'shoulder-left', .65), between('shoulder-left', 'thigh-left', .30),
+          between('waist', 'thigh-left', .20), between('collar', 'waist', .20)], .12) }] : []),
       ...(!alternate ? [inlay('vest', 'linen', [.18, .80], 'center', .44)] : []),
       ...(alternate ? [{ id: 'sash', color: 'rose', outline: false, lighting: 'lacquer',
         placement: ribbon(['shoulder-left', 'chest', 'waist', 'thigh-right'], 'limb', 'tapered',
@@ -109,6 +112,9 @@ export function buildFigure(draw, alternate = false) {
       ]),
       { id: 'neck', shape: 'oval', color: 'skin', placement: span('head', 'collar', 'narrow'), lighting: 'skin' },
       { id: 'collar', shape: 'bow', color: 'linen', placement: frame('collar', 'limb', 'finger') },
+      ...(alternate ? [{ id: 'scarf-knot', color: 'rose',
+        placement: region([between('collar', 'shoulder-left', .52), between('collar', 'neck', .55),
+          between('collar', 'shoulder-right', .38), between('collar', 'chest', .22)], .17) }] : []),
       { id: 'hair-cap', shape: 'oval', color: 'cyan', contrast: alternate ? undefined : .3,
         contour: alternate ? undefined : silhouette({ left: -.11, right: .11, top: -.11, bottom: .32 }),
         placement: frame('head', 'head', 'torso'), lighting: 'satin' },
