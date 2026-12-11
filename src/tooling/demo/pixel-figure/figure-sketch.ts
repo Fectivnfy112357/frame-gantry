@@ -21,7 +21,7 @@ type Placement = { kind: 'frame'; at: Joint; width: Width; height: Width; scale?
   | { kind: 'span'; from: Joint; to: Joint; width: Width; overlap: 'none' | 'join'; breadth?: number;
     profile?: WidthProfile; extent?: Range }
   | { kind: 'ribbon'; through: readonly Landmark[]; width: Width; profile: RibbonProfile; edges?: RibbonEdges;
-    fork?: RibbonFork; spacing?: 'arc' }
+    fork?: RibbonFork; spacing?: 'arc'; tipBend?: number }
   | { kind: 'band'; on: string; along: Range; across: BandAcross }
   | { kind: 'panel'; on: string; along: Range; lane: 'left' | 'center' | 'right'; breadth: number }
   | { kind: 'region'; through: readonly Landmark[]; roundness: number }
@@ -100,6 +100,8 @@ export const figureSketchTools = {
     ({ kind: 'ribbon', through, width, profile, edges, fork }),
   spaceRibbonByLength: (placement: Extract<Placement, { kind: 'ribbon' }>): Extract<Placement, { kind: 'ribbon' }> =>
     ({ ...placement, spacing: 'arc' }),
+  bendRibbonTip: (placement: Extract<Placement, { kind: 'ribbon' }>,
+    amount: number): Extract<Placement, { kind: 'ribbon' }> => ({ ...placement, tipBend: amount }),
   band: (on: string, along: Range, across: BandAcross): Extract<Placement, { kind: 'band' }> =>
     ({ kind: 'band', on, along, across }),
   panel: (on: string, along: Range, lane: 'left' | 'center' | 'right',
@@ -395,7 +397,26 @@ export function compileFigureSketch(sketch: FigureSketch) {
     }
     const width = widths[placement.width] * height
     if (placement.kind === 'ribbon') {
-      const spline = pathSpline({ points: placement.through.map(resolve), segments: 10 })
+      const guide = placement.through.map(resolve)
+      const bend = placement.tipBend ?? 0
+      if (!Number.isFinite(bend) || Math.abs(bend) > 1) {
+        throw new Error('Ribbon tip bend must be within [-1, 1]: ' + part.id)
+      }
+      const segments = 10
+      const spline = pathSpline({ points: guide, segments })
+      if (bend) {
+        const start = guide[guide.length - 2]
+        const tip = guide[guide.length - 1]
+        const first = spline.points.length - 1 - segments
+        // 仅移动末段内部的样本，保留端点、连接方向和宽度参数的位置。
+        for (let index = 1; index < segments; index++) {
+          const amount = .55 * bend * Math.sin(Math.PI * index / segments) ** 2
+          const point = spline.points[first + index]
+          spline.points[first + index] = {
+            x: point.x - (tip.y - start.y) * amount, y: point.y + (tip.x - start.x) * amount
+          }
+        }
+      }
       const points = placement.spacing === 'arc'
         ? spline.points.map((_, i, samples) => pathAt({ points: spline.points, s: i / (samples.length - 1) }).position)
         : spline.points

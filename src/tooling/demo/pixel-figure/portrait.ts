@@ -1,5 +1,5 @@
 export function buildFigure(draw, alternate = false) {
-  const { frame, resizeFrame, orientFrame, span, ribbon, spaceRibbonByLength, band, panel, between, region, cover,
+  const { frame, resizeFrame, orientFrame, span, ribbon, spaceRibbonByLength, bendRibbonTip, band, panel, between, region, cover,
     capsule, lens, arc, flare, materialLight, silhouette } = draw
   const garment = capsule({ lean: -.12, taper: .38, roundness: .19 })
   const stocking = capsule({ lean: .07, taper: -.11, roundness: .10 })
@@ -35,8 +35,8 @@ export function buildFigure(draw, alternate = false) {
     palette: alternate ? 'graphite' : 'stage',
     pieces: [
       ...(alternate ? [{ id: 'scarf-tail', color: 'rose', lighting: 'satin', materialFlow: 'along-ribbon',
-        placement: spaceRibbonByLength(ribbon(['collar', 'tress-sweep-right', 'tress-turn-right', 'tress-right'],
-          'narrow', 'tapered')) }] : []),
+        placement: spaceRibbonByLength(bendRibbonTip(ribbon(['collar', 'tress-sweep-right', 'tress-turn-right', 'tress-right'],
+          'narrow', 'tapered'), .45)) }] : []),
       ...(alternate ? [] : ['left', 'right']).flatMap((side) => [
         { id: side + '-tress', color: side === 'left' ? 'cyan' : 'turquoise',
           placement: ribbon(['temple-' + side, 'tress-sweep-' + side, 'tress-turn-' + side, 'tress-' + side], 'flowing', 'flowing',
