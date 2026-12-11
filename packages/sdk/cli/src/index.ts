@@ -1,8 +1,11 @@
 import { readFileSync, existsSync } from 'node:fs'
 import { resolve, join } from 'node:path'
-import { refuseOrRun, parseCaptureBackend } from '@framegantry/sdk'
+import { fileURLToPath } from 'node:url'
+import { refuseOrRun, parseCaptureBackend, loadTheme } from '@framegantry/sdk'
 import { formatGateError } from '@framegantry/gates'
-import { RefuseError } from '@framegantry/schema'
+import { RefuseError, readCaptureCredential } from '@framegantry/schema'
+import { compileAssembly } from '@framegantry/compiler'
+import { buildHyperframesArgv, renderArtifact } from '@framegantry/runtime'
 import type { Entry, GateId } from '@framegantry/schema'
 
 export interface ParsedArgs {
@@ -56,6 +59,8 @@ export interface ParsedArgs {
   componentRoots: string[]
   /** 项目级自定义原语模块（可重复；相对路径按 cwd 解析） */
   primitiveModules: string[]
+  /** 候选装配图（QP2）：独立版本线的输入，与 --project/--stdin 互斥 */
+  assemblyPath: string | null
 }
 
 const ENTRIES: Entry[] = ['declare', 'preflight', 'probe', 'render', 'full']
@@ -85,6 +90,9 @@ export const HELP_TEXT = [
   'project root:',
   '  --components-dir <dir>        项目级组件根（可重复）；**不进索引**，因此不受 PUB-INDEX-STALE 约束',
   '  --primitive <file>            项目级自定义原语模块（可重复）',
+  '  --assembly <file>             候选装配图（独立版本 qpa/1.0.0）；只做 render|preflight，不跑发布门禁',
+  '',
+  'assembly: 成功也只返回 12（候选链不产生发布合格结论）；图不可解释返回 11（F3），旗标/外层形状错误返回 20',
   '',
   'other: --out <dir> --workers <n> --json --theme <id> --baseline <id> --register-baseline <id>',
   ''
@@ -132,7 +140,8 @@ export function parseArgs(argv: string[]): ParsedArgs {
     baselineId: null,
     regressionReportPath: null,
     componentRoots: [],
-    primitiveModules: []
+    primitiveModules: [],
+    assemblyPath: null
   }
   let i = 0
   if (argv[0] && (ENTRIES as string[]).includes(argv[0])) {
@@ -196,6 +205,7 @@ export function parseArgs(argv: string[]): ParsedArgs {
     else if (t === '--regression-report') a.regressionReportPath = next() ?? null
     else if (t === '--components-dir') a.componentRoots.push(next() ?? '')
     else if (t === '--primitive') a.primitiveModules.push(next() ?? '')
+    else if (t === '--assembly') a.assemblyPath = next() ?? null
     else if (t === '--repro') {
       const v = next()
       if (v === 'self-compare' || v === 'registered-baseline' || v === 'none') a.reproStrategy = v
@@ -359,6 +369,86 @@ export async function main(argv: string[]): Promise<number> {
         )
     }
 
+    // 候选装配（QP2）：独立版本线，与生产入口互斥；不跑发布门禁，成功也只返回 12。
+    if (args.assemblyPath) {
+      if (args.projectPath || args.stdin)
+        throw new UsageError('E_USAGE', '--assembly cannot be combined with --project or --stdin')
+      if (args.entry !== 'render' && args.entry !== 'preflight')
+        throw new UsageError('E_USAGE', '--assembly supports entry render|preflight only, got ' + args.entry)
+      if (args.componentRoots.length > 0 || args.primitiveModules.length > 0)
+        throw new UsageError('E_USAGE', '--assembly cannot be combined with --components-dir/--primitive')
+      if (args.rangeText !== null || args.segmentsText !== null)
+        throw new UsageError('E_USAGE', '--assembly does not support --range/--segments yet')
+      const assemblyFile = resolve(args.assemblyPath)
+      if (!existsSync(assemblyFile)) throw new UsageError('E_USAGE', 'cannot read assembly: ' + assemblyFile)
+      let doc: unknown
+      try {
+        doc = JSON.parse(readFileSync(assemblyFile, 'utf8')) as unknown
+      } catch {
+        throw new UsageError('E_USAGE', 'assembly file is not JSON: ' + assemblyFile)
+      }
+      const root = process.cwd()
+      const toolchainRoot = fileURLToPath(new URL('../../../../', import.meta.url))
+      const assemblyOut = resolve(args.outDir || join(root, 'out', 'assembly-' + Date.now()))
+      const themeBase = (doc as { theme?: { base?: unknown } } | null)?.theme?.base
+      const themeId = typeof themeBase === 'string' ? themeBase : ''
+      // 图不可解释在这里抛 AssemblyRefusal（refuse -> 11）；外层形状/旗标错在更早处就返回 20。
+      const compiled = await compileAssembly(doc, {
+        root,
+        outDir: assemblyOut,
+        packagedComponentRoot: join(toolchainRoot, 'components'),
+        toolchainRoot,
+        theme: themeId ? loadTheme(root, themeId, toolchainRoot) : null,
+        themeId
+      })
+      let frames = 0
+      if (args.entry === 'render') {
+        const framesDir = join(assemblyOut, 'frames')
+        const argv = buildHyperframesArgv({
+          compositionFile: compiled.artifact.entry,
+          outDir: framesDir,
+          fps: compiled.plan.fps,
+          compositionWidth: compiled.plan.compositionWidth,
+          compositionHeight: compiled.plan.compositionHeight,
+          workers: args.workers,
+          envDrift: args.envDrift
+        })
+        const rendered = await renderArtifact(compiled.artifact, compiled.plan, {
+          root,
+          outDir: assemblyOut,
+          workers: args.workers,
+          envDrift: args.envDrift,
+          argv
+        })
+        frames = rendered.first.frames.count
+      }
+      const credential = readCaptureCredential(compiled.artifact)
+      const assemblyPayload = {
+        entry: 'assembly',
+        requested: args.entry,
+        exitCode: 12,
+        frames,
+        status: 'unverified',
+        deliverable: false,
+        assemblyVersion: compiled.doc.assemblyVersion,
+        credentialDigest: credential?.digest ?? null,
+        outDir: assemblyOut,
+        note: 'candidate assembly line runs no release gates: a successful capture is not a qualified delivery'
+      }
+      if (args.json) process.stdout.write(JSON.stringify(assemblyPayload) + '\n')
+      else {
+        process.stdout.write(
+          'assembly: ' +
+            compiled.doc.assemblyVersion +
+            ' components=' +
+            compiled.interpretation.components.length +
+            '\n'
+        )
+        process.stdout.write('credential: ' + (credential?.digest ?? 'none') + '\n')
+        process.stdout.write('outDir: ' + assemblyOut + '\n')
+      }
+      return 12
+    }
     let raw: string
     if (args.stdin) {
       raw = readFileSync(0, 'utf8')

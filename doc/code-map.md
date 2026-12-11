@@ -51,6 +51,7 @@
 | 某道门禁的判据 | `packages/engine/gates/src/{pre,probe,mid,post,publish}/` 下的 `g<id>-*.ts` | `tests/fixtures/gates/<gateId>/`、[gates](gates.md) §5 的卡片 | 出片系统层 |
 | 阻断消息的措辞或格式 | `packages/engine/gates/src/messages.ts` | [gates](gates.md) §1.2 的模板与五要素 | 出片系统层 |
 | 门禁的段归属或退役 | `packages/engine/gates/src/registry.ts` | [gates](gates.md) §4、[architecture](architecture.md) §6.2 | 出片系统层 |
+| 候选装配契约与捕获凭据 | `packages/engine/schema/src/{assembly,assembly-credential}.ts`、`packages/engine/registry/src/assembly-resolve.ts`、`packages/engine/compiler/src/{assembly,credential}.ts`、`packages/engine/runtime/src/credential.ts` | [development](development.md) §3.15 的拒绝映射与未证项；`CT-QC-01`/`CT-QC-07` | 版本线 `qpa/1.0.0`（独立于三条冻结契约） |
 | 契约字段或类型 | `packages/engine/schema/src/{project,manifest,plan}.ts` | `contracts/*.json`、`json-schema/*.json`、[development](development.md) §2 的字段表 | 出片系统层 |
 | 阈值默认值或新常量 | `packages/engine/schema/src/threshold-defaults.ts` | [development](development.md) §2.5（`UT-SCHEMA-12` 会拦其它位置的数值常量） | 出片系统层 |
 | 命名空间前缀 | `packages/engine/schema/src/naming.ts` | 各 `package.json` 的 `name`、`CT-SCHEMA-09` | 出片系统层 |

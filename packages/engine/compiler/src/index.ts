@@ -31,10 +31,14 @@ import { planAssets, copyAssets, assetMapOf, requiredAssetUrls } from './assets.
 import { renderHostHtml } from './host-template.ts'
 import { PRIMITIVES_VENDOR_FILE, resolvePrimitiveModules } from './primitives/custom.ts'
 import { computeClosure } from './closure.ts'
+import { sealCaptureIntoArtifact } from './credential.ts'
 import { scanPerFrameFullScreenGradient } from './lint-theme.ts'
 import type { CompileFault } from './host-template.ts'
 
 export { resolveTheme } from './theme-resolve.ts'
+export { compileAssembly, interpretAssembly, checkStageArm, checkSlotArm, checkSolveArm } from './assembly.ts'
+export type { AssemblyCompileOptions, AssemblyCompileResult, AssemblyInterpretation } from './assembly.ts'
+export { buildCaptureSealed, sealCaptureIntoArtifact } from './credential.ts'
 export { assertNoBarrel } from './closure.ts'
 export { renderHostHtml } from './host-template.ts'
 export { resolvePanel } from './adapters/raster.ts'
@@ -101,6 +105,17 @@ export interface CompileOptions {
   /** 项目级自定义原语模块（受控入口，见 primitives/custom.ts）；缺省无 */
   primitiveModules?: string[]
   faults?: CompileFault[]
+  /**
+   * 候选装配的来源信息（QP2-03）：给了就封成 'assembly' 凭据，否则封成 'project'。
+   * 封存只在 compilePlan 一处发生——两个入口各封一次会各自漂移。
+   */
+  assembly?: {
+    version: string
+    digest: string
+    roots: Array<{ kind: 'project' | 'packaged' | 'extra' | 'fixture' | 'unknown'; path: string }>
+    stages: Record<string, { stage: string; rootKind: string }>
+    atoms: Array<{ stage: string; atom: string; instancePath: string }>
+  }
 }
 
 function globalNameFor(index: number): string {
@@ -398,7 +413,7 @@ export async function compilePlan(
 
   const closure = computeClosure(instances, manifests, bundles)
 
-  return {
+  const artifact = {
     [Symbol.for('framegantry.BuildArtifact')]: true,
     planDigest: digestOf(plan),
     workDir,
@@ -411,6 +426,24 @@ export async function compilePlan(
     assetFiles,
     hostHtmlDigest: sha256Hex(html)
   } as unknown as BuildArtifact
+
+  // 捕获身份的唯一权威在编译产物一侧：在这一处封存，runtime 接纳/恢复/分片时验它。
+  sealCaptureIntoArtifact({
+    source: opts.assembly ? 'assembly' : 'project',
+    ...(opts.assembly
+      ? {
+          assemblyVersion: opts.assembly.version,
+          assemblyDigest: opts.assembly.digest,
+          roots: opts.assembly.roots,
+          stages: opts.assembly.stages,
+          atoms: opts.assembly.atoms
+        }
+      : {}),
+    plan,
+    artifact
+  })
+
+  return artifact
 }
 
 /**【字体】把主题声明的字体巨集发出去，并复制存在的文件；不存在的保留规则（让 404 真的发生）。 */

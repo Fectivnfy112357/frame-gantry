@@ -4,6 +4,14 @@
 
 ## Unreleased
 
+### 捕获接纳需要编译凭据（候选装配线）
+
+`compile` / `compileAssembly` 产出的 BuildArtifact 现在带一枚不透明捕获凭据（不可枚举字段，不进 fingerprint / run-manifest）。`renderArtifact` 在接纳时重算约束、组件 bundle、vendor、资产字节与宿主页摘要，任一不符即抛 `RefuseError`：`E_CAPTURE_CREDENTIAL_ABSENT`（产物不是本仓库编译产出）或 `E_CAPTURE_CREDENTIAL_MISMATCH`（编译后被替换）。该拒绝不是门禁裁决，`--force` / waiver 不能放行。分段续渲的段元数据新增 `credentialDigest`，缺该字段的旧段不续用（重渲该段，不把来历不明的帧当成功）。既有产物需重新编译后再捕获。
+
+### CLI 新增 `--assembly`（候选装配图）
+
+`framegantry <render|preflight> --assembly <file>` 读取独立版本线 `qpa/1.0.0` 的装配图，经生产 resolver 编译并（render 时）捕获。图不可解释返回 11（F3，`reason` 为 `E_ASM_*`，带阶段/组件版本/声明指针），旗标互斥或输入不是 JSON 返回 20；成功也只返回 12（候选链不跑发布门禁，不产出发布合格结论）。该开关与 `--project`/`--stdin`、`--components-dir`/`--primitive`、`--range`/`--segments` 互斥。生产入口与退出码语义未改。
+
 ### SDK 本地 tarball 直接使用随包组件与主题
 
 SDK 根据自身安装位置解析包内 `components/`，外部工程不再需要手工复制内置组件。工程自己的 `components/` 与主题文件优先；缺失的组件或主题由包内内容补充。工程目录没有 `packages/engine` 源码也可调用 SDK 流程。该说明是本地包行为记录，不表示仓库已对外发布。

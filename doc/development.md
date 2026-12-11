@@ -1463,6 +1463,26 @@ export interface RunManifest {
 
 **D10 `checkSubject` 的报告边界**：它只校验调用方提供的 `visibleRatio` / `occluded` 样本并做阈值算术，不渲染、不采帧、不判定画面里的前后或遮挡关系。`tests/fixtures/subject/subject-report.json` 标记 `evidenceSource: synthetic-fixture`；三例是给定观测的自证：可见比例 0.2（80% 出画）→ `fail` / `SUBJECT_VISIBILITY_BELOW_MINIMUM`；后方柱子的 `occluded=false` → `pass`；遮脸样本 3/4 帧 `occluded=true` → `fail` / `SUBJECT_OCCLUDED_RATIO_EXCEEDED`、`occlusion.ratio=0.75`。这些结果不构成真实画面采样证据。用例：`UT-AUTHORING-SUBJECT-01..05`。
 
+### 3.15 候选装配线（QP2）：装配契约、解释器与捕获凭据
+
+**状态**：候选链，不切生产入口。生产 `compile`/`run` 仍按 Project 输入走；候选链只多了一条「声明式装配图 → 生产 resolver → 编译 → 捕获」的通路，CLI 用 `--assembly` 显式进入。成功也不返回 0——候选链不跑发布门禁，成功只表示「图可解释且能捕获」，退出码 12。
+
+| 落点 | 文件 | 拥有的事实 |
+| --- | --- | --- |
+| 装配契约 | `packages/engine/schema/src/assembly.ts` | 独立版本线 `qpa/1.0.0`、阶段/表面原子表、禁绑定键、有界上限、R1/R2/R3 形状、`AssemblyRefusal` |
+| 捕获凭据 | `packages/engine/schema/src/assembly-credential.ts` | 凭据封存、逐面比对、不可枚举挂载（不进任何序列化产物） |
+| 装配解析 | `packages/engine/registry/src/assembly-resolve.ts` | 根覆盖/补充/冲突、根内重复、版本不回落、夹具根隔离 |
+| 全量命中 | `packages/engine/registry/src/loader.ts` 的 `componentHits` | 按来源分类的全部命中（解析器不取第一个） |
+| 解释器与编译 | `packages/engine/compiler/src/assembly.ts` | 阶段/槽位/求解臂、R1/R2/R3 结构判定、`compileAssembly` |
+| 封存 | `packages/engine/compiler/src/credential.ts` | 从盘上 bundle/vendor/资产字节构建 sealed，`compilePlan` 单点封存 |
+| 接纳与分片 | `packages/engine/runtime/src/credential.ts` | 重算可重算面、拒绝理由、`segmentReuseVerdict` |
+
+**拒绝映射（不造码、不加门号）**：图/装配层不可解释抛 `AssemblyRefusal`（继承 `RefuseError`，`reason` 是 `E_ASM_*`），CLI 走既有 F3 → 退出码 11；旗标互斥、文件缺失、非 JSON 等外层输入问题仍是用法错误 20；合法图进入后由既有门禁结果决定 10/12，候选链自身不回 0。捕获接纳失败抛 `RefuseError("E_CAPTURE_CREDENTIAL_ABSENT" | "E_CAPTURE_CREDENTIAL_MISMATCH")`，同样 11，且不产生帧目录；它不是 `GateVerdict`，`--force`/waiver 对它无效。
+
+**用例**：`UT-QC-01`～`UT-QC-04`（契约：版本/字段/禁绑定、有界、规范路径、求解级别与 authoring 一致）、`UT-QC-05`～`UT-QC-10`（解析：覆盖/补充/冲突/根内重复/版本不回落/夹具根/额外根越界与缺失）、`UT-QC-11`～`UT-QC-13`（阶段/槽位/求解臂）、`UT-QC-14`（分片续用判据）、`SIL-QC-01`（超预算不降级、错阶段不换臂、未知槽位不吞）、`CT-QC-01`（凭据可复算 + 篡改 bundle 后接纳拒绝且不出帧）、`CT-QC-02`（安装态来源与项目根覆盖）、`CT-QC-04`～`CT-QC-06`（R1/R2/R3 结构正反例）、`CT-QC-07`（CLI 11/20/12 三分）。
+
+**未证**：R1/R2/R3 只做结构判定，不做语义识别与遮挡取证（归 QP4）；真 HyperFrames 的分片续渲只验证了纯判据 `segmentReuseVerdict`，没有跑多段续渲；`--assembly` 不支持 `--range`/`--segments`（显式 20，不静默忽略）。
+
 ## 5. 规格与实现的差异登记
 
 本节只登记**已经发生**的规格与实现分叉：每一条都能被一条命令或一处代码复核。阶段计划、落地顺序、各阶段实施现状与成本不在本仓（见 §9），所以本节不按阶段组织，只按发现它所处的能力线分两组。

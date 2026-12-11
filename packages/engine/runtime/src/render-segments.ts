@@ -16,6 +16,7 @@ import { parseAccessLog } from './requests.ts'
 import type { BuildArtifact, RenderPlan } from '@framegantry/schema'
 import type { RequiredFlag } from './argv.ts'
 import type { SegmentPlanEntry } from './segments.ts'
+import { admitCapture, segmentReuseVerdict } from './credential.ts'
 
 export interface SegmentRenderOptions {
   root: string
@@ -96,7 +97,8 @@ async function renderSegmented(
   plan: RenderPlan,
   opts: SegmentRenderOptions,
   segments: readonly SegmentPlanEntry[],
-  framesDir: string
+  framesDir: string,
+  credentialDigest: string
 ): Promise<SegmentRenderOutput> {
   mkdirSync(framesDir, { recursive: true })
   const outcomes: SegmentRunOutcome[] = []
@@ -119,18 +121,22 @@ async function renderSegmented(
       try {
         const meta = JSON.parse(readFileSync(metaPath, 'utf8')) as {
           planDigest?: string
+          credentialDigest?: string
           frames?: number
           env?: FrameStageResult['renderEnv']
         }
         const present = scanFrameFiles(dir).length
         // 环境观测也必须落到段元数据里：没有它就不续渲（整片的 renderEnv 取第一段，
         // 编不出「段的环境」会让 fingerprint 记成 unknown，比重渲一次更贵）。
-        if (
-          meta.planDigest === planDigest &&
-          meta.frames === seg.frames &&
-          present === seg.frames &&
-          meta.env !== undefined
-        ) {
+        // 凭据摘要同样必须一致：换了编译产物后，旧段不是「同一份捕获」。
+        const verdict = segmentReuseVerdict({
+          meta,
+          planDigest,
+          credentialDigest,
+          frames: seg.frames,
+          present
+        })
+        if (verdict.reuse) {
           const files = scanFrameFiles(dir)
           outcomes.push({
             index: seg.index,
@@ -142,7 +148,7 @@ async function renderSegmented(
             killed: null,
             waitingLockMs: 0,
             durationMs: 0,
-            env: meta.env
+            env: meta.env as FrameStageResult['renderEnv']
           })
           continue
         }
@@ -175,7 +181,14 @@ async function renderSegmented(
     writeFileSync(
       metaPath,
       JSON.stringify(
-        { planDigest, start: seg.start, end: seg.end, frames: seg.frames, env: result.renderEnv },
+        {
+          planDigest,
+          credentialDigest,
+          start: seg.start,
+          end: seg.end,
+          frames: seg.frames,
+          env: result.renderEnv
+        },
         null,
         2
       ) + '\n'
@@ -261,11 +274,13 @@ export async function renderArtifact(
   plan: RenderPlan,
   opts: SegmentRenderOptions
 ): Promise<SegmentRenderOutput> {
+  // 接纳（QP2-03）：凭据必须存在且与盘上产物一致，否则这次捕获不成立——不起浏览器、不产生帧。
+  const credential = admitCapture(artifact, plan)
   const framesDir = opts.framesDir ?? join(opts.outDir, 'frames')
   mkdirSync(framesDir, { recursive: true })
 
   const segments = opts.segments ?? []
-  if (segments.length > 1) return renderSegmented(artifact, plan, opts, segments, framesDir)
+  if (segments.length > 1) return renderSegmented(artifact, plan, opts, segments, framesDir, credential.digest)
 
   const only = segments[0]
   const partial = only !== undefined && (only.start > 0 || only.end < plan.durationFrames - 1) ? only : undefined
