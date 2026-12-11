@@ -57,6 +57,20 @@ assert.notDeepEqual(
   lookingRight.find(({ id }) => id === 'right-eye-iris')
 )
 assert.throws(() => solveFace({ head, yaw: 2 }), /expected a finite number/)
+if (fittedStyle?.eyes?.form) {
+  const eyes = fittedStyle.eyes
+  const base = solveFace({ head, eyes: { ...eyes, form: { ...eyes.form, seat: 0 } } })
+  const lowered = solveFace({ head, eyes: { ...eyes, form: { ...eyes.form, seat: 0.14 } } })
+  const shape = (layers, id) => layers.find((item) => item.id === id).contour
+  for (const id of ['left-eye', 'right-eye', 'left-eye-iris', 'right-eye-iris']) {
+    assert.ok(
+      Math.min(...shape(lowered, id).map(([, y]) => y)) > Math.min(...shape(base, id).map(([, y]) => y)),
+      id + ' did not follow the eye seat'
+    )
+  }
+  assert.deepEqual(shape(base, 'face'), shape(lowered, 'face'))
+  assert.throws(() => solveFace({ head, eyes: { form: { innerTaper: 2 } } }), /expected a finite number/)
+}
 
 function visibleAreas(imageScene, ids) {
   return Object.fromEntries(

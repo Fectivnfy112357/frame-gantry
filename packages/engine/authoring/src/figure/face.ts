@@ -1,6 +1,7 @@
 import { fail } from '../errors.ts'
 import { pointInPoly } from '../geometry/geom.ts'
 import type { PathCmd } from '../geometry/path.ts'
+import { eyeAperture, eyeUpperBand, type EyeForm } from './eye-form.ts'
 import { oval, projectPath, sideHairPaths, type Contour, type Point, type ProjectPoint } from './face-geometry.ts'
 
 export interface FaceAppearance {
@@ -25,6 +26,7 @@ export interface FaceInput {
     lashes?: number
     upperLid?: number
     lashFan?: number
+    form?: EyeForm
   }
   cheeks?: { light?: number; shade?: number }
   sideHair?: { colors: readonly string[]; reach?: number; sweep?: number; separation?: number }
@@ -94,6 +96,14 @@ export function solveFace(input: FaceInput): FaceLayer[] {
   const lashes = fraction(input.eyes?.lashes, 'eyes/lashes', 0, 0, 1)
   const upperLid = fraction(input.eyes?.upperLid, 'eyes/upperLid', 0, 0, 1)
   const lashFan = fraction(input.eyes?.lashFan, 'eyes/lashFan', 0, 0, 1)
+  const form = input.eyes?.form
+  const seat = fraction(form?.seat, 'eyes/form/seat', 0, -0.08, 0.16)
+  const eyeWidth = fraction(form?.width, 'eyes/form/width', 1, 0.65, 1.25)
+  const upperArc = fraction(form?.upperArc, 'eyes/form/upperArc', 1, 0.65, 1.6)
+  const lowerArc = fraction(form?.lowerArc, 'eyes/form/lowerArc', 1, 0.65, 1.6)
+  const irisHeight = fraction(form?.irisHeight, 'eyes/form/irisHeight', 1, 0.85, 1.5)
+  const farDrop = fraction(form?.farDrop, 'eyes/form/farDrop', 0, 0, 0.18)
+  const innerTaper = fraction(form?.innerTaper, 'eyes/form/innerTaper', 0, 0, 1)
   const cheekLight = fraction(input.cheeks?.light, 'cheeks/light', 0, 0, 1)
   const cheekShade = fraction(input.cheeks?.shade, 'cheeks/shade', 0, 0, 1)
   const hairReach = fraction(input.sideHair?.reach, 'sideHair/reach', 0, 0, 1)
@@ -162,8 +172,8 @@ export function solveFace(input: FaceInput): FaceLayer[] {
     const id = side === -1 ? 'left-eye' : 'right-eye'
     const near = side * yaw
     const x = center + side * (0.202 + near * 0.025) * spacing
-    const y = 0.561 - near * 0.032
-    const w = 0.143 * (1 + near * 0.25)
+    const y = 0.561 + seat - near * (0.032 + farDrop)
+    const w = 0.143 * (1 + near * 0.25) * eyeWidth
     const h = 0.135 * openness * (1 + near * 0.12)
     return { id, side, x, y, w, h, irisX: x + gaze * w * 0.63 }
   })
@@ -218,54 +228,17 @@ export function solveFace(input: FaceInput): FaceLayer[] {
   for (const { id, side, x, y: baseline, w, h, irisX } of eyes) {
     const y = baseline + eyeOffset
     const outer = y - lift * w
-    const inner = y + h * 0.24
-    const aperture = (outline: number): PathCmd[] => [
-      ['M', x - side * (w + outline), inner],
-      [
-        'C',
-        x - side * w * 0.47,
-        y - h * 1.12 - outline,
-        x + side * w * 0.54,
-        y - h * 1.33 - outline,
-        x + side * (w + outline),
-        outer
-      ],
-      [
-        'C',
-        x + side * w * 0.63,
-        y + h * 1.04 + outline / 3,
-        x - side * w * 0.5,
-        y + h * 0.94 + outline / 3,
-        x - side * (w + outline),
-        inner
-      ],
-      ['Z']
-    ]
-    add(id + '-lash', [line], aperture(0.022), { clipTo: 'face' })
-    add(id, ['#faf8ee', '#d1dedb'], aperture(0), { clipTo: 'face', direction: [0, -1] })
-    add(id + '-iris', iris, oval(irisX, y - h * 0.06, w * 0.63, h * 1.08), { clipTo: id, direction: [0, 1] })
-    add(id + '-pupil', ['#183943'], oval(irisX, y, w * 0.234, h * 0.73), { clipTo: id + '-iris' })
+    const inner = y + h * (0.24 - innerTaper * 0.34)
+    const geometry = { x, y, w, h, side, inner, outer, upperArc, lowerArc, innerTaper }
+    add(id + '-lash', [line], eyeAperture(geometry, form ? 0.011 : 0.022), { clipTo: 'face' })
+    add(id, ['#faf8ee', '#d1dedb'], eyeAperture(geometry, 0), { clipTo: 'face', direction: [0, -1] })
+    add(id + '-iris', iris, oval(irisX, y - h * 0.06, w * 0.63, h * 1.08 * irisHeight), {
+      clipTo: id,
+      direction: [0, 1]
+    })
+    add(id + '-pupil', ['#183943'], oval(irisX, y, w * 0.234, h * 0.73 * irisHeight), { clipTo: id + '-iris' })
     if (upperLid > 0) {
-      const band = h * upperLid
-      add(
-        id + '-upper-lid',
-        [line],
-        [
-          ['M', x - side * w, inner],
-          ['C', x - side * w * 0.47, y - h * 1.12, x + side * w * 0.54, y - h * 1.33, x + side * w, outer],
-          [
-            'C',
-            x + side * w * 0.53,
-            y - h * 1.33 - band * 0.91,
-            x - side * w * 0.45,
-            y - h * 1.12 - band * 0.3,
-            x - side * w,
-            inner
-          ],
-          ['Z']
-        ],
-        { clipTo: 'face' }
-      )
+      add(id + '-upper-lid', [line], eyeUpperBand(geometry, upperLid), { clipTo: 'face' })
     }
     if (lashes > 0 && lashFan === 0) {
       const tip = x + side * w * (1 + lashes * 0.34)
