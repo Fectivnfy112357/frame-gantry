@@ -1,6 +1,6 @@
 export function buildFigure(draw, alternate = false, attachedReturn = false, fabricStudy = false) {
   const { frame, resizeFrame, orientFrame, span, ribbon, attach, spaceRibbonByLength, pinRibbonWidths, bendRibbonTip,
-    shapeRibbonBends, bowRibbonSegments, cutRibbon, band, fringe, panel, between, beyond, beside, region, cover,
+    shapeRibbonBends, bowRibbonSegments, cutRibbon, band, fringe, panel, panelStrip, between, beyond, beside, region, cover,
     capsule, lens, arc, flare, materialLight, silhouette } = draw
   const garment = capsule({ lean: -.12, taper: .38, roundness: .19 })
   const stocking = capsule({ lean: .07, taper: -.11, roundness: .10 })
@@ -163,6 +163,9 @@ export function buildFigure(draw, alternate = false, attachedReturn = false, fab
         placement: region([between('collar', 'shoulder-left', .65), between('shoulder-left', 'thigh-left', .30),
           between('waist', 'thigh-left', .20), between('collar', 'waist', .20)], .12) }] : []),
       ...(!alternate ? [inlay('vest', 'linen', [.18, .80], 'center', .44, { opacity: .45 })] : []),
+      ...(!alternate ? [{ id: 'front-panel', color: 'linen', outline: false, edgeSampling: 'area',
+        tint: [-12, .01, -.23],
+        placement: panelStrip('vest', [.16, .94], [.55, .65], [.45, .55]) }] : []),
       ...(alternate ? [{ id: 'sash', color: 'rose', outline: false, lighting: 'lacquer',
         placement: cutRibbon(ribbon(['shoulder-left', 'chest', 'waist', 'thigh-right'], 'limb', 'tapered',
           { left: [1, .7, 1], right: [1, 1.3, 1] }, { depth: .22, spread: .5 }), [.22, .75], [.18, .82]) },

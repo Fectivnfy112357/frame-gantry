@@ -44,6 +44,12 @@ const courierSketch = buildCourier(figureSketchTools)
 const courier = checkRender('courier', courierSketch)
 const courierFabricSketch = buildCourier(figureSketchTools, true)
 const courierFabric = checkRender('courier-fabric', courierFabricSketch)
+const originalFacing = compileFigureSketch(courierFabricSketch).parts.find(({ id }) => id === 'coat-facing')
+assert.equal(originalFacing.clipTo, 'coat')
+const widenedCoat = { ...courierFabricSketch, pieces: courierFabricSketch.pieces.map((part) => part.id === 'coat'
+  ? { ...part, placement: { ...part.placement, breadth: part.placement.breadth * 1.3 } } : part) }
+assert.notDeepEqual(compileFigureSketch(widenedCoat).parts.find(({ id }) => id === 'coat-facing').resolvedPath,
+  originalFacing.resolvedPath)
 const unshadowedFabric = { ...courierFabricSketch, pieces: courierFabricSketch.pieces.map((part) => part.id === 'coat'
   ? { ...part, contactShadow: undefined } : part) }
 const unshadowedPixels = renderFigureSketch(unshadowedFabric).pixels

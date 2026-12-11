@@ -26,6 +26,7 @@ type Placement = { kind: 'frame'; at: Landmark; width: Width; height: Width; sca
     guideWidths?: readonly { left: number; right: number }[]; tension?: number; segmentBows?: readonly number[] }
   | { kind: 'band'; on: string; along: Range; across: BandAcross; extend?: true }
   | { kind: 'panel'; on: string; along: Range; lane: 'left' | 'center' | 'right'; breadth: number }
+  | { kind: 'panel-strip'; on: string; along: Range; from: Range; to: Range }
   | { kind: 'region'; through: readonly Landmark[]; roundness: number }
 type Range = readonly [number, number]
 type BandAcross = Range | { start: Range; middle: Range; end: Range }
@@ -43,7 +44,7 @@ type Piece = Omit<Part, 'parent' | 'offset' | 'at' | 'size' | 'rotation' | 'reso
   { placement: Extract<Placement, { kind: 'frame' | 'span' | 'panel' }>; shape: Part['shape'] }
   | { placement: Extract<Placement, { kind: 'ribbon' }>; shape?: never; materialFlow?: 'along-ribbon' }
   | { placement: Extract<Placement, { kind: 'band' }>; shape?: never; materialFlow?: 'along-ribbon' }
-  | { placement: Extract<Placement, { kind: 'region' }>; shape?: never }
+  | { placement: Extract<Placement, { kind: 'region' | 'panel-strip' }>; shape?: never }
 )
 type Gesture = 'rest' | 'touch-collar' | 'wave'
 type ArmGuide = { gesture: Gesture; reach?: number; flare?: number; sleeve?: number }
@@ -90,6 +91,8 @@ export interface FigureSketch {
 export const figureSketchTools = {
   ...pixelShapes,
   materialLight,
+  panelStrip: (on: string, along: Range, from: Range, to: Range = from):
+    Extract<Placement, { kind: 'panel-strip' }> => ({ kind: 'panel-strip', on, along, from, to }),
   attach: (ribbon: string, options: Omit<RibbonAttachment, 'ribbon'>): RibbonAttachment =>
     ({ ribbon, ...options }),
   beside: (from: Joint, to: Joint, along: number, across: number): Landmark =>
@@ -440,6 +443,30 @@ export function compileFigureSketch(sketch: FigureSketch) {
       const points = placement.through.map(resolve)
       return { ...part, shape: 'oval', size: [1, 1], coverageSamples: 4,
         resolvedPath: regionPath(points, placement.roundness) }
+    }
+    if (placement.kind === 'panel-strip') {
+      const span = spans.get(placement.on)
+      if (!span) throw new Error('A panel strip requires an earlier unclipped span: ' + part.id)
+      const [start, end] = placement.along
+      if (!(start >= 0 && start < end && end <= 1) || [placement.from, placement.to].some(([left, right]) =>
+        !(left >= 0 && left < right && right <= 1))) {
+        throw new Error('Panel strip intervals must increase within [0, 1]: ' + part.id)
+      }
+      const cos = Math.cos(span.angle)
+      const sin = Math.sin(span.angle)
+      const sections = Array.from({ length: 9 }, (_, i) => {
+        const fraction = i / 8
+        const t = start + (end - start) * fraction
+        const width = span.width * (span.profile ? widthScale(span.profile, t) : 1)
+        const dy = (t - .5) * span.length
+        return placement.from.map((edge, j) => {
+          const dx = (edge + (placement.to[j] - edge) * fraction - .5) * width
+          return { x: span.center.x + dx * cos - dy * sin, y: span.center.y + dx * sin + dy * cos }
+        })
+      })
+      const polygon = [...sections.map(([left]) => left), ...sections.reverse().map(([, right]) => right)]
+      return { ...part, shape: 'oval', size: [1, 1], coverageSamples: 4, clipTo: placement.on,
+        resolvedPath: polygonPath(polygon) }
     }
     if (placement.kind === 'panel') {
       const span = spans.get(placement.on)

@@ -1,5 +1,5 @@
 export function buildCourier(draw, fabricStudy = false) {
-  const { frame, span, ribbon, attach, shapeRibbonBends, band, fringe, panel, between, region,
+  const { frame, span, ribbon, attach, shapeRibbonBends, band, fringe, panel, panelStrip, between, region,
     capsule, lens, flare, cover, resizeFrame, orientFrame } = draw
   const rounded = capsule({ lean: 0, taper: .1, roundness: .3 })
   const boot = flare({ opening: .72, hem: 1, slant: .08 })
@@ -40,6 +40,8 @@ export function buildCourier(draw, fabricStudy = false) {
         tintField: { center: [10, .05, .09] } },
       { id: 'coat-seam', shape: rounded, color: 'lash', outline: false,
         placement: panel('coat', [.15, .90], 'center', .12) },
+      ...(fabricStudy ? [{ id: 'coat-facing', color: 'rose', outline: false, edgeSampling: 'area',
+        tint: [-8, -.12, -.15], placement: panelStrip('coat', [.10, .92], [.26, .42], [.36, .48]) }] : []),
       ...['left', 'right'].flatMap((side) => [
         { id: side + '-sleeve', color: 'rose', tint: [-14, -.13, -.17], lighting: 'satin',
           placement: shapeRibbonBends(ribbon(['shoulder-' + side, 'elbow-' + side, between('elbow-' + side, 'hand-' + side, .85)],
