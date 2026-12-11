@@ -197,6 +197,11 @@ export async function inspectFilm(o: DiagnosticOptions): Promise<DiagnosticRepor
     '焦点/主体正确性、转场类型、语义空白：像素读数判不了，本报告不给结论',
     '真实对象数、字幕轨与原始字号：只从内部结构记录的声明/解算读；像素不反推'
   ]
+  if (step > 1) {
+    notJudged.push(
+      '覆盖率按每 ' + String(step) + ' 帧抽样：偏离区间是抽样帧的合并结果，未抽到的帧没有观测（不是「已判正常」）'
+    )
+  }
   if (!Number.isFinite(fps) || fps <= 0)
     warnings.push('fps unreadable from the container: timebase-dependent hints are weakened')
 
