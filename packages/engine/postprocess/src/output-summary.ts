@@ -40,7 +40,9 @@ export async function probeFrameTimes(path: string): Promise<OutputSummaryValue[
   for (let i = 1; i < shifted.length; i++) steps.push((shifted[i] as number) - (shifted[i - 1] as number))
   const min = steps.length > 0 ? Math.min(...steps) : null
   const max = steps.length > 0 ? Math.max(...steps) : null
-  const uniform = min !== null && max !== null && max - min <= 1e-6
+  // 「等距」按 1 ms 容差判：容器时基量化会让相邻步长差 1e-6 s 量级（实测 0.041666 vs 0.041667），
+  // 用 1e-6 判会把每一条 CFR 片都写成「非等距」。1 ms 仍远小于 240fps 的帧距（4.17 ms），真 VFR 判得出。
+  const uniform = min !== null && max !== null && max - min <= 1e-3
   return {
     count: times.length,
     firstSec: 0,
