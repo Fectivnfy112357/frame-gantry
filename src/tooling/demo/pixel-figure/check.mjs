@@ -38,6 +38,14 @@ assert.ok(trace.contributions.every((items) => items.reduce((sum, item) => sum +
 const alternate = checkRender('alternate', alternateSketch)
 const courierSketch = buildCourier(figureSketchTools)
 const courier = checkRender('courier', courierSketch)
+const sweptScarf = { ...courierSketch, pieces: courierSketch.pieces.map((part) => part.id === 'scarf-return-glint'
+  ? { ...part, placement: figureSketchTools.band('scarf-return', [.28, .75],
+    { sections: [[.55, .85], [.38, .68], [.55, .85], [.68, .96], [.55, .85]] }) } : part) }
+const sweptParts = compileFigureSketch(sweptScarf).parts
+const fixedParts = compileFigureSketch(courierSketch).parts
+assert.deepEqual(sweptParts.filter(({ id }) => id !== 'scarf-return-glint').map(({ resolvedPath }) => resolvedPath),
+  fixedParts.filter(({ id }) => id !== 'scarf-return-glint').map(({ resolvedPath }) => resolvedPath))
+assert.ok(renderFigureSketch(sweptScarf).pixels.some((value, i) => value !== courier.data[i]))
 const lateralProbe = { ...courierSketch, pieces: [
   ...courierSketch.pieces,
   ...['shoulder-right', 'elbow-right', figureSketchTools.beside('shoulder-right', 'elbow-right', .5, .25)]

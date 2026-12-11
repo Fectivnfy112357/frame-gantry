@@ -29,6 +29,7 @@ type Placement = { kind: 'frame'; at: Landmark; width: Width; height: Width; sca
   | { kind: 'region'; through: readonly Landmark[]; roundness: number }
 type Range = readonly [number, number]
 type BandAcross = Range | { start: Range; middle: Range; end: Range }
+  | { sections: readonly [Range, Range, Range, Range, Range] }
 type RibbonEdges = { left: WidthProfile; right: WidthProfile }
 type RibbonProfile = 'flowing' | 'tapered' | 'open-ended'
 type RibbonFork = { depth: number; spread: number }
@@ -222,14 +223,17 @@ function splitTip(polygon: Point[], { depth, spread }: RibbonFork): Point[] {
 }
 
 function bandPolygon(polygon: Point[], along: Range, across: BandAcross, extend = false): Point[] {
-  const [head, middleSection, tail] = 'start' in across
-    ? [across.start, across.middle, across.end]
-    : [across, across, across]
+  if ('sections' in across && across.sections.length !== 5) {
+    throw new Error('A segmented band needs five cross-sections')
+  }
+  const crossSections = 'sections' in across ? across.sections : 'start' in across
+    ? [across.start, across.middle, across.end] as const
+    : [across, across, across] as const
   if (!(along[0] >= 0 && along[0] < along[1] && along[1] <= 1)) {
     throw new Error('Band length interval must increase within [0, 1]')
   }
   const [min, max] = extend ? [-.75, 1.75] : [0, 1]
-  for (const [start, end] of [head, middleSection, tail]) {
+  for (const [start, end] of crossSections) {
     if (!(start >= min && start < end && end <= max)) throw new Error('Band width is outside its permitted range')
   }
   const last = polygon.length / 2 - 1
@@ -237,15 +241,28 @@ function bandPolygon(polygon: Point[], along: Range, across: BandAcross, extend 
   const stations = [start]
   for (let i = Math.floor(start) + 1; i < end; i++) stations.push(i)
   if (stations.length === 1) stations.push((start + end) / 2)
+  if ('sections' in across) {
+    for (const fraction of [.25, .5, .75]) {
+      const station = start + (end - start) * fraction
+      if (!stations.includes(station)) stations.push(station)
+    }
+    stations.sort((a, b) => a - b)
+  }
   stations.push(end)
+  const [first, second, third, fourth, fifth] = crossSections
+  const profile = (edge: 0 | 1): WidthProfile => fourth && fifth
+    ? [first[edge], second[edge], third[edge], fourth[edge], fifth[edge]]
+    : [first[edge], second[edge], third[edge]]
+  const left = profile(0)
+  const right = profile(1)
   const sections = stations.map((station) => {
     const i = Math.min(Math.floor(station), last - 1)
     const a = mixPoint(polygon[i], polygon[i + 1], station - i)
     const b = mixPoint(polygon[polygon.length - 1 - i], polygon[polygon.length - 2 - i], station - i)
     const t = (station - start) / (end - start)
     const taper = Math.min(1, t * 8, (1 - t) * 8)
-    const lower = widthScale([head[0], middleSection[0], tail[0]], t)
-    const upper = widthScale([head[1], middleSection[1], tail[1]], t)
+    const lower = widthScale(left, t)
+    const upper = widthScale(right, t)
     const middle = (lower + upper) / 2
     const half = (upper - lower) * taper / 2
     return [mixPoint(a, b, middle - half), mixPoint(a, b, middle + half)]

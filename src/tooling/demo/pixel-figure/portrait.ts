@@ -96,7 +96,12 @@ export function buildFigure(draw, alternate = false, attachedReturn = false) {
           lighting: materialLight('lacquer', side === 'left' ? 0 : .65) },
         ...(side === 'right' ? [{ id: 'right-tress-glint', color: 'turquoise', outline: false,
           feather: .22, opacity: .2, tint: [0, -.1, .24], materialFlow: 'along-ribbon',
-          placement: band('right-tress', [.47, .70], [.18, .41]), lighting: materialLight('lacquer', 0) }] : [])
+          placement: band('right-tress', [.47, .70], [.18, .41]), lighting: materialLight('lacquer', 0) },
+        { id: 'right-tress-sweep-glint', color: 'turquoise', outline: false,
+          feather: .22, opacity: .35, tint: [0, -.1, .24], materialFlow: 'along-ribbon',
+          placement: band('right-tress', [.10, .30],
+            { sections: [[.51, .59], [.30, .48], [.40, .70], [.63, .79], [.51, .59]] }),
+          lighting: materialLight('lacquer', 0) }] : [])
       ]),
       ...['left', 'right'].flatMap((side) => [
         { id: side + '-thigh', shape: stocking, color: 'skin',
