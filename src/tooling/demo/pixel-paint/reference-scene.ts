@@ -1,34 +1,13 @@
 // 这份场景由调用方组装。比例与锚点属于画作；引擎把它们换算成输出网格。
 import { artDirection } from './art-direction.ts'
-const leftHair = [
-  ['M', .64, 0], ['C', .84, .04, .97, .19, .81, .40], ['C', .67, .58, .56, .69, .57, .78],
-  ['L', .44, .96], ['L', .37, .91], ['L', .28, 1], ['L', .20, .94], ['L', .23, .87],
-  ['L', .12, .88], ['L', .14, .80], ['Q', .01, .80, 0, .68], ['Q', .05, .61, .12, .53],
-  ['C', .16, .38, .27, .32, .41, .22], ['Z']
-]
-const rightHair = [
-  ['M', .17, 0], ['C', .47, .02, .67, .08, .66, .30], ['Q', .86, .36, .85, .51],
-  ['C', .94, .61, 1.02, .70, .89, .89], ['L', .76, .93], ['L', .73, .98],
-  ['L', .44, 1], ['L', .29, .92], ['Q', .33, .84, .23, .74], ['C', .11, .66, .20, .54, .03, .39],
-  ['Z']
-]
-const lid = [
-  ['M', 0, .28], ['Q', .18, .02, .50, .03], ['Q', .77, .04, .95, .22],
-  ['L', 1, .51], ['L', .96, .82], ['Q', .77, 1, .46, 1], ['Q', .20, .99, .04, .83], ['Z']
-]
-const upperLash = [
-  ['M', 0, .85], ['L', .05, .37], ['Q', .45, -.06, .90, .27], ['L', 1, .75],
-  ['L', .90, .64], ['Q', .51, .32, .11, .71], ['Z']
-]
-const curvedRibbon = [
-  ['M', .45, .08], ['C', .38, .28, .36, .57, .16, .71], ['L', 0, .94],
-  ['Q', .38, .97, .58, .77], ['C', .78, .60, .80, .23, 1, 0], ['Z']
-]
-const earWing = [
-  ['M', 0, .02], ['Q', .32, .12, .35, .41], ['Q', .59, .75, 1, .86],
-  ['L', .91, .96], ['L', .70, 1], ['Q', .30, .97, .17, .78], ['Z']
-]
-export const baseScene = {
+export function buildBaseScene(draw) {
+  const leftHair = draw.stroke({ bow: .37, taper: .55, rake: -.25, teeth: 4, carry: .12 })
+  const rightHair = draw.stroke({ bow: -.24, taper: .28, rake: .34, teeth: 2, carry: -.11 })
+  const lid = draw.lens({ lift: .54, belly: .46, squareness: .66, tilt: .04 })
+  const upperLash = draw.arc({ curvature: -.48, thickness: .24, taper: .20 })
+  const curvedRibbon = draw.arc({ curvature: -.23, thickness: .20, turn: -.84, taper: .62 })
+  const earWing = draw.lens({ lift: .22, belly: .38, tilt: .64, squareness: .35 })
+  return {
   cells: 64,
   pitch: 12,
   parts: [
@@ -96,22 +75,26 @@ export const baseScene = {
       lighting: { across: -.11, curve: .14, hueDrift: 12, rim: -.19,
         spots: [{ x: .47, y: .29, rx: .23, ry: .49, light: .30, hue: 8 }] } },
     { id: 'tuft', parent: 'fringe-base', color: 'blue', at: ['left', 'top'], size: [.32, .22],
-      shape: [['M', 0, .51], ['Q', .29, .02, .54, .05], ['C', .88, -.02, 1, .44, .96, 1],
-        ['L', .83, .95], ['Q', .87, .20, .54, .18], ['Q', .22, .25, .08, .54], ['Z']],
+      shape: draw.arc({ curvature: -.90, thickness: .09, turn: .62, taper: .52 }),
       offset: [.035, -.055], outline: false },
     { id: 'clip', parent: 'bangs', shape: 'bow', color: 'cyan', at: ['right', 'middle'], size: [.17, .20], offset: [.14, .04], lighting: 'enamel' },
     { id: 'ribbon', parent: 'shirt', shape: 'bow', color: 'ink', at: ['center', 'upper'], size: [.43, .33], offset: [0, .20] }
   ]
 }
+}
 
-export const scene = {
-  ...baseScene,
-  parts: baseScene.parts.map((part) => ({ ...part, ...artDirection.parts[part.id] })),
-  colorAdjustment: artDirection.colorAdjustment
+export function buildScene(draw) {
+  const baseScene = buildBaseScene(draw)
+  return {
+    ...baseScene,
+    parts: baseScene.parts.map((part) => ({ ...part, ...artDirection.parts[part.id] })),
+    colorAdjustment: artDirection.colorAdjustment
+  }
 }
 
 export default {
   mount(el, { authoring, slots }) {
+    const scene = buildScene(authoring.solve.pixelShapes)
     const cells = slots.label === 'fine' ? 128 : scene.cells
     const { width, height, pixels } = authoring.solve.pixelScene({ ...scene, cells })
     const canvas = document.createElement('canvas')

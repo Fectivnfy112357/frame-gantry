@@ -1,7 +1,8 @@
 import type { PathCmd } from '../../../../packages/engine/authoring/src/geometry/path.ts'
 import { hslToRgb, toHex } from '../../../../packages/engine/authoring/src/shading/color.ts'
 import { parseHex } from '../../../../packages/engine/raster/src/color.ts'
-import { paintPixels, type Layer } from './paint.ts'
+import { paintPixels, type Layer, type Surface } from './paint.ts'
+import { buildOutline, type ConstructedShape } from './shapes.ts'
 
 type Shape = 'oval' | 'lock' | 'bangs' | 'cap' | 'skirt' | 'apron' | 'tail' | 'tuft' | 'bow'
 type Color = 'blue' | 'cyan' | 'ink' | 'linen' | 'skin' | 'rose' | 'iris' | 'lash' | 'pleat' | 'pearl'
@@ -13,15 +14,17 @@ export interface Part {
   id: string
   parent?: string
   clipTo?: string
-  shape: Shape | PathCmd[]
+  shape: Shape | ConstructedShape
   color: Color
   size: [number, number]
   at?: [Horizontal, Vertical]
   offset?: [number, number]
   mirror?: boolean
   outline?: boolean
+  outlineStrength?: number
   feather?: number
   tint?: [number, number, number]
+  surface?: Surface
   shine?: { at: number; slope: number; width: number; strength: number }
   lighting?: 'satin' | 'skin' | 'folds' | 'enamel' | NonNullable<Layer['finish']>
 }
@@ -90,8 +93,8 @@ const finishes: Record<NonNullable<Part['lighting']>, NonNullable<Layer['finish'
 const xAnchor = { left: 0.21, center: 0.5, right: 0.79 }
 const yAnchor = { top: 0.1, upper: 0.3, middle: 0.5, lower: 0.7, bottom: 0.9 }
 
-function pathFor(shape: Shape | PathCmd[], left: number, top: number, w: number, h: number, mirror: boolean): PathCmd[] {
-  const tokens = (typeof shape === 'string' ? outlines[shape] : shape.flat().join(' ')).split(' ')
+function pathFor(shape: Part['shape'], left: number, top: number, w: number, h: number, mirror: boolean): PathCmd[] {
+  const tokens = (typeof shape === 'string' ? outlines[shape] : buildOutline(shape).flat().join(' ')).split(' ')
   const path: PathCmd[] = []
   while (tokens.length) {
     const command = tokens.shift()
@@ -111,7 +114,7 @@ export function drawPixelScene({ cells, pitch, parts, colorAdjustment }: {
   pitch: number
   parts: Part[]
   colorAdjustment?: ColorAdjustment
-}) {
+}, trace?: Parameters<typeof paintPixels>[1]) {
   const background = '#0b0f14'
   const bg = parseHex(background)
   const canvas = { x: 0, y: 0, w: cells, h: cells }
@@ -145,12 +148,14 @@ export function drawPixelScene({ cells, pitch, parts, colorAdjustment }: {
       color: [shade(-0.18, 8), shade(0, 0), shade(0.22, -12)],
       samples: 80,
       ...(part.outline === false ? {} : { outline: shade(-0.24, 4) }),
+      ...(part.outlineStrength !== undefined ? { outlineStrength: part.outlineStrength } : {}),
       ...(part.feather ? { feather: part.feather } : {}),
+      ...(part.surface ? { surface: part.surface } : {}),
       ...(part.lighting ? { finish: typeof part.lighting === 'string' ? finishes[part.lighting] : part.lighting } : {}),
       ...(part.shine ? { shine: part.shine } : {})
     }
   })
-  const logical = paintPixels({ width: cells, height: cells, background, layers })
+  const logical = paintPixels({ width: cells, height: cells, background, layers }, trace)
   if (pitch === 1) return logical
   const width = cells * pitch
   const pixels = new Uint8ClampedArray(width * width * 4)

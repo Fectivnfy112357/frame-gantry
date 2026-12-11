@@ -1,7 +1,11 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { decodePng } from '../../../../packages/engine/raster/src/png.ts'
 import { drawPixelScene, type ColorAdjustment, type Part } from './drawing.ts'
-import { baseScene } from './reference-scene.ts'
+import { buildBaseScene } from './reference-scene.ts'
+import { pixelShapes } from './shapes.ts'
+import { surfaceBasis, type Surface } from './paint.ts'
+
+const baseScene = buildBaseScene(pixelShapes)
 
 const ref = decodePng(readFileSync(process.argv[2]))
 const { cells, pitch } = baseScene
@@ -33,12 +37,14 @@ function score() {
 
 const initial = score()
 let best = initial.training
-function tune(values: number[], index: number, step: number, lower: number, upper: number) {
+function tune(values: number[], index: number, step: number, lower: number, upper: number,
+  apply?: (value: number) => void) {
   const center = values[index]
   let accepted = center
   for (const delta of [-step, step]) {
     values[index] = Number(Math.max(lower, Math.min(upper, center + delta)).toFixed(4))
     if (values[index] === center) continue
+    apply?.(values[index])
     const { training } = score()
     if (training < best) {
       best = training
@@ -46,6 +52,7 @@ function tune(values: number[], index: number, step: number, lower: number, uppe
     }
   }
   values[index] = accepted
+  apply?.(accepted)
 }
 
 const major = new Set(['tail', 'left-lock', 'right-lock', 'left-tip', 'right-tip', 'skirt', 'dress', 'apron',
@@ -70,7 +77,30 @@ for (const [position, proportion, degrees, light] of [[.042, .067, 8, .047], [.0
       tune(offset, axis, position, baseOffset - .08, baseOffset + .08)
       tune(part.size, axis, proportion, original.size[axis] * .78, original.size[axis] * 1.22)
     }
+    if (typeof part.shape !== 'string' && typeof original.shape !== 'string') {
+      const originalSpec = original.shape.spec
+      for (const [name, value] of Object.entries(part.shape.spec)) {
+        if (name === 'teeth') continue
+        const base = originalSpec[name]
+        const parameter = [value]
+        tune(parameter, 0, position * 2.4, base - .18, base + .18,
+          (next) => { part.shape.spec[name] = next })
+      }
+    }
   })
+}
+for (const part of parts) {
+  if (part.outline === false) continue
+  let strength = 1
+  for (const trial of [.25, .55, .80]) {
+    part.outlineStrength = trial
+    const { training } = score()
+    if (training < best) {
+      best = training
+      strength = trial
+    }
+  }
+  part.outlineStrength = strength
 }
 // 局部调色保留同类材质的主题色，通过少量参数解决各区域的照明差异。
 for (const [degrees, amount] of [[7, .034], [3, .016], [1, .008]]) {
@@ -83,17 +113,64 @@ for (const [degrees, amount] of [[7, .034], [3, .016], [1, .008]]) {
 }
 const tuned = score()
 if (tuned.holdout >= initial.holdout) throw new Error('Held-out pixels did not improve')
+const trace = {
+  owner: new Int32Array(cells * cells).fill(-1),
+  u: new Float32Array(cells * cells),
+  v: new Float32Array(cells * cells)
+}
+const baseline = drawPixelScene({ cells, pitch: 1, parts, colorAdjustment: colors }, trace)
+const byPart = parts.map((_, owner) => targets.flatMap((rgb, i) => {
+  if (trace.owner[i] !== owner || (i % cells + Math.floor(i / cells)) % 2
+    || rgb.every((value, c) => Math.abs(value - background[c]) <= 5)) return []
+  return [{ i, rgb }]
+}))
+
+for (const [layer, observations] of byPart.entries()) {
+  if (observations.length < 14) continue
+  // 密度受图层样本量约束。拟合的是连续材质光色变化，每个控制量影响多个网格。
+  const side = Math.min(8, Math.max(2, Math.floor(Math.sqrt(observations.length / 4))))
+  const surface: Surface = {
+    columns: side, rows: side,
+    controls: Array.from({ length: side * side }, () => [0, 0, 0])
+  }
+  const samples = observations.map(({ i, rgb }) => ({
+    weights: surfaceBasis(trace.u[i], trace.v[i], side, side),
+    residual: rgb.map((value, c) => value - baseline.pixels[i * 4 + c])
+  }))
+  const residual = samples.map((sample) => sample.residual.slice())
+  // 对 UV 控制面做带 L2 正则的坐标下降，保留与拟合交织但未参与求解的格点。
+  for (let iteration = 0; iteration < 16; iteration++) {
+    for (let k = 0; k < surface.controls.length; k++) {
+      const point = surface.controls[k]
+      const gain = samples.reduce((sum, sample) => sum + sample.weights[k] ** 2, .55)
+      for (let c = 0; c < 3; c++) {
+        const response = samples.reduce((sum, sample, i) => sum + residual[i][c] * sample.weights[k], -.55 * point[c])
+        const next = Math.max(-100, Math.min(100, point[c] + response / gain))
+        const change = next - point[c]
+        point[c] = next
+        samples.forEach((sample, i) => { residual[i][c] -= change * sample.weights[k] })
+      }
+    }
+  }
+  surface.controls = surface.controls.map((row) => row.map((value) => Math.round(value)) as [number, number, number])
+  parts[layer].surface = surface
+}
+const shaded = score()
+if (shaded.holdout >= tuned.holdout) throw new Error('Surface must improve held-out cells')
 const settings = Object.fromEntries(parts.flatMap((part, i) => {
   const before = baseScene.parts[i]
   const geometryChanged = JSON.stringify(part.size) !== JSON.stringify(before.size)
     || JSON.stringify(part.offset) !== JSON.stringify(before.offset ?? [0, 0])
   const setting = {
     ...(geometryChanged ? { size: part.size, offset: part.offset } : {}),
-    ...(part.tint?.some((channel) => channel !== 0) ? { tint: part.tint } : {})
+    ...(JSON.stringify(part.shape) !== JSON.stringify(before.shape) ? { shape: part.shape } : {}),
+    ...(part.tint?.some((channel) => channel !== 0) ? { tint: part.tint } : {}),
+    ...(part.outlineStrength !== undefined && part.outlineStrength !== 1 ? { outlineStrength: part.outlineStrength } : {}),
+    ...(part.surface ? { surface: part.surface } : {})
   }
   return Object.keys(setting).length ? [[part.id, setting]] : []
 }))
 writeFileSync('src/tooling/demo/pixel-paint/art-direction.ts',
   '// 相对比例和主题色调整。由 fit-reference.ts 搜索，运行渲染时不读取参考图。\n'
   + 'export const artDirection = ' + JSON.stringify({ parts: settings, colorAdjustment: colors }, null, 2) + '\n')
-console.log(JSON.stringify({ initial, tuned, adjustedParts: Object.keys(settings).length }))
+console.log(JSON.stringify({ initial, tuned, shaded, adjustedParts: Object.keys(settings).length }))

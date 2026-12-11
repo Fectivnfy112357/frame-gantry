@@ -1,8 +1,19 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import { decodePng } from '../../../../packages/engine/raster/src/png.ts'
 import { drawPixelScene, type Part } from './drawing.ts'
-import { scene } from './reference-scene.ts'
+import { buildScene } from './reference-scene.ts'
+import { pixelShapes } from './shapes.ts'
+
+const scene = buildScene(pixelShapes)
+const callerSource = readFileSync('src/tooling/demo/pixel-paint/reference-scene.ts', 'utf8')
+assert.doesNotMatch(callerSource, /\[\s*['"][MLCQZ]['"]\s*(?:,|\])|#[\da-f]{6}\b/i)
+for (const [partId, kind] of [['left-lock', 'stroke'], ['right-lock', 'stroke'],
+  ['eye-left', 'lens'], ['eye-right', 'lens']]) {
+  const { shape } = scene.parts.find((part) => part.id === partId)
+  assert.equal(shape.kind, kind)
+}
 
 const fine = process.argv[3] === 'fine'
 const directory = 'out/pixel-paint-mvp/' + (fine ? 'fine' : 'render') + '/frames'
@@ -19,7 +30,10 @@ if (fine) {
   process.exit(0)
 }
 
-const reference = decodePng(readFileSync(process.argv[2]))
+const bytes = readFileSync(process.argv[2])
+assert.equal(createHash('sha256').update(bytes).digest('hex'),
+  '34f32b80bf02acc3254c7f1f4e2431d8715e1ede9bf51e35fcf6458b7364f543', 'Original reference image required')
+const reference = decodePng(bytes)
 assert.equal(actual.width, reference.width)
 assert.equal(actual.height, reference.height)
 const background = [11, 15, 20]
@@ -44,9 +58,16 @@ for (let y = scene.pitch / 2; y < actual.height; y += scene.pitch) {
     }
   }
 }
+const foregroundRgbMeanAbsoluteError = foregroundRgbError / (referenceForeground * 3)
+const normalizedError = foregroundRgbMeanAbsoluteError / 255
+const silhouetteIou = overlap / union
+const passed = normalizedError <= .10 && silhouetteIou >= .90
 console.log(JSON.stringify({
   width: actual.width, height: actual.height, screenshotMatchesEngine: true,
   cellColors: { rendered: colors[0].size, reference: colors[1].size },
-  foregroundRgbMeanAbsoluteError: foregroundRgbError / (referenceForeground * 3),
-  silhouette: { overlap, union, iou: overlap / union }
+  foregroundRgbMeanAbsoluteError,
+  normalizedError,
+  silhouette: { overlap, union, iou: silhouetteIou },
+  gate: { passed, maxNormalizedError: .10, minSilhouetteIou: .90 }
 }, null, 2))
+if (!passed) process.exitCode = 10

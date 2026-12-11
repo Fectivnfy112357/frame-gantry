@@ -17,7 +17,9 @@ export interface Layer {
   color: string | readonly [string, string, string]
   samples?: number
   outline?: string
+  outlineStrength?: number
   feather?: number
+  surface?: Surface
   shine?: Shine
   finish?: {
     across: number
@@ -26,6 +28,19 @@ export interface Layer {
     rim: number
     spots?: Array<{ x: number; y: number; rx: number; ry: number; light: number; hue?: number }>
   }
+}
+
+export interface Surface {
+  columns: number
+  rows: number
+  controls: [number, number, number][]
+}
+
+export function surfaceBasis(u: number, v: number, columns: number, rows: number): number[] {
+  const x = Math.max(0, Math.min(columns - 1, u * (columns - 1)))
+  const y = Math.max(0, Math.min(rows - 1, v * (rows - 1)))
+  return Array.from({ length: columns * rows }, (_, i) =>
+    Math.max(0, 1 - Math.abs(x - i % columns)) * Math.max(0, 1 - Math.abs(y - Math.floor(i / columns))))
 }
 
 interface PixelArt {
@@ -49,12 +64,14 @@ function distanceToContour(points: { x: number; y: number }[], x: number, y: num
   return nearest
 }
 
-export function paintPixels({ width, height, background, layers }: PixelArt) {
+export function paintPixels({ width, height, background, layers }: PixelArt, trace?: {
+  owner: Int32Array; u: Float32Array; v: Float32Array
+}) {
   const pixels = new Uint8ClampedArray(width * height * 4)
   const bg = parseHex(background)
   for (let i = 0; i < pixels.length; i += 4) pixels.set([bg.r, bg.g, bg.b, 255], i)
 
-  for (const layer of layers) {
+  for (const [layerIndex, layer] of layers.entries()) {
     const shape = formPath({ cmds: layer.path, closed: true })
     const { coverage } = coverageMask(width, height, shape.points.map(({ x, y }) => [x, y]), { subsamples: 1 })
     const clip = layer.clip ? coverageMask(width, height,
@@ -98,10 +115,29 @@ export function paintPixels({ width, height, background, layers }: PixelArt) {
           }
         }
         const tone = Math.min(1, Math.max(0, light))
-        const { r, g, b } = edge ? outline : tones[Math.round(tone * (tones.length - 1))]
-        const rgb = hue && !edge ? rgbToHsl([r, g, b]) : undefined
+        const { r, g, b } = tones[Math.round(tone * (tones.length - 1))]
+        const rgb = hue ? rgbToHsl([r, g, b]) : undefined
         const fill = rgb ? hslToRgb(rgb.h + hue, rgb.s, rgb.l) : [r, g, b]
         const alpha = feather ? Math.min(1, distanceToContour(shape.points, x + .5, y + .5) / feather) : 1
+        if (trace && alpha > 0) {
+          trace.owner[i] = alpha === 1 ? layerIndex : -1
+          trace.u[i] = u
+          trace.v[i] = v
+        }
+        if (edge) {
+          const strength = layer.outlineStrength ?? 1
+          fill[0] += (outline.r - fill[0]) * strength
+          fill[1] += (outline.g - fill[1]) * strength
+          fill[2] += (outline.b - fill[2]) * strength
+        }
+        if (layer.surface) {
+          const { columns, rows, controls } = layer.surface
+          const weights = surfaceBasis(u, v, columns, rows)
+          for (let c = 0; c < 3; c++) {
+            const adjustment = controls.reduce((sum, point, k) => sum + point[c] * weights[k], 0)
+            fill[c] = Math.max(0, Math.min(255, fill[c] + adjustment))
+          }
+        }
         const pixel = i * 4
         for (let channel = 0; channel < 3; channel++) {
           pixels[pixel + channel] += (fill[channel] - pixels[pixel + channel]) * alpha

@@ -17,6 +17,7 @@ import { solveCameraDoc } from './motion/camera-doc.ts'
 import { MEMBER_NAMES } from './catalog.ts'
 import { paintPixels } from '../../../../src/tooling/demo/pixel-paint/paint.ts'
 import { drawPixelScene } from '../../../../src/tooling/demo/pixel-paint/drawing.ts'
+import { pixelShapes } from '../../../../src/tooling/demo/pixel-paint/shapes.ts'
 
 export const AUTHORING_GLOBAL = '__renderSdkAuthoring'
 
@@ -31,6 +32,7 @@ export function install(win: any): any {
     solve: {
       pixelPaint: paintPixels,
       pixelScene: drawPixelScene,
+      pixelShapes,
       shape: shapeSolve,
       stage: stageAssemble,
       character: solveCharacter,
