@@ -14,6 +14,7 @@ import {
   resolveExposureWindow
 } from '../../packages/engine/compiler/src/exposure.ts'
 import type { ResolvedWindow } from '../../packages/engine/compiler/src/exposure.ts'
+import { captureTreePeakKb } from '../helpers/peak-memory.ts'
 
 /**
  * CT-QC-09：只看 B3 曝光窗等价性——静止、相位、速度、停点/切镜、透明、清晰层与冷 seek。
@@ -102,6 +103,7 @@ test('CT-QC-09 曝光窗等价性：静止/速度/裁窗/透明/清晰层/冷 se
     ]
   })
   const readings: Record<string, unknown> = {}
+  const browserPid = browser.process()?.pid
   try {
     const w = resolveExposureWindow({ frame: 10, fps: 30, shutter: 0.5, shot })
     const duration = w.end - w.start
@@ -178,6 +180,12 @@ test('CT-QC-09 曝光窗等价性：静止/速度/裁窗/透明/清晰层/冷 se
     readings.cutWorst = cutWorst
     readings.msPerSample = (m16.ms - 0) / 16
     readings.rssBytes = process.memoryUsage().rss
+    // 曝光档的峰值内存同样实测（缺读数就不写字段）
+    const peak = captureTreePeakKb(browserPid)
+    if (peak !== null) {
+      readings.captureTreePeakKb = peak.kb
+      readings.captureTreeProcesses = peak.processes
+    }
     readings.analyticMass = massAnalytic
     readings.measuredMass = mass
     console.log(

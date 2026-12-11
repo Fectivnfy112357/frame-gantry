@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -10,6 +10,7 @@ import { detectChromeVersion, findCaptureBrowser } from '../../packages/engine/r
 import { encodeSrgb8V1, encodeSrgbV1 } from '../../packages/engine/compiler/src/color/v1.ts'
 import type { EncodeSpec } from '../../packages/engine/schema/src/index.ts'
 import { QP3_DISPLAY_COLORS, QP3_HELD_OUT, QP3_VECTORS } from '../fixtures/quality-qp3/vectors.ts'
+import { captureTreePeakKb } from '../helpers/peak-memory.ts'
 import { THREE_SUPERSAMPLE_N } from '../../packages/engine/compiler/src/adapters/three-page.ts'
 import { PIXI_SUPERSAMPLE_N } from '../../packages/engine/compiler/src/adapters/pixi-page.ts'
 import { SUPERSAMPLE_N } from '../../packages/engine/compiler/src/supersample.ts'
@@ -102,52 +103,6 @@ async function bundlePage(): Promise<string> {
     logLevel: 'silent'
   })
   return outputFiles[0]!.text
-}
-
-/**
- * 捕获进程树的峰值内存（Linux /proc）：每个进程的 VmHWM 求和。
- * 口径：这是**上限**——各进程峰值不发生在同一时刻；不在树里的进程（例如独立 GPU 进程）不计。
- */
-function captureTreePeakKb(rootPid: number): { kb: number; processes: number } {
-  const stat = (pid: number): number | null => {
-    try {
-      const text = readFileSync('/proc/' + pid + '/stat', 'utf8')
-      const close = text.lastIndexOf(')')
-      const fields = text.slice(close + 2).split(' ')
-      return Number(fields[1])
-    } catch {
-      return null
-    }
-  }
-  const hwm = (pid: number): number => {
-    try {
-      const m = readFileSync('/proc/' + pid + '/status', 'utf8').match(/VmHWM:\s+(\d+) kB/)
-      return m ? Number(m[1]) : 0
-    } catch {
-      return 0
-    }
-  }
-  if (!existsSync('/proc/' + rootPid)) return { kb: 0, processes: 0 }
-  const children = new Map<number, number[]>()
-  for (const name of readdirSync('/proc')) {
-    if (!/^\d+$/.test(name)) continue
-    const pid = Number(name)
-    const ppid = stat(pid)
-    if (ppid === null) continue
-    const list = children.get(ppid) ?? []
-    list.push(pid)
-    children.set(ppid, list)
-  }
-  let kb = 0
-  let processes = 0
-  const queue = [rootPid]
-  while (queue.length > 0) {
-    const pid = queue.pop() as number
-    kb += hwm(pid)
-    processes++
-    for (const child of children.get(pid) ?? []) queue.push(child)
-  }
-  return { kb, processes }
 }
 
 const px = (png: PNG, x: number, y: number): [number, number, number, number] =>
@@ -310,8 +265,9 @@ test('CT-QC-08 三模态色板、场景映射两路、输出标签与错配反�
     // 字段名易误读：它覆盖两次整链评估（2 路 × 12 向量 × 2 次）
     results.threeMsBothRuns = threeMs
     results.threeMsPerRun = threeMs
-    if (browserPid !== undefined) {
-      const peak = captureTreePeakKb(browserPid)
+    // 缺读数就不写字段（缺值不当 0）
+    const peak = captureTreePeakKb(browserPid)
+    if (peak !== null) {
       results.captureTreePeakKb = peak.kb
       results.captureTreeProcesses = peak.processes
     }
@@ -335,7 +291,7 @@ test('CT-QC-08 输出标签：静帧按 sRGB 缺省、异构 profile 不支持�
   const { encodeFrames } = await import('../../packages/engine/postprocess/src/encode.ts')
   const { pngColorProfile, assertStillProfileReadable, probeVideoColor, assertVideoColorTags } =
     await import('../../packages/engine/postprocess/src/labels.ts')
-  const LABEL_DIR = join(process.cwd(), 'out/quality-convergence/QP3/labels')
+  const LABEL_DIR = join(OUT ?? join(process.cwd(), 'out/quality-convergence/QP3'), 'labels')
   const framesDir = join(LABEL_DIR, 'frames')
   mkdirSync(framesDir, { recursive: true })
 

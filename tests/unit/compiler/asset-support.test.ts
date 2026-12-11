@@ -70,6 +70,19 @@ test('UT-QC-06 可执行内容与越界扩展名在加载前拒绝', () => {
     () => assertAssetUsable({ kind: 'scene', logicalPath: 'assets/s.json', bytes: bytes('{"x":"javascript:1"}') }),
     /E_ASSET_UNSUPPORTED/
   )
+  // 字节级扫描不看扩展名：.js 里的脚本同样拒，干净的 .js 仍可用
+  assert.throws(
+    () =>
+      assertAssetUsable({
+        kind: 'other',
+        logicalPath: 'assets/evil.js',
+        bytes: bytes('location="javascript:alert(1)"')
+      }),
+    /E_ASSET_UNSUPPORTED/
+  )
+  assert.doesNotThrow(() =>
+    assertAssetUsable({ kind: 'other', logicalPath: 'assets/mod.js', bytes: bytes('export const x = 1\n') })
+  )
 })
 
 test('UT-QC-06 分发判据独立：缺许可或声明不可分发都拒绝', () => {

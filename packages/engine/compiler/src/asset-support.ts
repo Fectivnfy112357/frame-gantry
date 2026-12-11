@@ -108,12 +108,17 @@ export interface AssetClassification {
   violations: string[]
 }
 
-const TEXTUAL = /\.(json|gltf|svg|txt|csv)$/i
-const SCRIPT_MARKERS: Array<{ pattern: RegExp; why: string }> = [
-  { pattern: /<script[\s>]/i, why: 'embedded <script>' },
-  { pattern: /javascript:/i, why: 'javascript: url' },
-  { pattern: /\bon[a-z]+\s*=\s*["']/i, why: 'inline event handler' }
+/**
+ * 字节级标记：**不看扩展名**，任何资产都扫。
+ * 只看扩展名会放过 `.js`/`.html` 这类同样可执行的文本（第二轮复核用真 planAssets 实测过）。
+ */
+const BYTE_MARKERS: Array<{ needle: Buffer; why: string }> = [
+  { needle: Buffer.from('<script'), why: 'embedded <script>' },
+  { needle: Buffer.from('javascript:'), why: 'javascript: url' }
 ]
+
+/** 行内事件处理器只能按文本判（需要引号结构）；只在字节像文本时才做。 */
+const INLINE_HANDLER = /\bon[a-z]+\s*=\s*["']/i
 
 function decodeText(bytes: Uint8Array): string | null {
   // 只对看起来是文本的字节做脚本扫描：二进制贴图/音频不做字符串匹配（会误报也会漏报）
@@ -139,9 +144,11 @@ export function classifyAsset(a: AssetShape): AssetClassification {
   const violations: string[] = []
   if (entry.extensions.length > 0 && !entry.extensions.includes(ext))
     violations.push('extension ' + ext + ' not accepted for ' + a.kind)
-  const text = TEXTUAL.test(a.logicalPath) ? decodeText(a.bytes) : null
+  const bytes = Buffer.from(a.bytes)
+  for (const m of BYTE_MARKERS) if (bytes.indexOf(m.needle) >= 0) violations.push(m.why)
+  const text = decodeText(a.bytes)
   if (text !== null) {
-    for (const m of SCRIPT_MARKERS) if (m.pattern.test(text)) violations.push(m.why)
+    if (INLINE_HANDLER.test(text)) violations.push('inline event handler')
     if (a.kind === 'model' && /"extensionsRequired"\s*:\s*\[/.test(text))
       violations.push('glTF extensionsRequired: v1 loads no extension')
   }

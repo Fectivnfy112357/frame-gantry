@@ -11,7 +11,7 @@ import type { RenderPlan } from '../../packages/engine/schema/src/index.ts'
  * U-A 未到，所以这里只证 kind/哈希/缺失/锁定/拒绝脚本与未就绪口径，
  * 不证明首版真实素材范围，也不把「表里有这一行」当运行证据。
  */
-const root = join(process.cwd(), 'out/quality-convergence/QP3/assets')
+const root = join(process.env.QP3_OUTPUT ?? join(process.cwd(), 'out/quality-convergence/QP3'), 'assets')
 
 function planOf(assets: RenderPlan['assets']): RenderPlan {
   return { assets } as unknown as RenderPlan
@@ -62,6 +62,20 @@ test('CT-QC-11 素材：哈希/缺失/字节数锁定，脚本与扩展名越界
   const dirOther = makeDir('other', { 'assets/blob.bin': blob })
   const plannedOther = planAssets(planOf([entry('assets/blob.bin', blob, 'other')]), { 'shot.assets': dirOther })
   assert.equal(plannedOther.length, 1, 'an unclassified asset still plans under the generic checks')
+  // 可执行文本不以扩展名为准：.js 也要扫（第二轮复核的实测反例）
+  const cleanJs = Buffer.from('export const x = 1\n')
+  const dirJs = makeDir('other-js', { 'assets/mod.js': cleanJs })
+  assert.equal(
+    planAssets(planOf([entry('assets/mod.js', cleanJs, 'other')]), { 'shot.assets': dirJs }).length,
+    1,
+    'a clean .js is still just data on disk'
+  )
+  const evilJs = Buffer.from('location="javascript:alert(1)"; <script>x</script>')
+  const dirEvilJs = makeDir('other-evil-js', { 'assets/evil.js': evilJs })
+  assert.throws(
+    () => planAssets(planOf([entry('assets/evil.js', evilJs, 'other')]), { 'shot.assets': dirEvilJs }),
+    /E_ASSET_UNSUPPORTED/
+  )
   const scriptedOther = Buffer.from('{"note":"javascript:alert(1)"}')
   const dirOtherBad = makeDir('other-script', { 'assets/x.json': scriptedOther })
   assert.throws(

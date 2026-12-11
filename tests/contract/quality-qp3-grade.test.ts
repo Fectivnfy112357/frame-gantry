@@ -144,7 +144,7 @@ test('CT-QC-10 场景作用域调色只改场景层，全片 LUT 与三线性参
   assert.deepEqual(domPixel.slice(0, 3), [255, 0, 0], 'display reference layer is not graded by a scene-scope lut')
 
   // 2) 全片路径：ffmpeg lut3d 与 TS 三线性参考逐格对齐（容差 1 LSB）
-  const base = join(process.cwd(), 'out/quality-convergence/QP3/grade')
+  const base = join(OUT ?? join(process.cwd(), 'out/quality-convergence/QP3'), 'grade')
   const inDir = join(base, 'in')
   const outDir = join(base, 'out')
   mkdirSync(inDir, { recursive: true })
