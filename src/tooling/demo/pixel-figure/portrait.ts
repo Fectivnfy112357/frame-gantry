@@ -83,6 +83,7 @@ export function buildFigure(draw, alternate = false) {
       ]),
       { id: 'skirt', shape: alternate ? flare({ opening: .55, hem: 1, slant: .10 }) : 'skirt',
         color: 'ink', tint: alternate ? undefined : [9, -.10, .13],
+        edgeSampling: 'area',
         tintField: { topLeft: [0, -.20, 0] },
         contrast: alternate ? undefined : .85,
         contour: silhouette(alternate ? { right: -.16, bottom: .20 } : { right: .32, top: -.11, bottom: -.32 }),
@@ -159,8 +160,8 @@ export function buildFigure(draw, alternate = false) {
         { id: side + '-temple', shape: arc({ curvature: -.25, thickness: .44, turn: -.5 }), color: 'ink',
           placement: frame('temple-' + side, 'finger', 'narrow'), mirror: side === 'right' },
         { id: side + '-eye', shape: lens({ lift: .61, belly: .39, tilt: side === 'left' ? .20 : -.18 }),
-          color: 'linen', placement: frame('eye-' + side, 'finger', 'detail') },
-        { id: side + '-iris', shape: 'oval', color: 'iris', placement: frame('eye-' + side, 'detail'),
+          color: 'linen', edgeSampling: 'hard', placement: frame('eye-' + side, 'finger', 'detail') },
+        { id: side + '-iris', shape: 'oval', color: 'iris', edgeSampling: 'hard', placement: frame('eye-' + side, 'detail'),
           clipTo: side + '-eye', lighting: 'enamel' }
       ]),
       { id: 'mouth', shape: lens({ lift: .38, belly: .62, tilt: .18 }), color: 'coral',

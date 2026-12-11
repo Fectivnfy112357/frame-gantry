@@ -31,6 +31,7 @@ export interface Layer {
   outlineStrength?: number
   feather?: number
   opacity?: number
+  edgeSampling?: 'hard' | 'area'
   surface?: Surface
   materialDetails?: MaterialDetail[]
   materialPose?: MaterialPose
@@ -195,7 +196,8 @@ export function paintPixels({ width, height, background, layers, edgeSampling = 
   // 各层在同一套子像素样本上合成，最后再归并成像素块。
   const samples = 4
   const sampleCount = samples * samples
-  const areaBytes = edgeSampling === 'area' ? coveragePeakBytes(width, height, samples) * 3 : 0
+  const needsArea = layers.some((layer) => (layer.edgeSampling ?? edgeSampling) === 'area')
+  const areaBytes = needsArea ? coveragePeakBytes(width, height, samples) * 3 : 0
   if (areaBytes > COVERAGE_BYTE_LIMIT) throw new Error('Area sampling exceeds the pixel buffer limit')
   if (areaBytes && trace) throw new Error('Material tracing requires hard edge sampling')
   const area = areaBytes ? new Uint8ClampedArray(areaBytes) : undefined
@@ -207,14 +209,15 @@ export function paintPixels({ width, height, background, layers, edgeSampling = 
     if (opacity === 0) continue
     const shape = formPath({ cmds: layer.path, closed: true })
     const points = adjustedOutline(shape.points, layer.contour)
-    const subsamples = area ? samples : layer.coverageSamples ?? 1
+    const smoothEdge = (layer.edgeSampling ?? edgeSampling) === 'area'
+    const subsamples = smoothEdge ? samples : layer.coverageSamples ?? 1
     const { coverage } = coverageMask(width, height, points.map(({ x, y }) => [x, y]), { subsamples })
     const clipPoints = layer.clip
       ? adjustedOutline(formPath({ cmds: layer.clip, closed: true }).points, layer.clipContour) : undefined
-    const clip = !area && clipPoints ? coverageMask(width, height,
+    const clip = !smoothEdge && clipPoints ? coverageMask(width, height,
       clipPoints.map(({ x, y }) => [x, y]), { subsamples }).coverage : undefined
-    const fillSamples = area ? areaMask(width, height, samples, points) : undefined
-    const clipSamples = area && clipPoints ? areaMask(width, height, samples, clipPoints) : undefined
+    const fillSamples = smoothEdge ? areaMask(width, height, samples, points) : undefined
+    const clipSamples = smoothEdge && clipPoints ? areaMask(width, height, samples, clipPoints) : undefined
     const top = Math.min(...shape.points.map(({ y }) => y))
     const bottom = Math.max(...shape.points.map(({ y }) => y))
     const left = Math.min(...shape.points.map(({ x }) => x))
@@ -235,11 +238,11 @@ export function paintPixels({ width, height, background, layers, edgeSampling = 
       !Number.isFinite(value) || Math.abs(value) > (component === 0 ? 180 : 1)))) {
       throw new Error('Material corner tint shifts must be finite and fit the HSL component ranges')
     }
-    const border = area ? 0 : 1
+    const border = smoothEdge ? 0 : 1
     for (let y = border; y < height - border; y++) {
       for (let x = border; x < width - border; x++) {
         const i = y * width + x
-        if (area ? coverage[i] === 0 : coverage[i] < .5 || (clip && clip[i] < .5)) continue
+        if (smoothEdge ? coverage[i] === 0 : coverage[i] < .5 || (clip && clip[i] < .5)) continue
         const edge = outline && [i - 1, i + 1, i - width, i + width].some((n) => coverage[n] < 0.5)
         const [u, v] = layer.materialCoordinates?.(x + .5, y + .5) ?? [
           (x + .5 - left) / Math.max(1, right - left), (y + .5 - top) / Math.max(1, bottom - top)
@@ -315,11 +318,11 @@ export function paintPixels({ width, height, background, layers, edgeSampling = 
           }
           for (let c = 0; c < 3; c++) fill[c] = Math.max(0, Math.min(255, fill[c]))
         }
-        if (area && fillSamples) {
+        if (area) {
           for (let sy = 0; sy < samples; sy++) {
             for (let sx = 0; sx < samples; sx++) {
               const index = (y * samples + sy) * width * samples + x * samples + sx
-              if (!fillSamples[index] || (clipSamples && !clipSamples[index])) continue
+              if ((fillSamples && !fillSamples[index]) || (clipSamples && !clipSamples[index])) continue
               for (let c = 0; c < 3; c++) area[index * 3 + c] += (fill[c] - area[index * 3 + c]) * alpha
             }
           }
