@@ -64,9 +64,31 @@ export interface SegmentRenderOutput {
   argvUsed: string[]
   /** 分段明细：kill 后续渲与「分段等价」复核都读它 */
   segments: SegmentRunOutcome[]
+  /**
+   * 续用了但没有段日志的段号。日志类判据读合并日志时必须能看到这个缺口——
+   * 缺段日志与「那一段没有异常行」是两件事，不能混成空。
+   */
+  reusedWithoutLog: number[]
 }
 
 const pad = (n: number) => String(n).padStart(6, '0')
+
+/**
+ * 合并日志要读哪些段日志：**从段明细派生**，与「这一段是重渲还是续用」无关。
+ * 续用段缺日志时进 missing（证据缺口），不是悄悄少一份——缺段日志与「没有异常行」不同。
+ */
+export function segmentLogPaths(
+  outcomes: readonly SegmentRunOutcome[],
+  exists: (path: string) => boolean
+): { paths: string[]; missing: number[] } {
+  const paths: string[] = []
+  const missing: number[] = []
+  for (const o of outcomes) {
+    if (exists(o.logPath)) paths.push(o.logPath)
+    else missing.push(o.index)
+  }
+  return { paths, missing }
+}
 
 /**
  * 只替换 argv 里的 `--output=` 一项：分段的 argv 仍来自同一个 builder（单一产源），
@@ -102,7 +124,6 @@ async function renderSegmented(
 ): Promise<SegmentRenderOutput> {
   mkdirSync(framesDir, { recursive: true })
   const outcomes: SegmentRunOutcome[] = []
-  const logs: string[] = []
   const base = segments[0]?.start ?? 0
   for (const seg of segments) {
     const dir = join(framesDir, 'seg-' + String(seg.index).padStart(4, '0'))
@@ -177,7 +198,6 @@ async function renderSegmented(
       ...(opts.totalTimeoutMs !== undefined ? { totalTimeoutMs: opts.totalTimeoutMs } : {}),
       ...(opts.captureBackend ? { captureBackend: opts.captureBackend } : {})
     })
-    logs.push(result.renderLog.path)
     const files = scanFrameFiles(dir)
     // 段元数据：下次续渲的判据（计划摘要 + 段边界 + 帧数）
     writeFileSync(
@@ -228,8 +248,11 @@ async function renderSegmented(
   }
   void basename
 
-  // 合并日志：门禁读的是「整片那一份」日志，不能只看第一段
-  const combined = logs.map((p) => (existsSync(p) ? readFileSync(p, 'utf8') : '')).join('')
+  // 合并日志：门禁读的是「整片那一份」日志，不能只看第一段。
+  // 合并路径由**段明细**派生（不是「记着 push 过哪些」）：续渲段也有 logPath，
+  // 只合并重渲段会让 framesCompleted 只含最后一段，日志类判据因证据缺失而假通过。
+  const merged = segmentLogPaths(outcomes, existsSync)
+  const combined = merged.paths.map((p) => readFileSync(p, 'utf8')).join('')
   const logPath = join(opts.outDir, 'hyperframes.log')
   writeFileSync(logPath, combined)
   const assembled = scanFrames(framesDir)
@@ -268,7 +291,7 @@ async function renderSegmented(
     authoringDegraded: parseAuthoringDegraded(logText),
     ...(reported ? { timingReported: reported } : {})
   }
-  return { first, argvUsed: [], segments: outcomes }
+  return { first, argvUsed: [], segments: outcomes, reusedWithoutLog: merged.missing }
 }
 
 export async function renderArtifact(
@@ -334,7 +357,7 @@ export async function renderArtifact(
   // 第一次渲染被 watchdog kill 或没出帧时，自比对没有比较对象：不再起第二个 browser
   const wantSelfCompare =
     (opts.selfCompare ?? plan.reproStrategy === 'self-compare') && first.killed === null && first.frames.count > 0
-  if (!wantSelfCompare) return { first, argvUsed: [], segments: segmentOutcomes }
+  if (!wantSelfCompare) return { first, argvUsed: [], segments: segmentOutcomes, reusedWithoutLog: [] }
 
   // D8〔建议默认〕：self-compare = 第二次渲染（新 browser 实例），比较文件字节
   const secondDir = join(opts.outDir, 'run-b', 'frames')
@@ -359,6 +382,7 @@ export async function renderArtifact(
     second: secondRun,
     secondHashes: second.frameFileSha256 ?? [],
     argvUsed: [],
-    segments: segmentOutcomes
+    segments: segmentOutcomes,
+    reusedWithoutLog: []
   }
 }

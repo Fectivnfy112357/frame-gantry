@@ -210,6 +210,7 @@ function cfg() {
       lookAt: [0, 0, 0] as [number, number, number]
     },
     shadows: { enabled: true, mapSize: 512, softness: 0.5 },
+    grade: null,
     post: { enabled: true, bloom: { threshold: 0.6, strength: 0.4 }, grain: 0.05, vignette: 0.3, dof: null }
   }
 }

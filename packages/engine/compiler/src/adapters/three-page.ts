@@ -1,4 +1,5 @@
 import type { ThreeInstanceConfig } from './three.ts'
+import { COLOR_V1, SCENE_OUTPUT_GLSL, patchCustomToneMapping } from '../color/v1.ts'
 
 /**
  * 页面侧 three 运行时（架构 4.2 的 three 通道）。
@@ -23,8 +24,32 @@ interface ThreeLike {
     setRenderTarget(t: unknown): void
     render(scene: unknown, camera: unknown): void
     dispose(): void
+    /** 直渲趟用：缺省 NoToneMapping；有 CustomToneMapping 时由 v1 接替 */
+    toneMapping?: number
   }
   Scene: new () => { children: unknown[]; background: unknown; add(o: unknown): void; remove?(o: unknown): void }
+  /** 直渲趟可插的唯一位置（three 的 tonemapping chunk）；缺这些能力时如实降级并留痕 */
+  ShaderChunk?: Record<string, string>
+  CustomToneMapping?: number
+  NoToneMapping?: number
+  /** 场景/泛光中间目标用半浮点：8 位 target 会在映射前把 >1 的线性值夹断 */
+  HalfFloatType?: number
+  /** 场景调色的 LUT 贴图（数据纹理，不参与色彩空间转换） */
+  DataTexture?: new (
+    data: Uint8Array,
+    w: number,
+    h: number,
+    format?: number
+  ) => {
+    needsUpdate: boolean
+    magFilter?: number
+    minFilter?: number
+    colorSpace?: string
+    flipY?: boolean
+  }
+  RGBAFormat?: number
+  UnsignedByteType?: number
+  NearestFilter?: number
   Color: new (hex: string) => unknown
   PerspectiveCamera: new (
     fov: number,
@@ -222,6 +247,7 @@ const BLUR_FRAG = [
  */
 const COMPOSITE_FRAG = [
   'precision highp float;',
+  SCENE_OUTPUT_GLSL,
   'varying vec2 vUv;',
   'uniform sampler2D uScene;',
   'uniform sampler2D uBloom;',
@@ -236,6 +262,30 @@ const COMPOSITE_FRAG = [
   'uniform float uDofAperture;',
   'uniform float uDofFocus;',
   'uniform float uDofRange;',
+  'uniform sampler2D uLut;',
+  'uniform float uLutDim;',
+  'uniform float uLutOn;',
+  // 片内双线性 + 两片混合 = 三线性。用 NearestFilter + 手算四角，避免 LinearFilter 跨片渗色。
+  'vec3 lutBilinear(float s, float r, float g) {',
+  '  float d = uLutDim;',
+  '  float r0 = floor(r); float r1 = min(r0 + 1.0, d - 1.0); float fr = r - r0;',
+  '  float g0 = floor(g); float g1 = min(g0 + 1.0, d - 1.0); float fg = g - g0;',
+  '  vec2 size = vec2(d * d, d);',
+  '  vec3 c00 = texture2D(uLut, vec2((s * d + r0 + 0.5) / size.x, (g0 + 0.5) / size.y)).rgb;',
+  '  vec3 c10 = texture2D(uLut, vec2((s * d + r1 + 0.5) / size.x, (g0 + 0.5) / size.y)).rgb;',
+  '  vec3 c01 = texture2D(uLut, vec2((s * d + r0 + 0.5) / size.x, (g1 + 0.5) / size.y)).rgb;',
+  '  vec3 c11 = texture2D(uLut, vec2((s * d + r1 + 0.5) / size.x, (g1 + 0.5) / size.y)).rgb;',
+  '  return mix(mix(c00, c10, fr), mix(c01, c11, fr), fg);',
+  '}',
+  'vec3 lutSampleV1(vec3 c) {',
+  '  float d = uLutDim;',
+  '  float r = clamp(c.r, 0.0, 1.0) * (d - 1.0);',
+  '  float g = clamp(c.g, 0.0, 1.0) * (d - 1.0);',
+  '  float b = clamp(c.b, 0.0, 1.0) * (d - 1.0);',
+  '  float s0 = floor(b);',
+  '  float s1 = min(s0 + 1.0, d - 1.0);',
+  '  return mix(lutBilinear(s0, r, g), lutBilinear(s1, r, g), b - s0);',
+  '}',
   'float linearDepth(float d){',
   '  float z = d * 2.0 - 1.0;',
   '  return (2.0 * uNear * uFar) / (uFar + uNear - z * (uFar - uNear));',
@@ -259,12 +309,13 @@ const COMPOSITE_FRAG = [
   '  col *= 1.0 - uVignette * smoothstep(0.25, 0.75, d);',
   '  float n = fract(sin(dot(vUv + uFrame * 0.6180339887, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;',
   '  col += n * uGrain;',
-  '  col = clamp(col, 0.0, 1.0);',
+  // 场景整合 → 场景色调映射 v1 → sRGB 编码（只编码一次）。
   // 离屏 target 里是线性值；ShaderMaterial 不会自动套 outputColorSpace，
-  // 不做这一步会把线性值直接写屏 → 整帧明显偏暗（实测首版均值 6/255，被 G18 判成黑场）。
-  '  vec3 lo = col * 12.92;',
-  '  vec3 hi = 1.055 * pow(col, vec3(1.0 / 2.4)) - 0.055;',
-  '  col = mix(lo, hi, step(vec3(0.0031308), col));',
+  // 少这一步会把线性值直接写屏 → 整帧明显偏暗（实测首版均值 6/255，被 G18 判成黑场）。
+  '  col = toneMapV1(col);',
+  '  col = linearToSrgbV1(col);',
+  // 场景作用域调色：只作用在这一层编码后的值上（显示参考层在页面里，不经过这里）
+  '  if (uLutOn > 0.5) col = lutSampleV1(col);',
   '  gl_FragColor = vec4(col, 1.0);',
   '}'
 ].join('\n')
@@ -286,6 +337,14 @@ export function installThreeRuntime(win: ThreeHostWindow): {
   const THREE = win.THREE
   const sdk = (win.__renderSdk = win.__renderSdk ?? {})
   sdk.renderCounts = sdk.renderCounts ?? {}
+  // 直渲趟（post 关闭）只经过 three 的材质管线：把默认空实现换成 v1，进程内幂等。
+  // 合成趟是自写 ShaderMaterial（不含 tonemapping chunk），不会被这份补丁二次映射。
+  let materialToneMapping: number | undefined
+  const chunk = THREE.ShaderChunk?.tonemapping_pars_fragment
+  if (typeof chunk === 'string' && THREE.CustomToneMapping !== undefined) {
+    if (!chunk.includes('toneMapV1')) THREE.ShaderChunk!.tonemapping_pars_fragment = patchCustomToneMapping(chunk)
+    materialToneMapping = THREE.CustomToneMapping
+  }
 
   function create(el: any, cfg: ThreeInstanceConfig): ThreeAdapterApi {
     const canvas = win.document.createElement('canvas')
@@ -307,6 +366,21 @@ export function installThreeRuntime(win: ThreeHostWindow): {
     })
     renderer.setPixelRatio(1)
     renderer.setSize(cfg.width, cfg.height, false)
+    // 合成趟自己映射（离屏 target 里的材质若再被 renderer 映射一次就成了两次）；
+    // 直渲趟没有合成趟，只能由 renderer 接 v1。缺 CustomToneMapping 时留 'none'，不冒充已映射。
+    if (!cfg.post.enabled && materialToneMapping !== undefined) renderer.toneMapping = materialToneMapping
+    win.console.info(
+      '__renderSdk:color-v1 ' +
+        JSON.stringify({
+          instance: cfg.instancePath,
+          version: COLOR_V1.version,
+          domain: 'linear-bt709-d65',
+          transfer: 'srgb',
+          sceneMap: cfg.post.enabled ? 'composite' : materialToneMapping !== undefined ? 'material' : 'none',
+          targetType: THREE.HalfFloatType === undefined ? 'unorm8' : 'half-float',
+          grade: cfg.grade ? 'scene:' + cfg.grade.dim : 'none'
+        })
+    )
     renderer.shadowMap.enabled = cfg.shadows.enabled
     renderer.shadowMap.type = THREE.PCFShadowMap
 
@@ -323,14 +397,22 @@ export function installThreeRuntime(win: ThreeHostWindow): {
     const halfW = Math.max(1, Math.floor(cfg.width / 2))
     const halfH = Math.max(1, Math.floor(cfg.height / 2))
     const dof = cfg.post.dof
+    // 中间目标必须是半浮点：8 位 target 会在合成趟之前把 >1 的线性值夹断，
+    // 那等于「编码端夹断冒充映射」——映射函数的 HDR 分支永远走不到（实测 gray-y2 被拉到 188 而不是 213）。
+    const hdrOptions = THREE.HalfFloatType === undefined ? undefined : { type: THREE.HalfFloatType }
+    const rt = (w: number, h: number, extra?: Record<string, unknown>): any => {
+      const o = extra ?? hdrOptions
+      return o === undefined ? new THREE.WebGLRenderTarget(w, h) : new THREE.WebGLRenderTarget(w, h, o)
+    }
     // 深度纹理只在景深档登记后才创建：默认档（主题没有 post.dof.*）不依赖它。
     const target = dof
-      ? new THREE.WebGLRenderTarget(cfg.width, cfg.height, {
+      ? rt(cfg.width, cfg.height, {
+          ...(hdrOptions ?? {}),
           depthTexture: new THREE.DepthTexture(cfg.width, cfg.height)
         })
-      : new THREE.WebGLRenderTarget(cfg.width, cfg.height)
-    const bloomA = new THREE.WebGLRenderTarget(halfW, halfH)
-    const bloomB = new THREE.WebGLRenderTarget(halfW, halfH)
+      : rt(cfg.width, cfg.height)
+    const bloomA = rt(halfW, halfH)
+    const bloomB = rt(halfW, halfH)
     const quadCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
     const quadGeo = new THREE.PlaneGeometry(2, 2)
 
@@ -361,7 +443,38 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       uScene: { value: bloomA.texture },
       uDir: { value: new THREE.Vector2(0, 0) }
     }
-    // 趟 4：合成（泛光 + 可选景深 + 暗角 + 颗粒 + 输出色彩空间）
+    // 场景作用域调色：LUT 作为数据纹理（不做色彩空间转换），缺省 1×1 占位 + uLutOn=0
+    let lutTexture: unknown = null
+    if (cfg.grade) {
+      const d = cfg.grade.dim
+      const rgba = new Uint8Array(d * d * d * 4)
+      for (let b = 0; b < d; b++)
+        for (let g = 0; g < d; g++)
+          for (let r = 0; r < d; r++) {
+            const src = ((b * d + g) * d + r) * 3
+            const dst = (g * d * d + b * d + r) * 4
+            rgba[dst] = cfg.grade.entries[src] as number
+            rgba[dst + 1] = cfg.grade.entries[src + 1] as number
+            rgba[dst + 2] = cfg.grade.entries[src + 2] as number
+            rgba[dst + 3] = 255
+          }
+      const tex = new THREE.DataTexture!(rgba, d * d, d, THREE.RGBAFormat)
+      tex.magFilter = THREE.NearestFilter
+      tex.minFilter = THREE.NearestFilter
+      if (THREE.NoColorSpace !== undefined) tex.colorSpace = THREE.NoColorSpace
+      tex.flipY = false
+      tex.needsUpdate = true
+      lutTexture = tex
+    } else if (THREE.DataTexture) {
+      const tex = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1, THREE.RGBAFormat)
+      tex.magFilter = THREE.NearestFilter
+      tex.minFilter = THREE.NearestFilter
+      if (THREE.NoColorSpace !== undefined) tex.colorSpace = THREE.NoColorSpace
+      tex.flipY = false
+      tex.needsUpdate = true
+      lutTexture = tex
+    }
+    // 趟 4：合成（泛光 + 可选景深 + 暗角 + 颗粒 + 映射/编码 + 可选场景调色）
     const compositeUniforms: Record<string, { value: unknown }> = {
       uScene: { value: target.texture },
       uBloom: { value: bloomA.texture },
@@ -375,7 +488,10 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       uFar: { value: cfg.camera.far },
       uDofAperture: { value: dof ? dof.aperture : 0 },
       uDofFocus: { value: dof ? dof.focus : 0 },
-      uDofRange: { value: dof ? dof.range : 1 }
+      uDofRange: { value: dof ? dof.range : 1 },
+      uLut: { value: lutTexture },
+      uLutDim: { value: cfg.grade ? cfg.grade.dim : 2 },
+      uLutOn: { value: cfg.grade ? 1 : 0 }
     }
     const brightScene = pass(brightUniforms, BRIGHT_FRAG)
     const blurScene = pass(blurUniforms, BLUR_FRAG)

@@ -37,6 +37,11 @@ export interface ThreeInstanceConfig {
     ambient: { intensity: number; color: string }
   }
   shadows: { enabled: boolean; mapSize: number; softness: number }
+  /**
+   * 场景作用域调色（QP3-03）：只有声明了才生效，缺省 null = 不改色。
+   * 它作用在**这一层的输出**（编码后的 sRGB 值），不碰 DOM/字幕/视频层。
+   */
+  grade: { dim: number; entries: Uint8Array } | null
   post: {
     enabled: boolean
     bloom: { threshold: number; strength: number }
@@ -172,6 +177,8 @@ export function threeConfigFor(theme: Pick<ResolvedTheme, 'tokens'>, input: Thre
       mapSize: 512,
       softness: num(t, 'light.shadow.softness')
     },
+    // 主题不声明调色：缺省不映射（不是「用默认 LUT 冒充主题参数」）
+    grade: null,
     post: {
       enabled: true,
       bloom: { threshold: num(t, 'post.bloom.threshold'), strength: num(t, 'post.bloom.strength') },

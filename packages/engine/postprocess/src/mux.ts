@@ -34,6 +34,10 @@ export function encoderArgs(encodeSpec: EncodeSpec, fps: number): string[] {
     encodeSpec.colorPrimaries,
     '-color_trc',
     encodeSpec.colorTransfer,
+    // v1 显式写 limited range：yuv420p 下 ffmpeg 默认也是 tv，但「默认」不是「声明」，
+    // 读回码流时才不会靠猜。full range 不在 v1 的承诺里。
+    '-color_range',
+    'tv',
     // ffmpeg 8 的 -color_* 是容器级提示，h264 还需写进码流（否则 ffprobe 读不到 primaries/transfer）
     '-x264-params',
     'colorprim=' +
