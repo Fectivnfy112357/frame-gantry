@@ -19,6 +19,7 @@ import type {
   GrainOptions,
   HalftoneOptions,
   HalftoneResult,
+  MaterialScene,
   PixelateOptions,
   PixelateResult,
   RasterImage,
@@ -86,6 +87,7 @@ export interface RasterPageApi {
   sample(img: RasterImage, rect: Rect, spec: GridSpec, filter?: 'nearest' | 'area'): SampleResult
   quantize(img: RasterImage, palette: readonly string[], metric?: 'rgb' | 'weighted', rect?: Rect): RasterImage
   threshold(img: RasterImage, levels: number, rect?: Rect): RasterImage
+  compositeMaterials(scene: MaterialScene): RasterImage
   fieldValue(spec: FieldSpec, x: number, y: number): number
   fieldFlow(spec: FieldSpec, x: number, y: number, eps?: number): FlowVector
   pixelate(img: RasterImage, rect: Rect, opts: PixelateOptions): PixelateResult

@@ -4,6 +4,10 @@
 
 ## Unreleased
 
+### 栅格通道增加连续材质合成
+
+已有 raster 通道的组件可在 mount 期通过 `opts.raster.compositeMaterials(scene)` 声明从后到前的多边形材质。色标、遮罩、开口和定向补光使用共享的子像素样本计算，合成后输出 RGBA8。详见 [development](development.md) §3.13.1。
+
 ### 阶段实现归位至 engine owner，SDK 根仅保留流程入口
 
 S1–S9 的归一化、解析与计划、gate 映射、分段策略/渲染、编码、作者文档解析、PlayDoc 装配和颜色 token 转换由对应 engine 包拥有。SDK 根不再暴露这些内部阶段 helper，也不再转发 `encodeFrames`；使用方应调用 SDK 高层流程入口。`RunManifest` 与 `OutputArtifact` 等跨层契约仍归 schema。`checkDoc` / `assertDoc` 的唯一用户入口归 SDK；`@framegantry/authoring` 不再额外导出 `checkDoc`。

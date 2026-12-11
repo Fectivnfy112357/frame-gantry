@@ -6,6 +6,7 @@
  */
 import {
   channelOffset,
+  compositeMaterials,
   createImage,
   crop,
   dither,
@@ -34,6 +35,7 @@ const api: RasterPageApi = {
   sample: sampleGrid,
   quantize,
   threshold,
+  compositeMaterials,
   fieldValue,
   fieldFlow,
   pixelate,
