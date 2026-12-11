@@ -108,6 +108,9 @@ export function recomputeCaptureFacets(
   // 且字节不同时，按 logicalPath 取第一条会把另一条判成「被替换」，整片被拒。
   // 这里改成：每条封存资产必须能匹配到一条同 logicalPath、同 sha、同 bytes 的文件（每条文件只能被认领一次），
   // 再核对盘上字节没变。**没有给封存结构加字段**（那也是 QP2 已签的类型）。
+  // 错误面只标一次 assets/ 前缀：logicalPath 本身可能就写成 assets/xxx。
+  const assetFacet = (logicalPath: string): string =>
+    logicalPath.startsWith('assets/') ? logicalPath : 'assets/' + logicalPath
   const claimed = new Set<string>()
   for (const asset of sealed.assets) {
     const candidates = artifact.assetFiles.filter(
@@ -124,13 +127,13 @@ export function recomputeCaptureFacets(
         ? fallback.diskPath
         : join(artifact.workDir, 'assets', asset.logicalPath.split('/').pop() ?? '')
       const actual = existsSync(path) ? fileDigest(path) : 'MISSING'
-      mismatches.push({ facet: 'assets/' + asset.logicalPath, expected: asset.sha256, actual })
+      mismatches.push({ facet: assetFacet(asset.logicalPath), expected: asset.sha256, actual })
       continue
     }
     claimed.add(file.diskPath)
     const actual = existsSync(file.diskPath) ? fileDigest(file.diskPath) : 'MISSING'
     if (actual !== asset.sha256) {
-      mismatches.push({ facet: 'assets/' + asset.logicalPath, expected: asset.sha256, actual })
+      mismatches.push({ facet: assetFacet(asset.logicalPath), expected: asset.sha256, actual })
     }
   }
 

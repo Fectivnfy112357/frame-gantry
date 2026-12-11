@@ -201,6 +201,11 @@ if (blackRow) {
     }
     const late = frames.filter((f) => f.frame >= 120)
     const early = frames.filter((f) => f.frame < 120)
+    // 「整段全黑」不能只看 max/min：把逐帧 darkFraction 落盘，读的人自己判连续性。
+    const blackFrames = frames.filter((f) => f.darkFraction >= 0.99).map((f) => f.frame)
+    const firstBlack = blackFrames.length > 0 ? Math.min(...blackFrames) : null
+    const contiguous =
+      blackFrames.length > 0 && blackFrames.every((f, i) => i === 0 || f === (blackFrames[i - 1] ?? 0) + 1)
     results.push({
       id: m.id,
       kind: 'black',
@@ -208,7 +213,10 @@ if (blackRow) {
       frames: frames.length,
       maxDarkLate: late.length > 0 ? Math.max(...late.map((f) => f.darkFraction)) : null,
       minDarkEarly: early.length > 0 ? Math.min(...early.map((f) => f.darkFraction)) : null,
-      status: late.some((f) => f.darkFraction >= 0.99) ? 'declared-black-observed' : 'no-black-observed'
+      firstDarkFrame: firstBlack,
+      darkFramesContiguous: contiguous,
+      perFrameDark: frames.map((f) => [f.frame, Number(f.darkFraction.toFixed(4))]),
+      status: firstBlack !== null && contiguous && firstBlack >= 120 ? 'declared-black-observed' : 'no-black-observed'
     })
   }
 } else {

@@ -81,11 +81,17 @@ const matrix = [...merged.values()]
   .map((row) => {
     const face = inputFace.get(row.id) ?? null
     const blackRow = black.get(row.id) ?? null
-    // 证据分级（互斥，按强弱）：黑场观测 > 输入面兑现（槽位或主题）> 只有时间变化 > 其他
+    // 证据分级（互斥，按强弱）。四类分开，**不把「组件可见」算成「输入改变画面」**：
+    //   declared-input-changes-picture —— 有声明槽位，B 臂换值后画面不同
+    //   theme-or-value-changes-picture —— 槽位换值没变画面，但主题 token / 数值参数变了（sweep 命中）
+    //   component-visible-only         —— 组件**没有声明输入**，B 臂把 rect 收成 1×1 后画面不同（证明它贡献像素）
+    //   declared-black                 —— 长窗口里声明黑场被观测到
+    const hasInputs = (row.inputs ?? []).length > 0
     let behavior = 'none'
     if (blackRow && blackRow.status === 'declared-black-observed') behavior = 'declared-black'
-    else if (row.status === 'covered') behavior = 'slot-input-changes-picture'
-    else if (face && face.hit) behavior = 'input-face-changes-picture'
+    else if (row.status === 'covered' && hasInputs) behavior = 'declared-input-changes-picture'
+    else if (row.status === 'covered' && !hasInputs) behavior = 'component-visible-only'
+    else if (face && face.hit) behavior = 'theme-or-value-changes-picture'
     else if (row.status === 'covered-animated') behavior = 'animation-only'
     else if (row.status === 'static') behavior = 'static'
     return {
@@ -121,8 +127,11 @@ const payload = {
   blackWindow: blackFile ? resolve(blackFile) : null,
   rows: matrix.length,
   covered: matrix.filter((r) => r.status === 'covered' || r.status === 'covered-animated').length,
-  withInputEvidence: matrix.filter((r) => r.behavior.endsWith('changes-picture') || r.behavior === 'declared-black')
-    .length,
+  withInputEffect: matrix.filter(
+    (r) => r.behavior === 'declared-input-changes-picture' || r.behavior === 'theme-or-value-changes-picture'
+  ).length,
+  visibleOnly: matrix.filter((r) => r.behavior === 'component-visible-only').length,
+  declaredBlackObserved: matrix.filter((r) => r.behavior === 'declared-black').length,
   animationOnly: matrix.filter((r) => r.behavior === 'animation-only').length,
   red: matrix.filter((r) => r.behavior === 'static' || r.behavior === 'none').map((r) => r.id),
   byStatus,
@@ -136,7 +145,9 @@ console.log(
   JSON.stringify({
     rows: payload.rows,
     covered: payload.covered,
-    withInputEvidence: payload.withInputEvidence,
+    withInputEffect: payload.withInputEffect,
+    visibleOnly: payload.visibleOnly,
+    declaredBlackObserved: payload.declaredBlackObserved,
     animationOnly: payload.animationOnly,
     red: payload.red,
     byBehavior
