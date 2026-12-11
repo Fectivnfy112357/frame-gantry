@@ -101,3 +101,23 @@ test('UT-HOST-04 origin=center 只改锚点，不改 rect 语义', () => {
   assert.ok(html.includes('transform-origin:center center'), html)
   assert.ok(html.includes('left:10px'))
 })
+
+test('UT-HOST-05 时间线外实例隐藏，活动实例保持可见', () => {
+  const html = renderHostHtml({
+    plan: plan(),
+    instances: [
+      { ...base, instancePath: 'first', startFrame: 0, endFrame: 12 },
+      { ...base, instancePath: 'second', globalName: '__c1', startFrame: 12, endFrame: 24 }
+    ],
+    scriptFiles: [],
+    extraCss: ''
+  })
+  const visibility = 'o.el.style.visibility = active ? \"visible\" : \"hidden\";'
+  assert.ok(html.includes('var active = f >= o.inst.s && f < o.inst.e;'), html)
+  assert.ok(html.includes(visibility), html)
+  assert.ok(html.includes('if (!active) continue;'), html)
+  assert.ok(html.indexOf(visibility) < html.indexOf('if (!active) continue;'))
+  // DOM 内容及 Three/Pixi canvas 都挂在同一个 __inst 根下，根 visibility 覆盖三种模态。
+  assert.ok(html.includes('THREE_RT.create(el, inst.t)'), html)
+  assert.ok(html.includes('PIXI_RT.create(el, inst.x)'), html)
+})
