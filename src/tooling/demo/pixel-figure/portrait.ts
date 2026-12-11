@@ -48,7 +48,8 @@ export function buildFigure(draw, alternate = false, attachedReturn = false) {
     palette: alternate ? 'graphite' : 'stage',
     stockingTop: alternate ? { left: .52, right: .38 } : { right: .46 },
     paletteShift: alternate ? undefined : {
-      linen: [8.4, .102, 0], skin: [8.4, -.17, .018], iris: [-14, .17, .06], coral: [14, -.17, .06]
+      linen: [8.4, .102, 0], skin: [8.4, -.31, .018], iris: [-14, .17, .06],
+      coral: [14, -.17, .06], ink: [-12, 0, 0]
     },
     pieces: [
       ...(alternate ? [{ id: 'scarf-tail', color: 'rose', lighting: 'satin', materialFlow: 'along-ribbon',
