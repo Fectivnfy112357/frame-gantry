@@ -33,7 +33,7 @@ function outline(start, sections) {
   return points
 }
 
-export function referenceMiku(solveRibbons) {
+export function referenceMiku({ ribbon: solveRibbons, face: solveFace }, faceStyle) {
   const layers = []
   function shape(id, colors, start, path, material = {}) {
     layers.push({
@@ -1036,188 +1036,19 @@ export function referenceMiku(solveRibbons) {
     ],
     { direction: [-0.26, 0.8] }
   )
-  shape(
-    'face-edge',
-    '#6b6563',
-    [141, 85],
-    [
-      [145, 73, 158, 70, 179, 80],
-      [188, 87, 192, 94, 193, 106],
-      [188, 114, 182, 120, 170, 124],
-      [161, 123, 154, 117, 150, 113],
-      [143, 106, 140, 93, 141, 85]
-    ]
+  layers.push(
+    ...solveFace({
+      head: layers.find(({ id }) => id === 'hair-mass').contour,
+      shape: 'oval',
+      yaw: 0.36,
+      tilt: -6,
+      eyes: { openness: 0.78, lift: 0.14 },
+      expression: 'smile',
+      appearance: { skin },
+      fringe: 'bangs',
+      ...faceStyle
+    })
   )
-  shape(
-    'face',
-    skin,
-    [142, 85],
-    [
-      [146, 74, 158, 71, 178, 81],
-      [187, 88, 191, 94, 192, 105],
-      [188, 113, 181, 119, 170, 122],
-      [162, 122, 155, 116, 151, 112],
-      [145, 106, 141, 94, 142, 85]
-    ],
-    { direction: [-0.5, 0.78], contactShadow: { from: 'bangs', radius: 2.8, strength: 0.22 } }
-  )
-  shape(
-    'face-plane',
-    '#ffeacb',
-    [147, 98],
-    [
-      [156, 93],
-      [164, 97],
-      [169, 103],
-      [175, 97],
-      [188, 96],
-      [190, 106],
-      [183, 114],
-      [170, 121],
-      [159, 115],
-      [151, 109]
-    ],
-    { clipTo: 'face', opacity: 0.61 }
-  )
-  shape(
-    'near-cheek',
-    '#e49a91',
-    [178, 104],
-    [
-      [187, 102],
-      [191, 105],
-      [187, 109],
-      [179, 109]
-    ],
-    { clipTo: 'face', opacity: 0.43 }
-  )
-  shape(
-    'nose',
-    '#ad796e',
-    [166, 101],
-    [
-      [170, 106],
-      [169, 109],
-      [166, 108],
-      [168, 106]
-    ]
-  )
-  shape(
-    'nose-reflection',
-    '#fffae2',
-    [165.4, 105],
-    [
-      [166.6, 104],
-      [167.3, 106],
-      [166.2, 107]
-    ]
-  )
-  shape(
-    'lips',
-    '#935e62',
-    [165, 113],
-    [
-      [169, 113.6, 173.2, 112.1, 176, 111.6],
-      [175, 114.8, 170, 116.2, 166, 115]
-    ]
-  )
-  shape(
-    'lip-glint',
-    '#fff2d7',
-    [169, 114.5],
-    [
-      [172.3, 114],
-      [173.1, 114.5],
-      [170.6, 115.3]
-    ]
-  )
-  strokes('brows', '#2d6570', [
-    [
-      'left',
-      0.69,
-      [
-        [144, 94],
-        [148, 92],
-        [153, 93]
-      ]
-    ],
-    [
-      'right',
-      0.77,
-      [
-        [168, 91],
-        [175, 88],
-        [182, 89]
-      ]
-    ]
-  ])
-
-  const eyes = [
-    {
-      id: 'left-eye',
-      a: [144.8, 96.5],
-      top: [148.8, 94.4, 154.1, 96, 158.1, 101.2],
-      bottom: [153, 105.1, 149, 104, 144.8, 96.5],
-      center: [151.9, 100.3],
-      rx: 2.8,
-      ry: 3.6
-    },
-    {
-      id: 'right-eye',
-      a: [167.4, 98.4],
-      top: [171, 92.3, 178.4, 90.8, 183, 94.3],
-      bottom: [180.9, 103.6, 172.4, 104.3, 167.4, 98.4],
-      center: [175.6, 97.7],
-      rx: 3.7,
-      ry: 4.7
-    }
-  ]
-  for (const {
-    id,
-    a,
-    top,
-    bottom,
-    center: [x, y],
-    rx,
-    ry
-  } of eyes) {
-    shape(id, ['#e3e4cc', '#fffbeb'], a, [top, bottom], { clipTo: 'face' })
-    shape(
-      id + '-iris',
-      ['#174755', '#2f9fa2', '#9aebcd'],
-      [x, y - ry],
-      [
-        [x + rx * 1.4, y - ry, x + rx * 1.4, y + ry, x, y + ry],
-        [x - rx * 1.4, y + ry, x - rx * 1.4, y - ry, x, y - ry]
-      ],
-      { clipTo: id, direction: [-0.1, 1] }
-    )
-    shape(
-      id + '-pupil',
-      '#14303a',
-      [x - 1.05, y - 2.1],
-      [
-        [x + 0.85, y - 1.7],
-        [x + 0.91, y + 1.8],
-        [x - 0.6, y + 1.9]
-      ],
-      { clipTo: id + '-iris' }
-    )
-    shape(
-      id + '-reflection',
-      '#fffcde',
-      [x - 1.85, y - 2.35],
-      [
-        [x + 0.38, y - 2.45],
-        [x + 0.45, y - 1.06],
-        [x - 1.11, y - 0.62]
-      ],
-      { clipTo: id + '-iris' }
-    )
-    strokes(id, '#192c37', [
-      ['upper', 0.88, [a, ...outline(a, [top]).filter((_, index) => index > 0 && index % 4 === 0)]]
-    ])
-  }
   shape(
     'bangs',
     ['#286574', '#5db0b6', '#a2d3c7', '#488b9b'],

@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 import { solveRibbons } from '../../../../packages/engine/authoring/src/figure/ribbon.ts'
+import { solveFace } from '../../../../packages/engine/authoring/src/figure/face.ts'
 import {
   compositeMaterials,
   decodePng,
@@ -15,23 +16,54 @@ import {
 import { referenceMiku } from './reference-miku.mjs'
 
 const root = fileURLToPath(new URL('../../../../', import.meta.url))
-const out = join(root, 'out/figure-authoring-probe/miku-reference')
+const out = join(root, 'out/figure-authoring-probe/miku-face-solver')
 const componentRoot = join(out, 'components')
 const component = join(componentRoot, 'hud/local-badge')
 const hash = (data) => createHash('sha256').update(data).digest('hex')
-const scene = referenceMiku(solveRibbons)
+const solve = { ribbon: solveRibbons, face: solveFace }
+const scene = referenceMiku(solve)
 const expected = compositeMaterials(scene)
+const alternateStyle = { shape: 'round', yaw: -0.28, tilt: -2, gaze: 0.34, expression: 'calm' }
+const alternate = referenceMiku(solve, alternateStyle)
+const alternateImage = compositeMaterials(alternate)
 mkdirSync(out, { recursive: true })
 writeFileSync(join(out, 'preview.png'), encodePng(expected))
+writeFileSync(join(out, 'preview-alternate.png'), encodePng(alternateImage))
 
-const features = Object.fromEntries(
-  ['left-eye-iris', 'right-eye-iris', 'tie', 'left-leg', 'right-leg', 'left-tail', 'right-tail'].map((id) => {
-    const { contribution } = inspectMaterials(scene, id)
-    const area = contribution.reduce((total, weight) => total + weight, 0)
-    assert.ok(area > 0, id + ' is lost in the final image')
-    return [id, +area.toFixed(2)]
-  })
+const layer = (value, id) => value.layers.find((item) => item.id === id).contour
+for (const id of ['face', 'left-eye', 'right-eye', 'nose', 'mouth']) {
+  assert.notDeepEqual(layer(scene, id), layer(alternate, id), id + ' did not respond to a face edit')
+}
+assert.deepEqual(layer(scene, 'bangs'), layer(alternate, 'bangs'))
+assert.deepEqual(layer(scene, 'tie'), layer(alternate, 'tie'))
+assert.notEqual(hash(expected.data), hash(alternateImage.data))
+const head = layer(scene, 'hair-mass')
+const face = solveFace({ head })
+const lookingRight = solveFace({ head, gaze: 0.65 })
+assert.deepEqual(
+  face.find(({ id }) => id === 'right-eye'),
+  lookingRight.find(({ id }) => id === 'right-eye')
 )
+assert.notDeepEqual(
+  face.find(({ id }) => id === 'right-eye-iris'),
+  lookingRight.find(({ id }) => id === 'right-eye-iris')
+)
+assert.throws(() => solveFace({ head, yaw: 2 }), /expected a finite number/)
+
+function visibleAreas(imageScene, ids) {
+  return Object.fromEntries(
+    ids.map((id) => {
+      const { contribution } = inspectMaterials(imageScene, id)
+      const area = contribution.reduce((total, weight) => total + weight, 0)
+      assert.ok(area > 0, id + ' is lost in the final image')
+      return [id, +area.toFixed(2)]
+    })
+  )
+}
+
+const eyes = ['left-eye-iris', 'right-eye-iris']
+const features = visibleAreas(scene, [...eyes, 'tie', 'left-leg', 'right-leg', 'left-tail', 'right-tail'])
+const alternateEyes = visibleAreas(alternate, eyes)
 
 mkdirSync(join(component, 'src'), { recursive: true })
 const manifest = JSON.parse(
@@ -46,8 +78,9 @@ const bundled = await build({
     contents: `
       import { referenceMiku } from './reference-miku.mjs'
       export default {
-        mount(el, { authoring, raster }) {
-          const pixels = raster.compositeMaterials(referenceMiku(authoring.solve.ribbon))
+        mount(el, { authoring, raster, slots }) {
+          const style = slots.label === 'alternate' ? ${JSON.stringify(alternateStyle)} : undefined
+          const pixels = raster.compositeMaterials(referenceMiku(authoring.solve, style))
           const canvas = document.createElement('canvas')
           canvas.width = pixels.width
           canvas.height = pixels.height
@@ -63,15 +96,19 @@ const bundled = await build({
 })
 writeFileSync(join(component, 'src/index.ts'), bundled.outputFiles[0].text)
 const project = JSON.parse(readFileSync(join(root, 'tests/fixtures/projects/custom-root.json'), 'utf8'))
-Object.assign(project, { width: scene.width, height: scene.height })
-project.timeline[0].durationFrames = 4
-project.timeline.push({
-  id: 'pixi-support',
-  component: { id: 'atom.halftone', version: '1.0.0' },
-  startFrame: 4,
-  durationFrames: 4,
-  slots: {}
-})
+Object.assign(project, { width: scene.width, height: scene.height, durationFrames: 12 })
+const first = project.timeline[0]
+first.durationFrames = 4
+project.timeline.push(
+  { ...first, id: 'alternate', startFrame: 4, slots: { label: 'alternate' } },
+  {
+    id: 'pixi-support',
+    component: { id: 'atom.halftone', version: '1.0.0' },
+    startFrame: 8,
+    durationFrames: 4,
+    slots: {}
+  }
+)
 const projectPath = join(out, 'project.json')
 const browser = join(out, 'browser')
 writeFileSync(projectPath, JSON.stringify(project))
@@ -86,7 +123,7 @@ const run = spawnSync(
     '--components-dir',
     componentRoot,
     '--range',
-    '0',
+    '0:7',
     '--format',
     'png-sequence',
     '--out',
@@ -97,18 +134,30 @@ const run = spawnSync(
 writeFileSync(join(out, 'browser.log'), run.stdout + run.stderr)
 assert.ifError(run.error)
 assert.ok(run.status === 0 || run.status === 12, 'render exited ' + run.status + ', see browser.log')
-const frame = readFileSync(join(browser, 'frames/frame_000001.png'))
-const actual = decodePng(frame)
-assert.equal(actual.width, expected.width)
-assert.equal(actual.height, expected.height)
-assert.equal(hash(actual.data), hash(expected.data))
-writeFileSync(join(out, 'miku.png'), frame)
+for (const [name, index, expectedImage] of [
+  ['miku', '000001', expected],
+  ['miku-alternate', '000005', alternateImage]
+]) {
+  const frame = readFileSync(join(browser, 'frames/frame_' + index + '.png'))
+  const actual = decodePng(frame)
+  assert.equal(actual.width, expectedImage.width)
+  assert.equal(actual.height, expectedImage.height)
+  assert.equal(hash(actual.data), hash(expectedImage.data))
+  writeFileSync(join(out, name + '.png'), frame)
+}
 const receipt = {
-  dimensions: [actual.width, actual.height],
+  dimensions: [expected.width, expected.height],
   browserExitCode: run.status,
-  browserPixelsExact: true,
-  rgbaSha256: hash(actual.data),
-  visibleArea: features
+  browserPixelsExact: ['miku', 'miku-alternate'],
+  rgbaSha256: hash(expected.data),
+  visibleArea: features,
+  alternateEyes,
+  checks: [
+    'face pose and shape changed',
+    'hair and body retained',
+    'gaze moves iris without changing eyelids',
+    'invalid yaw rejected'
+  ]
 }
 writeFileSync(join(out, 'receipt.json'), JSON.stringify(receipt, null, 2) + '\n')
 console.log(JSON.stringify(receipt, null, 2))
