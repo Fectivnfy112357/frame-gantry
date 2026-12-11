@@ -42,6 +42,8 @@ export interface DeclaredStructureInput {
   interpretation?: AssemblyInterpretation | null
   /** 可求解的相机计划（装配图只带镜绑定，相机轨在 authoring 侧）。 */
   cameraPlan?: SolvableCameraPlan | null
+  /** A03：由镜绑定 + 尺度参照解出的逐帧位姿（`shot-camera.ts`）；优先级在 cameraPlan 之后。 */
+  shotTrack?: CameraTrackValue | null
   /** 参与本次编译的排版文档（TypeDoc）；没有就是没有，不合成一个默认字号。 */
   typeDocs?: Array<{ id: string; size: number }> | null
   /** 声明硬切帧（来自 plan.cuts）。 */
@@ -208,6 +210,9 @@ function cameraOf(i: DeclaredStructureInput): StructureRecord['camera'] {
         cutFrames
       })
     )
+  }
+  if (i.shotTrack) {
+    return confirmed('solve', 'frame', i.shotTrack)
   }
   const shots = i.assembly?.camera?.shots ?? []
   if (shots.length > 0) {

@@ -64,6 +64,8 @@ export interface HostTemplateInput {
   /** required 资产的预取条目（只覆盖 required，不是整份清单预加载） */
   preloadAssets?: string[]
   faults?: CompileFault[]
+  /** A03：镜头尺度参照解出的逐帧位姿（装配线专用）；缺省时组件自己管相机，行为不变。 */
+  cameraTrack?: Array<{ frame: number; position: number[]; target: number[]; fov: number }>
 }
 
 function esc(s: string): string {
@@ -211,7 +213,7 @@ export function renderHostHtml(input: HostTemplateInput): string {
     scripts,
     assetMapScript,
     '<script>',
-    bootstrap(plan, instances, faults, themeTokens, input.customPrimitives ?? []),
+    bootstrap(plan, instances, faults, themeTokens, input.customPrimitives ?? [], input.cameraTrack),
     '</script>',
     '</body></html>',
     ''
@@ -223,7 +225,8 @@ function bootstrap(
   instances: HostInstance[],
   faults: CompileFault[],
   themeTokens: Record<string, string>,
-  customPrimitives: Array<{ file: string; globalName: string }> = []
+  customPrimitives: Array<{ file: string; globalName: string }> = [],
+  cameraTrack: HostTemplateInput['cameraTrack'] = undefined
 ): string {
   const data = instances.map((i) => ({
     p: i.instancePath,
@@ -243,6 +246,8 @@ function bootstrap(
     '(function(){',
     '  var FPS = ' + plan.fps + ';',
     '  var DURATION = ' + plan.durationFrames + ';',
+    // A03：镜头尺度参照解出的逐帧位姿。没有它时这一行是 null，相机仍由组件自己管。
+    '  var CAMERA_TRACK = ' + JSON.stringify(cameraTrack ?? null) + ';',
     // 合成画幅是「没有实例面板」时的唯一兜底（§4.3 C4：组件不持有绝对面板常量）
     '  var COMP_W = ' + plan.compositionWidth + ';',
     '  var COMP_H = ' + plan.compositionHeight + ';',
@@ -373,6 +378,8 @@ function bootstrap(
     '      try {',
     '        o.c.drawAt(ctxFor(o, f));',
     '      } catch (err) { console.error("drawAt failed", k, err && err.message); }',
+    // A03：位姿在组件 drawAt 之后、render 之前应用——声明的相机轨迹赢过组件自设的相机（压成一行，贴住宿主行数预算）。
+    '      if (o.threeApi && CAMERA_TRACK) { var pz = CAMERA_TRACK[f]; if (pz) { o.threeApi.camera.position.set(pz.position[0], pz.position[1], pz.position[2]); o.threeApi.camera.lookAt(pz.target[0], pz.target[1], pz.target[2]); if (typeof pz.fov === "number") { o.threeApi.camera.fov = pz.fov; o.threeApi.camera.updateProjectionMatrix(); } } }',
     '      if (o.threeApi) {',
     '        try { o.threeApi.render(f - o.inst.s); } catch (err4) { console.error("three render failed", k, err4 && err4.message); }',
     '      }',

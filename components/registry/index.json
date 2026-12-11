@@ -1,6 +1,6 @@
 {
   "indexVersion": "1.0.0",
-  "generatedAt": "2026-12-10T10:37:29.642Z",
+  "generatedAt": "2026-12-11T22:37:49.545Z",
   "entries": [
     {
       "id": "atom.crt",
@@ -1064,6 +1064,41 @@
       "granularity": "shot",
       "modality": "three",
       "manifestDigest": "e78d261d4c7957123d419b5a4ce41cfdeff72fb703274aaf36d00fc832951d2d",
+      "tokenSummary": [
+        "color.surface",
+        "color.text",
+        "color.accent",
+        "color.muted",
+        "material.roughness",
+        "material.metalness",
+        "light.key.intensity",
+        "light.key.color",
+        "light.fill.intensity",
+        "light.fill.color",
+        "light.ambient.intensity",
+        "light.ambient.color",
+        "light.shadow.softness",
+        "camera.fov",
+        "camera.near",
+        "camera.far"
+      ],
+      "assetBytes": 0,
+      "licenseSummary": {
+        "redistributable": true,
+        "kinds": [
+          "MIT"
+        ],
+        "sources": [
+          "self (procedural geometry, no third-party asset)"
+        ]
+      }
+    },
+    {
+      "id": "shot.scale-flight",
+      "version": "1.0.0",
+      "granularity": "shot",
+      "modality": "three",
+      "manifestDigest": "ee540c52c8661f2f2d9ffd8287c98c0527770a8d0676e5efea56aa17886c577c",
       "tokenSummary": [
         "color.surface",
         "color.text",

@@ -118,6 +118,8 @@ export interface CompileOptions {
     stages: Record<string, { stage: string; rootKind: string }>
     atoms: Array<{ stage: string; atom: string; instancePath: string }>
   }
+  /** A03：装配线的逐帧机位（尺度参照解出）。只走宿主注入，不进 RenderPlan（冻结契约不动）。 */
+  cameraTrack?: Array<{ frame: number; position: number[]; target: number[]; fov: number }>
 }
 
 function globalNameFor(index: number): string {
@@ -391,7 +393,8 @@ export async function compilePlan(
     assetMap,
     preloadAssets,
     customPrimitives,
-    faults: opts.faults
+    faults: opts.faults,
+    ...(opts.cameraTrack ? { cameraTrack: opts.cameraTrack } : {})
   })
   writeFileSync(join(workDir, 'index.html'), html)
 

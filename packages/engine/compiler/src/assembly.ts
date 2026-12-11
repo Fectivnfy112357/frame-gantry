@@ -31,6 +31,8 @@ import type { AssemblyResolution, ResolvedProject } from '@framegantry/registry'
 import { compilePlan } from './index.ts'
 import { resolveTheme } from './theme-resolve.ts'
 import { buildDeclaredStructure } from './structure-record.ts'
+import { solveShotTrack } from './shot-camera.ts'
+import { resolveScale } from '@framegantry/authoring/internal'
 
 /**
  * 装配解释器（QP2-02）：唯一一份把声明翻成引擎输入的地方。
@@ -601,6 +603,37 @@ export function interpretAssembly(
     }
   }
 
+  // R4：尺度参照与响应式反馈（加性）。声明了响应却没有参照物 → 拒绝；参照物给不成数 → 拒绝。
+  shots.forEach((shot, i) => {
+    const base = '/camera/shots/' + i
+    // 只有声明了**绑定曲线**（速度/高度 → 材质/尾迹）才需要尺度参照；
+    // 旧图的 response 只是效果区间，没有绑定，保持原样可通过（已签件不动）。
+    if (shot.response?.curve && !shot.scale) {
+      faults.push({
+        code: 'E_ASM_R4_SCALE_MISSING',
+        pointer: base + '/scale',
+        stage: 'structure',
+        what: '镜头 [' + shot.from + ',' + shot.to + '] 声明了速度/高度绑定曲线，却没有尺度参照',
+        why: '没有已知高度就没有距离与像素比例：速度/高度绑定的材质与尾迹无从核对，等同「看起来像」',
+        alternatives: ['补 scale.subjectHeight / referenceHeight / unit，或删掉 response']
+      })
+    }
+    if (shot.scale) {
+      try {
+        resolveScale(shot.scale, { fov: shot.view?.fov ?? 35, frameHeightPx: 1080 })
+      } catch (err) {
+        faults.push({
+          code: 'E_ASM_R4_SCALE_INVALID',
+          pointer: base + '/scale',
+          stage: 'structure',
+          what: '尺度参照解不出来：' + String((err as Error)?.message ?? err),
+          why: '高度/取景比例/单位必须给出可解的值；解不出就不拿默认值冒充',
+          alternatives: ['给正的高度、6 位小数内的取景比例（0,1]，unit 取 meter 或 scene-unit']
+        })
+      }
+    }
+  })
+
   const stages: Record<string, { stage: string; rootKind: string }> = {}
   for (const c of components) stages[c.id + '@' + c.version] = { stage: c.stage, rootKind: c.rootKind }
   return { faults, interpretation: { components, atoms, stages } }
@@ -716,6 +749,8 @@ export async function compileAssembly(input: unknown, opts: AssemblyCompileOptio
   }
 
   mkdirSync(join(opts.outDir, 'frames'), { recursive: true })
+  // A03：镜绑定 + 尺度参照 → 逐帧位姿。缺参照时 shotTrack 为 null，行为与之前一致。
+  const shotTrack = solveShotTrack(doc, { frameHeightPx: resolved.plan.compositionHeight })
   const artifact = await compilePlan(
     resolved.plan,
     resolved.instances,
@@ -737,7 +772,8 @@ export async function compileAssembly(input: unknown, opts: AssemblyCompileOptio
         }>,
         stages: interpreted.interpretation.stages,
         atoms: interpreted.interpretation.atoms
-      }
+      },
+      ...(shotTrack ? { cameraTrack: shotTrack.hostTrack } : {})
     },
     { bundleInputs: {} }
   )
@@ -758,7 +794,8 @@ export async function compileAssembly(input: unknown, opts: AssemblyCompileOptio
       plan: resolved.plan,
       assembly: doc,
       interpretation: interpreted.interpretation,
-      cutFrames: resolved.plan.cuts.filter((c) => c.kind === 'hard').map((c) => c.frame)
+      cutFrames: resolved.plan.cuts.filter((c) => c.kind === 'hard').map((c) => c.frame),
+      ...(shotTrack ? { shotTrack: shotTrack.value } : {})
     })
   )
 

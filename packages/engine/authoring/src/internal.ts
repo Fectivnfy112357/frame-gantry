@@ -1,0 +1,18 @@
+/**
+ * `@framegantry/authoring/internal`：A03 的 R4 原子（尺度参照、响应式反馈）。
+ *
+ * 不进包根：包根的运行期导出面固定为 5 个、31 个求解成员与 3 个文档消费者有各自的口径，
+ * 在这里加导出会把那些口径静默改写。与 schema 的 `./internal` 同一做法：私有子路径，
+ * 只有引擎内部（compiler 的装配线）与取证脚本消费。
+ */
+export { resolveScale } from './motion/scale.ts'
+export type { ScaleDeclaration, ScaleSolution } from './motion/scale.ts'
+export { resolveResponse, auditTrailBinding } from './motion/response.ts'
+export type {
+  ResponseCurve,
+  ResponseCurveKind,
+  ResponseInput,
+  ResponseValue,
+  TrailAuditSample,
+  TrailAuditResult
+} from './motion/response.ts'

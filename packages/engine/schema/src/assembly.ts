@@ -240,7 +240,30 @@ export interface AssemblyCameraShot {
   to: number
   subject: string
   reference: { instance?: string; stage?: AssemblyStage }
-  response?: { stage: AssemblyStage; from: number; to: number }
+  response?: {
+    stage: AssemblyStage
+    from: number
+    to: number
+    /** 响应曲线（加性）：速度/高度 → 材质与尾迹。缺省时按声明区间静态生效。 */
+    curve?: { kind: 'linear' | 'ease' | 'expo'; gain: number; cap: number }
+    /** 响应绑定的物理量（加性）：缺省为速度。 */
+    binds?: 'speed' | 'height'
+  }
+  /**
+   * R4 尺度参照（加性）：主体与参照物的已知物理高度 + 目标取景比例。
+   *
+   * 有它才解得出机位距离与「一单位对应多少像素」；没有它就是「无参照」，
+   * 声明了 response 却没有 scale 会被 `E_ASM_R4_SCALE_MISSING` 拒绝。
+   */
+  scale?: {
+    subjectHeight: number
+    referenceHeight: number
+    unit: 'meter' | 'scene-unit'
+    /** 主体高度占画幅高度的比例（0,1]；缺省 0.6。 */
+    framing?: number
+  }
+  /** 机位方向（加性，度）：给了 scale 才用得上；缺省 azimuth 25 / elevation 8 / fov 35。 */
+  view?: { azimuth?: number; elevation?: number; fov?: number; roll?: number }
 }
 
 const cameraShotSchema = z.strictObject({
@@ -255,7 +278,31 @@ const cameraShotSchema = z.strictObject({
     .strictObject({
       stage: stageSchema,
       from: z.number().int().nonnegative(),
-      to: z.number().int().nonnegative()
+      to: z.number().int().nonnegative(),
+      curve: z
+        .strictObject({
+          kind: z.enum(['linear', 'ease', 'expo']),
+          gain: z.number().positive(),
+          cap: z.number().positive()
+        })
+        .optional(),
+      binds: z.enum(['speed', 'height']).optional()
+    })
+    .optional(),
+  scale: z
+    .strictObject({
+      subjectHeight: z.number().positive(),
+      referenceHeight: z.number().positive(),
+      unit: z.enum(['meter', 'scene-unit']),
+      framing: z.number().gt(0).lte(1).optional()
+    })
+    .optional(),
+  view: z
+    .strictObject({
+      azimuth: z.number().finite().optional(),
+      elevation: z.number().finite().optional(),
+      fov: z.number().gt(0).lt(180).optional(),
+      roll: z.number().finite().optional()
     })
     .optional()
 })
