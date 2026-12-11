@@ -18,7 +18,9 @@ export interface Part {
   offset?: [number, number]
   mirror?: boolean
   outline?: boolean
+  feather?: number
   shine?: { at: number; slope: number; width: number; strength: number }
+  lighting?: 'satin' | 'skin' | 'folds' | 'enamel' | NonNullable<Layer['finish']>
 }
 
 const outlines: Record<Shape, string> = {
@@ -37,10 +39,41 @@ const tones: Record<Color, [number, number, number]> = {
   blue: [229, 0.32, 0.43],
   cyan: [205, 0.38, 0.55],
   ink: [238, 0.23, 0.29],
-  linen: [340, 0.14, 0.84],
+  linen: [326, 0.09, 0.90],
   skin: [11, 0.65, 0.88],
   rose: [3, 0.69, 0.75],
   iris: [208, 0.43, 0.53]
+}
+
+const finishes: Record<NonNullable<Part['lighting']>, NonNullable<Layer['finish']>> = {
+  satin: {
+    across: .20, curve: .07, hueDrift: 15, rim: -.18,
+    spots: [
+      { x: .32, y: .43, rx: .26, ry: .20, light: .19, hue: -18 },
+      { x: .67, y: .77, rx: .32, ry: .24, light: .28, hue: -24 }
+    ]
+  },
+  skin: {
+    across: -.06, curve: .23, hueDrift: 6, rim: -.07,
+    spots: [
+      { x: .22, y: .64, rx: .24, ry: .24, light: -.24, hue: -18 },
+      { x: .78, y: .63, rx: .23, ry: .21, light: -.19, hue: -16 }
+    ]
+  },
+  folds: {
+    across: .10, curve: .16, hueDrift: 10, rim: -.22,
+    spots: [
+      { x: .27, y: .70, rx: .12, ry: .65, light: -.31, hue: 14 },
+      { x: .70, y: .68, rx: .14, ry: .46, light: -.19, hue: 11 }
+    ]
+  },
+  enamel: {
+    across: .10, curve: .24, hueDrift: 16, rim: -.27,
+    spots: [
+      { x: .28, y: .26, rx: .24, ry: .21, light: .29, hue: -12 },
+      { x: .56, y: .76, rx: .45, ry: .30, light: .40, hue: -15 }
+    ]
+  }
 }
 
 const xAnchor = { left: 0.21, center: 0.5, right: 0.79 }
@@ -86,6 +119,8 @@ export function drawPixelScene({ cells, pitch, parts }: { cells: number; pitch: 
       color: [shade(-0.18, 8), shade(0, 0), shade(0.22, -12)],
       samples: 80,
       ...(part.outline === false ? {} : { outline: shade(-0.24, 4) }),
+      ...(part.feather ? { feather: part.feather } : {}),
+      ...(part.lighting ? { finish: typeof part.lighting === 'string' ? finishes[part.lighting] : part.lighting } : {}),
       ...(part.shine ? { shine: part.shine } : {})
     }
   })

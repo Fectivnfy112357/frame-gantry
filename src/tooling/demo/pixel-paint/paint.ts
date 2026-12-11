@@ -2,6 +2,7 @@ import { formPath, type PathCmd } from '../../../../packages/engine/authoring/sr
 import { paletteRamp } from '../../../../packages/engine/authoring/src/shading/ramp.ts'
 import { coverageMask } from '../../../../packages/engine/raster/src/polygon.ts'
 import { parseHex } from '../../../../packages/engine/raster/src/color.ts'
+import { hslToRgb, rgbToHsl } from '../../../../packages/engine/authoring/src/shading/color.ts'
 
 interface Shine {
   at: number
@@ -15,7 +16,15 @@ export interface Layer {
   color: string | readonly [string, string, string]
   samples?: number
   outline?: string
+  feather?: number
   shine?: Shine
+  finish?: {
+    across: number
+    curve: number
+    hueDrift: number
+    rim: number
+    spots?: Array<{ x: number; y: number; rx: number; ry: number; light: number; hue?: number }>
+  }
 }
 
 interface PixelArt {
@@ -23,6 +32,20 @@ interface PixelArt {
   height: number
   background: string
   layers: Layer[]
+}
+
+function distanceToContour(points: { x: number; y: number }[], x: number, y: number): number {
+  let nearest = Infinity
+  for (let i = 0; i < points.length; i++) {
+    const a = points[i]
+    const b = points[(i + 1) % points.length]
+    const dx = b.x - a.x
+    const dy = b.y - a.y
+    const lengthSquared = dx * dx + dy * dy
+    const t = lengthSquared ? Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / lengthSquared)) : 0
+    nearest = Math.min(nearest, Math.hypot(x - a.x - t * dx, y - a.y - t * dy))
+  }
+  return nearest
 }
 
 export function paintPixels({ width, height, background, layers }: PixelArt) {
@@ -37,6 +60,7 @@ export function paintPixels({ width, height, background, layers }: PixelArt) {
     const bottom = Math.max(...shape.points.map(({ y }) => y))
     const left = Math.min(...shape.points.map(({ x }) => x))
     const right = Math.max(...shape.points.map(({ x }) => x))
+    const feather = (layer.feather ?? 0) * Math.min(right - left, bottom - top)
     const color = layer.color
     const tones = typeof color === 'string'
       ? [parseHex(color)]
@@ -55,9 +79,30 @@ export function paintPixels({ width, height, background, layers }: PixelArt) {
         const v = (y + 0.5 - top) / Math.max(1, bottom - top)
         const shine = layer.shine
         const band = shine ? Math.max(0, 1 - Math.abs(v - shine.at - shine.slope * (u - 0.5)) / shine.width) : 0
-        const tone = Math.min(1, Math.max(0, (1 - v) * 0.76 + band * (shine?.strength ?? 0)))
+        const finish = layer.finish
+        let light = (1 - v) * 0.76 + band * (shine?.strength ?? 0)
+        let hue = 0
+        if (finish) {
+          const center = u - 0.5
+          light += finish.across * center + finish.curve * (0.25 - center * center) * 4
+          light += finish.rim * (Math.abs(center) * 2) ** 3
+          hue = finish.hueDrift * center
+          for (const spot of finish.spots ?? []) {
+            const distance = ((u - spot.x) / spot.rx) ** 2 + ((v - spot.y) / spot.ry) ** 2
+            const weight = Math.max(0, 1 - distance)
+            light += spot.light * weight
+            hue += (spot.hue ?? 0) * weight
+          }
+        }
+        const tone = Math.min(1, Math.max(0, light))
         const { r, g, b } = edge ? outline : tones[Math.round(tone * (tones.length - 1))]
-        pixels.set([r, g, b, 255], i * 4)
+        const rgb = hue && !edge ? rgbToHsl([r, g, b]) : undefined
+        const fill = rgb ? hslToRgb(rgb.h + hue, rgb.s, rgb.l) : [r, g, b]
+        const alpha = feather ? Math.min(1, distanceToContour(shape.points, x + .5, y + .5) / feather) : 1
+        const pixel = i * 4
+        for (let channel = 0; channel < 3; channel++) {
+          pixels[pixel + channel] += (fill[channel] - pixels[pixel + channel]) * alpha
+        }
       }
     }
   }
