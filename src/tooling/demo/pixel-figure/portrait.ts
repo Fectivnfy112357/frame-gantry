@@ -1,5 +1,5 @@
 export function buildFigure(draw, alternate = false) {
-  const { frame, resizeFrame, orientFrame, span, ribbon, band, panel, between, region, cover,
+  const { frame, resizeFrame, orientFrame, span, ribbon, spaceRibbonByLength, band, panel, between, region, cover,
     capsule, lens, arc, flare, materialLight, silhouette } = draw
   const garment = capsule({ lean: -.12, taper: .38, roundness: .19 })
   const stocking = capsule({ lean: .07, taper: -.11, roundness: .10 })
@@ -35,7 +35,8 @@ export function buildFigure(draw, alternate = false) {
     palette: alternate ? 'graphite' : 'stage',
     pieces: [
       ...(alternate ? [{ id: 'scarf-tail', color: 'rose', lighting: 'satin', materialFlow: 'along-ribbon',
-        placement: ribbon(['collar', 'tress-sweep-right', 'tress-turn-right', 'tress-right'], 'narrow', 'tapered') }] : []),
+        placement: spaceRibbonByLength(ribbon(['collar', 'tress-sweep-right', 'tress-turn-right', 'tress-right'],
+          'narrow', 'tapered')) }] : []),
       ...(alternate ? [] : ['left', 'right']).flatMap((side) => [
         { id: side + '-tress', color: side === 'left' ? 'cyan' : 'turquoise',
           placement: ribbon(['temple-' + side, 'tress-sweep-' + side, 'tress-turn-' + side, 'tress-' + side], 'flowing', 'flowing',
@@ -65,11 +66,11 @@ export function buildFigure(draw, alternate = false) {
         { id: side + '-stocking', color: 'ink', tint: darkFabric, contrast: alternate ? .75 : .6,
           tintField: alternate ? undefined : side === 'left' ? { topLeft: [0, .20, 0], bottomRight: [-11, 0, 0] }
             : { topLeft: [-11, 0, 0], topRight: [-11, 0, 0], bottomLeft: [0, 0, .08], bottomRight: [0, .20, 0] },
-          placement: ribbon(['stocking-top-' + side, 'knee-' + side, 'ankle-' + side], 'limb', 'open-ended',
+          placement: spaceRibbonByLength(ribbon(['stocking-top-' + side, 'knee-' + side, 'ankle-' + side], 'limb', 'open-ended',
             alternate ? { left: [.9, .86, .8, .72, .7], right: [.9, .86, .8, .72, .7] }
               : side === 'left'
-                ? { left: [.72, .59, .46, .39, .32], right: [1.2, 1.35, 1.22, .63, .8] }
-                : { left: [1.12, .84, .46, 0, .72], right: [.68, .83, .94, 1, .56] }),
+                ? { left: [.44, .47, .96, .27, .60], right: [1.2, 1.35, .94, .51, .8] }
+                : { left: [1, .72, .34, 0, .84], right: [.80, .71, 1.06, .88, .44] })),
           lighting: 'satin' },
         { id: side + '-boot', shape: !alternate && side === 'left' ? flare({ opening: .70, hem: 1, lean: -.15 })
           : capsule({ lean: .24, taper: .52, roundness: .15 }), color: 'ink', tint: darkFabric,

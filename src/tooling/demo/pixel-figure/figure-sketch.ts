@@ -1,7 +1,7 @@
 import { figureRig } from '../../../../packages/engine/authoring/src/figure/rig.ts'
 import { figureIk } from '../../../../packages/engine/authoring/src/figure/kinematics.ts'
 import { formOffset } from '../../../../packages/engine/authoring/src/geometry/offset.ts'
-import { pathSpline } from '../../../../packages/engine/authoring/src/geometry/spline.ts'
+import { pathAt, pathSpline } from '../../../../packages/engine/authoring/src/geometry/spline.ts'
 import type { PathCmd } from '../../../../packages/engine/authoring/src/geometry/path.ts'
 import { drawPixelScene, materialLight, widthScale, type ColorAdjustment, type Part, type WidthProfile } from '../pixel-paint/drawing.ts'
 import { pixelShapes } from '../pixel-paint/shapes.ts'
@@ -21,7 +21,7 @@ type Placement = { kind: 'frame'; at: Joint; width: Width; height: Width; scale?
   | { kind: 'span'; from: Joint; to: Joint; width: Width; overlap: 'none' | 'join'; breadth?: number;
     profile?: WidthProfile; extent?: Range }
   | { kind: 'ribbon'; through: readonly Landmark[]; width: Width; profile: RibbonProfile; edges?: RibbonEdges;
-    fork?: RibbonFork }
+    fork?: RibbonFork; spacing?: 'arc' }
   | { kind: 'band'; on: string; along: Range; across: BandAcross }
   | { kind: 'panel'; on: string; along: Range; lane: 'left' | 'center' | 'right'; breadth: number }
   | { kind: 'region'; through: readonly Landmark[]; roundness: number }
@@ -98,6 +98,8 @@ export const figureSketchTools = {
   ribbon: (through: readonly Landmark[], width: Width, profile: RibbonProfile,
     edges?: RibbonEdges, fork?: RibbonFork): Extract<Placement, { kind: 'ribbon' }> =>
     ({ kind: 'ribbon', through, width, profile, edges, fork }),
+  spaceRibbonByLength: (placement: Extract<Placement, { kind: 'ribbon' }>): Extract<Placement, { kind: 'ribbon' }> =>
+    ({ ...placement, spacing: 'arc' }),
   band: (on: string, along: Range, across: BandAcross): Extract<Placement, { kind: 'band' }> =>
     ({ kind: 'band', on, along, across }),
   panel: (on: string, along: Range, lane: 'left' | 'center' | 'right',
@@ -393,7 +395,10 @@ export function compileFigureSketch(sketch: FigureSketch) {
     }
     const width = widths[placement.width] * height
     if (placement.kind === 'ribbon') {
-      const { points } = pathSpline({ points: placement.through.map(resolve), segments: 10 })
+      const spline = pathSpline({ points: placement.through.map(resolve), segments: 10 })
+      const points = placement.spacing === 'arc'
+        ? spline.points.map((_, i, samples) => pathAt({ points: spline.points, s: i / (samples.length - 1) }).position)
+        : spline.points
       const widths = points.map((_, index) => {
         const t = index / (points.length - 1)
         const shape = placement.profile === 'open-ended' ? 1 : placement.profile === 'flowing'
