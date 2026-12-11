@@ -113,7 +113,7 @@ export function layoutFigure(spec, { width, height }, solveRibbons) {
       'arm-' + side,
       [[shoulderEdges[side === -1 ? 0 : 1] - side * 2, shoulderLine], elbow, wrist],
       [4.7, 3.7, 2.5],
-      palette.coat
+      palette.sleeves ?? palette.coat
     )
     queue(
       'hand-' + side,
@@ -133,7 +133,14 @@ export function layoutFigure(spec, { width, height }, solveRibbons) {
     )
   }
   const headOutline = (points) => fit(head, points)
+  const details = (items, bounds) => {
+    for (const item of items ?? []) {
+      const { id, path, colors, ...material } = item
+      add(id, fit(bounds, outline(...path)), palette[colors], material)
+    }
+  }
   add('hair-back', headOutline(outline(...hair.back)), palette.hair)
+  details(hair.rearDetails, head)
   for (const side of [-1, 1]) {
     limb('leg-' + side)
     add(
@@ -153,10 +160,13 @@ export function layoutFigure(spec, { width, height }, solveRibbons) {
     [0.53, 0.94],
     [0.47, 0.53]
   ]
-  add('coat-facing', fit(torsoBounds, facing), palette.trim, { clipTo: 'coat' })
-  for (let i = 0; i < 3; i++) {
-    add('fastener-' + i, oval(waist[0] + 0.9 + i * 0.5, 57 + i * 8, 1.4, 1.5), palette.accent, { clipTo: 'coat' })
+  if (outfit.fasteners !== false) {
+    add('coat-facing', fit(torsoBounds, facing), palette.trim, { clipTo: 'coat' })
+    for (let i = 0; i < 3; i++) {
+      add('fastener-' + i, oval(waist[0] + 0.9 + i * 0.5, 57 + i * 8, 1.4, 1.5), palette.accent, { clipTo: 'coat' })
+    }
   }
+  details(outfit.details, torsoBounds)
 
   const cheek = face.jaw
   add(
@@ -238,6 +248,22 @@ export function layoutFigure(spec, { width, height }, solveRibbons) {
   )
   add('fringe', headOutline(outline(...hair.fringe)), palette.hair)
   if (hair.accent) add('hair-accent', headOutline(outline(...hair.accent)), palette.accent, { clipTo: 'fringe' })
+  details(hair.frontDetails, head)
 
+  if (spec.margin !== undefined) {
+    const points = layers.flatMap((layer) => layer.contour)
+    const minX = Math.min(...points.map(([x]) => x))
+    const maxX = Math.max(...points.map(([x]) => x))
+    const minY = Math.min(...points.map(([, y]) => y))
+    const maxY = Math.max(...points.map(([, y]) => y))
+    const padding = spec.margin * unit
+    const factor = Math.min(1, (104 * unit - 2 * padding) / (maxX - minX), (148 * unit - 2 * padding) / (maxY - minY))
+    const midX = (minX + maxX) / 2
+    const midY = (minY + maxY) / 2
+    for (const layer of layers) {
+      layer.contour = layer.contour.map(([x, y]) => [cx + (x - midX) * factor, height / 2 + (y - midY) * factor])
+      if (layer.contactShadow) layer.contactShadow.radius *= factor
+    }
+  }
   return { width, height, background: palette.background, subsamples: 4, layers }
 }

@@ -15,14 +15,15 @@ import {
   uniqueColors,
   upscaleNearest
 } from '../../../../packages/engine/raster/src/index.ts'
-import { courier, mage } from './figures.mjs'
+import { courier, mage, miku } from './figures.mjs'
 import { layoutFigure } from './layout.mjs'
 
 const root = fileURLToPath(new URL('../../../../', import.meta.url))
 const sourceDir = fileURLToPath(new URL('.', import.meta.url))
 const out = join(root, 'out/figure-authoring-probe')
-const figures = { courier, mage }
+const figures = { courier, mage, miku }
 const frame = { width: 104, height: 148 }
+const fineFrame = { width: frame.width * 2, height: frame.height * 2 }
 const scale = 4
 const receipt = {}
 const expected = new Map()
@@ -44,7 +45,6 @@ for (const [name, spec] of Object.entries(figures)) {
   const image = compositeMaterials(scene)
   const milliseconds = Math.round(performance.now() - start)
   const zoom = upscaleNearest(image, scale)
-  expected.set(name, zoom)
   writeFileSync(join(out, name + '.png'), encodePng(zoom))
 
   const eyeLayers = ['eye-left-iris', 'eye-right-iris', 'eye-left-glint', 'eye-right-glint']
@@ -108,14 +108,24 @@ for (const [name, spec] of Object.entries(figures)) {
   }
   const moved = compositeMaterials(movedScene)
   assert.notEqual(hash(moved.data), hash(image.data))
-  const fineScene = layoutFigure(spec, { width: frame.width * 2, height: frame.height * 2 }, solveRibbons)
+  const fineScene = layoutFigure(spec, fineFrame, solveRibbons)
+  if (spec.margin !== undefined) {
+    for (const layer of fineScene.layers) {
+      assert.ok(
+        layer.contour.every(([x, y]) => x >= 1 && y >= 1 && x < fineFrame.width - 1 && y < fineFrame.height - 1),
+        layer.id + ' reaches the edge of the frame'
+      )
+    }
+  }
   const fine = compositeMaterials(fineScene)
   const noseLight = sum(inspectMaterials(fineScene, 'nose-light').contribution)
   assert.ok(noseLight > 0)
   const expanded = upscaleNearest(wideImage, scale)
   writeFileSync(join(out, name + '-wide.png'), encodePng(expanded))
   writeFileSync(join(out, name + '-pose.png'), encodePng(upscaleNearest(moved, scale)))
-  writeFileSync(join(out, name + '-fine.png'), encodePng(upscaleNearest(fine, scale / 2)))
+  const fineImage = upscaleNearest(fine, scale / 2)
+  expected.set(name, fineImage)
+  writeFileSync(join(out, name + '-fine.png'), encodePng(fineImage))
   receipt[name] = {
     layers: scene.layers.length,
     colors: uniqueColors(image).count,
@@ -145,12 +155,13 @@ if (process.argv.includes('--browser')) {
     stdin: {
       resolveDir: sourceDir,
       contents: `
-      import { courier, mage } from './figures.mjs'
+      import { courier, mage, miku } from './figures.mjs'
       import { layoutFigure } from './layout.mjs'
+      const figures = { courier, mage, miku }
       export default {
         mount(el, { authoring, raster, slots }) {
-          const scene = layoutFigure(slots.label === 'mage' ? mage : courier, ${JSON.stringify(frame)}, authoring.solve.ribbon)
-          const pixels = raster.upscale(raster.compositeMaterials(scene), ${scale})
+          const scene = layoutFigure(figures[slots.label], ${JSON.stringify(fineFrame)}, authoring.solve.ribbon)
+          const pixels = raster.upscale(raster.compositeMaterials(scene), ${scale / 2})
           const canvas = document.createElement('canvas')
           canvas.width = pixels.width
           canvas.height = pixels.height
@@ -166,16 +177,17 @@ if (process.argv.includes('--browser')) {
   })
   writeFileSync(join(component, 'src/index.ts'), bundled.outputFiles[0].text)
   const project = JSON.parse(readFileSync(join(root, 'tests/fixtures/projects/custom-root.json'), 'utf8'))
-  Object.assign(project, { width: frame.width * scale, height: frame.height * scale, durationFrames: 12 })
+  Object.assign(project, { width: frame.width * scale, height: frame.height * scale, durationFrames: 16 })
   const first = project.timeline[0]
   first.durationFrames = 4
   first.slots.label = 'courier'
   project.timeline.push(
     { ...first, id: 'second', startFrame: 4, slots: { label: 'mage' } },
+    { ...first, id: 'third', startFrame: 8, slots: { label: 'miku' } },
     {
       id: 'pixi-support',
       component: { id: 'atom.halftone', version: '1.0.0' },
-      startFrame: 8,
+      startFrame: 12,
       durationFrames: 4,
       slots: {}
     }
@@ -194,7 +206,7 @@ if (process.argv.includes('--browser')) {
       '--components-dir',
       componentRoot,
       '--range',
-      '0:7',
+      '0:11',
       '--format',
       'png-sequence',
       '--out',
@@ -212,7 +224,8 @@ if (process.argv.includes('--browser')) {
   }, {})
   for (const [name, index] of [
     ['courier', 1],
-    ['mage', 5]
+    ['mage', 5],
+    ['miku', 9]
   ]) {
     const file = join(output, 'frames', 'frame_' + String(index).padStart(6, '0') + '.png')
     const actual = decodePng(readFileSync(file))
