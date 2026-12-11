@@ -177,7 +177,8 @@ function pathFor(shape: Part['shape'], left: number, top: number, w: number, h: 
   return [...deformed, ['Z']]
 }
 
-export function drawPixelScene({ cells, rows = cells, pitch, parts, colorAdjustment, background = '#0b0f14', grid = true }: {
+export function drawPixelScene({ cells, rows = cells, pitch, parts, colorAdjustment, background = '#0b0f14', grid = true,
+  edgeSampling }: {
   cells: number
   rows?: number
   pitch: number
@@ -185,6 +186,7 @@ export function drawPixelScene({ cells, rows = cells, pitch, parts, colorAdjustm
   colorAdjustment?: ColorAdjustment
   background?: string
   grid?: boolean
+  edgeSampling?: 'hard' | 'area'
 }, trace?: Parameters<typeof paintPixels>[1]) {
   const bg = parseHex(background)
   const boxes = resolvePartBoxes(cells, parts, rows)
@@ -224,7 +226,7 @@ export function drawPixelScene({ cells, rows = cells, pitch, parts, colorAdjustm
       ...(part.shine ? { shine: part.shine } : {})
     }
   })
-  const logical = paintPixels({ width: cells, height: rows, background, layers }, trace)
+  const logical = paintPixels({ width: cells, height: rows, background, layers, edgeSampling }, trace)
   if (pitch === 1) return logical
   const width = cells * pitch
   const height = rows * pitch

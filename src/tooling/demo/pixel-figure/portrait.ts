@@ -11,6 +11,7 @@ export function buildFigure(draw, alternate = false) {
   })
   return {
     cols: 90, rows: 130, pitch: 6,
+    edgeSampling: alternate ? 'area' : 'hard',
     proportion: alternate ? 'compact' : 'tall',
     stance: alternate ? 'balanced' : 'relaxed',
     pose: alternate
@@ -101,7 +102,7 @@ export function buildFigure(draw, alternate = false) {
       ]),
       { id: 'mouth', shape: lens({ lift: .38, belly: .62, tilt: .18 }), color: 'coral',
         placement: frame('mouth', 'detail'), outline: false }
-    ]
+    ].map((piece) => ({ outlineStrength: alternate ? .3 : .1, ...piece }))
   }
 }
 

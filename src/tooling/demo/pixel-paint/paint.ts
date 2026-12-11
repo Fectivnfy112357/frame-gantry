@@ -1,6 +1,6 @@
 import { formPath, type PathCmd } from '../../../../packages/engine/authoring/src/geometry/path.ts'
 import { paletteRamp } from '../../../../packages/engine/authoring/src/shading/ramp.ts'
-import { coverageMask } from '../../../../packages/engine/raster/src/polygon.ts'
+import { COVERAGE_BYTE_LIMIT, coverageMask, coveragePeakBytes } from '../../../../packages/engine/raster/src/polygon.ts'
 import { parseHex } from '../../../../packages/engine/raster/src/color.ts'
 import { hslToRgb, rgbToHsl } from '../../../../packages/engine/authoring/src/shading/color.ts'
 
@@ -159,6 +159,12 @@ interface PixelArt {
   height: number
   background: string
   layers: Layer[]
+  edgeSampling?: 'hard' | 'area'
+}
+
+function areaMask(width: number, height: number, samples: number, points: Outline) {
+  return coverageMask(width * samples, height * samples,
+    points.map(({ x, y }) => [x * samples, y * samples]), { subsamples: 1 }).coverage
 }
 
 function distanceToContour(points: { x: number; y: number }[], x: number, y: number): number {
@@ -175,21 +181,32 @@ function distanceToContour(points: { x: number; y: number }[], x: number, y: num
   return nearest
 }
 
-export function paintPixels({ width, height, background, layers }: PixelArt, trace?: {
+export function paintPixels({ width, height, background, layers, edgeSampling = 'hard' }: PixelArt, trace?: {
   owner: Int32Array; u: Float32Array; v: Float32Array; contributions?: MaterialContribution[][]
 }) {
   const pixels = new Uint8ClampedArray(width * height * 4)
   const bg = parseHex(background)
   for (let i = 0; i < pixels.length; i += 4) pixels.set([bg.r, bg.g, bg.b, 255], i)
+  // 各层在同一套子像素样本上合成，最后再归并成像素块。
+  const samples = 4
+  const sampleCount = samples * samples
+  const areaBytes = edgeSampling === 'area' ? coveragePeakBytes(width, height, samples) * 3 : 0
+  if (areaBytes > COVERAGE_BYTE_LIMIT) throw new Error('Area sampling exceeds the pixel buffer limit')
+  if (areaBytes && trace) throw new Error('Material tracing requires hard edge sampling')
+  const area = areaBytes ? new Uint8ClampedArray(areaBytes) : undefined
+  if (area) for (let i = 0; i < area.length; i += 3) area.set([bg.r, bg.g, bg.b], i)
 
   for (const [layerIndex, layer] of layers.entries()) {
     const shape = formPath({ cmds: layer.path, closed: true })
     const points = adjustedOutline(shape.points, layer.contour)
-    const subsamples = layer.coverageSamples ?? 1
+    const subsamples = area ? samples : layer.coverageSamples ?? 1
     const { coverage } = coverageMask(width, height, points.map(({ x, y }) => [x, y]), { subsamples })
-    const clip = layer.clip ? coverageMask(width, height,
-      adjustedOutline(formPath({ cmds: layer.clip, closed: true }).points, layer.clipContour)
-        .map(({ x, y }) => [x, y]), { subsamples }).coverage : undefined
+    const clipPoints = layer.clip
+      ? adjustedOutline(formPath({ cmds: layer.clip, closed: true }).points, layer.clipContour) : undefined
+    const clip = !area && clipPoints ? coverageMask(width, height,
+      clipPoints.map(({ x, y }) => [x, y]), { subsamples }).coverage : undefined
+    const fillSamples = area ? areaMask(width, height, samples, points) : undefined
+    const clipSamples = area && clipPoints ? areaMask(width, height, samples, clipPoints) : undefined
     const top = Math.min(...shape.points.map(({ y }) => y))
     const bottom = Math.max(...shape.points.map(({ y }) => y))
     const left = Math.min(...shape.points.map(({ x }) => x))
@@ -204,10 +221,11 @@ export function paintPixels({ width, height, background, layers }: PixelArt, tra
           stops: [{ at: 0, color: color[0] }, { at: 0.5, color: color[1] }, { at: 1, color: color[2] }] }]
       }).bands[0].colors.map(parseHex)
     const outline = layer.outline ? parseHex(layer.outline) : undefined
-    for (let y = 1; y < height - 1; y++) {
-      for (let x = 1; x < width - 1; x++) {
+    const border = area ? 0 : 1
+    for (let y = border; y < height - border; y++) {
+      for (let x = border; x < width - border; x++) {
         const i = y * width + x
-        if (coverage[i] < 0.5 || (clip && clip[i] < 0.5)) continue
+        if (area ? coverage[i] === 0 : coverage[i] < .5 || (clip && clip[i] < .5)) continue
         const edge = outline && [i - 1, i + 1, i - width, i + width].some((n) => coverage[n] < 0.5)
         const [u, v] = layer.materialCoordinates?.(x + .5, y + .5) ?? [
           (x + .5 - left) / Math.max(1, right - left), (y + .5 - top) / Math.max(1, bottom - top)
@@ -269,10 +287,31 @@ export function paintPixels({ width, height, background, layers }: PixelArt, tra
           }
           for (let c = 0; c < 3; c++) fill[c] = Math.max(0, Math.min(255, fill[c]))
         }
+        if (area && fillSamples) {
+          for (let sy = 0; sy < samples; sy++) {
+            for (let sx = 0; sx < samples; sx++) {
+              const index = (y * samples + sy) * width * samples + x * samples + sx
+              if (!fillSamples[index] || (clipSamples && !clipSamples[index])) continue
+              for (let c = 0; c < 3; c++) area[index * 3 + c] += (fill[c] - area[index * 3 + c]) * alpha
+            }
+          }
+          continue
+        }
         const pixel = i * 4
         for (let channel = 0; channel < 3; channel++) {
           pixels[pixel + channel] += (fill[channel] - pixels[pixel + channel]) * alpha
         }
+      }
+    }
+  }
+  if (area) {
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      for (let c = 0; c < 3; c++) {
+        let sum = 0
+        for (let sy = 0; sy < samples; sy++) for (let sx = 0; sx < samples; sx++) {
+          sum += area[((y * samples + sy) * width * samples + x * samples + sx) * 3 + c]
+        }
+        pixels[(y * width + x) * 4 + c] = sum / sampleCount
       }
     }
   }
