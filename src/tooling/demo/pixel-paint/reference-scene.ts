@@ -1,6 +1,5 @@
-// 这份场景由调用方组装。比例与锚点属于画作；引擎把它们换算成输出网格。
-import { artDirection } from './art-direction.ts'
-export function buildBaseScene(draw) {
+// 只在调用端组合几何、材质角色和具名停靠点。
+export function buildSketch(draw) {
   const leftHair = draw.stroke({ bow: .37, taper: .55, rake: -.25, teeth: 4, carry: .12 })
   const rightHair = draw.stroke({ bow: -.24, taper: .28, rake: .34, teeth: 2, carry: -.11 })
   const lid = draw.lens({ lift: .54, belly: .46, squareness: .66, tilt: .04 })
@@ -8,95 +7,82 @@ export function buildBaseScene(draw) {
   const curvedRibbon = draw.arc({ curvature: -.23, thickness: .20, turn: -.84, taper: .62 })
   const earWing = draw.lens({ lift: .22, belly: .38, tilt: .64, squareness: .35 })
   return {
-  cells: 64,
-  pitch: 12,
-  parts: [
-    { id: 'tail', shape: 'tail', color: 'ink', at: ['right', 'lower'], size: [.30, .27], offset: [.01, .07], lighting: 'satin' },
-    { id: 'left-lock', shape: leftHair, color: 'blue', at: ['left', 'lower'], size: [.36, .49], offset: [.018, -.075], lighting: 'satin' },
-    { id: 'right-lock', shape: rightHair, color: 'blue', at: ['right', 'lower'], size: [.34, .55], offset: [-.10, -.035], lighting: 'satin' },
-    { id: 'left-tip', parent: 'left-lock', clipTo: 'left-lock', shape: curvedRibbon, color: 'cyan',
-      at: ['left', 'bottom'], size: [.76, .66], offset: [.12, -.15], lighting: 'satin', outline: false, feather: .21 },
-    { id: 'right-tip', parent: 'right-lock', clipTo: 'right-lock', shape: curvedRibbon, color: 'cyan',
-      at: ['right', 'bottom'], size: [.68, .69], offset: [-.19, -.17], mirror: true, lighting: 'satin', outline: false, feather: .21 },
-    ...['left', 'right'].flatMap((side) => {
-      const parent = side + '-lock'
-      const mirror = side === 'right'
-      return [
-        { id: side + '-sheen', parent, clipTo: parent, shape: curvedRibbon, color: 'blue', size: [.46, .63],
-          at: [side, 'lower'], offset: [mirror ? -.06 : .08, -.03], mirror, lighting: 'enamel', outline: false, feather: .26 },
-        { id: side + '-pearl', parent, clipTo: parent, shape: 'oval', color: 'pearl', at: [side, 'middle'],
-          size: [.052, .066], offset: [mirror ? -.06 : .055, mirror ? -.04 : .015], outline: false }
-      ]
-    }),
-    ...['left', 'right'].map((side, i) => ({
-      id: 'shoe-' + side, shape: 'oval', color: 'ink', at: ['center', 'bottom'],
-      size: [.085, .13], offset: [i ? .025 : -.135, 0]
-    })),
-    { id: 'skirt', shape: 'skirt', color: 'linen', at: ['center', 'lower'], size: [.51, .40], offset: [-.073, .031], lighting: 'folds' },
-    { id: 'dress', parent: 'skirt', shape: 'skirt', color: 'ink', size: [.93, .92], offset: [0, -.02], lighting: 'folds' },
-    { id: 'shirt', parent: 'dress', shape: 'oval', color: 'linen', at: ['center', 'upper'], size: [.44, .49], offset: [0, -.05] },
-    ...['left', 'right'].map((side) => ({
-      id: 'hand-' + side, parent: 'shirt', shape: 'oval', color: 'cuff', at: [side, 'lower'],
-      size: [.32, .43], offset: [side === 'left' ? -.18 : .18, -.02]
-    })),
-    ...['left', 'right'].map((side) => ({
-      id: side + '-pleat', parent: 'dress', clipTo: 'dress', shape: curvedRibbon, color: 'pleat',
-      at: [side, 'lower'], size: [.28, .35], offset: [side === 'left' ? .04 : -.04, -.01],
-      mirror: side === 'right', lighting: 'folds', outline: false, feather: .22
-    })),
-    { id: 'apron', parent: 'dress', shape: 'apron', color: 'linen', at: ['center', 'lower'], size: [.55, .41], offset: [0, -.015], lighting: 'folds' },
-    { id: 'pocket', parent: 'apron', shape: 'bow', color: 'ink', at: ['right', 'lower'], size: [.21, .19], offset: [-.09, -.08] },
-    { id: 'fringe-base', shape: 'oval', color: 'blue', at: ['center', 'upper'], size: [.56, .52], offset: [-.06, .03], lighting: 'satin' },
-    ...['left', 'right'].map((side) => ({
-      id: 'ear-' + side, parent: 'fringe-base', shape: earWing, color: 'ear', at: [side, 'lower'],
-      size: [.34, .22], offset: [side === 'left' ? -.27 : .29, side === 'left' ? .12 : .04],
-      mirror: side === 'left', lighting: { across: .14, curve: .04, hueDrift: 4, rim: -.06,
-        spots: [{ x: .64, y: .84, rx: .48, ry: .25, light: .44 }] }
-    })),
-    { id: 'face', parent: 'fringe-base', shape: 'oval', color: 'skin', at: ['center', 'lower'],
-      size: [.66, .59], offset: [-.01, .045], outline: false, lighting: 'skin' },
-    { id: 'bangs', parent: 'fringe-base', shape: 'bangs', color: 'blue', at: ['center', 'upper'], size: [.97, .72],
-      offset: [0, .13], lighting: 'satin', shine: { at: .39, slope: .12, width: .23, strength: .22 } },
-    ...['left', 'right'].flatMap((side) => {
-      const id = 'eye-' + side
-      return [
-        { id, parent: 'face', shape: lid, color: 'linen', at: [side, 'middle'], size: [.31, .37], offset: [0, side === 'right' ? -.04 : 0] },
-        { id: id + '-iris', parent: id, clipTo: id, shape: 'oval', color: 'iris', size: [.76, .87], offset: [.045, .03], lighting: 'enamel' },
-        { id: id + '-pupil', parent: id + '-iris', shape: 'oval', color: 'ink', size: [.40, .60], offset: [.025, -.10], outline: false },
-        { id: id + '-lash', parent: id, shape: upperLash, color: 'lash', at: ['center', 'top'], size: [1.02, .31], offset: [0, .015], outline: false },
-        { id: id + '-light', parent: id, shape: 'oval', color: 'pearl', at: ['left', 'upper'], size: [.20, .25], offset: [.13, .06], outline: false },
-        { id: id + '-bounce', parent: id, clipTo: id, shape: 'oval', color: 'cyan', at: ['center', 'bottom'],
-          size: [.42, .16], offset: [.06, -.05], outline: false, feather: .25 },
-        { id: id + '-blush', parent: 'face', shape: 'oval', color: 'rose', at: [side, 'lower'], size: [.20, .12], offset: [0, .08], outline: false, lighting: 'skin', feather: .30 }
-      ]
-    }),
-    { id: 'mouth', parent: 'face', shape: 'oval', color: 'coral', at: ['center', 'bottom'], size: [.16, .14], offset: [0, -.11], outline: false },
-    { id: 'cap', parent: 'fringe-base', shape: 'cap', color: 'linen', at: ['center', 'top'], size: [.99, .46], offset: [0, .10],
-      lighting: { across: -.11, curve: .14, hueDrift: 12, rim: -.19,
-        spots: [{ x: .47, y: .29, rx: .23, ry: .49, light: .30, hue: 8 }] } },
-    { id: 'tuft', parent: 'fringe-base', color: 'blue', at: ['left', 'top'], size: [.32, .22],
-      shape: draw.arc({ curvature: -.90, thickness: .09, turn: .62, taper: .52 }),
-      offset: [.035, -.055], outline: false },
-    { id: 'clip', parent: 'bangs', shape: 'bow', color: 'cyan', at: ['right', 'middle'], size: [.17, .20], offset: [.14, .04], lighting: 'enamel' },
-    { id: 'ribbon', parent: 'shirt', shape: 'bow', color: 'ink', at: ['center', 'upper'], size: [.43, .33], offset: [0, .20] }
-  ]
-}
-}
-
-export function buildScene(draw) {
-  const baseScene = buildBaseScene(draw)
-  return {
-    ...baseScene,
-    parts: baseScene.parts.map((part) => ({ ...part, ...artDirection.parts[part.id] })),
-    colorAdjustment: artDirection.colorAdjustment
+    cells: 64,
+    pitch: 12,
+    parts: [
+      { id: 'tail', shape: 'tail', color: 'ink', dock: draw.dock('right', 'lower'), fit: draw.fit('compact', 'compact'), lighting: 'satin' },
+      { id: 'left-lock', shape: leftHair, color: 'blue', dock: draw.dock('left', 'lower'), fit: draw.fit('medium', 'broad'), lighting: 'satin' },
+      { id: 'right-lock', shape: rightHair, color: 'blue', dock: draw.dock('right', 'lower'), fit: draw.fit('medium', 'broad'), lighting: 'satin' },
+      { id: 'left-tip', parent: 'left-lock', clipTo: 'left-lock', shape: curvedRibbon, color: 'cyan',
+        dock: draw.dock('left', 'bottom'), fit: draw.fit('wide', 'large'), lighting: 'satin', outline: false, feather: .21 },
+      { id: 'right-tip', parent: 'right-lock', clipTo: 'right-lock', shape: curvedRibbon, color: 'cyan',
+        dock: draw.dock('right', 'bottom'), fit: draw.fit('large', 'large'), mirror: true, lighting: 'satin', outline: false, feather: .21 },
+      ...['left', 'right'].flatMap((side) => {
+        const parent = side + '-lock'
+        const mirror = side === 'right'
+        return [
+          { id: side + '-sheen', parent, clipTo: parent, shape: curvedRibbon, color: 'blue', fit: draw.fit('broad', 'large'),
+            dock: draw.dock(side, 'lower'), mirror, lighting: 'enamel', outline: false, feather: .26 },
+          { id: side + '-pearl', parent, clipTo: parent, shape: 'oval', color: 'pearl', dock: draw.dock(side, 'middle'),
+            fit: draw.fit('tiny', 'tiny'), outline: false }
+        ]
+      }),
+      ...['left', 'right'].map((side) => ({
+        id: 'shoe-' + side, shape: 'oval', color: 'ink', dock: draw.dock('center', 'bottom'),
+        fit: draw.fit('tiny', 'small'),
+      })),
+      { id: 'skirt', shape: 'skirt', color: 'linen', dock: draw.dock('center', 'lower'), fit: draw.fit('broad', 'medium'), lighting: 'folds' },
+      { id: 'dress', parent: 'skirt', shape: 'skirt', color: 'ink', fit: draw.fit('full', 'full'), lighting: 'folds' },
+      { id: 'shirt', parent: 'dress', shape: 'oval', color: 'linen', dock: draw.dock('center', 'upper'), fit: draw.fit('broad', 'broad'), },
+      ...['left', 'right'].map((side) => ({
+        id: 'hand-' + side, parent: 'shirt', shape: 'oval', color: 'cuff', dock: draw.dock(side, 'lower'),
+        fit: draw.fit('medium', 'broad'),
+      })),
+      ...['left', 'right'].map((side) => ({
+        id: side + '-pleat', parent: 'dress', clipTo: 'dress', shape: curvedRibbon, color: 'pleat',
+        dock: draw.dock(side, 'lower'), fit: draw.fit('compact', 'medium'),
+        mirror: side === 'right', lighting: 'folds', outline: false, feather: .22
+      })),
+      { id: 'apron', parent: 'dress', shape: 'apron', color: 'linen', dock: draw.dock('center', 'lower'), fit: draw.fit('broad', 'medium'), lighting: 'folds' },
+      { id: 'pocket', parent: 'apron', shape: 'bow', color: 'ink', dock: draw.dock('right', 'lower'), fit: draw.fit('compact', 'small'), },
+      { id: 'fringe-base', shape: 'oval', color: 'blue', dock: draw.dock('center', 'upper'), fit: draw.fit('broad', 'broad'), lighting: 'satin' },
+      ...['left', 'right'].map((side) => ({
+        id: 'ear-' + side, parent: 'fringe-base', shape: earWing, color: 'ear', dock: draw.dock(side, 'lower'),
+        fit: draw.fit('medium', 'compact'),
+        mirror: side === 'left', lighting: 'satin'
+      })),
+      { id: 'face', parent: 'fringe-base', shape: 'oval', color: 'skin', dock: draw.dock('center', 'lower'),
+        fit: draw.fit('large', 'large'), outline: false, lighting: 'skin' },
+      { id: 'bangs', parent: 'fringe-base', shape: 'bangs', color: 'blue', dock: draw.dock('center', 'upper'), fit: draw.fit('full', 'large'), lighting: 'satin' },
+      ...['left', 'right'].flatMap((side) => {
+        const id = 'eye-' + side
+        return [
+          { id, parent: 'face', shape: lid, color: 'linen', dock: draw.dock(side, 'middle'), fit: draw.fit('medium', 'medium'), },
+          { id: id + '-iris', parent: id, clipTo: id, shape: 'oval', color: 'iris', fit: draw.fit('wide', 'wide'), lighting: 'enamel' },
+          { id: id + '-pupil', parent: id + '-iris', shape: 'oval', color: 'ink', fit: draw.fit('medium', 'large'), outline: false },
+          { id: id + '-lash', parent: id, shape: upperLash, color: 'lash', dock: draw.dock('center', 'top'), fit: draw.fit('full', 'medium'), outline: false },
+          { id: id + '-light', parent: id, shape: 'oval', color: 'pearl', dock: draw.dock('left', 'upper'), fit: draw.fit('compact', 'compact'), outline: false },
+          { id: id + '-bounce', parent: id, clipTo: id, shape: 'oval', color: 'cyan', dock: draw.dock('center', 'bottom'),
+            fit: draw.fit('medium', 'small'), outline: false, feather: .25 },
+          { id: id + '-blush', parent: 'face', shape: 'oval', color: 'rose', dock: draw.dock(side, 'lower'), fit: draw.fit('compact', 'small'), outline: false, lighting: 'skin', feather: .30 }
+        ]
+      }),
+      { id: 'mouth', parent: 'face', shape: 'oval', color: 'coral', dock: draw.dock('center', 'bottom'), fit: draw.fit('small', 'small'), outline: false },
+      { id: 'cap', parent: 'fringe-base', shape: 'cap', color: 'linen', dock: draw.dock('center', 'top'), fit: draw.fit('full', 'broad'),
+        lighting: 'satin' },
+      { id: 'tuft', parent: 'fringe-base', color: 'blue', dock: draw.dock('left', 'top'), fit: draw.fit('medium', 'compact'),
+        shape: draw.arc({ curvature: -.90, thickness: .09, turn: .62, taper: .52 }), outline: false },
+      { id: 'clip', parent: 'bangs', shape: 'bow', color: 'cyan', dock: draw.dock('right', 'middle'), fit: draw.fit('small', 'compact'), lighting: 'enamel' },
+      { id: 'ribbon', parent: 'shirt', shape: 'bow', color: 'ink', dock: draw.dock('center', 'upper'), fit: draw.fit('broad', 'medium'), }
+    ]
   }
 }
 
 export default {
   mount(el, { authoring, slots }) {
-    const scene = buildScene(authoring.solve.pixelShapes)
+    const scene = buildSketch(authoring.solve.pixelTools)
     const cells = slots.label === 'fine' ? 128 : scene.cells
-    const { width, height, pixels } = authoring.solve.pixelScene({ ...scene, cells })
+    const { width, height, pixels } = authoring.solve.pixelSketch({ ...scene, cells }, 'portrait-study')
     const canvas = document.createElement('canvas')
     canvas.width = width
     canvas.height = height

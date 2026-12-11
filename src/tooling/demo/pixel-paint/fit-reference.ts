@@ -1,11 +1,13 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { decodePng } from '../../../../packages/engine/raster/src/png.ts'
 import { drawPixelScene, type ColorAdjustment, type Part } from './drawing.ts'
-import { buildBaseScene } from './reference-scene.ts'
-import { pixelShapes } from './shapes.ts'
+import { buildSketch } from './reference-scene.ts'
+import { calibrateSketch, pixelTools, type Sketch } from './layout.ts'
+import { compilePixelSketch } from './render-sketch.ts'
 import { surfaceBasis, type Surface } from './paint.ts'
 
-const baseScene = buildBaseScene(pixelShapes)
+const sketch = buildSketch(pixelTools) as Sketch
+const baseScene = compilePixelSketch(sketch, 'portrait-study')
 
 const ref = decodePng(readFileSync(process.argv[2]))
 const { cells, pitch } = baseScene
@@ -17,8 +19,8 @@ const targets = Array.from({ length: cells * cells }, (_, i) => {
   return [ref.data[source], ref.data[source + 1], ref.data[source + 2]]
 })
 
-const parts = structuredClone(baseScene.parts) as Part[]
-const colors: ColorAdjustment = {}
+const parts = structuredClone(baseScene.parts).map(({ surface: _surface, ...part }) => part) as Part[]
+const colors: ColorAdjustment = structuredClone(baseScene.colorAdjustment ?? {})
 const background = [11, 15, 20]
 function score() {
   const { pixels } = drawPixelScene({ cells, pitch: 1, parts, colorAdjustment: colors })
@@ -157,20 +159,8 @@ for (const [layer, observations] of byPart.entries()) {
 }
 const shaded = score()
 if (shaded.holdout >= tuned.holdout) throw new Error('Surface must improve held-out cells')
-const settings = Object.fromEntries(parts.flatMap((part, i) => {
-  const before = baseScene.parts[i]
-  const geometryChanged = JSON.stringify(part.size) !== JSON.stringify(before.size)
-    || JSON.stringify(part.offset) !== JSON.stringify(before.offset ?? [0, 0])
-  const setting = {
-    ...(geometryChanged ? { size: part.size, offset: part.offset } : {}),
-    ...(JSON.stringify(part.shape) !== JSON.stringify(before.shape) ? { shape: part.shape } : {}),
-    ...(part.tint?.some((channel) => channel !== 0) ? { tint: part.tint } : {}),
-    ...(part.outlineStrength !== undefined && part.outlineStrength !== 1 ? { outlineStrength: part.outlineStrength } : {}),
-    ...(part.surface ? { surface: part.surface } : {})
-  }
-  return Object.keys(setting).length ? [[part.id, setting]] : []
-}))
+const calibration = calibrateSketch(sketch, { parts, colorAdjustment: colors })
 writeFileSync('src/tooling/demo/pixel-paint/art-direction.ts',
   '// 相对比例和主题色调整。由 fit-reference.ts 搜索，运行渲染时不读取参考图。\n'
-  + 'export const artDirection = ' + JSON.stringify({ parts: settings, colorAdjustment: colors }, null, 2) + '\n')
-console.log(JSON.stringify({ initial, tuned, shaded, adjustedParts: Object.keys(settings).length }))
+  + 'export const artDirection = ' + JSON.stringify(calibration, null, 2) + '\n')
+console.log(JSON.stringify({ initial, tuned, shaded, adjustedParts: Object.keys(calibration.parts).length }))

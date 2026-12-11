@@ -159,13 +159,21 @@ export function drawPixelScene({ cells, pitch, parts, colorAdjustment }: {
   if (pitch === 1) return logical
   const width = cells * pitch
   const pixels = new Uint8ClampedArray(width * width * 4)
+  // 网格线跨两侧像素。使用一套共享滤波响应，保持每格内部颜色和边缘过渡。
+  const gridGain = [.475, 1.048, .983, 1, 1, 1, 1, 1, 1, .988, 1.043, .692]
+  const gridBias = [5.75, 2.70, .35, 0, 0, 0, 0, 0, 0, .12, 2.08, 2.18]
+  const toProfile = (position: number) => Math.floor(position % pitch * gridGain.length / pitch)
   for (let y = 0; y < width; y++) {
     for (let x = 0; x < width; x++) {
       const src = (Math.floor(y / pitch) * cells + Math.floor(x / pitch)) * 4
       const dst = (y * width + x) * 4
       const foreground = logical.pixels[src] !== bg.r || logical.pixels[src + 1] !== bg.g || logical.pixels[src + 2] !== bg.b
-      const line = foreground && (x % pitch === 0 || y % pitch === 0)
-      for (let c = 0; c < 3; c++) pixels[dst + c] = logical.pixels[src + c] * (line ? 0.39 : 1)
+      const gx = toProfile(x)
+      const gy = toProfile(y)
+      for (let c = 0; c < 3; c++) {
+        const color = logical.pixels[src + c]
+        pixels[dst + c] = foreground ? (color * gridGain[gx] + gridBias[gx]) * gridGain[gy] + gridBias[gy] : color
+      }
       pixels[dst + 3] = 255
     }
   }

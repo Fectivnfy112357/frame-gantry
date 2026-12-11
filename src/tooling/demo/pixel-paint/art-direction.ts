@@ -1,12 +1,12 @@
-// 相对比例和主题色调整。由 fit-reference.ts 搜索，运行渲染时不读取参考图。
+// 参考画作的离线校准数据。运行期由 SDK 加载，客户端不写坐标或色值。
 export const artDirection = {
   "parts": {
     "tail": {
-      "size": [
-        0.335,
-        0.295
+      "sizeDelta": [
+        0.08500000000000002,
+        0.05499999999999999
       ],
-      "offset": [
+      "nudge": [
         -0.013,
         0.07
       ],
@@ -43,23 +43,19 @@ export const artDirection = {
       }
     },
     "left-lock": {
-      "size": [
-        0.293,
-        0.49
+      "sizeDelta": [
+        -0.07300000000000001,
+        -0.006000000000000005
       ],
-      "offset": [
-        -0.024,
-        -0.075
+      "nudge": [
+        -0.014,
+        -0.08499999999999999
       ],
-      "shape": {
-        "kind": "stroke",
-        "spec": {
-          "bow": 0.3844,
-          "taper": 0.5212,
-          "rake": -0.2188,
-          "teeth": 4,
-          "carry": 0.1488
-        }
+      "shapeDelta": {
+        "bow": 0.014400000000000024,
+        "taper": -0.028800000000000048,
+        "rake": 0.031200000000000006,
+        "carry": 0.028799999999999992
       },
       "tint": [
         0,
@@ -155,23 +151,18 @@ export const artDirection = {
       }
     },
     "right-lock": {
-      "size": [
-        0.33,
-        0.592
+      "sizeDelta": [
+        -0.02999999999999997,
+        0.10199999999999998
       ],
-      "offset": [
+      "nudge": [
         -0.106,
         -0.077
       ],
-      "shape": {
-        "kind": "stroke",
-        "spec": {
-          "bow": -0.1392,
-          "taper": 0.3808,
-          "rake": 0.34,
-          "teeth": 2,
-          "carry": -0.1244
-        }
+      "shapeDelta": {
+        "bow": 0.1008,
+        "taper": 0.1008,
+        "carry": -0.014399999999999996
       },
       "tint": [
         -1,
@@ -367,22 +358,19 @@ export const artDirection = {
       }
     },
     "left-tip": {
-      "size": [
-        0.693,
-        0.685
+      "sizeDelta": [
+        -0.10100000000000009,
+        0.031000000000000028
       ],
-      "offset": [
-        0.162,
+      "nudge": [
+        0.17200000000000001,
         -0.127
       ],
-      "shape": {
-        "kind": "arc",
-        "spec": {
-          "curvature": -0.1292,
-          "thickness": 0.0992,
-          "turn": -0.9408,
-          "taper": 0.56
-        }
+      "shapeDelta": {
+        "curvature": 0.1008,
+        "thickness": -0.10080000000000001,
+        "turn": -0.1008,
+        "taper": -0.05999999999999994
       },
       "tint": [
         -10,
@@ -391,22 +379,19 @@ export const artDirection = {
       ]
     },
     "right-tip": {
-      "size": [
-        0.661,
-        0.725
+      "sizeDelta": [
+        0.01100000000000001,
+        0.07499999999999996
       ],
-      "offset": [
+      "nudge": [
         -0.201,
         -0.17
       ],
-      "shape": {
-        "kind": "arc",
-        "spec": {
-          "curvature": -0.1292,
-          "thickness": 0.0992,
-          "turn": -0.9408,
-          "taper": 0.56
-        }
+      "shapeDelta": {
+        "curvature": 0.1008,
+        "thickness": -0.10080000000000001,
+        "turn": -0.1008,
+        "taper": -0.05999999999999994
       },
       "tint": [
         8,
@@ -415,14 +400,19 @@ export const artDirection = {
       ]
     },
     "left-sheen": {
-      "shape": {
-        "kind": "arc",
-        "spec": {
-          "curvature": -0.1292,
-          "thickness": 0.0992,
-          "turn": -0.9408,
-          "taper": 0.56
-        }
+      "sizeDelta": [
+        -0.03999999999999998,
+        -0.030000000000000027
+      ],
+      "nudge": [
+        0.07400000000000001,
+        -0.04
+      ],
+      "shapeDelta": {
+        "curvature": 0.1008,
+        "thickness": -0.10080000000000001,
+        "turn": -0.1008,
+        "taper": -0.05999999999999994
       },
       "tint": [
         -7,
@@ -431,13 +421,13 @@ export const artDirection = {
       ]
     },
     "left-pearl": {
-      "size": [
-        0.052,
-        0.066
+      "sizeDelta": [
+        -0.013000000000000005,
+        -0.0030000000000000027
       ],
-      "offset": [
+      "nudge": [
         0.097,
-        0.003
+        -0.007
       ],
       "tint": [
         10,
@@ -446,14 +436,19 @@ export const artDirection = {
       ]
     },
     "right-sheen": {
-      "shape": {
-        "kind": "arc",
-        "spec": {
-          "curvature": -0.1292,
-          "thickness": 0.0992,
-          "turn": -0.9408,
-          "taper": 0.56
-        }
+      "sizeDelta": [
+        -0.043999999999999984,
+        -0.02400000000000002
+      ],
+      "nudge": [
+        -0.06999999999999999,
+        -0.03
+      ],
+      "shapeDelta": {
+        "curvature": 0.1008,
+        "thickness": -0.10080000000000001,
+        "turn": -0.1008,
+        "taper": -0.05999999999999994
       },
       "tint": [
         -6,
@@ -462,13 +457,13 @@ export const artDirection = {
       ]
     },
     "right-pearl": {
-      "size": [
-        0.052,
-        0.0515
+      "sizeDelta": [
+        -0.013000000000000005,
+        -0.013500000000000005
       ],
-      "offset": [
+      "nudge": [
         -0.06,
-        -0.059
+        -0.06899999999999999
       ],
       "tint": [
         -7,
@@ -477,6 +472,14 @@ export const artDirection = {
       ]
     },
     "shoe-left": {
+      "sizeDelta": [
+        0.020000000000000004,
+        -0.015999999999999986
+      ],
+      "nudge": [
+        -0.129,
+        0
+      ],
       "tint": [
         3,
         -0.05,
@@ -484,6 +487,14 @@ export const artDirection = {
       ]
     },
     "shoe-right": {
+      "sizeDelta": [
+        0.020000000000000004,
+        -0.01999999999999999
+      ],
+      "nudge": [
+        0.015000000000000001,
+        0
+      ],
       "tint": [
         4,
         -0.05,
@@ -492,11 +503,11 @@ export const artDirection = {
       "outlineStrength": 0.25
     },
     "skirt": {
-      "size": [
-        0.408,
-        0.4
+      "sizeDelta": [
+        -0.07800000000000001,
+        0.040000000000000036
       ],
-      "offset": [
+      "nudge": [
         -0.073,
         0.031
       ],
@@ -533,11 +544,11 @@ export const artDirection = {
       }
     },
     "dress": {
-      "size": [
-        1.032,
-        0.92
+      "sizeDelta": [
+        0.05800000000000005,
+        -0.04999999999999993
       ],
-      "offset": [
+      "nudge": [
         0,
         -0.074
       ],
@@ -600,12 +611,12 @@ export const artDirection = {
       }
     },
     "shirt": {
-      "size": [
-        0.475,
-        0.5
+      "sizeDelta": [
+        -0.015000000000000013,
+        0.014000000000000012
       ],
-      "offset": [
-        0,
+      "nudge": [
+        0.004,
         -0.031
       ],
       "tint": [
@@ -641,13 +652,13 @@ export const artDirection = {
       }
     },
     "hand-left": {
-      "size": [
-        0.32,
-        0.449
+      "sizeDelta": [
+        -0.03999999999999998,
+        -0.04099999999999998
       ],
-      "offset": [
+      "nudge": [
         -0.18,
-        0.022
+        0.026
       ],
       "tint": [
         -11,
@@ -656,13 +667,13 @@ export const artDirection = {
       ]
     },
     "hand-right": {
-      "size": [
-        0.253,
-        0.497
+      "sizeDelta": [
+        -0.10699999999999998,
+        0.0030000000000000027
       ],
-      "offset": [
+      "nudge": [
         0.222,
-        -0.021
+        -0.027
       ],
       "tint": [
         11,
@@ -672,14 +683,19 @@ export const artDirection = {
       "outlineStrength": 0.8
     },
     "left-pleat": {
-      "shape": {
-        "kind": "arc",
-        "spec": {
-          "curvature": -0.1292,
-          "thickness": 0.0992,
-          "turn": -0.9408,
-          "taper": 0.56
-        }
+      "sizeDelta": [
+        0.020000000000000018,
+        -0.02400000000000002
+      ],
+      "nudge": [
+        0.036000000000000004,
+        -0.01
+      ],
+      "shapeDelta": {
+        "curvature": 0.1008,
+        "thickness": -0.10080000000000001,
+        "turn": -0.1008,
+        "taper": -0.05999999999999994
       },
       "tint": [
         -3,
@@ -688,14 +704,19 @@ export const artDirection = {
       ]
     },
     "right-pleat": {
-      "shape": {
-        "kind": "arc",
-        "spec": {
-          "curvature": -0.1292,
-          "thickness": 0.0992,
-          "turn": -0.9408,
-          "taper": 0.56
-        }
+      "sizeDelta": [
+        0.030000000000000027,
+        -0.020000000000000018
+      ],
+      "nudge": [
+        -0.04,
+        -0.006
+      ],
+      "shapeDelta": {
+        "curvature": 0.1008,
+        "thickness": -0.10080000000000001,
+        "turn": -0.1008,
+        "taper": -0.05999999999999994
       },
       "tint": [
         10,
@@ -704,11 +725,11 @@ export const artDirection = {
       ]
     },
     "apron": {
-      "size": [
-        0.633,
-        0.435
+      "sizeDelta": [
+        0.14300000000000002,
+        0.069
       ],
-      "offset": [
+      "nudge": [
         0.025,
         -0.015
       ],
@@ -805,12 +826,12 @@ export const artDirection = {
       }
     },
     "pocket": {
-      "size": [
-        0.175,
-        0.19
+      "sizeDelta": [
+        -0.07500000000000001,
+        0.04000000000000001
       ],
-      "offset": [
-        -0.09,
+      "nudge": [
+        -0.09999999999999999,
         -0.122
       ],
       "tint": [
@@ -821,11 +842,11 @@ export const artDirection = {
       "outlineStrength": 0.25
     },
     "fringe-base": {
-      "size": [
-        0.493,
-        0.52
+      "sizeDelta": [
+        0.0030000000000000027,
+        0.030000000000000027
       ],
-      "offset": [
+      "nudge": [
         -0.06,
         0.03
       ],
@@ -863,22 +884,33 @@ export const artDirection = {
       }
     },
     "ear-left": {
-      "size": [
-        0.295,
-        0.204
+      "sizeDelta": [
+        -0.05499999999999999,
+        -0.05200000000000002
       ],
-      "offset": [
+      "nudge": [
         -0.289,
         0.078
       ],
-      "shape": {
-        "kind": "lens",
-        "spec": {
-          "lift": 0.3712,
-          "belly": 0.56,
-          "tilt": 0.5392,
-          "squareness": 0.35
-        }
+      "lighting": {
+        "across": 0.14,
+        "curve": 0.04,
+        "hueDrift": 4,
+        "rim": -0.06,
+        "spots": [
+          {
+            "x": 0.64,
+            "y": 0.84,
+            "rx": 0.48,
+            "ry": 0.25,
+            "light": 0.44
+          }
+        ]
+      },
+      "shapeDelta": {
+        "lift": 0.15119999999999997,
+        "belly": 0.18000000000000005,
+        "tilt": -0.1008
       },
       "tint": [
         7,
@@ -913,22 +945,33 @@ export const artDirection = {
       }
     },
     "ear-right": {
-      "size": [
-        0.4148,
-        0.22
+      "sizeDelta": [
+        0.04880000000000001,
+        -0.03
       ],
-      "offset": [
+      "nudge": [
         0.332,
-        0.04
+        0.03
       ],
-      "shape": {
-        "kind": "lens",
-        "spec": {
-          "lift": 0.3712,
-          "belly": 0.56,
-          "tilt": 0.5392,
-          "squareness": 0.35
-        }
+      "lighting": {
+        "across": 0.14,
+        "curve": 0.04,
+        "hueDrift": 4,
+        "rim": -0.06,
+        "spots": [
+          {
+            "x": 0.64,
+            "y": 0.84,
+            "rx": 0.48,
+            "ry": 0.25,
+            "light": 0.44
+          }
+        ]
+      },
+      "shapeDelta": {
+        "lift": 0.15119999999999997,
+        "belly": 0.18000000000000005,
+        "tilt": -0.1008
       },
       "tint": [
         3,
@@ -964,6 +1007,14 @@ export const artDirection = {
       }
     },
     "face": {
+      "sizeDelta": [
+        0.010000000000000009,
+        -0.06000000000000005
+      ],
+      "nudge": [
+        -0.01,
+        0.045
+      ],
       "tint": [
         -4,
         -0.05,
@@ -1057,14 +1108,20 @@ export const artDirection = {
       }
     },
     "bangs": {
-      "size": [
-        1.037,
-        0.739
+      "sizeDelta": [
+        0.06699999999999995,
+        0.09299999999999997
       ],
-      "offset": [
-        0.042,
-        0.13
+      "nudge": [
+        0.052000000000000005,
+        0.14
       ],
+      "shine": {
+        "at": 0.39,
+        "slope": 0.12,
+        "width": 0.23,
+        "strength": 0.22
+      },
       "tint": [
         10,
         0.034,
@@ -1324,22 +1381,17 @@ export const artDirection = {
       }
     },
     "eye-left": {
-      "size": [
-        0.377,
-        0.303
+      "sizeDelta": [
+        0.017000000000000015,
+        -0.056999999999999995
       ],
-      "offset": [
+      "nudge": [
         -0.042,
         0
       ],
-      "shape": {
-        "kind": "lens",
-        "spec": {
-          "lift": 0.6408,
-          "belly": 0.46,
-          "squareness": 0.5592,
-          "tilt": 0.04
-        }
+      "shapeDelta": {
+        "lift": 0.1008,
+        "squareness": -0.1008
       },
       "tint": [
         7,
@@ -1348,11 +1400,11 @@ export const artDirection = {
       ]
     },
     "eye-left-iris": {
-      "size": [
-        0.693,
-        0.822
+      "sizeDelta": [
+        -0.1130000000000001,
+        0.02199999999999991
       ],
-      "offset": [
+      "nudge": [
         0.022,
         0.03
       ],
@@ -1364,6 +1416,14 @@ export const artDirection = {
       "outlineStrength": 0.25
     },
     "eye-left-pupil": {
+      "sizeDelta": [
+        0.040000000000000036,
+        -0.050000000000000044
+      ],
+      "nudge": [
+        0.025,
+        -0.1
+      ],
       "tint": [
         11,
         -0.058,
@@ -1371,6 +1431,14 @@ export const artDirection = {
       ]
     },
     "eye-left-lash": {
+      "sizeDelta": [
+        0.050000000000000044,
+        -0.03999999999999998
+      ],
+      "nudge": [
+        0,
+        0.015
+      ],
       "tint": [
         -7,
         0.026,
@@ -1378,13 +1446,13 @@ export const artDirection = {
       ]
     },
     "eye-left-light": {
-      "size": [
-        0.2,
-        0.25
+      "sizeDelta": [
+        -0.04999999999999999,
+        0
       ],
-      "offset": [
+      "nudge": [
         0.088,
-        0.125
+        0.115
       ],
       "tint": [
         0,
@@ -1393,6 +1461,14 @@ export const artDirection = {
       ]
     },
     "eye-left-bounce": {
+      "sizeDelta": [
+        0.07400000000000001,
+        0.020000000000000018
+      ],
+      "nudge": [
+        0.05399999999999999,
+        -0.054000000000000006
+      ],
       "tint": [
         10,
         0.018,
@@ -1400,11 +1476,11 @@ export const artDirection = {
       ]
     },
     "eye-left-blush": {
-      "size": [
-        0.244,
-        0.12
+      "sizeDelta": [
+        -0.006000000000000005,
+        -0.03599999999999999
       ],
-      "offset": [
+      "nudge": [
         -0.013,
         0.08
       ],
@@ -1415,22 +1491,17 @@ export const artDirection = {
       ]
     },
     "eye-right": {
-      "size": [
-        0.31,
-        0.303
+      "sizeDelta": [
+        -0.04999999999999999,
+        -0.056999999999999995
       ],
-      "offset": [
+      "nudge": [
         0.042,
         -0.082
       ],
-      "shape": {
-        "kind": "lens",
-        "spec": {
-          "lift": 0.6408,
-          "belly": 0.46,
-          "squareness": 0.5592,
-          "tilt": 0.04
-        }
+      "shapeDelta": {
+        "lift": 0.1008,
+        "squareness": -0.1008
       },
       "tint": [
         10,
@@ -1439,11 +1510,11 @@ export const artDirection = {
       ]
     },
     "eye-right-iris": {
-      "size": [
-        0.693,
-        0.816
+      "sizeDelta": [
+        -0.1070000000000001,
+        0.025999999999999912
       ],
-      "offset": [
+      "nudge": [
         0.087,
         -0.012
       ],
@@ -1454,6 +1525,14 @@ export const artDirection = {
       ]
     },
     "eye-right-pupil": {
+      "sizeDelta": [
+        0.040000000000000036,
+        -0.050000000000000044
+      ],
+      "nudge": [
+        0.025,
+        -0.096
+      ],
       "tint": [
         0,
         0.016,
@@ -1461,6 +1540,14 @@ export const artDirection = {
       ]
     },
     "eye-right-lash": {
+      "sizeDelta": [
+        0.050000000000000044,
+        -0.04999999999999999
+      ],
+      "nudge": [
+        -0.01,
+        0.025
+      ],
       "tint": [
         -3,
         0.034,
@@ -1468,13 +1555,13 @@ export const artDirection = {
       ]
     },
     "eye-right-light": {
-      "size": [
-        0.2,
-        0.196
+      "sizeDelta": [
+        -0.04999999999999999,
+        -0.05399999999999999
       ],
-      "offset": [
+      "nudge": [
         0.13,
-        -0.017
+        -0.031000000000000003
       ],
       "tint": [
         -11,
@@ -1483,6 +1570,14 @@ export const artDirection = {
       ]
     },
     "eye-right-bounce": {
+      "sizeDelta": [
+        0.06,
+        0.010000000000000009
+      ],
+      "nudge": [
+        0.06,
+        -0.05
+      ],
       "tint": [
         -7,
         0,
@@ -1490,12 +1585,12 @@ export const artDirection = {
       ]
     },
     "eye-right-blush": {
-      "size": [
-        0.165,
-        0.1464
+      "sizeDelta": [
+        -0.095,
+        0.01040000000000002
       ],
-      "offset": [
-        0.024,
+      "nudge": [
+        0.034,
         0.057
       ],
       "tint": [
@@ -1505,13 +1600,13 @@ export const artDirection = {
       ]
     },
     "mouth": {
-      "size": [
-        0.16,
-        0.131
+      "sizeDelta": [
+        0.010000000000000009,
+        -0.01899999999999999
       ],
-      "offset": [
-        0.03,
-        -0.133
+      "nudge": [
+        0.019999999999999997,
+        -0.12300000000000001
       ],
       "tint": [
         7,
@@ -1520,14 +1615,30 @@ export const artDirection = {
       ]
     },
     "cap": {
-      "size": [
-        1.025,
-        0.393
+      "sizeDelta": [
+        0.05499999999999994,
+        -0.09699999999999998
       ],
-      "offset": [
+      "nudge": [
         0.011,
         0.1
       ],
+      "lighting": {
+        "across": -0.11,
+        "curve": 0.14,
+        "hueDrift": 12,
+        "rim": -0.19,
+        "spots": [
+          {
+            "x": 0.47,
+            "y": 0.29,
+            "rx": 0.23,
+            "ry": 0.49,
+            "light": 0.3,
+            "hue": 8
+          }
+        ]
+      },
       "tint": [
         -10,
         -0.05,
@@ -1621,22 +1732,16 @@ export const artDirection = {
       }
     },
     "tuft": {
-      "size": [
-        0.301,
-        0.23
+      "sizeDelta": [
+        -0.04899999999999999,
+        -0.01999999999999999
       ],
-      "offset": [
-        0.077,
-        -0.084
+      "nudge": [
+        0.087,
+        -0.07400000000000001
       ],
-      "shape": {
-        "kind": "arc",
-        "spec": {
-          "curvature": -0.9,
-          "thickness": 0.0612,
-          "turn": 0.62,
-          "taper": 0.52
-        }
+      "shapeDelta": {
+        "thickness": -0.0288
       },
       "tint": [
         11,
@@ -1645,13 +1750,13 @@ export const artDirection = {
       ]
     },
     "clip": {
-      "size": [
-        0.1326,
-        0.2
+      "sizeDelta": [
+        -0.00739999999999999,
+        -0.04999999999999999
       ],
-      "offset": [
-        0.182,
-        0.058
+      "nudge": [
+        0.192,
+        0.068
       ],
       "tint": [
         11,
@@ -1660,12 +1765,12 @@ export const artDirection = {
       ]
     },
     "ribbon": {
-      "size": [
-        0.395,
-        0.4026
+      "sizeDelta": [
+        -0.09499999999999997,
+        0.03860000000000002
       ],
-      "offset": [
-        0.035,
+      "nudge": [
+        0.021,
         0.146
       ],
       "tint": [
