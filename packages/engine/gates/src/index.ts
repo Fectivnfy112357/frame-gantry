@@ -16,6 +16,7 @@ import type {
 import { WARN_RULE_WHITELIST } from '@framegantry/schema'
 import type { FrameStageResult } from '@framegantry/runtime'
 import { assertRemediation } from './messages.ts'
+export { gatesForEntry } from './entry.ts'
 import { gatesForStage, stageGateIds, implementedGateIds, allowForce } from './registry.ts'
 
 export interface ForcedGate {

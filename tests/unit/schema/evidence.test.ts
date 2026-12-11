@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
-import { classifyEvidenceRef } from '@framegantry/schema'
+import { classifyEvidenceRef } from '../../../packages/sdk/api/src/evidence-types.ts'
 
 /** UT-EV-03 的纯函数部分：证据引用必须能分类成「能回放」与「只是引用」两类。 */
 test('UT-EV-03 evidence 引用分类：file / pointer / spec / command 四类', () => {

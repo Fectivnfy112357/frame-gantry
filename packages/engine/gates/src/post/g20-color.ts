@@ -2,36 +2,10 @@ import { join } from 'node:path'
 import { resolveTheme } from '@framegantry/compiler'
 import { loadTheme } from '../pre/g03-theme.ts'
 import { manifestKey } from '@framegantry/schema'
-import { regionColorStats } from '@framegantry/validator'
+import { regionColorStats, tokenToRgb } from '@framegantry/validator'
 import { makeVerdict } from '../index.ts'
 import { colorDecision } from '../thresholds-policy.ts'
 import type { Gate, GateContext } from '../index.ts'
-
-export function tokenToRgb(tokens: Record<string, string>, token: string): { r: number; g: number; b: number } | null {
-  const v = tokens[token]
-  if (!v) return null
-  const hex = v.match(/^#([0-9a-fA-F]{6})$/)
-  if (hex) {
-    const n = hex[1] as string
-    return {
-      r: Number.parseInt(n.slice(0, 2), 16),
-      g: Number.parseInt(n.slice(2, 4), 16),
-      b: Number.parseInt(n.slice(4, 6), 16)
-    }
-  }
-  const short = v.match(/^#([0-9a-fA-F]{3})$/)
-  if (short) {
-    const s = short[1] as string
-    return {
-      r: Number.parseInt(s[0]! + s[0]!, 16),
-      g: Number.parseInt(s[1]! + s[1]!, 16),
-      b: Number.parseInt(s[2]! + s[2]!, 16)
-    }
-  }
-  const rgb = v.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/)
-  if (rgb) return { r: Number(rgb[1]), g: Number(rgb[2]), b: Number(rgb[3]) }
-  return null
-}
 
 /**
  * G20：主题色。实现范围（§4.3 v0.2 统一口径）：solid / effect / notJudged 已实现；

@@ -23,6 +23,7 @@ import { ruleRep } from './rules/rep.ts'
 import { ruleAtt } from './rules/att.ts'
 import { selfError } from './selfcheck.ts'
 
+export * from './color.ts'
 export * from './frame-source.ts'
 export * from './scan.ts'
 export * from './attribute.ts'

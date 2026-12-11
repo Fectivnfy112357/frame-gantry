@@ -86,7 +86,7 @@ export interface GateError extends GateVerdict { status: 'block' | 'needs-thresh
 | 输入 | 等级 | 来源 | 已配的 B 类复核（若为 S） | 复核实现位置 | 未配复核的后果 |
 |---|---|---|---|---|---|
 | `Project` 原始对象 | B | 调用者输入（落盘可重读） | — | — | — |
-| `NormalizedProject` | B | 归一化结果，可重算 | — | `sdk/normalize.ts` 幂等：`normalize(normalize(x)) == normalize(x)`，用例 `UT-SDK-02` | — |
+| `NormalizedProject` | B | 归一化结果，可重算 | — | `schema/normalize.ts` 幂等：`normalize(normalize(x)) == normalize(x)`，用例 `UT-SCHEMA-NORMALIZE-03` | — |
 | `structureFacts` | S | 编译器自报 | 从落盘 `index.html` 复扫（G6） | `gates/pre/g06.ts` `rescanHostHtml` | 无复核则 G6 不得 pass（架构已裁） |
 | `injectedResources[]` | S | 编译器自报 | 从落盘 HTML/CSS/JS 重扫 URL 集合（G9） | `gates/pre/g09.ts` `scanDiskRefs` | 同上 |
 | `lintFindings[]` | S | 编译器自报 | **不作裁决证据**；L4 自跑 lint（G7） | `gates/pre/g07.ts` 调 `hyperframes lint` | 只作交叉比对，不一致记 `G7/LINT-CROSSWARN`（warn） |
@@ -107,7 +107,7 @@ export interface GateError extends GateVerdict { status: 'block' | 'needs-thresh
 | `ProbeReport` | **X** | `runtime/src/probe.ts`（Chrome 内探针） | G8 全部判据、G11b的`webglContextCreated` | 见 development §2.3.4；`webglContextCreated` 必须为布尔真值才算证据 | 字段缺失 → `needs-evidence`（不得当 false 判）；`timedOut:true` → 全部子判据转 `needs-evidence` |
 | `RenderMetaEvent[]` | **X**（结构化，非自由文本） | `runtime/src/meta.ts` 解析 `--debug`的`[INFO] [Render:trace]` 行；正向 fixture = 一次真实 render 的 trace（本机实测已取得） | G12（`status`/`phase`）、G15（`framesCompleted` 推进）、G11b（`captureMode`） | 见 development §2.3.4 | **两分**：argv 不含 `--debug`（通道未启用）→ `G11c` 阻断；argv 含但 trace 缺失/截断 → `needs-evidence`。不得合并成一种，否则「缺失即 needs-evidence」在通道未启用时会自锁 |
 | `argv`（将发给宿主的参数数组） | **B** | `runtime/src/argv.ts` `buildHyperframesArgv` 的返回值 | G11c（四项硬断言）、fingerprint | `string[]`，唯一产源 | 任何绕过该函数的参数追加 → `UT-RT-01` 失败（单测层，不进运行期） |
-| `plan.gates` | **B** | `sdk/normalize.ts` 按 `entry` 写入 | G31(1)（跳门判定） | `GateId[]` | 为空 → `G31/DELIVER-GATE-SKIP`；`entry` 本身也进 `RunManifest.entry`（见 §8 A16） |
+| `plan.gates` | **B** | `registry/resolve.ts` 按 `entry` 写入 | G31(1)（跳门判定） | `GateId[]` | 为空 → `G31/DELIVER-GATE-SKIP`；`entry` 本身也进 `RunManifest.entry`（见 §8 A16） |
 | `report.rules[]` | **S** | `validator` 自报 | G23（归因完备） | `RuleResult[]`，每条带 `objectRef` | 无 `objectRef` 即 `G23/ATTR-MISSING`；G23 同时从 `plan.components` 重算归因表做交叉 |
 | `fingerprint` 逐字段 | **S**（逐字段断言，交叉来源是 `plan.gates` 与 `RunManifest`） | `sdk/run.ts`的`buildFingerprint` | G22（两份指纹比较）、G31(1)(2)(3)(4)(5) | 见 development §2.7 | 任一字段缺失 → `G31/DELIVER-FINGERPRINT-INCOMPLETE`（补 ruleId） |
 | `ctx.raw` 调用计数 | **X** | 注入的计数桩 + 宿主哨兵 `__renderSdk:raw-calls-channel`，落盘 `raw-calls.json` | G29②（`=== 0` 或三要素 waiver） | `Array<{ instancePath: string; file: string; line: number; count: number }>`；`file:line` 由组件 inline sourcemap 从运行期栈帧映射，映射不到写 `file:'unmapped'` | 计数缺失（无哨兵）→ `needs-evidence`（不得当 0） |

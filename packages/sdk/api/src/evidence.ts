@@ -1,7 +1,8 @@
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
-import { classifyEvidenceRef } from '@framegantry/schema'
-import type { Entry, EvidenceIndex, EvidenceIndexEntry, GateVerdict } from '@framegantry/schema'
+import type { Entry, GateVerdict } from '@framegantry/schema'
+import { classifyEvidenceRef } from './evidence-types.ts'
+import type { EvidenceIndex, EvidenceIndexEntry } from './evidence-types.ts'
 
 /**
  * 证据引用的解析口径（三条，按序）：

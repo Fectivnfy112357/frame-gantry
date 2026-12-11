@@ -3,8 +3,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { validatePlan } from '@framegantry/schema'
 import type { Project } from '@framegantry/schema'
-import { normalizeProject } from '../../../packages/sdk/api/src/normalize.ts'
-import { resolveProject } from '../../../packages/sdk/api/src/resolve.ts'
+import { normalizeProject } from '@framegantry/schema'
+import { resolveProject } from '@framegantry/registry'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 const rect = { x: 16, y: 24, w: 160, h: 90 }

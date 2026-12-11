@@ -18,6 +18,11 @@
     ],
     "baseUrl": ".",
     "paths": {
+      // Keep TypeScript bound to this checkout: the shared node_modules workspace link points at main.
+      // This exact package-root alias does not map subpaths or change package.json exports.
+      "@framegantry/sdk": [
+        "packages/sdk/api/src/index.ts"
+      ],
       "@framegantry/*": [
         "packages/engine/*/src/index.ts",
         "packages/sdk/*/src/index.ts"

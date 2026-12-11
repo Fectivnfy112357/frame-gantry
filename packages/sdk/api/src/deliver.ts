@@ -2,16 +2,8 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, statSync,
 import { join, relative } from 'node:path'
 import { digestOf, readPlanStrict, sha256Hex } from '@framegantry/schema'
 import { InternalError } from '@framegantry/schema'
-import type {
-  DeliveryPackage,
-  DeliveryPackageFile,
-  Entry,
-  EvidenceIndex,
-  LicenseManifest,
-  RenderFingerprint,
-  RenderPlan,
-  RunManifest
-} from '@framegantry/schema'
+import type { Entry, RenderFingerprint, RenderPlan, RunManifest } from '@framegantry/schema'
+import type { DeliveryPackage, DeliveryPackageFile, EvidenceIndex, LicenseManifest } from './evidence-types.ts'
 
 const JSON_INDENT = 2
 

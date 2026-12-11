@@ -4,7 +4,7 @@ import { mkdirSync, rmSync, existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PNG } from 'pngjs'
-import { encodeFrames } from '@framegantry/sdk'
+import { encodeFrames } from '@framegantry/postprocess'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
 

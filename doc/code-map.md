@@ -27,16 +27,16 @@
 
 | 目录 | 职责 | 入口 | 归属层次 |
 |---|---|---|---|
-| `packages/engine/schema/` | 类型与 zod schema、JSON Schema、冻结契约快照、命名、阈值默认值、终止模型、fingerprint、**装配文档骨架（`src/docs/`：Shape/Figure/Type/RasterChain 四份 + 闭包预检）** | `src/index.ts` | 出片系统层 |
+| `packages/engine/schema/` | 类型与 zod schema、JSON Schema、冻结契约快照、Project 归一化、RunManifest、命名、阈值默认值、终止模型、fingerprint、**装配文档骨架（`src/docs/`：作者文档解析与闭包预检）** | `src/index.ts` | 出片系统层 |
 | `packages/engine/det/` | 确定性基础的实现宿主：种子子流与抖动、闭集缓动、解析弹簧与预设、帧↔秒换算。**不 import 任何其它 `@framegantry` 包**，页面侧与 Node 侧同源 | `src/index.ts` | 渲染内核层 |
 | `packages/engine/raster/` | 栅格适配层：图像容器与整数倍放大、design-space 网格、采样、限色、色阶阈值、边缘保持像素化、Bayer 抖动、AM 网点（含角度台阶）、通道错位、扫描线、颗粒、标量场/流场、多边形覆盖率（fillPoly）与 PNG 编解码。不进 `builtin.ts`、不进 registry 索引 | `src/index.ts`（浏览器安全入口 `src/browser.ts`；`src/png.ts` 走 node） | 渲染内核层 |
-| `packages/engine/authoring/` | 造型求解：路径与样条、布尔与外扩（含描边）、镜像与测量、色阶/色带/限色/逐区域明暗、材质档与表面、灯光骨架、比例骨架与两段 IK、字形测量/排版/遮罩、机位骨架/弧长轨迹/衔接/景深、关键帧/曲线/错峰；三维侧 `geo.*` 构件与散布。**不进原语域、不进 registry 索引**；包根只 6 个导出，31 个成员只给 `describe` 用 | `src/index.ts`（成员清单 `src/catalog.ts`；生成物 `catalog.json`） | 渲染内核层 |
-| `packages/sdk/api/` | 编排层：defineProject → compile → render → validate → judge；交付包、证据索引、git 基准 | `src/index.ts` | 出片系统层 |
+| `packages/engine/authoring/` | 造型求解：路径与样条、布尔与外扩（含描边）、镜像与测量、色阶/色带/限色/逐区域明暗、材质档与表面、灯光骨架、比例骨架与两段 IK、字形测量/排版/遮罩、机位骨架/弧长轨迹/衔接/景深、关键帧/曲线/错峰；三维侧 `geo.*` 构件与散布。**不进原语域、不进 registry 索引**；包根只 5 个运行期导出（命名空间 + 4 个 solver），31 个成员只给 `describe` 用；`checkDoc` 唯一用户入口归 SDK | `src/index.ts`（成员清单 `src/catalog.ts`；生成物 `catalog.json`） | 渲染内核层 |
+| `packages/sdk/api/` | 公共 API 与流程编排；CLI 参数衔接、产物 I/O、交付包与证据索引（不拥有 S1–S9 阶段算法） | `src/index.ts` | 出片系统层 |
 | `packages/engine/registry/` | 组件索引读写、闭包解析与按需加载、实例树与归因、manifest 纯函数校验 | `src/index.ts` | 画面能力层 |
-| `packages/engine/compiler/` | 计划 → 宿主产物：HTML 模板、主题解析与注入、闭包裁剪、esbuild 打包、静态扫描、三种 adapter | `src/index.ts` | 出片系统层（`src/adapters/*` 属渲染内核层） |
-| `packages/engine/runtime/` | 渲染执行：argv 唯一构造点、起宿主进程、帧捕获、watchdog、探针、请求日志解析 | `src/index.ts` | 出片系统层（`src/{argv,backends,chrome-lock,probe}.ts` 属渲染内核层） |
-| `packages/engine/postprocess/` | 音频两遍响度处理、封装、ffprobe 探针、解码复测；唯一执行外部工具的地方 | `src/index.ts` | 出片系统层（`src/{ffmpeg,mux}.ts` 属渲染内核层） |
-| `packages/engine/validator/` | 单遍帧扫描、规则引擎、归因到最内层对象 | `src/index.ts` | 出片系统层 |
+| `packages/engine/compiler/` | 计划 → 宿主产物：HTML 模板、主题解析与注入、闭包裁剪、esbuild 打包、静态扫描、三种 adapter；包根仅显式导出被 SDK/门禁使用的符号 | `src/index.ts` | 出片系统层（`src/adapters/*` 属渲染内核层） |
+| `packages/engine/runtime/` | 渲染执行与分段策略：argv 唯一构造点、起宿主进程、帧捕获、watchdog、探针、请求日志解析、分段规划与帧状态装配 | `src/index.ts` | 出片系统层（`src/{argv,backends,chrome-lock,probe}.ts` 属渲染内核层） |
+| `packages/engine/postprocess/` | 编码与后处理：帧序列编码、音频两遍响度处理、封装、ffprobe 探针、解码复测；唯一执行外部工具的地方 | `src/index.ts` | 出片系统层（`src/{ffmpeg,mux}.ts` 属渲染内核层） |
+| `packages/engine/validator/` | 单遍帧扫描、区域统计、颜色 token 转换、规则引擎、归因到最内层对象 | `src/index.ts` | 出片系统层 |
 | `packages/engine/gates/` | 门禁（编号 29 个、在役 26 道）、消息模板、段与退役注册表、文档↔schema 比对、阈值策略 | `src/all.ts`（全门集合）、`src/registry.ts`（段与退役） | 出片系统层 |
 | `packages/engine/scene3d/` | 引擎原生建模与场景：模型描述（ModelDoc）的校验与参数化几何构造、布尔运算与降级、几何摘要；场景描述（SceneDoc）的地形/水面/天空/灯光/实体/相机校验与构造；三维游戏层（GameDoc）的车辆/输入时间线/AI/相机轨/HUD 校验与**确定性烘焙**（固定步长物理、查表、烘焙摘要）；**不 import three**（运行时从 vendor 单包的全局 `THREE` 取），由宿主以 `ctx.scene3d` 注入（每实例绑定到该实例的 token guard） | `src/index.ts`（vendor 入口 `src/vendor-entry.ts`） | 渲染内核层 |
 | `packages/engine/game/` | 游戏原语：精灵表、瓦片、粒子、确定性模拟、碰撞、输入重放 | `src/index.ts` | 渲染内核层 |
@@ -59,7 +59,13 @@
 | 渲染启动参数 | `packages/engine/runtime/src/argv.ts`（唯一构造点） | G11 的三段、`packages/engine/runtime/src/backends.ts` | 渲染内核层（后端口径；包级属出片系统层） |
 | 帧捕获或帧命名 | `packages/engine/runtime/src/capture.ts` | G14、fingerprint | 出片系统层 |
 | 音频响度或封装 | `packages/engine/postprocess/src/{loudnorm,mux,measure}.ts` | G21、`threshold-defaults.ts` 的 LUFS/TP | 出片系统层（响度策略）+ 渲染内核层（`mux.ts` 封装通道） |
-| 校验规则 | `packages/engine/validator/src/rules/` | `rules/shared.ts`、G17–G23 的判据 | 出片系统层 |
+| 校验规则与颜色 token 转换 | `packages/engine/validator/src/{rules/,color.ts}` | G17–G23 的判据；G20 的 token literal → RGB helper | 出片系统层 |
+| S2 解析与 RenderPlan 组装 | `packages/engine/registry/src/resolve.ts` | SDK compile 只编排；G4 规则不变 | 画面能力层/出片系统层 |
+| S3 entry → gate 集合映射 | `packages/engine/gates/src/entry.ts` | SDK run 只调用；注册表与判据不变 | 出片系统层 |
+| S4–S5 分段规划与帧状态装配 | `packages/engine/runtime/src/{segments,render-segments}.ts` | SDK run/encode 只编排；保留续渲与帧序行为 | 出片系统层 |
+| S6 帧序列编码 | `packages/engine/postprocess/src/encode.ts` | SDK encode 保留高层编排 | 出片系统层 |
+| S7 作者文档结构解析 | `packages/engine/schema/src/docs/define.ts` | SDK 根显式导出 canonical `define*Doc`；`checkDoc` 唯一用户入口在 SDK | 出片系统层 |
+| S8 PlayDoc 校验、分组和装配 | `packages/engine/scene3d/src/play-docs.ts` | SDK run 只编排 | 渲染内核层 |
 | 交付包内容 | `packages/sdk/api/src/deliver.ts` | G31、`packages/sdk/api/src/evidence.ts` | 出片系统层 |
 | 新增一个组件 | `components/<group>/<id>/` | `npm run registry:index`、G4/G25 的 contract test | 画面能力层 |
 | 新增一枚原语（绘制/合成/音频/确定性） | `packages/engine/compiler/src/primitives/`（`draw.ts`／`composite.ts`／`audio.ts`；确定性函数由 `packages/engine/det/` 提供，清单在 `builtin.ts`） | `tests/unit/compiler/primitives.test.ts`、`vendor/primitives.min.js` 的注入断言（`UT-PRIM-WIRING-01`）、[design-3d-and-game](design-3d-and-game.md) §8.7 | 渲染内核层（compiler 原语目录 + det 确定性基础包） |

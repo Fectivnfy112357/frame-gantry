@@ -135,7 +135,7 @@ framegantry/
 |---|---|---|---|---|
 | `src/naming.ts` | 命名占位 | `PACKAGE_SCOPE`、`scopedName` | 无 | 不导出任何业务常量 |
 | `src/version.ts` | 三个版本号与兼容矩阵 | `SCHEMA_VERSION`、`PLAN_VERSION`、`MANIFEST_VERSION`、`isCompatible(a,b)` | 无 | 不读 `package.json`（避免循环） |
-| `src/project.ts` | 调用者输入 | `Project`、`NormalizedProject`、`RenderMode`、`Thresholds`、`AudioTrack`、`RoundingLogEntry` | `zod`（见下） | 不做归一化计算（在 `sdk/normalize`） |
+| `src/project.ts` | 调用者输入 | `Project`、`NormalizedProject`、`RenderMode`、`Thresholds`、`AudioTrack`、`RoundingLogEntry` | `zod`（见下） | 归一化实现在本包 `normalize.ts` |
 | `src/theme.ts` | 主题与 token | `Theme`、`ThemeOverrides`、`ResolvedTheme`、`TokenRef`、`ThemeVariant`、`TokenGroup` | `project.ts` | 不做解析（在 `compiler/theme-resolve`） |
 | `src/timeline.ts` | 编排树 | `TimelineNode`、`ComponentInstance`、`InstancePath`、`SlotValue`、`RelativeFrame`（branded） | `project.ts` | 不做帧分配（在 `packages/engine/registry/src/instance-tree.ts`） |
 | `src/manifest.ts` | 组件契约 18 字段（16 必填 + `layout`/`slots` 可选） | `ComponentManifest`、`InputSpec`、`ChildrenSpec`、`ThemeTokensSpec`、`AssetSpec`、`LicenseSpec`、`TimingSpec`、`RandomnessSpec`、`AcceptanceSpec`、`ColorDeviation`、`ExpectKind`、`DrawContract`、`FailureHints`、`Granularity`、`Modality`、`Capabilities` | `theme.ts`、`timeline.ts` | 不读磁盘 |
@@ -145,6 +145,10 @@ framegantry/
 | `src/report.ts` | 校验报告 | `ValidationReport`、`RuleResult`、`ReportStatus`、`ObjectRef`、`ToolVersions`、`ThresholdSource` | `verdict.ts` | 不做测量 |
 | `src/fingerprint.ts` | 承诺边界载体 | `RenderFingerprint`、`CompareMode`（C1/C2/C3）、`FingerprintComparison`、`BaselineRef` | `verdict.ts` | 不做比较（在 `validator/rep`） |
 | `src/invoke.ts` | 唯一入口结果的判别式联合 | `RunResult`、`DeclareResult`、`PreflightResult`、`ProbeResult`、`RenderResult`、`FullResult` | 以上全部 | 不含 I/O |
+| `src/normalize.ts` | S1 项目语义归一化 | `normalizeProject`、`mapTimeToFrames`、`roundingLogOf` | `project.ts`、`threshold-defaults.ts` | 不做槽位裁决（G2） |
+| `src/evidence.ts` | G31 跨层运行留痕 | `RunManifest` 与阶段、产物、证据引用字段 | `verdict.ts`、`invoke.ts` | 不拥有 SDK 的 evidence index / delivery package 类型 |
+| `src/docs/define.ts` | 作者文档结构解析 | 11 个 canonical `define*Doc` 与统一错误指针处理 | `docs/schemas.ts`、`internal/errors.ts` | 不做语义闭包检查（`docs/check.ts`）；SDK 显式重导出这些入口 |
+| `src/docs/check.ts` | 作者文档语义闭包预检 | `docIssues`、`checkDocResult`、`DocCheckResult` | 文档 schemas 与 asset checks | 不提供 SDK 唯一用户入口；`checkDoc` / `assertDoc` 由 SDK 暴露 |
 | `src/validate.ts` | schema 校验（ajv） | `validateProject`、`validateManifest`、`validatePlan`、`validateArtifactFact`、`SchemaError`（带 `instancePath`） | `json-schema/*.json`、`ajv` | 不实现门禁裁决（G1 只调用 `validateProject`，判定在 `gates/pre/g01`） |
 | `src/json-schema/*.schema.json` | 机器可校验 schema（schema 形态见本文 §2.3） | — | 无 | 不手写第二份字段语义；由 §2.5 的生成器从 zod 导出，CI 断言双向一致 |
 | `src/digest.ts` | 稳定序列化与 hash | `stableStringify`、`sha256Hex`、`digestOf`、`sortedDigest` | `node:crypto` | 不做业务字段筛选（各消费方明列字段） |
@@ -155,17 +159,17 @@ framegantry/
 
 | 文件 | 职责 | 导出符号 | 允许依赖 | 不做什么 |
 |---|---|---|---|---|
-| `src/index.ts` | 对外唯一入口 | `defineProject`、`compile`、`render`、`validate`、`judge`、`declareOnly` | 下表各模块 | 不实现任何阶段逻辑（只编排） |
+| `src/index.ts` | 对外唯一入口 | `defineProject`、SDK 流程入口、`checkDoc` 与 SDK 专属留痕类型 | 下表各模块 | 不实现任何阶段逻辑（只编排）；engine 的阶段函数不在此重复导出 |
 | `src/brand.ts` | **未落地**（§5.2 E24）：无同名模块，`artifactBrand` 实际在 `packages/engine/schema/src/artifact.ts` | `artifactBrand`（unique symbol）、`assertBuildArtifact` | `schema` | 不导出绕过函数 |
 | `src/define-project.ts` | S0 构造与浅校验 | `defineProject(input: ProjectInput): Project` | `schema` | 不做归一化 |
-| `src/normalize.ts` | S1 | `normalizeProject(p: Project, opts): NormalizedProject`、`mapTimeToFrames`、`roundingLog` | `schema` | 不做槽位裁决（G2） |
-| `src/resolve.ts` | S2 编排 | `resolveProject(np, registry, assets): Promise<ResolvedProject>` | `registry`、`schema` | 不读资产字节（L8 读） |
-| `src/compile.ts` | S2–S4 编排 | `compile(project, opts: CompileOptions): Promise<CompileResult>` | `registry`、`compiler`、`gates` | 不启动浏览器 |
-| `src/render.ts` | S6 编排 | `render(artifact, opts: RenderOptions): Promise<RenderResult>` | `runtime`、`gates` | 不接受手写 HTML（brand 断言） |
+| `src/compile.ts` | S1–S4 编排 | `compile(project, opts: CompileOptions): Promise<CompileResult>`；S1 归一化由 schema、S2 解析与计划由 registry、S4 编译由 compiler 承担 | `schema`、`registry`、`compiler`、`gates` | 不实现阶段算法、不启动浏览器 |
+| `src/encode.ts` | S6–S7 高层编排 | `renderFrames`、`renderFilm`；分段渲染委托 runtime，编码委托 postprocess | `runtime`、`postprocess` | 不实现分段策略或编码算法 |
 | `src/validate.ts` | **未落地**（§5.2 E24）：无同名模块，编排在 `src/run.ts` | `validate(out, plan, manifests, baseline?): Promise<ValidationReport>` | `postprocess`、`validator`、`gates` | 不改产物 |
 | `src/judge.ts` | **未落地**（§5.2 E24）：无同名模块，编排在 `src/run.ts` | `judge(report, plan, ctx: JudgeContext): Promise<GateVerdict[]>` | `gates` | 不测量（只裁决） |
 | `src/errors.ts` | **未落地**（§5.2 E24）：无同名模块，`SdkError` 在 `packages/engine/schema/src/internal/errors.ts`，SDK 侧拒绝项在 `src/refuse.ts` | `SdkError`、`GateBlockedError`（携带 `GateError[]`）、`RefuseError`（携带替代方案）、`InternalError` | `schema` | 不吞错误 |
-| `src/run.ts` | 四级入口统一实现；编译前经 `play-bake.ts` 装配 kind=play 文档并核对调用方粒子请求 | `run(project, entry: Entry, opts): Promise<RunOutcome>`；`RunOptions.authoring.particleRequests` 按 `playDocId` 提供请求，结果经 `RunOutcome.playBakes` 返回 | 上述全部、`scene3d/playBake` | 不复制各阶段逻辑、不扩 PlayDoc schema |
+| `src/run.ts` | 四级入口统一编排与 I/O | `run(project, entry: Entry, opts): Promise<RunOutcome>`；play 文档委托 `scene3d` 编译 | 各 engine owner、CLI 输入与输出文件系统 | 不复制阶段算法、不扩 PlayDoc schema |
+| `src/evidence-types.ts` | SDK 留痕与交付专属类型 | `EvidenceIndex`、`DeliveryPackage`、`LicenseManifest` 与 evidence ref 分类 | `schema` 的 `Entry` / `GateVerdict` | 不定义跨层 `RunManifest`（归 schema） |
+| `src/check-doc.ts` | SDK 唯一 `checkDoc` / `assertDoc` 入口 | `checkDoc`、`assertDoc` | `schema` | 不复制预检判据 |
 
 **关键决定：五个业务动词、四级入口靠 `stopAt`**〔停点划分见架构 §2.4，声明式面见 §3.2；本文给实现形式〕：对外导出 `defineProject`/`compile`/`render`/`validate`/`judge`/`declareOnly` 六个符号，其中 `declareOnly` 是 `compile({stopAt:'declare'})` 的别名（不是独立阶段）。`compile` 接受 `stopAt: 'declare' | 'preflight' | 'compile'`；`render` 接受 `skipValidation`（对应 `render` 入口）；`run` 用 `entry` 枚举把停点翻译成 `stopAt`/`skipValidation` 的组合。**不新增第六个业务动词**：`run` 是入口编排器（entry → 停点映射），不是动词；把那句含糊的「不新增第六个动词」按此定义，避免与导出六个符号矛盾。
 
@@ -175,6 +179,7 @@ framegantry/
 |---|---|---|---|---|
 | `src/index.ts` | 门面 | `openRegistry(root): Registry` | 下列 | 不含业务 |
 | `src/index-file.ts` | **未落地**（§5.2 E24）：实现文件名为 `src/index-build.ts`（读写 `components/registry/index.json`） | `readIndex`、`writeIndex`、`indexEntryDigest`、`assertIndexInSync` | `schema/digest` | 不加载组件 module |
+| `src/resolve.ts` | S2 解析与 RenderPlan 组装 | `resolveProject(np, registry, assets): Promise<ResolvedProject>` | `schema`、registry loader/tree | 不读资产字节（L8 读） |
 | `src/loader.ts` | 闭包解析与按需加载 | `resolveClosure`、`loadManifest`、`loadModuleSource`、`loadAssetRefs` | `schema`、`node:fs` | 不执行组件代码（浏览器内执行） |
 | `src/instance-tree.ts` | 树构建、深度、区间、归因 | `buildInstanceTree`、`computeAttribution`、`assertDepth`、`relativeFrameOf` | `schema` | 不判裁决（G4 读它的输出） |
 | `src/seed.ts` | `instanceSeed` 派生 | `deriveInstanceSeed(projectSeed, path: InstancePath): number` | `schema/digest` | 不依赖实例序号（架构 §3.5 明令） |
@@ -218,6 +223,8 @@ framegantry/
 | `src/requests.ts` | 服务器访问日志 → `requests[]` | `parseAccessLog(path): RequestRecord[]` | `node:fs` | 不读页面侧 PerformanceObserver 作权威 |
 | `src/render-env.ts` | `RenderEnv` 采集与参数分类 | `collectRenderEnv(probe, argv): RenderEnv`、`classifyFlags` | `schema` | 不比较 hostDerived（只记录） |
 | `src/probe.ts` | 探针段（G8、G11b 的数据源） | `probePage(artifact, opts): Promise<ProbeReport>` | `driver` | 不渲帧 |
+| `src/segments.ts` | S4 分段策略 | `parseFrameRange`、`planSegments`、`segmentsJsonPath` | 无阶段策略副本 | 不改变帧序与续渲口径 |
+| `src/render-segments.ts` | S5 分段渲染及帧状态组装 | `renderArtifact`、`SegmentRenderOutput` 与分段结果类型 | 渲染门面、分段计划 | 不实现编码算法 |
 | ~~`src/theme-guard.ts`~~（**不存在**） | `G3b`：越权读计数由 `compiler/src/host-template.ts` 注入的 Proxy guard 记录，由 `runtime/src/index.ts` 解析日志 | 无单独模块 | 无 | 不修改 theme 值；**哨兵** `__renderSdk:theme-guard-channel` 由宿主 bootstrap 打印，无哨兵即观测缺失 |
 
 ### 1.8 `packages/engine/postprocess` / `validator` / `gates` / `cli`
@@ -225,6 +232,7 @@ framegantry/
 | 文件 | 职责 | 导出符号 | 允许依赖 | 不做什么 |
 |---|---|---|---|---|
 | `postprocess/src/index.ts` | L6 门面 | `postprocess(input): Promise<MediaStageResult>` | 下列 | 不回写帧 |
+| `postprocess/src/encode.ts` | S6 帧序列编码核心 | `encodeFrames` 及编码结果/选项类型 | `ffmpeg.ts`、`schema` | 不做 CLI 或 SDK 高层编排 |
 | `postprocess/src/ffmpeg.ts` | `ProcessRunner`（唯一执行外部工具处） | `runTool(cmd, args): Promise<ToolResult>`、`toolVersion(cmd)` | `node:child_process` | 不拼 shell 字符串（数组传参） |
 | `postprocess/src/loudnorm.ts` | 两遍 `loudnorm` + `alimiter` | `normalizeAudio(in, target): Promise<AudioPass`>` | `ffmpeg.ts` | 不把 input/output 估计当结果 |
 | `postprocess/src/mux.ts` | 封装 | `mux(frames, audio, encodeSpec): Promise<string>` | `ffmpeg.ts` | 不改 `encodeSpec` |
@@ -233,6 +241,7 @@ framegantry/
 | `validator/src/index.ts` | L7 门面 | `validateOutput(input): Promise<ValidationReport>` | 下列 | 不改产物（架构 §2.3 硬规则） |
 | `validator/src/frame-source.ts` | 顺序只读帧源 | `openFrameSource(dir): AsyncIterable<FrameRef>` | `node:fs` | 不缓存整段（架构 §7.1） |
 | `validator/src/scan.ts` | 单遍扫描 → NDJSON | `scanSequence(src, regions): Promise<ScanSummary>` | `frame-source`、`pngjs` | 不回扫、不存 RGBA 全段 |
+| `validator/src/color.ts` | G20 颜色 token 转换 helper | `tokenToRgb(tokens, token)` | 纯 token 字符串表 | 不读取主题文件、不改变 G20 判据 |
 | `validator/src/rules/{int,dfr,blk,cut,col,aud,rep,att}.ts` | 规则实现 | `ruleInt`…`ruleAtt`，每个 `(input) => RuleResult[]` | `schema` | 不修改 `thresholds` |
 | `validator/src/attribute.ts` | 归因到最内层 | `attribute(frame, attribution, plan): ObjectRef` | `schema` | 不就近归属 |
 | `validator/src/thresholds.ts` | 生效阈值解析 | `resolveThresholds(plan, manifests): EffectiveThresholds`、`ThresholdSource` | `schema` | 不设默认值（默认在 gates/thresholds-policy） |
@@ -333,7 +342,7 @@ components/themes/dark-grid/
 packages/engine/authoring/
   package.json         # @framegantry/authoring；exports 只有 "."
   catalog.json         # 生成物：31 成员的参数面/默认值/错误码（npm run authoring:catalog，不手改）
-  src/index.ts         # 包根恰好 6 个运行期导出
+  src/index.ts         # 包根恰好 5 个运行期导出
   src/catalog.ts       # MEMBER_NAMES：31 个成员的唯一清单
   src/spec.ts          # 参数面构造器（JSON Schema 子集）+ validateParams
   src/errors.ts        # AuthoringError：E_AUTHORING_<域>_<原因> + JSON 指针
@@ -350,7 +359,7 @@ packages/engine/authoring/
 
 | 约束 | 值 | 判据 |
 |---|---|---|
-| 包根导出（运行期） | 6 = 1 命名空间 + 4 solver + 1 `checkDoc` | `UT-AUTHORING-000` |
+| 包根导出（运行期） | 5 = 1 命名空间 + 4 solver；`checkDoc` 唯一用户入口归 SDK | `UT-AUTHORING-000` |
 | 成员数 | 31（只给 `describe` 用，不展开成 31 个导出） | `UT-AUTHORING-000` |
 | 命名空间键 | 36 = 31 求解 + 4 文档消费者（`doc.character`/`doc.timeline`/`doc.camera`/`doc.subject`）+ `meta`（求解器版本与预算） | `UT-AUTHORING-000`（额外键必须恰好是这 5 个，多余或缺失都红） |
 | `src/` 一级子目录 | 5 | 同上 |
@@ -566,7 +575,7 @@ export interface Capabilities {
 | 字段 | 等级 | 产出方（文件） | 消费方 | 类型与取值域 | 越界/缺失行为 |
 |---|---|---|---|---|---|
 | `moduleDigest` | **B**（L4 从落盘 bundle 重算） | `compiler/src/bundle.ts` 先算；G4/G22 用 `sha256Hex(读落盘 bundle)` 重算 | G4（组件同一性）、fingerprint `moduleDigest`、G22（判「同输入」） | `string`，sha256 小写 hex，64 字符 | 缺失 → `G4/COMP-DIGEST-MISSING` 阻断；重算不等 → `G4/COMP-DIGEST-MISMATCH` 阻断。**取值范围必须定死为「该组件在 L3 输出的单文件 bundle 文本」**、不含 sourcemap、不含时间戳。**〔建议口径·待确认〕**：范围 = L3 输出的单文件 bundle 文本是本文实现口径，**不是裁决**（`moduleDigest` 的取 hash 范围仍属未解决，见 §7.2 的 `moduleDigest` 那一行）；用户确认后只替换 `compiler/src/bundle.ts`的`moduleDigestOf` 一处 |
-| `encodeSpec` | **B**（值来自 plan，落盘可由 ffprobe 复核） | `sdk/normalize.ts` 从 `Project.encode` + 默认 profile 生成 | G17（八项比对）、L6 `mux` | `{ codec: h264 或 hevc; pix_fmt: yuv420p 或 yuv422p 或 yuv444p; colorPrimaries: bt709 或 bt2020; colorTransfer: bt709 或 smpte2084; colorMatrix: bt709 或 bt2020nc; streamLayout: video+audio 或 video }` | 缺失 → `G17/INT-SPEC-MISSING` 阻断（早期判据无字段可读） |
+| `encodeSpec` | **B**（值来自 plan，落盘可由 ffprobe 复核） | `schema/normalize.ts` 从 `Project.encode` + 默认 profile 生成 | G17（八项比对）、L6 `mux` | `{ codec: h264 或 hevc; pix_fmt: yuv420p 或 yuv422p 或 yuv444p; colorPrimaries: bt709 或 bt2020; colorTransfer: bt709 或 smpte2084; colorMatrix: bt709 或 bt2020nc; streamLayout: video+audio 或 video }` | 缺失 → `G17/INT-SPEC-MISSING` 阻断（早期判据无字段可读） |
 | `timingObserved` | **B**（L4 从帧文件 mtime 重算） | `runtime/src/watchdog.ts` 采集，但**由 L4 重新 stat 一遍生成**，不读 L5的`timingReported` | G15（stall 与总时长） | `TimingObserved`；`intervalsMs` 长度 = 帧数-1；`granularityNs` 实测 | `granularityNs ≥ 1e6` → `G15/STALL-GRANULARITY` 转 `needs-evidence` 并登记（架构的盲区表），不得误判为 pass |
 | `granularity` | **S**（manifest 自报，但由 G4 从 `plan.components` 重算嵌套合法性） | 组件作者（`manifest.json`） | G4（嵌套/深度）、G25（分类规约）、fingerprint `registryDigest` | 8 值封闭枚举：`atom、asset、effect、shot、segment、layout、dataviz、hud` | 非法值 → `G4/COMP-SCHEMA` 阻断；`atom` 出现在非叶子位置 → `G4/COMP-DEPTH` 阻断 |
 | `expect.kind` | **D**（声明基线），但期望值本身是 **B**（L4 从主题包重算） | 组件作者声明 `kind` 与参数；期望色由 `gates/post/g20` 从 `theme.json + overrides` 重算 | G20（每个采样区域）、G23（归因）、fingerprint（`notJudged` 进 fingerprint） | 判别式联合：`{kind:'solid', token}` ｜ `{kind:'ramp', from, to}` ｜ `{kind:'palette', tokens[], maxOutOfPalette}` ｜ `{kind:'effect'}` ｜ `{kind:'notJudged', reason}` | 区域无 `expect` → `G20/COL-NOTJUDGED-MISSING` 阻断；**已实现 `solid` / `effect` / `notJudged` 三种**（`notJudged` 必须有非空 reason）；`ramp` / `palette` 的色差阈值未裁决 → `G20/COL-KIND-UNSUPPORTED` 转 `needs-threshold`（不静默放过）；所有区域都 `notJudged` 时 `G20/COL-NO-JUDGEABLE` 阻断（判据没有输入，不得以「判了 0 个区」通过） |
@@ -581,7 +590,7 @@ export interface Capabilities {
 | 字段 | 等级 | 产出方 | 消费方 | 取值域 |
 |---|---|---|---|---|
 | `instanceSeed` | **B**（可从 `instancePath` 重算） | `packages/engine/registry/src/seed.ts` | G14/G22、组件 PRNG、fingerprint | `uint32`；`deriveInstanceSeed = trunc32(sha256(projectSeed + ':' + instancePath))` |
-| `planVersion` | **S** | `sdk/normalize.ts` 写入常量 | G30、fingerprint | semver；与 `PLAN_VERSION` 不等时 G30 要求迁移说明或拒绝 |
+| `planVersion` | **S** | `schema/normalize.ts` 写入常量 | G30、fingerprint | semver；与 `PLAN_VERSION` 不等时 G30 要求迁移说明或拒绝 |
 | `status`（fingerprint） | **S**（由门禁结论推导） | `sdk/run.ts` 汇总时写入 | G31、publish 门禁、交付包 | `qualified 或 unverified`；**不允许第三种**（架构 §5.5） |
 
 #### 2.4.1 ComponentManifest 字段表（18 字段）
@@ -854,6 +863,7 @@ export interface NormalizeResult {
   warnings: string[]
 }
 
+// 实现在 `packages/engine/schema/src/normalize.ts`，SDK compile 入口只调用它
 export function normalizeProject(p: Project, opts?: NormalizeOptions): NormalizeResult
 ```
 
@@ -864,7 +874,7 @@ export function normalizeProject(p: Project, opts?: NormalizeOptions): Normalize
 | 未知字段拒绝 | `strict` 时 zod `strict()`；错误带 `instancePath` | `E_SCHEMA_UNKNOWN_FIELD` → G1 |
 | 时间点映射为整数帧 | `frame = Math.round(t * fps)`；每次舍入写 `roundingLog{ field, seconds, frame, residualFrames }` | 残差 `> 0.5/fps` 时记 warning，不阻断 |
 | `durationFrames` 与子区间自洽 | `sum(child span)` 仅对根节点校验覆盖；嵌套覆盖在 G4 | G4 |
-| 幂等 | `normalizeProject(normalizeProject(p).project).project` 深等 | `UT-SDK-02`（B 类复核的证明） |
+| 幂等 | `normalizeProject(normalizeProject(p).project).project` 深等 | `UT-SCHEMA-NORMALIZE-03` |
 
 ### 3.3 L2 registry：索引、发现、种子
 
@@ -1010,7 +1020,7 @@ export interface Adapter {
 - **原语清单 21 → 25**：新增 `audio.beat-quantize`（帧 → 拍子，nearest/floor/ceil，偏差保留浮点帧）、`audio.duck`（触发帧表 → 本帧增益，顺序无关、无跨帧状态）、`audio.align`（cue → 帧 + 拍子偏差毫秒）、`det.spring-config`（名字闭集 → (frequency, damping)）。`det.spring` 签名不变，四域词条仍是 `draw`／`composite`／`audio`／`det`，不开第五域。
 - **`det` 迁出**：`det.*` 的实现在 `packages/engine/det/`（`rng`／`ease`／`spring`／`time` 四个模块）；compiler 不再保留兼容转发文件，也不从 compiler 根导出这些符号。依赖顺序：schema → det → {raster, authoring} → {scene3d, game} → compiler。
 - **adapter 级能力落新包**：`packages/engine/raster/` 承载 6 个 adapter 函数（`grid`／`sample`／`quantize`／`threshold`、`field.value`／`field.flow`）与 6 枚栅格原子要用的像素算子；页面侧入口是 `vendor/raster.min.js`（`window.__renderSdkRaster.api`），宿主注入 `extras.raster`／`ctx.raster`，组件仍不 import `@framegantry/*`。**不进 `builtin.ts`、不进 registry 索引**。`compiler/src/adapters/raster.ts` 只做接线，其中面板定序 `resolvePanel`（rect → `slots.panel` → 整帧）是唯一实现。
-- **装配文档骨架**：`schema/src/docs/` 出 `ShapeDoc`／`FigureDoc`／`TypeDoc`／`RasterChainDoc` 四个类型与 zod 形态（生成到 `schema/src/json-schema/docs/*.json`），`sdk/api` 出 `define{Shape,Figure,Type,RasterChain}Doc`（错误码 `E_<KIND>_DOC_SHAPE` + JSON 指针）与 `checkDoc`（六类闭包错误 + 结构错误，全部带指针）。`ctx.ease` 同期改为转发 `det.ease`，宿主不再自带 inOut 降级表。
+- **装配文档骨架**：canonical 文档 schema、`define*Doc` 解析与闭包预检均由 `packages/engine/schema/src/docs/` 拥有（JSON Schema 生成至 `schema/src/json-schema/docs/*.json`）；SDK 根显式重导出 canonical `define*Doc`，并由 `packages/sdk/api/src/check-doc.ts` 提供唯一用户侧 `checkDoc` / `assertDoc` 入口。`ctx.ease` 同期直接使用 `det.ease`，宿主不再自带 inOut 降级表。
 
 ### 3.6 L5 runtime
 
@@ -1301,7 +1311,9 @@ export interface RunManifest {
 
 **并入 main 的条件**：这些判据是验证分支上的**脚本**（`src/tooling/demo/*.mjs`），不是 `tests/` 用例，因此不进 CI、不计覆盖率；并入时必须落成带 `UT-`/`CT-` 前缀的用例、给两个新包补单测（`tests/unit/` 下当前没有 `authoring` 或 `raster` 目录），并按 [AGENTS.md](../AGENTS.md) §4.1 的包表登记。
 
-### 3.14 authoring 求解（31 名 + 4 solver + `checkDoc`）
+### 3.14 authoring 求解（31 名 + 4 solver）
+
+**包根边界**：authoring 只导出 `authoring` 命名空间与 4 个 solver；作者文档结构与闭包预检由 schema 拥有，SDK 根唯一导出用户入口 `checkDoc` / `assertDoc`。
 
 **入参出参**：每个成员是纯函数（不读墙钟、不攒跨帧状态）。入参是可 JSON 序列化的对象，出参是普通数据
 （`Pt`/`Poly`/档位/位姿）。越界输入抛 `AuthoringError`：`E_AUTHORING_<域>_<原因>` + JSON 指针，
@@ -1404,7 +1416,7 @@ export interface RunManifest {
 | C12/C13 的「红」是算术比较型 | 挖洞与归属的判据与算术值比较（100 vs 64、72 vs 54），不构造错误输入；C13 另有重复 part id 的坏输入反例（`E_AUTHORING_SOLVE_DUPLICATE`） | `UT-AUTHORING-C12`、`UT-AUTHORING-C13` |
 | 描述面不深导入 | 包根 6 导出 ⇒ `describe`（P5）读生成物 `catalog.json`，不得 `@framegantry/authoring/src/**` | `UT-AUTHORING-000` |
 
-**D6 游戏原语的消费边界**：`spriteActor` / `trailRibbon` 从 `packages/engine/game/src/` 导出，并打入 `vendor/game.min.js`；宿主将该 vendor 作为 `ctx.primitives` 注入 mount 与 drawAt（`UT-THREE-07`），两个函数本身由 `tests/unit/game/d6.test.ts` 的 `UT-GAME-07..11` 覆盖。它们按显式帧/轨迹输入返回纯数据，不推进物理。`PlayDoc` 仍只负责规则、spawn 与预算；`run()` 将调用方的粒子请求交给 `playBake` 并返回结果（`UT-SDK-PLAY-01..07`），本批没有把 actor/trail 接入 PlayDoc，也没有扩 PlayDoc schema。
+**D6 游戏原语的消费边界**：`spriteActor` / `trailRibbon` 从 `packages/engine/game/src/` 导出，并打入 `vendor/game.min.js`；宿主将该 vendor 作为 `ctx.primitives` 注入 mount 与 drawAt（`UT-THREE-07`），两个函数本身由 `tests/unit/game/d6.test.ts` 的 `UT-GAME-07..11` 覆盖。它们按显式帧/轨迹输入返回纯数据，不推进物理。`PlayDoc` 仍只负责规则、spawn 与预算；`run()` 将调用方的粒子请求交给 `scene3d.compilePlayDocuments` 并返回结果（`UT-SDK-PLAY-01..07`），本批没有把 actor/trail 接入 PlayDoc，也没有扩 PlayDoc schema。
 
 **D10 `checkSubject` 的报告边界**：它只校验调用方提供的 `visibleRatio` / `occluded` 样本并做阈值算术，不渲染、不采帧、不判定画面里的前后或遮挡关系。`tests/fixtures/subject/subject-report.json` 标记 `evidenceSource: synthetic-fixture`；三例是给定观测的自证：可见比例 0.2（80% 出画）→ `fail` / `SUBJECT_VISIBILITY_BELOW_MINIMUM`；后方柱子的 `occluded=false` → `pass`；遮脸样本 3/4 帧 `occluded=true` → `fail` / `SUBJECT_OCCLUDED_RATIO_EXCEEDED`、`occlusion.ratio=0.75`。这些结果不构成真实画面采样证据。用例：`UT-AUTHORING-SUBJECT-01..05`。
 
@@ -1485,7 +1497,7 @@ node_modules/.bin/hyperframes render --format=png-sequence --fps=24 --workers=1 
 | E34 | `ModelDoc` **没有 `kind` 字段**（它是 P2 就有的三维建模文档，形状是 `{units,materials,nodes}`），因此不进 `authoringDocSchema` 的判别联合，也不在 `AUTHORING_DOC_KINDS` 的 11 类里 | 预检入口是 `scene3d` 的 `validate`（`createModelDoc().validate`，页面 vendor 里也有一份）；错误码是 `E_MODEL_*`，不是 `E_DOC_*`。`checkDoc` 对 ModelDoc 返回 `E_DOC_SHAPE`（判别式缺 `kind`，实测值，不是 `E_DOC_KIND`——后者只在 kind 存在但不在闭集时出现） | 这是分工而不是遗漏：ModelDoc 的校验要节点参数封闭表、引用完整性与环检测，且 `build()` 需要 three；把它塞进 schema 侧等于在 schema 里复制一份 `NODE_PARAMS`。代价要写清：作者面对两套错误码（`E_MODEL_*` 与 `E_DOC_*`），且 ModelDoc 不走 `define*Doc` 的入口口径（11 个 = 既有 4 个 + P4 批三补的 5 个：`defineStageDoc`／`defineCameraPlanDoc`／`defineMotionDoc`／`defineAudioScoreDoc`／`definePlayDoc`，再加 D4 新增文档自带的 `defineCharacterDoc`／`defineTimelineDoc`）。同一分工下 `ModelDoc` 也**没有 `schemaVersion`**，其 `variants` 在类型与校验两侧都是可选（不按版本迁移、也不强制声明变体集）；V 集合只从带 `variants` 的文档收集，缺声明即不贡献条目，不会被补成空选择 | `packages/engine/scene3d/src/model-doc.ts`（`validateModelDoc`）、`packages/engine/schema/src/docs/types.ts`（`AUTHORING_DOC_KINDS`）、`UT-MODEL-10..13`、`CT-DOCFAMILY-08` |
 | E35 | D5 的 L0 写成「mount 期一次」；本批在 `authoring/src/levels.ts` 只给了**声明**（`AUTHORING_BUDGETS.L0.timing = 'mount-once'` 与常量 `L0_ONCE`），**没有任何可执行校验**能证明「某个求解器只在 mount 期被调用过一次」 | 宿主不记录每个求解器的调用次数；但 `ctx.authoring` 只有 L1 的 `query`（`solve` 不进 ctx），所以 drawAt 期**拿不到** `solve`——这是结构性约束，不是计数判据。`L0_ONCE` 目前全仓无消费方（纯声明） | 结构性约束能拦住「在 drawAt 里调 solve」（拿不到就是拿不到），但拦不住「在 mount 里重复算两次」——后者白烧时间却不改画面，属性能问题而非承诺问题，因此本项只登记、不做判据。P5 已落地的 `describe` 从 catalog 提供静态能力说明，不暴露运行时求解调用计数；此观测缺口仍未验证，不自动构成当前待办 | `packages/engine/authoring/src/levels.ts`（`L0_ONCE` / `AUTHORING_BUDGETS.L0`）、`packages/engine/compiler/src/host-template.ts`（`AUTHORING_MOUNT` 与 `__fgAuthoringQuery`）、`UT-AUTHORING-046` |
 | E36 | `ModelDoc.tool` 名单未闭合：原实现不拒绝名单外名称 | authoring vendor 从 `MEMBER_NAMES` 派生 `geo.*`/`form.*`/`path.*` 名单，由宿主注入 scene3d；`validate` / `build` 对名单外名称（未注入时名单为空）报 `E_MODEL_TOOL_UNKNOWN`。这是校验/构造期名单检查，不是求解期执行；`params` 仍透传 | 本批不新增反向依赖或工具执行分发契约：当前 ModelDoc 没有求解器调度入口，因此不把“名单校验”表述成“工具已求解”。未注入 `toolNames` 时从接受任意名称变为 fail-closed，用户可见兼容行为变化已记入 [release-notes](release-notes.md) | `packages/engine/authoring/src/vendor-entry.ts`、`packages/engine/compiler/src/host-template.ts`、`packages/engine/scene3d/src/{vendor-entry,model-doc}.ts`、`UT-AUTHORING-049`、`UT-MODEL-10` |
-| E37 | D3/D4 要求「文档的变体选择结果进 fingerprint 的 V 集合」；实现里库入口已接（`run()` 的 `RunOptions.authoring.documents`），但**命令行没有对应参数** | 命令行路径（`framegantry render/full`）拿不到任何文档，因此 `fingerprint.variantSelections` 恒为 `{}`；该字段在 CLI 侧是**已接好但无生产者**。库调用方（`run()` / `buildFingerprint()`）能拿到真实值，已由 `CT-FPV-01..03` 与 `E2E-FPV-01` 钉住；此外 `run()` 会把 `kind=play` 文档与 `authoring.particleRequests` 按 `playDocId` 交给 `playBake`，预算超限在输出目录创建与 Project 编译前拒绝，装配结果从 `RunOutcome.playBakes` 返回，PlayDoc schema 不扩字段 | P5 已完成且未增加 CLI 文档参数：文档要成为「有身份的输入」得先能经 `manifest.assets[]` 登记（E31 已裁本阶段不扩资产 kind），否则 `--doc` 只是把一个没人消费的路径写进 CLI 契约。此处记录现行 CLI 能力边界，不表示仍待 P5 实施；未来若增加 CLI 文档输入，需重新裁决资产身份与兼容影响 | `packages/sdk/cli/src/index.ts`（无 authoring 参数）、`packages/sdk/api/src/run.ts`（文档 → V 集合与 `playBakes`）、`packages/sdk/api/src/play-bake.ts`、`tests/e2e/fingerprint-variants-run.test.ts`、`tests/unit/sdk/play-bake.test.ts` |
+| E37 | D3/D4 要求「文档的变体选择结果进 fingerprint 的 V 集合」；实现里库入口已接（`run()` 的 `RunOptions.authoring.documents`），但**命令行没有对应参数** | 命令行路径（`framegantry render/full`）拿不到任何文档，因此 `fingerprint.variantSelections` 恒为 `{}`；该字段在 CLI 侧是**已接好但无生产者**。库调用方（`run()` / `buildFingerprint()`）能拿到真实值，已由 `CT-FPV-01..03` 与 `E2E-FPV-01` 钉住；此外 `run()` 会把 `kind=play` 文档与 `authoring.particleRequests` 按 `playDocId` 交给 `scene3d.compilePlayDocuments`，预算超限在输出目录创建与 Project 编译前拒绝，装配结果从 `RunOutcome.playBakes` 返回，PlayDoc schema 不扩字段 | P5 已完成且未增加 CLI 文档参数：文档要成为「有身份的输入」得先能经 `manifest.assets[]` 登记（E31 已裁本阶段不扩资产 kind），否则 `--doc` 只是把一个没人消费的路径写进 CLI 契约。此处记录现行 CLI 能力边界，不表示仍待 P5 实施；未来若增加 CLI 文档输入，需重新裁决资产身份与兼容影响 | `packages/sdk/cli/src/index.ts`（无 authoring 参数）、`packages/sdk/api/src/run.ts`（文档 → V 集合与 `playBakes`）、`packages/engine/scene3d/src/play-docs.ts`、`tests/e2e/fingerprint-variants-run.test.ts`、`tests/unit/sdk/play-bake.test.ts` |
 | K-3 | §2.4.1 的字段表把 `inputs` 写成含 `unit`/`hint`、`capabilities` 写成 `requiresWebGL2`/`minChrome`/`maxInstancesPerProject`、`timing` 写成 `minFrames`/`maxFrames`/`loopAllowed`/`staticTailFrames`；另有 `children.allowedIds`/`minItems`/`maxItems`、`randomness.needsSeed`/`prng`/`seedScope`、`acceptance.expectedCuts`/`audioTargets`、`drawContract` 的「入口符号名 / `mount` 是否异步」——共七处 | `manifestSchema` 与 `ComponentManifest` 只有 `manifest.ts` 那一套：`inputs{name,type,required,maxLength?,maxItems?,range?,enum?}`、`capabilities{requiresWebGL,requiresThree,requiresPixi,perFrameRender}`、`children{allowedGranularity,min?,max?}`、`timing{durationFrames?,cutPointsDeclared[]?,ease[]?}`、`randomness{usesSeed,notes?}`、`acceptance{maxStillFrames?,blackFrameAllowed?,colorDeviation?,readyTimeoutMs?}`、`drawContract{perFrameRender,awaitReady,deterministic}` | **定「以代码（`manifest.ts`）为准」**：`spec:sync` 与 G30④ 只比**顶层**字段名，嵌套字段的偏差不会被机检发现——所以必须先人工把文档对齐到代码，再加 `layout`/`slots`，否则「加字段后 `spec:sync` 红」时无法判断是哪一侧错了。代价：文档里那批嵌套字段名从未被实现过，按文档写 manifest 的作者会被 schema 拒绝；这是文档错，不是代码缺口。判据未变（G4①/G25① 仍按 `MANIFEST_FIELDS` 核字段齐全） | `packages/engine/schema/src/manifest.ts` 的 `InputSpec`、`ChildrenSpec`、`TimingSpec`、`RandomnessSpec`、`AcceptanceSpec`、`Capabilities`、`DrawContract` 与 `manifestSchema`；本文件 §2.4.1 逐行对照；`npm run spec:sync` |
 | K-2 | 设计稿「能力族 → 模块落点映射」的兼容性说明里写着「`det.*` 与 `audio.*` 的实现都要迁出 compiler」 | 代码现状：确定性函数实现位于 `packages/engine/det/`；compiler 的 `rng.ts`／`ease.ts` 转发文件已删除，内置清单由 compiler 直接引用 `det`；`audio.*` 仍在 `compiler/src/primitives/audio.ts` | 按 F0/F3 的落点执行：兼容性说明里「`audio.*` 也迁出」按笔误处理；`audio` 的 3 个成员（`beat-quantize`／`duck`／`align`）留在 compiler，不进 `det` 包 | `packages/engine/compiler/src/primitives/builtin.ts`（唯一清单）、`packages/engine/compiler/src/primitives/audio.ts`、`packages/engine/det/src/index.ts`；设计稿「能力族 → 模块落点映射」的 F0/F3 两行 |
 
@@ -1840,7 +1852,7 @@ tests/
 | 位置 | 架构 §3.1（字段表列了 `instanceSeed`，未说谁产出）、§5.5（`status` 无产出方） |
 | 缺口 | 三个字段出现在契约里，但没有责任模块；按 3.4 的反向规则会被判「无消费方」并要求删除 |
 | 影响 | G14/G22 的「同 seed」前提与 `status` 判定都没有实现位 |
-| 建议修法 | 契约字段专表补责任模块：`instanceSeed` → `packages/engine/registry/src/seed.ts`（按 `instancePath` 可重算，B 类）；`planVersion` → `sdk/normalize`；`status` → `sdk/run` 汇总 |
+| 建议修法 | 契约字段专表补责任模块：`instanceSeed` → `packages/engine/registry/src/seed.ts`（按 `instancePath` 可重算，B 类）；`planVersion` → `packages/engine/schema/src/normalize.ts`；`status` → `sdk/run` 汇总 |
 | 本文口径 | §2.4 已给产出方与取值域；`status` 只有 `qualified` 与 `unverified` 两值 |
 
 ### A2 `FrameAttribution` 的结构未定

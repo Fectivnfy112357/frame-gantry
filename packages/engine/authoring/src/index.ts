@@ -1,9 +1,10 @@
 /**
- * `@framegantry/authoring` 的包根：**恰好 6 个运行期导出符号**（设计 §2.7.2 的导出面口径）。
+ * `@framegantry/authoring` 的包根：**恰好 5 个运行期导出符号**（设计 §2.7.2 的导出面口径）。
  *
  *   1 个命名空间 `authoring`（31 个求解成员 + 4 个文档消费者 + 1 个 meta，只给 describe/宿主用）
  *   4 个 solver：`shapeSolve` / `cameraSolve` / `stageAssemble` / `motionSolve`
- *   1 个 `checkDoc`：编译前闭包预检（复用 schema 的唯一实现，不在本包重写一份）
+ *
+ * 文档闭包预检由 schema 实现，唯一用户入口由 SDK 提供；authoring 不重复导出 `checkDoc`。
  *
  * 为什么成员挂在命名空间上而不是逐个导出：工件形态上限按「包根 export 条数」算，
  * 31 个成员逐个导出会让包根瞬间越过 25 的门槛；而 describe 需要的是「成员表」，
@@ -16,7 +17,6 @@
  *  - `doc.subject`：调用方提供两档采样观测与门槛，返回只读构图/可见性报告；不采帧、不改画面。
  *  - `meta`：求解器版本与三级预算。fingerprint 的 T 集合读这里，避免为常量大开一个包根导出。
  */
-import { checkDocResult } from '@framegantry/schema'
 import { GEOMETRY_MEMBERS } from './geometry/index.ts'
 import { SHADING_MEMBERS } from './shading/index.ts'
 import { FIGURE_MEMBERS, FIGURE_DOC_MEMBERS } from './figure/index.ts'
@@ -50,7 +50,7 @@ export type {
   MotionDocLike,
   MotionTrackLike
 } from './solve.ts'
-// 只导出类型：常量表（MEMBER_NAMES / AUTHORING_CATALOG）不进包根，否则运行期导出会变成 9 个。
+// 只导出类型：常量表（MEMBER_NAMES / AUTHORING_CATALOG）不进包根，包根运行期导出维持 5 个。
 // describe（P5）读的是 `catalog.json`（由 npm run authoring:catalog 生成），不是深导入。
 export type { StageDocLike } from './assemble.ts'
 export type { MemberName } from './catalog.ts'
@@ -59,6 +59,3 @@ export type { AuthoringDegrade, SolveLevel, BakedTable, BakeInput, LevelBudget, 
 export type { CharacterQuery, BoneState, SlotState, RigState } from './figure/character.ts'
 export type { TimelineQuery, TimelineTable } from './motion/timeline.ts'
 export type { CameraDocQuery, CameraDocState } from './motion/camera-doc.ts'
-
-/** checkDoc：与 sdk 的 `checkDoc` 是同一个实现（schema 的 `checkDocResult`），只在这里复出一份入口。 */
-export const checkDoc = checkDocResult

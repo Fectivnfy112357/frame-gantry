@@ -4,23 +4,22 @@ import { join, relative } from 'node:path'
 import { cpus, release, hostname } from 'node:os'
 import { digestOf, compareFingerprints, fingerprintPlanDigest, collectVariantSelections } from '@framegantry/schema'
 import type { GateVerdict, GateId, Entry, RenderFingerprint, GateStage } from '@framegantry/schema'
-import { runGates, stageGateIds, implementedGateIds, notImplementedVerdicts } from '@framegantry/gates'
+import { runGates, stageGateIds, implementedGateIds, notImplementedVerdicts, gatesForEntry } from '@framegantry/gates'
 import { scanSequence, openFrameSource, validateOutput } from '@framegantry/validator'
 import type { RegionSpec } from '@framegantry/validator'
 import { postprocess, toolVersion } from '@framegantry/postprocess'
 import { resolveTheme, supersampleEnabled } from '@framegantry/compiler'
 import { authoring } from '@framegantry/authoring'
-import { compilePlayDocuments } from './play-bake.ts'
+import { compilePlayDocuments } from '@framegantry/scene3d'
 import type { PlayBakeResult } from '@framegantry/scene3d'
 import { probePage, buildHyperframesArgv, LOCKED_VERSIONS, CAPTURE_BROWSER, parseRawCalls } from '@framegantry/runtime'
 import type { RequiredFlag } from '@framegantry/runtime'
 import { compile } from './compile.ts'
-import { renderArtifact } from './render.ts'
-import { encodeFrames } from './encode.ts'
-import { deriveStallGapMs, parseFrameRange, planSegments, segmentsJsonPath } from './segments.ts'
-import type { SegmentPlanEntry } from './segments.ts'
+import { renderArtifact } from '@framegantry/runtime'
+import { encodeFrames } from '@framegantry/postprocess'
+import { deriveStallGapMs, parseFrameRange, planSegments, segmentsJsonPath } from '@framegantry/runtime'
+import type { SegmentPlanEntry } from '@framegantry/runtime'
 import { partitionBlocks } from './blocks.ts'
-import { gatesForEntry } from './resolve.ts'
 import { resolveRawCalls } from './raw-calls.ts'
 import { computeGitBaseline } from './git-baseline.ts'
 import { RefuseError } from '@framegantry/schema'
@@ -1045,13 +1044,13 @@ export function buildFingerprint(
 
 /**
  * 求解器版本：唯一产源是 `authoring` 命名空间的 `meta.solverVersion`。
- * 走命名空间而不是新开包根导出——包根的 6 个运行期导出是形态上限（见 authoring/src/index.ts）。
+ * 走命名空间而不是新开包根导出——包根的 5 个运行期导出是形态上限（见 authoring/src/index.ts）。
  */
 function authoringSolverVersion(): string {
   const meta = (authoring as { meta?: { solverVersion?: string } }).meta
   return typeof meta?.solverVersion === 'string' ? meta.solverVersion : 'unknown'
 }
 
-import { tokenToRgb } from '@framegantry/gates/post/g20-color'
+import { tokenToRgb } from '@framegantry/validator'
 
 export { LOCKED_VERSIONS }

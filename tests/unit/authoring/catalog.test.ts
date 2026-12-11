@@ -27,12 +27,12 @@ test('UT-AUTHORING-049 ModelDoc 工具名单只从 MEMBER_NAMES 派生并经 ven
  * 且被合并方的能力必须能从保留名进得去（否则不是合并，是删除）。
  */
 
-test('UT-AUTHORING-000 包形态：6 个导出、5 个子目录、31 成员、单文件 ≤400 行、跨族依赖 <3', () => {
+test('UT-AUTHORING-000 包形态：5 个导出、5 个子目录、31 成员、单文件 ≤400 行、跨族依赖 <3', () => {
   const runtimeExports = Object.keys(pkg).sort()
   assert.deepEqual(
     runtimeExports,
-    ['authoring', 'cameraSolve', 'checkDoc', 'motionSolve', 'shapeSolve', 'stageAssemble'],
-    '包根恰好 6 个运行期导出'
+    ['authoring', 'cameraSolve', 'motionSolve', 'shapeSolve', 'stageAssemble'],
+    '包根恰好 5 个运行期导出；checkDoc 仅由 SDK 提供'
   )
   // P4 文档消费者：31 个求解成员之外，命名空间另有 4 个文档入口与 meta。
   // 它们**不进** MEMBER_NAMES 与 catalog.json——§7.2 的 31 是求解函数口径。

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { PlayDoc } from '@framegantry/schema'
-import { compilePlayDocuments } from '../../../packages/sdk/api/src/play-bake.ts'
+import { compilePlayDocuments } from '@framegantry/scene3d'
 import { run } from '../../../packages/sdk/api/src/run.ts'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))

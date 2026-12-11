@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { parseFrameRange, planSegments, allowedCutFrames, deriveStallGapMs } from '@framegantry/sdk'
+import { parseFrameRange, planSegments, allowedCutFrames, deriveStallGapMs } from '@framegantry/runtime'
 import type { RenderPlan } from '@framegantry/schema'
 
 function plan(over: Partial<RenderPlan> = {}): RenderPlan {

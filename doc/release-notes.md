@@ -4,6 +4,10 @@
 
 ## Unreleased
 
+### 阶段实现归位至 engine owner，SDK 根仅保留流程入口
+
+S1–S9 的归一化、解析与计划、gate 映射、分段策略/渲染、编码、作者文档解析、PlayDoc 装配和颜色 token 转换由对应 engine 包拥有。SDK 根不再暴露这些内部阶段 helper，也不再转发 `encodeFrames`；使用方应调用 SDK 高层流程入口。`RunManifest` 与 `OutputArtifact` 等跨层契约仍归 schema。`checkDoc` / `assertDoc` 的唯一用户入口归 SDK；`@framegantry/authoring` 不再额外导出 `checkDoc`。
+
 ### 移除遗留的确定性原语转发与 authoring 类型别名
 
 `@framegantry/compiler` 不再导出 `det.*` 的转发符号；调用方应从 `@framegantry/det` 导入确定性函数。`@framegantry/authoring` 不再导出 `MotionDoc` 别名，运动求解入参类型为 `MotionDocLike`。这两项均移除旧入口，不提供过渡别名。

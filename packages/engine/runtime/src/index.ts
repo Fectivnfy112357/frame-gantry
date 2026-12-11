@@ -30,6 +30,8 @@ export * from './render-env.ts'
 export * from './driver.ts'
 export * from './probe.ts'
 export * from './render-counts.ts'
+export * from './segments.ts'
+export * from './render-segments.ts'
 export * from './backends.ts'
 
 export interface RenderOptions {

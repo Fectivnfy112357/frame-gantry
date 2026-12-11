@@ -8,9 +8,10 @@ import type {
   ComponentManifestSet,
   NormalizedProject
 } from '@framegantry/schema'
-import { buildInstanceTree, computeAttribution, loadManifestSet, findComponentDir } from '@framegantry/registry'
-import { deriveInstanceSeed } from '@framegantry/registry'
-import type { Instance } from '@framegantry/registry'
+import { buildInstanceTree, computeAttribution } from './instance-tree.ts'
+import { loadManifestSet, findComponentDir } from './loader.ts'
+import { deriveInstanceSeed } from './seed.ts'
+import type { Instance } from './instance-tree.ts'
 
 export interface ResolvedProject {
   plan: RenderPlan
@@ -18,43 +19,6 @@ export interface ResolvedProject {
   manifests: ComponentManifestSet
   componentDirs: Map<string, string>
   missing: string[]
-}
-
-export const ALL_GATES: GateId[] = [
-  'G1',
-  'G2',
-  'G3',
-  'G4',
-  'G5',
-  'G6',
-  'G7',
-  'G8',
-  'G9',
-  'G10',
-  'G11',
-  'G12',
-  'G14',
-  'G15',
-  'G17',
-  'G18',
-  'G19',
-  'G20',
-  'G21',
-  'G23',
-  'G25',
-  'G27',
-  'G28',
-  'G29',
-  'G30',
-  'G31'
-]
-
-export function gatesForEntry(entry: 'declare' | 'preflight' | 'probe' | 'render' | 'full'): GateId[] {
-  if (entry === 'full') return ALL_GATES
-  if (entry === 'render')
-    return ['G1', 'G2', 'G3', 'G4', 'G5', 'G6', 'G7', 'G8', 'G9', 'G10', 'G11', 'G12', 'G14', 'G15']
-  if (entry === 'declare') return ['G1', 'G2', 'G3']
-  return ['G1', 'G2', 'G3', 'G4', 'G5', 'G6', 'G7', 'G9', 'G10', 'G11']
 }
 
 export interface ResolveOptions {
@@ -66,6 +30,7 @@ export interface ResolveOptions {
   componentRoots?: readonly string[]
 }
 
+/** S2：由归一化 Project、manifest 与实例树构造 RenderPlan。 */
 export function resolveProject(np: NormalizedProject, opts: ResolveOptions): ResolvedProject {
   const extraRoots = opts.componentRoots ?? []
   const { set, missing } = loadManifestSet(opts.root, np.timeline, extraRoots)

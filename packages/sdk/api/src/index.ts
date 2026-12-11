@@ -1,13 +1,32 @@
 export * from './define-project.ts'
-export * from './define-doc.ts'
+export {
+  defineShapeDoc,
+  defineFigureDoc,
+  defineTypeDoc,
+  defineRasterChainDoc,
+  defineCharacterDoc,
+  defineTimelineDoc,
+  defineStageDoc,
+  defineCameraPlanDoc,
+  defineMotionDoc,
+  defineAudioScoreDoc,
+  definePlayDoc
+} from '@framegantry/schema'
 export * from './describe.ts'
 export * from './check-doc.ts'
-export * from './normalize.ts'
-export * from './resolve.ts'
+export type {
+  DeliveryFileRole,
+  DeliveryPackage,
+  DeliveryPackageFile,
+  EvidenceIndex,
+  EvidenceIndexEntry,
+  EvidenceRefKind,
+  EvidenceRefParts,
+  LicenseManifest,
+  LicenseManifestEntry
+} from './evidence-types.ts'
 export * from './compile.ts'
-export * from './render.ts'
 export * from './encode.ts'
-export * from './segments.ts'
 export * from './blocks.ts'
 export * from './run.ts'
 export * from './raw-calls.ts'

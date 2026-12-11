@@ -1,21 +1,23 @@
 import { mkdirSync, linkSync, copyFileSync, existsSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
 import { digestOf, fingerprintPlanDigest } from '@framegantry/schema'
 import { join, basename } from 'node:path'
-import { scanFrames, scanFrameFiles } from '@framegantry/runtime'
-import type { FrameStageResult } from '@framegantry/runtime'
-import { renderFrames as renderFramesStage, computeTimingObserved, parseRenderMeta } from '@framegantry/runtime'
+import { scanFrames, scanFrameFiles } from './capture.ts'
+import type { FrameStageResult } from './index.ts'
 import {
+  renderFrames as renderFramesStage,
   scanLogPatterns,
   parseThemeViolations,
   parseRenderCounts,
-  parseAuthoringDegraded,
-  parseAccessLog
-} from '@framegantry/runtime'
+  parseAuthoringDegraded
+} from './index.ts'
+import { computeTimingObserved } from './watchdog.ts'
+import { parseRenderMeta } from './meta.ts'
+import { parseAccessLog } from './requests.ts'
 import type { BuildArtifact, RenderPlan } from '@framegantry/schema'
-import type { RequiredFlag } from '@framegantry/runtime'
+import type { RequiredFlag } from './argv.ts'
 import type { SegmentPlanEntry } from './segments.ts'
 
-export interface RenderOptions {
+export interface SegmentRenderOptions {
   root: string
   outDir: string
   workers: number
@@ -54,7 +56,7 @@ export interface SegmentRunOutcome {
   env: FrameStageResult['renderEnv']
 }
 
-export interface RenderStageOutput {
+export interface SegmentRenderOutput {
   first: FrameStageResult
   second?: FrameStageResult
   secondHashes?: string[]
@@ -92,10 +94,10 @@ function linkOrCopy(from: string, to: string): void {
 async function renderSegmented(
   artifact: BuildArtifact,
   plan: RenderPlan,
-  opts: RenderOptions,
+  opts: SegmentRenderOptions,
   segments: readonly SegmentPlanEntry[],
   framesDir: string
-): Promise<RenderStageOutput> {
+): Promise<SegmentRenderOutput> {
   mkdirSync(framesDir, { recursive: true })
   const outcomes: SegmentRunOutcome[] = []
   const logs: string[] = []
@@ -257,8 +259,8 @@ async function renderSegmented(
 export async function renderArtifact(
   artifact: BuildArtifact,
   plan: RenderPlan,
-  opts: RenderOptions
-): Promise<RenderStageOutput> {
+  opts: SegmentRenderOptions
+): Promise<SegmentRenderOutput> {
   const framesDir = opts.framesDir ?? join(opts.outDir, 'frames')
   mkdirSync(framesDir, { recursive: true })
 

@@ -33,27 +33,58 @@ import { computeClosure } from './closure.ts'
 import { scanPerFrameFullScreenGradient } from './lint-theme.ts'
 import type { CompileFault } from './host-template.ts'
 
-export * from './theme-resolve.ts'
-export * from './bundle.ts'
-export * from './closure.ts'
-export * from './host-template.ts'
-export * from './timeline-registry.ts'
-export * from './lint-theme.ts'
-export * from './lint-asset-refs.ts'
-export * from './sourcemap.ts'
-export * from './lint-theme-types.ts'
-export * from './adapters/dom.ts'
-export * from './adapters/three.ts'
-export * from './adapters/scene3d.ts'
-export * from './adapters/pixi.ts'
-export * from './adapters/three-page.ts'
-export * from './adapters/pixi-page.ts'
-export * from './adapters/raster.ts'
-export * from './supersample.ts'
-export * from './assets.ts'
-export * from './ready.ts'
-export * from './primitives/index.ts'
-export * from './primitives/custom.ts'
+export { resolveTheme } from './theme-resolve.ts'
+export { assertNoBarrel } from './closure.ts'
+export { renderHostHtml } from './host-template.ts'
+export { resolvePanel } from './adapters/raster.ts'
+export { lintSource, lintThemeSources, isRegisteredFinding } from './lint-theme.ts'
+export type { LintThemeSource } from './lint-theme.ts'
+export type { LintThemeFinding } from './lint-theme-types.ts'
+export { scanAssetReferenceCalls } from './lint-asset-refs.ts'
+export { mapPosition, normalizeSourcePath } from './sourcemap.ts'
+export type { SourceMapLike } from './sourcemap.ts'
+export { domAdapter } from './adapters/dom.ts'
+export { threeConfigFor } from './adapters/three.ts'
+export { pixiConfigFor } from './adapters/pixi.ts'
+export { installThreeRuntime, THREE_SUPERSAMPLE_N } from './adapters/three-page.ts'
+export { installPixiRuntime, PIXI_SUPERSAMPLE_N } from './adapters/pixi-page.ts'
+export {
+  supersampleFor,
+  supersampleEnabled,
+  downsampleBoxRgba,
+  SUPERSAMPLE_N,
+  SUPERSAMPLE_POLICY,
+  SUPERSAMPLE_PAGE_INLINE
+} from './supersample.ts'
+export { planAssets, copyAssets, assetMapOf, requiredAssetUrls } from './assets.ts'
+export { READY_AGGREGATION_SOURCE, readyAggregateForTest } from './ready.ts'
+export { createBuiltinRegistry, createPagePrimitives } from './primitives/index.ts'
+export {
+  PRIMITIVE_NAME_RE,
+  PRIMITIVE_KINDS,
+  RESERVED_PRIMITIVE_NAMESPACES,
+  PrimitiveRegistry,
+  cameraAt,
+  parallaxOffsets,
+  transitionAt,
+  revealRect,
+  shapePoints,
+  gradientAt,
+  cssLinearGradient,
+  parseColor,
+  blendMode,
+  transformOf,
+  typeLines,
+  beatGrid,
+  cueFrame,
+  envelopeAt,
+  mixLevelAt,
+  alignAudio,
+  beatQuantize,
+  duckAt,
+  BUILTIN_PRIMITIVES
+} from './primitives/index.ts'
+export type { CompileFault } from './host-template.ts'
 
 export interface CompileOptions {
   outDir: string

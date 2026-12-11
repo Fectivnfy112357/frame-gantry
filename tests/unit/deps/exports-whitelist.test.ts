@@ -147,12 +147,23 @@ test('UT-EXPORTS-05 深层导入不是靠 tsconfig paths 绕过的（paths 只�
   const ts = JSON.parse(jsonc) as { compilerOptions?: { paths?: Record<string, string[]> } }
   const paths = ts.compilerOptions?.paths ?? {}
   const keys = Object.keys(paths)
-  assert.deepEqual(keys, ['@framegantry/*'], 'tsconfig paths 只应有包作用域通配一条')
-  for (const target of paths['@framegantry/*'] ?? []) {
+  assert.ok(keys.includes('@framegantry/*'), 'tsconfig paths 必须包含包作用域通配入口')
+  assert.deepEqual(
+    paths['@framegantry/sdk'],
+    ['packages/sdk/api/src/index.ts'],
+    'SDK 根 alias 只用于让当前 checkout 的包入口参与 typecheck'
+  )
+  for (const key of keys) {
     assert.ok(
-      target.endsWith('/src/index.ts') || target.endsWith('/index.ts'),
-      'paths 只能映射到包入口，不能映射到子路径：' + target
+      key === '@framegantry/*' || /^@framegantry\/[^/]+$/.test(key),
+      'paths 只能映射包根，不能映射子路径：' + key
     )
+    for (const target of paths[key] ?? []) {
+      assert.ok(
+        target.endsWith('/src/index.ts') || target.endsWith('/index.ts'),
+        'paths 只能映射到包入口，不能映射到子路径：' + target
+      )
+    }
   }
   // 反向证据：同一解析器对白名单外子路径解析失败（paths 没有把它救回来）
   assert.throws(() => import.meta.resolve('@framegantry/gates/pre/g01-schema'), {

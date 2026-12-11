@@ -1,5 +1,6 @@
-import { SdkError, DEFAULT_THRESHOLDS, defaultTotalTimeoutMs } from '@framegantry/schema'
-import type { Project, NormalizedProject, Thresholds, RoundingLogEntry } from '@framegantry/schema'
+import { SdkError } from './internal/errors.ts'
+import { DEFAULT_THRESHOLDS, defaultTotalTimeoutMs } from './threshold-defaults.ts'
+import type { Project, NormalizedProject, Thresholds, RoundingLogEntry } from './project.ts'
 
 export interface NormalizeOptions {
   strict?: boolean

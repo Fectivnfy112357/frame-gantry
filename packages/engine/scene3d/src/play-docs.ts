@@ -1,7 +1,7 @@
 import { playDocSchema } from '@framegantry/schema'
 import type { PlayDoc } from '@framegantry/schema'
-import { playBake } from '@framegantry/scene3d'
-import type { PlayBakeResult, PlayParticleRequest } from '@framegantry/scene3d'
+import { playBake } from './game-doc.ts'
+import type { PlayBakeResult, PlayParticleRequest } from './game-doc.ts'
 
 export interface PlayParticleRequestInput extends PlayParticleRequest {
   playDocId: string
@@ -13,10 +13,7 @@ function gameError(code: string, message: string): Error & { code: string } {
   return error
 }
 
-/**
- * 在 run() 的 S4 编译前装配 PlayDoc；粒子请求由调用方按 PlayDoc id 显式归属。
- * 没有请求项表示该文档本次编译请求 0 个粒子；PlayDoc schema 与冻结契约不扩字段。
- */
+/** 在渲染前按 PlayDoc id 校验、分组粒子请求并生成确定性烘焙表。 */
 export function compilePlayDocuments(
   documents: readonly unknown[],
   requests: readonly PlayParticleRequestInput[] = []
