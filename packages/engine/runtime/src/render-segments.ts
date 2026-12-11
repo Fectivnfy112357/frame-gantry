@@ -16,7 +16,7 @@ import { parseAccessLog } from './requests.ts'
 import type { BuildArtifact, RenderPlan } from '@framegantry/schema'
 import type { RequiredFlag } from './argv.ts'
 import type { SegmentPlanEntry } from './segments.ts'
-import { admitCapture, segmentReuseVerdict } from './credential.ts'
+import { admitCapture, assertCaptureArgv, segmentReuseVerdict } from './credential.ts'
 
 export interface SegmentRenderOptions {
   root: string
@@ -278,6 +278,9 @@ export async function renderArtifact(
   const credential = admitCapture(artifact, plan)
   const framesDir = opts.framesDir ?? join(opts.outDir, 'frames')
   mkdirSync(framesDir, { recursive: true })
+
+  // 捕获要素绑定：argv 的 --composition= 必须就是这份产物（否则等于用旧凭据抓新页面）。
+  assertCaptureArgv(artifact, opts.argv)
 
   const segments = opts.segments ?? []
   if (segments.length > 1) return renderSegmented(artifact, plan, opts, segments, framesDir, credential.digest)

@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { RefuseError, readCaptureCredential, sha256Hex } from '@framegantry/schema'
 import type { BuildArtifact, CaptureCredential, CredentialMismatch, RenderPlan } from '@framegantry/schema'
 
@@ -171,4 +171,33 @@ export function segmentReuseVerdict(input: {
   if (meta.frames !== input.frames || input.present !== input.frames) return { reuse: false, reason: 'frames' }
   if (meta.env === undefined) return { reuse: false, reason: 'env' }
   return { reuse: true, reason: 'fresh' }
+}
+
+/** 捕获时必须绑定的合成页旗标（唯一产源是 argv.ts 的 --composition=）。 */
+export const COMPOSITION_FLAG = '--composition='
+
+/**
+ * 捕获要素绑定：`--composition=` 必须指向本产物的 entry。
+ *
+ * 为什么接纳之后还要查这一条：接纳校验的是「产物内部文件没被换」，
+ * 但 `opts.argv` 由调用方传入，换一个 `--composition=` 就能用这份凭据去捕获任意页面。
+ * 凭据是捕获身份的唯一权威，所以「抓哪一页」不能由调用方在接纳之后重写。
+ */
+export function assertCaptureArgv(artifact: BuildArtifact, argv: readonly string[]): void {
+  const flag = argv.find((a) => a.startsWith(COMPOSITION_FLAG))
+  if (!flag) {
+    throw new RefuseError('E_CAPTURE_COMPOSITION_UNBOUND', {
+      what: 'argv 里没有 ' + COMPOSITION_FLAG + '，无法把这次捕获绑到产物',
+      why: '没有 --composition= 时宿主抓哪一页不由产物决定，凭据也就失去约束力',
+      alternatives: ['用 buildHyperframesArgv({ compositionFile: artifact.entry, ... }) 生成 argv']
+    })
+  }
+  const target = resolve(flag.slice(COMPOSITION_FLAG.length))
+  if (target !== resolve(artifact.entry)) {
+    throw new RefuseError('E_CAPTURE_COMPOSITION_MISMATCH', {
+      what: 'argv 的合成页与产物不符：' + target,
+      why: '凭据绑定的是编译产物那一页；用同一份凭据抓别的页面会让下游把它当成该闭包的捕获',
+      alternatives: ['把 --composition 指回 ' + artifact.entry]
+    })
+  }
 }

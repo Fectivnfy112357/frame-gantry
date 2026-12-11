@@ -7,7 +7,7 @@ import { ASSEMBLY_VERSION, RefuseError, readCaptureCredential } from '@framegant
 import type { AssemblyDoc, ComponentManifest } from '@framegantry/schema'
 import type { AssemblyResolution } from '@framegantry/registry'
 import { compileAssembly, interpretAssembly } from '@framegantry/compiler'
-import { admitCapture, renderArtifact } from '@framegantry/runtime'
+import { admitCapture, assertCaptureArgv, renderArtifact } from '@framegantry/runtime'
 import { loadTheme } from '@framegantry/sdk'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
@@ -51,6 +51,19 @@ test('CT-QC-01 候选编译链：凭据封存可复算，篡改 bundle 后在接
   // 合法产物在接纳处通过（不动任何文件）
   const admitted = admitCapture(compiled.artifact, compiled.plan)
   assert.equal(admitted.digest, credential.digest)
+
+  // 捕获要素绑定（verifier F1）：同一份凭据不能换一页去抓；正反两侧都断言
+  const otherPage = join(compiled.artifact.workDir, 'other-page.html')
+  writeFileSync(otherPage, '<html><body>not this composition</body></html>')
+  assert.throws(
+    () => assertCaptureArgv(compiled.artifact, ['--composition=' + otherPage]),
+    (err: unknown) => err instanceof RefuseError && (err as RefuseError).reason === 'E_CAPTURE_COMPOSITION_MISMATCH'
+  )
+  assert.throws(
+    () => assertCaptureArgv(compiled.artifact, ['--output=/tmp/x']),
+    (err: unknown) => err instanceof RefuseError && (err as RefuseError).reason === 'E_CAPTURE_COMPOSITION_UNBOUND'
+  )
+  assert.doesNotThrow(() => assertCaptureArgv(compiled.artifact, ['--composition=' + compiled.artifact.entry]))
 
   // 篡改：往同一个 bundle 里追加一段（同名替换资源/改产物的最简形式）
   const bundle = credential.sealed.components[0]!.bundleFile
