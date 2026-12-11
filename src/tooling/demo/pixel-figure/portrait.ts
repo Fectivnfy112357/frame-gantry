@@ -52,6 +52,7 @@ export function buildFigure(draw, alternate = false) {
           'narrow', 'tapered'), .45)) }] : []),
       ...(alternate ? [] : ['left', 'right']).flatMap((side) => [
         { id: side + '-tress', color: side === 'left' ? 'cyan' : 'turquoise',
+          outlineStrength: .32,
           placement: ribbon(['temple-' + side, 'tress-sweep-' + side, 'tress-turn-' + side, 'tress-' + side], 'flowing', 'flowing',
             side === 'left'
               ? { left: [.252, .725, 1.12, .48, .05], right: [1.201, 1.301, .85, .299, .002] }
@@ -95,6 +96,7 @@ export function buildFigure(draw, alternate = false) {
       ]),
       { id: 'skirt', shape: alternate ? flare({ opening: .55, hem: 1, slant: .10 }) : 'skirt',
         color: 'ink', tint: alternate ? undefined : [9, -.24, .13],
+        outlineStrength: alternate ? .3 : 0,
         edgeSampling: 'area',
         tintField: { topLeft: [0, -.20, 0] },
         contrast: alternate ? undefined : .85,
@@ -107,6 +109,7 @@ export function buildFigure(draw, alternate = false) {
         placement: span('shoulder-left', 'shoulder-right', 'narrow'), outline: false },
       { id: 'vest', shape: garment, color: 'linen', tint: alternate ? undefined : [-12, .01, -.10],
         contrast: alternate ? undefined : 0,
+        outlineStrength: alternate ? .3 : 0,
         contour: alternate ? undefined : silhouette({ left: -.35, top: -.058 }),
         placement: cover(fitted('collar', 'waist', 'torso', .85, alternate ? undefined : [1.55, 1.1, 1.1]),
           alternate ? [0, 1] : [-.044, 1]), lighting: 'folds' },
@@ -120,6 +123,7 @@ export function buildFigure(draw, alternate = false) {
       { id: 'sash-trim', color: 'pearl', outline: false, materialFlow: 'along-ribbon',
         placement: band('sash', [.36, .57], { start: [.40, .60], middle: [.50, .70], end: [.60, .80] }) }] : []),
       { id: 'tie', shape: capsule({ lean: -.36, taper: .32, roundness: .11 }), color: 'cyan',
+        outlineStrength: alternate ? .3 : .45,
         placement: cover(fitted('collar', 'tie-tip', 'narrow', 1.35), alternate ? [0, 1] : [.20, 1.1]), lighting: 'enamel' },
       ...(!alternate ? [inlay('tie', 'turquoise', [.18, .80], 'left', .24)] : []),
       ...['left', 'right'].flatMap((side) => [
@@ -152,7 +156,8 @@ export function buildFigure(draw, alternate = false) {
           lighting: 'skin' }
       ]),
       { id: 'neck', shape: 'oval', color: 'skin', placement: span('head', 'collar', 'narrow'), lighting: 'skin' },
-      { id: 'collar', shape: 'bow', color: 'linen', placement: frame('collar', 'limb', 'finger') },
+      { id: 'collar', shape: 'bow', color: 'linen', outlineStrength: alternate ? .3 : .45,
+        placement: frame('collar', 'limb', 'finger') },
       ...(alternate ? [{ id: 'scarf-knot', color: 'rose',
         placement: region([between('collar', 'shoulder-left', .52), between('collar', 'neck', .55),
           between('collar', 'shoulder-right', .38), between('collar', 'chest', .22)], .17) }] : []),
