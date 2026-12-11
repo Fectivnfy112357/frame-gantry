@@ -17,7 +17,7 @@ test('UT-PANEL-01 rect 优先：给了 rect 就不再读 slots.panel', () => {
   assert.deepEqual(p, { x: 10, y: 20, w: 100, h: 50, source: 'rect' })
 })
 
-test('UT-PANEL-02 没有 rect 时用 slots.panel（Project 目前只能走这一档）', () => {
+test('UT-PANEL-02 没有 rect 时用 slots.panel（显式面板回退）', () => {
   const p = resolvePanel(null, { panel: { x: 256, y: 0, w: 192, h: 180 } }, comp)
   assert.deepEqual(p, { x: 256, y: 0, w: 192, h: 180, source: 'slot' })
 })

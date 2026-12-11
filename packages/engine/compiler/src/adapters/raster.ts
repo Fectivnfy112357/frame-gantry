@@ -46,8 +46,8 @@ export interface CompositionSize {
 /**
  * 面板定序的唯一实现（页面侧与 Node 侧同源）。
  *
- * 为什么要有 slot 这一档：Project 的时间线契约目前还没有 rect 字段（P2 登记的契约缺口），
- * 因此「实例给面板」只能先走 slots.panel；rect 一旦能从 Project 产出，这一档自然退居其后。
+ * `rect` 由 Project 时间线节点传入；`slots.panel` 保留为显式回退来源，
+ * 两者都缺省时使用整帧，组件不持有任何绝对面板常量。
  */
 export function resolvePanel(
   rect: Rect | null | undefined,
