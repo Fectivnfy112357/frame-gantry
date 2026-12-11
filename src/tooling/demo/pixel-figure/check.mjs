@@ -38,6 +38,18 @@ assert.ok(trace.contributions.every((items) => items.reduce((sum, item) => sum +
 const alternate = checkRender('alternate', alternateSketch)
 const courierSketch = buildCourier(figureSketchTools)
 const courier = checkRender('courier', courierSketch)
+const lateralProbe = { ...courierSketch, pieces: [
+  ...courierSketch.pieces,
+  ...['shoulder-right', 'elbow-right', figureSketchTools.beside('shoulder-right', 'elbow-right', .5, .25)]
+    .map((anchor, index) => ({ id: 'probe-' + index, color: 'ink', shape: 'oval',
+      placement: figureSketchTools.frame(anchor, 'detail') })),
+] }
+const [shoulder, elbow, lateral] = compileFigureSketch(lateralProbe).parts.slice(-3).map(({ offset }) =>
+  [offset[0] * courierSketch.cols, offset[1] * courierSketch.rows])
+const dx = elbow[0] - shoulder[0]
+const dy = elbow[1] - shoulder[1]
+assert.ok(Math.abs(lateral[0] - (shoulder[0] + dx / 2 - dy / 4)) < 1e-9)
+assert.ok(Math.abs(lateral[1] - (shoulder[1] + dy / 2 + dx / 4)) < 1e-9)
 const curvedCourier = { ...courierSketch, pieces: courierSketch.pieces.map((part) => part.id === 'breeze-scarf'
   ? { ...part, placement: figureSketchTools.bowRibbonSegments(part.placement,
     part.placement.through.slice(1).map((_, i) => i === 0 ? .6 : 0)) } : part) }

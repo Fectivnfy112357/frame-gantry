@@ -1,6 +1,6 @@
 export function buildFigure(draw, alternate = false, attachedReturn = false) {
   const { frame, resizeFrame, orientFrame, span, ribbon, attach, spaceRibbonByLength, pinRibbonWidths, bendRibbonTip,
-    shapeRibbonBends, bowRibbonSegments, cutRibbon, band, fringe, panel, between, beyond, region, cover,
+    shapeRibbonBends, bowRibbonSegments, cutRibbon, band, fringe, panel, between, beyond, beside, region, cover,
     capsule, lens, arc, flare, materialLight, silhouette } = draw
   const garment = capsule({ lean: -.12, taper: .38, roundness: .19 })
   const stocking = capsule({ lean: .07, taper: -.11, roundness: .10 })
@@ -225,7 +225,11 @@ export function buildFigure(draw, alternate = false, attachedReturn = false) {
           clipTo: side + '-eye', lighting: 'enamel' }
       ]),
       { id: 'mouth', shape: lens({ lift: .38, belly: .62, tilt: .18 }), color: 'coral',
-        placement: frame('mouth', 'detail'), outline: false }
+        placement: frame('mouth', 'detail'), outline: false },
+      ...(!alternate ? [{ id: 'clasp-tip', color: 'ink', outline: false,
+        shape: flare({ opening: .65, hem: 1, lean: .05 }),
+        placement: resizeFrame(frame(beside('crown', 'temple-right', .18, -.5), 'detail'),
+          { width: .75, height: 1.3 }) }] : [])
     ].map((piece) => ({ outlineStrength: alternate ? .3 : .1, ...piece }))
   }
 }

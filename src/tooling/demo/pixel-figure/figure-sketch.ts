@@ -16,7 +16,7 @@ type Joint = 'head' | 'crown' | 'neck' | 'chest' | 'hip' | 'collar' | 'waist' | 
 type Side = 'left' | 'right'
 type Point = { x: number; y: number }
 type RibbonAttachment = { ribbon: string; along: number; side: 'left' | 'right' }
-type Landmark = Joint | { from: Joint; to: Joint; fraction: number; extrapolate?: true } | RibbonAttachment
+type Landmark = Joint | { from: Joint; to: Joint; fraction: number; extrapolate?: true; across?: number } | RibbonAttachment
 type FrameScale = { width?: number; height?: number }
 type Placement = { kind: 'frame'; at: Landmark; width: Width; height: Width; scale?: FrameScale; axisFrom?: Joint }
   | { kind: 'span'; from: Landmark; to: Landmark; width: Width; overlap: 'none' | 'join'; breadth?: number;
@@ -91,6 +91,8 @@ export const figureSketchTools = {
   materialLight,
   attach: (ribbon: string, options: Omit<RibbonAttachment, 'ribbon'>): RibbonAttachment =>
     ({ ribbon, ...options }),
+  beside: (from: Joint, to: Joint, along: number, across: number): Landmark =>
+    ({ from, to, fraction: along, across }),
   silhouette: ({ top = 0, right = 0, bottom = 0, left = 0 }: OutlineSides): NonNullable<Part['contour']> =>
     ({ radius: [0, 0, 0, 0], detail: [right, bottom, left, top] }),
   frame: (at: Landmark, width: Width, height = width): Extract<Placement, { kind: 'frame' }> =>
@@ -405,7 +407,14 @@ export function compileFigureSketch(sketch: FigureSketch) {
     if (!(landmark.fraction >= min && landmark.fraction <= max)) {
       throw new Error('Landmark fraction is outside its permitted range')
     }
-    return mixPoint(anchors[landmark.from], anchors[landmark.to], landmark.fraction)
+    const from = anchors[landmark.from]
+    const to = anchors[landmark.to]
+    const point = mixPoint(from, to, landmark.fraction)
+    const across = landmark.across ?? 0
+    if (!Number.isFinite(across) || Math.abs(across) > 1) {
+      throw new Error('Landmark lateral fraction must be within [-1, 1]')
+    }
+    return { x: point.x - (to.y - from.y) * across, y: point.y + (to.x - from.x) * across }
   }
   const ribbons = new Map<string, Point[]>()
   const spans = new Map<string, { center: Point; angle: number; width: number; length: number; profile?: WidthProfile }>()
