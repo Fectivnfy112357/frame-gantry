@@ -1,6 +1,5 @@
 // 本文件是单幅图的作者声明。曲线和颜色由作者给出，合成和采样走现有 FrameGantry 栅格层。
 const ink = '#233d47'
-const deep = '#172b39'
 const tealEdge = '#397681'
 const hair = ['#287383', '#47a5ad', '#90d4d0', '#5faeb5']
 const skin = ['#e4a99a', '#fff2db', '#f6d0ad']
@@ -33,8 +32,7 @@ function outline(start, sections) {
   return points
 }
 
-export function referenceMiku({ ribbon: solveRibbons, face: solveFace }, faceStyle) {
-  const { napeLift = 0, sideHair, ...faceOptions } = faceStyle ?? {}
+function buildMikuBody(solveRibbons) {
   const layers = []
   function shape(id, colors, start, path, material = {}) {
     layers.push({
@@ -1009,6 +1007,17 @@ export function referenceMiku({ ribbon: solveRibbons, face: solveFace }, faceSty
     ]
   ])
 
+  return { scene: { width: 352, height: 558, background: '#f6f6f6', subsamples: 2, layers }, shape, strokes }
+}
+
+export function referenceMikuBody(solveRibbons) {
+  return buildMikuBody(solveRibbons).scene
+}
+
+export function referenceMiku({ ribbon: solveRibbons, face: solveFace }, faceStyle) {
+  const { napeLift = 0, sideHair, ...faceOptions } = faceStyle ?? {}
+  const { scene, shape, strokes } = buildMikuBody(solveRibbons)
+  const { layers } = scene
   // 小脸上先建立大形，再叠窄眼线、虹膜分区、眼睑阴影和反光。
   shape(
     'hair-mass-dark',
@@ -1220,5 +1229,5 @@ export function referenceMiku({ ribbon: solveRibbons, face: solveFace }, faceSty
     ]
   ])
 
-  return { width: 352, height: 558, background: '#f6f6f6', subsamples: 2, layers }
+  return scene
 }

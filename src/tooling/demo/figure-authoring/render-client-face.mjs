@@ -15,24 +15,23 @@ import {
 } from '../../../../packages/engine/raster/src/index.ts'
 
 const [reference, previous, engineRound] = process.argv.slice(2)
-assert.ok(reference && previous, 'Usage: render-client-face.mjs <reference.png> <previous.png> [engine-round:1–20]')
+assert.ok(reference && previous, 'Usage: render-client-face.mjs <reference.png> <previous.png> [portrait-round:1–20]')
 const useEngine = engineRound !== undefined
 if (useEngine) assert.match(engineRound, /^(?:[1-9]|1[0-9]|20)$/)
 const root = fileURLToPath(new URL('../../../../', import.meta.url))
 const here = fileURLToPath(new URL('.', import.meta.url))
-const out = join(root, 'out/figure-authoring-probe', useEngine ? 'engine-face-round-' + engineRound : 'client-face')
+const out = join(root, 'out/figure-authoring-probe', useEngine ? 'portrait-round-' + engineRound : 'client-face')
 const components = join(out, 'components')
 const component = join(components, 'hud/local-badge')
 const frames = join(out, 'browser')
-const artwork = readFileSync(join(here, 'client-face.svg'), 'utf8')
+const artwork = useEngine ? null : readFileSync(join(here, 'client-face.svg'), 'utf8')
 const hash = (data) => createHash('sha256').update(data).digest('hex')
 const referenceBytes = readFileSync(reference)
 if (useEngine) {
   assert.ok(!existsSync(out), 'round already used')
-  assert.equal(hash(artwork), 'f4fa8ff8c39e8ae98c25779a80e4a4324b481c781e216019f1685c6a5b493dd0')
   assert.equal(hash(referenceBytes), '686e67d9fd9905c57939d6cae4e38f72440ee1733e16e356f075acab94f8453b')
 }
-assert.ok(!/<image\b|data:image/i.test(artwork), 'client artwork must use vector paths')
+if (artwork !== null) assert.ok(!/<image\b|data:image/i.test(artwork), 'client artwork must use vector paths')
 mkdirSync(join(component, 'src'), { recursive: true })
 const manifest = JSON.parse(
   readFileSync(join(root, 'tests/fixtures/component-roots/root-a/hud/local-badge/manifest.json'), 'utf8')
@@ -45,22 +44,44 @@ const bundled = await build({
   stdin: {
     resolveDir: here,
     contents: `
-      import { referenceMiku } from './reference-miku.mjs'
+      import { referenceMikuBody } from './reference-miku.mjs'
       export default {
         mount(el, { authoring, raster }) {
-          const body = referenceMiku({ ribbon: authoring.solve.ribbon, face: () => [] })
-          const headStart = body.layers.findIndex(layer => layer.id === 'hair-mass-dark')
-          const pixels = raster.compositeMaterials({ ...body, layers: body.layers.slice(0, headStart) })
+          ${
+            useEngine
+              ? `
+          const body = referenceMikuBody(authoring.solve.ribbon)
+          const face = authoring.solve.portrait({
+            neck: body.layers.find(layer => layer.id === 'neck').contour,
+            yaw: 0.44,
+            tilt: -2.5,
+            face: { width: 0.63, jaw: 0.45, smile: 0.55 },
+            eyes: { width: 0.21, openness: 0.107, lift: 0.20, lashes: 0.51, browHeight: 0.113 },
+            hair: { sweep: 0.42, fringe: 0.95, reach: 0.94, sheen: 0.82 },
+            colors: { skin: '#ffeacc', hair: '#4c989d', iris: '#34756e', accent: '#c4838c' },
+            accessories: true
+          })
+          const pixels = raster.compositeMaterials({ ...face, subsamples: 4 })
+          const backdrop = raster.compositeMaterials(body)
+          const canvas = document.createElement('canvas')
+          canvas.width = backdrop.width
+          canvas.height = backdrop.height
+          canvas.getContext('2d').putImageData(new ImageData(backdrop.data, backdrop.width, backdrop.height), 0, 0)
+          const head = document.createElement('canvas')
+          head.width = backdrop.width
+          head.height = backdrop.height
+          head.getContext('2d').putImageData(new ImageData(pixels.data, pixels.width, pixels.height), face.x, face.y)
+          `
+              : `
+          const body = referenceMikuBody(authoring.solve.ribbon)
+          const pixels = raster.compositeMaterials(body)
           const canvas = document.createElement('canvas')
           canvas.width = pixels.width
           canvas.height = pixels.height
           canvas.getContext('2d').putImageData(new ImageData(pixels.data, pixels.width, pixels.height), 0, 0)
-          const head = ${
-            useEngine
-              ? `raster.renderVectorArtwork(${JSON.stringify(artwork)})`
-              : `new DOMParser().parseFromString(${JSON.stringify(artwork)}, 'image/svg+xml').documentElement`
+          const head = new DOMParser().parseFromString(${JSON.stringify(artwork)}, 'image/svg+xml').documentElement
+          `
           }
-          ${useEngine ? "if (!(head instanceof HTMLCanvasElement)) throw new Error('Engine vector output must be a canvas')" : ''}
           head.style.position = 'absolute'
           head.style.inset = '0'
           el.append(canvas, head)
@@ -73,7 +94,10 @@ const bundled = await build({
   write: false,
   format: 'esm'
 })
-writeFileSync(join(component, 'src/index.ts'), bundled.outputFiles[0].text)
+const client = bundled.outputFiles[0].text
+if (useEngine)
+  assert.doesNotMatch(client, /<svg\b|renderVectorArtwork|DOMParser|data:image|hair-mass-dark|bangs-upper-light/)
+writeFileSync(join(component, 'src/index.ts'), client)
 
 const project = JSON.parse(readFileSync(join(root, 'tests/fixtures/projects/custom-root.json'), 'utf8'))
 Object.assign(project, { width: 352, height: 558 })
@@ -179,7 +203,7 @@ if (useEngine) {
   }
   const peak = histogram.findLastIndex((value) => value > 0)
   report.referenceSha256 = hash(referenceBytes)
-  report.artworkSha256 = hash(artwork)
+  report.geometrySource = 'authoring.solve.portrait'
   report.engineRound = Number(engineRound)
   report.fullFrame = { differentPixels: count - histogram[0], peak, meanRgbAbsolute: totalDifference / (3 * count) }
   report.head = {}
@@ -207,4 +231,4 @@ if (useEngine) {
 }
 writeFileSync(join(out, 'receipt.json'), JSON.stringify(report, null, 2) + '\n')
 console.log(JSON.stringify(report, null, 2))
-if (useEngine) assert.deepEqual(report.mountErrors, [], 'engine vector artwork failed to mount')
+if (useEngine) assert.deepEqual(report.mountErrors, [], 'engine artwork failed to mount')

@@ -89,7 +89,6 @@ export interface RasterPageApi {
   threshold(img: RasterImage, levels: number, rect?: Rect): RasterImage
   compositeMaterials(scene: MaterialScene): RasterImage
   inspectMaterials(scene: MaterialScene, layerId: string): { image: RasterImage; contribution: Float32Array }
-  renderVectorArtwork(source: string): HTMLCanvasElement
   fieldValue(spec: FieldSpec, x: number, y: number): number
   fieldFlow(spec: FieldSpec, x: number, y: number, eps?: number): FlowVector
   pixelate(img: RasterImage, rect: Rect, opts: PixelateOptions): PixelateResult
