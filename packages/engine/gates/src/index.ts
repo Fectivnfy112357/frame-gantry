@@ -64,6 +64,8 @@ export interface GateContext {
   renderMeta?: RenderMetaEvent[]
   faultInjection?: { dropFlags: string[] }
   root: string
+  /** Optional component/theme directory from the installed SDK package, separate from the project root. */
+  packagedComponentRoot?: string
   workDir: string
   overrides: {
     forced: ForcedGate[]

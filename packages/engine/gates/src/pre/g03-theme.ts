@@ -7,10 +7,12 @@ import { COMPONENT_GROUPS, COMPONENT_ROOT } from '@framegantry/registry'
 import { makeVerdict } from '../index.ts'
 import type { Gate, GateContext } from '../index.ts'
 
-export function loadTheme(root: string, id: string): Theme | null {
-  const p = join(root, 'components/themes', id, 'theme.json')
-  if (!existsSync(p)) return null
-  return JSON.parse(readFileSync(p, 'utf8')) as Theme
+export function loadTheme(root: string, id: string, packagedComponentRoot?: string): Theme | null {
+  const projectPath = join(root, 'components/themes', id, 'theme.json')
+  const packagedPath = packagedComponentRoot ? join(packagedComponentRoot, 'themes', id, 'theme.json') : null
+  const path = existsSync(projectPath) ? projectPath : packagedPath
+  if (!path || !existsSync(path)) return null
+  return JSON.parse(readFileSync(path, 'utf8')) as Theme
 }
 
 /** LINT-THEME-001：组件源码里的字面色值。只扫 components/<group>/<id>/src，不扫 node_modules。 */
@@ -39,7 +41,7 @@ export const g03: Gate = {
   title: '主题（3a 静态）',
   run(ctx: GateContext) {
     const out = []
-    const theme = loadTheme(ctx.root, ctx.project.theme.base)
+    const theme = loadTheme(ctx.root, ctx.project.theme.base, ctx.packagedComponentRoot)
     if (!theme) {
       return [
         makeVerdict({

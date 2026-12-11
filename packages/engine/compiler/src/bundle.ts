@@ -1,4 +1,7 @@
+import { existsSync, readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { build } from 'esbuild'
+import type { Plugin } from 'esbuild'
 import { sha256Hex } from '@framegantry/schema'
 import { extractInlineSourceMap } from './sourcemap.ts'
 
@@ -52,6 +55,8 @@ export function moduleDigestOf(bundleText: string): string {
  * 这些文件不是组件闭包的一部分，因此不进 G25⑦ 的 host 内联判定。
  */
 export interface VendorBundleOptions {
+  /** Optional installed toolchain package root; resolves workspace imports from the packaged engine tree. */
+  toolchainRoot?: string
   /**
    * 把 'three' 解析到这份「全局 THREE 再导出」垫片（设计 §2.2 第 4 条）。
    * 能力包（scene3d 及其布尔库）因此不会在 vendor 里打进第二份 three。
@@ -64,8 +69,30 @@ export interface VendorBundleOptions {
   aliasPixiCore?: string
 }
 
+/** Resolve internal workspace exports from a packaged toolchain tree without caller tsconfig aliases. */
+function toolchainPackageAlias(toolchainRoot: string): Plugin {
+  return {
+    name: 'framegantry-toolchain-packages',
+    setup(pluginBuild) {
+      pluginBuild.onResolve({ filter: /@framegantry/ }, (args) => {
+        if (!args.path.startsWith('@framegantry/')) return
+        const parts = args.path.slice('@framegantry/'.length).split('/')
+        const packageName = parts.shift() as string
+        const subpath = parts.length > 0 ? './' + parts.join('/') : '.'
+        const packageRoot = resolve(toolchainRoot, 'packages/engine', packageName)
+        const manifestPath = resolve(packageRoot, 'package.json')
+        if (!existsSync(manifestPath)) return { errors: [{ text: 'toolchain package missing: ' + args.path }] }
+        const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as { exports?: Record<string, string> }
+        const target = manifest.exports?.[subpath]
+        if (!target) return { errors: [{ text: 'toolchain package export missing: ' + args.path }] }
+        return { path: resolve(packageRoot, target) }
+      })
+    }
+  }
+}
+
 /** three 的 webgpu/tsl 子路径只被布尔库的可选 WebGPU 分支引用；本项目保持 WebGL，映射成空模块。 */
-function threeGlobalAlias(shimPath: string): import('esbuild').Plugin {
+function threeGlobalAlias(shimPath: string): Plugin {
   return {
     name: 'three-global-alias',
     setup(pluginBuild) {
@@ -95,6 +122,7 @@ export async function bundleVendor(
   opts: VendorBundleOptions = {}
 ): Promise<BundleResult> {
   const plugins = [
+    ...(opts.toolchainRoot ? [toolchainPackageAlias(opts.toolchainRoot)] : []),
     ...(opts.aliasThree ? [threeGlobalAlias(opts.aliasThree)] : []),
     ...(opts.aliasPixiCore ? [pixiCoreAlias(opts.aliasPixiCore)] : [])
   ]

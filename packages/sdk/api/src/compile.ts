@@ -1,5 +1,6 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { digestOf, manifestKey } from '@framegantry/schema'
 import type { Project, NormalizedProject, RenderPlan, BuildArtifact, GateVerdict, GateId } from '@framegantry/schema'
 import { resolveProject } from '@framegantry/registry'
@@ -12,6 +13,8 @@ import { registerAllGates } from '@framegantry/gates/all'
 import { defineProject } from './define-project.ts'
 import { normalizeProject } from '@framegantry/schema'
 import { loadTheme } from './theme-load.ts'
+
+const sdkToolchainRoot = fileURLToPath(new URL('../../../../', import.meta.url))
 
 export interface CompileOptions {
   root: string
@@ -54,9 +57,10 @@ export async function compile(input: unknown, opts: CompileOptions): Promise<Com
     envDrift: opts.envDrift,
     gates: opts.gates,
     ...(opts.reproStrategy ? { reproStrategy: opts.reproStrategy } : {}),
-    ...(opts.componentRoots && opts.componentRoots.length > 0 ? { componentRoots: opts.componentRoots } : {})
+    ...(opts.componentRoots && opts.componentRoots.length > 0 ? { componentRoots: opts.componentRoots } : {}),
+    packagedComponentRoot: join(sdkToolchainRoot, 'components')
   })
-  const themeRaw = loadTheme(opts.root, np.project.theme.base)
+  const themeRaw = loadTheme(opts.root, np.project.theme.base, sdkToolchainRoot)
   const theme = themeRaw
     ? resolveTheme(themeRaw, np.project.theme.overrides)
     : { id: np.project.theme.base, tokens: {} }
@@ -69,6 +73,7 @@ export async function compile(input: unknown, opts: CompileOptions): Promise<Com
     {
       outDir: opts.outDir,
       repoRoot: opts.root,
+      toolchainRoot: sdkToolchainRoot,
       componentDirs: resolved.componentDirs,
       theme,
       themeId: np.project.theme.base,
@@ -101,6 +106,7 @@ export async function compile(input: unknown, opts: CompileOptions): Promise<Com
     manifestSet: resolved.manifests,
     artifact,
     root: opts.root,
+    packagedComponentRoot: join(sdkToolchainRoot, 'components'),
     workDir: opts.outDir,
     overrides: { forced: opts.forced ?? [], waivers: opts.waivers ?? [], envDrift: opts.envDrift },
     ...(opts.lintStub ? { lintStub: true } : {}),

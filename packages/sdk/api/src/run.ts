@@ -26,6 +26,7 @@ import { RefuseError } from '@framegantry/schema'
 import { BASELINE_ID_RE, readBaselineStore, writeBaselineStore } from './baseline.ts'
 import type { CandidateProbeReport, ProbeReport } from '@framegantry/schema'
 import { loadTheme } from './theme-load.ts'
+import { fileURLToPath } from 'node:url'
 import { buildEvidenceIndex } from './evidence.ts'
 import { buildDeliveryPackage } from './deliver.ts'
 
@@ -154,6 +155,8 @@ function detectToolVersion(cmd: string, args: string[]): string | null {
     return null
   }
 }
+
+const sdkToolchainRoot = fileURLToPath(new URL('../../../../', import.meta.url))
 
 export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome> {
   const playBakes = compilePlayDocuments(opts.authoring?.documents ?? [], opts.authoring?.particleRequests ?? [])
@@ -313,7 +316,7 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
   if (!aBlocked && !partialRender && !opts.skipProbe) {
     const tProbe = Date.now()
     try {
-      const theme = loadTheme(opts.root, c.project.theme.base)
+      const theme = loadTheme(opts.root, c.project.theme.base, sdkToolchainRoot)
       probe = await probePage({
         indexHtml: c.artifact.entry,
         readinessTimeoutMs: c.project.thresholds.readinessTimeoutMs,
@@ -341,6 +344,7 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
       manifestSet: c.resolved.manifests,
       artifact: c.artifact,
       root: opts.root,
+      packagedComponentRoot: join(sdkToolchainRoot, 'components'),
       workDir: opts.outDir,
       overrides: baseOverrides,
       ...(probe ? { probe } : {}),
@@ -419,6 +423,7 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
           renderMeta: first.metaEvents,
           ...(first.themeViolations ? { themeViolations: first.themeViolations } : {}),
           root: opts.root,
+          packagedComponentRoot: join(sdkToolchainRoot, 'components'),
           workDir: opts.outDir,
           overrides: baseOverrides,
           argv: realArgv
@@ -491,7 +496,7 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
   ) {
     const tScan = Date.now()
     // 采样区规格（solid 才有期望色；ramp/palette 由 validator 记 incomplete，G20 记 needs-threshold）
-    const themeRaw = loadTheme(opts.root, c.project.theme.base)
+    const themeRaw = loadTheme(opts.root, c.project.theme.base, sdkToolchainRoot)
     const tokens = themeRaw ? resolveTheme(themeRaw, c.project.theme.overrides).tokens : {}
     const regions: RegionSpec[] = []
     for (const comp of c.plan.components) {
@@ -654,6 +659,7 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
       ...(secondRun && secondPixels ? { reproSecondPixels: secondPixels } : {}),
       ...(first.frames.frameFileSha256 ? { reproFirstPixels: scan.frames.map((f) => f.pixelSha256) } : {}),
       root: opts.root,
+      packagedComponentRoot: join(sdkToolchainRoot, 'components'),
       workDir: opts.outDir,
       overrides: baseOverrides,
       rawCalls,
@@ -743,6 +749,7 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
         manifestSet: c.resolved.manifests,
         artifact: c.artifact,
         root: opts.root,
+        packagedComponentRoot: join(sdkToolchainRoot, 'components'),
         workDir: opts.outDir,
         overrides: baseOverrides,
         priorVerdicts: verdicts,
@@ -976,7 +983,7 @@ export function buildFingerprint(
   // §2.7：machineId = hash(hostname + cpu + kernel + fontDigest)；缺一项就是伪证据，宁可写 unknown
   const cpuModel = cpus()[0]?.model ?? 'unknown-cpu'
   const fontDigest = digestOf(
-    (loadTheme(opts.root, c.project.theme.base)?.fonts ?? []).map((f) => f.family + ':' + f.src)
+    (loadTheme(opts.root, c.project.theme.base, sdkToolchainRoot)?.fonts ?? []).map((f) => f.family + ':' + f.src)
   )
   return {
     projectDigest: digestOf(c.project),

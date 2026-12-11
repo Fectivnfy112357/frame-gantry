@@ -163,7 +163,12 @@ function hitsInRoot(rootAbs: string, id: string): string[] {
  *  - 自定义根命中多于一处、或与库内同名 → E_COMPONENT_ID_CONFLICT（不静默遮蔽）；
  *  - 生产根与夹具根同名仍按既定行为取生产根（夹具不得遮蔽库成员）。
  */
-export function findComponentDir(root: string, id: string, extraRoots: readonly string[] = []): string | null {
+export function findComponentDir(
+  root: string,
+  id: string,
+  extraRoots: readonly string[] = [],
+  packagedComponentRoot?: string
+): string | null {
   const extras = resolveComponentRoots(root, extraRoots)
   const customHits = extras.flatMap((r) => hitsInRoot(r, id))
   if (customHits.length > 1) {
@@ -171,20 +176,28 @@ export function findComponentDir(root: string, id: string, extraRoots: readonly 
       message: 'component resolves to more than one custom root: ' + customHits.join(', ') + '; keep exactly one'
     })
   }
-  for (const builtin of COMPONENT_ROOTS) {
-    const libraryHit = hitsInRoot(resolve(root, builtin), id)
-    if (customHits.length > 0 && libraryHit.length > 0) {
-      throw new ComponentRootError('E_COMPONENT_ID_CONFLICT', id, {
-        message:
-          'custom root provides ' + id + ' but the library already has it at ' + String(libraryHit[0]) + '; rename it'
-      })
-    }
-    if (customHits.length === 0 && libraryHit.length > 0) return String(libraryHit[0])
+  const productionRoots = [
+    resolve(root, COMPONENT_ROOT),
+    ...(packagedComponentRoot ? [resolve(packagedComponentRoot)] : [])
+  ]
+  const productionHits = productionRoots.flatMap((componentRoot) => hitsInRoot(componentRoot, id))
+  if (customHits.length > 0 && productionHits.length > 0) {
+    throw new ComponentRootError('E_COMPONENT_ID_CONFLICT', id, {
+      message: 'custom root provides ' + id + ' but a production root already has it at ' + String(productionHits[0])
+    })
   }
-  return customHits.length > 0 ? String(customHits[0]) : null
+  if (customHits.length > 0) return String(customHits[0])
+  if (productionHits.length > 0) return String(productionHits[0])
+  const fixtureHits = hitsInRoot(resolve(root, TEST_COMPONENT_ROOT), id)
+  return fixtureHits.length > 0 ? String(fixtureHits[0]) : null
 }
-export function loadManifest(root: string, id: string, extraRoots: readonly string[] = []): ComponentManifest | null {
-  const dir = findComponentDir(root, id, extraRoots)
+export function loadManifest(
+  root: string,
+  id: string,
+  extraRoots: readonly string[] = [],
+  packagedComponentRoot?: string
+): ComponentManifest | null {
+  const dir = findComponentDir(root, id, extraRoots, packagedComponentRoot)
   if (!dir) return null
   return JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8')) as ComponentManifest
 }
@@ -192,7 +205,8 @@ export function loadManifest(root: string, id: string, extraRoots: readonly stri
 export function loadManifestSet(
   root: string,
   nodes: TimelineNode[],
-  extraRoots: readonly string[] = []
+  extraRoots: readonly string[] = [],
+  packagedComponentRoot?: string
 ): { set: ComponentManifestSet; missing: string[] } {
   const set: ComponentManifestSet = new Map()
   const missing: string[] = []
@@ -202,7 +216,7 @@ export function loadManifestSet(
       const key = manifestKey(n.component.id, n.component.version)
       if (!seen.has(key)) {
         seen.add(key)
-        const m = loadManifest(root, n.component.id, extraRoots)
+        const m = loadManifest(root, n.component.id, extraRoots, packagedComponentRoot)
         if (m) set.set(key, m)
         else missing.push(n.component.id)
       }
