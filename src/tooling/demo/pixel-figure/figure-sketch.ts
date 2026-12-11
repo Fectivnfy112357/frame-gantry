@@ -58,6 +58,7 @@ export interface FigureSketch {
   pitch: number
   edgeSampling?: 'hard' | 'area'
   proportion: 'tall' | 'compact'
+  bodyRatios?: { head?: number; shoulders?: number; legs?: number }
   fill?: number
   groundMargin?: number
   stance: 'relaxed' | 'balanced'
@@ -180,7 +181,7 @@ function bandPolygon(polygon: Point[], along: Range, across: Range): Point[] {
   return [...sections.map(([left]) => left), ...sections.reverse().map(([, right]) => right)]
 }
 
-function figureAnchors({ cols, rows, proportion, stance, hands, pose, draping, fill = .955,
+function figureAnchors({ cols, rows, proportion, bodyRatios, stance, hands, pose, draping, fill = .955,
   groundMargin = .013 }: FigureSketch) {
   if (!Number.isInteger(cols) || !Number.isInteger(rows) || cols < 16 || rows < 16) {
     throw new Error('Figure canvas requires integer columns and rows of at least 16')
@@ -188,8 +189,13 @@ function figureAnchors({ cols, rows, proportion, stance, hands, pose, draping, f
   if (!(fill > 0 && fill <= 1)) throw new Error('Figure fill must be within (0, 1]')
   if (!(groundMargin >= 0 && groundMargin < 1)) throw new Error('Figure ground margin must be within [0, 1)')
   const height = rows * fill
-  const rig = figureRig({ proportions: { height, headRatio: proportion === 'tall' ? .146 : .20,
-    shoulderRatio: proportion === 'tall' ? .155 : .175, legRatio: proportion === 'tall' ? .564 : .43 } })
+  const { head: headSize = 1, shoulders: shoulderSize = 1, legs: legSize = 1 } = bodyRatios ?? {}
+  if ([headSize, shoulderSize, legSize].some((value) => !Number.isFinite(value) || value < .75 || value > 1.25)) {
+    throw new Error('Body ratio multipliers must be finite and within [.75, 1.25]')
+  }
+  const rig = figureRig({ proportions: { height, headRatio: (proportion === 'tall' ? .146 : .20) * headSize,
+    shoulderRatio: (proportion === 'tall' ? .155 : .175) * shoulderSize,
+    legRatio: (proportion === 'tall' ? .564 : .43) * legSize } })
   const floor = rows * (1 - groundMargin)
   const relaxed = stance === 'relaxed'
   const { weightShift = 0, shoulderTilt = 0, footSpread = 0, kneeSpread = 0,
@@ -209,8 +215,8 @@ function figureAnchors({ cols, rows, proportion, stance, hands, pose, draping, f
   const headCos = Math.cos(headAngle)
   const headSin = Math.sin(headAngle)
   const localHead = (x: number, y: number): Point => ({
-    x: head.x + height * (x * headCos - y * headSin),
-    y: head.y + height * (x * headSin + y * headCos)
+    x: head.x + height * headSize * (x * headCos - y * headSin),
+    y: head.y + height * headSize * (x * headSin + y * headCos)
   })
   const faceTurn = .023 * headTurn
   const neck = translate('neck')
@@ -349,9 +355,12 @@ export function compileFigureSketch(sketch: FigureSketch) {
     if (!part.shape) throw new Error('A frame or span requires a shape: ' + part.id)
     if (placement.kind === 'frame') {
       const at = anchors[placement.at]
-      return { ...part, shape: part.shape, size: [width / sketch.cols, widths[placement.height] * height / sketch.rows],
+      const onHead = /^(head|face|chin|mouth|temple-|eye-)/.test(placement.at)
+      const scale = onHead ? sketch.bodyRatios?.head ?? 1 : 1
+      return { ...part, shape: part.shape,
+        size: [width * scale / sketch.cols, widths[placement.height] * height * scale / sketch.rows],
         offset: [at.x / sketch.cols - .5, at.y / sketch.rows - .5], coverageSamples: 4,
-        rotation: /^(head|face|chin|mouth|temple-|eye-)/.test(placement.at) ? (sketch.pose?.headTilt ?? 0) * 30 : 0 }
+        rotation: onHead ? (sketch.pose?.headTilt ?? 0) * 30 : 0 }
     }
     const from = anchors[placement.from]
     const to = anchors[placement.to]

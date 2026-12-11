@@ -13,6 +13,7 @@ export function buildFigure(draw, alternate = false) {
     cols: 90, rows: 130, pitch: 6,
     edgeSampling: alternate ? 'area' : 'hard',
     proportion: alternate ? 'compact' : 'tall',
+    bodyRatios: alternate ? { head: 1.08, shoulders: 1.12, legs: .95 } : { shoulders: 1.02 },
     fill: alternate ? .88 : .945,
     groundMargin: alternate ? .04 : .021,
     stance: alternate ? 'balanced' : 'relaxed',
