@@ -25,7 +25,12 @@ export interface GitBaseline {
 }
 
 function git(root: string, args: string[]): string {
-  return execFileSync('git', args, { cwd: root, encoding: 'utf8', timeout: 20000 }).trim()
+  return execFileSync('git', args, {
+    cwd: root,
+    encoding: 'utf8',
+    timeout: 20000,
+    stdio: ['ignore', 'pipe', 'ignore']
+  }).trim()
 }
 
 /** 解析基准 ref 的提交；非 git 仓库、没有 main、或 main 不可解析 → null（fail-closed）。 */

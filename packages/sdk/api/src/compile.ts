@@ -1,5 +1,6 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { digestOf, manifestKey } from '@framegantry/schema'
 import type { Project, NormalizedProject, RenderPlan, BuildArtifact, GateVerdict, GateId } from '@framegantry/schema'
 import { resolveProject } from '@framegantry/registry'
@@ -12,6 +13,8 @@ import { registerAllGates } from '@framegantry/gates/all'
 import { defineProject } from './define-project.ts'
 import { normalizeProject } from '@framegantry/schema'
 import { loadTheme } from './theme-load.ts'
+
+const sdkToolchainRoot = fileURLToPath(new URL('../../../../', import.meta.url))
 
 export interface CompileOptions {
   root: string
@@ -69,6 +72,7 @@ export async function compile(input: unknown, opts: CompileOptions): Promise<Com
     {
       outDir: opts.outDir,
       repoRoot: opts.root,
+      toolchainRoot: sdkToolchainRoot,
       componentDirs: resolved.componentDirs,
       theme,
       themeId: np.project.theme.base,

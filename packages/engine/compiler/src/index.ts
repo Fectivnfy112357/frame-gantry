@@ -1,5 +1,6 @@
 import { mkdirSync, writeFileSync, copyFileSync, existsSync, readFileSync } from 'node:fs'
-import { join, basename } from 'node:path'
+import { dirname, join, basename } from 'node:path'
+import { createRequire } from 'node:module'
 import { sha256Hex, manifestKey, digestOf } from '@framegantry/schema'
 import type {
   BuildArtifact,
@@ -88,7 +89,10 @@ export type { CompileFault } from './host-template.ts'
 
 export interface CompileOptions {
   outDir: string
+  /** Caller project root: component/theme/asset and project evidence files only. */
   repoRoot: string
+  /** Installed engine package root for compiler-owned source and browser vendor dependencies. */
+  toolchainRoot?: string
   componentDirs: Map<string, string>
   theme: ResolvedTheme
   themeId: string
@@ -101,6 +105,24 @@ export interface CompileOptions {
 
 function globalNameFor(index: number): string {
   return '__rc_' + index
+}
+
+function installedPackageRoot(toolchainRoot: string, packageName: string): string | null {
+  try {
+    const resolved = createRequire(join(toolchainRoot, 'package.json')).resolve(packageName)
+    let current = dirname(resolved)
+    while (current !== dirname(current)) {
+      const manifestPath = join(current, 'package.json')
+      if (existsSync(manifestPath)) {
+        const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as { name?: string }
+        if (manifest.name === packageName) return current
+      }
+      current = dirname(current)
+    }
+  } catch {
+    return null
+  }
+  return null
 }
 
 /** 侧通道：不写进 BuildArtifact（冻结契约），只供 G25⑦ 的发布审计取证。 */
@@ -118,6 +140,7 @@ export async function compilePlan(
   side?: CompileSideChannel
 ): Promise<BuildArtifact> {
   const workDir = opts.outDir
+  const toolchainRoot = opts.toolchainRoot ?? opts.repoRoot
   mkdirSync(join(workDir, 'components'), { recursive: true })
   mkdirSync(join(workDir, 'vendor'), { recursive: true })
 
@@ -127,14 +150,16 @@ export async function compilePlan(
   const assetMap = assetMapOf(plannedAssets)
   const preloadAssets = requiredAssetUrls(plannedAssets)
 
-  const gsapSrc = join(opts.repoRoot, 'node_modules/gsap/dist/gsap.min.js')
+  const gsapRoot = installedPackageRoot(toolchainRoot, 'gsap')
+  const gsapSrc = gsapRoot ? join(gsapRoot, 'dist/gsap.min.js') : ''
   if (existsSync(gsapSrc)) copyFileSync(gsapSrc, join(workDir, 'vendor/gsap.min.js'))
 
   // 原语通道（development §3.5）：内置原语始终注入（很小、无外部依赖），
   // 项目级自定义原语按 opts.primitiveModules 逐个打包成独立 vendor，顺序即注册顺序。
   const primitivesVendor = await bundleVendor(
-    join(opts.repoRoot, 'packages/engine/compiler/src/primitives/index.ts'),
-    '__renderSdkPrimitives'
+    join(toolchainRoot, 'packages/engine/compiler/src/primitives/index.ts'),
+    '__renderSdkPrimitives',
+    { toolchainRoot }
   )
   writeFileSync(join(workDir, PRIMITIVES_VENDOR_FILE), primitivesVendor.text)
   const vendorScripts: string[] = []
@@ -143,7 +168,7 @@ export async function compilePlan(
   const primitiveModules = resolvePrimitiveModules(opts.repoRoot, opts.primitiveModules ?? [])
   for (const [i, ref] of primitiveModules.entries()) {
     const globalName = '__renderSdkPrimitiveCustom' + i
-    const bundled = await bundleVendor(ref.abs, globalName)
+    const bundled = await bundleVendor(ref.abs, globalName, { toolchainRoot })
     const file = 'vendor/primitive-custom-' + i + '.min.js'
     writeFileSync(join(workDir, file), bundled.text)
     vendorScripts.push('./' + file)
@@ -161,34 +186,38 @@ export async function compilePlan(
   }
 
   // 宿主级 vendor：game 原语始终可用（ctx.primitives）；three 只在工程需要时注入（按需加载）
-  const gameEntry = join(opts.repoRoot, 'packages/engine/game/src/index.ts')
+  const gameEntry = join(toolchainRoot, 'packages/engine/game/src/index.ts')
   if (existsSync(gameEntry)) {
-    const gv = await bundleVendor(gameEntry, '__renderSdkGame')
+    const gv = await bundleVendor(gameEntry, '__renderSdkGame', { toolchainRoot })
     writeFileSync(join(workDir, 'vendor/game.min.js'), gv.text)
     vendorScripts.push('./vendor/game.min.js')
   }
   // authoring 通道（D5）：与 game 同级——始终可用，是否使用由组件决定。
   // 只打 solve/query 两条通道；checkDoc 不进页面（它带 zod，编译期在 node 侧做闭包预检）。
-  const authoringEntry = join(opts.repoRoot, AUTHORING_VENDOR_ENTRY)
+  const authoringEntry = join(toolchainRoot, AUTHORING_VENDOR_ENTRY)
   if (existsSync(authoringEntry)) {
-    const av = await bundleVendor(authoringEntry, '__renderSdkAuthoringVendor')
+    const av = await bundleVendor(authoringEntry, '__renderSdkAuthoringVendor', { toolchainRoot })
     writeFileSync(join(workDir, AUTHORING_VENDOR_FILE), av.text)
     vendorScripts.push('./' + AUTHORING_VENDOR_FILE)
   }
   if (plan.envRequirement.requiresThree) {
-    const threeVendor = await bundleVendor({ contents: THREE_VENDOR_ENTRY, resolveDir: opts.repoRoot }, 'THREE')
+    const threeVendor = await bundleVendor({ contents: THREE_VENDOR_ENTRY, resolveDir: toolchainRoot }, 'THREE', {
+      toolchainRoot
+    })
     writeFileSync(join(workDir, THREE_VENDOR_FILE), threeVendor.text)
     const adapter = await bundleVendor(
-      join(opts.repoRoot, 'packages/engine/compiler/src/adapters/three-page.ts'),
-      '__renderSdkThreeAdapter'
+      join(toolchainRoot, 'packages/engine/compiler/src/adapters/three-page.ts'),
+      '__renderSdkThreeAdapter',
+      { toolchainRoot }
     )
     writeFileSync(join(workDir, THREE_ADAPTER_FILE), adapter.text)
     vendorScripts.push('./' + THREE_VENDOR_FILE, './' + THREE_ADAPTER_FILE)
     // 模型/场景构造：能力包 vendor 与 three 分开，但内部 'three' 别名到全局那一份（不打包第二份）
     // 模块的全局名与公开 API 的全局名必须分开：同名时 install() 会看见「自己」而直接返回，
     // 拿到的是模块命名空间（没有 build），表现为「vendor 注入了但 ctx.scene3d 不可用」（实测踩过）。
-    const scene3dVendor = await bundleVendor(join(opts.repoRoot, SCENE3D_ADAPTER_ENTRY), '__renderSdkScene3dVendor', {
-      aliasThree: join(opts.repoRoot, SCENE3D_THREE_SHIM)
+    const scene3dVendor = await bundleVendor(join(toolchainRoot, SCENE3D_ADAPTER_ENTRY), '__renderSdkScene3dVendor', {
+      toolchainRoot,
+      aliasThree: join(toolchainRoot, SCENE3D_THREE_SHIM)
     })
     writeFileSync(join(workDir, SCENE3D_VENDOR_FILE), scene3dVendor.text)
     vendorScripts.push('./' + SCENE3D_VENDOR_FILE)
@@ -196,25 +225,31 @@ export async function compilePlan(
   // pixi 通道（设计 §8.2）：核心用官方 UMD 单文件原样复制，选中滤镜单独打包并别名到全局 PIXI。
   // 顺序固定：核心先定义 window.PIXI，滤镜与适配器在它之后加载。
   if (plan.envRequirement.requiresPixi) {
-    const pixiCore = join(opts.repoRoot, PIXI_CORE_DIST)
+    const pixiRoot = installedPackageRoot(toolchainRoot, 'pixi.js')
+    const pixiCore = pixiRoot ? join(pixiRoot, PIXI_CORE_DIST.slice('node_modules/pixi.js/'.length)) : ''
     if (!existsSync(pixiCore))
       throw new Error(
         'E_PIXI_VENDOR_MISSING: ' + PIXI_CORE_DIST + ' not found (run npm ci so the locked pixi.js build is present)'
       )
     copyFileSync(pixiCore, join(workDir, PIXI_CORE_VENDOR_FILE))
     const pixiFilters = await bundleVendor(
-      { contents: PIXI_FILTERS_ENTRY, resolveDir: opts.repoRoot },
+      { contents: PIXI_FILTERS_ENTRY, resolveDir: toolchainRoot },
       'PIXI_FILTERS',
       {
-        aliasPixiCore: join(opts.repoRoot, PIXI_CORE_SHIM)
+        toolchainRoot,
+        aliasPixiCore: join(toolchainRoot, PIXI_CORE_SHIM)
       }
     )
     writeFileSync(join(workDir, PIXI_FILTERS_VENDOR_FILE), pixiFilters.text)
-    const pixiAdapter = await bundleVendor(join(opts.repoRoot, PIXI_ADAPTER_ENTRY), '__renderSdkPixiAdapter')
+    const pixiAdapter = await bundleVendor(join(toolchainRoot, PIXI_ADAPTER_ENTRY), '__renderSdkPixiAdapter', {
+      toolchainRoot
+    })
     writeFileSync(join(workDir, PIXI_ADAPTER_FILE), pixiAdapter.text)
     // 栅格通道（§4.3 C3）：6 枚栅格原子的像素算子来自 @framegantry/raster，页面侧只拿 vendor 里的那张表。
     // 与 pixi 同一段注入：只有声明了 pixi 的工程才需要它（其它工程的宿主标记因此逐位不变）。
-    const rasterAdapter = await bundleVendor(join(opts.repoRoot, RASTER_ADAPTER_ENTRY), '__renderSdkRaster')
+    const rasterAdapter = await bundleVendor(join(toolchainRoot, RASTER_ADAPTER_ENTRY), '__renderSdkRaster', {
+      toolchainRoot
+    })
     writeFileSync(join(workDir, RASTER_VENDOR_FILE), rasterAdapter.text)
     vendorScripts.push('./' + PIXI_CORE_VENDOR_FILE, './' + PIXI_FILTERS_VENDOR_FILE, './' + PIXI_ADAPTER_FILE)
     vendorScripts.push('./' + RASTER_VENDOR_FILE)
