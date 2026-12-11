@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -104,6 +104,52 @@ async function bundlePage(): Promise<string> {
   return outputFiles[0]!.text
 }
 
+/**
+ * 捕获进程树的峰值内存（Linux /proc）：每个进程的 VmHWM 求和。
+ * 口径：这是**上限**——各进程峰值不发生在同一时刻；不在树里的进程（例如独立 GPU 进程）不计。
+ */
+function captureTreePeakKb(rootPid: number): { kb: number; processes: number } {
+  const stat = (pid: number): number | null => {
+    try {
+      const text = readFileSync('/proc/' + pid + '/stat', 'utf8')
+      const close = text.lastIndexOf(')')
+      const fields = text.slice(close + 2).split(' ')
+      return Number(fields[1])
+    } catch {
+      return null
+    }
+  }
+  const hwm = (pid: number): number => {
+    try {
+      const m = readFileSync('/proc/' + pid + '/status', 'utf8').match(/VmHWM:\s+(\d+) kB/)
+      return m ? Number(m[1]) : 0
+    } catch {
+      return 0
+    }
+  }
+  if (!existsSync('/proc/' + rootPid)) return { kb: 0, processes: 0 }
+  const children = new Map<number, number[]>()
+  for (const name of readdirSync('/proc')) {
+    if (!/^\d+$/.test(name)) continue
+    const pid = Number(name)
+    const ppid = stat(pid)
+    if (ppid === null) continue
+    const list = children.get(ppid) ?? []
+    list.push(pid)
+    children.set(ppid, list)
+  }
+  let kb = 0
+  let processes = 0
+  const queue = [rootPid]
+  while (queue.length > 0) {
+    const pid = queue.pop() as number
+    kb += hwm(pid)
+    processes++
+    for (const child of children.get(pid) ?? []) queue.push(child)
+  }
+  return { kb, processes }
+}
+
 const px = (png: PNG, x: number, y: number): [number, number, number, number] =>
   Array.from(png.data.subarray((y * png.width + x) * 4, (y * png.width + x) * 4 + 4)) as [
     number,
@@ -140,6 +186,7 @@ test('CT-QC-08 三模态色板、场景映射两路、输出标签与错配反�
     ]
   })
   const version = await browser.version()
+  const browserPid = browser.process()?.pid
   const results: Record<string, unknown> = { browser: version, chromeVersion: detectChromeVersion(chrome) }
   try {
     const page = await browser.newPage()
@@ -260,7 +307,14 @@ test('CT-QC-08 三模态色板、场景映射两路、输出标签与错配反�
     results.dom = dom
     results.pixi = pixi
     results.counterexamples = { wrong601, skipEncode, doubleEncode }
+    // 字段名易误读：它覆盖两次整链评估（2 路 × 12 向量 × 2 次）
+    results.threeMsBothRuns = threeMs
     results.threeMsPerRun = threeMs
+    if (browserPid !== undefined) {
+      const peak = captureTreePeakKb(browserPid)
+      results.captureTreePeakKb = peak.kb
+      results.captureTreeProcesses = peak.processes
+    }
     results.totalMs = Number(process.hrtime.bigint() - started) / 1e6
     results.rssBytes = process.memoryUsage().rss
     console.log(
