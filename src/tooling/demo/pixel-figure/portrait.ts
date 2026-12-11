@@ -37,8 +37,9 @@ export function buildFigure(draw, alternate = false) {
       ...(alternate ? [] : ['left', 'right']).flatMap((side) => [
         { id: side + '-tress', color: side === 'left' ? 'cyan' : 'turquoise',
           placement: ribbon(['temple-' + side, 'tress-sweep-' + side, 'tress-turn-' + side, 'tress-' + side], 'flowing', 'flowing',
-            { left: side === 'left' ? [.45, 1, .45] : [1, .82, .45],
-              right: [1.55, side === 'left' ? .45 : .65, .45] },
+            side === 'left'
+              ? { left: [.45, .725, 1.12, .48, .05], right: [1.3, 1.4, .85, .20, .20] }
+              : { left: [1.4, 1.31, .70, .52, .70], right: [1.95, 1.10, 1.05, .15, .57] },
             side === 'left' ? { depth: .24, spread: .25 } : undefined),
           lighting: side === 'left' ? 'lacquer' : materialLight('lacquer', -.30),
           tint: side === 'left' ? [-9, -.10, -.03] : [0, 0, .15],
@@ -57,8 +58,10 @@ export function buildFigure(draw, alternate = false) {
           placement: fitted('thigh-' + side, 'stocking-top-' + side, 'sleeve', .65), lighting: 'skin' },
         { id: side + '-stocking', color: 'ink', tint: darkFabric, contrast: alternate ? .75 : .6,
           placement: ribbon(['stocking-top-' + side, 'knee-' + side, 'ankle-' + side], 'limb', 'open-ended',
-            alternate ? { left: [.9, .8, .7], right: [.9, .8, .7] }
-              : { left: [.72, .46, .32], right: [1.08, .82, .68] }),
+            alternate ? { left: [.9, .86, .8, .72, .7], right: [.9, .86, .8, .72, .7] }
+              : side === 'left'
+                ? { left: [.72, .59, .46, .39, .32], right: [1.2, 1.35, 1.22, .63, .8] }
+                : { left: [1.12, .84, .46, 0, .72], right: [.68, .83, .94, 1, .56] }),
           lighting: 'satin' },
         { id: side + '-boot', shape: !alternate && side === 'left' ? flare({ opening: .70, hem: 1, lean: -.15 })
           : capsule({ lean: .24, taper: .52, roundness: .15 }), color: 'ink', tint: darkFabric,

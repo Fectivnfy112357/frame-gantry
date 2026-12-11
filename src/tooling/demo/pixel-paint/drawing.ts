@@ -9,7 +9,7 @@ type Color = 'blue' | 'cyan' | 'ink' | 'linen' | 'skin' | 'rose' | 'iris' | 'las
   | 'ear' | 'coral' | 'cuff' | 'turquoise'
 type Horizontal = 'left' | 'center' | 'right'
 type Vertical = 'top' | 'upper' | 'middle' | 'lower' | 'bottom'
-export type WidthProfile = readonly [number, number, number]
+export type WidthProfile = readonly [number, number, number] | readonly [number, number, number, number, number]
 
 export interface Part {
   id: string
@@ -139,9 +139,12 @@ export function resolvePartBoxes(cells: number, parts: Part[], rows = cells) {
   return boxes
 }
 
-export function widthScale([root, middle, tip]: WidthProfile, t: number): number {
-  const [from, to] = t < .5 ? [root, middle] : [middle, tip]
-  const linear = t < .5 ? t * 2 : t * 2 - 1
+export function widthScale(profile: WidthProfile, t: number): number {
+  const position = t * (profile.length - 1)
+  const index = Math.min(profile.length - 2, Math.floor(position))
+  const from = profile[index]
+  const to = profile[index + 1]
+  const linear = position - index
   const blend = linear * linear * (3 - 2 * linear)
   return from + (to - from) * blend
 }

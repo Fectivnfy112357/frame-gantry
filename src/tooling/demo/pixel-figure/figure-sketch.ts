@@ -376,9 +376,9 @@ export function compileFigureSketch(sketch: FigureSketch) {
       const outline = (profile?: WidthProfile) => formOffset({ path: points,
         widths: profile ? widths.map((w, i) => Math.max(.07, w * widthScale(profile, i / (points.length - 1))))
           : widths }).polygons[0]
-      if (placement.edges && [...placement.edges.left, ...placement.edges.right]
-        .some((scale) => !Number.isFinite(scale) || scale < 0)) {
-        throw new Error('Ribbon edge scales must be finite and non-negative: ' + part.id)
+      if (placement.edges && [placement.edges.left, placement.edges.right].some((profile) =>
+        ![3, 5].includes(profile.length) || profile.some((scale) => !Number.isFinite(scale) || scale < 0))) {
+        throw new Error('Each ribbon edge needs three or five finite, non-negative width scales: ' + part.id)
       }
       const polygon = placement.edges
         ? [...outline(placement.edges.left).slice(0, points.length), ...outline(placement.edges.right).slice(points.length)]
@@ -410,8 +410,9 @@ export function compileFigureSketch(sketch: FigureSketch) {
     const dy = to.y - from.y
     const breadth = placement.breadth ?? 1
     if (!Number.isFinite(breadth) || breadth <= 0) throw new Error('Span breadth must be positive and finite: ' + part.id)
-    if (placement.profile?.some((value) => !Number.isFinite(value) || value <= 0)) {
-      throw new Error('Span profile widths must be positive and finite: ' + part.id)
+    if (placement.profile && (![3, 5].includes(placement.profile.length)
+      || placement.profile.some((value) => !Number.isFinite(value) || value <= 0))) {
+      throw new Error('A span profile needs three or five finite, positive width scales: ' + part.id)
     }
     const length = Math.hypot(dx, dy) + (placement.overlap === 'join' ? width * breadth * .28 : 0)
     if (!part.clipTo) spans.set(part.id, { center: mixPoint(from, to, .5), angle: -Math.atan2(dx, dy),
