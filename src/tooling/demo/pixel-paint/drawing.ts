@@ -25,6 +25,7 @@ export interface Part {
   toneEdge?: Layer['toneEdge']
   toneAlong?: Layer['toneAlong']
   materialSampling?: Layer['materialSampling']
+  contactShadow?: { from: string; width: number; strength: number }
   folds?: Layer['folds']
   color: Color
   size: [number, number]
@@ -272,7 +273,17 @@ export function drawPixelScene({ cells, rows = cells, pitch, parts, colorAdjustm
     }
   })
   const layerById = new Map(parts.map((part, index) => [part.id, layers[index]]))
-  for (const part of parts) {
+  for (const [index, part] of parts.entries()) {
+    const shadow = part.contactShadow
+    if (shadow) {
+      const sourceIndex = parts.findIndex(({ id }) => id === shadow.from)
+      const source = layers[sourceIndex]
+      if (sourceIndex <= index || !source || source.clip || source.knockouts?.length ||
+        (source.opacity ?? 1) !== 1 || source.feather) {
+        throw new Error('Contact shadow requires a later opaque, uncut layer: ' + shadow.from)
+      }
+      layers[index].contactShadow = { path: source.path, contour: source.contour, width: shadow.width, strength: shadow.strength }
+    }
     if (!part.joinsOutlineWith) continue
     const child = layerById.get(part.id)!
     const parent = layerById.get(part.joinsOutlineWith)

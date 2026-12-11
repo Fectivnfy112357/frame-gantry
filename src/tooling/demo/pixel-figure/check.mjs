@@ -44,6 +44,20 @@ const courierSketch = buildCourier(figureSketchTools)
 const courier = checkRender('courier', courierSketch)
 const courierFabricSketch = buildCourier(figureSketchTools, true)
 const courierFabric = checkRender('courier-fabric', courierFabricSketch)
+const unshadowedFabric = { ...courierFabricSketch, pieces: courierFabricSketch.pieces.map((part) => part.id === 'coat'
+  ? { ...part, contactShadow: undefined } : part) }
+const unshadowedPixels = renderFigureSketch(unshadowedFabric).pixels
+const shadowCells = new Set()
+for (let i = 0; i < courierFabric.data.length; i += 4) {
+  if (courierFabric.data[i] === unshadowedPixels[i] && courierFabric.data[i + 1] === unshadowedPixels[i + 1]
+    && courierFabric.data[i + 2] === unshadowedPixels[i + 2]) continue
+  assert.ok(courierFabric.data[i] <= unshadowedPixels[i] && courierFabric.data[i + 1] <= unshadowedPixels[i + 1]
+    && courierFabric.data[i + 2] <= unshadowedPixels[i + 2])
+  const row = Math.floor(i / 4 / courierFabric.width / courierFabricSketch.pitch)
+  const column = Math.floor((i / 4 % courierFabric.width) / courierFabricSketch.pitch)
+  shadowCells.add(row * courierFabricSketch.cols + column)
+}
+assert.ok(shadowCells.size > 0)
 const centerFabric = { ...courierFabricSketch, pieces: courierFabricSketch.pieces.map((part) => part.id === 'coat'
   ? { ...part, edgeSampling: 'area', materialSampling: undefined } : part) }
 assert.ok(renderFigureSketch(centerFabric).pixels.some((value, i) => value !== courierFabric.data[i]))
@@ -229,7 +243,7 @@ const pixels = baseline.width * baseline.height
 console.log(JSON.stringify({ pixels, referenceAndAlternateMatchSdk: true, courierMatchesSdk: true,
   mean: total / (pixels * 765), visibleMean: foregroundError / (foreground * 765),
   silhouetteIou: occlusion / foreground, worst: max / 765, pixelsAtOrAboveFivePercent: countAtOrAbove,
-  misses, attachedReturnAtOrAbove, fabricAtOrAbove, changedBranchCells,
+  misses, attachedReturnAtOrAbove, fabricAtOrAbove, changedBranchCells, courierContactShadowCells: shadowCells.size,
   missesByRenderedLayer: Object.fromEntries(missesByRenderedLayer),
   largestRegionsAtOrAbove25Percent: largestErrorRegions(highError, image.width, image.height),
   materialHoldout: { pixels: materialHoldout.count, mean: materialHoldout.sum / (materialHoldout.count * 765),

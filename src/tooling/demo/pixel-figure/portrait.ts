@@ -149,6 +149,7 @@ export function buildFigure(draw, alternate = false, attachedReturn = false, fab
       { id: 'shoulder-yoke', shape: capsule({ lean: 0, taper: 0, roundness: .25 }), color: 'linen',
         placement: span('shoulder-left', 'shoulder-right', 'narrow'), outline: false },
       { id: 'vest', shape: garment, color: 'linen', tint: alternate ? undefined : [-12, .01, -.10],
+        ...(!alternate ? { contactShadow: { from: 'tie', width: .16, strength: .23 } } : {}),
         toneEdge: alternate ? undefined : { at: .25, slope: -.32, softness: .12, tint: [0, 0, -.18] },
         contrast: fabricStudy ? .65 : alternate ? undefined : 0,
         ...(fabricStudy ? { materialSampling: 'area',

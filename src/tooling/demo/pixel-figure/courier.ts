@@ -31,7 +31,7 @@ export function buildCourier(draw, fabricStudy = false) {
       ]),
       { id: 'coat', shape: flare({ opening: .90, hem: 1, lean: .12 }), color: 'rose',
         shadeHue: { shadow: -18, highlight: 16 },
-        ...(fabricStudy ? { materialSampling: 'area',
+        ...(fabricStudy ? { materialSampling: 'area', contactShadow: { from: 'satchel-strap', width: .12, strength: .33 },
           folds: [{ at: .22, slope: .26, width: .16, depth: .7 },
             { at: .78, slope: -.25, width: .19, depth: -.65 }] } : {}),
         placement: cover(span('collar', 'skirt-hem', 'torso', 'join', 1.16, [.95, .82, 1.10]), [0, .92]),

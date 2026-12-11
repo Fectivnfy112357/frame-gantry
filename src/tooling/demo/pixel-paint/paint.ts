@@ -36,6 +36,7 @@ export interface Layer {
   opacity?: number
   edgeSampling?: 'hard' | 'area'
   materialSampling?: 'area'
+  contactShadow?: Pick<Layer, 'path' | 'contour'> & { width: number; strength: number }
   folds?: readonly { at: number; slope: number; width: number; depth: number }[]
   coveragePhase?: 'grid' | 'center'
   surface?: Surface
@@ -248,6 +249,19 @@ export function paintPixels({ width, height, background, layers, edgeSampling = 
     const bottom = Math.max(...shape.points.map(({ y }) => y))
     const left = Math.min(...shape.points.map(({ x }) => x))
     const right = Math.max(...shape.points.map(({ x }) => x))
+    const shadow = layer.contactShadow
+    if (shadow && (!(shadow.width > 0 && shadow.width <= 1) || !(shadow.strength >= 0 && shadow.strength <= 1))) {
+      throw new Error('Contact shadow width and strength must fit within [0, 1], with positive width')
+    }
+    const shadowPoints = shadow
+      ? adjustedOutline(formPath({ cmds: shadow.path, closed: true }).points, shadow.contour) : undefined
+    const shadowWidth = shadow ? shadow.width * Math.min(right - left, bottom - top) : 0
+    const shadowBounds = shadowPoints && {
+      left: Math.min(...shadowPoints.map((p) => p.x)) - shadowWidth,
+      right: Math.max(...shadowPoints.map((p) => p.x)) + shadowWidth,
+      top: Math.min(...shadowPoints.map((p) => p.y)) - shadowWidth,
+      bottom: Math.max(...shadowPoints.map((p) => p.y)) + shadowWidth
+    }
     const feather = (layer.feather ?? 0) * Math.min(right - left, bottom - top)
     const color = layer.color
     const tones = typeof color === 'string'
@@ -367,6 +381,12 @@ export function paintPixels({ width, height, background, layers, edgeSampling = 
           for (let c = 0; c < 3; c++) fill[c] += detail.tint[c] * weight
         }
         for (let c = 0; c < 3; c++) fill[c] = Math.max(0, Math.min(255, fill[c]))
+      }
+      if (shadow && shadowPoints && shadowBounds && shadowWidth > 0 &&
+        x >= shadowBounds.left && x <= shadowBounds.right && y >= shadowBounds.top && y <= shadowBounds.bottom) {
+        const t = Math.max(0, 1 - distanceToContour(shadowPoints, x, y) / shadowWidth)
+        const shade = 1 - shadow.strength * t * t * (3 - 2 * t)
+        for (let c = 0; c < 3; c++) fill[c] *= shade
       }
       return { fill, alpha, materialU, materialV }
     }
