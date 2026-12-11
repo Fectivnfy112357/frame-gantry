@@ -13,6 +13,7 @@ interface Shine {
 
 export interface Layer {
   path: PathCmd[]
+  clip?: PathCmd[]
   color: string | readonly [string, string, string]
   samples?: number
   outline?: string
@@ -56,6 +57,8 @@ export function paintPixels({ width, height, background, layers }: PixelArt) {
   for (const layer of layers) {
     const shape = formPath({ cmds: layer.path, closed: true })
     const { coverage } = coverageMask(width, height, shape.points.map(({ x, y }) => [x, y]), { subsamples: 1 })
+    const clip = layer.clip ? coverageMask(width, height,
+      formPath({ cmds: layer.clip, closed: true }).points.map(({ x, y }) => [x, y]), { subsamples: 1 }).coverage : undefined
     const top = Math.min(...shape.points.map(({ y }) => y))
     const bottom = Math.max(...shape.points.map(({ y }) => y))
     const left = Math.min(...shape.points.map(({ x }) => x))
@@ -73,7 +76,7 @@ export function paintPixels({ width, height, background, layers }: PixelArt) {
     for (let y = 1; y < height - 1; y++) {
       for (let x = 1; x < width - 1; x++) {
         const i = y * width + x
-        if (coverage[i] < 0.5) continue
+        if (coverage[i] < 0.5 || (clip && clip[i] < 0.5)) continue
         const edge = outline && [i - 1, i + 1, i - width, i + width].some((n) => coverage[n] < 0.5)
         const u = (x + 0.5 - left) / Math.max(1, right - left)
         const v = (y + 0.5 - top) / Math.max(1, bottom - top)

@@ -7,6 +7,7 @@ const input = 'out/pixel-paint-mvp/input-' + (fine ? 'fine' : 'standard')
 const component = input + '/root/hud/local-badge'
 mkdirSync(component + '/src', { recursive: true })
 cpSync('src/tooling/demo/pixel-paint/reference-scene.ts', component + '/src/index.ts')
+cpSync('src/tooling/demo/pixel-paint/art-direction.ts', component + '/src/art-direction.ts')
 const manifest = JSON.parse(readFileSync('tests/fixtures/component-roots/root-a/hud/local-badge/manifest.json', 'utf8'))
 manifest.themeTokens.consumes = []
 manifest.acceptance.colorDeviation.sampleRegions = []

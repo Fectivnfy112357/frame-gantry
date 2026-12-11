@@ -4,13 +4,15 @@ import { parseHex } from '../../../../packages/engine/raster/src/color.ts'
 import { paintPixels, type Layer } from './paint.ts'
 
 type Shape = 'oval' | 'lock' | 'bangs' | 'cap' | 'skirt' | 'apron' | 'tail' | 'tuft' | 'bow'
-type Color = 'blue' | 'cyan' | 'ink' | 'linen' | 'skin' | 'rose' | 'iris'
+type Color = 'blue' | 'cyan' | 'ink' | 'linen' | 'skin' | 'rose' | 'iris' | 'lash' | 'pleat' | 'pearl'
+  | 'ear' | 'coral' | 'cuff'
 type Horizontal = 'left' | 'center' | 'right'
 type Vertical = 'top' | 'upper' | 'middle' | 'lower' | 'bottom'
 
 export interface Part {
   id: string
   parent?: string
+  clipTo?: string
   shape: Shape | PathCmd[]
   color: Color
   size: [number, number]
@@ -19,9 +21,12 @@ export interface Part {
   mirror?: boolean
   outline?: boolean
   feather?: number
+  tint?: [number, number, number]
   shine?: { at: number; slope: number; width: number; strength: number }
   lighting?: 'satin' | 'skin' | 'folds' | 'enamel' | NonNullable<Layer['finish']>
 }
+
+export type ColorAdjustment = Partial<Record<Color, [number, number, number]>>
 
 const outlines: Record<Shape, string> = {
   oval: 'M .5 0 C .78 0 1 .22 1 .5 C 1 .78 .78 1 .5 1 C .22 1 0 .78 0 .5 C 0 .22 .22 0 .5 0 Z',
@@ -42,7 +47,13 @@ const tones: Record<Color, [number, number, number]> = {
   linen: [326, 0.09, 0.90],
   skin: [11, 0.65, 0.88],
   rose: [3, 0.69, 0.75],
-  iris: [208, 0.43, 0.53]
+  iris: [215, 0.37, 0.48],
+  lash: [316, 0.13, 0.24],
+  pleat: [26, 0.17, 0.34],
+  pearl: [35, 0.28, 0.95],
+  ear: [237, .21, .41],
+  coral: [6, .67, .70],
+  cuff: [25, .47, .79]
 }
 
 const finishes: Record<NonNullable<Part['lighting']>, NonNullable<Layer['finish']>> = {
@@ -95,11 +106,17 @@ function pathFor(shape: Shape | PathCmd[], left: number, top: number, w: number,
   return path
 }
 
-export function drawPixelScene({ cells, pitch, parts }: { cells: number; pitch: number; parts: Part[] }) {
+export function drawPixelScene({ cells, pitch, parts, colorAdjustment }: {
+  cells: number
+  pitch: number
+  parts: Part[]
+  colorAdjustment?: ColorAdjustment
+}) {
   const background = '#0b0f14'
   const bg = parseHex(background)
   const canvas = { x: 0, y: 0, w: cells, h: cells }
   const boxes = new Map<string, typeof canvas>()
+  const paths = new Map<string, PathCmd[]>()
   const layers: Layer[] = parts.map((part) => {
     const parent = part.parent ? boxes.get(part.parent) : canvas
     if (!parent) throw new Error('Unknown parent: ' + part.parent)
@@ -111,11 +128,20 @@ export function drawPixelScene({ cells, pitch, parts }: { cells: number; pitch: 
     const y = parent.y + parent.h * (yAnchor[vertical] + dy) - h / 2
     boxes.set(part.id, { x, y, w, h })
     const [hue, saturation, light] = tones[part.color]
+    const [hueShift, saturationShift, lightShift] = colorAdjustment?.[part.color] ?? [0, 0, 0]
+    const [localHue, localSaturation, localLight] = part.tint ?? [0, 0, 0]
     const contrast = part.color === 'skin' || part.color === 'linen' ? 0.58 : 1
     const shade = (delta: number, shift: number) =>
-      toHex(hslToRgb((hue + shift + 360) % 360, saturation, Math.max(0, Math.min(1, light + delta * contrast))))
+      toHex(hslToRgb(hue + hueShift + localHue + shift,
+        Math.max(0, Math.min(1, saturation + saturationShift + localSaturation)),
+        Math.max(0, Math.min(1, light + lightShift + localLight + delta * contrast))))
+    const path = pathFor(part.shape, x, y, w, h, part.mirror ?? false)
+    const clip = part.clipTo ? paths.get(part.clipTo) : undefined
+    if (part.clipTo && !clip) throw new Error('Unknown clipping shape: ' + part.clipTo)
+    paths.set(part.id, path)
     return {
-      path: pathFor(part.shape, x, y, w, h, part.mirror ?? false),
+      path,
+      ...(clip ? { clip } : {}),
       color: [shade(-0.18, 8), shade(0, 0), shade(0.22, -12)],
       samples: 80,
       ...(part.outline === false ? {} : { outline: shade(-0.24, 4) }),
@@ -125,6 +151,7 @@ export function drawPixelScene({ cells, pitch, parts }: { cells: number; pitch: 
     }
   })
   const logical = paintPixels({ width: cells, height: cells, background, layers })
+  if (pitch === 1) return logical
   const width = cells * pitch
   const pixels = new Uint8ClampedArray(width * width * 4)
   for (let y = 0; y < width; y++) {
