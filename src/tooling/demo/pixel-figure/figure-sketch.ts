@@ -17,6 +17,8 @@ type Point = { x: number; y: number }
 type Placement = { kind: 'frame'; at: Joint; width: Width; height: Width }
   | { kind: 'span'; from: Joint; to: Joint; width: Width; overlap: 'none' | 'join' }
   | { kind: 'ribbon'; through: Joint[]; width: Width; profile: 'flowing' | 'tapered'; edges?: RibbonEdges }
+  | { kind: 'band'; on: string; along: Range; across: Range }
+type Range = readonly [number, number]
 type EdgeProfile = readonly [number, number, number]
 type RibbonEdges = { left: EdgeProfile; right: EdgeProfile }
 type Width = keyof typeof widths
@@ -24,8 +26,8 @@ const widths = { detail: .018, finger: .028, narrow: .045, limb: .067, sleeve: .
   head: .142, torso: .167, skirt: .201, flowing: .232 } as const
 
 type Piece = Omit<Part, 'parent' | 'offset' | 'at' | 'size' | 'rotation' | 'resolvedPath' | 'shape'> & (
-  { placement: Exclude<Placement, { kind: 'ribbon' }>; shape: Part['shape'] }
-  | { placement: Extract<Placement, { kind: 'ribbon' }>; shape?: never }
+  { placement: Extract<Placement, { kind: 'frame' | 'span' }>; shape: Part['shape'] }
+  | { placement: Extract<Placement, { kind: 'ribbon' | 'band' }>; shape?: never }
 )
 type Gesture = 'rest' | 'touch-collar' | 'wave'
 
@@ -48,7 +50,42 @@ export const figureSketchTools = {
     ({ kind: 'span', from, to, width, overlap }),
   ribbon: (through: Joint[], width: Width, profile: 'flowing' | 'tapered',
     edges?: RibbonEdges): Extract<Placement, { kind: 'ribbon' }> =>
-    ({ kind: 'ribbon', through, width, profile, edges })
+    ({ kind: 'ribbon', through, width, profile, edges }),
+  band: (on: string, along: Range, across: Range): Extract<Placement, { kind: 'band' }> =>
+    ({ kind: 'band', on, along, across })
+}
+
+function mixPoint(a: Point, b: Point, t: number): Point {
+  return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }
+}
+
+function polygonPath(polygon: Point[]): PathCmd[] {
+  const commands: PathCmd[] = polygon.map(({ x, y }, index) => [index === 0 ? 'M' : 'L', x, y])
+  commands.push(['Z'])
+  return commands
+}
+
+function bandPolygon(polygon: Point[], along: Range, across: Range): Point[] {
+  for (const [start, end] of [along, across]) {
+    if (!(start >= 0 && start < end && end <= 1)) throw new Error('Band intervals must increase within [0, 1]')
+  }
+  const last = polygon.length / 2 - 1
+  const [start, end] = along.map((t) => t * last)
+  const stations = [start]
+  for (let i = Math.floor(start) + 1; i < end; i++) stations.push(i)
+  if (stations.length === 1) stations.push((start + end) / 2)
+  stations.push(end)
+  const sections = stations.map((station) => {
+    const i = Math.min(Math.floor(station), last - 1)
+    const a = mixPoint(polygon[i], polygon[i + 1], station - i)
+    const b = mixPoint(polygon[polygon.length - 1 - i], polygon[polygon.length - 2 - i], station - i)
+    const t = (station - start) / (end - start)
+    const taper = Math.min(1, t * 8, (1 - t) * 8)
+    const middle = (across[0] + across[1]) / 2
+    const half = (across[1] - across[0]) * taper / 2
+    return [mixPoint(a, b, middle - half), mixPoint(a, b, middle + half)]
+  })
+  return [...sections.map(([left]) => left), ...sections.reverse().map(([, right]) => right)]
 }
 
 function edgeScale([root, middle, tip]: EdgeProfile, t: number): number {
@@ -133,7 +170,14 @@ function figureAnchors({ cols, rows, proportion, stance, hands }: FigureSketch) 
 
 export function compileFigureSketch(sketch: FigureSketch) {
   const { anchors, height } = figureAnchors(sketch)
+  const ribbons = new Map<string, Point[]>()
   const parts: Part[] = sketch.pieces.map(({ placement, ...part }) => {
+    if (placement.kind === 'band') {
+      const parent = ribbons.get(placement.on)
+      if (!parent) throw new Error('A band requires an earlier unclipped ribbon: ' + placement.on)
+      return { ...part, shape: 'oval', size: [1, 1], coverageSamples: 4,
+        clipTo: placement.on, resolvedPath: polygonPath(bandPolygon(parent, placement.along, placement.across)) }
+    }
     const width = widths[placement.width] * height
     if (placement.kind === 'ribbon') {
       const { points } = pathSpline({ points: placement.through.map((name) => anchors[name]), segments: 10 })
@@ -154,9 +198,8 @@ export function compileFigureSketch(sketch: FigureSketch) {
       const polygon = placement.edges
         ? [...outline(placement.edges.left).slice(0, points.length), ...outline(placement.edges.right).slice(points.length)]
         : outline()
-      const commands: PathCmd[] = polygon.map(({ x, y }, index) => [index === 0 ? 'M' : 'L', x, y])
-      commands.push(['Z'])
-      return { ...part, shape: 'oval', size: [1, 1], coverageSamples: 4, resolvedPath: commands }
+      if (!part.clipTo) ribbons.set(part.id, polygon)
+      return { ...part, shape: 'oval', size: [1, 1], coverageSamples: 4, resolvedPath: polygonPath(polygon) }
     }
     if (!part.shape) throw new Error('A frame or span requires a shape: ' + part.id)
     if (placement.kind === 'frame') {
