@@ -1,0 +1,35 @@
+{
+  "kind": "shape",
+  "id": "triangle",
+  "parts": [
+    {
+      "id": "body",
+      "contour": [
+        {
+          "x": 0,
+          "y": 0
+        },
+        {
+          "x": 4,
+          "y": 0
+        },
+        {
+          "x": 0,
+          "y": 3
+        },
+        {
+          "x": 0,
+          "y": 0
+        }
+      ]
+    }
+  ],
+  "layers": [
+    {
+      "order": 0,
+      "parts": [
+        "body"
+      ]
+    }
+  ]
+}

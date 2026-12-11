@@ -257,7 +257,15 @@ export const CAMERA_RIG_SPEC: MemberSpec = spec({
       azimuth: num(),
       elevation: num()
     },
-    ['kind', 'target', 'distance']
+    ['kind', 'target', 'distance'],
+    {
+      branchGroups: CAMERA_KINDS.map((kind) => ({
+        id: 'camera-angle-default-' + kind,
+        relation: 'conditional-default' as const,
+        when: { member: 'kind', equals: kind },
+        defaults: { azimuth: KIND_DEFAULTS[kind].azimuth, elevation: KIND_DEFAULTS[kind].elevation }
+      }))
+    }
   ),
   defaults: { fov: 35, roll: 0 },
   errors: [

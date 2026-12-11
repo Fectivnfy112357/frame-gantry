@@ -248,8 +248,48 @@ class UsageError extends Error {
   }
 }
 
+export async function runDescribeCommand(argv: string[]): Promise<number> {
+  const command = argv[0]
+  if (command === 'describe') {
+    let ns: string | undefined
+    let json = false
+    for (let i = 1; i < argv.length; i++) {
+      const arg = argv[i]
+      if (arg === '--json') json = true
+      else if (arg === '--ns') {
+        ns = argv[++i]
+        if (!ns) throw new UsageError('E_USAGE', 'describe --ns requires a namespace')
+      } else throw new UsageError('E_USAGE', 'unknown describe option: ' + arg)
+    }
+    const result = (await import('@framegantry/sdk')).describe(ns)
+    process.stdout.write(
+      json
+        ? JSON.stringify(result) + '\n'
+        : result.namespaces.map((x) => x.namespace + '.' + x.member + ' — ' + x.summary).join('\n') + '\n'
+    )
+    return 0
+  }
+  if (command === 'check') {
+    if (argv.length !== 2) throw new UsageError('E_USAGE', 'usage: framegantry check <doc-file>')
+    const path = resolve(argv[1] as string)
+    if (!existsSync(path)) throw new UsageError('E_USAGE', 'cannot read doc: ' + path)
+    const input = JSON.parse(readFileSync(path, 'utf8')) as unknown
+    const result = (await import('@framegantry/sdk')).checkDoc(input)
+    if (result.ok) {
+      process.stdout.write('check: PASS kind=' + result.kind + '\n')
+      return 0
+    }
+    for (const issue of result.errors)
+      process.stdout.write('check: FAIL ' + issue.code + ' ' + issue.path + ': ' + issue.message + '\n')
+    return 10
+  }
+  return -1
+}
+
 export async function main(argv: string[]): Promise<number> {
   try {
+    const metaCode = await runDescribeCommand(argv)
+    if (metaCode >= 0) return metaCode
     const args = parseArgs(argv)
     if (args.help) {
       process.stdout.write(HELP_TEXT ?? '')

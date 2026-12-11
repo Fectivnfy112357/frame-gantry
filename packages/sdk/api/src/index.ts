@@ -1,5 +1,6 @@
 export * from './define-project.ts'
 export * from './define-doc.ts'
+export * from './describe.ts'
 export * from './check-doc.ts'
 export * from './normalize.ts'
 export * from './resolve.ts'

@@ -158,16 +158,30 @@ export const PATH_SPEC: MemberSpec = spec({
   dir: 'geometry',
   summary: '路径（M/L/Q/C/Z）与三次段自适应细分 → 采样多边形；snap 打开时贴格吸附',
   level: 'L0',
-  params: obj({
-    cmds: arr({ type: 'array', description: '[M|L|Q|C|Z, ...numbers]' }, { description: '与 bezier 二选一' }),
-    bezier: obj(
-      { points: arr(obj({ x: num(), y: num() }, ['x', 'y']), { minItems: 4 }), segments: num({ minimum: 1 }) },
-      ['points']
-    ),
-    closed: bool(),
-    tolerance: num({ minimum: 0 }),
-    snap: obj({ cell: num({ minimum: 0 }), densify: bool() }, ['cell'])
-  }),
+  params: obj(
+    {
+      cmds: arr({ type: 'array', description: '[M|L|Q|C|Z, ...numbers]' }, { description: '与 bezier 二选一' }),
+      bezier: obj(
+        { points: arr(obj({ x: num(), y: num() }, ['x', 'y']), { minItems: 4 }), segments: num({ minimum: 1 }) },
+        ['points']
+      ),
+      closed: bool(),
+      tolerance: num({ minimum: 0 }),
+      snap: obj({ cell: num({ minimum: 0 }), densify: bool() }, ['cell'])
+    },
+    [],
+    {
+      branchGroups: [
+        { id: 'path-source', relation: 'exactly-one', members: ['cmds', 'bezier'] },
+        {
+          id: 'path-snap-default',
+          relation: 'conditional-default',
+          when: { member: 'cmds', anyOf: ['cmds', 'bezier'] },
+          defaults: { snap: false }
+        }
+      ]
+    }
+  ),
   defaults: { tolerance: DEFAULT_TOLERANCE, closed: false },
   errors: [
     'E_AUTHORING_PATH_INPUT',

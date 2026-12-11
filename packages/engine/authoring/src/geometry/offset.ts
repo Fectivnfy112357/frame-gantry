@@ -230,9 +230,17 @@ export const OFFSET_SPEC: MemberSpec = spec({
       delta: num(),
       join: str(['miter', 'round', 'bevel']),
       miterLimit: num({ minimum: 1 }),
-      widths: arr(num({ minimum: 0 }), { minItems: 2, description: '每点半宽；给定时走 ribbon' })
+      widths: arr(num({ minimum: 0 }), { minItems: 2, description: '每点半宽；给定时走 ribbon' }),
+      width: num({ minimum: 0 }),
+      role: str()
     },
-    ['path']
+    ['path'],
+    {
+      branchGroups: [
+        { id: 'offset-mode', relation: 'exactly-one', members: ['delta', 'widths', 'width'] },
+        { id: 'stroke-role', relation: 'requires', when: { member: 'width' }, members: ['role'] }
+      ]
+    }
   ),
   defaults: { join: 'miter', miterLimit: 4 },
   errors: [

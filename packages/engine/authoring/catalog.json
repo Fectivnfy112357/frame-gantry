@@ -33,7 +33,10 @@
                       "type": "number"
                     }
                   },
-                  "required": ["x", "y"],
+                  "required": [
+                    "x",
+                    "y"
+                  ],
                   "additionalProperties": false
                 },
                 "minItems": 4
@@ -43,7 +46,9 @@
                 "minimum": 1
               }
             },
-            "required": ["points"],
+            "required": [
+              "points"
+            ],
             "additionalProperties": false
           },
           "closed": {
@@ -64,12 +69,38 @@
                 "type": "boolean"
               }
             },
-            "required": ["cell"],
+            "required": [
+              "cell"
+            ],
             "additionalProperties": false
           }
         },
         "required": [],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "branchGroups": [
+          {
+            "id": "path-source",
+            "relation": "exactly-one",
+            "members": [
+              "cmds",
+              "bezier"
+            ]
+          },
+          {
+            "id": "path-snap-default",
+            "relation": "conditional-default",
+            "when": {
+              "member": "cmds",
+              "anyOf": [
+                "cmds",
+                "bezier"
+              ]
+            },
+            "defaults": {
+              "snap": false
+            }
+          }
+        ]
       },
       "defaults": {
         "tolerance": 0.25,
@@ -105,7 +136,10 @@
                   "type": "number"
                 }
               },
-              "required": ["x", "y"],
+              "required": [
+                "x",
+                "y"
+              ],
               "additionalProperties": false
             },
             "minItems": 2,
@@ -116,7 +150,11 @@
           },
           "join": {
             "type": "string",
-            "enum": ["miter", "round", "bevel"]
+            "enum": [
+              "miter",
+              "round",
+              "bevel"
+            ]
           },
           "miterLimit": {
             "type": "number",
@@ -130,10 +168,40 @@
             },
             "minItems": 2,
             "description": "每点半宽；给定时走 ribbon"
+          },
+          "width": {
+            "type": "number",
+            "minimum": 0
+          },
+          "role": {
+            "type": "string"
           }
         },
-        "required": ["path"],
-        "additionalProperties": false
+        "required": [
+          "path"
+        ],
+        "additionalProperties": false,
+        "branchGroups": [
+          {
+            "id": "offset-mode",
+            "relation": "exactly-one",
+            "members": [
+              "delta",
+              "widths",
+              "width"
+            ]
+          },
+          {
+            "id": "stroke-role",
+            "relation": "requires",
+            "when": {
+              "member": "width"
+            },
+            "members": [
+              "role"
+            ]
+          }
+        ]
       },
       "defaults": {
         "join": "miter",
@@ -160,7 +228,11 @@
         "properties": {
           "op": {
             "type": "string",
-            "enum": ["union", "subtract", "intersect"]
+            "enum": [
+              "union",
+              "subtract",
+              "intersect"
+            ]
           },
           "a": {
             "type": "array",
@@ -174,7 +246,10 @@
                   "type": "number"
                 }
               },
-              "required": ["x", "y"],
+              "required": [
+                "x",
+                "y"
+              ],
               "additionalProperties": false
             },
             "minItems": 3,
@@ -192,14 +267,21 @@
                   "type": "number"
                 }
               },
-              "required": ["x", "y"],
+              "required": [
+                "x",
+                "y"
+              ],
               "additionalProperties": false
             },
             "minItems": 3,
             "description": "闭合多边形，首尾不重复"
           }
         },
-        "required": ["op", "a", "b"],
+        "required": [
+          "op",
+          "a",
+          "b"
+        ],
         "additionalProperties": false
       },
       "defaults": {},
@@ -231,7 +313,10 @@
                   "type": "number"
                 }
               },
-              "required": ["x", "y"],
+              "required": [
+                "x",
+                "y"
+              ],
               "additionalProperties": false
             },
             "minItems": 2,
@@ -250,14 +335,20 @@
                     "type": "number"
                   }
                 },
-                "required": ["x", "y"],
+                "required": [
+                  "x",
+                  "y"
+                ],
                 "additionalProperties": false
               },
               "dirDeg": {
                 "type": "number"
               }
             },
-            "required": ["point", "dirDeg"],
+            "required": [
+              "point",
+              "dirDeg"
+            ],
             "additionalProperties": false
           },
           "count": {
@@ -276,12 +367,18 @@
             "type": "number"
           }
         },
-        "required": ["path", "axis"],
+        "required": [
+          "path",
+          "axis"
+        ],
         "additionalProperties": false
       },
       "defaults": {
         "count": 1,
-        "step": [0, 0],
+        "step": [
+          0,
+          0
+        ],
         "at": 0
       },
       "errors": [
@@ -312,18 +409,26 @@
                   "type": "number"
                 }
               },
-              "required": ["x", "y"],
+              "required": [
+                "x",
+                "y"
+              ],
               "additionalProperties": false
             },
             "minItems": 3,
             "description": "闭合多边形，首尾不重复"
           }
         },
-        "required": ["path"],
+        "required": [
+          "path"
+        ],
         "additionalProperties": false
       },
       "defaults": {},
-      "errors": ["E_AUTHORING_MEASURE_INPUT", "E_AUTHORING_MEASURE_DEGENERATE"]
+      "errors": [
+        "E_AUTHORING_MEASURE_INPUT",
+        "E_AUTHORING_MEASURE_DEGENERATE"
+      ]
     },
     {
       "name": "path.spline",
@@ -346,7 +451,10 @@
                   "type": "number"
                 }
               },
-              "required": ["x", "y"],
+              "required": [
+                "x",
+                "y"
+              ],
               "additionalProperties": false
             },
             "minItems": 2
@@ -378,7 +486,10 @@
                       "type": "number"
                     }
                   },
-                  "required": ["x", "y"],
+                  "required": [
+                    "x",
+                    "y"
+                  ],
                   "additionalProperties": false
                 },
                 "minItems": 8
@@ -398,16 +509,51 @@
                     "type": "boolean"
                   }
                 },
-                "required": ["cell"],
+                "required": [
+                  "cell"
+                ],
                 "additionalProperties": false
               }
             },
-            "required": ["contour"],
+            "required": [
+              "contour"
+            ],
             "additionalProperties": false
           }
         },
         "required": [],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "branchGroups": [
+          {
+            "id": "spline-source",
+            "relation": "exactly-one",
+            "members": [
+              "points",
+              "fit"
+            ]
+          },
+          {
+            "id": "closed-fit-default",
+            "relation": "conditional-default",
+            "when": {
+              "member": "fit"
+            },
+            "defaults": {
+              "closed": true
+            }
+          },
+          {
+            "id": "closed-points-default",
+            "relation": "conditional-default",
+            "when": {
+              "member": "fit",
+              "present": false
+            },
+            "defaults": {
+              "closed": false
+            }
+          }
+        ]
       },
       "defaults": {
         "tension": 0.5,
@@ -446,7 +592,10 @@
                   "type": "number"
                 }
               },
-              "required": ["x", "y"],
+              "required": [
+                "x",
+                "y"
+              ],
               "additionalProperties": false
             },
             "minItems": 2
@@ -466,7 +615,10 @@
                       "type": "number"
                     }
                   },
-                  "required": ["x", "y"],
+                  "required": [
+                    "x",
+                    "y"
+                  ],
                   "additionalProperties": false
                 }
               },
@@ -486,13 +638,27 @@
             "maximum": 1
           }
         },
-        "required": ["s"],
-        "additionalProperties": false
+        "required": [
+          "s"
+        ],
+        "additionalProperties": false,
+        "branchGroups": [
+          {
+            "id": "path-source",
+            "relation": "exactly-one",
+            "members": [
+              "points",
+              "spline"
+            ]
+          }
+        ]
       },
-      "defaults": {
-        "s": 0
-      },
-      "errors": ["E_AUTHORING_PATH_S", "E_AUTHORING_PATH_INPUT", "E_AUTHORING_PATH_DEGENERATE"]
+      "defaults": {},
+      "errors": [
+        "E_AUTHORING_PATH_S",
+        "E_AUTHORING_PATH_INPUT",
+        "E_AUTHORING_PATH_DEGENERATE"
+      ]
     },
     {
       "name": "geo.module",
@@ -505,7 +671,15 @@
         "properties": {
           "kind": {
             "type": "string",
-            "enum": ["wall", "column", "beam", "stair", "opening", "ramp", "rail"]
+            "enum": [
+              "wall",
+              "column",
+              "beam",
+              "stair",
+              "opening",
+              "ramp",
+              "rail"
+            ]
           },
           "params": {
             "type": "object",
@@ -533,7 +707,11 @@
                 "maxItems": 2
               }
             },
-            "required": ["cols", "rows", "spacing"],
+            "required": [
+              "cols",
+              "rows",
+              "spacing"
+            ],
             "additionalProperties": false
           },
           "openings": {
@@ -554,19 +732,30 @@
                   "type": "number"
                 }
               },
-              "required": ["x", "y", "w", "h"],
+              "required": [
+                "x",
+                "y",
+                "w",
+                "h"
+              ],
               "additionalProperties": false
             }
           }
         },
-        "required": ["kind", "params"],
+        "required": [
+          "kind",
+          "params"
+        ],
         "additionalProperties": false
       },
       "defaults": {
         "grid": {
           "cols": 1,
           "rows": 1,
-          "spacing": [0, 0]
+          "spacing": [
+            0,
+            0
+          ]
         },
         "openings": []
       },
@@ -600,7 +789,10 @@
           },
           "kind": {
             "type": "string",
-            "enum": ["linear", "ring"]
+            "enum": [
+              "linear",
+              "ring"
+            ]
           },
           "radius": {
             "type": "number",
@@ -615,12 +807,32 @@
             "maxItems": 3
           }
         },
-        "required": ["count", "step"],
-        "additionalProperties": false
+        "required": [
+          "count",
+          "step"
+        ],
+        "additionalProperties": false,
+        "branchGroups": [
+          {
+            "id": "ring-radius",
+            "relation": "requires",
+            "when": {
+              "member": "kind",
+              "equals": "ring"
+            },
+            "members": [
+              "radius"
+            ]
+          }
+        ]
       },
       "defaults": {
         "kind": "linear",
-        "origin": [0, 0, 0]
+        "origin": [
+          0,
+          0,
+          0
+        ]
       },
       "errors": [
         "E_AUTHORING_ARRAY_INPUT",
@@ -664,7 +876,10 @@
                 "maxItems": 3
               }
             },
-            "required": ["min", "max"],
+            "required": [
+              "min",
+              "max"
+            ],
             "additionalProperties": false
           },
           "seed": {
@@ -688,12 +903,19 @@
                   "minimum": 0
                 }
               },
-              "required": ["center", "radius"],
+              "required": [
+                "center",
+                "radius"
+              ],
               "additionalProperties": false
             }
           }
         },
-        "required": ["count", "region", "seed"],
+        "required": [
+          "count",
+          "region",
+          "seed"
+        ],
         "additionalProperties": false
       },
       "defaults": {
@@ -719,7 +941,16 @@
         "properties": {
           "baseRole": {
             "type": "string",
-            "enum": ["base", "shadow", "mid", "highlight", "skin", "hair", "cloth", "metal"]
+            "enum": [
+              "base",
+              "shadow",
+              "mid",
+              "highlight",
+              "skin",
+              "hair",
+              "cloth",
+              "metal"
+            ]
           },
           "levels": {
             "type": "number",
@@ -728,16 +959,29 @@
           },
           "curve": {
             "type": "string",
-            "enum": ["linear", "ease-in", "ease-out", "monotone"]
+            "enum": [
+              "linear",
+              "ease-in",
+              "ease-out",
+              "monotone"
+            ]
           }
         },
-        "required": ["baseRole", "levels"],
+        "required": [
+          "baseRole",
+          "levels"
+        ],
         "additionalProperties": false
       },
       "defaults": {
         "curve": "linear"
       },
-      "errors": ["E_AUTHORING_RAMP_INPUT", "E_AUTHORING_RAMP_ROLE", "E_AUTHORING_RAMP_LEVELS", "E_AUTHORING_RAMP_CURVE"]
+      "errors": [
+        "E_AUTHORING_RAMP_INPUT",
+        "E_AUTHORING_RAMP_ROLE",
+        "E_AUTHORING_RAMP_LEVELS",
+        "E_AUTHORING_RAMP_CURVE"
+      ]
     },
     {
       "name": "cel.shade",
@@ -775,7 +1019,10 @@
                 "minimum": 0
               }
             },
-            "required": ["dir", "intensity"],
+            "required": [
+              "dir",
+              "intensity"
+            ],
             "additionalProperties": false
           },
           "regions": {
@@ -798,7 +1045,10 @@
                         "type": "number"
                       }
                     },
-                    "required": ["x", "y"],
+                    "required": [
+                      "x",
+                      "y"
+                    ],
                     "additionalProperties": false
                   },
                   "minItems": 3,
@@ -824,7 +1074,11 @@
                         "maxItems": 2
                       }
                     },
-                    "required": ["x", "y", "normal"],
+                    "required": [
+                      "x",
+                      "y",
+                      "normal"
+                    ],
                     "additionalProperties": false
                   }
                 },
@@ -848,7 +1102,10 @@
                       "minimum": 0
                     }
                   },
-                  "required": ["dir", "intensity"],
+                  "required": [
+                    "dir",
+                    "intensity"
+                  ],
                   "additionalProperties": false
                 },
                 "baseLevel": {
@@ -873,7 +1130,10 @@
                       },
                       "falloff": {
                         "type": "string",
-                        "enum": ["point", "edge"]
+                        "enum": [
+                          "point",
+                          "edge"
+                        ]
                       },
                       "dir": {
                         "type": "array",
@@ -888,7 +1148,11 @@
                         "minimum": 0
                       }
                     },
-                    "required": ["x", "y", "gain"],
+                    "required": [
+                      "x",
+                      "y",
+                      "gain"
+                    ],
                     "additionalProperties": false
                   }
                 },
@@ -902,7 +1166,10 @@
                       "type": "number"
                     }
                   },
-                  "required": ["from", "to"],
+                  "required": [
+                    "from",
+                    "to"
+                  ],
                   "additionalProperties": false
                 },
                 "alt": {
@@ -937,16 +1204,35 @@
                 }
               }
             },
-            "required": ["cols", "rows", "colors"],
+            "required": [
+              "cols",
+              "rows",
+              "colors"
+            ],
             "additionalProperties": false
           }
         },
-        "required": ["ramp", "regions"],
-        "additionalProperties": false
+        "required": [
+          "ramp"
+        ],
+        "additionalProperties": false,
+        "branchGroups": [
+          {
+            "id": "shade-input",
+            "relation": "exactly-one",
+            "members": [
+              "regions",
+              "field"
+            ]
+          }
+        ]
       },
       "defaults": {
         "light": {
-          "dir": [0, -1],
+          "dir": [
+            0,
+            -1
+          ],
           "intensity": 1,
           "ambient": 0.2
         }
@@ -990,7 +1276,10 @@
           },
           "space": {
             "type": "string",
-            "enum": ["rgb", "hsl"]
+            "enum": [
+              "rgb",
+              "hsl"
+            ]
           },
           "samples": {
             "type": "number",
@@ -1004,7 +1293,12 @@
               "properties": {
                 "axis": {
                   "type": "string",
-                  "enum": ["x", "y", "r", "region"]
+                  "enum": [
+                    "x",
+                    "y",
+                    "r",
+                    "region"
+                  ]
                 },
                 "stops": {
                   "type": "array",
@@ -1020,7 +1314,10 @@
                         "type": "string"
                       }
                     },
-                    "required": ["at", "color"],
+                    "required": [
+                      "at",
+                      "color"
+                    ],
                     "additionalProperties": false
                   },
                   "minItems": 2
@@ -1037,7 +1334,10 @@
                         "type": "number"
                       }
                     },
-                    "required": ["x", "y"],
+                    "required": [
+                      "x",
+                      "y"
+                    ],
                     "additionalProperties": false
                   }
                 },
@@ -1047,16 +1347,56 @@
                   "maximum": 4096
                 }
               },
-              "required": ["axis", "stops"],
-              "additionalProperties": false
+              "required": [
+                "axis",
+                "stops"
+              ],
+              "additionalProperties": false,
+              "branchGroups": [
+                {
+                  "id": "region-polygon",
+                  "relation": "requires",
+                  "when": {
+                    "member": "axis",
+                    "equals": "region"
+                  },
+                  "members": [
+                    "region"
+                  ]
+                },
+                {
+                  "id": "band-samples-fallback",
+                  "relation": "derived-default",
+                  "members": [
+                    "samples"
+                  ],
+                  "from": "steps"
+                }
+              ]
             }
           }
         },
-        "required": ["from", "to", "steps", "derivesFrom"],
-        "additionalProperties": false
+        "required": [
+          "from",
+          "to",
+          "steps",
+          "derivesFrom"
+        ],
+        "additionalProperties": false,
+        "branchGroups": [
+          {
+            "id": "samples-from-steps",
+            "relation": "derived-default",
+            "members": [
+              "samples"
+            ],
+            "from": "steps"
+          }
+        ]
       },
       "defaults": {
-        "space": "rgb"
+        "space": "rgb",
+        "bands": []
       },
       "errors": [
         "E_AUTHORING_PALETTE_INPUT",
@@ -1097,7 +1437,11 @@
             }
           }
         },
-        "required": ["palette", "maxOutOfPalette", "colors"],
+        "required": [
+          "palette",
+          "maxOutOfPalette",
+          "colors"
+        ],
         "additionalProperties": false
       },
       "defaults": {},
@@ -1119,7 +1463,12 @@
         "properties": {
           "grade": {
             "type": "string",
-            "enum": ["unlit", "flat", "pbr-basic", "pbr-full"]
+            "enum": [
+              "unlit",
+              "flat",
+              "pbr-basic",
+              "pbr-full"
+            ]
           },
           "base": {
             "type": "string"
@@ -1135,7 +1484,10 @@
             "maximum": 1
           }
         },
-        "required": ["grade", "base"],
+        "required": [
+          "grade",
+          "base"
+        ],
         "additionalProperties": false
       },
       "defaults": {
@@ -1160,7 +1512,11 @@
         "properties": {
           "noise": {
             "type": "string",
-            "enum": ["value", "fbm", "worley"]
+            "enum": [
+              "value",
+              "fbm",
+              "worley"
+            ]
           },
           "scale": {
             "type": "number",
@@ -1180,7 +1536,12 @@
             "maximum": 4096
           }
         },
-        "required": ["noise", "scale", "amount", "seed"],
+        "required": [
+          "noise",
+          "scale",
+          "amount",
+          "seed"
+        ],
         "additionalProperties": false
       },
       "defaults": {
@@ -1206,7 +1567,13 @@
         "properties": {
           "kind": {
             "type": "string",
-            "enum": ["three-point", "ambient", "rim", "utility", "daylight"]
+            "enum": [
+              "three-point",
+              "ambient",
+              "rim",
+              "utility",
+              "daylight"
+            ]
           },
           "key": {
             "type": "object",
@@ -1227,7 +1594,10 @@
                 "minimum": 0
               }
             },
-            "required": ["dir", "intensity"],
+            "required": [
+              "dir",
+              "intensity"
+            ],
             "additionalProperties": false,
             "nullable": true
           },
@@ -1250,7 +1620,10 @@
                 "minimum": 0
               }
             },
-            "required": ["dir", "intensity"],
+            "required": [
+              "dir",
+              "intensity"
+            ],
             "additionalProperties": false,
             "nullable": true
           },
@@ -1273,7 +1646,10 @@
                 "minimum": 0
               }
             },
-            "required": ["dir", "intensity"],
+            "required": [
+              "dir",
+              "intensity"
+            ],
             "additionalProperties": false,
             "nullable": true
           },
@@ -1288,12 +1664,16 @@
                 "minimum": 0
               }
             },
-            "required": ["intensity"],
+            "required": [
+              "intensity"
+            ],
             "additionalProperties": false,
             "nullable": true
           }
         },
-        "required": ["kind"],
+        "required": [
+          "kind"
+        ],
         "additionalProperties": false
       },
       "defaults": {
@@ -1351,7 +1731,9 @@
           },
           "units": {
             "type": "string",
-            "enum": ["design"]
+            "enum": [
+              "design"
+            ]
           }
         },
         "required": [],
@@ -1367,7 +1749,11 @@
         },
         "units": "design"
       },
-      "errors": ["E_AUTHORING_RIG_INPUT", "E_AUTHORING_RIG_UNITS", "E_AUTHORING_RIG_PROPORTION"]
+      "errors": [
+        "E_AUTHORING_RIG_INPUT",
+        "E_AUTHORING_RIG_UNITS",
+        "E_AUTHORING_RIG_PROPORTION"
+      ]
     },
     {
       "name": "figure.fk",
@@ -1405,7 +1791,10 @@
                 }
               }
             },
-            "required": ["joints", "bones"],
+            "required": [
+              "joints",
+              "bones"
+            ],
             "additionalProperties": false
           },
           "angles": {
@@ -1424,13 +1813,30 @@
             "maxItems": 2
           }
         },
-        "required": ["rig", "angles"],
-        "additionalProperties": false
+        "required": [
+          "rig"
+        ],
+        "additionalProperties": false,
+        "branchGroups": [
+          {
+            "id": "root-from-rig",
+            "relation": "derived-default",
+            "members": [
+              "root"
+            ],
+            "from": "rig.joints[hip] or rig.bones[0][0]"
+          }
+        ]
       },
       "defaults": {
         "angles": {}
       },
-      "errors": ["E_AUTHORING_FK_INPUT", "E_AUTHORING_FK_RIG", "E_AUTHORING_FK_JOINT", "E_AUTHORING_FK_ANGLE"]
+      "errors": [
+        "E_AUTHORING_FK_INPUT",
+        "E_AUTHORING_FK_RIG",
+        "E_AUTHORING_FK_JOINT",
+        "E_AUTHORING_FK_ANGLE"
+      ]
     },
     {
       "name": "figure.ik",
@@ -1475,13 +1881,21 @@
             "nullable": true
           }
         },
-        "required": ["root", "target", "lengths"],
+        "required": [
+          "root",
+          "target",
+          "lengths"
+        ],
         "additionalProperties": false
       },
       "defaults": {
         "poleHint": null
       },
-      "errors": ["E_AUTHORING_IK_INPUT", "E_AUTHORING_IK_TARGET", "E_AUTHORING_IK_LENGTH"]
+      "errors": [
+        "E_AUTHORING_IK_INPUT",
+        "E_AUTHORING_IK_TARGET",
+        "E_AUTHORING_IK_LENGTH"
+      ]
     },
     {
       "name": "figure.attach",
@@ -1504,7 +1918,10 @@
                   "type": "number"
                 }
               },
-              "required": ["x", "y"],
+              "required": [
+                "x",
+                "y"
+              ],
               "additionalProperties": false
             },
             "minItems": 2,
@@ -1530,11 +1947,17 @@
             "type": "number"
           }
         },
-        "required": ["part", "joint"],
+        "required": [
+          "part",
+          "joint"
+        ],
         "additionalProperties": false
       },
       "defaults": {
-        "offset": [0, 0],
+        "offset": [
+          0,
+          0
+        ],
         "rotation": 0
       },
       "errors": [
@@ -1562,7 +1985,12 @@
           },
           "family": {
             "type": "string",
-            "enum": ["sans", "serif", "mono", "cjk"]
+            "enum": [
+              "sans",
+              "serif",
+              "mono",
+              "cjk"
+            ]
           },
           "vertical": {
             "type": "boolean"
@@ -1573,7 +2001,11 @@
             "maximum": 900
           }
         },
-        "required": ["text", "scale", "family"],
+        "required": [
+          "text",
+          "scale",
+          "family"
+        ],
         "additionalProperties": false
       },
       "defaults": {
@@ -1612,7 +2044,10 @@
                 "minimum": 0
               }
             },
-            "required": ["w", "h"],
+            "required": [
+              "w",
+              "h"
+            ],
             "additionalProperties": false
           },
           "tracking": {
@@ -1630,7 +2065,10 @@
             "type": "boolean"
           }
         },
-        "required": ["text", "block"],
+        "required": [
+          "text",
+          "block"
+        ],
         "additionalProperties": false
       },
       "defaults": {
@@ -1671,7 +2109,10 @@
                   "type": "number"
                 }
               },
-              "required": ["x", "y"],
+              "required": [
+                "x",
+                "y"
+              ],
               "additionalProperties": false
             },
             "minItems": 3,
@@ -1683,13 +2124,21 @@
             "maximum": 1
           }
         },
-        "required": ["text", "maskPath", "progress"],
+        "required": [
+          "text",
+          "maskPath",
+          "progress"
+        ],
         "additionalProperties": false
       },
       "defaults": {
         "progress": 0
       },
-      "errors": ["E_AUTHORING_TYPE_MASK_INPUT", "E_AUTHORING_TYPE_TEXT", "E_AUTHORING_TYPE_PROGRESS"]
+      "errors": [
+        "E_AUTHORING_TYPE_MASK_INPUT",
+        "E_AUTHORING_TYPE_TEXT",
+        "E_AUTHORING_TYPE_PROGRESS"
+      ]
     },
     {
       "name": "camera.rig",
@@ -1702,7 +2151,15 @@
         "properties": {
           "kind": {
             "type": "string",
-            "enum": ["dolly", "pan", "tilt", "track", "crane", "orbit", "handheld"]
+            "enum": [
+              "dolly",
+              "pan",
+              "tilt",
+              "track",
+              "crane",
+              "orbit",
+              "handheld"
+            ]
           },
           "target": {
             "type": "array",
@@ -1731,8 +2188,98 @@
             "type": "number"
           }
         },
-        "required": ["kind", "target", "distance"],
-        "additionalProperties": false
+        "required": [
+          "kind",
+          "target",
+          "distance"
+        ],
+        "additionalProperties": false,
+        "branchGroups": [
+          {
+            "id": "camera-angle-default-dolly",
+            "relation": "conditional-default",
+            "when": {
+              "member": "kind",
+              "equals": "dolly"
+            },
+            "defaults": {
+              "azimuth": 0,
+              "elevation": 0
+            }
+          },
+          {
+            "id": "camera-angle-default-pan",
+            "relation": "conditional-default",
+            "when": {
+              "member": "kind",
+              "equals": "pan"
+            },
+            "defaults": {
+              "azimuth": 25,
+              "elevation": 0
+            }
+          },
+          {
+            "id": "camera-angle-default-tilt",
+            "relation": "conditional-default",
+            "when": {
+              "member": "kind",
+              "equals": "tilt"
+            },
+            "defaults": {
+              "azimuth": 0,
+              "elevation": 25
+            }
+          },
+          {
+            "id": "camera-angle-default-track",
+            "relation": "conditional-default",
+            "when": {
+              "member": "kind",
+              "equals": "track"
+            },
+            "defaults": {
+              "azimuth": 40,
+              "elevation": 5
+            }
+          },
+          {
+            "id": "camera-angle-default-crane",
+            "relation": "conditional-default",
+            "when": {
+              "member": "kind",
+              "equals": "crane"
+            },
+            "defaults": {
+              "azimuth": 15,
+              "elevation": 45
+            }
+          },
+          {
+            "id": "camera-angle-default-orbit",
+            "relation": "conditional-default",
+            "when": {
+              "member": "kind",
+              "equals": "orbit"
+            },
+            "defaults": {
+              "azimuth": 60,
+              "elevation": 15
+            }
+          },
+          {
+            "id": "camera-angle-default-handheld",
+            "relation": "conditional-default",
+            "when": {
+              "member": "kind",
+              "equals": "handheld"
+            },
+            "defaults": {
+              "azimuth": 8,
+              "elevation": 3
+            }
+          }
+        ]
       },
       "defaults": {
         "fov": 35,
@@ -1780,7 +2327,9 @@
                 "type": "boolean"
               }
             },
-            "required": ["points"],
+            "required": [
+              "points"
+            ],
             "additionalProperties": false
           },
           "lookAt": {
@@ -1788,7 +2337,11 @@
             "properties": {
               "kind": {
                 "type": "string",
-                "enum": ["point", "entity", "layer"]
+                "enum": [
+                  "point",
+                  "entity",
+                  "layer"
+                ]
               },
               "at": {
                 "type": "array",
@@ -1799,7 +2352,10 @@
                 "maxItems": 3
               }
             },
-            "required": ["kind", "at"],
+            "required": [
+              "kind",
+              "at"
+            ],
             "additionalProperties": false
           },
           "from": {
@@ -1825,7 +2381,11 @@
             "type": "number"
           }
         },
-        "required": ["spline", "lookAt", "s"],
+        "required": [
+          "spline",
+          "lookAt",
+          "s"
+        ],
         "additionalProperties": false
       },
       "defaults": {
@@ -1878,7 +2438,10 @@
                 "type": "number"
               }
             },
-            "required": ["position", "target"],
+            "required": [
+              "position",
+              "target"
+            ],
             "additionalProperties": false
           },
           "b": {
@@ -1907,19 +2470,32 @@
                 "type": "number"
               }
             },
-            "required": ["position", "target"],
+            "required": [
+              "position",
+              "target"
+            ],
             "additionalProperties": false
           },
           "mode": {
             "type": "string",
-            "enum": ["same-axis", "reverse", "cross"]
+            "enum": [
+              "same-axis",
+              "reverse",
+              "cross"
+            ]
           }
         },
-        "required": ["a", "b", "mode"],
+        "required": [
+          "a",
+          "b",
+          "mode"
+        ],
         "additionalProperties": false
       },
       "defaults": {},
-      "errors": ["E_AUTHORING_CAMERA_MATCH"]
+      "errors": [
+        "E_AUTHORING_CAMERA_MATCH"
+      ]
     },
     {
       "name": "camera.dof",
@@ -1943,11 +2519,20 @@
             "minimum": 0
           }
         },
-        "required": ["focus", "aperture", "range"],
+        "required": [
+          "focus",
+          "aperture",
+          "range"
+        ],
         "additionalProperties": false
       },
       "defaults": {},
-      "errors": ["E_AUTHORING_DOF_INPUT", "E_AUTHORING_DOF_FOCUS", "E_AUTHORING_DOF_APERTURE", "E_AUTHORING_DOF_RANGE"]
+      "errors": [
+        "E_AUTHORING_DOF_INPUT",
+        "E_AUTHORING_DOF_FOCUS",
+        "E_AUTHORING_DOF_APERTURE",
+        "E_AUTHORING_DOF_RANGE"
+      ]
     },
     {
       "name": "anim.key",
@@ -1971,10 +2556,19 @@
                 },
                 "interp": {
                   "type": "string",
-                  "enum": ["linear", "monotone", "catmull", "hold", "spring"]
+                  "enum": [
+                    "linear",
+                    "monotone",
+                    "catmull",
+                    "hold",
+                    "spring"
+                  ]
                 }
               },
-              "required": ["at", "value"],
+              "required": [
+                "at",
+                "value"
+              ],
               "additionalProperties": false
             },
             "minItems": 1
@@ -1984,16 +2578,30 @@
           },
           "interp": {
             "type": "string",
-            "enum": ["linear", "monotone", "catmull", "hold", "spring"]
+            "enum": [
+              "linear",
+              "monotone",
+              "catmull",
+              "hold",
+              "spring"
+            ]
           }
         },
-        "required": ["keys", "at"],
+        "required": [
+          "keys",
+          "at"
+        ],
         "additionalProperties": false
       },
       "defaults": {
         "interp": "linear"
       },
-      "errors": ["E_AUTHORING_ANIM_INPUT", "E_AUTHORING_ANIM_KEYS", "E_AUTHORING_ANIM_INTERP", "E_AUTHORING_ANIM_AT"]
+      "errors": [
+        "E_AUTHORING_ANIM_INPUT",
+        "E_AUTHORING_ANIM_KEYS",
+        "E_AUTHORING_ANIM_INTERP",
+        "E_AUTHORING_ANIM_AT"
+      ]
     },
     {
       "name": "anim.curve",
@@ -2013,7 +2621,12 @@
           },
           "kind": {
             "type": "string",
-            "enum": ["linear", "monotone", "catmull", "hold"]
+            "enum": [
+              "linear",
+              "monotone",
+              "catmull",
+              "hold"
+            ]
           },
           "tension": {
             "type": "number",
@@ -2026,7 +2639,11 @@
             "maximum": 1
           }
         },
-        "required": ["points", "kind", "t"],
+        "required": [
+          "points",
+          "kind",
+          "t"
+        ],
         "additionalProperties": false
       },
       "defaults": {
@@ -2063,10 +2680,17 @@
           },
           "curve": {
             "type": "string",
-            "enum": ["linear", "ease-out"]
+            "enum": [
+              "linear",
+              "ease-out"
+            ]
           }
         },
-        "required": ["index", "count", "step"],
+        "required": [
+          "index",
+          "count",
+          "step"
+        ],
         "additionalProperties": false
       },
       "defaults": {

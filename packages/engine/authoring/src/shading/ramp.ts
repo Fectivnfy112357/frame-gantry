@@ -243,13 +243,25 @@ export const PALETTE_RAMP_SPEC: MemberSpec = spec({
             region: arr(obj({ x: num(), y: num() }, ['x', 'y'])),
             samples: num({ minimum: 2, maximum: 4096 })
           },
-          ['axis', 'stops']
+          ['axis', 'stops'],
+          {
+            branchGroups: [
+              {
+                id: 'region-polygon',
+                relation: 'requires',
+                when: { member: 'axis', equals: 'region' },
+                members: ['region']
+              },
+              { id: 'band-samples-fallback', relation: 'derived-default', members: ['samples'], from: 'steps' }
+            ]
+          }
         )
       )
     },
-    ['from', 'to', 'steps', 'derivesFrom']
+    ['from', 'to', 'steps', 'derivesFrom'],
+    { branchGroups: [{ id: 'samples-from-steps', relation: 'derived-default', members: ['samples'], from: 'steps' }] }
   ),
-  defaults: { space: 'rgb' },
+  defaults: { space: 'rgb', bands: [] },
   errors: [
     'E_AUTHORING_PALETTE_INPUT',
     'E_AUTHORING_PALETTE_DERIVE',
