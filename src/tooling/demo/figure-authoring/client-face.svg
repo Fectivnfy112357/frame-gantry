@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 352 558" width="352" height="558">
+  <defs>
+    <linearGradient id="cf-skin" x1=".18" y1=".02" x2=".7" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#b7baa5"/><stop offset=".28" stop-color="#ffebd0"/><stop offset=".67" stop-color="#ffe5c8"/><stop offset="1" stop-color="#f3dfbd"/>
+    </linearGradient>
+    <linearGradient id="cf-cap" x1=".12" y1=".08" x2=".87" y2=".8" gradientUnits="objectBoundingBox">
+      <stop stop-color="#35787b"/><stop offset=".36" stop-color="#98cfc8"/><stop offset=".61" stop-color="#559ea1"/><stop offset="1" stop-color="#286e75"/>
+    </linearGradient>
+    <linearGradient id="cf-sweep" x1=".05" y1=".18" x2=".84" y2=".85" gradientUnits="objectBoundingBox">
+      <stop stop-color="#549897"/><stop offset=".33" stop-color="#9bd2c8"/><stop offset=".53" stop-color="#6db0ae"/><stop offset=".95" stop-color="#579593"/>
+    </linearGradient>
+    <linearGradient id="cf-side" x1=".08" y1=".2" x2=".83" y2=".67" gradientUnits="objectBoundingBox">
+      <stop stop-color="#216269"/><stop offset=".48" stop-color="#4b999a"/><stop offset=".77" stop-color="#a0d5ca"/><stop offset="1" stop-color="#326a72"/>
+    </linearGradient>
+    <linearGradient id="cf-right-lock" x1=".25" y1=".24" x2=".90" y2=".92" gradientUnits="objectBoundingBox">
+      <stop stop-color="#95c6c0"/><stop offset=".51" stop-color="#70b0aa"/><stop offset="1" stop-color="#2e7577"/>
+    </linearGradient>
+    <linearGradient id="cf-iris" x1=".1" y1="0" x2=".73" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#203838"/><stop offset=".33" stop-color="#24636a"/><stop offset=".72" stop-color="#519582"/><stop offset="1" stop-color="#a8d2bd"/>
+    </linearGradient>
+    <linearGradient id="cf-sclera" x2="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#b7bfac"/><stop offset=".46" stop-color="#ecdfcc"/><stop offset="1" stop-color="#fff4ec"/>
+    </linearGradient>
+    <linearGradient id="cf-ear" x1=".14" y1=".06" x2=".72" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#77595b"/><stop offset=".46" stop-color="#c9828c"/><stop offset="1" stop-color="#743a57"/>
+    </linearGradient>
+    <radialGradient id="cf-blush">
+      <stop stop-color="#f09b8a" stop-opacity=".65"/><stop offset=".58" stop-color="#f5ae97" stop-opacity=".39"/><stop offset="1" stop-color="#fbc5a5" stop-opacity="0"/>
+    </radialGradient>
+    <path id="cf-face-contour" d="M139.4 87.3C145.5 77 163.3 77.6 174 83.8C181.9 88.4 185.4 95.2 182.8 105.1C180.6 113.3 175.9 119.4 168.5 122.2C165 124 162.2 122.8 158.9 121.7C148.7 117.8 143.4 108.5 140.2 101.2C137.9 95.8 137.7 93.2 139.4 87.3Z"/>
+    <path id="cf-eye-left" d="M145.2 102.5C146.6 99.2 150 98.8 153.2 99.7C157.4 100.6 159.4 103.6 159.9 106C156 109.4 147.4 108.3 145.2 102.5Z"/>
+    <path id="cf-eye-right" d="M167.2 99.3C170.6 96.4 176.4 94.5 182.1 96.2C182.4 100.1 180.7 103.7 177.5 105.2C173.2 105 169.8 103.7 167.2 99.3Z"/>
+    <clipPath id="cf-skin-mask"><use href="#cf-face-contour"/></clipPath>
+    <clipPath id="cf-eye-left-mask"><use href="#cf-eye-left"/></clipPath>
+    <clipPath id="cf-eye-right-mask"><use href="#cf-eye-right"/></clipPath>
+  </defs>
+
+  <!-- 后发从发根绕到两侧。下巴下方保留开口。 -->
+  <path data-part="head-mass" fill="url(#cf-cap)" stroke="#32666c" stroke-width=".65"
+    d="M127.8 75C127.7 64.8 135.9 58.2 145 54.9C154.9 49.4 164.6 48.3 173.7 50.2C185 51.3 194.3 56.5 197.8 66.1C202.7 80.9 198.4 93.9 193 104.1L181.6 111.9C178 119.9 175.6 124.3 168.1 126.7C174.9 121.5 174.6 117.8 168 116.2L152.5 117.9C154.5 121.3 157.6 125.2 161.4 127.1C152 124.4 144.2 119 140.6 114.9C134.3 109.1 128.8 101 127.7 93.6C126.6 87.9 127 80.9 127.8 75Z"/>
+  <path fill="#c4e9d8" opacity=".43" d="M146.6 56.3C156.1 51.9 167.2 50.4 174.4 52.9C176.7 55.6 176 60.4 169.8 63.9C157.8 62 150 66.2 144.3 68.9C144.3 64.2 145.1 60.6 146.6 56.3Z"/>
+  <path fill="#307a7b" opacity=".60" d="M129.6 78.4C133.4 72.1 137.9 69 143.7 68.8C137.9 75.6 135.7 85.7 137.2 95.7C131.4 92.2 128.5 85.8 129.6 78.4Z"/>
+
+  <use href="#cf-face-contour" fill="url(#cf-skin)" stroke="#625c51" stroke-width=".66"/>
+  <g clip-path="url(#cf-skin-mask)">
+    <path fill="#aa9d81" opacity=".45" d="M138.3 85.4C149.7 82.7 161.7 87.6 168.9 91.1C177.9 84.1 184.7 89.7 185.3 96.4C180.3 94 174.3 95.5 168.8 100.4C161.3 98 151.8 94.2 141.9 98.2Z"/>
+    <path fill="#fff1d4" opacity=".63" d="M154.6 103.2C161.3 102.3 164.3 106.2 169.3 104.5C176.7 103.5 177.8 109.6 175.8 114.1C172.4 119.3 165.8 122 158.4 117.3C153.2 114.4 150.9 108 154.6 103.2Z"/>
+    <ellipse cx="151.1" cy="106.8" rx="8.6" ry="5.7" fill="url(#cf-blush)"/>
+    <ellipse cx="176.7" cy="105.4" rx="8.7" ry="6.3" fill="url(#cf-blush)"/>
+    <path fill="#8d7b62" opacity=".18" d="M144.6 107C150 116 157.5 120.6 164.5 121.8C171.4 120.1 176.3 117.1 179.5 113.6C178.3 119.6 170.2 124.9 163.2 124.3C154.5 121.3 148.2 115.1 144.6 107Z"/>
+  </g>
+
+  <!-- 单独画出近侧和远侧的眼形、虹膜和上睑。 -->
+  <use href="#cf-eye-left" fill="url(#cf-sclera)"/>
+  <g clip-path="url(#cf-eye-left-mask)">
+    <path fill="url(#cf-iris)" stroke="#375c62" stroke-width=".50" d="M150.8 99.1C154.5 97.9 157.8 100.6 157.7 104.2C157.9 107.1 155.6 108 152.9 107.3C150 106.2 149.4 101.4 150.8 99.1Z"/>
+    <path fill="#204852" d="M151.8 99.9C153.5 98.9 155.3 100.1 155.8 102.7C156.1 104 155.3 105.1 154.4 105C152.8 104.3 151.9 102.6 151.8 99.9Z"/>
+    <path fill="#bfe2db" d="M150.8 101L152.4 100.4L153.2 101.6L152.1 102.5L150.7 102.2Z"/>
+    <path fill="#add4df" opacity=".85" d="M153.8 105L156.2 105.4L156 106.3L154.2 106.2Z"/>
+  </g>
+  <path data-part="left-upper-lid" fill="#283032" d="M143.8 101.2L145.7 101.1C146.8 98.8 149.7 97 152.9 98.6C155.8 99.8 157.7 101.6 158.7 103.4C156.9 102.6 154.6 101 152.5 100.8C149.9 99.9 148 101.2 146.4 103.2L144.5 102.8Z"/>
+  <path fill="#483e39" d="M144.3 99.6L147.5 100.3L147 101.3L145.3 101.2ZM145.6 98.7L148.6 99.4L147.9 100.8Z"/>
+  <path fill="none" stroke="#966a6a" stroke-width=".46" stroke-linecap="round" d="M146.3 104.7Q149 108.9 153.1 108.2"/>
+
+  <use href="#cf-eye-right" fill="url(#cf-sclera)"/>
+  <g clip-path="url(#cf-eye-right-mask)">
+    <path fill="url(#cf-iris)" stroke="#2d5a57" stroke-width=".52" d="M174.7 96.5C177.2 94.6 181 95.8 181.2 99.2C181.3 102.8 179.1 104.6 176.4 104.1C173.2 103.4 172.6 99 174.7 96.5Z"/>
+    <path fill="#295950" d="M176 96.5C178.3 95.8 179.4 97.2 179.5 99.4C179.3 101.1 178.3 101.7 177.2 101.2C176.2 100.7 175.6 98.3 176 96.5Z"/>
+    <path fill="#d2e8da" d="M173.7 98.6L175.5 97.9L176.2 98.8L175.3 100.1L174.1 100.2Z"/>
+    <path fill="#96c1ae" opacity=".86" d="M175.5 101.2L177.1 101.8L178.1 101.3L179.9 101.1L179.4 103.1L177.3 103.6L175.9 102.9Z"/>
+  </g>
+  <path data-part="right-upper-lid" fill="#34392f" d="M165.8 99.4C168.5 96.7 174.4 94.2 178.6 94.2L182 94.2L183 95.4L181.4 97.0C179.9 96.2 177.9 96.35 176 96.8C172.7 97.5 169.2 99.5 166.8 100.2Z"/>
+  <path fill="#624a47" d="M177.3 94.4L180.2 92.9L181 94.7L178.8 95.2ZM180.1 94.6L182.8 93.3L182.5 95.4Z"/>
+  <path fill="none" stroke="#ad8170" stroke-width=".46" stroke-linecap="round" d="M172.8 104.8Q176.1 105.9 178.4 104.3"/>
+
+  <path data-part="nose" fill="#a68e76" opacity=".83" d="M161.8 109.6Q162.8 109.1 163.4 110.4Q162.5 111.2 161.8 110.6Z"/>
+  <path fill="#fff1d2" opacity=".63" d="M164.1 107.3Q166.1 106.7 166.3 108Q165.7 108.9 164 108.3Z"/>
+  <path data-part="mouth" fill="none" stroke="#ae9777" stroke-width=".65" stroke-linecap="round"
+    d="M163.1 116.4C165.7 117 168.2 115.7 170.8 114.9"/>
+  <path fill="none" stroke="#fff3d5" opacity=".68" stroke-width=".65" stroke-linecap="round" d="M165.2 117.7Q167.6 117.8 169.4 116.7"/>
+
+  <!-- 刘海前后次序单独画，保留贴脸发丝和下巴轮廓。 -->
+  <path data-part="fringe-center" fill="url(#cf-sweep)" stroke="#4d8782" stroke-width=".46"
+    d="M136 71.6C144.8 65.2 154.7 68.3 164.8 73.3C169.8 80.9 176.9 89.1 183.4 93.2C175.4 92.9 166.9 89.1 160.8 84.2C162.8 91 165.4 96.2 170.3 99.2C165.5 98.9 160.7 95.6 157.7 93.7C152.9 91 148.4 89.1 144.5 86.3C145.1 90.3 143.7 93.4 141.9 95.8C138 89 135.5 82.2 136 71.6Z"/>
+  <path fill="#afdacb" opacity=".54" d="M143.9 74.6C151.8 70.9 157 73.9 163 79.8C166.4 85 170.3 89.8 174.6 92.2C166.6 89.7 161.4 85.3 158.5 83.9C161.7 89.2 165.1 93.4 168.5 96.8C160.7 94 155.3 89 150.7 85.9C146.9 82.3 144.9 79.6 143.9 74.6Z"/>
+  <path fill="url(#cf-side)" stroke="#427f80" stroke-width=".53" d="M135.7 73.4C135.4 82.2 139.3 91.6 142.3 100.2C144.8 107.5 147.8 113.7 153.7 116.7C147 115.9 140.3 111.7 136 105.4C130.3 96.7 128.1 85.4 135.7 73.4Z"/>
+  <path fill="#8bc3ba" opacity=".75" d="M136.3 80.8C135.8 87.5 139.1 98.1 143.9 106.9C139.1 102.5 135.1 94.6 135.1 88.4Z"/>
+  <path fill="none" stroke="#609c95" stroke-width=".71" stroke-linecap="round" d="M140.1 101.7C141.6 110 151 120.9 159.9 127.9"/>
+  <path fill="none" stroke="#6b9b92" stroke-width=".59" stroke-linecap="round" d="M145.8 110.9C149.8 117.6 151.3 122.5 159.1 125.2"/>
+
+  <path fill="url(#cf-right-lock)" stroke="#4b8581" stroke-width=".58"
+    d="M152.4 70.6C161.4 63.5 172.3 64.9 182.6 72.7C191.4 80.3 195.7 87.6 194.7 96.1C192.8 103.8 188.8 111.9 184 117.5C181 121.7 175.6 124.7 170.2 125.9C177.2 120.5 181.2 114.1 182.7 106.9C185 98.6 184.1 92.1 177.9 86.3C171 79.5 160.3 75.3 152.4 70.6Z"/>
+  <path fill="#c1e2d4" opacity=".72" d="M157.2 69.9C167.4 65.8 177.9 70.3 184.7 77.9C190 83.7 191.7 89 191.7 93.4C187.2 81.6 176.1 72.3 165 71.9C162.8 72.2 160.5 71.4 157.2 69.9Z"/>
+  <path fill="#3c8986" opacity=".63" d="M184.1 105.6C185.9 110.3 182.5 117.1 177.6 121.7C183.6 118.2 189.9 111.5 190.5 103.2Z"/>
+  <path fill="none" stroke="#83b7ab" stroke-width=".72" stroke-linecap="round" d="M185.6 103.1C190.3 105.5 195.6 110.2 196 118.2"/>
+
+  <path fill="none" stroke="#38383d" stroke-width="2" stroke-linejoin="round" d="M130.1 72.2L132.2 62.2Q133.9 58.1 137.3 61.4"/>
+  <path fill="none" stroke="#9f7884" stroke-width=".58" d="M130.7 71.8L132.9 63.2Q134.5 59.3 137.4 61.8"/>
+  <path fill="none" stroke="#37383e" stroke-width="2.4" stroke-linejoin="round" d="M190.5 50.6Q194.9 52.8 192.5 54.3L188.5 67.3L196 76"/>
+  <path fill="none" stroke="#c89399" stroke-width=".78" d="M190 51.3L187.8 66.8L193.7 74.0"/>
+
+  <path data-part="earcup" fill="#303b45" d="M189.6 94.4C192.1 96.4 194.5 95.2 196.2 94.1C195.6 101.6 195.4 106.2 190.2 108.6L187.5 106Z"/>
+  <path fill="url(#cf-ear)" d="M190.2 97.7L194.2 97.3C193.9 101.1 192.7 105.6 190.2 106.6L188.9 105.2Z"/>
+  <path fill="none" stroke="#485955" stroke-width=".65" stroke-linecap="round" d="M144.2 109.2C146.2 116.6 152.4 121 159.3 122.2"/>
+  <path fill="#48534b" d="M156.9 121.3L160.8 122.4L160.1 123.3L156.5 122.7Z"/>
+</svg>
