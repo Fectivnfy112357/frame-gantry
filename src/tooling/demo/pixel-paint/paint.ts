@@ -11,7 +11,7 @@ interface Shine {
   strength: number
 }
 type Tint = readonly [number, number, number]
-export type TintField = { topLeft?: Tint; topRight?: Tint; bottomLeft?: Tint; bottomRight?: Tint }
+export type TintField = { topLeft?: Tint; topRight?: Tint; bottomLeft?: Tint; bottomRight?: Tint; center?: Tint }
 
 export interface ContourAdjustment {
   radius: number[]
@@ -246,10 +246,11 @@ export function paintPixels({ width, height, background, layers, edgeSampling = 
       }).bands[0].colors.map(parseHex)
     const outline = layer.outline ? parseHex(layer.outline) : undefined
     const tintField = layer.tintField
-    const corners = tintField ? [tintField.topLeft, tintField.topRight, tintField.bottomLeft, tintField.bottomRight] : undefined
-    if (corners?.some((tint) => tint?.some((value, component) =>
+    const controls = tintField
+      ? [tintField.topLeft, tintField.topRight, tintField.bottomLeft, tintField.bottomRight, tintField.center] : undefined
+    if (controls?.some((tint) => tint?.some((value, component) =>
       !Number.isFinite(value) || Math.abs(value) > (component === 0 ? 180 : 1)))) {
-      throw new Error('Material corner tint shifts must be finite and fit the HSL component ranges')
+      throw new Error('Material tint shifts must be finite and fit the HSL component ranges')
     }
     const border = smoothEdge ? 0 : 1
     for (let y = border; y < height - border; y++) {
@@ -283,13 +284,15 @@ export function paintPixels({ width, height, background, layers, edgeSampling = 
         }
         const tone = Math.min(1, Math.max(0, light))
         const { r, g, b } = tones[Math.round(tone * (tones.length - 1))]
-        const hsl = hue || corners ? rgbToHsl([r, g, b]) : undefined
+        const hsl = hue || controls ? rgbToHsl([r, g, b]) : undefined
         let hueShift = 0
         let saturationShift = 0
         let lightShift = 0
-        if (corners) {
+        if (controls) {
           const weights = surfaceBasis(materialU, materialV, 2, 2)
-          for (const [index, tint] of corners.entries()) {
+          weights.push(Math.max(0, 1 - 2 * Math.abs(materialU - .5))
+            * Math.max(0, 1 - 2 * Math.abs(materialV - .5)))
+          for (const [index, tint] of controls.entries()) {
             if (tint) {
               hueShift += tint[0] * weights[index]
               saturationShift += tint[1] * weights[index]

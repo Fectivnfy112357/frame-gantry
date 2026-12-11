@@ -43,6 +43,9 @@ assert.notDeepEqual(courier.data, renderFigureSketch(neutralCourier).pixels)
 const symmetricCoat = { ...courierSketch, pieces: courierSketch.pieces.map((part) => part.id === 'coat'
   ? { ...part, contrast: 1 } : part) }
 assert.notDeepEqual(courier.data, renderFigureSketch(symmetricCoat).pixels)
+const withoutCenterTint = { ...courierSketch, pieces: courierSketch.pieces.map((part) => part.id === 'coat'
+  ? { ...part, tintField: { ...part.tintField, center: undefined } } : part) }
+assert.notDeepEqual(courier.data, renderFigureSketch(withoutCenterTint).pixels)
 assert.notDeepEqual(image.data, alternate.data)
 assert.notDeepEqual(courier.data, alternate.data)
 assert.notDeepEqual(courier.data, image.data)
