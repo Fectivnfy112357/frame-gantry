@@ -215,9 +215,10 @@ export function buildFigure(draw, alternate = false, attachedReturn = false) {
           between('eye-left', 'chin', .70)], 'narrow', 'tapered') }] : []),
       ...['left', 'right'].flatMap((side) => [
         { id: side + '-temple', shape: alternate ? arc({ curvature: -.25, thickness: .44, turn: -.5 })
-          : flare({ opening: .6, hem: 1, lean: side === 'right' ? .18 : -.18 }), color: 'ink',
+          : flare({ opening: side === 'right' ? .85 : .6, hem: 1, lean: side === 'right' ? 0 : -.18 }), color: 'ink',
           placement: alternate ? frame(beyond('head', 'temple-' + side, .18), 'finger', 'narrow')
-            : frame(beyond('head', 'temple-' + side, .40), 'detail'), mirror: side === 'right' },
+            : side === 'right' ? span('crown', 'temple-right', 'detail', 'none')
+              : frame(beyond('head', 'temple-left', .40), 'detail'), mirror: side === 'right' },
         { id: side + '-eye', shape: lens({ lift: .61, belly: .39, tilt: side === 'left' ? .20 : -.18 }),
           color: 'linen', edgeSampling: 'hard', placement: frame('eye-' + side, 'finger', 'detail') },
         { id: side + '-iris', shape: 'oval', color: 'iris', edgeSampling: 'hard', placement: frame('eye-' + side, 'detail'),

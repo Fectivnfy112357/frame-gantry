@@ -43,6 +43,20 @@ const curvedCourier = { ...courierSketch, pieces: courierSketch.pieces.map((part
     part.placement.through.slice(1).map((_, i) => i === 0 ? .6 : 0)) } : part) }
 const beforeBow = compileFigureSketch(courierSketch).parts
 const afterBow = compileFigureSketch(curvedCourier).parts
+const scarfBranchIds = ['scarf-return', 'scarf-return-glint']
+// 冻结已编译的侧支作为对照，保持初始形状和材质一致，只切换是否跟随母带。
+const freezeBranch = (parts) => parts.map((part) => scarfBranchIds.includes(part.id)
+  ? beforeBow.find(({ id }) => id === part.id) : part)
+assert.deepEqual(freezeBranch(beforeBow), beforeBow)
+const curvedScene = compileFigureSketch(curvedCourier)
+const movingBranch = drawPixelScene({ ...curvedScene, pitch: 1 }).pixels
+const fixedBranch = drawPixelScene({ ...curvedScene, pitch: 1, parts: freezeBranch(curvedScene.parts) }).pixels
+let changedBranchCells = 0
+for (let i = 0; i < movingBranch.length; i += 4) {
+  if (movingBranch[i] !== fixedBranch[i] || movingBranch[i + 1] !== fixedBranch[i + 1]
+    || movingBranch[i + 2] !== fixedBranch[i + 2]) changedBranchCells++
+}
+assert.ok(changedBranchCells > 0)
 const affectedByBow = beforeBow.filter((part, i) => JSON.stringify(part) !== JSON.stringify(afterBow[i]))
 assert.deepEqual(affectedByBow.map((part) => part.id),
   ['breeze-scarf', 'scarf-border', 'scarf-fringe', 'scarf-return', 'scarf-return-glint'])
@@ -177,7 +191,7 @@ const pixels = baseline.width * baseline.height
 console.log(JSON.stringify({ pixels, referenceAndAlternateMatchSdk: true, courierMatchesSdk: true,
   mean: total / (pixels * 765), visibleMean: foregroundError / (foreground * 765),
   silhouetteIou: occlusion / foreground, worst: max / 765, pixelsAtOrAboveFivePercent: countAtOrAbove,
-  misses, attachedReturnAtOrAbove, missesByRenderedLayer: Object.fromEntries(missesByRenderedLayer),
+  misses, attachedReturnAtOrAbove, changedBranchCells, missesByRenderedLayer: Object.fromEntries(missesByRenderedLayer),
   largestRegionsAtOrAbove25Percent: largestErrorRegions(highError, image.width, image.height),
   materialHoldout: { pixels: materialHoldout.count, mean: materialHoldout.sum / (materialHoldout.count * 765),
     pixelsAtOrAboveFivePercent: materialHoldout.misses },
