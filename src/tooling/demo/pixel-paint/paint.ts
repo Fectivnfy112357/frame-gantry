@@ -15,6 +15,7 @@ export interface ContourAdjustment {
   radius: number[]
   detail?: number[]
   edge?: number[]
+  trim?: number[]
 }
 
 export interface Layer {
@@ -28,6 +29,7 @@ export interface Layer {
   outlineStrength?: number
   feather?: number
   surface?: Surface
+  materialDetails?: MaterialDetail[]
   shine?: Shine
   finish?: {
     across: number
@@ -42,9 +44,9 @@ type Outline = { x: number; y: number }[]
 
 function adjustedOutline(points: Outline, adjustment?: ContourAdjustment): Outline {
   if (!adjustment) return points
-  const { radius, detail, edge } = adjustment
+  const { radius, detail, edge, trim } = adjustment
   const invalid = (ring: number[]) => ring.length < 3 || ring.some((value) => !Number.isFinite(value) || Math.abs(value) > .35)
-  if (invalid(radius) || (detail && invalid(detail)) || (edge && invalid(edge))) {
+  if (invalid(radius) || (detail && invalid(detail)) || (edge && invalid(edge)) || (trim && invalid(trim))) {
     throw new Error('Contour controls require at least three finite adjustments within ±0.35')
   }
   const minX = Math.min(...points.map(({ x }) => x))
@@ -63,7 +65,7 @@ function adjustedOutline(points: Outline, adjustment?: ContourAdjustment): Outli
     return ring[index] * (1 - t) + ring[(index + 1) % ring.length] * t
   }
   // 先细分长直边，避免局部轮廓调整只能推开已有的路径端点。
-  const sampled = detail || edge ? points.flatMap((point, i) => {
+  const sampled = detail || edge || trim ? points.flatMap((point, i) => {
     const next = points[(i + 1) % points.length]
     const count = Math.max(1, Math.ceil(Math.hypot((next.x - point.x) / width, (next.y - point.y) / height) * 42))
     return Array.from({ length: count }, (_, j) => ({
@@ -73,7 +75,7 @@ function adjustedOutline(points: Outline, adjustment?: ContourAdjustment): Outli
   }) : points
   const arcLength = [0]
   let orientation = 0
-  if (edge) {
+  if (edge || trim) {
     for (const [i, point] of sampled.entries()) {
       const next = sampled[(i + 1) % sampled.length]
       arcLength.push(arcLength[i] + Math.hypot((next.x - point.x) / width, (next.y - point.y) / height))
@@ -85,14 +87,15 @@ function adjustedOutline(points: Outline, adjustment?: ContourAdjustment): Outli
     const scale = 1 + ringAt(angle, radius) + (detail ? ringAt(angle, detail) : 0)
     const radialX = centerX + (x - centerX) * scale
     const radialY = centerY + (y - centerY) * scale
-    if (!edge) return { x: radialX, y: radialY }
+    if (!edge && !trim) return { x: radialX, y: radialY }
     const previous = sampled[(i + sampled.length - 1) % sampled.length]
     const next = sampled[(i + 1) % sampled.length]
     const dx = (next.x - previous.x) / width
     const dy = (next.y - previous.y) / height
     const length = Math.hypot(dx, dy) || 1
     const position = arcLength[i] / arcLength[sampled.length]
-    const push = ringAt(position * Math.PI * 2, edge) * Math.sign(orientation)
+    const phase = position * Math.PI * 2
+    const push = ((edge ? ringAt(phase, edge) : 0) + (trim ? ringAt(phase, trim) : 0)) * Math.sign(orientation)
     return { x: radialX + dy * push * width / length, y: radialY - dx * push * height / length }
   })
 }
@@ -101,6 +104,19 @@ export interface Surface {
   columns: number
   rows: number
   controls: [number, number, number][]
+}
+
+export interface MaterialDetail {
+  u: number
+  v: number
+  radiusU: number
+  radiusV: number
+  tint: [number, number, number]
+}
+
+export function detailWeight(u: number, v: number, detail: Omit<MaterialDetail, 'tint'>): number {
+  const distance = ((u - detail.u) / detail.radiusU) ** 2 + ((v - detail.v) / detail.radiusV) ** 2
+  return Math.max(0, 1 - distance) ** 2
 }
 
 export interface MaterialContribution {
@@ -219,6 +235,13 @@ export function paintPixels({ width, height, background, layers }: PixelArt, tra
             const adjustment = controls.reduce((sum, point, k) => sum + point[c] * weights[k], 0)
             fill[c] = Math.max(0, Math.min(255, fill[c] + adjustment))
           }
+        }
+        if (layer.materialDetails) {
+          for (const detail of layer.materialDetails) {
+            const weight = detailWeight(u, v, detail)
+            for (let c = 0; c < 3; c++) fill[c] += detail.tint[c] * weight
+          }
+          for (let c = 0; c < 3; c++) fill[c] = Math.max(0, Math.min(255, fill[c]))
         }
         const pixel = i * 4
         for (let channel = 0; channel < 3; channel++) {

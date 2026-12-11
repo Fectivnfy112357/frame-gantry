@@ -8,7 +8,7 @@ const fits = {
 } as const
 type Fit = keyof typeof fits
 
-export type SketchPart = Omit<Part, 'at' | 'size' | 'offset' | 'surface' | 'tint' | 'outlineStrength' | 'contour'> & {
+export type SketchPart = Omit<Part, 'at' | 'size' | 'offset' | 'surface' | 'materialDetails' | 'tint' | 'outlineStrength' | 'contour'> & {
   dock?: { horizontal: Horizontal; vertical: Vertical }
   fit: { across: Fit; down: Fit }
 }
@@ -66,7 +66,7 @@ export function calibrateSketch(sketch: Sketch, result: { parts: Part[]; colorAd
         return value === old ? [] : [[key, value - old]]
       })
     )
-    const { tint, outlineStrength, surface, contour } = part
+    const { tint, outlineStrength, surface, contour, materialDetails } = part
     return [part.id, {
       sizeDelta: [part.size[0] - original.size[0], part.size[1] - original.size[1]],
       nudge: part.offset,
@@ -76,7 +76,8 @@ export function calibrateSketch(sketch: Sketch, result: { parts: Part[]; colorAd
       ...(tint ? { tint } : {}),
       ...(outlineStrength !== undefined ? { outlineStrength } : {}),
       ...(surface ? { surface } : {}),
-      ...(contour ? { contour } : {})
+      ...(contour ? { contour } : {}),
+      ...(materialDetails?.length ? { materialDetails } : {})
     }]
   }))
   return { parts, colorAdjustment: result.colorAdjustment ?? {} }
