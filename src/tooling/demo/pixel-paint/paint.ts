@@ -11,9 +11,16 @@ interface Shine {
   strength: number
 }
 
+export interface ContourAdjustment {
+  radius: number[]
+  detail?: number[]
+}
+
 export interface Layer {
   path: PathCmd[]
   clip?: PathCmd[]
+  contour?: ContourAdjustment
+  clipContour?: ContourAdjustment
   color: string | readonly [string, string, string]
   samples?: number
   outline?: string
@@ -28,6 +35,46 @@ export interface Layer {
     rim: number
     spots?: Array<{ x: number; y: number; rx: number; ry: number; light: number; hue?: number }>
   }
+}
+
+type Outline = { x: number; y: number }[]
+
+function adjustedOutline(points: Outline, adjustment?: ContourAdjustment): Outline {
+  if (!adjustment) return points
+  const { radius, detail } = adjustment
+  const invalid = (ring: number[]) => ring.length < 3 || ring.some((value) => !Number.isFinite(value) || Math.abs(value) > .35)
+  if (invalid(radius) || (detail && invalid(detail))) {
+    throw new Error('Contour radii require at least three finite adjustments within ±0.35')
+  }
+  const minX = Math.min(...points.map(({ x }) => x))
+  const maxX = Math.max(...points.map(({ x }) => x))
+  const minY = Math.min(...points.map(({ y }) => y))
+  const maxY = Math.max(...points.map(({ y }) => y))
+  const centerX = (minX + maxX) / 2
+  const centerY = (minY + maxY) / 2
+  const width = Math.max(1e-6, maxX - minX)
+  const height = Math.max(1e-6, maxY - minY)
+  const ringAt = (angle: number, ring: number[]) => {
+    const position = (angle / (Math.PI * 2) + 1) % 1 * ring.length
+    const index = Math.floor(position)
+    const fraction = position - index
+    const t = fraction * fraction * (3 - 2 * fraction)
+    return ring[index] * (1 - t) + ring[(index + 1) % ring.length] * t
+  }
+  // 先细分长直边，避免局部轮廓调整只能推开已有的路径端点。
+  const sampled = detail ? points.flatMap((point, i) => {
+    const next = points[(i + 1) % points.length]
+    const count = Math.max(1, Math.ceil(Math.hypot((next.x - point.x) / width, (next.y - point.y) / height) * 42))
+    return Array.from({ length: count }, (_, j) => ({
+      x: point.x + (next.x - point.x) * j / count,
+      y: point.y + (next.y - point.y) * j / count
+    }))
+  }) : points
+  return sampled.map(({ x, y }) => {
+    const angle = Math.atan2((y - centerY) / height, (x - centerX) / width)
+    const scale = 1 + ringAt(angle, radius) + (detail ? ringAt(angle, detail) : 0)
+    return { x: centerX + (x - centerX) * scale, y: centerY + (y - centerY) * scale }
+  })
 }
 
 export interface Surface {
@@ -73,9 +120,11 @@ export function paintPixels({ width, height, background, layers }: PixelArt, tra
 
   for (const [layerIndex, layer] of layers.entries()) {
     const shape = formPath({ cmds: layer.path, closed: true })
-    const { coverage } = coverageMask(width, height, shape.points.map(({ x, y }) => [x, y]), { subsamples: 1 })
+    const points = adjustedOutline(shape.points, layer.contour)
+    const { coverage } = coverageMask(width, height, points.map(({ x, y }) => [x, y]), { subsamples: 1 })
     const clip = layer.clip ? coverageMask(width, height,
-      formPath({ cmds: layer.clip, closed: true }).points.map(({ x, y }) => [x, y]), { subsamples: 1 }).coverage : undefined
+      adjustedOutline(formPath({ cmds: layer.clip, closed: true }).points, layer.clipContour)
+        .map(({ x, y }) => [x, y]), { subsamples: 1 }).coverage : undefined
     const top = Math.min(...shape.points.map(({ y }) => y))
     const bottom = Math.max(...shape.points.map(({ y }) => y))
     const left = Math.min(...shape.points.map(({ x }) => x))
@@ -118,7 +167,7 @@ export function paintPixels({ width, height, background, layers }: PixelArt, tra
         const { r, g, b } = tones[Math.round(tone * (tones.length - 1))]
         const rgb = hue ? rgbToHsl([r, g, b]) : undefined
         const fill = rgb ? hslToRgb(rgb.h + hue, rgb.s, rgb.l) : [r, g, b]
-        const alpha = feather ? Math.min(1, distanceToContour(shape.points, x + .5, y + .5) / feather) : 1
+        const alpha = feather ? Math.min(1, distanceToContour(points, x + .5, y + .5) / feather) : 1
         if (trace && alpha > 0) {
           trace.owner[i] = alpha === 1 ? layerIndex : -1
           trace.u[i] = u

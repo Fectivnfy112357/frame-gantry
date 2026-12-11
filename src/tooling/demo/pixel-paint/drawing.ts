@@ -1,7 +1,7 @@
 import type { PathCmd } from '../../../../packages/engine/authoring/src/geometry/path.ts'
 import { hslToRgb, toHex } from '../../../../packages/engine/authoring/src/shading/color.ts'
 import { parseHex } from '../../../../packages/engine/raster/src/color.ts'
-import { paintPixels, type Layer, type Surface } from './paint.ts'
+import { paintPixels, type ContourAdjustment, type Layer, type Surface } from './paint.ts'
 import { buildOutline, type ConstructedShape } from './shapes.ts'
 
 type Shape = 'oval' | 'lock' | 'bangs' | 'cap' | 'skirt' | 'apron' | 'tail' | 'tuft' | 'bow'
@@ -25,6 +25,7 @@ export interface Part {
   feather?: number
   tint?: [number, number, number]
   surface?: Surface
+  contour?: ContourAdjustment
   shine?: { at: number; slope: number; width: number; strength: number }
   lighting?: 'satin' | 'skin' | 'folds' | 'enamel' | NonNullable<Layer['finish']>
 }
@@ -93,6 +94,15 @@ const finishes: Record<NonNullable<Part['lighting']>, NonNullable<Layer['finish'
 const xAnchor = { left: 0.21, center: 0.5, right: 0.79 }
 const yAnchor = { top: 0.1, upper: 0.3, middle: 0.5, lower: 0.7, bottom: 0.9 }
 
+const gridGain = [.475, 1.048, .983, 1, 1, 1, 1, 1, 1, .988, 1.043, .692]
+const gridBias = [5.75, 2.70, .35, 0, 0, 0, 0, 0, 0, .12, 2.08, 2.18]
+
+export function gridResponse(x: number, y: number, pitch: number) {
+  const gx = Math.floor(x % pitch * gridGain.length / pitch)
+  const gy = Math.floor(y % pitch * gridGain.length / pitch)
+  return { gain: gridGain[gx] * gridGain[gy], bias: gridBias[gx] * gridGain[gy] + gridBias[gy] }
+}
+
 function pathFor(shape: Part['shape'], left: number, top: number, w: number, h: number, mirror: boolean): PathCmd[] {
   const tokens = (typeof shape === 'string' ? outlines[shape] : buildOutline(shape).flat().join(' ')).split(' ')
   const path: PathCmd[] = []
@@ -120,6 +130,7 @@ export function drawPixelScene({ cells, pitch, parts, colorAdjustment }: {
   const canvas = { x: 0, y: 0, w: cells, h: cells }
   const boxes = new Map<string, typeof canvas>()
   const paths = new Map<string, PathCmd[]>()
+  const contours = new Map<string, ContourAdjustment>()
   const layers: Layer[] = parts.map((part) => {
     const parent = part.parent ? boxes.get(part.parent) : canvas
     if (!parent) throw new Error('Unknown parent: ' + part.parent)
@@ -142,9 +153,12 @@ export function drawPixelScene({ cells, pitch, parts, colorAdjustment }: {
     const clip = part.clipTo ? paths.get(part.clipTo) : undefined
     if (part.clipTo && !clip) throw new Error('Unknown clipping shape: ' + part.clipTo)
     paths.set(part.id, path)
+    if (part.contour) contours.set(part.id, part.contour)
     return {
       path,
       ...(clip ? { clip } : {}),
+      ...(part.contour ? { contour: part.contour } : {}),
+      ...(part.clipTo && contours.has(part.clipTo) ? { clipContour: contours.get(part.clipTo) } : {}),
       color: [shade(-0.18, 8), shade(0, 0), shade(0.22, -12)],
       samples: 80,
       ...(part.outline === false ? {} : { outline: shade(-0.24, 4) }),
@@ -160,19 +174,17 @@ export function drawPixelScene({ cells, pitch, parts, colorAdjustment }: {
   const width = cells * pitch
   const pixels = new Uint8ClampedArray(width * width * 4)
   // 网格线跨两侧像素。使用一套共享滤波响应，保持每格内部颜色和边缘过渡。
-  const gridGain = [.475, 1.048, .983, 1, 1, 1, 1, 1, 1, .988, 1.043, .692]
-  const gridBias = [5.75, 2.70, .35, 0, 0, 0, 0, 0, 0, .12, 2.08, 2.18]
-  const toProfile = (position: number) => Math.floor(position % pitch * gridGain.length / pitch)
+  const response = Array.from({ length: pitch * pitch }, (_, i) =>
+    gridResponse(i % pitch, Math.floor(i / pitch), pitch))
   for (let y = 0; y < width; y++) {
     for (let x = 0; x < width; x++) {
       const src = (Math.floor(y / pitch) * cells + Math.floor(x / pitch)) * 4
       const dst = (y * width + x) * 4
       const foreground = logical.pixels[src] !== bg.r || logical.pixels[src + 1] !== bg.g || logical.pixels[src + 2] !== bg.b
-      const gx = toProfile(x)
-      const gy = toProfile(y)
+      const { gain, bias } = response[(y % pitch) * pitch + x % pitch]
       for (let c = 0; c < 3; c++) {
         const color = logical.pixels[src + c]
-        pixels[dst + c] = foreground ? (color * gridGain[gx] + gridBias[gx]) * gridGain[gy] + gridBias[gy] : color
+        pixels[dst + c] = foreground ? color * gain + bias : color
       }
       pixels[dst + 3] = 255
     }

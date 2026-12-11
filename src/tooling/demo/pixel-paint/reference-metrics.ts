@@ -24,7 +24,10 @@ export function compareCoordinates(actual: RasterImage, reference: RasterImage, 
   let overlap = 0
   let union = 0
   let pixelsAboveThreshold = 0
+  let pixelsAtOrAboveFivePercent = 0
   let worstPixelError = 0
+  let worstPixelIndex = -1
+  let pixelsAtOrAboveFortyPercent = 0
   let totalError = 0
   let visibleError = 0
   for (let i = 0; i < a.length; i += 4) {
@@ -38,8 +41,13 @@ export function compareCoordinates(actual: RasterImage, reference: RasterImage, 
     const seenA = visible(a, i)
     const seenB = visible(b, i)
     totalError += error
-    worstPixelError = Math.max(worstPixelError, error)
+    if (error > worstPixelError) {
+      worstPixelError = error
+      worstPixelIndex = i / 4
+    }
     if (error > 3 * 255 * .10) pixelsAboveThreshold++
+    if (error >= 3 * 255 * .05) pixelsAtOrAboveFivePercent++
+    if (error >= 3 * 255 * .40) pixelsAtOrAboveFortyPercent++
     if (seenA && seenB) overlap++
     if (seenA || seenB) {
       union++
@@ -51,7 +59,11 @@ export function compareCoordinates(actual: RasterImage, reference: RasterImage, 
     normalizedError: totalError / (coordinates * 3 * 255),
     visibleNormalizedError: union ? visibleError / (union * 3 * 255) : 0,
     pixelsAboveThreshold,
+    pixelsAtOrAboveFivePercent,
+    pixelsAtOrAboveFortyPercent,
     worstPixelNormalizedError: worstPixelError / (3 * 255),
+    worstCoordinate: worstPixelIndex < 0 ? null
+      : { x: worstPixelIndex % actual.width, y: Math.floor(worstPixelIndex / actual.width) },
     silhouette: { overlap, union, iou: union ? overlap / union : 1 }
   }
 }

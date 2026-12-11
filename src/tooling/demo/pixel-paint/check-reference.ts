@@ -56,11 +56,11 @@ if (fine) {
 }
 
 const report = compareCoordinates(actual, loadReference(process.argv[2]))
-const passed = report.normalizedError <= .10
-  && report.visibleNormalizedError <= .10 && report.silhouette.iou >= .90
+const passed = report.pixelsAtOrAboveFivePercent === 0
+  && report.normalizedError < .05 && report.visibleNormalizedError < .05 && report.silhouette.iou >= .90
 console.log(JSON.stringify({
   width: actual.width, height: actual.height, screenshotMatchesEngine: true,
   ...report,
-  gate: { passed, maxNormalizedError: .10, minSilhouetteIou: .90 }
+  gate: { passed, pixelErrorMustBeBelow: .05, minSilhouetteIou: .90 }
 }, null, 2))
 if (!passed) process.exitCode = 10
