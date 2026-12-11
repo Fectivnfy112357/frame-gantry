@@ -19,6 +19,7 @@ type Placement = { kind: 'frame'; at: Joint; width: Width; height: Width }
   | { kind: 'ribbon'; through: Joint[]; width: Width; profile: 'flowing' | 'tapered'; edges?: RibbonEdges;
     fork?: RibbonFork }
   | { kind: 'band'; on: string; along: Range; across: Range }
+  | { kind: 'panel'; on: string; along: Range; lane: 'left' | 'center' | 'right'; breadth: number }
 type Range = readonly [number, number]
 type RibbonEdges = { left: WidthProfile; right: WidthProfile }
 type RibbonFork = { depth: number; spread: number }
@@ -28,7 +29,7 @@ const widths = { detail: .018, finger: .028, narrow: .045, limb: .067, sleeve: .
 
 type Piece = Omit<Part, 'parent' | 'offset' | 'at' | 'size' | 'rotation' | 'resolvedPath' | 'shape' |
   'widthProfile' | 'materialCoordinates'> & (
-  { placement: Extract<Placement, { kind: 'frame' | 'span' }>; shape: Part['shape'] }
+  { placement: Extract<Placement, { kind: 'frame' | 'span' | 'panel' }>; shape: Part['shape'] }
   | { placement: Extract<Placement, { kind: 'ribbon' }>; shape?: never; materialFlow?: 'along-ribbon' }
   | { placement: Extract<Placement, { kind: 'band' }>; shape?: never }
 )
@@ -74,7 +75,10 @@ export const figureSketchTools = {
     edges?: RibbonEdges, fork?: RibbonFork): Extract<Placement, { kind: 'ribbon' }> =>
     ({ kind: 'ribbon', through, width, profile, edges, fork }),
   band: (on: string, along: Range, across: Range): Extract<Placement, { kind: 'band' }> =>
-    ({ kind: 'band', on, along, across })
+    ({ kind: 'band', on, along, across }),
+  panel: (on: string, along: Range, lane: 'left' | 'center' | 'right',
+    breadth: number): Extract<Placement, { kind: 'panel' }> =>
+    ({ kind: 'panel', on, along, lane, breadth })
 }
 
 function mixPoint(a: Point, b: Point, t: number): Point {
@@ -282,7 +286,27 @@ function figureAnchors({ cols, rows, proportion, stance, hands, pose, draping }:
 export function compileFigureSketch(sketch: FigureSketch) {
   const { anchors, height } = figureAnchors(sketch)
   const ribbons = new Map<string, Point[]>()
+  const spans = new Map<string, { center: Point; angle: number; width: number; length: number; profile?: WidthProfile }>()
   const parts: Part[] = sketch.pieces.map(({ placement, ...part }) => {
+    if (placement.kind === 'panel') {
+      const span = spans.get(placement.on)
+      if (!span || !part.shape) throw new Error('A panel requires a shape and an earlier unclipped span: ' + part.id)
+      const [start, end] = placement.along
+      if (!(start >= 0 && start < end && end <= 1 && placement.breadth > 0 && placement.breadth <= 1)) {
+        throw new Error('Panel range and breadth must fit within the parent span: ' + part.id)
+      }
+      const t = (start + end) / 2
+      const panelWidth = span.width * (span.profile ? widthScale(span.profile, t) : 1)
+      const lane = placement.lane === 'left' ? -1 : placement.lane === 'right' ? 1 : 0
+      const dx = lane * panelWidth * (1 - placement.breadth) * .32
+      const dy = (t - .5) * span.length
+      const x = span.center.x + dx * Math.cos(span.angle) - dy * Math.sin(span.angle)
+      const y = span.center.y + dx * Math.sin(span.angle) + dy * Math.cos(span.angle)
+      return { ...part, shape: part.shape, clipTo: placement.on, coverageSamples: 4,
+        rotation: span.angle * 180 / Math.PI,
+        size: [placement.breadth * panelWidth / sketch.cols, (end - start) * span.length / sketch.rows],
+        offset: [x / sketch.cols - .5, y / sketch.rows - .5] }
+    }
     if (placement.kind === 'band') {
       const parent = ribbons.get(placement.on)
       if (!parent) throw new Error('A band requires an earlier unclipped ribbon: ' + placement.on)
@@ -331,6 +355,8 @@ export function compileFigureSketch(sketch: FigureSketch) {
       throw new Error('Span profile widths must be positive and finite: ' + part.id)
     }
     const length = Math.hypot(dx, dy) + (placement.overlap === 'join' ? width * breadth * .28 : 0)
+    if (!part.clipTo) spans.set(part.id, { center: mixPoint(from, to, .5), angle: -Math.atan2(dx, dy),
+      width: width * breadth, length, profile: placement.profile })
     return { ...part, shape: part.shape, size: [width * breadth / sketch.cols, length / sketch.rows],
       offset: [(from.x + to.x) / (2 * sketch.cols) - .5, (from.y + to.y) / (2 * sketch.rows) - .5],
       rotation: -Math.atan2(dx, dy) * 180 / Math.PI, coverageSamples: 4, widthProfile: placement.profile }
