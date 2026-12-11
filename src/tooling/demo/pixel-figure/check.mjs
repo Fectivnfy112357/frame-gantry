@@ -24,6 +24,9 @@ const image = checkRender('reference', false)
 const alternate = checkRender('alternate', true)
 assert.notDeepEqual(image.data, alternate.data)
 const alternateSketch = buildFigure(figureSketchTools, true)
+const withoutCutout = { ...alternateSketch, pieces: alternateSketch.pieces.map((piece) => piece.id === 'sash'
+  ? { ...piece, placement: { ...piece.placement, cutout: undefined } } : piece) }
+assert.notDeepEqual(alternate.data, renderFigureSketch(withoutCutout).pixels)
 const posedParts = compileFigureSketch(alternateSketch).parts
 const symmetricParts = compileFigureSketch({ ...alternateSketch, pose: { ...alternateSketch.pose, legs: undefined } }).parts
 for (const id of ['left-stocking', 'left-boot', 'left-boot-toe']) {

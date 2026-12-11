@@ -23,6 +23,7 @@ export interface ContourAdjustment {
 export interface Layer {
   path: PathCmd[]
   clip?: PathCmd[]
+  knockouts?: PathCmd[][]
   contour?: ContourAdjustment
   clipContour?: ContourAdjustment
   color: string | readonly [string, string, string]
@@ -218,6 +219,11 @@ export function paintPixels({ width, height, background, layers, edgeSampling = 
       clipPoints.map(({ x, y }) => [x, y]), { subsamples }).coverage : undefined
     const fillSamples = smoothEdge ? areaMask(width, height, samples, points) : undefined
     const clipSamples = smoothEdge && clipPoints ? areaMask(width, height, samples, clipPoints) : undefined
+    const knockouts = layer.knockouts?.map((path) => {
+      const { points: hole } = formPath({ cmds: path, closed: true })
+      return smoothEdge ? areaMask(width, height, samples, hole)
+        : coverageMask(width, height, hole.map(({ x, y }) => [x, y]), { subsamples }).coverage
+    })
     const top = Math.min(...shape.points.map(({ y }) => y))
     const bottom = Math.max(...shape.points.map(({ y }) => y))
     const left = Math.min(...shape.points.map(({ x }) => x))
@@ -243,6 +249,7 @@ export function paintPixels({ width, height, background, layers, edgeSampling = 
       for (let x = border; x < width - border; x++) {
         const i = y * width + x
         if (smoothEdge ? coverage[i] === 0 : coverage[i] < .5 || (clip && clip[i] < .5)) continue
+        if (!smoothEdge && knockouts?.some((mask) => mask[i] >= .5)) continue
         const edge = outline && [i - 1, i + 1, i - width, i + width].some((n) => coverage[n] < 0.5)
         const [u, v] = layer.materialCoordinates?.(x + .5, y + .5) ?? [
           (x + .5 - left) / Math.max(1, right - left), (y + .5 - top) / Math.max(1, bottom - top)
@@ -323,6 +330,7 @@ export function paintPixels({ width, height, background, layers, edgeSampling = 
             for (let sx = 0; sx < samples; sx++) {
               const index = (y * samples + sy) * width * samples + x * samples + sx
               if ((fillSamples && !fillSamples[index]) || (clipSamples && !clipSamples[index])) continue
+              if (smoothEdge && knockouts?.some((mask) => mask[index])) continue
               for (let c = 0; c < 3; c++) area[index * 3 + c] += (fill[c] - area[index * 3 + c]) * alpha
             }
           }

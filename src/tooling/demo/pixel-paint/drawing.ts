@@ -17,6 +17,7 @@ export interface Part {
   clipTo?: string
   shape: Shape | ConstructedShape
   resolvedPath?: PathCmd[]
+  resolvedCutout?: PathCmd[]
   widthProfile?: WidthProfile
   materialCoordinates?: Layer['materialCoordinates']
   tintField?: Layer['tintField']
@@ -206,6 +207,7 @@ export function drawPixelScene({ cells, rows = cells, pitch, parts, colorAdjustm
   const bg = parseHex(background)
   const boxes = resolvePartBoxes(cells, parts, rows)
   const paths = new Map<string, PathCmd[]>()
+  const cutouts = new Map<string, PathCmd[][]>()
   const contours = new Map<string, ContourAdjustment>()
   const layers: Layer[] = parts.map((part) => {
     const { x, y, w, h } = boxes.get(part.id)
@@ -224,9 +226,13 @@ export function drawPixelScene({ cells, rows = cells, pitch, parts, colorAdjustm
     const clip = part.clipTo ? paths.get(part.clipTo) : undefined
     if (part.clipTo && !clip) throw new Error('Unknown clipping shape: ' + part.clipTo)
     paths.set(part.id, path)
+    const knockouts = part.clipTo ? [...(cutouts.get(part.clipTo) ?? [])] : []
+    if (part.resolvedCutout) knockouts.push(part.resolvedCutout)
+    if (knockouts.length) cutouts.set(part.id, knockouts)
     if (part.contour) contours.set(part.id, part.contour)
     return {
       path,
+      ...(knockouts.length ? { knockouts } : {}),
       ...(part.materialCoordinates ? { materialCoordinates: part.materialCoordinates } : {}),
       ...(part.tintField ? { tintField: part.tintField } : {}),
       ...(clip ? { clip } : {}),

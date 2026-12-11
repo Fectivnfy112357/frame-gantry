@@ -21,7 +21,7 @@ type Placement = { kind: 'frame'; at: Joint; width: Width; height: Width; scale?
   | { kind: 'span'; from: Joint; to: Joint; width: Width; overlap: 'none' | 'join'; breadth?: number;
     profile?: WidthProfile; extent?: Range }
   | { kind: 'ribbon'; through: readonly Landmark[]; width: Width; profile: RibbonProfile; edges?: RibbonEdges;
-    fork?: RibbonFork; spacing?: 'arc'; tipBend?: number }
+    fork?: RibbonFork; spacing?: 'arc'; tipBend?: number; cutout?: { along: Range; across: BandAcross } }
   | { kind: 'band'; on: string; along: Range; across: BandAcross }
   | { kind: 'panel'; on: string; along: Range; lane: 'left' | 'center' | 'right'; breadth: number }
   | { kind: 'region'; through: readonly Landmark[]; roundness: number }
@@ -35,7 +35,7 @@ type OutlineSides = { top?: number; right?: number; bottom?: number; left?: numb
 const widths = { detail: .018, finger: .028, narrow: .045, limb: .067, sleeve: .105, face: .121,
   head: .142, torso: .167, skirt: .201, flowing: .232 } as const
 
-type Piece = Omit<Part, 'parent' | 'offset' | 'at' | 'size' | 'rotation' | 'resolvedPath' | 'shape' |
+type Piece = Omit<Part, 'parent' | 'offset' | 'at' | 'size' | 'rotation' | 'resolvedPath' | 'resolvedCutout' | 'shape' |
   'widthProfile' | 'materialCoordinates'> & (
   { placement: Extract<Placement, { kind: 'frame' | 'span' | 'panel' }>; shape: Part['shape'] }
   | { placement: Extract<Placement, { kind: 'ribbon' }>; shape?: never; materialFlow?: 'along-ribbon' }
@@ -102,6 +102,8 @@ export const figureSketchTools = {
     ({ ...placement, spacing: 'arc' }),
   bendRibbonTip: (placement: Extract<Placement, { kind: 'ribbon' }>,
     amount: number): Extract<Placement, { kind: 'ribbon' }> => ({ ...placement, tipBend: amount }),
+  cutRibbon: (placement: Extract<Placement, { kind: 'ribbon' }>, along: Range, across: BandAcross):
+    Extract<Placement, { kind: 'ribbon' }> => ({ ...placement, cutout: { along, across } }),
   band: (on: string, along: Range, across: BandAcross): Extract<Placement, { kind: 'band' }> =>
     ({ kind: 'band', on, along, across }),
   panel: (on: string, along: Range, lane: 'left' | 'center' | 'right',
@@ -439,6 +441,8 @@ export function compileFigureSketch(sketch: FigureSketch) {
         : outline()
       if (!part.clipTo) ribbons.set(part.id, polygon)
       return { ...part, shape: 'oval', size: [1, 1], coverageSamples: 4,
+        ...(placement.cutout ? { resolvedCutout: polygonPath(bandPolygon(polygon,
+          placement.cutout.along, placement.cutout.across)) } : {}),
         ...('materialFlow' in part && part.materialFlow === 'along-ribbon' ? { materialCoordinates: ribbonCoordinates(polygon) } : {}),
         resolvedPath: polygonPath(placement.fork ? splitTip(polygon, placement.fork) : polygon) }
     }
