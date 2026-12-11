@@ -34,7 +34,7 @@ function outline(start, sections) {
 }
 
 export function referenceMiku({ ribbon: solveRibbons, face: solveFace }, faceStyle) {
-  const { napeLift = 0, ...faceOptions } = faceStyle ?? {}
+  const { napeLift = 0, sideHair, ...faceOptions } = faceStyle ?? {}
   const layers = []
   function shape(id, colors, start, path, material = {}) {
     layers.push({
@@ -1074,6 +1074,7 @@ export function referenceMiku({ ribbon: solveRibbons, face: solveFace }, faceSty
       expression: 'smile',
       appearance: { skin },
       fringe: layers[faceIndex],
+      ...(sideHair ? { sideHair: { ...sideHair, colors: hair } } : {}),
       ...faceOptions
     })
   )

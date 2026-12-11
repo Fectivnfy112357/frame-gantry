@@ -1,10 +1,7 @@
 import { fail } from '../errors.ts'
 import { pointInPoly } from '../geometry/geom.ts'
-import { formPath, type PathCmd } from '../geometry/path.ts'
-
-type Point = readonly [number, number]
-type Contour = readonly Point[]
-type ProjectPoint = (x: number, y: number) => Point
+import type { PathCmd } from '../geometry/path.ts'
+import { oval, projectPath, sideHairPaths, type Contour, type Point, type ProjectPoint } from './face-geometry.ts'
 
 export interface FaceAppearance {
   skin?: readonly string[]
@@ -21,7 +18,16 @@ export interface FaceInput {
   gaze?: number
   jawLength?: number
   expression?: 'calm' | 'smile'
-  eyes?: { openness?: number; lift?: number; spacing?: number; lashes?: number }
+  eyes?: {
+    openness?: number
+    lift?: number
+    spacing?: number
+    lashes?: number
+    upperLid?: number
+    lashFan?: number
+  }
+  cheeks?: { light?: number; shade?: number }
+  sideHair?: { colors: readonly string[]; reach?: number; sweep?: number; separation?: number }
   appearance?: FaceAppearance
   fringe?: string | { id: string; contour: Contour; keepEyesVisible?: boolean }
 }
@@ -77,42 +83,6 @@ function headBounds(points: Contour) {
   return { left, top, width: right - left, height: bottom - top }
 }
 
-function projectPath(commands: PathCmd[], project: ProjectPoint, tolerance: number): Contour {
-  // 在输出空间细分曲线，重排尺寸时不会沿用旧画幅的采样密度。
-  const cmds = commands.map((command): PathCmd => {
-    switch (command[0]) {
-      case 'M':
-      case 'L':
-        return [command[0], ...project(command[1], command[2])]
-      case 'Q':
-        return ['Q', ...project(command[1], command[2]), ...project(command[3], command[4])]
-      case 'C':
-        return [
-          'C',
-          ...project(command[1], command[2]),
-          ...project(command[3], command[4]),
-          ...project(command[5], command[6])
-        ]
-      case 'Z':
-        return command
-    }
-  })
-  return formPath({ cmds, tolerance }).points.map(({ x, y }) => [x, y])
-}
-
-function oval(x: number, y: number, rx: number, ry: number): PathCmd[] {
-  const dx = rx * 0.5523
-  const dy = ry * 0.5523
-  return [
-    ['M', x, y - ry],
-    ['C', x + dx, y - ry, x + rx, y - dy, x + rx, y],
-    ['C', x + rx, y + dy, x + dx, y + ry, x, y + ry],
-    ['C', x - dx, y + ry, x - rx, y + dy, x - rx, y],
-    ['C', x - rx, y - dy, x - dx, y - ry, x, y - ry],
-    ['Z']
-  ]
-}
-
 /** 同一个局部脸部坐标系生成所有图层。脸型、表情和转向可独立改变。 */
 export function solveFace(input: FaceInput): FaceLayer[] {
   const yaw = fraction(input.yaw, 'yaw', 0, -1, 1)
@@ -122,6 +92,13 @@ export function solveFace(input: FaceInput): FaceLayer[] {
   const lift = fraction(input.eyes?.lift, 'eyes/lift', 0.12, -0.35, 0.35)
   const spacing = fraction(input.eyes?.spacing, 'eyes/spacing', 1, 0.82, 1.18)
   const lashes = fraction(input.eyes?.lashes, 'eyes/lashes', 0, 0, 1)
+  const upperLid = fraction(input.eyes?.upperLid, 'eyes/upperLid', 0, 0, 1)
+  const lashFan = fraction(input.eyes?.lashFan, 'eyes/lashFan', 0, 0, 1)
+  const cheekLight = fraction(input.cheeks?.light, 'cheeks/light', 0, 0, 1)
+  const cheekShade = fraction(input.cheeks?.shade, 'cheeks/shade', 0, 0, 1)
+  const hairReach = fraction(input.sideHair?.reach, 'sideHair/reach', 0, 0, 1)
+  const hairSweep = fraction(input.sideHair?.sweep, 'sideHair/sweep', 0, -1, 1)
+  const hairSeparation = fraction(input.sideHair?.separation, 'sideHair/separation', 0, 0, 1)
   const jawLength = fraction(input.jawLength, 'jawLength', 0, -0.12, 0.12)
   const head = headBounds(input.head)
   const faceWidth = head.width * 0.75
@@ -190,6 +167,31 @@ export function solveFace(input: FaceInput): FaceLayer[] {
     const h = 0.135 * openness * (1 + near * 0.12)
     return { id, side, x, y, w, h, irisX: x + gaze * w * 0.63 }
   })
+  for (const { side, x, y, w, h } of eyes) {
+    const near = side * yaw
+    if (cheekShade > 0) {
+      add(
+        'cheek-shadow-' + side,
+        [skin[0]!, skin[1] ?? skin[0]!],
+        [
+          ['M', x + side * w * 0.65, y + h * 0.62],
+          ['Q', x + side * w * 2.05, y + h * 0.55, x + side * w * 1.86, y + h * 1.81],
+          ['Q', x + side * w * 1.08, y + h * 2.28, x - side * w * 0.27, y + h * 1.24],
+          ['Q', x + side * w * 0.19, y + h * 1.22, x + side * w * 0.65, y + h * 0.62],
+          ['Z']
+        ],
+        { clipTo: 'face', direction: [-side, 0.23], opacity: cheekShade * (0.48 - near * 0.14) }
+      )
+    }
+    if (cheekLight > 0) {
+      add(
+        'cheek-light-' + side,
+        [skin.at(-1)!, skin[1] ?? skin[0]!],
+        oval(x - side * w * 0.15, y + h * 1.38, w * 0.87, h * 0.86),
+        { clipTo: 'face', direction: [side, 1], opacity: cheekLight * (0.43 + near * 0.19) }
+      )
+    }
+  }
   // 在同一个脸部坐标系中微调双眼高度，保持原有相对角度和左右比例。
   // 最大行程有界，遮住大半张脸的发型可以保留有意的遮挡。
   let eyeOffset = 0
@@ -243,7 +245,29 @@ export function solveFace(input: FaceInput): FaceLayer[] {
     add(id, ['#faf8ee', '#d1dedb'], aperture(0), { clipTo: 'face', direction: [0, -1] })
     add(id + '-iris', iris, oval(irisX, y - h * 0.06, w * 0.63, h * 1.08), { clipTo: id, direction: [0, 1] })
     add(id + '-pupil', ['#183943'], oval(irisX, y, w * 0.234, h * 0.73), { clipTo: id + '-iris' })
-    if (lashes > 0) {
+    if (upperLid > 0) {
+      const band = h * upperLid
+      add(
+        id + '-upper-lid',
+        [line],
+        [
+          ['M', x - side * w, inner],
+          ['C', x - side * w * 0.47, y - h * 1.12, x + side * w * 0.54, y - h * 1.33, x + side * w, outer],
+          [
+            'C',
+            x + side * w * 0.53,
+            y - h * 1.33 - band * 0.91,
+            x - side * w * 0.45,
+            y - h * 1.12 - band * 0.3,
+            x - side * w,
+            inner
+          ],
+          ['Z']
+        ],
+        { clipTo: 'face' }
+      )
+    }
+    if (lashes > 0 && lashFan === 0) {
       const tip = x + side * w * (1 + lashes * 0.34)
       const root = x + side * w * 0.46
       add(
@@ -258,6 +282,26 @@ export function solveFace(input: FaceInput): FaceLayer[] {
         ],
         { clipTo: 'face' }
       )
+    }
+    if (lashes > 0 && lashFan > 0) {
+      for (const strand of [0, 1, 2]) {
+        const attachX = x + side * w * (0.69 + strand * 0.125)
+        const attachY = outer - h * (0.21 - strand * 0.125)
+        const reach = w * lashes * (0.63 - strand * 0.12)
+        const tipX = attachX + side * reach
+        const tipY = attachY - h * (0.55 + lashFan * 0.37 - strand * (0.16 + lashFan * 0.14))
+        add(
+          id + '-lash-fan-' + strand,
+          [line],
+          [
+            ['M', attachX - side * w * 0.085, attachY + h * 0.04],
+            ['Q', attachX + side * reach * 0.42, attachY - h * 0.2, tipX, tipY],
+            ['Q', attachX + side * reach * 0.76, attachY - h * 0.03, attachX, attachY + h * 0.19],
+            ['Z']
+          ],
+          { clipTo: 'face' }
+        )
+      }
     }
     add(id + '-glint', ['#fffbea'], oval(irisX - w * 0.2, y - h * 0.26, w * 0.157, h * 0.27), { clipTo: id + '-iris' })
     add(id + '-catchlight', ['#acf0dc'], oval(irisX + w * 0.23, y + h * 0.34, w * 0.15, h * 0.13), {
@@ -306,5 +350,16 @@ export function solveFace(input: FaceInput): FaceLayer[] {
     ],
     { clipTo: 'face', opacity: 0.8 }
   )
+  if (input.sideHair && hairReach > 0) {
+    for (const { id, path, direction } of sideHairPaths({
+      yaw,
+      chin,
+      reach: hairReach,
+      sweep: hairSweep,
+      separation: hairSeparation
+    })) {
+      add(id, input.sideHair.colors, path, { direction })
+    }
+  }
   return layers
 }

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 import { solveRibbons } from '../../../../packages/engine/authoring/src/figure/ribbon.ts'
@@ -20,14 +20,18 @@ import { referenceMiku } from './reference-miku.mjs'
 const root = fileURLToPath(new URL('../../../../', import.meta.url))
 const stylePath = process.argv[2]
 const fittedStyle = stylePath ? JSON.parse(readFileSync(stylePath, 'utf8')) : undefined
-const out = join(root, 'out/figure-authoring-probe', stylePath ? 'miku-quant-fit-browser' : 'miku-face-balance')
+const out = join(
+  root,
+  'out/figure-authoring-probe',
+  stylePath ? basename(dirname(stylePath)) + '-browser' : 'miku-face-balance'
+)
 const componentRoot = join(out, 'components')
 const component = join(componentRoot, 'hud/local-badge')
 const hash = (data) => createHash('sha256').update(data).digest('hex')
 const solve = { ribbon: solveRibbons, face: solveFace }
 const scene = referenceMiku(solve, fittedStyle)
 const expected = compositeMaterials(scene)
-const alternateStyle = { ...fittedStyle, shape: 'round', yaw: -0.28, tilt: -2, gaze: 0.34, expression: 'calm' }
+const alternateStyle = { ...fittedStyle, shape: 'angular', yaw: -0.28, tilt: -2, gaze: 0.34, expression: 'calm' }
 const alternate = referenceMiku(solve, alternateStyle)
 const alternateImage = compositeMaterials(alternate)
 mkdirSync(out, { recursive: true })
@@ -68,6 +72,31 @@ function visibleAreas(imageScene, ids) {
 const eyes = ['left-eye-iris', 'right-eye-iris']
 const features = visibleAreas(scene, [...eyes, 'tie', 'left-leg', 'right-leg', 'left-tail', 'right-tail'])
 const alternateEyes = visibleAreas(alternate, eyes)
+
+function measureFaceDetails(imageScene) {
+  const groups = {
+    upperLid: /-upper-lid$/,
+    lashFan: /-lash-fan-\d$/,
+    cheek: /^cheek-(light|shadow)-/,
+    sideHair: /^jaw-hair-/
+  }
+  return Object.fromEntries(
+    Object.entries(groups).map(([name, pattern]) => {
+      const ids = imageScene.layers.map(({ id }) => id).filter((id) => pattern.test(id))
+      const areas = ids.map((id) =>
+        inspectMaterials(imageScene, id).contribution.reduce((total, weight) => total + weight, 0)
+      )
+      return [
+        name,
+        {
+          generated: ids.length,
+          visible: areas.filter((area) => area > 0).length,
+          area: +areas.reduce((total, area) => total + area, 0).toFixed(2)
+        }
+      ]
+    })
+  )
+}
 // 两眼在同一个方向避让，关闭选项时保留作者声明的遮挡。
 const testHead = [
   [0, 0],
@@ -181,6 +210,9 @@ const receipt = {
   rgbaSha256: hash(expected.data),
   visibleArea: features,
   alternateEyes,
+  faceDetails: fittedStyle?.eyes?.upperLid
+    ? { initial: measureFaceDetails(scene), alternate: measureFaceDetails(alternate) }
+    : undefined,
   fringeAvoidanceOffsets: offsets,
   checks: [
     'face pose and shape changed',

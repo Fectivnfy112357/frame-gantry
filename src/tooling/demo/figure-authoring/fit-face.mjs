@@ -17,12 +17,14 @@ import { referenceMiku } from './reference-miku.mjs'
 const referencePath = process.argv[2]
 assert.ok(referencePath, 'Usage: node --experimental-strip-types fit-face.mjs <reference.png>')
 const root = fileURLToPath(new URL('../../../../', import.meta.url))
-const out = join(root, 'out/figure-authoring-probe/miku-quant-fit')
+const previousStylePath = process.argv[3] ?? join(root, 'out/figure-authoring-probe/miku-quant-fit/face-style.json')
+const previousStyle = JSON.parse(readFileSync(previousStylePath, 'utf8'))
+const out = join(root, 'out/figure-authoring-probe/miku-quant-fit-detail')
 mkdirSync(out, { recursive: true })
 const source = readFileSync(referencePath)
 const target = decodePng(source)
 const solve = { ribbon: solveRibbons, face: solveFace }
-const baseScene = referenceMiku(solve)
+const baseScene = referenceMiku(solve, previousStyle)
 assert.equal(target.width, baseScene.width)
 assert.equal(target.height, baseScene.height)
 
@@ -31,12 +33,27 @@ const viewport = { x: 110, y: 58, w: 112, h: 94 }
 const regions = {
   face: { x: 132, y: 80, w: 72, h: 52 },
   eyes: { x: 144, y: 92, w: 40, h: 18 },
-  chin: { x: 148, y: 110, w: 44, h: 18 }
+  chin: { x: 148, y: 110, w: 44, h: 18 },
+  upperLid: [
+    { x: 144, y: 92, w: 18, h: 10 },
+    { x: 168, y: 90, w: 16, h: 10 }
+  ],
+  lashFan: [
+    { x: 142, y: 94, w: 10, h: 10 },
+    { x: 178, y: 90, w: 10, h: 12 }
+  ],
+  cheeks: [
+    { x: 148, y: 104, w: 14, h: 10 },
+    { x: 176, y: 102, w: 12, h: 12 }
+  ],
+  sideHair: [
+    { x: 138, y: 104, w: 18, h: 22 },
+    { x: 178, y: 102, w: 18, h: 24 }
+  ]
 }
+const featureNames = ['upperLid', 'lashFan', 'cheeks', 'sideHair']
 const grid = { cell: 2, anchor: [0, 0] }
-const goals = Object.fromEntries(
-  Object.entries(regions).map(([name, rect]) => [name, sampleGrid(target, rect, grid, 'area').color])
-)
+const goals = Object.fromEntries(Object.entries(regions).map(([name, rect]) => [name, quantizedRegion(target, rect)]))
 const move = (contour) => contour.map(([x, y]) => [x - viewport.x, y - viewport.y])
 
 function windowRender(scene) {
@@ -62,18 +79,54 @@ function meanError(candidate, desired) {
   return (100 * total) / (255 * (desired.length / 4) * 3)
 }
 
+function quantizedRegion(image, rect, origin = { x: 0, y: 0 }) {
+  const windows = Array.isArray(rect) ? rect : [rect]
+  return windows.flatMap((window) =>
+    Array.from(
+      sampleGrid(
+        image,
+        {
+          ...window,
+          x: window.x - origin.x,
+          y: window.y - origin.y
+        },
+        grid,
+        'area'
+      ).color
+    )
+  )
+}
+
 function measure(image, origin = { x: 0, y: 0 }) {
   const errors = Object.fromEntries(
-    Object.entries(regions).map(([name, rect]) => {
-      const local = { ...rect, x: rect.x - origin.x, y: rect.y - origin.y }
-      return [name, meanError(sampleGrid(image, local, grid, 'area').color, goals[name])]
-    })
+    Object.entries(regions).map(([name, rect]) => [name, meanError(quantizedRegion(image, rect, origin), goals[name])])
   )
-  return { ...errors, weighted: errors.face * 0.5 + errors.eyes * 0.25 + errors.chin * 0.25 }
+  const weighted = errors.face * 0.5 + errors.eyes * 0.25 + errors.chin * 0.25
+  const featureMean = featureNames.reduce((total, name) => total + errors[name], 0) / featureNames.length
+  return { ...errors, weighted, featureMean, objective: 0.35 * weighted + 0.65 * featureMean }
 }
 
 const evaluate = (params) => measure(windowRender(referenceMiku(solve, faceStyle(params))), viewport)
-const faceStyle = ({ yaw, tilt, gaze, jawLength, napeLift, openness, lift, spacing, lashes, shape, expression }) => ({
+const faceStyle = ({
+  yaw,
+  tilt,
+  gaze,
+  jawLength,
+  napeLift,
+  openness,
+  lift,
+  spacing,
+  lashes,
+  upperLid,
+  lashFan,
+  cheekLight,
+  cheekShade,
+  hairReach,
+  hairSweep,
+  hairSeparation,
+  shape,
+  expression
+}) => ({
   yaw,
   tilt,
   gaze,
@@ -81,25 +134,26 @@ const faceStyle = ({ yaw, tilt, gaze, jawLength, napeLift, openness, lift, spaci
   napeLift,
   shape,
   expression,
-  eyes: { openness, lift, spacing, lashes }
+  eyes: { openness, lift, spacing, lashes, upperLid, lashFan },
+  cheeks: { light: cheekLight, shade: cheekShade },
+  sideHair: { reach: hairReach, sweep: hairSweep, separation: hairSeparation }
 })
 const baselineImage = compositeMaterials(baseScene)
 const baseline = measure(baselineImage)
 assert.deepEqual(measure(windowRender(baseScene), viewport), baseline, 'optimization crop changed the score')
 
 let calls = 0
+const { eyes: previousEyes, ...previousFace } = previousStyle
 let bestParams = {
-  yaw: 0.36,
-  tilt: -6,
-  gaze: 0,
-  jawLength: 0,
-  napeLift: 0.65,
-  openness: 0.78,
-  lift: 0.14,
-  spacing: 1,
-  lashes: 0.7,
-  shape: 'oval',
-  expression: 'smile'
+  ...previousFace,
+  ...previousEyes,
+  upperLid: 0.42,
+  lashFan: 0.55,
+  cheekLight: 0.42,
+  cheekShade: 0.35,
+  hairReach: 0.5,
+  hairSweep: 0.38,
+  hairSeparation: 0.35
 }
 let best = evaluate(bestParams)
 const start = best
@@ -109,15 +163,16 @@ function tryParams(delta) {
   const params = { ...bestParams, ...delta }
   const result = evaluate(params)
   calls++
-  if (result.weighted < best.weighted - 1e-9) {
+  const regressions = featureNames.reduce((total, name) => total + Math.max(0, result[name] - baseline[name]), 0)
+  const previousRegressions = featureNames.reduce((total, name) => total + Math.max(0, best[name] - baseline[name]), 0)
+  if (result.objective + regressions * 0.7 < best.objective + previousRegressions * 0.7 - 1e-9) {
     best = result
     bestParams = params
-    history.push({ delta, weighted: result.weighted })
+    history.push({ delta, score: result })
   }
 }
 
-for (const shape of ['round', 'angular']) tryParams({ shape })
-tryParams({ expression: 'calm' })
+for (const shape of ['oval', 'angular']) tryParams({ shape })
 const axes = {
   yaw: [-0.55, 0.7, 0.21],
   tilt: [-16, 12, 4],
@@ -127,7 +182,14 @@ const axes = {
   openness: [0.46, 1, 0.17],
   lift: [-0.28, 0.3, 0.14],
   spacing: [0.82, 1.18, 0.1],
-  lashes: [0.48, 1, 0.21]
+  lashes: [0.48, 1, 0.21],
+  upperLid: [0.18, 0.94, 0.27],
+  lashFan: [0.2, 0.94, 0.33],
+  cheekLight: [0.1, 0.95, 0.31],
+  cheekShade: [0.12, 0.95, 0.3],
+  hairReach: [0.23, 1, 0.32],
+  hairSweep: [-0.35, 0.92, 0.35],
+  hairSeparation: [0.08, 0.85, 0.3]
 }
 
 for (const rate of [1, 0.5, 0.25]) {
@@ -142,7 +204,7 @@ for (const rate of [1, 0.5, 0.25]) {
 
 const fitted = compositeMaterials(referenceMiku(solve, faceStyle(bestParams)))
 assert.deepEqual(measure(fitted), best, 'full render diverged from fitting score')
-assert.ok(best.weighted < baseline.weighted, 'fit did not improve the fixed objective')
+assert.ok(best.objective < baseline.objective, 'fit did not improve the fixed objective')
 
 function quantized(image, rect) {
   const sampled = sampleGrid(image, rect, grid, 'area')
