@@ -47,6 +47,7 @@ export function candidate(delivery: Delivery, frame: number): string {
 /** 历史写法参照：作者直接持有 Canvas。不是 local.7 安装链，也不被候选复用。 */
 export function drawHandCanvas(canvas: HTMLCanvasElement, data: typeof brief, frame: number, frames: number): void {
   const ctx=canvas.getContext('2d')!
+  ctx.resetTransform()
   const {width,height}=canvas
   ctx.fillStyle=data.background
   ctx.fillRect(0,0,width,height)

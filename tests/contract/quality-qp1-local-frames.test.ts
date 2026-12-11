@@ -22,6 +22,7 @@ test(
       headless: true,
       args: ['--no-sandbox', '--disable-dev-shm-usage', '--force-color-profile=srgb', '--allow-file-access-from-files']
     })
+    console.log('capture-browser=' + (await browser.version()), 'node=' + process.version)
     const dest = process.env.QP1_OUTPUT
     if (dest) mkdirSync(dest, { recursive: true })
     try {
@@ -31,27 +32,47 @@ test(
         await page.setViewport({ width, height, deviceScaleFactor: 1 })
         for (const mode of ['candidate', 'hand-canvas'] as const) {
           const observed: string[] = []
+          await page.setContent('<html><body style="margin:0"><div id="surface"></div></body></html>')
+          const surface = await page.$('#surface')
+          assert.ok(surface)
+          if (mode === 'hand-canvas') {
+            await surface.evaluate(
+              (root, width, height) => {
+                const c = document.createElement('canvas')
+                c.width = width
+                c.height = height
+                root.append(c)
+              },
+              width,
+              height
+            )
+          }
           for (const [i, frame] of [frames - 12, 0, 29, frames - 12].entries()) {
-            await page.setContent('<html><body style="margin:0"></body></html>')
-            if (mode === 'candidate')
-              await page.setContent('<html><body style="margin:0">' + candidate(delivery, frame) + '</body></html>')
-            else
-              await page.evaluate(
-                (script, data, frame, frames, width, height) => {
-                  const c = document.createElement('canvas')
-                  c.width = width
-                  c.height = height
-                  document.body.append(c)
+            if (mode === 'candidate') {
+              await surface.evaluate(
+                (root, html) => {
+                  root.innerHTML = html
+                },
+                candidate(delivery, frame)
+              )
+            } else {
+              await surface.evaluate(
+                (root, script, data, frame, frames) => {
+                  const canvas = root.querySelector('canvas')!
                   const draw = Function('return (' + script + ')')() as typeof drawHandCanvas
-                  draw(c, data, frame, frames)
+                  draw(canvas, data, frame, frames)
                 },
                 drawHandCanvas.toString(),
                 brief,
                 frame,
-                frames,
-                width,
-                height
+                frames
               )
+            }
+            assert.equal(
+              await surface.evaluate((root) => root === document.querySelector('#surface')),
+              true,
+              'must retain the same page surface'
+            )
             const bytes = await page.screenshot({ type: 'png' })
             const png = PNG.sync.read(Buffer.from(bytes))
             const s = Math.min(width / 320, height / 180),
