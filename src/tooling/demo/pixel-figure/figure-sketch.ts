@@ -16,7 +16,9 @@ type Side = 'left' | 'right'
 type Point = { x: number; y: number }
 type Placement = { kind: 'frame'; at: Joint; width: Width; height: Width }
   | { kind: 'span'; from: Joint; to: Joint; width: Width; overlap: 'none' | 'join' }
-  | { kind: 'ribbon'; through: Joint[]; width: Width; profile: 'flowing' | 'tapered' }
+  | { kind: 'ribbon'; through: Joint[]; width: Width; profile: 'flowing' | 'tapered'; edges?: RibbonEdges }
+type EdgeProfile = readonly [number, number, number]
+type RibbonEdges = { left: EdgeProfile; right: EdgeProfile }
 type Width = keyof typeof widths
 const widths = { detail: .018, finger: .028, narrow: .045, limb: .067, sleeve: .105, face: .121,
   head: .142, torso: .167, skirt: .201, flowing: .232 } as const
@@ -44,8 +46,16 @@ export const figureSketchTools = {
     ({ kind: 'frame', at, width, height }),
   span: (from: Joint, to: Joint, width: Width, overlap: 'none' | 'join' = 'join'): Extract<Placement, { kind: 'span' }> =>
     ({ kind: 'span', from, to, width, overlap }),
-  ribbon: (through: Joint[], width: Width, profile: 'flowing' | 'tapered'): Extract<Placement, { kind: 'ribbon' }> =>
-    ({ kind: 'ribbon', through, width, profile })
+  ribbon: (through: Joint[], width: Width, profile: 'flowing' | 'tapered',
+    edges?: RibbonEdges): Extract<Placement, { kind: 'ribbon' }> =>
+    ({ kind: 'ribbon', through, width, profile, edges })
+}
+
+function edgeScale([root, middle, tip]: EdgeProfile, t: number): number {
+  const [from, to] = t < .5 ? [root, middle] : [middle, tip]
+  const linear = (t * 2) % 1
+  const blend = t === 1 ? 1 : linear * linear * (3 - 2 * linear)
+  return from + (to - from) * blend
 }
 
 function figureAnchors({ cols, rows, proportion, stance, hands }: FigureSketch) {
@@ -134,7 +144,16 @@ export function compileFigureSketch(sketch: FigureSketch) {
           : Math.sin(Math.PI * t) ** 1.4 * (1 - .42 * t)
         return Math.max(.07, .5 * width * shape)
       })
-      const [polygon] = formOffset({ path: points, widths }).polygons
+      const outline = (profile?: EdgeProfile) => formOffset({ path: points,
+        widths: profile ? widths.map((w, i) => Math.max(.07, w * edgeScale(profile, i / (points.length - 1))))
+          : widths }).polygons[0]
+      if (placement.edges && [...placement.edges.left, ...placement.edges.right]
+        .some((scale) => !Number.isFinite(scale) || scale < 0)) {
+        throw new Error('Ribbon edge scales must be finite and non-negative: ' + part.id)
+      }
+      const polygon = placement.edges
+        ? [...outline(placement.edges.left).slice(0, points.length), ...outline(placement.edges.right).slice(points.length)]
+        : outline()
       const commands: PathCmd[] = polygon.map(({ x, y }, index) => [index === 0 ? 'M' : 'L', x, y])
       commands.push(['Z'])
       return { ...part, shape: 'oval', size: [1, 1], coverageSamples: 4, resolvedPath: commands }

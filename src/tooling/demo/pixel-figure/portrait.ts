@@ -11,7 +11,9 @@ export function buildFigure(draw, alternate = false) {
     pieces: [
       ...(alternate ? [] : ['left', 'right']).flatMap((side) => [
         { id: side + '-tress', color: side === 'left' ? 'cyan' : 'turquoise',
-          placement: ribbon(['temple-' + side, 'tress-sweep-' + side, 'tress-turn-' + side, 'tress-' + side], 'flowing', 'flowing'),
+          placement: ribbon(['temple-' + side, 'tress-sweep-' + side, 'tress-turn-' + side, 'tress-' + side], 'flowing', 'flowing',
+            { left: side === 'left' ? [.45, 1, .45] : [1, .82, .45],
+              right: [1.55, side === 'left' ? .45 : .65, .45] }),
           lighting: 'lacquer' },
         { id: side + '-tress-shadow', color: side === 'left' ? 'blue' : 'cyan',
           placement: ribbon(['temple-' + side, 'tress-sweep-' + side, 'tress-turn-' + side, 'tress-' + side],
@@ -33,7 +35,8 @@ export function buildFigure(draw, alternate = false) {
         placement: span('shoulder-left', 'shoulder-right', 'narrow'), outline: false },
       { id: 'vest', shape: garment, color: 'linen', placement: span('collar', 'waist', 'torso'), lighting: 'folds' },
       ...(alternate ? [{ id: 'sash', color: 'rose', outline: false, lighting: 'lacquer',
-        clipTo: 'vest', placement: ribbon(['shoulder-left', 'chest', 'waist', 'thigh-right'], 'limb', 'tapered') }] : []),
+        clipTo: 'vest', placement: ribbon(['shoulder-left', 'chest', 'waist', 'thigh-right'], 'limb', 'tapered',
+          { left: [1, .7, 1], right: [1, 1.3, 1] }) }] : []),
       { id: 'tie', shape: capsule({ lean: -.36, taper: .32, roundness: .11 }), color: 'cyan',
         placement: span('collar', 'tie-tip', 'narrow'), lighting: 'enamel' },
       ...['left', 'right'].flatMap((side) => [
