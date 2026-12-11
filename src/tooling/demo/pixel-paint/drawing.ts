@@ -18,6 +18,7 @@ export interface Part {
   shape: Shape | ConstructedShape
   resolvedPath?: PathCmd[]
   widthProfile?: WidthProfile
+  materialCoordinates?: Layer['materialCoordinates']
   color: Color
   size: [number, number]
   at?: [Horizontal, Vertical]
@@ -206,6 +207,7 @@ export function drawPixelScene({ cells, rows = cells, pitch, parts, colorAdjustm
     if (part.contour) contours.set(part.id, part.contour)
     return {
       path,
+      ...(part.materialCoordinates ? { materialCoordinates: part.materialCoordinates } : {}),
       ...(clip ? { clip } : {}),
       ...(part.contour ? { contour: part.contour } : {}),
       ...(part.clipTo && contours.has(part.clipTo) ? { clipContour: contours.get(part.clipTo) } : {}),

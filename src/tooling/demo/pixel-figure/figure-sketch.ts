@@ -26,9 +26,11 @@ type Width = keyof typeof widths
 const widths = { detail: .018, finger: .028, narrow: .045, limb: .067, sleeve: .105, face: .121,
   head: .142, torso: .167, skirt: .201, flowing: .232 } as const
 
-type Piece = Omit<Part, 'parent' | 'offset' | 'at' | 'size' | 'rotation' | 'resolvedPath' | 'shape' | 'widthProfile'> & (
+type Piece = Omit<Part, 'parent' | 'offset' | 'at' | 'size' | 'rotation' | 'resolvedPath' | 'shape' |
+  'widthProfile' | 'materialCoordinates'> & (
   { placement: Extract<Placement, { kind: 'frame' | 'span' }>; shape: Part['shape'] }
-  | { placement: Extract<Placement, { kind: 'ribbon' | 'band' }>; shape?: never }
+  | { placement: Extract<Placement, { kind: 'ribbon' }>; shape?: never; materialFlow?: 'along-ribbon' }
+  | { placement: Extract<Placement, { kind: 'band' }>; shape?: never }
 )
 type Gesture = 'rest' | 'touch-collar' | 'wave'
 type ArmGuide = { gesture: Gesture; reach?: number; flare?: number; sleeve?: number }
@@ -83,6 +85,35 @@ function polygonPath(polygon: Point[]): PathCmd[] {
   const commands: PathCmd[] = polygon.map(({ x, y }, index) => [index === 0 ? 'M' : 'L', x, y])
   commands.push(['Z'])
   return commands
+}
+
+function ribbonCoordinates(polygon: Point[]): NonNullable<Part['materialCoordinates']> {
+  const left = polygon.slice(0, polygon.length / 2)
+  const right = polygon.slice(left.length).reverse()
+  const centers = left.map((point, i) => mixPoint(point, right[i], .5))
+  return (x, y) => {
+    let best = Infinity
+    let along = 0
+    let across = .5
+    for (let i = 0; i < centers.length - 1; i++) {
+      const a = centers[i]
+      const b = centers[i + 1]
+      const dx = b.x - a.x
+      const dy = b.y - a.y
+      const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / Math.max(1e-9, dx * dx + dy * dy)))
+      const center = mixPoint(a, b, t)
+      const distance = (x - center.x) ** 2 + (y - center.y) ** 2
+      if (distance >= best) continue
+      best = distance
+      const start = mixPoint(left[i], left[i + 1], t)
+      const end = mixPoint(right[i], right[i + 1], t)
+      const wx = end.x - start.x
+      const wy = end.y - start.y
+      across = Math.max(0, Math.min(1, ((x - start.x) * wx + (y - start.y) * wy) / Math.max(1e-9, wx * wx + wy * wy)))
+      along = (i + t) / (centers.length - 1)
+    }
+    return [across, along]
+  }
 }
 
 function splitTip(polygon: Point[], { depth, spread }: RibbonFork): Point[] {
@@ -280,6 +311,7 @@ export function compileFigureSketch(sketch: FigureSketch) {
         : outline()
       if (!part.clipTo) ribbons.set(part.id, polygon)
       return { ...part, shape: 'oval', size: [1, 1], coverageSamples: 4,
+        ...('materialFlow' in part && part.materialFlow === 'along-ribbon' ? { materialCoordinates: ribbonCoordinates(polygon) } : {}),
         resolvedPath: polygonPath(placement.fork ? splitTip(polygon, placement.fork) : polygon) }
     }
     if (!part.shape) throw new Error('A frame or span requires a shape: ' + part.id)

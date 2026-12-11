@@ -40,6 +40,7 @@ export interface Layer {
     rim: number
     spots?: Array<{ x: number; y: number; rx: number; ry: number; light: number; hue?: number }>
   }
+  materialCoordinates?: (x: number, y: number) => readonly [number, number]
 }
 
 type Outline = { x: number; y: number }[]
@@ -208,8 +209,9 @@ export function paintPixels({ width, height, background, layers }: PixelArt, tra
         const i = y * width + x
         if (coverage[i] < 0.5 || (clip && clip[i] < 0.5)) continue
         const edge = outline && [i - 1, i + 1, i - width, i + width].some((n) => coverage[n] < 0.5)
-        const u = (x + 0.5 - left) / Math.max(1, right - left)
-        const v = (y + 0.5 - top) / Math.max(1, bottom - top)
+        const [u, v] = layer.materialCoordinates?.(x + .5, y + .5) ?? [
+          (x + .5 - left) / Math.max(1, right - left), (y + .5 - top) / Math.max(1, bottom - top)
+        ]
         const pose = layer.materialPose
         const materialU = pose ? .5 + (u - .5) * pose.stretchU + (v - .5) * pose.shear + pose.shiftU : u
         const materialV = pose ? .5 + (v - .5) * pose.stretchV + pose.shiftV : v

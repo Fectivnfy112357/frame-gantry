@@ -24,7 +24,7 @@ export function buildFigure(draw, alternate = false) {
           right: { gesture: 'rest', reach: .3, flare: -.3, sleeve: .62 } },
     palette: alternate ? 'graphite' : 'stage',
     pieces: [
-      ...(alternate ? [{ id: 'scarf-tail', color: 'rose', lighting: 'satin',
+      ...(alternate ? [{ id: 'scarf-tail', color: 'rose', lighting: 'satin', materialFlow: 'along-ribbon',
         placement: ribbon(['collar', 'tress-sweep-right', 'tress-turn-right', 'tress-right'], 'narrow', 'tapered') }] : []),
       ...(alternate ? [] : ['left', 'right']).flatMap((side) => [
         { id: side + '-tress', color: side === 'left' ? 'cyan' : 'turquoise',
@@ -32,7 +32,8 @@ export function buildFigure(draw, alternate = false) {
             { left: side === 'left' ? [.45, 1, .45] : [1, .82, .45],
               right: [1.55, side === 'left' ? .45 : .65, .45] },
             side === 'left' ? { depth: .24, spread: .25 } : undefined),
-          lighting: 'lacquer', tint: side === 'left' ? [-9, -.10, 0] : [0, 0, -.04] },
+          lighting: 'lacquer', tint: side === 'left' ? [-9, -.10, 0] : [0, 0, -.08],
+          materialFlow: side === 'right' ? 'along-ribbon' : undefined },
         { id: side + '-tress-shadow', color: side === 'left' ? 'cyan' : 'turquoise',
           placement: band(side + '-tress', side === 'left' ? [.15, .60] : [0, .55],
             side === 'left' ? [.78, 1] : [.15, .83]),

@@ -36,6 +36,7 @@ let occlusion = 0
 let foreground = 0
 let foregroundError = 0
 let countAtOrAbove = 0
+const misses = { silhouetteOnly: 0, sharedForeground: 0, sharedBackground: 0 }
 const white = (data, i) => data[i] >= 250 && data[i + 1] >= 250 && data[i + 2] >= 250
 for (let i = 0; i < baseline.data.length; i += 4) {
   const a = !white(image.data, i)
@@ -49,11 +50,16 @@ for (let i = 0; i < baseline.data.length; i += 4) {
     foregroundError += error
   }
   if (a && b) occlusion++
-  if (error / 765 >= .05) countAtOrAbove++
+  if (error / 765 >= .05) {
+    countAtOrAbove++
+    if (a !== b) misses.silhouetteOnly++
+    else if (a) misses.sharedForeground++
+    else misses.sharedBackground++
+  }
 }
 const pixels = baseline.width * baseline.height
 console.log(JSON.stringify({ pixels, referenceAndAlternateMatchSdk: true,
   mean: total / (pixels * 765), visibleMean: foregroundError / (foreground * 765),
   silhouetteIou: occlusion / foreground, worst: max / 765, pixelsAtOrAboveFivePercent: countAtOrAbove,
-  passed: countAtOrAbove === 0 }, null, 2))
+  misses, passed: countAtOrAbove === 0 }, null, 2))
 if (countAtOrAbove) process.exitCode = 10
