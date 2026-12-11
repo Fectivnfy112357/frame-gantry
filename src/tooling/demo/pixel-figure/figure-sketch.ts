@@ -16,7 +16,8 @@ type Side = 'left' | 'right'
 type Point = { x: number; y: number }
 type Landmark = Joint | { from: Joint; to: Joint; fraction: number }
 type Placement = { kind: 'frame'; at: Joint; width: Width; height: Width }
-  | { kind: 'span'; from: Joint; to: Joint; width: Width; overlap: 'none' | 'join'; breadth?: number; profile?: WidthProfile }
+  | { kind: 'span'; from: Joint; to: Joint; width: Width; overlap: 'none' | 'join'; breadth?: number;
+    profile?: WidthProfile; extent?: Range }
   | { kind: 'ribbon'; through: Joint[]; width: Width; profile: RibbonProfile; edges?: RibbonEdges;
     fork?: RibbonFork }
   | { kind: 'band'; on: string; along: Range; across: Range }
@@ -82,6 +83,8 @@ export const figureSketchTools = {
   span: (from: Joint, to: Joint, width: Width, overlap: 'none' | 'join' = 'join',
     breadth = 1, profile?: WidthProfile): Extract<Placement, { kind: 'span' }> =>
     ({ kind: 'span', from, to, width, overlap, breadth, profile }),
+  cover: (placement: Extract<Placement, { kind: 'span' }>, extent: Range): Extract<Placement, { kind: 'span' }> =>
+    ({ ...placement, extent }),
   ribbon: (through: Joint[], width: Width, profile: RibbonProfile,
     edges?: RibbonEdges, fork?: RibbonFork): Extract<Placement, { kind: 'ribbon' }> =>
     ({ kind: 'ribbon', through, width, profile, edges, fork }),
@@ -395,8 +398,14 @@ export function compileFigureSketch(sketch: FigureSketch) {
         offset: [at.x / sketch.cols - .5, at.y / sketch.rows - .5], coverageSamples: 4,
         rotation: onHead ? (sketch.pose?.headTilt ?? 0) * 30 : 0 }
     }
-    const from = anchors[placement.from]
-    const to = anchors[placement.to]
+    const [start, end] = placement.extent ?? [0, 1]
+    if (!(start >= -.5 && start < end && end <= 1.5)) {
+      throw new Error('Span extent must increase within [-.5, 1.5]: ' + part.id)
+    }
+    const first = anchors[placement.from]
+    const last = anchors[placement.to]
+    const from = start === 0 ? first : mixPoint(first, last, start)
+    const to = end === 1 ? last : mixPoint(first, last, end)
     const dx = to.x - from.x
     const dy = to.y - from.y
     const breadth = placement.breadth ?? 1

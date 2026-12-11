@@ -1,5 +1,5 @@
 export function buildFigure(draw, alternate = false) {
-  const { frame, span, ribbon, band, panel, between, region, capsule, lens, arc, flare, materialLight, silhouette } = draw
+  const { frame, span, ribbon, band, panel, between, region, cover, capsule, lens, arc, flare, materialLight, silhouette } = draw
   const garment = capsule({ lean: -.12, taper: .38, roundness: .19 })
   const stocking = capsule({ lean: .07, taper: -.11, roundness: .10 })
   const darkFabric = alternate ? undefined : [9, -.10, -.04]
@@ -62,7 +62,8 @@ export function buildFigure(draw, alternate = false) {
           lighting: 'satin' },
         { id: side + '-boot', shape: !alternate && side === 'left' ? flare({ opening: .70, hem: 1, lean: -.15 })
           : capsule({ lean: .24, taper: .52, roundness: .15 }), color: 'ink', tint: darkFabric,
-          placement: fitted('ankle-' + side, 'floor-' + side, 'limb', .65, alternate ? undefined : [.65, .65, .8]),
+          placement: cover(fitted('ankle-' + side, 'floor-' + side, 'limb', .65,
+            alternate ? undefined : [.65, .65, .8]), alternate ? [.08, 1] : [0, 1.1]),
           lighting: 'enamel' },
         { id: side + '-boot-trim', shape: lens({ lift: .38, belly: .62, squareness: .6 }), color: 'cyan',
           placement: frame('floor-' + side, 'limb', 'detail'), outline: false }
@@ -90,19 +91,22 @@ export function buildFigure(draw, alternate = false) {
       { id: 'sash-trim', color: 'pearl', outline: false,
         placement: band('sash', [.36, .57], [.55, .75]) }] : []),
       { id: 'tie', shape: capsule({ lean: -.36, taper: .32, roundness: .11 }), color: 'cyan',
-        placement: fitted('collar', 'tie-tip', 'narrow', 1.35), lighting: 'enamel' },
+        placement: cover(fitted('collar', 'tie-tip', 'narrow', 1.35), alternate ? [0, 1] : [.20, 1.1]), lighting: 'enamel' },
       ...(!alternate ? [inlay('tie', 'turquoise', [.18, .80], 'left', .24)] : []),
       ...['left', 'right'].flatMap((side) => [
         { id: side + '-upper', shape: garment, color: 'skin',
-          placement: fitted('shoulder-' + side, 'sleeve-top-' + side, 'narrow', .65), lighting: 'skin' },
+          placement: cover(fitted('shoulder-' + side, 'sleeve-top-' + side, 'narrow', .65),
+            alternate ? [0, 1] : [.35, 1.2]), lighting: 'skin' },
         { id: side + '-sleeve', shape: capsule({ lean: .02, taper: .12, roundness: .15 }), color: 'ink', tint: darkFabric,
-          placement: fitted('sleeve-top-' + side, 'elbow-' + side, 'limb', .65), lighting: 'enamel' },
+          placement: cover(fitted('sleeve-top-' + side, 'elbow-' + side, 'limb', .65),
+            alternate ? [0, 1] : [0, .65]), lighting: 'enamel' },
         { id: side + '-cuff', shape: capsule({ lean: .09, taper: .98, roundness: .16 }), color: 'ink',
           tint: alternate ? undefined : [9, -.10, -.01], contrast: alternate ? undefined : 0,
           contour: alternate ? undefined : silhouette(side === 'left' ? { left: -.32, right: -.32 }
             : { left: -.32, right: -.11, top: .32, bottom: .22 }),
-          placement: fitted('elbow-' + side, 'hand-' + side, 'sleeve', .75,
+          placement: cover(fitted('elbow-' + side, 'hand-' + side, 'sleeve', .75,
             alternate ? [.8, .9, 1.2] : side === 'left' ? [1, .95, 1.25] : [.95, 1.4, 1.25]),
+            alternate ? [0, 1] : side === 'left' ? [.1, .9] : [0, 1.1]),
           lighting: 'enamel' },
         ...(side === 'right' ? [alternate
           ? inlay('right-cuff', 'rose', [.55, .82], 'right', .35)
