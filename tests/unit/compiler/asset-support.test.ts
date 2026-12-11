@@ -58,6 +58,14 @@ test('UT-QC-06 可执行内容与越界扩展名在加载前拒绝', () => {
     () => assertAssetUsable({ kind: 'font', logicalPath: 'assets/a.ttf', bytes: new Uint8Array([0]) }),
     /E_ASSET_UNDECLARED/
   )
+  // other 是 schema 的合法枚举：只走通用判据（未声明 ≠ 硬拒），但脚本仍然拒
+  const otherOk = assertAssetUsable({ kind: 'other', logicalPath: 'assets/blob.bin', bytes: new Uint8Array([1, 2, 3]) })
+  assert.equal(otherOk.status, 'undeclared', 'other stays unclaimed')
+  assert.throws(
+    () =>
+      assertAssetUsable({ kind: 'other', logicalPath: 'assets/x.json', bytes: bytes('{"a":"<script>x</script>"}') }),
+    /E_ASSET_UNSUPPORTED/
+  )
   assert.throws(
     () => assertAssetUsable({ kind: 'scene', logicalPath: 'assets/s.json', bytes: bytes('{"x":"javascript:1"}') }),
     /E_ASSET_UNSUPPORTED/

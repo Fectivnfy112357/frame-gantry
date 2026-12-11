@@ -20,26 +20,78 @@ export interface AssetSupportEntry {
   mode: AssetMode
   extensions: string[]
   reason: string
+  /**
+   * undeclared 是否构成硬拒绝。
+   * font：kind 明确、范围待 U-A → 拒绝（不静默按支持处理）。
+   * other：kind 未分类，只适用通用判据（哈希/大小/脚本），拒绝会与 schema 的合法枚举冲突。
+   */
+  requiresDeclaration: boolean
 }
 
 export const ASSET_SUPPORT: Readonly<Record<AssetKind, AssetSupportEntry>> = {
-  model: { mode: 'data-only', extensions: ['.glb', '.gltf'], reason: 'glTF data only: no scripts, no custom loaders' },
-  scene: { mode: 'data-only', extensions: ['.json'], reason: 'scene description is data' },
-  'model-doc': { mode: 'data-only', extensions: ['.json'], reason: 'model description is data' },
-  texture: { mode: 'loaded', extensions: ['.png', '.jpg', '.jpeg', '.webp'], reason: 'raster texture' },
-  environment: { mode: 'loaded', extensions: ['.hdr', '.exr'], reason: 'image-based lighting data' },
+  model: {
+    mode: 'data-only',
+    extensions: ['.glb', '.gltf'],
+    reason: 'glTF data only: no scripts, no custom loaders',
+    requiresDeclaration: false
+  },
+  scene: { mode: 'data-only', extensions: ['.json'], reason: 'scene description is data', requiresDeclaration: false },
+  'model-doc': {
+    mode: 'data-only',
+    extensions: ['.json'],
+    reason: 'model description is data',
+    requiresDeclaration: false
+  },
+  texture: {
+    mode: 'loaded',
+    extensions: ['.png', '.jpg', '.jpeg', '.webp'],
+    reason: 'raster texture',
+    requiresDeclaration: false
+  },
+  environment: {
+    mode: 'loaded',
+    extensions: ['.hdr', '.exr'],
+    reason: 'image-based lighting data',
+    requiresDeclaration: false
+  },
   font: {
     mode: 'undeclared',
     extensions: ['.ttf', '.otf', '.woff', '.woff2'],
-    reason: 'first-release font scope and licence await U-A; metric fixtures are not real glyph support'
+    reason: 'first-release font scope and licence await U-A; metric fixtures are not real glyph support',
+    requiresDeclaration: true
   },
-  animation: { mode: 'data-only', extensions: ['.json'], reason: 'keyframe data' },
-  audio: { mode: 'loaded', extensions: ['.wav', '.mp3', '.m4a', '.aac', '.ogg', '.flac'], reason: 'audio track' },
-  character: { mode: 'data-only', extensions: ['.json'], reason: 'character description is data' },
-  timeline: { mode: 'data-only', extensions: ['.json'], reason: 'timeline description is data' },
-  'camera-plan': { mode: 'data-only', extensions: ['.json'], reason: 'camera plan is data' },
-  palette: { mode: 'data-only', extensions: ['.json'], reason: 'palette table is data' },
-  other: { mode: 'undeclared', extensions: [], reason: 'not classified in v1; no support is claimed' }
+  animation: { mode: 'data-only', extensions: ['.json'], reason: 'keyframe data', requiresDeclaration: false },
+  audio: {
+    mode: 'loaded',
+    extensions: ['.wav', '.mp3', '.m4a', '.aac', '.ogg', '.flac'],
+    reason: 'audio track',
+    requiresDeclaration: false
+  },
+  character: {
+    mode: 'data-only',
+    extensions: ['.json'],
+    reason: 'character description is data',
+    requiresDeclaration: false
+  },
+  timeline: {
+    mode: 'data-only',
+    extensions: ['.json'],
+    reason: 'timeline description is data',
+    requiresDeclaration: false
+  },
+  'camera-plan': {
+    mode: 'data-only',
+    extensions: ['.json'],
+    reason: 'camera plan is data',
+    requiresDeclaration: false
+  },
+  palette: { mode: 'data-only', extensions: ['.json'], reason: 'palette table is data', requiresDeclaration: false },
+  other: {
+    mode: 'undeclared',
+    extensions: [],
+    reason: 'not classified in v1; only the generic checks apply',
+    requiresDeclaration: false
+  }
 }
 
 export interface AssetShape {
@@ -93,8 +145,9 @@ export function classifyAsset(a: AssetShape): AssetClassification {
     if (a.kind === 'model' && /"extensionsRequired"\s*:\s*\[/.test(text))
       violations.push('glTF extensionsRequired: v1 loads no extension')
   }
-  if (entry.mode === 'undeclared') return { status: 'undeclared', mode: entry.mode, reason: entry.reason, violations }
+  // 违规先判：脚本/扩展钩子在「未声明」的 kind 上同样不许放过
   if (violations.length > 0) return { status: 'unsupported', mode: entry.mode, reason: entry.reason, violations }
+  if (entry.mode === 'undeclared') return { status: 'undeclared', mode: entry.mode, reason: entry.reason, violations }
   return {
     status: entry.mode === 'data-only' ? 'limited' : 'supported',
     mode: entry.mode,
@@ -116,7 +169,9 @@ export function assertAssetUsable(a: AssetShape): AssetClassification {
       ]
     })
   }
-  if (c.status === 'undeclared') {
+  // 只有「kind 明确、范围未定」才硬拒（font）；未分类的 other 只走通用判据，
+  // 否则 schema 的合法枚举会在编译期变成硬失败（G5 的合法基线正是 kind: other）。
+  if (c.status === 'undeclared' && ASSET_SUPPORT[a.kind].requiresDeclaration) {
     throw new RefuseError('E_ASSET_UNDECLARED', {
       what: a.kind + ':' + a.logicalPath,
       why: c.reason,

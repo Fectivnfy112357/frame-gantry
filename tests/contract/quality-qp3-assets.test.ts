@@ -57,6 +57,18 @@ test('CT-QC-11 素材：哈希/缺失/字节数锁定，脚本与扩展名越界
   assert.equal(planned.length, 3)
   assert.equal(planned[0]!.url, './assets/shot.assets/assets/a.glb')
 
+  // kind: other 是 schema 的合法枚举：只走通用判据，不因「未分类」被硬拒（G5 的合法基线正是它）
+  const blob = Buffer.from([1, 2, 3, 4, 5])
+  const dirOther = makeDir('other', { 'assets/blob.bin': blob })
+  const plannedOther = planAssets(planOf([entry('assets/blob.bin', blob, 'other')]), { 'shot.assets': dirOther })
+  assert.equal(plannedOther.length, 1, 'an unclassified asset still plans under the generic checks')
+  const scriptedOther = Buffer.from('{"note":"javascript:alert(1)"}')
+  const dirOtherBad = makeDir('other-script', { 'assets/x.json': scriptedOther })
+  assert.throws(
+    () => planAssets(planOf([entry('assets/x.json', scriptedOther, 'other')]), { 'shot.assets': dirOtherBad }),
+    /E_ASSET_UNSUPPORTED/
+  )
+
   // 缺文件 / 哈希不符 / 字节不符：三种都在渲染前拒绝
   assert.throws(
     () => planAssets(planOf([entry('assets/missing.glb', glb, 'model')]), { 'shot.assets': dir }),
