@@ -8,7 +8,7 @@ import { build } from 'esbuild'
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
 const destination = process.argv[2]
 if (!destination) throw new Error('usage: node src/tooling/scripts/package-sdk.mjs <tarball-directory> [version]')
-const version = process.argv[3] ?? '0.1.1-local.9'
+const version = process.argv[3] ?? '0.1.1-local.11'
 // 打包后的 ESM 里，个别被内联的依赖仍按 CJS 读 __filename/__dirname。
 // 不能声明成 const（会与依赖里已声明的同名标识符冲突），挂到 globalThis：
 // ESM 里未声明的名字会回落到全局对象，读得到就够，不抢别人的声明。
