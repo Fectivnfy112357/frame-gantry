@@ -72,6 +72,9 @@ export function buildFigure(draw, alternate = false) {
           contour: silhouette(side === 'left' ? { left: -.03, right: .052, top: -.186, bottom: -.0825 }
             : { left: .11, bottom: -.11 }),
           materialFlow: side === 'right' ? 'along-ribbon' : undefined },
+        ...(side === 'left' ? [{ id: 'left-middle-fringe', color: 'turquoise', outline: false,
+          tint: [0, -.12, .06], feather: .13, lighting: materialLight('lacquer', 0),
+          placement: fringe('left-tress', [.38, .78], [.83, 1.25]) }] : []),
         ...(side === 'right' ? [{ id: 'right-tail-fringe', color: 'turquoise', outline: false,
           tint: [0, -.20, -.24], feather: .13, lighting: materialLight('lacquer', 0),
           placement: fringe('right-tress', [.68, 1], [.83, 1.25]) }] : []),
