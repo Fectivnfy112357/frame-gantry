@@ -16,7 +16,8 @@ type Joint = 'head' | 'crown' | 'neck' | 'chest' | 'hip' | 'collar' | 'waist' | 
 type Side = 'left' | 'right'
 type Point = { x: number; y: number }
 type Landmark = Joint | { from: Joint; to: Joint; fraction: number }
-type Placement = { kind: 'frame'; at: Joint; width: Width; height: Width }
+type FrameScale = { width?: number; height?: number }
+type Placement = { kind: 'frame'; at: Joint; width: Width; height: Width; scale?: FrameScale }
   | { kind: 'span'; from: Joint; to: Joint; width: Width; overlap: 'none' | 'join'; breadth?: number;
     profile?: WidthProfile; extent?: Range }
   | { kind: 'ribbon'; through: readonly Landmark[]; width: Width; profile: RibbonProfile; edges?: RibbonEdges;
@@ -85,6 +86,8 @@ export const figureSketchTools = {
     ({ radius: [0, 0, 0, 0], detail: [right, bottom, left, top] }),
   frame: (at: Joint, width: Width, height = width): Extract<Placement, { kind: 'frame' }> =>
     ({ kind: 'frame', at, width, height }),
+  resizeFrame: (placement: Extract<Placement, { kind: 'frame' }>, scale: FrameScale): Extract<Placement, { kind: 'frame' }> =>
+    ({ ...placement, scale }),
   span: (from: Joint, to: Joint, width: Width, overlap: 'none' | 'join' = 'join',
     breadth = 1, profile?: WidthProfile): Extract<Placement, { kind: 'span' }> =>
     ({ kind: 'span', from, to, width, overlap, breadth, profile }),
@@ -416,8 +419,12 @@ export function compileFigureSketch(sketch: FigureSketch) {
       const at = anchors[placement.at]
       const onHead = /^(head|face|chin|mouth|temple-|eye-)/.test(placement.at)
       const scale = onHead ? sketch.bodyRatios?.head ?? 1 : 1
+      const { width: across = 1, height: along = 1 } = placement.scale ?? {}
+      if (![across, along].every((value) => Number.isFinite(value) && value > 0)) {
+        throw new Error('Frame scale must be positive and finite: ' + part.id)
+      }
       return { ...part, shape: part.shape,
-        size: [width * scale / sketch.cols, widths[placement.height] * height * scale / sketch.rows],
+        size: [width * scale * across / sketch.cols, widths[placement.height] * height * scale * along / sketch.rows],
         offset: [at.x / sketch.cols - .5, at.y / sketch.rows - .5], coverageSamples: 4,
         rotation: onHead ? (sketch.pose?.headTilt ?? 0) * 30 : 0 }
     }

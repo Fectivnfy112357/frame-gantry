@@ -1,5 +1,6 @@
 export function buildFigure(draw, alternate = false) {
-  const { frame, span, ribbon, band, panel, between, region, cover, capsule, lens, arc, flare, materialLight, silhouette } = draw
+  const { frame, resizeFrame, span, ribbon, band, panel, between, region, cover,
+    capsule, lens, arc, flare, materialLight, silhouette } = draw
   const garment = capsule({ lean: -.12, taper: .38, roundness: .19 })
   const stocking = capsule({ lean: .07, taper: -.11, roundness: .10 })
   const darkFabric = alternate ? undefined : [9, -.10, -.04]
@@ -139,7 +140,8 @@ export function buildFigure(draw, alternate = false) {
         contour: alternate ? undefined : silhouette({ left: -.11, right: .11, top: -.11, bottom: .32 }),
         placement: frame('head', 'head', 'torso'), lighting: 'satin' },
       { id: 'face', shape: lens({ lift: .42, belly: .58, tilt: -.13, squareness: .42 }), color: 'skin',
-        placement: frame('face', 'face'), lighting: 'skin' },
+        placement: resizeFrame(frame('face', 'face'), alternate ? { width: 1.1, height: .94 } : { width: .85 }),
+        lighting: 'skin', tint: alternate ? undefined : [0, -.30, .04] },
       { id: 'bangs', shape: 'bangs', color: 'cyan', contrast: alternate ? undefined : .3,
         contour: alternate ? undefined : silhouette({ left: -.32, top: -.22 }),
         placement: frame('head', 'head', 'sleeve'), lighting: 'satin' },
