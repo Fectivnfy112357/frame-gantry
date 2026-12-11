@@ -34,6 +34,7 @@ function outline(start, sections) {
 }
 
 export function referenceMiku({ ribbon: solveRibbons, face: solveFace }, faceStyle) {
+  const { napeLift = 0, ...faceOptions } = faceStyle ?? {}
   const layers = []
   function shape(id, colors, start, path, material = {}) {
     layers.push({
@@ -1037,6 +1038,12 @@ export function referenceMiku({ ribbon: solveRibbons, face: solveFace }, faceSty
     { direction: [-0.26, 0.8] }
   )
   const faceIndex = layers.length
+  const headContour = layers[faceIndex - 1].contour
+  if (napeLift > 0) {
+    for (const layer of layers.slice(faceIndex - 2, faceIndex)) {
+      layer.contour = layer.contour.map(([x, y]) => [x, y - Math.max(0, y - 104) * napeLift])
+    }
+  }
   shape(
     'bangs',
     ['#286574', '#5db0b6', '#a2d3c7', '#488b9b'],
@@ -1059,7 +1066,7 @@ export function referenceMiku({ ribbon: solveRibbons, face: solveFace }, faceSty
     faceIndex,
     0,
     ...solveFace({
-      head: layers.find(({ id }) => id === 'hair-mass').contour,
+      head: headContour,
       shape: 'oval',
       yaw: 0.36,
       tilt: -6,
@@ -1067,7 +1074,7 @@ export function referenceMiku({ ribbon: solveRibbons, face: solveFace }, faceSty
       expression: 'smile',
       appearance: { skin },
       fringe: layers[faceIndex],
-      ...faceStyle
+      ...faceOptions
     })
   )
   shape(

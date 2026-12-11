@@ -18,14 +18,16 @@ import {
 import { referenceMiku } from './reference-miku.mjs'
 
 const root = fileURLToPath(new URL('../../../../', import.meta.url))
-const out = join(root, 'out/figure-authoring-probe/miku-face-balance')
+const stylePath = process.argv[2]
+const fittedStyle = stylePath ? JSON.parse(readFileSync(stylePath, 'utf8')) : undefined
+const out = join(root, 'out/figure-authoring-probe', stylePath ? 'miku-quant-fit-browser' : 'miku-face-balance')
 const componentRoot = join(out, 'components')
 const component = join(componentRoot, 'hud/local-badge')
 const hash = (data) => createHash('sha256').update(data).digest('hex')
 const solve = { ribbon: solveRibbons, face: solveFace }
-const scene = referenceMiku(solve)
+const scene = referenceMiku(solve, fittedStyle)
 const expected = compositeMaterials(scene)
-const alternateStyle = { shape: 'round', yaw: -0.28, tilt: -2, gaze: 0.34, expression: 'calm' }
+const alternateStyle = { ...fittedStyle, shape: 'round', yaw: -0.28, tilt: -2, gaze: 0.34, expression: 'calm' }
 const alternate = referenceMiku(solve, alternateStyle)
 const alternateImage = compositeMaterials(alternate)
 mkdirSync(out, { recursive: true })
@@ -102,7 +104,7 @@ const bundled = await build({
       import { referenceMiku } from './reference-miku.mjs'
       export default {
         mount(el, { authoring, raster, slots }) {
-          const style = slots.label === 'alternate' ? ${JSON.stringify(alternateStyle)} : undefined
+          const style = slots.label === 'alternate' ? ${JSON.stringify(alternateStyle)} : ${JSON.stringify(fittedStyle)}
           const pixels = raster.compositeMaterials(referenceMiku(authoring.solve, style))
           const canvas = document.createElement('canvas')
           canvas.width = pixels.width

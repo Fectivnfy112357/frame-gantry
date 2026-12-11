@@ -19,8 +19,9 @@ export interface FaceInput {
   yaw?: number
   tilt?: number
   gaze?: number
+  jawLength?: number
   expression?: 'calm' | 'smile'
-  eyes?: { openness?: number; lift?: number }
+  eyes?: { openness?: number; lift?: number; spacing?: number; lashes?: number }
   appearance?: FaceAppearance
   fringe?: string | { id: string; contour: Contour; keepEyesVisible?: boolean }
 }
@@ -119,6 +120,9 @@ export function solveFace(input: FaceInput): FaceLayer[] {
   const gaze = fraction(input.gaze, 'gaze', 0, -1, 1)
   const openness = fraction(input.eyes?.openness, 'eyes/openness', 0.72, 0.2, 1)
   const lift = fraction(input.eyes?.lift, 'eyes/lift', 0.12, -0.35, 0.35)
+  const spacing = fraction(input.eyes?.spacing, 'eyes/spacing', 1, 0.82, 1.18)
+  const lashes = fraction(input.eyes?.lashes, 'eyes/lashes', 0, 0, 1)
+  const jawLength = fraction(input.jawLength, 'jawLength', 0, -0.12, 0.12)
   const head = headBounds(input.head)
   const faceWidth = head.width * 0.75
   const faceHeight = head.height * 0.68
@@ -128,7 +132,7 @@ export function solveFace(input: FaceInput): FaceLayer[] {
   const sin = Math.sin(tilt)
   const project: ProjectPoint = (x, y) => {
     const dx = x * faceWidth
-    const dy = (y - 0.5) * faceHeight
+    const dy = (y - 0.5 + Math.max(y - 0.58, 0) * jawLength) * faceHeight
     return [cx + dx * cos - dy * sin, cy + dx * sin + dy * cos]
   }
   const tolerance = Math.min(0.14, head.width * 0.0025)
@@ -180,7 +184,7 @@ export function solveFace(input: FaceInput): FaceLayer[] {
   const eyes = [-1, 1].map((side) => {
     const id = side === -1 ? 'left-eye' : 'right-eye'
     const near = side * yaw
-    const x = center + side * (0.202 + near * 0.025)
+    const x = center + side * (0.202 + near * 0.025) * spacing
     const y = 0.561 - near * 0.032
     const w = 0.143 * (1 + near * 0.25)
     const h = 0.135 * openness * (1 + near * 0.12)
@@ -239,6 +243,22 @@ export function solveFace(input: FaceInput): FaceLayer[] {
     add(id, ['#faf8ee', '#d1dedb'], aperture(0), { clipTo: 'face', direction: [0, -1] })
     add(id + '-iris', iris, oval(irisX, y - h * 0.06, w * 0.63, h * 1.08), { clipTo: id, direction: [0, 1] })
     add(id + '-pupil', ['#183943'], oval(irisX, y, w * 0.234, h * 0.73), { clipTo: id + '-iris' })
+    if (lashes > 0) {
+      const tip = x + side * w * (1 + lashes * 0.34)
+      const root = x + side * w * 0.46
+      add(
+        id + '-upper-lashes',
+        [line],
+        [
+          ['M', root, y - 0.52 * h],
+          ['Q', x + side * w * 0.9, outer - 0.28 * h, tip, outer - lashes * h * 0.66],
+          ['Q', x + side * w * 1.05, outer, x + side * w * 0.84, outer + h * 0.19],
+          ['Q', x + side * w * 0.68, outer - 0.23 * h, root, y - 0.52 * h],
+          ['Z']
+        ],
+        { clipTo: 'face' }
+      )
+    }
     add(id + '-glint', ['#fffbea'], oval(irisX - w * 0.2, y - h * 0.26, w * 0.157, h * 0.27), { clipTo: id + '-iris' })
     add(id + '-catchlight', ['#acf0dc'], oval(irisX + w * 0.23, y + h * 0.34, w * 0.15, h * 0.13), {
       clipTo: id + '-iris'
