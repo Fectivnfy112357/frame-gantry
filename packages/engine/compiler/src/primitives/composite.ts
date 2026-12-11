@@ -6,7 +6,7 @@
  * 同样地，转场与遮罩揭示只给求值，节奏由具体组件负责。
  * 图层叠放的层序由编译器产出（design-3d-and-game §8.3），不在原语里。
  */
-import { jitter } from './rng.ts'
+import { jitter } from '@framegantry/det'
 
 export class CompositeError extends Error {
   readonly code: string

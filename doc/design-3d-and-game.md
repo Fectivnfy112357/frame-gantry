@@ -658,7 +658,7 @@ pixi 滤镜只作用于 pixi 自己的画布。DOM 文字不在它的舞台里�
 | 2D 图形与文字 | `draw.shape`、`draw.gradient-at`、`draw.gradient-css`、`draw.color`、`draw.blend`、`draw.transform`、`draw.type-lines` | `packages/engine/compiler/src/primitives/` | 形状/渐变/遮罩/变换是绘制动词，没有区间；文字排版规则是原语，版式成品属于 `layout` 组件 |
 | 相机与合成 | `composite.camera`（推拉摇移/滚转/震动）、`composite.parallax`、`composite.transition`、`composite.reveal` | 同上 | 相机「作用于父级」，不是叶子；转场原语只给数学，具体转场是 `effect` 组件；图层叠放的层序由编译器产出（§8.3），组件不自己插画布 |
 | 音频 | `audio.beat-grid`、`audio.cue-frame`、`audio.envelope`、`audio.mix-level`、`audio.beat-quantize`、`audio.duck`、`audio.align` | 同上 + `packages/engine/postprocess/src/mix.ts`（ffmpeg 落值） | 音频不是树节点（架构附录 A 明列）：它不产生帧，进 `audio[]` 编排由 L6 处理。三个新成员（2026-12-10）都只看帧号与本帧输入：节拍吸附（nearest/floor/ceil，偏差保留浮点帧）、侧链压低的每帧增益（触发帧表顺序无关、不攒跨帧状态）、cue 与拍子的毫秒对账 |
-| 确定性基础 | `det.rng`、`det.jitter`、`det.ease`、`det.spring`、`det.spring-config`、`det.time`、`det.frame-at` | **`packages/engine/det/`**（2026-12-10 迁出 compiler；`compiler/src/primitives/{rng,ease}.ts` 只留转发） | 种子、时间函数、缓动、弹簧是非树节点：给的是「帧号 → 值」，不占帧区间。`det.spring-config` 是 `det.spring` 的同伴：名字闭集预设 → (frequency, damping)，未知预设抛 `E_SPRING_PRESET`，不回落 standard |
+| 确定性基础 | `det.rng`、`det.jitter`、`det.ease`、`det.spring`、`det.spring-config`、`det.time`、`det.frame-at` | **`packages/engine/det/`**（2026-12-10 迁出 compiler；compiler 不保留转发层） | 种子、时间函数、缓动、弹簧是非树节点：给的是「帧号 → 值」，不占帧区间。`det.spring-config` 是 `det.spring` 的同伴：名字闭集预设 → (frequency, damping)，未知预设抛 `E_SPRING_PRESET`，不回落 standard |
 
 **调用入口（三处同源，一份实现）**：
 

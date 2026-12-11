@@ -7,12 +7,6 @@ import {
   PrimitiveRegistry,
   createBuiltinRegistry,
   createPagePrimitives,
-  rngStream,
-  jitter,
-  ease,
-  spring,
-  timeOf,
-  frameAt,
   cameraAt,
   parallaxOffsets,
   transitionAt,
@@ -30,9 +24,9 @@ import {
   mixLevelAt,
   alignAudio,
   beatQuantize,
-  duckAt,
-  springConfig
+  duckAt
 } from '@framegantry/compiler'
+import { rngStream, jitter, ease, spring, timeOf, frameAt, springConfig } from '@framegantry/det'
 
 /** 四域原语（2D 图形与文字 / 相机与合成 / 音频 / 确定性基础）的可执行规格。 */
 

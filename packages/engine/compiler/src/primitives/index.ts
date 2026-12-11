@@ -7,8 +7,6 @@
  * 因此这里不 import 任何 node: 模块，也不 import 浏览器全局。
  */
 export * from './registry.ts'
-export * from './rng.ts'
-export * from './ease.ts'
 export * from './draw.ts'
 export * from './composite.ts'
 export * from './audio.ts'

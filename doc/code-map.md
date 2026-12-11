@@ -62,7 +62,7 @@
 | 校验规则 | `packages/engine/validator/src/rules/` | `rules/shared.ts`、G17–G23 的判据 | 出片系统层 |
 | 交付包内容 | `packages/sdk/api/src/deliver.ts` | G31、`packages/sdk/api/src/evidence.ts` | 出片系统层 |
 | 新增一个组件 | `components/<group>/<id>/` | `npm run registry:index`、G4/G25 的 contract test | 画面能力层 |
-| 新增一枚原语（绘制/合成/音频/确定性） | `packages/engine/compiler/src/primitives/`（`draw.ts`／`composite.ts`／`audio.ts`／`ease.ts`／`rng.ts`，清单在 `builtin.ts`） | `tests/unit/compiler/primitives.test.ts`、`vendor/primitives.min.js` 的注入断言（`UT-PRIM-WIRING-01`）、[design-3d-and-game](design-3d-and-game.md) §8.7 | 渲染内核层（compiler 包内的纯运算子目录） |
+| 新增一枚原语（绘制/合成/音频/确定性） | `packages/engine/compiler/src/primitives/`（`draw.ts`／`composite.ts`／`audio.ts`；确定性函数由 `packages/engine/det/` 提供，清单在 `builtin.ts`） | `tests/unit/compiler/primitives.test.ts`、`vendor/primitives.min.js` 的注入断言（`UT-PRIM-WIRING-01`）、[design-3d-and-game](design-3d-and-game.md) §8.7 | 渲染内核层（compiler 原语目录 + det 确定性基础包） |
 | 挂一个项目级组件目录（自定义组件/原子/效果） | `packages/engine/registry/src/loader.ts`（`resolveComponentRoots`／`findComponentDir`） | `packages/sdk/{api,cli}` 的 `componentRoots` 与 `--components-dir`、`tests/unit/registry/component-roots.test.ts` | 画面能力层 |
 | 挂一个项目级自定义原语模块 | `packages/engine/compiler/src/primitives/custom.ts`（`resolvePrimitiveModules`） | `packages/engine/compiler/src/host-template.ts` 的注册与 `__ready` 失败路径、`tests/unit/compiler/primitives-wiring.test.ts` | 渲染内核层 |
 | 模型描述的结构或几何构造 | `packages/engine/scene3d/src/model-doc.ts` | `packages/engine/scene3d/src/digest.ts`（摘要）、`packages/engine/compiler/src/adapters/scene3d.ts`（vendor 落点与 three 别名）、组件里 `kind: model-doc` 的资产 | 渲染内核层 |

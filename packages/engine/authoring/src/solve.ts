@@ -309,9 +309,6 @@ export interface MotionDocLike {
   beats?: { bpm: number; offsetSeconds: number; snap: 'beat' | 'bar' | 'none' }
 }
 
-/** @deprecated 用 `MotionDocLike`；保留别名只为不打断既有调用方（P5 的 describe 会一并收口）。 */
-export type MotionDoc = MotionDocLike
-
 export type MotionTrackLike = MotionTrack
 
 export function motionSolve(doc: MotionDocLike, frame: number, fps = 24): Record<string, number> {

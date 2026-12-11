@@ -4,6 +4,10 @@
 
 ## Unreleased
 
+### 移除遗留的确定性原语转发与 authoring 类型别名
+
+`@framegantry/compiler` 不再导出 `det.*` 的转发符号；调用方应从 `@framegantry/det` 导入确定性函数。`@framegantry/authoring` 不再导出 `MotionDoc` 别名，运动求解入参类型为 `MotionDocLike`。这两项均移除旧入口，不提供过渡别名。
+
 ### Project timeline 节点支持 rect
 
 Project 的 `timeline[]` 节点可选声明 `rect: { x, y, w, h }`，以合成画幅像素定位实例；该值传入对应 RenderPlan 组件并供栅格面板解析。旧项目不需要迁移数据，缺省仍按整帧渲染；SDK 契约版本由 0.2.0 升至 0.3.0。

@@ -2,16 +2,8 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import {
-  cameraAt,
-  cueFrame,
-  parseColor,
-  timeOf,
-  transformOf,
-  beatGrid,
-  envelopeAt,
-  jitter
-} from '@framegantry/compiler'
+import { cameraAt, cueFrame, parseColor, transformOf, beatGrid, envelopeAt } from '@framegantry/compiler'
+import { timeOf, jitter } from '@framegantry/det'
 import { describe } from '@framegantry/sdk'
 import { assertPrimitiveParameterLimit } from '../../../packages/sdk/api/src/describe.ts'
 import { BUILTIN_PRIMITIVES } from '@framegantry/compiler'
