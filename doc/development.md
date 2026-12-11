@@ -1483,6 +1483,33 @@ export interface RunManifest {
 
 **未证**：R1/R2/R3 只做结构判定，不做语义识别与遮挡取证（归 QP4）；真 HyperFrames 的分片续渲只验证了纯判据 `segmentReuseVerdict`，没有跑多段续渲；`--assembly` 不支持 `--range`/`--segments`（显式 20，不静默忽略）。
 
+### 3.16 渲染底座与技术定标（QP3）：公共色彩、受控调色、曝光窗与素材支持
+
+**状态**：候选线内部能力，默认行为只改「场景层怎么出帧」这一件事。运动模糊**默认关闭**且没有公开开关（未获用户裁决）；调色只有声明才生效；素材支持表只写「按什么口径解读」，不承诺首版真实素材范围（U-A 未到）。
+
+| 落点 | 文件 | 拥有的事实 |
+| --- | --- | --- |
+| 公共色彩 v1 | `packages/engine/compiler/src/color/v1.ts` | 工作域（线性 Rec.709 / D65 / sRGB 传递 / 输出端预乘）、`toneMapV1`、`toneMapPremultipliedV1`、sRGB OETF/EOTF、GLSL 片段唯一产源、three `tonemapping_pars_fragment` 的补丁 |
+| 受控调色 | `packages/engine/compiler/src/color/grade.ts` | LUT 资产（`fglut/1.0.0`、dim、sRGB 域、full range、条目哈希）、三线性参考、`.cube` 导出、作用链解算（scene / film、层序、每域最多一次） |
+| 场景调色接线 | `packages/engine/compiler/src/adapters/three-page.ts` | LUT 作为数据纹理（NearestFilter + 手算四角，避免跨片渗色）、合成趟末尾按声明生效 |
+| 全片调色 | `packages/engine/postprocess/src/grade.ts` | `gradeFrameSequence`：ffmpeg `lut3d` 对整片帧序列作用一次；必须声明 `includesDisplayReference` |
+| 曝光窗 | `packages/engine/compiler/src/exposure.ts` | `resolveExposureWindow`（只吃镜头语义边界）、固定步长采样、预乘线性累加、解析覆盖率参考、默认关闭守卫 |
+| 素材支持 | `packages/engine/compiler/src/asset-support.ts` | 13 个 kind 的支持表、脚本/扩展名/glTF 扩展钩子的拒绝、分发判据（许可与可分发标记单独一步） |
+| 输出标签 | `packages/engine/postprocess/src/labels.ts` | PNG 色彩块分类（sRGB / 无标签按约定视为 sRGB / 异构 iCCP 不支持）、视频颜色标记从码流读回 |
+| 编码参数 | `packages/engine/postprocess/src/mux.ts` | 显式 `-color_range tv`（limited range 从「ffmpeg 默认」变成「已声明」） |
+
+**色彩约定（v1）**：显示参考层（DOM、pixi、视频/图片素材）按 sRGB 恒等，不做场景映射；场景层（three）在线性空间整合后映射一次、编码一次。映射算子（不是审美滤镜）：`Y=dot(C,[.2126,.7152,.0722])`、`L=Y/(1+Y)`、`C1=C/(1+Y)`，`max(C1)>1` 时 `C2=L+(C1-L)·(1-L)/(max(C1)-L)`，否则 `C2=C1`；`α=0` 输出透明黑，其余只在输出端重新预乘。合成趟与直渲趟（post 关闭）都必须经过同一算子：合成趟在自写片段里调用 `toneMapV1`，直渲趟把 three 的 `CustomToneMapping` 空实现替换为同一份 GLSL（找不到空实现直接抛错，不留两条链）。场景与泛光的中间目标是半浮点：8 位 target 会在映射前把 >1 的线性值夹断（实测 `gray-y2` 被拉成 188 而不是 213）。
+
+**调色域与层序**：v1 只接受 sRGB 显示域、full range 的 LUT；别的域/范围明示不支持（`E_GRADE_LUT_DOMAIN`／`E_GRADE_LUT_RANGE`）。全片作用必须声明 `includesDisplayReference: true`（它会改到 UI/字幕/视频），未声明拒绝；同一 sRGB 域最多一次，场景 + 全片同时非恒等拒绝（`E_GRADE_DOMAIN_TWICE`）；恒等 LUT 不占预算。场景专用在显示参考层插入之前生效——页面里的 UI 不经过 three 的合成趟。
+
+**曝光窗（默认关闭）**：`MOTION_BLUR_DEFAULT_ENABLED` 恒为 `false`，`assertMotionBlurAllowed` 对未授权请求抛 `E_MOTION_BLUR_NOT_AUTHORIZED`。窗口按整数帧的 `shutter` 比例取 `frame ± shutter/2`；只有镜头起点/终点/已声明停点裁窗，分片与局部导出边界不是参数，因此结构上不可能被当成裁窗理由；裁窗后权重归一（不因裁窗变暗），退化到 0 长时退回当前时刻单样本。采样是 `(frame, fps, shutter, shot)` 的纯函数，固定步长、固定相位、不抖动。
+
+**素材与标签**：`model/scene/model-doc/animation/character/timeline/camera-plan/palette` 只按数据解释；`texture/environment/audio` 按媒体加载；`font` 与 `other` 是 `undeclared`（U-A 未到，不静默按支持处理）。带 `<script>`／`javascript:`／内联事件处理器的文本资产、声明 `extensionsRequired` 的 glTF、kind 与扩展名不自洽的条目都在规划期拒绝。无标签 SDR 静帧按约定视为 sRGB 并标 `labeled:false`；带非 sRGB `iCCP` 的静帧明示不支持。视频颜色标记从码流读回（primaries/transfer/space 三项照 `encodeSpec`，range 必须 `tv`）。
+
+**用例**：`UT-QC-03`（参考向量、透明黑、预乘、灰阶与通道单调、GLSL 与 TS 同源）、`UT-QC-04`（LUT 校验、三线性、作用链与拒绝）、`UT-QC-05`（曝光窗裁窗/采样/累加/默认关闭）、`UT-QC-06`（13 kind 支持表与分发判据）、`UT-QC-07`（合并日志由段明细派生）、`CT-QC-08`（真捕获浏览器：三模态色板、场景两路、留出向量、重复波动、错配反例、输出标签）、`CT-QC-09`（真 Chrome 曝光窗等价：静止/速度/裁窗/透明/清晰层/冷 seek）、`CT-QC-10`（场景 LUT 只改场景层；ffmpeg 全片 LUT 与三线性参考逐格对齐）、`CT-QC-11`（素材：哈希/缺失/字节数/脚本/扩展名/字体未声明）。
+
+**未证**：U-A 未到，首版真实素材与字体范围、许可与随包分发未承诺；`font` 只有「未声明」这一结论。调色没有生产声明字段（`--assembly`/Project 都不带 LUT），入口接线与契约裁决留 QP4/QP5。运动模糊未获裁决，只有隔离证据，未接入任何渲染路径。Chrome 进程级峰值内存未采集（不记 0）；three 的 GPU 进程与 Node 进程不共享内存口径。全片调色的帧序列输入是扁平帧，层组（layer group）作用域未实现（无分层合成），只做 scene 与 film 两种已声明的范围。
+
 ## 5. 规格与实现的差异登记
 
 本节只登记**已经发生**的规格与实现分叉：每一条都能被一条命令或一处代码复核。阶段计划、落地顺序、各阶段实施现状与成本不在本仓（见 §9），所以本节不按阶段组织，只按发现它所处的能力线分两组。

@@ -52,6 +52,7 @@
 | 阻断消息的措辞或格式 | `packages/engine/gates/src/messages.ts` | [gates](gates.md) §1.2 的模板与五要素 | 出片系统层 |
 | 门禁的段归属或退役 | `packages/engine/gates/src/registry.ts` | [gates](gates.md) §4、[architecture](architecture.md) §6.2 | 出片系统层 |
 | 候选装配契约与捕获凭据 | `packages/engine/schema/src/{assembly,assembly-credential}.ts`、`packages/engine/registry/src/assembly-resolve.ts`、`packages/engine/compiler/src/{assembly,credential}.ts`、`packages/engine/runtime/src/credential.ts` | [development](development.md) §3.15 的拒绝映射与未证项；`CT-QC-01`/`CT-QC-07` | 版本线 `qpa/1.0.0`（独立于三条冻结契约） |
+| 场景色彩、调色、曝光窗或素材支持 | `packages/engine/compiler/src/color/{v1,grade}.ts`、`packages/engine/compiler/src/{exposure,asset-support}.ts`、`packages/engine/postprocess/src/{grade,labels}.ts` | 接线在 `compiler/src/adapters/three-page.ts` 的合成趟与 `postprocess/src/mux.ts` 的编码参数；[development](development.md) §3.16 的约定、用例与未证项 | 渲染内核层（色彩/调色/曝光）+ 出片系统层（标签与编码参数） |
 | 契约字段或类型 | `packages/engine/schema/src/{project,manifest,plan}.ts` | `contracts/*.json`、`json-schema/*.json`、[development](development.md) §2 的字段表 | 出片系统层 |
 | 阈值默认值或新常量 | `packages/engine/schema/src/threshold-defaults.ts` | [development](development.md) §2.5（`UT-SCHEMA-12` 会拦其它位置的数值常量） | 出片系统层 |
 | 命名空间前缀 | `packages/engine/schema/src/naming.ts` | 各 `package.json` 的 `name`、`CT-SCHEMA-09` | 出片系统层 |

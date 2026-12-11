@@ -4,6 +4,28 @@
 
 ## Unreleased
 
+### 场景层色彩按 v1 映射出帧（three 通道）
+
+three 场景在线性空间整合后统一过一次场景色调映射，再按 sRGB 编码；DOM 与 pixi 仍按 sRGB 恒等，不做场景映射。这条变化会改变所有 three 场景的实际像素（含未启用后处理的直渲路径），同一个线性输入现在有确定的目标输出。算子与参考向量见 [development](development.md) §3.16；这是开发技术基线，不是发布承诺。
+
+同时两点实现前提：场景与泛光的中间渲染目标是半浮点（8 位目标会在映射前夹断高光），three 仍保持 `antialias:false` 与采样格 1，DOM 的 4×4 超采样不变。
+
+### 视频编码显式声明 limited range
+
+`-color_range tv` 写进唯一的编码参数构造点，码流里的 range 从「ffmpeg 默认」变成「已声明」。颜色原色/传递/矩阵三项仍严格来自 `encodeSpec`。已有成片不受影响，新编码的码流只多一个显式标记。
+
+### 资产按 kind 与扩展名判支持，脚本类内容在规划期拒绝
+
+编译期的资产规划新增支持表：`model/scene/model-doc/animation/character/timeline/camera-plan/palette` 只按数据解释，`texture/environment/audio` 按媒体加载，`font` 与 `other` 仍是未声明（首版字体与素材范围待定）。带 `<script>`／`javascript:`／内联事件处理器的文本资产、声明 `extensionsRequired` 的 glTF、kind 与扩展名不自洽的条目都会在渲染前以 `E_ASSET_UNSUPPORTED` / `E_ASSET_UNDECLARED` 拒绝，不再拷到工作目录后才发现。声明了 `font` 资产、或用非 `texture` kind 指向图片的清单需要改正。
+
+### 分段续渲的合并日志包含全部段
+
+`renderArtifact` 分片续渲后，`hyperframes.log` 现在按段明细合并每一段的日志（续用段也带自己的段日志），不再只含最后渲染的那几段；续用段找不到日志时在返回值的 `reusedWithoutLog` 里报出段号，而不是让日志判据看到一段缺失的证据。日志类判据此前可能在续渲场景下因证据缺失而读到空。
+
+### 调色与曝光窗为内部能力，无公开开关
+
+LUT 调色（`fglut/1.0.0`，sRGB 域、full range）与逐帧曝光窗只在引擎内部可用：前者需要声明作用层（scene 或 film 含显示参考层），后者默认关闭且未获授权时直接拒绝。SDK/CLI 目前没有对应参数，公开面在后续阶段自述。
+
 ### 捕获接纳需要编译凭据（候选装配线）
 
 `compile` / `compileAssembly` 产出的 BuildArtifact 现在带一枚不透明捕获凭据（不可枚举字段，不进 fingerprint / run-manifest）。`renderArtifact` 在接纳时重算约束、组件 bundle、vendor、资产字节与宿主页摘要，任一不符即抛 `RefuseError`：`E_CAPTURE_CREDENTIAL_ABSENT`（产物不是本仓库编译产出）或 `E_CAPTURE_CREDENTIAL_MISMATCH`（编译后被替换）。该拒绝不是门禁裁决，`--force` / waiver 不能放行。分段续渲的段元数据新增 `credentialDigest`，缺该字段的旧段不续用（重渲该段，不把来历不明的帧当成功）。既有产物需重新编译后再捕获。
