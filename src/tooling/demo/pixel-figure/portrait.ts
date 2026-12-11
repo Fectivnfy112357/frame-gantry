@@ -42,6 +42,9 @@ export function buildFigure(draw, alternate = false) {
       : { left: { gesture: 'touch-collar', reach: .9, sleeve: .82 },
           right: { gesture: 'rest', reach: .3, flare: -.3, sleeve: .62 } },
     palette: alternate ? 'graphite' : 'stage',
+    paletteShift: alternate ? undefined : {
+      linen: [8.4, .102, 0], skin: [8.4, -.17, .018], iris: [-14, .17, .06], coral: [14, -.17, .06]
+    },
     pieces: [
       ...(alternate ? [{ id: 'scarf-tail', color: 'rose', lighting: 'satin', materialFlow: 'along-ribbon',
         placement: spaceRibbonByLength(bendRibbonTip(ribbon(['collar', 'tress-sweep-right', 'tress-turn-right', 'tress-right'],

@@ -10,6 +10,7 @@ export function buildCourier(draw) {
     fill: .89,
     groundMargin: .06,
     palette: 'graphite',
+    paletteShift: { rose: [-12, .12, -.03], linen: [28, .12, .03], cuff: [10, .10, .01] },
     edgeSampling: 'area',
     pose: { weightShift: .45, shoulderTilt: .4, headTilt: -.25, footTurn: .4,
       legs: { right: { footSpread: .65, kneeSpread: .45, kneeHeight: -.25 } } },

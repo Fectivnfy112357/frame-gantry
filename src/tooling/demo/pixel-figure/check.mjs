@@ -26,7 +26,12 @@ function checkRender(label, sketch) {
 const alternateSketch = buildFigure(figureSketchTools, true)
 const image = checkRender('reference', buildFigure(figureSketchTools))
 const alternate = checkRender('alternate', alternateSketch)
-const courier = checkRender('courier', buildCourier(figureSketchTools))
+const courierSketch = buildCourier(figureSketchTools)
+const courier = checkRender('courier', courierSketch)
+const neutralCourier = { ...courierSketch, paletteShift: undefined }
+const comparableParts = (sketch) => compileFigureSketch(sketch).parts.map(({ materialCoordinates, ...part }) => part)
+assert.deepEqual(comparableParts(courierSketch), comparableParts(neutralCourier))
+assert.notDeepEqual(courier.data, renderFigureSketch(neutralCourier).pixels)
 assert.notDeepEqual(image.data, alternate.data)
 assert.notDeepEqual(courier.data, alternate.data)
 assert.notDeepEqual(courier.data, image.data)

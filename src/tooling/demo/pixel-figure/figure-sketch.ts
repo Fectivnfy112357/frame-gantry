@@ -79,6 +79,7 @@ export interface FigureSketch {
   draping?: Partial<Record<Side, Draping>>
   pieces: Piece[]
   palette?: 'stage' | 'graphite'
+  paletteShift?: ColorAdjustment
 }
 
 export const figureSketchTools = {
@@ -524,6 +525,15 @@ export function compileFigureSketch(sketch: FigureSketch) {
   const colorAdjustment: ColorAdjustment = sketch.palette === 'stage'
     ? { cyan: [-19, .18, .045], ink: [-19, -.12, -.095], linen: [-105, -.01, -.09], blue: [-18, -.01, -.02] }
     : { cyan: [17, -.25, -.06], ink: [0, -.20, -.025], linen: [0, -.06, -.045] }
+  for (const role of Object.keys(sketch.paletteShift ?? {}) as (keyof ColorAdjustment)[]) {
+    const shift = sketch.paletteShift?.[role]
+    if (!shift) continue
+    if (shift.some((value, index) => !Number.isFinite(value) || Math.abs(value) > (index === 0 ? 180 : 1))) {
+      throw new Error('Palette role shifts must be finite and fit the HSL component ranges: ' + role)
+    }
+    const [hue, saturation, lightness] = colorAdjustment[role] ?? [0, 0, 0]
+    colorAdjustment[role] = [hue + shift[0], saturation + shift[1], lightness + shift[2]]
+  }
   return { cells: sketch.cols, rows: sketch.rows, pitch: sketch.pitch, background: '#ffffff', grid: false,
     parts, colorAdjustment, edgeSampling: sketch.edgeSampling }
 }
