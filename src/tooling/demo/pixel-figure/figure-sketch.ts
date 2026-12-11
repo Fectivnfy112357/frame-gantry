@@ -22,7 +22,7 @@ type Placement = { kind: 'frame'; at: Landmark; width: Width; height: Width; sca
     profile?: WidthProfile; extent?: Range }
   | { kind: 'ribbon'; through: readonly Landmark[]; width: Width; profile: RibbonProfile; edges?: RibbonEdges;
     fork?: RibbonFork; spacing?: 'arc'; tipBend?: number; cutout?: { along: Range; across: BandAcross };
-    guideWidths?: readonly { left: number; right: number }[]; tension?: number }
+    guideWidths?: readonly { left: number; right: number }[]; tension?: number; segmentBows?: readonly number[] }
   | { kind: 'band'; on: string; along: Range; across: BandAcross; extend?: true }
   | { kind: 'panel'; on: string; along: Range; lane: 'left' | 'center' | 'right'; breadth: number }
   | { kind: 'region'; through: readonly Landmark[]; roundness: number }
@@ -111,6 +111,8 @@ export const figureSketchTools = {
     ({ ...placement, guideWidths }),
   bendRibbonTip: (placement: Extract<Placement, { kind: 'ribbon' }>,
     amount: number): Extract<Placement, { kind: 'ribbon' }> => ({ ...placement, tipBend: amount }),
+  bowRibbonSegments: (placement: Extract<Placement, { kind: 'ribbon' }>,
+    amounts: readonly number[]): Extract<Placement, { kind: 'ribbon' }> => ({ ...placement, segmentBows: amounts }),
   shapeRibbonBends: (placement: Extract<Placement, { kind: 'ribbon' }>,
     tension: number): Extract<Placement, { kind: 'ribbon' }> => ({ ...placement, tension }),
   cutRibbon: (placement: Extract<Placement, { kind: 'ribbon' }>, along: Range, across: BandAcross):
@@ -437,13 +439,20 @@ export function compileFigureSketch(sketch: FigureSketch) {
       }
       const segments = 10
       const spline = pathSpline({ points: guide, segments, tension: placement.tension })
-      if (bend) {
-        const start = guide[guide.length - 2]
-        const tip = guide[guide.length - 1]
-        const first = spline.points.length - 1 - segments
-        // 仅移动末段内部的样本，保留端点、连接方向和宽度参数的位置。
+      const bows = placement.segmentBows
+      if (bows && (bows.length !== guide.length - 1 || Array.from(bows).some((amount) =>
+        !Number.isFinite(amount) || Math.abs(amount) > 1))) {
+        throw new Error('Ribbon requires one bow within [-1, 1] per segment: ' + part.id)
+      }
+      for (let section = 0; section < guide.length - 1; section++) {
+        const bow = (bows?.[section] ?? 0) + (section === guide.length - 2 ? bend : 0)
+        if (!bow) continue
+        const start = guide[section]
+        const tip = guide[section + 1]
+        const first = section * segments
+        // 位移和导数在两端都为零，保留原样条的连接方向。
         for (let index = 1; index < segments; index++) {
-          const amount = .55 * bend * Math.sin(Math.PI * index / segments) ** 2
+          const amount = .55 * bow * Math.sin(Math.PI * index / segments) ** 2
           const point = spline.points[first + index]
           spline.points[first + index] = {
             x: point.x - (tip.y - start.y) * amount, y: point.y + (tip.x - start.x) * amount

@@ -1,6 +1,6 @@
 export function buildFigure(draw, alternate = false) {
   const { frame, resizeFrame, orientFrame, span, ribbon, spaceRibbonByLength, pinRibbonWidths, bendRibbonTip,
-    shapeRibbonBends, cutRibbon, band, fringe, panel, between, beyond, region, cover,
+    shapeRibbonBends, bowRibbonSegments, cutRibbon, band, fringe, panel, between, beyond, region, cover,
     capsule, lens, arc, flare, materialLight, silhouette } = draw
   const garment = capsule({ lean: -.12, taper: .38, roundness: .19 })
   const stocking = capsule({ lean: .07, taper: -.11, roundness: .10 })
@@ -56,12 +56,13 @@ export function buildFigure(draw, alternate = false) {
         { id: side + '-tress', color: side === 'left' ? 'cyan' : 'turquoise',
           coveragePhase: 'center',
           outlineStrength: .32,
-          placement: shapeRibbonBends(ribbon(['temple-' + side, 'tress-sweep-' + side, 'tress-turn-' + side, 'tress-' + side],
+          placement: bowRibbonSegments(shapeRibbonBends(ribbon(['temple-' + side, 'tress-sweep-' + side, 'tress-turn-' + side, 'tress-' + side],
             'flowing', 'flowing',
             side === 'left'
               ? { left: [.252, .725, 1.12, .48, .05], right: [1.201, 1.301, .85, .299, .002] }
               : { left: [1.301, 1.31, .949, .55, .70], right: [2.17, 1.10, 1.15, .20, .67] },
             side === 'left' ? { depth: .24, spread: .25 } : undefined), side === 'right' ? .12 : .5),
+            side === 'left' ? [0, 0, -.24] : [0, 0, 0]),
           lighting: side === 'left' ? 'lacquer' : materialLight('lacquer', -.30),
           tint: side === 'left' ? [-9, -.10, -.03] : [0, 0, .15],
           contrast: side === 'left' ? .6 : 1.25,

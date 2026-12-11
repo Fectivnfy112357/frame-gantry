@@ -36,6 +36,14 @@ assert.ok(trace.contributions.every((items) => items.reduce((sum, item) => sum +
 const alternate = checkRender('alternate', alternateSketch)
 const courierSketch = buildCourier(figureSketchTools)
 const courier = checkRender('courier', courierSketch)
+const curvedCourier = { ...courierSketch, pieces: courierSketch.pieces.map((part) => part.id === 'breeze-scarf'
+  ? { ...part, placement: figureSketchTools.bowRibbonSegments(part.placement,
+    part.placement.through.slice(1).map((_, i) => i === 0 ? .6 : 0)) } : part) }
+const beforeBow = compileFigureSketch(courierSketch).parts
+const afterBow = compileFigureSketch(curvedCourier).parts
+const affectedByBow = beforeBow.filter((part, i) => JSON.stringify(part) !== JSON.stringify(afterBow[i]))
+assert.deepEqual(affectedByBow.map((part) => part.id), ['breeze-scarf', 'scarf-border', 'scarf-fringe'])
+assert.notDeepEqual(courier.data, renderFigureSketch(curvedCourier).pixels)
 const neutralCourier = { ...courierSketch, paletteShift: undefined }
 const comparableParts = (sketch) => compileFigureSketch(sketch).parts.map(({ materialCoordinates, ...part }) => part)
 assert.deepEqual(comparableParts(courierSketch), comparableParts(neutralCourier))
