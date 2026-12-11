@@ -52,6 +52,7 @@ export interface Layer {
   materialCoordinates?: (x: number, y: number) => readonly [number, number]
   tintField?: TintField
   toneEdge?: ToneEdge
+  toneAlong?: { center: number; radius: number; tint: Tint }
 }
 
 type Outline = { x: number; y: number }[]
@@ -257,11 +258,16 @@ export function paintPixels({ width, height, background, layers, edgeSampling = 
     const controls = tintField
       ? [tintField.topLeft, tintField.topRight, tintField.bottomLeft, tintField.bottomRight, tintField.center] : undefined
     const toneEdge = layer.toneEdge
+    const toneAlong = layer.toneAlong
+    if (toneAlong && (!(toneAlong.center >= 0 && toneAlong.center <= 1)
+      || !(toneAlong.radius > 0 && toneAlong.radius <= 1))) {
+      throw new Error('Material tone along needs center within [0, 1] and radius within (0, 1]')
+    }
     if (toneEdge && (!(toneEdge.at >= 0 && toneEdge.at <= 1) || !(Math.abs(toneEdge.slope) <= 1)
       || !(toneEdge.softness >= 0 && toneEdge.softness <= 1))) {
       throw new Error('Material tone edge position, slope and softness are outside their permitted range')
     }
-    if ([...(controls ?? []), toneEdge?.tint].some((tint) => tint?.some((value, component) =>
+    if ([...(controls ?? []), toneEdge?.tint, toneAlong?.tint].some((tint) => tint?.some((value, component) =>
       !Number.isFinite(value) || Math.abs(value) > (component === 0 ? 180 : 1)))) {
       throw new Error('Material tint shifts must be finite and fit the HSL component ranges')
     }
@@ -298,7 +304,7 @@ export function paintPixels({ width, height, background, layers, edgeSampling = 
         }
         const tone = Math.min(1, Math.max(0, light))
         const { r, g, b } = tones[Math.round(tone * (tones.length - 1))]
-        const hsl = hue || controls || toneEdge ? rgbToHsl([r, g, b]) : undefined
+        const hsl = hue || controls || toneEdge || toneAlong ? rgbToHsl([r, g, b]) : undefined
         let hueShift = 0
         let saturationShift = 0
         let lightShift = 0
@@ -321,6 +327,13 @@ export function paintPixels({ width, height, background, layers, edgeSampling = 
           hueShift += toneEdge.tint[0] * weight
           saturationShift += toneEdge.tint[1] * weight
           lightShift += toneEdge.tint[2] * weight
+        }
+        if (toneAlong) {
+          const t = Math.max(0, 1 - Math.abs(materialV - toneAlong.center) / toneAlong.radius)
+          const weight = t * t * (3 - 2 * t)
+          hueShift += toneAlong.tint[0] * weight
+          saturationShift += toneAlong.tint[1] * weight
+          lightShift += toneAlong.tint[2] * weight
         }
         const fill = hsl ? hslToRgb(hsl.h + hue + hueShift,
           Math.max(0, Math.min(1, hsl.s + saturationShift)), Math.max(0, Math.min(1, hsl.l + lightShift))) : [r, g, b]

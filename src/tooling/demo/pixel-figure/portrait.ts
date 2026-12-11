@@ -68,6 +68,9 @@ export function buildFigure(draw, alternate = false, attachedReturn = false) {
           lighting: side === 'left' ? 'lacquer' : materialLight('lacquer', -.30),
           tint: side === 'left' ? [-9, -.10, -.03] : [0, 0, .15],
           contrast: side === 'left' ? .6 : 1.25,
+          toneAlong: side === 'left'
+            ? { center: .12, radius: .12, tint: [0, 0, -.035] }
+            : { center: .78, radius: .24, tint: [-7, 0, -.075] },
           tintField: side === 'left'
             ? { topLeft: [10.564, .064, .041], topRight: [9.11, .125, .017],
                 bottomLeft: [2.426, -.109, .009], bottomRight: [-.457, -.09, -.087] }
@@ -91,6 +94,7 @@ export function buildFigure(draw, alternate = false, attachedReturn = false) {
             side === 'left' ? [.78, 1] : { start: [.25, .86], middle: [.15, .83], end: [.48, 1] }),
           outline: false, feather: .22, opacity: side === 'left' ? .45 : .70,
           shadeHue: { shadow: -7, highlight: 0 },
+          toneAlong: side === 'right' ? { center: .58, radius: .12, tint: [-7, 0, .035] } : undefined,
           tint: [0, 0, side === 'left' ? -.36 : -.12],
           materialFlow: 'along-ribbon',
           lighting: materialLight('lacquer', side === 'left' ? 0 : .65) },

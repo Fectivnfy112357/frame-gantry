@@ -38,6 +38,11 @@ assert.ok(trace.contributions.every((items) => items.reduce((sum, item) => sum +
 const alternate = checkRender('alternate', alternateSketch)
 const courierSketch = buildCourier(figureSketchTools)
 const courier = checkRender('courier', courierSketch)
+const shadedScarf = { ...courierSketch, pieces: courierSketch.pieces.map((part) => part.id === 'breeze-scarf'
+  ? { ...part, toneAlong: { center: .55, radius: .22, tint: [0, 0, .11] } } : part) }
+const scarfPath = (sketch) => compileFigureSketch(sketch).parts.find((part) => part.id === 'breeze-scarf').resolvedPath
+assert.deepEqual(scarfPath(shadedScarf), scarfPath(courierSketch))
+assert.ok(renderFigureSketch(shadedScarf).pixels.some((value, i) => value !== courier.data[i]))
 const sweptScarf = { ...courierSketch, pieces: courierSketch.pieces.map((part) => part.id === 'scarf-return-glint'
   ? { ...part, placement: figureSketchTools.band('scarf-return', [.28, .75],
     { sections: [[.55, .85], [.38, .68], [.55, .85], [.68, .96], [.55, .85]] }) } : part) }
