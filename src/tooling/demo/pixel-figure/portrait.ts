@@ -15,7 +15,10 @@ export function buildFigure(draw, alternate = false) {
       left: { swing: -.1, drop: -.1, curl: -.7 },
       right: { sweep: .1, swing: -.1, drop: -.6, curl: -.8 }
     },
-    hands: alternate ? { left: 'rest', right: 'wave' } : { left: 'touch-collar', right: 'rest' },
+    hands: alternate
+      ? { left: 'rest', right: { gesture: 'wave', reach: -.2, flare: .35, sleeve: .55 } }
+      : { left: { gesture: 'touch-collar', reach: .9, sleeve: .82 },
+          right: { gesture: 'rest', reach: .3, flare: -.3, sleeve: .62 } },
     palette: alternate ? 'graphite' : 'stage',
     pieces: [
       ...(alternate ? [{ id: 'scarf-tail', color: 'rose', lighting: 'satin',

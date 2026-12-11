@@ -32,6 +32,7 @@ type Piece = Omit<Part, 'parent' | 'offset' | 'at' | 'size' | 'rotation' | 'reso
   | { placement: Extract<Placement, { kind: 'ribbon' | 'band' }>; shape?: never }
 )
 type Gesture = 'rest' | 'touch-collar' | 'wave'
+type ArmGuide = { gesture: Gesture; reach?: number; flare?: number; sleeve?: number }
 interface Pose {
   weightShift?: number
   shoulderTilt?: number
@@ -51,7 +52,7 @@ export interface FigureSketch {
   pitch: number
   proportion: 'tall' | 'compact'
   stance: 'relaxed' | 'balanced'
-  hands: Record<Side, Gesture>
+  hands: Record<Side, Gesture | ArmGuide>
   pose?: Pose
   draping?: Partial<Record<Side, Draping>>
   pieces: Piece[]
@@ -190,13 +191,20 @@ function figureAnchors({ cols, rows, proportion, stance, hands, pose, draping }:
     const thigh = { x: hip.x + .047 * height * d, y: hip.y }
     const knee = translate('knee' + suffix)
     knee.x += ((relaxed && side === 'right' ? .028 : 0) + d * .036 * kneeSpread) * height
-    const gesture = hands[side]
+    const handGuide = hands[side]
+    const { gesture, reach: reachBias = 0, flare = 0, sleeve = .47 } = typeof handGuide === 'string'
+      ? { gesture: handGuide }
+      : handGuide
+    if (![reachBias, flare].every((value) => Number.isFinite(value) && Math.abs(value) <= 1)
+      || !(sleeve > 0 && sleeve < 1)) {
+      throw new Error('Arm reach and flare must be within [-1, 1], sleeve within (0, 1): ' + side)
+    }
     const target = gesture === 'touch-collar' ? { x: neck.x + .041 * height * d, y: neck.y + .067 * height }
       : gesture === 'wave' ? { x: shoulder.x + d * .149 * height, y: shoulder.y - .085 * height }
         : { x: shoulder.x + d * .036 * height, y: shoulder.y + .346 * height }
     const root: [number, number] = [shoulder.x, shoulder.y]
-    const dx = target.x - shoulder.x
-    const dy = target.y - shoulder.y
+    const dx = (target.x - shoulder.x) * (1 + .30 * reachBias) + .06 * height * d * flare
+    const dy = (target.y - shoulder.y) * (1 + .30 * reachBias)
     const distance = Math.hypot(dx, dy)
     // 投影到前视画面后，朝镜头弯起的手臂显示得更短。
     const lengths: [number, number] = gesture === 'touch-collar' ? [.137 * height, .133 * height]
@@ -209,7 +217,7 @@ function figureAnchors({ cols, rows, proportion, stance, hands, pose, draping }:
     body[`eye-${side}`] = { x: head.x + .027 * height * d, y: head.y + .019 * height }
     body[`shoulder-${side}`] = shoulder
     body[`elbow-${side}`] = mid
-    body[`sleeve-top-${side}`] = along(shoulder, mid, .47)
+    body[`sleeve-top-${side}`] = along(shoulder, mid, sleeve)
     body[`hand-${side}`] = hand
     body[`thigh-${side}`] = thigh
     body[`knee-${side}`] = knee
