@@ -40,8 +40,8 @@ export function buildFigure(draw, alternate = false) {
         { id: side + '-tress', color: side === 'left' ? 'cyan' : 'turquoise',
           placement: ribbon(['temple-' + side, 'tress-sweep-' + side, 'tress-turn-' + side, 'tress-' + side], 'flowing', 'flowing',
             side === 'left'
-              ? { left: [.45, .725, 1.12, .48, .05], right: [1.3, 1.4, .85, .20, .20] }
-              : { left: [1.4, 1.31, .85, .55, .70], right: [1.95, 1.10, 1.15, .20, .67] },
+              ? { left: [.252, .725, 1.12, .48, .05], right: [1.201, 1.301, .85, .299, .002] }
+              : { left: [1.301, 1.31, .949, .55, .70], right: [2.17, 1.10, 1.15, .20, .67] },
             side === 'left' ? { depth: .24, spread: .25 } : undefined),
           lighting: side === 'left' ? 'lacquer' : materialLight('lacquer', -.30),
           tint: side === 'left' ? [-9, -.10, -.03] : [0, 0, .15],
@@ -91,7 +91,7 @@ export function buildFigure(draw, alternate = false) {
       ...(!alternate ? [inlay('skirt', 'cyan', [.50, .95], 'left', .24, { opacity: .25, tint: [0, 0, -.22] })] : []),
       { id: 'shoulder-yoke', shape: capsule({ lean: 0, taper: 0, roundness: .25 }), color: 'linen',
         placement: span('shoulder-left', 'shoulder-right', 'narrow'), outline: false },
-      { id: 'vest', shape: garment, color: 'linen', tint: alternate ? undefined : [0, -.20, -.10],
+      { id: 'vest', shape: garment, color: 'linen', tint: alternate ? undefined : [0, -.06, -.10],
         contrast: alternate ? undefined : 0,
         contour: alternate ? undefined : silhouette({ left: -.32, top: -.11 }),
         placement: fitted('collar', 'waist', 'torso', .85, alternate ? undefined : [1.55, 1.1, 1.1]), lighting: 'folds' },
@@ -115,7 +115,7 @@ export function buildFigure(draw, alternate = false) {
           placement: cover(fitted('sleeve-top-' + side, 'elbow-' + side, 'limb', .65),
             alternate ? [0, 1] : [0, .65]), lighting: 'enamel' },
         { id: side + '-cuff', shape: capsule({ lean: .09, taper: .98, roundness: .16 }), color: 'ink',
-          tint: alternate ? undefined : [9, -.10, -.01], contrast: alternate ? undefined : 0,
+          tint: alternate ? undefined : [9, -.10, side === 'left' ? .015 : -.01], contrast: alternate ? undefined : 0,
           tintField: !alternate && side === 'right'
             ? { topRight: [0, 0, -.08], bottomLeft: [0, -.20, 0], bottomRight: [0, .20, 0] } : undefined,
           contour: alternate ? undefined : silhouette(side === 'left' ? { left: -.32, right: -.32 }
