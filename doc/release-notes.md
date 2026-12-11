@@ -33,7 +33,9 @@
 
 它只在调用方**显式跑过见证**时把 `firstVisible` 从「已声明未证实」变成 `confirmed(composition, frame)`；`compileAssembly` 自己不渲染，生产装配线仍产出「已声明未证实」。窗口缺帧记「不完整曝光窗」不判；整窗差为 0 记「完全遮没／未进入画面／半透明到透不出来，见证区分不开」——**完全遮挡不会被判成首次可见**。不凭边框、深度或子采样。
 
-候选包版本随之升到 `0.1.1-local.11`（仍未发布、未切生产入口）。同一轮补了一处加性边界的收口：归属检查只对 `additionalInstances` 生效——两个实体共享同一个主 `instance`、且都省略 `additionalInstances` 的旧图仍可编译；额外表象抢任何实体的既有实例仍被 `E_ASM_R2_INSTANCE_CLAIMED` 拒绝。
+候选包版本随之升到 `0.1.1-local.12`（仍未发布、未切生产入口）。A03 的三处**加性**变化：装配镜新增可选 `scale`（主体/参照高度、单位、取景比例）与 `view`（方位/俯仰/焦距/滚转），`response` 新增可选 `curve`（linear/ease/expo + gain + cap）与 `binds`；声明了 `curve` 却没有 `scale` 会被 `E_ASM_R4_SCALE_MISSING` 拒绝（旧图只有效果区间的 `response` 不受影响）。声明了 `scale` 的装配线会由镜绑定解出逐帧机位（结构记录 camera 节变 `confirmed/solve`），并在宿主里逐帧应用；没有 `scale` 的图行为不变。随包新增 `shot.scale-flight`（three）：1.0 单位参照杆、速度绑定且封顶的尾迹、被遮挡时的强调色标记；它不设相机，机位由声明决定。
+
+同一轮补了一处加性边界的收口：归属检查只对 `additionalInstances` 生效——两个实体共享同一个主 `instance`、且都省略 `additionalInstances` 的旧图仍可编译；额外表象抢任何实体的既有实例仍被 `E_ASM_R2_INSTANCE_CLAIMED` 拒绝。
 
 
 ### 场景层色彩按 v1 映射出帧（three 通道）
