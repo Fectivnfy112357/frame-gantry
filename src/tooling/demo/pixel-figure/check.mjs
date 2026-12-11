@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import { decodePng } from '../../../../packages/engine/raster/src/png.ts'
-import { figureSketchTools, renderFigureSketch } from './figure-sketch.ts'
+import { compileFigureSketch, figureSketchTools, renderFigureSketch } from './figure-sketch.ts'
 import { buildFigure } from './portrait.ts'
 
 const spriteSource = readFileSync('src/tooling/demo/pixel-figure/portrait.ts', 'utf8')
@@ -23,6 +23,15 @@ function checkRender(label, alternate) {
 const image = checkRender('reference', false)
 const alternate = checkRender('alternate', true)
 assert.notDeepEqual(image.data, alternate.data)
+const alternateSketch = buildFigure(figureSketchTools, true)
+const posedParts = compileFigureSketch(alternateSketch).parts
+const symmetricParts = compileFigureSketch({ ...alternateSketch, pose: { ...alternateSketch.pose, legs: undefined } }).parts
+for (const id of ['left-stocking', 'left-boot', 'left-boot-toe']) {
+  assert.deepEqual(posedParts.find((part) => part.id === id), symmetricParts.find((part) => part.id === id))
+}
+for (const id of ['right-stocking', 'right-boot', 'right-boot-toe']) {
+  assert.notDeepEqual(posedParts.find((part) => part.id === id), symmetricParts.find((part) => part.id === id))
+}
 
 const bytes = readFileSync('out/pixel-figure/baseline.png')
 assert.equal(createHash('sha256').update(bytes).digest('hex'),

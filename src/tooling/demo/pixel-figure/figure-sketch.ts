@@ -51,6 +51,7 @@ interface Pose {
   headTurn?: number
   gazeHeight?: number
   footTurn?: number
+  legs?: Partial<Record<Side, { kneeSpread?: number; footSpread?: number; kneeHeight?: number }>>
 }
 interface Draping {
   sweep?: number
@@ -274,11 +275,18 @@ function figureAnchors({ cols, rows, proportion, bodyRatios, stance, hands, pose
     const shoulder = translate('shoulder' + suffix)
     shoulder.y += d * .034 * height * shoulderTilt
     const ankle = translate('foot' + suffix)
-    ankle.x += ((relaxed ? (side === 'right' ? .041 : .038) : .008) + .041 * footSpread) * height * d
+    const sideFootSpread = pose?.legs?.[side]?.footSpread ?? footSpread
+    const sideKneeSpread = pose?.legs?.[side]?.kneeSpread ?? kneeSpread
+    const kneeHeight = pose?.legs?.[side]?.kneeHeight ?? 0
+    if (![sideFootSpread, sideKneeSpread, kneeHeight].every((value) => Number.isFinite(value) && Math.abs(value) <= 1)) {
+      throw new Error('Leg pose controls must be finite and within [-1, 1]: ' + side)
+    }
+    ankle.x += ((relaxed ? (side === 'right' ? .041 : .038) : .008) + .041 * sideFootSpread) * height * d
     ankle.y -= .061 * height
     const thigh = { x: hip.x + .047 * height * d, y: hip.y }
     const knee = translate('knee' + suffix)
-    knee.x += ((relaxed && side === 'right' ? .028 : 0) + d * .036 * kneeSpread) * height
+    knee.y -= .045 * height * kneeHeight
+    knee.x += ((relaxed && side === 'right' ? .028 : 0) + d * .036 * sideKneeSpread) * height
     const handGuide = hands[side]
     const { gesture, reach: reachBias = 0, flare = 0, sleeve = .47 } = typeof handGuide === 'string'
       ? { gesture: handGuide }
