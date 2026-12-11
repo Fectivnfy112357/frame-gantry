@@ -16,6 +16,7 @@ import { solveTimeline } from './motion/timeline.ts'
 import { solveCameraDoc } from './motion/camera-doc.ts'
 import { MEMBER_NAMES } from './catalog.ts'
 import { paintPixels } from '../../../../src/tooling/demo/pixel-paint/paint.ts'
+import { drawPixelScene } from '../../../../src/tooling/demo/pixel-paint/drawing.ts'
 
 export const AUTHORING_GLOBAL = '__renderSdkAuthoring'
 
@@ -29,6 +30,7 @@ export function install(win: any): any {
     /** L0 静态预计算 + L2 有界烘焙（mount 期一次） */
     solve: {
       pixelPaint: paintPixels,
+      pixelScene: drawPixelScene,
       shape: shapeSolve,
       stage: stageAssemble,
       character: solveCharacter,

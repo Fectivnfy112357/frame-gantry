@@ -1,0 +1,106 @@
+import type { PathCmd } from '../../../../packages/engine/authoring/src/geometry/path.ts'
+import { hslToRgb, toHex } from '../../../../packages/engine/authoring/src/shading/color.ts'
+import { parseHex } from '../../../../packages/engine/raster/src/color.ts'
+import { paintPixels, type Layer } from './paint.ts'
+
+type Shape = 'oval' | 'lock' | 'bangs' | 'cap' | 'skirt' | 'apron' | 'tail' | 'tuft' | 'bow'
+type Color = 'blue' | 'cyan' | 'ink' | 'linen' | 'skin' | 'rose' | 'iris'
+type Horizontal = 'left' | 'center' | 'right'
+type Vertical = 'top' | 'upper' | 'middle' | 'lower' | 'bottom'
+
+export interface Part {
+  id: string
+  parent?: string
+  shape: Shape | PathCmd[]
+  color: Color
+  size: [number, number]
+  at?: [Horizontal, Vertical]
+  offset?: [number, number]
+  mirror?: boolean
+  outline?: boolean
+  shine?: { at: number; slope: number; width: number; strength: number }
+}
+
+const outlines: Record<Shape, string> = {
+  oval: 'M .5 0 C .78 0 1 .22 1 .5 C 1 .78 .78 1 .5 1 C .22 1 0 .78 0 .5 C 0 .22 .22 0 .5 0 Z',
+  lock: 'M .64 0 C 1 .1 .86 .37 .69 .54 C .52 .69 .8 .89 .37 1 C .39 .91 .16 .98 .03 .81 C .32 .83 .02 .69 .04 .58 C .32 .57 .16 .37 .34 .19 Q .48 .05 .64 0 Z',
+  bangs: 'M 0 .57 C 0 .11 .25 0 .49 0 C .81 0 1 .26 1 .64 Q 1 .92 .70 1 L .65 .80 L .55 .47 Q .50 .95 .32 .88 L .22 .55 Q .18 .91 0 .93 Z',
+  cap: 'M 0 1 Q .03 .44 .23 .19 L .3 .2 L .34 .07 L .42 .14 L .49 0 L .59 .05 L .65 .15 L .73 .10 L .79 .23 Q .94 .43 1 1 Q .76 .38 .52 .39 Q .22 .35 0 1 Z',
+  skirt: 'M .37 0 L .64 0 Q .7 .33 1 .80 Q .96 .96 .51 1 Q .16 .99 0 .83 Q .29 .39 .37 0 Z',
+  apron: 'M .18 0 L .82 0 Q 1 .45 .96 .75 Q .79 .95 .50 1 Q .18 .95 .04 .75 Q 0 .45 .18 0 Z',
+  tail: 'M 0 .92 C .29 .86 .19 .27 1 0 Q 1 .41 .64 .73 Q .39 .94 0 1 Z',
+  tuft: 'M .8 1 C .93 .38 .68 .03 .46 .16 Q .21 .16 0 .55 Q .16 .08 .44 0 C .84 -.05 1 .37 .91 .96 Z',
+  bow: 'M .50 .41 L 0 0 L .10 1 L .5 .61 L .9 1 L 1 0 Z'
+}
+
+const tones: Record<Color, [number, number, number]> = {
+  blue: [229, 0.32, 0.43],
+  cyan: [205, 0.38, 0.55],
+  ink: [238, 0.23, 0.29],
+  linen: [340, 0.14, 0.84],
+  skin: [11, 0.65, 0.88],
+  rose: [3, 0.69, 0.75],
+  iris: [208, 0.43, 0.53]
+}
+
+const xAnchor = { left: 0.21, center: 0.5, right: 0.79 }
+const yAnchor = { top: 0.1, upper: 0.3, middle: 0.5, lower: 0.7, bottom: 0.9 }
+
+function pathFor(shape: Shape | PathCmd[], left: number, top: number, w: number, h: number, mirror: boolean): PathCmd[] {
+  const tokens = (typeof shape === 'string' ? outlines[shape] : shape.flat().join(' ')).split(' ')
+  const path: PathCmd[] = []
+  while (tokens.length) {
+    const command = tokens.shift()
+    const pairs = command === 'C' ? 3 : command === 'Q' ? 2 : command === 'Z' ? 0 : 1
+    const values = Array.from({ length: pairs }, () => {
+      const x = Number(tokens.shift())
+      const y = Number(tokens.shift())
+      return [left + (mirror ? 1 - x : x) * w, top + y * h]
+    }).flat()
+    path.push([command, ...values] as PathCmd)
+  }
+  return path
+}
+
+export function drawPixelScene({ cells, pitch, parts }: { cells: number; pitch: number; parts: Part[] }) {
+  const background = '#0b0f14'
+  const bg = parseHex(background)
+  const canvas = { x: 0, y: 0, w: cells, h: cells }
+  const boxes = new Map<string, typeof canvas>()
+  const layers: Layer[] = parts.map((part) => {
+    const parent = part.parent ? boxes.get(part.parent) : canvas
+    if (!parent) throw new Error('Unknown parent: ' + part.parent)
+    const [horizontal, vertical] = part.at ?? ['center', 'middle']
+    const [dx, dy] = part.offset ?? [0, 0]
+    const w = parent.w * part.size[0]
+    const h = parent.h * part.size[1]
+    const x = parent.x + parent.w * (xAnchor[horizontal] + dx) - w / 2
+    const y = parent.y + parent.h * (yAnchor[vertical] + dy) - h / 2
+    boxes.set(part.id, { x, y, w, h })
+    const [hue, saturation, light] = tones[part.color]
+    const contrast = part.color === 'skin' || part.color === 'linen' ? 0.58 : 1
+    const shade = (delta: number, shift: number) =>
+      toHex(hslToRgb((hue + shift + 360) % 360, saturation, Math.max(0, Math.min(1, light + delta * contrast))))
+    return {
+      path: pathFor(part.shape, x, y, w, h, part.mirror ?? false),
+      color: [shade(-0.18, 8), shade(0, 0), shade(0.22, -12)],
+      samples: 80,
+      ...(part.outline === false ? {} : { outline: shade(-0.24, 4) }),
+      ...(part.shine ? { shine: part.shine } : {})
+    }
+  })
+  const logical = paintPixels({ width: cells, height: cells, background, layers })
+  const width = cells * pitch
+  const pixels = new Uint8ClampedArray(width * width * 4)
+  for (let y = 0; y < width; y++) {
+    for (let x = 0; x < width; x++) {
+      const src = (Math.floor(y / pitch) * cells + Math.floor(x / pitch)) * 4
+      const dst = (y * width + x) * 4
+      const foreground = logical.pixels[src] !== bg.r || logical.pixels[src + 1] !== bg.g || logical.pixels[src + 2] !== bg.b
+      const line = foreground && (x % pitch === 0 || y % pitch === 0)
+      for (let c = 0; c < 3; c++) pixels[dst + c] = logical.pixels[src + c] * (line ? 0.39 : 1)
+      pixels[dst + 3] = 255
+    }
+  }
+  return { width, height: width, pixels }
+}

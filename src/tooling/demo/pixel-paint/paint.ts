@@ -10,7 +10,7 @@ interface Shine {
   strength: number
 }
 
-interface Layer {
+export interface Layer {
   path: PathCmd[]
   color: string | readonly [string, string, string]
   samples?: number
