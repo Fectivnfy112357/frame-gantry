@@ -63,7 +63,7 @@ export function buildFigure(draw, alternate = false) {
           tintField: side === 'left'
             ? { topLeft: [11, 0, 0], topRight: [11, 0, 0], bottomRight: [-11, 0, 0] }
             : { bottomLeft: [11, 0, 0], bottomRight: [-11, 0, 0] },
-          contour: silhouette(side === 'left' ? { left: -.0825, top: -.0825, bottom: -.0825 }
+          contour: silhouette(side === 'left' ? { left: -.03, right: .052, top: -.186, bottom: -.0825 }
             : { left: .11, bottom: -.11 }),
           materialFlow: side === 'right' ? 'along-ribbon' : undefined },
         { id: side + '-tress-shadow', color: side === 'left' ? 'cyan' : 'turquoise',
@@ -85,8 +85,8 @@ export function buildFigure(draw, alternate = false) {
         { id: side + '-boot', shape: !alternate && side === 'left' ? flare({ opening: .85, hem: 1, lean: .04 })
           : capsule({ lean: .24, taper: .52, roundness: .15 }), color: 'ink', tint: darkFabric,
           placement: cover(fitted(!alternate && side === 'left' ? between('ankle-left', 'knee-left', .15) : 'ankle-' + side,
-            'floor-' + side, 'limb', .65,
-            alternate ? undefined : [.65, .65, .8]), alternate ? [.08, 1] : [0, 1.1]),
+            'floor-' + side, 'limb', side === 'left' ? .698 : .77,
+            alternate ? undefined : [.65, .65, .8]), alternate ? [.08, 1] : side === 'left' ? [.11, 1.172] : [-.044, 1.1]),
           lighting: 'enamel' },
         { id: side + '-boot-toe', shape: capsule({ lean: 0, taper: .20, roundness: .25 }),
           color: 'ink', tint: darkFabric, outline: false, lighting: 'enamel',
@@ -98,17 +98,18 @@ export function buildFigure(draw, alternate = false) {
         edgeSampling: 'area',
         tintField: { topLeft: [0, -.20, 0] },
         contrast: alternate ? undefined : .85,
-        contour: silhouette(alternate ? { right: -.16, bottom: .20 } : { right: .32, top: -.11, bottom: -.32 }),
+        contour: silhouette(alternate ? { right: -.16, bottom: .20 } : { right: .32, top: -.162, bottom: -.268 }),
         placement: cover(fitted('waist', 'skirt-hem', 'skirt', 1.485, alternate ? undefined : [1.4, .95, .65]),
-          alternate ? [0, 1] : [.10, 1]),
+          alternate ? [0, 1] : [.10, .948]),
         lighting: materialLight('folds', alternate ? .55 : -.30) },
       ...(!alternate ? [inlay('skirt', 'cyan', [.50, .95], 'left', .24, { opacity: .25, tint: [0, 0, -.22] })] : []),
       { id: 'shoulder-yoke', shape: capsule({ lean: 0, taper: 0, roundness: .25 }), color: 'linen',
         placement: span('shoulder-left', 'shoulder-right', 'narrow'), outline: false },
       { id: 'vest', shape: garment, color: 'linen', tint: alternate ? undefined : [-12, .01, -.10],
         contrast: alternate ? undefined : 0,
-        contour: alternate ? undefined : silhouette({ left: -.32, top: -.11 }),
-        placement: fitted('collar', 'waist', 'torso', .85, alternate ? undefined : [1.55, 1.1, 1.1]), lighting: 'folds' },
+        contour: alternate ? undefined : silhouette({ left: -.35, top: -.058 }),
+        placement: cover(fitted('collar', 'waist', 'torso', .85, alternate ? undefined : [1.55, 1.1, 1.1]),
+          alternate ? [0, 1] : [-.044, 1]), lighting: 'folds' },
       ...(!alternate ? [{ id: 'left-lapel', color: 'cyan', outline: false,
         placement: region([between('collar', 'shoulder-left', .65), between('shoulder-left', 'thigh-left', .30),
           between('waist', 'thigh-left', .20), between('collar', 'waist', .20)], .12) }] : []),
@@ -132,11 +133,11 @@ export function buildFigure(draw, alternate = false) {
           tint: alternate ? undefined : [9, -.10, side === 'left' ? .015 : -.01], contrast: alternate ? undefined : 0,
           tintField: !alternate && side === 'right'
             ? { topRight: [0, 0, -.08], bottomLeft: [0, -.20, 0], bottomRight: [0, .20, 0] } : undefined,
-          contour: alternate ? undefined : silhouette(side === 'left' ? { left: -.32, right: -.32 }
-            : { left: -.32, right: -.11, top: .32, bottom: .22 }),
+          contour: alternate ? undefined : silhouette(side === 'left' ? { left: -.298, right: -.248, top: .072 }
+            : { left: -.32, right: -.11, top: .32, bottom: .168 }),
           placement: cover(fitted('elbow-' + side, 'hand-' + side, 'sleeve', .75,
             alternate ? [.8, .9, 1.2] : side === 'left' ? [1, .95, 1.25] : [.95, 1.4, 1.25]),
-            alternate ? [0, 1] : side === 'left' ? [.1, .9] : [0, 1.1]),
+            alternate ? [0, 1] : side === 'left' ? [.161, .9] : [0, 1.1]),
           lighting: 'enamel' },
         ...(side === 'right' ? [alternate
           ? inlay('right-cuff', 'rose', [.55, .82], 'right', .35, { opacity: .60 })
