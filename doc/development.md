@@ -1404,7 +1404,7 @@ export interface RunManifest {
 | C12/C13 的「红」是算术比较型 | 挖洞与归属的判据与算术值比较（100 vs 64、72 vs 54），不构造错误输入；C13 另有重复 part id 的坏输入反例（`E_AUTHORING_SOLVE_DUPLICATE`） | `UT-AUTHORING-C12`、`UT-AUTHORING-C13` |
 | 描述面不深导入 | 包根 6 导出 ⇒ `describe`（P5）读生成物 `catalog.json`，不得 `@framegantry/authoring/src/**` | `UT-AUTHORING-000` |
 
-**D6 游戏原语的消费边界**：`spriteActor` / `trailRibbon` 从 `packages/engine/game/src/` 导出，并打入 `vendor/game.min.js`；宿主将该 vendor 作为 `ctx.primitives` 注入 mount 与 drawAt（`UT-THREE-07`），两个函数本身由 `UT-GAME-01..05` 覆盖。它们按显式帧/轨迹输入返回纯数据，不推进物理。`PlayDoc` 仍只负责规则、spawn 与预算；`run()` 将调用方的粒子请求交给 `playBake` 并返回结果（`UT-SDK-PLAY-01..07`），本批没有把 actor/trail 接入 PlayDoc，也没有扩 PlayDoc schema。
+**D6 游戏原语的消费边界**：`spriteActor` / `trailRibbon` 从 `packages/engine/game/src/` 导出，并打入 `vendor/game.min.js`；宿主将该 vendor 作为 `ctx.primitives` 注入 mount 与 drawAt（`UT-THREE-07`），两个函数本身由 `tests/unit/game/d6.test.ts` 的 `UT-GAME-07..11` 覆盖。它们按显式帧/轨迹输入返回纯数据，不推进物理。`PlayDoc` 仍只负责规则、spawn 与预算；`run()` 将调用方的粒子请求交给 `playBake` 并返回结果（`UT-SDK-PLAY-01..07`），本批没有把 actor/trail 接入 PlayDoc，也没有扩 PlayDoc schema。
 
 **D10 `checkSubject` 的报告边界**：它只校验调用方提供的 `visibleRatio` / `occluded` 样本并做阈值算术，不渲染、不采帧、不判定画面里的前后或遮挡关系。`tests/fixtures/subject/subject-report.json` 标记 `evidenceSource: synthetic-fixture`；三例是给定观测的自证：可见比例 0.2（80% 出画）→ `fail` / `SUBJECT_VISIBILITY_BELOW_MINIMUM`；后方柱子的 `occluded=false` → `pass`；遮脸样本 3/4 帧 `occluded=true` → `fail` / `SUBJECT_OCCLUDED_RATIO_EXCEEDED`、`occlusion.ratio=0.75`。这些结果不构成真实画面采样证据。用例：`UT-AUTHORING-SUBJECT-01..05`。
 

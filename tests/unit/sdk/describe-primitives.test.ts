@@ -13,6 +13,9 @@ import {
   jitter
 } from '@framegantry/compiler'
 import { describe } from '@framegantry/sdk'
+import { assertPrimitiveParameterLimit } from '../../../packages/sdk/api/src/describe.ts'
+import { BUILTIN_PRIMITIVES } from '@framegantry/compiler'
+import { assertPrimitiveCatalogMatches } from '../../../packages/sdk/api/src/describe.ts'
 
 const root = join(process.cwd(), 'packages/sdk/api/examples/primitives')
 const calls: Record<string, (args: unknown[]) => unknown> = {
@@ -64,4 +67,34 @@ test('UT-SDK-PRIMITIVE-DEFAULTS-01 described primitive defaults match implementa
   )
   assert.deepEqual(entries.get('det.jitter')?.defaults, { amplitude: 1 })
   assert.equal(jitter(7, 'example', 2), jitter(7, 'example', 2, 1))
+})
+
+test('GT-G36-01 builtin.ts 新增未登记的原语必须让 catalog 构造失败', () => {
+  const builtins = BUILTIN_PRIMITIVES.map((entry) => entry.name)
+  const catalog = [...builtins]
+  assert.doesNotThrow(() => assertPrimitiveCatalogMatches(builtins, catalog))
+  assert.throws(
+    () => assertPrimitiveCatalogMatches([...builtins, 'draw.unregistered'], catalog),
+    (error: unknown) => (error as { code?: string }).code === 'E_G36_CATALOG_MISMATCH'
+  )
+})
+
+test('UT-PRIM-PARAMS-01 14 个嵌套叶子参数必须报 E_PRIM_PARAM_BLOAT', () => {
+  const properties: Record<string, unknown> = Object.fromEntries(
+    Array.from({ length: 11 }, (_, index) => ['p' + index, { type: 'number' }])
+  )
+  properties.group = {
+    type: 'object',
+    properties: { a: { type: 'number' }, b: { type: 'number' }, c: { type: 'number' } }
+  }
+  assert.throws(
+    () => assertPrimitiveParameterLimit('custom.large', { type: 'object', properties }),
+    (error: unknown) => (error as { code?: string }).code === 'E_PRIM_PARAM_BLOAT'
+  )
+  assert.doesNotThrow(() =>
+    assertPrimitiveParameterLimit('custom.within-limit', {
+      type: 'object',
+      properties: Object.fromEntries(Array.from({ length: 12 }, (_, index) => ['p' + index, { type: 'number' }]))
+    })
+  )
 })
