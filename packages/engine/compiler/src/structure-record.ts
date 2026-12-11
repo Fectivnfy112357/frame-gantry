@@ -70,7 +70,7 @@ function entitiesOf(i: DeclaredStructureInput): StructureRecord['entities'] {
     return declaredUnconfirmed(
       'instance',
       '装配图没有 entities 声明：全片去重实体数未声明（0 个实体声明不等于 0 个对象）',
-      { entities: [], dedupCount: 0, unclaimedInstances: unclaimed, assetInternalObjectCount: null }
+      { entities: [], dedupCount: null, unclaimedInstances: unclaimed, assetInternalObjectCount: null }
     )
   }
   const claimed = new Set<string>()
@@ -165,8 +165,8 @@ export function solveCameraTrack(p: {
     })
     if (prev && prev.fov !== s.fov) fovChanges.push(frame)
     if (prev) {
-      if (prev.shot !== s.shot) {
-        // 换镜：不做差分（硬切不是速度峰）。该帧的读数直接缺席，不写 0。
+      if (prev.shot !== s.shot || p.cutFrames.includes(frame)) {
+        // 换镜与**同镜内的声明硬切**都不做差分（硬切不是速度峰）。该帧读数直接缺席，不写 0。
         cutBreaks.add(frame)
       } else {
         const dx = s.position[0] - prev.position[0]

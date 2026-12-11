@@ -7,11 +7,14 @@ import { ASSEMBLY_VERSION, readCaptureCredential } from '../../packages/engine/s
 import type { AssemblyDoc } from '../../packages/engine/schema/src/index.ts'
 import {
   STRUCTURE_RECORD_VERSION,
+  emptyStructureRecord,
   factStatusCounts,
+  mergeCameraTrack,
   mergeOperations,
   parseStructureRecord,
   readStructureRecord,
   structureRecordDigest,
+  withConflicts,
   withRenderFacts
 } from '../../packages/engine/schema/src/internal/structure-record.ts'
 import { compileAssembly } from '../../packages/engine/compiler/src/assembly.ts'
@@ -26,6 +29,11 @@ import { loadTheme } from '../../packages/sdk/api/src/theme-load.ts'
  */
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const scratch = join(root, 'out/quality-qp4/ct-structure')
+
+/** 归属测试用的空记录（不依赖编译产物）。 */
+function emptyRecordForTest() {
+  return emptyStructureRecord({ planDigest: 'p' })
+}
 
 function doc(over: Partial<AssemblyDoc> = {}): AssemblyDoc {
   return {
@@ -146,6 +154,40 @@ test('CT-QC-04 操作链：触发→状态可算，触发→首次可见没有�
   assert.ok((op.firstVisible.reason ?? '').includes('合成见证'))
 })
 
+test('CT-QC-04 冲突落进记录并把该节降级（不是只返回 conflicts 就完事）', () => {
+  const base = emptyRecordForTest()
+  const left = [
+    {
+      frame: 1,
+      shot: 0,
+      position: [0, 0, 0] as [number, number, number],
+      target: [0, 0, 0] as [number, number, number],
+      fov: 35
+    }
+  ]
+  const right = [
+    {
+      frame: 1,
+      shot: 0,
+      position: [9, 0, 0] as [number, number, number],
+      target: [0, 0, 0] as [number, number, number],
+      fov: 35
+    }
+  ]
+  const merged = mergeCameraTrack(
+    { unit: 'declared-scene-unit', frames: left, speeds: [], cutBreaks: [], fovChanges: [] },
+    { unit: 'declared-scene-unit', frames: right, speeds: [], cutBreaks: [], fovChanges: [] }
+  )
+  assert.equal(merged.degraded, true)
+  const record = withConflicts(base, merged.conflicts, 'camera')
+  assert.equal(record.conflicts.length, 1, '冲突必须写进记录')
+  assert.equal(record.camera.status, 'declared-unconfirmed', '有冲突的节降级为已声明未证实')
+  assert.ok((record.camera.reason ?? '').includes('未择一'))
+  // 没有冲突时不动记录。
+  const clean = withConflicts(base, [], 'camera')
+  assert.equal(clean, base)
+})
+
 test('CT-QC-04 归并：同键同值去重、同键不同值记冲突且不择一', () => {
   const a = [
     {
@@ -226,6 +268,34 @@ test('CT-QC-06 相机：等速平移速度恒定、停住为 0、硬切不做差
     firstShot.every((s) => s.angularDeg < 1e-9),
     '纯平移不应产生角速度'
   )
+})
+
+test('CT-QC-06 同镜内的声明硬切也不做差分（不是只认换镜）', () => {
+  const plan = {
+    id: 'cam-cut',
+    shots: [
+      {
+        span: [0, 12] as [number, number],
+        rig: 'dolly' as const,
+        path: {
+          points: [
+            [0, 0, 0],
+            [12, 0, 0]
+          ] as Array<[number, number, number]>
+        }
+      }
+    ]
+  }
+  const track = solveCameraTrack({ cameraPlan: plan, durationFrames: 12, fps: 24, cutFrames: [5] })
+  assert.equal(
+    track.speeds.some((s) => s.frame === 5),
+    false,
+    '声明硬切那一帧不得有速度样本'
+  )
+  assert.ok(track.cutBreaks.includes(5))
+  // 只断开切点这一帧，不把整镜作废。
+  assert.ok(track.speeds.some((s) => s.frame === 4))
+  assert.ok(track.speeds.some((s) => s.frame === 6))
 })
 
 test('CT-QC-06 记录挂在产物上但不进序列化面；四栏与摘要自洽', async () => {

@@ -91,14 +91,21 @@ export interface DiagnosticReport {
     conflicts: number | null
   }
   /** 片级空间值（时长加权中位数）。没有信号就是 null，不是 0。 */
-  spatial: { concentration: number | null; whitespace: number; dominantShare: number; dominantBucket: number }
+  spatial: { concentration: number | null; whitespace: number; dominantShare: number; dominantBucket: number | null }
   coverage: {
     pct: number
     /**
      * 98–100 是参考口径的软提示带，不是门禁，也不自动等于本模块的判读带：
      * `comparable` 指本版本算子链与参考口径的对账结论（QP4-02）。
      */
-    referenceBand: { lower: number; upper: number; comparable: boolean; basis: string }
+    referenceBand: {
+      lower: number
+      upper: number
+      /** 对账是**模块级**结论（同名版本 + 同名依据），不是对每条片的逐片判等。 */
+      basis: string
+      moduleVersion: string
+      note: string
+    }
     /** 分母口径写死在报告里，读的人不用猜。 */
     denominator: 'full-film-duration'
     frames: number
@@ -304,7 +311,13 @@ export async function inspectFilm(o: DiagnosticOptions): Promise<DiagnosticRepor
     spatial: metrics.spatial,
     coverage: {
       pct: metrics.coveragePct,
-      referenceBand: { lower: 98, upper: 100, comparable: true, basis: PIXEL_METRICS_RECONCILED },
+      referenceBand: {
+        lower: 98,
+        upper: 100,
+        basis: PIXEL_METRICS_RECONCILED,
+        moduleVersion: metrics.metricsVersion,
+        note: '对账是模块级结论（算子链与该参考口径，见 QP4-02）；不代表每条片、每个尺寸或每种解码都与参考片可比'
+      },
       denominator: 'full-film-duration',
       frames: metrics.frames,
       measuredWidth: metrics.source.measuredWidth,

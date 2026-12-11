@@ -377,7 +377,7 @@ export async function runInspectCommand(argv: string[]): Promise<number> {
         '-' +
         report.coverage.referenceBand.upper +
         '% ' +
-        (report.coverage.referenceBand.comparable ? 'comparable' : 'NOT comparable') +
+        report.coverage.referenceBand.basis +
         ')\n'
     )
     process.stdout.write('deviations: ' + String(report.deviations.filter((d) => !d.exempted).length) + '\n')

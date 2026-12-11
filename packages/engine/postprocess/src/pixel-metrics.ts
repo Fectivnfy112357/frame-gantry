@@ -63,7 +63,8 @@ export interface FrameMetrics {
   whitespace: number
   /** 主色（12 色相 + 4 中性）面积份额（%）。 */
   dominantShare: number
-  dominantBucket: number
+  /** 逐帧同桶时给桶号；多桶片给 null（对桶号取中位数没有意义）。 */
+  dominantBucket: number | null
   /** 是否存在可检测显著区（覆盖率的逐帧输入）。 */
   hasSalientRegion: boolean
   /** 平均亮度（0..255），只用于解码对齐核对。 */
@@ -89,7 +90,7 @@ export interface FilmMetrics {
     concentration: number | null
     whitespace: number
     dominantShare: number
-    dominantBucket: number
+    dominantBucket: number | null
   }
   /** 有区时长 ÷ 全片时长（%）：至少有一个可检测显著区的时长占比。 */
   coveragePct: number
@@ -694,11 +695,12 @@ export async function measureFilm(o: MeasureFilmOptions): Promise<FilmMetrics> {
           metrics.map((m) => m.dominantShare),
           weights
         ) ?? 0,
-      dominantBucket:
-        weightedMedian(
-          metrics.map((m) => m.dominantBucket),
-          weights
-        ) ?? 0
+      // 桶号不是可平均的量：逐帧都落在同一桶才报桶号，否则 null（每帧自己算的份额仍照报）。
+      dominantBucket: (() => {
+        const first = metrics[0]?.dominantBucket
+        if (first === undefined) return null
+        return metrics.every((m) => m.dominantBucket === first) ? first : null
+      })()
     },
     coveragePct,
     perFrame,

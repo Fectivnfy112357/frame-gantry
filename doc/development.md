@@ -1516,11 +1516,11 @@ export interface RunManifest {
 
 | 落点 | 文件 | 拥有的事实 |
 | --- | --- | --- |
-| 内部结构记录 | `packages/engine/schema/src/internal/structure-record.ts` | 记录契约 `qps/1.0.0`：四栏（已证实／已声明未证实／未声明／不适用）、七节（实体、相机、操作、字幕、字号、合成时刻、输出摘要）、按「实例/实体 ID + 绝对帧」归并（同值去重、不同值记冲突且不择一）、产物绑定（不可枚举字段）、读回校验只认本版本 |
+| 内部结构记录 | `packages/engine/schema/src/internal/structure-record.ts` | 记录契约 `qps/1.0.0`：四栏（已证实／已声明未证实／未声明／不适用）、七节（实体、相机、操作、字幕、字号、合成时刻、输出摘要）、按「实例/实体 ID + 绝对帧」归并（同值去重、不同值记冲突且不择一，并**把该节降级为已声明未证实**；跨工人交换目前只有单测，没有端到端接线）、产物绑定（不可枚举字段）、读回校验只认本版本 |
 | 声明与解算侧 | `packages/engine/compiler/src/structure-record.ts` | 从装配声明生成实体/表象表（未声明实体记「未声明」，素材内部对象数未知记 null）、操作链延迟（trigger→state 可算，trigger→首次可见无合成见证即「已声明未证实」）、相机位姿与速度（声明坐标系/秒、跨镜与硬切不差分、纯平移不产角速度）、字号只记声明值 |
 | 合成时刻 | `packages/engine/runtime/src/render-segments.ts`（`attachRenderFacts`） | 分片明细、渲染出的绝对帧跨度、凭据摘要（只引用不授权）、帧率与总帧数 |
 | 输出摘要与裁剪/PTS 对账 | `packages/engine/postprocess/src/output-summary.ts` | 成片字节摘要、解码帧数与容器自报分开、逐帧真实 PTS（等距与否、最小/最大步长）、声明输出尺寸与解码尺寸的对账（缺一边记 unknown） |
-| 320 px 指标 | `packages/engine/postprocess/src/pixel-metrics.ts` | 长边 320、保比例、偶数取整（银行家舍入）、短源不放大、RGB24 + area 缩放、真实 PTS；集中度（每 3 点抽样里最高 10% 显著度的份额）、留白（16×9 低对比网格比例）、主色（12 色相 + 4 中性明度桶）、覆盖率（焦点掩膜：抽样 99.8 分位 ×0.45 阈值、5×5 闭、8 连通、面积 ≥ max(8, 0.1%·n)）；片级取时长加权中位数，信号不足记 null |
+| 320 px 指标 | `packages/engine/postprocess/src/pixel-metrics.ts` | 长边 320、保比例、偶数取整（银行家舍入）、短源不放大、RGB24 + area 缩放、真实 PTS；集中度（每 3 点抽样里最高 10% 显著度的份额）、留白（16×9 低对比网格比例）、主色（12 色相 + 4 中性明度桶）、覆盖率（焦点掩膜：抽样 99.8 分位 ×0.45 阈值、5×5 闭、8 连通、面积 ≥ max(8, 0.1%·n)）；片级取时长加权中位数（离散取值，不插值：与参考的线性插值差 0.007 pp）、信号不足记 null；主色桶号只在逐帧同桶时给值，否则 null |
 | 按需体检 | `packages/engine/postprocess/src/diagnostics.ts`、`packages/sdk/api/src/inspect.ts`、CLI `inspect` | 覆盖率与偏离时码（分母恒为全片时长）、黑场凭证（`qpb/1.0.0`：绑定成片摘要 + 时基 + 区间；composition-witness 需声明整帧黑，external-record 需独立来源）、预设对照（`comparability` 不是 established 就不给差值） |
 
 **四栏与「未知不填 0」**：记录里每个字段都带 `status`/`source`/`granularity`/`value`/`reason`。没有声明（例如候选声明面没有字幕轨、没有 TypeDoc 字号）写 `undeclared`；有声明但缺合成见证（trigger→首次可见）写 `declared-unconfirmed` 并在 `reason` 写明缺什么；平面片没有相机轨写 `not-applicable`。`value` 在非 confirmed 时要么是 null、要么明确标成「声明值」。素材内部对象数、真实对象数这类没有实体目录的事实一律 null。
@@ -1529,7 +1529,7 @@ export interface RunManifest {
 
 **诊断入口不在主路径**（`CT-QC-07` 静态断言）：`inspectFilm` 只由调用方显式调用；CLI 是 `framegantry inspect --media <film>`（它不是 `Entry`，不占入口枚举，退出码 0 体检完成 / 20 用法错 / 13 成片不可解码）。体检前后成片字节、大小与 mtime 必须不变。
 
-**320 px 指标与参考口径的对账**（`qppm/1.0.0`，标记 `PIXEL_METRICS_RECONCILED = 'qp4-02/m-reference-20261211'`）：以 M 的留存逐帧数据为参考，三片（Linger 01/02/03）整片全帧复算——解码等价（帧数一致、PTS 逐帧差 0、亮度差 ≤ 0.45 灰阶），片级三条指标最大差 0.69 pp、覆盖率差 ≤ 1e-6；判等准则在看读数之前写定（`|Δ| ≤ 1.0 pp`）。80 帧抽样时个别指标差到 1.56 pp，说明**抽样误差**足以越线，因此对账以全帧为准。
+**320 px 指标与参考口径的对账**（`qppm/1.0.0`，标记 `PIXEL_METRICS_RECONCILED = 'qp4-02/m-reference-20261211'`）：以 M 的留存逐帧数据为参考，三片（Linger 01/02/03）整片全帧复算——解码等价（帧数一致、PTS 逐帧差 0、亮度差 ≤ 0.45 灰阶），片级三条指标最大差 0.69 pp、覆盖率差 ≤ 5e-6（三片分别为 5.5e-7、2.4e-6、3.6e-6）；判等准则在看读数之前写定（`|Δ| ≤ 1.0 pp`）。80 帧抽样时个别指标差到 1.56 pp，说明**抽样误差**足以越线，因此对账以全帧为准。
 
 **打包与交付入口**：`package-sdk.mjs` 现在同时产出 SDK API bundle 与 CLI bundle（`packages/sdk/cli/src/index.js`，与仓库同深度，CLI 用 `new URL('../../../../')` 求 toolchainRoot 的行为不变），`package.json` 带 `bin.framegantry`；两者都外置 `esbuild`，并在 banner 里挂 `require` / `globalThis.__filename` / `globalThis.__dirname` 的 CJS 兼容垫片（挂全局而不是声明 const，避免与被内联依赖的同名声明冲突）。CLI 的直接执行判定改为「后缀是 `cli/src/index.ts`，或 `realpath(argv[1])` 等于 `import.meta.url`」——只按后缀判会让 npm bin shim 静默退出 0。
 

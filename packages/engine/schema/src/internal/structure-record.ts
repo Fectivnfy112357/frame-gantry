@@ -93,7 +93,8 @@ export interface StructureEntity {
  */
 export interface EntityTableValue {
   entities: StructureEntity[]
-  dedupCount: number
+  /** 没有实体声明时是 null（未知），不是 0。 */
+  dedupCount: number | null
   unclaimedInstances: string[]
   /** 素材内部对象数：没有可核查的实体目录时是未知，不把受管对象数标成全片真实数。 */
   assetInternalObjectCount: number | null
@@ -259,7 +260,7 @@ function sameValue(a: unknown, b: unknown): boolean {
 export function mergeCameraTrack(
   left: CameraTrackValue,
   right: CameraTrackValue
-): { value: CameraTrackValue; conflicts: StructureConflict[] } {
+): { value: CameraTrackValue; conflicts: StructureConflict[]; degraded: boolean } {
   const conflicts: StructureConflict[] = []
   const frames = new Map<number, CameraFrameFact>()
   const speeds = new Map<number, CameraSpeedFact>()
@@ -296,7 +297,8 @@ export function mergeCameraTrack(
       cutBreaks: [...new Set([...left.cutBreaks, ...right.cutBreaks])].sort((a, b) => a - b),
       fovChanges: [...new Set([...left.fovChanges, ...right.fovChanges])].sort((a, b) => a - b)
     },
-    conflicts
+    conflicts,
+    degraded: conflicts.length > 0
   }
 }
 
@@ -304,7 +306,7 @@ export function mergeCameraTrack(
 export function mergeOperations(
   left: OperationLatency[],
   right: OperationLatency[]
-): { value: OperationLatency[]; conflicts: StructureConflict[] } {
+): { value: OperationLatency[]; conflicts: StructureConflict[]; degraded: boolean } {
   const conflicts: StructureConflict[] = []
   const byId = new Map<string, OperationLatency>()
   for (const list of [left, right]) {
@@ -320,7 +322,45 @@ export function mergeOperations(
       }
     }
   }
-  return { value: [...byId.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)), conflicts }
+  return {
+    value: [...byId.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
+    conflicts,
+    degraded: conflicts.length > 0
+  }
+}
+
+/**
+ * 把冲突写进记录，并把**受影响的那一节**降级为「已声明未证实」。
+ *
+ * 光返回 conflicts 不够：读记录的人只看得到 status，看不到调用方有没有把 conflicts 存下来。
+ * 所以降级与落冲突必须一起做，否则「冲突不择一」在记录里看不出来。
+ */
+export function withConflicts(
+  record: StructureRecord,
+  conflicts: StructureConflict[],
+  section: 'camera' | 'operations'
+): StructureRecord {
+  if (conflicts.length === 0) return record
+  const next: StructureRecord = { ...record, conflicts: [...record.conflicts, ...conflicts] }
+  const reason = '合并出现 ' + String(conflicts.length) + ' 处同键不同值：未择一，该节降级'
+  if (section === 'camera') {
+    next.camera = {
+      status: 'declared-unconfirmed',
+      source: record.camera.source,
+      granularity: record.camera.granularity,
+      value: record.camera.value,
+      reason
+    }
+  } else {
+    next.operations = {
+      status: 'declared-unconfirmed',
+      source: record.operations.source,
+      granularity: record.operations.granularity,
+      value: record.operations.value,
+      reason
+    }
+  }
+  return next
 }
 
 /**
