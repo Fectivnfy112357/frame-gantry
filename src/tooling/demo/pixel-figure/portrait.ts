@@ -1,6 +1,6 @@
 export function buildFigure(draw, alternate = false, attachedReturn = false, fabricStudy = false) {
   const { frame, resizeFrame, orientFrame, span, ribbon, attach, spaceRibbonByLength, pinRibbonWidths, bendRibbonTip,
-    shapeRibbonBends, bowRibbonSegments, cutRibbon, band, fringe, panel, panelStrip, between, beyond, beside, region, cover,
+    shapeRibbonBends, bowRibbonSegments, cutRibbon, band, fringe, panel, panelStrip, between, beyond, beside, region, cover, openFrame,
     capsule, lens, arc, flare, materialLight, silhouette } = draw
   const garment = capsule({ lean: -.12, taper: .38, roundness: .19 })
   const stocking = capsule({ lean: .07, taper: -.11, roundness: .10 })
@@ -220,7 +220,13 @@ export function buildFigure(draw, alternate = false, attachedReturn = false, fab
       { id: 'hair-cap', shape: 'oval', color: 'cyan', contrast: alternate ? undefined : .3,
         tintField: alternate ? undefined : { topLeft: [0, -.20, 0], topRight: [11, 0, 0], bottomLeft: [0, -.20, 0] },
         contour: alternate ? undefined : silhouette({ left: -.11, right: .11, top: -.11, bottom: .34 }),
-        placement: frame('head', 'head', 'torso'), lighting: 'satin' },
+        ...(alternate ? {} : { edgeSampling: 'hard' }),
+        placement: alternate ? frame('head', 'head', 'torso')
+          : openFrame(frame('head', 'head', 'torso'), region([
+              beside('eye-left', 'chin', .82, .15), beside('eye-right', 'chin', .82, -.35),
+              beside('eye-right', 'chin', .98, -.50), beside('eye-left', 'chin', 1, -.72),
+              beside('eye-left', 'chin', .99, .18)], .22)),
+        lighting: 'satin' },
       { id: 'face', shape: lens({ lift: .42, belly: .58, tilt: -.13, squareness: .42 }), color: 'skin',
         shadeHue: alternate ? undefined : { shadow: 28, highlight: -28 },
         placement: resizeFrame(frame(alternate ? 'face' : between('face', 'eye-right', .26), 'face'),

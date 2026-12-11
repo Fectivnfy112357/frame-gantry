@@ -18,7 +18,8 @@ type Point = { x: number; y: number }
 type RibbonAttachment = { ribbon: string; along: number; side: 'left' | 'right' }
 type Landmark = Joint | { from: Joint; to: Joint; fraction: number; extrapolate?: true; across?: number } | RibbonAttachment
 type FrameScale = { width?: number; height?: number }
-type Placement = { kind: 'frame'; at: Landmark; width: Width; height: Width; scale?: FrameScale; axisFrom?: Joint }
+type Placement = { kind: 'frame'; at: Landmark; width: Width; height: Width; scale?: FrameScale; axisFrom?: Joint;
+  opening?: { through: readonly Landmark[]; roundness: number } }
   | { kind: 'span'; from: Landmark; to: Landmark; width: Width; overlap: 'none' | 'join'; breadth?: number;
     profile?: WidthProfile; extent?: Range }
   | { kind: 'ribbon'; through: readonly Landmark[]; width: Width; profile: RibbonProfile; edges?: RibbonEdges;
@@ -137,7 +138,10 @@ export const figureSketchTools = {
   beyond: (from: Joint, to: Joint, extension: number): Landmark =>
     ({ from, to, fraction: 1 + extension, extrapolate: true }),
   region: (through: readonly Landmark[], roundness = 0): Extract<Placement, { kind: 'region' }> =>
-    ({ kind: 'region', through, roundness })
+    ({ kind: 'region', through, roundness }),
+  openFrame: (placement: Extract<Placement, { kind: 'frame' }>,
+    opening: Extract<Placement, { kind: 'region' }>): Extract<Placement, { kind: 'frame' }> =>
+    ({ ...placement, opening }),
 }
 
 function mixPoint(a: Point, b: Point, t: number): Point {
@@ -624,6 +628,8 @@ export function compileFigureSketch(sketch: FigureSketch) {
         throw new Error('Frame scale must be positive and finite: ' + part.id)
       }
       return { ...part, shape: part.shape,
+        ...(placement.opening ? { resolvedCutout: regionPath(
+          placement.opening.through.map(resolve), placement.opening.roundness) } : {}),
         size: [width * scale * across / sketch.cols, widths[placement.height] * height * scale * along / sketch.rows],
         offset: [at.x / sketch.cols - .5, at.y / sketch.rows - .5], coverageSamples: 4,
         rotation: origin ? Math.atan2(at.y - origin.y, at.x - origin.x) * 180 / Math.PI

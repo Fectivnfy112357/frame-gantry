@@ -62,6 +62,18 @@ assert.ok(trace.contributions.every((items) => items.reduce((sum, item) => sum +
 const alternate = checkRender('alternate', alternateSketch)
 const courierSketch = buildCourier(figureSketchTools)
 const courier = checkRender('courier', courierSketch)
+const { frame, openFrame, region, between } = figureSketchTools
+const opened = { ...courierSketch, pieces: [...courierSketch.pieces,
+  { id: 'opening-probe', color: 'blue', outline: false, shape: 'oval',
+    placement: openFrame(frame('head', 'head', 'head'), region([
+      between('head', 'temple-left', .25), 'eye-left', 'eye-right',
+      between('head', 'temple-right', .25)], .1)) }] }
+const aperture = compileFigureSketch(opened)
+const last = aperture.parts.at(-1)
+assert.ok(last.resolvedCutout.length > 0)
+const filled = { ...aperture, parts: [...aperture.parts.slice(0, -1), { ...last, resolvedCutout: undefined }] }
+const drawFilled = drawPixelScene(filled).pixels
+assert.ok(drawPixelScene(aperture).pixels.some((value, i) => value !== drawFilled[i]))
 const courierFabricSketch = buildCourier(figureSketchTools, true)
 const courierFabric = checkRender('courier-fabric', courierFabricSketch)
 const originalFacing = compileFigureSketch(courierFabricSketch).parts.find(({ id }) => id === 'coat-facing')
