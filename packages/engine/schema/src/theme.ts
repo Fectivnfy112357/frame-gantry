@@ -13,7 +13,8 @@ export interface Theme {
   fonts?: Array<{ family: string; src: string; weight?: string; style?: string }>
 }
 
-export type ThemeOverrides = Record<string, string>
+export type ThemeOverride = string | { value: string; reason: string }
+export type ThemeOverrides = Record<string, ThemeOverride>
 
 export interface ResolvedTheme {
   id: string

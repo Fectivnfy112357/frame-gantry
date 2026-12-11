@@ -302,7 +302,10 @@ export const g9: Gate = {
           status: 'pass',
           objectKind: 'project',
           objectId: ctx.project.id,
-          current: refs.length + ' local references, all declared or host-injected',
+          current:
+            refs.length +
+            ' local references, all declared or host-injected; assetCount=' +
+            ctx.plan.assets.length,
           limit: 'declared assets (owner-attributed) + asset map + preload + host allowlist',
           stage: 'A',
           inputTrust: ['B']

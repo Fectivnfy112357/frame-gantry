@@ -28,7 +28,8 @@ export function resolveRawCalls(
         /* 映射失败按 unmapped 处理 */
       }
     }
-    const key = file + ':' + String(line)
+    // G29 按 instancePath 审计；同一源码位置被两个实例调用时不能合并成一个实例记录。
+    const key = s.instancePath + '|' + file + ':' + String(line)
     const prev = byKey.get(key)
     if (prev) prev.count += s.count
     else byKey.set(key, { instancePath: s.instancePath, file, line, count: s.count })

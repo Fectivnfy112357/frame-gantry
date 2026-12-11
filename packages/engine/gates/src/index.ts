@@ -90,6 +90,8 @@ export interface GateContext {
   priorVerdicts?: GateVerdict[]
   entry?: 'declare' | 'preflight' | 'probe' | 'render' | 'full'
   skippedByBlock?: GateId[]
+  /** M2：显式静止区间豁免参数；必须完整覆盖一段重复帧，且带非空 reason。 */
+  staticIntervals?: Array<{ startFrame: number; endFrame: number; reason: string }>
   frameStats?: Array<{
     frame: number
     width: number

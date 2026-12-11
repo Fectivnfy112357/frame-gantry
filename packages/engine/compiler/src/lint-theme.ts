@@ -236,6 +236,53 @@ export function lintThemeSources(input: LintThemeInput): LintThemeFinding[] {
   return out
 }
 
+/** M10 advisory: only a full-composition gradient and fill in the drawAt body are reported. */
+export function scanPerFrameFullScreenGradient(file: string, source: string) {
+  const drawAt = /\bdrawAt\s*\([^)]*\)\s*\{/g.exec(source)
+  if (!drawAt) return []
+  const open = (drawAt.index ?? 0) + drawAt[0].length - 1
+  let depth = 0
+  let quote = ''
+  let lineComment = false
+  let blockComment = false
+  let bodyEnd = -1
+  for (let i = open; i < source.length; i++) {
+    const ch = source[i] as string
+    const next = source[i + 1] ?? ''
+    if (lineComment) {
+      if (ch === '\n') lineComment = false
+      continue
+    }
+    if (blockComment) {
+      if (ch === '*' && next === '/') { blockComment = false; i++ }
+      continue
+    }
+    if (quote) {
+      if (ch === '\\') { i++; continue }
+      if (ch === quote) quote = ''
+      continue
+    }
+    if (ch === '/' && next === '/') { lineComment = true; i++; continue }
+    if (ch === '/' && next === '*') { blockComment = true; i++; continue }
+    if (ch === "'" || ch === '"' || ch.charCodeAt(0) === 96) { quote = ch; continue }
+    if (ch === '{') depth++
+    if (ch === '}' && --depth === 0) { bodyEnd = i; break }
+  }
+  if (bodyEnd < 0) return []
+  const body = source.slice(open + 1, bodyEnd)
+  const hasGradient = /createLinearGradient\s*\(/.test(body)
+  const hasFullCanvasFill = /\bfillRect\s*\(\s*0\s*,\s*0\s*,\s*(?:canvas\.)?width\s*,\s*(?:canvas\.)?height\s*\)/.test(body)
+  if (!hasGradient || !hasFullCanvasFill) return []
+  const line = source.slice(0, drawAt.index).split('\n').length
+  return [{
+    severity: 'warning' as const,
+    rule: 'M10/FULLSCREEN-PERFRAME-GRADIENT',
+    file,
+    line,
+    message: 'drawAt rebuilds a full-composition canvas gradient on every frame; review the unbudgeted fill cost'
+  }]
+}
+
 function semverLt(a: string, b: string): boolean {
   const pa = a.split('.').map(Number)
   const pb = b.split('.').map(Number)

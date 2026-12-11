@@ -100,7 +100,15 @@ export const projectSchema = z.strictObject({
   renderMode: z.enum(['standard', 'no-3d']).optional(),
   theme: z.strictObject({
     base: z.string().min(1),
-    overrides: z.record(z.string(), z.string()).optional(),
+    overrides: z
+      .record(
+        z.string(),
+        z.union([
+          z.string(),
+          z.strictObject({ value: z.string(), reason: z.string().trim().min(1) })
+        ])
+      )
+      .optional(),
     variants: z.record(z.string(), z.string()).optional()
   }),
   timeline: timelineSchema.optional(),

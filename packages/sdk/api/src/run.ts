@@ -66,8 +66,10 @@ export interface RunOptions {
   contractTestsPath?: string
   /** LINT-THEME-* 的登记例外（缺省 components/registry/lint-waivers.json） */
   lintWaiversPath?: string
-  /** themeOverrides 的 reason 表（缺省 components/registry/override-reasons.json） */
+  /** themeOverrides 的可选 reason 表（内联 `{value, reason}` 优先） */
   overrideReasonsPath?: string
+  /** M2：项目调用者声明的静止区间；只豁免完整落在区间内的重复帧 run，不改变 Project 契约或默认阈值。 */
+  staticIntervals?: Array<{ startFrame: number; endFrame: number; reason: string }>
   /** G27 的回归报告路径（缺省 components/registry/regression-report.json） */
   regressionReportPath?: string
   /** 把本次运行登记为 G22 的指纹基线：baseline/<id>/ */
@@ -447,6 +449,12 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
     opts.overrideReasonsPath,
     'components/registry/override-reasons.json'
   )
+  const inlineOverrideReasons = Object.fromEntries(
+    Object.entries(c.project.theme.overrides ?? {}).flatMap(([name, override]) =>
+      typeof override === 'string' ? [] : [[name, override.reason]]
+    )
+  ) as Record<string, string>
+  const allOverrideReasons = { ...(overrideReasons ?? {}), ...inlineOverrideReasons }
   const regressionReport = loadOptionalJson<import('@framegantry/schema').RegressionReport>(
     opts.root,
     opts.regressionReportPath,
@@ -637,6 +645,7 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
       renderMeta: first.metaEvents,
       frameStats,
       report,
+      ...(opts.staticIntervals ? { staticIntervals: opts.staticIntervals } : {}),
       regionStats: scan.regions,
       ...(media ? { media } : {}),
       ...(secondHashes ? { reproSecondRunHashes: secondHashes } : {}),
@@ -754,7 +763,7 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
           ...(contractTests ? { contractTests } : {})
         },
         ...(lintWaivers ? { lintWaivers } : {}),
-        ...(overrideReasons ? { themeOverrideReasons: overrideReasons } : {}),
+        ...(Object.keys(allOverrideReasons).length ? { themeOverrideReasons: allOverrideReasons } : {}),
         ...(fingerprint ? { fingerprint } : {}),
         ...(opts.dropFlags && opts.dropFlags.length ? { faultInjection: { dropFlags: opts.dropFlags } } : {}),
         ...(candidateProbe ? { candidateProbe } : {})

@@ -34,9 +34,10 @@ export function resolveTheme(theme: Theme, overrides?: ThemeOverrides): Resolved
     if (chain.length >= 32) throw new ThemeResolveError('CYCLE', name, [...chain, name])
     const override = overrides?.[name]
     if (override !== undefined) {
-      tokens[name] = override
+      const value = typeof override === 'string' ? override : override.value
+      tokens[name] = value
       chains[name] = [...chain, name]
-      return override
+      return value
     }
     const raw = all[name]
     if (raw === undefined) throw new ThemeResolveError('UNRESOLVED', name, [...chain, name])
