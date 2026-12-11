@@ -214,7 +214,10 @@ for (const [index, rows] of shards.entries()) {
       armDiffers: differs,
       aMean: Number(aSigs[0].mean.toFixed(2)),
       frameRange: [first, last],
-      negative: row.inputs.length === 0 ? 'B arm shrinks the instance rect to 1x1 (component contributes)' : 'B arm changes declared slot values'
+      negative:
+        row.inputs.length === 0
+          ? 'B arm shrinks the instance rect to 1x1 (component contributes)'
+          : 'B arm changes declared slot values'
     })
   })
   console.log(name, 'rows', rows.length, 'A', a.ok ? a.frames + 'f' : 'FAIL', 'B', b.ok ? b.frames + 'f' : 'FAIL')
