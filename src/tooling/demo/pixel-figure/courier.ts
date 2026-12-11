@@ -30,6 +30,7 @@ export function buildCourier(draw) {
           placement: span('heel-' + side, 'toe-' + side, 'finger') }
       ]),
       { id: 'coat', shape: flare({ opening: .90, hem: 1, lean: .12 }), color: 'rose',
+        shadeHue: { shadow: -18, highlight: 16 },
         placement: cover(span('collar', 'skirt-hem', 'torso', 'join', 1.16, [.95, .82, 1.10]), [0, .92]),
         lighting: 'satin', tint: [-14, -.13, -.17], contrast: { shadow: 1.25, highlight: .45 },
         toneEdge: { at: .28, slope: .32, softness: .08, tint: [-9, -.12, -.09] },

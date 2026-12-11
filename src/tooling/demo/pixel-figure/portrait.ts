@@ -84,12 +84,14 @@ export function buildFigure(draw, alternate = false) {
           placement: band(side + '-tress', side === 'left' ? [.30, .90] : [.40, 1],
             side === 'left' ? [.78, 1] : { start: [.25, .86], middle: [.15, .83], end: [.48, 1] }),
           outline: false, feather: .22, opacity: side === 'left' ? .45 : .70,
+          shadeHue: { shadow: -7, highlight: 0 },
           tint: [0, 0, side === 'left' ? -.36 : -.12],
           materialFlow: 'along-ribbon',
           lighting: materialLight('lacquer', side === 'left' ? 0 : .65) }
       ]),
       ...['left', 'right'].flatMap((side) => [
         { id: side + '-thigh', shape: stocking, color: 'skin',
+          shadeHue: alternate ? undefined : { shadow: 28, highlight: -28 },
           toneEdge: alternate ? undefined : { at: .65, slope: side === 'left' ? .32 : .65, softness: 0,
             tint: [-7, -.08, side === 'left' ? -.18 : .04] },
           tintField: alternate ? undefined : side === 'left'
@@ -191,6 +193,7 @@ export function buildFigure(draw, alternate = false) {
         contour: alternate ? undefined : silhouette({ left: -.11, right: .11, top: -.11, bottom: .32 }),
         placement: frame('head', 'head', 'torso'), lighting: 'satin' },
       { id: 'face', shape: lens({ lift: .42, belly: .58, tilt: -.13, squareness: .42 }), color: 'skin',
+        shadeHue: alternate ? undefined : { shadow: 28, highlight: -28 },
         placement: resizeFrame(frame(alternate ? 'face' : between('face', 'eye-right', .26), 'face'),
           alternate ? { width: 1.1, height: .94 } : { width: .85 }),
         lighting: 'skin', tint: alternate ? undefined : [0, -.30, .04] },

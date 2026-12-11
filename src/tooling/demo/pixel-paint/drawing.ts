@@ -36,6 +36,7 @@ export interface Part {
   coveragePhase?: Layer['coveragePhase']
   tint?: [number, number, number]
   contrast?: number | { shadow: number; highlight: number }
+  shadeHue?: { shadow?: number; highlight?: number }
   surface?: Surface
   materialDetails?: MaterialDetail[]
   materialPose?: MaterialPose
@@ -222,6 +223,10 @@ export function drawPixelScene({ cells, rows = cells, pitch, parts, colorAdjustm
     if (![shadow, highlight].every((value) => Number.isFinite(value) && value >= 0 && value <= 2)) {
       throw new Error('Material contrast must be finite and within [0, 2]: ' + part.id)
     }
+    const { shadow: shadowHue = 8, highlight: highlightHue = -12 } = part.shadeHue ?? {}
+    if (![shadowHue, highlightHue].every((value) => Number.isFinite(value) && Math.abs(value) <= 180)) {
+      throw new Error('Shade hue shifts must be finite and within [-180, 180]: ' + part.id)
+    }
     const shade = (delta: number, shift: number) =>
       toHex(hslToRgb(hue + hueShift + localHue + shift,
         Math.max(0, Math.min(1, saturation + saturationShift + localSaturation)),
@@ -243,7 +248,7 @@ export function drawPixelScene({ cells, rows = cells, pitch, parts, colorAdjustm
       ...(clip ? { clip } : {}),
       ...(part.contour ? { contour: part.contour } : {}),
       ...(part.clipTo && contours.has(part.clipTo) ? { clipContour: contours.get(part.clipTo) } : {}),
-      color: [shade(-0.18, 8), shade(0, 0), shade(0.22, -12)],
+      color: [shade(-0.18, shadowHue), shade(0, 0), shade(0.22, highlightHue)],
       samples: 80,
       ...(part.outline === false ? {} : { outline: shade(-0.24, 4) }),
       ...(part.outlineStrength !== undefined ? { outlineStrength: part.outlineStrength } : {}),
