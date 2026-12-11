@@ -9,8 +9,10 @@ export function buildFigure(draw, alternate = false) {
     proportion: alternate ? 'compact' : 'tall',
     stance: alternate ? 'balanced' : 'relaxed',
     pose: alternate
-      ? { weightShift: .5, shoulderTilt: .4, footSpread: .3, kneeSpread: -.2 }
-      : { weightShift: -.2, shoulderTilt: -.9, footSpread: .5, kneeSpread: .4 },
+      ? { weightShift: .5, shoulderTilt: .4, footSpread: .3, kneeSpread: -.2,
+          headTilt: -.4, headTurn: -.35, gazeHeight: .35 }
+      : { weightShift: -.2, shoulderTilt: -.9, footSpread: .5, kneeSpread: .4,
+          headTilt: 1, headTurn: 1, gazeHeight: -.1 },
     draping: alternate ? { right: { sweep: -.6, swing: -.4, drop: -.7, curl: -.8 } } : {
       left: { swing: -.1, drop: -.1, curl: -.7 },
       right: { sweep: .1, swing: -.1, drop: -.6, curl: -.8 }

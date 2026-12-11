@@ -38,6 +38,9 @@ interface Pose {
   shoulderTilt?: number
   footSpread?: number
   kneeSpread?: number
+  headTilt?: number
+  headTurn?: number
+  gazeHeight?: number
 }
 interface Draping {
   sweep?: number
@@ -154,8 +157,10 @@ function figureAnchors({ cols, rows, proportion, stance, hands, pose, draping }:
     shoulderRatio: proportion === 'tall' ? .155 : .175, legRatio: proportion === 'tall' ? .564 : .43 } })
   const floor = rows * .987
   const relaxed = stance === 'relaxed'
-  const { weightShift = 0, shoulderTilt = 0, footSpread = 0, kneeSpread = 0 } = pose ?? {}
-  if ([weightShift, shoulderTilt, footSpread, kneeSpread].some((value) => !Number.isFinite(value) || Math.abs(value) > 1)) {
+  const { weightShift = 0, shoulderTilt = 0, footSpread = 0, kneeSpread = 0,
+    headTilt = 0, headTurn = 0, gazeHeight = 0 } = pose ?? {}
+  if ([weightShift, shoulderTilt, footSpread, kneeSpread, headTilt, headTurn, gazeHeight]
+    .some((value) => !Number.isFinite(value) || Math.abs(value) > 1)) {
     throw new Error('Figure pose controls must be finite and within [-1, 1]')
   }
   const translate = (name: string): Point => {
@@ -165,14 +170,22 @@ function figureAnchors({ cols, rows, proportion, stance, hands, pose, draping }:
       y: floor - base.y }
   }
   const head = translate('head')
+  const headAngle = headTilt * Math.PI / 6
+  const headCos = Math.cos(headAngle)
+  const headSin = Math.sin(headAngle)
+  const localHead = (x: number, y: number): Point => ({
+    x: head.x + height * (x * headCos - y * headSin),
+    y: head.y + height * (x * headSin + y * headCos)
+  })
+  const faceTurn = .023 * headTurn
   const neck = translate('neck')
   const chest = translate('chest')
   const hip = translate('hip')
   const body: Partial<Record<Joint, Point>> = {
     head, neck, chest, hip,
-    face: { x: head.x, y: head.y + .015 * height },
-    mouth: { x: head.x + .011 * height, y: head.y + .055 * height },
-    chin: { x: head.x, y: head.y + .075 * height },
+    face: localHead(faceTurn * .6, .015),
+    mouth: localHead(.011 + faceTurn, .055),
+    chin: localHead(faceTurn * .6, .075),
     collar: { x: neck.x, y: neck.y + .028 * height },
     waist: { x: hip.x - .011 * height, y: hip.y - .075 * height },
     'skirt-hem': { x: hip.x, y: hip.y + .055 * height },
@@ -213,8 +226,8 @@ function figureAnchors({ cols, rows, proportion, stance, hands, pose, draping }:
     const hand: Point = { x: shoulder.x + dx * reach, y: shoulder.y + dy * reach }
     const { mid } = figureIk({ root, target: [hand.x, hand.y], lengths,
       poleHint: [shoulder.x + .3 * height * d, shoulder.y + .16 * height] })
-    body[`temple-${side}`] = { x: head.x + .065 * height * d, y: head.y - .047 * height }
-    body[`eye-${side}`] = { x: head.x + .027 * height * d, y: head.y + .019 * height }
+    body[`temple-${side}`] = localHead(.065 * d, -.047)
+    body[`eye-${side}`] = localHead(.027 * d * (1 - .25 * Math.abs(headTurn)) + faceTurn, .019 - .013 * gazeHeight)
     body[`shoulder-${side}`] = shoulder
     body[`elbow-${side}`] = mid
     body[`sleeve-top-${side}`] = along(shoulder, mid, sleeve)
@@ -281,7 +294,8 @@ export function compileFigureSketch(sketch: FigureSketch) {
     if (placement.kind === 'frame') {
       const at = anchors[placement.at]
       return { ...part, shape: part.shape, size: [width / sketch.cols, widths[placement.height] * height / sketch.rows],
-        offset: [at.x / sketch.cols - .5, at.y / sketch.rows - .5], coverageSamples: 4 }
+        offset: [at.x / sketch.cols - .5, at.y / sketch.rows - .5], coverageSamples: 4,
+        rotation: /^(head|face|chin|mouth|temple-|eye-)/.test(placement.at) ? (sketch.pose?.headTilt ?? 0) * 30 : 0 }
     }
     const from = anchors[placement.from]
     const to = anchors[placement.to]
