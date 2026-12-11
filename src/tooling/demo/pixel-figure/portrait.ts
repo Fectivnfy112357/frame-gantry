@@ -1,5 +1,5 @@
 export function buildFigure(draw, alternate = false) {
-  const { frame, span, ribbon, band, panel, capsule, lens, arc, materialLight } = draw
+  const { frame, span, ribbon, band, panel, capsule, lens, arc, materialLight, silhouette } = draw
   const garment = capsule({ lean: -.12, taper: .38, roundness: .19 })
   const stocking = capsule({ lean: .07, taper: -.11, roundness: .10 })
   const darkFabric = alternate ? undefined : [9, -.10, -.04]
@@ -43,6 +43,8 @@ export function buildFigure(draw, alternate = false) {
           lighting: side === 'left' ? 'lacquer' : materialLight('lacquer', -.30),
           tint: side === 'left' ? [-9, -.10, -.03] : [0, 0, .15],
           contrast: side === 'left' ? .6 : 1.25,
+          contour: silhouette(side === 'left' ? { left: -.11, top: -.11, bottom: -.11 }
+            : { left: .11, bottom: -.11 }),
           materialFlow: side === 'right' ? 'along-ribbon' : undefined },
         { id: side + '-tress-shadow', color: side === 'left' ? 'cyan' : 'turquoise',
           placement: band(side + '-tress', side === 'left' ? [.15, .60] : [0, .55],
@@ -66,6 +68,7 @@ export function buildFigure(draw, alternate = false) {
       ]),
       { id: 'skirt', shape: 'skirt', color: 'ink', tint: alternate ? undefined : [9, -.10, .13],
         contrast: alternate ? undefined : .85,
+        contour: silhouette(alternate ? { right: -.16, bottom: .20 } : { right: .32, top: -.11, bottom: -.32 }),
         placement: fitted('waist', 'skirt-hem', 'skirt', 1.35, alternate ? undefined : [1.4, .95, .65]),
         lighting: materialLight('folds', alternate ? .55 : -.30) },
       ...(!alternate ? [inlay('skirt', 'cyan', [.50, .95], 'left', .24)] : []),
@@ -73,6 +76,7 @@ export function buildFigure(draw, alternate = false) {
         placement: span('shoulder-left', 'shoulder-right', 'narrow'), outline: false },
       { id: 'vest', shape: garment, color: 'linen', tint: alternate ? undefined : [0, -.20, -.10],
         contrast: alternate ? undefined : 0,
+        contour: alternate ? undefined : silhouette({ left: -.32, top: -.11 }),
         placement: fitted('collar', 'waist', 'torso', .85, alternate ? undefined : [1.55, 1.1, 1.1]), lighting: 'folds' },
       ...(!alternate ? [inlay('vest', 'linen', [.18, .80], 'center', .44)] : []),
       ...(alternate ? [{ id: 'sash', color: 'rose', outline: false, lighting: 'lacquer',
@@ -90,6 +94,8 @@ export function buildFigure(draw, alternate = false) {
           placement: fitted('sleeve-top-' + side, 'elbow-' + side, 'limb', .65), lighting: 'enamel' },
         { id: side + '-cuff', shape: capsule({ lean: .09, taper: .98, roundness: .16 }), color: 'ink',
           tint: alternate ? undefined : [9, -.10, -.01], contrast: alternate ? undefined : 0,
+          contour: alternate ? undefined : silhouette(side === 'left' ? { left: -.32, right: -.32 }
+            : { left: -.32, right: -.11, top: .32, bottom: .22 }),
           placement: fitted('elbow-' + side, 'hand-' + side, 'sleeve', .75,
             alternate ? [.8, .9, 1.2] : side === 'left' ? [1, .95, 1.25] : [.95, 1.4, 1.25]),
           lighting: 'enamel' },
@@ -102,10 +108,12 @@ export function buildFigure(draw, alternate = false) {
       { id: 'neck', shape: 'oval', color: 'skin', placement: span('head', 'collar', 'narrow'), lighting: 'skin' },
       { id: 'collar', shape: 'bow', color: 'linen', placement: frame('collar', 'limb', 'finger') },
       { id: 'hair-cap', shape: 'oval', color: 'cyan', contrast: alternate ? undefined : .3,
+        contour: alternate ? undefined : silhouette({ left: -.11, right: .11, top: -.11, bottom: .32 }),
         placement: frame('head', 'head', 'torso'), lighting: 'satin' },
       { id: 'face', shape: lens({ lift: .42, belly: .58, tilt: -.13, squareness: .42 }), color: 'skin',
         placement: frame('face', 'face'), lighting: 'skin' },
       { id: 'bangs', shape: 'bangs', color: 'cyan', contrast: alternate ? undefined : .3,
+        contour: alternate ? undefined : silhouette({ left: -.32, top: -.22 }),
         placement: frame('head', 'head', 'sleeve'), lighting: 'satin' },
       ...['left', 'right'].flatMap((side) => [
         { id: side + '-temple', shape: arc({ curvature: -.25, thickness: .44, turn: -.5 }), color: 'ink',

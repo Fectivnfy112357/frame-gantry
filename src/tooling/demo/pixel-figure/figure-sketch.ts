@@ -25,6 +25,7 @@ type RibbonEdges = { left: WidthProfile; right: WidthProfile }
 type RibbonProfile = 'flowing' | 'tapered' | 'open-ended'
 type RibbonFork = { depth: number; spread: number }
 type Width = keyof typeof widths
+type OutlineSides = { top?: number; right?: number; bottom?: number; left?: number }
 const widths = { detail: .018, finger: .028, narrow: .045, limb: .067, sleeve: .105, face: .121,
   head: .142, torso: .167, skirt: .201, flowing: .232 } as const
 
@@ -72,6 +73,8 @@ export interface FigureSketch {
 export const figureSketchTools = {
   ...pixelShapes,
   materialLight,
+  silhouette: ({ top = 0, right = 0, bottom = 0, left = 0 }: OutlineSides): NonNullable<Part['contour']> =>
+    ({ radius: [0, 0, 0, 0], detail: [right, bottom, left, top] }),
   frame: (at: Joint, width: Width, height = width): Extract<Placement, { kind: 'frame' }> =>
     ({ kind: 'frame', at, width, height }),
   span: (from: Joint, to: Joint, width: Width, overlap: 'none' | 'join' = 'join',
