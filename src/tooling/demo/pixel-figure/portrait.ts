@@ -90,6 +90,8 @@ export function buildFigure(draw, alternate = false) {
       ]),
       ...['left', 'right'].flatMap((side) => [
         { id: side + '-thigh', shape: stocking, color: 'skin',
+          toneEdge: alternate ? undefined : { at: .65, slope: side === 'left' ? .32 : .65, softness: 0,
+            tint: [-7, -.08, side === 'left' ? -.18 : .04] },
           tintField: alternate ? undefined : side === 'left'
             ? { topLeft: [-14, -.15, -.08], topRight: [-14, -.15, -.064] }
             : { topLeft: [14, -.15, .04], topRight: [14, -.15, .032] },
@@ -126,6 +128,7 @@ export function buildFigure(draw, alternate = false) {
       { id: 'shoulder-yoke', shape: capsule({ lean: 0, taper: 0, roundness: .25 }), color: 'linen',
         placement: span('shoulder-left', 'shoulder-right', 'narrow'), outline: false },
       { id: 'vest', shape: garment, color: 'linen', tint: alternate ? undefined : [-12, .01, -.10],
+        toneEdge: alternate ? undefined : { at: .25, slope: -.32, softness: .12, tint: [0, 0, -.18] },
         contrast: alternate ? undefined : 0,
         outlineStrength: alternate ? .3 : 0,
         contour: alternate ? undefined : silhouette({ left: -.35, top: -.058 }),

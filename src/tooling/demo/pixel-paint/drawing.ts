@@ -21,6 +21,7 @@ export interface Part {
   widthProfile?: WidthProfile
   materialCoordinates?: Layer['materialCoordinates']
   tintField?: Layer['tintField']
+  toneEdge?: Layer['toneEdge']
   color: Color
   size: [number, number]
   at?: [Horizontal, Vertical]
@@ -238,6 +239,7 @@ export function drawPixelScene({ cells, rows = cells, pitch, parts, colorAdjustm
       ...(knockouts.length ? { knockouts } : {}),
       ...(part.materialCoordinates ? { materialCoordinates: part.materialCoordinates } : {}),
       ...(part.tintField ? { tintField: part.tintField } : {}),
+      ...(part.toneEdge ? { toneEdge: part.toneEdge } : {}),
       ...(clip ? { clip } : {}),
       ...(part.contour ? { contour: part.contour } : {}),
       ...(part.clipTo && contours.has(part.clipTo) ? { clipContour: contours.get(part.clipTo) } : {}),
