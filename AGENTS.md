@@ -81,7 +81,7 @@ npm run ci:full        # 等价 CI 全量：按序跑上面六步，失败即停
 
 完整脚本表以 `package.json` 的 `scripts` 为准，本文不复制其余脚本（复制就会漂移）。CI 入口只有 `src/tooling/scripts/ci-full.mjs` 一处，接真 CI 时调它，不要在 YAML 里重抄步骤。测试分层、mock 边界与时长预算见 [development.md](doc/development.md) §6。
 
-**只跑受影响的那一段**：只改文档 → `npm run md:lint` + `npm run docs:check` + `npm run docs:cases`；只改某个包 → 该包的单元测试。不要为了“证明稳定”反复跑全套，全量证据请用 `npm run ci:full` 跑一次并贴输出。
+**只跑受影响的那一段**：纯文档改动跑 `npm run md:lint`、`npm run docs:check`、`npm run docs:cases`；若改了 `development.md` 的契约字段表或接口形状，再跑 `npm run spec:sync`；改动含 TS/JS 时跑 `npm run format:check` 及相应代码检查。任务验收明确列出额外检查时按要求补跑。只改某个包时跑该包测试。不要反复跑全套；完整 CI 仅按 §7.2 条件运行一次并贴真实输出。
 
 ## 4. 目录布局、命名与计数口径
 
@@ -168,6 +168,36 @@ npm run ci:full        # 等价 CI 全量：按序跑上面六步，失败即停
 | 改交付留痕与证据（`deliver` / `evidence`） | [architecture.md](doc/architecture.md) §4.1 与 [gates.md](doc/gates.md) 的 G31 卡 | `packages/sdk/api/src/{deliver,evidence}.ts`、`OutputArtifact` 的字段 |
 | 改过程稿（`out/analysis/`） | [analysis-index.md](doc/analysis-index.md) 的状态栏 | 作废或取代一份就必须改索引；目标值落地时同一次改动改索引的「现行值」与对应正本 |
 | 文档本身 | [doc-system.md](doc/doc-system.md) §4–§6 | 入口表、拥有者表、`npm run docs:check` |
+
+### 开发闭环：能力、门禁与契约
+
+按下列步骤执行；遇到判据或契约版本裁决点时先停，不用实现细节替代裁决。详细规格分别归 [requirements.md](doc/requirements.md)、[architecture.md](doc/architecture.md)、[development.md](doc/development.md) 与 [gates.md](doc/gates.md)。
+
+**新增一项能力**
+
+1. 核对 [requirements.md](doc/requirements.md) 的范围与 [non-goals.md](doc/non-goals.md)；确定是组件、主题、原语、SDK/API 或引擎内部能力后，按 [code-map.md](doc/code-map.md) 找唯一落点。不得仅为某部片或某个组件开特例。
+2. 实现前在 `doc/development.md` 补文件/接口规格和可观察验收条件；跨层边界改变时更新 `doc/architecture.md`；改变用户可见兼容行为时同次更新 `doc/release-notes.md`。
+3. 按包既有约定补 `UT-`/`CT-`。新增门禁判据另走下方流程。组件按 §4.3 注册并重生成索引；原语登记进 `builtin.ts`，不得混进组件索引。
+4. 同一改动同步文档、测试编号和生成物；先跑受影响的包测试/契约测试，再跑共享生产模块触发的必要套件。不得把设计决定写成已验证。
+
+**新增一道门禁或改判据**
+
+1. 判据、门禁编号/段归属、退役或复活属于裁决。未取得负责决策者的明确决定前，不改判据文本、注册表或夹具。
+2. 对已裁决的新增门，按 [architecture.md](doc/architecture.md) §6 判断是否重复；再按 [gates.md](doc/gates.md) §9 写独立输入来源与失败语义。
+3. 在 `doc/gates.md` 同步总表、输入表及对应门卡；实现和测试使用同一编号。每门补 `tests/fixtures/gates/<gateId>/must-fail/` 与 `must-pass/` 两侧；X 类否定断言补正向信号证据，D 类覆盖豁免；补门禁自测并同步 `docs-case-gaps.json`。编号退役留洞、不复用。
+4. 只运行受影响门禁及自测；命中 §7.2 共享生产模块或 scripts/依赖时，再按 §7.2 跑一次适用的全量套件。
+
+**契约字段、迁移与版本栅栏**
+
+1. 先读 [architecture](doc/architecture.md) 的契约演进章节与 [development](doc/development.md) §2；列明消费者、兼容影响和变更类别。语义变更、删除或破坏性变更须先取得版本裁决。
+2. 在 schema 源码改类型与校验，更新 `version.ts` 的适用契约版本；运行 `npm run gen:schema`，更新 `contracts/*.json` 冻结快照，并在 `migrations.ts` 登记显式迁移路径、`breaking` 理由和说明。没有登记迁移路径必须拒绝，不做 best-effort 解析。
+3. 同次更新 `development.md` §2 字段表、必要的架构契约演进章节 与 `release-notes.md`；确保 `spec:sync` 双向无差异，为迁移前/后及无迁移路径补契约/回归测试，并按 G30 版本栅栏验证，不以改快照绕过。
+
+**文档与用例编号同步**
+
+1. 写测试前按 [glossary.md](doc/glossary.md) §7 选 `UT-`、`CT-`、`GT-`、`GR-`、`GN-`、`E2E-`、`SIL-` 或 `REG-`；测试名首部写编号，一个编号只覆盖一个判据主题。
+2. 在测试中落实编号；在 `gates.md`、`development.md` 或能力页引用时逐字一致。编号退役不复用。
+3. 完成后跑 `npm run docs:cases`；确属尚无测试的规格项，登记 `src/tooling/data/docs-case-gaps.json` 并说明理由，测试落地后同次删除登记。新增/改名/删除文档时，按 [doc-system.md](doc/doc-system.md) 同步入口表、拥有者表、拆分/守护表和检查清单。
 
 ## 7. 开发维护规范：工作树、门禁、失败语义、用例与句子
 
@@ -268,11 +298,12 @@ cd .worktrees/<主题>-<YYYYMMDD>
 
 ## 9. 提交与分支
 
-- **分支**：按 §7.1 在 `.worktrees/` 下的独立工作树或功能分支上改，**不直接改 main**；合并只在验收时发生。工作树的建法、开工与收尾的判据都在 §7.1，本节不重述。
-- **一次改动一个主题**：提交信息写清改了哪条判据、哪个契约或哪个计数口径。跨主题的改动拆成多次提交。
-- **不 push、不建 PR、不打标签**：仓库没有远端，开发阶段不发布。真正发布时才打标签，且标签不参与任何判据（[non-goals.md](doc/non-goals.md)）。
-- **提交前只跑受影响的那一段**（§3 的表格），全量证据用 `npm run ci:full` 一次。
-- **收尾判据**：`git status --short` 无输出，判法同 §7.1（那里是唯一登记处）。
+- **改动落点**：改跟踪的产品代码按 §7.1 用独立工作树；纯文档改动可在当前仓库目录直接做。提交前核对 `git diff --check`、`git diff --stat` 和完整 diff，只提交本任务文件。
+- **本地提交**：按主题提交，提交信息说明改了哪条判据、哪个契约或哪个文档体系决策。提交前跑受影响检查；提交后确认 `git status --short` 干净并记录提交号。
+- **本地合并**：工作树分支只在任务验收/授权后合入本地 `main`；先确认目标分支与工作区状态，使用普通 merge 保留分支历史，解决冲突后核对合并 diff。合并不构成重跑已通过门禁的理由。纯文档任务可按任务约定直接提交本地 `main`。
+- **不 push、不建 PR、不建 git 标签**：本仓不对外推送；本地提交/合并不授权远端动作，也不创建标签。
+- **检查只跑一次**：按 §3 与 §7.2 运行受影响检查；完整 CI 仅在 §7.2 条件成立时跑一次，并贴真实输出。
+- **收尾判据**：`git status --short` 无输出；不留临时文件或未跟踪调试产物。
 
 ## 10. 决策边界：什么必须问用户、什么自己定
 
