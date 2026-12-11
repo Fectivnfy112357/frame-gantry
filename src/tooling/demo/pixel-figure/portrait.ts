@@ -11,9 +11,15 @@ export function buildFigure(draw, alternate = false) {
     pose: alternate
       ? { weightShift: .5, shoulderTilt: .4, footSpread: .3, kneeSpread: -.2 }
       : { weightShift: -.2, shoulderTilt: -.9, footSpread: .5, kneeSpread: .4 },
+    draping: alternate ? { right: { sweep: -.6, swing: -.4, drop: -.7, curl: -.8 } } : {
+      left: { swing: -.1, drop: -.1, curl: -.7 },
+      right: { sweep: .1, swing: -.1, drop: -.6, curl: -.8 }
+    },
     hands: alternate ? { left: 'rest', right: 'wave' } : { left: 'touch-collar', right: 'rest' },
     palette: alternate ? 'graphite' : 'stage',
     pieces: [
+      ...(alternate ? [{ id: 'scarf-tail', color: 'rose', lighting: 'satin',
+        placement: ribbon(['collar', 'tress-sweep-right', 'tress-turn-right', 'tress-right'], 'narrow', 'tapered') }] : []),
       ...(alternate ? [] : ['left', 'right']).flatMap((side) => [
         { id: side + '-tress', color: side === 'left' ? 'cyan' : 'turquoise',
           placement: ribbon(['temple-' + side, 'tress-sweep-' + side, 'tress-turn-' + side, 'tress-' + side], 'flowing', 'flowing',

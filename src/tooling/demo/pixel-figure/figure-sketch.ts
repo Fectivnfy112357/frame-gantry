@@ -38,6 +38,12 @@ interface Pose {
   footSpread?: number
   kneeSpread?: number
 }
+interface Draping {
+  sweep?: number
+  swing?: number
+  drop?: number
+  curl?: number
+}
 
 export interface FigureSketch {
   cols: number
@@ -47,6 +53,7 @@ export interface FigureSketch {
   stance: 'relaxed' | 'balanced'
   hands: Record<Side, Gesture>
   pose?: Pose
+  draping?: Partial<Record<Side, Draping>>
   pieces: Piece[]
   palette?: 'stage' | 'graphite'
 }
@@ -137,7 +144,7 @@ function edgeScale([root, middle, tip]: EdgeProfile, t: number): number {
   return from + (to - from) * blend
 }
 
-function figureAnchors({ cols, rows, proportion, stance, hands, pose }: FigureSketch) {
+function figureAnchors({ cols, rows, proportion, stance, hands, pose, draping }: FigureSketch) {
   if (!Number.isInteger(cols) || !Number.isInteger(rows) || cols < 16 || rows < 16) {
     throw new Error('Figure canvas requires integer columns and rows of at least 16')
   }
@@ -209,9 +216,21 @@ function figureAnchors({ cols, rows, proportion, stance, hands, pose }: FigureSk
     body[`stocking-top-${side}`] = along(thigh, knee, .44)
     body[`ankle-${side}`] = ankle
     body[`floor-${side}`] = { x: ankle.x + .013 * height * d, y: floor - .017 * height }
-    body[`tress-sweep-${side}`] = { x: cols * .50 + cols * (relaxed && side === 'left' ? .26 : .30) * d, y: hip.y + .055 * height }
-    body[`tress-turn-${side}`] = { x: cols * .50 + cols * (relaxed && side === 'left' ? .31 : .265) * d, y: floor - .22 * height }
-    body[`tress-${side}`] = { x: cols * .50 + cols * .40 * d, y: floor - .13 * height }
+    const { sweep = 0, swing = 0, drop = 0, curl = 0 } = draping?.[side] ?? {}
+    if ([sweep, swing, drop, curl].some((value) => !Number.isFinite(value) || Math.abs(value) > 1)) {
+      throw new Error('Draping controls must be finite and within [-1, 1]: ' + side)
+    }
+    body[`tress-sweep-${side}`] = {
+      x: cols * .50 + cols * ((relaxed && side === 'left' ? .26 : .30) + .12 * sweep) * d,
+      y: hip.y + (.055 + .13 * drop) * height
+    }
+    body[`tress-turn-${side}`] = {
+      x: cols * .50 + cols * ((relaxed && side === 'left' ? .31 : .265) + .12 * swing) * d,
+      y: floor - (.22 - .07 * drop) * height
+    }
+    body[`tress-${side}`] = {
+      x: cols * .50 + cols * (.40 + .10 * curl) * d, y: floor - (.13 - .08 * drop) * height
+    }
   }
   return { anchors: body as Record<Joint, Point>, height }
 }
