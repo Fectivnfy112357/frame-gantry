@@ -27,6 +27,7 @@ function checkRender(label, sketch) {
 const alternateSketch = buildFigure(figureSketchTools, true)
 const referenceSketch = buildFigure(figureSketchTools)
 const image = checkRender('reference', referenceSketch)
+const attachedReturn = checkRender('attached-return', buildFigure(figureSketchTools, false, true))
 const diagnostic = { ...compileFigureSketch(referenceSketch), pitch: 1 }
 const logicalPixels = diagnostic.cells * diagnostic.rows
 const trace = { owner: new Int32Array(logicalPixels), u: new Float32Array(logicalPixels),
@@ -43,7 +44,13 @@ const curvedCourier = { ...courierSketch, pieces: courierSketch.pieces.map((part
 const beforeBow = compileFigureSketch(courierSketch).parts
 const afterBow = compileFigureSketch(curvedCourier).parts
 const affectedByBow = beforeBow.filter((part, i) => JSON.stringify(part) !== JSON.stringify(afterBow[i]))
-assert.deepEqual(affectedByBow.map((part) => part.id), ['breeze-scarf', 'scarf-border', 'scarf-fringe'])
+assert.deepEqual(affectedByBow.map((part) => part.id),
+  ['breeze-scarf', 'scarf-border', 'scarf-fringe', 'scarf-return', 'scarf-return-glint'])
+assert.strictEqual(courierSketch.pieces.find((part) => part.id === 'scarf-return'),
+  curvedCourier.pieces.find((part) => part.id === 'scarf-return'))
+const missingParent = { ...courierSketch, pieces: courierSketch.pieces.filter((part) =>
+  !['breeze-scarf', 'scarf-border', 'scarf-fringe'].includes(part.id)) }
+assert.throws(() => compileFigureSketch(missingParent), /earlier uncut ribbon: breeze-scarf/)
 assert.notDeepEqual(courier.data, renderFigureSketch(curvedCourier).pixels)
 const neutralCourier = { ...courierSketch, paletteShift: undefined }
 const comparableParts = (sketch) => compileFigureSketch(sketch).parts.map(({ materialCoordinates, ...part }) => part)
@@ -85,6 +92,7 @@ let occlusion = 0
 let foreground = 0
 let foregroundError = 0
 let countAtOrAbove = 0
+let attachedReturnAtOrAbove = 0
 const misses = { silhouetteOnly: 0, sharedForeground: 0, sharedBackground: 0 }
 const missesByRenderedLayer = new Map()
 const highError = new Uint8Array(image.width * image.height)
@@ -95,6 +103,10 @@ for (let i = 0; i < baseline.data.length; i += 4) {
   const b = !white(baseline.data, i)
   const error = Math.abs(image.data[i] - baseline.data[i]) + Math.abs(image.data[i + 1] - baseline.data[i + 1])
     + Math.abs(image.data[i + 2] - baseline.data[i + 2])
+  const attachedError = Math.abs(attachedReturn.data[i] - baseline.data[i])
+    + Math.abs(attachedReturn.data[i + 1] - baseline.data[i + 1])
+    + Math.abs(attachedReturn.data[i + 2] - baseline.data[i + 2])
+  if (attachedError / 765 >= .05) attachedReturnAtOrAbove++
   const column = (i / 4) % image.width
   const row = Math.floor(i / (4 * image.width))
   if ((Math.floor(column / 24) + Math.floor(row / 24)) % 3 === 0) {
@@ -158,7 +170,7 @@ const pixels = baseline.width * baseline.height
 console.log(JSON.stringify({ pixels, referenceAndAlternateMatchSdk: true, courierMatchesSdk: true,
   mean: total / (pixels * 765), visibleMean: foregroundError / (foreground * 765),
   silhouetteIou: occlusion / foreground, worst: max / 765, pixelsAtOrAboveFivePercent: countAtOrAbove,
-  misses, missesByRenderedLayer: Object.fromEntries(missesByRenderedLayer),
+  misses, attachedReturnAtOrAbove, missesByRenderedLayer: Object.fromEntries(missesByRenderedLayer),
   largestRegionsAtOrAbove25Percent: largestErrorRegions(highError, image.width, image.height),
   materialHoldout: { pixels: materialHoldout.count, mean: materialHoldout.sum / (materialHoldout.count * 765),
     pixelsAtOrAboveFivePercent: materialHoldout.misses },

@@ -2,7 +2,7 @@ import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 
 const label = process.argv[2] ?? 'reference'
-if (!['reference', 'alternate', 'courier'].includes(label)) throw new Error('Unknown figure demo: ' + label)
+if (!['reference', 'alternate', 'attached-return', 'courier'].includes(label)) throw new Error('Unknown figure demo: ' + label)
 const root = 'out/pixel-figure/' + label
 const component = root + '/input/hud/local-badge'
 mkdirSync(component + '/src', { recursive: true })

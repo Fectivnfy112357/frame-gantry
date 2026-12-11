@@ -1,5 +1,5 @@
 export function buildCourier(draw) {
-  const { frame, span, ribbon, shapeRibbonBends, band, fringe, panel, between, region,
+  const { frame, span, ribbon, attach, shapeRibbonBends, band, fringe, panel, between, region,
     capsule, lens, flare, cover, resizeFrame, orientFrame } = draw
   const rounded = capsule({ lean: 0, taper: .1, roundness: .3 })
   const boot = flare({ opening: .72, hem: 1, slant: .08 })
@@ -56,6 +56,11 @@ export function buildCourier(draw) {
         placement: band('breeze-scarf', [.1, .9], [.69, .9]) },
       { id: 'scarf-fringe', color: 'cuff', outline: false,
         placement: fringe('breeze-scarf', [.52, .96], [.87, 1.30]) },
+      { id: 'scarf-return', color: 'linen', outline: false, lighting: 'satin', materialFlow: 'along-ribbon',
+        placement: ribbon([attach('breeze-scarf', { along: .56, side: 'right' }),
+          between('elbow-right', 'hand-right', .45)], 'finger', 'tapered') },
+      { id: 'scarf-return-glint', color: 'cuff', outline: false, materialFlow: 'along-ribbon',
+        placement: band('scarf-return', [.28, .75], [.55, .85]) },
       { id: 'neck', shape: rounded, color: 'skin', outline: false,
         placement: span('face', 'collar', 'narrow'), lighting: 'skin' },
       { id: 'head', shape: 'oval', color: 'skin', placement: frame('face', 'face'), lighting: 'skin' },

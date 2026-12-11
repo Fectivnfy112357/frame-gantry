@@ -15,7 +15,8 @@ type Joint = 'head' | 'crown' | 'neck' | 'chest' | 'hip' | 'collar' | 'waist' | 
   | 'mouth'
 type Side = 'left' | 'right'
 type Point = { x: number; y: number }
-type Landmark = Joint | { from: Joint; to: Joint; fraction: number; extrapolate?: true }
+type RibbonAttachment = { ribbon: string; along: number; side: 'left' | 'right' }
+type Landmark = Joint | { from: Joint; to: Joint; fraction: number; extrapolate?: true } | RibbonAttachment
 type FrameScale = { width?: number; height?: number }
 type Placement = { kind: 'frame'; at: Landmark; width: Width; height: Width; scale?: FrameScale; axisFrom?: Joint }
   | { kind: 'span'; from: Landmark; to: Landmark; width: Width; overlap: 'none' | 'join'; breadth?: number;
@@ -88,6 +89,8 @@ export interface FigureSketch {
 export const figureSketchTools = {
   ...pixelShapes,
   materialLight,
+  attach: (ribbon: string, options: Omit<RibbonAttachment, 'ribbon'>): RibbonAttachment =>
+    ({ ribbon, ...options }),
   silhouette: ({ top = 0, right = 0, bottom = 0, left = 0 }: OutlineSides): NonNullable<Part['contour']> =>
     ({ radius: [0, 0, 0, 0], detail: [right, bottom, left, top] }),
   frame: (at: Landmark, width: Width, height = width): Extract<Placement, { kind: 'frame' }> =>
@@ -386,8 +389,18 @@ function figureAnchors({ cols, rows, proportion, bodyRatios, stance, hands, pose
 
 export function compileFigureSketch(sketch: FigureSketch) {
   const { anchors, height } = figureAnchors(sketch)
+  const attachments = new Map<string, (landmark: RibbonAttachment) => { point: Point; width: number }>()
+  const attached = (landmark: RibbonAttachment) => {
+    const locate = attachments.get(landmark.ribbon)
+    if (!locate) throw new Error('Attachment requires an earlier uncut ribbon: ' + landmark.ribbon)
+    if (!(landmark.along > 0 && landmark.along < 1) || !['left', 'right'].includes(landmark.side)) {
+      throw new Error('Attachment requires an interior arc fraction and a side')
+    }
+    return locate(landmark)
+  }
   const resolve = (landmark: Landmark): Point => {
     if (typeof landmark === 'string') return anchors[landmark]
+    if ('ribbon' in landmark) return attached(landmark).point
     const [min, max] = landmark.extrapolate ? [1, 2] : [0, 1]
     if (!(landmark.fraction >= min && landmark.fraction <= max)) {
       throw new Error('Landmark fraction is outside its permitted range')
@@ -433,6 +446,8 @@ export function compileFigureSketch(sketch: FigureSketch) {
     const width = widths[placement.width] * height
     if (placement.kind === 'ribbon') {
       const guide = placement.through.map(resolve)
+      const firstLandmark = placement.through[0]
+      const root = typeof firstLandmark === 'object' && 'ribbon' in firstLandmark ? attached(firstLandmark) : undefined
       const bend = placement.tipBend ?? 0
       if (!Number.isFinite(bend) || Math.abs(bend) > 1) {
         throw new Error('Ribbon tip bend must be within [-1, 1]: ' + part.id)
@@ -467,7 +482,10 @@ export function compileFigureSketch(sketch: FigureSketch) {
         const shape = placement.profile === 'open-ended' ? 1 : placement.profile === 'flowing'
           ? Math.sin(Math.PI * t) ** .73 * (.35 + .80 * t)
           : Math.sin(Math.PI * t) ** 1.4 * (1 - .42 * t)
-        return Math.max(.07, .5 * width * shape)
+        const halfWidth = Math.max(.07, .5 * width * shape)
+        if (!root) return halfWidth
+        const join = Math.max(0, 1 - t * 4)
+        return halfWidth * (1 - join) + Math.min(root.width, .5 * width) * join
       })
       const outline = (profile?: WidthProfile) => formOffset({ path: points,
         widths: profile ? widths.map((w, i) => Math.max(.07, w * widthScale(profile, i / (points.length - 1))))
@@ -509,6 +527,26 @@ export function compileFigureSketch(sketch: FigureSketch) {
         ? [...outline(placement.edges.left).slice(0, points.length), ...outline(placement.edges.right).slice(points.length)]
         : outline()
       if (!part.clipTo) ribbons.set(part.id, polygon)
+      if (!part.clipTo && !placement.cutout && !placement.fork) {
+        const axis = spline.points
+        const distance = [0]
+        for (let i = 1; i < axis.length; i++) {
+          distance.push(distance[i - 1] + Math.hypot(axis[i].x - axis[i - 1].x, axis[i].y - axis[i - 1].y))
+        }
+        attachments.set(part.id, ({ along, side }) => {
+          const target = along * distance[distance.length - 1]
+          const next = distance.findIndex((value) => value > target)
+          if (next < 1) throw new Error('Cannot attach to a ribbon with no length: ' + part.id)
+          const t = (target - distance[next - 1]) / (distance[next] - distance[next - 1])
+          const center = mixPoint(axis[next - 1], axis[next], t)
+          const station = placement.spacing === 'arc' ? along * (points.length - 1) : next - 1 + t
+          const index = Math.min(points.length - 2, Math.floor(station))
+          const edgeIndex = side === 'left' ? index : polygon.length - 1 - index
+          const neighbor = side === 'left' ? edgeIndex + 1 : edgeIndex - 1
+          const edge = mixPoint(polygon[edgeIndex], polygon[neighbor], station - index)
+          return { point: mixPoint(center, edge, .55), width: Math.hypot(edge.x - center.x, edge.y - center.y) }
+        })
+      }
       return { ...part, shape: 'oval', size: [1, 1], coverageSamples: 4,
         ...(placement.cutout ? { resolvedCutout: polygonPath(bandPolygon(polygon,
           placement.cutout.along, placement.cutout.across)) } : {}),
@@ -519,7 +557,7 @@ export function compileFigureSketch(sketch: FigureSketch) {
     if (placement.kind === 'frame') {
       const at = resolve(placement.at)
       const origin = placement.axisFrom ? anchors[placement.axisFrom] : undefined
-      const primary = typeof placement.at === 'string' ? placement.at : placement.at.from
+      const primary = typeof placement.at === 'string' ? placement.at : 'from' in placement.at ? placement.at.from : ''
       const onHead = /^(head|crown|face|chin|mouth|temple-|eye-)/.test(primary)
       const onFace = /^(face|chin|mouth|eye-)/.test(primary)
       const headTilt = sketch.pose?.headTilt ?? 0

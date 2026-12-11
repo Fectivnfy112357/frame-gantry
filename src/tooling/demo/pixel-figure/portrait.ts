@@ -1,5 +1,5 @@
-export function buildFigure(draw, alternate = false) {
-  const { frame, resizeFrame, orientFrame, span, ribbon, spaceRibbonByLength, pinRibbonWidths, bendRibbonTip,
+export function buildFigure(draw, alternate = false, attachedReturn = false) {
+  const { frame, resizeFrame, orientFrame, span, ribbon, attach, spaceRibbonByLength, pinRibbonWidths, bendRibbonTip,
     shapeRibbonBends, bowRibbonSegments, cutRibbon, band, fringe, panel, between, beyond, region, cover,
     capsule, lens, arc, flare, materialLight, silhouette } = draw
   const garment = capsule({ lean: -.12, taper: .38, roundness: .19 })
@@ -73,7 +73,7 @@ export function buildFigure(draw, alternate = false) {
                 bottomLeft: [2.426, -.109, .009], bottomRight: [-.457, -.09, -.087] }
             : { topLeft: [-1.899, -.003, -.006], topRight: [-2.101, .015, .013],
                 bottomLeft: [8.557, -.034, -.026], bottomRight: [-10.731, -.049, -.009] },
-          contour: silhouette(side === 'left' ? { left: -.03, right: .052, top: -.186, bottom: -.0825 }
+          contour: silhouette(side === 'left' ? { left: -.03, right: .112, top: -.186, bottom: -.0625 }
             : { left: .11, bottom: -.11 }),
           materialFlow: side === 'right' ? 'along-ribbon' : undefined },
         ...(side === 'left' ? [{ id: 'left-middle-fringe', color: 'turquoise', outline: false,
@@ -82,7 +82,10 @@ export function buildFigure(draw, alternate = false) {
           placement: fringe('left-tress', [.38, .78], [.83, 1.25]) }] : []),
         ...(side === 'right' ? [{ id: 'right-tail-fringe', color: 'turquoise', outline: false,
           tint: [0, -.20, -.24], feather: .13, lighting: materialLight('lacquer', 0),
-          placement: fringe('right-tress', [.68, 1], [.83, 1.25]) }] : []),
+          placement: attachedReturn
+            ? ribbon([attach('right-tress', { along: .9, side: 'right' }),
+                between('tress-right', 'tress-turn-right', .18)], 'narrow', 'tapered')
+            : fringe('right-tress', [.68, 1], [.83, 1.25]) }] : []),
         { id: side + '-tress-shadow', color: side === 'left' ? 'cyan' : 'turquoise',
           placement: band(side + '-tress', side === 'left' ? [.30, .90] : [.40, 1],
             side === 'left' ? [.78, 1] : { start: [.25, .86], middle: [.15, .83], end: [.48, 1] }),
@@ -90,7 +93,10 @@ export function buildFigure(draw, alternate = false) {
           shadeHue: { shadow: -7, highlight: 0 },
           tint: [0, 0, side === 'left' ? -.36 : -.12],
           materialFlow: 'along-ribbon',
-          lighting: materialLight('lacquer', side === 'left' ? 0 : .65) }
+          lighting: materialLight('lacquer', side === 'left' ? 0 : .65) },
+        ...(side === 'right' ? [{ id: 'right-tress-glint', color: 'turquoise', outline: false,
+          feather: .22, opacity: .2, tint: [0, -.1, .24], materialFlow: 'along-ribbon',
+          placement: band('right-tress', [.47, .70], [.18, .41]), lighting: materialLight('lacquer', 0) }] : [])
       ]),
       ...['left', 'right'].flatMap((side) => [
         { id: side + '-thigh', shape: stocking, color: 'skin',
@@ -193,7 +199,7 @@ export function buildFigure(draw, alternate = false) {
           between('collar', 'shoulder-right', .38), between('collar', 'chest', .22)], .17) }] : []),
       { id: 'hair-cap', shape: 'oval', color: 'cyan', contrast: alternate ? undefined : .3,
         tintField: alternate ? undefined : { topLeft: [0, -.20, 0], topRight: [11, 0, 0], bottomLeft: [0, -.20, 0] },
-        contour: alternate ? undefined : silhouette({ left: -.11, right: .11, top: -.11, bottom: .32 }),
+        contour: alternate ? undefined : silhouette({ left: -.11, right: .11, top: -.11, bottom: .34 }),
         placement: frame('head', 'head', 'torso'), lighting: 'satin' },
       { id: 'face', shape: lens({ lift: .42, belly: .58, tilt: -.13, squareness: .42 }), color: 'skin',
         shadeHue: alternate ? undefined : { shadow: 28, highlight: -28 },
@@ -225,7 +231,8 @@ export function buildFigure(draw, alternate = false) {
 
 export default {
   mount(el, { authoring, slots }) {
-    const pixels = authoring.solve.pixelFigure(buildFigure(authoring.solve.pixelFigureTools, slots.label === 'alternate'))
+    const pixels = authoring.solve.pixelFigure(buildFigure(authoring.solve.pixelFigureTools,
+      slots.label === 'alternate', slots.label === 'attached-return'))
     const canvas = document.createElement('canvas')
     canvas.width = pixels.width
     canvas.height = pixels.height
