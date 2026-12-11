@@ -29,6 +29,7 @@ export interface Part {
   outline?: boolean
   outlineStrength?: number
   feather?: number
+  opacity?: Layer['opacity']
   tint?: [number, number, number]
   contrast?: number
   surface?: Surface
@@ -235,6 +236,7 @@ export function drawPixelScene({ cells, rows = cells, pitch, parts, colorAdjustm
       ...(part.outline === false ? {} : { outline: shade(-0.24, 4) }),
       ...(part.outlineStrength !== undefined ? { outlineStrength: part.outlineStrength } : {}),
       ...(part.feather ? { feather: part.feather } : {}),
+      ...(part.opacity !== undefined ? { opacity: part.opacity } : {}),
       ...(part.surface ? { surface: part.surface } : {}),
       ...(part.materialDetails ? { materialDetails: part.materialDetails } : {}),
       ...(part.materialPose ? { materialPose: part.materialPose } : {}),

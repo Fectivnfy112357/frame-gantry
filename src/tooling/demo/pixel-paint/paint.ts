@@ -30,6 +30,7 @@ export interface Layer {
   outline?: string
   outlineStrength?: number
   feather?: number
+  opacity?: number
   surface?: Surface
   materialDetails?: MaterialDetail[]
   materialPose?: MaterialPose
@@ -201,6 +202,9 @@ export function paintPixels({ width, height, background, layers, edgeSampling = 
   if (area) for (let i = 0; i < area.length; i += 3) area.set([bg.r, bg.g, bg.b], i)
 
   for (const [layerIndex, layer] of layers.entries()) {
+    const opacity = layer.opacity ?? 1
+    if (!(opacity >= 0 && opacity <= 1)) throw new Error('Layer opacity must be within [0, 1]')
+    if (opacity === 0) continue
     const shape = formPath({ cmds: layer.path, closed: true })
     const points = adjustedOutline(shape.points, layer.contour)
     const subsamples = area ? samples : layer.coverageSamples ?? 1
@@ -278,7 +282,7 @@ export function paintPixels({ width, height, background, layers, edgeSampling = 
         }
         const fill = hsl ? hslToRgb(hsl.h + hue + hueShift,
           Math.max(0, Math.min(1, hsl.s + saturationShift)), Math.max(0, Math.min(1, hsl.l + lightShift))) : [r, g, b]
-        const alpha = feather ? Math.min(1, distanceToContour(points, x + .5, y + .5) / feather) : 1
+        const alpha = opacity * (feather ? Math.min(1, distanceToContour(points, x + .5, y + .5) / feather) : 1)
         if (trace && alpha > 0) {
           trace.owner[i] = alpha === 1 ? layerIndex : -1
           trace.u[i] = materialU

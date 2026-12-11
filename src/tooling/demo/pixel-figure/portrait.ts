@@ -5,9 +5,9 @@ export function buildFigure(draw, alternate = false) {
   const darkFabric = alternate ? undefined : [9, -.10, -.04]
   const fitted = (from, to, size, breadth, profile) =>
     span(from, to, size, 'join', alternate ? 1 : breadth, profile)
-  const inlay = (on, color, along, lane, breadth) => ({
+  const inlay = (on, color, along, lane, breadth, finish) => ({
     id: on + '-inlay', shape: capsule({ taper: .35, lean: 0, roundness: .20 }),
-    color, outline: false, placement: panel(on, along, lane, breadth)
+    color, outline: false, placement: panel(on, along, lane, breadth), ...finish
   })
   return {
     cols: 90, rows: 130, pitch: 6,
@@ -53,7 +53,8 @@ export function buildFigure(draw, alternate = false) {
         { id: side + '-tress-shadow', color: side === 'left' ? 'cyan' : 'turquoise',
           placement: band(side + '-tress', side === 'left' ? [.30, .90] : [.40, 1],
             side === 'left' ? [.78, 1] : { start: [.25, .86], middle: [.15, .83], end: [.48, 1] }),
-          outline: false, feather: .22, tint: [0, 0, side === 'left' ? -.07 : .04],
+          outline: false, feather: .22, opacity: side === 'left' ? .45 : 1,
+          tint: [0, 0, side === 'left' ? -.29 : .04],
           lighting: materialLight('lacquer', side === 'left' ? -.60 : 0) }
       ]),
       ...['left', 'right'].flatMap((side) => [
@@ -83,7 +84,7 @@ export function buildFigure(draw, alternate = false) {
         contour: silhouette(alternate ? { right: -.16, bottom: .20 } : { right: .32, top: -.11, bottom: -.32 }),
         placement: fitted('waist', 'skirt-hem', 'skirt', 1.35, alternate ? undefined : [1.4, .95, .65]),
         lighting: materialLight('folds', alternate ? .55 : -.30) },
-      ...(!alternate ? [inlay('skirt', 'cyan', [.50, .95], 'left', .24)] : []),
+      ...(!alternate ? [inlay('skirt', 'cyan', [.50, .95], 'left', .24, { opacity: .25, tint: [0, 0, -.22] })] : []),
       { id: 'shoulder-yoke', shape: capsule({ lean: 0, taper: 0, roundness: .25 }), color: 'linen',
         placement: span('shoulder-left', 'shoulder-right', 'narrow'), outline: false },
       { id: 'vest', shape: garment, color: 'linen', tint: alternate ? undefined : [0, -.20, -.10],
@@ -93,7 +94,7 @@ export function buildFigure(draw, alternate = false) {
       ...(!alternate ? [{ id: 'left-lapel', color: 'cyan', outline: false,
         placement: region([between('collar', 'shoulder-left', .65), between('shoulder-left', 'thigh-left', .30),
           between('waist', 'thigh-left', .20), between('collar', 'waist', .20)], .12) }] : []),
-      ...(!alternate ? [inlay('vest', 'linen', [.18, .80], 'center', .44)] : []),
+      ...(!alternate ? [inlay('vest', 'linen', [.18, .80], 'center', .44, { opacity: .45 })] : []),
       ...(alternate ? [{ id: 'sash', color: 'rose', outline: false, lighting: 'lacquer',
         placement: ribbon(['shoulder-left', 'chest', 'waist', 'thigh-right'], 'limb', 'tapered',
           { left: [1, .7, 1], right: [1, 1.3, 1] }, { depth: .22, spread: .5 }) },
@@ -120,8 +121,8 @@ export function buildFigure(draw, alternate = false) {
             alternate ? [0, 1] : side === 'left' ? [.1, .9] : [0, 1.1]),
           lighting: 'enamel' },
         ...(side === 'right' ? [alternate
-          ? inlay('right-cuff', 'rose', [.55, .82], 'right', .35)
-          : inlay('right-cuff', 'ink', [.18, .40], 'center', .44)] : []),
+          ? inlay('right-cuff', 'rose', [.55, .82], 'right', .35, { opacity: .60 })
+          : inlay('right-cuff', 'ink', [.18, .40], 'center', .44, { opacity: .25, tint: [0, 0, .06] })] : []),
         { id: side + '-hand', shape: lens({ lift: .43, belly: .57, tilt: -.28, squareness: .38 }),
           color: 'skin', placement: frame('hand-' + side, 'narrow', 'finger'), lighting: 'skin' }
       ]),
