@@ -87,6 +87,8 @@ test('CT-QC-02 安装态来源与覆盖：项目根覆盖随包根，凭据记�
   ) as ComponentManifest
   writeFileSync(join(dir, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n')
   writeFileSync(join(dir, 'src', 'index.ts'), 'export default { mount() {}, drawAt() {}, unmount() {} }\n')
+  // 无关且未被引用的项目脚本：不得被拉进闭包，也不得让编译失败（「不误伤」）
+  writeFileSync(join(projectRoot, 'stray-script.ts'), 'export const neverImported = 1\n')
   const outDir = join(scratch, 'ct02-out')
   rmSync(outDir, { recursive: true, force: true })
   mkdirSync(outDir, { recursive: true })
@@ -106,6 +108,14 @@ test('CT-QC-02 安装态来源与覆盖：项目根覆盖随包根，凭据记�
     JSON.stringify(credential.sealed.roots)
   )
   assert.ok(credential.sealed.roots.some((r) => r.kind === 'packaged'))
+  // 未被引用的脚本不进闭包，也不进宿主页（否定面要有正向夹具：被引用的组件确实注入了）
+  assert.equal(
+    credential.sealed.components.some((c) => c.bundleFile.includes('stray-script')),
+    false
+  )
+  const html = readFileSync(compiled.artifact.entry, 'utf8')
+  assert.equal(html.includes('stray-script'), false)
+  assert.equal(html.includes('components/pulse@'), true, '被引用的组件必须仍然注入，否则上面的断言是空操作')
   // 生产解析器选的目录与解释器一致（不是两套各自的判断）
   assert.equal(compiled.resolved.componentDirs.get('effect.pulse'), dir)
 })
