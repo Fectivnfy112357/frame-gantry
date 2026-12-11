@@ -87,7 +87,7 @@ test('UT-QC-07 不完整曝光窗：缺帧不判首次可见，理由列出缺�
   const next = applyVisibilityWitness(record, [witness('a', [0, 3])])
   const hit = (next.operations.value as OperationLatency[])[0]!
   assert.equal(hit.firstVisible.status, 'declared-unconfirmed')
-  assert.match(hit.firstVisible.reason!, /见证只覆盖 2\/5 帧/)
+  assert.match(hit.firstVisible.reason!, /见证最多只覆盖 2\/5 帧/)
   assert.match(hit.firstVisible.reason!, /不完整曝光窗/)
 })
 
@@ -109,6 +109,6 @@ test('UT-QC-07 纯函数：不改入参记录，窗口外帧不参与覆盖判�
   const next = applyVisibilityWitness(record, [witness('a', [9, 9])])
   const hit = (next.operations.value as OperationLatency[])[0]!
   assert.equal(hit.firstVisible.status, 'declared-unconfirmed')
-  assert.match(hit.firstVisible.reason!, /缺 2,3,4/)
+  assert.match(hit.firstVisible.reason!, /最多只覆盖 0\/3 帧/)
   assert.equal(JSON.stringify(record), before, '入参记录不得被改动')
 })

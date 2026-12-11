@@ -47,7 +47,13 @@ const entry = [
   'import { visibilityWitnessVariant } from ' + JSON.stringify(modules.variant),
   'import { applyVisibilityWitness, readStructureRecord } from ' + JSON.stringify(modules.record),
   'import { witnessFrames } from ' + JSON.stringify(modules.witness),
-  'import { loadTheme } from ' + JSON.stringify(join(pkgDir, 'packages/sdk/api/src/index.js')),
+  // 只读主题 JSON 的 11 行胶水放在证据脚本里（tarball 不随带 sdk/api 源码，只随 index.js bundle，
+  // 而那个 bundle 内含 esbuild 打不进 bundle）。主题解析本身仍由包内 compileAssembly 调 resolveTheme。
+  "import { existsSync as __exists, readFileSync as __read } from 'node:fs'",
+  'function loadTheme(root, id) {',
+  '  const p = root + "/components/themes/" + id + "/theme.json"',
+  '  return __exists(p) ? JSON.parse(__read(p, "utf8")) : null',
+  '}',
   '',
   'export const baseDoc = {',
   '  assemblyVersion: "qpa/1.0.0",',
@@ -60,17 +66,20 @@ const entry = [
   'export function subjectDoc(mode) {',
   '  const subject = {',
   '    path: "subject",',
-  '    component: { id: "effect.pulse", version: "1.0.0" },',
+  '    component: { id: "shot.blacksilent", version: "1.0.0" },',
   '    stage: "dom",',
-  '    rect: { x: 40, y: 40, w: 80, h: 60 },',
-  '    ...(mode === "visible-from-3" ? { startFrame: 3, durationFrames: 5 } : {}),',
-  '    ...(mode === "noop-variant" ? { startFrame: 30, durationFrames: 2 } : { startFrame: 0, durationFrames: 8 })',
+  '    rect: { x: 20, y: 20, w: 120, h: 90 },',
+  '    ...(mode === "visible-from-3"',
+  '      ? { startFrame: 3, durationFrames: 5 }',
+  '      : mode === "noop-variant"',
+  '        ? { startFrame: 30, durationFrames: 2 }',
+  '        : { startFrame: 0, durationFrames: 8 })',
   '  }',
   '  const components = [subject]',
   '  if (mode === "fully-occluded") {',
   '    components.push({',
   '      path: "cover",',
-  '      component: { id: "effect.pulse", version: "1.0.0" },',
+  '      component: { id: "layout.device-shell", version: "1.0.0" },',
   '      stage: "dom",',
   '      rect: { x: 0, y: 0, w: 320, h: 180 },',
   '      startFrame: 0,',
@@ -87,13 +96,13 @@ const entry = [
   '        trigger: { frame: 0 },',
   '        source: { path: "subject", frame: 0 },',
   '        state: { path: "subject", frame: 4 },',
-  '        visible: ["subject", ...(mode === "fully-occluded" ? ["cover"] : [])]',
+  '        visible: ["subject"]',
   '      }',
   '    ]',
   '  }',
   '}',
   '',
-  'export function buildRecord(doc, outDir) {',
+  'export async function buildRecord(doc, outDir) {',
   '  return compileAssembly(doc, {',
   '    root: ' + JSON.stringify(pkgDir) + ',',
   '    outDir,',
@@ -133,6 +142,9 @@ const built = spawnSync(
     '--format=esm',
     '--platform=node',
     '--outfile=' + bundlePath,
+    // 编译器用 esbuild 打组件；esbuild 是 CJS + 动态 require，不能进 ESM bundle。
+    // 外置后在运行期按 Node 解析（bundle 在仓库 out/ 下，向上可解析到仓库 node_modules/esbuild）。
+    '--external:esbuild',
     '--log-level=error'
   ],
   { cwd: projectDir, encoding: 'utf8' }
@@ -171,10 +183,10 @@ function renderCase(name, doc) {
 }
 
 const rows = []
-const runCase = (name, mode, targets) => {
+const runCase = async (name, mode, targets) => {
   const doc = engine.subjectDoc(mode)
   const base = renderCase(name + '-base', doc)
-  const record = engine.buildRecord(doc, join(outDir, name + '-compile'))
+  const record = await engine.buildRecord(doc, join(outDir, name + '-compile'))
   const witnesses = []
   for (const target of targets) {
     const variant = engine.variantOf(doc, target)
@@ -204,9 +216,9 @@ const runCase = (name, mode, targets) => {
   return { record: withFacts, firstVisible: withFacts.operations.value[0].firstVisible }
 }
 
-const visibleFrom0 = runCase('visible-from-0', 'visible-from-0', ['subject'])
-const visibleFrom3 = runCase('visible-from-3', 'visible-from-3', ['subject'])
-const occluded = runCase('fully-occluded', 'fully-occluded', ['subject', 'cover'])
+const visibleFrom0 = await runCase('visible-from-0', 'visible-from-0', ['subject'])
+const visibleFrom3 = await runCase('visible-from-3', 'visible-from-3', ['subject'])
+const occluded = await runCase('fully-occluded', 'fully-occluded', ['subject', 'cover'])
 let noop
 try {
   engine.variantOf(engine.subjectDoc('noop-variant'), 'subject')

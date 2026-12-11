@@ -470,9 +470,13 @@ export function applyVisibilityWitness(
     for (let frame = op.triggerFrame; frame <= op.stateFrame; frame++) window.push(frame)
     const candidates = witnesses.filter((w) => op.visiblePaths.includes(w.instancePath))
     if (candidates.length === 0) return op
-    const readings = new Map<number, { changedPixels: number; totalPixels: number }>()
+    // 一条见证只对它自己那条实例负责：不同实例的读数不能混进同一张表
+    // （否则「被遮没的主体」与「盖在上面的层」会在同一帧互相冲突）。
+    const byInstance = new Map<string, Map<number, { changedPixels: number; totalPixels: number }>>()
     let conflictFrame: number | null = null
     for (const witness of candidates) {
+      const readings = byInstance.get(witness.instancePath) ?? new Map()
+      byInstance.set(witness.instancePath, readings)
       for (const fact of witness.frames) {
         const seen = readings.get(fact.frame)
         if (seen && seen.changedPixels !== fact.changedPixels) {
@@ -487,32 +491,36 @@ export function applyVisibilityWitness(
         ...op,
         firstVisible: declaredUnconfirmed(
           'frame',
-          '见证之间在同一帧（' + conflictFrame + '）给出不同读数：不择一补值，首次可见保留未证实',
+          '同一实例的见证在同一帧（' + conflictFrame + '）给出不同读数：不择一补值，首次可见保留未证实',
           { frames: op.delayToStateFrames, frame: op.stateFrame }
         )
       }
     }
-    const missing = window.filter((frame) => !readings.has(frame))
-    if (missing.length > 0) {
+    let bestCovered = 0
+    const complete: Array<{ instancePath: string; readings: Map<number, { changedPixels: number }> }> = []
+    for (const [instancePath, readings] of byInstance) {
+      const covered = window.filter((frame) => readings.has(frame)).length
+      bestCovered = Math.max(bestCovered, covered)
+      if (covered === window.length) complete.push({ instancePath, readings })
+    }
+    if (complete.length === 0) {
       return {
         ...op,
         firstVisible: declaredUnconfirmed(
           'frame',
-          '见证只覆盖 ' +
-            (window.length - missing.length) +
-            '/' +
-            window.length +
-            ' 帧（缺 ' +
-            missing.slice(0, 8).join(',') +
-            (missing.length > 8 ? '…' : '') +
-            '）：不完整曝光窗不作首次可见判定',
+          '见证最多只覆盖 ' + bestCovered + '/' + window.length + ' 帧：不完整曝光窗不作首次可见判定',
           { frames: op.delayToStateFrames, frame: op.stateFrame }
         )
       }
     }
-    const firstVisibleFrame = window.find((frame) => (readings.get(frame)!.changedPixels ?? 0) > 0)
-    const witnessPath = candidates[0]!.instancePath
-    if (firstVisibleFrame === undefined) {
+    const observable = complete
+      .map((entry) => ({
+        instancePath: entry.instancePath,
+        frame: window.find((frame) => (entry.readings.get(frame)?.changedPixels ?? 0) > 0)
+      }))
+      .filter((entry): entry is { instancePath: string; frame: number } => entry.frame !== undefined)
+      .sort((a, b) => a.frame - b.frame)
+    if (observable.length === 0) {
       return {
         ...op,
         firstVisible: declaredUnconfirmed(
@@ -523,6 +531,7 @@ export function applyVisibilityWitness(
         )
       }
     }
+    const hit = observable[0]!
     return {
       ...op,
       firstVisible: confirmed('composition', 'frame', {
@@ -530,10 +539,10 @@ export function applyVisibilityWitness(
         frame: op.stateFrame,
         witness: {
           method: 'full-frame-exact-diff',
-          instancePath: witnessPath,
-          firstVisibleFrame,
+          instancePath: hit.instancePath,
+          firstVisibleFrame: hit.frame,
           checkedFrames: window.length,
-          changedPixels: readings.get(firstVisibleFrame)!.changedPixels
+          changedPixels: byInstance.get(hit.instancePath)!.get(hit.frame)!.changedPixels
         }
       })
     }
