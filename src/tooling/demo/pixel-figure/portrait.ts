@@ -65,8 +65,10 @@ export function buildFigure(draw, alternate = false) {
           tint: side === 'left' ? [-9, -.10, -.03] : [0, 0, .15],
           contrast: side === 'left' ? .6 : 1.25,
           tintField: side === 'left'
-            ? { topLeft: [11, 0, 0], topRight: [11, 0, 0], bottomRight: [-11, 0, 0] }
-            : { bottomLeft: [11, 0, 0], bottomRight: [-11, 0, 0] },
+            ? { topLeft: [10.564, .064, .041], topRight: [9.11, .125, .017],
+                bottomLeft: [2.426, -.109, .009], bottomRight: [-.457, -.09, -.087] }
+            : { topLeft: [-1.899, -.003, -.006], topRight: [-2.101, .015, .013],
+                bottomLeft: [8.557, -.034, -.026], bottomRight: [-10.731, -.049, -.009] },
           contour: silhouette(side === 'left' ? { left: -.03, right: .052, top: -.186, bottom: -.0825 }
             : { left: .11, bottom: -.11 }),
           materialFlow: side === 'right' ? 'along-ribbon' : undefined },
@@ -144,7 +146,8 @@ export function buildFigure(draw, alternate = false) {
         { id: side + '-cuff', shape: capsule({ lean: .09, taper: .98, roundness: .16 }), color: 'ink',
           tint: alternate ? undefined : [9, -.10, side === 'left' ? .015 : -.01], contrast: alternate ? undefined : 0,
           tintField: !alternate && side === 'right'
-            ? { topRight: [0, 0, -.08], bottomLeft: [0, -.20, 0], bottomRight: [0, .20, 0] } : undefined,
+            ? { topLeft: [-4.5, .018, .013], topRight: [-4.5, .013, -.074],
+                bottomLeft: [-4.5, -.171, -.004], bottomRight: [-2.902, .199, -.004] } : undefined,
           contour: alternate ? undefined : silhouette(side === 'left' ? { left: -.298, right: -.248, top: .072 }
             : { left: -.32, right: -.11, top: .32, bottom: .168 }),
           placement: cover(fitted('elbow-' + side, 'hand-' + side, 'sleeve', .75,
