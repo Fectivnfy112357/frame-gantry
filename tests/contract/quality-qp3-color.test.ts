@@ -262,9 +262,8 @@ test('CT-QC-08 三模态色板、场景映射两路、输出标签与错配反�
     results.dom = dom
     results.pixi = pixi
     results.counterexamples = { wrong601, skipEncode, doubleEncode }
-    // 字段名易误读：它覆盖两次整链评估（2 路 × 12 向量 × 2 次）
+    // 覆盖两次整链评估（2 路 × 12 向量 × 2 次）；不再保留容易按「每次」读的旧名字
     results.threeMsBothRuns = threeMs
-    results.threeMsPerRun = threeMs
     // 缺读数就不写字段（缺值不当 0）
     const peak = captureTreePeakKb(browserPid)
     if (peak !== null) {

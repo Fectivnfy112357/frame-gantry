@@ -1504,7 +1504,7 @@ export interface RunManifest {
 
 **曝光窗（默认关闭）**：`MOTION_BLUR_DEFAULT_ENABLED` 恒为 `false`，`assertMotionBlurAllowed` 对未授权请求抛 `E_MOTION_BLUR_NOT_AUTHORIZED`。窗口按整数帧的 `shutter` 比例取 `frame ± shutter/2`；只有镜头起点/终点/已声明停点裁窗，分片与局部导出边界不是参数，因此结构上不可能被当成裁窗理由；裁窗后权重归一（不因裁窗变暗），退化到 0 长时退回当前时刻单样本。采样是 `(frame, fps, shutter, shot)` 的纯函数，固定步长、固定相位、不抖动。
 
-**素材与标签**：`model/scene/model-doc/animation/character/timeline/camera-plan/palette` 只按数据解释；`texture/environment/audio` 按媒体加载；`font` 与 `other` 是 `undeclared`：前者 kind 明确、范围待 U-A，所以硬拒（`E_ASSET_UNDECLARED`）；后者是 schema 的合法「未分类」枚举，只走通用判据（哈希/大小/脚本），不因未分类被硬拒。带 `<script>`／`javascript:`／内联事件处理器的文本资产、声明 `extensionsRequired` 的 glTF、kind 与扩展名不自洽的条目都在规划期拒绝。无标签 SDR 静帧按约定视为 sRGB 并标 `labeled:false`；带非 sRGB `iCCP` 的静帧明示不支持。视频颜色标记从码流读回（primaries/transfer/space 三项照 `encodeSpec`，range 必须 `tv`）。
+**素材与标签**：`model/scene/model-doc/animation/character/timeline/camera-plan/palette` 只按数据解释；`texture/environment/audio` 按媒体加载；`font` 与 `other` 是 `undeclared`：前者 kind 明确、范围待 U-A，所以硬拒（`E_ASSET_UNDECLARED`）；后者是 schema 的合法「未分类」枚举，只走通用判据（哈希/大小/脚本），不因未分类被硬拒。带 `<script`／`javascript:`（ASCII 大小写不敏感）／带引号的内联事件处理器（`on*="…"`）的资产、声明 `extensionsRequired` 的 glTF、kind 与扩展名不自洽的条目都在规划期拒绝；字节级扫描不区分扩展名，二进制资产也扫。无标签 SDR 静帧按约定视为 sRGB 并标 `labeled:false`；带非 sRGB `iCCP` 的静帧明示不支持。视频颜色标记从码流读回（primaries/transfer/space 三项照 `encodeSpec`，range 必须 `tv`）。
 
 **用例**：`UT-QC-03`（参考向量、透明黑、预乘、灰阶与通道单调、GLSL 与 TS 同源）、`UT-QC-04`（LUT 校验、三线性、作用链与拒绝）、`UT-QC-05`（曝光窗裁窗/采样/累加/默认关闭）、`UT-QC-06`（13 kind 支持表与分发判据）、`UT-QC-07`（合并日志由段明细派生）、`CT-QC-08`（真捕获浏览器：三模态色板、场景两路、留出向量、重复波动、错配反例、输出标签）、`CT-QC-09`（真 Chrome 曝光窗等价：静止/速度/裁窗/透明/清晰层/冷 seek）、`CT-QC-10`（场景 LUT 只改场景层；ffmpeg 全片 LUT 与三线性参考逐格对齐）、`CT-QC-11`（素材：哈希/缺失/字节数/脚本/扩展名/字体未声明）。
 

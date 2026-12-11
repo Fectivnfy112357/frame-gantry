@@ -16,7 +16,7 @@ three 场景在线性空间整合后统一过一次场景色调映射，再按 s
 
 ### 资产按 kind 与扩展名判支持，脚本类内容在规划期拒绝
 
-编译期的资产规划新增支持表：`model/scene/model-doc/animation/character/timeline/camera-plan/palette` 只按数据解释，`texture/environment/audio` 按媒体加载，`font` 与 `other` 仍是未声明（首版字体与素材范围待定）：声明 `font` 资产会在编译期以 `E_ASSET_UNDECLARED` 被拒，`other` 仍可用（只走哈希/大小/脚本这类通用判据）。带 `<script>`／`javascript:`／内联事件处理器的文本资产、声明 `extensionsRequired` 的 glTF、kind 与扩展名不自洽的条目都会在渲染前以 `E_ASSET_UNSUPPORTED` / `E_ASSET_UNDECLARED` 拒绝，不再拷到工作目录后才发现。声明了 `font` 资产、或用非 `texture` kind 指向图片的清单需要改正。
+编译期的资产规划新增支持表：`model/scene/model-doc/animation/character/timeline/camera-plan/palette` 只按数据解释，`texture/environment/audio` 按媒体加载，`font` 与 `other` 仍是未声明（首版字体与素材范围待定）：声明 `font` 资产会在编译期以 `E_ASSET_UNDECLARED` 被拒，`other` 仍可用（只走哈希/大小/脚本这类通用判据）。带 `<script`／`javascript:`（大小写不敏感）／带引号的内联事件处理器的资产、声明 `extensionsRequired` 的 glTF、kind 与扩展名不自洽的条目都会在渲染前以 `E_ASSET_UNSUPPORTED` / `E_ASSET_UNDECLARED` 拒绝，不再拷到工作目录后才发现。声明了 `font` 资产、或用非 `texture` kind 指向图片的清单需要改正。
 
 ### 分段续渲的合并日志包含全部段
 

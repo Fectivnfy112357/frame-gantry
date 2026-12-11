@@ -112,10 +112,28 @@ export interface AssetClassification {
  * 字节级标记：**不看扩展名**，任何资产都扫。
  * 只看扩展名会放过 `.js`/`.html` 这类同样可执行的文本（第二轮复核用真 planAssets 实测过）。
  */
-const BYTE_MARKERS: Array<{ needle: Buffer; why: string }> = [
-  { needle: Buffer.from('<script'), why: 'embedded <script>' },
-  { needle: Buffer.from('javascript:'), why: 'javascript: url' }
+const BYTE_MARKERS: Array<{ needle: string; why: string }> = [
+  { needle: '<script', why: 'embedded <script>' },
+  { needle: 'javascript:', why: 'javascript: url' }
 ]
+
+/**
+ * ASCII 大小写不敏感的字节搜索：标签名与 URL scheme 本就大小写不敏感，
+ * 用 `Buffer.indexOf` 直接比小写字面量会把 `<SCRIPT>`/`JaVaScRiPt:` 放过去
+ * （第三轮复核用 A/B 探针实测过这处回退）。这里不分配整串，只逐字节折叠大小写。
+ */
+function indexOfAsciiFold(hay: Buffer, needle: string): number {
+  const n = Buffer.from(needle, 'latin1')
+  outer: for (let i = 0; i + n.length <= hay.length; i++) {
+    for (let k = 0; k < n.length; k++) {
+      const c = hay[i + k] as number
+      const folded = c >= 65 && c <= 90 ? c + 32 : c
+      if (folded !== (n[k] as number)) continue outer
+    }
+    return i
+  }
+  return -1
+}
 
 /** 行内事件处理器只能按文本判（需要引号结构）；只在字节像文本时才做。 */
 const INLINE_HANDLER = /\bon[a-z]+\s*=\s*["']/i
@@ -145,7 +163,7 @@ export function classifyAsset(a: AssetShape): AssetClassification {
   if (entry.extensions.length > 0 && !entry.extensions.includes(ext))
     violations.push('extension ' + ext + ' not accepted for ' + a.kind)
   const bytes = Buffer.from(a.bytes)
-  for (const m of BYTE_MARKERS) if (bytes.indexOf(m.needle) >= 0) violations.push(m.why)
+  for (const m of BYTE_MARKERS) if (indexOfAsciiFold(bytes, m.needle) >= 0) violations.push(m.why)
   const text = decodeText(a.bytes)
   if (text !== null) {
     if (INLINE_HANDLER.test(text)) violations.push('inline event handler')

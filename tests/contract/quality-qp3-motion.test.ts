@@ -178,7 +178,10 @@ test('CT-QC-09 曝光窗等价性：静止/速度/裁窗/透明/清晰层/冷 se
     readings.ms8 = m8.ms
     readings.ms16 = m16.ms
     readings.cutWorst = cutWorst
-    readings.msPerSample = (m16.ms - 0) / 16
+    // 每样本代价按 16 样本组算（8 样本组另列），不把两组混成一个数
+    readings.msPerSample8 = m8.ms / 8
+    readings.msPerSample16 = m16.ms / 16
+    readings.msPerSample = m16.ms / 16
     readings.rssBytes = process.memoryUsage().rss
     // 曝光档的峰值内存同样实测（缺读数就不写字段）
     const peak = captureTreePeakKb(browserPid)

@@ -83,6 +83,17 @@ test('UT-QC-06 可执行内容与越界扩展名在加载前拒绝', () => {
   assert.doesNotThrow(() =>
     assertAssetUsable({ kind: 'other', logicalPath: 'assets/mod.js', bytes: bytes('export const x = 1\n') })
   )
+  // 标签名与 scheme 大小写不敏感：大写变体同样拒（第三轮复核实测过的回退）
+  assert.throws(
+    () =>
+      assertAssetUsable({ kind: 'scene', logicalPath: 'assets/s.json', bytes: bytes('{"x":"<SCRIPT>x</SCRIPT>"}') }),
+    /E_ASSET_UNSUPPORTED/
+  )
+  assert.throws(
+    () =>
+      assertAssetUsable({ kind: 'scene', logicalPath: 'assets/s.json', bytes: bytes('{"x":"JaVaScRiPt:alert(1)"}') }),
+    /E_ASSET_UNSUPPORTED/
+  )
 })
 
 test('UT-QC-06 分发判据独立：缺许可或声明不可分发都拒绝', () => {
