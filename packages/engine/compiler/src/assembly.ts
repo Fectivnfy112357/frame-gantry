@@ -12,6 +12,7 @@ import {
   parseAssembly,
   readCaptureCredential
 } from '@framegantry/schema'
+import { attachStructureRecord } from '@framegantry/schema/internal'
 import type {
   AssemblyDoc,
   AssemblyFault,
@@ -29,6 +30,7 @@ import { codePointLength, resolveProject, resolveAssembly } from '@framegantry/r
 import type { AssemblyResolution, ResolvedProject } from '@framegantry/registry'
 import { compilePlan } from './index.ts'
 import { resolveTheme } from './theme-resolve.ts'
+import { buildDeclaredStructure } from './structure-record.ts'
 
 /**
  * 装配解释器（QP2-02）：唯一一份把声明翻成引擎输入的地方。
@@ -696,6 +698,18 @@ export async function compileAssembly(input: unknown, opts: AssemblyCompileOptio
 
   const credential = readCaptureCredential(artifact)
   if (!credential) throw new Error('E_CAPTURE_CREDENTIAL_ABSENT: compilePlan did not seal a credential')
+
+  // QP4-01：声明/解算侧记录。私有、不枚举、不参与任何现行契约；
+  // render/output 两节此时还是 undeclared，等 runtime 与 postprocess 各自补水。
+  attachStructureRecord(
+    artifact,
+    buildDeclaredStructure({
+      plan: resolved.plan,
+      assembly: doc,
+      interpretation: interpreted.interpretation,
+      cutFrames: resolved.plan.cuts.filter((c) => c.kind === 'hard').map((c) => c.frame)
+    })
+  )
 
   return {
     doc,

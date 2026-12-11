@@ -17,6 +17,8 @@ import type { BuildArtifact, RenderPlan } from '@framegantry/schema'
 import type { RequiredFlag } from './argv.ts'
 import type { SegmentPlanEntry } from './segments.ts'
 import { admitCapture, assertCaptureArgv, segmentReuseVerdict } from './credential.ts'
+import { readCaptureCredential } from '@framegantry/schema'
+import { attachStructureRecord, readStructureRecord, withRenderFacts } from '@framegantry/schema/internal'
 
 export interface SegmentRenderOptions {
   root: string
@@ -294,7 +296,53 @@ async function renderSegmented(
   return { first, argvUsed: [], segments: outcomes, reusedWithoutLog: merged.missing }
 }
 
+/**
+ * 对外入口：跑完真实渲染后补「合成时刻」结构事实（QP4-01 的 runtime 段）。
+ * 记录缺失时什么都不做——不为了能写记录而拦住出片（K2：记录不是前置条件）。
+ */
+/**
+ * 对外入口：跑完真实渲染后补「合成时刻」结构事实（QP4-01 的 runtime 段）。
+ * 记录缺失时什么都不做——不为了能写记录而拦住出片（K2：记录不是前置条件）。
+ */
 export async function renderArtifact(
+  artifact: BuildArtifact,
+  plan: RenderPlan,
+  opts: SegmentRenderOptions
+): Promise<SegmentRenderOutput> {
+  const out = await renderArtifactInner(artifact, plan, opts)
+  attachRenderFacts(artifact, plan, out)
+  return out
+}
+
+/** 合成时刻：绝对帧、分片明细、渲染出的帧跨度与凭据摘要（只引用凭据，不授权）。 */
+export function attachRenderFacts(artifact: BuildArtifact, plan: RenderPlan, out: SegmentRenderOutput): void {
+  const record = readStructureRecord(artifact)
+  if (!record) return
+  const credential = readCaptureCredential(artifact)
+  const segments = out.segments.map((s) => ({
+    index: s.index,
+    startFrame: s.startFrame,
+    endFrame: s.endFrame,
+    frames: s.frames,
+    dir: s.dir
+  }))
+  const renderedRanges = segments
+    .filter((s) => s.frames > 0)
+    .map((s) => ({ startFrame: s.startFrame, endFrame: s.endFrame }))
+    .sort((a, b) => a.startFrame - b.startFrame)
+  attachStructureRecord(
+    artifact,
+    withRenderFacts(record, {
+      segments,
+      renderedRanges,
+      captureCredentialDigest: credential?.digest ?? null,
+      fps: plan.fps,
+      durationFrames: plan.durationFrames
+    })
+  )
+}
+
+async function renderArtifactInner(
   artifact: BuildArtifact,
   plan: RenderPlan,
   opts: SegmentRenderOptions

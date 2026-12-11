@@ -1,9 +1,19 @@
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { BuildArtifact, RenderPlan } from '@framegantry/schema'
 import { renderArtifact } from '@framegantry/runtime'
 import type { SegmentRenderOptions, SegmentRenderOutput } from '@framegantry/runtime'
-import { encodeFrames } from '@framegantry/postprocess'
+import { encodeFrames, summarizeOutput } from '@framegantry/postprocess'
 import type { AudioTarget, FilmResult, SegmentEncodeInput } from '@framegantry/postprocess'
+import {
+  STRUCTURE_RECORD_DIR,
+  STRUCTURE_RECORD_FILE,
+  attachStructureRecord,
+  readStructureRecord,
+  structureRecordDigest,
+  withOutputFacts
+} from '@framegantry/schema/internal'
+import type { StructureRecord } from '@framegantry/schema/internal'
 
 /** SDK 高层帧渲染入口；渲染状态与续段策略由 runtime 执行。 */
 export async function renderFrames(
@@ -59,5 +69,49 @@ export async function renderFilm(
     durationFrames: o.durationFrames ?? plan.durationFrames,
     status: 'unverified'
   })
+  await finalizeStructureRecord(artifact, plan, outFile, o.outDir)
   return { ...film, render }
+}
+
+/**
+ * 把输出摘要补进结构记录并落盘（QP4-01 的 postprocess 段收尾）。
+ *
+ * 落点是产物目录下的 `internal/structure-record.json`：与构建产物同生命周期，
+ * 但**不是**公开 sidecar、不进 fingerprint、不给门禁读。没有记录时什么也不写。
+ * 写盘失败不改变出片结果（记录是旁证，不是产物的前置条件）。
+ */
+export async function finalizeStructureRecord(
+  artifact: BuildArtifact,
+  plan: RenderPlan,
+  mediaPath: string,
+  outDir: string
+): Promise<StructureRecord | null> {
+  const record = readStructureRecord(artifact)
+  if (!record) return null
+  let next: StructureRecord
+  try {
+    const summary = await summarizeOutput({
+      mediaPath,
+      declared: {
+        fps: plan.fps,
+        durationFrames: plan.durationFrames,
+        outputWidth: plan.outputWidth,
+        outputHeight: plan.outputHeight
+      }
+    })
+    next = withOutputFacts(record, summary)
+    attachStructureRecord(artifact, next)
+  } catch {
+    // 摘要读不出就保住已有记录：不写半份、不把「量不到」写成 0。
+    return record
+  }
+  try {
+    const dir = join(outDir, STRUCTURE_RECORD_DIR)
+    mkdirSync(dir, { recursive: true })
+    const payload = { ...next, recordDigest: structureRecordDigest(next) }
+    writeFileSync(join(dir, STRUCTURE_RECORD_FILE), JSON.stringify(payload, null, 2) + '\n')
+  } catch {
+    // 写盘失败不改变出片结果：记录是旁证，不是产物的前置条件。
+  }
+  return next
 }

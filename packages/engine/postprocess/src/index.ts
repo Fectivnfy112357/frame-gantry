@@ -19,6 +19,9 @@ export * from './mix.ts'
 export * from './encode.ts'
 export * from './grade.ts'
 export * from './labels.ts'
+export * from './output-summary.ts'
+export * from './pixel-metrics.ts'
+export * from './diagnostics.ts'
 
 export interface PostprocessInput {
   framesDir: string
