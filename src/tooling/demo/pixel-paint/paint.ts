@@ -10,6 +10,8 @@ interface Shine {
   width: number
   strength: number
 }
+type Tint = readonly [number, number, number]
+export type TintField = { topLeft?: Tint; topRight?: Tint; bottomLeft?: Tint; bottomRight?: Tint }
 
 export interface ContourAdjustment {
   radius: number[]
@@ -42,6 +44,7 @@ export interface Layer {
     spots?: Array<{ x: number; y: number; rx: number; ry: number; light: number; hue?: number }>
   }
   materialCoordinates?: (x: number, y: number) => readonly [number, number]
+  tintField?: TintField
 }
 
 type Outline = { x: number; y: number }[]
@@ -222,6 +225,12 @@ export function paintPixels({ width, height, background, layers, edgeSampling = 
           stops: [{ at: 0, color: color[0] }, { at: 0.5, color: color[1] }, { at: 1, color: color[2] }] }]
       }).bands[0].colors.map(parseHex)
     const outline = layer.outline ? parseHex(layer.outline) : undefined
+    const tintField = layer.tintField
+    const corners = tintField ? [tintField.topLeft, tintField.topRight, tintField.bottomLeft, tintField.bottomRight] : undefined
+    if (corners?.some((tint) => tint?.some((value, component) =>
+      !Number.isFinite(value) || Math.abs(value) > (component === 0 ? 180 : 1)))) {
+      throw new Error('Material corner tint shifts must be finite and fit the HSL component ranges')
+    }
     const border = area ? 0 : 1
     for (let y = border; y < height - border; y++) {
       for (let x = border; x < width - border; x++) {
@@ -253,8 +262,22 @@ export function paintPixels({ width, height, background, layers, edgeSampling = 
         }
         const tone = Math.min(1, Math.max(0, light))
         const { r, g, b } = tones[Math.round(tone * (tones.length - 1))]
-        const rgb = hue ? rgbToHsl([r, g, b]) : undefined
-        const fill = rgb ? hslToRgb(rgb.h + hue, rgb.s, rgb.l) : [r, g, b]
+        const hsl = hue || corners ? rgbToHsl([r, g, b]) : undefined
+        let hueShift = 0
+        let saturationShift = 0
+        let lightShift = 0
+        if (corners) {
+          const weights = surfaceBasis(materialU, materialV, 2, 2)
+          for (const [index, tint] of corners.entries()) {
+            if (tint) {
+              hueShift += tint[0] * weights[index]
+              saturationShift += tint[1] * weights[index]
+              lightShift += tint[2] * weights[index]
+            }
+          }
+        }
+        const fill = hsl ? hslToRgb(hsl.h + hue + hueShift,
+          Math.max(0, Math.min(1, hsl.s + saturationShift)), Math.max(0, Math.min(1, hsl.l + lightShift))) : [r, g, b]
         const alpha = feather ? Math.min(1, distanceToContour(points, x + .5, y + .5) / feather) : 1
         if (trace && alpha > 0) {
           trace.owner[i] = alpha === 1 ? layerIndex : -1

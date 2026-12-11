@@ -19,6 +19,7 @@ export interface Part {
   resolvedPath?: PathCmd[]
   widthProfile?: WidthProfile
   materialCoordinates?: Layer['materialCoordinates']
+  tintField?: Layer['tintField']
   color: Color
   size: [number, number]
   at?: [Horizontal, Vertical]
@@ -225,6 +226,7 @@ export function drawPixelScene({ cells, rows = cells, pitch, parts, colorAdjustm
     return {
       path,
       ...(part.materialCoordinates ? { materialCoordinates: part.materialCoordinates } : {}),
+      ...(part.tintField ? { tintField: part.tintField } : {}),
       ...(clip ? { clip } : {}),
       ...(part.contour ? { contour: part.contour } : {}),
       ...(part.clipTo && contours.has(part.clipTo) ? { clipContour: contours.get(part.clipTo) } : {}),

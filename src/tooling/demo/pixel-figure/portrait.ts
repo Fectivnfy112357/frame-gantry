@@ -44,6 +44,9 @@ export function buildFigure(draw, alternate = false) {
           lighting: side === 'left' ? 'lacquer' : materialLight('lacquer', -.30),
           tint: side === 'left' ? [-9, -.10, -.03] : [0, 0, .15],
           contrast: side === 'left' ? .6 : 1.25,
+          tintField: side === 'left'
+            ? { topLeft: [11, 0, 0], topRight: [11, 0, 0], bottomRight: [-11, 0, 0] }
+            : { bottomLeft: [11, 0, 0], bottomRight: [-11, 0, 0] },
           contour: silhouette(side === 'left' ? { left: -.0825, top: -.0825, bottom: -.0825 }
             : { left: .11, bottom: -.11 }),
           materialFlow: side === 'right' ? 'along-ribbon' : undefined },
@@ -57,6 +60,8 @@ export function buildFigure(draw, alternate = false) {
         { id: side + '-thigh', shape: stocking, color: 'skin',
           placement: fitted('thigh-' + side, 'stocking-top-' + side, 'sleeve', .65), lighting: 'skin' },
         { id: side + '-stocking', color: 'ink', tint: darkFabric, contrast: alternate ? .75 : .6,
+          tintField: alternate ? undefined : side === 'left' ? { topLeft: [0, .20, 0], bottomRight: [-11, 0, 0] }
+            : { topLeft: [-11, 0, 0], topRight: [-11, 0, 0], bottomLeft: [0, 0, .08], bottomRight: [0, .20, 0] },
           placement: ribbon(['stocking-top-' + side, 'knee-' + side, 'ankle-' + side], 'limb', 'open-ended',
             alternate ? { left: [.9, .86, .8, .72, .7], right: [.9, .86, .8, .72, .7] }
               : side === 'left'
@@ -73,6 +78,7 @@ export function buildFigure(draw, alternate = false) {
       ]),
       { id: 'skirt', shape: alternate ? flare({ opening: .55, hem: 1, slant: .10 }) : 'skirt',
         color: 'ink', tint: alternate ? undefined : [9, -.10, .13],
+        tintField: { topLeft: [0, -.20, 0] },
         contrast: alternate ? undefined : .85,
         contour: silhouette(alternate ? { right: -.16, bottom: .20 } : { right: .32, top: -.11, bottom: -.32 }),
         placement: fitted('waist', 'skirt-hem', 'skirt', 1.35, alternate ? undefined : [1.4, .95, .65]),
@@ -105,6 +111,8 @@ export function buildFigure(draw, alternate = false) {
             alternate ? [0, 1] : [0, .65]), lighting: 'enamel' },
         { id: side + '-cuff', shape: capsule({ lean: .09, taper: .98, roundness: .16 }), color: 'ink',
           tint: alternate ? undefined : [9, -.10, -.01], contrast: alternate ? undefined : 0,
+          tintField: !alternate && side === 'right'
+            ? { topRight: [0, 0, -.08], bottomLeft: [0, -.20, 0], bottomRight: [0, .20, 0] } : undefined,
           contour: alternate ? undefined : silhouette(side === 'left' ? { left: -.32, right: -.32 }
             : { left: -.32, right: -.11, top: .32, bottom: .22 }),
           placement: cover(fitted('elbow-' + side, 'hand-' + side, 'sleeve', .75,
@@ -123,6 +131,7 @@ export function buildFigure(draw, alternate = false) {
         placement: region([between('collar', 'shoulder-left', .52), between('collar', 'neck', .55),
           between('collar', 'shoulder-right', .38), between('collar', 'chest', .22)], .17) }] : []),
       { id: 'hair-cap', shape: 'oval', color: 'cyan', contrast: alternate ? undefined : .3,
+        tintField: alternate ? undefined : { topLeft: [0, -.20, 0], topRight: [11, 0, 0], bottomLeft: [0, -.20, 0] },
         contour: alternate ? undefined : silhouette({ left: -.11, right: .11, top: -.11, bottom: .32 }),
         placement: frame('head', 'head', 'torso'), lighting: 'satin' },
       { id: 'face', shape: lens({ lift: .42, belly: .58, tilt: -.13, squareness: .42 }), color: 'skin',
