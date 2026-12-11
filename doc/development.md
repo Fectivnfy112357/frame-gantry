@@ -1476,11 +1476,13 @@ export interface RunManifest {
 | 解释器与编译 | `packages/engine/compiler/src/assembly.ts` | 阶段/槽位/求解臂、R1/R2/R3 结构判定、`compileAssembly` |
 | 封存 | `packages/engine/compiler/src/credential.ts` | 从盘上 bundle/vendor/资产字节构建 sealed，`compilePlan` 单点封存 |
 | 镜绑定解位姿（A03） | `packages/engine/compiler/src/shot-camera.ts` | 尺度的 `scale`（主体/参照高度 + 取景比例 + 单位）与方向的 `view`（azimuth/elevation/fov/roll）解出逐帧机位与速度：主体在场景原点（约定，非测量）、距离只来自尺度、镜界与声明硬切断开差分；任一镜缺 `scale` 整体返回 null（不拿半张图冒充产位姿） |
+| 响应解算（A03） | `packages/engine/compiler/src/response-track.ts` | 镜声明的 `response.curve`（kind/gain/cap）与绑定量（`binds` 的物理量、`source` 指定主体实例的数值输入，缺省等于 `binds`）解出逐帧响应值（`trailLength`/`trailOpacity`/`roughnessDelta`/`materialEmissive`）：cap 与 gain 全部来自声明，组件不留自己的封顶常量；响应窗口按 `[from,to]` 闭区间取帧，窗口外该帧没有键（不是 0）；主体没有该数值输入 → `E_ASM_R4_RESPONSE_SLOT_MISSING`。按实例规范路径挂到宿主页，组件在 `drawAt` 读 `ctx.response` |
+| 声明兑现审计（A03） | `packages/engine/authoring/src/internal.ts` 的 `auditResponseRealization` | 只吃实测读数：两个不同 cap 的帧摘要相同或尾迹长度极差 ≤ 1 px → `E_RESPONSE_UNCHANGED`（声明改了、画面没变）；实测长度与 `cap × 像素/单位` 超出容差 → `E_RESPONSE_NOT_REALIZED`（画面与声明不符）；没有扫到声明 → `E_RESPONSE_DECLARATION_NOT_SWEPT` |
 | 接纳与分片 | `packages/engine/runtime/src/credential.ts` | 重算可重算面、拒绝理由、`segmentReuseVerdict` |
 
 **拒绝映射（不造码、不加门号）**：图/装配层不可解释抛 `AssemblyRefusal`（继承 `RefuseError`，`reason` 是 `E_ASM_*`），CLI 走既有 F3 → 退出码 11；旗标互斥、文件缺失、非 JSON 等外层输入问题仍是用法错误 20；合法图进入后由既有门禁结果决定 10/12，候选链自身不回 0。捕获接纳失败抛 `RefuseError("E_CAPTURE_CREDENTIAL_ABSENT" | "E_CAPTURE_CREDENTIAL_MISMATCH")`，同样 11，且不产生帧目录；它不是 `GateVerdict`，`--force`/waiver 对它无效。
 
-**用例**：`UT-QC-01`～`UT-QC-04`（契约：版本/字段/禁绑定、有界、规范路径、求解级别与 authoring 一致）、`UT-QC-05`～`UT-QC-10`（解析：覆盖/补充/冲突/根内重复/版本不回落/夹具根/额外根越界与缺失）、`UT-QC-11`～`UT-QC-13`（阶段/槽位/求解臂）、`UT-QC-14`（分片续用判据）、`SIL-QC-01`（超预算不降级、错阶段不换臂、未知槽位不吞）、`CT-QC-01`（凭据可复算 + 篡改 bundle 后接纳拒绝且不出帧）、`CT-QC-02`（安装态来源与项目根覆盖）、`CT-QC-04`～`CT-QC-06`（R1/R2/R3 结构正反例）、`CT-QC-07`（CLI 11/20/12 三分）、`CT-QC-12`（一实体多表象：契约接纳、记录多表象、同名不同实体仍拒、额外表象未绑定/重复/被两实体认领各自拒绝）、`CT-QC-14`（A03：绑定曲线缺 scale 报 `E_ASM_R4_SCALE_MISSING`、有 scale 时记录 camera 为 `confirmed/solve` 且宿主页带逐帧机位、跨镜位姿断开差分）。
+**用例**：`UT-QC-01`～`UT-QC-04`（契约：版本/字段/禁绑定、有界、规范路径、求解级别与 authoring 一致）、`UT-QC-05`～`UT-QC-10`（解析：覆盖/补充/冲突/根内重复/版本不回落/夹具根/额外根越界与缺失）、`UT-QC-11`～`UT-QC-13`（阶段/槽位/求解臂）、`UT-QC-14`（分片续用判据）、`SIL-QC-01`（超预算不降级、错阶段不换臂、未知槽位不吞）、`CT-QC-01`（凭据可复算 + 篡改 bundle 后接纳拒绝且不出帧）、`CT-QC-02`（安装态来源与项目根覆盖）、`CT-QC-04`～`CT-QC-06`（R1/R2/R3 结构正反例）、`CT-QC-07`（CLI 11/20/12 三分）、`CT-QC-12`（一实体多表象：契约接纳、记录多表象、同名不同实体仍拒、额外表象未绑定/重复/被两实体认领各自拒绝）、`CT-QC-14`（A03：绑定曲线缺 scale 报 `E_ASM_R4_SCALE_MISSING`、有 scale 时记录 camera 为 `confirmed/solve` 且宿主页带逐帧机位、跨镜位姿断开差分；声明的曲线进渲染链——响应值按实例逐帧进宿主页、改 cap 注入值跟着改、绑定源不在主体输入里报 `E_ASM_R4_RESPONSE_SLOT_MISSING`）、`UT-QC-15`（响应解算：cap/gain 驱动值、`source` 另指输入、窗口外无键、缺输入拒绝、旧图无 curve 不产响应）。
 
 **未证**：R1/R2/R3 只做结构判定，不做语义识别；遮挡取证目前只有 `operations[].visible` 的合成期可见性见证（§3.17）；A03 的尺度参照、响应式反馈与镜绑定位姿已按 §3.17 落地（安装态证据见 QP4 回执），剩余缺口是**真实三维附件与真实素材**（QP1-03 的模型/贴图/环境那部分，U-A 未到）；真 HyperFrames 的分片续渲只验证了纯判据 `segmentReuseVerdict`，没有跑多段续渲；`--assembly` 不支持 `--range`/`--segments`（显式 20，不静默忽略）。
 
@@ -1513,7 +1515,7 @@ export interface RunManifest {
 
 ### 3.17 结构证据、按需体检与切换前取证（QP4）：内部记录、320 px 指标、诊断入口与安装态覆盖
 
-**状态**：内部记录与体检都是**旁证**，不在渲染/创作主路径上、不进 fingerprint、不给门禁读；安装态覆盖证据是候选包（`0.1.1-local.11`）的取证结果，不表示已切生产入口。
+**状态**：内部记录与体检都是**旁证**，不在渲染/创作主路径上、不进 fingerprint、不给门禁读；安装态覆盖证据是候选包（`0.1.1-local.13`）的取证结果，不表示已切生产入口。
 
 | 落点 | 文件 | 拥有的事实 |
 | --- | --- | --- |
@@ -1541,9 +1543,9 @@ export interface RunManifest {
 
 **用例**：`UT-QC-01`（320 px 尺寸/取整/加权统计/真实帧复算/全黑片缺值）、`UT-QC-02`（黑场有凭证与无凭证成对、错证据不豁免、部分覆盖不豁免、分母不变）、`CT-QC-04`（操作链延迟与归并冲突）、`CT-QC-05`（实体去重与未声明实例）、`CT-QC-06`（相机等速/停住/硬切不差分、记录不可枚举与版本校验）、`CT-QC-07`（读只读、版本不符不读、预设不可比不给差值、静态调用面、CLI 入口）。
 
-**未证**：结构记录目前只在候选装配线（`compileAssembly` + `renderFilm`）产出；生产 `Project` 路径没有接入（QP4 不切生产）。字幕轨与字号两节在候选声明面没有字段（`undeclared`），机器可证的只有「声明值」这一层；投影框与解析字号要等排版结果进编译。相机位姿只在调用方提供可求解相机计划时才有；装配图的镜绑定（subject/reference）不产生位姿。首次可见的 `confirmed` 只在调用方**显式跑过见证**（双份渲染 + 整帧逐像素差）时成立；`compileAssembly` 自身不渲染，生产装配线仍产出 `declared-unconfirmed`。见证区分不开「完全遮没」与「未进入画面」，也不覆盖半透明目标的「透出多少」。
+**未证**：结构记录目前只在候选装配线（`compileAssembly` + `renderFilm`）产出；生产 `Project` 路径没有接入（QP4 不切生产）。字幕轨与字号两节在候选声明面没有字段（`undeclared`），机器可证的只有「声明值」这一层；投影框与解析字号要等排版结果进编译。相机位姿在两条路之一成立：调用方提供可求解相机计划，或装配镜同时给出 `scale`（由镜绑定解出 `confirmed/solve`）；只有 `subject/reference` 没有 `scale` 时仍不产生位姿（已声明未证实）。首次可见的 `confirmed` 只在调用方**显式跑过见证**（双份渲染 + 整帧逐像素差）时成立；`compileAssembly` 自身不渲染，生产装配线仍产出 `declared-unconfirmed`。见证区分不开「完全遮没」与「未进入画面」，也不覆盖半透明目标的「透出多少」。
 
-**A03 的边（本轮落地，安装态证据见 QP4 回执）**：装配镜可声明 `scale`（主体/参照高度、单位、取景比例）与 `view`（方向），`shot-camera.ts` 由此解出逐帧机位并让结构记录 camera 节变成 `confirmed(solve)`；声明了绑定曲线（`response.curve`）却没有 `scale` 会被 `E_ASM_R4_SCALE_MISSING` 拒绝。随包新增 `shot.scale-flight`（three）画 1.0 单位参照杆、速度绑定尾迹（封顶）与遮挡响应标记。仍不覆盖：真实三维附件（模型/贴图/环境，U-A 未到）、半透明与曝光窗里的遮挡整合（QP3-04）、三维物理尺度与真实米制的换算（声明 `unit` 只是单位标签，不做跨单位换算）。
+**A03 的边（本轮落地，安装态证据见 QP4 回执）**：装配镜可声明 `scale`（主体/参照高度、单位、取景比例）与 `view`（方向），`shot-camera.ts` 由此解出逐帧机位并让结构记录 camera 节变成 `confirmed(solve)`；声明了绑定曲线（`response.curve`）却没有 `scale` 会被 `E_ASM_R4_SCALE_MISSING` 拒绝。`response` 另有 `binds`（速度/高度）与 `source`（主体实例的数值输入，缺省等于 `binds`）：`response-track.ts` 按声明算出逐帧响应值并注入 `ctx.response`，尾迹长度/不透明度与材质自发光强度、粗糙度偏移由它驱动，组件不再自带封顶常量；绑定源不存在时 `E_ASM_R4_RESPONSE_SLOT_MISSING` 拒绝。随包 `shot.scale-flight`（three）画 1.0 单位参照杆、响应驱动的尾迹、固定位置的材质响应板与遮挡响应标记。仍不覆盖：真实三维附件（模型/贴图/环境，U-A 未到）、半透明与曝光窗里的遮挡整合（QP3-04）、三维物理尺度与真实米制的换算（声明 `unit` 只是单位标签，不做跨单位换算）；「声明改了画面必须变」只在调用方按 `auditResponseRealization` 自查时成立，引擎本身不重渲。
 
 ## 5. 规格与实现的差异登记
 

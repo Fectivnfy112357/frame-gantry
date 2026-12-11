@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { resolveScale } from '../../../packages/engine/authoring/src/motion/scale.ts'
-import { resolveResponse, auditTrailBinding } from '../../../packages/engine/authoring/src/motion/response.ts'
+import {
+  resolveResponse,
+  auditTrailBinding,
+  auditResponseRealization
+} from '../../../packages/engine/authoring/src/motion/response.ts'
 
 /** UT-QC-09：A03 的 R4 原子——尺度参照与响应式反馈。(A03) */
 test('UT-QC-09 尺度参照：距离由主体高度与取景比例解出，像素比例随画幅线性', () => {
@@ -46,6 +50,8 @@ test('UT-QC-09 响应曲线：三种曲线单调、封顶不越界、切镜断�
   assert.ok(lo.trailLength < mid.trailLength && mid.trailLength < hi.trailLength)
   assert.equal(hi.trailLength, 1.8, '快到封顶时正好是 cap')
   assert.ok(hi.roughnessDelta <= 0)
+  assert.ok(lo.materialEmissive < mid.materialEmissive && mid.materialEmissive < hi.materialEmissive)
+  assert.equal(hi.materialEmissive, 1, '归一化 x 到 1 时自发光强度为 1')
   const cut = resolveResponse({ curve, binds: 'speed', frame: 12, speed: 10, height: 0, cuts: [5, 9] })
   assert.equal(cut.cutResetFrame, 9)
   assert.equal(
@@ -78,4 +84,51 @@ test('UT-QC-09 尾迹审计：随速度变化的通过，恒定尾迹（伪拖�
     { frame: 10, value: 20.1, trailPx: 62 }
   ])
   assert.equal(noSweep.code, 'E_RESPONSE_TRAIL_NO_SWEEP')
+})
+
+test('UT-QC-09 声明兑现审计：cap 改了画面必须变、长度要对上声明；恒定画面与不符长度都被拒', () => {
+  // 320×180、35°、主体 1.6 单位占 0.3 画幅 → 33.75 px/单位（与安装态证据同一口径）
+  const pxPerUnit = 33.75
+  const ok = auditResponseRealization({
+    pxPerUnit,
+    samples: [
+      { cap: 0.5, trailPx: 17, frameDigest: 'a' },
+      { cap: 1.8, trailPx: 61, frameDigest: 'b' }
+    ]
+  })
+  assert.equal(ok.ok, true, ok.detail)
+  assert.match(ok.detail, /cap=0\.5 expected=16\.88px/)
+  assert.match(ok.detail, /cap=1\.8 expected=60\.75px/)
+
+  const unchanged = auditResponseRealization({
+    pxPerUnit,
+    samples: [
+      { cap: 0.5, trailPx: 61, frameDigest: 'same' },
+      { cap: 1.8, trailPx: 61, frameDigest: 'same' }
+    ]
+  })
+  assert.equal(unchanged.code, 'E_RESPONSE_UNCHANGED')
+
+  const constantTrail = auditResponseRealization({
+    pxPerUnit,
+    samples: [
+      { cap: 0.5, trailPx: 61 },
+      { cap: 1.8, trailPx: 61 }
+    ]
+  })
+  assert.equal(constantTrail.code, 'E_RESPONSE_UNCHANGED')
+
+  const notRealized = auditResponseRealization({
+    pxPerUnit,
+    samples: [
+      { cap: 0.5, trailPx: 30, frameDigest: 'a' },
+      { cap: 1.8, trailPx: 61, frameDigest: 'b' }
+    ]
+  })
+  assert.equal(notRealized.code, 'E_RESPONSE_NOT_REALIZED')
+  assert.match(notRealized.detail, /declares 16\.88px/)
+
+  const notSwept = auditResponseRealization({ pxPerUnit, samples: [{ cap: 0.5, trailPx: 17 }] })
+  assert.equal(notSwept.code, 'E_RESPONSE_DECLARATION_NOT_SWEPT')
+  assert.throws(() => auditResponseRealization({ pxPerUnit: 0, samples: [] }), /E_RESPONSE_AUDIT_SCALE/)
 })

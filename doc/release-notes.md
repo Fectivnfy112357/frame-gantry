@@ -37,6 +37,14 @@
 
 同一轮补了一处加性边界的收口：归属检查只对 `additionalInstances` 生效——两个实体共享同一个主 `instance`、且都省略 `additionalInstances` 的旧图仍可编译；额外表象抢任何实体的既有实例仍被 `E_ASM_R2_INSTANCE_CLAIMED` 拒绝。
 
+### 声明的响应曲线驱动画面（A03 补齐，候选包 `0.1.1-local.13`）
+
+`response` 新增可选 `source`：绑定量取自主体实例的哪一个数值输入（缺省等于 `binds`）。声明了 `curve` 的镜由 `response-track.ts` 解出逐帧响应值，按实例注入宿主页的 `ctx.response`；尾迹长度/不透明度与材质自发光强度、粗糙度偏移都由声明值驱动，组件不再自带封顶常量。绑定源不在主体声明的输入里 → `E_ASM_R4_RESPONSE_SLOT_MISSING`（装配拒绝，退出码 11，不出帧）；没有声明 `curve` 的旧图行为不变。旧的「只是效果区间」的 `response` 仍按原义通过。
+
+新增审计 `auditResponseRealization`（`@framegantry/authoring/internal` 私有子路径，不进包根导出）：两个不同 cap 的帧摘要相同、或尾迹长度极差 ≤ 1 px → `E_RESPONSE_UNCHANGED`；实测长度与 `cap × 像素/单位` 超出容差 → `E_RESPONSE_NOT_REALIZED`；没有可扫的声明 → `E_RESPONSE_DECLARATION_NOT_SWEPT`。它只判读数，不重渲、不改出片。
+
+随包的 `shot.scale-flight` 改为响应驱动：尾迹只来自 `ctx.response`，另加一块固定位置的材质响应板（自发光强度、粗糙度随绑定量变化，便于在同一屏幕区域测量），`speed` 输入改为决定本次横穿跨度。**未声明 `curve` 时该组件不再画尾迹**——不拿组件常量顶替声明。仍未发布、未切生产入口。
+
 
 ### 场景层色彩按 v1 映射出帧（three 通道）
 

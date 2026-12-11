@@ -31,6 +31,8 @@ export interface ResponseValue {
   trailLength: number
   trailOpacity: number
   roughnessDelta: number
+  /** 自发光强度（材质档响应，0..1）：与 s 同向，供组件把「速度/高度」落到材质上。 */
+  materialEmissive: number
   cutResetFrame: number | null
 }
 
@@ -62,6 +64,7 @@ export function resolveResponse(input: ResponseInput): ResponseValue {
     trailLength: curve.cap * s,
     trailOpacity: 0.2 + 0.7 * s,
     roughnessDelta: -0.3 * s,
+    materialEmissive: s,
     cutResetFrame: cutResetFrame >= 0 ? cutResetFrame : null
   }
 }
@@ -124,4 +127,110 @@ export function auditTrailBinding(samples: readonly TrailAuditSample[]): TrailAu
     }
   }
   return { ok: true, code: null, detail: 'r=' + r.toFixed(3) }
+}
+
+export interface ResponseRealizationSample {
+  /** 声明里的 cap（同一曲线、同一 gain、同一 binds）。 */
+  cap: number
+  /** 实测尾迹像素长度（同一帧、同一量法）。 */
+  trailPx: number
+  /** 该帧画面摘要；两臂相同即「声明改了、画面没变」。 */
+  frameDigest?: string
+}
+
+export interface ResponseRealizationResult {
+  ok: boolean
+  code: 'E_RESPONSE_DECLARATION_NOT_SWEPT' | 'E_RESPONSE_UNCHANGED' | 'E_RESPONSE_NOT_REALIZED' | null
+  detail: string
+}
+
+/**
+ * 声明兑现审计：声明的 cap 必须真的改画面，而且画面长度要落在声明算出的像素上。
+ *
+ * 判据（按顺序）：
+ *  - 少于两个 cap 不同的样本 → E_RESPONSE_DECLARATION_NOT_SWEPT（没扫到声明，不是通过）；
+ *  - 两臂画面摘要相同、或尾迹像素极差 <= 1 px → E_RESPONSE_UNCHANGED（声明改了、画面没变）；
+ *  - 实测长度与「cap × 像素/单位」相差超过容差 → E_RESPONSE_NOT_REALIZED（画面与声明不符）；
+ *  - 否则通过，detail 记每臂的声明期望值与实测值。
+ *
+ * 它只吃实测读数，不读像素、不重渲：渲染与量法由调用方负责，这里只判「声明与观测是否同一事实」。
+ */
+export function auditResponseRealization(input: {
+  pxPerUnit: number
+  samples: readonly ResponseRealizationSample[]
+  tolerancePct?: number
+}): ResponseRealizationResult {
+  const pxPerUnit = input && input.pxPerUnit
+  if (typeof pxPerUnit !== 'number' || !Number.isFinite(pxPerUnit) || pxPerUnit <= 0) {
+    throw new Error('E_RESPONSE_AUDIT_SCALE: /pxPerUnit must be a finite positive number')
+  }
+  const tolerance = input.tolerancePct === undefined ? 0.15 : input.tolerancePct
+  if (typeof tolerance !== 'number' || !Number.isFinite(tolerance) || tolerance <= 0) {
+    throw new Error('E_RESPONSE_AUDIT_TOLERANCE: /tolerancePct must be a finite positive number')
+  }
+  const samples = Array.isArray(input.samples) ? input.samples : []
+  if (samples.length < 2) {
+    return {
+      ok: false,
+      code: 'E_RESPONSE_DECLARATION_NOT_SWEPT',
+      detail: 'need at least two samples with different declared caps'
+    }
+  }
+  for (const s of samples) {
+    if (!s || typeof s.cap !== 'number' || !Number.isFinite(s.cap) || s.cap <= 0) {
+      throw new Error('E_RESPONSE_AUDIT_CAP: every sample needs a finite positive cap')
+    }
+    if (typeof s.trailPx !== 'number' || !Number.isFinite(s.trailPx) || s.trailPx < 0) {
+      throw new Error('E_RESPONSE_AUDIT_TRAIL: every sample needs a finite non-negative trailPx')
+    }
+  }
+  const caps = samples.map((s) => s.cap)
+  if (Math.max(...caps) - Math.min(...caps) <= 1e-9) {
+    return {
+      ok: false,
+      code: 'E_RESPONSE_DECLARATION_NOT_SWEPT',
+      detail: 'declared caps do not sweep'
+    }
+  }
+  const digests = samples.map((s) => s.frameDigest).filter((d): d is string => typeof d === 'string')
+  if (digests.length === samples.length && new Set(digests).size === 1) {
+    return {
+      ok: false,
+      code: 'E_RESPONSE_UNCHANGED',
+      detail: 'the declared cap changed but every sample frame is identical (' + digests[0] + ')'
+    }
+  }
+  const trails = samples.map((s) => s.trailPx)
+  if (Math.max(...trails) - Math.min(...trails) <= 1) {
+    return {
+      ok: false,
+      code: 'E_RESPONSE_UNCHANGED',
+      detail: 'the declared cap changed but the measured trail length is constant'
+    }
+  }
+  const rows: string[] = []
+  for (const s of samples) {
+    const expected = s.cap * pxPerUnit
+    const delta = Math.abs(s.trailPx - expected) / Math.max(1e-9, expected)
+    rows.push('cap=' + s.cap + ' expected=' + expected.toFixed(2) + 'px measured=' + s.trailPx + 'px')
+    if (delta > tolerance) {
+      return {
+        ok: false,
+        code: 'E_RESPONSE_NOT_REALIZED',
+        detail:
+          'cap=' +
+          s.cap +
+          ' declares ' +
+          expected.toFixed(2) +
+          'px at ' +
+          pxPerUnit +
+          ' px/unit, measured ' +
+          s.trailPx +
+          'px (' +
+          (delta * 100).toFixed(1) +
+          '% off)'
+      }
+    }
+  }
+  return { ok: true, code: null, detail: rows.join('; ') }
 }

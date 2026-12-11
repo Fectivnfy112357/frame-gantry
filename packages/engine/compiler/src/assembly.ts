@@ -32,6 +32,7 @@ import { compilePlan } from './index.ts'
 import { resolveTheme } from './theme-resolve.ts'
 import { buildDeclaredStructure } from './structure-record.ts'
 import { solveShotTrack } from './shot-camera.ts'
+import { solveResponseTrack } from './response-track.ts'
 import { resolveScale } from '@framegantry/authoring/internal'
 
 /**
@@ -634,6 +635,9 @@ export function interpretAssembly(
     }
   })
 
+  // R4：响应绑定必须落到主体声明的数值输入上（声明了 curve 却没有可取的量 → 拒绝）。
+  faults.push(...solveResponseTrack(doc).faults)
+
   const stages: Record<string, { stage: string; rootKind: string }> = {}
   for (const c of components) stages[c.id + '@' + c.version] = { stage: c.stage, rootKind: c.rootKind }
   return { faults, interpretation: { components, atoms, stages } }
@@ -751,6 +755,8 @@ export async function compileAssembly(input: unknown, opts: AssemblyCompileOptio
   mkdirSync(join(opts.outDir, 'frames'), { recursive: true })
   // A03：镜绑定 + 尺度参照 → 逐帧位姿。缺参照时 shotTrack 为 null，行为与之前一致。
   const shotTrack = solveShotTrack(doc, { frameHeightPx: resolved.plan.compositionHeight })
+  // A03：声明曲线 + 绑定量 → 逐帧响应值，按实例注入宿主（组件在 drawAt 读 ctx.response）。
+  const responseTrack = solveResponseTrack(doc)
   const artifact = await compilePlan(
     resolved.plan,
     resolved.instances,
@@ -773,7 +779,8 @@ export async function compileAssembly(input: unknown, opts: AssemblyCompileOptio
         stages: interpreted.interpretation.stages,
         atoms: interpreted.interpretation.atoms
       },
-      ...(shotTrack ? { cameraTrack: shotTrack.hostTrack } : {})
+      ...(shotTrack ? { cameraTrack: shotTrack.hostTrack } : {}),
+      ...(responseTrack.track ? { responseTrack: responseTrack.track.byInstance } : {})
     },
     { bundleInputs: {} }
   )

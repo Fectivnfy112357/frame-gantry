@@ -57,23 +57,9 @@ async function compileInto(name: string, d: AssemblyDoc) {
   })
 }
 
-test('CT-QC-14 无参照失败：声明了绑定曲线却没有 scale → E_ASM_R4_SCALE_MISSING', () => {
-  const d = doc()
-  const noScale = {
-    ...d,
-    camera: {
-      shots: [
-        {
-          ...d.camera!.shots[0]!,
-          scale: undefined,
-          response: { stage: 'three' as const, from: 0, to: 11, curve: { kind: 'linear' as const, gain: 20, cap: 1.8 } }
-        }
-      ]
-    }
-  } as AssemblyDoc
-  // 校验器只看结构；承载 instance 的解析用一个最小 resolution
+function flightResolution() {
   const manifest = JSON.parse(readFileSync(join(root, 'components/shots/scale-flight/manifest.json'), 'utf8'))
-  const resolution = {
+  return {
     ok: true as const,
     faults: [],
     components: [
@@ -91,7 +77,24 @@ test('CT-QC-14 无参照失败：声明了绑定曲线却没有 scale → E_ASM_
     roots: [{ kind: 'packaged' as const, path: join(root, 'components') }],
     extras: []
   }
-  const out = interpretAssembly(noScale, resolution)
+}
+
+test('CT-QC-14 无参照失败：声明了绑定曲线却没有 scale → E_ASM_R4_SCALE_MISSING', () => {
+  const d = doc()
+  const noScale = {
+    ...d,
+    camera: {
+      shots: [
+        {
+          ...d.camera!.shots[0]!,
+          scale: undefined,
+          response: { stage: 'three' as const, from: 0, to: 11, curve: { kind: 'linear' as const, gain: 20, cap: 1.8 } }
+        }
+      ]
+    }
+  } as AssemblyDoc
+  // 校验器只看结构；承载 instance 的解析用一个最小 resolution
+  const out = interpretAssembly(noScale, flightResolution())
   assert.equal(out.faults[0]!.code, 'E_ASM_R4_SCALE_MISSING')
   assert.equal(out.faults[0]!.pointer, '/camera/shots/0/scale')
 })
@@ -157,4 +160,83 @@ test('CT-QC-14 跨镜：位姿在镜界断开，速度不跨镜差分', async ()
     '跨镜不做速度差分'
   )
   assert.notDeepEqual(value.frames[0]!.position, value.frames[6]!.position, '两镜方向不同，位姿必须不同')
+})
+
+test('CT-QC-14 声明的曲线进渲染链：响应值按实例逐帧注入宿主页；绑定取不到值就拒绝', async () => {
+  const plain = doc()
+  const withResponse = doc({
+    camera: {
+      shots: [
+        {
+          ...plain.camera!.shots[0]!,
+          response: {
+            stage: 'three' as const,
+            from: 0,
+            to: 11,
+            curve: { kind: 'linear' as const, gain: 20, cap: 1.8 },
+            binds: 'speed' as const,
+            source: 'speed'
+          }
+        }
+      ]
+    }
+  } as Partial<AssemblyDoc>)
+  const compiled = await compileInto('with-response', withResponse)
+  const html = readFileSync(compiled.artifact.entry, 'utf8')
+  // speed 12 / gain 20 = 0.6 → cap 1.8 × 0.6 = 1.08；材质强度 0.6
+  assert.ok(html.includes('"rsp":{"0":{"frame":0,"binds":"speed","x":0.6'), '响应值必须按绝对帧进宿主页')
+  assert.ok(html.includes('"source":"speed","value":12'), '绑定量与取值来源必须一起进宿主页')
+  assert.ok(html.includes('"trailLength":1.08'), 'cap 与 gain 的乘积必须进宿主页')
+  assert.ok(html.includes('"materialEmissive":0.6'), '材质响应值必须进宿主页')
+  const withoutResponse = await compileInto('without-response', doc())
+  assert.ok(
+    !readFileSync(withoutResponse.artifact.entry, 'utf8').includes('"rsp":'),
+    '没有声明响应时宿主页不多出字段（缺省为 null）'
+  )
+  // 改声明（cap 0.5）宿主页必须跟着变：同一速度下尾迹值不同
+  const small = await compileInto(
+    'with-response-small',
+    doc({
+      camera: {
+        shots: [
+          {
+            ...plain.camera!.shots[0]!,
+            response: {
+              stage: 'three' as const,
+              from: 0,
+              to: 11,
+              curve: { kind: 'linear' as const, gain: 20, cap: 0.5 },
+              binds: 'speed' as const
+            }
+          }
+        ]
+      }
+    } as Partial<AssemblyDoc>)
+  )
+  const smallHtml = readFileSync(small.artifact.entry, 'utf8')
+  assert.ok(smallHtml.includes('"trailLength":0.3'), 'cap 改小，注入值必须跟着改')
+  assert.notEqual(smallHtml, html)
+
+  // 绑定源不在主体输入里 → 具名拒绝
+  const missing = interpretAssembly(
+    doc({
+      camera: {
+        shots: [
+          {
+            ...plain.camera!.shots[0]!,
+            response: {
+              stage: 'three' as const,
+              from: 0,
+              to: 11,
+              curve: { kind: 'linear' as const, gain: 20, cap: 1.8 },
+              source: 'nope'
+            }
+          }
+        ]
+      }
+    } as Partial<AssemblyDoc>),
+    flightResolution()
+  )
+  assert.equal(missing.faults[0]!.code, 'E_ASM_R4_RESPONSE_SLOT_MISSING')
+  assert.equal(missing.faults[0]!.pointer, '/camera/shots/0/response/source')
 })

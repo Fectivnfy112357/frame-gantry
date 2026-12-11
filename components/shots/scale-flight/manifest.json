@@ -17,6 +17,7 @@
       "color.muted",
       "material.roughness",
       "material.metalness",
+      "material.emissive",
       "light.key.intensity",
       "light.key.color",
       "light.fill.intensity",

@@ -248,6 +248,11 @@ export interface AssemblyCameraShot {
     curve?: { kind: 'linear' | 'ease' | 'expo'; gain: number; cap: number }
     /** 响应绑定的物理量（加性）：缺省为速度。 */
     binds?: 'speed' | 'height'
+    /**
+     * 绑定量取自主体实例的哪一个数值输入（加性）：缺省等于 binds。
+     * 名称不同（例如 binds=height 而输入叫 altitude）时必须写，否则按缺省找不到槽位而拒绝。
+     */
+    source?: string
   }
   /**
    * R4 尺度参照（加性）：主体与参照物的已知物理高度 + 目标取景比例。
@@ -286,7 +291,8 @@ const cameraShotSchema = z.strictObject({
           cap: z.number().positive()
         })
         .optional(),
-      binds: z.enum(['speed', 'height']).optional()
+      binds: z.enum(['speed', 'height']).optional(),
+      source: z.string().min(1).max(60).optional()
     })
     .optional(),
   scale: z

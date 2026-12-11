@@ -29,6 +29,7 @@ import {
 import { RASTER_ADAPTER_ENTRY, RASTER_VENDOR_FILE } from './adapters/raster.ts'
 import { planAssets, copyAssets, assetMapOf, requiredAssetUrls } from './assets.ts'
 import { renderHostHtml } from './host-template.ts'
+import type { ResponseFrameValue } from './response-track.ts'
 import { PRIMITIVES_VENDOR_FILE, resolvePrimitiveModules } from './primitives/custom.ts'
 import { computeClosure } from './closure.ts'
 import { sealCaptureIntoArtifact } from './credential.ts'
@@ -120,6 +121,8 @@ export interface CompileOptions {
   }
   /** A03：装配线的逐帧机位（尺度参照解出）。只走宿主注入，不进 RenderPlan（冻结契约不动）。 */
   cameraTrack?: Array<{ frame: number; position: number[]; target: number[]; fov: number }>
+  /** A03：装配镜声明的响应曲线解出的逐帧响应值（实例规范路径 → 绝对帧 → 值）；缺省无。 */
+  responseTrack?: Record<string, Record<number, ResponseFrameValue>>
 }
 
 function globalNameFor(index: number): string {
@@ -394,7 +397,8 @@ export async function compilePlan(
     preloadAssets,
     customPrimitives,
     faults: opts.faults,
-    ...(opts.cameraTrack ? { cameraTrack: opts.cameraTrack } : {})
+    ...(opts.cameraTrack ? { cameraTrack: opts.cameraTrack } : {}),
+    ...(opts.responseTrack ? { responseTrack: opts.responseTrack } : {})
   })
   writeFileSync(join(workDir, 'index.html'), html)
 

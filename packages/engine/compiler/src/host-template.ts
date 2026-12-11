@@ -4,6 +4,7 @@ import type { PixiInstanceConfig } from './adapters/pixi.ts'
 import { READY_AGGREGATION_SOURCE } from './ready.ts'
 import { SUPERSAMPLE_POLICY, SUPERSAMPLE_PAGE_INLINE } from './supersample.ts'
 import { AUTHORING_PAGE_INLINE } from './authoring-channel.ts'
+import type { ResponseFrameValue } from './response-track.ts'
 
 export type CompileFault =
   | 'no-root' // SIL-02：去掉 <main data-composition-id>
@@ -66,6 +67,8 @@ export interface HostTemplateInput {
   faults?: CompileFault[]
   /** A03：镜头尺度参照解出的逐帧位姿（装配线专用）；缺省时组件自己管相机，行为不变。 */
   cameraTrack?: Array<{ frame: number; position: number[]; target: number[]; fov: number }>
+  /** A03：装配镜声明的响应曲线解出的逐帧响应值（实例规范路径 → 绝对帧 → 值）；缺省无。 */
+  responseTrack?: Record<string, Record<number, ResponseFrameValue>>
 }
 
 function esc(s: string): string {
@@ -213,7 +216,15 @@ export function renderHostHtml(input: HostTemplateInput): string {
     scripts,
     assetMapScript,
     '<script>',
-    bootstrap(plan, instances, faults, themeTokens, input.customPrimitives ?? [], input.cameraTrack),
+    bootstrap(
+      plan,
+      instances,
+      faults,
+      themeTokens,
+      input.customPrimitives ?? [],
+      input.cameraTrack,
+      input.responseTrack
+    ),
     '</script>',
     '</body></html>',
     ''
@@ -226,7 +237,8 @@ function bootstrap(
   faults: CompileFault[],
   themeTokens: Record<string, string>,
   customPrimitives: Array<{ file: string; globalName: string }> = [],
-  cameraTrack: HostTemplateInput['cameraTrack'] = undefined
+  cameraTrack: HostTemplateInput['cameraTrack'] = undefined,
+  responseTrack: HostTemplateInput['responseTrack'] = undefined
 ): string {
   const data = instances.map((i) => ({
     p: i.instancePath,
@@ -239,6 +251,8 @@ function bootstrap(
     slots: i.slots,
     a: i.allowedTokens,
     ...(i.rect ? { r: i.rect } : {}),
+    // A03：响应值按绝对帧注入（窗口外的帧没有键 → ctx.response 为 null，不是 0）
+    ...(responseTrack && responseTrack[i.instancePath] ? { rsp: responseTrack[i.instancePath] } : {}),
     ...(i.three ? { t: i.three } : {}),
     ...(i.pixi ? { x: i.pixi } : {})
   }))
@@ -442,8 +456,10 @@ function bootstrap(
     '      window.__renderSdk.themeViolations.push({ instance: o.inst.p, token: role })',
     '      if (window.__renderSdk.themeViolations.length <= 20) console.warn("__renderSdk:theme-violation " + JSON.stringify({ instance: o.inst.p, token: role }))',
     '    }',
+    // A03：声明曲线解出的响应值（按绝对帧）；窗口外为 null——没有声明就是没有，不拿 0 冒充
+    '    var rsp = o.inst.rsp && o.inst.rsp[f] ? o.inst.rsp[f] : null',
     '    var ctx = {',
-    '      frameIndex: f - o.inst.s, filmTime: f / FPS, fps: FPS, instanceSeed: o.inst.seed, slots: o.inst.slots, el: el, theme: o.theme,',
+    '      frameIndex: f - o.inst.s, filmTime: f / FPS, fps: FPS, instanceSeed: o.inst.seed, slots: o.inst.slots, el: el, theme: o.theme, response: rsp,',
     '      style: function (role) { noteRole(role); return cssVar(role) },',
     '      fill: function (role) { noteRole(role); if (BACKDROP) BACKDROP.style.background = cssVar(role) },',
     '      stroke: function (role, w) { noteRole(role); if (el) { el.style.borderColor = cssVar(role); el.style.borderWidth = (typeof w === "number" ? w : 1) + "px"; el.style.borderStyle = "solid" } },',
