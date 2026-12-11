@@ -1350,11 +1350,17 @@ export interface RunManifest {
 
 #### 3.13.2 冻结脸部造型的引擎重绘实验
 
-验证分支实现，main 未包含。实现位于 `codex/figure-authoring-probe-20261211@1ed7357`，基线为同分支 `71e23aa` 的客户端造型及其 Chrome 单帧。客户端通过注入的 `raster.renderVectorArtwork(source)` 传入原有造型数据。引擎解析有限的矢量子集，求曲线边界、线性和径向渐变的映射、组内裁剪及绘制顺序，返回透明 Canvas。目标 PNG 仅供比对。曲线极值和相对路径的回归用例为 `UT-RASTER-19`。
+已结束的验证分支实验，保留于 `codex/figure-authoring-probe-20261211@1ed7357`，main 未包含。基线为同分支 `71e23aa` 的客户端造型及其 Chrome 单帧。该次实验由客户端传入矢量造型，观测引擎独立重绘的保真度。参数化实验改用由引擎生成的几何，入口见下一节。
 
 第五轮在真实 Chrome 以 352 × 558 出帧，与第三轮的 PNG 摘要相同。对比冻结客户端帧，29 个 RGB 像素有差异，均在头部裁切内。发束明暗区与眉毛区各有 2 个像素相差 1 个色阶，最大通道差 23 出现在画面右侧眼睛边缘。第四轮在合成之后应用组裁剪使差异扩大到 210 个像素，因此保留逐条绘制命令共享裁剪的方式。证据见 `out/figure-authoring-probe/engine-face-round-5/receipt.json` 和第三轮目录下的 `client-vs-engine.png`。单帧渲染 CLI 退出码为 12，未执行交付判定。
 
 这次实验覆盖完整矢量输入经引擎重绘的单帧保真度。从少量语义参数求出新脸型以及换姿态后重算造型，仍需独立验证。
+
+#### 3.13.3 参数化肖像验证设计
+
+验证分支实现，main 未包含。实现位于 `codex/figure-authoring-probe-20261211@4702795`。组件通过 `authoring.solve.portrait` 提供颈部附着、脸型、眼睑、发束和材质参数，得到自带尺寸与画面偏移的局部图层，再交给 `raster.compositeMaterials` 合成。附着平移和造型参数的响应见 `UT-AUTHORING-PORTRAIT-01`、`UT-AUTHORING-PORTRAIT-02`。冻结客户端图像只参与出图后的逐区比对。
+
+20 轮验证记录位于 `out/figure-authoring-probe/portrait-round-1/` 至 `portrait-round-20/`。首轮的整帧多重采样超出材质缓冲预算，第 2 轮起使用求解所得的局部尺寸。第 20 轮的生成组件通过真实 Chrome 出帧，组件包内无 SVG、旧头部代码与图片数据嵌入。与第 2 轮首张有效纯计算图相比，头部平均 RGB 通道差从 30.15 降至 23.74（满量程 255）。对冻结基准仍有可见差异，集中在眼睑弧度、虹膜亮区、眉毛的局部露出和发束分叉。阶段产物见 `out/figure-authoring-probe/portrait-round-20/receipt.json`。
 
 ### 3.14 authoring 求解（31 名 + 4 solver）
 
