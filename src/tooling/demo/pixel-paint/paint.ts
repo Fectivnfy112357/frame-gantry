@@ -38,6 +38,7 @@ export interface Layer {
     curve: number
     hueDrift: number
     rim: number
+    falloff?: number
     spots?: Array<{ x: number; y: number; rx: number; ry: number; light: number; hue?: number }>
   }
   materialCoordinates?: (x: number, y: number) => readonly [number, number]
@@ -236,7 +237,7 @@ export function paintPixels({ width, height, background, layers, edgeSampling = 
         const shine = layer.shine
         const band = shine ? Math.max(0, 1 - Math.abs(v - shine.at - shine.slope * (u - 0.5)) / shine.width) : 0
         const finish = layer.finish
-        let light = (1 - v) * 0.76 + band * (shine?.strength ?? 0)
+        let light = (1 - v) * (finish?.falloff ?? .76) + band * (shine?.strength ?? 0)
         let hue = 0
         if (finish) {
           const center = u - 0.5

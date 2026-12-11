@@ -35,10 +35,11 @@ export interface Part {
   coverageSamples?: Layer['coverageSamples']
   contour?: ContourAdjustment
   shine?: { at: number; slope: number; width: number; strength: number }
-  lighting?: 'satin' | 'skin' | 'folds' | 'enamel' | 'lacquer' | NonNullable<Layer['finish']>
+  lighting?: LightingPreset | NonNullable<Layer['finish']>
 }
 
 export type ColorAdjustment = Partial<Record<Color, [number, number, number]>>
+type LightingPreset = 'satin' | 'skin' | 'folds' | 'enamel' | 'lacquer'
 
 const outlines: Record<Shape, string> = {
   oval: 'M .5 0 C .78 0 1 .22 1 .5 C 1 .78 .78 1 .5 1 C .22 1 0 .78 0 .5 C 0 .22 .22 0 .5 0 Z',
@@ -69,7 +70,7 @@ const tones: Record<Color, [number, number, number]> = {
   cuff: [25, .47, .79]
 }
 
-const finishes: Record<NonNullable<Part['lighting']>, NonNullable<Layer['finish']>> = {
+const finishes: Record<LightingPreset, NonNullable<Layer['finish']>> = {
   lacquer: { across: .04, curve: .23, hueDrift: 3, rim: -.06 },
   satin: {
     across: .20, curve: .07, hueDrift: 15, rim: -.18,
@@ -99,6 +100,13 @@ const finishes: Record<NonNullable<Part['lighting']>, NonNullable<Layer['finish'
       { x: .56, y: .76, rx: .45, ry: .30, light: .40, hue: -15 }
     ]
   }
+}
+
+export function materialLight(preset: LightingPreset, falloff: number): NonNullable<Layer['finish']> {
+  if (!Number.isFinite(falloff) || falloff < -1 || falloff > 1) {
+    throw new Error('Material light falloff must be finite and within [-1, 1]')
+  }
+  return { ...finishes[preset], falloff }
 }
 
 const xAnchor = { left: 0.21, center: 0.5, right: 0.79 }

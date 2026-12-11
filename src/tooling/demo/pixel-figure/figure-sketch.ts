@@ -3,7 +3,7 @@ import { figureIk } from '../../../../packages/engine/authoring/src/figure/kinem
 import { formOffset } from '../../../../packages/engine/authoring/src/geometry/offset.ts'
 import { pathSpline } from '../../../../packages/engine/authoring/src/geometry/spline.ts'
 import type { PathCmd } from '../../../../packages/engine/authoring/src/geometry/path.ts'
-import { drawPixelScene, widthScale, type ColorAdjustment, type Part, type WidthProfile } from '../pixel-paint/drawing.ts'
+import { drawPixelScene, materialLight, widthScale, type ColorAdjustment, type Part, type WidthProfile } from '../pixel-paint/drawing.ts'
 import { pixelShapes } from '../pixel-paint/shapes.ts'
 
 type Joint = 'head' | 'neck' | 'chest' | 'hip' | 'collar' | 'waist' | 'skirt-hem' | 'chin'
@@ -67,6 +67,7 @@ export interface FigureSketch {
 
 export const figureSketchTools = {
   ...pixelShapes,
+  materialLight,
   frame: (at: Joint, width: Width, height = width): Extract<Placement, { kind: 'frame' }> =>
     ({ kind: 'frame', at, width, height }),
   span: (from: Joint, to: Joint, width: Width, overlap: 'none' | 'join' = 'join',

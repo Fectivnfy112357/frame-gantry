@@ -1,5 +1,5 @@
 export function buildFigure(draw, alternate = false) {
-  const { frame, span, ribbon, band, panel, capsule, lens, arc } = draw
+  const { frame, span, ribbon, band, panel, capsule, lens, arc, materialLight } = draw
   const garment = capsule({ lean: -.12, taper: .38, roundness: .19 })
   const stocking = capsule({ lean: .07, taper: -.11, roundness: .10 })
   const darkFabric = alternate ? undefined : [9, -.10, -.04]
@@ -37,12 +37,14 @@ export function buildFigure(draw, alternate = false) {
             { left: side === 'left' ? [.45, 1, .45] : [1, .82, .45],
               right: [1.55, side === 'left' ? .45 : .65, .45] },
             side === 'left' ? { depth: .24, spread: .25 } : undefined),
-          lighting: 'lacquer', tint: side === 'left' ? [-9, -.10, 0] : [0, 0, -.08],
+          lighting: side === 'left' ? 'lacquer' : materialLight('lacquer', -.30),
+          tint: side === 'left' ? [-9, -.10, 0] : [0, 0, .12],
           materialFlow: side === 'right' ? 'along-ribbon' : undefined },
         { id: side + '-tress-shadow', color: side === 'left' ? 'cyan' : 'turquoise',
           placement: band(side + '-tress', side === 'left' ? [.15, .60] : [0, .55],
             side === 'left' ? [.78, 1] : [.15, .83]),
-          outline: false, feather: .22, tint: [0, 0, side === 'left' ? -.15 : -.08], lighting: 'lacquer' }
+          outline: false, feather: .22, tint: [0, 0, side === 'left' ? -.07 : .04],
+          lighting: materialLight('lacquer', side === 'left' ? -.60 : 0) }
       ]),
       ...['left', 'right'].flatMap((side) => [
         { id: side + '-thigh', shape: stocking, color: 'skin',
@@ -55,8 +57,9 @@ export function buildFigure(draw, alternate = false) {
         { id: side + '-boot-trim', shape: lens({ lift: .38, belly: .62, squareness: .6 }), color: 'cyan',
           placement: frame('floor-' + side, 'limb', 'detail'), outline: false }
       ]),
-      { id: 'skirt', shape: 'skirt', color: 'ink', tint: darkFabric,
-        placement: fitted('waist', 'skirt-hem', 'skirt', 1.35, alternate ? undefined : [1.4, .95, .65]), lighting: 'folds' },
+      { id: 'skirt', shape: 'skirt', color: 'ink', tint: alternate ? undefined : [9, -.10, .16],
+        placement: fitted('waist', 'skirt-hem', 'skirt', 1.35, alternate ? undefined : [1.4, .95, .65]),
+        lighting: materialLight('folds', alternate ? .55 : -.30) },
       ...(!alternate ? [inlay('skirt', 'cyan', [.50, .95], 'left', .24)] : []),
       { id: 'shoulder-yoke', shape: capsule({ lean: 0, taper: 0, roundness: .25 }), color: 'linen',
         placement: span('shoulder-left', 'shoulder-right', 'narrow'), outline: false },
