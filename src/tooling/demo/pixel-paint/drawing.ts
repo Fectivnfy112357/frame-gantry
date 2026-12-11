@@ -26,6 +26,7 @@ export interface Part {
   tint?: [number, number, number]
   surface?: Surface
   materialDetails?: MaterialDetail[]
+  coverageSamples?: Layer['coverageSamples']
   contour?: ContourAdjustment
   shine?: { at: number; slope: number; width: number; strength: number }
   lighting?: 'satin' | 'skin' | 'folds' | 'enamel' | NonNullable<Layer['finish']>
@@ -167,6 +168,7 @@ export function drawPixelScene({ cells, pitch, parts, colorAdjustment }: {
       ...(part.feather ? { feather: part.feather } : {}),
       ...(part.surface ? { surface: part.surface } : {}),
       ...(part.materialDetails ? { materialDetails: part.materialDetails } : {}),
+      ...(part.coverageSamples ? { coverageSamples: part.coverageSamples } : {}),
       ...(part.lighting ? { finish: typeof part.lighting === 'string' ? finishes[part.lighting] : part.lighting } : {}),
       ...(part.shine ? { shine: part.shine } : {})
     }

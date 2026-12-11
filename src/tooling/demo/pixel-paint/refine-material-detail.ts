@@ -12,6 +12,7 @@ const sketch = buildSketch(pixelTools) as Sketch
 const scene = compilePixelSketch(sketch, 'portrait-study')
 const { cells, pitch } = scene
 const count = cells ** 2
+const directional = process.argv[3] === 'directional'
 const trace = { owner: new Int32Array(count).fill(-1), u: new Float32Array(count),
   v: new Float32Array(count), contributions: [] as MaterialContribution[][] }
 const logical = drawPixelScene({ ...scene, pitch: 1 }, trace).pixels
@@ -51,24 +52,32 @@ for (const [layer, part] of scene.parts.entries()) {
     if ([11, 15, 20].every((value, c) => Math.abs(reference.data[i + c] - value) <= 5)) return []
     return [{ ...fragment, sample }]
   })
-  if (observations.length < 18) continue
-  const candidates = [.14, .22, .32].flatMap((radius) => {
-    const division = radius < .20 ? 10 : 7
+  if (observations.length < (directional ? 9 : 18)) continue
+  const brushes = directional
+    ? [
+        { radiusU: .23, radiusV: .075, angle: 0 },
+        { radiusU: .23, radiusV: .08, angle: Math.PI / 4 },
+        { radiusU: .23, radiusV: .075, angle: Math.PI / 2 },
+        { radiusU: .23, radiusV: .08, angle: -Math.PI / 4 },
+        { radiusU: .10, radiusV: .10 }
+      ]
+    : [.14, .22, .32].map((radius) => ({ radiusU: radius, radiusV: radius }))
+  const candidates = brushes.flatMap((brush) => {
+    const division = directional ? 12 : brush.radiusU < .20 ? 10 : 7
     return Array.from({ length: (division + 1) ** 2 }, (_, k) => {
-      const detail = { u: k % (division + 1) / division, v: Math.floor(k / (division + 1)) / division,
-        radiusU: radius, radiusV: radius }
+      const detail = { ...brush, u: k % (division + 1) / division, v: Math.floor(k / (division + 1)) / division }
       const influence = observations.flatMap(({ u, v, weight, sample }) => {
         const strength = weight * detailWeight(u, v, detail)
         return strength > .045 ? [{ strength, sample }] : []
       })
       return { detail, influence }
-    }).filter(({ influence }) => influence.length >= 7)
+    }).filter(({ influence }) => influence.length >= (directional ? 4 : 7))
   })
 
   const original = part.materialDetails ?? []
   const staged: MaterialDetail[] = []
   const changed = new Map<number, number[]>()
-  const iterations = Math.min(16, Math.ceil(observations.length / 10))
+  const iterations = Math.min(directional ? 24 : 16, Math.ceil(observations.length / (directional ? 7 : 10)))
   for (let i = 0; i < iterations; i++) {
     let next: MaterialDetail | undefined
     let nextInfluence: { strength: number; sample: number }[] = []

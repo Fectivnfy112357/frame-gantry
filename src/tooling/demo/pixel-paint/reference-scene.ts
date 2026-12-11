@@ -32,6 +32,8 @@ export function buildSketch(draw) {
         fit: draw.fit('tiny', 'small'),
       })),
       { id: 'skirt', shape: 'skirt', color: 'linen', dock: draw.dock('center', 'lower'), fit: draw.fit('broad', 'medium'), lighting: 'folds' },
+      { id: 'hem-binding', parent: 'skirt', shape: draw.lens({ lift: .48, belly: .52, squareness: .65 }),
+        color: 'linen', dock: draw.dock('center', 'bottom'), fit: draw.fit('tiny'), outline: false },
       { id: 'dress', parent: 'skirt', shape: 'skirt', color: 'ink', fit: draw.fit('full', 'full'), lighting: 'folds' },
       { id: 'shirt', parent: 'dress', shape: 'oval', color: 'linen', dock: draw.dock('center', 'upper'), fit: draw.fit('broad', 'broad'), },
       ...['left', 'right'].map((side) => ({

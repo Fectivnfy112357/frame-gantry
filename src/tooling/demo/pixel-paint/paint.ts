@@ -30,6 +30,7 @@ export interface Layer {
   feather?: number
   surface?: Surface
   materialDetails?: MaterialDetail[]
+  coverageSamples?: 1 | 2 | 4 | 8
   shine?: Shine
   finish?: {
     across: number
@@ -94,8 +95,8 @@ function adjustedOutline(points: Outline, adjustment?: ContourAdjustment): Outli
     const dy = (next.y - previous.y) / height
     const length = Math.hypot(dx, dy) || 1
     const position = arcLength[i] / arcLength[sampled.length]
-    const phase = position * Math.PI * 2
-    const push = ((edge ? ringAt(phase, edge) : 0) + (trim ? ringAt(phase, trim) : 0)) * Math.sign(orientation)
+    const push = ((edge ? ringAt(position * Math.PI * 2, edge) : 0)
+      + (trim ? ringAt(position * Math.PI * 2, trim) : 0)) * Math.sign(orientation)
     return { x: radialX + dy * push * width / length, y: radialY - dx * push * height / length }
   })
 }
@@ -111,11 +112,18 @@ export interface MaterialDetail {
   v: number
   radiusU: number
   radiusV: number
+  angle?: number
   tint: [number, number, number]
 }
 
 export function detailWeight(u: number, v: number, detail: Omit<MaterialDetail, 'tint'>): number {
-  const distance = ((u - detail.u) / detail.radiusU) ** 2 + ((v - detail.v) / detail.radiusV) ** 2
+  const dx = u - detail.u
+  const dy = v - detail.v
+  const angle = detail.angle ?? 0
+  const cosine = angle ? Math.cos(angle) : 1
+  const sine = angle ? Math.sin(angle) : 0
+  const distance = ((dx * cosine + dy * sine) / detail.radiusU) ** 2
+    + ((-dx * sine + dy * cosine) / detail.radiusV) ** 2
   return Math.max(0, 1 - distance) ** 2
 }
 
@@ -164,10 +172,11 @@ export function paintPixels({ width, height, background, layers }: PixelArt, tra
   for (const [layerIndex, layer] of layers.entries()) {
     const shape = formPath({ cmds: layer.path, closed: true })
     const points = adjustedOutline(shape.points, layer.contour)
-    const { coverage } = coverageMask(width, height, points.map(({ x, y }) => [x, y]), { subsamples: 1 })
+    const subsamples = layer.coverageSamples ?? 1
+    const { coverage } = coverageMask(width, height, points.map(({ x, y }) => [x, y]), { subsamples })
     const clip = layer.clip ? coverageMask(width, height,
       adjustedOutline(formPath({ cmds: layer.clip, closed: true }).points, layer.clipContour)
-        .map(({ x, y }) => [x, y]), { subsamples: 1 }).coverage : undefined
+        .map(({ x, y }) => [x, y]), { subsamples }).coverage : undefined
     const top = Math.min(...shape.points.map(({ y }) => y))
     const bottom = Math.max(...shape.points.map(({ y }) => y))
     const left = Math.min(...shape.points.map(({ x }) => x))
