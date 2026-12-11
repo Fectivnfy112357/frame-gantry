@@ -162,6 +162,36 @@ test('CT-QC-12 一实体多表象：契约接纳、结构记录给同一实体�
   )
   assert.deepEqual(sharedPrimary.faults, [])
 
+  // 第七轮 Low-4：主 instance 共享放行后，结构记录对这种输入给什么，必须有结论。
+  // 语义：两个实体就是两个实体（dedupCount=2），各自把同一个实例记成自己的表象；
+  // 该实例已被认领，所以 unclaimedInstances 为空。这是旧图既有自由度，不是新增放行。
+  const shared = await compileInto(
+    'shared-primary',
+    doc({
+      entities: [
+        { name: 'left', instance: 'a', appearance: {} },
+        { name: 'right', instance: 'a', appearance: {} }
+      ]
+    } as Partial<AssemblyDoc>)
+  )
+  const sharedRecord = readStructureRecord(shared.artifact)
+  assert.ok(sharedRecord, '编译产物必须挂上结构记录')
+  const sharedValue = sharedRecord?.entities.value as {
+    dedupCount: number
+    unclaimedInstances: string[]
+    entities: Array<{ entityId: string; appearances: Array<{ instancePath: string }> }>
+  }
+  assert.equal(sharedValue.dedupCount, 2, '两个实体各算一个，不因共享实例合并')
+  assert.deepEqual(
+    sharedValue.entities.map((e) => [e.entityId, e.appearances.map((a) => a.instancePath)]),
+    [
+      ['left', ['a']],
+      ['right', ['a']]
+    ]
+  )
+  // a 不再出现在 unclaimedInstances 里（已被两个实体认领）；未声明实体的 b 仍会进
+  assert.deepEqual(sharedValue.unclaimedInstances, ['b'])
+
   // 反例 4：一个实例被另一个实体当作额外表象认领
   const claimedTwice = interpretAssembly(
     doc({
