@@ -2,6 +2,8 @@ export function buildFigure(draw, alternate = false) {
   const { frame, span, ribbon, band, capsule, lens, arc } = draw
   const garment = capsule({ lean: -.12, taper: .38, roundness: .19 })
   const stocking = capsule({ lean: .07, taper: -.11, roundness: .10 })
+  const darkFabric = alternate ? undefined : [9, -.10, -.04]
+  const fitted = (from, to, size, breadth) => span(from, to, size, 'join', alternate ? 1 : breadth)
   return {
     cols: 90, rows: 130, pitch: 6,
     proportion: alternate ? 'compact' : 'tall',
@@ -17,7 +19,7 @@ export function buildFigure(draw, alternate = false) {
           placement: ribbon(['temple-' + side, 'tress-sweep-' + side, 'tress-turn-' + side, 'tress-' + side], 'flowing', 'flowing',
             { left: side === 'left' ? [.45, 1, .45] : [1, .82, .45],
               right: [1.55, side === 'left' ? .45 : .65, .45] }),
-          lighting: 'lacquer' },
+          lighting: 'lacquer', tint: side === 'left' ? [-9, -.10, 0] : [0, 0, -.04] },
         { id: side + '-tress-shadow', color: side === 'left' ? 'cyan' : 'turquoise',
           placement: band(side + '-tress', side === 'left' ? [.15, .60] : [0, .55],
             side === 'left' ? [.78, 1] : [.15, .83]),
@@ -25,32 +27,34 @@ export function buildFigure(draw, alternate = false) {
       ]),
       ...['left', 'right'].flatMap((side) => [
         { id: side + '-thigh', shape: stocking, color: 'skin',
-          placement: span('thigh-' + side, 'stocking-top-' + side, 'sleeve'), lighting: 'skin' },
-        { id: side + '-stocking', shape: stocking, color: 'ink',
-          placement: span('stocking-top-' + side, 'ankle-' + side, 'limb'), lighting: 'satin' },
-        { id: side + '-boot', shape: capsule({ lean: .24, taper: .52, roundness: .15 }), color: 'ink',
-          placement: span('ankle-' + side, 'floor-' + side, 'limb'), lighting: 'enamel' },
+          placement: fitted('thigh-' + side, 'stocking-top-' + side, 'sleeve', .65), lighting: 'skin' },
+        { id: side + '-stocking', shape: stocking, color: 'ink', tint: darkFabric,
+          placement: fitted('stocking-top-' + side, 'ankle-' + side, 'limb', .75), lighting: 'satin' },
+        { id: side + '-boot', shape: capsule({ lean: .24, taper: .52, roundness: .15 }), color: 'ink', tint: darkFabric,
+          placement: fitted('ankle-' + side, 'floor-' + side, 'limb', .65), lighting: 'enamel' },
         { id: side + '-boot-trim', shape: lens({ lift: .38, belly: .62, squareness: .6 }), color: 'cyan',
           placement: frame('floor-' + side, 'limb', 'detail'), outline: false }
       ]),
-      { id: 'skirt', shape: 'skirt', color: 'ink', placement: span('waist', 'skirt-hem', 'skirt'), lighting: 'folds' },
+      { id: 'skirt', shape: 'skirt', color: 'ink', tint: darkFabric,
+        placement: fitted('waist', 'skirt-hem', 'skirt', 1.35), lighting: 'folds' },
       { id: 'shoulder-yoke', shape: capsule({ lean: 0, taper: 0, roundness: .25 }), color: 'linen',
         placement: span('shoulder-left', 'shoulder-right', 'narrow'), outline: false },
-      { id: 'vest', shape: garment, color: 'linen', placement: span('collar', 'waist', 'torso'), lighting: 'folds' },
+      { id: 'vest', shape: garment, color: 'linen', tint: alternate ? undefined : [0, -.20, -.04],
+        placement: fitted('collar', 'waist', 'torso', .85), lighting: 'folds' },
       ...(alternate ? [{ id: 'sash', color: 'rose', outline: false, lighting: 'lacquer',
         placement: ribbon(['shoulder-left', 'chest', 'waist', 'thigh-right'], 'limb', 'tapered',
           { left: [1, .7, 1], right: [1, 1.3, 1] }) },
       { id: 'sash-trim', color: 'pearl', outline: false,
         placement: band('sash', [.36, .57], [.55, .75]) }] : []),
       { id: 'tie', shape: capsule({ lean: -.36, taper: .32, roundness: .11 }), color: 'cyan',
-        placement: span('collar', 'tie-tip', 'narrow'), lighting: 'enamel' },
+        placement: fitted('collar', 'tie-tip', 'narrow', 1.35), lighting: 'enamel' },
       ...['left', 'right'].flatMap((side) => [
         { id: side + '-upper', shape: garment, color: 'skin',
-          placement: span('shoulder-' + side, 'sleeve-top-' + side, 'narrow'), lighting: 'skin' },
-        { id: side + '-sleeve', shape: capsule({ lean: .02, taper: .12, roundness: .15 }), color: 'ink',
-          placement: span('sleeve-top-' + side, 'elbow-' + side, 'limb'), lighting: 'enamel' },
-        { id: side + '-cuff', shape: capsule({ lean: .09, taper: .98, roundness: .16 }), color: 'ink',
-          placement: span('elbow-' + side, 'hand-' + side, 'sleeve'), lighting: 'enamel' },
+          placement: fitted('shoulder-' + side, 'sleeve-top-' + side, 'narrow', .65), lighting: 'skin' },
+        { id: side + '-sleeve', shape: capsule({ lean: .02, taper: .12, roundness: .15 }), color: 'ink', tint: darkFabric,
+          placement: fitted('sleeve-top-' + side, 'elbow-' + side, 'limb', .65), lighting: 'enamel' },
+        { id: side + '-cuff', shape: capsule({ lean: .09, taper: .98, roundness: .16 }), color: 'ink', tint: darkFabric,
+          placement: fitted('elbow-' + side, 'hand-' + side, 'sleeve', .75), lighting: 'enamel' },
         { id: side + '-hand', shape: lens({ lift: .43, belly: .57, tilt: -.28, squareness: .38 }),
           color: 'skin', placement: frame('hand-' + side, 'narrow', 'finger'), lighting: 'skin' }
       ]),

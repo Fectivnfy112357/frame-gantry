@@ -15,7 +15,7 @@ type Joint = 'head' | 'neck' | 'chest' | 'hip' | 'collar' | 'waist' | 'skirt-hem
 type Side = 'left' | 'right'
 type Point = { x: number; y: number }
 type Placement = { kind: 'frame'; at: Joint; width: Width; height: Width }
-  | { kind: 'span'; from: Joint; to: Joint; width: Width; overlap: 'none' | 'join' }
+  | { kind: 'span'; from: Joint; to: Joint; width: Width; overlap: 'none' | 'join'; breadth?: number }
   | { kind: 'ribbon'; through: Joint[]; width: Width; profile: 'flowing' | 'tapered'; edges?: RibbonEdges }
   | { kind: 'band'; on: string; along: Range; across: Range }
 type Range = readonly [number, number]
@@ -53,8 +53,9 @@ export const figureSketchTools = {
   ...pixelShapes,
   frame: (at: Joint, width: Width, height = width): Extract<Placement, { kind: 'frame' }> =>
     ({ kind: 'frame', at, width, height }),
-  span: (from: Joint, to: Joint, width: Width, overlap: 'none' | 'join' = 'join'): Extract<Placement, { kind: 'span' }> =>
-    ({ kind: 'span', from, to, width, overlap }),
+  span: (from: Joint, to: Joint, width: Width, overlap: 'none' | 'join' = 'join',
+    breadth = 1): Extract<Placement, { kind: 'span' }> =>
+    ({ kind: 'span', from, to, width, overlap, breadth }),
   ribbon: (through: Joint[], width: Width, profile: 'flowing' | 'tapered',
     edges?: RibbonEdges): Extract<Placement, { kind: 'ribbon' }> =>
     ({ kind: 'ribbon', through, width, profile, edges }),
@@ -224,8 +225,10 @@ export function compileFigureSketch(sketch: FigureSketch) {
     const to = anchors[placement.to]
     const dx = to.x - from.x
     const dy = to.y - from.y
-    const length = Math.hypot(dx, dy) + (placement.overlap === 'join' ? width * .28 : 0)
-    return { ...part, shape: part.shape, size: [width / sketch.cols, length / sketch.rows],
+    const breadth = placement.breadth ?? 1
+    if (!Number.isFinite(breadth) || breadth <= 0) throw new Error('Span breadth must be positive and finite: ' + part.id)
+    const length = Math.hypot(dx, dy) + (placement.overlap === 'join' ? width * breadth * .28 : 0)
+    return { ...part, shape: part.shape, size: [width * breadth / sketch.cols, length / sketch.rows],
       offset: [(from.x + to.x) / (2 * sketch.cols) - .5, (from.y + to.y) / (2 * sketch.rows) - .5],
       rotation: -Math.atan2(dx, dy) * 180 / Math.PI, coverageSamples: 4 }
   })
