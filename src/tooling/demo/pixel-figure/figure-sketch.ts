@@ -16,11 +16,13 @@ type Side = 'left' | 'right'
 type Point = { x: number; y: number }
 type Placement = { kind: 'frame'; at: Joint; width: Width; height: Width }
   | { kind: 'span'; from: Joint; to: Joint; width: Width; overlap: 'none' | 'join'; breadth?: number }
-  | { kind: 'ribbon'; through: Joint[]; width: Width; profile: 'flowing' | 'tapered'; edges?: RibbonEdges }
+  | { kind: 'ribbon'; through: Joint[]; width: Width; profile: 'flowing' | 'tapered'; edges?: RibbonEdges;
+    fork?: RibbonFork }
   | { kind: 'band'; on: string; along: Range; across: Range }
 type Range = readonly [number, number]
 type EdgeProfile = readonly [number, number, number]
 type RibbonEdges = { left: EdgeProfile; right: EdgeProfile }
+type RibbonFork = { depth: number; spread: number }
 type Width = keyof typeof widths
 const widths = { detail: .018, finger: .028, narrow: .045, limb: .067, sleeve: .105, face: .121,
   head: .142, torso: .167, skirt: .201, flowing: .232 } as const
@@ -57,8 +59,8 @@ export const figureSketchTools = {
     breadth = 1): Extract<Placement, { kind: 'span' }> =>
     ({ kind: 'span', from, to, width, overlap, breadth }),
   ribbon: (through: Joint[], width: Width, profile: 'flowing' | 'tapered',
-    edges?: RibbonEdges): Extract<Placement, { kind: 'ribbon' }> =>
-    ({ kind: 'ribbon', through, width, profile, edges }),
+    edges?: RibbonEdges, fork?: RibbonFork): Extract<Placement, { kind: 'ribbon' }> =>
+    ({ kind: 'ribbon', through, width, profile, edges, fork }),
   band: (on: string, along: Range, across: Range): Extract<Placement, { kind: 'band' }> =>
     ({ kind: 'band', on, along, across })
 }
@@ -71,6 +73,38 @@ function polygonPath(polygon: Point[]): PathCmd[] {
   const commands: PathCmd[] = polygon.map(({ x, y }, index) => [index === 0 ? 'M' : 'L', x, y])
   commands.push(['Z'])
   return commands
+}
+
+function splitTip(polygon: Point[], { depth, spread }: RibbonFork): Point[] {
+  if (!(depth > 0 && depth <= .5 && spread > 0 && spread <= 1)) {
+    throw new Error('Ribbon fork requires depth within (0, .5] and spread within (0, 1]')
+  }
+  const half = polygon.length / 2
+  const root = (half - 1) * (1 - depth)
+  const i = Math.floor(root)
+  const left = mixPoint(polygon[i], polygon[i + 1], root - i)
+  const right = mixPoint(polygon[polygon.length - 1 - i], polygon[polygon.length - 2 - i], root - i)
+  const notch = mixPoint(left, right, .5)
+  const maxOffset = Math.hypot(right.x - left.x, right.y - left.y) * spread / 2
+  const outsideLeft = polygon.slice(0, i + 1)
+  const outsideRight = polygon.slice(polygon.length - 1 - i).reverse()
+  const insideLeft = [notch]
+  const insideRight = [notch]
+  // 两条分支共享原来的弯曲路径。沿每个截面逐渐打开缺口，末端各自收尖。
+  for (let station = i + 1; station < half; station++) {
+    const a = polygon[station]
+    const b = polygon[polygon.length - 1 - station]
+    const width = Math.hypot(b.x - a.x, b.y - a.y)
+    const t = (station - root) / (half - 1 - root)
+    const opening = maxOffset * t / Math.max(width, 1e-9)
+    outsideLeft.push(mixPoint(a, b, -opening))
+    outsideRight.push(mixPoint(a, b, 1 + opening))
+    if (station < half - 1) {
+      insideLeft.push(mixPoint(a, b, .5 * (1 - t) - opening))
+      insideRight.push(mixPoint(a, b, .5 * (1 + t) + opening))
+    }
+  }
+  return [...outsideLeft, ...insideLeft.reverse(), ...insideRight.slice(1), ...outsideRight.reverse()]
 }
 
 function bandPolygon(polygon: Point[], along: Range, across: Range): Point[] {
@@ -213,7 +247,8 @@ export function compileFigureSketch(sketch: FigureSketch) {
         ? [...outline(placement.edges.left).slice(0, points.length), ...outline(placement.edges.right).slice(points.length)]
         : outline()
       if (!part.clipTo) ribbons.set(part.id, polygon)
-      return { ...part, shape: 'oval', size: [1, 1], coverageSamples: 4, resolvedPath: polygonPath(polygon) }
+      return { ...part, shape: 'oval', size: [1, 1], coverageSamples: 4,
+        resolvedPath: polygonPath(placement.fork ? splitTip(polygon, placement.fork) : polygon) }
     }
     if (!part.shape) throw new Error('A frame or span requires a shape: ' + part.id)
     if (placement.kind === 'frame') {
