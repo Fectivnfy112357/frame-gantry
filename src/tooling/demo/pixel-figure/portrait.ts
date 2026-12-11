@@ -19,9 +19,9 @@ export function buildFigure(draw, alternate = false) {
     stance: alternate ? 'balanced' : 'relaxed',
     pose: alternate
       ? { weightShift: .5, shoulderTilt: .4, footSpread: .3, kneeSpread: -.2,
-          headTilt: -.4, headTurn: -.35, gazeHeight: .35 }
+          headTilt: -.4, headTurn: -.35, gazeHeight: .35, footTurn: .30 }
       : { weightShift: -.2, shoulderTilt: -.9, footSpread: .5, kneeSpread: .4,
-          headTilt: 1, headTurn: 1, gazeHeight: -.1 },
+          headTilt: 1, headTurn: 1, gazeHeight: -.1, footTurn: -.70 },
     draping: alternate ? { right: { sweep: -.6, swing: -.4, drop: -.7, curl: -.8, tipDrop: -.35 } } : {
       left: { swing: -.1, drop: -.1, curl: -.7 },
       right: { sweep: -.02, swing: -.1, drop: -.54, curl: -.65, tipDrop: .50 }
@@ -74,8 +74,10 @@ export function buildFigure(draw, alternate = false) {
           placement: cover(fitted('ankle-' + side, 'floor-' + side, 'limb', .65,
             alternate ? undefined : [.65, .65, .8]), alternate ? [.08, 1] : [0, 1.1]),
           lighting: 'enamel' },
-        { id: side + '-boot-trim', shape: lens({ lift: .38, belly: .62, squareness: .6 }), color: 'cyan',
-          placement: frame('floor-' + side, 'limb', 'detail'), outline: false }
+        { id: side + '-boot-toe', shape: capsule({ lean: 0, taper: .20, roundness: .25 }),
+          color: 'ink', tint: darkFabric, outline: false, lighting: 'enamel',
+          placement: cover(span('heel-' + side, 'toe-' + side, 'finger', 'join', alternate ? 1 : 1.2),
+            alternate ? [0, 1] : [0, .70]) }
       ]),
       { id: 'skirt', shape: alternate ? flare({ opening: .55, hem: 1, slant: .10 }) : 'skirt',
         color: 'ink', tint: alternate ? undefined : [9, -.10, .13],

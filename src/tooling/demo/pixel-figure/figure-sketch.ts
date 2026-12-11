@@ -11,6 +11,7 @@ type Joint = 'head' | 'neck' | 'chest' | 'hip' | 'collar' | 'waist' | 'skirt-hem
   | `elbow-${Side}` | `hand-${Side}` | `thigh-${Side}` | `knee-${Side}`
   | `sleeve-top-${Side}` | `stocking-top-${Side}`
   | `ankle-${Side}` | `floor-${Side}` | `tress-${Side}` | `tress-sweep-${Side}` | `tress-turn-${Side}`
+  | `heel-${Side}` | `toe-${Side}`
   | 'mouth'
 type Side = 'left' | 'right'
 type Point = { x: number; y: number }
@@ -49,6 +50,7 @@ interface Pose {
   headTilt?: number
   headTurn?: number
   gazeHeight?: number
+  footTurn?: number
 }
 interface Draping {
   sweep?: number
@@ -231,8 +233,8 @@ function figureAnchors({ cols, rows, proportion, bodyRatios, stance, hands, pose
   const floor = rows * (1 - groundMargin)
   const relaxed = stance === 'relaxed'
   const { weightShift = 0, shoulderTilt = 0, footSpread = 0, kneeSpread = 0,
-    headTilt = 0, headTurn = 0, gazeHeight = 0 } = pose ?? {}
-  if ([weightShift, shoulderTilt, footSpread, kneeSpread, headTilt, headTurn, gazeHeight]
+    headTilt = 0, headTurn = 0, gazeHeight = 0, footTurn = 0 } = pose ?? {}
+  if ([weightShift, shoulderTilt, footSpread, kneeSpread, headTilt, headTurn, gazeHeight, footTurn]
     .some((value) => !Number.isFinite(value) || Math.abs(value) > 1)) {
     throw new Error('Figure pose controls must be finite and within [-1, 1]')
   }
@@ -310,6 +312,11 @@ function figureAnchors({ cols, rows, proportion, bodyRatios, stance, hands, pose
     body[`stocking-top-${side}`] = along(thigh, knee, .44)
     body[`ankle-${side}`] = ankle
     body[`floor-${side}`] = { x: ankle.x + .013 * height * d, y: floor - .017 * height }
+    body[`heel-${side}`] = { x: ankle.x - .011 * height * d, y: floor - .022 * height }
+    body[`toe-${side}`] = {
+      x: ankle.x + (.025 + .025 * footTurn) * height * d,
+      y: floor - (.014 - .008 * footTurn) * height
+    }
     const { sweep = 0, swing = 0, drop = 0, curl = 0, tipDrop = 0 } = draping?.[side] ?? {}
     if ([sweep, swing, drop, curl, tipDrop].some((value) => !Number.isFinite(value) || Math.abs(value) > 1)) {
       throw new Error('Draping controls must be finite and within [-1, 1]: ' + side)
