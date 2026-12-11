@@ -1036,19 +1036,7 @@ export function referenceMiku({ ribbon: solveRibbons, face: solveFace }, faceSty
     ],
     { direction: [-0.26, 0.8] }
   )
-  layers.push(
-    ...solveFace({
-      head: layers.find(({ id }) => id === 'hair-mass').contour,
-      shape: 'oval',
-      yaw: 0.36,
-      tilt: -6,
-      eyes: { openness: 0.78, lift: 0.14 },
-      expression: 'smile',
-      appearance: { skin },
-      fringe: 'bangs',
-      ...faceStyle
-    })
-  )
+  const faceIndex = layers.length
   shape(
     'bangs',
     ['#286574', '#5db0b6', '#a2d3c7', '#488b9b'],
@@ -1066,6 +1054,21 @@ export function referenceMiku({ ribbon: solveRibbons, face: solveFace }, faceSty
       [139, 117, 132, 96, 134, 71]
     ],
     { direction: [0.2, -0.85] }
+  )
+  layers.splice(
+    faceIndex,
+    0,
+    ...solveFace({
+      head: layers.find(({ id }) => id === 'hair-mass').contour,
+      shape: 'oval',
+      yaw: 0.36,
+      tilt: -6,
+      eyes: { openness: 0.78, lift: 0.14 },
+      expression: 'smile',
+      appearance: { skin },
+      fringe: layers[faceIndex],
+      ...faceStyle
+    })
   )
   shape(
     'bangs-upper-light',

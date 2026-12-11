@@ -9,14 +9,16 @@ import { solveRibbons } from '../../../../packages/engine/authoring/src/figure/r
 import { solveFace } from '../../../../packages/engine/authoring/src/figure/face.ts'
 import {
   compositeMaterials,
+  crop,
   decodePng,
   encodePng,
-  inspectMaterials
+  inspectMaterials,
+  upscaleNearest
 } from '../../../../packages/engine/raster/src/index.ts'
 import { referenceMiku } from './reference-miku.mjs'
 
 const root = fileURLToPath(new URL('../../../../', import.meta.url))
-const out = join(root, 'out/figure-authoring-probe/miku-face-solver')
+const out = join(root, 'out/figure-authoring-probe/miku-face-balance')
 const componentRoot = join(out, 'components')
 const component = join(componentRoot, 'hud/local-badge')
 const hash = (data) => createHash('sha256').update(data).digest('hex')
@@ -64,6 +66,27 @@ function visibleAreas(imageScene, ids) {
 const eyes = ['left-eye-iris', 'right-eye-iris']
 const features = visibleAreas(scene, [...eyes, 'tie', 'left-leg', 'right-leg', 'left-tail', 'right-tail'])
 const alternateEyes = visibleAreas(alternate, eyes)
+// 两眼在同一个方向避让，关闭选项时保留作者声明的遮挡。
+const testHead = [
+  [0, 0],
+  [100, 0],
+  [100, 100],
+  [0, 100]
+]
+const testFringe = {
+  id: 'test-fringe',
+  contour: [
+    [0, 0],
+    [100, 0],
+    [100, 65],
+    [0, 65]
+  ]
+}
+const balancedFace = solveFace({ head: testHead, fringe: testFringe })
+const intentionalCover = solveFace({ head: testHead, fringe: { ...testFringe, keepEyesVisible: false } })
+const eyeBottom = (layers, id) => Math.max(...layers.find((item) => item.id === id).contour.map(([, y]) => y))
+const offsets = eyes.map((id) => eyeBottom(balancedFace, id) - eyeBottom(intentionalCover, id))
+assert.ok(offsets[0] > 0 && offsets[0] < 4 && Math.abs(offsets[0] - offsets[1]) < 0.0001)
 
 mkdirSync(join(component, 'src'), { recursive: true })
 const manifest = JSON.parse(
@@ -144,6 +167,10 @@ for (const [name, index, expectedImage] of [
   assert.equal(actual.height, expectedImage.height)
   assert.equal(hash(actual.data), hash(expectedImage.data))
   writeFileSync(join(out, name + '.png'), frame)
+  writeFileSync(
+    join(out, name + '-detail.png'),
+    encodePng(upscaleNearest(crop(actual, { x: 117, y: 63, w: 92, h: 70 }), 5))
+  )
 }
 const receipt = {
   dimensions: [expected.width, expected.height],
@@ -152,6 +179,7 @@ const receipt = {
   rgbaSha256: hash(expected.data),
   visibleArea: features,
   alternateEyes,
+  fringeAvoidanceOffsets: offsets,
   checks: [
     'face pose and shape changed',
     'hair and body retained',

@@ -1,4 +1,5 @@
 import { fail } from '../errors.ts'
+import { pointInPoly } from '../geometry/geom.ts'
 import { formPath, type PathCmd } from '../geometry/path.ts'
 
 type Point = readonly [number, number]
@@ -21,7 +22,7 @@ export interface FaceInput {
   expression?: 'calm' | 'smile'
   eyes?: { openness?: number; lift?: number }
   appearance?: FaceAppearance
-  fringe?: string
+  fringe?: string | { id: string; contour: Contour; keepEyesVisible?: boolean }
 }
 
 export interface FaceLayer {
@@ -36,6 +37,13 @@ export interface FaceLayer {
 
 const DEFAULT_SKIN = ['#dfa593', '#ffe9ca', '#fff2db']
 const DEFAULT_IRIS = ['#153f52', '#4298a0', '#9ae3d0']
+const IRIS_PROBES: readonly Point[] = [
+  [0, 0],
+  [-0.29, 0],
+  [0.29, 0],
+  [0, -0.48],
+  [0, 0.48]
+]
 
 function fraction(input: number | undefined, key: string, fallback: number, min: number, max: number) {
   const value = input ?? fallback
@@ -137,20 +145,21 @@ export function solveFace(input: FaceInput): FaceLayer[] {
   const line = input.appearance?.line ?? '#304653'
   const jaw = { oval: 0.3, round: 0.37, angular: 0.25 }[input.shape ?? 'oval']
   const chin = yaw * 0.12
+  const fringeId = typeof input.fringe === 'string' ? input.fringe : input.fringe?.id
   add(
     'face',
     skin,
     [
       ['M', -0.48, 0.25],
       ['C', -0.44, -0.09, 0.4, -0.09, 0.48, 0.25],
-      ['C', 0.54, 0.55, jaw, 0.91, chin + 0.045, 0.995],
-      ['Q', chin, 1.017, chin - 0.06, 0.983],
-      ['C', -jaw, 0.9, -0.52, 0.59, -0.48, 0.25],
+      ['C', 0.53, 0.54, jaw + 0.03, 0.88, chin + 0.085, 0.966],
+      ['Q', chin, 1.027, chin - 0.084, 0.968],
+      ['C', -jaw - 0.025, 0.88, -0.52, 0.59, -0.48, 0.25],
       ['Z']
     ],
     {
       direction: [-0.35, 0.95],
-      ...(input.fringe ? { contactShadow: { from: input.fringe, radius: head.width * 0.035, strength: 0.22 } } : {})
+      ...(fringeId ? { contactShadow: { from: fringeId, radius: head.width * 0.035, strength: 0.19 } } : {})
     }
   )
 
@@ -168,43 +177,76 @@ export function solveFace(input: FaceInput): FaceLayer[] {
     { clipTo: 'face', opacity: 0.42 }
   )
 
-  for (const side of [-1, 1]) {
+  const eyes = [-1, 1].map((side) => {
     const id = side === -1 ? 'left-eye' : 'right-eye'
     const near = side * yaw
-    const x = center + side * (0.22 + near * 0.025)
-    const y = 0.58 - near * 0.045
-    const w = 0.151 * (1 + near * 0.28)
-    const h = 0.102 * openness * (1 + near * 0.17)
+    const x = center + side * (0.202 + near * 0.025)
+    const y = 0.561 - near * 0.032
+    const w = 0.143 * (1 + near * 0.25)
+    const h = 0.135 * openness * (1 + near * 0.12)
+    return { id, side, x, y, w, h, irisX: x + gaze * w * 0.63 }
+  })
+  // 在同一个脸部坐标系中微调双眼高度，保持原有相对角度和左右比例。
+  // 最大行程有界，遮住大半张脸的发型可以保留有意的遮挡。
+  let eyeOffset = 0
+  if (typeof input.fringe === 'object' && input.fringe.keepEyesVisible !== false) {
+    const fringe = input.fringe.contour.map(([x, y]) => ({ x, y }))
+    let best = -1
+    for (const adjustment of [0, 0.018, 0.036, 0.054]) {
+      const score = Math.min(
+        ...eyes.map(
+          (eye) =>
+            IRIS_PROBES.filter(([dx, dy]) => {
+              const [x, y] = project(eye.irisX + dx * eye.w, eye.y + adjustment + dy * eye.h)
+              return !pointInPoly({ x, y }, fringe)
+            }).length
+        )
+      )
+      if (score > best) {
+        best = score
+        eyeOffset = adjustment
+      }
+      if (score === IRIS_PROBES.length) break
+    }
+  }
+  for (const { id, side, x, y: baseline, w, h, irisX } of eyes) {
+    const y = baseline + eyeOffset
     const outer = y - lift * w
-    const inner = y + h * 0.22
+    const inner = y + h * 0.24
     const aperture = (outline: number): PathCmd[] => [
       ['M', x - side * (w + outline), inner],
       [
         'C',
         x - side * w * 0.47,
-        y - h * 1.25 - outline,
+        y - h * 1.12 - outline,
         x + side * w * 0.54,
-        y - h * 1.38 - outline,
+        y - h * 1.33 - outline,
         x + side * (w + outline),
         outer
       ],
       [
         'C',
         x + side * w * 0.63,
-        y + h * 0.81 + outline / 3,
+        y + h * 1.04 + outline / 3,
         x - side * w * 0.5,
-        y + h * 0.76 + outline / 3,
+        y + h * 0.94 + outline / 3,
         x - side * (w + outline),
         inner
       ],
       ['Z']
     ]
-    add(id + '-lash', [line], aperture(0.015), { clipTo: 'face' })
-    add(id, ['#fdf9ed', '#d8e2e1'], aperture(0), { clipTo: 'face', direction: [0, -1] })
-    const irisX = x + gaze * w * 0.72 + yaw * w * 0.16
-    add(id + '-iris', iris, oval(irisX, y - h * 0.02, w * 0.53, h * 0.98), { clipTo: id, direction: [0, 1] })
-    add(id + '-pupil', [line], oval(irisX, y, w * 0.206, h * 0.72), { clipTo: id + '-iris' })
-    add(id + '-glint', ['#fffbea'], oval(irisX - w * 0.19, y - h * 0.37, w * 0.139, h * 0.23), { clipTo: id + '-iris' })
+    add(id + '-lash', [line], aperture(0.022), { clipTo: 'face' })
+    add(id, ['#faf8ee', '#d1dedb'], aperture(0), { clipTo: 'face', direction: [0, -1] })
+    add(id + '-iris', iris, oval(irisX, y - h * 0.06, w * 0.63, h * 1.08), { clipTo: id, direction: [0, 1] })
+    add(id + '-pupil', ['#183943'], oval(irisX, y, w * 0.234, h * 0.73), { clipTo: id + '-iris' })
+    add(id + '-glint', ['#fffbea'], oval(irisX - w * 0.2, y - h * 0.26, w * 0.157, h * 0.27), { clipTo: id + '-iris' })
+    add(id + '-catchlight', ['#acf0dc'], oval(irisX + w * 0.23, y + h * 0.34, w * 0.15, h * 0.13), {
+      clipTo: id + '-iris'
+    })
+    add(id + '-cheek', ['#df9a91'], oval(x + side * w * 0.31, y + h * 1.04, w * 0.68, h * 0.29), {
+      clipTo: 'face',
+      opacity: 0.31
+    })
     const brow = y - h * 1.45 - 0.039
     add(
       id + '-brow',
@@ -229,20 +271,20 @@ export function solveFace(input: FaceInput): FaceLayer[] {
       ['Q', center, 0.74, center - 0.014, 0.674],
       ['Z']
     ],
-    { clipTo: 'face' }
+    { clipTo: 'face', opacity: 0.55 }
   )
   add('nose-light', [skin.at(-1)!], oval(center - 0.024, 0.728, 0.018, 0.012), { clipTo: 'face' })
-  const smile = input.expression === 'smile' ? 0.048 : 0.009
+  const smile = input.expression === 'smile' ? 0.028 : 0.004
   add(
     'mouth',
     ['#855961'],
     [
-      ['M', center - 0.089, 0.813 - smile * 0.35],
-      ['Q', center, 0.825 + smile, center + 0.099, 0.813 - smile],
-      ['Q', center + 0.031, 0.846 + smile, center - 0.089, 0.813 - smile * 0.35],
+      ['M', center - 0.085, 0.83 - smile * 0.35],
+      ['Q', center, 0.829 + smile, center + 0.083, 0.829 - smile * 0.68],
+      ['Q', center + 0.013, 0.854 + smile, center - 0.085, 0.83 - smile * 0.35],
       ['Z']
     ],
-    { clipTo: 'face' }
+    { clipTo: 'face', opacity: 0.8 }
   )
   return layers
 }
