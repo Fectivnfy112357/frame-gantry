@@ -1,11 +1,13 @@
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 
-const label = process.argv[2] === 'alternate' ? 'alternate' : 'reference'
+const label = process.argv[2] ?? 'reference'
+if (!['reference', 'alternate', 'courier'].includes(label)) throw new Error('Unknown figure demo: ' + label)
 const root = 'out/pixel-figure/' + label
 const component = root + '/input/hud/local-badge'
 mkdirSync(component + '/src', { recursive: true })
-cpSync('src/tooling/demo/pixel-figure/portrait.ts', component + '/src/index.ts')
+const source = label === 'courier' ? 'courier' : 'portrait'
+cpSync('src/tooling/demo/pixel-figure/' + source + '.ts', component + '/src/index.ts')
 cpSync('tests/fixtures/component-roots/root-a/hud/local-badge/manifest.json', component + '/manifest.json')
 const project = JSON.parse(readFileSync('tests/fixtures/projects/custom-root.json', 'utf8'))
 Object.assign(project, { width: 540, height: 780, id: 'pixel-figure-' + label })

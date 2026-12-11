@@ -4,26 +4,32 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { decodePng } from '../../../../packages/engine/raster/src/png.ts'
 import { compileFigureSketch, figureSketchTools, renderFigureSketch } from './figure-sketch.ts'
 import { buildFigure } from './portrait.ts'
+import { buildCourier } from './courier.ts'
 
-const spriteSource = readFileSync('src/tooling/demo/pixel-figure/portrait.ts', 'utf8')
-assert.doesNotMatch(spriteSource, /art-direction|baseline|size\s*:|offset\s*:|#[\da-f]{6}\b|\[\s*['"][MLQCVZ]['"]/i)
+for (const client of ['portrait', 'courier']) {
+  const spriteSource = readFileSync('src/tooling/demo/pixel-figure/' + client + '.ts', 'utf8')
+  assert.doesNotMatch(spriteSource, /art-direction|baseline|size\s*:|offset\s*:|#[\da-f]{6}\b|\[\s*['"][MLQCVZ]['"]/i)
+}
 
-function checkRender(label, alternate) {
+function checkRender(label, sketch) {
   const directory = 'out/pixel-figure/' + label + '/render/frames'
   const frames = readdirSync(directory).filter((name) => name.endsWith('.png'))
   assert.equal(frames.length, 1)
   const actual = decodePng(readFileSync(directory + '/' + frames[0]))
-  const expected = renderFigureSketch(buildFigure(figureSketchTools, alternate))
+  const expected = renderFigureSketch(sketch)
   assert.equal(actual.width, expected.width)
   assert.equal(actual.height, expected.height)
   assert.deepEqual(actual.data, expected.pixels)
   return actual
 }
 
-const image = checkRender('reference', false)
-const alternate = checkRender('alternate', true)
-assert.notDeepEqual(image.data, alternate.data)
 const alternateSketch = buildFigure(figureSketchTools, true)
+const image = checkRender('reference', buildFigure(figureSketchTools))
+const alternate = checkRender('alternate', alternateSketch)
+const courier = checkRender('courier', buildCourier(figureSketchTools))
+assert.notDeepEqual(image.data, alternate.data)
+assert.notDeepEqual(courier.data, alternate.data)
+assert.notDeepEqual(courier.data, image.data)
 const withoutCutout = { ...alternateSketch, pieces: alternateSketch.pieces.map((piece) => piece.id === 'sash'
   ? { ...piece, placement: { ...piece.placement, cutout: undefined } } : piece) }
 assert.notDeepEqual(alternate.data, renderFigureSketch(withoutCutout).pixels)
@@ -112,7 +118,7 @@ function largestErrorRegions(mask, width, height) {
 }
 
 const pixels = baseline.width * baseline.height
-console.log(JSON.stringify({ pixels, referenceAndAlternateMatchSdk: true,
+console.log(JSON.stringify({ pixels, referenceAndAlternateMatchSdk: true, courierMatchesSdk: true,
   mean: total / (pixels * 765), visibleMean: foregroundError / (foreground * 765),
   silhouetteIou: occlusion / foreground, worst: max / 765, pixelsAtOrAboveFivePercent: countAtOrAbove,
   misses, largestRegionsAtOrAbove25Percent: largestErrorRegions(highError, image.width, image.height),
