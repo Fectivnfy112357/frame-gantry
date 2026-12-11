@@ -3,7 +3,7 @@ import { figureIk } from '../../../../packages/engine/authoring/src/figure/kinem
 import { formOffset } from '../../../../packages/engine/authoring/src/geometry/offset.ts'
 import { pathSpline } from '../../../../packages/engine/authoring/src/geometry/spline.ts'
 import type { PathCmd } from '../../../../packages/engine/authoring/src/geometry/path.ts'
-import { drawPixelScene, type ColorAdjustment, type Part } from '../pixel-paint/drawing.ts'
+import { drawPixelScene, widthScale, type ColorAdjustment, type Part, type WidthProfile } from '../pixel-paint/drawing.ts'
 import { pixelShapes } from '../pixel-paint/shapes.ts'
 
 type Joint = 'head' | 'neck' | 'chest' | 'hip' | 'collar' | 'waist' | 'skirt-hem' | 'chin'
@@ -15,19 +15,18 @@ type Joint = 'head' | 'neck' | 'chest' | 'hip' | 'collar' | 'waist' | 'skirt-hem
 type Side = 'left' | 'right'
 type Point = { x: number; y: number }
 type Placement = { kind: 'frame'; at: Joint; width: Width; height: Width }
-  | { kind: 'span'; from: Joint; to: Joint; width: Width; overlap: 'none' | 'join'; breadth?: number }
+  | { kind: 'span'; from: Joint; to: Joint; width: Width; overlap: 'none' | 'join'; breadth?: number; profile?: WidthProfile }
   | { kind: 'ribbon'; through: Joint[]; width: Width; profile: 'flowing' | 'tapered'; edges?: RibbonEdges;
     fork?: RibbonFork }
   | { kind: 'band'; on: string; along: Range; across: Range }
 type Range = readonly [number, number]
-type EdgeProfile = readonly [number, number, number]
-type RibbonEdges = { left: EdgeProfile; right: EdgeProfile }
+type RibbonEdges = { left: WidthProfile; right: WidthProfile }
 type RibbonFork = { depth: number; spread: number }
 type Width = keyof typeof widths
 const widths = { detail: .018, finger: .028, narrow: .045, limb: .067, sleeve: .105, face: .121,
   head: .142, torso: .167, skirt: .201, flowing: .232 } as const
 
-type Piece = Omit<Part, 'parent' | 'offset' | 'at' | 'size' | 'rotation' | 'resolvedPath' | 'shape'> & (
+type Piece = Omit<Part, 'parent' | 'offset' | 'at' | 'size' | 'rotation' | 'resolvedPath' | 'shape' | 'widthProfile'> & (
   { placement: Extract<Placement, { kind: 'frame' | 'span' }>; shape: Part['shape'] }
   | { placement: Extract<Placement, { kind: 'ribbon' | 'band' }>; shape?: never }
 )
@@ -67,8 +66,8 @@ export const figureSketchTools = {
   frame: (at: Joint, width: Width, height = width): Extract<Placement, { kind: 'frame' }> =>
     ({ kind: 'frame', at, width, height }),
   span: (from: Joint, to: Joint, width: Width, overlap: 'none' | 'join' = 'join',
-    breadth = 1): Extract<Placement, { kind: 'span' }> =>
-    ({ kind: 'span', from, to, width, overlap, breadth }),
+    breadth = 1, profile?: WidthProfile): Extract<Placement, { kind: 'span' }> =>
+    ({ kind: 'span', from, to, width, overlap, breadth, profile }),
   ribbon: (through: Joint[], width: Width, profile: 'flowing' | 'tapered',
     edges?: RibbonEdges, fork?: RibbonFork): Extract<Placement, { kind: 'ribbon' }> =>
     ({ kind: 'ribbon', through, width, profile, edges, fork }),
@@ -139,13 +138,6 @@ function bandPolygon(polygon: Point[], along: Range, across: Range): Point[] {
     return [mixPoint(a, b, middle - half), mixPoint(a, b, middle + half)]
   })
   return [...sections.map(([left]) => left), ...sections.reverse().map(([, right]) => right)]
-}
-
-function edgeScale([root, middle, tip]: EdgeProfile, t: number): number {
-  const [from, to] = t < .5 ? [root, middle] : [middle, tip]
-  const linear = (t * 2) % 1
-  const blend = t === 1 ? 1 : linear * linear * (3 - 2 * linear)
-  return from + (to - from) * blend
 }
 
 function figureAnchors({ cols, rows, proportion, stance, hands, pose, draping }: FigureSketch) {
@@ -276,8 +268,8 @@ export function compileFigureSketch(sketch: FigureSketch) {
           : Math.sin(Math.PI * t) ** 1.4 * (1 - .42 * t)
         return Math.max(.07, .5 * width * shape)
       })
-      const outline = (profile?: EdgeProfile) => formOffset({ path: points,
-        widths: profile ? widths.map((w, i) => Math.max(.07, w * edgeScale(profile, i / (points.length - 1))))
+      const outline = (profile?: WidthProfile) => formOffset({ path: points,
+        widths: profile ? widths.map((w, i) => Math.max(.07, w * widthScale(profile, i / (points.length - 1))))
           : widths }).polygons[0]
       if (placement.edges && [...placement.edges.left, ...placement.edges.right]
         .some((scale) => !Number.isFinite(scale) || scale < 0)) {
@@ -303,10 +295,13 @@ export function compileFigureSketch(sketch: FigureSketch) {
     const dy = to.y - from.y
     const breadth = placement.breadth ?? 1
     if (!Number.isFinite(breadth) || breadth <= 0) throw new Error('Span breadth must be positive and finite: ' + part.id)
+    if (placement.profile?.some((value) => !Number.isFinite(value) || value <= 0)) {
+      throw new Error('Span profile widths must be positive and finite: ' + part.id)
+    }
     const length = Math.hypot(dx, dy) + (placement.overlap === 'join' ? width * breadth * .28 : 0)
     return { ...part, shape: part.shape, size: [width * breadth / sketch.cols, length / sketch.rows],
       offset: [(from.x + to.x) / (2 * sketch.cols) - .5, (from.y + to.y) / (2 * sketch.rows) - .5],
-      rotation: -Math.atan2(dx, dy) * 180 / Math.PI, coverageSamples: 4 }
+      rotation: -Math.atan2(dx, dy) * 180 / Math.PI, coverageSamples: 4, widthProfile: placement.profile }
   })
   const colorAdjustment: ColorAdjustment = sketch.palette === 'stage'
     ? { cyan: [-19, .18, .045], ink: [-19, -.12, -.095], linen: [-105, -.01, -.09], blue: [-18, -.01, -.02] }

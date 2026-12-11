@@ -1,4 +1,4 @@
-import type { PathCmd } from '../../../../packages/engine/authoring/src/geometry/path.ts'
+import { formPath, type PathCmd } from '../../../../packages/engine/authoring/src/geometry/path.ts'
 import { hslToRgb, toHex } from '../../../../packages/engine/authoring/src/shading/color.ts'
 import { parseHex } from '../../../../packages/engine/raster/src/color.ts'
 import { paintPixels, type ContourAdjustment, type Layer, type MaterialDetail, type MaterialPose, type Surface } from './paint.ts'
@@ -9,6 +9,7 @@ type Color = 'blue' | 'cyan' | 'ink' | 'linen' | 'skin' | 'rose' | 'iris' | 'las
   | 'ear' | 'coral' | 'cuff' | 'turquoise'
 type Horizontal = 'left' | 'center' | 'right'
 type Vertical = 'top' | 'upper' | 'middle' | 'lower' | 'bottom'
+export type WidthProfile = readonly [number, number, number]
 
 export interface Part {
   id: string
@@ -16,6 +17,7 @@ export interface Part {
   clipTo?: string
   shape: Shape | ConstructedShape
   resolvedPath?: PathCmd[]
+  widthProfile?: WidthProfile
   color: Color
   size: [number, number]
   at?: [Horizontal, Vertical]
@@ -127,26 +129,51 @@ export function resolvePartBoxes(cells: number, parts: Part[], rows = cells) {
   return boxes
 }
 
-function pathFor(shape: Part['shape'], left: number, top: number, w: number, h: number, mirror: boolean, rotation = 0): PathCmd[] {
+export function widthScale([root, middle, tip]: WidthProfile, t: number): number {
+  const [from, to] = t < .5 ? [root, middle] : [middle, tip]
+  const linear = t < .5 ? t * 2 : t * 2 - 1
+  const blend = linear * linear * (3 - 2 * linear)
+  return from + (to - from) * blend
+}
+
+function pathFor(shape: Part['shape'], left: number, top: number, w: number, h: number, mirror: boolean,
+  rotation = 0, profile?: WidthProfile): PathCmd[] {
   const tokens = (typeof shape === 'string' ? outlines[shape] : buildOutline(shape).flat().join(' ')).split(' ')
   const path: PathCmd[] = []
   const theta = rotation * Math.PI / 180
   const cos = Math.cos(theta)
   const sin = Math.sin(theta)
+  const place = (x: number, y: number): [number, number] => {
+    if (!rotation) return [left + (mirror ? 1 - x : x) * w, top + y * h]
+    const dx = ((mirror ? 1 - x : x) - .5) * w
+    const dy = (y - .5) * h
+    return [left + w / 2 + dx * cos - dy * sin, top + h / 2 + dx * sin + dy * cos]
+  }
   while (tokens.length) {
     const command = tokens.shift()
     const pairs = command === 'C' ? 3 : command === 'Q' ? 2 : command === 'Z' ? 0 : 1
     const values = Array.from({ length: pairs }, () => {
       const x = Number(tokens.shift())
       const y = Number(tokens.shift())
-      if (!rotation) return [left + (mirror ? 1 - x : x) * w, top + y * h]
-      const dx = ((mirror ? 1 - x : x) - .5) * w
-      const dy = (y - .5) * h
-      return [left + w / 2 + dx * cos - dy * sin, top + h / 2 + dx * sin + dy * cos]
+      return profile ? [x, y] : place(x, y)
     }).flat()
     path.push([command, ...values] as PathCmd)
   }
-  return path
+  if (!profile) return path
+  const { points } = formPath({ cmds: path, closed: true, tolerance: .002 })
+  const deformed: PathCmd[] = []
+  for (const [index, point] of points.entries()) {
+    const next = points[(index + 1) % points.length]
+    const steps = Math.max(1, Math.ceil(Math.abs(next.y - point.y) * 24))
+    for (let step = 0; step < steps; step++) {
+      const t = step / steps
+      const x = point.x + (next.x - point.x) * t
+      const y = point.y + (next.y - point.y) * t
+      const scale = widthScale(profile, Math.min(1, Math.max(0, y)))
+      deformed.push([deformed.length === 0 ? 'M' : 'L', ...place(.5 + (x - .5) * scale, y)])
+    }
+  }
+  return [...deformed, ['Z']]
 }
 
 export function drawPixelScene({ cells, rows = cells, pitch, parts, colorAdjustment, background = '#0b0f14', grid = true }: {
@@ -172,7 +199,7 @@ export function drawPixelScene({ cells, rows = cells, pitch, parts, colorAdjustm
       toHex(hslToRgb(hue + hueShift + localHue + shift,
         Math.max(0, Math.min(1, saturation + saturationShift + localSaturation)),
         Math.max(0, Math.min(1, light + lightShift + localLight + delta * contrast))))
-    const path = part.resolvedPath ?? pathFor(part.shape, x, y, w, h, part.mirror ?? false, part.rotation)
+    const path = part.resolvedPath ?? pathFor(part.shape, x, y, w, h, part.mirror ?? false, part.rotation, part.widthProfile)
     const clip = part.clipTo ? paths.get(part.clipTo) : undefined
     if (part.clipTo && !clip) throw new Error('Unknown clipping shape: ' + part.clipTo)
     paths.set(part.id, path)
