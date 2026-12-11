@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
@@ -13,15 +14,24 @@ import {
   upscaleNearest
 } from '../../../../packages/engine/raster/src/index.ts'
 
-const [reference, previous] = process.argv.slice(2)
-assert.ok(reference && previous, 'Usage: render-client-face.mjs <reference.png> <previous.png>')
+const [reference, previous, engineRound] = process.argv.slice(2)
+assert.ok(reference && previous, 'Usage: render-client-face.mjs <reference.png> <previous.png> [engine-round:1–20]')
+const useEngine = engineRound !== undefined
+if (useEngine) assert.match(engineRound, /^(?:[1-9]|1[0-9]|20)$/)
 const root = fileURLToPath(new URL('../../../../', import.meta.url))
 const here = fileURLToPath(new URL('.', import.meta.url))
-const out = join(root, 'out/figure-authoring-probe/client-face')
+const out = join(root, 'out/figure-authoring-probe', useEngine ? 'engine-face-round-' + engineRound : 'client-face')
 const components = join(out, 'components')
 const component = join(components, 'hud/local-badge')
 const frames = join(out, 'browser')
 const artwork = readFileSync(join(here, 'client-face.svg'), 'utf8')
+const hash = (data) => createHash('sha256').update(data).digest('hex')
+const referenceBytes = readFileSync(reference)
+if (useEngine) {
+  assert.ok(!existsSync(out), 'round already used')
+  assert.equal(hash(artwork), 'f4fa8ff8c39e8ae98c25779a80e4a4324b481c781e216019f1685c6a5b493dd0')
+  assert.equal(hash(referenceBytes), '686e67d9fd9905c57939d6cae4e38f72440ee1733e16e356f075acab94f8453b')
+}
 assert.ok(!/<image\b|data:image/i.test(artwork), 'client artwork must use vector paths')
 mkdirSync(join(component, 'src'), { recursive: true })
 const manifest = JSON.parse(
@@ -45,7 +55,12 @@ const bundled = await build({
           canvas.width = pixels.width
           canvas.height = pixels.height
           canvas.getContext('2d').putImageData(new ImageData(pixels.data, pixels.width, pixels.height), 0, 0)
-          const head = new DOMParser().parseFromString(${JSON.stringify(artwork)}, 'image/svg+xml').documentElement
+          const head = ${
+            useEngine
+              ? `raster.renderVectorArtwork(${JSON.stringify(artwork)})`
+              : `new DOMParser().parseFromString(${JSON.stringify(artwork)}, 'image/svg+xml').documentElement`
+          }
+          ${useEngine ? "if (!(head instanceof HTMLCanvasElement)) throw new Error('Engine vector output must be a canvas')" : ''}
           head.style.position = 'absolute'
           head.style.inset = '0'
           el.append(canvas, head)
@@ -97,7 +112,7 @@ assert.ok(run.status === 0 || run.status === 12, 'render exited ' + run.status +
 const png = readFileSync(join(frames, 'frames/frame_000001.png'))
 writeFileSync(join(out, 'miku.png'), png)
 const actual = decodePng(png)
-const target = decodePng(readFileSync(reference))
+const target = decodePng(referenceBytes)
 const baseline = decodePng(readFileSync(previous))
 for (const { width, height } of [actual, target, baseline]) {
   assert.equal(width, 352)
@@ -147,5 +162,49 @@ const report = {
     ])
   )
 }
+if (useEngine) {
+  const health = readFileSync(join(frames, 'hyperframes.log'), 'utf8')
+  report.mountErrors = health.split('\n').filter((line) => /mount failed|PAGEERROR/.test(line))
+  const count = actual.width * actual.height
+  const diff = createImage(actual.width, actual.height)
+  const histogram = new Uint32Array(256)
+  let totalDifference = 0
+  for (let i = 0; i < actual.data.length; i += 4) {
+    const delta = [0, 1, 2].map((channel) => Math.abs(actual.data[i + channel] - target.data[i + channel]))
+    const max = Math.max(...delta)
+    histogram[max]++
+    totalDifference += delta.reduce((sum, channel) => sum + channel, 0)
+    const luminance = Math.min(max * 5, 255)
+    diff.data.set([luminance, luminance, luminance, 255], i)
+  }
+  const peak = histogram.findLastIndex((value) => value > 0)
+  report.referenceSha256 = hash(referenceBytes)
+  report.artworkSha256 = hash(artwork)
+  report.engineRound = Number(engineRound)
+  report.fullFrame = { differentPixels: count - histogram[0], peak, meanRgbAbsolute: totalDifference / (3 * count) }
+  report.head = {}
+  for (const [name, windows] of Object.entries({ ...regions, head: [box] })) {
+    let count = 0
+    let different = 0
+    let peak = 0
+    let total = 0
+    for (const { x, y, w, h } of windows)
+      for (let row = y; row < y + h; row++)
+        for (let column = x; column < x + w; column++) {
+          const offset = (row * actual.width + column) * 4
+          const delta = [0, 1, 2].map((channel) =>
+            Math.abs(actual.data[offset + channel] - target.data[offset + channel])
+          )
+          const max = Math.max(...delta)
+          count++
+          different += Number(max > 0)
+          peak = Math.max(peak, max)
+          total += delta.reduce((sum, channel) => sum + channel, 0)
+        }
+    report.head[name] = { count, different, peak, meanRgbAbsolute: total / (3 * count) }
+  }
+  writeFileSync(join(out, 'diff.png'), encodePng(upscaleNearest(crop(diff, box), 6)))
+}
 writeFileSync(join(out, 'receipt.json'), JSON.stringify(report, null, 2) + '\n')
 console.log(JSON.stringify(report, null, 2))
+if (useEngine) assert.deepEqual(report.mountErrors, [], 'engine vector artwork failed to mount')
