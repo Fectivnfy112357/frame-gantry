@@ -32,6 +32,9 @@ const neutralCourier = { ...courierSketch, paletteShift: undefined }
 const comparableParts = (sketch) => compileFigureSketch(sketch).parts.map(({ materialCoordinates, ...part }) => part)
 assert.deepEqual(comparableParts(courierSketch), comparableParts(neutralCourier))
 assert.notDeepEqual(courier.data, renderFigureSketch(neutralCourier).pixels)
+const symmetricCoat = { ...courierSketch, pieces: courierSketch.pieces.map((part) => part.id === 'coat'
+  ? { ...part, contrast: 1 } : part) }
+assert.notDeepEqual(courier.data, renderFigureSketch(symmetricCoat).pixels)
 assert.notDeepEqual(image.data, alternate.data)
 assert.notDeepEqual(courier.data, alternate.data)
 assert.notDeepEqual(courier.data, image.data)

@@ -30,7 +30,7 @@ export function buildCourier(draw) {
       ]),
       { id: 'coat', shape: flare({ opening: .90, hem: 1, lean: .12 }), color: 'rose',
         placement: cover(span('collar', 'skirt-hem', 'torso', 'join', 1.16, [.95, .82, 1.10]), [0, .92]),
-        lighting: 'satin', tint: [-14, -.13, -.17] },
+        lighting: 'satin', tint: [-14, -.13, -.17], contrast: { shadow: 1.25, highlight: .45 } },
       { id: 'coat-seam', shape: rounded, color: 'lash', outline: false,
         placement: panel('coat', [.15, .90], 'center', .12) },
       ...['left', 'right'].flatMap((side) => [

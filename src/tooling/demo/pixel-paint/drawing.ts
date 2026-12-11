@@ -33,7 +33,7 @@ export interface Part {
   opacity?: Layer['opacity']
   edgeSampling?: Layer['edgeSampling']
   tint?: [number, number, number]
-  contrast?: number
+  contrast?: number | { shadow: number; highlight: number }
   surface?: Surface
   materialDetails?: MaterialDetail[]
   materialPose?: MaterialPose
@@ -215,13 +215,14 @@ export function drawPixelScene({ cells, rows = cells, pitch, parts, colorAdjustm
     const [hueShift, saturationShift, lightShift] = colorAdjustment?.[part.color] ?? [0, 0, 0]
     const [localHue, localSaturation, localLight] = part.tint ?? [0, 0, 0]
     const contrast = part.contrast ?? (part.color === 'skin' || part.color === 'linen' ? 0.58 : 1)
-    if (!Number.isFinite(contrast) || contrast < 0 || contrast > 2) {
+    const { shadow, highlight } = typeof contrast === 'number' ? { shadow: contrast, highlight: contrast } : contrast
+    if (![shadow, highlight].every((value) => Number.isFinite(value) && value >= 0 && value <= 2)) {
       throw new Error('Material contrast must be finite and within [0, 2]: ' + part.id)
     }
     const shade = (delta: number, shift: number) =>
       toHex(hslToRgb(hue + hueShift + localHue + shift,
         Math.max(0, Math.min(1, saturation + saturationShift + localSaturation)),
-        Math.max(0, Math.min(1, light + lightShift + localLight + delta * contrast))))
+        Math.max(0, Math.min(1, light + lightShift + localLight + delta * (delta < 0 ? shadow : highlight)))))
     const path = part.resolvedPath ?? pathFor(part.shape, x, y, w, h, part.mirror ?? false, part.rotation, part.widthProfile)
     const clip = part.clipTo ? paths.get(part.clipTo) : undefined
     if (part.clipTo && !clip) throw new Error('Unknown clipping shape: ' + part.clipTo)
