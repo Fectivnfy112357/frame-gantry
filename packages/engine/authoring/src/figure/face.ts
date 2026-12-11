@@ -104,6 +104,8 @@ export function solveFace(input: FaceInput): FaceLayer[] {
   const irisHeight = fraction(form?.irisHeight, 'eyes/form/irisHeight', 1, 0.85, 1.5)
   const farDrop = fraction(form?.farDrop, 'eyes/form/farDrop', 0, 0, 0.18)
   const innerTaper = fraction(form?.innerTaper, 'eyes/form/innerTaper', 0, 0, 1)
+  const lateral = fraction(form?.lateral, 'eyes/form/lateral', 0, -0.15, 0.15)
+  const perspectiveSpread = fraction(form?.perspectiveSpread, 'eyes/form/perspectiveSpread', 0, 0, 0.16)
   const cheekLight = fraction(input.cheeks?.light, 'cheeks/light', 0, 0, 1)
   const cheekShade = fraction(input.cheeks?.shade, 'cheeks/shade', 0, 0, 1)
   const hairReach = fraction(input.sideHair?.reach, 'sideHair/reach', 0, 0, 1)
@@ -171,7 +173,7 @@ export function solveFace(input: FaceInput): FaceLayer[] {
   const eyes = [-1, 1].map((side) => {
     const id = side === -1 ? 'left-eye' : 'right-eye'
     const near = side * yaw
-    const x = center + side * (0.202 + near * 0.025) * spacing
+    const x = center + side * (0.202 + near * 0.025) * spacing + lateral + near * perspectiveSpread
     const y = 0.561 + seat - near * (0.032 + farDrop)
     const w = 0.143 * (1 + near * 0.25) * eyeWidth
     const h = 0.135 * openness * (1 + near * 0.12)

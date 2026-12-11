@@ -8,6 +8,8 @@ export interface EyeForm {
   irisHeight?: number
   farDrop?: number
   innerTaper?: number
+  lateral?: number
+  perspectiveSpread?: number
 }
 
 interface EyeCurves {
