@@ -78,6 +78,17 @@ export interface FrameStageResult {
   themeViolations: Array<{ instance: string; token: string }> | null
   /** DET-007 的观测值；null = 通道缺失（不得当 0） */
   renderCounts: Record<string, RenderCountRecord> | null
+  /**
+   * authoring 求解的降级记录（D5）；null = 通道缺失（**不得当 0**，与 themeViolations 同一口径）。
+   * 通道存在但没有降级行才是 `[]`——两者不可混。
+   */
+  authoringDegraded: Array<{
+    node: string
+    level: 'L0' | 'L1' | 'L2'
+    reason: string
+    errorBound?: number
+    storageMode?: 'baked' | 'keyframes'
+  }> | null
 }
 
 /**
@@ -189,8 +200,49 @@ export async function renderFrames(
     timingObserved: computeTimingObserved(opts.framesDir),
     metaEvents,
     themeViolations: parseThemeViolations(logText),
-    renderCounts: parseRenderCounts(logText)
+    renderCounts: parseRenderCounts(logText),
+    authoringDegraded: parseAuthoringDegraded(logText)
   }
+}
+
+/**
+ * 宿主日志里的求解降级行：`__renderSdk:authoring-degraded {"node":..,"level":..,"reason":..}`。
+ * **必须先看到哨兵 `__renderSdk:authoring-channel`** 才能把「没有降级行」读成「0 次降级」；
+ * 日志缺失或没有哨兵 → null，由 fingerprint 写成 `[]` 之外的「通道缺失」事实。
+ */
+export function parseAuthoringDegraded(logText: string): Array<{
+  node: string
+  level: 'L0' | 'L1' | 'L2'
+  reason: string
+  errorBound?: number
+  storageMode?: 'baked' | 'keyframes'
+}> | null {
+  if (!logText) return null
+  if (!logText.includes('__renderSdk:authoring-channel')) return null
+  const out: Array<{
+    node: string
+    level: 'L0' | 'L1' | 'L2'
+    reason: string
+    errorBound?: number
+    storageMode?: 'baked' | 'keyframes'
+  }> = []
+  for (const line of logText.split('\n')) {
+    const at = line.indexOf('__renderSdk:authoring-degraded ')
+    if (at < 0) continue
+    try {
+      const parsed = JSON.parse(line.slice(at + '__renderSdk:authoring-degraded '.length).trim()) as {
+        node: string
+        level: 'L0' | 'L1' | 'L2'
+        reason: string
+        errorBound?: number
+        storageMode?: 'baked' | 'keyframes'
+      }
+      if (parsed.node && parsed.level && parsed.reason) out.push(parsed)
+    } catch {
+      /* 截断行忽略（与 theme-violation 同一口径） */
+    }
+  }
+  return out
 }
 
 /**

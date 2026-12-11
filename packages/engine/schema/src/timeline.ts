@@ -19,6 +19,8 @@ export interface TimelineNode {
   startSeconds?: number
   durationFrames?: number
   durationSeconds?: number
+  /** 实例在合成画幅中的摆位像素；缺省保持整帧语义。 */
+  rect?: { x: number; y: number; w: number; h: number }
   children?: TimelineNode[]
 }
 
@@ -44,6 +46,14 @@ export const timelineNodeSchema: z.ZodType<TimelineNode> = z.lazy(() =>
     startSeconds: z.number().nonnegative().optional(),
     durationFrames: z.number().int().positive().optional(),
     durationSeconds: z.number().positive().optional(),
+    rect: z
+      .strictObject({
+        x: z.number(),
+        y: z.number(),
+        w: z.number().positive(),
+        h: z.number().positive()
+      })
+      .optional(),
     children: z.array(timelineNodeSchema).optional()
   })
 )

@@ -70,7 +70,7 @@ export const PLAN_MIGRATIONS: PlanMigration[] = [
  * 「升了版本但没有迁移说明」是阻断项，不是记录项。
  */
 export interface ContractMigrationNote {
-  contract: 'plan' | 'manifest' | 'project'
+  contract: 'plan' | 'manifest' | 'project' | 'fingerprint'
   from: string
   to: string
   note: string
@@ -78,6 +78,14 @@ export interface ContractMigrationNote {
 
 export const CONTRACT_MIGRATION_NOTES: ContractMigrationNote[] = [
   ...PLAN_MIGRATIONS.map((m) => ({ contract: 'plan' as const, from: m.from, to: m.to, note: m.note })),
+  {
+    contract: 'project',
+    from: '0.2.0',
+    to: '0.3.0',
+    note:
+      'TimelineNode 新增可选 rect{x,y,w,h}，坐标为合成画幅像素，供相同实例的 RenderPlan.rect 与栅格面板消费。' +
+      '旧 Project 无需改写：缺省 rect 继续表示整帧；迁移不注入默认矩形，需使用局部面板时由调用方显式声明。'
+  },
   {
     contract: 'manifest',
     from: '1.0.0',
@@ -97,6 +105,18 @@ export const CONTRACT_MIGRATION_NOTES: ContractMigrationNote[] = [
       'slots[]{name,accepts,required}（缺省空集）；assets[].kind 扩到 13 值（新增 character/timeline/' +
       'camera-plan/palette，按 kind 记引入版本，1.1.0 清单声明这四个 kind 由 G4 阻断）。' +
       '迁移：migrateManifest() 补缺省并返回 warnings；写坏的值不改写、只记 warn 让 schema 继续拒。'
+  },
+  {
+    contract: 'fingerprint',
+    from: '1.0.0',
+    to: '1.1.0',
+    note:
+      '只增三个字段，均为加法：variantSelections（V 集合：ModelDoc/CharacterDoc/TimelineDoc/CameraDoc 的' +
+      '变体选择结果，键排序）、authoringVersion（T 集合：authoring 求解器版本）、authoringDegraded' +
+      '（求解降级留痕：node/level/reason/errorBound/storageMode）。' +
+      '迁移：migrateFingerprint() 只升 contractVersion 并留 warn，**不补空值**——1.0.0 的指纹' +
+      '「没有记录」不等于「记录为空」，因此 compareFingerprints() 会对缺项判 C3（*-missing），' +
+      '不得与 1.1.0 判 C1。旧基线不变：baseline/* 目录里的 fingerprint.json 原样可读。'
   }
 ]
 

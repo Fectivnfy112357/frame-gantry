@@ -2,13 +2,16 @@ import { mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { join, relative } from 'node:path'
 import { cpus, release, hostname } from 'node:os'
-import { digestOf, compareFingerprints, fingerprintPlanDigest } from '@framegantry/schema'
+import { digestOf, compareFingerprints, fingerprintPlanDigest, collectVariantSelections } from '@framegantry/schema'
 import type { GateVerdict, GateId, Entry, RenderFingerprint, GateStage } from '@framegantry/schema'
 import { runGates, stageGateIds, implementedGateIds, notImplementedVerdicts } from '@framegantry/gates'
 import { scanSequence, openFrameSource, validateOutput } from '@framegantry/validator'
 import type { RegionSpec } from '@framegantry/validator'
 import { postprocess, toolVersion } from '@framegantry/postprocess'
-import { resolveTheme } from '@framegantry/compiler'
+import { resolveTheme, supersampleEnabled } from '@framegantry/compiler'
+import { authoring } from '@framegantry/authoring'
+import { compilePlayDocuments } from './play-bake.ts'
+import type { PlayBakeResult } from '@framegantry/scene3d'
 import { probePage, buildHyperframesArgv, LOCKED_VERSIONS, CAPTURE_BROWSER, parseRawCalls } from '@framegantry/runtime'
 import type { RequiredFlag } from '@framegantry/runtime'
 import { compile } from './compile.ts'
@@ -81,6 +84,27 @@ export interface RunOptions {
   probeNoWebgl?: boolean
   /** 测试/复现用：探针阶段只保留 WebGL1（GT-G11-07b 的复现通道） */
   probeWebgl1Only?: boolean
+  /**
+   * authoring 通道（D5/D6）：资产文档、页面侧降级记录与编译调用方给出的 PlayDoc 粒子请求。
+   * 文档仍不进入 Project/RenderPlan；普通文档只参与 V 集合，kind=play 的文档会在编译前校验并装配。
+   */
+  authoring?: {
+    documents?: ReadonlyArray<{
+      kind: string
+      id?: string
+      variants?: Record<string, { options: string[]; select?: string }>
+    }>
+    /** 按 PlayDoc id 归属的实际粒子请求；未列出的 PlayDoc 本次请求数为 0。 */
+    particleRequests?: ReadonlyArray<{ playDocId: string; id?: string; count: number }>
+    /** 页面通道解析出来的降级记录（runtime 的 authoringDegraded；缺省 []） */
+    degraded?: Array<{
+      node: string
+      level: 'L0' | 'L1' | 'L2'
+      reason: string
+      errorBound?: number
+      storageMode?: 'baked' | 'keyframes'
+    }>
+  }
 }
 
 export interface RunOutcome {
@@ -92,6 +116,8 @@ export interface RunOutcome {
   framesCount?: number
   reportPath?: string
   manifestPath?: string
+  /** 编译期装配出的 PlayDoc spawn 表与粒子预算读数；无 PlayDoc 时省略。 */
+  playBakes?: PlayBakeResult[]
   /** --register-baseline 写出的基线目录（相对仓库根） */
   baselineRegistered?: string
   /** S10 交付包目录（只有 full 入口 + 有帧产物时才生成） */
@@ -129,6 +155,8 @@ function detectToolVersion(cmd: string, args: string[]): string | null {
 }
 
 export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome> {
+  const playBakes = compilePlayDocuments(opts.authoring?.documents ?? [], opts.authoring?.particleRequests ?? [])
+  const playBakeOutput = playBakes.length > 0 ? { playBakes } : {}
   mkdirSync(opts.outDir, { recursive: true })
   const startedAt = new Date().toISOString()
   const stages: RunManifestStage[] = []
@@ -212,7 +240,7 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
     const code = exitCodeFor(verdicts, false)
     const runId = digestOf([opts.outDir, startedAt]).slice(0, 16)
     const manifestPath = writeManifest(opts, runId, startedAt, 'declare', stages, verdicts, [], {})
-    return { entry: 'declare', plan: c.plan, verdicts, exitCode: code, manifestPath }
+    return { ...playBakeOutput, entry: 'declare', plan: c.plan, verdicts, exitCode: code, manifestPath }
   }
 
   const forcedIds = new Set((opts.forced ?? []).map((f) => f.gateId))
@@ -324,7 +352,7 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
     const code = exitCodeFor(verdicts, false)
     const runId = digestOf([opts.outDir, startedAt]).slice(0, 16)
     const manifestPath = writeManifest(opts, runId, startedAt, opts.entry, stages, verdicts, [], {})
-    return { entry: opts.entry, plan: c.plan, verdicts, exitCode: code, manifestPath }
+    return { ...playBakeOutput, entry: opts.entry, plan: c.plan, verdicts, exitCode: code, manifestPath }
   }
 
   let first: Awaited<ReturnType<typeof renderArtifact>>['first'] | undefined
@@ -834,6 +862,7 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
   }
 
   return {
+    ...playBakeOutput,
     entry: opts.entry,
     plan: c.plan,
     verdicts,
@@ -921,6 +950,14 @@ export function buildFingerprint(
       hostDerivedFlags: string[]
       hostFramesVersion: string
     }
+    /** 页面 __renderSdk:authoring-degraded 通道的解析结果；null = 通道缺失（不得当 0） */
+    authoringDegraded?: Array<{
+      node: string
+      level: 'L0' | 'L1' | 'L2'
+      reason: string
+      errorBound?: number
+      storageMode?: 'baked' | 'keyframes'
+    }> | null
   },
   verdicts: GateVerdict[],
   opts: RunOptions,
@@ -975,11 +1012,35 @@ export function buildFingerprint(
     forcedGates: opts.forced ?? [],
     waivers: opts.waivers ?? [],
     status,
-    // B11 预留位：P4 之前恒 false / 恒 1（只加字段，不改语义）
-    supersample: false,
+    // B11 位（§9-7）：实际值 = 本次渲染里是否至少有一枚实例的模态会拿到采样格（DOM）。
+    // 按 manifest.modality 判定，与组件是否真的调用 ctx.supersample 无关（见 schema/src/fingerprint.ts）。
+    // 采样格 n×n 是策略常量（4），写进 P4 基线记录；不塞进冻结契约（加字段要配迁移）。
+    supersample: supersampleEnabled(c.plan.components.map((p) => p.modality)),
     segmentParallelism: 1,
-    entry: opts.entry
+    entry: opts.entry,
+    // V 集合（§2.10 / D3/D4）：文档的变体选择结果，稳定序列化（键排序）
+    variantSelections: collectVariantSelections(opts.authoring?.documents ?? []),
+    // T 集合（§2.10 / D5）：求解器版本。生成器版本不锁，同一份文档换一版就可能出另一种几何。
+    authoringVersion: authoringSolverVersion(),
+    // 降级留痕（D5）：只记录不比较——它是产物侧的观测，不是输入。
+    // 来源优先页面通道（实测到的降级），其次调用方显式给的清单。
+    authoringDegraded: (first.authoringDegraded ?? opts.authoring?.degraded ?? []).map((d) => ({
+      node: d.node,
+      level: d.level,
+      reason: d.reason,
+      ...(d.errorBound !== undefined ? { errorBound: d.errorBound } : {}),
+      ...(d.storageMode !== undefined ? { storageMode: d.storageMode } : {})
+    }))
   }
+}
+
+/**
+ * 求解器版本：唯一产源是 `authoring` 命名空间的 `meta.solverVersion`。
+ * 走命名空间而不是新开包根导出——包根的 6 个运行期导出是形态上限（见 authoring/src/index.ts）。
+ */
+function authoringSolverVersion(): string {
+  const meta = (authoring as { meta?: { solverVersion?: string } }).meta
+  return typeof meta?.solverVersion === 'string' ? meta.solverVersion : 'unknown'
 }
 
 import { tokenToRgb } from '@framegantry/gates/post/g20-color'

@@ -7,10 +7,12 @@ import {
   MANIFEST_VERSION,
   PLAN_VERSION,
   SCHEMA_VERSION,
+  CONTRACT_MIGRATION_NOTES,
   diffContract,
   isAdditiveOnly,
   liveContract,
-  FINGERPRINT_FIELDS
+  FINGERPRINT_FIELDS,
+  FINGERPRINT_VERSION
 } from '@framegantry/schema'
 import { contractSnapshotPath, readContractSnapshot } from '@framegantry/schema/contracts-io'
 import { findPlanMigrationPath, migratePlan, readPlanStrict, planSchema } from '@framegantry/schema'
@@ -19,6 +21,15 @@ const root = fileURLToPath(new URL('../../../', import.meta.url))
 const legacy = readFileSync(join(root, 'tests/fixtures/plans/plan-0.1.0-legacy.json'), 'utf8')
 
 // —— G30① 的机械内核：破坏性变更 = 删字段 / 枚举取值减少 / 类型变更 ——
+
+test('UT-SCHEMA-PROJECT-RECT-MIGRATION Project 0.2 → 0.3 明确记录可选 rect 迁移', () => {
+  assert.equal(SCHEMA_VERSION, '0.3.0')
+  assert.ok(
+    CONTRACT_MIGRATION_NOTES.some(
+      (m) => m.contract === 'project' && m.from === '0.2.0' && m.to === '0.3.0' && m.note.includes('rect')
+    )
+  )
+})
 
 test('GR-G30-01 三个契约的 live 字段集合相对冻结快照只增不减', () => {
   const expected: Record<string, string> = { plan: PLAN_VERSION, manifest: MANIFEST_VERSION, project: SCHEMA_VERSION }
@@ -129,7 +140,8 @@ test('UT-EV-01 fingerprint 字段集合只增：快照的每个字段都还在�
   const live: readonly string[] = FINGERPRINT_FIELDS
   const missing = snap.fields.filter((f) => !live.includes(f))
   assert.deepEqual(missing, [], 'fingerprint 只允许增字段')
-  assert.equal(snap.version, '1.0.0')
+  // 版本必须与实现里的 FINGERPRINT_VERSION 一致：升了字段却没升版本号 = 快照在说谎。
+  assert.equal(snap.version, FINGERPRINT_VERSION)
 })
 
 test('UT-EV-01b 契约快照路径按契约名派生（不靠人工传路径）', () => {

@@ -5,6 +5,27 @@
  * 语义错误来自「文档内部不一致」（轮廓没闭合、部件悬空），它需要跨字段读，zod 表达不了。
  */
 import { z } from 'zod'
+import { characterDocSchema } from './character.ts'
+import { timelineDocSchema } from './timeline.ts'
+import { cameraDocSchema } from './camera.ts'
+import { stageDocSchema } from './stage.ts'
+import { motionDocSchema } from './motion.ts'
+import { audioScoreDocSchema } from './audio.ts'
+import { playDocSchema } from './play.ts'
+
+/**
+ * 资产文档族（D4）的 zod 形态在各自模块里声明，这里只做两件事：汇总给 `docs/index.ts`，
+ * 以及进 `authoringDocSchema` 的闭集。**不复制**字段定义——复制就必然与各文档模块漂移。
+ */
+export {
+  characterDocSchema,
+  timelineDocSchema,
+  cameraDocSchema,
+  stageDocSchema,
+  motionDocSchema,
+  audioScoreDocSchema,
+  playDocSchema
+}
 
 const pointSchema = z.strictObject({ x: z.number(), y: z.number() })
 
@@ -98,5 +119,12 @@ export const authoringDocSchema = z.discriminatedUnion('kind', [
   shapeDocSchema,
   figureDocSchema,
   typeDocSchema,
-  rasterChainDocSchema
+  rasterChainDocSchema,
+  characterDocSchema,
+  timelineDocSchema,
+  cameraDocSchema,
+  stageDocSchema,
+  motionDocSchema,
+  audioScoreDocSchema,
+  playDocSchema
 ])

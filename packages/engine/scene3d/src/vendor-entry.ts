@@ -24,7 +24,10 @@ interface CsgAdapter {
   ops: { union: unknown; subtract: unknown; intersect: unknown }
 }
 
-export function install(win: any, options: { resolveToken?: (token: string) => string | number | null } = {}): any {
+export function install(
+  win: any,
+  options: { resolveToken?: (token: string) => string | number | null; toolNames?: readonly string[] } = {}
+): any {
   if (win && win[SCENE3D_GLOBAL]) return win[SCENE3D_GLOBAL]
   const THREE = win && win.THREE
   if (!THREE) throw new Error('E_SCENE3D_NO_THREE: vendor/three.min.js must run before vendor/scene3d.min.js')
@@ -35,7 +38,7 @@ export function install(win: any, options: { resolveToken?: (token: string) => s
   }
 
   function makeApi(resolveToken?: (token: string) => string | number | null) {
-    const modelApi = createModelDoc({ THREE, resolveToken, csg: csg as any })
+    const modelApi = createModelDoc({ THREE, resolveToken, toolNames: options.toolNames, csg: csg as any })
     const sceneApi = createSceneDoc({ THREE, resolveToken, buildModel: modelApi.build })
     /**
      * 带游戏层时在这里烘焙（设计 §6.2）：fps 的唯一来源是项目计划（宿主 ctx.fps），
@@ -84,13 +87,40 @@ export function install(win: any, options: { resolveToken?: (token: string) => s
   }
 
   const base = makeApi(options.resolveToken)
+
+  /**
+   * 实例级入口：token 解析绑到该实例的 guard，并把**布尔降级**转给宿主的 authoring 通道。
+   *
+   * 为什么在这里转：`build()` 的 `degraded[]` 是给调用方看的返回值，而「报告里有那个节点」
+   * 要走页面的 `__renderSdk:authoring-degraded` 通道（D5 的「降级必须可见」）。
+   * 让每个组件自己转发等于把这条判据交给作者——漏一次就少一条证据。所以注入时就绑好：
+   * 谁调 `build()`，降级就自动进通道。
+   */
+  const bindFor = (theme: Record<string, string> | undefined, hooks?: { onDegraded?: (rec: unknown) => void }) => {
+    const api = makeApi((t: string) =>
+      theme && Object.prototype.hasOwnProperty.call(theme, t) ? ((theme[t] ?? null) as string | null) : null
+    )
+    if (!hooks || typeof hooks.onDegraded !== 'function') return api
+    const note = hooks.onDegraded
+    const withNote = (built: any): any => {
+      for (const d of built?.degraded ?? []) {
+        note({ node: d.node, level: 'L0', reason: d.reason })
+      }
+      return built
+    }
+    return {
+      ...api,
+      build: (doc: unknown) => withNote(api.build(doc)),
+      // SceneDoc 的 `BuiltScene` 没有 degraded[]（它的构造不跑布尔）：转发只覆盖模型侧，
+      // 结构化降级目前只有 `build()` 会产出，因此这里不造一个空数组假装「场景也降级了」。
+      buildScene: (doc: unknown, input: any = {}) => api.buildScene(doc, input)
+    }
+  }
+
   const global = {
     install,
     /** 组件实例级入口：token 解析绑到该实例的 guard（未声明 token 会被记为越权读） */
-    bind: (theme: Record<string, string> | undefined) =>
-      makeApi((t: string) =>
-        theme && Object.prototype.hasOwnProperty.call(theme, t) ? ((theme[t] ?? null) as string | null) : null
-      ),
+    bind: bindFor,
     build: base.build,
     validate: base.validate,
     buildScene: base.buildScene,

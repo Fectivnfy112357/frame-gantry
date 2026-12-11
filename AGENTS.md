@@ -39,6 +39,7 @@
 | 某个术语在这里指什么 | 读懂任一份文档之前 | [glossary.md](doc/glossary.md) |
 | 3D 与游戏能力的建模、场景、资产与游戏系统设计 | 动 3D / 游戏能力之前 | [design-3d-and-game.md](doc/design-3d-and-game.md) |
 | `out/analysis/` 那六份过程稿是什么、其中的接口名与计数还能不能引用 | 读到旧报告、想复用其中结论之前 | [analysis-index.md](doc/analysis-index.md) |
+| 发布时需要说明哪些用户可见行为变化与兼容提醒 | 准备发布说明、核对调用方迁移影响时 | [release-notes.md](doc/release-notes.md) |
 
 **“引擎”指哪三层、每层装什么**：正本只有一处——[architecture.md](doc/architecture.md) §2.6；词条与不要用的替代词见 [glossary.md](doc/glossary.md)。这里只留一条否命题：**`packages/engine/` 目录不等于“引擎层”**（理由在架构 §2.6.3）。
 
@@ -62,6 +63,7 @@
 | `doc/design-3d-and-game.md` | 3D 建模与场景、资产链路、游戏系统设计、四域原语的验收标准与未验证项 | 改 3D / 游戏 / 原语能力时 |
 | `doc/doc-system.md` | 文档体系的判据：一份事实归谁、何时新建、引用与机器读取的规矩、检查清单与停点 | 文档增删改名、检查增删、拆分规则变化 |
 | `doc/analysis-index.md` | 六份过程稿的状态、已废除的旧名、目标接口与目标契约（标未实现）、现行值与目标值对照、还能不能引用 | 新增、作废或取代一份过程稿，或某个目标值落地时 |
+| `doc/release-notes.md` | 各版本面向调用方的行为变化、兼容提醒与升级动作；未发布内容标为 Unreleased | 对调用方有影响的行为变化及每次准备发布前 |
 | `AGENTS.md` | 入口表、文档拥有者表、布局与计数口径、依赖与门禁纪律、开发维护规范、提交与决策边界 | 流程或边界变化 |
 
 **开发计划类内容不在本仓。** 阶段表、落地顺序、成本拆分、各阶段实施现状与取舍记录、待同步清单都归事项目录（本事项的文件是 `development-plan.md`），仓库只留指针。指针写成正文里的“事项目录 + 文件名”，**不写成 Markdown 链接**——本仓没有站点，以斜杠开头的链接会被 `docs:check` 判成站点根路径。分界判据与“什么留、什么走”的清单在 [doc-system.md](doc/doc-system.md) §8。
@@ -87,7 +89,7 @@ npm run ci:full        # 等价 CI 全量：按序跑上面六步，失败即停
 
 | 目录 | 是什么 | 计不计入组件生产索引 |
 |---|---|---|
-| `packages/engine/{schema,det,raster,registry,compiler,runtime,postprocess,validator,gates,scene3d,game}` | 十一个内核包（每个子目录一个 workspace 包）：类型与契约（含装配文档骨架）、确定性基础、栅格适配、组件索引、编译、渲染执行、音频与封装、校验、门禁、三维建模与场景、游戏原语 | 否 |
+| `packages/engine/{schema,det,raster,authoring,registry,compiler,runtime,postprocess,validator,gates,scene3d,game}` | 十二个内核包（每个子目录一个 workspace 包）：类型与契约（含装配文档骨架）、确定性基础、栅格适配、造型求解、组件索引、编译、渲染执行、音频与封装、校验、门禁、三维建模与场景、游戏原语 | 否 |
 | `packages/sdk/api`、`packages/sdk/cli` | SDK 编排与命令行（两个 workspace 包） | 否 |
 | `components/<group>/<id>/` | **组件生产根**：每枚组件一个 `manifest.json` 加实现，`group` 取 §4.2 的分组之一 | **是** |
 | `components/themes/<name>/` | 主题包（token 与变体） | 否 |

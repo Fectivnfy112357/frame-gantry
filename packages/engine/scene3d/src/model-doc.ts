@@ -1,5 +1,9 @@
 import { geometryDigest } from './digest.ts'
 import type { DigestableObject } from './digest.ts'
+// 形状的唯一声明在 schema（`schema/src/docs/model-doc.ts`）：这里只 import type，
+// 编译期即被擦除，因此页面 vendor 里不会出现 @framegantry/schema 的运行期代码（那会带进 zod）。
+import type { DocVariantSet, MaterialSpec, ModelDoc, ModelNode, Transform, Vec2, Vec3 } from '@framegantry/schema'
+export type { DocVariantSet, MaterialSpec, ModelDoc, ModelNode, Transform, Vec2, Vec3 }
 
 /**
  * 引擎原生建模：模型描述文档（ModelDoc，设计 §4）。
@@ -11,40 +15,22 @@ import type { DigestableObject } from './digest.ts'
  *  - 布尔失败不抛给调用者：回退成组合体并在结果里标记降级（建模描述是内容，不是代码）。
  *
  * 本包不 import three：THREE 由 vendor 单包提供为全局对象，运行时注入（§2.2 第 4 条）。
+ *
+ * P4 批三（D3）：文档多了 `tool` / `params` / `variants` 三个字段。
+ *  - `tool` + `params`：工具名由 authoring 从 `MEMBER_NAMES` 派生并经宿主注入；scene3d 在
+ *    validate/build 期拒绝名单外名称。`params` 仍是纯数据并原样透出，不在本批执行求解。
+ *  - `variants`：单 doc ≤ 3 组；选择结果（`select ?? options[0]`）进 `BuiltModel.variants`，
+ *    由调用方交给 fingerprint 的 V 集合。**几何摘要只看几何**，变体不进 digest——
+ *    换变体是换组合，不是换构造。
+ *  - 布尔失败照旧走 `degraded[]`，与变体无关。
  */
-export type Vec3 = [number, number, number]
-export type Vec2 = [number, number]
 
-export interface Transform {
-  position?: Vec3
-  rotation?: Vec3
-  scale?: Vec3
-}
-
-export interface MaterialSpec {
-  /** 颜色取语义 token 名（color.accent 这类），不写色值 */
-  base: string
-  roughness?: number | string
-  metalness?: number | string
-  emissive?: string
-  opacity?: number
-  transmission?: number
-}
-
-export interface ModelNode {
-  id: string
-  type: string
-  material?: string
-  transform?: Transform
-  children?: string[]
-  [param: string]: unknown
-}
-
-export interface ModelDoc {
-  units?: 'm' | 'cm' | 'mm'
-  materials?: Record<string, MaterialSpec>
-  nodes: ModelNode[]
-}
+/**
+ * 单 doc 变体集上限。与 `schema` 的 `VARIANT_MAX_SETS` 是同一条限，
+ * 但**不能运行期 import**（会把 zod 打进页面 vendor），因此两处各写一个常量、
+ * 由 `tests/unit/scene3d/model-doc.test.ts` 的 UT-MODEL-11 钉住相等。
+ */
+export const MAX_MODEL_VARIANTS = 3
 
 export interface DegradedBoolean {
   node: string
@@ -56,6 +42,12 @@ export interface BuiltModel {
   /** 两次构造应相等的几何摘要（设计 §4.6 的观测；进自测，不进交付门禁） */
   digest: string
   degraded: DegradedBoolean[]
+  /** 文档声明的求解工具名（缺省 = 直接写节点树，不经工具） */
+  tool?: string
+  /** 工具参数面（原样透出，供组件与报告读） */
+  params?: Record<string, unknown>
+  /** 变体选择结果（键为变体集名）；进 fingerprint 的 V 集合 */
+  variants: Record<string, string>
   /** 节点 id → 对象（组件按名字找部件：换材质、挂相机、做动画） */
   nodeIndex: Record<string, unknown>
   materials: Record<string, unknown>
@@ -93,6 +85,8 @@ const NODE_PARAMS: Record<string, string[]> = {
 const COMMON_KEYS = ['id', 'type', 'material', 'transform', 'children']
 const TOKEN = /^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9]+)+$/
 const ID = /^[A-Za-z_][A-Za-z0-9_-]*$/
+/** 求解工具名：`<命名空间>.<成员>`（与 authoring 的成员名同形；名单本身在 authoring） */
+const TOOL = /^[a-z]+\.[a-z][a-z0-9-]*$/
 
 function fail(code: string, pointer: string, message: string): never {
   throw new ModelDocError(code, pointer, message)
@@ -134,13 +128,30 @@ export interface NormalizedDoc {
   materials: Record<string, MaterialSpec>
   nodes: NormalizedNode[]
   byId: Map<string, NormalizedNode>
+  tool?: string
+  params?: Record<string, unknown>
+  /** 变体集声明（已校验 ≤ MAX_MODEL_VARIANTS 组、select ∈ options） */
+  variants?: Record<string, DocVariantSet>
+}
+
+/** 变体选择结果的稳定形式：键排序，值取 `select ?? options[0]`。 */
+export function modelVariantSelection(doc: NormalizedDoc): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const name of Object.keys(doc.variants ?? {}).sort()) {
+    const set = (doc.variants ?? {})[name]
+    if (!set) continue
+    const picked = set.select ?? set.options[0]
+    if (typeof picked === 'string' && picked.length > 0) out[name] = picked
+  }
+  return out
 }
 
 /** 结构校验：未知字段拒绝、数值范围、材质只允许 token/数值、引用完整性。 */
-export function validateModelDoc(raw: unknown): NormalizedDoc {
+export function validateModelDoc(raw: unknown, toolNames: ReadonlySet<string> = new Set()): NormalizedDoc {
   if (!isObject(raw)) fail('E_MODEL_SHAPE', '', 'model doc must be an object')
   for (const k of Object.keys(raw)) {
-    if (!['units', 'materials', 'nodes'].includes(k)) fail('E_MODEL_UNKNOWN_FIELD', '/' + k, 'unknown field')
+    if (!['units', 'materials', 'nodes', 'tool', 'params', 'variants'].includes(k))
+      fail('E_MODEL_UNKNOWN_FIELD', '/' + k, 'unknown field')
   }
   const units = (raw.units ?? 'm') as 'm' | 'cm' | 'mm'
   if (!(units in UNITS_SCALE)) fail('E_MODEL_UNITS', '/units', 'units must be one of m|cm|mm')
@@ -187,6 +198,57 @@ export function validateModelDoc(raw: unknown): NormalizedDoc {
         out[k] = num(v, where + '/' + k, { min: 0 })
       }
       materials[name] = out
+    }
+  }
+
+  // tool + params：成对出现。只写 tool 不写 params = 作者以为参数有缺省；只写 params 不写 tool =
+  // 一份没人消费的参数表。两种都明确拒绝（描述是内容，缺一半就会被读成「引擎没实现」）。
+  const tool = raw.tool
+  const params = raw.params
+  if (tool !== undefined || params !== undefined) {
+    if (typeof tool !== 'string' || !TOOL.test(tool))
+      fail('E_MODEL_TOOL', '/tool', 'tool must be "<namespace>.<member>" such as geo.module, got ' + String(tool))
+    if (!toolNames.has(tool)) fail('E_MODEL_TOOL_UNKNOWN', '/tool', 'unknown authoring tool ' + tool)
+    if (!isObject(params)) fail('E_MODEL_TOOL_PARAMS', '/params', 'tool needs a params object (pure JSON data)')
+  }
+  if (tool === undefined && params !== undefined)
+    fail('E_MODEL_TOOL', '/tool', 'params without tool: declare which solver produces the nodes')
+
+  const variants: Record<string, DocVariantSet> = {}
+  if (raw.variants !== undefined) {
+    if (!isObject(raw.variants)) fail('E_MODEL_VARIANTS', '/variants', 'variants must be an object of variant sets')
+    const names = Object.keys(raw.variants)
+    if (names.length > MAX_MODEL_VARIANTS)
+      fail(
+        'E_MODEL_VARIANTS',
+        '/variants',
+        'at most ' + MAX_MODEL_VARIANTS + ' variant sets per document, got ' + names.length
+      )
+    for (const name of names) {
+      const where = '/variants/' + name
+      if (!ID.test(name)) fail('E_MODEL_VARIANTS', where, 'variant set name must match ' + ID.source)
+      const set = (raw.variants as Record<string, unknown>)[name]
+      if (!isObject(set)) fail('E_MODEL_VARIANTS', where, 'variant set must be an object { options, select? }')
+      const options = set.options
+      if (!Array.isArray(options) || options.length === 0)
+        fail('E_MODEL_VARIANTS', where + '/options', 'options must be a non-empty array of strings')
+      const seen = new Set<string>()
+      for (const [i, opt] of options.entries()) {
+        if (typeof opt !== 'string' || opt.length === 0)
+          fail('E_MODEL_VARIANTS', where + '/options/' + i, 'option must be a non-empty string')
+        if (seen.has(opt)) fail('E_MODEL_VARIANTS', where + '/options/' + i, 'duplicate option "' + opt + '"')
+        seen.add(opt)
+      }
+      const select = set.select
+      if (select !== undefined) {
+        if (typeof select !== 'string' || !seen.has(select))
+          fail(
+            'E_MODEL_VARIANTS',
+            where + '/select',
+            'select "' + String(select) + '" is not in options ' + JSON.stringify(options)
+          )
+      }
+      variants[name] = { options: options as string[], ...(typeof select === 'string' ? { select } : {}) }
     }
   }
 
@@ -275,7 +337,16 @@ export function validateModelDoc(raw: unknown): NormalizedDoc {
   const orphan = nodes.find((n) => !reachable.has(n.id))
   if (orphan) fail('E_MODEL_ORPHAN', '/nodes/' + orphan.id, 'node is unreachable from any root')
 
-  return { units, unitScale, materials, nodes, byId }
+  return {
+    units,
+    unitScale,
+    materials,
+    nodes,
+    byId,
+    ...(typeof tool === 'string' ? { tool } : {}),
+    ...(isObject(params) ? { params: params as Record<string, unknown> } : {}),
+    ...(Object.keys(variants).length > 0 ? { variants } : {})
+  }
 }
 
 export interface CsgAdapter {
@@ -289,6 +360,8 @@ export interface BuildOptions {
   csg?: CsgAdapter
   /** token 解析：材质只接受 token 名；解析不到时**报错**，不回落默认色 */
   resolveToken?: (token: string) => string | number | null
+  /** authoring 注入的封闭工具名单；不提供时有 tool 的 ModelDoc 会 fail-closed */
+  toolNames?: readonly string[]
 }
 
 /**
@@ -342,6 +415,7 @@ export function createModelDoc(opts: BuildOptions): {
 } {
   const THREE = opts.THREE
   if (!THREE) throw new Error('createModelDoc requires THREE (vendor single bundle)')
+  const toolNames = new Set(opts.toolNames ?? [])
 
   function scaleVec(v: unknown, len: 2 | 3, where: string, s: number): number[] {
     return vec(v, len, where).map((n) => n * s)
@@ -553,7 +627,7 @@ export function createModelDoc(opts: BuildOptions): {
   }
 
   function build(docRaw: unknown): BuiltModel {
-    const doc = validateModelDoc(docRaw)
+    const doc = validateModelDoc(docRaw, toolNames)
     const materials = buildMaterials(doc)
     const degraded: DegradedBoolean[] = []
     const nodeIndex: Record<string, unknown> = {}
@@ -668,9 +742,12 @@ export function createModelDoc(opts: BuildOptions): {
       digest: geometryDigest(root as DigestableObject),
       degraded,
       nodeIndex,
-      materials
+      materials,
+      ...(doc.tool ? { tool: doc.tool } : {}),
+      ...(doc.params ? { params: doc.params } : {}),
+      variants: modelVariantSelection(doc)
     }
   }
 
-  return { build, validate: validateModelDoc, isClosedManifold }
+  return { build, validate: (doc) => validateModelDoc(doc, toolNames), isClosedManifold }
 }

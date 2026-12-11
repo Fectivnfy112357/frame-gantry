@@ -85,6 +85,7 @@ export function resolveProject(np: NormalizedProject, opts: ResolveOptions): Res
       modality: m?.modality ?? 'dom',
       startFrame: inst.startFrame,
       endFrame: inst.endFrame,
+      ...(inst.rect === undefined ? {} : { rect: inst.rect }),
       parent: inst.parent,
       instancePath: inst.instancePath,
       instanceSeed: deriveInstanceSeed(np.seed, inst.instancePath),

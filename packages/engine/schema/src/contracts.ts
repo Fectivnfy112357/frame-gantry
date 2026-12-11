@@ -3,6 +3,7 @@ import { planSchema } from './plan.ts'
 import { manifestSchema } from './manifest.ts'
 import { projectSchema } from './project.ts'
 import { MANIFEST_VERSION, PLAN_VERSION, SCHEMA_VERSION } from './version.ts'
+import { FINGERPRINT_VERSION } from './fingerprint.ts'
 
 /**
  * §4.3 G30①：契约「只允许增不允语义变更」的机械内核。
@@ -12,7 +13,7 @@ import { MANIFEST_VERSION, PLAN_VERSION, SCHEMA_VERSION } from './version.ts'
  * 「快照 → live」：live 少了字段、枚举取值变少、类型变了 = 破坏性变更 → 必须升主版本
  * （并换一份新主版本线的快照，旧快照随迁移说明一起留档）。新增字段/新增枚举取值不阻断。
  */
-export type ContractName = 'plan' | 'manifest' | 'project'
+export type ContractName = 'plan' | 'manifest' | 'project' | 'fingerprint'
 
 export interface ContractShape {
   fields: string[]
@@ -36,10 +37,13 @@ export interface ContractDiff {
 export const CONTRACT_VERSIONS: Record<ContractName, string> = {
   plan: PLAN_VERSION,
   manifest: MANIFEST_VERSION,
-  project: SCHEMA_VERSION
+  project: SCHEMA_VERSION,
+  // fingerprint 没有 zod 形态（它是产物的字段集合，不是入参），版本号来自 fingerprint.ts
+  fingerprint: FINGERPRINT_VERSION
 }
 
-const SCHEMAS: Record<ContractName, z.ZodTypeAny> = {
+/** 有 zod 形态、能对 live 现推字段集合的契约（fingerprint 不在其中，见上）。 */
+const SCHEMAS: Record<Exclude<ContractName, 'fingerprint'>, z.ZodTypeAny> = {
   plan: planSchema,
   manifest: manifestSchema,
   project: projectSchema
@@ -116,6 +120,13 @@ function collectEnums(schema: unknown, prefix: string, out: Record<string, strin
 
 /** live 侧：从 zod schema 现推字段集合 / 枚举取值 / 顶层字段类型。 */
 export function liveContract(name: ContractName): ContractShape {
+  if (name === 'fingerprint') {
+    // fingerprint 的字段集合由 FINGERPRINT_FIELDS 声明（不在 zod 里）：拿同一份常量当 live 侧，
+    // 避免「快照 vs 另一份手抄表」的漂移。
+    throw new Error(
+      'E_CONTRACT_NO_SCHEMA: fingerprint has no zod form; compare contracts/fingerprint.json against FINGERPRINT_FIELDS'
+    )
+  }
   const schema = SCHEMAS[name] as unknown as { shape: Record<string, unknown> }
   const fields = Object.keys(schema.shape).sort()
   const types: Record<string, string> = {}

@@ -1,0 +1,160 @@
+{
+  "$ref": "#/definitions/motion-doc",
+  "definitions": {
+    "motion-doc": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "motion"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "schemaVersion": {
+          "type": "string",
+          "pattern": "^\\d+\\.\\d+\\.\\d+$"
+        },
+        "variants": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "options": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "minItems": 1,
+                "maxItems": 16
+              },
+              "select": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "options"
+            ],
+            "additionalProperties": false
+          },
+          "propertyNames": {
+            "minLength": 1
+          }
+        },
+        "fps": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "tracks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "target": {
+                "type": "string",
+                "minLength": 1
+              },
+              "keys": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "at": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "value": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    }
+                  },
+                  "required": [
+                    "at",
+                    "value"
+                  ],
+                  "additionalProperties": false
+                },
+                "minItems": 1
+              },
+              "interp": {
+                "type": "string",
+                "enum": [
+                  "linear",
+                  "step",
+                  "smooth"
+                ]
+              },
+              "spring": {
+                "type": "object",
+                "properties": {
+                  "stiffness": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "damping": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "mass": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  }
+                },
+                "required": [
+                  "stiffness",
+                  "damping"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "target",
+              "keys"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 1
+        },
+        "beats": {
+          "type": "object",
+          "properties": {
+            "bpm": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "offsetSeconds": {
+              "type": "number"
+            },
+            "snap": {
+              "type": "string",
+              "enum": [
+                "beat",
+                "bar",
+                "none"
+              ]
+            }
+          },
+          "required": [
+            "bpm",
+            "offsetSeconds",
+            "snap"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "kind",
+        "id",
+        "schemaVersion",
+        "variants",
+        "tracks"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "$schema": "http://json-schema.org/draft-07/schema#"
+}

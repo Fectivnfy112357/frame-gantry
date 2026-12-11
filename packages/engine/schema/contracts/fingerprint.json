@@ -1,8 +1,10 @@
 {
   "contract": "fingerprint",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "fields": [
     "assetDigest",
+    "authoringDegraded",
+    "authoringVersion",
     "baselineId",
     "baselineSource",
     "captureModeActual",
@@ -35,6 +37,7 @@
     "supersample",
     "themeDigest",
     "thresholds",
+    "variantSelections",
     "waivers",
     "width",
     "workers"

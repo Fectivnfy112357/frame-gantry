@@ -1,0 +1,2084 @@
+{
+  "version": "1.0.0",
+  "members": [
+    {
+      "name": "form.path",
+      "dir": "geometry",
+      "summary": "路径（M/L/Q/C/Z）与三次段自适应细分 → 采样多边形；snap 打开时贴格吸附",
+      "level": "L0",
+      "since": "0.1.0",
+      "params": {
+        "type": "object",
+        "properties": {
+          "cmds": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "description": "[M|L|Q|C|Z, ...numbers]"
+            },
+            "description": "与 bezier 二选一"
+          },
+          "bezier": {
+            "type": "object",
+            "properties": {
+              "points": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "x": {
+                      "type": "number"
+                    },
+                    "y": {
+                      "type": "number"
+                    }
+                  },
+                  "required": ["x", "y"],
+                  "additionalProperties": false
+                },
+                "minItems": 4
+              },
+              "segments": {
+                "type": "number",
+                "minimum": 1
+              }
+            },
+            "required": ["points"],
+            "additionalProperties": false
+          },
+          "closed": {
+            "type": "boolean"
+          },
+          "tolerance": {
+            "type": "number",
+            "minimum": 0
+          },
+          "snap": {
+            "type": "object",
+            "properties": {
+              "cell": {
+                "type": "number",
+                "minimum": 0
+              },
+              "densify": {
+                "type": "boolean"
+              }
+            },
+            "required": ["cell"],
+            "additionalProperties": false
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "defaults": {
+        "tolerance": 0.25,
+        "closed": false
+      },
+      "errors": [
+        "E_AUTHORING_PATH_INPUT",
+        "E_AUTHORING_PATH_CMD",
+        "E_AUTHORING_PATH_EMPTY",
+        "E_AUTHORING_PATH_TOLERANCE",
+        "E_AUTHORING_PATH_SUBPATH",
+        "E_AUTHORING_PATH_SEGMENTS"
+      ]
+    },
+    {
+      "name": "form.offset",
+      "dir": "geometry",
+      "summary": "外扩/内缩（join 规则、miter 限）+ 带宽轮廓（widths 分支，N1 的形状侧）；cel.outline 复用同一套外扩",
+      "level": "L0",
+      "since": "0.1.0",
+      "params": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                }
+              },
+              "required": ["x", "y"],
+              "additionalProperties": false
+            },
+            "minItems": 2,
+            "description": "闭合多边形，首尾不重复"
+          },
+          "delta": {
+            "type": "number"
+          },
+          "join": {
+            "type": "string",
+            "enum": ["miter", "round", "bevel"]
+          },
+          "miterLimit": {
+            "type": "number",
+            "minimum": 1
+          },
+          "widths": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 0
+            },
+            "minItems": 2,
+            "description": "每点半宽；给定时走 ribbon"
+          }
+        },
+        "required": ["path"],
+        "additionalProperties": false
+      },
+      "defaults": {
+        "join": "miter",
+        "miterLimit": 4
+      },
+      "errors": [
+        "E_AUTHORING_OFFSET_INPUT",
+        "E_AUTHORING_OFFSET_DELTA",
+        "E_AUTHORING_OFFSET_JOIN",
+        "E_AUTHORING_OFFSET_MITER",
+        "E_AUTHORING_OFFSET_PROFILE",
+        "E_AUTHORING_OFFSET_DEGENERATE",
+        "E_AUTHORING_OFFSET_SPIKE"
+      ]
+    },
+    {
+      "name": "form.boolean",
+      "dir": "geometry",
+      "summary": "并/差/交；包含与相离走直接分支（挖洞是差集的包含情形），通用相交走切边缝合，失败具名",
+      "level": "L0",
+      "since": "0.1.0",
+      "params": {
+        "type": "object",
+        "properties": {
+          "op": {
+            "type": "string",
+            "enum": ["union", "subtract", "intersect"]
+          },
+          "a": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                }
+              },
+              "required": ["x", "y"],
+              "additionalProperties": false
+            },
+            "minItems": 3,
+            "description": "闭合多边形，首尾不重复"
+          },
+          "b": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                }
+              },
+              "required": ["x", "y"],
+              "additionalProperties": false
+            },
+            "minItems": 3,
+            "description": "闭合多边形，首尾不重复"
+          }
+        },
+        "required": ["op", "a", "b"],
+        "additionalProperties": false
+      },
+      "defaults": {},
+      "errors": [
+        "E_AUTHORING_BOOL_INPUT",
+        "E_AUTHORING_BOOL_OP",
+        "E_AUTHORING_BOOL_DEGENERATE",
+        "E_AUTHORING_BOOL_UNRESOLVED"
+      ]
+    },
+    {
+      "name": "form.mirror",
+      "dir": "geometry",
+      "summary": "镜像与阵列复制（对称造型的唯一通道）：沿 x/y/任意方向线镜像，按 step 平移复制 count 份",
+      "level": "L0",
+      "since": "0.1.0",
+      "params": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                }
+              },
+              "required": ["x", "y"],
+              "additionalProperties": false
+            },
+            "minItems": 2,
+            "description": "闭合多边形，首尾不重复"
+          },
+          "axis": {
+            "type": "object",
+            "properties": {
+              "point": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "number"
+                  },
+                  "y": {
+                    "type": "number"
+                  }
+                },
+                "required": ["x", "y"],
+                "additionalProperties": false
+              },
+              "dirDeg": {
+                "type": "number"
+              }
+            },
+            "required": ["point", "dirDeg"],
+            "additionalProperties": false
+          },
+          "count": {
+            "type": "number",
+            "minimum": 1
+          },
+          "step": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "at": {
+            "type": "number"
+          }
+        },
+        "required": ["path", "axis"],
+        "additionalProperties": false
+      },
+      "defaults": {
+        "count": 1,
+        "step": [0, 0],
+        "at": 0
+      },
+      "errors": [
+        "E_AUTHORING_MIRROR_INPUT",
+        "E_AUTHORING_MIRROR_AXIS",
+        "E_AUTHORING_MIRROR_COUNT",
+        "E_AUTHORING_MIRROR_STEP"
+      ]
+    },
+    {
+      "name": "form.measure",
+      "dir": "geometry",
+      "summary": "面积 / 周长 / 包围盒 / 质心——判据的输入（弧长对账、闭包校验共用它的口径）",
+      "level": "L0",
+      "since": "0.1.0",
+      "params": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                }
+              },
+              "required": ["x", "y"],
+              "additionalProperties": false
+            },
+            "minItems": 3,
+            "description": "闭合多边形，首尾不重复"
+          }
+        },
+        "required": ["path"],
+        "additionalProperties": false
+      },
+      "defaults": {},
+      "errors": ["E_AUTHORING_MEASURE_INPUT", "E_AUTHORING_MEASURE_DEGENERATE"]
+    },
+    {
+      "name": "path.spline",
+      "dir": "geometry",
+      "summary": "锚点/参考轮廓 → 样条采样；fit 分支在锚点预算内拟合并贴格吸附（N2）",
+      "level": "L0",
+      "since": "0.1.0",
+      "params": {
+        "type": "object",
+        "properties": {
+          "points": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                }
+              },
+              "required": ["x", "y"],
+              "additionalProperties": false
+            },
+            "minItems": 2
+          },
+          "tension": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "closed": {
+            "type": "boolean"
+          },
+          "segments": {
+            "type": "number",
+            "minimum": 1
+          },
+          "fit": {
+            "type": "object",
+            "properties": {
+              "contour": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "x": {
+                      "type": "number"
+                    },
+                    "y": {
+                      "type": "number"
+                    }
+                  },
+                  "required": ["x", "y"],
+                  "additionalProperties": false
+                },
+                "minItems": 8
+              },
+              "maxAnchors": {
+                "type": "number",
+                "minimum": 3
+              },
+              "snap": {
+                "type": "object",
+                "properties": {
+                  "cell": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "densify": {
+                    "type": "boolean"
+                  }
+                },
+                "required": ["cell"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["contour"],
+            "additionalProperties": false
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "defaults": {
+        "tension": 0.5,
+        "segments": 12,
+        "fit.maxAnchors": 32,
+        "fit.snap.cell": 1
+      },
+      "errors": [
+        "E_AUTHORING_SPLINE_INPUT",
+        "E_AUTHORING_SPLINE_CONTOUR",
+        "E_AUTHORING_SPLINE_ANCHORS",
+        "E_AUTHORING_SPLINE_TENSION",
+        "E_AUTHORING_SPLINE_SEGMENTS",
+        "E_AUTHORING_SNAP_CELL",
+        "E_AUTHORING_SNAP_DEGENERATE"
+      ]
+    },
+    {
+      "name": "path.at",
+      "dir": "geometry",
+      "summary": "弧长参数 s → 位置 + 切线（等速采样的唯一入口；相机侧复用同一张弧长表）",
+      "level": "L1",
+      "since": "0.1.0",
+      "params": {
+        "type": "object",
+        "properties": {
+          "points": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                }
+              },
+              "required": ["x", "y"],
+              "additionalProperties": false
+            },
+            "minItems": 2
+          },
+          "spline": {
+            "type": "object",
+            "properties": {
+              "points": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "x": {
+                      "type": "number"
+                    },
+                    "y": {
+                      "type": "number"
+                    }
+                  },
+                  "required": ["x", "y"],
+                  "additionalProperties": false
+                }
+              },
+              "tension": {
+                "type": "number"
+              },
+              "closed": {
+                "type": "boolean"
+              }
+            },
+            "required": [],
+            "additionalProperties": false
+          },
+          "s": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        },
+        "required": ["s"],
+        "additionalProperties": false
+      },
+      "defaults": {
+        "s": 0
+      },
+      "errors": ["E_AUTHORING_PATH_S", "E_AUTHORING_PATH_INPUT", "E_AUTHORING_PATH_DEGENERATE"]
+    },
+    {
+      "name": "geo.module",
+      "dir": "geometry",
+      "summary": "模块化构件：墙/柱/梁/台阶/开口/坡道/栏杆按参数与规则生成盒体；开口是 cutter，不是删除",
+      "level": "L0",
+      "since": "0.1.0",
+      "params": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": ["wall", "column", "beam", "stair", "opening", "ramp", "rail"]
+          },
+          "params": {
+            "type": "object",
+            "properties": {},
+            "required": [],
+            "additionalProperties": false
+          },
+          "grid": {
+            "type": "object",
+            "properties": {
+              "cols": {
+                "type": "number",
+                "minimum": 1
+              },
+              "rows": {
+                "type": "number",
+                "minimum": 1
+              },
+              "spacing": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 2,
+                "maxItems": 2
+              }
+            },
+            "required": ["cols", "rows", "spacing"],
+            "additionalProperties": false
+          },
+          "openings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                },
+                "w": {
+                  "type": "number"
+                },
+                "h": {
+                  "type": "number"
+                }
+              },
+              "required": ["x", "y", "w", "h"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["kind", "params"],
+        "additionalProperties": false
+      },
+      "defaults": {
+        "grid": {
+          "cols": 1,
+          "rows": 1,
+          "spacing": [0, 0]
+        },
+        "openings": []
+      },
+      "errors": [
+        "E_AUTHORING_MODULE_INPUT",
+        "E_AUTHORING_MODULE_KIND",
+        "E_AUTHORING_MODULE_PARAMS",
+        "E_AUTHORING_MODULE_GRID"
+      ]
+    },
+    {
+      "name": "geo.array",
+      "dir": "geometry",
+      "summary": "阵列复制（线性/环形）→ 显式变换列表；instance 只吃这份列表，不自己算位置",
+      "level": "L0",
+      "since": "0.1.0",
+      "params": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "number",
+            "minimum": 1
+          },
+          "step": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "kind": {
+            "type": "string",
+            "enum": ["linear", "ring"]
+          },
+          "radius": {
+            "type": "number",
+            "minimum": 0
+          },
+          "origin": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          }
+        },
+        "required": ["count", "step"],
+        "additionalProperties": false
+      },
+      "defaults": {
+        "kind": "linear",
+        "origin": [0, 0, 0]
+      },
+      "errors": [
+        "E_AUTHORING_ARRAY_INPUT",
+        "E_AUTHORING_ARRAY_COUNT",
+        "E_AUTHORING_ARRAY_STEP",
+        "E_AUTHORING_ARRAY_ORIGIN",
+        "E_AUTHORING_ARRAY_KIND",
+        "E_AUTHORING_ARRAY_RADIUS"
+      ]
+    },
+    {
+      "name": "geo.scatter",
+      "dir": "geometry",
+      "summary": "确定性散布（可避开包围球）：同一 seed 任意时刻同一组点",
+      "level": "L0",
+      "since": "0.1.0",
+      "params": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "number",
+            "minimum": 1
+          },
+          "region": {
+            "type": "object",
+            "properties": {
+              "min": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "max": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              }
+            },
+            "required": ["min", "max"],
+            "additionalProperties": false
+          },
+          "seed": {
+            "type": "number"
+          },
+          "avoid": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "center": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 3,
+                  "maxItems": 3
+                },
+                "radius": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "required": ["center", "radius"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["count", "region", "seed"],
+        "additionalProperties": false
+      },
+      "defaults": {
+        "avoid": []
+      },
+      "errors": [
+        "E_AUTHORING_SCATTER_INPUT",
+        "E_AUTHORING_SCATTER_COUNT",
+        "E_AUTHORING_SCATTER_SEED",
+        "E_AUTHORING_SCATTER_REGION",
+        "E_AUTHORING_SCATTER_AVOID",
+        "E_AUTHORING_SCATTER_BUDGET"
+      ]
+    },
+    {
+      "name": "cel.ramp",
+      "dir": "shading",
+      "summary": "从 token 角色派生明度/彩度档号阶梯（产出档号不产出具体色）；curve 决定档间分布",
+      "level": "L0",
+      "since": "0.1.0",
+      "params": {
+        "type": "object",
+        "properties": {
+          "baseRole": {
+            "type": "string",
+            "enum": ["base", "shadow", "mid", "highlight", "skin", "hair", "cloth", "metal"]
+          },
+          "levels": {
+            "type": "number",
+            "minimum": 2,
+            "maximum": 16
+          },
+          "curve": {
+            "type": "string",
+            "enum": ["linear", "ease-in", "ease-out", "monotone"]
+          }
+        },
+        "required": ["baseRole", "levels"],
+        "additionalProperties": false
+      },
+      "defaults": {
+        "curve": "linear"
+      },
+      "errors": ["E_AUTHORING_RAMP_INPUT", "E_AUTHORING_RAMP_ROLE", "E_AUTHORING_RAMP_LEVELS", "E_AUTHORING_RAMP_CURVE"]
+    },
+    {
+      "name": "cel.shade",
+      "dir": "shading",
+      "summary": "按区域与光向分配档位；每区域可带自己的光与局部高光（N1 逐根明暗）；field 分支是外部色场直通",
+      "level": "L1",
+      "since": "0.1.0",
+      "params": {
+        "type": "object",
+        "properties": {
+          "ramp": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2
+          },
+          "light": {
+            "type": "object",
+            "properties": {
+              "dir": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 2,
+                "maxItems": 2
+              },
+              "intensity": {
+                "type": "number",
+                "minimum": 0
+              },
+              "ambient": {
+                "type": "number",
+                "minimum": 0
+              }
+            },
+            "required": ["dir", "intensity"],
+            "additionalProperties": false
+          },
+          "regions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "poly": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "x": {
+                        "type": "number"
+                      },
+                      "y": {
+                        "type": "number"
+                      }
+                    },
+                    "required": ["x", "y"],
+                    "additionalProperties": false
+                  },
+                  "minItems": 3,
+                  "description": "闭合多边形，首尾不重复"
+                },
+                "samples": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "x": {
+                        "type": "number"
+                      },
+                      "y": {
+                        "type": "number"
+                      },
+                      "normal": {
+                        "type": "array",
+                        "items": {
+                          "type": "number"
+                        },
+                        "minItems": 2,
+                        "maxItems": 2
+                      }
+                    },
+                    "required": ["x", "y", "normal"],
+                    "additionalProperties": false
+                  }
+                },
+                "light": {
+                  "type": "object",
+                  "properties": {
+                    "dir": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "minItems": 2,
+                      "maxItems": 2
+                    },
+                    "intensity": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "ambient": {
+                      "type": "number",
+                      "minimum": 0
+                    }
+                  },
+                  "required": ["dir", "intensity"],
+                  "additionalProperties": false
+                },
+                "baseLevel": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1,
+                  "default": 0.35
+                },
+                "highlights": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "x": {
+                        "type": "number"
+                      },
+                      "y": {
+                        "type": "number"
+                      },
+                      "gain": {
+                        "type": "number"
+                      },
+                      "falloff": {
+                        "type": "string",
+                        "enum": ["point", "edge"]
+                      },
+                      "dir": {
+                        "type": "array",
+                        "items": {
+                          "type": "number"
+                        },
+                        "minItems": 2,
+                        "maxItems": 2
+                      },
+                      "widthCells": {
+                        "type": "number",
+                        "minimum": 0
+                      }
+                    },
+                    "required": ["x", "y", "gain"],
+                    "additionalProperties": false
+                  }
+                },
+                "gradient": {
+                  "type": "object",
+                  "properties": {
+                    "from": {
+                      "type": "number"
+                    },
+                    "to": {
+                      "type": "number"
+                    }
+                  },
+                  "required": ["from", "to"],
+                  "additionalProperties": false
+                },
+                "alt": {
+                  "type": "string"
+                },
+                "step": {
+                  "type": "number",
+                  "minimum": 0,
+                  "default": 1
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            },
+            "minItems": 1
+          },
+          "field": {
+            "type": "object",
+            "properties": {
+              "cols": {
+                "type": "number",
+                "minimum": 1
+              },
+              "rows": {
+                "type": "number",
+                "minimum": 1
+              },
+              "colors": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": ["cols", "rows", "colors"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["ramp", "regions"],
+        "additionalProperties": false
+      },
+      "defaults": {
+        "light": {
+          "dir": [0, -1],
+          "intensity": 1,
+          "ambient": 0.2
+        }
+      },
+      "errors": [
+        "E_AUTHORING_SHADE_INPUT",
+        "E_AUTHORING_SHADE_RAMP",
+        "E_AUTHORING_SHADE_REGION",
+        "E_AUTHORING_SHADE_SAMPLE",
+        "E_AUTHORING_SHADE_LIGHT",
+        "E_AUTHORING_SHADE_BASE",
+        "E_AUTHORING_SHADE_STEP",
+        "E_AUTHORING_SHADE_HIGHLIGHT",
+        "E_AUTHORING_SHADE_GRADIENT",
+        "E_AUTHORING_SHADE_ALT",
+        "E_AUTHORING_SHADE_FIELD"
+      ]
+    },
+    {
+      "name": "palette.ramp",
+      "dir": "shading",
+      "summary": "语义色 → 有序色带（必须声明 derivesFrom）；samples 插值出多于档数的颜色；bands[].axis=region 按区域分色相（N3）",
+      "level": "L0",
+      "since": "0.1.0",
+      "params": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "steps": {
+            "type": "number",
+            "minimum": 2,
+            "maximum": 64
+          },
+          "derivesFrom": {
+            "type": "string"
+          },
+          "space": {
+            "type": "string",
+            "enum": ["rgb", "hsl"]
+          },
+          "samples": {
+            "type": "number",
+            "minimum": 2,
+            "maximum": 4096
+          },
+          "bands": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "axis": {
+                  "type": "string",
+                  "enum": ["x", "y", "r", "region"]
+                },
+                "stops": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "at": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      "color": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["at", "color"],
+                    "additionalProperties": false
+                  },
+                  "minItems": 2
+                },
+                "region": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "x": {
+                        "type": "number"
+                      },
+                      "y": {
+                        "type": "number"
+                      }
+                    },
+                    "required": ["x", "y"],
+                    "additionalProperties": false
+                  }
+                },
+                "samples": {
+                  "type": "number",
+                  "minimum": 2,
+                  "maximum": 4096
+                }
+              },
+              "required": ["axis", "stops"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["from", "to", "steps", "derivesFrom"],
+        "additionalProperties": false
+      },
+      "defaults": {
+        "space": "rgb"
+      },
+      "errors": [
+        "E_AUTHORING_PALETTE_INPUT",
+        "E_AUTHORING_PALETTE_DERIVE",
+        "E_AUTHORING_PALETTE_STEPS",
+        "E_AUTHORING_PALETTE_SAMPLES",
+        "E_AUTHORING_PALETTE_SPACE",
+        "E_AUTHORING_PALETTE_STOPS",
+        "E_AUTHORING_PALETTE_AXIS",
+        "E_AUTHORING_PALETTE_REGION",
+        "E_AUTHORING_COLOR_HEX"
+      ]
+    },
+    {
+      "name": "palette.lock",
+      "dir": "shading",
+      "summary": "限色闭包校验与越界计数：给出每色最近调色板色与越界数，不替作者改色",
+      "level": "L0",
+      "since": "0.1.0",
+      "params": {
+        "type": "object",
+        "properties": {
+          "palette": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1
+          },
+          "maxOutOfPalette": {
+            "type": "number",
+            "minimum": 0
+          },
+          "colors": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": ["palette", "maxOutOfPalette", "colors"],
+        "additionalProperties": false
+      },
+      "defaults": {},
+      "errors": [
+        "E_AUTHORING_LOCK_INPUT",
+        "E_AUTHORING_PALETTE_EMPTY",
+        "E_AUTHORING_PALETTE_LIMIT",
+        "E_AUTHORING_COLOR_HEX"
+      ]
+    },
+    {
+      "name": "material.grade",
+      "dir": "shading",
+      "summary": "材质档（闭集 unlit/flat/pbr-basic/pbr-full）；档位决定哪些字段被消费，unlit 归一 roughness/metalness",
+      "level": "L0",
+      "since": "0.1.0",
+      "params": {
+        "type": "object",
+        "properties": {
+          "grade": {
+            "type": "string",
+            "enum": ["unlit", "flat", "pbr-basic", "pbr-full"]
+          },
+          "base": {
+            "type": "string"
+          },
+          "roughness": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "metalness": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        },
+        "required": ["grade", "base"],
+        "additionalProperties": false
+      },
+      "defaults": {
+        "roughness": 0.6,
+        "metalness": 0
+      },
+      "errors": [
+        "E_AUTHORING_MATERIAL_INPUT",
+        "E_AUTHORING_MATERIAL_GRADE",
+        "E_AUTHORING_MATERIAL_BASE",
+        "E_AUTHORING_MATERIAL_RANGE"
+      ]
+    },
+    {
+      "name": "material.surface",
+      "dir": "shading",
+      "summary": "程序化表面细节（value/fbm/worley），确定性噪声不用贴图；同 seed 任意时刻同一样本",
+      "level": "L0",
+      "since": "0.1.0",
+      "params": {
+        "type": "object",
+        "properties": {
+          "noise": {
+            "type": "string",
+            "enum": ["value", "fbm", "worley"]
+          },
+          "scale": {
+            "type": "number",
+            "minimum": 0
+          },
+          "amount": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "seed": {
+            "type": "number"
+          },
+          "samples": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 4096
+          }
+        },
+        "required": ["noise", "scale", "amount", "seed"],
+        "additionalProperties": false
+      },
+      "defaults": {
+        "samples": 16
+      },
+      "errors": [
+        "E_AUTHORING_SURFACE_INPUT",
+        "E_AUTHORING_SURFACE_NOISE",
+        "E_AUTHORING_SURFACE_SCALE",
+        "E_AUTHORING_SURFACE_AMOUNT",
+        "E_AUTHORING_SURFACE_SEED",
+        "E_AUTHORING_SURFACE_SAMPLES"
+      ]
+    },
+    {
+      "name": "light.rig",
+      "dir": "shading",
+      "summary": "灯光骨架（闭集 three-point/ambient/rim/utility/daylight），可覆盖 key/fill/rim/ambient",
+      "level": "L0",
+      "since": "0.1.0",
+      "params": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": ["three-point", "ambient", "rim", "utility", "daylight"]
+          },
+          "key": {
+            "type": "object",
+            "properties": {
+              "dir": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "role": {
+                "type": "string"
+              },
+              "intensity": {
+                "type": "number",
+                "minimum": 0
+              }
+            },
+            "required": ["dir", "intensity"],
+            "additionalProperties": false,
+            "nullable": true
+          },
+          "fill": {
+            "type": "object",
+            "properties": {
+              "dir": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "role": {
+                "type": "string"
+              },
+              "intensity": {
+                "type": "number",
+                "minimum": 0
+              }
+            },
+            "required": ["dir", "intensity"],
+            "additionalProperties": false,
+            "nullable": true
+          },
+          "rim": {
+            "type": "object",
+            "properties": {
+              "dir": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "role": {
+                "type": "string"
+              },
+              "intensity": {
+                "type": "number",
+                "minimum": 0
+              }
+            },
+            "required": ["dir", "intensity"],
+            "additionalProperties": false,
+            "nullable": true
+          },
+          "ambient": {
+            "type": "object",
+            "properties": {
+              "role": {
+                "type": "string"
+              },
+              "intensity": {
+                "type": "number",
+                "minimum": 0
+              }
+            },
+            "required": ["intensity"],
+            "additionalProperties": false,
+            "nullable": true
+          }
+        },
+        "required": ["kind"],
+        "additionalProperties": false
+      },
+      "defaults": {
+        "key": null,
+        "fill": null,
+        "rim": null,
+        "ambient": null
+      },
+      "errors": [
+        "E_AUTHORING_LIGHT_INPUT",
+        "E_AUTHORING_LIGHT_KIND",
+        "E_AUTHORING_LIGHT_DIR",
+        "E_AUTHORING_LIGHT_INTENSITY"
+      ]
+    },
+    {
+      "name": "figure.rig",
+      "dir": "figure",
+      "summary": "比例骨架：由身高与比例表（头身比/肩宽/臂展/腿长）生成关节与骨段，不要求作者写坐标",
+      "level": "L0",
+      "since": "0.1.0",
+      "params": {
+        "type": "object",
+        "properties": {
+          "proportions": {
+            "type": "object",
+            "properties": {
+              "height": {
+                "type": "number",
+                "minimum": 0
+              },
+              "headRatio": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 0.5
+              },
+              "shoulderRatio": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "armRatio": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "legRatio": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            },
+            "required": [],
+            "additionalProperties": false
+          },
+          "units": {
+            "type": "string",
+            "enum": ["design"]
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "defaults": {
+        "proportions": {
+          "height": 7,
+          "headRatio": 0.14285714285714285,
+          "shoulderRatio": 0.24,
+          "armRatio": 0.18,
+          "legRatio": 0.47
+        },
+        "units": "design"
+      },
+      "errors": ["E_AUTHORING_RIG_INPUT", "E_AUTHORING_RIG_UNITS", "E_AUTHORING_RIG_PROPORTION"]
+    },
+    {
+      "name": "figure.fk",
+      "dir": "figure",
+      "summary": "关节角（度）→ 世界位姿；按骨段从根关节累加旋转，未知关节具名报错",
+      "level": "L1",
+      "since": "0.1.0",
+      "params": {
+        "type": "object",
+        "properties": {
+          "rig": {
+            "type": "object",
+            "properties": {
+              "height": {
+                "type": "number"
+              },
+              "headRatio": {
+                "type": "number"
+              },
+              "joints": {
+                "type": "object",
+                "properties": {},
+                "required": [],
+                "additionalProperties": false
+              },
+              "bones": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 2,
+                  "maxItems": 2
+                }
+              }
+            },
+            "required": ["joints", "bones"],
+            "additionalProperties": false
+          },
+          "angles": {
+            "type": "object",
+            "properties": {},
+            "required": [],
+            "additionalProperties": false,
+            "description": "关节名 → 角度（度）"
+          },
+          "root": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2
+          }
+        },
+        "required": ["rig", "angles"],
+        "additionalProperties": false
+      },
+      "defaults": {
+        "angles": {}
+      },
+      "errors": ["E_AUTHORING_FK_INPUT", "E_AUTHORING_FK_RIG", "E_AUTHORING_FK_JOINT", "E_AUTHORING_FK_ANGLE"]
+    },
+    {
+      "name": "figure.ik",
+      "dir": "figure",
+      "summary": "两段闭式 IK：根到目标 + 两段长度 → 关节角与中点；够不到时 reachable=false 而不是贴上去",
+      "level": "L1",
+      "since": "0.1.0",
+      "params": {
+        "type": "object",
+        "properties": {
+          "root": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "target": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "lengths": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "poleHint": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "nullable": true
+          }
+        },
+        "required": ["root", "target", "lengths"],
+        "additionalProperties": false
+      },
+      "defaults": {
+        "poleHint": null
+      },
+      "errors": ["E_AUTHORING_IK_INPUT", "E_AUTHORING_IK_TARGET", "E_AUTHORING_IK_LENGTH"]
+    },
+    {
+      "name": "figure.attach",
+      "dir": "figure",
+      "summary": "部件绑定到关节：绕关节旋转 + 偏移，返回变换矩阵（2D 仿射 [a,b,c,d,e,f]）",
+      "level": "L0",
+      "since": "0.1.0",
+      "params": {
+        "type": "object",
+        "properties": {
+          "part": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                }
+              },
+              "required": ["x", "y"],
+              "additionalProperties": false
+            },
+            "minItems": 2,
+            "description": "闭合多边形，首尾不重复"
+          },
+          "joint": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "offset": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "rotation": {
+            "type": "number"
+          }
+        },
+        "required": ["part", "joint"],
+        "additionalProperties": false
+      },
+      "defaults": {
+        "offset": [0, 0],
+        "rotation": 0
+      },
+      "errors": [
+        "E_AUTHORING_ATTACH_INPUT",
+        "E_AUTHORING_ATTACH_JOINT",
+        "E_AUTHORING_ATTACH_OFFSET",
+        "E_AUTHORING_ATTACH_ROTATION"
+      ]
+    },
+    {
+      "name": "type.metrics",
+      "dir": "typography",
+      "summary": "字形测量（闭集字体 + 整数取整）：宽度/高度/逐字 advance/行数，Node 与页面同值",
+      "level": "L1",
+      "since": "0.1.0",
+      "params": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "scale": {
+            "type": "number",
+            "minimum": 0
+          },
+          "family": {
+            "type": "string",
+            "enum": ["sans", "serif", "mono", "cjk"]
+          },
+          "vertical": {
+            "type": "boolean"
+          },
+          "weight": {
+            "type": "number",
+            "minimum": 100,
+            "maximum": 900
+          }
+        },
+        "required": ["text", "scale", "family"],
+        "additionalProperties": false
+      },
+      "defaults": {
+        "weight": 400,
+        "vertical": false
+      },
+      "errors": [
+        "E_AUTHORING_TYPE_INPUT",
+        "E_AUTHORING_TYPE_TEXT",
+        "E_AUTHORING_TYPE_SCALE",
+        "E_AUTHORING_TYPE_FAMILY",
+        "E_AUTHORING_TYPE_WEIGHT"
+      ]
+    },
+    {
+      "name": "type.layout",
+      "dir": "typography",
+      "summary": "断行/字距/行高/竖排/标点挤压：返回每行文本与位置，溢出显式报告而不是裁掉",
+      "level": "L1",
+      "since": "0.1.0",
+      "params": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "block": {
+            "type": "object",
+            "properties": {
+              "w": {
+                "type": "number",
+                "minimum": 0
+              },
+              "h": {
+                "type": "number",
+                "minimum": 0
+              }
+            },
+            "required": ["w", "h"],
+            "additionalProperties": false
+          },
+          "tracking": {
+            "type": "number",
+            "minimum": 0
+          },
+          "leading": {
+            "type": "number",
+            "minimum": 0
+          },
+          "vertical": {
+            "type": "boolean"
+          },
+          "punctuateSqueeze": {
+            "type": "boolean"
+          }
+        },
+        "required": ["text", "block"],
+        "additionalProperties": false
+      },
+      "defaults": {
+        "tracking": 0,
+        "leading": 1.4,
+        "vertical": false,
+        "punctuateSqueeze": false
+      },
+      "errors": [
+        "E_AUTHORING_LAYOUT_INPUT",
+        "E_AUTHORING_TYPE_TEXT",
+        "E_AUTHORING_LAYOUT_BLOCK",
+        "E_AUTHORING_LAYOUT_TRACKING",
+        "E_AUTHORING_LAYOUT_LEADING"
+      ]
+    },
+    {
+      "name": "type.mask",
+      "dir": "typography",
+      "summary": "文字遮罩与擦除揭示：按 progress 把遮罩多边形裁到揭示位置，返回面积与剩余轮廓",
+      "level": "L1",
+      "since": "0.1.0",
+      "params": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "maskPath": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                }
+              },
+              "required": ["x", "y"],
+              "additionalProperties": false
+            },
+            "minItems": 3,
+            "description": "闭合多边形，首尾不重复"
+          },
+          "progress": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        },
+        "required": ["text", "maskPath", "progress"],
+        "additionalProperties": false
+      },
+      "defaults": {
+        "progress": 0
+      },
+      "errors": ["E_AUTHORING_TYPE_MASK_INPUT", "E_AUTHORING_TYPE_TEXT", "E_AUTHORING_TYPE_PROGRESS"]
+    },
+    {
+      "name": "camera.rig",
+      "dir": "motion",
+      "summary": "机位骨架（闭集 dolly/pan/tilt/track/crane/orbit/handheld → 位姿）；相机作用于父级作用域",
+      "level": "L0",
+      "since": "0.1.0",
+      "params": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": ["dolly", "pan", "tilt", "track", "crane", "orbit", "handheld"]
+          },
+          "target": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "distance": {
+            "type": "number",
+            "minimum": 0
+          },
+          "fov": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 180
+          },
+          "roll": {
+            "type": "number"
+          },
+          "azimuth": {
+            "type": "number"
+          },
+          "elevation": {
+            "type": "number"
+          }
+        },
+        "required": ["kind", "target", "distance"],
+        "additionalProperties": false
+      },
+      "defaults": {
+        "fov": 35,
+        "roll": 0
+      },
+      "errors": [
+        "E_AUTHORING_CAMERA_INPUT",
+        "E_AUTHORING_CAMERA_KIND",
+        "E_AUTHORING_CAMERA_TARGET",
+        "E_AUTHORING_CAMERA_DISTANCE",
+        "E_AUTHORING_CAMERA_FOV",
+        "E_AUTHORING_CAMERA_ROLL"
+      ]
+    },
+    {
+      "name": "camera.path",
+      "dir": "motion",
+      "summary": "样条 + look-at → 弧长位姿（唯一一张 3D 弧长表；K-1 的 G-3 与 camera.at 合并）",
+      "level": "L1",
+      "since": "0.1.0",
+      "params": {
+        "type": "object",
+        "properties": {
+          "spline": {
+            "type": "object",
+            "properties": {
+              "points": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 3,
+                  "maxItems": 3
+                },
+                "minItems": 2
+              },
+              "tension": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "closed": {
+                "type": "boolean"
+              }
+            },
+            "required": ["points"],
+            "additionalProperties": false
+          },
+          "lookAt": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": ["point", "entity", "layer"]
+              },
+              "at": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              }
+            },
+            "required": ["kind", "at"],
+            "additionalProperties": false
+          },
+          "from": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "to": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "s": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "segments": {
+            "type": "number",
+            "minimum": 1
+          },
+          "roll": {
+            "type": "number"
+          }
+        },
+        "required": ["spline", "lookAt", "s"],
+        "additionalProperties": false
+      },
+      "defaults": {
+        "spline.tension": 0.5,
+        "from": 0,
+        "to": 1,
+        "segments": 12,
+        "roll": 0
+      },
+      "errors": [
+        "E_AUTHORING_CAMERA_INPUT",
+        "E_AUTHORING_CAMERA_SPLINE",
+        "E_AUTHORING_CAMERA_RANGE",
+        "E_AUTHORING_CAMERA_S",
+        "E_AUTHORING_CAMERA_LOOKAT"
+      ]
+    },
+    {
+      "name": "camera.match",
+      "dir": "motion",
+      "summary": "镜头衔接校验（同轴/反打/越轴）：返回判定与偏差角，不抛错",
+      "level": "L1",
+      "since": "0.1.0",
+      "params": {
+        "type": "object",
+        "properties": {
+          "a": {
+            "type": "object",
+            "properties": {
+              "position": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "target": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "fov": {
+                "type": "number"
+              },
+              "roll": {
+                "type": "number"
+              }
+            },
+            "required": ["position", "target"],
+            "additionalProperties": false
+          },
+          "b": {
+            "type": "object",
+            "properties": {
+              "position": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "target": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "fov": {
+                "type": "number"
+              },
+              "roll": {
+                "type": "number"
+              }
+            },
+            "required": ["position", "target"],
+            "additionalProperties": false
+          },
+          "mode": {
+            "type": "string",
+            "enum": ["same-axis", "reverse", "cross"]
+          }
+        },
+        "required": ["a", "b", "mode"],
+        "additionalProperties": false
+      },
+      "defaults": {},
+      "errors": ["E_AUTHORING_CAMERA_MATCH"]
+    },
+    {
+      "name": "camera.dof",
+      "dir": "motion",
+      "summary": "景深参数化：对焦面/光圈/景深范围 → near/far/弥散系数（随帧可变，不走固定令牌）",
+      "level": "L1",
+      "since": "0.1.0",
+      "params": {
+        "type": "object",
+        "properties": {
+          "focus": {
+            "type": "number",
+            "minimum": 0
+          },
+          "aperture": {
+            "type": "number",
+            "minimum": 0
+          },
+          "range": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "required": ["focus", "aperture", "range"],
+        "additionalProperties": false
+      },
+      "defaults": {},
+      "errors": ["E_AUTHORING_DOF_INPUT", "E_AUTHORING_DOF_FOCUS", "E_AUTHORING_DOF_APERTURE", "E_AUTHORING_DOF_RANGE"]
+    },
+    {
+      "name": "anim.key",
+      "dir": "motion",
+      "summary": "多关键帧轨道 + 插值名（闭集）；键必须严格递增，段内按该键声明的插值求值",
+      "level": "L1",
+      "since": "0.1.0",
+      "params": {
+        "type": "object",
+        "properties": {
+          "keys": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "at": {
+                  "type": "number"
+                },
+                "value": {
+                  "type": "number"
+                },
+                "interp": {
+                  "type": "string",
+                  "enum": ["linear", "monotone", "catmull", "hold", "spring"]
+                }
+              },
+              "required": ["at", "value"],
+              "additionalProperties": false
+            },
+            "minItems": 1
+          },
+          "at": {
+            "type": "number"
+          },
+          "interp": {
+            "type": "string",
+            "enum": ["linear", "monotone", "catmull", "hold", "spring"]
+          }
+        },
+        "required": ["keys", "at"],
+        "additionalProperties": false
+      },
+      "defaults": {
+        "interp": "linear"
+      },
+      "errors": ["E_AUTHORING_ANIM_INPUT", "E_AUTHORING_ANIM_KEYS", "E_AUTHORING_ANIM_INTERP", "E_AUTHORING_ANIM_AT"]
+    },
+    {
+      "name": "anim.curve",
+      "dir": "motion",
+      "summary": "曲线求值：monotone（不过冲）/ catmull（可过冲）/ hold / linear；不过冲语义必须显式",
+      "level": "L1",
+      "since": "0.1.0",
+      "params": {
+        "type": "object",
+        "properties": {
+          "points": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2
+          },
+          "kind": {
+            "type": "string",
+            "enum": ["linear", "monotone", "catmull", "hold"]
+          },
+          "tension": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "t": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        },
+        "required": ["points", "kind", "t"],
+        "additionalProperties": false
+      },
+      "defaults": {
+        "tension": 0.5
+      },
+      "errors": [
+        "E_AUTHORING_CURVE_INPUT",
+        "E_AUTHORING_CURVE_POINTS",
+        "E_AUTHORING_ANIM_KIND",
+        "E_AUTHORING_CURVE_T",
+        "E_AUTHORING_CURVE_TENSION"
+      ]
+    },
+    {
+      "name": "anim.stagger",
+      "dir": "motion",
+      "summary": "错峰：第 i 个元素的延迟与总量 → 归一化进度 t（同一 count/step 下与顺序无关）",
+      "level": "L1",
+      "since": "0.1.0",
+      "params": {
+        "type": "object",
+        "properties": {
+          "index": {
+            "type": "number",
+            "minimum": 0
+          },
+          "count": {
+            "type": "number",
+            "minimum": 1
+          },
+          "step": {
+            "type": "number",
+            "minimum": 0
+          },
+          "curve": {
+            "type": "string",
+            "enum": ["linear", "ease-out"]
+          }
+        },
+        "required": ["index", "count", "step"],
+        "additionalProperties": false
+      },
+      "defaults": {
+        "curve": "linear"
+      },
+      "errors": [
+        "E_AUTHORING_STAGGER_INPUT",
+        "E_AUTHORING_STAGGER_COUNT",
+        "E_AUTHORING_STAGGER_INDEX",
+        "E_AUTHORING_STAGGER_STEP",
+        "E_AUTHORING_STAGGER_CURVE"
+      ]
+    }
+  ]
+}

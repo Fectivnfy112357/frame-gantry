@@ -1,0 +1,78 @@
+{
+  "id": "p4-aa",
+  "fps": 24,
+  "width": 640,
+  "height": 360,
+  "durationFrames": 8,
+  "seed": 21,
+  "theme": {
+    "base": "dark-grid"
+  },
+  "timeline": [
+    {
+      "id": "aa",
+      "component": {
+        "id": "effect.aa-probe",
+        "version": "1.0.0"
+      },
+      "startFrame": 0,
+      "durationFrames": 8,
+      "slots": {
+        "mode": "aa",
+        "panel": {
+          "x": 8,
+          "y": 8,
+          "w": 180,
+          "h": 200
+        }
+      }
+    },
+    {
+      "id": "raw",
+      "component": {
+        "id": "effect.aa-probe",
+        "version": "1.0.0"
+      },
+      "startFrame": 0,
+      "durationFrames": 8,
+      "slots": {
+        "mode": "raw",
+        "panel": {
+          "x": 196,
+          "y": 8,
+          "w": 180,
+          "h": 200
+        }
+      }
+    },
+    {
+      "id": "pixi",
+      "component": {
+        "id": "atom.halftone",
+        "version": "1.0.0"
+      },
+      "startFrame": 0,
+      "durationFrames": 8,
+      "slots": {
+        "panel": {
+          "x": 384,
+          "y": 8,
+          "w": 248,
+          "h": 200
+        }
+      }
+    },
+    {
+      "id": "three",
+      "component": {
+        "id": "shot.orbit",
+        "version": "1.0.0"
+      },
+      "startFrame": 0,
+      "durationFrames": 8,
+      "slots": {
+        "label": "orbit"
+      }
+    }
+  ]
+}

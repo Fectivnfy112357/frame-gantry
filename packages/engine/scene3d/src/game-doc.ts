@@ -1,3 +1,4 @@
+import type { PlayDoc } from '@framegantry/schema'
 import type { Vec3 } from './model-doc.ts'
 import { fail, int, isObject, num, onlyKeys, vec } from './validate.ts'
 
@@ -388,6 +389,87 @@ function fnv(seed: number, bytes: Uint8Array): number {
 export function estimateTable(durationFrames: number, entityCount: number): { floats: number; bytes: number } {
   const floats = Math.max(0, durationFrames) * Math.max(0, entityCount) * 7
   return { floats, bytes: floats * 4 }
+}
+
+export interface PlayParticleRequest {
+  id?: string
+  count: number
+}
+
+export interface PlayBakeOptions {
+  /** 编译期统计到的粒子请求；缺省空集（0 粒子）。 */
+  particles?: readonly PlayParticleRequest[]
+}
+
+export interface PlayBakeResult {
+  kind: 'play-bake'
+  id: string
+  durationFrames: number
+  fps: number
+  rules: PlayDoc['rules']
+  spawn: PlayDoc['spawn']
+  spawns: Array<{ id: string; anchor: PlayDoc['spawn']['anchor']; position: Vec3 }>
+  budget: PlayDoc['budget']
+  particleCount: number
+}
+
+/**
+ * PlayDoc 的编译期装配宿主：纯数据进、纯 spawn 表出，不做 drawAt 物理推进。
+ * 粒子实际请求数由编译调用方提供；超出文档预算时在进入渲染前以 E_GAME_BUDGET 拒绝。
+ */
+export function playBake(doc: PlayDoc, opts: PlayBakeOptions = {}): PlayBakeResult {
+  if (typeof doc !== 'object' || doc === null || doc.kind !== 'play') {
+    fail('E_GAME_PLAY_DOC', '/', 'expected a PlayDoc (kind: play)')
+  }
+  if (!Number.isInteger(doc.durationFrames) || doc.durationFrames <= 0) {
+    fail('E_GAME_PLAY_DOC', '/durationFrames', 'durationFrames must be a positive integer')
+  }
+  if (!Number.isFinite(doc.fps) || doc.fps <= 0) {
+    fail('E_GAME_PLAY_DOC', '/fps', 'fps must be a positive finite number')
+  }
+  if (!Number.isInteger(doc.spawn.count) || doc.spawn.count < 1) {
+    fail('E_GAME_PLAY_DOC', '/spawn/count', 'spawn.count must be a positive integer')
+  }
+  if (!Number.isInteger(doc.budget.entities) || doc.budget.entities < 0) {
+    fail('E_GAME_PLAY_DOC', '/budget/entities', 'budget.entities must be a non-negative integer')
+  }
+  if (!Number.isInteger(doc.budget.particles) || doc.budget.particles < 0) {
+    fail('E_GAME_PLAY_DOC', '/budget/particles', 'budget.particles must be a non-negative integer')
+  }
+  if (doc.spawn.count > doc.budget.entities) {
+    fail('E_GAME_BUDGET', '/budget/entities', 'spawn requests ' + doc.spawn.count + ' entities; budget.entities is ' + doc.budget.entities)
+  }
+  const requests = opts.particles ?? []
+  let particleCount = 0
+  for (const [i, request] of requests.entries()) {
+    if (!Number.isInteger(request.count) || request.count < 0) {
+      fail('E_GAME_PARTICLE_COUNT', '/particles/' + i + '/count', 'particle count must be a non-negative integer')
+    }
+    particleCount += request.count
+  }
+  if (particleCount > doc.budget.particles) {
+    fail(
+      'E_GAME_BUDGET',
+      '/budget/particles',
+      'compile requests ' + particleCount + ' particles; budget.particles is ' + doc.budget.particles
+    )
+  }
+  const at = [...doc.spawn.at] as Vec3
+  return {
+    kind: 'play-bake',
+    id: doc.id,
+    durationFrames: doc.durationFrames,
+    fps: doc.fps,
+    rules: { ...doc.rules },
+    spawn: { ...doc.spawn, at },
+    spawns: Array.from({ length: doc.spawn.count }, (_, i) => ({
+      id: 'spawn-' + String(i).padStart(4, '0'),
+      anchor: doc.spawn.anchor,
+      position: [...at] as Vec3
+    })),
+    budget: { ...doc.budget },
+    particleCount
+  }
 }
 
 interface TrackIndex {

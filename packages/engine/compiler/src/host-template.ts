@@ -2,6 +2,8 @@ import type { RenderPlan } from '@framegantry/schema'
 import type { ThreeInstanceConfig } from './adapters/three.ts'
 import type { PixiInstanceConfig } from './adapters/pixi.ts'
 import { READY_AGGREGATION_SOURCE } from './ready.ts'
+import { SUPERSAMPLE_POLICY, SUPERSAMPLE_PAGE_INLINE } from './supersample.ts'
+import { AUTHORING_PAGE_INLINE } from './authoring-channel.ts'
 
 export type CompileFault =
   | 'no-root' // SIL-02：去掉 <main data-composition-id>
@@ -37,6 +39,12 @@ export interface HostInstance {
   pixi?: PixiInstanceConfig
   /** 叠放层序（设计 §8.3）：1 = three 底层 / 2 = pixi 中层 / 3 = DOM 顶层 */
   layer: number
+  /**
+   * 组件模态（manifest.modality）：统一渲染段按它取采样格（§9-7）。
+   * 只有 DOM（D2 矢量路径所在模态）拿到 > 1 的采样格，其余模态保持 1。
+   * 缺省（例如只构造宿主标记的单测）按 1 处理：不写就等于不开。
+   */
+  modality?: 'dom' | 'pixi' | 'three' | 'mixed'
 }
 
 export interface HostTemplateInput {
@@ -220,6 +228,7 @@ function bootstrap(
   const data = instances.map((i) => ({
     p: i.instancePath,
     cid: i.componentId,
+    m: i.modality,
     g: i.globalName,
     s: i.startFrame,
     e: i.endFrame,
@@ -240,6 +249,13 @@ function bootstrap(
     // 栅格通道的页面 API（vendor/raster.min.js）；没有声明 pixi 的工程里它是 null，组件 mount 期显式失败
     '  var RASTER_API = window.__renderSdkRaster && window.__renderSdkRaster.api ? window.__renderSdkRaster.api : null;',
     '  var THEME = ' + JSON.stringify(themeTokens) + ';',
+    // 统一渲染段（D8 / §9-7）：采样格按模态取（DOM=4，three/pixi=1），采样点位置固定（整数 4×4 网格，不随机）。
+    // **单行是硬约束**：宿主的结构行数已贴着 G7 的 300 行线，多行贴进去会把既有工程推过去（见 supersample.ts）。
+    '  var SUPERSAMPLE = ' +
+      JSON.stringify(SUPERSAMPLE_POLICY) +
+      ';' +
+      SUPERSAMPLE_PAGE_INLINE +
+      '; function supersampleFor(m) { var n = SUPERSAMPLE[m] || 1; return n > 1 ? __fgCreateSupersample(n) : null; }',
     '  var INSTANCES = ' + JSON.stringify(data) + ';',
     '  var PRIMS = window.__renderSdkGame || {};',
     // 原语通道（development §3.5）：内置与自定义原语共用一个注册表。注册失败汇进 mounts，
@@ -281,7 +297,13 @@ function bootstrap(
     // 等于在顶层画一张不透明整帧色块，会把下面的 three / pixi 层整层盖掉（CT-RASTER-03 的成因）。
     '  var BACKDROP = document.getElementById("__backdrop");',
     '  var components = {};',
-    '  window.__renderSdk = { instances: INSTANCES, components: components, frame: -1, themeViolations: [], renderCounts: (window.__renderSdk && window.__renderSdk.renderCounts) || {}, drawCounts: {} };',
+    '  window.__renderSdk = { instances: INSTANCES, components: components, frame: -1, themeViolations: [], authoringDegraded: (window.__renderSdk && window.__renderSdk.authoringDegraded) || [], renderCounts: (window.__renderSdk && window.__renderSdk.renderCounts) || {}, drawCounts: {} };',
+    // authoring 双通道（D5）：声明在这里、装配在 mount/ctx 两处，降级一律走 authoringDegraded 通道。
+    // 通道源码压成一行：宿主结构行数贴着 G7 的 300 行线（见 authoring-channel.ts）。
+    '  var AUTHORING_API = window.__renderSdkAuthoring || (window.__renderSdkAuthoringVendor && window.__renderSdkAuthoringVendor.install ? window.__renderSdkAuthoringVendor.install(window) : null);',
+    '  var authoringNote = function (rec) { window.__renderSdk.authoringDegraded.push(rec); if (window.__renderSdk.authoringDegraded.length <= 20) console.info("__renderSdk:authoring-degraded " + JSON.stringify(rec)); };',
+    '  ' + AUTHORING_PAGE_INLINE,
+    '  var AUTHORING_MOUNT = __fgAuthoringMount(AUTHORING_API, authoringNote);',
     // 通道哨兵：有它才证明「guard 装上了且跑过」。没有它时日志非空也不能当成 0 次越权读（§2.5）。
     '  console.info("__renderSdk:theme-guard-channel");',
     '  function comp(g) { var c = window[g]; return c && (c.default || c); }',
@@ -292,7 +314,7 @@ function bootstrap(
     // scene3d（模型描述构造）：必须在 three 之后 install；失败不吞，日志里留原因
     '  var SCENE3D = null;',
     '  if (window.__renderSdkScene3dVendor && window.__renderSdkScene3dVendor.install) {',
-    '    try { SCENE3D = window.__renderSdkScene3dVendor.install(window, { resolveToken: function (t) { return THEME[t] } }) }',
+    '    try { SCENE3D = window.__renderSdkScene3dVendor.install(window, { resolveToken: function (t) { return THEME[t] }, toolNames: AUTHORING_API && AUTHORING_API.toolNames || [] }) }',
     '    catch (errS3) { console.error("scene3d install failed", errS3 && errS3.message) }',
     '  }',
     '  for (var n = 0; n < INSTANCES.length; n++) {',
@@ -308,7 +330,7 @@ function bootstrap(
     '    if (inst.x && PIXI_RT) {',
     '      try { pixiApi = PIXI_RT.create(el, inst.x); } catch (errP) { console.error("pixi adapter failed", inst.p, errP && errP.message); }',
     '    }',
-    '    components[inst.p] = { c: c, el: el, inst: inst, threeApi: threeApi, pixiApi: pixiApi, draws: 0, renders: 0, theme: guardTheme(THEME, inst.a, inst.p) };',
+    '    components[inst.p] = { c: c, el: el, inst: inst, threeApi: threeApi, pixiApi: pixiApi, ss: supersampleFor(inst.m), draws: 0, renders: 0, theme: guardTheme(THEME, inst.a, inst.p) };',
     '  }',
     '  function threeExtras(o) {',
     '    if (!o.threeApi) return {}',
@@ -325,7 +347,7 @@ function bootstrap(
     '      environment: function (url) { return o.threeApi.setEnvironment(url) },',
     // 模型描述构造器（设计 §2.2：宿主以 ctx 注入，组件不 import 能力包）
     // 实例级绑定：token 解析走该实例的 guard（未声明 token 会被记成越权读，而不是静默取到值）
-    '      scene3d: SCENE3D && typeof SCENE3D.bind === "function" ? SCENE3D.bind(o.theme) : SCENE3D',
+    '      scene3d: SCENE3D && typeof SCENE3D.bind === "function" ? SCENE3D.bind(o.theme, { onDegraded: authoringNote }) : SCENE3D',
     '    }',
     '  }',
     // pixi 通道的受控入口（设计 §8.2）：应用 / 舞台 / 受控滤镜 / 色值。组件不自建画布、不 new 应用。
@@ -369,7 +391,8 @@ function bootstrap(
     '    if (typeof o2.c.mount !== "function") return Promise.resolve();',
     // fps 的唯一来源是计划（plan.fps）；烘焙要固定步长 dt = 1/fps（设计 §6.3），组件不应自己猜
     '    var extras = { instanceSeed: o2.inst.seed, slots: o2.inst.slots, primitives: PRIMS, prim: PRIM_NS, fps: FPS,',
-    '      rect: o2.inst.r || null, composition: { width: COMP_W, height: COMP_H }, raster: RASTER_API };',
+    '      rect: o2.inst.r || null, composition: { width: COMP_W, height: COMP_H }, raster: RASTER_API, authoring: AUTHORING_MOUNT,',
+    '      supersample: o2.ss || null };',
     '    var tx = threeExtras(o2);',
     '    for (var key in tx) extras[key] = tx[key];',
     '    var px = pixiExtras(o2);',
@@ -426,6 +449,10 @@ function bootstrap(
     '      rect: o.inst.r || null,',
     '      composition: { width: COMP_W, height: COMP_H },',
     '      raster: RASTER_API,',
+    // 统一渲染段入口：只有采样格 > 1 的模态拿到它（其余模态显式 null，而不是「给了却不用」）
+    '      supersample: o.ss || null,',
+    // L1 只给纯查询：挂载期的 solve 通道不进 ctx（drawAt 里重算几何 = 每帧重建，D5 禁止）
+    '      authoring: __fgAuthoringQuery(AUTHORING_API),',
     '      pixi: o.pixiApi ? { app: o.pixiApi.app, stage: o.pixiApi.stage, PIXI: o.pixiApi.PIXI, filter: function (name) { return o.pixiApi.filter(name) }, color: function (token) { return o.pixiApi.color(token) } } : null,',
     '      ease: function (name, t) { return PRIM_NS.det.ease(name, t) },',
     '      random: function () { return rand() },',

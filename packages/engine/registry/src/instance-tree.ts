@@ -10,6 +10,7 @@ export interface Instance {
   parent: string | null
   depth: number
   slots: Record<string, unknown>
+  rect?: TimelineNode['rect']
   children: string[]
 }
 
@@ -63,6 +64,7 @@ export function buildInstanceTree(
         parent: parentPath,
         depth,
         slots: node.slots ?? {},
+        ...(node.rect === undefined ? {} : { rect: node.rect }),
         children: []
       }
       instances.push(inst)

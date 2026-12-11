@@ -41,6 +41,25 @@ test('UT-SCHEMA-02 §2.3 的手写 sample 通过 schema 校验', () => {
   assert.equal(r.ok, true)
 })
 
+test('UT-SCHEMA-PROJECT-RECT-01 Project timeline rect 可选且形状严格', () => {
+  const item = validProject.timeline[0]!
+  const withRect = validateProject({
+    ...validProject,
+    timeline: [{ ...item, rect: { x: 16, y: 24, w: 320, h: 180 } }]
+  })
+  assert.equal(withRect.ok, true)
+  assert.equal(
+    validateProject({ ...validProject, timeline: [{ ...item, rect: { x: 16, y: 24, w: 0, h: 180 } }] }).ok,
+    false,
+    'w/h must be positive'
+  )
+  assert.equal(
+    validateProject({ ...validProject, timeline: [{ ...item, rect: { x: 16, y: 24, w: 320, h: 180, extra: true } }] }).ok,
+    false,
+    'rect must reject unknown keys'
+  )
+})
+
 test('UT-SCHEMA-04 granularity 是 8 值封闭枚举', () => {
   assert.equal(GRANULARITIES.length, 8)
   const base = {
@@ -170,6 +189,9 @@ test('UT-SCHEMA-11 fingerprint 比较返回 C1/C3，envDrift 一律 C3', () => {
     status: 'qualified',
     supersample: false,
     segmentParallelism: 1,
+    variantSelections: {},
+    authoringVersion: '0.2.0',
+    authoringDegraded: [],
     ...over
   })
   // B11 的两位是「只记录不比较」，PL3 之前恒 false / 恒 1：它们不得改变 C1 判定

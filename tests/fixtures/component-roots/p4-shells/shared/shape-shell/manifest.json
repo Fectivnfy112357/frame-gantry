@@ -1,0 +1,38 @@
+{
+  "manifestVersion": "1.1.0",
+  "id": "shared.shape-shell",
+  "version": "1.0.0",
+  "granularity": "atom",
+  "modality": "dom",
+  "inputs": [],
+  "children": null,
+  "themeTokens": {
+    "consumes": [],
+    "optional": []
+  },
+  "assets": [],
+  "license": null,
+  "timing": {},
+  "randomness": {
+    "usesSeed": false,
+    "notes": "mount-time authoring result only"
+  },
+  "acceptance": {
+    "maxStillFrames": 0,
+    "colorDeviation": {
+      "sampleRegions": []
+    }
+  },
+  "capabilities": {
+    "requiresWebGL": false,
+    "requiresThree": false,
+    "requiresPixi": false,
+    "perFrameRender": false
+  },
+  "drawContract": {
+    "perFrameRender": false,
+    "awaitReady": true,
+    "deterministic": true
+  },
+  "failureHints": {}
+}

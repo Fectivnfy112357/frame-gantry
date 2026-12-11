@@ -12,6 +12,7 @@ import type {
 import type { Instance } from '@framegantry/registry'
 import { deriveInstanceSeed } from '@framegantry/registry'
 import { bundleComponent, bundleVendor } from './bundle.ts'
+import { AUTHORING_VENDOR_ENTRY, AUTHORING_VENDOR_FILE } from './authoring-channel.ts'
 import { threeConfigFor, THREE_VENDOR_FILE, THREE_ADAPTER_FILE, THREE_VENDOR_ENTRY } from './adapters/three.ts'
 import { SCENE3D_VENDOR_FILE, SCENE3D_ADAPTER_ENTRY, SCENE3D_THREE_SHIM } from './adapters/scene3d.ts'
 import {
@@ -40,12 +41,14 @@ export * from './lint-theme.ts'
 export * from './lint-asset-refs.ts'
 export * from './sourcemap.ts'
 export * from './lint-theme-types.ts'
+export * from './adapters/dom.ts'
 export * from './adapters/three.ts'
 export * from './adapters/scene3d.ts'
 export * from './adapters/pixi.ts'
 export * from './adapters/three-page.ts'
 export * from './adapters/pixi-page.ts'
 export * from './adapters/raster.ts'
+export * from './supersample.ts'
 export * from './assets.ts'
 export * from './ready.ts'
 export * from './primitives/index.ts'
@@ -131,6 +134,14 @@ export async function compilePlan(
     const gv = await bundleVendor(gameEntry, '__renderSdkGame')
     writeFileSync(join(workDir, 'vendor/game.min.js'), gv.text)
     vendorScripts.push('./vendor/game.min.js')
+  }
+  // authoring 通道（D5）：与 game 同级——始终可用，是否使用由组件决定。
+  // 只打 solve/query 两条通道；checkDoc 不进页面（它带 zod，编译期在 node 侧做闭包预检）。
+  const authoringEntry = join(opts.repoRoot, AUTHORING_VENDOR_ENTRY)
+  if (existsSync(authoringEntry)) {
+    const av = await bundleVendor(authoringEntry, '__renderSdkAuthoringVendor')
+    writeFileSync(join(workDir, AUTHORING_VENDOR_FILE), av.text)
+    vendorScripts.push('./' + AUTHORING_VENDOR_FILE)
   }
   if (plan.envRequirement.requiresThree) {
     const threeVendor = await bundleVendor({ contents: THREE_VENDOR_ENTRY, resolveDir: opts.repoRoot }, 'THREE')
@@ -255,7 +266,9 @@ export async function compilePlan(
           }
         : {}),
       // 层序由编译器产出（设计 §8.3）：three 底层 / pixi 中层 / DOM 顶层。组件不自己插画布。
-      layer: needsThree ? 1 : needsPixi ? 2 : 3
+      layer: needsThree ? 1 : needsPixi ? 2 : 3,
+      // 模态下传只为统一渲染段的采样格（§9-7）：DOM 取 4，其余取 1。清单缺失时按 mixed（= 1）保守处理
+      modality: (m?.modality ?? 'mixed') as 'dom' | 'pixi' | 'three' | 'mixed'
     }
   })
 
