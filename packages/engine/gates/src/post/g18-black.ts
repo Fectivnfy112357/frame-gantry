@@ -60,8 +60,20 @@ export const g18: Gate = {
       if (same) continue
       const frames = i - runStart
       const repeated = frames - 1
-      const limit = stillLimitFor(stats[runStart]!.frame)
-      if (limit > 0 && repeated > limit * 0.8 && repeated <= limit) {
+      const runFirstFrame = stats[runStart]!.frame
+      const runLastFrame = stats[i - 1]!.frame
+      const declaredStatic = (ctx.staticIntervals ?? []).some(
+        (interval) =>
+          typeof interval.reason === 'string' &&
+          interval.reason.trim().length > 0 &&
+          Number.isInteger(interval.startFrame) &&
+          Number.isInteger(interval.endFrame) &&
+          interval.startFrame <= interval.endFrame &&
+          interval.startFrame <= runFirstFrame &&
+          interval.endFrame >= runLastFrame
+      )
+      const limit = stillLimitFor(runFirstFrame)
+      if (!declaredStatic && limit > 0 && repeated > limit * 0.8 && repeated <= limit) {
         out.push(
           makeVerdict({
             gateId: 'G18',
@@ -78,7 +90,7 @@ export const g18: Gate = {
           })
         )
       }
-      if (repeated > limit) {
+      if (!declaredStatic && repeated > limit) {
         out.push(
           makeVerdict({
             gateId: 'G18',

@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync, copyFileSync, existsSync } from 'node:fs'
+import { mkdirSync, writeFileSync, copyFileSync, existsSync, readFileSync } from 'node:fs'
 import { join, basename } from 'node:path'
 import { sha256Hex, manifestKey, digestOf } from '@framegantry/schema'
 import type {
@@ -30,6 +30,7 @@ import { planAssets, copyAssets, assetMapOf, requiredAssetUrls } from './assets.
 import { renderHostHtml } from './host-template.ts'
 import { PRIMITIVES_VENDOR_FILE, resolvePrimitiveModules } from './primitives/custom.ts'
 import { computeClosure } from './closure.ts'
+import { scanPerFrameFullScreenGradient } from './lint-theme.ts'
 import type { CompileFault } from './host-template.ts'
 
 export * from './theme-resolve.ts'
@@ -211,6 +212,14 @@ export async function compilePlan(
     scriptFiles.push('./' + file)
   }
 
+  const lintFindings = unique.flatMap((component) => {
+    const tsPath = join(component.dir, 'src/index.ts')
+    const jsPath = join(component.dir, 'src/index.js')
+    const sourcePath = existsSync(tsPath) ? tsPath : jsPath
+    if (!existsSync(sourcePath)) return []
+    return scanPerFrameFullScreenGradient('components/' + component.id + '/src/index', readFileSync(sourcePath, 'utf8'))
+  })
+
   const hostInstances = instances.map((inst) => {
     const m = manifests.get(manifestKey(inst.id, inst.version))
     const needsThree = m?.capabilities.requiresThree === true || m?.modality === 'three'
@@ -330,7 +339,7 @@ export async function compilePlan(
     entry: join(workDir, 'index.html'),
     structureFacts,
     injectedResources,
-    lintFindings: [],
+    lintFindings,
     themeResolved: opts.theme,
     componentClosure: closure,
     assetFiles,

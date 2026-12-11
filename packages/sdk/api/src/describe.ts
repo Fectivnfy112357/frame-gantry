@@ -236,6 +236,49 @@ const errorCodes: Record<string, string[]> = {
   'det.frame-at': ['E_TIME_SECONDS', 'E_TIME_FPS']
 }
 
+export class PrimitiveCatalogMismatchError extends Error {
+  readonly code = 'E_G36_CATALOG_MISMATCH'
+  constructor(missing: string[], extra: string[]) {
+    super(
+      'E_G36_CATALOG_MISMATCH: missing schemas [' + missing.join(', ') + ']; orphan schemas [' + extra.join(', ') + ']'
+    )
+    this.name = 'PrimitiveCatalogMismatchError'
+  }
+}
+
+export function assertPrimitiveCatalogMatches(builtinNames: readonly string[], schemaNames: readonly string[]): void {
+  const schemas = new Set(schemaNames)
+  const builtins = new Set(builtinNames)
+  const missing = builtinNames.filter((name) => !schemas.has(name))
+  const extra = schemaNames.filter((name) => !builtins.has(name))
+  if (missing.length > 0 || extra.length > 0) throw new PrimitiveCatalogMismatchError(missing, extra)
+}
+
+/** P6: catalog entry parameter schemas are capped at 12 leaf parameters. */
+export class PrimitiveParameterLimitError extends Error {
+  readonly code = 'E_PRIM_PARAM_BLOAT'
+  constructor(name: string, count: number) {
+    super('E_PRIM_PARAM_BLOAT: ' + name + ' has ' + count + ' leaf parameters; maximum is 12')
+    this.name = 'PrimitiveParameterLimitError'
+  }
+}
+
+export function assertPrimitiveParameterLimit(name: string, schema: Record<string, unknown>): void {
+  const countLeaves = (node: Record<string, unknown>): number => {
+    const properties = node.properties
+    if (properties && typeof properties === 'object' && !Array.isArray(properties)) {
+      const values = Object.values(properties as Record<string, unknown>)
+      if (values.length > 0)
+        return values.reduce<number>((sum, value) => sum + countLeaves(value as Record<string, unknown>), 0)
+    }
+    const items = node.items
+    if (items && typeof items === 'object' && !Array.isArray(items))
+      return countLeaves(items as Record<string, unknown>)
+    return 1
+  }
+  const count = countLeaves(schema)
+  if (count > 12) throw new PrimitiveParameterLimitError(name, count)
+}
 function readSchema(file: string): unknown {
   return JSON.parse(
     readFileSync(new URL('../../../engine/schema/src/json-schema/docs/' + file, import.meta.url), 'utf8')
@@ -265,6 +308,10 @@ const docSchemaFiles: Record<string, string> = {
 }
 
 export function describe(query?: string): DescribeResult {
+  assertPrimitiveCatalogMatches(
+    BUILTIN_PRIMITIVES.map((spec) => spec.name),
+    Object.keys(primitiveArgs)
+  )
   const entries: DescribeEntry[] = BUILTIN_PRIMITIVES.map((spec) => {
     const [namespace, member] = spec.name.split('.') as [string, string]
     const args = primitiveArgs[spec.name]
@@ -277,6 +324,7 @@ export function describe(query?: string): DescribeResult {
       required: args.required,
       additionalProperties: false
     }
+    assertPrimitiveParameterLimit(spec.name, params)
     return {
       namespace,
       member,

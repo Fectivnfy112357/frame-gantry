@@ -129,7 +129,12 @@ export const g05: Gate = {
           status: 'pass',
           objectKind: 'project',
           objectId: ctx.project.id,
-          current: 'assets consistent (sha256 + bytes recomputed)',
+          current:
+            'assets consistent (sha256 + bytes recomputed); assetCount=' +
+            ctx.plan.components.reduce((count, component) => {
+              const manifest = ctx.manifestSet.get(manifestKey(component.id, component.version))
+              return count + (manifest?.assets.length ?? 0)
+            }, 0),
           limit: 'no mismatch',
           stage: 'A',
           inputTrust: ['B']

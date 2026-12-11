@@ -437,7 +437,11 @@ export function playBake(doc: PlayDoc, opts: PlayBakeOptions = {}): PlayBakeResu
     fail('E_GAME_PLAY_DOC', '/budget/particles', 'budget.particles must be a non-negative integer')
   }
   if (doc.spawn.count > doc.budget.entities) {
-    fail('E_GAME_BUDGET', '/budget/entities', 'spawn requests ' + doc.spawn.count + ' entities; budget.entities is ' + doc.budget.entities)
+    fail(
+      'E_GAME_BUDGET',
+      '/budget/entities',
+      'spawn requests ' + doc.spawn.count + ' entities; budget.entities is ' + doc.budget.entities
+    )
   }
   const requests = opts.particles ?? []
   let particleCount = 0

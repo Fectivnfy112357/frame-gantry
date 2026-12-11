@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
 import { g20 } from '@framegantry/gates/post/g20-color'
 import { DEFAULT_THRESHOLDS } from '@framegantry/schema'
+import { GATE_IDS } from '../../../packages/engine/gates/src/registry.ts'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 
@@ -171,6 +172,15 @@ test('GT-G20-EFFECT-09 全部区域 notJudged → 阻断（至少一个可判区
     [],
     JSON.stringify(vs)
   )
+})
+
+test('GN-G33-02 palette 色差阈值未裁时，现有 G20 机制只能报 needs-threshold', () => {
+  const vs = runG20({
+    regions: [region({ expect: { kind: 'palette', tokens: ['raster.shadow', 'raster.mid', 'raster.light'] } })]
+  })
+  const candidate = vs.find((v) => v.ruleId === 'G20/COL-KIND-UNSUPPORTED')
+  assert.equal(candidate?.status, 'needs-threshold', JSON.stringify(vs))
+  assert.equal(GATE_IDS.includes('G33' as never), false, 'G33 is not registered; do not claim a G33 pass')
 })
 
 /** 夹具两侧：tests/fixtures/gates/g20/must-fail 必须被拦，must-pass 必须放行（数据不是装饰）。 */

@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { defBayer } from '@thi.ng/pixel-dither'
+import { GATE_IDS } from '../../../packages/engine/gates/src/registry.ts'
 import {
   BAYER_MATRICES,
   COVERAGE_BYTE_LIMIT,
@@ -57,6 +58,29 @@ test('UT-RASTER-01 raster.grid：网格在 design-space 定义，余数可读，
   assert.throws(() => upscaleNearest(ink(2, 2), 1.5), /E_RASTER_SCALE/)
 })
 
+test('UT-G34-01 design-space 网格经 720p/1080p 输出缩放后仍保持同一结构', () => {
+  const rect = { x: 0, y: 0, w: 320, h: 180 }
+  const designGrid = gridCells({ cell: 10, anchor: [0, 0] }, rect)
+  assert.deepEqual([designGrid.cols, designGrid.rows], [32, 18])
+  const source = createImage(320, 180, [0, 0, 0, 255])
+  for (let y = 0; y < 180; y++) {
+    for (let x = 10; x < 320; x++) {
+      if (Math.floor(x / 10) % 2 === 1) setPixel(source, x, y, [255, 255, 255, 255])
+    }
+  }
+  const designPixels = pixelate(source, rect, { grid: { cell: 10, anchor: [0, 0] } }).image
+  assert.deepEqual([designPixels.width, designPixels.height], [32, 18])
+  const at720 = upscaleNearest(designPixels, 40)
+  const at1080 = upscaleNearest(designPixels, 60)
+  assert.deepEqual([at720.width, at720.height], [1280, 720])
+  assert.deepEqual([at1080.width, at1080.height], [1920, 1080])
+  assert.deepEqual(pixelAt(at720, 39, 100), [0, 0, 0, 255])
+  assert.deepEqual(pixelAt(at720, 40, 100), [255, 255, 255, 255])
+  assert.deepEqual(pixelAt(at1080, 59, 100), [0, 0, 0, 255])
+  assert.deepEqual(pixelAt(at1080, 60, 100), [255, 255, 255, 255])
+  assert.equal(GATE_IDS.includes('G34' as never), false, 'G34 remains unregistered; this is not a gate verdict')
+})
+
 test('UT-RASTER-02 raster.sample：nearest 取格心、area 给覆盖率，同参同值', () => {
   const src = createImage(4, 4, [255, 255, 255, 255])
   setPixel(src, 0, 0, [0, 0, 0, 255])
@@ -93,6 +117,24 @@ test('UT-RASTER-03 raster.quantize：输出严格落在调色板内', () => {
   assert.deepEqual(pixelAt(out, 0, 0), [0, 0, 0, 255])
   assert.deepEqual(pixelAt(out, 2, 0), [255, 255, 255, 255])
   assert.throws(() => quantize(img, []), /E_RASTER_PALETTE/)
+})
+
+test('GR-G33-01 3 色 palette 经正确量化链保持在声明色板内', () => {
+  const palette = ['#ff0000', '#00ff00', '#0000ff']
+  const source = createImage(3, 1, [0, 0, 0, 255])
+  setPixel(source, 0, 0, [255, 0, 0, 255])
+  setPixel(source, 1, 0, [0, 255, 0, 255])
+  setPixel(source, 2, 0, [0, 0, 255, 255])
+  const output = quantize(source, palette, 'rgb')
+  const colors = uniqueColors(output).colors
+  assert.equal(colors.length, 3)
+  assert.ok(colors.length >= palette.length - 1 && colors.length <= palette.length)
+  assert.deepEqual(colors, ['0,0,255', '0,255,0', '255,0,0'])
+  assert.equal(
+    GATE_IDS.includes('G33' as never),
+    false,
+    'G33 remains unregistered; raster success is not a gate verdict'
+  )
 })
 
 test('UT-RASTER-04 raster.threshold：levels 决定色阶数，非法阶数显式报错', () => {
