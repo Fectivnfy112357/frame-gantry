@@ -4,6 +4,25 @@
 
 ## Unreleased
 
+### SDK 新增显式诊断入口 `inspectFilm` 与 CLI `inspect`（不入门禁、不改出片）
+
+`inspectFilm`（`@framegantry/sdk`）与 `framegantry inspect --media <film.mp4>` 读一份**已产出**的成片，给覆盖率、偏离时码、黑场豁免与预设对照。它不在 `run` / `compile` / `renderFrames` / `renderFilm` 的任何路径上：不写帧、不改运行状态、不产生默认提示、不进候选排序或验收条件，报告里没有 pass/block 一类判定字段。体检前后成片的字节、大小与 mtime 不变（`CT-QC-07`）。
+
+口径：长边 320 px、保比例、area 缩放、按真实 PTS 逐帧；覆盖率分母恒为全片时长；98–100% 只作软提示。黑场只在凭证同时对上成片摘要、fps 与整段区间时豁免告警；作者自标（`plan.expectedBlack`）只标注不豁免；豁免不改变分母，也不另报「去黑场覆盖率」。预设对照要求调用方声明 `comparability: 'established'`，否则只报「不可比」。
+
+退出码：`inspect` 体检完成 0、用法错 20、成片不可解码 13。它不是新的 `Entry`，原有入口枚举与 0/10/11/12/20 语义未改。
+
+### 打包的 SDK 现在带 `framegantry` 可执行入口
+
+`src/tooling/scripts/package-sdk.mjs` 除 SDK API bundle 外再产出 CLI bundle，并在生成包的 `package.json` 里声明 `bin.framegantry`：安装后用 `<工程>/node_modules/.bin/framegantry` 即可跑，不需要 postinstall 复制、软链接或仓库源码。bundle 外置 `esbuild`（它的 JS API 不能在被打包的文件里跑），并挂 `require`/`__filename`/`__dirname` 的 CJS 兼容垫片。直接执行判定改为认 `cli/src/index.ts` 后缀或 `realpath(argv[1]) === import.meta.url`，因此 npm bin shim（`.bin/` 下的软链）也能正常进入 `main`。包版本随之升到 `0.1.1-local.8`；这只是候选包，未发布、未切换生产入口。
+
+### 渲染时同时产出内部结构记录（不公开、不进 fingerprint）
+
+候选装配线（`compileAssembly` → `renderFilm`）在产物目录下写 `internal/structure-record.json`（契约 `qps/1.0.0`）：实体与表象表、相机位姿与速度、操作链的声明延迟、合成时刻的绝对帧与分片明细、成片输出摘要与裁剪/PTS 对账。它带四栏（已证实／已声明未证实／未声明／不适用），缺证写 null 与原因，不填 0。
+
+它不是公开 sidecar、不是 `fingerprint.json`、不是捕获凭据，也不是 G30/G31 的证据；唯一的生产消费者是上面的按需体检。缺记录不影响出片与凭据成立，写盘失败也不改变出片结果。生产 `Project` 路径本轮未接入。
+
+
 ### 场景层色彩按 v1 映射出帧（three 通道）
 
 three 场景在线性空间整合后统一过一次场景色调映射，再按 sRGB 编码；DOM 与 pixi 仍按 sRGB 恒等，不做场景映射。这条变化会改变所有 three 场景的实际像素（含未启用后处理的直渲路径），同一个线性输入现在有确定的目标输出。算子与参考向量见 [development](development.md) §3.16；这是开发技术基线，不是发布承诺。
