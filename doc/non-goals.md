@@ -55,7 +55,7 @@
 
 **那怎么办。** G25⑥/G27① 的基准改为**本地 main 的 HEAD**——main 只在验收合并时前进，语义上就是「上一个已验收状态」；main 不可用则 fail-closed 报缺证据。真正发布时才打标签，且标签不参与任何判据。
 
-**在哪被强制。** `packages/sdk/api/src/git-baseline.ts` 只有 `DIFF_BASE_REF = 'main'`，标签解析与回退函数已删除，没有第二个基准来源。
+**在哪被强制。** `packages/engine/gates/src/git-baseline.ts` 只有 `DIFF_BASE_REF = 'main'`，标签解析与回退函数已删除，没有第二个基准来源。
 
 ---
 

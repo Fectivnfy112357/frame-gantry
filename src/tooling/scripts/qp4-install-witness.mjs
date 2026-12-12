@@ -110,7 +110,6 @@ const entry = [
   '    toolchainRoot: ' + JSON.stringify(pkgDir) + ',',
   '    theme: loadTheme(' + JSON.stringify(pkgDir) + ', doc.theme.base, ' + JSON.stringify(pkgDir) + '),',
   '    themeId: doc.theme.base,',
-  '    candidate: true',
   '  })',
   '}',
   '',

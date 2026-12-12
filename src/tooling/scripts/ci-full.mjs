@@ -11,7 +11,7 @@ const STEPS = [
   ['build', 'tsc -p tsconfig.json'],
   ['test', 'L1 单元 + L2 契约'],
   ['test:gates', 'L3 门禁（真 Chrome）'],
-  ['test:silent', '六类宿主静默失败的期望矩阵（真 CLI 全链路）'],
+  ['test:silent', '装配产物的六类静默故障自测'],
   ['test:e2e', 'L4 端到端（真 Chrome + 真 ffmpeg）']
 ]
 

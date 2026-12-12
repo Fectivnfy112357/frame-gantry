@@ -10,8 +10,6 @@ import { g05 } from '../../packages/engine/gates/src/pre/g05-asset.ts'
 import { g09 } from '../../packages/engine/gates/src/pre/g09-refs.ts'
 import { g18 } from '../../packages/engine/gates/src/post/g18-black.ts'
 import { scanPerFrameFullScreenGradient } from '../../packages/engine/compiler/src/lint-theme.ts'
-import { parseRawCalls } from '@framegantry/runtime'
-import { resolveRawCalls } from '../../packages/sdk/api/src/raw-calls.ts'
 
 const base = () =>
   ({
@@ -116,27 +114,6 @@ test('GT-M10 drawAt 外的渐变不与 drawAt 整屏填充拼接误报', () => {
   const source =
     'mount(ctx) { const g = ctx.createLinearGradient(0, 0, 1, 0); } drawAt(ctx) { ctx.fillRect(0, 0, canvas.width, canvas.height); }'
   assert.deepEqual(scanPerFrameFullScreenGradient('component.ts', source), [])
-})
-
-test('GR-L4 raw-calls 通道标记与样本可解析并产生非空记录', () => {
-  const samples = parseRawCalls(
-    '__renderSdk:raw-calls-channel\n__renderSdk:raw-call {"instance":"shot.x#0","why":"custom","at":"components/x.js:12:3"}\n__renderSdk:raw-call {"instance":"shot.x#1","why":"custom","at":"components/x.js:12:3"}'
-  )
-  assert.ok(samples && samples.length === 2)
-  const records = resolveRawCalls(samples!, {}, '/repo')
-  assert.equal(records.length, 2)
-  assert.deepEqual(
-    records.map((record) => record.instancePath),
-    ['shot.x#0', 'shot.x#1']
-  )
-  assert.deepEqual(
-    records.map((record) => record.count),
-    [1, 1]
-  )
-})
-
-test('GT-L4 缺少 raw-calls 通道标记保持 null，不能伪报零次调用', () => {
-  assert.equal(parseRawCalls('__renderSdk:raw-call {"instance":"shot.x#0","why":"custom"}'), null)
 })
 
 test('GR-L5 G5/G9 对零资产工程分别产 pass 且记录 assetCount=0', () => {

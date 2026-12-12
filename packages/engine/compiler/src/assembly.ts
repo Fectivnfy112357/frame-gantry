@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import { mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import {
@@ -8,7 +9,8 @@ import {
   assemblyDigest,
   canonicalPaths,
   digestOf,
-  normalizeProject,
+  DEFAULT_THRESHOLDS,
+  defaultTotalTimeoutMs,
   parseAssembly,
   readCaptureCredential
 } from '@framegantry/schema'
@@ -20,14 +22,13 @@ import type {
   AssemblyStage,
   BuildArtifact,
   ComponentManifest,
-  Project,
   RenderPlan,
   ResolvedTheme,
   Theme,
   TimelineNode
 } from '@framegantry/schema'
-import { codePointLength, resolveProject, resolveAssembly } from '@framegantry/registry'
-import type { AssemblyResolution, ResolvedProject } from '@framegantry/registry'
+import { codePointLength, resolveComposition, resolveAssembly } from '@framegantry/registry'
+import type { AssemblyResolution, ResolvedComposition } from '@framegantry/registry'
 import { compilePlan } from './index.ts'
 import { resolveTheme } from './theme-resolve.ts'
 import { buildDeclaredStructure } from './structure-record.ts'
@@ -693,15 +694,14 @@ export interface AssemblyCompileOptions {
   outDir: string
   /** 随包组件库根（安装态）；项目根优先覆盖它 */
   packagedComponentRoot?: string
-  /** 引擎源码根（bundle 时解析 workspace 包）；缺省同 root */
+  /** 引擎源码根（bundle 时解析 workspace 包）；缺省使用安装包根 */
   toolchainRoot?: string
   theme: Theme | null
   themeId: string
   themeFonts?: Array<{ family: string; src: string; weight?: string; style?: string }>
   /** 只有隔离测试才允许命中夹具根 */
   allowFixtureRoot?: boolean
-  /** 候选面（QP4-04）：无作者 raw / 宿主元素句柄 / 项目级原语；由候选 CLI 与 SDK 入口传入 */
-  candidate?: boolean
+  subframe?: boolean
 }
 
 export interface AssemblyCompileResult {
@@ -709,54 +709,56 @@ export interface AssemblyCompileResult {
   interpretation: AssemblyInterpretation
   resolution: AssemblyResolution
   plan: RenderPlan
-  resolved: ResolvedProject
+  resolved: ResolvedComposition
   artifact: BuildArtifact
   /** QP4 记录引用这个摘要（单向：记录不能授权或改写凭据） */
   credentialDigest: string
 }
 
 /**
- * 候选装配编译：解析 -> 解释 -> 生产 resolver -> 编译 -> 封存凭据。
+ * 装配编译：解析 -> 解释 -> 生产 resolver -> 编译 -> 封存凭据。
  *
- * 关键点：plan 与实例由 resolveProject（生产 resolver）产出，这里不另造解析器；
+ * 关键点：plan 与实例由 resolveComposition（生产 resolver）产出，这里不另造解析器；
  * 解释器只做「声明是否可解释」的判定与原子归属，二者用一致性断言绑在一起。
  */
 export async function compileAssembly(input: unknown, opts: AssemblyCompileOptions): Promise<AssemblyCompileResult> {
   const parsed = parseAssembly(input)
   if (!parsed.ok) throwAssemblyFaults(parsed.faults)
   const doc = parsed.doc
+  const toolchainRoot = opts.toolchainRoot ?? fileURLToPath(new URL('../../../../', import.meta.url))
+  const packagedComponentRoot = opts.packagedComponentRoot ?? join(toolchainRoot, 'components')
   const resolution = resolveAssembly(doc, {
     root: opts.root,
-    ...(opts.packagedComponentRoot ? { packagedComponentRoot: opts.packagedComponentRoot } : {}),
+    packagedComponentRoot,
     ...(opts.allowFixtureRoot ? { allowFixtureRoot: true } : {})
   })
   if (!resolution.ok) throwAssemblyFaults(resolution.faults)
   const interpreted = interpretAssembly(doc, resolution)
   if (interpreted.faults.length > 0) throwAssemblyFaults(interpreted.faults)
 
-  const project: Project = {
-    id: doc.composition.id,
-    fps: doc.composition.fps,
-    width: doc.composition.width,
-    height: doc.composition.height,
-    durationFrames: doc.composition.durationFrames,
-    seed: doc.composition.seed,
-    ...(doc.composition.renderMode ? { renderMode: doc.composition.renderMode } : {}),
-    theme: { base: doc.theme.base, ...(doc.theme.overrides ? { overrides: doc.theme.overrides } : {}) },
-    timeline: doc.components.map(nodeToTimeline),
-    ...(doc.composition.encode ? { encode: doc.composition.encode } : {})
-  }
-  const np = normalizeProject(project)
   const theme: ResolvedTheme = opts.theme
     ? resolveTheme(opts.theme, doc.theme.overrides ?? {})
     : { id: opts.themeId, tokens: {} }
-  const resolved = resolveProject(np.project, {
-    root: opts.root,
-    envDrift: false,
-    gates: [],
-    ...(resolution.extras.length > 0 ? { componentRoots: resolution.extras } : {}),
-    ...(opts.packagedComponentRoot ? { packagedComponentRoot: opts.packagedComponentRoot } : {})
-  })
+  const resolved = resolveComposition(
+    {
+      ...doc.composition,
+      renderMode: doc.composition.renderMode ?? 'standard',
+      timeline: doc.components.map(nodeToTimeline),
+      thresholds: {
+        ...DEFAULT_THRESHOLDS,
+        totalTimeoutMs:
+          DEFAULT_THRESHOLDS.totalTimeoutMs ??
+          defaultTotalTimeoutMs(doc.composition.durationFrames, doc.composition.fps)
+      }
+    },
+    {
+      root: opts.root,
+      envDrift: false,
+      gates: [],
+      ...(resolution.extras.length > 0 ? { componentRoots: resolution.extras } : {}),
+      packagedComponentRoot
+    }
+  )
 
   // 一致性断言：解释器认的实例 == 生产 resolver 产出的实例。两条链一旦分叉就不许继续。
   for (const c of interpreted.interpretation.components) {
@@ -803,7 +805,7 @@ export async function compileAssembly(input: unknown, opts: AssemblyCompileOptio
     {
       outDir: opts.outDir,
       repoRoot: opts.root,
-      toolchainRoot: opts.toolchainRoot ?? opts.root,
+      toolchainRoot,
       componentDirs: resolved.componentDirs,
       theme,
       themeId: opts.themeId,
@@ -820,7 +822,7 @@ export async function compileAssembly(input: unknown, opts: AssemblyCompileOptio
       },
       ...(shotTrack ? { cameraTrack: shotTrack.hostTrack } : {}),
       ...(responseTrack.track ? { responseTrack: responseTrack.track.byInstance } : {}),
-      ...(opts.candidate ? { candidate: true } : {})
+      subframe: opts.subframe
     },
     { bundleInputs: {} }
   )

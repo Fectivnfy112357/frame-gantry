@@ -66,7 +66,6 @@ ${arabic ? "o.dom.text({text:'سلام',font:'face',direction:'rtl',lang:'ar',x:
         plan,
         instances,
         layerFilter: id,
-        candidate: true,
         scriptFiles: ['./sample.js'],
         vendorScripts: ['./Primitives.js', './Vector.js'],
         themeTokens: { ink: '#e02030' },

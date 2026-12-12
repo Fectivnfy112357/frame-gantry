@@ -1,8 +1,6 @@
 // atom.halftone：半调网点：亮底 + 暗色竖条，网点间距与角度取 raster.dot.*
 // 本版把「音调 → 网点」整条链路交给 raster 包（AM 屏在输出分辨率上算，§4.3 C4）。
-// 面板不再自持（旧实现是 PANEL={0,0,256,180}）：rect > slots.panel > 整帧。
 // 角度经台阶表归一（N4）：实际落盘角打进日志，台阶值本身仍是待裁值。
-// 面板由实例给（rect > slots.panel > 整帧）；像素算子全部来自注入的 raster 表（§4.3 C4）。
 function tokenNum(px, name) {
   const raw = px.color(name)
   const v = raw === null || raw === undefined ? NaN : Number.parseFloat(raw)
@@ -31,7 +29,7 @@ function setup(el, opts, name) {
   // 组件只给一整帧 rgba 缓冲并 commit：本文件没有任何自建画布，也不取 2D 上下文。
   if (typeof px.texture !== 'function')
     throw new Error('E_PIXI_TEXTURE_SOURCE_MISSING: ' + name + ' needs ctx.pixi.texture (pixi.texture-source)')
-  const panel = R.panel(opts.rect, opts.slots, opts.composition)
+  const panel = R.panel(opts.rect, opts.composition)
   const w = Math.max(1, Math.round(panel.w))
   const h = Math.max(1, Math.round(panel.h))
   const tex = px.texture({ width: w, height: h, x: panel.x, y: panel.y })

@@ -223,8 +223,8 @@ L0–L9 按「数据与裁决职责」横切，它回答得清「谁拦住谁」
 | 能力 | 现状 | 判据与落点 |
 |---|---|---|
 | 自定义组件的注册与接入 | **已成立**。组件 = 一个目录 + 一枚 `manifest.json`，`npm run registry:index` 生成索引；编译期把 vendor 打成宿主全局（`ctx.scene3d`、`ctx.primitives`、three 与 pixi 通道），内置与自定义组件走同一路径、没有特权通道；`G25/PUB-BARREL-IMPORT` 禁止组件 import 任何 `@framegantry/*` 包，自定义组件同样受约束 | `packages/engine/registry/src/loader.ts`（解析根与分组）、`components/registry/index.json`、`packages/engine/gates/src/publish/g25-publish.ts` |
-| 在自己项目里挂一个临时组件目录 | **已通（受控入口）**。CLI `--components-dir <path>`（可重复）与 `RunOptions.componentRoots` 显式声明项目级根：它参与按 id 解析，`listComponents` 仍只扫生产根，所以索引与发布判据不变。非法根与冲突都是显式错误（`E_COMPONENT_ROOT_*`、`E_COMPONENT_ID_CONFLICT`），不静默遮蔽 | `packages/engine/registry/src/loader.ts`（`resolveComponentRoots`／`findComponentDir`）、`packages/sdk/cli/src/index.ts`、[design-3d-and-game](design-3d-and-game.md) §8.7.1 |
-| 自定义原子、效果或渲染方式 | **已通（受控入口）**。可编排的自定义原子/效果 = 「目录 + manifest」，`granularity` 取 `atom`／`effect`，与内置组件同一份校验；纯函数型原语经 `--primitive <module>`（`RunOptions.primitiveModules`）注册，页面侧入口是 `ctx.prim`／`opts.prim`，不得占用内置命名空间 `draw`／`composite`／`audio`／`det`；注册失败汇入 `__ready`，渲染前停。四域原语（2D 图形与文字、相机与合成、音频、确定性基础）已落地，见 [design-3d-and-game](design-3d-and-game.md) §8.7 | `packages/engine/compiler/src/primitives/`、`packages/engine/postprocess/src/mix.ts`、`packages/engine/compiler/src/host-template.ts` 的 `ctx` 定义、`components/atoms/`（栅格组件 6 枚） |
+| 在项目中使用额外组件目录 | `roots.extras` 只允许工程内的补充根，ID 冲突直接拒绝 | `registry/src/assembly-resolve.ts` |
+| 自定义原子和效果 | 用组件目录与 manifest 声明，纯函数原语限于内建集合 | [3D 与游戏设计](design-3d-and-game.md) §8.7.1 |
 
 两条能力现在对称了一半也要说清：**「登记一个组件」有完整契约，「自定义一种画法」也已有受控入口，但两条的落点不同**——组件走画面能力层（manifest、索引、发布判据），原语走渲染内核层（注册表 + `ctx.prim`，不进门禁、不进索引）。哪一侧该用哪条，判据见 [development](development.md) §3.5 与 [design-3d-and-game](design-3d-and-game.md) §8.7。
 
@@ -340,24 +340,18 @@ flowchart LR
 
 **默认全部 F1。** F2 只给三种情况：画面已出但质量判定未跑（`render` 入口）、判据可执行但阈值未定、判据可执行但输入缺独立复核。后两者的成因是实现排期，不是项目缺陷——所以给 F2 而不是 F1，但**都必须显式留痕，且都不能用于交付**：交付路径遇到 F2 即降为 F1，除非调用者显式接受未验证。F3 用于「要求 3D 但环境不支持」这类情形，**不做自动降级**：自动降级会把「渲染不了」变成「片子静默少了 3D 部分、成功退出、交付」，与本架构要消灭的静默失败是同一类错误。
 
-### 4.3 拦住之后说什么话
+### 4.3 CLI 返回值
 
-候选装配入口把原始捕获与调色后序列分开返回。分层和曝光辅助页放在独立子目录，只由当前编译产物绑定。CLI 的 `framesDir` 标明最终序列的位置，返回 12 时仍不可标合格。具体字段见 [开发规格](development.md)。
+`preflight` 和 `render` 只接受装配图。发布门禁与出片独立执行，渲染结果不授予发布资格。`framesDir` 指向最终调色后的帧序列，`outFile` 指向编码结果。
 
-退出码是契约的一部分：
-
-| 退出码 | 含义 | 对应语义 | 输出要求 |
-|---|---|---|---|
-| 0 | 交付合格 | — | 产物、报告、fingerprint 三处路径 |
-| 10 | 门禁阻断 | F1 | 每条阻断一行，按五要素模板；机器可读模式下是数组 |
-| 11 | 拒绝执行 | F3 | 含「不支持什么 + 为什么 + 可选替代」三段 |
-| 12 | 产物存在但不可标合格 | F2 | 列出每个「未实现 / 缺阈值 / 缺证据」的门禁与缺口 |
-| 13 | 工具异常 | — | 必须写明「工具异常，非内容不合格」+ 工具版本 |
-| 20 | 用法错误 | — | 不出产物 |
-
-**不存在「退出码 1」**：宿主进程自身的退出码不属于本 CLI 的契约。
-
-阻断信息固定五要素——**哪个对象、哪个字段、当前值、限值或期望、怎么改**，并附一条可复现的证据引用。四个反例是硬性禁止：对象缺 id、字段指向内部变量名、限值写「太多」、改法写「请检查」。槽位溢出这类最常见的错误必须在渲染之前报出，且不允许静默截断。
+| 退出码 | 含义 |
+|---|---|
+| 0 | 帮助或成片诊断完成 |
+| 1 | 未处理的运行错误 |
+| 11 | 装配拒绝，错误含具体字段与原因 |
+| 12 | 预检或渲染成功，状态为 `unverified` |
+| 13 | 成片诊断失败 |
+| 20 | 命令、参数或文件用法错误 |
 
 ### 4.4 为什么默认 fail-closed
 
@@ -478,7 +472,7 @@ flowchart LR
 | 采样格 | **4×4**，采样点位置固定（整数网格，不随机），降采样为预乘平均（`packages/engine/compiler/src/supersample.ts`） |
 | 关闭模态 | three / pixi / mixed 的采样格 = 1：渲染器仍 `antialias:false`，帧必须与开启前逐位相同——这本身是判据 |
 | 从哪次提交起 | `0faeb0b`（D8 落地的唯一代码提交）。旧产物与更早的基线不回溯；本轮**没有创建任何标签**：标签机制已于 2026-12-08 整体移除，G25⑥/G27① 的 diff 基准是本地 main 的 HEAD |
-| 参考帧集合 | `tests/fixtures/projects/p4-baseline.json`（three + pixi + DOM，8 帧全片）与 `tests/fixtures/projects/p4-aa.json`（DOM 探针 ×2 + pixi + three，8 帧全片）；对照帧与 `fingerprint.json` 落 `out/`（gitignore），不进仓库 |
+| 参考帧集合 | `tests/fixtures/assemblies/raster-layer.json`（three、Pixi 与 DOM 叠加） |
 | `fingerprint.supersample` | 写本次的**实际值**：有实例的模态会拿到采样格（`dom`）→ `true`，否则 `false`。**按 `manifest.modality` 判定，与组件是否真的调用无关**——`mode=raw` 的实例不创建 stage，指纹仍是 `true`。它是只记录不比较字段（`FINGERPRINT_RECORD_ONLY_FIELDS`） |
 | 实测·新段未被调用 | `p4-baseline`（three + pixi + DOM）在 D8 落地前后 8/8 帧 sha256 相同：pre 侧宿主里根本没有超采样注入，post 侧注入已就位但全仓没有组件调用 `ctx.supersample`。这条证明的是「新段不影响未调用它的内容」，**不是关闭态对照**——post 的 `fingerprint.supersample` 就是 `true` |
 | 实测·4×4 与 1×1 | `p4-aa` 同一帧、同一几何：左窗走 4×4、右窗 1×1。8 帧全片差异像素 **1.71–1.78%**、平均最大通道差 **0.095–0.136**、最大通道差 **26–33**。并排图取 frame 5（1.78% / 0.0946 / 26）；frame 1 是 1.77% / 0.136 / 28——**两帧的数不可混用** |

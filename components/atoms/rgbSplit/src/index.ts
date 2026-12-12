@@ -1,7 +1,5 @@
 // atom.rgbSplit：通道错位：亮底 + 竖条，偏移量取 raster.channel.offset（可由 slots.offset 覆盖）
 // 本版把「红/蓝通道平移」交给 raster 包（原来靠 pixi-filters 的 RGBSplitFilter）。
-// 面板不再自持（旧实现是 PANEL={0,180,320,180}）：rect > slots.panel > 整帧。
-// 面板由实例给（rect > slots.panel > 整帧）；像素算子全部来自注入的 raster 表（§4.3 C4）。
 function tokenNum(px, name) {
   const raw = px.color(name)
   const v = raw === null || raw === undefined ? NaN : Number.parseFloat(raw)
@@ -26,7 +24,7 @@ function setup(el, opts, name) {
   // 组件只给一整帧 rgba 缓冲并 commit：本文件没有任何自建画布，也不取 2D 上下文。
   if (typeof px.texture !== 'function')
     throw new Error('E_PIXI_TEXTURE_SOURCE_MISSING: ' + name + ' needs ctx.pixi.texture (pixi.texture-source)')
-  const panel = R.panel(opts.rect, opts.slots, opts.composition)
+  const panel = R.panel(opts.rect, opts.composition)
   const w = Math.max(1, Math.round(panel.w))
   const h = Math.max(1, Math.round(panel.h))
   const tex = px.texture({ width: w, height: h, x: panel.x, y: panel.y })

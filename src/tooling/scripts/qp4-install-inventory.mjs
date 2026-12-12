@@ -59,7 +59,7 @@ const sections = {}
   const pj = exists ? sh('tar', ['-xzOf', tarball, 'package/package.json']) : null
   const pkgJson = pj && pj.status === 0 ? JSON.parse(pj.stdout) : null
   const docs = {}
-  for (const name of ['SDK.md', 'UPGRADE.md', 'DESCRIBE.json']) {
+  for (const name of ['SDK.md', 'DESCRIBE.json']) {
     const p = join(pkgDir, name)
     docs[name] = existsSync(p) ? { bytes: statSync(p).size, sha256: shaFile(p) } : null
   }
@@ -151,7 +151,6 @@ const sections = {}
     }
   }
   const index = JSON.parse(readFileSync(join(root, 'registry/index.json'), 'utf8'))
-  const rejected = JSON.parse(readFileSync(join(root, 'registry/rejected.json'), 'utf8'))
   const indexIds = index.entries.map((e) => e.id).sort()
   const diskIds = manifests.map((m) => m.id).sort()
   const idSetEqual = JSON.stringify(indexIds) === JSON.stringify(diskIds)
@@ -185,22 +184,6 @@ const sections = {}
         assetBytes: e.assetBytes,
         manifestDigest: e.manifestDigest
       }))
-    },
-    rejected: {
-      path: join(root, 'registry/rejected.json'),
-      sha256: shaFile(join(root, 'registry/rejected.json')),
-      count: Object.keys(rejected).length,
-      byMissingAtom: Object.values(rejected).reduce((a, v) => {
-        const k = [...new Set([v.missingAtom, ...(v.missingAtoms ?? [])].filter(Boolean))].join('+')
-        a[k] = (a[k] ?? 0) + 1
-        return a
-      }, {}),
-      byWorkItem: Object.values(rejected).reduce((a, v) => {
-        const k = [...new Set([v.workItem, ...(v.workItems ?? [])].filter(Boolean))].join('+')
-        a[k] = (a[k] ?? 0) + 1
-        return a
-      }, {}),
-      ids: Object.keys(rejected).sort()
     }
   }
 }
@@ -336,7 +319,7 @@ const sections = {}
 // ---------------------------------------------------------------- 7 文档与环境
 {
   const docs = {}
-  for (const name of ['SDK.md', 'UPGRADE.md', 'DESCRIBE.json']) {
+  for (const name of ['SDK.md', 'DESCRIBE.json']) {
     const p = join(pkgDir, name)
     docs[name] = existsSync(p)
       ? { bytes: statSync(p).size, sha256: shaFile(p), firstLine: readFileSync(p, 'utf8').split('\n')[0] }
@@ -389,8 +372,7 @@ const lockSummary = {
     manifests: sections.productionRoots.manifests,
     byModality: sections.productionRoots.byModality,
     indexSha256: sections.productionRoots.index.sha256,
-    indexIdsEqualDisk: sections.productionRoots.index.idsEqualDisk,
-    rejected: sections.productionRoots.rejected.count
+    indexIdsEqualDisk: sections.productionRoots.index.idsEqualDisk
   },
   componentGraph: {
     components: sections.componentGraph.components,
@@ -426,7 +408,6 @@ console.log(
     sha256: report.inventorySha256,
     size: sections.sdkArchive.bytes,
     components: sections.componentGraph.components,
-    rejected: sections.productionRoots.rejected.count,
     indexIdsEqualDisk: sections.productionRoots.index.idsEqualDisk,
     describeEqual: sections.docsAndEnvironment.describeEqualsDescribeJson,
     missingAssets: sections.componentGraph.missingAssets.length

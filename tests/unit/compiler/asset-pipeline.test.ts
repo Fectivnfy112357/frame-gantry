@@ -236,6 +236,7 @@ test('UT-ASSET-06 compilePlan 落盘资产、写实际清单，并把映射与�
     {
       outDir,
       repoRoot: root,
+      assembly: { version: 'qpa/1.1.0', digest: 'a'.repeat(64), roots: [], stages: {}, atoms: [] },
       componentDirs: new Map([['shot.assets', dir]]),
       theme: { id: 't', tokens: {} },
       themeId: 't'
@@ -265,6 +266,7 @@ test('UT-ASSET-07 缺资产的工程在编译期就失败（不会走到渲染�
       {
         outDir,
         repoRoot: root,
+        assembly: { version: 'qpa/1.1.0', digest: 'a'.repeat(64), roots: [], stages: {}, atoms: [] },
         componentDirs: new Map([['shot.assets', dir]]),
         theme: { id: 't', tokens: {} },
         themeId: 't'

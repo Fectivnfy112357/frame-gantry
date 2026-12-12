@@ -1,0 +1,27 @@
+{
+  "assemblyVersion": "qpa/1.1.0",
+  "composition": {
+    "id": "contract-a",
+    "fps": 24,
+    "width": 320,
+    "height": 240,
+    "durationFrames": 4,
+    "seed": 7
+  },
+  "theme": {
+    "base": "dark-grid"
+  },
+  "components": [
+    {
+      "path": "main",
+      "stage": "dom",
+      "component": {
+        "id": "layout.two-column",
+        "version": "1.0.0"
+      },
+      "startFrame": 0,
+      "durationFrames": 4,
+      "slots": {}
+    }
+  ]
+}

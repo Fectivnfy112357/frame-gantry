@@ -4,7 +4,7 @@ import { renderHostHtml, resolvePanel } from '@framegantry/compiler'
 import type { RenderPlan } from '@framegantry/schema'
 
 /**
- * 面板定序（§4.3 C4 的接线判据）：rect > slots.panel > 整帧。
+ * 面板定序（§4.3 C4 的接线判据）：节点 rect 或整帧。
  *
  * 这条用例同时钉住「宿主把哪些东西注进 extras」：rect、composition、raster。
  * 少一个，6 枚原子就只能退回自持面板常量。
@@ -12,24 +12,15 @@ import type { RenderPlan } from '@framegantry/schema'
 
 const comp = { width: 640, height: 360 }
 
-test('UT-PANEL-01 rect 优先：给了 rect 就不再读 slots.panel', () => {
-  const p = resolvePanel({ x: 10, y: 20, w: 100, h: 50 }, { panel: { x: 0, y: 0, w: 1, h: 1 } }, comp)
+test('UT-PANEL-01 使用指定的合成区域', () => {
+  const p = resolvePanel({ x: 10, y: 20, w: 100, h: 50 }, comp)
   assert.deepEqual(p, { x: 10, y: 20, w: 100, h: 50, source: 'rect' })
 })
 
-test('UT-PANEL-02 没有 rect 时用 slots.panel（显式面板回退）', () => {
-  const p = resolvePanel(null, { panel: { x: 256, y: 0, w: 192, h: 180 } }, comp)
-  assert.deepEqual(p, { x: 256, y: 0, w: 192, h: 180, source: 'slot' })
+test('UT-PANEL-03 缺省整帧，非法尺寸拒绝', () => {
+  assert.deepEqual(resolvePanel(undefined, comp), { x: 0, y: 0, w: 640, h: 360, source: 'frame' })
+  assert.throws(() => resolvePanel({ x: 0, y: 0, w: -1, h: 1 }, comp), /E_RASTER_PANEL/)
 })
-
-test('UT-PANEL-03 两者都没有 → 整帧；非法面板显式报错，不回落', () => {
-  assert.deepEqual(resolvePanel(undefined, undefined, comp), { x: 0, y: 0, w: 640, h: 360, source: 'frame' })
-  assert.deepEqual(resolvePanel(null, {}, comp), { x: 0, y: 0, w: 640, h: 360, source: 'frame' })
-  assert.throws(() => resolvePanel(null, { panel: { x: 0, y: 0, w: 0, h: 10 } }, comp), /E_RASTER_PANEL/)
-  assert.throws(() => resolvePanel(null, { panel: { x: 0, y: 0, w: 10 } }, comp), /E_RASTER_PANEL/)
-  assert.throws(() => resolvePanel({ x: 0, y: 0, w: -1, h: 1 }, undefined, comp), /E_RASTER_PANEL/)
-})
-
 function plan(): RenderPlan {
   return {
     planVersion: '0.3.0',
@@ -69,7 +60,7 @@ test('UT-PANEL-04 宿主注入 rect / composition / raster 三样，实例数据
         startFrame: 0,
         endFrame: 23,
         instanceSeed: 7,
-        slots: { panel: { x: 0, y: 0, w: 256, h: 180 } },
+        slots: {},
         allowedTokens: [],
         rect: { x: 0, y: 0, w: 256, h: 180 },
         layer: 2
@@ -86,7 +77,7 @@ test('UT-PANEL-04 宿主注入 rect / composition / raster 三样，实例数据
   assert.ok(html.includes('var COMP_W = 640;') && html.includes('var COMP_H = 360;'))
 })
 
-test('UT-PANEL-05 没有 rect 的实例不写 r 字段（旧标记逐位不变）', () => {
+test('UT-PANEL-05 没有 rect 的实例不写 r 字段', () => {
   const html = renderHostHtml({
     plan: plan(),
     instances: [

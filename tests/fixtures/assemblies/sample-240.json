@@ -1,0 +1,29 @@
+{
+  "assemblyVersion": "qpa/1.1.0",
+  "theme": {
+    "base": "dark-grid"
+  },
+  "composition": {
+    "id": "sample-240",
+    "fps": 24,
+    "width": 320,
+    "height": 240,
+    "durationFrames": 240,
+    "seed": 11
+  },
+  "components": [
+    {
+      "path": "main",
+      "stage": "dom",
+      "component": {
+        "id": "shot.open",
+        "version": "1.0.0"
+      },
+      "startFrame": 0,
+      "durationFrames": 240,
+      "slots": {
+        "label": "sample"
+      }
+    }
+  ]
+}

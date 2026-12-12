@@ -1,0 +1,101 @@
+{
+  "assemblyVersion": "qpa/1.1.0",
+  "composition": {
+    "id": "raster-atoms",
+    "fps": 24,
+    "width": 640,
+    "height": 360,
+    "durationFrames": 20,
+    "seed": 7
+  },
+  "theme": {
+    "base": "dark-grid"
+  },
+  "components": [
+    {
+      "path": "halftone",
+      "stage": "pixi",
+      "component": {
+        "id": "atom.halftone",
+        "version": "1.0.0"
+      },
+      "startFrame": 0,
+      "durationFrames": 20,
+      "slots": {},
+      "rect": {
+        "x": 0,
+        "y": 0,
+        "w": 256,
+        "h": 180
+      }
+    },
+    {
+      "path": "pixelate",
+      "stage": "pixi",
+      "component": {
+        "id": "atom.pixelate",
+        "version": "1.0.0"
+      },
+      "startFrame": 0,
+      "durationFrames": 20,
+      "slots": {},
+      "rect": {
+        "x": 256,
+        "y": 0,
+        "w": 192,
+        "h": 180
+      }
+    },
+    {
+      "path": "dither",
+      "stage": "pixi",
+      "component": {
+        "id": "atom.dither",
+        "version": "1.0.0"
+      },
+      "startFrame": 0,
+      "durationFrames": 20,
+      "slots": {},
+      "rect": {
+        "x": 448,
+        "y": 0,
+        "w": 192,
+        "h": 180
+      }
+    },
+    {
+      "path": "rgbSplit",
+      "stage": "pixi",
+      "component": {
+        "id": "atom.rgbSplit",
+        "version": "1.0.0"
+      },
+      "startFrame": 0,
+      "durationFrames": 20,
+      "slots": {},
+      "rect": {
+        "x": 0,
+        "y": 180,
+        "w": 320,
+        "h": 180
+      }
+    },
+    {
+      "path": "crt",
+      "stage": "pixi",
+      "component": {
+        "id": "atom.crt",
+        "version": "1.0.0"
+      },
+      "startFrame": 0,
+      "durationFrames": 20,
+      "slots": {},
+      "rect": {
+        "x": 320,
+        "y": 180,
+        "w": 320,
+        "h": 180
+      }
+    }
+  ]
+}

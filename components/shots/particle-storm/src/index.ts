@@ -41,7 +41,7 @@ export default {
     if (!dom) throw new Error('shot.particle-storm requires the dom channel')
     if (typeof px.texture !== 'function')
       throw new Error('E_PIXI_TEXTURE_SOURCE_MISSING: shot.particle-storm needs ctx.pixi.texture')
-    const panel = R.panel(opts.rect, opts.slots, opts.composition)
+    const panel = R.panel(opts.rect, opts.composition)
     const w = Math.max(1, Math.round(panel.w))
     const h = Math.max(1, Math.round(panel.h))
     const slots = (opts && opts.slots) || {}

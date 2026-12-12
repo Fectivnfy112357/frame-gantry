@@ -29,12 +29,10 @@ function render(project: string, outDir: string): PNG {
       '--experimental-strip-types',
       'packages/sdk/cli/src/index.ts',
       'render',
-      '--project',
+      '--assembly',
       project,
       '--out',
       outDir,
-      '--components-dir',
-      'tests/fixtures/component-roots/ext04',
       '--json'
     ],
     { cwd: root, encoding: 'utf8', timeout: 600000, env: { ...process.env, NODE_ENV: 'test' } }
@@ -68,13 +66,13 @@ function wirePixels(png: PNG): { wire: number; ink: number } {
 
 test('CT-EXT-09-04 线网受遮挡前后关系约束：遮挡在前遮掉线网，遮挡在后不影响线网（真 CLI + 真 Chrome）', opts, () => {
   const none = wirePixels(
-    render('tests/fixtures/projects/ext09-box-volume.json', 'out/quality-convergence/S1/ext09-wire-none')
+    render('tests/fixtures/assemblies/ext09-box-volume.json', 'out/assembly-tests/ext09-wire-none')
   )
   const front = wirePixels(
-    render('tests/fixtures/projects/ext09-box-occluder-front.json', 'out/quality-convergence/S1/ext09-wire-front')
+    render('tests/fixtures/assemblies/ext09-box-occluder-front.json', 'out/assembly-tests/ext09-wire-front')
   )
   const behind = wirePixels(
-    render('tests/fixtures/projects/ext09-box-occluder-behind.json', 'out/quality-convergence/S1/ext09-wire-behind')
+    render('tests/fixtures/assemblies/ext09-box-occluder-behind.json', 'out/assembly-tests/ext09-wire-behind')
   )
 
   assert.ok(none.wire > 100, 'the wireframe must be drawn without an occluder, wire px = ' + none.wire)

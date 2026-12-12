@@ -4,72 +4,19 @@ import assert from 'node:assert/strict'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-// 有界渲染池（4 槽位）：只断言裁决与退出码（含 declare 入口），不依赖渲染时序。
-import { pooledSpawnSync } from '../helpers/render-lock.ts'
+import { g01 } from '../../packages/engine/gates/src/pre/g01-schema.ts'
 const root = fileURLToPath(new URL('../../', import.meta.url))
-const cli = join(root, 'packages/sdk/cli/src/index.ts')
-
-function cliRun(args: string[]) {
-  const res = pooledSpawnSync(process.execPath, ['--experimental-strip-types', cli, ...args], {
-    cwd: root,
-    encoding: 'utf8',
-    timeout: 120000,
-    env: { ...process.env, NODE_ENV: 'test' }
+for (const [id, file, status] of [
+  ['GT-G01-01', 'must-fail/odd-width', 'block'],
+  ['GR-G01-01', 'must-pass/ok', 'pass'],
+  ['UT-CLI-01', 'must-fail/unknown-field', 'block']
+] as const) {
+  test(id + ' G1 ' + file, async () => {
+    const project = JSON.parse(readFileSync(join(root, 'tests/fixtures/gates/g01', file + '.json'), 'utf8'))
+    const verdicts = await g01.run({ project } as never)
+    assert.ok(verdicts.some((v) => v.status === status))
   })
-  const line = (res.stdout || '')
-    .trim()
-    .split('\n')
-    .find((l) => l.startsWith('{'))
-  return { code: res.status, json: line ? JSON.parse(line) : null, raw: res.stdout + res.stderr }
 }
-
-function statusOf(json: { verdicts: Array<{ gateId: string; status: string }> } | null, gate: string): string[] {
-  return (json?.verdicts ?? []).filter((v) => v.gateId === gate).map((v) => v.status)
-}
-
-/** tests/fixtures/gates 下的必失败/必通过两侧（数据驱动，新增门禁要同步补格）。 */
-test('GT-G01-01 奇宽 → G1 block（门禁层）', () => {
-  const r = cliRun([
-    'declare',
-    '--project',
-    'tests/fixtures/gates/g01/must-fail/odd-width.json',
-    '--out',
-    'out/gates/g01-fail',
-    '--json'
-  ])
-  assert.equal(r.code, 10, r.raw)
-  assert.ok(statusOf(r.json, 'G1').includes('block'), r.raw)
-})
-
-// 未知字段在 defineProject 就被拒（§3.12：SdkError → 退出码 20），
-// 与 G1 的「schema 字段非法 → block」是两条路径，测试按文档要各自断言。
-test('UT-CLI-01 未知字段是用法错误（exit 20），不是门禁裁决', () => {
-  const r = cliRun([
-    'declare',
-    '--project',
-    'tests/fixtures/gates/g01/must-fail/unknown-field.json',
-    '--out',
-    'out/gates/g01-usage',
-    '--json'
-  ])
-  assert.equal(r.code, 20, r.raw)
-  assert.match(r.raw, /Unrecognized key|E_PROJECT_SHAPE/i)
-})
-
-test('GR-G01-01 合法工程 → G1 pass；declare 入口退出码 12（0 只用于交付合格）', () => {
-  const r = cliRun([
-    'declare',
-    '--project',
-    'tests/fixtures/gates/g01/must-pass/ok.json',
-    '--out',
-    'out/gates/g01-pass',
-    '--json'
-  ])
-  assert.equal(r.code, 12, r.raw)
-  assert.equal(r.json?.deliverable, false)
-  assert.ok(statusOf(r.json, 'G1').includes('pass'), r.raw)
-})
-
 test('GR-G06-01 六条标记齐全的宿主页 → rescan 通过；GT-G06-01/03 反例被识别', async () => {
   const { rescanHostHtml } = await import('@framegantry/gates/pre/g06-host')
   const okDir = join(root, 'out/gates/g06-pass')

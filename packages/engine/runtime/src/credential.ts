@@ -148,11 +148,11 @@ export function recomputeCaptureFacets(
 /** 接纳：没有凭据即拒绝；有凭据但盘上对不上也拒绝。返回凭据供调用方记进段元数据。 */
 export function admitCapture(artifact: BuildArtifact, plan: RenderPlan): CaptureCredential {
   const credential = readCaptureCredential(artifact)
-  if (!credential) {
+  if (!credential || credential.sealed.source !== 'assembly') {
     throw new RefuseError('E_CAPTURE_CREDENTIAL_ABSENT', {
       what: 'build artifact 上没有捕获凭据',
-      why: '凭据是捕获身份的唯一权威；来源不明（不是本仓库 compile 产出的）产物不能进入捕获',
-      alternatives: ['用 compile/compileAssembly 重新产出产物', '不要手工拼 BuildArtifact 或复用旧产物目录']
+      why: '凭据是捕获身份的唯一权威；来源不明（不是本仓库 compileAssembly 产出的）产物不能进入捕获',
+      alternatives: ['用 compileAssembly 重新产出产物', '不要手工拼 BuildArtifact 或复用旧产物目录']
     })
   }
   const recomputed = recomputeCaptureFacets(artifact, plan, credential)

@@ -71,17 +71,15 @@ function cli(args: string[]) {
 }
 
 test('CT-EXT-04-01 全片 LUT 在单段出片里真的生效（真 CLI + 真 Chrome + 真 ffmpeg）', opts, () => {
-  const outDir = 'out/quality-convergence/S1/ext04-film'
+  const outDir = 'out/assembly-tests/ext04-film'
   const res = cli([
     'render',
-    '--project',
-    'tests/fixtures/projects/ext04-film-grade.json',
+    '--assembly',
+    'tests/fixtures/assemblies/ext04-film-grade.json',
     '--out',
     outDir,
     '--format',
     'mp4',
-    '--components-dir',
-    'tests/fixtures/component-roots/ext04',
     '--json'
   ])
   const mp4 = join(root, outDir, 'out.mp4')
@@ -99,17 +97,15 @@ test('CT-EXT-04-01 全片 LUT 在单段出片里真的生效（真 CLI + 真 Chr
 })
 
 test('CT-EXT-04-02 场景作用域 LUT 在没有 three 实例的工程里编译期就拒（不静默忽略）', opts, () => {
-  const outDir = 'out/quality-convergence/S1/ext04-scene'
+  const outDir = 'out/assembly-tests/ext04-scene'
   const res = cli([
     'render',
-    '--project',
-    'tests/fixtures/projects/ext04-scene-grade.json',
+    '--assembly',
+    'tests/fixtures/assemblies/ext04-scene-grade.json',
     '--out',
     outDir,
     '--format',
     'mp4',
-    '--components-dir',
-    'tests/fixtures/component-roots/ext04',
     '--json'
   ])
   assert.notEqual(res.status, 0, 'a scene-scope lut without a three instance must not silently succeed')

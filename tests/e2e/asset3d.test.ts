@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { PNG } from 'pngjs'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
-const outDir = 'out/e2e/asset-3d'
+const outDir = 'out/e2e/assembly-asset-3d'
 
 const meanLuma = (file: string): number => {
   const png = PNG.sync.read(readFileSync(file))
@@ -18,24 +18,16 @@ const meanLuma = (file: string): number => {
   return sum / (png.data.length / 4)
 }
 
-/**
- * E2E-3D-01：P1 的首条端到端证据——真实 .glb 模型 + 真实贴图 + 真实 HDR 环境在本仓渲出帧。
- * 判据（都是可观察量）：
- *  - 帧数等于计划帧数，且不是黑帧（均值明显 > 0）；
- *  - 资产链路四道门（G5 资产、G9 引用、G8 就绪、G14 帧）全部 pass；
- *  - 效果区按 §10.2 判成「至少一帧有内容」，不判区的理由进留痕；
- *  - 日志里没有 E_ASSET / ready-failed（缺资产不得静默降级）。
- */
-test('E2E-3D-01 真实 glb + 贴图 + HDR：渲出 48 帧且资产链路四道门通过', () => {
+test('E2E-ASM-3D-01 装配真实 glb、贴图与 HDR 并检查 48 帧的像素和资产', () => {
   rmSync(join(root, outDir), { recursive: true, force: true })
   const res = spawnSync(
     process.execPath,
     [
       '--experimental-strip-types',
       'packages/sdk/cli/src/index.ts',
-      'full',
-      '--project',
-      'tests/fixtures/projects/asset-3d.json',
+      'render',
+      '--assembly',
+      'tests/fixtures/assemblies/asset-3d.json',
       '--out',
       outDir,
       '--json'
@@ -48,18 +40,9 @@ test('E2E-3D-01 真实 glb + 贴图 + HDR：渲出 48 帧且资产链路四道�
     .find((l) => l.startsWith('{'))
   assert.ok(line, (res.stdout || '') + (res.stderr || ''))
   const payload = JSON.parse(line)
-  const verdicts = payload.verdicts as Array<{ gateId: string; ruleId: string; status: string; current?: string }>
-  const statuses = (gate: string) => verdicts.filter((v) => v.gateId === gate).map((v) => v.status)
-  const rule = (gate: string, id: string) => verdicts.find((v) => v.gateId === gate && v.ruleId === id)
-
-  assert.equal(payload.frames, 48, '必须真的出 48 帧')
-  assert.ok(statuses('G14').includes('pass'), JSON.stringify(statuses('G14')))
-  assert.ok(statuses('G5').includes('pass'), JSON.stringify(statuses('G5')))
-  assert.ok(statuses('G9').includes('pass'), JSON.stringify(statuses('G9')))
-  assert.ok(statuses('G8').includes('pass'), JSON.stringify(statuses('G8')))
-  assert.ok(statuses('G20').includes('pass'), JSON.stringify(statuses('G20')))
-  assert.match(String(rule('G20', 'G20/COL-OK')?.current ?? ''), /not judged:/, '不判区的理由必须进留痕')
-
+  assert.equal(res.status, 12, res.stderr)
+  assert.equal(payload.frames, 48)
+  assert.equal(payload.deliverable, false)
   const frames = join(root, outDir, 'frames')
   const names = readdirSync(frames)
     .filter((f) => f.startsWith('frame_'))
@@ -83,5 +66,4 @@ test('E2E-3D-01 真实 glb + 贴图 + HDR：渲出 48 帧且资产链路四道�
     ? readFileSync(join(root, outDir, 'hyperframes.log'), 'utf8')
     : ''
   assert.ok(!/E_ASSET|ready-failed|asset-undeclared/.test(log), '日志里不得出现缺资产/就绪失败: ' + log.slice(0, 400))
-  assert.ok(!JSON.stringify(verdicts).includes('E_ASSET'))
 })

@@ -1,0 +1,55 @@
+{
+  "assemblyVersion": "qpa/1.1.0",
+  "composition": {
+    "id": "raster-layer",
+    "fps": 24,
+    "width": 640,
+    "height": 360,
+    "durationFrames": 6,
+    "seed": 7
+  },
+  "theme": {
+    "base": "dark-grid"
+  },
+  "components": [
+    {
+      "path": "three",
+      "stage": "three",
+      "component": {
+        "id": "shot.orbit",
+        "version": "1.0.0"
+      },
+      "startFrame": 0,
+      "durationFrames": 6,
+      "slots": {}
+    },
+    {
+      "path": "pixi",
+      "stage": "pixi",
+      "component": {
+        "id": "atom.halftone",
+        "version": "1.0.0"
+      },
+      "startFrame": 0,
+      "durationFrames": 6,
+      "slots": {},
+      "rect": {
+        "x": 0,
+        "y": 0,
+        "w": 256,
+        "h": 180
+      }
+    },
+    {
+      "path": "dom",
+      "stage": "dom",
+      "component": {
+        "id": "hud.status",
+        "version": "1.0.0"
+      },
+      "startFrame": 0,
+      "durationFrames": 6,
+      "slots": {}
+    }
+  ]
+}

@@ -706,69 +706,21 @@ pixi 滤镜只作用于 pixi 自己的画布。DOM 文字不在它的舞台里�
 
 **adapter 级能力与 6 枚栅格原子的薄壳化（2026-12-10，计划文件的 C3／C4 两项）**：栅格算子不是原语（它们吃的是图像与网格，不是帧号），落在 **`packages/engine/raster`** 新包——6 个 adapter 函数（`raster.grid`／`sample`／`quantize`／`threshold`、`field.value`／`flow`）加 6 枚原子用到的像素算子（`pixelate`／`dither`／`halftone`／`channelOffset`／`scanlines`／`grain`）。页面侧由 `vendor/raster.min.js` 暴露成 `extras.raster`／`ctx.raster`，组件因此仍不 import 任何 `@framegantry/*`；`compiler/src/adapters/raster.ts` 只做接线（vendor 名、面板定序、API 类型），`raster-page.ts` 只摊表。**它们不进 `builtin.ts`**：`names()` 仍是 25 个四域符号，raster 一个都不占。`ctx.ease` 同期改为直接转发 `det.ease`（闭集），宿主不再自带「非 linear 一律 inOut」的降级表。
 
-6 枚栅格原子（`atom.pixelate`／`dither`／`halftone`／`rgbSplit`／`crt`／`grain-scan`）**不再自持面板常量**：面板按 rect → `slots.panel` → 整帧定序，图案与像素呈现全部走 raster 表。这一步**不保持逐像素一致**：同一夹具（`tests/fixtures/projects/raster-atoms.json`，面板由 `slots.panel` 给成旧值）换实现前后 20 帧实测 **3109287/4608000 = 67.48% 的像素不同，平均最大通道差 97.4，alpha 零变化**。因此「同参数同画面」在本 phase **不成立**，基线重定按计划文件里的「统一渲染段的超采样与基线重定」一节留到 P4 起点；这里只留对照帧与这组读数，不把旧基线当合格线。
+栅格面板使用装配节点 `rect`，缺省为整帧。纹理坐标由 Pixi 处理一次。`CT-RASTER-03` 比较 DOM、Pixi 和叠加帧中的文字区、栅格区与铺底区。
 
 **计数口径**：本节不重复数值——索引条目数、各口径的构成与四域原语符号数只在 §9.1（唯一给数的地方）。这里只留结论：四域原语**不进索引、不计入任何组件口径**，所以把四域从「组件」改判成「原语」不改变任何计数；raster 的 adapter 函数同理不进任何计数。
 
-#### 8.7.1 自定义接入：项目级组件目录、自定义原子与效果、自定义原语
+#### 8.7.1 项目级组件目录
 
-需求 §3.4 要两条能力：注册新组件；自定义原子/效果/渲染方式。落法是把「挂在哪」变成显式输入，而不是隐式扫描：
-
-| 能力 | 入口 | 校验与失败路径 | 不进入什么 |
-|---|---|---|---|
-| 项目级组件目录 | CLI `--components-dir <path>`（可重复）／`RunOptions.componentRoots` | 空/不存在/非目录 → `E_COMPONENT_ROOT_MISSING`／`E_COMPONENT_ROOT_NOT_DIR`（退出码 20）；位于库根内部 → `E_COMPONENT_ROOT_INSIDE_LIBRARY`；根下出现非分组目录 → `E_COMPONENT_ROOT_GROUP_UNKNOWN`；同一根声明两次 → `E_COMPONENT_ROOT_DUPLICATE`；同一 id 有多处命中 → `E_COMPONENT_ID_CONFLICT`（退出码 11，拒绝执行，不静默遮蔽） | 不进 registry 索引、不进 G25/G29 的库尺度审计：`listComponents` 只扫生产根 `components/` |
-| 自定义原子/效果 | 就是「组件目录 + 一枚 manifest」：`granularity` 取 `atom` 或 `effect` | 与内置组件同一份 manifest 校验、嵌套判据与槽位约束；能不能进发布判据由「它是不是库成员」决定 | 同上；想进库就把目录放进 `components/<group>/` 并重生成索引 |
-| 自定义原语 | CLI `--primitive <module>`（可重复）／`RunOptions.primitiveModules`；模块默认导出 `{ name, kind, fn }` | 编译期：路径缺失 `E_PRIM_MODULE_MISSING`、非文件 `E_PRIM_MODULE_NOT_FILE`、扩展名 `E_PRIM_MODULE_EXT`、import 运行层或 `node:` `E_PRIM_MODULE_FORBIDDEN_IMPORT`（退出码 20）；运行期：`E_PRIM_INVALID_NAME`／`E_PRIM_RESERVED_NAMESPACE`／`E_PRIM_UNKNOWN_KIND`／`E_PRIM_NOT_FUNCTION`／`E_PRIM_DUPLICATE`，注册失败汇入 `__ready`，渲染前失败 | 不进 registry 索引；不得占用内置命名空间 `draw`／`composite`／`audio`／`det` |
-
-**`assets` 组：不支持，维持现状。** `COMPONENT_GROUPS` 不含 `assets` 是既有裁决（资产是清单里 `assets[].path` 声明的文件，不是组件分组；把它当分组曾造成「索引里能列出、按 id 却找不到」的分叉）。自定义根走同一份分组白名单，因此资产目录放进自定义根会被 `E_COMPONENT_ROOT_GROUP_UNKNOWN` 拒绝，而不是被悄悄忽略。
-
-**六条边界必须一起读**（都是本次实测踩到或明确登记的限制）：
-
-1. **原语不进门禁。** G4/G25 判的是组件契约；原语的证据是单元与契约测试，不是 manifest 字段。
-2. **自定义原语不能靠「注册失败也照渲」蒙混。** 注册失败是一个被拒的 mount，`__ready` 不成立，渲染前就停。
-3. **mount 期没有 token 落值入口。** 组件在 `mount(el, opts)` 里只有 `el`／`slots`／`prim`／`asset`；`ctx.style/fill/stroke/text` 在 `drawAt(ctx)` 上。自定义组件把配色写进 mount 会直接抛错（本次实测：`opts.style is not a function`）。
-4. **黑场判据按整帧平均亮度。** 自定义组件画的色块太小，会被判「连续黑场」——这是判据口径，不是缺陷；样例把面板做到 56% 画面后两个主题都过。
-5. **原语不含裸色值。** `draw.color` 只解析 token 解析后的十六进制串，原语本身不给默认配色；组件仍受 G29 静态审计。
-6. **多轨混音只在 `audio.length > 1` 时启用。** 单轨路径与之前同源；混音图按声明顺序拼（`volume → afade → adelay → amix`），非法增益、淡入淡出越界、空轨直接失败。
-
-**agent 的用法（可直接抄）**：
+装配图用 `roots.extras` 声明工程根内的补充组件目录。目录中每个组件自带 manifest 与实现。解析规则见 [开发规格](development.md) §3.15。原语限于内建的四个命名空间，组件通过 `ctx.prim` 访问。
 
 ```bash
-# 1) 挂自己的组件目录：<dir>/<group>/<id>/{manifest.json,src/index.ts}，group 必须是 8 个分组之一
-node --experimental-strip-types packages/sdk/cli/src/index.ts render \
-  --project my-project.json --out out/my --components-dir ./my-components
-# 2) 再挂一个自定义原语：模块默认导出 { name: 'sample.stamp', kind: 'draw', fn }
-node --experimental-strip-types packages/sdk/cli/src/index.ts render \
-  --project my-project.json --out out/my --components-dir ./my-components --primitive ./my-primitives/stamp.ts
+node packages/sdk/cli/src/index.ts render --assembly tests/fixtures/assemblies/custom-root.json --out out/example --json
 ```
 
-```ts
-// 组件里取值：ctx.prim.<命名空间>.<成员>；mount 期是 opts.prim（mount 没有风格入口）
-drawAt(ctx) {
-  const t = ctx.prim.draw.transform({ x: ctx.frameIndex % 4, y: 0, scale: 1.02 })
-  const beat = ctx.prim.audio.beatGrid({ bpm: 120, fps: ctx.fps, durationFrames: 48 })
-  box.style.transform = t.css
-  box.style.left = String(beat.frames[0] ?? 0) + 'px'
-}
-```
+#### 8.7.2 原语与组件根检查
 
-**证据位置**：`tests/unit/compiler/primitives.test.ts`（UT-PRIM-01..07，四域数学与注册表）、`tests/unit/compiler/primitives-wiring.test.ts`（UT-PRIM-WIRING-01..04，注入顺序、自定义原语、非法模块、缺根）、`tests/unit/registry/component-roots.test.ts`（UT-REG-ROOT-01..05，自定义根与冲突）、`tests/unit/postprocess/mix.test.ts`（UT-MIX-01..03，混音图）、`tests/gates/phaseP7-contract.test.ts`（CT-PRIM-01..03，两个主题下的真实渲染与三条失败路径）。
-
-
-
-#### 8.7.2 四域原语与受控自定义入口：验收标准与状态
-
-这一线（原子四域的 P7 收口）的验收不靠数量，靠三条能跑出观测的契约，测试在 `tests/gates/phaseP7-contract.test.ts`。**每条判据都写成「必须观测到什么」，没观测到就是未验证，不是通过**：
-
-| 编号 | 验收标准（必须观测到） | 反例（出现即算失败） |
-|---|---|---|
-| `CT-PRIM-01` | 挂一个项目级组件根后，两套主题各渲 8 帧：帧数等于计划；G3/G5/G8/G9/G14/G18/G19/G20/G29 都不出现 block / warn / needs-evidence；日志里没有 `drawAt failed` 与 `primitive-register-failed`；同一帧号在两套主题下的 sha256 不同 | 任一道栅格或像素门告警；`ctx.prim` 缺失让 `drawAt` 抛错；两套主题出同一张图（说明颜色写死） |
-| `CT-PRIM-02` | `--primitive` 挂自定义原语后：注册成功写进页面日志（以 `__renderSdk:primitive` 开头、带原语名），并产出 `vendor/primitive-custom-0.min.js` | 注册静默失败（不写日志、不产 vendor）却照常出片 |
-| `CT-PRIM-03` | 三条失败路径都在编译前拒绝、退出码可判、不产出半份产物：缺根 `E_COMPONENT_ROOT_MISSING`（20）、id 冲突 `E_COMPONENT_ID_CONFLICT`（11）、原语 import 运行时 `E_PRIM_MODULE_FORBIDDEN_IMPORT`（20） | 静默取第一个命中；静默跳过非法原语；拒绝后仍写出产物 |
-
-**状态**：这一线已落地（四域内置原语符号、`--components-dir` 与 `--primitive` 两个受控入口、上表三条契约；符号数与索引构成只在 §9.1 给）。**P7 收口的其余项——清单契约的资产类型迁移、成本测量、文档同步——不在本节断言完成**：阶段状态与剩余项归事项目录，本仓只保留这张验收表。**计数不变**：原语不进索引，索引条目数与构成见 §9.1。
-
----
+`UT-PRIM-01` 和 `UT-PRIM-02` 检查命名空间、重复项与类型。`UT-PRIM-ASSEMBLY-01` 检查宿主页的注入面。`CT-PRIM-01` 检查额外根组件渲染，`CT-PRIM-03` 检查越界根拒绝。
 
 ## 9. 组件库：计数口径与入库要求
 
@@ -1048,12 +1000,12 @@ P0–P7 的阶段表、前置依赖、各阶段实施现状与取舍、成本拆
 | 依赖变更的回归脚本 | 依赖变更门禁要求附回归报告，仓库没有跑回归的脚本 | 脚本落地后再引入新依赖，否则第一次加依赖即被自己拦住 |
 | 效果区覆盖全画面这条收窄 | 未验证局部效果被收窄后的替代路径是否够用 | 至少一个局部发光效果能用不判区（带理由）表达 |
 | 许可可选化的索引构造 | 未实测缺许可字段时的索引生成 | 生成索引不抛错，摘要重建后一致 |
-| 资产链路的逐组件覆盖 | 首批 5 个带资产组件（13 项资产）已跑过：P3/P6 契约测试里 G5/G9 不阻断，`E2E-3D-01` 覆盖复制、预加载与映射；其余 47 个组件资产清单为空，五段在每个组件上的覆盖**未统计** | 每个带资产的组件都单独跑出复制/映射/预取/哈希/引用五段证据 |
+| 资产链路的逐组件覆盖 | 首批 5 个带资产组件（13 项资产）已跑过：P3/P6 契约测试里 G5/G9 不阻断，`E2E-ASM-3D-01` 覆盖复制、预加载与映射；其余 47 个组件资产清单为空，五段在每个组件上的覆盖**未统计** | 每个带资产的组件都单独跑出复制/映射/预取/哈希/引用五段证据 |
 | 效果区阈值的语义扩展 | 逐像素亮度复用整帧平均亮度那个常量，未验证误判 | 深色但合法的效果区域不被误判为空；全黑区域必失败 |
 | 效果区的归因 | 未验证同帧兄弟组件会不会让判据通过 | 一个完全不渲染的三维组件 + 一个铺满画面的兄弟组件，判据应能区分；做不到就写明这是判据能力的上限 |
 | 按实例隔离的画面层 | 未设计、未实现 | 只在需要「证明某组件画了东西」时立项；本设计不承诺 |
 | 空采样集合的语义 | 未实现 | 空采样报「无证据」而不是通过 |
-| 带真实资产的端到端夹具 | 已有 `tests/e2e/asset3d.test.ts`（`E2E-3D-01`）：真实 .glb + 贴图 + HDR 出 48 帧，断言资产复制、`rel=preload`、`__renderSdkAssets` 映射与 G5/G9/G8/G14；但它只覆盖 `shot.asset3d` 一个组件 | 多组件同工程、资产名冲突、欠声明路径仍无夹具 |
+| 带真实资产的端到端夹具 | 已有 `tests/e2e/asset3d.test.ts`（`E2E-ASM-3D-01`）：真实 .glb + 贴图 + HDR 出 48 帧，断言资产复制、`rel=preload`、`__renderSdkAssets` 映射与 G5/G9/G8/G14；但它只覆盖 `shot.asset3d` 一个组件 | 多组件同工程、资产名冲突、欠声明路径仍无夹具 |
 | `field.value`／`field.flow` 的表达力 | **demo 未验证项**（计划文件的 demo 回填结论第 4 组）：验证分支没有在复刻任务里用过这两个函数。本 phase 只落地「纯函数 + 整数格点 + 平滑插值」并配 `UT-RASTER-10`（值域 [0,1]、同坐标同值、平坦区不出 NaN） | 用它驱动一次形体明暗（明暗随场变化且可复现），或明确它只作诊断——在拿到该观测之前不得写「已验证」 |
 | 6 枚栅格原子换实现后的观感与同参同画面 | 20 帧对照已跑：**67.48% 像素不同**（3109287/4608000，平均最大通道差 97.4，alpha 零变化），属计划文件预期内的换库差异；**基线未重定**，观感也不在机器判据里 | P4 起点按计划文件里的一次性重定做基线，并人工并排看同一组帧（机器只能验可复现，验不了「是不是变丑」） |
 | 网点角度台阶的取值（N4） | 实现已按 15° 台阶运行并把请求角/落盘角打进 `__renderSdk:raster-screen` 日志，但**台阶值本身是待裁值**（判据形态 `needs-threshold`） | 用户裁定台阶值与是否阻断；在此之前不得据此判合格 |

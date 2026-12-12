@@ -92,7 +92,6 @@ const entry = [
   '    toolchainRoot: ' + JSON.stringify(pkgDir) + ',',
   '    theme: loadTheme(' + JSON.stringify(pkgDir) + ', d.theme.base),',
   '    themeId: d.theme.base,',
-  '    candidate: true',
   '  })',
   '  const record = readStructureRecord(compiled.artifact)',
   '  return { record }',

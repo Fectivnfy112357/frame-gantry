@@ -40,19 +40,17 @@ function accentCentroid(file: string): { x: number; y: number; n: number } {
 }
 
 test('CT-EXT-09-01 组件沿弧长路径移动：真 CLI + 真 Chrome 的逐帧质心沿路径折行', opts, () => {
-  const outDir = 'out/quality-convergence/S1/ext09-path'
+  const outDir = 'out/assembly-tests/ext09-path'
   const res = spawnSync(
     process.execPath,
     [
       '--experimental-strip-types',
       'packages/sdk/cli/src/index.ts',
       'render',
-      '--project',
-      'tests/fixtures/projects/ext09-path-runner.json',
+      '--assembly',
+      'tests/fixtures/assemblies/ext09-path-runner.json',
       '--out',
       outDir,
-      '--components-dir',
-      'tests/fixtures/component-roots/ext04',
       '--json'
     ],
     { cwd: root, encoding: 'utf8', timeout: 600000, env: { ...process.env, NODE_ENV: 'test' } }

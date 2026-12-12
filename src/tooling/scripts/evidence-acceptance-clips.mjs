@@ -113,37 +113,36 @@ const ENTRIES = [
 const only = process.argv.includes('--only') ? process.argv[process.argv.indexOf('--only') + 1] : null
 const sha256 = (buf) => createHash('sha256').update(buf).digest('hex')
 
-function projectFor(entry) {
-  const project = {
-    id: 'accept-' + entry.id,
-    fps: FPS,
-    width: entry.width ?? DEFAULT_WIDTH,
-    height: entry.height ?? DEFAULT_HEIGHT,
-    durationFrames: FRAMES,
-    seed: 7,
+function assemblyFor(entry) {
+  const stage = JSON.parse(readFileSync(join(root, 'components/registry/index.json'), 'utf8')).entries.find(
+    (e) => e.id === entry.component
+  ).modality
+  const assembly = {
+    assemblyVersion: 'qpa/1.1.0',
+    composition: {
+      id: 'accept-' + entry.id,
+      fps: FPS,
+      width: entry.width ?? DEFAULT_WIDTH,
+      height: entry.height ?? DEFAULT_HEIGHT,
+      durationFrames: FRAMES,
+      seed: 7
+    },
     theme: { base: entry.theme },
-    timeline: [
+    components: [
       {
-        id: 'main',
+        path: 'main',
+        stage: stage === 'mixed' ? 'pixi' : stage,
         component: { id: entry.component, version: '1.0.0' },
         startFrame: 0,
         durationFrames: FRAMES,
         slots: entry.slots
       }
-    ],
-    encode: {
-      codec: 'h264',
-      pix_fmt: 'yuv420p',
-      colorPrimaries: 'bt709',
-      colorTransfer: 'bt709',
-      colorMatrix: 'bt709',
-      streamLayout: 'video'
-    }
+    ]
   }
-  const dir = join(root, OUT, 'projects')
+  const dir = join(root, OUT, 'assemblies')
   mkdirSync(dir, { recursive: true })
   const file = join(dir, entry.id + '.json')
-  writeFileSync(file, JSON.stringify(project, null, 2) + '\n')
+  writeFileSync(file, JSON.stringify(assembly, null, 2) + '\n')
   return file
 }
 
@@ -218,7 +217,7 @@ function keyframes(clip, id, frameIndexes) {
 const report = []
 for (const entry of ENTRIES) {
   if (only && entry.id !== only) continue
-  const file = projectFor(entry)
+  const file = assemblyFor(entry)
   const outDir = join(root, OUT, entry.id)
   rmSync(outDir, { recursive: true, force: true })
   const res = spawnSync(
@@ -226,15 +225,13 @@ for (const entry of ENTRIES) {
     [
       '--experimental-strip-types',
       'packages/sdk/cli/src/index.ts',
-      'full',
-      '--project',
+      'render',
+      '--assembly',
       file,
       '--out',
       outDir,
       '--format',
       'mp4',
-      '--contract-tests',
-      'components/registry/contract-tests.json',
       '--json'
     ],
     { cwd: root, encoding: 'utf8', timeout: 1800000, env: { ...process.env, NODE_ENV: 'test' } }
@@ -244,23 +241,21 @@ for (const entry of ENTRIES) {
     .split('\n')
     .find((l) => l.startsWith('{'))
   if (!line) throw new Error(entry.id + ': no JSON payload: ' + (res.stdout || '') + (res.stderr || ''))
+  if (res.status !== 12) throw new Error(res.stderr || 'render failed')
   const payload = JSON.parse(line)
-  const mp4 = join(outDir, 'out.mp4')
-  const clipPath = statSync(mp4, { throwIfNoEntry: false }) ? mp4 : join(outDir, 'deliver', 'out.mp4')
+  const clipPath = payload.outFile
   const media = probe(clipPath)
-  const verdicts = payload.verdicts.map((v) => ({ gateId: v.gateId, ruleId: v.ruleId, status: v.status }))
-  const nonPass = verdicts.filter((v) => v.status !== 'pass').map((v) => v.gateId + '/' + v.ruleId + '=' + v.status)
   report.push({
     batch: entry.batch,
     componentId: entry.component,
-    projectId: 'accept-' + entry.id,
+    compositionId: 'accept-' + entry.id,
     theme: entry.theme,
     clip: relative(root, clipPath),
     bytes: statSync(clipPath).size,
     clipSha256: sha256(readFileSync(clipPath)),
     media,
     keyframes: keyframes(clipPath, entry.id, [0, Math.floor(FRAMES / 2), FRAMES - 1]),
-    nonPassVerdicts: nonPass
+    status: payload.status
   })
   console.log(
     entry.id +

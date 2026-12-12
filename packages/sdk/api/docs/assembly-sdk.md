@@ -1,17 +1,17 @@
-# FrameGantry SDK 1.0（候选，只读安装自述）
+# FrameGantry SDK 1.0
 
 本文件随包安装，描述 **qpa/1.1.0 装配契约** 这一个入口。引擎事实（阶段、求解级别、原子目录、字段与空值口径）以包内运行时生成的 `DESCRIBE.json` 为准（由 `describe()` 的同一份数据导出），本文不复制它。
 
 ## 入口
 
-- 唯一 CLI：`framegantry <render|preflight> --assembly <file.json> [--out <dir>] [--json]`；`inspect` 是显式诊断，不是入口。
-- 唯一 SDK 面：`compileAssembly`（强制候选面）/ `renderArtifact` / `buildHyperframesArgv` / `inspectFilm` / `describe` / `checkDoc` / `loadTheme` / `SdkError` / `RefuseError` / `InternalError`。
-- 没有 `--project` / `--stdin` / `--components-dir` / `--primitive`；没有发布门禁编排（候选装配链只返回 12）。
+- 唯一 CLI：`framegantry <render|preflight> --assembly <file.json> [--out <dir>] [--format png-sequence|mp4] [--json]`；`inspect` 是显式诊断，不是入口。
+- 唯一 SDK 面：`compileAssembly`/ `renderArtifact` / `buildHyperframesArgv` / `inspectFilm` / `describe` / `checkDoc` / `loadTheme` / `SdkError` / `RefuseError` / `InternalError`。
+- render 和 preflight 不提供发布裁决。framesDir 指向最终帧，MP4 路径见 outFile。
 - 退出码：0 体检完成；11 图不可解释/被移除组件；12 捕获成功但不可标合格；20 用法错；13 成片不可解码（inspect）。
 
 ## 根的顺序与合并规则
 
-**工程根 = 当前工作目录（`process.cwd()`），不是装配图文件所在目录**（候选 CLI 与旧 Project 入口同一条口径；实测从别的目录用同一份装配图渲染会报 `E_ASM_COMPONENT_MISSING`）。
+**工程根 = 当前工作目录（`process.cwd()`），不是装配图文件所在目录**。
 
 一个组件 id 只从一处取用，不合并、不覆盖：
 
@@ -19,16 +19,13 @@
 2. 随包根 `node_modules/@framegantry/sdk/components`。
 3. 装配图 `roots.extras`（相对工程根解析；必须落在工程根内部，否则 `E_ASM_ROOT_OUTSIDE`）是**补充层**，只提供上面两处都没有的 id。同一 id 在额外根与工程根/随包根同时出现即 `E_ASM_ROOT_CONFLICT`（不是覆盖）；两个额外根同时提供同一 id、或同一根里出现两份同 id，也各自拒绝。
 
-实测（`out/quality-convergence/QP4/cand-18/roots/`）：只有额外根提供时出帧用的是额外根那一份；工程根与随包根同 id 时用工程根；额外根与任一已有根同 id 一律退出 11。
-
-装配图不在当前工作目录时，组件不会从装配图旁边找：请在工程根目录运行，或把装配图移到工程根，或把项目组件根写进 `roots.extras`（同样必须在工程根内）。3D/游戏/主题不改变上述顺序；旧 Project 输入不再解析。
+装配图不在当前工作目录时，组件不会从装配图旁边找：请在工程根目录运行，或把装配图移到工程根，或把项目组件根写进 `roots.extras`（同样必须在工程根内）。3D/游戏/主题不改变上述顺序。
 
 ## 组件表达
 
 - 一个节点 = `{ path, component:{id,version}, stage, slots?, children?, startFrame?, durationFrames?, rect? }`；`path` 在树内唯一。
 - `slots` 键必须在该组件清单 `inputs` 里；类型/范围在声明期拒绝（未知键不静默忽略）。
 - `children` 只用于清单声明了容器的组件；实例路径按树位置规范化。
-- 被移除的旧组件：见包内 `components/registry/rejected.json`（id、原因、缺哪个原子、归属工作项）；引用即 11。
 
 ## 帧、时间与坐标
 
@@ -40,7 +37,7 @@
 ## 资产与主题
 
 - 资产由 `manifest.assets[].path` 声明，`ctx.asset(logicalPath)` 取用；未声明即拒绝。
-- 外观只来自主题 token；候选面不向组件暴露宿主元素或作者 raw，DOM 内容只能经 `ctx.dom` 声明：`tree`（**dom.declared-tree** 原子，声明式元素树，叶子可取 `div/span/strong` 与 `svg/circle/line/path/polyline/rect/text`，带封闭的 style/attrs 白名单与 `samplePath(d)` 纯数学弧长采样（不读 DOM 布局）），`box`/`text` 是它的两条便捷糖；three/pixi 仍经 `opts.three` / `opts.pixi`。
+- 外观只来自主题 token；SDK 不向组件暴露宿主元素或作者 raw，DOM 内容只能经 `ctx.dom` 声明：`tree`（**dom.declared-tree** 原子，声明式元素树，叶子可取 `div/span/strong` 与 `svg/circle/line/path/polyline/rect/text`，带封闭的 style/attrs 白名单与 `samplePath(d)` 纯数学弧长采样（不读 DOM 布局）），`box`/`text` 是它的两条便捷糖；three/pixi 仍经 `opts.three` / `opts.pixi`。
 - 像素算子组件（栅格原子、粒子/精灵这类自画像素的 shot）不自己建画布：`ctx.pixi.texture({ width, height, x, y })`（**pixi.texture-source** 原子）由引擎持有画布/纹理/精灵与最近邻采样，组件只把一帧 rgba 缓冲交给 `commit(frame)`；尺寸或缓冲长度不符显式失败。
 - 这条入口是**只上传、不取图**：返回对象只有 `{ width, height, commit, dispose }`，没有 canvas、没有 2D/WebGL 上下文、没有采样模式开关。
 - `commit(image)` **只接受 `ctx.raster` 签发的图**：图像缓冲在引擎私有 WeakMap 里，`image.data` 是只读快照（写它不会回写）；结构相同但非引擎生成的 `{data,width,height}` 会被拒（`E_PIXI_TEXTURE_NOT_ENGINE_IMAGE`）。因此像素只能经 `ctx.raster` 的算子（几何、色阶、抖动、扫描线、曲率）产出，纹理源只负责上传。

@@ -1,6 +1,6 @@
 {
   "name": "framegantry",
-  "version": "0.1.1",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -29,7 +29,7 @@
     "md:lint": "node src/tooling/scripts/md-table-lint.mjs",
     "docs:check": "node src/tooling/scripts/docs-check.mjs",
     "test:contract": "NODE_COMPILE_CACHE=./out/.node-cache node --test --experimental-strip-types \"tests/contract/**/*.test.ts\"",
-    "test:silent": "NODE_COMPILE_CACHE=./out/.node-cache node src/tooling/scripts/gate-selftest.mjs --all",
+    "test:silent": "NODE_COMPILE_CACHE=./out/.node-cache node --test tests/silent/assembly.test.ts",
     "ci:full": "node src/tooling/scripts/ci-full.mjs",
     "docs:cases": "node src/tooling/scripts/docs-case-audit.mjs",
     "blender:build": "node --experimental-strip-types src/tooling/scripts/blender/build-assets.mjs",
