@@ -4,6 +4,7 @@ import type { PixiInstanceConfig } from './adapters/pixi.ts'
 import { READY_AGGREGATION_SOURCE } from './ready.ts'
 import { SUPERSAMPLE_POLICY, SUPERSAMPLE_PAGE_INLINE } from './supersample.ts'
 import { AUTHORING_PAGE_INLINE } from './authoring-channel.ts'
+import { DOM_ATOM_PAGE_INLINE } from './dom-atom.ts'
 import type { ResponseFrameValue } from './response-track.ts'
 
 export type CompileFault =
@@ -69,6 +70,11 @@ export interface HostTemplateInput {
   cameraTrack?: Array<{ frame: number; position: number[]; target: number[]; fov: number }>
   /** A03：装配镜声明的响应曲线解出的逐帧响应值（实例规范路径 → 绝对帧 → 值）；缺省无。 */
   responseTrack?: Record<string, Record<number, ResponseFrameValue>>
+  /**
+   * 候选面（QP4-04）：移除作者 raw 通道与宿主元素句柄——ctx.raw 不出现、mount 的第一个参数为 null、
+   * 组件内容只能走 DOM/three/pixi 原子。生产面保持 false；QP5-01 提升后这条分支成为唯一形态。
+   */
+  candidate?: boolean
 }
 
 function esc(s: string): string {
@@ -223,7 +229,8 @@ export function renderHostHtml(input: HostTemplateInput): string {
       themeTokens,
       input.customPrimitives ?? [],
       input.cameraTrack,
-      input.responseTrack
+      input.responseTrack,
+      input.candidate === true
     ),
     '</script>',
     '</body></html>',
@@ -238,7 +245,8 @@ function bootstrap(
   themeTokens: Record<string, string>,
   customPrimitives: Array<{ file: string; globalName: string }> = [],
   cameraTrack: HostTemplateInput['cameraTrack'] = undefined,
-  responseTrack: HostTemplateInput['responseTrack'] = undefined
+  responseTrack: HostTemplateInput['responseTrack'] = undefined,
+  candidate = false
 ): string {
   const data = instances.map((i) => ({
     p: i.instancePath,
@@ -268,6 +276,16 @@ function bootstrap(
     // 栅格通道的页面 API（vendor/raster.min.js）；没有声明 pixi 的工程里它是 null，组件 mount 期显式失败
     '  var RASTER_API = window.__renderSdkRaster && window.__renderSdkRaster.api ? window.__renderSdkRaster.api : null;',
     '  var THEME = ' + JSON.stringify(themeTokens) + ';',
+    '  var CANDIDATE = ' + (candidate ? 'true' : 'false') + ';',
+    // DOM 原子（D1/D2）：组件只能声明盒子，宿主创建元素；候选面不向组件暴露宿主元素
+    '  ' + DOM_ATOM_PAGE_INLINE,
+    // 候选面的每实例状态袋：不是宿主元素；任何 DOM 访问立即抛 E_HOST_HANDLE_REMOVED
+    '  function __fgState() {',
+    '    var s = {};',
+    '    var blocked = { innerHTML: 1, outerHTML: 1, innerText: 1, textContent: 1, style: 1, classList: 1, dataset: 1, appendChild: 1, insertAdjacentHTML: 1, insertAdjacentText: 1, insertBefore: 1, removeChild: 1, replaceChild: 1, querySelector: 1, querySelectorAll: 1, getContext: 1, getBoundingClientRect: 1, setAttribute: 1, getAttribute: 1, removeAttribute: 1, addEventListener: 1, removeEventListener: 1, append: 1, prepend: 1, after: 1, before: 1, remove: 1, children: 1, firstChild: 1, parentNode: 1, clientWidth: 1, clientHeight: 1, offsetWidth: 1, offsetHeight: 1 };',
+    '    function guard(k) { if (blocked[k]) throw new Error("E_HOST_HANDLE_REMOVED: " + String(k) + " is not available in the candidate surface; use ctx.dom boxes") }',
+    '    return new Proxy(s, { set: function (t, k, v) { guard(k); t[k] = v; return true }, get: function (t, k) { guard(k); return t[k] } })',
+    '  }',
     // 统一渲染段（D8 / §9-7）：采样格按模态取（DOM=4，three/pixi=1），采样点位置固定（整数 4×4 网格，不随机）。
     // **单行是硬约束**：宿主的结构行数已贴着 G7 的 300 行线，多行贴进去会把既有工程推过去（见 supersample.ts）。
     '  var SUPERSAMPLE = ' +
@@ -285,22 +303,27 @@ function bootstrap(
     '  var PRIM_NS = PRIM_PAGE ? PRIM_PAGE.ns : {};',
     '  var PRIM_FAILURES = [];',
     '  if (!PRIM_PAGE) PRIM_FAILURES.push("E_PRIM_VENDOR_MISSING: vendor/primitives.min.js must load before the host script");',
-    '  var CUSTOM_PRIMITIVES = ' + JSON.stringify(customPrimitives) + ';',
-    '  if (PRIM_PAGE) {',
-    '    for (var cpi = 0; cpi < CUSTOM_PRIMITIVES.length; cpi++) {',
-    '      var cps = window[CUSTOM_PRIMITIVES[cpi].globalName];',
-    '      var cpo = cps && (cps.default || cps.primitive || cps);',
-    '      if (!cpo || typeof cpo !== "object") { PRIM_FAILURES.push("E_PRIM_MODULE_EMPTY: " + CUSTOM_PRIMITIVES[cpi].file + " has no default export { name, kind, fn }"); continue; }',
-    '      var cpr = PRIM_PAGE.register(cpo);',
-    '      if (!cpr.ok) {',
-    '        var cprec = { file: CUSTOM_PRIMITIVES[cpi].file, code: cpr.code, message: cpr.message };',
-    '        PRIM_FAILURES.push(cpr.code + ": " + cpr.message);',
-    '        console.error("__renderSdk:primitive-register-failed " + JSON.stringify(cprec));',
-    '      } else {',
-    '        console.info("__renderSdk:primitive " + JSON.stringify({ name: cpr.name, file: CUSTOM_PRIMITIVES[cpi].file }));',
-    '      }',
-    '    }',
-    '  }',
+    // 候选面没有作者原语执行能力：整段注册代码不出现（生产面保留）
+    ...(candidate
+      ? []
+      : [
+          '  var CUSTOM_PRIMITIVES = ' + JSON.stringify(customPrimitives) + ';',
+          '  if (PRIM_PAGE) {',
+          '    for (var cpi = 0; cpi < CUSTOM_PRIMITIVES.length; cpi++) {',
+          '      var cps = window[CUSTOM_PRIMITIVES[cpi].globalName];',
+          '      var cpo = cps && (cps.default || cps.primitive || cps);',
+          '      if (!cpo || typeof cpo !== "object") { PRIM_FAILURES.push("E_PRIM_MODULE_EMPTY: " + CUSTOM_PRIMITIVES[cpi].file + " has no default export { name, kind, fn }"); continue; }',
+          '      var cpr = PRIM_PAGE.register(cpo);',
+          '      if (!cpr.ok) {',
+          '        var cprec = { file: CUSTOM_PRIMITIVES[cpi].file, code: cpr.code, message: cpr.message };',
+          '        PRIM_FAILURES.push(cpr.code + ": " + cpr.message);',
+          '        console.error("__renderSdk:primitive-register-failed " + JSON.stringify(cprec));',
+          '      } else {',
+          '        console.info("__renderSdk:primitive " + JSON.stringify({ name: cpr.name, file: CUSTOM_PRIMITIVES[cpi].file }));',
+          '      }',
+          '    }',
+          '  }'
+        ]),
     '  var ASSETS = window.__renderSdkAssets || Object.create(null);',
     '  window.__renderSdkAssetLoads = window.__renderSdkAssetLoads || [];',
     // 资产取用唯一入口：只接受清单里的逻辑路径，未声明即抛错（不回落、不拼路径）
@@ -316,7 +339,8 @@ function bootstrap(
     // 等于在顶层画一张不透明整帧色块，会把下面的 three / pixi 层整层盖掉（CT-RASTER-03 的成因）。
     '  var BACKDROP = document.getElementById("__backdrop");',
     '  var components = {};',
-    '  window.__renderSdk = { instances: INSTANCES, components: components, frame: -1, themeViolations: [], authoringDegraded: (window.__renderSdk && window.__renderSdk.authoringDegraded) || [], renderCounts: (window.__renderSdk && window.__renderSdk.renderCounts) || {}, drawCounts: {} };',
+    // 候选面不把实例记录（含宿主元素）挂到页全局：组件只能拿状态袋与 ctx.dom
+    '  window.__renderSdk = { instances: INSTANCES, components: CANDIDATE ? Object.create(null) : components, frame: -1, themeViolations: [], authoringDegraded: (window.__renderSdk && window.__renderSdk.authoringDegraded) || [], renderCounts: (window.__renderSdk && window.__renderSdk.renderCounts) || {}, drawCounts: {} };',
     // authoring 双通道（D5）：声明在这里、装配在 mount/ctx 两处，降级一律走 authoringDegraded 通道。
     // 通道源码压成一行：宿主结构行数贴着 G7 的 300 行线（见 authoring-channel.ts）。
     '  var AUTHORING_API = window.__renderSdkAuthoring || (window.__renderSdkAuthoringVendor && window.__renderSdkAuthoringVendor.install ? window.__renderSdkAuthoringVendor.install(window) : null);',
@@ -349,7 +373,7 @@ function bootstrap(
     '    if (inst.x && PIXI_RT) {',
     '      try { pixiApi = PIXI_RT.create(el, inst.x); } catch (errP) { console.error("pixi adapter failed", inst.p, errP && errP.message); }',
     '    }',
-    '    components[inst.p] = { c: c, el: el, inst: inst, threeApi: threeApi, pixiApi: pixiApi, ss: supersampleFor(inst.m), draws: 0, renders: 0, theme: guardTheme(THEME, inst.a, inst.p) };',
+    '    components[inst.p] = { c: c, el: el, state: __fgState(), inst: inst, threeApi: threeApi, pixiApi: pixiApi, ss: supersampleFor(inst.m), draws: 0, renders: 0, domNodes: {}, theme: guardTheme(THEME, inst.a, inst.p) };',
     '  }',
     '  function threeExtras(o) {',
     '    if (!o.threeApi) return {}',
@@ -413,7 +437,7 @@ function bootstrap(
     '  function runMount(o2) {',
     '    if (typeof o2.c.mount !== "function") return Promise.resolve();',
     // fps 的唯一来源是计划（plan.fps）；烘焙要固定步长 dt = 1/fps（设计 §6.3），组件不应自己猜
-    '    var extras = { instanceSeed: o2.inst.seed, slots: o2.inst.slots, primitives: PRIMS, prim: PRIM_NS, fps: FPS,',
+    '    var extras = { instanceSeed: o2.inst.seed, slots: o2.inst.slots, primitives: PRIMS, prim: PRIM_NS, fps: FPS, dom: __fgDomApi(o2.el, o2.domNodes),',
     '      rect: o2.inst.r || null, composition: { width: COMP_W, height: COMP_H }, raster: RASTER_API, authoring: AUTHORING_MOUNT,',
     '      supersample: o2.ss || null };',
     '    var tx = threeExtras(o2);',
@@ -421,7 +445,7 @@ function bootstrap(
     '    var px = pixiExtras(o2);',
     '    for (var kp in px) extras[kp] = px[kp];',
     '    extras.asset = function (logicalPath) { return resolveAsset(o2.inst.cid, logicalPath, o2.inst.p); };',
-    '    return Promise.resolve().then(function () { return o2.c.mount(o2.el, extras); }).then(function () {}, function (err2) {',
+    '    return Promise.resolve().then(function () { return o2.c.mount(CANDIDATE ? o2.state : o2.el, extras); }).then(function () {}, function (err2) {',
     '      console.error("mount failed", o2.inst.p, err2 && err2.message);',
     '      throw new Error("mount failed: " + o2.inst.p + ": " + String((err2 && err2.message) || err2));',
     '    });',
@@ -443,9 +467,14 @@ function bootstrap(
     // 未知名字由 det.ease 抛 E_EASE_UNKNOWN：drawAt 的 catch 会把它变成该实例本帧的失败日志，
     // 而不是静默画出 inOut。
     '  function rng(seed) { var s = seed >>> 0; return function () { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296 } }',
-    '  window.__renderSdk.rawCalls = []',
-    // 通道标记：有了它才能把「观察到 0 次」与「没有观测通道」区分开（G29② 不得把缺失当 0）。
-    '  console.info("__renderSdk:raw-calls-channel")',
+    // 候选面没有作者 raw 通道：观测通道与 ctx.raw 一起移除（G29 只在生产面消费 rawCalls）
+    ...(candidate
+      ? []
+      : [
+          '  window.__renderSdk.rawCalls = []',
+          // 通道标记：有了它才能把「观察到 0 次」与「没有观测通道」区分开（G29② 不得把缺失当 0）。
+          '  console.info("__renderSdk:raw-calls-channel")'
+        ]),
     '  function ctxFor(o, f) {',
     '    var el = o.el',
     '    var rand = rng(o.inst.seed + (f - o.inst.s))',
@@ -459,7 +488,13 @@ function bootstrap(
     // A03：声明曲线解出的响应值（按绝对帧）；窗口外为 null——没有声明就是没有，不拿 0 冒充
     '    var rsp = o.inst.rsp && o.inst.rsp[f] ? o.inst.rsp[f] : null',
     '    var ctx = {',
-    '      frameIndex: f - o.inst.s, filmTime: f / FPS, fps: FPS, instanceSeed: o.inst.seed, slots: o.inst.slots, el: el, theme: o.theme, response: rsp,',
+    ...(candidate
+      ? [
+          '      frameIndex: f - o.inst.s, filmTime: f / FPS, fps: FPS, instanceSeed: o.inst.seed, slots: o.inst.slots, el: o.state, dom: __fgDomApi(el, o.domNodes), theme: o.theme, response: rsp,'
+        ]
+      : [
+          '      frameIndex: f - o.inst.s, filmTime: f / FPS, fps: FPS, instanceSeed: o.inst.seed, slots: o.inst.slots, el: el, dom: __fgDomApi(el, o.domNodes), theme: o.theme, response: rsp,'
+        ]),
     '      style: function (role) { noteRole(role); return cssVar(role) },',
     '      fill: function (role) { noteRole(role); if (BACKDROP) BACKDROP.style.background = cssVar(role) },',
     '      stroke: function (role, w) { noteRole(role); if (el) { el.style.borderColor = cssVar(role); el.style.borderWidth = (typeof w === "number" ? w : 1) + "px"; el.style.borderStyle = "solid" } },',
@@ -481,16 +516,20 @@ function bootstrap(
     '      pixi: o.pixiApi ? { app: o.pixiApi.app, stage: o.pixiApi.stage, PIXI: o.pixiApi.PIXI, filter: function (name) { return o.pixiApi.filter(name) }, color: function (token) { return o.pixiApi.color(token) } } : null,',
     '      ease: function (name, t) { return PRIM_NS.det.ease(name, t) },',
     '      random: function () { return rand() },',
-    '      raw: function (why) {',
-    '        var rec = { instance: o.inst.p, frame: f, why: String(why) };',
-    '        try {',
-    '          var st = String(new Error().stack || "");',
-    '          var m = st.match(/components.([A-Za-z0-9@._-]+[.]js):([0-9]+):([0-9]+)/);',
-    '          if (m) rec.at = "components/" + m[1] + ":" + m[2] + ":" + m[3];',
-    '        } catch (e) {}',
-    '        window.__renderSdk.rawCalls.push(rec);',
-    '        if (window.__renderSdk.rawCalls.length <= 20) console.info("__renderSdk:raw-call " + JSON.stringify(rec));',
-    '      }',
+    ...(candidate
+      ? []
+      : [
+          '      raw: function (why) {',
+          '        var rec = { instance: o.inst.p, frame: f, why: String(why) };',
+          '        try {',
+          '          var st = String(new Error().stack || "");',
+          '          var m = st.match(/components.([A-Za-z0-9@._-]+[.]js):([0-9]+):([0-9]+)/);',
+          '          if (m) rec.at = "components/" + m[1] + ":" + m[2] + ":" + m[3];',
+          '        } catch (e) {}',
+          '        window.__renderSdk.rawCalls.push(rec);',
+          '        if (window.__renderSdk.rawCalls.length <= 20) console.info("__renderSdk:raw-call " + JSON.stringify(rec));',
+          '      }'
+        ]),
     '    }',
     '    if (o.threeApi) {',
     '      ctx.three = window.THREE',

@@ -4,6 +4,16 @@
 
 ## Unreleased
 
+### 1.0.0 破坏性候选：装配契约成为唯一入口（未发布、未切生产）
+
+候选包升到 `1.0.0-local.15`（主版本显式递增，**没有兼容开关、别名或过渡代码**）。只接受 qpa/1.0.0 装配图：
+
+- 移除 CLI `--project/--stdin` 与 `declare/preflight/probe/render/full` 的 Project 入口、`--components-dir/--primitive` 与项目级原语执行；候选包不再编排发布门禁（装配链只返回 12）。
+- 移除作者 raw（`ctx.raw` 与宿主 raw 通道）与宿主元素句柄（`mount` 首参为 null，DOM 组件不得写 `el.innerHTML/textContent`）；DOM 内容改用 `ctx.dom.box/text` 盒子声明。three/pixi 宿主通道保留（设计 `doc/design-3d-and-game.md:884`）。
+- 写宿主元素/自建 canvas 的旧组件在候选包中**明确拒绝**（`components/registry/rejected.json`：缺 `dom.declared-tree` 原子，归属 QP1-02/D2）；本轮转换 `shot.blacksilent`、`layout.device-shell`、`effect.pulse` 三枚，随包 18 枚（15 three + 3 DOM），其余 35 枚拒绝。
+- 随包携带只读 `SDK.md`、`UPGRADE.md` 与运行时 `DESCRIBE.json`（引擎事实由 `describe()` 导出，不自述复制）。
+- 升级：Project JSON 改写为装配图；删除对 `defineProject/compile/render/run` 的导入；不再传项目根/原语旗标。退出码 11/12/20 与 `inspect` 的 0/13/20 不变。
+
 ### SDK 新增显式诊断入口 `inspectFilm` 与 CLI `inspect`（不入门禁、不改出片）
 
 `inspectFilm`（`@framegantry/sdk`）与 `framegantry inspect --media <film.mp4>` 读一份**已产出**的成片，给覆盖率、偏离时码、黑场豁免与预设对照。它不在 `run` / `compile` / `renderFrames` / `renderFilm` 的任何路径上：不写帧、不改运行状态、不产生默认提示、不进候选排序或验收条件，报告里没有 pass/block 一类判定字段。体检前后成片的字节、大小与 mtime 不变（`CT-QC-07`）。

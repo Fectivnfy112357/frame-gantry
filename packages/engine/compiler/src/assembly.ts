@@ -673,6 +673,8 @@ export interface AssemblyCompileOptions {
   themeFonts?: Array<{ family: string; src: string; weight?: string; style?: string }>
   /** 只有隔离测试才允许命中夹具根 */
   allowFixtureRoot?: boolean
+  /** 候选面（QP4-04）：无作者 raw / 宿主元素句柄 / 项目级原语；由候选 CLI 与 SDK 入口传入 */
+  candidate?: boolean
 }
 
 export interface AssemblyCompileResult {
@@ -780,7 +782,8 @@ export async function compileAssembly(input: unknown, opts: AssemblyCompileOptio
         atoms: interpreted.interpretation.atoms
       },
       ...(shotTrack ? { cameraTrack: shotTrack.hostTrack } : {}),
-      ...(responseTrack.track ? { responseTrack: responseTrack.track.byInstance } : {})
+      ...(responseTrack.track ? { responseTrack: responseTrack.track.byInstance } : {}),
+      ...(opts.candidate ? { candidate: true } : {})
     },
     { bundleInputs: {} }
   )

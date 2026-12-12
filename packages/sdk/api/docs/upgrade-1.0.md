@@ -1,0 +1,26 @@
+# 升级到 1.0.0（候选，只读）
+
+本包是**破坏性**候选：没有兼容开关、别名或过渡代码。旧 Project 输入不再被接受。
+
+## 移除
+
+| 旧面 | 处置 | 迁移 |
+| --- | --- | --- |
+| CLI `--project/--stdin` 与 `declare/preflight/probe/render/full` 的 Project 入口 | 移除 | 改写成 qpa/1.0.0 装配图，经 `--assembly` 渲染；退出码 12 表示「捕获成功、不可标合格」 |
+| `--components-dir` / `--primitive` 与项目级原语模块 | 移除 | 组件只能来自随包根/工程根/装配图 `roots.extras`；作者原语不再可执行 |
+| 作者 raw（`ctx.raw` 与宿主 raw 通道） | 移除 | 台账类需求走 `describe()`/候选外部记录；组件内没有替代逃生口 |
+| 宿主元素句柄（`mount(el, …)` 的 el、DOM 组件的 `el.innerHTML/textContent`） | 移除 | DOM 内容改用 `ctx.dom.box/text` 的盒子声明；three/pixi 仍用 `opts.three`/`opts.pixi` |
+| 手写宿主 DOM 的旧组件 | 候选里**明确拒绝** | 见 `components/registry/rejected.json`：缺 `dom.declared-tree` 原子，归属 QP1-02（设计 D2）；补齐原子后改声明再入包 |
+
+## 保留
+
+- 装配契约 qpa/1.0.0（本轮版本线不变）、`render/preflight` 的 11/12/20、`inspect` 的 0/13/20。
+- three/pixi 宿主通道（设计 doc/design-3d-and-game.md:884 明写不收回 `ctx.three`）。
+- 随包组件 17 枚：14 枚 three，以及本轮转成 DOM 原子的 `shot.blacksilent` / `layout.device-shell` / `effect.pulse`。**pixi 组件 0 枚**：6 枚 pixi 原子与 2 枚自建 canvas 的 shot（`shot.particle-storm`/`shot.sprite-runner`）都在 `rejected.json`（缺 `pixi.texture-source`）；`shot.game-race` 因写宿主 HUD 被拒（缺 `dom.declared-tree`）。
+
+## 调用方检查清单
+
+1. 用 `compileAssembly` 代替旧的 `compile(project)`；输入是装配图，不是 Project JSON。
+2. 删除对 `run`/`render`/`defineProject` 的导入；渲染走 `renderArtifact` 或 CLI `--assembly`。
+3. 不再传 `--primitive`/`--components-dir`；项目内组件根写进装配图 `roots.extras`。
+4. 若引用了 `rejected.json` 里的组件，先补对应原子或改用已入包组件。

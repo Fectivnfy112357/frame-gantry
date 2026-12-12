@@ -123,6 +123,8 @@ export interface CompileOptions {
   cameraTrack?: Array<{ frame: number; position: number[]; target: number[]; fov: number }>
   /** A03：装配镜声明的响应曲线解出的逐帧响应值（实例规范路径 → 绝对帧 → 值）；缺省无。 */
   responseTrack?: Record<string, Record<number, ResponseFrameValue>>
+  /** 候选面（QP4-04）：不注入项目级自定义原语、不向组件暴露宿主元素/作者 raw。 */
+  candidate?: boolean
 }
 
 function globalNameFor(index: number): string {
@@ -187,7 +189,8 @@ export async function compilePlan(
   const vendorScripts: string[] = []
   vendorScripts.push('./' + PRIMITIVES_VENDOR_FILE)
   const customPrimitives: Array<{ file: string; globalName: string }> = []
-  const primitiveModules = resolvePrimitiveModules(opts.repoRoot, opts.primitiveModules ?? [])
+  // 候选面移除「旧项目原语执行能力」：不解析、不打包任何作者原语模块
+  const primitiveModules = opts.candidate ? [] : resolvePrimitiveModules(opts.repoRoot, opts.primitiveModules ?? [])
   for (const [i, ref] of primitiveModules.entries()) {
     const globalName = '__renderSdkPrimitiveCustom' + i
     const bundled = await bundleVendor(ref.abs, globalName, { toolchainRoot })
@@ -398,7 +401,8 @@ export async function compilePlan(
     customPrimitives,
     faults: opts.faults,
     ...(opts.cameraTrack ? { cameraTrack: opts.cameraTrack } : {}),
-    ...(opts.responseTrack ? { responseTrack: opts.responseTrack } : {})
+    ...(opts.responseTrack ? { responseTrack: opts.responseTrack } : {}),
+    ...(opts.candidate ? { candidate: true } : {})
   })
   writeFileSync(join(workDir, 'index.html'), html)
 

@@ -1,17 +1,19 @@
-// SIL-01 的构造：drawAt 在 frameIndex >= 120 后什么都不画（源码级缺陷，不是 CSS 动画）。
-// 上半 140px 是采样区（color.surface），下半是亮面板 —— 后者让「内容 → 黑」是一次
-// 可被 cutThreshold 0.15 检出的切点，于是 G19 能证明「切点已声明且无额外候选」。
+// SIL-01 的构造（候选面）：drawAt 在 frameIndex >= 120 后什么都不画（源码级缺陷，不是 CSS 动画）。
+// 全部内容由 DOM 原子声明（`dom.box`），不写宿主元素、不自建画布。
 export default {
-  mount(el) {
-    el.innerHTML =
-      '<div class="top" style="position:absolute;left:0;top:0;width:100%;height:140px;background:var(--color-surface)"></div>' +
-      '<div class="bottom" style="position:absolute;left:0;top:140px;width:100%;height:100px;background:var(--color-text)"></div>'
+  mount(el, opts) {
+    const dom = opts && opts.dom
+    if (!dom) throw new Error('shot.blacksilent requires the dom channel')
+    dom.box({ id: 'top', x: 0, y: 0, w: '100%', h: 140, background: 'color.surface' })
+    dom.box({ id: 'bottom', x: 0, y: 140, w: '100%', h: 100, background: 'color.text' })
   },
   drawAt(ctx) {
-    const top = ctx.el.querySelector('.top')
-    const bottom = ctx.el.querySelector('.bottom')
+    const dom = ctx.dom
+    if (!dom) return
     const visible = ctx.frameIndex < 120
-    if (top) top.style.display = visible ? '' : 'none'
-    if (bottom) bottom.style.display = visible ? '' : 'none'
+    const top = dom.get('top')
+    const bottom = dom.get('bottom')
+    if (top) top.set({ visible })
+    if (bottom) bottom.set({ visible })
   }
 }
