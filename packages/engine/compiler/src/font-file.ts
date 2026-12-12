@@ -167,8 +167,9 @@ function woff2Tables(b: Buffer): { tables: Tables; transformedHmtx: boolean } {
     const transformLength = transformed ? readBase128(b, at) : undefined
     entries.push({ tag, origLength, transform, ...(transformLength !== undefined ? { transformLength } : {}) })
   }
-  const streamStart = b.length - totalCompressedSize
-  const raw = brotliDecompressSync(b.subarray(streamStart))
+  // 压缩字体数据紧跟在表目录之后（`at.pos`），长度由 totalCompressedSize 给出；
+  // 文件尾部可能还有 metadata / private 块，所以不能按「文件长度 − 压缩长度」反推起点。
+  const raw = brotliDecompressSync(b.subarray(at.pos, at.pos + totalCompressedSize))
   const tables: Tables = new Map()
   let off = 0
   let transformedHmtx = false
@@ -300,7 +301,7 @@ function advancesOf(tables: Tables, cmap: Buffer): { advances: Record<number, nu
 }
 
 /** 读一份字体文件的事实。格式不认识就具名拒绝，不做「猜一个近似」。 */
-export function readFontFacts(file: string): FontFacts {
+export function readFontFacts(file: string | URL): FontFacts {
   const b = readFileSync(file)
   let tables: Tables
   let format: FontFormat
@@ -317,10 +318,10 @@ export function readFontFacts(file: string): FontFacts {
     format = 'truetype'
     tables = sfntTables(b, 12, u16(b, 4))
   } else {
-    throw new FontFileError('E_FONT_FORMAT_UNSUPPORTED', 'not a TrueType/OpenType/WOFF/WOFF2 font: ' + file)
+    throw new FontFileError('E_FONT_FORMAT_UNSUPPORTED', 'not a TrueType/OpenType/WOFF/WOFF2 font: ' + String(file))
   }
   const cmap = tables.get('cmap')
-  if (!cmap) throw new FontFileError('E_FONT_CMAP', 'no cmap table: ' + file)
+  if (!cmap) throw new FontFileError('E_FONT_CMAP', 'no cmap table: ' + String(file))
   const ranges = cmapRanges(cmap)
   if (!advancesUsable) {
     const head = tables.get('head')
