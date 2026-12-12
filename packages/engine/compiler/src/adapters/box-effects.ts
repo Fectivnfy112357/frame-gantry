@@ -5,7 +5,11 @@ export type Box = Readonly<{ min: Vec3; max: Vec3; color: string }>
  * 投影（view / eyeZ / far）由运行时按声明相机算，不让组件自己编一个视锥。
  */
 export interface BoxEffectSpec {
-  volume: Box & { density: number }
+  /**
+   * 体积层：唯一**消费切片投影**的一面（沿 −Z 的正交切片 + 屏幕矩形）。
+   * 缺省时只剩原生三维线网/遮挡盒——它们由 three 正常绘制与裁剪，不依赖切片前提。
+   */
+  volume?: Box & { density: number }
   occluder?: Box
   wire?: Box
 }
@@ -52,12 +56,17 @@ export function attachBoxEffects(three: ThreeBoxRuntime, spec: BoxEffects) {
     far,
     view: [left, bottom, right, top]
   } = spec
+  // 至少要声明一个世界盒：空规格既没有切片也没有原生几何，属于写错而不是「什么都不画」。
+  if (!volume && !occluder && !wire) throw new Error('E_BOX_EFFECTS: no world box declared')
+  if (!Number.isFinite(eyeZ) || !Number.isFinite(far) || far <= 0)
+    throw new Error('E_BOX_EFFECTS: invalid projection or density')
+  // 屏幕矩形只属于体积层：没有 volume 时 view 不参与任何绘制，不做投影合法性校验。
   if (
-    ![left, bottom, right, top, eyeZ, far, volume.density].every(Number.isFinite) ||
-    right <= left ||
-    top <= bottom ||
-    far <= 0 ||
-    volume.density < 0
+    volume &&
+    (![left, bottom, right, top, volume.density].every(Number.isFinite) ||
+      right <= left ||
+      top <= bottom ||
+      volume.density < 0)
   )
     throw new Error('E_BOX_EFFECTS: invalid projection or density')
   for (const box of [volume, occluder, wire]) {
@@ -90,34 +99,37 @@ export function attachBoxEffects(three: ThreeBoxRuntime, spec: BoxEffects) {
   }
   if (occluder) addBox(occluder, false)
   if (wire) addBox(wire, true)
-  const surface = new three.PlaneGeometry(right - left, top - bottom)
-  const vec = (v: Vec3) => new three.Vector3(...v)
-  const shader = new three.ShaderMaterial({
-    uniforms: {
-      low: { value: vec(volume.min) },
-      high: { value: vec(volume.max) },
-      hideLow: { value: vec(occluder?.min ?? volume.min) },
-      hideHigh: { value: vec(occluder?.max ?? volume.max) },
-      ink: { value: new three.Color(volume.color) },
-      density: { value: volume.density },
-      hasOccluder: { value: occluder ? 1 : 0 }
-    },
-    vertexShader:
-      'varying vec2 worldXY;void main(){worldXY=(modelMatrix*vec4(position,1.0)).xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
-    fragmentShader: fragment,
-    transparent: true,
-    depthWrite: false,
-    depthTest: false,
-    toneMapped: false
-  })
-  const sheet = new three.Mesh(surface, shader)
-  sheet.position.set(left + (right - left) / 2, bottom + (top - bottom) / 2, volume.max[2])
-  sheet.renderOrder = 1
-  group.add(sheet)
-  release.push(() => {
-    surface.dispose()
-    shader.dispose()
-  })
+  // 切片面只属于体积层：没有 volume 时只剩原生三维盒（线网/遮挡），不建切片、不算屏幕矩形。
+  if (volume) {
+    const surface = new three.PlaneGeometry(right - left, top - bottom)
+    const vec = (v: Vec3) => new three.Vector3(...v)
+    const shader = new three.ShaderMaterial({
+      uniforms: {
+        low: { value: vec(volume.min) },
+        high: { value: vec(volume.max) },
+        hideLow: { value: vec(occluder?.min ?? volume.min) },
+        hideHigh: { value: vec(occluder?.max ?? volume.max) },
+        ink: { value: new three.Color(volume.color) },
+        density: { value: volume.density },
+        hasOccluder: { value: occluder ? 1 : 0 }
+      },
+      vertexShader:
+        'varying vec2 worldXY;void main(){worldXY=(modelMatrix*vec4(position,1.0)).xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
+      fragmentShader: fragment,
+      transparent: true,
+      depthWrite: false,
+      depthTest: false,
+      toneMapped: false
+    })
+    const sheet = new three.Mesh(surface, shader)
+    sheet.position.set(left + (right - left) / 2, bottom + (top - bottom) / 2, volume.max[2])
+    sheet.renderOrder = 1
+    group.add(sheet)
+    release.push(() => {
+      surface.dispose()
+      shader.dispose()
+    })
+  }
   return {
     object: group,
     dispose() {
@@ -132,6 +144,8 @@ export interface CameraPose {
   position: readonly number[]
   target: readonly number[]
   fov: number
+  /** 绝对帧号：宿主按实例活动窗口切片时带上，便于定位拒绝原因；没有窗口信息时缺省。 */
+  frame?: number
 }
 
 /**
@@ -149,9 +163,10 @@ export interface CameraPose {
  *    相机轨一旦改变距离或视场角，矩形就对不上当前相机。
  *
  * 前提不成立时用既有错误码 **E_BOX_EFFECTS 显式拒绝**（与「非法世界盒」同一路径、同一退出码口径），
- * 不让静默失败进成片。拒绝范围只针对「声明了盒体效果 + 该相机组合确实不满足前提」：
- *  - 没声明盒体效果的工程不受影响（合法相机、线网、未声明效果的工程照常）；
- *  - 只有主题默认相机、没有相机轨的工程也不受影响（沿用既有挂载期校验）。
+ * 不让静默失败进成片。拒绝范围只针对「声明了体积层 + 该相机组合确实不满足前提」：
+ *  - 没声明体积层（只有原生线网/遮挡或完全没有盒体效果）的实例不受影响；
+ *  - 只有主题默认相机、没有相机轨的工程也不受影响（沿用既有挂载期校验）；
+ *  - 调用方只传**该实例活动帧窗口内**的位姿：窗口外的相机运动与这一帧无关，不构成拒绝理由。
  */
 export function assertBoxEffectsCameraPoses(
   spec: BoxEffectSpec,
@@ -160,6 +175,10 @@ export function assertBoxEffectsCameraPoses(
   /** 投影矩形是按哪台相机算出来的（挂载期快照）；轨上位姿与它不一致即前提不成立。 */
   projection: { eyeZ: number; fov: number }
 ): void {
+  // 原生线网/遮挡是**真实三维几何**：任意相机位姿都由 three 正常绘制与裁剪，
+  // 没有「切片 → 屏幕矩形」这一步，也就没有下面三条前提。只有体积层的切片面消费投影。
+  if (!spec.volume) return
+  const volume = spec.volume
   for (const pose of poses) {
     const p = pose.position
     const t = pose.target
@@ -168,16 +187,23 @@ export function assertBoxEffectsCameraPoses(
     if (![p?.[0], p?.[1], p?.[2], t?.[0], t?.[1], t?.[2], fov].every((n) => Number.isFinite(n)))
       throw new Error('E_BOX_EFFECTS: camera pose is not finite')
     const eyeZ = p[2]
-    // 前提 1：对齐 −Z 切片模型。
-    if (Math.abs(p[0]) > 1e-6 || Math.abs(p[1]) > 1e-6 || Math.abs(t[0]) > 1e-6 || Math.abs(t[1]) > 1e-6)
+    // 前提 1：对齐 −Z 切片模型。视线方向必须真的是 −Z：位置与目标在 x/y 上对齐之外，
+    // 目标的 z 也必须落在 0（看原点）——只查 x/y 会把俯仰相机当成对齐，切片矩形随之错位。
+    if (
+      Math.abs(p[0]) > 1e-6 ||
+      Math.abs(p[1]) > 1e-6 ||
+      Math.abs(t[0]) > 1e-6 ||
+      Math.abs(t[1]) > 1e-6 ||
+      Math.abs(t[2]) > 1e-6
+    )
       throw new Error('E_BOX_EFFECTS: camera pose is not aligned with the -Z slice model')
-    // 前提 2：深度——相机在盒体之前，盒体在远裁面之内。
-    for (const box of [spec.volume, spec.occluder, spec.wire]) {
-      if (!box) continue
-      if (box.max[2] >= eyeZ) throw new Error('E_BOX_EFFECTS: camera pose moves inside the world box z range')
-      if (box.min[2] <= eyeZ - far)
-        throw new Error('E_BOX_EFFECTS: camera pose puts the world box beyond the far plane')
-    }
+    // 前提 2：深度——只按**切片面的消费范围**判定：切片面在 volume.max[2]，必须在相机之前
+    // 且在远裁面之内。线网/遮挡是原生三维盒，落在相机前后只是正常裁剪，不是静默空画面，
+    // 因此不拿它们去拒绝（挂载期的世界盒静态校验仍然覆盖它们）。
+    if (volume.max[2] >= eyeZ)
+      throw new Error('E_BOX_EFFECTS: camera pose moves inside the world box z range')
+    if (volume.max[2] <= eyeZ - far)
+      throw new Error('E_BOX_EFFECTS: camera pose puts the world box beyond the far plane')
     // 前提 3：静止——投影只算一次，轨上位姿必须与算投影的那台相机一致。
     if (Math.abs(eyeZ - projection.eyeZ) > 1e-6)
       throw new Error('E_BOX_EFFECTS: camera track changes the camera distance after the slice projection was computed')

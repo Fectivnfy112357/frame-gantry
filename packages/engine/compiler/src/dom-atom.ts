@@ -26,7 +26,10 @@
  *     HTML 元素上不认（属 SVG 专用属性，显式抛 E_DOM_ATTR_UNKNOWN）。
  *   - tree 节点：defs —— 受控渐变定义（linear / radial + stops + 几何），宿主建 `<defs>` 与渐变元素；
  *     `fill`/`stroke` 用 `url(#id)` 引用宿主建的渐变，引用未声明的 id 报 E_DOM_PAINT_UNKNOWN。
- *   - tree 节点：clip —— 受控矩形裁剪，宿主建 `<clipPath>` 并只挂在该节点上（同级层不受影响）。
+ *     **作用域是最近的 `<svg>` 容器**：同名 id 只在各自容器内解析，一个容器里重复声明同一个 id
+ *     属于歧义，显式拒绝（不覆盖前一个）；`set()` 静态更新沿用元素所在容器的映射，不跨根、不跨实例。
+ *   - tree 节点：clip —— 受控矩形裁剪，宿主建 `<clipPath>`（`clipPathUnits=userSpaceOnUse`）
+ *     并只挂在该节点上（同级层不受影响）；没有 SVG 祖先时显式报 E_DOM_CLIP_UNSUPPORTED。
  * 定位：`box` 恒为绝对定位（保持既有契约）；`tree` 的节点只在该节点声明了
  * x / y / right / bottom / inset / center 时绝对定位，否则按流式排版（span/行内文字要靠它）。
  * `abs: true` 对 SVG 元素同样生效（EXT-08）：否则静态流的 SVG 层会被同级的绝对定位层盖住。
@@ -48,8 +51,8 @@ export const DOM_ATOM_PAGE_INLINE = [
   '  var DEF_KEYS = { id: 1, kind: 1, stops: 1, x1: 1, y1: 1, x2: 1, y2: 1, cx: 1, cy: 1, r: 1 };',
   '  var STOP_KEYS = { offset: 1, color: 1 };',
   '  var CLIP_KEYS = { x: 1, y: 1, w: 1, h: 1 };',
-  '  var defSeq = 0;',
-  '  var defIds = {};',
+  '  function defScope(svg) { var m = svg.__fgDefs; if (!m) { m = {}; svg.__fgDefs = m; } return m; }',
+  '  function nextId(p) { var d = document; d.__fgDomSeq = (d.__fgDomSeq || 0) + 1; return "__fg-" + p + "-" + d.__fgDomSeq; }',
   '  function svgRoot(e) { var p = e; while (p) { if (p.tagName && String(p.tagName).toLowerCase() === "svg") return p; p = p.parentNode; } return null; }',
   '  function defsOf(svg) {',
   '    for (var i = 0; i < svg.childNodes.length; i++) { var c = svg.childNodes[i]; if (c.tagName && String(c.tagName).toLowerCase() === "defs") return c; }',
@@ -57,11 +60,14 @@ export const DOM_ATOM_PAGE_INLINE = [
   '    svg.insertBefore(d, svg.firstChild);',
   '    return d;',
   '  }',
-  '  function paint(v) {',
+  '  function paint(v, e) {',
   '    var s = String(v);',
   '    var m = /^url\\(#([A-Za-z0-9_-]+)\\)$/.exec(s);',
-  '    if (m) { var t = defIds[m[1]]; if (!t) throw new Error("E_DOM_PAINT_UNKNOWN: " + s); return "url(#" + t + ")"; }',
-  '    return cv(v);',
+  '    if (!m) return cv(v);',
+  '    var svg = e ? svgRoot(e) : null;',
+  '    var t = svg ? defScope(svg)[m[1]] : null;',
+  '    if (!t) throw new Error("E_DOM_PAINT_UNKNOWN: " + s);',
+  '    return "url(#" + t + ")";',
   '  }',
   '  function gnum(v, key) {',
   '    if (v === void 0 || v === null) return null;',
@@ -78,7 +84,9 @@ export const DOM_ATOM_PAGE_INLINE = [
   '      if (typeof d.id !== "string" || !d.id) throw new Error("E_DOM_SPEC_UNKNOWN: defs id");',
   '      if (d.kind !== "linear" && d.kind !== "radial") throw new Error("E_DOM_SPEC_UNKNOWN: defs kind");',
   '      if (!Array.isArray(d.stops) || d.stops.length === 0) throw new Error("E_DOM_SPEC_UNKNOWN: defs stops");',
-  '      var id = "__fg-def-" + (++defSeq);',
+  '      var scope = defScope(svg);',
+  '      if (scope[d.id]) throw new Error("E_DOM_SPEC_UNKNOWN: duplicate def id " + d.id);',
+  '      var id = nextId("def");',
   '      var g = document.createElementNS(SVGNS, d.kind === "linear" ? "linearGradient" : "radialGradient");',
   '      g.setAttribute("id", id);',
   '      if (d.kind === "linear") {',
@@ -103,7 +111,7 @@ export const DOM_ATOM_PAGE_INLINE = [
   '        g.appendChild(stop);',
   '      }',
   '      defsOf(svg).appendChild(g);',
-  '      defIds[d.id] = id;',
+  '      scope[d.id] = id;',
   '    }',
   '  }',
   '  function applyClip(e, c) {',
@@ -114,9 +122,10 @@ export const DOM_ATOM_PAGE_INLINE = [
   '    if (Number(w) <= 0 || Number(h) <= 0) throw new Error("E_DOM_SPEC_UNKNOWN: clip needs positive w and h");',
   '    var svg = svgRoot(e);',
   '    if (!svg) throw new Error("E_DOM_CLIP_UNSUPPORTED: clip needs an svg ancestor");',
-  '    var id = "__fg-clip-" + (++defSeq);',
+  '    var id = nextId("clip");',
   '    var cp = document.createElementNS(SVGNS, "clipPath");',
   '    cp.setAttribute("id", id);',
+  '    cp.setAttribute("clipPathUnits", "userSpaceOnUse");',
   '    var r = document.createElementNS(SVGNS, "rect");',
   '    r.setAttribute("x", x); r.setAttribute("y", y); r.setAttribute("width", w); r.setAttribute("height", h);',
   '    cp.appendChild(r);',
@@ -139,7 +148,7 @@ export const DOM_ATOM_PAGE_INLINE = [
   '      if (!ATTRS[k] && !okSvg) throw new Error("E_DOM_ATTR_UNKNOWN: " + String(k));',
   '      var name = ATTR_NAME[k] || k;',
   '      if (v === null || v === undefined) { e.removeAttribute(name); continue; }',
-  '      e.setAttribute(name, k === "stroke" || k === "fill" ? paint(v) : String(v));',
+  '      e.setAttribute(name, k === "stroke" || k === "fill" ? paint(v, e) : String(v));',
   '    }',
   '  }',
   '  function style(e, p, tag) {',
@@ -162,8 +171,8 @@ export const DOM_ATOM_PAGE_INLINE = [
   '      if (k === "border") { s.borderStyle = "solid"; s.borderColor = cv(v); var bw = p.borderWidth === void 0 ? 1 : p.borderWidth; s.borderWidth = typeof bw === "number" ? bw + "px" : String(bw); continue; }',
   '      if (k === "borderStyle") { s.borderStyle = String(v); continue; }',
   '      if (k === "borderColor") { s.borderColor = cv(v); continue; }',
-  '      if (k === "stroke") { if (svg) e.setAttribute("stroke", paint(v)); else s.stroke = cv(v); continue; }',
-  '      if (k === "fill") { if (svg) e.setAttribute("fill", paint(v)); else s.fill = cv(v); continue; }',
+  '      if (k === "stroke") { if (svg) e.setAttribute("stroke", paint(v, e)); else s.stroke = cv(v); continue; }',
+  '      if (k === "fill") { if (svg) e.setAttribute("fill", paint(v, e)); else s.fill = cv(v); continue; }',
   '      if (k === "display" || k === "overflow" || k === "whiteSpace" || k === "writingMode" || k === "verticalAlign" || k === "boxSizing" || k === "transform" || k === "transformOrigin" || k === "textTransform") { s[k] = String(v); continue; }',
   '      if (LENGTH[k]) { s[LENGTH[k]] = px(v); continue; }',
   '      throw new Error("E_DOM_STYLE_UNKNOWN: " + String(k));',

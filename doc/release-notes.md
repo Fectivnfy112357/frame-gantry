@@ -11,6 +11,8 @@
 行为变化（调用方可见）：
 
 - **DOM 便捷糖不再有「静默无效」的属性**（EXT-02）：HTML 元素（`div`/`span`/`strong`）上的 `width`/`height` 现在按盒模型尺寸生效（等价于 `w`/`h`），此前它们被 `setAttribute` 到元素上——不生效也不报错；其余 SVG 专用属性（`stroke`/`fill`/`viewBox`/`d`…）在 HTML 元素上**显式拒绝**（`E_DOM_ATTR_UNKNOWN`）。SVG 元素上的 `width`/`height` 仍走 attrs，语义不变。既有 53 枚组件只用 `w`/`h`，行为不变。
+- **DOM 受控渐变的引用按最近 `<svg>` 容器解析**（EXT-08）：`tree` 节点的 `defs` 映射不再是一张跨根、跨实例共用的表；同一容器内重复声明同一个 `id` 属于歧义，报 `E_DOM_SPEC_UNKNOWN`（不再静默覆盖前一个），引用本容器未声明的 `id` 仍报 `E_DOM_PAINT_UNKNOWN`。`set()` 静态更新沿用元素所在容器的映射。裁剪补上显式的 `clipPathUnits=userSpaceOnUse`（默认值本如此，现在写死，不依赖默认）。未使用 `defs`/`clip` 的工程行为不变。
+- **盒体效果与相机轨同时出现时，前提只按实例活动帧窗口校验**（EXT-09）：宿主不再把整片相机轨交给每个三维实例——窗口外的相机运动不构成拒绝理由；对齐前提补上**目标 z 必须为 0**（俯仰相机不再被当成 −Z 对齐）；深度前提只按**体积切片面**判定（线网／遮挡是原生三维盒，不消费切片）。只声明线网／遮挡（没有 `volume`）是合法输入，空规格报 `E_BOX_EFFECTS`。未声明体积层的工程行为不变。
 - **装配阶段拒绝的建议臂不再自指**（EXT-01）：阶段被拒时，建议里不再出现被拒的那一档（也不会建议能力旗标不齐的阶段）。错误码 `E_ASM_STAGE_MISMATCH`、指针与退出码不变。
 - **受控调色的作用层必须显式声明**（EXT-04）：LUT 资产可带 `scope`（`scene`／`film`）；缺声明报 `E_GRADE_SCOPE_UNDECLARED`，`film` 还必须写 `includesDisplayReference: true`（否则 `E_GRADE_FILM_UNDECLARED`）。声明了 `scene` 的 LUT 进 three 合成趟（显示参考层之前），声明了 `film` 的 LUT 进编码滤镜链（含 UI/字幕/视频层）。恒等 LUT 不改色；场景与全片各碰一次 sRGB 域仍被拒（`E_GRADE_DOMAIN_TWICE`）。**未声明 LUT 的工程行为逐字不变**。`renderFilm` 这条路径不接全片臂（拿不到组件目录就不猜）。
 - **粒子与路径共用唯一时钟**（EXT-09）：`motionPhase` 从 `@framegantry/det` 包根导出；粒子按同一时钟采样并受共用预算约束（`hold=0` 时逐帧读数与按帧号采样一致，**画面不变**）；宿主给组件多一个 `ctx.frames`（实例帧数）。

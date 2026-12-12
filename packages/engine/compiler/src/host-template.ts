@@ -270,8 +270,9 @@ function bootstrap(
     '  var DURATION = ' + plan.durationFrames + ';',
     // A03：镜头尺度参照解出的逐帧位姿。没有它时这一行是 null，相机仍由组件自己管。
     '  var CAMERA_TRACK = ' + JSON.stringify(cameraTrack ?? null) + ';',
-    // EXT-09：相机轨位姿表（去掉空帧）。盒体效果用它校验切片投影的前提（three-page.ts）。
-    '  var CAMERA_POSES = CAMERA_TRACK ? (function () { var out = []; for (var ci = 0; ci < CAMERA_TRACK.length; ci++) { var cp = CAMERA_TRACK[ci]; if (cp) out.push({ position: cp.position, target: cp.target, fov: cp.fov }); } return out; })() : [];',
+    // EXT-09：盒体效果的相机前提只按**该实例的活动帧窗口**取位姿：窗口外的相机运动与这一帧无关，
+    // 拿整片相机轨去拒绝会误杀别的段落。window 为 null（没有相机轨）时整段前提校验跳过。
+    '  var CAMERA_POSES = CAMERA_TRACK ? function (s, e) { var out = []; for (var cf = s; cf < e; cf++) { var cp = CAMERA_TRACK[cf]; if (cp) out.push({ frame: cf, position: cp.position, target: cp.target, fov: cp.fov }); } return out; } : null;',
     // EXT-09：前提被违反的盒体效果升级成「出帧前失败」——不进成片，也不静默空画面。
     '  var FATAL = null;',
     '  function fatal(e) { var m = String((e && e.message) || e || ""); if (m.indexOf("E_BOX_EFFECTS:") === 0 && !FATAL) FATAL = e; throw e; }',
@@ -372,7 +373,7 @@ function bootstrap(
     '    if (!c || !el) continue;',
     '    var threeApi = null;',
     '    if (inst.t && THREE_RT) {',
-    '      try { threeApi = THREE_RT.create(el, inst.t, CAMERA_POSES); } catch (err3) { console.error("three adapter failed", inst.p, err3 && err3.message); }',
+    '      try { threeApi = THREE_RT.create(el, inst.t, CAMERA_POSES ? CAMERA_POSES(inst.s, inst.e) : null); } catch (err3) { console.error("three adapter failed", inst.p, err3 && err3.message); }',
     '    }',
     '    var pixiApi = null;',
     '    if (inst.x && PIXI_RT) {',
