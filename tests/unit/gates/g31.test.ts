@@ -141,7 +141,7 @@ test('GT-G31-04 waiver 缺审批方或已过期 → DELIVER-WAIVER-INVALID', () 
   assert.ok(has(samePerson, 'G31/DELIVER-WAIVER-INVALID'))
 })
 
-test('GT-G31-05/06/09 非 pass / 故障注入 → 阻断', () => {
+test('GT-G31-05 GT-G31-09 非 pass / 故障注入 → 阻断', () => {
   const nonPass = run(
     ctx({
       priorVerdicts: [

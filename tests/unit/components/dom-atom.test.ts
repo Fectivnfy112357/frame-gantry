@@ -146,3 +146,25 @@ test('UT-QC-18 dom.tree：SVG text 叶与 x/y 的属性/样式分流', () => {
   cap.set({ attrs: { x: 24, y: 12 } })
   assert.equal(textNode.el.attrs.x, '24')
 })
+
+test('UT-DOM-ZERO-01 初始和更新时零坐标仍定位，普通行内文字保持流式', () => {
+  const styles: Record<string, string>[] = []
+  const dom = new Function('document', 'return ' + DOM_ATOM_PAGE_INLINE)({
+    createElement() {
+      const style = {}
+      styles.push(style)
+      return { style, appendChild() {}, setAttribute() {} }
+    }
+  })({ appendChild() {} }, {})
+  dom.tree({
+    tag: 'div',
+    style: { x: 0, bottom: 0 },
+    children: [{ id: 'word', tag: 'span', style: { center: false } }]
+  })
+  assert.equal(styles[0]?.position, 'absolute')
+  assert.equal(styles[0]?.bottom, '0px')
+  assert.equal(styles[1]?.position, undefined)
+  dom.get('word').set({ y: 0 })
+  assert.equal(styles[1]?.position, 'absolute')
+  assert.equal(styles[1]?.top, '0px')
+})

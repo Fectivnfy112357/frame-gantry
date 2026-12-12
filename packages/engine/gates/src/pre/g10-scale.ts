@@ -1,3 +1,4 @@
+import { resolutionPresetFor } from '@framegantry/runtime'
 import { statfsSync } from 'node:fs'
 import { makeVerdict } from '../index.ts'
 import { effectiveOrDefault } from '../thresholds-policy.ts'
@@ -12,6 +13,28 @@ export const g10: Gate = {
   run(ctx: GateContext) {
     const out = []
     const plan = ctx.plan
+    if (
+      (plan.outputWidth !== plan.compositionWidth || plan.outputHeight !== plan.compositionHeight) &&
+      !resolutionPresetFor(plan.outputWidth, plan.outputHeight)
+    ) {
+      out.push(
+        makeVerdict({
+          gateId: 'G10',
+          ruleId: 'G10/SCALE-RESOLUTION',
+          status: 'block',
+          objectKind: 'project',
+          objectId: plan.compositionId,
+          field: 'outputWidth/outputHeight',
+          current: plan.outputWidth + 'x' + plan.outputHeight,
+          limit: 'composition size or host preset',
+          remediation: 'use the original dimensions or a supported resolution preset',
+          evidence: 'plan.json#/outputWidth',
+          stage: 'A',
+          inputTrust: ['B'],
+          semantic: 'F3'
+        })
+      )
+    }
     const budget = effectiveOrDefault('pixelBudget', ctx.project.thresholds)
     const pixels = plan.durationFrames * plan.compositionWidth * plan.compositionHeight
     if (typeof budget.value === 'number' && pixels > budget.value) {

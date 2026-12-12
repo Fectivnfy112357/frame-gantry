@@ -176,10 +176,8 @@ export async function runGates(stage: GateStage, ctx: GateContext): Promise<Gate
 
 | 情形 | 行为 |
 |---|---|
-| `plan.gates` 缺某道门 | 该门不跑；G31(1) 断言 `gatesExecuted ⊇ plan.gates` 仍成立（因为 plan 自己没声明）——**这正是跳过门禁的攻击面**，所以 `plan.gates` 由 `sdk/compile` 从 `entry` 推导，调用者不能直接写 |
-| `entry==='full'` | `plan.gates` = 全部**在役 26 道**（含 PUB 段；G22/G24/G26 已退役，不在 `ALL_GATES` 里） |
-| `entry==='render'` | `plan.gates` = A/B/C/M 段（不含 P/PUB），fingerprint `status:'unverified'` |
-| 调用者声明「严格隔离」 | `plan.gates` 追加 G24，且 G24 从 warn 升为 block（按需加载层三的承诺切换，见 development §3.3） |
+| 编译装配图 | `compiler/src/assembly.ts` 将 `plan.gates` 初始化为空，CLI 返回 `unverified`。空清单不能证明执行过发布检查。 |
+| 独立执行 G31 | 将提交的已执行门禁与计划声明比对，缺项按 G31 门卡处理。 |
 
 ## 4. 门禁总表：编号 29 个、在役 26 道（实现位置 / 段 / 输入等级 / 裁决 / 用例前缀）
 
@@ -255,7 +253,7 @@ export async function runGates(stage: GateStage, ctx: GateContext): Promise<Gate
 | 判据（3b） | 渲染期读 `resolvedTheme`的token 必须 ∈ 该实例的 `consumes`；越权读计数 `=== 0`。**观测口径**：日志缺失或没有哨兵 → `THEME-GUARD-UNOBSERVED` 判 `needs-evidence`，**不得**把「没有观测到」当成「0 次越权读」给 pass |
 | 裁决 | block（F1）。3a的`LINT-THEME-001` 命中若带三要素 waiver → warn（架构 §6.6） |
 | 消息样例 | `[G3/THEME-UNRESOLVED] object=component:shot.stat-panel@2.0.0 field=manifest.themeTokens.consumes[2] current=color.accentAlt limit=must exist in theme.dark-grid remediation=add color.accentAlt to theme.dark-grid semantic tokens or remove it from consumes evidence=components/shots/open/manifest.json:17 measuredBy=internal@0.1.0` |
-| 用例 | `GT-G03-01` 未解析 token / `GT-G03-02` 循环引用 / `GT-G03-03` override 新增 token / `GT-G03-04` `consumes` 缺 token / `GT-G03-05` 字面色值（001）/ `GT-G03-06` 字体族字面量（002）/ `GT-G03-07` three 参数直写（006）/ `GT-G03-08` 越权读（3b）/ `GT-G03-11` 注入值与主题包不一致（MISMATCH；**原编号 `GT-G03-09`，因测试侧已占用而改为 `GT-G03-11`**；本项目前无测试断言）/ `GT-G03-09` 哨兵缺失 → `THEME-GUARD-UNOBSERVED`（`needs-evidence`）/ `GT-G03-10` 哨兵存在且有越权行 → `THEME-UNAUTHORIZED-READ`（block）/ `GR-G03-04` 哨兵存在且无越权 → pass / `GR-G03-01` 合法两主题 / `GR-G03-02` 合法 waiver / `GR-G03-03` generic family 允许（`type.family.*` 解析为 `serif` 时允许 `serif`） |
+| 用例 | `GT-G03-01` 未解析 token / `GT-G03-02` 循环引用 / `GT-G03-03` override 新增 token / `GT-G03-04` `consumes` 缺 token / `GT-G03-05` 字面色值（001）/ `GT-G03-06` 字体族字面量（002）/ `GT-G03-07` three 参数直写（006）/ `GT-G03-08` 越权读（3b）/ `GT-G03-11` 注入值与主题包不一致（MISMATCH；**原编号 `GT-G03-09`，因测试侧已占用而改为 `GT-G03-11`**）/ `GT-G03-09` 哨兵缺失 → `THEME-GUARD-UNOBSERVED`（`needs-evidence`）/ `GT-G03-10` 哨兵存在且有越权行 → `THEME-UNAUTHORIZED-READ`（block）/ `GR-G03-04` 哨兵存在且无越权 → pass / `GR-G03-01` 合法两主题 / `GR-G03-02` 合法 waiver / `GR-G03-03` generic family 允许（`type.family.*` 解析为 `serif` 时允许 `serif`） |
 
 #### G4 组件契约（A）
 
@@ -266,7 +264,7 @@ export async function runGates(stage: GateStage, ctx: GateContext): Promise<Gate
 | 判据 | ① manifest schema 合法（18 字段 = 16 必填 + `layout`/`slots` 可选，development §2.4/§2 全覆盖）；② `manifestVersion` 与 `MANIFEST_VERSION` 兼容（主版本相等），且**旧版本清单声明新类型即拒绝**：`manifestVersion` 低于该 `kind` 取值的引入版本时，出现 `assets[].kind` → `G4/COMP-VERSION-NEWTYPE` 阻断（不得静默当 `other`）。**按取值判**：`kind` 字段自 1.1.0 引入、`character`/`timeline`/`camera-plan`/`palette` 四个取值自 1.2.0 引入，两行版本都取自 `schema/src/manifest.ts` 的 `ASSET_KIND_SINCE` 与 `ASSET_KIND_INTRODUCED`（不在此另抄数字）——一刀切到最新版本会把 1.1.0 清单声明旧 kind 也判红；③ `granularity` 嵌套合法：父的 `children.allowedGranularity` 含子的 `granularity`，且 `atom` 只能是叶子；④ 深度 `<= 4`（根 depth=1）；⑤ `parentStart <= childStart` 且 `childEnd <= parentEnd`；⑥ `maxInstancesPerProject` 未超；⑦ `modality × renderMode`：`no-3d` 下不得有 `modality==='three'`（`COMP-MODE`，**F3**）；⑧ **归因完备**：从 `components[]` 重算的区间表覆盖 `[0, durationFrames)`、无空档、每项 `active ⊆ components`、区间数 `<= 2*N+1`；⑨ `moduleDigest` 与落盘 bundle 重算值相等；⑩ 每个 `components[].id` 能在 registry 解析到 manifest（原语不在其中，development §3.5） |
 | 裁决 | block（F1）；⑦ 为 `RefuseError` → F3，退出码 11，消息必须给两条路（改模式 / 去掉 three 组件） |
 | 消息样例 | `[G4/COMP-MODE] object=component:effect.particles-3d@1.0.0 field=manifest.modality current=three limit=dom or pixi when renderMode=no-3d remediation=remove the three component or set renderMode to standard evidence=plan.json#/components/7 measuredBy=internal@0.1.0` |
-| 用例 | `GT-G04-01` 深度 5 / `GT-G04-02` 子区间越界 / `GT-G04-03` `no-3d` 引用 three / `GT-G04-04` 归因空档 / `GT-G04-05` `moduleDigest` 不符 / `GT-G04-06` 未知 id（原语误用）/ `GT-G04-07` `atom` 作父节点 / `GT-G04-08` 归因区间形状异常 / `GT-G04-09` `maxInstances` 超限 / `GT-G04-KIND-01` 1.0.0 清单声明 `kind` → `COMP-VERSION-NEWTYPE` / `GR-G04-KIND-02` 1.1.0 清单声明旧 kind 不触发 / `GT-G04-KIND-04` 1.1.0 清单声明 `palette`（1.2.0 引入）→ 阻断 / `GR-G04-KIND-05` 1.2.0 清单声明 `palette` 不触发 / `GR-G04-KIND-06` 1.1.0 清单声明 `texture` 仍不触发 / `GR-G04-01` 合法四层嵌套 / `GR-G04-02` 合法 `atom` 叶子 / `GR-G04-03` 合法 `no-3d` 全 DOM |
+| 用例 | `GT-G04-01` 深度 5 / `GT-G04-02` 子区间越界 / `GT-G04-03` `no-3d` 引用 three / `GT-G04-04` 归因空档 / `GT-G04-05` `moduleDigest` 不符 / `GT-G04-06` 未知 id（原语误用）/ `GT-G04-07` `atom` 作父节点 / `GT-G04-08` 归因区间形状异常 / `GT-G04-09` `maxInstances` 超限（待版本裁决，冻结清单没有此字段） / `GT-G04-KIND-01` 1.0.0 清单声明 `kind` → `COMP-VERSION-NEWTYPE` / `GR-G04-KIND-02` 1.1.0 清单声明旧 kind 不触发 / `GT-G04-KIND-04` 1.1.0 清单声明 `palette`（1.2.0 引入）→ 阻断 / `GR-G04-KIND-05` 1.2.0 清单声明 `palette` 不触发 / `GR-G04-KIND-06` 1.1.0 清单声明 `texture` 仍不触发 / `GR-G04-01` 合法四层嵌套 / `GR-G04-02` 合法 `atom` 叶子 / `GR-G04-03` 合法 `no-3d` 全 DOM |
 
 #### G5 资产（A）
 
@@ -310,7 +308,7 @@ export async function runGates(stage: GateStage, ctx: GateContext): Promise<Gate
 | 判据 | ① `document.fonts.ready` 在 `readinessTimeoutMs`（默认 15000）内 resolve，**且**每个被 `theme.type.family.*` 声明引用的族满足 `document.fonts.check('16px "<family>"') === true` **且** 该 `FontFace.status === 'loaded'`（仅 `ready` 不足，见下）；② 每个 `drawContract.awaitReady` 的实例其 `__ready` resolve；③ 所有 `<img>` `naturalWidth > 0`；④ 主判据全过、但 `performance.getEntriesByType('resource')` 中有未 `responseEnd` 条目 → `warn`（`READY-RESOURCE-PENDING`，进 §1.1 的 warn 白名单；**不得**升 `needs-evidence`，否则 G31(5) 会让交付死锁，且 G28 在候选 Chrome 上跑 G8 时跨版本差异会误伤）；⑤ 探针本身超时 → `needs-evidence` 而非 block（无法区分「环境慢」与「页面坏」） |
 | 裁决 | block（F1）/ `needs-evidence`（探针超时） |
 | 消息样例 | `[G8/READY-FONTS-TIMEOUT] object=instance:shot.title-push@1.2.0/children[0] field=drawContract.awaitReady current=timeout after 15000ms limit=resolved within 15000ms remediation=await document.fonts.ready in mount() or mark drawContract.awaitReady=false evidence=out/probe/report.json#/ready/fonts measuredBy=chrome@<observed-version>` |
-| 用例 | `GT-G08-01` 字体未就绪 / `GT-G08-02` `__ready` 不 resolve / `GT-G08-03` 图片 0 宽 / `GT-G08-04` 就绪时仍有 pending → `warn`（不是 block） / `GN-G08-05` 探针超时 → `needs-evidence` / `GT-G08-06` **字体 404 但 `fonts.ready` 正常 resolve** → 仍必须 block（`FONT-FALLBACK`，新增；这是 SIL-05 的单测形态） / `GR-G08-01` 全部就绪 / `GR-G08-02` `awaitReady:false` 的纯同步组件不被要求 |
+| 用例 | `GT-G08-01` 字体未就绪 / `GT-G08-02` `__ready` 不 resolve / `GT-G08-03` 图片 0 宽 / `GN-G08-04` 就绪时仍有 pending → `warn`（不是 block） / `GN-G08-05` 探针超时 → `needs-evidence` / `GT-G08-06` **字体 404 但 `fonts.ready` 正常 resolve** → 仍必须 block（`FONT-FALLBACK`，新增；这是 SIL-05 的单测形态） / `GR-G08-01` 全部就绪 / `GR-G08-02` `awaitReady:false` 的纯同步组件不被要求 |
 
 **为什么仅 `document.fonts.ready` 不足以判「字体就绪」**〔规范〕：CSS Font Loading §1.2 规定，`FontFace` 加载**失败**时把它移入 `[[FailedFonts]]`、并从 `LoadingFonts` 移除，若该列表已空则「switch the FontFaceSet to loaded」——也就是**失败也会让 `ready` resolve**。因此的G8① 在字体 404 时会通过，组件静默回退到 `serif`，而这正是架构 §4.4 想拦的「看起来对、实际换字体」类失败。改成 `check()` + `status==='loaded'` 双条，并把该场景补成 SIL-05（§7）。
 
@@ -329,7 +327,7 @@ export async function runGates(stage: GateStage, ctx: GateContext): Promise<Gate
 
 | 项 | 内容 |
 |---|---|
-| 实现位置 | `gates/src/pre/g10-scale.ts`（渲前）＋ `gates/src/mid/g10b-recheck.ts`（首帧后复判，仍归 G10） |
+| 实现位置 | `gates/src/pre/g10-scale.ts`（渲前）＋ `runtime/src/watchdog.ts` 与 `runtime/src/index.ts`（首帧后复判，仍归 G10） |
 | 输入 | `plan`（**B**）、`statfs` 可用空间（**B**）、首帧实测文件大小（**B**） |
 | 判据 | ① `durationFrames * width * height <= pixelBudget`（默认 4800×3840×2160）；② `frames * ceil(width*height*4*1.05) <= freeBytes * 0.9`；③ `fps ∈ {24, 30, 60}`（**刻意窄于宿主能力**：宿主收 1–240 的整数或 `30000/1001` 类有理数；本文只承诺这三档，其余走 F3 拒绝，理由是可复现口径要求单一时基）；分辨率必须是「合成自身尺寸」或宿主预设集合 `{1080p, 1440p, 2160p} × {landscape, portrait, square}`（`720p` 在宿主无对应预设，见 development §3.7）；④ 首帧渲出后用实测大小替换单帧上界重判一次，仍超 → block 并 kill（保留已渲帧与日志，退出码 10，§8 A10）；⑤ `plan.reproStrategy !== 'none'` 时磁盘与耗时预算按 **2×** 计（新增字段：写「若本次启用 G22」但 plan 里没有这个开关，判据不可执行） |
 | 裁决 | block（超预算）/ warn（`>= 80%` 预算，F4） |
@@ -353,7 +351,7 @@ export async function runGates(stage: GateStage, ctx: GateContext): Promise<Gate
 | S2 auto 回退到软件 | argv 缺 `--no-browser-gpu`（G11c 已阻断，仅在对照运行出现） | **三项，无** `--disable-gpu-compositing` |
 | S3 `requiresWebGpu` 为真 | 组件声明 `requiresWebGpu`（schema 层已拒绝，仅用于证明宿主行为） | 三项**加** `WEBGPU_FLAG`、**无** `--disable-gpu-compositing` |
 
-**因此「单一期望集」在 S2/S3 上必然误 block**；`captureMode` 在三分支下都期望 `screenshot`（承诺参数固定走截图路径，实测）；要求 G11b 按 `(argv 含 --no-browser-gpu) × (requiresWebGpu)` 选分支，且 S1 是承诺模式的唯一通过分支。用例：`GR-G11-04`（S1 通过）、`GN-G11-10`（S2 → 期望集不匹配而 block）、`GN-G11-11`（S3 → 命中 `requiresWebGpu` 时 `RefuseError`，不进比对）。
+**因此「单一期望集」在 S2/S3 上必然误 block**；`captureMode` 在三分支下都期望 `screenshot`（承诺参数固定走截图路径，实测）；要求 G11b 按 `(argv 含 --no-browser-gpu) × (requiresWebGpu)` 选分支，且 S1 是承诺模式的唯一通过分支。用例：`GR-G11-04`（S1 通过）、`GN-G11-11`（S2 → 期望集不匹配而 block）、`GN-G11-12`（S3 → 命中 `requiresWebGpu` 时 `RefuseError`，不进比对）。
 
 | 项 | 内容 |
 |---|---|
@@ -368,7 +366,7 @@ export async function runGates(stage: GateStage, ctx: GateContext): Promise<Gate
 |---|---|
 | 实现位置 | `gates/src/mid/g12-exit.ts` |
 | 输入 | 退出码/信号（**X**）、完整日志（**X**）、每个匹配模式的正向 fixture（**X** 的准入条件） |
-| 判据 | ① `exitCode === 0` 且 `signal === null`；② **元数据优先**（B 类输入，来自 `--debug`的`[INFO] [Render:trace] {json}` 行）：`RenderMetaEvent[].status` 不得出现 `'error'`，`phase` 不得停在 `browser_probe`（卡在探针）；**`forceScreenshot` 不作判据**——实测在承诺参数下它恒为 `true`（它是「已解析为截图路径」的标记，不是失败信号），只作记录；`captureMode` 见 G11b；③ 元数据与 `artifact.hostHtmlDigest` 交叉：`meta.compositionHash` 必须能对应本次编译产物（新增 `META-COMPOSITION-MISMATCH`——这是唯一能证明「宿主真的渲了我们编译的那份 HTML」的证据，完全没有）；④ 文本日志仍作交叉证据，**只保留已证实会出现的 4 条**（`sub_timeline_readiness_timeout`、`No composition found`、`falling back to screenshot`、`Failed to load`），且 `Failed to load` **必须带豁免集**（`favicon.ico`、`/__ready` 探针请求），否则与 G9 `GR-G09-02`/G24 `GR-G24-01`的favicon 豁免冲突；⑤ 白名单两项（`GPU stall due to ReadPixels`、`PCFSoftShadowMap deprecated`，后者由 three 经宿主转发）只告警；⑥ trace 缺失按两分处理：`argv` 不含 `--debug` → 这是构造缺陷，由 G11c 阻断（不在 G12 判）；含 `--debug` 但 trace 行缺失/截断 → `needs-evidence`（见 §7 SIL-06）；trace 在、日志缺失 → 以 trace 为准，不阻断；⑦ 超时只记不重复报（归属 G15） |
+| 判据 | ① `exitCode === 0` 且 `signal === null`；② **元数据优先**（B 类输入，来自 `--debug`的`[INFO] [Render:trace] {json}` 行）：`RenderMetaEvent[].status` 不得出现 `'error'`，`phase` 不得停在 `browser_probe`（卡在探针）；**`forceScreenshot` 不作判据**——实测在承诺参数下它恒为 `true`（它是「已解析为截图路径」的标记，不是失败信号），只作记录；`captureMode` 见 G11b；③ 元数据与 `artifact.hostHtmlDigest` 交叉：`meta.compositionHash` 必须能对应本次编译产物。`GT-G12-06` 分别核对 SDK 入口摘要与作业目录 `compiled/index.html` 的宿主摘要，后者取 SHA-256 前 16 位。两个文件经过不同编译步骤，不能直接比对两个哈希。缺作业证据报 `needs-evidence`；④ 文本日志仍作交叉证据，**只保留已证实会出现的 4 条**（`sub_timeline_readiness_timeout`、`No composition found`、`falling back to screenshot`、`Failed to load`），且 `Failed to load` **必须带豁免集**（`favicon.ico`、`/__ready` 探针请求），否则与 G9 `GR-G09-02`/G24 `GR-G24-01`的favicon 豁免冲突；⑤ 白名单两项（`GPU stall due to ReadPixels`、`PCFSoftShadowMap deprecated`，后者由 three 经宿主转发）只告警；⑥ trace 缺失按两分处理：`argv` 不含 `--debug` → 这是构造缺陷，由 G11c 阻断（不在 G12 判）；含 `--debug` 但 trace 行缺失/截断 → `needs-evidence`（见 §7 SIL-06）；trace 在、日志缺失 → 以 trace 为准，不阻断；⑦ 超时只记不重复报（归属 G15） |
 | 裁决 | block（F1）/ warn（白名单两模式）/ `needs-evidence`（日志丢失） |
 | 消息样例 | `[G12/CAPTURE-FALLBACK] object=media:frames field=renderMeta.captureMode current=beginframe at phase capture_strategy limit=screenshot (REQUIRED_FLAGS --experimental-fast-capture=false) remediation=keep --experimental-fast-capture=false and check the Chrome version lock evidence=out/hyperframes.log#L49 measuredBy=hyperframes@<lockfile>` |
 | 用例 | `GT-G12-01` exit 1 / `GT-G12-02` 日志含 readiness timeout / `GT-G12-03` 元数据 `phase` 停在 `browser_probe` / `GT-G12-04` 元数据 `status==='error'` 而 exit 0 / `GN-G12-05` trace 缺失 → `needs-evidence` / `GT-G12-06` `compositionHash` 与产物不符 / `GR-G12-01` 仅 GPU stall 告警 / `GR-G12-02` exit 0 且元数据与日志都干净 / `GR-G12-03` favicon 404的`Failed to load` 被豁免 |
@@ -382,7 +380,7 @@ export async function runGates(stage: GateStage, ctx: GateContext): Promise<Gate
 | 判据 | ① `count === durationFrames`；② 每帧尺寸 == **`plan.outputWidth/Height`**（拆分字段，见 development §2.3.1：传 `--resolution` 时输出尺寸由 deviceScaleFactor 决定，与合成尺寸不同）；③ 命名 `frame_%06d.png` 连续无缺号（`gaps.length === 0`）；④ **抽样集合固定**：首帧、末帧、每个切点帧、随机 2 帧（随机源 = `plan.seed`，可复现）；每个抽样帧用 `--start/--end`（帧→秒换算，development §3.7）**独立渲一次，同一帧渲两次**，比较 `frameFileSha256` 全等（`drawAt` 幂等）；⑤ 文件 mtime 单调不减，并与宿主元数据的 `framesCompleted` 序列双源交叉（`heartbeatIndex` **在锁定版本的实测里不存在**，不要引用它；`framesCompleted` 单调递增才说明渲染在推进）。`--debug` 未启用 → G11c 已阻断；`--debug` 启用但 trace 行缺失 → `needs-evidence`（区分「通道未启用」与「通道启用但事件缺失」，见 §2）；⑥ 重放请求的帧数超过 `durationFrames` 时 `FRM-RANGE`；⑦ **P1 追加**：`GT-G14-06` 随机 20 个帧号各自独立 seek（nightly，架构 §7.3 的「自动切点未标定」的验收条件；只固定 4~5 个抽样点，窄于上游验收项）；⑧ **DET-007（Phase D；适用范围见下）**：**three 实例**（`modality === 'three'` 或 `capabilities.requiresThree === true`）且 `drawContract.perFrameRender === true` 时，宿主每帧输出的 `__renderSdk:render-count` 必须满足 `renders === draws` 且 `renders >= 活跃帧数`；通道缺失 → `needs-evidence`（不得当 0 判 pass）。**为什么加 three 限定**：DET-007 的失败模式是「three 未每帧显式 `renderer.render`」，只有 three 通道存在这个调用；而 DOM 组件也把 `drawContract.perFrameRender` 设为 true（语义是「宿主每帧调用 drawAt」），照字面按该字段判会让既有 DOM 工程（`SIL-01-a/d`、`E2E-01`）在根本没有 three 调用的情况下被判 `needs-evidence`（实测变红）。收窄只排除不可能发生的失败模式，**three 实例上仍然强制 `renders === draws`**；本条判据是 Phase D 新增，此前不存在，因此不存在「原本能抓、现在放过」的缺口 |
 | 裁决 | block（F1） |
 | 消息样例 | `[G14/FRM-COUNT] object=media:frames current=213 limit=240 remediation=fix the composition root marker so all frames are captured and re-render evidence=out/demo/frames (213 files) measuredBy=internal@0.1.0` |
-| 用例 | `GT-G14-01` 帧数少（`fx-no-root`，**仅 `--force G6` 路径可达**，见 SIL-02）/ `GT-G14-02` 输出尺寸与 `outputWidth/Height` 不符 / `GT-G14-03` 缺号 / `GT-G14-04` 非幂等（专造跨帧累加状态的组件）/ `GT-G14-05` 抽样集合漏末帧（回归：证明集合是固定的）/ `GT-G14-06` 随机 20 帧独立 seek（nightly）/ `GR-G14-01` 240 帧全合法 / `GR-G14-02` `--resolution` 生效时输出尺寸 == 预设尺寸且合成尺寸不变 / `GT-G14-07` `renders != draws` → `DET-007-PER-FRAME-RENDER` block / `GR-G14-07` 每帧各渲染一次不报 / `GN-G14-07` 无观测通道 → `needs-evidence` / `GR-G14-08` `perFrameRender=false` 的实例不参与 |
+| 用例 | `GT-G14-01` 帧数少（使用缺帧夹具）/ `GT-G14-02` 输出尺寸与 `outputWidth/Height` 不符 / `GT-G14-03` 缺号 / `GT-G14-04` 非幂等（专造跨帧累加状态的组件）/ `GT-G14-05` 抽样集合漏末帧（回归：证明集合是固定的）/ `GT-G14-06` 随机 20 帧独立 seek（nightly）/ `GR-G14-01` 240 帧全合法 / `GR-G14-02` `--resolution` 生效时输出尺寸 == 预设尺寸且合成尺寸不变 / `GT-G14-07` `renders != draws` → `DET-007-PER-FRAME-RENDER` block / `GR-G14-07` 每帧各渲染一次不报 / `GN-G14-07` 无观测通道 → `needs-evidence` / `GR-G14-08` `perFrameRender=false` 的实例不参与 |
 
 **帧数少为何归 G14 而不是 G6**：G6 判「标记在不在」，G14 判「产出够不够」。两者独立性来源不同（落盘 HTML vs 输出文件计数），构成架构 §4.4 的「缺结构标记 → 静默少帧」那一类的主拦 + 兜底。
 
@@ -450,7 +448,7 @@ export async function runGates(stage: GateStage, ctx: GateContext): Promise<Gate
 | 判据 | ① `abs(lufs - target) <= lufsTolerance`（默认 1.0 LU）；② `truePeakDbtp <= tpLimit`；③ 有声区域（有音轨且非声明静音段）不得出现 `>= 0.5s` 静音；④ 采样率/声道/时长与**音频声明（`AudioTrack.sampleRate/channels/durationSeconds`）**一致（`encodeSpec` 里没有这两个字段）；采样率未声明时按下限 48000 判；⑤ 目标缺值 → `needs-threshold`（**永不给 pass**，[gates](gates.md) §5 G21）；⑥ 几乎全静音（`silenceRatio > 0.99`）→ `block`（`AUD-SILENCE-INPUT`，卡上只允许 block / needs-threshold，由 warn 改回） |
 | 裁决 | block / `needs-threshold` |
 | 消息样例 | `[G21/AUD-THRESHOLD-MISSING] object=project:demo-open field=thresholds.lufs current=<missing> limit=explicit -16 LUFS from requirements ruling remediation=set thresholds.lufs and thresholds.truePeakDbtp, or accept status unverified evidence=out/audio-measure.json measuredBy=ffmpeg@<lockfile>` |
-| 用例 | `GT-G21-01` LUFS 偏离 / `GT-G21-02` TP 超限 / `GT-G21-03` 有声区静音 / `GT-G21-04` 无阈值 → `needs-threshold` / `GT-G21-05` 采样率不符 / `GR-G21-01` 目标内 / `GR-G21-02` 声明静音段不误伤 |
+| 用例 | `GT-G21-01` LUFS 偏离 / `GT-G21-02` TP 超限 / `GT-G21-03` 有声区静音 / `GN-G21-04` 无阈值 → `needs-threshold` / `GT-G21-05` 采样率不符 / `GR-G21-01` 目标内 / `GR-G21-02` 声明静音段不误伤 |
 
 #### G22 复渲一致（P）——**已退役，判据与代码保留**
 
@@ -570,7 +568,7 @@ export async function runGates(stage: GateStage, ctx: GateContext): Promise<Gate
 | 判据 | (1) `gatesExecuted ⊇ plan.gates`，**但区分两种缺项**：`skippedByChoice`（入口未声明该段）→ 阻断；`skippedByBlock`（前段已 block 导致该段未执行）→ 只记录、不重复报 `DELIVER-GATE-SKIP`（会把「因为 G6 block 而没渲」误报成「跳门」，且 remediation「run the missing gates」不可执行）；(2) 每个 `forcedGates` 有 `reason` + `operator`；(3) `forcedGates.length > 0` **或** `envDriftAllowed === true` 时 `status !== 'qualified'`（按 §8 A8 扩展）；(4) 每个 waiver 有三要素且未过期；(5) `status==='qualified'` 时不存在 `not-implemented/needs-threshold/needs-evidence` 项：前两者一律阻断，`needs-evidence` 阻断但允许 `--force G31 --reason` 留痕放行；(6) `faultInjectionFlags.length > 0` → **一律拒绝**（不论 force），因为这类 run 为了复现故障故意关掉了 `--strict`/`--no-best-effort`，它的产物不能当交付物；(7) `entry === 'render'`（`gatesExecuted` 不含 P 段）→ 拒绝（§8 A11 的落地形式） |
 | 裁决 | block（`needs-evidence` 可 force 留痕） |
 | 消息样例 | `[G31/DELIVER-GATE-SKIP] object=project:demo-open field=fingerprint.gatesExecuted current=["G1","G2","G3","G4","G5","G6","G7","G9","G10"] limit=must include G8, G11, G12, G14, G15, G17-G24, G25-G31 per plan.gates remediation=run the missing gates or record them in forcedGates with a reason evidence=out/fingerprint.json#/gatesExecuted measuredBy=internal@0.1.0` |
-| 用例 | `GT-G31-01` 跳门（`skippedByChoice`）/ `GT-G31-02` force 无 reason / `GT-G31-03` envDrift 且 qualified / `GT-G31-04` waiver 过期 / `GT-G31-05` qualified 且有 `not-implemented` / `GT-G31-06` qualified 且有 `needs-threshold` / `GT-G31-07` `needs-evidence` 被 force 放行（断言 status 变 unverified）/ `GT-G31-08` **`entry==='render'` 的产物被 publish 拒绝**（新增：与原交付计划的两处引用共用一个不存在的 id `GT-GR-G31-01`，本 id 是它的正名）/ `GT-G31-09` 带 `faultInjectionFlags`的run 被拒绝 / `GR-G31-01` `skippedByBlock` 不报跳门（前段 block 时 G31 仍 pass）/ `GR-G31-02` 合法交付产物全过 |
+| 用例 | `GT-G31-01` 跳门（`skippedByChoice`）/ `GT-G31-02` force 无 reason / `GT-G31-03` envDrift 且 qualified / `GT-G31-04` waiver 过期 / `GT-G31-05` qualified 且有 `not-implemented` / `GT-G31-06` qualified 且有 `needs-threshold` / `GT-G31-07` `needs-evidence` 被 force 放行（断言 status 变 unverified）/ `GT-G31-08` **`entry==='render'` 的产物被 publish 拒绝**/ `GT-G31-09` 带 `faultInjectionFlags`的run 被拒绝 / `GR-G31-01` `skippedByBlock` 不报跳门（前段 block 时 G31 仍 pass）/ `GR-G31-02` 合法交付产物全过 |
 
 ## 6. X 类与 D 类的夹具要求
 

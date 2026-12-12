@@ -154,3 +154,22 @@ test('UT-REGISTRY-MULTIROOT-04 生产根内带 .fixture 标记的目录仍不参
     rmSync(tmp, { recursive: true, force: true })
   }
 })
+
+test('UT-REGISTRY-LICENSE-01 缺许可时索引仍可重建并保持摘要一致', () => {
+  mkdirSync(join(root, 'out'), { recursive: true })
+  const dir = mkdtempSync(join(root, 'out/registry-license-'))
+  const folder = join(dir, 'components/shots/open')
+  try {
+    mkdirSync(folder, { recursive: true })
+    const source = structuredClone(open)
+    delete source.license
+    writeFileSync(join(folder, 'manifest.json'), JSON.stringify(source))
+    const first = buildRegistryIndex(dir, '2026-12-13T00:00:00Z')
+    assert.equal(first.entries.length, 1)
+    assert.equal(first.entries[0]?.manifestDigest, manifestDigest(source))
+    assert.deepEqual(first.entries[0]?.licenseSummary?.kinds, [])
+    assert.deepEqual(buildRegistryIndex(dir, first.generatedAt), first)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

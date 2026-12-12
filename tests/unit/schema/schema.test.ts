@@ -154,7 +154,7 @@ test('UT-SCHEMA-09 ComponentManifest 恰好 18 个字段（16 必填 + layout/sl
   assert.equal(new Set(MANIFEST_FIELDS).size, 18)
 })
 
-test('UT-SCHEMA-11 fingerprint 比较返回 C1/C3，envDrift 一律 C3', () => {
+test('UT-SCHEMA-11 GR-G11-02 fingerprint 比较返回 C1/C3，envDrift 一律 C3', () => {
   const fp = (over: Partial<RenderFingerprint> = {}): RenderFingerprint => ({
     projectDigest: 'p',
     planDigest: 'pl',

@@ -13,7 +13,7 @@
 | 版本 | 开发阶段，未发布；版本号只出现在 lockfile | `package.json` 与 `package-lock.json` |
 | 远端 | 无。不 push、不建 PR、不打标签 | `git remote -v` |
 | 门禁 | **编号 29 个 / 在役 26 道**：编号 G1–G12、G14、G15、G17–G31；G13/G16 并入其它门后留洞，G22/G24/G26 已退役，编号一律不复用 | `packages/engine/gates/src/registry.ts` 的 `GATE_IDS`（29 个编号）与 `STAGE_GATE_IDS`（在役 26 道） |
-| 退出码 | 预检及渲染成功 12、诊断成功 0、装配拒绝 11、用法错误 20 | [architecture.md](doc/architecture.md) §4.3 |
+| 退出码 | 首帧实测磁盘预算超限 10、预检及渲染成功 12、诊断成功 0、装配拒绝 11、用法错误 20 | [architecture.md](doc/architecture.md) §4.3 |
 | 待裁决阈值 | 未裁的项在代码里保持 `null`；门禁报 `needs-threshold` 是**正确结论**，不是待办 | `packages/engine/schema/src/threshold-defaults.ts` |
 | 实施进度与阶段状态 | **不在本仓**：阶段表、落地顺序、成本、各阶段实施现状与取舍记录归事项目录，本仓只留指针（见 §2） | 事项目录的 `context.md` |
 
@@ -142,7 +142,7 @@ npm run ci:full        # 等价 CI 全量：按序跑上面六步，失败即停
 |---|---|---|
 | **组件不得 import 运行时**，也不得 import 任何 `packages/*`、`node:` 内置模块或宿主依赖：能力只能从注入的 `ctx` 取 | `.dependency-cruiser.cjs` 的 `forbidden` 数组（条数以它为准） | `npm run depcruise` 与 `tests/unit/deps` |
 | 后处理不回写帧、校验器不改产物、L1–L7 不依赖门禁、资产层不感知 Project | 同上 | 同上 |
-| **加依赖 = 改 lockfile = G27 要求附回归报告**：仓库现有脚本产不出该报告，所以加依赖前先把报告模板与校验跑通，否则依赖变更会被自己的门禁拦住 | [design-3d-and-game.md](doc/design-3d-and-game.md) §15 的“依赖变更的回归脚本”一行 | G27 |
+| **加依赖 = 改 lockfile = G27 要求附回归报告**：用 `npm run regression:deps` 运行四项回归并生成报告，失败时保留原报告 | [design-3d-and-game.md](doc/design-3d-and-game.md) §15 的“依赖变更的回归脚本”一行 | G27 |
 | 直接依赖不 fork，动内核只走 `patch-package` 薄补丁并单独立项 | [non-goals.md](doc/non-goals.md) | 评审与 lockfile |
 
 **生成物不得手改**：`components/registry/index.json` 用 `npm run registry:index`，`packages/engine/schema/src/json-schema/*.json` 用 `npm run gen:schema`。`packages/engine/schema/contracts/*.json` 是冻结快照，改它必须配 `packages/engine/schema/src/migrations.ts` 的迁移（见 [development.md](doc/development.md) §2）。

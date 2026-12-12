@@ -27,6 +27,7 @@ export function parseRenderMeta(logPath: string): RenderMetaEvent[] {
         heartbeatIndex: typeof raw.heartbeatIndex === 'number' ? raw.heartbeatIndex : undefined,
         workerCount: typeof raw.workerCount === 'number' ? raw.workerCount : undefined,
         browserGpuMode: typeof raw.browserGpuMode === 'string' ? raw.browserGpuMode : undefined,
+        renderJobId: typeof raw.renderJobId === 'string' ? raw.renderJobId : undefined,
         compositionHash: typeof raw.compositionHash === 'string' ? raw.compositionHash : undefined,
         elapsedMs: typeof raw.elapsedMs === 'number' ? raw.elapsedMs : undefined,
         message: typeof raw.message === 'string' ? raw.message : undefined

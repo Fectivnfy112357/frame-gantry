@@ -109,11 +109,12 @@ export interface WatchPolicy {
   pollMs?: number
   /** 宿主结构化 trace 日志（`[Render:trace]` 心跳与锁等待行的来源） */
   heartbeatLogPath?: string
+  firstFrameBudget?: { frames: number; usableBytes: number }
 }
 
 export interface WatchSnapshot {
   state: 'running' | 'waiting-lock' | 'stopped'
-  killed: 'stall' | 'total-timeout' | null
+  killed: 'stall' | 'total-timeout' | 'disk-budget' | null
   waitingLockMs: number
   framesSeen: number
   heartbeatFrames: number | null
@@ -137,7 +138,7 @@ export interface WatchHandle {
 export function watchFrames(
   framesDir: string,
   policy: WatchPolicy,
-  onKill: (reason: 'stall' | 'total-timeout') => void
+  onKill: (reason: NonNullable<WatchSnapshot['killed']>) => void
 ): WatchHandle {
   const startedAt = Date.now()
   let lastProgressAt = Date.now()
@@ -186,14 +187,29 @@ export function watchFrames(
     }
   }
 
+  let budget = policy.firstFrameBudget
   const timer = setInterval(() => {
-    if (stopped) return
+    if (stopped || killed) return
     // 帧目录不是稳定存在的：hyperframes 收尾写 PNG 序列时会把 --out 目录**换掉**
     // （实测 2026-12-08：10µs 级采样，4 次 24 帧渲染里 2 次观测到 frames 瞬时消失又出现，窗口 < 1ms）。
     // 定时器里 readdirSync 抛未捕获 ENOENT 会直接打死渲染进程，变成一次假红（4 路并发下约每 3 轮命中 1 次）。
     // 所以护住这次 syscall：读不到就按「这一拍 0 帧」处理 —— 与目录不存在时完全同语义，
     // stall/超时仍由 lastProgressAt 判定，G12/G14/G15 的判据一个都没动。
     const count = countFrames(framesDir)
+    if (count && budget) {
+      try {
+        const first = statSync(join(framesDir, 'frame_000001.png'))
+        // 写入中的大小是下界，已超限即可停止。复用目录时不计入上次产物。
+        if (first.ctimeMs >= startedAt && first.size * budget.frames > budget.usableBytes) {
+          killed = 'disk-budget'
+          onKill(killed)
+          return
+        }
+        if (first.ctimeMs >= startedAt && count > 1) budget = undefined
+      } catch (err) {
+        if (!isMissingPathError(err)) throw err
+      }
+    }
     if (count !== framesSeen) {
       framesSeen = count
       lastProgressAt = Date.now()

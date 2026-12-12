@@ -1,5 +1,204 @@
 {
   "status": "pass",
+  "newDependencies": [
+    {
+      "name": "@eslint/js",
+      "version": "10.0.1",
+      "license": "MIT"
+    },
+    {
+      "name": "@thi.ng/pixel-dither",
+      "version": "1.1.207",
+      "license": "Apache-2.0"
+    },
+    {
+      "name": "@thi.ng/rasterize",
+      "version": "1.0.201",
+      "license": "Apache-2.0"
+    },
+    {
+      "name": "@types/node",
+      "version": "22.10.0",
+      "license": "MIT"
+    },
+    {
+      "name": "@types/pngjs",
+      "version": "6.0.5",
+      "license": "MIT"
+    },
+    {
+      "name": "ajv",
+      "version": "8.17.1",
+      "license": "MIT"
+    },
+    {
+      "name": "dependency-cruiser",
+      "version": "16.10.4",
+      "license": "MIT"
+    },
+    {
+      "name": "esbuild",
+      "version": "0.25.0",
+      "license": "MIT"
+    },
+    {
+      "name": "eslint",
+      "version": "10.16.0",
+      "license": "MIT"
+    },
+    {
+      "name": "globals",
+      "version": "17.15.0",
+      "license": "MIT"
+    },
+    {
+      "name": "gsap",
+      "version": "3.15.1",
+      "license": "Standard 'no charge' license: https://gsap.com/standard-license."
+    },
+    {
+      "name": "hyperframes",
+      "version": "0.10.17",
+      "license": "Apache-2.0"
+    },
+    {
+      "name": "pixi-filters",
+      "version": "5.3.0",
+      "license": "MIT"
+    },
+    {
+      "name": "pixi.js",
+      "version": "7.4.3",
+      "license": "MIT"
+    },
+    {
+      "name": "pngjs",
+      "version": "7.0.0",
+      "license": "MIT"
+    },
+    {
+      "name": "postcss",
+      "version": "8.5.34",
+      "license": "MIT"
+    },
+    {
+      "name": "prettier",
+      "version": "3.10.2",
+      "license": "MIT"
+    },
+    {
+      "name": "puppeteer-core",
+      "version": "25.16.0",
+      "license": "Apache-2.0"
+    },
+    {
+      "name": "three",
+      "version": "0.187.0",
+      "license": "MIT"
+    },
+    {
+      "name": "three-bvh-csg",
+      "version": "0.0.19",
+      "license": "MIT"
+    },
+    {
+      "name": "three-mesh-bvh",
+      "version": "0.10.0",
+      "license": "MIT"
+    },
+    {
+      "name": "typescript",
+      "version": "5.9.3",
+      "license": "Apache-2.0"
+    },
+    {
+      "name": "typescript-eslint",
+      "version": "8.75.0",
+      "license": "MIT"
+    },
+    {
+      "name": "zod",
+      "version": "3.25.76",
+      "license": "MIT"
+    },
+    {
+      "name": "zod-to-json-schema",
+      "version": "3.24.5",
+      "license": "ISC"
+    }
+  ],
+  "hostChains": [
+    "dom",
+    "pixi",
+    "3d"
+  ],
+  "evidence": {
+    "lockfile": "8a0e11ccda14b68597678002344b6b83eb55a1929101b5c05b7be88dcf0b7b48",
+    "subjects": [
+      {
+        "id": "layout.two-column",
+        "frames": 24,
+        "frameDigest": "5de052b76d4e3e6a5630c21986c3e5558c3e1c012b90bf8d9714988f5cfb000f",
+        "seek": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          22,
+          23
+        ]
+      },
+      {
+        "id": "atom.dither",
+        "frames": 24,
+        "frameDigest": "faae93731236577d598f4aa429ca1bef1ac569d12f3f190ad1ffc2358f54befd",
+        "seek": [
+          0,
+          6,
+          18,
+          23
+        ]
+      },
+      {
+        "id": "atom.halftone",
+        "frames": 24,
+        "frameDigest": "890da00443d79e8ee2efe7c37b3b46dcc8b836baa8d4b044aee197a45b350a95",
+        "seek": [
+          0,
+          6,
+          18,
+          23
+        ]
+      },
+      {
+        "id": "shot.orbit",
+        "frames": 24,
+        "frameDigest": "42ec2416f65596bcc56e56f4c9c4a2300a5b119155effa15c1efbf4766cc6bf6",
+        "seek": [
+          0,
+          6,
+          18,
+          23
+        ]
+      }
+    ]
+  },
   "sequentialRerender": {
     "status": "pass"
   },
@@ -11,55 +210,5 @@
   },
   "validator": {
     "status": "pass"
-  },
-  "newDependencies": [
-    {
-      "name": "three",
-      "version": "0.187.0",
-      "license": "MIT"
-    },
-    {
-      "name": "pixi.js",
-      "version": "7.4.3",
-      "license": "MIT"
-    },
-    {
-      "name": "pixi-filters",
-      "version": "5.3.0",
-      "license": "MIT"
-    }
-  ],
-  "hostChains": [
-    "3d",
-    "pixi"
-  ],
-  "notes": "手写登记（仓库没有生成脚本）。2026-12-08 的记录对应引入 three@0.187.0；2026-12-09 为引入 pixi.js@7.4.3 + pixi-filters@5.3.0 按同样四项重跑，并把 pixi 链路补进 hostChains。G27 只读 status/四项/newDependencies/hostChains，本字段与 evidence 不参与裁决。pixi-filters 的传递依赖是一组 @pixi/filter-* 包（全部 MIT）；本报告只登记两个直接依赖，G27③ 不要求把传递依赖逐条列出（该缺口见 development §5.7.1 E22）。out/ 不入库，日志与帧需按 commands 重新生成。",
-  "evidence": {
-    "recordedBy": "manual",
-    "recordedAt": "2026-12-09",
-    "subject": " 3D：shot.orbit@1.0.0 640x360/24fps/240 帧；pixi：5 个栅格原子同页 640x360/24fps（复渲 8 帧、seek 与契约矩阵 12/6 帧）",
-    "commands": [
-      "NODE_ENV=test node --experimental-strip-types packages/sdk/cli/src/index.ts full --project tests/fixtures/projects/three-240.json --out out/p4/regress/three-a --json",
-      "NODE_ENV=test node --experimental-strip-types packages/sdk/cli/src/index.ts full --project tests/fixtures/projects/three-240.json --out out/p4/regress/three-b --json",
-      "node_modules/.bin/hyperframes render --format=png-sequence --fps=24 --workers=1 --output=/tmp/p4-seek3d --composition=out/p4/regress/three-a/index.html --strict --no-best-effort --experimental-fast-capture=false --no-browser-gpu --debug --start=5 --end=5.041666666666667",
-      "node_modules/.bin/hyperframes render --format=png-sequence --fps=24 --workers=1 --output=/tmp/p4-seekpixi --composition=out/gates/phaseP4/dark-grid-s1/index.html --strict --no-best-effort --experimental-fast-capture=false --no-browser-gpu --debug --start=0.20833333333333334 --end=0.25",
-      "node --test --experimental-strip-types tests/gates/phaseP4-contract.test.ts   # pixi 链路的契约矩阵 / 复渲 / 文字边界",
-      "npm run verify",
-      "npm run test:gates"
-    ],
-    "logs": [
-      "out/p4/regress/three-a/hyperframes.log  # 240 行 render-count，最后一次为 draws=241 renders=241",
-      "out/p4/regress/three-a/verdicts.json    # G18/BLK-OK、G19/CUT-OK、G23/ATTR-OK 均 pass",
-      "/tmp/p4-seek3d/frame_000001.png         # 与 out/p4/regress/three-a/frames/frame_000121.png 逐位一致（sha256 631641bb66c4bcfc…）",
-      "/tmp/p4-seekpixi/frame_000001.png       # 与 out/gates/phaseP4/dark-grid-s1/frames/frame_000006.png 逐位一致（sha256 eca29997178ea6b4…）",
-      "out/gates/phaseP4/dark-grid-s1/         # 5 个 pixi 实例同页：G18/G19/G20/G29 pass，render-count draws===renders",
-      "out/gates/phaseP4/compare/{dom,pixi,both}.png  # 三张对比帧"
-    ],
-    "results": {
-      "sequentialRerender": "两遍各 240 帧，逐帧 SHA-256 差异 0/240，240 个哈希互不相等；单遍 20.31s / 21.37s",
-      "seek": "3D 单帧 seek（帧 120）与顺序帧逐位一致；pixi 单帧 seek（帧 5）与顺序帧逐位一致",
-      "spec": "verify 全绿：typecheck、eslint、prettier、depcruise（195 modules / 551 dependencies，0 违规）、spec:sync（4 组字段集合相等）、md:lint（237 表 0 mismatch）、docs:check、docs:cases（359 处编号）",
-      "validator": "240 帧三维样片 G18/G19/G23 全 pass；pixi 5 实例样片 G18/G19/G20/G29 全 pass"
-    }
   }
 }

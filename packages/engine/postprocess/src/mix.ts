@@ -75,7 +75,7 @@ export function mixFilterGraph(tracks: readonly MixTrackInput[], durationSeconds
         'tracks[' + i + '] fadeIn ' + fadeIn + 's + fadeOut ' + fadeOut + 's exceed duration ' + duration + 's'
       )
     }
-    const parts: string[] = ['volume=' + gain]
+    const parts: string[] = ['atrim=duration=' + duration, 'asetpts=PTS-STARTPTS', 'volume=' + gain]
     if (fadeIn > 0) parts.push('afade=t=in:st=0:d=' + fadeIn)
     if (fadeOut > 0) parts.push('afade=t=out:st=' + (duration - fadeOut) + ':d=' + fadeOut)
     const delayMs = Math.round(start * 1000)
@@ -86,10 +86,20 @@ export function mixFilterGraph(tracks: readonly MixTrackInput[], durationSeconds
   }
   const mix =
     tracks.length === 1
-      ? labels[0] + 'anull[aout]'
-      : labels.join('') + 'amix=inputs=' + tracks.length + ':duration=longest:dropout_transition=0:normalize=0[aout]'
+      ? labels[0] + 'anull'
+      : labels.join('') + 'amix=inputs=' + tracks.length + ':duration=longest:dropout_transition=0:normalize=0'
+  const samples = Math.round(durationSeconds * 48000)
+  if (!Number.isSafeInteger(samples) || samples < 1) throw new MixError('E_MIX_DURATION', 'invalid output sample count')
   return {
-    filterComplex: chains.join(';') + ';' + mix,
+    filterComplex:
+      chains.join(';') +
+      ';' +
+      mix +
+      ',aresample=48000,apad=whole_len=' +
+      samples +
+      ',atrim=end_sample=' +
+      samples +
+      '[aout]',
     inputs: tracks.map((t) => t.src),
     label: 'aout'
   }

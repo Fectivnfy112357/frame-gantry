@@ -1,4 +1,4 @@
-import { mkdirSync } from 'node:fs'
+import { readdirSync, mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import type { EncodeSpec } from '@framegantry/schema'
 import { mux } from './mux.ts'
@@ -33,8 +33,8 @@ export interface PostprocessInput {
   outFile: string
   target: AudioTarget
   /**
-   * 多轨混音（音频原语的落值入口）：给了 >=2 轨就先按包络混成一条，再走原有的响度处理。
-   * 只给 1 轨时与 `audio` 单轨路径等价；不给则完全走旧路径（既有夹具都是单轨，行为不变）。
+   * 显式轨道按包络混成一条，响度处理和封装共用混音结果。
+   * 未提供轨道列表时直接使用 audio。
    */
   audioTracks?: MixTrackInput[]
   /** 混音时长（秒）；缺省按 durationFrames/fps 推 */
@@ -54,30 +54,40 @@ export async function postprocess(i: PostprocessInput): Promise<{
 }> {
   mkdirSync(dirname(i.outFile), { recursive: true })
   let audioForMux = i.audio
-  // 多轨混音：只在显式给了 >=2 轨时生效。混音失败不吞：它是编排错误，不是可降级的工具异常。
-  if (i.audioTracks && i.audioTracks.length > 1) {
-    const duration = i.mixDurationSeconds
-    if (!Number.isFinite(duration) || (duration as number) <= 0) {
+  // 混音失败是编排错误，不能继续使用单轨出片。
+  if (i.audioTracks?.length) {
+    const duration =
+      i.mixDurationSeconds ?? readdirSync(i.framesDir).filter((f) => /^frame_\d{6}\.png$/.test(f)).length / i.fps
+    if (!Number.isFinite(duration) || duration <= 0) {
       throw new Error('E_MIX_DURATION: audioTracks given without a positive mixDurationSeconds')
     }
-    const graph = mixFilterGraph(i.audioTracks, duration as number)
+    const graph = mixFilterGraph(i.audioTracks, duration)
     const mixed = i.outFile.replace(/\.mp4$/, '.mix.wav')
     const args = ['-hide_banner', '-nostats', '-y']
     for (const src of graph.inputs) args.push('-i', src)
-    args.push('-filter_complex', graph.filterComplex, '-map', '[' + graph.label + ']', '-ac', '2', mixed)
+    args.push(
+      '-filter_complex',
+      graph.filterComplex,
+      '-map',
+      '[' + graph.label + ']',
+      '-ac',
+      '2',
+      '-t',
+      String(duration),
+      mixed
+    )
     await mustRun('ffmpeg', args, { timeoutMs: 300000 })
     audioForMux = mixed
   }
   let normalizeError: string | null = null
-  if (i.audio && (i.target.lufs !== null || i.target.truePeakDbtp !== null)) {
+  if (audioForMux && (i.target.lufs !== null || i.target.truePeakDbtp !== null)) {
     const normalized = i.outFile.replace(/\.mp4$/, '.loudnorm.wav')
     try {
-      await normalizeAudio(i.audio, normalized, i.target)
+      await normalizeAudio(audioForMux, normalized, i.target)
       audioForMux = normalized
     } catch (err) {
       // loudnorm 失败（例如 -inf 输入）不得连带吞掉视频证据：退回原始音轨继续 mux，并记录原因
       normalizeError = err instanceof Error ? err.message : String(err)
-      audioForMux = i.audio
     }
   }
   const mediaPath = await mux({

@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process'
 import { createWriteStream, mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { watchFrames } from './watchdog.ts'
-import type { WatchSnapshot } from './watchdog.ts'
+import type { WatchSnapshot, WatchPolicy } from './watchdog.ts'
 
 export interface DriverOptions {
   binPath: string
@@ -11,13 +11,14 @@ export interface DriverOptions {
   framesDir: string
   stallGapMs: number
   totalTimeoutMs: number
+  firstFrameBudget?: WatchPolicy['firstFrameBudget']
 }
 
 export interface DriverResult {
   exitCode: number | null
   signal: NodeJS.Signals | null
   durationMs: number
-  killed: 'stall' | 'total-timeout' | null
+  killed: WatchSnapshot['killed']
   logPath: string
   /** 等锁时长（B6）：只作报告字段，不进 verdict */
   waitingLockMs: number
@@ -34,12 +35,17 @@ export function spawnHyperframes(argv: string[], opts: DriverOptions): Promise<D
     let killed: DriverResult['killed'] = null
     const watch = watchFrames(
       opts.framesDir,
-      { stallGapMs: opts.stallGapMs, totalTimeoutMs: opts.totalTimeoutMs, heartbeatLogPath: opts.logPath },
+      {
+        stallGapMs: opts.stallGapMs,
+        totalTimeoutMs: opts.totalTimeoutMs,
+        heartbeatLogPath: opts.logPath,
+        firstFrameBudget: opts.firstFrameBudget
+      },
       (reason) => {
         killed = reason
         child.kill('SIGTERM')
         setTimeout(() => {
-          if (!child.killed) child.kill('SIGKILL')
+          if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL')
         }, 2000).unref()
       }
     )

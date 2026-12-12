@@ -71,7 +71,7 @@ const agg = (over: Record<string, unknown> = {}) => ({
  *  ③ 区域必须完全落在合成内，采样帧集合必须非空；
  *  ④ 逐像素亮度阈值复用既有黑场亮度默认值（不新增常量）。
  */
-test('GT-G20-EFFECT-01 采样帧内区域始终纯黑 → 阻断', () => {
+test('GT-G20-EFFECT-01 GT-G20-04 采样帧内区域始终纯黑 → 阻断', () => {
   const vs = runG20({ regions: [region()], regionStats: [agg({ framesWithContent: 0, maxPixelLuma: 0 })] })
   assert.ok(
     vs.some((v) => v.ruleId === 'G20/COL-EFFECT-EMPTY' && v.status === 'block'),
@@ -174,7 +174,7 @@ test('GT-G20-EFFECT-09 全部区域 notJudged → 阻断（至少一个可判区
   )
 })
 
-test('GN-G33-02 palette 色差阈值未裁时，现有 G20 机制只能报 needs-threshold', () => {
+test('GN-G33-02 GN-G20-03 palette 色差阈值未裁时，现有 G20 机制只能报 needs-threshold', () => {
   const vs = runG20({
     regions: [region({ expect: { kind: 'palette', tokens: ['raster.shadow', 'raster.mid', 'raster.light'] } })]
   })

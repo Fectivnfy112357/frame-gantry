@@ -8,11 +8,40 @@ import { g06 } from '../../packages/engine/gates/src/pre/g06-host.ts'
 import { g07 } from '../../packages/engine/gates/src/pre/g07-lint.ts'
 import { g08 } from '../../packages/engine/gates/src/probe/g08-ready.ts'
 import { g12 } from '../../packages/engine/gates/src/mid/g12-exit.ts'
+import { g19 } from '../../packages/engine/gates/src/post/g19-cut.ts'
+import { g20 } from '../../packages/engine/gates/src/post/g20-color.ts'
+import { tokenToRgb } from '@framegantry/validator'
 import { g18 } from '../../packages/engine/gates/src/post/g18-black.ts'
 
 test('SIL-ASM-01 帧序列正常落盘但后半段变黑', async () => {
-  const { plan, result } = await renderFixture('fx-silent-black')
-  const frameStats = scanSequence(openFrameSource(result.finalFrames.dir).frames).frames
+  const { plan, result, artifact, resolved } = await renderFixture('fx-silent-black')
+  const expectRgb = tokenToRgb(artifact.themeResolved.tokens, 'color.surface')
+  assert.ok(expectRgb)
+  const stats = scanSequence(openFrameSource(result.finalFrames.dir).frames, {
+    regions: [
+      {
+        key: 'shot.blacksilent@1.0.0#field',
+        rect: { x: 0, y: 0, width: 320, height: 140 },
+        expectRgb,
+        maxDelta: 6,
+        startFrame: 0,
+        endFrame: 240
+      }
+    ]
+  })
+  const frameStats = stats.frames
+  const colors = await g20.run({
+    plan,
+    root: process.cwd(),
+    manifestSet: resolved.manifests,
+    project: { id: plan.compositionId, theme: { base: 'dark-grid' }, thresholds: plan.thresholds },
+    frameStats,
+    regionStats: stats.regions
+  } as never)
+  assert.ok(
+    colors.some((v) => v.ruleId === 'G20/COL-SOLID' && v.status === 'block'),
+    JSON.stringify(colors)
+  )
   assert.equal(frameStats.length, 240)
   assert.ok(frameStats[119]!.meanLuma > 0)
   assert.equal(frameStats[120]!.meanLuma, 0)
@@ -69,12 +98,58 @@ test('SIL-ASM-05 字体加载完成信号不代表字体可用', async () => {
   )
 })
 test('SIL-ASM-06 渲染成功但缺少结构化观测', async () => {
-  const { result } = await renderFixture('contract-a')
+  const { result, artifact } = await renderFixture('contract-a')
   const frameStage = result.first
   assert.equal(frameStage.exitCode, 0)
+  const context = { root: process.cwd(), artifact, frameStage, argv: ['--debug'] }
+  const clean = await g12.run(context as never)
+  assert.ok(
+    clean.every((v) => v.status === 'pass'),
+    JSON.stringify(clean)
+  )
+  await testHashMismatch(context, frameStage.metaEvents)
+  const missing = await g12.run({
+    ...context,
+    renderMeta: frameStage.metaEvents.map((e) => ({ ...e, compositionHash: undefined }))
+  } as never)
+  assert.ok(missing.some((v) => v.ruleId === 'G12/META-MISSING' && v.status === 'needs-evidence'))
   const vs = await g12.run({ frameStage, renderMeta: [], argv: ['--debug'] } as never)
   assert.ok(
     vs.some((v) => v.ruleId === 'G12/META-MISSING' && v.status === 'needs-evidence'),
+    JSON.stringify(vs)
+  )
+})
+
+async function testHashMismatch(context: object, events: { compositionHash?: string }[]) {
+  const renderMeta = events.map((e) => (e.compositionHash ? { ...e, compositionHash: '0000000000000000' } : e))
+  const bad = await g12.run({ ...context, renderMeta } as never)
+  assert.ok(
+    bad.some((v) => v.ruleId === 'G12/META-COMPOSITION-MISMATCH' && v.status === 'block'),
+    'GT-G12-06 ' + JSON.stringify(bad)
+  )
+}
+
+test('SIL-ASM-07 无颜色采样区仍拦截后半段黑场', async () => {
+  const { plan, result, resolved } = await renderFixture('fx-silent-black-nosample')
+  assert.equal(resolved.manifests.get('shot.blacksilentplain@1.0.0')?.acceptance.colorDeviation, undefined)
+  const frameStats = scanSequence(openFrameSource(result.finalFrames.dir).frames).frames
+  assert.equal(frameStats.length, 24)
+  assert.ok(frameStats[11]!.meanLuma > 0)
+  assert.equal(frameStats[12]!.meanLuma, 0)
+  const vs = await g18.run({ plan, frameStats, project: { thresholds: plan.thresholds } } as never)
+  assert.ok(vs.some((v) => v.ruleId === 'G18/BLK-UNDECLARED' && v.status === 'block'))
+})
+test('SIL-ASM-08 声明切点而实际无切换', async () => {
+  const { plan, result } = await renderFixture('fx-cut-missing')
+  const frameStats = scanSequence(openFrameSource(result.finalFrames.dir).frames).frames
+  assert.equal(frameStats.length, 24)
+  const vs = await g19.run({
+    plan: { ...plan, cuts: [{ kind: 'hard', frame: 12 }] },
+    frameStats,
+    project: { thresholds: plan.thresholds }
+  } as never)
+  assert.ok(
+    vs.some((v) => v.ruleId === 'G19/CUT-MISSING' && v.status === 'block'),
     JSON.stringify(vs)
   )
 })

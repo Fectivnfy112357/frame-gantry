@@ -1,5 +1,6 @@
-import { mkdirSync, readFileSync, existsSync, writeFileSync, copyFileSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { SdkError, DEFAULT_THRESHOLDS, RefuseError } from '@framegantry/schema'
+import { statSync, statfsSync, mkdirSync, readFileSync, existsSync, writeFileSync, copyFileSync } from 'node:fs'
+import { join, dirname } from 'node:path'
 import type {
   BuildArtifact,
   RenderPlan,
@@ -104,6 +105,12 @@ export async function renderFrames(
   plan: RenderPlan,
   opts: RenderOptions
 ): Promise<FrameStageResult> {
+  if (opts.requiresWebGpu)
+    throw new RefuseError('G11/WEBGPU', {
+      what: 'requiresWebGpu',
+      why: 'the capture backend is locked to software WebGL',
+      alternatives: ['use WebGL']
+    })
   mkdirSync(opts.framesDir, { recursive: true })
   const argv =
     opts.argv ??
@@ -133,15 +140,35 @@ export async function renderFrames(
         : 'policy-default') as 'explicit' | 'derived' | 'policy-default'
   }
   const captureBackend = opts.captureBackend ?? 'alpha'
+  const volume = statfsSync(opts.framesDir)
+  const frameCount =
+    opts.startFrame !== undefined && opts.endFrame !== undefined
+      ? opts.endFrame - opts.startFrame + 1
+      : plan.durationFrames
+  const firstFrameBudget = {
+    frames: frameCount * (plan.reproStrategy === 'none' ? 1 : 2),
+    usableBytes:
+      volume.bavail * volume.bsize * Number(plan.thresholds?.diskSafetyFactor ?? DEFAULT_THRESHOLDS.diskSafetyFactor)
+  }
   const driver = await spawnHyperframes(argv, {
     binPath: opts.binPath,
     cwd: dirname(artifact.entry),
     logPath: opts.logPath,
     framesDir: opts.framesDir,
+    firstFrameBudget,
     stallGapMs: stallGap.ms,
     totalTimeoutMs: opts.totalTimeoutMs ?? 600000
   })
 
+  const firstPng = join(opts.framesDir, 'frame_000001.png')
+  if (
+    driver.killed === 'disk-budget' ||
+    (driver.exitCode === 0 &&
+      existsSync(firstPng) &&
+      statSync(firstPng).size * firstFrameBudget.frames > firstFrameBudget.usableBytes)
+  ) {
+    throw new SdkError('E_DISK', 'G10/SCALE-DISK first frame exceeds available budget: ' + driver.logPath)
+  }
   // SIL-06：观测缺失类故障直接作用于落盘产物（不是 mock 门禁：门禁读到的确实是坏证据）
   // 故障注入只能作用于「被测证据」，原始日志必须先留档，否则产品自己擦掉证据（reviewer P2#10）
   if (opts.faults?.includes('empty-log') || opts.faults?.includes('truncate-meta')) {

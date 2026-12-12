@@ -14,6 +14,7 @@ export interface RenderMetaEvent {
   workerCount?: number
   /** 宿主自报的 GPU 模式：software | auto | hardware（实测 trace 里有 browserGpuMode） */
   browserGpuMode?: string
+  renderJobId?: string
   compositionHash?: string
   elapsedMs?: number
   message?: string

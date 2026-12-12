@@ -3,14 +3,14 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { compileAssembly, buildHyperframesArgv, renderArtifact, inspectFilm, loadTheme } from '../../api/src/index.ts'
 import { encodeFrames } from '@framegantry/postprocess'
-import { RefuseError } from '@framegantry/schema'
+import { RefuseError, SdkError } from '@framegantry/schema'
 
 const USAGE = [
   'usage: framegantry <render|preflight> --assembly <file.json> [--out <dir>] [--json] [--workers <n>] [--format png-sequence|mp4]',
   '       framegantry inspect --media <film> [--structure <record.json>] [--out <runDir>] [--json]',
   '',
   '输入格式 qpa/1.1.0。render 的 JSON 输出包含最终 PNG 目录 framesDir。',
-  'render/preflight 成功返回 12（不产生发布合格结论）；图不可解释 11；用法错 20。',
+  'render/preflight 成功返回 12（不产生发布合格结论）；首帧磁盘预算超限 10；图不可解释 11；用法错 20。',
   'inspect 是显式诊断，不是入口：0 完成 / 20 用法错 / 13 成片不可解码。'
 ].join('\n')
 
@@ -178,5 +178,5 @@ async function main(argv: string[]): Promise<void> {
 
 main(process.argv.slice(2)).catch((err) => {
   process.stderr.write(String((err as Error)?.stack ?? err) + '\n')
-  process.exit(1)
+  process.exit(err instanceof SdkError && err.code === 'E_DISK' ? 10 : 1)
 })

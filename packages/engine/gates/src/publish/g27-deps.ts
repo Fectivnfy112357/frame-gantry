@@ -71,7 +71,7 @@ export const g27: Gate = {
           field: 'publish.regressionReport',
           current: 'lockfile changed, no report',
           limit: 'a regression report with status=pass',
-          remediation: 'run the four regression checks and pass the report with --regression-report <path>',
+          remediation: 'run npm run regression:deps and supply the generated report to the publish audit',
           evidence: 'components/registry/regression-report.json',
           stage: 'PUB',
           inputTrust: ['X']
@@ -92,7 +92,7 @@ export const g27: Gate = {
           field: 'publish.regressionReport',
           current: shape.issues.join('; '),
           limit: 'status + four items with status pass|fail (see components/registry/regression-report.template.json)',
-          remediation: 'fill the template (components/registry/regression-report.template.json) with real results',
+          remediation: 'run npm run regression:deps to regenerate the report',
           evidence: 'components/registry/regression-report.json',
           stage: 'PUB',
           inputTrust: ['X'],

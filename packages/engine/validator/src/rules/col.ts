@@ -6,7 +6,7 @@ import type { RegionResult } from '../scan.ts'
 
 /**
  * VAL-COL-001：solid 采样区逐帧判定的最差帧越界。
- * ramp / palette / effect 的判据尚未实现（D3 未裁）→ 'incomplete'，绝不记 pass。
+ * effect 按采样帧的内容覆盖判定。ramp / palette 的判据尚未实现（D3 未裁）→ 'incomplete'，绝不记 pass。
  */
 export function ruleCol(i: RuleInput & { regions: RegionResult[] }): RuleResult[] {
   const out: RuleResult[] = []

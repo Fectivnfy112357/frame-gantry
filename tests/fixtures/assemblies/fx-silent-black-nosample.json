@@ -1,0 +1,26 @@
+{
+  "assemblyVersion": "qpa/1.1.0",
+  "composition": {
+    "id": "fx-silent-black-nosample",
+    "fps": 24,
+    "width": 320,
+    "height": 240,
+    "durationFrames": 24,
+    "seed": 7
+  },
+  "theme": {
+    "base": "dark-grid"
+  },
+  "components": [
+    {
+      "path": "main",
+      "stage": "dom",
+      "component": {
+        "id": "shot.blacksilentplain",
+        "version": "1.0.0"
+      },
+      "startFrame": 0,
+      "durationFrames": 24
+    }
+  ]
+}

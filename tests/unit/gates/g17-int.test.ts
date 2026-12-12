@@ -88,7 +88,7 @@ test('GN-G17-10 帧率不可解析 → needs-evidence（不得 pass）', () => {
   assert.ok(has(vs, 'G17/INT-FPS', 'needs-evidence'), JSON.stringify(vs))
 })
 
-test('GT-G17-01/02/04/05/06/07/08/09 其余七项与 spec 缺失各自 block', () => {
+test('GT-G17-01 GT-G17-02 GT-G17-04 GT-G17-05 GT-G17-06 GT-G17-07 GT-G17-08 GT-G17-09 其余七项与 spec 缺失各自 block', () => {
   assert.ok(has(run(probeOf(goodStream), { durationFrames: 48 }), 'G17/INT-DURATION', 'block'), 'duration')
   assert.ok(has(run(probeOf({ ...goodStream, width: 640, height: 480 })), 'G17/INT-RESOLUTION', 'block'), 'resolution')
   assert.ok(has(run(probeOf({ ...goodStream, nbFrames: 23 })), 'G17/INT-FRAMES', 'block'), 'frames')
