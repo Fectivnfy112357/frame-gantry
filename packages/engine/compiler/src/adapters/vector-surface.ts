@@ -1,11 +1,17 @@
 import { renderVectorAtoms, type Rect, type VectorAtom } from './vector-atom.ts'
 
-type LayerInput = Readonly<{ width: number; height: number; atoms: readonly VectorAtom[]; clip?: Rect }>
+type LayerInput = Readonly<{
+  width: number
+  height: number
+  atoms: readonly VectorAtom[]
+  clip?: Rect
+  mask?: readonly VectorAtom[]
+}>
 
-async function rasterize({ width, height, atoms, clip }: LayerInput): Promise<HTMLCanvasElement> {
+async function rasterize({ width, height, atoms, clip, mask }: LayerInput): Promise<HTMLCanvasElement> {
   if (![width, height].every((n) => Number.isSafeInteger(n) && n > 0) || width * height > 4194304)
     throw new Error('E_VECTOR_SURFACE_SIZE: invalid local surface size')
-  const source = renderVectorAtoms(width, height, atoms, clip)
+  const source = renderVectorAtoms(width, height, atoms, clip, undefined, mask)
   const url = URL.createObjectURL(new Blob([source], { type: 'image/svg+xml' }))
   try {
     const image = new Image()

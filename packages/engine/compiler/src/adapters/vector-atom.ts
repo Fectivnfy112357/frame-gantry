@@ -41,7 +41,11 @@ function gradient(input: Gradient): (id: string) => string {
   let previous = -1
   const stops = stopList
     .map(({ at, color: paint, opacity }) => {
-      if (!(at >= 0 && at <= 1 && at >= previous) || (opacity !== undefined && !(opacity >= 0 && opacity <= 1))) {
+      if (
+        !Number.isFinite(at) ||
+        !(at >= 0 && at <= 1 && at >= previous) ||
+        (opacity !== undefined && !(opacity >= 0 && opacity <= 1))
+      ) {
         throw new Error('E_VECTOR_STOP: stops must be sorted in [0,1] with valid opacity')
       }
       previous = at
@@ -118,6 +122,7 @@ export function annularAtom(
     radius > 0 &&
     inner >= 0 &&
     inner < radius &&
+    Number.isFinite(sweep) &&
     sweep !== 0 &&
     Math.abs(sweep) <= 360 &&
     Number.isFinite(start)
@@ -205,30 +210,49 @@ export function renderVectorAtoms(
   height: number,
   atoms: readonly VectorAtom[],
   clip?: Rect,
-  frame?: VectorFrame
+  frame?: VectorFrame,
+  mask?: readonly VectorAtom[],
+  prefix = 'vp-'
 ): string {
   const size = frame ? frameAttributes(frame, width, height) : rectAttributes([0, 0, width, height])
-  const defs = clip ? ['<clipPath id="vp-clip"><rect ' + rectAttributes(clip) + '/></clipPath>'] : []
-  const shapes = atoms
-    .map((value, index) => {
-      const data = atomData.get(value)
-      if (!data) throw new Error('E_VECTOR_ATOM: expected an engine-created atom')
-      const { d, fill, stroke } = data
-      const id = 'vp-g' + index
-      if (typeof fill === 'function') defs.push(fill(id))
-      return (
-        '<path d="' +
-        d +
-        '" fill="' +
-        (typeof fill === 'string' ? fill : 'url(#' + id + ')') +
-        '" fill-rule="evenodd"' +
-        stroke +
-        '/>'
-      )
-    })
-    .join('')
+  if (!/^[a-z][a-z0-9-]*$/i.test(prefix)) throw new Error('E_VECTOR_ID')
+  const defs = clip ? ['<clipPath id="' + prefix + 'clip"><rect ' + rectAttributes(clip) + '/></clipPath>'] : []
+  const shapesOf = (list: readonly VectorAtom[], group: string) =>
+    list
+      .map((value, index) => {
+        const data = atomData.get(value)
+        if (!data) throw new Error('E_VECTOR_ATOM: expected an engine-created atom')
+        const { d, fill, stroke } = data
+        const id = prefix + group + index
+        if (typeof fill === 'function') defs.push(fill(id))
+        return (
+          '<path d="' +
+          d +
+          '" fill="' +
+          (typeof fill === 'string' ? fill : 'url(#' + id + ')') +
+          '" fill-rule="evenodd"' +
+          stroke +
+          '/>'
+        )
+      })
+      .join('')
+  let shapes = shapesOf(atoms, 'g')
+  if (mask) {
+    if (!mask.length) throw new Error('E_VECTOR_MASK: empty mask')
+    const content = shapesOf(mask, 'mg')
+    defs.push(
+      '<mask id="' +
+        prefix +
+        'mask" mask-type="alpha" maskUnits="userSpaceOnUse" ' +
+        rectAttributes([0, 0, width, height]) +
+        '>' +
+        content +
+        '</mask>'
+    )
+    shapes = '<g mask="url(#' + prefix + 'mask)">' + shapes + '</g>'
+  }
   const body =
     (defs.length ? '<defs>' + defs.join('') + '</defs>' : '') +
-    (clip ? '<g clip-path="url(#vp-clip)">' + shapes + '</g>' : shapes)
+    (clip ? '<g clip-path="url(#' + prefix + 'clip)">' + shapes + '</g>' : shapes)
   return '<svg xmlns="http://www.w3.org/2000/svg" ' + size + '>' + body + '</svg>'
 }

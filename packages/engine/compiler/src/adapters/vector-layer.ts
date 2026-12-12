@@ -1,3 +1,5 @@
+import { anchorRoute, pathAtPhase, type AnchorRouteInput } from '@framegantry/authoring/internal'
+import { particlesAtPhase, PARTICLE_BUDGET, type ParticleFieldSpec, type MotionPhaseSpec } from '@framegantry/game'
 import { annularAtom, pathAtom, type Point, type Rect, type VectorAtom } from './vector-atom.ts'
 
 /**
@@ -34,6 +36,9 @@ export interface VectorStrokeSpec {
 }
 
 export type VectorAtomSpec =
+  | { kind: 'route'; route: AnchorRouteInput; stroke: VectorStrokeSpec }
+  | { kind: 'marker'; points: readonly Point[]; radius: number; fill: VectorPaint }
+  | { kind: 'particles'; field: ParticleFieldSpec; radius: number; fill: VectorPaint }
   | {
       kind: 'path'
       contours: readonly (readonly Point[])[]
@@ -61,6 +66,8 @@ export interface VectorLayerSpec {
   scale?: number
   /** 表面在场景里的位置 */
   position?: readonly [number, number, number]
+  mask?: readonly VectorAtomSpec[]
+  holdSeconds?: number
   atoms: readonly VectorAtomSpec[]
 }
 
@@ -86,12 +93,47 @@ function paint(input: VectorPaint, resolve: ResolveToken) {
  * **裁剪**用受控的矩形 clip，**圆环弧**用 `annularAtom`，**宽虚线**用描边 dash，
  * **两类渐变**用受控渐变填充——都是既有原子的既有语义，这里只做声明 → 原子的翻译。
  */
-export function buildVectorAtoms(spec: VectorLayerSpec, resolve: ResolveToken): VectorAtom[] {
+type Sample = { clock: MotionPhaseSpec; frame: number }
+export function buildVectorAtoms(
+  spec: VectorLayerSpec,
+  resolve: ResolveToken,
+  sample?: Sample,
+  budget = { remaining: PARTICLE_BUDGET }
+): VectorAtom[] {
   if (!spec || typeof spec !== 'object') throw new Error('E_VECTOR_LAYER: expected a layer spec')
   if (![spec.width, spec.height].every((n) => Number.isSafeInteger(n) && n > 0))
     throw new Error('E_VECTOR_LAYER_SIZE: invalid surface size')
   if (!Array.isArray(spec.atoms)) throw new Error('E_VECTOR_LAYER: atoms must be an array')
-  return spec.atoms.map((atom) => {
+
+  return spec.atoms.flatMap((input: VectorAtomSpec): VectorAtom | VectorAtom[] => {
+    if (input.kind === 'particles' || input.kind === 'marker') {
+      if (!sample) throw new Error('E_VECTOR_CLOCK: moving atoms require a frame clock')
+      const dot = (center: Point, radius: number) =>
+        annularAtom({ center, radius, sweep: 360, fill: paint(input.fill, resolve) })
+      if (input.kind === 'marker') {
+        const { position } = pathAtPhase(
+          { points: input.points.map(([x, y]) => ({ x, y })) },
+          sample.clock,
+          sample.frame
+        )
+        return dot([position.x, position.y], input.radius)
+      }
+      const { count } = input.field
+      if (!Number.isSafeInteger(count) || count < 0) throw new Error('E_GAME_PARTICLE_BUDGET: invalid particle count')
+      const samples = particlesAtPhase(input.field, sample.clock, sample.frame, budget.remaining)
+      budget.remaining -= count
+      return samples.filter((p) => p.life > 0).map((p) => dot([p.x, p.y], input.radius * p.life))
+    }
+    const atom =
+      input.kind === 'route'
+        ? {
+            kind: 'path' as const,
+            contours: [anchorRoute(input.route).points],
+            closed: false,
+            stroke: input.stroke,
+            fill: undefined
+          }
+        : input
     if (atom.kind === 'path') {
       return pathAtom({
         contours: atom.contours,
@@ -122,4 +164,18 @@ export function buildVectorAtoms(spec: VectorLayerSpec, resolve: ResolveToken): 
     }
     throw new Error('E_VECTOR_ATOM_KIND: unsupported atom kind ' + String((atom as { kind?: unknown }).kind))
   })
+}
+
+export function buildVectorLayer(spec: VectorLayerSpec, resolve: ResolveToken, sample?: Sample) {
+  const { width, height, clip, mask } = spec
+  if (mask !== undefined && (!Array.isArray(mask) || !mask.length)) throw new Error('E_VECTOR_MASK: empty mask')
+  const budget = { remaining: PARTICLE_BUDGET }
+  const atoms = buildVectorAtoms(spec, resolve, sample, budget)
+  return {
+    width,
+    height,
+    ...(clip ? { clip } : {}),
+    atoms,
+    ...(mask ? { mask: buildVectorAtoms({ ...spec, atoms: mask }, resolve, sample, budget) } : {})
+  }
 }

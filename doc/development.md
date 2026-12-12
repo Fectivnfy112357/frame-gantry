@@ -192,6 +192,8 @@ SDK tarball 从包入口的 `import.meta.url` 定位安装包根，并将其内�
 
 ### 1.6 `packages/engine/compiler`（L3）
 
+候选绘制入口由 `adapters/vector-layer.ts` 解释声明。route 连接命名容器，mask 对整层合成结果乘透明度。DOM 挂载的矢量层按容器等比居中并逐帧求值，marker 沿弧长移动，particles 与遮罩共用单层粒子预算和同一实例时钟。Pixi 与 three 挂载静态纹理，动态声明缺时钟时拒绝。SVG 几何属性按标签检查。字体由浏览器在实际文本节点成形和换行，逐帧检查字形覆盖，表内 advance 仅用于离线查询。
+
 | 文件 | 职责 | 导出符号 | 允许依赖 | 不做什么 |
 |---|---|---|---|---|
 | `src/index.ts` | 编译门面 | `compilePlan(plan, theme, resolved, opts): Promise<BuildArtifact>` | 下列 | 不启动浏览器、不判 lint 阻断 |
@@ -1528,16 +1530,18 @@ export interface RunManifest {
 
 **调色域与层序**：v1 只接受 sRGB 显示域、full range 的 LUT；别的域/范围明示不支持（`E_GRADE_LUT_DOMAIN`／`E_GRADE_LUT_RANGE`）。层组作用域（`fglut/1.1.0`）与 scene／film 共用「同一 sRGB 域最多一次」：film 覆盖全部层，scene 覆盖 three 表面，同一层不会被两条非恒等 LUT 碰到（`E_GRADE_DUPLICATE`／`E_GRADE_DOMAIN_TWICE`）。全片作用必须声明 `includesDisplayReference: true`（它会改到 UI/字幕/视频），未声明拒绝；同一 sRGB 域最多一次，场景 + 全片同时非恒等拒绝（`E_GRADE_DOMAIN_TWICE`）；恒等 LUT 不占预算。场景专用在显示参考层插入之前生效——页面里的 UI 不经过 three 的合成趟。
 
+内部曝光采样按 plan.cuts 的 hard 帧拆镜，切点归新镜。单段编码和交付共用曝光结果，普通捕获仍供门禁。分层调色与曝光同时请求时拒绝，避免其中一条路径的结果被覆盖。
+
 **曝光窗（默认关闭）**：`MOTION_BLUR_DEFAULT_ENABLED` 恒为 `false`，`assertMotionBlurAllowed` 对未授权请求抛 `E_MOTION_BLUR_NOT_AUTHORIZED`。窗口按整数帧的 `shutter` 比例取 `frame ± shutter/2`；只有镜头起点/终点/已声明停点裁窗，分片与局部导出边界不是参数，因此结构上不可能被当成裁窗理由；裁窗后权重归一（不因裁窗变暗），退化到 0 长时退回当前时刻单样本。采样是 `(frame, fps, shutter, shot)` 的纯函数，固定步长、固定相位、不抖动。
 
 **素材与标签**：`model/scene/model-doc/animation/character/timeline/camera-plan/palette` 只按数据解释；`texture/environment/audio` 按媒体加载；`font` 按真实字体文件加载（只判扩展名、字节完整性与可执行内容；不要求许可声明、授权证明或审批）；`other` 是 schema 的合法「未分类」枚举，只走通用判据（哈希/大小/脚本），不因未分类被拒。带 `<script`／`javascript:`（ASCII 大小写不敏感）／带引号的内联事件处理器（`on*="…"`）的资产、声明 `extensionsRequired` 的 glTF、kind 与扩展名不自洽的条目都在规划期拒绝；字节级扫描不区分扩展名，二进制资产也扫。无标签 SDR 静帧按约定视为 sRGB 并标 `labeled:false`；带非 sRGB `iCCP` 的静帧明示不支持。视频颜色标记从码流读回（primaries/transfer/space 三项照 `encodeSpec`，range 必须 `tv`）。
 
 **用例**：`UT-QC-03`（参考向量、透明黑、预乘、灰阶与通道单调、GLSL 与 TS 同源）、`UT-QC-04`（LUT 校验、三线性、作用链与拒绝）、`UT-QC-05`（曝光窗裁窗/采样/累加/默认关闭）、`UT-QC-06`（13 kind 支持表与分发判据）、`UT-QC-07`（合并日志由段明细派生）、`CT-QC-08`（真捕获浏览器：三模态色板、场景两路、留出向量、重复波动、错配反例、输出标签）、`CT-QC-09`（真 Chrome 曝光窗等价：静止/速度/裁窗/透明/清晰层/冷 seek）、`CT-QC-10`（场景 LUT 只改场景层；ffmpeg 全片 LUT 与三线性参考逐格对齐）、`CT-QC-11`（素材：哈希/缺失/字节数/脚本/扩展名/字体未声明）。
 
-**未证**：U-A 未到，首版真实素材与字体范围、许可与随包分发未承诺；`font` 只有「未声明」这一结论。调色的生产声明面是**组件清单的 `assets[]`**（按内容认 LUT，不新增资产 kind）：`--assembly`/Project 本身不带 LUT 字段，
+**未证**：U-A 未到，首版真实素材与字体范围、许可与随包分发未承诺。调色的生产声明面是**组件清单的 `assets[]`**（按内容认 LUT，不新增资产 kind）：`--assembly`/Project 本身不带 LUT 字段，
 但组件可以把 LUT 资产随组件目录带出（清单声明 path/sha256/bytes/kind，G5 按同一口径判哈希与字节）。
 全片调色臂**已接通单段与分段两条编码路径**（真 CLI + 真 Chrome + 真 ffmpeg 判据见 `CT-EXT-04-01`），
-场景臂在无 three 实例时编译期拒（`E_GRADE_SCENE_NO_THREE`，`CT-EXT-04-02`）；层组作用域仍未实现（无分层合成），只做 scene 与 film 两种已声明的范围。运动模糊未获裁决，只有隔离证据，未接入任何渲染路径。峰值内存采的是「捕获进程树逐进程 `/proc/<pid>/status` `VmHWM` 求和」：是上限（各进程峰值不同时发生），树外与已退出进程不计，进程数随起落变化；它不是同时峰值，也不是整机占用。全片调色的帧序列输入是扁平帧，层组（layer group）作用域未实现（无分层合成），只做 scene 与 film 两种已声明的范围。
+场景臂在无 three 实例时编译期拒（`E_GRADE_SCENE_NO_THREE`，`CT-EXT-04-02`）。层组通过独立捕获、逐层 LUT 和按宿主顺序合成实现。候选宿主的分层、遮罩和合成对照见 `CT-VECTOR-PAGE-01`，其中分层输入由测试直接指定，未覆盖完整 CLI。运动模糊限内部授权路径。峰值内存按捕获进程树各进程 VmHWM 求和，不能代表整机同时峰值。
 
 ### 3.17 结构证据、按需体检与切换前取证（QP4）：内部记录、320 px 指标、诊断入口与安装态覆盖
 

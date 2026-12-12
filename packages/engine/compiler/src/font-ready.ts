@@ -1,20 +1,4 @@
-/**
- * 字体使用端校验（QP3-05）。
- *
- * 两件事都在**页面里、用实际渲染出的文本**做，而且都不依赖浏览器的加载状态判定：
- *  1 字形覆盖：按编译期读出的 cmap 区间逐码点判，缺字形即 `E_FONT_GLYPH_MISSING`（带 U+XXXX）；
- *  2 字宽/排版：把 hmtx 的 advance 之和换算成 CSS 像素，与 `measureText` 的实测宽度比，
- *     超差即 `E_FONT_WIDTH_MISMATCH`——回退字体的宽度与声明字体对不上，这一步会把它抓出来。
- *
- * 为什么不用 `FontFaceSet.check`：它只回答「这个字体可用」，缺字时浏览器会静默换字体，
- * 覆盖率与宽度都不会报错。为什么不用 stage 级一次检查：文本按帧变化，只查首帧等于没查。
- *
- * 边界（说清才能算证据）：advance 之和**不含** kerning/shaping 与 hinting，所以宽度判据只在
- * 「同一段文本用声明字体排」与「用回退字体排」之间做区分，不声称与浏览器逐像素一致；
- * WOFF2 的 hmtx 若被变换（`advances: null`），宽度这一项**跳过并记为缺口**，不做猜测。
- *
- * 与许可的关系：不判许可（不要求声明、授权证明或审批），只判「文件在不在、字形够不够」。
- */
+/** 浏览器负责双向排版、连字与断行。读取实际文本节点的行框，独立检查已加载字面与 cmap。 */
 export interface DeclaredFont {
   family: string
   weight?: string
@@ -24,7 +8,7 @@ export interface DeclaredFont {
 export interface FontFactForPage extends DeclaredFont {
   unitsPerEm: number
   ranges: Array<[number, number]>
-  advances: Record<number, number> | null
+  advances?: Record<number, number> | null
 }
 
 export const FONT_READY_INLINE = `function __fgCovers(ranges, cp) {
@@ -60,41 +44,34 @@ function __fgAwaitFonts(fonts) {
   }
 }
 function __fgCheckFontCoverage() {
-  var cv = document.createElement('canvas').getContext('2d');
-  var nodes = document.querySelectorAll('#__stage [data-instance]');
-  for (var i = 0; i < nodes.length; i++) {
-    var el = nodes[i], text = el.textContent;
-    if (!text) continue;
-    if (el.__fgFontText === text) continue;
-    var style = window.getComputedStyle(el);
-    var fam = String(style.fontFamily || '').toLowerCase();
-    for (var f = 0; f < FONTS.length; f++) {
-      var fact = FONTS[f];
-      if (fam.indexOf(String(fact.family).toLowerCase()) === -1) continue;
-      for (var ci = 0; ci < text.length; ci++) {
-        var cp = text.codePointAt(ci);
-        if (cp === undefined) continue;
-        if (cp > 0xffff) ci++;
-        if (!__fgCovers(fact.ranges, cp))
-          throw new Error("E_FONT_GLYPH_MISSING: " + fact.family + " has no glyph for U+" + cp.toString(16).toUpperCase() + " in " + JSON.stringify(text.slice(0, 24)));
-      }
-      if (fact.advances && fact.unitsPerEm > 0) {
-        var size = parseFloat(style.fontSize) || 16;
-        var units = 0;
-        for (var ui = 0; ui < text.length; ui++) {
-          var ucp = text.codePointAt(ui);
-          if (ucp === undefined) continue;
-          if (ucp > 0xffff) ui++;
-          units += fact.advances[ucp] || 0;
-        }
-        var expected = units * size / fact.unitsPerEm;
-        cv.font = (fact.style ? fact.style + ' ' : '') + (fact.weight ? fact.weight + ' ' : '') + size + 'px "' + fact.family + '"';
-        var measured = cv.measureText(text).width;
-        var tol = Math.max(1, expected * 0.02);
-        if (Math.abs(measured - expected) > tol)
-          throw new Error("E_FONT_WIDTH_MISMATCH: " + fact.family + " measured " + measured.toFixed(2) + "px but hmtx says " + expected.toFixed(2) + "px for " + JSON.stringify(text.slice(0, 24)));
-      }
-      el.__fgFontText = text;
+  var runs=[];
+  var walker=document.createTreeWalker(document.getElementById('__stage'),NodeFilter.SHOW_TEXT);
+  var node;
+  while((node=walker.nextNode())){
+    var el=node.parentElement;
+    if(!el || !el.closest('[data-instance]'))continue;
+    var style=getComputedStyle(el);
+    if(style.visibility==='hidden'||style.display==='none')continue;
+    var family=style.fontFamily.split(',')[0].trim().replace(/["']/g,'').toLowerCase();
+    var choices=FONTS.filter(function(f){return f.family.toLowerCase()===family});
+    if(!choices.length)continue;
+    var fact=choices.find(function(f){
+      var weight=f.weight==='bold'?'700':(!f.weight||f.weight==='normal'?'400':String(f.weight));
+      return weight===style.fontWeight&&(f.style||'normal')===style.fontStyle
+    });
+    if(!fact&&choices.length===1)fact=choices[0];
+    if(!fact)throw new Error('E_FONT_FACE_MISMATCH: '+family);
+    var text=node.data;
+    for(var ch of text){
+      var cp=ch.codePointAt(0);
+      if(cp===9||cp===10||cp===13||cp===8204||cp===8205)continue;
+      if(!__fgCovers(fact.ranges,cp))
+        throw new Error('E_FONT_GLYPH_MISSING: '+family+' U+'+cp.toString(16).toUpperCase());
     }
+    var range=document.createRange();
+    range.selectNodeContents(node);
+    var boxes=Array.from(range.getClientRects(),function(r){return [r.x,r.y,r.width,r.height]});
+    runs.push({family:family,direction:style.direction,boxes:boxes});
   }
+  window.__renderSdk.fontRuns=runs;
 }`.replace(/\n\s*/g, ' ')

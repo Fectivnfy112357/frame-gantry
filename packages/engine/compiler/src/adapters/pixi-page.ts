@@ -77,7 +77,10 @@ export interface PixiTextureSource {
   dispose(): void
 }
 
+import { buildVectorLayer, type VectorLayerSpec } from './vector-layer.ts'
+import { pixiVectorLayer } from './vector-surface.ts'
 export interface PixiAdapterApi {
+  vectorLayer(spec: VectorLayerSpec): Promise<{ dispose(): void }>
   app: unknown
   stage: any
   PIXI: unknown
@@ -323,6 +326,22 @@ export function installPixiRuntime(win: PixiHostWindow): {
       stage: app.stage,
       PIXI,
       texture,
+      async vectorLayer(spec) {
+        const layer = await pixiVectorLayer(
+          PIXI,
+          buildVectorLayer(spec, (token) => api.color(token))
+        )
+        const [x, y] = spec.position ?? [0, 0, 0]
+        layer.object.position.set(x, y)
+        layer.object.scale.set(spec.scale ?? 1)
+        app.stage.addChild(layer.object)
+        return {
+          dispose() {
+            app.stage.removeChild(layer.object)
+            layer.dispose()
+          }
+        }
+      },
       filter(name: string) {
         if (typeof name !== 'string' || name.length === 0) throw new Error('E_PIXI_FILTER_UNKNOWN: <empty>')
         if (!filters[name]) filters[name] = buildFilter(name)

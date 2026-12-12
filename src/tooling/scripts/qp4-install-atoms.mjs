@@ -389,6 +389,14 @@ const pkg = JSON.parse(readFileSync(join(pkgDir, 'package.json'), 'utf8'))
 const report = {
   candidate: { name: pkg.name, version: pkg.version },
   installedAt: pkgDir,
+  evidenceKind: 'installed-engine-adapters',
+  adapters: Object.fromEntries(
+    Object.entries(modules).map(([name, file]) => [
+      name,
+      { path: file.slice(pkgDir.length + 1), sha256: createHash('sha256').update(readFileSync(file)).digest('hex') }
+    ])
+  ),
+  entrySha256: createHash('sha256').update(entry).digest('hex'),
   moduleFormatBlocked: directImport,
   bundler: 'installed node_modules/.bin/esbuild (the same tool the candidate CLI entry was built with)',
   bundleSha256: createHash('sha256').update(readFileSync(bundlePath)).digest('hex'),

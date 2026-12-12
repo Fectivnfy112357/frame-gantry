@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { readFileSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { brotliCompressSync, brotliDecompressSync } from 'node:zlib'
 import { test } from 'node:test'
 import { advanceWidth, coversCodepoint, readFontFacts } from '../../../packages/engine/compiler/src/font-file.ts'
 
@@ -25,6 +27,57 @@ test('UT-FONT-FACTS-02 非字体字节具名拒绝，不做近似解析', () => 
     const w = advanceWidth(facts, 'AB', 16)
     assert.ok(w.width > 0 && w.missing.length === 0, 'two covered glyphs must have positive advance')
   }
+})
+
+test('UT-FONT-FACTS-04 Inter 表重排构造 hmtx 变换样本，advance 必须与原表一致', () => {
+  // 只验证度量读取，构造数据不作为浏览器可加载的真实字体证据。
+  const input = readFileSync(WOFF2)
+  let pos = 48,
+    offset = 0,
+    entry = 0,
+    metricOffset = 0
+  function size() {
+    let n = 0,
+      b: number
+    do {
+      b = input[pos++]!
+      n = n * 128 + (b & 127)
+    } while (b & 128)
+    return n
+  }
+  for (let i = 0; i < input.readUInt16BE(12); i++) {
+    const flag = input[pos++]!,
+      tag = flag & 63
+    if (tag === 63) pos += 4
+    if (tag === 3) {
+      entry = pos - 1
+      metricOffset = offset
+    }
+    const length = size()
+    offset += tag === 10 || tag === 11 ? size() : length
+  }
+  const raw = brotliDecompressSync(input.subarray(pos, pos + input.readUInt32BE(20)))
+  const count = raw.readUInt16BE(metricOffset - 2)
+  assert.equal(count, 207)
+  const stream = Buffer.alloc(1 + count * 2)
+  stream[0] = 3
+  for (let i = 0; i < count; i++) stream.writeUInt16BE(raw.readUInt16BE(metricOffset + i * 4), 1 + i * 2)
+  const data = brotliCompressSync(
+    Buffer.concat([raw.subarray(0, metricOffset), stream, raw.subarray(metricOffset + 4 * count)])
+  )
+  input[entry] = 67
+  const out = Buffer.concat([
+    input.subarray(0, entry + 3),
+    Buffer.from([0x83, 0x1f]),
+    input.subarray(entry + 3, pos),
+    data
+  ])
+  out.writeUInt32BE(out.length, 8)
+  out.writeUInt32BE(data.length, 20)
+  mkdirSync('out', { recursive: true })
+  const file = mkdtempSync('out/font-transform-') + '/metrics.woff2'
+  writeFileSync(file, out)
+  assert.deepEqual(readFontFacts(file), readFontFacts(WOFF2))
 })
 
 test('UT-FONT-FACTS-03 覆盖判定与区间表一致（逐码点对照区间扫）', () => {

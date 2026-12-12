@@ -5,6 +5,9 @@
  * 在这里加导出会把那些口径静默改写。与 schema 的 `./internal` 同一做法：私有子路径，
  * 只有引擎内部（compiler 的装配线）与取证脚本消费。
  */
+export { anchorRoute, type AnchorRouteInput } from './geometry/anchor-route.ts'
+export { pathAtPhase } from './geometry/spline.ts'
+export { containPanel } from './geometry/relative-panel.ts'
 export { resolveScale } from './motion/scale.ts'
 export type { ScaleDeclaration, ScaleSolution } from './motion/scale.ts'
 export {

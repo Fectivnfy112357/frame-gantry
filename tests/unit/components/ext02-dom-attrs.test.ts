@@ -32,6 +32,14 @@ function api() {
   return { dom: make(fake)({ appendChild() {} }, {}), made }
 }
 
+test('UT-EXT-02-05 SVG 几何错投在创建和补丁时都拒绝', () => {
+  const { dom } = api()
+  assert.throws(() => dom.tree({ tag: 'circle', attrs: { width: 24 } }), /E_DOM_ATTR_UNKNOWN/)
+  const rect = dom.tree({ tag: 'rect', attrs: { width: 24 } })
+  assert.throws(() => rect.set({ attrs: { r: 4 } }), /E_DOM_ATTR_UNKNOWN/)
+  assert.throws(() => dom.tree({ tag: 'path', attrs: { dx: 2 } }), /E_DOM_ATTR_UNKNOWN/)
+})
+
 test('UT-EXT-02-01 HTML 元素上的 width/height 走盒模型尺寸，不 setAttribute', () => {
   const { dom, made } = api()
   dom.tree({ tag: 'div', attrs: { width: 120, height: 40 } })

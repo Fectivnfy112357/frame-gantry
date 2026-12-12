@@ -769,7 +769,7 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
           encodedSegments = film.segments
         } else {
           // EXT-04 层组臂（整片/单段）：先按层调色合成，再编码；与分段路径同一顺序与同一 LUT。
-          let framesForEncode = framesDir
+          let framesForEncode = exposureOutput?.dir ?? framesDir
           if (chain.layers.length > 0) {
             if (!layerBinding)
               throw new Error('E_GRADE_LAYERS_UNBOUND: layer-scope grading needs a layer capture binding')

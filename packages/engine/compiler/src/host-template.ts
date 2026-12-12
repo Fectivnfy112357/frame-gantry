@@ -246,9 +246,7 @@ export function renderHostHtml(input: HostTemplateInput): string {
             ' !important}' +
             (layerFilter === 'backdrop'
               ? '.__inst{visibility:hidden !important}'
-              : '.__inst{visibility:hidden !important}.__inst[data-layer="' +
-                layerFilter +
-                '"]{visibility:visible !important}') +
+              : '.__inst:not([data-layer="' + layerFilter + '"]){visibility:hidden !important}') +
             (layerFilter !== 'backdrop' ? '#__backdrop{display:none !important}' : '')
         ]
       : []),
@@ -442,7 +440,7 @@ function bootstrap(
     '    if (inst.x && PIXI_RT) {',
     '      try { pixiApi = PIXI_RT.create(el, inst.x); } catch (errP) { console.error("pixi adapter failed", inst.p, errP && errP.message); }',
     '    }',
-    '    components[inst.p] = { c: c, el: el, state: __fgState(), inst: inst, threeApi: threeApi, pixiApi: pixiApi, ss: supersampleFor(inst.m), draws: 0, renders: 0, domNodes: {}, theme: guardTheme(THEME, inst.a, inst.p) };',
+    '    components[inst.p] = { c: c, el: el, state: __fgState(), inst: inst, threeApi: threeApi, pixiApi: pixiApi, ss: supersampleFor(inst.m), draws: 0, renders: 0, domNodes: {}, vectors: [], theme: guardTheme(THEME, inst.a, inst.p) };',
     '  }',
     '  function threeExtras(o) {',
     '    if (!o.threeApi) return {}',
@@ -474,7 +472,7 @@ function bootstrap(
     '        filter: function (name) { return o.pixiApi.filter(name) },',
     '        color: function (token) { return o.pixiApi.color(token) },',
     // 受控纹理源（pixi.texture-source）：画布/纹理/精灵由适配器持有，组件只写像素缓冲
-    '        texture: function (spec) { return o.pixiApi.texture(spec) }',
+    '        texture: function (spec) { return o.pixiApi.texture(spec) }, vectorLayer: function(spec){return o.pixiApi.vectorLayer(spec)}',
     '      }',
     '    }',
     '  }',
@@ -488,7 +486,7 @@ function bootstrap(
     '      var active = f >= o.inst.s && f < o.inst.e;',
     '      o.el.style.visibility = active ? "visible" : "hidden";',
     '      if (!active) continue;',
-    '      o.draws++;',
+    '      o.draws++; o.vectors.forEach(function(draw){draw(fk-o.inst.s)});',
     '      window.__renderSdk.drawCounts[o.inst.p] = o.draws;',
     '      try {',
     '        o.c.drawAt(ctxFor(o, f));',
@@ -509,7 +507,7 @@ function bootstrap(
     '        console.info("__renderSdk:render-count " + JSON.stringify({ instance: o.inst.p, draws: o.draws, renders: o.renders }));',
     '      }',
     '    }',
-    '  }',
+    '    if (FONTS && FONTS.length) __fgCheckFontCoverage(); }',
     // mount 可以是异步（§3.4）：返回的 Promise 必须被收集，失败归因到组件，不吞掉
     '  var mounts = [];',
     '  for (var pf = 0; pf < PRIM_FAILURES.length; pf++) mounts.push(Promise.reject(new Error("primitive registration failed: " + PRIM_FAILURES[pf])));',
@@ -519,6 +517,7 @@ function bootstrap(
     '    var extras = { instanceSeed: o2.inst.seed, slots: o2.inst.slots, primitives: PRIMS, prim: PRIM_NS, fps: FPS, dom: __fgDomApi(o2.el, o2.domNodes),',
     '      rect: o2.inst.r || null, composition: { width: COMP_W, height: COMP_H }, raster: RASTER_API, authoring: AUTHORING_MOUNT,',
     '      supersample: o2.ss || null };',
+    '    if(CANDIDATE) extras.dom.vectorLayer=function(spec){var r=o2.inst.r; var draw=window.__renderSdkVector.mountVector(o2.el,spec,function(token){return o2.theme[token]},FPS,o2.inst.e-o2.inst.s,r?r.w:COMP_W,r?r.h:COMP_H); if(draw)o2.vectors.push(draw)};',
     '    var tx = threeExtras(o2);',
     '    for (var key in tx) extras[key] = tx[key];',
     '    var px = pixiExtras(o2);',
@@ -656,7 +655,7 @@ function bootstrap(
   lines.push('    }')
   // QP3-05：首帧画完立刻用**实际渲染出的文本**验字形覆盖（浏览器自己的字体引擎判），
   // 缺字不静默交给兜底字体；没有声明字体时这一步不执行。
-  lines.push('    drawAt(0); if (FONTS.length) __fgCheckFontCoverage();')
+  lines.push('    drawAt(0);')
   lines.push('    return true;')
   lines.push('  });')
   lines.push('})();')

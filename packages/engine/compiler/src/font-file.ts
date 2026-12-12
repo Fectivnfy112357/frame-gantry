@@ -12,9 +12,7 @@ import { brotliDecompressSync, inflateSync } from 'node:zlib'
  *  - **TrueType / OpenType（sfnt，含 CFF 轮廓）**：cmap（format 4 与 12）、head.unitsPerEm、
  *    hhea/hmtx 的 advance 全支持；
  *  - **WOFF**：表目录里的表按 zlib 解压后再读，与 sfnt 同一套解析；
- *  - **WOFF2**：brotli 解压后按表目录取 **未变换**的表——`cmap`/`head` 恒未变换，
- *    所以覆盖与 unitsPerEm 可得；`hmtx` 可能被 WOFF2 变换（transform version ≠ 0），
- *    那种情况**不猜**：advances 记 `unavailable`，宽度校验缺省（而不是拿别的宽度冒充）。
+ *  - WOFF2 变换版 hmtx 直接读取连续 advanceWidth 数组。侧承与轮廓由浏览器解码。
  *
  * 不做的：glyf 变换重建、CFF charstring 解析、亚像素 hinting、kerning/shaping。
  * 这些都不影响「某字符有没有字形」与「advance 之和」，但会影响逐字符视觉宽度，
@@ -27,7 +25,7 @@ export interface FontFacts {
   unitsPerEm: number
   /** 已映射字符的码点区间（闭区间、已合并、升序） */
   ranges: Array<[number, number]>
-  /** 码点 → advance（字体单位）；`null` = 该格式的 hmtx 不可读（WOFF2 变换） */
+  /** 码点 → advance（字体单位）；`null` = 未提供 advance 数据 */
   advances: Record<number, number> | null
 }
 
@@ -163,7 +161,10 @@ function woff2Tables(b: Buffer): { tables: Tables; transformedHmtx: boolean } {
     const transform = (flags >> 6) & 0x03
     const tag = index === 63 ? b.toString('ascii', at.pos, (at.pos += 4)) : (WOFF2_KNOWN[index] as string)
     const origLength = readBase128(b, at)
-    const transformed = tag === 'glyf' || tag === 'loca' || (tag === 'hmtx' && transform !== 0)
+    const outline = tag === 'glyf' || tag === 'loca'
+    if (outline ? transform !== 0 && transform !== 3 : transform !== 0 && !(tag === 'hmtx' && transform === 1))
+      throw new FontFileError('E_FONT_TABLE', 'unsupported WOFF2 transform: ' + tag)
+    const transformed = outline ? transform === 0 : transform !== 0
     const transformLength = transformed ? readBase128(b, at) : undefined
     entries.push({ tag, origLength, transform, ...(transformLength !== undefined ? { transformLength } : {}) })
   }
@@ -176,74 +177,55 @@ function woff2Tables(b: Buffer): { tables: Tables; transformedHmtx: boolean } {
   for (const e of entries) {
     const len = e.transformLength ?? e.origLength
     const data = raw.subarray(off, off + len)
+    if (data.length !== len) throw new FontFileError('E_FONT_TABLE', 'truncated ' + e.tag)
     off += len
     if (e.tag === 'glyf' || e.tag === 'loca') continue
     if (e.tag === 'hmtx' && e.transform !== 0) {
       transformedHmtx = true
-      continue
     }
     tables.set(e.tag, data)
   }
   return { tables, transformedHmtx }
 }
 
-function cmapRanges(cmap: Buffer): Array<[number, number]> {
-  const numTables = u16(cmap, 2)
-  let best: Buffer | null = null
-  let bestScore = -1
-  for (let i = 0; i < numTables; i++) {
-    const rec = 4 + i * 8
-    const platform = u16(cmap, rec)
-    const encoding = u16(cmap, rec + 2)
-    const off = u32(cmap, rec + 4)
-    const sub = cmap.subarray(off)
-    const format = u16(sub, 0)
-    if (format !== 4 && format !== 12) continue
-    const unicode = platform === 0 || (platform === 3 && (encoding === 1 || encoding === 10))
-    if (!unicode) continue
-    const score = format === 12 ? 2 : 1
-    if (score > bestScore) {
-      best = sub
-      bestScore = score
-    }
-  }
-  if (!best) throw new FontFileError('E_FONT_CMAP', 'no Unicode cmap subtable (format 4 or 12)')
-  const codepoints: number[] = []
-  if (u16(best, 0) === 4) {
-    const segCount = u16(best, 6) / 2
-    const endAt = 14
-    const startAt = endAt + segCount * 2 + 2
-    for (let s = 0; s < segCount; s++) {
-      const end = u16(best, endAt + s * 2)
-      const start = u16(best, startAt + s * 2)
-      for (let c = start; c <= end && c !== 0xffff; c++) codepoints.push(c)
-    }
-  } else {
-    const groups = u32(best, 12)
-    for (let g = 0; g < groups; g++) {
-      const rec = 16 + g * 12
-      const start = u32(best, rec)
-      const end = u32(best, rec + 4)
-      for (let c = start; c <= end; c++) codepoints.push(c)
-    }
-  }
-  codepoints.sort((a, b) => a - b)
+function cmapRanges(advances: Record<number, number>): Array<[number, number]> {
   const ranges: Array<[number, number]> = []
-  for (const c of codepoints) {
-    const last = ranges[ranges.length - 1]
+  for (const key of Object.keys(advances)) {
+    const c = Number(key)
+    const last = ranges.at(-1)
     if (last && c === last[1] + 1) last[1] = c
     else ranges.push([c, c])
   }
+  if (!ranges.length) throw new FontFileError('E_FONT_CMAP', 'no mapped Unicode glyphs')
   return ranges
 }
 
-function advancesOf(tables: Tables, cmap: Buffer): { advances: Record<number, number>; units: number } {
+function advancesOf(
+  tables: Tables,
+  cmap: Buffer,
+  transformed: boolean
+): { advances: Record<number, number>; units: number } {
   const head = tables.get('head')
   const hhea = tables.get('hhea')
   const hmtx = tables.get('hmtx')
   if (!head || !hhea || !hmtx) throw new FontFileError('E_FONT_TABLE', 'head/hhea/hmtx missing')
   const units = u16(head, 18)
   const numHMetrics = u16(hhea, 34)
+  const maxp = tables.get('maxp')
+  if (!maxp) throw new FontFileError('E_FONT_TABLE', 'missing maxp')
+  const glyphs = u16(maxp, 4)
+  if (!numHMetrics || numHMetrics > glyphs) throw new FontFileError('E_FONT_TABLE', 'invalid metric count')
+  if (transformed) {
+    // WOFF2 §5.4 两组侧承可以分别省略，宽度数组始终紧接 Flags。
+    const flags = hmtx[0] ?? 0
+    const expected = 1 + 2 * (numHMetrics + (flags & 1 ? 0 : numHMetrics) + (flags & 2 ? 0 : glyphs - numHMetrics))
+    if (flags < 1 || flags > 3 || hmtx.length !== expected)
+      throw new FontFileError('E_FONT_TABLE', 'invalid transformed hmtx')
+  }
+  const advance = (gid: number) => {
+    const i = Math.min(gid, numHMetrics - 1)
+    return u16(hmtx, transformed ? 1 + i * 2 : i * 4)
+  }
   // 码点 → 字形号（与 coverage 同一张 cmap：format 12 的 startGlyphID、format 4 的 idDelta 链）
   const advances: Record<number, number> = {}
   const numTables = u16(cmap, 2)
@@ -262,14 +244,15 @@ function advancesOf(tables: Tables, cmap: Buffer): { advances: Record<number, nu
         const start = u32(sub, r)
         const end = u32(sub, r + 4)
         const startGlyph = u32(sub, r + 8)
+        if (end > 0x10ffff || end < start || startGlyph + end - start >= glyphs)
+          throw new FontFileError('E_FONT_CMAP', 'invalid glyph group')
         for (let c = start; c <= end; c++) {
           const gid = startGlyph + (c - start)
-          const m = Math.min(gid, numHMetrics - 1)
-          advances[c] = u16(hmtx, m * 4)
+          if (gid) advances[c] = advance(gid)
         }
       }
     } else if (format === 4) {
-      // format 4 的 gid 推导见下：这里用与 cmapRanges 相同的分段表
+      // format 4 的映射可能有空洞，不能把整个分段当作已覆盖。
       const segCount = u16(sub, 6) / 2
       const endAt = 14
       const startAt = endAt + segCount * 2 + 2
@@ -292,7 +275,7 @@ function advancesOf(tables: Tables, cmap: Buffer): { advances: Record<number, nu
             }
           }
           if (gid === 0) continue
-          advances[c] = u16(hmtx, Math.min(gid, numHMetrics - 1) * 4)
+          if (gid < glyphs) advances[c] = advance(gid)
         }
       }
     }
@@ -305,12 +288,12 @@ export function readFontFacts(file: string | URL): FontFacts {
   const b = readFileSync(file)
   let tables: Tables
   let format: FontFormat
-  let advancesUsable = true
+  let transformed = false
   if (b.length >= 4 && b.toString('ascii', 0, 4) === 'wOF2') {
     format = 'woff2'
     const parsed = woff2Tables(b)
     tables = parsed.tables
-    advancesUsable = !parsed.transformedHmtx
+    transformed = parsed.transformedHmtx
   } else if (b.length >= 4 && b.toString('ascii', 0, 4) === 'wOFF') {
     format = 'woff'
     tables = woffTables(b)
@@ -322,12 +305,8 @@ export function readFontFacts(file: string | URL): FontFacts {
   }
   const cmap = tables.get('cmap')
   if (!cmap) throw new FontFileError('E_FONT_CMAP', 'no cmap table: ' + String(file))
-  const ranges = cmapRanges(cmap)
-  if (!advancesUsable) {
-    const head = tables.get('head')
-    return { format, unitsPerEm: head ? u16(head, 18) : 0, ranges, advances: null }
-  }
-  const { advances, units } = advancesOf(tables, cmap)
+  const { advances, units } = advancesOf(tables, cmap, transformed)
+  const ranges = cmapRanges(advances)
   return { format, unitsPerEm: units, ranges, advances }
 }
 

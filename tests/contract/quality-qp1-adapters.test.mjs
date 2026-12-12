@@ -68,6 +68,25 @@ test('CT-QP1-02 Pixi 和 Three 真消费透明矢量层，保留洞、裁剪、�
   }
 })
 
+test('CT-VECTOR-PIXI-01 Pixi 挂载锚点连线，整层遮罩只保留中段', opts, async () => {
+  const png = await capture(
+    `
+ import * as PIXI from 'pixi.js'
+ import {installPixiRuntime} from './packages/engine/compiler/src/adapters/pixi-page.ts'
+ ;(async()=>{
+ const api=installPixiRuntime({PIXI,document}).create(document.body,{width:96,height:64,tokens:{ink:'#ff0000'}})
+ const route={panels:[{name:'left',x:0,y:22,w:12,h:20},{name:'right',x:84,y:22,w:12,h:20}],from:{panel:'left',edge:'east',t:.5},to:{panel:'right',edge:'west',t:.5}}
+ await api.vectorLayer({width:96,height:64,atoms:[{kind:'route',route,stroke:{token:'ink',width:8}}],mask:[{kind:'arc',center:[48,32],radius:16,sweep:360,fill:{kind:'solid',token:'ink'}}]})
+ api.render(0)
+ })().then(()=>window.qp1Done='ok',e=>window.qp1Done=String(e))
+ `,
+    'pixi-route'
+  )
+  assert.deepEqual(px(png, 48, 32), [255, 0, 0])
+  assert.deepEqual(px(png, 20, 32), [255, 255, 255])
+  assert.deepEqual(px(png, 48, 20), [255, 255, 255])
+})
+
 test('CT-QP1-03 盒体积分随遮挡截断，世界线网可见', opts, async () => {
   const png = await capture(
     "import * as T from 'three';import {attachBoxEffects} from './packages/engine/compiler/src/adapters/box-effects.ts';" +

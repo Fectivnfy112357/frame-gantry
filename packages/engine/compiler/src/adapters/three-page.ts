@@ -2,7 +2,7 @@ import type { ThreeInstanceConfig } from './three.ts'
 import { COLOR_V1, SCENE_OUTPUT_GLSL, patchCustomToneMapping } from '../color/v1.ts'
 import { attachBoxEffects as attachBoxEffectsImpl, assertBoxEffectsCameraPoses } from './box-effects.ts'
 import type { BoxEffectSpec, CameraPose } from './box-effects.ts'
-import { buildVectorAtoms, type VectorLayerSpec } from './vector-layer.ts'
+import { buildVectorLayer, type VectorLayerSpec } from './vector-layer.ts'
 import { threeVectorLayer } from './vector-surface.ts'
 
 /**
@@ -773,13 +773,10 @@ export function installThreeRuntime(win: ThreeHostWindow): {
        * 走的是既有 vector surface 通道，不另写 SVG→three 几何转换器。
        */
       async vectorLayer(spec: VectorLayerSpec) {
-        const atoms = buildVectorAtoms(spec, (token) => cfg.tokens?.[token] ?? null)
-        const layer = await threeVectorLayer(THREE as never, {
-          width: spec.width,
-          height: spec.height,
-          atoms,
-          ...(spec.clip ? { clip: spec.clip } : {})
-        })
+        const layer = await threeVectorLayer(
+          THREE as never,
+          buildVectorLayer(spec, (token) => cfg.tokens?.[token] ?? null)
+        )
         const scale = spec.scale ?? 1
         const object = layer.object as {
           scale?: { set(x: number, y: number, z: number): void }

@@ -1,0 +1,55 @@
+import { containPanel } from '@framegantry/authoring/internal'
+import { buildVectorLayer, type VectorLayerSpec, type ResolveToken } from './vector-layer.ts'
+import { renderVectorAtoms } from './vector-atom.ts'
+
+let serial = 0
+
+/** DOM 直接按设备尺寸挂 SVG。设计空间的父变换在本层抵消，不影响相邻 HTML。 */
+export function mountVector(
+  root: HTMLElement,
+  spec: VectorLayerSpec,
+  resolve: ResolveToken,
+  fps: number,
+  frames: number,
+  width: number,
+  height: number
+) {
+  const {
+    bounds: [left, top, w, h]
+  } = containPanel([width, height], [spec.width, spec.height], 0)
+  const clock = { fps, frames, holdSeconds: spec.holdSeconds ?? 0 }
+  const prefix = 'fg-v' + ++serial + '-'
+  const dynamic = [...spec.atoms, ...(spec.mask ?? [])].some((a) => a.kind === 'marker' || a.kind === 'particles')
+  const holder = document.createElement('div')
+  holder.style.position = 'absolute'
+  holder.style.left = '0'
+  holder.style.top = '0'
+  holder.style.transformOrigin = '0 0'
+  if (root.style.transform) {
+    const origin = getComputedStyle(root).transformOrigin.split(' ').map(parseFloat)
+    const [x = 0, y = 0] = origin
+    const sx = parseFloat(root.style.width) / width
+    const sy = parseFloat(root.style.height) / height
+    holder.style.transform =
+      'translate(' + x + 'px,' + y + 'px) scale(' + sx + ',' + sy + ') translate(' + -x + 'px,' + -y + 'px)'
+  }
+  function draw(frame: number) {
+    const layer = buildVectorLayer(spec, resolve, { clock, frame })
+    const source = renderVectorAtoms(
+      spec.width,
+      spec.height,
+      layer.atoms,
+      layer.clip,
+      { width: w, height: h },
+      layer.mask,
+      prefix
+    )
+    const svg = new DOMParser().parseFromString(source, 'image/svg+xml').documentElement
+    if (svg.localName !== 'svg') throw new Error('E_VECTOR_SVG: invalid engine SVG')
+    svg.setAttribute('style', 'position:absolute;left:' + left + 'px;top:' + top + 'px')
+    holder.replaceChildren(svg)
+  }
+  draw(0)
+  root.appendChild(holder)
+  return dynamic ? draw : null
+}

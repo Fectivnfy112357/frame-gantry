@@ -39,6 +39,7 @@ export interface ExposureSequenceInput {
   /** 快门占一帧的比例（180° = 0.5） */
   shutter: number
   shot: ShotBounds
+  hardCuts?: readonly number[]
   /** 采样数：预算由调用方给，这里不自造默认值 */
   samples: number
   /** 授权位：未授权时计划解算直接拒绝 */
@@ -96,10 +97,20 @@ export function linearPremultipliedToSrgb8(acc: Float64Array): Uint8Array {
  * 采样目录：`mkdtempSync` 在 `outDir` 下建**本次独占**的目录，结束只删自己那一个
  * （不按固定名字删、不碰别人的产物；中途失败也不留半截目录）。
  */
+export function exposureShot(shot: ShotBounds, frame: number, cuts: readonly number[]): ShotBounds {
+  let { start, end } = shot
+  for (const cut of cuts) {
+    if (cut <= frame) start = Math.max(start, cut)
+    else end = Math.min(end, cut - 1)
+  }
+  if (frame < start || frame > end) throw new Error('E_EXPOSURE_FRAME: frame outside shot')
+  return { ...shot, start, end }
+}
+
 export async function captureExposureFrameSequence(o: ExposureSequenceInput): Promise<ExposureSequenceResult> {
   if (!Number.isInteger(o.frames) || o.frames <= 0)
     throw new Error('E_EXPOSURE_FRAMES: frames must be a positive integer')
-  if (!Number.isInteger(o.samples) || o.samples < 1)
+  if (!Number.isSafeInteger(o.samples) || o.samples < 1)
     throw new Error('E_EXPOSURE_SAMPLES: samples must be a positive integer')
   mkdirSync(o.outDir, { recursive: true })
   const workDir = mkdtempSync(join(o.outDir, 'samples-'))
@@ -108,7 +119,7 @@ export async function captureExposureFrameSequence(o: ExposureSequenceInput): Pr
     for (let i = 0; i < o.frames; i++) {
       const absolute = o.firstFrame + i
       const plan = exposureCapturePlan(
-        { frame: absolute, fps: o.fps, shutter: o.shutter, shot: o.shot },
+        { frame: absolute, fps: o.fps, shutter: o.shutter, shot: exposureShot(o.shot, absolute, o.hardCuts ?? []) },
         o.samples,
         o.authorized
       )

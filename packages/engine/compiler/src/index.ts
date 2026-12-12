@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync, copyFileSync, existsSync, readFileSync } from 'node:fs'
+import { realpathSync, mkdirSync, writeFileSync, copyFileSync, existsSync, readFileSync } from 'node:fs'
 import { dirname, join, basename } from 'node:path'
 import { createRequire } from 'node:module'
 import { sha256Hex, manifestKey, digestOf } from '@framegantry/schema'
@@ -385,6 +385,15 @@ export async function compilePlan(
     const av = await bundleVendor(authoringEntry, '__renderSdkAuthoringVendor', { toolchainRoot })
     writeFileSync(join(workDir, AUTHORING_VENDOR_FILE), av.text)
     vendorScripts.push('./' + AUTHORING_VENDOR_FILE)
+  }
+  if (opts.candidate) {
+    const vector = await bundleVendor(
+      join(toolchainRoot, 'packages/engine/compiler/src/adapters/vector-page.ts'),
+      '__renderSdkVector',
+      { toolchainRoot }
+    )
+    writeFileSync(join(workDir, 'vendor/vector.min.js'), vector.text)
+    vendorScripts.push('./vendor/vector.min.js')
   }
   if (plan.envRequirement.requiresThree) {
     const threeVendor = await bundleVendor({ contents: THREE_VENDOR_ENTRY, resolveDir: toolchainRoot }, 'THREE', {
@@ -823,14 +832,17 @@ export function emitFontFaces(
       )
     // 格式 / 字节 / 无可执行内容：与 manifest 资产同一套判据（kind = font），不另立一份规则。
     // 许可仍不在引擎判定范围——这里只判「这份字节能不能当字体加载」。
+    if (!realpathSync(src).startsWith(realpathSync(themeDir) + '/'))
+      throw new Error('E_FONT_PATH: font symlink escapes theme')
     assertAssetUsable({ kind: 'font', logicalPath: f.src, bytes: readFileSync(src) })
     // 字形覆盖：读字体自己的 cmap 判**声明文本**。这是编译期能证明的那一半；
     // 运行期那一半在页面里对**实际渲染出来的文本**再判一次（见 font-ready.ts）。
     const parsed = readFontFacts(src)
-    for (const text of declaredTexts) {
+    // 多字面主题必须按实际文本节点选择字体，不能要求每个字面都覆盖全部槽位。
+    for (const text of fonts.length === 1 ? declaredTexts : []) {
       for (const ch of text) {
         const cp = ch.codePointAt(0) ?? 0
-        if (cp === 10 || cp === 13 || cp === 32) continue
+        if (cp === 9 || cp === 10 || cp === 13 || cp === 32 || cp === 8204 || cp === 8205) continue
         if (!coversCodepoint(parsed, cp))
           throw new Error(
             'E_FONT_GLYPH_MISSING: theme ' +
@@ -865,8 +877,7 @@ export function emitFontFaces(
       ...(f.weight ? { weight: f.weight } : {}),
       ...(f.style ? { style: f.style } : {}),
       unitsPerEm: parsed.unitsPerEm,
-      ranges: parsed.ranges,
-      advances: parsed.advances
+      ranges: parsed.ranges
     })
   }
   return { css: lines.join('\n'), facts }

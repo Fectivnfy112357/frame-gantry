@@ -17,7 +17,7 @@
  *           stroke strokeWidth strokeDasharray strokeDashoffset fill
  *           —— **只在 SVG 元素上成立**：HTML 元素上的 width/height 走盒模型尺寸（style），
  *           其余 SVG 专用属性在 HTML 元素上显式抛 E_DOM_ATTR_UNKNOWN（不再 setAttribute 静默无效）。
- *   - attrs（SVG 几何）：x y dx dy —— 任意 SVG 元素可写（rect/text 的几何就是属性）；
+ *   - attrs（SVG 几何）：x y 仅 svg/rect/text，dx dy 仅 text；
  *           HTML 元素上不认，x/y 仍是 CSS 位置（既有 28 枚声明组件的定位靠它）。
  *   - attrs（仅 SVG **text**）：fontSize textAnchor dominantBaseline —— 排版属性只在文本叶上成立，
  *           写在 rect/line 上属于「写错一层」，必须抛错而不是静默落到一个不生效的属性。
@@ -44,6 +44,7 @@ export const DOM_ATOM_PAGE_INLINE = [
   '  var HTML_TAGS = { div: 1, span: 1, strong: 1 };',
   '  var ATTRS = { viewBox: 1, points: 1, cx: 1, cy: 1, r: 1, x1: 1, y1: 1, x2: 1, y2: 1, d: 1, width: 1, height: 1, stroke: 1, strokeWidth: 1, strokeDasharray: 1, strokeDashoffset: 1, strokeLinecap: 1, strokeLinejoin: 1, fillRule: 1, fill: 1 };',
   '  var SVG_GEOM = { x: 1, y: 1, dx: 1, dy: 1 };',
+  '  var GEOMETRY_BY_TAG = {svg:["viewBox","x","y","width","height"],rect:["x","y","width","height"],circle:["cx","cy","r"],line:["x1","y1","x2","y2"],path:["d"],polyline:["points"],text:["x","y","dx","dy"]};',
   '  var SVG_TEXT_ONLY = { fontSize: 1, textAnchor: 1, dominantBaseline: 1 };',
   '  var ATTR_NAME = { fillRule: "fill-rule", strokeWidth: "stroke-width", strokeDasharray: "stroke-dasharray", strokeDashoffset: "stroke-dashoffset", strokeLinecap: "stroke-linecap", strokeLinejoin: "stroke-linejoin", fontSize: "font-size", textAnchor: "text-anchor", dominantBaseline: "dominant-baseline" };',
   '  var SVG_PAINT = { stroke: 1, fill: 1, strokeWidth: 1, strokeDasharray: 1, strokeDashoffset: 1, strokeLinecap: 1, strokeLinejoin: 1 };',
@@ -146,8 +147,8 @@ export const DOM_ATOM_PAGE_INLINE = [
   '        }',
   '        throw new Error("E_DOM_ATTR_UNKNOWN: " + String(k));',
   '      }',
-  '      var okSvg = SVG_GEOM[k] || (tag === "text" && SVG_TEXT_ONLY[k]);',
-  '      if (!ATTRS[k] && !okSvg) throw new Error("E_DOM_ATTR_UNKNOWN: " + String(k));',
+  '      var valid = GEOMETRY_BY_TAG[tag].includes(k) || (tag === "text" && Object.hasOwn(SVG_TEXT_ONLY,k)) || Object.hasOwn(SVG_PAINT,k) || (k==="fillRule" && (tag==="path" || tag==="polyline"));',
+  '      if (!valid) throw new Error("E_DOM_ATTR_UNKNOWN: " + String(k));',
   '      var name = ATTR_NAME[k] || k;',
   '      if (v === null || v === undefined) { e.removeAttribute(name); continue; }',
   '      e.setAttribute(name, k === "stroke" || k === "fill" ? paint(v, e) : String(v));',
@@ -168,6 +169,8 @@ export const DOM_ATOM_PAGE_INLINE = [
   '      if (k === "visible") { s.display = v ? "" : "none"; continue; }',
   '      if (k === "background") { s.background = v ? cv(v) : "transparent"; continue; }',
   '      if (k === "color") { s.color = cv(v); continue; }',
+  '      if (k === "direction") { if (v !== "ltr" && v !== "rtl" && v !== "auto") throw new Error("E_DOM_STYLE_UNKNOWN: direction"); e.setAttribute("dir",v); continue; }',
+  '      if (k === "lang") { e.setAttribute("lang", String(v)); continue; }',
   '      if (k === "font") { s.fontFamily = cv(v); continue; }',
   '      if (k === "opacity") { s.opacity = String(v); continue; }',
   '      if (k === "border") { s.borderStyle = "solid"; s.borderColor = cv(v); var bw = p.borderWidth === void 0 ? 1 : p.borderWidth; s.borderWidth = typeof bw === "number" ? bw + "px" : String(bw); continue; }',
@@ -181,7 +184,7 @@ export const DOM_ATOM_PAGE_INLINE = [
   '    }',
   '  }',
   '  function make(tag, forceAbs) {',
-  '    if (!HTML_TAGS[tag] && !SVG_TAGS[tag]) throw new Error("E_DOM_TAG_UNKNOWN: " + String(tag));',
+  '    if (!Object.hasOwn(HTML_TAGS,tag) && !Object.hasOwn(SVG_TAGS,tag)) throw new Error("E_DOM_TAG_UNKNOWN: " + String(tag));',
   '    var e = SVG_TAGS[tag] ? document.createElementNS(SVGNS, tag) : document.createElement(tag);',
   // abs 对 SVG 元素同样生效（EXT-08）：静态流的 SVG 层会被同级的绝对定位层（bg）盖住，
   // 「声明了绝对定位却不生效」是静默画不出来，不该留给组件自己绕。

@@ -527,6 +527,7 @@ async function renderArtifactInner(
   }
   // QP3-04：曝光采样只做整段/单段。分段时「段边界」与「曝光窗」会互相牵连（裁窗只能按镜头语义），
   // 这里不猜——明确拒绝，而不是悄悄按段起点重算窗口。
+  if (opts.exposure && layerPlan) throw new Error('E_EXPOSURE_LAYERS: per-layer subframe capture is unsupported')
   if (opts.exposure && (opts.segments?.length ?? 0) > 1)
     throw new Error('E_EXPOSURE_SEGMENTED: exposure sampling is not defined for segmented renders; render one segment')
   const framesDir = opts.framesDir ?? join(opts.outDir, 'frames')
@@ -604,6 +605,7 @@ async function renderArtifactInner(
           firstFrame: singleStart,
           shutter: opts.exposure.shutter,
           shot: opts.exposure.shot,
+          hardCuts: plan.cuts.filter((c) => c.kind === 'hard').map((c) => c.frame),
           samples: opts.exposure.samples,
           authorized: opts.exposure.authorized,
           // 本次独占的输出目录：已存在的 `exposure` / `exposure-1` … 一律不复用（残留不能冒充本次产物）。
