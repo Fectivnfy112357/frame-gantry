@@ -11,38 +11,40 @@ import prop from '../../../components/shots/prop/src/index.ts'
 // 只断言「读了 label 且落到状态上」，不做像素与语义判读（那些在安装态证据里）。
 
 class Geometry {
-  constructor(kind, ...args) {
+  kind: string
+  args: any[]
+  constructor(kind: string, ...args: any[]) {
     this.kind = kind
     this.args = args
   }
 }
 
 function fakeThree() {
-  const created = []
+  const created: any[] = []
   const vec = (x = 0, y = 0, z = 0) => ({
     x,
     y,
     z,
-    set(nx, ny, nz) {
+    set(nx: number, ny: number, nz: number) {
       this.x = nx
       this.y = ny
       this.z = nz
     }
   })
-  const mesh = (geometry, material) => ({
+  const mesh = (geometry: any, material: any) => ({
     geometry,
     material,
-    children: [],
+    children: [] as any[],
     position: vec(),
     rotation: vec(),
     castShadow: false,
     receiveShadow: false,
-    add(...objects) {
+    add(...objects: any[]) {
       this.children.push(...objects)
     }
   })
   const three = {
-    Mesh: function Mesh(geometry, material) {
+    Mesh: function Mesh(geometry: any, material: any) {
       return mesh(geometry, material)
     },
     Group: function Group() {
@@ -51,39 +53,39 @@ function fakeThree() {
       return group
     },
     BoxGeometry: class extends Geometry {
-      constructor(...a) {
+      constructor(...a: any[]) {
         super('Box', ...a)
       }
     },
     SphereGeometry: class extends Geometry {
-      constructor(...a) {
+      constructor(...a: any[]) {
         super('Sphere', ...a)
       }
     },
     TorusGeometry: class extends Geometry {
-      constructor(...a) {
+      constructor(...a: any[]) {
         super('Torus', ...a)
       }
     },
     CylinderGeometry: class extends Geometry {
-      constructor(...a) {
+      constructor(...a: any[]) {
         super('Cylinder', ...a)
       }
     },
     ConeGeometry: class extends Geometry {
-      constructor(...a) {
+      constructor(...a: any[]) {
         super('Cone', ...a)
       }
     },
     PlaneGeometry: class extends Geometry {
-      constructor(...a) {
+      constructor(...a: any[]) {
         super('Plane', ...a)
       }
     }
   }
   const scene = {
-    children: [],
-    add(o) {
+    children: [] as any[],
+    add(o: any) {
       this.children.push(o)
     }
   }
@@ -94,25 +96,25 @@ function fakeThree() {
     camera,
     material: () => ({}),
     light: () => {},
-    slots: {}
+    slots: {} as Record<string, unknown>
   }
   return { three, scene, camera, opts, created }
 }
 
 function fakeDom() {
   const nodes = new Map()
-  const create = (spec) => {
-    const node = { spec, sets: [] }
+  const create = (spec: any) => {
+    const node: any = { spec, sets: [] }
     if (spec.id) nodes.set(spec.id, node)
-    return { id: spec.id ?? null, set: (next) => node.sets.push(next) }
+    return { id: spec.id ?? null, set: (next: any) => node.sets.push(next) }
   }
   return {
     nodes,
-    box: (spec) => create(spec),
-    text: (spec) => create(spec),
-    get: (id) => {
+    box: (spec: any) => create(spec),
+    text: (spec: any) => create(spec),
+    get: (id: string) => {
       const node = nodes.get(id)
-      return node ? { set: (next) => node.sets.push(next) } : null
+      return node ? { set: (next: any) => node.sets.push(next) } : null
     }
   }
 }
@@ -133,10 +135,10 @@ test('UT-QC-16 shot.blacksilent：label 画成文字，声明黑场把它与色�
 })
 
 test('UT-QC-16 shot.character-action：label 指定驱动哪一组关节，未识别回全身循环', () => {
-  const swingAt = (label, frame) => {
+  const swingAt = (label: string | undefined, frame: number) => {
     const { opts } = fakeThree()
     if (label !== undefined) opts.slots.label = label
-    const el = {}
+    const el: any = {}
     characterAction.mount(el, opts)
     characterAction.drawAt({ el, frameIndex: frame })
     return { arms: Math.abs(el.__action.arms[0].rotation.x), legs: Math.abs(el.__action.legs[0].rotation.x) }
@@ -155,10 +157,10 @@ test('UT-QC-16 shot.character-action：label 指定驱动哪一组关节，未�
 })
 
 test('UT-QC-16 shot.orbit：label 换被环绕的主体形态，未识别回方块', () => {
-  const subjectOf = (label) => {
+  const subjectOf = (label: string | undefined) => {
     const { opts } = fakeThree()
     if (label !== undefined) opts.slots.label = label
-    const el = {}
+    const el: any = {}
     orbit.mount(el, opts)
     return el.__orbit.body.geometry.kind
   }
@@ -169,10 +171,10 @@ test('UT-QC-16 shot.orbit：label 换被环绕的主体形态，未识别回方�
 })
 
 test('UT-QC-16 shot.prop：label 换顶件形态且保留投影', () => {
-  const topOf = (label) => {
+  const topOf = (label: string | undefined) => {
     const { opts } = fakeThree()
     if (label !== undefined) opts.slots.label = label
-    const el = {}
+    const el: any = {}
     prop.mount(el, opts)
     return el.__prop.head
   }

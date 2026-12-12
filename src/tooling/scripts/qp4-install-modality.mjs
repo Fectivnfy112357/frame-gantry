@@ -329,6 +329,37 @@ const rec = (entry) => {
   })
 }
 
+// 6) three + pixi：两条渲染通道同时在场（A=both / B=three only / C=pixi only）
+{
+  const threeNode = node('t', 'shot.orbit', 'three', 0, 4, { rect: { x: 0, y: 0, w: W / 2, h: H } })
+  const pixiNode = node('p', 'atom.dither', 'pixi', 0, 4, {
+    rect: { x: W / 2, y: 0, w: W / 2, h: H },
+    slots: { strength: 0.6 }
+  })
+  const a = run('combo-three-pixi', doc('mod-three-pixi', [threeNode, pixiNode], 4))
+  const b = run('combo-three-pixi-three-only', doc('mod-three-pixi-b', [threeNode], 4))
+  const c = run('combo-three-pixi-pixi-only', doc('mod-three-pixi-c', [pixiNode], 4))
+  rec({
+    id: 'combo-three-pixi',
+    modality: ['three', 'pixi'],
+    exit: a.exit,
+    frames: a.frames,
+    files: a.files,
+    assembly: a.assembly,
+    arms: {
+      a: { exit: a.exit, frames: a.frames },
+      b: { exit: b.exit, frames: b.frames },
+      c: { exit: c.exit, frames: c.frames }
+    },
+    checks: {
+      frames: { ok: a.files === 4 && a.exit === 12, reading: { exit: a.exit, frames: a.frames, files: a.files } },
+      threeContributes: { ok: c.exit === 12 && diff(a, c), reading: { aVsPixiOnly: diff(a, c) } },
+      pixiContributes: { ok: b.exit === 12 && diff(a, b), reading: { aVsThreeOnly: diff(a, b) } }
+    },
+    note: 'A=three+pixi, B=three-only, C=pixi-only'
+  })
+}
+
 const summary = {
   artifact: 'qp4-modality/1',
   generatedAt: new Date().toISOString(),
@@ -355,7 +386,16 @@ const summary = {
       { id: 'dom+dom', status: 'covered', evidence: 'same-stage-dom-x2' },
       { id: 'three+three', status: 'covered', evidence: 'same-stage-three-x2' },
       { id: 'dom+pixi', status: 'covered', evidence: 'combo-dom-pixi（A/B/C 三臂）' },
-      { id: 'three+pixi', status: 'not-run', evidence: '本轮未跑 three+pixi 组合；不因 dom+pixi 成立就推定它成立' }
+      (() => {
+        const t = results.find((r) => r.id === 'combo-three-pixi')
+        const ok =
+          !!t && t.exit === 12 && t.files === 4 && t.checks?.threeContributes?.ok && t.checks?.pixiContributes?.ok
+        return {
+          id: 'three+pixi',
+          status: ok ? 'covered' : t ? 'not-covered' : 'not-run',
+          evidence: 'combo-three-pixi（A/B/C 三臂：three 与 pixi 各自贡献像素）'
+        }
+      })()
     ]
   },
   exitSemantics: {

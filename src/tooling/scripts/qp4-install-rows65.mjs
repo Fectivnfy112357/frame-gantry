@@ -54,9 +54,12 @@ const pkg = JSON.parse(readFileSync(join(pkgDir, 'package.json'), 'utf8'))
 const PROBES = {
   S01: {
     window: { start: 0, count: 12 },
-    arms: { A: { lineWidth: 2 }, B: { lineWidth: 6 } },
+    // A 臂不给槽位：曲率取主题令牌 1.2（默认行为）、线宽取令牌 1.5；
+    // B 臂只把曲率置 1（中性）——两臂差因此只归因到「有没有几何变形」。
+    // lineWidth 输入由矩阵的 A/B 臂（2 vs 6）单独证，不在这条探针里混着改两个参数。
+    arms: { A: {}, B: { curvature: 1 } },
     rule: ['frames', 'nonblank', 'animated'],
-    semantic: '机械读数证 lineWidth 改变扫描线宽度；「曲率与扫描线保留于面板」由条带图判读。'
+    semantic: '机械读数证默认曲率与中性曲率的画面不同；「曲率是几何变形而非亮度差」由条带图与 UT-QC-22 判读。'
   },
   S02: {
     window: { start: 0, count: 12 },
@@ -349,7 +352,10 @@ const PROBES = {
     window: { start: 0, count: 20 },
     arms: { A: {}, B: null },
     rule: ['frames', 'nonblank', 'animated'],
-    semantic: '无声明输入；机械读数证前 12 帧有两条色带、12 帧后纯黑（这是 SIL-01 的构造样本，事实分句见条带图判读）。'
+    semantic: '无声明输入；机械读数证前 12 帧有两条色带、12 帧后纯黑（这是 SIL-01 的构造样本，事实分句见条带图判读）。',
+    // 同一交付入口的第二个窗口：只取构造样本的后段（12 帧起），用它给「纯黑基线」这一用途
+    // 单独绑证据——不改组件、不改 SIL-01 夹具、不拿别的片段顶替。
+    secondWindow: { start: 12, count: 12, label: 'pure-black-baseline' }
   },
   S38: {
     window: { start: 0, count: 24 },
@@ -806,6 +812,56 @@ if (!finalize) {
     const probe = PROBES[row.row]
     const a = runRow(row, 'A', probe.arms.A, probe.window, join(rowDir, 'a'))
     const b = probe.arms.B ? runRow(row, 'B', probe.arms.B, probe.window, join(rowDir, 'b')) : null
+    // 同入口的第二个窗口（只给「另一用途」绑证据的行走这条，不由脚本臆造结论）
+    let second = null
+    if (probe.secondWindow) {
+      // 窗口是「同一条片的后段帧」，不是把实例起点往后挪（frameIndex 是实例相对的，
+      // 挪起点等于让组件从头再演一遍）。所以这里按 start+count 渲完整条片，只读 start 之后的帧。
+      const span = { start: 0, count: probe.secondWindow.start + probe.secondWindow.count }
+      const run2 = runRow(row, 'W2', probe.arms.A, span, join(rowDir, 'w2'))
+      const stats2 = run2.frameFiles
+        .map((f, i) => ({
+          index: i,
+          frame: i + 1,
+          path: join(run2.framesDir, f),
+          ...frameStats(join(run2.framesDir, f))
+        }))
+        .slice(probe.secondWindow.start)
+      second = {
+        label: probe.secondWindow.label ?? 'second-window',
+        window: probe.secondWindow,
+        render: { exit: run2.exit, frames: run2.frames, elapsedMs: run2.elapsedMs, mountFailures: run2.mountFailures },
+        frames: stats2.map((s) => ({
+          frame: s.frame,
+          mean: s.mean,
+          std: s.std,
+          darkFraction: s.darkFraction,
+          digest: s.digest
+        })),
+        checks: {
+          frames: {
+            ok:
+              run2.frames === span.count &&
+              run2.frameFiles.length === span.count &&
+              stats2.length === probe.secondWindow.count,
+            reading: {
+              exit: run2.exit,
+              rendered: run2.frames,
+              windowFrames: stats2.length,
+              expectedWindow: probe.secondWindow.count
+            }
+          },
+          pureBlack: {
+            ok: stats2.length > 0 && stats2.every((s) => s.mean === 0 && s.std === 0),
+            reading: { maxMean: Math.max(...stats2.map((s) => s.mean)), maxStd: Math.max(...stats2.map((s) => s.std)) }
+          },
+          stillByDesign: {
+            ok: new Set(stats2.map((s) => s.digest)).size === 1,
+            reading: { distinct: new Set(stats2.map((s) => s.digest)).size }
+          }
+        }
+      }
+    }
     const statsOf = (run) =>
       run.frameFiles.map((f, i) => ({
         index: i,
@@ -848,6 +904,7 @@ if (!finalize) {
       checks,
       contactSheet: existsSync(stripPath) ? stripPath : null,
       contactPicks: picks.map((p) => p.frame),
+      secondWindow: second,
       visual: null
     }
     mkdirSync(rowDir, { recursive: true })
@@ -870,7 +927,15 @@ if (!finalize) {
   writeFileSync(
     join(outDir, 'render-report.json'),
     JSON.stringify(
-      { generatedAt: new Date().toISOString(), candidate: pkg.version, projectDir, partial: only.length > 0, only, consistency, findings },
+      {
+        generatedAt: new Date().toISOString(),
+        candidate: pkg.version,
+        projectDir,
+        partial: only.length > 0,
+        only,
+        consistency,
+        findings
+      },
       null,
       2
     ) + '\n'
@@ -908,6 +973,18 @@ if (!finalize) {
         entry.verdictReason = '机械检定通过，但该行的语义部分在现有观测手段下不可判：' + v.judgment
       }
       entry.limits = v.limits ?? []
+      // 第二窗口不参与该行判定，但它的检定结果必须显式出现：不通过就进 findings
+      if (entry.secondWindow) {
+        const bad = Object.entries(entry.secondWindow.checks ?? {}).filter(([, c]) => !c.ok)
+        entry.secondWindow.passed = bad.length === 0
+        if (bad.length > 0)
+          findings.push({
+            id: 'SECOND-WINDOW-FAILED',
+            row: entry.row,
+            component: entry.component,
+            reading: entry.secondWindow.label + ': ' + bad.map(([k]) => k).join(',')
+          })
+      }
     }
     entries.push(entry)
   }

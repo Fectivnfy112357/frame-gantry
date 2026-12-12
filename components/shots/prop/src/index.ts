@@ -5,7 +5,7 @@
 const TOP = { cone: 'cone', spike: 'cone', sphere: 'sphere', ball: 'sphere', cube: 'cube', box: 'cube' }
 
 export default {
-  mount(el, opts) {
+  mount(el: any, opts: any) {
     const three = opts && opts.three
     const scene = opts && opts.scene
     const camera = opts && opts.camera
@@ -28,7 +28,7 @@ export default {
     scene.add(pedestal)
 
     const raw = opts && opts.slots && typeof opts.slots.label === 'string' ? opts.slots.label : ''
-    const top = TOP[raw.trim().toLowerCase()] ?? 'cone'
+    const top = TOP[raw.trim().toLowerCase() as keyof typeof TOP] ?? 'cone'
 
     // 器物：环 + 顶件 + 球，三件绕同一轴心
     const body = new three.Group()
@@ -55,7 +55,7 @@ export default {
     el.__prop = { body, ring, head, camera, top }
   },
 
-  drawAt(ctx) {
+  drawAt(ctx: any) {
     const st = ctx.el && ctx.el.__prop
     if (!st) return
     const f = ctx.frameIndex % 48

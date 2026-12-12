@@ -13,6 +13,15 @@
         0.5,
         8
       ]
+    },
+    {
+      "name": "curvature",
+      "type": "number",
+      "required": false,
+      "range": [
+        0,
+        4
+      ]
     }
   ],
   "children": null,

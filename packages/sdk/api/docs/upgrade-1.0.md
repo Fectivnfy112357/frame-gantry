@@ -18,6 +18,21 @@
 - three/pixi 宿主通道（设计 doc/design-3d-and-game.md:884 明写不收回 `ctx.three`）。
 - 随包组件 53 枚：手写宿主 DOM 的 28 枚已改用 `dom.declared-tree`（`ctx.dom.tree`），`shot.game-race` 的 HUD 同样改成声明式子元素；6 枚 pixi 原子改走受控纹理源（同一套像素算子，组件不再建画布）；`shot.particle-storm`/`shot.sprite-runner` 改为 `mixed` 模态（像素走 `ctx.pixi.texture`，label 走 `ctx.dom.tree`）——**`rejected.json` 为空**。
 
+### 两枚 shot 的接入不等价（必须知道）
+
+`shot.particle-storm` 与 `shot.sprite-runner` 的历史实现是 **DOM** 组件（自己建 canvas 手画）。候选里它们的**清单与入口变了**，行为事实不变：
+
+| 面 | 历史（main） | 候选 |
+| --- | --- | --- |
+| 清单 `modality` | `dom` | `mixed` |
+| `requiresPixi` / `requiresWebGL` | `false` / `false` | `true` / `true` |
+| 装配阶段 | 只接受 `dom` | `mixed` 的全臂（`dom`/`pixi`/`three`/`raster`），非 dom 臂不再被拒 |
+| 层序 | DOM 顶层（z-index 3） | pixi 中层（2）+ DOM 文字顶层 |
+| 运行前提 | 无 WebGL 也能出帧 | 需要 WebGL（`vendor/pixi.min.js` + `pixi-adapter`） |
+| 不变 | —— | id/版本、`inputs[label]`、themeTokens、48 帧、无资产、MIT |
+
+按「清单相同、入口相同」这一条，**这两枚与 main 不等价**；升到候选时按上表核对，不要假设纯 DOM 出帧。
+
 ## 调用方检查清单
 
 1. 用 `compileAssembly` 代替旧的 `compile(project)`；输入是装配图，不是 Project JSON。

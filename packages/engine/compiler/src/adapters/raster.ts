@@ -96,6 +96,8 @@ export interface RasterPageApi {
   halftone(tone: RasterImage, opts: HalftoneOptions): HalftoneResult
   channelOffset(img: RasterImage, opts: ChannelOffsetOptions): RasterImage
   scanlines(img: RasterImage, opts: ScanlineOptions): RasterImage
+  /** CRT 曲率（真实几何变形）：1 = 中性，>1 桶形鼓起 */
+  crtCurvature(img: RasterImage, opts: { curvature: number; rect?: Rect }): RasterImage
   grain(img: RasterImage, opts: GrainOptions): RasterImage
   create(w: number, h: number, fill?: [number, number, number, number]): RasterImage
   setPixel(img: RasterImage, x: number, y: number, rgba: [number, number, number, number]): void

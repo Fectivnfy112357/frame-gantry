@@ -1,7 +1,8 @@
 // atom.crt：CRT：亮底 + 扫描线网格，线宽与对比取 raster.crt.*
 // 本版把「扫描线压暗」交给 raster 包（原来靠 pixi-filters 的 CRTFilter）。
 // 面板不再自持（旧实现是 PANEL={320,180,320,180}）：rect > slots.panel > 整帧。
-// 曲率（raster.crt.curvature）本版只作为参数登记，不做几何扭曲——见回复里的缺口登记。
+// 曲率（raster.crt.curvature）走 raster 包的 crtCurvature：1 = 中性，>1 桶形鼓起（真实几何变形，
+// 不只是亮度/线栅）。槽位 curvature 可覆盖，缺省取主题令牌；采样越界按边缘外扩，裁在面板内。
 // 面板由实例给（rect > slots.panel > 整帧）；像素算子全部来自注入的 raster 表（§4.3 C4）。
 function tokenNum(px, name) {
   const raw = px.color(name)
@@ -53,7 +54,8 @@ export default {
     const st = setup(el, opts, 'atom.crt')
     st.lineWidth = numSlot(opts.slots, 'lineWidth', tokenNum(st.px, 'raster.crt.line.width'))
     st.lineContrast = tokenNum(st.px, 'raster.crt.line.contrast')
-    st.curvature = tokenNum(st.px, 'raster.crt.curvature')
+    // 曲率（几何变形）：槽位可覆盖，缺省取主题令牌；1 = 中性、>1 桶形鼓起（见 raster/src/curvature.ts）
+    st.curvature = numSlot(opts.slots, 'curvature', tokenNum(st.px, 'raster.crt.curvature'))
     st.ink = rgbaOf(st.R, st.inkHex, 'raster.palette.ink')
     st.paper = rgbaOf(st.R, st.paperHex, 'raster.palette.paper')
     el.__rasterAtom = st
@@ -78,11 +80,13 @@ function paint(st, frame) {
     const y2 = Math.round(i * cellH)
     for (let x2 = 0; x2 < st.w; x2++) R.setPixel(base, x2, y2, st.ink)
   }
-  return R.scanlines(base, {
+  const lines = R.scanlines(base, {
     period: 4,
     width: st.lineWidth,
     contrast: st.lineContrast,
     phase: frame % 4,
     rect: { x: 0, y: 0, w: st.w, h: st.h }
   })
+  // 几何那一层：先把格线与扫描线画完，再一次性做桶形重采样（曲率不参与逐帧，画面只随帧换扫描相位）
+  return R.crtCurvature(lines, { curvature: st.curvature, rect: { x: 0, y: 0, w: st.w, h: st.h } })
 }

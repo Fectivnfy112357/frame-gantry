@@ -15,7 +15,7 @@ const SUBJECT = {
 }
 
 export default {
-  mount(el, opts) {
+  mount(el: any, opts: any) {
     const three = opts && opts.three
     const scene = opts && opts.scene
     const camera = opts && opts.camera
@@ -28,7 +28,7 @@ export default {
     light('ambient')
 
     const raw = opts && opts.slots && typeof opts.slots.label === 'string' ? opts.slots.label : ''
-    const subject = SUBJECT[raw.trim().toLowerCase()] ?? 'cube'
+    const subject = SUBJECT[raw.trim().toLowerCase() as keyof typeof SUBJECT] ?? 'cube'
     const geometry =
       subject === 'sphere'
         ? new three.SphereGeometry(0.95, 28, 20)
@@ -55,7 +55,7 @@ export default {
     el.__orbit = { body, ring, camera, subject }
   },
 
-  drawAt(ctx) {
+  drawAt(ctx: any) {
     const st = ctx.el && ctx.el.__orbit
     if (!st) return
     const f = ctx.frameIndex % 48

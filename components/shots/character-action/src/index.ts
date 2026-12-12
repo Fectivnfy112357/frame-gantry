@@ -15,7 +15,7 @@ const DRIVEN = {
 }
 
 export default {
-  mount(el, opts) {
+  mount(el: any, opts: any) {
     const three = opts && opts.three
     const scene = opts && opts.scene
     const camera = opts && opts.camera
@@ -71,11 +71,11 @@ export default {
 
     // 声明输入只在 mount 读一次：label 指定本次驱动哪个部件（不识别就回到全身循环）
     const raw = opts && opts.slots && typeof opts.slots.label === 'string' ? opts.slots.label : ''
-    const driven = DRIVEN[raw.trim().toLowerCase()] ?? 'all'
+    const driven = DRIVEN[raw.trim().toLowerCase() as keyof typeof DRIVEN] ?? 'all'
     el.__action = { root, torso, head, arms, legs, camera, driven }
   },
 
-  drawAt(ctx) {
+  drawAt(ctx: any) {
     const st = ctx.el && ctx.el.__action
     if (!st) return
     const t = ((ctx.frameIndex % CYCLE) / CYCLE) * Math.PI * 2

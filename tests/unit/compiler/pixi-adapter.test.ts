@@ -311,6 +311,10 @@ test('UT-QC-19 pixi.texture：引擎建面并挂精灵，commit 上传整帧，�
   const tex = api.texture({ width: 8, height: 4, x: 12, y: 6 })
   assert.equal(tex.width, 8)
   assert.equal(tex.height, 4)
+  // 权限边界：交出去的是「只上传」，不是「能继续手画」的东西。
+  // 句柄上只有这四个键——没有 canvas、没有 2D/WebGL 上下文、没有采样模式开关。
+  // 形状/长度检查只是失败快，**不是**权限证据。
+  assert.deepEqual(Object.keys(tex).sort(), ['commit', 'dispose', 'height', 'width'])
   const sprite = ((api.stage as { children: unknown[] }).children.pop() ?? null) as any
   assert.ok(sprite, '纹理源必须把精灵挂到舞台')
   assert.deepEqual([sprite.position.x, sprite.position.y], [12, 6], '精灵落在面板原点')

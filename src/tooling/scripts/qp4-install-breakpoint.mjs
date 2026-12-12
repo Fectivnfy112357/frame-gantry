@@ -438,21 +438,30 @@ const report = {
       }
     ])
   ),
-  summary: {
-    scenarios: results.length,
-    ok: results.filter((r) => r.ok).length,
-    failed: results.filter((r) => !r.ok).map((r) => r.id),
-    // 按绑定候选分开数：跨候选复现的负例不算进本候选的通过数
-    byCandidate: results.reduce((acc, r) => {
-      const same = r.candidateBinding === projectDir
-      const key = same ? 'this-candidate' : 'previous-candidate'
-      acc[key] = acc[key] ?? { scenarios: 0, ok: 0 }
-      acc[key].scenarios += 1
-      if (r.ok) acc[key].ok += 1
-      return acc
-    }, {}),
-    byPoint
-  },
+  // 报数口径：本候选单列（这一批同一个包），跨候选复现的负例**单独一栏**，
+  // 不把两批合成「24 条同批通过」。
+  summary: (() => {
+    const mine = results.filter((r) => r.candidateBinding === projectDir)
+    const cross = results.filter((r) => r.candidateBinding !== projectDir)
+    return {
+      scenarios: results.length,
+      candidate: {
+        scenarios: mine.length,
+        ok: mine.filter((r) => r.ok).length,
+        failed: mine.filter((r) => !r.ok).map((r) => r.id)
+      },
+      crossCandidate: {
+        scenarios: cross.length,
+        ok: cross.filter((r) => r.ok).length,
+        failed: cross.filter((r) => !r.ok).map((r) => r.id),
+        bindings: [...new Set(cross.map((r) => r.candidateBinding))],
+        note: '跨候选复现：本候选 rejected 表为空，这条负例在本候选上没有样本；用上一候选的真包复现同一条拒绝，不计入本候选的通过数'
+      },
+      ok: results.filter((r) => r.ok).length,
+      failed: results.filter((r) => !r.ok).map((r) => r.id),
+      byPoint
+    }
+  })(),
   results
 }
 writeFileSync(join(outDir, 'breakpoint.json'), JSON.stringify(report, null, 2) + '\n')

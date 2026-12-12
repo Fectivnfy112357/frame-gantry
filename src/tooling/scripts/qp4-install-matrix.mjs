@@ -45,7 +45,14 @@ function listInstalled() {
       const manifestPath = join(gdir, name, 'manifest.json')
       if (!existsSync(manifestPath)) continue
       const m = JSON.parse(readFileSync(manifestPath, 'utf8'))
-      rows.push({ id: m.id, version: m.version, modality: m.modality, inputs: m.inputs ?? [], dir: join(gdir, name) })
+      rows.push({
+        id: m.id,
+        version: m.version,
+        modality: m.modality,
+        inputs: m.inputs ?? [],
+        dir: join(gdir, name),
+        ...(ENTRY_NOTES[m.id] ? { entry: ENTRY_NOTES[m.id] } : {})
+      })
     }
   }
   return rows.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
@@ -80,6 +87,38 @@ function slotsFor(row, arm) {
  * 会把「输入改画面」误读成 animation-only。这里按组件声明的语义取两臂（与 rows65 探针同值），
  * 取不到词表时在行上标 probeOutsideVocabulary:true，不假装测过。
  */
+/**
+ * 接入差异说明：冻结表里记的是历史模态（`/ dom`），候选里这两枚改成了 `mixed`
+ * （DOM 标签 + pixi 纹理），因为没有第二个受控入口能同时给「DOM 文字」与「像素面」。
+ * 这里按组件记录差异，矩阵产物里带出去——不修改冻结表、也不把差异说成没有。
+ */
+const ENTRY_NOTES = {
+  'shot.particle-storm': {
+    historicalModality: 'dom',
+    candidateModality: 'mixed',
+    publicDifference: [
+      '清单 modality/mixed，requiresPixi/requiresWebGL 由 false 改 true',
+      '装配阶段：历史只接受 dom 臂；候选接受 dom/pixi/three/raster（mixed 的全臂），非 dom 臂会被接受而不是拒绝',
+      '层序：历史 DOM 顶层（z-index 3）；候选 pixi 中层（z-index 2）+ DOM 文字顶层',
+      '运行前提：候选需要 WebGL（vendor/pixi.min.js + pixi-adapter）'
+    ],
+    unchanged: ['组件 id/版本、清单 inputs（label）、themeTokens、durationFrames 48、无资产、MIT'],
+    entryEquivalence: '不等价（清单与入口变了；行为事实见该行探针）'
+  },
+  'shot.sprite-runner': {
+    historicalModality: 'dom',
+    candidateModality: 'mixed',
+    publicDifference: [
+      '清单 modality/mixed，requiresPixi/requiresWebGL 由 false 改 true',
+      '装配阶段：历史只接受 dom 臂；候选接受 dom/pixi/three/raster',
+      '层序：历史 DOM 顶层；候选 pixi 中层 + DOM 文字顶层',
+      '运行前提：候选需要 WebGL'
+    ],
+    unchanged: ['组件 id/版本、清单 inputs（label）、themeTokens、durationFrames 48、无资产、MIT'],
+    entryEquivalence: '不等价（清单与入口变了；行为事实见该行探针）'
+  }
+}
+
 const VOCAB = {
   'atom.crt': { A: { lineWidth: 2 }, B: { lineWidth: 6 } },
   'atom.dither': { A: { strength: 0.2 }, B: { strength: 0.9 } },
@@ -313,11 +352,13 @@ const summary = {
   projectDir,
   rows: matrix.length,
   covered: matrix.filter((r) => r.status === 'covered' || r.status === 'covered-animated').length,
+  // 接入差异（历史模态 vs 候选模态）随矩阵带出去：冻结表不改，差异也不藏
+  entryNotes: ENTRY_NOTES,
   byStatus: matrix.reduce((acc, r) => {
     acc[r.status] = (acc[r.status] ?? 0) + 1
     return acc
   }, {}),
-  matrix
+  matrix: matrix.map((r) => (ENTRY_NOTES[r.id] ? { ...r, entry: ENTRY_NOTES[r.id] } : r))
 }
 mkdirSync(outDir, { recursive: true })
 writeFileSync(join(outDir, 'matrix.json'), JSON.stringify(summary, null, 2) + '\n')

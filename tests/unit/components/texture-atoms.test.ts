@@ -136,6 +136,18 @@ function withHostDocument(fn: () => void) {
   }
 }
 
+// atom.crt 的曲率槽：>1 必须真的改变画面（几何层），1 是中性。弯曲方向与幅度由
+// tests/unit/raster/curvature.test.ts 的直线位移断言判；这里只判槽位接线。
+test('UT-QC-20 atom.crt：curvature 槽位接线（1 与 1.8 的像素面不同）', async () => {
+  const mod = await loadComponent('../../../components/atoms/crt/src/index.ts')
+  const first = (slots: Record<string, unknown>) => {
+    const { ctx, commits } = harness()
+    mod.mount({}, { pixi: ctx.pixi, raster: RASTER, theme: TOKENS, slots, composition: ctx.composition })
+    return Buffer.from(new Uint8Array(commits[0]!.data)).toString('base64')
+  }
+  assert.notEqual(first({ lineWidth: 2, curvature: 1 }), first({ lineWidth: 2, curvature: 1.8 }), '曲率槽必须改变画面')
+})
+
 const ATOMS: Array<[string, string, Record<string, unknown>]> = [
   ['atom.crt', '../../../components/atoms/crt/src/index.ts', { lineWidth: 2 }],
   ['atom.dither', '../../../components/atoms/dither/src/index.ts', { strength: 0.6 }],
