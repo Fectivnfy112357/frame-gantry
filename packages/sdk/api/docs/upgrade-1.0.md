@@ -16,7 +16,7 @@
 
 - 装配契约 qpa/1.0.0（本轮版本线不变）、`render/preflight` 的 11/12/20、`inspect` 的 0/13/20。
 - three/pixi 宿主通道（设计 doc/design-3d-and-game.md:884 明写不收回 `ctx.three`）。
-- 随包组件 17 枚：14 枚 three，以及本轮转成 DOM 原子的 `shot.blacksilent` / `layout.device-shell` / `effect.pulse`。**pixi 组件 0 枚**：6 枚 pixi 原子与 2 枚自建 canvas 的 shot（`shot.particle-storm`/`shot.sprite-runner`）都在 `rejected.json`（缺 `pixi.texture-source`）；`shot.game-race` 因写宿主 HUD 被拒（缺 `dom.declared-tree`）。
+- 随包组件 45 枚：手写宿主 DOM 的 28 枚已改用 `dom.declared-tree`（`ctx.dom.tree`），`shot.game-race` 的 HUD 同样改成声明式子元素；**pixi 组件 0 枚**：6 枚 pixi 原子与 2 枚自建 canvas 的 shot（`shot.particle-storm`/`shot.sprite-runner`）仍在 `rejected.json`（缺 `pixi.texture-source`）。
 
 ## 调用方检查清单
 
