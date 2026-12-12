@@ -1,3 +1,5 @@
+import { bust } from './bust.ts'
+import type { Bust } from './head-form.ts'
 import { compact, layout } from './face-layout.ts'
 import { coverage, dots, plate, type ScreenRaster } from './screen.ts'
 import { eyePitch, framing, validateView, type View } from './eyes.ts'
@@ -25,7 +27,11 @@ export interface Design extends View {
   locks: number
   wind: number
 }
-export function illustration(d: Design | Study | Portrait) {
+export function illustration(d: Design | Study | Portrait | Bust) {
+  if ('subject' in d) {
+    if (d.subject !== 'bust') fail('E_AUTHORING_BUST', '/subject', 'unsupported subject')
+    return bust(d)
+  }
   if ('composition' in d) return portrait(d)
   if ('pose' in d) return study(d)
   validateView(d)
@@ -170,7 +176,7 @@ export function renderCel(scene: ReturnType<typeof illustration>, raster: Raster
   if ('finish' in scene && scene.finish === 'print') pigment(data, width)
   return data
 }
-export function illustrate(el: HTMLElement, raster: Raster, design: Design | Study | Portrait) {
+export function illustrate(el: HTMLElement, raster: Raster, design: Design | Study | Portrait | Bust) {
   const scene = illustration(design)
   const data = renderCel(scene, raster)
   const canvas = document.createElement('canvas')

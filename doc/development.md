@@ -1378,6 +1378,12 @@ export interface RunManifest {
 
 实验输入 `look.profile` 可选 `soft / balanced / slender`，默认随造型选取。正面按眼裂高分组，以组内中位数为参照收缩极端比例。转向时用归一化眼中点偏移的一次项调整近远眼宽差，平方项调整眼距和下庭，鼻尖相对嘴角前移。眉形、头发和握麦位置使用同一局部坐标。用例 `UT-AUTHORING-FACE-01` 至 `UT-AUTHORING-FACE-03` 检查镜像、间距、联动与轮廓。统计参考来自 [Danbooru Face Crops](https://huggingface.co/datasets/nikhilr01/danbooru-face-crops-128) 和 [Anime Faces Landmarks](https://huggingface.co/datasets/nikhilr01/anime-faces-landmarks) 的机器估计，两套数据共用检测器。眼裂高度因画风而异，整体误差下降不能推出单项改善或画面自然。引擎不读取样本文件。
 
+#### 3.13.8 全头形体实验
+
+验证分支 `codex/figure-ceiling-20261212`，基于 `f1abb31`，main 未包含。新增独立胸像输入 `subject: 'bust'`，复用注入的 `authoring.solve.illustrate` 和材质合成。由 `figure/head-form.ts` 在统一坐标系联合计算发顶、两侧发量、额前露肤边界、脸缘、下颌、五官、耳颈和肩部支点。`figure/bust.ts` 生成原创人物。以同一张脸上的分割轮廓与关键点联合估计形体，发际、耳根和颅骨被遮挡时只能近似。检查整头横截面、下颌与眼位、不同转向和表情的全景，并验证通过浏览器 SDK 可重绘。输入不含模板人物、路径或像素。
+
+胸像宽 240–1600、高 300–2000，单位为整数像素。`yaw` 为 ±30°，`tilt` 为 ±15°，`volume` 为 0–1，`wind` 与 `gaze` 为 ±1，`mood` 取 `quiet / joy / thoughtful / rest`。形体统计沿用 §3.13.7 的 Danbooru 数据，增加同一行的发区与露肤分割，去滚转后取发顶和六个水平截面。沿眼线、两颊和下颌实测生成轮廓时须计入发束厚度，仅测发束中心线会低估外宽。用例 `UT-AUTHORING-BUST-01` 至 `UT-AUTHORING-BUST-03` 检查转向、发量和出图几何。实验只覆盖一款原创胸像，未验证完整侧面或俯仰。
+
 ### 3.14 authoring 求解（31 名 + 4 solver）
 
 **包根边界**：authoring 只导出 `authoring` 命名空间与 4 个 solver；作者文档结构与闭包预检由 schema 拥有，SDK 根唯一导出用户入口 `checkDoc` / `assertDoc`。

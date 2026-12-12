@@ -18,12 +18,14 @@ const closeup =
   Object.hasOwn(subjects, subject) && ['head', 'face', 'eye', 'full'].includes(framing) && Object.hasOwn(poses, pose)
     ? eyeStudy(subject, framing, pose)
     : null
+const bust = variant === 'bust' ? { subject: 'bust', width: 140 * scale, height: 175 * scale } : null
 const floating = Object.hasOwn(portraits, variant) ? portraits[variant] : null
 const sample = floating ?? (Object.hasOwn(studies, variant) ? studies[variant] : null)
-assert.ok(closeup || sample || ['alternate', 'sing', 'rest'].includes(variant))
+assert.ok(bust || closeup || sample || ['alternate', 'sing', 'rest'].includes(variant))
 assert.ok(Number.isInteger(scale) && scale > 0 && scale <= 8)
 if (mode === 'chrome') assert.ok(scale % 2 === 0, 'the Chrome project requires even dimensions')
 const spec =
+  bust ??
   closeup ??
   (floating
     ? { ...floating, width: 196 * scale, height: 117 * scale }
@@ -46,7 +48,7 @@ const node = {
   data: Buffer.from(renderCel(scene, { compositeMaterials, create: createImage, halftone }))
 }
 const save = (name, value) => writeFileSync(base + '/' + name, JSON.stringify(value, null, 2))
-if (floating || closeup)
+if (bust || floating || closeup)
   save('timing.json', {
     layers: scene.layers.length,
     vertices: scene.layers.reduce((s, l) => s + l.contour.length, 0),

@@ -4,6 +4,10 @@
 
 ## Unreleased
 
+### 验证分支的原创胸像
+
+仅限 `codex/figure-ceiling-20261212`，main 未包含。`authoring.solve.illustrate` 新增独立的 `subject: 'bust'` 输入，宽高之外可选转向、歪头、发量、风、视线与表情，详见 [development.md](development.md) §3.13.8。
+
 ### 验证分支的脸部比例实验
 
 仅限 `codex/figure-ceiling-20261212`，main 未包含。立绘与漂浮构图传入 `look` 时，脸型、刘海、五官和近景取景发生变化，唱歌姿势同时调整握麦位置。可用 `framing: 'head'` 查看头部，用 `look.profile` 切换成组比例。省略 `look` 的原全图继续使用旧造型。详见 [development.md](development.md) §3.13.7。
