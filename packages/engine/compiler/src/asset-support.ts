@@ -9,7 +9,8 @@ import { RefuseError } from '@framegantry/schema'
  * 所以：
  *  - 方向：kind → 允许的扩展名 + 解读模式（loaded／data-only／undeclared）；
  *  - 拒绝：可执行内容（脚本、自定义 loader、需要扩展的运行入口）在加载前就拒；
- *  - 许可：单独一步（`assertDistributable`），不混进「能不能读」。
+ *  - 许可/授权：**不在引擎内判**（不要求许可声明、授权证明或审批，也没有因此拒绝加载的分支）；
+ *    谁能用这份素材由调用方负责。引擎只判格式自洽、字节完整性、路径范围与「不含可执行内容」。
  *
  * 「data-only」不是降级：矢量、场景、模型、时间线、相机计划在本版本里只能被
  * 当作数据解释，不能带脚本、自定义 loader 或运行入口。
@@ -20,78 +21,29 @@ export interface AssetSupportEntry {
   mode: AssetMode
   extensions: string[]
   reason: string
-  /**
-   * undeclared 是否构成硬拒绝。
-   * font：kind 明确、范围待 U-A → 拒绝（不静默按支持处理）。
-   * other：kind 未分类，只适用通用判据（哈希/大小/脚本），拒绝会与 schema 的合法枚举冲突。
-   */
-  requiresDeclaration: boolean
 }
 
 export const ASSET_SUPPORT: Readonly<Record<AssetKind, AssetSupportEntry>> = {
-  model: {
-    mode: 'data-only',
-    extensions: ['.glb', '.gltf'],
-    reason: 'glTF data only: no scripts, no custom loaders',
-    requiresDeclaration: false
-  },
-  scene: { mode: 'data-only', extensions: ['.json'], reason: 'scene description is data', requiresDeclaration: false },
-  'model-doc': {
-    mode: 'data-only',
-    extensions: ['.json'],
-    reason: 'model description is data',
-    requiresDeclaration: false
-  },
-  texture: {
-    mode: 'loaded',
-    extensions: ['.png', '.jpg', '.jpeg', '.webp'],
-    reason: 'raster texture',
-    requiresDeclaration: false
-  },
-  environment: {
-    mode: 'loaded',
-    extensions: ['.hdr', '.exr'],
-    reason: 'image-based lighting data',
-    requiresDeclaration: false
-  },
+  model: { mode: 'data-only', extensions: ['.glb', '.gltf'], reason: 'glTF data only: no scripts, no custom loaders' },
+  scene: { mode: 'data-only', extensions: ['.json'], reason: 'scene description is data' },
+  'model-doc': { mode: 'data-only', extensions: ['.json'], reason: 'model description is data' },
+  texture: { mode: 'loaded', extensions: ['.png', '.jpg', '.jpeg', '.webp'], reason: 'raster texture' },
+  environment: { mode: 'loaded', extensions: ['.hdr', '.exr'], reason: 'image-based lighting data' },
+  // 字体按「真实字体文件」接入：只判扩展名、字节完整性与可执行内容。
+  // 引擎不代管许可/授权：不要求许可声明、授权证明或审批，也就不存在「缺它就不加载」的分支；
+  // 谁能使用这份字体由调用方负责。字形覆盖与排版在真正用到字体的那一层判（缺字是技术结果，不是准入）。
   font: {
-    mode: 'undeclared',
-    extensions: ['.ttf', '.otf', '.woff', '.woff2'],
-    reason: 'first-release font scope and licence await U-A; metric fixtures are not real glyph support',
-    requiresDeclaration: true
-  },
-  animation: { mode: 'data-only', extensions: ['.json'], reason: 'keyframe data', requiresDeclaration: false },
-  audio: {
     mode: 'loaded',
-    extensions: ['.wav', '.mp3', '.m4a', '.aac', '.ogg', '.flac'],
-    reason: 'audio track',
-    requiresDeclaration: false
+    extensions: ['.ttf', '.otf', '.woff', '.woff2'],
+    reason: 'font file bytes; glyph coverage and shaping are checked where the font is used'
   },
-  character: {
-    mode: 'data-only',
-    extensions: ['.json'],
-    reason: 'character description is data',
-    requiresDeclaration: false
-  },
-  timeline: {
-    mode: 'data-only',
-    extensions: ['.json'],
-    reason: 'timeline description is data',
-    requiresDeclaration: false
-  },
-  'camera-plan': {
-    mode: 'data-only',
-    extensions: ['.json'],
-    reason: 'camera plan is data',
-    requiresDeclaration: false
-  },
-  palette: { mode: 'data-only', extensions: ['.json'], reason: 'palette table is data', requiresDeclaration: false },
-  other: {
-    mode: 'undeclared',
-    extensions: [],
-    reason: 'not classified in v1; only the generic checks apply',
-    requiresDeclaration: false
-  }
+  animation: { mode: 'data-only', extensions: ['.json'], reason: 'keyframe data' },
+  audio: { mode: 'loaded', extensions: ['.wav', '.mp3', '.m4a', '.aac', '.ogg', '.flac'], reason: 'audio track' },
+  character: { mode: 'data-only', extensions: ['.json'], reason: 'character description is data' },
+  timeline: { mode: 'data-only', extensions: ['.json'], reason: 'timeline description is data' },
+  'camera-plan': { mode: 'data-only', extensions: ['.json'], reason: 'camera plan is data' },
+  palette: { mode: 'data-only', extensions: ['.json'], reason: 'palette table is data' },
+  other: { mode: 'undeclared', extensions: [], reason: 'not classified in v1; only the generic checks apply' }
 }
 
 export interface AssetShape {
@@ -194,43 +146,7 @@ export function assertAssetUsable(a: AssetShape): AssetClassification {
       ]
     })
   }
-  // 只有「kind 明确、范围未定」才硬拒（font）；未分类的 other 只走通用判据，
-  // 否则 schema 的合法枚举会在编译期变成硬失败（G5 的合法基线正是 kind: other）。
-  if (c.status === 'undeclared' && ASSET_SUPPORT[a.kind].requiresDeclaration) {
-    throw new RefuseError('E_ASSET_UNDECLARED', {
-      what: a.kind + ':' + a.logicalPath,
-      why: c.reason,
-      alternatives: ['ask for the first-release asset scope (U-A) before relying on this kind']
-    })
-  }
+  // 未分类的 other 只走通用判据（哈希/大小/脚本/路径），不因「没声明」拒绝：
+  // 引擎不做种类准入，只判这份字节能不能安全地当数据/文件加载。
   return c
-}
-
-export interface DistributionRecord {
-  logicalPath: string
-  license: string | null
-  redistributable: boolean
-}
-
-/**
- * 分发判据单独一步：能读 ≠ 能随包发。
- * 缺许可或声明不可分发都拒绝——不允许用「读得出来」代替授权。
- */
-export function assertDistributable(records: readonly DistributionRecord[]): void {
-  for (const r of records) {
-    if (r.redistributable !== true) {
-      throw new RefuseError('E_ASSET_NOT_DISTRIBUTABLE', {
-        what: r.logicalPath,
-        why: 'manifest declares redistributable=false',
-        alternatives: ['use it only in a local run', 'replace it with a licensed asset']
-      })
-    }
-    if (r.license === null || r.license.trim().length === 0) {
-      throw new RefuseError('E_ASSET_LICENSE_MISSING', {
-        what: r.logicalPath,
-        why: 'no licence recorded in the manifest asset entry',
-        alternatives: ['record the licence text/id in the manifest', 'remove the asset from the shipped set']
-      })
-    }
-  }
 }

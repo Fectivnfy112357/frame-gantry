@@ -335,6 +335,20 @@ const COMPOSITE_FRAG = [
   '}'
 ].join('\n')
 
+/**
+ * 透明捕获用的合成趟变体（EXT-04 候选层组路径）：与正式合成趟**逐字相同**，
+ * 只有最后一行把 alpha 从 1.0 换成场景 target 的覆盖（uScene.a）。
+ *
+ * 为什么只能换这一趟：场景 target 是 RGBA，几何体写 alpha=1、未绘制区清成 0，
+ * 覆盖信息在 target 里是完整的；中间各趟（亮度提取/模糊）只被当作 RGB 采样，
+ * 它们的 alpha 不参与合成，所以不必也不该改。正式合成趟仍是原字符串——
+ * 整片页与既签捕获面的着色器字节不变。
+ */
+const COMPOSITE_FRAG_CAPTURE_ALPHA = COMPOSITE_FRAG.replace(
+  'gl_FragColor = vec4(col, 1.0);',
+  'gl_FragColor = vec4(col, clamp(texture2D(uScene, vUv).a, 0.0, 1.0));'
+)
+
 const KNOWN_LIGHT_KINDS = new Set(['key', 'fill', 'ambient'])
 /** post(kind) 的可读投影：后处理链的生效档位与趟数（观测用，不参与裁决）。 */
 export const POST_PASS_COUNT = 5
@@ -382,7 +396,8 @@ export function installThreeRuntime(win: ThreeHostWindow): {
     const renderer = new THREE.WebGLRenderer({
       canvas,
       antialias: false,
-      alpha: false,
+      // 透明捕获只给分层页的 three 块开：整片页与未声明层组仍是 alpha:false（逐位不变）。
+      alpha: cfg.captureAlpha === true,
       preserveDrawingBuffer: true
     })
     renderer.setPixelRatio(1)
@@ -406,7 +421,11 @@ export function installThreeRuntime(win: ThreeHostWindow): {
     renderer.shadowMap.type = THREE.PCFShadowMap
 
     const scene = new THREE.Scene()
-    scene.background = new THREE.Color(cfg.clearColor)
+    // 透明捕获不写 scene.background：它就是被烘进这一块的主题底色。清屏 alpha 置 0，
+    // 这一块只交出几何体的覆盖，背景交给 backdrop 层——这是「独立调色」成立的前提。
+    // 不透明捕获（缺省）逐位不变：底色照旧由 scene.background 烘进来。
+    if (cfg.captureAlpha === true) renderer.setClearColor(0x000000, 0)
+    else scene.background = new THREE.Color(cfg.clearColor)
 
     const camera = new THREE.PerspectiveCamera(cfg.camera.fov, cfg.width / cfg.height, cfg.camera.near, cfg.camera.far)
     camera.position.set(cfg.camera.position[0], cfg.camera.position[1], cfg.camera.position[2])
@@ -516,7 +535,11 @@ export function installThreeRuntime(win: ThreeHostWindow): {
     }
     const brightScene = pass(brightUniforms, BRIGHT_FRAG)
     const blurScene = pass(blurUniforms, BLUR_FRAG)
-    const compositeScene = pass(compositeUniforms, COMPOSITE_FRAG)
+    // 透明捕获换用 alpha 变体；不透明捕获仍是正式合成趟（同一份字符串，不改既有画面）。
+    const compositeScene = pass(
+      compositeUniforms,
+      cfg.captureAlpha === true ? COMPOSITE_FRAG_CAPTURE_ALPHA : COMPOSITE_FRAG
+    )
     const halfTexel = new THREE.Vector2(1 / halfW, 1 / halfH) as { x: number; y: number }
     // 帧号派生的 uniform（自定义着色）：每次 render 用「帧号 × scale」刷新，
     // 因此独立 seek 同一帧与顺序渲染同一帧取值相同。

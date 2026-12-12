@@ -84,13 +84,16 @@
   分段路径会把逐段合成结果按整片编号硬链成 `frames/final`，交付包不再指向未调色的捕获帧。
 - **等价性未验证**：按层调色后重新合成的画面与单趟直渲的逐像素等价性**尚未测量**；
   本段不声称画面等价，等价性需另做像素比对（含 DOM 文字在透明底上的抗锯齿差异）。
-- **层可分离性按宿主实际输出判定，不按声明条数判定**：three 画布不透明（`alpha:false`，`clearColor` 取
-  `color.surface`），把主题底色烘进自身捕获——画布内的底色像素与画布外的 backdrop 是同一块可见表面。
-  两条**不同的** LUT 分别调 three 与 backdrop 报 `E_GRADE_LAYERS_NOT_SEPARABLE`；拆成两条不会让烘入底色
-  重新可分离（声明条数决定不了那块底色归哪一层）。**同一条 LUT 同时选中 three 与 backdrop 放行**
-  （一条声明或两条同内容声明都算同一次调色，这块表面只被调一次）；只声明其中一层时另一层保持原样捕获。
-  仍不可达：只调 backdrop 时画布内的烘入底色拿不到这次调色；要让两者吃到同一次调色只能让 three 在分层
-  捕获里带透明底——当前分层页不为分层切 alpha，此路未实现。
+- **层可分离性由宿主输出能力决定，不由 LUT 条数决定**：不切透明时 three 块不透明（renderer `alpha:false`，
+  合成趟五个 pass 的 `gl_FragColor` 都写死 alpha 1.0，`post.enabled` 恒为 true，没有能保 alpha 的原生直渲分支），
+  画布内非几何像素就是 `color.surface`。两种能力：**统一映射**（同一条 LUT 作用 three 与 backdrop 两个块，
+  每个可见像素各调一次，等价整帧调一次；不切捕获，放行，但不声称两者同一表面）；**独立调色**
+  （两者各一条不同 LUT）在「两者同时可见」的帧段把 `index.layer-three.html` 切到**透明捕获**
+  （`captureAlpha`：`alpha:true`、清屏 alpha 0、无 `scene.background`、合成趟换成末行 alpha = `uScene.a` 的变体；
+  正式合成趟字符串不变），three 块只交几何体覆盖、背景归 backdrop 层。互不同时的镜头（满幅 3D 的镜头、
+  只有背景的镜头）仍用不透明捕获，成片逐位不变。旧判据 `E_GRADE_LAYERS_NOT_SEPARABLE`（按声明条数判）已废弃。
+  只声明 `backdrop` 时保留不透明捕获：调的是铺底容器块，画布内烘入底色不在范围内。
+  **透明捕获的分层合成等价性未测量**，不声称与单趟直渲逐像素等价。
   只有静态可证 three 在片长内每一帧都联合盖满画幅（按活动窗口逐段判定）时，单独调 backdrop 才报
   `E_GRADE_LAYERS_OCCLUDED`；证明不足时允许。`layers: ["three"]` 的语义是「three 画布输出（含烘入底色/后效）」，不是「仅几何」。
 - **合成输出不复用旧目录**：每次在请求路径旁新建唯一目录（`composited`、`composited-1`…），不递归删除任何已有目录；
@@ -169,7 +172,7 @@ three 场景在线性空间整合后统一过一次场景色调映射，再按 s
 
 ### 资产按 kind 与扩展名判支持，脚本类内容在规划期拒绝
 
-编译期的资产规划新增支持表：`model/scene/model-doc/animation/character/timeline/camera-plan/palette` 只按数据解释，`texture/environment/audio` 按媒体加载，`font` 与 `other` 仍是未声明（首版字体与素材范围待定）：声明 `font` 资产会在编译期以 `E_ASSET_UNDECLARED` 被拒，`other` 仍可用（只走哈希/大小/脚本这类通用判据）。带 `<script`／`javascript:`（ASCII 大小写不敏感）／带引号的内联事件处理器的资产、声明 `extensionsRequired` 的 glTF、kind 与扩展名不自洽的条目都会在渲染前以 `E_ASSET_UNSUPPORTED` / `E_ASSET_UNDECLARED` 拒绝，不再拷到工作目录后才发现。声明了 `font` 资产、或用非 `texture` kind 指向图片的清单需要改正。
+编译期的资产规划新增支持表：`model/scene/model-doc/animation/character/timeline/camera-plan/palette` 只按数据解释，`texture/environment/audio/font` 按媒体加载（字体按真实字体文件接入，不再要求声明或许可），`other` 是不分类，只走通用判据（哈希/大小/脚本），不因未分类被拒。带 `<script`／`javascript:`（ASCII 大小写不敏感）／带引号的内联事件处理器的资产、声明 `extensionsRequired` 的 glTF、kind 与扩展名不自洽的条目都会在渲染前以 `E_ASSET_UNSUPPORTED` / `E_ASSET_UNDECLARED` 拒绝，不再拷到工作目录后才发现。用非 `texture` kind 指向图片的清单需要改正。
 
 ### 分段续渲的合并日志包含全部段
 

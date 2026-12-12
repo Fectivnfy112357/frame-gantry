@@ -38,6 +38,11 @@ export interface ThreeInstanceConfig {
   }
   shadows: { enabled: boolean; mapSize: number; softness: number }
   /**
+   * 分层捕获用（EXT-04 候选层组路径）：true = 这一块带透明底输出，让背景与 3D 能被独立调色。
+   * 缺省（undefined）＝不透明捕获，逐位不变；整片页永远不传这个字段。
+   */
+  captureAlpha?: boolean
+  /**
    * 场景作用域调色（QP3-03）：只有声明了才生效，缺省 null = 不改色。
    * 它作用在**这一层的输出**（编码后的 sRGB 值），不碰 DOM/字幕/视频层。
    */

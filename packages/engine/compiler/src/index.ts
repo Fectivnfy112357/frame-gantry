@@ -208,14 +208,68 @@ function rectUnionCoversAll(
 }
 
 /**
- * 两条 LUT 是否施加**同一次调色**：dim 与全部格点字节相同即为同一个映射。
- * 「同一块表面被几种调色分开」只看这个，不看声明了几条——同一条 LUT 写成两条声明仍是同一次调色。
+ * 两条 LUT 是否是**同一个映射**：dim 与全部格点字节相同即为同一次调色。
+ *
+ * 它只回答「两条声明是不是同一次调色」，**不是**「两者作用在同一块表面上」的证据：
+ * 铺底容器可以由 `ctx.fill` 放另一套背景，three 块的烘入底色也可能被后效改过，
+ * 编译期都无法证明它们同属一块表面。判据用它，只是把「整帧统一映射」与「两块各调一条 LUT」
+ * 区分成两种能力，不拿它冒充表面身份。
  */
 function sameGrade(a: LutRecord, b: LutRecord): boolean {
   if (a === b) return true
   if (a.dim !== b.dim || a.entries.length !== b.entries.length) return false
   for (let i = 0; i < a.entries.length; i++) if (a.entries[i] !== b.entries[i]) return false
   return true
+}
+
+/** 一个活动窗口段：这一段有几个 three 在活动、它们的矩形联合是否盖满画幅。 */
+interface ThreeWindowFact {
+  frame: number
+  next: number
+  active: number
+  covers: boolean
+}
+
+/**
+ * 按实例活动窗口逐段判 three 的覆盖（遮挡证明与可分离性判据共用）。
+ *
+ * 互不同时的实例不合并：矩形只在「同时活动」的实例之间求并，否则
+ * 「A 盖左半、B 盖右半但从不同时出现」会被算成盖满画幅。
+ */
+function threeWindowFacts(
+  instances: ReadonlyArray<{
+    hostLayer?: CaptureLayerId
+    startFrame: number
+    endFrame: number
+    rect?: { x: number; y: number; w: number; h: number }
+  }>,
+  durationFrames: number,
+  width: number,
+  height: number
+): ThreeWindowFact[] {
+  const three = instances.filter((h) => h.hostLayer === 'three')
+  if (three.length === 0 || durationFrames <= 0) return []
+  const full = { x: 0, y: 0, w: width, h: height }
+  const events = new Set<number>([0])
+  for (const h of three) {
+    events.add(Math.max(0, Math.min(durationFrames, h.startFrame)))
+    events.add(Math.max(0, Math.min(durationFrames, h.endFrame)))
+  }
+  const frames = [...events].sort((a, b) => a - b)
+  const out: ThreeWindowFact[] = []
+  for (let i = 0; i < frames.length; i++) {
+    const f = frames[i] as number
+    const next = (frames[i + 1] ?? durationFrames) as number
+    if (next <= f) continue
+    const active = three.filter((h) => f >= h.startFrame && f < h.endFrame)
+    out.push({
+      frame: f,
+      next,
+      active: active.length,
+      covers: active.length > 0 && rectUnionCoversAll(active.map((h) => h.rect ?? full), width, height)
+    })
+  }
+  return out
 }
 
 /**
@@ -233,24 +287,30 @@ function threeCoversEveryFrame(
   width: number,
   height: number
 ): boolean {
-  const three = instances.filter((h) => h.hostLayer === 'three')
-  if (three.length === 0 || durationFrames <= 0) return false
-  const full = { x: 0, y: 0, w: width, h: height }
-  const events = new Set<number>([0])
-  for (const h of three) {
-    events.add(Math.max(0, Math.min(durationFrames, h.startFrame)))
-    events.add(Math.max(0, Math.min(durationFrames, h.endFrame)))
-  }
-  const frames = [...events].sort((a, b) => a - b)
-  for (let i = 0; i < frames.length; i++) {
-    const f = frames[i] as number
-    const next = (frames[i + 1] ?? durationFrames) as number
-    if (next <= f) continue
-    const active = three.filter((h) => f >= h.startFrame && f < h.endFrame)
-    if (active.length === 0) return false
-    if (!rectUnionCoversAll(active.map((h) => h.rect ?? full), width, height)) return false
-  }
-  return true
+  const facts = threeWindowFacts(instances, durationFrames, width, height)
+  if (facts.length === 0) return false
+  return facts.every((w) => w.active > 0 && w.covers)
+}
+
+/**
+ * 是否存在「不透明 three 块与 backdrop 同时可见」的帧段（EXT-04 独立调色的拒绝依据）。
+ *
+ * three 块不透明是宿主事实（见 compilePlan 里 ① 的两条源码依据），所以只要某一段里
+ * three 在活动、且联合盖不满画幅，那一段的成片就同时含有 three 烘入的底色与画布外的 backdrop。
+ * 互不同时的镜头（满幅 3D 的镜头 / 只有背景的镜头）不返回 true：那是普通时空遮挡，不是烘底。
+ */
+function threeBlockSharesFrameWithBackdrop(
+  instances: ReadonlyArray<{
+    hostLayer?: CaptureLayerId
+    startFrame: number
+    endFrame: number
+    rect?: { x: number; y: number; w: number; h: number }
+  }>,
+  durationFrames: number,
+  width: number,
+  height: number
+): boolean {
+  return threeWindowFacts(instances, durationFrames, width, height).some((w) => w.active > 0 && !w.covers)
 }
 
 export async function compilePlan(
@@ -593,28 +653,39 @@ export async function compilePlan(
     const layers = CAPTURE_LAYER_ORDER.filter((id) => used.has(id))
     // 声明了却本片没有这一层：不允许「声明了但没有作用对象」的无声出片。
     const declared = new Set<CaptureLayerId>(gradeChain.layers.flatMap((l) => l.layers))
-    // ① 可分离性按「同一块可见表面是否被两种调色分开」判，**不按声明条数判**。
-    //    宿主实际输出里：three 画布不透明（alpha:false，clearColor 取 color.surface），
-    //    它把主题底色烘进自己那一层的捕获——画布矩形内没有几何体的像素画的就是这块底色。
-    //    因此成片里「three 画布底色区」与「画布外的 backdrop」是连成一片的同一块可见表面。
-    //    · 同一块表面被两条**不同的** LUT 分别调色 → 画布边界两侧分属两种调色，不可分离。
-    //      拆成两条不会让烘进 three 的底色重新可分离：声明条数不改变这块底色属于哪一层的捕获。
-    //    · 一条 LUT 同时选中 three 与 backdrop（写成一条声明，或两条同内容声明）→ 这块表面
-    //      只被调一次，这才是真正可分离的写法，放行。
-    //    · 只声明其中一层 → 另一层保持原样捕获，属声明范围内的部分调色，放行。
+    // ① 可分离性由「宿主这一块能不能单独交出背景」决定，**不由 LUT 的条数决定**。
+    //
+    //    宿主事实（两条都在源码里，不是推测）：不切透明时 three 块永远不透明——
+    //    a. `adapters/three-page.ts` 的 WebGLRenderer 是 `alpha:false`；
+    //    b. 渲染输出走合成趟，五个 pass 的 `gl_FragColor` 全部把 alpha 写死 1.0，
+    //       而 `threeConfigFor` 的 `post.enabled` 恒为 true，所以没有「原生直渲」这条能保 alpha 的分支。
+    //    于是画布矩形内没有几何体的像素画的就是 clearColor（color.surface）：不切透明时 three 块
+    //    永远连这块底色一起交出，背景也就无法被独立调色。只把 renderer 改成 alpha:true 不够：
+    //    合成趟仍写 alpha=1.0，各趟 target 也不传递覆盖。
+    //
+    //    两种能力分开，不混：
+    //    · 统一映射——同一条 LUT 作用到 three 与 backdrop 两个块：每个可见像素各被调一次，
+    //      等价于整帧调一次。不需要「两者是同一表面」，也不声称独立；不切捕获，放行。
+    //    · 独立调色——three 与 backdrop 各一条不同 LUT：这时 three 层页改走**透明捕获**
+    //      （`captureAlpha`：alpha:true、清屏 alpha 0、不写 scene.background、合成趟换 alpha 变体），
+    //      这一块只交出几何体覆盖，背景由 backdrop 层负责，两块才真的分得开。
+    //      只有「两者同时可见」的帧段要这么切：互不同时的镜头（满幅 3D / 只有背景）用不透明捕获
+    //      就够，成片逐位不变——那是普通时空遮挡，不是烘底。
+    let separateBackdrop = false
     if (used.has('three')) {
       const gradeOfLayer = new Map<CaptureLayerId, LutRecord>()
       for (const decl of gradeChain.layers) for (const id of decl.layers) gradeOfLayer.set(id, decl.lut)
       const threeGrade = gradeOfLayer.get('three')
       const backdropGrade = gradeOfLayer.get('backdrop')
-      if (threeGrade !== undefined && backdropGrade !== undefined && !sameGrade(threeGrade, backdropGrade))
-        throw new Error(
-          'E_GRADE_LAYERS_NOT_SEPARABLE: three 与 backdrop 被两条不同的 LUT 分别调色，' +
-            '而本片的 three 画布不透明、把主题底色（clearColor=color.surface）烘进自身捕获——' +
-            '画布内的底色像素与画布外的 backdrop 是同一块可见表面，会因此在画布边界两侧变成两种调色。' +
-            '拆成两条 LUT 不解决这个问题：那块底色属于 three 的捕获，声明几条决定不了它归谁。' +
-            '可分离的写法有两种：两者用同一条 LUT（layers 同时写 three 与 backdrop，一条声明或两条同内容声明都行），' +
-            '或只调其中一层、让另一层保持原样捕获。'
+      const independent =
+        threeGrade !== undefined && backdropGrade !== undefined && !sameGrade(threeGrade, backdropGrade)
+      separateBackdrop =
+        independent &&
+        threeBlockSharesFrameWithBackdrop(
+          hostInstances,
+          plan.durationFrames,
+          plan.compositionWidth,
+          plan.compositionHeight
         )
     }
     // ② 只有**静态可证**「three 在每一帧都联合盖满画幅」时，backdrop 才没有可见像素。
@@ -636,7 +707,18 @@ export async function compilePlan(
       )
     const entries: Partial<Record<CaptureLayerId, { file: string; digest: string }>> = {}
     for (const id of layers) {
-      const page = renderHostHtml({ ...hostInput, layerFilter: id })
+      // 独立调色只要在 three 层页切透明捕获：其它层的页字节不变，整片页永不走这条分支。
+      const page = renderHostHtml(
+        id === 'three' && separateBackdrop
+          ? {
+              ...hostInput,
+              layerFilter: id,
+              instances: hostInput.instances.map((i) =>
+                i.three ? { ...i, three: { ...i.three, captureAlpha: true } } : i
+              )
+            }
+          : { ...hostInput, layerFilter: id }
+      )
       const file = join(workDir, 'index.layer-' + id + '.html')
       writeFileSync(file, page)
       entries[id] = { file, digest: sha256Hex(page) }
