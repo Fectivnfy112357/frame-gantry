@@ -28,6 +28,8 @@
  *     `fill`/`stroke` 用 `url(#id)` 引用宿主建的渐变，引用未声明的 id 报 E_DOM_PAINT_UNKNOWN。
  *     **作用域是最近的 `<svg>` 容器**：同名 id 只在各自容器内解析，一个容器里重复声明同一个 id
  *     属于歧义，显式拒绝（不覆盖前一个）；`set()` 静态更新沿用元素所在容器的映射，不跨根、不跨实例。
+ *     映射是**无原型表**、id 语法与 `url(#id)` 一致（`[A-Za-z0-9_-]+`）：未声明的 id 不会命中
+ *     `toString`／`constructor` 这类原型键，也不会出现「声明了却永远引用不到」的 id。
  *   - tree 节点：clip —— 受控矩形裁剪，宿主建 `<clipPath>`（`clipPathUnits=userSpaceOnUse`）
  *     并只挂在该节点上（同级层不受影响）；没有 SVG 祖先时显式报 E_DOM_CLIP_UNSUPPORTED。
  * 定位：`box` 恒为绝对定位（保持既有契约）；`tree` 的节点只在该节点声明了
@@ -51,7 +53,7 @@ export const DOM_ATOM_PAGE_INLINE = [
   '  var DEF_KEYS = { id: 1, kind: 1, stops: 1, x1: 1, y1: 1, x2: 1, y2: 1, cx: 1, cy: 1, r: 1 };',
   '  var STOP_KEYS = { offset: 1, color: 1 };',
   '  var CLIP_KEYS = { x: 1, y: 1, w: 1, h: 1 };',
-  '  function defScope(svg) { var m = svg.__fgDefs; if (!m) { m = {}; svg.__fgDefs = m; } return m; }',
+  '  function defScope(svg) { var m = svg.__fgDefs; if (!m) { m = Object.create(null); svg.__fgDefs = m; } return m; }',
   '  function nextId(p) { var d = document; d.__fgDomSeq = (d.__fgDomSeq || 0) + 1; return "__fg-" + p + "-" + d.__fgDomSeq; }',
   '  function svgRoot(e) { var p = e; while (p) { if (p.tagName && String(p.tagName).toLowerCase() === "svg") return p; p = p.parentNode; } return null; }',
   '  function defsOf(svg) {',
@@ -81,7 +83,7 @@ export const DOM_ATOM_PAGE_INLINE = [
   '      var d = list[i];',
   '      if (!d || typeof d !== "object") throw new Error("E_DOM_SPEC_UNKNOWN: defs entry");',
   '      for (var dk in d) if (!DEF_KEYS[dk]) throw new Error("E_DOM_SPEC_UNKNOWN: " + String(dk));',
-  '      if (typeof d.id !== "string" || !d.id) throw new Error("E_DOM_SPEC_UNKNOWN: defs id");',
+  '      if (typeof d.id !== "string" || !/^[A-Za-z0-9_-]+$/.test(d.id)) throw new Error("E_DOM_SPEC_UNKNOWN: defs id");',
   '      if (d.kind !== "linear" && d.kind !== "radial") throw new Error("E_DOM_SPEC_UNKNOWN: defs kind");',
   '      if (!Array.isArray(d.stops) || d.stops.length === 0) throw new Error("E_DOM_SPEC_UNKNOWN: defs stops");',
   '      var scope = defScope(svg);',

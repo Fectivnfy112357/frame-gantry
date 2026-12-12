@@ -715,9 +715,10 @@ export function installThreeRuntime(win: ThreeHostWindow): {
        * 相机轨移动时体积切片**不跟随**（挂载期算一次，边界写在这里，不静默跟随）。
        */
       attachBoxEffects(spec: BoxEffectSpec) {
-        const cam = camera as unknown as { position: { z: number }; fov: number; far: number }
+        const cam = camera as unknown as { position: { z: number }; fov: number; far: number; near: number }
         const eyeZ = Number(cam.position?.z)
         const far = Number(cam.far)
+        const near = Number(cam.near)
         const fov = Number(cam.fov)
         // 只有体积层消费切片投影：没有 volume 时原地画原生线网/遮挡，不算屏幕矩形。
         const sliceZ = spec.volume ? Number(spec.volume.max[2]) : null
@@ -725,12 +726,13 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         const halfW = sliceZ === null ? 0 : halfH * (cfg.width / Math.max(cfg.height, 1))
         // EXT-09：相机轨前提校验。投影矩形是按**当前这台相机**算一次的（挂载/声明期），
         // 相机轨一旦换了距离、视场角或方位角，这个矩形就对不上实际渲染的相机：
-        //  - 方位/俯仰不为零（含目标 z 不为 0）→ 切片与屏幕矩形不再对应（实测墨色 12727 → 22505 像素）；
-        //  - 相机推进切片面之后 → 切片求值为空、整帧 0 像素（静默失败）。
+        //  - 视线方向不是 −Z（真实方向 = target − position；同轴任一点都算对齐）→ 切片与屏幕矩形
+        //    不再对应（实测墨色 12727 → 22505 像素）；
+        //  - 切片面落进近裁面 / 越过远裁面 → 切片求值为空、整帧 0 像素（静默失败）。
         // 前提不成立时按既有 E_BOX_EFFECTS 路径抛错，由宿主在出帧前拦下。
         // cameraPoses 由宿主按**本实例活动帧窗口**切好；没有相机轨时为 null，整段跳过。
         if (spec.volume && cameraPoses && cameraPoses.length > 0)
-          assertBoxEffectsCameraPoses(spec, cameraPoses, far, { eyeZ, fov })
+          assertBoxEffectsCameraPoses(spec, cameraPoses, far, { eyeZ, fov, near })
         // 没有体积层时 view 不参与绘制（box-effects 只在有 volume 时校验它）。
         const view: [number, number, number, number] = sliceZ === null ? [0, 0, 0, 0] : [-halfW, -halfH, halfW, halfH]
         const attached = attachBoxEffectsImpl(THREE as never, {

@@ -155,10 +155,13 @@ export interface CameraPose {
  * 「视场角 + 相机到切片面的距离」推出一次，之后**不再跟随相机轨**（已声明边界）。
  * 于是这套模型只对满足下面三条前提的相机成立：
  *
- *  1 **对齐**：相机沿 −Z 看原点。带方位/俯仰时「世界盒切片 → 屏幕矩形」的对应关系失效，
- *    体积墨色面积与几何关系不自洽（实测 12727 → 22505 像素）。
- *  2 **深度**：相机在盒体之前，且盒体落在远裁面之内。相机推进盒体 z 区间时切片求值为空，
- *    整帧 0 像素——这是**静默失败**，不属于已声明边界（「不跟随」并不承诺「可能整帧没有」）。
+ *  1 **对齐**：相机必须落在世界轴上（x/y ≈ 0），且**真实视线方向**是 −Z（target − position）。
+ *    目标是 −Z 一侧同轴上的任意一点都成立，不要求它是原点；同轴朝 +Z 或目标与相机重合
+ *    （零方向）不成立。带方位/俯仰时「世界盒切片 → 屏幕矩形」的对应关系失效
+ *    （实测 12727 → 22505 像素）。
+ *  2 **深度**：切片面到相机的距离必须落在 (near, far) 内。相机推进切片面之后、切片面落进
+ *    近裁面、或越过远裁面时，切片求值为空、整帧 0 像素——这是**静默失败**，
+ *    不属于已声明边界（「不跟随」并不承诺「可能整帧没有」）。
  *  3 **静止**：投影矩形只算一次，所以参与渲染的相机必须与算投影的那台是同一台；
  *    相机轨一旦改变距离或视场角，矩形就对不上当前相机。
  *
@@ -166,19 +169,24 @@ export interface CameraPose {
  * 不让静默失败进成片。拒绝范围只针对「声明了体积层 + 该相机组合确实不满足前提」：
  *  - 没声明体积层（只有原生线网/遮挡或完全没有盒体效果）的实例不受影响；
  *  - 只有主题默认相机、没有相机轨的工程也不受影响（沿用既有挂载期校验）；
- *  - 调用方只传**该实例活动帧窗口内**的位姿：窗口外的相机运动与这一帧无关，不构成拒绝理由。
+ *  - 调用方只传**该实例活动帧窗口内**的位姿：窗口外的相机运动与这一帧无关，不构成拒绝理由；
+ *  - 前提按**真实几何方向**判，不按「目标是不是原点」判：同轴任一点与原点等价。
  */
 export function assertBoxEffectsCameraPoses(
   spec: BoxEffectSpec,
   poses: readonly CameraPose[],
   far: number,
   /** 投影矩形是按哪台相机算出来的（挂载期快照）；轨上位姿与它不一致即前提不成立。 */
-  projection: { eyeZ: number; fov: number }
+  projection: { eyeZ: number; fov: number; near: number }
 ): void {
   // 原生线网/遮挡是**真实三维几何**：任意相机位姿都由 three 正常绘制与裁剪，
   // 没有「切片 → 屏幕矩形」这一步，也就没有下面三条前提。只有体积层的切片面消费投影。
   if (!spec.volume) return
   const volume = spec.volume
+  const near = Number(projection.near)
+  // 近裁面缺值时不静默跳过深度下界：那等于把「看不见」当成「没检查」。
+  if (!Number.isFinite(near) || near < 0)
+    throw new Error('E_BOX_EFFECTS: camera near plane is not finite')
   for (const pose of poses) {
     const p = pose.position
     const t = pose.target
@@ -187,23 +195,28 @@ export function assertBoxEffectsCameraPoses(
     if (![p?.[0], p?.[1], p?.[2], t?.[0], t?.[1], t?.[2], fov].every((n) => Number.isFinite(n)))
       throw new Error('E_BOX_EFFECTS: camera pose is not finite')
     const eyeZ = p[2]
-    // 前提 1：对齐 −Z 切片模型。视线方向必须真的是 −Z：位置与目标在 x/y 上对齐之外，
-    // 目标的 z 也必须落在 0（看原点）——只查 x/y 会把俯仰相机当成对齐，切片矩形随之错位。
-    if (
-      Math.abs(p[0]) > 1e-6 ||
-      Math.abs(p[1]) > 1e-6 ||
-      Math.abs(t[0]) > 1e-6 ||
-      Math.abs(t[1]) > 1e-6 ||
-      Math.abs(t[2]) > 1e-6
-    )
+    // 前提 1：对齐 −Z 切片模型——按**真实视线方向**判，不按目标坐标判。
+    // 切片面在世界 x/y 上居中，所以相机横向位置必须落在轴上；方向取 target − position：
+    // 目标是相机 −Z 一侧同轴上的任意一点都成立（看不看原点无关），
+    // 同轴朝 +Z 或零向量（目标与相机重合）不成立。
+    if (Math.abs(p[0]) > 1e-6 || Math.abs(p[1]) > 1e-6)
       throw new Error('E_BOX_EFFECTS: camera pose is not aligned with the -Z slice model')
-    // 前提 2：深度——只按**切片面的消费范围**判定：切片面在 volume.max[2]，必须在相机之前
-    // 且在远裁面之内。线网/遮挡是原生三维盒，落在相机前后只是正常裁剪，不是静默空画面，
-    // 因此不拿它们去拒绝（挂载期的世界盒静态校验仍然覆盖它们）。
-    if (volume.max[2] >= eyeZ)
-      throw new Error('E_BOX_EFFECTS: camera pose moves inside the world box z range')
-    if (volume.max[2] <= eyeZ - far)
-      throw new Error('E_BOX_EFFECTS: camera pose puts the world box beyond the far plane')
+    const dx = t[0] - p[0]
+    const dy = t[1] - p[1]
+    const dz = t[2] - p[2]
+    const len = Math.hypot(dx, dy, dz)
+    if (len <= 1e-6) throw new Error('E_BOX_EFFECTS: camera pose has a zero view direction')
+    const tol = 1e-6 * len
+    if (Math.abs(dx) > tol || Math.abs(dy) > tol || dz >= 0)
+      throw new Error('E_BOX_EFFECTS: camera pose is not aligned with the -Z slice model')
+    // 前提 2：深度——只按**切片面的消费范围**判定：切片面在 volume.max[2]，到相机的距离
+    // 必须落在 (near, far) 内。落在近裁面内或远裁面外都会让切片求值为空、整帧 0 像素；
+    // 线网/遮挡是原生三维盒，落在相机前后只是正常裁剪，不是静默空画面，因此不拿它们拒绝
+    //（挂载期的世界盒静态校验仍然覆盖它们）。
+    const depth = eyeZ - volume.max[2]
+    if (depth <= near)
+      throw new Error('E_BOX_EFFECTS: camera pose puts the slice plane inside the near plane')
+    if (depth >= far) throw new Error('E_BOX_EFFECTS: camera pose puts the slice plane beyond the far plane')
     // 前提 3：静止——投影只算一次，轨上位姿必须与算投影的那台相机一致。
     if (Math.abs(eyeZ - projection.eyeZ) > 1e-6)
       throw new Error('E_BOX_EFFECTS: camera track changes the camera distance after the slice projection was computed')
