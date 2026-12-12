@@ -1384,6 +1384,12 @@ export interface RunManifest {
 
 胸像宽 240–1600、高 300–2000，单位为整数像素。`yaw` 为 ±30°，`tilt` 为 ±15°，`volume` 为 0–1，`wind` 与 `gaze` 为 ±1，`mood` 取 `quiet / joy / thoughtful / rest`。形体统计沿用 §3.13.7 的 Danbooru 数据，增加同一行的发区与露肤分割，去滚转后取发顶和六个水平截面。沿眼线、两颊和下颌实测生成轮廓时须计入发束厚度，仅测发束中心线会低估外宽。用例 `UT-AUTHORING-BUST-01` 至 `UT-AUTHORING-BUST-03` 检查转向、发量和出图几何。实验只覆盖一款原创胸像，未验证完整侧面或俯仰。
 
+#### 3.13.9 三维头部投影实验
+
+验证分支 `codex/figure-ceiling-20261212`，基于 `bf57657`，main 未包含。胸像可选 `model: 'spatial'`，水平转脸 `yaw` 扩至 ±90°，`pitch` 为 ±25°，正值抬头，`tilt` 仍控制画面内歪头。省略 model 保留 §3.13.8 的二维形体和角度范围。由 `figure/cranial.ts` 生成固定物体坐标的闭合头部曲面，旋转并提取投影轮廓。`figure/bust-space.ts` 投影眼眶、鼻唇、耳、发束和颈部支点，复用胸像画笔和现有分层合成。深度由造型假设给定，二维样本不提供真实深度。验证同一组顶点随视角保持刚性，检查侧面鼻尖轮廓、远眼遮挡、俯仰和浏览器出图。不引入模型文档、渲染后端或 SDK 根导出。
+
+用例 `UT-AUTHORING-CRANIUM-01` 至 `UT-AUTHORING-CRANIUM-05` 检查闭合拓扑、旋转保距、耳轴和鼻尖投影、眼眶深度与最终瞳孔图层，以及两种模式的输入边界。耳朵和颈部使用空间锚点，睫毛、眼睑、唇线和发梢仍用二维笔触，远眼按眼眶中心深度、眼眶切线投影和可用宽度渐隐。用例不判断画面自然度，也不保证连续转动时的逐帧遮挡。验证入口为 `node src/tooling/demo/cel/run.mjs spatial-cli spatial 4`。
+
 ### 3.14 authoring 求解（31 名 + 4 solver）
 
 **包根边界**：authoring 只导出 `authoring` 命名空间与 4 个 solver；作者文档结构与闭包预检由 schema 拥有，SDK 根唯一导出用户入口 `checkDoc` / `assertDoc`。

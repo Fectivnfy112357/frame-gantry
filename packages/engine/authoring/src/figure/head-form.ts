@@ -5,6 +5,8 @@ export interface Bust {
   subject: 'bust'
   width: number
   height: number
+  model?: 'spatial'
+  pitch?: number
   yaw?: number
   tilt?: number
   volume?: number
@@ -16,27 +18,32 @@ const limits = {
   width: [240, 1600],
   height: [300, 2000],
   yaw: [-30, 30],
+  pitch: [-25, 25],
   tilt: [-15, 15],
   volume: [0, 1],
   wind: [-1, 1],
   gaze: [-1, 1]
 } as const
 export function headForm(d: Bust) {
+  if (d.model !== undefined && d.model !== 'spatial') fail('E_AUTHORING_BUST', '/model', 'unknown head model')
+  if (d.pitch !== undefined && !d.model) fail('E_AUTHORING_BUST', '/pitch', 'pitch requires spatial model')
   for (const k of Object.keys(limits) as (keyof typeof limits)[]) {
     const n = d[k]
+    const [min, max] = k === 'yaw' && d.model === 'spatial' ? ([-90, 90] as const) : limits[k]
     if (n === undefined && k !== 'width' && k !== 'height') continue
     if (
       typeof n !== 'number' ||
       !Number.isFinite(n) ||
-      n < limits[k][0] ||
-      n > limits[k][1] ||
+      n < min ||
+      n > max ||
       ((k === 'width' || k === 'height') && !Number.isInteger(n))
     )
       fail('E_AUTHORING_BUST', '/' + k, 'invalid portrait parameter')
   }
-  const { mood = 'quiet', yaw = -17, tilt = -6, volume = 0.51, wind = 0.37, gaze = 0.09 } = d
+  const { mood = 'quiet', yaw: turn = -17, tilt = -6, volume = 0.51, wind = 0.37, gaze = 0.09 } = d
   if (!['quiet', 'joy', 'thoughtful', 'rest'].includes(mood)) fail('E_AUTHORING_BUST', '/mood', 'invalid mood')
   // 脸宽为 100。眼中点偏移是转向代理，转角只作为美术控制量。
+  const yaw = d.model ? 0 : turn
   const u = 23.5 * Math.sin((yaw * Math.PI) / 180),
     k = (u * u) / 100,
     a = Math.abs(u),

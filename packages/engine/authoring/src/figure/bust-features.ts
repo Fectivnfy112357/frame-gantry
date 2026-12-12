@@ -3,7 +3,7 @@ import type { Form } from './head-form.ts'
 
 const wine = '#512432',
   ink = '#391f30'
-function lid(layers: Layer[], f: Form, e: Form['eyes'][number]) {
+export function lid(layers: Layer[], f: Form, e: Form['eyes'][number]) {
   const { s, span, open, brow } = e
   const q = brush(layers, e.at, 0, (s * span) / 100, span / 100)
   const closed = f.mood === 'rest',
@@ -153,6 +153,9 @@ export function features(l: Layer[], f: Form) {
   n.fill(['#ffd7b9', '#eb9174'], path([-0.17 * f.u, -6], [f.u * 0.19, 0.1], [1, 1.4, 2.2, 1.1]), 0.69)
   n.stroke('#aa5054', [0.01, 0.71, 0.06], path([-1.7, -0.8], [-1.7, 0.5, 0.5, 0.77]))
   n.fill('#fffef0', oval(-0.5, -1.8, 0.84, 0.62))
+  lips(l, f)
+}
+export function lips(l: Layer[], f: Form) {
   const m = brush(l, f.mouth, 0, 1 - 0.009 * Math.abs(f.u), 1)
   const smile = f.mood === 'joy',
     low = f.mood === 'thoughtful'

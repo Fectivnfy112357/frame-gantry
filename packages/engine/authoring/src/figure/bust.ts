@@ -1,21 +1,23 @@
+import { spatial } from './bust-space.ts'
 import { headForm, type Bust, type Form } from './head-form.ts'
 import { behind, front, jewels } from './bust-hair.ts'
 import { features } from './bust-features.ts'
-import { at, brush, path, oval, type Layer } from './cel.ts'
+import { at, brush, path, oval, type Layer, type P } from './cel.ts'
 
 const outline = '#382136',
   linen = ['#fffde8', '#fff0ce', '#cf9d8e'],
   trim = ['#fff6b0', '#e89d39', '#ab5829', '#ffd773']
-function clothes(l: Layer[], f: Form) {
+function clothes(l: Layer[], f: Form, support?: P) {
   const [x, y] = f.neck
   const q = brush(l, [x, y], 6)
+  const dx = support?.[0] ?? 0
   q.shape(
     ['#bb5657', '#d27862', '#ffcd9f', '#ffedce'],
-    path([-20, -19], [-14, 30, -22, 38, -43, 50], [-4, 75], [44, 52], [21, 41, 17, 38, 20, -19]),
+    path([-20 + dx, -19], [-14, 30, -22, 38, -43, 50], [-4, 75], [44, 52], [21, 41, 17, 38, 20 + dx, -19]),
     1,
     outline
   )
-  q.fill('#a94447', path([-18, -11], [18, -10], [18, 18], [7, 19, -11, 33, -17, 32]), 0.44)
+  q.fill('#a94447', path([-18 + dx, -11], [18 + dx, -10], [18, 18], [7, 19, -11, 33, -17, 32]), 0.44)
   q.shape(['#dfb8a5', '#fff2d9', '#dbc5b1'], path([-28, 53], [28, 52], [98, 232], [-92, 232]), 1, outline)
   for (const side of [-1, 1]) {
     const b = brush(l, q.world([0, 0]), 6, side * (1 - side * 0.075), 1)
@@ -108,13 +110,22 @@ export function bust(d: Bust) {
     l.push(...local.map((layer) => ({ ...layer, contour: layer.contour.map(head.world) })))
     local.length = 0
   }
-  behind(local, f)
-  place()
-  clothes(l, f)
-  features(local, f)
-  front(local, f)
-  jewels(local, f)
-  place()
+  const model = d.model === 'spatial' ? spatial(d, f) : undefined
+  if (model) {
+    local.push(...model.rear)
+    place()
+    clothes(l, { ...f, neck: [0, 38] }, head.world(model.neck))
+    local.push(...model.face, ...model.hair)
+    place()
+  } else {
+    behind(local, f)
+    place()
+    clothes(l, f)
+    features(local, f)
+    front(local, f)
+    jewels(local, f)
+    place()
+  }
   for (let i = 0; i < 31; i++) {
     const a = i * 2.399,
       r = 95 + 29 * Math.sin(i * 13.83)
@@ -136,6 +147,10 @@ export function bust(d: Bust) {
     layers: l.map((v) => ({ ...v, contour: v.contour.map(frame.world) })),
     background: '#ffebc9',
     subsamples: 2 as const,
-    joints: { neck: f.neck, chin: head.world(f.chin), crown: head.world(f.crown) }
+    joints: {
+      neck: model ? head.world(model.neck) : f.neck,
+      chin: head.world(model?.chin ?? f.chin),
+      crown: head.world(model?.crown ?? f.crown)
+    }
   }
 }

@@ -6,7 +6,7 @@ const copper = ['#c25740', '#e77846', '#a93930', '#702034', '#e5653a']
 const silk = ['#b54036', '#ec8343', '#b94227', '#802635', '#f48c50']
 const rim = '#ffcd86'
 type Brush = ReturnType<typeof brush>
-function curl(q: Brush, p: P[], w: number, lit: boolean, depth = 1) {
+export function curl(q: Brush, p: P[], w: number, lit: boolean, depth = 1) {
   const ribbon = band(
     p,
     [w * 0.18, w * 0.84, w, w * 0.65, w * 0.32, 0.01],

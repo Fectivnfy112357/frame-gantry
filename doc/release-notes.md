@@ -4,6 +4,10 @@
 
 ## Unreleased
 
+### 验证分支的三维头部投影
+
+仅限 `codex/figure-ceiling-20261212`，main 未包含。胸像可指定 `model: 'spatial'` 控制转脸与俯仰。原有二维胸像调用无需修改，详见 [development.md](development.md) §3.13.9。
+
 ### 验证分支的原创胸像
 
 仅限 `codex/figure-ceiling-20261212`，main 未包含。`authoring.solve.illustrate` 新增独立的 `subject: 'bust'` 输入，宽高之外可选转向、歪头、发量、风、视线与表情，详见 [development.md](development.md) §3.13.8。

@@ -18,7 +18,9 @@ const closeup =
   Object.hasOwn(subjects, subject) && ['head', 'face', 'eye', 'full'].includes(framing) && Object.hasOwn(poses, pose)
     ? eyeStudy(subject, framing, pose)
     : null
-const bust = variant === 'bust' ? { subject: 'bust', width: 140 * scale, height: 175 * scale } : null
+const bust = ['bust', 'spatial'].includes(variant)
+  ? { subject: 'bust', ...(variant === 'spatial' ? { model: 'spatial' } : {}), width: 140 * scale, height: 175 * scale }
+  : null
 const floating = Object.hasOwn(portraits, variant) ? portraits[variant] : null
 const sample = floating ?? (Object.hasOwn(studies, variant) ? studies[variant] : null)
 assert.ok(bust || closeup || sample || ['alternate', 'sing', 'rest'].includes(variant))
