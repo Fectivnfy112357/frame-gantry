@@ -318,7 +318,9 @@ function checksFor(probe, runA, runB, statsA, statsB) {
   }
   if (runB) {
     const same = statsA.length === statsB.length && statsA.every((s, i) => s.digest === statsB[i].digest)
-    push({
+    checks.push({
+      required: true,
+      decisive: true,
       name: 'armDiffers',
       ok: statsB.length === statsA.length && !same,
       reading: {
@@ -711,7 +713,8 @@ if (!finalize) {
         row: e.row,
         component: e.component,
         reading: 'A/B 两臂逐帧字节相同：声明的 label 没有被组件读取（opts.slots 未使用）',
-        scope: '组件级接线缺陷，不是缺原子；冻结行的不退事实分句仍按事实判（本条不改变该行判定）'
+        scope:
+          '组件级接线缺陷，不是缺原子；按冻结行的反例条件（与输入不符为反例），该行判不成立，见本行 verdict 与 checks.armDiffers'
       })
     }
     if (e.verdict === '不成立')

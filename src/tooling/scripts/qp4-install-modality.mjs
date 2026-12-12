@@ -192,6 +192,7 @@ const rec = (entry) => {
     modality: ['dom', 'three'],
     exit: a.exit,
     frames: a.frames,
+    files: a.files,
     assembly: a.assembly,
     arms: {
       a: { exit: a.exit, frames: a.frames },

@@ -9,7 +9,7 @@
  * 用法：node src/tooling/scripts/qp4-install-breakpoint.mjs --project <installed-dir> --out <dir>
  */
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
 const args = process.argv.slice(2)
@@ -357,6 +357,41 @@ const surfaceEntry = {
 results.push(surfaceEntry)
 console.log(surfaceEntry.id, surfaceEntry.ok ? 'OK' : 'MISMATCH', JSON.stringify(surfaceEntry.reading))
 
+// inspect 正例用的是哪一段片：把实测属性一起落盘，避免下一位读者把它当成「真实长片」
+const filmPath = resolve(opt('film', 'out/quality-convergence/QP4/record-demo/out.mp4'))
+let filmProbe = null
+let filmProbeError
+try {
+  const pr = spawnSync(
+    'ffprobe',
+    [
+      '-v',
+      'error',
+      '-select_streams',
+      'v:0',
+      '-show_entries',
+      'stream=width,height,nb_frames,duration',
+      '-of',
+      'json',
+      filmPath
+    ],
+    { encoding: 'utf8' }
+  )
+  filmProbe = JSON.parse(pr.stdout)
+  filmProbeError = pr.status === 0 ? null : (pr.stderr ?? '').slice(0, 200)
+} catch (err) {
+  filmProbeError = String(err?.message ?? err).slice(0, 200)
+}
+const film = {
+  path: filmPath,
+  bytes: existsSync(filmPath) ? statSync(filmPath).size : null,
+  probe: filmProbe,
+  probeError: filmProbeError,
+  purpose: 'inspect 正例：只证「可解码成片 → 0」，不支撑「inspect 能处理真实长片」'
+}
+const inspectPos = results.find((r) => r.id === 'pos-inspect-film')
+if (inspectPos) inspectPos.film = film
+
 const byPoint = results.reduce((acc, r) => {
   acc[r.point] = acc[r.point] ?? {}
   acc[r.point][r.kind] = acc[r.point][r.kind] ?? []
@@ -373,6 +408,7 @@ const report = {
     note: '本批所有「出帧」正例的退出码都是 12（捕获成功、不可标合格）；没有一条到 0 或 deliverable:true。inspect 正例是 0（体检完成），不代表出片合格。',
     accepted: [0, 12]
   },
+  inspectPositiveFilm: film,
   pointPairs: Object.fromEntries(
     Object.entries(byPoint).map(([k, v]) => [
       k,
