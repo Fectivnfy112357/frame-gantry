@@ -115,6 +115,17 @@ test('UT-QC-18 dom.tree：SVG text 叶与 x/y 的属性/样式分流', () => {
   assert.throws(() => dom.tree({ tag: 'div', attrs: { textAnchor: 'middle' } }), /E_DOM_ATTR_UNKNOWN/)
   assert.throws(() => dom.tree({ tag: 'text', attrs: { bogus: 1 } }), /E_DOM_ATTR_UNKNOWN/)
 
+  // 排版属性只在文本叶上成立：写到 rect 上必须失败，而不是静默生成一个不生效的 text-anchor
+  assert.throws(() => dom.tree({ tag: 'rect', attrs: { textAnchor: 'middle' } }), /E_DOM_ATTR_UNKNOWN/)
+  assert.throws(() => dom.tree({ tag: 'rect', attrs: { fontSize: 12 } }), /E_DOM_ATTR_UNKNOWN/)
+
+  // 几何属性在任意 SVG 元素上成立（rect/text 的 x/y 就是属性）
+  const rect = dom.tree({ tag: 'rect', attrs: { x: 3, y: 4, width: 10, height: 6 } })
+  const rectNode = made.filter((m) => m.tag === 'rect').pop()
+  assert.ok(rect && rectNode)
+  assert.equal(rectNode.el.attrs.x, '3')
+  assert.equal(rectNode.el.attrs.width, '10')
+
   // 补丁路径同一套分流（逐帧改 x/y 不能变成改 left/top）
   const cap = dom.get('cap')
   cap.set({ attrs: { x: 24, y: 12 } })

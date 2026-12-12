@@ -30,8 +30,14 @@ const projectDir = resolve(opt('project', 'out/quality-convergence/QP4/inst15'))
 const outDir = resolve(opt('out', 'out/quality-convergence/QP4/cand/inventory'))
 const pkgDir = join(projectDir, 'node_modules/@framegantry/sdk')
 const bin = join(projectDir, 'node_modules/.bin/framegantry')
-const tarball = resolve(opt('tarball', 'out/quality-convergence/QP4/pack/framegantry-sdk-1.0.0-local.16.tgz'))
 if (!existsSync(pkgDir)) throw new Error('no installed package at ' + pkgDir)
+// 归档身份必须与**装着的**候选同版：默认按安装包版本推 tarball 名，写死一个旧版本号会让
+// 清单记着上一次的包（复核抓到过一次：清单写 local.16，实际装的是 local.23）。
+const installedPkg = JSON.parse(readFileSync(join(pkgDir, 'package.json'), 'utf8'))
+const tarball = resolve(
+  opt('tarball', 'out/quality-convergence/QP4/pack/framegantry-sdk-' + installedPkg.version + '.tgz')
+)
+if (!existsSync(tarball)) throw new Error('tarball for the installed candidate not found: ' + tarball)
 const sha = (buf) => createHash('sha256').update(buf).digest('hex')
 const shaFile = (p) => sha(readFileSync(p))
 const sh = (cmd, argv, cwd = projectDir) => spawnSync(cmd, argv, { cwd, encoding: 'utf8', timeout: 300000 })

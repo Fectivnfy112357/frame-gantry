@@ -15,9 +15,10 @@
  *           stroke fill visible
  *   - attrs（SVG 几何与线型）：viewBox points cx cy r x1 y1 x2 y2 d width height
  *           stroke strokeWidth strokeDasharray strokeDashoffset fill
- *   - attrs（仅 SVG **text** 叶）：x y dx dy fontSize textAnchor dominantBaseline
- *           这七个键只在 tag=text 上走属性；svg 根与 rect/line/path/circle 上的 x/y 仍是
- *           CSS 位置（既有 28 枚声明组件的定位就靠它，不能因为扩了文本把它们的语义改掉）。
+ *   - attrs（SVG 几何）：x y dx dy —— 任意 SVG 元素可写（rect/text 的几何就是属性）；
+ *           HTML 元素上不认，x/y 仍是 CSS 位置（既有 28 枚声明组件的定位靠它）。
+ *   - attrs（仅 SVG **text**）：fontSize textAnchor dominantBaseline —— 排版属性只在文本叶上成立，
+ *           写在 rect/line 上属于「写错一层」，必须抛错而不是静默落到一个不生效的属性。
  *
  * 定位：`box` 恒为绝对定位（保持既有契约）；`tree` 的节点只在该节点声明了
  * x / y / right / bottom / inset / center 时绝对定位，否则按流式排版（span/行内文字要靠它）。
@@ -29,14 +30,16 @@ export const DOM_ATOM_PAGE_INLINE = [
   '  var SVG_TAGS = { svg: 1, circle: 1, line: 1, path: 1, polyline: 1, rect: 1, text: 1 };',
   '  var HTML_TAGS = { div: 1, span: 1, strong: 1 };',
   '  var ATTRS = { viewBox: 1, points: 1, cx: 1, cy: 1, r: 1, x1: 1, y1: 1, x2: 1, y2: 1, d: 1, width: 1, height: 1, stroke: 1, strokeWidth: 1, strokeDasharray: 1, strokeDashoffset: 1, strokeLinecap: 1, strokeLinejoin: 1, fill: 1 };',
-  '  var SVG_ONLY = { x: 1, y: 1, dx: 1, dy: 1, fontSize: 1, textAnchor: 1, dominantBaseline: 1 };',
+  '  var SVG_GEOM = { x: 1, y: 1, dx: 1, dy: 1 };',
+  '  var SVG_TEXT_ONLY = { fontSize: 1, textAnchor: 1, dominantBaseline: 1 };',
   '  var ATTR_NAME = { strokeWidth: "stroke-width", strokeDasharray: "stroke-dasharray", strokeDashoffset: "stroke-dashoffset", strokeLinecap: "stroke-linecap", strokeLinejoin: "stroke-linejoin", fontSize: "font-size", textAnchor: "text-anchor", dominantBaseline: "dominant-baseline" };',
   '  var LENGTH = { x: "left", y: "top", w: "width", h: "height", right: "right", bottom: "bottom", radius: "borderRadius", perspective: "perspective", borderWidth: "borderWidth" };',
   '  var POSITIONED = { x: 1, y: 1, right: 1, bottom: 1, inset: 1, center: 1 };',
   '  function px(v) { return typeof v === "number" ? v + "px" : String(v); }',
   '  function attrs(e, a, tag) {',
   '    for (var k in a) {',
-  '      if (!ATTRS[k] && !(SVG_ONLY[k] && SVG_TAGS[tag])) throw new Error("E_DOM_ATTR_UNKNOWN: " + String(k));',
+  '      var okSvg = SVG_TAGS[tag] && (SVG_GEOM[k] || (tag === "text" && SVG_TEXT_ONLY[k]));',
+  '      if (!ATTRS[k] && !okSvg) throw new Error("E_DOM_ATTR_UNKNOWN: " + String(k));',
   '      var name = ATTR_NAME[k] || k;',
   '      var v = a[k];',
   '      if (v === null || v === undefined) { e.removeAttribute(name); continue; }',
@@ -50,7 +53,7 @@ export const DOM_ATOM_PAGE_INLINE = [
   '      var v = p[k];',
   '      if (v === void 0) continue;',
   '      if (k === "strokeWidth" && typeof v === "string" && !/^-?\\d/.test(v)) { e.style.strokeWidth = cv(v); continue; }',
-  '      if (tag === "text" && SVG_ONLY[k]) { var oneSvg = {}; oneSvg[k] = v; attrs(e, oneSvg, tag); continue; }',
+  '      if (tag === "text" && (SVG_GEOM[k] || SVG_TEXT_ONLY[k])) { var oneSvg = {}; oneSvg[k] = v; attrs(e, oneSvg, tag); continue; }',
   '      if (ATTRS[k]) { var one = {}; one[k] = v; attrs(e, one, tag); continue; }',
   '      if (k === "inset") { if (v) { s.left = "0"; s.top = "0"; s.width = "100%"; s.height = "100%"; } continue; }',
   '      if (k === "center") { if (v) { s.left = "50%"; s.top = "50%"; if (p.transform === void 0) s.transform = "translate(-50%,-50%)"; } continue; }',
