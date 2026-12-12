@@ -40,7 +40,8 @@
 ## 资产与主题
 
 - 资产由 `manifest.assets[].path` 声明，`ctx.asset(logicalPath)` 取用；未声明即拒绝。
-- 外观只来自主题 token；候选面不向组件暴露宿主元素或作者 raw，DOM 内容只能经 `ctx.dom` 声明：`tree`（**dom.declared-tree** 原子，声明式元素树，叶子可取 `div/span/strong` 与 `svg/circle/line/path/polyline/rect`，带封闭的 style/attrs 白名单与 `samplePath(d)` 纯数学弧长采样（不读 DOM 布局）），`box`/`text` 是它的两条便捷糖；three/pixi 仍经 `opts.three` / `opts.pixi`。
+- 外观只来自主题 token；候选面不向组件暴露宿主元素或作者 raw，DOM 内容只能经 `ctx.dom` 声明：`tree`（**dom.declared-tree** 原子，声明式元素树，叶子可取 `div/span/strong` 与 `svg/circle/line/path/polyline/rect/text`，带封闭的 style/attrs 白名单与 `samplePath(d)` 纯数学弧长采样（不读 DOM 布局）），`box`/`text` 是它的两条便捷糖；three/pixi 仍经 `opts.three` / `opts.pixi`。
+- 像素算子组件（栅格原子、粒子/精灵这类自画像素的 shot）不自己建画布：`ctx.pixi.texture({ width, height, x, y })`（**pixi.texture-source** 原子）由引擎持有画布/纹理/精灵与最近邻采样，组件只把一帧 rgba 缓冲交给 `commit(frame)`；尺寸或缓冲长度不符显式失败。
 - 主题来自 `components/themes/<id>`；覆盖只接受 token 名。
 
 ## 阶段与空值

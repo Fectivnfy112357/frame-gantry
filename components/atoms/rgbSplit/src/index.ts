@@ -22,31 +22,19 @@ function setup(el, opts, name) {
   const R = opts && opts.raster
   if (!px) throw new Error(name + ' requires ctx.pixi (modality pixi)')
   if (!R) throw new Error('E_RASTER_API_MISSING: ' + name + ' needs vendor/raster.min.js (raster channel)')
+  // 受控纹理源（能力名 pixi.texture-source）：画布、纹理、精灵与整数倍采样都由引擎持有；
+  // 组件只给一整帧 rgba 缓冲并 commit：本文件没有任何自建画布，也不取 2D 上下文。
+  if (typeof px.texture !== 'function')
+    throw new Error('E_PIXI_TEXTURE_SOURCE_MISSING: ' + name + ' needs ctx.pixi.texture (pixi.texture-source)')
   const panel = R.panel(opts.rect, opts.slots, opts.composition)
   const w = Math.max(1, Math.round(panel.w))
   const h = Math.max(1, Math.round(panel.h))
-  const canvas = document.createElement('canvas')
-  canvas.width = w
-  canvas.height = h
-  const g2d = canvas.getContext('2d')
-  if (!g2d) throw new Error('E_RASTER_CANVAS: 2d context unavailable for ' + name)
-  const PIXI = px.PIXI
-  const texture = PIXI.Texture.from(canvas)
-  // 整数倍像素呈现：插值会把「块」糊成渐变，等于把像素化的判据自己抹掉
-  texture.baseTexture.scaleMode = PIXI.SCALE_MODES.NEAREST
-  const sprite = new PIXI.Sprite(texture)
-  sprite.position.set(panel.x, panel.y)
-  sprite.width = w
-  sprite.height = h
-  px.stage.addChild(sprite)
+  const tex = px.texture({ width: w, height: h, x: panel.x, y: panel.y })
   return {
     px: px,
     R: R,
     panel: panel,
-    canvas: canvas,
-    g2d: g2d,
-    texture: texture,
-    sprite: sprite,
+    tex: tex,
     w: w,
     h: h,
     inkHex: px.color('raster.palette.ink'),
@@ -54,8 +42,7 @@ function setup(el, opts, name) {
   }
 }
 function commit(st, image) {
-  st.g2d.putImageData(new ImageData(image.data, image.width, image.height), 0, 0)
-  st.texture.baseTexture.update()
+  st.tex.commit(image)
 }
 
 const STRIPES = 4

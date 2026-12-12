@@ -242,3 +242,97 @@ test('UT-PIXI-06 render(frameIndex) 每帧一次 renderer.render，CRT time 直�
   assert.equal(win.__renderSdk.renderCounts['/seg/atom/halftone'], 3)
   assert.equal(crt.uniforms.time, 3, 'CRT 相位 = 最后一次传入的帧号（不是累加计数）')
 })
+
+// UT-QC-19：受控纹理源（pixi.texture-source）——引擎持画布/纹理/精灵，组件只 commit 像素；
+// 尺寸与缓冲长度不符必须显式失败（静默裁切会把「图错了」变成「图糊了」）。
+test('UT-QC-19 pixi.texture：引擎建面并挂精灵，commit 上传整帧，形状不符抛错', () => {
+  const rt = fakeRuntime()
+  const puts: Array<{ w: number; h: number; len: number }> = []
+  const { win, canvases } = fakeWindow(rt)
+  ;(win as Record<string, unknown>).ImageData = class {
+    data: unknown
+    width: number
+    height: number
+    constructor(data: unknown, width: number, height: number) {
+      this.data = data
+      this.width = width
+      this.height = height
+    }
+  }
+  // 画布补 2d 上下文（真实页面里由浏览器提供；这里只记 putImageData 的次数与尺寸）
+  const originalCreate = win.document.createElement
+  win.document.createElement = (...a: unknown[]) => {
+    const cv = originalCreate(...(a as [])) as any
+    cv.getContext = () => ({
+      putImageData(img: { width: number; height: number; data: { length: number } }) {
+        puts.push({ w: img.width, h: img.height, len: img.data.length })
+      }
+    })
+    return cv
+  }
+  class Texture {
+    static from(src: unknown) {
+      return {
+        source: src,
+        baseTexture: {
+          scaleMode: -1,
+          updates: 0,
+          update() {
+            this.updates++
+          }
+        }
+      }
+    }
+  }
+  class FakeSprite {
+    texture: unknown
+    position: { x: number; y: number; set(x: number, y: number): void }
+    width: number
+    height: number
+    constructor(texture: unknown) {
+      this.texture = texture
+      this.position = {
+        x: 0,
+        y: 0,
+        set(x: number, y: number) {
+          this.x = x
+          this.y = y
+        }
+      }
+      this.width = 0
+      this.height = 0
+    }
+  }
+  ;(rt.PIXI as Record<string, unknown>).Texture = Texture
+  ;(rt.PIXI as Record<string, unknown>).Sprite = FakeSprite
+  ;(rt.PIXI as Record<string, unknown>).SCALE_MODES = { NEAREST: 1 }
+
+  const api = installPixiRuntime(win as never).create({ appendChild() {} } as never, cfg())
+  const tex = api.texture({ width: 8, height: 4, x: 12, y: 6 })
+  assert.equal(tex.width, 8)
+  assert.equal(tex.height, 4)
+  const sprite = ((api.stage as { children: unknown[] }).children.pop() ?? null) as any
+  assert.ok(sprite, '纹理源必须把精灵挂到舞台')
+  assert.deepEqual([sprite.position.x, sprite.position.y], [12, 6], '精灵落在面板原点')
+  assert.equal(sprite.texture.baseTexture.scaleMode, 1, '最近邻采样：像素算子不能被插值糊掉')
+
+  tex.commit({ data: new Uint8ClampedArray(8 * 4 * 4), width: 8, height: 4 })
+  assert.equal(puts.length, 1)
+  assert.deepEqual(puts[0], { w: 8, h: 4, len: 128 })
+  assert.equal(sprite.texture.baseTexture.updates, 1, 'commit 后必须让纹理重新上传')
+
+  assert.throws(
+    () => tex.commit({ data: new Uint8ClampedArray(8 * 4 * 4), width: 4, height: 8 }),
+    /E_PIXI_TEXTURE_SHAPE/
+  )
+  assert.throws(() => tex.commit({ data: new Uint8ClampedArray(10), width: 8, height: 4 }), /E_PIXI_TEXTURE_SHAPE/)
+  assert.throws(() => api.texture({ width: 0, height: 4 }), /E_PIXI_TEXTURE_SIZE/)
+
+  // 没有 ImageData 的宿主必须显式失败，不能悄悄不更新纹理
+  delete (win as Record<string, unknown>).ImageData
+  assert.throws(
+    () => api.texture({ width: 2, height: 2 }).commit({ data: new Uint8ClampedArray(16), width: 2, height: 2 }),
+    /E_PIXI_TEXTURE_IMAGEDATA/
+  )
+  assert.ok(canvases.length >= 2, '纹理源自建面必须由适配器持有，而不是组件')
+})

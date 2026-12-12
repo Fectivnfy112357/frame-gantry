@@ -81,6 +81,14 @@ function slotsFor(row, arm) {
  * 取不到词表时在行上标 probeOutsideVocabulary:true，不假装测过。
  */
 const VOCAB = {
+  'atom.crt': { A: { lineWidth: 2 }, B: { lineWidth: 6 } },
+  'atom.dither': { A: { strength: 0.2 }, B: { strength: 0.9 } },
+  'atom.grain-scan': { A: { amount: 0.1 }, B: { amount: 0.8 } },
+  'atom.halftone': { A: { pitch: 8, angle: 15 }, B: { pitch: 20, angle: 45 } },
+  'atom.pixelate': { A: { scale: 4 }, B: { scale: 16 } },
+  'atom.rgbSplit': { A: { offset: 2 }, B: { offset: 12 } },
+  'shot.particle-storm': { A: { label: 'storm' }, B: { label: 'calm' } },
+  'shot.sprite-runner': { A: { label: 'runner' }, B: { label: 'sprinter' } },
   'layout.device-shell': { A: { label: 'QP4' }, B: { label: 'QP4B' } },
   'shot.blacksilent': { A: { label: 'QP4' }, B: { label: 'QP4B' } },
   'shot.character-action': { A: { label: 'arms' }, B: { label: 'legs' } },

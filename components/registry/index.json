@@ -1,6 +1,6 @@
 {
   "indexVersion": "1.0.0",
-  "generatedAt": "2026-12-12T05:10:01.300Z",
+  "generatedAt": "2026-12-12T06:17:36.289Z",
   "entries": [
     {
       "id": "atom.crt",
@@ -1010,12 +1010,13 @@
       "id": "shot.particle-storm",
       "version": "1.0.0",
       "granularity": "shot",
-      "modality": "dom",
-      "manifestDigest": "0ab783040dfbbc09236e81c1e8792b2bae1519448478b89c65a53af638ddc4c7",
+      "modality": "mixed",
+      "manifestDigest": "4fd9e636a2eafbbebb44cc21275beba4391da2b0c19ebb792b3715d25c953fb1",
       "tokenSummary": [
         "color.surface",
         "color.accent",
-        "color.text"
+        "color.text",
+        "type.family.body"
       ],
       "assetBytes": 0,
       "licenseSummary": {
@@ -1235,13 +1236,14 @@
       "id": "shot.sprite-runner",
       "version": "1.0.0",
       "granularity": "shot",
-      "modality": "dom",
-      "manifestDigest": "f9e396107d927f8461c9982bc0790cb4d32e39f2096d20ad11ceba62cc47d676",
+      "modality": "mixed",
+      "manifestDigest": "e2da0db921b4508346cb70fc95edb978cc5102ec8af6d7daee691b7d8b1d95b4",
       "tokenSummary": [
         "color.surface",
         "color.text",
         "color.accent",
-        "color.muted"
+        "color.muted",
+        "type.family.body"
       ],
       "assetBytes": 0,
       "licenseSummary": {

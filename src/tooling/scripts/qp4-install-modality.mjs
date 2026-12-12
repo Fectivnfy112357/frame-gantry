@@ -3,8 +3,8 @@
  *
  * 判据：模态覆盖只认**安装包里真有的组件**在真安装态出帧；组合覆盖用「A 有两者 / B 只有 three /
  * C 只有 dom」三臂，A 与 B、A 与 C 都不同才算两者都贡献了像素。
- * pixi 通道：候选包里没有任何 pixi 组件（6 枚 pixi 原子被明确拒绝），所以 pixi 只可能给出
- * 「组件被移除」与「阶段臂对不上」两种拒绝——这两种都记下来，不当成通过。
+ * pixi 通道：候选包里 6 枚 pixi 原子随包（受控纹理源），pixi 单模态要出帧且非空才算 covered；
+ * 「阶段臂对不上」的否定例单独记，不当成覆盖。dom+pixi 组合用 A/B/C 三臂分别证明两侧贡献。
  *
  * 用法：node src/tooling/scripts/qp4-install-modality.mjs --project <installed-dir> --out <dir>
  */
@@ -111,6 +111,8 @@ function run(id, d, cwd = projectDir) {
 }
 
 const results = []
+// 两臂逐帧签名是否真的不同（长度相同、至少一帧哈希不同）
+const diff = (x, y) => x.sigs.length === y.sigs.length && x.sigs.some((s, i) => s.digest !== y.sigs[i].digest)
 const rec = (entry) => {
   results.push(entry)
   console.log(entry.id, 'exit=' + entry.exit, 'frames=' + entry.frames, entry.code ?? '', entry.note ?? '')
@@ -186,7 +188,6 @@ const rec = (entry) => {
   const a = run('combo-dom-three', doc('mod-combo', [domNode, threeNode], 12))
   const b = run('combo-three-only', doc('mod-combo-b', [threeNode], 12))
   const c = run('combo-dom-only', doc('mod-combo-c', [domNode], 12))
-  const diff = (x, y) => x.sigs.length === y.sigs.length && x.sigs.some((s, i) => s.digest !== y.sigs[i].digest)
   rec({
     id: 'combo-dom-three',
     modality: ['dom', 'three'],
@@ -238,28 +239,94 @@ const rec = (entry) => {
   rec({ ...r, modality: ['three', 'three'], checks: { frames: { ok: r.files === 6, reading: { frames: r.frames } } } })
 }
 
-// 5) pixi：三面证词
+// 5) pixi：本候选里 6 枚 pixi 原子随包（受控纹理源），pixi 阶段能出帧
 {
   const r = run(
     'pixi-component',
-    doc('mod-pixi', [node('a', 'atom.crt', 'pixi', 0, 4, { slots: { lineWidth: 2 } })], 4)
+    doc(
+      'mod-pixi',
+      [
+        node('a', 'atom.crt', 'pixi', 0, 4, { slots: { lineWidth: 2 } }),
+        node('b', 'atom.dither', 'pixi', 4, 4, { slots: { strength: 0.6 } })
+      ],
+      8
+    )
   )
-  rec({ ...r, modality: ['pixi'], note: 'pixi 组件在候选里被拒绝' })
+  rec({
+    ...r,
+    modality: ['pixi'],
+    checks: {
+      frames: { ok: r.files === 8 && r.exit === 12, reading: { exit: r.exit, frames: r.frames, files: r.files } },
+      nonblank: {
+        ok: Math.max(0, ...r.sigs.map((s) => s.std)) > 1.5,
+        reading: { maxStd: Math.max(0, ...r.sigs.map((s) => s.std)) }
+      },
+      animated: {
+        ok: new Set(r.sigs.map((s) => s.digest)).size > 1,
+        reading: { distinct: new Set(r.sigs.map((s) => s.digest)).size }
+      }
+    },
+    note: 'pixi 组件（crt→dither 顺序两实例）在安装态出帧'
+  })
 }
 {
   const r = run('pixi-stage-with-dom-component', doc('mod-pixi-stage', [node('a', 'effect.pulse', 'pixi', 0, 4)], 4))
-  rec({ ...r, modality: ['pixi'], note: '阶段臂存在，但随包 dom 组件不接受 pixi 阶段' })
+  rec({
+    ...r,
+    modality: ['pixi'],
+    checks: {
+      refused:
+        r.exit === 11 && r.code === 'E_ASM_STAGE_MISMATCH'
+          ? { ok: true, reading: { exit: r.exit, code: r.code } }
+          : { ok: false, reading: { exit: r.exit, code: r.code } }
+    },
+    note: '阶段臂存在且按模态封闭：随包 dom 组件不接受 pixi 阶段'
+  })
 }
 {
-  const r = run(
+  // A=dom+pixi / B=只有 pixi / C=只有 dom：A 与 B、A 与 C 都不同才算两侧都贡献了像素
+  // pulse 会铺一整幅不透明底色（z-index 3 在 pixi 之上），全幅叠放会把 pixi 层整层盖掉——
+  // 那是构图性质，不是 pixi 不出帧。这里把 dom 一侧收成左半幅，右半幅留给 pixi，
+  // 两臂差异因此可归因到「哪一层贡献了像素」。
+  const half = { x: 0, y: 0, w: W / 2, h: H }
+  const a = run(
     'combo-dom-pixi',
     doc(
       'mod-dom-pixi',
-      [node('a', 'effect.pulse', 'dom', 0, 4), node('b', 'atom.dither', 'pixi', 0, 4, { slots: { strength: 0.5 } })],
+      [
+        node('a', 'effect.pulse', 'dom', 0, 4, { rect: half }),
+        node('b', 'atom.dither', 'pixi', 0, 4, { slots: { strength: 0.6 } })
+      ],
       4
     )
   )
-  rec({ ...r, modality: ['dom', 'pixi'], note: 'dom+pixi 组合：pixi 一侧无组件可用' })
+  const b = run(
+    'combo-dom-pixi-pixi-only',
+    doc('mod-pixi-only', [node('b', 'atom.dither', 'pixi', 0, 4, { slots: { strength: 0.6 } })], 4)
+  )
+  const c = run(
+    'combo-dom-pixi-dom-only',
+    doc('mod-dom-only-pixi', [node('a', 'effect.pulse', 'dom', 0, 4, { rect: half })], 4)
+  )
+  rec({
+    id: 'combo-dom-pixi',
+    modality: ['dom', 'pixi'],
+    exit: a.exit,
+    frames: a.frames,
+    files: a.files,
+    assembly: a.assembly,
+    arms: {
+      a: { exit: a.exit, frames: a.frames },
+      b: { exit: b.exit, frames: b.frames },
+      c: { exit: c.exit, frames: c.frames }
+    },
+    checks: {
+      frames: { ok: a.files === 4 && a.exit === 12, reading: { exit: a.exit, frames: a.frames, files: a.files } },
+      domContributes: { ok: b.exit === 12 && diff(a, b), reading: { aVsPixiOnly: diff(a, b) } },
+      pixiContributes: { ok: c.exit === 12 && diff(a, c), reading: { aVsDomOnly: diff(a, c) } }
+    },
+    note: 'A=dom+pixi, B=pixi-only, C=dom-only'
+  })
 }
 
 const summary = {
@@ -269,18 +336,26 @@ const summary = {
   coverage: {
     dom: { status: 'covered', evidence: 'dom-only / same-stage-dom-x2 / combo-dom-three' },
     three: { status: 'covered', evidence: 'three-only / same-stage-three-x2 / combo-dom-three' },
-    pixi: {
-      status: 'unreachable-in-candidate',
-      reason:
-        '候选包内没有任何 pixi 组件：6 枚 pixi 原子全部被明确拒绝（缺 pixi.texture-source）。pixi 阶段臂本身存在（dom 组件声明 pixi 会得到 E_ASM_STAGE_MISMATCH 而不是「阶段不存在」），但没有任何组件能在其上出帧。',
-      evidence: 'pixi-component / pixi-stage-with-dom-component / combo-dom-pixi'
-    },
+    // pixi 覆盖按本轮实测判：pixi-component 出帧且非空 → covered，否则 unreachable（不再写死结论）
+    pixi: (() => {
+      const p = results.find((r) => r.id === 'pixi-component')
+      const ok = !!p && p.exit === 12 && p.files === 8 && Math.max(0, ...p.sigs.map((s) => s.std)) > 1.5
+      return {
+        status: ok ? 'covered' : 'unreachable-in-candidate',
+        reason: ok
+          ? '6 枚 pixi 原子随包并经受控纹理源（pixi.texture-source）在安装态两实例顺序出帧；' +
+            'pixi 阶段臂按模态封闭（dom 组件声明 pixi 得到 E_ASM_STAGE_MISMATCH）。'
+          : 'pixi-component 未出帧或为空帧，见 pixi-component 条目读数。',
+        evidence: 'pixi-component / pixi-stage-with-dom-component / combo-dom-pixi',
+        reading: p ? { exit: p.exit, frames: p.files, maxStd: Math.max(0, ...p.sigs.map((s) => s.std)) } : null
+      }
+    })(),
     combos: [
       { id: 'dom+three', status: 'covered', evidence: 'combo-dom-three（三臂）' },
       { id: 'dom+dom', status: 'covered', evidence: 'same-stage-dom-x2' },
       { id: 'three+three', status: 'covered', evidence: 'same-stage-three-x2' },
-      { id: 'dom+pixi', status: 'unreachable-in-candidate', evidence: 'combo-dom-pixi（pixi 一侧被拒）' },
-      { id: 'three+pixi', status: 'unreachable-in-candidate', evidence: '同 dom+pixi：pixi 一侧无可用组件' }
+      { id: 'dom+pixi', status: 'covered', evidence: 'combo-dom-pixi（A/B/C 三臂）' },
+      { id: 'three+pixi', status: 'not-run', evidence: '本轮未跑 three+pixi 组合；不因 dom+pixi 成立就推定它成立' }
     ]
   },
   exitSemantics: {

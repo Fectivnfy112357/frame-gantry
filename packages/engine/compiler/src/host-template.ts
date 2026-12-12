@@ -393,14 +393,16 @@ function bootstrap(
     '      scene3d: SCENE3D && typeof SCENE3D.bind === "function" ? SCENE3D.bind(o.theme, { onDegraded: authoringNote }) : SCENE3D',
     '    }',
     '  }',
-    // pixi 通道的受控入口（设计 §8.2）：应用 / 舞台 / 受控滤镜 / 色值。组件不自建画布、不 new 应用。
+    // pixi 通道的受控入口（设计 §8.2）：应用 / 舞台 / 受控滤镜 / 色值 / 受控纹理源。组件不自建画布、不 new 应用。
     '  function pixiExtras(o) {',
     '    if (!o.pixiApi) return {}',
     '    return {',
     '      pixi: {',
     '        app: o.pixiApi.app, stage: o.pixiApi.stage, PIXI: o.pixiApi.PIXI,',
     '        filter: function (name) { return o.pixiApi.filter(name) },',
-    '        color: function (token) { return o.pixiApi.color(token) }',
+    '        color: function (token) { return o.pixiApi.color(token) },',
+    // 受控纹理源（pixi.texture-source）：画布/纹理/精灵由适配器持有，组件只写像素缓冲
+    '        texture: function (spec) { return o.pixiApi.texture(spec) }',
     '      }',
     '    }',
     '  }',
@@ -513,7 +515,7 @@ function bootstrap(
     '      supersample: o.ss || null,',
     // L1 只给纯查询：挂载期的 solve 通道不进 ctx（drawAt 里重算几何 = 每帧重建，D5 禁止）
     '      authoring: __fgAuthoringQuery(AUTHORING_API),',
-    '      pixi: o.pixiApi ? { app: o.pixiApi.app, stage: o.pixiApi.stage, PIXI: o.pixiApi.PIXI, filter: function (name) { return o.pixiApi.filter(name) }, color: function (token) { return o.pixiApi.color(token) } } : null,',
+    '      pixi: o.pixiApi ? { app: o.pixiApi.app, stage: o.pixiApi.stage, PIXI: o.pixiApi.PIXI, filter: function (name) { return o.pixiApi.filter(name) }, color: function (token) { return o.pixiApi.color(token) }, texture: function (spec) { return o.pixiApi.texture(spec) } } : null,',
     '      ease: function (name, t) { return PRIM_NS.det.ease(name, t) },',
     '      random: function () { return rand() },',
     ...(candidate

@@ -36,3 +36,87 @@ test('UT-QC-17 dom.tree：节点顶层键封闭，未知键抛错而不是静默
   assert.throws(() => dom.tree({ tag: 'div', style: { bogus: 1 } }), /E_DOM_STYLE_UNKNOWN/)
   assert.throws(() => dom.tree({ tag: 'circle', attrs: { bogus: 1 } }), /E_DOM_ATTR_UNKNOWN/)
 })
+
+// UT-QC-18：SVG 文本叶——`text` 在 tag 闭集内，x/y/textAnchor 只在 SVG 元素上走属性；
+// HTML 元素上的 x/y 仍是 CSS 位置（扩了 SVG 文本不能顺带改掉 box/text 的定位语义）。
+test('UT-QC-18 dom.tree：SVG text 叶与 x/y 的属性/样式分流', () => {
+  interface Made {
+    kind: string
+    tag: string
+    el: any
+  }
+  const made: Made[] = []
+  const el = (): any => ({
+    style: {} as Record<string, string>,
+    attrs: {} as Record<string, string>,
+    setAttribute(k: string, v: string) {
+      this.attrs[k] = v
+    },
+    appendChild() {},
+    textContent: ''
+  })
+  const fake = {
+    createElement: (tag: string) => {
+      const e = el()
+      made.push({ kind: 'html', tag, el: e })
+      return e
+    },
+    createElementNS: (_ns: string, tag: string) => {
+      const e = el()
+      made.push({ kind: 'svg', tag, el: e })
+      return e
+    }
+  }
+  const make = new Function('document', 'return ' + DOM_ATOM_PAGE_INLINE) as (doc: unknown) => any
+  const dom = make(fake)({ appendChild() {} }, {})
+
+  const handle = dom.tree({
+    tag: 'svg',
+    attrs: { width: 120, height: 40 },
+    style: { x: 10, y: 34 },
+    children: [
+      {
+        id: 'cap',
+        tag: 'text',
+        attrs: { x: 60, y: 30, textAnchor: 'middle' },
+        style: { fill: 'color.text' },
+        text: 'alpha'
+      }
+    ]
+  })
+  assert.ok(handle, 'svg 根返回句柄')
+  const textNode = made.find((m) => m.tag === 'text')
+  assert.ok(textNode, 'text 叶必须真的被创建（在 tag 闭集内）')
+  assert.equal(textNode.kind, 'svg')
+  assert.equal(textNode.el.attrs.x, '60')
+  assert.equal(textNode.el.attrs.y, '30')
+  assert.equal(textNode.el.attrs['text-anchor'], 'middle', 'textAnchor 落成 SVG 属性名')
+  assert.equal(textNode.el.textContent, 'alpha')
+  assert.equal(textNode.el.style.left, undefined, 'SVG 文本不能把 x 当 CSS left')
+
+  // 同一次调用里 HTML 元素仍走 CSS 位置
+  dom.tree({ id: 'b', tag: 'div', style: { x: 10, y: 20 } })
+  const div = made.filter((m) => m.tag === 'div').pop()
+  assert.ok(div)
+  assert.equal(div.el.style.left, '10px')
+  assert.equal(div.el.style.top, '20px')
+
+  // 回归：<svg> 根上的 x/y 仍是 CSS 位置（既有 28 枚声明组件的定位靠它）。
+  // 这一条是实测抓到的：把 SVG_ONLY 的无条件分流上去后，svg 根从 left/top 变成 x/y 属性，
+  // 4 枚组件的逐帧哈希相对上一候选全部变了。
+  const svgRoot = made.filter((m) => m.tag === 'svg').pop()
+  if (svgRoot) {
+    assert.equal(svgRoot.el.style.left, '10px', 'svg 根的 x 必须仍落 left')
+    assert.equal(svgRoot.el.style.top, '34px', 'svg 根的 y 必须仍落 top')
+    assert.equal(svgRoot.el.attrs.x, undefined, 'svg 根不得把 x 写成属性')
+  }
+
+  // 封闭性：SVG 之外的标签不接受 SVG 专用属性，未知属性仍抛错
+  assert.throws(() => dom.tree({ tag: 'div', attrs: { textAnchor: 'middle' } }), /E_DOM_ATTR_UNKNOWN/)
+  assert.throws(() => dom.tree({ tag: 'text', attrs: { bogus: 1 } }), /E_DOM_ATTR_UNKNOWN/)
+
+  // 补丁路径同一套分流（逐帧改 x/y 不能变成改 left/top）
+  const cap = dom.get('cap')
+  cap.set({ attrs: { x: 24, y: 12 } })
+  assert.equal(textNode.el.attrs.x, '24')
+})

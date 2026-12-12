@@ -1,6 +1,8 @@
 // dataviz.relation-graph：关系图（节点 + 边 + 沿边流动的包）——流程与关系表达的通用件。
 // 节点坐标是几何常量；活跃边按帧轮转，包在活跃边上按帧内进度插值。
 // 采样区在右上角 60x40：图压在 x<236，右边界安全。
+// 声明输入 label：落在 SVG <text> 上（dom.tree 的 SVG 文本叶），随输入改变画面；缺省写图名，
+// 不写死字号——字号/字族沿用主题与其他 DOM 组件相同的口径（不在这里另造一套刻度）。
 const NODES = [
   { x: 40, y: 46 },
   { x: 104, y: 22 },
@@ -20,6 +22,8 @@ export default {
   mount(el, opts) {
     const dom = opts && opts.dom
     if (!dom) throw new Error('dataviz.relation-graph requires the dom channel')
+    const slots = (opts && opts.slots) || {}
+    const label = typeof slots.label === 'string' && slots.label.length > 0 ? slots.label.slice(0, 16) : 'relations'
     const edges = EDGES.map((e, i) => {
       const a = NODES[e[0]]
       const b = NODES[e[1]]
@@ -47,7 +51,14 @@ export default {
           children: [
             ...edges,
             ...nodes,
-            { id: 'packet', tag: 'circle', attrs: { cx: 40, cy: 46, r: 3 }, style: { fill: 'color.accent' } }
+            { id: 'packet', tag: 'circle', attrs: { cx: 40, cy: 46, r: 3 }, style: { fill: 'color.accent' } },
+            {
+              id: 'label',
+              tag: 'text',
+              attrs: { x: 118, y: 134, textAnchor: 'middle' },
+              style: { fill: 'color.text', font: 'type.family.body' },
+              text: label
+            }
           ]
         }
       ]

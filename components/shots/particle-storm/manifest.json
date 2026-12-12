@@ -3,7 +3,7 @@
   "id": "shot.particle-storm",
   "version": "1.0.0",
   "granularity": "shot",
-  "modality": "dom",
+  "modality": "mixed",
   "inputs": [
     {
       "name": "label",
@@ -17,7 +17,8 @@
     "consumes": [
       "color.surface",
       "color.accent",
-      "color.text"
+      "color.text",
+      "type.family.body"
     ],
     "optional": []
   },
@@ -59,13 +60,13 @@
     }
   },
   "capabilities": {
-    "requiresWebGL": false,
+    "requiresWebGL": true,
     "requiresThree": false,
-    "requiresPixi": false,
-    "perFrameRender": false
+    "requiresPixi": true,
+    "perFrameRender": true
   },
   "drawContract": {
-    "perFrameRender": false,
+    "perFrameRender": true,
     "awaitReady": true,
     "deterministic": true
   },

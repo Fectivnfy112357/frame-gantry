@@ -37,6 +37,12 @@ const finalize = has('finalize')
 const visualPath = opt('visual', '')
 const rowsPath = join(repoRoot, 'src/tooling/data/qp1-behavior-rows.json')
 const histDir = opt('hist-dir', '/home/fectivnfy/下载/图形化渲染测试/multi-segment-proof-20261211')
+// 只用于迭代排查：--only S43,S49 只渲染指定行，且产物里标 partial:true。
+// 出正式读数时不许带这个参数（finalize 会校验它是全量）。
+const only = opt('only', '')
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean)
 
 const pkgDir = join(projectDir, 'node_modules/@framegantry/sdk')
 const bin = join(projectDir, 'node_modules/.bin/framegantry')
@@ -46,6 +52,54 @@ const pkg = JSON.parse(readFileSync(join(pkgDir, 'package.json'), 'utf8'))
 
 /** 逐行探针规格：只对**随包里真有的**组件给规格。窗口按该行不退事实选，帧号是实例内相对帧。 */
 const PROBES = {
+  S01: {
+    window: { start: 0, count: 12 },
+    arms: { A: { lineWidth: 2 }, B: { lineWidth: 6 } },
+    rule: ['frames', 'nonblank', 'animated'],
+    semantic: '机械读数证 lineWidth 改变扫描线宽度；「曲率与扫描线保留于面板」由条带图判读。'
+  },
+  S02: {
+    window: { start: 0, count: 12 },
+    arms: { A: { strength: 0.2 }, B: { strength: 0.9 } },
+    rule: ['frames', 'nonblank', 'animated'],
+    semantic: '机械读数证 strength 改变抖动图案；「抖动的色阶闭包」由条带图判读。'
+  },
+  S03: {
+    window: { start: 0, count: 12 },
+    arms: { A: { amount: 0.1 }, B: { amount: 0.8 } },
+    rule: ['frames', 'nonblank', 'animated'],
+    semantic: '机械读数证 amount 改变颗粒强度且逐帧变化；「乱序 seek 同帧同画面」由安装态重渲判定。'
+  },
+  S04: {
+    window: { start: 0, count: 12 },
+    arms: { A: { pitch: 8, angle: 15 }, B: { pitch: 20, angle: 45 } },
+    rule: ['frames', 'nonblank', 'animated'],
+    semantic: '机械读数证 pitch/angle 改变网点；「网点跟随色阶」由条带图判读。'
+  },
+  S05: {
+    window: { start: 0, count: 12 },
+    arms: { A: { scale: 4 }, B: { scale: 16 } },
+    rule: ['frames', 'nonblank', 'animated'],
+    semantic: '机械读数证 scale 改变像素格大小；「裁剪不越面板」由条带图判读。'
+  },
+  S06: {
+    window: { start: 0, count: 12 },
+    arms: { A: { offset: 2 }, B: { offset: 12 } },
+    rule: ['frames', 'nonblank', 'animated'],
+    semantic: '机械读数证 offset 改变通道偏移；「通道偏移不越面板」由条带图判读。'
+  },
+  S43: {
+    window: { start: 0, count: 12 },
+    arms: { A: { label: 'storm' }, B: { label: 'calm' } },
+    rule: ['frames', 'nonblank', 'animated'],
+    semantic: '机械读数证 label 改变画面（DOM 文字层）与粒子逐帧分布；「同种子同分布」由两臂像素面判定。'
+  },
+  S49: {
+    window: { start: 0, count: 12 },
+    arms: { A: { label: 'runner' }, B: { label: 'sprinter' } },
+    rule: ['frames', 'nonblank', 'animated'],
+    semantic: '机械读数证 label 改变画面（DOM 文字层）与精灵位置逐帧变化；「精灵状态与位置随帧」由条带图判读。'
+  },
   S13: {
     window: { start: 0, count: 20 },
     arms: { A: {}, B: null },
@@ -680,10 +734,12 @@ function conventionReadings() {
 if (!finalize) {
   const { installed, rejected } = readInstalled()
   mkdirSync(outDir, { recursive: true })
-  const rows = declared.rows
-  const installedIds = [...installed.keys()]
+  const rows = only.length > 0 ? declared.rows.filter((r) => only.includes(r.row)) : declared.rows
+  // 迭代时（--only）不要求「全部随包组件都进这次表」：全量运行时才做这条一致性检查
+  const frozenIds = only.length > 0 ? declared.rows.map((r) => r.component) : rows.map((r) => r.component)
+  const installedIds =
+    only.length > 0 ? [...installed.keys()].filter((id) => frozenIds.includes(id)) : [...installed.keys()]
   const rejectedIds = Object.keys(rejected)
-  const frozenIds = rows.map((r) => r.component)
   const onlyInstalledNotFrozen = installedIds.filter((id) => !frozenIds.includes(id))
   const unmapped = frozenIds.filter((id) => !installed.has(id) && !rejectedIds.includes(id))
   const missingProbe = rows.filter((r) => installed.has(r.component) && !PROBES[r.row]).map((r) => r.row)
@@ -702,8 +758,9 @@ if (!finalize) {
     frozenIdsWithoutComponent: unmapped,
     installedRowsWithoutProbe: missingProbe,
     ok:
-      onlyInstalledNotFrozen.length === 1 &&
-      onlyInstalledNotFrozen[0] === 'shot.scale-flight' &&
+      (only.length > 0
+        ? onlyInstalledNotFrozen.length === 0
+        : onlyInstalledNotFrozen.length === 1 && onlyInstalledNotFrozen[0] === 'shot.scale-flight') &&
       unmapped.length === 0 &&
       missingProbe.length === 0
   }
@@ -813,7 +870,7 @@ if (!finalize) {
   writeFileSync(
     join(outDir, 'render-report.json'),
     JSON.stringify(
-      { generatedAt: new Date().toISOString(), candidate: pkg.version, projectDir, consistency, findings },
+      { generatedAt: new Date().toISOString(), candidate: pkg.version, projectDir, partial: only.length > 0, only, consistency, findings },
       null,
       2
     ) + '\n'

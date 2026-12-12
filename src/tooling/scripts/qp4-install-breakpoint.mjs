@@ -19,6 +19,8 @@ const opt = (name, fallback) => {
 }
 const projectDir = resolve(opt('project', 'out/quality-convergence/QP4/inst15'))
 const outDir = resolve(opt('out', 'out/quality-convergence/QP4/cand/breakpoint'))
+// 上一候选的安装工程：只给「引用被拒组件」这条负例用（本候选 rejected 表为空，没有样本）
+const prevProject = opt('prev-project', '') ? resolve(opt('prev-project', '')) : ''
 const pkgDir = join(projectDir, 'node_modules/@framegantry/sdk')
 const bin = join(projectDir, 'node_modules/.bin/framegantry')
 if (!existsSync(pkgDir)) throw new Error('no installed package at ' + pkgDir)
@@ -74,8 +76,9 @@ function runScenario(s) {
   }
   argv.push(...(s.extra ?? []))
   if (s.command?.[0] !== 'inspect') argv.push('--json')
-  const proc = spawnSync(bin, argv, {
-    cwd: s.cwd ?? projectDir,
+  const scenarioBin = s.project ? join(resolve(s.project), 'node_modules/.bin/framegantry') : bin
+  const proc = spawnSync(scenarioBin, argv, {
+    cwd: s.cwd ?? (s.project ? resolve(s.project) : projectDir),
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
     timeout: 600000
@@ -88,7 +91,8 @@ function runScenario(s) {
     kind: s.kind,
     point: s.point,
     argv: argv.join(' '),
-    cwd: s.cwd ?? projectDir,
+    cwd: s.cwd ?? (s.project ? resolve(s.project) : projectDir),
+    candidateBinding: s.project ? resolve(s.project) : projectDir,
     exit: proc.status,
     code,
     expectExit: s.expectExit,
@@ -142,10 +146,16 @@ add({
   expectExit: 11,
   expectCode: 'E_ASM_COMPONENT_MISSING'
 })
+// 「引用被候选明确拒绝的组件 → 11 / E_COMPONENT_REMOVED」。
+// 本候选的 rejected 表是空的（6 枚 pixi 原子 + 2 枚 shot 都已随包），所以这条负例在
+// 本候选上没有可引用的对象——不是判据消失，是没有样本。这里用**上一候选的真包**
+// （local.21，8 枚被拒）复现同一条拒绝，并在条目上标明 candidateBinding；
+// 它不进本候选的通过计数（summary 按候选分开数）。
 add({
   id: 'neg-component-removed',
   kind: 'negative',
   point: 'resolve',
+  project: prevProject,
   doc: withComponent({
     path: 'p0',
     component: { id: 'atom.crt', version: '1.0.0' },
@@ -155,7 +165,8 @@ add({
     slots: { lineWidth: 2 }
   }),
   expectExit: 11,
-  expectCode: 'E_COMPONENT_REMOVED'
+  expectCode: 'E_COMPONENT_REMOVED',
+  note: '本地候选中无被拒组件；该负例绑定上一候选 ' + (prevProject || '(未给 --prev-project)')
 })
 // 5) 阶段臂
 add({
@@ -431,6 +442,15 @@ const report = {
     scenarios: results.length,
     ok: results.filter((r) => r.ok).length,
     failed: results.filter((r) => !r.ok).map((r) => r.id),
+    // 按绑定候选分开数：跨候选复现的负例不算进本候选的通过数
+    byCandidate: results.reduce((acc, r) => {
+      const same = r.candidateBinding === projectDir
+      const key = same ? 'this-candidate' : 'previous-candidate'
+      acc[key] = acc[key] ?? { scenarios: 0, ok: 0 }
+      acc[key].scenarios += 1
+      if (r.ok) acc[key].ok += 1
+      return acc
+    }, {}),
     byPoint
   },
   results
