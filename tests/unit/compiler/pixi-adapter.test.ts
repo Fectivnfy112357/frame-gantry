@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { installPixiRuntime, pixiConfigFor } from '@framegantry/compiler'
-import { createImage, imageBytes, isRasterImage, setPixel } from '@framegantry/raster'
+import { createImage, imageBytes, isRasterImage } from '@framegantry/raster'
 
 /**
  * pixi 通道的接缝是「组件拿到的受控入口 + 每帧一次 render」。这里用假的 PIXI 命名空间驱动
@@ -344,6 +344,9 @@ test('UT-QC-19 pixi.texture：引擎建面并挂精灵，commit 上传整帧，�
 
   // 没有 ImageData 的宿主必须显式失败，不能悄悄不更新纹理（这里给的是合法引擎图）
   delete (win as Record<string, unknown>).ImageData
-  assert.throws(() => api.texture({ width: 2, height: 2 }).commit(createImage(2, 2) as never), /E_PIXI_TEXTURE_IMAGEDATA/)
+  assert.throws(
+    () => api.texture({ width: 2, height: 2 }).commit(createImage(2, 2) as never),
+    /E_PIXI_TEXTURE_IMAGEDATA/
+  )
   assert.ok(canvases.length >= 2, '纹理源自建面必须由适配器持有，而不是组件')
 })
