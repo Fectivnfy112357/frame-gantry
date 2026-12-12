@@ -111,7 +111,8 @@ const PROBES = {
     arms: { A: { label: 'cone' }, B: { label: 'sphere' } },
     labelVocabulary: 'cone / sphere / cube 指定顶件形态；未声明或未识别 = cone；三种顶件都 castShadow',
     rule: ['frames', 'nonblank', 'animated'],
-    semantic: '机械读数证非空帧、逐帧变化与 label 改变顶件；「投影与遮挡不丢」由条带图判读（只能判画面内可投影/遮挡的关系）。'
+    semantic:
+      '机械读数证非空帧、逐帧变化与 label 改变顶件；「投影与遮挡不丢」由条带图判读（只能判画面内可投影/遮挡的关系）。'
   },
   S46: {
     window: { start: 0, count: 12 },
@@ -602,6 +603,7 @@ if (!finalize) {
         arms: probe.arms,
         rule: probe.rule,
         semantic: probe.semantic,
+        labelVocabulary: probe.labelVocabulary ?? null,
         size: { width: WIDTH, height: HEIGHT }
       },
       render: {
