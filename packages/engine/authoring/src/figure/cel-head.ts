@@ -1,3 +1,4 @@
+import { features, type Look } from './eyes.ts'
 import { brush, at, path, oval, band, ink, sky, blue, snow, skin, rose, indigo, type P, type Layer } from './cel.ts'
 const hair = ['#89859d', '#69667e', '#413f5b']
 const dark = '#39334e'
@@ -54,32 +55,54 @@ export function coiffure(
     b.stroke('#ada5bc', [0, 1.8, 0.4, 0.1, 0], sweep)
   }
 }
-export function face(layers: Layer[], head: P, tilt: number, eyes: 'closed' | 'open', wind: number, bob: boolean) {
+export function face(
+  layers: Layer[],
+  head: P,
+  tilt: number,
+  eyes: 'closed' | 'open',
+  wind: number,
+  bob: boolean,
+  look?: Look,
+  pixels = 0
+) {
   const { fill, shape, stroke, world } = brush(layers, head, tilt)
+  const chin = Math.sin(((look?.yaw ?? 0) * Math.PI) / 180) * 4.6
   shape(
     skin,
-    path([-15, -6], [-17, 8, -11, 14, -1, 19], [1, 20, 4, 18], [14, 13, 16, 6, 15, -7], [6, -18, -9, -17, -15, -6])
+    path(
+      [-15, -6],
+      [-17, 8, -11, 14, chin - 1, 19],
+      [chin + 1, 20, chin + 4, 18],
+      [14, 13, 16, 6, 15, -7],
+      [6, -18, -9, -17, -15, -6]
+    )
   )
   fill('#f4ccc6', path([-15, -3], [-10, 6, -12, 10], [-12, 4, -6, -1], [1, 5], [4, 0], [14, 5], [13, -10], [-12, -10]))
-  for (const side of [-1, 1]) {
-    const e = brush(layers, world([side * 7, 5]), tilt, side, 1)
-    e.stroke('#766178', [0.15, 0.68, 0.08], path([-3, -4.5], [0, -6.6, 4, -5.1]))
-    e.fill('#ffadac', oval(1, 3.8, 4.4, 1.55), 0.27)
-    for (let j = -1; j <= 1; j++) e.stroke(rose, 0.33, path([j * 1.4 + 0.4, 3.2], [j * 1.4 - 0.1, 4.25]))
-    if (eyes === 'closed') {
-      e.stroke(ink, [0.12, 0.86, 1.12, 0.05], path([-3.8, -0.3], [-1, 1.1, 2, 1.4, 5, -0.8]))
-      e.stroke(ink, [0.82, 0.05], path([3, 0.3], [4.6, -1.2]))
-    } else {
-      e.shape('#fff', path([-4, 0], [0, -4, 4, -1], [3, 3, -2, 2], [-4, 0]), 0.32)
-      e.shape(['#124c6c', '#36ac98', '#c8f27f'], oval(0, 0.1, 2, 2.1), 0.44)
-      e.fill(ink, oval(0, -0.3, 1.16, 1.52))
-      e.fill('#fff', oval(-0.8, -0.65, 0.69, 0.7))
-      e.stroke(ink, [0.1, 1.28, 1.42, 0], path([-4, 0], [0, -4, 5, -1.4]))
+  if (look) {
+    const local: Layer[] = []
+    features(local, { iris: 'jade', ...look }, 5.05, 12.3, pixels)
+    layers.push(...local.map((l) => ({ ...l, contour: l.contour.map(world) })))
+  } else {
+    for (const side of [-1, 1]) {
+      const e = brush(layers, world([side * 7, 5]), tilt, side, 1)
+      e.stroke('#766178', [0.15, 0.68, 0.08], path([-3, -4.5], [0, -6.6, 4, -5.1]))
+      e.fill('#ffadac', oval(1, 3.8, 4.4, 1.55), 0.27)
+      for (let j = -1; j <= 1; j++) e.stroke(rose, 0.33, path([j * 1.4 + 0.4, 3.2], [j * 1.4 - 0.1, 4.25]))
+      if (eyes === 'closed') {
+        e.stroke(ink, [0.12, 0.86, 1.12, 0.05], path([-3.8, -0.3], [-1, 1.1, 2, 1.4, 5, -0.8]))
+        e.stroke(ink, [0.82, 0.05], path([3, 0.3], [4.6, -1.2]))
+      } else {
+        e.shape('#fff', path([-4, 0], [0, -4, 4, -1], [3, 3, -2, 2], [-4, 0]), 0.32)
+        e.shape(['#124c6c', '#36ac98', '#c8f27f'], oval(0, 0.1, 2, 2.1), 0.44)
+        e.fill(ink, oval(0, -0.3, 1.16, 1.52))
+        e.fill('#fff', oval(-0.8, -0.65, 0.69, 0.7))
+        e.stroke(ink, [0.1, 1.28, 1.42, 0], path([-4, 0], [0, -4, 5, -1.4]))
+      }
     }
+    stroke('#d28c91', [0.6, 0.1], path([-0.8, 8], [-1.2, 8.8]))
+    fill('#ef9a98', path([-2, 12], [0, 11.2, 1.8, 11.5], [0.7, 14, -2, 12]))
+    stroke('#963e53', [0.1, 0.56, 0.1], path([-2.6, 11.9], [0, 11.2, 2.1, 11.6]))
   }
-  stroke('#d28c91', [0.6, 0.1], path([-0.8, 8], [-1.2, 8.8]))
-  fill('#ef9a98', path([-2, 12], [0, 11.2, 1.8, 11.5], [0.7, 14, -2, 12]))
-  stroke('#963e53', [0.1, 0.56, 0.1], path([-2.6, 11.9], [0, 11.2, 2.1, 11.6]))
   shape(
     hair,
     path(
@@ -94,8 +117,8 @@ export function face(layers: Layer[], head: P, tilt: number, eyes: 'closed' | 'o
     )
   )
   const lock = (start: P, mid: P, end: P, w: number, sheen: boolean) => {
-    const tip = at(end, wind * 2, 0)
-    const curve = path(start, [...mid, ...tip])
+    const tip = at(end, wind * 2 + chin * (Math.abs(end[0]) < 14 ? 0.87 : 0.18), 0)
+    const curve = path(start, [...at(mid, chin * 0.36, 0), ...tip])
     const strand = band(curve, [w * 0.69, w, w * 0.75, 0.02], [w * 0.64, w * 0.86, w * 0.46, 0])
     fill(hair, strand)
     stroke(dark, [0, 0.56, 0.95, 0.3], strand.slice(0, curve.length))

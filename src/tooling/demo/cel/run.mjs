@@ -1,3 +1,5 @@
+import { eyeStudy, poses, subjects } from './eye-studies.mjs'
+import { createImage, halftone } from '../../../../packages/engine/raster/src/browser.ts'
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import assert from 'node:assert/strict'
@@ -11,29 +13,40 @@ const [label, variant, scaleText = '4', mode = 'chrome'] = process.argv.slice(2)
 assert.match(label, /^[a-z0-9-]+$/)
 assert.ok(mode === 'node' || mode === 'chrome')
 const scale = Number(scaleText)
+const [subject, framing, pose] = variant.split('/')
+const closeup =
+  Object.hasOwn(subjects, subject) && ['face', 'eye', 'full'].includes(framing) && Object.hasOwn(poses, pose)
+    ? eyeStudy(subject, framing, pose)
+    : null
 const floating = Object.hasOwn(portraits, variant) ? portraits[variant] : null
 const sample = floating ?? (Object.hasOwn(studies, variant) ? studies[variant] : null)
-assert.ok(sample || ['alternate', 'sing', 'rest'].includes(variant))
+assert.ok(closeup || sample || ['alternate', 'sing', 'rest'].includes(variant))
 assert.ok(Number.isInteger(scale) && scale > 0 && scale <= 8)
 if (mode === 'chrome') assert.ok(scale % 2 === 0, 'the Chrome project requires even dimensions')
-const spec = floating
-  ? { ...floating, width: 196 * scale, height: 117 * scale }
-  : sample
-    ? { ...sample, width: scale * 154, height: scale * 155 }
-    : {
-        ...(variant === 'alternate' ? alternate : { ...design, gesture: variant }),
-        width: 171 * scale,
-        height: 241 * scale
-      }
+const spec =
+  closeup ??
+  (floating
+    ? { ...floating, width: 196 * scale, height: 117 * scale }
+    : sample
+      ? { ...sample, width: scale * 154, height: scale * 155 }
+      : {
+          ...(variant === 'alternate' ? alternate : { ...design, gesture: variant }),
+          width: 171 * scale,
+          height: 241 * scale
+        })
 const base = 'out/cel/' + label
 mkdirSync('out/cel', { recursive: true })
 mkdirSync(base)
 const start = performance.now()
 const scene = illustration(spec)
 const computed = performance.now()
-const node = { width: scene.width, height: scene.height, data: Buffer.from(renderCel(scene, { compositeMaterials })) }
+const node = {
+  width: scene.width,
+  height: scene.height,
+  data: Buffer.from(renderCel(scene, { compositeMaterials, create: createImage, halftone }))
+}
 const save = (name, value) => writeFileSync(base + '/' + name, JSON.stringify(value, null, 2))
-if (floating)
+if (floating || closeup)
   save('timing.json', {
     layers: scene.layers.length,
     vertices: scene.layers.reduce((s, l) => s + l.contour.length, 0),

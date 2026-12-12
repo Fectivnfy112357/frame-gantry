@@ -1366,6 +1366,12 @@ export interface RunManifest {
 
 验证分支 `codex/figure-ceiling-20261212`，main 未包含。在 `src/tooling/demo/cel/` 组合现有曲线、分块材质和半调网点函数，以独立实验预设检验近景线稿、分区加网、虹膜与取景标记的相对定位。调用方仅传造型参数。比较原尺寸与局部差异，改变视线并检查标记联动。此脚本不增加 SDK 正式导出，不使用参考图作为绘制输入。
 
+#### 3.13.6 眼部跨造型实验
+
+验证分支 `codex/figure-ceiling-20261212`，main 未包含。沿用 `authoring.solve.illustrate`，立绘与漂浮构图可传 `look`（表情、水平转脸角、视线、瞳孔和虹膜色系），`framing` 选全图、脸部或单眼。省略时保留旧稿。`figure/iris.ts` 供漫画特写和双眼共用，`figure/eyes.ts` 在头部局部空间求近远眼、上下眼睑、裁切、高光和表情。按输出视野重新计算轮廓，保留前景发束、手和水面合成顺序。验收比较同一表情的双角色、相反转向、单眼闭合、双眼闭合、旧稿像素和浏览器出图。水平转脸采用有限角度的二维近似，不覆盖完整侧脸。
+
+共享眼部实验基于漫画特写 `9306551`。传 `look` 时，`expression` 取 `calm / focus / wink / surprise / smile / closed`，覆盖旧立绘的 `eyes`。转角 `yaw` 允许 ±32°，`gaze / lift` 各允许 ±1，`pupil` 为 0.6–1.45 倍，`iris` 可选 `jade / sapphire / ruby`。取景 `full / face / eye` 在原场景中重新投影，单眼优先选可见近眼。启用 `look.print` 时，`figure/screen.ts` 通过注入的 raster 计算网点，低于每造型单位 9 像素时省略网点。实验用例 `UT-AUTHORING-EYE-01` 至 `UT-AUTHORING-EYE-04` 检查双眼方向、闭眼、裁切、细节和输入范围。
+
 ### 3.14 authoring 求解（31 名 + 4 solver）
 
 **包根边界**：authoring 只导出 `authoring` 命名空间与 4 个 solver；作者文档结构与闭包预检由 schema 拥有，SDK 根唯一导出用户入口 `checkDoc` / `assertDoc`。

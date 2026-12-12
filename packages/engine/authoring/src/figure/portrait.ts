@@ -1,3 +1,4 @@
+import { eyePitch, framing, validateView, type View } from './eyes.ts'
 import { at, band, brush, oval, path, type Layer, type P } from './cel.ts'
 import { fail } from '../errors.ts'
 import { blouse, fins, pinafore, sleeve, train } from './portrait-dress.ts'
@@ -5,7 +6,7 @@ import { head, waves } from './portrait-hair.ts'
 import { numberOf } from './trimmings.ts'
 import { figureIk } from './kinematics.ts'
 
-export interface Portrait {
+export interface Portrait extends View {
   width: number
   height: number
   composition: 'drift'
@@ -38,13 +39,16 @@ function validate(d: Portrait) {
 }
 export function portrait(d: Portrait) {
   validate(d)
-  const { width, height, roll, reach, detail, current } = d,
-    scale = Math.min(width / 392, height / 234)
-  const anchor: P = [width / 2 + 74 * scale, height / 2 - 15 * scale]
+  validateView(d)
+  const { width, height, roll, reach, detail, current } = d
+  const frame = framing(d, 0.18, roll + d.tilt)
+  const scale = frame?.scale ?? Math.min(width / 392, height / 234)
+  const crown: P = [3, -62.2]
+  const delta = brush([], [0, 0], roll, scale).world(crown)
+  const anchor: P = frame ? at(frame.center, -delta[0], -delta[1]) : [width / 2 + 74 * scale, height / 2 - 15 * scale]
   const layers: Layer[] = []
   const view = brush([], anchor, roll, scale).world
-  const base: P = [0, 0],
-    crown: P = [3, -62.2]
+  const base: P = [0, 0]
   const q = brush(layers, base)
   const fluke: P = [112 + current * 4, 3 + current * 3]
   const axis = path([5, 56], [43, 70, 96, 83, ...fluke])
@@ -91,7 +95,7 @@ export function portrait(d: Portrait) {
     ...top.map((l) => ({ ...l, contour: l.contour.map(([x, y]): P => [x + 4.3 * clamp((8 - y) / 20), y - 0.6]) }))
   )
   pinafore(layers, d.flare, detail)
-  head(layers, crown, d.tilt, detail)
+  head(layers, crown, d.tilt, detail, d.look, 9.5 * scale)
   const n = numberOf(55, detail)
   for (let i = 0; i < n; i++) {
     const a = i * 2.39996,
@@ -108,13 +112,18 @@ export function portrait(d: Portrait) {
     background: '#00000000',
     layers: layers.map((l) => ({ ...l, contour: l.contour.map(view) })),
     joints: { base, crown, arms, fluke },
+    inkPitch: eyePitch(d, scale),
     water: { anchor, scale, roll, immersion: d.immersion }
   }
 }
 
 // 只对独立、无跨层引用的透明轮廓分块。保留完整路径，避免渐变在块边界重置。
 type Scene = ReturnType<typeof portrait>
-export function tiles(scene: Scene, composite: (scene: Scene) => { data: ArrayLike<number> }, step = 32) {
+export function tiles<S extends Pick<Scene, 'width' | 'height' | 'layers'>>(
+  scene: S,
+  composite: (scene: S) => { data: ArrayLike<number> },
+  step = 32
+) {
   const { width, height, layers } = scene
   const data = new Uint8ClampedArray(width * height * 4)
   const nx = Math.ceil(width / step)

@@ -1,3 +1,4 @@
+export type Tone = [number, number, number]
 import { formPath, type PathCmd } from '../geometry/path.ts'
 
 export type P = [number, number]
@@ -7,6 +8,7 @@ export interface Layer {
   contour: P[]
   colors: string[]
   opacity: number
+  screen?: Tone | Tone[]
 }
 export const ink = '#242036'
 export const indigo = '#303061'

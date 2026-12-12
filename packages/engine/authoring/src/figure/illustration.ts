@@ -1,3 +1,5 @@
+import { coverage, dots, plate, type ScreenRaster } from './screen.ts'
+import { eyePitch, framing, validateView, type View } from './eyes.ts'
 import { fail } from '../errors.ts'
 import { portrait, submerge, tiles, type Portrait } from './portrait.ts'
 import { study, pigment, type Study } from './study.ts'
@@ -6,7 +8,7 @@ import { brush, at, type P, type Layer } from './cel.ts'
 import { face, coiffure } from './cel-head.ts'
 import { arm, bell, bodice, leg, skirt } from './cel-costume.ts'
 
-export interface Design {
+export interface Design extends View {
   width: number
   height: number
   gesture: 'sing' | 'rest'
@@ -25,6 +27,7 @@ export interface Design {
 export function illustration(d: Design | Study | Portrait) {
   if ('composition' in d) return portrait(d)
   if ('pose' in d) return study(d)
+  validateView(d)
   const limits = {
     tilt: [-18, 18],
     sway: [-1, 1],
@@ -91,22 +94,57 @@ export function illustration(d: Design | Study | Portrait) {
   arm(layers, farElbow, farWrist, false)
   bell(layers, shoulderB, farElbow, 1, d.sleeves, false, fitted)
   layers.push(...locks)
-  face(layers, head, d.tilt, d.eyes, d.wind, bob)
+  const frame = framing(d, 5.05, d.tilt)
+  const scale = frame?.scale ?? Math.min(d.width / 170, d.height / 241)
+  face(layers, head, d.tilt, d.eyes, d.wind, bob, d.look, 9.5 * scale)
   if (up) arm(layers, elbow, wrist, true, d.tilt)
-  const scale = Math.min(d.width / 170, d.height / 241)
-  const screen = ([x, y]: P): P => [d.width / 2 + x * scale, y * scale]
+  const screen = ([x, y]: P): P =>
+    frame ? at(frame.center, (x - head[0]) * scale, (y - head[1]) * scale) : [d.width / 2 + x * scale, y * scale]
   return {
     width: d.width,
     height: d.height,
     background: '#ffffff',
+    inkPitch: eyePitch(d, scale),
     subsamples: scale > 1 ? (2 as const) : (4 as const),
     layers: layers.map((layer) => ({ ...layer, contour: layer.contour.map(screen) })),
     joints: { neck, head, waist, hip, shoulderA, shoulderB, wrist, elbow, frontKnee, backKnee, frontFoot, backFoot }
   }
 }
-type Raster = { compositeMaterials: (scene: ReturnType<typeof illustration>) => { data: ArrayLike<number> } }
+type Raster = Partial<ScreenRaster> & {
+  compositeMaterials: (scene: ReturnType<typeof illustration>) => { data: ArrayLike<number> }
+}
 // 无投影和跨层裁切的独立色块可按行带合成。整条轮廓随原点平移，保留原有渐变坐标系。
 export function renderCel(scene: ReturnType<typeof illustration>, raster: Raster) {
+  if ('inkPitch' in scene && scene.inkPitch) {
+    if (!raster.create || !raster.halftone) fail('E_AUTHORING_EYE', '/look/print', 'requires raster screen')
+    const { width, height } = scene
+    const data = tiles(scene, (part) => raster.compositeMaterials(part), 64)
+    const mask = tiles(
+      { ...scene, background: '#000', layers: scene.layers.map(plate) },
+      (part) => raster.compositeMaterials(part),
+      64
+    )
+    const ink = dots(
+      { create: raster.create, halftone: raster.halftone },
+      mask,
+      width,
+      height,
+      0,
+      45,
+      scene.inkPitch,
+      [0, 0]
+    )
+    for (let y = 0; y < height; y++)
+      for (let x = 0; x < width; x++) {
+        const i = 4 * (y * width + x)
+        if (!mask[i + 2]) continue
+        const a = (coverage(ink, (2 * y * width + x) * 8, width) * mask[i + 2]!) / 255
+        data[i] = data[i]! + a * (23 - data[i]!)
+        data[i + 1] = data[i + 1]! + a * (10 - data[i + 1]!)
+        data[i + 2] = data[i + 2]! + a * (39 - data[i + 2]!)
+      }
+    return 'water' in scene ? submerge(scene, data) : data
+  }
   if ('water' in scene)
     return submerge(
       scene,

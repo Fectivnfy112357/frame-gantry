@@ -1,3 +1,4 @@
+import { plate, dots, coverage } from '../../../../packages/engine/authoring/src/figure/screen.ts'
 import { brush, band, path } from '../../../../packages/engine/authoring/src/figure/cel.ts'
 import { tiles } from '../../../../packages/engine/authoring/src/figure/portrait.ts'
 import { compositeMaterials, halftone, grain, createImage } from '../../../../packages/engine/raster/src/browser.ts'
@@ -20,50 +21,17 @@ export function separation() {
   }
   return { layers, pen }
 }
-const code = ([fine, coarse, ink]) =>
-  '#' +
-  [fine / 0.62, coarse / 0.62, ink]
-    .map((a) =>
-      Math.round(a * 255)
-        .toString(16)
-        .padStart(2, '0')
-    )
-    .join('')
-function plate(l) {
-  const stops = l.screen ?? [0, 0, 0]
-  return { ...l, colors: Array.isArray(stops[0]) ? stops.map(code) : [code(stops)] }
-}
-function dots(mask, w, h, channel, angle, pitch, phase) {
-  const tone = createImage(w * 2, h * 2)
-  for (let y = 0; y < h * 2; y++) {
-    let k = y * w * 8
-    for (let x = 0; x < w * 2; x++, k += 4) {
-      const v = mask[((y >> 1) * w + (x >> 1)) * 4 + channel]
-      tone.data[k] = tone.data[k + 1] = tone.data[k + 2] = v
-      tone.data[k + 3] = 255
-    }
-  }
-  return halftone(tone, {
-    angle,
-    pitch: pitch * 2,
-    phase: phase.map((v) => v * 2),
-    mapping: 'radius',
-    radius: { min: 0, max: 0.62 },
-    ink: '#fff',
-    paper: '#000'
-  }).image.data
-}
-function coverage(data, i, width) {
-  return (data[i] + data[i + 4] + data[i + width * 8] + data[i + width * 8 + 4]) / 1020
-}
 // 以纸张为原点，避免眼球移动时网点跟随滑动。
 export function print(layers, width, height, scale, screen, step = 96) {
   const scene = { width, height, subsamples: 2, background: '#000', layers }
   const data = tiles(scene, compositeMaterials, step)
   if (screen) {
     const map = tiles({ ...scene, subsamples: 1, layers: layers.map(plate) }, compositeMaterials, step)
-    const diagonal = dots(map, width, height, 0, 45, 7.38 * scale, [0, 0])
-    const straight = dots(map, width, height, 1, 0, 13.31 * scale, [5 * scale, 3 * scale])
+    const diagonal = dots({ create: createImage, halftone }, map, width, height, 0, 45, 7.38 * scale, [0, 0])
+    const straight = dots({ create: createImage, halftone }, map, width, height, 1, 0, 13.31 * scale, [
+      5 * scale,
+      3 * scale
+    ])
     for (let y = 0; y < height; y++)
       for (let x = 0; x < width; x++) {
         const k = (y * width + x) * 4,

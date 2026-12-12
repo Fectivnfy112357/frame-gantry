@@ -1,3 +1,4 @@
+import { features, type Look } from './eyes.ts'
 import { at, band, brush, oval, path, type Layer, type P } from './cel.ts'
 import { dark, lace, numberOf, pearl } from './trimmings.ts'
 
@@ -127,7 +128,8 @@ function eye(l: Layer[], side: number, detail: number) {
   q.stroke('#995b73', [0.05, 0.34, 0.02], path([-3, -3.3], [-0.58, -5.6, 3, -3.4]), 0.71)
   q.stroke('#312541', [0.09, 0.76, 0.04], path([-4, -6.8], [0.7, -8.3, 4, -7.3]))
 }
-export function head(l: Layer[], pivot: P, tilt: number, detail: number) {
+export function head(l: Layer[], pivot: P, tilt: number, detail: number, look?: Look, pixels = 0) {
+  const chin = Math.sin(((look?.yaw ?? 0) * Math.PI) / 180) * 4.6
   const local: Layer[] = [],
     q = brush(local, [0, 0])
   q.shape(blue, oval(1, -3.2, 22.9, 18.8), 0.56, shadow)
@@ -136,22 +138,26 @@ export function head(l: Layer[], pivot: P, tilt: number, detail: number) {
     path(
       [-15, -6],
       [-17, 3, -12, 11, -5, 15],
-      [-3, 16.7, -1, 17.9, 0.38, 17.5],
+      [chin - 3, 16.7, chin - 1, 17.9, chin + 0.38, 17.5],
       [7, 15.2, 17, 7, 16, -1],
       [16, -21, -10, -20, -15, -6]
     ),
     0.43,
     '#734960'
   )
-  for (const side of [-1, 1]) {
-    for (let j = 1; j <= 5; j++) q.fill('#ff8e9c', oval(9.8 * side, 5, 1 + j * 0.7, 0.46 * j), 0.064)
-    for (let j = 0; j < 5; j++) q.stroke('#dc8092', 0.22, path([side * (8 + j), 5], [side * (8 + j) - 0.68, 6.3]), 0.7)
-    eye(local, side, detail)
+  if (look) features(local, { iris: 'sapphire', ...look }, 0.18, 10, pixels)
+  else {
+    for (const side of [-1, 1]) {
+      for (let j = 1; j <= 5; j++) q.fill('#ff8e9c', oval(9.8 * side, 5, 1 + j * 0.7, 0.46 * j), 0.064)
+      for (let j = 0; j < 5; j++)
+        q.stroke('#dc8092', 0.22, path([side * (8 + j), 5], [side * (8 + j) - 0.68, 6.3]), 0.7)
+      eye(local, side, detail)
+    }
+    q.stroke('#b17283', [0.08, 0.52, 0.08], path([-1.6, 5.7], [-2, 6.7, -0.55, 6.1]))
+    q.fill('#fffbf5', oval(-1.55, 5.15, 0.42, 0.35))
+    q.stroke('#b25772', [0.04, 0.67, 0.08], path([-3.53, 10], [-1.7, 10.77, 0.2, 9.87]))
+    q.stroke(pearl, 0.49, path([-2, 11.45], [-0.55, 11.48]))
   }
-  q.stroke('#b17283', [0.08, 0.52, 0.08], path([-1.6, 5.7], [-2, 6.7, -0.55, 6.1]))
-  q.fill('#fffbf5', oval(-1.55, 5.15, 0.42, 0.35))
-  q.stroke('#b25772', [0.04, 0.67, 0.08], path([-3.53, 10], [-1.7, 10.77, 0.2, 9.87]))
-  q.stroke(pearl, 0.49, path([-2, 11.45], [-0.55, 11.48]))
   for (const side of [-1, 1]) {
     for (let j = 0; j < 4; j++) {
       const y = 29 + 10 * Math.sin(j * 5)
@@ -178,7 +184,10 @@ export function head(l: Layer[], pivot: P, tilt: number, detail: number) {
   const tips = [-16, -14, -11, -8, -6, -3, -1, 2, 6, 11, 14, 17]
   for (const [j, x] of tips.entries()) {
     const y = [7, 2, -1, -4, -2, 1.8, 3.4, -5, -4, -2, 1, 5][j]!
-    const a = path([x * 0.45 + 2, -19], [x * 0.7, -16, x * 0.65 - 1, -6, x, y])
+    const a = path(
+      [x * 0.45 + 2, -19],
+      [x * 0.7, -16, x * 0.65 - 1 + chin * 0.45, -6, x + chin * (1 - Math.abs(x) / 20), y]
+    )
     q.stroke(
       '#a57997',
       [0.2, 2, 0.04],
