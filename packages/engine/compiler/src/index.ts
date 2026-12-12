@@ -29,6 +29,7 @@ import {
 import { RASTER_ADAPTER_ENTRY, RASTER_VENDOR_FILE } from './adapters/raster.ts'
 import { planAssets, copyAssets, assetMapOf, requiredAssetUrls } from './assets.ts'
 import { gradeDeclsFrom, resolveGradeDeclarations, resolveGradeChain } from './color/grade.ts'
+import type { LutRecord } from './color/grade.ts'
 import { attachGradeChain } from './color/binding.ts'
 import {
   CAPTURE_LAYER_ORDER,
@@ -203,6 +204,17 @@ function rectUnionCoversAll(
       if (!rects.some((r) => cx > r.x && cx < r.x + r.w && cy > r.y && cy < r.y + r.h)) return false
     }
   }
+  return true
+}
+
+/**
+ * 两条 LUT 是否施加**同一次调色**：dim 与全部格点字节相同即为同一个映射。
+ * 「同一块表面被几种调色分开」只看这个，不看声明了几条——同一条 LUT 写成两条声明仍是同一次调色。
+ */
+function sameGrade(a: LutRecord, b: LutRecord): boolean {
+  if (a === b) return true
+  if (a.dim !== b.dim || a.entries.length !== b.entries.length) return false
+  for (let i = 0; i < a.entries.length; i++) if (a.entries[i] !== b.entries[i]) return false
   return true
 }
 
@@ -581,14 +593,30 @@ export async function compilePlan(
     const layers = CAPTURE_LAYER_ORDER.filter((id) => used.has(id))
     // 声明了却本片没有这一层：不允许「声明了但没有作用对象」的无声出片。
     const declared = new Set<CaptureLayerId>(gradeChain.layers.flatMap((l) => l.layers))
-    // ① 同一条 LUT 同时选中 three 与 backdrop：three 画布把主题底色/后效烘进自身，
-    //    这条声明里的 backdrop 部分在覆盖区已被替换成烘入色，两层不是同一份可见像素。
-    //    **只拒同声明**；分两条 LUT 各自调 three／backdrop 属正常遮挡，不 blanket 拒绝。
-    if (gradeChain.layers.some((l) => l.layers.includes('three') && l.layers.includes('backdrop')))
-      throw new Error(
-        'E_GRADE_LAYERS_NOT_SEPARABLE: 同一条 LUT 不能同时作用 three 与 backdrop——' +
-          'three 画布把主题底色/后效烘进自身，backdrop 在覆盖区的像素已被它替换'
-      )
+    // ① 可分离性按「同一块可见表面是否被两种调色分开」判，**不按声明条数判**。
+    //    宿主实际输出里：three 画布不透明（alpha:false，clearColor 取 color.surface），
+    //    它把主题底色烘进自己那一层的捕获——画布矩形内没有几何体的像素画的就是这块底色。
+    //    因此成片里「three 画布底色区」与「画布外的 backdrop」是连成一片的同一块可见表面。
+    //    · 同一块表面被两条**不同的** LUT 分别调色 → 画布边界两侧分属两种调色，不可分离。
+    //      拆成两条不会让烘进 three 的底色重新可分离：声明条数不改变这块底色属于哪一层的捕获。
+    //    · 一条 LUT 同时选中 three 与 backdrop（写成一条声明，或两条同内容声明）→ 这块表面
+    //      只被调一次，这才是真正可分离的写法，放行。
+    //    · 只声明其中一层 → 另一层保持原样捕获，属声明范围内的部分调色，放行。
+    if (used.has('three')) {
+      const gradeOfLayer = new Map<CaptureLayerId, LutRecord>()
+      for (const decl of gradeChain.layers) for (const id of decl.layers) gradeOfLayer.set(id, decl.lut)
+      const threeGrade = gradeOfLayer.get('three')
+      const backdropGrade = gradeOfLayer.get('backdrop')
+      if (threeGrade !== undefined && backdropGrade !== undefined && !sameGrade(threeGrade, backdropGrade))
+        throw new Error(
+          'E_GRADE_LAYERS_NOT_SEPARABLE: three 与 backdrop 被两条不同的 LUT 分别调色，' +
+            '而本片的 three 画布不透明、把主题底色（clearColor=color.surface）烘进自身捕获——' +
+            '画布内的底色像素与画布外的 backdrop 是同一块可见表面，会因此在画布边界两侧变成两种调色。' +
+            '拆成两条 LUT 不解决这个问题：那块底色属于 three 的捕获，声明几条决定不了它归谁。' +
+            '可分离的写法有两种：两者用同一条 LUT（layers 同时写 three 与 backdrop，一条声明或两条同内容声明都行），' +
+            '或只调其中一层、让另一层保持原样捕获。'
+        )
+    }
     // ② 只有**静态可证**「three 在每一帧都联合盖满画幅」时，backdrop 才没有可见像素。
     //    互不同时的实例矩形不能直接相加；活动窗口外的帧必须算进证明。
     if (

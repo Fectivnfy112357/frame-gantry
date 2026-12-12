@@ -182,7 +182,8 @@ function claimFreshDir(base: string): string {
  *
  * 前置：每个输入都必须是恰好 1..N 的完整序列，且各层 N 相同——
  * 长短不一正是「末帧被重复」的来源，绝不能交给 ffmpeg 去补。
- * 后置：输出目录先清空，跑完再按编号集合验一遍，旧目录残留不能冒充本次产物。
+ * 后置：本次结果写进**新建的唯一目录**（不复用、不删除任何已存在目录），跑完再按编号集合验一遍，
+ *       旧目录残留不能冒充本次产物。
  */
 export async function gradeLayersAndComposite(input: LayerCompositeInput): Promise<LayerCompositeResult> {
   if (input.layers.length === 0) throw new LayerCompositeError('E_LAYER_COMPOSITE_EMPTY', 'no layers to composite')
