@@ -1,4 +1,5 @@
 import { fail } from '../errors.ts'
+import { portrait, submerge, tiles, type Portrait } from './portrait.ts'
 import { study, pigment, type Study } from './study.ts'
 import { figureIk } from './kinematics.ts'
 import { brush, at, type P, type Layer } from './cel.ts'
@@ -21,7 +22,8 @@ export interface Design {
   locks: number
   wind: number
 }
-export function illustration(d: Design | Study) {
+export function illustration(d: Design | Study | Portrait) {
+  if ('composition' in d) return portrait(d)
   if ('pose' in d) return study(d)
   const limits = {
     tilt: [-18, 18],
@@ -105,6 +107,11 @@ export function illustration(d: Design | Study) {
 type Raster = { compositeMaterials: (scene: ReturnType<typeof illustration>) => { data: ArrayLike<number> } }
 // 无投影和跨层裁切的独立色块可按行带合成。整条轮廓随原点平移，保留原有渐变坐标系。
 export function renderCel(scene: ReturnType<typeof illustration>, raster: Raster) {
+  if ('water' in scene)
+    return submerge(
+      scene,
+      tiles(scene, (part) => raster.compositeMaterials(part))
+    )
   const { width, height, layers } = scene
   const data = new Uint8ClampedArray(width * height * 4)
   const stride = Math.min(96, Math.floor(1000000 / (width * scene.subsamples ** 2)))
@@ -121,7 +128,7 @@ export function renderCel(scene: ReturnType<typeof illustration>, raster: Raster
   if ('finish' in scene && scene.finish === 'print') pigment(data, width)
   return data
 }
-export function illustrate(el: HTMLElement, raster: Raster, design: Design | Study) {
+export function illustrate(el: HTMLElement, raster: Raster, design: Design | Study | Portrait) {
   const scene = illustration(design)
   const data = renderCel(scene, raster)
   const canvas = document.createElement('canvas')

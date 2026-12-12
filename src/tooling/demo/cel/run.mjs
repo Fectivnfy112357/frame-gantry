@@ -6,27 +6,40 @@ import { illustration, renderCel } from '../../../../packages/engine/authoring/s
 import { compositeMaterials } from '../../../../packages/engine/raster/src/material.ts'
 import { design, alternate } from './design.mjs'
 import { studies } from './studies.mjs'
+import { portraits } from './drift.mjs'
 const [label, variant, scaleText = '4', mode = 'chrome'] = process.argv.slice(2)
 assert.match(label, /^[a-z0-9-]+$/)
 assert.ok(mode === 'node' || mode === 'chrome')
 const scale = Number(scaleText)
-const sample = Object.hasOwn(studies, variant) ? studies[variant] : null
+const floating = Object.hasOwn(portraits, variant) ? portraits[variant] : null
+const sample = floating ?? (Object.hasOwn(studies, variant) ? studies[variant] : null)
 assert.ok(sample || ['alternate', 'sing', 'rest'].includes(variant))
 assert.ok(Number.isInteger(scale) && scale > 0 && scale <= 8)
 if (mode === 'chrome') assert.ok(scale % 2 === 0, 'the Chrome project requires even dimensions')
-const spec = sample
-  ? { ...sample, width: scale * 154, height: scale * 155 }
-  : {
-      ...(variant === 'alternate' ? alternate : { ...design, gesture: variant }),
-      width: 171 * scale,
-      height: 241 * scale
-    }
+const spec = floating
+  ? { ...floating, width: 196 * scale, height: 117 * scale }
+  : sample
+    ? { ...sample, width: scale * 154, height: scale * 155 }
+    : {
+        ...(variant === 'alternate' ? alternate : { ...design, gesture: variant }),
+        width: 171 * scale,
+        height: 241 * scale
+      }
 const base = 'out/cel/' + label
 mkdirSync('out/cel', { recursive: true })
 mkdirSync(base)
+const start = performance.now()
 const scene = illustration(spec)
+const computed = performance.now()
 const node = { width: scene.width, height: scene.height, data: Buffer.from(renderCel(scene, { compositeMaterials })) }
 const save = (name, value) => writeFileSync(base + '/' + name, JSON.stringify(value, null, 2))
+if (floating)
+  save('timing.json', {
+    layers: scene.layers.length,
+    vertices: scene.layers.reduce((s, l) => s + l.contour.length, 0),
+    solveMs: computed - start,
+    renderMs: performance.now() - computed
+  })
 save('design.json', spec)
 save('rig.json', { joints: scene.joints, layers: scene.layers.length, bounds: scene.bounds })
 writeFileSync(
