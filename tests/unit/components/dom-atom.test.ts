@@ -126,6 +126,21 @@ test('UT-QC-18 dom.tree：SVG text 叶与 x/y 的属性/样式分流', () => {
   assert.equal(rectNode.el.attrs.x, '3')
   assert.equal(rectNode.el.attrs.width, '10')
 
+  // rect 的 style.x/y 仍是 CSS 位置（attribute 只对 attrs 通道开放，样式通道不改既有语义）
+  dom.tree({ tag: 'rect', attrs: { width: 4, height: 4 }, style: { x: 11, y: 12 } })
+  const rectStyled = made.filter((m) => m.tag === 'rect').pop()
+  assert.ok(rectStyled)
+  assert.equal(rectStyled.el.style.left, '11px')
+  assert.equal(rectStyled.el.style.top, '12px')
+  assert.equal(rectStyled.el.attrs.x, undefined, 'rect 的 style.x 不得改写成属性')
+
+  // text 的 dx/dy 走属性（排版偏移），且 DOM 侧没有对应 CSS 写法
+  dom.tree({ tag: 'text', attrs: { x: 1, y: 2, dx: 3, dy: 4 }, text: 'shift' })
+  const textShift = made.filter((m) => m.tag === 'text').pop()
+  assert.ok(textShift)
+  assert.equal(textShift.el.attrs.dx, '3')
+  assert.equal(textShift.el.attrs.dy, '4')
+
   // 补丁路径同一套分流（逐帧改 x/y 不能变成改 left/top）
   const cap = dom.get('cap')
   cap.set({ attrs: { x: 24, y: 12 } })
