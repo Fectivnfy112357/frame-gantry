@@ -4,7 +4,8 @@ import { resolveScale } from '../../../packages/engine/authoring/src/motion/scal
 import {
   resolveResponse,
   auditTrailBinding,
-  auditResponseRealization
+  auditResponseRealization,
+  auditResponseBinding
 } from '../../../packages/engine/authoring/src/motion/response.ts'
 
 /** UT-QC-09：A03 的 R4 原子——尺度参照与响应式反馈。(A03) */
@@ -131,4 +132,63 @@ test('UT-QC-09 声明兑现审计：cap 改了画面必须变、长度要对上�
   const notSwept = auditResponseRealization({ pxPerUnit, samples: [{ cap: 0.5, trailPx: 17 }] })
   assert.equal(notSwept.code, 'E_RESPONSE_DECLARATION_NOT_SWEPT')
   assert.throws(() => auditResponseRealization({ pxPerUnit: 0, samples: [] }), /E_RESPONSE_AUDIT_SCALE/)
+})
+
+test('UT-QC-09 声明绑定审计：伪拖影（封顶以下不随声明变）被拒；合法封顶饱和不误拒', () => {
+  const curve = { kind: 'linear' as const, gain: 20, cap: 1.8 }
+  const pxPerUnit = 33.75
+  // 安装态实测：speed 8/16/30/40 → 22/48/63/63 px；期望 24.3/48.6/60.75/60.75
+  const ok = auditResponseBinding({
+    curve,
+    pxPerUnit,
+    samples: [
+      { value: 8, trailPx: 22 },
+      { value: 16, trailPx: 48 },
+      { value: 30, trailPx: 63 },
+      { value: 40, trailPx: 63 }
+    ]
+  })
+  assert.equal(ok.ok, true, ok.detail)
+  assert.equal(ok.code, null)
+
+  // 伪造尾迹：固定长度 1.2 单位 ≈ 40.5 px，与声明无关
+  const forged = auditResponseBinding({
+    curve,
+    pxPerUnit,
+    samples: [
+      { value: 8, trailPx: 41 },
+      { value: 16, trailPx: 41 },
+      { value: 30, trailPx: 41 }
+    ]
+  })
+  assert.equal(forged.code, 'E_RESPONSE_TRAIL_FORGED')
+  assert.match(forged.detail, /value=8/)
+
+  // 只有封顶以上样本：饱和读数分不出合法封顶与伪造尾迹，报「没扫到」，不冒充通过
+  const saturatedOnly = auditResponseBinding({
+    curve,
+    pxPerUnit,
+    samples: [
+      { value: 30, trailPx: 63 },
+      { value: 40, trailPx: 63 }
+    ]
+  })
+  assert.equal(saturatedOnly.code, 'E_RESPONSE_BINDING_NOT_SWEPT')
+
+  // 封顶以上样本与 cap 对不上：不是「伪造」，是封顶长度没兑现
+  const notRealized = auditResponseBinding({
+    curve,
+    pxPerUnit,
+    samples: [
+      { value: 8, trailPx: 22 },
+      { value: 16, trailPx: 48 },
+      { value: 40, trailPx: 20 }
+    ]
+  })
+  assert.equal(notRealized.code, 'E_RESPONSE_TRAIL_NOT_REALIZED')
+
+  assert.throws(
+    () => auditResponseBinding({ curve: { ...curve, gain: 0 }, pxPerUnit, samples: [] }),
+    /E_RESPONSE_AUDIT_GAIN/
+  )
 })

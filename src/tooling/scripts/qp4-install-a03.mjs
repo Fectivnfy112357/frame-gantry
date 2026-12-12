@@ -12,9 +12,9 @@
  */
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { PNG } from 'pngjs'
 
 const args = process.argv.slice(2)
@@ -23,6 +23,7 @@ const opt = (name, fallback) => {
   return i >= 0 && args[i + 1] !== undefined ? args[i + 1] : fallback
 }
 const projectDir = resolve(opt('project', 'out/quality-convergence/QP4/inst13'))
+const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
 const oldProjectDir = opt('old-project', '') ? resolve(opt('old-project', '')) : null
 const outDir = resolve(opt('out', 'out/quality-convergence/QP4/a03'))
 const pkgDir = join(projectDir, 'node_modules/@framegantry/sdk')
@@ -44,14 +45,14 @@ const entry = [
   '// 由 qp4-install-a03.mjs 生成：只 import 已安装包里的引擎模块。',
   'import { compileAssembly, interpretAssembly } from ' + JSON.stringify(modules.compile),
   'import { readStructureRecord } from ' + JSON.stringify(modules.record),
-  'import { resolveScale, resolveResponse, auditTrailBinding, auditResponseRealization } from ' +
+  'import { resolveScale, resolveResponse, auditTrailBinding, auditResponseRealization, auditResponseBinding } from ' +
     JSON.stringify(modules.atoms),
   "import { existsSync as __exists, readFileSync as __read } from 'node:fs'",
   'function loadTheme(root, id) {',
   '  const p = root + "/components/themes/" + id + "/theme.json"',
   '  return __exists(p) ? JSON.parse(__read(p, "utf8")) : null',
   '}',
-  'export { resolveScale, resolveResponse, auditTrailBinding, auditResponseRealization }',
+  'export { resolveScale, resolveResponse, auditTrailBinding, auditResponseRealization, auditResponseBinding }',
   'export async function compile(doc, outDir) {',
   '  const root = ' + JSON.stringify(pkgDir),
   '  const compiled = await compileAssembly(doc, {',
@@ -117,6 +118,14 @@ try {
   moduleFormatBlocked = String(err && err.message ? err.message.split(NL)[0] : err)
 }
 
+// 反例夹具：伪造尾迹组件（故意固定长度）。装配的额外根必须在项目根内部，
+// 所以把它从仓库夹具复制进安装工程的 qp4-fixtures/shots/forged-trail，再在装配图里声明 extras。
+const fixtureSrc = join(repoRoot, 'tests/fixtures/quality-qp4/forged-trail')
+const fixtureDst = join(projectDir, 'qp4-fixtures/shots/forged-trail')
+rmSync(join(projectDir, 'qp4-fixtures'), { recursive: true, force: true })
+mkdirSync(dirname(fixtureDst), { recursive: true })
+cpSync(fixtureSrc, fixtureDst, { recursive: true })
+
 const W = 320
 const H = 180
 const FRAMES = 48
@@ -152,10 +161,11 @@ function docOf(over = {}) {
       seed: 13
     },
     theme: { base: 'dark-grid' },
+    ...(over.componentId ? { roots: { extras: over.extras ?? ['qp4-fixtures'] } } : {}),
     components: [
       {
         path: 'flight',
-        component: { id: 'shot.scale-flight', version: '1.0.0' },
+        component: { id: over.componentId ?? 'shot.scale-flight', version: '1.0.0' },
         stage: 'three',
         slots
       }
@@ -382,7 +392,7 @@ const materialHeight = {
   ok: matHeightHigh.boardMean > matHeightLow.boardMean * 1.15 && matHeightHigh.trailPx > matHeightLow.trailPx
 }
 
-// 5) 尾迹随速度：新包按声明解（8/16/30），审计要与绑定量同向；伪拖影是恒定读数
+// 5) 尾迹随速度：新包按声明解（8/16/30/40），审计要与绑定量同向；伪拖影是恒定读数
 const trailArm = (speed) => {
   const run = render('trail-' + speed, docOf({ tag: 'trail' + speed, speed, cap: 1.8 }))
   const png = frameOf(run.framesDir, 11)
@@ -391,6 +401,7 @@ const trailArm = (speed) => {
 const t8 = trailArm(8)
 const t16 = trailArm(16)
 const t30 = trailArm(30)
+const t40 = trailArm(40)
 const trailAudit = engine.auditTrailBinding([
   { frame: 11, value: t8.speed, trailPx: t8.trailPx },
   { frame: 11, value: t16.speed, trailPx: t16.trailPx },
@@ -402,7 +413,7 @@ const fakeAudit = engine.auditTrailBinding([
   { frame: 11, value: 30, trailPx: 300 }
 ])
 const trailRow = {
-  samples: [t8, t16, t30].map((x) => ({ speed: x.speed, trailPx: x.trailPx, accentPx: x.accentPx })),
+  samples: [t8, t16, t30, t40].map((x) => ({ speed: x.speed, trailPx: x.trailPx, accentPx: x.accentPx })),
   monotonic: t8.trailPx < t16.trailPx && t16.trailPx < t30.trailPx,
   audit: trailAudit,
   fakeAudit,
@@ -411,6 +422,46 @@ const trailRow = {
     t16.trailPx < t30.trailPx &&
     trailAudit.ok &&
     fakeAudit.code === 'E_RESPONSE_TRAIL_NOT_BOUND'
+}
+
+// 5b) 声明绑定审计：期望长度要按声明曲线对账；伪造尾迹（固定长度）必须在安装态被检出
+const forgedArm = (speed) => {
+  const run = render(
+    'forged-' + speed,
+    docOf({ tag: 'forged' + speed, speed, cap: 1.8, componentId: 'shot.forged-trail' })
+  )
+  const png = frameOf(run.framesDir, 11)
+  return { speed, exit: run.exit, frames: run.frames, trailPx: trailPx(png, craftY).px, stderr: run.stderr }
+}
+const f8 = forgedArm(8)
+const f16 = forgedArm(16)
+const f30 = forgedArm(30)
+const bindingPositive = engine.auditResponseBinding({
+  curve: { kind: 'linear', gain: 20, cap: 1.8 },
+  pxPerUnit,
+  samples: [
+    { value: t8.speed, trailPx: t8.trailPx },
+    { value: t16.speed, trailPx: t16.trailPx },
+    { value: t30.speed, trailPx: t30.trailPx },
+    { value: t40.speed, trailPx: t40.trailPx }
+  ]
+})
+const bindingForged = engine.auditResponseBinding({
+  curve: { kind: 'linear', gain: 20, cap: 1.8 },
+  pxPerUnit,
+  samples: [
+    { value: f8.speed, trailPx: f8.trailPx },
+    { value: f16.speed, trailPx: f16.trailPx },
+    { value: f30.speed, trailPx: f30.trailPx }
+  ]
+})
+const bindingRow = {
+  fixture:
+    'tests/fixtures/quality-qp4/forged-trail（复制进安装工程 qp4-fixtures/shots/forged-trail，装配图 roots.extras 声明）',
+  positive: bindingPositive,
+  forged: bindingForged,
+  forgedSamples: [f8, f16, f30].map((x) => ({ speed: x.speed, trailPx: x.trailPx, frames: x.frames })),
+  ok: bindingPositive.ok && bindingForged.code === 'E_RESPONSE_TRAIL_FORGED'
 }
 
 // 6) 遮挡响应：craft 在遮挡柱后面时，柱前出现强调色标记
@@ -553,6 +604,7 @@ const checks = [
   materialSpeed.ok,
   materialHeight.ok,
   trailRow.ok,
+  bindingRow.ok,
   occlusionRow.ok,
   cameraRow.ok,
   noScaleRow.ok,
@@ -567,6 +619,7 @@ const report = {
   declaration,
   material: { speed: materialSpeed, height: materialHeight },
   trail: trailRow,
+  binding: bindingRow,
   occlusion: occlusionRow,
   camera: cameraRow,
   negatives: { noScale: noScaleRow, missingSource: missingSourceRow, oldPackage },
@@ -585,6 +638,7 @@ console.log(
       materialSpeed: { low: matSpeedLow, high: matSpeedHigh, ok: materialSpeed.ok },
       materialHeight: { low: matHeightLow, high: matHeightHigh, ok: materialHeight.ok },
       trail: trailRow.samples,
+      binding: { positive: bindingPositive, forged: bindingForged, forgedSamples: bindingRow.forgedSamples },
       oldPackage
     },
     null,

@@ -1,0 +1,76 @@
+{
+  "manifestVersion": "1.0.0",
+  "id": "shot.forged-trail",
+  "version": "1.0.0",
+  "granularity": "shot",
+  "modality": "three",
+  "inputs": [
+    {
+      "name": "speed",
+      "type": "number",
+      "required": true,
+      "range": [
+        2,
+        40
+      ]
+    },
+    {
+      "name": "altitude",
+      "type": "number",
+      "required": false,
+      "range": [
+        0,
+        3
+      ]
+    }
+  ],
+  "children": null,
+  "themeTokens": {
+    "consumes": [
+      "color.surface",
+      "color.text",
+      "color.accent",
+      "material.roughness",
+      "material.metalness",
+      "light.key.intensity",
+      "light.key.color",
+      "light.fill.intensity",
+      "light.fill.color",
+      "light.ambient.intensity",
+      "light.ambient.color",
+      "light.shadow.softness",
+      "camera.fov",
+      "camera.near",
+      "camera.far"
+    ],
+    "optional": []
+  },
+  "assets": [],
+  "license": {
+    "source": "self (procedural geometry, no third-party asset)",
+    "license": "MIT",
+    "redistributable": true
+  },
+  "timing": {},
+  "randomness": {
+    "usesSeed": false
+  },
+  "acceptance": {
+    "maxStillFrames": 0
+  },
+  "capabilities": {
+    "requiresWebGL": true,
+    "requiresThree": true,
+    "requiresPixi": false,
+    "perFrameRender": true
+  },
+  "drawContract": {
+    "perFrameRender": true,
+    "awaitReady": true,
+    "deterministic": true
+  },
+  "failureHints": {
+    "G11": "needs a WebGL context",
+    "G14": "one scene render per drawn frame"
+  }
+}

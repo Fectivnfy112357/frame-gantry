@@ -7,10 +7,17 @@
  */
 export { resolveScale } from './motion/scale.ts'
 export type { ScaleDeclaration, ScaleSolution } from './motion/scale.ts'
-export { resolveResponse, auditTrailBinding, auditResponseRealization } from './motion/response.ts'
+export {
+  resolveResponse,
+  auditTrailBinding,
+  auditResponseRealization,
+  auditResponseBinding
+} from './motion/response.ts'
 export type {
   ResponseCurve,
   ResponseCurveKind,
+  ResponseBindingAuditResult,
+  ResponseBindingSample,
   ResponseInput,
   ResponseRealizationSample,
   ResponseRealizationResult,

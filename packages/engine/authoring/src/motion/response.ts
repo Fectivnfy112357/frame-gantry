@@ -234,3 +234,101 @@ export function auditResponseRealization(input: {
   }
   return { ok: true, code: null, detail: rows.join('; ') }
 }
+
+export interface ResponseBindingSample {
+  /** 声明绑定的量（`binds` 的取值）。 */
+  value: number
+  /** 实测尾迹像素长度（同一帧、同一量法）。 */
+  trailPx: number
+}
+
+export interface ResponseBindingAuditResult {
+  ok: boolean
+  code: 'E_RESPONSE_BINDING_NOT_SWEPT' | 'E_RESPONSE_TRAIL_FORGED' | 'E_RESPONSE_TRAIL_NOT_REALIZED' | null
+  detail: string
+}
+
+/**
+ * 声明绑定审计（A03 的「伪拖影」判据）：实测长度必须落在**声明曲线**算出的像素上。
+ *
+ * 与 `auditResponseRealization` 的分工：后者只比 cap 与帧摘要，分不开「封顶饱和」与「恒定尾迹」；
+ * 这里把 gain/kind 一起算进期望值，并且**必须至少有一个样本在封顶以下**——
+ *  - 全部样本都在封顶以上 → `E_RESPONSE_BINDING_NOT_SWEPT`（饱和读数分不出合法封顶与伪造尾迹，不是通过）；
+ *  - 封顶以下的样本偏离期望 → `E_RESPONSE_TRAIL_FORGED`（画了尾迹但不随声明绑定变化）；
+ *  - 封顶以上的样本偏离 cap → `E_RESPONSE_TRAIL_NOT_REALIZED`（连封顶长度都对不上）；
+ *  - 否则通过。合法封顶饱和（封顶以下样本正常、封顶以上都在 cap）会通过，不被误拒。
+ *
+ * 只吃实测读数，不重渲；像素与单位由调用方按同一机位给出。
+ */
+export function auditResponseBinding(input: {
+  curve: ResponseCurve
+  pxPerUnit: number
+  samples: readonly ResponseBindingSample[]
+  tolerancePct?: number
+}): ResponseBindingAuditResult {
+  const curve = input && input.curve
+  if (!curve || (curve.kind !== 'linear' && curve.kind !== 'ease' && curve.kind !== 'expo')) {
+    throw new Error('E_RESPONSE_AUDIT_CURVE: /curve/kind must be linear, ease or expo')
+  }
+  if (!Number.isFinite(curve.gain) || curve.gain <= 0)
+    throw new Error('E_RESPONSE_AUDIT_GAIN: /curve/gain must be positive')
+  if (!Number.isFinite(curve.cap) || curve.cap <= 0)
+    throw new Error('E_RESPONSE_AUDIT_CAP: /curve/cap must be positive')
+  const pxPerUnit = input.pxPerUnit
+  if (typeof pxPerUnit !== 'number' || !Number.isFinite(pxPerUnit) || pxPerUnit <= 0) {
+    throw new Error('E_RESPONSE_AUDIT_SCALE: /pxPerUnit must be a finite positive number')
+  }
+  const tolerance = input.tolerancePct === undefined ? 0.15 : input.tolerancePct
+  if (typeof tolerance !== 'number' || !Number.isFinite(tolerance) || tolerance <= 0) {
+    throw new Error('E_RESPONSE_AUDIT_TOLERANCE: /tolerancePct must be a finite positive number')
+  }
+  const samples = Array.isArray(input.samples) ? input.samples : []
+  if (samples.length < 2) {
+    return { ok: false, code: 'E_RESPONSE_BINDING_NOT_SWEPT', detail: 'need at least two samples' }
+  }
+  for (const s of samples) {
+    if (!s || typeof s.value !== 'number' || !Number.isFinite(s.value) || s.value < 0) {
+      throw new Error('E_RESPONSE_AUDIT_VALUE: every sample needs a finite non-negative value')
+    }
+    if (typeof s.trailPx !== 'number' || !Number.isFinite(s.trailPx) || s.trailPx < 0) {
+      throw new Error('E_RESPONSE_AUDIT_TRAIL: every sample needs a finite non-negative trailPx')
+    }
+  }
+  const values = samples.map((s) => s.value)
+  const spread = Math.max(...values) - Math.min(...values)
+  if (spread / Math.max(1, Math.max(...values)) <= 1e-2) {
+    return { ok: false, code: 'E_RESPONSE_BINDING_NOT_SWEPT', detail: 'bound value does not sweep' }
+  }
+  const rows: string[] = []
+  const mismatches: Array<{ subCap: boolean; text: string }> = []
+  let subCapMeasurable = 0
+  for (const s of samples) {
+    const x = Math.min(1, s.value / curve.gain)
+    const expected = curve.cap * shape(curve.kind, x) * pxPerUnit
+    const subCap = x < 1 - 1e-9
+    if (subCap && expected >= 2) subCapMeasurable += 1
+    rows.push(
+      'value=' + s.value + ' x=' + x.toFixed(3) + ' expected=' + expected.toFixed(2) + 'px measured=' + s.trailPx + 'px'
+    )
+    if (Math.abs(s.trailPx - expected) / Math.max(1, expected) > tolerance) {
+      mismatches.push({ subCap, text: rows[rows.length - 1] as string })
+    }
+  }
+  if (subCapMeasurable === 0) {
+    return {
+      ok: false,
+      code: 'E_RESPONSE_BINDING_NOT_SWEPT',
+      detail:
+        'no measurable sample below the declared cap; a saturated reading cannot tell a forged trail from a legit cap'
+    }
+  }
+  if (mismatches.length > 0) {
+    const first = mismatches[0] as { subCap: boolean; text: string }
+    return {
+      ok: false,
+      code: first.subCap ? 'E_RESPONSE_TRAIL_FORGED' : 'E_RESPONSE_TRAIL_NOT_REALIZED',
+      detail: first.text + ' (tolerance ' + (tolerance * 100).toFixed(0) + '%)'
+    }
+  }
+  return { ok: true, code: null, detail: rows.join('; ') }
+}
