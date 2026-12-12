@@ -977,6 +977,8 @@ if (!finalize) {
         entry.verdictReason = '机械检定通过，但该行的语义部分在现有观测手段下不可判：' + v.judgment
       }
       entry.limits = v.limits ?? []
+      // 冻结行的来源列是冻结文本，候选与它不一致时只在这里挂一句指向差异（不改冻结数据）
+      if (v.sourceNote) entry.sourceNote = v.sourceNote
       // 第二窗口不参与该行判定，但它的检定结果必须显式出现：不通过就进 findings
       if (entry.secondWindow) {
         const bad = Object.entries(entry.secondWindow.checks ?? {}).filter(([, c]) => !c.ok)
