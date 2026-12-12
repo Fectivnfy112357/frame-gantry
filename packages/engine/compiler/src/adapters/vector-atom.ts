@@ -22,7 +22,10 @@ type Stroke = Readonly<{
   cap?: 'butt' | 'round' | 'square'
   join?: 'miter' | 'round' | 'bevel'
 }>
-const atomData = new WeakMap<object, { d: string; fill: string | ((id: string) => string); stroke: string }>()
+const atomData = new WeakMap<
+  object,
+  { d: string; fill: string | ((id: string) => string); stroke: string; paint?: Fill; line?: Stroke }
+>()
 export type VectorAtom = Readonly<{ readonly kind: 'vector-atom' }>
 
 function atom(d: string, fill?: Fill, stroke?: Stroke): VectorAtom {
@@ -30,11 +33,45 @@ function atom(d: string, fill?: Fill, stroke?: Stroke): VectorAtom {
   atomData.set(value, {
     d,
     fill: typeof fill === 'object' && fill !== null ? gradient(fill) : fill === undefined ? 'none' : color(fill),
-    stroke: strokeAttributes(stroke)
+    stroke: strokeAttributes(stroke),
+    ...(fill !== undefined ? { paint: structuredClone(fill) } : {}),
+    ...(stroke ? { line: structuredClone(stroke) } : {})
   })
   return value
 }
 
+/** 同一个已校验的路径在局部纹理上同步重绘，seek 不等待图片解码。 */
+export function drawVectorAtoms(ctx: CanvasRenderingContext2D, atoms: readonly VectorAtom[]) {
+  for (const value of atoms) {
+    const data = atomData.get(value)
+    if (!data) throw new Error('E_VECTOR_ATOM')
+    const { paint, line } = data
+    const path = new Path2D(data.d)
+    if (paint) {
+      if (typeof paint === 'string') ctx.fillStyle = paint
+      else {
+        const g =
+          paint.kind === 'linear'
+            ? ctx.createLinearGradient(...paint.from, ...paint.to)
+            : ctx.createRadialGradient(...paint.center, 0, ...paint.center, paint.radius)
+        for (const stop of paint.stops) {
+          const alpha = Number.parseInt(stop.color.slice(7) || 'ff', 16) * (stop.opacity ?? 1)
+          g.addColorStop(stop.at, stop.color.slice(0, 7) + Math.round(alpha).toString(16).padStart(2, '0'))
+        }
+        ctx.fillStyle = g
+      }
+      ctx.fill(path, 'evenodd')
+    }
+    if (line) {
+      ctx.strokeStyle = line.color
+      ctx.lineWidth = line.width
+      ctx.lineCap = line.cap ?? 'butt'
+      ctx.lineJoin = line.join ?? 'miter'
+      ctx.setLineDash([...(line.dash ?? [])])
+      ctx.stroke(path)
+    }
+  }
+}
 function gradient(input: Gradient): (id: string) => string {
   const stopList = input.stops
   if (stopList.length < 2) throw new Error('E_VECTOR_STOP: expected at least two stops')

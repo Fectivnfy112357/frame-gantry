@@ -42,6 +42,10 @@
 
 不需要曲率的项目把 `curvature` 槽显式置 1（或把主题的 `raster.crt.curvature` 改成 1）；这是**外观变化**，不是渲染失败。
 
+## 输出和字体迁移
+
+将读取 `first.frames.dir` 的成片消费者改为读取 `finalFrames.dir`，CLI 读取 JSON 的 `framesDir`。保留原始捕获用于排查图层和调色差异。工程覆盖主题时一并携带所声明的字体文件。HTML 便利接口的宽高按盒模型处理，描边与填充应留给对应 SVG 图元，错用会报错。动态矢量层由实例时钟驱动，调用方式见同包 SDK.md。
+
 ## 调用方检查清单
 
 1. 用 `compileAssembly` 代替旧的 `compile(project)`；输入是装配图，不是 Project JSON。

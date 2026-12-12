@@ -465,6 +465,7 @@ export function applyVisibilityWitness(
 ): StructureRecord {
   const ops = record.operations
   if (ops.status !== 'confirmed' || !Array.isArray(ops.value)) return record
+  const conflicts: StructureConflict[] = []
   const next = ops.value.map((op) => {
     const window: number[] = []
     for (let frame = op.triggerFrame; frame <= op.stateFrame; frame++) window.push(frame)
@@ -478,9 +479,18 @@ export function applyVisibilityWitness(
       const readings = byInstance.get(witness.instancePath) ?? new Map()
       byInstance.set(witness.instancePath, readings)
       for (const fact of witness.frames) {
+        if (fact.frame < op.triggerFrame || fact.frame > op.stateFrame) continue
         const seen = readings.get(fact.frame)
-        if (seen && seen.changedPixels !== fact.changedPixels) {
-          conflictFrame = fact.frame
+        if (seen && (seen.changedPixels !== fact.changedPixels || seen.totalPixels !== fact.totalPixels)) {
+          conflicts.push({
+            key: keyOf('operation', op.id) + '/visible/' + witness.instancePath + '/' + fact.frame,
+            left: { source: 'composition', digest: digestOf(seen) },
+            right: {
+              source: 'composition',
+              digest: digestOf({ changedPixels: fact.changedPixels, totalPixels: fact.totalPixels })
+            }
+          })
+          conflictFrame ??= fact.frame
           continue
         }
         readings.set(fact.frame, { changedPixels: fact.changedPixels, totalPixels: fact.totalPixels })
@@ -547,7 +557,7 @@ export function applyVisibilityWitness(
       })
     }
   })
-  return { ...record, operations: confirmed('declaration', 'operation', next) }
+  return withConflicts({ ...record, operations: confirmed('declaration', 'operation', next) }, conflicts, 'operations')
 }
 
 /**

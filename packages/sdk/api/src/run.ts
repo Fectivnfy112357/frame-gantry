@@ -18,6 +18,7 @@ import type { PlayBakeResult } from '@framegantry/scene3d'
 import { probePage, buildHyperframesArgv, LOCKED_VERSIONS, CAPTURE_BROWSER, parseRawCalls } from '@framegantry/runtime'
 import type { RequiredFlag } from '@framegantry/runtime'
 import { compile } from './compile.ts'
+import { layerOptions } from './assembly-render.ts'
 import { renderArtifact } from '@framegantry/runtime'
 import { encodeFrames } from '@framegantry/postprocess'
 import {
@@ -435,25 +436,7 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
       derivedStallGapMs: stallGapDerived.stallGapMs,
       // EXT-04 分层捕获：产物绑定了层组作用域时，每段按层各抓一遍。
       // 分层页的 argv 仍由 buildHyperframesArgv 产出（只换 --composition=），不另拼参数。
-      ...(layerBinding
-        ? {
-            layerCapture: true,
-            buildLayerArgv: (layer: CaptureLayerId, range?: { startFrame: number; endFrame: number }) => {
-              const entry = layerBinding.entries[layer]
-              if (!entry) throw new Error('E_LAYER_PAGE_UNBOUND: ' + layer)
-              return buildHyperframesArgv({
-                compositionFile: entry.file,
-                outDir: framesDir,
-                fps: c.plan.fps,
-                compositionWidth: c.plan.compositionWidth,
-                compositionHeight: c.plan.compositionHeight,
-                workers: opts.workers,
-                envDrift: opts.envDrift,
-                ...(range ? { range } : {})
-              })
-            }
-          }
-        : {}),
+      ...layerOptions(layerBinding, c.plan, opts, framesDir),
       ...(opts.captureBackend ? { captureBackend: opts.captureBackend } : {}),
       ...(opts.stallGapMs !== undefined ? { stallGapMs: opts.stallGapMs } : {}),
       ...(opts.totalTimeoutMs !== undefined ? { totalTimeoutMs: opts.totalTimeoutMs } : {}),
@@ -567,7 +550,7 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
   let finalFrames: { dir: string; count: number; sha256: string[] } | undefined
   // QP3-04：曝光采样一旦跑过，**最终画面**就是累加后的帧（捕获帧 first 仍是普通捕获那一次，
   // 凭据、日志、门禁输入都读它）。这里按与合成帧同一口径取身份：目录 + 扫描出的逐帧哈希。
-  if (exposureOutput) {
+  if (exposureOutput && !layerBinding) {
     const scannedExposure = scanFrames(exposureOutput.dir)
     finalFrames = {
       dir: exposureOutput.dir,
@@ -774,7 +757,7 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
             if (!layerBinding)
               throw new Error('E_GRADE_LAYERS_UNBOUND: layer-scope grading needs a layer capture binding')
             const composited = await gradeLayersAndComposite({
-              layers: compositeLayersOf(framesDir),
+              layers: compositeLayersOf(exposureOutput?.dir ?? framesDir),
               fps: c.plan.fps,
               outDir: join(framesDir, 'composited'),
               ...(first.frames.count > 0 ? { expectFrames: first.frames.count } : {})
@@ -796,7 +779,7 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
                 {
                   version: 1,
                   order: layerBinding.layers,
-                  layers: compositeLayersOf(framesDir).map((layer) => ({
+                  layers: compositeLayersOf(exposureOutput?.dir ?? framesDir).map((layer) => ({
                     id: layer.id,
                     dir: layer.dir,
                     cubeFile: layer.cubeFile

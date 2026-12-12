@@ -9,7 +9,7 @@ import {
   rmSync
 } from 'node:fs'
 import { digestOf, fingerprintPlanDigest } from '@framegantry/schema'
-import { join, basename } from 'node:path'
+import { join, basename, dirname } from 'node:path'
 import { scanFrames, scanFrameFiles } from './capture.ts'
 import type { FrameStageResult } from './index.ts'
 import {
@@ -208,6 +208,8 @@ async function renderLayerPasses(
       ...(opts.totalTimeoutMs !== undefined ? { totalTimeoutMs: opts.totalTimeoutMs } : {}),
       ...(opts.captureBackend ? { captureBackend: opts.captureBackend } : {})
     })
+    if (result.killed !== null || result.exitCode !== 0)
+      throw new Error('E_LAYER_CAPTURE_PROCESS: ' + id + ' ' + logPath)
     // 层必须是恰好 1..N：少一帧会让合成后的后半段「定格」，编号跳变会让时间轴错位。
     const state = layerSequenceState(dir, seg.frames)
     if (!state.complete)
@@ -419,7 +421,6 @@ async function renderSegmented(
       linkOrCopy(f.path, target)
     }
   }
-  void basename
 
   // 合并日志：门禁读的是「整片那一份」日志，不能只看第一段。
   // 合并路径由**段明细**派生（不是「记着 push 过哪些」）：续渲段也有 logPath，
@@ -527,7 +528,7 @@ async function renderArtifactInner(
   }
   // QP3-04：曝光采样只做整段/单段。分段时「段边界」与「曝光窗」会互相牵连（裁窗只能按镜头语义），
   // 这里不猜——明确拒绝，而不是悄悄按段起点重算窗口。
-  if (opts.exposure && layerPlan) throw new Error('E_EXPOSURE_LAYERS: per-layer subframe capture is unsupported')
+
   if (opts.exposure && (opts.segments?.length ?? 0) > 1)
     throw new Error('E_EXPOSURE_SEGMENTED: exposure sampling is not defined for segmented renders; render one segment')
   const framesDir = opts.framesDir ?? join(opts.outDir, 'frames')
@@ -571,7 +572,7 @@ async function renderArtifactInner(
   const singleStart = only?.start ?? 0
   const singleEnd = only?.end ?? plan.durationFrames - 1
   const singleLayerOutcomes =
-    layerPlan && first.killed === null
+    layerPlan && first.killed === null && first.exitCode === 0
       ? await renderLayerPasses(
           artifact,
           plan,
@@ -591,69 +592,75 @@ async function renderArtifactInner(
   // QP3-04：曝光采样（逐**曝光**渲染 + 预乘累加）。默认无——没给 opts.exposure 时这段不执行。
   // 采样页**只从本次产物读**（`readExposurePage`），不接受调用方传路径：传路径就可能拿上一轮的页
   // 渲这一轮的片子，而两条页的差异恰好只在绘制时间口径上，肉眼与凭据都看不出来。
-  // argv 仍由 buildHyperframesArgv 一处构造（subframe 分支给小数秒）。
+  // --start/--end 只选单帧，精确采样时刻由编译器绑定的模板写入。
   const exposurePage = opts.exposure ? readExposurePage(artifact) : undefined
   if (opts.exposure && !exposurePage)
     throw new Error('E_EXPOSURE_PAGE_UNBOUND: artifact carries no subframe page; recompile with subframe enabled')
-  const exposureOutcome =
-    opts.exposure && exposurePage && first.killed === null
-      ? await captureExposureFrameSequence({
-          fps: plan.fps,
-          width: plan.compositionWidth,
-          height: plan.compositionHeight,
-          frames: Math.max(0, singleEnd - singleStart + 1),
-          firstFrame: singleStart,
-          shutter: opts.exposure.shutter,
-          shot: opts.exposure.shot,
-          hardCuts: plan.cuts.filter((c) => c.kind === 'hard').map((c) => c.frame),
-          samples: opts.exposure.samples,
-          authorized: opts.exposure.authorized,
-          // 本次独占的输出目录：已存在的 `exposure` / `exposure-1` … 一律不复用（残留不能冒充本次产物）。
-          outDir: (() => {
-            const base = join(opts.outDir, 'exposure')
-            for (let i = 0; i < 1000; i++) {
-              const candidate = i === 0 ? base : base + '-' + i
-              if (existsSync(candidate)) continue
-              return candidate
-            }
-            throw new Error('E_EXPOSURE_OUTDIR: cannot claim a fresh exposure directory under ' + opts.outDir)
-          })(),
-          renderSample: async (time, outPath) => {
-            // 每次采样建自己的临时目录，跑完只删它（不按固定名字删别人的产物）。
-            const dir = mkdtempSync(join(opts.outDir, 'exposure-sample-'))
+  let exposureOutcome: ExposureSequenceResult | null = null
+  if (opts.exposure && exposurePage && first.killed === null && first.exitCode === 0) {
+    const base = mkdtempSync(join(opts.outDir, 'exposure-'))
+    for (const layer of layerPlan?.layers ?? [undefined]) {
+      const result = await captureExposureFrameSequence({
+        fps: plan.fps,
+        width: plan.compositionWidth,
+        height: plan.compositionHeight,
+        frames: Math.max(0, singleEnd - singleStart + 1),
+        firstFrame: singleStart,
+        shutter: opts.exposure.shutter,
+        shot: opts.exposure.shot,
+        hardCuts: plan.cuts.filter((c) => c.kind === 'hard').map((c) => c.frame),
+        samples: opts.exposure.samples,
+        authorized: opts.exposure.authorized,
+        outDir: layer ? layerDirOf(base, layer) : base,
+        renderSample: async (time, outPath) => {
+          // 每次采样建自己的临时目录，跑完只删它（不按固定名字删别人的产物）。
+          const dir = mkdtempSync(join(opts.outDir, 'exposure-sample-'))
+          const sampleFile = join(dirname(exposurePage), basename(dir) + '.html')
+          let owned = false
+          try {
+            const html = readExposurePage(artifact, time, layer)
+            if (!html) throw new Error('E_EXPOSURE_PAGE_UNBOUND')
+            writeFileSync(sampleFile, html, { flag: 'wx' })
+            owned = true
             const sampleArgv = buildHyperframesArgv({
-              compositionFile: exposurePage as string,
+              compositionFile: sampleFile,
               outDir: dir,
               fps: plan.fps,
               compositionWidth: plan.compositionWidth,
               compositionHeight: plan.compositionHeight,
               workers: opts.workers,
               envDrift: opts.envDrift,
-              subframe: { time }
+              range: { startFrame: 0, endFrame: 0 }
             })
             // 每次采样自己的日志（不复用固定名字：并发/重试时两份日志会互相覆盖，事后无法归因），
             // 失败也走 finally 清掉这次采样的目录，成功才交给累加。
-            const logPath = join(dir, 'hyperframes.log')
-            try {
-              await renderFramesStage(artifact, plan, {
-                backend: 'chrome-swiftshader',
-                workers: opts.workers,
-                format: 'png-sequence',
-                envDrift: opts.envDrift,
-                binPath: join(opts.root, 'node_modules/.bin/hyperframes'),
-                argv: sampleArgv,
-                framesDir: dir,
-                logPath,
-                ...(opts.stallGapMs !== undefined ? { stallGapMs: opts.stallGapMs } : {}),
-                ...(opts.totalTimeoutMs !== undefined ? { totalTimeoutMs: opts.totalTimeoutMs } : {})
-              })
-              copyFileSync(join(dir, 'frame_000001.png'), outPath)
-            } finally {
-              rmSync(dir, { recursive: true, force: true })
-            }
+            const logPath = join(base, basename(dir) + '.log')
+            assertCaptureArgv(artifact, sampleArgv, [sampleFile])
+            const captured = await renderFramesStage(artifact, plan, {
+              backend: 'chrome-swiftshader',
+              workers: opts.workers,
+              format: 'png-sequence',
+              envDrift: opts.envDrift,
+              binPath: join(opts.root, 'node_modules/.bin/hyperframes'),
+              argv: sampleArgv,
+              framesDir: dir,
+              logPath,
+              ...(opts.stallGapMs !== undefined ? { stallGapMs: opts.stallGapMs } : {}),
+              ...(opts.totalTimeoutMs !== undefined ? { totalTimeoutMs: opts.totalTimeoutMs } : {})
+            })
+            if (captured.killed !== null || captured.exitCode !== 0 || captured.frames.count !== 1)
+              throw new Error('E_EXPOSURE_CAPTURE: ' + logPath)
+            copyFileSync(join(dir, 'frame_000001.png'), outPath)
+          } finally {
+            if (owned) rmSync(sampleFile, { force: true })
+            rmSync(dir, { recursive: true, force: true })
           }
-        })
-      : null
+        }
+      })
+      if (layerPlan && layer) assertCapturedLayerAlpha(layerPlan, base, layer, singleStart, result.frames)
+      exposureOutcome = { ...result, dir: base }
+    }
+  }
   const segmentOutcomes: SegmentRunOutcome[] = [
     {
       index: only?.index ?? 0,
@@ -674,7 +681,7 @@ async function renderArtifactInner(
 
   // 曝光采样的产物**选入**本段：下游（编码/交付/报告）读 segments[].dir 拿到的就是累加后的帧；
   // first（捕获记录、凭据、日志）仍是普通捕获那一次，不被改写——两者不能混成一份。
-  if (exposureOutcome && segmentOutcomes[0]) {
+  if (exposureOutcome && !layerPlan && segmentOutcomes[0]) {
     segmentOutcomes[0].dir = exposureOutcome.dir
     segmentOutcomes[0].frames = exposureOutcome.frames
   }

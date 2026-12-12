@@ -1,4 +1,5 @@
-import { renderVectorAtoms, type Rect, type VectorAtom } from './vector-atom.ts'
+import { buildVectorLayer, type ResolveToken, type VectorLayerSpec } from './vector-layer.ts'
+import { drawVectorAtoms, renderVectorAtoms, type Rect, type VectorAtom } from './vector-atom.ts'
 
 type LayerInput = Readonly<{
   width: number
@@ -6,7 +7,47 @@ type LayerInput = Readonly<{
   atoms: readonly VectorAtom[]
   clip?: Rect
   mask?: readonly VectorAtom[]
+  at?: (frame: number) => LayerInput
 }>
+export type VectorClock = { fps: number; frames: number }
+export function prepareVector(spec: VectorLayerSpec, resolve: ResolveToken, clock?: VectorClock): LayerInput {
+  if (!clock || ![...spec.atoms, ...(spec.mask ?? [])].some((a) => a.kind === 'marker' || a.kind === 'particles'))
+    return buildVectorLayer(spec, resolve)
+  const snapshot = structuredClone(spec)
+  const timing = { ...clock, holdSeconds: spec.holdSeconds ?? 0 }
+  const at = (frame: number) => buildVectorLayer(snapshot, resolve, { clock: timing, frame })
+  return { ...at(0), at }
+}
+
+function updater(input: LayerInput, canvas: HTMLCanvasElement, upload: () => void) {
+  const at = input.at
+  if (!at) return undefined
+  const ctx = canvas.getContext('2d')!
+  const mask = input.mask ? (canvas.cloneNode(false) as HTMLCanvasElement).getContext('2d') : null
+  if (input.mask && !mask) throw new Error('E_VECTOR_SURFACE_CONTEXT')
+  return (frame: number) => {
+    const layer = at(frame)
+    ctx.clearRect(0, 0, input.width, input.height)
+    ctx.save()
+    try {
+      if (layer.clip) {
+        ctx.beginPath()
+        ctx.rect(...layer.clip)
+        ctx.clip()
+      }
+      drawVectorAtoms(ctx, layer.atoms)
+      if (layer.mask && mask) {
+        mask.clearRect(0, 0, input.width, input.height)
+        drawVectorAtoms(mask, layer.mask)
+        ctx.globalCompositeOperation = 'destination-in'
+        ctx.drawImage(mask.canvas, 0, 0)
+      }
+    } finally {
+      ctx.restore()
+    }
+    upload()
+  }
+}
 
 async function rasterize({ width, height, atoms, clip, mask }: LayerInput): Promise<HTMLCanvasElement> {
   if (![width, height].every((n) => Number.isSafeInteger(n) && n > 0) || width * height > 4194304)
@@ -34,10 +75,12 @@ export async function pixiVectorLayer(
   pixi: { Texture: { from: (canvas: HTMLCanvasElement) => any }; Sprite: new (texture: any) => any },
   input: LayerInput
 ) {
-  const texture = pixi.Texture.from(await rasterize(input))
+  const canvas = await rasterize(input)
+  const texture = pixi.Texture.from(canvas)
   const object = new pixi.Sprite(texture)
   return {
     object,
+    update: updater(input, canvas, () => texture.baseTexture.update()),
     dispose() {
       object.destroy()
       texture.destroy(true)
@@ -57,7 +100,8 @@ export async function threeVectorLayer(
   },
   input: LayerInput
 ) {
-  const texture = new three.CanvasTexture(await rasterize(input))
+  const canvas = await rasterize(input)
+  const texture = new three.CanvasTexture(canvas)
   texture.colorSpace = three.SRGBColorSpace
   texture.minFilter = three.NearestFilter
   texture.magFilter = three.NearestFilter
@@ -71,6 +115,9 @@ export async function threeVectorLayer(
   })
   return {
     object: new three.Mesh(geometry, material),
+    update: updater(input, canvas, () => {
+      texture.needsUpdate = true
+    }),
     dispose() {
       material.dispose()
       geometry.dispose()

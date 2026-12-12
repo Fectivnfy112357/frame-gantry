@@ -161,6 +161,48 @@ test('CT-QC-04 操作链：触发→状态可算，触发→首次可见没有�
   assert.ok((op.firstVisible.reason ?? '').includes('合成见证'))
 })
 
+test('CT-EXT-03-01 实际装配相机冲突降级，操作 ID 冲突仍由 R1 拒绝', async () => {
+  const d = doc({
+    components: [
+      {
+        path: 'flight',
+        component: { id: 'shot.scale-flight', version: '1.0.0' },
+        stage: 'three',
+        slots: { speed: 12, altitude: 0.5 }
+      }
+    ],
+    camera: {
+      plan: { id: 'independent', unit: 'declared-scene-unit', shots: [{ span: [0, 24], rig: 'dolly' }] },
+      shots: [
+        {
+          from: 0,
+          to: 23,
+          subject: 'flight',
+          reference: { stage: 'three' },
+          scale: { subjectHeight: 1.6, referenceHeight: 1, unit: 'meter', framing: 0.3 },
+          view: { azimuth: 0, elevation: 0, fov: 35 }
+        }
+      ]
+    }
+  } as Partial<AssemblyDoc>)
+  const compiled = await compile('dual-camera', d)
+  const record = readStructureRecord(compiled.artifact)!
+  assert.equal(record.camera.status, 'declared-unconfirmed')
+  assert.ok(record.conflicts.some((c) => c.key === 'camera/0'))
+  const op = {
+    id: 'reveal',
+    trigger: { frame: 2 },
+    source: { path: 'a', frame: 3 },
+    state: { path: 'b', frame: 9 },
+    visible: ['b']
+  }
+  await assert.rejects(
+    () =>
+      compile('op-dup', doc({ operations: [op, { ...op, state: { path: 'b', frame: 10 } }] } as Partial<AssemblyDoc>)),
+    (err: unknown) =>
+      (err as { faults?: { code: string }[] }).faults?.some((f) => f.code === 'E_ASM_R1_ID_DUPLICATE') === true
+  )
+})
 test('CT-QC-04 冲突落进记录并把该节降级（不是只返回 conflicts 就完事）', () => {
   // 先把相机节造成「已证实」，否则「降级」无从谈起（未证实的节不该被改成另一种未证实）。
   const base = {

@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+候选装配链的 SDK 返回 `finalFrames`，CLI 的 JSON 返回 `framesDir`。使用这些字段读取分层合成与全片调色后的 PNG。辅助页归入 `capture-pages/`，主入口独占工程根的合成页。项目未提供同名主题时，字体随主题从工具链根加载。
+
 候选组件可在 mount 使用 `dom.vectorLayer` 或 `pixi.vectorLayer`，沿用 three 的矢量声明。SVG 几何属性投错元素会报 `E_DOM_ATTR_UNKNOWN`。复杂文字按浏览器实际排版，取消按字符宽度之和判断回退的做法。
 
 ### 收尾批（EXT-06 分数倍默认臂、QP3-05/EXT-09 字体事实、QP3-04 曝光采样内部链、EXT-04 透明证明；未冻结候选、未切生产入口、未发布）
@@ -92,14 +94,13 @@
   调色只作用在这些层上；碰到显示参考层（`pixi`／`dom`）必须同时写 `includesDisplayReference: true`
   （否则 `E_GRADE_LAYERS_DISPLAY_REF`）。**`fglut/1.0.0` 资产逐字不变**，旧解析器遇到 1.1.0 明确报
   `E_GRADE_LUT_VERSION`，不会把它当成 `scene`。
-- **层组调色的产物形态**：编译期为每个实际用到的层产出独立合成页（`index.layer-<id>.html`），
+- **层组调色的产物形态**：编译期为每个实际用到的层产出独立合成页（`capture-pages/index.layer-<id>.html`），
   runtime 在同一段、同一批绝对帧上逐层捕获（`<段目录>/layers/<层>`），续渲要求层集合、页摘要与
   每层 `1..N` 帧序列都一致（段帧本身也从「计数相等」改为「编号集合恰好 1..N」）；声明了本片不存在的层在编译期报 `E_GRADE_LAYERS_NO_SUCH_LAYER`，
   不再出现「声明了却没有作用对象」的无声出片。
 - **合成只认真实序列**：postprocess 先验每个输入层恰好是 `1..N`（各层等长），合成结果写进每次新建的唯一目录（不复用、不删除已存在目录），
   并按编号集合复核输出；缺帧、旧图残留、短输入被补末帧都不再能冒充完整序列。
-- **three 层按整片页原样捕获**：不为分层把 three 画布切成 alpha（仍是 `alpha:false` 加主题底色），
-  层组合成因此不会改变未被调色的 three；DOM／pixi 的源 alpha 保留。
+- DOM 与 Pixi 分层捕获保留源 alpha。
 - **`renderFilm` 现在共用同一套调色接线**：全片臂与层组臂都由编译产物携带的作用链/绑定驱动，
   分段逐段合成后再编码；`renderFilm(format: none)` 在层组声明下报 `E_GRADE_LAYERS_REQUIRE_ENCODE`。
   帧序列出口（`--format=png-sequence`）与只交捕获帧的 `renderFrames` 同样拒绝。
@@ -108,18 +109,7 @@
   分段路径会把逐段合成结果按整片编号硬链成 `frames/final`，交付包不再指向未调色的捕获帧。
 - **等价性未验证**：按层调色后重新合成的画面与单趟直渲的逐像素等价性**尚未测量**；
   本段不声称画面等价，等价性需另做像素比对（含 DOM 文字在透明底上的抗锯齿差异）。
-- **层可分离性由宿主输出能力决定，不由 LUT 条数决定**：不切透明时 three 块不透明（renderer `alpha:false`，
-  合成趟五个 pass 的 `gl_FragColor` 都写死 alpha 1.0，`post.enabled` 恒为 true，没有能保 alpha 的原生直渲分支），
-  画布内非几何像素就是 `color.surface`。两种能力：**统一映射**（同一条 LUT 作用 three 与 backdrop 两个块，
-  每个可见像素各调一次，等价整帧调一次；不切捕获，放行，但不声称两者同一表面）；**独立调色**
-  （两者各一条不同 LUT）在「两者同时可见」的帧段把 `index.layer-three.html` 切到**透明捕获**
-  （`captureAlpha`：`alpha:true`、清屏 alpha 0、无 `scene.background`、合成趟换成末行 alpha = `uScene.a` 的变体；
-  正式合成趟字符串不变），three 块只交几何体覆盖、背景归 backdrop 层。互不同时的镜头（满幅 3D 的镜头、
-  只有背景的镜头）仍用不透明捕获，成片逐位不变。旧判据 `E_GRADE_LAYERS_NOT_SEPARABLE`（按声明条数判）已废弃。
-  只声明 `backdrop` 时保留不透明捕获：调的是铺底容器块，画布内烘入底色不在范围内。
-  **透明捕获的分层合成等价性未测量**，不声称与单趟直渲逐像素等价。
-  只有静态可证 three 在片长内每一帧都联合盖满画幅（按活动窗口逐段判定）时，单独调 backdrop 才报
-  `E_GRADE_LAYERS_OCCLUDED`；证明不足时允许。`layers: ["three"]` 的语义是「three 画布输出（含烘入底色/后效）」，不是「仅几何」。
+- **three 与铺底分离**。层组 LUT 涉及 three 或 backdrop 时，活动 three 实例在独立捕获页上清屏为透明，合成趟保留几何覆盖的 alpha。即使画布满幅，空白处也能露出铺底。整片原始捕获不变。
 - **合成输出不复用旧目录**：每次在请求路径旁新建唯一目录（`composited`、`composited-1`…），不递归删除任何已有目录；
   调用方使用返回路径，失败残留不会被当作本次结果。
 - **链与绑定不一致直接拒绝**：有绑定无作用链、有层组声明无绑定、声明层未被捕获分别报

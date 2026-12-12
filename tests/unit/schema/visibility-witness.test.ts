@@ -96,12 +96,25 @@ test('UT-QC-07 同帧读数冲突：不择一，保留未证实并指出冲突�
   const left = witness('a', [0, 1, 1, 1, 1])
   const right = witness('a', [0, 2, 1, 1, 1])
   const next = applyVisibilityWitness(record, [left, right])
+  assert.equal(next.operations.status, 'declared-unconfirmed')
+  assert.deepEqual(
+    next.conflicts.map((c) => c.key),
+    ['operation/op-conflict/visible/a/1']
+  )
   const hit = (next.operations.value as OperationLatency[])[0]!
   assert.equal(hit.firstVisible.status, 'declared-unconfirmed')
   assert.match(hit.firstVisible.reason!, /不同读数/)
   assert.match(hit.firstVisible.reason!, /\b1\b/)
 })
 
+test('UT-EXT-03-05 只比较操作窗口内的见证，像素总数不同也算冲突', () => {
+  const record = recordWith([op('op-window', ['a'], 2, 4)])
+  const left = witness('a', [1, 2, 3, 4, 5])
+  const right = witness('a', [9, 8, 3, 4, 5])
+  assert.equal(applyVisibilityWitness(record, [left, right]).conflicts.length, 0)
+  const resized = { ...right, frames: right.frames.map((f) => ({ ...f, totalPixels: 200 })) }
+  assert.equal(applyVisibilityWitness(record, [left, resized]).conflicts.length, 3)
+})
 test('UT-QC-07 纯函数：不改入参记录，窗口外帧不参与覆盖判定', () => {
   const record = recordWith([op('op-window', ['a'], 2, 4)])
   const before = JSON.stringify(record)

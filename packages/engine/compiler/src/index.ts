@@ -571,7 +571,10 @@ export async function compilePlan(
   // 声明文本：项目里写在实例 slots 里的字符串（组件运行时可能再拼，那部分由页面侧按实际文本判）。
   const declaredTexts: string[] = []
   for (const inst of instances) collectSlotText(inst.slots, 0, declaredTexts)
-  const fontResult = emitFontFaces(opts.theme, opts.themeId, opts.repoRoot, workDir, opts.themeFonts, declaredTexts)
+  const fontRoot = existsSync(join(opts.repoRoot, 'components/themes', opts.themeId, 'theme.json'))
+    ? opts.repoRoot
+    : toolchainRoot
+  const fontResult = emitFontFaces(opts.theme, opts.themeId, fontRoot, workDir, opts.themeFonts, declaredTexts)
   const themeCss = (opts.themeCss ?? themeToCss(opts.theme)) + (fontResult.css ? '\n' + fontResult.css : '')
   const mediaList = (plan as unknown as { mediaTracks?: Array<{ src: string; role: string }> }).mediaTracks ?? []
   const media = mediaList.map((m, i) => {
@@ -664,6 +667,7 @@ export async function compilePlan(
   // 层组作用域需要**真实分层产物**：整片页只有一个合成面，按它调色只能是全片。
   // 这里为每个实际用到的层产出自己的合成页（共用脚本/资产，只差「显示哪一层」），
   // 并把这批页的字节身份绑到产物上。未声明层组时一个文件都不多产。
+  const exposureLayers = new Map<string, string>()
   if (gradeChain.layers.length > 0) {
     const used = new Set<CaptureLayerId>(['backdrop'])
     for (const h of hostInstances) if (h.hostLayer) used.add(h.hostLayer)
@@ -749,7 +753,7 @@ export async function compilePlan(
     for (const id of layers) {
       // 透明捕获**逐实例**判：只有在该帧段活动的 three 实例才切，不是「一处命中整页全切」。
       // 其它层的页字节不变，整片页永不走这条分支。
-      const page = renderHostHtml(
+      const layerInput =
         id === 'three' && needsSeparatedCapture
           ? {
               ...hostInput,
@@ -759,8 +763,10 @@ export async function compilePlan(
               )
             }
           : { ...hostInput, layerFilter: id }
-      )
-      const file = join(workDir, 'index.layer-' + id + '.html')
+      const page = renderHostHtml({ ...layerInput, captureSubdir: true })
+      if (opts.subframe) exposureLayers.set(id, renderHostHtml({ ...layerInput, subframe: true, captureSubdir: true }))
+      mkdirSync(join(workDir, 'capture-pages'), { recursive: true })
+      const file = join(workDir, 'capture-pages/index.layer-' + id + '.html')
       writeFileSync(file, page)
       entries[id] = {
         file,
@@ -778,9 +784,10 @@ export async function compilePlan(
 
   // QP3-04：子帧页只在编译选项显式要求时多产一份（内部运动模糊链）；整片页不受影响。
   if (opts.subframe === true) {
-    const exposureFile = join(workDir, 'index.exposure.html')
-    writeFileSync(exposureFile, renderHostHtml({ ...hostInput, subframe: true }))
-    attachExposurePage(artifact, exposureFile)
+    mkdirSync(join(workDir, 'capture-pages'), { recursive: true })
+    const exposureFile = join(workDir, 'capture-pages/index.exposure.html')
+    writeFileSync(exposureFile, renderHostHtml({ ...hostInput, subframe: true, captureSubdir: true }))
+    attachExposurePage(artifact, exposureFile, exposureLayers)
   }
 
   return artifact

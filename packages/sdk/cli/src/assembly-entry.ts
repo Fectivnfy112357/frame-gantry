@@ -10,8 +10,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { compileAssembly } from '@framegantry/compiler'
-import { buildHyperframesArgv, renderArtifact } from '@framegantry/runtime'
-import { inspectFilm, loadTheme } from '@framegantry/sdk'
+import { buildHyperframesArgv, renderArtifact, inspectFilm, loadTheme } from '../../api/src/assembly-entry.ts'
 import { RefuseError } from '@framegantry/schema'
 
 const USAGE = [
@@ -153,6 +152,7 @@ async function main(argv: string[]): Promise<void> {
     throw err
   }
   let frames = 0
+  let framesDir: string | undefined
   if (cmd === 'render') {
     const argvOut = buildHyperframesArgv({
       compositionFile: compiled.artifact.entry,
@@ -164,19 +164,22 @@ async function main(argv: string[]): Promise<void> {
       envDrift: flag('env-drift')
     })
     const rendered = await renderArtifact(compiled.artifact, compiled.plan, {
-      root,
+      root: existsSync(join(root, 'node_modules/.bin/hyperframes')) ? root : toolchainRoot,
       outDir,
       workers: Number(opt('workers') ?? 1),
       envDrift: flag('env-drift'),
       argv: argvOut
     })
-    frames = rendered.first.frames.count
+    frames = rendered.finalFrames.count
+    framesDir = rendered.finalFrames.dir
+    if (frames !== compiled.plan.durationFrames) throw new Error('E_FINAL_FRAME_COUNT')
   }
   const payload = {
     entry: 'assembly',
     requested: cmd,
     exitCode: 12,
     frames,
+    framesDir,
     status: 'unverified',
     deliverable: false,
     assemblyVersion: compiled.doc.assemblyVersion,

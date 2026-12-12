@@ -77,10 +77,10 @@ export interface PixiTextureSource {
   dispose(): void
 }
 
-import { buildVectorLayer, type VectorLayerSpec } from './vector-layer.ts'
-import { pixiVectorLayer } from './vector-surface.ts'
+import type { VectorLayerSpec } from './vector-layer.ts'
+import { prepareVector, type VectorClock, pixiVectorLayer } from './vector-surface.ts'
 export interface PixiAdapterApi {
-  vectorLayer(spec: VectorLayerSpec): Promise<{ dispose(): void }>
+  vectorLayer(spec: VectorLayerSpec, clock?: VectorClock): Promise<{ dispose(): void }>
   app: unknown
   stage: any
   PIXI: unknown
@@ -321,22 +321,25 @@ export function installPixiRuntime(win: PixiHostWindow): {
       }
     }
 
+    const updates = new Set<(frame: number) => void>()
     const api: PixiAdapterApi = {
       app,
       stage: app.stage,
       PIXI,
       texture,
-      async vectorLayer(spec) {
+      async vectorLayer(spec, clock) {
         const layer = await pixiVectorLayer(
           PIXI,
-          buildVectorLayer(spec, (token) => api.color(token))
+          prepareVector(spec, (token) => api.color(token), clock)
         )
         const [x, y] = spec.position ?? [0, 0, 0]
         layer.object.position.set(x, y)
         layer.object.scale.set(spec.scale ?? 1)
         app.stage.addChild(layer.object)
+        if (layer.update) updates.add(layer.update)
         return {
           dispose() {
+            if (layer.update) updates.delete(layer.update)
             app.stage.removeChild(layer.object)
             layer.dispose()
           }
@@ -352,6 +355,7 @@ export function installPixiRuntime(win: PixiHostWindow): {
         return cfg.tokens[token] ?? null
       },
       render(frameIndex?: number) {
+        for (const update of updates) update(frameIndex ?? 0)
         const f = filters['crt']
         // CRT 的扫描相位只由帧号给：不累加、不读墙钟
         if (f && typeof frameIndex === 'number') f.uniforms.time = frameIndex

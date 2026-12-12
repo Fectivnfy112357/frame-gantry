@@ -18,7 +18,8 @@ export async function compileAssembly(
 ): ReturnType<typeof compileAssemblyCore> {
   return compileAssemblyCore(input, { ...opts, candidate: true })
 }
-export { renderArtifact, buildHyperframesArgv } from '@framegantry/runtime'
+export { renderArtifact } from './assembly-render.ts'
+export { buildHyperframesArgv } from '@framegantry/runtime'
 export { inspectFilm } from './inspect.ts'
 export type { DiagnosticReport, InspectFilmOptions } from './inspect.ts'
 export { describe } from './describe.ts'

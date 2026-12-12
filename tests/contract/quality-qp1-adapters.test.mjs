@@ -87,6 +87,34 @@ test('CT-VECTOR-PIXI-01 Pixi 挂载锚点连线，整层遮罩只保留中段', 
   assert.deepEqual(px(png, 48, 20), [255, 255, 255])
 })
 
+test('CT-VECTOR-SEEK-01 Pixi 与 three 同步重绘粒子与弧长标记，逆向 seek 保留动态遮罩', opts, async () => {
+  const png = await capture(
+    `
+ import * as PIXI from 'pixi.js'
+ import * as THREE from 'three'
+ import {installPixiRuntime} from './packages/engine/compiler/src/adapters/pixi-page.ts'
+ import {installThreeRuntime} from './packages/engine/compiler/src/adapters/three-page.ts'
+ ;(async()=>{
+ const cfg={width:48,height:64,tokens:{ink:'#ff0000'},clearColor:'#000000',instancePath:'a',material:{clearcoat:null,transmission:null,ior:null,roughness:.5,metalness:0},post:{enabled:false,bloom:{threshold:1,strength:0},grain:0,vignette:0},shadows:{enabled:false},camera:{position:[0,0,32],lookAt:[0,0,0],near:.1,far:100,fov:90}}
+ const pixi=installPixiRuntime({PIXI,document}).create(document.body,cfg)
+ const three=installThreeRuntime({THREE,document,console}).create(document.body,cfg)
+ const fill={kind:'solid',token:'ink'}
+ const marker={kind:'marker',points:[[8,16],[40,16]],radius:6,fill}
+ const particles={kind:'particles',field:{count:1,originX:8,originY:48,velocityX:8,velocityY:0,jitter:0,seed:3,gravity:0,lifeFrames:100},radius:6,fill}
+ for(const api of [pixi,three]){
+ await api.vectorLayer({width:48,height:64,atoms:[marker,particles],mask:[{...marker,radius:4},{kind:'arc',center:[24,48],radius:22,sweep:360,fill}]},{fps:24,frames:5})
+ api.render(4);api.render(0);api.render(1.5)
+ }
+ })().then(()=>window.qp1Done='ok',e=>window.qp1Done=String(e))
+ `,
+    'vector-seek'
+  )
+  for (const offset of [0, 48])
+    for (const y of [16, 48]) {
+      assert.deepEqual(px(png, offset + 20, y), [255, 0, 0])
+      for (const x of [8, 40]) assert.notDeepEqual(px(png, offset + x, y), [255, 0, 0])
+    }
+})
 test('CT-QP1-03 盒体积分随遮挡截断，世界线网可见', opts, async () => {
   const png = await capture(
     "import * as T from 'three';import {attachBoxEffects} from './packages/engine/compiler/src/adapters/box-effects.ts';" +

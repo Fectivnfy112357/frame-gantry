@@ -795,6 +795,7 @@ export async function compileAssembly(input: unknown, opts: AssemblyCompileOptio
     : null
   // A03：声明曲线 + 绑定量 → 逐帧响应值，按实例注入宿主（组件在 drawAt 读 ctx.response）。
   const responseTrack = solveResponseTrack(doc)
+  const themeFonts = opts.themeFonts ?? opts.theme?.fonts
   const artifact = await compilePlan(
     resolved.plan,
     resolved.instances,
@@ -806,7 +807,7 @@ export async function compileAssembly(input: unknown, opts: AssemblyCompileOptio
       componentDirs: resolved.componentDirs,
       theme,
       themeId: opts.themeId,
-      ...(opts.themeFonts ? { themeFonts: opts.themeFonts } : {}),
+      ...(themeFonts ? { themeFonts } : {}),
       assembly: {
         version: ASSEMBLY_VERSION,
         digest: assemblyDigest(doc),

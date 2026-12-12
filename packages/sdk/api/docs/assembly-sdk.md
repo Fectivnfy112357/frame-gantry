@@ -47,6 +47,32 @@
 - CRT 曲率（**raster.crt** 的几何层）：`ctx.raster.crtCurvature(img, { curvature })`。`curvature = 1` 是中性（逐字节不变），`> 1` 是桶形鼓起（强度 = curvature − 1），`< 1` 按中性处理；采样越界按边缘外扩，只写面板内部。`atom.crt` 的 `curvature` 槽位可覆盖主题令牌 `raster.crt.curvature`。
 - 主题来自 `components/themes/<id>`；覆盖只接受 token 名。
 
+## 矢量层和逐帧采样
+
+在 DOM 组件的 `mount(state, opts)` 中声明沿折线移动的标记。主题和组件清单都要提供 `color.accent`，实例长度至少两帧。
+
+```js
+opts.dom.vectorLayer({
+  width: 320,
+  height: 180,
+  holdSeconds: 0,
+  atoms: [{
+    kind: 'marker',
+    points: [[20, 90], [60, 90], [300, 90]],
+    radius: 6,
+    fill: { kind: 'solid', token: 'color.accent' }
+  }]
+})
+```
+
+Pixi 使用 `await opts.pixi.vectorLayer(spec)`，three 使用 `await opts.vectorLayer(spec)`。DOM 按容器等比居中，Pixi 的位置是左上角，three 的位置是平面中心。三种入口都支持多轮廓 path、arc、命名面板间的 route、沿弧长的 marker 和 particles。可用 `clip: [x,y,w,h]` 裁剪，或用 `mask` 声明另一组原子，以其合成 alpha 作用于本层。遮罩和内容共享粒子预算。时钟由宿主根据实例起点和帧率提供，跳帧时重新计算。三维体积与遮挡仅支持显式世界盒。
+
+## 读取输出
+
+`renderArtifact` 返回的 `first.frames` 是原始捕获，`finalFrames.dir` 是最终序列目录。CLI 使用 `render --assembly ... --json` 返回的 `framesDir`。不要拼接固定的合成目录名。层组 LUT 只修改指定层的 RGB，按宿主顺序合成后再应用全片 LUT。涉及 DOM 或 Pixi 的层组及全片 LUT 必须声明 `includesDisplayReference: true`。捕获成功仍返回 12。
+
+主题声明的字体相对该主题目录解析，工程主题整体优先。浏览器负责文本成形与换行，声明字体缺字会报告 `E_FONT_GLYPH_MISSING`。HTML 盒尺寸使用样式，SVG 几何属性只适用于对应的图元。
+
 ## 阶段与空值
 
 - 阶段由清单 `modality/capabilities` 决定；three 需要 `requiresThree`。未知阶段不换臂。

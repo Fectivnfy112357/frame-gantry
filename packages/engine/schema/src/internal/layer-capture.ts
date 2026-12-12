@@ -20,7 +20,7 @@ export { CAPTURE_LAYER_ORDER, DISPLAY_REFERENCE_LAYERS } from './layer-ids.ts'
 export const LAYER_CAPTURE_VERSION = 'qpl/1.0.0'
 
 export interface LayerCaptureEntry {
-  /** 该层的合成页绝对路径（与 artifact.entry 同目录，命名 index.layer-<id>.html） */
+  /** 该层的合成页绝对路径（位于 artifact.entry 旁的 capture-pages 子目录，命名 index.layer-<id>.html） */
   file: string
   /** 合成页文件字节的 sha256：runtime 起浏览器前重算，不符即拒绝 */
   digest: string

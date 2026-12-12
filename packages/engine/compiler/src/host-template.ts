@@ -46,7 +46,7 @@ export interface HostInstance {
   layer: number
   /**
    * 该实例落在哪个**捕获层**（EXT-04）：由 layer 换算，与 z-index 同源。
-   * 分层捕获页按它写 data-layer（CSS 据此隐藏别的层）；整片页不写这个属性。
+   * 分层捕获页按它写 data-fg-layer（CSS 据此隐藏别的层）；整片页不写这个属性。
    */
   hostLayer?: CaptureLayerId
   /**
@@ -88,6 +88,8 @@ export interface HostTemplateInput {
    * 缺省（undefined）= 整片页，页面标记与行为逐位不变。
    */
   layerFilter?: CaptureLayerId
+  /** 辅助合成页与主入口共享资源根。 */
+  captureSubdir?: boolean
   /**
    * 子帧页（QP3-04）：宿主按**真实小数时间**绘制（`tl.time() * FPS`），不四舍五入到整数帧。
    * 缺省 false = 整片页的绘制时间口径逐字不变（整数帧）。
@@ -153,7 +155,7 @@ export function renderHostHtml(input: HostTemplateInput): string {
         ' data-instance="' +
         esc(i.instancePath) +
         '"' +
-        (layerFilter !== undefined ? ' data-layer="' + layerOf + '"' : '')
+        (layerFilter !== undefined ? ' data-fg-layer="' + layerOf + '"' : '')
       if (!i.rect && !i.layout)
         return '<div class="__inst" id="' + id + '"' + dataAttr + ' style="z-index:' + String(i.layer) + '"></div>'
       const box = i.rect ?? { x: 0, y: 0, w: plan.compositionWidth, h: plan.compositionHeight }
@@ -217,6 +219,7 @@ export function renderHostHtml(input: HostTemplateInput): string {
   return [
     '<!doctype html>',
     '<html lang="en"><head><meta charset="utf-8">',
+    ...(input.captureSubdir ? ['<base href="../">'] : []),
     preload,
     '<style>',
     'html,body{margin:0;padding:0;background:' + pageBg + ';overflow:hidden}',
@@ -246,7 +249,7 @@ export function renderHostHtml(input: HostTemplateInput): string {
             ' !important}' +
             (layerFilter === 'backdrop'
               ? '.__inst{visibility:hidden !important}'
-              : '.__inst:not([data-layer="' + layerFilter + '"]){visibility:hidden !important}') +
+              : '.__inst:not([data-fg-layer="' + layerFilter + '"]){visibility:hidden !important}') +
             (layerFilter !== 'backdrop' ? '#__backdrop{display:none !important}' : '')
         ]
       : []),
@@ -453,7 +456,7 @@ function bootstrap(
     '      post: function (kind) { return o.threeApi.post(kind) },',
     '      boxEffects: function (spec) { try { return o.threeApi.attachBoxEffects(spec); } catch (e3b) { fatal(e3b); return null; } },',
     // 受控矢量原子层（EXT-08）：声明 → 受控原子 → 受控栅格表面 → 可信纹理进 three
-    '      vectorLayer: function (spec) { return o.threeApi.vectorLayer(spec) },',
+    '      vectorLayer: function (spec) { return o.threeApi.vectorLayer(spec,{fps:FPS,frames:o.inst.e-o.inst.s}) },',
     // 加载器只在 mount 期可用：模型/贴图/环境都由受控入口创建，组件不自己 new 加载器
     '      model: function (url) { return o.threeApi.loadModel(url) },',
     '      texture: function (url, role) { return o.threeApi.loadTexture(url, role) },',
@@ -472,13 +475,14 @@ function bootstrap(
     '        filter: function (name) { return o.pixiApi.filter(name) },',
     '        color: function (token) { return o.pixiApi.color(token) },',
     // 受控纹理源（pixi.texture-source）：画布/纹理/精灵由适配器持有，组件只写像素缓冲
-    '        texture: function (spec) { return o.pixiApi.texture(spec) }, vectorLayer: function(spec){return o.pixiApi.vectorLayer(spec)}',
+    '        texture: function (spec) { return o.pixiApi.texture(spec) }, vectorLayer: function(spec){return o.pixiApi.vectorLayer(spec,{fps:FPS,frames:o.inst.e-o.inst.s})}',
     '      }',
     '    }',
     '  }',
     // QP3-04：f 可以是**小数帧时**（子帧页）。整数键的查表（相机轨）必须落到帧号，
     // 而 ctx 的 frameIndex / filmTime 保留真实时间——四舍五入会把子帧渲染成同一整数帧。
     '  function drawAt(f) {',
+    ...(subframe ? ['    /*FG_EXPOSURE_TIME*/'] : []),
     '    window.__renderSdk.frame = f;',
     '    var fk = Math.floor(f);',
     '    for (var k in components) {',
@@ -486,7 +490,7 @@ function bootstrap(
     '      var active = f >= o.inst.s && f < o.inst.e;',
     '      o.el.style.visibility = active ? "visible" : "hidden";',
     '      if (!active) continue;',
-    '      o.draws++; o.vectors.forEach(function(draw){draw(fk-o.inst.s)});',
+    '      o.draws++; o.vectors.forEach(function(draw){draw(f-o.inst.s)});',
     '      window.__renderSdk.drawCounts[o.inst.p] = o.draws;',
     '      try {',
     '        o.c.drawAt(ctxFor(o, f));',
@@ -619,6 +623,12 @@ function bootstrap(
     '  }'
   ]
 
+  // 先登记字体加载，再构建和注册时间线。没有字体时不注入测量逻辑。
+  lines.push(
+    fontFacts.length
+      ? '  var FONTS = ' + JSON.stringify(fontFacts) + ';' + FONT_READY_INLINE + ' __fgAwaitFonts(FONTS);'
+      : '  var FONTS = [];'
+  )
   if (faults.includes('no-notimeline')) {
     lines.push(
       '  var tl = { paused: true, time: function(){ return 0; }, duration: function(){ return DURATION / FPS; }, pause: function(){}, seek: function(){}, progress: function(){ return 0; }, kill: function(){} };'
@@ -638,11 +648,6 @@ function bootstrap(
   }
 
   // §3.4 就绪聚合：所有 mount + 所有资产加载。失败一次报全；任一失败都不进入绘制。
-  // QP3-05：字体就绪进 __ready（单行，贴住宿主行数预算）。没有声明字体时 FONTS 为空，
-  // 这一行只多一次空循环，页面行为不变。
-  lines.push(
-    '  var FONTS = ' + JSON.stringify(fontFacts) + ';' + FONT_READY_INLINE + ' if (FONTS.length) __fgAwaitFonts(FONTS);'
-  )
   lines.push('  ' + READY_AGGREGATION_SOURCE)
   lines.push('  window.__renderSdk.ready = null;')
   lines.push(

@@ -29,7 +29,7 @@
 | `RenderPlan` | 计划阶段冻结的全片计划，是下游唯一真相与门禁比对基准；不对外暴露 |
 | `BuildArtifact` | 编译产物：宿主页面与样式、组件闭包、资产目录、结构标记、被注入资源清单、主题注入结果 |
 | `OutputArtifact` | 输出产物：帧序列、日志、请求日志、耗时、渲染环境实测值、音频复测数据 |
-| `FrameSequence` | 无损 PNG 帧序列与其命名、计数、尺寸事实 |
+| `FrameSequence` | 无损 PNG 帧序列与其命名、计数、尺寸事实。候选 SDK 用 `first.frames` 表示原始捕获，`finalFrames` 表示调色合成后的输出序列 |
 | `FinalMedia` | 封装后的成片与音轨复测数据 |
 | `ValidationReport` | 校验层产出的报告：规则、观测值、限值、证据、帧区间与归因对象 |
 | fingerprint | 承诺边界的载体。只有 fingerprint 相同的两份产物才允许逐位比较；只允许加字段 |

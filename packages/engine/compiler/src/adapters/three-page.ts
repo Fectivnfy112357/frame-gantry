@@ -2,8 +2,8 @@ import type { ThreeInstanceConfig } from './three.ts'
 import { COLOR_V1, SCENE_OUTPUT_GLSL, patchCustomToneMapping } from '../color/v1.ts'
 import { attachBoxEffects as attachBoxEffectsImpl, assertBoxEffectsCameraPoses } from './box-effects.ts'
 import type { BoxEffectSpec, CameraPose } from './box-effects.ts'
-import { buildVectorLayer, type VectorLayerSpec } from './vector-layer.ts'
-import { threeVectorLayer } from './vector-surface.ts'
+import type { VectorLayerSpec } from './vector-layer.ts'
+import { prepareVector, type VectorClock, threeVectorLayer } from './vector-surface.ts'
 
 /**
  * 页面侧 three 运行时（架构 4.2 的 three 通道）。
@@ -203,7 +203,7 @@ export interface ThreeAdapterApi {
    * 受控矢量原子层（EXT-08）：组件声明原子 → 引擎建受控原子 → **受控栅格表面**光栅化
    * → 可信纹理进 three 合成。组件不 import 任何包、不自己算弧、不暴露画布。
    */
-  vectorLayer(spec: VectorLayerSpec): Promise<{ object: unknown; dispose(): void }>
+  vectorLayer(spec: VectorLayerSpec, clock?: VectorClock): Promise<{ object: unknown; dispose(): void }>
   dispose(): void
 }
 
@@ -591,6 +591,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       return new Error(what + ' load failed: ' + url + ': ' + String((err as Error)?.message ?? err))
     }
 
+    const updates = new Set<(frame: number) => void>()
     const api: ThreeAdapterApi = {
       scene,
       camera,
@@ -772,10 +773,10 @@ export function installThreeRuntime(win: ThreeHostWindow): {
        * 受控矢量原子层（EXT-08）：声明 → 受控原子 → 受控栅格表面（SVG 光栅化）→ 可信纹理。
        * 走的是既有 vector surface 通道，不另写 SVG→three 几何转换器。
        */
-      async vectorLayer(spec: VectorLayerSpec) {
+      async vectorLayer(spec, clock) {
         const layer = await threeVectorLayer(
           THREE as never,
-          buildVectorLayer(spec, (token) => cfg.tokens?.[token] ?? null)
+          prepareVector(spec, (token) => cfg.tokens?.[token] ?? null, clock)
         )
         const scale = spec.scale ?? 1
         const object = layer.object as {
@@ -785,7 +786,15 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         object.scale?.set(scale, scale, 1)
         if (spec.position) object.position?.set(spec.position[0], spec.position[1], spec.position[2])
         scene.add(layer.object)
-        return layer
+        if (layer.update) updates.add(layer.update)
+        return {
+          object: layer.object,
+          dispose() {
+            if (layer.update) updates.delete(layer.update)
+            scene.remove?.(layer.object)
+            layer.dispose()
+          }
+        }
       },
       loadModel(url) {
         return track(
@@ -838,6 +847,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         )
       },
       render(frameIndex?: number) {
+        for (const update of updates) update(frameIndex ?? 0)
         frames++
         const f = typeof frameIndex === 'number' ? frameIndex : frames
         // 帧号派生的 uniform 只在 render 时刷新：组件不持有任何跨帧状态

@@ -8,9 +8,16 @@
  * 边界：挂在构建产物上的**不可枚举**属性——不序列化进 run-manifest / fingerprint / 报告，
  * 不是对外契约。没有声明（`subframe` 关）时一个文件都不多产。
  */
+import { readFileSync } from 'node:fs'
+const templates = new WeakMap<object, ReadonlyMap<string, string>>()
 const EXPOSURE_PAGE_PROP = 'exposurePage'
 
-export function attachExposurePage(artifact: object, file: string): void {
+export function attachExposurePage(
+  artifact: object,
+  file: string,
+  layers: ReadonlyMap<string, string> = new Map()
+): void {
+  templates.set(artifact, new Map([...layers, ['', readFileSync(file, 'utf8')]]))
   Object.defineProperty(artifact, EXPOSURE_PAGE_PROP, {
     value: file,
     enumerable: false,
@@ -19,7 +26,15 @@ export function attachExposurePage(artifact: object, file: string): void {
   })
 }
 
-export function readExposurePage(artifact: object): string | undefined {
+export function readExposurePage(artifact: object, time?: number, layer = ''): string | undefined {
+  if (time !== undefined) {
+    if (!Number.isFinite(time) || time < 0) throw new Error('E_EXPOSURE_FRAME')
+    const source = templates.get(artifact)?.get(layer)
+    const marker = '/*FG_EXPOSURE_TIME*/'
+    if (!source || source.split(marker).length !== 2) throw new Error('E_EXPOSURE_TEMPLATE')
+    // HyperFrames 将起止秒量化到整数帧。所有 seek（包括首次 ready）都必须使用同一个精确姿态。
+    return source.replace(marker, 'f = ' + String(time) + ';')
+  }
   const value = (artifact as Record<string, unknown>)[EXPOSURE_PAGE_PROP]
   return typeof value === 'string' ? value : undefined
 }

@@ -36,7 +36,7 @@ function seeded(seed: number, salt: number): number {
  */
 export function particlesAt(spec: ParticleFieldSpec, frameIndex: number): ParticleSample[] {
   const out: ParticleSample[] = []
-  const t = Math.trunc(frameIndex)
+  const t = frameIndex
   const lifeFrames = Math.max(1, spec.lifeFrames)
   for (let i = 0; i < spec.count; i++) {
     const jx = spec.jitter === 0 ? 0 : (seeded(spec.seed, i * 2 + 1) - 0.5) * 2 * spec.jitter
@@ -45,7 +45,7 @@ export function particlesAt(spec: ParticleFieldSpec, frameIndex: number): Partic
       index: i,
       x: spec.originX + (spec.velocityX + jx) * t,
       y: spec.originY + (spec.velocityY + jy) * t + (spec.gravity * t * t) / 2,
-      life: Math.max(0, 1 - Math.trunc(frameIndex) / lifeFrames)
+      life: Math.max(0, 1 - t / lifeFrames)
     })
   }
   return out
@@ -71,5 +71,5 @@ export function particlesAtPhase(
     throw new Error('E_GAME_PARTICLE_BUDGET: particle count exceeds shared budget')
   }
   const phase = motionPhase(clock, frame)
-  return particlesAt(spec, phase * (clock.frames - 1))
+  return particlesAt(spec, clock.holdSeconds === 0 ? Math.min(frame, clock.frames - 1) : phase * (clock.frames - 1))
 }
