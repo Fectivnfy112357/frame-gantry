@@ -339,7 +339,7 @@ const expectedExports = [
 ].sort()
 const surfaceEntry = {
   id: 'sdk-export-surface',
-  kind: 'negative',
+  kind: 'surface',
   point: 'sdk-surface',
   argv: 'node probe.mjs（cwd=安装工程）',
   exit: surface.status,
@@ -358,7 +358,8 @@ results.push(surfaceEntry)
 console.log(surfaceEntry.id, surfaceEntry.ok ? 'OK' : 'MISMATCH', JSON.stringify(surfaceEntry.reading))
 
 const byPoint = results.reduce((acc, r) => {
-  acc[r.point] = acc[r.point] ?? { positive: [], negative: [] }
+  acc[r.point] = acc[r.point] ?? {}
+  acc[r.point][r.kind] = acc[r.point][r.kind] ?? []
   acc[r.point][r.kind].push({ id: r.id, ok: r.ok, exit: r.exit, code: r.code })
   return acc
 }, {})
@@ -367,15 +368,25 @@ const report = {
   generatedAt: new Date().toISOString(),
   candidate: { name: pkg.name, version: pkg.version, installedAt: pkgDir },
   definition:
-    '断点=装配入口按阶段切开的拒绝点（shape→resolve→bind→structure→capture）。每点给正反例：反例必须是指定退出码与 E_ASM_* 字段，正例必须只改一个字段就出片（12）。',
+    '断点=装配入口按阶段切开的拒绝点（shape→resolve→bind→structure→capture）。每点给正反例：反例必须是指定退出码与 E_ASM_* 字段；正例必须只改一个字段就出帧并返回 12（候选链语义：捕获成功、不可标合格）。shape / resolve / sdk-surface 三点没有自有正例，靠 pos-assembly-entry 共享基线（pointPairs 里写明了）。',
+  exitSemantics: {
+    note: '本批所有「出帧」正例的退出码都是 12（捕获成功、不可标合格）；没有一条到 0 或 deliverable:true。inspect 正例是 0（体检完成），不代表出片合格。',
+    accepted: [0, 12]
+  },
   pointPairs: Object.fromEntries(
     Object.entries(byPoint).map(([k, v]) => [
       k,
       {
-        positive: v.positive.map((x) => x.id),
-        negative: v.negative.map((x) => x.id),
+        positive: (v.positive ?? []).map((x) => x.id),
+        negative: (v.negative ?? []).map((x) => x.id),
+        surface: (v.surface ?? []).map((x) => x.id),
         positiveFallback:
-          v.positive.length === 0 ? (k === 'inspect' ? null : 'pos-assembly-entry（同一份图，只改该字段）') : null
+          (v.positive ?? []).length === 0 && k !== 'sdk-surface'
+            ? k === 'inspect'
+              ? null
+              : 'pos-assembly-entry（同一份图，只改该字段）'
+            : null,
+        positiveFallbackNote: k === 'sdk-surface' ? '导出面检查不配装配图正例：它直接 import 安装包并比对导出名' : null
       }
     ])
   ),

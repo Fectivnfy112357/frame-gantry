@@ -199,7 +199,7 @@ const rec = (entry) => {
       c: { exit: c.exit, frames: c.frames }
     },
     checks: {
-      frames: { ok: a.files === 12, reading: { exit: a.exit, frames: a.frames } },
+      frames: { ok: a.files === 12 && a.exit === 12, reading: { exit: a.exit, frames: a.frames, files: a.files } },
       domContributes: { ok: b.exit === 12 && diff(a, b), reading: { aVsThreeOnly: diff(a, b) } },
       threeContributes: { ok: c.exit === 12 && diff(a, c), reading: { aVsDomOnly: diff(a, c) } }
     },
@@ -281,6 +281,10 @@ const summary = {
       { id: 'dom+pixi', status: 'unreachable-in-candidate', evidence: 'combo-dom-pixi（pixi 一侧被拒）' },
       { id: 'three+pixi', status: 'unreachable-in-candidate', evidence: '同 dom+pixi：pixi 一侧无可用组件' }
     ]
+  },
+  exitSemantics: {
+    note: '所有出帧正例的退出码都是 12（捕获成功、不可标合格）；本轮没有 exit 0 或 deliverable:true。',
+    accepted: [12]
   },
   results
 }

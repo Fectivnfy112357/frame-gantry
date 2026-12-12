@@ -291,8 +291,17 @@ function checksFor(probe, runA, runB, statsA, statsB) {
   if (need.has('frames')) {
     push({
       name: 'frames',
-      ok: runA.frames === probe.window.count && runA.frameFiles.length === probe.window.count,
-      reading: { exit: runA.exit, frames: runA.frames, files: runA.frameFiles.length, expected: probe.window.count }
+      ok:
+        runA.frames === probe.window.count &&
+        runA.frameFiles.length === probe.window.count &&
+        (runA.exit === 12 || runA.exit === 0),
+      reading: {
+        exit: runA.exit,
+        exitAccepted: [0, 12],
+        frames: runA.frames,
+        files: runA.frameFiles.length,
+        expected: probe.window.count
+      }
     })
   }
   if (need.has('nonblank')) {
@@ -640,7 +649,7 @@ if (!finalize) {
     if (!existsSync(p)) throw new Error('missing row artifact (render first): ' + p)
     const entry = JSON.parse(readFileSync(p, 'utf8'))
     if (entry.availability === 'installed') {
-      const failed = entry.checks.filter((c) => c.required !== false && !c.ok)
+      const failed = entry.checks.filter((c) => (c.required !== false && !c.ok) || (c.name === 'armDiffers' && !c.ok))
       const arm = entry.checks.find((c) => c.name === 'armDiffers') ?? null
       entry.declaredInputEffect = arm === null ? 'no-declared-input-arm' : arm.ok ? 'visible' : 'inert'
       const v = visual.rows?.[row.row] ?? null
@@ -732,7 +741,15 @@ if (!finalize) {
     },
     findings,
     gradingRule:
-      'S 行判定只针对「不退事实」分句：机械读数（帧数/非空/逐帧变化/黑窗/无挂载失败）为必需项；语义细项由条带图判读写入 visual。声明输入是否可见效果作为独立读数 declaredInputEffect 记录，并进 findings，不下沉为行判定——与 17 行矩阵把「有声明输入但无可见效果」记 static 的口径一致。',
+      'S 行判定按冻结行的「输入及不退事实」整栏：机械读数（帧数+退出码/非空/逐帧变化/黑窗/无挂载失败）为必需项；语义细项由条带图判读写入 visual。声明了输入的组件必须让 A/B 两臂画面不同——两臂逐帧字节相同即「与输入不符」，按冻结行自己的反例条件判该行不成立（不再以「矩阵记 static」为豁免；上一版那样写是错的，已改）。',
+    exitSemantics: {
+      0: '体检完成',
+      11: '图不可解释 / 被移除组件 / 装配拒绝（未出帧）',
+      12: '捕获成功但不可标合格（候选链不产生发布合格结论）',
+      13: '成片不可解码（inspect）',
+      20: '用法错',
+      note: '本轮没有一条正例到 exit 0 或 deliverable:true；所有「出帧」正例都是 12。12 不等于合格，本批不声明任何发布合格结论。'
+    },
     rows: all
   }
   if (all.length !== 65) throw new Error('expected 65 rows, got ' + all.length)
