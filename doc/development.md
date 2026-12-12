@@ -1494,10 +1494,11 @@ export interface RunManifest {
 | 落点 | 文件 | 拥有的事实 |
 | --- | --- | --- |
 | 公共色彩 v1 | `packages/engine/compiler/src/color/v1.ts` | 工作域（线性 Rec.709 / D65 / sRGB 传递 / 输出端预乘）、`toneMapV1`、`toneMapPremultipliedV1`、sRGB OETF/EOTF、GLSL 片段唯一产源、three `tonemapping_pars_fragment` 的补丁 |
-| 受控调色 | `packages/engine/compiler/src/color/grade.ts` | LUT 资产（`fglut/1.0.0`、dim、sRGB 域、full range、条目哈希）、三线性参考、`.cube` 导出、作用链解算（scene / film、层序、每域最多一次）、**作用层声明**（资产内 `scope`：`scene`／`film`；缺声明报 `E_GRADE_SCOPE_UNDECLARED`，`film` 还须 `includesDisplayReference: true` 否则 `E_GRADE_FILM_UNDECLARED`）、资产侧声明解析 `resolveGradeDeclarations`（按内容认 LUT，不新增资产 kind） |
+| 受控调色 | `packages/engine/compiler/src/color/grade.ts` | LUT 资产（`fglut/1.0.0`、dim、sRGB 域、full range、条目哈希）、三线性参考、`.cube` 导出、作用链解算（scene / film、层序、每域最多一次）、**作用层声明**（资产内 `scope`：`scene`／`film`；缺声明报 `E_GRADE_SCOPE_UNDECLARED`，`film` 还须 `includesDisplayReference: true` 否则 `E_GRADE_FILM_UNDECLARED`）、资产侧声明解析 `resolveGradeDeclarations`（按内容认 LUT，不新增资产 kind）、**两套哈希口径**（清单 `assets[].sha256` 是**文件字节**哈希，同 G5；条目字节哈希由 LUT 文件内自报的 `entriesSha256` 承担；文件哈希与清单不一致报 `E_GRADE_ASSET_HASH`） |
 | 场景调色接线 | `packages/engine/compiler/src/adapters/three-page.ts` | LUT 作为数据纹理（NearestFilter + 手算四角，避免跨片渗色）、合成趟末尾按声明生效；`threeConfigFor` 的 `grade` 由编译期从计划的 LUT 资产解析填入（缺省 null = 不改色） |
 | 全片调色 | `packages/engine/postprocess/src/grade.ts` | `gradeFrameSequence`：ffmpeg `lut3d` 对整片帧序列作用一次；必须声明 `includesDisplayReference` |
-| 全片调色接线 | `packages/engine/postprocess/src/{mux,encode,index}.ts`、`packages/sdk/api/src/run.ts` | 编码滤镜链带 `lut3d`（`muxArgs` 的 `lutCube` → `-vf lut3d=`）：逐段施加与整片施加等价（同 LUT 同域）；只有计划声明了 film 作用域 LUT 才接上；`renderFilm` 这条路径没有组件目录，**不接**全片臂 |
+| 全片调色接线 | `packages/engine/postprocess/src/{mux,encode,index}.ts`、`packages/sdk/api/src/run.ts` | 编码滤镜链带 `lut3d`（`muxArgs` 的 `lutCube` → `-vf lut3d=`）：逐段施加与整片施加等价（同 LUT 同域）；只有计划声明了 film 作用域 LUT 才接上；**单段与分段两条路径都接**（`run.ts` 的分段分支走 `encodeFrames` 的 `grade`，单段分支走 `postprocess` 的 `grade`，两者同一个 `.cube`）；`renderFilm` 这条路径没有组件目录，**不接**全片臂 |
+| 场景臂的模态准入 | `packages/engine/compiler/src/index.ts` | 场景作用域调色的**唯一消费方**是 three 合成趟（`three-page.ts` 的 LUT 查表）；计划里声明了场景 LUT 却没有 three 实例时报 `E_GRADE_SCENE_NO_THREE`（编译期，与既有的 `E_PIXI_CAPABILITY_MISMATCH` 同一条拒绝路径），不允许静默忽略 |
 | 曝光窗 | `packages/engine/compiler/src/exposure.ts` | `resolveExposureWindow`（只吃镜头语义边界）、固定步长采样、预乘线性累加、解析覆盖率参考、默认关闭守卫 |
 | 素材支持 | `packages/engine/compiler/src/asset-support.ts` | 13 个 kind 的支持表、脚本/扩展名/glTF 扩展钩子的拒绝、分发判据（许可与可分发标记单独一步） |
 | DOM 便捷糖的属性分流 | `packages/engine/compiler/src/dom-atom.ts` | HTML 元素的 `width`/`height` 走盒模型尺寸（style），其余 SVG 专用属性在 HTML 上显式抛 `E_DOM_ATTR_UNKNOWN`（不再 setAttribute 静默无效）；SVG 元素的 `width`/`height` 仍走 attrs |
@@ -1516,7 +1517,10 @@ export interface RunManifest {
 
 **用例**：`UT-QC-03`（参考向量、透明黑、预乘、灰阶与通道单调、GLSL 与 TS 同源）、`UT-QC-04`（LUT 校验、三线性、作用链与拒绝）、`UT-QC-05`（曝光窗裁窗/采样/累加/默认关闭）、`UT-QC-06`（13 kind 支持表与分发判据）、`UT-QC-07`（合并日志由段明细派生）、`CT-QC-08`（真捕获浏览器：三模态色板、场景两路、留出向量、重复波动、错配反例、输出标签）、`CT-QC-09`（真 Chrome 曝光窗等价：静止/速度/裁窗/透明/清晰层/冷 seek）、`CT-QC-10`（场景 LUT 只改场景层；ffmpeg 全片 LUT 与三线性参考逐格对齐）、`CT-QC-11`（素材：哈希/缺失/字节数/脚本/扩展名/字体未声明）。
 
-**未证**：U-A 未到，首版真实素材与字体范围、许可与随包分发未承诺；`font` 只有「未声明」这一结论。调色没有生产声明字段（`--assembly`/Project 都不带 LUT），入口接线与契约裁决留 QP4/QP5。运动模糊未获裁决，只有隔离证据，未接入任何渲染路径。峰值内存采的是「捕获进程树逐进程 `/proc/<pid>/status` `VmHWM` 求和」：是上限（各进程峰值不同时发生），树外与已退出进程不计，进程数随起落变化；它不是同时峰值，也不是整机占用。全片调色的帧序列输入是扁平帧，层组（layer group）作用域未实现（无分层合成），只做 scene 与 film 两种已声明的范围。
+**未证**：U-A 未到，首版真实素材与字体范围、许可与随包分发未承诺；`font` 只有「未声明」这一结论。调色的生产声明面是**组件清单的 `assets[]`**（按内容认 LUT，不新增资产 kind）：`--assembly`/Project 本身不带 LUT 字段，
+但组件可以把 LUT 资产随组件目录带出（清单声明 path/sha256/bytes/kind，G5 按同一口径判哈希与字节）。
+全片调色臂**已接通单段与分段两条编码路径**（真 CLI + 真 Chrome + 真 ffmpeg 判据见 `CT-EXT-04-01`），
+场景臂在无 three 实例时编译期拒（`E_GRADE_SCENE_NO_THREE`，`CT-EXT-04-02`）；层组作用域仍未实现（无分层合成），只做 scene 与 film 两种已声明的范围。运动模糊未获裁决，只有隔离证据，未接入任何渲染路径。峰值内存采的是「捕获进程树逐进程 `/proc/<pid>/status` `VmHWM` 求和」：是上限（各进程峰值不同时发生），树外与已退出进程不计，进程数随起落变化；它不是同时峰值，也不是整机占用。全片调色的帧序列输入是扁平帧，层组（layer group）作用域未实现（无分层合成），只做 scene 与 film 两种已声明的范围。
 
 ### 3.17 结构证据、按需体检与切换前取证（QP4）：内部记录、320 px 指标、诊断入口与安装态覆盖
 

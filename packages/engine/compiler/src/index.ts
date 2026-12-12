@@ -328,6 +328,21 @@ export async function compilePlan(
     gradeDeclsFrom(resolveGradeDeclarations(plan.assets ?? [], (id) => opts.componentDirs.get(id)))
   )
   const sceneGrade = gradeChain.scene ? { dim: gradeChain.scene.dim, entries: gradeChain.scene.entries } : null
+  // EXT-04 场景臂的**唯一消费方**是 three 合成趟（three-page 的 LUT 查表）。
+  // 计划里声明了场景 LUT 却没有 three 实例时，它没有任何消费方——静默忽略等于
+  // 「声明了却没生效」。按既有的编译期拒绝路径（与 E_PIXI_CAPABILITY_MISMATCH 同一条）
+  // 明确报错：不新增判据、不改退出码口径。
+  if (sceneGrade !== null) {
+    const hasThree = instances.some((inst) => {
+      const m = manifests.get(manifestKey(inst.id, inst.version))
+      return m?.capabilities.requiresThree === true || m?.modality === 'three'
+    })
+    if (!hasThree)
+      throw new Error(
+        'E_GRADE_SCENE_NO_THREE: 场景作用域调色只由 three 合成趟消费，本计划没有 three 实例，' +
+          '这条 LUT 声明将不生效；不允许静默忽略'
+      )
+  }
 
   const hostInstances = instances.map((inst) => {
     const m = manifests.get(manifestKey(inst.id, inst.version))

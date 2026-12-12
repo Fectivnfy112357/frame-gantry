@@ -594,6 +594,10 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
             audio: audioPath,
             encodeSpec: c.plan.encodeSpec,
             outFile,
+            // EXT-04 全片臂在**单段**路径同样生效：分段路径逐段施加、分段之外的整片路径
+            // 由这一处施加。漏传会让「声明了全片 LUT」在单段出片时不生效——同一个声明
+            // 两种结果。未声明时 gradeCube 为 null，这一项整个不出现，行为与之前一致。
+            ...(gradeCube ? { grade: { cubeFile: gradeCube } } : {}),
             ...(mixTracks ? { audioTracks: mixTracks, mixDurationSeconds: c.plan.durationFrames / c.plan.fps } : {}),
             target: { lufs: c.project.thresholds.lufs, truePeakDbtp: c.project.thresholds.truePeakDbtp }
           })

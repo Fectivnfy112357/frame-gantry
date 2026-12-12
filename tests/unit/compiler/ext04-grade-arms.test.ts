@@ -95,12 +95,15 @@ test('UT-EXT-04-06 资产解析：只有带 LUT 标记的资产进声明，其�
   const root = mkdtempSync(join(tmpdir(), 'fg-grade-'))
   const dir = join(root, 'shots', 'demo')
   mkdirSync(dir, { recursive: true })
-  const { text, sha256 } = lutText({ scope: 'scene', swap: true })
+  const { text } = lutText({ scope: 'scene', swap: true })
   writeFileSync(join(dir, 'lut.json'), text)
   writeFileSync(join(dir, 'other.json'), JSON.stringify({ hello: 'world' }))
+  // 清单里的资产哈希是**文件字节**哈希（清单契约 + G5 同一口径）；条目字节哈希由
+  // LUT 文件内自报的 entriesSha256 承担（口径见 UT-EXT-04-08）。
+  const fileSha = createHash('sha256').update(Buffer.from(text, 'utf8')).digest('hex')
   const decls = resolveGradeDeclarations(
     [
-      { componentId: 'shot.demo', logicalPath: 'lut.json', sha256 },
+      { componentId: 'shot.demo', logicalPath: 'lut.json', sha256: fileSha },
       { componentId: 'shot.demo', logicalPath: 'other.json', sha256: '0'.repeat(64) }
     ],
     (id) => (id === 'shot.demo' ? dir : undefined)

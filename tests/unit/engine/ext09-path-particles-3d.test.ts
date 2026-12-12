@@ -133,7 +133,13 @@ test('UT-EXT-09-06 共享时钟与按帧号采样逐帧一致，且乱序重取�
 
 // UT-EXT-09-07 生产侧接线：组件走共享时钟与共用预算（ctx.frames 由宿主给出）
 test('UT-EXT-09-07 组件 drawAt 走共享时钟与共用预算', async () => {
-  const mod = await import('../../../components/shots/particle-storm/src/index.ts')
+  // 组件用**非字面量 import()** 加载（与 tests/unit/components/texture-atoms.test.ts 同一口径）：
+  // 组件源码是分发物（无类型注解），字面量 import 会把它拉进 tsc 的程序并放大隐式 any 噪声。
+  const mod = (await import(
+    new URL('../../../components/shots/particle-storm/src/index.ts', import.meta.url).href
+  )) as {
+    default: { drawAt: (ctx: unknown) => void }
+  }
   const storm = mod.default as unknown as { drawAt: (ctx: unknown) => void }
   const calls: unknown[][] = []
   const fakeR = {

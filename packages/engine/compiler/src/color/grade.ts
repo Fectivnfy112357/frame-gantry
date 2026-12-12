@@ -63,6 +63,12 @@ interface RawLut {
   scope?: unknown
   /** film 作用域必须显式承认会改到显示参考层。 */
   includesDisplayReference?: unknown
+  /**
+   * 条目字节哈希（可选）。生产路径的资产身份由**文件字节**哈希承担（清单
+   * assets[].sha256，G5 同一口径），所以这里的条目哈希是第二道自证：
+   * 写了就比（改了格点又改了清单哈希也照样被拒），不写就只由文件哈希绑定。
+   */
+  entriesSha256?: unknown
 }
 
 function entryBytes(entries: readonly number[]): Uint8Array {
@@ -79,7 +85,7 @@ function entryBytes(entries: readonly number[]): Uint8Array {
  * 解析 LUT 资产（JSON 文本）。哈希按**条目字节**重算，与声明值逐字节比对：
  * 改一个格点就必须换哈希与版本，不能「悄悄调一点」。
  */
-export function parseLut(text: string, declaredSha256: string): LutRecord {
+export function parseLut(text: string, declaredSha256: string | null): LutRecord {
   let raw: RawLut
   try {
     raw = JSON.parse(text) as RawLut
@@ -107,7 +113,7 @@ export interface LutDeclaration {
   includesDisplayReference: boolean
 }
 
-function parseLutRaw(raw: RawLut, declaredSha256: string): LutRecord {
+function parseLutRaw(raw: RawLut, declaredSha256: string | null): LutRecord {
   if (raw.lutVersion !== LUT_VERSION)
     throw new GradeError('E_GRADE_LUT_VERSION', 'lutVersion must be ' + LUT_VERSION + ', got ' + String(raw.lutVersion))
   if (typeof raw.id !== 'string' || raw.id.length === 0)
@@ -131,7 +137,10 @@ function parseLutRaw(raw: RawLut, declaredSha256: string): LutRecord {
     )
   const entries = entryBytes(raw.entries as number[])
   const actual = sha256Hex(Buffer.from(entries))
-  if (actual !== declaredSha256)
+  // declaredSha256 为 null = 调用方已经用**别的口径**绑定了这份字节（生产路径用文件
+  // 字节哈希，见 resolveGradeDeclarations），此时不再重复比条目哈希，但条目哈希照算
+  // 并留在记录里当证据。非 null 时仍是原来的严格比对（QP3 的口径，CT-QC-10 依赖它）。
+  if (declaredSha256 !== null && actual !== declaredSha256)
     throw new GradeError(
       'E_GRADE_LUT_DIGEST',
       'lut bytes hash ' + actual.slice(0, 12) + ' != declared ' + declaredSha256.slice(0, 12)
@@ -239,7 +248,7 @@ export function resolveGradeChain(decls: readonly GradeDecl[]): GradeChain {
  * 解析一份**带作用层声明**的 LUT 资产。
  * 资产字节与哈希的校验口径与 parseLut 完全一致（改一个格点就必须换哈希与版本）。
  */
-export function parseLutDeclaration(text: string, declaredSha256: string): LutDeclaration {
+export function parseLutDeclaration(text: string, declaredSha256: string | null): LutDeclaration {
   let raw: RawLut
   try {
     raw = JSON.parse(text) as RawLut
@@ -310,7 +319,26 @@ export function resolveGradeDeclarations(
       continue
     }
     if (!raw || typeof raw !== 'object' || raw.lutVersion === undefined) continue
-    out.push(parseLutDeclaration(readFileSync(file, 'utf8'), a.sha256))
+    // 契约层的身份是**文件字节**哈希（清单 assets[].sha256；G5 按同一口径判）。
+    // LUT 解析器比的是**条目字节**哈希（QP3 的口径）：两个口径天生不同，把清单哈希
+    // 直接传进去会让每个 LUT 资产都抛 E_GRADE_LUT_DIGEST——生产路径的调色臂因此
+    // 一直不可达。这里先把文件哈希与清单对齐（不一致就明确拒，不静默），再用文件内
+    // 自报的 entriesSha256 比条目字节；没自报时条目字节由文件哈希绑定。
+    const bytes = readFileSync(file)
+    const actualFileSha = sha256Hex(bytes)
+    if (typeof a.sha256 === 'string' && a.sha256.length > 0 && actualFileSha !== a.sha256)
+      throw new GradeError(
+        'E_GRADE_ASSET_HASH',
+        'lut asset ' +
+          a.logicalPath +
+          ' file hash ' +
+          actualFileSha.slice(0, 12) +
+          ' != declared ' +
+          a.sha256.slice(0, 12)
+      )
+    const declaredEntries =
+      typeof raw.entriesSha256 === 'string' && raw.entriesSha256.length > 0 ? raw.entriesSha256 : null
+    out.push(parseLutDeclaration(bytes.toString('utf8'), declaredEntries))
   }
   return out
 }
