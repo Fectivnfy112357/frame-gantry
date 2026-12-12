@@ -349,13 +349,13 @@ const PROBES = {
     semantic: '机械读数证 title 改变片头；「片头分段及时长」由条带图判读。'
   },
   S35: {
-    window: { start: 0, count: 20 },
+    window: { start: 0, count: 24 },
     arms: { A: {}, B: null },
     rule: ['frames', 'nonblank', 'animated'],
     semantic: '无声明输入；机械读数证前 12 帧有两条色带、12 帧后纯黑（这是 SIL-01 的构造样本，事实分句见条带图判读）。',
-    // 同一交付入口的第二个窗口：只取构造样本的后段（12 帧起），用它给「纯黑基线」这一用途
-    // 单独绑证据——不改组件、不改 SIL-01 夹具、不拿别的片段顶替。
-    secondWindow: { start: 12, count: 12, label: 'pure-black-baseline' }
+    // 同一交付入口、**同一次渲染**的两个窗口：整条 24 帧看 SIL-01-f 的构造形态，
+    // 后段 12 帧看「纯黑基线」。不改组件、不改 SIL-01 夹具、不拿别的片段顶替。
+    secondWindow: { deriveFrom: 'main', start: 12, count: 12, label: 'pure-black-baseline' }
   },
   S38: {
     window: { start: 0, count: 24 },
@@ -813,22 +813,35 @@ if (!finalize) {
     const a = runRow(row, 'A', probe.arms.A, probe.window, join(rowDir, 'a'))
     const b = probe.arms.B ? runRow(row, 'B', probe.arms.B, probe.window, join(rowDir, 'b')) : null
     // 同入口的第二个窗口（只给「另一用途」绑证据的行走这条，不由脚本臆造结论）
+    const statsOf = (run) =>
+      run.frameFiles.map((f, i) => ({
+        index: i,
+        frame: i + 1,
+        path: join(run.framesDir, f),
+        ...frameStats(join(run.framesDir, f))
+      }))
+    const statsA = statsOf(a)
+    const statsB = b ? statsOf(b) : []
     let second = null
     if (probe.secondWindow) {
-      // 窗口是「同一条片的后段帧」，不是把实例起点往后挪（frameIndex 是实例相对的，
-      // 挪起点等于让组件从头再演一遍）。所以这里按 start+count 渲完整条片，只读 start 之后的帧。
-      const span = { start: 0, count: probe.secondWindow.start + probe.secondWindow.count }
-      const run2 = runRow(row, 'W2', probe.arms.A, span, join(rowDir, 'w2'))
-      const stats2 = run2.frameFiles
-        .map((f, i) => ({
-          index: i,
-          frame: i + 1,
-          path: join(run2.framesDir, f),
-          ...frameStats(join(run2.framesDir, f))
-        }))
-        .slice(probe.secondWindow.start)
+      // 两个窗口必须来自**同一次渲染**：deriveFrom=main 时直接切主窗的帧统计，
+      // 不再单独渲一遍（同一张图渲两次会引入「两次渲染」的口子，等于另一种取样）。
+      const derived = probe.secondWindow.deriveFrom === 'main'
+      const span = derived ? probe.window : { start: 0, count: probe.secondWindow.start + probe.secondWindow.count }
+      const run2 = derived ? a : runRow(row, 'W2', probe.arms.A, span, join(rowDir, 'w2'))
+      const stats2 = derived
+        ? statsA.slice(probe.secondWindow.start)
+        : run2.frameFiles
+            .map((f, i) => ({
+              index: i,
+              frame: i + 1,
+              path: join(run2.framesDir, f),
+              ...frameStats(join(run2.framesDir, f))
+            }))
+            .slice(probe.secondWindow.start)
       second = {
         label: probe.secondWindow.label ?? 'second-window',
+        derivedFromMainRun: !!derived,
         window: probe.secondWindow,
         render: { exit: run2.exit, frames: run2.frames, elapsedMs: run2.elapsedMs, mountFailures: run2.mountFailures },
         frames: stats2.map((s) => ({
@@ -862,15 +875,6 @@ if (!finalize) {
         }
       }
     }
-    const statsOf = (run) =>
-      run.frameFiles.map((f, i) => ({
-        index: i,
-        frame: i + 1,
-        path: join(run.framesDir, f),
-        ...frameStats(join(run.framesDir, f))
-      }))
-    const statsA = statsOf(a)
-    const statsB = b ? statsOf(b) : []
     const picks = [statsA[0], statsA[Math.floor(statsA.length / 2)], statsA[statsA.length - 1]].filter(Boolean)
     const stripPath = join(rowDir, 'contact.png')
     if (picks.length === 3)

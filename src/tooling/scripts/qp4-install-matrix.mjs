@@ -93,12 +93,23 @@ function slotsFor(row, arm) {
  * 这里按组件记录差异，矩阵产物里带出去——不修改冻结表、也不把差异说成没有。
  */
 const ENTRY_NOTES = {
+  'atom.crt': {
+    historicalModality: 'pixi',
+    candidateModality: 'pixi',
+    publicDifference: [
+      '清单 inputs 从 [lineWidth] 变为 [lineWidth, curvature]（新增可选槽，range [0,4]）',
+      '默认外观变化：曲率从「只登记参数、不做几何变形」变为真实桶形重采样（主题令牌 1.2 即生效）；curvature=1 才回到平直',
+      '像素面改由受控纹理源提供（组件不再建画布），这一条与其它 5 枚 pixi 原子同批'
+    ],
+    unchanged: ['组件 id/版本、主题令牌集合、面板解析（rect > slots.panel > 整帧）、逐帧确定性'],
+    entryEquivalence: '不等价（清单新增可选槽 + 默认画面多了几何变形；这是本轮裁决要求的能力）'
+  },
   'shot.particle-storm': {
     historicalModality: 'dom',
     candidateModality: 'mixed',
     publicDifference: [
       '清单 modality/mixed，requiresPixi/requiresWebGL 由 false 改 true',
-      '装配阶段：历史只接受 dom 臂；候选接受 dom/pixi/three/raster（mixed 的全臂），非 dom 臂会被接受而不是拒绝',
+      '装配阶段：历史只接受 dom 臂；候选接受 dom/pixi/raster（three 仍需 requiresThree=true，本候选没有声明，实测 three 臂被 E_ASM_STAGE_MISMATCH 拒）',
       '层序：历史 DOM 顶层（z-index 3）；候选 pixi 中层（z-index 2）+ DOM 文字顶层',
       '运行前提：候选需要 WebGL（vendor/pixi.min.js + pixi-adapter）'
     ],
@@ -110,7 +121,7 @@ const ENTRY_NOTES = {
     candidateModality: 'mixed',
     publicDifference: [
       '清单 modality/mixed，requiresPixi/requiresWebGL 由 false 改 true',
-      '装配阶段：历史只接受 dom 臂；候选接受 dom/pixi/three/raster',
+      '装配阶段：历史只接受 dom 臂；候选接受 dom/pixi/raster（three 仍需 requiresThree=true，本候选未声明）',
       '层序：历史 DOM 顶层；候选 pixi 中层 + DOM 文字顶层',
       '运行前提：候选需要 WebGL'
     ],

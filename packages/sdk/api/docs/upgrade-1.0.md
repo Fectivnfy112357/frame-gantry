@@ -26,12 +26,21 @@
 | --- | --- | --- |
 | 清单 `modality` | `dom` | `mixed` |
 | `requiresPixi` / `requiresWebGL` | `false` / `false` | `true` / `true` |
-| 装配阶段 | 只接受 `dom` | `mixed` 的全臂（`dom`/`pixi`/`three`/`raster`），非 dom 臂不再被拒 |
+| 装配阶段 | 只接受 `dom` | `dom`/`pixi`/`raster`（`three` 仍需 `requiresThree=true`，本候选没有，实测被 `E_ASM_STAGE_MISMATCH` 拒） |
 | 层序 | DOM 顶层（z-index 3） | pixi 中层（2）+ DOM 文字顶层 |
 | 运行前提 | 无 WebGL 也能出帧 | 需要 WebGL（`vendor/pixi.min.js` + `pixi-adapter`） |
 | 不变 | —— | id/版本、`inputs[label]`、themeTokens、48 帧、无资产、MIT |
 
 按「清单相同、入口相同」这一条，**这两枚与 main 不等价**；升到候选时按上表核对，不要假设纯 DOM 出帧。
+
+### `atom.crt` 的清单与默认外观也变了（裁决要求）
+
+| 面 | 历史（main） | 候选 |
+| --- | --- | --- |
+| 清单 `inputs` | `[lineWidth]` | `[lineWidth, curvature]`（新增可选槽，range `[0,4]`） |
+| 曲率 | `raster.crt.curvature` 只登记参数、不做几何变形（旧 CRTFilter 只把 `k` 进扫描线相位） | 真实桶形重采样：默认令牌 1.2 即生效，`curvature=1` 才回到平直 |
+
+不需要曲率的项目把 `curvature` 槽显式置 1（或把主题的 `raster.crt.curvature` 改成 1）；这是**外观变化**，不是渲染失败。
 
 ## 调用方检查清单
 

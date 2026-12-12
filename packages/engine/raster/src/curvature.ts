@@ -27,10 +27,11 @@ export interface CrtCurvatureOptions {
 const BARREL_SCALE = 0.25
 
 export function crtCurvature(src: RasterImage, opts: CrtCurvatureOptions): RasterImage {
-  const c = Number(opts.curvature)
-  if (!Number.isFinite(c) || c < 0) {
-    throw new RasterError('E_RASTER_CURVATURE', 'curvature must be a finite number >= 0, got ' + String(opts.curvature))
+  const raw = opts.curvature
+  if (typeof raw !== 'number' || !Number.isFinite(raw) || raw < 0) {
+    throw new RasterError('E_RASTER_CURVATURE', 'curvature must be a finite number >= 0, got ' + String(raw))
   }
+  const c = raw
   const out = cloneImage(src)
   const s = Math.max(0, c - 1)
   // 中性：逐字节相同（不是「近似不变」——这条让正反例可以按 == 判）

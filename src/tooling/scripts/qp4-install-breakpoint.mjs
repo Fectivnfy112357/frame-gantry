@@ -77,6 +77,7 @@ function runScenario(s) {
   argv.push(...(s.extra ?? []))
   if (s.command?.[0] !== 'inspect') argv.push('--json')
   const scenarioBin = s.project ? join(resolve(s.project), 'node_modules/.bin/framegantry') : bin
+  const binding = s.project ? resolve(s.project) : projectDir
   const proc = spawnSync(scenarioBin, argv, {
     cwd: s.cwd ?? (s.project ? resolve(s.project) : projectDir),
     encoding: 'utf8',
@@ -92,7 +93,7 @@ function runScenario(s) {
     point: s.point,
     argv: argv.join(' '),
     cwd: s.cwd ?? (s.project ? resolve(s.project) : projectDir),
-    candidateBinding: s.project ? resolve(s.project) : projectDir,
+    candidateBinding: binding,
     exit: proc.status,
     code,
     expectExit: s.expectExit,
@@ -441,8 +442,10 @@ const report = {
   // 报数口径：本候选单列（这一批同一个包），跨候选复现的负例**单独一栏**，
   // 不把两批合成「24 条同批通过」。
   summary: (() => {
-    const mine = results.filter((r) => r.candidateBinding === projectDir)
-    const cross = results.filter((r) => r.candidateBinding !== projectDir)
+    // 绑定一律显式：面检（kind=surface）没有安装工程绑定，但它是本候选的检查，归本候选。
+    // 跨候选只认「显式绑了另一个工程」的条目。
+    const cross = results.filter((r) => r.candidateBinding && r.candidateBinding !== projectDir && r.kind !== 'surface')
+    const mine = results.filter((r) => !cross.includes(r))
     return {
       scenarios: results.length,
       candidate: {
