@@ -84,20 +84,34 @@ export default {
       ]
     })
     el.__storm = st
-    st.tex.commit(paint(st, 0, null))
+    st.tex.commit(paint(st, 0, null, null))
   },
 
   drawAt(ctx) {
     const st = ctx.el && ctx.el.__storm
     if (!st) return
-    st.tex.commit(paint(st, ctx.frameIndex, ctx.primitives || {}))
+    // 共享时钟：相位由引擎的 motionPhase（唯一时钟）给出，预算取 game 的共用上限。
+    // hold=0 时 phase * (frames - 1) === frameIndex，逐帧读数与按帧号采样一致（不另起一套时钟）。
+    const clock = ctx.fps && ctx.frames > 1 ? { fps: ctx.fps, frames: ctx.frames, holdSeconds: 0 } : null
+    st.tex.commit(paint(st, ctx.frameIndex, ctx.primitives || {}, clock))
   }
 }
 
-function paint(st, frame, p) {
+function paint(st, frame, p, clock) {
   const R = st.R
   const img = R.create(st.w, st.h, st.surface)
-  const parts = p && p.particlesAt ? p.particlesAt(st.field, frame) : []
+  // 优先走共享时钟 + 共用预算的采样；宿主没有该入口时退回按帧号采样（老 vendor 兼容）。
+  let parts = []
+  if (p && clock && p.particlesAtPhase) {
+    parts = p.particlesAtPhase(
+      st.field,
+      clock,
+      frame,
+      typeof p.PARTICLE_BUDGET === 'number' ? p.PARTICLE_BUDGET : undefined
+    )
+  } else if (p && p.particlesAt) {
+    parts = p.particlesAt(st.field, frame)
+  }
   for (let i = 0; i < parts.length; i++) {
     const s = parts[i]
     const life = s.life < 0.05 ? 0.05 : s.life > 1 ? 1 : s.life

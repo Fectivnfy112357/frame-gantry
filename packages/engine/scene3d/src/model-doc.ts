@@ -15,6 +15,8 @@ export type { DocVariantSet, MaterialSpec, ModelDoc, ModelNode, Transform, Vec2,
  *  - 布尔失败不抛给调用者：回退成组合体并在结果里标记降级（建模描述是内容，不是代码）。
  *
  * 本包不 import three：THREE 由 vendor 单包提供为全局对象，运行时注入（§2.2 第 4 条）。
+ * 三维线网/体积/遮挡的引擎侧附件由 compiler 的盒体适配器绘制；介质与遮挡只认显式世界盒。
+ * 真实模型、贴图与环境附件受 U-A 阻塞，不属于本能力承诺；不得用泛光代称体积。
  *
  * P4 批三（D3）：文档多了 `tool` / `params` / `variants` 三个字段。
  *  - `tool` + `params`：工具名由 authoring 从 `MEMBER_NAMES` 派生并经宿主注入；scene3d 在

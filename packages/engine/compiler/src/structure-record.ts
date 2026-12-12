@@ -14,8 +14,11 @@ import {
   confirmed,
   declaredUnconfirmed,
   emptyStructureRecord,
+  mergeCameraTrack,
+  mergeOperations,
   notApplicable,
-  undeclared
+  undeclared,
+  withConflicts
 } from '@framegantry/schema/internal'
 import type {
   CameraFrameFact,
@@ -25,6 +28,7 @@ import type {
   FontSizeFact,
   OperationLatency,
   StructureAppearance,
+  StructureConflict,
   StructureEntity,
   StructureRecord
 } from '@framegantry/schema/internal'
@@ -110,11 +114,20 @@ function entitiesOf(i: DeclaredStructureInput): StructureRecord['entities'] {
   return confirmed('declaration', 'entity', value)
 }
 
-function operationsOf(i: DeclaredStructureInput): StructureRecord['operations'] {
+/**
+ * 操作节：声明的操作链。同 id 两次声明且值不同 → 记冲突、该节降级为「已声明未证实」，
+ * **不择一补值**；同 id 同值 → 去重。归并口径见 schema 内部结构记录的 R5。
+ */
+function operationsOf(i: DeclaredStructureInput): {
+  fact: StructureRecord['operations']
+  conflicts: StructureConflict[]
+} {
   const doc = i.assembly
-  if (!doc) return undeclared('生产 Project 路径没有操作链声明（trigger/source/state/visible）')
+  if (!doc) {
+    return { fact: undeclared('生产 Project 路径没有操作链声明（trigger/source/state/visible）'), conflicts: [] }
+  }
   const ops = doc.operations ?? []
-  if (ops.length === 0) return undeclared('装配图没有 operations 声明')
+  if (ops.length === 0) return { fact: undeclared('装配图没有 operations 声明'), conflicts: [] }
   const out: OperationLatency[] = ops.map((op) => {
     const intermediateFrame = op.intermediate?.frame ?? null
     return {
@@ -131,7 +144,14 @@ function operationsOf(i: DeclaredStructureInput): StructureRecord['operations'] 
       )
     }
   })
-  return confirmed('declaration', 'operation', out)
+  const first = new Map<string, OperationLatency>()
+  const again: OperationLatency[] = []
+  for (const op of out) {
+    if (first.has(op.id)) again.push(op)
+    else first.set(op.id, op)
+  }
+  const merged = mergeOperations([...first.values()], again)
+  return { fact: confirmed('declaration', 'operation', merged.value), conflicts: merged.conflicts }
 }
 
 /** 逐帧相机位姿与速度。跨镜/硬切断开差分；单位是声明坐标系单位/秒。 */
@@ -197,32 +217,40 @@ export function solveCameraTrack(p: {
   }
 }
 
-function cameraOf(i: DeclaredStructureInput): StructureRecord['camera'] {
+/**
+ * 相机节：可能有**两个**来源——声明的相机计划（rig/spline）与镜绑定解出的轨（A03）。
+ * 两个来源都是「相机在绝对帧上的位姿」，按 R5 归并：一致去重，不一致记冲突且不择一。
+ */
+function cameraOf(i: DeclaredStructureInput): { fact: StructureRecord['camera']; conflicts: StructureConflict[] } {
   const cutFrames = i.cutFrames ?? []
   if (i.cameraPlan) {
-    return confirmed(
-      'solve',
-      'frame',
-      solveCameraTrack({
-        cameraPlan: i.cameraPlan,
-        durationFrames: i.plan.durationFrames,
-        fps: i.plan.fps,
-        cutFrames
-      })
-    )
+    const solved = solveCameraTrack({
+      cameraPlan: i.cameraPlan,
+      durationFrames: i.plan.durationFrames,
+      fps: i.plan.fps,
+      cutFrames
+    })
+    if (i.shotTrack) {
+      const merged = mergeCameraTrack(solved, i.shotTrack)
+      return { fact: confirmed('solve', 'frame', merged.value), conflicts: merged.conflicts }
+    }
+    return { fact: confirmed('solve', 'frame', solved), conflicts: [] }
   }
   if (i.shotTrack) {
-    return confirmed('solve', 'frame', i.shotTrack)
+    return { fact: confirmed('solve', 'frame', i.shotTrack), conflicts: [] }
   }
   const shots = i.assembly?.camera?.shots ?? []
   if (shots.length > 0) {
-    return declaredUnconfirmed(
-      'shot',
-      '装配图只有镜绑定（from/to/subject/reference），没有可求解的相机计划（rig/spline）；不凭画面光流造轨',
-      { unit: 'declared-scene-unit', frames: [], speeds: [], cutBreaks: cutFrames.slice(), fovChanges: [] }
-    )
+    return {
+      fact: declaredUnconfirmed(
+        'shot',
+        '装配图只有镜绑定（from/to/subject/reference），没有可求解的相机计划（rig/spline）；不凭画面光流造轨',
+        { unit: 'declared-scene-unit', frames: [], speeds: [], cutBreaks: cutFrames.slice(), fovChanges: [] }
+      ),
+      conflicts: []
+    }
   }
-  return notApplicable('没有相机声明：这是平面片，或作者没有提交相机轨')
+  return { fact: notApplicable('没有相机声明：这是平面片，或作者没有提交相机轨'), conflicts: [] }
 }
 
 function fontsOf(i: DeclaredStructureInput): StructureRecord['fonts'] {
@@ -245,15 +273,20 @@ function fontsOf(i: DeclaredStructureInput): StructureRecord['fonts'] {
  * 它们没跑过就是 undeclared，不是「没有帧」。
  */
 export function buildDeclaredStructure(i: DeclaredStructureInput): StructureRecord {
-  const record = emptyStructureRecord({
+  let record = emptyStructureRecord({
     planDigest: digestOf(i.plan),
     assemblyDigest: i.assembly ? assemblyDigest(i.assembly) : null
   })
   record.entities = entitiesOf(i)
-  record.camera = cameraOf(i)
-  record.operations = operationsOf(i)
+  const camera = cameraOf(i)
+  const operations = operationsOf(i)
+  record.camera = camera.fact
+  record.operations = operations.fact
   record.fonts = fontsOf(i)
   record.subtitles = undeclared('候选声明面没有字幕轨（cue/anchor/layout/坐标系）；不把画面内 UI 或外来烧录字当字幕轨')
+  // 冲突必须**落进记录**并把该节降级：只返回 conflicts 不落盘，读记录的人看不到降级发生过。
+  if (camera.conflicts.length > 0) record = withConflicts(record, camera.conflicts, 'camera')
+  if (operations.conflicts.length > 0) record = withConflicts(record, operations.conflicts, 'operations')
   return record
 }
 

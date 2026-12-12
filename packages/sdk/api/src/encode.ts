@@ -59,6 +59,8 @@ export async function renderFilm(
       render
     }
   }
+  // EXT-04 全片臂：renderFilm 这条路径拿不到组件目录（资产按「组件目录 + logicalPath」定位），
+  // 因此**不接**全片臂——拿不到资产就不猜。全片臂在 run() 那条路径生效（那里有 resolved.componentDirs）。
   const film = await encodeFrames({
     fps: plan.fps,
     encodeSpec: plan.encodeSpec,

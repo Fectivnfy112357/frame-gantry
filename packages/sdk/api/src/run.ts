@@ -9,6 +9,7 @@ import { scanSequence, openFrameSource, validateOutput } from '@framegantry/vali
 import type { RegionSpec } from '@framegantry/validator'
 import { postprocess, toolVersion } from '@framegantry/postprocess'
 import { resolveTheme, supersampleEnabled } from '@framegantry/compiler'
+import { gradeDeclsFrom, lutToCube, resolveGradeChain, resolveGradeDeclarations } from '@framegantry/compiler'
 import { authoring } from '@framegantry/authoring'
 import { compilePlayDocuments } from '@framegantry/scene3d'
 import type { PlayBakeResult } from '@framegantry/scene3d'
@@ -546,6 +547,16 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
             }))
           : undefined
       const outFile = join(opts.outDir, 'out.mp4')
+      // EXT-04 全片臂：计划里声明了 film 作用域的 LUT 才生效（含显示参考层，声明时已显式承认）。
+      // 逐段施加与整片施加等价（同一个 LUT、同一个域），所以这里给编码器一个 .cube 就够。
+      const filmGrade = resolveGradeChain(
+        gradeDeclsFrom(resolveGradeDeclarations(c.plan.assets ?? [], (id) => c.resolved.componentDirs.get(id)))
+      ).film
+      let gradeCube: string | null = null
+      if (filmGrade) {
+        gradeCube = join(opts.outDir, 'grade.cube')
+        writeFileSync(gradeCube, lutToCube(filmGrade.lut))
+      }
       try {
         if (segmentPlan.length > 1) {
           // B7 边渲边编：每段已落盘，逐段编码再 concat；nb_frames 自检在 encodeFrames 内，
@@ -556,6 +567,7 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
             fps: c.plan.fps,
             encodeSpec: c.plan.encodeSpec,
             outFile,
+            ...(gradeCube ? { grade: { cubeFile: gradeCube } } : {}),
             segments: segmentOutcomes.map((s) => ({
               index: s.index,
               dir: s.dir,

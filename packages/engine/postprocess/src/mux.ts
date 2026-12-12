@@ -11,6 +11,12 @@ export interface MuxInput {
   outFile: string
   /** 段编码：每段首帧强制 IDR，否则 concat 后接缝处会多出可辨的预测残差 */
   forceKeyframeAtStart?: boolean
+  /**
+   * 全片作用域的 .cube（LUT 资产的唯一参数来源）。
+   * 给了就在编码滤镜链里加 lut3d：这一层包含 UI/字幕/视频（显示参考层），
+   * 所以调用方必须已经显式承认过这一点（声明侧的 includesDisplayReference）。
+   */
+  lutCube?: string | null
 }
 
 /**
@@ -60,6 +66,7 @@ export function muxArgs(i: MuxInput): string[] {
   const pattern = join(i.framesDir, 'frame_%06d.png')
   const args = ['-hide_banner', '-nostats', '-y', '-framerate', String(i.fps), '-i', pattern]
   if (i.audio) args.push('-i', i.audio)
+  if (i.lutCube) args.push('-vf', 'lut3d=' + i.lutCube)
   args.push(...encoderArgs(i.encodeSpec, i.fps))
   args.push(...audioArgs(i.encodeSpec, i.audio !== null))
   if (i.forceKeyframeAtStart) args.push('-force_key_frames', '0')

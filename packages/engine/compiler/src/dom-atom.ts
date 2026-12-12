@@ -15,6 +15,8 @@
  *           stroke fill visible
  *   - attrs（SVG 几何与线型）：viewBox points cx cy r x1 y1 x2 y2 d width height
  *           stroke strokeWidth strokeDasharray strokeDashoffset fill
+ *           —— **只在 SVG 元素上成立**：HTML 元素上的 width/height 走盒模型尺寸（style），
+ *           其余 SVG 专用属性在 HTML 元素上显式抛 E_DOM_ATTR_UNKNOWN（不再 setAttribute 静默无效）。
  *   - attrs（SVG 几何）：x y dx dy —— 任意 SVG 元素可写（rect/text 的几何就是属性）；
  *           HTML 元素上不认，x/y 仍是 CSS 位置（既有 28 枚声明组件的定位靠它）。
  *   - attrs（仅 SVG **text**）：fontSize textAnchor dominantBaseline —— 排版属性只在文本叶上成立，
@@ -33,15 +35,25 @@ export const DOM_ATOM_PAGE_INLINE = [
   '  var SVG_GEOM = { x: 1, y: 1, dx: 1, dy: 1 };',
   '  var SVG_TEXT_ONLY = { fontSize: 1, textAnchor: 1, dominantBaseline: 1 };',
   '  var ATTR_NAME = { strokeWidth: "stroke-width", strokeDasharray: "stroke-dasharray", strokeDashoffset: "stroke-dashoffset", strokeLinecap: "stroke-linecap", strokeLinejoin: "stroke-linejoin", fontSize: "font-size", textAnchor: "text-anchor", dominantBaseline: "dominant-baseline" };',
+  '  var SVG_PAINT = { stroke: 1, fill: 1, strokeWidth: 1, strokeDasharray: 1, strokeDashoffset: 1, strokeLinecap: 1, strokeLinejoin: 1 };',
   '  var LENGTH = { x: "left", y: "top", w: "width", h: "height", right: "right", bottom: "bottom", radius: "borderRadius", perspective: "perspective", borderWidth: "borderWidth" };',
   '  var POSITIONED = { x: 1, y: 1, right: 1, bottom: 1, inset: 1, center: 1 };',
   '  function px(v) { return typeof v === "number" ? v + "px" : String(v); }',
   '  function attrs(e, a, tag) {',
   '    for (var k in a) {',
-  '      var okSvg = SVG_TAGS[tag] && (SVG_GEOM[k] || (tag === "text" && SVG_TEXT_ONLY[k]));',
+  '      var v = a[k];',
+  // HTML 元素：width/height 走盒模型尺寸；其余 SVG 专用属性显式拒绝——不允许静默无效（EXT-02）
+  '      if (!SVG_TAGS[tag]) {',
+  '        if (k === "width" || k === "height") {',
+  '          if (v === null || v === undefined) { e.style[k] = ""; continue; }',
+  '          e.style[k] = px(v);',
+  '          continue;',
+  '        }',
+  '        throw new Error("E_DOM_ATTR_UNKNOWN: " + String(k));',
+  '      }',
+  '      var okSvg = SVG_GEOM[k] || (tag === "text" && SVG_TEXT_ONLY[k]);',
   '      if (!ATTRS[k] && !okSvg) throw new Error("E_DOM_ATTR_UNKNOWN: " + String(k));',
   '      var name = ATTR_NAME[k] || k;',
-  '      var v = a[k];',
   '      if (v === null || v === undefined) { e.removeAttribute(name); continue; }',
   '      e.setAttribute(name, k === "stroke" || k === "fill" ? cv(v) : String(v));',
   '    }',
@@ -52,6 +64,7 @@ export const DOM_ATOM_PAGE_INLINE = [
   '    for (var k in p) {',
   '      var v = p[k];',
   '      if (v === void 0) continue;',
+  '      if (!svg && SVG_PAINT[k]) throw new Error("E_DOM_ATTR_UNKNOWN: " + String(k));',
   '      if (k === "strokeWidth" && typeof v === "string" && !/^-?\\d/.test(v)) { e.style.strokeWidth = cv(v); continue; }',
   '      if (tag === "text" && (SVG_GEOM[k] || SVG_TEXT_ONLY[k])) { var oneSvg = {}; oneSvg[k] = v; attrs(e, oneSvg, tag); continue; }',
   '      if (ATTRS[k]) { var one = {}; one[k] = v; attrs(e, one, tag); continue; }',

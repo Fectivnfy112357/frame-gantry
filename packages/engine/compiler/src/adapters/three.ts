@@ -138,6 +138,11 @@ export interface ThreeConfigInput {
   /** 相机机位可按实例覆盖（推拉镜头在组件里逐帧改，不在这里写死） */
   cameraPosition?: [number, number, number]
   cameraLookAt?: [number, number, number]
+  /**
+   * 场景作用域调色（QP3-03 / EXT-04）：只有计划声明了才给，缺省 null = 不改色。
+   * 它作用在**场景表面**（显示参考层之前），不碰 DOM/字幕/视频层。
+   */
+  grade?: { dim: number; entries: Uint8Array } | null
 }
 
 /**
@@ -178,7 +183,7 @@ export function threeConfigFor(theme: Pick<ResolvedTheme, 'tokens'>, input: Thre
       softness: num(t, 'light.shadow.softness')
     },
     // 主题不声明调色：缺省不映射（不是「用默认 LUT 冒充主题参数」）
-    grade: null,
+    grade: input.grade ?? null,
     post: {
       enabled: true,
       bloom: { threshold: num(t, 'post.bloom.threshold'), strength: num(t, 'post.bloom.strength') },

@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { sha256Hex } from '@framegantry/schema'
 
 /**
@@ -57,6 +59,10 @@ interface RawLut {
   domain?: unknown
   range?: unknown
   entries?: unknown
+  /** 作用层声明：'scene'（仅场景，显示参考层之前）或 'film'（全片，含显示参考层）。 */
+  scope?: unknown
+  /** film 作用域必须显式承认会改到显示参考层。 */
+  includesDisplayReference?: unknown
 }
 
 function entryBytes(entries: readonly number[]): Uint8Array {
@@ -83,6 +89,25 @@ export function parseLut(text: string, declaredSha256: string): LutRecord {
       'lut asset is not JSON: ' + (err instanceof Error ? err.message : String(err))
     )
   }
+  return parseLutRaw(raw, declaredSha256)
+}
+
+/**
+ * 作用层声明：**必须显式写**。
+ *  - 'scene'：仅场景层（显示参考层之前）；
+ *  - 'film'：全片，且必须同时声明 includesDisplayReference: true（它会改到 UI/字幕/视频层）。
+ * 不声明就拒绝——不允许「顺手给所有帧调一下色」。
+ */
+export type LutScopeKind = 'scene' | 'film'
+
+export interface LutDeclaration {
+  lut: LutRecord
+  scope: LutScopeKind
+  /** film 作用域恒为 true（声明时已强制）；scene 作用域恒为 false。 */
+  includesDisplayReference: boolean
+}
+
+function parseLutRaw(raw: RawLut, declaredSha256: string): LutRecord {
   if (raw.lutVersion !== LUT_VERSION)
     throw new GradeError('E_GRADE_LUT_VERSION', 'lutVersion must be ' + LUT_VERSION + ', got ' + String(raw.lutVersion))
   if (typeof raw.id !== 'string' || raw.id.length === 0)
@@ -208,4 +233,84 @@ export function resolveGradeChain(decls: readonly GradeDecl[]): GradeChain {
     }
   }
   return { scene, film }
+}
+
+/**
+ * 解析一份**带作用层声明**的 LUT 资产。
+ * 资产字节与哈希的校验口径与 parseLut 完全一致（改一个格点就必须换哈希与版本）。
+ */
+export function parseLutDeclaration(text: string, declaredSha256: string): LutDeclaration {
+  let raw: RawLut
+  try {
+    raw = JSON.parse(text) as RawLut
+  } catch (err) {
+    throw new GradeError(
+      'E_GRADE_LUT_JSON',
+      'lut asset is not JSON: ' + (err instanceof Error ? err.message : String(err))
+    )
+  }
+  const lut = parseLutRaw(raw, declaredSha256)
+  if (raw.scope !== 'scene' && raw.scope !== 'film')
+    throw new GradeError(
+      'E_GRADE_SCOPE_UNDECLARED',
+      'lut ' + lut.id + ' must declare scope: "scene" or "film" (got ' + String(raw.scope) + ')'
+    )
+  if (raw.scope === 'film') {
+    if (raw.includesDisplayReference !== true)
+      throw new GradeError(
+        'E_GRADE_FILM_UNDECLARED',
+        'film-scope lut ' + lut.id + ' must declare includesDisplayReference: true (it will grade UI/video too)'
+      )
+    return { lut, scope: 'film', includesDisplayReference: true }
+  }
+  return { lut, scope: 'scene', includesDisplayReference: false }
+}
+
+/** 声明 → 解算链的入参（同一作用层内只允许一次，判定在 resolveGradeChain）。 */
+export function gradeDeclsFrom(decls: readonly LutDeclaration[]): GradeDecl[] {
+  return decls.map((d, i) => ({
+    lut: d.lut,
+    scope:
+      d.scope === 'scene'
+        ? { kind: 'scene' as const }
+        : { kind: 'film' as const, includesDisplayReference: true as const },
+    order: i
+  }))
+}
+
+/** 计划里的一条资产（只取解析需要的字段）。 */
+export interface GradeAssetRef {
+  /** 声明这条资产的组件 id（资产落在组件目录下）。 */
+  componentId: string
+  /** 组件目录内的相对路径。 */
+  logicalPath: string
+  sha256: string
+}
+
+/**
+ * 从计划的资产里找出调色声明。
+ *
+ * 认法：**按内容**（LUT 资产带 lutVersion），不新增资产 kind（kind 闭集不动）。
+ * 不是 LUT 的资产跳过；是 LUT 但坏了的（版本/哈希/条目数）一律抛错，不静默跳过。
+ */
+export function resolveGradeDeclarations(
+  assets: readonly GradeAssetRef[],
+  dirOf: (componentId: string) => string | undefined
+): LutDeclaration[] {
+  const out: LutDeclaration[] = []
+  for (const a of assets) {
+    const dir = dirOf(a.componentId)
+    if (!dir) continue
+    const file = join(dir, a.logicalPath)
+    if (!existsSync(file)) continue
+    let raw: RawLut
+    try {
+      raw = JSON.parse(readFileSync(file, 'utf8')) as RawLut
+    } catch {
+      continue
+    }
+    if (!raw || typeof raw !== 'object' || raw.lutVersion === undefined) continue
+    out.push(parseLutDeclaration(readFileSync(file, 'utf8'), a.sha256))
+  }
+  return out
 }

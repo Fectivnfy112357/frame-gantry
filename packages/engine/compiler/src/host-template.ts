@@ -492,10 +492,10 @@ function bootstrap(
     '    var ctx = {',
     ...(candidate
       ? [
-          '      frameIndex: f - o.inst.s, filmTime: f / FPS, fps: FPS, instanceSeed: o.inst.seed, slots: o.inst.slots, el: o.state, dom: __fgDomApi(el, o.domNodes), theme: o.theme, response: rsp,'
+          '      frameIndex: f - o.inst.s, filmTime: f / FPS, fps: FPS, frames: o.inst.e - o.inst.s + 1, instanceSeed: o.inst.seed, slots: o.inst.slots, el: o.state, dom: __fgDomApi(el, o.domNodes), theme: o.theme, response: rsp,'
         ]
       : [
-          '      frameIndex: f - o.inst.s, filmTime: f / FPS, fps: FPS, instanceSeed: o.inst.seed, slots: o.inst.slots, el: el, dom: __fgDomApi(el, o.domNodes), theme: o.theme, response: rsp,'
+          '      frameIndex: f - o.inst.s, filmTime: f / FPS, fps: FPS, frames: o.inst.e - o.inst.s + 1, instanceSeed: o.inst.seed, slots: o.inst.slots, el: el, dom: __fgDomApi(el, o.domNodes), theme: o.theme, response: rsp,'
         ]),
     '      style: function (role) { noteRole(role); return cssVar(role) },',
     '      fill: function (role) { noteRole(role); if (BACKDROP) BACKDROP.style.background = cssVar(role) },',

@@ -1494,11 +1494,15 @@ export interface RunManifest {
 | 落点 | 文件 | 拥有的事实 |
 | --- | --- | --- |
 | 公共色彩 v1 | `packages/engine/compiler/src/color/v1.ts` | 工作域（线性 Rec.709 / D65 / sRGB 传递 / 输出端预乘）、`toneMapV1`、`toneMapPremultipliedV1`、sRGB OETF/EOTF、GLSL 片段唯一产源、three `tonemapping_pars_fragment` 的补丁 |
-| 受控调色 | `packages/engine/compiler/src/color/grade.ts` | LUT 资产（`fglut/1.0.0`、dim、sRGB 域、full range、条目哈希）、三线性参考、`.cube` 导出、作用链解算（scene / film、层序、每域最多一次） |
-| 场景调色接线 | `packages/engine/compiler/src/adapters/three-page.ts` | LUT 作为数据纹理（NearestFilter + 手算四角，避免跨片渗色）、合成趟末尾按声明生效 |
+| 受控调色 | `packages/engine/compiler/src/color/grade.ts` | LUT 资产（`fglut/1.0.0`、dim、sRGB 域、full range、条目哈希）、三线性参考、`.cube` 导出、作用链解算（scene / film、层序、每域最多一次）、**作用层声明**（资产内 `scope`：`scene`／`film`；缺声明报 `E_GRADE_SCOPE_UNDECLARED`，`film` 还须 `includesDisplayReference: true` 否则 `E_GRADE_FILM_UNDECLARED`）、资产侧声明解析 `resolveGradeDeclarations`（按内容认 LUT，不新增资产 kind） |
+| 场景调色接线 | `packages/engine/compiler/src/adapters/three-page.ts` | LUT 作为数据纹理（NearestFilter + 手算四角，避免跨片渗色）、合成趟末尾按声明生效；`threeConfigFor` 的 `grade` 由编译期从计划的 LUT 资产解析填入（缺省 null = 不改色） |
 | 全片调色 | `packages/engine/postprocess/src/grade.ts` | `gradeFrameSequence`：ffmpeg `lut3d` 对整片帧序列作用一次；必须声明 `includesDisplayReference` |
+| 全片调色接线 | `packages/engine/postprocess/src/{mux,encode,index}.ts`、`packages/sdk/api/src/run.ts` | 编码滤镜链带 `lut3d`（`muxArgs` 的 `lutCube` → `-vf lut3d=`）：逐段施加与整片施加等价（同 LUT 同域）；只有计划声明了 film 作用域 LUT 才接上；`renderFilm` 这条路径没有组件目录，**不接**全片臂 |
 | 曝光窗 | `packages/engine/compiler/src/exposure.ts` | `resolveExposureWindow`（只吃镜头语义边界）、固定步长采样、预乘线性累加、解析覆盖率参考、默认关闭守卫 |
 | 素材支持 | `packages/engine/compiler/src/asset-support.ts` | 13 个 kind 的支持表、脚本/扩展名/glTF 扩展钩子的拒绝、分发判据（许可与可分发标记单独一步） |
+| DOM 便捷糖的属性分流 | `packages/engine/compiler/src/dom-atom.ts` | HTML 元素的 `width`/`height` 走盒模型尺寸（style），其余 SVG 专用属性在 HTML 上显式抛 `E_DOM_ATTR_UNKNOWN`（不再 setAttribute 静默无效）；SVG 元素的 `width`/`height` 仍走 attrs |
+| 装配阶段臂的建议臂 | `packages/engine/compiler/src/assembly.ts` | `suggestedStages`：建议臂排除被拒的那一档，也排除能力旗标不齐的阶段（建议臂不得自指）；错误码、指针与退出码不变 |
+| 唯一时钟与弧长/粒子 | `packages/engine/det/src/retime.ts`、`packages/engine/authoring/src/geometry/spline.ts`、`packages/engine/game/src/particles.ts` | `motionPhase` 是唯一时钟（从 `@framegantry/det` 包根导出）；`pathAtPhase` 按归一化弧长采样、`particlesAtPhase` 按同一时钟采样并受共用预算 `PARTICLE_BUDGET` 约束；宿主给组件 `ctx.frames`（实例帧数）以构造同一时钟 |
 | 输出标签 | `packages/engine/postprocess/src/labels.ts` | PNG 色彩块分类（sRGB / 无标签按约定视为 sRGB / 异构 iCCP 不支持）、视频颜色标记从码流读回 |
 | 编码参数 | `packages/engine/postprocess/src/mux.ts` | 显式 `-color_range tv`（limited range 从「ffmpeg 默认」变成「已声明」） |
 
@@ -1520,8 +1524,8 @@ export interface RunManifest {
 
 | 落点 | 文件 | 拥有的事实 |
 | --- | --- | --- |
-| 内部结构记录 | `packages/engine/schema/src/internal/structure-record.ts` | 记录契约 `qps/1.0.0`：四栏（已证实／已声明未证实／未声明／不适用）、七节（实体、相机、操作、字幕、字号、合成时刻、输出摘要）、按「实例/实体 ID + 绝对帧」归并（同值去重、不同值记冲突且不择一，并**把该节降级为已声明未证实**；跨工人交换目前只有单测，没有端到端接线）、产物绑定（不可枚举字段）、读回校验只认本版本 |
-| 声明与解算侧 | `packages/engine/compiler/src/structure-record.ts` | 从装配声明生成实体/表象表（一实体多表象时同一 `entityId` 多条 `appearances`；未声明实体记「未声明」，素材内部对象数未知记 null）、操作链延迟（trigger→state 可算，trigger→首次可见无合成见证即「已声明未证实」）、相机位姿与速度（声明坐标系/秒、跨镜与硬切不差分、纯平移不产角速度）、字号只记声明值 |
+| 内部结构记录 | `packages/engine/schema/src/internal/structure-record.ts` | 记录契约 `qps/1.0.0`：四栏（已证实／已声明未证实／未声明／不适用）、七节（实体、相机、操作、字幕、字号、合成时刻、输出摘要）、按「实例/实体 ID + 绝对帧」归并（同值去重、不同值记冲突且不择一，并**把该节降级为已声明未证实**；归并已接生产装配侧：相机两来源（声明的相机计划 vs 镜绑定解出的轨）与操作链同 id 二次声明都会落冲突并降级）、产物绑定（不可枚举字段）、读回校验只认本版本 |
+| 声明与解算侧 | `packages/engine/compiler/src/structure-record.ts` | 归并与降级的**生产接线**（`mergeCameraTrack`／`mergeOperations`／`withConflicts` 在此被调用：冲突落进 `record.conflicts`，该节降级为 `declared-unconfirmed`）、 从装配声明生成实体/表象表（一实体多表象时同一 `entityId` 多条 `appearances`；未声明实体记「未声明」，素材内部对象数未知记 null）、操作链延迟（trigger→state 可算，trigger→首次可见无合成见证即「已声明未证实」）、相机位姿与速度（声明坐标系/秒、跨镜与硬切不差分、纯平移不产角速度）、字号只记声明值 |
 | 可见性见证对照图 | `packages/engine/compiler/src/assembly-variant.ts` | `visibilityWitnessVariant`：把目标实例的时间窗推到渲染窗口之外做单点差异对照图，自己断言除该节点时间窗外逐字相同（`E_VIS_VARIANT_DRIFT`）；目标本来就不在窗口内直接拒绝（`E_VIS_VARIANT_NOOP`） |
 | 可见性见证比对 | `packages/engine/postprocess/src/visibility-witness.ts` | `qpv/1.0.0`：同一帧「有这条实例 / 这条实例不参与」整帧 RGB24 逐像素差，尺寸不同与帧数不同直接拒绝；不缩放对齐、不子采样 |
 | 尺度参照与响应（A03） | `packages/engine/authoring/src/internal.ts`（私有子路径，不进包根 5 个导出） | `resolveScale`：主体/参照高度 + 取景比例 + 画幅 → 距离与像素/单位；`resolveResponse`：linear/ease/expo 曲线、gain、cap 封顶、切镜断点；`auditTrailBinding`：绑定量变了而尾迹不变（伪拖影）或没扫到都拒 |

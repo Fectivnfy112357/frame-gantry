@@ -69,6 +69,32 @@ const STAGES_BY_MODALITY: Record<string, AssemblyStage[]> = {
   mixed: ['dom', 'pixi', 'three', 'raster']
 }
 
+/**
+ * 阶段需要的能力旗标。缺旗标的阶段不能进建议臂：改了它还是会被同一条规则再拒一次，
+ * 「建议臂自指」就是这样来的（QP4 回执 §44.8 第 1 条）。
+ */
+function stageCapabilityFlag(stage: AssemblyStage): 'requiresThree' | 'requiresPixi' | null {
+  if (stage === 'three') return 'requiresThree'
+  if (stage === 'pixi' || stage === 'raster') return 'requiresPixi'
+  return null
+}
+
+/**
+ * 建议臂 = 清单能力旗标齐、且**不是当前被拒的那一档**的阶段。
+ * 只改建议文案：准入判定、错误码与退出码都不动。
+ */
+function suggestedStages(
+  manifest: ComponentManifest,
+  allowed: readonly AssemblyStage[],
+  rejected: AssemblyStage
+): AssemblyStage[] {
+  return allowed.filter((stage) => {
+    if (stage === rejected) return false
+    const flag = stageCapabilityFlag(stage)
+    return flag === null || manifest.capabilities[flag] === true
+  })
+}
+
 function stageError(
   node: AssemblyNode,
   pointer: string,
@@ -93,6 +119,7 @@ export function checkStageArm(node: AssemblyNode, manifest: ComponentManifest, p
   const faults: AssemblyFault[] = []
   const allowed = STAGES_BY_MODALITY[manifest.modality] ?? []
   if (!allowed.includes(node.stage)) {
+    const usable = suggestedStages(manifest, allowed, node.stage)
     faults.push(
       stageError(
         node,
@@ -106,29 +133,31 @@ export function checkStageArm(node: AssemblyNode, manifest: ComponentManifest, p
           '，不接受阶段 ' +
           node.stage,
         '阶段决定谁持哪一层表面；不对齐等于让组件在错误的层上画（不静默换阶段）',
-        ['把 stage 改成 ' + (allowed.length > 0 ? allowed.join(' / ') : '该组件支持的阶段')]
+        ['把 stage 改成 ' + (usable.length > 0 ? usable.join(' / ') : '该组件支持的阶段')]
       )
     )
   }
   if ((node.stage === 'pixi' || node.stage === 'raster') && manifest.capabilities.requiresPixi !== true) {
+    const usable = suggestedStages(manifest, allowed, node.stage)
     faults.push(
       stageError(
         node,
         pointer,
         '阶段 ' + node.stage + ' 需要 capabilities.requiresPixi=true，而 ' + node.component.id + ' 没有',
         'pixi/raster 表面由 pixi vendor 提供；清单没声明就被注入，等于编译期猜能力',
-        ['在清单里声明 requiresPixi，或把 stage 改成 ' + allowed.join(' / ')]
+        ['在清单里声明 requiresPixi' + (usable.length > 0 ? '，或把 stage 改成 ' + usable.join(' / ') : '')]
       )
     )
   }
   if (node.stage === 'three' && manifest.capabilities.requiresThree !== true) {
+    const usable = suggestedStages(manifest, allowed, node.stage)
     faults.push(
       stageError(
         node,
         pointer,
         '阶段 three 需要 capabilities.requiresThree=true，而 ' + node.component.id + ' 没有',
         'three 表面由 three vendor 提供；清单没声明就被注入，等于编译期猜能力',
-        ['在清单里声明 requiresThree，或把 stage 改成 ' + allowed.join(' / ')]
+        ['在清单里声明 requiresThree' + (usable.length > 0 ? '，或把 stage 改成 ' + usable.join(' / ') : '')]
       )
     )
   }

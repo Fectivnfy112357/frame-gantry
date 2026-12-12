@@ -28,6 +28,7 @@ import {
 } from './adapters/pixi.ts'
 import { RASTER_ADAPTER_ENTRY, RASTER_VENDOR_FILE } from './adapters/raster.ts'
 import { planAssets, copyAssets, assetMapOf, requiredAssetUrls } from './assets.ts'
+import { gradeDeclsFrom, resolveGradeDeclarations, resolveGradeChain } from './color/grade.ts'
 import { renderHostHtml } from './host-template.ts'
 import type { ResponseFrameValue } from './response-track.ts'
 import { PRIMITIVES_VENDOR_FILE, resolvePrimitiveModules } from './primitives/custom.ts'
@@ -65,6 +66,15 @@ export {
   SUPERSAMPLE_PAGE_INLINE
 } from './supersample.ts'
 export { planAssets, copyAssets, assetMapOf, requiredAssetUrls } from './assets.ts'
+export {
+  gradeDeclsFrom,
+  isIdentityLut,
+  lutToCube,
+  parseLut,
+  parseLutDeclaration,
+  resolveGradeChain,
+  resolveGradeDeclarations
+} from './color/grade.ts'
 export { READY_AGGREGATION_SOURCE, readyAggregateForTest } from './ready.ts'
 export { createBuiltinRegistry, createPagePrimitives } from './primitives/index.ts'
 export {
@@ -311,6 +321,14 @@ export async function compilePlan(
     return scanPerFrameFullScreenGradient('components/' + component.id + '/src/index', readFileSync(sourcePath, 'utf8'))
   })
 
+  // EXT-04：场景作用域调色。**只有计划里声明了 LUT 资产才生效**：
+  // 声明解析 → 作用链解算（每域最多一次、限色冲突在这里拒）→ 场景臂进 three 合成趟。
+  // 全片臂（film scope，含显示参考层）在编码期生效，由 SDK 的 encode 路径接。
+  const gradeChain = resolveGradeChain(
+    gradeDeclsFrom(resolveGradeDeclarations(plan.assets ?? [], (id) => opts.componentDirs.get(id)))
+  )
+  const sceneGrade = gradeChain.scene ? { dim: gradeChain.scene.dim, entries: gradeChain.scene.entries } : null
+
   const hostInstances = instances.map((inst) => {
     const m = manifests.get(manifestKey(inst.id, inst.version))
     const needsThree = m?.capabilities.requiresThree === true || m?.modality === 'three'
@@ -351,7 +369,8 @@ export async function compilePlan(
             three: threeConfigFor(opts.theme, {
               instancePath: inst.instancePath,
               width: plan.compositionWidth,
-              height: plan.compositionHeight
+              height: plan.compositionHeight,
+              grade: sceneGrade
             })
           }
         : {}),
