@@ -173,7 +173,7 @@ test('CT-QC-07 结构记录：版本不符不读；合法记录给四栏计数�
 })
 
 test('CT-QC-07 诊断入口不在渲染/创作路径上（静态调用面）', () => {
-  const files = ['packages/sdk/api/src/run.ts', 'packages/sdk/api/src/encode.ts', 'packages/sdk/api/src/compile.ts']
+  const files = ['packages/sdk/api/src/assembly-render.ts', 'packages/engine/compiler/src/assembly.ts']
   for (const rel of files) {
     const text = readFileSync(join(root, rel), 'utf8')
     assert.equal(/from '\.\/inspect\.ts'|inspectFilm\s*\(/.test(text), false, rel + ' 不得把诊断接进渲染/创作路径')

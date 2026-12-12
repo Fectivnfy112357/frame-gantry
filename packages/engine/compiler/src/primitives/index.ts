@@ -18,37 +18,11 @@ import { BUILTIN_PRIMITIVES } from './builtin.ts'
 
 /** 只含内置原语的注册表（页面首次加载与 Node 侧默认实例）。 */
 export function createBuiltinRegistry(): PrimitiveRegistry {
-  return new PrimitiveRegistry(BUILTIN_PRIMITIVES, { allowReservedNamespace: true })
+  return new PrimitiveRegistry(BUILTIN_PRIMITIVES)
 }
 
-/** 页面侧入口：注册表 + 命名空间对象一起给，自定义原语注册后两边同步可见。 */
-export function createPagePrimitives(): {
-  registry: PrimitiveRegistry
-  ns: Record<string, Record<string, PrimitiveFn>>
-  register(spec: unknown): { ok: true; name: string } | { ok: false; code: string; message: string }
-} {
-  const registry = createBuiltinRegistry()
-  const ns = createPrimitiveNamespace(registry) as Record<string, Record<string, PrimitiveFn>>
-  return {
-    registry,
-    ns,
-    /**
-     * 自定义原语注册。失败返回结构化错误而不是抛给宿主——宿主把失败汇进 __ready，
-     * 让「注册失败」表现为渲染前失败，而不是静默少一个原语。
-     */
-    register(spec: unknown) {
-      try {
-        registry.register(spec as never, { allowReservedNamespace: false })
-        const s = spec as { name: string; fn: PrimitiveFn }
-        const nsName = s.name.slice(0, s.name.indexOf('.'))
-        const member = s.name.slice(s.name.indexOf('.') + 1)
-        if (!ns[nsName]) ns[nsName] = {}
-        ns[nsName][member] = s.fn
-        return { ok: true as const, name: s.name }
-      } catch (err) {
-        const e = err as { code?: string; message?: string }
-        return { ok: false as const, code: e.code ?? 'E_PRIM_REGISTER', message: e.message ?? String(err) }
-      }
-    }
-  }
+export function createPagePrimitives() {
+  const ns = createPrimitiveNamespace(createBuiltinRegistry()) as Record<string, Record<string, PrimitiveFn>>
+  for (const group of Object.values(ns)) Object.freeze(group)
+  return { ns: Object.freeze(ns) }
 }

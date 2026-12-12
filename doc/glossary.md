@@ -24,16 +24,17 @@
 |---|---|
 | L0–L9 | 入口 / SDK API / 组件 / 编译 / 门禁 / 渲染执行 / 后处理 / 校验 / 资产 / 证据。分层与边界见 [architecture](architecture.md) §2 |
 | 引擎 | 「画什么 / 怎么画 / 怎么变成一条片」三层读法的合称；正本定义与 L0–L9 映射见 [architecture](architecture.md) §2.6。**不要**用它指 `packages/engine/` 这个目录（该目录同时装着渲染内核与出片系统），也不要用「引擎层」笼统指其中任一层：要指一层就点名——画面能力层、渲染内核层、出片系统层 |
-| `Project` | 调用者提供的声明式输入：时间、尺寸、主题、编排、音频、阈值 |
+| `AssemblyDoc` | SDK 唯一的渲染输入，版本 qpa/1.1.0，声明合成参数、主题与组件树 |
+| `Project` | 门禁使用的内部结构契约 |
 | `Theme` | 提供全部语义 token 与变体的主题包 |
 | `RenderPlan` | 计划阶段冻结的全片计划，是下游唯一真相与门禁比对基准；不对外暴露 |
 | `BuildArtifact` | 编译产物：宿主页面与样式、组件闭包、资产目录、结构标记、被注入资源清单、主题注入结果 |
 | `OutputArtifact` | 输出产物：帧序列、日志、请求日志、耗时、渲染环境实测值、音频复测数据 |
-| `FrameSequence` | 无损 PNG 帧序列与其命名、计数、尺寸事实。候选 SDK 用 `first.frames` 表示原始捕获，`finalFrames` 表示调色合成后的输出序列 |
+| `FrameSequence` | 无损 PNG 帧序列与其命名、计数、尺寸事实。SDK 用 `first.frames` 表示原始捕获，`finalFrames` 表示调色合成后的输出序列 |
 | `FinalMedia` | 封装后的成片与音轨复测数据 |
 | `ValidationReport` | 校验层产出的报告：规则、观测值、限值、证据、帧区间与归因对象 |
 | fingerprint | 承诺边界的载体。只有 fingerprint 相同的两份产物才允许逐位比较；只允许加字段 |
-| 入口分级 | `declare` / `preflight` / `probe` / `render` / `full` 五个停点，同一套代码不同停点 |
+| 命令行入口 | `preflight` 编译装配图，`render` 出帧，`inspect` 检查已有成片 |
 
 ## 3. 阶段与失败
 

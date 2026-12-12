@@ -87,11 +87,13 @@ test('E2E-MATERIAL-01 renders ribbons, material bands and contact shadows throug
   )
   manifest.acceptance.colorDeviation.sampleRegions = []
   manifest.themeTokens.consumes = []
+  manifest.modality = 'pixi'
+  Object.assign(manifest.capabilities, { requiresPixi: true, requiresWebGL: true })
   writeFileSync(join(component, 'manifest.json'), JSON.stringify(manifest))
   writeFileSync(
     join(component, 'src/index.ts'),
     `export default {
-    mount(el, { raster, authoring }) {
+    mount(el, { raster, authoring,pixi }) {
       const solved = authoring.solve.ribbon(${JSON.stringify(geometry)})
       const materials = ${JSON.stringify(materials)}
       const contour = id => solved.find(piece => piece.id === id).contour.map(({ x, y }) => [x, y])
@@ -104,46 +106,47 @@ test('E2E-MATERIAL-01 renders ribbons, material bands and contact shadows throug
       const image = raster.upscale(raster.compositeMaterials({
         ...${JSON.stringify({ ...scene, layers: undefined })}, layers
       }), 4)
-      const canvas = document.createElement('canvas')
-      canvas.width = image.width
-      canvas.height = image.height
-      canvas.getContext('2d').putImageData(new ImageData(image.data, image.width, image.height), 0, 0)
-      el.appendChild(canvas)
+      pixi.texture({width:image.width,height:image.height,x:0,y:0}).commit(image)
     },
     drawAt() {}
   }`
   )
-  const project = JSON.parse(readFileSync(join(root, 'tests/fixtures/projects/custom-root.json'), 'utf8'))
-  Object.assign(project, { width: scene.width * 4, height: scene.height * 4, durationFrames: 8 })
-  // raster 沿用宿主既有的 Pixi 注入条件；本用例只采集 Pixi 节点开始前的帧。
-  project.timeline.push({
-    id: 'pixi',
-    component: { id: 'atom.halftone', version: '1.0.0' },
-    startFrame: 4,
-    durationFrames: 4,
-    slots: {}
-  })
-  const projectPath = join(dir, 'project.json')
+  const doc = {
+    assemblyVersion: 'qpa/1.1.0',
+    composition: {
+      id: 'materials',
+      width: scene.width * 4,
+      height: scene.height * 4,
+      durationFrames: 1,
+      fps: 24,
+      seed: 5
+    },
+    theme: { base: 'dark-grid' },
+    components: [
+      {
+        path: 'badge',
+        component: { id: manifest.id, version: manifest.version },
+        stage: 'pixi',
+        slots: { label: 'LOCAL' }
+      }
+    ]
+  }
   const output = join(dir, 'render')
-  writeFileSync(projectPath, JSON.stringify(project))
+  writeFileSync(join(dir, 'assembly.json'), JSON.stringify(doc))
   const run = spawnSync(
     process.execPath,
     [
       '--experimental-strip-types',
-      'packages/sdk/cli/src/index.ts',
+      join(root, 'packages/sdk/cli/src/index.ts'),
       'render',
-      '--project',
-      projectPath,
-      '--components-dir',
-      join(dir, 'components'),
-      '--range',
-      '0',
+      '--assembly',
+      'assembly.json',
       '--format',
       'png-sequence',
       '--out',
       output
     ],
-    { cwd: root, encoding: 'utf8', timeout: 120_000 }
+    { cwd: dir, encoding: 'utf8', timeout: 120_000 }
   )
   assert.ifError(run.error)
   assert.ok(run.status === 0 || run.status === 12, run.stdout + run.stderr)

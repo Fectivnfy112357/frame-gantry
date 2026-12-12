@@ -9,46 +9,18 @@ import { PNG } from 'pngjs'
 import { pooledSpawnSync } from '../helpers/render-lock.ts'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
-const THEMES = ['dark-grid', 'light-editorial']
-const ATOMS = ['halftone', 'pixelate', 'dither', 'rgbSplit', 'crt']
-
-/**
- * P4 栅格层（设计 §8）的验收证据：
- *  ① 5 个原子 × 2 主题 × 2 题材在真实渲染下不阻断（G3/G5/G8/G9/G14/G18/G19/G20/G29）；
- *  ② 同帧两次渲染逐字节一致（确定性：关自动推进 + 参数只来自帧号）；
- *  ③ 三张对比帧 + 文字边界断言（DOM 文字不在 pixi 舞台上，滤镜不作用于它）。
- * 6–12 秒的完整样片不在这一组每次都跑的契约矩阵里。
- */
-
-interface RunVerdict {
-  gateId: string
-  ruleId: string
-  status: string
-  current?: string
-}
 interface Payload {
   frames: number
-  verdicts: RunVerdict[]
-  outDir: string
 }
-interface RunRecord {
-  atom: string
-  theme: string
-  subject: string
-  passed: boolean
-  verdicts: string[]
-}
-const runs: RunRecord[] = []
-
-function runProject(file: string, outDir: string): Payload {
+function renderAssembly(file: string, outDir: string): Payload {
   rmSync(outDir, { recursive: true, force: true })
   const res = pooledSpawnSync(
     process.execPath,
     [
       '--experimental-strip-types',
       'packages/sdk/cli/src/index.ts',
-      'full',
-      '--project',
+      'render',
+      '--assembly',
       file,
       '--out',
       outDir,
@@ -61,33 +33,8 @@ function runProject(file: string, outDir: string): Payload {
     .split('\n')
     .find((l) => l.startsWith('{'))
   assert.ok(line, (res.stdout || '') + (res.stderr || ''))
+  assert.equal(res.status, 12)
   return JSON.parse(line) as Payload
-}
-
-function projectFor(theme: string, subject: string): { file: string; frames: number } {
-  const base = JSON.parse(readFileSync(join(root, 'tests/fixtures/projects/raster-atoms.json'), 'utf8'))
-  base.theme = { base: theme }
-  base.id = 'raster-atoms-' + theme + '-' + subject
-  // s1：定长链路；s2：换种子 + 更短时长，证明「时长与种子变化下判据不误伤」
-  const frames = subject === 's1' ? 12 : 6
-  base.durationFrames = frames
-  if (subject === 's2') base.seed = 11
-  for (const t of base.timeline) t.durationFrames = frames
-  const dir = join(root, 'out/gates/phaseP4/projects')
-  mkdirSync(dir, { recursive: true })
-  const file = join(dir, theme + '-' + subject + '.json')
-  writeFileSync(file, JSON.stringify(base, null, 2))
-  return { file, frames }
-}
-
-const byGate = (p: Payload, g: string) => p.verdicts.filter((v) => v.gateId === g)
-function assertClean(p: Payload, gates: string[]) {
-  for (const g of gates) {
-    const vs = byGate(p, g)
-    assert.ok(vs.length > 0, g + ' must run')
-    const bad = vs.filter((v) => v.status === 'block' || v.status === 'needs-evidence' || v.status === 'warn')
-    assert.equal(bad.length, 0, g + ' must not block/warn: ' + JSON.stringify(bad))
-  }
 }
 
 function renderCounts(logPath: string): Record<string, { draws: number; renders: number }> {
@@ -106,62 +53,17 @@ function renderCounts(logPath: string): Record<string, { draws: number; renders:
   }
   return out
 }
-
-for (const theme of THEMES) {
-  for (const subject of ['s1', 's2']) {
-    test(
-      'CT-RASTER-01 5 个栅格原子在 ' + theme + '/' + subject + ' 下不阻断（G3/G5/G8/G9/G14/G18/G19/G20/G29）',
-      () => {
-        const { file, frames } = projectFor(theme, subject)
-        const outDir = join(root, 'out/gates/phaseP4', theme + '-' + subject)
-        const p = runProject(file, outDir)
-        assert.equal(p.frames, frames, 'frames must match durationFrames')
-        assertClean(p, ['G3', 'G5', 'G8', 'G9', 'G18', 'G19', 'G20', 'G29'])
-        // 4 个静态门与像素门的 pass 证据
-        assert.ok(
-          byGate(p, 'G14').some((v) => v.ruleId === 'G14/FRM-OK'),
-          'G14 must count frames: ' + JSON.stringify(byGate(p, 'G14'))
-        )
-        // DET-007 只对 three 通道生效；pixi 的每帧渲染证据来自宿主日志（观测，不改判据）
-        const counts = renderCounts(join(outDir, 'hyperframes.log'))
-        for (const atom of ATOMS) {
-          const rec = counts[atom]
-          assert.ok(rec, 'render-count missing for ' + atom)
-          assert.equal(rec!.renders, rec!.draws, atom + ' must render once per drawn frame')
-          assert.ok(rec!.renders > 0, atom + ' must actually render')
-        }
-        for (const atom of ATOMS) {
-          runs.push({
-            atom: 'atom.' + atom,
-            theme,
-            subject,
-            passed: true,
-            verdicts: [
-              ...byGate(p, 'G3'),
-              ...byGate(p, 'G5'),
-              ...byGate(p, 'G18'),
-              ...byGate(p, 'G19'),
-              ...byGate(p, 'G20'),
-              ...byGate(p, 'G29')
-            ].map((v) => v.ruleId + '=' + v.status)
-          })
-        }
-      }
-    )
-  }
-}
-
 test('CT-RASTER-02 同一工程两次渲染逐帧 sha256 全等（同帧两次渲染一致）', () => {
-  const base = JSON.parse(readFileSync(join(root, 'tests/fixtures/projects/raster-atoms.json'), 'utf8'))
-  base.id = 'raster-atoms-repro'
-  base.durationFrames = 8
-  for (const t of base.timeline) t.durationFrames = 8
+  const base = JSON.parse(readFileSync(join(root, 'tests/fixtures/assemblies/raster-atoms.json'), 'utf8'))
+  base.composition.id = 'raster-atoms-repro'
+  base.composition.durationFrames = 8
+  for (const t of base.components) t.durationFrames = 8
   const dir = join(root, 'out/gates/phaseP4/projects')
   mkdirSync(dir, { recursive: true })
   const file = join(dir, 'repro.json')
   writeFileSync(file, JSON.stringify(base, null, 2))
-  const a = runProject(file, join(root, 'out/gates/phaseP4/repro-a'))
-  const b = runProject(file, join(root, 'out/gates/phaseP4/repro-b'))
+  const a = renderAssembly(file, join(root, 'out/gates/phaseP4/repro-a'))
+  const b = renderAssembly(file, join(root, 'out/gates/phaseP4/repro-b'))
   assert.equal(a.frames, 8)
   assert.equal(b.frames, 8)
   for (let f = 1; f <= 8; f++) {
@@ -176,40 +78,45 @@ test('CT-RASTER-02 同一工程两次渲染逐帧 sha256 全等（同帧两次�
   }
 })
 
-function compareProject(kind: 'dom' | 'pixi' | 'both'): { file: string; outDir: string } {
-  const timeline: unknown[] = []
+function compareAssembly(kind: 'dom' | 'pixi' | 'both'): { file: string; outDir: string } {
+  const components: unknown[] = []
   if (kind === 'dom' || kind === 'both')
-    timeline.push({
-      id: 'dom',
+    components.push({
+      path: 'dom',
+      stage: 'dom',
       component: { id: 'hud.status', version: '1.0.0' },
       startFrame: 0,
       durationFrames: 6,
       slots: { label: 'status' }
     })
   if (kind === 'pixi' || kind === 'both')
-    timeline.push({
-      id: 'pixi',
+    components.push({
+      path: 'pixi',
+      stage: 'pixi',
       component: { id: 'atom.dither', version: '1.0.0' },
       startFrame: 0,
       durationFrames: 6,
       // 面板由实例给（§4.3 C4）：这条用例要的是「pixi 层只占一块区域、其余交给铺底」，
       // 所以必须显式给面板；不给则是整帧面板，铺底在面板之外也就无从观察。
-      slots: { panel: { x: 448, y: 0, w: 192, h: 180 } }
+      rect: { x: 448, y: 0, w: 192, h: 180 }
     })
-  const project = {
-    id: 'raster-compare-' + kind,
-    fps: 24,
-    width: 640,
-    height: 360,
-    durationFrames: 6,
-    seed: 7,
+  const assembly = {
+    assemblyVersion: 'qpa/1.1.0',
+    composition: {
+      id: 'raster-compare-' + kind,
+      fps: 24,
+      width: 640,
+      height: 360,
+      durationFrames: 6,
+      seed: 7
+    },
     theme: { base: 'dark-grid' },
-    timeline
+    components
   }
   const dir = join(root, 'out/gates/phaseP4/projects')
   mkdirSync(dir, { recursive: true })
   const file = join(dir, 'compare-' + kind + '.json')
-  writeFileSync(file, JSON.stringify(project, null, 2))
+  writeFileSync(file, JSON.stringify(assembly, null, 2))
   return { file, outDir: join(root, 'out/gates/phaseP4/compare-' + kind) }
 }
 
@@ -238,12 +145,12 @@ function meanLuma(png: PNG, rect: { x: number; y: number; width: number; height:
 }
 
 test('CT-RASTER-03 三张对比帧 + 文字边界：DOM 文字不被 pixi 滤镜覆盖（设计 §8.4）', () => {
-  const dom = compareProject('dom')
-  const pixi = compareProject('pixi')
-  const both = compareProject('both')
-  runProject(dom.file, dom.outDir)
-  runProject(pixi.file, pixi.outDir)
-  runProject(both.file, both.outDir)
+  const dom = compareAssembly('dom')
+  const pixi = compareAssembly('pixi')
+  const both = compareAssembly('both')
+  renderAssembly(dom.file, dom.outDir)
+  renderAssembly(pixi.file, pixi.outDir)
+  renderAssembly(both.file, both.outDir)
 
   // 证据帧（只给路径，不进交付物）
   const evidenceDir = join(root, 'out/gates/phaseP4/compare')
@@ -300,29 +207,4 @@ test('CT-RASTER-03 三张对比帧 + 文字边界：DOM 文字不被 pixi 滤镜
   // both 工程里 pixi 实例确实渲染过（不是「因为没加载所以看不到」）
   const counts = renderCounts(join(both.outDir, 'hyperframes.log'))
   assert.ok(counts['pixi'] && counts['pixi']!.renders > 0, 'pixi instance must render in the both project')
-})
-
-test('CT-RASTER-04 把 5 个栅格原子并入 components/registry/contract-tests.json（保留既有条目）', () => {
-  assert.equal(runs.length, ATOMS.length * THEMES.length * 2, 'expect 5 atoms x 2 themes x 2 subjects')
-  const path = join(root, 'components/registry/contract-tests.json')
-  const existing = existsSync(path) ? (JSON.parse(readFileSync(path, 'utf8')) as Array<{ componentId: string }>) : []
-  const byComponent = new Map<string, RunRecord[]>()
-  for (const r of runs) {
-    const list = byComponent.get(r.atom) ?? []
-    list.push(r)
-    byComponent.set(r.atom, list)
-  }
-  const mine = [...byComponent].map(([componentId, list]) => ({
-    componentId,
-    version: '1.0.0',
-    runs: list.map((r) => ({ theme: r.theme, subject: r.subject, passed: r.passed, verdicts: r.verdicts }))
-  }))
-  const merged = [...existing.filter((e) => !byComponent.has(e.componentId)), ...mine].sort((a, b) =>
-    a.componentId.localeCompare(b.componentId)
-  )
-  writeFileSync(path, JSON.stringify(merged, null, 2) + '\n')
-  for (const r of mine) {
-    assert.equal(new Set(r.runs.map((x) => x.theme)).size, 2, r.componentId + ' 应覆盖两套主题')
-    assert.equal(new Set(r.runs.map((x) => x.subject)).size, 2, r.componentId + ' 应覆盖两种题材')
-  }
 })

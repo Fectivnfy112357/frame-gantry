@@ -1,13 +1,7 @@
+import { checkDoc } from '@framegantry/sdk'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {
-  SdkError,
-  checkDoc,
-  defineFigureDoc,
-  defineRasterChainDoc,
-  defineShapeDoc,
-  defineTypeDoc
-} from '@framegantry/sdk'
+import { SdkError, defineFigureDoc, defineRasterChainDoc, defineShapeDoc, defineTypeDoc } from '@framegantry/schema'
 
 /**
  * CT-CHECKDOC：装配文档的闭包预检（§4.3 C6）。

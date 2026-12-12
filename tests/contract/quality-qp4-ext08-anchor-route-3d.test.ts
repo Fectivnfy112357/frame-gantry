@@ -30,12 +30,10 @@ function render(project: string, outDir: string): PNG {
       '--experimental-strip-types',
       'packages/sdk/cli/src/index.ts',
       'render',
-      '--project',
+      '--assembly',
       project,
       '--out',
       outDir,
-      '--components-dir',
-      'tests/fixtures/component-roots/ext04',
       '--json'
     ],
     { cwd: root, encoding: 'utf8', timeout: 600000, env: { ...process.env, NODE_ENV: 'test' } }
@@ -75,13 +73,10 @@ function accentSpan(png: PNG): { count: number; minX: number; maxX: number; minY
 
 test('CT-EXT-08-02 锚点路由在三维模态出帧，且随声明容器变化（真 CLI + 真 Chrome）', opts, () => {
   const wide = accentSpan(
-    render('tests/fixtures/projects/ext08-anchor-route-3d.json', 'out/quality-convergence/S1/ext08-route3d-wide')
+    render('tests/fixtures/assemblies/ext08-anchor-route-3d.json', 'out/assembly-tests/ext08-route3d-wide')
   )
   const narrow = accentSpan(
-    render(
-      'tests/fixtures/projects/ext08-anchor-route-3d-narrow.json',
-      'out/quality-convergence/S1/ext08-route3d-narrow'
-    )
+    render('tests/fixtures/assemblies/ext08-anchor-route-3d-narrow.json', 'out/assembly-tests/ext08-route3d-narrow')
   )
 
   assert.ok(wide.count > 100, 'the 3D route must be drawn, accent pixels = ' + wide.count)

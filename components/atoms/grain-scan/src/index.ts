@@ -1,7 +1,5 @@
 // atom.grain-scan：颗粒与扫描（胶片颗粒 + 扫描线）。
 // 本版把「扫描线相位」与「颗粒」都交给 raster 包：颗粒用整数哈希 (x,y,seed,frame)，不用 rng。
-// 面板不再自持（旧实现是 PANEL={0,0,256,180}）：rect > slots.panel > 整帧。
-// 面板由实例给（rect > slots.panel > 整帧）；像素算子全部来自注入的 raster 表（§4.3 C4）。
 function numSlot(slots, name, fallback) {
   const v = slots ? slots[name] : undefined
   return typeof v === 'number' && Number.isFinite(v) ? v : fallback
@@ -24,7 +22,7 @@ function setup(el, opts, name) {
   // 组件只给一整帧 rgba 缓冲并 commit：本文件没有任何自建画布，也不取 2D 上下文。
   if (typeof px.texture !== 'function')
     throw new Error('E_PIXI_TEXTURE_SOURCE_MISSING: ' + name + ' needs ctx.pixi.texture (pixi.texture-source)')
-  const panel = R.panel(opts.rect, opts.slots, opts.composition)
+  const panel = R.panel(opts.rect, opts.composition)
   const w = Math.max(1, Math.round(panel.w))
   const h = Math.max(1, Math.round(panel.h))
   const tex = px.texture({ width: w, height: h, x: panel.x, y: panel.y })

@@ -1,40 +1,10 @@
-export * from './define-project.ts'
-export {
-  defineShapeDoc,
-  defineFigureDoc,
-  defineTypeDoc,
-  defineRasterChainDoc,
-  defineCharacterDoc,
-  defineTimelineDoc,
-  defineStageDoc,
-  defineCameraPlanDoc,
-  defineMotionDoc,
-  defineAudioScoreDoc,
-  definePlayDoc
-} from '@framegantry/schema'
-export * from './describe.ts'
-export * from './check-doc.ts'
-export type {
-  DeliveryFileRole,
-  DeliveryPackage,
-  DeliveryPackageFile,
-  EvidenceIndex,
-  EvidenceIndexEntry,
-  EvidenceRefKind,
-  EvidenceRefParts,
-  LicenseManifest,
-  LicenseManifestEntry
-} from './evidence-types.ts'
-export * from './compile.ts'
-export * from './encode.ts'
-export * from './inspect.ts'
-export * from './blocks.ts'
-export * from './run.ts'
-export * from './raw-calls.ts'
-export * from './git-baseline.ts'
-export * from './baseline.ts'
-export * from './theme-load.ts'
-export * from './refuse.ts'
+export { compileAssembly } from '@framegantry/compiler'
+export type { AssemblyCompileOptions, AssemblyCompileResult } from '@framegantry/compiler'
+export { renderArtifact } from './assembly-render.ts'
+export { buildHyperframesArgv } from '@framegantry/runtime'
+export { inspectFilm } from './inspect.ts'
+export type { DiagnosticReport, InspectFilmOptions } from './inspect.ts'
+export { describe } from './describe.ts'
+export { checkDoc } from './check-doc.ts'
+export { loadTheme } from './theme-load.ts'
 export { SdkError, RefuseError, InternalError } from '@framegantry/schema'
-export { CAPTURE_BACKENDS, parseCaptureBackend, alphaBudgetApplies } from '@framegantry/runtime'
-export type { CaptureBackend } from '@framegantry/runtime'

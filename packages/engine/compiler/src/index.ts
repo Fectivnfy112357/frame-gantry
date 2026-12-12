@@ -44,7 +44,7 @@ import { attachExposurePage } from './exposure-page.ts'
 import { coversCodepoint, readFontFacts } from './font-file.ts'
 import type { FontFactForPage } from './font-ready.ts'
 import type { ResponseFrameValue } from './response-track.ts'
-import { PRIMITIVES_VENDOR_FILE, resolvePrimitiveModules } from './primitives/custom.ts'
+const PRIMITIVES_VENDOR_FILE = 'vendor/primitives.min.js'
 import { computeClosure } from './closure.ts'
 import { sealCaptureIntoArtifact } from './credential.ts'
 import { scanPerFrameFullScreenGradient } from './lint-theme.ts'
@@ -77,8 +77,6 @@ export { lintSource, lintThemeSources, isRegisteredFinding } from './lint-theme.
 export type { LintThemeSource } from './lint-theme.ts'
 export type { LintThemeFinding } from './lint-theme-types.ts'
 export { scanAssetReferenceCalls } from './lint-asset-refs.ts'
-export { mapPosition, normalizeSourcePath } from './sourcemap.ts'
-export type { SourceMapLike } from './sourcemap.ts'
 export { domAdapter } from './adapters/dom.ts'
 export { threeConfigFor } from './adapters/three.ts'
 export { pixiConfigFor } from './adapters/pixi.ts'
@@ -143,14 +141,8 @@ export interface CompileOptions {
   themeId: string
   themeFonts?: Array<{ family: string; src: string; weight?: string; style?: string }>
   themeCss?: string
-  /** 项目级自定义原语模块（受控入口，见 primitives/custom.ts）；缺省无 */
-  primitiveModules?: string[]
   faults?: CompileFault[]
-  /**
-   * 候选装配的来源信息（QP2-03）：给了就封成 'assembly' 凭据，否则封成 'project'。
-   * 封存只在 compilePlan 一处发生——两个入口各封一次会各自漂移。
-   */
-  assembly?: {
+  assembly: {
     version: string
     digest: string
     roots: Array<{ kind: 'project' | 'packaged' | 'extra' | 'fixture' | 'unknown'; path: string }>
@@ -161,8 +153,6 @@ export interface CompileOptions {
   cameraTrack?: Array<{ frame: number; position: number[]; target: number[]; fov: number }>
   /** A03：装配镜声明的响应曲线解出的逐帧响应值（实例规范路径 → 绝对帧 → 值）；缺省无。 */
   responseTrack?: Record<string, Record<number, ResponseFrameValue>>
-  /** 候选面（QP4-04）：不注入项目级自定义原语、不向组件暴露宿主元素/作者 raw。 */
-  candidate?: boolean
   /**
    * 子帧页（QP3-04）：另出一页 `index.exposure.html`，绘制时间不折叠到整数帧。
    * 缺省 false = 不产该页，整片页与既有产物逐位不变。
@@ -211,8 +201,6 @@ function installedPackageRoot(toolchainRoot: string, packageName: string): strin
 /** 侧通道：不写进 BuildArtifact（冻结契约），只供 G25⑦ 的发布审计取证。 */
 export interface CompileSideChannel {
   bundleInputs: Record<string, string[]>
-  /** 已上盘 bundle 的 inline sourcemap（键 = index.html 里引用的相对路径），供 ctx.raw 的 file:line 映射 */
-  sourceMaps?: Record<string, string>
 }
 
 /**
@@ -340,7 +328,6 @@ export async function compilePlan(
   if (existsSync(gsapSrc)) copyFileSync(gsapSrc, join(workDir, 'vendor/gsap.min.js'))
 
   // 原语通道（development §3.5）：内置原语始终注入（很小、无外部依赖），
-  // 项目级自定义原语按 opts.primitiveModules 逐个打包成独立 vendor，顺序即注册顺序。
   const primitivesVendor = await bundleVendor(
     join(toolchainRoot, 'packages/engine/compiler/src/primitives/index.ts'),
     '__renderSdkPrimitives',
@@ -349,18 +336,6 @@ export async function compilePlan(
   writeFileSync(join(workDir, PRIMITIVES_VENDOR_FILE), primitivesVendor.text)
   const vendorScripts: string[] = []
   vendorScripts.push('./' + PRIMITIVES_VENDOR_FILE)
-  const customPrimitives: Array<{ file: string; globalName: string }> = []
-  // 候选面移除「旧项目原语执行能力」：不解析、不打包任何作者原语模块
-  const primitiveModules = opts.candidate ? [] : resolvePrimitiveModules(opts.repoRoot, opts.primitiveModules ?? [])
-  for (const [i, ref] of primitiveModules.entries()) {
-    const globalName = '__renderSdkPrimitiveCustom' + i
-    const bundled = await bundleVendor(ref.abs, globalName, { toolchainRoot })
-    const file = 'vendor/primitive-custom-' + i + '.min.js'
-    writeFileSync(join(workDir, file), bundled.text)
-    vendorScripts.push('./' + file)
-    customPrimitives.push({ file: './' + file, globalName })
-  }
-
   const unique: Array<{ key: string; id: string; dir: string }> = []
   const seen = new Set<string>()
   for (const inst of instances) {
@@ -386,7 +361,7 @@ export async function compilePlan(
     writeFileSync(join(workDir, AUTHORING_VENDOR_FILE), av.text)
     vendorScripts.push('./' + AUTHORING_VENDOR_FILE)
   }
-  if (opts.candidate) {
+  {
     const vector = await bundleVendor(
       join(toolchainRoot, 'packages/engine/compiler/src/adapters/vector-page.ts'),
       '__renderSdkVector',
@@ -465,10 +440,6 @@ export async function compilePlan(
     bundles.set(u.key, { digest: b.digest, file })
     if (side) {
       side.bundleInputs[u.key] = b.inputs
-      if (b.sourceMap) {
-        side.sourceMaps = side.sourceMaps ?? {}
-        side.sourceMaps['./' + file] = b.sourceMap
-      }
     }
     scriptFiles.push('./' + file)
   }
@@ -600,11 +571,9 @@ export async function compilePlan(
     themeTokens: opts.theme.tokens,
     assetMap,
     preloadAssets,
-    customPrimitives,
     faults: opts.faults,
     ...(opts.cameraTrack ? { cameraTrack: opts.cameraTrack } : {}),
     ...(opts.responseTrack ? { responseTrack: opts.responseTrack } : {}),
-    ...(opts.candidate ? { candidate: true } : {}),
     // QP3-05：字体事实（cmap 区间 + advance）随页下发：加载、逐字符覆盖、宽度都按它判。
     ...(fontResult.facts.length > 0 ? { fontFacts: fontResult.facts } : {})
   }
@@ -647,16 +616,12 @@ export async function compilePlan(
 
   // 捕获身份的唯一权威在编译产物一侧：在这一处封存，runtime 接纳/恢复/分片时验它。
   sealCaptureIntoArtifact({
-    source: opts.assembly ? 'assembly' : 'project',
-    ...(opts.assembly
-      ? {
-          assemblyVersion: opts.assembly.version,
-          assemblyDigest: opts.assembly.digest,
-          roots: opts.assembly.roots,
-          stages: opts.assembly.stages,
-          atoms: opts.assembly.atoms
-        }
-      : {}),
+    source: 'assembly',
+    assemblyVersion: opts.assembly.version,
+    assemblyDigest: opts.assembly.digest,
+    roots: opts.assembly.roots,
+    stages: opts.assembly.stages,
+    atoms: opts.assembly.atoms,
     plan,
     artifact
   })

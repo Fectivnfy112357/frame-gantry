@@ -24,9 +24,9 @@ export interface SealComponentStage {
 }
 
 export interface SealInput {
-  source: 'assembly' | 'project'
-  assemblyVersion?: string
-  assemblyDigest?: string
+  source: 'assembly'
+  assemblyVersion: string
+  assemblyDigest: string
   plan: RenderPlan
   artifact: BuildArtifact
   roots?: Array<{ kind: CredentialRootKind; path: string }>
@@ -70,8 +70,8 @@ export function buildCaptureSealed(input: SealInput): CaptureSealed {
   return {
     contract: 'qpc/1.0.0',
     source: input.source,
-    assemblyVersion: input.assemblyVersion ?? 'none',
-    assemblyDigest: input.assemblyDigest ?? 'none',
+    assemblyVersion: input.assemblyVersion,
+    assemblyDigest: input.assemblyDigest,
     constraints: {
       compositionId: plan.compositionId,
       fps: plan.fps,

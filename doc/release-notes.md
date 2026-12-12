@@ -4,9 +4,13 @@
 
 ## Unreleased
 
-候选装配链的 SDK 返回 `finalFrames`，CLI 的 JSON 返回 `framesDir`。使用这些字段读取分层合成与全片调色后的 PNG。辅助页归入 `capture-pages/`，主入口独占工程根的合成页。项目未提供同名主题时，字体随主题从工具链根加载。
+### SDK 1.0.0 仅接受 qpa/1.1.0 装配图
 
-候选组件可在 mount 使用 `dom.vectorLayer` 或 `pixi.vectorLayer`，沿用 three 的矢量声明。SVG 几何属性投错元素会报 `E_DOM_ATTR_UNKNOWN`。复杂文字按浏览器实际排版，取消按字符宽度之和判断回退的做法。
+仓内和本地安装包使用相同入口。调用方改用 `compileAssembly` 和 `renderArtifact`，命令行使用 `preflight` 或 `render --assembly`。自定义组件根写入 `roots.extras`，DOM 组件使用 `ctx.dom`，栅格面板使用节点 `rect`。无 Project 导入、旧命令别名或自动转换。SDK 返回 `finalFrames`，CLI 返回 `framesDir`。渲染成功退出 12，未作发布裁决。
+
+## 历史开发记录
+
+以下各批次的状态仅对应当时的提交。当前接口以本页 Unreleased 和 [开发规格](development.md) §1.4、§3.1 为准。
 
 ### 收尾批（EXT-06 分数倍默认臂、QP3-05/EXT-09 字体事实、QP3-04 曝光采样内部链、EXT-04 透明证明；未冻结候选、未切生产入口、未发布）
 
@@ -119,16 +123,6 @@
   与镜绑定解算轨同语义同单位，两条都进生产结构记录归并：同帧同值去重，不一致记 `conflicts` 并降级，不择一。
   不写历史兼容路径、不读旧版本；不改变 fingerprint，不放宽重复 ID，记录不外发。未写 `camera.plan` 的装配图行为不变。
 - 未声明 1.1.0 资产的工程：不多产页、不打开分层捕获，行为逐字不变。
-
-### 1.0.0 破坏性候选：装配契约成为唯一入口（未发布、未切生产）
-
-候选包升到 `1.0.0-local.15`（主版本显式递增，**没有兼容开关、别名或过渡代码**）。只接受 qpa/1.1.0 装配图：
-
-- 移除 CLI `--project/--stdin` 与 `declare/preflight/probe/render/full` 的 Project 入口、`--components-dir/--primitive` 与项目级原语执行；候选包不再编排发布门禁（装配链只返回 12）。
-- 移除作者 raw（`ctx.raw` 与宿主 raw 通道）与宿主元素句柄（`mount` 首参为 null，DOM 组件不得写 `el.innerHTML/textContent`）；DOM 内容改用 `ctx.dom.box/text` 盒子声明。three/pixi 宿主通道保留（设计 `doc/design-3d-and-game.md:884`）。
-- 写宿主元素/自建 canvas 的旧组件在候选包中**明确拒绝**（`components/registry/rejected.json`：缺 `dom.declared-tree` 原子，归属 QP1-02/D2）；本轮转换 `shot.blacksilent`、`layout.device-shell`、`effect.pulse` 三枚，随包 18 枚（15 three + 3 DOM），其余 35 枚拒绝。
-- 随包携带只读 `SDK.md`、`UPGRADE.md` 与运行时 `DESCRIBE.json`（引擎事实由 `describe()` 导出，不自述复制）。
-- 升级：Project JSON 改写为装配图；删除对 `defineProject/compile/render/run` 的导入；不再传项目根/原语旗标。退出码 11/12/20 与 `inspect` 的 0/13/20 不变。
 
 ### SDK 新增显式诊断入口 `inspectFilm` 与 CLI `inspect`（不入门禁、不改出片）
 

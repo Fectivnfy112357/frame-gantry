@@ -1,55 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import type { RequestRecord } from '@framegantry/schema'
 
-/**
- * ctx.raw 的运行期样本（§2.5 X 类）。
- * 宿主启动时打一行通道标记，之后每次调用打一行（含 at：组件 bundle 的行列）。
- * 标记不存在 → null（不得当 0）；标记存在但没有调用 → []（真实观测到 0 次）。
- */
-export interface RawCallSample {
-  instancePath: string
-  why: string
-  bundle: string | null
-  line: number
-  column: number
-  count: number
-}
-
-export function parseRawCalls(logText: string): RawCallSample[] | null {
-  if (!logText || !logText.includes('__renderSdk:raw-calls-channel')) return null
-  const byKey = new Map<string, RawCallSample>()
-  for (const raw of logText.split('\n')) {
-    const at = raw.indexOf('__renderSdk:raw-call ')
-    if (at < 0) continue
-    try {
-      const o = JSON.parse(raw.slice(at + '__renderSdk:raw-call '.length).trim()) as {
-        instance?: string
-        why?: string
-        at?: string
-      }
-      let bundle: string | null = null
-      let line = 0
-      let column = 0
-      if (typeof o.at === 'string') {
-        const m = o.at.match(/^(components\/[^:]+):(\d+):(\d+)$/)
-        if (m) {
-          bundle = m[1] as string
-          line = Number(m[2])
-          column = Number(m[3])
-        }
-      }
-      const instancePath = o.instance ?? '<unknown>'
-      const why = o.why ?? ''
-      const key = [instancePath, why, bundle ?? '-', String(line), String(column)].join('|')
-      const prev = byKey.get(key)
-      if (prev) prev.count += 1
-      else byKey.set(key, { instancePath, why, bundle, line, column, count: 1 })
-    } catch {
-      /* 截断行忽略 */
-    }
-  }
-  return [...byKey.values()]
-}
 /** 去掉查询串与 './'、前导 '/'，让日志里的 /assets/x.png 与 manifest 的 assets/x.png 可比。 */
 export function normalizeRequestPath(p: string): string {
   const noQuery = (p.split('?')[0] ?? p).trim()

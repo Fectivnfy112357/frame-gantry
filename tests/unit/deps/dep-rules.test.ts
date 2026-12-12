@@ -152,7 +152,7 @@ test('UT-DEP-01..08b 每条规则都能拦住构造出的负例（不是空规�
       spec: '@framegantry/runtime'
     },
     'no-layer-imports-gates': {
-      from: 'packages/sdk/api/src/run.ts',
+      from: 'packages/sdk/api/src/index.ts',
       to: 'packages/engine/gates/src/index.ts',
       spec: '@framegantry/gates'
     },
@@ -162,13 +162,13 @@ test('UT-DEP-01..08b 每条规则都能拦住构造出的负例（不是空规�
       spec: '@framegantry/schema/internal/project'
     },
     'no-sdk-imports-components': {
-      from: 'packages/sdk/api/src/run.ts',
+      from: 'packages/sdk/api/src/index.ts',
       to: 'components/shots/open/src/index.ts',
       spec: '../../../components/shots/open/src/index.ts'
     },
     'no-gates-import-sdk': {
       from: 'packages/engine/gates/src/index.ts',
-      to: 'packages/sdk/api/src/run.ts',
+      to: 'packages/sdk/api/src/index.ts',
       spec: '@framegantry/sdk'
     },
     'no-runtime-validator-cross': {

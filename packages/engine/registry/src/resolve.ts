@@ -6,14 +6,16 @@ import type {
   PlanAsset,
   GateId,
   ComponentManifestSet,
-  NormalizedProject
+  AssemblyDoc,
+  TimelineNode,
+  Thresholds
 } from '@framegantry/schema'
 import { buildInstanceTree, computeAttribution } from './instance-tree.ts'
 import { loadManifestSet, findComponentDir } from './loader.ts'
 import { deriveInstanceSeed } from './seed.ts'
 import type { Instance } from './instance-tree.ts'
 
-export interface ResolvedProject {
+export interface ResolvedComposition {
   plan: RenderPlan
   instances: Instance[]
   manifests: ComponentManifestSet
@@ -32,8 +34,15 @@ export interface ResolveOptions {
   packagedComponentRoot?: string
 }
 
-/** S2：由归一化 Project、manifest 与实例树构造 RenderPlan。 */
-export function resolveProject(np: NormalizedProject, opts: ResolveOptions): ResolvedProject {
+/** S2：由合成参数、manifest 与实例树构造 RenderPlan。 */
+export function resolveComposition(
+  np: AssemblyDoc['composition'] & {
+    timeline: TimelineNode[]
+    thresholds: Thresholds
+    renderMode: 'standard' | 'no-3d'
+  },
+  opts: ResolveOptions
+): ResolvedComposition {
   const extraRoots = opts.componentRoots ?? []
   const { set, missing } = loadManifestSet(opts.root, np.timeline, extraRoots, opts.packagedComponentRoot)
   const tree = buildInstanceTree(np.timeline, set, {
@@ -135,12 +144,5 @@ export function resolveProject(np: NormalizedProject, opts: ResolveOptions): Res
     roundingLog: tree.roundingLog
   }
 
-  const withAudio = plan as RenderPlan & { mediaTracks?: Array<{ src: string; role: string }> }
-  if (np.audio && np.audio.length) {
-    withAudio.mediaTracks = np.audio.map((a, i) => ({ src: a.src, role: 'track' + (i + 1) }))
-    ;(withAudio as unknown as { audioDurations: Record<string, number> }).audioDurations = Object.fromEntries(
-      np.audio.map((a) => [String(a.src.split('/').pop()), a.durationSeconds])
-    )
-  }
   return { plan, instances: tree.instances, manifests: set, componentDirs, missing }
 }

@@ -79,19 +79,17 @@ function runsInRow(points: number[][], y: number): number {
 }
 
 test('CT-EXT-08-03 五类受控原子在 three 模态出帧（真 CLI + 真 Chrome）', opts, () => {
-  const outDir = 'out/quality-convergence/S1/ext08-atoms'
+  const outDir = 'out/assembly-tests/ext08-atoms'
   const res = spawnSync(
     process.execPath,
     [
       '--experimental-strip-types',
       'packages/sdk/cli/src/index.ts',
       'render',
-      '--project',
-      'tests/fixtures/projects/ext08-atom-layer.json',
+      '--assembly',
+      'tests/fixtures/assemblies/ext08-atom-layer.json',
       '--out',
       outDir,
-      '--components-dir',
-      'tests/fixtures/component-roots/ext04',
       '--json'
     ],
     { cwd: root, encoding: 'utf8', timeout: 600000, env: { ...process.env, NODE_ENV: 'test' } }

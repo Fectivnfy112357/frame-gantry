@@ -399,8 +399,7 @@ function readInstalled() {
       installed.set(m.id, { manifest: m, dir: join(gdir, name) })
     }
   }
-  const rejectedRaw = JSON.parse(readFileSync(join(root, 'registry/rejected.json'), 'utf8'))
-  return { installed, rejected: rejectedRaw }
+  return { installed }
 }
 
 function frameStats(path) {
@@ -599,33 +598,6 @@ function checksFor(probe, runA, runB, statsA, statsB) {
   return checks
 }
 
-function refusalOf(row, installedMap, rejected) {
-  const dir = join(outDir, 'rows', row.row, 'refusal')
-  rmSync(dir, { recursive: true, force: true })
-  mkdirSync(dir, { recursive: true })
-  const doc = docFor(row, {}, { start: 0, count: 2 })
-  const docPath = join(dir, 'assembly.json')
-  writeFileSync(docPath, JSON.stringify(doc, null, 2) + '\n')
-  const proc = spawnSync(bin, ['render', '--assembly', docPath, '--json', '--out', join(dir, 'run')], {
-    cwd: projectDir,
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'],
-    timeout: 300000
-  })
-  const text = ((proc.stdout ?? '') + '\n' + (proc.stderr ?? '')).trim()
-  const codeMatch = /refused: (E_[A-Z0-9_]+)/.exec(text)
-  const entry = rejected[row.component] ?? null
-  return {
-    exit: proc.status,
-    code: codeMatch ? codeMatch[1] : null,
-    message: text.slice(0, 700),
-    missing: entry ? [...new Set([entry.missingAtom, ...(entry.missingAtoms ?? [])].filter(Boolean))] : [],
-    workItems: entry ? [...new Set([entry.workItem, ...(entry.workItems ?? [])].filter(Boolean))] : [],
-    declaredReason: entry?.reason ?? null,
-    installed: installedMap.has(row.component)
-  }
-}
-
 function historicalEvidence() {
   const expected = {
     '000006': 'b25a85248e99af89690c21fb176d50c62696b81b5af6df8b79b60e9cbe7befc8',
@@ -738,16 +710,15 @@ function conventionReadings() {
 }
 
 if (!finalize) {
-  const { installed, rejected } = readInstalled()
+  const { installed } = readInstalled()
   mkdirSync(outDir, { recursive: true })
   const rows = only.length > 0 ? declared.rows.filter((r) => only.includes(r.row)) : declared.rows
   // 迭代时（--only）不要求「全部随包组件都进这次表」：全量运行时才做这条一致性检查
   const frozenIds = only.length > 0 ? declared.rows.map((r) => r.component) : rows.map((r) => r.component)
   const installedIds =
     only.length > 0 ? [...installed.keys()].filter((id) => frozenIds.includes(id)) : [...installed.keys()]
-  const rejectedIds = Object.keys(rejected)
   const onlyInstalledNotFrozen = installedIds.filter((id) => !frozenIds.includes(id))
-  const unmapped = frozenIds.filter((id) => !installed.has(id) && !rejectedIds.includes(id))
+  const unmapped = frozenIds.filter((id) => !installed.has(id))
   const missingProbe = rows.filter((r) => installed.has(r.component) && !PROBES[r.row]).map((r) => r.row)
   const consistency = {
     frozen: {
@@ -757,9 +728,7 @@ if (!finalize) {
       total: rows.length + declared.conventions.length + declared.historical.length
     },
     installed: installedIds.length,
-    rejected: rejectedIds.length,
     installedAndFrozen: frozenIds.filter((id) => installed.has(id)).length,
-    rejectedAndFrozen: frozenIds.filter((id) => rejectedIds.includes(id)).length,
     installedButNotFrozen: onlyInstalledNotFrozen,
     frozenIdsWithoutComponent: unmapped,
     installedRowsWithoutProbe: missingProbe,
@@ -775,40 +744,6 @@ if (!finalize) {
   const findings = []
   for (const row of rows) {
     const rowDir = join(outDir, 'rows', row.row)
-    if (!installed.has(row.component)) {
-      const refusal = refusalOf(row, installed, rejected)
-      const entry = {
-        ...row,
-        availability: 'rejected',
-        refusal,
-        verdict: '无法复作',
-        verdictReason:
-          '候选包明确拒绝该组件（K1：缺原子即拒绝，不做兼容双栈）。引用即退出 ' +
-          refusal.exit +
-          '，未出帧，故该行行为无法在候选上复作。',
-        missing: refusal.missing,
-        workItems: refusal.workItems
-      }
-      mkdirSync(rowDir, { recursive: true })
-      writeFileSync(join(rowDir, 'row.json'), JSON.stringify(entry, null, 2) + '\n')
-      findings.push({
-        row: row.row,
-        component: row.component,
-        availability: 'rejected',
-        exit: refusal.exit,
-        code: refusal.code,
-        missing: refusal.missing,
-        workItems: refusal.workItems
-      })
-      console.log(
-        row.row,
-        row.component,
-        'REJECTED exit=' + refusal.exit,
-        refusal.code ?? '',
-        refusal.missing.join('+')
-      )
-      continue
-    }
     const probe = PROBES[row.row]
     const a = runRow(row, 'A', probe.arms.A, probe.window, join(rowDir, 'a'))
     const b = probe.arms.B ? runRow(row, 'B', probe.arms.B, probe.window, join(rowDir, 'b')) : null

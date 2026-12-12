@@ -56,25 +56,18 @@ test('UT-PRIM-01 内置原语清单覆盖四域，名字合法、排序稳定、
 test('UT-PRIM-02 注册表对非法输入给出显式错误码，不静默覆盖', () => {
   const cases: Array<[string, unknown, RegExp]> = [
     ['E_PRIM_INVALID_NAME', { name: 'BadName', kind: 'draw', fn: () => 1 }, /E_PRIM_INVALID_NAME/],
-    ['E_PRIM_UNKNOWN_KIND', { name: 'x.y', kind: 'video', fn: () => 1 }, /E_PRIM_UNKNOWN_KIND/],
-    ['E_PRIM_NOT_FUNCTION', { name: 'x.y', kind: 'draw', fn: 3 }, /E_PRIM_NOT_FUNCTION/],
-    ['E_PRIM_RESERVED_NAMESPACE', { name: 'det.ease', kind: 'determinism', fn: () => 1 }, /E_PRIM_RESERVED_NAMESPACE/]
+    ['E_PRIM_UNKNOWN_KIND', { name: 'draw.test', kind: 'video', fn: () => 1 }, /E_PRIM_UNKNOWN_KIND/],
+    ['E_PRIM_NOT_FUNCTION', { name: 'draw.test', kind: 'draw', fn: 3 }, /E_PRIM_NOT_FUNCTION/],
+    ['E_PRIM_UNKNOWN_NAMESPACE', { name: 'unknown.ease', kind: 'determinism', fn: () => 1 }, /E_PRIM_UNKNOWN_NAMESPACE/]
   ]
   for (const [code, spec, pattern] of cases) {
-    assert.throws(() => new PrimitiveRegistry().register(spec as never), pattern, code + ' must be raised')
+    assert.throws(() => new PrimitiveRegistry([spec as never]), pattern, code + ' must be raised')
   }
-  // 重名不得静默覆盖：同一个自定义名字注册两次 → E_PRIM_DUPLICATE
-  const once = new PrimitiveRegistry()
-  once.register({ name: 'sample.dup', kind: 'draw', fn: () => 1 })
-  assert.throws(() => once.register({ name: 'sample.dup', kind: 'draw', fn: () => 2 }), /E_PRIM_DUPLICATE/)
-  // 自定义命名空间可用；注册后命名空间对象与注册表同步可见
+  const spec = { name: 'draw.dup', kind: 'draw', fn: () => 1 } as const
+  assert.throws(() => new PrimitiveRegistry([spec, spec]), /E_PRIM_DUPLICATE/)
   const page = createPagePrimitives()
-  const ok = page.register({ name: 'sample.stamp', kind: 'draw', fn: () => 7 })
-  assert.equal(ok.ok, true)
-  assert.equal(typeof page.ns.sample?.stamp, 'function')
-  const dup = page.register({ name: 'sample.stamp', kind: 'draw', fn: () => 8 })
-  assert.equal(dup.ok, false)
-  assert.equal((dup as { code: string }).code, 'E_PRIM_DUPLICATE')
+  assert.equal('register' in page, false)
+  assert.ok(Object.isFrozen(page.ns))
 })
 
 test('UT-PRIM-03 确定性基础：同一 (seed,label) 恒等，子流互不干扰，at() 与顺序无关', () => {

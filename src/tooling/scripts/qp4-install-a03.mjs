@@ -62,7 +62,6 @@ const entry = [
   '    toolchainRoot: root,',
   '    theme: loadTheme(root, doc.theme.base),',
   '    themeId: doc.theme.base,',
-  '    candidate: true',
   '  })',
   '  return { record: readStructureRecord(compiled.artifact), entry: compiled.artifact.entry }',
   '}',

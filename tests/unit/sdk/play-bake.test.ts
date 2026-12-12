@@ -1,14 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import type { PlayDoc } from '@framegantry/schema'
 import { compilePlayDocuments } from '@framegantry/scene3d'
-import { run } from '../../../packages/sdk/api/src/run.ts'
 
-const root = fileURLToPath(new URL('../../../', import.meta.url))
 const playDoc = (id: string, particleBudget = 4): PlayDoc => ({
   kind: 'play',
   id,
@@ -69,53 +63,4 @@ test('UT-SDK-PLAY-05 粒子请求输入不是数组时 fail-closed', () => {
     () => compilePlayDocuments([playDoc('play-a')], null as never),
     (error: unknown) => (error as { code?: string }).code === 'E_GAME_PARTICLE_REQUESTS_SHAPE'
   )
-})
-
-test('UT-SDK-PLAY-06 run() 在创建输出目录与 Project 编译前执行 PlayDoc 粒子预算', async () => {
-  const parent = mkdtempSync(join(tmpdir(), 'fg-play-run-'))
-  const outDir = join(parent, 'not-created')
-  try {
-    await assert.rejects(
-      run(
-        {},
-        {
-          root: parent,
-          outDir,
-          entry: 'declare',
-          workers: 1,
-          envDrift: false,
-          authoring: {
-            documents: [playDoc('play-a')],
-            particleRequests: [{ playDocId: 'play-a', count: 5 }]
-          }
-        }
-      ),
-      (error: unknown) => (error as { code?: string }).code === 'E_GAME_BUDGET'
-    )
-    assert.equal(existsSync(outDir), false, 'budget rejection happens before output or project compilation')
-  } finally {
-    rmSync(parent, { recursive: true, force: true })
-  }
-})
-
-test('UT-SDK-PLAY-07 run() 返回已装配的 PlayDoc spawn 表与粒子计数', async () => {
-  const project = JSON.parse(readFileSync(join(root, 'tests/fixtures/projects/contract-a.json'), 'utf8')) as unknown
-  const parent = mkdtempSync(join(tmpdir(), 'fg-play-run-success-'))
-  try {
-    const outcome = await run(project, {
-      root,
-      outDir: join(parent, 'out'),
-      entry: 'declare',
-      workers: 1,
-      envDrift: false,
-      authoring: {
-        documents: [playDoc('play-a')],
-        particleRequests: [{ playDocId: 'play-a', count: 2 }]
-      }
-    })
-    assert.equal(outcome.playBakes?.[0]?.particleCount, 2)
-    assert.equal(outcome.playBakes?.[0]?.spawns.length, 2)
-  } finally {
-    rmSync(parent, { recursive: true, force: true })
-  }
 })

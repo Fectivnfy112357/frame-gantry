@@ -19,8 +19,6 @@ const opt = (name, fallback) => {
 }
 const projectDir = resolve(opt('project', 'out/quality-convergence/QP4/inst15'))
 const outDir = resolve(opt('out', 'out/quality-convergence/QP4/cand/breakpoint'))
-// 上一候选的安装工程：只给「引用被拒组件」这条负例用（本候选 rejected 表为空，没有样本）
-const prevProject = opt('prev-project', '') ? resolve(opt('prev-project', '')) : ''
 const pkgDir = join(projectDir, 'node_modules/@framegantry/sdk')
 const bin = join(projectDir, 'node_modules/.bin/framegantry')
 if (!existsSync(pkgDir)) throw new Error('no installed package at ' + pkgDir)
@@ -76,10 +74,8 @@ function runScenario(s) {
   }
   argv.push(...(s.extra ?? []))
   if (s.command?.[0] !== 'inspect') argv.push('--json')
-  const scenarioBin = s.project ? join(resolve(s.project), 'node_modules/.bin/framegantry') : bin
-  const binding = s.project ? resolve(s.project) : projectDir
-  const proc = spawnSync(scenarioBin, argv, {
-    cwd: s.cwd ?? (s.project ? resolve(s.project) : projectDir),
+  const proc = spawnSync(bin, argv, {
+    cwd: s.cwd ?? projectDir,
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
     timeout: 600000
@@ -92,8 +88,8 @@ function runScenario(s) {
     kind: s.kind,
     point: s.point,
     argv: argv.join(' '),
-    cwd: s.cwd ?? (s.project ? resolve(s.project) : projectDir),
-    candidateBinding: binding,
+    cwd: s.cwd ?? projectDir,
+    candidateBinding: projectDir,
     exit: proc.status,
     code,
     expectExit: s.expectExit,
@@ -146,28 +142,6 @@ add({
   doc: withComponent({ ...pulse(), component: { id: 'nope.missing', version: '1.0.0' } }),
   expectExit: 11,
   expectCode: 'E_ASM_COMPONENT_MISSING'
-})
-// 「引用被候选明确拒绝的组件 → 11 / E_COMPONENT_REMOVED」。
-// 本候选的 rejected 表是空的（6 枚 pixi 原子 + 2 枚 shot 都已随包），所以这条负例在
-// 本候选上没有可引用的对象——不是判据消失，是没有样本。这里用**上一候选的真包**
-// （local.21，8 枚被拒）复现同一条拒绝，并在条目上标明 candidateBinding；
-// 它不进本候选的通过计数（summary 按候选分开数）。
-add({
-  id: 'neg-component-removed',
-  kind: 'negative',
-  point: 'resolve',
-  project: prevProject,
-  doc: withComponent({
-    path: 'p0',
-    component: { id: 'atom.crt', version: '1.0.0' },
-    stage: 'pixi',
-    startFrame: 0,
-    durationFrames: 4,
-    slots: { lineWidth: 2 }
-  }),
-  expectExit: 11,
-  expectCode: 'E_COMPONENT_REMOVED',
-  note: '本地候选中无被拒组件；该负例绑定上一候选 ' + (prevProject || '(未给 --prev-project)')
 })
 // 5) 阶段臂
 add({
@@ -439,32 +413,12 @@ const report = {
       }
     ])
   ),
-  // 报数口径：本候选单列（这一批同一个包），跨候选复现的负例**单独一栏**，
-  // 不把两批合成「24 条同批通过」。
-  summary: (() => {
-    // 绑定一律显式：面检（kind=surface）没有安装工程绑定，但它是本候选的检查，归本候选。
-    // 跨候选只认「显式绑了另一个工程」的条目。
-    const cross = results.filter((r) => r.candidateBinding && r.candidateBinding !== projectDir && r.kind !== 'surface')
-    const mine = results.filter((r) => !cross.includes(r))
-    return {
-      scenarios: results.length,
-      candidate: {
-        scenarios: mine.length,
-        ok: mine.filter((r) => r.ok).length,
-        failed: mine.filter((r) => !r.ok).map((r) => r.id)
-      },
-      crossCandidate: {
-        scenarios: cross.length,
-        ok: cross.filter((r) => r.ok).length,
-        failed: cross.filter((r) => !r.ok).map((r) => r.id),
-        bindings: [...new Set(cross.map((r) => r.candidateBinding))],
-        note: '跨候选复现：本候选 rejected 表为空，这条负例在本候选上没有样本；用上一候选的真包复现同一条拒绝，不计入本候选的通过数'
-      },
-      ok: results.filter((r) => r.ok).length,
-      failed: results.filter((r) => !r.ok).map((r) => r.id),
-      byPoint
-    }
-  })(),
+  summary: {
+    scenarios: results.length,
+    ok: results.filter((r) => r.ok).length,
+    failed: results.filter((r) => !r.ok).map((r) => r.id),
+    byPoint
+  },
   results
 }
 writeFileSync(join(outDir, 'breakpoint.json'), JSON.stringify(report, null, 2) + '\n')

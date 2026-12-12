@@ -15,7 +15,7 @@ import {
   defineMotionDoc,
   defineAudioScoreDoc,
   definePlayDoc
-} from '@framegantry/sdk'
+} from '@framegantry/schema'
 
 /**
  * D4 的契约面：七份资产文档各自一条 CT-（§5.8 出口条件「每类文档至少一条 CT- 在案」）。

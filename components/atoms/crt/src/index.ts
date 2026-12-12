@@ -1,9 +1,7 @@
 // atom.crt：CRT：亮底 + 扫描线网格，线宽与对比取 raster.crt.*
 // 本版把「扫描线压暗」交给 raster 包（原来靠 pixi-filters 的 CRTFilter）。
-// 面板不再自持（旧实现是 PANEL={320,180,320,180}）：rect > slots.panel > 整帧。
 // 曲率（raster.crt.curvature）走 raster 包的 crtCurvature：1 = 中性，>1 桶形鼓起（真实几何变形，
 // 不只是亮度/线栅）。槽位 curvature 可覆盖，缺省取主题令牌；采样越界按边缘外扩，裁在面板内。
-// 面板由实例给（rect > slots.panel > 整帧）；像素算子全部来自注入的 raster 表（§4.3 C4）。
 function tokenNum(px, name) {
   const raw = px.color(name)
   const v = raw === null || raw === undefined ? NaN : Number.parseFloat(raw)
@@ -28,7 +26,7 @@ function setup(el, opts, name) {
   // 组件只给一整帧 rgba 缓冲并 commit：本文件没有任何自建画布，也不取 2D 上下文。
   if (typeof px.texture !== 'function')
     throw new Error('E_PIXI_TEXTURE_SOURCE_MISSING: ' + name + ' needs ctx.pixi.texture (pixi.texture-source)')
-  const panel = R.panel(opts.rect, opts.slots, opts.composition)
+  const panel = R.panel(opts.rect, opts.composition)
   const w = Math.max(1, Math.round(panel.w))
   const h = Math.max(1, Math.round(panel.h))
   const tex = px.texture({ width: w, height: h, x: panel.x, y: panel.y })

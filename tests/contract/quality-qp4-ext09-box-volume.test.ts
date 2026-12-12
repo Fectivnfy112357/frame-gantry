@@ -22,19 +22,17 @@ const opts = {
 }
 
 test('CT-EXT-09-02 显式世界盒的体积/线网在真帧上生效（真 CLI + 真 Chrome）', opts, () => {
-  const outDir = 'out/quality-convergence/S1/ext09-box'
+  const outDir = 'out/assembly-tests/ext09-box'
   const res = spawnSync(
     process.execPath,
     [
       '--experimental-strip-types',
       'packages/sdk/cli/src/index.ts',
       'render',
-      '--project',
-      'tests/fixtures/projects/ext09-box-volume.json',
+      '--assembly',
+      'tests/fixtures/assemblies/ext09-box-volume.json',
       '--out',
       outDir,
-      '--components-dir',
-      'tests/fixtures/component-roots/ext04',
       '--json'
     ],
     { cwd: root, encoding: 'utf8', timeout: 600000, env: { ...process.env, NODE_ENV: 'test' } }
@@ -83,12 +81,10 @@ function render(project: string, outDir: string): string {
       '--experimental-strip-types',
       'packages/sdk/cli/src/index.ts',
       'render',
-      '--project',
+      '--assembly',
       project,
       '--out',
       outDir,
-      '--components-dir',
-      'tests/fixtures/component-roots/ext04',
       '--json'
     ],
     { cwd: root, encoding: 'utf8', timeout: 600000, env: { ...process.env, NODE_ENV: 'test' } }
@@ -104,12 +100,10 @@ function render(project: string, outDir: string): string {
 
 test('CT-EXT-09-03 遮挡盒只切断遮挡足迹内的介质，足迹外逐像素不变（真 CLI + 真 Chrome）', opts, () => {
   const plain = PNG.sync.read(
-    readFileSync(render('tests/fixtures/projects/ext09-box-volume.json', 'out/quality-convergence/S1/ext09-box-plain'))
+    readFileSync(render('tests/fixtures/assemblies/ext09-box-volume.json', 'out/assembly-tests/ext09-box-plain'))
   )
   const blocked = PNG.sync.read(
-    readFileSync(
-      render('tests/fixtures/projects/ext09-box-occluder.json', 'out/quality-convergence/S1/ext09-box-blocked')
-    )
+    readFileSync(render('tests/fixtures/assemblies/ext09-box-occluder.json', 'out/assembly-tests/ext09-box-blocked'))
   )
   assert.equal(plain.width, blocked.width)
   assert.equal(plain.height, blocked.height)

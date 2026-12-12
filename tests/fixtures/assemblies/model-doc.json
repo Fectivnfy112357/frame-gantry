@@ -1,0 +1,27 @@
+{
+  "assemblyVersion": "qpa/1.1.0",
+  "theme": {
+    "base": "dark-grid"
+  },
+  "composition": {
+    "id": "model-doc",
+    "fps": 24,
+    "width": 320,
+    "height": 240,
+    "durationFrames": 48,
+    "seed": 5
+  },
+  "components": [
+    {
+      "path": "main",
+      "stage": "three",
+      "component": {
+        "id": "shot.modeldoc",
+        "version": "1.0.0"
+      },
+      "startFrame": 0,
+      "durationFrames": 48,
+      "slots": {}
+    }
+  ]
+}

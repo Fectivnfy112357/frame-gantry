@@ -7,14 +7,14 @@
  * 「需要占帧区间并按自身时长动画」的能力才另建 granularity: atom 组件（既有 6 枚栅格原子）。
  *
  * 非法输入一律显式失败（PrimitiveError），不静默回落：未知名字不返回 undefined 装扮成 null 函数，
- * 保留命名空间不许被自定义原语覆盖，重名不静默覆盖既有实现。
+ * 只接受内置命名空间，重名不静默覆盖既有实现。
  */
 
 export type PrimitiveKind = 'draw' | 'composite' | 'audio' | 'determinism'
 
 export const PRIMITIVE_KINDS: readonly PrimitiveKind[] = ['draw', 'composite', 'audio', 'determinism']
 
-/** 内置命名空间。自定义原语不得占用这四个前缀，否则「用内置名覆盖内置实现」会变成静默替换。 */
+/** 内置命名空间。不接受其它前缀。 */
 export const RESERVED_PRIMITIVE_NAMESPACES: readonly string[] = ['draw', 'composite', 'audio', 'det']
 
 /** 名字 = 命名空间.成员；两段都是小写字母数字与连字符，只允许一层点（多层会让命名空间摊平有歧义）。 */
@@ -46,23 +46,12 @@ export function namespaceOf(name: string): string {
   return at < 0 ? name : name.slice(0, at)
 }
 
-export interface RegisterOptions {
-  /** 内置注册时为 true：允许占用保留命名空间；自定义注册为 false。 */
-  allowReservedNamespace?: boolean
-  /** 允许覆盖同名实现（只有内置重建时用；默认 false）。 */
-  overwrite?: boolean
-}
-
 export class PrimitiveRegistry {
   private readonly map = new Map<string, PrimitiveSpec>()
-  private readonly allowReserved: boolean
-
-  constructor(specs: readonly PrimitiveSpec[] = [], opts: RegisterOptions = {}) {
-    this.allowReserved = opts.allowReservedNamespace === true
-    for (const s of specs) this.register(s, { allowReservedNamespace: this.allowReserved })
+  constructor(specs: readonly PrimitiveSpec[]) {
+    for (const spec of specs) this.#add(spec)
   }
-
-  register(spec: PrimitiveSpec, opts: RegisterOptions = {}): void {
+  #add(spec: PrimitiveSpec): void {
     const name = String((spec && (spec as { name?: unknown }).name) ?? '')
     if (!PRIMITIVE_NAME_RE.test(name)) {
       throw new PrimitiveError(
@@ -71,14 +60,8 @@ export class PrimitiveRegistry {
         'expected "<namespace>.<member>" in lower-kebab-case, e.g. draw.shape'
       )
     }
-    const allowReserved = opts.allowReservedNamespace ?? this.allowReserved
-    const ns = namespaceOf(name)
-    if (!allowReserved && RESERVED_PRIMITIVE_NAMESPACES.includes(ns)) {
-      throw new PrimitiveError(
-        'E_PRIM_RESERVED_NAMESPACE',
-        name,
-        'namespace "' + ns + '" is reserved for built-ins (' + RESERVED_PRIMITIVE_NAMESPACES.join(', ') + ')'
-      )
+    if (!RESERVED_PRIMITIVE_NAMESPACES.includes(namespaceOf(name))) {
+      throw new PrimitiveError('E_PRIM_UNKNOWN_NAMESPACE', name, 'expected a built-in namespace')
     }
     const kind = (spec as { kind?: unknown }).kind
     if (typeof kind !== 'string' || !PRIMITIVE_KINDS.includes(kind as PrimitiveKind)) {
@@ -91,13 +74,7 @@ export class PrimitiveRegistry {
     if (typeof spec.fn !== 'function') {
       throw new PrimitiveError('E_PRIM_NOT_FUNCTION', name, 'fn must be a function')
     }
-    if (this.map.has(name) && opts.overwrite !== true) {
-      throw new PrimitiveError(
-        'E_PRIM_DUPLICATE',
-        name,
-        'already registered; a custom primitive must not shadow an existing one'
-      )
-    }
+    if (this.map.has(name)) throw new PrimitiveError('E_PRIM_DUPLICATE', name, 'duplicate primitive')
     this.map.set(name, spec)
   }
 
@@ -125,7 +102,7 @@ export class PrimitiveRegistry {
 }
 
 /**
- * 把注册表摊成命名空间对象：draw.shape(...)、det.rng(...)、my.stamp(...)。
+ * 把注册表摊成命名空间对象：draw.shape(...)、det.rng(...)。
  * 调用入口与注册名一致，避免「注册名一套、调用名另一套」的映射漂移。
  */
 export function createPrimitiveNamespace(registry: PrimitiveRegistry): Record<string, Record<string, PrimitiveFn>> {

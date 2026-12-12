@@ -1,0 +1,561 @@
+[
+  {
+    "component": "layout.two-column",
+    "slots2": {},
+    "width": 320,
+    "height": 240,
+    "frames": 4,
+    "slots1": {}
+  },
+  {
+    "component": "dataviz.bar-series",
+    "slots2": {
+      "series": [
+        0.9,
+        0.2,
+        0.7
+      ]
+    },
+    "width": 320,
+    "height": 240,
+    "frames": 4,
+    "slots1": {
+      "series": [
+        0.3,
+        0.6,
+        0.9,
+        0.5
+      ]
+    }
+  },
+  {
+    "component": "layout.grid-cards",
+    "slots2": {},
+    "width": 320,
+    "height": 240,
+    "frames": 4,
+    "slots1": {}
+  },
+  {
+    "component": "hud.status",
+    "slots2": {
+      "label": "alt"
+    },
+    "width": 320,
+    "height": 240,
+    "frames": 4,
+    "slots1": {
+      "label": "live"
+    }
+  },
+  {
+    "component": "effect.pulse",
+    "slots2": {},
+    "width": 320,
+    "height": 240,
+    "frames": 4,
+    "slots1": {}
+  },
+  {
+    "component": "segment.intro",
+    "slots2": {
+      "title": "alt"
+    },
+    "width": 320,
+    "height": 240,
+    "frames": 4,
+    "slots1": {
+      "title": "intro"
+    }
+  },
+  {
+    "component": "shot.open",
+    "slots2": {
+      "label": "g2"
+    },
+    "width": 320,
+    "height": 240,
+    "frames": 4,
+    "slots1": {
+      "label": "g1"
+    }
+  },
+  {
+    "component": "shot.orbit",
+    "slots2": {
+      "label": "orbit2"
+    },
+    "width": 640,
+    "height": 360,
+    "frames": 24,
+    "slots1": {
+      "label": "orbit"
+    }
+  },
+  {
+    "component": "shot.sprite-runner",
+    "slots2": {
+      "label": "run2"
+    },
+    "width": 640,
+    "height": 360,
+    "frames": 24,
+    "slots1": {
+      "label": "run"
+    }
+  },
+  {
+    "component": "shot.particle-storm",
+    "slots2": {
+      "label": "storm2"
+    },
+    "width": 640,
+    "height": 360,
+    "frames": 24,
+    "slots1": {
+      "label": "storm"
+    }
+  },
+  {
+    "component": "shot.scene-gorge",
+    "width": 640,
+    "height": 360,
+    "frames": 24,
+    "slots1": {}
+  },
+  {
+    "component": "shot.scene-dunes",
+    "width": 640,
+    "height": 360,
+    "frames": 24,
+    "slots1": {}
+  },
+  {
+    "component": "layout.title-card",
+    "slots2": {
+      "title": "Second Card",
+      "kicker": "alt"
+    },
+    "width": 320,
+    "height": 240,
+    "frames": 6,
+    "slots1": {
+      "title": "Frame Gantry",
+      "kicker": "render sdk"
+    }
+  },
+  {
+    "component": "layout.kinetic-type",
+    "slots2": {
+      "text": "REVEAL MODE",
+      "mode": "reveal",
+      "speed": 4
+    },
+    "width": 320,
+    "height": 240,
+    "frames": 6,
+    "slots1": {
+      "text": "DETERMINISTIC RENDER",
+      "mode": "decode",
+      "speed": 2
+    }
+  },
+  {
+    "component": "layout.vertical-copy",
+    "slots2": {
+      "text": "竖排句",
+      "side": "left"
+    },
+    "width": 320,
+    "height": 240,
+    "frames": 6,
+    "slots1": {
+      "text": "竖排句样例",
+      "side": "right"
+    }
+  },
+  {
+    "component": "layout.chapter-card",
+    "slots2": {
+      "index": 7,
+      "title": "release"
+    },
+    "width": 320,
+    "height": 240,
+    "frames": 6,
+    "slots1": {
+      "index": 2,
+      "title": "components"
+    }
+  },
+  {
+    "component": "hud.subtitle-bar",
+    "slots2": {
+      "text": "another line",
+      "speaker": "host"
+    },
+    "width": 320,
+    "height": 240,
+    "frames": 6,
+    "slots1": {
+      "text": "a subtitle line that reveals",
+      "speaker": "narrator"
+    }
+  },
+  {
+    "component": "hud.terminal-log",
+    "slots2": {
+      "title": "trace",
+      "lines": [
+        "a",
+        "b",
+        "c"
+      ]
+    },
+    "width": 320,
+    "height": 240,
+    "frames": 6,
+    "slots1": {
+      "title": "render log",
+      "lines": [
+        "boot",
+        "load scene",
+        "compile plan",
+        "draw frames",
+        "validate",
+        "publish"
+      ]
+    }
+  },
+  {
+    "component": "hud.readout-panel",
+    "slots2": {
+      "label": "ms",
+      "value": 42
+    },
+    "width": 320,
+    "height": 240,
+    "frames": 6,
+    "slots1": {
+      "label": "frames",
+      "value": 240
+    }
+  },
+  {
+    "component": "dataviz.line-series",
+    "slots2": {
+      "series": [
+        0.9,
+        0.1,
+        0.5
+      ]
+    },
+    "width": 320,
+    "height": 240,
+    "frames": 6,
+    "slots1": {
+      "series": [
+        0.2,
+        0.55,
+        0.4,
+        0.8,
+        0.65,
+        0.9
+      ]
+    }
+  },
+  {
+    "component": "layout.window",
+    "width": 320,
+    "height": 240,
+    "frames": 6,
+    "slots1": {
+      "title": "build log",
+      "status": "running"
+    },
+    "slots2": {
+      "title": "deploy",
+      "status": "queued"
+    }
+  },
+  {
+    "component": "layout.device-shell",
+    "width": 320,
+    "height": 240,
+    "frames": 6,
+    "slots1": {
+      "label": "device"
+    },
+    "slots2": {
+      "label": "tablet"
+    }
+  },
+  {
+    "component": "layout.chat-panel",
+    "width": 320,
+    "height": 240,
+    "frames": 6,
+    "slots1": {
+      "sender": "guest",
+      "message": "hello there"
+    },
+    "slots2": {
+      "sender": "host",
+      "message": "ack now"
+    }
+  },
+  {
+    "component": "layout.form-card",
+    "width": 320,
+    "height": 240,
+    "frames": 6,
+    "slots1": {
+      "title": "sign up",
+      "fields": 3
+    },
+    "slots2": {
+      "title": "checkout",
+      "fields": 2
+    }
+  },
+  {
+    "component": "layout.file-card",
+    "width": 320,
+    "height": 240,
+    "frames": 6,
+    "slots1": {
+      "name": "render-sdk.tar.gz",
+      "size": "12 MB"
+    },
+    "slots2": {
+      "name": "notes.md",
+      "size": "2 kB"
+    }
+  },
+  {
+    "component": "effect.cursor-type",
+    "width": 320,
+    "height": 240,
+    "frames": 6,
+    "slots1": {
+      "text": "typing on frame index"
+    },
+    "slots2": {
+      "text": "second take"
+    }
+  },
+  {
+    "component": "dataviz.relation-graph",
+    "width": 320,
+    "height": 240,
+    "frames": 6,
+    "slots1": {
+      "label": "graph"
+    },
+    "slots2": {
+      "label": "flow"
+    }
+  },
+  {
+    "component": "layout.tilted-card",
+    "width": 320,
+    "height": 240,
+    "frames": 6,
+    "slots1": {
+      "title": "tilted",
+      "subtitle": "perspective card"
+    },
+    "slots2": {
+      "title": "second",
+      "subtitle": "another angle"
+    }
+  },
+  {
+    "component": "atom.grain-scan",
+    "width": 640,
+    "height": 360,
+    "frames": 8,
+    "slots1": {},
+    "slots2": {}
+  },
+  {
+    "component": "shot.prop",
+    "width": 640,
+    "height": 360,
+    "frames": 8,
+    "slots1": {
+      "label": "prop"
+    },
+    "slots2": {
+      "label": "alt prop"
+    }
+  },
+  {
+    "component": "shot.vehicle",
+    "width": 640,
+    "height": 360,
+    "frames": 8,
+    "slots1": {},
+    "slots2": {}
+  },
+  {
+    "component": "shot.character",
+    "width": 640,
+    "height": 360,
+    "frames": 8,
+    "slots1": {},
+    "slots2": {}
+  },
+  {
+    "component": "shot.product-stage",
+    "width": 640,
+    "height": 360,
+    "frames": 8,
+    "slots1": {},
+    "slots2": {}
+  },
+  {
+    "component": "shot.terrain-flyover",
+    "width": 640,
+    "height": 360,
+    "frames": 8,
+    "slots1": {},
+    "slots2": {}
+  },
+  {
+    "component": "shot.water-surface",
+    "width": 640,
+    "height": 360,
+    "frames": 8,
+    "slots1": {},
+    "slots2": {}
+  },
+  {
+    "component": "shot.sky-environment",
+    "width": 640,
+    "height": 360,
+    "frames": 8,
+    "slots1": {},
+    "slots2": {}
+  },
+  {
+    "component": "shot.character-action",
+    "width": 640,
+    "height": 360,
+    "frames": 8,
+    "slots1": {
+      "label": "run"
+    },
+    "slots2": {
+      "label": "dash"
+    }
+  },
+  {
+    "component": "effect.brush-stroke",
+    "width": 320,
+    "height": 240,
+    "frames": 6,
+    "slots1": {
+      "text": "stroke"
+    },
+    "slots2": {
+      "text": "second stroke"
+    }
+  },
+  {
+    "component": "effect.hit-impact",
+    "width": 320,
+    "height": 240,
+    "frames": 6,
+    "slots1": {
+      "intensity": 3
+    },
+    "slots2": {
+      "intensity": 5
+    }
+  },
+  {
+    "component": "hud.race-readout",
+    "width": 320,
+    "height": 240,
+    "frames": 6,
+    "slots1": {
+      "unit": "km/h"
+    },
+    "slots2": {
+      "unit": "mph"
+    }
+  },
+  {
+    "component": "hud.minimap",
+    "width": 320,
+    "height": 240,
+    "frames": 6,
+    "slots1": {
+      "label": "track"
+    },
+    "slots2": {
+      "label": "circuit"
+    }
+  },
+  {
+    "component": "shot.modeldoc",
+    "width": 640,
+    "height": 360,
+    "frames": 6
+  },
+  {
+    "component": "shot.game-race",
+    "width": 640,
+    "height": 360,
+    "frames": 6
+  },
+  {
+    "component": "shot.asset3d",
+    "width": 640,
+    "height": 360,
+    "frames": 6
+  },
+  {
+    "component": "atom.halftone",
+    "width": 640,
+    "height": 360,
+    "frames": 6
+  },
+  {
+    "component": "atom.pixelate",
+    "width": 640,
+    "height": 360,
+    "frames": 6
+  },
+  {
+    "component": "atom.rgbSplit",
+    "width": 640,
+    "height": 360,
+    "frames": 6
+  },
+  {
+    "component": "atom.dither",
+    "width": 640,
+    "height": 360,
+    "frames": 6
+  },
+  {
+    "component": "atom.crt",
+    "width": 640,
+    "height": 360,
+    "frames": 6
+  },
+  {
+    "component": "shot.scale-flight",
+    "width": 640,
+    "height": 360,
+    "frames": 6,
+    "slots1": {
+      "speed": 5
+    },
+    "slots2": {
+      "speed": 9
+    }
+  }
+]

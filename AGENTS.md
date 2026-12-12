@@ -13,7 +13,7 @@
 | 版本 | 开发阶段，未发布；版本号只出现在 lockfile | `package.json` 与 `package-lock.json` |
 | 远端 | 无。不 push、不建 PR、不打标签 | `git remote -v` |
 | 门禁 | **编号 29 个 / 在役 26 道**：编号 G1–G12、G14、G15、G17–G31；G13/G16 并入其它门后留洞，G22/G24/G26 已退役，编号一律不复用 | `packages/engine/gates/src/registry.ts` 的 `GATE_IDS`（29 个编号）与 `STAGE_GATE_IDS`（在役 26 道） |
-| 退出码 | 0 合格、10 阻断、12 不可标合格 | [architecture.md](doc/architecture.md) §4.3 |
+| 退出码 | 预检及渲染成功 12、诊断成功 0、装配拒绝 11、用法错误 20 | [architecture.md](doc/architecture.md) §4.3 |
 | 待裁决阈值 | 未裁的项在代码里保持 `null`；门禁报 `needs-threshold` 是**正确结论**，不是待办 | `packages/engine/schema/src/threshold-defaults.ts` |
 | 实施进度与阶段状态 | **不在本仓**：阶段表、落地顺序、成本、各阶段实施现状与取舍记录归事项目录，本仓只留指针（见 §2） | 事项目录的 `context.md` |
 
@@ -95,7 +95,7 @@ npm run ci:full        # 等价 CI 全量：按序跑上面六步，失败即停
 | `components/themes/<name>/` | 主题包（token 与变体） | 否 |
 | `components/registry/index.json` | 组件索引，**生成物**（`npm run registry:index`） | 它是索引本身 |
 | `tests/fixtures/components/` | 夹具组件（故意写坏或只用于门禁）：**不是生产组件**，`listComponents` 不扫它 | **否** |
-| `tests/fixtures/{projects,gates,faults,primitives,component-roots}` | 项目、门禁两侧夹具、静默失败夹具、自定义原语与自定义根 | 否 |
+| `tests/fixtures/{assemblies,gates,component-roots}` | 装配输入、门禁两侧夹具与自定义组件根 | 否 |
 | `src/tooling/{scripts,data}` | 仓库级脚本（不参与运行时）与其数据表 | 否 |
 | `doc/` | 文档体系，每份文档一个拥有者（§2） | 否 |
 | `out/` | 运行期产物，已 gitignore | 否 |
@@ -121,7 +121,7 @@ npm run ci:full        # 等价 CI 全量：按序跑上面六步，失败即停
 3. 组件自带外观、颜色与材质参数一律来自主题 token（G29 会审）；不得 import 任何 `packages/*`（见 §5）。
 4. 跑受影响的测试子集：该组件的契约测试、`npm run test:gates` 里 G4/G25 相关用例；新增能力若改变计数，按下面一段同步文档。
 
-**怎么加一枚原语**：落 `packages/engine/compiler/src/primitives/` 下的域文件（`draw.ts`／`composite.ts`／`audio.ts`／`ease.ts`／`rng.ts`），把符号登记进 `builtin.ts` 的唯一清单（清单顺序即 `names()` 的排序结果），再补 `tests/unit/compiler/primitives.test.ts` 与注入断言。原语**不发 manifest、不进 registry 索引、不参与 G4/G25/G29 审计**——它不是树节点；判据是纯函数（只吃帧号、帧率、token 名或数字，不读墙钟、不攒跨帧状态）。项目级自定义原语走 `--primitive` 受控入口，同样不进索引。
+**怎么加一枚原语**：落 `packages/engine/compiler/src/primitives/` 下的域文件（`draw.ts`／`composite.ts`／`audio.ts`／`ease.ts`／`rng.ts`），把符号登记进 `builtin.ts` 的唯一清单（清单顺序即 `names()` 的排序结果），再补 `tests/unit/compiler/primitives.test.ts` 与注入断言。原语**不发 manifest、不进 registry 索引、不参与 G4/G25/G29 审计**——它不是树节点；判据是纯函数（只吃帧号、帧率、token 名或数字，不读墙钟、不攒跨帧状态）。组件仅能使用宿主注入的内建原语。
 
 **计数口径**（两套基数并存，跨口径比较一律以 [requirements.md](doc/requirements.md) §8 的「20–40 个通用高级组件」规模目标为准）：
 
@@ -161,11 +161,11 @@ npm run ci:full        # 等价 CI 全量：按序跑上面六步，失败即停
 | 渲染启动参数或帧捕获 | [development.md](doc/development.md) §3.7 与 G11 | `packages/engine/runtime/src/argv.ts`（唯一构造点） |
 | 音频与封装 | [development.md](doc/development.md) 的 postprocess 小节 | `packages/engine/postprocess/` |
 | CLI 参数与退出码 | [development.md](doc/development.md) §3.1 与 [architecture.md](doc/architecture.md) §4.3 | `packages/sdk/cli/src/index.ts` |
-| 改 SDK 对外导出（`packages/sdk/api`） | [development.md](doc/development.md) §1.4 的“五个业务动词”裁决，与 [development.md](doc/development.md) §3.2 的接口规格 | CLI 的帮助与退出码、[architecture.md](doc/architecture.md) §4.3、[glossary.md](doc/glossary.md) 里的产物词条 |
+| 改 SDK 对外导出（`packages/sdk/api`） | [development.md](doc/development.md) §1.4 的公共导出与 [development.md](doc/development.md) §3.1 的命令行规格 | CLI 的帮助与退出码、[architecture.md](doc/architecture.md) §4.3、[glossary.md](doc/glossary.md) 里的产物词条 |
 | 改测试或夹具 | [development.md](doc/development.md) §6 的分层与命名、[gates.md](doc/gates.md) §6 的夹具要求 | 用例前缀（本文 §7.4）、两侧夹具、`src/tooling/data/docs-case-gaps.json` 的登记 |
 | 改 3D 场景 / 模型 / 游戏的描述契约 | [design-3d-and-game.md](doc/design-3d-and-game.md) §4–§6，以及 [design-3d-and-game.md](doc/design-3d-and-game.md) §10.3 的清单契约变更 | `packages/engine/schema` 的类型与迁移、`scene3d`、[glossary.md](doc/glossary.md) 的 ModelDoc / SceneDoc / GameDoc 三个词条 |
 | 改计数口径或入库一批组件 | [design-3d-and-game.md](doc/design-3d-and-game.md) §9.1（**唯一给数处**）与本文 §4.3 | `npm run registry:index`、[requirements.md](doc/requirements.md) §8 的对外口径 |
-| 改交付留痕与证据（`deliver` / `evidence`） | [architecture.md](doc/architecture.md) §4.1 与 [gates.md](doc/gates.md) 的 G31 卡 | `packages/sdk/api/src/{deliver,evidence}.ts`、`OutputArtifact` 的字段 |
+| 改装配渲染与调色 | [architecture.md](doc/architecture.md) §4.3 | `packages/sdk/api/src/assembly-render.ts` 与 CLI 的 `framesDir` |
 | 改过程稿（`out/analysis/`） | [analysis-index.md](doc/analysis-index.md) 的状态栏 | 作废或取代一份就必须改索引；目标值落地时同一次改动改索引的「现行值」与对应正本 |
 | 文档本身 | [doc-system.md](doc/doc-system.md) §4–§6 | 入口表、拥有者表、`npm run docs:check` |
 

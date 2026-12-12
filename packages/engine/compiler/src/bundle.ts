@@ -3,15 +3,12 @@ import { resolve } from 'node:path'
 import { build } from 'esbuild'
 import type { Plugin } from 'esbuild'
 import { sha256Hex } from '@framegantry/schema'
-import { extractInlineSourceMap } from './sourcemap.ts'
 
 export interface BundleResult {
   text: string
   digest: string
   /** esbuild metafile 的输入清单：出现 node_modules/<宿主包> 即说明被内联 */
   inputs: string[]
-  /** inline sourcemap 的原始 JSON 文本（供 ctx.raw 的调用点映射，§2.5 的 file:line） */
-  sourceMap: string | null
 }
 
 /**
@@ -27,23 +24,17 @@ export async function bundleComponent(entry: string, globalName: string): Promis
     globalName,
     platform: 'browser',
     target: 'es2022',
-    // inline sourcemap：ctx.raw 的调用点要能从运行期栈帧映射回 src/index.ts:line。
-    // 用 inline 而不是 external，避免多出一个被浏览器请求的 .map（only-a 的 0 请求判据会被打乱）。
-    sourcemap: 'inline',
     legalComments: 'none',
     metafile: true,
     logLevel: 'silent'
   })
   const text = result.outputFiles[0]?.text ?? ''
   const inputs = Object.keys(result.metafile?.inputs ?? {}).sort()
-  const map = extractInlineSourceMap(text)
-  return { text, digest: moduleDigestOf(text), inputs, sourceMap: map ? JSON.stringify(map) : null }
+  return { text, digest: moduleDigestOf(text), inputs }
 }
 
 /**
  * §2.4：范围定死为「该组件在 L3 输出的单文件 bundle 文本」。
- * inline sourcemap 也是这段文本的一部分（G4 会从落盘文件原样重算），
- * 因此这里必须对完整文本取摘要，不能剥掉 map，否则「从磁盘重算」与记录值必然不一致。
  */
 export function moduleDigestOf(bundleText: string): string {
   return sha256Hex(bundleText)
@@ -51,7 +42,7 @@ export function moduleDigestOf(bundleText: string): string {
 
 /**
  * 宿主级 vendor 打包（three / three-adapter / game 原语）。
- * 与组件 bundle 的区别：不打 inline sourcemap（体积），并且允许 beminify。
+ * 允许压缩浏览器依赖。
  * 这些文件不是组件闭包的一部分，因此不进 G25⑦ 的 host 内联判定。
  */
 export interface VendorBundleOptions {
@@ -146,7 +137,6 @@ export async function bundleVendor(
   return {
     text,
     digest: moduleDigestOf(text),
-    inputs: Object.keys(result.metafile?.inputs ?? {}).sort(),
-    sourceMap: null
+    inputs: Object.keys(result.metafile?.inputs ?? {}).sort()
   }
 }

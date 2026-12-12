@@ -5,13 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from
 import { homedir } from 'node:os'
 import { resolve, join } from 'node:path'
 import test from 'node:test'
-import {
-  compileAssembly,
-  loadTheme,
-  renderArtifact,
-  buildHyperframesArgv
-} from '../../packages/sdk/api/src/assembly-entry.ts'
-import { run } from '../../packages/sdk/api/src/run.ts'
+import { compileAssembly, loadTheme, renderArtifact, buildHyperframesArgv } from '../../packages/sdk/api/src/index.ts'
 import { PNG } from 'pngjs'
 import { findCaptureBrowser } from '../../packages/engine/runtime/src/render-env.ts'
 
@@ -49,10 +43,14 @@ function sample(hardCut = false) {
  drawAt(ctx){ctx.fill(${hardCut ? "ctx.frameIndex>=2?'color.text':'color.accent'" : "'color.accent'"});ctx.dom.get('ref').set({x:ctx.frameIndex*40})}
  }`
   )
-  const project = json('tests/fixtures/projects/ext04-film-grade.json')
-  project.timeline[0].component.id = manifest.id
-  writeFileSync(join(dir, 'project.json'), JSON.stringify(project))
-  return { dir, root, project }
+  const doc = {
+    assemblyVersion: 'qpa/1.1.0',
+    composition: { id: 'grade', width: 320, height: 180, durationFrames: 4, fps: 24, seed: 1 },
+    theme: { base: 'dark-grid' },
+    components: [{ path: 'main', component: { id: manifest.id, version: manifest.version }, stage: 'dom' }]
+  }
+  writeFileSync(join(dir, 'a.json'), JSON.stringify(doc))
+  return { dir, doc }
 }
 function pixel(file: string, x: number) {
   const png = PNG.sync.read(readFileSync(file))
@@ -60,24 +58,22 @@ function pixel(file: string, x: number) {
   return [...png.data.subarray(offset, offset + 3)]
 }
 test('CT-LAYER-CLI-01 真实 CLI 仅调背景，DOM 参考块不变', { skip: !chrome }, () => {
-  const { dir, root } = sample()
+  const { dir } = sample()
   const out = join(dir, 'film')
   const res = spawnSync(
     process.execPath,
     [
-      'packages/sdk/cli/src/index.ts',
+      resolve('packages/sdk/cli/src/index.ts'),
       'render',
-      '--project',
-      join(dir, 'project.json'),
+      '--assembly',
+      'a.json',
       '--out',
       out,
       '--format',
       'mp4',
-      '--components-dir',
-      root,
       '--json'
     ],
-    { encoding: 'utf8', env: { ...process.env, NODE_ENV: 'test' } }
+    { cwd: dir, encoding: 'utf8' }
   )
   const details = dir + ' ' + res.stderr + ' ' + res.stdout.slice(0, 500)
   assert.ok([0, 12].includes(res.status ?? -1), details)
@@ -94,19 +90,17 @@ test('CT-LAYER-CLI-01 真实 CLI 仅调背景，DOM 参考块不变', { skip: !c
   assert.ok(r! > g!)
 })
 test('CT-LAYER-SDK-01 分段及续渲按绝对帧合成同一序列', { skip: !chrome }, async () => {
-  const { dir, project } = sample()
+  const { dir, doc } = sample()
   const root = process.cwd()
   const outDir = join(dir, 'segmented')
   const themeId = 'dark-grid'
-  const { artifact, plan } = await compileAssembly(
-    {
-      assemblyVersion: 'qpa/1.1.0',
-      composition: { id: 'split', width: 320, height: 180, durationFrames: 4, fps: 24, seed: 1 },
-      theme: { base: themeId },
-      components: [{ path: 'main', component: project.timeline[0].component, stage: 'dom' }]
-    },
-    { root: dir, toolchainRoot: root, outDir, theme: loadTheme(root, themeId), themeId }
-  )
+  const { artifact, plan } = await compileAssembly(doc, {
+    root: dir,
+    toolchainRoot: root,
+    outDir,
+    theme: loadTheme(root, themeId),
+    themeId
+  })
   const argv = buildHyperframesArgv({
     compositionFile: artifact.entry,
     outDir: join(outDir, 'frames'),
@@ -142,19 +136,14 @@ test('CT-LAYER-SDK-01 分段及续渲按绝对帧合成同一序列', { skip: !c
     true
   )
 })
-test('CT-LAYER-CLI-03 候选装配入口读取随包字体并给出调色后帧目录', { skip: !chrome }, () => {
-  const { dir, project } = sample()
-  const out = join(dir, 'candidate')
-  const doc = {
-    assemblyVersion: 'qpa/1.1.0',
-    composition: { id: 'graded', width: 320, height: 180, durationFrames: 4, fps: 24, seed: 1 },
-    theme: { base: 'font-present' },
-    components: [{ path: 'main', component: project.timeline[0].component, stage: 'dom' }]
-  }
+test('CT-LAYER-CLI-03 装配入口读取随包字体并给出调色后帧目录', { skip: !chrome }, () => {
+  const { dir, doc } = sample()
+  const out = join(dir, 'fonts')
+  doc.theme.base = 'font-present'
   writeFileSync(join(dir, 'a.json'), JSON.stringify(doc))
   const result = spawnSync(
     process.execPath,
-    [resolve('packages/sdk/cli/src/assembly-entry.ts'), 'render', '--assembly', 'a.json', '--out', out, '--json'],
+    [resolve('packages/sdk/cli/src/index.ts'), 'render', '--assembly', 'a.json', '--out', out, '--json'],
     { cwd: dir, encoding: 'utf8' }
   )
   assert.equal(result.status, 12, dir + ' ' + result.stderr)
@@ -165,26 +154,40 @@ test('CT-LAYER-CLI-03 候选装配入口读取随包字体并给出调色后帧�
   assert.deepEqual(pixel(join(payload.framesDir, 'frame_000001.png'), 10), [15, 23, 42])
 })
 test('CT-LAYER-CLI-02 内部曝光按真实分数帧采两次，再分层调色', { skip: !chrome }, async () => {
-  const { dir, root, project } = sample(true)
+  const { dir, doc } = sample(true)
   const outDir = join(dir, 'blur')
-  const result = await run(project, {
-    entry: 'render',
-    root: process.cwd(),
+  const root = process.cwd()
+  const { artifact, plan } = await compileAssembly(doc, {
+    root: dir,
+    toolchainRoot: root,
+    outDir,
+    theme: loadTheme(root, doc.theme.base),
+    themeId: doc.theme.base,
+    subframe: true
+  })
+  const argv = buildHyperframesArgv({
+    compositionFile: artifact.entry,
+    outDir: join(outDir, 'frames'),
+    fps: 24,
+    compositionWidth: 320,
+    compositionHeight: 180,
+    workers: 1,
+    envDrift: false
+  })
+  const result = await renderArtifact(artifact, plan, {
+    root,
     outDir,
     workers: 1,
     envDrift: false,
-    componentRoots: [root],
-    format: 'mp4',
-    motionBlur: { samples: 2, shutter: 1, authorized: true }
+    argv,
+    exposure: { samples: 2, shutter: 1, authorized: true, shot: { start: 0, end: 3 } }
   })
-  assert.ok([0, 12].includes(result.exitCode), dir + ' ' + result.exitCode)
-  const layers = JSON.parse(readFileSync(join(outDir, 'grade-layers.json'), 'utf8'))
-  const ref = layers.layers.find((l: { id: string }) => l.id === 'dom')
+  const ref = { dir: join(result.exposure!.dir, 'layers/dom') }
   const png = PNG.sync.read(readFileSync(join(ref.dir, 'frame_000001.png')))
   const alpha = (x: number) => png.data[(10 * png.width + x) * 4 + 3]
   assert.deepEqual([alpha(2), alpha(10), alpha(20), alpha(50), alpha(60)], [0, 128, 255, 128, 0], dir)
   assert.deepEqual(pixel(join(outDir, 'frames/composited/frame_000001.png'), 160), [189, 56, 248])
-  const background = layers.layers.find((l: { id: string }) => l.id === 'backdrop')
+  const background = { dir: join(result.exposure!.dir, 'layers/backdrop') }
   assert.deepEqual(pixel(join(background.dir, 'frame_000002.png'), 200), [56, 189, 248])
   assert.deepEqual(pixel(join(background.dir, 'frame_000003.png'), 200), [226, 232, 240])
   const logs = readdirSync(resolve(ref.dir, '../..')).filter((f) => f.endsWith('.log'))

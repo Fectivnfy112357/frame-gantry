@@ -2,22 +2,22 @@ import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { validatePlan } from '@framegantry/schema'
-import type { Project } from '@framegantry/schema'
-import { normalizeProject } from '@framegantry/schema'
-import { resolveProject } from '@framegantry/registry'
+import { DEFAULT_THRESHOLDS } from '@framegantry/schema'
+import { resolveComposition } from '@framegantry/registry'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 const rect = { x: 16, y: 24, w: 160, h: 90 }
 
-function resolve(rectValue?: Project['timeline'][number]['rect']) {
-  const project: Project = {
+function resolve(rectValue?: typeof rect) {
+  const composition: Parameters<typeof resolveComposition>[0] = {
     id: 'project-rect',
     fps: 24,
     width: 320,
     height: 180,
     durationFrames: 24,
     seed: 3,
-    theme: { base: 'dark-grid' },
+    thresholds: DEFAULT_THRESHOLDS,
+    renderMode: 'standard',
     timeline: [
       {
         id: 'open',
@@ -27,10 +27,10 @@ function resolve(rectValue?: Project['timeline'][number]['rect']) {
       }
     ]
   }
-  return resolveProject(normalizeProject(project).project, { root, envDrift: false, gates: [] })
+  return resolveComposition(composition, { root, envDrift: false, gates: [] })
 }
 
-test('UT-SDK-PROJECT-RECT-01 timeline rect survives normalize/tree/resolve into PlanComponent', () => {
+test('UT-SDK-PROJECT-RECT-01 timeline rect survives tree/resolve into PlanComponent', () => {
   const resolved = resolve(rect)
   assert.deepEqual(resolved.instances[0]?.rect, rect)
   assert.deepEqual(resolved.plan.components[0]?.rect, rect)

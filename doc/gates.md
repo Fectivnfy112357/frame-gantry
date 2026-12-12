@@ -239,7 +239,7 @@ export async function runGates(stage: GateStage, ctx: GateContext): Promise<Gate
 | 实现位置 | `gates/src/pre/g02-slot.ts`；纯函数在 `packages/engine/registry/src/validate-manifest.ts` `checkInputs`（G2 与 `declare` 入口共用同一函数，**但 G2 自己调用**，不读 L1 的结果） |
 | 输入 | 实例 `slots`（**B**，来自 Project，可重读）；`manifest.inputs[]`（**B**，落盘 manifest） |
 | 判据 | 对每个实例、每个 `inputs[]`：类型匹配（`text/number/series/color-role/enum/asset-ref/component-ref`）；`required` 存在；`maxItems`（series/array）；`maxLength`（text，按 Unicode 码点计，不按 UTF-16 单元）；`range`（number 闭区间）；`enum` 成员；**递归到所有子组件**（子实例的 `slots` 用子组件的 `inputs` 校验） |
-| 裁决 | block（F1）。溢出**不得**截断后继续（架构需求 4 硬要求）。本门属**可构造候选**：`render` / `renderFrames` 入口照常出片、`status` 记 `unverified`、退出码 10，**不得**用「不出帧」判本门生效——「不出帧」只用于硬错误（G1/G4/G5 与 `ASSET-` / `COMP-` 类规则），口径见 [development](development.md) §3.1.1，两侧用例 `CT-SLOT-MAXLEN-02` / `CT-BLOCK-HARD-01` |
+| 裁决 | block（F1）。溢出**不得**截断后继续（架构需求 4 硬要求）。装配入口在编译期拒绝超长文本与缺失组件，见 [development](development.md) §3.1。两侧用例 `CT-SLOT-MAXLEN-02` / `CT-BLOCK-HARD-01` |
 | 消息样例 | `[G2/SLOT-MAXLEN] object=component:shot.title-push@1.2.0 field=manifest.inputs[0].maxLength current="XXX…(29 chars)" limit=28 remediation=shorten slots.title to at most 28 characters evidence=plan.json#/components/3 measuredBy=internal@0.1.0` |
 | 用例 | `GT-G02-01` 超长（含 emoji 计数）/ `GT-G02-02` 缺必填 / `GT-G02-03` `maxItems` 溢出 / `GT-G02-04` 类型错 / `GT-G02-05` `range` 越界 / `GT-G02-06` `enum` 非成员 / `GT-G02-07` 嵌套子组件槽位错 / `GR-G02-01` 四类合法值 / `GR-G02-02` `series` 恰好 `maxItems` |
 
@@ -288,7 +288,7 @@ export async function runGates(stage: GateStage, ctx: GateContext): Promise<Gate
 | 判据 | a：`data-composition-id` 恰好 1 次且值 == `plan.compositionId`；b：四个 `data-*` 与 Plan 完全一致；c：`hasTimeline` 时 `window.__timelines` 为按 id 键控的对象且键存在（数组/缺键均拒）；d：`!hasTimeline` 时根元素有 `data-no-timeline`；e：每个 `audio/video` 有唯一 `id` 且不与组件内部 id 冲突；f：`workDir/index.html` 存在；**g：复扫结果与 `structureFacts` 不一致 → `HOST-MISMATCH`** |
 | 裁决 | block（F1）。g 的语义是「编译器自报与落盘不符」，即使单看两边都合法也阻断 |
 | 消息样例 | `[G6/HOST-ROOT-COUNT] object=project:demo-open field=index.html[main][data-composition-id] current=0 limit=exactly 1 remediation=emit a single <main data-composition-id> from compiler/src/host-template.ts and recompile evidence=out/demo/index.html:14 measuredBy=parse5@<lockfile>`<br>（补 `remediation`：该样例缺这一项，而 §1.1 规定 block 必须有 remediation，`UT-GATE-04` 会判它自己不合格） |
-| 用例 | `GT-G06-01` 缺组合根（`tests/fixtures/faults/fx-no-root`）/ `GT-G06-02` `data-fps` 不符 / `GT-G06-03` `__timelines` 为数组 / `GT-G06-04` 缺 `data-no-timeline`（`fx-no-notimeline`）/ `GT-G06-05` 媒体缺 id（`fx-lint-error`）/ `GT-G06-06` 缺 `index.html` / `GT-G06-07` 自报与落盘不一致（手工改 HTML 制造）/ `GR-G06-01` 六条全合法的宿主页 |
+| 用例 | `GT-G06-01` 缺组合根（`tests/silent/assembly.test.ts`）/ `GT-G06-02` `data-fps` 不符 / `GT-G06-03` `__timelines` 为数组 / `GT-G06-04` 缺 `data-no-timeline`（`fx-no-notimeline`）/ `GT-G06-05` 媒体缺 id（`fx-lint-error`）/ `GT-G06-06` 缺 `index.html` / `GT-G06-07` 自报与落盘不一致（手工改 HTML 制造）/ `GR-G06-01` 六条全合法的宿主页 |
 
 #### G7 lint（A）
 
@@ -591,125 +591,16 @@ tests/fixtures/gates/g12/
 | X 类输入的**缺失/截断**必须有 fixture | 每类 X 输入（宿主日志、元数据流、探针回报、访问日志、ffprobe、mtime）各一个「通道为空/截断/不可解析」的样例，断言对应门禁是 `needs-evidence` 而**不是 pass** | `UT-FIX-04` + §7 SIL-06 |
 | 正向 fixture 随工具升级更新 | `G27` 的报告必须含「正向 fixture 已重跑」一项 | `GT-G27-04` |
 | D 类必须有豁免通道 fixture | 每类阈值：一个「合法值不误伤」+ 一个「未声明值必失败」 | `GT-G18-03/04`、`GT-G19-05`、`GT-G20-05` |
-| fixture 必须真的经过待验行为 | `tests/fixtures/gates/**` 里的项目由 CLI 真跑，不允许 mock 门禁本身（架构 §6.7） | `src/tooling/scripts/gate-selftest.mjs` 强制：跑 `framegantry full`，不直接调门禁函数 |
-| **PUB 段例外** | G25/G27/G28 的输入（main 基准 diff、lockfile diff、候选 Chrome 探针）不是 `full` 能产出的；要求它们也走 `full` 等于要求一件造不出来的事 | PUB 段的 `gate-selftest` 走 `framegantry declare` + 注入 PUB 输入（`--inject publish-input.json`），并显式记录「未经过渲染链路」；仍不得直接调门禁函数 |
+| fixture 必须真的经过待验行为 | 对实际装配产物或对应门禁输入构造故障 | 见 §7、§8 |
+| PUB 段 | 版本、依赖与组件审计直接使用独立输入 | 见 §5 的各门规格 |
 
-## 7. 宿主静默失败 → 具体测试（四类宿主失败 + 字体回退 + 观测缺失）
+## 7. 装配产物的静默故障
 
-每类给：构造方法、期望矩阵（**含「预期拦不住」的格子**）、执行命令、断言点。
-
-#### SIL-01 exit 0 但后段全黑（`tests/fixtures/faults/fx-silent-black`）
-
-| 项 | 内容 |
-|---|---|
-| 构造 | 一个 `shot` 组件的 `drawAt` 在 `frameIndex >= 120` 时命中一个布置错误的分支（例如把 `endFrame` 写成排他却当包含用），使 120–239 帧什么都不画 → 纯黑，命令照常 exit 0。**不得用「CSS 显隐动画」构造**：`DET-005` 禁止组件 CSS 里出现 `animation`/非 `none`的`transition`，那样 fixture 会在 A 段就被 DET 扫描或 G7 lint 拦下，根本到不了 P 段，SIL-01 的期望矩阵永远无法观测（架构 §5.2 记录的原案确实是 CSS 动画，但那是**缺陷成因**，不是**可复现的构造**） |
-| 期望矩阵 | 必须失败：**G18**（`BLK-UNDECLARED`，未声明黑场）、**G20**（采样区落进黑色区，`solid` 距离远超 `maxDelta`）<br>必须通过：**G14**（帧数 240 够）、**G19**（切点已声明且无额外候选）、**G22**（两次一样地黑，逐帧 hash 全等）、**G12**（exit 0 且日志干净）、**G17**（规格正确） |
-| 关键断言 | `G22.status === 'pass'` 且 `G18.status === 'block'` 同时成立——这正是「稳定地黑是合格」的反例，证明 G22 不能替代 G18（架构 §6.5 的正交与有序） |
-| 执行 | `node src/tooling/scripts/gate-selftest.mjs --fixture fx-silent-black --expect G18,G20 --expect-pass G14,G19,G22,G12,G17` |
-| 用例编号 | `SIL-01-a`（G18 阻断）、`SIL-01-b`（G20 阻断）、`SIL-01-c`（G22 通过）、`SIL-01-d`（G14 通过）、`SIL-01-e`（G19 通过） |
-| 残留风险 | 黑场若落在无 `sampleRegions` 的区域，G20 也看不见 → `SIL-01-f` 专测该情形：断言 G18 仍阻断、G20 通过（记录为已知残留，架构 §4.4 末段） |
-
-#### SIL-02 缺组合根标记 → 静默少帧且 exit 0（`fx-no-root`）
-
-| 项 | 内容 |
-|---|---|
-| 构造 | 去掉 `<main data-composition-id>`（其余结构完好） |
-| 期望矩阵 | 必须失败：**G6-a**（`HOST-ROOT-COUNT`）、**G14**（`FRM-COUNT`，因为输出帧数 < `durationFrames`）<br>必须通过：G19（少帧不改变切点数）、G18（少帧未必全黑） |
-| 执行 | 路径 1（先拦）：`node src/tooling/scripts/gate-selftest.mjs --fixture fx-no-root --expect G6`，断言 `spawnCalls === 0`（G6-a 在 A 段就阻断，浏览器不起）<br>路径 2（兜底）：`... --fixture fx-no-root --force G6 --expect G14`，断言输出帧数 < `durationFrames` 且 G14 阻断<br>（两条路径分开跑：G6 在 A 段阻断后不会渲染，G14 没有观测对象） |
-| 用例编号 | `SIL-02-a`（G6-a 阻断且不起浏览器）、`SIL-02-b`（force 后 G14 帧数不足）、`SIL-02-c`（G18 通过，少帧未必全黑） |
-
-#### SIL-03 缺 `data-no-timeline` → 渲前阻断（`fx-no-notimeline`；45 秒超时在锁定版本上已不可复现）
-
-| 项 | 内容 |
-|---|---|
-| 构造 | 路径 1：无 GSAP timeline 且不写 `data-no-timeline`（`--inject no-notimeline`）。**实测漂移**：锁定版本的宿主在 dropFlags `--strict/--no-best-effort` 下**不再卡住**——24 帧全部产出、`maxGap=0ms`，G15 因此 pass；现象改由 G18 死帧拦住。3s watchdog 的覆盖改由路径 2 的卡顿夹具承担（见下） |
-| 期望矩阵 | `SIL-03-a`：必须失败 **G6-d**（静态阻断，渲前，`spawnCalls===0`）。`SIL-03-b/c`：宿主不再卡住 → **G18 block**（24 帧死帧）+ **G15 pass**。`SIL-03-d/e`（用 `stallframe` 夹具）：夹具组件 `tests/fixtures/components/shots/stallframe` 在第 1 帧做一次纯 CPU 循环（无时钟/随机，避免 G7 `non_deterministic_code`）→ **G15/STALL-GAP block**（watchdog 在 3s 杀掉进程，整次约 4s） |
-| 双路径断言 | 路径 1：正常 `full` → G6-d 在 A 段阻断，浏览器不起（`spawnCalls === 0`）；路径 2：`--force G6` 放行后用卡顿夹具 → G15 以 `mtime` 间隔阻断（`killed after stall timeout`），耗时 < 60s。**不能再用「缺 timeline 会等待 45s」作为断言**：该现象在锁定版本上已不可复现 |
-| 执行 | `node src/tooling/scripts/gate-selftest.mjs --fixture fx-no-notimeline`（a/b/c/d/e 五格；b/c 不设 `--stall-gap`，d/e 用 3000） |
-| 用例编号 | `SIL-03-a`..`SIL-03-e`；e 复用 d 并断言只起一次 browser |
-
-#### SIL-04 lint error 默认不阻断（`fx-lint-error`）
-
-| 项 | 内容 |
-|---|---|
-| 构造 | `<audio>` 缺 `id`，触发 `missing_media_id`（实测为 1 error 且默认仍渲染） |
-| 期望矩阵 | 必须失败：**G7**（`LINT-ERROR`，L4 自跑 lint）、**G6-e**（媒体唯一 id 的**独立结构复扫**，不依赖 lint 实现）<br>必须通过：G18（媒体静音不影响画面）<br>**必须证明不是兜底**：G11c（只保证命令带 `--strict`）在 lint 假阴性时什么都不做 → `SIL-04-c` 用假 lint（stub 返回 0 error）验证 G6-e 仍阻断而 G7 通过 |
-| 执行 | `node src/tooling/scripts/gate-selftest.mjs --fixture fx-lint-error --expect G7,G6 --expect-pass G18 --stub-lint-clean` |
-| 用例编号 | `SIL-04-a`、`SIL-04-b`、`SIL-04-c`（stub lint 后 G6-e 仍阻断） |
-
-#### SIL-05 字体回退静默（`fx-font-fallback`，**新增，架构 §4.4 四类之外**）
-
-| 项 | 内容 |
-|---|---|
-| 为什么新增 | 架构 §4.4 的四类都是「输出错了」，没有一类是「输出看着对、但用了错的字体」。字体 404 时 `document.fonts.ready` **仍会 resolve**（CSS Font Loading §1.2：加载失败也把 FontFaceSet 切到 loaded），G8① 因此会放过它，片子静默回退到 `serif`——这正是「外观可复现」最容易翻车的一类 |
-| 构造 | `fx-font-fallback`：组件声明 `theme.type.family.display`，主题包指向 `assets/font-display.woff2`，fixture 里删掉该文件（或让 `@font-face` 指向不存在的路径），其余完全合法 |
-| 期望矩阵 | 必须失败：**G8**（`FONT-FALLBACK`）<br>**必须通过（本类的价值所在）**：**G22**（两次渲染以相同方式回退，逐帧 hash 全等）、G14、G19、G12（exit 0、元数据干净）<br>**可能通过**：G20（若采样区是纯色背景，回退只改字形不改底色）——这一格显式记录为「预期拦不住」 |
-| 关键断言 | `probe.fonts.readyResolved === true` 与 `probe.fonts.families.display.checkOk === false` **同时成立**：前者证明「ready 不足以判就绪」，后者是 G8 的唯一阻断依据；并断言 `G22.status === 'pass'`，证明「可复现」不等于「正确」 |
-| 执行 | `node src/tooling/scripts/gate-selftest.mjs --fixture fx-font-fallback --expect G8 --expect-pass G22,G14,G19,G12` |
-| 用例编号 | `SIL-05-a`（G8 阻断）/ `SIL-05-b`（G22 通过，证明不能替代 G8）/ `SIL-05-c`（ready 已 resolve，防止实现退回用 ready 判）/ `SIL-05-d`（声明的族全部正常 → 不误伤） |
-
-#### SIL-06 观测缺失静默（`fx-no-observation`，**新增**）
-
-| 项 | 内容 |
-|---|---|
-| 为什么新增 | 的每道 X 类门禁都只定义「观测到坏东西」怎么裁，**没有定义「观测没来」怎么裁**，而默认值等价于 pass。于是「让宿主少说话」（截断元数据、清空日志、访问日志不可读）就能静默击败 G12/G15/G24，与四类静默失败同族 |
-| 构造 | `fx-no-observation`：宿主正常出片（240 帧、exit 0），但 ① 元数据流被截断成一行 `status:start`；② 日志文件为空；③ 访问日志目录不可读 |
-| 期望矩阵 | 必须以 **`needs-evidence`** 形式失败（不是 pass）：**G12**、**G24**<br>必须通过：G14（帧数与命名可判）、G17（ffprobe 仍可用）<br>单独一格：**G15** 在元数据缺失但 mtime 可用时**仍应可判**，不得一律降级<br>必须阻断交付：**G31(5)** |
-| 关键断言 | `G12.status === 'needs-evidence'` 且 `G12.status !== 'pass'`（这才是本类的唯一目的）；`--force G31 --reason` 后 `status === 'unverified'` 且 `forcedGates` 留痕 |
-| 执行 | `node src/tooling/scripts/gate-selftest.mjs --fixture fx-no-observation --expect-status G12=needs-evidence,G24=needs-evidence --expect-pass G14,G17` |
-| 用例编号 | `SIL-06-a`（G12 缺元数据）/ `SIL-06-b`（G24 访问日志不可读）/ `SIL-06-c`（G15 元数据缺失但 mtime 可用 → 仍可判）/ `SIL-06-d`（G31 阻断交付） |
-
-**六类 fixture 的分工**：SIL-01..04 是 **Phase A 的第一批验收**（阶段计划归事项目录，本仓只留判据），SIL-05 随 G8 进 Phase A，SIL-06 随 G12/G24 进 Phase A/C——门禁先证明能拦住这些类，才允许写其他门。SIL-05（字体回退）与 SIL-06（观测缺失）是架构 §4.4 四类之外的两类，**登记 [development](development.md) §8 的 A14**，不改架构 §4.4 的划分。
+`tests/silent/assembly.test.ts` 分别构造后半段黑帧、组合根标记缺失、时间线缺失、媒体标记错误、字体加载失败和结构化观测缺失。用例 `SIL-ASM-01` 至 `SIL-ASM-06` 分别直接调用 G18、G6、G6、G7、G8 和 G12。缺观测时断言 `needs-evidence`，其余故障断言对应阻断规则。
 
 ## 8. 门禁自测框架
 
-```
-src/tooling/scripts/gate-selftest.mjs
-  --fixture <name>            跑 tests/fixtures/faults 或 tests/fixtures/gates 下的项目
-  --expect G6,G14             必须 block 的门禁（可逗号分隔）
-  --expect-pass G18,G19       必须 pass 的门禁
-  --expect-warn G12           必须 warn 的门禁
-  --expect-status G12=needs-evidence   必须产生指定非 pass 状态（可重复；新增，SIL-06 需要）
-  --force <gateId> --reason <text>     透传给被测 CLI（SIL-02/03 的双路径需要）
-  --stall-gap <ms>            覆盖 stall 阈值（仅测试）
-  --fake-clock                注入 mtime 时钟（仅 G15 粗粒度场景）
-  --stub-lint-clean           把 lint 工具替换为「0 error」（仅 SIL-04-c）
-  --expect-absent G22         该门不得产生任何裁决（退役门/阶段跳过用）
-  --case <id,...>             只跑指定格（否定路径自测用；未知 id 直接失败，不会静默跑 0 格）
-  输出：{ fixture, verdicts: GateVerdict[], ok: boolean, diffs: string[] }
-  并发：自测与 tests/gates 的真渲染用例共用一套跨进程渲染池（out/.render-pool，**固定 4 槽位，
-        不跟 CPU 数走**）。分工按「是否对时序敏感」而不是按资源分组：
-        · 只断言像素/裁决/退出码的用例（phaseC/phaseD 契约矩阵、CLI 退出码、probe）取 1 个槽位并行；
-        · 单元数量多的契约矩阵（phaseP5 的 32 次、phaseP5b 的 84 次真渲染）把整组包进**一个开并发的父用例**，
-          子用例全部注册后统一等待，走异步版 `pooledSpawn`（同步等槽会卡住事件循环，不能用于并发组）；
-          用例名、断言与产物目录不变，只是「谁在等谁」变了；
-        · 时序类门（G19 切点、G3b 守卫）与自测矩阵（带 maxDurationMs / --stall-gap 预算）
-          取满 4 个槽位「独占」——等价于原来的全局串行，只等干净在跑的渲染，不再让新渲染插进来。
-        每次运行独占自己的产物根目录 out/selftest/p<pid>-<ts>/，不再用会被并发撞车的固定目录。
-  缓存（可随时删，不影响判据）：测试与门禁进程统一 NODE_COMPILE_CACHE=out/.node-cache（V8 代码缓存）；
-        UT-VAL-02 的 240 张 PNG 夹具按「生成器源码摘要 + 张数 + 宽高」内容寻址缓存在
-        out/.fixture-cache/png/，命中时逐张比对 sha256，不符即重建。
-  实测量级（20 vCPU，暖编译缓存，同一台机器前后各跑一次，用例与断言不变）：
-        新增的两组契约矩阵是 test:gates 的成本大头，并发化后
-        `phaseP5b`（21 组件 × 2 主题 × 2 题材 = 84 次真渲染）**274.5s → 137.3s**（−50.0%，86/86 通过）、
-        `phaseP5`（8 组件 × 2 × 2 = 32 次真渲染）**91.7s → 43.2s**（−52.9%，36/36 通过），两组合计省 ≈ 3.1 分钟；
-        这两组的耗时不随「判据」变化，省下来的是同一条判据的墙钟。
-        其余量级：`npm test` ≈ 11.5s、`test:e2e` ≈ 20.2s、`test:silent` ≈ 46s（独占不并发，故与串行时持平）。
-        整套 `test:gates` 的端到端读数由合并后的唯一一次全量运行复测（分支上不重复跑全量）。
-        这些数字只用来判断预算是否够用，不作为任何判据。
-  用例数口径：`node --test` 打印的 `tests` 是**运行时**计数，静态 `test(` 声明行数不等于用例数：
-        差额来自循环生成的矩阵格（phaseC-contract 3 行声明 → 30 格，phaseD-contract 2 行 → 13 格），
-        以及并发化后每组矩阵新增的**父用例**本身（phaseP5 36 例、phaseP5b 86 例，各含 1 个父用例）。
-        「用例变多」不代表判据变多：判据仍是同一批矩阵格。
-```
-
-| 规则 | 内容 |
-|---|---|
-| 不允许直接调门禁函数 | 必须走 CLI 全链路，保证「经过待验行为」（架构 §6.7） |
-| 期望矩阵是数据 | 每个 fixture 一个 `expectations.json`；新增门禁时同步补格，缺格即失败（`UT-FIX-02`） |
-| 只允许两个 stub + 两个通道改写 | `--stub-lint-clean`（证明兜底独立）、`--fake-clock`（G15 的 mtime 场景）；另有 `--stall-gap`（阈值覆盖）与 `--force` 透传（双路径）。其余一律真跑。明确：**带 `--force` 或 `faultInjection` 的产物一律不得登记为 baseline** |
-| 运行时长上限 | 单个 fixture `< 90s`（除 3D fixture）；超时即视为失败，防止把超时当通过 |
-| 报告 | 输出 NDJSON 供 CI 归档；每行含 `gateId/status/ruleId/evidence` |
+`npm run test:silent` 使用真实装配产物，故障只注入测试工作目录或测试传入的观测数据。`npm run test:gates` 包括独立门禁、浏览器探针和组件矩阵。矩阵检查帧数、非黑画面与主题访问，不生成发布报告。SDK 没有强制放行、故障注入或交付基线参数。
 
 ## 9. 新增或修改门禁的流程
 

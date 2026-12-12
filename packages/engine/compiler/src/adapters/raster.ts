@@ -6,7 +6,7 @@
  *  - 页面侧 API 由 adapters/raster-page.ts 组装成 window.__renderSdkRaster.api；
  *  - 宿主把它注入 extras.raster / ctx.raster，组件因此不需要（也不允许）import 任何 packages/*。
  *
- * 面板口径（§4.3 C4）：rect > slots.panel > 整帧。三个来源都在这里定序，
+ * 面板口径（§4.3 C4）：节点 rect 或整帧，
  * 组件不持有任何绝对面板常量。
  */
 import type {
@@ -33,7 +33,7 @@ export const RASTER_BROWSER_ENTRY = 'packages/engine/raster/src/browser.ts'
 export const RASTER_ADAPTER_ENTRY = 'packages/engine/compiler/src/adapters/raster-page.ts'
 
 /** 面板来源：rect（plan）> slot（实例）> frame（整帧）。 */
-export type PanelSource = 'rect' | 'slot' | 'frame'
+export type PanelSource = 'rect' | 'frame'
 
 export interface Panel extends Rect {
   source: PanelSource
@@ -45,27 +45,17 @@ export interface CompositionSize {
 }
 
 /**
- * 面板定序的唯一实现（页面侧与 Node 侧同源）。
- *
- * `rect` 由 Project 时间线节点传入；`slots.panel` 保留为显式回退来源，
- * 两者都缺省时使用整帧，组件不持有任何绝对面板常量。
+ * 装配节点没有指定 rect 时使用整帧。
  */
 export function resolvePanel(
   rect: Rect | null | undefined,
-  slots: Record<string, unknown> | undefined,
+
   composition: CompositionSize
 ): Panel {
   if (rect) {
     const bad = checkBox(rect)
     if (bad) throw new Error('E_RASTER_PANEL: rect ' + bad)
     return { x: rect.x, y: rect.y, w: rect.w, h: rect.h, source: 'rect' }
-  }
-  const raw = slots ? slots['panel'] : undefined
-  if (raw !== undefined && raw !== null) {
-    const box = raw as Partial<Rect>
-    const bad = checkBox(box)
-    if (bad) throw new Error('E_RASTER_PANEL: slots.panel ' + bad)
-    return { x: box.x as number, y: box.y as number, w: box.w as number, h: box.h as number, source: 'slot' }
   }
   return { x: 0, y: 0, w: composition.width, h: composition.height, source: 'frame' }
 }
@@ -82,7 +72,7 @@ function checkBox(box: Partial<Rect>): string | null {
 /** 页面侧 API 的形状（实现见 adapters/raster-page.ts；两边用同一份类型对账）。 */
 export interface RasterPageApi {
   readonly version: 1
-  panel(rect: Rect | null | undefined, slots: Record<string, unknown> | undefined, composition: CompositionSize): Panel
+  panel(rect: Rect | null | undefined, composition: CompositionSize): Panel
   grid(spec: GridSpec, rect: Rect): GridCells
   sample(img: RasterImage, rect: Rect, spec: GridSpec, filter?: 'nearest' | 'area'): SampleResult
   quantize(img: RasterImage, palette: readonly string[], metric?: 'rgb' | 'weighted', rect?: Rect): RasterImage

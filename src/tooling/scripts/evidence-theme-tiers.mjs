@@ -21,7 +21,7 @@ import { PNG } from 'pngjs'
 
 const root = resolve(fileURLToPath(new URL('../../../', import.meta.url)))
 const OUT = 'out/evidence/theme-tiers'
-const BASE_PROJECT = 'tests/fixtures/projects/asset-3d.json'
+const BASE_ASSEMBLY = 'tests/fixtures/assemblies/asset-3d.json'
 
 const VARIANTS = [
   { id: 'dark-full', theme: 'dark-grid', overrides: null },
@@ -29,15 +29,15 @@ const VARIANTS = [
   { id: 'light-selective', theme: 'light-editorial', overrides: null }
 ]
 
-function projectFor(variant) {
-  const base = JSON.parse(readFileSync(join(root, BASE_PROJECT), 'utf8'))
-  base.id = base.id + '-' + variant.id
+function assemblyFor(variant) {
+  const base = JSON.parse(readFileSync(join(root, BASE_ASSEMBLY), 'utf8'))
+  base.composition.id = base.composition.id + '-' + variant.id
   base.theme = variant.overrides ? { base: variant.theme, overrides: variant.overrides } : { base: variant.theme }
-  const dir = join(root, OUT, 'projects')
+  const dir = join(root, OUT, 'assemblies')
   mkdirSync(dir, { recursive: true })
   const file = join(dir, variant.id + '.json')
   writeFileSync(file, JSON.stringify(base, null, 2) + '\n')
-  return { file, frames: base.durationFrames }
+  return { file, frames: base.composition.durationFrames }
 }
 
 function sha256(buf) {
@@ -76,7 +76,7 @@ function pixelDiff(aFile, bFile) {
 }
 
 function render(variant) {
-  const { file, frames } = projectFor(variant)
+  const { file, frames } = assemblyFor(variant)
   const outDir = join(root, OUT, variant.id)
   rmSync(outDir, { recursive: true, force: true })
   const res = spawnSync(
@@ -84,8 +84,8 @@ function render(variant) {
     [
       '--experimental-strip-types',
       'packages/sdk/cli/src/index.ts',
-      'full',
-      '--project',
+      'render',
+      '--assembly',
       file,
       '--out',
       outDir,
@@ -98,6 +98,7 @@ function render(variant) {
     .split('\n')
     .find((l) => l.startsWith('{'))
   if (!line) throw new Error('render produced no JSON payload: ' + (res.stdout || '') + (res.stderr || ''))
+  if (res.status !== 12) throw new Error(res.stderr || 'render failed')
   const payload = JSON.parse(line)
   if (payload.frames !== frames) throw new Error(variant.id + ': frames ' + payload.frames + ' != ' + frames)
 
@@ -107,19 +108,11 @@ function render(variant) {
     .filter((l) => /__renderSdk:(post-pipeline|material-tier|material-options) /.test(l))
     .map((l) => l.slice(l.indexOf('__renderSdk:')))
 
-  const framesDir = join(outDir, 'frames')
+  const framesDir = payload.framesDir
   const names = readdirSync(framesDir)
     .filter((n) => n.endsWith('.png'))
     .sort()
   const frameHashes = names.map((n) => ({ frame: n, sha256: sha256(readFileSync(join(framesDir, n))) }))
-
-  const graded = payload.verdicts
-    .filter((v) => ['G18', 'G20', 'G14'].includes(v.gateId))
-    .map((v) => ({
-      gateId: v.gateId,
-      ruleId: v.ruleId,
-      status: v.status
-    }))
 
   return {
     id: variant.id,
@@ -127,7 +120,7 @@ function render(variant) {
     overrides: variant.overrides,
     frames: payload.frames,
     observations,
-    gates: graded,
+    status: payload.status,
     framesDir,
     frameHashes,
     meanLuma: {
@@ -187,7 +180,7 @@ const themeAB = pixelDiff(
 
 const report = {
   generatedAt: new Date().toISOString(),
-  project: BASE_PROJECT,
+  assembly: BASE_ASSEMBLY,
   note: '真实渲染证据：主题登记的可选档、渲染日志里的档位行、逐帧 sha256、与景深 A/B 的逐像素差异',
   runs: runs.map(({ framesDir, ...rest }) => ({ ...rest, framesDir: framesDir.replace(root + '/', '') })),
   tiers,

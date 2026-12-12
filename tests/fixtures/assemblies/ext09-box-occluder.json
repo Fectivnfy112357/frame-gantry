@@ -1,0 +1,34 @@
+{
+  "assemblyVersion": "qpa/1.1.0",
+  "composition": {
+    "id": "ext09-box-occluder",
+    "fps": 24,
+    "width": 320,
+    "height": 180,
+    "durationFrames": 3,
+    "seed": 9
+  },
+  "theme": {
+    "base": "dark-grid"
+  },
+  "components": [
+    {
+      "path": "vol",
+      "stage": "three",
+      "component": {
+        "id": "shot.boxvol",
+        "version": "1.0.0"
+      },
+      "startFrame": 0,
+      "durationFrames": 3,
+      "slots": {
+        "occluder": "left"
+      }
+    }
+  ],
+  "roots": {
+    "extras": [
+      "tests/fixtures/component-roots/ext04"
+    ]
+  }
+}

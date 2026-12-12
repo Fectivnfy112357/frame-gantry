@@ -33,8 +33,7 @@ export interface CaptureConstraints {
 
 export interface CaptureSealed {
   contract: string
-  /** 'assembly' 或 'project'（生产 compile）；写进凭据而不是靠调用方自报 */
-  source: string
+  source: 'assembly'
   assemblyVersion: string
   assemblyDigest: string
   constraints: CaptureConstraints
