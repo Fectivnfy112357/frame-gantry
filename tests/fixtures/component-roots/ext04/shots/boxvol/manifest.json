@@ -9,7 +9,7 @@
       "name": "occluder",
       "type": "enum",
       "required": true,
-      "enum": ["none", "left"]
+      "enum": ["none", "left", "front", "behind"]
     }
   ],
   "children": null,
@@ -17,7 +17,8 @@
     "consumes": [
       "color.accent",
       "color.text",
-      "color.muted"
+      "color.muted",
+      "color.surface"
     ],
     "optional": []
   },
