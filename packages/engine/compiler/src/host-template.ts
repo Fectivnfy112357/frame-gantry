@@ -313,11 +313,6 @@ function bootstrap(
     '(function(){',
     '  var FPS = ' + plan.fps + ';',
     '  var DURATION = ' + plan.durationFrames + ';',
-    // EXT-04 分层捕获页：只有分层页写这一项（整片页标记逐字不变）。
-    // 适配器读它决定画布是否带 alpha（three 的画布默认不透明，分层页必须透明才合成得回去）。
-    ...(layerFilter !== undefined
-      ? ['  window.__renderSdkLayerCapture = ' + JSON.stringify(layerFilter) + ';']
-      : []),
     // A03：镜头尺度参照解出的逐帧位姿。没有它时这一行是 null，相机仍由组件自己管。
     '  var CAMERA_TRACK = ' + JSON.stringify(cameraTrack ?? null) + ';',
     // EXT-09：盒体效果的相机前提只按**该实例的活动帧窗口**取位姿：窗口外的相机运动与这一帧无关，

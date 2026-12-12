@@ -12,8 +12,8 @@
  * 等价性口径：这是「按层调色后重新合成」，**不声称与整片直渲逐像素等价**；
  * 等价与否要另做像素比对，未做之前按未验证处理。
  */
-import { existsSync, mkdirSync, readdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import { mustRun } from './ffmpeg.ts'
 
 export interface LayerCompositeLayer {
@@ -106,29 +106,88 @@ export function layerCompositeArgs(input: LayerCompositeInput): string[] {
   return args
 }
 
+/** 目录里的帧号（唯一按文件名解析，不按目录项顺序）。 */
+function frameNumbersOf(dir: string): number[] {
+  if (!existsSync(dir)) return []
+  const out: number[] = []
+  for (const name of readdirSync(dir)) {
+    const m = /^frame_(\d{6})\.png$/.exec(name)
+    if (m) out.push(Number(m[1]))
+  }
+  return out.sort((a, b) => a - b)
+}
+
 /**
- * 调色并合成一层帧序列。写入 outDir 前先验每个层的首帧存在：缺层的输入不能靠 ffmpeg 报错才发现。
+ * 帧序列必须恰好是 1..expected（无缺帧、无多余、无编号跳变）。
+ *
+ * 为什么不能只看「目录里有几个 PNG」：少了尾部一帧、多出一帧旧图、编号跳一格，
+ * 计数都可能正好等于期望值；ffmpeg 的 overlay 还会用较短的输入**重复末帧**补齐，
+ * 合成结果看上去仍是完整序列。这里按编号集合判，才算把「完整」说清楚。
+ */
+function assertExactSequence(dir: string, role: string, kind: 'input' | 'output', expected?: number): number {
+  const numbers = frameNumbersOf(dir)
+  if (numbers.length === 0)
+    throw new LayerCompositeError(
+      'E_LAYER_COMPOSITE_EMPTY_' + kind.toUpperCase(),
+      role + ' has no frame_%06d.png in ' + dir
+    )
+  const first = numbers[0] as number
+  const last = numbers[numbers.length - 1] as number
+  const want = expected ?? last
+  const exact =
+    numbers.length === want &&
+    first === 1 &&
+    last === want &&
+    numbers.every((n, i) => n === i + 1)
+  if (!exact)
+    throw new LayerCompositeError(
+      'E_LAYER_COMPOSITE_SEQUENCE_' + kind.toUpperCase(),
+      role +
+        ' frames are not exactly 1..' +
+        String(want) +
+        ' (count=' +
+        String(numbers.length) +
+        ', first=' +
+        String(first) +
+        ', last=' +
+        String(last) +
+        ') in ' +
+        dir
+    )
+  return want
+}
+
+/**
+ * 调色并合成一层帧序列。
+ *
+ * 前置：每个输入都必须是恰好 1..N 的完整序列，且各层 N 相同——
+ * 长短不一正是「末帧被重复」的来源，绝不能交给 ffmpeg 去补。
+ * 后置：输出目录先清空，跑完再按编号集合验一遍，旧目录残留不能冒充本次产物。
  */
 export async function gradeLayersAndComposite(input: LayerCompositeInput): Promise<LayerCompositeResult> {
+  if (input.layers.length === 0) throw new LayerCompositeError('E_LAYER_COMPOSITE_EMPTY', 'no layers to composite')
+  const lengths: number[] = []
   for (const layer of input.layers) {
-    if (!existsSync(join(layer.dir, 'frame_000001.png')))
-      throw new LayerCompositeError(
-        'E_LAYER_COMPOSITE_NO_FRAMES',
-        layer.id + ' has no frame_000001.png in ' + layer.dir
-      )
     if (layer.cubeFile && !existsSync(layer.cubeFile))
       throw new LayerCompositeError('E_LAYER_COMPOSITE_NO_CUBE', 'no such .cube: ' + layer.cubeFile)
+    lengths.push(assertExactSequence(layer.dir, layer.id, 'input', input.expectFrames))
   }
+  const unique = [...new Set(lengths)]
+  if (unique.length > 1)
+    throw new LayerCompositeError(
+      'E_LAYER_COMPOSITE_LENGTH',
+      'layer sequences differ in length (' + unique.join(' / ') + '); overlay would repeat the short tail'
+    )
+  const expected = input.expectFrames ?? (unique[0] as number)
+  // 输出目录会先被清空：它不能与任何输入层重叠（否则等于删掉输入）。
+  for (const layer of input.layers)
+    if (resolve(layer.dir) === resolve(input.outDir))
+      throw new LayerCompositeError('E_LAYER_COMPOSITE_OVERLAP', 'outDir equals input layer dir: ' + layer.dir)
+  // 先清空：上一次更长/更短的合成都不能让本次「看起来完整」。
+  rmSync(input.outDir, { recursive: true, force: true })
   mkdirSync(input.outDir, { recursive: true })
   const args = layerCompositeArgs(input)
   await mustRun('ffmpeg', args, { timeoutMs: 600000 })
-  const frames = readdirSync(input.outDir).filter((n) => /^frame_\d{6}\.png$/.test(n)).length
-  if (!existsSync(join(input.outDir, 'frame_000001.png')) || frames === 0)
-    throw new LayerCompositeError('E_LAYER_COMPOSITE_EMPTY_OUTPUT', 'ffmpeg produced no frames in ' + input.outDir)
-  if (input.expectFrames !== undefined && frames !== input.expectFrames)
-    throw new LayerCompositeError(
-      'E_LAYER_COMPOSITE_FRAME_COUNT',
-      'composited ' + frames + ' frames, expected ' + input.expectFrames
-    )
+  const frames = assertExactSequence(input.outDir, 'composite', 'output', expected)
   return { outDir: input.outDir, frames, args, filter: layerCompositeFilter(input) }
 }

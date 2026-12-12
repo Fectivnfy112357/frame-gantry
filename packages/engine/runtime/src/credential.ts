@@ -209,6 +209,8 @@ export function segmentReuseVerdict(input: {
   layerPlanDigest?: string | null
   /** EXT-04：盘上每层的帧数（只在本层集合内）；缺省视为没有分层产物。 */
   layerPresent?: Record<string, number> | null
+  /** EXT-04：本次绑定要求的层标识；给了就要求盘上/元数据里的键集合与它完全一致。 */
+  layerIds?: readonly string[]
 }): { reuse: boolean; reason: SegmentReuseReason } {
   const { meta } = input
   if (meta === null) return { reuse: false, reason: 'no-meta' }
@@ -224,9 +226,16 @@ export function segmentReuseVerdict(input: {
     if (want !== seen) return { reuse: false, reason: 'layers' }
     if (want !== null) {
       const present = input.layerPresent ?? {}
-      const ids = Object.keys(present)
-      if (ids.length === 0) return { reuse: false, reason: 'layers' }
-      for (const id of ids) {
+      const wantIds = [...(input.layerIds ?? Object.keys(present))].sort()
+      if (wantIds.length === 0) return { reuse: false, reason: 'layers' }
+      const presentIds = Object.keys(present).sort()
+      const metaIds = Object.keys(meta.layerFrames ?? {}).sort()
+      // 键集合必须与绑定完全一致：多一层、少一层都不是同一次捕获。
+      const sameKeys = (a: readonly string[], b: readonly string[]) =>
+        a.length === b.length && a.every((k, i) => k === b[i])
+      if (!sameKeys(presentIds, wantIds) || !sameKeys(metaIds, wantIds))
+        return { reuse: false, reason: 'layers' }
+      for (const id of wantIds) {
         if (present[id] !== input.frames) return { reuse: false, reason: 'layers' }
         if (meta.layerFrames?.[id] !== input.frames) return { reuse: false, reason: 'layers' }
       }

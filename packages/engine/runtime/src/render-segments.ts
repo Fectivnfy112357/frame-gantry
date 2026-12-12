@@ -19,7 +19,13 @@ import type { SegmentPlanEntry } from './segments.ts'
 import { admitCapture, assertCaptureArgv, segmentReuseVerdict } from './credential.ts'
 import { readCaptureCredential } from '@framegantry/schema'
 import { attachStructureRecord, readStructureRecord, withRenderFacts } from '@framegantry/schema/internal'
-import { allowedLayerCompositions, assertLayerEntries, layerCapturePlanOf, layerDirOf } from './layers.ts'
+import {
+  allowedLayerCompositions,
+  assertLayerEntries,
+  layerCapturePlanOf,
+  layerDirOf,
+  layerSequenceState
+} from './layers.ts'
 import type { LayerCapturePlan } from './layers.ts'
 import type { CaptureLayerId } from '@framegantry/schema/internal/layers'
 
@@ -171,13 +177,22 @@ async function renderLayerPasses(
       ...(opts.totalTimeoutMs !== undefined ? { totalTimeoutMs: opts.totalTimeoutMs } : {}),
       ...(opts.captureBackend ? { captureBackend: opts.captureBackend } : {})
     })
-    const files = scanFrameFiles(dir)
-    // 层帧数必须与整段一致：少一帧的层会让合成后的后半段「定格」，不能当成功。
-    if (files.length !== seg.frames)
+    // 层必须是恰好 1..N：少一帧会让合成后的后半段「定格」，编号跳变会让时间轴错位。
+    const state = layerSequenceState(dir, seg.frames)
+    if (!state.complete)
       throw new Error(
-        'E_LAYER_FRAME_COUNT: layer ' + id + ' has ' + files.length + ' frames, segment expects ' + seg.frames
+        'E_LAYER_FRAME_COUNT: layer ' +
+          id +
+          ' has ' +
+          state.frames +
+          ' frames (' +
+          String(state.first) +
+          '..' +
+          String(state.last) +
+          '), segment expects 1..' +
+          seg.frames
       )
-    out[id] = { dir, frames: files.length, logPath: result.renderLog.path }
+    out[id] = { dir, frames: state.frames, logPath: result.renderLog.path }
   }
   return out
 }
@@ -223,13 +238,21 @@ async function renderSegmented(
           frames?: number
           env?: FrameStageResult['renderEnv']
         }
-        const present = scanFrameFiles(dir).length
+        // 段帧也按编号集合验（1..N）：计数相等但缺一帧又多一张旧图时不能续用。
+        const baseState = layerSequenceState(dir, seg.frames)
+        const present = baseState.complete ? seg.frames : -1
         // 环境观测也必须落到段元数据里：没有它就不续渲（整片的 renderEnv 取第一段，
         // 编不出「段的环境」会让 fingerprint 记成 unknown，比重渲一次更贵）。
         // 凭据摘要同样必须一致：换了编译产物后，旧段不是「同一份捕获」。
         // EXT-04：续用前也要看分层产物——「段帧齐、层帧缺」不是同一次捕获。
+        // 续用前按编号集合验每层：缺帧、多余旧图、编号跳变都不算同一段产物（-1 = 不完整）。
         const layerPresent: Record<string, number> | null = layerPlan
-          ? Object.fromEntries(layerPlan.layers.map((id) => [id, scanFrameFiles(layerDirOf(dir, id)).length]))
+          ? Object.fromEntries(
+              layerPlan.layers.map((id) => {
+                const state = layerSequenceState(layerDirOf(dir, id), seg.frames)
+                return [id, state.complete ? seg.frames : -1]
+              })
+            )
           : null
         const verdict = segmentReuseVerdict({
           meta,
@@ -238,7 +261,8 @@ async function renderSegmented(
           frames: seg.frames,
           present,
           layerPlanDigest: layerPlan ? layerPlan.binding.layerPlanDigest : null,
-          ...(layerPresent ? { layerPresent } : {})
+          ...(layerPresent ? { layerPresent } : {}),
+          ...(layerPlan ? { layerIds: layerPlan.layers } : {})
         })
         if (verdict.reuse) {
           const files = scanFrameFiles(dir)

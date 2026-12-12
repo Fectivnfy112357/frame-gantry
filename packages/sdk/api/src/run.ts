@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync, existsSync, readFileSync, linkSync, copyFileSync, rmSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { join, relative } from 'node:path'
 import { cpus, release, hostname } from 'node:os'
@@ -26,7 +26,14 @@ import type { RequiredFlag } from '@framegantry/runtime'
 import { compile } from './compile.ts'
 import { renderArtifact } from '@framegantry/runtime'
 import { encodeFrames } from '@framegantry/postprocess'
-import { deriveStallGapMs, parseFrameRange, planSegments, segmentsJsonPath } from '@framegantry/runtime'
+import {
+  deriveStallGapMs,
+  parseFrameRange,
+  planSegments,
+  scanFrames,
+  scanFrameFiles,
+  segmentsJsonPath
+} from '@framegantry/runtime'
 import type { SegmentPlanEntry } from '@framegantry/runtime'
 import { partitionBlocks } from './blocks.ts'
 import { resolveRawCalls } from './raw-calls.ts'
@@ -311,7 +318,10 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
     throw new RefuseError('E_GRADE_LAYERS_REQUIRE_ENCODE', {
       what: '层组作用域调色（EXT-04）只接编码路径，本次输出是 png-sequence',
       why: '分层调色与按序合成发生在编码期；帧序列出口会给出一份「声明了却没生效」的帧，不能静默通过',
-      alternatives: ['改用 --format=mp4', '去掉 LUT 资产的 layers 声明（1.1.0）后按整片/场景口径使用']
+      alternatives: [
+        '改用 --format=mp4',
+        '去掉 LUT 资产的 layers 声明（1.1.0）后按整片/场景口径使用'
+      ]
     })
 
   /** G28 候选报告：C 段先用探针构造（G11b 需要「期望版本」），渲染后再补齐 flags/captureMode */
@@ -523,6 +533,12 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
   let firstHashesForBaseline: string[] | undefined
 
   let frameStats: Awaited<ReturnType<typeof scanSequence>>['frames'] | undefined
+  /**
+   * EXT-04：**最终画面**帧的身份（分层调色 + 按序合成之后）。
+   * 与捕获帧 `first.frames` 分开保留：门禁/指纹仍按冻结口径读捕获帧；
+   * 交付包与编码后的输出检查必须读这里，不能拿捕获帧冒充合成帧。
+   */
+  let finalFrames: { dir: string; count: number; sha256: string[] } | undefined
   let media:
     | {
         path: string
@@ -630,7 +646,8 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
             frames: s.frames
           }))
           if (chain.layers.length > 0) {
-            if (!layerBinding) throw new Error('E_GRADE_LAYERS_UNBOUND: layer-scope grading needs a layer capture binding')
+            if (!layerBinding)
+              throw new Error('E_GRADE_LAYERS_UNBOUND: layer-scope grading needs a layer capture binding')
             const compositedSegments: typeof segmentsForEncode = []
             const manifestLayers: Array<{ id: string; dir: string; cubeFile: string | null }> = []
             for (const s of segmentOutcomes) {
@@ -651,6 +668,35 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
                 manifestLayers.push({ id: layer.id, dir: layer.dir, cubeFile: layer.cubeFile })
             }
             segmentsForEncode = compositedSegments
+            // 最终画面：把逐段合成结果按整片编号硬链成一份目录，交付包与输出检查都读它。
+            // 编号口径与 runtime 的分段组装一致（段首帧 = 段起点 - 整片起点）。
+            const baseFrame = segmentOutcomes[0]?.startFrame ?? 0
+            const finalDir = join(framesDir, 'final')
+            rmSync(finalDir, { recursive: true, force: true })
+            mkdirSync(finalDir, { recursive: true })
+            const producedFinal = new Set<string>()
+            for (const s of compositedSegments) {
+              for (const f of scanFrameFiles(s.dir)) {
+                const name = 'frame_' + String(s.startFrame - baseFrame + f.frame).padStart(6, '0') + '.png'
+                if (producedFinal.has(name)) throw new Error('E_FINAL_FRAME_COLLISION: ' + name)
+                producedFinal.add(name)
+                const target = join(finalDir, name)
+                try {
+                  linkSync(f.path, target)
+                } catch {
+                  copyFileSync(f.path, target)
+                }
+              }
+            }
+            const scannedFinal = scanFrames(finalDir)
+            finalFrames = { dir: finalDir, count: scannedFinal.count, sha256: scannedFinal.frameFileSha256 ?? [] }
+            if (first.frames.count > 0 && finalFrames.count !== first.frames.count)
+              throw new Error(
+                'E_FINAL_FRAME_COUNT: composited ' +
+                  finalFrames.count +
+                  ' frames, captured ' +
+                  first.frames.count
+              )
             writeFileSync(
               join(opts.outDir, 'grade-layers.json'),
               JSON.stringify(
@@ -663,6 +709,11 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
                     dir: relative(opts.outDir, s.dir),
                     frames: s.frames
                   })),
+                  frames: {
+                    dir: relative(opts.outDir, finalFrames.dir),
+                    count: finalFrames.count,
+                    sha256: finalFrames.sha256
+                  },
                   note: 'layers graded separately and recomposited in host z-order; pixel equivalence with a single-pass render is NOT claimed'
                 },
                 null,
@@ -692,7 +743,8 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
           // EXT-04 层组臂（整片/单段）：先按层调色合成，再编码；与分段路径同一顺序与同一 LUT。
           let framesForEncode = framesDir
           if (chain.layers.length > 0) {
-            if (!layerBinding) throw new Error('E_GRADE_LAYERS_UNBOUND: layer-scope grading needs a layer capture binding')
+            if (!layerBinding)
+              throw new Error('E_GRADE_LAYERS_UNBOUND: layer-scope grading needs a layer capture binding')
             const composited = await gradeLayersAndComposite({
               layers: compositeLayersOf(framesDir),
               fps: c.plan.fps,
@@ -700,6 +752,19 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
               ...(first.frames.count > 0 ? { expectFrames: first.frames.count } : {})
             })
             framesForEncode = composited.outDir
+            const scannedFinal = scanFrames(composited.outDir)
+            finalFrames = {
+              dir: composited.outDir,
+              count: composited.frames,
+              sha256: scannedFinal.frameFileSha256 ?? []
+            }
+            if (first.frames.count > 0 && finalFrames.count !== first.frames.count)
+              throw new Error(
+                'E_FINAL_FRAME_COUNT: composited ' +
+                  finalFrames.count +
+                  ' frames, captured ' +
+                  first.frames.count
+              )
             writeFileSync(
               join(opts.outDir, 'grade-layers.json'),
               JSON.stringify(
@@ -712,6 +777,11 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
                     cubeFile: layer.cubeFile
                   })),
                   composite: { dir: relative(opts.outDir, composited.outDir), frames: composited.frames },
+                  frames: {
+                    dir: relative(opts.outDir, finalFrames.dir),
+                    count: finalFrames.count,
+                    sha256: finalFrames.sha256
+                  },
                   note: 'layers graded separately and recomposited in host z-order; pixel equivalence with a single-pass render is NOT claimed'
                 },
                 null,
@@ -1017,8 +1087,11 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
         ? { reportPath: join(opts.outDir, 'validation-report.json') }
         : {}),
       ...(media ? { mediaPath: media.path } : {}),
-      framesDir: join(opts.outDir, 'frames'),
-      ...(first.frames.frameFileSha256 ? { frameHashes: first.frames.frameFileSha256 } : {})
+      // 层组调色的交付帧是**最终画面**（与编码同源）；未声明层组时仍是捕获帧。
+      framesDir: finalFrames?.dir ?? join(opts.outDir, 'frames'),
+      ...((finalFrames?.sha256 ?? first.frames.frameFileSha256)
+        ? { frameHashes: (finalFrames?.sha256 ?? first.frames.frameFileSha256) as string[] }
+        : {})
     })
     deliveryPath = pkg.packageDir
   }

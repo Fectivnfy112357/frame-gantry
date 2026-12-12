@@ -124,11 +124,6 @@ export interface ThreeHostWindow {
   console: { info(m: string): void; warn(m: string): void; error(...a: unknown[]): void }
   __renderSdk?: { renderCounts?: Record<string, number> }
   __renderSdkThree?: unknown
-  /**
-   * 分层捕获页（EXT-04）：宿主在启动脚本里写 'three' 表示这一页只显示 three 层。
-   * 只有此时画布才带 alpha——整片页保持不透明，逐位不变。
-   */
-  __renderSdkLayerCapture?: string | null
   /** 资产加载的观测通道：宿主把这里所有 Promise 并进 __ready（§3.4「所有资产加载」） */
   __renderSdkAssetLoads?: Array<Promise<unknown>>
 }
@@ -384,13 +379,10 @@ export function installThreeRuntime(win: ThreeHostWindow): {
     }
     el.appendChild(canvas)
 
-    // 分层页必须让画布带 alpha，否则「没画东西的地方」会被写成不透明黑，
-    // 合成时就是一块盖住下层的黑幕。整片页仍是不透明画布（alpha:false）。
-    const layerCapture = win.__renderSdkLayerCapture === 'three'
     const renderer = new THREE.WebGLRenderer({
       canvas,
       antialias: false,
-      alpha: layerCapture,
+      alpha: false,
       preserveDrawingBuffer: true
     })
     renderer.setPixelRatio(1)
@@ -414,8 +406,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
     renderer.shadowMap.type = THREE.PCFShadowMap
 
     const scene = new THREE.Scene()
-    // 分层页没有场景背景色：透明清屏，真实几何照画；整片页保持主题底色。
-    scene.background = layerCapture ? null : new THREE.Color(cfg.clearColor)
+    scene.background = new THREE.Color(cfg.clearColor)
 
     const camera = new THREE.PerspectiveCamera(cfg.camera.fov, cfg.width / cfg.height, cfg.camera.near, cfg.camera.far)
     camera.position.set(cfg.camera.position[0], cfg.camera.position[1], cfg.camera.position[2])

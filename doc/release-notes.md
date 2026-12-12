@@ -69,10 +69,19 @@
   （否则 `E_GRADE_LAYERS_DISPLAY_REF`）。**`fglut/1.0.0` 资产逐字不变**，旧解析器遇到 1.1.0 明确报
   `E_GRADE_LUT_VERSION`，不会把它当成 `scene`。
 - **层组调色的产物形态**：编译期为每个实际用到的层产出独立合成页（`index.layer-<id>.html`），
-  runtime 在同一段、同一批绝对帧上逐层捕获（`<段目录>/layers/<层>`），续渲按层集合与页摘要拒绝错配；
-  postprocess 按宿主 z 序逐层查表（只改 RGB，源 alpha 保留）后合成，并写出 `grade-layers.json`。
-  该能力**只接 `--format=mp4`**（帧序列出口报 `E_GRADE_LAYERS_REQUIRE_ENCODE`）；
-  three 实例开启 post 时其合成趟固定 `alpha=1`，声明调 three 会报 `E_GRADE_LAYERS_POST_OPAQUE`。
+  runtime 在同一段、同一批绝对帧上逐层捕获（`<段目录>/layers/<层>`），续渲要求层集合、页摘要与
+  每层 `1..N` 帧序列都一致（段帧本身也从「计数相等」改为「编号集合恰好 1..N」）；声明了本片不存在的层在编译期报 `E_GRADE_LAYERS_NO_SUCH_LAYER`，
+  不再出现「声明了却没有作用对象」的无声出片。
+- **合成只认真实序列**：postprocess 先验每个输入层恰好是 `1..N`（各层等长），清空输出目录后再合成，
+  并按编号集合复核输出；缺帧、旧图残留、短输入被补末帧都不再能冒充完整序列。
+- **three 层按整片页原样捕获**：不为分层把 three 画布切成 alpha（仍是 `alpha:false` 加主题底色），
+  层组合成因此不会改变未被调色的 three；DOM／pixi 的源 alpha 保留。
+- **`renderFilm` 现在共用同一套调色接线**：全片臂与层组臂都由编译产物携带的作用链/绑定驱动，
+  分段逐段合成后再编码；`renderFilm(format: none)` 在层组声明下报 `E_GRADE_LAYERS_REQUIRE_ENCODE`。
+  帧序列出口（`--format=png-sequence`）与只交捕获帧的 `renderFrames` 同样拒绝。
+- **帧阶段分开记身份**：门禁/指纹/基线仍读捕获帧（冻结口径不变）；编码、交付包帧目录与输出摘要读
+  **最终画面帧**，其目录/帧数/逐帧 sha256 写在 `grade-layers.json` 的 `frames` 字段。
+  分段路径会把逐段合成结果按整片编号硬链成 `frames/final`，交付包不再指向未调色的捕获帧。
 - **等价性未验证**：按层调色后重新合成的画面与单趟直渲的逐像素等价性**尚未测量**；
   本段不声称画面等价，等价性需另做像素比对（含 DOM 文字在透明底上的抗锯齿差异）。
 - 未声明 1.1.0 资产的工程：不多产页、不打开分层捕获，行为逐字不变。

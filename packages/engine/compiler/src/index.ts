@@ -417,19 +417,6 @@ export async function compilePlan(
     }
   })
 
-  // 层组声明要的是「真实分层产物」。three 的合成趟（post 开启）固定写 alpha=1，
-  // 整块画布因此不透明，会把下层整片盖掉——这不是等价性问题，是合成结构不成立。
-  // 拒绝而不是静默产出：该工程的 three 层无法按层调色。
-  if (gradeChain.layers.some((l) => l.layers.includes('three'))) {
-    const opaqueThree = hostInstances.find((h) => h.three?.post.enabled === true)
-    if (opaqueThree)
-      throw new Error(
-        'E_GRADE_LAYERS_POST_OPAQUE: three 实例 ' +
-          opaqueThree.instancePath +
-          ' 的合成趟固定输出 alpha=1，该层无法作为透明层参与分层调色；' +
-          '请关掉该实例的 post，或把 three 从 layers 声明里移除'
-      )
-  }
 
   const fontCss = emitFontFaces(opts.theme, opts.themeId, opts.repoRoot, workDir, opts.themeFonts)
   const themeCss = (opts.themeCss ?? themeToCss(opts.theme)) + (fontCss ? '\n' + fontCss : '')
@@ -526,6 +513,15 @@ export async function compilePlan(
     const used = new Set<CaptureLayerId>(['backdrop'])
     for (const h of hostInstances) if (h.hostLayer) used.add(h.hostLayer)
     const layers = CAPTURE_LAYER_ORDER.filter((id) => used.has(id))
+    // 声明了却本片没有这一层：不允许「声明了但没有作用对象」的无声出片。
+    const declared = new Set<CaptureLayerId>(gradeChain.layers.flatMap((l) => l.layers))
+    const missing = [...declared].filter((id) => !used.has(id))
+    if (missing.length > 0)
+      throw new Error(
+        'E_GRADE_LAYERS_NO_SUCH_LAYER: LUT 声明作用于 ' +
+          missing.join(', ') +
+          '，但本片没有这些层的任何实例；不允许静默产出一份「声明了却没作用对象」的成片'
+      )
     const entries: Partial<Record<CaptureLayerId, { file: string; digest: string }>> = {}
     for (const id of layers) {
       const page = renderHostHtml({ ...hostInput, layerFilter: id })

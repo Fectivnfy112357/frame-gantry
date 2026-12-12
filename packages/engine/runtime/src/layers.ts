@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs'
+import { scanFrameFiles } from './capture.ts'
 import { sha256Hex } from '@framegantry/schema'
 import { readLayerCaptureBinding } from '@framegantry/schema/internal/layers'
 import type { CaptureLayerId, LayerCaptureBinding } from '@framegantry/schema/internal/layers'
@@ -60,4 +61,22 @@ export function allowedLayerCompositions(plan: LayerCapturePlan): string[] {
 
 export function layerDirOf(segmentDir: string, layer: CaptureLayerId): string {
   return segmentDir + '/layers/' + layer
+}
+
+/**
+ * 一层是否**恰好**覆盖 1..expected 这一段（同段同帧）。
+ *
+ * 只看「文件数等于段帧数」不够：缺一帧又多一张旧图时计数照样相等；
+ * 编号跳变也会让合成后的时间轴错位。这里按编号集合判，续用与合成前都用它。
+ */
+export function layerSequenceState(
+  dir: string,
+  expected: number
+): { complete: boolean; frames: number; first: number | null; last: number | null } {
+  const files = scanFrameFiles(dir)
+  const frames = files.length
+  const first = files[0]?.frame ?? null
+  const last = files[files.length - 1]?.frame ?? null
+  const complete = frames === expected && first === 1 && last === expected
+  return { complete, frames, first, last }
 }
