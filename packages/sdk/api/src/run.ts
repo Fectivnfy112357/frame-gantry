@@ -9,7 +9,7 @@ import { scanSequence, openFrameSource, validateOutput } from '@framegantry/vali
 import type { RegionSpec } from '@framegantry/validator'
 import { gradeLayersAndComposite, postprocess, toolVersion } from '@framegantry/postprocess'
 import { resolveTheme, supersampleEnabled } from '@framegantry/compiler'
-import { assertGradeBindingConsistency, gradeChainOf, lutToCube } from '@framegantry/compiler'
+import { assertGradeBindingConsistency, gradeChainOf, lutToCube, readGradeChain } from '@framegantry/compiler'
 import { readLayerCaptureBinding } from '@framegantry/schema/internal/layers'
 import type { CaptureLayerId } from '@framegantry/schema/internal/layers'
 import { authoring } from '@framegantry/authoring'
@@ -307,9 +307,18 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
    * EXT-04：分层捕获绑定（只在编译期声明了层组作用域时存在）。
    * 层组调色在编码期生效，所以非 mp4 输出时明确拒绝——不产出「声明了却没生效」的帧序列。
    */
-  // 同一用途的声明只解一次：编译期已解算并挂在产物上；缺失时按同一份输入重算。
-  const gradeChain = gradeChainOf(c.artifact, c.plan, (id) => c.resolved.componentDirs.get(id))
+  // 同一用途的声明只解一次：编译期已解算并挂在产物上。
+  // 有分层绑定时**必须**校验产物上的原链，不能用回算掩盖「链没附上」；
+  // 无绑定时才按现行需要回算（用于 film/scene 臂）。
+  const attachedChain = readGradeChain(c.artifact)
   const layerBinding = readLayerCaptureBinding(c.artifact)
+  if (layerBinding && !attachedChain)
+    throw new RefuseError('E_GRADE_LAYERS_CHAIN_MISSING', {
+      what: '产物带分层捕获绑定，却没有附上作用链',
+      why: '没有原链就无法证明这些层与声明的对应关系；回算会掩盖产物缺链，按无调色继续会静默丢掉声明',
+      alternatives: ['用 compile/compileAssembly 重新产出产物']
+    })
+  const gradeChain = attachedChain ?? gradeChainOf(c.artifact, c.plan, (id) => c.resolved.componentDirs.get(id))
   // 链与绑定必须同时成立或同时缺席：一份有一份无时不能静默走无调色路径。
   assertGradeBindingConsistency(gradeChain, layerBinding)
   if (gradeChain.layers.length > 0 && (opts.entry === 'render' || opts.entry === 'full') && opts.format !== 'mp4')

@@ -206,6 +206,41 @@ function rectUnionCoversAll(
   return true
 }
 
+/**
+ * three 实例是否在**每一帧**都联合盖满画幅（按实例活动窗口逐段判）。
+ * 只有这种静态可证的情形，backdrop 才不存在任何可见像素。
+ */
+function threeCoversEveryFrame(
+  instances: ReadonlyArray<{
+    hostLayer?: CaptureLayerId
+    startFrame: number
+    endFrame: number
+    rect?: { x: number; y: number; w: number; h: number }
+  }>,
+  durationFrames: number,
+  width: number,
+  height: number
+): boolean {
+  const three = instances.filter((h) => h.hostLayer === 'three')
+  if (three.length === 0 || durationFrames <= 0) return false
+  const full = { x: 0, y: 0, w: width, h: height }
+  const events = new Set<number>([0])
+  for (const h of three) {
+    events.add(Math.max(0, Math.min(durationFrames, h.startFrame)))
+    events.add(Math.max(0, Math.min(durationFrames, h.endFrame)))
+  }
+  const frames = [...events].sort((a, b) => a - b)
+  for (let i = 0; i < frames.length; i++) {
+    const f = frames[i] as number
+    const next = (frames[i + 1] ?? durationFrames) as number
+    if (next <= f) continue
+    const active = three.filter((h) => f >= h.startFrame && f < h.endFrame)
+    if (active.length === 0) return false
+    if (!rectUnionCoversAll(active.map((h) => h.rect ?? full), width, height)) return false
+  }
+  return true
+}
+
 export async function compilePlan(
   plan: RenderPlan,
   instances: Instance[],
@@ -546,24 +581,22 @@ export async function compilePlan(
     const layers = CAPTURE_LAYER_ORDER.filter((id) => used.has(id))
     // 声明了却本片没有这一层：不允许「声明了但没有作用对象」的无声出片。
     const declared = new Set<CaptureLayerId>(gradeChain.layers.flatMap((l) => l.layers))
-    // ① three 画布把主题底色与后效烘进自身：与 backdrop 同时调色时，「只调这一层」不成立。
-    //    这不是普通遮挡——backdrop 的可见像素在 three 画布下已经被替换成烘入色。
-    if (declared.has('three') && declared.has('backdrop'))
+    // ① 同一条 LUT 同时选中 three 与 backdrop：three 画布把主题底色/后效烘进自身，
+    //    这条声明里的 backdrop 部分在覆盖区已被替换成烘入色，两层不是同一份可见像素。
+    //    **只拒同声明**；分两条 LUT 各自调 three／backdrop 属正常遮挡，不 blanket 拒绝。
+    if (gradeChain.layers.some((l) => l.layers.includes('three') && l.layers.includes('backdrop')))
       throw new Error(
-        'E_GRADE_LAYERS_NOT_SEPARABLE: three 与 backdrop 不能同时作为独立层调色——' +
+        'E_GRADE_LAYERS_NOT_SEPARABLE: 同一条 LUT 不能同时作用 three 与 backdrop——' +
           'three 画布把主题底色/后效烘进自身，backdrop 在覆盖区的像素已被它替换'
       )
-    // ② three 盖满画幅时 backdrop 没有任何可见像素：单独调 backdrop 是空转，具名拒绝。
-    const threeBoxes = hostInstances
-      .filter((h) => h.hostLayer === 'three')
-      .map((h) => h.rect ?? { x: 0, y: 0, w: plan.compositionWidth, h: plan.compositionHeight })
+    // ② 只有**静态可证**「three 在每一帧都联合盖满画幅」时，backdrop 才没有可见像素。
+    //    互不同时的实例矩形不能直接相加；活动窗口外的帧必须算进证明。
     if (
       declared.has('backdrop') &&
-      threeBoxes.length > 0 &&
-      rectUnionCoversAll(threeBoxes, plan.compositionWidth, plan.compositionHeight)
+      threeCoversEveryFrame(hostInstances, plan.durationFrames, plan.compositionWidth, plan.compositionHeight)
     )
       throw new Error(
-        'E_GRADE_LAYERS_OCCLUDED: three 已覆盖整个画幅，backdrop 没有可见像素；' +
+        'E_GRADE_LAYERS_OCCLUDED: three 在片长内每一帧都联合盖满画幅，backdrop 没有可见像素；' +
           '单独调 backdrop 不会产生任何可见变化（这是遮挡，不是可分离的层）'
       )
     const missing = [...declared].filter((id) => !used.has(id))

@@ -69,6 +69,12 @@ export function assertGradeBindingConsistency(
       why: '没有作用链就无法判断这些层是否要调色、用哪条 LUT；按无调色继续会静默丢掉声明',
       alternatives: ['用 compile/compileAssembly 重新产出产物', '删除该产物的分层绑定后再使用']
     })
+  if (binding && layerDecls.length === 0)
+    throw new RefuseError('E_GRADE_LAYERS_BINDING_INCONSISTENT', {
+      what: '产物带分层捕获绑定，但作用链里没有任何层组声明',
+      why: '绑定只能由层组声明产出；两者不一致说明产物被替换或手工拼装过，按无调色继续会静默丢掉分层产物',
+      alternatives: ['用 compile/compileAssembly 重新产出产物']
+    })
   if (layerDecls.length > 0 && !binding)
     throw new RefuseError('E_GRADE_LAYERS_BINDING_MISSING', {
       what: '声明的层组调色没有对应的分层捕获绑定',

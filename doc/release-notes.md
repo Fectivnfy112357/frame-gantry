@@ -85,12 +85,14 @@
 - **等价性未验证**：按层调色后重新合成的画面与单趟直渲的逐像素等价性**尚未测量**；
   本段不声称画面等价，等价性需另做像素比对（含 DOM 文字在透明底上的抗锯齿差异）。
 - **层可分离性按真实合成语义判定**：three 画布把主题底色与后效烘进自身，声明同时调 three 与 backdrop 报
-  `E_GRADE_LAYERS_NOT_SEPARABLE`；three 覆盖整幅时声明只调 backdrop 报 `E_GRADE_LAYERS_OCCLUDED`（空转，不是可分离层）。
-  部分覆盖属正常遮挡；`layers: ["three"]` 的语义是「three 画布输出（含烘入底色/后效）」，不是「仅几何」。
+  `E_GRADE_LAYERS_NOT_SEPARABLE`（**仅限同一条 LUT**）；分两条 LUT 各自调 three／backdrop 属正常遮挡。
+  只有静态可证 three 在片长内每一帧都联合盖满画幅（按活动窗口逐段判定）时，单独调 backdrop 才报
+  `E_GRADE_LAYERS_OCCLUDED`；证明不足时允许。`layers: ["three"]` 的语义是「three 画布输出（含烘入底色/后效）」，不是「仅几何」。
 - **合成输出不复用旧目录**：每次在请求路径旁新建唯一目录（`composited`、`composited-1`…），不递归删除任何已有目录；
   调用方使用返回路径，失败残留不会被当作本次结果。
 - **链与绑定不一致直接拒绝**：有绑定无作用链、有层组声明无绑定、声明层未被捕获分别报
-  `E_GRADE_LAYERS_CHAIN_MISSING`／`BINDING_MISSING`／`BINDING_INCOMPLETE`，不再静默走无调色路径。
+  `E_GRADE_LAYERS_CHAIN_MISSING`／`BINDING_MISSING`／`BINDING_INCONSISTENT`／`BINDING_INCOMPLETE`；
+  有分层绑定时必须校验产物上的原链（不回算掩盖缺链），无绑定时才回算并拒绝「有声明无绑定」。
 - **装配契约 `qpa/1.1.0`**：`camera.plan` 为可选独立相机计划（`unit: "declared-scene-unit"`），
   与镜绑定解算轨同语义同单位，两条都进生产结构记录归并：同帧同值去重，不一致记 `conflicts` 并降级，不择一。
   不写历史兼容路径、不读旧版本；不改变 fingerprint，不放宽重复 ID，记录不外发。未写 `camera.plan` 的装配图行为不变。
