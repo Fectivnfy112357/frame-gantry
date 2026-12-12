@@ -1,4 +1,5 @@
 import { fail } from '../errors.ts'
+import { study, pigment, type Study } from './study.ts'
 import { figureIk } from './kinematics.ts'
 import { brush, at, type P, type Layer } from './cel.ts'
 import { face, coiffure } from './cel-head.ts'
@@ -20,7 +21,8 @@ export interface Design {
   locks: number
   wind: number
 }
-export function illustration(d: Design) {
+export function illustration(d: Design | Study) {
+  if ('pose' in d) return study(d)
   const limits = {
     tilt: [-18, 18],
     sway: [-1, 1],
@@ -116,9 +118,10 @@ export function renderCel(scene: ReturnType<typeof illustration>, raster: Raster
     })
     data.set(part.data, y * width * 4)
   }
+  if ('finish' in scene && scene.finish === 'print') pigment(data, width)
   return data
 }
-export function illustrate(el: HTMLElement, raster: Raster, design: Design) {
+export function illustrate(el: HTMLElement, raster: Raster, design: Design | Study) {
   const scene = illustration(design)
   const data = renderCel(scene, raster)
   const canvas = document.createElement('canvas')

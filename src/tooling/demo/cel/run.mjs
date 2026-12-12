@@ -5,18 +5,22 @@ import { PNG } from 'pngjs'
 import { illustration, renderCel } from '../../../../packages/engine/authoring/src/figure/illustration.ts'
 import { compositeMaterials } from '../../../../packages/engine/raster/src/material.ts'
 import { design, alternate } from './design.mjs'
+import { studies } from './studies.mjs'
 const [label, variant, scaleText = '4', mode = 'chrome'] = process.argv.slice(2)
 assert.match(label, /^[a-z0-9-]+$/)
 assert.ok(mode === 'node' || mode === 'chrome')
 const scale = Number(scaleText)
-assert.ok(['alternate', 'sing', 'rest'].includes(variant))
+const sample = Object.hasOwn(studies, variant) ? studies[variant] : null
+assert.ok(sample || ['alternate', 'sing', 'rest'].includes(variant))
 assert.ok(Number.isInteger(scale) && scale > 0 && scale <= 8)
 if (mode === 'chrome') assert.ok(scale % 2 === 0, 'the Chrome project requires even dimensions')
-const spec = {
-  ...(variant === 'alternate' ? alternate : { ...design, gesture: variant }),
-  width: 171 * scale,
-  height: 241 * scale
-}
+const spec = sample
+  ? { ...sample, width: scale * 154, height: scale * 155 }
+  : {
+      ...(variant === 'alternate' ? alternate : { ...design, gesture: variant }),
+      width: 171 * scale,
+      height: 241 * scale
+    }
 const base = 'out/cel/' + label
 mkdirSync('out/cel', { recursive: true })
 mkdirSync(base)
@@ -24,7 +28,7 @@ const scene = illustration(spec)
 const node = { width: scene.width, height: scene.height, data: Buffer.from(renderCel(scene, { compositeMaterials })) }
 const save = (name, value) => writeFileSync(base + '/' + name, JSON.stringify(value, null, 2))
 save('design.json', spec)
-save('rig.json', { joints: scene.joints, layers: scene.layers.length })
+save('rig.json', { joints: scene.joints, layers: scene.layers.length, bounds: scene.bounds })
 writeFileSync(
   base + '/node.png',
   PNG.sync.write({ width: node.width, height: node.height, data: Buffer.from(node.data) })
