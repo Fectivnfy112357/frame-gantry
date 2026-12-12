@@ -31,7 +31,7 @@ const H = 180
 
 function baseDoc(over = {}) {
   return {
-    assemblyVersion: 'qpa/1.0.0',
+    assemblyVersion: 'qpa/1.1.0',
     composition: { id: 'bp', width: W, height: H, fps: 24, durationFrames: 4, seed: 7 },
     theme: { base: 'dark-grid' },
     components: [

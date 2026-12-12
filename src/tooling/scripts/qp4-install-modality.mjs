@@ -31,7 +31,7 @@ const H = 360
 
 function doc(id, nodes, frames) {
   return {
-    assemblyVersion: 'qpa/1.0.0',
+    assemblyVersion: 'qpa/1.1.0',
     composition: { id, width: W, height: H, fps: 24, durationFrames: frames, seed: 41 },
     theme: { base: 'dark-grid' },
     components: nodes

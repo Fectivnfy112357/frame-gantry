@@ -26,7 +26,7 @@ function doc(
           ...(over.source ? { source: over.source } : {})
         }
   return {
-    assemblyVersion: 'qpa/1.0.0',
+    assemblyVersion: 'qpa/1.1.0',
     composition: { id: 'ut-response', width: 320, height: 180, fps: 24, durationFrames: 12, seed: 3 },
     theme: { base: 'dark-grid' },
     components: [

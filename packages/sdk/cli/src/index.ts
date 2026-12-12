@@ -90,7 +90,7 @@ export const HELP_TEXT = [
   'project root:',
   '  --components-dir <dir>        项目级组件根（可重复）；**不进索引**，因此不受 PUB-INDEX-STALE 约束',
   '  --primitive <file>            项目级自定义原语模块（可重复）',
-  '  --assembly <file>             候选装配图（独立版本 qpa/1.0.0）；只做 render|preflight，不跑发布门禁',
+  '  --assembly <file>             候选装配图（独立版本 qpa/1.1.0）；只做 render|preflight，不跑发布门禁',
   '',
   'assembly: 成功也只返回 12（候选链不产生发布合格结论）；图不可解释返回 11（F3），旗标/外层形状错误返回 20',
   '',

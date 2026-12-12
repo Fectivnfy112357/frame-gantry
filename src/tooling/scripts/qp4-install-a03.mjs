@@ -152,7 +152,7 @@ function docOf(over = {}) {
         }
       }
   return {
-    assemblyVersion: 'qpa/1.0.0',
+    assemblyVersion: 'qpa/1.1.0',
     composition: {
       id: 'qp4-a03-' + (over.tag ?? 'base'),
       width: W,

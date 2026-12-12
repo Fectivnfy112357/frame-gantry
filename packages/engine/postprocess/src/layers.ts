@@ -12,8 +12,8 @@
  * 等价性口径：这是「按层调色后重新合成」，**不声称与整片直渲逐像素等价**；
  * 等价与否要另做像素比对，未做之前按未验证处理。
  */
-import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { existsSync, mkdirSync, readdirSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
 import { mustRun } from './ffmpeg.ts'
 
 export interface LayerCompositeLayer {
@@ -158,6 +158,26 @@ function assertExactSequence(dir: string, role: string, kind: 'input' | 'output'
 }
 
 /**
+ * 为本次合成**新建**一个唯一输出目录：已存在的目录一律不复用（上一轮残留不能被认成本次产物）。
+ * 命名从 `<base>` 起按 `-1`、`-2`… 递增；创建用非递归 mkdir 抢占用，竞态下重试下一个名字。
+ */
+function claimFreshDir(base: string): string {
+  mkdirSync(dirname(base), { recursive: true })
+  for (let i = 0; i < 1000; i++) {
+    const candidate = i === 0 ? base : base + '-' + i
+    if (existsSync(candidate)) continue
+    try {
+      mkdirSync(candidate, { recursive: false })
+      return candidate
+    } catch (err) {
+      if ((err as { code?: string }).code === 'EEXIST') continue
+      throw err
+    }
+  }
+  throw new LayerCompositeError('E_LAYER_COMPOSITE_OUTDIR', 'cannot claim a fresh output directory for ' + base)
+}
+
+/**
  * 调色并合成一层帧序列。
  *
  * 前置：每个输入都必须是恰好 1..N 的完整序列，且各层 N 相同——
@@ -179,15 +199,14 @@ export async function gradeLayersAndComposite(input: LayerCompositeInput): Promi
       'layer sequences differ in length (' + unique.join(' / ') + '); overlay would repeat the short tail'
     )
   const expected = input.expectFrames ?? (unique[0] as number)
-  // 输出目录会先被清空：它不能与任何输入层重叠（否则等于删掉输入）。
+  // 输出目录不能与任何输入层重叠（否则会把输入写坏）。
   for (const layer of input.layers)
     if (resolve(layer.dir) === resolve(input.outDir))
       throw new LayerCompositeError('E_LAYER_COMPOSITE_OVERLAP', 'outDir equals input layer dir: ' + layer.dir)
-  // 先清空：上一次更长/更短的合成都不能让本次「看起来完整」。
-  rmSync(input.outDir, { recursive: true, force: true })
-  mkdirSync(input.outDir, { recursive: true })
-  const args = layerCompositeArgs(input)
+  // 不复用、不删除任何已存在目录：本次只写本次新建的那一个，返回实际路径给调用方。
+  const outDir = claimFreshDir(input.outDir)
+  const args = layerCompositeArgs({ ...input, outDir })
   await mustRun('ffmpeg', args, { timeoutMs: 600000 })
-  const frames = assertExactSequence(input.outDir, 'composite', 'output', expected)
-  return { outDir: input.outDir, frames, args, filter: layerCompositeFilter(input) }
+  const frames = assertExactSequence(outDir, 'composite', 'output', expected)
+  return { outDir, frames, args, filter: layerCompositeFilter(input) }
 }

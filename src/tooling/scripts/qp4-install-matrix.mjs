@@ -205,7 +205,7 @@ function docFor(rows, arm) {
     })
   })
   return {
-    assemblyVersion: 'qpa/1.0.0',
+    assemblyVersion: 'qpa/1.1.0',
     composition: {
       id: 'qp4-matrix-' + arm,
       width: 320,

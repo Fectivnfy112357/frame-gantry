@@ -6,7 +6,7 @@
 
 | 旧面 | 处置 | 迁移 |
 | --- | --- | --- |
-| CLI `--project/--stdin` 与 `declare/preflight/probe/render/full` 的 Project 入口 | 移除 | 改写成 qpa/1.0.0 装配图，经 `--assembly` 渲染；退出码 12 表示「捕获成功、不可标合格」 |
+| CLI `--project/--stdin` 与 `declare/preflight/probe/render/full` 的 Project 入口 | 移除 | 改写成 qpa/1.1.0 装配图，经 `--assembly` 渲染；退出码 12 表示「捕获成功、不可标合格」 |
 | `--components-dir` / `--primitive` 与项目级原语模块 | 移除 | 组件只能来自工程根（当前工作目录）的 `components/` 与随包根（工程根优先），或装配图 `roots.extras`（相对工程根、且在工程根内；只补充，同 id 冲突即拒绝）；作者原语不再可执行 |
 | 作者 raw（`ctx.raw` 与宿主 raw 通道） | 移除 | 台账类需求走 `describe()`/候选外部记录；组件内没有替代逃生口 |
 | 宿主元素句柄（`mount(el, …)` 的 el、DOM 组件的 `el.innerHTML/textContent`） | 移除 | DOM 内容改用 `ctx.dom.box/text` 的盒子声明；three/pixi 仍用 `opts.three`/`opts.pixi` |
@@ -14,7 +14,7 @@
 
 ## 保留
 
-- 装配契约 qpa/1.0.0（本轮版本线不变）、`render/preflight` 的 11/12/20、`inspect` 的 0/13/20。
+- 装配契约 qpa/1.1.0（本轮版本线不变）、`render/preflight` 的 11/12/20、`inspect` 的 0/13/20。
 - three/pixi 宿主通道（设计 doc/design-3d-and-game.md:884 明写不收回 `ctx.three`）。
 - 随包组件 53 枚：手写宿主 DOM 的 28 枚已改用 `dom.declared-tree`（`ctx.dom.tree`），`shot.game-race` 的 HUD 同样改成声明式子元素；6 枚 pixi 原子改走受控纹理源（同一套像素算子，组件不再建画布）；`shot.particle-storm`/`shot.sprite-runner` 改为 `mixed` 模态（像素走 `ctx.pixi.texture`，label 走 `ctx.dom.tree`）——**`rejected.json` 为空**。
 

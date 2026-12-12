@@ -105,7 +105,7 @@ function docFor(rows, variant, arm) {
   if (components.length === 0) return null
   const overrides = rows.map((row) => slotsFor(row, variant, arm)).find((v) => v && v.theme)
   return {
-    assemblyVersion: 'qpa/1.0.0',
+    assemblyVersion: 'qpa/1.1.0',
     composition: {
       id: 'qp4-sweep-' + variant + '-' + arm,
       width: 320,
@@ -160,7 +160,7 @@ if (blackRow) {
   // 单行、长窗口：黑场组件从第 120 帧才开始画声明黑场，3 帧窗口测不到。
   const m = manifestOf(blackRow)
   const doc = {
-    assemblyVersion: 'qpa/1.0.0',
+    assemblyVersion: 'qpa/1.1.0',
     composition: {
       id: 'qp4-black-window',
       width: 320,

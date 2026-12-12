@@ -19,7 +19,7 @@ import { digestOf } from './digest.ts'
  */
 
 /** 装配契约版本。不匹配即拒绝；没有「按旧版本尽力解析」这条路径。 */
-export const ASSEMBLY_VERSION = 'qpa/1.0.0'
+export const ASSEMBLY_VERSION = 'qpa/1.1.0'
 
 /** 装配契约的名字（写进凭据，便于区分「生产 compile」与「候选装配」两种来源）。 */
 export const ASSEMBLY_CONTRACT = 'assembly'
@@ -271,6 +271,70 @@ export interface AssemblyCameraShot {
   view?: { azimuth?: number; elevation?: number; fov?: number; roll?: number }
 }
 
+/**
+ * 独立相机计划（declared-scene-unit，加性）：与镜绑定解算轨同一语义、同一单位。
+ *
+ * 为什么单位写死：两来源只有在「绝对帧上的相机位姿」且单位相同才可归并；
+ * 米制的 CameraDoc 不在本字段的接受范围内（跨单位比较一律拒绝）。
+ */
+export interface AssemblyCameraPlanShot {
+  span: [number, number]
+  rig: 'dolly' | 'pan' | 'tilt' | 'track' | 'crane' | 'orbit' | 'handheld'
+  path?: { points: Array<[number, number, number]>; tension?: number; closed?: boolean }
+  from?: number
+  to?: number
+  ease?: string
+  lookAt?: { kind: 'point' | 'entity' | 'layer'; at: [number, number, number] }
+  dof?: { focus: number; aperture: number; range: number }
+}
+
+export interface AssemblyCameraPlan {
+  id: string
+  unit: 'declared-scene-unit'
+  shots: AssemblyCameraPlanShot[]
+  matches?: Array<{ after: number; mode: 'same-axis' | 'reverse' | 'cross' }>
+}
+
+const vec3Schema = z.tuple([z.number().finite(), z.number().finite(), z.number().finite()])
+
+const cameraPlanSchema = z.strictObject({
+  id: z.string().min(1).max(80),
+  unit: z.literal('declared-scene-unit'),
+  shots: z
+    .array(
+      z.strictObject({
+        span: z.tuple([z.number().int().nonnegative(), z.number().int().nonnegative()]),
+        rig: z.enum(['dolly', 'pan', 'tilt', 'track', 'crane', 'orbit', 'handheld']),
+        path: z
+          .strictObject({
+            points: z.array(vec3Schema).min(2),
+            tension: z.number().optional(),
+            closed: z.boolean().optional()
+          })
+          .optional(),
+        from: z.number().finite().optional(),
+        to: z.number().finite().optional(),
+        ease: z.string().min(1).max(40).optional(),
+        lookAt: z
+          .strictObject({ kind: z.enum(['point', 'entity', 'layer']), at: vec3Schema })
+          .optional(),
+        dof: z
+          .strictObject({ focus: z.number(), aperture: z.number(), range: z.number() })
+          .optional()
+      })
+    )
+    .min(1)
+    .max(ASSEMBLY_LIMITS.maxCameraShots),
+  matches: z
+    .array(
+      z.strictObject({
+        after: z.number().int().nonnegative(),
+        mode: z.enum(['same-axis', 'reverse', 'cross'])
+      })
+    )
+    .optional()
+})
+
 const cameraShotSchema = z.strictObject({
   from: z.number().int().nonnegative(),
   to: z.number().int().nonnegative(),
@@ -330,7 +394,7 @@ export interface AssemblyDoc {
   components: AssemblyNode[]
   operations?: AssemblyOperation[]
   entities?: AssemblyEntity[]
-  camera?: { shots: AssemblyCameraShot[] }
+  camera?: { shots: AssemblyCameraShot[]; plan?: AssemblyCameraPlan }
 }
 
 export const assemblyDocSchema = z.strictObject({
@@ -362,7 +426,12 @@ export const assemblyDocSchema = z.strictObject({
   components: z.array(assemblyNodeSchema).min(1).max(ASSEMBLY_LIMITS.maxNodes),
   operations: z.array(operationSchema).max(ASSEMBLY_LIMITS.maxOperations).optional(),
   entities: z.array(entitySchema).max(ASSEMBLY_LIMITS.maxEntities).optional(),
-  camera: z.strictObject({ shots: z.array(cameraShotSchema).min(1).max(ASSEMBLY_LIMITS.maxCameraShots) }).optional()
+  camera: z
+    .strictObject({
+      shots: z.array(cameraShotSchema).min(1).max(ASSEMBLY_LIMITS.maxCameraShots),
+      plan: cameraPlanSchema.optional()
+    })
+    .optional()
 })
 
 const FORBIDDEN = new Set(ASSEMBLY_FORBIDDEN_KEYS.map((k) => k.toLowerCase()))

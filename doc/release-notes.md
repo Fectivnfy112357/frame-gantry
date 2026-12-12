@@ -84,11 +84,21 @@
   分段路径会把逐段合成结果按整片编号硬链成 `frames/final`，交付包不再指向未调色的捕获帧。
 - **等价性未验证**：按层调色后重新合成的画面与单趟直渲的逐像素等价性**尚未测量**；
   本段不声称画面等价，等价性需另做像素比对（含 DOM 文字在透明底上的抗锯齿差异）。
+- **层可分离性按真实合成语义判定**：three 画布把主题底色与后效烘进自身，声明同时调 three 与 backdrop 报
+  `E_GRADE_LAYERS_NOT_SEPARABLE`；three 覆盖整幅时声明只调 backdrop 报 `E_GRADE_LAYERS_OCCLUDED`（空转，不是可分离层）。
+  部分覆盖属正常遮挡；`layers: ["three"]` 的语义是「three 画布输出（含烘入底色/后效）」，不是「仅几何」。
+- **合成输出不复用旧目录**：每次在请求路径旁新建唯一目录（`composited`、`composited-1`…），不递归删除任何已有目录；
+  调用方使用返回路径，失败残留不会被当作本次结果。
+- **链与绑定不一致直接拒绝**：有绑定无作用链、有层组声明无绑定、声明层未被捕获分别报
+  `E_GRADE_LAYERS_CHAIN_MISSING`／`BINDING_MISSING`／`BINDING_INCOMPLETE`，不再静默走无调色路径。
+- **装配契约 `qpa/1.1.0`**：`camera.plan` 为可选独立相机计划（`unit: "declared-scene-unit"`），
+  与镜绑定解算轨同语义同单位，两条都进生产结构记录归并：同帧同值去重，不一致记 `conflicts` 并降级，不择一。
+  不写历史兼容路径、不读旧版本；不改变 fingerprint，不放宽重复 ID，记录不外发。未写 `camera.plan` 的装配图行为不变。
 - 未声明 1.1.0 资产的工程：不多产页、不打开分层捕获，行为逐字不变。
 
 ### 1.0.0 破坏性候选：装配契约成为唯一入口（未发布、未切生产）
 
-候选包升到 `1.0.0-local.15`（主版本显式递增，**没有兼容开关、别名或过渡代码**）。只接受 qpa/1.0.0 装配图：
+候选包升到 `1.0.0-local.15`（主版本显式递增，**没有兼容开关、别名或过渡代码**）。只接受 qpa/1.1.0 装配图：
 
 - 移除 CLI `--project/--stdin` 与 `declare/preflight/probe/render/full` 的 Project 入口、`--components-dir/--primitive` 与项目级原语执行；候选包不再编排发布门禁（装配链只返回 12）。
 - 移除作者 raw（`ctx.raw` 与宿主 raw 通道）与宿主元素句柄（`mount` 首参为 null，DOM 组件不得写 `el.innerHTML/textContent`）；DOM 内容改用 `ctx.dom.box/text` 盒子声明。three/pixi 宿主通道保留（设计 `doc/design-3d-and-game.md:884`）。
@@ -115,7 +125,7 @@
 它不是公开 sidecar、不是 `fingerprint.json`、不是捕获凭据，也不是 G30/G31 的证据；唯一的生产消费者是上面的按需体检。缺记录不影响出片与凭据成立，写盘失败也不改变出片结果。生产 `Project` 路径本轮未接入。
 ### 候选装配图：R2 实体可声明「一实体多表象」（加性字段）
 
-`entities[]` 新增可选 `additionalInstances: string[]`：同一实体在其它镜/段的表象实例。**省略时与旧图逐字等价**，版本线仍是 `qpa/1.0.0`（加性可选字段，不改变任何既有字段的含义与校验）。
+`entities[]` 新增可选 `additionalInstances: string[]`：同一实体在其它镜/段的表象实例。**省略时与旧图逐字等价**，版本线仍是 `qpa/1.1.0`（加性可选字段，不改变任何既有字段的含义与校验）。
 
 约束与拒绝：额外表象必须指向真实实例（`E_ASM_R2_UNBOUND`）、同一实体里不得重复（`E_ASM_R2_APPEARANCE_DUPLICATE`）、同一实例不得被两个实体认领（`E_ASM_R2_INSTANCE_CLAIMED`）；**同名不同实体仍被拒**（`E_ASM_R2_ENTITY_DUPLICATE`，不合并）。额外表象只承载身份，外观 token 仍绑 `instance`。结构记录里同一 `entityId` 会给出多条 `appearances`（各自实例、组件版本、阶段与帧窗），去重实体数仍按实体计。
 
@@ -168,7 +178,7 @@ LUT 调色（`fglut/1.0.0`，sRGB 域、full range）与逐帧曝光窗只在引
 
 ### CLI 新增 `--assembly`（候选装配图）
 
-`framegantry <render|preflight> --assembly <file>` 读取独立版本线 `qpa/1.0.0` 的装配图，经生产 resolver 编译并（render 时）捕获。图不可解释返回 11（F3，`reason` 为 `E_ASM_*`，带阶段/组件版本/声明指针），旗标互斥或输入不是 JSON 返回 20；成功也只返回 12（候选链不跑发布门禁，不产出发布合格结论）。该开关与 `--project`/`--stdin`、`--components-dir`/`--primitive`、`--range`/`--segments` 互斥。生产入口与退出码语义未改。
+`framegantry <render|preflight> --assembly <file>` 读取独立版本线 `qpa/1.1.0` 的装配图，经生产 resolver 编译并（render 时）捕获。图不可解释返回 11（F3，`reason` 为 `E_ASM_*`，带阶段/组件版本/声明指针），旗标互斥或输入不是 JSON 返回 20；成功也只返回 12（候选链不跑发布门禁，不产出发布合格结论）。该开关与 `--project`/`--stdin`、`--components-dir`/`--primitive`、`--range`/`--segments` 互斥。生产入口与退出码语义未改。
 
 ### SDK 本地 tarball 直接使用随包组件与主题
 

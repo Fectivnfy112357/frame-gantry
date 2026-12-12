@@ -23,7 +23,7 @@ if (!existsSync(bin)) throw new Error('no installed CLI at ' + bin)
 mkdirSync(outDir, { recursive: true })
 
 const BASE = {
-  assemblyVersion: 'qpa/1.0.0',
+  assemblyVersion: 'qpa/1.1.0',
   composition: { id: 'qp4-roots', width: 320, height: 180, fps: 24, durationFrames: 3, seed: 9 },
   theme: { base: 'dark-grid' }
 }

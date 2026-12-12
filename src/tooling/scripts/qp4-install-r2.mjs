@@ -51,7 +51,7 @@ const entry = [
   '',
   'export function docWith(entities) {',
   '  return {',
-  '    assemblyVersion: "qpa/1.0.0",',
+  '    assemblyVersion: "qpa/1.1.0",',
   '    composition: { id: "qp4-r2-install", width: 320, height: 180, fps: 24, durationFrames: 8, seed: 5 },',
   '    theme: { base: "dark-grid" },',
   '    components: COMPONENTS,',

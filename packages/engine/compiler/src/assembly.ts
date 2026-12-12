@@ -31,6 +31,7 @@ import type { AssemblyResolution, ResolvedProject } from '@framegantry/registry'
 import { compilePlan } from './index.ts'
 import { resolveTheme } from './theme-resolve.ts'
 import { buildDeclaredStructure } from './structure-record.ts'
+import type { SolvableCameraPlan } from './structure-record.ts'
 import { solveShotTrack } from './shot-camera.ts'
 import { solveResponseTrack } from './response-track.ts'
 import { resolveScale } from '@framegantry/authoring/internal'
@@ -786,6 +787,15 @@ export async function compileAssembly(input: unknown, opts: AssemblyCompileOptio
   mkdirSync(join(opts.outDir, 'frames'), { recursive: true })
   // A03：镜绑定 + 尺度参照 → 逐帧位姿。缺参照时 shotTrack 为 null，行为与之前一致。
   const shotTrack = solveShotTrack(doc, { frameHeightPx: resolved.plan.compositionHeight })
+  // EXT-03：可选的独立 declared-scene-unit 相机计划（与镜绑定解算轨同语义、同单位）。
+  // 两条都交给结构记录归并：同帧同值去重，不一致记 conflicts 并把相机节降级，不择一。
+  const cameraPlan: SolvableCameraPlan | null = doc.camera?.plan
+    ? ({
+        id: doc.camera.plan.id,
+        shots: doc.camera.plan.shots,
+        ...(doc.camera.plan.matches ? { matches: doc.camera.plan.matches } : {})
+      } as SolvableCameraPlan)
+    : null
   // A03：声明曲线 + 绑定量 → 逐帧响应值，按实例注入宿主（组件在 drawAt 读 ctx.response）。
   const responseTrack = solveResponseTrack(doc)
   const artifact = await compilePlan(
@@ -834,7 +844,8 @@ export async function compileAssembly(input: unknown, opts: AssemblyCompileOptio
       assembly: doc,
       interpretation: interpreted.interpretation,
       cutFrames: resolved.plan.cuts.filter((c) => c.kind === 'hard').map((c) => c.frame),
-      ...(shotTrack ? { shotTrack: shotTrack.value } : {})
+      ...(shotTrack ? { shotTrack: shotTrack.value } : {}),
+      ...(cameraPlan ? { cameraPlan } : {})
     })
   )
 

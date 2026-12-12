@@ -4,7 +4,7 @@ import type { BuildArtifact, RenderPlan } from '@framegantry/schema'
 import { buildHyperframesArgv, renderArtifact } from '@framegantry/runtime'
 import type { SegmentRenderOptions, SegmentRenderOutput } from '@framegantry/runtime'
 import { encodeFrames, gradeLayersAndComposite, summarizeOutput } from '@framegantry/postprocess'
-import { lutToCube, readGradeChain } from '@framegantry/compiler'
+import { assertGradeBindingConsistency, lutToCube, readGradeChain } from '@framegantry/compiler'
 import type { AudioTarget, FilmResult, SegmentEncodeInput } from '@framegantry/postprocess'
 import {
   STRUCTURE_RECORD_DIR,
@@ -54,6 +54,8 @@ export async function renderFilm(
   // 两条调色臂都在这里接上，与 run() 共用同一套 runtime/postprocess 接线。
   const chain = readGradeChain(artifact)
   const layerBinding = readLayerCaptureBinding(artifact)
+  // 与 run() 同一条判据：链与绑定一份有一份无时不能静默走「无调色」路径。
+  assertGradeBindingConsistency(chain, layerBinding)
   const layerGrading = layerBinding !== undefined && (chain?.layers.length ?? 0) > 0
   if (layerGrading && o.format === 'none')
     throw new Error(

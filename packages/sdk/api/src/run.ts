@@ -9,13 +9,7 @@ import { scanSequence, openFrameSource, validateOutput } from '@framegantry/vali
 import type { RegionSpec } from '@framegantry/validator'
 import { gradeLayersAndComposite, postprocess, toolVersion } from '@framegantry/postprocess'
 import { resolveTheme, supersampleEnabled } from '@framegantry/compiler'
-import {
-  gradeDeclsFrom,
-  lutToCube,
-  readGradeChain,
-  resolveGradeChain,
-  resolveGradeDeclarations
-} from '@framegantry/compiler'
+import { assertGradeBindingConsistency, gradeChainOf, lutToCube } from '@framegantry/compiler'
 import { readLayerCaptureBinding } from '@framegantry/schema/internal/layers'
 import type { CaptureLayerId } from '@framegantry/schema/internal/layers'
 import { authoring } from '@framegantry/authoring'
@@ -313,8 +307,12 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
    * EXT-04：分层捕获绑定（只在编译期声明了层组作用域时存在）。
    * 层组调色在编码期生效，所以非 mp4 输出时明确拒绝——不产出「声明了却没生效」的帧序列。
    */
+  // 同一用途的声明只解一次：编译期已解算并挂在产物上；缺失时按同一份输入重算。
+  const gradeChain = gradeChainOf(c.artifact, c.plan, (id) => c.resolved.componentDirs.get(id))
   const layerBinding = readLayerCaptureBinding(c.artifact)
-  if (layerBinding && (opts.entry === 'render' || opts.entry === 'full') && opts.format !== 'mp4')
+  // 链与绑定必须同时成立或同时缺席：一份有一份无时不能静默走无调色路径。
+  assertGradeBindingConsistency(gradeChain, layerBinding)
+  if (gradeChain.layers.length > 0 && (opts.entry === 'render' || opts.entry === 'full') && opts.format !== 'mp4')
     throw new RefuseError('E_GRADE_LAYERS_REQUIRE_ENCODE', {
       what: '层组作用域调色（EXT-04）只接编码路径，本次输出是 png-sequence',
       why: '分层调色与按序合成发生在编码期；帧序列出口会给出一份「声明了却没生效」的帧，不能静默通过',
@@ -603,13 +601,8 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
             }))
           : undefined
       const outFile = join(opts.outDir, 'out.mp4')
-      // EXT-04：作用链只解一次（编译期已解过，这里读同一份）。
-      // 读不到时按同一份输入重算——结果必然相同，不构成第二条语义。
-      const chain =
-        readGradeChain(c.artifact) ??
-        resolveGradeChain(
-          gradeDeclsFrom(resolveGradeDeclarations(c.plan.assets ?? [], (id) => c.resolved.componentDirs.get(id)))
-        )
+      // EXT-04：作用链只解一次（上面已读/算过），这里用同一份。
+      const chain = gradeChain
       // 全片臂：计划里声明了 film 作用域的 LUT 才生效（含显示参考层，声明时已显式承认）。
       const filmGrade = chain.film
       let gradeCube: string | null = null

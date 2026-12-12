@@ -462,7 +462,7 @@ function docFor(row, slots, window) {
   }
   if (slots && Object.keys(slots).length > 0) node.slots = slots
   return {
-    assemblyVersion: 'qpa/1.0.0',
+    assemblyVersion: 'qpa/1.1.0',
     composition: {
       id: 'qp4-row-' + row.row,
       width: WIDTH,

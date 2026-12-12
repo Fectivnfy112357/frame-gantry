@@ -28,7 +28,7 @@ const pkg = JSON.parse(readFileSync(join(pkgDir, 'package.json'), 'utf8'))
 
 function doc(id, extras) {
   return {
-    assemblyVersion: 'qpa/1.0.0',
+    assemblyVersion: 'qpa/1.1.0',
     composition: { id: 'roots-' + id, width: 320, height: 180, fps: 24, durationFrames: 2, seed: 7 },
     theme: { base: 'dark-grid' },
     ...(extras ? { roots: { extras } } : {}),

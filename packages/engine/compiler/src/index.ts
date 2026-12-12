@@ -74,7 +74,12 @@ export {
   SUPERSAMPLE_PAGE_INLINE
 } from './supersample.ts'
 export { planAssets, copyAssets, assetMapOf, requiredAssetUrls } from './assets.ts'
-export { attachGradeChain, readGradeChain } from './color/binding.ts'
+export {
+  assertGradeBindingConsistency,
+  attachGradeChain,
+  gradeChainOf,
+  readGradeChain
+} from './color/binding.ts'
 export {
   gradeDeclsFrom,
   isIdentityLut,
@@ -173,6 +178,32 @@ export interface CompileSideChannel {
   bundleInputs: Record<string, string[]>
   /** 已上盘 bundle 的 inline sourcemap（键 = index.html 里引用的相对路径），供 ctx.raw 的 file:line 映射 */
   sourceMaps?: Record<string, string>
+}
+
+/**
+ * 轴对齐矩形并集是否盖满画幅（分层可分离性判据用）。
+ * 坐标压缩后逐格检查中点：格数受实例数约束，编译期一次性开销。
+ */
+function rectUnionCoversAll(
+  rects: ReadonlyArray<{ x: number; y: number; w: number; h: number }>,
+  width: number,
+  height: number
+): boolean {
+  if (rects.length === 0) return false
+  const xs = [...new Set([0, width, ...rects.flatMap((r) => [r.x, r.x + r.w])])]
+    .filter((v) => v >= 0 && v <= width)
+    .sort((a, b) => a - b)
+  const ys = [...new Set([0, height, ...rects.flatMap((r) => [r.y, r.y + r.h])])]
+    .filter((v) => v >= 0 && v <= height)
+    .sort((a, b) => a - b)
+  for (let i = 0; i < xs.length - 1; i++) {
+    for (let j = 0; j < ys.length - 1; j++) {
+      const cx = ((xs[i] as number) + (xs[i + 1] as number)) / 2
+      const cy = ((ys[j] as number) + (ys[j + 1] as number)) / 2
+      if (!rects.some((r) => cx > r.x && cx < r.x + r.w && cy > r.y && cy < r.y + r.h)) return false
+    }
+  }
+  return true
 }
 
 export async function compilePlan(
@@ -515,6 +546,26 @@ export async function compilePlan(
     const layers = CAPTURE_LAYER_ORDER.filter((id) => used.has(id))
     // 声明了却本片没有这一层：不允许「声明了但没有作用对象」的无声出片。
     const declared = new Set<CaptureLayerId>(gradeChain.layers.flatMap((l) => l.layers))
+    // ① three 画布把主题底色与后效烘进自身：与 backdrop 同时调色时，「只调这一层」不成立。
+    //    这不是普通遮挡——backdrop 的可见像素在 three 画布下已经被替换成烘入色。
+    if (declared.has('three') && declared.has('backdrop'))
+      throw new Error(
+        'E_GRADE_LAYERS_NOT_SEPARABLE: three 与 backdrop 不能同时作为独立层调色——' +
+          'three 画布把主题底色/后效烘进自身，backdrop 在覆盖区的像素已被它替换'
+      )
+    // ② three 盖满画幅时 backdrop 没有任何可见像素：单独调 backdrop 是空转，具名拒绝。
+    const threeBoxes = hostInstances
+      .filter((h) => h.hostLayer === 'three')
+      .map((h) => h.rect ?? { x: 0, y: 0, w: plan.compositionWidth, h: plan.compositionHeight })
+    if (
+      declared.has('backdrop') &&
+      threeBoxes.length > 0 &&
+      rectUnionCoversAll(threeBoxes, plan.compositionWidth, plan.compositionHeight)
+    )
+      throw new Error(
+        'E_GRADE_LAYERS_OCCLUDED: three 已覆盖整个画幅，backdrop 没有可见像素；' +
+          '单独调 backdrop 不会产生任何可见变化（这是遮挡，不是可分离的层）'
+      )
     const missing = [...declared].filter((id) => !used.has(id))
     if (missing.length > 0)
       throw new Error(

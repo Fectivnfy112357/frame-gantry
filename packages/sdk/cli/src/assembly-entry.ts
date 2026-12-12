@@ -18,7 +18,7 @@ const USAGE = [
   'usage: framegantry <render|preflight> --assembly <file.json> [--out <dir>] [--json] [--workers <n>]',
   '       framegantry inspect --media <film> [--structure <record.json>] [--out <runDir>] [--json]',
   '',
-  'candidate: qpa/1.0.0 是唯一的组件表达与唯一入口；没有 --project/--stdin/--components-dir/--primitive。',
+  'candidate: qpa/1.1.0 是唯一的组件表达与唯一入口；没有 --project/--stdin/--components-dir/--primitive。',
   'render/preflight 成功返回 12（候选链不产生发布合格结论）；图不可解释 11；用法错 20。',
   'inspect 是显式诊断，不是入口：0 完成 / 20 用法错 / 13 成片不可解码。'
 ].join('\n')
