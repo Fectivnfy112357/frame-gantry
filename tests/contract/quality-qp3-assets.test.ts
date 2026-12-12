@@ -113,12 +113,16 @@ test('CT-QC-11 素材：哈希/缺失/字节数锁定，脚本与扩展名越界
     /E_ASSET_UNSUPPORTED/
   )
 
-  // 字体：U-A 未到 → 未声明，不静默按支持处理
+  // 字体：免许可口径（用户已定）——合法字体字节按数据加载，不因许可/声明拒绝；
+  // 扩展名越界与可执行内容仍然拒（安全边界不随免许可放宽）。
   const ttf = Buffer.from([0, 1, 0, 0, 0, 0])
   const dir4 = makeDir('font', { 'assets/a.ttf': ttf })
+  assert.doesNotThrow(() => planAssets(planOf([entry('assets/a.ttf', ttf, 'font')]), { 'shot.assets': dir4 }))
+  const scriptedTtf = Buffer.from('<script>x</script>')
+  const dir4b = makeDir('font-script', { 'assets/a.ttf': scriptedTtf })
   assert.throws(
-    () => planAssets(planOf([entry('assets/a.ttf', ttf, 'font')]), { 'shot.assets': dir4 }),
-    /E_ASSET_UNDECLARED/
+    () => planAssets(planOf([entry('assets/a.ttf', scriptedTtf, 'font')]), { 'shot.assets': dir4b }),
+    /E_ASSET_UNSUPPORTED/
   )
 
   // glTF 需要扩展才能跑：拒绝（自定义 loader / 运行入口）

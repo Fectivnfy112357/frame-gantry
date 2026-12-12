@@ -46,6 +46,19 @@ export function framesToSecondsRange(
   return { start: range.startFrame / fps, end: (range.endFrame + 1) / fps }
 }
 
+/**
+ * **子帧**（QP3-04）的秒区间：只取 `[t, t+1)` 这一帧的时长，`t` 是绝对帧时（可为小数）。
+ *
+ * 为什么不能复用 `framesToSecondsRange`：那个函数的契约是「整数帧号 + 末帧含入」，
+ * 对小数帧时会多渲一帧、或者把 0.5 帧的窗口撑成一整帧——那正是「用同一整数帧冒充子帧」。
+ * 这里不取整、不复制：给 0.5 帧就只打开 0.5/fps 到 1.5/fps 这段。
+ */
+export function subFrameSecondsRange(time: number, fps: number): { start: number; end: number } {
+  if (!Number.isFinite(time)) throw new Error('E_SUBFRAME_TIME: time must be finite')
+  if (!Number.isFinite(fps) || fps <= 0) throw new Error('E_SUBFRAME_FPS: fps must be > 0')
+  return { start: time / fps, end: (time + 1) / fps }
+}
+
 export interface BuildArgvOptions {
   compositionFile: string
   outDir: string
@@ -55,6 +68,12 @@ export interface BuildArgvOptions {
   workers: number
   envDrift: boolean
   range?: { startFrame: number; endFrame: number }
+  /**
+   * 子帧渲染（QP3-04）：给一个**绝对帧时**（可为小数），只渲这一帧。
+   * 与 `range` 互斥；走这条分支时 `--start/--end` 来自 `subFrameSecondsRange`，
+   * 其余参数（含全部 REQUIRED_FLAGS）仍由本函数一处产出，argv 的产源不变。
+   */
+  subframe?: { time: number }
   /** 仅 fx- 夹具可用：故意丢掉某个 REQUIRED_FLAG，复现「宿主不达标仍 exit 0」。 */
   faultInjection?: { dropFlags: RequiredFlag[]; projectId?: string }
 }
@@ -84,7 +103,11 @@ export function buildHyperframesArgv(o: BuildArgvOptions): string[] {
   const preset = resolutionPresetFor(o.compositionWidth, o.compositionHeight)
   if (preset) argv.push('--resolution=' + preset)
 
-  if (o.range) {
+  if (o.subframe) {
+    if (o.range) throw new Error('E_SUBFRAME_RANGE: subframe and range are mutually exclusive')
+    const s = subFrameSecondsRange(o.subframe.time, o.fps)
+    argv.push('--start=' + String(s.start), '--end=' + String(s.end))
+  } else if (o.range) {
     const s = framesToSecondsRange(o.range, o.fps)
     argv.push('--start=' + String(s.start), '--end=' + String(s.end))
   }

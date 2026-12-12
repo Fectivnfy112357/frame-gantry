@@ -68,7 +68,7 @@ export async function renderFilm(
         if (!entry) throw new Error('E_LAYER_PAGE_UNBOUND: ' + layer)
         return buildHyperframesArgv({
           compositionFile: entry.file,
-          outDir: o.framesDir,
+          outDir: o.framesDir as string,
           fps: plan.fps,
           compositionWidth: plan.compositionWidth,
           compositionHeight: plan.compositionHeight,

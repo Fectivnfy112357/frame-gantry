@@ -360,7 +360,12 @@ function parseLayerLutDeclarationRaw(raw: RawLut, declaredSha256: string | null)
     if (typeof value !== 'string' || !(CAPTURE_LAYER_ORDER as readonly string[]).includes(value))
       throw new GradeError(
         'E_GRADE_LAYERS_UNKNOWN',
-        'lut ' + lut.id + ' declares unknown layer ' + JSON.stringify(value) + '; known: ' + CAPTURE_LAYER_ORDER.join(', ')
+        'lut ' +
+          lut.id +
+          ' declares unknown layer ' +
+          JSON.stringify(value) +
+          '; known: ' +
+          CAPTURE_LAYER_ORDER.join(', ')
       )
     const id = value as CaptureLayerId
     if (chosen.has(id))
@@ -392,7 +397,7 @@ export function gradeDeclsFrom(decls: readonly AnyLutDeclaration[]): GradeDecl[]
           ? { kind: 'film' as const, includesDisplayReference: true as const }
           : {
               kind: 'layers' as const,
-              layers: [...d.layers],
+              layers: [...(d as { layers: CaptureLayerId[] }).layers],
               includesDisplayReference: d.includesDisplayReference
             },
     order: i

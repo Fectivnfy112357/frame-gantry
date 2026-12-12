@@ -2,6 +2,8 @@ import type { RenderPlan } from '@framegantry/schema'
 import type { ThreeInstanceConfig } from './adapters/three.ts'
 import type { PixiInstanceConfig } from './adapters/pixi.ts'
 import { READY_AGGREGATION_SOURCE } from './ready.ts'
+import { FONT_READY_INLINE } from './font-ready.ts'
+import type { FontFactForPage } from './font-ready.ts'
 import { SUPERSAMPLE_POLICY, SUPERSAMPLE_PAGE_INLINE } from './supersample.ts'
 import { AUTHORING_PAGE_INLINE } from './authoring-channel.ts'
 import { DOM_ATOM_PAGE_INLINE } from './dom-atom.ts'
@@ -86,6 +88,16 @@ export interface HostTemplateInput {
    * 缺省（undefined）= 整片页，页面标记与行为逐位不变。
    */
   layerFilter?: CaptureLayerId
+  /**
+   * 子帧页（QP3-04）：宿主按**真实小数时间**绘制（`tl.time() * FPS`），不四舍五入到整数帧。
+   * 缺省 false = 整片页的绘制时间口径逐字不变（整数帧）。
+   */
+  subframe?: boolean
+  /**
+   * 主题声明的字体族（QP3-05）：给了就把「字体真的加载成这个族」并进 __ready；
+   * 缺省（没有声明字体）= 页面行为逐位不变。
+   */
+  fontFacts?: FontFactForPage[]
 }
 
 function esc(s: string): string {
@@ -104,6 +116,8 @@ function esc(s: string): string {
  */
 export function renderHostHtml(input: HostTemplateInput): string {
   const { plan, instances, scriptFiles, extraCss, layerFilter } = input
+  const fontFacts = input.fontFacts ?? []
+  const subframe = input.subframe === true
   // 分层页的页面底色必须透明：不透明底会把「其它层」当成黑色画进去，合成时无法分辨。
   // 铺底层（backdrop）页保留底色——它就是整片页里那块不可见的整帧背景。
   const transparentPage = layerFilter !== undefined && layerFilter !== 'backdrop'
@@ -274,7 +288,9 @@ export function renderHostHtml(input: HostTemplateInput): string {
       input.cameraTrack,
       input.responseTrack,
       input.candidate === true,
-      input.layerFilter
+      input.layerFilter,
+      fontFacts,
+      subframe
     ),
     '</script>',
     '</body></html>',
@@ -291,7 +307,9 @@ function bootstrap(
   cameraTrack: HostTemplateInput['cameraTrack'] = undefined,
   responseTrack: HostTemplateInput['responseTrack'] = undefined,
   candidate = false,
-  layerFilter: CaptureLayerId | undefined = undefined
+  _layerFilter: CaptureLayerId | undefined = undefined,
+  fontFacts: FontFactForPage[] = [],
+  subframe = false
 ): string {
   const data = instances.map((i) => ({
     p: i.instancePath,
@@ -460,8 +478,11 @@ function bootstrap(
     '      }',
     '    }',
     '  }',
+    // QP3-04：f 可以是**小数帧时**（子帧页）。整数键的查表（相机轨）必须落到帧号，
+    // 而 ctx 的 frameIndex / filmTime 保留真实时间——四舍五入会把子帧渲染成同一整数帧。
     '  function drawAt(f) {',
     '    window.__renderSdk.frame = f;',
+    '    var fk = Math.floor(f);',
     '    for (var k in components) {',
     '      var o = components[k];',
     '      var active = f >= o.inst.s && f < o.inst.e;',
@@ -475,7 +496,7 @@ function bootstrap(
     // EXT-09：盒体效果前提被违反时，这一帧不许出——静默空画面不能进成片。
     '      if (FATAL) throw FATAL;',
     // A03：位姿在组件 drawAt 之后、render 之前应用——声明的相机轨迹赢过组件自设的相机（压成一行，贴住宿主行数预算）。
-    '      if (o.threeApi && CAMERA_TRACK) { var pz = CAMERA_TRACK[f]; if (pz) { o.threeApi.camera.position.set(pz.position[0], pz.position[1], pz.position[2]); o.threeApi.camera.lookAt(pz.target[0], pz.target[1], pz.target[2]); if (typeof pz.fov === "number") { o.threeApi.camera.fov = pz.fov; o.threeApi.camera.updateProjectionMatrix(); } } }',
+    '      if (o.threeApi && CAMERA_TRACK) { var pz = CAMERA_TRACK[fk]; if (pz) { o.threeApi.camera.position.set(pz.position[0], pz.position[1], pz.position[2]); o.threeApi.camera.lookAt(pz.target[0], pz.target[1], pz.target[2]); if (typeof pz.fov === "number") { o.threeApi.camera.fov = pz.fov; o.threeApi.camera.updateProjectionMatrix(); } } }',
     '      if (o.threeApi) {',
     '        try { o.threeApi.render(f - o.inst.s); } catch (err4) { console.error("three render failed", k, err4 && err4.message); }',
     '      }',
@@ -605,8 +626,12 @@ function bootstrap(
     )
   } else {
     lines.push('  var state = { t: 0 };')
+    // 子帧页：不把时间折叠到整数帧（QP3-04 的「不用同一整数帧冒充子帧」）；
+    // 整片页保持原样，逐字不变。
     lines.push(
-      '  var tl = gsap.timeline({ paused: true, onUpdate: function(){ drawAt(Math.round(tl.time() * FPS)); } });'
+      subframe
+        ? '  var tl = gsap.timeline({ paused: true, onUpdate: function(){ drawAt(tl.time() * FPS); } });'
+        : '  var tl = gsap.timeline({ paused: true, onUpdate: function(){ drawAt(Math.round(tl.time() * FPS)); } });'
     )
     lines.push('  tl.to(state, { t: 1, duration: DURATION / FPS, ease: "none" });')
     lines.push('  window.__timelines = {};')
@@ -614,6 +639,11 @@ function bootstrap(
   }
 
   // §3.4 就绪聚合：所有 mount + 所有资产加载。失败一次报全；任一失败都不进入绘制。
+  // QP3-05：字体就绪进 __ready（单行，贴住宿主行数预算）。没有声明字体时 FONTS 为空，
+  // 这一行只多一次空循环，页面行为不变。
+  lines.push(
+    '  var FONTS = ' + JSON.stringify(fontFacts) + ';' + FONT_READY_INLINE + ' if (FONTS.length) __fgAwaitFonts(FONTS);'
+  )
   lines.push('  ' + READY_AGGREGATION_SOURCE)
   lines.push('  window.__renderSdk.ready = null;')
   lines.push(
@@ -624,7 +654,9 @@ function bootstrap(
   lines.push('      console.error("__renderSdk:ready-failed " + JSON.stringify(r.failures));')
   lines.push('      throw new Error("__ready failed: " + r.failures.join(" | "));')
   lines.push('    }')
-  lines.push('    drawAt(0);')
+  // QP3-05：首帧画完立刻用**实际渲染出的文本**验字形覆盖（浏览器自己的字体引擎判），
+  // 缺字不静默交给兜底字体；没有声明字体时这一步不执行。
+  lines.push('    drawAt(0); if (FONTS.length) __fgCheckFontCoverage();')
   lines.push('    return true;')
   lines.push('  });')
   lines.push('})();')

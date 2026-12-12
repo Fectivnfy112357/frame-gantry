@@ -18,7 +18,9 @@ test('UT-QP1-10 声明式作者入口与实现者夹具逐字节同图，坏声�
   // 正面：声明路径解析出的两组 SVG 与既有夹具完全一致（只有组级 clip id 前缀不同）。
   for (const delivery of ['initial', 'variant'] as const) {
     for (const frame of [0, 29, 100]) {
-      const resolved = renderDeclarationFrame(decl, delivery, frame, fonts)
+      // EXT-06 版本化：默认臂已按合成尺寸原生光栅化，与实现者夹具逐字节同图的是**历史 design 臂**；
+      // 该臂保留为对照，默认臂的形态由下面那条断言单独固定。
+      const resolved = renderDeclarationFrame(decl, delivery, frame, fonts, 'design')
       const reference = candidate(delivery, frame)
       assert.equal(resolved.groups[0]?.svg, firstSvg(reference), delivery + '/' + frame + ' main group')
       const water = (resolved.groups[1]?.svg ?? '')

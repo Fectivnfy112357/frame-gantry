@@ -70,6 +70,12 @@ export interface RunOptions {
   format?: 'png-sequence' | 'mp4'
   /** §4.3 G24 严格模式（调用者声明；受 spec:sync 约束，RenderPlan/Project 均不加字段） */
   strictIsolation?: boolean
+  /**
+   * QP3-04 的内部启用链（**没有 CLI 开关、没有公开动词**）：给了就编译出子帧页，
+   * 并按曝光计划逐时刻采样、预乘累加，最终帧取累加结果。缺省无 = 一次都不跑。
+   * 授权位仍由 `exposureCapturePlan` 判定，未授权直接拒绝。
+   */
+  motionBlur?: { samples: number; shutter?: number; authorized: boolean }
   /** 调用者提供的服务器访问日志路径（缺省 <outDir>/access.log） */
   accessLogPath?: string
   /** G25④ 的跨主题契约报告路径（缺省 components/registry/contract-tests.json） */
@@ -203,6 +209,7 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
   if (opts.registerBaseline && !BASELINE_ID_RE.test(opts.registerBaseline))
     throw new Error('E_BASELINE_ID: invalid baseline id ' + opts.registerBaseline)
   const c = await compile(input, {
+    ...(opts.motionBlur ? { subframe: true } : {}),
     root: opts.root,
     outDir: opts.outDir,
     envDrift: opts.envDrift,
@@ -325,10 +332,7 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
     throw new RefuseError('E_GRADE_LAYERS_REQUIRE_ENCODE', {
       what: '层组作用域调色（EXT-04）只接编码路径，本次输出是 png-sequence',
       why: '分层调色与按序合成发生在编码期；帧序列出口会给出一份「声明了却没生效」的帧，不能静默通过',
-      alternatives: [
-        '改用 --format=mp4',
-        '去掉 LUT 资产的 layers 声明（1.1.0）后按整片/场景口径使用'
-      ]
+      alternatives: ['改用 --format=mp4', '去掉 LUT 资产的 layers 声明（1.1.0）后按整片/场景口径使用']
     })
 
   /** G28 候选报告：C 段先用探针构造（G11b 需要「期望版本」），渲染后再补齐 flags/captureMode */
@@ -402,6 +406,8 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
   let secondRun: Awaited<ReturnType<typeof renderArtifact>>['second'] | undefined
   /** B7：分段明细（未编码态），segments.json 的帧侧来源 */
   let segmentOutcomes: Awaited<ReturnType<typeof renderArtifact>>['segments'] = []
+  /** QP3-04：曝光采样产物（默认无）。给了才可能非 undefined——没有任何 CLI 开关会打开它。 */
+  let exposureOutput: Awaited<ReturnType<typeof renderArtifact>>['exposure']
   /** B7：分段编码报告（编码态），segments.json 的成片侧来源 */
   let encodedSegments: Array<{ index: number; file: string | null; frames: number }> | undefined
   if (partialRender) skipStages(['M', 'P'])
@@ -457,12 +463,25 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
           ? { selfCompare: opts.selfCompare }
           : {}),
       ...(opts.faults ? { faults: opts.faults } : {}),
-      ...(opts.accessLogPath ? { requestsLogPath: opts.accessLogPath } : {})
+      ...(opts.accessLogPath ? { requestsLogPath: opts.accessLogPath } : {}),
+      // QP3-04：内部运动模糊链——采样数/快门只由调用方给，这里不造默认预算；
+      // 镜头边界取整片（分段时 runtime 会明确拒绝，不猜窗口）。
+      ...(opts.motionBlur
+        ? {
+            exposure: {
+              samples: opts.motionBlur.samples,
+              shutter: opts.motionBlur.shutter ?? 0.5,
+              authorized: opts.motionBlur.authorized,
+              shot: { start: 0, end: c.plan.durationFrames - 1 }
+            }
+          }
+        : {})
     })
     first = rendered.first
     secondHashes = rendered.secondHashes
     secondRun = rendered.second
     segmentOutcomes = rendered.segments
+    exposureOutput = rendered.exposure
     mark('S6', tRender)
 
     // B2：只渲一个片段时，整片判据（G14 帧数 / G17 完整性 / G19 切点）的输入本就不完整，
@@ -546,6 +565,16 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
    * 交付包与编码后的输出检查必须读这里，不能拿捕获帧冒充合成帧。
    */
   let finalFrames: { dir: string; count: number; sha256: string[] } | undefined
+  // QP3-04：曝光采样一旦跑过，**最终画面**就是累加后的帧（捕获帧 first 仍是普通捕获那一次，
+  // 凭据、日志、门禁输入都读它）。这里按与合成帧同一口径取身份：目录 + 扫描出的逐帧哈希。
+  if (exposureOutput) {
+    const scannedExposure = scanFrames(exposureOutput.dir)
+    finalFrames = {
+      dir: exposureOutput.dir,
+      count: scannedExposure.count,
+      sha256: scannedExposure.frameFileSha256 ?? []
+    }
+  }
   let media:
     | {
         path: string
@@ -694,10 +723,7 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
             finalFrames = { dir: finalDir, count: scannedFinal.count, sha256: scannedFinal.frameFileSha256 ?? [] }
             if (first.frames.count > 0 && finalFrames.count !== first.frames.count)
               throw new Error(
-                'E_FINAL_FRAME_COUNT: composited ' +
-                  finalFrames.count +
-                  ' frames, captured ' +
-                  first.frames.count
+                'E_FINAL_FRAME_COUNT: composited ' + finalFrames.count + ' frames, captured ' + first.frames.count
               )
             writeFileSync(
               join(opts.outDir, 'grade-layers.json'),
@@ -762,10 +788,7 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
             }
             if (first.frames.count > 0 && finalFrames.count !== first.frames.count)
               throw new Error(
-                'E_FINAL_FRAME_COUNT: composited ' +
-                  finalFrames.count +
-                  ' frames, captured ' +
-                  first.frames.count
+                'E_FINAL_FRAME_COUNT: composited ' + finalFrames.count + ' frames, captured ' + first.frames.count
               )
             writeFileSync(
               join(opts.outDir, 'grade-layers.json'),

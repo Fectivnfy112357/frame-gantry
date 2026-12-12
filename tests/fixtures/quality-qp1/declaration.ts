@@ -293,7 +293,7 @@ export function renderDeclarationFrame(
   deliveryName: string,
   frame: number,
   fonts: readonly FontTable[],
-  basis: 'design' | 'composition' = 'design'
+  basis: 'design' | 'composition' = 'composition'
 ): ResolvedFrame {
   if (!decl || decl.version !== 'qp1-decl-v1') fail('E_DECL_VERSION', '/version', 'expected qp1-decl-v1')
   if (!Number.isFinite(decl.fps) || decl.fps <= 0) fail('E_DECL_FPS', '/fps', 'expected positive fps')
@@ -309,14 +309,18 @@ export function renderDeclarationFrame(
   const groups = decl.groups.map((group, g) => {
     const resolved = atomsOf(decl, group, frame, fonts, phase)
     const clip = group.clip ? (nums(group.clip, 4, 'E_DECL_CLIP', '/' + group.id + '/clip') as unknown as Rect) : undefined
-    // 两种采样基准：design = 按设计尺寸出 SVG 再 CSS 放大（实现者夹具口径）；composition = SVG 自己按画幅
-    // 光栅化（viewBox 仍是设计尺寸）。后者用于和历史侧「直接在合成尺寸画布上绘制」对齐比较。
+    // 两种采样基准：
+    //  · design（基准 A）：按设计尺寸出 SVG，再用 CSS scale 放大——位图重采样，边缘由缩放滤波决定；
+    //  · composition（基准 B）：SVG 的**设备尺寸**取 containPanel 的精确小数摆放（1.125 下高度 202.5），
+    //    viewBox 仍是设计尺寸 → 浏览器在合成分辨率上直接光栅化矢量，且设计盒外内容照旧被裁掉。
+    //    这与历史侧「直接在合成尺寸画布上 translate+scale+clip」同基准（比较日志里 4/4 pass）。
+    const gfit = containPanel([width, height], [resolved.design[0], resolved.design[1]], 0)
     const svg =
       basis === 'composition'
-        ? renderVectorAtoms(resolved.design[0], resolved.design[1], resolved.atoms, clip).replace(
-            'x="0" y="0" width="' + resolved.design[0] + '" height="' + resolved.design[1] + '"',
-            'width="' + width + '" height="' + height + '" viewBox="0 0 ' + resolved.design[0] + ' ' + resolved.design[1] + '"'
-          )
+        ? renderVectorAtoms(resolved.design[0], resolved.design[1], resolved.atoms, clip, {
+            width: gfit.bounds[2],
+            height: gfit.bounds[3]
+          })
         : renderVectorAtoms(resolved.design[0], resolved.design[1], resolved.atoms, clip)
     return {
       id: group.id,
@@ -325,17 +329,17 @@ export function renderDeclarationFrame(
   })
   const [x, y] = fit.bounds
   if (basis === 'composition') {
-    // 合成基准：不靠 CSS 放大，SVG 直接铺满画幅，留白即背景
+    // 合成基准：不靠 CSS 放大，每个组的 SVG 都在自己的小数摆放矩形上原生光栅化，
+    // 组间只差绝对定位；留白即背景（与历史侧画布的 translate 同源）。
     const body = groups
-      .map((g, i) =>
-        i === 0
-          ? g.svg
-          : '<div style="position:absolute;inset:0">' +
-            g.svg.replace(
-              'x="0" y="0" width="' + dw + '" height="' + dh + '"',
-              'width="' + width + '" height="' + height + '" viewBox="0 0 ' + dw + ' ' + dh + '"'
-            ) +
-            '</div>'
+      .map((g) =>
+        '<div style="position:absolute;left:' +
+        fit.bounds[0] +
+        'px;top:' +
+        fit.bounds[1] +
+        'px">' +
+        g.svg +
+        '</div>'
       )
       .join('')
     return {

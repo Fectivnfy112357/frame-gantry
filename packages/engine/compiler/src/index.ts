@@ -28,8 +28,9 @@ import {
 } from './adapters/pixi.ts'
 import { RASTER_ADAPTER_ENTRY, RASTER_VENDOR_FILE } from './adapters/raster.ts'
 import { planAssets, copyAssets, assetMapOf, requiredAssetUrls } from './assets.ts'
+import { assertAssetUsable } from './asset-support.ts'
 import { gradeDeclsFrom, resolveGradeDeclarations, resolveGradeChain } from './color/grade.ts'
-import type { LutRecord } from './color/grade.ts'
+
 import { attachGradeChain } from './color/binding.ts'
 import {
   CAPTURE_LAYER_ORDER,
@@ -37,8 +38,11 @@ import {
   attachLayerCaptureBinding,
   layerPlanDigestOf
 } from '@framegantry/schema/internal/layers'
-import type { CaptureLayerId } from '@framegantry/schema/internal/layers'
+import type { CaptureLayerId, LayerCaptureEntry } from '@framegantry/schema/internal/layers'
 import { renderHostHtml } from './host-template.ts'
+import { attachExposurePage } from './exposure-page.ts'
+import { coversCodepoint, readFontFacts } from './font-file.ts'
+import type { FontFactForPage } from './font-ready.ts'
 import type { ResponseFrameValue } from './response-track.ts'
 import { PRIMITIVES_VENDOR_FILE, resolvePrimitiveModules } from './primitives/custom.ts'
 import { computeClosure } from './closure.ts'
@@ -55,6 +59,20 @@ export type { VisibilityVariant } from './assembly-variant.ts'
 export { assertNoBarrel } from './closure.ts'
 export { renderHostHtml } from './host-template.ts'
 export { resolvePanel } from './adapters/raster.ts'
+export {
+  MOTION_BLUR_DEFAULT_ENABLED,
+  ExposureError,
+  accumulatePremultiplied,
+  analyticCoverage,
+  assertMotionBlurAllowed,
+  exposureCapturePlan,
+  exposureSamples,
+  resolveExposureWindow
+} from './exposure.ts'
+export type { ExposureCapturePlan, ExposureRequest, ExposureSample, ResolvedWindow, ShotBounds } from './exposure.ts'
+// 颜色空间的唯一产源（compiler/src/color/v1.ts）：曝光累加用同一对编解码，不另写一份 gamma。
+export { decodeSrgbV1, encodeSrgbV1, encodeSrgb8V1 } from './color/v1.ts'
+export { attachExposurePage, readExposurePage } from './exposure-page.ts'
 export { lintSource, lintThemeSources, isRegisteredFinding } from './lint-theme.ts'
 export type { LintThemeSource } from './lint-theme.ts'
 export type { LintThemeFinding } from './lint-theme-types.ts'
@@ -75,12 +93,7 @@ export {
   SUPERSAMPLE_PAGE_INLINE
 } from './supersample.ts'
 export { planAssets, copyAssets, assetMapOf, requiredAssetUrls } from './assets.ts'
-export {
-  assertGradeBindingConsistency,
-  attachGradeChain,
-  gradeChainOf,
-  readGradeChain
-} from './color/binding.ts'
+export { assertGradeBindingConsistency, attachGradeChain, gradeChainOf, readGradeChain } from './color/binding.ts'
 export {
   gradeDeclsFrom,
   isIdentityLut,
@@ -150,6 +163,27 @@ export interface CompileOptions {
   responseTrack?: Record<string, Record<number, ResponseFrameValue>>
   /** 候选面（QP4-04）：不注入项目级自定义原语、不向组件暴露宿主元素/作者 raw。 */
   candidate?: boolean
+  /**
+   * 子帧页（QP3-04）：另出一页 `index.exposure.html`，绘制时间不折叠到整数帧。
+   * 缺省 false = 不产该页，整片页与既有产物逐位不变。
+   */
+  subframe?: boolean
+}
+
+/** 收集实例 slots 里的声明文本（深度有限，避免把整棵数据当文本）。 */
+function collectSlotText(value: unknown, depth: number, out: string[]): void {
+  if (depth > 3) return
+  if (typeof value === 'string') {
+    if (value.length > 0) out.push(value)
+    return
+  }
+  if (Array.isArray(value)) {
+    for (const v of value) collectSlotText(v, depth + 1, out)
+    return
+  }
+  if (value && typeof value === 'object') {
+    for (const v of Object.values(value as Record<string, unknown>)) collectSlotText(v, depth + 1, out)
+  }
 }
 
 function globalNameFor(index: number): string {
@@ -251,7 +285,13 @@ function threeWindowFacts(
       frame: f,
       next,
       active: active.length,
-      covers: active.length > 0 && rectUnionCoversAll(active.map((h) => h.rect ?? full), width, height)
+      covers:
+        active.length > 0 &&
+        rectUnionCoversAll(
+          active.map((h) => h.rect ?? full),
+          width,
+          height
+        )
     })
   }
   return out
@@ -519,9 +559,11 @@ export async function compilePlan(
     }
   })
 
-
-  const fontCss = emitFontFaces(opts.theme, opts.themeId, opts.repoRoot, workDir, opts.themeFonts)
-  const themeCss = (opts.themeCss ?? themeToCss(opts.theme)) + (fontCss ? '\n' + fontCss : '')
+  // 声明文本：项目里写在实例 slots 里的字符串（组件运行时可能再拼，那部分由页面侧按实际文本判）。
+  const declaredTexts: string[] = []
+  for (const inst of instances) collectSlotText(inst.slots, 0, declaredTexts)
+  const fontResult = emitFontFaces(opts.theme, opts.themeId, opts.repoRoot, workDir, opts.themeFonts, declaredTexts)
+  const themeCss = (opts.themeCss ?? themeToCss(opts.theme)) + (fontResult.css ? '\n' + fontResult.css : '')
   const mediaList = (plan as unknown as { mediaTracks?: Array<{ src: string; role: string }> }).mediaTracks ?? []
   const media = mediaList.map((m, i) => {
     const abs = join(opts.repoRoot, m.src)
@@ -550,7 +592,9 @@ export async function compilePlan(
     faults: opts.faults,
     ...(opts.cameraTrack ? { cameraTrack: opts.cameraTrack } : {}),
     ...(opts.responseTrack ? { responseTrack: opts.responseTrack } : {}),
-    ...(opts.candidate ? { candidate: true } : {})
+    ...(opts.candidate ? { candidate: true } : {}),
+    // QP3-05：字体事实（cmap 区间 + advance）随页下发：加载、逐字符覆盖、宽度都按它判。
+    ...(fontResult.facts.length > 0 ? { fontFacts: fontResult.facts } : {})
   }
   const html = renderHostHtml(hostInput)
   writeFileSync(join(workDir, 'index.html'), html)
@@ -669,7 +713,30 @@ export async function compilePlan(
           missing.join(', ') +
           '，但本片没有这些层的任何实例；不允许静默产出一份「声明了却没作用对象」的成片'
       )
-    const entries: Partial<Record<CaptureLayerId, { file: string; digest: string }>> = {}
+    // 每层「没有实例活动」的绝对帧区间：透明捕获的证明只落在这里（空窗口必须全透明）。
+    // 活动窗口口径与宿主 drawAt 一致：f ∈ [startFrame, endFrame)。
+    const emptyWindowsOf = (id: CaptureLayerId): Array<{ start: number; end: number }> => {
+      const covered = new Uint8Array(Math.max(0, plan.durationFrames))
+      for (const h of hostInstances) {
+        if (h.hostLayer !== id) continue
+        const from = Math.max(0, h.startFrame)
+        const to = Math.min(plan.durationFrames - 1, h.endFrame - 1)
+        for (let f = from; f <= to; f++) covered[f] = 1
+      }
+      const out: Array<{ start: number; end: number }> = []
+      let open = -1
+      for (let f = 0; f < covered.length; f++) {
+        if (covered[f] === 0) {
+          if (open < 0) open = f
+        } else if (open >= 0) {
+          out.push({ start: open, end: f - 1 })
+          open = -1
+        }
+      }
+      if (open >= 0) out.push({ start: open, end: covered.length - 1 })
+      return out
+    }
+    const entries: Partial<Record<CaptureLayerId, LayerCaptureEntry>> = {}
     for (const id of layers) {
       // 透明捕获**逐实例**判：只有在该帧段活动的 three 实例才切，不是「一处命中整页全切」。
       // 其它层的页字节不变，整片页永不走这条分支。
@@ -679,9 +746,7 @@ export async function compilePlan(
               ...hostInput,
               layerFilter: id,
               instances: hostInput.instances.map((i) =>
-                i.three && instanceNeedsAlpha(i)
-                  ? { ...i, three: { ...i.three, captureAlpha: true } }
-                  : i
+                i.three && instanceNeedsAlpha(i) ? { ...i, three: { ...i.three, captureAlpha: true } } : i
               )
             }
           : { ...hostInput, layerFilter: id }
@@ -691,7 +756,7 @@ export async function compilePlan(
       entries[id] = {
         file,
         digest: sha256Hex(page),
-        ...(id === 'three' && needsSeparatedCapture ? { captureAlpha: true } : {})
+        ...(id === 'three' && needsSeparatedCapture ? { captureAlpha: true, emptyWindows: emptyWindowsOf(id) } : {})
       }
     }
     attachLayerCaptureBinding(artifact, {
@@ -700,6 +765,13 @@ export async function compilePlan(
       entries,
       layerPlanDigest: layerPlanDigestOf({ layers, entries })
     })
+  }
+
+  // QP3-04：子帧页只在编译选项显式要求时多产一份（内部运动模糊链）；整片页不受影响。
+  if (opts.subframe === true) {
+    const exposureFile = join(workDir, 'index.exposure.html')
+    writeFileSync(exposureFile, renderHostHtml({ ...hostInput, subframe: true }))
+    attachExposurePage(artifact, exposureFile)
   }
 
   return artifact
@@ -717,14 +789,28 @@ export function emitFontFaces(
   themeId: string,
   repoRoot: string,
   workDir: string,
-  fonts?: Array<{ family: string; src: string; weight?: string; style?: string }>
-): string {
-  if (!fonts || fonts.length === 0) return ''
+  fonts?: Array<{ family: string; src: string; weight?: string; style?: string }>,
+  declaredTexts: readonly string[] = []
+): { css: string; facts: FontFactForPage[] } {
+  if (!fonts || fonts.length === 0) return { css: '', facts: [] }
   mkdirSync(join(workDir, 'assets'), { recursive: true })
   const lines: string[] = []
+  const facts: FontFactForPage[] = []
+  const themeDir = join(repoRoot, 'components/themes', themeId)
   for (const f of fonts) {
-    const src = join(repoRoot, 'components/themes', themeId, f.src)
+    const src = join(themeDir, f.src)
     const base = '/' + f.src.split('/').pop()
+    // 路径范围：字体必须落在主题目录内（`../` 逃逸不因为「文件恰好存在」被放行）
+    if (!src.startsWith(themeDir + '/'))
+      throw new Error(
+        'E_FONT_PATH: theme ' +
+          themeId +
+          ' declares font "' +
+          f.family +
+          '" at ' +
+          f.src +
+          ' which escapes the theme directory'
+      )
     if (!existsSync(src))
       throw new Error(
         'E_FONT_FILE_MISSING: theme ' +
@@ -735,6 +821,31 @@ export function emitFontFaces(
           f.src +
           ' but the file is not on disk; a @font-face pointing at a missing file is a 404 and the run silently falls back to another family'
       )
+    // 格式 / 字节 / 无可执行内容：与 manifest 资产同一套判据（kind = font），不另立一份规则。
+    // 许可仍不在引擎判定范围——这里只判「这份字节能不能当字体加载」。
+    assertAssetUsable({ kind: 'font', logicalPath: f.src, bytes: readFileSync(src) })
+    // 字形覆盖：读字体自己的 cmap 判**声明文本**。这是编译期能证明的那一半；
+    // 运行期那一半在页面里对**实际渲染出来的文本**再判一次（见 font-ready.ts）。
+    const parsed = readFontFacts(src)
+    for (const text of declaredTexts) {
+      for (const ch of text) {
+        const cp = ch.codePointAt(0) ?? 0
+        if (cp === 10 || cp === 13 || cp === 32) continue
+        if (!coversCodepoint(parsed, cp))
+          throw new Error(
+            'E_FONT_GLYPH_MISSING: theme ' +
+              themeId +
+              ' font "' +
+              f.family +
+              '" (' +
+              parsed.format +
+              ') has no glyph for U+' +
+              cp.toString(16).toUpperCase() +
+              ' used by declared text ' +
+              JSON.stringify(text.slice(0, 24))
+          )
+      }
+    }
     copyFileSync(src, join(workDir, 'assets', f.src.split('/').pop() as string))
     lines.push(
       '@font-face { font-family: "' +
@@ -744,10 +855,21 @@ export function emitFontFaces(
         '");' +
         (f.weight ? ' font-weight: ' + f.weight + ';' : '') +
         (f.style ? ' font-style: ' + f.style + ';' : '') +
+        // 首帧必须等真实字体：block 让未加载完时不进入回退渲染（回退字族的字宽不同，
+        // 排版会整体偏移且不报错）。就绪判定在 __ready 的 FONTS 通道里。
+        ' font-display: block;' +
         ' }'
     )
+    facts.push({
+      family: f.family,
+      ...(f.weight ? { weight: f.weight } : {}),
+      ...(f.style ? { style: f.style } : {}),
+      unitsPerEm: parsed.unitsPerEm,
+      ranges: parsed.ranges,
+      advances: parsed.advances
+    })
   }
-  return lines.join('\n')
+  return { css: lines.join('\n'), facts }
 }
 
 export function cssVarName(token: string): string {

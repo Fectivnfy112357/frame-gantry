@@ -134,11 +134,7 @@ function assertExactSequence(dir: string, role: string, kind: 'input' | 'output'
   const first = numbers[0] as number
   const last = numbers[numbers.length - 1] as number
   const want = expected ?? last
-  const exact =
-    numbers.length === want &&
-    first === 1 &&
-    last === want &&
-    numbers.every((n, i) => n === i + 1)
+  const exact = numbers.length === want && first === 1 && last === want && numbers.every((n, i) => n === i + 1)
   if (!exact)
     throw new LayerCompositeError(
       'E_LAYER_COMPOSITE_SEQUENCE_' + kind.toUpperCase(),

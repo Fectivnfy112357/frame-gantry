@@ -175,8 +175,39 @@ export function pathAtom(input: PathInput): VectorAtom {
   return atom(d, input.fill, input.stroke)
 }
 
-export function renderVectorAtoms(width: number, height: number, atoms: readonly VectorAtom[], clip?: Rect): string {
-  const size = rectAttributes([0, 0, width, height])
+/**
+ * 根 SVG 的原生光栅化摆放（EXT-06）。
+ *
+ * 给了 frame 就按**设备尺寸**出根元素，而 viewBox 仍是设计尺寸——于是浏览器在合成分辨率上
+ * 直接光栅化这份矢量（每条边按真实覆盖取抗锯齿），而不是先按设计尺寸画一遍再 CSS 放大
+ * （那是对位图做重采样）。宽高可以是小数（1.125 倍下就是 202.5 这种），不取整。
+ *
+ * 不给 frame 时输出与既有形态逐字相同（`x/y/width/height` = 设计尺寸）。
+ * 尺寸由 `containPanel`（authoring/src/geometry/relative-panel.ts）给出，这里不重算摆放。
+ */
+export interface VectorFrame {
+  /** 设备像素宽（可为小数） */
+  width: number
+  /** 设备像素高（可为小数） */
+  height: number
+}
+
+function frameAttributes(frame: VectorFrame, designWidth: number, designHeight: number): string {
+  if (!Number.isFinite(frame.width) || !(frame.width > 0) || !Number.isFinite(frame.height) || !(frame.height > 0))
+    throw new Error('E_VECTOR_FRAME: expected positive device size')
+  return (
+    'width="' + frame.width + '" height="' + frame.height + '" viewBox="0 0 ' + designWidth + ' ' + designHeight + '"'
+  )
+}
+
+export function renderVectorAtoms(
+  width: number,
+  height: number,
+  atoms: readonly VectorAtom[],
+  clip?: Rect,
+  frame?: VectorFrame
+): string {
+  const size = frame ? frameAttributes(frame, width, height) : rectAttributes([0, 0, width, height])
   const defs = clip ? ['<clipPath id="vp-clip"><rect ' + rectAttributes(clip) + '/></clipPath>'] : []
   const shapes = atoms
     .map((value, index) => {

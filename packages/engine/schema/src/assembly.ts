@@ -315,12 +315,8 @@ const cameraPlanSchema = z.strictObject({
         from: z.number().finite().optional(),
         to: z.number().finite().optional(),
         ease: z.string().min(1).max(40).optional(),
-        lookAt: z
-          .strictObject({ kind: z.enum(['point', 'entity', 'layer']), at: vec3Schema })
-          .optional(),
-        dof: z
-          .strictObject({ focus: z.number(), aperture: z.number(), range: z.number() })
-          .optional()
+        lookAt: z.strictObject({ kind: z.enum(['point', 'entity', 'layer']), at: vec3Schema }).optional(),
+        dof: z.strictObject({ focus: z.number(), aperture: z.number(), range: z.number() }).optional()
       })
     )
     .min(1)

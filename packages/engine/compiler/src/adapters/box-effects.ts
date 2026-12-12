@@ -138,7 +138,6 @@ export function attachBoxEffects(three: ThreeBoxRuntime, spec: BoxEffects) {
   }
 }
 
-
 /** 宿主声明相机的一位姿（与宿主 CAMERA_TRACK 同形：位置、目标、视场角）。 */
 export interface CameraPose {
   position: readonly number[]
@@ -185,8 +184,7 @@ export function assertBoxEffectsCameraPoses(
   const volume = spec.volume
   const near = Number(projection.near)
   // 近裁面缺值时不静默跳过深度下界：那等于把「看不见」当成「没检查」。
-  if (!Number.isFinite(near) || near < 0)
-    throw new Error('E_BOX_EFFECTS: camera near plane is not finite')
+  if (!Number.isFinite(near) || near < 0) throw new Error('E_BOX_EFFECTS: camera near plane is not finite')
   for (const pose of poses) {
     const p = pose.position
     const t = pose.target
@@ -194,16 +192,18 @@ export function assertBoxEffectsCameraPoses(
     const fov = typeof pose.fov === 'number' ? pose.fov : projection.fov
     if (![p?.[0], p?.[1], p?.[2], t?.[0], t?.[1], t?.[2], fov].every((n) => Number.isFinite(n)))
       throw new Error('E_BOX_EFFECTS: camera pose is not finite')
-    const eyeZ = p[2]
+    const eyeX = p[0] as number
+    const eyeY = p[1] as number
+    const eyeZ = p[2] as number
     // 前提 1：对齐 −Z 切片模型——按**真实视线方向**判，不按目标坐标判。
     // 切片面在世界 x/y 上居中，所以相机横向位置必须落在轴上；方向取 target − position：
     // 目标是相机 −Z 一侧同轴上的任意一点都成立（看不看原点无关），
     // 同轴朝 +Z 或零向量（目标与相机重合）不成立。
-    if (Math.abs(p[0]) > 1e-6 || Math.abs(p[1]) > 1e-6)
+    if (Math.abs(eyeX) > 1e-6 || Math.abs(eyeY) > 1e-6)
       throw new Error('E_BOX_EFFECTS: camera pose is not aligned with the -Z slice model')
-    const dx = t[0] - p[0]
-    const dy = t[1] - p[1]
-    const dz = t[2] - p[2]
+    const dx = (t[0] as number) - eyeX
+    const dy = (t[1] as number) - eyeY
+    const dz = (t[2] as number) - eyeZ
     const len = Math.hypot(dx, dy, dz)
     if (len <= 1e-6) throw new Error('E_BOX_EFFECTS: camera pose has a zero view direction')
     const tol = 1e-6 * len
@@ -214,8 +214,7 @@ export function assertBoxEffectsCameraPoses(
     // 线网/遮挡是原生三维盒，落在相机前后只是正常裁剪，不是静默空画面，因此不拿它们拒绝
     //（挂载期的世界盒静态校验仍然覆盖它们）。
     const depth = eyeZ - volume.max[2]
-    if (depth <= near)
-      throw new Error('E_BOX_EFFECTS: camera pose puts the slice plane inside the near plane')
+    if (depth <= near) throw new Error('E_BOX_EFFECTS: camera pose puts the slice plane inside the near plane')
     if (depth >= far) throw new Error('E_BOX_EFFECTS: camera pose puts the slice plane beyond the far plane')
     // 前提 3：静止——投影只算一次，轨上位姿必须与算投影的那台相机一致。
     if (Math.abs(eyeZ - projection.eyeZ) > 1e-6)

@@ -30,6 +30,14 @@ export interface LayerCaptureEntry {
    * 这正是「只改 WebGL alpha 就假定正确」会漏掉的一步。缺省 = 不透明，行为不变。
    */
   captureAlpha?: boolean
+  /**
+   * 该层**没有任何实例活动**的绝对帧区间（闭区间）。透明捕获的证明只落在这里：
+   * 空窗口里画面必须是全透明，出现不透明像素就说明宿主把底色烘进了截图。
+   *
+   * 为什么不用「某些帧有不透明以下的覆盖」当证明：几何体确实可能铺满画幅（合法遮挡），
+   * 那种帧全不透明是对的；而空窗口的不透明没有第二种解释。
+   */
+  emptyWindows?: Array<{ start: number; end: number }>
 }
 
 export interface LayerCaptureBinding {

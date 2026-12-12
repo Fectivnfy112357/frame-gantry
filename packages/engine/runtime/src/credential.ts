@@ -233,8 +233,7 @@ export function segmentReuseVerdict(input: {
       // 键集合必须与绑定完全一致：多一层、少一层都不是同一次捕获。
       const sameKeys = (a: readonly string[], b: readonly string[]) =>
         a.length === b.length && a.every((k, i) => k === b[i])
-      if (!sameKeys(presentIds, wantIds) || !sameKeys(metaIds, wantIds))
-        return { reuse: false, reason: 'layers' }
+      if (!sameKeys(presentIds, wantIds) || !sameKeys(metaIds, wantIds)) return { reuse: false, reason: 'layers' }
       for (const id of wantIds) {
         if (present[id] !== input.frames) return { reuse: false, reason: 'layers' }
         if (meta.layerFrames?.[id] !== input.frames) return { reuse: false, reason: 'layers' }

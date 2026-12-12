@@ -84,18 +84,15 @@ function stageCapabilityFlag(stage: AssemblyStage): 'requiresThree' | 'requiresP
  * 建议臂 = 清单能力旗标齐、且**不是当前被拒的那一档**的阶段。
  * 只改建议文案：准入判定、错误码与退出码都不动。
  */
-function suggestedStages(
-  manifest: ComponentManifest,
-  allowed: readonly AssemblyStage[],
-  rejected: AssemblyStage
-): AssemblyStage[] {
+function suggestedStages(manifest: ComponentManifest, allowed: readonly string[], rejected: string): string[] {
+  // 建议臂必须自己也能通过：mixed 模态允许 three，但没声明 capabilities.requiresThree 的组件
+  // 改到 three 仍会被同一条能力判据拒——把 three 建议回去就是自指（EXT-01）。
   return allowed.filter((stage) => {
     if (stage === rejected) return false
-    const flag = stageCapabilityFlag(stage)
-    return flag === null || manifest.capabilities[flag] === true
+    const flag = stageCapabilityFlag(stage as AssemblyStage)
+    return flag ? manifest.capabilities[flag] === true : true
   })
 }
-
 function stageError(
   node: AssemblyNode,
   pointer: string,

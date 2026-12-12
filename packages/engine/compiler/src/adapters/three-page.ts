@@ -424,7 +424,8 @@ export function installThreeRuntime(win: ThreeHostWindow): {
     // 透明捕获不写 scene.background：它就是被烘进这一块的主题底色。清屏 alpha 置 0，
     // 这一块只交出几何体的覆盖，背景交给 backdrop 层——这是「独立调色」成立的前提。
     // 不透明捕获（缺省）逐位不变：底色照旧由 scene.background 烘进来。
-    if (cfg.captureAlpha === true) renderer.setClearColor(0x000000, 0)
+    if (cfg.captureAlpha === true)
+      (renderer as unknown as { setClearColor(c: unknown, a: number): void }).setClearColor(0x000000, 0)
     else scene.background = new THREE.Color(cfg.clearColor)
 
     const camera = new THREE.PerspectiveCamera(cfg.camera.fov, cfg.width / cfg.height, cfg.camera.near, cfg.camera.far)
