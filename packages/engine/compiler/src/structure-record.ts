@@ -218,6 +218,28 @@ export function solveCameraTrack(p: {
 }
 
 /**
+ * 声明的硬切与解算断点在记录里取**并集**：两者不是互斥事实——换镜断点只有解算知道，
+ * 同镜内的声明硬切只有声明面知道。`cameraPlan` 路径（solveCameraTrack）本来就把
+ * cutFrames 并进 cutBreaks 并跳过该帧差分；镜绑定路径以前只留解算断点，同一个声明在
+ * 两条来源下会得到不同的记录。这里对齐同一口径：被硬切断开的那一帧不保留速度读数
+ *（缺席，不写 0）。cutFrames 为空时原样返回，行为逐字不变。
+ */
+function withDeclaredCuts(
+  track: CameraTrackValue,
+  cutFrames: readonly number[],
+  durationFrames: number
+): CameraTrackValue {
+  const cuts = new Set<number>()
+  for (const f of cutFrames) if (f > 0 && f < durationFrames) cuts.add(f)
+  if (cuts.size === 0) return track
+  return {
+    ...track,
+    speeds: track.speeds.filter((s) => !cuts.has(s.frame)),
+    cutBreaks: [...new Set([...track.cutBreaks, ...cuts])].sort((a, b) => a - b)
+  }
+}
+
+/**
  * 相机节：可能有**两个**来源——声明的相机计划（rig/spline）与镜绑定解出的轨（A03）。
  * 两个来源都是「相机在绝对帧上的位姿」，按 R5 归并：一致去重，不一致记冲突且不择一。
  */
@@ -231,13 +253,18 @@ function cameraOf(i: DeclaredStructureInput): { fact: StructureRecord['camera'];
       cutFrames
     })
     if (i.shotTrack) {
-      const merged = mergeCameraTrack(solved, i.shotTrack)
+      // 两侧都先并入声明硬切：否则合并会把「被硬切断开那一帧」的速度从另一侧带回来。
+      const merged = mergeCameraTrack(solved, withDeclaredCuts(i.shotTrack, cutFrames, i.plan.durationFrames))
       return { fact: confirmed('solve', 'frame', merged.value), conflicts: merged.conflicts }
     }
     return { fact: confirmed('solve', 'frame', solved), conflicts: [] }
   }
   if (i.shotTrack) {
-    return { fact: confirmed('solve', 'frame', i.shotTrack), conflicts: [] }
+    // 声明硬切与解算断点取并集（与 cameraPlan 路径同口径）；没有声明硬切时原样返回。
+    return {
+      fact: confirmed('solve', 'frame', withDeclaredCuts(i.shotTrack, cutFrames, i.plan.durationFrames)),
+      conflicts: []
+    }
   }
   const shots = i.assembly?.camera?.shots ?? []
   if (shots.length > 0) {

@@ -1545,7 +1545,7 @@ export interface RunManifest {
 | 落点 | 文件 | 拥有的事实 |
 | --- | --- | --- |
 | 内部结构记录 | `packages/engine/schema/src/internal/structure-record.ts` | 记录契约 `qps/1.0.0`：四栏（已证实／已声明未证实／未声明／不适用）、七节（实体、相机、操作、字幕、字号、合成时刻、输出摘要）、按「实例/实体 ID + 绝对帧」归并（同值去重、不同值记冲突且不择一，并**把该节降级为已声明未证实**；归并已接生产装配侧：相机两来源（声明的相机计划 vs 镜绑定解出的轨）与操作链同 id 二次声明都会落冲突并降级）、产物绑定（不可枚举字段）、读回校验只认本版本 |
-| 声明与解算侧 | `packages/engine/compiler/src/structure-record.ts` | 归并与降级的**生产接线**（`mergeCameraTrack`／`mergeOperations`／`withConflicts` 在此被调用：冲突落进 `record.conflicts`，该节降级为 `declared-unconfirmed`）、 从装配声明生成实体/表象表（一实体多表象时同一 `entityId` 多条 `appearances`；未声明实体记「未声明」，素材内部对象数未知记 null）、操作链延迟（trigger→state 可算，trigger→首次可见无合成见证即「已声明未证实」）、相机位姿与速度（声明坐标系/秒、跨镜与硬切不差分、纯平移不产角速度）、字号只记声明值 |
+| 声明与解算侧 | `packages/engine/compiler/src/structure-record.ts` | 归并与降级的**生产接线**（`mergeCameraTrack`／`mergeOperations`／`withConflicts` 在此被调用：冲突落进 `record.conflicts`，该节降级为 `declared-unconfirmed`）、 从装配声明生成实体/表象表（一实体多表象时同一 `entityId` 多条 `appearances`；未声明实体记「未声明」，素材内部对象数未知记 null）、操作链延迟（trigger→state 可算，trigger→首次可见无合成见证即「已声明未证实」）、相机位姿与速度（声明坐标系/秒、跨镜与硬切不差分、纯平移不产角速度）、**声明的硬切与解算断点在记录里取并集**（镜绑定路径与相机计划路径同口径；被硬切断开的那一帧不保留速度读数，缺席而不写 0）、字号只记声明值 |
 | 可见性见证对照图 | `packages/engine/compiler/src/assembly-variant.ts` | `visibilityWitnessVariant`：把目标实例的时间窗推到渲染窗口之外做单点差异对照图，自己断言除该节点时间窗外逐字相同（`E_VIS_VARIANT_DRIFT`）；目标本来就不在窗口内直接拒绝（`E_VIS_VARIANT_NOOP`） |
 | 可见性见证比对 | `packages/engine/postprocess/src/visibility-witness.ts` | `qpv/1.0.0`：同一帧「有这条实例 / 这条实例不参与」整帧 RGB24 逐像素差，尺寸不同与帧数不同直接拒绝；不缩放对齐、不子采样 |
 | 尺度参照与响应（A03） | `packages/engine/authoring/src/internal.ts`（私有子路径，不进包根 5 个导出） | `resolveScale`：主体/参照高度 + 取景比例 + 画幅 → 距离与像素/单位；`resolveResponse`：linear/ease/expo 曲线、gain、cap 封顶、切镜断点；`auditTrailBinding`：绑定量变了而尾迹不变（伪拖影）或没扫到都拒 |
