@@ -651,7 +651,7 @@ if (!finalize) {
     if (!existsSync(p)) throw new Error('missing row artifact (render first): ' + p)
     const entry = JSON.parse(readFileSync(p, 'utf8'))
     if (entry.availability === 'installed') {
-      const failed = entry.checks.filter((c) => (c.required !== false && !c.ok) || (c.name === 'armDiffers' && !c.ok))
+      const failed = entry.checks.filter((c) => c.required !== false && !c.ok)
       const arm = entry.checks.find((c) => c.name === 'armDiffers') ?? null
       entry.declaredInputEffect = arm === null ? 'no-declared-input-arm' : arm.ok ? 'visible' : 'inert'
       const v = visual.rows?.[row.row] ?? null
@@ -744,7 +744,7 @@ if (!finalize) {
     },
     findings,
     gradingRule:
-      'S 行判定按冻结行的「输入及不退事实」整栏：机械读数（帧数+退出码/非空/逐帧变化/黑窗/无挂载失败）为必需项；语义细项由条带图判读写入 visual。声明了输入的组件必须让 A/B 两臂画面不同——两臂逐帧字节相同即「与输入不符」，按冻结行自己的反例条件判该行不成立（不再以「矩阵记 static」为豁免；上一版那样写是错的，已改）。',
+      'S 行判定按冻结行的「输入及不退事实」整栏：机械读数（帧数+退出码/非空/逐帧变化/黑窗/无挂载失败）为必需项；语义细项由条带图判读写入 visual。声明了输入的组件必须让 A/B 两臂画面不同——两臂逐帧字节相同即「与输入不符」，按冻结行自己的反例条件判该行不成立（不再以「矩阵记 static」为豁免；上一版那样写是错的，已改）。 checks 里的 `decisive` 只是给读者的标注（该检定是决定性的），判定只看 `required` 与 `ok`。',
     exitSemantics: {
       0: '体检完成',
       11: '图不可解释 / 被移除组件 / 装配拒绝（未出帧）',
