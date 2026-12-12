@@ -103,6 +103,7 @@ const matrix = [...merged.values()]
       frameRange: row.frameRange,
       aMaxStd: row.aMaxStd,
       armDiffers: row.armDiffers,
+      probeOutsideVocabulary: row.probeOutsideVocabulary === true,
       aAnimated: row.aAnimated,
       inputFace: face ? { windowFrames: face.windowFrames, hitVariant: face.hit, tried: face.tried } : null,
       blackWindow: blackRow,

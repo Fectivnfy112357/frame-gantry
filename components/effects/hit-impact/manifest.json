@@ -22,7 +22,9 @@
       "color.text",
       "color.muted",
       "color.accent",
-      "type.family.body"
+      "type.family.body",
+      "line.width.thick",
+      "line.width.medium"
     ],
     "optional": []
   },

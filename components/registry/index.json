@@ -1,6 +1,6 @@
 {
   "indexVersion": "1.0.0",
-  "generatedAt": "2026-12-11T23:14:03.900Z",
+  "generatedAt": "2026-12-12T05:10:01.300Z",
   "entries": [
     {
       "id": "atom.crt",
@@ -192,13 +192,14 @@
       "version": "1.0.0",
       "granularity": "dataviz",
       "modality": "dom",
-      "manifestDigest": "0cbecb60c1b57e444f1bbd50e2f09ae46e855f8f851f9e756be0cd0667bd753b",
+      "manifestDigest": "3075f668930511fe94cf7f0723669a8a7c80b784e02749926c25f3af6ee29911",
       "tokenSummary": [
         "color.surface",
         "color.text",
         "color.muted",
         "color.accent",
-        "type.family.body"
+        "type.family.body",
+        "line.width.thin"
       ],
       "assetBytes": 0,
       "licenseSummary": {
@@ -216,13 +217,14 @@
       "version": "1.0.0",
       "granularity": "effect",
       "modality": "dom",
-      "manifestDigest": "fd6f093208898707c967bba827ea556542dae981ad3ee1208a5c515f710f9b0c",
+      "manifestDigest": "91c77a271850345b162a59377fbdc1be99125dafa8555086a6fc37aded3cf804",
       "tokenSummary": [
         "color.surface",
         "color.text",
         "color.muted",
         "color.accent",
-        "type.family.body"
+        "type.family.body",
+        "line.width.brush"
       ],
       "assetBytes": 0,
       "licenseSummary": {
@@ -264,13 +266,15 @@
       "version": "1.0.0",
       "granularity": "effect",
       "modality": "dom",
-      "manifestDigest": "216417cf5655573b5feb91be12b5ad6c61ecab90fcf2978677a7f9c960e50772",
+      "manifestDigest": "838120334f04e6338ac86a59b056c319e431f07dfc2dc0ad0f8396b37a999fdf",
       "tokenSummary": [
         "color.surface",
         "color.text",
         "color.muted",
         "color.accent",
-        "type.family.body"
+        "type.family.body",
+        "line.width.thick",
+        "line.width.medium"
       ],
       "assetBytes": 0,
       "licenseSummary": {
@@ -308,13 +312,14 @@
       "version": "1.0.0",
       "granularity": "hud",
       "modality": "dom",
-      "manifestDigest": "e0dfec02d9248fb158a7f79cf5bc77c77f86164abf51614cb409bca83ac1efe1",
+      "manifestDigest": "b74eaaacaa131ebb6d451f14bffd003806927f70a992ac6959e4dc120b37adc6",
       "tokenSummary": [
         "color.surface",
         "color.text",
         "color.muted",
         "color.accent",
-        "type.family.body"
+        "type.family.body",
+        "line.width.wide"
       ],
       "assetBytes": 0,
       "licenseSummary": {

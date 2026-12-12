@@ -75,6 +75,54 @@ function slotsFor(row, arm) {
   return slots
 }
 
+/**
+ * 各组件声明输入的「词表内取值」：通用臂 QP4/QP4B 落在词表外时两臂都回落默认，
+ * 会把「输入改画面」误读成 animation-only。这里按组件声明的语义取两臂（与 rows65 探针同值），
+ * 取不到词表时在行上标 probeOutsideVocabulary:true，不假装测过。
+ */
+const VOCAB = {
+  'layout.device-shell': { A: { label: 'QP4' }, B: { label: 'QP4B' } },
+  'shot.blacksilent': { A: { label: 'QP4' }, B: { label: 'QP4B' } },
+  'shot.character-action': { A: { label: 'arms' }, B: { label: 'legs' } },
+  'shot.orbit': { A: { label: 'cube' }, B: { label: 'torus' } },
+  'shot.prop': { A: { label: 'cone' }, B: { label: 'sphere' } },
+  'shot.open': { A: { label: 'open' }, B: { label: 'cut' } },
+  'shot.opencut': { A: { label: 'open' }, B: { label: 'cut' } },
+  'dataviz.bar-series': { A: { series: [0.4, 0.7, 0.5, 0.9] }, B: { series: [0.9, 0.3, 0.6, 0.2] } },
+  'dataviz.line-series': { A: { series: [0.2, 0.6, 0.35, 0.8] }, B: { series: [0.8, 0.3, 0.9, 0.5] } },
+  'effect.brush-stroke': { A: { text: 'brush A' }, B: { text: 'brush B' } },
+  'effect.cursor-type': { A: { text: 'typing on frame index' }, B: { text: 'second take of the line' } },
+  'hud.subtitle-bar': {
+    A: { text: 'subtitle text', speaker: 'narrator' },
+    B: { text: 'second line here', speaker: 'host' }
+  },
+  'hud.terminal-log': {
+    A: { title: 'log', lines: ['boot', 'load', 'ready'] },
+    B: { title: 'trace', lines: ['one', 'two'] }
+  },
+  'hud.race-readout': { A: { unit: 'km/h' }, B: { unit: 'mph' } },
+  'hud.readout-panel': { A: { label: 'speed', value: 128 }, B: { label: 'torque', value: 64 } },
+  'hud.status': { A: { label: 'status' }, B: { label: 'ready' } },
+  'hud.minimap': { A: { label: 'track' }, B: { label: 'circuit' } },
+  'layouts.chapter-card': { A: { index: 1, title: 'chapter' }, B: { index: 2, title: 'second' } },
+  'layouts.chat-panel': { A: { sender: 'guest', message: 'hello' }, B: { sender: 'host', message: 'copy' } },
+  'layout.chapter-card': { A: { index: 1, title: 'chapter' }, B: { index: 2, title: 'second' } },
+  'layout.chat-panel': { A: { sender: 'guest', message: 'hello' }, B: { sender: 'host', message: 'copy' } },
+  'layout.file-card': { A: { name: 'untitled.txt', size: '0 kB' }, B: { name: 'report.pdf', size: '12 kB' } },
+  'layout.form-card': { A: { title: 'form', fields: 3 }, B: { title: 'signup', fields: 5 } },
+  'layout.kinetic-type': {
+    A: { text: 'kinetic type', mode: 'decode', speed: 2 },
+    B: { text: 'kinetic type', mode: 'reveal', speed: 2 }
+  },
+  'layout.tilted-card': {
+    A: { title: 'tilted', subtitle: 'perspective card' },
+    B: { title: 'angled', subtitle: 'second side' }
+  },
+  'layout.title-card': { A: { title: 'Title', kicker: 'section' }, B: { title: 'Second', kicker: 'part' } },
+  'layout.vertical-copy': { A: { text: 'vertical copy', side: 'right' }, B: { text: 'vertical copy', side: 'left' } },
+  'layout.window': { A: { title: 'untitled', status: 'ready' }, B: { title: 'console', status: 'busy' } },
+  'segment.intro': { A: { title: 'intro' }, B: { title: 'chapter one' } }
+}
 const stageFor = (modality) => (modality === 'three' ? 'three' : modality === 'pixi' ? 'pixi' : 'dom')
 
 function docFor(rows, arm) {
@@ -91,7 +139,7 @@ function docFor(rows, arm) {
       startFrame: i * framesPerRow,
       durationFrames: framesPerRow,
       ...(invisible ? { rect: { x: 0, y: 0, w: 1, h: 1 } } : {}),
-      slots: slotsFor(row, arm)
+      slots: VOCAB[row.id] ? VOCAB[row.id][arm === 'A' ? 'A' : 'B'] : slotsFor(row, arm)
     })
   })
   return {
@@ -186,6 +234,7 @@ for (const [index, rows] of shards.entries()) {
       id: row.id,
       modality: row.modality,
       inputs: row.inputs.map((x) => x.name + ':' + x.type),
+      probeOutsideVocabulary: row.inputs.length > 0 && !VOCAB[row.id],
       shard: name
     }
     if (!a.ok) {

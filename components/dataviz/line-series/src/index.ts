@@ -1,22 +1,36 @@
 // dataviz.line-series：折线序列（按帧拉出折线 + 沿线移动的扫描块）。
 // 折线用 SVG polyline，颜色走令牌；不写 stroke-width 字面量（默认线宽）。
+const DEFAULT_SERIES = [0.2, 0.6, 0.35, 0.8]
+
 export default {
-  mount(el, c) {
-    const s = (c && c.slots) || {}
-    const series = Array.isArray(s.series) ? s.series : [0.2, 0.6, 0.35, 0.8]
-    void series
-    el.innerHTML =
-      '<div class="bg" style="position:absolute;inset:0;background:var(--color-surface)"></div>' +
-      '<div class="chart" style="position:absolute;left:16px;top:56px;width:220px;height:160px">' +
-      '<svg width="220" height="160" viewBox="0 0 220 160" style="position:absolute;left:0;top:0">' +
-      '<polyline class="line" fill="none" style="stroke:var(--color-accent)" points=""></polyline>' +
-      '</svg>' +
-      '<div class="scan" style="position:absolute;left:0;top:0;width:6px;height:6px;background:var(--color-accent)"></div>' +
-      '</div>'
+  mount(el, opts) {
+    const dom = opts && opts.dom
+    if (!dom) throw new Error('dataviz.line-series requires the dom channel')
+    dom.tree({
+      children: [
+        { id: 'bg', style: { inset: true, background: 'color.surface' } },
+        {
+          id: 'chart',
+          style: { x: 16, y: 56, w: 220, h: 160 },
+          children: [
+            {
+              id: 'svg',
+              tag: 'svg',
+              attrs: { width: 220, height: 160, viewBox: '0 0 220 160' },
+              style: { x: 0, y: 0 },
+              children: [{ id: 'line', tag: 'polyline', attrs: { points: '' }, style: { fill: 'none', stroke: 'color.accent' } }]
+            },
+            { id: 'scan', style: { x: 0, y: 0, w: 6, h: 6, background: 'color.accent' } }
+          ]
+        }
+      ]
+    })
   },
   drawAt(ctx) {
+    const dom = ctx.dom
+    if (!dom) return
     const s = ctx.slots || {}
-    const series = Array.isArray(s.series) ? s.series : [0.2, 0.6, 0.35, 0.8]
+    const series = Array.isArray(s.series) ? s.series : DEFAULT_SERIES
     const n = Math.max(1, series.length)
     const reveal = Math.min(n, 2 + ctx.frameIndex)
     const pts = []
@@ -26,15 +40,14 @@ export default {
       const x = n === 1 ? 0 : (i * 220) / (n - 1)
       pts.push(Math.round(x) + ',' + Math.round(y))
     }
-    const line = ctx.el.querySelector('.line')
-    if (line) line.setAttribute('points', pts.join(' '))
-    const scan = ctx.el.querySelector('.scan')
+    const line = dom.get('line')
+    if (line) line.set({ points: pts.join(' ') })
+    const scan = dom.get('scan')
     if (scan && pts.length > 0) {
       // 扫描块沿已拉出的折线移动，折线长满后仍逐帧换点（相邻帧不会相同）。
       const idx = ctx.frameIndex % pts.length
       const p = pts[idx].split(',')
-      scan.style.left = p[0] + 'px'
-      scan.style.top = p[1] + 'px'
+      scan.set({ x: Number(p[0]), y: Number(p[1]) })
     }
   }
 }

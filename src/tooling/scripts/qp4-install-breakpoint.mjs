@@ -148,10 +148,11 @@ add({
   point: 'resolve',
   doc: withComponent({
     path: 'p0',
-    component: { id: 'layout.title-card', version: '1.0.0' },
-    stage: 'dom',
+    component: { id: 'atom.crt', version: '1.0.0' },
+    stage: 'pixi',
     startFrame: 0,
-    durationFrames: 4
+    durationFrames: 4,
+    slots: { lineWidth: 2 }
   }),
   expectExit: 11,
   expectCode: 'E_COMPONENT_REMOVED'

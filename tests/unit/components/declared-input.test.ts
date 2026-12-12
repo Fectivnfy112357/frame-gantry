@@ -181,4 +181,5 @@ test('UT-QC-16 shot.prop：label 换顶件形态且保留投影', () => {
   assert.equal(sphere.castShadow, true, '换顶件不得丢投影')
   const cone = topOf(undefined)
   assert.equal(cone.geometry.kind, 'Cone', '未声明时回到默认顶件')
+  assert.equal(topOf('nope').geometry.kind, 'Cone', '词表外的值也回到默认顶件')
 })

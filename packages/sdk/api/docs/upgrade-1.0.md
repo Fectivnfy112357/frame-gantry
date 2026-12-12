@@ -10,7 +10,7 @@
 | `--components-dir` / `--primitive` 与项目级原语模块 | 移除 | 组件只能来自工程根（当前工作目录）的 `components/` 与随包根（工程根优先），或装配图 `roots.extras`（相对工程根、且在工程根内；只补充，同 id 冲突即拒绝）；作者原语不再可执行 |
 | 作者 raw（`ctx.raw` 与宿主 raw 通道） | 移除 | 台账类需求走 `describe()`/候选外部记录；组件内没有替代逃生口 |
 | 宿主元素句柄（`mount(el, …)` 的 el、DOM 组件的 `el.innerHTML/textContent`） | 移除 | DOM 内容改用 `ctx.dom.box/text` 的盒子声明；three/pixi 仍用 `opts.three`/`opts.pixi` |
-| 手写宿主 DOM 的旧组件 | 候选里**明确拒绝** | 见 `components/registry/rejected.json`：缺 `dom.declared-tree` 原子，归属 QP1-02（设计 D2）；补齐原子后改声明再入包 |
+| 手写宿主 DOM 的旧组件 | 已按 `dom.declared-tree` 原子改写声明（`ctx.dom.tree`，含 SVG 叶）；仍自建 canvas 的 2 枚 shot 留在 `rejected.json`（缺 `pixi.texture-source`，QP3 D2/D7） | 旧写法（`el.innerHTML`/`querySelector`/`setAttribute`）不再可用；改用 `ctx.dom.tree` 声明元素树 + `ctx.dom.get(id).set(...)` 更新 |
 
 ## 保留
 

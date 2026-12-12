@@ -144,6 +144,177 @@ const PROBES = {
     rule: ['frames', 'nonblank', 'animated'],
     semantic: '机械读数证非空帧与逐帧变化；「载具部件、位姿与镜头一致」由条带图判读。'
   },
+  S07: {
+    window: { start: 0, count: 12 },
+    arms: { A: { series: [0.4, 0.7, 0.5, 0.9] }, B: { series: [0.9, 0.3, 0.6, 0.2] } },
+    rule: ['frames', 'nonblank', 'animated'],
+    semantic: '机械读数证 label 输入 series 改变柱高；「类别对应柱条和标签」由条带图判读。'
+  },
+  S08: {
+    window: { start: 0, count: 12 },
+    arms: { A: { series: [0.2, 0.6, 0.35, 0.8] }, B: { series: [0.8, 0.3, 0.9, 0.5] } },
+    rule: ['frames', 'nonblank', 'animated'],
+    semantic: '机械读数证 series 改变折线；「折线节点及标签对应」由条带图判读。'
+  },
+  S09: {
+    window: { start: 0, count: 12 },
+    arms: { A: { label: 'alpha' }, B: { label: 'beta' } },
+    rule: ['frames', 'nonblank', 'animated'],
+    semantic: '机械读数证 label 是否改变画面；图内没有文字原子，label 未接线时两臂相同 → 该行按「与输入不符」判不成立。'
+  },
+  S10: {
+    window: { start: 0, count: 12 },
+    arms: { A: { text: 'brush A' }, B: { text: 'brush B' } },
+    rule: ['frames', 'nonblank', 'animated'],
+    semantic: '机械读数证 text 改变题注；「笔画按时展开」由条带图判读。'
+  },
+  S12: {
+    window: { start: 0, count: 12 },
+    arms: { A: { intensity: 2 }, B: { intensity: 5 } },
+    rule: ['frames', 'nonblank', 'animated'],
+    semantic: '机械读数证 intensity 缩放冲击范围；「冲击在触发位置显现」由条带图判读。'
+  },
+  S14: {
+    window: { start: 0, count: 12 },
+    arms: { A: { label: 'track' }, B: { label: 'circuit' } },
+    rule: ['frames', 'nonblank', 'animated'],
+    semantic: '机械读数证 label 改变地图标题；「地图和位置标记对应」由条带图判读。'
+  },
+  S11: {
+    window: { start: 0, count: 12 },
+    arms: { A: { text: 'typing on frame index' }, B: { text: 'second take of the line' } },
+    rule: ['frames', 'nonblank', 'animated'],
+    semantic: '机械读数证 text 改变出字内容；「光标和逐字揭示同步」由条带图判读。'
+  },
+  S15: {
+    window: { start: 0, count: 12 },
+    arms: { A: { unit: 'km/h' }, B: { unit: 'mph' } },
+    rule: ['frames', 'nonblank', 'animated'],
+    semantic: '机械读数证 unit 改变读数单位；「速度和位置读数按事件改变」由条带图判读。'
+  },
+  S16: {
+    window: { start: 0, count: 12 },
+    arms: { A: { label: 'speed', value: 128 }, B: { label: 'torque', value: 64 } },
+    rule: ['frames', 'nonblank', 'animated'],
+    semantic: '机械读数证 label/value 改变读数；「标签和值对应且不越面板」由条带图判读。'
+  },
+  S17: {
+    window: { start: 0, count: 12 },
+    arms: { A: { label: 'status' }, B: { label: 'ready' } },
+    rule: ['frames', 'nonblank', 'animated'],
+    semantic: '机械读数证 label 改变状态文字；「标签数值和状态一致」由条带图判读。'
+  },
+  S18: {
+    window: { start: 0, count: 12 },
+    arms: { A: { text: 'subtitle text', speaker: 'narrator' }, B: { text: 'second line here', speaker: 'host' } },
+    rule: ['frames', 'nonblank', 'animated'],
+    semantic: '机械读数证 text/speaker 改变字幕；「字幕内容及底栏位置独立」由条带图判读。'
+  },
+  S19: {
+    window: { start: 0, count: 12 },
+    arms: { A: { title: 'log', lines: ['boot', 'load', 'ready'] }, B: { title: 'trace', lines: ['one', 'two'] } },
+    rule: ['frames', 'nonblank', 'animated'],
+    semantic: '机械读数证 title/lines 改变日志；「日志顺序与揭示时序一致」由条带图判读。'
+  },
+  S20: {
+    window: { start: 0, count: 12 },
+    arms: { A: { index: 1, title: 'chapter' }, B: { index: 2, title: 'second' } },
+    rule: ['frames', 'nonblank', 'animated'],
+    semantic: '机械读数证 index/title 改变章节卡；「章节标题和副标题分层」由条带图判读。'
+  },
+  S21: {
+    window: { start: 0, count: 12 },
+    arms: { A: { sender: 'guest', message: 'hello' }, B: { sender: 'host', message: 'copy' } },
+    rule: ['frames', 'nonblank', 'animated'],
+    semantic: '机械读数证 sender/message 改变面板；「消息顺序、角色及内容对应」由条带图判读。'
+  },
+  S23: {
+    window: { start: 0, count: 12 },
+    arms: { A: { name: 'untitled.txt', size: '0 kB' }, B: { name: 'report.pdf', size: '12 kB' } },
+    rule: ['frames', 'nonblank', 'animated'],
+    semantic: '机械读数证 name/size 改变文件卡；「文件标签和摘要独立」由条带图判读。'
+  },
+  S24: {
+    window: { start: 0, count: 12 },
+    arms: { A: { title: 'form', fields: 3 }, B: { title: 'signup', fields: 5 } },
+    rule: ['frames', 'nonblank', 'animated'],
+    semantic: '机械读数证 title/fields 改变表单；「表单标签和值对应」由条带图判读。'
+  },
+  S25: {
+    window: { start: 0, count: 12 },
+    arms: { A: {}, B: null },
+    rule: ['frames', 'nonblank', 'animated'],
+    semantic: '无声明输入；机械读数证非空帧与逐格高亮变化，「卡片数量正确且不互盖」由条带图判读。'
+  },
+  S26: {
+    window: { start: 0, count: 12 },
+    arms: {
+      A: { text: 'kinetic type', mode: 'decode', speed: 2 },
+      B: { text: 'kinetic type', mode: 'reveal', speed: 2 }
+    },
+    rule: ['frames', 'nonblank', 'animated'],
+    semantic: '机械读数证 mode 改变解码形态；「文本模式和帧时同步」由条带图判读。'
+  },
+  S27: {
+    window: { start: 0, count: 12 },
+    arms: { A: { title: 'tilted', subtitle: 'perspective card' }, B: { title: 'angled', subtitle: 'second side' } },
+    rule: ['frames', 'nonblank', 'animated'],
+    semantic: '机械读数证 title/subtitle 改变卡面；「文字随倾斜容器而不脱锚」由条带图判读。'
+  },
+  S28: {
+    window: { start: 0, count: 12 },
+    arms: { A: { title: 'Title', kicker: 'section' }, B: { title: 'Second', kicker: 'part' } },
+    rule: ['frames', 'nonblank', 'animated'],
+    semantic: '机械读数证 title/kicker 改变标题卡；「标题和副标题分区」由条带图判读。'
+  },
+  S29: {
+    window: { start: 0, count: 12 },
+    arms: { A: {}, B: null },
+    rule: ['frames', 'nonblank', 'animated'],
+    semantic: '无声明输入；机械读数证分栏在场与分隔线移动，「左右栏不互换或互盖」由条带图判读。'
+  },
+  S30: {
+    window: { start: 0, count: 12 },
+    arms: { A: { text: 'vertical copy', side: 'right' }, B: { text: 'vertical copy', side: 'left' } },
+    rule: ['frames', 'nonblank', 'animated'],
+    semantic: '机械读数证 side 改变列位；「纵向字序及锚位」由条带图判读。'
+  },
+  S31: {
+    window: { start: 0, count: 12 },
+    arms: { A: { title: 'untitled', status: 'ready' }, B: { title: 'console', status: 'busy' } },
+    rule: ['frames', 'nonblank', 'animated'],
+    semantic: '机械读数证 title/status 改变窗口；「标题栏与主体分区」由条带图判读。'
+  },
+  S32: {
+    window: { start: 0, count: 12 },
+    arms: { A: { title: 'intro' }, B: { title: 'chapter one' } },
+    rule: ['frames', 'nonblank', 'animated'],
+    semantic: '机械读数证 title 改变片头；「片头分段及时长」由条带图判读。'
+  },
+  S35: {
+    window: { start: 0, count: 20 },
+    arms: { A: {}, B: null },
+    rule: ['frames', 'nonblank', 'animated'],
+    semantic: '无声明输入；机械读数证前 12 帧有两条色带、12 帧后纯黑（这是 SIL-01 的构造样本，事实分句见条带图判读）。'
+  },
+  S38: {
+    window: { start: 0, count: 24 },
+    arms: { A: {}, B: null },
+    rule: ['frames', 'nonblank', 'animated'],
+    semantic: '无声明输入；three 场景 + DOM HUD 覆盖层。「游戏读数同步到参赛实体」由条带图与 HUD 读数判读。'
+  },
+  S40: {
+    window: { start: 0, count: 12 },
+    arms: { A: { label: 'open' }, B: { label: 'cut' } },
+    rule: ['frames', 'nonblank', 'animated'],
+    semantic: '机械读数证 label 改变左上文字；「开场元素按计划显现」由条带图判读。'
+  },
+  S41: {
+    window: { start: 0, count: 12 },
+    arms: { A: { label: 'open' }, B: { label: 'cut' } },
+    rule: ['frames', 'nonblank', 'animated'],
+    semantic: '机械读数证 label 改变左上文字；「断点前后不重叠」由条带图判读。'
+  },
   S52: {
     window: { start: 0, count: 12 },
     arms: { A: {}, B: null },

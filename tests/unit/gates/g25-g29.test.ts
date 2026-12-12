@@ -109,7 +109,7 @@ const TOKENS = {
  * 从主题读**键**而不是在这里再抄一份值：抄一份就多一个会漂移的副本，
  * 主题删/改令牌时这里会因为「表里没有」让 GR-G29-01 误红。判据本身不变（仍判未登记字面量）。
  */
-const THEME_EXTRA_PREFIXES = ['raster.', 'material.', 'post.dof.']
+const THEME_EXTRA_PREFIXES = ['raster.', 'material.', 'post.dof.', 'line.']
 const THEME_EXTRA_KEYS = Object.keys(
   (
     JSON.parse(readFileSync(join(root, 'components/themes/dark-grid/theme.json'), 'utf8')) as {
@@ -387,6 +387,17 @@ test('UT-G29-PATHS 真实库：collectLibrarySources 的每条路径都存在（
   const missing = sources.filter((s) => !existsSync(join(root, s.file))).map((s) => s.file)
   assert.deepEqual(missing, [], '每个证据路径都必须指向真实文件')
 })
+test('GT-G29-08 组件里写 stroke-width 数值字面量 → PUB-THEME-LITERAL block', () => {
+  const dir = join(root, 'out/gates/c-unit/lib-stroke-width')
+  rmSync(dir, { recursive: true, force: true })
+  const comp = join(dir, 'components/shots/x')
+  mkdirSync(join(comp, 'src'), { recursive: true })
+  writeFileSync(join(comp, 'manifest.json'), JSON.stringify(manifestOf()))
+  writeFileSync(join(comp, 'src/index.ts'), 'export default { mount(el) { el.style.strokeWidth = 5 } }')
+  const vs = run29({ root: dir })
+  assert.ok(has(vs, 'G29/PUB-THEME-LITERAL', 'block'), JSON.stringify(vs))
+})
+
 test('GR-G29-01 全库干净 → PUB-OK pass', () => {
   const vs = run29()
   assert.deepEqual(blocks(vs), [], JSON.stringify(vs))
