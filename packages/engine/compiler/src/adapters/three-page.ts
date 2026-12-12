@@ -1,5 +1,7 @@
 import type { ThreeInstanceConfig } from './three.ts'
 import { COLOR_V1, SCENE_OUTPUT_GLSL, patchCustomToneMapping } from '../color/v1.ts'
+import { attachBoxEffects as attachBoxEffectsImpl } from './box-effects.ts'
+import type { BoxEffectSpec } from './box-effects.ts'
 
 /**
  * 页面侧 three 运行时（架构 4.2 的 three 通道）。
@@ -189,6 +191,12 @@ export interface ThreeAdapterApi {
    * 用调用计数会让「独立 seek 同一帧」与顺序渲染分叉（实测 seek frame120 与顺序帧不一致）。
    */
   render(frameIndex?: number): void
+  /**
+   * 三维盒体附件（EXT-09）：组件给出**显式世界盒**（体积 / 遮挡 / 线网），
+   * 运行时按实例的声明相机算出切片投影并挂进场景。
+   * 显式世界盒是唯一介质/遮挡模型——不解读未声明物体。
+   */
+  attachBoxEffects(spec: BoxEffectSpec): { object: unknown; dispose(): void }
   dispose(): void
 }
 
@@ -687,6 +695,27 @@ export function installThreeRuntime(win: ThreeHostWindow): {
             : { aperture: 0, focus: 0, range: 0 }
         // 观测：后处理链生效档位与趟数（不参与裁决）
         return { passes: cfg.post.enabled ? POST_PASS_COUNT : 1, dof: dof ? 1 : 0, enabled: cfg.post.enabled ? 1 : 0 }
+      },
+      /**
+       * 三维盒体附件（EXT-09）：组件给**显式世界盒**，运行时按实例的声明相机算切片投影。
+       * 投影口径：透视相机沿 −Z 看原点（声明相机），切片平面取 volume.max[2]；
+       * 相机轨移动时体积切片**不跟随**（挂载期算一次，边界写在这里，不静默跟随）。
+       */
+      attachBoxEffects(spec: BoxEffectSpec) {
+        const cam = camera as unknown as { position: { z: number }; fov: number; far: number }
+        const eyeZ = Number(cam.position?.z)
+        const far = Number(cam.far)
+        const sliceZ = Number(spec.volume.max[2])
+        const halfH = Math.tan((Number(cam.fov) * Math.PI) / 360) * Math.max(eyeZ - sliceZ, 1e-6)
+        const halfW = halfH * (cfg.width / Math.max(cfg.height, 1))
+        const attached = attachBoxEffectsImpl(THREE as never, {
+          ...spec,
+          view: [-halfW, -halfH, halfW, halfH],
+          eyeZ,
+          far
+        })
+        scene.add(attached.object)
+        return attached
       },
       loadModel(url) {
         return track(

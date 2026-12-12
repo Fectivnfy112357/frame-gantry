@@ -384,6 +384,7 @@ function bootstrap(
     '      shader: function (spec) { return o.threeApi.shader(spec) },',
     '      light: function (kind) { return o.threeApi.light(kind) },',
     '      post: function (kind) { return o.threeApi.post(kind) },',
+    '      boxEffects: function (spec) { return o.threeApi.attachBoxEffects(spec) },',
     // 加载器只在 mount 期可用：模型/贴图/环境都由受控入口创建，组件不自己 new 加载器
     '      model: function (url) { return o.threeApi.loadModel(url) },',
     '      texture: function (url, role) { return o.threeApi.loadTexture(url, role) },',
@@ -506,6 +507,7 @@ function bootstrap(
     '      shader: function (spec) { return o.threeApi ? o.threeApi.shader(spec) : null },',
     '      light: function (kind) { return o.threeApi ? o.threeApi.light(kind) : null },',
     '      post: function (kind) { return o.threeApi ? o.threeApi.post(kind) : {} },',
+    '      boxEffects: function (spec) { return o.threeApi ? o.threeApi.attachBoxEffects(spec) : null },',
     '      primitives: PRIMS,',
     '      prim: PRIM_NS,',
     '      rect: o.inst.r || null,',

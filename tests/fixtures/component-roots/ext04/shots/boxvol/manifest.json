@@ -1,0 +1,47 @@
+{
+  "manifestVersion": "1.0.0",
+  "id": "shot.boxvol",
+  "version": "1.0.0",
+  "granularity": "shot",
+  "modality": "three",
+  "inputs": [
+    {
+      "name": "occluder",
+      "type": "enum",
+      "required": true,
+      "enum": ["none", "left"]
+    }
+  ],
+  "children": null,
+  "themeTokens": {
+    "consumes": [
+      "color.accent",
+      "color.text",
+      "color.muted"
+    ],
+    "optional": []
+  },
+  "assets": [],
+  "license": {
+    "source": "self (synthetic box volume for EXT-09 evidence)",
+    "license": "MIT",
+    "redistributable": true
+  },
+  "timing": {},
+  "randomness": {
+    "usesSeed": false
+  },
+  "acceptance": {},
+  "capabilities": {
+    "requiresWebGL": true,
+    "requiresThree": true,
+    "requiresPixi": false,
+    "perFrameRender": false
+  },
+  "drawContract": {
+    "perFrameRender": true,
+    "awaitReady": true,
+    "deterministic": true
+  },
+  "failureHints": {}
+}

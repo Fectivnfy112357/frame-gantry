@@ -1501,6 +1501,7 @@ export interface RunManifest {
 | 全片调色 | `packages/engine/postprocess/src/grade.ts` | `gradeFrameSequence`：ffmpeg `lut3d` 对整片帧序列作用一次；必须声明 `includesDisplayReference` |
 | 全片调色接线 | `packages/engine/postprocess/src/{mux,encode,index}.ts`、`packages/sdk/api/src/run.ts` | 编码滤镜链带 `lut3d`（`muxArgs` 的 `lutCube` → `-vf lut3d=`）：逐段施加与整片施加等价（同 LUT 同域）；只有计划声明了 film 作用域 LUT 才接上；**单段与分段两条路径都接**（`run.ts` 的分段分支走 `encodeFrames` 的 `grade`，单段分支走 `postprocess` 的 `grade`，两者同一个 `.cube`）；`renderFilm` 这条路径没有组件目录，**不接**全片臂 |
 | 场景臂的模态准入 | `packages/engine/compiler/src/index.ts` | 场景作用域调色的**唯一消费方**是 three 合成趟（`three-page.ts` 的 LUT 查表）；计划里声明了场景 LUT 却没有 three 实例时报 `E_GRADE_SCENE_NO_THREE`（编译期，与既有的 `E_PIXI_CAPABILITY_MISMATCH` 同一条拒绝路径），不允许静默忽略 |
+| 三维盒体附件接线（EXT-09） | `packages/engine/compiler/src/adapters/three-page.ts`、`packages/engine/compiler/src/adapters/box-effects.ts`、`packages/engine/compiler/src/host-template.ts` | 组件经受控入口 `ctx.boxEffects`（挂载期与 `drawAt` 期各一个）声明**显式世界盒**（体积／遮挡／线网），运行时按实例的声明相机算切片投影（view/eyeZ/far）后交给 `attachBoxEffects`；**显式世界盒是唯一介质/遮挡模型**，不解读未声明物体；世界盒越界、非法颜色、负密度报 `E_BOX_EFFECTS`；遮挡只作用于声明足迹（足迹外逐像素不变）。验收与边界见 [design-3d-and-game.md](design-3d-and-game.md) §3.9 |
 | 曝光窗 | `packages/engine/compiler/src/exposure.ts` | `resolveExposureWindow`（只吃镜头语义边界）、固定步长采样、预乘线性累加、解析覆盖率参考、默认关闭守卫 |
 | 素材支持 | `packages/engine/compiler/src/asset-support.ts` | 13 个 kind 的支持表、脚本/扩展名/glTF 扩展钩子的拒绝、分发判据（许可与可分发标记单独一步） |
 | DOM 便捷糖的属性分流 | `packages/engine/compiler/src/dom-atom.ts` | HTML 元素的 `width`/`height` 走盒模型尺寸（style），其余 SVG 专用属性在 HTML 上显式抛 `E_DOM_ATTR_UNKNOWN`（不再 setAttribute 静默无效）；SVG 元素的 `width`/`height` 仍走 attrs |
@@ -1508,6 +1509,8 @@ export interface RunManifest {
 | 唯一时钟与弧长/粒子 | `packages/engine/det/src/retime.ts`、`packages/engine/authoring/src/geometry/spline.ts`、`packages/engine/game/src/particles.ts` | `motionPhase` 是唯一时钟（从 `@framegantry/det` 包根导出）；`pathAtPhase` 按归一化弧长采样、`particlesAtPhase` 按同一时钟采样并受共用预算 `PARTICLE_BUDGET` 约束；宿主给组件 `ctx.frames`（实例帧数）以构造同一时钟 |
 | 输出标签 | `packages/engine/postprocess/src/labels.ts` | PNG 色彩块分类（sRGB / 无标签按约定视为 sRGB / 异构 iCCP 不支持）、视频颜色标记从码流读回 |
 | 编码参数 | `packages/engine/postprocess/src/mux.ts` | 显式 `-color_range tv`（limited range 从「ffmpeg 默认」变成「已声明」） |
+
+**三维盒体附件（EXT-09）**：组件不 new 几何——它声明**显式世界盒**（`volume`/`occluder`/`wire`），宿主把这条声明交给 three 运行时的受控入口 `ctx.boxEffects`，运行时按实例的声明相机算出切片投影后建实体（体积是沿 −Z 的密度切片，不是泛光；线网是盒体实线边缘；遮挡盒切断介质尾长）。投影与世界盒的合法性在适配器里判（`E_BOX_EFFECTS`），组件拿到的是「已挂上的实体」而不是宿主句柄。证据：`UT-EXT-09-10`（引擎侧参数与非法世界盒拒绝）、`CT-EXT-09-02`（真 CLI + 真 Chrome：体积墨色落在盒内、盒外保持背景）、`CT-EXT-09-03`（同场景两份声明：遮挡足迹内墨色被切断、足迹外逐像素不变）。**缺口**：切片投影按声明相机算一次，相机轨运动时不跟随；线网边缘不受遮挡盒裁剪；真实三维附件（模型／贴图／环境）仍受外部前置阻塞。
 
 **色彩约定（v1）**：显示参考层（DOM、pixi、视频/图片素材）按 sRGB 恒等，不做场景映射；场景层（three）在线性空间整合后映射一次、编码一次。映射算子（不是审美滤镜）：`Y=dot(C,[.2126,.7152,.0722])`、`L=Y/(1+Y)`、`C1=C/(1+Y)`，`max(C1)>1` 时 `C2=L+(C1-L)·(1-L)/(max(C1)-L)`，否则 `C2=C1`；`α=0` 输出透明黑，其余只在输出端重新预乘。合成趟与直渲趟（post 关闭）都必须经过同一算子：合成趟在自写片段里调用 `toneMapV1`，直渲趟把 three 的 `CustomToneMapping` 空实现替换为同一份 GLSL（找不到空实现直接抛错，不留两条链）。场景与泛光的中间目标是半浮点：8 位 target 会在映射前把 >1 的线性值夹断（实测 `gray-y2` 被拉成 188 而不是 213）。
 

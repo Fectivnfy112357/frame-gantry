@@ -1,12 +1,18 @@
-type Vec3 = readonly [number, number, number]
-type Box = Readonly<{ min: Vec3; max: Vec3; color: string }>
-interface BoxEffects {
-  view: readonly [number, number, number, number]
-  eyeZ: number
-  far: number
+export type Vec3 = readonly [number, number, number]
+export type Box = Readonly<{ min: Vec3; max: Vec3; color: string }>
+/**
+ * 组件能声明的那部分（EXT-09）：**显式世界盒**——体积 / 遮挡 / 线网。
+ * 投影（view / eyeZ / far）由运行时按声明相机算，不让组件自己编一个视锥。
+ */
+export interface BoxEffectSpec {
   volume: Box & { density: number }
   occluder?: Box
   wire?: Box
+}
+interface BoxEffects extends BoxEffectSpec {
+  view: readonly [number, number, number, number]
+  eyeZ: number
+  far: number
 }
 type New = new (...args: any[]) => any
 interface ThreeBoxRuntime {
