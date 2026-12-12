@@ -270,6 +270,11 @@ function bootstrap(
     '  var DURATION = ' + plan.durationFrames + ';',
     // A03：镜头尺度参照解出的逐帧位姿。没有它时这一行是 null，相机仍由组件自己管。
     '  var CAMERA_TRACK = ' + JSON.stringify(cameraTrack ?? null) + ';',
+    // EXT-09：相机轨位姿表（去掉空帧）。盒体效果用它校验切片投影的前提（three-page.ts）。
+    '  var CAMERA_POSES = CAMERA_TRACK ? (function () { var out = []; for (var ci = 0; ci < CAMERA_TRACK.length; ci++) { var cp = CAMERA_TRACK[ci]; if (cp) out.push({ position: cp.position, target: cp.target, fov: cp.fov }); } return out; })() : [];',
+    // EXT-09：前提被违反的盒体效果升级成「出帧前失败」——不进成片，也不静默空画面。
+    '  var FATAL = null;',
+    '  function fatal(e) { var m = String((e && e.message) || e || ""); if (m.indexOf("E_BOX_EFFECTS:") === 0 && !FATAL) FATAL = e; throw e; }',
     // 合成画幅是「没有实例面板」时的唯一兜底（§4.3 C4：组件不持有绝对面板常量）
     '  var COMP_W = ' + plan.compositionWidth + ';',
     '  var COMP_H = ' + plan.compositionHeight + ';',
@@ -367,7 +372,7 @@ function bootstrap(
     '    if (!c || !el) continue;',
     '    var threeApi = null;',
     '    if (inst.t && THREE_RT) {',
-    '      try { threeApi = THREE_RT.create(el, inst.t); } catch (err3) { console.error("three adapter failed", inst.p, err3 && err3.message); }',
+    '      try { threeApi = THREE_RT.create(el, inst.t, CAMERA_POSES); } catch (err3) { console.error("three adapter failed", inst.p, err3 && err3.message); }',
     '    }',
     '    var pixiApi = null;',
     '    if (inst.x && PIXI_RT) {',
@@ -384,7 +389,7 @@ function bootstrap(
     '      shader: function (spec) { return o.threeApi.shader(spec) },',
     '      light: function (kind) { return o.threeApi.light(kind) },',
     '      post: function (kind) { return o.threeApi.post(kind) },',
-    '      boxEffects: function (spec) { return o.threeApi.attachBoxEffects(spec) },',
+    '      boxEffects: function (spec) { try { return o.threeApi.attachBoxEffects(spec); } catch (e3b) { fatal(e3b); return null; } },',
     // 受控矢量原子层（EXT-08）：声明 → 受控原子 → 受控栅格表面 → 可信纹理进 three
     '      vectorLayer: function (spec) { return o.threeApi.vectorLayer(spec) },',
     // 加载器只在 mount 期可用：模型/贴图/环境都由受控入口创建，组件不自己 new 加载器
@@ -421,6 +426,8 @@ function bootstrap(
     '      try {',
     '        o.c.drawAt(ctxFor(o, f));',
     '      } catch (err) { console.error("drawAt failed", k, err && err.message); }',
+    // EXT-09：盒体效果前提被违反时，这一帧不许出——静默空画面不能进成片。
+    '      if (FATAL) throw FATAL;',
     // A03：位姿在组件 drawAt 之后、render 之前应用——声明的相机轨迹赢过组件自设的相机（压成一行，贴住宿主行数预算）。
     '      if (o.threeApi && CAMERA_TRACK) { var pz = CAMERA_TRACK[f]; if (pz) { o.threeApi.camera.position.set(pz.position[0], pz.position[1], pz.position[2]); o.threeApi.camera.lookAt(pz.target[0], pz.target[1], pz.target[2]); if (typeof pz.fov === "number") { o.threeApi.camera.fov = pz.fov; o.threeApi.camera.updateProjectionMatrix(); } } }',
     '      if (o.threeApi) {',
@@ -509,7 +516,7 @@ function bootstrap(
     '      shader: function (spec) { return o.threeApi ? o.threeApi.shader(spec) : null },',
     '      light: function (kind) { return o.threeApi ? o.threeApi.light(kind) : null },',
     '      post: function (kind) { return o.threeApi ? o.threeApi.post(kind) : {} },',
-    '      boxEffects: function (spec) { return o.threeApi ? o.threeApi.attachBoxEffects(spec) : null },',
+    '      boxEffects: function (spec) { if (!o.threeApi) return null; try { return o.threeApi.attachBoxEffects(spec); } catch (e3b) { fatal(e3b); return null; } },',
     '      primitives: PRIMS,',
     '      prim: PRIM_NS,',
     '      rect: o.inst.r || null,',

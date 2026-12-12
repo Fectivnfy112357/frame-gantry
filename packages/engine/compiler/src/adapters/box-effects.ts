@@ -125,3 +125,63 @@ export function attachBoxEffects(three: ThreeBoxRuntime, spec: BoxEffects) {
     }
   }
 }
+
+
+/** 宿主声明相机的一位姿（与宿主 CAMERA_TRACK 同形：位置、目标、视场角）。 */
+export interface CameraPose {
+  position: readonly number[]
+  target: readonly number[]
+  fov: number
+}
+
+/**
+ * 切片投影的真实前提（EXT-09）。
+ *
+ * 盒体体积/遮挡是**沿 −Z 的正交切片**：切片面固定在盒体的 z 面上，屏幕矩形由
+ * 「视场角 + 相机到切片面的距离」推出一次，之后**不再跟随相机轨**（已声明边界）。
+ * 于是这套模型只对满足下面三条前提的相机成立：
+ *
+ *  1 **对齐**：相机沿 −Z 看原点。带方位/俯仰时「世界盒切片 → 屏幕矩形」的对应关系失效，
+ *    体积墨色面积与几何关系不自洽（实测 12727 → 22505 像素）。
+ *  2 **深度**：相机在盒体之前，且盒体落在远裁面之内。相机推进盒体 z 区间时切片求值为空，
+ *    整帧 0 像素——这是**静默失败**，不属于已声明边界（「不跟随」并不承诺「可能整帧没有」）。
+ *  3 **静止**：投影矩形只算一次，所以参与渲染的相机必须与算投影的那台是同一台；
+ *    相机轨一旦改变距离或视场角，矩形就对不上当前相机。
+ *
+ * 前提不成立时用既有错误码 **E_BOX_EFFECTS 显式拒绝**（与「非法世界盒」同一路径、同一退出码口径），
+ * 不让静默失败进成片。拒绝范围只针对「声明了盒体效果 + 该相机组合确实不满足前提」：
+ *  - 没声明盒体效果的工程不受影响（合法相机、线网、未声明效果的工程照常）；
+ *  - 只有主题默认相机、没有相机轨的工程也不受影响（沿用既有挂载期校验）。
+ */
+export function assertBoxEffectsCameraPoses(
+  spec: BoxEffectSpec,
+  poses: readonly CameraPose[],
+  far: number,
+  /** 投影矩形是按哪台相机算出来的（挂载期快照）；轨上位姿与它不一致即前提不成立。 */
+  projection: { eyeZ: number; fov: number }
+): void {
+  for (const pose of poses) {
+    const p = pose.position
+    const t = pose.target
+    // 位姿没给 fov 时按「视场角不变」处理（宿主只在拿到数值时才改 fov）。
+    const fov = typeof pose.fov === 'number' ? pose.fov : projection.fov
+    if (![p?.[0], p?.[1], p?.[2], t?.[0], t?.[1], t?.[2], fov].every((n) => Number.isFinite(n)))
+      throw new Error('E_BOX_EFFECTS: camera pose is not finite')
+    const eyeZ = p[2]
+    // 前提 1：对齐 −Z 切片模型。
+    if (Math.abs(p[0]) > 1e-6 || Math.abs(p[1]) > 1e-6 || Math.abs(t[0]) > 1e-6 || Math.abs(t[1]) > 1e-6)
+      throw new Error('E_BOX_EFFECTS: camera pose is not aligned with the -Z slice model')
+    // 前提 2：深度——相机在盒体之前，盒体在远裁面之内。
+    for (const box of [spec.volume, spec.occluder, spec.wire]) {
+      if (!box) continue
+      if (box.max[2] >= eyeZ) throw new Error('E_BOX_EFFECTS: camera pose moves inside the world box z range')
+      if (box.min[2] <= eyeZ - far)
+        throw new Error('E_BOX_EFFECTS: camera pose puts the world box beyond the far plane')
+    }
+    // 前提 3：静止——投影只算一次，轨上位姿必须与算投影的那台相机一致。
+    if (Math.abs(eyeZ - projection.eyeZ) > 1e-6)
+      throw new Error('E_BOX_EFFECTS: camera track changes the camera distance after the slice projection was computed')
+    if (Math.abs(fov - projection.fov) > 1e-6)
+      throw new Error('E_BOX_EFFECTS: camera track changes fov after the slice projection was computed')
+  }
+}

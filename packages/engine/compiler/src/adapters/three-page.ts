@@ -1,7 +1,7 @@
 import type { ThreeInstanceConfig } from './three.ts'
 import { COLOR_V1, SCENE_OUTPUT_GLSL, patchCustomToneMapping } from '../color/v1.ts'
-import { attachBoxEffects as attachBoxEffectsImpl } from './box-effects.ts'
-import type { BoxEffectSpec } from './box-effects.ts'
+import { attachBoxEffects as attachBoxEffectsImpl, assertBoxEffectsCameraPoses } from './box-effects.ts'
+import type { BoxEffectSpec, CameraPose } from './box-effects.ts'
 import { buildVectorAtoms, type VectorLayerSpec } from './vector-layer.ts'
 import { threeVectorLayer } from './vector-surface.ts'
 
@@ -347,7 +347,13 @@ const KNOWN_POST_KINDS = new Set(['bloom', 'grain', 'vignette', 'dof', 'pipeline
 export const THREE_SUPERSAMPLE_N = 1
 
 export function installThreeRuntime(win: ThreeHostWindow): {
-  create(el: any, cfg: ThreeInstanceConfig): ThreeAdapterApi
+  /**
+   * `cameraPoses` 是宿主声明的相机轨逐帧位姿（EXT-09）。
+   * 它只在「组件声明了盒体效果」时被消费：盒体的切片投影按挂载期的相机算一次，
+   * 相机轨一动就对不上——与其让画面静默变成空框，不如在出帧前按既有 E_BOX_EFFECTS 路径拒绝。
+   * 没有相机轨时传 null，行为与今天逐位一致。
+   */
+  create(el: any, cfg: ThreeInstanceConfig, cameraPoses?: readonly CameraPose[] | null): ThreeAdapterApi
 } {
   const THREE = win.THREE
   const sdk = (win.__renderSdk = win.__renderSdk ?? {})
@@ -361,7 +367,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
     materialToneMapping = THREE.CustomToneMapping
   }
 
-  function create(el: any, cfg: ThreeInstanceConfig): ThreeAdapterApi {
+  function create(el: any, cfg: ThreeInstanceConfig, cameraPoses?: readonly CameraPose[] | null): ThreeAdapterApi {
     const canvas = win.document.createElement('canvas')
     canvas.width = cfg.width
     canvas.height = cfg.height
@@ -712,9 +718,18 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         const cam = camera as unknown as { position: { z: number }; fov: number; far: number }
         const eyeZ = Number(cam.position?.z)
         const far = Number(cam.far)
+        const fov = Number(cam.fov)
         const sliceZ = Number(spec.volume.max[2])
-        const halfH = Math.tan((Number(cam.fov) * Math.PI) / 360) * Math.max(eyeZ - sliceZ, 1e-6)
+        const halfH = Math.tan((fov * Math.PI) / 360) * Math.max(eyeZ - sliceZ, 1e-6)
         const halfW = halfH * (cfg.width / Math.max(cfg.height, 1))
+        // EXT-09：相机轨前提校验。投影矩形是按**当前这台相机**算一次的（挂载/声明期），
+        // 相机轨一旦换了距离、视场角或方位角，这个矩形就对不上实际渲染的相机：
+        //  - 方位/俯仰不为零 → 切片与屏幕矩形不再对应（实测墨色 12727 → 22505 像素）；
+        //  - 相机推进盒体 z 区间 → 切片求值为空、整帧 0 像素（静默失败）。
+        // 前提不成立时按既有 E_BOX_EFFECTS 路径抛错，由宿主在出帧前拦下；
+        // 没有声明盒体效果的工程走不到这里，行为不变。
+        if (cameraPoses && cameraPoses.length > 0)
+          assertBoxEffectsCameraPoses(spec, cameraPoses, far, { eyeZ, fov })
         const attached = attachBoxEffectsImpl(THREE as never, {
           ...spec,
           view: [-halfW, -halfH, halfW, halfH],
