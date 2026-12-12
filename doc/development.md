@@ -1372,6 +1372,12 @@ export interface RunManifest {
 
 共享眼部实验基于漫画特写 `9306551`。传 `look` 时，`expression` 取 `calm / focus / wink / surprise / smile / closed`，覆盖旧立绘的 `eyes`。转角 `yaw` 允许 ±32°，`gaze / lift` 各允许 ±1，`pupil` 为 0.6–1.45 倍，`iris` 可选 `jade / sapphire / ruby`。取景 `full / face / eye` 在原场景中重新投影，单眼优先选可见近眼。启用 `look.print` 时，`figure/screen.ts` 通过注入的 raster 计算网点，低于每造型单位 9 像素时省略网点。实验用例 `UT-AUTHORING-EYE-01` 至 `UT-AUTHORING-EYE-04` 检查双眼方向、闭眼、裁切、细节和输入范围。
 
+#### 3.13.7 脸部联合求解实验
+
+验证分支 `codex/figure-ceiling-20261212`，基于 `2aeb601`，main 未包含。立绘和漂浮构图传入 `look` 时，`figure/face-layout.ts` 在眼线和脸宽定义的局部坐标内联合确定下颌、眼眶、鼻口和刘海偏移。可选 `look.profile` 控制成组比例，`framing: 'head'` 取头部。省略 `look` 的原构图保留。验收检查相反转向的对称性、远眼与脸缘、嘴和下巴的间距、双角色同姿势渲染。对照公开二次元 28 点估计坐标，按双眼去滚转，用脸宽归一化，分开校准、选型与留出评估。转向用眼中点偏移估计，无真实角度标签。几何误差只评价遮挡前的轮廓，发束遮挡与人物观感需另看合成图。
+
+实验输入 `look.profile` 可选 `soft / balanced / slender`，默认随造型选取。正面按眼裂高分组，以组内中位数为参照收缩极端比例。转向时用归一化眼中点偏移的一次项调整近远眼宽差，平方项调整眼距和下庭，鼻尖相对嘴角前移。眉形、头发和握麦位置使用同一局部坐标。用例 `UT-AUTHORING-FACE-01` 至 `UT-AUTHORING-FACE-03` 检查镜像、间距、联动与轮廓。统计参考来自 [Danbooru Face Crops](https://huggingface.co/datasets/nikhilr01/danbooru-face-crops-128) 和 [Anime Faces Landmarks](https://huggingface.co/datasets/nikhilr01/anime-faces-landmarks) 的机器估计，两套数据共用检测器。眼裂高度因画风而异，整体误差下降不能推出单项改善或画面自然。引擎不读取样本文件。
+
 ### 3.14 authoring 求解（31 名 + 4 solver）
 
 **包根边界**：authoring 只导出 `authoring` 命名空间与 4 个 solver；作者文档结构与闭包预检由 schema 拥有，SDK 根唯一导出用户入口 `checkDoc` / `assertDoc`。

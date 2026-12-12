@@ -1,4 +1,5 @@
-import { features, type Look } from './eyes.ts'
+import { classic, layout, clearFringe } from './face-layout.ts'
+import { brows, features, type Look } from './eyes.ts'
 import { at, band, brush, oval, path, type Layer, type P } from './cel.ts'
 import { dark, lace, numberOf, pearl } from './trimmings.ts'
 
@@ -129,24 +130,25 @@ function eye(l: Layer[], side: number, detail: number) {
   q.stroke('#312541', [0.09, 0.76, 0.04], path([-4, -6.8], [0.7, -8.3, 4, -7.3]))
 }
 export function head(l: Layer[], pivot: P, tilt: number, detail: number, look?: Look, pixels = 0) {
-  const chin = Math.sin(((look?.yaw ?? 0) * Math.PI) / 180) * 4.6
+  const anchors = look ? layout(look, classic) : undefined
+  const chin = anchors?.fringe ?? 0
   const local: Layer[] = [],
     q = brush(local, [0, 0])
-  q.shape(blue, oval(1, -3.2, 22.9, 18.8), 0.56, shadow)
-  q.shape(
-    ['#ad8caa', '#f0dcdf', '#ffede8', '#dc9fb3'],
-    path(
-      [-15, -6],
-      [-17, 3, -12, 11, -5, 15],
-      [chin - 3, 16.7, chin - 1, 17.9, chin + 0.38, 17.5],
-      [7, 15.2, 17, 7, 16, -1],
-      [16, -21, -10, -20, -15, -6]
-    ),
-    0.43,
-    '#734960'
-  )
-  if (look) features(local, { iris: 'sapphire', ...look }, 0.18, 10, pixels)
+  q.shape(blue, oval(1, look ? -5 : -3.2, 22.9, look ? 20.8 : 18.8), 0.56, shadow)
+  if (look && anchors) features(local, { iris: 'sapphire', ...look }, anchors, pixels)
   else {
+    q.shape(
+      ['#ad8caa', '#f0dcdf', '#ffede8', '#dc9fb3'],
+      path(
+        [-15, -6],
+        [-17, 3, -12, 11, -5, 15],
+        [chin - 3, 16.7, chin - 1, 17.9, chin + 0.38, 17.5],
+        [7, 15.2, 17, 7, 16, -1],
+        [16, -21, -10, -20, -15, -6]
+      ),
+      0.43,
+      '#734960'
+    )
     for (const side of [-1, 1]) {
       for (let j = 1; j <= 5; j++) q.fill('#ff8e9c', oval(9.8 * side, 5, 1 + j * 0.7, 0.46 * j), 0.064)
       for (let j = 0; j < 5; j++)
@@ -169,11 +171,12 @@ export function head(l: Layer[], pivot: P, tilt: number, detail: number, look?: 
       lock(local, axis, 2.9 - j * 0.36, 0.65, detail)
     }
   }
+  const start = local.length
   q.shape(
     blue,
     path(
       [-20, 1],
-      [-22, -25, 8, -31, 18, -10],
+      [-22, look ? -30 : -25, 8, look ? -36 : -31, 18, -10],
       [21, -5, 18, 1, 16, 6],
       [11, -8, 4, -6, -1, -10],
       [-6, -4, -14, -2, -17, 7]
@@ -185,8 +188,15 @@ export function head(l: Layer[], pivot: P, tilt: number, detail: number, look?: 
   for (const [j, x] of tips.entries()) {
     const y = [7, 2, -1, -4, -2, 1.8, 3.4, -5, -4, -2, 1, 5][j]!
     const a = path(
-      [x * 0.45 + 2, -19],
-      [x * 0.7, -16, x * 0.65 - 1 + chin * 0.45, -6, x + chin * (1 - Math.abs(x) / 20), y]
+      [x * 0.45 + 2, look ? -22 : -19],
+      [
+        x * 0.7,
+        -16,
+        x * (look ? 0.81 : 0.65) - 1 + chin * 0.45,
+        -6,
+        x + chin * (1 - Math.abs(x) / 20) + (look ? x * 0.06 : 0),
+        y - (look && Math.abs(x) > 5 ? 1.5 : 0)
+      ]
     )
     q.stroke(
       '#a57997',
@@ -216,7 +226,11 @@ export function head(l: Layer[], pivot: P, tilt: number, detail: number, look?: 
       a.map((p) => at(p, 0.67, 0))
     )
   }
-  const tiara = path([-20, 0], [-19, -26, 9, -32, 20, -9], [22, -7, 22, -4, 22, -1])
+  if (anchors && look) {
+    clearFringe(local, start, anchors)
+    brows(local, anchors, look, 0.51)
+  }
+  const tiara = path([-20, 0], [-19, look ? -31 : -26, 9, look ? -37 : -32, 20, -9], [22, -7, 22, -4, 22, -1])
   lace(local, tiara, -4.2, 4.1, detail)
   q.stroke(dark, [0.3, 1.14, 0.33], tiara)
   q.stroke(
@@ -224,7 +238,12 @@ export function head(l: Layer[], pivot: P, tilt: number, detail: number, look?: 
     0.44,
     tiara.map((p) => at(p, 0, -0.85))
   )
-  const curl = path([-8, -20], [-16, -28, -9, -35, -3, -34], [7, -35, 10, -34, 8, -29], [8, -26, 10, -24, 6, -24])
+  const curl = path(
+    [-8, look ? -24 : -20],
+    [-16, -28, -9, -35, -3, -34],
+    [7, -35, 10, -34, 8, -29],
+    [8, -26, 10, -24, 6, -24]
+  )
   q.stroke(dark, [0.18, 1.27, 0.42, 0.78, 0.07], curl)
   q.stroke(
     '#9abce8',

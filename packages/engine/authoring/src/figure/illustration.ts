@@ -1,3 +1,4 @@
+import { compact, layout } from './face-layout.ts'
 import { coverage, dots, plate, type ScreenRaster } from './screen.ts'
 import { eyePitch, framing, validateView, type View } from './eyes.ts'
 import { fail } from '../errors.ts'
@@ -64,7 +65,10 @@ export function illustration(d: Design | Study | Portrait) {
   const shoulderA = at(neck, -20, 12 + 2 * sway)
   const shoulderB = at(neck, 20, 12 - 2 * sway)
   const up = d.gesture === 'sing'
-  const wrist = up ? brush(layers, head, d.tilt).world([-5, 29]) : at(shoulderA, -19, 74)
+  // 收音头在腕上方约十个单位，转头时为下巴和张口留出空间。
+  const chin = d.look ? layout(d.look, compact).chin : undefined
+  const grip: P = chin ? [chin[0] * 0.6 - 6.8, chin[1] + 13.8] : [-5, 29]
+  const wrist = up ? brush(layers, head, d.tilt).world(grip) : at(shoulderA, -19, 74)
   const reach = Math.hypot(wrist[0] - shoulderA[0], wrist[1] - shoulderA[1])
   // 二维投影的臂长随抬臂缩短。静帧避开难以到达的近端死区，不作为动画骨长约束。
   const ik = figureIk({
@@ -94,7 +98,7 @@ export function illustration(d: Design | Study | Portrait) {
   arm(layers, farElbow, farWrist, false)
   bell(layers, shoulderB, farElbow, 1, d.sleeves, false, fitted)
   layers.push(...locks)
-  const frame = framing(d, 5.05, d.tilt)
+  const frame = framing(d, compact, d.tilt)
   const scale = frame?.scale ?? Math.min(d.width / 170, d.height / 241)
   face(layers, head, d.tilt, d.eyes, d.wind, bob, d.look, 9.5 * scale)
   if (up) arm(layers, elbow, wrist, true, d.tilt)

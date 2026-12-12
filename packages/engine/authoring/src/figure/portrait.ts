@@ -1,3 +1,4 @@
+import { classic } from './face-layout.ts'
 import { eyePitch, framing, validateView, type View } from './eyes.ts'
 import { at, band, brush, oval, path, type Layer, type P } from './cel.ts'
 import { fail } from '../errors.ts'
@@ -41,7 +42,7 @@ export function portrait(d: Portrait) {
   validate(d)
   validateView(d)
   const { width, height, roll, reach, detail, current } = d
-  const frame = framing(d, 0.18, roll + d.tilt)
+  const frame = framing(d, classic, roll + d.tilt)
   const scale = frame?.scale ?? Math.min(width / 392, height / 234)
   const crown: P = [3, -62.2]
   const delta = brush([], [0, 0], roll, scale).world(crown)

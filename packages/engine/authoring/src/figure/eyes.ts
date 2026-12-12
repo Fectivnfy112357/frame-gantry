@@ -1,9 +1,11 @@
+import { layout, shell, isProfile, type Fit, type Profile } from './face-layout.ts'
 import { fail } from '../errors.ts'
 import { at, band, brush, oval, path, type Layer, type P, type Tone } from './cel.ts'
 import { iris, lash, type IrisColor } from './iris.ts'
 
 const expressions = ['calm', 'smile', 'focus', 'wink', 'closed', 'surprise'] as const
 export interface Look {
+  profile?: Profile
   expression?: (typeof expressions)[number]
   yaw?: number
   gaze?: number
@@ -14,10 +16,10 @@ export interface Look {
 }
 export interface View {
   look?: Look
-  framing?: 'full' | 'face' | 'eye'
+  framing?: 'full' | 'head' | 'face' | 'eye'
 }
 export function validateView(d: View) {
-  if (d.framing !== undefined && !['full', 'face', 'eye'].includes(d.framing))
+  if (d.framing !== undefined && !['full', 'head', 'face', 'eye'].includes(d.framing))
     fail('E_AUTHORING_EYE', '/framing', 'invalid framing')
   if (d.look === undefined) return
   const l = d.look
@@ -26,10 +28,11 @@ export function validateView(d: View) {
     (l.print !== undefined && typeof l.print !== 'boolean') ||
     typeof l !== 'object' ||
     Array.isArray(l) ||
+    (l.profile !== undefined && !isProfile(l.profile)) ||
     (l.expression !== undefined && !expressions.includes(l.expression)) ||
     (l.iris !== undefined && !['jade', 'sapphire', 'ruby'].includes(l.iris))
   )
-    fail('E_AUTHORING_EYE', '/look', 'invalid expression or iris')
+    fail('E_AUTHORING_EYE', '/look', 'invalid expression, profile or iris')
   const limits = { yaw: [-32, 32], gaze: [-1, 1], lift: [-1, 1], pupil: [0.6, 1.45] } as const
   for (const key of Object.keys(limits) as (keyof typeof limits)[]) {
     const n = l[key]
@@ -37,32 +40,18 @@ export function validateView(d: View) {
       fail('E_AUTHORING_EYE', '/look/' + key, 'outside supported range')
   }
 }
-// 眼裂不足约 85 个像素时只保留色带和高光，避免网点混叠。
+// 低于每造型单位 9 像素时只保留色带和高光，避免网点混叠。
 export const eyePitch = (d: View, scale: number) => (d.look?.print && scale >= 9 ? Math.max(3.75, scale * 0.077) : 0)
-const rad = Math.PI / 180
-export function sockets(look: Look, y: number) {
-  const turn = Math.sin((look.yaw ?? 0) * rad)
-  return ([-1, 1] as const).map((side) => {
-    // 头部朝向与视线独立。远眼沿面部弧线压缩，近眼保留眼裂宽度。
-    const far = Math.max(0, turn * side)
-    const origin: P = [turn * 7.25 + side * 7.12 * Math.sqrt(1 - turn * turn), y + 0.48 * turn * side]
-    return {
-      side,
-      origin,
-      sx: side * (1 - 0.59 * far + 0.06 * Math.abs(turn)),
-      sy: 1 - 0.16 * far,
-      closed: look.expression === 'closed' || (look.expression === 'wink' && side === 1)
-    }
-  })
-}
-type Socket = ReturnType<typeof sockets>[number]
-export function framing(d: View & { width: number; height: number }, y: number, angle: number) {
+
+type Socket = ReturnType<typeof layout>['sockets'][number]
+export function framing(d: View & { width: number; height: number }, fit: Fit, angle: number) {
   if (!d.framing || d.framing === 'full') return
-  const list = sockets(d.look ?? {}, y)
+  const { sockets: list, eyeY: y } = layout(d.look ?? {}, fit)
   const target = list.filter((e) => !e.closed).sort((a, b) => Math.abs(b.sx) - Math.abs(a.sx))[0] ?? list[0]!
   const single = d.framing === 'eye'
-  const scale = Math.min(d.width / (single ? 13.6 : 48), d.height / (single ? 8.6 : 35))
-  const offset = brush([], [0, 0], angle, scale).world(single ? target.origin : [0, y - 1.8])
+  const bust = d.framing === 'head'
+  const scale = Math.min(d.width / (single ? 11.4 : bust ? 70 : 55), d.height / (single ? 7.5 : bust ? 72 : 43))
+  const offset = brush([], [0, 0], angle, scale).world(single ? target.origin : [0, bust ? y - 4 : y + 0.7])
   return { scale, center: [d.width / 2 - offset[0], d.height / 2 - offset[1]] as P }
 }
 
@@ -93,6 +82,21 @@ function clip(points: P[], window: P[]) {
 const dark = '#191528'
 const line = '#4b2946'
 const symmetric = (w: number[]) => w.map((v) => v * 0.5)
+// 眉形与眼眶共用同一投影。在发束前再淡描一次，保留被刘海遮挡的表情。
+export function brows(layers: Layer[], face: ReturnType<typeof layout>, look: Look, opacity = 1) {
+  const stern = look.expression === 'focus'
+  const raised = look.expression === 'surprise' || look.expression === 'wink'
+  for (const { origin, sx, sy, brow } of face.sockets) {
+    const q = brush(layers, origin, 0, sx / 100, sy / 100)
+    const y = brow - (raised ? 70 : 0)
+    q.stroke(
+      '#583853',
+      [1, 43, 54, 2],
+      path([-397, y + (stern ? 216 : 14)], [-212, y - (stern ? 18 : 130), 154, y - 128, 402, y - (stern ? 140 : 12)]),
+      opacity
+    )
+  }
+}
 function eye(layers: Layer[], socket: Socket, look: Look, pixels: number) {
   const { side, origin, sx, sy, closed } = socket
   const q = brush(layers, origin, 0, sx / 100, sy / 100)
@@ -102,7 +106,7 @@ function eye(layers: Layer[], socket: Socket, look: Look, pixels: number) {
   const big = expression === 'surprise'
   const top = big ? 355 : stern ? 165 : joy ? 222 : 281
   const bottom = big ? 313 : joy ? 154 : stern ? 215 : 254
-  const base = (t: number) => 77 - (stern ? 204 : 126) * t
+  const base = (t: number) => (t - 0.5) * (stern ? -120 : socket.slope)
   const arch = (t: number) => (4 * t * (1 - t)) ** 0.83
   const upper = (t: number): P => [-475 + 950 * t, base(t) + (closed ? (joy ? -130 : 110) : -top) * arch(t)]
   const lower = (t: number): P => [-475 + 950 * t, base(t) + bottom * arch(t)]
@@ -110,15 +114,6 @@ function eye(layers: Layer[], socket: Socket, look: Look, pixels: number) {
   const roof = samples(upper)
   const floor = samples(lower)
   const white = [...roof, ...floor.slice(1, -1).reverse()]
-  const brow = big ? -570 : joy ? -494 : -465
-  q.stroke(
-    '#704553',
-    [1, 47, 55, 3],
-    path(
-      [-397, brow + (stern ? 198 : 14)],
-      [-212, brow - (stern ? 18 : 130), 154, brow - 128, 402, brow - (stern ? 140 : 12)]
-    )
-  )
   q.stroke(
     '#c67785',
     [1, 20, 1],
@@ -127,9 +122,9 @@ function eye(layers: Layer[], socket: Socket, look: Look, pixels: number) {
   )
   if (!closed) {
     q.fill(['#847592', '#eae5f6', '#fffbfb', '#fff2ef'], white)
-    const center: P = [-28 + side * gaze * 131, -8 - lift * 80]
-    const rx = big ? 245 : 274,
-      ry = big ? 289 : 310
+    const center: P = [-28 + side * gaze * 131, -24 - lift * 80]
+    const rx = big ? 264 : 312,
+      ry = big ? 281 : 310
     // 保持光源方向一致，镜像眼裂时反向补偿虹膜局部横轴。
     const map = ([x, y]: P): P => [center[0] + (x * side * rx) / 233, center[1] + (y * ry) / 233]
     const paint = (color: string | string[], pts: P[], alpha = 1, tone?: Tone | Tone[]) => {
@@ -145,7 +140,7 @@ function eye(layers: Layer[], socket: Socket, look: Look, pixels: number) {
         stroke: (c, w, pts, _tone, a) => paint(c, band(pts, symmetric(w)), a, _tone),
         ring: (c, w, pts) => paint(c, band(pts, [w / 2], [w / 2], true))
       },
-      pupil * (big ? 1.05 : 1.28),
+      pupil * (big ? 1.05 : 1.18),
       look.iris,
       pixels < 45 ? 18 : pixels < 110 ? 42 : 86
     )
@@ -220,23 +215,45 @@ function eye(layers: Layer[], socket: Socket, look: Look, pixels: number) {
       0.73
     )
 }
-export function features(layers: Layer[], look: Look, y: number, mouth: number, pixels: number) {
-  const q = brush(layers, [0, 0])
+export function features(layers: Layer[], look: Look, face: ReturnType<typeof layout>, pixels: number) {
+  shell(layers, face)
+  brows(layers, face, look)
+
   const big = look.expression === 'surprise'
-  const x = Math.sin((look.yaw ?? 0) * rad)
+  const x = face.fringe / face.width
   const joy = look.expression === 'smile' || look.expression === 'wink'
-  for (const socket of sockets(look, y)) {
+  for (const socket of face.sockets) {
     const [a, b] = socket.origin
-    for (let i = 1; i <= 7; i++) q.fill('#ff8199', oval(a + socket.side, b + 4.12, 2 + i * 0.36, 0.5 + i * 0.26), 0.056)
+    const cheek = brush(
+      layers,
+      [a * 0.88 + face.fringe * 0.12, b + face.width * 0.153],
+      0,
+      Math.abs(socket.sx),
+      face.width / 29
+    )
+    for (let i = 1; i <= 12; i++)
+      cheek.fill('#f87b89', oval(0, 0, 1.65 + i * 0.265, 0.54 + i * 0.164), joy ? 0.036 : 0.025)
     if (look.print) layers.at(-1)!.screen = [0.173, 0, 0.47]
     for (let i = -2; i <= 2; i++)
-      q.stroke('#ce6d83', [0.02, 0.15, 0.02], path([a + i + 0.98, b + 3.45], [a + i + 0.25, b + 4.76]), 0.68)
+      cheek.stroke('#cd697e', [0.01, 0.115, 0.01], path([i * 0.94 + 0.32, -0.58], [i * 0.94 - 0.31, 0.52]), 0.55)
+    cheek.fill('#fffdf5', oval(-1.58, -0.54, 0.33, 0.15), 0.88)
     eye(layers, socket, look, pixels * Math.abs(socket.sx))
   }
-  const n = brush(layers, [x * 10, y + (mouth - y) * 0.48])
-  n.stroke('#ce8182', [0.01, 0.34, 0.04], path([0.1, -0.68], [-0.32, 0.1, -0.6, 0.21], [0.1, 0.54, 0.58, 0.18]))
+  const n = brush(layers, face.nose)
+  n.fill('#f9b399', path([-0.2 - x * 4, -1.22], [0.22, -0.38, 0.48 + x, 0.1], [-0.1, 0.51, -0.51, 0.06]), 0.31)
+  n.stroke(
+    '#ce8182',
+    [0.01, 0.22, 0.04],
+    path([0.1, -0.45], [-0.25 + x * 2, 0.12, -0.38 + x * 3, 0.17], [-0.08, 0.38, 0.37, 0.15])
+  )
   n.fill('#fffaf0', oval(-0.12, -0.42, 0.26, 0.19))
-  const m = brush(layers, [x * 7, mouth], 0, 1 - 0.3 * Math.abs(x), 1)
+  const m = brush(
+    layers,
+    face.mouth,
+    0,
+    (((joy ? 1.14 : 1) * face.width) / 27) * (1 - 1.2 * Math.abs(x)),
+    face.width / 28
+  )
   if (look.expression === 'surprise') {
     m.shape(['#79344c', '#fa9da4'], oval(0, 0.3, 1.24, 1.38), 0.24, '#913f5e')
   } else if (joy) {
@@ -244,9 +261,10 @@ export function features(layers: Layer[], look: Look, y: number, mouth: number, 
     m.fill('#fff7ee', path([-2.23, -0.3], [0, 0.18, 2.23, -0.3], [1.6, 0.62, -1.51, 0.8, -2.23, -0.3]))
     m.stroke('#a0465a', [0.03, 0.27, 0.07], path([-2.9, -0.57], [0, 0.08, 2.8, -0.5]))
   } else {
+    m.fill('#f79a99', oval(0, 0.35, 1.5, 0.45), 0.22)
     m.stroke(
       '#a44c5b',
-      [0.03, 0.37, 0.05],
+      [0.03, 0.29, 0.05],
       path([-2.13, 0], [-0.45, look.expression === 'focus' ? -0.72 : 0.85, 2.13, -0.16])
     )
   }

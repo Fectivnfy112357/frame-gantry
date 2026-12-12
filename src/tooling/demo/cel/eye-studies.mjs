@@ -17,8 +17,10 @@ export function eyeStudy(subject, framing, pose) {
       ? subject === 'tianyi'
         ? [684, 964]
         : [1568, 936]
-      : framing === 'face'
-        ? [560, 420]
-        : [1152, 720]
+      : framing === 'head'
+        ? [480, 480]
+        : framing === 'face'
+          ? [560, 420]
+          : [1152, 720]
   return { ...base, width, height, framing, look: { ...poses[pose], print: framing === 'eye' } }
 }

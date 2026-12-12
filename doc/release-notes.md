@@ -4,6 +4,10 @@
 
 ## Unreleased
 
+### 验证分支的脸部比例实验
+
+仅限 `codex/figure-ceiling-20261212`，main 未包含。立绘与漂浮构图传入 `look` 时，脸型、刘海、五官和近景取景发生变化，唱歌姿势同时调整握麦位置。可用 `framing: 'head'` 查看头部，用 `look.profile` 切换成组比例。省略 `look` 的原全图继续使用旧造型。详见 [development.md](development.md) §3.13.7。
+
 ### SDK 本地 tarball 直接使用随包组件与主题
 
 SDK 根据自身安装位置解析包内 `components/`，外部工程不再需要手工复制内置组件。工程自己的 `components/` 与主题文件优先；缺失的组件或主题由包内内容补充。工程目录没有 `packages/engine` 源码也可调用 SDK 流程。该说明是本地包行为记录，不表示仓库已对外发布。

@@ -1,4 +1,5 @@
-import { features, type Look } from './eyes.ts'
+import { compact, layout, clearFringe } from './face-layout.ts'
+import { brows, features, type Look } from './eyes.ts'
 import { brush, at, path, oval, band, ink, sky, blue, snow, skin, rose, indigo, type P, type Layer } from './cel.ts'
 const hair = ['#89859d', '#69667e', '#413f5b']
 const dark = '#39334e'
@@ -66,23 +67,27 @@ export function face(
   pixels = 0
 ) {
   const { fill, shape, stroke, world } = brush(layers, head, tilt)
-  const chin = Math.sin(((look?.yaw ?? 0) * Math.PI) / 180) * 4.6
-  shape(
-    skin,
-    path(
-      [-15, -6],
-      [-17, 8, -11, 14, chin - 1, 19],
-      [chin + 1, 20, chin + 4, 18],
-      [14, 13, 16, 6, 15, -7],
-      [6, -18, -9, -17, -15, -6]
-    )
-  )
-  fill('#f4ccc6', path([-15, -3], [-10, 6, -12, 10], [-12, 4, -6, -1], [1, 5], [4, 0], [14, 5], [13, -10], [-12, -10]))
-  if (look) {
+  const anchors = look ? layout(look, compact) : undefined
+  const chin = anchors?.fringe ?? 0
+  if (look && anchors) {
     const local: Layer[] = []
-    features(local, { iris: 'jade', ...look }, 5.05, 12.3, pixels)
+    features(local, { iris: 'jade', ...look }, anchors, pixels)
     layers.push(...local.map((l) => ({ ...l, contour: l.contour.map(world) })))
   } else {
+    shape(
+      skin,
+      path(
+        [-15, -6],
+        [-17, 8, -11, 14, chin - 1, 19],
+        [chin + 1, 20, chin + 4, 18],
+        [14, 13, 16, 6, 15, -7],
+        [6, -18, -9, -17, -15, -6]
+      )
+    )
+    fill(
+      '#f4ccc6',
+      path([-15, -3], [-10, 6, -12, 10], [-12, 4, -6, -1], [1, 5], [4, 0], [14, 5], [13, -10], [-12, -10])
+    )
     for (const side of [-1, 1]) {
       const e = brush(layers, world([side * 7, 5]), tilt, side, 1)
       e.stroke('#766178', [0.15, 0.68, 0.08], path([-3, -4.5], [0, -6.6, 4, -5.1]))
@@ -103,7 +108,9 @@ export function face(
     fill('#ef9a98', path([-2, 12], [0, 11.2, 1.8, 11.5], [0.7, 14, -2, 12]))
     stroke('#963e53', [0.1, 0.56, 0.1], path([-2.6, 11.9], [0, 11.2, 2.1, 11.6]))
   }
-  shape(
+  const front: Layer[] = []
+  const { fill: paint, stroke: line, shape: mass } = brush(front, [0, 0])
+  mass(
     hair,
     path(
       [-18, 9],
@@ -120,12 +127,25 @@ export function face(
     const tip = at(end, wind * 2 + chin * (Math.abs(end[0]) < 14 ? 0.87 : 0.18), 0)
     const curve = path(start, [...at(mid, chin * 0.36, 0), ...tip])
     const strand = band(curve, [w * 0.69, w, w * 0.75, 0.02], [w * 0.64, w * 0.86, w * 0.46, 0])
-    fill(hair, strand)
-    stroke(dark, [0, 0.56, 0.95, 0.3], strand.slice(0, curve.length))
-    stroke(ink, [0.5, 0.84, 0.05], strand.slice(curve.length))
+    if (look && Math.abs(end[0]) < 15)
+      line(
+        '#91566f',
+        [0.1, w * 1.4, w, 0.05],
+        curve.map((p) => at(p, 0.22, 0.87)),
+        0.18
+      )
+    paint(hair, strand)
+    if (look) {
+      for (const k of [-0.42, 0.23, 0.61]) {
+        const fine = curve.map((p, i) => at(p, k * w * Math.sin(Math.PI * ((i / curve.length) * 0.82 + 0.18)), 0.15))
+        line(k < 0 ? '#42385e' : '#dcd7f8', [0.03, 0.24, 0.16, 0.02], fine, k < 0 ? 0.44 : 0.28)
+      }
+    }
+    line(dark, look ? [0, 0.34, 0.52, 0.06] : [0, 0.56, 0.95, 0.3], strand.slice(0, curve.length))
+    line(ink, look ? [0.18, 0.41, 0.03] : [0.5, 0.84, 0.05], strand.slice(curve.length))
     if (sheen) {
       const t = curve[Math.floor(curve.length * 0.42)]!
-      stroke(
+      line(
         '#d3d2e5',
         [0.05, 1.6, 0.11],
         path(at(t, -w * 0.7, 0.7), [...at(t, 0.25, -0.5), ...at(t, w * 0.6, -0.3)]),
@@ -138,25 +158,47 @@ export function face(
     lock([side * 10, -13], [side * 22, 3], [side * 14, 18], 3.3, true)
     lock([side * 8, -14], [side * 15, 2], [side * 18, 11], 2.5, false)
   }
-  lock([1, -16], [-11, -12], [-28, -6], 3.7, false)
-  lock([-1, -17], [-15, -11], [-12, 6], 4.1, true)
+  lock([1, -16], [-11, -12], [look ? -24 : -28, -6], 3.7, false)
+  lock([-1, -17], [-15, -11], [look ? -14 : -12, look ? 4 : 6], look ? 3.3 : 4.1, true)
   lock([2, -17], [8, -6], [21, 1], 4.2, true)
-  lock([1, -16], [6, -1], [12, 4], 3.5, false)
-  lock([-3, -16], [-6, -5], [2, 6], 5.1, false)
+  lock([1, -16], [6, -1], [12, look ? 0.1 : 4], look ? 2.8 : 3.5, false)
+  lock([-3, -16], [look ? -7 : -6, -5], [look ? 1 : 2, look ? 4.2 : 6], look ? 3.5 : 5.1, false)
   lock([-4, -12], [-2, -3], [-0.2, 2.8], 2.25, false)
-  fill(
+  if (look) {
+    lock([-4, -15], [-12, -3], [-4, 1.8], 1.5, false)
+    lock([0, -15], [1, -4], [6, 1], 1.25, false)
+    lock([0, -17], [4, -8], [15, -4], 1.75, false)
+  }
+  paint(
     ['#9793ac', '#807c95'],
     path([-15, -12], [-9, -23, 7, -24, 15, -12], [10, -14, 7, -11], [3, -14, -2, -10], [-10, -15, -15, -12])
   )
-  stroke('#ccc8e2', [0, 1.45, 0], path([-14, -12], [-10, -17, -6, -17]))
-  stroke('#f4f1ff', [0, 1.24, 0], path([9, -14], [14, -12, 17, -8]))
-  stroke('#423c5a', [0, 0.44, 0], path([2, -17], [3, -8, 8, -4]))
-  stroke('#4f4768', [0, 0.48, 0.06], path([-5, -17], [-9, -10, -9, -4]))
-  stroke('#eedff7', [0.08, 0.6, 0.05], path([-9, -12], [-6, -11, -3, -12]))
-  for (const side of [-1, 1]) {
-    stroke(dark, [0, 0.47, 0.1], path([side * 15, -14], [side * 25, -6, side * 25, 7, side * 19, 12]))
-    stroke('#efedf8', [0, 0.73, 0], path([side * 13, -8], [side * 15, -6, side * 16, -5]))
+  if (look) {
+    for (let i = -7; i <= 7; i++) {
+      const root: P = [i * 0.74, -20 + 0.035 * i * i]
+      const tip: P = [i * 1.96, -9 - 0.44 * Math.cos(i * 3) + 0.06 * i * i]
+      line(
+        i % 3 === 0 ? '#4c4761' : '#e1dafa',
+        [0.01, 0.23, 0.08, 0.01],
+        path(root, [i * 1.4, -17, i * 1.2, -15, ...tip]),
+        0.35
+      )
+    }
   }
+  line('#ccc8e2', [0, 1.45, 0], path([-14, -12], [-10, -17, -6, -17]))
+  line('#f4f1ff', [0, 1.24, 0], path([9, -14], [14, -12, 17, -8]))
+  line('#423c5a', [0, 0.44, 0], path([2, -17], [3, -8, 8, -4]))
+  line('#4f4768', [0, 0.48, 0.06], path([-5, -17], [-9, -10, -9, -4]))
+  line('#eedff7', [0.08, 0.6, 0.05], path([-9, -12], [-6, -11, -3, -12]))
+  for (const side of [-1, 1]) {
+    line(dark, [0, 0.47, 0.1], path([side * 15, -14], [side * 25, -6, side * 25, 7, side * 19, 12]))
+    line('#efedf8', [0, 0.73, 0], path([side * 13, -8], [side * 15, -6, side * 16, -5]))
+  }
+  if (anchors && look) {
+    clearFringe(front, 0, anchors)
+    brows(front, anchors, look, 0.54)
+  }
+  layers.push(...front.map((l) => ({ ...l, contour: l.contour.map(world) })))
   for (const side of [-1, 1]) {
     const b = brush(layers, world([side * 15, 11]), tilt + side * 8)
     b.shape(blue, oval(0, 0, 3.6, 5), 0.8)

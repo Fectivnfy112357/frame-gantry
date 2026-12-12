@@ -15,7 +15,7 @@ assert.ok(mode === 'node' || mode === 'chrome')
 const scale = Number(scaleText)
 const [subject, framing, pose] = variant.split('/')
 const closeup =
-  Object.hasOwn(subjects, subject) && ['face', 'eye', 'full'].includes(framing) && Object.hasOwn(poses, pose)
+  Object.hasOwn(subjects, subject) && ['head', 'face', 'eye', 'full'].includes(framing) && Object.hasOwn(poses, pose)
     ? eyeStudy(subject, framing, pose)
     : null
 const floating = Object.hasOwn(portraits, variant) ? portraits[variant] : null
