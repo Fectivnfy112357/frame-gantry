@@ -200,7 +200,7 @@ test('GT-G18-04 expectedBlack 缺 reason 不豁免', () => {
   assert.ok(vs.some((v) => v.ruleId === 'G18/BLK-UNDECLARED'))
 })
 
-test('GT-G19-01/02 缺失与多余切点各自阻断（错位归 CUT-MISALIGNED）', () => {
+test('GT-G19-01 GT-G19-02 缺失与多余切点各自阻断（错位归 CUT-MISALIGNED）', () => {
   const flat = Array.from({ length: 12 }, (_, i) => ({
     frame: i,
     width: 320,
@@ -237,7 +237,7 @@ test('GT-G19-01/02 缺失与多余切点各自阻断（错位归 CUT-MISALIGNED�
   )
 })
 
-test('GN-G20-02/06 未实现的 expect.kind 必须是 needs-threshold，不得 pass', () => {
+test('GN-G20-02 GN-G20-06 未实现的 expect.kind 必须是 needs-threshold，不得 pass', () => {
   for (const kind of ['ramp', 'palette'] as const) {
     const d = colorDecision(kind)
     assert.equal(d.status, 'needs-threshold', kind + ' 没有正式阈值')
@@ -370,4 +370,20 @@ test('tokenToRgb 支持 #rgb / #rrggbb / rgb()', () => {
   assert.deepEqual(tokenToRgb({ a: '#0f172a' }, 'a'), { r: 15, g: 23, b: 42 })
   assert.deepEqual(tokenToRgb({ a: 'rgb(1, 2, 3)' }, 'a'), { r: 1, g: 2, b: 3 })
   assert.equal(tokenToRgb({ a: 'var(--x)' }, 'a'), null)
+})
+test('GR-G18-02 两帧黑场已声明', () => {
+  const stats = Array.from({ length: 12 }, (_, i) => ({
+    frame: i,
+    width: 320,
+    height: 240,
+    pixelSha256: 'a' + i,
+    meanLuma: i < 10 ? 24 : 0,
+    diffPrev: 0
+  }))
+  const p = plan({
+    durationFrames: 12,
+    expectedBlack: [{ startFrame: 10, endFrame: 11, reason: 'declared fade to black' }]
+  })
+  const vs = g18.run(ctx({ plan: p, frameStats: stats })) as Array<{ ruleId: string; status: string }>
+  assert.ok(!vs.some((v) => v.ruleId === 'G18/BLK-UNDECLARED'))
 })

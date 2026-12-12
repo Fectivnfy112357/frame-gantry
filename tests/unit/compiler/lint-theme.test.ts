@@ -25,14 +25,14 @@ test('GR-G29-01 只读 token 的干净源码 → 0 findings', () => {
   assert.deepEqual(f, [])
 })
 
-test('GT-G29-01 字面色值 → LINT-THEME-001', () => {
+test('GT-G29-01 GT-G03-05 字面色值 → LINT-THEME-001', () => {
   const f = lintSource(src("const s = { background: '#ff0000' }"), theme)
   assert.equal(f.length, 1)
   assert.equal(f[0]!.ruleId, 'LINT-THEME-001')
   assert.equal(f[0]!.line, 1)
 })
 
-test('LINT-THEME-002：字体族判定集合是封闭的', () => {
+test('GT-G03-06 LINT-THEME-002：字体族判定集合是封闭的', () => {
   const bad = lintSource(src('const s = { fontFamily: "Inter" }'), theme)
   assert.deepEqual(
     bad.map((x) => x.ruleId),
@@ -78,7 +78,7 @@ test('LINT-THEME-005：consumes 声明了主题里不存在的 token', () => {
   )
 })
 
-test('LINT-THEME-006：three 参数出现直接数值；色值归 001 不重复记', () => {
+test('GT-G03-07 LINT-THEME-006：three 参数出现直接数值；色值归 001 不重复记', () => {
   const f = lintSource({ ...src("ctx.material('#333333'); ctx.light(0.5)"), modality: 'three' }, theme)
   assert.deepEqual(
     f.map((x) => x.ruleId),
@@ -93,7 +93,7 @@ test('注释里的字面色值不算命中', () => {
   assert.deepEqual(f, [])
 })
 
-test('isRegisteredFinding：三要素齐全且主体≠审批方且未过期才算登记', () => {
+test('GR-G03-02 isRegisteredFinding：三要素齐全且主体≠审批方且未过期才算登记', () => {
   const f = { ruleId: 'LINT-THEME-001' as const, file: 'a.ts', line: 3, text: 'x' }
   const base = {
     ruleId: 'LINT-THEME-001',

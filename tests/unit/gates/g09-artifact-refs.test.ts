@@ -89,7 +89,7 @@ const html = (opts: { map?: boolean; preload?: boolean } = {}) =>
  * 设计 §3.3 / §10.4：required 资产「被引用」必须由门禁自己扫**该资产所属组件**的产物证明。
  * 编译器发的预取条目只作第二条件；别人的字符串不能替它作证。
  */
-test('GT-G9-OWNER-01 required 资产不出现在所属组件产物 → 阻断', () => {
+test('GT-G9-OWNER-01 GT-G09-04 required 资产不出现在所属组件产物 → 阻断', () => {
   const vs = setup({ name: 'owner-missing', html: html(), ownerBundle: 'export default { mount() {} }' })
   const hit = vs.find((v) => v.ruleId === 'G9/REF-DECLARED-UNUSED')
   assert.ok(hit, JSON.stringify(vs))

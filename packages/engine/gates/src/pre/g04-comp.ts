@@ -37,12 +37,12 @@ export function recomputeAttribution(plan: RenderPlan): FrameAttribution {
 
 function depthOf(plan: RenderPlan, instancePath: string): number {
   let d = 1
-  let p = instancePath
-  while (true) {
-    const parent = plan.components.find((c) => p.startsWith(c.instancePath + '/'))
-    if (!parent) break
+  let node = plan.components.find((c) => c.instancePath === instancePath)
+  while (node?.parent && d <= plan.components.length) {
+    const parentPath: string = node.parent
+    node = plan.components.find((c) => c.instancePath === parentPath)
+    if (!node) break
     d++
-    p = parent.instancePath
   }
   return d
 }
@@ -213,18 +213,18 @@ export const g04: Gate = {
             )
           }
         }
-        if (m.granularity === 'atom') {
+        if (pm?.granularity === 'atom') {
           out.push(
             makeVerdict({
               gateId: 'G4',
               ruleId: 'G4/COMP-DEPTH',
               status: 'block',
               objectKind: 'component',
-              objectId: c.id + '@' + c.version,
+              objectId: pm.id + '@' + pm.version,
               field: 'manifest.granularity',
-              current: 'atom at depth>1',
+              current: 'atom as parent',
               limit: 'atom must be a leaf at depth 1..4',
-              remediation: 'reparent the atom instance to the root or change its granularity',
+              remediation: 'move the child to a non-atom parent',
               evidence: 'plan.json#/components',
               stage: 'A',
               inputTrust: ['B']

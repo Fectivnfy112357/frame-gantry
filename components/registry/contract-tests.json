@@ -10,25 +10,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G5/ASSET-OK=pass",
-          "G18/BLK-OK=pass",
-          "G19/CUT-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
-        ]
-      },
-      {
-        "theme": "dark-grid",
-        "subject": "s2",
-        "passed": true,
-        "verdicts": [
-          "G3/THEME-OK=pass",
-          "G3/THEME-GUARD-OK=pass",
-          "G5/ASSET-OK=pass",
-          "G18/BLK-OK=pass",
-          "G19/CUT-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -38,11 +20,17 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G5/ASSET-OK=pass",
-          "G18/BLK-OK=pass",
-          "G19/CUT-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -52,11 +40,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G5/ASSET-OK=pass",
-          "G18/BLK-OK=pass",
-          "G19/CUT-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       }
     ]
@@ -72,25 +56,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G5/ASSET-OK=pass",
-          "G18/BLK-OK=pass",
-          "G19/CUT-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
-        ]
-      },
-      {
-        "theme": "dark-grid",
-        "subject": "s2",
-        "passed": true,
-        "verdicts": [
-          "G3/THEME-OK=pass",
-          "G3/THEME-GUARD-OK=pass",
-          "G5/ASSET-OK=pass",
-          "G18/BLK-OK=pass",
-          "G19/CUT-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -100,11 +66,17 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G5/ASSET-OK=pass",
-          "G18/BLK-OK=pass",
-          "G19/CUT-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -114,11 +86,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G5/ASSET-OK=pass",
-          "G18/BLK-OK=pass",
-          "G19/CUT-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       }
     ]
@@ -134,21 +102,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
-        ]
-      },
-      {
-        "theme": "dark-grid",
-        "subject": "s2",
-        "passed": true,
-        "verdicts": [
-          "G3/THEME-OK=pass",
-          "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -158,9 +112,17 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -170,9 +132,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       }
     ]
@@ -188,25 +148,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G5/ASSET-OK=pass",
-          "G18/BLK-OK=pass",
-          "G19/CUT-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
-        ]
-      },
-      {
-        "theme": "dark-grid",
-        "subject": "s2",
-        "passed": true,
-        "verdicts": [
-          "G3/THEME-OK=pass",
-          "G3/THEME-GUARD-OK=pass",
-          "G5/ASSET-OK=pass",
-          "G18/BLK-OK=pass",
-          "G19/CUT-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -216,11 +158,17 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G5/ASSET-OK=pass",
-          "G18/BLK-OK=pass",
-          "G19/CUT-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -230,11 +178,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G5/ASSET-OK=pass",
-          "G18/BLK-OK=pass",
-          "G19/CUT-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       }
     ]
@@ -250,25 +194,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G5/ASSET-OK=pass",
-          "G18/BLK-OK=pass",
-          "G19/CUT-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
-        ]
-      },
-      {
-        "theme": "dark-grid",
-        "subject": "s2",
-        "passed": true,
-        "verdicts": [
-          "G3/THEME-OK=pass",
-          "G3/THEME-GUARD-OK=pass",
-          "G5/ASSET-OK=pass",
-          "G18/BLK-OK=pass",
-          "G19/CUT-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -278,11 +204,17 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G5/ASSET-OK=pass",
-          "G18/BLK-OK=pass",
-          "G19/CUT-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -292,11 +224,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G5/ASSET-OK=pass",
-          "G18/BLK-OK=pass",
-          "G19/CUT-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       }
     ]
@@ -312,25 +240,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G5/ASSET-OK=pass",
-          "G18/BLK-OK=pass",
-          "G19/CUT-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
-        ]
-      },
-      {
-        "theme": "dark-grid",
-        "subject": "s2",
-        "passed": true,
-        "verdicts": [
-          "G3/THEME-OK=pass",
-          "G3/THEME-GUARD-OK=pass",
-          "G5/ASSET-OK=pass",
-          "G18/BLK-OK=pass",
-          "G19/CUT-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -340,11 +250,17 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G5/ASSET-OK=pass",
-          "G18/BLK-OK=pass",
-          "G19/CUT-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -354,11 +270,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G5/ASSET-OK=pass",
-          "G18/BLK-OK=pass",
-          "G19/CUT-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       }
     ]
@@ -378,8 +290,8 @@
         ]
       },
       {
-        "theme": "dark-grid",
-        "subject": "s2",
+        "theme": "light-editorial",
+        "subject": "s1",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -388,8 +300,8 @@
         ]
       },
       {
-        "theme": "light-editorial",
-        "subject": "s1",
+        "theme": "dark-grid",
+        "subject": "s2",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -420,21 +332,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
-        ]
-      },
-      {
-        "theme": "dark-grid",
-        "subject": "s2",
-        "passed": true,
-        "verdicts": [
-          "G3/THEME-OK=pass",
-          "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -444,9 +342,17 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -456,9 +362,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       }
     ]
@@ -474,21 +378,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
-        ]
-      },
-      {
-        "theme": "dark-grid",
-        "subject": "s2",
-        "passed": true,
-        "verdicts": [
-          "G3/THEME-OK=pass",
-          "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -498,9 +388,17 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -510,9 +408,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       }
     ]
@@ -528,21 +424,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
-        ]
-      },
-      {
-        "theme": "dark-grid",
-        "subject": "s2",
-        "passed": true,
-        "verdicts": [
-          "G3/THEME-OK=pass",
-          "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -552,9 +434,17 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -564,9 +454,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       }
     ]
@@ -582,21 +470,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
-        ]
-      },
-      {
-        "theme": "dark-grid",
-        "subject": "s2",
-        "passed": true,
-        "verdicts": [
-          "G3/THEME-OK=pass",
-          "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -606,9 +480,17 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -618,9 +500,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       }
     ]
@@ -636,21 +516,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
-        ]
-      },
-      {
-        "theme": "dark-grid",
-        "subject": "s2",
-        "passed": true,
-        "verdicts": [
-          "G3/THEME-OK=pass",
-          "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -660,9 +526,17 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -672,9 +546,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       }
     ]
@@ -694,8 +566,8 @@
         ]
       },
       {
-        "theme": "dark-grid",
-        "subject": "s2",
+        "theme": "light-editorial",
+        "subject": "s1",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -704,8 +576,8 @@
         ]
       },
       {
-        "theme": "light-editorial",
-        "subject": "s1",
+        "theme": "dark-grid",
+        "subject": "s2",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -736,21 +608,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
-        ]
-      },
-      {
-        "theme": "dark-grid",
-        "subject": "s2",
-        "passed": true,
-        "verdicts": [
-          "G3/THEME-OK=pass",
-          "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -760,9 +618,17 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -772,9 +638,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       }
     ]
@@ -790,21 +654,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
-        ]
-      },
-      {
-        "theme": "dark-grid",
-        "subject": "s2",
-        "passed": true,
-        "verdicts": [
-          "G3/THEME-OK=pass",
-          "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -814,9 +664,17 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -826,9 +684,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       }
     ]
@@ -844,21 +700,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
-        ]
-      },
-      {
-        "theme": "dark-grid",
-        "subject": "s2",
-        "passed": true,
-        "verdicts": [
-          "G3/THEME-OK=pass",
-          "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -868,9 +710,17 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -880,9 +730,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       }
     ]
@@ -902,8 +750,8 @@
         ]
       },
       {
-        "theme": "dark-grid",
-        "subject": "s2",
+        "theme": "light-editorial",
+        "subject": "s1",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -912,8 +760,8 @@
         ]
       },
       {
-        "theme": "light-editorial",
-        "subject": "s1",
+        "theme": "dark-grid",
+        "subject": "s2",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -944,21 +792,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
-        ]
-      },
-      {
-        "theme": "dark-grid",
-        "subject": "s2",
-        "passed": true,
-        "verdicts": [
-          "G3/THEME-OK=pass",
-          "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -968,9 +802,17 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -980,9 +822,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       }
     ]
@@ -998,21 +838,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
-        ]
-      },
-      {
-        "theme": "dark-grid",
-        "subject": "s2",
-        "passed": true,
-        "verdicts": [
-          "G3/THEME-OK=pass",
-          "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -1022,9 +848,17 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -1034,9 +868,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       }
     ]
@@ -1052,21 +884,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
-        ]
-      },
-      {
-        "theme": "dark-grid",
-        "subject": "s2",
-        "passed": true,
-        "verdicts": [
-          "G3/THEME-OK=pass",
-          "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -1076,9 +894,17 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -1088,9 +914,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       }
     ]
@@ -1106,21 +930,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
-        ]
-      },
-      {
-        "theme": "dark-grid",
-        "subject": "s2",
-        "passed": true,
-        "verdicts": [
-          "G3/THEME-OK=pass",
-          "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -1130,9 +940,17 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -1142,9 +960,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       }
     ]
@@ -1160,21 +976,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
-        ]
-      },
-      {
-        "theme": "dark-grid",
-        "subject": "s2",
-        "passed": true,
-        "verdicts": [
-          "G3/THEME-OK=pass",
-          "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -1184,9 +986,17 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -1196,9 +1006,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       }
     ]
@@ -1214,21 +1022,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
-        ]
-      },
-      {
-        "theme": "dark-grid",
-        "subject": "s2",
-        "passed": true,
-        "verdicts": [
-          "G3/THEME-OK=pass",
-          "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -1238,9 +1032,17 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -1250,9 +1052,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       }
     ]
@@ -1268,21 +1068,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
-        ]
-      },
-      {
-        "theme": "dark-grid",
-        "subject": "s2",
-        "passed": true,
-        "verdicts": [
-          "G3/THEME-OK=pass",
-          "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -1292,9 +1078,17 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -1304,9 +1098,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       }
     ]
@@ -1326,8 +1118,8 @@
         ]
       },
       {
-        "theme": "dark-grid",
-        "subject": "s2",
+        "theme": "light-editorial",
+        "subject": "s1",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1336,8 +1128,8 @@
         ]
       },
       {
-        "theme": "light-editorial",
-        "subject": "s1",
+        "theme": "dark-grid",
+        "subject": "s2",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1368,21 +1160,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
-        ]
-      },
-      {
-        "theme": "dark-grid",
-        "subject": "s2",
-        "passed": true,
-        "verdicts": [
-          "G3/THEME-OK=pass",
-          "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -1392,9 +1170,17 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -1404,9 +1190,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       }
     ]
@@ -1422,21 +1206,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
-        ]
-      },
-      {
-        "theme": "dark-grid",
-        "subject": "s2",
-        "passed": true,
-        "verdicts": [
-          "G3/THEME-OK=pass",
-          "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -1446,9 +1216,17 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -1458,9 +1236,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       }
     ]
@@ -1476,21 +1252,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
-        ]
-      },
-      {
-        "theme": "dark-grid",
-        "subject": "s2",
-        "passed": true,
-        "verdicts": [
-          "G3/THEME-OK=pass",
-          "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -1500,9 +1262,17 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -1512,9 +1282,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       }
     ]
@@ -1534,8 +1302,8 @@
         ]
       },
       {
-        "theme": "dark-grid",
-        "subject": "s2",
+        "theme": "light-editorial",
+        "subject": "s1",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1544,8 +1312,8 @@
         ]
       },
       {
-        "theme": "light-editorial",
-        "subject": "s1",
+        "theme": "dark-grid",
+        "subject": "s2",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1576,21 +1344,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
-        ]
-      },
-      {
-        "theme": "dark-grid",
-        "subject": "s2",
-        "passed": true,
-        "verdicts": [
-          "G3/THEME-OK=pass",
-          "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -1600,9 +1354,17 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -1612,9 +1374,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       }
     ]
@@ -1630,21 +1390,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
-        ]
-      },
-      {
-        "theme": "dark-grid",
-        "subject": "s2",
-        "passed": true,
-        "verdicts": [
-          "G3/THEME-OK=pass",
-          "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -1654,9 +1400,17 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -1666,9 +1420,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       }
     ]
@@ -1688,6 +1440,16 @@
         ]
       },
       {
+        "theme": "light-editorial",
+        "subject": "s1",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
         "theme": "dark-grid",
         "subject": "s2",
         "passed": true,
@@ -1699,7 +1461,135 @@
       },
       {
         "theme": "light-editorial",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
+        ]
+      }
+    ]
+  },
+  {
+    "componentId": "shot.asset3d",
+    "version": "1.0.0",
+    "runs": [
+      {
+        "theme": "dark-grid",
         "subject": "s1",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
+        "theme": "light-editorial",
+        "subject": "s1",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
+        "theme": "light-editorial",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
+        ]
+      }
+    ]
+  },
+  {
+    "componentId": "shot.blacksilent",
+    "version": "1.0.0",
+    "runs": [
+      {
+        "theme": "dark-grid",
+        "subject": "s1",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
+        "theme": "light-editorial",
+        "subject": "s1",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
+        "theme": "light-editorial",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
+        ]
+      }
+    ]
+  },
+  {
+    "componentId": "shot.blacksilentplain",
+    "version": "1.0.0",
+    "runs": [
+      {
+        "theme": "dark-grid",
+        "subject": "s1",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
+        "theme": "light-editorial",
+        "subject": "s1",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1730,21 +1620,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
-        ]
-      },
-      {
-        "theme": "dark-grid",
-        "subject": "s2",
-        "passed": true,
-        "verdicts": [
-          "G3/THEME-OK=pass",
-          "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -1754,9 +1630,17 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -1766,9 +1650,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       }
     ]
@@ -1784,21 +1666,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
-        ]
-      },
-      {
-        "theme": "dark-grid",
-        "subject": "s2",
-        "passed": true,
-        "verdicts": [
-          "G3/THEME-OK=pass",
-          "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -1808,9 +1676,17 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -1820,9 +1696,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       }
     ]
@@ -1838,23 +1712,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G8/READY-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
-        ]
-      },
-      {
-        "theme": "dark-grid",
-        "subject": "s2",
-        "passed": true,
-        "verdicts": [
-          "G3/THEME-OK=pass",
-          "G3/THEME-GUARD-OK=pass",
-          "G8/READY-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -1864,10 +1722,17 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G8/READY-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -1877,10 +1742,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G8/READY-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       }
     ]
@@ -1896,21 +1758,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
-        ]
-      },
-      {
-        "theme": "dark-grid",
-        "subject": "s2",
-        "passed": true,
-        "verdicts": [
-          "G3/THEME-OK=pass",
-          "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -1920,9 +1768,17 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -1932,9 +1788,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       }
     ]
@@ -1954,6 +1808,16 @@
         ]
       },
       {
+        "theme": "light-editorial",
+        "subject": "s1",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
         "theme": "dark-grid",
         "subject": "s2",
         "passed": true,
@@ -1965,7 +1829,43 @@
       },
       {
         "theme": "light-editorial",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
+        ]
+      }
+    ]
+  },
+  {
+    "componentId": "shot.opencut",
+    "version": "1.0.0",
+    "runs": [
+      {
+        "theme": "dark-grid",
         "subject": "s1",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
+        "theme": "light-editorial",
+        "subject": "s1",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1996,21 +1896,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
-        ]
-      },
-      {
-        "theme": "dark-grid",
-        "subject": "s2",
-        "passed": true,
-        "verdicts": [
-          "G3/THEME-OK=pass",
-          "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -2020,9 +1906,17 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -2032,9 +1926,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       }
     ]
@@ -2050,21 +1942,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
-        ]
-      },
-      {
-        "theme": "dark-grid",
-        "subject": "s2",
-        "passed": true,
-        "verdicts": [
-          "G3/THEME-OK=pass",
-          "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -2074,9 +1952,17 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -2086,9 +1972,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       }
     ]
@@ -2104,21 +1988,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
-        ]
-      },
-      {
-        "theme": "dark-grid",
-        "subject": "s2",
-        "passed": true,
-        "verdicts": [
-          "G3/THEME-OK=pass",
-          "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -2128,9 +1998,17 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -2140,9 +2018,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       }
     ]
@@ -2158,21 +2034,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
-        ]
-      },
-      {
-        "theme": "dark-grid",
-        "subject": "s2",
-        "passed": true,
-        "verdicts": [
-          "G3/THEME-OK=pass",
-          "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -2182,9 +2044,17 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -2194,9 +2064,53 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
+        ]
+      }
+    ]
+  },
+  {
+    "componentId": "shot.scale-flight",
+    "version": "1.0.0",
+    "runs": [
+      {
+        "theme": "dark-grid",
+        "subject": "s1",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
+        "theme": "light-editorial",
+        "subject": "s1",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
+        "theme": "light-editorial",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
         ]
       }
     ]
@@ -2212,23 +2126,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G8/READY-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
-        ]
-      },
-      {
-        "theme": "dark-grid",
-        "subject": "s2",
-        "passed": true,
-        "verdicts": [
-          "G3/THEME-OK=pass",
-          "G3/THEME-GUARD-OK=pass",
-          "G8/READY-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -2238,10 +2136,17 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G8/READY-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -2251,10 +2156,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G8/READY-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       }
     ]
@@ -2270,23 +2172,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G8/READY-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
-        ]
-      },
-      {
-        "theme": "dark-grid",
-        "subject": "s2",
-        "passed": true,
-        "verdicts": [
-          "G3/THEME-OK=pass",
-          "G3/THEME-GUARD-OK=pass",
-          "G8/READY-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -2296,10 +2182,17 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G8/READY-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -2309,10 +2202,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G8/READY-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       }
     ]
@@ -2328,21 +2218,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
-        ]
-      },
-      {
-        "theme": "dark-grid",
-        "subject": "s2",
-        "passed": true,
-        "verdicts": [
-          "G3/THEME-OK=pass",
-          "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -2352,9 +2228,17 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -2364,9 +2248,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       }
     ]
@@ -2382,21 +2264,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
-        ]
-      },
-      {
-        "theme": "dark-grid",
-        "subject": "s2",
-        "passed": true,
-        "verdicts": [
-          "G3/THEME-OK=pass",
-          "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -2406,9 +2274,17 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -2418,9 +2294,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       }
     ]
@@ -2436,21 +2310,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
-        ]
-      },
-      {
-        "theme": "dark-grid",
-        "subject": "s2",
-        "passed": true,
-        "verdicts": [
-          "G3/THEME-OK=pass",
-          "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -2460,9 +2320,17 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -2472,9 +2340,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       }
     ]
@@ -2490,21 +2356,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
-        ]
-      },
-      {
-        "theme": "dark-grid",
-        "subject": "s2",
-        "passed": true,
-        "verdicts": [
-          "G3/THEME-OK=pass",
-          "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -2514,9 +2366,17 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -2526,9 +2386,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       }
     ]
@@ -2544,21 +2402,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
-        ]
-      },
-      {
-        "theme": "dark-grid",
-        "subject": "s2",
-        "passed": true,
-        "verdicts": [
-          "G3/THEME-OK=pass",
-          "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -2568,9 +2412,17 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "s2",
+        "passed": true,
+        "verdicts": [
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
         ]
       },
       {
@@ -2580,9 +2432,7 @@
         "verdicts": [
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
-          "G18/BLK-OK=pass",
-          "G20/COL-OK=pass",
-          "G29/PUB-OK=pass"
+          "G20/COL-OK=pass"
         ]
       }
     ]

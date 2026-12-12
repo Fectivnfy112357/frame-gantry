@@ -128,3 +128,15 @@ test('GN-G11-15 捕获模式未观测 → needs-evidence（不得用 argv 冒充
   ) as Array<{ ruleId: string; status: string }>
   assert.ok(vs.some((v) => v.ruleId === 'G11/ENV-CAPTURE-UNOBSERVED' && v.status === 'needs-evidence'))
 })
+
+test('GN-G11-11 auto 模式观测到的光栅参数不匹配时拒绝', async () => {
+  const vs = await g11bRender.run(
+    ctx({
+      chromeFlagsBackend: ['--use-gl=angle', '--use-angle=default'],
+      flagsSource: 'host-log',
+      gpuModeObserved: 'auto',
+      captureModeActual: 'screenshot'
+    })
+  )
+  assert.ok(vs.some((v) => v.ruleId === 'G11/ENV-FLAG-MISMATCH' && v.status === 'block'))
+})

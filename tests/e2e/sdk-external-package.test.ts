@@ -91,6 +91,19 @@ test(
         { cwd: projectRoot, encoding: 'utf8', timeout: 120000 }
       )
       assert.equal(compiled.status, 12, compiled.stderr)
+      const proofDir = join(tempRoot, 'atoms')
+      const atoms = spawnSync(
+        process.execPath,
+        ['src/tooling/scripts/qp4-install-atoms.mjs', '--project', projectRoot, '--out', proofDir],
+        { cwd: repoRoot, encoding: 'utf8', timeout: 120000 }
+      )
+      assert.equal(atoms.status, 0, atoms.stdout + atoms.stderr)
+      const { summary } = JSON.parse(await readFile(join(proofDir, 'atoms.json'), 'utf8'))
+      assert.equal(summary.rows, 6)
+      assert.equal(summary.verified, 6)
+      assert.ok(summary.checks > 0)
+      assert.equal(summary.checksOk, summary.checks)
+      assert.equal(summary.negativesRejected, 4)
       const rendered = spawnSync(
         join(projectRoot, 'node_modules/.bin/framegantry'),
         ['render', '--assembly', 'assembly.json', '--format', 'mp4', '--out', 'out/render', '--json'],

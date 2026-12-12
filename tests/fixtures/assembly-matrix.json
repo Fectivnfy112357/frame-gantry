@@ -557,5 +557,35 @@
     "slots2": {
       "speed": 9
     }
+  },
+  {
+    "component": "shot.blacksilent",
+    "width": 320,
+    "height": 240,
+    "frames": 6,
+    "slots1": {
+      "label": "day"
+    },
+    "slots2": {
+      "label": "night"
+    }
+  },
+  {
+    "component": "shot.blacksilentplain",
+    "width": 320,
+    "height": 240,
+    "frames": 6
+  },
+  {
+    "component": "shot.opencut",
+    "width": 320,
+    "height": 240,
+    "frames": 6,
+    "slots1": {
+      "label": "day"
+    },
+    "slots2": {
+      "label": "night"
+    }
   }
 ]

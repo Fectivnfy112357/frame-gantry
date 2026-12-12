@@ -19,7 +19,7 @@ export async function buildFixture(name: string) {
   return { ...compiled, outDir }
 }
 export async function renderFixture(name: string) {
-  const { artifact, plan, outDir } = await buildFixture(name)
+  const { artifact, plan, outDir, resolved } = await buildFixture(name)
   const settings = { workers: 1, envDrift: false }
   const argv = buildHyperframesArgv({
     ...settings,
@@ -30,5 +30,5 @@ export async function renderFixture(name: string) {
     compositionHeight: plan.compositionHeight
   })
   const result = await renderArtifact(artifact, plan, { root, outDir, argv, ...settings })
-  return { plan, result }
+  return { artifact, plan, result, resolved }
 }

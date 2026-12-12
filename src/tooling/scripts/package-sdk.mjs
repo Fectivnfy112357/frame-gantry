@@ -59,6 +59,9 @@ try {
     absWorkingDir: root,
     entryPoints: [
       'compiler/src/primitives/index.ts',
+      // 安装态适配器直接消费这两个独立模块，页面入口不会传递引入。
+      'authoring/src/typography/glyph-cells.ts',
+      'compiler/src/adapters/vector-lanes.ts',
       'compiler/src/adapters/vector-page.ts',
       'compiler/src/adapters/three-page.ts',
       'compiler/src/adapters/pixi-page.ts',

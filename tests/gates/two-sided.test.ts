@@ -1,12 +1,17 @@
+import { spawnHyperframes, renderFrames } from '@framegantry/runtime'
+import { RefuseError } from '@framegantry/schema'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync, readdirSync, existsSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
+import { chmodSync, statfsSync, readFileSync, readdirSync, existsSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
 import { DEFAULT_THRESHOLDS, PLAN_VERSION, SDK_VERSION, manifestKey } from '@framegantry/schema'
 import type { RenderPlan, GateVerdict, ComponentManifest } from '@framegantry/schema'
 import type { GateContext } from '@framegantry/gates'
+import { g01 } from '../../packages/engine/gates/src/pre/g01-schema.ts'
+import { g06 } from '@framegantry/gates/pre/g06-host'
+import { g11a } from '../../packages/engine/gates/src/pre/g11a-env.ts'
 import { g02 } from '@framegantry/gates/pre/g02-slot'
 import { g03 } from '@framegantry/gates/pre/g03-theme'
 import { g04 } from '@framegantry/gates/pre/g04-comp'
@@ -999,4 +1004,485 @@ test('GR-G27-02 报告四类齐全 → pass（tests/fixtures/gates/g27/must-pass
     })
   ) as GateVerdict[]
   assert.ok(clean(vs), JSON.stringify(vs))
+})
+
+function scenario(
+  name: string,
+  gate: typeof g01,
+  setup: () => Record<string, unknown>,
+  rule: string,
+  status = 'block'
+) {
+  test(name, async () => {
+    const vs = await gate.run(base({ stage: gate.stage, ...setup() }))
+    assert.ok(
+      vs.some((v) => v.ruleId === rule && v.status === status),
+      JSON.stringify(vs)
+    )
+    if (status !== 'block') assert.ok(!blocked(vs))
+    if (status === 'pass') assert.ok(vs.every((v) => v.status === 'pass'))
+  })
+}
+for (const [name, fields, rule] of [
+  ['GT-G01-02 未知字段', { unknown: true }, 'FIELD'],
+  ['GT-G01-03 零帧率', { fps: 0 }, 'FPS'],
+  ['GT-G01-04 空时长', { durationFrames: 0 }, 'DURATION'],
+  ['GT-G01-05 非整帧时长', { durationFrames: 0.5 }, 'DURATION'],
+  ['GR-G01-02 最小画幅和单帧', { durationFrames: 1 }, 'OK']
+] as const)
+  scenario(
+    name,
+    g01,
+    () => {
+      const project = fx('g01/must-pass/ok.json')
+      project.timeline[0].durationFrames = 1
+      return { project: { ...project, ...fields } }
+    },
+    'G1/SCHEMA-' + rule,
+    rule === 'OK' ? 'pass' : 'block'
+  )
+
+const instance = () => fx('g04/must-pass/ok.json').components[0]
+const manifests = (changes: Partial<ComponentManifest> = {}) => new Map([['shot.x@1.0.0', manifestOf(changes)]])
+for (const [name, spec, value, rule] of [
+  ['GT-G02-02 必填空缺', { type: 'text' }, null, 'REQUIRED'],
+  ['GT-G02-03 序列溢出', { type: 'series', maxItems: 1 }, [1, 2], 'MAXITEMS'],
+  ['GT-G02-04 非文本', { type: 'text' }, 1, 'TYPE'],
+  ['GT-G02-05 超出区间', { type: 'number', range: [1, 3] }, 4, 'RANGE'],
+  ['GT-G02-06 枚举外', { type: 'enum', enum: ['a'] }, 'b', 'ENUM'],
+  ['GT-G02-07 嵌套实例独立校验', { type: 'text' }, 1, 'TYPE'],
+  ['GR-G02-02 序列上界', { type: 'series', maxItems: 1 }, [1], 'OK']
+] as const)
+  scenario(
+    name,
+    g02,
+    () => {
+      const nested = name.startsWith('GT-G02-07')
+      const components = [instance()]
+      if (nested) components.push({ ...instance(), instancePath: 'a/b', parent: 'a' })
+      return {
+        plan: plan({ components }),
+        manifestSet: manifests({
+          inputs: [{ name: 'x', required: true, ...structuredClone(spec) }] as ComponentManifest['inputs']
+        }),
+        slotsByPath: { a: { x: nested ? 'ok' : value }, 'a/b': { x: value } }
+      }
+    },
+    'G2/SLOT-' + rule,
+    rule === 'OK' ? 'pass' : 'block'
+  )
+
+for (const [name, token, rule] of [
+  ['GT-G03-01 未定义引用', '{missing}', 'UNRESOLVED'],
+  ['GT-G03-02 循环引用', '{color.surface}', 'CYCLE']
+] as const)
+  scenario(
+    name,
+    g03,
+    () => ({
+      root: workDirWithSeed(rule, undefined, {
+        'components/themes/dark-grid/theme.json': JSON.stringify({
+          id: 'dark-grid',
+          primitives: {},
+          semantic: { 'color.surface': token }
+        })
+      })
+    }),
+    'G3/THEME-' + rule
+  )
+scenario(
+  'GT-G03-04 缺消费项',
+  g03,
+  () => ({
+    plan: plan({ components: [instance()] }),
+    manifestSet: manifests({ themeTokens: { consumes: ['color.missing'] } })
+  }),
+  'G3/THEME-UNRESOLVED'
+)
+scenario(
+  'GT-G03-11 注入值不一致',
+  g03,
+  () => ({ artifact: { themeResolved: { tokens: { 'color.surface': '#fff' } } } }),
+  'G3/THEME-MISMATCH'
+)
+
+scenario(
+  'GT-G04-01 五层嵌套',
+  g04,
+  () => ({
+    plan: plan({
+      components: Array.from({ length: 5 }, (_, i) => ({
+        ...instance(),
+        instancePath: 'a/'.repeat(i) + 'a',
+        parent: i ? 'a/'.repeat(i - 1) + 'a' : null
+      }))
+    }),
+    manifestSet: manifests({ children: { allowedGranularity: ['shot'] } })
+  }),
+  'G4/COMP-DEPTH'
+)
+scenario(
+  'GT-G04-03 禁用三维时引用 three',
+  g04,
+  () => ({
+    plan: plan({ components: [instance()], renderMode: 'no-3d' }),
+    manifestSet: manifests({ modality: 'three' })
+  }),
+  'G4/COMP-MODE'
+)
+scenario(
+  'GT-G04-05 篡改 bundle',
+  g04,
+  () => ({
+    plan: plan({ components: [instance()] }),
+    manifestSet: manifests(),
+    workDir: workDirWithSeed('digest', undefined, { 'x.js': 'changed' }),
+    artifact: { componentClosure: [{ ...instance(), bundleFile: 'x.js', moduleDigest: sha('original') }] }
+  }),
+  'G4/COMP-DIGEST-MISMATCH'
+)
+scenario(
+  'GT-G04-06 原语误用',
+  g04,
+  () => ({ plan: plan({ components: [{ ...instance(), id: 'draw.line' }] }) }),
+  'G4/COMP-ID-UNRESOLVED'
+)
+test('GT-G04-07 原子作父节点时归因到父组件', async () => {
+  const set = manifests({ granularity: 'atom', children: { allowedGranularity: ['shot'] } })
+  set.set('shot.child@1.0.0', manifestOf({ id: 'shot.child' }))
+  const components = [
+    { ...instance(), granularity: 'atom' },
+    { ...instance(), id: 'shot.child', instancePath: 'a/b', parent: 'a' }
+  ]
+  const vs = await g04.run(base({ plan: plan({ components }), manifestSet: set }))
+  assert.ok(
+    vs.some((v) => v.ruleId === 'G4/COMP-DEPTH' && v.status === 'block' && v.objectId === 'shot.x@1.0.0'),
+    JSON.stringify(vs)
+  )
+})
+scenario(
+  'GR-G04-02 原子叶子',
+  g04,
+  () => ({
+    plan: plan({ components: [{ ...instance(), granularity: 'atom' }] }),
+    manifestSet: manifests({ granularity: 'atom' })
+  }),
+  'G4/COMP-OK',
+  'pass'
+)
+scenario(
+  'GR-G04-03 纯 DOM',
+  g04,
+  () => ({ plan: plan({ components: [instance()], renderMode: 'no-3d' }), manifestSet: manifests() }),
+  'G4/COMP-OK',
+  'pass'
+)
+scenario('GT-G06-06 无宿主页', g06, () => ({ workDir: workDirWithSeed('missing-page') }), 'G6/HOST-NO-INDEX')
+scenario(
+  'GT-G06-07 宿主页与自报不一致',
+  g06,
+  () => ({
+    workDir: workDirWithSeed('bad-page', '<div data-composition-id="changed"></div>'),
+    artifact: {
+      structureFacts: {
+        compositionRootCount: 1,
+        compositionId: 'x',
+        hasNoTimelineFlag: false,
+        timelineRegistryShape: 'none'
+      }
+    }
+  }),
+  'G6/HOST-MISMATCH'
+)
+scenario('GN-G07-03 无 lint 工具', g07, () => ({ root: workDirWithSeed('no-lint') }), 'G7/LINT-TOOL', 'not-implemented')
+for (const [name, change, rule, status] of [
+  ['GT-G08-01 字体未就绪', { fonts: { families: [], readyResolved: false } }, 'READY-FONTS-TIMEOUT', 'block'],
+  ['GT-G08-02 未就绪承诺', { readyPromises: [{ instancePath: 'a', resolved: false }] }, 'READY-PROMISE', 'block'],
+  ['GT-G08-03 空图片', { images: [{ src: 'x', naturalWidth: 0 }] }, 'READY-IMAGE', 'block'],
+  ['GN-G08-04 请求仍在途', { pendingRequests: ['x'] }, 'READY-RESOURCE-PENDING', 'warn'],
+  ['GN-G08-05 超时', { timedOut: true }, 'READY-TIMEOUT', 'needs-evidence'],
+  ['GR-G08-02 同步组件', { readyPromises: [] }, 'READY-OK', 'pass']
+] as const)
+  scenario(name, g08, () => ({ probe: { ...fx('g08/must-pass/ok.json'), ...change } }), 'G8/' + rule, status)
+for (const [name, url, rule] of [
+  ['GT-G09-01 外链', 'http://example.invalid/x', 'EXTERNAL'],
+  ['GT-G09-02 绝对路径', '/outside', 'ESCAPE'],
+  ['GR-G09-02 宿主图标', 'favicon.ico', 'OK']
+] as const)
+  scenario(
+    name,
+    g09,
+    () => ({ workDir: workDirWithSeed(rule, '<img src="' + url + '">') }),
+    'G9/REF-' + rule,
+    rule === 'OK' ? 'pass' : 'block'
+  )
+scenario(
+  'GT-G10-02 空间不足',
+  g10,
+  () => ({
+    workDir: workDirWithSeed('disk'),
+    plan: plan({
+      outputWidth: 100000,
+      outputHeight: 100000,
+      compositionWidth: 100000,
+      compositionHeight: 100000,
+      durationFrames: 100000
+    })
+  }),
+  'G10/SCALE-DISK'
+)
+scenario('GT-G11-02 多工作进程未声明漂移', g11c, () => ({ argv: ['--workers=2'] }), 'G11/ENV-WORKERS-DRIFT')
+scenario(
+  'GT-G11-03 模式冲突',
+  g11a,
+  () => ({ plan: plan({ renderMode: 'no-3d', components: [{ ...instance(), modality: 'three' }] }) }),
+  'G11/ENV-MODE-CONFLICT'
+)
+for (const [name, drop] of [
+  ['GT-G11-08 禁用 GPU 开关缺失', '--no-browser-gpu'],
+  ['GT-G11-09 严格开关缺失', '--strict']
+] as const)
+  scenario(
+    name,
+    g11c,
+    () => ({ argv: fx('g11/must-pass/ok.json').argv.filter((x: string) => x !== drop) }),
+    'G11/ENV-FLAG-MISSING'
+  )
+
+scenario(
+  'GR-G04-02 嵌套原子叶子',
+  g04,
+  () => {
+    const set = manifests({ children: { allowedGranularity: ['atom'] } })
+    set.set('atom.x@1.0.0', manifestOf({ id: 'atom.x', granularity: 'atom' }))
+    return {
+      plan: plan({
+        components: [instance(), { ...instance(), id: 'atom.x', granularity: 'atom', parent: 'a', instancePath: 'a/b' }]
+      }),
+      manifestSet: set
+    }
+  },
+  'G4/COMP-OK',
+  'pass'
+)
+
+function executable(name: string, path: string, output: string) {
+  const dir = workDirWithSeed(name, undefined, { [path]: "#!/bin/sh\nprintf '%s\\n' '" + output + "'\n" })
+  chmodSync(join(dir, path), 0o755)
+  return dir
+}
+for (const [name, rules, rule, status] of [
+  ['GT-G07-02 未列入白名单', ['unlisted'], 'WARN-UNLISTED', 'block'],
+  [
+    'GR-G07-02 三项白名单只告警',
+    ['gpu_stall_readpixels', 'pcfsoft_deprecated', 'favicon_404'],
+    'WARN-GPU-STALL',
+    'warn'
+  ]
+] as const)
+  scenario(
+    name,
+    g07,
+    () => ({
+      root: executable(
+        rule,
+        'node_modules/.bin/hyperframes',
+        JSON.stringify({ warningCount: rules.length, findings: rules.map((r) => ({ rule: r, severity: 'warning' })) })
+      )
+    }),
+    'G7/LINT-' + rule,
+    status
+  )
+test('GT-G10-05 自对比需双份空间', async () => {
+  const workDir = workDirWithSeed('disk-double')
+  const { bavail, bsize } = statfsSync(workDir)
+  const oneFrame = Math.ceil(320 * 240 * 4 * 1.05)
+  const durationFrames = Math.floor((bavail * bsize * 0.75) / oneFrame)
+  for (const reproStrategy of ['none', 'self-compare']) {
+    const vs = await g10.run(
+      base({
+        workDir,
+        project: {
+          ...base().project,
+          thresholds: { ...DEFAULT_THRESHOLDS, diskSafetyFactor: 1, pixelBudget: Number.MAX_SAFE_INTEGER }
+        },
+        plan: plan({ durationFrames, reproStrategy })
+      })
+    )
+    assert.equal(
+      vs.some((v) => v.ruleId === 'G10/SCALE-DISK' && v.status === 'block'),
+      reproStrategy === 'self-compare',
+      JSON.stringify(vs)
+    )
+  }
+})
+test('GT-G11-01 拒绝不匹配的浏览器版本', async () => {
+  const old = process.env.HYPERFRAMES_BROWSER_PATH
+  try {
+    process.env.HYPERFRAMES_BROWSER_PATH = join(executable('chrome-version', 'chrome', 'Chrome 1.2.3.4'), 'chrome')
+    const vs = await g11a.run(base())
+    assert.ok(vs.some((v) => v.ruleId === 'G11/ENV-CHROME-VERSION' && v.status === 'block' && v.current === '1.2.3.4'))
+  } finally {
+    if (old === undefined) delete process.env.HYPERFRAMES_BROWSER_PATH
+    else process.env.HYPERFRAMES_BROWSER_PATH = old
+  }
+})
+const logStage = (metaEvents: unknown[], patterns: unknown[] = []) => ({
+  argv: ['--debug'],
+  frameStage: { exitCode: 0, signal: null, metaEvents, renderLog: { path: 'log', patterns } }
+})
+const completed = [{ phase: 'render', status: 'end' }]
+scenario(
+  'GT-G12-02 就绪超时',
+  g12,
+  () => logStage(completed, [{ pattern: 'sub_timeline_readiness_timeout', line: 'timeout' }]),
+  'G12/LOG-READINESS-TIMEOUT'
+)
+scenario(
+  'GT-G12-03 探针未结束',
+  g12,
+  () => logStage([{ phase: 'browser_probe', status: 'start' }]),
+  'G12/META-STUCK-PROBE'
+)
+scenario('GT-G12-04 零退出码但事件报错', g12, () => logStage([{ phase: 'render', status: 'error' }]), 'G12/META-ERROR')
+scenario('GN-G12-05 缺元数据', g12, () => logStage([]), 'G12/META-MISSING', 'needs-evidence')
+scenario(
+  'GR-G12-01 GPU stall 告警',
+  g12,
+  () => logStage(completed, [{ pattern: 'GPU stall due to ReadPixels' }]),
+  'G12/EXIT-OK',
+  'pass'
+)
+scenario(
+  'GR-G12-03 允许图标加载失败',
+  g12,
+  () => logStage(completed, [{ pattern: 'Failed to load', exempted: true, line: 'favicon.ico 404' }]),
+  'G12/EXIT-OK',
+  'pass'
+)
+const sizes = (width: number, height: number, gaps: number[] = []) => ({
+  plan: plan({ outputWidth: 1920, outputHeight: 1080 }),
+  frameStage: { frames: { count: 24, sizes: Array.from({ length: 24 }, () => ({ width, height })), naming: { gaps } } }
+})
+scenario('GT-G14-02 输出尺寸错误', g14, () => sizes(320, 240), 'G14/FRM-SIZE')
+scenario('GT-G14-03 帧号缺失', g14, () => sizes(1920, 1080, [4]), 'G14/FRM-GAPS')
+scenario('GR-G14-02 输出与合成尺寸不同', g14, () => sizes(1920, 1080), 'G14/FRM-OK', 'pass')
+const timing = (totalMs: number, granularityNs = 1) => ({
+  frameStage: {
+    timingObserved: { intervalsMs: [40, 40], maxGapMs: 40, totalMs, granularityNs },
+    timingReported: { totalMs: 1e9, maxGapMs: 1e9 }
+  }
+})
+scenario('GT-G15-02 总时长超限', g15, () => timing(1e9), 'G15/STALL-TOTAL')
+scenario('GN-G15-03 粗粒度时间戳', g15, () => timing(80, 1000000), 'G15/STALL-GRANULARITY', 'needs-evidence')
+scenario('GR-G15-02 自报不影响实测', g15, () => timing(80), 'G15/STALL-OK', 'pass')
+function colorAreas(missing = false) {
+  const f = fx('g20/must-pass/not-judged.json')
+  const sampleRegions = ['a', 'b', 'c'].map((id) => ({ ...f.judgeable, id }))
+  if (missing) sampleRegions.push({ ...f.region, expect: { kind: 'notJudged' } })
+  return {
+    plan: plan({ components: [instance()] }),
+    manifestSet: manifests({ acceptance: { colorDeviation: { sampleRegions } } }),
+    regionStats: sampleRegions.map((r) => ({
+      key: 'shot.x@1.0.0#' + r.id,
+      worstRatio: 0,
+      worstFrame: 0,
+      framesJudged: 24,
+      meanDelta: 0
+    }))
+  }
+}
+scenario('GT-G20-07 缺免判理由', g20, () => colorAreas(true), 'G20/COL-NOTJUDGED-MISSING')
+scenario('GR-G20-01 三区均匹配', g20, () => colorAreas(), 'G20/COL-OK', 'pass')
+scenario(
+  'GT-G31-06 缺阈值时禁止标为合格',
+  g31,
+  () => ({
+    fingerprint: { status: 'qualified' },
+    priorVerdicts: [{ gateId: 'G20', ruleId: 'G20/COL-KIND-UNSUPPORTED', status: 'needs-threshold' }]
+  }),
+  'G31/DELIVER-NEEDS-EVIDENCE'
+)
+test('GT-G31-07 强制放行缺证据的运行只可标未验证', async () => {
+  const vs = await g31.run(
+    base({
+      fingerprint: { status: 'unverified' },
+      priorVerdicts: [{ gateId: 'G12', ruleId: 'G12/META-MISSING', status: 'needs-evidence' }],
+      overrides: { forced: [{ gateId: 'G31', operator: 'test', reason: 'test' }], waivers: [], envDrift: false }
+    })
+  )
+  assert.ok(
+    vs.some((v) => v.ruleId === 'G31/DELIVER-FORCED-UNVERIFIED' && String(v.current).includes('unverified')),
+    JSON.stringify(vs)
+  )
+})
+
+scenario(
+  'GT-G10-03 非预设缩放',
+  g10,
+  () => ({ plan: plan({ outputWidth: 1000, outputHeight: 1000 }), workDir: workDirWithSeed('size') }),
+  'G10/SCALE-RESOLUTION'
+)
+scenario(
+  'GR-G10-03 原尺寸非预设允许',
+  g10,
+  () => ({
+    plan: plan({ compositionWidth: 1000, compositionHeight: 1000, outputWidth: 1000, outputHeight: 1000 }),
+    workDir: workDirWithSeed('size-ok')
+  }),
+  'G10/SCALE-OK',
+  'pass'
+)
+test('GT-G07-04 宿主 lint 捕获不确定随机源', async () => {
+  const html = fx('g07/must-pass/page.html').html.replace(
+    '</body>',
+    '<script>document.body.style.opacity=String(Math.random())</script></body>'
+  )
+  const workDir = workDirWithSeed('det-random', html, { 'a.wav': 'x' })
+  const vs = await g07.run(base({ workDir }))
+  assert.ok(
+    vs.some((v) => v.ruleId === 'G7/LINT-ERROR' && v.status === 'block'),
+    JSON.stringify(vs)
+  )
+})
+
+test('GN-G11-12 WebGPU 在进程启动前拒绝', async () => {
+  const dir = workDirWithSeed('unsupported-webgpu')
+  await assert.rejects(
+    renderFrames({} as never, plan(), {
+      requiresWebGpu: true,
+      backend: 'chrome-swiftshader',
+      workers: 1,
+      format: 'png-sequence',
+      envDrift: false,
+      binPath: process.execPath,
+      logPath: join(dir, 'log'),
+      framesDir: join(dir, 'frames')
+    }),
+    (e) => e instanceof RefuseError && e.reason === 'G11/WEBGPU'
+  )
+  assert.equal(existsSync(join(dir, 'frames')), false)
+})
+test('GT-G10-04 首帧实测超预算终止子进程，保留帧与日志', async () => {
+  const dir = workDirWithSeed('budget-stop')
+  const logPath = join(dir, 'log')
+  const result = await spawnHyperframes(
+    [
+      '-e',
+      "const fs=require('node:fs');console.log('started');fs.writeFileSync('frame_000001.png',Buffer.alloc(64));setInterval(()=>{},1000)"
+    ],
+    {
+      cwd: dir,
+      binPath: process.execPath,
+      framesDir: dir,
+      logPath,
+      stallGapMs: 4000,
+      totalTimeoutMs: 5000,
+      firstFrameBudget: { frames: 10, usableBytes: 512 }
+    }
+  )
+  assert.equal(result.killed, 'disk-budget')
+  assert.equal(result.signal, 'SIGTERM')
+  assert.equal(readFileSync(join(dir, 'frame_000001.png')).length, 64)
+  assert.match(readFileSync(logPath, 'utf8'), /started/)
 })
