@@ -1,0 +1,129 @@
+import { fail } from '../errors.ts'
+import { figureIk } from './kinematics.ts'
+import { brush, at, type P, type Layer } from './cel.ts'
+import { face, coiffure } from './cel-head.ts'
+import { arm, bell, bodice, leg, skirt } from './cel-costume.ts'
+
+export interface Design {
+  width: number
+  height: number
+  gesture: 'sing' | 'rest'
+  eyes: 'closed' | 'open'
+  hair: 'loops' | 'bob'
+  sleeveCut: 'bell' | 'fitted'
+  tilt: number
+  sway: number
+  stance: number
+  waist: number
+  flare: number
+  sleeves: number
+  locks: number
+  wind: number
+}
+export function illustration(d: Design) {
+  const limits = {
+    tilt: [-18, 18],
+    sway: [-1, 1],
+    stance: [-1, 1],
+    waist: [0.8, 1.2],
+    flare: [0.8, 1.2],
+    sleeves: [0.75, 1.2],
+    locks: [0.55, 1.1],
+    wind: [-1, 1],
+    width: [100, 1600],
+    height: [100, 2000]
+  } as const
+  for (const k of Object.keys(limits) as (keyof typeof limits)[]) {
+    const [lo, hi] = limits[k]
+    if (!Number.isFinite(d[k]) || d[k] < lo || d[k] > hi)
+      fail('E_AUTHORING_FIGURE_RANGE', '/' + k, 'outside supported range')
+  }
+  if (
+    !Number.isInteger(d.width) ||
+    !Number.isInteger(d.height) ||
+    !['sing', 'rest'].includes(d.gesture) ||
+    !['loops', 'bob'].includes(d.hair) ||
+    !['bell', 'fitted'].includes(d.sleeveCut) ||
+    !['closed', 'open'].includes(d.eyes)
+  )
+    fail('E_AUTHORING_FIGURE_INPUT', '/', 'invalid dimensions or pose')
+  const layers: Layer[] = []
+  // 以头高的四十分之一为造型单位。骨盆与肩带反向倾斜，前后腿允许交叉。
+  const sway = d.sway
+  const hip: P = [-8 * sway, 138]
+  const waist = at(hip, 4 * sway, -20)
+  const neck = at(waist, 2 * sway, -49)
+  const head = at(neck, 18 * Math.sin((d.tilt * Math.PI) / 180), -24)
+  const shoulderA = at(neck, -20, 12 + 2 * sway)
+  const shoulderB = at(neck, 20, 12 - 2 * sway)
+  const up = d.gesture === 'sing'
+  const wrist = up ? brush(layers, head, d.tilt).world([-5, 29]) : at(shoulderA, -19, 74)
+  const reach = Math.hypot(wrist[0] - shoulderA[0], wrist[1] - shoulderA[1])
+  // 二维投影的臂长随抬臂缩短。静帧避开难以到达的近端死区，不作为动画骨长约束。
+  const ik = figureIk({
+    root: shoulderA,
+    target: wrist,
+    lengths: [up ? 32 : 36, up ? 32 + Math.min(11.5, reach * 0.62) : 45],
+    poleHint: at(shoulderA, up ? -4 : -40, 40)
+  })
+  if (!ik.reachable) fail('E_AUTHORING_FIGURE_REACH', '/gesture', 'wrist outside reach')
+  const elbow: P = [ik.mid.x, ik.mid.y]
+  const farElbow = at(shoulderB, -1 * sway, 40)
+  const farWrist = at(farElbow, -4 - 3 * sway, 42)
+  const frontKnee = at(hip, -9 + 12 * d.stance, 53)
+  const backKnee = at(hip, 10 - 2 * d.stance, 53)
+  const frontFoot = at(frontKnee, 7 * d.stance, 61)
+  const backFoot = at(backKnee, -7 * d.stance, 61)
+  leg(layers, at(hip, 9, 5), backKnee, backFoot, false)
+  leg(layers, at(hip, -8, 5), frontKnee, frontFoot, true)
+  const locks: Layer[] = []
+  const bob = d.hair === 'bob'
+  const fitted = d.sleeveCut === 'fitted'
+  coiffure(layers, locks, head, d.tilt, d.locks, d.wind, bob)
+  if (!up) arm(layers, elbow, wrist, false)
+  bell(layers, shoulderA, elbow, -1, d.sleeves, up, fitted)
+  bodice(layers, neck, waist, d.waist * 13)
+  skirt(layers, hip, sway * 9, d.flare)
+  arm(layers, farElbow, farWrist, false)
+  bell(layers, shoulderB, farElbow, 1, d.sleeves, false, fitted)
+  layers.push(...locks)
+  face(layers, head, d.tilt, d.eyes, d.wind, bob)
+  if (up) arm(layers, elbow, wrist, true, d.tilt)
+  const scale = Math.min(d.width / 170, d.height / 241)
+  const screen = ([x, y]: P): P => [d.width / 2 + x * scale, y * scale]
+  return {
+    width: d.width,
+    height: d.height,
+    background: '#ffffff',
+    subsamples: scale > 1 ? (2 as const) : (4 as const),
+    layers: layers.map((layer) => ({ ...layer, contour: layer.contour.map(screen) })),
+    joints: { neck, head, waist, hip, shoulderA, shoulderB, wrist, elbow, frontKnee, backKnee, frontFoot, backFoot }
+  }
+}
+type Raster = { compositeMaterials: (scene: ReturnType<typeof illustration>) => { data: ArrayLike<number> } }
+// 无投影和跨层裁切的独立色块可按行带合成。整条轮廓随原点平移，保留原有渐变坐标系。
+export function renderCel(scene: ReturnType<typeof illustration>, raster: Raster) {
+  const { width, height, layers } = scene
+  const data = new Uint8ClampedArray(width * height * 4)
+  const stride = Math.min(96, Math.floor(1000000 / (width * scene.subsamples ** 2)))
+  for (let y = 0; y < height; y += stride) {
+    const rows = Math.min(stride, height - y)
+    const active = layers.filter((l) => l.contour.some((p) => p[1] >= y) && l.contour.some((p) => p[1] < y + rows))
+    const part = raster.compositeMaterials({
+      ...scene,
+      height: rows,
+      layers: active.map((l) => ({ ...l, contour: l.contour.map(([x, v]): P => [x, v - y]) }))
+    })
+    data.set(part.data, y * width * 4)
+  }
+  return data
+}
+export function illustrate(el: HTMLElement, raster: Raster, design: Design) {
+  const scene = illustration(design)
+  const data = renderCel(scene, raster)
+  const canvas = document.createElement('canvas')
+  canvas.width = scene.width
+  canvas.height = scene.height
+  canvas.getContext('2d')!.putImageData(new ImageData(data, scene.width, scene.height), 0, 0)
+  el.appendChild(canvas)
+}
