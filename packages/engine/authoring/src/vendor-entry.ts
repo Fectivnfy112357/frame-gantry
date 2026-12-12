@@ -15,6 +15,7 @@ import { solveRibbons } from './figure/ribbon.ts'
 import { solveCharacter } from './figure/character.ts'
 import { solveTimeline } from './motion/timeline.ts'
 import { solveCameraDoc } from './motion/camera-doc.ts'
+import { pathAtPhase } from './geometry/spline.ts'
 import { MEMBER_NAMES } from './catalog.ts'
 
 export const AUTHORING_GLOBAL = '__renderSdkAuthoring'
@@ -38,7 +39,10 @@ export function install(win: any): any {
     /** L1 逐帧纯查询（drawAt 期可用） */
     query: {
       camera: cameraSolve,
-      motion: motionSolve
+      motion: motionSolve,
+      // 路径的**归一化弧长**采样（EXT-09）：相位取唯一时钟 motionPhase，
+      // 逐帧纯查询、无跨帧状态；组件不自己算弧长，也不另起一套时钟。
+      path: pathAtPhase
     }
   }
   if (win) win[AUTHORING_GLOBAL] = api

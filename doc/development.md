@@ -1319,6 +1319,8 @@ export interface RunManifest {
 
 **正式交付的证据**：上表的验证脚本位于旧验证分支的 `src/tooling/demo/`。main 已有 `tests/unit/authoring/`、`tests/unit/raster/` 和 authoring 通道契约用例。本轮重写应复用这些入口，以对应的单元、契约和真实渲染结果为证据。
 
+**页侧 L1 查询通道（EXT-09）**：`ctx.authoring.query` 现在有第三个入口 `path`——路径的**归一化弧长**采样（`pathAtPhase`），相位取引擎的唯一时钟 `motionPhase`，逐帧纯查询、无跨帧状态。组件不 import 任何 `packages/*`，只能经这条通道拿到弧长位置：沿路径运动的元素（夹具组件 `shot.pathrunner`）在 `drawAt` 里按 `ctx.authoring.query.path({points}, clock, ctx.frameIndex)` 取位置，判据是**沿路径等距**（不是直线等距——拐角处直线距离会短于弧长）与首尾边界。证据 `UT-EXT-09-08`（通道形态）、`UT-EXT-09-09`（组件逐帧位置）、`CT-EXT-09-01`（真 CLI + 真 Chrome：逐帧质心沿路径折行）。`query` 通道不是 §7.2 的 31 个求解成员表（那 31 个是 `authoring` 命名空间成员），所以成员计数口径不变。
+
 #### 3.13.1 像素人物验证回收与正式重写
 
 **验证来源**。像素绘制验证从 `codex/pixel-paint-spike@106ebb2` 的自绘形状、布局和色阶合成推进到 `codex/pixel-figure-sdk@888fc3d` 的人物装配、遮挡、诊断与连续着色。与重写前 main 比较，后者累计 95 个实验提交，包含前者的 13 个。验证脚本位于这两条分支的 `src/tooling/demo/`，源图和计算报告位于验证工作树的忽略目录 `out/pixel-figure/`。正式能力及验证范围见下表。

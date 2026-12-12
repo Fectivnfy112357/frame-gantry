@@ -30,6 +30,8 @@
   条目字节哈希改由 LUT 文件内自报的 `entriesSha256` 承担。此前两套口径混用，
   任何 LUT 资产都会在编译期抛 `E_GRADE_LUT_DIGEST`——生产路径的调色臂一直不可达。
   现在文件字节与清单不一致报 `E_GRADE_ASSET_HASH`（新增拒绝码，不改判据与退出码口径）。
+- **沿路径运动的相位改由 `path.at` 的归一化弧长给出**（EXT-09）：页侧 L1 查询通道新增 `ctx.authoring.query.path`，
+  相位取引擎唯一时钟 `motionPhase`，组件不自己算弧长也不另起时钟。未使用该通道的组件行为不变。
 - **场景作用域 LUT 在没有 three 实例的工程里编译期就拒**（EXT-04）：场景臂的唯一消费方是 three 合成趟，
   没有消费方时报 `E_GRADE_SCENE_NO_THREE`（与既有 `E_PIXI_CAPABILITY_MISMATCH` 同一条拒绝路径），
   不再静默忽略这条声明。
