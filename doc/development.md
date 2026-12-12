@@ -84,7 +84,7 @@ framegantry/
     schema/                     # 零运行时依赖（除 ajv 由 devDependency 提供校验）；src/docs/ 是装配文档骨架
     det/                        # 确定性基础（rng/ease/spring/time）；不 import 其它 @framegantry 包
     raster/                     # 栅格适配层（网格/采样/限色/抖动/网点/通道/扫描线/颗粒/场/fillPoly/PNG）
-    authoring/                  # 造型求解（路径/样条/布尔/外扩/色阶/色带/明暗/骨架/排版/机位/关键帧；包根 6 导出、31 成员）
+    authoring/                  # 造型求解（路径/样条/布尔/外扩/色阶/色带/明暗/骨架/排版/机位/关键帧；包根 6 导出、32 成员）
     registry/
     compiler/
     runtime/
@@ -191,6 +191,10 @@ SDK tarball 从包入口的 `import.meta.url` 定位安装包根，并将其内�
 **分工**〔设计决定〕：`instance-tree.ts` 产计划（S3），`gates/pre/g04` 判计划（L4）。两者共用 `validate-manifest.ts` 的纯函数，但 **G4 必须从 `plan.components[]` 重算归因**，不得读 `instance-tree` 的中间对象（架构 §3.3 的 S 类规则、[gates](gates.md) §5 的 G4 卡）。这是「同一函数、两次调用、比对结果」的模式，全文统一。
 
 ### 1.6 `packages/engine/compiler`（L3）
+
+候选 SDK 的 `assembly-render.ts` 从编译产物读取作用链和图层绑定，返回原始捕获 `first` 与最终 PNG 序列 `finalFrames`。分段时先按段序拼接同一层，再分层调色、按宿主顺序合成，最后应用全片 LUT。CLI 的 `framesDir` 指向最终序列。主题字体与主题 JSON 采用同一项目优先级。独立工程及续渲用例见 CT-LAYER-CLI-03、CT-LAYER-SDK-01。
+
+候选绘制入口由 `adapters/vector-layer.ts` 解释声明。route 连接命名容器，mask 对整层合成结果乘透明度。DOM 挂载的矢量层按容器等比居中并逐帧求值，marker 沿弧长移动，particles 与遮罩共用单层粒子预算和同一实例时钟。Pixi 与 three 在挂载时创建纹理，动态声明由实例时钟逐帧重绘，同一帧乱序重取必须一致。缺时钟时拒绝。SVG 几何属性按标签检查。字体由浏览器在实际文本节点成形和换行，逐帧检查字形覆盖，表内 advance 仅用于离线查询。
 
 | 文件 | 职责 | 导出符号 | 允许依赖 | 不做什么 |
 |---|---|---|---|---|
@@ -343,9 +347,9 @@ components/themes/dark-grid/
 ```
 packages/engine/authoring/
   package.json         # @framegantry/authoring；exports 只有 "."
-  catalog.json         # 生成物：31 成员的参数面/默认值/错误码（npm run authoring:catalog，不手改）
+  catalog.json         # 生成物：32 成员的参数面/默认值/错误码（npm run authoring:catalog，不手改）
   src/index.ts         # 包根恰好 5 个运行期导出
-  src/catalog.ts       # MEMBER_NAMES：31 个成员的唯一清单
+  src/catalog.ts       # MEMBER_NAMES：32 个成员的唯一清单
   src/spec.ts          # 参数面构造器（JSON Schema 子集）+ validateParams
   src/errors.ts        # AuthoringError：E_AUTHORING_<域>_<原因> + JSON 指针
   src/types.ts         # Pt / Poly / 数值与断言工具
@@ -362,14 +366,14 @@ packages/engine/authoring/
 | 约束 | 值 | 判据 |
 |---|---|---|
 | 包根导出（运行期） | 5 = 1 命名空间 + 4 solver；`checkDoc` 唯一用户入口归 SDK | `UT-AUTHORING-000` |
-| 成员数 | 31（只给 `describe` 用，不展开成 31 个导出） | `UT-AUTHORING-000` |
-| 命名空间键 | 36 = 31 求解 + 4 文档消费者（`doc.character`/`doc.timeline`/`doc.camera`/`doc.subject`）+ `meta`（求解器版本与预算） | `UT-AUTHORING-000`（额外键必须恰好是这 5 个，多余或缺失都红） |
+| 成员数 | 32（只给 `describe` 用，不展开成 32 个导出） | `UT-AUTHORING-000` |
+| 命名空间键 | 37 = 32 求解 + 4 文档消费者（`doc.character`/`doc.timeline`/`doc.camera`/`doc.subject`）+ `meta`（求解器版本与预算） | `UT-AUTHORING-000`（额外键必须恰好是这 5 个，多余或缺失都红） |
 | `src/` 一级子目录 | 5 | 同上 |
 | 单文件行数 | ≤400 | 同上 |
 | 跨族依赖 | 2（`@framegantry/det`、`@framegantry/schema`），< 3 | 同上 + `npm run depcruise` |
 | 超限例外 | 无 | —— |
 
-**为什么 5 个子目录装下 31 个成员**：计划名字表里的 34 个候选名按 K-1 合并成 31（配对表在 §3.14）；
+**为什么 5 个子目录装下 32 个成员**：计划名字表里的 34 个候选名按 K-1 合并成 31（配对表在 §3.14），EXT-08 再加 `anchor.route`（容器锚点路由）→ 32；
 其中 6 个「D4 侧」成员（`geo.module`/`geo.array`/`geo.scatter`/`material.grade`/`material.surface`/`light.rig`）
 按「隐藏的设计决定」落进既有子目录：`geo.*` 与 `form.*` 同一件决定「参数 → 显式几何」进 `geometry/`，
 材质与灯光与 `cel.*` 同一件决定「参数 → 呈现属性」进 `shading/`。为此不新开第六个目录。
@@ -1024,6 +1028,12 @@ export interface Adapter {
 - **adapter 级能力落新包**：`packages/engine/raster/` 承载 6 个 adapter 函数（`grid`／`sample`／`quantize`／`threshold`、`field.value`／`field.flow`）与 6 枚栅格原子要用的像素算子；页面侧入口是 `vendor/raster.min.js`（`window.__renderSdkRaster.api`），宿主注入 `extras.raster`／`ctx.raster`，组件仍不 import `@framegantry/*`。**不进 `builtin.ts`、不进 registry 索引**。`compiler/src/adapters/raster.ts` 只做接线，其中面板定序 `resolvePanel`（rect → `slots.panel` → 整帧）是唯一实现。
 - **装配文档骨架**：canonical 文档 schema、`define*Doc` 解析与闭包预检均由 `packages/engine/schema/src/docs/` 拥有（JSON Schema 生成至 `schema/src/json-schema/docs/*.json`）；SDK 根显式重导出 canonical `define*Doc`，并由 `packages/sdk/api/src/check-doc.ts` 提供唯一用户侧 `checkDoc` / `assertDoc` 入口。`ctx.ease` 同期直接使用 `det.ease`，宿主不再自带 inOut 降级表。
 
+**内部受控矢量绘制接缝**：`compiler/src/adapters/vector-atom.ts` 消费引擎生成的几何/样式数据，产出独立 DOM/SVG 绘制，不接作者脚本、任意 SVG 或原生句柄。闭合轮廓按 even-odd 填洞（可消费造型布尔输出），裁剪限制实绘区域；圆环/弧、宽虚线与线性/径向色标使用显式参数，不变更各适配器 AA。颜色当前仅为本地 SVG 的 sRGB 行为，不承诺跨模态、线性合成或媒体标记。`vector-lanes.ts` 的重复按顶点预算先拒绝再分配，线芯/光晕共轨，输出含裁剪框。相对容器由 authoring 的 `geometry/relative-panel.ts` 拥有；`typography/glyph-cells.ts` 只接明确版本 ID 的夹具字形，并区分缺字体、缺字及溢出，不偷偷回退系统字体；`det/src/retime.ts` 用现有时基保持停留帧和末帧终态。由 UT-QP1-01 至 UT-QP1-08 与显式启动 Chrome 的 CT-QP1-01 核对。以上只从测试入口消费，不注册组件、不扩四域公开原语、不变更 SDK、通用字体或冻结契约。
+
+内部绘制续接：锚点路由从具名面板框取端点及边方向，正交接线，不退回猜测缺失锚点（UT-QP1-09）；Pixi/Three 可消费同一经验证的矢量光栅作为局部透明层（CT-QP1-02），不声称原生矢量或跨模态像素相等。Three 另有受控盒线网、均匀盒体介质和匹配的不透明盒遮挡（CT-QP1-03）；固定相机视线下积分至遮挡首交点，不是 bloom、体积雾、历史累积或任意场景通用阴影。此接缝仍不改变生产入口、冻结契约及采样策略。
+
+**QP1 候选侧声明式作者入口（测试夹具路径）**：`tests/fixtures/quality-qp1/declaration.ts` 把作者写的一份 JSON 声明（带洞面板、圆环弧、宽虚线折线、盒相对的线性/径向渐变、合成字形串、水面线簇）解析成上面那些引擎原子；几何与布尔、字形度量、停留重定时、顶点预算全部走 authoring/det 成员，夹具不复制数学。作者的坐标只到「盒/圆心/折点」这一层：不写轮廓顶点、不写弧端点、不换算渐变绝对端点、不排字形格位、不列每根水线。`candidate-decl.ts` 是出片入口，`probes.ts` 是候选侧的可见行为判据（与 CT-QP1-04 同一产源）。由 UT-QP1-10 与显式启动 Chrome 的 CT-QP1-04 核对。这是 QP1-04 规定的「候选原子出片路径」加 QP1-02 的内部接缝：不是公开 SDK 面、不加选路开关、不与旧宿主并行、不改冻结字段/快照/门禁判据；组件级作者面仍归 QP2-02，真实字体仍归 U-A。渲染基准有两个、差在采样不在几何：默认按设计尺寸出 SVG 再 CSS 放大（与既有夹具 CT-QP1-01 同口径），`composition` 基准让 SVG 自己按合成尺寸光栅化（`viewBox` 仍是设计尺寸）。后者用于与「直接在合成尺寸画布上绘制」的历史侧对齐：同一份声明在两基准下的字形掩码与水线中心行完全一致，只有描边边缘的 AA 与分数倍放大差异。
+
 ### 3.6 L5 runtime
 
 ```ts
@@ -1205,7 +1215,7 @@ export async function validateOutput(i: ValidateInput): Promise<ValidationReport
 | `error` | 校验器自身/工具异常 | `block`（消息明示「工具异常」） | 否 |
 | `incomplete` | 部分规则因缺阈值/缺实现未跑 | `needs-threshold` | 否 |
 
-### 3.10 L8 资产与许可
+### 3.10 L8 资产接入（**不含许可**）
 
 ```ts
 export function assetDiskPath(root: string, sha256: string, ext: string): string
@@ -1214,12 +1224,12 @@ export function assetDiskPath(root: string, sha256: string, ext: string): string
 export async function resolveAssets(root: string, refs: AssetRef[]): Promise<AssetPlan>
 // 去重（同 hash 只存一份）、校验 sha256/bytes、生成 index 项
 
-export function buildLicenseManifest(i: { assets: AssetPlan; components: ComponentLicense[] }): LicenseManifest
-// 失败：LicenseIncompleteError { assetId, missing: ('source'|'license'|'redistributable')[] }
-
-export function assertDistributable(m: LicenseManifest): LicenseGap[]
-// 返回 redistributable=false 但进入发布包的项 → G26 用
+export function classifyAsset(a: AssetShape): AssetClassification
+export function assertAssetUsable(a: AssetShape): AssetClassification
+// 只判：kind 与扩展名自洽、字节层级标记（脚本/自定义 loader/运行入口）、可执行内容、路径范围
 ```
+
+**许可/授权不在引擎内判**：不要求许可声明、授权证明或审批，也没有「缺它就不加载」的分支；谁能使用这份素材由调用方负责。**G26 许可准入已于 2026-12-08 退役且从未落地实现**，G5 的 `ASSET-LICENSE` 判据同步删除（`license` 字段可选、仅作来源溯源）。字体与其它 kind 一样按真实文件接入（`.ttf/.otf/.woff/.woff2`，不做种类准入）；缺字、字形覆盖与排版是使用处的技术结果，不是准入条件。
 
 **不允许「就地改写声明」**（寻址口径见 §3.10）：`resolveAssets` 发现 hash 不符时**只报不修**，把 `AssetMismatch{ assetId, declared, actual }` 返回给 G5。用例 `GT-G05-02`（注入被替换的资产，断言 G5 阻断且磁盘未被改写）。
 
@@ -1313,6 +1323,18 @@ export interface RunManifest {
 
 **正式交付的证据**：上表的验证脚本位于旧验证分支的 `src/tooling/demo/`。main 已有 `tests/unit/authoring/`、`tests/unit/raster/` 和 authoring 通道契约用例。本轮重写应复用这些入口，以对应的单元、契约和真实渲染结果为证据。
 
+**页侧 L1 查询通道（EXT-09）**：`ctx.authoring.query` 现在有第三个入口 `path`——路径的**归一化弧长**采样（`pathAtPhase`），相位取引擎的唯一时钟 `motionPhase`，逐帧纯查询、无跨帧状态。组件不 import 任何 `packages/*`，只能经这条通道拿到弧长位置：沿路径运动的元素（夹具组件 `shot.pathrunner`）在 `drawAt` 里按 `ctx.authoring.query.path({points}, clock, ctx.frameIndex)` 取位置，判据是**沿路径等距**（不是直线等距——拐角处直线距离会短于弧长）与首尾边界。证据 `UT-EXT-09-08`（通道形态）、`UT-EXT-09-09`（组件逐帧位置）、`CT-EXT-09-01`（真 CLI + 真 Chrome：逐帧质心沿路径折行）。`query` 通道不是 §7.2 的求解成员表（那些是 `authoring` 命名空间成员），所以该口径不因 EXT-09 改动。
+
+**容器锚点路由的生产消费（EXT-08）**：authoring 新增成员 `anchor.route`（几何域，L1 纯查询）——输入是**容器 rect 列表 + 两个端口声明**（容器名/边/比例），输出是正交直角折线点列；容器 rect 变了折线就跟着变，不退化成左上角固定位置。同一成员走两条通道：挂载期 `opts.authoring.solve.anchor`（建几何一次）与逐帧 `ctx.authoring.query.anchor`（纯查询）。成员进 `MEMBER_NAMES` 与 `catalog.json`（成员数 31 → 32；生成物由 `npm run authoring:catalog` 重生成，不手改）。`routeAnchors` 的错误码统一到 `E_AUTHORING_ANCHOR_*` 前缀（成员错误码前缀口径，`UT-AUTHORING-000b` 判前缀统一）。
+
+**矢量原子的跨模态消费（EXT-08）**：组件只写**声明**（点列／弧参数／token 化的颜色），引擎把声明翻译成受控原子（同一套 `vector-atom.ts` 的 `pathAtom`／`annularAtom`），再经既有 `vector-surface.ts` 的**受控栅格表面**光栅化成**可信纹理**进 three 合成——不新写 SVG→three 几何转换器，也不把绘制职责塞进纯函数原语表。受控入口是 `ctx.vectorLayer`（宿主挂载期注入，three 适配器实现）：`width/height/scale/position/clip` + `atoms[]`（`kind: 'path' | 'arc'`，`fill` 可为 solid/linear/radial 渐变，`stroke` 可带 dash）。颜色只写 token 名，实际色值由宿主按本实例解析（未知 token 显式拒绝 `E_VECTOR_TOKEN`）。逐类覆盖：实心路径、**带洞路径**（同一原子两条闭合轮廓 → evenodd）、**矩形裁剪**（受控 clip，只作用于目标层）、**圆环弧**、**宽虚线**（描边 dash）、**线性渐变**、**径向渐变**。证据 `CT-EXT-08-03`（真 CLI + 真 Chrome：逐类像素判据，分类按通道关系而非绝对色值——场景层过公共色彩 v1 后颜色会被映射）。**DOM 目标臂**（不降级给 three／Pixi）由受控 DOM 原子补齐：`dom-atom.ts` 的 `attrs.fillRule`（带洞填充规则 → `fill-rule`）、`tree` 节点的 `clip`（矩形裁剪：宿主建 `<clipPath>` 并只挂在目标节点上，不影响同级层）、`tree` 节点的 `defs`（线性／径向渐变：宿主建 `<defs>` 与渐变元素，`fill`/`stroke` 用 `url(#id)` 引用；映射按**最近的 `<svg>` 容器**隔离，同一容器内重复声明同一个 id 显式拒绝，引用未声明的渐变报 `E_DOM_PAINT_UNKNOWN`）；作者仍只能声明，不能自己画 SVG／HTML／画布。
+
+**DOM 侧原子路径的边界（历史缺口与当下状态分开记）**：DOM 受控元素闭集（`svg`/`path`/`polyline`/`line`/`circle`/`rect`/`text` + 固定属性集）本来就能承载**实心路径、宽虚线、圆环弧**（`d` 里带弧命令）。**历史缺口**（EXT-08 开工前，属 QP1-02 未解除承诺）：带洞填充需要 `fill-rule`、矩形裁剪没有等价元素、两类渐变没有 defs 机制，这三类当时**没有**接进 DOM 生产路径。**当下状态**：三类已由 `dom-atom.ts` 的受控 DOM 原子接上（`attrs.fillRule` → `fill-rule`；`tree` 节点 `clip` → 宿主建 `<clipPath clipPathUnits=userSpaceOnUse>` 且只挂目标节点；`tree` 节点 `defs` → 宿主建 `<defs>` 与渐变元素、`fill`/`stroke` 用 `url(#id)` 引用）。**当前调用边界**：引用与声明用同一 id 语法（`[A-Za-z0-9_-]+`，与 `url(#id)` 一致）；映射是**无原型表**且按**最近的 `<svg>` 容器**隔离，未声明的 id 不会命中原型键、仍报 `E_DOM_PAINT_UNKNOWN`；同一容器重复声明同一 id 属歧义，报 `E_DOM_SPEC_UNKNOWN`；`set()` 静态更新沿用元素所在容器的映射。判据仍按「通道关系」而不是「已出图」记（真帧证据见 `CT-EXT-08-03`）。
+
+生产消费有两处，都是既有受控通道，不新造绘制职责：**DOM 侧**（夹具组件 `shot.anchorroute`）把折线交给引擎受控的 SVG 路径闭集（`ctx.dom.tree` 的 `svg`/`path` 元素）；**三维侧**（夹具组件 `shot.anchorroute3d`）把折线交给受控的模型描述通道（`ctx.scene3d.build` → ModelDoc 的 `tube` 节点）。证据：`UT-EXT-08-06`（SVG 层的 `abs` 生效）、`UT-EXT-08-07`（成员语义与反例）、`CT-EXT-08-01`（DOM 真帧：路线落在两个声明容器之间，且随容器 rect 变化）、`CT-EXT-08-02`（三维真帧：同一路由在 three 出帧，长宽比随容器间距变化，判据不依赖相机参数）。
+
+**顺带修掉的引擎缺陷（EXT-08 暴露）**：DOM 原子的 `abs: true` 原先只对 HTML 元素生效，SVG 元素留在流式里——CSS 绘制顺序里流式内容**先于**绝对定位层，同级的背景层会把整层 SVG 盖住，结果是「声明了路由却画不出来」的静默无画面。现在 `abs: true` 对 SVG 元素同样生效（`UT-EXT-08-06`）。既有组件不受影响：仓内没有组件用 `abs: true` 声明 SVG 层（已 grep 全部 53 枚组件与夹具）。
+
 #### 3.13.1 像素人物验证回收与正式重写
 
 **验证来源**。像素绘制验证从 `codex/pixel-paint-spike@106ebb2` 的自绘形状、布局和色阶合成推进到 `codex/pixel-figure-sdk@888fc3d` 的人物装配、遮挡、诊断与连续着色。与重写前 main 比较，后者累计 95 个实验提交，包含前者的 13 个。验证脚本位于这两条分支的 `src/tooling/demo/`，源图和计算报告位于验证工作树的忽略目录 `out/pixel-figure/`。正式能力及验证范围见下表。
@@ -1348,7 +1370,7 @@ export interface RunManifest {
 
 初音整图逐格验收、人形场景在新入口的重跑及连续着色在典型项目中的成本仍待验证。正式端到端证据目前来自手工声明的独立几何场景。
 
-### 3.14 authoring 求解（31 名 + 4 solver）
+### 3.14 authoring 求解（32 名 + 4 solver）
 
 **包根边界**：authoring 只导出 `authoring` 命名空间与 4 个 solver；作者文档结构与闭包预检由 schema 拥有，SDK 根唯一导出用户入口 `checkDoc` / `assertDoc`。
 
@@ -1380,10 +1402,11 @@ export interface RunManifest {
 | `form/ribbon.ts` | `form.offset` 的 `widths` 分支 | 带宽轮廓（N1 的形状侧） |
 | `form/taper.ts` | 同上 | 由粗到细 = 宽度沿弧长递减的 ribbon |
 
-**31 名逐条**（子目录 / 默认值 / 主要具名错误；错误码省略统一前缀 `E_AUTHORING_`，完整参数面见 `catalog.json`）：
+**32 名逐条**（子目录 / 默认值 / 主要具名错误；错误码省略统一前缀 `E_AUTHORING_`，完整参数面见 `catalog.json`）：
 
 | 成员 | 子目录 | 默认值 | 主要具名错误 |
 |---|---|---|---|
+| `anchor.route` | geometry | — | ANCHOR_PANEL / ANCHOR_FRACTION / ANCHOR_EDGE / ANCHOR_ROUTE |
 | `form.path` | geometry | tolerance 0.25；closed false | PATH_INPUT / PATH_CMD / PATH_EMPTY / PATH_TOLERANCE / PATH_SUBPATH / PATH_SEGMENTS |
 | `form.offset` | geometry | join miter；miterLimit 4 | OFFSET_INPUT / OFFSET_DELTA / OFFSET_JOIN / OFFSET_MITER / OFFSET_PROFILE / OFFSET_DEGENERATE / OFFSET_SPIKE / OFFSET_WIDTH / OFFSET_ROLE |
 | `form.boolean` | geometry | — | BOOL_INPUT / BOOL_OP / BOOL_DEGENERATE / BOOL_UNRESOLVED |
@@ -1456,6 +1479,107 @@ export interface RunManifest {
 **D6 游戏原语的消费边界**：`spriteActor` / `trailRibbon` 从 `packages/engine/game/src/` 导出，并打入 `vendor/game.min.js`；宿主将该 vendor 作为 `ctx.primitives` 注入 mount 与 drawAt（`UT-THREE-07`），两个函数本身由 `tests/unit/game/d6.test.ts` 的 `UT-GAME-07..11` 覆盖。它们按显式帧/轨迹输入返回纯数据，不推进物理。`PlayDoc` 仍只负责规则、spawn 与预算；`run()` 将调用方的粒子请求交给 `scene3d.compilePlayDocuments` 并返回结果（`UT-SDK-PLAY-01..07`），本批没有把 actor/trail 接入 PlayDoc，也没有扩 PlayDoc schema。
 
 **D10 `checkSubject` 的报告边界**：它只校验调用方提供的 `visibleRatio` / `occluded` 样本并做阈值算术，不渲染、不采帧、不判定画面里的前后或遮挡关系。`tests/fixtures/subject/subject-report.json` 标记 `evidenceSource: synthetic-fixture`；三例是给定观测的自证：可见比例 0.2（80% 出画）→ `fail` / `SUBJECT_VISIBILITY_BELOW_MINIMUM`；后方柱子的 `occluded=false` → `pass`；遮脸样本 3/4 帧 `occluded=true` → `fail` / `SUBJECT_OCCLUDED_RATIO_EXCEEDED`、`occlusion.ratio=0.75`。这些结果不构成真实画面采样证据。用例：`UT-AUTHORING-SUBJECT-01..05`。
+
+### 3.15 候选装配线（QP2）：装配契约、解释器与捕获凭据
+
+**状态**：候选链，不切生产入口。生产 `compile`/`run` 仍按 Project 输入走；候选链只多了一条「声明式装配图 → 生产 resolver → 编译 → 捕获」的通路，CLI 用 `--assembly` 显式进入。成功也不返回 0——候选链不跑发布门禁，成功只表示「图可解释且能捕获」，退出码 12。
+
+| 落点 | 文件 | 拥有的事实 |
+| --- | --- | --- |
+| 装配契约 | `packages/engine/schema/src/assembly.ts` | 独立版本线 `qpa/1.1.0`、阶段/表面原子表、禁绑定键、有界上限、R1/R2/R3 形状、`AssemblyRefusal`；R2 实体的加性字段 `additionalInstances`（一实体多表象：额外实例只承载身份，外观 token 仍绑 `instance`） |
+| 捕获凭据 | `packages/engine/schema/src/assembly-credential.ts` | 凭据封存、逐面比对、不可枚举挂载（不进任何序列化产物） |
+| 装配解析 | `packages/engine/registry/src/assembly-resolve.ts` | 根覆盖/补充/冲突、根内重复、版本不回落、夹具根隔离 |
+| 全量命中 | `packages/engine/registry/src/loader.ts` 的 `componentHits` | 按来源分类的全部命中（解析器不取第一个） |
+| 解释器与编译 | `packages/engine/compiler/src/assembly.ts` | 阶段/槽位/求解臂、R1/R2/R3 结构判定、`compileAssembly` |
+| 封存 | `packages/engine/compiler/src/credential.ts` | 从盘上 bundle/vendor/资产字节构建 sealed，`compilePlan` 单点封存 |
+| 镜绑定解位姿（A03） | `packages/engine/compiler/src/shot-camera.ts` | 尺度的 `scale`（主体/参照高度 + 取景比例 + 单位）与方向的 `view`（azimuth/elevation/fov/roll）解出逐帧机位与速度：主体在场景原点（约定，非测量）、距离只来自尺度、镜界与声明硬切断开差分；任一镜缺 `scale` 整体返回 null（不拿半张图冒充产位姿） |
+| 响应解算（A03） | `packages/engine/compiler/src/response-track.ts` | 镜声明的 `response.curve`（kind/gain/cap）与绑定量（`binds` 的物理量、`source` 指定主体实例的数值输入，缺省等于 `binds`）解出逐帧响应值（`trailLength`/`trailOpacity`/`roughnessDelta`/`materialEmissive`）：cap 与 gain 全部来自声明，组件不留自己的封顶常量；响应窗口按 `[from,to]` 闭区间取帧，窗口外该帧没有键（不是 0）；主体没有该数值输入 → `E_ASM_R4_RESPONSE_SLOT_MISSING`。按实例规范路径挂到宿主页，组件在 `drawAt` 读 `ctx.response` |
+| 声明兑现审计（A03） | `packages/engine/authoring/src/internal.ts` 的 `auditResponseRealization` | 只吃实测读数：两个不同 cap 的帧摘要相同或尾迹长度极差 ≤ 1 px → `E_RESPONSE_UNCHANGED`（声明改了、画面没变）；实测长度与 `cap × 像素/单位` 超出容差 → `E_RESPONSE_NOT_REALIZED`（画面与声明不符）；没有扫到声明 → `E_RESPONSE_DECLARATION_NOT_SWEPT` |
+| 声明绑定审计（A03） | `packages/engine/authoring/src/internal.ts` 的 `auditResponseBinding` | 把 `curve`（kind/gain/cap）一起算进期望像素：**必须至少有一个样本在封顶以下**；封顶以下偏离声明映射 → `E_RESPONSE_TRAIL_FORGED`（伪拖影）；封顶以上与 cap 对不上 → `E_RESPONSE_TRAIL_NOT_REALIZED`；全部样本饱和 → `E_RESPONSE_BINDING_NOT_SWEPT`（分不出合法封顶与伪造，不是通过）。合法封顶饱和不误拒。反例夹具 `tests/fixtures/quality-qp4/forged-trail` 只用于安装态取证，不是随包组件 |
+| 接纳与分片 | `packages/engine/runtime/src/credential.ts` | 重算可重算面、拒绝理由、`segmentReuseVerdict` |
+
+**拒绝映射（不造码、不加门号）**：图/装配层不可解释抛 `AssemblyRefusal`（继承 `RefuseError`，`reason` 是 `E_ASM_*`），CLI 走既有 F3 → 退出码 11；旗标互斥、文件缺失、非 JSON 等外层输入问题仍是用法错误 20；合法图进入后由既有门禁结果决定 10/12，候选链自身不回 0。捕获接纳失败抛 `RefuseError("E_CAPTURE_CREDENTIAL_ABSENT" | "E_CAPTURE_CREDENTIAL_MISMATCH")`，同样 11，且不产生帧目录；它不是 `GateVerdict`，`--force`/waiver 对它无效。
+
+**用例**：`UT-QC-01`～`UT-QC-04`（契约：版本/字段/禁绑定、有界、规范路径、求解级别与 authoring 一致）、`UT-QC-05`～`UT-QC-10`（解析：覆盖/补充/冲突/根内重复/版本不回落/夹具根/额外根越界与缺失）、`UT-QC-11`～`UT-QC-13`（阶段/槽位/求解臂）、`UT-QC-14`（分片续用判据）、`SIL-QC-01`（超预算不降级、错阶段不换臂、未知槽位不吞）、`CT-QC-01`（凭据可复算 + 篡改 bundle 后接纳拒绝且不出帧）、`CT-QC-02`（安装态来源与项目根覆盖）、`CT-QC-04`～`CT-QC-06`（R1/R2/R3 结构正反例）、`CT-QC-07`（CLI 11/20/12 三分）、`CT-QC-12`（一实体多表象：契约接纳、记录多表象、同名不同实体仍拒、额外表象未绑定/重复/被两实体认领各自拒绝）、`CT-QC-14`（A03：绑定曲线缺 scale 报 `E_ASM_R4_SCALE_MISSING`、有 scale 时记录 camera 为 `confirmed/solve` 且宿主页带逐帧机位、跨镜位姿断开差分；声明的曲线进渲染链——响应值按实例逐帧进宿主页、改 cap 注入值跟着改、绑定源不在主体输入里报 `E_ASM_R4_RESPONSE_SLOT_MISSING`）、`UT-QC-15`（响应解算：cap/gain 驱动值、`source` 另指输入、窗口外无键、缺输入拒绝、旧图无 curve 不产响应）；`UT-QC-09` 另含声明绑定审计（伪造尾迹被拒、合法封顶饱和不误拒、饱和-only 不冒充通过）。
+
+**未证**：R1/R2/R3 只做结构判定，不做语义识别；遮挡取证目前只有 `operations[].visible` 的合成期可见性见证（§3.17）；A03 的尺度参照、响应式反馈与镜绑定位姿已按 §3.17 落地（安装态证据见 QP4 回执），剩余缺口是**真实三维附件与真实素材**（QP1-03 的模型/贴图/环境那部分，U-A 未到）；真 HyperFrames 的分片续渲只验证了纯判据 `segmentReuseVerdict`，没有跑多段续渲；`--assembly` 不支持 `--range`/`--segments`（显式 20，不静默忽略）。
+
+### 3.16 渲染底座与技术定标（QP3）：公共色彩、受控调色、曝光窗与素材支持
+
+**状态**：候选线内部能力，默认行为只改「场景层怎么出帧」这一件事。运动模糊**默认关闭**且没有公开开关（未获用户裁决）；调色只有声明才生效；素材支持表只写「按什么口径解读」，不承诺首版真实素材范围（U-A 未到）。
+
+| 落点 | 文件 | 拥有的事实 |
+| --- | --- | --- |
+| 公共色彩 v1 | `packages/engine/compiler/src/color/v1.ts` | 工作域（线性 Rec.709 / D65 / sRGB 传递 / 输出端预乘）、`toneMapV1`、`toneMapPremultipliedV1`、sRGB OETF/EOTF、GLSL 片段唯一产源、three `tonemapping_pars_fragment` 的补丁 |
+| 受控调色 | `packages/engine/compiler/src/color/grade.ts` | LUT 资产（`fglut/1.0.0`、dim、sRGB 域、full range、条目哈希）、三线性参考、`.cube` 导出、作用链解算（scene / film、层序、每域最多一次）、**作用层声明**（资产内 `scope`：`scene`／`film`；缺声明报 `E_GRADE_SCOPE_UNDECLARED`，`film` 还须 `includesDisplayReference: true` 否则 `E_GRADE_FILM_UNDECLARED`）、资产侧声明解析 `resolveGradeDeclarations`（按内容认 LUT，不新增资产 kind）、**两套哈希口径**（清单 `assets[].sha256` 是**文件字节**哈希，同 G5；条目字节哈希由 LUT 文件内自报的 `entriesSha256` 承担；文件哈希与清单不一致报 `E_GRADE_ASSET_HASH`） |
+| 场景调色接线 | `packages/engine/compiler/src/adapters/three-page.ts` | LUT 作为数据纹理（NearestFilter + 手算四角，避免跨片渗色）、合成趟末尾按声明生效；`threeConfigFor` 的 `grade` 由编译期从计划的 LUT 资产解析填入（缺省 null = 不改色） |
+| 全片调色 | `packages/engine/postprocess/src/grade.ts` | `gradeFrameSequence`：ffmpeg `lut3d` 对整片帧序列作用一次；必须声明 `includesDisplayReference` |
+| 全片调色接线 | `packages/engine/postprocess/src/{mux,encode,index}.ts`、`packages/sdk/api/src/run.ts` | 编码滤镜链带 `lut3d`（`muxArgs` 的 `lutCube` → `-vf lut3d=`）：逐段施加与整片施加等价（同 LUT 同域）；只有计划声明了 film 作用域 LUT 才接上；**单段与分段两条路径都接**（`run.ts` 的分段分支走 `encodeFrames` 的 `grade`，单段分支走 `postprocess` 的 `grade`，两者同一个 `.cube`）；`renderFilm` 读取产物绑定的作用链 |
+| 层组调色与分层合成（EXT-04） | `packages/engine/compiler/src/color/grade.ts`（1.1.0 声明）、`packages/engine/schema/src/internal/{layer-ids,layer-capture}.ts`（层标识与产物绑定）、`packages/engine/compiler/src/{index,host-template}.ts`（分层合成页）、`packages/engine/runtime/src/{layers,render-segments,credential}.ts`（逐层捕获、续用、拒绝错配）、`packages/engine/postprocess/src/layers.ts`（逐层调色 → 按序合成） | LUT 资产 `fglut/1.1.0` 带 `layers`（`backdrop`/`three`/`pixi`/`dom` 的非空子集）；碰到显示参考层（`pixi`/`dom`）必须 `includesDisplayReference: true`（`E_GRADE_LAYERS_DISPLAY_REF`）；层集合与每页摘要绑在构建产物上（不可枚举，不进冻结凭据）；编译期按实际用到的层产出 `capture-pages/index.layer-<id>.html`（未声明层组时一个文件都不多产）；runtime 同段同绝对帧逐层捕获（`<段目录>/layers/<层>`），续用看层计划摘要与每层帧数（`segmentReuseVerdict` 的 `layers` 原因）；postprocess 逐层 `lut3d`（只改 RGB，源 alpha 由 `alphaextract`/`alphamerge` 保留）后按宿主 z 序 `overlay` 合成。捕获层标记用 `data-fg-layer`，与宿主数值轨道分开。只要 three 存在且调色涉及 three 或 backdrop，就为活动 three 实例启用透明捕获，空窗口逐帧验证透明，没有空窗口记 unproven。普通捕获留给门禁，最终合成帧用于编码和交付。合成输出每次新建唯一目录（`<base>`、`<base>-1`…，不复用、不删除已存在目录），调用方只认返回路径。链与分层绑定必须同时成立：一份有一份无时报 `E_GRADE_LAYERS_CHAIN_MISSING`／`BINDING_MISSING`／`BINDING_INCONSISTENT`／`BINDING_INCOMPLETE`；有分层绑定时必须校验产物上的原链（不回算掩盖缺链），无绑定时才回算并拒绝「有声明无绑定」；作用链在 run 内只解算一次 |
+| 场景臂的模态准入 | `packages/engine/compiler/src/index.ts` | 场景作用域调色的**唯一消费方**是 three 合成趟（`three-page.ts` 的 LUT 查表）；计划里声明了场景 LUT 却没有 three 实例时报 `E_GRADE_SCENE_NO_THREE`（编译期，与既有的 `E_PIXI_CAPABILITY_MISMATCH` 同一条拒绝路径），不允许静默忽略 |
+| 三维盒体附件接线（EXT-09） | `packages/engine/compiler/src/adapters/three-page.ts`、`packages/engine/compiler/src/adapters/box-effects.ts`、`packages/engine/compiler/src/host-template.ts` | 组件经受控入口 `ctx.boxEffects`（挂载期与 `drawAt` 期各一个）声明**显式世界盒**（体积／遮挡／线网），运行时按实例的声明相机算切片投影（view/eyeZ/far）后交给 `attachBoxEffects`；**显式世界盒是唯一介质/遮挡模型**，不解读未声明物体；世界盒越界、非法颜色、负密度报 `E_BOX_EFFECTS`；遮挡只作用于声明足迹（足迹外逐像素不变）；体积层与相机轨同时出现时，宿主只把**该实例活动帧窗口内**的位姿交给适配器（窗口外的相机运动不构成拒绝理由）；切片投影的三条前提（沿 −Z 看原点，目标 z 也必须为 0；切片面 `volume.max[2]` 在相机之前且在远裁面内；投影相机与渲染相机是同一台）不成立即报 `E_BOX_EFFECTS`，宿主把该错误升级为就绪失败（`G8/READY-PROMISE` 阻断），不让静默空画面进成片。只声明线网／遮挡（没有 `volume`）不消费切片：任意相机由 three 正常绘制与裁剪，空规格（一个世界盒都没有）报 `E_BOX_EFFECTS`。验收与边界见 [design-3d-and-game.md](design-3d-and-game.md) §3.9 |
+| 曝光窗 | `packages/engine/compiler/src/exposure.ts` | `resolveExposureWindow`（只吃镜头语义边界）、固定步长采样、预乘线性累加、解析覆盖率参考、默认关闭守卫 |
+| 素材支持 | `packages/engine/compiler/src/asset-support.ts` | 13 个 kind 的支持表、脚本/扩展名/glTF 扩展钩子的拒绝、分发判据（许可与可分发标记单独一步） |
+| DOM 便捷糖的属性分流 | `packages/engine/compiler/src/dom-atom.ts` | HTML 元素的 `width`/`height` 走盒模型尺寸（style），其余 SVG 专用属性在 HTML 上显式抛 `E_DOM_ATTR_UNKNOWN`（不再 setAttribute 静默无效）；SVG 元素的 `width`/`height` 仍走 attrs；SVG 填充规则走 `attrs.fillRule` → `fill-rule`（带洞填充）；`tree` 节点的 `clip`（矩形裁剪：宿主建 `<clipPath clipPathUnits=userSpaceOnUse>`，只作用该节点）与 `defs`（线性／径向渐变：宿主建 `<defs>` 与渐变元素，`fill`/`stroke` 用 `url(#id)` 引用；映射按 **最近的 `<svg>` 容器**隔离，同名 id 各自解析；映射是无原型表，id 语法与 `url(#id)` 一致（`[A-Za-z0-9_-]+`），同一容器内重复声明同一个 id 属于歧义、显式拒绝，引用未声明的 id 报 `E_DOM_PAINT_UNKNOWN`） |
+| 装配阶段臂的建议臂 | `packages/engine/compiler/src/assembly.ts` | `suggestedStages`：建议臂排除被拒的那一档，也排除能力旗标不齐的阶段（建议臂不得自指）；错误码、指针与退出码不变 |
+| 唯一时钟与弧长/粒子 | `packages/engine/det/src/retime.ts`、`packages/engine/authoring/src/geometry/spline.ts`、`packages/engine/game/src/particles.ts` | `motionPhase` 是唯一时钟（从 `@framegantry/det` 包根导出）；`pathAtPhase` 按归一化弧长采样、`particlesAtPhase` 按同一时钟采样并受共用预算 `PARTICLE_BUDGET` 约束；宿主给组件 `ctx.frames`（实例帧数）以构造同一时钟 |
+| 输出标签 | `packages/engine/postprocess/src/labels.ts` | PNG 色彩块分类（sRGB / 无标签按约定视为 sRGB / 异构 iCCP 不支持）、视频颜色标记从码流读回 |
+| 编码参数 | `packages/engine/postprocess/src/mux.ts` | 显式 `-color_range tv`（limited range 从「ffmpeg 默认」变成「已声明」） |
+
+**三维盒体附件（EXT-09）**：组件不 new 几何——它声明**显式世界盒**（`volume`/`occluder`/`wire`），宿主把这条声明交给 three 运行时的受控入口 `ctx.boxEffects`，运行时按实例的声明相机算出切片投影后建实体（体积是沿 −Z 的密度切片，不是泛光；线网是盒体实线边缘；遮挡盒切断介质尾长）。投影与世界盒的合法性在适配器里判（`E_BOX_EFFECTS`），组件拿到的是「已挂上的实体」而不是宿主句柄。证据：`UT-EXT-09-10`（引擎侧参数与非法世界盒拒绝）、`CT-EXT-09-02`（真 CLI + 真 Chrome：体积墨色落在盒内、盒外保持背景）、`CT-EXT-09-03`（同场景两份声明：遮挡足迹内墨色被切断、足迹外逐像素不变）、`CT-EXT-09-04`（**线网**的正反例：同一显式世界盒，遮挡盒在前时线网被按深度遮掉一部分、遮挡盒在后时线网像素不变）。**两条约束互不替代**：遮挡盒的 z 范围切的是**介质尾长**（体积墨色），遮挡盒的**前后关系**切的是**线网边**（深度遮挡）；两者都有真帧证据。**缺口**：切片投影按声明相机算一次，相机轨运动时不跟随——这种组合现在**显式拒绝**（`E_BOX_EFFECTS`，出帧前拦下），不再以静默空画面或错位墨色进成片；遮挡盒不裁剪线网的**线宽**（只挡不切）；真实三维附件（模型／贴图／环境）仍受外部前置阻塞。
+
+**色彩约定（v1）**：显示参考层（DOM、pixi、视频/图片素材）按 sRGB 恒等，不做场景映射；场景层（three）在线性空间整合后映射一次、编码一次。映射算子（不是审美滤镜）：`Y=dot(C,[.2126,.7152,.0722])`、`L=Y/(1+Y)`、`C1=C/(1+Y)`，`max(C1)>1` 时 `C2=L+(C1-L)·(1-L)/(max(C1)-L)`，否则 `C2=C1`；`α=0` 输出透明黑，其余只在输出端重新预乘。合成趟与直渲趟（post 关闭）都必须经过同一算子：合成趟在自写片段里调用 `toneMapV1`，直渲趟把 three 的 `CustomToneMapping` 空实现替换为同一份 GLSL（找不到空实现直接抛错，不留两条链）。场景与泛光的中间目标是半浮点：8 位 target 会在映射前把 >1 的线性值夹断（实测 `gray-y2` 被拉成 188 而不是 213）。
+
+**调色域与层序**：v1 只接受 sRGB 显示域、full range 的 LUT；别的域/范围明示不支持（`E_GRADE_LUT_DOMAIN`／`E_GRADE_LUT_RANGE`）。层组作用域（`fglut/1.1.0`）与 scene／film 共用「同一 sRGB 域最多一次」：film 覆盖全部层，scene 覆盖 three 表面，同一层不会被两条非恒等 LUT 碰到（`E_GRADE_DUPLICATE`／`E_GRADE_DOMAIN_TWICE`）。全片作用必须声明 `includesDisplayReference: true`（它会改到 UI/字幕/视频），未声明拒绝；同一 sRGB 域最多一次，场景 + 全片同时非恒等拒绝（`E_GRADE_DOMAIN_TWICE`）；恒等 LUT 不占预算。场景专用在显示参考层插入之前生效——页面里的 UI 不经过 three 的合成趟。
+
+内部曝光采样按 plan.cuts 的 hard 帧拆镜，切点归新镜。单段编码和交付共用曝光结果，普通捕获仍供门禁。内部组合请求逐层独立采样后按层调色与合成。采样时间由编译页的专用位置传递，避免宿主把秒区间量化成整数帧。此路径只覆盖 SDR 捕获，不承诺 HDR 线性场景重建。
+
+**曝光窗（默认关闭）**：`MOTION_BLUR_DEFAULT_ENABLED` 恒为 `false`，`assertMotionBlurAllowed` 对未授权请求抛 `E_MOTION_BLUR_NOT_AUTHORIZED`。窗口按整数帧的 `shutter` 比例取 `frame ± shutter/2`；只有镜头起点/终点/已声明停点裁窗，分片与局部导出边界不是参数，因此结构上不可能被当成裁窗理由；裁窗后权重归一（不因裁窗变暗），退化到 0 长时退回当前时刻单样本。采样是 `(frame, fps, shutter, shot)` 的纯函数，固定步长、固定相位、不抖动。
+
+**素材与标签**：`model/scene/model-doc/animation/character/timeline/camera-plan/palette` 只按数据解释；`texture/environment/audio` 按媒体加载；`font` 按真实字体文件加载（只判扩展名、字节完整性与可执行内容；不要求许可声明、授权证明或审批）；`other` 是 schema 的合法「未分类」枚举，只走通用判据（哈希/大小/脚本），不因未分类被拒。带 `<script`／`javascript:`（ASCII 大小写不敏感）／带引号的内联事件处理器（`on*="…"`）的资产、声明 `extensionsRequired` 的 glTF、kind 与扩展名不自洽的条目都在规划期拒绝；字节级扫描不区分扩展名，二进制资产也扫。无标签 SDR 静帧按约定视为 sRGB 并标 `labeled:false`；带非 sRGB `iCCP` 的静帧明示不支持。视频颜色标记从码流读回（primaries/transfer/space 三项照 `encodeSpec`，range 必须 `tv`）。
+
+**用例**：`UT-QC-03`（参考向量、透明黑、预乘、灰阶与通道单调、GLSL 与 TS 同源）、`UT-QC-04`（LUT 校验、三线性、作用链与拒绝）、`UT-QC-05`（曝光窗裁窗/采样/累加/默认关闭）、`UT-QC-06`（13 kind 支持表与分发判据）、`UT-QC-07`（合并日志由段明细派生）、`CT-QC-08`（真捕获浏览器：三模态色板、场景两路、留出向量、重复波动、错配反例、输出标签）、`CT-QC-09`（真 Chrome 曝光窗等价：静止/速度/裁窗/透明/清晰层/冷 seek）、`CT-QC-10`（场景 LUT 只改场景层；ffmpeg 全片 LUT 与三线性参考逐格对齐）、`CT-QC-11`（素材：哈希/缺失/字节数/脚本/扩展名/字体未声明）。
+
+**未证**：U-A 未到，首版真实素材与字体范围、许可与随包分发未承诺。调色的生产声明面是**组件清单的 `assets[]`**（按内容认 LUT，不新增资产 kind）：`--assembly`/Project 本身不带 LUT 字段，
+但组件可以把 LUT 资产随组件目录带出（清单声明 path/sha256/bytes/kind，G5 按同一口径判哈希与字节）。
+全片调色臂**已接通单段与分段两条编码路径**（真 CLI + 真 Chrome + 真 ffmpeg 判据见 `CT-EXT-04-01`），
+场景臂在无 three 实例时编译期拒（`E_GRADE_SCENE_NO_THREE`，`CT-EXT-04-02`）。层组通过独立捕获、逐层 LUT 和按宿主顺序合成实现。候选宿主的分层、遮罩和合成对照见 `CT-VECTOR-PAGE-01`，其中分层输入由测试直接指定，未覆盖完整 CLI。运动模糊限内部授权路径。峰值内存按捕获进程树各进程 VmHWM 求和，不能代表整机同时峰值。
+
+### 3.17 结构证据、按需体检与切换前取证（QP4）：内部记录、320 px 指标、诊断入口与安装态覆盖
+
+**状态**：内部记录与体检都是**旁证**，不在渲染/创作主路径上、不进 fingerprint、不给门禁读；安装态覆盖证据是候选包（`0.1.1-local.13`）的取证结果，不表示已切生产入口。
+
+| 落点 | 文件 | 拥有的事实 |
+| --- | --- | --- |
+| 内部结构记录 | `packages/engine/schema/src/internal/structure-record.ts` | 记录契约 `qps/1.0.0`：四栏（已证实／已声明未证实／未声明／不适用）、七节（实体、相机、操作、字幕、字号、合成时刻、输出摘要）、按「实例/实体 ID + 绝对帧」归并（同值去重、不同值记冲突且不择一，并**把该节降级为已声明未证实**；相机计划与镜绑定轨在装配编译时归并。R1 在装配输入端拒绝重复操作 ID。内部合并操作记录或同一操作窗口内的逐帧可见性见证时，读数不一致则写入冲突并降级。见 CT-EXT-03-01 和 UT-EXT-03-05）、产物绑定（不可枚举字段）、读回校验只认本版本 |
+| 声明与解算侧 | `packages/engine/compiler/src/structure-record.ts` | 归并与降级的**生产接线**（`mergeCameraTrack`／`mergeOperations`／`withConflicts` 在此被调用：冲突落进 `record.conflicts`，该节降级为 `declared-unconfirmed`）、 从装配声明生成实体/表象表（一实体多表象时同一 `entityId` 多条 `appearances`；未声明实体记「未声明」，素材内部对象数未知记 null）、操作链延迟（trigger→state 可算，trigger→首次可见无合成见证即「已声明未证实」）、相机位姿与速度（声明坐标系/秒、跨镜与硬切不差分、纯平移不产角速度）、**声明的硬切与解算断点在记录里取并集**（镜绑定路径与相机计划路径同口径；被硬切断开的那一帧不保留速度读数，缺席而不写 0）、字号只记声明值 |
+| 可见性见证对照图 | `packages/engine/compiler/src/assembly-variant.ts` | `visibilityWitnessVariant`：把目标实例的时间窗推到渲染窗口之外做单点差异对照图，自己断言除该节点时间窗外逐字相同（`E_VIS_VARIANT_DRIFT`）；目标本来就不在窗口内直接拒绝（`E_VIS_VARIANT_NOOP`） |
+| 可见性见证比对 | `packages/engine/postprocess/src/visibility-witness.ts` | `qpv/1.0.0`：同一帧「有这条实例 / 这条实例不参与」整帧 RGB24 逐像素差，尺寸不同与帧数不同直接拒绝；不缩放对齐、不子采样 |
+| 尺度参照与响应（A03） | `packages/engine/authoring/src/internal.ts`（私有子路径，不进包根 5 个导出） | `resolveScale`：主体/参照高度 + 取景比例 + 画幅 → 距离与像素/单位；`resolveResponse`：linear/ease/expo 曲线、gain、cap 封顶、切镜断点；`auditTrailBinding`：绑定量变了而尾迹不变（伪拖影）或没扫到都拒 |
+| 逐帧机位注入 | `packages/engine/compiler/src/host-template.ts` 的 `cameraTrack` | 只在装配线（声明了 scale 的镜）注入；组件 `drawAt` 之后、three `render` 之前应用，声明的机位赢过组件自设相机；缺省为 null，组件自己管相机时行为不变 |
+| 首次可见判定 | `packages/engine/schema/src/internal/structure-record.ts` 的 `applyVisibilityWitness` | 窗口取 trigger..state 每一帧；缺帧记「不完整曝光窗」不判；整窗差为 0 记「完全遮没／未进入／半透明透不出来，见证区分不开」；首个差 > 0 的帧记 `confirmed(composition, frame)` 并留见证方法与覆盖帧数；同帧读数冲突不择一 |
+| 合成时刻 | `packages/engine/runtime/src/render-segments.ts`（`attachRenderFacts`） | 分片明细、渲染出的绝对帧跨度、凭据摘要（只引用不授权）、帧率与总帧数 |
+| 输出摘要与裁剪/PTS 对账 | `packages/engine/postprocess/src/output-summary.ts` | 成片字节摘要、解码帧数与容器自报分开、逐帧真实 PTS（等距与否、最小/最大步长）、声明输出尺寸与解码尺寸的对账（缺一边记 unknown） |
+| 320 px 指标 | `packages/engine/postprocess/src/pixel-metrics.ts` | 长边 320、保比例、偶数取整（银行家舍入）、短源不放大、RGB24 + area 缩放、真实 PTS；集中度（每 3 点抽样里最高 10% 显著度的份额）、留白（16×9 低对比网格比例）、主色（12 色相 + 4 中性明度桶）、覆盖率（焦点掩膜：抽样 99.8 分位 ×0.45 阈值、5×5 闭、8 连通、面积 ≥ max(8, 0.1%·n)）；片级取时长加权中位数（离散取值，不插值：与参考的线性插值差 0.007 pp）、信号不足记 null；主色桶号只在逐帧同桶时给值，否则 null |
+| 按需体检 | `packages/engine/postprocess/src/diagnostics.ts`、`packages/sdk/api/src/inspect.ts`、CLI `inspect` | 覆盖率与偏离时码（分母恒为全片时长）、黑场凭证（`qpb/1.0.0`：绑定成片摘要 + 时基 + 区间；composition-witness 需声明整帧黑，external-record 需独立来源）、预设对照（`comparability` 不是 established 就不给差值） |
+
+**四栏与「未知不填 0」**：记录里每个字段都带 `status`/`source`/`granularity`/`value`/`reason`。没有声明（例如候选声明面没有字幕轨、没有 TypeDoc 字号）写 `undeclared`；有声明但缺合成见证（trigger→首次可见）写 `declared-unconfirmed` 并在 `reason` 写明缺什么；平面片没有相机轨写 `not-applicable`。`value` 在非 confirmed 时要么是 null、要么明确标成「声明值」。素材内部对象数、真实对象数这类没有实体目录的事实一律 null。
+
+**黑场只豁免告警**：分母不变、不另报「去黑场覆盖率」；作者自标（`plan.expectedBlack`）只让偏离多一个「已声明但未核实」标记；凭证必须同时对上成片摘要、fps 与区间（要整段覆盖，部分覆盖不算）；`composition-witness` 未声明 `fullFrameBlack:true` 不成立。像素「看起来全黑」永远不是凭证——标题/前景覆盖与否，像素分不出来。
+
+**诊断入口不在主路径**（`CT-QC-07` 静态断言）：`inspectFilm` 只由调用方显式调用；CLI 是 `framegantry inspect --media <film>`（它不是 `Entry`，不占入口枚举，退出码 0 体检完成 / 20 用法错 / 13 成片不可解码）。体检前后成片字节、大小与 mtime 必须不变。
+
+**320 px 指标与参考口径的对账**（`qppm/1.0.0`，标记 `PIXEL_METRICS_RECONCILED = 'qp4-02/m-reference-20261211'`）：以 M 的留存逐帧数据为参考，三片（Linger 01/02/03）整片全帧复算——解码等价（帧数一致、PTS 逐帧差 0、亮度差 ≤ 0.45 灰阶），片级三条指标最大差 0.69 pp、覆盖率差 ≤ 5e-6（三片分别为 5.5e-7、2.4e-6、3.6e-6）；判等准则在看读数之前写定（`|Δ| ≤ 1.0 pp`）。80 帧抽样时个别指标差到 1.56 pp，说明**抽样误差**足以越线，因此对账以全帧为准。
+
+**打包与交付入口**：`package-sdk.mjs` 现在同时产出 SDK API bundle 与 CLI bundle（`packages/sdk/cli/src/index.js`，与仓库同深度，CLI 用 `new URL('../../../../')` 求 toolchainRoot 的行为不变），`package.json` 带 `bin.framegantry`；两者都外置 `esbuild`，并在 banner 里挂 `require` / `globalThis.__filename` / `globalThis.__dirname` 的 CJS 兼容垫片（挂全局而不是声明 const，避免与被内联依赖的同名声明冲突）。CLI 的直接执行判定改为「后缀是 `cli/src/index.ts`，或 `realpath(argv[1])` 等于 `import.meta.url`」——只按后缀判会让 npm bin shim 静默退出 0。
+
+**用例**：`UT-QC-01`（320 px 尺寸/取整/加权统计/真实帧复算/全黑片缺值）、`UT-QC-02`（黑场有凭证与无凭证成对、错证据不豁免、部分覆盖不豁免、分母不变）、`CT-QC-04`（操作链延迟与归并冲突）、`CT-QC-05`（实体去重与未声明实例）、`CT-QC-06`（相机等速/停住/硬切不差分、记录不可枚举与版本校验）、`CT-QC-07`（读只读、版本不符不读、预设不可比不给差值、静态调用面、CLI 入口）。
+
+**未证**：结构记录目前只在候选装配线（`compileAssembly` + `renderFilm`）产出；生产 `Project` 路径没有接入（QP4 不切生产）。字幕轨与字号两节在候选声明面没有字段（`undeclared`），机器可证的只有「声明值」这一层；投影框与解析字号要等排版结果进编译。相机位姿在两条路之一成立：调用方提供可求解相机计划，或装配镜同时给出 `scale`（由镜绑定解出 `confirmed/solve`）；只有 `subject/reference` 没有 `scale` 时仍不产生位姿（已声明未证实）。首次可见的 `confirmed` 只在调用方**显式跑过见证**（双份渲染 + 整帧逐像素差）时成立；`compileAssembly` 自身不渲染，生产装配线仍产出 `declared-unconfirmed`。见证区分不开「完全遮没」与「未进入画面」，也不覆盖半透明目标的「透出多少」。
+
+**候选面破坏性替换（SDK 1.0.0 候选，QP4-04）**：候选包只打装配唯一入口——CLI `packages/sdk/cli/src/assembly-entry.ts`（`render|preflight --assembly` + `inspect`）与 SDK `packages/sdk/api/src/assembly-entry.ts`（`compileAssembly/renderArtifact/inspectFilm/describe/checkDoc/loadTheme`）；没有 `--project/--stdin/--components-dir/--primitive`，也没有发布门禁编排。候选宿主（`CompileOptions.candidate`）不移交 `ctx.raw`、不向组件传宿主元素（`mount(null, opts)`）、不注入作者原语；DOM 内容只能经 `ctx.dom` 的 `box/text` 盒子声明（`compiler/src/dom-atom.ts`，页面侧一行注入）。随包组件按「是否写宿主元素/自建 canvas」过滤：不满足的按 K1 **明确拒绝**并在 `components/registry/rejected.json` 记 `missingAtom/workItem`；引用即 CLI 11（`E_COMPONENT_REMOVED`）。打包由 `package-sdk.mjs` 的 `candidate` 模式完成，随包携带 `SDK.md`/`UPGRADE.md`/`DESCRIBE.json`。设计稿明写不收回 three/pixi 宿主通道（`doc/design-3d-and-game.md:884`）。
+
+**A03 的边（本轮落地，安装态证据见 QP4 回执）**：装配镜可声明 `scale`（主体/参照高度、单位、取景比例）与 `view`（方向），`shot-camera.ts` 由此解出逐帧机位并让结构记录 camera 节变成 `confirmed(solve)`；声明了绑定曲线（`response.curve`）却没有 `scale` 会被 `E_ASM_R4_SCALE_MISSING` 拒绝。`response` 另有 `binds`（速度/高度）与 `source`（主体实例的数值输入，缺省等于 `binds`）：`response-track.ts` 按声明算出逐帧响应值并注入 `ctx.response`，尾迹长度/不透明度与材质自发光强度、粗糙度偏移由它驱动，组件不再自带封顶常量；绑定源不存在时 `E_ASM_R4_RESPONSE_SLOT_MISSING` 拒绝。随包 `shot.scale-flight`（three）画 1.0 单位参照杆、响应驱动的尾迹、固定位置的材质响应板与遮挡响应标记。仍不覆盖：真实三维附件（模型/贴图/环境，U-A 未到）、半透明与曝光窗里的遮挡整合（QP3-04）、三维物理尺度与真实米制的换算（声明 `unit` 只是单位标签，不做跨单位换算）；「声明改了画面必须变」只在调用方按 `auditResponseRealization` 自查时成立，引擎本身不重渲。
 
 ## 5. 规格与实现的差异登记
 

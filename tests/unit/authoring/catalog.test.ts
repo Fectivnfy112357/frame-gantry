@@ -21,23 +21,23 @@ test('UT-AUTHORING-049 ModelDoc 工具名单只从 MEMBER_NAMES 派生并经 ven
 })
 
 /**
- * 包形态与 31 成员清单（计划 §5.3 D1、§5.5「包形态不超限」、§7.2 名字表）。
+ * 包形态与 32 成员清单（计划 §5.3 D1、§5.5「包形态不超限」、§7.2 名字表；EXT-08 新增 anchor.route）。
  *
  * 这条用例同时是 K-1 三组合并的登记处：合并后的名字必须**消失**在成员表里，
  * 且被合并方的能力必须能从保留名进得去（否则不是合并，是删除）。
  */
 
-test('UT-AUTHORING-000 包形态：5 个导出、5 个子目录、31 成员、单文件 ≤400 行、跨族依赖 <3', () => {
+test('UT-AUTHORING-000 包形态：5 个导出、5 个子目录、32 成员、单文件 ≤400 行、跨族依赖 <3', () => {
   const runtimeExports = Object.keys(pkg).sort()
   assert.deepEqual(
     runtimeExports,
     ['authoring', 'cameraSolve', 'motionSolve', 'shapeSolve', 'stageAssemble'],
     '包根恰好 5 个运行期导出；checkDoc 仅由 SDK 提供'
   )
-  // P4 文档消费者：31 个求解成员之外，命名空间另有 4 个文档入口与 meta。
-  // 它们**不进** MEMBER_NAMES 与 catalog.json——§7.2 的 31 是求解函数口径。
+  // P4 文档消费者：32 个求解成员之外，命名空间另有 4 个文档入口与 meta。
+  // 它们**不进** MEMBER_NAMES 与 catalog.json——§7.2 的是求解函数口径。
   const docConsumers = ['doc.character', 'doc.timeline', 'doc.camera', 'doc.subject', 'meta']
-  assert.equal(Object.keys(authoring).length, 31 + docConsumers.length, '命名空间 = 31 求解 + 4 文档消费者 + meta')
+  assert.equal(Object.keys(authoring).length, 32 + docConsumers.length, '命名空间 = 32 求解 + 4 文档消费者 + meta')
   for (const name of MEMBER_NAMES) assert.ok(name in authoring, name + ' 必须在命名空间上')
   const extras = Object.keys(authoring).filter((k) => !(MEMBER_NAMES as readonly string[]).includes(k))
   assert.deepEqual(extras.sort(), [...docConsumers].sort(), '命名空间的额外键恰好是这 4 个')
@@ -71,9 +71,9 @@ test('UT-AUTHORING-000 包形态：5 个导出、5 个子目录、31 成员、�
   assert.ok(statSync(pkgRoot).isDirectory())
 })
 
-test('UT-AUTHORING-000b 31 成员的参数面/默认值/错误码齐全，catalog.json 与源码一致', () => {
+test('UT-AUTHORING-000b 32 成员的参数面/默认值/错误码齐全，catalog.json 与源码一致', () => {
   const entries = catalogEntries()
-  assert.equal(entries.length, 31)
+  assert.equal(entries.length, 32)
   const dirs = new Set(['geometry', 'shading', 'figure', 'typography', 'motion'])
   for (const spec of entries) {
     assert.match(spec.name, /^[a-z]+\.[a-z-]+$/)

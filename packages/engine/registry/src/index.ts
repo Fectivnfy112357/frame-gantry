@@ -8,6 +8,7 @@ export * from './loader.ts'
 export * from './consumers.ts'
 export * from './index-build.ts'
 export * from './resolve.ts'
+export * from './assembly-resolve.ts'
 
 export interface Registry {
   root: string

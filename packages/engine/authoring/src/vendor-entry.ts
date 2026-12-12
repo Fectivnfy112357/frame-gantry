@@ -15,6 +15,8 @@ import { solveRibbons } from './figure/ribbon.ts'
 import { solveCharacter } from './figure/character.ts'
 import { solveTimeline } from './motion/timeline.ts'
 import { solveCameraDoc } from './motion/camera-doc.ts'
+import { pathAtPhase } from './geometry/spline.ts'
+import { anchorRoute } from './geometry/anchor-route.ts'
 import { MEMBER_NAMES } from './catalog.ts'
 
 export const AUTHORING_GLOBAL = '__renderSdkAuthoring'
@@ -33,12 +35,21 @@ export function install(win: any): any {
       character: solveCharacter,
       ribbon: solveRibbons,
       timeline: solveTimeline,
-      camera: solveCameraDoc
+      camera: solveCameraDoc,
+      // 容器锚点路由（EXT-08）：纯函数，挂载期取一次就能建几何；
+      // 同一个成员在 query 侧逐帧可查（见下），组件按需要选通道。
+      anchor: anchorRoute
     },
     /** L1 逐帧纯查询（drawAt 期可用） */
     query: {
       camera: cameraSolve,
-      motion: motionSolve
+      motion: motionSolve,
+      // 路径的**归一化弧长**采样（EXT-09）：相位取唯一时钟 motionPhase，
+      // 逐帧纯查询、无跨帧状态；组件不自己算弧长，也不另起一套时钟。
+      path: pathAtPhase,
+      // 容器锚点路由（EXT-08）：按声明的容器 rect 解正交直角折线，
+      // 随容器变化而变化（不退化成固定位置）；纯函数，逐帧可查。
+      anchor: anchorRoute
     }
   }
   if (win) win[AUTHORING_GLOBAL] = api

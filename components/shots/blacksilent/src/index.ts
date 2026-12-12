@@ -1,17 +1,23 @@
-// SIL-01 的构造：drawAt 在 frameIndex >= 120 后什么都不画（源码级缺陷，不是 CSS 动画）。
-// 上半 140px 是采样区（color.surface），下半是亮面板 —— 后者让「内容 → 黑」是一次
-// 可被 cutThreshold 0.15 检出的切点，于是 G19 能证明「切点已声明且无额外候选」。
+// SIL-01 的构造（候选面）：drawAt 在 frameIndex >= 120 后什么都不画（源码级缺陷，不是 CSS 动画）。
+// 全部内容由 DOM 原子声明（dom.box/text），不写宿主元素、不自建画布。
+// 声明输入 label：可见段把这行文字画在色带上；进入声明黑场后与两个盒子一起隐藏——黑场不露任何内容。
 export default {
-  mount(el) {
-    el.innerHTML =
-      '<div class="top" style="position:absolute;left:0;top:0;width:100%;height:140px;background:var(--color-surface)"></div>' +
-      '<div class="bottom" style="position:absolute;left:0;top:140px;width:100%;height:100px;background:var(--color-text)"></div>'
+  mount(el: any, opts: any) {
+    const dom = opts && opts.dom
+    if (!dom) throw new Error('shot.blacksilent requires the dom channel')
+    dom.box({ id: 'top', x: 0, y: 0, w: '100%', h: 140, background: 'color.surface' })
+    dom.box({ id: 'bottom', x: 0, y: 140, w: '100%', h: 100, background: 'color.text' })
+    const label = opts && opts.slots && typeof opts.slots.label === 'string' ? opts.slots.label : ''
+    if (label.length > 0) dom.text({ id: 'label', x: 24, y: 24, text: label, color: 'color.text' })
   },
-  drawAt(ctx) {
-    const top = ctx.el.querySelector('.top')
-    const bottom = ctx.el.querySelector('.bottom')
+  drawAt(ctx: any) {
+    const dom = ctx.dom
+    if (!dom) return
+    // 声明黑场：frameIndex >= 120 把全部内容（两个盒子 + label）一起隐藏
     const visible = ctx.frameIndex < 120
-    if (top) top.style.display = visible ? '' : 'none'
-    if (bottom) bottom.style.display = visible ? '' : 'none'
+    for (const id of ['top', 'bottom', 'label']) {
+      const node = dom.get(id)
+      if (node) node.set({ visible })
+    }
   }
 }

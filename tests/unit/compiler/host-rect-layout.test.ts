@@ -112,12 +112,13 @@ test('UT-HOST-05 时间线外实例隐藏，活动实例保持可见', () => {
     scriptFiles: [],
     extraCss: ''
   })
-  const visibility = 'o.el.style.visibility = active ? \"visible\" : \"hidden\";'
+  const visibility = 'o.el.style.visibility = active ? "visible" : "hidden";'
   assert.ok(html.includes('var active = f >= o.inst.s && f < o.inst.e;'), html)
   assert.ok(html.includes(visibility), html)
   assert.ok(html.includes('if (!active) continue;'), html)
   assert.ok(html.indexOf(visibility) < html.indexOf('if (!active) continue;'))
   // DOM 内容及 Three/Pixi canvas 都挂在同一个 __inst 根下，根 visibility 覆盖三种模态。
-  assert.ok(html.includes('THREE_RT.create(el, inst.t)'), html)
+  // A03 起 three 实例创建还带相机位姿（活动窗口内），仍是同一个 __inst 根下的画布。
+  assert.ok(html.includes('THREE_RT.create(el, inst.t'), html)
   assert.ok(html.includes('PIXI_RT.create(el, inst.x)'), html)
 })

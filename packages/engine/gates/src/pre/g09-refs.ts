@@ -18,7 +18,13 @@ export function scanDiskRefs(workDir: string): Array<{ url: string; file: string
     for (const [i, line] of lines.entries()) {
       for (const m of line.matchAll(/(?:src|href)="([^"]+)"|url\(([^)]+)\)/g)) {
         const url = (m[1] ?? m[2] ?? '').replace(/["']/g, '').trim()
-        if (url) out.push({ url, file: f, line: i + 1 })
+        // 只把**静态路径**当引用：注入的行内脚本里有 `url(#" + id + ")` 这类模板拼接，
+        // 抽出来是 "# + id +"——它不是资产引用（没有这种路径），当成引用会把每个用渐变的工程
+        // 都判成 REF-UNDECLARED。片段引用（#…）与 data:/blob: 也不是资产，同样跳过。
+        if (!url) continue
+        if (url.startsWith('#') || url.startsWith('data:') || url.startsWith('blob:')) continue
+        if (/[\s+"'`]/.test(url)) continue
+        out.push({ url, file: f, line: i + 1 })
       }
     }
   }

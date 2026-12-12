@@ -1,5 +1,5 @@
 /**
- * 31 个成员的唯一清单（计划 §7.2 + §7.4.1 的回看结果）。
+ * 32 个成员的唯一清单（计划 §7.2 + §7.4.1 的回看结果；EXT-08 新增 `anchor.route`）。
  *
  * **计数为什么是 31**：§7.2 的候选名共 34 个，按 K-1 的判据「同一份数据 + 同一套数学」合并三组：
  *   G-1 `form.path` / `form.bezier`  → `form.path`（bezier 分支）
@@ -25,6 +25,7 @@ import { TYPOGRAPHY_SPECS } from './typography/index.ts'
 import { MOTION_SPECS } from './motion/index.ts'
 
 export const MEMBER_NAMES = [
+  'anchor.route',
   'form.path',
   'form.offset',
   'form.boolean',

@@ -68,7 +68,12 @@
     "raster.channel.offset": "6",
     "raster.crt.curvature": "1.2",
     "raster.crt.line.width": "1.5",
-    "raster.crt.line.contrast": "0.25"
+    "raster.crt.line.contrast": "0.25",
+    "line.width.thin": "1",
+    "line.width.medium": "2",
+    "line.width.thick": "3",
+    "line.width.wide": "5",
+    "line.width.brush": "7"
   },
   "variants": {
     "default": "color.surface",

@@ -1,0 +1,23 @@
+{
+  "id": "ext04-film-grade",
+  "fps": 24,
+  "width": 320,
+  "height": 180,
+  "durationFrames": 4,
+  "seed": 3,
+  "theme": {
+    "base": "dark-grid"
+  },
+  "timeline": [
+    {
+      "id": "main",
+      "component": {
+        "id": "shot.lutfilm",
+        "version": "1.0.0"
+      },
+      "startFrame": 0,
+      "durationFrames": 4,
+      "slots": {}
+    }
+  ]
+}

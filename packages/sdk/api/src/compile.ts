@@ -33,6 +33,8 @@ export interface CompileOptions {
   componentRoots?: readonly string[]
   /** 项目级自定义原语模块（已解析成绝对路径） */
   primitiveModules?: readonly string[]
+  /** QP3-04：另出子帧页（默认不产）。只有内部运动模糊链需要。 */
+  subframe?: boolean
 }
 
 export interface CompileResult {
@@ -81,7 +83,9 @@ export async function compile(input: unknown, opts: CompileOptions): Promise<Com
       ...(opts.primitiveModules && opts.primitiveModules.length > 0
         ? { primitiveModules: [...opts.primitiveModules] }
         : {}),
-      ...(opts.faults ? { faults: opts.faults } : {})
+      ...(opts.faults ? { faults: opts.faults } : {}),
+      // QP3-04：子帧页只由内部运动模糊链请求；默认不产。
+      ...(opts.subframe ? { subframe: true } : {})
     },
     side
   )

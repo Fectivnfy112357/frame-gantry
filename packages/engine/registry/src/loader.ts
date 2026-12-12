@@ -248,3 +248,45 @@ export function listComponents(root: string): Array<{ id: string; dir: string }>
   }
   return out
 }
+
+/** 组件根的四种来源（唯一分类）。装配解析要按来源判「覆盖 / 补充 / 冲突 / 夹具」。 */
+export type ComponentRootKind = 'project' | 'packaged' | 'extra' | 'fixture'
+
+export interface ComponentHit {
+  kind: ComponentRootKind
+  root: string
+  dirs: string[]
+}
+
+/**
+ * 按 id 收集**所有**根的命中，不做遮蔽决策。
+ * 既有 findComponentDir 是「取第一个可用」的解析器：它把「同一根里两份」当成取第一个，
+ * 这对装配图是静默失败——装配需要先看全量命中再判覆盖/冲突/重复，所以另给这个全量视图。
+ */
+export function componentHits(
+  root: string,
+  id: string,
+  extraRoots: readonly string[] = [],
+  packagedComponentRoot?: string
+): ComponentHit[] {
+  const extras = resolveComponentRoots(root, extraRoots)
+  const buckets: ComponentHit[] = [
+    { kind: 'project', root: resolve(root, COMPONENT_ROOT), dirs: hitsInRoot(resolve(root, COMPONENT_ROOT), id) },
+    ...(packagedComponentRoot
+      ? [
+          {
+            kind: 'packaged' as const,
+            root: resolve(packagedComponentRoot),
+            dirs: hitsInRoot(resolve(packagedComponentRoot), id)
+          }
+        ]
+      : []),
+    ...extras.map((r) => ({ kind: 'extra' as const, root: r, dirs: hitsInRoot(r, id) })),
+    {
+      kind: 'fixture',
+      root: resolve(root, TEST_COMPONENT_ROOT),
+      dirs: hitsInRoot(resolve(root, TEST_COMPONENT_ROOT), id)
+    }
+  ]
+  return buckets.filter((b) => b.dirs.length > 0)
+}

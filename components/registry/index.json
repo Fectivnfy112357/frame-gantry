@@ -1,13 +1,13 @@
 {
   "indexVersion": "1.0.0",
-  "generatedAt": "2026-12-10T10:37:29.642Z",
+  "generatedAt": "2026-12-12T07:50:20.611Z",
   "entries": [
     {
       "id": "atom.crt",
       "version": "1.0.0",
       "granularity": "atom",
       "modality": "pixi",
-      "manifestDigest": "b7b50722263fb5414a2464a250cd9b717569244497897f648c729999658847fc",
+      "manifestDigest": "ba826eb4857ff8639ef6a2bbfd13ac6c83463c372e0edc686a1d36c6cd23a9bb",
       "tokenSummary": [
         "color.surface",
         "raster.palette.ink",
@@ -192,13 +192,14 @@
       "version": "1.0.0",
       "granularity": "dataviz",
       "modality": "dom",
-      "manifestDigest": "0cbecb60c1b57e444f1bbd50e2f09ae46e855f8f851f9e756be0cd0667bd753b",
+      "manifestDigest": "3075f668930511fe94cf7f0723669a8a7c80b784e02749926c25f3af6ee29911",
       "tokenSummary": [
         "color.surface",
         "color.text",
         "color.muted",
         "color.accent",
-        "type.family.body"
+        "type.family.body",
+        "line.width.thin"
       ],
       "assetBytes": 0,
       "licenseSummary": {
@@ -216,13 +217,14 @@
       "version": "1.0.0",
       "granularity": "effect",
       "modality": "dom",
-      "manifestDigest": "fd6f093208898707c967bba827ea556542dae981ad3ee1208a5c515f710f9b0c",
+      "manifestDigest": "91c77a271850345b162a59377fbdc1be99125dafa8555086a6fc37aded3cf804",
       "tokenSummary": [
         "color.surface",
         "color.text",
         "color.muted",
         "color.accent",
-        "type.family.body"
+        "type.family.body",
+        "line.width.brush"
       ],
       "assetBytes": 0,
       "licenseSummary": {
@@ -264,13 +266,15 @@
       "version": "1.0.0",
       "granularity": "effect",
       "modality": "dom",
-      "manifestDigest": "216417cf5655573b5feb91be12b5ad6c61ecab90fcf2978677a7f9c960e50772",
+      "manifestDigest": "838120334f04e6338ac86a59b056c319e431f07dfc2dc0ad0f8396b37a999fdf",
       "tokenSummary": [
         "color.surface",
         "color.text",
         "color.muted",
         "color.accent",
-        "type.family.body"
+        "type.family.body",
+        "line.width.thick",
+        "line.width.medium"
       ],
       "assetBytes": 0,
       "licenseSummary": {
@@ -308,13 +312,14 @@
       "version": "1.0.0",
       "granularity": "hud",
       "modality": "dom",
-      "manifestDigest": "e0dfec02d9248fb158a7f79cf5bc77c77f86164abf51614cb409bca83ac1efe1",
+      "manifestDigest": "b74eaaacaa131ebb6d451f14bffd003806927f70a992ac6959e4dc120b37adc6",
       "tokenSummary": [
         "color.surface",
         "color.text",
         "color.muted",
         "color.accent",
-        "type.family.body"
+        "type.family.body",
+        "line.width.wide"
       ],
       "assetBytes": 0,
       "licenseSummary": {
@@ -1005,12 +1010,13 @@
       "id": "shot.particle-storm",
       "version": "1.0.0",
       "granularity": "shot",
-      "modality": "dom",
-      "manifestDigest": "0ab783040dfbbc09236e81c1e8792b2bae1519448478b89c65a53af638ddc4c7",
+      "modality": "mixed",
+      "manifestDigest": "4fd9e636a2eafbbebb44cc21275beba4391da2b0c19ebb792b3715d25c953fb1",
       "tokenSummary": [
         "color.surface",
         "color.accent",
-        "color.text"
+        "color.text",
+        "type.family.body"
       ],
       "assetBytes": 0,
       "licenseSummary": {
@@ -1071,6 +1077,42 @@
         "color.muted",
         "material.roughness",
         "material.metalness",
+        "light.key.intensity",
+        "light.key.color",
+        "light.fill.intensity",
+        "light.fill.color",
+        "light.ambient.intensity",
+        "light.ambient.color",
+        "light.shadow.softness",
+        "camera.fov",
+        "camera.near",
+        "camera.far"
+      ],
+      "assetBytes": 0,
+      "licenseSummary": {
+        "redistributable": true,
+        "kinds": [
+          "MIT"
+        ],
+        "sources": [
+          "self (procedural geometry, no third-party asset)"
+        ]
+      }
+    },
+    {
+      "id": "shot.scale-flight",
+      "version": "1.0.0",
+      "granularity": "shot",
+      "modality": "three",
+      "manifestDigest": "7f065a0e81d21c0222d2149671c1a358d548a92f53bc6f235e90f64f33495b72",
+      "tokenSummary": [
+        "color.surface",
+        "color.text",
+        "color.accent",
+        "color.muted",
+        "material.roughness",
+        "material.metalness",
+        "material.emissive",
         "light.key.intensity",
         "light.key.color",
         "light.fill.intensity",
@@ -1194,13 +1236,14 @@
       "id": "shot.sprite-runner",
       "version": "1.0.0",
       "granularity": "shot",
-      "modality": "dom",
-      "manifestDigest": "f9e396107d927f8461c9982bc0790cb4d32e39f2096d20ad11ceba62cc47d676",
+      "modality": "mixed",
+      "manifestDigest": "e2da0db921b4508346cb70fc95edb978cc5102ec8af6d7daee691b7d8b1d95b4",
       "tokenSummary": [
         "color.surface",
         "color.text",
         "color.accent",
-        "color.muted"
+        "color.muted",
+        "type.family.body"
       ],
       "assetBytes": 0,
       "licenseSummary": {

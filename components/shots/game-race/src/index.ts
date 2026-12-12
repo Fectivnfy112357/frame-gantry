@@ -1,7 +1,8 @@
 // P6 三维游戏样板：一条 10 秒竞速片段（设计 §6、§12.1「P6 三维游戏」）。
 //
 // 结构：
-//   mount  读场景描述（assets/scene.json，含 game 段）与两个模型描述 → ctx.scene3d.buildScene 构造 + 烘焙
+//   mount  读场景描述（assets/scene.json，含 game 段）与两个模型描述 → ctx.scene3d.buildScene 构造 + 烘焙；
+//          HUD 用 ctx.dom 声明成元素树（不再拼 HTML 字符串）
 //   drawAt 逐帧查烘焙表：实体位姿、轮子自转、相机位姿、水面相位、HUD 读数
 //
 // 为什么 drawAt 里不推进一步物理：顺序渲染时状态恰好是对的，但独立 seek 第 100 帧时没有前 99 帧，
@@ -14,19 +15,42 @@ const ASSETS = {
   pylon: 'assets/pylon.model.json'
 }
 
-// HUD 走 DOM 覆盖层（§6.10）：读数 = 帧号的纯函数，排版交给 DOM。
-// 外观只写 var(--token)：字面色值与数值型样式会被 G29 的主题审计判成 LINT-THEME-001/003。
-const HUD_HTML =
-  '<div class="game-hud" style="position:absolute;left:18px;top:10px;font-family:var(--type-family-body);background:var(--color-surface);color:var(--color-text);white-space:nowrap">' +
-  '<div class="game-hud-row"><strong class="game-hud-speed" style="color:var(--color-accent)">0</strong>' +
-  '<span class="game-hud-unit" style="color:var(--color-muted)"> km/h</span></div>' +
-  '<div class="game-hud-label" style="color:var(--color-muted)">NITRO</div>' +
-  '<div style="width:120px;height:4px;background:var(--color-muted)">' +
-  '<div class="game-hud-nitro" style="width:0%;height:4px;background:var(--color-accent)"></div></div>' +
-  '<div class="game-hud-label" style="color:var(--color-muted)">TRACK</div>' +
-  '<div style="width:120px;height:4px;background:var(--color-muted)">' +
-  '<div class="game-hud-progress" style="width:0%;height:4px;background:var(--color-accent)"></div></div>' +
-  '</div>'
+// HUD 走 DOM 覆盖层（§6.10）：读数 = 帧号的纯函数，排版交给 DOM 原子。
+// 外观只写主题令牌：字面色值与数值型样式会被 G29 的主题审计判成 LINT-THEME-001/003。
+function hudTree(dom) {
+  dom.tree({
+    id: 'gameHud',
+    style: {
+      x: 18,
+      y: 10,
+      font: 'type.family.body',
+      background: 'color.surface',
+      color: 'color.text',
+      whiteSpace: 'nowrap'
+    },
+    children: [
+      {
+        id: 'row',
+        children: [
+          { id: 'speed', tag: 'strong', text: '0', style: { color: 'color.accent' } },
+          { id: 'unit', tag: 'span', text: ' km/h', style: { color: 'color.muted' } }
+        ]
+      },
+      { id: 'nitroLabel', text: 'NITRO', style: { color: 'color.muted' } },
+      {
+        id: 'nitroTrack',
+        style: { w: 120, h: 4, background: 'color.muted' },
+        children: [{ id: 'nitro', style: { w: '0%', h: 4, background: 'color.accent' } }]
+      },
+      { id: 'trackLabel', text: 'TRACK', style: { color: 'color.muted' } },
+      {
+        id: 'progressTrack',
+        style: { w: 120, h: 4, background: 'color.muted' },
+        children: [{ id: 'progress', style: { w: '0%', h: 4, background: 'color.accent' } }]
+      }
+    ]
+  })
+}
 
 export default {
   async mount(el, opts) {
@@ -61,13 +85,10 @@ export default {
       if (w) wheels.push(w)
     }
 
-    el.insertAdjacentHTML('beforeend', HUD_HTML)
-    const hud = {
-      speed: el.querySelector('.game-hud-speed'),
-      nitro: el.querySelector('.game-hud-nitro'),
-      progress: el.querySelector('.game-hud-progress')
-    }
-    if (!hud.speed || !hud.nitro || !hud.progress) throw new Error('shot.game-race: HUD overlay failed to mount')
+    if (!opts.dom) throw new Error('shot.game-race requires the dom channel for its HUD overlay')
+    hudTree(opts.dom)
+    if (!opts.dom.get('speed') || !opts.dom.get('nitro') || !opts.dom.get('progress'))
+      throw new Error('shot.game-race: HUD overlay failed to mount')
 
     // 留痕（不进判据）：烘焙摘要把「同一输入两次烘焙是否一致」变成一次哈希比较；
     // 地形摘要证明物理读的是渲染网格那一份 heights（§6.5）。
@@ -89,7 +110,7 @@ export default {
         JSON.stringify([0, 60, 120, 180, 239].map((f) => built.game.table.hudAt(f)))
     )
 
-    el.__race = { built, hud, wheels }
+    el.__race = { built, wheels }
   },
 
   // 位姿、轮转、相机、水面相位与 HUD 全部只由 frameIndex 算出（DET-008）：
@@ -129,8 +150,13 @@ export default {
     }
 
     const hud = table.hudAt(f)
-    race.hud.speed.textContent = String(Math.round(hud.speedKmh))
-    race.hud.nitro.style.width = (hud.nitro * 100).toFixed(1) + '%'
-    race.hud.progress.style.width = (hud.progress * 100).toFixed(1) + '%'
+    const dom = ctx.dom
+    if (!dom) return
+    const speed = dom.get('speed')
+    if (speed) speed.set({ text: String(Math.round(hud.speedKmh)) })
+    const nitro = dom.get('nitro')
+    if (nitro) nitro.set({ w: (hud.nitro * 100).toFixed(1) + '%' })
+    const progress = dom.get('progress')
+    if (progress) progress.set({ w: (hud.progress * 100).toFixed(1) + '%' })
   }
 }

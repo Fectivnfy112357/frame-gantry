@@ -1,6 +1,7 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { RefuseError, sha256Hex } from '@framegantry/schema'
+import { assertAssetUsable } from './asset-support.ts'
 import type { AssetFile, AssetKind, RenderPlan } from '@framegantry/schema'
 
 /**
@@ -80,6 +81,8 @@ export function planAssets(
         'update the declared byte count'
       ])
     }
+    // 支持表与脚本判据：不支持的 kind / 带脚本的数据资产在这里就拒，不等到浏览器执行
+    assertAssetUsable({ kind: a.kind, logicalPath: a.logicalPath, bytes: buf })
     out.push({
       componentId: a.componentId,
       logicalPath: a.logicalPath,

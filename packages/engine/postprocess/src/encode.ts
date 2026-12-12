@@ -51,6 +51,11 @@ export interface EncodeFramesOptions {
   /** 期望帧数；给了就做 `nb_frames == expectedFrames` 自检，差一帧即拒绝 */
   durationFrames?: number
   status?: 'qualified' | 'unverified'
+  /**
+   * 全片作用域调色（EXT-04）：.cube 路径。给了就在每段的编码滤镜链里加 lut3d——
+   * 逐段施加与整片施加等价（同一个 LUT、同一个域），但**含显示参考层**。
+   */
+  grade?: { cubeFile: string } | null
 }
 
 /**
@@ -78,7 +83,8 @@ export async function encodeFrames(o: EncodeFramesOptions): Promise<FilmResult> 
         audio: null,
         encodeSpec: o.encodeSpec,
         outFile: file,
-        forceKeyframeAtStart: true
+        forceKeyframeAtStart: true,
+        lutCube: o.grade?.cubeFile ?? null
       })
       files.push(file)
       reports.push({
@@ -121,7 +127,8 @@ export async function encodeFrames(o: EncodeFramesOptions): Promise<FilmResult> 
       audio: o.audio ?? null,
       encodeSpec: o.encodeSpec,
       outFile: o.outFile,
-      target
+      target,
+      grade: o.grade ?? null
     })
     probe = pp.probe
     audio = pp.audio

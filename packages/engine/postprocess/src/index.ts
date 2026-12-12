@@ -17,6 +17,13 @@ export * from './probe.ts'
 export * from './measure.ts'
 export * from './mix.ts'
 export * from './encode.ts'
+export * from './grade.ts'
+export * from './layers.ts'
+export * from './labels.ts'
+export * from './output-summary.ts'
+export * from './pixel-metrics.ts'
+export * from './diagnostics.ts'
+export * from './visibility-witness.ts'
 
 export interface PostprocessInput {
   framesDir: string
@@ -32,6 +39,11 @@ export interface PostprocessInput {
   audioTracks?: MixTrackInput[]
   /** 混音时长（秒）；缺省按 durationFrames/fps 推 */
   mixDurationSeconds?: number
+  /**
+   * 全片作用域调色（EXT-04）：.cube 路径。作用层包含显示参考层（UI/字幕/视频），
+   * 调用方必须已经显式承认过（声明侧的 includesDisplayReference: true）。
+   */
+  grade?: { cubeFile: string } | null
 }
 
 export async function postprocess(i: PostprocessInput): Promise<{
@@ -73,7 +85,8 @@ export async function postprocess(i: PostprocessInput): Promise<{
     fps: i.fps,
     audio: audioForMux,
     encodeSpec: i.encodeSpec,
-    outFile: i.outFile
+    outFile: i.outFile,
+    lutCube: i.grade?.cubeFile ?? null
   })
   const probe = await probeMedia(mediaPath)
   const hasAudio = probe.streams.some((s) => s.codecType === 'audio')

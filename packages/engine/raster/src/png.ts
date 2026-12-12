@@ -5,14 +5,14 @@
  * 同步 API（PNG.sync）是刻意的：编解码不参与帧契约，异步只会多一层 await 噪声。
  */
 import { PNG } from 'pngjs'
-import { createImage, type RasterImage, RasterError } from './image.ts'
+import { bytesOf, createImage, type RasterImage, RasterError } from './image.ts'
 
 const toBuffer = (bytes: Uint8ClampedArray | Uint8Array): Buffer =>
   Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
 
 export function encodePng(img: RasterImage): Uint8Array {
   const png = new PNG({ width: img.width, height: img.height })
-  png.data = toBuffer(img.data)
+  png.data = toBuffer(bytesOf(img))
   return PNG.sync.write(png)
 }
 
@@ -24,6 +24,6 @@ export function decodePng(bytes: Uint8Array): RasterImage {
     throw new RasterError('E_RASTER_PNG', 'not a readable PNG: ' + String((err as Error).message))
   }
   const out = createImage(png.width, png.height)
-  out.data.set(new Uint8ClampedArray(png.data.buffer, png.data.byteOffset, png.data.length))
+  bytesOf(out).set(new Uint8ClampedArray(png.data.buffer, png.data.byteOffset, png.data.length))
   return out
 }

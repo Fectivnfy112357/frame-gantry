@@ -2,35 +2,54 @@
 // 字幕分割成逐字 span，点亮进度只由 frameIndex 推；带宽用 opacity 做淡，避免 rgba 字面量。
 // 强调块按帧横向移动：短句会很快点亮完，若只靠点亮进度，后面的帧会完全一样（G18 死帧）。
 // 字幕条本身的语义就是「持续在动的下三分之一」，所以扫块是组件行为，不是为过判据加的补丁。
+const DEFAULT_TEXT = 'subtitle text'
+
 export default {
-  mount(el, c) {
-    const s = (c && c.slots) || {}
-    const chars = Array.from(String(s.text || 'subtitle text'))
+  mount(el, opts) {
+    const dom = opts && opts.dom
+    if (!dom) throw new Error('hud.subtitle-bar requires the dom channel')
+    const s = (opts && opts.slots) || {}
+    const chars = Array.from(String(s.text || DEFAULT_TEXT))
     const speaker = String(s.speaker || 'narrator')
-    const spans = chars.map(() => '<span style="color:var(--color-muted)"></span>').join('')
-    el.innerHTML =
-      '<div class="bg" style="position:absolute;inset:0;background:var(--color-surface)"></div>' +
-      '<div class="band" style="position:absolute;left:0;bottom:0;width:100%;height:72px;background:var(--color-accent);opacity:0.12"></div>' +
-      '<div class="speaker" style="position:absolute;left:16px;top:180px;color:var(--color-accent);text-transform:uppercase;font-family:var(--type-family-body)">' +
-      speaker +
-      '</div>' +
-      '<div class="line" style="position:absolute;left:16px;top:200px;width:288px;height:34px;overflow:hidden;color:var(--color-text);font-family:var(--type-family-body)">' +
-      spans +
-      '</div>' +
-      '<div class="swipe" style="position:absolute;left:0;bottom:6px;width:48px;height:2px;background:var(--color-accent)"></div>'
+    const spans = chars.map((_ch, i) => ({ id: 'ch' + i, tag: 'span', style: { color: 'color.muted' } }))
+    dom.tree({
+      children: [
+        { id: 'bg', style: { inset: true, background: 'color.surface' } },
+        { id: 'band', style: { x: 0, bottom: 0, w: '100%', h: 72, background: 'color.accent', opacity: 0.12 } },
+        {
+          id: 'speaker',
+          text: speaker,
+          style: {
+            x: 16,
+            y: 180,
+            color: 'color.accent',
+            textTransform: 'uppercase',
+            font: 'type.family.body'
+          }
+        },
+        {
+          id: 'line',
+          style: { x: 16, y: 200, w: 288, h: 34, overflow: 'hidden', color: 'color.text', font: 'type.family.body' },
+          children: spans
+        },
+        { id: 'swipe', style: { x: 0, bottom: 6, w: 48, h: 2, background: 'color.accent' } }
+      ]
+    })
+    this.count = chars.length
   },
   drawAt(ctx) {
+    const dom = ctx.dom
+    if (!dom) return
     const s = ctx.slots || {}
-    const chars = Array.from(String(s.text || 'subtitle text'))
+    const chars = Array.from(String(s.text || DEFAULT_TEXT))
     const cursor = Math.min(chars.length, ctx.frameIndex * 6)
-    const spans = ctx.el.querySelectorAll('.line span')
-    for (let i = 0; i < spans.length; i++) {
-      const node = spans[i]
-      node.textContent = chars[i]
-      node.style.color = i <= cursor ? 'var(--color-text)' : 'var(--color-muted)'
+    const n = this.count || chars.length
+    for (let i = 0; i < n; i++) {
+      const node = dom.get('ch' + i)
+      if (node) node.set({ text: chars[i], color: i <= cursor ? 'color.text' : 'color.muted' })
     }
-    const swipe = ctx.el.querySelector('.swipe')
+    const swipe = dom.get('swipe')
     // 扫块位置只由 frameIndex 推（272 = 320 - 48，保证不越出画面）。
-    if (swipe) swipe.style.left = ((ctx.frameIndex * 24) % 272) + 'px'
+    if (swipe) swipe.set({ x: (ctx.frameIndex * 24) % 272 })
   }
 }

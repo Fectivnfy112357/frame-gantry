@@ -121,7 +121,11 @@ test('UT-ASSET-03 保留子目录 + 内容寻址去重：同一 sha256 只落一
   rmSync(workDir, { recursive: true, force: true })
   mkdirSync(workDir, { recursive: true })
   const planned = planAssets(
-    planOf([assetEntry('assets/sub/deep/model.glb', 'SAME'), assetEntry('assets/poster.png', 'SAME')]),
+    planOf([
+      assetEntry('assets/sub/deep/model.glb', 'SAME'),
+      // 这张图是 texture，不是 model：kind 与扩展名必须自洽（QP3-05 支持表）
+      assetEntry('assets/poster.png', 'SAME', { kind: 'texture' })
+    ]),
     { 'shot.assets': dir }
   )
   assert.equal(planned[0]!.url, './assets/shot.assets/assets/sub/deep/model.glb', '子目录必须原样保留')

@@ -4,50 +4,78 @@ const CYCLE = 16
 const RAYS = 10
 
 export default {
-  mount(el) {
-    let rays = ''
+  mount(el, opts) {
+    const dom = opts && opts.dom
+    if (!dom) throw new Error('effect.hit-impact requires the dom channel')
+    const rays = []
     for (let i = 0; i < RAYS; i++) {
       const a = (i / RAYS) * Math.PI * 2
-      const x2 = 150 + Math.cos(a) * 60
-      const y2 = 110 + Math.sin(a) * 60
-      rays +=
-        '<line class="ray" data-r="' +
-        i +
-        '" x1="150" y1="110" x2="' +
-        x2 +
-        '" y2="' +
-        y2 +
-        '"' +
-        ' stroke-width="2" style="stroke:var(--color-accent)"></line>'
+      rays.push({
+        id: 'ray' + i,
+        tag: 'line',
+        attrs: { x1: 150, y1: 110, x2: 150 + Math.cos(a) * 60, y2: 110 + Math.sin(a) * 60 },
+        style: { stroke: 'color.accent' }
+      })
     }
-    el.innerHTML =
-      '<div class="bg" style="position:absolute;inset:0;background:var(--color-surface)"></div>' +
-      '<svg class="hit" width="320" height="240" style="position:absolute;left:0;top:0">' +
-      '<circle class="ring" data-r="0" cx="150" cy="110" r="8" fill="none" stroke-width="3" style="stroke:var(--color-accent)"></circle>' +
-      '<circle class="ring" data-r="1" cx="150" cy="110" r="8" fill="none" stroke-width="2" style="stroke:var(--color-text)"></circle>' +
-      rays +
-      '</svg>'
+    dom.tree({
+      children: [
+        { id: 'bg', style: { inset: true, background: 'color.surface' } },
+        {
+          id: 'hit',
+          tag: 'svg',
+          attrs: { width: 320, height: 240 },
+          style: { x: 0, y: 0 },
+          children: [
+            {
+              id: 'ring0',
+              tag: 'circle',
+              attrs: { cx: 150, cy: 110, r: 8 },
+              style: { fill: 'none', stroke: 'color.accent' }
+            },
+            {
+              id: 'ring1',
+              tag: 'circle',
+              attrs: { cx: 150, cy: 110, r: 8 },
+              style: { fill: 'none', stroke: 'color.text' }
+            },
+            ...rays
+          ]
+        }
+      ]
+    })
   },
 
   drawAt(ctx) {
+    const dom = ctx.dom
+    if (!dom) return
     const f = ctx.frameIndex
     const p = (f % CYCLE) / CYCLE
-    const rings = ctx.el.querySelectorAll('.ring')
-    for (let i = 0; i < rings.length; i++) {
+    // 声明输入 intensity（1..5）缩放冲击范围：1 = 基准，5 = 两倍；缺省按 3
+    const rawIntensity = Number(ctx.slots && ctx.slots.intensity)
+    const intensity = Number.isFinite(rawIntensity) ? Math.max(1, Math.min(5, rawIntensity)) : 3
+    const scale = 0.6 + (intensity / 5) * 0.8
+    // 线宽是外观：从主题 token 读，不在源码里写数值（G29 LINT-THEME-003/005）
+    const widths = [ctx.theme && ctx.theme['line.width.thick'], ctx.theme && ctx.theme['line.width.medium']]
+    const rayWidth = ctx.theme && ctx.theme['line.width.medium']
+    for (let i = 0; i < 2; i++) {
       const phase = (p + i * 0.18) % 1
-      rings[i].setAttribute('r', String(8 + phase * 84))
-      rings[i].style.opacity = String(Math.max(0.08, 1 - phase))
+      const ring = dom.get('ring' + i)
+      if (ring) ring.set({ r: (8 + phase * 84) * scale, opacity: Math.max(0.08, 1 - phase), strokeWidth: widths[i] })
     }
-    const rays = ctx.el.querySelectorAll('.ray')
-    for (let i = 0; i < rays.length; i++) {
+    for (let i = 0; i < RAYS; i++) {
       const a = (i / RAYS) * Math.PI * 2
-      const reach = 26 + Math.abs(Math.sin(p * Math.PI * 2 + i * 0.6)) * 70
-      rays[i].setAttribute('x2', String(150 + Math.cos(a) * reach))
-      rays[i].setAttribute('y2', String(110 + Math.sin(a) * reach))
-      rays[i].style.opacity = String(Math.max(0.1, 1 - p))
+      const reach = (26 + Math.abs(Math.sin(p * Math.PI * 2 + i * 0.6)) * 70) * scale
+      const ray = dom.get('ray' + i)
+      if (ray)
+        ray.set({
+          strokeWidth: rayWidth,
+          x2: 150 + Math.cos(a) * reach,
+          y2: 110 + Math.sin(a) * reach,
+          opacity: Math.max(0.1, 1 - p)
+        })
     }
     // 抖动：只动内容层（-3..3px），铺底与采样区不动
-    const svg = ctx.el.querySelector('.hit')
-    if (svg) svg.style.transform = 'translate(' + ((f % 5) - 2) + 'px,' + ((f % 3) - 1) + 'px)'
+    const svg = dom.get('hit')
+    if (svg) svg.set({ transform: 'translate(' + ((f % 5) - 2) + 'px,' + ((f % 3) - 1) + 'px)' })
   }
 }

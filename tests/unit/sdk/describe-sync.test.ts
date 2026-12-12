@@ -10,7 +10,7 @@ test('UT-SDK-DESCRIBE-01 describe covers builtin and doc schema sets bidirection
     ['--experimental-strip-types', 'src/tooling/scripts/sdk-describe-sync.mjs'],
     { encoding: 'utf8' }
   )
-  assert.match(output, /sdk:describe-sync PASS primitives=25 authoring=31 docKinds=11/)
+  assert.match(output, /sdk:describe-sync PASS primitives=25 authoring=32 docKinds=11/)
   const doc = describe() as { namespaces: Array<{ namespace: string; member: string }> }
   const actual = BUILTIN_PRIMITIVES.map((x) => x.name).sort()
   const projected = doc.namespaces

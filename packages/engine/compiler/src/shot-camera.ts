@@ -1,0 +1,110 @@
+/**
+ * 镜绑定 → 位姿（A03 的 C 段）：装配图的每条镜用 `scale`（已知高度）与 `view`（方向）解出
+ * 逐帧机位与速度，交给结构记录（`confirmed(solve)`）与宿主逐帧应用。
+ *
+ * 口径写死在这里：
+ *  - 主体位于场景原点（装配图的镜绑定没有世界坐标，这一点是**约定**，不是测量）；
+ *  - 距离只来自尺度参照：`resolveScale(scale, {fov, frameHeightPx})`；
+ *  - 方向只来自 `view`（azimuth/elevation 度，缺省 25/8），与 `cameraRig` 同一坐标约定；
+ *  - 差分在镜界处断开（跨镜不做速度差），声明硬切也断开；
+ *  - 任一镜缺 `scale` 就整体返回 null：不拿半张图冒充「产位姿」。
+ */
+import { resolveScale, type ScaleSolution } from '@framegantry/authoring/internal'
+import type { AssemblyDoc } from '@framegantry/schema'
+import type { CameraTrackValue, CameraFrameFact, CameraSpeedFact } from '@framegantry/schema/internal'
+
+export type Vec3 = [number, number, number]
+
+export interface ShotPose {
+  frame: number
+  position: Vec3
+  target: Vec3
+  fov: number
+}
+
+export interface ShotTrack {
+  /** 结构记录里的相机节（confirmed/solve）。 */
+  value: CameraTrackValue
+  /** 宿主逐帧应用用的最小位姿表（可序列化）。 */
+  hostTrack: ShotPose[]
+  /** 每条镜解出来的尺度（距离与像素/单位），供证据按字段名查。 */
+  shots: Array<{ shot: number; from: number; to: number; scale: ScaleSolution }>
+}
+
+function poseAt(
+  shot: NonNullable<AssemblyDoc['camera']>['shots'][number],
+  scale: ScaleSolution
+): { position: Vec3; fov: number; roll: number } {
+  const view = shot.view ?? {}
+  const az = ((view.azimuth ?? 25) * Math.PI) / 180
+  const el = ((view.elevation ?? 8) * Math.PI) / 180
+  const d = scale.distance
+  return {
+    position: [d * Math.cos(el) * Math.sin(az), d * Math.sin(el), d * Math.cos(el) * Math.cos(az)],
+    fov: view.fov ?? scale.fov,
+    roll: view.roll ?? 0
+  }
+}
+
+export function solveShotTrack(doc: AssemblyDoc, opts: { frameHeightPx: number }): ShotTrack | null {
+  const shots = doc.camera?.shots ?? []
+  if (shots.length === 0) return null
+  if (!shots.every((s) => s.scale !== undefined)) return null
+  const duration = doc.composition.durationFrames
+  const fps = doc.composition.fps
+  const scales: Array<{ shot: number; from: number; to: number; scale: ScaleSolution }> = []
+  const poses: ShotPose[] = []
+  const frames: CameraFrameFact[] = []
+  const speeds: CameraSpeedFact[] = []
+  const cutBreaks = new Set<number>()
+  for (const [i, shot] of shots.entries()) {
+    const scale = resolveScale(shot.scale!, { fov: shot.view?.fov ?? 35, frameHeightPx: opts.frameHeightPx })
+    scales.push({ shot: i, from: shot.from, to: shot.to, scale })
+    if (i > 0 && shot.from > shots[i - 1]!.from) cutBreaks.add(shot.from)
+  }
+  let prev: { frame: number; shot: number; position: Vec3; dir: Vec3; fov: number } | null = null
+  for (let frame = 0; frame < duration; frame++) {
+    const index = Math.max(
+      0,
+      shots.findIndex((s) => frame >= s.from && frame < s.to)
+    )
+    const shot = shots[index]!
+    const scale = scales[index]!.scale
+    const pose = poseAt(shot, scale)
+    const dir: Vec3 = [0 - pose.position[0], 0 - pose.position[1], 0 - pose.position[2]]
+    const target: Vec3 = [0, 0, 0]
+    poses.push({ frame, position: pose.position, target, fov: pose.fov })
+    frames.push({ frame, shot: index, position: pose.position, target, fov: pose.fov })
+    if (prev) {
+      const shotChanged = prev.shot !== index
+      const fovChanged = prev.fov !== pose.fov
+      if (shotChanged) {
+        cutBreaks.add(frame)
+      } else {
+        const dx = pose.position[0] - prev.position[0]
+        const dy = pose.position[1] - prev.position[1]
+        const dz = pose.position[2] - prev.position[2]
+        const linear = Math.hypot(dx, dy, dz) * fps
+        const dot = dir[0] * prev.dir[0] + dir[1] * prev.dir[1] + dir[2] * prev.dir[2]
+        const na = Math.hypot(dir[0], dir[1], dir[2])
+        const nb = Math.hypot(prev.dir[0], prev.dir[1], prev.dir[2])
+        const cos = na > 0 && nb > 0 ? Math.min(1, Math.max(-1, dot / (na * nb))) : 1
+        const angularDeg = ((Math.acos(cos) * 180) / Math.PI) * fps
+        speeds.push({ frame, shot: index, linear, angularDeg })
+      }
+      if (fovChanged) cutBreaks.add(frame)
+    }
+    prev = { frame, shot: index, position: pose.position, dir, fov: pose.fov }
+  }
+  return {
+    value: {
+      unit: 'declared-scene-unit',
+      frames,
+      speeds,
+      cutBreaks: [...cutBreaks].sort((a, b) => a - b),
+      fovChanges: []
+    },
+    hostTrack: poses,
+    shots: scales
+  }
+}

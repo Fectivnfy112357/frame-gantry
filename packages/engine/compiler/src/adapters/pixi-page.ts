@@ -13,7 +13,7 @@ import type { PixiInstanceConfig } from './pixi.ts'
 
 interface PixiLike {
   Application: new (o: Record<string, unknown>) => {
-    stage: unknown
+    stage: any
     renderer: { render(target: unknown): void; resize(w: number, h: number): void; destroy(): void }
     ticker: { stop(): void }
     screen: { width: number; height: number }
@@ -29,6 +29,16 @@ interface PixiLike {
   Point: new (x: number, y: number) => unknown
   Graphics: new () => any
   Container: new () => any
+  Texture: {
+    from(source: unknown): { baseTexture: { scaleMode: number; update(): void }; destroy?(all?: boolean): void }
+  }
+  Sprite: new (texture: any) => {
+    position: { set(x: number, y: number): void }
+    width: number
+    height: number
+    destroy?(o?: unknown): void
+  }
+  SCALE_MODES: { NEAREST: number }
 }
 
 export interface PixiHostWindow {
@@ -37,9 +47,40 @@ export interface PixiHostWindow {
   document: { createElement(tag: string): any }
   console: { info(m: string): void; warn(m: string): void; error(...a: unknown[]): void }
   __renderSdk?: { renderCounts?: Record<string, number> }
+  /** 页面侧栅格 API（window.__renderSdkRaster.api）：受控纹理源靠它认「引擎签发的图」并取字节拷贝 */
+  __renderSdkRaster?: { api?: { isImage(x: unknown): boolean; bytes(img: never): Uint8ClampedArray } }
+  /** 页面全局的 ImageData：只有受控纹理源用它上传像素，组件不碰 */
+  ImageData?: new (data: Uint8ClampedArray, width: number, height: number) => unknown
 }
 
+/** 组件可写的像素面：与 @framegantry/raster 的 RasterImage 同形（rgba，长度 = w*h*4）。 */
+export interface PixiTextureFrame {
+  data: Uint8ClampedArray | ArrayLike<number>
+  width: number
+  height: number
+}
+
+/**
+ * 受控纹理源（能力名 **pixi.texture-source**，QP4 补的第二个原子）。
+ *
+ * 组件只能拿到这块像素缓冲与一个 commit()：画布、纹理、精灵、采样模式、舞台挂载都由引擎持有。
+ * 这样「像素算子组件」不必再 createElement('canvas') + getContext('2d') + new PIXI.Sprite，
+ * 也不会拿到可以继续手画的 2D 上下文——受控入口给的是数据，不是画布。
+ *
+ * 尺寸与缓冲长度不符一律显式失败（不静默裁切/补零）：静默近似会把「图错了」变成「图糊了」。
+ */
+export interface PixiTextureSource {
+  readonly width: number
+  readonly height: number
+  /** 把一整帧 rgba 上传为纹理；尺寸或缓冲长度不符抛 E_PIXI_TEXTURE_SHAPE */
+  commit(frame: PixiTextureFrame): void
+  dispose(): void
+}
+
+import type { VectorLayerSpec } from './vector-layer.ts'
+import { prepareVector, type VectorClock, pixiVectorLayer } from './vector-surface.ts'
 export interface PixiAdapterApi {
+  vectorLayer(spec: VectorLayerSpec, clock?: VectorClock): Promise<{ dispose(): void }>
   app: unknown
   stage: any
   PIXI: unknown
@@ -47,6 +88,8 @@ export interface PixiAdapterApi {
   filter(name: string): any
   /** 受控色值：只接受已声明的 token；未知 token 返回 null（不回落默认色） */
   color(token: string): string | null
+  /** 受控纹理源（pixi.texture-source）：引擎持画布/纹理/精灵，组件只写像素缓冲 */
+  texture(spec: { width: number; height: number; x?: number; y?: number }): PixiTextureSource
   /** 每帧一次显式渲染：帧号只影响随帧参数（CRT time），不影响「调用了几次」 */
   render(frameIndex?: number): void
   dispose(): void
@@ -211,10 +254,97 @@ export function installPixiRuntime(win: PixiHostWindow): {
       throw new Error('E_PIXI_FILTER_UNKNOWN: ' + String(name))
     }
 
+    /**
+     * 受控纹理源：引擎建 canvas → texture → sprite，组件只写像素。
+     * NEAREST 不是审美选择：插值会把像素算子刚画出来的格糊成渐变，等于把被检的行为抹掉。
+     */
+    function texture(spec: { width: number; height: number; x?: number; y?: number }): PixiTextureSource {
+      const rw = Number(spec && spec.width)
+      const rh = Number(spec && spec.height)
+      if (!Number.isFinite(rw) || !Number.isFinite(rh) || rw < 1 || rh < 1)
+        throw new Error(
+          'E_PIXI_TEXTURE_SIZE: width/height must be finite and >= 1, got ' + String(rw) + 'x' + String(rh)
+        )
+      const w = Math.round(rw)
+      const h = Math.round(rh)
+      if (!PIXI.Texture || typeof PIXI.Texture.from !== 'function' || typeof PIXI.Sprite !== 'function')
+        throw new Error('E_PIXI_TEXTURE_MISSING: window.PIXI has no Texture/Sprite (vendor/pixi.min.js too old)')
+      const surface = win.document.createElement('canvas')
+      surface.width = w
+      surface.height = h
+      const g2d = typeof surface.getContext === 'function' ? surface.getContext('2d') : null
+      if (!g2d) throw new Error('E_PIXI_TEXTURE_CANVAS: 2d context unavailable for a controlled texture source')
+      const tex = PIXI.Texture.from(surface)
+      tex.baseTexture.scaleMode = PIXI.SCALE_MODES.NEAREST
+      const sprite = new PIXI.Sprite(tex)
+      sprite.position.set(Number(spec.x) || 0, Number(spec.y) || 0)
+      sprite.width = w
+      sprite.height = h
+      app.stage.addChild(sprite)
+      const ID = win.ImageData
+      const RASTER = win.__renderSdkRaster && win.__renderSdkRaster.api
+      if (!RASTER || typeof RASTER.isImage !== 'function' || typeof RASTER.bytes !== 'function')
+        throw new Error('E_PIXI_TEXTURE_NO_RASTER: the raster page API must be installed before pixi.texture-source')
+      return {
+        width: w,
+        height: h,
+        commit(frame: PixiTextureFrame) {
+          // 权限边界：只认**引擎签发的图**（raster 包用 Symbol.for 打的牌子 + 私有 WeakMap 缓冲）。
+          // 结构相同、字节长度也对的伪造对象在这里被拒——长度检查只是失败快，不是权限证据。
+          if (!RASTER.isImage(frame))
+            throw new Error(
+              'E_PIXI_TEXTURE_NOT_ENGINE_IMAGE: commit() only accepts images issued by ctx.raster (a plain ' +
+                '{data,width,height} object is not an engine image)'
+            )
+          const fw = Number(frame.width)
+          const fh = Number(frame.height)
+          if (fw !== w || fh !== h)
+            throw new Error('E_PIXI_TEXTURE_SHAPE: expected ' + w + 'x' + h + ', got ' + String(fw) + 'x' + String(fh))
+          if (typeof ID !== 'function')
+            throw new Error('E_PIXI_TEXTURE_IMAGEDATA: ImageData is unavailable in this page')
+          // bytes() 返回拷贝：作者即使手里有图对象，也改不到这里的字节
+          const u8 = RASTER.bytes(frame as never)
+          if (!u8 || u8.length !== w * h * 4)
+            throw new Error('E_PIXI_TEXTURE_SHAPE: engine image buffer must be ' + w * h * 4 + ' bytes (rgba)')
+          g2d.putImageData(new ID(u8, w, h), 0, 0)
+          tex.baseTexture.update()
+        },
+        dispose() {
+          try {
+            if (typeof app.stage.removeChild === 'function') app.stage.removeChild(sprite)
+            if (typeof sprite.destroy === 'function') sprite.destroy()
+            if (typeof tex.destroy === 'function') tex.destroy(true)
+          } catch {
+            /* 释放失败不影响裁决；纹理泄漏仍是架构 12.2 的盲区 */
+          }
+        }
+      }
+    }
+
+    const updates = new Set<(frame: number) => void>()
     const api: PixiAdapterApi = {
       app,
       stage: app.stage,
       PIXI,
+      texture,
+      async vectorLayer(spec, clock) {
+        const layer = await pixiVectorLayer(
+          PIXI,
+          prepareVector(spec, (token) => api.color(token), clock)
+        )
+        const [x, y] = spec.position ?? [0, 0, 0]
+        layer.object.position.set(x, y)
+        layer.object.scale.set(spec.scale ?? 1)
+        app.stage.addChild(layer.object)
+        if (layer.update) updates.add(layer.update)
+        return {
+          dispose() {
+            if (layer.update) updates.delete(layer.update)
+            app.stage.removeChild(layer.object)
+            layer.dispose()
+          }
+        }
+      },
       filter(name: string) {
         if (typeof name !== 'string' || name.length === 0) throw new Error('E_PIXI_FILTER_UNKNOWN: <empty>')
         if (!filters[name]) filters[name] = buildFilter(name)
@@ -225,6 +355,7 @@ export function installPixiRuntime(win: PixiHostWindow): {
         return cfg.tokens[token] ?? null
       },
       render(frameIndex?: number) {
+        for (const update of updates) update(frameIndex ?? 0)
         const f = filters['crt']
         // CRT 的扫描相位只由帧号给：不累加、不读墙钟
         if (f && typeof frameIndex === 'number') f.uniforms.time = frameIndex

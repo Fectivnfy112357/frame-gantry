@@ -1,4 +1,9 @@
 import type { ThreeInstanceConfig } from './three.ts'
+import { COLOR_V1, SCENE_OUTPUT_GLSL, patchCustomToneMapping } from '../color/v1.ts'
+import { attachBoxEffects as attachBoxEffectsImpl, assertBoxEffectsCameraPoses } from './box-effects.ts'
+import type { BoxEffectSpec, CameraPose } from './box-effects.ts'
+import type { VectorLayerSpec } from './vector-layer.ts'
+import { prepareVector, type VectorClock, threeVectorLayer } from './vector-surface.ts'
 
 /**
  * 页面侧 three 运行时（架构 4.2 的 three 通道）。
@@ -23,8 +28,32 @@ interface ThreeLike {
     setRenderTarget(t: unknown): void
     render(scene: unknown, camera: unknown): void
     dispose(): void
+    /** 直渲趟用：缺省 NoToneMapping；有 CustomToneMapping 时由 v1 接替 */
+    toneMapping?: number
   }
   Scene: new () => { children: unknown[]; background: unknown; add(o: unknown): void; remove?(o: unknown): void }
+  /** 直渲趟可插的唯一位置（three 的 tonemapping chunk）；缺这些能力时如实降级并留痕 */
+  ShaderChunk?: Record<string, string>
+  CustomToneMapping?: number
+  NoToneMapping?: number
+  /** 场景/泛光中间目标用半浮点：8 位 target 会在映射前把 >1 的线性值夹断 */
+  HalfFloatType?: number
+  /** 场景调色的 LUT 贴图（数据纹理，不参与色彩空间转换） */
+  DataTexture?: new (
+    data: Uint8Array,
+    w: number,
+    h: number,
+    format?: number
+  ) => {
+    needsUpdate: boolean
+    magFilter?: number
+    minFilter?: number
+    colorSpace?: string
+    flipY?: boolean
+  }
+  RGBAFormat?: number
+  UnsignedByteType?: number
+  NearestFilter?: number
   Color: new (hex: string) => unknown
   PerspectiveCamera: new (
     fov: number,
@@ -164,6 +193,17 @@ export interface ThreeAdapterApi {
    * 用调用计数会让「独立 seek 同一帧」与顺序渲染分叉（实测 seek frame120 与顺序帧不一致）。
    */
   render(frameIndex?: number): void
+  /**
+   * 三维盒体附件（EXT-09）：组件给出**显式世界盒**（体积 / 遮挡 / 线网），
+   * 运行时按实例的声明相机算出切片投影并挂进场景。
+   * 显式世界盒是唯一介质/遮挡模型——不解读未声明物体。
+   */
+  attachBoxEffects(spec: BoxEffectSpec): { object: unknown; dispose(): void }
+  /**
+   * 受控矢量原子层（EXT-08）：组件声明原子 → 引擎建受控原子 → **受控栅格表面**光栅化
+   * → 可信纹理进 three 合成。组件不 import 任何包、不自己算弧、不暴露画布。
+   */
+  vectorLayer(spec: VectorLayerSpec, clock?: VectorClock): Promise<{ object: unknown; dispose(): void }>
   dispose(): void
 }
 
@@ -222,6 +262,7 @@ const BLUR_FRAG = [
  */
 const COMPOSITE_FRAG = [
   'precision highp float;',
+  SCENE_OUTPUT_GLSL,
   'varying vec2 vUv;',
   'uniform sampler2D uScene;',
   'uniform sampler2D uBloom;',
@@ -236,6 +277,30 @@ const COMPOSITE_FRAG = [
   'uniform float uDofAperture;',
   'uniform float uDofFocus;',
   'uniform float uDofRange;',
+  'uniform sampler2D uLut;',
+  'uniform float uLutDim;',
+  'uniform float uLutOn;',
+  // 片内双线性 + 两片混合 = 三线性。用 NearestFilter + 手算四角，避免 LinearFilter 跨片渗色。
+  'vec3 lutBilinear(float s, float r, float g) {',
+  '  float d = uLutDim;',
+  '  float r0 = floor(r); float r1 = min(r0 + 1.0, d - 1.0); float fr = r - r0;',
+  '  float g0 = floor(g); float g1 = min(g0 + 1.0, d - 1.0); float fg = g - g0;',
+  '  vec2 size = vec2(d * d, d);',
+  '  vec3 c00 = texture2D(uLut, vec2((s * d + r0 + 0.5) / size.x, (g0 + 0.5) / size.y)).rgb;',
+  '  vec3 c10 = texture2D(uLut, vec2((s * d + r1 + 0.5) / size.x, (g0 + 0.5) / size.y)).rgb;',
+  '  vec3 c01 = texture2D(uLut, vec2((s * d + r0 + 0.5) / size.x, (g1 + 0.5) / size.y)).rgb;',
+  '  vec3 c11 = texture2D(uLut, vec2((s * d + r1 + 0.5) / size.x, (g1 + 0.5) / size.y)).rgb;',
+  '  return mix(mix(c00, c10, fr), mix(c01, c11, fr), fg);',
+  '}',
+  'vec3 lutSampleV1(vec3 c) {',
+  '  float d = uLutDim;',
+  '  float r = clamp(c.r, 0.0, 1.0) * (d - 1.0);',
+  '  float g = clamp(c.g, 0.0, 1.0) * (d - 1.0);',
+  '  float b = clamp(c.b, 0.0, 1.0) * (d - 1.0);',
+  '  float s0 = floor(b);',
+  '  float s1 = min(s0 + 1.0, d - 1.0);',
+  '  return mix(lutBilinear(s0, r, g), lutBilinear(s1, r, g), b - s0);',
+  '}',
   'float linearDepth(float d){',
   '  float z = d * 2.0 - 1.0;',
   '  return (2.0 * uNear * uFar) / (uFar + uNear - z * (uFar - uNear));',
@@ -259,15 +324,30 @@ const COMPOSITE_FRAG = [
   '  col *= 1.0 - uVignette * smoothstep(0.25, 0.75, d);',
   '  float n = fract(sin(dot(vUv + uFrame * 0.6180339887, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;',
   '  col += n * uGrain;',
-  '  col = clamp(col, 0.0, 1.0);',
+  // 场景整合 → 场景色调映射 v1 → sRGB 编码（只编码一次）。
   // 离屏 target 里是线性值；ShaderMaterial 不会自动套 outputColorSpace，
-  // 不做这一步会把线性值直接写屏 → 整帧明显偏暗（实测首版均值 6/255，被 G18 判成黑场）。
-  '  vec3 lo = col * 12.92;',
-  '  vec3 hi = 1.055 * pow(col, vec3(1.0 / 2.4)) - 0.055;',
-  '  col = mix(lo, hi, step(vec3(0.0031308), col));',
+  // 少这一步会把线性值直接写屏 → 整帧明显偏暗（实测首版均值 6/255，被 G18 判成黑场）。
+  '  col = toneMapV1(col);',
+  '  col = linearToSrgbV1(col);',
+  // 场景作用域调色：只作用在这一层编码后的值上（显示参考层在页面里，不经过这里）
+  '  if (uLutOn > 0.5) col = lutSampleV1(col);',
   '  gl_FragColor = vec4(col, 1.0);',
   '}'
 ].join('\n')
+
+/**
+ * 透明捕获用的合成趟变体（EXT-04 候选层组路径）：与正式合成趟**逐字相同**，
+ * 只有最后一行把 alpha 从 1.0 换成场景 target 的覆盖（uScene.a）。
+ *
+ * 为什么只能换这一趟：场景 target 是 RGBA，几何体写 alpha=1、未绘制区清成 0，
+ * 覆盖信息在 target 里是完整的；中间各趟（亮度提取/模糊）只被当作 RGB 采样，
+ * 它们的 alpha 不参与合成，所以不必也不该改。正式合成趟仍是原字符串——
+ * 整片页与既签捕获面的着色器字节不变。
+ */
+const COMPOSITE_FRAG_CAPTURE_ALPHA = COMPOSITE_FRAG.replace(
+  'gl_FragColor = vec4(col, 1.0);',
+  'gl_FragColor = vec4(col, clamp(texture2D(uScene, vUv).a, 0.0, 1.0));'
+)
 
 const KNOWN_LIGHT_KINDS = new Set(['key', 'fill', 'ambient'])
 /** post(kind) 的可读投影：后处理链的生效档位与趟数（观测用，不参与裁决）。 */
@@ -281,13 +361,27 @@ const KNOWN_POST_KINDS = new Set(['bloom', 'grain', 'vignette', 'dof', 'pipeline
 export const THREE_SUPERSAMPLE_N = 1
 
 export function installThreeRuntime(win: ThreeHostWindow): {
-  create(el: any, cfg: ThreeInstanceConfig): ThreeAdapterApi
+  /**
+   * `cameraPoses` 是宿主声明的相机轨逐帧位姿（EXT-09）。
+   * 它只在「组件声明了盒体效果」时被消费：盒体的切片投影按挂载期的相机算一次，
+   * 相机轨一动就对不上——与其让画面静默变成空框，不如在出帧前按既有 E_BOX_EFFECTS 路径拒绝。
+   * 没有相机轨时传 null，行为与今天逐位一致。
+   */
+  create(el: any, cfg: ThreeInstanceConfig, cameraPoses?: readonly CameraPose[] | null): ThreeAdapterApi
 } {
   const THREE = win.THREE
   const sdk = (win.__renderSdk = win.__renderSdk ?? {})
   sdk.renderCounts = sdk.renderCounts ?? {}
+  // 直渲趟（post 关闭）只经过 three 的材质管线：把默认空实现换成 v1，进程内幂等。
+  // 合成趟是自写 ShaderMaterial（不含 tonemapping chunk），不会被这份补丁二次映射。
+  let materialToneMapping: number | undefined
+  const chunk = THREE.ShaderChunk?.tonemapping_pars_fragment
+  if (typeof chunk === 'string' && THREE.CustomToneMapping !== undefined) {
+    if (!chunk.includes('toneMapV1')) THREE.ShaderChunk!.tonemapping_pars_fragment = patchCustomToneMapping(chunk)
+    materialToneMapping = THREE.CustomToneMapping
+  }
 
-  function create(el: any, cfg: ThreeInstanceConfig): ThreeAdapterApi {
+  function create(el: any, cfg: ThreeInstanceConfig, cameraPoses?: readonly CameraPose[] | null): ThreeAdapterApi {
     const canvas = win.document.createElement('canvas')
     canvas.width = cfg.width
     canvas.height = cfg.height
@@ -302,16 +396,37 @@ export function installThreeRuntime(win: ThreeHostWindow): {
     const renderer = new THREE.WebGLRenderer({
       canvas,
       antialias: false,
-      alpha: false,
+      // 透明捕获只给分层页的 three 块开：整片页与未声明层组仍是 alpha:false（逐位不变）。
+      alpha: cfg.captureAlpha === true,
       preserveDrawingBuffer: true
     })
     renderer.setPixelRatio(1)
     renderer.setSize(cfg.width, cfg.height, false)
+    // 合成趟自己映射（离屏 target 里的材质若再被 renderer 映射一次就成了两次）；
+    // 直渲趟没有合成趟，只能由 renderer 接 v1。缺 CustomToneMapping 时留 'none'，不冒充已映射。
+    if (!cfg.post.enabled && materialToneMapping !== undefined) renderer.toneMapping = materialToneMapping
+    win.console.info(
+      '__renderSdk:color-v1 ' +
+        JSON.stringify({
+          instance: cfg.instancePath,
+          version: COLOR_V1.version,
+          domain: 'linear-bt709-d65',
+          transfer: 'srgb',
+          sceneMap: cfg.post.enabled ? 'composite' : materialToneMapping !== undefined ? 'material' : 'none',
+          targetType: THREE.HalfFloatType === undefined ? 'unorm8' : 'half-float',
+          grade: cfg.grade ? 'scene:' + cfg.grade.dim : 'none'
+        })
+    )
     renderer.shadowMap.enabled = cfg.shadows.enabled
     renderer.shadowMap.type = THREE.PCFShadowMap
 
     const scene = new THREE.Scene()
-    scene.background = new THREE.Color(cfg.clearColor)
+    // 透明捕获不写 scene.background：它就是被烘进这一块的主题底色。清屏 alpha 置 0，
+    // 这一块只交出几何体的覆盖，背景交给 backdrop 层——这是「独立调色」成立的前提。
+    // 不透明捕获（缺省）逐位不变：底色照旧由 scene.background 烘进来。
+    if (cfg.captureAlpha === true)
+      (renderer as unknown as { setClearColor(c: unknown, a: number): void }).setClearColor(0x000000, 0)
+    else scene.background = new THREE.Color(cfg.clearColor)
 
     const camera = new THREE.PerspectiveCamera(cfg.camera.fov, cfg.width / cfg.height, cfg.camera.near, cfg.camera.far)
     camera.position.set(cfg.camera.position[0], cfg.camera.position[1], cfg.camera.position[2])
@@ -323,14 +438,22 @@ export function installThreeRuntime(win: ThreeHostWindow): {
     const halfW = Math.max(1, Math.floor(cfg.width / 2))
     const halfH = Math.max(1, Math.floor(cfg.height / 2))
     const dof = cfg.post.dof
+    // 中间目标必须是半浮点：8 位 target 会在合成趟之前把 >1 的线性值夹断，
+    // 那等于「编码端夹断冒充映射」——映射函数的 HDR 分支永远走不到（实测 gray-y2 被拉到 188 而不是 213）。
+    const hdrOptions = THREE.HalfFloatType === undefined ? undefined : { type: THREE.HalfFloatType }
+    const rt = (w: number, h: number, extra?: Record<string, unknown>): any => {
+      const o = extra ?? hdrOptions
+      return o === undefined ? new THREE.WebGLRenderTarget(w, h) : new THREE.WebGLRenderTarget(w, h, o)
+    }
     // 深度纹理只在景深档登记后才创建：默认档（主题没有 post.dof.*）不依赖它。
     const target = dof
-      ? new THREE.WebGLRenderTarget(cfg.width, cfg.height, {
+      ? rt(cfg.width, cfg.height, {
+          ...(hdrOptions ?? {}),
           depthTexture: new THREE.DepthTexture(cfg.width, cfg.height)
         })
-      : new THREE.WebGLRenderTarget(cfg.width, cfg.height)
-    const bloomA = new THREE.WebGLRenderTarget(halfW, halfH)
-    const bloomB = new THREE.WebGLRenderTarget(halfW, halfH)
+      : rt(cfg.width, cfg.height)
+    const bloomA = rt(halfW, halfH)
+    const bloomB = rt(halfW, halfH)
     const quadCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
     const quadGeo = new THREE.PlaneGeometry(2, 2)
 
@@ -361,7 +484,38 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       uScene: { value: bloomA.texture },
       uDir: { value: new THREE.Vector2(0, 0) }
     }
-    // 趟 4：合成（泛光 + 可选景深 + 暗角 + 颗粒 + 输出色彩空间）
+    // 场景作用域调色：LUT 作为数据纹理（不做色彩空间转换），缺省 1×1 占位 + uLutOn=0
+    let lutTexture: unknown = null
+    if (cfg.grade) {
+      const d = cfg.grade.dim
+      const rgba = new Uint8Array(d * d * d * 4)
+      for (let b = 0; b < d; b++)
+        for (let g = 0; g < d; g++)
+          for (let r = 0; r < d; r++) {
+            const src = ((b * d + g) * d + r) * 3
+            const dst = (g * d * d + b * d + r) * 4
+            rgba[dst] = cfg.grade.entries[src] as number
+            rgba[dst + 1] = cfg.grade.entries[src + 1] as number
+            rgba[dst + 2] = cfg.grade.entries[src + 2] as number
+            rgba[dst + 3] = 255
+          }
+      const tex = new THREE.DataTexture!(rgba, d * d, d, THREE.RGBAFormat)
+      tex.magFilter = THREE.NearestFilter
+      tex.minFilter = THREE.NearestFilter
+      if (THREE.NoColorSpace !== undefined) tex.colorSpace = THREE.NoColorSpace
+      tex.flipY = false
+      tex.needsUpdate = true
+      lutTexture = tex
+    } else if (THREE.DataTexture) {
+      const tex = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1, THREE.RGBAFormat)
+      tex.magFilter = THREE.NearestFilter
+      tex.minFilter = THREE.NearestFilter
+      if (THREE.NoColorSpace !== undefined) tex.colorSpace = THREE.NoColorSpace
+      tex.flipY = false
+      tex.needsUpdate = true
+      lutTexture = tex
+    }
+    // 趟 4：合成（泛光 + 可选景深 + 暗角 + 颗粒 + 映射/编码 + 可选场景调色）
     const compositeUniforms: Record<string, { value: unknown }> = {
       uScene: { value: target.texture },
       uBloom: { value: bloomA.texture },
@@ -375,11 +529,18 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       uFar: { value: cfg.camera.far },
       uDofAperture: { value: dof ? dof.aperture : 0 },
       uDofFocus: { value: dof ? dof.focus : 0 },
-      uDofRange: { value: dof ? dof.range : 1 }
+      uDofRange: { value: dof ? dof.range : 1 },
+      uLut: { value: lutTexture },
+      uLutDim: { value: cfg.grade ? cfg.grade.dim : 2 },
+      uLutOn: { value: cfg.grade ? 1 : 0 }
     }
     const brightScene = pass(brightUniforms, BRIGHT_FRAG)
     const blurScene = pass(blurUniforms, BLUR_FRAG)
-    const compositeScene = pass(compositeUniforms, COMPOSITE_FRAG)
+    // 透明捕获换用 alpha 变体；不透明捕获仍是正式合成趟（同一份字符串，不改既有画面）。
+    const compositeScene = pass(
+      compositeUniforms,
+      cfg.captureAlpha === true ? COMPOSITE_FRAG_CAPTURE_ALPHA : COMPOSITE_FRAG
+    )
     const halfTexel = new THREE.Vector2(1 / halfW, 1 / halfH) as { x: number; y: number }
     // 帧号派生的 uniform（自定义着色）：每次 render 用「帧号 × scale」刷新，
     // 因此独立 seek 同一帧与顺序渲染同一帧取值相同。
@@ -430,6 +591,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       return new Error(what + ' load failed: ' + url + ': ' + String((err as Error)?.message ?? err))
     }
 
+    const updates = new Set<(frame: number) => void>()
     const api: ThreeAdapterApi = {
       scene,
       camera,
@@ -572,6 +734,68 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         // 观测：后处理链生效档位与趟数（不参与裁决）
         return { passes: cfg.post.enabled ? POST_PASS_COUNT : 1, dof: dof ? 1 : 0, enabled: cfg.post.enabled ? 1 : 0 }
       },
+      /**
+       * 三维盒体附件（EXT-09）：组件给**显式世界盒**，运行时按实例的声明相机算切片投影。
+       * 投影口径：透视相机沿 −Z 看原点（声明相机），切片平面取 volume.max[2]；
+       * 相机轨移动时体积切片**不跟随**（挂载期算一次，边界写在这里，不静默跟随）。
+       */
+      attachBoxEffects(spec: BoxEffectSpec) {
+        const cam = camera as unknown as { position: { z: number }; fov: number; far: number; near: number }
+        const eyeZ = Number(cam.position?.z)
+        const far = Number(cam.far)
+        const near = Number(cam.near)
+        const fov = Number(cam.fov)
+        // 只有体积层消费切片投影：没有 volume 时原地画原生线网/遮挡，不算屏幕矩形。
+        const sliceZ = spec.volume ? Number(spec.volume.max[2]) : null
+        const halfH = sliceZ === null ? 0 : Math.tan((fov * Math.PI) / 360) * Math.max(eyeZ - sliceZ, 1e-6)
+        const halfW = sliceZ === null ? 0 : halfH * (cfg.width / Math.max(cfg.height, 1))
+        // EXT-09：相机轨前提校验。投影矩形是按**当前这台相机**算一次的（挂载/声明期），
+        // 相机轨一旦换了距离、视场角或方位角，这个矩形就对不上实际渲染的相机：
+        //  - 视线方向不是 −Z（真实方向 = target − position；同轴任一点都算对齐）→ 切片与屏幕矩形
+        //    不再对应（实测墨色 12727 → 22505 像素）；
+        //  - 切片面落进近裁面 / 越过远裁面 → 切片求值为空、整帧 0 像素（静默失败）。
+        // 前提不成立时按既有 E_BOX_EFFECTS 路径抛错，由宿主在出帧前拦下。
+        // cameraPoses 由宿主按**本实例活动帧窗口**切好；没有相机轨时为 null，整段跳过。
+        if (spec.volume && cameraPoses && cameraPoses.length > 0)
+          assertBoxEffectsCameraPoses(spec, cameraPoses, far, { eyeZ, fov, near })
+        // 没有体积层时 view 不参与绘制（box-effects 只在有 volume 时校验它）。
+        const view: [number, number, number, number] = sliceZ === null ? [0, 0, 0, 0] : [-halfW, -halfH, halfW, halfH]
+        const attached = attachBoxEffectsImpl(THREE as never, {
+          ...spec,
+          view,
+          eyeZ,
+          far
+        })
+        scene.add(attached.object)
+        return attached
+      },
+      /**
+       * 受控矢量原子层（EXT-08）：声明 → 受控原子 → 受控栅格表面（SVG 光栅化）→ 可信纹理。
+       * 走的是既有 vector surface 通道，不另写 SVG→three 几何转换器。
+       */
+      async vectorLayer(spec, clock) {
+        const layer = await threeVectorLayer(
+          THREE as never,
+          prepareVector(spec, (token) => cfg.tokens?.[token] ?? null, clock)
+        )
+        const scale = spec.scale ?? 1
+        const object = layer.object as {
+          scale?: { set(x: number, y: number, z: number): void }
+          position?: { set(x: number, y: number, z: number): void }
+        }
+        object.scale?.set(scale, scale, 1)
+        if (spec.position) object.position?.set(spec.position[0], spec.position[1], spec.position[2])
+        scene.add(layer.object)
+        if (layer.update) updates.add(layer.update)
+        return {
+          object: layer.object,
+          dispose() {
+            if (layer.update) updates.delete(layer.update)
+            scene.remove?.(layer.object)
+            layer.dispose()
+          }
+        }
+      },
       loadModel(url) {
         return track(
           new Promise((resolve, reject) => {
@@ -623,6 +847,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         )
       },
       render(frameIndex?: number) {
+        for (const update of updates) update(frameIndex ?? 0)
         frames++
         const f = typeof frameIndex === 'number' ? frameIndex : frames
         // 帧号派生的 uniform 只在 render 时刷新：组件不持有任何跨帧状态

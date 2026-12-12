@@ -2,8 +2,13 @@ import type { RenderPlan } from '@framegantry/schema'
 import type { ThreeInstanceConfig } from './adapters/three.ts'
 import type { PixiInstanceConfig } from './adapters/pixi.ts'
 import { READY_AGGREGATION_SOURCE } from './ready.ts'
+import { FONT_READY_INLINE } from './font-ready.ts'
+import type { FontFactForPage } from './font-ready.ts'
 import { SUPERSAMPLE_POLICY, SUPERSAMPLE_PAGE_INLINE } from './supersample.ts'
 import { AUTHORING_PAGE_INLINE } from './authoring-channel.ts'
+import { DOM_ATOM_PAGE_INLINE } from './dom-atom.ts'
+import type { ResponseFrameValue } from './response-track.ts'
+import type { CaptureLayerId } from '@framegantry/schema/internal/layers'
 
 export type CompileFault =
   | 'no-root' // SIL-02：去掉 <main data-composition-id>
@@ -40,6 +45,11 @@ export interface HostInstance {
   /** 叠放层序（设计 §8.3）：1 = three 底层 / 2 = pixi 中层 / 3 = DOM 顶层 */
   layer: number
   /**
+   * 该实例落在哪个**捕获层**（EXT-04）：由 layer 换算，与 z-index 同源。
+   * 分层捕获页按它写 data-fg-layer（CSS 据此隐藏别的层）；整片页不写这个属性。
+   */
+  hostLayer?: CaptureLayerId
+  /**
    * 组件模态（manifest.modality）：统一渲染段按它取采样格（§9-7）。
    * 只有 DOM（D2 矢量路径所在模态）拿到 > 1 的采样格，其余模态保持 1。
    * 缺省（例如只构造宿主标记的单测）按 1 处理：不写就等于不开。
@@ -64,6 +74,32 @@ export interface HostTemplateInput {
   /** required 资产的预取条目（只覆盖 required，不是整份清单预加载） */
   preloadAssets?: string[]
   faults?: CompileFault[]
+  /** A03：镜头尺度参照解出的逐帧位姿（装配线专用）；缺省时组件自己管相机，行为不变。 */
+  cameraTrack?: Array<{ frame: number; position: number[]; target: number[]; fov: number }>
+  /** A03：装配镜声明的响应曲线解出的逐帧响应值（实例规范路径 → 绝对帧 → 值）；缺省无。 */
+  responseTrack?: Record<string, Record<number, ResponseFrameValue>>
+  /**
+   * 候选面（QP4-04）：移除作者 raw 通道与宿主元素句柄——ctx.raw 不出现、mount 的第一个参数为 null、
+   * 组件内容只能走 DOM/three/pixi 原子。生产面保持 false；QP5-01 提升后这条分支成为唯一形态。
+   */
+  candidate?: boolean
+  /**
+   * 分层捕获页（EXT-04）：只显示该层，其它层与铺底容器隐藏。
+   * 缺省（undefined）= 整片页，页面标记与行为逐位不变。
+   */
+  layerFilter?: CaptureLayerId
+  /** 辅助合成页与主入口共享资源根。 */
+  captureSubdir?: boolean
+  /**
+   * 子帧页（QP3-04）：宿主按**真实小数时间**绘制（`tl.time() * FPS`），不四舍五入到整数帧。
+   * 缺省 false = 整片页的绘制时间口径逐字不变（整数帧）。
+   */
+  subframe?: boolean
+  /**
+   * 主题声明的字体族（QP3-05）：给了就把「字体真的加载成这个族」并进 __ready；
+   * 缺省（没有声明字体）= 页面行为逐位不变。
+   */
+  fontFacts?: FontFactForPage[]
 }
 
 function esc(s: string): string {
@@ -81,7 +117,13 @@ function esc(s: string): string {
  *  f index.html 落在 workDir 根
  */
 export function renderHostHtml(input: HostTemplateInput): string {
-  const { plan, instances, scriptFiles, extraCss } = input
+  const { plan, instances, scriptFiles, extraCss, layerFilter } = input
+  const fontFacts = input.fontFacts ?? []
+  const subframe = input.subframe === true
+  // 分层页的页面底色必须透明：不透明底会把「其它层」当成黑色画进去，合成时无法分辨。
+  // 铺底层（backdrop）页保留底色——它就是整片页里那块不可见的整帧背景。
+  const transparentPage = layerFilter !== undefined && layerFilter !== 'backdrop'
+  const pageBg = transparentPage ? 'transparent' : '#000'
   const themeTokens = input.themeTokens ?? {}
   const media = input.media ?? []
   const faults = input.faults ?? []
@@ -106,7 +148,14 @@ export function renderHostHtml(input: HostTemplateInput): string {
   const stageChildren = instances
     .map((i, n) => {
       const id = '__inst_' + n
-      const dataAttr = ' data-instance="' + esc(i.instancePath) + '"'
+      // 捕获层标识只写进**分层页**：整片页的实例标记保持逐字不变（UT-HOST-01 的对照条件）。
+      // 分层页用 CSS 决定「哪一层可见」，不自造第二条绘制路径。
+      const layerOf = i.hostLayer ?? (i.layer === 1 ? 'three' : i.layer === 2 ? 'pixi' : 'dom')
+      const dataAttr =
+        ' data-instance="' +
+        esc(i.instancePath) +
+        '"' +
+        (layerFilter !== undefined ? ' data-fg-layer="' + layerOf + '"' : '')
       if (!i.rect && !i.layout)
         return '<div class="__inst" id="' + id + '"' + dataAttr + ' style="z-index:' + String(i.layer) + '"></div>'
       const box = i.rect ?? { x: 0, y: 0, w: plan.compositionWidth, h: plan.compositionHeight }
@@ -170,14 +219,17 @@ export function renderHostHtml(input: HostTemplateInput): string {
   return [
     '<!doctype html>',
     '<html lang="en"><head><meta charset="utf-8">',
+    ...(input.captureSubdir ? ['<base href="../">'] : []),
     preload,
     '<style>',
-    'html,body{margin:0;padding:0;background:#000;overflow:hidden}',
+    'html,body{margin:0;padding:0;background:' + pageBg + ';overflow:hidden}',
     '#__stage{position:relative;width:' +
       plan.compositionWidth +
       'px;height:' +
       plan.compositionHeight +
-      'px;overflow:hidden;background:#000}',
+      'px;overflow:hidden;background:' +
+      pageBg +
+      '}',
     '.__inst{position:absolute;inset:0;width:100%;height:100%}',
     // rect/layout 的摆位盒：只在声明了 rect 或 layout 时才出现在标记里（缺省标记不变）
     '.__box{position:absolute;overflow:hidden}',
@@ -186,10 +238,27 @@ export function renderHostHtml(input: HostTemplateInput): string {
     // 它不遮挡 three(1) / pixi(2) / DOM(3)；要「盖住」就用组件自己的元素，那才是覆盖。
     '#__backdrop{position:absolute;inset:0;z-index:0}',
     extraCss,
+    // 分层页的底色覆盖放在主题 CSS 之后：主题里的 body 背景不能把「透明底」又填回去。
+    // 分层页只显示这一层：其它实例隐藏但**照常绘制**（ctx.fill 写的是铺底容器，
+    // 跳过绘制会让 backdrop 页拿不到主题铺底）。!important 压过 drawAt 写的行内 visibility。
+    // 整片页不产这条规则（样式表逐字不变）。
+    ...(layerFilter !== undefined
+      ? [
+          'html,body,#__stage{background:' +
+            pageBg +
+            ' !important}' +
+            (layerFilter === 'backdrop'
+              ? '.__inst{visibility:hidden !important}'
+              : '.__inst:not([data-fg-layer="' + layerFilter + '"]){visibility:hidden !important}') +
+            (layerFilter !== 'backdrop' ? '#__backdrop{display:none !important}' : '')
+        ]
+      : []),
     '</style></head><body>',
     '<main id="__root"' + rootAttrs + '>',
     '  <div id="__stage">',
-    '    <div id="__backdrop"></div>',
+    layerFilter !== undefined && layerFilter !== 'backdrop'
+      ? '    <div id="__backdrop" style="display:none"></div>'
+      : '    <div id="__backdrop"></div>',
     stageChildren,
     ...media.map(
       (m) =>
@@ -211,7 +280,19 @@ export function renderHostHtml(input: HostTemplateInput): string {
     scripts,
     assetMapScript,
     '<script>',
-    bootstrap(plan, instances, faults, themeTokens, input.customPrimitives ?? []),
+    bootstrap(
+      plan,
+      instances,
+      faults,
+      themeTokens,
+      input.customPrimitives ?? [],
+      input.cameraTrack,
+      input.responseTrack,
+      input.candidate === true,
+      input.layerFilter,
+      fontFacts,
+      subframe
+    ),
     '</script>',
     '</body></html>',
     ''
@@ -223,7 +304,13 @@ function bootstrap(
   instances: HostInstance[],
   faults: CompileFault[],
   themeTokens: Record<string, string>,
-  customPrimitives: Array<{ file: string; globalName: string }> = []
+  customPrimitives: Array<{ file: string; globalName: string }> = [],
+  cameraTrack: HostTemplateInput['cameraTrack'] = undefined,
+  responseTrack: HostTemplateInput['responseTrack'] = undefined,
+  candidate = false,
+  _layerFilter: CaptureLayerId | undefined = undefined,
+  fontFacts: FontFactForPage[] = [],
+  subframe = false
 ): string {
   const data = instances.map((i) => ({
     p: i.instancePath,
@@ -236,6 +323,8 @@ function bootstrap(
     slots: i.slots,
     a: i.allowedTokens,
     ...(i.rect ? { r: i.rect } : {}),
+    // A03：响应值按绝对帧注入（窗口外的帧没有键 → ctx.response 为 null，不是 0）
+    ...(responseTrack && responseTrack[i.instancePath] ? { rsp: responseTrack[i.instancePath] } : {}),
     ...(i.three ? { t: i.three } : {}),
     ...(i.pixi ? { x: i.pixi } : {})
   }))
@@ -243,12 +332,30 @@ function bootstrap(
     '(function(){',
     '  var FPS = ' + plan.fps + ';',
     '  var DURATION = ' + plan.durationFrames + ';',
+    // A03：镜头尺度参照解出的逐帧位姿。没有它时这一行是 null，相机仍由组件自己管。
+    '  var CAMERA_TRACK = ' + JSON.stringify(cameraTrack ?? null) + ';',
+    // EXT-09：盒体效果的相机前提只按**该实例的活动帧窗口**取位姿：窗口外的相机运动与这一帧无关，
+    // 拿整片相机轨去拒绝会误杀别的段落。window 为 null（没有相机轨）时整段前提校验跳过。
+    '  var CAMERA_POSES = CAMERA_TRACK ? function (s, e) { var out = []; for (var cf = s; cf < e; cf++) { var cp = CAMERA_TRACK[cf]; if (cp) out.push({ frame: cf, position: cp.position, target: cp.target, fov: cp.fov }); } return out; } : null;',
+    // EXT-09：前提被违反的盒体效果升级成「出帧前失败」——不进成片，也不静默空画面。
+    '  var FATAL = null;',
+    '  function fatal(e) { var m = String((e && e.message) || e || ""); if (m.indexOf("E_BOX_EFFECTS:") === 0 && !FATAL) FATAL = e; throw e; }',
     // 合成画幅是「没有实例面板」时的唯一兜底（§4.3 C4：组件不持有绝对面板常量）
     '  var COMP_W = ' + plan.compositionWidth + ';',
     '  var COMP_H = ' + plan.compositionHeight + ';',
     // 栅格通道的页面 API（vendor/raster.min.js）；没有声明 pixi 的工程里它是 null，组件 mount 期显式失败
     '  var RASTER_API = window.__renderSdkRaster && window.__renderSdkRaster.api ? window.__renderSdkRaster.api : null;',
     '  var THEME = ' + JSON.stringify(themeTokens) + ';',
+    '  var CANDIDATE = ' + (candidate ? 'true' : 'false') + ';',
+    // DOM 原子（D1/D2）：组件只能声明盒子，宿主创建元素；候选面不向组件暴露宿主元素
+    '  ' + DOM_ATOM_PAGE_INLINE,
+    // 候选面的每实例状态袋：不是宿主元素；任何 DOM 访问立即抛 E_HOST_HANDLE_REMOVED
+    '  function __fgState() {',
+    '    var s = {};',
+    '    var blocked = { innerHTML: 1, outerHTML: 1, innerText: 1, textContent: 1, style: 1, classList: 1, dataset: 1, appendChild: 1, insertAdjacentHTML: 1, insertAdjacentText: 1, insertBefore: 1, removeChild: 1, replaceChild: 1, querySelector: 1, querySelectorAll: 1, getContext: 1, getBoundingClientRect: 1, setAttribute: 1, getAttribute: 1, removeAttribute: 1, addEventListener: 1, removeEventListener: 1, append: 1, prepend: 1, after: 1, before: 1, remove: 1, children: 1, firstChild: 1, parentNode: 1, clientWidth: 1, clientHeight: 1, offsetWidth: 1, offsetHeight: 1 };',
+    '    function guard(k) { if (blocked[k]) throw new Error("E_HOST_HANDLE_REMOVED: " + String(k) + " is not available in the candidate surface; use ctx.dom boxes") }',
+    '    return new Proxy(s, { set: function (t, k, v) { guard(k); t[k] = v; return true }, get: function (t, k) { guard(k); return t[k] } })',
+    '  }',
     // 统一渲染段（D8 / §9-7）：采样格按模态取（DOM=4，three/pixi=1），采样点位置固定（整数 4×4 网格，不随机）。
     // **单行是硬约束**：宿主的结构行数已贴着 G7 的 300 行线，多行贴进去会把既有工程推过去（见 supersample.ts）。
     '  var SUPERSAMPLE = ' +
@@ -266,22 +373,27 @@ function bootstrap(
     '  var PRIM_NS = PRIM_PAGE ? PRIM_PAGE.ns : {};',
     '  var PRIM_FAILURES = [];',
     '  if (!PRIM_PAGE) PRIM_FAILURES.push("E_PRIM_VENDOR_MISSING: vendor/primitives.min.js must load before the host script");',
-    '  var CUSTOM_PRIMITIVES = ' + JSON.stringify(customPrimitives) + ';',
-    '  if (PRIM_PAGE) {',
-    '    for (var cpi = 0; cpi < CUSTOM_PRIMITIVES.length; cpi++) {',
-    '      var cps = window[CUSTOM_PRIMITIVES[cpi].globalName];',
-    '      var cpo = cps && (cps.default || cps.primitive || cps);',
-    '      if (!cpo || typeof cpo !== "object") { PRIM_FAILURES.push("E_PRIM_MODULE_EMPTY: " + CUSTOM_PRIMITIVES[cpi].file + " has no default export { name, kind, fn }"); continue; }',
-    '      var cpr = PRIM_PAGE.register(cpo);',
-    '      if (!cpr.ok) {',
-    '        var cprec = { file: CUSTOM_PRIMITIVES[cpi].file, code: cpr.code, message: cpr.message };',
-    '        PRIM_FAILURES.push(cpr.code + ": " + cpr.message);',
-    '        console.error("__renderSdk:primitive-register-failed " + JSON.stringify(cprec));',
-    '      } else {',
-    '        console.info("__renderSdk:primitive " + JSON.stringify({ name: cpr.name, file: CUSTOM_PRIMITIVES[cpi].file }));',
-    '      }',
-    '    }',
-    '  }',
+    // 候选面没有作者原语执行能力：整段注册代码不出现（生产面保留）
+    ...(candidate
+      ? []
+      : [
+          '  var CUSTOM_PRIMITIVES = ' + JSON.stringify(customPrimitives) + ';',
+          '  if (PRIM_PAGE) {',
+          '    for (var cpi = 0; cpi < CUSTOM_PRIMITIVES.length; cpi++) {',
+          '      var cps = window[CUSTOM_PRIMITIVES[cpi].globalName];',
+          '      var cpo = cps && (cps.default || cps.primitive || cps);',
+          '      if (!cpo || typeof cpo !== "object") { PRIM_FAILURES.push("E_PRIM_MODULE_EMPTY: " + CUSTOM_PRIMITIVES[cpi].file + " has no default export { name, kind, fn }"); continue; }',
+          '      var cpr = PRIM_PAGE.register(cpo);',
+          '      if (!cpr.ok) {',
+          '        var cprec = { file: CUSTOM_PRIMITIVES[cpi].file, code: cpr.code, message: cpr.message };',
+          '        PRIM_FAILURES.push(cpr.code + ": " + cpr.message);',
+          '        console.error("__renderSdk:primitive-register-failed " + JSON.stringify(cprec));',
+          '      } else {',
+          '        console.info("__renderSdk:primitive " + JSON.stringify({ name: cpr.name, file: CUSTOM_PRIMITIVES[cpi].file }));',
+          '      }',
+          '    }',
+          '  }'
+        ]),
     '  var ASSETS = window.__renderSdkAssets || Object.create(null);',
     '  window.__renderSdkAssetLoads = window.__renderSdkAssetLoads || [];',
     // 资产取用唯一入口：只接受清单里的逻辑路径，未声明即抛错（不回落、不拼路径）
@@ -297,7 +409,8 @@ function bootstrap(
     // 等于在顶层画一张不透明整帧色块，会把下面的 three / pixi 层整层盖掉（CT-RASTER-03 的成因）。
     '  var BACKDROP = document.getElementById("__backdrop");',
     '  var components = {};',
-    '  window.__renderSdk = { instances: INSTANCES, components: components, frame: -1, themeViolations: [], authoringDegraded: (window.__renderSdk && window.__renderSdk.authoringDegraded) || [], renderCounts: (window.__renderSdk && window.__renderSdk.renderCounts) || {}, drawCounts: {} };',
+    // 候选面不把实例记录（含宿主元素）挂到页全局：组件只能拿状态袋与 ctx.dom
+    '  window.__renderSdk = { instances: INSTANCES, components: CANDIDATE ? Object.create(null) : components, frame: -1, themeViolations: [], authoringDegraded: (window.__renderSdk && window.__renderSdk.authoringDegraded) || [], renderCounts: (window.__renderSdk && window.__renderSdk.renderCounts) || {}, drawCounts: {} };',
     // authoring 双通道（D5）：声明在这里、装配在 mount/ctx 两处，降级一律走 authoringDegraded 通道。
     // 通道源码压成一行：宿主结构行数贴着 G7 的 300 行线（见 authoring-channel.ts）。
     '  var AUTHORING_API = window.__renderSdkAuthoring || (window.__renderSdkAuthoringVendor && window.__renderSdkAuthoringVendor.install ? window.__renderSdkAuthoringVendor.install(window) : null);',
@@ -324,13 +437,13 @@ function bootstrap(
     '    if (!c || !el) continue;',
     '    var threeApi = null;',
     '    if (inst.t && THREE_RT) {',
-    '      try { threeApi = THREE_RT.create(el, inst.t); } catch (err3) { console.error("three adapter failed", inst.p, err3 && err3.message); }',
+    '      try { threeApi = THREE_RT.create(el, inst.t, CAMERA_POSES ? CAMERA_POSES(inst.s, inst.e) : null); } catch (err3) { console.error("three adapter failed", inst.p, err3 && err3.message); }',
     '    }',
     '    var pixiApi = null;',
     '    if (inst.x && PIXI_RT) {',
     '      try { pixiApi = PIXI_RT.create(el, inst.x); } catch (errP) { console.error("pixi adapter failed", inst.p, errP && errP.message); }',
     '    }',
-    '    components[inst.p] = { c: c, el: el, inst: inst, threeApi: threeApi, pixiApi: pixiApi, ss: supersampleFor(inst.m), draws: 0, renders: 0, theme: guardTheme(THEME, inst.a, inst.p) };',
+    '    components[inst.p] = { c: c, el: el, state: __fgState(), inst: inst, threeApi: threeApi, pixiApi: pixiApi, ss: supersampleFor(inst.m), draws: 0, renders: 0, domNodes: {}, vectors: [], theme: guardTheme(THEME, inst.a, inst.p) };',
     '  }',
     '  function threeExtras(o) {',
     '    if (!o.threeApi) return {}',
@@ -341,6 +454,9 @@ function bootstrap(
     '      shader: function (spec) { return o.threeApi.shader(spec) },',
     '      light: function (kind) { return o.threeApi.light(kind) },',
     '      post: function (kind) { return o.threeApi.post(kind) },',
+    '      boxEffects: function (spec) { try { return o.threeApi.attachBoxEffects(spec); } catch (e3b) { fatal(e3b); return null; } },',
+    // 受控矢量原子层（EXT-08）：声明 → 受控原子 → 受控栅格表面 → 可信纹理进 three
+    '      vectorLayer: function (spec) { return o.threeApi.vectorLayer(spec,{fps:FPS,frames:o.inst.e-o.inst.s}) },',
     // 加载器只在 mount 期可用：模型/贴图/环境都由受控入口创建，组件不自己 new 加载器
     '      model: function (url) { return o.threeApi.loadModel(url) },',
     '      texture: function (url, role) { return o.threeApi.loadTexture(url, role) },',
@@ -350,29 +466,39 @@ function bootstrap(
     '      scene3d: SCENE3D && typeof SCENE3D.bind === "function" ? SCENE3D.bind(o.theme, { onDegraded: authoringNote }) : SCENE3D',
     '    }',
     '  }',
-    // pixi 通道的受控入口（设计 §8.2）：应用 / 舞台 / 受控滤镜 / 色值。组件不自建画布、不 new 应用。
+    // pixi 通道的受控入口（设计 §8.2）：应用 / 舞台 / 受控滤镜 / 色值 / 受控纹理源。组件不自建画布、不 new 应用。
     '  function pixiExtras(o) {',
     '    if (!o.pixiApi) return {}',
     '    return {',
     '      pixi: {',
     '        app: o.pixiApi.app, stage: o.pixiApi.stage, PIXI: o.pixiApi.PIXI,',
     '        filter: function (name) { return o.pixiApi.filter(name) },',
-    '        color: function (token) { return o.pixiApi.color(token) }',
+    '        color: function (token) { return o.pixiApi.color(token) },',
+    // 受控纹理源（pixi.texture-source）：画布/纹理/精灵由适配器持有，组件只写像素缓冲
+    '        texture: function (spec) { return o.pixiApi.texture(spec) }, vectorLayer: function(spec){return o.pixiApi.vectorLayer(spec,{fps:FPS,frames:o.inst.e-o.inst.s})}',
     '      }',
     '    }',
     '  }',
+    // QP3-04：f 可以是**小数帧时**（子帧页）。整数键的查表（相机轨）必须落到帧号，
+    // 而 ctx 的 frameIndex / filmTime 保留真实时间——四舍五入会把子帧渲染成同一整数帧。
     '  function drawAt(f) {',
+    ...(subframe ? ['    /*FG_EXPOSURE_TIME*/'] : []),
     '    window.__renderSdk.frame = f;',
+    '    var fk = Math.floor(f);',
     '    for (var k in components) {',
     '      var o = components[k];',
     '      var active = f >= o.inst.s && f < o.inst.e;',
-    '      o.el.style.visibility = active ? \"visible\" : \"hidden\";',
+    '      o.el.style.visibility = active ? "visible" : "hidden";',
     '      if (!active) continue;',
-    '      o.draws++;',
+    '      o.draws++; o.vectors.forEach(function(draw){draw(f-o.inst.s)});',
     '      window.__renderSdk.drawCounts[o.inst.p] = o.draws;',
     '      try {',
     '        o.c.drawAt(ctxFor(o, f));',
     '      } catch (err) { console.error("drawAt failed", k, err && err.message); }',
+    // EXT-09：盒体效果前提被违反时，这一帧不许出——静默空画面不能进成片。
+    '      if (FATAL) throw FATAL;',
+    // A03：位姿在组件 drawAt 之后、render 之前应用——声明的相机轨迹赢过组件自设的相机（压成一行，贴住宿主行数预算）。
+    '      if (o.threeApi && CAMERA_TRACK) { var pz = CAMERA_TRACK[fk]; if (pz) { o.threeApi.camera.position.set(pz.position[0], pz.position[1], pz.position[2]); o.threeApi.camera.lookAt(pz.target[0], pz.target[1], pz.target[2]); if (typeof pz.fov === "number") { o.threeApi.camera.fov = pz.fov; o.threeApi.camera.updateProjectionMatrix(); } } }',
     '      if (o.threeApi) {',
     '        try { o.threeApi.render(f - o.inst.s); } catch (err4) { console.error("three render failed", k, err4 && err4.message); }',
     '      }',
@@ -385,22 +511,23 @@ function bootstrap(
     '        console.info("__renderSdk:render-count " + JSON.stringify({ instance: o.inst.p, draws: o.draws, renders: o.renders }));',
     '      }',
     '    }',
-    '  }',
+    '    if (FONTS && FONTS.length) __fgCheckFontCoverage(); }',
     // mount 可以是异步（§3.4）：返回的 Promise 必须被收集，失败归因到组件，不吞掉
     '  var mounts = [];',
     '  for (var pf = 0; pf < PRIM_FAILURES.length; pf++) mounts.push(Promise.reject(new Error("primitive registration failed: " + PRIM_FAILURES[pf])));',
     '  function runMount(o2) {',
     '    if (typeof o2.c.mount !== "function") return Promise.resolve();',
     // fps 的唯一来源是计划（plan.fps）；烘焙要固定步长 dt = 1/fps（设计 §6.3），组件不应自己猜
-    '    var extras = { instanceSeed: o2.inst.seed, slots: o2.inst.slots, primitives: PRIMS, prim: PRIM_NS, fps: FPS,',
+    '    var extras = { instanceSeed: o2.inst.seed, slots: o2.inst.slots, primitives: PRIMS, prim: PRIM_NS, fps: FPS, dom: __fgDomApi(o2.el, o2.domNodes),',
     '      rect: o2.inst.r || null, composition: { width: COMP_W, height: COMP_H }, raster: RASTER_API, authoring: AUTHORING_MOUNT,',
     '      supersample: o2.ss || null };',
+    '    if(CANDIDATE) extras.dom.vectorLayer=function(spec){var r=o2.inst.r; var draw=window.__renderSdkVector.mountVector(o2.el,spec,function(token){return o2.theme[token]},FPS,o2.inst.e-o2.inst.s,r?r.w:COMP_W,r?r.h:COMP_H); if(draw)o2.vectors.push(draw)};',
     '    var tx = threeExtras(o2);',
     '    for (var key in tx) extras[key] = tx[key];',
     '    var px = pixiExtras(o2);',
     '    for (var kp in px) extras[kp] = px[kp];',
     '    extras.asset = function (logicalPath) { return resolveAsset(o2.inst.cid, logicalPath, o2.inst.p); };',
-    '    return Promise.resolve().then(function () { return o2.c.mount(o2.el, extras); }).then(function () {}, function (err2) {',
+    '    return Promise.resolve().then(function () { return o2.c.mount(CANDIDATE ? o2.state : o2.el, extras); }).then(function () {}, function (err2) {',
     '      console.error("mount failed", o2.inst.p, err2 && err2.message);',
     '      throw new Error("mount failed: " + o2.inst.p + ": " + String((err2 && err2.message) || err2));',
     '    });',
@@ -422,9 +549,14 @@ function bootstrap(
     // 未知名字由 det.ease 抛 E_EASE_UNKNOWN：drawAt 的 catch 会把它变成该实例本帧的失败日志，
     // 而不是静默画出 inOut。
     '  function rng(seed) { var s = seed >>> 0; return function () { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296 } }',
-    '  window.__renderSdk.rawCalls = []',
-    // 通道标记：有了它才能把「观察到 0 次」与「没有观测通道」区分开（G29② 不得把缺失当 0）。
-    '  console.info("__renderSdk:raw-calls-channel")',
+    // 候选面没有作者 raw 通道：观测通道与 ctx.raw 一起移除（G29 只在生产面消费 rawCalls）
+    ...(candidate
+      ? []
+      : [
+          '  window.__renderSdk.rawCalls = []',
+          // 通道标记：有了它才能把「观察到 0 次」与「没有观测通道」区分开（G29② 不得把缺失当 0）。
+          '  console.info("__renderSdk:raw-calls-channel")'
+        ]),
     '  function ctxFor(o, f) {',
     '    var el = o.el',
     '    var rand = rng(o.inst.seed + (f - o.inst.s))',
@@ -435,8 +567,16 @@ function bootstrap(
     '      window.__renderSdk.themeViolations.push({ instance: o.inst.p, token: role })',
     '      if (window.__renderSdk.themeViolations.length <= 20) console.warn("__renderSdk:theme-violation " + JSON.stringify({ instance: o.inst.p, token: role }))',
     '    }',
+    // A03：声明曲线解出的响应值（按绝对帧）；窗口外为 null——没有声明就是没有，不拿 0 冒充
+    '    var rsp = o.inst.rsp && o.inst.rsp[f] ? o.inst.rsp[f] : null',
     '    var ctx = {',
-    '      frameIndex: f - o.inst.s, filmTime: f / FPS, fps: FPS, instanceSeed: o.inst.seed, slots: o.inst.slots, el: el, theme: o.theme,',
+    ...(candidate
+      ? [
+          '      frameIndex: f - o.inst.s, filmTime: f / FPS, fps: FPS, frames: o.inst.e - o.inst.s + 1, instanceSeed: o.inst.seed, slots: o.inst.slots, el: o.state, dom: __fgDomApi(el, o.domNodes), theme: o.theme, response: rsp,'
+        ]
+      : [
+          '      frameIndex: f - o.inst.s, filmTime: f / FPS, fps: FPS, frames: o.inst.e - o.inst.s + 1, instanceSeed: o.inst.seed, slots: o.inst.slots, el: el, dom: __fgDomApi(el, o.domNodes), theme: o.theme, response: rsp,'
+        ]),
     '      style: function (role) { noteRole(role); return cssVar(role) },',
     '      fill: function (role) { noteRole(role); if (BACKDROP) BACKDROP.style.background = cssVar(role) },',
     '      stroke: function (role, w) { noteRole(role); if (el) { el.style.borderColor = cssVar(role); el.style.borderWidth = (typeof w === "number" ? w : 1) + "px"; el.style.borderStyle = "solid" } },',
@@ -446,6 +586,7 @@ function bootstrap(
     '      shader: function (spec) { return o.threeApi ? o.threeApi.shader(spec) : null },',
     '      light: function (kind) { return o.threeApi ? o.threeApi.light(kind) : null },',
     '      post: function (kind) { return o.threeApi ? o.threeApi.post(kind) : {} },',
+    '      boxEffects: function (spec) { if (!o.threeApi) return null; try { return o.threeApi.attachBoxEffects(spec); } catch (e3b) { fatal(e3b); return null; } },',
     '      primitives: PRIMS,',
     '      prim: PRIM_NS,',
     '      rect: o.inst.r || null,',
@@ -455,19 +596,23 @@ function bootstrap(
     '      supersample: o.ss || null,',
     // L1 只给纯查询：挂载期的 solve 通道不进 ctx（drawAt 里重算几何 = 每帧重建，D5 禁止）
     '      authoring: __fgAuthoringQuery(AUTHORING_API),',
-    '      pixi: o.pixiApi ? { app: o.pixiApi.app, stage: o.pixiApi.stage, PIXI: o.pixiApi.PIXI, filter: function (name) { return o.pixiApi.filter(name) }, color: function (token) { return o.pixiApi.color(token) } } : null,',
+    '      pixi: o.pixiApi ? { app: o.pixiApi.app, stage: o.pixiApi.stage, PIXI: o.pixiApi.PIXI, filter: function (name) { return o.pixiApi.filter(name) }, color: function (token) { return o.pixiApi.color(token) }, texture: function (spec) { return o.pixiApi.texture(spec) } } : null,',
     '      ease: function (name, t) { return PRIM_NS.det.ease(name, t) },',
     '      random: function () { return rand() },',
-    '      raw: function (why) {',
-    '        var rec = { instance: o.inst.p, frame: f, why: String(why) };',
-    '        try {',
-    '          var st = String(new Error().stack || "");',
-    '          var m = st.match(/components.([A-Za-z0-9@._-]+[.]js):([0-9]+):([0-9]+)/);',
-    '          if (m) rec.at = "components/" + m[1] + ":" + m[2] + ":" + m[3];',
-    '        } catch (e) {}',
-    '        window.__renderSdk.rawCalls.push(rec);',
-    '        if (window.__renderSdk.rawCalls.length <= 20) console.info("__renderSdk:raw-call " + JSON.stringify(rec));',
-    '      }',
+    ...(candidate
+      ? []
+      : [
+          '      raw: function (why) {',
+          '        var rec = { instance: o.inst.p, frame: f, why: String(why) };',
+          '        try {',
+          '          var st = String(new Error().stack || "");',
+          '          var m = st.match(/components.([A-Za-z0-9@._-]+[.]js):([0-9]+):([0-9]+)/);',
+          '          if (m) rec.at = "components/" + m[1] + ":" + m[2] + ":" + m[3];',
+          '        } catch (e) {}',
+          '        window.__renderSdk.rawCalls.push(rec);',
+          '        if (window.__renderSdk.rawCalls.length <= 20) console.info("__renderSdk:raw-call " + JSON.stringify(rec));',
+          '      }'
+        ]),
     '    }',
     '    if (o.threeApi) {',
     '      ctx.three = window.THREE',
@@ -478,14 +623,24 @@ function bootstrap(
     '  }'
   ]
 
+  // 先登记字体加载，再构建和注册时间线。没有字体时不注入测量逻辑。
+  lines.push(
+    fontFacts.length
+      ? '  var FONTS = ' + JSON.stringify(fontFacts) + ';' + FONT_READY_INLINE + ' __fgAwaitFonts(FONTS);'
+      : '  var FONTS = [];'
+  )
   if (faults.includes('no-notimeline')) {
     lines.push(
       '  var tl = { paused: true, time: function(){ return 0; }, duration: function(){ return DURATION / FPS; }, pause: function(){}, seek: function(){}, progress: function(){ return 0; }, kill: function(){} };'
     )
   } else {
     lines.push('  var state = { t: 0 };')
+    // 子帧页：不把时间折叠到整数帧（QP3-04 的「不用同一整数帧冒充子帧」）；
+    // 整片页保持原样，逐字不变。
     lines.push(
-      '  var tl = gsap.timeline({ paused: true, onUpdate: function(){ drawAt(Math.round(tl.time() * FPS)); } });'
+      subframe
+        ? '  var tl = gsap.timeline({ paused: true, onUpdate: function(){ drawAt(tl.time() * FPS); } });'
+        : '  var tl = gsap.timeline({ paused: true, onUpdate: function(){ drawAt(Math.round(tl.time() * FPS)); } });'
     )
     lines.push('  tl.to(state, { t: 1, duration: DURATION / FPS, ease: "none" });')
     lines.push('  window.__timelines = {};')
@@ -503,6 +658,8 @@ function bootstrap(
   lines.push('      console.error("__renderSdk:ready-failed " + JSON.stringify(r.failures));')
   lines.push('      throw new Error("__ready failed: " + r.failures.join(" | "));')
   lines.push('    }')
+  // QP3-05：首帧画完立刻用**实际渲染出的文本**验字形覆盖（浏览器自己的字体引擎判），
+  // 缺字不静默交给兜底字体；没有声明字体时这一步不执行。
   lines.push('    drawAt(0);')
   lines.push('    return true;')
   lines.push('  });')

@@ -3,7 +3,7 @@
   "id": "shot.sprite-runner",
   "version": "1.0.0",
   "granularity": "shot",
-  "modality": "dom",
+  "modality": "mixed",
   "inputs": [
     {
       "name": "label",
@@ -18,7 +18,8 @@
       "color.surface",
       "color.text",
       "color.accent",
-      "color.muted"
+      "color.muted",
+      "type.family.body"
     ],
     "optional": []
   },
@@ -61,13 +62,13 @@
     }
   },
   "capabilities": {
-    "requiresWebGL": false,
+    "requiresWebGL": true,
     "requiresThree": false,
-    "requiresPixi": false,
-    "perFrameRender": false
+    "requiresPixi": true,
+    "perFrameRender": true
   },
   "drawContract": {
-    "perFrameRender": false,
+    "perFrameRender": true,
     "awaitReady": true,
     "deterministic": true
   },

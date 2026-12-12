@@ -1,0 +1,86 @@
+# FrameGantry SDK 1.0（候选，只读安装自述）
+
+本文件随包安装，描述 **qpa/1.1.0 装配契约** 这一个入口。引擎事实（阶段、求解级别、原子目录、字段与空值口径）以包内运行时生成的 `DESCRIBE.json` 为准（由 `describe()` 的同一份数据导出），本文不复制它。
+
+## 入口
+
+- 唯一 CLI：`framegantry <render|preflight> --assembly <file.json> [--out <dir>] [--json]`；`inspect` 是显式诊断，不是入口。
+- 唯一 SDK 面：`compileAssembly`（强制候选面）/ `renderArtifact` / `buildHyperframesArgv` / `inspectFilm` / `describe` / `checkDoc` / `loadTheme` / `SdkError` / `RefuseError` / `InternalError`。
+- 没有 `--project` / `--stdin` / `--components-dir` / `--primitive`；没有发布门禁编排（候选装配链只返回 12）。
+- 退出码：0 体检完成；11 图不可解释/被移除组件；12 捕获成功但不可标合格；20 用法错；13 成片不可解码（inspect）。
+
+## 根的顺序与合并规则
+
+**工程根 = 当前工作目录（`process.cwd()`），不是装配图文件所在目录**（候选 CLI 与旧 Project 入口同一条口径；实测从别的目录用同一份装配图渲染会报 `E_ASM_COMPONENT_MISSING`）。
+
+一个组件 id 只从一处取用，不合并、不覆盖：
+
+1. 工程根的 `components/`（如存在）——与随包根同 id 时以工程根为准。
+2. 随包根 `node_modules/@framegantry/sdk/components`。
+3. 装配图 `roots.extras`（相对工程根解析；必须落在工程根内部，否则 `E_ASM_ROOT_OUTSIDE`）是**补充层**，只提供上面两处都没有的 id。同一 id 在额外根与工程根/随包根同时出现即 `E_ASM_ROOT_CONFLICT`（不是覆盖）；两个额外根同时提供同一 id、或同一根里出现两份同 id，也各自拒绝。
+
+实测（`out/quality-convergence/QP4/cand-18/roots/`）：只有额外根提供时出帧用的是额外根那一份；工程根与随包根同 id 时用工程根；额外根与任一已有根同 id 一律退出 11。
+
+装配图不在当前工作目录时，组件不会从装配图旁边找：请在工程根目录运行，或把装配图移到工程根，或把项目组件根写进 `roots.extras`（同样必须在工程根内）。3D/游戏/主题不改变上述顺序；旧 Project 输入不再解析。
+
+## 组件表达
+
+- 一个节点 = `{ path, component:{id,version}, stage, slots?, children?, startFrame?, durationFrames?, rect? }`；`path` 在树内唯一。
+- `slots` 键必须在该组件清单 `inputs` 里；类型/范围在声明期拒绝（未知键不静默忽略）。
+- `children` 只用于清单声明了容器的组件；实例路径按树位置规范化。
+- 被移除的旧组件：见包内 `components/registry/rejected.json`（id、原因、缺哪个原子、归属工作项）；引用即 11。
+
+## 帧、时间与坐标
+
+- `composition.durationFrames` 是绝对帧数；`fps` 唯一来源是计划。
+- 实例 `startFrame` 是绝对帧起点，`durationFrames` 是长度；镜头的 `from/to` 是绝对帧闭区间（响应窗口同为闭区间）。
+- 组件 `ctx.frameIndex` 是**实例内**偏移；`filmTime` 是绝对秒。
+- 坐标单位：DOM 为合成画幅像素；three 为声明场景单位（`scale.unit` 只是标签，不做米制换算）。
+
+## 资产与主题
+
+- 资产由 `manifest.assets[].path` 声明，`ctx.asset(logicalPath)` 取用；未声明即拒绝。
+- 外观只来自主题 token；候选面不向组件暴露宿主元素或作者 raw，DOM 内容只能经 `ctx.dom` 声明：`tree`（**dom.declared-tree** 原子，声明式元素树，叶子可取 `div/span/strong` 与 `svg/circle/line/path/polyline/rect/text`，带封闭的 style/attrs 白名单与 `samplePath(d)` 纯数学弧长采样（不读 DOM 布局）），`box`/`text` 是它的两条便捷糖；three/pixi 仍经 `opts.three` / `opts.pixi`。
+- 像素算子组件（栅格原子、粒子/精灵这类自画像素的 shot）不自己建画布：`ctx.pixi.texture({ width, height, x, y })`（**pixi.texture-source** 原子）由引擎持有画布/纹理/精灵与最近邻采样，组件只把一帧 rgba 缓冲交给 `commit(frame)`；尺寸或缓冲长度不符显式失败。
+- 这条入口是**只上传、不取图**：返回对象只有 `{ width, height, commit, dispose }`，没有 canvas、没有 2D/WebGL 上下文、没有采样模式开关。
+- `commit(image)` **只接受 `ctx.raster` 签发的图**：图像缓冲在引擎私有 WeakMap 里，`image.data` 是只读快照（写它不会回写）；结构相同但非引擎生成的 `{data,width,height}` 会被拒（`E_PIXI_TEXTURE_NOT_ENGINE_IMAGE`）。因此像素只能经 `ctx.raster` 的算子（几何、色阶、抖动、扫描线、曲率）产出，纹理源只负责上传。
+- CRT 曲率（**raster.crt** 的几何层）：`ctx.raster.crtCurvature(img, { curvature })`。`curvature = 1` 是中性（逐字节不变），`> 1` 是桶形鼓起（强度 = curvature − 1），`< 1` 按中性处理；采样越界按边缘外扩，只写面板内部。`atom.crt` 的 `curvature` 槽位可覆盖主题令牌 `raster.crt.curvature`。
+- 主题来自 `components/themes/<id>`；覆盖只接受 token 名。
+
+## 矢量层和逐帧采样
+
+在 DOM 组件的 `mount(state, opts)` 中声明沿折线移动的标记。主题和组件清单都要提供 `color.accent`，实例长度至少两帧。
+
+```js
+opts.dom.vectorLayer({
+  width: 320,
+  height: 180,
+  holdSeconds: 0,
+  atoms: [{
+    kind: 'marker',
+    points: [[20, 90], [60, 90], [300, 90]],
+    radius: 6,
+    fill: { kind: 'solid', token: 'color.accent' }
+  }]
+})
+```
+
+Pixi 使用 `await opts.pixi.vectorLayer(spec)`，three 使用 `await opts.vectorLayer(spec)`。DOM 按容器等比居中，Pixi 的位置是左上角，three 的位置是平面中心。三种入口都支持多轮廓 path、arc、命名面板间的 route、沿弧长的 marker 和 particles。可用 `clip: [x,y,w,h]` 裁剪，或用 `mask` 声明另一组原子，以其合成 alpha 作用于本层。遮罩和内容共享粒子预算。时钟由宿主根据实例起点和帧率提供，跳帧时重新计算。三维体积与遮挡仅支持显式世界盒。
+
+## 读取输出
+
+`renderArtifact` 返回的 `first.frames` 是原始捕获，`finalFrames.dir` 是最终序列目录。CLI 使用 `render --assembly ... --json` 返回的 `framesDir`。不要拼接固定的合成目录名。层组 LUT 只修改指定层的 RGB，按宿主顺序合成后再应用全片 LUT。涉及 DOM 或 Pixi 的层组及全片 LUT 必须声明 `includesDisplayReference: true`。捕获成功仍返回 12。
+
+主题声明的字体相对该主题目录解析，工程主题整体优先。浏览器负责文本成形与换行，声明字体缺字会报告 `E_FONT_GLYPH_MISSING`。HTML 盒尺寸使用样式，SVG 几何属性只适用于对应的图元。
+
+## 阶段与空值
+
+- 阶段由清单 `modality/capabilities` 决定；three 需要 `requiresThree`。未知阶段不换臂。
+- 求解级别 `solve.level` 的字段与预算见 `DESCRIBE.json`；解不出时不回落默认值。
+- 缺声明写 `null`/未声明，不填 0。
+
+## 拒绝与诊断
+
+- 装配拒绝抛 `RefuseError`（`E_ASM_*` / `E_COMPONENT_REMOVED`），CLI 退出 11，并给声明内指针与替代建议。
+- 成功也只返回 12（`status:"unverified"`、`deliverable:false`）；不产生发布合格结论。
+- `inspect --media <film>` 只读成片：0 完成 / 20 用法 / 13 不可解码；不改出片、不给门禁。

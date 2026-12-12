@@ -11,6 +11,12 @@ export interface MuxInput {
   outFile: string
   /** 段编码：每段首帧强制 IDR，否则 concat 后接缝处会多出可辨的预测残差 */
   forceKeyframeAtStart?: boolean
+  /**
+   * 全片作用域的 .cube（LUT 资产的唯一参数来源）。
+   * 给了就在编码滤镜链里加 lut3d：这一层包含 UI/字幕/视频（显示参考层），
+   * 所以调用方必须已经显式承认过这一点（声明侧的 includesDisplayReference）。
+   */
+  lutCube?: string | null
 }
 
 /**
@@ -34,6 +40,10 @@ export function encoderArgs(encodeSpec: EncodeSpec, fps: number): string[] {
     encodeSpec.colorPrimaries,
     '-color_trc',
     encodeSpec.colorTransfer,
+    // v1 显式写 limited range：yuv420p 下 ffmpeg 默认也是 tv，但「默认」不是「声明」，
+    // 读回码流时才不会靠猜。full range 不在 v1 的承诺里。
+    '-color_range',
+    'tv',
     // ffmpeg 8 的 -color_* 是容器级提示，h264 还需写进码流（否则 ffprobe 读不到 primaries/transfer）
     '-x264-params',
     'colorprim=' +
@@ -56,6 +66,7 @@ export function muxArgs(i: MuxInput): string[] {
   const pattern = join(i.framesDir, 'frame_%06d.png')
   const args = ['-hide_banner', '-nostats', '-y', '-framerate', String(i.fps), '-i', pattern]
   if (i.audio) args.push('-i', i.audio)
+  if (i.lutCube) args.push('-vf', 'lut3d=' + i.lutCube)
   args.push(...encoderArgs(i.encodeSpec, i.fps))
   args.push(...audioArgs(i.encodeSpec, i.audio !== null))
   if (i.forceKeyframeAtStart) args.push('-force_key_frames', '0')

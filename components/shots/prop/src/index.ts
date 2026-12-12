@@ -1,7 +1,11 @@
-// shot.prop：道具（台座 + 环 + 锥 + 球组成的程序化器物）——三维对象那一档里最基础的一枚。
+// shot.prop：道具（台座 + 环 + 顶件 + 球组成的程序化器物）——三维对象那一档里最基础的一枚。
 // 外观参数全部经 opts.material/light 从主题取（LINT-THEME-006/007）；运动只由 frameIndex 算出。
+// 声明输入 label = 顶件的形态（cone / sphere / cube）；未声明或未识别 = cone。
+// 三种顶件都 castShadow，投影与遮挡关系不随 label 丢失。
+const TOP = { cone: 'cone', spike: 'cone', sphere: 'sphere', ball: 'sphere', cube: 'cube', box: 'cube' }
+
 export default {
-  mount(el, opts) {
+  mount(el: any, opts: any) {
     const three = opts && opts.three
     const scene = opts && opts.scene
     const camera = opts && opts.camera
@@ -11,7 +15,6 @@ export default {
     opts.light('fill')
     opts.light('ambient')
 
-    // 台座与地面：几何尺寸是常量，材质与光照走受控入口
     const ground = new three.Mesh(new three.PlaneGeometry(14, 14), material('color.surface'))
     ground.receiveShadow = true
     ground.rotation.x = -Math.PI / 2
@@ -24,27 +27,35 @@ export default {
     pedestal.receiveShadow = true
     scene.add(pedestal)
 
-    // 器物：环 + 锥 + 球，三件绕同一轴心
+    const raw = opts && opts.slots && typeof opts.slots.label === 'string' ? opts.slots.label : ''
+    const top = TOP[raw.trim().toLowerCase() as keyof typeof TOP] ?? 'cone'
+
+    // 器物：环 + 顶件 + 球，三件绕同一轴心
     const body = new three.Group()
     body.position.y = 0.05
     const ring = new three.Mesh(new three.TorusGeometry(0.72, 0.1, 14, 40), material('color.accent'))
     ring.rotation.x = Math.PI / 2
     ring.castShadow = true
-    const cone = new three.Mesh(new three.ConeGeometry(0.42, 0.9, 24), material('color.text'))
-    cone.position.y = 0.55
-    cone.castShadow = true
+    const head =
+      top === 'sphere'
+        ? new three.Mesh(new three.SphereGeometry(0.45, 24, 18), material('color.text'))
+        : top === 'cube'
+          ? new three.Mesh(new three.BoxGeometry(0.72, 0.72, 0.72), material('color.text'))
+          : new three.Mesh(new three.ConeGeometry(0.42, 0.9, 24), material('color.text'))
+    head.position.y = 0.55
+    head.castShadow = true
     const core = new three.Mesh(new three.SphereGeometry(0.3, 20, 16), material('color.accent'))
     core.position.y = -0.18
     core.castShadow = true
-    body.add(ring, cone, core)
+    body.add(ring, head, core)
     scene.add(body)
 
     camera.position.set(0, 0.75, 5.2)
     camera.lookAt(0, 0.1, 0)
-    el.__prop = { body, ring, cone, camera }
+    el.__prop = { body, ring, head, camera, top }
   },
 
-  drawAt(ctx) {
+  drawAt(ctx: any) {
     const st = ctx.el && ctx.el.__prop
     if (!st) return
     const f = ctx.frameIndex % 48
@@ -52,7 +63,7 @@ export default {
     // 器物绕轴慢转：转一圈由帧号决定，不累加角速度
     st.body.rotation.y = t * Math.PI * 2
     st.ring.rotation.z = t * Math.PI * 4
-    st.cone.rotation.y = -t * Math.PI * 2
+    st.head.rotation.y = -t * Math.PI * 2
     // 相机做一次极轻的环绕：任意帧都可独立取回
     const orbit = Math.sin(t * Math.PI * 2) * 0.5
     st.camera.position.x = orbit

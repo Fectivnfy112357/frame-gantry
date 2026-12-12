@@ -1,0 +1,22 @@
+{
+  "identity-2": {
+    "sha256": "097f9d84cf87e8fb5b5eb8549f62cee0ef626cbbe5c1158184ab2b9decf90e33",
+    "dim": 2,
+    "bytes": 24
+  },
+  "swap-rg-2": {
+    "sha256": "f9370dc11716eacf95601a9aeeabded3e63a4ba1d669da772044f00c8d8b704c",
+    "dim": 2,
+    "bytes": 24
+  },
+  "desat-half-8": {
+    "sha256": "ee875b3e7572b72ac4407b812eca98fa5fedb42c8243fada101b6163446a5d03",
+    "dim": 8,
+    "bytes": 1536
+  },
+  "red-corner-2": {
+    "sha256": "21f047673457576a0f14751c6395aad30f704abc148e97a57fad9ab7b74354f3",
+    "dim": 2,
+    "bytes": 24
+  }
+}

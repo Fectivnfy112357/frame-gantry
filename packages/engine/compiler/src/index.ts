@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync, copyFileSync, existsSync, readFileSync } from 'node:fs'
+import { realpathSync, mkdirSync, writeFileSync, copyFileSync, existsSync, readFileSync } from 'node:fs'
 import { dirname, join, basename } from 'node:path'
 import { createRequire } from 'node:module'
 import { sha256Hex, manifestKey, digestOf } from '@framegantry/schema'
@@ -28,16 +28,51 @@ import {
 } from './adapters/pixi.ts'
 import { RASTER_ADAPTER_ENTRY, RASTER_VENDOR_FILE } from './adapters/raster.ts'
 import { planAssets, copyAssets, assetMapOf, requiredAssetUrls } from './assets.ts'
+import { assertAssetUsable } from './asset-support.ts'
+import { gradeDeclsFrom, resolveGradeDeclarations, resolveGradeChain } from './color/grade.ts'
+
+import { attachGradeChain } from './color/binding.ts'
+import {
+  CAPTURE_LAYER_ORDER,
+  LAYER_CAPTURE_VERSION,
+  attachLayerCaptureBinding,
+  layerPlanDigestOf
+} from '@framegantry/schema/internal/layers'
+import type { CaptureLayerId, LayerCaptureEntry } from '@framegantry/schema/internal/layers'
 import { renderHostHtml } from './host-template.ts'
+import { attachExposurePage } from './exposure-page.ts'
+import { coversCodepoint, readFontFacts } from './font-file.ts'
+import type { FontFactForPage } from './font-ready.ts'
+import type { ResponseFrameValue } from './response-track.ts'
 import { PRIMITIVES_VENDOR_FILE, resolvePrimitiveModules } from './primitives/custom.ts'
 import { computeClosure } from './closure.ts'
+import { sealCaptureIntoArtifact } from './credential.ts'
 import { scanPerFrameFullScreenGradient } from './lint-theme.ts'
 import type { CompileFault } from './host-template.ts'
 
 export { resolveTheme } from './theme-resolve.ts'
+export { compileAssembly, interpretAssembly, checkStageArm, checkSlotArm, checkSolveArm } from './assembly.ts'
+export type { AssemblyCompileOptions, AssemblyCompileResult, AssemblyInterpretation } from './assembly.ts'
+export { buildCaptureSealed, sealCaptureIntoArtifact } from './credential.ts'
+export { visibilityWitnessVariant, assertSingleDelta } from './assembly-variant.ts'
+export type { VisibilityVariant } from './assembly-variant.ts'
 export { assertNoBarrel } from './closure.ts'
 export { renderHostHtml } from './host-template.ts'
 export { resolvePanel } from './adapters/raster.ts'
+export {
+  MOTION_BLUR_DEFAULT_ENABLED,
+  ExposureError,
+  accumulatePremultiplied,
+  analyticCoverage,
+  assertMotionBlurAllowed,
+  exposureCapturePlan,
+  exposureSamples,
+  resolveExposureWindow
+} from './exposure.ts'
+export type { ExposureCapturePlan, ExposureRequest, ExposureSample, ResolvedWindow, ShotBounds } from './exposure.ts'
+// 颜色空间的唯一产源（compiler/src/color/v1.ts）：曝光累加用同一对编解码，不另写一份 gamma。
+export { decodeSrgbV1, encodeSrgbV1, encodeSrgb8V1 } from './color/v1.ts'
+export { attachExposurePage, readExposurePage } from './exposure-page.ts'
 export { lintSource, lintThemeSources, isRegisteredFinding } from './lint-theme.ts'
 export type { LintThemeSource } from './lint-theme.ts'
 export type { LintThemeFinding } from './lint-theme-types.ts'
@@ -58,6 +93,16 @@ export {
   SUPERSAMPLE_PAGE_INLINE
 } from './supersample.ts'
 export { planAssets, copyAssets, assetMapOf, requiredAssetUrls } from './assets.ts'
+export { assertGradeBindingConsistency, attachGradeChain, gradeChainOf, readGradeChain } from './color/binding.ts'
+export {
+  gradeDeclsFrom,
+  isIdentityLut,
+  lutToCube,
+  parseLut,
+  parseLutDeclaration,
+  resolveGradeChain,
+  resolveGradeDeclarations
+} from './color/grade.ts'
 export { READY_AGGREGATION_SOURCE, readyAggregateForTest } from './ready.ts'
 export { createBuiltinRegistry, createPagePrimitives } from './primitives/index.ts'
 export {
@@ -101,6 +146,44 @@ export interface CompileOptions {
   /** 项目级自定义原语模块（受控入口，见 primitives/custom.ts）；缺省无 */
   primitiveModules?: string[]
   faults?: CompileFault[]
+  /**
+   * 候选装配的来源信息（QP2-03）：给了就封成 'assembly' 凭据，否则封成 'project'。
+   * 封存只在 compilePlan 一处发生——两个入口各封一次会各自漂移。
+   */
+  assembly?: {
+    version: string
+    digest: string
+    roots: Array<{ kind: 'project' | 'packaged' | 'extra' | 'fixture' | 'unknown'; path: string }>
+    stages: Record<string, { stage: string; rootKind: string }>
+    atoms: Array<{ stage: string; atom: string; instancePath: string }>
+  }
+  /** A03：装配线的逐帧机位（尺度参照解出）。只走宿主注入，不进 RenderPlan（冻结契约不动）。 */
+  cameraTrack?: Array<{ frame: number; position: number[]; target: number[]; fov: number }>
+  /** A03：装配镜声明的响应曲线解出的逐帧响应值（实例规范路径 → 绝对帧 → 值）；缺省无。 */
+  responseTrack?: Record<string, Record<number, ResponseFrameValue>>
+  /** 候选面（QP4-04）：不注入项目级自定义原语、不向组件暴露宿主元素/作者 raw。 */
+  candidate?: boolean
+  /**
+   * 子帧页（QP3-04）：另出一页 `index.exposure.html`，绘制时间不折叠到整数帧。
+   * 缺省 false = 不产该页，整片页与既有产物逐位不变。
+   */
+  subframe?: boolean
+}
+
+/** 收集实例 slots 里的声明文本（深度有限，避免把整棵数据当文本）。 */
+function collectSlotText(value: unknown, depth: number, out: string[]): void {
+  if (depth > 3) return
+  if (typeof value === 'string') {
+    if (value.length > 0) out.push(value)
+    return
+  }
+  if (Array.isArray(value)) {
+    for (const v of value) collectSlotText(v, depth + 1, out)
+    return
+  }
+  if (value && typeof value === 'object') {
+    for (const v of Object.values(value as Record<string, unknown>)) collectSlotText(v, depth + 1, out)
+  }
 }
 
 function globalNameFor(index: number): string {
@@ -130,6 +213,108 @@ export interface CompileSideChannel {
   bundleInputs: Record<string, string[]>
   /** 已上盘 bundle 的 inline sourcemap（键 = index.html 里引用的相对路径），供 ctx.raw 的 file:line 映射 */
   sourceMaps?: Record<string, string>
+}
+
+/**
+ * 轴对齐矩形并集是否盖满画幅（分层可分离性判据用）。
+ * 坐标压缩后逐格检查中点：格数受实例数约束，编译期一次性开销。
+ */
+function rectUnionCoversAll(
+  rects: ReadonlyArray<{ x: number; y: number; w: number; h: number }>,
+  width: number,
+  height: number
+): boolean {
+  if (rects.length === 0) return false
+  const xs = [...new Set([0, width, ...rects.flatMap((r) => [r.x, r.x + r.w])])]
+    .filter((v) => v >= 0 && v <= width)
+    .sort((a, b) => a - b)
+  const ys = [...new Set([0, height, ...rects.flatMap((r) => [r.y, r.y + r.h])])]
+    .filter((v) => v >= 0 && v <= height)
+    .sort((a, b) => a - b)
+  for (let i = 0; i < xs.length - 1; i++) {
+    for (let j = 0; j < ys.length - 1; j++) {
+      const cx = ((xs[i] as number) + (xs[i + 1] as number)) / 2
+      const cy = ((ys[j] as number) + (ys[j + 1] as number)) / 2
+      if (!rects.some((r) => cx > r.x && cx < r.x + r.w && cy > r.y && cy < r.y + r.h)) return false
+    }
+  }
+  return true
+}
+
+/** 一个活动窗口段：这一段有几个 three 在活动、它们的矩形联合是否盖满画幅。 */
+interface ThreeWindowFact {
+  frame: number
+  next: number
+  active: number
+  covers: boolean
+}
+
+/**
+ * 按实例活动窗口逐段判 three 的覆盖（遮挡证明与可分离性判据共用）。
+ *
+ * 互不同时的实例不合并：矩形只在「同时活动」的实例之间求并，否则
+ * 「A 盖左半、B 盖右半但从不同时出现」会被算成盖满画幅。
+ */
+function threeWindowFacts(
+  instances: ReadonlyArray<{
+    hostLayer?: CaptureLayerId
+    startFrame: number
+    endFrame: number
+    rect?: { x: number; y: number; w: number; h: number }
+  }>,
+  durationFrames: number,
+  width: number,
+  height: number
+): ThreeWindowFact[] {
+  const three = instances.filter((h) => h.hostLayer === 'three')
+  if (three.length === 0 || durationFrames <= 0) return []
+  const full = { x: 0, y: 0, w: width, h: height }
+  const events = new Set<number>([0])
+  for (const h of three) {
+    events.add(Math.max(0, Math.min(durationFrames, h.startFrame)))
+    events.add(Math.max(0, Math.min(durationFrames, h.endFrame)))
+  }
+  const frames = [...events].sort((a, b) => a - b)
+  const out: ThreeWindowFact[] = []
+  for (let i = 0; i < frames.length; i++) {
+    const f = frames[i] as number
+    const next = (frames[i + 1] ?? durationFrames) as number
+    if (next <= f) continue
+    const active = three.filter((h) => f >= h.startFrame && f < h.endFrame)
+    out.push({
+      frame: f,
+      next,
+      active: active.length,
+      covers:
+        active.length > 0 &&
+        rectUnionCoversAll(
+          active.map((h) => h.rect ?? full),
+          width,
+          height
+        )
+    })
+  }
+  return out
+}
+
+/**
+ * three 实例是否在**每一帧**都联合盖满画幅（按实例活动窗口逐段判）。
+ * 只有这种静态可证的情形，backdrop 才不存在任何可见像素。
+ */
+function threeCoversEveryFrame(
+  instances: ReadonlyArray<{
+    hostLayer?: CaptureLayerId
+    startFrame: number
+    endFrame: number
+    rect?: { x: number; y: number; w: number; h: number }
+  }>,
+  durationFrames: number,
+  width: number,
+  height: number
+): boolean {
+  const facts = threeWindowFacts(instances, durationFrames, width, height)
+  if (facts.length === 0) return false
+  return facts.every((w) => w.active > 0 && w.covers)
 }
 
 export async function compilePlan(
@@ -165,7 +350,8 @@ export async function compilePlan(
   const vendorScripts: string[] = []
   vendorScripts.push('./' + PRIMITIVES_VENDOR_FILE)
   const customPrimitives: Array<{ file: string; globalName: string }> = []
-  const primitiveModules = resolvePrimitiveModules(opts.repoRoot, opts.primitiveModules ?? [])
+  // 候选面移除「旧项目原语执行能力」：不解析、不打包任何作者原语模块
+  const primitiveModules = opts.candidate ? [] : resolvePrimitiveModules(opts.repoRoot, opts.primitiveModules ?? [])
   for (const [i, ref] of primitiveModules.entries()) {
     const globalName = '__renderSdkPrimitiveCustom' + i
     const bundled = await bundleVendor(ref.abs, globalName, { toolchainRoot })
@@ -199,6 +385,15 @@ export async function compilePlan(
     const av = await bundleVendor(authoringEntry, '__renderSdkAuthoringVendor', { toolchainRoot })
     writeFileSync(join(workDir, AUTHORING_VENDOR_FILE), av.text)
     vendorScripts.push('./' + AUTHORING_VENDOR_FILE)
+  }
+  if (opts.candidate) {
+    const vector = await bundleVendor(
+      join(toolchainRoot, 'packages/engine/compiler/src/adapters/vector-page.ts'),
+      '__renderSdkVector',
+      { toolchainRoot }
+    )
+    writeFileSync(join(workDir, 'vendor/vector.min.js'), vector.text)
+    vendorScripts.push('./vendor/vector.min.js')
   }
   if (plan.envRequirement.requiresThree) {
     const threeVendor = await bundleVendor({ contents: THREE_VENDOR_ENTRY, resolveDir: toolchainRoot }, 'THREE', {
@@ -286,6 +481,29 @@ export async function compilePlan(
     return scanPerFrameFullScreenGradient('components/' + component.id + '/src/index', readFileSync(sourcePath, 'utf8'))
   })
 
+  // EXT-04：场景作用域调色。**只有计划里声明了 LUT 资产才生效**：
+  // 声明解析 → 作用链解算（每域最多一次、限色冲突在这里拒）→ 场景臂进 three 合成趟。
+  // 全片臂（film scope，含显示参考层）在编码期生效，由 SDK 的 encode 路径接。
+  const gradeChain = resolveGradeChain(
+    gradeDeclsFrom(resolveGradeDeclarations(plan.assets ?? [], (id) => opts.componentDirs.get(id)))
+  )
+  const sceneGrade = gradeChain.scene ? { dim: gradeChain.scene.dim, entries: gradeChain.scene.entries } : null
+  // EXT-04 场景臂的**唯一消费方**是 three 合成趟（three-page 的 LUT 查表）。
+  // 计划里声明了场景 LUT 却没有 three 实例时，它没有任何消费方——静默忽略等于
+  // 「声明了却没生效」。按既有的编译期拒绝路径（与 E_PIXI_CAPABILITY_MISMATCH 同一条）
+  // 明确报错：不新增判据、不改退出码口径。
+  if (sceneGrade !== null) {
+    const hasThree = instances.some((inst) => {
+      const m = manifests.get(manifestKey(inst.id, inst.version))
+      return m?.capabilities.requiresThree === true || m?.modality === 'three'
+    })
+    if (!hasThree)
+      throw new Error(
+        'E_GRADE_SCENE_NO_THREE: 场景作用域调色只由 three 合成趟消费，本计划没有 three 实例，' +
+          '这条 LUT 声明将不生效；不允许静默忽略'
+      )
+  }
+
   const hostInstances = instances.map((inst) => {
     const m = manifests.get(manifestKey(inst.id, inst.version))
     const needsThree = m?.capabilities.requiresThree === true || m?.modality === 'three'
@@ -326,7 +544,8 @@ export async function compilePlan(
             three: threeConfigFor(opts.theme, {
               instancePath: inst.instancePath,
               width: plan.compositionWidth,
-              height: plan.compositionHeight
+              height: plan.compositionHeight,
+              grade: sceneGrade
             })
           }
         : {}),
@@ -342,13 +561,21 @@ export async function compilePlan(
         : {}),
       // 层序由编译器产出（设计 §8.3）：three 底层 / pixi 中层 / DOM 顶层。组件不自己插画布。
       layer: needsThree ? 1 : needsPixi ? 2 : 3,
+      // EXT-04：同一层序的捕获层标识（分层页按它隐藏别的层）
+      hostLayer: (needsThree ? 'three' : needsPixi ? 'pixi' : 'dom') as CaptureLayerId,
       // 模态下传只为统一渲染段的采样格（§9-7）：DOM 取 4，其余取 1。清单缺失时按 mixed（= 1）保守处理
       modality: (m?.modality ?? 'mixed') as 'dom' | 'pixi' | 'three' | 'mixed'
     }
   })
 
-  const fontCss = emitFontFaces(opts.theme, opts.themeId, opts.repoRoot, workDir, opts.themeFonts)
-  const themeCss = (opts.themeCss ?? themeToCss(opts.theme)) + (fontCss ? '\n' + fontCss : '')
+  // 声明文本：项目里写在实例 slots 里的字符串（组件运行时可能再拼，那部分由页面侧按实际文本判）。
+  const declaredTexts: string[] = []
+  for (const inst of instances) collectSlotText(inst.slots, 0, declaredTexts)
+  const fontRoot = existsSync(join(opts.repoRoot, 'components/themes', opts.themeId, 'theme.json'))
+    ? opts.repoRoot
+    : toolchainRoot
+  const fontResult = emitFontFaces(opts.theme, opts.themeId, fontRoot, workDir, opts.themeFonts, declaredTexts)
+  const themeCss = (opts.themeCss ?? themeToCss(opts.theme)) + (fontResult.css ? '\n' + fontResult.css : '')
   const mediaList = (plan as unknown as { mediaTracks?: Array<{ src: string; role: string }> }).mediaTracks ?? []
   const media = mediaList.map((m, i) => {
     const abs = join(opts.repoRoot, m.src)
@@ -363,7 +590,7 @@ export async function compilePlan(
       ...(opts.faults?.includes('no-media-id') ? {} : { id: 'media_' + (i + 1) + '_' + m.role })
     }
   })
-  const html = renderHostHtml({
+  const hostInput = {
     plan,
     instances: hostInstances,
     scriptFiles,
@@ -374,8 +601,14 @@ export async function compilePlan(
     assetMap,
     preloadAssets,
     customPrimitives,
-    faults: opts.faults
-  })
+    faults: opts.faults,
+    ...(opts.cameraTrack ? { cameraTrack: opts.cameraTrack } : {}),
+    ...(opts.responseTrack ? { responseTrack: opts.responseTrack } : {}),
+    ...(opts.candidate ? { candidate: true } : {}),
+    // QP3-05：字体事实（cmap 区间 + advance）随页下发：加载、逐字符覆盖、宽度都按它判。
+    ...(fontResult.facts.length > 0 ? { fontFacts: fontResult.facts } : {})
+  }
+  const html = renderHostHtml(hostInput)
   writeFileSync(join(workDir, 'index.html'), html)
 
   const structureFacts: StructureFacts = {
@@ -398,7 +631,7 @@ export async function compilePlan(
 
   const closure = computeClosure(instances, manifests, bundles)
 
-  return {
+  const artifact = {
     [Symbol.for('framegantry.BuildArtifact')]: true,
     planDigest: digestOf(plan),
     workDir,
@@ -411,23 +644,228 @@ export async function compilePlan(
     assetFiles,
     hostHtmlDigest: sha256Hex(html)
   } as unknown as BuildArtifact
+
+  // 捕获身份的唯一权威在编译产物一侧：在这一处封存，runtime 接纳/恢复/分片时验它。
+  sealCaptureIntoArtifact({
+    source: opts.assembly ? 'assembly' : 'project',
+    ...(opts.assembly
+      ? {
+          assemblyVersion: opts.assembly.version,
+          assemblyDigest: opts.assembly.digest,
+          roots: opts.assembly.roots,
+          stages: opts.assembly.stages,
+          atoms: opts.assembly.atoms
+        }
+      : {}),
+    plan,
+    artifact
+  })
+
+  // EXT-04：作用链只在这里解算一次，编码期读同一份（不产生第二条链）。
+  attachGradeChain(artifact, gradeChain)
+
+  // 层组作用域需要**真实分层产物**：整片页只有一个合成面，按它调色只能是全片。
+  // 这里为每个实际用到的层产出自己的合成页（共用脚本/资产，只差「显示哪一层」），
+  // 并把这批页的字节身份绑到产物上。未声明层组时一个文件都不多产。
+  const exposureLayers = new Map<string, string>()
+  if (gradeChain.layers.length > 0) {
+    const used = new Set<CaptureLayerId>(['backdrop'])
+    for (const h of hostInstances) if (h.hostLayer) used.add(h.hostLayer)
+    const layers = CAPTURE_LAYER_ORDER.filter((id) => used.has(id))
+    // 声明了却本片没有这一层：不允许「声明了但没有作用对象」的无声出片。
+    const declared = new Set<CaptureLayerId>(gradeChain.layers.flatMap((l) => l.layers))
+    // ① 可分离性由「宿主这一块能不能单独交出背景」决定，**不由 LUT 的条数决定**。
+    //
+    //    宿主事实（两条都在源码里，不是推测）：不切透明时 three 块永远不透明——
+    //    a. `adapters/three-page.ts` 的 WebGLRenderer 是 `alpha:false`；
+    //    b. 渲染输出走合成趟，五个 pass 的 `gl_FragColor` 全部把 alpha 写死 1.0，
+    //       而 `threeConfigFor` 的 `post.enabled` 恒为 true，所以没有「原生直渲」这条能保 alpha 的分支。
+    //    于是画布矩形内没有几何体的像素画的就是 clearColor（color.surface）：不切透明时 three 块
+    //    永远连这块底色一起交出，背景也就无法被独立调色。只把 renderer 改成 alpha:true 不够：
+    //    合成趟仍写 alpha=1.0，各趟 target 也不传递覆盖。
+    //
+    //    两种能力分开，不混：
+    //    · 统一映射——同一条 LUT 作用到 three 与 backdrop 两个块：每个可见像素各被调一次，
+    //      等价于整帧调一次。不需要「两者是同一表面」，也不声称独立；不切捕获，放行。
+    //    · 独立调色——three 与 backdrop 各一条不同 LUT：这时 three 层页改走**透明捕获**
+    //      （`captureAlpha`：alpha:true、清屏 alpha 0、不写 scene.background、合成趟换 alpha 变体），
+    //      这一块只交出几何体覆盖，背景由 backdrop 层负责，两块才真的分得开。
+    //      只有「两者同时可见」的帧段要这么切：互不同时的镜头（满幅 3D / 只有背景）用不透明捕获
+    //      就够，成片逐位不变——那是普通时空遮挡，不是烘底。
+    // 谁被调、谁在哪些帧存在——这两条就够了，**不用 LUT 条数，也不把矩形满幅当几何覆盖**。
+    //
+    // 只要调色碰到 three 或 backdrop 里的**任一层**，而本片又有 three 块，两者在成片上就是
+    // 连在一起的两块表面：
+    //   · 只调 backdrop → 画布内那块烘入底色拿不到这次调色；
+    //   · 只调 three   → 这次调色会顺带改掉画布内的主题底色。
+    // 所以两种单层情形都要让 three 块单独交出覆盖（透明捕获），不能只有「两层各一条 LUT」才切。
+    // 反过来，矩形盖满画幅**不能**用来证明「几何体盖满」：透明捕获下画布满幅但几何体不满幅时，
+    // backdrop 依然可见。因此不再按矩形联合覆盖做取舍，只按「实例是否在该帧活动」逐实例判。
+    const backdropGraded = declared.has('backdrop')
+    const threeGraded = declared.has('three')
+    const needsSeparatedCapture = used.has('three') && (backdropGraded || threeGraded)
+    const instanceNeedsAlpha = (i: { startFrame: number; endFrame: number }): boolean =>
+      needsSeparatedCapture && i.startFrame < plan.durationFrames && i.endFrame > 0
+    // ② 只有**静态可证**「three 在每一帧都联合盖满画幅」时，backdrop 才没有可见像素。
+    //    互不同时的实例矩形不能直接相加；活动窗口外的帧必须算进证明。
+    if (
+      // 只有在**不分离捕获**时，不透明画布盖满才真的让 backdrop 没有可见像素；
+      // 一旦切了透明捕获，画布满幅不等于几何满幅，这条拒绝就不成立（也不该拦）。
+      !needsSeparatedCapture &&
+      declared.has('backdrop') &&
+      threeCoversEveryFrame(hostInstances, plan.durationFrames, plan.compositionWidth, plan.compositionHeight)
+    )
+      throw new Error(
+        'E_GRADE_LAYERS_OCCLUDED: three 在片长内每一帧都联合盖满画幅，backdrop 没有可见像素；' +
+          '单独调 backdrop 不会产生任何可见变化（这是遮挡，不是可分离的层）'
+      )
+    const missing = [...declared].filter((id) => !used.has(id))
+    if (missing.length > 0)
+      throw new Error(
+        'E_GRADE_LAYERS_NO_SUCH_LAYER: LUT 声明作用于 ' +
+          missing.join(', ') +
+          '，但本片没有这些层的任何实例；不允许静默产出一份「声明了却没作用对象」的成片'
+      )
+    // 每层「没有实例活动」的绝对帧区间：透明捕获的证明只落在这里（空窗口必须全透明）。
+    // 活动窗口口径与宿主 drawAt 一致：f ∈ [startFrame, endFrame)。
+    const emptyWindowsOf = (id: CaptureLayerId): Array<{ start: number; end: number }> => {
+      const covered = new Uint8Array(Math.max(0, plan.durationFrames))
+      for (const h of hostInstances) {
+        if (h.hostLayer !== id) continue
+        const from = Math.max(0, h.startFrame)
+        const to = Math.min(plan.durationFrames - 1, h.endFrame - 1)
+        for (let f = from; f <= to; f++) covered[f] = 1
+      }
+      const out: Array<{ start: number; end: number }> = []
+      let open = -1
+      for (let f = 0; f < covered.length; f++) {
+        if (covered[f] === 0) {
+          if (open < 0) open = f
+        } else if (open >= 0) {
+          out.push({ start: open, end: f - 1 })
+          open = -1
+        }
+      }
+      if (open >= 0) out.push({ start: open, end: covered.length - 1 })
+      return out
+    }
+    const entries: Partial<Record<CaptureLayerId, LayerCaptureEntry>> = {}
+    for (const id of layers) {
+      // 透明捕获**逐实例**判：只有在该帧段活动的 three 实例才切，不是「一处命中整页全切」。
+      // 其它层的页字节不变，整片页永不走这条分支。
+      const layerInput =
+        id === 'three' && needsSeparatedCapture
+          ? {
+              ...hostInput,
+              layerFilter: id,
+              instances: hostInput.instances.map((i) =>
+                i.three && instanceNeedsAlpha(i) ? { ...i, three: { ...i.three, captureAlpha: true } } : i
+              )
+            }
+          : { ...hostInput, layerFilter: id }
+      const page = renderHostHtml({ ...layerInput, captureSubdir: true })
+      if (opts.subframe) exposureLayers.set(id, renderHostHtml({ ...layerInput, subframe: true, captureSubdir: true }))
+      mkdirSync(join(workDir, 'capture-pages'), { recursive: true })
+      const file = join(workDir, 'capture-pages/index.layer-' + id + '.html')
+      writeFileSync(file, page)
+      entries[id] = {
+        file,
+        digest: sha256Hex(page),
+        ...(id === 'three' && needsSeparatedCapture ? { captureAlpha: true, emptyWindows: emptyWindowsOf(id) } : {})
+      }
+    }
+    attachLayerCaptureBinding(artifact, {
+      version: LAYER_CAPTURE_VERSION,
+      layers,
+      entries,
+      layerPlanDigest: layerPlanDigestOf({ layers, entries })
+    })
+  }
+
+  // QP3-04：子帧页只在编译选项显式要求时多产一份（内部运动模糊链）；整片页不受影响。
+  if (opts.subframe === true) {
+    mkdirSync(join(workDir, 'capture-pages'), { recursive: true })
+    const exposureFile = join(workDir, 'capture-pages/index.exposure.html')
+    writeFileSync(exposureFile, renderHostHtml({ ...hostInput, subframe: true, captureSubdir: true }))
+    attachExposurePage(artifact, exposureFile, exposureLayers)
+  }
+
+  return artifact
 }
 
-/**【字体】把主题声明的字体巨集发出去，并复制存在的文件；不存在的保留规则（让 404 真的发生）。 */
+/**
+ * 【字体】把主题声明的字体发出去，并复制文件。
+ *
+ * 缺文件不再「保留规则让 404 真的发生」：那会变成「CSS 里声明了 family、实际回退到别的字体」，
+ * 画面看着出得来、字形却悄悄换了——排版错位与缺字都从这里开始，且没有任何报错。
+ * 字体本身的许可/授权不在引擎判定范围（不要求声明或审批），但**文件必须在**：这是技术前提。
+ */
 export function emitFontFaces(
   _theme: ResolvedTheme,
   themeId: string,
   repoRoot: string,
   workDir: string,
-  fonts?: Array<{ family: string; src: string; weight?: string; style?: string }>
-): string {
-  if (!fonts || fonts.length === 0) return ''
+  fonts?: Array<{ family: string; src: string; weight?: string; style?: string }>,
+  declaredTexts: readonly string[] = []
+): { css: string; facts: FontFactForPage[] } {
+  if (!fonts || fonts.length === 0) return { css: '', facts: [] }
   mkdirSync(join(workDir, 'assets'), { recursive: true })
   const lines: string[] = []
+  const facts: FontFactForPage[] = []
+  const themeDir = join(repoRoot, 'components/themes', themeId)
   for (const f of fonts) {
-    const src = join(repoRoot, 'components/themes', themeId, f.src)
+    const src = join(themeDir, f.src)
     const base = '/' + f.src.split('/').pop()
-    if (existsSync(src)) copyFileSync(src, join(workDir, 'assets', f.src.split('/').pop() as string))
+    // 路径范围：字体必须落在主题目录内（`../` 逃逸不因为「文件恰好存在」被放行）
+    if (!src.startsWith(themeDir + '/'))
+      throw new Error(
+        'E_FONT_PATH: theme ' +
+          themeId +
+          ' declares font "' +
+          f.family +
+          '" at ' +
+          f.src +
+          ' which escapes the theme directory'
+      )
+    if (!existsSync(src))
+      throw new Error(
+        'E_FONT_FILE_MISSING: theme ' +
+          themeId +
+          ' declares font "' +
+          f.family +
+          '" at ' +
+          f.src +
+          ' but the file is not on disk; a @font-face pointing at a missing file is a 404 and the run silently falls back to another family'
+      )
+    // 格式 / 字节 / 无可执行内容：与 manifest 资产同一套判据（kind = font），不另立一份规则。
+    // 许可仍不在引擎判定范围——这里只判「这份字节能不能当字体加载」。
+    if (!realpathSync(src).startsWith(realpathSync(themeDir) + '/'))
+      throw new Error('E_FONT_PATH: font symlink escapes theme')
+    assertAssetUsable({ kind: 'font', logicalPath: f.src, bytes: readFileSync(src) })
+    // 字形覆盖：读字体自己的 cmap 判**声明文本**。这是编译期能证明的那一半；
+    // 运行期那一半在页面里对**实际渲染出来的文本**再判一次（见 font-ready.ts）。
+    const parsed = readFontFacts(src)
+    // 多字面主题必须按实际文本节点选择字体，不能要求每个字面都覆盖全部槽位。
+    for (const text of fonts.length === 1 ? declaredTexts : []) {
+      for (const ch of text) {
+        const cp = ch.codePointAt(0) ?? 0
+        if (cp === 9 || cp === 10 || cp === 13 || cp === 32 || cp === 8204 || cp === 8205) continue
+        if (!coversCodepoint(parsed, cp))
+          throw new Error(
+            'E_FONT_GLYPH_MISSING: theme ' +
+              themeId +
+              ' font "' +
+              f.family +
+              '" (' +
+              parsed.format +
+              ') has no glyph for U+' +
+              cp.toString(16).toUpperCase() +
+              ' used by declared text ' +
+              JSON.stringify(text.slice(0, 24))
+          )
+      }
+    }
+    copyFileSync(src, join(workDir, 'assets', f.src.split('/').pop() as string))
     lines.push(
       '@font-face { font-family: "' +
         f.family +
@@ -436,10 +874,20 @@ export function emitFontFaces(
         '");' +
         (f.weight ? ' font-weight: ' + f.weight + ';' : '') +
         (f.style ? ' font-style: ' + f.style + ';' : '') +
+        // 首帧必须等真实字体：block 让未加载完时不进入回退渲染（回退字族的字宽不同，
+        // 排版会整体偏移且不报错）。就绪判定在 __ready 的 FONTS 通道里。
+        ' font-display: block;' +
         ' }'
     )
+    facts.push({
+      family: f.family,
+      ...(f.weight ? { weight: f.weight } : {}),
+      ...(f.style ? { style: f.style } : {}),
+      unitsPerEm: parsed.unitsPerEm,
+      ranges: parsed.ranges
+    })
   }
-  return lines.join('\n')
+  return { css: lines.join('\n'), facts }
 }
 
 export function cssVarName(token: string): string {

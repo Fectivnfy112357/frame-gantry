@@ -27,6 +27,7 @@ export type {
 } from './evidence-types.ts'
 export * from './compile.ts'
 export * from './encode.ts'
+export * from './inspect.ts'
 export * from './blocks.ts'
 export * from './run.ts'
 export * from './raw-calls.ts'

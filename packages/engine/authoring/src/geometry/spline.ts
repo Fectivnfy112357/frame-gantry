@@ -14,6 +14,7 @@ import { arr, num, obj, bool, spec } from '../spec.ts'
 import type { MemberSpec } from '../spec.ts'
 import { polylineLength } from './geom.ts'
 import { catmullRom, fitAnchors, snapPolygonToGrid } from './snap.ts'
+import { motionPhase, type MotionPhaseSpec } from '@framegantry/det'
 
 export interface SplineFit {
   contour: Poly
@@ -106,6 +107,11 @@ export function pathAt(input: PathAtInput): PathAtResult {
   const prev = at(pts, pts.length - 2)
   const L = dist(prev, last) || 1
   return { position: last, tangent: { x: (last.x - prev.x) / L, y: (last.y - prev.y) / L }, s, arcLength: total }
+}
+
+/** 用唯一 motionPhase 输出作为归一化弧长 s，逐帧由路径弧长采样位置。 */
+export function pathAtPhase(input: Omit<PathAtInput, 's'>, clock: MotionPhaseSpec, frame: number): PathAtResult {
+  return pathAt({ ...input, s: motionPhase(clock, frame) })
 }
 
 export const SPLINE_SPEC: MemberSpec = spec({

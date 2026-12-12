@@ -1,0 +1,45 @@
+{
+  "manifestVersion": "1.0.0",
+  "id": "shot.anchorroute3d",
+  "version": "1.0.0",
+  "granularity": "shot",
+  "modality": "three",
+  "inputs": [
+    {
+      "name": "gap",
+      "type": "number",
+      "required": true,
+      "range": [80, 200]
+    }
+  ],
+  "children": null,
+  "themeTokens": {
+    "consumes": [
+      "color.accent"
+    ],
+    "optional": []
+  },
+  "assets": [],
+  "license": {
+    "source": "self (anchor route in three for EXT-08 evidence)",
+    "license": "MIT",
+    "redistributable": true
+  },
+  "timing": {},
+  "randomness": {
+    "usesSeed": false
+  },
+  "acceptance": {},
+  "capabilities": {
+    "requiresWebGL": true,
+    "requiresThree": true,
+    "requiresPixi": false,
+    "perFrameRender": false
+  },
+  "drawContract": {
+    "perFrameRender": true,
+    "awaitReady": true,
+    "deterministic": true
+  },
+  "failureHints": {}
+}

@@ -2,6 +2,119 @@
   "version": "1.0.0",
   "members": [
     {
+      "name": "anchor.route",
+      "dir": "geometry",
+      "summary": "容器 rect + 两个端口锚点 → 正交直角折线（多容器锚定，不退化成固定位置）",
+      "level": "L1",
+      "since": "0.1.0",
+      "params": {
+        "type": "object",
+        "properties": {
+          "panels": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                },
+                "w": {
+                  "type": "number"
+                },
+                "h": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "name",
+                "x",
+                "y",
+                "w",
+                "h"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 2
+          },
+          "from": {
+            "type": "object",
+            "properties": {
+              "panel": {
+                "type": "string"
+              },
+              "edge": {
+                "type": "string",
+                "enum": [
+                  "east",
+                  "west",
+                  "north",
+                  "south"
+                ]
+              },
+              "t": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            },
+            "required": [
+              "panel",
+              "edge",
+              "t"
+            ],
+            "additionalProperties": false
+          },
+          "to": {
+            "type": "object",
+            "properties": {
+              "panel": {
+                "type": "string"
+              },
+              "edge": {
+                "type": "string",
+                "enum": [
+                  "east",
+                  "west",
+                  "north",
+                  "south"
+                ]
+              },
+              "t": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            },
+            "required": [
+              "panel",
+              "edge",
+              "t"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "panels",
+          "from",
+          "to"
+        ],
+        "additionalProperties": false
+      },
+      "defaults": {},
+      "errors": [
+        "E_AUTHORING_ANCHOR_PANEL",
+        "E_AUTHORING_ANCHOR_FRACTION",
+        "E_AUTHORING_ANCHOR_EDGE",
+        "E_AUTHORING_ANCHOR_ROUTE"
+      ]
+    },
+    {
       "name": "form.path",
       "dir": "geometry",
       "summary": "路径（M/L/Q/C/Z）与三次段自适应细分 → 采样多边形；snap 打开时贴格吸附",

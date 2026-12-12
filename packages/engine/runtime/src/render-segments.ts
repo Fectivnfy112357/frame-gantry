@@ -1,6 +1,15 @@
-import { mkdirSync, linkSync, copyFileSync, existsSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
+import {
+  mkdirSync,
+  mkdtempSync,
+  linkSync,
+  copyFileSync,
+  existsSync,
+  readFileSync,
+  writeFileSync,
+  rmSync
+} from 'node:fs'
 import { digestOf, fingerprintPlanDigest } from '@framegantry/schema'
-import { join, basename } from 'node:path'
+import { join, basename, dirname } from 'node:path'
 import { scanFrames, scanFrameFiles } from './capture.ts'
 import type { FrameStageResult } from './index.ts'
 import {
@@ -16,6 +25,23 @@ import { parseAccessLog } from './requests.ts'
 import type { BuildArtifact, RenderPlan } from '@framegantry/schema'
 import type { RequiredFlag } from './argv.ts'
 import type { SegmentPlanEntry } from './segments.ts'
+import { admitCapture, assertCaptureArgv, segmentReuseVerdict } from './credential.ts'
+import { readCaptureCredential } from '@framegantry/schema'
+import { attachStructureRecord, readStructureRecord, withRenderFacts } from '@framegantry/schema/internal'
+import {
+  allowedLayerCompositions,
+  assertCapturedLayerAlpha,
+  assertLayerEntries,
+  layerCapturePlanOf,
+  layerDirOf,
+  layerSequenceState
+} from './layers.ts'
+import type { LayerAlphaProof, LayerCapturePlan } from './layers.ts'
+import { captureExposureFrameSequence } from './exposure-capture.ts'
+import type { ExposureSequenceResult } from './exposure-capture.ts'
+import { buildHyperframesArgv } from './argv.ts'
+import { readExposurePage } from '@framegantry/compiler'
+import type { CaptureLayerId } from '@framegantry/schema/internal/layers'
 
 export interface SegmentRenderOptions {
   root: string
@@ -38,7 +64,38 @@ export interface SegmentRenderOptions {
   captureBackend?: 'alpha' | 'opaque'
   /** 调用者提供的访问日志（产品入口；缺省仍是 <outDir>/access.log，宿主不写就 needs-evidence） */
   requestsLogPath?: string
+  /**
+   * EXT-04 分层捕获：打开后每段按层各抓一遍（同段、同绝对帧），产物在 段目录/layers/<层>。
+   * 只有编译产物绑定了层组作用域时才允许打开（否则 E_LAYER_CAPTURE_UNBOUND）。
+   */
+  layerCapture?: boolean
+  /** 分层页的 argv：唯一产源仍是 buildHyperframesArgv，只换 compositionFile。 */
+  buildLayerArgv?: (layer: CaptureLayerId, range?: { startFrame: number; endFrame: number }) => string[]
+  /**
+   * QP3-04 曝光采样：给了才跑（缺省 = 一次都不跑）。子帧页由编译器产出
+   * （`index.exposure.html`，绑在产物上，不序列化）。
+   *
+   * 约束：只支持整段/单段（分段渲染下采样窗口与段边界会互相牵连，这里不猜）；
+   * 采样数与快门由调用方给（本包不造默认值），未授权时计划解算直接拒绝。
+   */
+  exposure?: {
+    samples: number
+    shutter: number
+    authorized: boolean
+    shot: { start: number; end: number; stops?: readonly number[] }
+  }
 }
+
+/** 一层的落盘结果：目录、帧数、日志（与整段日志分开记，便于定位「哪一层少帧」）。 */
+export interface LayerPassOutcome {
+  dir: string
+  frames: number
+  logPath: string
+  /** 透明捕获的证明状态：unproven 是缺口（段内没有空窗口帧），不是通过 */
+  alphaProof?: LayerAlphaProof
+}
+
+export type SegmentLayerOutcomes = Partial<Record<CaptureLayerId, LayerPassOutcome>>
 
 export interface SegmentRunOutcome {
   index: number
@@ -54,6 +111,8 @@ export interface SegmentRunOutcome {
   lastSha256?: string
   /** 段的环境观测（同一后端、同一浏览器；整片的 renderEnv 取第一段） */
   env: FrameStageResult['renderEnv']
+  /** EXT-04：该段每层的落盘结果（仅在分层捕获时出现） */
+  layer?: SegmentLayerOutcomes
 }
 
 export interface SegmentRenderOutput {
@@ -63,9 +122,33 @@ export interface SegmentRenderOutput {
   argvUsed: string[]
   /** 分段明细：kill 后续渲与「分段等价」复核都读它 */
   segments: SegmentRunOutcome[]
+  /**
+   * 续用了但没有段日志的段号。日志类判据读合并日志时必须能看到这个缺口——
+   * 缺段日志与「那一段没有异常行」是两件事，不能混成空。
+   */
+  reusedWithoutLog: number[]
+  /** QP3-04：曝光采样的产物与逐帧计划（未开启时不存在，不是空数组） */
+  exposure?: ExposureSequenceResult
 }
 
 const pad = (n: number) => String(n).padStart(6, '0')
+
+/**
+ * 合并日志要读哪些段日志：**从段明细派生**，与「这一段是重渲还是续用」无关。
+ * 续用段缺日志时进 missing（证据缺口），不是悄悄少一份——缺段日志与「没有异常行」不同。
+ */
+export function segmentLogPaths(
+  outcomes: readonly SegmentRunOutcome[],
+  exists: (path: string) => boolean
+): { paths: string[]; missing: number[] } {
+  const paths: string[] = []
+  const missing: number[] = []
+  for (const o of outcomes) {
+    if (exists(o.logPath)) paths.push(o.logPath)
+    else missing.push(o.index)
+  }
+  return { paths, missing }
+}
 
 /**
  * 只替换 argv 里的 `--output=` 一项：分段的 argv 仍来自同一个 builder（单一产源），
@@ -84,6 +167,73 @@ function linkOrCopy(from: string, to: string): void {
 }
 
 /**
+ * 分层捕获（EXT-04）：把同一段、同一批绝对帧按层各抓一遍。
+ *
+ * 为什么不是「只抓被调色的那一层」：整片页只有一个合成面，扣不出某一层的贡献。
+ * 要按层调色再合成，就必须拿到每一层自己的透明画面，按宿主 z 序叠回去。
+ * 每一层的 argv 仍由同一产源构造（只换 --composition=），并各自绑回产物。
+ */
+async function renderLayerPasses(
+  artifact: BuildArtifact,
+  plan: RenderPlan,
+  opts: SegmentRenderOptions,
+  layerPlan: LayerCapturePlan,
+  segmentDir: string,
+  seg: { index: number; startFrame: number; endFrame: number; frames: number },
+  range?: { startFrame: number; endFrame: number }
+): Promise<SegmentLayerOutcomes> {
+  const buildLayerArgv = opts.buildLayerArgv
+  if (!buildLayerArgv) throw new Error('E_LAYER_CAPTURE_NO_ARGV: layer capture needs buildLayerArgv')
+  const allowed = allowedLayerCompositions(layerPlan)
+  const prefix = 'hyperframes.seg-' + String(seg.index).padStart(4, '0')
+  const out: SegmentLayerOutcomes = {}
+  for (const id of layerPlan.layers) {
+    const dir = layerDirOf(segmentDir, id)
+    mkdirSync(dir, { recursive: true })
+    const argv = withOutput(buildLayerArgv(id, range ?? { startFrame: seg.startFrame, endFrame: seg.endFrame }), dir)
+    assertCaptureArgv(artifact, argv, allowed)
+    const logPath = join(opts.outDir, prefix + '.layer-' + id + '.log')
+    const result = await renderFramesStage(artifact, plan, {
+      backend: 'chrome-swiftshader',
+      workers: opts.workers,
+      format: 'png-sequence',
+      envDrift: opts.envDrift,
+      binPath: join(opts.root, 'node_modules/.bin/hyperframes'),
+      argv,
+      framesDir: dir,
+      logPath,
+      ...(opts.requestsLogPath ? { requestsLogPath: opts.requestsLogPath } : {}),
+      ...(opts.stallGapMs !== undefined ? { stallGapMs: opts.stallGapMs } : {}),
+      ...(opts.derivedStallGapMs !== undefined ? { derivedStallGapMs: opts.derivedStallGapMs } : {}),
+      ...(opts.totalTimeoutMs !== undefined ? { totalTimeoutMs: opts.totalTimeoutMs } : {}),
+      ...(opts.captureBackend ? { captureBackend: opts.captureBackend } : {})
+    })
+    if (result.killed !== null || result.exitCode !== 0)
+      throw new Error('E_LAYER_CAPTURE_PROCESS: ' + id + ' ' + logPath)
+    // 层必须是恰好 1..N：少一帧会让合成后的后半段「定格」，编号跳变会让时间轴错位。
+    const state = layerSequenceState(dir, seg.frames)
+    if (!state.complete)
+      throw new Error(
+        'E_LAYER_FRAME_COUNT: layer ' +
+          id +
+          ' has ' +
+          state.frames +
+          ' frames (' +
+          String(state.first) +
+          '..' +
+          String(state.last) +
+          '), segment expects 1..' +
+          seg.frames
+      )
+    // 透明捕获的层：**每一帧**都要带 alpha，且段内的「无实例活动帧」必须真的全透明
+    // （有 alpha 通道 ≠ 有透明覆盖；几何铺满画幅的帧全不透明是合法遮挡，不当烘底判）。
+    const alphaProof = assertCapturedLayerAlpha(layerPlan, segmentDir, id, seg.startFrame, seg.frames)
+    out[id] = { dir, frames: state.frames, logPath: result.renderLog.path, alphaProof }
+  }
+  return out
+}
+
+/**
  * 分段渲染（B7 的前半：分段落盘）。
  *
  * 每段落进自己的目录（`frames/seg-0000`），磁盘峰值因此只有一段；渲完再**硬链**成
@@ -96,11 +246,12 @@ async function renderSegmented(
   plan: RenderPlan,
   opts: SegmentRenderOptions,
   segments: readonly SegmentPlanEntry[],
-  framesDir: string
+  framesDir: string,
+  credentialDigest: string,
+  layerPlan: LayerCapturePlan | null
 ): Promise<SegmentRenderOutput> {
   mkdirSync(framesDir, { recursive: true })
   const outcomes: SegmentRunOutcome[] = []
-  const logs: string[] = []
   const base = segments[0]?.start ?? 0
   for (const seg of segments) {
     const dir = join(framesDir, 'seg-' + String(seg.index).padStart(4, '0'))
@@ -119,19 +270,53 @@ async function renderSegmented(
       try {
         const meta = JSON.parse(readFileSync(metaPath, 'utf8')) as {
           planDigest?: string
+          credentialDigest?: string
           frames?: number
           env?: FrameStageResult['renderEnv']
         }
-        const present = scanFrameFiles(dir).length
+        // 段帧也按编号集合验（1..N）：计数相等但缺一帧又多一张旧图时不能续用。
+        const baseState = layerSequenceState(dir, seg.frames)
+        const present = baseState.complete ? seg.frames : -1
         // 环境观测也必须落到段元数据里：没有它就不续渲（整片的 renderEnv 取第一段，
         // 编不出「段的环境」会让 fingerprint 记成 unknown，比重渲一次更贵）。
-        if (
-          meta.planDigest === planDigest &&
-          meta.frames === seg.frames &&
-          present === seg.frames &&
-          meta.env !== undefined
-        ) {
+        // 凭据摘要同样必须一致：换了编译产物后，旧段不是「同一份捕获」。
+        // EXT-04：续用前也要看分层产物——「段帧齐、层帧缺」不是同一次捕获。
+        // 续用前按编号集合验每层：缺帧、多余旧图、编号跳变都不算同一段产物（-1 = 不完整）。
+        const layerPresent: Record<string, number> | null = layerPlan
+          ? Object.fromEntries(
+              layerPlan.layers.map((id) => {
+                const state = layerSequenceState(layerDirOf(dir, id), seg.frames)
+                return [id, state.complete ? seg.frames : -1]
+              })
+            )
+          : null
+        const verdict = segmentReuseVerdict({
+          meta,
+          planDigest,
+          credentialDigest,
+          frames: seg.frames,
+          present,
+          layerPlanDigest: layerPlan ? layerPlan.binding.layerPlanDigest : null,
+          ...(layerPresent ? { layerPresent } : {}),
+          ...(layerPlan ? { layerIds: layerPlan.layers } : {})
+        })
+        if (verdict.reuse) {
           const files = scanFrameFiles(dir)
+          const reusedLayers: SegmentLayerOutcomes = {}
+          if (layerPlan) {
+            const prefix = 'hyperframes.seg-' + String(seg.index).padStart(4, '0')
+            for (const id of layerPlan.layers) {
+              // 续用的段同样要过透明校验：帧数齐不等于「还是同一种捕获」，
+              // 上一轮写成不透明、这一轮直接续用，合成会把整块画面当覆盖。
+              const alphaProof = assertCapturedLayerAlpha(layerPlan, dir, id, seg.start, seg.frames)
+              reusedLayers[id] = {
+                dir: layerDirOf(dir, id),
+                frames: seg.frames,
+                logPath: join(opts.outDir, prefix + '.layer-' + id + '.log'),
+                alphaProof
+              }
+            }
+          }
           outcomes.push({
             index: seg.index,
             startFrame: seg.start,
@@ -142,7 +327,8 @@ async function renderSegmented(
             killed: null,
             waitingLockMs: 0,
             durationMs: 0,
-            env: meta.env
+            env: meta.env as FrameStageResult['renderEnv'],
+            ...(layerPlan ? { layer: reusedLayers } : {})
           })
           continue
         }
@@ -154,6 +340,8 @@ async function renderSegmented(
       opts.buildArgv !== undefined ? opts.buildArgv({ startFrame: seg.start, endFrame: seg.end }) : opts.argv,
       dir
     )
+    // 分片真正 spawn 的是这份重建后的 argv：与接纳处同一判据，不能只查 opts.argv
+    assertCaptureArgv(artifact, argv)
     const result = await renderFramesStage(artifact, plan, {
       backend: 'chrome-swiftshader',
       workers: opts.workers,
@@ -169,13 +357,34 @@ async function renderSegmented(
       ...(opts.totalTimeoutMs !== undefined ? { totalTimeoutMs: opts.totalTimeoutMs } : {}),
       ...(opts.captureBackend ? { captureBackend: opts.captureBackend } : {})
     })
-    logs.push(result.renderLog.path)
     const files = scanFrameFiles(dir)
-    // 段元数据：下次续渲的判据（计划摘要 + 段边界 + 帧数）
+    // EXT-04：同一段的每一层都在这里抓齐（与整段同一批绝对帧）。
+    const layerOutcomes = layerPlan
+      ? await renderLayerPasses(artifact, plan, opts, layerPlan, dir, {
+          index: seg.index,
+          startFrame: seg.start,
+          endFrame: seg.end,
+          frames: seg.frames
+        })
+      : null
+    // 段元数据：下次续渲的判据（计划摘要 + 段边界 + 帧数 + 图层计划）
     writeFileSync(
       metaPath,
       JSON.stringify(
-        { planDigest, start: seg.start, end: seg.end, frames: seg.frames, env: result.renderEnv },
+        {
+          planDigest,
+          credentialDigest,
+          start: seg.start,
+          end: seg.end,
+          frames: seg.frames,
+          ...(layerPlan && layerOutcomes
+            ? {
+                layerPlanDigest: layerPlan.binding.layerPlanDigest,
+                layerFrames: Object.fromEntries(layerPlan.layers.map((id) => [id, layerOutcomes[id]?.frames ?? 0]))
+              }
+            : {}),
+          env: result.renderEnv
+        },
         null,
         2
       ) + '\n'
@@ -191,6 +400,7 @@ async function renderSegmented(
       waitingLockMs: result.waitingLockMs,
       durationMs: result.durationMs,
       env: result.renderEnv,
+      ...(layerOutcomes ? { layer: layerOutcomes } : {}),
       ...(result.frames.frameFileSha256?.[0] ? { firstSha256: result.frames.frameFileSha256[0] } : {}),
       ...(result.frames.frameFileSha256?.at(-1) ? { lastSha256: result.frames.frameFileSha256.at(-1) as string } : {})
     })
@@ -211,10 +421,12 @@ async function renderSegmented(
       linkOrCopy(f.path, target)
     }
   }
-  void basename
 
-  // 合并日志：门禁读的是「整片那一份」日志，不能只看第一段
-  const combined = logs.map((p) => (existsSync(p) ? readFileSync(p, 'utf8') : '')).join('')
+  // 合并日志：门禁读的是「整片那一份」日志，不能只看第一段。
+  // 合并路径由**段明细**派生（不是「记着 push 过哪些」）：续渲段也有 logPath，
+  // 只合并重渲段会让 framesCompleted 只含最后一段，日志类判据因证据缺失而假通过。
+  const merged = segmentLogPaths(outcomes, existsSync)
+  const combined = merged.paths.map((p) => readFileSync(p, 'utf8')).join('')
   const logPath = join(opts.outDir, 'hyperframes.log')
   writeFileSync(logPath, combined)
   const assembled = scanFrames(framesDir)
@@ -253,19 +465,81 @@ async function renderSegmented(
     authoringDegraded: parseAuthoringDegraded(logText),
     ...(reported ? { timingReported: reported } : {})
   }
-  return { first, argvUsed: [], segments: outcomes }
+  return { first, argvUsed: [], segments: outcomes, reusedWithoutLog: merged.missing }
 }
 
+/**
+ * 对外入口：跑完真实渲染后补「合成时刻」结构事实（QP4-01 的 runtime 段）。
+ * 记录缺失时什么都不做——不为了能写记录而拦住出片（K2：记录不是前置条件）。
+ */
 export async function renderArtifact(
   artifact: BuildArtifact,
   plan: RenderPlan,
   opts: SegmentRenderOptions
 ): Promise<SegmentRenderOutput> {
+  const out = await renderArtifactInner(artifact, plan, opts)
+  attachRenderFacts(artifact, plan, out)
+  return out
+}
+
+/** 合成时刻：绝对帧、分片明细、渲染出的帧跨度与凭据摘要（只引用凭据，不授权）。 */
+export function attachRenderFacts(artifact: BuildArtifact, plan: RenderPlan, out: SegmentRenderOutput): void {
+  const record = readStructureRecord(artifact)
+  if (!record) return
+  const credential = readCaptureCredential(artifact)
+  const segments = out.segments.map((s) => ({
+    index: s.index,
+    startFrame: s.startFrame,
+    endFrame: s.endFrame,
+    frames: s.frames,
+    dir: s.dir
+  }))
+  const renderedRanges = segments
+    .filter((s) => s.frames > 0)
+    .map((s) => ({ startFrame: s.startFrame, endFrame: s.endFrame }))
+    .sort((a, b) => a.startFrame - b.startFrame)
+  attachStructureRecord(
+    artifact,
+    withRenderFacts(record, {
+      segments,
+      renderedRanges,
+      captureCredentialDigest: credential?.digest ?? null,
+      fps: plan.fps,
+      durationFrames: plan.durationFrames
+    })
+  )
+}
+
+async function renderArtifactInner(
+  artifact: BuildArtifact,
+  plan: RenderPlan,
+  opts: SegmentRenderOptions
+): Promise<SegmentRenderOutput> {
+  // 接纳（QP2-03）：凭据必须存在且与盘上产物一致，否则这次捕获不成立——不起浏览器、不产生帧。
+  const credential = admitCapture(artifact, plan)
+  // EXT-04：分层页与它的绑定在起浏览器之前验一遍；不看「凭据没报错」推断。
+  const layerPlan = opts.layerCapture ? layerCapturePlanOf(artifact) : null
+  if (opts.layerCapture && !layerPlan)
+    throw new Error('E_LAYER_CAPTURE_UNBOUND: artifact carries no layer capture binding')
+  if (layerPlan) {
+    if (opts.captureBackend === 'opaque')
+      throw new Error('E_LAYER_CAPTURE_OPAQUE: layered capture needs transparent surfaces (captureBackend alpha)')
+    assertLayerEntries(layerPlan)
+  }
+  // QP3-04：曝光采样只做整段/单段。分段时「段边界」与「曝光窗」会互相牵连（裁窗只能按镜头语义），
+  // 这里不猜——明确拒绝，而不是悄悄按段起点重算窗口。
+
+  if (opts.exposure && (opts.segments?.length ?? 0) > 1)
+    throw new Error('E_EXPOSURE_SEGMENTED: exposure sampling is not defined for segmented renders; render one segment')
   const framesDir = opts.framesDir ?? join(opts.outDir, 'frames')
   mkdirSync(framesDir, { recursive: true })
 
+  // 捕获要素绑定：argv 的 --composition= 必须就是这份产物（否则等于用旧凭据抓新页面）。
+  assertCaptureArgv(artifact, opts.argv)
+
   const segments = opts.segments ?? []
-  if (segments.length > 1) return renderSegmented(artifact, plan, opts, segments, framesDir)
+  if (segments.length > 1)
+    return renderSegmented(artifact, plan, opts, segments, framesDir, credential.digest, layerPlan)
 
   const only = segments[0]
   const partial = only !== undefined && (only.start > 0 || only.end < plan.durationFrames - 1) ? only : undefined
@@ -273,6 +547,8 @@ export async function renderArtifact(
     partial && opts.buildArgv
       ? withOutput(opts.buildArgv({ startFrame: partial.start, endFrame: partial.end }), framesDir)
       : opts.argv
+  // 最终 spawn 用的 argv（可能来自 buildArgv）都要绑回产物
+  assertCaptureArgv(artifact, argv)
 
   const first = await renderFramesStage(artifact, plan, {
     backend: 'chrome-swiftshader',
@@ -292,11 +568,104 @@ export async function renderArtifact(
     ...(opts.faults ? { faults: opts.faults } : {})
   })
 
+  // EXT-04：单段/整片也走同一套分层捕获（与分段同一口径，只是段号固定 0、目录是整片帧目录）。
+  const singleStart = only?.start ?? 0
+  const singleEnd = only?.end ?? plan.durationFrames - 1
+  const singleLayerOutcomes =
+    layerPlan && first.killed === null && first.exitCode === 0
+      ? await renderLayerPasses(
+          artifact,
+          plan,
+          opts,
+          layerPlan,
+          framesDir,
+          {
+            index: only?.index ?? 0,
+            startFrame: singleStart,
+            endFrame: singleEnd,
+            frames: Math.max(0, singleEnd - singleStart + 1)
+          },
+          // 整片渲染没有 --start/--end；只有 --range 的部分渲染才传区间（与整段 argv 同口径）。
+          partial ? { startFrame: partial.start, endFrame: partial.end } : undefined
+        )
+      : null
+  // QP3-04：曝光采样（逐**曝光**渲染 + 预乘累加）。默认无——没给 opts.exposure 时这段不执行。
+  // 采样页**只从本次产物读**（`readExposurePage`），不接受调用方传路径：传路径就可能拿上一轮的页
+  // 渲这一轮的片子，而两条页的差异恰好只在绘制时间口径上，肉眼与凭据都看不出来。
+  // --start/--end 只选单帧，精确采样时刻由编译器绑定的模板写入。
+  const exposurePage = opts.exposure ? readExposurePage(artifact) : undefined
+  if (opts.exposure && !exposurePage)
+    throw new Error('E_EXPOSURE_PAGE_UNBOUND: artifact carries no subframe page; recompile with subframe enabled')
+  let exposureOutcome: ExposureSequenceResult | null = null
+  if (opts.exposure && exposurePage && first.killed === null && first.exitCode === 0) {
+    const base = mkdtempSync(join(opts.outDir, 'exposure-'))
+    for (const layer of layerPlan?.layers ?? [undefined]) {
+      const result = await captureExposureFrameSequence({
+        fps: plan.fps,
+        width: plan.compositionWidth,
+        height: plan.compositionHeight,
+        frames: Math.max(0, singleEnd - singleStart + 1),
+        firstFrame: singleStart,
+        shutter: opts.exposure.shutter,
+        shot: opts.exposure.shot,
+        hardCuts: plan.cuts.filter((c) => c.kind === 'hard').map((c) => c.frame),
+        samples: opts.exposure.samples,
+        authorized: opts.exposure.authorized,
+        outDir: layer ? layerDirOf(base, layer) : base,
+        renderSample: async (time, outPath) => {
+          // 每次采样建自己的临时目录，跑完只删它（不按固定名字删别人的产物）。
+          const dir = mkdtempSync(join(opts.outDir, 'exposure-sample-'))
+          const sampleFile = join(dirname(exposurePage), basename(dir) + '.html')
+          let owned = false
+          try {
+            const html = readExposurePage(artifact, time, layer)
+            if (!html) throw new Error('E_EXPOSURE_PAGE_UNBOUND')
+            writeFileSync(sampleFile, html, { flag: 'wx' })
+            owned = true
+            const sampleArgv = buildHyperframesArgv({
+              compositionFile: sampleFile,
+              outDir: dir,
+              fps: plan.fps,
+              compositionWidth: plan.compositionWidth,
+              compositionHeight: plan.compositionHeight,
+              workers: opts.workers,
+              envDrift: opts.envDrift,
+              range: { startFrame: 0, endFrame: 0 }
+            })
+            // 每次采样自己的日志（不复用固定名字：并发/重试时两份日志会互相覆盖，事后无法归因），
+            // 失败也走 finally 清掉这次采样的目录，成功才交给累加。
+            const logPath = join(base, basename(dir) + '.log')
+            assertCaptureArgv(artifact, sampleArgv, [sampleFile])
+            const captured = await renderFramesStage(artifact, plan, {
+              backend: 'chrome-swiftshader',
+              workers: opts.workers,
+              format: 'png-sequence',
+              envDrift: opts.envDrift,
+              binPath: join(opts.root, 'node_modules/.bin/hyperframes'),
+              argv: sampleArgv,
+              framesDir: dir,
+              logPath,
+              ...(opts.stallGapMs !== undefined ? { stallGapMs: opts.stallGapMs } : {}),
+              ...(opts.totalTimeoutMs !== undefined ? { totalTimeoutMs: opts.totalTimeoutMs } : {})
+            })
+            if (captured.killed !== null || captured.exitCode !== 0 || captured.frames.count !== 1)
+              throw new Error('E_EXPOSURE_CAPTURE: ' + logPath)
+            copyFileSync(join(dir, 'frame_000001.png'), outPath)
+          } finally {
+            if (owned) rmSync(sampleFile, { force: true })
+            rmSync(dir, { recursive: true, force: true })
+          }
+        }
+      })
+      if (layerPlan && layer) assertCapturedLayerAlpha(layerPlan, base, layer, singleStart, result.frames)
+      exposureOutcome = { ...result, dir: base }
+    }
+  }
   const segmentOutcomes: SegmentRunOutcome[] = [
     {
       index: only?.index ?? 0,
-      startFrame: only?.start ?? 0,
-      endFrame: only?.end ?? plan.durationFrames - 1,
+      startFrame: singleStart,
+      endFrame: singleEnd,
       frames: first.frames.count,
       dir: framesDir,
       logPath: first.renderLog.path,
@@ -304,15 +673,30 @@ export async function renderArtifact(
       waitingLockMs: first.waitingLockMs,
       durationMs: first.durationMs,
       env: first.renderEnv,
+      ...(singleLayerOutcomes ? { layer: singleLayerOutcomes } : {}),
       ...(first.frames.frameFileSha256?.[0] ? { firstSha256: first.frames.frameFileSha256[0] } : {}),
       ...(first.frames.frameFileSha256?.at(-1) ? { lastSha256: first.frames.frameFileSha256.at(-1) as string } : {})
     }
   ]
 
+  // 曝光采样的产物**选入**本段：下游（编码/交付/报告）读 segments[].dir 拿到的就是累加后的帧；
+  // first（捕获记录、凭据、日志）仍是普通捕获那一次，不被改写——两者不能混成一份。
+  if (exposureOutcome && !layerPlan && segmentOutcomes[0]) {
+    segmentOutcomes[0].dir = exposureOutcome.dir
+    segmentOutcomes[0].frames = exposureOutcome.frames
+  }
+
   // 第一次渲染被 watchdog kill 或没出帧时，自比对没有比较对象：不再起第二个 browser
   const wantSelfCompare =
     (opts.selfCompare ?? plan.reproStrategy === 'self-compare') && first.killed === null && first.frames.count > 0
-  if (!wantSelfCompare) return { first, argvUsed: [], segments: segmentOutcomes }
+  if (!wantSelfCompare)
+    return {
+      first,
+      argvUsed: [],
+      segments: segmentOutcomes,
+      reusedWithoutLog: [],
+      ...(exposureOutcome ? { exposure: exposureOutcome } : {})
+    }
 
   // D8〔建议默认〕：self-compare = 第二次渲染（新 browser 实例），比较文件字节
   const secondDir = join(opts.outDir, 'run-b', 'frames')
@@ -337,6 +721,8 @@ export async function renderArtifact(
     second: secondRun,
     secondHashes: second.frameFileSha256 ?? [],
     argvUsed: [],
-    segments: segmentOutcomes
+    segments: segmentOutcomes,
+    reusedWithoutLog: [],
+    ...(exposureOutcome ? { exposure: exposureOutcome } : {})
   }
 }

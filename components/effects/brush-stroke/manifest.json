@@ -19,7 +19,8 @@
       "color.text",
       "color.muted",
       "color.accent",
-      "type.family.body"
+      "type.family.body",
+      "line.width.brush"
     ],
     "optional": []
   },

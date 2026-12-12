@@ -1,3 +1,5 @@
+import { motionPhase, type MotionPhaseSpec } from '@framegantry/det'
+
 export interface ParticleFieldSpec {
   count: number
   originX: number
@@ -34,7 +36,7 @@ function seeded(seed: number, salt: number): number {
  */
 export function particlesAt(spec: ParticleFieldSpec, frameIndex: number): ParticleSample[] {
   const out: ParticleSample[] = []
-  const t = Math.trunc(frameIndex)
+  const t = frameIndex
   const lifeFrames = Math.max(1, spec.lifeFrames)
   for (let i = 0; i < spec.count; i++) {
     const jx = spec.jitter === 0 ? 0 : (seeded(spec.seed, i * 2 + 1) - 0.5) * 2 * spec.jitter
@@ -43,8 +45,31 @@ export function particlesAt(spec: ParticleFieldSpec, frameIndex: number): Partic
       index: i,
       x: spec.originX + (spec.velocityX + jx) * t,
       y: spec.originY + (spec.velocityY + jy) * t + (spec.gravity * t * t) / 2,
-      life: Math.max(0, 1 - Math.trunc(frameIndex) / lifeFrames)
+      life: Math.max(0, 1 - t / lifeFrames)
     })
   }
   return out
+}
+
+/** 全链共用的粒子预算上限（页侧与 node 侧同一个数，不各写一份）。 */
+export const PARTICLE_BUDGET = 4096
+
+/**
+ * 使用统一 motionPhase 时钟采样；预算与 game 的粒子预算共用，不累计跨帧状态。
+ *
+ * 归一化相位由 `motionPhase`（det 的唯一时钟）给出：hold=0 时
+ * `phase * (frames - 1) === frame`，逐帧读数与直接按帧号采样一致；
+ * hold>0 时整条链共用同一个片头停留，不另起一套时钟。
+ */
+export function particlesAtPhase(
+  spec: ParticleFieldSpec,
+  clock: MotionPhaseSpec,
+  frame: number,
+  maxParticles: number = PARTICLE_BUDGET
+): ParticleSample[] {
+  if (!Number.isSafeInteger(maxParticles) || maxParticles < 0 || spec.count > maxParticles) {
+    throw new Error('E_GAME_PARTICLE_BUDGET: particle count exceeds shared budget')
+  }
+  const phase = motionPhase(clock, frame)
+  return particlesAt(spec, clock.holdSeconds === 0 ? Math.min(frame, clock.frames - 1) : phase * (clock.frames - 1))
 }

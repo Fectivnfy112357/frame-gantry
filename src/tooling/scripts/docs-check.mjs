@@ -448,9 +448,14 @@ const walk = (dir) => {
   }
 }
 walk(root)
+// 包内自述（随包安装的那一份，例如 packages/sdk/api/docs/assembly-sdk.md）不是仓库文档：
+// 它们跟包走、由安装态读取，进 doc/ 反而会变成第二份需要同步的正文。范围按**包目录的 docs/**
+// 精确放开，不放宽到任意子目录——仓内其他 .md 仍必须落在仓根或 doc/。
+const ALLOWED_PACKAGE_DOC = /^packages\/[a-z]+\/[a-z0-9-]+\/docs\/[^/]+\.md$/
 for (const p of stray) {
   if (p === ROOT_ENTRY) continue
   if (ALLOWED_FIXTURE_README.test(p)) continue
+  if (ALLOWED_PACKAGE_DOC.test(p)) continue
   errors.push(
     p +
       '  仓根与 ' +

@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync, existsSync, readFileSync, linkSync, copyFileSync, rmSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { join, relative } from 'node:path'
 import { cpus, release, hostname } from 'node:os'
@@ -7,17 +7,28 @@ import type { GateVerdict, GateId, Entry, RenderFingerprint, GateStage } from '@
 import { runGates, stageGateIds, implementedGateIds, notImplementedVerdicts, gatesForEntry } from '@framegantry/gates'
 import { scanSequence, openFrameSource, validateOutput } from '@framegantry/validator'
 import type { RegionSpec } from '@framegantry/validator'
-import { postprocess, toolVersion } from '@framegantry/postprocess'
+import { gradeLayersAndComposite, postprocess, toolVersion } from '@framegantry/postprocess'
 import { resolveTheme, supersampleEnabled } from '@framegantry/compiler'
+import { assertGradeBindingConsistency, gradeChainOf, lutToCube, readGradeChain } from '@framegantry/compiler'
+import { readLayerCaptureBinding } from '@framegantry/schema/internal/layers'
+import type { CaptureLayerId } from '@framegantry/schema/internal/layers'
 import { authoring } from '@framegantry/authoring'
 import { compilePlayDocuments } from '@framegantry/scene3d'
 import type { PlayBakeResult } from '@framegantry/scene3d'
 import { probePage, buildHyperframesArgv, LOCKED_VERSIONS, CAPTURE_BROWSER, parseRawCalls } from '@framegantry/runtime'
 import type { RequiredFlag } from '@framegantry/runtime'
 import { compile } from './compile.ts'
+import { layerOptions } from './assembly-render.ts'
 import { renderArtifact } from '@framegantry/runtime'
 import { encodeFrames } from '@framegantry/postprocess'
-import { deriveStallGapMs, parseFrameRange, planSegments, segmentsJsonPath } from '@framegantry/runtime'
+import {
+  deriveStallGapMs,
+  parseFrameRange,
+  planSegments,
+  scanFrames,
+  scanFrameFiles,
+  segmentsJsonPath
+} from '@framegantry/runtime'
 import type { SegmentPlanEntry } from '@framegantry/runtime'
 import { partitionBlocks } from './blocks.ts'
 import { resolveRawCalls } from './raw-calls.ts'
@@ -60,6 +71,12 @@ export interface RunOptions {
   format?: 'png-sequence' | 'mp4'
   /** §4.3 G24 严格模式（调用者声明；受 spec:sync 约束，RenderPlan/Project 均不加字段） */
   strictIsolation?: boolean
+  /**
+   * QP3-04 的内部启用链（**没有 CLI 开关、没有公开动词**）：给了就编译出子帧页，
+   * 并按曝光计划逐时刻采样、预乘累加，最终帧取累加结果。缺省无 = 一次都不跑。
+   * 授权位仍由 `exposureCapturePlan` 判定，未授权直接拒绝。
+   */
+  motionBlur?: { samples: number; shutter?: number; authorized: boolean }
   /** 调用者提供的服务器访问日志路径（缺省 <outDir>/access.log） */
   accessLogPath?: string
   /** G25④ 的跨主题契约报告路径（缺省 components/registry/contract-tests.json） */
@@ -193,6 +210,7 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
   if (opts.registerBaseline && !BASELINE_ID_RE.test(opts.registerBaseline))
     throw new Error('E_BASELINE_ID: invalid baseline id ' + opts.registerBaseline)
   const c = await compile(input, {
+    ...(opts.motionBlur ? { subframe: true } : {}),
     root: opts.root,
     outDir: opts.outDir,
     envDrift: opts.envDrift,
@@ -293,6 +311,30 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
     segmentFrames: Math.max(...segmentPlan.map((s) => s.frames)),
     fps: c.plan.fps
   })
+  /**
+   * EXT-04：分层捕获绑定（只在编译期声明了层组作用域时存在）。
+   * 层组调色在编码期生效，所以非 mp4 输出时明确拒绝——不产出「声明了却没生效」的帧序列。
+   */
+  // 同一用途的声明只解一次：编译期已解算并挂在产物上。
+  // 有分层绑定时**必须**校验产物上的原链，不能用回算掩盖「链没附上」；
+  // 无绑定时才按现行需要回算（用于 film/scene 臂）。
+  const attachedChain = readGradeChain(c.artifact)
+  const layerBinding = readLayerCaptureBinding(c.artifact)
+  if (layerBinding && !attachedChain)
+    throw new RefuseError('E_GRADE_LAYERS_CHAIN_MISSING', {
+      what: '产物带分层捕获绑定，却没有附上作用链',
+      why: '没有原链就无法证明这些层与声明的对应关系；回算会掩盖产物缺链，按无调色继续会静默丢掉声明',
+      alternatives: ['用 compile/compileAssembly 重新产出产物']
+    })
+  const gradeChain = attachedChain ?? gradeChainOf(c.artifact, c.plan, (id) => c.resolved.componentDirs.get(id))
+  // 链与绑定必须同时成立或同时缺席：一份有一份无时不能静默走无调色路径。
+  assertGradeBindingConsistency(gradeChain, layerBinding)
+  if (gradeChain.layers.length > 0 && (opts.entry === 'render' || opts.entry === 'full') && opts.format !== 'mp4')
+    throw new RefuseError('E_GRADE_LAYERS_REQUIRE_ENCODE', {
+      what: '层组作用域调色（EXT-04）只接编码路径，本次输出是 png-sequence',
+      why: '分层调色与按序合成发生在编码期；帧序列出口会给出一份「声明了却没生效」的帧，不能静默通过',
+      alternatives: ['改用 --format=mp4', '去掉 LUT 资产的 layers 声明（1.1.0）后按整片/场景口径使用']
+    })
 
   /** G28 候选报告：C 段先用探针构造（G11b 需要「期望版本」），渲染后再补齐 flags/captureMode */
   const buildCandidateProbe = (
@@ -365,6 +407,8 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
   let secondRun: Awaited<ReturnType<typeof renderArtifact>>['second'] | undefined
   /** B7：分段明细（未编码态），segments.json 的帧侧来源 */
   let segmentOutcomes: Awaited<ReturnType<typeof renderArtifact>>['segments'] = []
+  /** QP3-04：曝光采样产物（默认无）。给了才可能非 undefined——没有任何 CLI 开关会打开它。 */
+  let exposureOutput: Awaited<ReturnType<typeof renderArtifact>>['exposure']
   /** B7：分段编码报告（编码态），segments.json 的成片侧来源 */
   let encodedSegments: Array<{ index: number; file: string | null; frames: number }> | undefined
   if (partialRender) skipStages(['M', 'P'])
@@ -390,6 +434,9 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
           range
         }),
       derivedStallGapMs: stallGapDerived.stallGapMs,
+      // EXT-04 分层捕获：产物绑定了层组作用域时，每段按层各抓一遍。
+      // 分层页的 argv 仍由 buildHyperframesArgv 产出（只换 --composition=），不另拼参数。
+      ...layerOptions(layerBinding, c.plan, opts, framesDir),
       ...(opts.captureBackend ? { captureBackend: opts.captureBackend } : {}),
       ...(opts.stallGapMs !== undefined ? { stallGapMs: opts.stallGapMs } : {}),
       ...(opts.totalTimeoutMs !== undefined ? { totalTimeoutMs: opts.totalTimeoutMs } : {}),
@@ -399,12 +446,25 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
           ? { selfCompare: opts.selfCompare }
           : {}),
       ...(opts.faults ? { faults: opts.faults } : {}),
-      ...(opts.accessLogPath ? { requestsLogPath: opts.accessLogPath } : {})
+      ...(opts.accessLogPath ? { requestsLogPath: opts.accessLogPath } : {}),
+      // QP3-04：内部运动模糊链——采样数/快门只由调用方给，这里不造默认预算；
+      // 镜头边界取整片（分段时 runtime 会明确拒绝，不猜窗口）。
+      ...(opts.motionBlur
+        ? {
+            exposure: {
+              samples: opts.motionBlur.samples,
+              shutter: opts.motionBlur.shutter ?? 0.5,
+              authorized: opts.motionBlur.authorized,
+              shot: { start: 0, end: c.plan.durationFrames - 1 }
+            }
+          }
+        : {})
     })
     first = rendered.first
     secondHashes = rendered.secondHashes
     secondRun = rendered.second
     segmentOutcomes = rendered.segments
+    exposureOutput = rendered.exposure
     mark('S6', tRender)
 
     // B2：只渲一个片段时，整片判据（G14 帧数 / G17 完整性 / G19 切点）的输入本就不完整，
@@ -482,6 +542,22 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
   let firstHashesForBaseline: string[] | undefined
 
   let frameStats: Awaited<ReturnType<typeof scanSequence>>['frames'] | undefined
+  /**
+   * EXT-04：**最终画面**帧的身份（分层调色 + 按序合成之后）。
+   * 与捕获帧 `first.frames` 分开保留：门禁/指纹仍按冻结口径读捕获帧；
+   * 交付包与编码后的输出检查必须读这里，不能拿捕获帧冒充合成帧。
+   */
+  let finalFrames: { dir: string; count: number; sha256: string[] } | undefined
+  // QP3-04：曝光采样一旦跑过，**最终画面**就是累加后的帧（捕获帧 first 仍是普通捕获那一次，
+  // 凭据、日志、门禁输入都读它）。这里按与合成帧同一口径取身份：目录 + 扫描出的逐帧哈希。
+  if (exposureOutput && !layerBinding) {
+    const scannedExposure = scanFrames(exposureOutput.dir)
+    finalFrames = {
+      dir: exposureOutput.dir,
+      count: scannedExposure.count,
+      sha256: scannedExposure.frameFileSha256 ?? []
+    }
+  }
   let media:
     | {
         path: string
@@ -546,23 +622,122 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
             }))
           : undefined
       const outFile = join(opts.outDir, 'out.mp4')
+      // EXT-04：作用链只解一次（上面已读/算过），这里用同一份。
+      const chain = gradeChain
+      // 全片臂：计划里声明了 film 作用域的 LUT 才生效（含显示参考层，声明时已显式承认）。
+      const filmGrade = chain.film
+      let gradeCube: string | null = null
+      if (filmGrade) {
+        gradeCube = join(opts.outDir, 'grade.cube')
+        writeFileSync(gradeCube, lutToCube(filmGrade.lut))
+      }
+      // 层组臂：每条层组声明一个 .cube；同一层最多被一条非恒等 LUT 碰到（解算期已判）。
+      const layerGradeCubes = new Map<CaptureLayerId, string>()
+      for (const decl of chain.layers) {
+        const cubeFile = join(opts.outDir, 'grade.layer-' + decl.layers.join('+') + '.cube')
+        writeFileSync(cubeFile, lutToCube(decl.lut))
+        for (const id of decl.layers) layerGradeCubes.set(id, cubeFile)
+      }
+      // 合成输入：顺序取绑定（即宿主 z 序），不按「谁先被传进来」。
+      const compositeLayersOf = (dir: string) =>
+        (layerBinding?.layers ?? []).map((id) => ({
+          id,
+          dir: join(dir, 'layers', id),
+          cubeFile: layerGradeCubes.get(id) ?? null
+        }))
       try {
         if (segmentPlan.length > 1) {
           // B7 边渲边编：每段已落盘，逐段编码再 concat；nb_frames 自检在 encodeFrames 内，
           // 差一帧就抛错（不产「差一帧也发片」的成片）。
           if (audioTracks.length > 1)
             throw new Error('E_MIX_UNSUPPORTED_SEGMENTED: multi-track mixing is single-segment only')
+          // EXT-04 层组臂：逐段调色并合成，再逐段编码；与整片入口同一合成顺序、同一 LUT。
+          let segmentsForEncode = segmentOutcomes.map((s) => ({
+            index: s.index,
+            dir: s.dir,
+            startFrame: s.startFrame,
+            endFrame: s.endFrame,
+            frames: s.frames
+          }))
+          if (chain.layers.length > 0) {
+            if (!layerBinding)
+              throw new Error('E_GRADE_LAYERS_UNBOUND: layer-scope grading needs a layer capture binding')
+            const compositedSegments: typeof segmentsForEncode = []
+            const manifestLayers: Array<{ id: string; dir: string; cubeFile: string | null }> = []
+            for (const s of segmentOutcomes) {
+              const composited = await gradeLayersAndComposite({
+                layers: compositeLayersOf(s.dir),
+                fps: c.plan.fps,
+                outDir: join(s.dir, 'composited'),
+                expectFrames: s.frames
+              })
+              compositedSegments.push({
+                index: s.index,
+                dir: composited.outDir,
+                startFrame: s.startFrame,
+                endFrame: s.endFrame,
+                frames: composited.frames
+              })
+              for (const layer of compositeLayersOf(s.dir))
+                manifestLayers.push({ id: layer.id, dir: layer.dir, cubeFile: layer.cubeFile })
+            }
+            segmentsForEncode = compositedSegments
+            // 最终画面：把逐段合成结果按整片编号硬链成一份目录，交付包与输出检查都读它。
+            // 编号口径与 runtime 的分段组装一致（段首帧 = 段起点 - 整片起点）。
+            const baseFrame = segmentOutcomes[0]?.startFrame ?? 0
+            const finalDir = join(framesDir, 'final')
+            rmSync(finalDir, { recursive: true, force: true })
+            mkdirSync(finalDir, { recursive: true })
+            const producedFinal = new Set<string>()
+            for (const s of compositedSegments) {
+              for (const f of scanFrameFiles(s.dir)) {
+                const name = 'frame_' + String(s.startFrame - baseFrame + f.frame).padStart(6, '0') + '.png'
+                if (producedFinal.has(name)) throw new Error('E_FINAL_FRAME_COLLISION: ' + name)
+                producedFinal.add(name)
+                const target = join(finalDir, name)
+                try {
+                  linkSync(f.path, target)
+                } catch {
+                  copyFileSync(f.path, target)
+                }
+              }
+            }
+            const scannedFinal = scanFrames(finalDir)
+            finalFrames = { dir: finalDir, count: scannedFinal.count, sha256: scannedFinal.frameFileSha256 ?? [] }
+            if (first.frames.count > 0 && finalFrames.count !== first.frames.count)
+              throw new Error(
+                'E_FINAL_FRAME_COUNT: composited ' + finalFrames.count + ' frames, captured ' + first.frames.count
+              )
+            writeFileSync(
+              join(opts.outDir, 'grade-layers.json'),
+              JSON.stringify(
+                {
+                  version: 1,
+                  order: layerBinding.layers,
+                  layers: manifestLayers,
+                  segments: compositedSegments.map((s) => ({
+                    index: s.index,
+                    dir: relative(opts.outDir, s.dir),
+                    frames: s.frames
+                  })),
+                  frames: {
+                    dir: relative(opts.outDir, finalFrames.dir),
+                    count: finalFrames.count,
+                    sha256: finalFrames.sha256
+                  },
+                  note: 'layers graded separately and recomposited in host z-order; pixel equivalence with a single-pass render is NOT claimed'
+                },
+                null,
+                2
+              ) + '\n'
+            )
+          }
           const film = await encodeFrames({
             fps: c.plan.fps,
             encodeSpec: c.plan.encodeSpec,
             outFile,
-            segments: segmentOutcomes.map((s) => ({
-              index: s.index,
-              dir: s.dir,
-              startFrame: s.startFrame,
-              endFrame: s.endFrame,
-              frames: s.frames
-            })),
+            ...(gradeCube ? { grade: { cubeFile: gradeCube } } : {}),
+            segments: segmentsForEncode,
             audio: audioPath,
             durationFrames: c.plan.durationFrames,
             target: { lufs: c.project.thresholds.lufs, truePeakDbtp: c.project.thresholds.truePeakDbtp }
@@ -576,12 +751,62 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
           }
           encodedSegments = film.segments
         } else {
+          // EXT-04 层组臂（整片/单段）：先按层调色合成，再编码；与分段路径同一顺序与同一 LUT。
+          let framesForEncode = exposureOutput?.dir ?? framesDir
+          if (chain.layers.length > 0) {
+            if (!layerBinding)
+              throw new Error('E_GRADE_LAYERS_UNBOUND: layer-scope grading needs a layer capture binding')
+            const composited = await gradeLayersAndComposite({
+              layers: compositeLayersOf(exposureOutput?.dir ?? framesDir),
+              fps: c.plan.fps,
+              outDir: join(framesDir, 'composited'),
+              ...(first.frames.count > 0 ? { expectFrames: first.frames.count } : {})
+            })
+            framesForEncode = composited.outDir
+            const scannedFinal = scanFrames(composited.outDir)
+            finalFrames = {
+              dir: composited.outDir,
+              count: composited.frames,
+              sha256: scannedFinal.frameFileSha256 ?? []
+            }
+            if (first.frames.count > 0 && finalFrames.count !== first.frames.count)
+              throw new Error(
+                'E_FINAL_FRAME_COUNT: composited ' + finalFrames.count + ' frames, captured ' + first.frames.count
+              )
+            writeFileSync(
+              join(opts.outDir, 'grade-layers.json'),
+              JSON.stringify(
+                {
+                  version: 1,
+                  order: layerBinding.layers,
+                  layers: compositeLayersOf(exposureOutput?.dir ?? framesDir).map((layer) => ({
+                    id: layer.id,
+                    dir: layer.dir,
+                    cubeFile: layer.cubeFile
+                  })),
+                  composite: { dir: relative(opts.outDir, composited.outDir), frames: composited.frames },
+                  frames: {
+                    dir: relative(opts.outDir, finalFrames.dir),
+                    count: finalFrames.count,
+                    sha256: finalFrames.sha256
+                  },
+                  note: 'layers graded separately and recomposited in host z-order; pixel equivalence with a single-pass render is NOT claimed'
+                },
+                null,
+                2
+              ) + '\n'
+            )
+          }
           const pp = await postprocess({
-            framesDir,
+            framesDir: framesForEncode,
             fps: c.plan.fps,
             audio: audioPath,
             encodeSpec: c.plan.encodeSpec,
             outFile,
+            // EXT-04 全片臂在**单段**路径同样生效：分段路径逐段施加、分段之外的整片路径
+            // 由这一处施加。漏传会让「声明了全片 LUT」在单段出片时不生效——同一个声明
+            // 两种结果。未声明时 gradeCube 为 null，这一项整个不出现，行为与之前一致。
+            ...(gradeCube ? { grade: { cubeFile: gradeCube } } : {}),
             ...(mixTracks ? { audioTracks: mixTracks, mixDurationSeconds: c.plan.durationFrames / c.plan.fps } : {}),
             target: { lufs: c.project.thresholds.lufs, truePeakDbtp: c.project.thresholds.truePeakDbtp }
           })
@@ -870,8 +1095,11 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
         ? { reportPath: join(opts.outDir, 'validation-report.json') }
         : {}),
       ...(media ? { mediaPath: media.path } : {}),
-      framesDir: join(opts.outDir, 'frames'),
-      ...(first.frames.frameFileSha256 ? { frameHashes: first.frames.frameFileSha256 } : {})
+      // 层组调色的交付帧是**最终画面**（与编码同源）；未声明层组时仍是捕获帧。
+      framesDir: finalFrames?.dir ?? join(opts.outDir, 'frames'),
+      ...((finalFrames?.sha256 ?? first.frames.frameFileSha256)
+        ? { frameHashes: (finalFrames?.sha256 ?? first.frames.frameFileSha256) as string[] }
+        : {})
     })
     deliveryPath = pkg.packageDir
   }

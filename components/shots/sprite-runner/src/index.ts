@@ -1,112 +1,166 @@
 // 游戏组件①：精灵表 + 瓦片地图 + 碰撞简版 + 帧号输入重放（ctx.primitives，不 import 任何包）。
-// 精灵表在首帧用主题色画进离屏 canvas（不引第三方贴图，因此不需要许可信息），
-// 之后每帧用 spriteFrame() 算出的图集矩形 blit —— 这是「精灵表」原语的落点。
+//
+// 像素面走引擎的受控纹理源（能力名 pixi.texture-source）：画布/纹理/精灵都由适配器持有，
+// 组件只把一帧 rgba 缓冲交给 ctx.pixi.texture().commit()。本文件不建任何画布、
+// 不取 2D 上下文、不写宿主元素。精灵表本身是一张程序化生成的 rgba 光栅（不引第三方贴图，
+// 因此不需要许可信息），每帧按 spriteFrame() 给出的图集矩形做像素拷贝。
+// 面板来自 ctx.raster.panel（rect > slots.panel > 整帧）。
+// 声明输入 label：用 dom.tree 的文字叶画在左上（DOM 层在 pixi 层之上）。
+const CELL = 24
+const SHEET_COLUMNS = 2
+const SHEET_COUNT = 4
+
+function colorOf(R, hex, token) {
+  if (typeof hex !== 'string' || hex.length === 0) throw new Error('E_PIXI_TOKEN_MISSING: ' + token)
+  const c = R.parseColor(hex)
+  return [c.r, c.g, c.b, 255]
+}
+function fillRect(img, R, x0, y0, w, h, rgba) {
+  for (let y = y0; y < y0 + h; y++) {
+    if (y < 0 || y >= img.height) continue
+    for (let x = x0; x < x0 + w; x++) {
+      if (x < 0 || x >= img.width) continue
+      R.setPixel(img, x, y, rgba)
+    }
+  }
+}
+// 图集 → 目标矩形：整数像素拷贝，不插值（插值会糊掉「精灵帧」这件事本身）
+function blit(src, dst, R, sx, sy, sw, sh, dx, dy, dw, dh) {
+  for (let y = 0; y < dh; y++) {
+    const ty = dy + y
+    if (ty < 0 || ty >= dst.height) continue
+    const syy = sy + Math.floor((y * sh) / dh)
+    for (let x = 0; x < dw; x++) {
+      const tx = dx + x
+      if (tx < 0 || tx >= dst.width) continue
+      const sxx = sx + Math.floor((x * sw) / dw)
+      R.setPixel(dst, tx, ty, R.pixelAt(src, sxx, syy))
+    }
+  }
+}
+
 export default {
-  mount(el) {
-    el.__runner = { ready: false }
-  },
-
-  drawAt(ctx) {
-    const p = ctx.primitives || {}
-    const st = ctx.el && ctx.el.__runner
-    if (!st) return
-    const w = ctx.el.clientWidth || 640
-    const h = ctx.el.clientHeight || 360
-
-    if (!st.ready) {
-      st.w = w
-      st.h = h
-      const canvas = document.createElement('canvas')
-      canvas.width = w
-      canvas.height = h
-      canvas.style.width = '100%'
-      canvas.style.height = '100%'
-      canvas.style.display = 'block'
-      ctx.el.appendChild(canvas)
-      st.canvas = canvas
-      st.g = canvas.getContext('2d')
-
-      // 精灵表：2 列 x 2 行的程序化"跑动"帧（每格 24x24）
-      const sheet = document.createElement('canvas')
-      sheet.width = 48
-      sheet.height = 48
-      const sg = sheet.getContext('2d')
-      const accents = [
-        ctx.theme['color.accent'],
-        ctx.theme['color.text'],
-        ctx.theme['color.muted'],
-        ctx.theme['color.accent']
-      ]
-      for (let i = 0; i < 4; i++) {
-        const col = i % 2
-        const row = Math.floor(i / 2)
-        sg.fillStyle = accents[i]
-        sg.fillRect(col * 24 + 4, row * 24 + 2, 16, 20)
-        sg.clearRect(col * 24 + 4, row * 24 + 17, 6, 5)
-      }
-      st.sheet = { canvas: sheet, spec: { frameWidth: 24, frameHeight: 24, columns: 2, count: 4 } }
-
+  mount(el, opts) {
+    const px = opts && opts.pixi
+    const R = opts && opts.raster
+    const dom = opts && opts.dom
+    if (!px) throw new Error('shot.sprite-runner requires ctx.pixi (modality mixed)')
+    if (!R) throw new Error('E_RASTER_API_MISSING: shot.sprite-runner needs vendor/raster.min.js')
+    if (!dom) throw new Error('shot.sprite-runner requires the dom channel')
+    if (typeof px.texture !== 'function')
+      throw new Error('E_PIXI_TEXTURE_SOURCE_MISSING: shot.sprite-runner needs ctx.pixi.texture')
+    const panel = R.panel(opts.rect, opts.slots, opts.composition)
+    const w = Math.max(1, Math.round(panel.w))
+    const h = Math.max(1, Math.round(panel.h))
+    const slots = (opts && opts.slots) || {}
+    const label = typeof slots.label === 'string' && slots.label.length > 0 ? slots.label.slice(0, 24) : 'sprite runner'
+    // 色值只从受控入口取（px.color 是适配器的 token 表）；mount 期拿不到 ctx.theme，
+    // 也不在这里读宿主或写默认色——缺 token 直接抛错。
+    const surface = colorOf(R, px.color('color.surface'), 'color.surface')
+    const accents = [
+      colorOf(R, px.color('color.accent'), 'color.accent'),
+      colorOf(R, px.color('color.text'), 'color.text'),
+      colorOf(R, px.color('color.muted'), 'color.muted'),
+      colorOf(R, px.color('color.accent'), 'color.accent')
+    ]
+    // 精灵表：2 列 x 2 行的程序化"跑动"帧（每格 24x24），透明处用底色——缓冲没有 alpha 合成
+    const sheet = R.create(SHEET_COLUMNS * CELL, Math.ceil(SHEET_COUNT / SHEET_COLUMNS) * CELL, surface)
+    for (let i = 0; i < SHEET_COUNT; i++) {
+      const col = i % SHEET_COLUMNS
+      const row = Math.floor(i / SHEET_COLUMNS)
+      fillRect(sheet, R, col * CELL + 4, row * CELL + 2, 16, 20, accents[i])
+      fillRect(sheet, R, col * CELL + 4, row * CELL + 17, 6, 5, surface)
+    }
+    const st = {
+      R: R,
+      w: w,
+      h: h,
+      tex: px.texture({ width: w, height: h, x: panel.x, y: panel.y }),
+      surface: surface,
+      text: colorOf(R, px.color('color.text'), 'color.text'),
+      muted: colorOf(R, px.color('color.muted'), 'color.muted'),
+      sheet: sheet,
+      sheetSpec: { frameWidth: CELL, frameHeight: CELL, columns: SHEET_COLUMNS, count: SHEET_COUNT },
       // 瓦片地图：行优先的 tile id 表，1=地面，2=平台
-      st.map = {
+      map: {
         columns: 16,
         rows: 3,
         data: [
           0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 0, 0, 2, 2, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 1, 1, 1, 1, 1,
           1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
         ]
-      }
-      st.input = [
+      },
+      input: [
         { frame: 0, right: true },
         { frame: 12, left: true },
         { frame: 30, jump: true },
         { frame: 36, right: true }
       ]
-      st.ready = true
     }
+    dom.tree({
+      children: [{ id: 'label', style: { x: 16, y: 14, color: 'color.text', font: 'type.family.body' }, text: label }]
+    })
+    el.__runner = st
+    st.tex.commit(paint(st, 0, null))
+  },
 
-    const g = st.g
-    const keys = p.replayInput ? p.replayInput(st.input, ctx.frameIndex) : { left: false, right: false, jump: false }
-    // 玩家位置由「帧号 + 输入脚本」直接算出（不累加）：乱序 seek 同帧同画面
-    let x = 120 + ctx.frameIndex * 4
-    if (keys.left) x = 120 + (12 - (ctx.frameIndex % 12)) * 4
-    const groundY = h - 96
-    const player = {
-      x: x,
-      y: groundY - 24 - (keys.jump ? Math.abs(Math.sin(((ctx.frameIndex % 12) / 12) * Math.PI)) * 40 : 0),
-      width: 24,
-      height: 24
-    }
-    const platform = { x: 300, y: groundY - 56, width: 48, height: 24 }
-    const hit = p.aabbOverlaps ? p.aabbOverlaps(player, platform) : false
-    if (hit) player.y = platform.y - player.height
-
-    g.fillStyle = ctx.theme['color.surface']
-    g.fillRect(0, 0, w, h)
-
-    const tile = Math.floor(w / st.map.columns)
-    for (let row = 0; row < st.map.rows; row++) {
-      for (let col = 0; col < st.map.columns; col++) {
-        const id = p.tileAt ? p.tileAt(st.map, col, row) : null
-        if (!id) continue
-        g.fillStyle = id === 1 ? ctx.theme['color.surface'] : ctx.theme['color.muted']
-        g.fillRect(col * tile, h - (st.map.rows - row) * tile, tile - 1, tile - 1)
-      }
-    }
-
-    const frame = p.spriteFrame ? p.spriteFrame(st.sheet.spec, ctx.frameIndex) : { x: 0, y: 0, width: 24, height: 24 }
-    g.drawImage(
-      st.sheet.canvas,
-      frame.x,
-      frame.y,
-      frame.width,
-      frame.height,
-      player.x,
-      player.y,
-      player.width,
-      player.height
-    )
-
-    g.fillStyle = ctx.theme['color.text']
-    g.fillRect(0, 0, 4, 4)
+  drawAt(ctx) {
+    const st = ctx.el && ctx.el.__runner
+    if (!st) return
+    st.tex.commit(paint(st, ctx.frameIndex, ctx.primitives || {}))
   }
+}
+
+function paint(st, frame, p) {
+  const R = st.R
+  const img = R.create(st.w, st.h, st.surface)
+  const keys = p && p.replayInput ? p.replayInput(st.input, frame) : { left: false, right: false, jump: false }
+  // 玩家位置由「帧号 + 输入脚本」直接算出（不累加）：乱序 seek 同帧同画面
+  let x = 120 + frame * 4
+  if (keys.left) x = 120 + (12 - (frame % 12)) * 4
+  const groundY = st.h - 96
+  const player = {
+    x: x,
+    y: groundY - CELL - (keys.jump ? Math.abs(Math.sin(((frame % 12) / 12) * Math.PI)) * 40 : 0),
+    width: CELL,
+    height: CELL
+  }
+  const platform = { x: 300, y: groundY - 56, width: 48, height: 24 }
+  const hit = p && p.aabbOverlaps ? p.aabbOverlaps(player, platform) : false
+  if (hit) player.y = platform.y - player.height
+
+  const tile = Math.max(1, Math.floor(st.w / st.map.columns))
+  for (let row = 0; row < st.map.rows; row++) {
+    for (let col = 0; col < st.map.columns; col++) {
+      const id = p && p.tileAt ? p.tileAt(st.map, col, row) : null
+      if (!id) continue
+      fillRect(
+        img,
+        R,
+        col * tile,
+        st.h - (st.map.rows - row) * tile,
+        tile - 1,
+        tile - 1,
+        id === 1 ? st.surface : st.muted
+      )
+    }
+  }
+
+  const f = p && p.spriteFrame ? p.spriteFrame(st.sheetSpec, frame) : { x: 0, y: 0, width: CELL, height: CELL }
+  blit(
+    st.sheet,
+    img,
+    R,
+    f.x,
+    f.y,
+    f.width,
+    f.height,
+    Math.round(player.x),
+    Math.round(player.y),
+    player.width,
+    player.height
+  )
+
+  fillRect(img, R, 0, 0, 4, 4, st.text)
+  return img
 }

@@ -1,0 +1,699 @@
+{
+  "tableVersion": "qp1-behavior-rows/1",
+  "sourcePath": "/home/fectivnfy/.minimax/bunny/spaces/render-sdk-技术路线评审-68d48ddf-774c-4785-a06c-4ae04aad5a37/artifacts/quality-convergence/QP1/behavior-matrix.md",
+  "sourceSha256": "585123577d8c65bff2e9bc9259f1a6586aff032f5b6c765c1de30a7b61bcf463",
+  "sourceLineCount": 83,
+  "count": {
+    "rows": 52,
+    "conventions": 5,
+    "historical": 8
+  },
+  "note": "由 behavior-matrix.md 冻结 v1 逐行摘录；此文件不改判例、不删行。component/version/modality 由 componentCell 解析得出，原始单元格原样保留在 componentCell。",
+  "rows": [
+    {
+      "row": "S01",
+      "component": "atom.crt",
+      "version": "1.0.0",
+      "modality": "pixi",
+      "componentCell": "atom.crt@1.0.0 / pixi",
+      "source": "在役产品/原子；main 清单相同、入口相同",
+      "fact": "lineWidth；CRT曲率和扫描线保留于面板，缺失或与输入不符为反例",
+      "adaptation": "既有尺寸/时长，未扩大",
+      "materials": "无组件资产；MIT；components/atoms/crt/manifest.json",
+      "candidateCoverageFrozen": "未证"
+    },
+    {
+      "row": "S02",
+      "component": "atom.dither",
+      "version": "1.0.0",
+      "modality": "pixi",
+      "componentCell": "atom.dither@1.0.0 / pixi",
+      "source": "在役产品/原子；main 清单相同、入口相同",
+      "fact": "strength；抖动色阶保持指定色板，缺失或与输入不符为反例",
+      "adaptation": "既有尺寸/时长，未扩大",
+      "materials": "无组件资产；MIT；components/atoms/dither/manifest.json",
+      "candidateCoverageFrozen": "未证"
+    },
+    {
+      "row": "S03",
+      "component": "atom.grain-scan",
+      "version": "1.0.0",
+      "modality": "pixi",
+      "componentCell": "atom.grain-scan@1.0.0 / pixi",
+      "source": "在役产品/原子；main 清单相同、入口相同",
+      "fact": "amount；颗粒和扫描层随帧改变且可乱序，缺失或与输入不符为反例",
+      "adaptation": "既有尺寸/时长，未扩大",
+      "materials": "无组件资产；MIT；components/atoms/grain-scan/manifest.json",
+      "candidateCoverageFrozen": "未证"
+    },
+    {
+      "row": "S04",
+      "component": "atom.halftone",
+      "version": "1.0.0",
+      "modality": "pixi",
+      "componentCell": "atom.halftone@1.0.0 / pixi",
+      "source": "在役产品/原子；main 清单相同、入口相同",
+      "fact": "pitch、angle；半调网点跟随色阶，缺失或与输入不符为反例",
+      "adaptation": "既有尺寸/时长，未扩大",
+      "materials": "无组件资产；MIT；components/atoms/halftone/manifest.json",
+      "candidateCoverageFrozen": "未证"
+    },
+    {
+      "row": "S05",
+      "component": "atom.pixelate",
+      "version": "1.0.0",
+      "modality": "pixi",
+      "componentCell": "atom.pixelate@1.0.0 / pixi",
+      "source": "在役产品/原子；main 清单相同、入口相同",
+      "fact": "scale；像素格大小及裁剪生效，缺失或与输入不符为反例",
+      "adaptation": "既有尺寸/时长，未扩大",
+      "materials": "无组件资产；MIT；components/atoms/pixelate/manifest.json",
+      "candidateCoverageFrozen": "未证"
+    },
+    {
+      "row": "S06",
+      "component": "atom.rgbSplit",
+      "version": "1.0.0",
+      "modality": "pixi",
+      "componentCell": "atom.rgbSplit@1.0.0 / pixi",
+      "source": "在役产品/原子；main 清单相同、入口相同",
+      "fact": "offset；通道偏移可见且不越面板，缺失或与输入不符为反例",
+      "adaptation": "既有尺寸/时长，未扩大",
+      "materials": "无组件资产；MIT；components/atoms/rgbSplit/manifest.json",
+      "candidateCoverageFrozen": "未证"
+    },
+    {
+      "row": "S07",
+      "component": "dataviz.bar-series",
+      "version": "1.0.0",
+      "modality": "dom",
+      "componentCell": "dataviz.bar-series@1.0.0 / dom",
+      "source": "在役产品/原子；main 清单相同、入口相同",
+      "fact": "series；类别对应柱条和标签，缺失或与输入不符为反例",
+      "adaptation": "既有尺寸/时长，未扩大",
+      "materials": "无组件资产；MIT；components/dataviz/bar-series/manifest.json",
+      "candidateCoverageFrozen": "未证"
+    },
+    {
+      "row": "S08",
+      "component": "dataviz.line-series",
+      "version": "1.0.0",
+      "modality": "dom",
+      "componentCell": "dataviz.line-series@1.0.0 / dom",
+      "source": "在役产品/原子；main 清单相同、入口相同",
+      "fact": "series；折线节点及标签对应，缺失或与输入不符为反例",
+      "adaptation": "既有尺寸/时长，未扩大",
+      "materials": "无组件资产；MIT；components/dataviz/line-series/manifest.json",
+      "candidateCoverageFrozen": "未证"
+    },
+    {
+      "row": "S09",
+      "component": "dataviz.relation-graph",
+      "version": "1.0.0",
+      "modality": "dom",
+      "componentCell": "dataviz.relation-graph@1.0.0 / dom",
+      "source": "在役产品/原子；main 清单相同、入口相同",
+      "fact": "label；图边连接正确节点，缺失或与输入不符为反例",
+      "adaptation": "既有尺寸/时长，未扩大",
+      "materials": "无组件资产；MIT；components/dataviz/relation-graph/manifest.json",
+      "candidateCoverageFrozen": "未证"
+    },
+    {
+      "row": "S10",
+      "component": "effect.brush-stroke",
+      "version": "1.0.0",
+      "modality": "dom",
+      "componentCell": "effect.brush-stroke@1.0.0 / dom",
+      "source": "在役产品/原子；main 清单相同、入口相同",
+      "fact": "text；笔画按时展开，缺失或与输入不符为反例",
+      "adaptation": "既有尺寸/时长，未扩大",
+      "materials": "无组件资产；MIT；components/effects/brush-stroke/manifest.json",
+      "candidateCoverageFrozen": "未证"
+    },
+    {
+      "row": "S11",
+      "component": "effect.cursor-type",
+      "version": "1.0.0",
+      "modality": "dom",
+      "componentCell": "effect.cursor-type@1.0.0 / dom",
+      "source": "在役产品/原子；main 清单相同、入口相同",
+      "fact": "text；光标和逐字揭示同步，缺失或与输入不符为反例",
+      "adaptation": "既有尺寸/时长，未扩大",
+      "materials": "无组件资产；MIT；components/effects/cursor-type/manifest.json",
+      "candidateCoverageFrozen": "未证"
+    },
+    {
+      "row": "S12",
+      "component": "effect.hit-impact",
+      "version": "1.0.0",
+      "modality": "dom",
+      "componentCell": "effect.hit-impact@1.0.0 / dom",
+      "source": "在役产品/原子；main 清单相同、入口相同",
+      "fact": "intensity；冲击在触发位置显现，缺失或与输入不符为反例",
+      "adaptation": "既有尺寸/时长，未扩大",
+      "materials": "无组件资产；MIT；components/effects/hit-impact/manifest.json",
+      "candidateCoverageFrozen": "未证"
+    },
+    {
+      "row": "S13",
+      "component": "effect.pulse",
+      "version": "1.0.0",
+      "modality": "dom",
+      "componentCell": "effect.pulse@1.0.0 / dom",
+      "source": "在役产品/原子；main 清单相同、入口相同",
+      "fact": "无声明输入；显隐相位按时长变化，缺失或与输入不符为反例",
+      "adaptation": "既有尺寸/时长，未扩大",
+      "materials": "无组件资产；MIT；components/effects/pulse/manifest.json",
+      "candidateCoverageFrozen": "未证"
+    },
+    {
+      "row": "S14",
+      "component": "hud.minimap",
+      "version": "1.0.0",
+      "modality": "dom",
+      "componentCell": "hud.minimap@1.0.0 / dom",
+      "source": "在役产品/原子；main 清单相同、入口相同",
+      "fact": "label；地图和位置标记对应，缺失或与输入不符为反例",
+      "adaptation": "既有尺寸/时长，未扩大",
+      "materials": "无组件资产；MIT；components/hud/minimap/manifest.json",
+      "candidateCoverageFrozen": "未证"
+    },
+    {
+      "row": "S15",
+      "component": "hud.race-readout",
+      "version": "1.0.0",
+      "modality": "dom",
+      "componentCell": "hud.race-readout@1.0.0 / dom",
+      "source": "在役产品/原子；main 清单相同、入口相同",
+      "fact": "unit；速度和位置读数按事件改变，缺失或与输入不符为反例",
+      "adaptation": "既有尺寸/时长，未扩大",
+      "materials": "无组件资产；MIT；components/hud/race-readout/manifest.json",
+      "candidateCoverageFrozen": "未证"
+    },
+    {
+      "row": "S16",
+      "component": "hud.readout-panel",
+      "version": "1.0.0",
+      "modality": "dom",
+      "componentCell": "hud.readout-panel@1.0.0 / dom",
+      "source": "在役产品/原子；main 清单相同、入口相同",
+      "fact": "label、value；标签和值对应且不越面板，缺失或与输入不符为反例",
+      "adaptation": "既有尺寸/时长，未扩大",
+      "materials": "无组件资产；MIT；components/hud/readout-panel/manifest.json",
+      "candidateCoverageFrozen": "未证"
+    },
+    {
+      "row": "S17",
+      "component": "hud.status",
+      "version": "1.0.0",
+      "modality": "dom",
+      "componentCell": "hud.status@1.0.0 / dom",
+      "source": "在役产品/原子；main 清单相同、入口相同",
+      "fact": "label；标签数值和状态一致，缺失或与输入不符为反例",
+      "adaptation": "既有尺寸/时长，未扩大",
+      "materials": "无组件资产；MIT；components/hud/status/manifest.json",
+      "candidateCoverageFrozen": "未证"
+    },
+    {
+      "row": "S18",
+      "component": "hud.subtitle-bar",
+      "version": "1.0.0",
+      "modality": "dom",
+      "componentCell": "hud.subtitle-bar@1.0.0 / dom",
+      "source": "在役产品/原子；main 清单相同、入口相同",
+      "fact": "text、speaker；字幕内容及底栏位置独立，缺失或与输入不符为反例",
+      "adaptation": "既有尺寸/时长，未扩大",
+      "materials": "无组件资产；MIT；components/hud/subtitle-bar/manifest.json",
+      "candidateCoverageFrozen": "未证"
+    },
+    {
+      "row": "S19",
+      "component": "hud.terminal-log",
+      "version": "1.0.0",
+      "modality": "dom",
+      "componentCell": "hud.terminal-log@1.0.0 / dom",
+      "source": "在役产品/原子；main 清单相同、入口相同",
+      "fact": "title、lines；日志顺序与揭示时序一致，缺失或与输入不符为反例",
+      "adaptation": "既有尺寸/时长，未扩大",
+      "materials": "无组件资产；MIT；components/hud/terminal-log/manifest.json",
+      "candidateCoverageFrozen": "未证"
+    },
+    {
+      "row": "S20",
+      "component": "layout.chapter-card",
+      "version": "1.0.0",
+      "modality": "dom",
+      "componentCell": "layout.chapter-card@1.0.0 / dom",
+      "source": "在役产品/原子；main 清单相同、入口相同",
+      "fact": "index、title；章节标题和副标题分层，缺失或与输入不符为反例",
+      "adaptation": "既有尺寸/时长，未扩大",
+      "materials": "无组件资产；MIT；components/layouts/chapter-card/manifest.json",
+      "candidateCoverageFrozen": "未证"
+    },
+    {
+      "row": "S21",
+      "component": "layout.chat-panel",
+      "version": "1.0.0",
+      "modality": "dom",
+      "componentCell": "layout.chat-panel@1.0.0 / dom",
+      "source": "在役产品/原子；main 清单相同、入口相同",
+      "fact": "sender、message；消息顺序、角色及内容对应，缺失或与输入不符为反例",
+      "adaptation": "既有尺寸/时长，未扩大",
+      "materials": "无组件资产；MIT；components/layouts/chat-panel/manifest.json",
+      "candidateCoverageFrozen": "未证"
+    },
+    {
+      "row": "S22",
+      "component": "layout.device-shell",
+      "version": "1.0.0",
+      "modality": "dom",
+      "componentCell": "layout.device-shell@1.0.0 / dom",
+      "source": "在役产品/原子；main 清单相同、入口相同",
+      "fact": "label；设备和内容区域边界，缺失或与输入不符为反例",
+      "adaptation": "既有尺寸/时长，未扩大",
+      "materials": "无组件资产；MIT；components/layouts/device-shell/manifest.json",
+      "candidateCoverageFrozen": "未证"
+    },
+    {
+      "row": "S23",
+      "component": "layout.file-card",
+      "version": "1.0.0",
+      "modality": "dom",
+      "componentCell": "layout.file-card@1.0.0 / dom",
+      "source": "在役产品/原子；main 清单相同、入口相同",
+      "fact": "name、size；文件标签和摘要独立，缺失或与输入不符为反例",
+      "adaptation": "既有尺寸/时长，未扩大",
+      "materials": "无组件资产；MIT；components/layouts/file-card/manifest.json",
+      "candidateCoverageFrozen": "未证"
+    },
+    {
+      "row": "S24",
+      "component": "layout.form-card",
+      "version": "1.0.0",
+      "modality": "dom",
+      "componentCell": "layout.form-card@1.0.0 / dom",
+      "source": "在役产品/原子；main 清单相同、入口相同",
+      "fact": "title、fields；表单标签和值对应，缺失或与输入不符为反例",
+      "adaptation": "既有尺寸/时长，未扩大",
+      "materials": "无组件资产；MIT；components/layouts/form-card/manifest.json",
+      "candidateCoverageFrozen": "未证"
+    },
+    {
+      "row": "S25",
+      "component": "layout.grid-cards",
+      "version": "1.0.0",
+      "modality": "dom",
+      "componentCell": "layout.grid-cards@1.0.0 / dom",
+      "source": "在役产品/原子；main 清单相同、入口相同",
+      "fact": "无声明输入；卡片数量正确且不互盖，缺失或与输入不符为反例",
+      "adaptation": "既有尺寸/时长，未扩大",
+      "materials": "无组件资产；MIT；components/layouts/grid-cards/manifest.json",
+      "candidateCoverageFrozen": "未证"
+    },
+    {
+      "row": "S26",
+      "component": "layout.kinetic-type",
+      "version": "1.0.0",
+      "modality": "dom",
+      "componentCell": "layout.kinetic-type@1.0.0 / dom",
+      "source": "在役产品/原子；main 清单相同、入口相同",
+      "fact": "text、mode、speed；文本模式和帧时同步，缺失或与输入不符为反例",
+      "adaptation": "既有尺寸/时长，未扩大",
+      "materials": "无组件资产；MIT；components/layouts/kinetic-type/manifest.json",
+      "candidateCoverageFrozen": "未证（旧实况帧 000006）"
+    },
+    {
+      "row": "S27",
+      "component": "layout.tilted-card",
+      "version": "1.0.0",
+      "modality": "dom",
+      "componentCell": "layout.tilted-card@1.0.0 / dom",
+      "source": "在役产品/原子；main 清单相同、入口相同",
+      "fact": "title、subtitle；文字随倾斜容器而不脱锚，缺失或与输入不符为反例",
+      "adaptation": "既有尺寸/时长，未扩大",
+      "materials": "无组件资产；MIT；components/layouts/tilted-card/manifest.json",
+      "candidateCoverageFrozen": "未证"
+    },
+    {
+      "row": "S28",
+      "component": "layout.title-card",
+      "version": "1.0.0",
+      "modality": "dom",
+      "componentCell": "layout.title-card@1.0.0 / dom",
+      "source": "在役产品/原子；main 清单相同、入口相同",
+      "fact": "title、kicker；标题和副标题分区，缺失或与输入不符为反例",
+      "adaptation": "既有尺寸/时长，未扩大",
+      "materials": "无组件资产；MIT；components/layouts/title-card/manifest.json",
+      "candidateCoverageFrozen": "未证"
+    },
+    {
+      "row": "S29",
+      "component": "layout.two-column",
+      "version": "1.0.0",
+      "modality": "dom",
+      "componentCell": "layout.two-column@1.0.0 / dom",
+      "source": "在役产品/原子；main 清单相同、入口相同",
+      "fact": "无声明输入；左右栏不互换或互盖，缺失或与输入不符为反例",
+      "adaptation": "既有尺寸/时长，未扩大",
+      "materials": "无组件资产；MIT；components/layouts/two-column/manifest.json",
+      "candidateCoverageFrozen": "未证"
+    },
+    {
+      "row": "S30",
+      "component": "layout.vertical-copy",
+      "version": "1.0.0",
+      "modality": "dom",
+      "componentCell": "layout.vertical-copy@1.0.0 / dom",
+      "source": "在役产品/原子；main 清单相同、入口相同",
+      "fact": "text、side；纵向字序及锚位，缺失或与输入不符为反例",
+      "adaptation": "既有尺寸/时长，未扩大",
+      "materials": "无组件资产；MIT；components/layouts/vertical-copy/manifest.json",
+      "candidateCoverageFrozen": "未证"
+    },
+    {
+      "row": "S31",
+      "component": "layout.window",
+      "version": "1.0.0",
+      "modality": "dom",
+      "componentCell": "layout.window@1.0.0 / dom",
+      "source": "在役产品/原子；main 清单相同、入口相同",
+      "fact": "title、status；标题栏与主体分区，缺失或与输入不符为反例",
+      "adaptation": "既有尺寸/时长，未扩大",
+      "materials": "无组件资产；MIT；components/layouts/window/manifest.json",
+      "candidateCoverageFrozen": "未证"
+    },
+    {
+      "row": "S32",
+      "component": "segment.intro",
+      "version": "1.0.0",
+      "modality": "dom",
+      "componentCell": "segment.intro@1.0.0 / dom",
+      "source": "在役产品/原子；main 清单相同、入口相同",
+      "fact": "title；片头分段及时长，缺失或与输入不符为反例",
+      "adaptation": "既有尺寸/时长，未扩大",
+      "materials": "无组件资产；MIT；components/segments/intro/manifest.json",
+      "candidateCoverageFrozen": "未证"
+    },
+    {
+      "row": "S33",
+      "component": "shot.asset3d",
+      "version": "1.0.0",
+      "modality": "three",
+      "componentCell": "shot.asset3d@1.0.0 / three",
+      "source": "随包样片/回归；main 清单相同、入口相同",
+      "fact": "无声明输入；模型和镜头正确绑定，缺失或与输入不符为反例",
+      "adaptation": "48 帧声明",
+      "materials": "model、texture、environment；清单许可为空；components/shots/asset3d/manifest.json",
+      "candidateCoverageFrozen": "未证"
+    },
+    {
+      "row": "S34",
+      "component": "shot.blacksilent",
+      "version": "1.0.0",
+      "modality": "dom",
+      "componentCell": "shot.blacksilent@1.0.0 / dom",
+      "source": "随包样片/回归；main 清单相同、入口相同",
+      "fact": "label；声明黑场不露其它内容，缺失或与输入不符为反例",
+      "adaptation": "240 帧声明",
+      "materials": "无组件资产；MIT；components/shots/blacksilent/manifest.json",
+      "candidateCoverageFrozen": "未证"
+    },
+    {
+      "row": "S35",
+      "component": "shot.blacksilentplain",
+      "version": "1.0.0",
+      "modality": "dom",
+      "componentCell": "shot.blacksilentplain@1.0.0 / dom",
+      "source": "随包样片/回归；main 清单相同、入口相同",
+      "fact": "无声明输入；纯黑基线无非黑图层，缺失或与输入不符为反例",
+      "adaptation": "24 帧声明",
+      "materials": "无组件资产；MIT；components/shots/blacksilentplain/manifest.json",
+      "candidateCoverageFrozen": "未证"
+    },
+    {
+      "row": "S36",
+      "component": "shot.character",
+      "version": "1.0.0",
+      "modality": "three",
+      "componentCell": "shot.character@1.0.0 / three",
+      "source": "在役产品/原子；main 清单相同、入口相同",
+      "fact": "无声明输入；角色分件和姿态变化可见，缺失或与输入不符为反例",
+      "adaptation": "既有尺寸/时长，未扩大",
+      "materials": "无组件资产；MIT；components/shots/character/manifest.json",
+      "candidateCoverageFrozen": "未证"
+    },
+    {
+      "row": "S37",
+      "component": "shot.character-action",
+      "version": "1.0.0",
+      "modality": "three",
+      "componentCell": "shot.character-action@1.0.0 / three",
+      "source": "在役产品/原子；main 清单相同、入口相同",
+      "fact": "label；动作驱动所指定部件，缺失或与输入不符为反例",
+      "adaptation": "48 帧声明",
+      "materials": "无组件资产；MIT；components/shots/character-action/manifest.json",
+      "candidateCoverageFrozen": "未证"
+    },
+    {
+      "row": "S38",
+      "component": "shot.game-race",
+      "version": "1.0.0",
+      "modality": "three",
+      "componentCell": "shot.game-race@1.0.0 / three",
+      "source": "随包样片/回归；main 清单相同、入口相同",
+      "fact": "无声明输入；游戏读数同步到参赛实体，缺失或与输入不符为反例",
+      "adaptation": "240 帧声明",
+      "materials": "scene、model-doc、model-doc；MIT；components/shots/game-race/manifest.json",
+      "candidateCoverageFrozen": "未证"
+    },
+    {
+      "row": "S39",
+      "component": "shot.modeldoc",
+      "version": "1.0.0",
+      "modality": "three",
+      "componentCell": "shot.modeldoc@1.0.0 / three",
+      "source": "随包样片/回归；main 清单相同、入口相同",
+      "fact": "无声明输入；文档模型及视角可变，缺失或与输入不符为反例",
+      "adaptation": "48 帧声明",
+      "materials": "model-doc、model-doc；清单许可为空；components/shots/modeldoc/manifest.json",
+      "candidateCoverageFrozen": "未证"
+    },
+    {
+      "row": "S40",
+      "component": "shot.open",
+      "version": "1.0.0",
+      "modality": "dom",
+      "componentCell": "shot.open@1.0.0 / dom",
+      "source": "随包样片/回归；main 清单相同、入口相同",
+      "fact": "label；开场元素按计划显现，缺失或与输入不符为反例",
+      "adaptation": "240 帧声明",
+      "materials": "无组件资产；MIT；components/shots/open/manifest.json",
+      "candidateCoverageFrozen": "未证"
+    },
+    {
+      "row": "S41",
+      "component": "shot.opencut",
+      "version": "1.0.0",
+      "modality": "dom",
+      "componentCell": "shot.opencut@1.0.0 / dom",
+      "source": "随包样片/回归；main 清单相同、入口相同",
+      "fact": "label；断点前后不重叠，缺失或与输入不符为反例",
+      "adaptation": "24 帧声明",
+      "materials": "无组件资产；MIT；components/shots/opencut/manifest.json",
+      "candidateCoverageFrozen": "未证"
+    },
+    {
+      "row": "S42",
+      "component": "shot.orbit",
+      "version": "1.0.0",
+      "modality": "three",
+      "componentCell": "shot.orbit@1.0.0 / three",
+      "source": "在役产品/原子；main 清单相同、入口相同",
+      "fact": "label；环绕视角及透视随同一主体，缺失或与输入不符为反例",
+      "adaptation": "48 帧声明",
+      "materials": "无组件资产；MIT；components/shots/orbit/manifest.json",
+      "candidateCoverageFrozen": "未证"
+    },
+    {
+      "row": "S43",
+      "component": "shot.particle-storm",
+      "version": "1.0.0",
+      "modality": "dom",
+      "componentCell": "shot.particle-storm@1.0.0 / dom",
+      "source": "在役产品/原子；main 清单相同、入口相同",
+      "fact": "label；粒子在相同种子下随帧分布，缺失或与输入不符为反例",
+      "adaptation": "48 帧声明",
+      "materials": "无组件资产；MIT；components/shots/particle-storm/manifest.json",
+      "candidateCoverageFrozen": "未证"
+    },
+    {
+      "row": "S44",
+      "component": "shot.product-stage",
+      "version": "1.0.0",
+      "modality": "three",
+      "componentCell": "shot.product-stage@1.0.0 / three",
+      "source": "在役产品/原子；main 清单相同、入口相同",
+      "fact": "无声明输入；产品台座与相机成三维关系，缺失或与输入不符为反例",
+      "adaptation": "既有尺寸/时长，未扩大",
+      "materials": "无组件资产；MIT；components/shots/product-stage/manifest.json",
+      "candidateCoverageFrozen": "未证（旧实况帧 000061）"
+    },
+    {
+      "row": "S45",
+      "component": "shot.prop",
+      "version": "1.0.0",
+      "modality": "three",
+      "componentCell": "shot.prop@1.0.0 / three",
+      "source": "在役产品/原子；main 清单相同、入口相同",
+      "fact": "label；道具投影与遮挡不丢，缺失或与输入不符为反例",
+      "adaptation": "既有尺寸/时长，未扩大",
+      "materials": "无组件资产；MIT；components/shots/prop/manifest.json",
+      "candidateCoverageFrozen": "未证"
+    },
+    {
+      "row": "S46",
+      "component": "shot.scene-dunes",
+      "version": "1.0.0",
+      "modality": "three",
+      "componentCell": "shot.scene-dunes@1.0.0 / three",
+      "source": "随包样片/回归；main 清单相同、入口相同",
+      "fact": "无声明输入；地形远近层次与运镜参照稳定，缺失或与输入不符为反例",
+      "adaptation": "216 帧声明",
+      "materials": "scene、model-doc；MIT；components/shots/scene-dunes/manifest.json",
+      "candidateCoverageFrozen": "未证（旧实况帧 000091）"
+    },
+    {
+      "row": "S47",
+      "component": "shot.scene-gorge",
+      "version": "1.0.0",
+      "modality": "three",
+      "componentCell": "shot.scene-gorge@1.0.0 / three",
+      "source": "随包样片/回归；main 清单相同、入口相同",
+      "fact": "无声明输入；峡谷远近结构与尺度可见，缺失或与输入不符为反例",
+      "adaptation": "216 帧声明",
+      "materials": "scene、model-doc、model-doc；MIT；components/shots/scene-gorge/manifest.json",
+      "candidateCoverageFrozen": "未证"
+    },
+    {
+      "row": "S48",
+      "component": "shot.sky-environment",
+      "version": "1.0.0",
+      "modality": "three",
+      "componentCell": "shot.sky-environment@1.0.0 / three",
+      "source": "在役产品/原子；main 清单相同、入口相同",
+      "fact": "无声明输入；环境与前景分层，缺失或与输入不符为反例",
+      "adaptation": "既有尺寸/时长，未扩大",
+      "materials": "无组件资产；MIT；components/shots/sky-environment/manifest.json",
+      "candidateCoverageFrozen": "未证"
+    },
+    {
+      "row": "S49",
+      "component": "shot.sprite-runner",
+      "version": "1.0.0",
+      "modality": "dom",
+      "componentCell": "shot.sprite-runner@1.0.0 / dom",
+      "source": "在役产品/原子；main 清单相同、入口相同",
+      "fact": "label；精灵状态和位置随帧变化，缺失或与输入不符为反例",
+      "adaptation": "48 帧声明",
+      "materials": "无组件资产；MIT；components/shots/sprite-runner/manifest.json",
+      "candidateCoverageFrozen": "未证"
+    },
+    {
+      "row": "S50",
+      "component": "shot.terrain-flyover",
+      "version": "1.0.0",
+      "modality": "three",
+      "componentCell": "shot.terrain-flyover@1.0.0 / three",
+      "source": "在役产品/原子；main 清单相同、入口相同",
+      "fact": "无声明输入；飞越轨迹及近远视差，缺失或与输入不符为反例",
+      "adaptation": "48 帧声明",
+      "materials": "无组件资产；MIT；components/shots/terrain-flyover/manifest.json",
+      "candidateCoverageFrozen": "未证"
+    },
+    {
+      "row": "S51",
+      "component": "shot.vehicle",
+      "version": "1.0.0",
+      "modality": "three",
+      "componentCell": "shot.vehicle@1.0.0 / three",
+      "source": "在役产品/原子；main 清单相同、入口相同",
+      "fact": "无声明输入；载具部件、位姿与镜头一致，缺失或与输入不符为反例",
+      "adaptation": "既有尺寸/时长，未扩大",
+      "materials": "无组件资产；MIT；components/shots/vehicle/manifest.json",
+      "candidateCoverageFrozen": "未证"
+    },
+    {
+      "row": "S52",
+      "component": "shot.water-surface",
+      "version": "1.0.0",
+      "modality": "three",
+      "componentCell": "shot.water-surface@1.0.0 / three",
+      "source": "在役产品/原子；main 清单相同、入口相同",
+      "fact": "无声明输入；动态水面变化及高光，缺失或与输入不符为反例",
+      "adaptation": "既有尺寸/时长，未扩大",
+      "materials": "无组件资产；MIT；components/shots/water-surface/manifest.json",
+      "candidateCoverageFrozen": "未证"
+    }
+  ],
+  "conventions": [
+    {
+      "row": "A01",
+      "fact": "UI 源行→中间标记→结果；缺源/反序/全遮挡失败",
+      "frozenState": "未证"
+    },
+    {
+      "row": "A02",
+      "fact": "同实体跨镜保留身份线索；同名不同实体不得合并",
+      "frozenState": "未证"
+    },
+    {
+      "row": "A03",
+      "fact": "3D 有尺度参照与运镜反馈；无参照/伪拖影失败",
+      "frozenState": "未证"
+    },
+    {
+      "row": "A04",
+      "fact": "五类合成：带洞路径及裁剪、圆环弧、宽虚线、两种渐变、确定性字形；开路径填充、缺字体与预算为反例",
+      "frozenState": "缺口"
+    },
+    {
+      "row": "A05",
+      "fact": "水面线簇：共用密度相位、线芯光晕和裁剪；乱序同帧一致、超预算明确拒绝",
+      "frozenState": "缺口"
+    }
+  ],
+  "historical": [
+    {
+      "row": "H01",
+      "reference": "fg-core：容器定锚"
+    },
+    {
+      "row": "H02",
+      "reference": "fg-mesh：线网投影"
+    },
+    {
+      "row": "H03",
+      "reference": "fg-terrain：地形尺度"
+    },
+    {
+      "row": "H04",
+      "reference": "fg-signature：描边揭示"
+    },
+    {
+      "row": "H05",
+      "reference": "fg-race：速度与路径"
+    },
+    {
+      "row": "H06",
+      "reference": "fg-water：密度相位线芯光晕"
+    },
+    {
+      "row": "H07",
+      "reference": "fg-canyon：视差裁剪"
+    },
+    {
+      "row": "H08",
+      "reference": "fg-cinematic：相机和叠层"
+    }
+  ]
+}

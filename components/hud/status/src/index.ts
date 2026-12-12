@@ -1,17 +1,20 @@
 // hud.status：顶部状态条 + 逐帧移动的状态点。
 export default {
-  mount(el, c) {
-    const label = (c && c.slots && c.slots.label) || 'status'
-    el.innerHTML =
-      '<div class="bar" style="position:absolute;left:0;top:0;width:100%;height:30px;background:var(--color-surface)"></div>' +
-      '<div class="dot" style="position:absolute;top:12px;width:6px;height:6px;background:var(--color-accent)"></div>' +
-      '<div class="t" style="position:absolute;right:8px;top:6px;font-family:var(--type-family-body);color:var(--color-text)">' +
-      label +
-      '</div>'
+  mount(el, opts) {
+    const dom = opts && opts.dom
+    if (!dom) throw new Error('hud.status requires the dom channel')
+    const label = String((opts && opts.slots && opts.slots.label) || 'status')
+    dom.tree({
+      children: [
+        { id: 'bar', style: { x: 0, y: 0, w: '100%', h: 30, background: 'color.surface' } },
+        { id: 'dot', style: { x: 10, y: 12, w: 6, h: 6, background: 'color.accent' } },
+        { id: 't', text: label, style: { right: 8, y: 6, color: 'color.text', font: 'type.family.body' } }
+      ]
+    })
   },
   drawAt(ctx) {
-    ctx.fill('color.surface')
-    const dot = ctx.el.querySelector('.dot')
-    if (dot) dot.style.left = 10 + (ctx.frameIndex % 40) * 6 + 'px'
+    if (ctx.fill) ctx.fill('color.surface')
+    const dot = ctx.dom && ctx.dom.get('dot')
+    if (dot) dot.set({ x: 10 + (ctx.frameIndex % 40) * 6 })
   }
 }

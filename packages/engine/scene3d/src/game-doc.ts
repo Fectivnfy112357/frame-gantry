@@ -19,6 +19,8 @@ import { fail, int, isObject, num, onlyKeys, vec } from './validate.ts'
  * 声明式碰撞体（box/sphere/capsule）的水平分离。单线程、按 id 排序后构造。
  *
  * 本模块不 import three：烘焙表是纯数值，单测不需要浏览器。
+ * 粒子绘制采样可复用 det.motionPhase 的帧时钟；粒子数仍受 game budget.particles 约束，
+ * 烘焙表内存仍受 maxTableFloats 约束，两者不另设时钟或隐式扩大预算。
  */
 
 export type GameAction = 'throttle' | 'brake' | 'steer' | 'nitro' | 'camera'

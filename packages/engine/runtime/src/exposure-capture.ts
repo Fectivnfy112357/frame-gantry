@@ -1,0 +1,164 @@
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { accumulatePremultiplied, decodeSrgbV1, encodeSrgbV1, exposureCapturePlan } from '@framegantry/compiler'
+import type { ExposureCapturePlan, ShotBounds } from '@framegantry/compiler'
+import { decodeRgba, encodeRgba } from './png.ts'
+
+/**
+ * 逐曝光采样 + 预乘累加（QP3-04 的**运行期**接线）。
+ *
+ * 它把编译器解出的「这一帧要采哪几个绝对时刻、各占多少权重」真正执行掉：
+ *  1 每个采样时刻都是**绝对帧时**（可为小数），交给 `renderSample` 用子帧页
+ *     （`index.exposure.html`，绘制时间不折叠到整数帧）渲一帧；
+ *  2 解出的 8 位 sRGB 值先按 `decodeSrgbV1` 还原到**线性光**，预乘 alpha 后按权重求和
+ *     （`accumulatePremultiplied`，与顺序无关）；结果反预乘、再按 `encodeSrgbV1` 编回 sRGB 写 PNG；
+ *  3 一个输出帧 = N 次真实渲染的加权平均，不是同一张图复制 N 份。
+ *
+ * 编码口径（输入/输出都写死在这里，不靠猜）：
+ *  - **输入**：宿主截图链的 8 位 PNG，按 sRGB 编码解释（与 color v1 的 `transfer: 'srgb'` 同一口径）；
+ *  - **中间**：线性光、预乘 alpha、0..1 归一化浮点（累加只在这一层做）；
+ *  - **输出**：8 位 sRGB PNG（同一份 encode 函数）。
+ *
+ * 三条边界：
+ *  - **默认关闭**：调用方没给 `exposure` 时这条链一次都不跑；未授权时 `exposureCapturePlan`
+ *    直接抛 `E_MOTION_BLUR_NOT_AUTHORIZED`，不存在「装上就开」的路径；
+ *  - **不编预算**：`samples` 只由调用方给，这里不给默认值、不按帧率推算；
+ *  - **不读历史**：每帧的采样只由 (frame, fps, shutter, shot) 决定，独立 seek 与顺序渲染同值。
+ *
+ * 与普通捕获的关系：采样渲染每次都落到**本次新建的独占目录**，跑完只删这一个目录；
+ * 整片/整段的 `framesDir`、捕获凭据与 argv 的既有分支都不经过这里。
+ */
+export interface ExposureSequenceInput {
+  fps: number
+  width: number
+  height: number
+  /** 输出帧数：帧号 1..frames */
+  frames: number
+  /** 第 1 个输出帧的**绝对帧号**（分段时是本段起点） */
+  firstFrame: number
+  /** 快门占一帧的比例（180° = 0.5） */
+  shutter: number
+  shot: ShotBounds
+  hardCuts?: readonly number[]
+  /** 采样数：预算由调用方给，这里不自造默认值 */
+  samples: number
+  /** 授权位：未授权时计划解算直接拒绝 */
+  authorized: boolean
+  outDir: string
+  /** 按绝对帧时（可为小数）渲一帧，产物写到 outPath */
+  renderSample(time: number, outPath: string): Promise<void>
+}
+
+export interface ExposureSequenceResult {
+  dir: string
+  frames: number
+  /** 每帧的解算计划（证据：采了哪些时刻、权重多少、窗口被谁裁过） */
+  plans: ExposureCapturePlan[]
+}
+
+/**
+ * 8 位 sRGB 直通像素 → **线性光 + 预乘 alpha**（0..1）。
+ *
+ * 为什么不能直接对 8 位值乘 alpha：那是在编码域里做平均，和线性光里的平均不是同一个量。
+ * 这里先解 sRGB（color v1 的同一对函数），再乘 alpha——累加器里只有线性光预乘值。
+ */
+export function premultiplyLinear(rgba: Uint8Array): Float64Array {
+  if (rgba.length % 4 !== 0) throw new Error('E_EXPOSURE_PIXELS: RGBA length must be a multiple of 4')
+  const out = new Float64Array(rgba.length)
+  for (let p = 0; p < rgba.length; p += 4) {
+    const a = (rgba[p + 3] as number) / 255
+    if (a <= 0) continue
+    out[p] = decodeSrgbV1((rgba[p] as number) / 255) * a
+    out[p + 1] = decodeSrgbV1((rgba[p + 1] as number) / 255) * a
+    out[p + 2] = decodeSrgbV1((rgba[p + 2] as number) / 255) * a
+    out[p + 3] = a
+  }
+  return out
+}
+
+/** 线性光预乘累加 → 8 位 sRGB 直通 RGBA（写 PNG 用）。alpha 为 0 的像素保持全 0。 */
+export function linearPremultipliedToSrgb8(acc: Float64Array): Uint8Array {
+  const out = new Uint8Array(acc.length)
+  for (let p = 0; p < acc.length; p += 4) {
+    const a = acc[p + 3] as number
+    if (a <= 0) continue
+    const k = 1 / a
+    out[p] = Math.max(0, Math.min(255, Math.round(encodeSrgbV1((acc[p] as number) * k) * 255)))
+    out[p + 1] = Math.max(0, Math.min(255, Math.round(encodeSrgbV1((acc[p + 1] as number) * k) * 255)))
+    out[p + 2] = Math.max(0, Math.min(255, Math.round(encodeSrgbV1((acc[p + 2] as number) * k) * 255)))
+    out[p + 3] = Math.max(0, Math.min(255, Math.round(a * 255)))
+  }
+  return out
+}
+
+/**
+ * 跑一段曝光采样序列。每帧 N 次真实渲染 + 一次预乘累加，落盘 1 张图。
+ *
+ * 采样目录：`mkdtempSync` 在 `outDir` 下建**本次独占**的目录，结束只删自己那一个
+ * （不按固定名字删、不碰别人的产物；中途失败也不留半截目录）。
+ */
+export function exposureShot(shot: ShotBounds, frame: number, cuts: readonly number[]): ShotBounds {
+  let { start, end } = shot
+  for (const cut of cuts) {
+    if (cut <= frame) start = Math.max(start, cut)
+    else end = Math.min(end, cut - 1)
+  }
+  if (frame < start || frame > end) throw new Error('E_EXPOSURE_FRAME: frame outside shot')
+  return { ...shot, start, end }
+}
+
+export async function captureExposureFrameSequence(o: ExposureSequenceInput): Promise<ExposureSequenceResult> {
+  if (!Number.isInteger(o.frames) || o.frames <= 0)
+    throw new Error('E_EXPOSURE_FRAMES: frames must be a positive integer')
+  if (!Number.isSafeInteger(o.samples) || o.samples < 1)
+    throw new Error('E_EXPOSURE_SAMPLES: samples must be a positive integer')
+  mkdirSync(o.outDir, { recursive: true })
+  const workDir = mkdtempSync(join(o.outDir, 'samples-'))
+  try {
+    const plans: ExposureCapturePlan[] = []
+    for (let i = 0; i < o.frames; i++) {
+      const absolute = o.firstFrame + i
+      const plan = exposureCapturePlan(
+        { frame: absolute, fps: o.fps, shutter: o.shutter, shot: exposureShot(o.shot, absolute, o.hardCuts ?? []) },
+        o.samples,
+        o.authorized
+      )
+      // 计划层已经拒绝「同一时刻采多次」；这里再核一遍，免得上层换了实现后静默退化。
+      if (new Set(plan.times).size !== plan.times.length)
+        throw new Error(
+          'E_EXPOSURE_DUPLICATE_SAMPLE: plan repeats a sample instant at absolute frame ' + String(absolute)
+        )
+      plans.push(plan)
+      const samples: Float64Array[] = []
+      for (const [k, time] of plan.times.entries()) {
+        const samplePath = join(workDir, 'frame_' + String(i + 1).padStart(6, '0') + '.s' + String(k) + '.png')
+        await o.renderSample(time, samplePath)
+        const png = decodeRgba(samplePath)
+        if (png.width !== o.width || png.height !== o.height)
+          throw new Error(
+            'E_EXPOSURE_SHAPE: sample ' +
+              samplePath +
+              ' is ' +
+              png.width +
+              'x' +
+              png.height +
+              ', expected ' +
+              o.width +
+              'x' +
+              o.height
+          )
+        samples.push(premultiplyLinear(png.rgba))
+      }
+      const acc = accumulatePremultiplied(samples, plan.weights)
+      encodeRgba(
+        join(o.outDir, 'frame_' + String(i + 1).padStart(6, '0') + '.png'),
+        o.width,
+        o.height,
+        linearPremultipliedToSrgb8(acc)
+      )
+    }
+    return { dir: o.outDir, frames: o.frames, plans }
+  } finally {
+    rmSync(workDir, { recursive: true, force: true })
+  }
+}

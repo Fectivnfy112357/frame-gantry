@@ -1,8 +1,11 @@
-import { readFileSync, existsSync } from 'node:fs'
+import { readFileSync, existsSync, realpathSync } from 'node:fs'
 import { resolve, join } from 'node:path'
-import { refuseOrRun, parseCaptureBackend } from '@framegantry/sdk'
+import { fileURLToPath } from 'node:url'
+import { refuseOrRun, parseCaptureBackend, loadTheme } from '@framegantry/sdk'
 import { formatGateError } from '@framegantry/gates'
-import { RefuseError } from '@framegantry/schema'
+import { RefuseError, readCaptureCredential } from '@framegantry/schema'
+import { compileAssembly } from '@framegantry/compiler'
+import { buildHyperframesArgv, renderArtifact } from '@framegantry/runtime'
 import type { Entry, GateId } from '@framegantry/schema'
 
 export interface ParsedArgs {
@@ -56,6 +59,8 @@ export interface ParsedArgs {
   componentRoots: string[]
   /** 项目级自定义原语模块（可重复；相对路径按 cwd 解析） */
   primitiveModules: string[]
+  /** 候选装配图（QP2）：独立版本线的输入，与 --project/--stdin 互斥 */
+  assemblyPath: string | null
 }
 
 const ENTRIES: Entry[] = ['declare', 'preflight', 'probe', 'render', 'full']
@@ -85,6 +90,16 @@ export const HELP_TEXT = [
   'project root:',
   '  --components-dir <dir>        项目级组件根（可重复）；**不进索引**，因此不受 PUB-INDEX-STALE 约束',
   '  --primitive <file>            项目级自定义原语模块（可重复）',
+  '  --assembly <file>             候选装配图（独立版本 qpa/1.1.0）；只做 render|preflight，不跑发布门禁',
+  '',
+  'assembly: 成功也只返回 12（候选链不产生发布合格结论）；图不可解释返回 11（F3），旗标/外层形状错误返回 20',
+  '',
+  'inspect（显式诊断，不是 Entry）: framegantry inspect --media <film.mp4> [--out <runDir>]',
+  '  --structure <record.json>     读内部结构记录（缺省读 <out>/internal/structure-record.json）',
+  '  --credential <file.json>      黑场凭证（可重复）；只豁免与之匹配的区间，分母仍是全片',
+  '  --preset <file.json>          对照预设（可重复）；口径未证明等价时只报「不可比」',
+  '  --expected-black <file.json>  作者自标黑场（只标注不豁免）  --step <n> --max-frames <n>',
+  '  退出码：0 体检完成；20 用法错；13 成片不可解码（不是 0）',
   '',
   'other: --out <dir> --workers <n> --json --theme <id> --baseline <id> --register-baseline <id>',
   ''
@@ -132,7 +147,8 @@ export function parseArgs(argv: string[]): ParsedArgs {
     baselineId: null,
     regressionReportPath: null,
     componentRoots: [],
-    primitiveModules: []
+    primitiveModules: [],
+    assemblyPath: null
   }
   let i = 0
   if (argv[0] && (ENTRIES as string[]).includes(argv[0])) {
@@ -196,6 +212,7 @@ export function parseArgs(argv: string[]): ParsedArgs {
     else if (t === '--regression-report') a.regressionReportPath = next() ?? null
     else if (t === '--components-dir') a.componentRoots.push(next() ?? '')
     else if (t === '--primitive') a.primitiveModules.push(next() ?? '')
+    else if (t === '--assembly') a.assemblyPath = next() ?? null
     else if (t === '--repro') {
       const v = next()
       if (v === 'self-compare' || v === 'registered-baseline' || v === 'none') a.reproStrategy = v
@@ -286,10 +303,120 @@ export async function runDescribeCommand(argv: string[]): Promise<number> {
   return -1
 }
 
+/**
+ * `inspect`：显式诊断入口（QP4-03）。它不是 `Entry`，
+ * 因此不占 Sheet 里的入口枚举、不改退出码语义：成功 0、用法错 20、成片不可解码 13。
+ */
+export async function runInspectCommand(argv: string[]): Promise<number> {
+  let media: string | undefined
+  let outDir: string | undefined
+  let structure: string | undefined
+  let json = false
+  let step: number | undefined
+  let maxFrames: number | undefined
+  const credentialFiles: string[] = []
+  const presetFiles: string[] = []
+  let expectedBlackFile: string | undefined
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i]
+    if (arg === '--media') media = argv[++i]
+    else if (arg === '--out') outDir = argv[++i]
+    else if (arg === '--structure') structure = argv[++i]
+    else if (arg === '--credential') credentialFiles.push(argv[++i] ?? '')
+    else if (arg === '--preset') presetFiles.push(argv[++i] ?? '')
+    else if (arg === '--expected-black') expectedBlackFile = argv[++i]
+    else if (arg === '--step') step = Number.parseInt(argv[++i] ?? '', 10)
+    else if (arg === '--max-frames') maxFrames = Number.parseInt(argv[++i] ?? '', 10)
+    else if (arg === '--json') json = true
+    else throw new UsageError('E_USAGE', 'unknown inspect option: ' + arg)
+  }
+  if (!media) throw new UsageError('E_USAGE', 'inspect requires --media <film.mp4>')
+  const mediaPath = resolve(media)
+  if (!existsSync(mediaPath)) throw new UsageError('E_USAGE', 'cannot read media: ' + mediaPath)
+  const readJson = (file: string): unknown => {
+    const at = resolve(file)
+    if (!existsSync(at)) throw new UsageError('E_USAGE', 'cannot read ' + at)
+    try {
+      return JSON.parse(readFileSync(at, 'utf8')) as unknown
+    } catch {
+      throw new UsageError('E_USAGE', 'not JSON: ' + at)
+    }
+  }
+  const { inspectFilm } = await import('@framegantry/sdk')
+  type BlackIntervalCredential = import('@framegantry/sdk').BlackIntervalCredential
+  type PresetRange = import('@framegantry/sdk').PresetRange
+  const report = await inspectFilm({
+    mediaPath,
+    ...(outDir ? { outDir: resolve(outDir) } : {}),
+    ...(structure ? { structureRecordPath: resolve(structure) } : {}),
+    ...(credentialFiles.length > 0
+      ? { credentials: credentialFiles.map((f) => readJson(f) as BlackIntervalCredential) }
+      : {}),
+    ...(presetFiles.length > 0 ? { presets: presetFiles.map((f) => readJson(f) as PresetRange) } : {}),
+    ...(expectedBlackFile
+      ? {
+          expectedBlack: (
+            readJson(expectedBlackFile) as {
+              expectedBlack?: Array<{ startFrame: number; endFrame: number; reason: string }>
+            }
+          )?.expectedBlack
+        }
+      : {}),
+    ...(Number.isFinite(step) ? { step: step as number } : {}),
+    ...(Number.isFinite(maxFrames) ? { maxFrames: maxFrames as number } : {})
+  })
+  if (json) process.stdout.write(JSON.stringify(report) + '\n')
+  else {
+    process.stdout.write(
+      'coverage: ' +
+        report.coverage.pct.toFixed(2) +
+        '% (denominator=' +
+        report.coverage.denominator +
+        ', reference band ' +
+        report.coverage.referenceBand.lower +
+        '-' +
+        report.coverage.referenceBand.upper +
+        '% ' +
+        report.coverage.referenceBand.basis +
+        ')\n'
+    )
+    process.stdout.write('deviations: ' + String(report.deviations.filter((d) => !d.exempted).length) + '\n')
+    for (const d of report.deviations) {
+      if (d.exempted) continue
+      process.stdout.write(
+        '  frames ' +
+          d.startFrame +
+          '..' +
+          d.endFrame +
+          ' (' +
+          d.tStartSec.toFixed(2) +
+          's..' +
+          d.tEndSec.toFixed(2) +
+          's)' +
+          (d.declared ? ' [declared, unverified]' : '') +
+          '\n'
+      )
+    }
+    for (const issue of report.credentialIssues)
+      process.stdout.write('credential #' + issue.index + ': ' + issue.reason + '\n')
+  }
+  return 0
+}
+
 export async function main(argv: string[]): Promise<number> {
   try {
     const metaCode = await runDescribeCommand(argv)
     if (metaCode >= 0) return metaCode
+    if (argv[0] === 'inspect') {
+      try {
+        return await runInspectCommand(argv.slice(1))
+      } catch (err) {
+        if (err instanceof UsageError) throw err
+        // 成片不可解码/量不到：这是「体检没做成」，不是用法错，也不是 0。
+        process.stderr.write('inspect failed: ' + (err instanceof Error ? err.message : String(err)) + '\n')
+        return 13
+      }
+    }
     const args = parseArgs(argv)
     if (args.help) {
       process.stdout.write(HELP_TEXT ?? '')
@@ -359,6 +486,86 @@ export async function main(argv: string[]): Promise<number> {
         )
     }
 
+    // 候选装配（QP2）：独立版本线，与生产入口互斥；不跑发布门禁，成功也只返回 12。
+    if (args.assemblyPath) {
+      if (args.projectPath || args.stdin)
+        throw new UsageError('E_USAGE', '--assembly cannot be combined with --project or --stdin')
+      if (args.entry !== 'render' && args.entry !== 'preflight')
+        throw new UsageError('E_USAGE', '--assembly supports entry render|preflight only, got ' + args.entry)
+      if (args.componentRoots.length > 0 || args.primitiveModules.length > 0)
+        throw new UsageError('E_USAGE', '--assembly cannot be combined with --components-dir/--primitive')
+      if (args.rangeText !== null || args.segmentsText !== null)
+        throw new UsageError('E_USAGE', '--assembly does not support --range/--segments yet')
+      const assemblyFile = resolve(args.assemblyPath)
+      if (!existsSync(assemblyFile)) throw new UsageError('E_USAGE', 'cannot read assembly: ' + assemblyFile)
+      let doc: unknown
+      try {
+        doc = JSON.parse(readFileSync(assemblyFile, 'utf8')) as unknown
+      } catch {
+        throw new UsageError('E_USAGE', 'assembly file is not JSON: ' + assemblyFile)
+      }
+      const root = process.cwd()
+      const toolchainRoot = fileURLToPath(new URL('../../../../', import.meta.url))
+      const assemblyOut = resolve(args.outDir || join(root, 'out', 'assembly-' + Date.now()))
+      const themeBase = (doc as { theme?: { base?: unknown } } | null)?.theme?.base
+      const themeId = typeof themeBase === 'string' ? themeBase : ''
+      // 图不可解释在这里抛 AssemblyRefusal（refuse -> 11）；外层形状/旗标错在更早处就返回 20。
+      const compiled = await compileAssembly(doc, {
+        root,
+        outDir: assemblyOut,
+        packagedComponentRoot: join(toolchainRoot, 'components'),
+        toolchainRoot,
+        theme: themeId ? loadTheme(root, themeId, toolchainRoot) : null,
+        themeId
+      })
+      let frames = 0
+      if (args.entry === 'render') {
+        const framesDir = join(assemblyOut, 'frames')
+        const argv = buildHyperframesArgv({
+          compositionFile: compiled.artifact.entry,
+          outDir: framesDir,
+          fps: compiled.plan.fps,
+          compositionWidth: compiled.plan.compositionWidth,
+          compositionHeight: compiled.plan.compositionHeight,
+          workers: args.workers,
+          envDrift: args.envDrift
+        })
+        const rendered = await renderArtifact(compiled.artifact, compiled.plan, {
+          root,
+          outDir: assemblyOut,
+          workers: args.workers,
+          envDrift: args.envDrift,
+          argv
+        })
+        frames = rendered.first.frames.count
+      }
+      const credential = readCaptureCredential(compiled.artifact)
+      const assemblyPayload = {
+        entry: 'assembly',
+        requested: args.entry,
+        exitCode: 12,
+        frames,
+        status: 'unverified',
+        deliverable: false,
+        assemblyVersion: compiled.doc.assemblyVersion,
+        credentialDigest: credential?.digest ?? null,
+        outDir: assemblyOut,
+        note: 'candidate assembly line runs no release gates: a successful capture is not a qualified delivery'
+      }
+      if (args.json) process.stdout.write(JSON.stringify(assemblyPayload) + '\n')
+      else {
+        process.stdout.write(
+          'assembly: ' +
+            compiled.doc.assemblyVersion +
+            ' components=' +
+            compiled.interpretation.components.length +
+            '\n'
+        )
+        process.stdout.write('credential: ' + (credential?.digest ?? 'none') + '\n')
+        process.stdout.write('outDir: ' + assemblyOut + '\n')
+      }
+      return 12
+    }
     let raw: string
     if (args.stdin) {
       raw = readFileSync(0, 'utf8')
@@ -470,5 +677,18 @@ export async function main(argv: string[]): Promise<number> {
   }
 }
 
-const invokedDirectly = process.argv[1] !== undefined && /cli\/src\/index\.ts$/.test(process.argv[1])
+// 直接执行判定要同时认三种落点：仓库里的 .ts、打包后的 .js、以及 npm bin shim（argv[1] 是 .bin/ 下的软链）。
+// 用 realpath 与 import.meta.url 比，而不是匹配路径字符串：shim 路径不以 index.js 结尾，
+// 只按后缀判会让装完的 CLI 静默退出 0（本轮实际踩到）。
+const entryScript = (process.argv[1] ?? '').split('\\').join('/')
+const invokedDirectly =
+  entryScript.endsWith('/cli/src/index.ts') ||
+  (() => {
+    if (entryScript.length === 0) return false
+    try {
+      return realpathSync(process.argv[1] as string) === fileURLToPath(import.meta.url)
+    } catch {
+      return false
+    }
+  })()
 if (invokedDirectly) void main(process.argv.slice(2)).then((c) => process.exit(c))

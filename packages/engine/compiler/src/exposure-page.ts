@@ -1,0 +1,40 @@
+/**
+ * 子帧页的绑定（QP3-04 的内部记录）。
+ *
+ * 为什么要有单独一页：整片页的绘制时间口径是**整数帧**（`Math.round(tl.time() * FPS)`），
+ * 那是既有成片逐位不变的前提。子帧采样要的是真实小数时间，所以另出一页
+ * `index.exposure.html`：同一份装配、同一套脚本，只把 onUpdate 的小数时间直接交给 drawAt。
+ *
+ * 边界：挂在构建产物上的**不可枚举**属性——不序列化进 run-manifest / fingerprint / 报告，
+ * 不是对外契约。没有声明（`subframe` 关）时一个文件都不多产。
+ */
+import { readFileSync } from 'node:fs'
+const templates = new WeakMap<object, ReadonlyMap<string, string>>()
+const EXPOSURE_PAGE_PROP = 'exposurePage'
+
+export function attachExposurePage(
+  artifact: object,
+  file: string,
+  layers: ReadonlyMap<string, string> = new Map()
+): void {
+  templates.set(artifact, new Map([...layers, ['', readFileSync(file, 'utf8')]]))
+  Object.defineProperty(artifact, EXPOSURE_PAGE_PROP, {
+    value: file,
+    enumerable: false,
+    writable: false,
+    configurable: false
+  })
+}
+
+export function readExposurePage(artifact: object, time?: number, layer = ''): string | undefined {
+  if (time !== undefined) {
+    if (!Number.isFinite(time) || time < 0) throw new Error('E_EXPOSURE_FRAME')
+    const source = templates.get(artifact)?.get(layer)
+    const marker = '/*FG_EXPOSURE_TIME*/'
+    if (!source || source.split(marker).length !== 2) throw new Error('E_EXPOSURE_TEMPLATE')
+    // HyperFrames 将起止秒量化到整数帧。所有 seek（包括首次 ready）都必须使用同一个精确姿态。
+    return source.replace(marker, 'f = ' + String(time) + ';')
+  }
+  const value = (artifact as Record<string, unknown>)[EXPOSURE_PAGE_PROP]
+  return typeof value === 'string' ? value : undefined
+}
