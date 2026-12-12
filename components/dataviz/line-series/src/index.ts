@@ -18,7 +18,9 @@ export default {
               tag: 'svg',
               attrs: { width: 220, height: 160, viewBox: '0 0 220 160' },
               style: { x: 0, y: 0 },
-              children: [{ id: 'line', tag: 'polyline', attrs: { points: '' }, style: { fill: 'none', stroke: 'color.accent' } }]
+              children: [
+                { id: 'line', tag: 'polyline', attrs: { points: '' }, style: { fill: 'none', stroke: 'color.accent' } }
+              ]
             },
             { id: 'scan', style: { x: 0, y: 0, w: 6, h: 6, background: 'color.accent' } }
           ]

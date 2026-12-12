@@ -24,6 +24,7 @@
  *
  * 定位：`box` 恒为绝对定位（保持既有契约）；`tree` 的节点只在该节点声明了
  * x / y / right / bottom / inset / center 时绝对定位，否则按流式排版（span/行内文字要靠它）。
+ * `abs: true` 对 SVG 元素同样生效（EXT-08）：否则静态流的 SVG 层会被同级的绝对定位层盖住。
  */
 export const DOM_ATOM_PAGE_INLINE = [
   'function __fgDomApi(root, nodes) {',
@@ -88,7 +89,9 @@ export const DOM_ATOM_PAGE_INLINE = [
   '  function make(tag, forceAbs) {',
   '    if (!HTML_TAGS[tag] && !SVG_TAGS[tag]) throw new Error("E_DOM_TAG_UNKNOWN: " + String(tag));',
   '    var e = SVG_TAGS[tag] ? document.createElementNS(SVGNS, tag) : document.createElement(tag);',
-  '    if (!SVG_TAGS[tag] && forceAbs) e.style.position = "absolute";',
+  // abs 对 SVG 元素同样生效（EXT-08）：静态流的 SVG 层会被同级的绝对定位层（bg）盖住，
+  // 「声明了绝对定位却不生效」是静默画不出来，不该留给组件自己绕。
+  '    if (forceAbs) e.style.position = "absolute";',
   '    return { tag: tag, el: e, positioned: !!forceAbs };',
   '  }',
   '  function patch(h, q) {',

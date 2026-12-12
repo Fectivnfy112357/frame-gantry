@@ -1,0 +1,47 @@
+{
+  "manifestVersion": "1.0.0",
+  "id": "shot.anchorroute",
+  "version": "1.0.0",
+  "granularity": "shot",
+  "modality": "dom",
+  "inputs": [
+    {
+      "name": "gap",
+      "type": "number",
+      "required": true,
+      "range": [80, 200]
+    }
+  ],
+  "children": null,
+  "themeTokens": {
+    "consumes": [
+      "color.surface",
+      "color.accent",
+      "color.muted"
+    ],
+    "optional": []
+  },
+  "assets": [],
+  "license": {
+    "source": "self (anchor route consumption for EXT-08 evidence)",
+    "license": "MIT",
+    "redistributable": true
+  },
+  "timing": {},
+  "randomness": {
+    "usesSeed": false
+  },
+  "acceptance": {},
+  "capabilities": {
+    "requiresWebGL": false,
+    "requiresThree": false,
+    "requiresPixi": false,
+    "perFrameRender": false
+  },
+  "drawContract": {
+    "perFrameRender": true,
+    "awaitReady": true,
+    "deterministic": true
+  },
+  "failureHints": {}
+}

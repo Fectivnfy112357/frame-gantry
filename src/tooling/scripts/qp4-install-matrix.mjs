@@ -115,7 +115,8 @@ const ENTRY_NOTES = {
     ],
     unchanged: ['组件 id/版本、清单 inputs（label）、themeTokens、durationFrames 48、无资产、MIT'],
     entryEquivalence: '不等价（清单与入口变了；行为事实见该行探针）',
-    sameOriginAsMain: '同源：id/版本、inputs、themeTokens、时长与素材声明都与 main 一致；差异只在实现（DOM 手画 → 受控纹理源）与随之而来的模态/能力旗标'
+    sameOriginAsMain:
+      '同源：id/版本、inputs、themeTokens、时长与素材声明都与 main 一致；差异只在实现（DOM 手画 → 受控纹理源）与随之而来的模态/能力旗标'
   },
   'shot.sprite-runner': {
     historicalModality: 'dom',
@@ -128,7 +129,8 @@ const ENTRY_NOTES = {
     ],
     unchanged: ['组件 id/版本、清单 inputs（label）、themeTokens、durationFrames 48、无资产、MIT'],
     entryEquivalence: '不等价（清单与入口变了；行为事实见该行探针）',
-    sameOriginAsMain: '同源：id/版本、inputs、themeTokens、时长与素材声明都与 main 一致；差异只在实现与随之而来的模态/能力旗标'
+    sameOriginAsMain:
+      '同源：id/版本、inputs、themeTokens、时长与素材声明都与 main 一致；差异只在实现与随之而来的模态/能力旗标'
   }
 }
 

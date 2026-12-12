@@ -17,7 +17,9 @@ import { findCaptureBrowser } from '../../packages/engine/runtime/src/render-env
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const chrome = process.env.EXT09_CHROME ?? findCaptureBrowser(process.env, homedir())
-const opts = { skip: !chrome && 'no capture browser: set EXT09_CHROME or install the hyperframes chrome-headless-shell' }
+const opts = {
+  skip: !chrome && 'no capture browser: set EXT09_CHROME or install the hyperframes chrome-headless-shell'
+}
 
 test('CT-EXT-09-02 显式世界盒的体积/线网在真帧上生效（真 CLI + 真 Chrome）', opts, () => {
   const outDir = 'out/quality-convergence/S1/ext09-box'
@@ -39,7 +41,9 @@ test('CT-EXT-09-02 显式世界盒的体积/线网在真帧上生效（真 CLI +
   )
   const framesDir = join(root, outDir, 'frames')
   assert.ok(existsSync(framesDir), 'the render must produce frames: ' + (res.stderr || ''))
-  const files = readdirSync(framesDir).filter((f) => f.endsWith('.png')).sort()
+  const files = readdirSync(framesDir)
+    .filter((f) => f.endsWith('.png'))
+    .sort()
   assert.ok(files.length > 0, 'frames are required')
   const png = PNG.sync.read(readFileSync(join(framesDir, files[0] as string)))
   const at = (x: number, y: number) => {
@@ -50,7 +54,7 @@ test('CT-EXT-09-02 显式世界盒的体积/线网在真帧上生效（真 CLI +
   const corner = at(4, 4)
   // 盒内：体积切片的墨色是主题 accent（绿通道远高于红通道）→ 不是背景色
   assert.ok(
-    center[1] as number > (center[0] as number) + 20,
+    (center[1] as number) > (center[0] as number) + 20,
     'the volume slice must be tinted with the accent ink, got ' + JSON.stringify(center)
   )
   // 盒外：没有 accent 墨色（显式世界盒是唯一模型，不解读未声明物体）
@@ -91,14 +95,22 @@ function render(project: string, outDir: string): string {
   )
   const framesDir = join(root, outDir, 'frames')
   assert.ok(existsSync(framesDir), 'the render must produce frames: ' + (res.stderr || ''))
-  const files = readdirSync(framesDir).filter((f) => f.endsWith('.png')).sort()
+  const files = readdirSync(framesDir)
+    .filter((f) => f.endsWith('.png'))
+    .sort()
   assert.ok(files.length > 0, 'frames are required: ' + outDir)
   return join(framesDir, files[0] as string)
 }
 
 test('CT-EXT-09-03 遮挡盒只切断遮挡足迹内的介质，足迹外逐像素不变（真 CLI + 真 Chrome）', opts, () => {
-  const plain = PNG.sync.read(readFileSync(render('tests/fixtures/projects/ext09-box-volume.json', 'out/quality-convergence/S1/ext09-box-plain')))
-  const blocked = PNG.sync.read(readFileSync(render('tests/fixtures/projects/ext09-box-occluder.json', 'out/quality-convergence/S1/ext09-box-blocked')))
+  const plain = PNG.sync.read(
+    readFileSync(render('tests/fixtures/projects/ext09-box-volume.json', 'out/quality-convergence/S1/ext09-box-plain'))
+  )
+  const blocked = PNG.sync.read(
+    readFileSync(
+      render('tests/fixtures/projects/ext09-box-occluder.json', 'out/quality-convergence/S1/ext09-box-blocked')
+    )
+  )
   assert.equal(plain.width, blocked.width)
   assert.equal(plain.height, blocked.height)
   const at = (png: PNG, x: number, y: number) => {
@@ -119,7 +131,7 @@ test('CT-EXT-09-03 遮挡盒只切断遮挡足迹内的介质，足迹外逐像�
   const insidePlain = at(plain, 120, 90)
   const insideBlocked = at(blocked, 120, 90)
   assert.ok(
-    insidePlain[1] as number > (insidePlain[0] as number) + 20,
+    (insidePlain[1] as number) > (insidePlain[0] as number) + 20,
     'without the occluder the volume ink must be present, got ' + JSON.stringify(insidePlain)
   )
   assert.ok(
@@ -132,6 +144,10 @@ test('CT-EXT-09-03 遮挡盒只切断遮挡足迹内的介质，足迹外逐像�
     [200, 60],
     [170, 90]
   ] as const) {
-    assert.deepEqual(at(blocked, x, y), at(plain, x, y), 'outside the occluder footprint the frame must not change at ' + x + ',' + y)
+    assert.deepEqual(
+      at(blocked, x, y),
+      at(plain, x, y),
+      'outside the occluder footprint the frame must not change at ' + x + ',' + y
+    )
   }
 })

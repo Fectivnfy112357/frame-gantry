@@ -13,6 +13,6 @@ test('UT-QP1-09 相对边锚与正交接线；移动框会改变端点，缺锚�
     [30, 20]
   ])
   assert.deepEqual(routeAnchors({ ...panels, right: [40, 10, 10, 20] }, from, to).at(-1), [40, 20])
-  assert.throws(() => routeAnchors(panels, from, { ...to, panel: 'missing' }), /E_ANCHOR_PANEL/)
-  assert.throws(() => routeAnchors({ ...panels, right: [5, 10, 10, 20] }, from, to), /E_ANCHOR_ROUTE/)
+  assert.throws(() => routeAnchors(panels, from, { ...to, panel: 'missing' }), /E_AUTHORING_ANCHOR_PANEL/)
+  assert.throws(() => routeAnchors({ ...panels, right: [5, 10, 10, 20] }, from, to), /E_AUTHORING_ANCHOR_ROUTE/)
 })

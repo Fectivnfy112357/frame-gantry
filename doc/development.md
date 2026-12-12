@@ -84,7 +84,7 @@ framegantry/
     schema/                     # 零运行时依赖（除 ajv 由 devDependency 提供校验）；src/docs/ 是装配文档骨架
     det/                        # 确定性基础（rng/ease/spring/time）；不 import 其它 @framegantry 包
     raster/                     # 栅格适配层（网格/采样/限色/抖动/网点/通道/扫描线/颗粒/场/fillPoly/PNG）
-    authoring/                  # 造型求解（路径/样条/布尔/外扩/色阶/色带/明暗/骨架/排版/机位/关键帧；包根 6 导出、31 成员）
+    authoring/                  # 造型求解（路径/样条/布尔/外扩/色阶/色带/明暗/骨架/排版/机位/关键帧；包根 6 导出、32 成员）
     registry/
     compiler/
     runtime/
@@ -343,9 +343,9 @@ components/themes/dark-grid/
 ```
 packages/engine/authoring/
   package.json         # @framegantry/authoring；exports 只有 "."
-  catalog.json         # 生成物：31 成员的参数面/默认值/错误码（npm run authoring:catalog，不手改）
+  catalog.json         # 生成物：32 成员的参数面/默认值/错误码（npm run authoring:catalog，不手改）
   src/index.ts         # 包根恰好 5 个运行期导出
-  src/catalog.ts       # MEMBER_NAMES：31 个成员的唯一清单
+  src/catalog.ts       # MEMBER_NAMES：32 个成员的唯一清单
   src/spec.ts          # 参数面构造器（JSON Schema 子集）+ validateParams
   src/errors.ts        # AuthoringError：E_AUTHORING_<域>_<原因> + JSON 指针
   src/types.ts         # Pt / Poly / 数值与断言工具
@@ -362,14 +362,14 @@ packages/engine/authoring/
 | 约束 | 值 | 判据 |
 |---|---|---|
 | 包根导出（运行期） | 5 = 1 命名空间 + 4 solver；`checkDoc` 唯一用户入口归 SDK | `UT-AUTHORING-000` |
-| 成员数 | 31（只给 `describe` 用，不展开成 31 个导出） | `UT-AUTHORING-000` |
-| 命名空间键 | 36 = 31 求解 + 4 文档消费者（`doc.character`/`doc.timeline`/`doc.camera`/`doc.subject`）+ `meta`（求解器版本与预算） | `UT-AUTHORING-000`（额外键必须恰好是这 5 个，多余或缺失都红） |
+| 成员数 | 32（只给 `describe` 用，不展开成 32 个导出） | `UT-AUTHORING-000` |
+| 命名空间键 | 37 = 32 求解 + 4 文档消费者（`doc.character`/`doc.timeline`/`doc.camera`/`doc.subject`）+ `meta`（求解器版本与预算） | `UT-AUTHORING-000`（额外键必须恰好是这 5 个，多余或缺失都红） |
 | `src/` 一级子目录 | 5 | 同上 |
 | 单文件行数 | ≤400 | 同上 |
 | 跨族依赖 | 2（`@framegantry/det`、`@framegantry/schema`），< 3 | 同上 + `npm run depcruise` |
 | 超限例外 | 无 | —— |
 
-**为什么 5 个子目录装下 31 个成员**：计划名字表里的 34 个候选名按 K-1 合并成 31（配对表在 §3.14）；
+**为什么 5 个子目录装下 32 个成员**：计划名字表里的 34 个候选名按 K-1 合并成 31（配对表在 §3.14），EXT-08 再加 `anchor.route`（容器锚点路由）→ 32；
 其中 6 个「D4 侧」成员（`geo.module`/`geo.array`/`geo.scatter`/`material.grade`/`material.surface`/`light.rig`）
 按「隐藏的设计决定」落进既有子目录：`geo.*` 与 `form.*` 同一件决定「参数 → 显式几何」进 `geometry/`，
 材质与灯光与 `cel.*` 同一件决定「参数 → 呈现属性」进 `shading/`。为此不新开第六个目录。
@@ -1319,7 +1319,13 @@ export interface RunManifest {
 
 **正式交付的证据**：上表的验证脚本位于旧验证分支的 `src/tooling/demo/`。main 已有 `tests/unit/authoring/`、`tests/unit/raster/` 和 authoring 通道契约用例。本轮重写应复用这些入口，以对应的单元、契约和真实渲染结果为证据。
 
-**页侧 L1 查询通道（EXT-09）**：`ctx.authoring.query` 现在有第三个入口 `path`——路径的**归一化弧长**采样（`pathAtPhase`），相位取引擎的唯一时钟 `motionPhase`，逐帧纯查询、无跨帧状态。组件不 import 任何 `packages/*`，只能经这条通道拿到弧长位置：沿路径运动的元素（夹具组件 `shot.pathrunner`）在 `drawAt` 里按 `ctx.authoring.query.path({points}, clock, ctx.frameIndex)` 取位置，判据是**沿路径等距**（不是直线等距——拐角处直线距离会短于弧长）与首尾边界。证据 `UT-EXT-09-08`（通道形态）、`UT-EXT-09-09`（组件逐帧位置）、`CT-EXT-09-01`（真 CLI + 真 Chrome：逐帧质心沿路径折行）。`query` 通道不是 §7.2 的 31 个求解成员表（那 31 个是 `authoring` 命名空间成员），所以成员计数口径不变。
+**页侧 L1 查询通道（EXT-09）**：`ctx.authoring.query` 现在有第三个入口 `path`——路径的**归一化弧长**采样（`pathAtPhase`），相位取引擎的唯一时钟 `motionPhase`，逐帧纯查询、无跨帧状态。组件不 import 任何 `packages/*`，只能经这条通道拿到弧长位置：沿路径运动的元素（夹具组件 `shot.pathrunner`）在 `drawAt` 里按 `ctx.authoring.query.path({points}, clock, ctx.frameIndex)` 取位置，判据是**沿路径等距**（不是直线等距——拐角处直线距离会短于弧长）与首尾边界。证据 `UT-EXT-09-08`（通道形态）、`UT-EXT-09-09`（组件逐帧位置）、`CT-EXT-09-01`（真 CLI + 真 Chrome：逐帧质心沿路径折行）。`query` 通道不是 §7.2 的求解成员表（那些是 `authoring` 命名空间成员），所以该口径不因 EXT-09 改动。
+
+**容器锚点路由的生产消费（EXT-08）**：authoring 新增成员 `anchor.route`（几何域，L1 纯查询）——输入是**容器 rect 列表 + 两个端口声明**（容器名/边/比例），输出是正交直角折线点列；容器 rect 变了折线就跟着变，不退化成左上角固定位置。同一成员走两条通道：挂载期 `opts.authoring.solve.anchor`（建几何一次）与逐帧 `ctx.authoring.query.anchor`（纯查询）。成员进 `MEMBER_NAMES` 与 `catalog.json`（成员数 31 → 32；生成物由 `npm run authoring:catalog` 重生成，不手改）。`routeAnchors` 的错误码统一到 `E_AUTHORING_ANCHOR_*` 前缀（成员错误码前缀口径，`UT-AUTHORING-000b` 判前缀统一）。
+
+生产消费有两处，都是既有受控通道，不新造绘制职责：**DOM 侧**（夹具组件 `shot.anchorroute`）把折线交给引擎受控的 SVG 路径闭集（`ctx.dom.tree` 的 `svg`/`path` 元素）；**三维侧**（夹具组件 `shot.anchorroute3d`）把折线交给受控的模型描述通道（`ctx.scene3d.build` → ModelDoc 的 `tube` 节点）。证据：`UT-EXT-08-06`（SVG 层的 `abs` 生效）、`UT-EXT-08-07`（成员语义与反例）、`CT-EXT-08-01`（DOM 真帧：路线落在两个声明容器之间，且随容器 rect 变化）、`CT-EXT-08-02`（三维真帧：同一路由在 three 出帧，长宽比随容器间距变化，判据不依赖相机参数）。
+
+**顺带修掉的引擎缺陷（EXT-08 暴露）**：DOM 原子的 `abs: true` 原先只对 HTML 元素生效，SVG 元素留在流式里——CSS 绘制顺序里流式内容**先于**绝对定位层，同级的背景层会把整层 SVG 盖住，结果是「声明了路由却画不出来」的静默无画面。现在 `abs: true` 对 SVG 元素同样生效（`UT-EXT-08-06`）。既有组件不受影响：仓内没有组件用 `abs: true` 声明 SVG 层（已 grep 全部 53 枚组件与夹具）。
 
 #### 3.13.1 像素人物验证回收与正式重写
 
@@ -1356,7 +1362,7 @@ export interface RunManifest {
 
 初音整图逐格验收、人形场景在新入口的重跑及连续着色在典型项目中的成本仍待验证。正式端到端证据目前来自手工声明的独立几何场景。
 
-### 3.14 authoring 求解（31 名 + 4 solver）
+### 3.14 authoring 求解（32 名 + 4 solver）
 
 **包根边界**：authoring 只导出 `authoring` 命名空间与 4 个 solver；作者文档结构与闭包预检由 schema 拥有，SDK 根唯一导出用户入口 `checkDoc` / `assertDoc`。
 
@@ -1388,10 +1394,11 @@ export interface RunManifest {
 | `form/ribbon.ts` | `form.offset` 的 `widths` 分支 | 带宽轮廓（N1 的形状侧） |
 | `form/taper.ts` | 同上 | 由粗到细 = 宽度沿弧长递减的 ribbon |
 
-**31 名逐条**（子目录 / 默认值 / 主要具名错误；错误码省略统一前缀 `E_AUTHORING_`，完整参数面见 `catalog.json`）：
+**32 名逐条**（子目录 / 默认值 / 主要具名错误；错误码省略统一前缀 `E_AUTHORING_`，完整参数面见 `catalog.json`）：
 
 | 成员 | 子目录 | 默认值 | 主要具名错误 |
 |---|---|---|---|
+| `anchor.route` | geometry | — | ANCHOR_PANEL / ANCHOR_FRACTION / ANCHOR_EDGE / ANCHOR_ROUTE |
 | `form.path` | geometry | tolerance 0.25；closed false | PATH_INPUT / PATH_CMD / PATH_EMPTY / PATH_TOLERANCE / PATH_SUBPATH / PATH_SEGMENTS |
 | `form.offset` | geometry | join miter；miterLimit 4 | OFFSET_INPUT / OFFSET_DELTA / OFFSET_JOIN / OFFSET_MITER / OFFSET_PROFILE / OFFSET_DEGENERATE / OFFSET_SPIKE / OFFSET_WIDTH / OFFSET_ROLE |
 | `form.boolean` | geometry | — | BOOL_INPUT / BOOL_OP / BOOL_DEGENERATE / BOOL_UNRESOLVED |

@@ -30,7 +30,7 @@
 | `packages/engine/schema/` | 类型与 zod schema、JSON Schema、冻结契约快照、Project 归一化、RunManifest、命名、阈值默认值、终止模型、fingerprint、**装配文档骨架（`src/docs/`：作者文档解析与闭包预检）** | `src/index.ts` | 出片系统层 |
 | `packages/engine/det/` | 确定性基础的实现宿主：种子子流与抖动、闭集缓动、解析弹簧与预设、帧↔秒换算。**不 import 任何其它 `@framegantry` 包**，页面侧与 Node 侧同源 | `src/index.ts` | 渲染内核层 |
 | `packages/engine/raster/` | 栅格适配层：图像容器与整数倍放大、design-space 网格、采样、限色、色阶阈值、边缘保持像素化、Bayer 抖动、AM 网点（含角度台阶）、通道错位、扫描线、颗粒、标量场/流场、多边形覆盖率（fillPoly）与 PNG 编解码。不进 `builtin.ts`、不进 registry 索引 | `src/index.ts`（浏览器安全入口 `src/browser.ts`；`src/png.ts` 走 node） | 渲染内核层 |
-| `packages/engine/authoring/` | 造型求解：路径与样条、布尔与外扩（含描边）、镜像与测量、色阶/色带/限色/逐区域明暗、材质档与表面、灯光骨架、比例骨架与两段 IK、字形测量/排版/遮罩、机位骨架/弧长轨迹/衔接/景深、关键帧/曲线/错峰；三维侧 `geo.*` 构件与散布。**不进原语域、不进 registry 索引**；包根只 5 个运行期导出（命名空间 + 4 个 solver），31 个成员只给 `describe` 用；`checkDoc` 唯一用户入口归 SDK | `src/index.ts`（成员清单 `src/catalog.ts`；生成物 `catalog.json`） | 渲染内核层 |
+| `packages/engine/authoring/` | 造型求解：路径与样条、布尔与外扩（含描边）、镜像与测量、色阶/色带/限色/逐区域明暗、材质档与表面、灯光骨架、比例骨架与两段 IK、字形测量/排版/遮罩、机位骨架/弧长轨迹/衔接/景深、关键帧/曲线/错峰；三维侧 `geo.*` 构件与散布。**不进原语域、不进 registry 索引**；包根只 5 个运行期导出（命名空间 + 4 个 solver），32 个成员只给 `describe` 用；`checkDoc` 唯一用户入口归 SDK | `src/index.ts`（成员清单 `src/catalog.ts`；生成物 `catalog.json`） | 渲染内核层 |
 | `packages/sdk/api/` | 公共 API 与流程编排；CLI 参数衔接、产物 I/O、交付包与证据索引（不拥有 S1–S9 阶段算法） | `src/index.ts` | 出片系统层 |
 | `packages/engine/registry/` | 组件索引读写、闭包解析与按需加载、实例树与归因、manifest 纯函数校验 | `src/index.ts` | 画面能力层 |
 | `packages/engine/compiler/` | 计划 → 宿主产物：HTML 模板、主题解析与注入、闭包裁剪、esbuild 打包、静态扫描、三种 adapter；包根仅显式导出被 SDK/门禁使用的符号 | `src/index.ts` | 出片系统层（`src/adapters/*` 属渲染内核层） |
@@ -93,7 +93,7 @@
 | 契约字段集合 | `packages/engine/schema/src/{project,manifest,plan}.ts` | `npm run spec:sync` 与 G30④（同一实现） |
 | 门的段归属与退役 | `packages/engine/gates/src/registry.ts` | 门禁自测与 `GATE_IDS` |
 | 门禁卡输入行 ↔ 别名 | `src/tooling/data/input-alias.json` + [gates](gates.md) §2 | `UT-GATE-07` |
-| 31 个 authoring 成员的参数面/默认值/错误码 | `packages/engine/authoring/src/catalog.ts`（`catalog.json` 是产物） | `UT-AUTHORING-000b`、`npm run authoring:catalog` |
+| 32 个 authoring 成员的参数面/默认值/错误码 | `packages/engine/authoring/src/catalog.ts`（`catalog.json` 是产物） | `UT-AUTHORING-000b`、`npm run authoring:catalog` |
 | 组件清单与索引 | `components/*/*/manifest.json` | `npm run registry:index`（`components/registry/index.json` 是产物） |
 | 文档入口与拥有者 | [AGENTS.md](../AGENTS.md) §1–§2 | `npm run docs:check`（只守覆盖与链接） |
 | 文档体系判据（选择、新建、引用、检查清单） | [doc-system](doc-system.md) | 评审（`docs:check` 只验链接与入口覆盖） |

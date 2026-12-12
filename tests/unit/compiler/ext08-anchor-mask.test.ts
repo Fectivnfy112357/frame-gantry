@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { routeAnchors } from '../../../packages/engine/authoring/src/geometry/anchor-route.ts'
+import { anchorRoute, routeAnchors } from '../../../packages/engine/authoring/src/geometry/anchor-route.ts'
+import { DOM_ATOM_PAGE_INLINE } from '../../../packages/engine/compiler/src/dom-atom.ts'
 import { inspectMaterials } from '../../../packages/engine/raster/src/material.ts'
 import type { MaterialScene } from '../../../packages/engine/raster/src/material.ts'
 import { pathAtom, renderVectorAtoms } from '../../../packages/engine/compiler/src/adapters/vector-atom.ts'
@@ -31,7 +32,7 @@ test('UT-EXT-08-01 命名容器边比例锚定随容器位置变化', () => {
 test('UT-EXT-08-02 锚点声明缺容器或端口朝向错误时显式拒绝', () => {
   assert.throws(
     () => routeAnchors({}, { panel: 'missing', edge: 'east', t: 0.5 }, { panel: 'also-missing', edge: 'west', t: 0.5 }),
-    /E_ANCHOR_PANEL/
+    /E_AUTHORING_ANCHOR_PANEL/
   )
   assert.throws(
     () =>
@@ -40,7 +41,7 @@ test('UT-EXT-08-02 锚点声明缺容器或端口朝向错误时显式拒绝', (
         { panel: 'a', edge: 'east', t: 0.5 },
         { panel: 'b', edge: 'west', t: 0.5 }
       ),
-    /E_ANCHOR_ROUTE/
+    /E_AUTHORING_ANCHOR_ROUTE/
   )
 })
 
@@ -101,5 +102,82 @@ test('UT-EXT-08-05 遮罩轮廓无效拒绝，不以默认全画幅掩盖错误'
         'target'
       ),
     /material polygon needs at least three/
+  )
+})
+
+// UT-EXT-08-06：DOM 原子的 abs 对 SVG 元素同样生效。
+// 根因：SVG 元素原先不吃 abs（make() 只对 HTML 元素设绝对定位），
+// 于是 SVG 层留在流式里——CSS 绘制顺序里流式内容先于绝对定位层，
+// 同级的背景层就把整层 SVG 盖住：DOM 侧声明了路由却画不出来（静默无画面）。
+test('UT-EXT-08-06 SVG 层的 abs:true 真的绝对定位，否则会被同级绝对定位层盖住', () => {
+  const created: Array<{ tag: string; style: Record<string, string> }> = []
+  const fake = {
+    createElement: (tag: string) => {
+      const e = { tag, style: {} as Record<string, string>, setAttribute() {}, appendChild() {}, textContent: '' }
+      created.push(e)
+      return e
+    },
+    createElementNS: (_ns: string, tag: string) => {
+      const e = { tag, style: {} as Record<string, string>, setAttribute() {}, appendChild() {}, textContent: '' }
+      created.push(e)
+      return e
+    }
+  }
+  const make = new Function('document', 'return ' + DOM_ATOM_PAGE_INLINE) as (doc: unknown) => any
+  const dom = make(fake)({ appendChild() {} }, {})
+  dom.tree({
+    children: [
+      { id: 'bg', style: { inset: true, background: 'color.surface' } },
+      {
+        id: 'layer',
+        tag: 'svg',
+        abs: true,
+        style: { x: 0, y: 0, w: 320, h: 180 },
+        attrs: { viewBox: '0 0 320 180' },
+        children: [{ id: 'route', tag: 'path', attrs: { d: 'M 0 0' } }]
+      }
+    ]
+  })
+  const svg = created.find((e) => e.tag === 'svg')
+  assert.ok(svg, 'the svg layer must be created')
+  assert.equal(svg.style.position, 'absolute', 'abs: true must position the SVG layer absolutely')
+  const bg = created.find((e) => e.tag === 'div')
+  assert.ok(bg, 'the bg layer must be created')
+  assert.equal(bg.style.position, 'absolute', 'the bg layer stays absolutely positioned')
+})
+
+// UT-EXT-08-07：anchor.route 成员的生产入口语义。
+// 正例：容器 rect 变了，折线跟着变（多容器锚定，不退化成固定位置）。
+// 反例：容器重名、容器缺失、端口朝向错误——都显式拒绝，不静默给一条「差不多」的折线。
+test('UT-EXT-08-07 anchor.route：容器变化即折线变化；重名/缺容器/朝向错误显式拒绝', () => {
+  const panels = [
+    { name: 'left', x: 20, y: 20, w: 80, h: 50 },
+    { name: 'right', x: 200, y: 90, w: 80, h: 50 }
+  ]
+  const from = { panel: 'left', edge: 'east', t: 0.5 } as const
+  const to = { panel: 'right', edge: 'west', t: 0.5 } as const
+  const wide = anchorRoute({ panels, from, to })
+  assert.deepEqual(wide.points, [
+    [100, 45],
+    [150, 45],
+    [150, 115],
+    [200, 115]
+  ])
+  const moved = anchorRoute({
+    panels: [panels[0]!, { ...panels[1]!, x: 140 }],
+    from,
+    to
+  })
+  assert.notDeepEqual(moved.points, wide.points, 'the route must follow the declared containers')
+  assert.equal((moved.points.at(-1) as readonly number[])[0], 140)
+
+  assert.throws(
+    () => anchorRoute({ panels: [panels[0]!, { ...panels[1]!, name: 'left' }], from, to }),
+    /E_AUTHORING_ANCHOR_PANEL/
+  )
+  assert.throws(() => anchorRoute({ panels: [panels[0]!], from, to }), /E_AUTHORING_ANCHOR_ROUTE/)
+  assert.throws(
+    () => anchorRoute({ panels, from: { panel: 'left', edge: 'west', t: 0.5 }, to }),
+    /E_AUTHORING_ANCHOR_ROUTE/
   )
 })

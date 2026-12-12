@@ -1,0 +1,25 @@
+{
+  "id": "ext08-anchor-route-narrow",
+  "fps": 24,
+  "width": 320,
+  "height": 180,
+  "durationFrames": 1,
+  "seed": 11,
+  "theme": {
+    "base": "dark-grid"
+  },
+  "timeline": [
+    {
+      "id": "route",
+      "component": {
+        "id": "shot.anchorroute",
+        "version": "1.0.0"
+      },
+      "startFrame": 0,
+      "durationFrames": 1,
+      "slots": {
+        "gap": 120
+      }
+    }
+  ]
+}
