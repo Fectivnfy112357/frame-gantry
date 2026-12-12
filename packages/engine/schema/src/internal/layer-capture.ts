@@ -24,6 +24,12 @@ export interface LayerCaptureEntry {
   file: string
   /** 合成页文件字节的 sha256：runtime 起浏览器前重算，不符即拒绝 */
   digest: string
+  /**
+   * 该层是否按透明底捕获（EXT-04 独立调色）。只用于**捕获后校验**：声明了透明底，
+   * 交回的 PNG 就必须带 alpha 通道，否则合成会把「印在不透明底上的图」当成覆盖——
+   * 这正是「只改 WebGL alpha 就假定正确」会漏掉的一步。缺省 = 不透明，行为不变。
+   */
+  captureAlpha?: boolean
 }
 
 export interface LayerCaptureBinding {

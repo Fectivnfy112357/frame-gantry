@@ -145,6 +145,52 @@ export function accumulatePremultiplied(frames: readonly Float64Array[], weights
   return out
 }
 
+/**
+ * 曝光窗 → **可交给内部渲染边界的采样计划**（QP3-04 的生产接线形态）。
+ *
+ * 它只做一件可独立的事：把「这一帧要采哪几个绝对时刻、各占多少权重」算成计划，
+ * 交给内部边界去逐时刻渲染并累加（累加用 `accumulatePremultiplied`）。
+ * 三条硬约束：
+ *  - **不伪造整数帧**：采样时刻是小数的，这里既不四舍五入、也不按整数帧复制样本；
+ *    真实渲染端必须能接受小数时刻，否则应当失败，而不是悄悄渲同一帧 N 次。
+ *  - **默认关闭**：没拿到授权时 `assertMotionBlurAllowed` 直接拒绝，不存在「装上就开」的路径。
+ *  - **不读历史**：计划只由 (frame, fps, shutter, shot) 决定，与渲染顺序无关。
+ */
+export interface ExposureCapturePlan {
+  frame: number
+  /** 采样时刻（绝对帧时，可为小数）：内部边界按它驱动渲染 */
+  times: number[]
+  /** 与 times 一一对应的归一化权重 */
+  weights: number[]
+  /** 解算出的窗口（证据：裁了多少、被谁裁，都要能看见） */
+  window: ResolvedWindow
+  /** 采样数：预算由调用方给，这里不自造默认值 */
+  samples: number
+}
+
+export function exposureCapturePlan(
+  request: ExposureRequest,
+  samples: number,
+  authorized: boolean
+): ExposureCapturePlan {
+  assertMotionBlurAllowed(authorized)
+  const window = resolveExposureWindow(request)
+  const points = exposureSamples(window, samples)
+  const times = points.map((p) => p.time)
+  // 采样时刻必须真的落在窗口内，且不能全是整帧：那说明快门退化了，按「当前时刻单样本」处理，
+  // 不允许把同一次渲染复制成 N 份冒充运动模糊。
+  for (const t of times)
+    if (t < window.start - 1e-9 || t > window.end + 1e-9)
+      throw new ExposureError('E_EXPOSURE_SAMPLE_OUTSIDE', 'sample at ' + t + ' is outside the resolved window')
+  const distinct = new Set(times.map((t) => t.toFixed(6)))
+  if (distinct.size === 1 && points.length > 1)
+    throw new ExposureError(
+      'E_EXPOSURE_DEGENERATE_PLAN',
+      'all samples land on the same instant; refusing to fake ' + points.length + ' samples from one render'
+    )
+  return { frame: request.frame, times, weights: points.map((p) => p.weight), window, samples }
+}
+
 /** 覆盖率参考（解析真值）：匀速目标在曝光窗内扫过的区间与像素区间的重叠占总扫过长度的比例。 */
 export function analyticCoverage(u: number, x0: number, speed: number, duration: number, width: number): number {
   const travel = speed * duration

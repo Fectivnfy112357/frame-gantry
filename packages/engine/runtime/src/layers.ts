@@ -64,6 +64,43 @@ export function layerDirOf(segmentDir: string, layer: CaptureLayerId): string {
 }
 
 /**
+ * PNG 是否带 alpha 通道：只看 IHDR 的 color type（4 = 灰度+alpha、6 = RGBA）。
+ * 不去解码整张图——这里要回答的只是「交回的字节里到底有没有覆盖」。
+ */
+export function pngHasAlpha(file: string): boolean {
+  const buf = readFileSync(file)
+  if (buf.length < 26) return false
+  if (buf.toString('ascii', 12, 16) !== 'IHDR') return false
+  const colorType = buf[25] as number
+  return colorType === 4 || colorType === 6
+}
+
+/**
+ * 声明了透明捕获的层，交回的帧必须真的带 alpha。
+ *
+ * 为什么必须在捕获之后查一次：WebGL 侧 `alpha:true` 只决定画布有没有 alpha，
+ * 真正落成 PNG 的是宿主截屏（`--format=png-sequence`）。截图链一旦写成不透明 PNG，
+ * 合成就会把「印在不透明底上的图」当成整块覆盖，画面看着正常、背景却永远调不到——
+ * 这类错误不能靠读代码断言，只能在字节这一层拦下。
+ */
+export function assertCapturedLayerAlpha(plan: LayerCapturePlan, segmentDir: string, layer: CaptureLayerId): void {
+  const entry = plan.binding.entries[layer]
+  if (entry?.captureAlpha !== true) return
+  const file = layerDirOf(segmentDir, layer) + '/frame_000001.png'
+  if (!existsSync(file)) throw new Error('E_LAYER_CAPTURE_NO_FRAME: ' + file + ' was never written')
+  if (!pngHasAlpha(file))
+    throw new Error(
+      'E_LAYER_CAPTURE_NO_ALPHA: layer ' +
+        layer +
+        ' was rendered with a transparent background but ' +
+        file +
+        ' carries no alpha channel (IHDR color type ' +
+        String(readFileSync(file)[25]) +
+        '); the screenshot chain writes opaque PNGs, so the composite would treat this layer as full coverage'
+    )
+}
+
+/**
  * 一层是否**恰好**覆盖 1..expected 这一段（同段同帧）。
  *
  * 只看「文件数等于段帧数」不够：缺一帧又多一张旧图时计数照样相等；

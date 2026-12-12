@@ -207,21 +207,6 @@ function rectUnionCoversAll(
   return true
 }
 
-/**
- * 两条 LUT 是否是**同一个映射**：dim 与全部格点字节相同即为同一次调色。
- *
- * 它只回答「两条声明是不是同一次调色」，**不是**「两者作用在同一块表面上」的证据：
- * 铺底容器可以由 `ctx.fill` 放另一套背景，three 块的烘入底色也可能被后效改过，
- * 编译期都无法证明它们同属一块表面。判据用它，只是把「整帧统一映射」与「两块各调一条 LUT」
- * 区分成两种能力，不拿它冒充表面身份。
- */
-function sameGrade(a: LutRecord, b: LutRecord): boolean {
-  if (a === b) return true
-  if (a.dim !== b.dim || a.entries.length !== b.entries.length) return false
-  for (let i = 0; i < a.entries.length; i++) if (a.entries[i] !== b.entries[i]) return false
-  return true
-}
-
 /** 一个活动窗口段：这一段有几个 three 在活动、它们的矩形联合是否盖满画幅。 */
 interface ThreeWindowFact {
   frame: number
@@ -290,27 +275,6 @@ function threeCoversEveryFrame(
   const facts = threeWindowFacts(instances, durationFrames, width, height)
   if (facts.length === 0) return false
   return facts.every((w) => w.active > 0 && w.covers)
-}
-
-/**
- * 是否存在「不透明 three 块与 backdrop 同时可见」的帧段（EXT-04 独立调色的拒绝依据）。
- *
- * three 块不透明是宿主事实（见 compilePlan 里 ① 的两条源码依据），所以只要某一段里
- * three 在活动、且联合盖不满画幅，那一段的成片就同时含有 three 烘入的底色与画布外的 backdrop。
- * 互不同时的镜头（满幅 3D 的镜头 / 只有背景的镜头）不返回 true：那是普通时空遮挡，不是烘底。
- */
-function threeBlockSharesFrameWithBackdrop(
-  instances: ReadonlyArray<{
-    hostLayer?: CaptureLayerId
-    startFrame: number
-    endFrame: number
-    rect?: { x: number; y: number; w: number; h: number }
-  }>,
-  durationFrames: number,
-  width: number,
-  height: number
-): boolean {
-  return threeWindowFacts(instances, durationFrames, width, height).some((w) => w.active > 0 && !w.covers)
 }
 
 export async function compilePlan(
@@ -671,26 +635,26 @@ export async function compilePlan(
     //      这一块只交出几何体覆盖，背景由 backdrop 层负责，两块才真的分得开。
     //      只有「两者同时可见」的帧段要这么切：互不同时的镜头（满幅 3D / 只有背景）用不透明捕获
     //      就够，成片逐位不变——那是普通时空遮挡，不是烘底。
-    let separateBackdrop = false
-    if (used.has('three')) {
-      const gradeOfLayer = new Map<CaptureLayerId, LutRecord>()
-      for (const decl of gradeChain.layers) for (const id of decl.layers) gradeOfLayer.set(id, decl.lut)
-      const threeGrade = gradeOfLayer.get('three')
-      const backdropGrade = gradeOfLayer.get('backdrop')
-      const independent =
-        threeGrade !== undefined && backdropGrade !== undefined && !sameGrade(threeGrade, backdropGrade)
-      separateBackdrop =
-        independent &&
-        threeBlockSharesFrameWithBackdrop(
-          hostInstances,
-          plan.durationFrames,
-          plan.compositionWidth,
-          plan.compositionHeight
-        )
-    }
+    // 谁被调、谁在哪些帧存在——这两条就够了，**不用 LUT 条数，也不把矩形满幅当几何覆盖**。
+    //
+    // 只要调色碰到 three 或 backdrop 里的**任一层**，而本片又有 three 块，两者在成片上就是
+    // 连在一起的两块表面：
+    //   · 只调 backdrop → 画布内那块烘入底色拿不到这次调色；
+    //   · 只调 three   → 这次调色会顺带改掉画布内的主题底色。
+    // 所以两种单层情形都要让 three 块单独交出覆盖（透明捕获），不能只有「两层各一条 LUT」才切。
+    // 反过来，矩形盖满画幅**不能**用来证明「几何体盖满」：透明捕获下画布满幅但几何体不满幅时，
+    // backdrop 依然可见。因此不再按矩形联合覆盖做取舍，只按「实例是否在该帧活动」逐实例判。
+    const backdropGraded = declared.has('backdrop')
+    const threeGraded = declared.has('three')
+    const needsSeparatedCapture = used.has('three') && (backdropGraded || threeGraded)
+    const instanceNeedsAlpha = (i: { startFrame: number; endFrame: number }): boolean =>
+      needsSeparatedCapture && i.startFrame < plan.durationFrames && i.endFrame > 0
     // ② 只有**静态可证**「three 在每一帧都联合盖满画幅」时，backdrop 才没有可见像素。
     //    互不同时的实例矩形不能直接相加；活动窗口外的帧必须算进证明。
     if (
+      // 只有在**不分离捕获**时，不透明画布盖满才真的让 backdrop 没有可见像素；
+      // 一旦切了透明捕获，画布满幅不等于几何满幅，这条拒绝就不成立（也不该拦）。
+      !needsSeparatedCapture &&
       declared.has('backdrop') &&
       threeCoversEveryFrame(hostInstances, plan.durationFrames, plan.compositionWidth, plan.compositionHeight)
     )
@@ -707,21 +671,28 @@ export async function compilePlan(
       )
     const entries: Partial<Record<CaptureLayerId, { file: string; digest: string }>> = {}
     for (const id of layers) {
-      // 独立调色只要在 three 层页切透明捕获：其它层的页字节不变，整片页永不走这条分支。
+      // 透明捕获**逐实例**判：只有在该帧段活动的 three 实例才切，不是「一处命中整页全切」。
+      // 其它层的页字节不变，整片页永不走这条分支。
       const page = renderHostHtml(
-        id === 'three' && separateBackdrop
+        id === 'three' && needsSeparatedCapture
           ? {
               ...hostInput,
               layerFilter: id,
               instances: hostInput.instances.map((i) =>
-                i.three ? { ...i, three: { ...i.three, captureAlpha: true } } : i
+                i.three && instanceNeedsAlpha(i)
+                  ? { ...i, three: { ...i.three, captureAlpha: true } }
+                  : i
               )
             }
           : { ...hostInput, layerFilter: id }
       )
       const file = join(workDir, 'index.layer-' + id + '.html')
       writeFileSync(file, page)
-      entries[id] = { file, digest: sha256Hex(page) }
+      entries[id] = {
+        file,
+        digest: sha256Hex(page),
+        ...(id === 'three' && needsSeparatedCapture ? { captureAlpha: true } : {})
+      }
     }
     attachLayerCaptureBinding(artifact, {
       version: LAYER_CAPTURE_VERSION,
@@ -734,7 +705,13 @@ export async function compilePlan(
   return artifact
 }
 
-/**【字体】把主题声明的字体巨集发出去，并复制存在的文件；不存在的保留规则（让 404 真的发生）。 */
+/**
+ * 【字体】把主题声明的字体发出去，并复制文件。
+ *
+ * 缺文件不再「保留规则让 404 真的发生」：那会变成「CSS 里声明了 family、实际回退到别的字体」，
+ * 画面看着出得来、字形却悄悄换了——排版错位与缺字都从这里开始，且没有任何报错。
+ * 字体本身的许可/授权不在引擎判定范围（不要求声明或审批），但**文件必须在**：这是技术前提。
+ */
 export function emitFontFaces(
   _theme: ResolvedTheme,
   themeId: string,
@@ -748,7 +725,17 @@ export function emitFontFaces(
   for (const f of fonts) {
     const src = join(repoRoot, 'components/themes', themeId, f.src)
     const base = '/' + f.src.split('/').pop()
-    if (existsSync(src)) copyFileSync(src, join(workDir, 'assets', f.src.split('/').pop() as string))
+    if (!existsSync(src))
+      throw new Error(
+        'E_FONT_FILE_MISSING: theme ' +
+          themeId +
+          ' declares font "' +
+          f.family +
+          '" at ' +
+          f.src +
+          ' but the file is not on disk; a @font-face pointing at a missing file is a 404 and the run silently falls back to another family'
+      )
+    copyFileSync(src, join(workDir, 'assets', f.src.split('/').pop() as string))
     lines.push(
       '@font-face { font-family: "' +
         f.family +

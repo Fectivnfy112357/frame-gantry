@@ -21,6 +21,7 @@ import { readCaptureCredential } from '@framegantry/schema'
 import { attachStructureRecord, readStructureRecord, withRenderFacts } from '@framegantry/schema/internal'
 import {
   allowedLayerCompositions,
+  assertCapturedLayerAlpha,
   assertLayerEntries,
   layerCapturePlanOf,
   layerDirOf,
@@ -192,6 +193,8 @@ async function renderLayerPasses(
           '), segment expects 1..' +
           seg.frames
       )
+    // 透明捕获的层：交回的帧必须真的带 alpha，否则合成会把整块不透明图当成覆盖。
+    assertCapturedLayerAlpha(layerPlan, segmentDir, id)
     out[id] = { dir, frames: state.frames, logPath: result.renderLog.path }
   }
   return out
