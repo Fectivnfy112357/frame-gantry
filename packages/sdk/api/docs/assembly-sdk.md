@@ -42,7 +42,8 @@
 - 资产由 `manifest.assets[].path` 声明，`ctx.asset(logicalPath)` 取用；未声明即拒绝。
 - 外观只来自主题 token；候选面不向组件暴露宿主元素或作者 raw，DOM 内容只能经 `ctx.dom` 声明：`tree`（**dom.declared-tree** 原子，声明式元素树，叶子可取 `div/span/strong` 与 `svg/circle/line/path/polyline/rect/text`，带封闭的 style/attrs 白名单与 `samplePath(d)` 纯数学弧长采样（不读 DOM 布局）），`box`/`text` 是它的两条便捷糖；three/pixi 仍经 `opts.three` / `opts.pixi`。
 - 像素算子组件（栅格原子、粒子/精灵这类自画像素的 shot）不自己建画布：`ctx.pixi.texture({ width, height, x, y })`（**pixi.texture-source** 原子）由引擎持有画布/纹理/精灵与最近邻采样，组件只把一帧 rgba 缓冲交给 `commit(frame)`；尺寸或缓冲长度不符显式失败。
-- 这条入口是**只上传、不取图**：返回对象只有 `{ width, height, commit, dispose }`，没有 canvas、没有 2D/WebGL 上下文、没有采样模式开关；像素内容仍只能由 `ctx.raster` 的算子产出（几何、色阶、抖动、扫描线、曲率都在那张表里）。
+- 这条入口是**只上传、不取图**：返回对象只有 `{ width, height, commit, dispose }`，没有 canvas、没有 2D/WebGL 上下文、没有采样模式开关。
+- `commit(image)` **只接受 `ctx.raster` 签发的图**：图像缓冲在引擎私有 WeakMap 里，`image.data` 是只读快照（写它不会回写）；结构相同但非引擎生成的 `{data,width,height}` 会被拒（`E_PIXI_TEXTURE_NOT_ENGINE_IMAGE`）。因此像素只能经 `ctx.raster` 的算子（几何、色阶、抖动、扫描线、曲率）产出，纹理源只负责上传。
 - CRT 曲率（**raster.crt** 的几何层）：`ctx.raster.crtCurvature(img, { curvature })`。`curvature = 1` 是中性（逐字节不变），`> 1` 是桶形鼓起（强度 = curvature − 1），`< 1` 按中性处理；采样越界按边缘外扩，只写面板内部。`atom.crt` 的 `curvature` 槽位可覆盖主题令牌 `raster.crt.curvature`。
 - 主题来自 `components/themes/<id>`；覆盖只接受 token 名。
 

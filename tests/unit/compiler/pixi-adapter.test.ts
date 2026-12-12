@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { installPixiRuntime, pixiConfigFor } from '@framegantry/compiler'
+import { createImage, imageBytes, isRasterImage, setPixel } from '@framegantry/raster'
 
 /**
  * pixi 通道的接缝是「组件拿到的受控入口 + 每帧一次 render」。这里用假的 PIXI 命名空间驱动
@@ -306,6 +307,8 @@ test('UT-QC-19 pixi.texture：引擎建面并挂精灵，commit 上传整帧，�
   ;(rt.PIXI as Record<string, unknown>).Texture = Texture
   ;(rt.PIXI as Record<string, unknown>).Sprite = FakeSprite
   ;(rt.PIXI as Record<string, unknown>).SCALE_MODES = { NEAREST: 1 }
+  // 受控纹理源只认引擎签发的图：这里把页面上那张表按真实实现接上
+  ;(win as Record<string, unknown>).__renderSdkRaster = { api: { isImage: isRasterImage, bytes: imageBytes } }
 
   const api = installPixiRuntime(win as never).create({ appendChild() {} } as never, cfg())
   const tex = api.texture({ width: 8, height: 4, x: 12, y: 6 })
@@ -320,23 +323,27 @@ test('UT-QC-19 pixi.texture：引擎建面并挂精灵，commit 上传整帧，�
   assert.deepEqual([sprite.position.x, sprite.position.y], [12, 6], '精灵落在面板原点')
   assert.equal(sprite.texture.baseTexture.scaleMode, 1, '最近邻采样：像素算子不能被插值糊掉')
 
-  tex.commit({ data: new Uint8ClampedArray(8 * 4 * 4), width: 8, height: 4 })
+  const img = createImage(8, 4, [10, 20, 30, 255])
+  tex.commit(img as never)
   assert.equal(puts.length, 1)
   assert.deepEqual(puts[0], { w: 8, h: 4, len: 128 })
   assert.equal(sprite.texture.baseTexture.updates, 1, 'commit 后必须让纹理重新上传')
 
-  assert.throws(
-    () => tex.commit({ data: new Uint8ClampedArray(8 * 4 * 4), width: 4, height: 8 }),
-    /E_PIXI_TEXTURE_SHAPE/
-  )
-  assert.throws(() => tex.commit({ data: new Uint8ClampedArray(10), width: 8, height: 4 }), /E_PIXI_TEXTURE_SHAPE/)
+  // 结构相同但不是引擎签发的对象：直接拒（长度对也不行）——这是权限边界，不是形状检查
+  const forged = { width: 8, height: 4, data: new Uint8ClampedArray(8 * 4 * 4) }
+  assert.throws(() => tex.commit(forged as never), /E_PIXI_TEXTURE_NOT_ENGINE_IMAGE/)
+  // 引擎签发但尺寸不符：形状检查仍然显式失败
+  assert.throws(() => tex.commit(createImage(4, 8) as never), /E_PIXI_TEXTURE_SHAPE/)
+  // 拿到图对象也改不到字节：data 是快照，写它不影响上传
+  const snap = img.data
+  snap[0] = 0
+  tex.commit(img as never)
+  assert.equal(puts.at(-1)!.w, 8)
+  assert.equal(imageBytes(img)[0], 10, '快照写入不能回写引擎缓冲')
   assert.throws(() => api.texture({ width: 0, height: 4 }), /E_PIXI_TEXTURE_SIZE/)
 
-  // 没有 ImageData 的宿主必须显式失败，不能悄悄不更新纹理
+  // 没有 ImageData 的宿主必须显式失败，不能悄悄不更新纹理（这里给的是合法引擎图）
   delete (win as Record<string, unknown>).ImageData
-  assert.throws(
-    () => api.texture({ width: 2, height: 2 }).commit({ data: new Uint8ClampedArray(16), width: 2, height: 2 }),
-    /E_PIXI_TEXTURE_IMAGEDATA/
-  )
+  assert.throws(() => api.texture({ width: 2, height: 2 }).commit(createImage(2, 2) as never), /E_PIXI_TEXTURE_IMAGEDATA/)
   assert.ok(canvases.length >= 2, '纹理源自建面必须由适配器持有，而不是组件')
 })

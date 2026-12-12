@@ -47,6 +47,8 @@ export interface PixiHostWindow {
   document: { createElement(tag: string): any }
   console: { info(m: string): void; warn(m: string): void; error(...a: unknown[]): void }
   __renderSdk?: { renderCounts?: Record<string, number> }
+  /** 页面侧栅格 API（window.__renderSdkRaster.api）：受控纹理源靠它认「引擎签发的图」并取字节拷贝 */
+  __renderSdkRaster?: { api?: { isImage(x: unknown): boolean; bytes(img: never): Uint8ClampedArray } }
   /** 页面全局的 ImageData：只有受控纹理源用它上传像素，组件不碰 */
   ImageData?: new (data: Uint8ClampedArray, width: number, height: number) => unknown
 }
@@ -277,22 +279,30 @@ export function installPixiRuntime(win: PixiHostWindow): {
       sprite.height = h
       app.stage.addChild(sprite)
       const ID = win.ImageData
+      const RASTER = win.__renderSdkRaster && win.__renderSdkRaster.api
+      if (!RASTER || typeof RASTER.isImage !== 'function' || typeof RASTER.bytes !== 'function')
+        throw new Error('E_PIXI_TEXTURE_NO_RASTER: the raster page API must be installed before pixi.texture-source')
       return {
         width: w,
         height: h,
         commit(frame: PixiTextureFrame) {
-          const fw = frame ? Number(frame.width) : NaN
-          const fh = frame ? Number(frame.height) : NaN
+          // 权限边界：只认**引擎签发的图**（raster 包用 Symbol.for 打的牌子 + 私有 WeakMap 缓冲）。
+          // 结构相同、字节长度也对的伪造对象在这里被拒——长度检查只是失败快，不是权限证据。
+          if (!RASTER.isImage(frame))
+            throw new Error(
+              'E_PIXI_TEXTURE_NOT_ENGINE_IMAGE: commit() only accepts images issued by ctx.raster (a plain ' +
+                '{data,width,height} object is not an engine image)'
+            )
+          const fw = Number(frame.width)
+          const fh = Number(frame.height)
           if (fw !== w || fh !== h)
             throw new Error('E_PIXI_TEXTURE_SHAPE: expected ' + w + 'x' + h + ', got ' + String(fw) + 'x' + String(fh))
-          const src = frame.data
-          if (!src || src.length !== w * h * 4)
-            throw new Error(
-              'E_PIXI_TEXTURE_SHAPE: buffer must be ' + w * h * 4 + ' bytes (rgba), got ' + String(src ? src.length : 0)
-            )
           if (typeof ID !== 'function')
             throw new Error('E_PIXI_TEXTURE_IMAGEDATA: ImageData is unavailable in this page')
-          const u8 = src instanceof Uint8ClampedArray ? src : new Uint8ClampedArray(src)
+          // bytes() 返回拷贝：作者即使手里有图对象，也改不到这里的字节
+          const u8 = RASTER.bytes(frame as never)
+          if (!u8 || u8.length !== w * h * 4)
+            throw new Error('E_PIXI_TEXTURE_SHAPE: engine image buffer must be ' + w * h * 4 + ' bytes (rgba)')
           g2d.putImageData(new ID(u8, w, h), 0, 0)
           tex.baseTexture.update()
         },

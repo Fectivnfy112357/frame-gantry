@@ -5,6 +5,9 @@
  * 不实现任何像素算法——那会让「页面上的栅格」和「Node 侧的栅格」变成两份实现。
  */
 import {
+  bytesOf,
+  imageBytes,
+  isRasterImage,
   channelOffset,
   compositeMaterials,
   createImage,
@@ -47,6 +50,8 @@ const api: RasterPageApi = {
   channelOffset,
   scanlines,
   crtCurvature,
+  isImage: isRasterImage,
+  bytes: imageBytes,
   grain,
   create: createImage,
   setPixel,

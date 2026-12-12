@@ -1,5 +1,5 @@
 import { parseHex } from './color.ts'
-import { createImage, RasterError, type RasterImage } from './image.ts'
+import { bytesOf, createImage, RasterError, type RasterImage } from './image.ts'
 import { COVERAGE_BYTE_LIMIT, coveragePeakBytes } from './polygon.ts'
 
 type Point = readonly [number, number]
@@ -281,7 +281,7 @@ function renderMaterials(scene: MaterialScene, layerId?: string) {
           if (trace) weight += trace[at / 4]!
         }
       if (contribution) contribution[y * width + x] = weight / (subsamples * subsamples)
-      if (a > 0) image.data.set([r / a, g / a, b / a, (a * 255) / (subsamples * subsamples)], (y * width + x) * 4)
+      if (a > 0) bytesOf(image).set([r / a, g / a, b / a, (a * 255) / (subsamples * subsamples)], (y * width + x) * 4)
     }
   return { image, contribution }
 }
