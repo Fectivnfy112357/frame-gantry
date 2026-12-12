@@ -68,6 +68,7 @@ const PROBES = {
   S34: {
     window: { start: 0, count: 126 },
     arms: { A: { label: 'QP4' }, B: { label: 'QP4B' } },
+    labelVocabulary: 'label 是可见段画在色带上的文字（dom.text）；进入声明黑场后与两个盒子一起隐藏',
     rule: ['frames', 'blackWindow'],
     blackWindow: { darkFromFrame: 121, litMean: 8, darkMean: 8 },
     semantic:
@@ -81,9 +82,10 @@ const PROBES = {
   },
   S37: {
     window: { start: 0, count: 12 },
-    arms: { A: { label: 'wave' }, B: { label: 'jump' } },
+    arms: { A: { label: 'arms' }, B: { label: 'legs' } },
+    labelVocabulary: 'arms / legs / torso / head 指定被驱动的部件；未声明或未识别 = 全身循环（all）',
     rule: ['frames', 'nonblank', 'animated'],
-    semantic: '机械读数证 label 改变画面；「驱动所指定部件」的部件级归因由条带图判读，不当作已证。'
+    semantic: '机械读数证 label 改变画面（arms 只摆臂、legs 只抬腿）；「驱动所指定部件」的部件级归因由条带图判读。'
   },
   S39: {
     window: { start: 0, count: 12 },
@@ -93,9 +95,10 @@ const PROBES = {
   },
   S42: {
     window: { start: 0, count: 12 },
-    arms: { A: { label: 'QP4' }, B: { label: 'QP4B' } },
+    arms: { A: { label: 'cube' }, B: { label: 'torus' } },
+    labelVocabulary: 'cube / sphere / torus / cylinder 指定被环绕的主体形态；未声明或未识别 = cube',
     rule: ['frames', 'nonblank', 'animated'],
-    semantic: '机械读数证非空帧与逐帧变化；「环绕视角及透视随同一主体」由条带图判读。'
+    semantic: '机械读数证非空帧、逐帧变化与 label 改变主体；「环绕视角及透视随同一主体」由条带图判读。'
   },
   S44: {
     window: { start: 0, count: 12 },
@@ -105,9 +108,10 @@ const PROBES = {
   },
   S45: {
     window: { start: 0, count: 12 },
-    arms: { A: { label: 'QP4' }, B: { label: 'QP4B' } },
+    arms: { A: { label: 'cone' }, B: { label: 'sphere' } },
+    labelVocabulary: 'cone / sphere / cube 指定顶件形态；未声明或未识别 = cone；三种顶件都 castShadow',
     rule: ['frames', 'nonblank', 'animated'],
-    semantic: '机械读数证非空帧与逐帧变化；「投影与遮挡不丢」由条带图判读（只能判画面内可投影/遮挡的关系）。'
+    semantic: '机械读数证非空帧、逐帧变化与 label 改变顶件；「投影与遮挡不丢」由条带图判读（只能判画面内可投影/遮挡的关系）。'
   },
   S46: {
     window: { start: 0, count: 12 },

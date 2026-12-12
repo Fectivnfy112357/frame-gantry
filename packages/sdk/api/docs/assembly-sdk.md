@@ -9,13 +9,17 @@
 - 没有 `--project` / `--stdin` / `--components-dir` / `--primitive`；没有发布门禁编排（候选装配链只返回 12）。
 - 退出码：0 体检完成；11 图不可解释/被移除组件；12 捕获成功但不可标合格；20 用法错；13 成片不可解码（inspect）。
 
-## 根优先级
+## 根的顺序与合并规则
 
 **工程根 = 当前工作目录（`process.cwd()`），不是装配图文件所在目录**（候选 CLI 与旧 Project 入口同一条口径；实测从别的目录用同一份装配图渲染会报 `E_ASM_COMPONENT_MISSING`）。
 
-1. 装配图 `roots.extras`（相对工程根解析；必须落在工程根内部；只补充、不覆盖；同 id 冲突即拒绝）。
-2. 工程根的 `components/`（如存在）。
-3. 随包根 `node_modules/@framegantry/sdk/components`。
+一个组件 id 只从一处取用，不合并、不覆盖：
+
+1. 工程根的 `components/`（如存在）——与随包根同 id 时以工程根为准。
+2. 随包根 `node_modules/@framegantry/sdk/components`。
+3. 装配图 `roots.extras`（相对工程根解析；必须落在工程根内部，否则 `E_ASM_ROOT_OUTSIDE`）是**补充层**，只提供上面两处都没有的 id。同一 id 在额外根与工程根/随包根同时出现即 `E_ASM_ROOT_CONFLICT`（不是覆盖）；两个额外根同时提供同一 id、或同一根里出现两份同 id，也各自拒绝。
+
+实测（`out/quality-convergence/QP4/cand-18/roots/`）：只有额外根提供时出帧用的是额外根那一份；工程根与随包根同 id 时用工程根；额外根与任一已有根同 id 一律退出 11。
 
 装配图不在当前工作目录时，组件不会从装配图旁边找：请在工程根目录运行，或把装配图移到工程根，或把项目组件根写进 `roots.extras`（同样必须在工程根内）。3D/游戏/主题不改变上述顺序；旧 Project 输入不再解析。
 

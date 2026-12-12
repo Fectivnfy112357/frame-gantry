@@ -1,7 +1,18 @@
 // shot.character-action：角色动作（关节骨架的动作循环）——批五「角色动作」那一档。
 // 与 shot.character 的分工：那一枚是静姿微动，这一枚是完整的动作循环（摆臂 / 抬腿 / 躯干前倾）。
 // 每个关节角都是 frameIndex 的正弦函数：循环长度写死在常量里，不累加、不读墙钟。
+// 声明输入 label = 这次动作驱动哪个部件（arms / legs / torso / head）；未声明或未识别的值 = 全身循环。
 const CYCLE = 48
+const DRIVEN = {
+  arm: 'arms',
+  arms: 'arms',
+  leg: 'legs',
+  legs: 'legs',
+  torso: 'torso',
+  body: 'torso',
+  head: 'head',
+  all: 'all'
+}
 
 export default {
   mount(el, opts) {
@@ -57,7 +68,11 @@ export default {
 
     camera.position.set(0.3, 0.45, 3.4)
     camera.lookAt(0, -0.05, 0)
-    el.__action = { root, torso, head, arms, legs, camera }
+
+    // 声明输入只在 mount 读一次：label 指定本次驱动哪个部件（不识别就回到全身循环）
+    const raw = opts && opts.slots && typeof opts.slots.label === 'string' ? opts.slots.label : ''
+    const driven = DRIVEN[raw.trim().toLowerCase()] ?? 'all'
+    el.__action = { root, torso, head, arms, legs, camera, driven }
   },
 
   drawAt(ctx) {
@@ -66,16 +81,21 @@ export default {
     const t = ((ctx.frameIndex % CYCLE) / CYCLE) * Math.PI * 2
     const swing = Math.sin(t)
     const bounce = Math.cos(t * 2)
-    // 完整动作循环：双臂反向大幅摆动、双腿交替抬落、躯干前倾并随步频起伏
-    st.arms[0].rotation.x = swing * 1.15
-    st.arms[1].rotation.x = -swing * 1.15
+    const drive = st.driven
+    // 只驱动 label 指定的那一组；未被驱动的部件每帧写回中立值（乱序 seek 也成立）
+    const armSwing = drive === 'all' || drive === 'arms' ? swing : 0
+    const legSwing = drive === 'all' || drive === 'legs' ? swing : 0
+    const torsoBend = drive === 'all' || drive === 'torso' ? swing : 0
+    const headTurn = drive === 'all' || drive === 'head' ? swing : 0
+    st.arms[0].rotation.x = armSwing * 1.15
+    st.arms[1].rotation.x = -armSwing * 1.15
     st.arms[0].rotation.z = -0.18
     st.arms[1].rotation.z = 0.18
-    st.legs[0].rotation.x = -swing * 0.62
-    st.legs[1].rotation.x = swing * 0.62
-    st.root.position.y = bounce * 0.06
-    st.torso.rotation.x = 0.12 + swing * 0.05
-    st.head.rotation.y = swing * 0.25
+    st.legs[0].rotation.x = -legSwing * 0.62
+    st.legs[1].rotation.x = legSwing * 0.62
+    st.root.position.y = (drive === 'all' || drive === 'torso' ? bounce : 0) * 0.06
+    st.torso.rotation.x = 0.12 + torsoBend * 0.05
+    st.head.rotation.y = headTurn * 0.25
     st.camera.position.z = 3.4 - Math.abs(swing) * 0.3
     st.camera.lookAt(0, -0.05, 0)
   }
