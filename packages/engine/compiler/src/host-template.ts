@@ -385,6 +385,8 @@ function bootstrap(
     '      light: function (kind) { return o.threeApi.light(kind) },',
     '      post: function (kind) { return o.threeApi.post(kind) },',
     '      boxEffects: function (spec) { return o.threeApi.attachBoxEffects(spec) },',
+    // 受控矢量原子层（EXT-08）：声明 → 受控原子 → 受控栅格表面 → 可信纹理进 three
+    '      vectorLayer: function (spec) { return o.threeApi.vectorLayer(spec) },',
     // 加载器只在 mount 期可用：模型/贴图/环境都由受控入口创建，组件不自己 new 加载器
     '      model: function (url) { return o.threeApi.loadModel(url) },',
     '      texture: function (url, role) { return o.threeApi.loadTexture(url, role) },',

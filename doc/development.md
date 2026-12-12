@@ -1323,6 +1323,10 @@ export interface RunManifest {
 
 **容器锚点路由的生产消费（EXT-08）**：authoring 新增成员 `anchor.route`（几何域，L1 纯查询）——输入是**容器 rect 列表 + 两个端口声明**（容器名/边/比例），输出是正交直角折线点列；容器 rect 变了折线就跟着变，不退化成左上角固定位置。同一成员走两条通道：挂载期 `opts.authoring.solve.anchor`（建几何一次）与逐帧 `ctx.authoring.query.anchor`（纯查询）。成员进 `MEMBER_NAMES` 与 `catalog.json`（成员数 31 → 32；生成物由 `npm run authoring:catalog` 重生成，不手改）。`routeAnchors` 的错误码统一到 `E_AUTHORING_ANCHOR_*` 前缀（成员错误码前缀口径，`UT-AUTHORING-000b` 判前缀统一）。
 
+**矢量原子的跨模态消费（EXT-08）**：组件只写**声明**（点列／弧参数／token 化的颜色），引擎把声明翻译成受控原子（同一套 `vector-atom.ts` 的 `pathAtom`／`annularAtom`），再经既有 `vector-surface.ts` 的**受控栅格表面**光栅化成**可信纹理**进 three 合成——不新写 SVG→three 几何转换器，也不把绘制职责塞进纯函数原语表。受控入口是 `ctx.vectorLayer`（宿主挂载期注入，three 适配器实现）：`width/height/scale/position/clip` + `atoms[]`（`kind: 'path' | 'arc'`，`fill` 可为 solid/linear/radial 渐变，`stroke` 可带 dash）。颜色只写 token 名，实际色值由宿主按本实例解析（未知 token 显式拒绝 `E_VECTOR_TOKEN`）。逐类覆盖：实心路径、**带洞路径**（同一原子两条闭合轮廓 → evenodd）、**矩形裁剪**（受控 clip，只作用于目标层）、**圆环弧**、**宽虚线**（描边 dash）、**线性渐变**、**径向渐变**。证据 `CT-EXT-08-03`（真 CLI + 真 Chrome：逐类像素判据，分类按通道关系而非绝对色值——场景层过公共色彩 v1 后颜色会被映射）。
+
+**DOM 侧原子路径的边界（如实记）**：DOM 受控元素闭集（`svg`/`path`/`polyline`/`line`/`circle`/`rect`/`text` + 固定属性集）能直接承载**实心路径、宽虚线、圆环弧**（`d` 里带弧命令）；**带洞路径**需要 `fill-rule`（闭集里没有）、**矩形裁剪**没有等价元素、**两类渐变**没有 defs 机制。这三类在本轮**没有**接到 DOM 生产路径上——按 §8.5 的口径记为**具体缺口**，不按「已出图」记（窄接法见 §4 的缺口表）。
+
 生产消费有两处，都是既有受控通道，不新造绘制职责：**DOM 侧**（夹具组件 `shot.anchorroute`）把折线交给引擎受控的 SVG 路径闭集（`ctx.dom.tree` 的 `svg`/`path` 元素）；**三维侧**（夹具组件 `shot.anchorroute3d`）把折线交给受控的模型描述通道（`ctx.scene3d.build` → ModelDoc 的 `tube` 节点）。证据：`UT-EXT-08-06`（SVG 层的 `abs` 生效）、`UT-EXT-08-07`（成员语义与反例）、`CT-EXT-08-01`（DOM 真帧：路线落在两个声明容器之间，且随容器 rect 变化）、`CT-EXT-08-02`（三维真帧：同一路由在 three 出帧，长宽比随容器间距变化，判据不依赖相机参数）。
 
 **顺带修掉的引擎缺陷（EXT-08 暴露）**：DOM 原子的 `abs: true` 原先只对 HTML 元素生效，SVG 元素留在流式里——CSS 绘制顺序里流式内容**先于**绝对定位层，同级的背景层会把整层 SVG 盖住，结果是「声明了路由却画不出来」的静默无画面。现在 `abs: true` 对 SVG 元素同样生效（`UT-EXT-08-06`）。既有组件不受影响：仓内没有组件用 `abs: true` 声明 SVG 层（已 grep 全部 53 枚组件与夹具）。

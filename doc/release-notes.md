@@ -41,6 +41,10 @@
   遮挡盒只切断声明足迹内的介质尾长，世界盒越界／非法颜色／负密度报 `E_BOX_EFFECTS`。
   未使用该入口的组件行为不变。
 
+- **受控矢量原子在三维模态出帧**（EXT-08）：组件可经受控入口 `ctx.vectorLayer` 声明矢量原子
+  （路径／带洞路径／矩形裁剪／圆环弧／宽虚线／线性与径向渐变），引擎建受控原子后经**受控栅格表面**
+  光栅化成可信纹理进 three 合成——不另写 SVG→three 几何转换器。颜色只写 token 名（未知 token 显式拒绝）。
+  未使用该入口的组件行为不变。
 - **通用锚点路由接上生产链**（EXT-08）：authoring 新增成员 `anchor.route`（成员数 31 → 32），
   组件可经 `ctx.authoring.query.anchor`（逐帧）或 `opts.authoring.solve.anchor`（挂载期）拿到正交直角折线；
   DOM 侧经引擎受控的 SVG 路径闭集出图，三维侧经受控的模型描述通道（ModelDoc `tube`）出图。

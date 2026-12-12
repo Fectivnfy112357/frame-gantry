@@ -2,6 +2,8 @@ import type { ThreeInstanceConfig } from './three.ts'
 import { COLOR_V1, SCENE_OUTPUT_GLSL, patchCustomToneMapping } from '../color/v1.ts'
 import { attachBoxEffects as attachBoxEffectsImpl } from './box-effects.ts'
 import type { BoxEffectSpec } from './box-effects.ts'
+import { buildVectorAtoms, type VectorLayerSpec } from './vector-layer.ts'
+import { threeVectorLayer } from './vector-surface.ts'
 
 /**
  * 页面侧 three 运行时（架构 4.2 的 three 通道）。
@@ -197,6 +199,11 @@ export interface ThreeAdapterApi {
    * 显式世界盒是唯一介质/遮挡模型——不解读未声明物体。
    */
   attachBoxEffects(spec: BoxEffectSpec): { object: unknown; dispose(): void }
+  /**
+   * 受控矢量原子层（EXT-08）：组件声明原子 → 引擎建受控原子 → **受控栅格表面**光栅化
+   * → 可信纹理进 three 合成。组件不 import 任何包、不自己算弧、不暴露画布。
+   */
+  vectorLayer(spec: VectorLayerSpec): Promise<{ object: unknown; dispose(): void }>
   dispose(): void
 }
 
@@ -716,6 +723,28 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         })
         scene.add(attached.object)
         return attached
+      },
+      /**
+       * 受控矢量原子层（EXT-08）：声明 → 受控原子 → 受控栅格表面（SVG 光栅化）→ 可信纹理。
+       * 走的是既有 vector surface 通道，不另写 SVG→three 几何转换器。
+       */
+      async vectorLayer(spec: VectorLayerSpec) {
+        const atoms = buildVectorAtoms(spec, (token) => cfg.tokens?.[token] ?? null)
+        const layer = await threeVectorLayer(THREE as never, {
+          width: spec.width,
+          height: spec.height,
+          atoms,
+          ...(spec.clip ? { clip: spec.clip } : {})
+        })
+        const scale = spec.scale ?? 1
+        const object = layer.object as {
+          scale?: { set(x: number, y: number, z: number): void }
+          position?: { set(x: number, y: number, z: number): void }
+        }
+        object.scale?.set(scale, scale, 1)
+        if (spec.position) object.position?.set(spec.position[0], spec.position[1], spec.position[2])
+        scene.add(layer.object)
+        return layer
       },
       loadModel(url) {
         return track(
