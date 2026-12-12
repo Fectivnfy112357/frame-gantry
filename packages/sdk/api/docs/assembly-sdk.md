@@ -11,10 +11,13 @@
 
 ## 根优先级
 
-1. 装配图 `roots.extras`（必须落在工程根内部；只补充、不覆盖；同 id 冲突即拒绝）。
-2. 工程根 `--assembly` 所在目录的 `components/`（如存在）。
+**工程根 = 当前工作目录（`process.cwd()`），不是装配图文件所在目录**（候选 CLI 与旧 Project 入口同一条口径；实测从别的目录用同一份装配图渲染会报 `E_ASM_COMPONENT_MISSING`）。
+
+1. 装配图 `roots.extras`（相对工程根解析；必须落在工程根内部；只补充、不覆盖；同 id 冲突即拒绝）。
+2. 工程根的 `components/`（如存在）。
 3. 随包根 `node_modules/@framegantry/sdk/components`。
-3D/游戏/主题不改变上述顺序；旧 Project 输入不再解析。
+
+装配图不在当前工作目录时，组件不会从装配图旁边找：请在工程根目录运行，或把装配图移到工程根，或把项目组件根写进 `roots.extras`（同样必须在工程根内）。3D/游戏/主题不改变上述顺序；旧 Project 输入不再解析。
 
 ## 组件表达
 

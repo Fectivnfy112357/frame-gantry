@@ -152,16 +152,23 @@ function runShard(name, rows, arm) {
         error: ('exit=' + String(proc.status) + ' ' + String(proc.stderr ?? '')).slice(0, 800)
       }
   // 出帧不等于组件真的挂上：mount/ready 失败会在日志里留痕，该实例行不得记 covered
-  const failedInstances = []
+  const failedInstances = new Set()
+  const noteFailure = (raw) => {
+    const name = String(raw)
+      .trim()
+      .replace(/^["']|["']$/g, '')
+      .replace(/[:,;]+$/, '')
+    if (name) failedInstances.add(name)
+  }
   const logPath = join(workDir, 'run/hyperframes.log')
   if (existsSync(logPath)) {
     const log = readFileSync(logPath, 'utf8')
-    for (const m of log.matchAll(/mount failed (\S+)/g)) failedInstances.push(m[1])
+    // 一处正则归一化：日志里同一次失败会在普通行与 __ready 汇总行各出现一次，Set 去重
+    for (const m of log.matchAll(/mount failed:?\s+(\S+)/g)) noteFailure(m[1])
     for (const m of log.matchAll(/__ready failed: ([^\n]+)/g))
-      for (const part of String(m[1]).split('|'))
-        for (const mm of part.matchAll(/mount failed:? (\S+)/g)) failedInstances.push(mm[1])
+      for (const mm of String(m[1]).matchAll(/mount failed:?\s+(\S+)/g)) noteFailure(mm[1])
   }
-  return { workDir, dir: join(workDir, 'run/frames'), failedInstances: [...new Set(failedInstances)], ...result }
+  return { workDir, dir: join(workDir, 'run/frames'), failedInstances: [...failedInstances], ...result }
 }
 
 const all = listInstalled()
