@@ -171,13 +171,25 @@ export function admitCapture(artifact: BuildArtifact, plan: RenderPlan): Capture
 }
 
 export type SegmentReuseReason =
-  'fresh' | 'no-meta' | 'unreadable-meta' | 'plan-digest' | 'credential' | 'frames' | 'env'
+  | 'fresh'
+  | 'no-meta'
+  | 'unreadable-meta'
+  | 'plan-digest'
+  | 'credential'
+  | 'frames'
+  | 'env'
+  /** EXT-04：层集合／页摘要或任一份分层帧对不上（含「这次要分层、旧段没有」） */
+  | 'layers'
 
 export interface SegmentMetaLike {
   planDigest?: string
   credentialDigest?: string
   frames?: number
   env?: unknown
+  /** EXT-04：分段时的层集合与页摘要（图层计划摘要）；没有分层时缺省 */
+  layerPlanDigest?: string
+  /** EXT-04：每层落盘的帧数（键 = 层标识） */
+  layerFrames?: Record<string, number>
 }
 
 /**
@@ -190,6 +202,13 @@ export function segmentReuseVerdict(input: {
   credentialDigest: string
   frames: number
   present: number
+  /**
+   * EXT-04：本次的图层计划摘要。缺省（undefined）= 本次不分层，且与旧段元数据逐字兼容；
+   * 给了 null 表示「本次明确不分层」——此时旧段若带分层，也不续用。
+   */
+  layerPlanDigest?: string | null
+  /** EXT-04：盘上每层的帧数（只在本层集合内）；缺省视为没有分层产物。 */
+  layerPresent?: Record<string, number> | null
 }): { reuse: boolean; reason: SegmentReuseReason } {
   const { meta } = input
   if (meta === null) return { reuse: false, reason: 'no-meta' }
@@ -198,6 +217,21 @@ export function segmentReuseVerdict(input: {
   if (meta.credentialDigest !== input.credentialDigest) return { reuse: false, reason: 'credential' }
   if (meta.frames !== input.frames || input.present !== input.frames) return { reuse: false, reason: 'frames' }
   if (meta.env === undefined) return { reuse: false, reason: 'env' }
+  // 分层续用：层集合/页摘要必须相同，且每层帧数必须齐——缺一层就等于这一段的层不完整。
+  if (input.layerPlanDigest !== undefined) {
+    const want = input.layerPlanDigest
+    const seen = typeof meta.layerPlanDigest === 'string' ? meta.layerPlanDigest : null
+    if (want !== seen) return { reuse: false, reason: 'layers' }
+    if (want !== null) {
+      const present = input.layerPresent ?? {}
+      const ids = Object.keys(present)
+      if (ids.length === 0) return { reuse: false, reason: 'layers' }
+      for (const id of ids) {
+        if (present[id] !== input.frames) return { reuse: false, reason: 'layers' }
+        if (meta.layerFrames?.[id] !== input.frames) return { reuse: false, reason: 'layers' }
+      }
+    }
+  }
   return { reuse: true, reason: 'fresh' }
 }
 
@@ -211,7 +245,15 @@ export const COMPOSITION_FLAG = '--composition='
  * 但 `opts.argv` 由调用方传入，换一个 `--composition=` 就能用这份凭据去捕获任意页面。
  * 凭据是捕获身份的唯一权威，所以「抓哪一页」不能由调用方在接纳之后重写。
  */
-export function assertCaptureArgv(artifact: BuildArtifact, argv: readonly string[]): void {
+export function assertCaptureArgv(
+  artifact: BuildArtifact,
+  argv: readonly string[],
+  /**
+   * EXT-04：产物绑定的**分层合成页**。它们与整片页同属这份产物（同一批脚本/资产/主题），
+   * 只是「显示哪一层」不同；不在这个白名单里的页面仍然被拒绝。
+   */
+  layerCompositions: readonly string[] = []
+): void {
   // 查**全部** `--composition=`：只看第一处在「宿主取最后一次」时就是一条旁路。
   const flags = argv.filter((a) => a.startsWith(COMPOSITION_FLAG))
   if (flags.length === 0) {
@@ -221,14 +263,14 @@ export function assertCaptureArgv(artifact: BuildArtifact, argv: readonly string
       alternatives: ['用 buildHyperframesArgv({ compositionFile: artifact.entry, ... }) 生成 argv']
     })
   }
-  const entry = resolve(artifact.entry)
+  const allowed = new Set<string>([resolve(artifact.entry), ...layerCompositions.map((p) => resolve(p))])
   for (const [i, flag] of flags.entries()) {
     const target = resolve(flag.slice(COMPOSITION_FLAG.length))
-    if (target !== entry) {
+    if (!allowed.has(target)) {
       throw new RefuseError('E_CAPTURE_COMPOSITION_MISMATCH', {
         what: 'argv 第 ' + (i + 1) + ' 个合成页与产物不符：' + target,
         why: '凭据绑定的是编译产物那一页；用同一份凭据抓别的页面会让下游把它当成该闭包的捕获',
-        alternatives: ['把 --composition 全部指回 ' + artifact.entry]
+        alternatives: ['把 --composition 全部指回 ' + artifact.entry + ' 或该产物绑定的分层页']
       })
     }
   }

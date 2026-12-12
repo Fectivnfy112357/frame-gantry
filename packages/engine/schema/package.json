@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./contracts-io": "./src/contracts-io.ts",
-    "./internal": "./src/internal/structure-record.ts"
+    "./internal": "./src/internal/structure-record.ts",
+    "./internal/layers": "./src/internal/layer-capture.ts"
   }
 }

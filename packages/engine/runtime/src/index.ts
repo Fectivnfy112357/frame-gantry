@@ -34,6 +34,7 @@ export * from './segments.ts'
 export * from './render-segments.ts'
 export * from './credential.ts'
 export * from './backends.ts'
+export * from './layers.ts'
 
 export interface RenderOptions {
   backend: 'chrome-swiftshader' | 'chrome-gpu'

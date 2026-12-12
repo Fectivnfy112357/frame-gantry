@@ -1,6 +1,8 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { sha256Hex } from '@framegantry/schema'
+import type { CaptureLayerId } from '@framegantry/schema/internal/layers'
+import { CAPTURE_LAYER_ORDER, DISPLAY_REFERENCE_LAYERS } from '@framegantry/schema/internal/layers'
 
 /**
  * 受控统一调色（QP3-03）。
@@ -13,10 +15,21 @@ import { sha256Hex } from '@framegantry/schema'
  * v1 只支持 sRGB 显示域与 full range；别的域/范围明示不支持，不做静默重解释。
  */
 export const LUT_VERSION = 'fglut/1.0.0'
+/**
+ * 层组作用域的 LUT 资产格式版本（EXT-04）。
+ *
+ * **独立版本，不改旧含义**：1.0.0 的资产照旧只认 scene／film；
+ * 1.1.0 才允许 `layers` 声明，且旧解析器（只认 1.0.0）会明确报 E_GRADE_LUT_VERSION，
+ * 不会被静默当成「scene」。条目布局、域与范围口径与 1.0.0 相同。
+ */
+export const LUT_VERSION_LAYERS = 'fglut/1.1.0'
 export const LUT_DOMAIN = 'srgb'
 export const LUT_MAX_DIM = 33
 
-export type GradeScope = { kind: 'scene' } | { kind: 'film'; includesDisplayReference: boolean }
+export type GradeScope =
+  | { kind: 'scene' }
+  | { kind: 'film'; includesDisplayReference: boolean }
+  | { kind: 'layers'; layers: CaptureLayerId[]; includesDisplayReference: boolean }
 
 export interface LutRecord {
   id: string
@@ -40,6 +53,11 @@ export interface GradeDecl {
 export interface GradeChain {
   scene: LutRecord | null
   film: { lut: LutRecord; includesDisplayReference: true } | null
+  /**
+   * 层组作用（EXT-04）：每条 LUT 与它作用的层集合（z 序）；同一层最多被一条非恒等 LUT 碰到。
+   * 空数组 = 没有层组声明，此时不产生任何分层捕获。
+   */
+  layers: Array<{ lut: LutRecord; layers: CaptureLayerId[] }>
 }
 
 export class GradeError extends Error {
@@ -61,6 +79,8 @@ interface RawLut {
   entries?: unknown
   /** 作用层声明：'scene'（仅场景，显示参考层之前）或 'film'（全片，含显示参考层）。 */
   scope?: unknown
+  /** 1.1.0 才有：指定层组（backdrop／three／pixi／dom 的非空子集）。 */
+  layers?: unknown
   /** film 作用域必须显式承认会改到显示参考层。 */
   includesDisplayReference?: unknown
   /**
@@ -113,9 +133,27 @@ export interface LutDeclaration {
   includesDisplayReference: boolean
 }
 
-function parseLutRaw(raw: RawLut, declaredSha256: string | null): LutRecord {
-  if (raw.lutVersion !== LUT_VERSION)
-    throw new GradeError('E_GRADE_LUT_VERSION', 'lutVersion must be ' + LUT_VERSION + ', got ' + String(raw.lutVersion))
+/**
+ * 层组作用域声明（EXT-04，LUT 资产格式 1.1.0）。
+ *
+ * 「指定层组」说清了三件事：作用在哪些**真实绘制表面**上、是否含显示参考层、
+ * 以及层序（统一取 CAPTURE_LAYER_ORDER，声明顺序不参与合成顺序）。
+ */
+export interface LayerLutDeclaration {
+  lut: LutRecord
+  scope: 'layers'
+  layers: CaptureLayerId[]
+  includesDisplayReference: boolean
+}
+
+export type AnyLutDeclaration = LutDeclaration | LayerLutDeclaration
+
+function parseLutRaw(raw: RawLut, declaredSha256: string | null, expectedVersion: string = LUT_VERSION): LutRecord {
+  if (raw.lutVersion !== expectedVersion)
+    throw new GradeError(
+      'E_GRADE_LUT_VERSION',
+      'lutVersion must be ' + expectedVersion + ', got ' + String(raw.lutVersion)
+    )
   if (typeof raw.id !== 'string' || raw.id.length === 0)
     throw new GradeError('E_GRADE_LUT_ID', 'lut id must be a non-empty string')
   if (typeof raw.version !== 'string' || raw.version.length === 0)
@@ -218,6 +256,8 @@ export function resolveGradeChain(decls: readonly GradeDecl[]): GradeChain {
   let scene: LutRecord | null = null
   let film: { lut: LutRecord; includesDisplayReference: true } | null = null
   let sceneTouched = false
+  const layers: Array<{ lut: LutRecord; layers: CaptureLayerId[] }> = []
+  const layerTouched = new Set<CaptureLayerId>()
   for (const d of sorted) {
     const identity = isIdentityLut(d.lut)
     if (d.scope.kind === 'scene') {
@@ -225,10 +265,13 @@ export function resolveGradeChain(decls: readonly GradeDecl[]): GradeChain {
         throw new GradeError('E_GRADE_DUPLICATE', 'more than one scene-scope lut on layer ' + d.lut.id)
       if (!identity) {
         if (film !== null) throw new GradeError('E_GRADE_DOMAIN_TWICE', 'scene and film both touch the srgb domain')
+        // 场景层就是 three 表面的输出：已经按层组调过 three 时再按场景调一次 = 同域两次。
+        if (layerTouched.has('three'))
+          throw new GradeError('E_GRADE_DOMAIN_TWICE', 'three layer is already graded by a layer-scope lut')
         scene = d.lut
         sceneTouched = true
       }
-    } else {
+    } else if (d.scope.kind === 'film') {
       if (d.scope.includesDisplayReference !== true)
         throw new GradeError(
           'E_GRADE_FILM_UNDECLARED',
@@ -236,19 +279,40 @@ export function resolveGradeChain(decls: readonly GradeDecl[]): GradeChain {
         )
       if (film !== null) throw new GradeError('E_GRADE_DUPLICATE', 'more than one film-scope lut on layer ' + d.lut.id)
       if (!identity) {
-        if (sceneTouched) throw new GradeError('E_GRADE_DOMAIN_TWICE', 'scene and film both touch the srgb domain')
+        if (sceneTouched || layerTouched.size > 0)
+          throw new GradeError(
+            'E_GRADE_DOMAIN_TWICE',
+            'film scope covers every layer; a scene/layer-scope lut already touches the srgb domain'
+          )
         film = { lut: d.lut, includesDisplayReference: true }
+      }
+    } else {
+      if (!identity) {
+        const chosen = [...d.scope.layers]
+        for (const id of chosen) {
+          if (film !== null)
+            throw new GradeError(
+              'E_GRADE_DOMAIN_TWICE',
+              'film scope already grades every layer; layer ' + id + ' would be touched twice'
+            )
+          if (id === 'three' && sceneTouched)
+            throw new GradeError('E_GRADE_DOMAIN_TWICE', 'scene scope already grades the three surface')
+          if (layerTouched.has(id))
+            throw new GradeError('E_GRADE_DUPLICATE', 'layer ' + id + ' is graded by more than one layer-scope lut')
+          layerTouched.add(id)
+        }
+        layers.push({ lut: d.lut, layers: chosen })
       }
     }
   }
-  return { scene, film }
+  return { scene, film, layers }
 }
 
 /**
  * 解析一份**带作用层声明**的 LUT 资产。
  * 资产字节与哈希的校验口径与 parseLut 完全一致（改一个格点就必须换哈希与版本）。
  */
-export function parseLutDeclaration(text: string, declaredSha256: string | null): LutDeclaration {
+export function parseLutDeclaration(text: string, declaredSha256: string | null): AnyLutDeclaration {
   let raw: RawLut
   try {
     raw = JSON.parse(text) as RawLut
@@ -258,6 +322,8 @@ export function parseLutDeclaration(text: string, declaredSha256: string | null)
       'lut asset is not JSON: ' + (err instanceof Error ? err.message : String(err))
     )
   }
+  // 1.1.0 = 层组声明。旧格式（1.0.0）逐字不变；别的版本由 parseLutRaw 明确拒绝。
+  if (raw.lutVersion === LUT_VERSION_LAYERS) return parseLayerLutDeclarationRaw(raw, declaredSha256)
   const lut = parseLutRaw(raw, declaredSha256)
   if (raw.scope !== 'scene' && raw.scope !== 'film')
     throw new GradeError(
@@ -275,14 +341,60 @@ export function parseLutDeclaration(text: string, declaredSha256: string | null)
   return { lut, scope: 'scene', includesDisplayReference: false }
 }
 
+/**
+ * 层组声明的解析（LUT 资产格式 1.1.0）。
+ *
+ * 只在这里解释 `layers`：空集合、未知层名、重复层都拒绝；碰到显示参考层
+ * （pixi／dom）时要求 `includesDisplayReference: true`——与 film 作用域同一条规矩，
+ * 不允许「顺手把 UI 一起调了」。
+ */
+function parseLayerLutDeclarationRaw(raw: RawLut, declaredSha256: string | null): LayerLutDeclaration {
+  const lut = parseLutRaw(raw, declaredSha256, LUT_VERSION_LAYERS)
+  if (!Array.isArray(raw.layers) || raw.layers.length === 0)
+    throw new GradeError(
+      'E_GRADE_LAYERS_UNDECLARED',
+      'lut ' + lut.id + ' uses ' + LUT_VERSION_LAYERS + ' and must declare a non-empty layers[]'
+    )
+  const chosen = new Set<CaptureLayerId>()
+  for (const value of raw.layers) {
+    if (typeof value !== 'string' || !(CAPTURE_LAYER_ORDER as readonly string[]).includes(value))
+      throw new GradeError(
+        'E_GRADE_LAYERS_UNKNOWN',
+        'lut ' + lut.id + ' declares unknown layer ' + JSON.stringify(value) + '; known: ' + CAPTURE_LAYER_ORDER.join(', ')
+      )
+    const id = value as CaptureLayerId
+    if (chosen.has(id))
+      throw new GradeError('E_GRADE_LAYERS_DUPLICATE', 'lut ' + lut.id + ' lists layer ' + id + ' twice')
+    chosen.add(id)
+  }
+  const layers = CAPTURE_LAYER_ORDER.filter((id) => chosen.has(id))
+  const touchesDisplayReference = layers.some((id) => DISPLAY_REFERENCE_LAYERS.includes(id))
+  if (touchesDisplayReference && raw.includesDisplayReference !== true)
+    throw new GradeError(
+      'E_GRADE_LAYERS_DISPLAY_REF',
+      'lut ' +
+        lut.id +
+        ' grades display-reference layers (' +
+        layers.filter((id) => DISPLAY_REFERENCE_LAYERS.includes(id)).join(', ') +
+        '); declare includesDisplayReference: true or drop those layers'
+    )
+  return { lut, scope: 'layers', layers, includesDisplayReference: touchesDisplayReference }
+}
+
 /** 声明 → 解算链的入参（同一作用层内只允许一次，判定在 resolveGradeChain）。 */
-export function gradeDeclsFrom(decls: readonly LutDeclaration[]): GradeDecl[] {
+export function gradeDeclsFrom(decls: readonly AnyLutDeclaration[]): GradeDecl[] {
   return decls.map((d, i) => ({
     lut: d.lut,
     scope:
       d.scope === 'scene'
         ? { kind: 'scene' as const }
-        : { kind: 'film' as const, includesDisplayReference: true as const },
+        : d.scope === 'film'
+          ? { kind: 'film' as const, includesDisplayReference: true as const }
+          : {
+              kind: 'layers' as const,
+              layers: [...d.layers],
+              includesDisplayReference: d.includesDisplayReference
+            },
     order: i
   }))
 }
@@ -305,8 +417,8 @@ export interface GradeAssetRef {
 export function resolveGradeDeclarations(
   assets: readonly GradeAssetRef[],
   dirOf: (componentId: string) => string | undefined
-): LutDeclaration[] {
-  const out: LutDeclaration[] = []
+): AnyLutDeclaration[] {
+  const out: AnyLutDeclaration[] = []
   for (const a of assets) {
     const dir = dirOf(a.componentId)
     if (!dir) continue

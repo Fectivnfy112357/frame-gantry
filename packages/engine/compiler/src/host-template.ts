@@ -6,6 +6,7 @@ import { SUPERSAMPLE_POLICY, SUPERSAMPLE_PAGE_INLINE } from './supersample.ts'
 import { AUTHORING_PAGE_INLINE } from './authoring-channel.ts'
 import { DOM_ATOM_PAGE_INLINE } from './dom-atom.ts'
 import type { ResponseFrameValue } from './response-track.ts'
+import type { CaptureLayerId } from '@framegantry/schema/internal/layers'
 
 export type CompileFault =
   | 'no-root' // SIL-02：去掉 <main data-composition-id>
@@ -42,6 +43,11 @@ export interface HostInstance {
   /** 叠放层序（设计 §8.3）：1 = three 底层 / 2 = pixi 中层 / 3 = DOM 顶层 */
   layer: number
   /**
+   * 该实例落在哪个**捕获层**（EXT-04）：由 layer 换算，与 z-index 同源。
+   * 分层捕获页按它写 data-layer（CSS 据此隐藏别的层）；整片页不写这个属性。
+   */
+  hostLayer?: CaptureLayerId
+  /**
    * 组件模态（manifest.modality）：统一渲染段按它取采样格（§9-7）。
    * 只有 DOM（D2 矢量路径所在模态）拿到 > 1 的采样格，其余模态保持 1。
    * 缺省（例如只构造宿主标记的单测）按 1 处理：不写就等于不开。
@@ -75,6 +81,11 @@ export interface HostTemplateInput {
    * 组件内容只能走 DOM/three/pixi 原子。生产面保持 false；QP5-01 提升后这条分支成为唯一形态。
    */
   candidate?: boolean
+  /**
+   * 分层捕获页（EXT-04）：只显示该层，其它层与铺底容器隐藏。
+   * 缺省（undefined）= 整片页，页面标记与行为逐位不变。
+   */
+  layerFilter?: CaptureLayerId
 }
 
 function esc(s: string): string {
@@ -92,7 +103,11 @@ function esc(s: string): string {
  *  f index.html 落在 workDir 根
  */
 export function renderHostHtml(input: HostTemplateInput): string {
-  const { plan, instances, scriptFiles, extraCss } = input
+  const { plan, instances, scriptFiles, extraCss, layerFilter } = input
+  // 分层页的页面底色必须透明：不透明底会把「其它层」当成黑色画进去，合成时无法分辨。
+  // 铺底层（backdrop）页保留底色——它就是整片页里那块不可见的整帧背景。
+  const transparentPage = layerFilter !== undefined && layerFilter !== 'backdrop'
+  const pageBg = transparentPage ? 'transparent' : '#000'
   const themeTokens = input.themeTokens ?? {}
   const media = input.media ?? []
   const faults = input.faults ?? []
@@ -117,7 +132,14 @@ export function renderHostHtml(input: HostTemplateInput): string {
   const stageChildren = instances
     .map((i, n) => {
       const id = '__inst_' + n
-      const dataAttr = ' data-instance="' + esc(i.instancePath) + '"'
+      // 捕获层标识只写进**分层页**：整片页的实例标记保持逐字不变（UT-HOST-01 的对照条件）。
+      // 分层页用 CSS 决定「哪一层可见」，不自造第二条绘制路径。
+      const layerOf = i.hostLayer ?? (i.layer === 1 ? 'three' : i.layer === 2 ? 'pixi' : 'dom')
+      const dataAttr =
+        ' data-instance="' +
+        esc(i.instancePath) +
+        '"' +
+        (layerFilter !== undefined ? ' data-layer="' + layerOf + '"' : '')
       if (!i.rect && !i.layout)
         return '<div class="__inst" id="' + id + '"' + dataAttr + ' style="z-index:' + String(i.layer) + '"></div>'
       const box = i.rect ?? { x: 0, y: 0, w: plan.compositionWidth, h: plan.compositionHeight }
@@ -183,12 +205,14 @@ export function renderHostHtml(input: HostTemplateInput): string {
     '<html lang="en"><head><meta charset="utf-8">',
     preload,
     '<style>',
-    'html,body{margin:0;padding:0;background:#000;overflow:hidden}',
+    'html,body{margin:0;padding:0;background:' + pageBg + ';overflow:hidden}',
     '#__stage{position:relative;width:' +
       plan.compositionWidth +
       'px;height:' +
       plan.compositionHeight +
-      'px;overflow:hidden;background:#000}',
+      'px;overflow:hidden;background:' +
+      pageBg +
+      '}',
     '.__inst{position:absolute;inset:0;width:100%;height:100%}',
     // rect/layout 的摆位盒：只在声明了 rect 或 layout 时才出现在标记里（缺省标记不变）
     '.__box{position:absolute;overflow:hidden}',
@@ -197,10 +221,29 @@ export function renderHostHtml(input: HostTemplateInput): string {
     // 它不遮挡 three(1) / pixi(2) / DOM(3)；要「盖住」就用组件自己的元素，那才是覆盖。
     '#__backdrop{position:absolute;inset:0;z-index:0}',
     extraCss,
+    // 分层页的底色覆盖放在主题 CSS 之后：主题里的 body 背景不能把「透明底」又填回去。
+    // 分层页只显示这一层：其它实例隐藏但**照常绘制**（ctx.fill 写的是铺底容器，
+    // 跳过绘制会让 backdrop 页拿不到主题铺底）。!important 压过 drawAt 写的行内 visibility。
+    // 整片页不产这条规则（样式表逐字不变）。
+    ...(layerFilter !== undefined
+      ? [
+          'html,body,#__stage{background:' +
+            pageBg +
+            ' !important}' +
+            (layerFilter === 'backdrop'
+              ? '.__inst{visibility:hidden !important}'
+              : '.__inst{visibility:hidden !important}.__inst[data-layer="' +
+                layerFilter +
+                '"]{visibility:visible !important}') +
+            (layerFilter !== 'backdrop' ? '#__backdrop{display:none !important}' : '')
+        ]
+      : []),
     '</style></head><body>',
     '<main id="__root"' + rootAttrs + '>',
     '  <div id="__stage">',
-    '    <div id="__backdrop"></div>',
+    layerFilter !== undefined && layerFilter !== 'backdrop'
+      ? '    <div id="__backdrop" style="display:none"></div>'
+      : '    <div id="__backdrop"></div>',
     stageChildren,
     ...media.map(
       (m) =>
@@ -230,7 +273,8 @@ export function renderHostHtml(input: HostTemplateInput): string {
       input.customPrimitives ?? [],
       input.cameraTrack,
       input.responseTrack,
-      input.candidate === true
+      input.candidate === true,
+      input.layerFilter
     ),
     '</script>',
     '</body></html>',
@@ -246,7 +290,8 @@ function bootstrap(
   customPrimitives: Array<{ file: string; globalName: string }> = [],
   cameraTrack: HostTemplateInput['cameraTrack'] = undefined,
   responseTrack: HostTemplateInput['responseTrack'] = undefined,
-  candidate = false
+  candidate = false,
+  layerFilter: CaptureLayerId | undefined = undefined
 ): string {
   const data = instances.map((i) => ({
     p: i.instancePath,
@@ -268,6 +313,11 @@ function bootstrap(
     '(function(){',
     '  var FPS = ' + plan.fps + ';',
     '  var DURATION = ' + plan.durationFrames + ';',
+    // EXT-04 分层捕获页：只有分层页写这一项（整片页标记逐字不变）。
+    // 适配器读它决定画布是否带 alpha（three 的画布默认不透明，分层页必须透明才合成得回去）。
+    ...(layerFilter !== undefined
+      ? ['  window.__renderSdkLayerCapture = ' + JSON.stringify(layerFilter) + ';']
+      : []),
     // A03：镜头尺度参照解出的逐帧位姿。没有它时这一行是 null，相机仍由组件自己管。
     '  var CAMERA_TRACK = ' + JSON.stringify(cameraTrack ?? null) + ';',
     // EXT-09：盒体效果的相机前提只按**该实例的活动帧窗口**取位姿：窗口外的相机运动与这一帧无关，

@@ -7,9 +7,17 @@ import type { GateVerdict, GateId, Entry, RenderFingerprint, GateStage } from '@
 import { runGates, stageGateIds, implementedGateIds, notImplementedVerdicts, gatesForEntry } from '@framegantry/gates'
 import { scanSequence, openFrameSource, validateOutput } from '@framegantry/validator'
 import type { RegionSpec } from '@framegantry/validator'
-import { postprocess, toolVersion } from '@framegantry/postprocess'
+import { gradeLayersAndComposite, postprocess, toolVersion } from '@framegantry/postprocess'
 import { resolveTheme, supersampleEnabled } from '@framegantry/compiler'
-import { gradeDeclsFrom, lutToCube, resolveGradeChain, resolveGradeDeclarations } from '@framegantry/compiler'
+import {
+  gradeDeclsFrom,
+  lutToCube,
+  readGradeChain,
+  resolveGradeChain,
+  resolveGradeDeclarations
+} from '@framegantry/compiler'
+import { readLayerCaptureBinding } from '@framegantry/schema/internal/layers'
+import type { CaptureLayerId } from '@framegantry/schema/internal/layers'
 import { authoring } from '@framegantry/authoring'
 import { compilePlayDocuments } from '@framegantry/scene3d'
 import type { PlayBakeResult } from '@framegantry/scene3d'
@@ -294,6 +302,17 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
     segmentFrames: Math.max(...segmentPlan.map((s) => s.frames)),
     fps: c.plan.fps
   })
+  /**
+   * EXT-04：分层捕获绑定（只在编译期声明了层组作用域时存在）。
+   * 层组调色在编码期生效，所以非 mp4 输出时明确拒绝——不产出「声明了却没生效」的帧序列。
+   */
+  const layerBinding = readLayerCaptureBinding(c.artifact)
+  if (layerBinding && (opts.entry === 'render' || opts.entry === 'full') && opts.format !== 'mp4')
+    throw new RefuseError('E_GRADE_LAYERS_REQUIRE_ENCODE', {
+      what: '层组作用域调色（EXT-04）只接编码路径，本次输出是 png-sequence',
+      why: '分层调色与按序合成发生在编码期；帧序列出口会给出一份「声明了却没生效」的帧，不能静默通过',
+      alternatives: ['改用 --format=mp4', '去掉 LUT 资产的 layers 声明（1.1.0）后按整片/场景口径使用']
+    })
 
   /** G28 候选报告：C 段先用探针构造（G11b 需要「期望版本」），渲染后再补齐 flags/captureMode */
   const buildCandidateProbe = (
@@ -391,6 +410,27 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
           range
         }),
       derivedStallGapMs: stallGapDerived.stallGapMs,
+      // EXT-04 分层捕获：产物绑定了层组作用域时，每段按层各抓一遍。
+      // 分层页的 argv 仍由 buildHyperframesArgv 产出（只换 --composition=），不另拼参数。
+      ...(layerBinding
+        ? {
+            layerCapture: true,
+            buildLayerArgv: (layer: CaptureLayerId, range?: { startFrame: number; endFrame: number }) => {
+              const entry = layerBinding.entries[layer]
+              if (!entry) throw new Error('E_LAYER_PAGE_UNBOUND: ' + layer)
+              return buildHyperframesArgv({
+                compositionFile: entry.file,
+                outDir: framesDir,
+                fps: c.plan.fps,
+                compositionWidth: c.plan.compositionWidth,
+                compositionHeight: c.plan.compositionHeight,
+                workers: opts.workers,
+                envDrift: opts.envDrift,
+                ...(range ? { range } : {})
+              })
+            }
+          }
+        : {}),
       ...(opts.captureBackend ? { captureBackend: opts.captureBackend } : {}),
       ...(opts.stallGapMs !== undefined ? { stallGapMs: opts.stallGapMs } : {}),
       ...(opts.totalTimeoutMs !== undefined ? { totalTimeoutMs: opts.totalTimeoutMs } : {}),
@@ -547,34 +587,95 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
             }))
           : undefined
       const outFile = join(opts.outDir, 'out.mp4')
-      // EXT-04 全片臂：计划里声明了 film 作用域的 LUT 才生效（含显示参考层，声明时已显式承认）。
-      // 逐段施加与整片施加等价（同一个 LUT、同一个域），所以这里给编码器一个 .cube 就够。
-      const filmGrade = resolveGradeChain(
-        gradeDeclsFrom(resolveGradeDeclarations(c.plan.assets ?? [], (id) => c.resolved.componentDirs.get(id)))
-      ).film
+      // EXT-04：作用链只解一次（编译期已解过，这里读同一份）。
+      // 读不到时按同一份输入重算——结果必然相同，不构成第二条语义。
+      const chain =
+        readGradeChain(c.artifact) ??
+        resolveGradeChain(
+          gradeDeclsFrom(resolveGradeDeclarations(c.plan.assets ?? [], (id) => c.resolved.componentDirs.get(id)))
+        )
+      // 全片臂：计划里声明了 film 作用域的 LUT 才生效（含显示参考层，声明时已显式承认）。
+      const filmGrade = chain.film
       let gradeCube: string | null = null
       if (filmGrade) {
         gradeCube = join(opts.outDir, 'grade.cube')
         writeFileSync(gradeCube, lutToCube(filmGrade.lut))
       }
+      // 层组臂：每条层组声明一个 .cube；同一层最多被一条非恒等 LUT 碰到（解算期已判）。
+      const layerGradeCubes = new Map<CaptureLayerId, string>()
+      for (const decl of chain.layers) {
+        const cubeFile = join(opts.outDir, 'grade.layer-' + decl.layers.join('+') + '.cube')
+        writeFileSync(cubeFile, lutToCube(decl.lut))
+        for (const id of decl.layers) layerGradeCubes.set(id, cubeFile)
+      }
+      // 合成输入：顺序取绑定（即宿主 z 序），不按「谁先被传进来」。
+      const compositeLayersOf = (dir: string) =>
+        (layerBinding?.layers ?? []).map((id) => ({
+          id,
+          dir: join(dir, 'layers', id),
+          cubeFile: layerGradeCubes.get(id) ?? null
+        }))
       try {
         if (segmentPlan.length > 1) {
           // B7 边渲边编：每段已落盘，逐段编码再 concat；nb_frames 自检在 encodeFrames 内，
           // 差一帧就抛错（不产「差一帧也发片」的成片）。
           if (audioTracks.length > 1)
             throw new Error('E_MIX_UNSUPPORTED_SEGMENTED: multi-track mixing is single-segment only')
+          // EXT-04 层组臂：逐段调色并合成，再逐段编码；与整片入口同一合成顺序、同一 LUT。
+          let segmentsForEncode = segmentOutcomes.map((s) => ({
+            index: s.index,
+            dir: s.dir,
+            startFrame: s.startFrame,
+            endFrame: s.endFrame,
+            frames: s.frames
+          }))
+          if (chain.layers.length > 0) {
+            if (!layerBinding) throw new Error('E_GRADE_LAYERS_UNBOUND: layer-scope grading needs a layer capture binding')
+            const compositedSegments: typeof segmentsForEncode = []
+            const manifestLayers: Array<{ id: string; dir: string; cubeFile: string | null }> = []
+            for (const s of segmentOutcomes) {
+              const composited = await gradeLayersAndComposite({
+                layers: compositeLayersOf(s.dir),
+                fps: c.plan.fps,
+                outDir: join(s.dir, 'composited'),
+                expectFrames: s.frames
+              })
+              compositedSegments.push({
+                index: s.index,
+                dir: composited.outDir,
+                startFrame: s.startFrame,
+                endFrame: s.endFrame,
+                frames: composited.frames
+              })
+              for (const layer of compositeLayersOf(s.dir))
+                manifestLayers.push({ id: layer.id, dir: layer.dir, cubeFile: layer.cubeFile })
+            }
+            segmentsForEncode = compositedSegments
+            writeFileSync(
+              join(opts.outDir, 'grade-layers.json'),
+              JSON.stringify(
+                {
+                  version: 1,
+                  order: layerBinding.layers,
+                  layers: manifestLayers,
+                  segments: compositedSegments.map((s) => ({
+                    index: s.index,
+                    dir: relative(opts.outDir, s.dir),
+                    frames: s.frames
+                  })),
+                  note: 'layers graded separately and recomposited in host z-order; pixel equivalence with a single-pass render is NOT claimed'
+                },
+                null,
+                2
+              ) + '\n'
+            )
+          }
           const film = await encodeFrames({
             fps: c.plan.fps,
             encodeSpec: c.plan.encodeSpec,
             outFile,
             ...(gradeCube ? { grade: { cubeFile: gradeCube } } : {}),
-            segments: segmentOutcomes.map((s) => ({
-              index: s.index,
-              dir: s.dir,
-              startFrame: s.startFrame,
-              endFrame: s.endFrame,
-              frames: s.frames
-            })),
+            segments: segmentsForEncode,
             audio: audioPath,
             durationFrames: c.plan.durationFrames,
             target: { lufs: c.project.thresholds.lufs, truePeakDbtp: c.project.thresholds.truePeakDbtp }
@@ -588,8 +689,38 @@ export async function run(input: unknown, opts: RunOptions): Promise<RunOutcome>
           }
           encodedSegments = film.segments
         } else {
+          // EXT-04 层组臂（整片/单段）：先按层调色合成，再编码；与分段路径同一顺序与同一 LUT。
+          let framesForEncode = framesDir
+          if (chain.layers.length > 0) {
+            if (!layerBinding) throw new Error('E_GRADE_LAYERS_UNBOUND: layer-scope grading needs a layer capture binding')
+            const composited = await gradeLayersAndComposite({
+              layers: compositeLayersOf(framesDir),
+              fps: c.plan.fps,
+              outDir: join(framesDir, 'composited'),
+              ...(first.frames.count > 0 ? { expectFrames: first.frames.count } : {})
+            })
+            framesForEncode = composited.outDir
+            writeFileSync(
+              join(opts.outDir, 'grade-layers.json'),
+              JSON.stringify(
+                {
+                  version: 1,
+                  order: layerBinding.layers,
+                  layers: compositeLayersOf(framesDir).map((layer) => ({
+                    id: layer.id,
+                    dir: layer.dir,
+                    cubeFile: layer.cubeFile
+                  })),
+                  composite: { dir: relative(opts.outDir, composited.outDir), frames: composited.frames },
+                  note: 'layers graded separately and recomposited in host z-order; pixel equivalence with a single-pass render is NOT claimed'
+                },
+                null,
+                2
+              ) + '\n'
+            )
+          }
           const pp = await postprocess({
-            framesDir,
+            framesDir: framesForEncode,
             fps: c.plan.fps,
             audio: audioPath,
             encodeSpec: c.plan.encodeSpec,

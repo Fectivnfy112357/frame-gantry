@@ -29,6 +29,14 @@ import {
 import { RASTER_ADAPTER_ENTRY, RASTER_VENDOR_FILE } from './adapters/raster.ts'
 import { planAssets, copyAssets, assetMapOf, requiredAssetUrls } from './assets.ts'
 import { gradeDeclsFrom, resolveGradeDeclarations, resolveGradeChain } from './color/grade.ts'
+import { attachGradeChain } from './color/binding.ts'
+import {
+  CAPTURE_LAYER_ORDER,
+  LAYER_CAPTURE_VERSION,
+  attachLayerCaptureBinding,
+  layerPlanDigestOf
+} from '@framegantry/schema/internal/layers'
+import type { CaptureLayerId } from '@framegantry/schema/internal/layers'
 import { renderHostHtml } from './host-template.ts'
 import type { ResponseFrameValue } from './response-track.ts'
 import { PRIMITIVES_VENDOR_FILE, resolvePrimitiveModules } from './primitives/custom.ts'
@@ -66,6 +74,7 @@ export {
   SUPERSAMPLE_PAGE_INLINE
 } from './supersample.ts'
 export { planAssets, copyAssets, assetMapOf, requiredAssetUrls } from './assets.ts'
+export { attachGradeChain, readGradeChain } from './color/binding.ts'
 export {
   gradeDeclsFrom,
   isIdentityLut,
@@ -401,10 +410,26 @@ export async function compilePlan(
         : {}),
       // 层序由编译器产出（设计 §8.3）：three 底层 / pixi 中层 / DOM 顶层。组件不自己插画布。
       layer: needsThree ? 1 : needsPixi ? 2 : 3,
+      // EXT-04：同一层序的捕获层标识（分层页按它隐藏别的层）
+      hostLayer: (needsThree ? 'three' : needsPixi ? 'pixi' : 'dom') as CaptureLayerId,
       // 模态下传只为统一渲染段的采样格（§9-7）：DOM 取 4，其余取 1。清单缺失时按 mixed（= 1）保守处理
       modality: (m?.modality ?? 'mixed') as 'dom' | 'pixi' | 'three' | 'mixed'
     }
   })
+
+  // 层组声明要的是「真实分层产物」。three 的合成趟（post 开启）固定写 alpha=1，
+  // 整块画布因此不透明，会把下层整片盖掉——这不是等价性问题，是合成结构不成立。
+  // 拒绝而不是静默产出：该工程的 three 层无法按层调色。
+  if (gradeChain.layers.some((l) => l.layers.includes('three'))) {
+    const opaqueThree = hostInstances.find((h) => h.three?.post.enabled === true)
+    if (opaqueThree)
+      throw new Error(
+        'E_GRADE_LAYERS_POST_OPAQUE: three 实例 ' +
+          opaqueThree.instancePath +
+          ' 的合成趟固定输出 alpha=1，该层无法作为透明层参与分层调色；' +
+          '请关掉该实例的 post，或把 three 从 layers 声明里移除'
+      )
+  }
 
   const fontCss = emitFontFaces(opts.theme, opts.themeId, opts.repoRoot, workDir, opts.themeFonts)
   const themeCss = (opts.themeCss ?? themeToCss(opts.theme)) + (fontCss ? '\n' + fontCss : '')
@@ -422,7 +447,7 @@ export async function compilePlan(
       ...(opts.faults?.includes('no-media-id') ? {} : { id: 'media_' + (i + 1) + '_' + m.role })
     }
   })
-  const html = renderHostHtml({
+  const hostInput = {
     plan,
     instances: hostInstances,
     scriptFiles,
@@ -437,7 +462,8 @@ export async function compilePlan(
     ...(opts.cameraTrack ? { cameraTrack: opts.cameraTrack } : {}),
     ...(opts.responseTrack ? { responseTrack: opts.responseTrack } : {}),
     ...(opts.candidate ? { candidate: true } : {})
-  })
+  }
+  const html = renderHostHtml(hostInput)
   writeFileSync(join(workDir, 'index.html'), html)
 
   const structureFacts: StructureFacts = {
@@ -489,6 +515,31 @@ export async function compilePlan(
     plan,
     artifact
   })
+
+  // EXT-04：作用链只在这里解算一次，编码期读同一份（不产生第二条链）。
+  attachGradeChain(artifact, gradeChain)
+
+  // 层组作用域需要**真实分层产物**：整片页只有一个合成面，按它调色只能是全片。
+  // 这里为每个实际用到的层产出自己的合成页（共用脚本/资产，只差「显示哪一层」），
+  // 并把这批页的字节身份绑到产物上。未声明层组时一个文件都不多产。
+  if (gradeChain.layers.length > 0) {
+    const used = new Set<CaptureLayerId>(['backdrop'])
+    for (const h of hostInstances) if (h.hostLayer) used.add(h.hostLayer)
+    const layers = CAPTURE_LAYER_ORDER.filter((id) => used.has(id))
+    const entries: Partial<Record<CaptureLayerId, { file: string; digest: string }>> = {}
+    for (const id of layers) {
+      const page = renderHostHtml({ ...hostInput, layerFilter: id })
+      const file = join(workDir, 'index.layer-' + id + '.html')
+      writeFileSync(file, page)
+      entries[id] = { file, digest: sha256Hex(page) }
+    }
+    attachLayerCaptureBinding(artifact, {
+      version: LAYER_CAPTURE_VERSION,
+      layers,
+      entries,
+      layerPlanDigest: layerPlanDigestOf({ layers, entries })
+    })
+  }
 
   return artifact
 }

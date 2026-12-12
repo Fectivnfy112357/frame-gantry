@@ -14,6 +14,7 @@ import {
   withOutputFacts
 } from '@framegantry/schema/internal'
 import type { StructureRecord } from '@framegantry/schema/internal'
+import { readLayerCaptureBinding } from '@framegantry/schema/internal/layers'
 
 /** SDK 高层帧渲染入口；渲染状态与续段策略由 runtime 执行。 */
 export async function renderFrames(
@@ -40,6 +41,12 @@ export async function renderFilm(
   plan: RenderPlan,
   o: RenderFilmOptions
 ): Promise<FilmResult & { render: SegmentRenderOutput }> {
+  // EXT-04 层组臂：这条路径不读作用链、也不做分层合成。声明了层组调色就必须报错——
+  // 不能出一份「声明了却没生效」的成片（与它不接全片臂同一条口径：拿不到就走明确的拒绝）。
+  if (readLayerCaptureBinding(artifact))
+    throw new Error(
+      'E_GRADE_LAYERS_UNSUPPORTED_PATH: renderFilm does not apply layer-scope grading; use run() with --format=mp4'
+    )
   const render = await renderArtifact(artifact, plan, o)
   const outFile = o.outFile ?? join(o.outDir, 'out.mp4')
   const segments: SegmentEncodeInput[] = render.segments.map((s) => ({
