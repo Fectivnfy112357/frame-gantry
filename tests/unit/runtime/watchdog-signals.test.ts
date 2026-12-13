@@ -127,7 +127,57 @@ test('GN-WD-04 出过帧后再静默仍判 stall（等锁豁免不得扩成全�
   assert.equal(killed, 'stall')
 })
 
-test('UT-WD-06 锁等待行只认宿主那一句，别的 waiting for 不算等锁', () => {
+const slotNotice =
+  '  Waiting for another render to finish (pid 42, project /work/影片, running 10s). Renders run one at a time per user account; pass --no-wait to stop instead.\n'
+
+test('账号锁只报告一次也能排队，收到流水线开始记录后恢复静默超时', async () => {
+  const dir = tmpDir('queued-render')
+  const log = join(dir, 'hyperframes.log')
+  writeFileSync(log, slotNotice.slice(0, 30))
+  const kills: string[] = []
+  const handle = watchFrames(
+    dir,
+    { stallGapMs: 150, totalTimeoutMs: 3000, pollMs: 10, heartbeatLogPath: log },
+    (reason) => kills.push(reason)
+  )
+  try {
+    await sleep(40)
+    appendFileSync(log, slotNotice.slice(30))
+    await sleep(230)
+    assert.equal(handle.snapshot().state, 'waiting-lock')
+    assert.deepEqual(kills, [])
+    appendFileSync(log, '[INFO] [Render:trace] {"phase":"pipeline","status":"checkpoint","message":"started"}\n')
+    await sleep(65)
+    assert.equal(handle.snapshot().state, 'running')
+    const wait = handle.snapshot().waitingLockMs
+    assert.ok(wait > 0)
+    appendFileSync(log, slotNotice)
+    await sleep(230)
+    assert.deepEqual(kills, ['stall'])
+    assert.equal(handle.snapshot().waitingLockMs, wait)
+  } finally {
+    handle.stop()
+  }
+})
+
+test('账号锁等待仍受任务总时限约束', async () => {
+  const dir = tmpDir('queue-timeout')
+  const log = join(dir, 'hyperframes.log')
+  writeFileSync(log, slotNotice)
+  const kills: string[] = []
+  const handle = watchFrames(
+    dir,
+    { stallGapMs: 80, totalTimeoutMs: 200, pollMs: 10, heartbeatLogPath: log },
+    (reason) => kills.push(reason)
+  )
+  await sleep(350)
+  handle.stop()
+  assert.deepEqual(kills, ['total-timeout'])
+})
+
+test('UT-WD-06 锁等待行只认宿主项目和账号提示，别的 waiting for 不算等锁', () => {
+  assert.equal(isWaitingLockLine(slotNotice), true)
+  assert.equal(isWaitingLockLine('[Browser:LOG] ' + slotNotice), false)
   assert.equal(
     isWaitingLockLine(
       '[hyperframes] waiting for render (pid 1, running 2s) to finish with this project; waiting up to 900s'

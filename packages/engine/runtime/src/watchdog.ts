@@ -68,14 +68,15 @@ function countFrames(framesDir: string): number {
 }
 
 /**
- * 宿主的锁等待行（唯一来源：hyperframes dist 的 sayWaiting）：
- * `[hyperframes] waiting for <command> (pid N, running Ns) to finish with this project; waiting up to Ns`。
+ * 宿主有两种等待协议。项目锁定期提示，账号渲染槽只在持有者改变时提示。
  * 别的 `waiting for …`（browser initialization / fonts）不是锁等待，不能算进度。
  */
 const LOCK_WAIT_RE = /\[hyperframes\] waiting for .* to finish with this project/
+const SLOT_WAIT_RE =
+  /^\s*Waiting for another render to finish \((?:pid \d+, project .+, running (?:\d+m )?\d+s|holder unknown)\)\. Renders run one at a time per user account;/
 
 export function isWaitingLockLine(line: string): boolean {
-  return LOCK_WAIT_RE.test(line)
+  return LOCK_WAIT_RE.test(line) || SLOT_WAIT_RE.test(line)
 }
 
 /** 宿主锁等待提示的间隔（dist 的 NOTICE_EVERY_MS = 30s）；窗口取两倍提示间隔。 */
@@ -86,21 +87,30 @@ export const LOCK_NOTICE_INTERVAL_MS = 30_000
  * 任意文本里的数字不得当成进度（否则「打印了一个帧数」就等于「出了帧」）。
  */
 export function readHeartbeat(text: string): { framesCompleted: number | null; lockWait: boolean } {
+  const { framesCompleted, lockWait } = readProgress(text)
+  return { framesCompleted, lockWait }
+}
+
+function readProgress(text: string) {
   let framesCompleted: number | null = null
+  let started = false
   let at = text.indexOf('[Render:trace] ')
   while (at >= 0) {
     const rest = text.slice(at + '[Render:trace] '.length)
     const end = rest.indexOf('\n')
     const json = (end >= 0 ? rest.slice(0, end) : rest).trim()
     try {
-      const parsed = JSON.parse(json) as { framesCompleted?: unknown }
+      const parsed = JSON.parse(json) as { framesCompleted?: unknown; phase?: unknown; message?: unknown }
+      if (parsed.phase === 'pipeline' && parsed.message === 'started') started = true
       if (typeof parsed.framesCompleted === 'number') framesCompleted = parsed.framesCompleted
     } catch {
       // 截断行：当作缺失，不猜
     }
     at = text.indexOf('[Render:trace] ', at + 1)
   }
-  return { framesCompleted, lockWait: text.split('\n').some((l) => isWaitingLockLine(l)) }
+  const lines = text.split('\n')
+  const slotWait = lines.some((line) => SLOT_WAIT_RE.test(line))
+  return { framesCompleted, started, slotWait, lockWait: slotWait || lines.some((line) => LOCK_WAIT_RE.test(line)) }
 }
 
 export interface WatchPolicy {
@@ -132,8 +142,7 @@ export interface WatchHandle {
  * 为什么必须两条：宿主是缓冲落盘，帧目录会长时间不动而画面其实在出（这是「45s 误杀」的
  * 直接机制，不是「阈值调小了」）；反过来只看心跳也会漏掉「心跳通道死了但帧还在落」。
  *
- * waiting-lock：还没出过任何帧、且最近仍在打印锁等待行 → 处于排队而非卡死，
- * 只计 wall-clock 总上限，不产生 STALL-GAP。一旦出过帧，锁等待行不再豁免。
+ * waiting-lock 只计总时限。首条流水线启动记录、出帧心跳或落盘结束等待，之后不再豁免。
  */
 export function watchFrames(
   framesDir: string,
@@ -146,6 +155,8 @@ export function watchFrames(
   let heartbeatFrames: number | null = null
   let lastSignal: WatchSnapshot['lastSignal'] = 'none'
   let lastLockAt = 0
+  let queuedForSlot = false
+  let partialLine = ''
   let waitingLockStart: number | null = null
   let waitingLockEndedAt: number | null = null
   let state: WatchSnapshot['state'] = 'running'
@@ -170,20 +181,29 @@ export function watchFrames(
     const buf = Buffer.alloc(size - logOffset)
     const read = readSync(logFd, buf, 0, buf.length, logOffset)
     logOffset += read
-    const text = buf.subarray(0, read).toString('utf8')
-    const hb = readHeartbeat(text)
+    // 账号锁的唯一一行可能跨两次轮询，保留尚未结束的行。
+    const chunk = partialLine + buf.subarray(0, read).toString('utf8')
+    const boundary = chunk.lastIndexOf('\n') + 1
+    partialLine = chunk.slice(boundary)
+    const text = chunk.slice(0, boundary)
+    const hb = readProgress(text)
+    if (hb.lockWait && waitingLockEndedAt === null) {
+      lastLockAt = Date.now()
+      lastProgressAt = lastLockAt
+      lastSignal = 'lock'
+      waitingLockStart ??= lastLockAt
+      if (hb.slotWait) queuedForSlot = true
+    }
+    if (waitingLockEndedAt === null && (hb.framesCompleted !== null || hb.started)) {
+      waitingLockEndedAt = Date.now()
+      if (waitingLockStart !== null) lastProgressAt = waitingLockEndedAt
+    }
     if (hb.framesCompleted !== null) {
       if (heartbeatFrames === null || hb.framesCompleted > heartbeatFrames) {
         heartbeatFrames = hb.framesCompleted
         lastProgressAt = Date.now()
         lastSignal = 'heartbeat'
       }
-    }
-    if (hb.lockWait) {
-      lastLockAt = Date.now()
-      lastProgressAt = Date.now()
-      lastSignal = 'lock'
-      if (waitingLockStart === null && framesSeen === 0) waitingLockStart = Date.now()
     }
   }
 
@@ -218,7 +238,8 @@ export function watchFrames(
     }
     pump()
     const now = Date.now()
-    const waitingLock = framesSeen === 0 && lastLockAt > 0 && now - lastLockAt <= lockGraceMs
+    const waitingLock =
+      waitingLockEndedAt === null && (queuedForSlot || (lastLockAt > 0 && now - lastLockAt <= lockGraceMs))
     state = waitingLock ? 'waiting-lock' : 'running'
     if (!waitingLock && now - lastProgressAt >= policy.stallGapMs) {
       stopped = true
