@@ -12,6 +12,8 @@ import { AUTHORING_BUDGETS, AUTHORING_SOLVER_VERSION, type AuthoringDegrade } fr
 import { shapeSolve, cameraSolve, motionSolve } from './solve.ts'
 import { stageAssemble } from './assemble.ts'
 import { solveRibbons } from './figure/ribbon.ts'
+import { composeFigure, type IllustrationDesign } from './figure/illustration.ts'
+import { fail } from './errors.ts'
 import { solveCharacter } from './figure/character.ts'
 import { solveTimeline } from './motion/timeline.ts'
 import { solveCameraDoc } from './motion/camera-doc.ts'
@@ -34,6 +36,17 @@ export function install(win: any): any {
       stage: stageAssemble,
       character: solveCharacter,
       ribbon: solveRibbons,
+      illustrate(
+        pixi: { texture(spec: { width: number; height: number }): { commit(image: unknown): void } },
+        design: IllustrationDesign
+      ) {
+        const render = win.__renderSdkRaster?.renderIllustration
+        if (typeof render !== 'function' || typeof pixi?.texture !== 'function')
+          fail('E_AUTHORING_ILLUSTRATION', '/pixi', 'needs a Pixi mount')
+        const scene = composeFigure(design)
+        const image = render(scene)
+        pixi.texture({ width: scene.width, height: scene.height }).commit(image)
+      },
       timeline: solveTimeline,
       camera: solveCameraDoc,
       // 容器锚点路由：纯函数，挂载期取一次就能建几何；

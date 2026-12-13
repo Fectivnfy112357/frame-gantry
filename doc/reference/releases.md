@@ -4,6 +4,10 @@
 
 当前版本用于本地开发，尚未对外发布。
 
+### 人物静帧
+
+SDK 新增 `illustrate` 输出 PNG。Pixi 组件挂载时用 `authoring.solve.illustrate(pixi, design)` 建立受控纹理。两者共享 [设计参数与错误规则](../../packages/sdk/api/docs/assembly-sdk.md)。旧的装配输入、CLI 退出码和低层求解器保持不变。实验中的 DOM 挂载脚本和参考图预设不随包提供。
+
 ### 装配与运行
 
 - CLI 和 SDK 接受 `qpa/1.1.0`。项目组件根写入 `roots.extras`。安装包提供 `framegantry` 命令、内置组件和主题。

@@ -313,6 +313,10 @@ try {
   // 同上：保持已初始化的值
 }
 const expectedExports = [
+  'QualityError',
+  'auditPublication',
+  'runAssembly',
+  'illustrate',
   'InternalError',
   'RefuseError',
   'SdkError',
