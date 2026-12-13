@@ -8,3 +8,5 @@ export { describe } from './describe.ts'
 export { checkDoc } from './check-doc.ts'
 export { loadTheme } from './theme-load.ts'
 export { SdkError, RefuseError, InternalError } from '@framegantry/schema'
+
+export { runAssembly, auditPublication, QualityError } from './quality.ts'

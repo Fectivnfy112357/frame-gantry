@@ -1,4 +1,8 @@
-import { sampleRuns } from '../helpers/contract-runs.ts'
+import { auditPublication } from '@framegantry/sdk'
+import { applyFailureHint } from '@framegantry/gates'
+import { DENY_LOG_PATTERNS, scanLogPatterns } from '@framegantry/runtime'
+import { parseRenderMeta } from '../../packages/engine/runtime/src/meta.ts'
+import { sampleRuns, samplePublish } from '../helpers/contract-runs.ts'
 import { spawnHyperframes, renderFrames } from '@framegantry/runtime'
 import { RefuseError } from '@framegantry/schema'
 import { fileURLToPath } from 'node:url'
@@ -27,7 +31,6 @@ import { g14 } from '@framegantry/gates/mid/g14-frames'
 import { g15 } from '@framegantry/gates/mid/g15-stall'
 import { g19 } from '@framegantry/gates/post/g19-cut'
 import { g20 } from '@framegantry/gates/post/g20-color'
-import { g24 } from '@framegantry/gates/post/g24-requests'
 import { g31 } from '@framegantry/gates/publish/g31-deliver'
 import { g17 } from '@framegantry/gates/post/g17-int'
 import { g21 } from '@framegantry/gates/post/g21-audio'
@@ -523,21 +526,6 @@ test('GT-G20-JUDGE-01 所有区域都 notJudged → COL-NO-JUDGEABLE 阻断', ()
   )
 })
 
-test('SIL-06-b 访问日志不可读 → needs-evidence（tests/fixtures/gates/g24/must-fail）', () => {
-  const f = fx('g24/must-fail/unreadable.json')
-  const vs = g24.run(
-    base({ stage: 'P', frameStage: { requestsAvailable: f.requestsAvailable, requests: f.requests } })
-  ) as GateVerdict[]
-  assert.deepEqual(statuses(vs), ['needs-evidence'])
-})
-test('GR-G24-01 只有 favicon 请求 → pass', () => {
-  const f = fx('g24/must-pass/favicon-only.json')
-  const vs = g24.run(
-    base({ stage: 'P', frameStage: { requestsAvailable: f.requestsAvailable, requests: f.requests } })
-  ) as GateVerdict[]
-  assert.ok(clean(vs), JSON.stringify(vs))
-})
-
 test('GT-G31-01 跳门 → block（tests/fixtures/gates/g31/must-fail）', () => {
   const f = fx('g31/must-fail/skip.json')
   const vs = g31.run(
@@ -790,9 +778,7 @@ test('UT-FIX-06 已实现门禁的两侧夹具齐全（缺一即失败）', () =
     'g19',
     'g20',
     'g21',
-    'g22',
     'g23',
-    'g24',
     'g25',
     'g27',
     'g29',
@@ -808,9 +794,6 @@ test('UT-FIX-06 已实现门禁的两侧夹具齐全（缺一即失败）', () =
   }
   assert.deepEqual(missing, [], '每道已实现的门都要有两侧夹具')
 })
-
-// ───────── 已退役的门（G22 复现比对 / G24 请求白名单）：实现与夹具保留，仅作历史能力 ─────────
-// 2026-12-08 裁决：二者退出交付链路（不参与任何交付裁决），下面这些用例只验证退役后的实现本身；
 
 // ────────────────────────── Phase E 新增门：G30 ──────────────────────────
 
@@ -871,52 +854,6 @@ const tokensFor = {
   'type.family.body': 'sans-serif'
 }
 
-test('GT-G24-01b 严格模式下未声明本地请求 → block（tests/fixtures/gates/g24/must-fail）', () => {
-  const f = fx('g24/must-fail/undeclared-strict.json')
-  const vs = g24.run(
-    base({
-      stage: 'P',
-      requests: { available: f.available, server: f.server },
-      overrides: { forced: [], waivers: [], envDrift: false, strictIsolation: f.strictIsolation }
-    })
-  ) as GateVerdict[]
-  assert.ok(blocked(vs))
-})
-
-test('GT-G24-02 外网请求 → block（tests/fixtures/gates/g24/must-fail）', () => {
-  const f = fx('g24/must-fail/external.json')
-  const vs = g24.run(base({ stage: 'P', requests: { available: f.available, server: f.server } })) as GateVerdict[]
-  assert.ok(blocked(vs))
-})
-
-test('GR-G24-02 manifest 声明的资产 → pass（tests/fixtures/gates/g24/must-pass）', () => {
-  const f = fx('g24/must-pass/declared.json')
-  const m = manifestOf({
-    assets: f.declaredAssets.map((a: any) => ({ ...a, sha256: sha('x'), bytes: 1, required: true }))
-  })
-  const vs = g24.run(
-    base({
-      stage: 'P',
-      manifestSet: new Map([['shot.x@1.0.0', m]]),
-      requests: { available: f.available, server: f.server },
-      overrides: { forced: [], waivers: [], envDrift: false, strictIsolation: true }
-    })
-  ) as GateVerdict[]
-  assert.ok(clean(vs), JSON.stringify(vs))
-})
-
-test('GT-G24-03 components/shared/ 被引用 → 合法（tests/fixtures/gates/g24/must-pass）', () => {
-  const f = fx('g24/must-pass/shared.json')
-  const vs = g24.run(
-    base({
-      stage: 'P',
-      requests: { available: f.available, server: f.server },
-      overrides: { forced: [], waivers: [], envDrift: false, strictIsolation: true }
-    })
-  ) as GateVerdict[]
-  assert.ok(clean(vs), JSON.stringify(vs))
-})
-
 function compRoot(name: string, manifest: any, src: string, opts: { index?: 'good' | 'none' } = {}) {
   const dir = join(root, 'out/gates/two-sided', name)
   rmSync(dir, { recursive: true, force: true })
@@ -955,7 +892,7 @@ test('GT-G25-01 字段无消费方 → block（tests/fixtures/gates/g25/must-fai
       manifestSet: new Map([['shot.x@1.0.0', m]]),
       root: c.dir,
       componentDirs: { 'shot.x': c.comp },
-      publish: publishReady
+      publish: { ...publishReady, contractTests: samplePublish(c.dir).contractTests }
     })
   ) as GateVerdict[]
   assert.ok(blocked(vs), JSON.stringify(vs))
@@ -972,7 +909,7 @@ test('GR-G25-01 合法组件入库 → pass（tests/fixtures/gates/g25/must-pass
       manifestSet: new Map([['shot.x@1.0.0', m]]),
       root: c.dir,
       componentDirs: { 'shot.x': c.comp },
-      publish: publishReady
+      publish: { ...publishReady, contractTests: samplePublish(c.dir).contractTests }
     })
   ) as GateVerdict[]
   assert.ok(clean(vs), JSON.stringify(vs))
@@ -986,7 +923,7 @@ test('GT-G29-01 库内字面色值 → block（tests/fixtures/gates/g29/must-fai
       stage: 'PUB',
       plan: plan({ gates: ['G29'], sdkVersion: '0.1.0' }),
       root: c.dir,
-      publish: publishReady,
+      publish: { ...publishReady, contractTests: samplePublish(c.dir).contractTests },
       artifact: { themeResolved: { id: 'dark-grid', tokens: tokensFor } }
     })
   ) as GateVerdict[]
@@ -1001,7 +938,7 @@ test('GR-G29-01 只读 token 的源码 → pass（tests/fixtures/gates/g29/must-
       stage: 'PUB',
       plan: plan({ gates: ['G29'], sdkVersion: '0.1.0' }),
       root: c.dir,
-      publish: publishReady,
+      publish: { ...publishReady, contractTests: samplePublish(c.dir).contractTests },
       artifact: { themeResolved: { id: 'dark-grid', tokens: tokensFor } }
     })
   ) as GateVerdict[]
@@ -1335,7 +1272,12 @@ for (const [name, rules, rule, status] of [
       root: executable(
         rule,
         'node_modules/.bin/hyperframes',
-        JSON.stringify({ warningCount: rules.length, findings: rules.map((r) => ({ rule: r, severity: 'warning' })) })
+        JSON.stringify({
+          ok: true,
+          errorCount: 0,
+          warningCount: rules.length,
+          findings: rules.map((r) => ({ rule: r, severity: 'warning' }))
+        })
       )
     }),
     'G7/LINT-' + rule,
@@ -1533,4 +1475,81 @@ test('GT-G10-04 首帧实测超预算终止子进程，保留帧与日志', asyn
   assert.equal(result.signal, 'SIGTERM')
   assert.equal(readFileSync(join(dir, 'frame_000001.png')).length, 64)
   assert.match(readFileSync(logPath, 'utf8'), /started/)
+})
+
+test('GT-G04-METADATA 直接子节点上下限、时长与缓动声明', async () => {
+  const check = async (fields: object) =>
+    g04.run(base({ ...loadedPlan([instance()]), manifestSet: new Map([['shot.x@1.0.0', manifestOf(fields)]]) }))
+  for (const [key, fields] of [
+    ['COMP-CHILDREN-COUNT', fx('g04/must-fail/metadata.json')],
+    ['TIMING', { timing: { durationFrames: 0 } }],
+    ['TIMING-EASE', { timing: { ease: ['unknown'] } }]
+  ] as const)
+    assert.ok((await check(fields)).some((v) => v.ruleId === 'G4/' + key && v.status === 'block'))
+  assert.ok((await check(fx('g04/must-pass/metadata.json'))).every((v) => v.status === 'pass'))
+})
+test('GT-G14-SEED 种子声明冲突阻断，缺观测单独报告', async () => {
+  const check = async (seedReads?: object[]) =>
+    g14.run(
+      base({
+        ...sizes(1920, 1080),
+        plan: plan({ components: [instance()], outputWidth: 1920, outputHeight: 1080 }),
+        manifestSet: new Map([['shot.x@1.0.0', manifestOf({ randomness: { usesSeed: false } })]]),
+        seedReads
+      })
+    )
+  const rule = 'G14/FRM-DETERMINISM'
+  assert.ok((await check(fx('g14/must-fail/seed.json'))).some((v) => v.ruleId === rule && v.status === 'block'))
+  assert.ok((await check()).some((v) => v.ruleId === rule && v.status === 'needs-evidence'))
+  assert.ok(!(await check(fx('g14/must-pass/seed.json'))).some((v) => v.ruleId === rule))
+})
+
+test('UT-FIX-01 宿主真实 trace 与构造错误分别验证', () => {
+  const f = fx('g12/positive-log.json')
+  assert.equal(
+    f.version,
+    JSON.parse(readFileSync('package-lock.json', 'utf8')).packages['node_modules/hyperframes'].version
+  )
+  const path = join(workDirWithSeed('positive-trace'), 'positive.log')
+  writeFileSync(path, f.captured.join('\n'))
+  assert.equal(parseRenderMeta(path)[0]?.phase, 'pipeline')
+  assert.deepEqual(
+    scanLogPatterns(f.syntheticErrors.join('\n'), path).map((h) => h.pattern),
+    DENY_LOG_PATTERNS
+  )
+})
+
+test('GT-G04-MAX 直接子节点超限并附加所属组件的修复说明', async () => {
+  const parent = instance()
+  const ctx = base({
+    ...loadedPlan([parent, { ...parent, instancePath: 'a/b', parent: 'a' }]),
+    manifestSet: manifests({
+      children: { max: 0, allowedGranularity: ['shot'] },
+      failureHints: { G4: 'check the child list' }
+    })
+  })
+  const hit = (await g04.run(ctx)).find((v) => v.ruleId === 'G4/COMP-CHILDREN-COUNT')
+  assert.ok(hit)
+  assert.equal(hit.status, 'block')
+  assert.match(applyFailureHint(ctx, hit).remediation ?? '', /check the child list/)
+})
+test('GT-G31-EMPTY SDK 发布审计不能用空计划掩盖跳过的开发检查', async () => {
+  const c = compRoot('publication-empty', manifestOf(), 'export default {}')
+  const vs = await auditPublication(
+    base({
+      root: c.dir,
+      plan: plan({ gates: [] }),
+      componentDirs: { 'shot.x': c.comp },
+      manifestSet: manifests(),
+      publish: samplePublish(c.dir)
+    })
+  )
+  assert.ok(
+    vs.some((v) => v.ruleId === 'G31/DELIVER-GATE-SKIP' && v.status === 'block'),
+    JSON.stringify(vs.map((v) => v.ruleId))
+  )
+  assert.deepEqual(
+    vs.filter((v) => v.ruleId.endsWith('/GATE-CRASH')),
+    []
+  )
 })

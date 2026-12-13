@@ -76,7 +76,5 @@ export const WARN_RULE_WHITELIST: Readonly<Record<string, string>> = {
   'G18/DFR-NEAR-LIMIT': '死帧重复数到达声明上限 80% 但尚未越界，先告警以便提前发现',
   'G19/CUT-WITHIN-TOLERANCE': '切点错位落在调用者声明的容差内，不改变「切点已声明」这一结论',
   'G19/CUT-KIND-MISMATCH': 'dissolve 区间内声明了 hard，只是类型不一致，不判切点缺失',
-  'G24/REQ-UNDECLARED': 'v1 默认只告警（严格模式升 block）',
-  'G24/REQ-SOURCE-DIVERGE': '两个采集来源读到的请求集合不同；以服务器访问日志为权威，差异本身不构成内容不合格',
   'G29/OVERRIDE-NO-REASON': '主题 override 缺 reason 是留痕缺陷，架构 6.5 定为记录项而非阻断项'
 }

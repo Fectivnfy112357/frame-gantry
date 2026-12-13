@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { defBayer } from '@thi.ng/pixel-dither'
@@ -173,10 +174,19 @@ test('UT-RASTER-06 raster.dither：Bayer 矩阵逐项等于库的 defBayer（N5 
     'dither is a pure function'
   )
   assert.throws(() => dither(img, ['#000000'], { matrix: 4, strength: 2 }), /E_RASTER_DITHER/)
-  assert.throws(
-    () => dither(img, ['#000000'], { matrix: 4, strength: 1, mode: 'diffusion' }),
-    /E_RASTER_NOT_IMPLEMENTED/
-  )
+})
+test('UT-RASTER-DIFFUSION 扩散方向、透明像素及局部绘制', () => {
+  const src = createImage(4, 2, [128, 128, 128, 210])
+  setPixel(src, 1, 1, [0, 0, 0, 0])
+  const draw = () =>
+    dither(src, ['#000000', '#ffffff'], { matrix: 4, strength: 1, mode: 'diffusion' }, { x: 1, y: 0, w: 3, h: 2 })
+  const img = draw()
+  assert.deepEqual(img, draw())
+  assert.deepEqual(pixelAt(img, 0, 0), [128, 128, 128, 210])
+  assert.deepEqual(pixelAt(img, 1, 1), [0, 0, 0, 0])
+  assert.deepEqual(pixelAt(img, 1, 0), [255, 255, 255, 210])
+  assert.deepEqual(pixelAt(img, 2, 0), [0, 0, 0, 210])
+  assert.deepEqual(pixelAt(src, 2, 0), [128, 128, 128, 210])
 })
 
 test('UT-RASTER-07 网点角度台阶（N4）：台阶值可读、落盘角在台阶上、偏差取环上最短段', () => {
@@ -295,4 +305,14 @@ test('UT-RASTER-12 pngjs 编码逐字节可复现，解码回原图（N5）', ()
   assert.throws(() => decodePng(new Uint8Array([1, 2, 3, 4])), /E_RASTER_PNG/)
   assert.deepEqual(parseHex('#abc'), { r: 170, g: 187, b: 204, a: 255 })
   assert.throws(() => parseHex('red'), /E_RASTER_COLOR/)
+})
+
+test('UT-RASTER-GOLDEN 半灰扩散的 8x8 黑白棋盘', () => {
+  const expected = decodePng(readFileSync('tests/fixtures/pixels/diffusion.png'))
+  const result = dither(createImage(8, 8, [128, 128, 128, 255]), ['#000000', '#ffffff'], {
+    mode: 'diffusion',
+    matrix: 4,
+    strength: 1
+  })
+  assert.deepEqual(result, expected)
 })

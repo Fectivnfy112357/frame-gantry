@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { build } from 'esbuild'
+import { build, buildSync } from 'esbuild'
 import type { Plugin } from 'esbuild'
 import { sha256Hex } from '@framegantry/schema'
 
@@ -16,8 +16,12 @@ export interface BundleResult {
  * 避免 type=module 的异步加载把首帧抢在 mount 之前（这正是 SIL-01 那类静默失败的温床）。
  */
 export async function bundleComponent(entry: string, globalName: string): Promise<BundleResult> {
-  const result = await build({
-    entryPoints: [entry],
+  return componentResult(await build(componentOptions(entry, globalName)), globalName)
+}
+
+function componentOptions(entry: string, globalName: string) {
+  return {
+    entryPoints: [entry] as string[],
     bundle: true,
     write: false,
     format: 'iife',
@@ -27,8 +31,22 @@ export async function bundleComponent(entry: string, globalName: string): Promis
     legalComments: 'none',
     metafile: true,
     logLevel: 'silent'
-  })
-  const body = result.outputFiles[0]!.text
+  } as const satisfies import('esbuild').BuildOptions
+}
+
+export function currentComponentDigest(dir: string) {
+  const ts = resolve(dir, 'src/index.ts')
+  const entry = existsSync(ts) ? ts : resolve(dir, 'src/index.js')
+  // 矩阵把受测组件放在第一位，与编译器使用同一个全局符号规则。
+  const name = globalNameFor(0)
+  return componentResult(buildSync(componentOptions(entry, name)), name).digest
+}
+export function globalNameFor(index: number) {
+  return '__rc_' + index
+}
+
+function componentResult(result: import('esbuild').BuildResult, globalName: string): BundleResult {
+  const body = result.outputFiles![0]!.text
   // 从正在执行的函数还原单文件字节，独立于计划和磁盘摘要。
   const text = `(function fgModule(){
 ${body}

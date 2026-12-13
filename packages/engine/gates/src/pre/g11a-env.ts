@@ -79,7 +79,7 @@ export const g11a: Gate = {
     }
 
     // (2) 宿主包实测版本
-    const host = installedHostVersion(ctx.root)
+    const host = installedHostVersion(ctx.toolchainRoot ?? ctx.root)
     if (!host) {
       out.push(
         makeVerdict({

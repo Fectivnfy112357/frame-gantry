@@ -52,6 +52,7 @@ const BANDS = 5
 export default {
   mount(el, opts) {
     const st = setup(el, opts, 'atom.dither')
+    st.mode = opts.slots?.mode ?? 'ordered'
     st.matrix = pickMatrix(tokenNum(st.px, 'raster.dither.matrix'))
     st.strength = clamp01(numSlot(opts.slots, 'strength', tokenNum(st.px, 'raster.threshold')))
     st.ink = rgbaOf(st.R, st.inkHex, 'raster.palette.ink')
@@ -77,6 +78,15 @@ function clamp01(v) {
 
 function paint(st, frame) {
   const R = st.R
+  if (st.mode === 'ramp') {
+    const image = R.create(st.w, st.h)
+    for (let x = 0; x < st.w; x++) {
+      const c = mix(st.paper, st.ink, x / Math.max(1, st.w - 1))
+      for (let y = 0; y < st.h; y++)
+        R.setPixel(image, x, y, [Math.round(c[0]), Math.round(c[1]), Math.round(c[2]), 255])
+    }
+    return image
+  }
   const cols = Math.max(1, Math.ceil(st.w / 4))
   const rows = Math.max(1, Math.ceil(st.h / 4))
   const tone = R.create(cols, rows)
@@ -91,6 +101,6 @@ function paint(st, frame) {
       R.setPixel(tone, i, j, [c[0], c[1], c[2], 255])
     }
   }
-  const dithered = R.dither(tone, [st.inkHex, st.paperHex], { matrix: st.matrix, strength: st.strength })
+  const dithered = R.dither(tone, [st.inkHex, st.paperHex], { matrix: st.matrix, strength: st.strength, mode: st.mode })
   return R.crop(R.upscale(dithered, 4), { x: 0, y: 0, w: st.w, h: st.h })
 }

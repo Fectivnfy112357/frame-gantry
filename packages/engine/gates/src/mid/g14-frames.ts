@@ -1,3 +1,4 @@
+import { deriveInstanceSeed } from '@framegantry/registry'
 import { makeVerdict } from '../index.ts'
 import type { Gate, GateContext } from '../index.ts'
 
@@ -180,6 +181,30 @@ export const g14: Gate = {
           }
         }
       }
+    }
+    for (const c of plan.components) {
+      const spec = ctx.manifestSet.get(c.id + '@' + c.version)?.randomness
+      if (!spec) continue
+      const reads = ctx.seedReads?.filter((r) => r.path === c.instancePath)
+      const expected = deriveInstanceSeed(plan.seed, c.instancePath)
+      const conflict = reads?.some((r) => r.seed !== expected || !spec.usesSeed)
+      if (conflict || !reads || (spec.usesSeed && !reads.length))
+        out.push(
+          makeVerdict({
+            gateId: 'G14',
+            ruleId: 'G14/FRM-DETERMINISM',
+            stage: 'M',
+            status: conflict ? 'block' : 'needs-evidence',
+            objectKind: 'component',
+            objectId: c.instancePath,
+            current: JSON.stringify(reads ?? null),
+            field: 'randomness.usesSeed',
+            limit: JSON.stringify(spec),
+            remediation: 'check declared seed use and capture the instance seed channel',
+            evidence: 'hyperframes.log',
+            inputTrust: ['X', 'D']
+          })
+        )
     }
     if (out.length === 0)
       out.push(

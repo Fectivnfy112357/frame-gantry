@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+`render --check` 与 SDK 的 `runAssembly` 共用开发检查。`preflight` 增加 A 段检查。组件声明与运行记录冲突可能返回 10。`atom.dither` 支持有序抖动、误差扩散和渐变。
+
 `render` 和 `preflight` 新增 `--quality`，字段见 [development](development.md) §1.4。装配格式不变。组件执行摘要与跨主题证据有变化，发布审计前用 `npm run registry:contracts` 生成报告。
 
 ### SDK 1.0.0 仅接受 qpa/1.1.0 装配图

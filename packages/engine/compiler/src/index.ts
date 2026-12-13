@@ -12,7 +12,8 @@ import type {
 } from '@framegantry/schema'
 import type { Instance } from '@framegantry/registry'
 import { deriveInstanceSeed } from '@framegantry/registry'
-import { bundleComponent, bundleVendor } from './bundle.ts'
+export { currentComponentDigest } from './bundle.ts'
+import { globalNameFor, bundleComponent, bundleVendor } from './bundle.ts'
 import { AUTHORING_VENDOR_ENTRY, AUTHORING_VENDOR_FILE } from './authoring-channel.ts'
 import { threeConfigFor, THREE_VENDOR_FILE, THREE_ADAPTER_FILE, THREE_VENDOR_ENTRY } from './adapters/three.ts'
 import { SCENE3D_VENDOR_FILE, SCENE3D_ADAPTER_ENTRY, SCENE3D_THREE_SHIM } from './adapters/scene3d.ts'
@@ -175,10 +176,6 @@ function collectSlotText(value: unknown, depth: number, out: string[]): void {
   if (value && typeof value === 'object') {
     for (const v of Object.values(value as Record<string, unknown>)) collectSlotText(v, depth + 1, out)
   }
-}
-
-function globalNameFor(index: number): string {
-  return '__rc_' + index
 }
 
 function installedPackageRoot(toolchainRoot: string, packageName: string): string | null {

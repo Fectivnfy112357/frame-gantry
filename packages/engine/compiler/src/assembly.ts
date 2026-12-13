@@ -707,6 +707,12 @@ export interface AssemblyCompileOptions {
 }
 
 export interface AssemblyCompileResult {
+  quality: ProjectQuality
+  timeline: TimelineNode[]
+  root: string
+  toolchainRoot: string
+  packagedComponentRoot: string
+  outDir: string
   doc: AssemblyDoc
   interpretation: AssemblyInterpretation
   resolution: AssemblyResolution
@@ -742,11 +748,12 @@ export async function compileAssembly(input: unknown, opts: AssemblyCompileOptio
   const theme: ResolvedTheme = opts.theme
     ? resolveTheme(opts.theme, doc.theme.overrides ?? {})
     : { id: opts.themeId, tokens: {} }
+  const timeline = doc.components.map(nodeToTimeline)
   const resolved = resolveComposition(
     {
       ...doc.composition,
       renderMode: doc.composition.renderMode ?? 'standard',
-      timeline: doc.components.map(nodeToTimeline),
+      timeline,
       thresholds: {
         ...DEFAULT_THRESHOLDS,
         ...(quality.audio
@@ -879,6 +886,12 @@ export async function compileAssembly(input: unknown, opts: AssemblyCompileOptio
 
   return {
     doc,
+    quality,
+    timeline,
+    root: opts.root,
+    outDir: opts.outDir,
+    toolchainRoot,
+    packagedComponentRoot,
     interpretation: interpreted.interpretation,
     resolution,
     plan: resolved.plan,

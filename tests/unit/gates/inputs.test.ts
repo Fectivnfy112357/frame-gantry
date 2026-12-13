@@ -1,3 +1,4 @@
+import { STAGE_GATE_IDS } from '@framegantry/gates'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -37,7 +38,11 @@ function tableRows() {
 
 test('UT-GATE-07 gates §2 输入表完备性（缺行必须登记且写理由）', () => {
   const cards = cardInputs()
-  assert.equal(cards.length, 29, '§4.3 必须是 29 张门禁卡')
+  assert.deepEqual(
+    cards.map((c) => c.gate).sort(),
+    [...new Set(Object.values(STAGE_GATE_IDS).flat())].sort(),
+    '每个在役编号恰有一张门禁卡'
+  )
   const rows = tableRows()
   assert.equal(rows, alias.rows, '§2.5 表行数变化必须同步别名表')
 
@@ -47,6 +52,7 @@ test('UT-GATE-07 gates §2 输入表完备性（缺行必须登记且写理由�
     for (const t of tokens as string[]) {
       const idx = (alias.aliases as Record<string, number>)[t]
       if (typeof idx === 'number') {
+        assert.ok(Number.isInteger(idx) && idx >= 0 && idx < rows, t)
         usedRows.add(idx)
         continue
       }
@@ -70,5 +76,5 @@ test('UT-GATE-07 gates §2 输入表完备性（缺行必须登记且写理由�
       gapCount +
       ' 类输入行'
   )
-  assert.ok(gapCount <= 25, '缺行数量不设假通过：若继续增长说明表已失去约束力')
+  assert.equal(gapCount, 0, '每个在役门禁输入都应有来源')
 })

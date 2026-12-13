@@ -1,4 +1,4 @@
-import { matrixIssue } from './matrix.ts'
+import { publicationIssue } from './matrix.ts'
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { sha256Hex } from '@framegantry/schema'
@@ -29,13 +29,13 @@ function readSrc(dir: string, rel = ''): Array<{ rel: string; text: string }> {
 
 /** 库尺度采集：只取 registry 索引里的成员（.fixture 故障夹具已在 listComponents 排除）。 */
 function scanLibrary(root: string) {
-  const library: Array<{ id: string; version: string; files: number }> = []
+  const library: Array<{ id: string; version: string; dir: string; files: number }> = []
 
   const out: LintThemeSource[] = []
   for (const c of listComponents(root)) {
     const m = JSON.parse(readFileSync(join(c.dir, 'manifest.json'), 'utf8')) as ComponentManifest
     const files = readSrc(c.dir)
-    library.push({ id: m.id, version: m.version, files: files.length })
+    library.push({ dir: c.dir, id: m.id, version: m.version, files: files.length })
     for (const f of files) {
       out.push({
         // 证据必须指得到磁盘上的文件：用仓库相对的真实路径（含分组目录 components/<group>/<name>/src/...）。
@@ -150,13 +150,17 @@ export const g29: Gate = {
       const { version } = component
       const matches =
         ctx.publish?.contractTests?.filter((r) => r.componentId === component.id && r.version === version) ?? []
-      const issue = matches.length === 1 ? matrixIssue(matches[0]!.runs, true) : 'missing or ambiguous report'
+      const issue =
+        matches.length === 1 ? publicationIssue(matches[0]!.runs, true, component.dir) : 'missing or ambiguous report'
       if (issue || !component.files)
         out.push(
           makeVerdict({
             gateId: 'G29',
             ruleId: 'G29/PUB-THEME-EVIDENCE',
-            status: issue === 'unchanged pixels' || issue === 'failed run' ? 'block' : 'needs-evidence',
+            status:
+              issue === 'stale component build' || issue === 'unchanged pixels' || issue === 'failed run'
+                ? 'block'
+                : 'needs-evidence',
             objectKind: 'component',
             objectId: component.id + '@' + version,
             field: 'contractTests',

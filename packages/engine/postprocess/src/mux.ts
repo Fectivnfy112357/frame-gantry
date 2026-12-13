@@ -57,7 +57,8 @@ export function encoderArgs(encodeSpec: EncodeSpec, fps: number): string[] {
 
 /** 音轨参数的唯一构造点（与 encoderArgs 成对，concat 复用同一对）。 */
 export function audioArgs(encodeSpec: EncodeSpec, hasAudio: boolean): string[] {
-  if (hasAudio && encodeSpec.streamLayout === 'video+audio') return ['-c:a', 'aac', '-shortest']
+  // 以视频时长为准，短音轨补静音，避免 -shortest 截去画面尾帧。
+  if (hasAudio && encodeSpec.streamLayout === 'video+audio') return ['-c:a', 'aac', '-af', 'apad', '-shortest']
   return ['-an']
 }
 

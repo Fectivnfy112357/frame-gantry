@@ -537,6 +537,8 @@
   },
   {
     "component": "atom.dither",
+    "slots1":{"mode":"ordered"},
+    "slots2":{"mode":"diffusion"},
     "width": 640,
     "height": 360,
     "frames": 6

@@ -134,6 +134,9 @@ export const g20: Gate = {
           )
           continue
         }
+        const required = Array.from({ length: c.endFrame - c.startFrame }, (_, i) => c.startFrame + i).filter(
+          (f) => !Array.isArray(r.frames) || r.frames.includes(f)
+        )
         if (r.expect.kind === 'effect') {
           // ① 区域必须完全落在合成画面内。越界区域会被像素扫描夹到边缘（可能只剩一个像素），
           //    夹完再判等于把「声明越界」悄悄换成「一个更小的区域」，判据就失去意义。
@@ -198,7 +201,12 @@ export const g20: Gate = {
           // ③ 取区域统计（单遍扫描给出）。缺统计 = 没有观测通道：既不判死也不默认通过。
           const key = c.id + '@' + c.version + '#' + r.id
           const agg = ctx.regionStats?.find((x) => x.key === key)
-          if (!agg || typeof agg.framesWithContent !== 'number') {
+          if (
+            !agg ||
+            required.length === 0 ||
+            agg.framesJudged !== required.length ||
+            typeof agg.framesWithContent !== 'number'
+          ) {
             out.push(
               makeVerdict({
                 gateId: 'G20',
@@ -274,16 +282,22 @@ export const g20: Gate = {
         let worst: { frame: number; ratio: number; meanDelta: number } | null = null
         const key = c.id + '@' + c.version + '#' + r.id
         const agg = ctx.regionStats?.find((x) => x.key === key)
-        if (agg) {
+        if (agg && agg.framesJudged === required.length && required.length > 0) {
           worst = { frame: agg.worstFrame, ratio: agg.worstRatio, meanDelta: agg.worstMeanDelta }
         } else {
-          for (const f of frames) {
+          for (const frame of required) {
+            const f = frames.find((item) => item.frame === frame)
+            if (!f) {
+              worst = null
+              break
+            }
             const path = join(ctx.workDir, 'frames', 'frame_' + String(f.frame + 1).padStart(6, '0') + '.png')
             try {
               const st = regionColorStats(path, r.rect, rgb, maxDelta)
               if (!worst || st.ratio > worst.ratio) worst = { frame: f.frame, ratio: st.ratio, meanDelta: st.meanDelta }
             } catch {
-              /* 帧不可读：由 G14 报 */
+              worst = null
+              break
             }
           }
         }

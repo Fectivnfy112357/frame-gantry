@@ -63,7 +63,7 @@ export interface FrameSet {
   count: number
   sizes: Array<{ frame: number; width: number; height: number }>
   naming: { pattern: 'frame_%06d.png'; first: number; last: number; gaps: number[] }
-  /** sha256(PNG 文件字节)：G22/C1 的唯一依据（H2 承诺无损 PNG 逐位） */
+  /** sha256(PNG 文件字节)：文件逐位比较的依据（H2 承诺无损 PNG 逐位） */
   frameFileSha256?: string[]
   /** sha256(解码后 RGBA)：G18 死帧判定的唯一依据 */
   framePixelSha256?: string[]

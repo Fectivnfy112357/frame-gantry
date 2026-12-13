@@ -28,7 +28,10 @@ module.exports = {
     {
       name: 'no-layer-imports-gates',
       severity: 'error',
-      from: { path: '^packages/(engine/(compiler|runtime|postprocess|validator|registry)|sdk)' },
+      from: {
+        path: '^packages/(engine/(compiler|runtime|postprocess|validator|registry)|sdk)',
+        pathNot: '^packages/sdk/api/src/quality[.]ts$'
+      },
       to: { path: '^packages/engine/gates' }
     },
     {

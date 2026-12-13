@@ -63,6 +63,7 @@ export interface GateContext {
   renderMeta?: RenderMetaEvent[]
   faultInjection?: { dropFlags: string[] }
   root: string
+  toolchainRoot?: string
   /** Optional component/theme directory from the installed SDK package, separate from the project root. */
   packagedComponentRoot?: string
   workDir: string
@@ -70,25 +71,10 @@ export interface GateContext {
     forced: ForcedGate[]
     waivers: Waiver[]
     envDrift: boolean
-    /** §4.3 G24：项目声明「严格隔离」时阻断（调用者提供，RenderPlan 无此字段） */ strictIsolation?: boolean
   }
-  /** §4.3 G24 的两个来源：服务器日志（权威）+ 页面 PerformanceObserver（交叉） */
-  requests?: {
-    available: boolean
-    server: import('@framegantry/schema').RequestRecord[] | null
-    page?: import('@framegantry/schema').RequestRecord[] | null
-  }
-  lintStub?: boolean
   slotsByPath?: Record<string, Record<string, unknown>>
   componentDirs?: Record<string, string>
   argv?: string[]
-  reproSecondRunHashes?: string[]
-  reproFingerprints?: { first: RenderFingerprint; second: RenderFingerprint }
-  reproFirstPixels?: string[]
-  reproSecondPixels?: string[]
-  baseline?: { id: string; fingerprint: RenderFingerprint; frameFileSha256: string[]; framePixelSha256?: string[] }
-  /** baseline 模式：本次运行的指纹（没有第二跑时用它和 baseline 做 C1 比较） */
-  firstFingerprint?: RenderFingerprint
   priorVerdicts?: GateVerdict[]
   entry?: 'declare' | 'preflight' | 'probe' | 'render' | 'full'
   skippedByBlock?: GateId[]
@@ -106,6 +92,7 @@ export interface GateContext {
   /** §4.3 G25 的发布审计输入（缺项由各子判据如实报 needs-evidence） */
   publish?: import('@framegantry/schema').PublishAudit
   quality?: import('@framegantry/schema').ProjectQuality
+  seedReads?: Array<{ path: string; seed: number }>
   loadedModules?: Array<{ src: string; digest: string }>
   /** §2.5 D 类：override 的 reason（缺 → G29/OVERRIDE-NO-REASON 记录项） */
   themeOverrideReasons?: Record<string, string>
@@ -169,6 +156,7 @@ export async function runGates(stage: GateStage, ctx: GateContext): Promise<Gate
         if (v.status === 'warn' && !(v.ruleId in WARN_RULE_WHITELIST)) {
           throw new Error('InternalError: warn ruleId not in closed whitelist: ' + v.ruleId)
         }
+        applyFailureHint(ctx, v)
         out.push(downgradeIfOrphanTrust(v, out))
       }
     } catch (err) {
@@ -298,5 +286,17 @@ export function makeVerdict(i: {
   if (i.remediation) v.remediation = i.remediation
   if (i.evidence) v.evidence = i.evidence
   if (i.measuredBy) v.measuredBy = i.measuredBy
+  return v
+}
+
+export function applyFailureHint(ctx: GateContext, v: GateVerdict) {
+  if (v.status !== 'pass') {
+    const owner = ctx.plan.components.find(
+      (c) => c.instancePath === v.objectId || c.id + '@' + c.version === v.objectId || c.id === v.objectId
+    )
+    const hints = owner && ctx.manifestSet.get(owner.id + '@' + owner.version)?.failureHints
+    const hint = hints?.[v.ruleId] ?? hints?.[v.gateId]
+    if (hint) v.remediation = [v.remediation, hint].filter(Boolean).join(' — ')
+  }
   return v
 }

@@ -4,10 +4,11 @@
 
 ## 入口
 
-- 唯一 CLI：`framegantry <render|preflight> --assembly <file.json> [--out <dir>] [--format png-sequence|mp4] [--json]`；`inspect` 是显式诊断，不是入口。
-- 唯一 SDK 面：`compileAssembly`/ `renderArtifact` / `buildHyperframesArgv` / `inspectFilm` / `describe` / `checkDoc` / `loadTheme` / `SdkError` / `RefuseError` / `InternalError`。
-- render 和 preflight 不提供发布裁决。framesDir 指向最终帧，MP4 路径见 outFile。
-- 退出码：0 体检完成；11 图不可解释/被移除组件；12 捕获成功但不可标合格；20 用法错；13 成片不可解码（inspect）。
+- `framegantry preflight --assembly <file.json> [--quality <file.json>] [--out <dir>] [--json]` 编译并做 A 段检查，尚未运行的模块保留缺证据状态。
+- `framegantry render --assembly <file.json> [--quality <file.json>] [--check] [--format png-sequence|mp4] [--out <dir>] [--json]` 默认核对组件与帧，`--check` 执行 A、B、C、M、P 五段开发检查。纯 PNG 无封装媒体、无音轨时相应检查返回 `not-implemented`。
+- SDK 用 `compileAssembly(doc, { ...options, quality })` 编译，`runAssembly(compiled, { check: true, format: 'mp4' })` 执行。读取 `verdicts` 查看逐项结果。`framesDir` 指向最终帧，`outFile` 指向 MP4。`auditPublication(ctx)` 另行检查发布证据，开发渲染不授予发布资格。
+- 底层调用可用 `renderArtifact`、`buildHyperframesArgv`、`loadTheme`。`inspectFilm`、`describe`、`checkDoc` 用于诊断和查询。错误类型包括 `SdkError`、`RefuseError`、`InternalError` 和 `QualityError`。
+- 退出码 0 表示帮助或体检完成，10 表示阻断，11 表示拒绝装配，12 表示不可标合格，13 表示成片不可解码，20 表示用法错误。
 
 ## 根的顺序与合并规则
 

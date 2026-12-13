@@ -95,8 +95,12 @@ describe('assembly', { concurrency: 3 }, () => {
             ['packages/sdk/cli/src/index.ts', 'render', '--assembly', file, '--out', outDir, '--json'],
             { cwd: root, encoding: 'utf8', timeout: 300000 }
           )
-          assert.equal(res.status, 12, String(res.stderr))
+          assert.equal(res.status, 12, String(res.stderr) + String(res.stdout).slice(-2000))
           const payload = JSON.parse(String(res.stdout).trim().split('\n').at(-1)!)
+          assert.ok(
+            payload.verdicts.length > 0 && payload.verdicts.every((v: { status: string }) => v.status === 'pass'),
+            id + JSON.stringify(payload.verdicts)
+          )
           assert.equal(payload.frames, row.frames)
           assert.equal(payload.deliverable, false)
           const frames = openFrameSource(payload.framesDir).frames
@@ -163,7 +167,9 @@ describe('assembly', { concurrency: 3 }, () => {
             },
             overrides: { forced: [], waivers: [], envDrift: false }
           }
-          const verdicts = []
+          const verdicts: string[] = payload.verdicts.map(
+            (v: { ruleId: string; status: string }) => v.ruleId + '=' + v.status
+          )
           for (const gate of [g03, g3b, g20]) {
             const hits = await gate.run({
               ...common,

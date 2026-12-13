@@ -728,6 +728,8 @@ node packages/sdk/cli/src/index.ts render --assembly tests/fixtures/assemblies/c
 
 ### 9.1 计数口径
 
+`atom.dither` 的 `mode` 可选 ordered、diffusion、ramp。误差扩散在单帧区域内按 Floyd–Steinberg 权重分配，渐变沿横轴在纸色与墨色之间插值。
+
 **两套基数，别混用。**
 
 - **成品组件口径**（对外报数用这个）：通用高级组件，不含原子、不含样片与门禁夹具。当前 **37** 枚，构成是版式 12、HUD 6、数据可视化 3、动效 4、段落 1、三维与游戏镜头 11。它落在 [requirements](requirements.md) §8 的 20–40 规模目标里。

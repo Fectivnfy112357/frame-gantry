@@ -1,0 +1,18 @@
+{
+  "tool": "hyperframes",
+  "version": "0.10.17",
+  "command": "npm run registry:contracts",
+  "component": "atom.grain-scan",
+  "captured": [
+    "[INFO] [Render:trace] {\"renderJobId\":\"71ec03bf-9cc5-4018-9c44-0209e4979b30\",\"phase\":\"pipeline\",\"status\":\"checkpoint\",\"elapsedMs\":5,\"message\":\"started\",\"format\":\"png-sequence\",\"quality\":\"standard\",\"browserGpuMode\":\"software\",\"forceScreenshot\":true,\"protocolTimeoutMs\":300000,\"pageNavigationTimeoutMs\":60000,\"playerReadyTimeoutMs\":45000,\"requestedWorkers\":1}",
+    "[Browser] __renderSdk:theme-guard-channel",
+    "[Browser] __renderSdk:seed-channel",
+    "[Browser] __renderSdk:seed-read {\"path\":\"main\",\"seed\":2029335803}"
+  ],
+  "syntheticErrors": [
+    "Error: sub_timeline_readiness_timeout",
+    "No composition found in page",
+    "falling back to screenshot mode",
+    "Failed to load resource: net::ERR_FILE_NOT_FOUND"
+  ]
+}

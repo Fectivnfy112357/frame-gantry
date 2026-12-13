@@ -54,7 +54,7 @@ export function parseAccessLogText(text: string, origin: RequestRecord['origin']
 
 /**
  * 服务器访问日志是权威来源（架构 5.5 层三）。宿主用内部服务器且默认不落访问日志，
- * 因此这里读不到时返回 null —— 由 G24 判 needs-evidence，绝不当作「0 个请求」。
+ * 因此这里读不到时返回 null —— 绝不当作「0 个请求」。
  */
 export function parseAccessLog(path: string): RequestRecord[] | null {
   if (!existsSync(path)) return null

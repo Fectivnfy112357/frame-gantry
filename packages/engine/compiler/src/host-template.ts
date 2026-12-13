@@ -483,10 +483,12 @@ function bootstrap(
     // mount 可以是异步（§3.4）：返回的 Promise 必须被收集，失败归因到组件，不吞掉
     '  var mounts = [];',
     '  for (var pf = 0; pf < PRIM_FAILURES.length; pf++) mounts.push(Promise.reject(new Error("primitive registration failed: " + PRIM_FAILURES[pf])));',
+    '  console.info("__renderSdk:seed-channel");',
+    '  function readSeed(inst){if(!inst.seedRead){inst.seedRead=true; console.info("__renderSdk:seed-read "+JSON.stringify({path:inst.p,seed:inst.seed}));} return inst.seed;}',
     '  function runMount(o2) {',
     '    if (typeof o2.c.mount !== "function") return Promise.resolve();',
     // fps 的唯一来源是计划（plan.fps）；烘焙要固定步长 dt = 1/fps（设计 §6.3），组件不应自己猜
-    '    var extras = { instanceSeed: o2.inst.seed, slots: o2.inst.slots, primitives: PRIMS, prim: PRIM_NS, fps: FPS, dom: __fgDomApi(o2.el, o2.domNodes),',
+    '    var extras = { get instanceSeed(){return readSeed(o2.inst)}, slots: o2.inst.slots, primitives: PRIMS, prim: PRIM_NS, fps: FPS, dom: __fgDomApi(o2.el, o2.domNodes),',
     '      rect: o2.inst.r || null, composition: { width: COMP_W, height: COMP_H }, raster: RASTER_API, authoring: AUTHORING_MOUNT,',
     '      supersample: o2.ss || null };',
     '    extras.dom.vectorLayer=function(spec){var r=o2.inst.r; var draw=window.__renderSdkVector.mountVector(o2.el,spec,function(token){return o2.theme[token]},FPS,o2.inst.e-o2.inst.s,r?r.w:COMP_W,r?r.h:COMP_H); if(draw)o2.vectors.push(draw)};',
@@ -530,7 +532,7 @@ function bootstrap(
     // A03：声明曲线解出的响应值（按绝对帧）；窗口外为 null——没有声明就是没有，不拿 0 冒充
     '    var rsp = o.inst.rsp && o.inst.rsp[f] ? o.inst.rsp[f] : null',
     '    var ctx = {',
-    '      frameIndex: f - o.inst.s, filmTime: f / FPS, fps: FPS, frames: o.inst.e - o.inst.s + 1, instanceSeed: o.inst.seed, slots: o.inst.slots, el: o.state, dom: __fgDomApi(el, o.domNodes), theme: o.theme, response: rsp,',
+    '      frameIndex: f - o.inst.s, filmTime: f / FPS, fps: FPS, frames: o.inst.e - o.inst.s + 1, get instanceSeed(){return readSeed(o.inst)}, slots: o.inst.slots, el: o.state, dom: __fgDomApi(el, o.domNodes), theme: o.theme, response: rsp,',
     '      style: function (role) { noteRole(role); return cssVar(role) },',
     '      fill: function (role) { noteRole(role); if (BACKDROP) BACKDROP.style.background = cssVar(role) },',
     '      stroke: function (role, w) { noteRole(role); if (el) { el.style.borderColor = cssVar(role); el.style.borderWidth = (typeof w === "number" ? w : 1) + "px"; el.style.borderStyle = "solid" } },',

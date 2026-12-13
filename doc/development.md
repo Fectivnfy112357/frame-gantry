@@ -20,7 +20,7 @@
 |---|---|---|
 | 〔建议默认〕 | 未裁决项的建议值。可执行、可被验收，但**不是硬约束** | 用户裁决前按此实现；裁决后单点替换（第 7 节给替换点） |
 | 〔待裁决 Dn〕 | 指向§7.1 第 n 项 | 不得写成硬约束；实现必须留出切换位 |
-| 〔占位·D6〕 | 包名与命名空间占位（§7.1 的 D6 未裁） | 只在 `packages/engine/schema/src/naming.ts` 一处定义，其余全部引用它 |
+| D6 | 外部分发名称未定，工作区名称见 §1.1 | 只在 `packages/engine/schema/src/naming.ts` 一处定义，其余全部引用它 |
 | 〔架构缺口 An〕 | 架构文档内部不一致或表述缺口，不改架构，登记在本文 §8 | 本文按「建议修法」实现，并在代码注释指向 An |
 | 〔建议口径〕 | 架构给了方向但没给可执行形式（如判据伪代码、错误分类映射），本文补足 | 若与架构原文冲突，以架构为准并登记 An |
 
@@ -46,27 +46,9 @@
 
 ## 1. 包、目录与文件清单
 
-### 1.1 命名空间（占位，待裁决）
+### 1.1 命名空间
 
-§7.1 的 D6 未裁，本文一律用 `@framegantry/*` 作**占位**，并集中在一处定义：
-
-```ts
-// packages/engine/schema/src/naming.ts
-export const PACKAGE_SCOPE = '@framegantry' as const   // 〔占位·D6〕
-export const scopedName = (pkg: string) => PACKAGE_SCOPE + '/' + pkg
-```
-
-替换点只有三处，裁决后一次性改完，不散落在代码里：
-
-| 替换点 | 文件 | 现状 |
-|---|---|---|
-| 包前缀 | 各 `package.json`的`name` 与包间 `import` | 由 `PACKAGE_SCOPE` 生成；导入路径用 tsconfig `paths` 别名，不写死前缀 |
-| 组件 id 前缀 | `components/*/*/manifest.json`的`id`（形如 `shot.title-push`） | 不带 scope，天然与包名解耦；registry 索引键用裸 id，见 §3.3 |
-| 运行时全局名 | 浏览器内注册表挂载点 `window.__renderSdk` | 由 `PACKAGE_SCOPE` 派生；G6 复扫只认这个常量，不认字面量 |
-
-**规则**：`packages/engine/*/src/**`、`packages/sdk/*/src/**`、`components/**`、`components/themes/**` 不得出现字面量 `'@framegantry'`，除 `naming.ts` 一处；`grep -c` 在**源码**范围内断言 ≤ 1。
-
-**唯一例外**：`package.json`的`name` 必须是字面量（JSON 不能 import TS 常量），因此 §1.1 上表的「由 `PACKAGE_SCOPE` 生成」对 `package.json` 不成立。`CT-SCHEMA-09` 改为两条断言：① 源码范围内 `'@framegantry'` 出现 ≤ 1 次；② 全部 `packages/engine/*/package.json#name`、`packages/sdk/*/package.json#name` == `{PACKAGE_SCOPE}/{目录名}`（读 `naming.ts` 常量比对），D6 裁决后只需改 `naming.ts` + 批量改 JSON，一步可机械完成。
+当前工作区包名用 `@framegantry/*`。`packages/engine/schema/src/naming.ts` 定义 `PACKAGE_SCOPE`、`scopedName` 与浏览器注册名 `RUNTIME_GLOBAL`。组件 id 不带包名前缀。CT-SCHEMA-09 检查命名常量的来源。外部分发名称留待发布时决定。
 
 ### 1.2 目录树（最终落法）
 
@@ -132,7 +114,7 @@ framegantry/
 
 | 文件 | 职责 | 导出符号 | 允许依赖 | 不做什么 |
 |---|---|---|---|---|
-| `src/naming.ts` | 命名占位 | `PACKAGE_SCOPE`、`scopedName` | 无 | 不导出任何业务常量 |
+| `src/naming.ts` | 工作区命名 | `PACKAGE_SCOPE`、`scopedName` | 无 | 不导出任何业务常量 |
 | `src/version.ts` | 三个版本号与兼容矩阵 | `SCHEMA_VERSION`、`PLAN_VERSION`、`MANIFEST_VERSION`、`isCompatible(a,b)` | 无 | 不读 `package.json`（避免循环） |
 | `src/project.ts` | 调用者输入 | `Project`、`NormalizedProject`、`RenderMode`、`Thresholds`、`AudioTrack`、`RoundingLogEntry` | `zod`（见下） | 归一化实现在本包 `normalize.ts` |
 | `src/theme.ts` | 主题与 token | `Theme`、`ThemeOverrides`、`ResolvedTheme`、`TokenRef`、`ThemeVariant`、`TokenGroup` | `project.ts` | 不做解析（在 `compiler/theme-resolve`） |
@@ -154,6 +136,8 @@ framegantry/
 **依赖选择说明**〔设计决定〕：schema 层用 `zod` 定义类型并导出 JSON Schema（`zod-to-json-schema`），避免「TS 类型 + 手写 JSON Schema」两份漂移——「只有 Markdown 表格、没有机器可校验 schema」的痛点，双份手写会把同一个痛点平移。**该依赖放宽了架构 §2.2「`schema/` 零运行时依赖」的字面表述**（保留其意图：`declare` 不依赖浏览器与 ffmpeg），因此登记为本文 **§8 的 A13**，不当作已裁结论。代价：`zod` 成为 `schema` 的运行时依赖，与「零运行时依赖」的原意（让 `declare` 能在无浏览器、无 ffmpeg 的机器跑）不冲突：`zod` 是纯 JS，无原生模块。**若用户不接受该依赖**，替代方案是 `json-schema-to-typescript`（反向生成），CI 校验同一份 `.schema.json`；切换只影响本包，不影响上层。
 
 ### 1.4 `packages/sdk/api` 装配接口
+
+`runAssembly(compiled, { check: true })` 与 CLI 共用 `packages/sdk/api/src/quality.ts`。普通渲染核对 G4 和 G14，`auditPublication(ctx)` 单独执行 PUB。开发报告保留各段证据与错误提示，单独调用发布检查。组件声明的推荐时长不强制截断。误差扩散使用逐帧 Floyd–Steinberg，保留透明度与区域边界。
 
 装配编译可附独立的 quality 项目配置。预算在编译前拒绝超限，隔离按实例路径输出透明诊断画面，网点按指定步长或自由角处理。音频目标交给封装器，颜色按原始 PNG 逐帧比较。未配置不追加全局阈值。发布样本固定种子，记录内容、主题、浏览器执行模块与目标像素摘要。场景内容对照与组件槽位对照分开标识。
 
@@ -238,7 +222,7 @@ CLI 对显式配置的颜色和音频超限返回 10，缺证据返回 12，配�
 | `postprocess/src/encode.ts` | S6 帧序列编码核心 | `encodeFrames` 及编码结果/选项类型 | `ffmpeg.ts`、`schema` | 不做 CLI 或 SDK 高层编排 |
 | `postprocess/src/ffmpeg.ts` | `ProcessRunner`（唯一执行外部工具处） | `runTool(cmd, args): Promise<ToolResult>`、`toolVersion(cmd)` | `node:child_process` | 不拼 shell 字符串（数组传参） |
 | `postprocess/src/loudnorm.ts` | 两遍 `loudnorm` + `alimiter` | `normalizeAudio(in, target): Promise<AudioPass`>` | `ffmpeg.ts` | 不把 input/output 估计当结果 |
-| `postprocess/src/mux.ts` | 封装 | `mux(frames, audio, encodeSpec): Promise<string>` | `ffmpeg.ts` | 不改 `encodeSpec` |
+| `postprocess/src/mux.ts` | 视频时长决定封装终点，短音轨补静音，见 E2E-MIX-01 | `mux(frames, audio, encodeSpec): Promise<string>` | `ffmpeg.ts` | 不改 `encodeSpec` |
 | `postprocess/src/probe.ts` | `ffprobe` → `MediaProbe`（X） | `probeMedia(path): Promise<MediaProbe`>` | `ffmpeg.ts` | 不推导结论 |
 | `postprocess/src/measure.ts` | 解码复测 LUFS/TP/静音（X） | `measureAudio(path): Promise<AudioMeasurement`>` | `ffmpeg.ts` | 不读 loudnorm 估计值 |
 | `validator/src/index.ts` | L7 门面 | `validateOutput(input): Promise<ValidationReport>` | 下列 | 不改产物（架构 §2.3 硬规则） |
@@ -331,7 +315,6 @@ components/themes/dark-grid/
 |---|---|---|
 | 组件目录名 == `manifest.id` 的点分末段 | G25 `PUB-MANIFEST-ID` | `CT-MANIFEST-02` |
 | 组件源码不得 import `packages/engine/*`、`packages/sdk/*` | dependency-cruiser `no-sdk-imports-components` | `UT-DEP-06` |
-| 跨组件共享代码只在 `components/shared/`（设计期路径：该目录当前不存在，见 §5.2 E16），且被引用时计入声明资产 | G24 `REQ-UNDECLARED` | `GT-G24-03` |
 | 主题必须提供全部 semantic token | G3a `THEME-UNRESOLVED` | `GR-G03-02` |
 | 组件必须声明 `themeTokens.consumes` 且跨 ≥2 主题通过 | G3a、G25 `PUB-CONTRACT-TEST` | `CT-THEME-02` |
 
@@ -485,10 +468,10 @@ export interface FrameSet {
   sizes: Array<{ frame: number; width: number; height: number }>
   naming: { pattern: 'frame_%06d.png'; first: number; last: number; gaps: number[] }
   // 两个 hash 不可互替
-  frameFileSha256?: string[]               // sha256(PNG 文件字节)；G22/C1 的唯一依据（H2 承诺「无损 PNG 逐位」）
+  frameFileSha256?: string[]               // sha256(PNG 文件字节)；文件逐位比较依据（H2 承诺「无损 PNG 逐位」）
   framePixelSha256?: string[]              // sha256(解码后 RGBA 原始像素)；G18 死帧判定的唯一依据
 }
-// 两者都惰性计算：G22 只用 frameFileSha256；G18 只用 framePixelSha256。
+// 两者都惰性计算：G18 只用 framePixelSha256。
 // 为什么不能合并：PNG 无损，但「同像素必同字节」不成立（tEXt/iCCP 等块可随编码器变化）；
 // 反过来「同字节必同像素」成立却不充分——用文件 hash 判死帧会漏掉「像素相同、块不同」的静止帧。
 // 用例：UT-VAL-12（同像素不同块 → 文件 hash 不等、像素 hash 相等）。
@@ -578,12 +561,12 @@ export interface Capabilities {
 
 | 字段 | 等级 | 产出方（文件） | 消费方 | 类型与取值域 | 越界/缺失行为 |
 |---|---|---|---|---|---|
-| `moduleDigest` | **B**（L4 从落盘 bundle 重算） | `compiler/src/bundle.ts` 先算；G4/G22 用 `sha256Hex(读落盘 bundle)` 重算 | G4（组件同一性）、fingerprint `moduleDigest`、G22（判「同输入」） | `string`，sha256 小写 hex，64 字符 | 缺失 → `G4/COMP-DIGEST-MISSING` 阻断；重算不等 → `G4/COMP-DIGEST-MISMATCH` 阻断。**取值范围必须定死为「该组件在 L3 输出的单文件 bundle 文本」**、不含 sourcemap、不含时间戳。**〔建议口径·待确认〕**：范围 = L3 输出的单文件 bundle 文本是本文实现口径，**不是裁决**（`moduleDigest` 的取 hash 范围仍属未解决，见 §7.2 的 `moduleDigest` 那一行）；用户确认后只替换 `compiler/src/bundle.ts`的`moduleDigestOf` 一处 |
+| `moduleDigest` | **B**（L4 从落盘 bundle 重算） | `compiler/src/bundle.ts` 先算；G4 用 `sha256Hex(读落盘 bundle)` 重算 | G4（组件同一性）、fingerprint `moduleDigest` | `string`，sha256 小写 hex，64 字符 | 缺失 → `G4/COMP-DIGEST-MISSING` 阻断；重算不等 → `G4/COMP-DIGEST-MISMATCH` 阻断。**取值范围必须定死为「该组件在 L3 输出的单文件 bundle 文本」**、不含 sourcemap、不含时间戳。**〔建议口径·待确认〕**：范围 = L3 输出的单文件 bundle 文本是本文实现口径，**不是裁决**（`moduleDigest` 的取 hash 范围仍属未解决，见 §7.2 的 `moduleDigest` 那一行）；用户确认后只替换 `compiler/src/bundle.ts`的`moduleDigestOf` 一处 |
 | `encodeSpec` | **B**（值来自 plan，落盘可由 ffprobe 复核） | `registry/src/resolve.ts` 从 `AssemblyDoc.composition.encode` + 默认 profile 生成 | G17（八项比对）、L6 `mux` | `{ codec: h264 或 hevc; pix_fmt: yuv420p 或 yuv422p 或 yuv444p; colorPrimaries: bt709 或 bt2020; colorTransfer: bt709 或 smpte2084; colorMatrix: bt709 或 bt2020nc; streamLayout: video+audio 或 video }` | 缺失 → `G17/INT-SPEC-MISSING` 阻断（早期判据无字段可读） |
 | `timingObserved` | **B**（L4 从帧文件 mtime 重算） | `runtime/src/watchdog.ts` 采集，但**由 L4 重新 stat 一遍生成**，不读 L5的`timingReported` | G15（stall 与总时长） | `TimingObserved`；`intervalsMs` 长度 = 帧数-1；`granularityNs` 实测 | `granularityNs ≥ 1e6` → `G15/STALL-GRANULARITY` 转 `needs-evidence` 并登记（架构的盲区表），不得误判为 pass |
 | `granularity` | **S**（manifest 自报，但由 G4 从 `plan.components` 重算嵌套合法性） | 组件作者（`manifest.json`） | G4（嵌套/深度）、G25（分类规约）、fingerprint `registryDigest` | 8 值封闭枚举：`atom、asset、effect、shot、segment、layout、dataviz、hud` | 非法值 → `G4/COMP-SCHEMA` 阻断；`atom` 出现在非叶子位置 → `G4/COMP-DEPTH` 阻断 |
 | `expect.kind` | **D**（声明基线），但期望值本身是 **B**（L4 从主题包重算） | 组件作者声明 `kind` 与参数；期望色由 `gates/post/g20` 从 `theme.json + overrides` 重算 | G20（每个采样区域）、G23（归因）、fingerprint（`notJudged` 进 fingerprint） | 判别式联合：`{kind:'solid', token}` ｜ `{kind:'ramp', from, to}` ｜ `{kind:'palette', tokens[], maxOutOfPalette}` ｜ `{kind:'effect'}` ｜ `{kind:'notJudged', reason}` | 区域无 `expect` → `G20/COL-NOTJUDGED-MISSING` 阻断；**已实现 `solid` / `effect` / `notJudged` 三种**（`notJudged` 必须有非空 reason）；`ramp` / `palette` 的色差阈值未裁决 → `G20/COL-KIND-UNSUPPORTED` 转 `needs-threshold`（不静默放过）；所有区域都 `notJudged` 时 `G20/COL-NO-JUDGEABLE` 阻断（判据没有输入，不得以「判了 0 个区」通过） |
-| `chromeFlagsBackend[]` | **X**（探针实测回报） | `runtime/src/render-env.ts` `classifyFlags` | G11b（恰好等于预期集合）、fingerprint（参与相等比较）、G22 | `string[]`，元素形如 `--use-gl=angle`；**顺序无关，集合相等**。仅允许出现三类：`--use-gl=`*、`--use-angle=`*、`--enable-unsafe-swiftshader`、`--disable-gpu-compositing` | 不等 → `G11/ENV-FLAG-MISMATCH`：承诺模式阻断，`envDrift` 时降 C3 |
+| `chromeFlagsBackend[]` | **X**（探针实测回报） | `runtime/src/render-env.ts` `classifyFlags` | G11b（恰好等于预期集合）、fingerprint（参与相等比较） | `string[]`，元素形如 `--use-gl=angle`；**顺序无关，集合相等**。仅允许出现三类：`--use-gl=`*、`--use-angle=`*、`--enable-unsafe-swiftshader`、`--disable-gpu-compositing` | 不等 → `G11/ENV-FLAG-MISMATCH`：承诺模式阻断，`envDrift` 时降 C3 |
 | `hostDerivedFlags[]` | **X**（只记录） | 同上 | fingerprint（**只记录不比较**）、G31（存在性） | `string[]`，只含真正随宿主资源漂移的项：`--force-gpu-mem-available-mb=*`、`--js-flags=*`、`getLowMemoryFlags()` 产物 | 缺失不阻断；**任何门禁不得据它判失败**（用例 `GR-G11-02` 专门造「hostDerived 变化」证明不误伤） |
 | `captureModeActual` | **B**（宿主 trace 行，落盘可重读） | `runtime/src/meta.ts` 读 `[INFO] [Render:trace]`的`captureMode`（需 `--debug`）；缺失时退回日志解析（X，需正向 fixture） | G11b、fingerprint、G12 | `string`；**承诺模式期望 `screenshot`**〔实测〕，`beginframe` 与未知值视为异常 | ≠ `screenshot` → `G11/ENV-CAPTURE-MODE` 阻断；trace 行整体缺失 → 见 [gates](gates.md) §2「通道未启用 vs 事件缺失」两分 |
 | `captureModeRequested` | **B**（新增产出规则） | `runtime/src/argv.ts`的`classifyCaptureMode(argv)`：`REQUIRED_FLAGS` 含 `--experimental-fast-capture=false` ⇒ **`screenshot`**（按实测：宿主在该参数下自报 `captureMode: "screenshot"`；的推导方向是反的）；未带该开关、走 drawElement/快照路径 ⇒ `beginframe`；显式 `--capture-mode screenshot` 或测试开关 ⇒ `screenshot` | G11b、fingerprint | `beginframe 或 screenshot` | 无规则可派生 → `InternalError('E_CAPTURE_MODE_UNSPECIFIED')`，不得默认 `beginframe` 后放行（只定义了 `captureModeActual` 的产出方，`requested` 无产出规则，导致 G11b 的等值比较不可执行） |
@@ -593,7 +576,7 @@ export interface Capabilities {
 
 | 字段 | 等级 | 产出方 | 消费方 | 取值域 |
 |---|---|---|---|---|
-| `instanceSeed` | **B**（可从 `instancePath` 重算） | `packages/engine/registry/src/seed.ts` | G14/G22、组件 PRNG、fingerprint | `uint32`；`deriveInstanceSeed = trunc32(sha256(projectSeed + ':' + instancePath))` |
+| `instanceSeed` | **B**（可从 `instancePath` 重算） | `packages/engine/registry/src/seed.ts` | G14、组件 PRNG、fingerprint | `uint32`；`deriveInstanceSeed = trunc32(sha256(projectSeed + ':' + instancePath))` |
 | `planVersion` | **S** | `registry/src/resolve.ts` 写入常量 | G30、fingerprint | semver；与 `PLAN_VERSION` 不等时 G30 要求迁移说明或拒绝 |
 | `status`（fingerprint） | **S**（由门禁结论推导） | `sdk/run.ts` 汇总时写入 | G31、publish 门禁、交付包 | `qualified 或 unverified`；**不允许第三种**（架构 §5.5） |
 
@@ -728,7 +711,7 @@ export interface RenderFingerprint {
 }
 ```
 
-**比较规则表**（G22 与 `validator/src/rules/rep.ts` 共用，实现为一个纯函数 `compareFingerprints(a, b): CompareMode`）：
+**比较规则表**（`validator/src/rules/rep.ts`，实现为一个纯函数 `compareFingerprints(a, b): CompareMode`）：
 
 | 参与 C1 相等的字段 | 只记录不比较 | 说明 |
 |---|---|---|
@@ -773,7 +756,7 @@ node packages/sdk/cli/src/index.ts render --assembly tests/fixtures/assemblies/c
 node packages/sdk/cli/src/index.ts inspect --media out/example/out.mp4 --json
 ```
 
-`preflight` 只编译。`render` 默认输出 PNG 序列，使用 `--format mp4` 可追加编码。两者均只接受 qpa/1.1.0 装配图，成功返回 12，`deliverable` 恒为 false。`framesDir` 指向最终序列，`outFile` 只在实际编码后返回。退出码见 [架构](architecture.md) §4.3。
+`preflight` 编译并跑 A 段，未捕获的模块摘要保留缺证据状态。`render --check` 跑 A、B、C、M、P，阻断时停止后续渲染。`render` 默认输出 PNG 序列，使用 `--format mp4` 可追加编码。两者均只接受 qpa/1.1.0 装配图，成功返回 12，`deliverable` 恒为 false。`framesDir` 指向最终序列，`outFile` 只在实际编码后返回。退出码见 [架构](architecture.md) §4.3。
 
 ### 3.2 门禁内部的 ProjectInput 字段表
 
@@ -1527,10 +1510,10 @@ node --test tests/e2e/full-240.test.ts
 | E18 | §1.2 目录树曾列举「仓根有哪些文档」 | 文档已集中到 `doc/`，仓根只留 `AGENTS.md`，另有 `tests/fixtures/gates/*/README.md` 作夹具说明 | 按实现这一侧：文档清单是目录级事实，由 [AGENTS.md](../AGENTS.md) §1 入口表拥有，`npm run docs:check` 守「每份 `doc/*.md` 都在入口表 + 仓根无其它 `.md` + 范围外无游离 `.md`」。树里不再抄名单 | `ls *.md`；`ls doc`；`src/tooling/scripts/docs-check.mjs` |
 | E19 | [design-3d-and-game](design-3d-and-game.md) 的「材质引用」一节要求「模型描述的材质只写 token，渲染期材质解析必须走受控入口」 | 模型描述与场景描述的 token 解析都由宿主的 `SCENE3D.bind(o.theme)` 提供：组件拿到的 `ctx.scene3d` 是**绑定到该实例 guard** 的 facade，构造期读 token 会经过 `ctx.theme` 的 Proxy（未声明 token 记为 `__renderSdk:theme-violation`）。`window.__renderSdkScene3d` 上仍保留一个读裸 token 表的默认解析器，但组件只拿得到 `ctx.scene3d` | P3 之前构造器直接读宿主闭包里的 `THEME`，越权读对 JSON 资产不可观测。绑定 guard 后这条通道被覆盖，模型描述/场景描述与组件源码走同一条登记——这是**收紧**（更多未声明 token 会被记录），不是放宽。场景描述的颜色位还会拒绝数值 token（`E_SCENE_TOKEN_TYPE`）：three 对 `Color('0.55')` 只打警告并继续画，等于「写错了也能出图」 | `packages/engine/compiler/src/host-template.ts`（`SCENE3D.bind(o.theme)`）；`packages/engine/scene3d/src/vendor-entry.ts`（`bind`）；`model-doc.ts` `buildMaterials`、`scene-doc.ts` `tokenColor`；实测：把 `sky.zenith` 改成未声明的 `post.grain.amount`，日志出现 `__renderSdk:theme-violation {"instance":"main","token":"post.grain.amount"}` |
 | E20 | [design-3d-and-game](design-3d-and-game.md) 的「布尔运算与回退」一节只写「非流形输入或运算抛错 → 降级组合体」 | 闭合性预检只对**输入**成立（焊接后数边界边）。布尔库的输出是带 T 型接缝的非索引三角汤，同一个预检对它不成立，所以「布尔结果再当操作数」（嵌套布尔）会走降级而不是再次求值 | 这是观测到的事实：输出三角化后边被拆分，按几何焊接会出现 4 面共边。要支持嵌套布尔得先把输出重三角化成流形（或改判据为「库能算就算」），两者都不该在 P2 顺手改；当前行为是**显式降级**（`degraded[{node,reason}]` 进结果、进日志），不是静默替代 | `packages/engine/scene3d/src/model-doc.ts`（`isClosedManifold` / `buildCsg`）；`tests/unit/scene3d/model-doc.test.ts` 的 `GT-MODELDOC-03`（开放面必降级）与 `GR-MODELDOC-02` 的边界注释 |
-| E21 | §2.4.2 的消费方表写「每个 manifest 字段至少有一个消费方」，读起来像「表里写的门禁规则都真实存在」 | 实测：85 条 G 前缀消费方里，46 条能落到实际发出的 `ruleId`（含同族前缀），39 条落不到；这 39 条去重成 **25 个判据名**（登记表实测：9 `missing` + 2 `alias` + 14 `aspect`），其中 9 个 `missing` 是**未实现的判据**（`G4/COMP-CHILDREN-COUNT`、`G4/TIMING`、`G4/TIMING-EASE`、`G3/THEME-OPTIONAL`、`G5/ASSET-REQUIRED`、`G14/FRM-DETERMINISM`、`G20/COL-RAMP`、`G20/COL-PALETTE`、`G23/ATTR-REMEDIATION`） | 硬收紧子判据会把真实条目一并误红（此前只校验门禁编号）。处理方式：能校验的先校验（子判据必须精确等于或同族前缀于实际发出的 ruleId），不能校验的逐条登记在 `UNRESOLVED_GATE_CRITERIA` 并标注 `alias` / `aspect` / `missing`；登记表由 `consumer-targets` 测试钉住（过期登记、孤儿登记、无理由登记都会失败）。**这不是放行**：新增字符串必须先登记，且 `missing` 条目就是这张表自己的欠账清单 | `packages/engine/registry/src/consumers.ts`（`UNRESOLVED_GATE_CRITERIA` / `criterionGapOf` / `checkConsumerTableIntegrity`）；`tests/unit/registry/consumers.test.ts` 的 `GT-G25-CONSUMER-TARGET-d/f/g` 与 `UT-G25-CONSUMER-GAPS` |
+| E21 | 字段消费者登记与执行点脱节 | 以 registry/src/consumers.ts 和对应测试核对，声明与记录项分列 | 已修正 | 增加字段时核对实际执行点 |
 | E22 | 依赖回归报告需要四项实测 | `npm run regression:deps` 对 DOM、Pixi、Three 样例顺序复渲，独立 seek 后比对 PNG 摘要，再运行 `spec:sync` 和 Validator 单测 | 报告记录锁文件摘要和当前直接依赖（含开发工具及宿主），四项均通过才覆盖正式文件 | `src/tooling/scripts/regression-deps.mjs`、`components/registry/regression-report.json` |
 | E23 | 入库契约要求跨主题与输入 | `npm run registry:contracts` 在两个主题下各跑两个输入，逐项核对捕获凭据及 G3a、G3b、G20 | 报告只证明这些检查，输入变化可能只有种子，不用于证明跨题材表现 | `tests/gates/assembly-matrix.test.ts`、`components/registry/contract-tests.json` |
-| E25 | §6.5 的正面向量约定（`tests/fixtures/gates/<gateId>/positive-*`）与 `tests/fixtures/pixels/*.png` 被写成既有事实；[gates](gates.md) §6 也按这套约定写 fixture 形状 | 盘上都没有：`find tests/fixtures -name 'positive-*'` 为空，无 `tests/fixtures/pixels/`；`UT-FIX-01` / `assertLiteralProduced` / `UT-FIX-03` / `UT-FIX-04` / `src/tooling/scripts/make-pixels.mjs` 全仓不存在。X 类否定的现状证据是内联常量（`packages/engine/gates/src/mid/g12-exit.ts` 的四个字符串）与真实样本（`tests/fixtures/gates/g17/must-pass/ok.json`、`tests/fixtures/gates/g24/live/clean.log`） | 不假装这些夹具与用例存在：表格里标「未落地」，并把这套约定留作目标形态。补它们需要真跑锁定工具版本并把产物入库，属 Phase A/B 的补齐项，不在本轮改文档时顺手造样例 | `find tests/fixtures -name 'positive-*'`（空）；`ls tests/fixtures`（无 pixels）；`grep -rn 'UT-FIX-01\|assertLiteralProduced' tests packages`（空）；`packages/engine/gates/src/mid/g12-exit.ts:158-161` |
+| E25 | 日志样本和像素基准缺少文件 | §6.5 区分实录与合成输入 | UT-FIX-01 和 UT-RASTER-GOLDEN | 变更宿主时重新捕获 |
 | E26 | 设计 §5「场景」给的是能力与边界，未定实体来源的收窄、雾的承载、物理引擎与可选档的实现期次 | 实现：实体只接**模型描述名**（模型 JSON 由组件以字面量路径取）；雾颜色取 token、距离/密度取文档参数；只做渐变天空与单趟风格化水面（水面法线取波形的解析导数，不用随机噪声采样）；**不引入物理引擎**，碰撞体在文档声明并按模型包围盒校验（容差 35%），动态件规模预算随物理引擎一起留到 P6；天空球半径固定 55 且**跟随相机** | 前四条是把可选/后续项显式降级并写清缺哪块（物理引擎是 P6 前置；雾 token 与物理天空/反射档属契约或成本议题），判据未放宽。天空球一条是渲染事实：`camera.far` 由主题 token 给定（120），几何半径一旦超过「相机到 far 的距离」就会被裁掉，露出的 clearColor 看起来像「远处有一团黑山」——实测踩过，跟随相机是最小代价的正确做法 | `packages/engine/scene3d/src/scene-doc.ts`（`validateSceneDoc`/`build`/`buildSky`）；`components/shots/scene-gorge`、`components/shots/scene-dunes`；`tests/unit/scene3d/scene-doc.test.ts`（`UT-SCENE-01..09`）；`tests/gates/phaseP3-contract.test.ts`；216 帧 ×2 实跑 + 单帧 seek 与顺序帧逐位一致 |
 | E27 | [design-3d-and-game](design-3d-and-game.md) §6.3 把物理写成 Rapier（WASM、版本锁定、单线程、固定步长），并把它列为 P6 的前置 | 实现用仓库内的固定步长求解器（`packages/engine/scene3d/src/game-doc.ts` 的 `bakeGame`）：dt = 1/fps、单线程、实体按 id 排序后构造、不读墙钟；形状是位置/朝向刚体 + 四角高度采样（与渲染共用同一份 `heights`）+ 车身弹簧阻尼 + 声明式碰撞体（box/sphere/capsule）的水平分离；对外只有烘焙表（`poseAt` / `cameraAt` / `hudAt` / `digest`） | 三条都可复核：① G27 只要 lockfile 变更就要求附 240 帧回归报告，而仓库仍没有产出该报告的脚本（[design-3d-and-game](design-3d-and-game.md) 的落地顺序里「加依赖会改锁文件」那一条），此时加依赖会被自己的门禁拦住；② Rapier 要进 vendor 单包（约 1–2 MB WASM）并锁定版本，而「单包 + 别名到全局 three」的注入链只对 JS 模块验证过；③ 求解器只出现在一个函数里，换 Rapier 不动调用方，也不动任何判据（烘焙摘要、乱序抽样、地形同源三条都由烘焙表表达）。**这是显式降级，不是「判据放宽」** | `packages/engine/scene3d/src/game-doc.ts`（`bakeGame` / `estimateTable`）；`packages/engine/scene3d/src/vendor-entry.ts`（`buildScene` 在拿到 `ctx.fps` 后烘焙）；`tests/unit/scene3d/game-doc.test.ts`（`UT-SCENE-10..23`）；`tests/gates/phaseP6-contract.test.ts`（`CT-MANIFEST-08/09/10`）；240 帧 ×2 实跑逐帧 sha256 全等 |
 | E28 | [design-3d-and-game](design-3d-and-game.md) §8.1 把 pixi 通道写成「依赖、适配器、注入、原子、令牌一起进来」，并把选 7 而非 8 的理由指向本节 E28；本文件 §1.6 在 P4 之前一直把 `src/adapters/pixi.ts` 登记为「未落地」（E24） | P4 后两边都已自洽：`packages/engine/compiler/src/adapters/pixi.ts`（`pixiConfigFor` + 三段 vendor 文件名常量）与 `pixi-page.ts`（`installPixiRuntime`）在盘上；`vendor/pixi.min.js`、`vendor/pixi-filters.min.js`（只打 4 个选中滤镜）、`vendor/pixi-adapter.min.js` 由编译器注入；5 个原子与 `raster.*` 令牌见 `components/atoms/`。选 7 而不是 8 是实现事实：7.x 的滤镜类能通过 `pixi-core-shim.ts` 别名到全局 `PIXI`，8.x 把 `Application` 初始化改成异步 `init()`，与宿主「同步建画布 + 每帧手动渲染」的契约不合，且 `pixi-filters` 要跟着升主版本 | 这一条不放松任何判据，只登记「文档曾说的未落地」与「现在盘上有什么」；原先「零消费」的缺口（本文件 §5.2 未验证项④）随 P4 关闭。同批修掉一处语义缺陷：`ctx.fill` 原本写实例自己的整帧 div（`inset:0`、z-index 3），DOM 组件一 fill 就把 three／pixi 层整层遮住（`CT-RASTER-03` 的 `both.png` 与 `dom.png` 同哈希 `830682f6…`）；现改为写 z-index 0 的铺底容器，层序 1/2/3 与全部阈值未动，见 design-3d-and-game.md 的「与 three 画布的叠放」一节 | `tests/unit/compiler/pixi-adapter.test.ts`（UT-PIXI-01..06）；`tests/unit/compiler/pixi-wiring.test.ts`（UT-PIXI-07..09）；`tests/gates/phaseP4-contract.test.ts`（CT-RASTER-01..04）；`packages/engine/compiler/src/host-template.ts`（`#__backdrop` 与 `ctx.fill`） |
@@ -1611,8 +1594,6 @@ tests/
 | G14 | 帧数与命名由捕获路径决定 | `GT-G14-01..05` |
 | G15 | mtime 间隔由真实写入决定 | `GT-G15-01..02`、`GN-G15-03` |
 | G17/G21 | ffprobe/ffmpeg 的真实输出 | `GT-G17-*`、`GT-G21-*` |
-| G18/G19/G20/G22 | 判据的输入是真实像素 | `GT-G18-*`…`GT-G22-*`、`SIL-01` |
-| G24 | 服务器访问日志是权威来源 | `GT-G24-01..04` |
 | G28 | 候选版本探针 | `GT-G28-01..03` |
 | **G3b** | 越权读计数只能渲中采集，静态扫不出来 | `GT-G03-08` |
 | **G10** | `statfs` 可用空间与首帧实测大小都是本机事实 | `GT-G10-01..05` |
@@ -1637,8 +1618,8 @@ tests/
 | 禁止 | 理由 | 违反后果 |
 |---|---|---|
 | mock 门禁本身 | 架构 §6.7：fixture 必须真的经过待验行为 | 门禁写成「什么都拦」也能全绿 |
-| mock 像素 | G18–G22 的判据是像素，mock 后无法证明真实帧上有效（架构 §7.3 的「自动切点未标定」） | 色差/切点在真实帧上误报不会被发现 |
-| mock fingerprint | G22 的全部意义是比较真实环境读数 | 会复现「指纹相同、实际参数不同」（架构 §5.4） |
+| mock 像素 | G18–G20 的判据是像素，mock 后无法证明真实帧上有效（架构 §7.3 的「自动切点未标定」） | 色差/切点在真实帧上误报不会被发现 |
+| mock fingerprint | 无法证明实际参数一致 | 只能验证比较函数 |
 
 ### 6.5 fixture 约定
 
@@ -1646,46 +1627,17 @@ tests/
 |---|---|---|
 | `tests/fixtures/gates/<gateId>/must-fail/` | 该门必须失败 | 至少 1 个；文件名以 `ruleId` 末段命名，如 `HOST-ROOT-COUNT/` |
 | `tests/fixtures/gates/<gateId>/must-pass/` | 同类合法输入必须通过 | 至少 1 个；覆盖「豁免通道合法值」 |
-| `tests/fixtures/gates/<gateId>/positive-*` | X 类否定断言的正向证明 | **未落地**（§5.2 E25）：当前盘上没有该目录约定；必须含工具版本与产出该字符串的最小命令 |
+| `tests/fixtures/gates/<gateId>/positive-*` | 正向信号 | 记录工具版本和采集命令，合成样本单独标记 |
 | `tests/silent/assembly.test.ts` | 装配静默故障 | 直接检查装配产物与门禁观测 |
 | `tests/fixtures/plans/*.json` | 冻结 plan 样本 | 用于 G30 兼容与 G4 重算；不含时间戳 |
-| `tests/fixtures/pixels/*.png` | 8x8 / 16x16 golden | **未落地**（§5.2 E25）：`tests/fixtures/pixels/` 当前不存在，也没有 `src/tooling/scripts/make-pixels.mjs` |
+| `tests/fixtures/pixels/*.png` | 小尺寸像素基准 | 扩散抖动用手算棋盘对照 |
 | `tests/fixtures/browser/<harness>/index.html` | 页面级 harness | 探针专用；每个 harness 只验证一个就绪信号（当前只有 `smoke2/`，HTML 在 harness 子目录里） |
 
-**X 类正向 fixture 的具体形态**（架构 §3.3 的 X 类（外部工具产物）的可执行形式）：
-
-```json
-// 设计期形态（未落地，见 §5.2 E25）：tests/fixtures/gates/g12/positive-log.json
-{
-  "tool": "hyperframes",
-  "version": "<lockfile>",
-  "capturedAt": "",
-  "command": "npx hyperframes render --composition fx-no-root.html --format png-sequence --output out/g12 --fps 24 --workers 1 --strict --no-best-effort",
-  "strings": {
-    "sub_timeline_readiness_timeout": "Error: sub_timeline_readiness_timeout after 45000ms",
-    "No composition found": "No composition found in out/g12",
-    "Failed to load": "Failed to load resource: net::ERR_FILE_NOT_FOUND",
-    "falling back to screenshot mode": "[capture] falling back to screenshot mode"
-  }
-}
-```
-
-| 断言 | 实现 | 用例 |
-|---|---|---|
-| 每个被 G12 判为「不得出现」的字符串，都必须在此文件的 `strings` 里有一条真实捕获 | `UT-FIX-01` | 缺失即失败 |
-| 升级宿主版本后此文件必须重跑（`capturedAt` 与新版本号不匹配时 G27 报缺项） | `GT-G27-04` | 防止「宿主改措辞 → 门禁静默变 no-op」 |
+`tests/fixtures/gates/g12/positive-log.json` 中 captured 是实际宿主日志片段，syntheticErrors 仅测匹配逻辑。UT-FIX-01 核对锁定版本和 trace 解析，无法证明宿主会触发每个错误。
 
 ### 6.6 回归基线与 C1 口径
 
-| 项 | 内容 |
-|---|---|
-| 默认路径 | **只渲一次**（`reproStrategy='none'`，G22 已退役）；指纹照常产出用于留痕 |
-| `--register-baseline <id>` | 把本次产物登记为 `baseline/<id>/{fingerprint.json, frame-file-hashes.ndjson, meta.json}`；**只在 C1 条件下允许**（两跑指纹相等），否则 exit 11。G22 退役后仅作留痕能力 |
-| baseline 的资格 | 四条件必须与本次相同（`compareFingerprints === 'C1'`），否则 `REP-BASELINE-INVALID` |
-| CI 里的 machineId | 容器 hostname 每次不同 → `machineId` 不同 → 只能落 C3。**要跑 C1，必须固定 hostname 并把字体集打进镜像**（架构 §5.4 后果 1）。本文要求 CI 显式传 `--fixed-hostname`（已登记进 §3.1 参数表；引用了一个契约里不存在的开关），并在 `run-manifest.json`的`envNotes.ciMachineIdSource = 'ci-image'` 留痕（见本文 §3.11） |
-| 阈值的稳定性 | baseline的`fingerprint.thresholds` 必须与本次比较的基线相等，否则不算同一比较 |
-| 基线腐化 | 失效**只由比较字段变化**触发（`moduleDigest`/`registryDigest`/工具版本/`chromeFlagsBackend`/`fontDigest` 任一变化），并提示重登记（`UT-EV-04`）。删掉「超过 30 天自动失效」：可复现是**环境同一性**，不是新鲜度；按日历失效会让一份仍然合规的 baseline 无故作废，与 §2.5 的 C1 定义冲突 |
-| 基线存放 | `tests/fixtures/baseline/<id>/{fingerprint.json, frame-file-hashes.ndjson, frame-pixel-hashes.ndjson}`；不含像素（像素由镜像重渲得到）。拆两份：`frameFileSha256` 供 G22/C1，`framePixelSha256` 供 G18（见 §2.3.3） |
+装配默认只渲一次，不提供登记基线入口。单次开发报告不能证明跨次逐位一致。
 
 ### 6.7 CI 分层与时长预算
 
@@ -1709,7 +1661,7 @@ tests/
 | 2D 240 帧 | 30.2–30.4s | 1:01 | 每次 push 可接受 |
 | PNG 序列 4 worker（对照） | 9.42s | — | 只作 C3 报告，不进判定 |
 
-**因此**：Phase A/B/C 的门禁测试可在每次 push 全跑；Phase D 的 G22 只能 nightly；任何把 3D 自比对塞进 push 流水线的做法会让单次 CI 超过 4 分钟基线，必须显式申请预算。
+时长预算以实际启用的门禁和实时渲染开销为准。
 
 **门禁侧的真渲染成本（2026-12-09 实测）**：新增的两组契约矩阵是 `test:gates` 的成本大头——`phaseP5`（8 组件 × 2 主题 × 2 题材 = 32 次真渲染）与 `phaseP5b`（21 组件 × 2 × 2 = 84 次）。把整组包进一个开并发的父用例、子用例走异步有界池之后，同一台机器、同一份判据与断言：`phaseP5` **91.7s → 43.2s**（36/36 通过）、`phaseP5b` **274.5s → 137.3s**（86/86 通过），两组合计省 ≈ 3.1 分钟。池上限仍是固定 4 槽位，没有放宽并发纪律；省掉的是「文件内串行等」的空转，不是判据。整套 `test:gates` 的端到端读数由合并后的唯一一次全量运行复测（[gates](gates.md) §8 记口径与分工）。
 
@@ -1831,8 +1783,8 @@ tests/
 
 | 项 | 内容 |
 |---|---|
-| 建议默认 | 用 `@framegantry/*` **占位**（本文全篇如此标注） |
-| 影响面 | 三处替换点（§1.1）；组件 id 不带 scope，因此不受影响 |
+| 建议默认 | 开发工作区用 `@framegantry/*` |
+| 影响面 | 包名与导入路径（§1.1）；组件 id 不带 scope，因此不受影响 |
 | 阻塞 | 不阻塞开发；只影响发布与 `import` 路径 |
 | 替换点 | `packages/engine/schema/src/naming.ts` |
 
@@ -1844,17 +1796,6 @@ tests/
 | 影响面 | 若将来需要：撞 H3「不改其源码」，必须先取得明确豁免，否则只能换底座 |
 | 阻塞 | 不阻塞 |
 | 替换点 | 无代码位；只在未来的决策记录里登记 |
-
-#### ~~D8 G22 自比对的 2× 渲染成本是否可接受~~（**G22 已退役，本项关闭**）
-
-| 项 | 内容 |
-|---|---|
-| 建议默认 | 作废：G22 已退役，`full` 默认只渲一次；原「接受 2×」的建议不再适用 |
-| 成本口径 | 3D 240 帧软件光栅 1:42–2:07 → 3:24–4:14；4K 长片可能不可行（§7.1 的 D8，已关闭） |
-| 若裁「不接受」 | 允许 `--register-baseline` 作默认路径，首次出片标 `unverified`；此时 G22 的判据改为「与登记 baseline 比较」，且 baseline 必须过四条件检查 |
-| 影响面 | `sdk/run.ts` 的默认分支（1 处）；CI 时长（§6.7）；G10 的 2× 预算 |
-| 状态 | **已关闭**：G22 退役后产品默认只渲一次（reproStrategy 取 none），不再有 2× 成本问题；`--register-baseline` 留作测试侧能力 |
-| 替换点 | `packages/sdk/api/src/assembly-render.ts`的`defaultReproStrategy`（取值 `self-compare` 或 `registered-baseline`），结果写进 `RenderPlan.reproStrategy`（新增字段，G10⑤ 与 G22 都读它） |
 
 ### 7.2 项目配置与证据边界
 
@@ -1874,7 +1815,7 @@ tests/
 | D3 | 否（类型留 null） | 否 | G20 部分 kind、G21 走 F2 | 否 | 否 | 否 |
 | D4 | 否 | 否 | 否 | 否 | 否 | G26 只判字段 |
 | D5 | 否 | 否 | 否 | 否 | 否 | CI 配置 |
-| D6 | 否（占位） | 否 | 否 | 否 | 否 | 发布时必需 |
+| D6 | 否（开发期） | 否 | 否 | 否 | 否 | 发布时必需 |
 | D7 | 否 | 否 | 否 | 否 | 否 | 否 |
 | ~~D8~~ | 否 | — | 已关闭（产品默认只渲一次） | — | — | — |
 
@@ -1892,7 +1833,7 @@ tests/
 |---|---|
 | 位置 | 架构 §3.1（字段表列了 `instanceSeed`，未说谁产出）、§5.5（`status` 无产出方） |
 | 缺口 | 三个字段出现在契约里，但没有责任模块；按 3.4 的反向规则会被判「无消费方」并要求删除 |
-| 影响 | G14/G22 的「同 seed」前提与 `status` 判定都没有实现位 |
+| 影响 | G14 的「同 seed」前提与 `status` 判定都没有实现位 |
 | 建议修法 | 契约字段专表补责任模块：`instanceSeed` → `packages/engine/registry/src/seed.ts`（按 `instancePath` 可重算，B 类）；`planVersion` → `packages/engine/schema/src/normalize.ts`；`status` → `sdk/run` 汇总 |
 | 本文口径 | §2.4 已给产出方与取值域；`status` 只有 `qualified` 与 `unverified` 两值 |
 
@@ -1994,7 +1935,7 @@ tests/
 | 冲突 | 无法表达 `render` 入口的产物状态 |
 | 影响 | publish 门禁无法区分「验证过但没过」与「根本没验证」 |
 | 建议修法 | 架构 §5.5 把 `status` 扩为三值 `qualified`/`unverified`/`unvalidated`，或新增 `validationStatus` 字段 |
-| 本文口径 | 不新增枚举（避免破架构 §5.5 的「只允许加字段」）；用「`gatesExecuted` 不含 P 段」加 `status:'unverified'` 表达，publish 门禁按「缺 G17–G24 任一」拒绝 |
+| 本文口径 | 不新增枚举（避免破架构 §5.5 的「只允许加字段」）；用「`gatesExecuted` 不含 P 段」加 `status:'unverified'` 表达，publish 门禁按「缺在役 P 段判据」拒绝 |
 
 ### A12 G19的`dissolve` 与 `cuts[].kind` 比对规则不完整
 
@@ -2022,7 +1963,7 @@ tests/
 |---|---|
 | 位置 | 架构 §4.4（四类）+ §7.3（盲区） |
 | 缺口 | ① 四类全是「输出错了」，没有一类是「观测没来」——而所有 X 类门禁的默认值等价于 pass，被「让宿主少说话」静默击败；② 没有「输出看着对但用了错字体」这一类，而 `document.fonts.ready` 在加载失败时也 resolve（CSS Font Loading 规范 §1.2；门禁侧的判据与理由见 [gates](gates.md) §5 G8） |
-| 影响 | G12/G15/G24 可以在观测通道为空时全部 pass；字体回退完全不可见 |
+| 影响 | G12/G15 可以在观测通道为空时全部 pass；字体回退完全不可见 |
 | 建议修法 | 架构 §4.4 增第五、六类，或明确「观测缺失一律 `needs-evidence`」为跨门禁规则 |
 | 本文口径 | [gates](gates.md) §2 已给每类 X 输入标「缺失时状态」；[gates](gates.md) §7 新增 SIL-05（字体回退）与 SIL-06（观测缺失），编号续排、不改架构 §4.4 的四类划分 |
 

@@ -13,6 +13,8 @@
         "moduleDigest": "2660730a1401d94f30f042080940131dc697c5afc1e14166284ce1eb4cc7ca3b",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -28,6 +30,8 @@
         "moduleDigest": "2660730a1401d94f30f042080940131dc697c5afc1e14166284ce1eb4cc7ca3b",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -43,6 +47,8 @@
         "moduleDigest": "2660730a1401d94f30f042080940131dc697c5afc1e14166284ce1eb4cc7ca3b",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -58,6 +64,8 @@
         "moduleDigest": "2660730a1401d94f30f042080940131dc697c5afc1e14166284ce1eb4cc7ca3b",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -71,14 +79,16 @@
     "runs": [
       {
         "theme": "dark-grid",
-        "subject": "scene1",
-        "contentDigest": "1ca0b01f10045eb4f8e3a4b64ccec7d73e4d047ea3a73cbb6dbe0c683a77c182",
+        "subject": "slots1",
+        "contentDigest": "ea21e3a1765cbb10f3ad1ac05d51d9fd683c37c5579da35c0be6be5d270651d7",
         "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
-        "sceneDigest": "667245985fa106bb812cdf92b330cb73b0aa782a02810d3800c2ce9fcbabbb55",
-        "pixelDigest": "164513aa843b120807040d316912a028442bc241e64a30dc594b9cca7db87bef",
-        "moduleDigest": "3f707cbb7f44a79edb02314f5b391caaa5d1360c1a9fa00449538114733a5c66",
+        "sceneDigest": "e7e62198491971786b1f37f123bf37c33d03c90bd2dcea60849803bb8c56239f",
+        "pixelDigest": "e7e62198491971786b1f37f123bf37c33d03c90bd2dcea60849803bb8c56239f",
+        "moduleDigest": "30d3809a470226715ee22b70d1a4e0e3b65ecae2eab798ace4814cd4942f287e",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -86,14 +96,16 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "scene1",
-        "contentDigest": "1ca0b01f10045eb4f8e3a4b64ccec7d73e4d047ea3a73cbb6dbe0c683a77c182",
+        "subject": "slots1",
+        "contentDigest": "ea21e3a1765cbb10f3ad1ac05d51d9fd683c37c5579da35c0be6be5d270651d7",
         "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
-        "sceneDigest": "ddf00719a39b7fe9458c517cf0064fa602b0e1eedc19301995ebcbdb72a80eb6",
-        "pixelDigest": "497d4491a827a658ac41847a729efa804a8a5abcd8b3c13680ee6e478ad0ce12",
-        "moduleDigest": "3f707cbb7f44a79edb02314f5b391caaa5d1360c1a9fa00449538114733a5c66",
+        "sceneDigest": "95f400948a47d0a3239c828ff331191937e57520fa45b30c20fbc76c2aa6b6f7",
+        "pixelDigest": "95f400948a47d0a3239c828ff331191937e57520fa45b30c20fbc76c2aa6b6f7",
+        "moduleDigest": "30d3809a470226715ee22b70d1a4e0e3b65ecae2eab798ace4814cd4942f287e",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -101,14 +113,16 @@
       },
       {
         "theme": "dark-grid",
-        "subject": "scene2",
-        "contentDigest": "60f907d88fbadafd11b7da533df3158d49d6dbdfe0e1d0ba87aaed7283709f4e",
+        "subject": "slots2",
+        "contentDigest": "7cbdab3b6c83959d48d26d4a86bcf5a0f71ae232450daf78f481d25741cd1315",
         "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
-        "sceneDigest": "819e78ff88eb968e7830aa43b02fad3604f449a52632b1330a701986bfe172b7",
-        "pixelDigest": "164513aa843b120807040d316912a028442bc241e64a30dc594b9cca7db87bef",
-        "moduleDigest": "3f707cbb7f44a79edb02314f5b391caaa5d1360c1a9fa00449538114733a5c66",
+        "sceneDigest": "30ee006ad2cbc84c6a0d8c0ac687c598b3aaace6d6fd745d851e752db7f3fd2f",
+        "pixelDigest": "30ee006ad2cbc84c6a0d8c0ac687c598b3aaace6d6fd745d851e752db7f3fd2f",
+        "moduleDigest": "30d3809a470226715ee22b70d1a4e0e3b65ecae2eab798ace4814cd4942f287e",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -116,14 +130,16 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "scene2",
-        "contentDigest": "60f907d88fbadafd11b7da533df3158d49d6dbdfe0e1d0ba87aaed7283709f4e",
+        "subject": "slots2",
+        "contentDigest": "7cbdab3b6c83959d48d26d4a86bcf5a0f71ae232450daf78f481d25741cd1315",
         "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
-        "sceneDigest": "b8bdd8d13898c36bbf68ecd1b22d03b0b50f970a66db5c29ca8d8725d8c96b33",
-        "pixelDigest": "497d4491a827a658ac41847a729efa804a8a5abcd8b3c13680ee6e478ad0ce12",
-        "moduleDigest": "3f707cbb7f44a79edb02314f5b391caaa5d1360c1a9fa00449538114733a5c66",
+        "sceneDigest": "1c003296237abeee65efb79c8c5e35a3920ce7f799c91770a7de2dd552586a7a",
+        "pixelDigest": "1c003296237abeee65efb79c8c5e35a3920ce7f799c91770a7de2dd552586a7a",
+        "moduleDigest": "30d3809a470226715ee22b70d1a4e0e3b65ecae2eab798ace4814cd4942f287e",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -145,6 +161,8 @@
         "moduleDigest": "baf9ec71c1a22af78fa0bad5a92d2a814f8f202089232e7cb9e09da968bea045",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -160,6 +178,8 @@
         "moduleDigest": "baf9ec71c1a22af78fa0bad5a92d2a814f8f202089232e7cb9e09da968bea045",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -175,6 +195,8 @@
         "moduleDigest": "baf9ec71c1a22af78fa0bad5a92d2a814f8f202089232e7cb9e09da968bea045",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -190,6 +212,8 @@
         "moduleDigest": "baf9ec71c1a22af78fa0bad5a92d2a814f8f202089232e7cb9e09da968bea045",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -211,6 +235,8 @@
         "moduleDigest": "3bb67322e2a36c8b387563e1dcd741b6131ad1ac31e7fa7c0f9a81e54d52bec1",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -226,6 +252,8 @@
         "moduleDigest": "3bb67322e2a36c8b387563e1dcd741b6131ad1ac31e7fa7c0f9a81e54d52bec1",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -241,6 +269,8 @@
         "moduleDigest": "3bb67322e2a36c8b387563e1dcd741b6131ad1ac31e7fa7c0f9a81e54d52bec1",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -256,6 +286,8 @@
         "moduleDigest": "3bb67322e2a36c8b387563e1dcd741b6131ad1ac31e7fa7c0f9a81e54d52bec1",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -277,6 +309,8 @@
         "moduleDigest": "96bb592990423bed9c15f72af33eb1461d5ef316dc5342b046a1d96db2387dab",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -292,6 +326,8 @@
         "moduleDigest": "96bb592990423bed9c15f72af33eb1461d5ef316dc5342b046a1d96db2387dab",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -307,6 +343,8 @@
         "moduleDigest": "96bb592990423bed9c15f72af33eb1461d5ef316dc5342b046a1d96db2387dab",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -322,6 +360,8 @@
         "moduleDigest": "96bb592990423bed9c15f72af33eb1461d5ef316dc5342b046a1d96db2387dab",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -343,6 +383,8 @@
         "moduleDigest": "0146b7f82a22af7137800692b237ebefd074521eede69f15342b87dbc161c60a",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -358,6 +400,8 @@
         "moduleDigest": "0146b7f82a22af7137800692b237ebefd074521eede69f15342b87dbc161c60a",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -373,6 +417,8 @@
         "moduleDigest": "0146b7f82a22af7137800692b237ebefd074521eede69f15342b87dbc161c60a",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -388,6 +434,8 @@
         "moduleDigest": "0146b7f82a22af7137800692b237ebefd074521eede69f15342b87dbc161c60a",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -409,6 +457,8 @@
         "moduleDigest": "a63c58da80b1d190587c76b3c3d46b0394658b797025a50fe32a3e4823c643f7",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -424,6 +474,8 @@
         "moduleDigest": "a63c58da80b1d190587c76b3c3d46b0394658b797025a50fe32a3e4823c643f7",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -439,6 +491,8 @@
         "moduleDigest": "a63c58da80b1d190587c76b3c3d46b0394658b797025a50fe32a3e4823c643f7",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -454,6 +508,8 @@
         "moduleDigest": "a63c58da80b1d190587c76b3c3d46b0394658b797025a50fe32a3e4823c643f7",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -475,6 +531,8 @@
         "moduleDigest": "345ebe6f447cf7307005599021224b2551b47d16f7c59b82406f806521564ed1",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -490,6 +548,8 @@
         "moduleDigest": "345ebe6f447cf7307005599021224b2551b47d16f7c59b82406f806521564ed1",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -505,6 +565,8 @@
         "moduleDigest": "345ebe6f447cf7307005599021224b2551b47d16f7c59b82406f806521564ed1",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -520,6 +582,8 @@
         "moduleDigest": "345ebe6f447cf7307005599021224b2551b47d16f7c59b82406f806521564ed1",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -541,6 +605,8 @@
         "moduleDigest": "6c8b67a63ea9f813cd22f2c52cd665454fafe90ffc1da1fa87b648b74b143237",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -556,6 +622,8 @@
         "moduleDigest": "6c8b67a63ea9f813cd22f2c52cd665454fafe90ffc1da1fa87b648b74b143237",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -571,6 +639,8 @@
         "moduleDigest": "6c8b67a63ea9f813cd22f2c52cd665454fafe90ffc1da1fa87b648b74b143237",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -586,6 +656,8 @@
         "moduleDigest": "6c8b67a63ea9f813cd22f2c52cd665454fafe90ffc1da1fa87b648b74b143237",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -607,6 +679,8 @@
         "moduleDigest": "4c7c5458fa16aae6bec58a7848ef4f9477940a4f7737f0ddd46b34a9f1f848a4",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -622,6 +696,8 @@
         "moduleDigest": "4c7c5458fa16aae6bec58a7848ef4f9477940a4f7737f0ddd46b34a9f1f848a4",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -637,6 +713,8 @@
         "moduleDigest": "4c7c5458fa16aae6bec58a7848ef4f9477940a4f7737f0ddd46b34a9f1f848a4",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -652,6 +730,8 @@
         "moduleDigest": "4c7c5458fa16aae6bec58a7848ef4f9477940a4f7737f0ddd46b34a9f1f848a4",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -673,6 +753,8 @@
         "moduleDigest": "86dc4131cc65e702b42aa233e96dd92e65821b6d898ad64eeb1978785ed41948",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -688,6 +770,8 @@
         "moduleDigest": "86dc4131cc65e702b42aa233e96dd92e65821b6d898ad64eeb1978785ed41948",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -703,6 +787,8 @@
         "moduleDigest": "86dc4131cc65e702b42aa233e96dd92e65821b6d898ad64eeb1978785ed41948",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -718,6 +804,8 @@
         "moduleDigest": "86dc4131cc65e702b42aa233e96dd92e65821b6d898ad64eeb1978785ed41948",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -739,6 +827,8 @@
         "moduleDigest": "55eb27404a714e6865c4eb53e062ea60ad479a55730040bc5106e2ff7d6fbd84",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -754,6 +844,8 @@
         "moduleDigest": "55eb27404a714e6865c4eb53e062ea60ad479a55730040bc5106e2ff7d6fbd84",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -769,6 +861,8 @@
         "moduleDigest": "55eb27404a714e6865c4eb53e062ea60ad479a55730040bc5106e2ff7d6fbd84",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -784,6 +878,8 @@
         "moduleDigest": "55eb27404a714e6865c4eb53e062ea60ad479a55730040bc5106e2ff7d6fbd84",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -805,6 +901,8 @@
         "moduleDigest": "13a4bbc0897be2ade17bf428a3fd78f441ff12888e3138add9a0ee8a8718bb10",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -820,6 +918,8 @@
         "moduleDigest": "13a4bbc0897be2ade17bf428a3fd78f441ff12888e3138add9a0ee8a8718bb10",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -835,6 +935,8 @@
         "moduleDigest": "13a4bbc0897be2ade17bf428a3fd78f441ff12888e3138add9a0ee8a8718bb10",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -850,6 +952,8 @@
         "moduleDigest": "13a4bbc0897be2ade17bf428a3fd78f441ff12888e3138add9a0ee8a8718bb10",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -871,6 +975,8 @@
         "moduleDigest": "36666a22b2d3cac1552ff0782b65027031d8d84503da2dcba88487b881d1ae85",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -886,6 +992,8 @@
         "moduleDigest": "36666a22b2d3cac1552ff0782b65027031d8d84503da2dcba88487b881d1ae85",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -901,6 +1009,8 @@
         "moduleDigest": "36666a22b2d3cac1552ff0782b65027031d8d84503da2dcba88487b881d1ae85",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -916,6 +1026,8 @@
         "moduleDigest": "36666a22b2d3cac1552ff0782b65027031d8d84503da2dcba88487b881d1ae85",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -937,6 +1049,8 @@
         "moduleDigest": "e7c90fed47d3331f625ef36c1fc6aaa8481c64c9111ff53e88fe21816e4850d6",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -952,6 +1066,8 @@
         "moduleDigest": "e7c90fed47d3331f625ef36c1fc6aaa8481c64c9111ff53e88fe21816e4850d6",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -967,6 +1083,8 @@
         "moduleDigest": "e7c90fed47d3331f625ef36c1fc6aaa8481c64c9111ff53e88fe21816e4850d6",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -982,6 +1100,8 @@
         "moduleDigest": "e7c90fed47d3331f625ef36c1fc6aaa8481c64c9111ff53e88fe21816e4850d6",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -1003,6 +1123,8 @@
         "moduleDigest": "401b26078d15a919b0214606de23dde3c428e281c5bf22d4c7faf5c0bc58eb4d",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -1018,6 +1140,8 @@
         "moduleDigest": "401b26078d15a919b0214606de23dde3c428e281c5bf22d4c7faf5c0bc58eb4d",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -1033,6 +1157,8 @@
         "moduleDigest": "401b26078d15a919b0214606de23dde3c428e281c5bf22d4c7faf5c0bc58eb4d",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -1048,6 +1174,8 @@
         "moduleDigest": "401b26078d15a919b0214606de23dde3c428e281c5bf22d4c7faf5c0bc58eb4d",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -1069,6 +1197,8 @@
         "moduleDigest": "d39188ee62a209dfb9159fa6d836aa8f0425d5ebf36aadb2747085da4787c951",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -1084,6 +1214,8 @@
         "moduleDigest": "d39188ee62a209dfb9159fa6d836aa8f0425d5ebf36aadb2747085da4787c951",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -1099,6 +1231,8 @@
         "moduleDigest": "d39188ee62a209dfb9159fa6d836aa8f0425d5ebf36aadb2747085da4787c951",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -1114,6 +1248,8 @@
         "moduleDigest": "d39188ee62a209dfb9159fa6d836aa8f0425d5ebf36aadb2747085da4787c951",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -1135,6 +1271,8 @@
         "moduleDigest": "8e595861df1c3ad676776b0831967b69c137fd8bb186df416eb04d62310d5800",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -1150,6 +1288,8 @@
         "moduleDigest": "8e595861df1c3ad676776b0831967b69c137fd8bb186df416eb04d62310d5800",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -1165,6 +1305,8 @@
         "moduleDigest": "8e595861df1c3ad676776b0831967b69c137fd8bb186df416eb04d62310d5800",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -1180,6 +1322,8 @@
         "moduleDigest": "8e595861df1c3ad676776b0831967b69c137fd8bb186df416eb04d62310d5800",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -1201,6 +1345,8 @@
         "moduleDigest": "94a6bb2a9af63369fb61312ff1f59770eb0588a3d603ed3c64bbe2acd9eff5b8",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -1216,6 +1362,8 @@
         "moduleDigest": "94a6bb2a9af63369fb61312ff1f59770eb0588a3d603ed3c64bbe2acd9eff5b8",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -1231,6 +1379,8 @@
         "moduleDigest": "94a6bb2a9af63369fb61312ff1f59770eb0588a3d603ed3c64bbe2acd9eff5b8",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -1246,6 +1396,8 @@
         "moduleDigest": "94a6bb2a9af63369fb61312ff1f59770eb0588a3d603ed3c64bbe2acd9eff5b8",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -1267,6 +1419,8 @@
         "moduleDigest": "12a9cb6ab9bf01aa7ee4e73141555adcc464ed9ce4c483606012c6d1a659b8d4",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -1282,6 +1436,8 @@
         "moduleDigest": "12a9cb6ab9bf01aa7ee4e73141555adcc464ed9ce4c483606012c6d1a659b8d4",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -1297,6 +1453,8 @@
         "moduleDigest": "12a9cb6ab9bf01aa7ee4e73141555adcc464ed9ce4c483606012c6d1a659b8d4",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -1312,6 +1470,8 @@
         "moduleDigest": "12a9cb6ab9bf01aa7ee4e73141555adcc464ed9ce4c483606012c6d1a659b8d4",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -1333,6 +1493,8 @@
         "moduleDigest": "f486d353ae5230cdc14e5763bd60dc7f7d7e7701429033876e639058b84dab65",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -1348,6 +1510,8 @@
         "moduleDigest": "f486d353ae5230cdc14e5763bd60dc7f7d7e7701429033876e639058b84dab65",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -1363,6 +1527,8 @@
         "moduleDigest": "f486d353ae5230cdc14e5763bd60dc7f7d7e7701429033876e639058b84dab65",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -1378,6 +1544,8 @@
         "moduleDigest": "f486d353ae5230cdc14e5763bd60dc7f7d7e7701429033876e639058b84dab65",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -1399,6 +1567,8 @@
         "moduleDigest": "eed25aece70ed47e5331053e20c5f143e5246f833f467a752ead980c7118714d",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -1414,6 +1584,8 @@
         "moduleDigest": "eed25aece70ed47e5331053e20c5f143e5246f833f467a752ead980c7118714d",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -1429,6 +1601,8 @@
         "moduleDigest": "eed25aece70ed47e5331053e20c5f143e5246f833f467a752ead980c7118714d",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -1444,6 +1618,8 @@
         "moduleDigest": "eed25aece70ed47e5331053e20c5f143e5246f833f467a752ead980c7118714d",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -1465,6 +1641,8 @@
         "moduleDigest": "6dd70b6d51ae58d369ee39f38766e265bac2b088bde6611a582fc2ee4580b171",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -1480,6 +1658,8 @@
         "moduleDigest": "6dd70b6d51ae58d369ee39f38766e265bac2b088bde6611a582fc2ee4580b171",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -1495,6 +1675,8 @@
         "moduleDigest": "6dd70b6d51ae58d369ee39f38766e265bac2b088bde6611a582fc2ee4580b171",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -1510,6 +1692,8 @@
         "moduleDigest": "6dd70b6d51ae58d369ee39f38766e265bac2b088bde6611a582fc2ee4580b171",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -1531,6 +1715,8 @@
         "moduleDigest": "f7cfba13e9a7f495b6fc9b140c5181004d32a2c2bc4f55c7a3f2f28208627129",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -1546,6 +1732,8 @@
         "moduleDigest": "f7cfba13e9a7f495b6fc9b140c5181004d32a2c2bc4f55c7a3f2f28208627129",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -1561,6 +1749,8 @@
         "moduleDigest": "f7cfba13e9a7f495b6fc9b140c5181004d32a2c2bc4f55c7a3f2f28208627129",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -1576,6 +1766,8 @@
         "moduleDigest": "f7cfba13e9a7f495b6fc9b140c5181004d32a2c2bc4f55c7a3f2f28208627129",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -1597,6 +1789,8 @@
         "moduleDigest": "34fb0f1eacb84ef01c0a3026092a7c0ac0f29724c13472c6077eae9ba5996087",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -1612,6 +1806,8 @@
         "moduleDigest": "34fb0f1eacb84ef01c0a3026092a7c0ac0f29724c13472c6077eae9ba5996087",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -1627,6 +1823,8 @@
         "moduleDigest": "34fb0f1eacb84ef01c0a3026092a7c0ac0f29724c13472c6077eae9ba5996087",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -1642,6 +1840,8 @@
         "moduleDigest": "34fb0f1eacb84ef01c0a3026092a7c0ac0f29724c13472c6077eae9ba5996087",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -1663,6 +1863,8 @@
         "moduleDigest": "441d140cd3b53ecb2a451c76840ab48e7b58f76467b0bdad20ad7e7b75b3582a",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -1678,6 +1880,8 @@
         "moduleDigest": "441d140cd3b53ecb2a451c76840ab48e7b58f76467b0bdad20ad7e7b75b3582a",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -1693,6 +1897,8 @@
         "moduleDigest": "441d140cd3b53ecb2a451c76840ab48e7b58f76467b0bdad20ad7e7b75b3582a",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -1708,6 +1914,8 @@
         "moduleDigest": "441d140cd3b53ecb2a451c76840ab48e7b58f76467b0bdad20ad7e7b75b3582a",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -1729,6 +1937,8 @@
         "moduleDigest": "9c5fbd755c20817989ee9b8eb738ec81a5f447b09f4128e117837cd3069fde21",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -1744,6 +1954,8 @@
         "moduleDigest": "9c5fbd755c20817989ee9b8eb738ec81a5f447b09f4128e117837cd3069fde21",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -1759,6 +1971,8 @@
         "moduleDigest": "9c5fbd755c20817989ee9b8eb738ec81a5f447b09f4128e117837cd3069fde21",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -1774,6 +1988,8 @@
         "moduleDigest": "9c5fbd755c20817989ee9b8eb738ec81a5f447b09f4128e117837cd3069fde21",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -1795,6 +2011,8 @@
         "moduleDigest": "213484cd618d159b03c7245d71f999c57b06c80b609d584be6010487360cc211",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -1810,6 +2028,8 @@
         "moduleDigest": "213484cd618d159b03c7245d71f999c57b06c80b609d584be6010487360cc211",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -1825,6 +2045,8 @@
         "moduleDigest": "213484cd618d159b03c7245d71f999c57b06c80b609d584be6010487360cc211",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -1840,6 +2062,8 @@
         "moduleDigest": "213484cd618d159b03c7245d71f999c57b06c80b609d584be6010487360cc211",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -1861,6 +2085,8 @@
         "moduleDigest": "630a8d84a3609795be7f3f6c515a61bbbf461b92ea4c6ebf473c4db3132487ae",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -1876,6 +2102,8 @@
         "moduleDigest": "630a8d84a3609795be7f3f6c515a61bbbf461b92ea4c6ebf473c4db3132487ae",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -1891,6 +2119,8 @@
         "moduleDigest": "630a8d84a3609795be7f3f6c515a61bbbf461b92ea4c6ebf473c4db3132487ae",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -1906,6 +2136,8 @@
         "moduleDigest": "630a8d84a3609795be7f3f6c515a61bbbf461b92ea4c6ebf473c4db3132487ae",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -1927,6 +2159,8 @@
         "moduleDigest": "a8dc1b3829e036a4b61fcb0719320d6a994ef6aaf8c028a49aa2c967061d34e3",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -1942,6 +2176,8 @@
         "moduleDigest": "a8dc1b3829e036a4b61fcb0719320d6a994ef6aaf8c028a49aa2c967061d34e3",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -1957,6 +2193,8 @@
         "moduleDigest": "a8dc1b3829e036a4b61fcb0719320d6a994ef6aaf8c028a49aa2c967061d34e3",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -1972,6 +2210,8 @@
         "moduleDigest": "a8dc1b3829e036a4b61fcb0719320d6a994ef6aaf8c028a49aa2c967061d34e3",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -1993,6 +2233,8 @@
         "moduleDigest": "20e00b41757c8cb6740d9feaccf978b7a9b52dc75318deb49dfef77ef5285b14",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -2008,6 +2250,8 @@
         "moduleDigest": "20e00b41757c8cb6740d9feaccf978b7a9b52dc75318deb49dfef77ef5285b14",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -2023,6 +2267,8 @@
         "moduleDigest": "20e00b41757c8cb6740d9feaccf978b7a9b52dc75318deb49dfef77ef5285b14",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -2038,6 +2284,8 @@
         "moduleDigest": "20e00b41757c8cb6740d9feaccf978b7a9b52dc75318deb49dfef77ef5285b14",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -2059,6 +2307,8 @@
         "moduleDigest": "51d6df3bf084813f5ed1c10e6a0995f48be316c6e6680eee73066eef70c3b413",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -2074,6 +2324,8 @@
         "moduleDigest": "51d6df3bf084813f5ed1c10e6a0995f48be316c6e6680eee73066eef70c3b413",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -2089,6 +2341,8 @@
         "moduleDigest": "51d6df3bf084813f5ed1c10e6a0995f48be316c6e6680eee73066eef70c3b413",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -2104,6 +2358,8 @@
         "moduleDigest": "51d6df3bf084813f5ed1c10e6a0995f48be316c6e6680eee73066eef70c3b413",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -2125,6 +2381,8 @@
         "moduleDigest": "4d25e5a26beb4b35f68fc0bbdee4359ee1d807b86bb9d50c992a9ee288847449",
         "passed": true,
         "verdicts": [
+          "G4/TIMING=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -2140,6 +2398,8 @@
         "moduleDigest": "4d25e5a26beb4b35f68fc0bbdee4359ee1d807b86bb9d50c992a9ee288847449",
         "passed": true,
         "verdicts": [
+          "G4/TIMING=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -2155,6 +2415,8 @@
         "moduleDigest": "4d25e5a26beb4b35f68fc0bbdee4359ee1d807b86bb9d50c992a9ee288847449",
         "passed": true,
         "verdicts": [
+          "G4/TIMING=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -2170,6 +2432,8 @@
         "moduleDigest": "4d25e5a26beb4b35f68fc0bbdee4359ee1d807b86bb9d50c992a9ee288847449",
         "passed": true,
         "verdicts": [
+          "G4/TIMING=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -2191,6 +2455,8 @@
         "moduleDigest": "d19873529c014be67dc0dbc5fa06a378cd2df8d0c676d100f3f9bfa9f25fe11a",
         "passed": true,
         "verdicts": [
+          "G4/TIMING=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -2206,6 +2472,8 @@
         "moduleDigest": "d19873529c014be67dc0dbc5fa06a378cd2df8d0c676d100f3f9bfa9f25fe11a",
         "passed": true,
         "verdicts": [
+          "G4/TIMING=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -2221,6 +2489,8 @@
         "moduleDigest": "d19873529c014be67dc0dbc5fa06a378cd2df8d0c676d100f3f9bfa9f25fe11a",
         "passed": true,
         "verdicts": [
+          "G4/TIMING=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -2236,6 +2506,8 @@
         "moduleDigest": "d19873529c014be67dc0dbc5fa06a378cd2df8d0c676d100f3f9bfa9f25fe11a",
         "passed": true,
         "verdicts": [
+          "G4/TIMING=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -2257,6 +2529,8 @@
         "moduleDigest": "bf268f224e81c0245b49a2bb6af59e1da01ed8f6cbc2ae218d48767836a8b5c5",
         "passed": true,
         "verdicts": [
+          "G4/TIMING=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -2272,6 +2546,8 @@
         "moduleDigest": "bf268f224e81c0245b49a2bb6af59e1da01ed8f6cbc2ae218d48767836a8b5c5",
         "passed": true,
         "verdicts": [
+          "G4/TIMING=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -2287,6 +2563,8 @@
         "moduleDigest": "bf268f224e81c0245b49a2bb6af59e1da01ed8f6cbc2ae218d48767836a8b5c5",
         "passed": true,
         "verdicts": [
+          "G4/TIMING=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -2302,6 +2580,8 @@
         "moduleDigest": "bf268f224e81c0245b49a2bb6af59e1da01ed8f6cbc2ae218d48767836a8b5c5",
         "passed": true,
         "verdicts": [
+          "G4/TIMING=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -2323,6 +2603,8 @@
         "moduleDigest": "c0dcaffddb6789498850897ecb2c3cd15cfa86a1f185851afc259e175ce20d48",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -2338,6 +2620,8 @@
         "moduleDigest": "c0dcaffddb6789498850897ecb2c3cd15cfa86a1f185851afc259e175ce20d48",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -2353,6 +2637,8 @@
         "moduleDigest": "c0dcaffddb6789498850897ecb2c3cd15cfa86a1f185851afc259e175ce20d48",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -2368,6 +2654,8 @@
         "moduleDigest": "c0dcaffddb6789498850897ecb2c3cd15cfa86a1f185851afc259e175ce20d48",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -2389,6 +2677,8 @@
         "moduleDigest": "c475d72c8b98e128ae4f39903a3c2950435fa9edd07599bc1874598918eb77bb",
         "passed": true,
         "verdicts": [
+          "G4/TIMING=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -2404,6 +2694,8 @@
         "moduleDigest": "c475d72c8b98e128ae4f39903a3c2950435fa9edd07599bc1874598918eb77bb",
         "passed": true,
         "verdicts": [
+          "G4/TIMING=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -2419,6 +2711,8 @@
         "moduleDigest": "c475d72c8b98e128ae4f39903a3c2950435fa9edd07599bc1874598918eb77bb",
         "passed": true,
         "verdicts": [
+          "G4/TIMING=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -2434,6 +2728,8 @@
         "moduleDigest": "c475d72c8b98e128ae4f39903a3c2950435fa9edd07599bc1874598918eb77bb",
         "passed": true,
         "verdicts": [
+          "G4/TIMING=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -2455,6 +2751,8 @@
         "moduleDigest": "143677442b0c1d0d221c0658269309ee8f78bac75a29d962b808e425cddabf9c",
         "passed": true,
         "verdicts": [
+          "G4/TIMING=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -2470,6 +2768,8 @@
         "moduleDigest": "143677442b0c1d0d221c0658269309ee8f78bac75a29d962b808e425cddabf9c",
         "passed": true,
         "verdicts": [
+          "G4/TIMING=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -2485,6 +2785,8 @@
         "moduleDigest": "143677442b0c1d0d221c0658269309ee8f78bac75a29d962b808e425cddabf9c",
         "passed": true,
         "verdicts": [
+          "G4/TIMING=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -2500,6 +2802,8 @@
         "moduleDigest": "143677442b0c1d0d221c0658269309ee8f78bac75a29d962b808e425cddabf9c",
         "passed": true,
         "verdicts": [
+          "G4/TIMING=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -2521,6 +2825,8 @@
         "moduleDigest": "e37efeffce244c61765f16bbbeda68ca5417c7e4334d4eeb5d31e1e75383ead9",
         "passed": true,
         "verdicts": [
+          "G4/TIMING=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -2536,6 +2842,8 @@
         "moduleDigest": "e37efeffce244c61765f16bbbeda68ca5417c7e4334d4eeb5d31e1e75383ead9",
         "passed": true,
         "verdicts": [
+          "G4/TIMING=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -2551,6 +2859,8 @@
         "moduleDigest": "e37efeffce244c61765f16bbbeda68ca5417c7e4334d4eeb5d31e1e75383ead9",
         "passed": true,
         "verdicts": [
+          "G4/TIMING=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -2566,6 +2876,8 @@
         "moduleDigest": "e37efeffce244c61765f16bbbeda68ca5417c7e4334d4eeb5d31e1e75383ead9",
         "passed": true,
         "verdicts": [
+          "G4/TIMING=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -2587,6 +2899,8 @@
         "moduleDigest": "ddada594903d4bdcb28068bd5554359046bab2395823c6f9756a98d00f1eaa10",
         "passed": true,
         "verdicts": [
+          "G4/TIMING=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -2602,6 +2916,8 @@
         "moduleDigest": "ddada594903d4bdcb28068bd5554359046bab2395823c6f9756a98d00f1eaa10",
         "passed": true,
         "verdicts": [
+          "G4/TIMING=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -2617,6 +2933,8 @@
         "moduleDigest": "ddada594903d4bdcb28068bd5554359046bab2395823c6f9756a98d00f1eaa10",
         "passed": true,
         "verdicts": [
+          "G4/TIMING=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -2632,6 +2950,8 @@
         "moduleDigest": "ddada594903d4bdcb28068bd5554359046bab2395823c6f9756a98d00f1eaa10",
         "passed": true,
         "verdicts": [
+          "G4/TIMING=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -2653,6 +2973,8 @@
         "moduleDigest": "41db0160c73efa0fb1c03341e70ad0ae816304826900b3d7d3be53535ef200c6",
         "passed": true,
         "verdicts": [
+          "G4/TIMING=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -2668,6 +2990,8 @@
         "moduleDigest": "41db0160c73efa0fb1c03341e70ad0ae816304826900b3d7d3be53535ef200c6",
         "passed": true,
         "verdicts": [
+          "G4/TIMING=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -2683,6 +3007,8 @@
         "moduleDigest": "41db0160c73efa0fb1c03341e70ad0ae816304826900b3d7d3be53535ef200c6",
         "passed": true,
         "verdicts": [
+          "G4/TIMING=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -2698,6 +3024,8 @@
         "moduleDigest": "41db0160c73efa0fb1c03341e70ad0ae816304826900b3d7d3be53535ef200c6",
         "passed": true,
         "verdicts": [
+          "G4/TIMING=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -2719,6 +3047,8 @@
         "moduleDigest": "574bcca9fd974c04f95e2df8406f3ce04e9a4a739e20c1ed9f2b14f10d195968",
         "passed": true,
         "verdicts": [
+          "G4/TIMING=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -2734,6 +3064,8 @@
         "moduleDigest": "574bcca9fd974c04f95e2df8406f3ce04e9a4a739e20c1ed9f2b14f10d195968",
         "passed": true,
         "verdicts": [
+          "G4/TIMING=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -2749,6 +3081,8 @@
         "moduleDigest": "574bcca9fd974c04f95e2df8406f3ce04e9a4a739e20c1ed9f2b14f10d195968",
         "passed": true,
         "verdicts": [
+          "G4/TIMING=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -2764,6 +3098,8 @@
         "moduleDigest": "574bcca9fd974c04f95e2df8406f3ce04e9a4a739e20c1ed9f2b14f10d195968",
         "passed": true,
         "verdicts": [
+          "G4/TIMING=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -2785,6 +3121,8 @@
         "moduleDigest": "ee8eae7b50a8802880c772e328128155c00f1362d5f5d17f082722859c7badfe",
         "passed": true,
         "verdicts": [
+          "G4/TIMING=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -2800,6 +3138,8 @@
         "moduleDigest": "ee8eae7b50a8802880c772e328128155c00f1362d5f5d17f082722859c7badfe",
         "passed": true,
         "verdicts": [
+          "G4/TIMING=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -2815,6 +3155,8 @@
         "moduleDigest": "ee8eae7b50a8802880c772e328128155c00f1362d5f5d17f082722859c7badfe",
         "passed": true,
         "verdicts": [
+          "G4/TIMING=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -2830,6 +3172,8 @@
         "moduleDigest": "ee8eae7b50a8802880c772e328128155c00f1362d5f5d17f082722859c7badfe",
         "passed": true,
         "verdicts": [
+          "G4/TIMING=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -2851,6 +3195,8 @@
         "moduleDigest": "fdd2ca8b3cb85d50694f874bbd3f1fba86640bd9c97be02613b46c5e088e4a26",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -2866,6 +3212,8 @@
         "moduleDigest": "fdd2ca8b3cb85d50694f874bbd3f1fba86640bd9c97be02613b46c5e088e4a26",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -2881,6 +3229,8 @@
         "moduleDigest": "fdd2ca8b3cb85d50694f874bbd3f1fba86640bd9c97be02613b46c5e088e4a26",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -2896,6 +3246,8 @@
         "moduleDigest": "fdd2ca8b3cb85d50694f874bbd3f1fba86640bd9c97be02613b46c5e088e4a26",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -2917,6 +3269,8 @@
         "moduleDigest": "ad33edf29865662ee77057ef08f240d371cdcc14e3bb5266d3107210fc2b9762",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -2932,6 +3286,8 @@
         "moduleDigest": "ad33edf29865662ee77057ef08f240d371cdcc14e3bb5266d3107210fc2b9762",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -2947,6 +3303,8 @@
         "moduleDigest": "ad33edf29865662ee77057ef08f240d371cdcc14e3bb5266d3107210fc2b9762",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -2962,6 +3320,8 @@
         "moduleDigest": "ad33edf29865662ee77057ef08f240d371cdcc14e3bb5266d3107210fc2b9762",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -2983,6 +3343,8 @@
         "moduleDigest": "5d7c2f9b486181a1a3296f1d103fb9ba14199cc5d473e47f219f0ed9f40b774a",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -2998,6 +3360,8 @@
         "moduleDigest": "5d7c2f9b486181a1a3296f1d103fb9ba14199cc5d473e47f219f0ed9f40b774a",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -3013,6 +3377,8 @@
         "moduleDigest": "5d7c2f9b486181a1a3296f1d103fb9ba14199cc5d473e47f219f0ed9f40b774a",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -3028,6 +3394,8 @@
         "moduleDigest": "5d7c2f9b486181a1a3296f1d103fb9ba14199cc5d473e47f219f0ed9f40b774a",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -3049,6 +3417,8 @@
         "moduleDigest": "01a57604e39a03c22ccd93735ddd9ed44b881ce454879c0bba1f565fd7b70841",
         "passed": true,
         "verdicts": [
+          "G4/TIMING=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -3064,6 +3434,8 @@
         "moduleDigest": "01a57604e39a03c22ccd93735ddd9ed44b881ce454879c0bba1f565fd7b70841",
         "passed": true,
         "verdicts": [
+          "G4/TIMING=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -3079,6 +3451,8 @@
         "moduleDigest": "01a57604e39a03c22ccd93735ddd9ed44b881ce454879c0bba1f565fd7b70841",
         "passed": true,
         "verdicts": [
+          "G4/TIMING=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -3094,6 +3468,8 @@
         "moduleDigest": "01a57604e39a03c22ccd93735ddd9ed44b881ce454879c0bba1f565fd7b70841",
         "passed": true,
         "verdicts": [
+          "G4/TIMING=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -3115,6 +3491,8 @@
         "moduleDigest": "2a86f5569b11e183f7dc3d64162afeab7aeefa33fbd6a4eea032aa52c8c549c3",
         "passed": true,
         "verdicts": [
+          "G4/TIMING=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -3130,6 +3508,8 @@
         "moduleDigest": "2a86f5569b11e183f7dc3d64162afeab7aeefa33fbd6a4eea032aa52c8c549c3",
         "passed": true,
         "verdicts": [
+          "G4/TIMING=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -3145,6 +3525,8 @@
         "moduleDigest": "2a86f5569b11e183f7dc3d64162afeab7aeefa33fbd6a4eea032aa52c8c549c3",
         "passed": true,
         "verdicts": [
+          "G4/TIMING=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -3160,6 +3542,8 @@
         "moduleDigest": "2a86f5569b11e183f7dc3d64162afeab7aeefa33fbd6a4eea032aa52c8c549c3",
         "passed": true,
         "verdicts": [
+          "G4/TIMING=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -3181,6 +3565,8 @@
         "moduleDigest": "6cf941006997b0750c73bf57f6b836326261ecf8b3e952977a15343b598a71fe",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -3196,6 +3582,8 @@
         "moduleDigest": "6cf941006997b0750c73bf57f6b836326261ecf8b3e952977a15343b598a71fe",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -3211,6 +3599,8 @@
         "moduleDigest": "6cf941006997b0750c73bf57f6b836326261ecf8b3e952977a15343b598a71fe",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -3226,6 +3616,8 @@
         "moduleDigest": "6cf941006997b0750c73bf57f6b836326261ecf8b3e952977a15343b598a71fe",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -3247,6 +3639,8 @@
         "moduleDigest": "584aa7fb6b325be53e734e12fd5292061bf5d211e0d22372682a6b7a09fe8095",
         "passed": true,
         "verdicts": [
+          "G4/TIMING=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -3262,6 +3656,8 @@
         "moduleDigest": "584aa7fb6b325be53e734e12fd5292061bf5d211e0d22372682a6b7a09fe8095",
         "passed": true,
         "verdicts": [
+          "G4/TIMING=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -3277,6 +3673,8 @@
         "moduleDigest": "584aa7fb6b325be53e734e12fd5292061bf5d211e0d22372682a6b7a09fe8095",
         "passed": true,
         "verdicts": [
+          "G4/TIMING=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -3292,6 +3690,8 @@
         "moduleDigest": "584aa7fb6b325be53e734e12fd5292061bf5d211e0d22372682a6b7a09fe8095",
         "passed": true,
         "verdicts": [
+          "G4/TIMING=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -3313,6 +3713,8 @@
         "moduleDigest": "485df428a3dcfc80725ee97a45ad7ba54ec16f6a8a4c5e758664765a1774b665",
         "passed": true,
         "verdicts": [
+          "G4/TIMING=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -3328,6 +3730,8 @@
         "moduleDigest": "485df428a3dcfc80725ee97a45ad7ba54ec16f6a8a4c5e758664765a1774b665",
         "passed": true,
         "verdicts": [
+          "G4/TIMING=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -3343,6 +3747,8 @@
         "moduleDigest": "485df428a3dcfc80725ee97a45ad7ba54ec16f6a8a4c5e758664765a1774b665",
         "passed": true,
         "verdicts": [
+          "G4/TIMING=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -3358,6 +3764,8 @@
         "moduleDigest": "485df428a3dcfc80725ee97a45ad7ba54ec16f6a8a4c5e758664765a1774b665",
         "passed": true,
         "verdicts": [
+          "G4/TIMING=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -3379,6 +3787,8 @@
         "moduleDigest": "a9d50e7536c26ce51a9a5b43b6f77359bd9fb087864c56c2e3839336cbe5c3a8",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -3394,6 +3804,8 @@
         "moduleDigest": "a9d50e7536c26ce51a9a5b43b6f77359bd9fb087864c56c2e3839336cbe5c3a8",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -3409,6 +3821,8 @@
         "moduleDigest": "a9d50e7536c26ce51a9a5b43b6f77359bd9fb087864c56c2e3839336cbe5c3a8",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -3424,6 +3838,8 @@
         "moduleDigest": "a9d50e7536c26ce51a9a5b43b6f77359bd9fb087864c56c2e3839336cbe5c3a8",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -3445,6 +3861,8 @@
         "moduleDigest": "d9f63b6c58d8c8f14810bcb81e304d922f7a54c1d7a806f1a178c625682644e1",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -3460,6 +3878,8 @@
         "moduleDigest": "d9f63b6c58d8c8f14810bcb81e304d922f7a54c1d7a806f1a178c625682644e1",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -3475,6 +3895,8 @@
         "moduleDigest": "d9f63b6c58d8c8f14810bcb81e304d922f7a54c1d7a806f1a178c625682644e1",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"
@@ -3490,6 +3912,8 @@
         "moduleDigest": "d9f63b6c58d8c8f14810bcb81e304d922f7a54c1d7a806f1a178c625682644e1",
         "passed": true,
         "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
           "G3/THEME-OK=pass",
           "G3/THEME-GUARD-OK=pass",
           "G20/COL-OK=pass"

@@ -1,4 +1,4 @@
-import { matrixIssue } from './matrix.ts'
+import { publicationIssue } from './matrix.ts'
 import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { manifestSchema, HOST_PACKAGES, touchesPackages } from '@framegantry/schema'
@@ -325,14 +325,14 @@ export const g25: Gate = {
     for (const r of reports) {
       const issue =
         reports.filter((other) => other.componentId === r.componentId && other.version === r.version).length === 1
-          ? matrixIssue(r.runs, false)
+          ? publicationIssue(r.runs, false, ctx.componentDirs?.[r.componentId])
           : 'duplicate report'
       if (issue && issue !== 'failed run') {
         out.push(
           makeVerdict({
             gateId: 'G25',
             ruleId: 'G25/PUB-CONTRACT-COVERAGE',
-            status: issue === 'missing runtime evidence' ? 'needs-evidence' : 'block',
+            status: issue.startsWith('missing') || issue.startsWith('cannot') ? 'needs-evidence' : 'block',
             objectKind: 'component',
             objectId: r.componentId + '@' + r.version,
             field: 'contractTests[].runs[]',

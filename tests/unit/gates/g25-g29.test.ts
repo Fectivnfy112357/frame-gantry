@@ -173,7 +173,7 @@ const blocks = (vs: any[]) => vs.filter((v) => v.status === 'block').map((v) => 
 
 test('GR-G25-01 合法组件入库：所有输入齐备 → 只有 PUB-OK pass', () => {
   const c = mkCase('ok', { indexMode: 'good' })
-  const vs = run25(c)
+  const vs = run25(c, { publish: { ...publishAll(), contractTests: samplePublish(c.dir).contractTests } })
   assert.deepEqual(blocks(vs), [])
   assert.ok(has(vs, 'G25/PUB-OK', 'pass'), JSON.stringify(vs))
 })
@@ -285,7 +285,11 @@ const run29 = (over: any = {}) =>
     workDir: root,
     overrides: { forced: [], waivers: [], envDrift: false },
     artifact: { themeResolved: { id: 'dark-grid', tokens: G29_TOKENS } },
-    publish: samplePublish(over.root ?? root),
+    publish:
+      over.publish ??
+      (over.root
+        ? samplePublish(over.root)
+        : { contractTests: JSON.parse(readFileSync(join(root, 'components/registry/contract-tests.json'), 'utf8')) }),
     componentDirs: {},
     ...over
   }) as Array<{ ruleId: string; status: string }>
@@ -408,7 +412,11 @@ test('GN-G29-REPORT 缺运行证据不能放行', () => {
   assert.ok(has(run29({ publish: undefined }), 'G29/PUB-THEME-EVIDENCE', 'needs-evidence'))
 })
 test('GT-G29-PIXELS 主题变化但目标像素不变', () => {
-  const publish = samplePublish(root)
+  const publish = {
+    contractTests: JSON.parse(
+      readFileSync(join(root, 'components/registry/contract-tests.json'), 'utf8')
+    ) as ReturnType<typeof samplePublish>['contractTests']
+  }
   for (const side of ['pass', 'fail']) {
     const pixels = fixture('g29/must-' + side + '/pixels.json')
     for (const run of publish.contractTests[0]!.runs)
@@ -424,7 +432,7 @@ test('GT-G25-CROSS 对角线与换名重复输入均阻断', () => {
   assert.equal(selected('pass').length, 4)
   for (const runs of [
     selected('fail'),
-    sampleRuns().map((r) => ({ ...r, sceneDigest: '0'.repeat(64) })),
+    sampleRuns().map((r) => ({ ...r, sceneDigest: 'b'.repeat(64) })),
     sampleRuns().map((r) => ({ ...r, contentDigest: 'a'.repeat(64) }))
   ]) {
     const publish = publishAll()
@@ -445,4 +453,14 @@ test('GT-G29-04 override 缺 reason → 记录项 warn，不阻断', () => {
 
 test('GN-G29-THEME 没有解析后的主题 → needs-evidence', () => {
   assert.ok(has(run29({ artifact: undefined }), 'G29/PUB-NO-THEME', 'needs-evidence'))
+})
+
+test('GT-G25-STALE 同一版本源码变更后 G25 与 G29 拒绝旧报告', () => {
+  const c = mkCase('stale-module', { indexMode: 'good' })
+  const publish = { ...publishAll(), contractTests: samplePublish(c.dir).contractTests }
+  writeFileSync(join(c.comp, 'src/index.ts'), 'export default {mount(){return 42}}')
+  assert.ok(has(run25(c, { publish }), 'G25/PUB-CONTRACT-COVERAGE', 'block'))
+  assert.ok(has(run29({ root: c.dir, publish }), 'G29/PUB-THEME-EVIDENCE', 'block'))
+  for (const run of publish.contractTests[0]!.runs) run.moduleDigest = '0'.repeat(64)
+  assert.ok(has(run25(c, { publish }), 'G25/PUB-CONTRACT-COVERAGE', 'needs-evidence'))
 })

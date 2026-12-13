@@ -1,6 +1,5 @@
 import { spawnSync } from 'node:child_process'
 import { join } from 'node:path'
-import { WARN_RULE_WHITELIST } from '@framegantry/schema'
 import { makeVerdict } from '../index.ts'
 import type { Gate, GateContext } from '../index.ts'
 
@@ -34,8 +33,18 @@ export function runLint(
     findings?: LintFindingShape[]
     _meta?: { version?: string }
   }
+  if (typeof parsed.ok !== 'boolean' || !Number.isInteger(parsed.errorCount) || !Number.isInteger(parsed.warningCount))
+    throw new Error('invalid lint observation')
+  if (
+    parsed.errorCount! < 0 ||
+    parsed.warningCount! < 0 ||
+    (!parsed.ok && parsed.errorCount === 0) ||
+    !Array.isArray(parsed.findings) ||
+    parsed.warningCount !== parsed.findings.filter((f) => (f.severity ?? f.level) === 'warning').length
+  )
+    throw new Error('inconsistent lint counts')
   return {
-    ok: parsed.ok ?? true,
+    ok: parsed.ok,
     errorCount: parsed.errorCount ?? 0,
     warningCount: parsed.warningCount ?? 0,
     findings: parsed.findings ?? [],
@@ -51,9 +60,7 @@ export const g07: Gate = {
     const out = []
     let result: ReturnType<typeof runLint>
     try {
-      result = ctx.lintStub
-        ? { ok: true, errorCount: 0, warningCount: 0, findings: [], version: 'stub' }
-        : runLint(ctx.root, ctx.workDir)
+      result = runLint(ctx.toolchainRoot ?? ctx.root, ctx.workDir)
     } catch (err) {
       return [
         makeVerdict({
@@ -118,15 +125,23 @@ export const g07: Gate = {
         })
       )
     }
-    if (result.warningCount > 0 && out.length === 0) {
+    for (const f of result.findings) {
+      if ((f.severity ?? f.level) !== 'warning') continue
+      const rule = f.rule ?? f.code
+      if (!rule || !(ALLOWED_LINT_WARNINGS as readonly string[]).includes(rule)) continue
       out.push(
         makeVerdict({
           gateId: 'G7',
-          ruleId: 'G7/LINT-WARN-GPU-STALL',
+          ruleId:
+            rule === 'favicon_404'
+              ? 'G7/LINT-WARN-FAVICON'
+              : rule === 'pcfsoft_deprecated'
+                ? 'G7/LINT-WARN-PCF'
+                : 'G7/LINT-WARN-GPU-STALL',
           status: 'warn',
           objectKind: 'project',
           objectId: ctx.project.id,
-          current: String(result.warningCount) + ' whitelisted warnings',
+          current: rule,
           limit: '0 non-whitelisted warnings',
           measuredBy: 'hyperframes@' + result.version,
           stage: 'A',
@@ -149,7 +164,6 @@ export const g07: Gate = {
           inputTrust: ['X']
         })
       )
-    void WARN_RULE_WHITELIST
     return out
   }
 }

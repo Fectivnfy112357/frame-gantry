@@ -30,9 +30,6 @@ export function dither(src: RasterImage, palette: readonly string[], opts: Dithe
   if (!(opts.strength >= 0 && opts.strength <= 1)) {
     throw new RasterError('E_RASTER_DITHER', 'strength must be within [0,1], got ' + String(opts.strength))
   }
-  if (opts.mode === 'diffusion') {
-    throw new RasterError('E_RASTER_NOT_IMPLEMENTED', 'dither mode "diffusion" is not implemented in this build')
-  }
   if (!Array.isArray(palette) || palette.length === 0) {
     throw new RasterError('E_RASTER_PALETTE', 'dither needs a palette (run quantize first)')
   }
@@ -41,6 +38,36 @@ export function dither(src: RasterImage, palette: readonly string[], opts: Dithe
   const amp = opts.strength * 48
   const out = cloneImage(src)
   const r = rect ?? { x: 0, y: 0, w: src.width, h: src.height }
+  if (opts.mode === 'diffusion') {
+    // 两行误差缓存仅在本次调用内有效，透明像素不参与传播。
+    const row = () => new Float64Array((r.w + 2) * 3)
+    let current = row(),
+      next = row()
+    for (let y = r.y; y < r.y + r.h; y++) {
+      for (let x = r.x; x < r.x + r.w; x++) {
+        const p = pixelAt(src, x, y)
+        if (!p[3]) continue
+        const k = (x - r.x + 1) * 3
+        const rr = clamp(p[0] + current[k]!),
+          gg = clamp(p[1] + current[k + 1]!),
+          bb = clamp(p[2] + current[k + 2]!)
+        const color = pal[nearest(pal, rr, gg, bb, 'rgb')]!
+        setPixel(out, x, y, [color.r, color.g, color.b, p[3]])
+        for (const [channel, error] of [rr - color.r, gg - color.g, bb - color.b].entries()) {
+          const i = k + channel,
+            e = (error * opts.strength) / 16
+          current[i + 3] = current[i + 3]! + 7 * e
+          next[i - 3] = next[i - 3]! + 3 * e
+          next[i] = next[i]! + 5 * e
+          next[i + 3] = next[i + 3]! + e
+        }
+      }
+      const previous = current
+      current = next
+      next = previous.fill(0)
+    }
+    return out
+  }
   for (let y = r.y; y < r.y + r.h; y++) {
     for (let x = r.x; x < r.x + r.w; x++) {
       const p = pixelAt(src, x, y)

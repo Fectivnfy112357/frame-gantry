@@ -32,8 +32,8 @@
   },
   "timing": {},
   "randomness": {
-    "usesSeed": false,
-    "notes": "grain dot positions are a pure function of (index, frameIndex); no rng"
+    "usesSeed": true,
+    "notes": "grain uses the instance seed, pixel position and frame index"
   },
   "acceptance": {
     "maxStillFrames": 0,

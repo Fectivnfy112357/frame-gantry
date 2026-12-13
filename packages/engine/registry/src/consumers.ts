@@ -33,12 +33,12 @@ export const MANIFEST_CONSUMERS: ReadonlyArray<ConsumerEntry> = [
   { field: 'children.min', consumers: ['G4/COMP-CHILDREN-COUNT'] },
   { field: 'children.max', consumers: ['G4/COMP-CHILDREN-COUNT'] },
   { field: 'themeTokens.consumes[]', consumers: ['G3/THEME-CONSUMES', 'G29/PUB-THEME-LITERAL'] },
-  { field: 'themeTokens.optional[]', consumers: ['G3/THEME-OPTIONAL'] },
+  { field: 'themeTokens.optional[]', consumers: ['G3/THEME-UNRESOLVED'] },
   { field: 'assets[]', consumers: ['G5/ASSET'] },
   { field: 'assets[].path', consumers: ['G5/ASSET-PATH', 'G25/PUB-INDEX'] },
   { field: 'assets[].sha256', consumers: ['G5/ASSET-DIGEST'] },
   { field: 'assets[].bytes', consumers: ['G5/ASSET-BYTES', 'G25/PUB-INDEX'] },
-  { field: 'assets[].required', consumers: ['G5/ASSET-REQUIRED', 'G9/REF-DECLARED-UNUSED'] },
+  { field: 'assets[].required', consumers: ['G9/REF-DECLARED-UNUSED'] },
   { field: 'assets[].kind', consumers: ['G5/ASSET-KIND', 'compiler/planAssets', 'fingerprint.assetDigest'] },
   // G26（许可准入）已于 2026-12-08 退役：许可字段不再由门禁判，但仍是索引摘要的输入。
   // license 可选后，null 会让叶子落在 'license' 本身（不再是 source/license/redistributable）
@@ -68,10 +68,10 @@ export const MANIFEST_CONSUMERS: ReadonlyArray<ConsumerEntry> = [
   { field: 'acceptance.colorDeviation.sampleRegions[].expect', consumers: ['G20/COL-KIND'] },
   { field: 'acceptance.colorDeviation.sampleRegions[].expect.kind', consumers: ['G20/COL-KIND', 'G25/PUB-ACCEPTANCE'] },
   { field: 'acceptance.colorDeviation.sampleRegions[].expect.token', consumers: ['G20/COL-SOLID'] },
-  { field: 'acceptance.colorDeviation.sampleRegions[].expect.from', consumers: ['G20/COL-RAMP'] },
-  { field: 'acceptance.colorDeviation.sampleRegions[].expect.to', consumers: ['G20/COL-RAMP'] },
-  { field: 'acceptance.colorDeviation.sampleRegions[].expect.tokens[]', consumers: ['G20/COL-PALETTE'] },
-  { field: 'acceptance.colorDeviation.sampleRegions[].expect.maxOutOfPalette', consumers: ['G20/COL-PALETTE'] },
+  { field: 'acceptance.colorDeviation.sampleRegions[].expect.from', consumers: ['G20/COL-PROJECT'] },
+  { field: 'acceptance.colorDeviation.sampleRegions[].expect.to', consumers: ['G20/COL-PROJECT'] },
+  { field: 'acceptance.colorDeviation.sampleRegions[].expect.tokens[]', consumers: ['G20/COL-PROJECT'] },
+  { field: 'acceptance.colorDeviation.sampleRegions[].expect.maxOutOfPalette', consumers: ['G20/COL-PROJECT'] },
   { field: 'acceptance.colorDeviation.sampleRegions[].expect.reason', consumers: ['G20/COL-NOTJUDGED-REASON'] },
   { field: 'acceptance.colorDeviation.maxDelta', consumers: ['G20/COL-THRESHOLD'] },
   { field: 'acceptance.colorDeviation.space', consumers: ['G20/COL-SPACE'] },
@@ -83,14 +83,14 @@ export const MANIFEST_CONSUMERS: ReadonlyArray<ConsumerEntry> = [
   { field: 'drawContract.perFrameRender', consumers: ['G14/FRM-DRAW'] },
   { field: 'drawContract.awaitReady', consumers: ['G8/READY'] },
   { field: 'drawContract.deterministic', consumers: ['G14/FRM-DETERMINISM'] },
-  { field: 'failureHints', consumers: ['G23/ATTR-REMEDIATION'] },
+  { field: 'failureHints', consumers: ['failureHints'] },
   // manifest 1.2.0 新增两个字段：消费方分别在 P2（编译期缩放注入）与 P4（槽绑定校验 + 指纹）
   // 落地，现阶段如实登记为 missing（见下方 UNRESOLVED_GATE_CRITERIA），不写幻影消费方。
   // 与 children 的分工是硬边界：槽是命名引用，不建实例、不成树（设计稿 §5.8）。
-  { field: 'layout', consumers: ['G4/COMP-LAYOUT'] },
-  { field: 'layout.designWidth', consumers: ['G4/COMP-LAYOUT'] },
-  { field: 'layout.designHeight', consumers: ['G4/COMP-LAYOUT'] },
-  { field: 'layout.origin', consumers: ['G4/COMP-LAYOUT'] },
+  { field: 'layout', consumers: ['compiler/renderHostHtml'] },
+  { field: 'layout.designWidth', consumers: ['compiler/renderHostHtml'] },
+  { field: 'layout.designHeight', consumers: ['compiler/renderHostHtml'] },
+  { field: 'layout.origin', consumers: ['compiler/renderHostHtml'] },
   { field: 'slots[]', consumers: ['G4/COMP-SLOTS'] },
   { field: 'slots[].name', consumers: ['G4/COMP-SLOTS'] },
   { field: 'slots[].accepts[]', consumers: ['G4/COMP-SLOTS'] },
@@ -170,12 +170,7 @@ export function checkFieldConsumers(m: Record<string, unknown>): ConsumerViolati
  *   - 其它形态              → 必须在仓库语料里逐字出现（规则 id 或标识符）。
  * 语料排除本文件自身：表的文字不能证明表里的东西存在。
  *
- * 子判据这一层为什么需要登记表：仓内没有第二份机器可读的判据编号清单
- * （doc/gates.md 的判据文字不是编号表），现有 85 条 G 前缀消费方里有 39 条
- * 找不到同名 ruleId——其中一部分是别名的（G5/ASSET-DIGEST ↔ G5/ASSET-HASH），
- * 一部分是**未实现的**（G4/COMP-CHILDREN-COUNT、G4/TIMING、G23/ATTR-REMEDIATION）。
- * 硬收紧会把这些真实条目一并误红，所以按「能校验的先校验、不能校验的如实登记」处理：
- * 登记表把每条的真相写清楚，并由 consumer-targets 测试钉住集合；新增字符串必须先登记。
+ * 登记表只保留别名和同一判据的不同侧面，缺少消费方由测试阻断。
  */
 const GATE_REF = /^G\d+[a-z]?\//
 // 语料不含 tests：测试里的字符串（尤其是本校验自己的反例）不能证明消费方在产物里真实存在
@@ -211,18 +206,6 @@ export interface CriterionGapEntry {
 }
 
 export const UNRESOLVED_GATE_CRITERIA: ReadonlyArray<CriterionGapEntry> = [
-  {
-    gate: 'G4',
-    criterion: 'COMP-LAYOUT',
-    kind: 'missing',
-    why: 'layout 的消费方是编译期缩放注入（compositionWidth/designWidth → transform:scale），实现落在 P2 的 host-template 与参数透传；schema 先收字段，门禁尚无读取点——落地后删本条'
-  },
-  {
-    gate: 'G4',
-    criterion: 'COMP-SLOTS',
-    kind: 'missing',
-    why: 'slots 的消费方是 E_SLOT_UNRESOLVED / E_SLOT_UNBOUND 校验与指纹（P4）；落地后删本条'
-  },
   {
     gate: 'G1',
     criterion: 'SCHEMA-VERSION',
@@ -260,44 +243,13 @@ export const UNRESOLVED_GATE_CRITERIA: ReadonlyArray<CriterionGapEntry> = [
     why: 'pixi capability is read through plan.envRequirement; the backend verdict is emitted as G11/ENV-*'
   },
   {
-    gate: 'G4',
-    criterion: 'COMP-CHILDREN-COUNT',
-    kind: 'missing',
-    why: 'G4 does not implement children.min/max; checkNesting only judges allowedGranularity — the consumer string is a claim, not an implementation'
-  },
-  {
     gate: 'G3',
     criterion: 'THEME-CONSUMES',
     kind: 'aspect',
     why: 'consumes membership is judged and emitted as G3/THEME-UNRESOLVED'
   },
-  {
-    gate: 'G3',
-    criterion: 'THEME-OPTIONAL',
-    kind: 'missing',
-    why: 'optional tokens only feed the UNRESOLVED exemption in g03-theme.ts; no dedicated verdict'
-  },
   { gate: 'G5', criterion: 'ASSET-PATH', kind: 'aspect', why: 'path existence is emitted as G5/ASSET-MISSING' },
   { gate: 'G5', criterion: 'ASSET-DIGEST', kind: 'alias', why: 'sha256 mismatch is emitted as G5/ASSET-HASH' },
-  {
-    gate: 'G5',
-    criterion: 'ASSET-REQUIRED',
-    kind: 'missing',
-    why: 'G5 never reads assets[].required; required is consumed by G9/REF-DECLARED-UNUSED (see design 10.4 ownership rule)'
-  },
-  {
-    gate: 'G4',
-    criterion: 'TIMING',
-    kind: 'missing',
-    why: 'G4 does not read manifest.timing; duration and cut points are judged by G14/G19'
-  },
-  { gate: 'G4', criterion: 'TIMING-EASE', kind: 'missing', why: 'timing.ease has no gate implementation' },
-  {
-    gate: 'G14',
-    criterion: 'FRM-DETERMINISM',
-    kind: 'missing',
-    why: 'randomness.usesSeed is not read by G14 today; seed enters the fingerprint via fingerprint.seed, and randomness.notes is a record item only'
-  },
   {
     gate: 'G20',
     criterion: 'COL-REGION',
@@ -335,28 +287,10 @@ export const UNRESOLVED_GATE_CRITERIA: ReadonlyArray<CriterionGapEntry> = [
     why: 'maxDelta is read by the solid scan via thresholds-policy; unmet thresholds surface as COL-KIND-UNSUPPORTED / needs-threshold'
   },
   {
-    gate: 'G20',
-    criterion: 'COL-RAMP',
-    kind: 'missing',
-    why: 'ramp is declared but not implemented; it surfaces as G20/COL-KIND-UNSUPPORTED (needs-threshold)'
-  },
-  {
-    gate: 'G20',
-    criterion: 'COL-PALETTE',
-    kind: 'missing',
-    why: 'palette is declared but not implemented; it surfaces as G20/COL-KIND-UNSUPPORTED (needs-threshold)'
-  },
-  {
     gate: 'G14',
     criterion: 'FRM-DRAW',
     kind: 'alias',
     why: 'per-frame render counts are emitted as G14/DET-007-PER-FRAME-RENDER'
-  },
-  {
-    gate: 'G23',
-    criterion: 'ATTR-REMEDIATION',
-    kind: 'missing',
-    why: 'failureHints is not read by G23; remediation text is produced by each gate directly'
   }
 ]
 

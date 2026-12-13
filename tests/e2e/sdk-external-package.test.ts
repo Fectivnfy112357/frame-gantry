@@ -73,7 +73,12 @@ test(
       )
       assert.equal(api.status, 0, api.stderr)
       const keys = JSON.parse(api.stdout)
-      assert.ok(keys.includes('compileAssembly') && keys.includes('renderArtifact'))
+      assert.ok(
+        keys.includes('compileAssembly') &&
+          keys.includes('renderArtifact') &&
+          keys.includes('runAssembly') &&
+          keys.includes('auditPublication')
+      )
       for (const key of ['run', 'compile', 'defineProject', 'renderFilm']) assert.ok(!keys.includes(key))
       const sdkRoot = join(projectRoot, 'node_modules/@framegantry/sdk')
       for (const path of [
@@ -106,10 +111,15 @@ test(
       assert.equal(summary.negativesRejected, 4)
       const rendered = spawnSync(
         join(projectRoot, 'node_modules/.bin/framegantry'),
-        ['render', '--assembly', 'assembly.json', '--format', 'mp4', '--out', 'out/render', '--json'],
+        ['render', '--check', '--assembly', 'assembly.json', '--format', 'mp4', '--out', 'out/render', '--json'],
         { cwd: projectRoot, encoding: 'utf8', timeout: 180000 }
       )
-      assert.equal(rendered.status, 12, rendered.stderr)
+      assert.equal(rendered.status, 12, rendered.stderr + rendered.stdout.slice(-2400))
+      const checks = JSON.parse(rendered.stdout).verdicts
+      for (const id of ['G7', 'G11', 'G14', 'G17']) {
+        const hits = checks.filter((v: { gateId: string }) => v.gateId === id)
+        assert.ok(hits.length && hits.every((v: { status: string }) => v.status === 'pass'), JSON.stringify(hits))
+      }
       assert.equal(JSON.parse(rendered.stdout).frames, 24)
       const outputDir = join(projectRoot, 'out/render')
       assert.equal(

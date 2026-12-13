@@ -1,3 +1,4 @@
+import { currentComponentDigest } from '@framegantry/compiler'
 import type { ContractTestRun } from '@framegantry/schema'
 
 export function matrixIssue(runs: ContractTestRun[], comparePixels: boolean) {
@@ -6,7 +7,7 @@ export function matrixIssue(runs: ContractTestRun[], comparePixels: boolean) {
   const cells = new Set(runs.map((r) => JSON.stringify([r.theme, r.subject])))
   if (themes.size < 2 || subjects.size < 2 || cells.size !== runs.length || cells.size !== themes.size * subjects.size)
     return 'incomplete or duplicate theme/content pairs'
-  const valid = (s: unknown) => typeof s === 'string' && /^[0-9a-f]{64}$/.test(s)
+  const valid = (s: unknown) => typeof s === 'string' && /^[0-9a-f]{64}$/.test(s) && !/^0+$/.test(s)
   if (
     runs.some(
       (r) =>
@@ -39,4 +40,15 @@ export function matrixIssue(runs: ContractTestRun[], comparePixels: boolean) {
     if (comparePixels && new Set(matching.map((r) => r.pixelDigest)).size < 2) return 'unchanged pixels'
   }
   return runs.some((r) => r.passed !== true) ? 'failed run' : null
+}
+
+export function publicationIssue(runs: ContractTestRun[], comparePixels: boolean, dir: string | undefined) {
+  const issue = matrixIssue(runs, comparePixels)
+  if (issue) return issue
+  if (!dir) return 'missing component build'
+  try {
+    return currentComponentDigest(dir) === runs[0]!.moduleDigest ? null : 'stale component build'
+  } catch (error) {
+    return 'cannot rebuild component: ' + String(error)
+  }
 }

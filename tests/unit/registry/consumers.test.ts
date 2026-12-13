@@ -157,5 +157,5 @@ test('UT-G25-CONSUMER-GAPS 登记表本身：条数、键唯一、理由可读�
     assert.ok(g.why.trim().length > 10, g.gate + '/' + g.criterion + ' needs a reason')
   }
   const missing = UNRESOLVED_GATE_CRITERIA.filter((g) => g.kind === 'missing').length
-  assert.ok(missing > 0, '缺口类必须写明（这是欠账清单，不是放行）')
+  assert.equal(missing, 0, 'missing consumers must be implemented')
 })

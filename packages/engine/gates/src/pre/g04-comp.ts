@@ -1,3 +1,4 @@
+import { EASE_NAMES } from '@framegantry/det'
 import { readFileSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import {
@@ -100,6 +101,86 @@ export const g04: Gate = {
           })
         )
         continue
+      }
+      const base = {
+        gateId: 'G4',
+        stage: 'A',
+        objectKind: 'component',
+        objectId: c.instancePath,
+        inputTrust: ['B', 'D'],
+        evidence: 'manifest.json + plan.components'
+      } as const
+      const details = { ...base, inputTrust: [...base.inputTrust] }
+      const count = plan.components.filter((child) => child.parent === c.instancePath).length
+      if (
+        m.children &&
+        ((m.children.min !== undefined && count < m.children.min) ||
+          (m.children.max !== undefined && count > m.children.max))
+      ) {
+        out.push(
+          makeVerdict({
+            ...details,
+            ruleId: 'G4/COMP-CHILDREN-COUNT',
+            status: 'block',
+            field: 'children',
+            current: String(count),
+            limit: JSON.stringify(m.children),
+            remediation: 'adjust direct children to match the declared range'
+          })
+        )
+      }
+      const declared = m.timing?.durationFrames
+      const duration = c.endFrame - c.startFrame
+      if (declared !== undefined) {
+        const invalid =
+          !Number.isSafeInteger(declared) || declared <= 0 || duration <= 0 || duration !== Math.trunc(duration)
+        out.push(
+          makeVerdict({
+            ...details,
+            ruleId: 'G4/TIMING',
+            status: invalid ? 'block' : 'pass',
+            field: 'timing.durationFrames',
+            current: String(duration),
+            limit: 'positive frame count, nominal ' + declared,
+            remediation: 'use a positive integral duration'
+          })
+        )
+      }
+      const allowed = m.timing?.ease
+      const requested = ctx.slotsByPath?.[c.instancePath]?.ease
+      if (
+        allowed &&
+        (allowed.some((e) => !(EASE_NAMES as readonly string[]).includes(e)) ||
+          (requested !== undefined && (!allowed.includes(String(requested)) || typeof requested !== 'string')))
+      ) {
+        out.push(
+          makeVerdict({
+            ...details,
+            ruleId: 'G4/TIMING-EASE',
+            status: 'block',
+            field: 'timing.ease',
+            current: JSON.stringify({ allowed, requested }),
+            limit: EASE_NAMES.join(','),
+            remediation: 'select a supported easing declared by the component'
+          })
+        )
+      }
+      const slots = m.slots ?? []
+      if (
+        slots.some((slot) => !slot.name.trim() || !slot.accepts.length) ||
+        new Set(slots.map((slot) => slot.name)).size !== slots.length
+      ) {
+        out.push(
+          makeVerdict({
+            ...details,
+            ruleId: 'G4/COMP-SLOTS',
+            status: 'block',
+            field: 'slots',
+            current: JSON.stringify(slots),
+            limit: 'unique names with accepted types',
+            remediation: 'declare each named slot once and provide accepted granularities'
+          })
+        )
       }
       for (const v of checkManifestFields(m as unknown as Record<string, unknown>)) {
         out.push(

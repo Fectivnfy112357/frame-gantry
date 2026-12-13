@@ -6,6 +6,12 @@
   "modality": "pixi",
   "inputs": [
     {
+      "name": "mode",
+      "type": "enum",
+      "required": false,
+      "enum": ["ordered", "diffusion", "ramp"]
+    },
+    {
       "name": "strength",
       "type": "number",
       "required": false,

@@ -65,4 +65,19 @@ test('GT-G20-PROJECT 渐变及限色取最差帧，不把空像素当证据', as
   png.data.set(Array(3).fill([15, 23, 42, 255]).flat())
   save(1)
   assert.equal((await run())[0]?.status, 'pass')
+
+  region.expect = { kind: 'solid', token: 'color.surface' }
+  const partial = await g20.run({
+    root: process.cwd(),
+    workDir: 'out/gates/project-colors',
+    project: { id: 'p', theme: { base: 'dark-grid' } },
+    manifestSet: new Map([['shot.x@1', { acceptance: { colorDeviation: { sampleRegions: [region] } } }]]),
+    plan: {
+      components: [{ id: 'shot.x', version: '1', startFrame: 0, endFrame: 3 }],
+      thresholds: { colorMaxDelta: 1 }
+    },
+    frameStats: [{ frame: 0 }],
+    regionStats: [{ key: 'shot.x@1#sample', framesJudged: 1, worstRatio: 0, worstFrame: 0, worstMeanDelta: 0 }]
+  } as never)
+  assert.equal(partial[0]?.status, 'needs-evidence')
 })

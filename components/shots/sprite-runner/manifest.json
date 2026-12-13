@@ -34,8 +34,8 @@
     "cutPointsDeclared": []
   },
   "randomness": {
-    "usesSeed": true,
-    "notes": "sprite sheet cells are drawn deterministically; the seed drives tile twinkle only"
+    "usesSeed": false,
+    "notes": "sprite and tile positions use the current frame and map data"
   },
   "acceptance": {
     "maxStillFrames": 0,
