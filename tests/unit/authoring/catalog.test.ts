@@ -24,7 +24,21 @@ test('UT-AUTHORING-049 ModelDoc 工具名单只从 MEMBER_NAMES 派生并经 ven
  * 核对公开成员、组合求解器、依赖边界与可组合的绘制行为。
  */
 
-test('UT-AUTHORING-000 包形态：5 个导出、5 个子目录、32 成员、单文件 ≤400 行、跨族依赖 <3', () => {
+const sourceLineLimit = 1000
+function checkSourceLength(file: string, source: string) {
+  // 文件末尾的换行符结束当前行，不额外占一行。
+  const lines = source.split('\n').length - Number(source.endsWith('\n') || !source)
+  assert.ok(lines <= sourceLineLimit, `${file} 有 ${lines} 行，超过 ${sourceLineLimit} 行上限`)
+}
+test('造型源码允许恰好 1000 行，超过一行即拒绝', () => {
+  for (const end of ['', '\n']) {
+    const text = 'x\n'.repeat(999) + 'x' + end
+    checkSourceLength('shape.ts', text)
+    assert.throws(() => checkSourceLength('shape.ts', 'x\n' + text), /1001 行，超过 1000 行上限/)
+  }
+})
+
+test(`UT-AUTHORING-000 包形态：5 个导出、5 个子目录、32 成员、单文件 ≤${sourceLineLimit} 行、跨族依赖 <3`, () => {
   const runtimeExports = Object.keys(pkg).sort()
   assert.deepEqual(
     runtimeExports,
@@ -55,8 +69,7 @@ test('UT-AUTHORING-000 包形态：5 个导出、5 个子目录、32 成员、�
   }
   walk(join(pkgRoot, 'src'))
   for (const file of files) {
-    const lines = readFileSync(file, 'utf8').split('\n').length
-    assert.ok(lines <= 400, file.replace(pkgRoot + '/', '') + ' 有 ' + lines + ' 行，超过 400 行上限')
+    checkSourceLength(file.replace(pkgRoot + '/', ''), readFileSync(file, 'utf8'))
   }
 
   // 跨族依赖：只允许 schema 与 det

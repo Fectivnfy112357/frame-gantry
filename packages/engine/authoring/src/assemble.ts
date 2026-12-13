@@ -1,5 +1,5 @@
 /**
- * `stageAssemble`：三维侧的装配 solver（从 solve.ts 拆出，单文件保持 ≤400 行）。
+ * `stageAssemble` 负责三维装配求解。
  *
  * 它只做一件事：把 StageDoc 里的构件、阵列、材质档与灯光骨架**按固定顺序**展开成盒体与变换。
  * 装配在 `scene3d`，这里只产出显式几何与变换列表——不在 authoring 里再造一份场景图。
