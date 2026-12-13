@@ -92,6 +92,34 @@ test('拱廊、晶体虹膜与自适应采样经真实 Pixi 挂载保持 Node �
     alignment: 'left'
   })
 })
+test('无检查预览拒绝中途绘制失败，保留发生错误的实例和帧号', async () => {
+  const { cwd, root } = fixture(
+    { subject: 'eye', width: 128, height: 128 },
+    `export default {mount(){},drawAt(ctx){if(ctx.frameIndex===1)throw new Error("draw interrupted")}}`
+  )
+  const doc = JSON.parse(readFileSync(join(cwd, 'assembly.json'), 'utf8'))
+  doc.composition.durationFrames = 3
+  const themeId = doc.theme.base
+  const scene = await compileAssembly(doc, {
+    root: cwd,
+    toolchainRoot: root,
+    themeId,
+    theme: loadTheme(cwd, themeId, root),
+    outDir: join(cwd, 'render')
+  })
+  await assert.rejects(runAssembly(scene), {
+    code: 'E_COMPONENT_DRAW',
+    cause: {
+      instance: 'figure',
+      component: doc.components[0].component.id,
+      frame: 1,
+      localFrame: 1,
+      code: null,
+      message: 'draw interrupted'
+    }
+  })
+})
+
 test('无检查预览拒绝非法透明度的挂载失败，合法纯黑画面可读回', async () => {
   for (const opacity of [2, 1]) {
     const { cwd, root } = fixture(

@@ -65,6 +65,10 @@ const eye = illustrate({ ...design, framing: 'eye', mood: 'joy', yaw: 20 })
 
 装配捕获时，即使未启用检查，`runAssembly` 和 `renderArtifact` 收到宿主的挂载失败记录也会抛出 `E_COMPONENT_MOUNT`。读取 `error.logPath` 查原始日志，完整的 `error.cause` 含 `instance`、`component`、`code`（无原始码时为 null）和 `message`。仅有聚合就绪失败时抛出 `E_PAGE_READY`，原因是失败列表。日志被截断时保留原因原文。捕获日志缺失不能证明页面成功就绪。
 
+宿主就绪后才调用组件绘制。捕获时组件 `drawAt` 或矢量绘制抛错，SDK 收到对应日志会抛出 `E_COMPONENT_DRAW`。例如在 `catch` 中检查 `error.code === 'E_COMPONENT_DRAW'`，从 `error.cause.frame` 读取全片帧，从 `error.cause.localFrame` 读取实例局部帧。其余字段与挂载失败相同。
+
+完整检查执行画面扫描后，输出目录的 `validate-scan.ndjson` 每行对应一帧。用零基帧号加一定位行，检查 `diffPrev`（RGB 绝对差均值）和 `diffRms`（均方根）。G19 通过记录中的 `localized` 与 `motion` 分别列出局部强变化和镜内连续运动。
+
 ## 根的顺序与合并规则
 
 **工程根 = 当前工作目录（`process.cwd()`），不是装配图文件所在目录**。

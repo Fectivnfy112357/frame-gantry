@@ -450,6 +450,8 @@ function bootstrap(
     // f 可以是**小数帧时**（子帧页）。整数键的查表（相机轨）必须落到帧号，
     // 而 ctx 的 frameIndex / filmTime 保留真实时间——四舍五入会把子帧渲染成同一整数帧。
     '  function drawAt(f) {',
+    // 时间线注册后可能先收到 seek。挂载与资源聚合完成后才允许触碰实例。
+    '    if (!window.__renderSdk.ready || !window.__renderSdk.ready.ok) return;',
     ...(subframe ? ['    /*FG_EXPOSURE_TIME*/'] : []),
     '    window.__renderSdk.frame = f;',
     '    var fk = Math.floor(f);',
@@ -458,11 +460,12 @@ function bootstrap(
     '      var active = f >= o.inst.s && f < o.inst.e;',
     '      o.el.style.visibility = active ? "visible" : "hidden";',
     '      if (!active) continue;',
-    '      o.draws++; o.vectors.forEach(function(draw){draw(f-o.inst.s)});',
-    '      window.__renderSdk.drawCounts[o.inst.p] = o.draws;',
     '      try {',
-    '        o.c.drawAt(ctxFor(o, f));',
-    '      } catch (err) { console.error("drawAt failed", k, err && err.message); }',
+    '        o.draws++; o.vectors.forEach(function(draw){draw(f-o.inst.s)});',
+    '        window.__renderSdk.drawCounts[o.inst.p] = o.draws;',
+    // 仅挂载的静态组件和托管矢量层可省略回调。显式提供的非函数仍应报告绘制失败。
+    '        if (o.c.drawAt !== undefined || typeof o.c.mount !== "function") o.c.drawAt(ctxFor(o, f));',
+    '      } catch (err) { console.error("__renderSdk:draw-failed " + JSON.stringify({instance:k,component:o.inst.cid,frame:f,localFrame:f-o.inst.s,code:err && typeof err.code === "string" ? err.code : null,message:String((err && err.message) || err)})); }',
     // 盒体效果前提被违反时，这一帧不许出——静默空画面不能进成片。
     '      if (FATAL) throw FATAL;',
     // 位姿在组件 drawAt 之后、render 之前应用——声明的相机轨迹赢过组件自设的相机（压成一行，贴住宿主行数预算）。

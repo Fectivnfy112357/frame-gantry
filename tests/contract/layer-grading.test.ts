@@ -84,6 +84,10 @@ test('CT 全片 LUT 在单段出片里真的生效（真 CLI + 真 Chrome + 真 
   ])
   const mp4 = join(root, outDir, 'out.mp4')
   assert.ok(existsSync(mp4), 'single-segment run must produce an mp4: ' + (res.stderr || '') + (res.stdout || ''))
+  assert.doesNotMatch(
+    readFileSync(join(root, outDir, 'hyperframes.log'), 'utf8'),
+    /drawAt failed|__renderSdk:draw-failed/
+  )
   const srcFrame = join(root, outDir, 'frames', 'frame_000001.png')
   assert.ok(existsSync(srcFrame), 'source frame must exist')
   const src = means(srcFrame)

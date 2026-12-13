@@ -13,6 +13,9 @@ SDK 新增 `illustrate` 输出 PNG。Pixi 组件挂载时用 `authoring.solve.il
 
 ### 装配与运行
 
+- 捕获期间组件绘制抛错时，SDK 抛出 `E_COMPONENT_DRAW`，包含全片帧和实例局部帧。开启检查时可在输出目录查看逐帧切点证据。短闪两端分别检查，硬切不再共享观测峰。
+- 音频归一化补偿限幅器的前瞻延迟。逐帧审片复用扫描行缓冲，保留原采样尺度与累加顺序。
+
 - CLI 和 SDK 接受 `qpa/1.1.0`。项目组件根写入 `roots.extras`。安装包提供 `framegantry` 命令、内置组件和主题。
 - `preflight` 编译并执行静态检查。`render` 默认输出 PNG 序列，`--format mp4` 追加封装，`--check` 启用完整开发检查。SDK 使用 `compileAssembly` 与 `runAssembly`，底层捕获接口为 `renderArtifact`。
 - `inspect` 与 `inspectFilm` 按需诊断成片。`describe` 查询支持范围，`checkDoc` 校验声明文档。
