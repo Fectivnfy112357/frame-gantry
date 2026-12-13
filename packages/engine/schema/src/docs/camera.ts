@@ -1,8 +1,8 @@
 /**
- * CameraDoc（D4；设计 §2.8.2 / §5.8）：虚拟相机 + 目标 + 阻尼 + 焦距 + 抖动。
+ * CameraDoc：虚拟相机 + 目标 + 阻尼 + 焦距 + 抖动。
  *
  * 它只描述镜头，不描述场景：`target.nodeId` 指向 RenderPlan 里的稳定节点标识
- * （P1 已加的 `PlanComponent.nodeId`），实例树不在本文件里。
+ * （已加的 `PlanComponent.nodeId`），实例树不在本文件里。
  *
  * **抖动的确定性**（第二批留下的登记项）：`shake` 必带 `seed`。抖动量由
  * (frame, seed) 决定的正弦叠加算出，不用 Math.random——同一文档两次出片必须逐位一致。
@@ -57,7 +57,7 @@ export const cameraDocSchema = z.strictObject({
   kind: z.literal('camera-plan'),
   id: z.string().min(1),
   schemaVersion: schemaVersionSchema,
-  // 铁律 3（设计稿 §2.8.2）：资产文档**必带** variants —— 允许空对象 {}，但不许省字段。
+  // 铁律 3：资产文档**必带** variants —— 允许空对象 {}，但不许省字段。
   // 省字段会让「这份文档没有变体」与「作者忘了写」不可区分，V 集合也就无从取数。
   variants: variantsSchema,
   rig: z.strictObject({

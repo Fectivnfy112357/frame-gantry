@@ -4,7 +4,7 @@ import { authoring, shapeSolve } from '@framegantry/authoring'
 import { inside, iouOf, maskOf, onGrid, polygonArea, square } from './helpers.ts'
 
 /**
- * N8：§3.13 的 14 行能力，13 项是 demo 新增、1 项（轮廓挖洞）注明是既有通道。
+ * 验证几何求解能力，包括轮廓挖洞。
  *
  * 每条能力都带**反例**：反例不是「再跑一个成功用例」，而是把该能力的机制拆掉后，
  * 断言必须失败的那一条（前缀仍是 UT-，因为红的是断言而不是门禁）。

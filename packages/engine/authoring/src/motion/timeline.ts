@@ -1,11 +1,11 @@
 /**
- * TimelineDoc 的求解器（D4；设计 §2.8.2 / §5.8 的 `solveTimeline`）。
+ * TimelineDoc 的求解器。
  *
  * 一份时间线可以绑到不同实例：文档里只有 `bind`（槽名），实例树在 RenderPlan。
  * 所以求解的产物是**值表**（轨道 id → 每帧值）与**绑定表**（轨道 id → 槽名），
  * 不含任何实例引用——这条分工对应 Unity 的 Timeline asset / instance 分离。
  *
- * 分级（D5）：整片值表是 **L2 有界烘焙**，过 `bakeBounded`。
+ * 分级：整片值表是 **L2 有界烘焙**，过 `bakeBounded`。
  * 超预算缺省明确拒绝；显式要降级时降成关键帧并写清 `errorBound`（禁止静默插值）。
  */
 import { ease } from '@framegantry/det'

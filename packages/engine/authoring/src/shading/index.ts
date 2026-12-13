@@ -1,4 +1,4 @@
-/** shading/ 的成员表：7 个（4 个 §7.2 候选 + 3 个 material/light）。描边不在这里：K-1 的 G-2 把它并入 form.offset。 */
+/** 明暗、材质与灯光的求解入口。轮廓描边复用 form.offset。 */
 import { celRamp, paletteRamp, paletteLock, CEL_RAMP_SPEC, PALETTE_RAMP_SPEC, PALETTE_LOCK_SPEC } from './ramp.ts'
 import { celShade, CEL_SHADE_SPEC } from './shade.ts'
 import {

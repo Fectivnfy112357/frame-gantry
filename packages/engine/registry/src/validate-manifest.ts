@@ -26,12 +26,12 @@ export function checkManifestFields(m: Record<string, unknown>): ManifestViolati
   return out
 }
 
-/** 码点数，不是 String.length（§4.3 G2 的设计决定）。 */
+/** 码点数，不是 String.length（槽位 的设计决定）。 */
 export function codePointLength(s: string): number {
   return [...s].length
 }
 
-/** G2：槽位与 inputs 的逐项裁决。溢出不得截断后继续。 */
+/** 槽位：槽位与 inputs 的逐项裁决。溢出不得截断后继续。 */
 export function checkInputs(
   inputs: InputSpec[],
   slots: Record<string, unknown> | undefined,

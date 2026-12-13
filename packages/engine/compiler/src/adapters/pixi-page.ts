@@ -1,7 +1,7 @@
 import type { PixiInstanceConfig } from './pixi.ts'
 
 /**
- * 页面侧 pixi 运行时（设计 §8.2 / §8.5）。
+ * 页面侧 pixi 运行时。
  *
  * 这个文件被 esbuild 打成 vendor/pixi-adapter.min.js 注入宿主页面，**不 import pixi**：
  * PIXI 由 vendor/pixi.min.js 提供为全局对象，选中的滤镜由 vendor/pixi-filters.min.js 提供为 PIXI_FILTERS。
@@ -61,7 +61,7 @@ export interface PixiTextureFrame {
 }
 
 /**
- * 受控纹理源（能力名 **pixi.texture-source**，QP4 补的第二个原子）。
+ * 受控纹理源（能力名 **pixi.texture-source**，补的第二个原子）。
  *
  * 组件只能拿到这块像素缓冲与一个 commit()：画布、纹理、精灵、采样模式、舞台挂载都由引擎持有。
  * 这样「像素算子组件」不必再 createElement('canvas') + getContext('2d') + new PIXI.Sprite，
@@ -161,7 +161,7 @@ function hexToRgb(hex: string): [number, number, number] {
 const DEG_TO_RAD = Math.PI / 180
 
 /**
- * 统一渲染段的采样格（§9-7）：pixi 保持 1。
+ * 统一渲染段的采样格：pixi 保持 1。
  * 这里的 `antialias:false` 是渲染器参数，不是引擎段；开它属于改渲染器口径，不在本 phase 范围。
  */
 export const PIXI_SUPERSAMPLE_N = 1
@@ -186,7 +186,7 @@ export function installPixiRuntime(win: PixiHostWindow): {
       canvas.style.width = '100%'
       canvas.style.height = '100%'
       canvas.style.display = 'block'
-      // 设计 §8.2「宿主」一行：独立画布叠放，指针事件穿透
+      // 「宿主」一行：独立画布叠放，指针事件穿透
       canvas.style.pointerEvents = 'none'
     }
     el.appendChild(canvas)

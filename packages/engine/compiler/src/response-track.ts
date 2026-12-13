@@ -1,5 +1,5 @@
 /**
- * 镜响应 → 逐帧响应值（A03 的材质/尾迹段）。
+ * 镜响应 → 逐帧响应值（材质/尾迹段）。
  *
  * 声明在装配镜上（`response.curve` + `binds` + 可选 `source`），取值来自主体实例的
  * **已声明数值输入**：`source` 缺省等于 `binds`。这里只把「声明」翻成逐帧可注入的值：
@@ -71,7 +71,7 @@ export function solveResponseTrack(doc: AssemblyDoc): ResponseSolveResult {
     if (!response?.curve) return
     const pointer = '/camera/shots/' + i + '/response'
     const node = nodes.get(shot.subject)
-    // 主体不存在由 R3 的 E_ASM_R3_SUBJECT_UNKNOWN 报；这里不重复造码。
+    // 主体不存在由 E_ASM_R3_SUBJECT_UNKNOWN 报；这里不重复造码。
     if (!node) return
     const binds = response.binds ?? 'speed'
     const source = response.source ?? binds

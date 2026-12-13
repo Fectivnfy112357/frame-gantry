@@ -37,7 +37,7 @@ export interface ValidationReport {
   rules: RuleResult[]
   toolVersions: ToolVersions
   thresholdSource: ThresholdSource[]
-  /** 报告自身对应的门禁映射（§3.9 表：pass→pass / fail→block / error→block / incomplete→needs-threshold） */
+  /** 报告自身对应的门禁映射（表：pass→pass / fail→block / error→block / incomplete→needs-threshold） */
   gateStatus: GateStatus
   gateId?: GateId
 }

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { parseRenderCounts } from '@framegantry/runtime'
 
 /**
- * UT-RT-03（Phase D 的首个红测）：DET-007 的调用计数通道。
+ * UT-RT-03：DET-007 的调用计数通道。
  * 判据：没有哨兵行 = 没有观测通道（null），不得当成 0 次；同一实例多行取最后一条。
  */
 test('UT-RT-03 解析 __renderSdk:render-count：无通道返回 null，多行取最后一条', () => {

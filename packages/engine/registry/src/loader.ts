@@ -5,7 +5,7 @@ import { manifestKey } from '@framegantry/schema'
 
 /**
  * 组件库的生产根（相对调用方传入的 root）。
- * 只有这个根进 registry 索引、库尺度审计与发布判据；G3a 的字面量扫描共用同一个常量。
+ * 只有这个根进 registry 索引、库尺度审计与发布判据；主题 的字面量扫描共用同一个常量。
  */
 export const COMPONENT_ROOT = 'components'
 
@@ -69,8 +69,7 @@ export class ComponentRootError extends Error {
  *  - 根下出现非分组目录 → E_COMPONENT_ROOT_GROUP_UNKNOWN（分组名单唯一产源是 COMPONENT_GROUPS）
  *  - 同一个根声明两次 → E_COMPONENT_ROOT_DUPLICATE
  *
- * 关于 assets 组：它不在 COMPONENT_GROUPS 里，本次评估后维持现状（结论写进
- * doc/design-3d-and-game.md 的原子四域一节）——资产是清单声明的路径，不是组件分组；
+ * 资产通过清单中的文件路径声明。
  * 把 assets 当分组会让「索引里能列出、按 id 却找不到」的分叉重新出现。
  */
 export function resolveComponentRoots(root: string, extras: readonly string[] = []): string[] {
@@ -229,7 +228,7 @@ export function loadManifestSet(
 
 /**
  * 枚举库成员：**只扫生产根**（COMPONENT_ROOT）。
- * registry 索引、G25⑤ 索引同步与 G29 库尺度审计都以这份枚举为准，所以测试根
+ * registry 索引、G25⑤ 索引同步与 主题隔离 库尺度审计都以这份枚举为准，所以测试根
  * （tests/fixtures/components）不会进索引或发布判据——区分点在这里，不在夹具的 .fixture 标记上。
  */
 export function listComponents(root: string): Array<{ id: string; dir: string }> {

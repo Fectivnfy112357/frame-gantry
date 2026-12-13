@@ -45,10 +45,10 @@ export interface RenderOptions {
   endFrame?: number
   envDrift: boolean
   stallGapMs?: number
-  /** 推导出的 stall 间隔（B5）：显式值优先，其次这里，最后才是 45000 回退 */
+  /** 推导出的 stall 间隔：显式值优先，其次这里，最后才是 45000 回退 */
   derivedStallGapMs?: number
   totalTimeoutMs?: number
-  /** 采集后端（B8）：alpha = 整屏可能带透明；opaque = 整屏不透明（alpha 帧数预算不适用） */
+  /** 采集后端：alpha = 整屏可能带透明；opaque = 整屏不透明（alpha 帧数预算不适用） */
   captureBackend?: 'alpha' | 'opaque'
   binPath: string
   framesDir: string
@@ -71,11 +71,11 @@ export interface FrameStageResult {
   signal: NodeJS.Signals | null
   durationMs: number
   killed: 'stall' | 'total-timeout' | null
-  /** 等锁时长（B6）：报告字段，不是 verdict —— 等锁不产生 STALL-GAP */
+  /** 等锁时长：报告字段，不是 verdict —— 等锁不产生 STALL-GAP */
   waitingLockMs: number
-  /** 本次用的采集后端（B8）：结构化字段，不靠 grep 文本 */
+  /** 本次用的采集后端：结构化字段，不靠 grep 文本 */
   captureBackend: 'alpha' | 'opaque'
-  /** stall 间隔的实际来源（B5）：阈值表仍是 null，这里是运行期推导留痕 */
+  /** stall 间隔的实际来源：阈值表仍是 null，这里是运行期推导留痕 */
   stallGap: { ms: number; source: 'explicit' | 'derived' | 'policy-default' }
   timingReported?: TimingReported
   timingObserved?: ReturnType<typeof computeTimingObserved>
@@ -84,7 +84,7 @@ export interface FrameStageResult {
   /** DET-007 的观测值；null = 通道缺失（不得当 0） */
   renderCounts: Record<string, RenderCountRecord> | null
   /**
-   * authoring 求解的降级记录（D5）；null = 通道缺失（**不得当 0**，与 themeViolations 同一口径）。
+   * authoring 求解的降级记录；null = 通道缺失（**不得当 0**，与 themeViolations 同一口径）。
    * 通道存在但没有降级行才是 `[]`——两者不可混。
    */
   authoringDegraded: Array<{
@@ -97,7 +97,7 @@ export interface FrameStageResult {
 }
 
 /**
- * L5：故意不抛业务错误。exitCode/signal/frames 原样返回，由 G12/G14/G15 裁决。
+ * L5：故意不抛业务错误。exitCode/signal/frames 原样返回，由 G12/G14/渲染进展 裁决。
  * 只有「起不了进程」抛 InternalError('E_SPAWN')，退出码 13。
  */
 export async function renderFrames(
@@ -130,7 +130,7 @@ export async function renderFrames(
 
   const env = process.env as Record<string, string | undefined>
   const bp = resolveBrowserExecutable(env)
-  // B5：显式值 > 推导值 > 45000 回退。三者都留痕在结果里（报告要能回答「这个 45s 是怎么来的」）。
+  // 显式值 > 推导值 > 45000 回退。三者都留痕在结果里（报告要能回答「这个 45s 是怎么来的」）。
   const stallGap = {
     ms: opts.stallGapMs ?? opts.derivedStallGapMs ?? 45000,
     source: (opts.stallGapMs !== undefined
@@ -169,8 +169,8 @@ export async function renderFrames(
   ) {
     throw new SdkError('E_DISK', 'G10/SCALE-DISK first frame exceeds available budget: ' + driver.logPath)
   }
-  // SIL-06：观测缺失类故障直接作用于落盘产物（不是 mock 门禁：门禁读到的确实是坏证据）
-  // 故障注入只能作用于「被测证据」，原始日志必须先留档，否则产品自己擦掉证据（reviewer P2#10）
+  // 观测缺失类故障直接作用于落盘产物（不是 mock 门禁：门禁读到的确实是坏证据）
+  // 故障注入只能作用于「被测证据」，原始日志必须先留档，否则产品自己擦掉证据（reviewer #10）
   if (opts.faults?.includes('empty-log') || opts.faults?.includes('truncate-meta')) {
     copyFileSync(driver.logPath, driver.logPath.replace(/\.log$/, '.full.log'))
   }
@@ -279,7 +279,7 @@ export function parseAuthoringDegraded(logText: string): Array<{
 /**
  * 宿主日志里的越权读行：__renderSdk:theme-violation {"instance":..,"token":..}。
  * **必须先看到哨兵 __renderSdk:theme-guard-channel** 才能把「没有越权行」读成「0 次越权读」；
- * 日志缺失或没有哨兵（guard 未装上 / 绘制没执行 / 日志来自别的路径）→ null，由 G3b 判 needs-evidence。
+ * 日志缺失或没有哨兵（guard 未装上 / 绘制没执行 / 日志来自别的路径）→ null，由 主题 判 needs-evidence。
  */
 export function parseThemeViolations(logText: string): Array<{ instance: string; token: string }> | null {
   if (!logText) return null
@@ -301,7 +301,7 @@ export function parseThemeViolations(logText: string): Array<{ instance: string;
   return out
 }
 
-/** 只保留 §4.3 G12④ 已证实会出现的 4 条「不得出现」字符串 + 2 条白名单。 */
+/** 只保留G12④ 已证实会出现的 4 条「不得出现」字符串 + 2 条白名单。 */
 export const DENY_LOG_PATTERNS = [
   'sub_timeline_readiness_timeout',
   'No composition found',

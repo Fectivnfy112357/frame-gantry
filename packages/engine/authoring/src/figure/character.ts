@@ -1,11 +1,11 @@
 /**
- * CharacterDoc 的 2D 骨骼解释器（D4；设计 §2.8.2 / §2.8.3 的 `solveCharacter`）。
+ * CharacterDoc 的 2D 骨骼解释器。
  *
- * 只做 **2D 骨骼**：3D 蒙皮（glTF skins）与 clip 裁剪留 v1.1（用户 2026-12-10 定）。
+ * 只求解二维骨骼，不处理三维蒙皮和动画裁剪。
  * 输入是一份纯数据的 CharacterDoc（`schema/src/docs/character.ts`），输出 `RigState`：
  * 每根骨的世界端点 + 每个槽位的最终附件。不进 Project、不读资产文件——atlas 只是名字表。
  *
- * 分级（D5）：
+ * 分级：
  *  - 给 `durationFrames` → **L2 有界烘焙**：整片槽位变换表过 `bakeBounded`，
  *    超预算要么报 `degraded`（带误差上限）要么明确拒绝，不静默插值。
  *  - 不给 → **L1 逐帧纯查询**：O(骨数 + 槽数)、无跨帧状态；乱序 seek 与顺序出帧同值。

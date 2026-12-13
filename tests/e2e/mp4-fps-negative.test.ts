@@ -5,7 +5,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { mux, probeMedia } from '@framegantry/postprocess'
-import { g17 } from '@framegantry/gates/post/g17-int'
+import { mediaIntegrityGate } from '@framegantry/gates/post/media-integrity'
 
 import { DEFAULT_THRESHOLDS } from '@framegantry/schema'
 
@@ -44,7 +44,7 @@ test('GT-G17-03 真实媒体帧率不符 → G17/INT-FPS block', async () => {
   }
   await mux({ framesDir, fps: 30, audio: null, encodeSpec, outFile })
   const probe = await probeMedia(outFile)
-  const vs = g17.run({
+  const vs = mediaIntegrityGate.run({
     stage: 'P',
     plan: {
       planVersion: '0.2.0',

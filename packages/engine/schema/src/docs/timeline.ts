@@ -1,5 +1,5 @@
 /**
- * TimelineDoc（D4；设计 §2.8.2 / §5.8）：轨道 / 关键帧 / 绑定。
+ * TimelineDoc：轨道 / 关键帧 / 绑定。
  *
  * **asset 与 instance 分离**（Unity Timeline 同形态）：本文件只有「轨道 + 绑定名 + 关键帧」，
  * 没有实例树——实例树在 RenderPlan 里，轨道靠 `bind` 指向槽名（`manifest.slots[]`）。
@@ -67,7 +67,7 @@ export const timelineDocSchema = z.strictObject({
   kind: z.literal('timeline'),
   id: z.string().min(1),
   schemaVersion: schemaVersionSchema,
-  // 铁律 3（设计稿 §2.8.2）：资产文档**必带** variants —— 允许空对象 {}，但不许省字段。
+  // 铁律 3：资产文档**必带** variants —— 允许空对象 {}，但不许省字段。
   // 省字段会让「这份文档没有变体」与「作者忘了写」不可区分，V 集合也就无从取数。
   variants: variantsSchema,
   durationFrames: z.number().int().positive(),

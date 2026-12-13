@@ -1,5 +1,5 @@
 /**
- * 场景/游戏文档共用的校验原语（设计 §5.7「结构错误明确拒绝」）。
+ * 场景/游戏文档共用的校验原语（「结构错误明确拒绝」）。
  *
  * 单独成文件的原因：scene 文档与 game 文档都要用同一套数值/向量/未知字段判据，
  * 复制一份就会漂移；而错误类型只能有一个，否则调用方按 `code` 判错会漏掉另一半。
@@ -63,7 +63,7 @@ export function rgbLike(s: string): boolean {
   return /^#/.test(s) || /^0x/i.test(s) || /^(rgb|hsl)a?\(/i.test(s)
 }
 
-/** 色值只允许 token 名：写死色值会让换主题不变（设计 §5.2 材质行）。 */
+/** 色值只允许 token 名：写死色值会让换主题不变（材质行）。 */
 export function token(v: unknown, where: string): string {
   if (typeof v !== 'string' || v.length === 0)
     fail('E_SCENE_TOKEN', where, 'expected a semantic token name such as color.surface')

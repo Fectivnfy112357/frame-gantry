@@ -37,7 +37,7 @@ try {
     external: ['esbuild'],
     banner: { js: CJS_SHIM }
   })
-  // CLI 的实际分发单元（QP4-04〔R3〕）：不是「仓库里的 CLI 路径」，而是装完之后能跑的 bin。
+  // CLI 的实际分发单元（〔〕）：不是「仓库里的 CLI 路径」，而是装完之后能跑的 bin。
   // 落点刻意与仓库同深度（packages/sdk/cli/src/index.js）：CLI 用 `new URL('../../../../', import.meta.url)`
   // 求 toolchainRoot，深度变了它就会指到包外——这里不改 CLI 的求根逻辑，改打包落点。
   const cliDir = join(stage, 'packages/sdk/cli/src')

@@ -142,7 +142,7 @@ function fakeWindow(rt: ReturnType<typeof fakeRuntime>) {
   return { win, canvases }
 }
 
-// UT-PIXI-01：主题 token → 实例配置（不是写死常量）
+// 主题 token → 实例配置（不是写死常量）
 test('UT-PIXI-01 pixiConfigFor 从 raster.* token 取网点/阈值/像素/通道/CRT/色板', () => {
   const c = cfg()
   assert.equal(c.background, '#0b0d10')
@@ -156,7 +156,7 @@ test('UT-PIXI-01 pixiConfigFor 从 raster.* token 取网点/阈值/像素/通道
   assert.equal(c.tokens['raster.palette.paper'], '#38bdf8')
 })
 
-// UT-PIXI-02：缺 token / 不可解析必须显式失败，不得静默用默认值（否则就是写死外观）
+// 缺 token / 不可解析必须显式失败，不得静默用默认值（否则就是写死外观）
 test('UT-PIXI-02 pixiConfigFor 缺 token 抛 E_PIXI_TOKEN_MISSING，矩阵只认 4/8', () => {
   const missing = { ...TOKENS }
   delete missing['raster.dot.size']
@@ -168,7 +168,7 @@ test('UT-PIXI-02 pixiConfigFor 缺 token 抛 E_PIXI_TOKEN_MISSING，矩阵只认
   assert.throws(() => cfg({ 'raster.threshold': 'not-a-number' }), /E_PIXI_TOKEN_MISSING/)
 })
 
-// UT-PIXI-03：受控入口——画布、自动推进关闭、色值只认已声明 token
+// 受控入口——画布、自动推进关闭、色值只认已声明 token
 test('UT-PIXI-03 运行时建独立画布并关闭自动推进；色值只接受已声明 token', () => {
   const rt = fakeRuntime()
   const { win, canvases } = fakeWindow(rt)
@@ -182,7 +182,7 @@ test('UT-PIXI-03 运行时建独立画布并关闭自动推进；色值只接受
   assert.equal(api.color('color.not-declared'), null)
 })
 
-// UT-PIXI-04：四个选中滤镜的参数全部来自 token；未知滤镜名与缺失滤镜类都必须抛错
+// 四个选中滤镜的参数全部来自 token；未知滤镜名与缺失滤镜类都必须抛错
 test('UT-PIXI-04 滤镜参数取自 token，未知名/缺 vendor 不静默', () => {
   const rt = fakeRuntime()
   const { win } = fakeWindow(rt)
@@ -209,7 +209,7 @@ test('UT-PIXI-04 滤镜参数取自 token，未知名/缺 vendor 不静默', () 
   assert.throws(() => api2.filter('halftone'), /E_PIXI_FILTER_MISSING/)
 })
 
-// UT-PIXI-05：有序抖动把 token 固化成 GLSL 常量（不依赖 pixi 自定义 uniform 那条未验证路径）
+// 有序抖动把 token 固化成 GLSL 常量（不依赖 pixi 自定义 uniform 那条未验证路径）
 test('UT-PIXI-05 dither 着色器内联 token 常量且不注册自定义 uniform', () => {
   const rt = fakeRuntime()
   const { win } = fakeWindow(rt)
@@ -232,7 +232,7 @@ test('UT-PIXI-05 dither 着色器内联 token 常量且不注册自定义 unifor
   assert.ok(f8.fragment.includes('bayer8(pixel)'), 'matrix 8 → bayer8')
 })
 
-// UT-PIXI-06：每帧恰好一次显式 render，计数按实例累加；CRT 相位只由帧号给
+// 每帧恰好一次显式 render，计数按实例累加；CRT 相位只由帧号给
 test('UT-PIXI-06 render(frameIndex) 每帧一次 renderer.render，CRT time 直接取帧号', () => {
   const rt = fakeRuntime()
   const { win } = fakeWindow(rt)
@@ -244,9 +244,9 @@ test('UT-PIXI-06 render(frameIndex) 每帧一次 renderer.render，CRT time 直�
   assert.equal(crt.uniforms.time, 3, 'CRT 相位 = 最后一次传入的帧号（不是累加计数）')
 })
 
-// UT-QC-19：受控纹理源（pixi.texture-source）——引擎持画布/纹理/精灵，组件只 commit 像素；
+// 受控纹理源（pixi.texture-source）——引擎持画布/纹理/精灵，组件只 commit 像素；
 // 尺寸与缓冲长度不符必须显式失败（静默裁切会把「图错了」变成「图糊了」）。
-test('UT-QC-19 pixi.texture：引擎建面并挂精灵，commit 上传整帧，形状不符抛错', () => {
+test('UT pixi.texture：引擎建面并挂精灵，commit 上传整帧，形状不符抛错', () => {
   const rt = fakeRuntime()
   const puts: Array<{ w: number; h: number; len: number }> = []
   const { win, canvases } = fakeWindow(rt)

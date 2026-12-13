@@ -258,7 +258,7 @@ export function assertPrimitiveCatalogMatches(builtinNames: readonly string[], s
   if (missing.length > 0 || extra.length > 0) throw new PrimitiveCatalogMismatchError(missing, extra)
 }
 
-/** P6: catalog entry parameter schemas are capped at 12 leaf parameters. */
+/** catalog entry parameter schemas are capped at 12 leaf parameters. */
 export class PrimitiveParameterLimitError extends Error {
   readonly code = 'E_PRIM_PARAM_BLOAT'
   constructor(name: string, count: number) {

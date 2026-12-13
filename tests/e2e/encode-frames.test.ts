@@ -9,7 +9,7 @@ import { encodeFrames } from '@framegantry/postprocess'
 const root = fileURLToPath(new URL('../../', import.meta.url))
 
 /**
- * E2E-ENC：编码入口独立（B1）。
+ * 编码入口独立。
  * 给 180 帧目录 + fps=24 调 `encodeFrames`：`nb_frames == 180`、时长 7.5s ± 1 帧，
  * 且**不触发任何渲染**（没有起过宿主，所以这个目录里不该出现 hyperframes 日志）。
  * 这条与「单命令出片」「分段等价」互补：它证明的是编码这一半能单独成立。

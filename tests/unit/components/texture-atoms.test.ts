@@ -10,10 +10,10 @@ async function loadComponent(rel: string): Promise<ComponentModule> {
   return mod.default
 }
 
-// UT-QC-20：六枚 pixi 原子只经受控纹理源出画。
+// 六枚 pixi 原子只经受控纹理源出画。
 // 这条盯的是「组件又自己造画布」这一类回退：mount/drawAt 期间全局 document 被换成会抛错的桩，
 // 组件只要 createElement('canvas') 就会失败；同时每帧必须恰好 commit 一次整帧缓冲。
-// UT-QC-21：两枚自建画布 shot 改走同一受控入口，label 由 dom.tree 落到 DOM（A/B 两臂文字不同）。
+// 两枚自建画布 shot 改走同一受控入口，label 由 dom.tree 落到 DOM（A/B 两臂文字不同）。
 
 interface ComponentModule {
   mount(el: any, opts: any): void
@@ -138,7 +138,7 @@ function withHostDocument(fn: () => void) {
 
 // atom.crt 的曲率槽：>1 必须真的改变画面（几何层），1 是中性。弯曲方向与幅度由
 // tests/unit/raster/curvature.test.ts 的直线位移断言判；这里只判槽位接线。
-test('UT-QC-20 atom.crt：curvature 槽位接线（1 与 1.8 的像素面不同）', async () => {
+test('UT atom.crt：curvature 槽位接线（1 与 1.8 的像素面不同）', async () => {
   const mod = await loadComponent('../../../components/atoms/crt/src/index.ts')
   const first = (slots: Record<string, unknown>) => {
     const { ctx, commits } = harness()
@@ -158,7 +158,7 @@ const ATOMS: Array<[string, string, Record<string, unknown>]> = [
 ]
 
 for (const [id, rel, slots] of ATOMS) {
-  test('UT-QC-20 ' + id + '：mount/drawAt 只写受控纹理缓冲，不自建画布', async () => {
+  test('UT ' + id + '：mount/drawAt 只写受控纹理缓冲，不自建画布', async () => {
     const mod = await loadComponent(rel)
     withHostDocument(() => {
       const { ctx, commits, specs } = harness()
@@ -203,7 +203,7 @@ const SHOTS: Array<[string, string]> = [
 ]
 
 for (const [id, rel] of SHOTS) {
-  test('UT-QC-21 ' + id + '：像素走受控纹理源，label 走 dom.tree 且改变画面输入', async () => {
+  test('UT ' + id + '：像素走受控纹理源，label 走 dom.tree 且改变画面输入', async () => {
     const mod = await loadComponent(rel)
     withHostDocument(() => {
       const run = (label: string) => {
@@ -257,7 +257,7 @@ for (const [id, rel] of SHOTS) {
   })
 }
 
-test('UT-QC-21 dataviz.relation-graph：label 落到 SVG 文本叶（不是再开一个 DOM 盒子）', async () => {
+test('UT dataviz.relation-graph：label 落到 SVG 文本叶（不是再开一个 DOM 盒子）', async () => {
   const relationGraph = await loadComponent('../../../components/dataviz/relation-graph/src/index.ts')
   const run = (label: string) => {
     const { ctx, created } = harness()

@@ -1,6 +1,6 @@
 // atom.halftone：半调网点：亮底 + 暗色竖条，网点间距与角度取 raster.dot.*
-// 本版把「音调 → 网点」整条链路交给 raster 包（AM 屏在输出分辨率上算，§4.3 C4）。
-// 角度经台阶表归一（N4）：实际落盘角打进日志，项目可配置步长或自由角。
+// 把「音调 → 网点」整条链路交给 raster 包（AM 屏在输出分辨率上算）。
+// 角度经台阶表归一：实际落盘角打进日志，项目可配置步长或自由角。
 function tokenNum(px, name) {
   const raw = px.color(name)
   const v = raw === null || raw === undefined ? NaN : Number.parseFloat(raw)
@@ -69,7 +69,7 @@ export default {
       paper: st.paperHex
     })
     st.angleUsed = probe.observations.angle
-    // N4 的「实际角度落盘」：请求角与落盘角都可读（判据形态仍是 needs-threshold，不冒充 pass）
+    // 「实际角度落盘」：请求角与落盘角都可读（判据形态仍是 needs-threshold，不冒充 pass）
     console.info(
       '__renderSdk:raster-screen ' +
         JSON.stringify({
@@ -95,7 +95,7 @@ function paint(st, frame) {
   const tone = R.create(st.w, st.h)
   for (let y = 0; y < st.h; y++) {
     for (let x = 0; x < st.w; x++) {
-      // 竖条音调 + 每帧平移：网点相位随帧走，相邻帧因此不同（G18）
+      // 竖条音调 + 每帧平移：网点相位随帧走，相邻帧因此不同
       const t = ((x / st.w) * BARS + frame * 0.12) % 1
       const c = mix(st.paper, st.ink, t)
       R.setPixel(tone, x, y, [c[0], c[1], c[2], 255])

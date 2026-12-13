@@ -11,14 +11,14 @@ import {
 
 const shot = { start: 0, end: 100 }
 
-// UT-QC-05：曝光窗默认关闭、按镜头语义裁窗、固定步长采样、线性累加与解析覆盖率一致
-test('UT-QC-05 运动模糊默认关闭，未授权请求被拒绝', () => {
+// 曝光窗默认关闭、按镜头语义裁窗、固定步长采样、线性累加与解析覆盖率一致
+test('UT 运动模糊默认关闭，未授权请求被拒绝', () => {
   assert.equal(MOTION_BLUR_DEFAULT_ENABLED, false)
   assert.throws(() => assertMotionBlurAllowed(false), /E_MOTION_BLUR_NOT_AUTHORIZED/)
   assert.doesNotThrow(() => assertMotionBlurAllowed(true))
 })
 
-test('UT-QC-05 曝光窗：静止、相位、裁窗与退化', () => {
+test('UT 曝光窗：静止、相位、裁窗与退化', () => {
   const mid = resolveExposureWindow({ frame: 10, fps: 30, shutter: 0.5, shot })
   assert.deepEqual(mid.nominal, { start: 9.75, end: 10.25 })
   assert.equal(mid.clampedBy, 'none')
@@ -50,7 +50,7 @@ test('UT-QC-05 曝光窗：静止、相位、裁窗与退化', () => {
   assert.equal(ds[0]!.time, 5)
 })
 
-test('UT-QC-05 固定步长采样是纯函数，累加与解析覆盖率一致', () => {
+test('UT 固定步长采样是纯函数，累加与解析覆盖率一致', () => {
   const w = resolveExposureWindow({ frame: 10, fps: 30, shutter: 0.5, shot })
   const a = exposureSamples(w, 8)
   const b = exposureSamples({ ...w }, 8)

@@ -17,7 +17,7 @@ function tmpDir(name: string): string {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 /**
- * B4 的正例：宿主是缓冲落盘（帧目录不动），但 trace 心跳在走。
+ * 宿主进展正例：宿主是缓冲落盘（帧目录不动），但 trace 心跳在走。
  * 只喂「每 40ms 一条 [Render:trace] framesCompleted 递增」，帧目录永远空。
  * 判据：**不得判 stall**；这不是放宽阈值，而是把进度信号改成双通道。
  */
@@ -50,7 +50,7 @@ test('GN-WD-01 假心跳（只出 trace 不出帧）不误杀', async () => {
 })
 
 /**
- * B4 的反例（成对存在，防止「双信号」把判据放宽成「永远不 kill」）：
+ * 渲染停滞反例（成对存在，防止「双信号」把判据放宽成「永远不 kill」）：
  * 日志存在但既没有 trace 也没有帧 → 仍判 stall。
  */
 test('GN-WD-02 真静默（日志在但无心跳无帧）仍判 stall', async () => {
@@ -73,7 +73,7 @@ test('GN-WD-02 真静默（日志在但无心跳无帧）仍判 stall', async ()
 })
 
 /**
- * B6：等锁不是 stall。宿主在等项目锁时会周期性打印
+ * 等锁不是 stall。宿主在等项目锁时会周期性打印
  * `[hyperframes] waiting for <cmd> (pid …) to finish with this project; …`。
  * 判据：只要还没出帧、且锁等待信号在走 → 不 kill，并记 waiting-lock 状态与等待时长。
  */

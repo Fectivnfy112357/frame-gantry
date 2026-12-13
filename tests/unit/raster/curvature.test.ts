@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createImage, crtCurvature, pixelAt, setPixel } from '@framegantry/raster'
 
-// UT-QC-22：CRT 曲率是**几何**那一层，不是又一条亮度线。
+// CRT 曲率是**几何**那一层，不是又一条亮度线。
 // 三条可判的性质：中性严格恒等（1）、直边真的弯（>1，且弯曲方向对称）、同参数两次调用逐字节相同。
 
 function grid(w: number, h: number) {
@@ -30,7 +30,7 @@ function inkCenter(img: { width: number; height: number }, y: number): number {
   return n === 0 ? NaN : sum / n
 }
 
-test('UT-QC-22 curvature=1 是严格中性：逐字节相同（不是近似不变）', () => {
+test('UT curvature=1 是严格中性：逐字节相同（不是近似不变）', () => {
   const src = grid(64, 36)
   const out = crtCurvature(src, { curvature: 1 })
   assert.equal(out.width, src.width)
@@ -41,7 +41,7 @@ test('UT-QC-22 curvature=1 是严格中性：逐字节相同（不是近似不�
   assert.deepEqual(Buffer.from(new Uint8Array(under.data)), Buffer.from(new Uint8Array(src.data)))
 })
 
-test('UT-QC-22 curvature>1 真的把直边弯掉：竖线在上下两端同向外鼓，中段最直，左右对称', () => {
+test('UT curvature>1 真的把直边弯掉：竖线在上下两端同向外鼓，中段最直，左右对称', () => {
   const src = grid(64, 36)
   const out = crtCurvature(src, { curvature: 1.8 })
   // 中间行与靠近上下边缘的行：同一根竖线的墨点中心必须不同（弯曲），否则就是「只有亮度不同」
@@ -82,7 +82,7 @@ test('UT-QC-22 curvature>1 真的把直边弯掉：竖线在上下两端同向�
   assert.ok(Math.abs(Math.abs(rightShift) - Math.abs(leftShift)) <= 1, '两侧位移大小应基本相等')
 })
 
-test('UT-QC-22 同一输入两次调用逐字节相同；非法曲率显式失败', () => {
+test('UT 同一输入两次调用逐字节相同；非法曲率显式失败', () => {
   const src = grid(32, 18)
   const a = crtCurvature(src, { curvature: 1.5 })
   const b = crtCurvature(src, { curvature: 1.5 })

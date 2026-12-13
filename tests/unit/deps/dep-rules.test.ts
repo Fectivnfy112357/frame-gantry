@@ -99,7 +99,7 @@ test('UT-DEP-01..08 十条依赖规则（8 条骨架 + 族下行与深导入）�
     }
   }
   assert.deepEqual(violations, [])
-  // 10 条逻辑规则（8 条骨架 + §4.3 C5 的族下行与深导入）：runtime ↔ validator 双向禁入在 depcruise 里
+  // 10 条逻辑规则（8 条骨架 +C5 的族下行与深导入）：runtime ↔ validator 双向禁入在 depcruise 里
   // 必须拆成两条，因此配置文件有 11 个 forbidden 项。
   assert.equal(cfg.forbidden.length, 11)
   const logical = new Set(

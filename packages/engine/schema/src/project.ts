@@ -5,7 +5,7 @@ import type { ThemeOverrides } from './theme.ts'
 
 export type RenderMode = 'standard' | 'no-3d'
 
-/** 阈值全量表（§2.6 的 13 项 + 实现期常量）。缺省值由 gates/thresholds-policy 单点给出。 */
+/** 阈值全量表。缺省值由 gates/thresholds-policy 单点给出。 */
 export interface Thresholds {
   maxStillFramesDefault: number
   blackLumaThreshold: number
@@ -33,7 +33,7 @@ export interface AudioTrack {
   src: string
   startSeconds: number
   durationSeconds: number
-  /** 可选：声明侧采样率/声道，供 G21 与解码复测比对 */
+  /** 可选：声明侧采样率/声道，供 音频质量 与解码复测比对 */
   sampleRate?: number
   channels?: number
   gain?: number

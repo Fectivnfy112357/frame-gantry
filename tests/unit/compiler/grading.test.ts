@@ -11,15 +11,15 @@ import {
   sampleLutTrilinear
 } from '../../../packages/engine/compiler/src/color/grade.ts'
 
-const LUTS = join(process.cwd(), 'tests/fixtures/quality-qp3/luts')
+const LUTS = join(process.cwd(), 'tests/fixtures/color-pipeline/luts')
 const hashes = JSON.parse(readFileSync(join(LUTS, 'luts.json'), 'utf8')) as Record<
   string,
   { sha256: string; dim: number }
 >
 const load = (name: string) => parseLut(readFileSync(join(LUTS, name + '.json'), 'utf8'), hashes[name]!.sha256)
 
-// UT-QC-04：LUT 资产的版本/域/范围/哈希校验，三线性采样，作用链层序与「每域最多一次」
-test('UT-QC-04 LUT 资产校验与三线性采样', () => {
+// LUT 资产的版本/域/范围/哈希校验，三线性采样，作用链层序与「每域最多一次」
+test('UT LUT 资产校验与三线性采样', () => {
   const identity = load('identity-2')
   assert.equal(isIdentityLut(identity), true)
   assert.deepEqual(sampleLutTrilinear(identity, [255, 0, 0]), [255, 0, 0])
@@ -58,7 +58,7 @@ test('UT-QC-04 LUT 资产校验与三线性采样', () => {
   assert.throws(() => parseLut('not json', '0'.repeat(64)), GradeError)
 })
 
-test('UT-QC-04 作用链：仅场景、全片须声明、每域最多一次、同层不重复', () => {
+test('UT 作用链：仅场景、全片须声明、每域最多一次、同层不重复', () => {
   const identity = load('identity-2')
   const swap = load('swap-rg-2')
   const desat = load('desat-half-8')
@@ -103,7 +103,7 @@ test('UT-QC-04 作用链：仅场景、全片须声明、每域最多一次、�
   )
 })
 
-test('UT-QC-04 .cube 导出与资产逐格一致', () => {
+test('UT .cube 导出与资产逐格一致', () => {
   const swap = load('swap-rg-2')
   const cube = lutToCube(swap)
   const lines = cube.trim().split('\n')

@@ -1,13 +1,4 @@
-/**
- * 四个 solver：`shapeSolve` / `cameraSolve` / `stageAssemble` / `motionSolve`（设计 §6 的中层入口）。
- *
- * 它们不新增能力：每个 solver 只把同子目录的成员按**固定顺序**串起来（设计 §3.7.1 的求解顺序
- * 「节拍吸附 → 曲线求值 → 弹簧叠加 → 值域裁剪」就是这条规矩的例子）。串的顺序写在这里一次，
- * 组件与文档侧不许自己再串一遍——否则同一个文档会有两个结果。
- *
- * 分级（设计 §4）：L0 在 mount 期算一次（装配、单元、归属），L1 逐帧纯查询（相机、轨道值）。
- * solver 自身不缓存跨帧状态：乱序 seek 与顺序出帧必须得到同一个值。
- */
+/** 组合顺序决定输出，例如运动先对齐节拍，再求曲线与弹簧叠加，最后裁剪值域。组件按帧查询同一结果，不维护跨帧状态。 */
 import { ease } from '@framegantry/det'
 import type { FigureDoc, ShapeDoc } from '@framegantry/schema'
 import { fail } from './errors.ts'
@@ -197,7 +188,7 @@ export function shapeSolve(doc: SolveShapeDoc | FigureDoc, q: SolveQuery): Shape
       })
     }
   }
-  // 图层按 order 稳定排序：后追加的色带/前后层必须回到自己的层序位置（§3.13 的实测根因）
+  // 图层按 order 稳定排序：后追加的色带/前后层必须回到自己的层序位置
   layers.sort((a, b) => a.order - b.order)
 
   const owners = new Map<string, string>()
@@ -319,7 +310,7 @@ export function motionSolve(doc: MotionDocLike, frame: number, fps = 24): Record
     fail('E_AUTHORING_SOLVE_FRAME', '/frame', 'frame must be a non-negative number')
   if (!Number.isFinite(fps) || fps <= 0) fail('E_AUTHORING_SOLVE_FPS', '/fps', 'fps must be positive')
 
-  // 求解顺序固定（§3.7.1）：节拍吸附 → 曲线求值 → 弹簧叠加 → 值域裁剪
+  // 求解顺序固定：节拍吸附 → 曲线求值 → 弹簧叠加 → 值域裁剪
   const beats = doc.beats
   const snapped = (keys: KeyFrame[]): KeyFrame[] => {
     if (!beats || beats.snap === 'none') return keys

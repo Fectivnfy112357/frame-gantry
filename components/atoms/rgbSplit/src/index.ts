@@ -1,5 +1,5 @@
 // atom.rgbSplit：通道错位：亮底 + 竖条，偏移量取 raster.channel.offset（可由 slots.offset 覆盖）
-// 本版把「红/蓝通道平移」交给 raster 包（原来靠 pixi-filters 的 RGBSplitFilter）。
+// 把「红/蓝通道平移」交给 raster 包。
 function tokenNum(px, name) {
   const raw = px.color(name)
   const v = raw === null || raw === undefined ? NaN : Number.parseFloat(raw)
@@ -64,7 +64,7 @@ export default {
 function paint(st, frame) {
   const R = st.R
   const base = R.create(st.w, st.h, st.paper)
-  // 竖条：等宽 ink 条，位置按帧平移 1px（相邻帧不同，G18）
+  // 竖条：等宽 ink 条，位置按帧平移 1px（相邻帧不同）
   const stripeW = Math.max(1, Math.round(st.w / (STRIPES * 4))) * 2
   for (let s = 0; s < STRIPES; s++) {
     const x0 = Math.round((s * st.w) / STRIPES) + (frame % 4)

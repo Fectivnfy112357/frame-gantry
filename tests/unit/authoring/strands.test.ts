@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { authoring } from '@framegantry/authoring'
 
 /**
- * N1 细条 / 发丝原语（§7.4.3）：沿曲线、由粗到细、**每根带自己的明暗**。
+ * 细条 / 发丝原语：沿曲线、由粗到细、**每根带自己的明暗**。
  *
  * 形状侧落在 form.offset 的 ribbon 分支（原 form/ribbon.ts 与 form/taper.ts）；
  * 明暗侧落在 cel.shade 的「每区域自带 light」。这两条是同一个能力的两个半边，缺一条就成了

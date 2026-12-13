@@ -5,7 +5,7 @@ import { createModelDoc, MAX_MODEL_VARIANTS, ModelDocError } from '../../../pack
 import { VARIANT_MAX_SETS, readVariantSelection } from '@framegantry/schema'
 
 /**
- * D3：ModelDoc 的 tool / params / variants。
+ * ModelDoc 的 tool / params / variants。
  *
  * 三条判据各一条用例：
  *  - tool+params 成对、名字形状合法、原样透出（`UT-MODEL-10`）；

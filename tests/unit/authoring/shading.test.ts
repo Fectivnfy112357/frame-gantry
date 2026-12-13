@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { authoring } from '@framegantry/authoring'
 import { square, hueSpanOf } from './helpers.ts'
 
-/** shading/ 的 7 个求解成员（4 个 §7.2 候选 + material/light 三个）。 */
+/** shading/ 的 7 个求解成员（4 个候选 + material/light 三个）。 */
 
 test('UT-AUTHORING-011 cel.ramp：档号阶梯与 curve，levels 越界具名报错', () => {
   const linear = authoring['cel.ramp']({ baseRole: 'skin', levels: 4 })

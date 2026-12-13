@@ -151,12 +151,12 @@ export interface CompileOptions {
     stages: Record<string, { stage: string; rootKind: string }>
     atoms: Array<{ stage: string; atom: string; instancePath: string }>
   }
-  /** A03：装配线的逐帧机位（尺度参照解出）。只走宿主注入，不进 RenderPlan（冻结契约不动）。 */
+  /** 装配线的逐帧机位（尺度参照解出）。只走宿主注入，不进 RenderPlan（冻结契约不动）。 */
   cameraTrack?: Array<{ frame: number; position: number[]; target: number[]; fov: number }>
-  /** A03：装配镜声明的响应曲线解出的逐帧响应值（实例规范路径 → 绝对帧 → 值）；缺省无。 */
+  /** 装配镜声明的响应曲线解出的逐帧响应值（实例规范路径 → 绝对帧 → 值）；缺省无。 */
   responseTrack?: Record<string, Record<number, ResponseFrameValue>>
   /**
-   * 子帧页（QP3-04）：另出一页 `index.exposure.html`，绘制时间不折叠到整数帧。
+   * 子帧页：另出一页 `index.exposure.html`，绘制时间不折叠到整数帧。
    * 缺省 false = 不产该页，整片页与既有产物逐位不变。
    */
   subframe?: boolean
@@ -325,7 +325,7 @@ export async function compilePlan(
   const gsapSrc = gsapRoot ? join(gsapRoot, 'dist/gsap.min.js') : ''
   if (existsSync(gsapSrc)) copyFileSync(gsapSrc, join(workDir, 'vendor/gsap.min.js'))
 
-  // 原语通道（development §3.5）：内置原语始终注入（很小、无外部依赖），
+  // 原语通道：内置原语始终注入（很小、无外部依赖），
   const primitivesVendor = await bundleVendor(
     join(toolchainRoot, 'packages/engine/compiler/src/primitives/index.ts'),
     '__renderSdkPrimitives',
@@ -351,7 +351,7 @@ export async function compilePlan(
     writeFileSync(join(workDir, 'vendor/game.min.js'), gv.text)
     vendorScripts.push('./vendor/game.min.js')
   }
-  // authoring 通道（D5）：与 game 同级——始终可用，是否使用由组件决定。
+  // authoring 通道：与 game 同级——始终可用，是否使用由组件决定。
   // 只打 solve/query 两条通道；checkDoc 不进页面（它带 zod，编译期在 node 侧做闭包预检）。
   const authoringEntry = join(toolchainRoot, AUTHORING_VENDOR_ENTRY)
   if (existsSync(authoringEntry)) {
@@ -390,7 +390,7 @@ export async function compilePlan(
     writeFileSync(join(workDir, SCENE3D_VENDOR_FILE), scene3dVendor.text)
     vendorScripts.push('./' + SCENE3D_VENDOR_FILE)
   }
-  // pixi 通道（设计 §8.2）：核心用官方 UMD 单文件原样复制，选中滤镜单独打包并别名到全局 PIXI。
+  // pixi 通道：核心用官方 UMD 单文件原样复制，选中滤镜单独打包并别名到全局 PIXI。
   // 顺序固定：核心先定义 window.PIXI，滤镜与适配器在它之后加载。
   if (plan.envRequirement.requiresPixi) {
     const pixiRoot = installedPackageRoot(toolchainRoot, 'pixi.js')
@@ -413,7 +413,7 @@ export async function compilePlan(
       toolchainRoot
     })
     writeFileSync(join(workDir, PIXI_ADAPTER_FILE), pixiAdapter.text)
-    // 栅格通道（§4.3 C3）：6 枚栅格原子的像素算子来自 @framegantry/raster，页面侧只拿 vendor 里的那张表。
+    // 栅格通道（C3）：6 枚栅格原子的像素算子来自 @framegantry/raster，页面侧只拿 vendor 里的那张表。
     // 与 pixi 同一段注入：只有声明了 pixi 的工程才需要它（其它工程的宿主标记因此逐位不变）。
     const rasterAdapter = await bundleVendor(join(toolchainRoot, RASTER_ADAPTER_ENTRY), '__renderSdkRaster', {
       toolchainRoot
@@ -450,14 +450,14 @@ export async function compilePlan(
     return scanPerFrameFullScreenGradient('components/' + component.id + '/src/index', readFileSync(sourcePath, 'utf8'))
   })
 
-  // EXT-04：场景作用域调色。**只有计划里声明了 LUT 资产才生效**：
+  // 场景作用域调色。**只有计划里声明了 LUT 资产才生效**：
   // 声明解析 → 作用链解算（每域最多一次、限色冲突在这里拒）→ 场景臂进 three 合成趟。
   // 全片臂（film scope，含显示参考层）在编码期生效，由 SDK 的 encode 路径接。
   const gradeChain = resolveGradeChain(
     gradeDeclsFrom(resolveGradeDeclarations(plan.assets ?? [], (id) => opts.componentDirs.get(id)))
   )
   const sceneGrade = gradeChain.scene ? { dim: gradeChain.scene.dim, entries: gradeChain.scene.entries } : null
-  // EXT-04 场景臂的**唯一消费方**是 three 合成趟（three-page 的 LUT 查表）。
+  // 场景臂的**唯一消费方**是 three 合成趟（three-page 的 LUT 查表）。
   // 计划里声明了场景 LUT 却没有 three 实例时，它没有任何消费方——静默忽略等于
   // 「声明了却没生效」。按既有的编译期拒绝路径（与 E_PIXI_CAPABILITY_MISMATCH 同一条）
   // 明确报错：不新增判据、不改退出码口径。
@@ -498,7 +498,7 @@ export async function compilePlan(
           ? { ...inst.slots, screenStep: opts.quality.screenStep }
           : inst.slots,
       allowedTokens: plan.components.find((x) => x.instancePath === inst.instancePath)?.themeTokensUsed ?? [],
-      // B10：P1 的两个新契约。rect 来自 plan（缺省整帧）；layout 只在 manifest 显式声明时下传
+      // rect 来自 plan（缺省整帧）；layout 只在 manifest 显式声明时下传
       // （迁移补的缺省值不进这里：那会让「没声明设计空间」的组件在 1080p 上整体缩放，
       //  与「缺省时行为与今天一致」冲突）。
       ...(() => {
@@ -531,11 +531,11 @@ export async function compilePlan(
             })
           }
         : {}),
-      // 层序由编译器产出（设计 §8.3）：three 底层 / pixi 中层 / DOM 顶层。组件不自己插画布。
+      // 层序由编译器产出：three 底层 / pixi 中层 / DOM 顶层。组件不自己插画布。
       layer: needsThree ? 1 : needsPixi ? 2 : 3,
-      // EXT-04：同一层序的捕获层标识（分层页按它隐藏别的层）
+      // 同一层序的捕获层标识（分层页按它隐藏别的层）
       hostLayer: (needsThree ? 'three' : needsPixi ? 'pixi' : 'dom') as CaptureLayerId,
-      // 模态下传只为统一渲染段的采样格（§9-7）：DOM 取 4，其余取 1。清单缺失时按 mixed（= 1）保守处理
+      // 模态下传只为统一渲染段的采样格：DOM 取 4，其余取 1。清单缺失时按 mixed（= 1）保守处理
       modality: (m?.modality ?? 'mixed') as 'dom' | 'pixi' | 'three' | 'mixed'
     }
   })
@@ -581,7 +581,7 @@ export async function compilePlan(
     faults: opts.faults,
     ...(opts.cameraTrack ? { cameraTrack: opts.cameraTrack } : {}),
     ...(opts.responseTrack ? { responseTrack: opts.responseTrack } : {}),
-    // QP3-05：字体事实（cmap 区间 + advance）随页下发：加载、逐字符覆盖、宽度都按它判。
+    // 字体事实（cmap 区间 + advance）随页下发：加载、逐字符覆盖、宽度都按它判。
     ...(fontResult.facts.length > 0 ? { fontFacts: fontResult.facts } : {})
   }
   const html = renderHostHtml(hostInput)
@@ -633,7 +633,7 @@ export async function compilePlan(
     artifact
   })
 
-  // EXT-04：作用链只在这里解算一次，编码期读同一份（不产生第二条链）。
+  // 作用链只在这里解算一次，编码期读同一份（不产生第二条链）。
   attachGradeChain(artifact, gradeChain)
 
   // 层组作用域需要**真实分层产物**：整片页只有一个合成面，按它调色只能是全片。
@@ -754,7 +754,7 @@ export async function compilePlan(
     })
   }
 
-  // QP3-04：子帧页只在编译选项显式要求时多产一份（内部运动模糊链）；整片页不受影响。
+  // 子帧页只在编译选项显式要求时多产一份（内部运动模糊链）；整片页不受影响。
   if (opts.subframe === true) {
     mkdirSync(join(workDir, 'capture-pages'), { recursive: true })
     const exposureFile = join(workDir, 'capture-pages/index.exposure.html')
@@ -864,7 +864,7 @@ export function emitFontFaces(
 
 export function cssVarName(token: string): string {
   // CSS 变量名是 <dashed-ident>，不允许出现点号（--color.surface 会让整条声明失效，
-  // 组件 background 变透明 → 整帧全黑，这是本轮实测踩到的坑）。
+  // 组件 background 变透明 → 整帧全黑，会丢失背景）。
   return '--' + token.replace(/[^A-Za-z0-9_-]/g, '-')
 }
 

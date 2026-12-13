@@ -5,16 +5,16 @@ import { spawn, spawnSync } from 'node:child_process'
 import type { SpawnSyncOptions, SpawnSyncOptionsWithStringEncoding, SpawnSyncReturns } from 'node:child_process'
 
 /**
- * 跨进程渲染并发控制（P2-B 建锁 → R1 换成有界池）。
+ * 跨进程渲染并发控制（-B 建锁 → 换成有界池）。
  *
  * 为什么不能删锁（诊断实测，未变）：`node --test` 默认按文件并发；9 个含真渲染的文件
  * 同时 spawn hyperframes + Chrome 时，单次渲染约占 2.8 核，9 路 ≈ 25 核 > 20 vCPU，
  * 会出现真渲染用例失败（G19 的 P 段被前置 block 整体跳过、G3 的 guard 无输出）。
  * 无界并行才是「更慢且偶发红」的区间，所以锁保留。
  *
- * R1 改的是粒度：0/1 硬互斥 → 固定 4 槽位的有界池。
+ * 改的是粒度：0/1 硬互斥 → 固定 4 槽位的有界池。
  *   - 上限固定 4，不跟 CPU 数走（实测 4 路 1.89×、2 路 1.47×，再多就过载）。
- *   - 只断言像素与裁决的契约矩阵走 `pooledSpawnSync`（phaseC/phaseD 等）。
+ *   - 只断言像素与裁决的契约矩阵走 `pooledSpawnSync`（组件与主题的组合测试）。
  *   - 用例数量多的矩阵（P5b：84 次渲染）走 `pooledSpawn`：把它包进开并发的父用例后，
  *     等待槽位必须是异步的——同步 `Atomics.wait` 会卡住事件循环，让「同时在等」的渲染互相饿死。
  *   - 时序类门（G19 切点、G3b 守卫、带 stall/duration 预算的自测矩阵）走

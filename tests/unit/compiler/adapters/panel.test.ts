@@ -4,7 +4,7 @@ import { renderHostHtml, resolvePanel } from '@framegantry/compiler'
 import type { RenderPlan } from '@framegantry/schema'
 
 /**
- * 面板定序（§4.3 C4 的接线判据）：节点 rect 或整帧。
+ * 面板定序（C4 的接线判据）：节点 rect 或整帧。
  *
  * 这条用例同时钉住「宿主把哪些东西注进 extras」：rect、composition、raster。
  * 少一个，6 枚原子就只能退回自持面板常量。

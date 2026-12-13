@@ -50,7 +50,7 @@ function stripLineComment(line: string): string {
 }
 
 /**
- * LINT-THEME-007：直接构造三维材质（设计 §10.4）。
+ * LINT-THEME-007：直接构造三维材质。
  *
  * 现有两层扫描漏掉这一类：十六进制数字色（0xff0000）不在 001 的色值正则里，
  * 构造函数参数不在 ctx.material/light/post 的受控入口匹配里。
@@ -63,7 +63,7 @@ function stripLineComment(line: string): string {
  *  - **几何尺寸豁免**：只扫材质构造与外观属性赋值，BoxGeometry(1,2,3) 不在判据内。
  *  - **跨行覆盖**：按括号配对取整段构造参数，逐行扫描只能抓到单行写法。
  *
- * 诚实边界：静态规则是补丁，不是保证；vendor 不在扫描范围（G29 只扫组件源码）。
+ * 诚实边界：静态规则是补丁，不是保证；vendor 不在扫描范围（主题隔离 只扫组件源码）。
  */
 const APPEARANCE_KEYS = [
   'color',

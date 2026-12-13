@@ -44,7 +44,7 @@ const base = {
 }
 
 /**
- * B10：消费 P1 的两个新契约。缺省时**必须与今天逐位一致**——所以断言的是
+ * 布局字段缺省时**必须与今天逐位一致**——所以断言的是
  * 「没有 rect/layout 时标记形态不变」，而不是「也加了个空属性」。
  */
 test('UT-HOST-01 无 rect 无 layout → 实例标记与今天完全一致', () => {
@@ -118,7 +118,7 @@ test('UT-HOST-05 时间线外实例隐藏，活动实例保持可见', () => {
   assert.ok(html.includes('if (!active) continue;'), html)
   assert.ok(html.indexOf(visibility) < html.indexOf('if (!active) continue;'))
   // DOM 内容及 Three/Pixi canvas 都挂在同一个 __inst 根下，根 visibility 覆盖三种模态。
-  // A03 起 three 实例创建还带相机位姿（活动窗口内），仍是同一个 __inst 根下的画布。
+  // 起 three 实例创建还带相机位姿（活动窗口内），仍是同一个 __inst 根下的画布。
   assert.ok(html.includes('THREE_RT.create(el, inst.t'), html)
   assert.ok(html.includes('PIXI_RT.create(el, inst.x)'), html)
 })

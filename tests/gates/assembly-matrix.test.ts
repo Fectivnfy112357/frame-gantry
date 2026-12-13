@@ -5,9 +5,9 @@ import { sha256Hex, digestOf } from '@framegantry/schema'
 import test, { after, describe } from 'node:test'
 import { compileAssembly, loadTheme } from '@framegantry/sdk'
 import type { ContractTestReport } from '@framegantry/schema'
-import { g03 } from '../../packages/engine/gates/src/pre/g03-theme.ts'
-import { g3b } from '../../packages/engine/gates/src/mid/g03b-guard.ts'
-import { g20 } from '../../packages/engine/gates/src/post/g20-color.ts'
+import { themeContractGate } from '../../packages/engine/gates/src/pre/theme-contract.ts'
+import { themeUsageGate } from '../../packages/engine/gates/src/mid/theme-usage.ts'
+import { regionColorsGate } from '../../packages/engine/gates/src/post/region-colors.ts'
 import { regionSampleKey, tokenToRgb, type RegionSpec } from '@framegantry/validator'
 import assert from 'node:assert/strict'
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs'
@@ -170,10 +170,10 @@ describe('assembly', { concurrency: 3 }, () => {
           const verdicts: string[] = payload.verdicts.map(
             (v: { ruleId: string; status: string }) => v.ruleId + '=' + v.status
           )
-          for (const gate of [g03, g3b, g20]) {
+          for (const gate of [themeContractGate, themeUsageGate, regionColorsGate]) {
             const hits = await gate.run({
               ...common,
-              plan: gate === g20 ? { ...plan, components: targets } : plan,
+              plan: gate === regionColorsGate ? { ...plan, components: targets } : plan,
               stage: gate.stage,
               themeViolations,
               frameStats: stats.frames,

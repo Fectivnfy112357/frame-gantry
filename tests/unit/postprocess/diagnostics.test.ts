@@ -8,13 +8,13 @@ import { inspectFilm, BLACK_CREDENTIAL_CONTRACT } from '../../../packages/engine
 import { fileDigest } from '../../../packages/engine/postprocess/src/output-summary.ts'
 
 /**
- * UT-QC-02：覆盖率偏离与黑场时码豁免（QP4-03）。
+ * 覆盖率偏离与黑场时码豁免。
  *
  * 只测「凭证匹配才豁免、分母不变、作者自标不算凭证」这三条，
  * 不测审美判断，也不把读数接进任何优化环。
  */
 const root = fileURLToPath(new URL('../../../', import.meta.url))
-const scratch = join(root, 'out/quality-qp4/ut-qc-02')
+const scratch = join(root, 'out/structure-evidence/ut-qc-02')
 let cache: { film: string; digest: string; fps: number } | null = null
 
 function ensureDir(): void {
@@ -82,7 +82,7 @@ async function fixture(): Promise<{ film: string; digest: string; fps: number }>
   return cache
 }
 
-test('UT-QC-02 无凭证：未检出时码原样列，作者自标只标注不豁免', async () => {
+test('UT 无凭证：未检出时码原样列，作者自标只标注不豁免', async () => {
   const f = await fixture()
   const report = await inspectFilm({
     mediaPath: f.film,
@@ -99,7 +99,7 @@ test('UT-QC-02 无凭证：未检出时码原样列，作者自标只标注不�
   assert.equal(report.exemptions.length, 0)
 })
 
-test('UT-QC-02 有凭证：只豁免匹配区间，覆盖率分母与数值都不变', async () => {
+test('UT 有凭证：只豁免匹配区间，覆盖率分母与数值都不变', async () => {
   const f = await fixture()
   const without = await inspectFilm({ mediaPath: f.film })
   const withCredential = await inspectFilm({
@@ -108,7 +108,7 @@ test('UT-QC-02 有凭证：只豁免匹配区间，覆盖率分母与数值都�
       {
         contract: BLACK_CREDENTIAL_CONTRACT,
         kind: 'composition-witness',
-        producer: 'engine/composition@qp4-fixture',
+        producer: 'engine/composition@installed-fixture',
         mediaDigest: f.digest,
         fps: f.fps,
         startFrame: 8,
@@ -129,12 +129,12 @@ test('UT-QC-02 有凭证：只豁免匹配区间，覆盖率分母与数值都�
   assert.equal('exemptedCoverageRatio' in withCredential, false)
 })
 
-test('UT-QC-02 凭证不匹配：摘要/fps/区间/来源 四类都不豁免，并写明原因', async () => {
+test('UT 凭证不匹配：摘要/fps/区间/来源 四类都不豁免，并写明原因', async () => {
   const f = await fixture()
   const base = {
     contract: BLACK_CREDENTIAL_CONTRACT,
     kind: 'composition-witness' as const,
-    producer: 'engine/composition@qp4-fixture',
+    producer: 'engine/composition@installed-fixture',
     mediaDigest: f.digest,
     fps: f.fps,
     startFrame: 8,
@@ -166,7 +166,7 @@ test('UT-QC-02 凭证不匹配：摘要/fps/区间/来源 四类都不豁免，�
   assert.ok(external.credentialIssues.some((i) => i.reason.includes('source.ref')))
 })
 
-test('UT-QC-02 部分覆盖不豁免：区间要整段被凭证覆盖', async () => {
+test('UT 部分覆盖不豁免：区间要整段被凭证覆盖', async () => {
   const f = await fixture()
   const report = await inspectFilm({
     mediaPath: f.film,
@@ -174,7 +174,7 @@ test('UT-QC-02 部分覆盖不豁免：区间要整段被凭证覆盖', async ()
       {
         contract: BLACK_CREDENTIAL_CONTRACT,
         kind: 'composition-witness',
-        producer: 'engine/composition@qp4-fixture',
+        producer: 'engine/composition@installed-fixture',
         mediaDigest: f.digest,
         fps: f.fps,
         startFrame: 8,

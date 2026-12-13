@@ -6,7 +6,7 @@ import { MANIFEST_VERSION, PLAN_VERSION, SCHEMA_VERSION } from './version.ts'
 import { FINGERPRINT_VERSION } from './fingerprint.ts'
 
 /**
- * §4.3 G30①：契约「只允许增不允语义变更」的机械内核。
+ *G30①：契约「只允许增不允语义变更」的机械内核。
  *
  * 冻结快照（packages/engine/schema/contracts/<contract>.json）记录**当前主版本线**的字段集合、
  * 枚举取值与字段类型；live 侧每次运行从 zod schema 现推。比较方向固定为
@@ -49,7 +49,7 @@ const SCHEMAS: Record<Exclude<ContractName, 'fingerprint'>, z.ZodTypeAny> = {
   project: projectSchema
 }
 
-/** zod 类型名归一；只到「粗类型」粒度——G30 判的是语义变更，不是泛型签名。 */
+/** zod 类型名归一；只到「粗类型」粒度——契约版本 判的是语义变更，不是泛型签名。 */
 function zodTypeOf(schema: unknown): string {
   const def = (schema as { _def?: Record<string, unknown> } | null)?._def
   const name = (def?.typeName as string | undefined) ?? 'unknown'

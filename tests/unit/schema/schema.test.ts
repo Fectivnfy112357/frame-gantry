@@ -36,7 +36,7 @@ test('UT-SCHEMA-01 未知字段被拒绝（strict）', () => {
   if (!r.ok) assert.match(JSON.stringify(r.errors), /notAField|unrecognized/i)
 })
 
-test('UT-SCHEMA-02 §2.3 的手写 sample 通过 schema 校验', () => {
+test('UT-SCHEMA-02 的手写 sample 通过 schema 校验', () => {
   const r = validateProject(validProject)
   assert.equal(r.ok, true)
 })
@@ -195,7 +195,7 @@ test('UT-SCHEMA-11 GR-G11-02 fingerprint 比较返回 C1/C3，envDrift 一律 C3
     authoringDegraded: [],
     ...over
   })
-  // B11 的两位是「只记录不比较」，PL3 之前恒 false / 恒 1：它们不得改变 C1 判定
+  // 以下两项仅记录：它们不得改变 C1 判定
   assert.equal(compareFingerprints(fp(), fp({ supersample: true })).mode, 'C1')
   assert.equal(compareFingerprints(fp(), fp({ segmentParallelism: 4 })).mode, 'C1')
   assert.equal(compareFingerprints(fp(), fp()).mode, 'C1')

@@ -5,8 +5,8 @@ import { ASSET_SUPPORT, assertAssetUsable, classifyAsset } from '../../../packag
 
 const bytes = (s: string) => new TextEncoder().encode(s)
 
-// UT-QC-06：13 个 kind 全覆盖、脚本/扩展/未声明三类拒绝，分发判据与「能不能读」分开
-test('UT-QC-06 支持表覆盖全部 kind，模式与扩展名可判', () => {
+// 13 个 kind 全覆盖、脚本/扩展/未声明三类拒绝，分发判据与「能不能读」分开
+test('UT 支持表覆盖全部 kind，模式与扩展名可判', () => {
   for (const kind of ASSET_KINDS) assert.ok(ASSET_SUPPORT[kind], 'support table covers ' + kind)
   assert.equal(ASSET_SUPPORT.font.mode, 'loaded', 'font files load as data; licences are not engine-gated')
   assert.equal(ASSET_SUPPORT.other.mode, 'undeclared')
@@ -21,7 +21,7 @@ test('UT-QC-06 支持表覆盖全部 kind，模式与扩展名可判', () => {
   assert.equal(font.status, 'supported', 'font bytes load as data; no licence gate')
 })
 
-test('UT-QC-06 可执行内容与越界扩展名在加载前拒绝', () => {
+test('UT 可执行内容与越界扩展名在加载前拒绝', () => {
   const svg = classifyAsset({
     kind: 'scene',
     logicalPath: 'assets/s.json',

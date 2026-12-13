@@ -1,14 +1,14 @@
 /**
- * 统一渲染段的超采样开关（D8）与固定采样点降采样。
+ * 统一渲染段的超采样开关与固定采样点降采样。
  *
- * 口径来自计划 §9-7 与设计 U-4：
- *  - **只对 D2 矢量路径所在模态（DOM）开 4×4**；three / pixi 保持 1，且必须与开启前逐位一致；
+ * 为保留矢量边缘，同时控制中间帧开销，按绘制模态选择采样倍率。
+ *  - **只对 矢量路径所在模态（DOM）开 4×4**；three / pixi 保持 1，且必须与开启前逐位一致；
  *  - 采样点位置固定（整数 4×4 网格，不随机），所以结果确定；
  *  - 「是否启用」进 `fingerprint.supersample`（只记录不比较）；采样格 n×n 是策略常量，
- *    写进 P4 的基线记录，不塞进冻结指纹契约（加字段要配迁移）。
+ *    写进 的基线记录，不塞进冻结指纹契约（加字段要配迁移）。
  *
  * 为什么策略在编译器而不是 argv：argv 的唯一产源是 `runtime/src/argv.ts`，
- * 追加参数会让 G11c 的断言失去意义（UT-RT-01）。因此开关由引擎策略决定，实际值进指纹。
+ * 追加参数会让 运行环境 的断言失去意义（UT-RT-01）。因此开关由引擎策略决定，实际值进指纹。
  */
 
 /** 采样格边长：每个输出像素取 4×4 = 16 个固定位置的样本。 */
@@ -18,9 +18,9 @@ export const SUPERSAMPLE_N = 4
 export type SupersampleModality = 'dom' | 'pixi' | 'three' | 'mixed'
 
 export const SUPERSAMPLE_POLICY: Readonly<Record<SupersampleModality, number>> = {
-  // D2（2D 图形与文字）的矢量路径落在 DOM 通道：7 个 draw.* 与 DOM 文本（设计 §3.2 / §2.11.2）
+  // （2D 图形与文字）的矢量路径落在 DOM 通道：7 个 draw.* 与 DOM 文本
   dom: SUPERSAMPLE_N,
-  // pixi：显式 antialias:false，AA 属渲染器参数、不是引擎段（设计 §2.11.2 的 pixi 抗锯齿行）
+  // pixi：显式 antialias:false，AA 属渲染器参数、不是引擎段
   pixi: 1,
   // three：同上（three-page.ts 的 antialias:false）
   three: 1,
@@ -168,7 +168,7 @@ export const SUPERSAMPLE_PAGE_SOURCE = `function __fgCreateSupersample(n) {
 }`
 
 /**
- * 注入用的单行版本：宿主 HTML 的**结构行数**受 G7 的 `MAX_COMPOSITION_LINES`（300）约束，
+ * 注入用的单行版本：宿主 HTML 的**结构行数**受 宿主静态检查 的 `MAX_COMPOSITION_LINES`（300）约束，
  * 而 bootstrap 已占掉近 300 行。多行贴进去会把既有工程（`valid-open` 这类）推过线，
  * 那等于用「让门禁报警」换「一行代码」。所以注入一行，可读版本留在上面给评审与单测用。
  *

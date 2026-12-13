@@ -2,9 +2,9 @@ import { closeSync, openSync, readFileSync, readSync, statSync, writeFileSync } 
 import { bytesOf, createImage, decodePng, encodePng } from '@framegantry/raster'
 
 /**
- * runtime 侧的 PNG 读写（EXT-04 透明校验 / QP3-04 曝光累加用）。
+ * runtime 侧的 PNG 读写（透明校验 / 曝光累加用）。
  *
- * **复用仓内既有实现**：解码走 `@framegantry/raster` 的 `decodePng`（pngjs，N5 的「逐字节可复现」口径），
+ * **复用仓内既有实现**：解码走 `@framegantry/raster` 的 `decodePng`（pngjs，「逐字节可复现」口径），
  * 编码走同一包的 `encodePng`；这里不另写解码器，也不手搓 IDAT/反滤波。
  *
  * 本文件只做 raster 不做、而这两条判定需要的**格式事实**，而且都写成可对齐的定值：

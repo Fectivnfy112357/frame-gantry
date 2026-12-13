@@ -1,7 +1,7 @@
 /**
- * 320 px 离线像素指标（QP4-02）。
+ * 320 px 离线像素指标。
  *
- * 口径只照搬**测量定义**（收敛稿 §4 I1），不照搬任何参考片数字：
+ * 口径只照搬**测量定义**（收敛稿I1），不照搬任何参考片数字：
  *  - 长边 320 px，保比例、按脚本的**偶数取整**（银行家舍入，与 Python round 一致），短源不放大；
  *  - MP4 解码成 RGB24、area 缩放到测量尺寸、按真实 PTS/时长逐帧（fps_mode passthrough，不重采样）；
  *  - 集中度 = 固定抽样（每 3 个像素取 1）里最高 10% 显著度的份额；
@@ -22,13 +22,13 @@ import { spawn } from 'node:child_process'
 export const PIXEL_METRICS_VERSION = 'qppm/1.0.0'
 
 /**
- * 与本版本算子链对账过的参考口径标记（QP4-02 的产物）。
+ * 与本算子链对账过的参考口径标记。
  *
- * 它只是一个**标记**，不是数值承诺：具体差值、样本与判等准则写在 QP4 回执与
- * `out/quality-convergence/QP4/readings/reconcile-full-*.json` 里。
+ * 它只是一个**标记**，不是数值承诺：具体差值、样本与判等准则写在 回执与
+ * `out/installed-sdk/readings/reconcile-full-*.json` 里。
  * 改算子必须同时改 `PIXEL_METRICS_VERSION`——这个标记只对同名版本有效。
  */
-export const PIXEL_METRICS_RECONCILED = 'qp4-02/m-reference-20261211'
+export const PIXEL_METRICS_RECONCILED = 'pixel-metrics/320px-reference-20261211'
 
 /** 长边目标（I1 固定值，不是可调参数）。 */
 export const PIXEL_METRICS_LONG_EDGE = 320

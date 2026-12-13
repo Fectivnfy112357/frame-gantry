@@ -3,7 +3,7 @@ import { particlesAtPhase, PARTICLE_BUDGET, type ParticleFieldSpec, type MotionP
 import { annularAtom, pathAtom, type Point, type Rect, type VectorAtom } from './vector-atom.ts'
 
 /**
- * 组件能声明的矢量原子（EXT-08 的跨模态消费面）。
+ * 组件能声明的矢量原子。
  *
  * **沿用同一受控 VectorAtom 定义**（`vector-atom.ts` 的 `pathAtom` / `annularAtom`）：
  * 组件只写声明（点列、弧参数、token 化的颜色），引擎负责把声明变成原子；

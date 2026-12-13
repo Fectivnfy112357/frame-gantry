@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { brotliDecompressSync, inflateSync } from 'node:zlib'
 
 /**
- * 字体文件的事实读取（QP3-05 的**可证明**部分）。
+ * 字体文件的事实读取。
  *
  * 为什么要读文件而不是问浏览器：`FontFaceSet.check` 只回答「这个字体是否可用」，
  * 不回答「这几个字符有没有字形」；CHAR 缺字时浏览器会静默用别的字体画，宽度也随之变。
@@ -216,7 +216,7 @@ function advancesOf(
   const glyphs = u16(maxp, 4)
   if (!numHMetrics || numHMetrics > glyphs) throw new FontFileError('E_FONT_TABLE', 'invalid metric count')
   if (transformed) {
-    // WOFF2 §5.4 两组侧承可以分别省略，宽度数组始终紧接 Flags。
+    // WOFF2两组侧承可以分别省略，宽度数组始终紧接 Flags。
     const flags = hmtx[0] ?? 0
     const expected = 1 + 2 * (numHMetrics + (flags & 1 ? 0 : numHMetrics) + (flags & 2 ? 0 : glyphs - numHMetrics))
     if (flags < 1 || flags > 3 || hmtx.length !== expected)

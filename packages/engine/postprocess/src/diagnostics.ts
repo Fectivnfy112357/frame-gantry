@@ -1,5 +1,5 @@
 /**
- * 按需成片体检（QP4-03）：覆盖率、黑场豁免、预设对照。
+ * 按需成片体检：覆盖率、黑场豁免、预设对照。
  *
  * 三条硬规矩写在这里，不靠调用方自觉：
  *  1 **不判、不拦、不改画面**：本模块只读成片与（可选的）内部结构记录，返回值是报告；
@@ -96,7 +96,7 @@ export interface DiagnosticReport {
     pct: number
     /**
      * 98–100 是参考口径的软提示带，不是门禁，也不自动等于本模块的判读带：
-     * `comparable` 指本版本算子链与参考口径的对账结论（QP4-02）。
+     * `comparable` 指本算子链与参考口径的对账结论。
      */
     referenceBand: {
       lower: number
@@ -288,7 +288,7 @@ export async function inspectFilm(o: DiagnosticOptions): Promise<DiagnosticRepor
       return {
         id: p.id,
         compared: false,
-        reason: '口径未证明等价：本模块算子链与参考口径的对账见 QP4-02，未证明前不套区间',
+        reason: '口径未证明等价：未确认测量算子与参考口径一致，不能使用参考区间',
         deltas: []
       }
     }
@@ -316,7 +316,7 @@ export async function inspectFilm(o: DiagnosticOptions): Promise<DiagnosticRepor
         upper: 100,
         basis: PIXEL_METRICS_RECONCILED,
         moduleVersion: metrics.metricsVersion,
-        note: '对账是模块级结论（算子链与该参考口径，见 QP4-02）；不代表每条片、每个尺寸或每种解码都与参考片可比'
+        note: '对账是模块级结论（算子链与该参考口径）；不代表每条片、每个尺寸或每种解码都与参考片可比'
       },
       denominator: 'full-film-duration',
       frames: metrics.frames,

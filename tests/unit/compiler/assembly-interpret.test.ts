@@ -55,14 +55,14 @@ function resolution(
 function doc(components: unknown[], extra: Record<string, unknown> = {}): AssemblyDoc {
   return {
     assemblyVersion: ASSEMBLY_VERSION,
-    composition: { id: 'qp2', width: 320, height: 180, fps: 30, durationFrames: 30, seed: 1 },
+    composition: { id: 'assembly', width: 320, height: 180, fps: 30, durationFrames: 30, seed: 1 },
     theme: { base: 'dark-grid' },
     components: components as never,
     ...extra
   } as AssemblyDoc
 }
 
-test('UT-QC-11 阶段臂：声明的阶段必须是清单允许的那一档，能力旗标必须齐', () => {
+test('UT 阶段臂：声明的阶段必须是清单允许的那一档，能力旗标必须齐', () => {
   const three = checkStageArm(node({ stage: 'three' }), manifest(), '/components/0')
   assert.equal(three[0]!.code, 'E_ASM_STAGE_MISMATCH')
   assert.equal(three[0]!.pointer, '/components/0/stage')
@@ -82,7 +82,7 @@ test('UT-QC-11 阶段臂：声明的阶段必须是清单允许的那一档，�
   assert.deepEqual(ok, [])
 })
 
-test('UT-QC-12 槽位臂：未知键、缺必填、越界、枚举外都在声明期拒绝', () => {
+test('UT 槽位臂：未知键、缺必填、越界、枚举外都在声明期拒绝', () => {
   const inputs: InputSpec[] = [
     { name: 'title', type: 'text', required: true, maxLength: 8 },
     { name: 'count', type: 'number', required: false, range: [0, 5] },
@@ -108,7 +108,7 @@ test('UT-QC-12 槽位臂：未知键、缺必填、越界、枚举外都在声�
   assert.deepEqual(checkSlotArm(node({ slots: { title: 'ok', count: 3, mode: 'a' } }), m, '/components/0'), [])
 })
 
-test('UT-QC-13 求解臂：L1 要误差界，L2 要预算，L0 不接受误差界/预算', () => {
+test('UT 求解臂：L1 要误差界，L2 要预算，L0 不接受误差界/预算', () => {
   const unbounded = checkSolveArm(node({ solve: { level: 'L1' } }), '/components/0')
   assert.equal(unbounded[0]!.code, 'E_ASM_SOLVE_UNBOUNDED')
 

@@ -1,5 +1,5 @@
 /**
- * StageDoc（D4）：三维舞台的装配文档（authoring 的 `stageAssemble` 的输入形态）。
+ * StageDoc：三维舞台的装配文档（authoring 的 `stageAssemble` 的输入形态）。
  *
  * 与 SceneDoc 的分工：SceneDoc 是 `scene3d` 的可执行场景（地形/水面/灯/实体），
  * StageDoc 是**装配前的声明**——模块 + 阵列 + 材质档 + 灯光骨架，求解成显式盒体与变换后
@@ -44,7 +44,7 @@ export const stageDocSchema = z.strictObject({
   kind: z.literal('stage'),
   id: z.string().min(1),
   schemaVersion: schemaVersionSchema,
-  // 铁律 3（设计稿 §2.8.2）：资产文档**必带** variants —— 允许空对象 {}，但不许省字段。
+  // 铁律 3：资产文档**必带** variants —— 允许空对象 {}，但不许省字段。
   // 省字段会让「这份文档没有变体」与「作者忘了写」不可区分，V 集合也就无从取数。
   variants: variantsSchema,
   units: z.enum(['m', 'cm', 'mm']),

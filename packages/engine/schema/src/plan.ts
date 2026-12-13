@@ -25,7 +25,7 @@ export interface ExpectedBlack {
   reason: string
 }
 
-/** §3.3【建议口径·A2】区间表 + 二分查找，不存 durationFrames 长度的数组。 */
+/**区间表 + 二分查找，不存 durationFrames 长度的数组。 */
 export type FrameAttribution = {
   kind: 'ranges'
   ranges: Array<{ start: number; end: number; active: Array<{ id: string; version: string; depth: number }> }>

@@ -1,5 +1,5 @@
 /**
- * authoring 的页面侧入口（D5）：宿主以 `<script src="./vendor/authoring.min.js">` 注入，
+ * authoring 的页面侧入口：宿主以 `<script src="./vendor/authoring.min.js">` 注入，
  * 再由 bootstrap 调 `install(window)`。**两条通道分得很清楚**：
  *
  *  - `solve`（L0 / L2）：mount 期一次。几何装配、角色烘焙、时间线值表都在这里算完；
@@ -36,7 +36,7 @@ export function install(win: any): any {
       ribbon: solveRibbons,
       timeline: solveTimeline,
       camera: solveCameraDoc,
-      // 容器锚点路由（EXT-08）：纯函数，挂载期取一次就能建几何；
+      // 容器锚点路由：纯函数，挂载期取一次就能建几何；
       // 同一个成员在 query 侧逐帧可查（见下），组件按需要选通道。
       anchor: anchorRoute
     },
@@ -44,10 +44,10 @@ export function install(win: any): any {
     query: {
       camera: cameraSolve,
       motion: motionSolve,
-      // 路径的**归一化弧长**采样（EXT-09）：相位取唯一时钟 motionPhase，
+      // 路径的**归一化弧长**采样：相位取唯一时钟 motionPhase，
       // 逐帧纯查询、无跨帧状态；组件不自己算弧长，也不另起一套时钟。
       path: pathAtPhase,
-      // 容器锚点路由（EXT-08）：按声明的容器 rect 解正交直角折线，
+      // 容器锚点路由：按声明的容器 rect 解正交直角折线，
       // 随容器变化而变化（不退化成固定位置）；纯函数，逐帧可查。
       anchor: anchorRoute
     }

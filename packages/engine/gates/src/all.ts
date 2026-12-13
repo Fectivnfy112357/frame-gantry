@@ -1,72 +1,72 @@
 import { registerGate } from './registry.ts'
-import { g01 } from './pre/g01-schema.ts'
-import { g02 } from './pre/g02-slot.ts'
-import { g03 } from './pre/g03-theme.ts'
-import { g04 } from './pre/g04-comp.ts'
-import { g05 } from './pre/g05-asset.ts'
-import { g06 } from './pre/g06-host.ts'
-import { g07 } from './pre/g07-lint.ts'
-import { g09 } from './pre/g09-refs.ts'
-import { g10 } from './pre/g10-scale.ts'
-import { g11a } from './pre/g11a-env.ts'
-import { g11c } from './pre/g11c-argv.ts'
-import { g08 } from './probe/g08-ready.ts'
-import { g11b } from './probe/g11b-backend.ts'
-import { g11bRender } from './mid/g11b-render.ts'
-import { g12 } from './mid/g12-exit.ts'
-import { g3b } from './mid/g03b-guard.ts'
-import { g14 } from './mid/g14-frames.ts'
-import { g15 } from './mid/g15-stall.ts'
-import { g18 } from './post/g18-black.ts'
-import { g19 } from './post/g19-cut.ts'
-import { g20 } from './post/g20-color.ts'
-import { g17 } from './post/g17-int.ts'
-import { g21 } from './post/g21-audio.ts'
-import { g23 } from './post/g23-attr.ts'
-import { g25 } from './publish/g25-publish.ts'
-import { g27 } from './publish/g27-deps.ts'
-import { g29 } from './publish/g29-theme-audit.ts'
-import { g30 } from './publish/g30-version.ts'
-import { g28 } from './publish/g28-chrome.ts'
-import { g31 } from './publish/g31-deliver.ts'
+import { projectSchemaGate } from './pre/project-schema.ts'
+import { slotValuesGate } from './pre/slot-values.ts'
+import { themeContractGate } from './pre/theme-contract.ts'
+import { componentIntegrityGate } from './pre/component-integrity.ts'
+import { assetIntegrityGate } from './pre/asset-integrity.ts'
+import { hostStructureGate } from './pre/host-structure.ts'
+import { hostLintGate } from './pre/host-lint.ts'
+import { referenceClosureGate } from './pre/reference-closure.ts'
+import { resourceBudgetGate } from './pre/resource-budget.ts'
+import { toolchainVersionsGate } from './pre/toolchain-versions.ts'
+import { captureArgumentsGate } from './pre/capture-arguments.ts'
+import { resourceReadinessGate } from './probe/resource-readiness.ts'
+import { browserBackendGate } from './probe/browser-backend.ts'
+import { capturedBackendGate } from './mid/captured-backend.ts'
+import { renderLogGate } from './mid/render-log.ts'
+import { themeUsageGate } from './mid/theme-usage.ts'
+import { frameIntegrityGate } from './mid/frame-integrity.ts'
+import { renderProgressGate } from './mid/render-progress.ts'
+import { frameContinuityGate } from './post/frame-continuity.ts'
+import { sceneCutsGate } from './post/scene-cuts.ts'
+import { regionColorsGate } from './post/region-colors.ts'
+import { mediaIntegrityGate } from './post/media-integrity.ts'
+import { audioQualityGate } from './post/audio-quality.ts'
+import { failureAttributionGate } from './post/failure-attribution.ts'
+import { componentPublicationGate } from './publish/component-publication.ts'
+import { dependencyRegressionGate } from './publish/dependency-regression.ts'
+import { themeIsolationGate } from './publish/theme-isolation.ts'
+import { contractVersionGate } from './publish/contract-version.ts'
+import { browserUpgradeGate } from './publish/browser-upgrade.ts'
+import { deliveryEvidenceGate } from './publish/delivery-evidence.ts'
 
 let registered = false
 
-/** 按 §4.2 的顺序注册（段内顺序即执行顺序）。 */
+/** 重复调用时保留已注册的检查，避免同一检查执行两次。 */
 export function registerAllGates(): void {
   if (registered) return
   registered = true
   for (const g of [
-    g01,
-    g02,
-    g03,
-    g04,
-    g05,
-    g06,
-    g07,
-    g09,
-    g10,
-    g11a,
-    g11c,
-    g08,
-    g11b,
-    g11bRender,
-    g12,
-    g3b,
-    g14,
-    g15,
-    g17,
-    g18,
-    g19,
-    g20,
-    g21,
-    g23,
-    g25,
-    g27,
-    g28,
-    g29,
-    g30,
-    g31
+    projectSchemaGate,
+    slotValuesGate,
+    themeContractGate,
+    componentIntegrityGate,
+    assetIntegrityGate,
+    hostStructureGate,
+    hostLintGate,
+    referenceClosureGate,
+    resourceBudgetGate,
+    toolchainVersionsGate,
+    captureArgumentsGate,
+    resourceReadinessGate,
+    browserBackendGate,
+    capturedBackendGate,
+    renderLogGate,
+    themeUsageGate,
+    frameIntegrityGate,
+    renderProgressGate,
+    mediaIntegrityGate,
+    frameContinuityGate,
+    sceneCutsGate,
+    regionColorsGate,
+    audioQualityGate,
+    failureAttributionGate,
+    componentPublicationGate,
+    dependencyRegressionGate,
+    browserUpgradeGate,
+    themeIsolationGate,
+    contractVersionGate,
+    deliveryEvidenceGate
   ]) {
     registerGate(g)
   }

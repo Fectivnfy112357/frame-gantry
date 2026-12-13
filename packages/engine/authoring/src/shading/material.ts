@@ -1,12 +1,4 @@
-/**
- * 材质与灯光三成员：`material.grade` / `material.surface` / `light.rig`。
- *
- * 为什么档位是闭集：设计 §2.11.4 的「档位枚举封闭」判据要求 `material.grade` 与 `light.rig`
- * 的取值必须可枚举，不许开放字符串——开放字符串会让「画质变差」无法归因到某一条声明。
- *
- * `material.grade` 对应一个实测缺口（前报告 S6 的 S5）：纸白被主光压成中灰，因为材质只有 PBR 一条路。
- * `unlit` / `flat` 是「风格化渲染」的最小充分条件，不是「又一个参数」。
- */
+/** 材质与光照档位采用闭集，使每个档位都能单独复现。纸白等不受主光照影响的表面可选择 unlit 或 flat。 */
 import { rngStream } from '@framegantry/det'
 import { fail } from '../errors.ts'
 import { clamp } from '../types.ts'
@@ -40,7 +32,7 @@ export function materialGrade(input: {
   if (!Number.isFinite(metalness) || metalness < 0 || metalness > 1) {
     fail('E_AUTHORING_MATERIAL_RANGE', '/metalness', 'metalness must be within [0,1]')
   }
-  // unlit 不受光照影响：把 roughness/metalness 归一，避免「声明了但没人读」的字段（G25 的字段消费方判据）
+  // unlit 不受光照影响：把 roughness/metalness 归一，避免「声明了但没人读」的字段（组件入库 的字段消费方判据）
   if (input.grade === 'unlit') return { grade: input.grade, params: { base: input.base, roughness: 1, metalness: 0 } }
   return { grade: input.grade, params: { base: input.base, roughness, metalness } }
 }

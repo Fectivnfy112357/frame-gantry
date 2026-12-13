@@ -124,15 +124,15 @@ export interface ThreeHostWindow {
   console: { info(m: string): void; warn(m: string): void; error(...a: unknown[]): void }
   __renderSdk?: { renderCounts?: Record<string, number> }
   __renderSdkThree?: unknown
-  /** 资产加载的观测通道：宿主把这里所有 Promise 并进 __ready（§3.4「所有资产加载」） */
+  /** 资产加载的观测通道：宿主把这里所有 Promise 并进 __ready（「所有资产加载」） */
   __renderSdkAssetLoads?: Array<Promise<unknown>>
 }
 
-/** 贴图色彩空间由材质通道声明，不由组件自己设（§3.5 / §3.6）。 */
+/** 贴图色彩空间由材质通道声明，不由组件自己设。 */
 export type TextureChannel = 'albedo' | 'emissive' | 'normal' | 'roughness' | 'metalness'
 
 /**
- * 自定义着色的 uniform 来源：**只有两种**（设计 §3.6「uniform 只接受 token 名或帧号派生值」）。
+ * 自定义着色的 uniform 来源：**只有两种**（「uniform 只接受 token 名或帧号派生值」）。
  *
  * - `{ token }`：取主题 token 的当前值。十六进制色 → Color 对象；数值 token → number；
  *   其余按字符串原样给出（供 `#define` 之外的字符串 uniform 用，采样器不支持）。
@@ -151,7 +151,7 @@ export interface CustomShaderSpec {
 }
 
 /**
- * 标准材质档的可选参数（设计 §3.6 的「贴图槽」与「自发光」）。
+ * 标准材质档的可选参数。
  *
  * 两者都只接受**受控来源**：贴图必须是 `loadTexture` 返回的对象，自发光必须是主题 token 名。
  * 组件传色值或裸数字仍会被 LINT-THEME-006 拦；这里再把「未知 token」显式拒掉。
@@ -194,13 +194,13 @@ export interface ThreeAdapterApi {
    */
   render(frameIndex?: number): void
   /**
-   * 三维盒体附件（EXT-09）：组件给出**显式世界盒**（体积 / 遮挡 / 线网），
+   * 三维盒体附件：组件给出**显式世界盒**（体积 / 遮挡 / 线网），
    * 运行时按实例的声明相机算出切片投影并挂进场景。
    * 显式世界盒是唯一介质/遮挡模型——不解读未声明物体。
    */
   attachBoxEffects(spec: BoxEffectSpec): { object: unknown; dispose(): void }
   /**
-   * 受控矢量原子层（EXT-08）：组件声明原子 → 引擎建受控原子 → **受控栅格表面**光栅化
+   * 受控矢量原子层：组件声明原子 → 引擎建受控原子 → **受控栅格表面**光栅化
    * → 可信纹理进 three 合成。组件不 import 任何包、不自己算弧、不暴露画布。
    */
   vectorLayer(spec: VectorLayerSpec, clock?: VectorClock): Promise<{ object: unknown; dispose(): void }>
@@ -222,7 +222,7 @@ const SHADER_DEFAULT_VERT = [
 ].join('\n')
 
 /**
- * 多趟后处理（设计 §3.6：composer 链替代单趟手写后处理）。
+ * 多趟后处理（composer 链替代单趟手写后处理）。
  *
  * 固定顺序：场景 → 亮度提取（半分辨率）→ 横向模糊 → 纵向模糊 → 合成
  * （泛光叠加 + 可选景深 + 暗角 + 颗粒 + 输出色彩空间）。
@@ -326,7 +326,7 @@ const COMPOSITE_FRAG = [
   '  col += n * uGrain;',
   // 场景整合 → 场景色调映射 v1 → sRGB 编码（只编码一次）。
   // 离屏 target 里是线性值；ShaderMaterial 不会自动套 outputColorSpace，
-  // 少这一步会把线性值直接写屏 → 整帧明显偏暗（实测首版均值 6/255，被 G18 判成黑场）。
+  // 少这一步会把线性值直接写屏 → 整帧明显偏暗（实测首版均值 6/255，被 画面连续性 判成黑场）。
   '  col = toneMapV1(col);',
   '  col = linearToSrgbV1(col);',
   // 场景作用域调色：只作用在这一层编码后的值上（显示参考层在页面里，不经过这里）
@@ -336,7 +336,7 @@ const COMPOSITE_FRAG = [
 ].join('\n')
 
 /**
- * 透明捕获用的合成趟变体（EXT-04 候选层组路径）：与正式合成趟**逐字相同**，
+ * 透明捕获用的合成趟变体（候选层组路径）：与正式合成趟**逐字相同**，
  * 只有最后一行把 alpha 从 1.0 换成场景 target 的覆盖（uScene.a）。
  *
  * 为什么只能换这一趟：场景 target 是 RGBA，几何体写 alpha=1、未绘制区清成 0，
@@ -355,14 +355,14 @@ export const POST_PASS_COUNT = 5
 const KNOWN_POST_KINDS = new Set(['bloom', 'grain', 'vignette', 'dof', 'pipeline'])
 
 /**
- * 统一渲染段的采样格（§9-7）：three 保持 1。
+ * 统一渲染段的采样格：three 保持 1。
  * 渲染器仍是 `antialias:false`；改它要连带重定基线，不在本 phase 的开启范围。
  */
 export const THREE_SUPERSAMPLE_N = 1
 
 export function installThreeRuntime(win: ThreeHostWindow): {
   /**
-   * `cameraPoses` 是宿主声明的相机轨逐帧位姿（EXT-09）。
+   * `cameraPoses` 是宿主声明的相机轨逐帧位姿。
    * 它只在「组件声明了盒体效果」时被消费：盒体的切片投影按挂载期的相机算一次，
    * 相机轨一动就对不上——与其让画面静默变成空框，不如在出帧前按既有 E_BOX_EFFECTS 路径拒绝。
    * 没有相机轨时传 null，行为与今天逐位一致。
@@ -735,7 +735,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         return { passes: cfg.post.enabled ? POST_PASS_COUNT : 1, dof: dof ? 1 : 0, enabled: cfg.post.enabled ? 1 : 0 }
       },
       /**
-       * 三维盒体附件（EXT-09）：组件给**显式世界盒**，运行时按实例的声明相机算切片投影。
+       * 三维盒体附件：组件给**显式世界盒**，运行时按实例的声明相机算切片投影。
        * 投影口径：透视相机沿 −Z 看原点（声明相机），切片平面取 volume.max[2]；
        * 相机轨移动时体积切片**不跟随**（挂载期算一次，边界写在这里，不静默跟随）。
        */
@@ -749,7 +749,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         const sliceZ = spec.volume ? Number(spec.volume.max[2]) : null
         const halfH = sliceZ === null ? 0 : Math.tan((fov * Math.PI) / 360) * Math.max(eyeZ - sliceZ, 1e-6)
         const halfW = sliceZ === null ? 0 : halfH * (cfg.width / Math.max(cfg.height, 1))
-        // EXT-09：相机轨前提校验。投影矩形是按**当前这台相机**算一次的（挂载/声明期），
+        // 相机轨前提校验。投影矩形是按**当前这台相机**算一次的（挂载/声明期），
         // 相机轨一旦换了距离、视场角或方位角，这个矩形就对不上实际渲染的相机：
         //  - 视线方向不是 −Z（真实方向 = target − position；同轴任一点都算对齐）→ 切片与屏幕矩形
         //    不再对应（实测墨色 12727 → 22505 像素）；
@@ -770,7 +770,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         return attached
       },
       /**
-       * 受控矢量原子层（EXT-08）：声明 → 受控原子 → 受控栅格表面（SVG 光栅化）→ 可信纹理。
+       * 受控矢量原子层：声明 → 受控原子 → 受控栅格表面（SVG 光栅化）→ 可信纹理。
        * 走的是既有 vector surface 通道，不另写 SVG→three 几何转换器。
        */
       async vectorLayer(spec, clock) {

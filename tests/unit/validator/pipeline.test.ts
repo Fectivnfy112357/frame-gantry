@@ -7,7 +7,7 @@ import { PNG } from 'pngjs'
 import { DEFAULT_THRESHOLDS, manifestKey } from '@framegantry/schema'
 import type { RenderPlan, ComponentManifest, MediaProbe, AudioMeasurement } from '@framegantry/schema'
 import { openFrameSource } from '@framegantry/validator'
-import { g20 } from '@framegantry/gates/post/g20-color'
+import { regionColorsGate } from '@framegantry/gates/post/region-colors'
 import { scanSequence, regionSampleKey } from '@framegantry/validator'
 import { validateOutput } from '@framegantry/validator'
 import { attributeFrame } from '@framegantry/validator'
@@ -357,7 +357,7 @@ test('GT-G20-INSTANCE 仅第二个实例全黑，G20 与校验器归因一致', 
     rep.rules.filter((r) => r.ruleId === 'VAL-COL-005' && r.status === 'fail').map((r) => r.objectRef?.id),
     ['second']
   )
-  const vs = await g20.run({
+  const vs = await regionColorsGate.run({
     stage: 'P',
     root,
     workDir: root,

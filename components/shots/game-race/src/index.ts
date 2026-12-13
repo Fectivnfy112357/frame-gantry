@@ -1,22 +1,22 @@
-// P6 三维游戏样板：一条 10 秒竞速片段（设计 §6、§12.1「P6 三维游戏」）。
+// 三维游戏样板：一条 10 秒竞速片段。
 //
 // 结构：
 //   mount  读场景描述（assets/scene.json，含 game 段）与两个模型描述 → ctx.scene3d.buildScene 构造 + 烘焙；
-//          HUD 用 ctx.dom 声明成元素树（不再拼 HTML 字符串）
+//          HUD 用 ctx.dom 声明成元素树
 //   drawAt 逐帧查烘焙表：实体位姿、轮子自转、相机位姿、水面相位、HUD 读数
 //
 // 为什么 drawAt 里不推进一步物理：顺序渲染时状态恰好是对的，但独立 seek 第 100 帧时没有前 99 帧，
-// 任意帧取回就会分叉（§6.2）。所以物理只在 mount 期烘焙一次，drawAt 是纯查表。
+// 任意帧取回就会分叉。所以物理只在 mount 期烘焙一次，drawAt 是纯查表。
 //
-// 资产路径写成字面量表：G9 要求 required 资产在组件产物里出现（动态拼接的路径不算引用）。
+// 资产路径写成字面量表：引用闭包 要求 required 资产在组件产物里出现（动态拼接的路径不算引用）。
 const ASSETS = {
   scene: 'assets/scene.json',
   kart: 'assets/kart.model.json',
   pylon: 'assets/pylon.model.json'
 }
 
-// HUD 走 DOM 覆盖层（§6.10）：读数 = 帧号的纯函数，排版交给 DOM 原子。
-// 外观只写主题令牌：字面色值与数值型样式会被 G29 的主题审计判成 LINT-THEME-001/003。
+// HUD 走 DOM 覆盖层：读数 = 帧号的纯函数，排版交给 DOM 原子。
+// 外观只写主题令牌：字面色值与数值型样式会被 主题审计判成 LINT-THEME-001/003。
 function hudTree(dom) {
   dom.tree({
     id: 'gameHud',
@@ -91,7 +91,7 @@ export default {
       throw new Error('shot.game-race: HUD overlay failed to mount')
 
     // 留痕（不进判据）：烘焙摘要把「同一输入两次烘焙是否一致」变成一次哈希比较；
-    // 地形摘要证明物理读的是渲染网格那一份 heights（§6.5）。
+    // 地形摘要证明物理读的是渲染网格那一份 heights。
     console.info(
       '__renderSdk:scene-game ' +
         JSON.stringify({
@@ -138,7 +138,7 @@ export default {
     const spin = table.wheelSpinAt(f)
     for (const w of race.wheels) w.rotation.x = spin
 
-    // 相机：烘焙跟随轨（§6.7「一起烘焙」）与场景相机轨按 camera 事件切换
+    // 相机：烘焙跟随轨与场景相机轨按 camera 事件切换
     const cam = table.cameraAt(f)
     const pose = cam.kind === 'chase' ? { position: cam.position, lookAt: cam.lookAt } : built.camera.poseAt(f)
     camera.position.set(pose.position[0], pose.position[1], pose.position[2])

@@ -1,7 +1,7 @@
 import type { ResolvedTheme } from '@framegantry/schema'
 
 /**
- * pixi 通道的实例配置（设计 §8.2「上下文」一行：ctx.pixi 暴露应用、舞台、受控滤镜入口）。
+ * pixi 通道的实例配置（「上下文」一行：ctx.pixi 暴露应用、舞台、受控滤镜入口）。
  * 全部外观参数来自主题 token；缺 token 时显式失败——静默退回默认值等于把配色与网点写死在代码里。
  *
  * 版本口径：pixi.js 7（WebGL-only，Application 构造同步）而不是 8（WebGPU 优先、init 异步）。
@@ -35,7 +35,7 @@ export const PIXI_ADAPTER_FILE = 'vendor/pixi-adapter.min.js'
 export const PIXI_CORE_DIST = 'node_modules/pixi.js/dist/pixi.min.js'
 
 /**
- * 选中滤镜的打包入口（设计 §8.2「打包」一行：选中滤镜单独打包）。
+ * 选中滤镜的打包入口（「打包」一行：选中滤镜单独打包）。
  * 只引这 4 个，其余 pixi-filters 子包不进 vendor；'@pixi/core' 由 pixi-core-shim 别名到全局那一份 PIXI，
  * 因此 vendor 里不会出现第二份 pixi。
  */

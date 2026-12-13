@@ -5,7 +5,7 @@ import { EASE_NAMES, ease as detEase } from '@framegantry/det'
 import type { RenderPlan } from '@framegantry/schema'
 
 /**
- * SIL-EASE-01：ctx.ease 的静默降级（§4.3 C7）。
+ * ctx.ease 的静默降级（C7）。
  *
  * 缺陷原状：宿主的 ease 只有两个实现——linear 与 inOut；任何别的名字都得到 inOut。
  * 于是一个写错的名字（或一个合法的 quad-out）表现成「动效不够快」，成片里查不出来。

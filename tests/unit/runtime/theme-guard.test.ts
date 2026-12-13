@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { parseThemeViolations } from '../../../packages/engine/runtime/src/index.ts'
-import { g3b } from '../../../packages/engine/gates/src/mid/g03b-guard.ts'
+import { themeUsageGate } from '../../../packages/engine/gates/src/mid/theme-usage.ts'
 import { DEFAULT_THRESHOLDS } from '../../../packages/engine/schema/src/index.ts'
 
 const MARK = '__renderSdk:theme-guard-channel'
@@ -52,7 +52,7 @@ const plan = {
   roundingLog: []
 }
 const run = (log: string) =>
-  g3b.run({
+  themeUsageGate.run({
     stage: 'M',
     plan,
     project: { id: 'x' },

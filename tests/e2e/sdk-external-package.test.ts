@@ -99,7 +99,7 @@ test(
       const proofDir = join(tempRoot, 'atoms')
       const atoms = spawnSync(
         process.execPath,
-        ['src/tooling/scripts/qp4-install-atoms.mjs', '--project', projectRoot, '--out', proofDir],
+        ['src/tooling/scripts/installed-atoms.mjs', '--project', projectRoot, '--out', proofDir],
         { cwd: repoRoot, encoding: 'utf8', timeout: 120000 }
       )
       assert.equal(atoms.status, 0, atoms.stdout + atoms.stderr)

@@ -1,7 +1,7 @@
 /**
  * 2D 图形与文字基础（原语域）。
  *
- * 这些是「绘制动词」而不是画面单元（development §3.5）：形状给点集、渐变给采样器、
+ * 这些是「绘制动词」而不是画面单元：形状给点集、渐变给采样器、
  * 变换给矩阵、排版给断行。组件拿它们去画自己的容器，不因此获得旁路能力。
  * 所有函数纯运算：无 DOM、无 canvas、无随机。
  */
@@ -234,7 +234,7 @@ export interface TypeSpec {
   text: string
   /** 每行最大字符数（CJK 按字符断，拉丁按词断） */
   maxCharsPerLine: number
-  /** 行数上限；超出抛错，不截断（requirements §4 的「溢出必须明确报错」） */
+  /** 行数上限；超出抛错，不截断（requirements的「溢出必须明确报错」） */
   maxLines?: number
 }
 

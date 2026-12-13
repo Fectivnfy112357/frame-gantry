@@ -5,7 +5,7 @@ import { assertAssetUsable } from './asset-support.ts'
 import type { AssetFile, AssetKind, RenderPlan } from '@framegantry/schema'
 
 /**
- * 编译期资产管线（设计文档 §3.2 / §3.3）。
+ * 编译期资产管线。
  *
  * 落盘与寻址：
  *   编译期：manifest.assets[] → workDir/assets/<componentId>/<relativePath>（保留子目录）
@@ -16,7 +16,7 @@ import type { AssetFile, AssetKind, RenderPlan } from '@framegantry/schema'
  */
 export interface PlannedAsset {
   componentId: string
-  /** manifest 里写的相对路径（例如 assets/model.glb），同时是 G9 的声明键 */
+  /** manifest 里写的相对路径（例如 assets/model.glb），同时是 引用闭包 的声明键 */
   logicalPath: string
   kind: AssetKind
   required: boolean

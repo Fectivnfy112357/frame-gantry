@@ -3,12 +3,12 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { recomputeAttribution } from '@framegantry/gates/pre/g04-comp'
-import { rescanHostHtml } from '@framegantry/gates/pre/g06-host'
+import { recomputeAttribution } from '@framegantry/gates/pre/component-integrity'
+import { rescanHostHtml } from '@framegantry/gates/pre/host-structure'
 import { tokenToRgb } from '@framegantry/validator'
-import { g18 } from '@framegantry/gates/post/g18-black'
-import { g19 } from '@framegantry/gates/post/g19-cut'
-import { g20 } from '@framegantry/gates/post/g20-color'
+import { frameContinuityGate } from '@framegantry/gates/post/frame-continuity'
+import { sceneCutsGate } from '@framegantry/gates/post/scene-cuts'
+import { regionColorsGate } from '@framegantry/gates/post/region-colors'
 import { colorDecision } from '@framegantry/gates'
 import { DEFAULT_THRESHOLDS } from '@framegantry/schema'
 import type { RenderPlan } from '@framegantry/schema'
@@ -122,7 +122,7 @@ test('GR-G04-01 合法两层嵌套的归因覆盖 [0,duration) 且无空档', ()
 })
 
 test('GT-G06-01..05 独立复扫宿主结构', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'g06-'))
+  const dir = mkdtempSync(join(tmpdir(), 'hostStructureGate-'))
   writeFileSync(
     join(dir, 'index.html'),
     '<html><body><main data-width="320"><div></div></main><script>window.__timelines = [];</script></body></html>'
@@ -164,7 +164,7 @@ test('GT-G18-01 未声明黑场超过允许帧数必须 block', () => {
     meanLuma: i < 6 ? 24 : 0,
     diffPrev: 0
   }))
-  const vs = g18.run(ctx({ frameStats: stats })) as ReturnType<typeof g18.run>
+  const vs = frameContinuityGate.run(ctx({ frameStats: stats })) as ReturnType<typeof frameContinuityGate.run>
   const blocked = (vs as Array<{ ruleId: string; status: string }>).filter((v) => v.status === 'block')
   assert.ok(blocked.some((v) => v.ruleId === 'G18/BLK-UNDECLARED'))
 })
@@ -182,7 +182,7 @@ test('GT-G18-03 已声明黑场（带 reason）不误伤', () => {
     durationFrames: 12,
     expectedBlack: [{ startFrame: 6, endFrame: 11, reason: 'declared fade to black' }]
   })
-  const vs = g18.run(ctx({ plan: p, frameStats: stats })) as Array<{ ruleId: string; status: string }>
+  const vs = frameContinuityGate.run(ctx({ plan: p, frameStats: stats })) as Array<{ ruleId: string; status: string }>
   assert.ok(!vs.some((v) => v.ruleId === 'G18/BLK-UNDECLARED'))
 })
 
@@ -196,7 +196,7 @@ test('GT-G18-04 expectedBlack 缺 reason 不豁免', () => {
     diffPrev: 0
   }))
   const p = plan({ durationFrames: 12, expectedBlack: [{ startFrame: 6, endFrame: 11, reason: '   ' }] })
-  const vs = g18.run(ctx({ plan: p, frameStats: stats })) as Array<{ ruleId: string; status: string }>
+  const vs = frameContinuityGate.run(ctx({ plan: p, frameStats: stats })) as Array<{ ruleId: string; status: string }>
   assert.ok(vs.some((v) => v.ruleId === 'G18/BLK-UNDECLARED'))
 })
 
@@ -211,7 +211,7 @@ test('GT-G19-01 GT-G19-02 缺失与多余切点各自阻断（错位归 CUT-MISA
   }))
   const withCut = flat.map((f) => (f.frame === 6 ? { ...f, diffPrev: 0.4 } : f))
   // 没有任何切点被观测到 → MISSING
-  const missing = g19.run(
+  const missing = sceneCutsGate.run(
     ctx({ plan: plan({ durationFrames: 12, cuts: [{ frame: 3, kind: 'hard' }] }), frameStats: flat })
   ) as Array<{ ruleId: string; status: string }>
   assert.ok(
@@ -219,7 +219,7 @@ test('GT-G19-01 GT-G19-02 缺失与多余切点各自阻断（错位归 CUT-MISA
     JSON.stringify(missing)
   )
   // 观测到但没声明 → EXTRA
-  const extra = g19.run(ctx({ plan: plan({ durationFrames: 12, cuts: [] }), frameStats: withCut })) as Array<{
+  const extra = sceneCutsGate.run(ctx({ plan: plan({ durationFrames: 12, cuts: [] }), frameStats: withCut })) as Array<{
     ruleId: string
     status: string
   }>
@@ -228,7 +228,7 @@ test('GT-G19-01 GT-G19-02 缺失与多余切点各自阻断（错位归 CUT-MISA
     JSON.stringify(extra)
   )
   // 声明与观测一致 → pass
-  const ok = g19.run(
+  const ok = sceneCutsGate.run(
     ctx({ plan: plan({ durationFrames: 12, cuts: [{ frame: 6, kind: 'hard' }] }), frameStats: withCut })
   ) as Array<{ status: string }>
   assert.ok(
@@ -277,7 +277,7 @@ test('GT-G20-05 采样区缺 expect 阻断；GR-G20-02 全 notJudged 不再通�
       }
     ]
   ])
-  const missing = g20.run(
+  const missing = regionColorsGate.run(
     ctx({ plan: plan({ components: [comp(undefined)] as never }), manifestSet: set as never, frameStats: [] })
   ) as Array<{ ruleId: string; status: string }>
   assert.ok(missing.some((v) => v.ruleId === 'G20/COL-NOTJUDGED-MISSING' && v.status === 'block'))
@@ -301,8 +301,8 @@ test('GT-G20-05 采样区缺 expect 阻断；GR-G20-02 全 notJudged 不再通�
       }
     ]
   ])
-  // §10.4：所有区域都 notJudged 时 checked=0——判据没有输入，不得以「判了 0 个区」通过。
-  const ok = g20.run(
+  //所有区域都 notJudged 时 checked=0——判据没有输入，不得以「判了 0 个区」通过。
+  const ok = regionColorsGate.run(
     ctx({
       plan: plan({ components: [comp({ kind: 'notJudged', reason: 'grain overlay' })] as never }),
       manifestSet: okSet as never,
@@ -340,7 +340,7 @@ test('GT-G20-05 采样区缺 expect 阻断；GR-G20-02 全 notJudged 不再通�
       }
     ]
   ])
-  const mixed = g20.run(
+  const mixed = regionColorsGate.run(
     ctx({
       plan: plan({ components: [comp({ kind: 'notJudged', reason: 'grain overlay' })] as never }),
       manifestSet: mixedSet as never,
@@ -384,6 +384,6 @@ test('GR-G18-02 两帧黑场已声明', () => {
     durationFrames: 12,
     expectedBlack: [{ startFrame: 10, endFrame: 11, reason: 'declared fade to black' }]
   })
-  const vs = g18.run(ctx({ plan: p, frameStats: stats })) as Array<{ ruleId: string; status: string }>
+  const vs = frameContinuityGate.run(ctx({ plan: p, frameStats: stats })) as Array<{ ruleId: string; status: string }>
   assert.ok(!vs.some((v) => v.ruleId === 'G18/BLK-UNDECLARED'))
 })

@@ -10,7 +10,7 @@ import { assertNoBarrel } from '../../../packages/engine/compiler/src/closure.ts
 test('UT-COMPILER-BARREL-01 新旧两个作用域的整包导入都被判为 barrel', () => {
   assert.deepEqual(assertNoBarrel(['@render-sdk/schema']), ['@render-sdk/schema'])
   assert.deepEqual(assertNoBarrel(['@framegantry/schema']), ['@framegantry/schema'])
-  assert.deepEqual(assertNoBarrel(['@framegantry/gates/pre/g02-slot']), ['@framegantry/gates/pre/g02-slot'])
+  assert.deepEqual(assertNoBarrel(['@framegantry/gates/pre/slot-values']), ['@framegantry/gates/pre/slot-values'])
 })
 
 test('UT-COMPILER-BARREL-02 相对 ./index 判为 barrel；具名文件与非作用域包放行', () => {

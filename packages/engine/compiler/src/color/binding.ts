@@ -5,7 +5,7 @@ import { gradeDeclsFrom, resolveGradeChain, resolveGradeDeclarations } from './g
 import type { GradeChain } from './grade.ts'
 
 /**
- * 作用链的产物绑定（EXT-04）。
+ * 作用链的产物绑定。
  *
  * 为什么把它挂在构建产物上：作用链只应解算**一次**。编译期已经解算过，
  * 编码期再解一次就会产生「判的声明 ≠ 用的声明」的第二条链。这里的是同一条链的引用，

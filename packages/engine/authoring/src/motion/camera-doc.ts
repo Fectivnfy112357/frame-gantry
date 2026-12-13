@@ -1,14 +1,14 @@
 /**
- * CameraDoc 的求解器（D4；设计 §2.8.2 / §5.8 的 `solveCamera`）。
+ * CameraDoc 的求解器。
  *
  * 它与 `cameraSolve`（镜头计划 CameraPlan → 逐帧状态）不是同一件事：
  *  - `cameraSolve` 解的是「一份计划里多条镜头按 span 切分」；
  *  - 本文件解的是「一份虚拟相机文档」：rig + target + damping + fov + shake。
  *
- * 分级（D5）：**L1 逐帧纯查询**（O(1)、无表），预算 4 ms〔建议值〕，超时即失败、不降级。
+ * 分级：**L1 逐帧纯查询**（O(1)、无表），预算 4 ms〔建议值〕，超时即失败、不降级。
  *
  * 抖动的确定性：抖动量由 (frame, seed) 决定的正弦叠加算出，不用 Math.random——
- * 同一文档两次出片必须逐位一致。缺 seed 的 shake 被 zod 拒（第二批留下的登记项，本批补齐）。
+ * 同一文档两次出片必须逐位一致。缺 seed 的 shake 被 zod 拒。
  */
 import type { CameraDoc } from '@framegantry/schema'
 import { fail } from '../errors.ts'

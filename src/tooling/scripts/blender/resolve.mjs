@@ -1,11 +1,11 @@
-// Blender 二进制的解析与版本断言（设计 §7.2）。
+// Blender 二进制的解析与版本断言。
 //
 // 解析顺序固定三步：环境变量 → 锁定清单里的平台默认路径 → 系统 PATH。
 // 找到后必须跑 --version 并逐字比对完整版本三元组（不能用「包含」判断）：
 // 同一台机器并存多个版本时，「系统路径里那个」未必是锁定的那个。
 //
 // 这个模块只被资产构建入口（build-assets / verify-pipeline）import。
-// 渲染、校验、门禁路径不得 import 它，也不得探测 Blender（设计 §7.5）。
+// 渲染、校验、门禁路径不得 import 它，也不得探测 Blender。
 
 import { existsSync, statSync } from 'node:fs'
 import { delimiter, join } from 'node:path'

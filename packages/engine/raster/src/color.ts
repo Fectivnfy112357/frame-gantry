@@ -2,7 +2,7 @@
  * 颜色解析（栅格包自持，不 import authoring）。
  *
  * 只认 #rgb / #rrggbb / #rrggbbaa 三种：主题 token 与调色板用的就是这三种，
- * 其余写法（rgb()/hsl()/命名色）在编译期就该被 G3 拦下，不在这一层做兼容。
+ * 其余写法（rgb()/hsl()/命名色）在编译期就该被 主题 拦下，不在这一层做兼容。
  */
 import { RasterError } from './image.ts'
 

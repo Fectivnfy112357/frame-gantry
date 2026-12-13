@@ -11,10 +11,7 @@ export const FIGURE_MEMBERS = {
   'figure.attach': figureAttach
 }
 
-/**
- * 文档消费者：不在 §7.2 的 31 个候选名里（它们是「求解函数」，本键是「文档 → 中间表示」的入口），
- * 因此**不进** `MEMBER_NAMES`/`catalog.json`，但仍在包根的 `authoring` 命名空间上可达。
- */
+/** 角色文档先转为中间表示，绘制时通过命名空间读取。 */
 export const FIGURE_DOC_MEMBERS = {
   'doc.character': solveCharacter
 }

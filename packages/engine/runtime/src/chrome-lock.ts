@@ -1,4 +1,4 @@
-// 捕获浏览器和宿主版本由 G11 核对，升级由 G28 检查。
+// 捕获浏览器和宿主版本由 运行环境 核对，升级由 浏览器升级 检查。
 export const LOCKED_VERSIONS = {
   chrome: '158.0.8127.88',
   hyperframes: '0.10.17',
@@ -18,7 +18,7 @@ export const BROWSER_PATH_VARS = [
 
 export type BrowserPathVar = (typeof BROWSER_PATH_VARS)[number] | 'none'
 
-/** §3.7：三个路径变量，高优先级项胜出；其余两项必须显式清空，避免宿主静默替换。 */
+/**三个路径变量，高优先级项胜出；其余两项必须显式清空，避免宿主静默替换。 */
 export function resolveBrowserPath(env: Record<string, string | undefined>): {
   path: string | null
   varName: BrowserPathVar

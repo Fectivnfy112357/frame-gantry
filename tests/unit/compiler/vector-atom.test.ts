@@ -15,7 +15,7 @@ const hole = [
   [3, 7]
 ] as const
 
-test('UT-QP1-01 闭路径产出洞及裁剪，开放轮廓拒绝填充', () => {
+test('UT 闭路径产出洞及裁剪，开放轮廓拒绝填充', () => {
   const shape = mod.pathAtom({ contours: [square, hole], closed: true, fill: '#ffffff' })
   const svg = mod.renderVectorAtoms(12, 12, [shape], [1, 1, 8, 8])
   assert.match(svg, /d="M0 0L10 0L10 10L0 10ZM3 3L7 3L7 7L3 7Z"/)
@@ -24,7 +24,7 @@ test('UT-QP1-01 闭路径产出洞及裁剪，开放轮廓拒绝填充', () => {
   assert.throws(() => mod.pathAtom({ contours: [square], closed: false, fill: '#ffffff' }), /E_VECTOR_OPEN_FILL/)
 })
 
-test('UT-QP1-02 圆环保半径；弧以外环入内环反向；拒绝非法半径', () => {
+test('UT 圆环保半径；弧以外环入内环反向；拒绝非法半径', () => {
   const svg = mod.renderVectorAtoms(30, 30, [
     mod.annularAtom({ center: [12, 12], radius: 8, inner: 4, start: 0, sweep: 180, fill: '#ffffff' })
   ])
@@ -35,7 +35,7 @@ test('UT-QP1-02 圆环保半径；弧以外环入内环反向；拒绝非法半�
   )
 })
 
-test('UT-QP1-03 开线只描边，宽度、虚线、连接和端帽可辨', () => {
+test('UT 开线只描边，宽度、虚线、连接和端帽可辨', () => {
   const line = mod.pathAtom({
     contours: [
       [
@@ -58,7 +58,7 @@ test('UT-QP1-03 开线只描边，宽度、虚线、连接和端帽可辨', () =
   )
 })
 
-test('UT-QP1-04 线性和径向色标分离，透明和硬色阶不暗改', () => {
+test('UT 线性和径向色标分离，透明和硬色阶不暗改', () => {
   const stops = [
     { at: 0, color: '#000000', opacity: 0 },
     { at: 0.5, color: '#ffffff' },
@@ -91,7 +91,7 @@ test('UT-QP1-04 线性和径向色标分离，透明和硬色阶不暗改', () =
   )
 })
 
-test('UT-QP1-05 同一面板横转竖只改容器，圆比例与固定停留不变', async () => {
+test('UT 同一面板横转竖只改容器，圆比例与固定停留不变', async () => {
   const m = await import('../../../packages/engine/authoring/src/geometry/relative-panel.ts')
   const clock = await import('../../../packages/engine/det/src/retime.ts')
   assert.deepEqual(m.containPanel([640, 360], [320, 180], 0), { scale: 2, bounds: [0, 0, 640, 360] })
@@ -110,7 +110,7 @@ test('UT-QP1-05 同一面板横转竖只改容器，圆比例与固定停留不�
   assert.throws(() => clock.motionPhase({ ...a, frames: 30 }, 0), /E_RETIME_RANGE/)
 })
 
-test('UT-QP1-06 线簇共享同轨和边界，超预算拒绝而不截掉远端', async () => {
+test('UT 线簇共享同轨和边界，超预算拒绝而不截掉远端', async () => {
   const m = await import('../../../packages/engine/compiler/src/adapters/vector-lanes.ts')
   const s = {
     bounds: [0, 0, 100, 40],
@@ -134,7 +134,7 @@ test('UT-QP1-06 线簇共享同轨和边界，超预算拒绝而不截掉远端'
   assert.throws(() => m.laneAtoms({ ...s, density: -0.1 }), /E_VECTOR_LANES/)
 })
 
-test('UT-QP1-07 固定字库给出真实夹具轮廓，缺字拒绝且竖向布局不换系统字体', async () => {
+test('UT 固定字库给出真实夹具轮廓，缺字拒绝且竖向布局不换系统字体', async () => {
   const { layoutGlyphCells } = await import('../../../packages/engine/authoring/src/typography/glyph-cells.ts')
   const font = {
     id: 'synthetic-v1',
@@ -171,6 +171,6 @@ test('UT-QP1-07 固定字库给出真实夹具轮廓，缺字拒绝且竖向布�
   assert.throws(() => layoutGlyphCells({ ...input, fontId: 'unavailable' }), /E_FONT_MISSING/)
 })
 
-test('UT-QP1-08 绘制只接受引擎生成的原子值', () => {
+test('UT 绘制只接受引擎生成的原子值', () => {
   assert.throws(() => mod.renderVectorAtoms(12, 12, [{ kind: 'vector-atom' }]), /E_VECTOR_ATOM/)
 })

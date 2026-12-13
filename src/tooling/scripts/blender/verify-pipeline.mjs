@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Blender 管线自检（设计 §7.6）。两层，CI 与本机同一套脚本：
+// Blender 管线自检。两层，CI 与本机同一套脚本：
 //
 //   默认（可移植层）：只读已提交的产物与清单。不需要 Blender。
 //     - 锁定清单的形状（版本必须精确到补丁号、每平台有地址与校验和、导出参数显式枚举）
@@ -10,7 +10,7 @@
 //     - 二进制存在、版本三元组逐字相等、导出算子可调
 //     - 最小场景能导出非空 .glb，且结构与声明一致
 //     - 导出脚本抛异常时确实非零退出（自己验证一次，不假设）
-//     - 字节稳定性只作观测（设计 §7.6：可复现承诺落在「提交进仓库的产物哈希不变」）
+//     - 字节稳定性只作观测（可复现承诺落在「提交进仓库的产物哈希不变」）
 //
 // 用法：node src/tooling/scripts/blender/verify-pipeline.mjs [--full] [--root <dir>] [--json]
 
@@ -244,7 +244,7 @@ record(
   bad.status !== 0 ? 'exit ' + String(bad.status) + ' as required' : 'a raising scene must not exit 0'
 )
 
-// 字节稳定性：只作观测。不稳定不判失败（设计 §7.6），但必须把读数记下来。
+// 字节稳定性：只作观测。不稳定不判失败，但必须把读数记下来。
 const b = runExport(minimalScene, runB)
 let stability = 'second export failed (exit ' + String(b.status) + ')'
 let stable = null

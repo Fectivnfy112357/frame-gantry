@@ -4,7 +4,7 @@ export interface ParticleFieldSpec {
   count: number
   originX: number
   originY: number
-  /** 每帧位移（帧是唯一时间单位，§4.1；不做逐帧累加） */
+  /** 每帧位移（帧是唯一时间单位，；不做逐帧累加） */
   velocityX: number
   velocityY: number
   /** 每帧平方的重力项 */

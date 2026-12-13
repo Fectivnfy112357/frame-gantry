@@ -1,0 +1,43 @@
+{
+  "manifestVersion": "1.0.0",
+  "id": "shot.atomlayer",
+  "version": "1.0.0",
+  "granularity": "shot",
+  "modality": "three",
+  "inputs": [],
+  "children": null,
+  "themeTokens": {
+    "consumes": [
+      "color.accent",
+      "color.danger",
+      "color.success",
+      "color.text",
+      "color.warning",
+      "color.muted"
+    ],
+    "optional": []
+  },
+  "assets": [],
+  "license": {
+    "source": "self (controlled vector atoms across modalities for evidence)",
+    "license": "MIT",
+    "redistributable": true
+  },
+  "timing": {},
+  "randomness": {
+    "usesSeed": false
+  },
+  "acceptance": {},
+  "capabilities": {
+    "requiresWebGL": true,
+    "requiresThree": true,
+    "requiresPixi": false,
+    "perFrameRender": false
+  },
+  "drawContract": {
+    "perFrameRender": true,
+    "awaitReady": true,
+    "deterministic": true
+  },
+  "failureHints": {}
+}

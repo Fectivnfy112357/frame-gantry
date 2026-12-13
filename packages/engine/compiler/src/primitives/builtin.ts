@@ -9,7 +9,7 @@ import type { PrimitiveSpec } from './registry.ts'
 import { blendMode, cssLinearGradient, gradientAt, parseColor, shapePoints, transformOf, typeLines } from './draw.ts'
 import { cameraAt, parallaxOffsets, revealRect, transitionAt } from './composite.ts'
 import { alignAudio, beatGrid, beatQuantize, cueFrame, duckAt, envelopeAt, mixLevelAt } from './audio.ts'
-// det.* 的实现在 @framegantry/det（§4.3 C1 迁出）；本文件只登记名字与签名，不持有实现
+// det.* 的实现在 @framegantry/det（C1 迁出）；本文件只登记名字与签名，不持有实现
 import { ease, frameAt, spring, springConfig, timeOf } from '@framegantry/det'
 import { jitter, rngStream } from '@framegantry/det'
 

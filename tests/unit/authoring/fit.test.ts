@@ -5,7 +5,7 @@ import { snapPolygonToGrid } from '../../../packages/engine/authoring/src/geomet
 import { blob, iouOf, maskOf, onGrid, traceMask } from './helpers.ts'
 
 /**
- * N2 轮廓拟合工具（§7.4.3）：让作者不靠算坐标就能把轮廓描准。
+ * 轮廓拟合工具：让作者不靠算坐标就能把轮廓描准。
  *
  * 参考只在诊断期生成：程序化 blob → 格心掩码 → Moore 跟踪出**有序**轮廓 → 在锚点预算内拟合 → 贴格。
  * 这不是任何外部答案数据（账本 ws-8eb7fc4766：答案只读、不进仓库、不进声明）。

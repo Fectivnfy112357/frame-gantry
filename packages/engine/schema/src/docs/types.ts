@@ -1,6 +1,6 @@
 /**
- * 装配文档的骨架（§4.3 C6）：ShapeDoc / FigureDoc / TypeDoc / RasterChainDoc，
- * 加上 P4 批三的资产文档族（CharacterDoc / TimelineDoc / CameraDoc / StageDoc /
+ * 装配文档的骨架：ShapeDoc / FigureDoc / TypeDoc / RasterChainDoc，
+ * 以及资产文档族（CharacterDoc / TimelineDoc / CameraDoc / StageDoc /
  * MotionDoc / AudioScoreDoc / PlayDoc，各自在同级模块里声明）。
  *
  * 一条判据式的话：**一份不合法的装配文档应该在 checkDoc 阶段被拒，而不是渲染完才发现。**
@@ -108,7 +108,7 @@ export interface RasterChainDoc {
 }
 
 /**
- * 资产文档族（D4）：CharacterDoc / TimelineDoc / CameraDoc 是四类文档里的第二、三类，
+ * 资产文档族：CharacterDoc / TimelineDoc / CameraDoc 是四类文档里的第二、三类，
  * 与 shape/figure/type/raster-chain 一起进 `checkDoc` 的闭集；Stage/Motion/AudioScore/Play
  * 是同一套铁律下的另外四份（各自带求解入口），因此 `define*Doc` 的 9 个入口全部落在本文件之外
  * 的同级模块里，由 `docs/index.ts` 汇出。

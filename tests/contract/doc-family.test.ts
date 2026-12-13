@@ -18,7 +18,7 @@ import {
 } from '@framegantry/schema'
 
 /**
- * D4 的契约面：七份资产文档各自一条 CT-（§5.8 出口条件「每类文档至少一条 CT- 在案」）。
+ * 契约面：七份资产文档各自一条 CT-（出口条件「每类文档至少一条 CT- 在案」）。
  *
  * 每条用例都判三件事，缺一件都不算「文档可用」：
  *  1 `define*Doc` 能用（结构校验）；
@@ -139,7 +139,7 @@ test('CT-DOCFAMILY-03 CameraDoc：define → checkDoc → 往返；fov 顺序与
   assert.equal(badFov.ok, false)
   assert.ok(badFov.ok === false && badFov.errors.some((e) => e.code === 'E_DOC_FOV_ORDER'))
   // 抖动没有 seed：结构层直接拒（E_CAMERA_PLAN_DOC_SHAPE + /shake/seed 指针），
-  // 不会被悄悄当成「无抖动」——第二批留下的登记项在本批收口。
+  // 不会被悄悄当成「无抖动」。
   assert.throws(
     () => defineCameraPlanDoc({ ...camera, shake: { amplitude: 1, frequency: 2 } }),
     (err: Error & { code?: string }) => err.code === 'E_CAMERA_PLAN_DOC_SHAPE' && err.message.startsWith('/shake/seed')

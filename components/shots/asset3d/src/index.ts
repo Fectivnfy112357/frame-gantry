@@ -2,7 +2,7 @@
 // 全部取用走 ctx.asset(logicalPath)（清单声明 → 编译器映射），组件不拼路径、不写绝对路径。
 // 外观参数只能来自主题：材质走 opts.material(token)，灯光走 opts.light(kind)。
 export default {
-  // mount 是异步的：宿主必须等它落定才允许首帧（设计文档 §3.4）
+  // mount 是异步的：宿主必须等它落定才允许首帧
   async mount(el, opts) {
     const three = opts && opts.three
     const scene = opts && opts.scene

@@ -4,7 +4,7 @@ import { inferAssetKind, layoutSchema, slotSchema } from './manifest.ts'
 import { versionLessThan } from './version.ts'
 
 /**
- * §4.3 G30②③：版本兼容与迁移。
+ *G30②③：版本兼容与迁移。
  *
  * 「旧 plan 必须被拒绝或**显式**迁移，不得尽力解析」——本文件是那条口径的唯一实现：
  *  - readPlanStrict：只接受当前 PLAN_VERSION；旧版本直接 Refuse（F3），不做字段猜测；
@@ -21,7 +21,7 @@ export interface PlanMigration {
 
 type MigrationStep = (plan: Record<string, unknown>) => Record<string, unknown>
 
-/** 0.1.0 → 0.2.0：拆分 composition/output 尺寸，新增 reproStrategy（§2.3.1 v0.2 修正）。 */
+/** 0.1.0 → 0.2.0：拆分 composition/output 尺寸，新增 reproStrategy（v0.2 修正）。 */
 const step_0_1_0_to_0_2_0: MigrationStep = (plan) => {
   const width = plan.compositionWidth ?? plan.width
   const height = plan.compositionHeight ?? plan.height
@@ -50,7 +50,7 @@ export const PLAN_MIGRATIONS: PlanMigration[] = [
       'split width/height into compositionWidth/compositionHeight + outputWidth/outputHeight',
       'added reproStrategy (default none: one render per run)'
     ],
-    note: 'DEVELOPMENT §2.3.1 v0.2 修正：G22 退役后默认只渲一次，旧 plan 迁移时补 reproStrategy=none'
+    note: '默认只渲染一次，旧 plan 迁移时补 reproStrategy=none'
   },
   {
     from: '0.2.0',
@@ -127,7 +127,7 @@ export interface MigratedManifest {
 }
 
 /**
- * 清单契约 1.0.0 → 1.1.0 的显式迁移（§10.3）。
+ * 清单契约 1.0.0 → 1.1.0 的显式迁移。
  * 只补 kind 与版本号；不做其它字段猜测（拒绝「尽力解析」）。
  */
 export function migrateManifestAssets(

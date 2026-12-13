@@ -1,5 +1,5 @@
 // atom.crt：CRT：亮底 + 扫描线网格，线宽与对比取 raster.crt.*
-// 本版把「扫描线压暗」交给 raster 包（原来靠 pixi-filters 的 CRTFilter）。
+// 把「扫描线压暗」交给 raster 包。
 // 曲率（raster.crt.curvature）走 raster 包的 crtCurvature：1 = 中性，>1 桶形鼓起（真实几何变形，
 // 不只是亮度/线栅）。槽位 curvature 可覆盖，缺省取主题令牌；采样越界按边缘外扩，裁在面板内。
 function tokenNum(px, name) {

@@ -21,7 +21,7 @@ export const AAC_ENCODE_HEADROOM_DB = 2.0
 /** alimiter 的 level 默认 true（会把输出自动抬到接近 0 dBTP），必须显式关掉；这里集中成常量供单测核对。 */
 export const ALIMITER_ARGS = ':level=false'
 
-/** 第一遍：只测。必须解析 loudnorm 的 JSON，而不是用 input/output 估计值当结果（§3.8）。 */
+/** 第一遍：只测。必须解析 loudnorm 的 JSON，而不是用 input/output 估计值当结果。 */
 export async function measurePass(input: string, target: AudioTarget): Promise<LoudnormMeasurement> {
   const args = [
     '-hide_banner',
@@ -45,9 +45,9 @@ export async function measurePass(input: string, target: AudioTarget): Promise<L
 }
 
 /**
- * 两遍 loudnorm + alimiter（§3.8）：
+ * 两遍 loudnorm + alimiter：
  *   pass1 测 → pass2 用 measured_* 应用，再串 alimiter 限幅（limit 由 truePeakDbtp 换算成线性）。
- * target 两者皆 null 时不处理（由调用方只做 mux，并让 G21 报 needs-threshold）。
+ * target 两者皆 null 时不处理（由调用方只做 mux，并让 音频质量 报 needs-threshold）。
  */
 export async function normalizeAudio(input: string, output: string, target: AudioTarget): Promise<void> {
   if (target.lufs === null && target.truePeakDbtp === null) throw new Error('E_NO_AUDIO_TARGET: loudnorm 需要显式目标')

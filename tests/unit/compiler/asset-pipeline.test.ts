@@ -88,7 +88,7 @@ const assetEntry = (path: string, content: string, over: Record<string, unknown>
 })
 
 /**
- * §3.2 / §3.3：资产落盘与寻址。
+ * 资产落盘与寻址。
  * 判据：保留子目录、内容寻址去重、缺资产/哈希不符/尺寸不符在渲染前 Refuse（不静默降级）。
  */
 test('UT-ASSET-01 声明的资产缺失 → RefuseError（不是渲染期 404）', () => {
@@ -123,7 +123,7 @@ test('UT-ASSET-03 保留子目录 + 内容寻址去重：同一 sha256 只落一
   const planned = planAssets(
     planOf([
       assetEntry('assets/sub/deep/model.glb', 'SAME'),
-      // 这张图是 texture，不是 model：kind 与扩展名必须自洽（QP3-05 支持表）
+      // 这张图是 texture，不是 model：kind 与扩展名必须自洽（支持表）
       assetEntry('assets/poster.png', 'SAME', { kind: 'texture' })
     ]),
     { 'shot.assets': dir }

@@ -39,13 +39,13 @@ import { solveResponseTrack } from './response-track.ts'
 import { resolveScale } from '@framegantry/authoring/internal'
 
 /**
- * 装配解释器（QP2-02）：唯一一份把声明翻成引擎输入的地方。
+ * 装配解释器：唯一一份把声明翻成引擎输入的地方。
  *
  * 它先校验所有可达结构臂，再让运行值只在已定的类型/范围里选臂或填值：
  *  - 阶段臂：声明的 stage 必须落在清单声明的模态/能力允许的臂里，不静默换臂；
  *  - 槽位臂：槽位键必须是清单 inputs 里声明过的，值按 InputSpec 的类型/范围校验；
  *  - 求解臂：L1 必须带误差界，L2 必须带不超上限的预算（超预算拒绝、不降级）；
- *  - R1/R2/R3 的结构臂：引用必须落到真实实例路径，因果顺序与镜内响应可判。
+ *  - //结构臂：引用必须落到真实实例路径，因果顺序与镜内响应可判。
  */
 
 export interface InterpretedComponent {
@@ -74,7 +74,7 @@ const STAGES_BY_MODALITY: Record<string, AssemblyStage[]> = {
 
 /**
  * 阶段需要的能力旗标。缺旗标的阶段不能进建议臂：改了它还是会被同一条规则再拒一次，
- * 「建议臂自指」就是这样来的（QP4 回执 §44.8 第 1 条）。
+ * 「建议臂自指」就是这样来的（回执第 1 条）。
  */
 function stageCapabilityFlag(stage: AssemblyStage): 'requiresThree' | 'requiresPixi' | null {
   if (stage === 'three') return 'requiresThree'
@@ -88,7 +88,7 @@ function stageCapabilityFlag(stage: AssemblyStage): 'requiresThree' | 'requiresP
  */
 function suggestedStages(manifest: ComponentManifest, allowed: readonly string[], rejected: string): string[] {
   // 建议臂必须自己也能通过：mixed 模态允许 three，但没声明 capabilities.requiresThree 的组件
-  // 改到 three 仍会被同一条能力判据拒——把 three 建议回去就是自指（EXT-01）。
+  // 改到 three 仍会被同一条能力判据拒——把 three 建议回去就是自指。
   return allowed.filter((stage) => {
     if (stage === rejected) return false
     const flag = stageCapabilityFlag(stage as AssemblyStage)
@@ -316,7 +316,7 @@ function refExists(paths: Map<string, string>, path: string): boolean {
   return paths.has(path)
 }
 
-/** R1/R2/R3 的结构臂 + 原子归属。纯函数：不读盘、不编译，只用解析结果与声明。 */
+/** //结构臂 + 原子归属。纯函数：不读盘、不编译，只用解析结果与声明。 */
 export function interpretAssembly(
   doc: AssemblyDoc,
   resolved: AssemblyResolution
@@ -367,7 +367,7 @@ export function interpretAssembly(
 
   const duration = doc.composition.durationFrames
 
-  // R1：操作触发 -> 源/中间 -> 状态/结果
+  // 操作触发 -> 源/中间 -> 状态/结果
   const seenOps = new Set<string>()
   ;(doc.operations ?? []).forEach((op, i) => {
     const base = '/operations/' + i
@@ -442,7 +442,7 @@ export function interpretAssembly(
     }
   })
 
-  // R2：实体/表象
+  // 实体/表象
   const entityNames = new Map<string, string>()
   ;(doc.entities ?? []).forEach((entity, i) => {
     const base = '/entities/' + i
@@ -536,7 +536,7 @@ export function interpretAssembly(
     })
   })
 
-  // R3：相机轨（镜）
+  // 相机轨（镜）
   const stagesUsed = new Set(components.map((c) => c.stage))
   const shots = doc.camera?.shots ?? []
   for (const [i, shot] of shots.entries()) {
@@ -633,7 +633,7 @@ export function interpretAssembly(
     }
   }
 
-  // R4：尺度参照与响应式反馈（加性）。声明了响应却没有参照物 → 拒绝；参照物给不成数 → 拒绝。
+  // 尺度参照与响应式反馈（加性）。声明了响应却没有参照物 → 拒绝；参照物给不成数 → 拒绝。
   shots.forEach((shot, i) => {
     const base = '/camera/shots/' + i
     // 只有声明了**绑定曲线**（速度/高度 → 材质/尾迹）才需要尺度参照；
@@ -664,7 +664,7 @@ export function interpretAssembly(
     }
   })
 
-  // R4：响应绑定必须落到主体声明的数值输入上（声明了 curve 却没有可取的量 → 拒绝）。
+  // 响应绑定必须落到主体声明的数值输入上（声明了 curve 却没有可取的量 → 拒绝）。
   faults.push(...solveResponseTrack(doc).faults)
 
   const stages: Record<string, { stage: string; rootKind: string }> = {}
@@ -720,7 +720,7 @@ export interface AssemblyCompileResult {
   plan: RenderPlan
   resolved: ResolvedComposition
   artifact: BuildArtifact
-  /** QP4 记录引用这个摘要（单向：记录不能授权或改写凭据） */
+  /** 记录引用这个摘要（单向：记录不能授权或改写凭据） */
   credentialDigest: string
 }
 
@@ -802,9 +802,9 @@ export async function compileAssembly(input: unknown, opts: AssemblyCompileOptio
   }
 
   mkdirSync(join(opts.outDir, 'frames'), { recursive: true })
-  // A03：镜绑定 + 尺度参照 → 逐帧位姿。缺参照时 shotTrack 为 null，行为与之前一致。
+  // 镜绑定 + 尺度参照 → 逐帧位姿。缺参照时 shotTrack 为 null，行为与之前一致。
   const shotTrack = solveShotTrack(doc, { frameHeightPx: resolved.plan.compositionHeight })
-  // EXT-03：可选的独立 declared-scene-unit 相机计划（与镜绑定解算轨同语义、同单位）。
+  // 可选的独立 declared-scene-unit 相机计划（与镜绑定解算轨同语义、同单位）。
   // 两条都交给结构记录归并：同帧同值去重，不一致记 conflicts 并把相机节降级，不择一。
   const cameraPlan: SolvableCameraPlan | null = doc.camera?.plan
     ? ({
@@ -813,7 +813,7 @@ export async function compileAssembly(input: unknown, opts: AssemblyCompileOptio
         ...(doc.camera.plan.matches ? { matches: doc.camera.plan.matches } : {})
       } as SolvableCameraPlan)
     : null
-  // A03：声明曲线 + 绑定量 → 逐帧响应值，按实例注入宿主（组件在 drawAt 读 ctx.response）。
+  // 声明曲线 + 绑定量 → 逐帧响应值，按实例注入宿主（组件在 drawAt 读 ctx.response）。
   const responseTrack = solveResponseTrack(doc)
   const themeFonts = opts.themeFonts ?? opts.theme?.fonts
   checkBudget(
@@ -871,7 +871,7 @@ export async function compileAssembly(input: unknown, opts: AssemblyCompileOptio
   const credential = readCaptureCredential(artifact)
   if (!credential) throw new Error('E_CAPTURE_CREDENTIAL_ABSENT: compilePlan did not seal a credential')
 
-  // QP4-01：声明/解算侧记录。私有、不枚举、不参与任何现行契约；
+  // 声明/解算侧记录。私有、不枚举、不参与任何现行契约；
   // render/output 两节此时还是 undeclared，等 runtime 与 postprocess 各自补水。
   attachStructureRecord(
     artifact,

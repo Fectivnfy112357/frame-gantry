@@ -10,7 +10,7 @@ import { PNG } from 'pngjs'
 import { findCaptureBrowser } from '../../packages/engine/runtime/src/render-env.ts'
 
 const chrome = findCaptureBrowser(process.env, homedir())
-const fixture = 'tests/fixtures/component-roots/ext04/shots/lutfilm'
+const fixture = 'tests/fixtures/component-roots/compositing/shots/lutfilm'
 function sample(hardCut = false) {
   mkdirSync('out', { recursive: true })
   const dir = mkdtempSync(resolve('out/dev-layers-'))

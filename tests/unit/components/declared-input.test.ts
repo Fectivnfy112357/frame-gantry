@@ -5,7 +5,7 @@ import characterAction from '../../../components/shots/character-action/src/inde
 import orbit from '../../../components/shots/orbit/src/index.ts'
 import prop from '../../../components/shots/prop/src/index.ts'
 
-// UT-QC-16：四枚随包组件的声明输入（清单 inputs[name=label]）必须真的改变画面。
+// 四枚随包组件的声明输入（清单 inputs[name=label]）必须真的改变画面。
 // 这一条盯的是一类已被漏过的缺陷：清单声明了 label、实现从不读 opts.slots，
 // 于是 A/B 两臂逐帧字节相同——门禁与用例全绿也发现不了。这里用最小替身驱动 mount/drawAt，
 // 只断言「读了 label 且落到状态上」，不做像素与语义判读（那些在安装态证据里）。
@@ -119,7 +119,7 @@ function fakeDom() {
   }
 }
 
-test('UT-QC-16 shot.blacksilent：label 画成文字，声明黑场把它与色带一起隐藏', () => {
+test('UT shot.blacksilent：label 画成文字，声明黑场把它与色带一起隐藏', () => {
   const dom = fakeDom()
   const el = {}
   blacksilent.mount(el, { dom, slots: { label: 'HERO' } })
@@ -134,7 +134,7 @@ test('UT-QC-16 shot.blacksilent：label 画成文字，声明黑场把它与色�
   assert.deepEqual(dom.nodes.get('top').sets.at(-1), { visible: false })
 })
 
-test('UT-QC-16 shot.character-action：label 指定驱动哪一组关节，未识别回全身循环', () => {
+test('UT shot.character-action：label 指定驱动哪一组关节，未识别回全身循环', () => {
   const swingAt = (label: string | undefined, frame: number) => {
     const { opts } = fakeThree()
     if (label !== undefined) opts.slots.label = label
@@ -156,7 +156,7 @@ test('UT-QC-16 shot.character-action：label 指定驱动哪一组关节，未�
   assert.ok(fallback.arms > 0.5 && fallback.legs > 0.3, '词表外的值回落为全身循环（文档化的默认）')
 })
 
-test('UT-QC-16 shot.orbit：label 换被环绕的主体形态，未识别回方块', () => {
+test('UT shot.orbit：label 换被环绕的主体形态，未识别回方块', () => {
   const subjectOf = (label: string | undefined) => {
     const { opts } = fakeThree()
     if (label !== undefined) opts.slots.label = label
@@ -170,7 +170,7 @@ test('UT-QC-16 shot.orbit：label 换被环绕的主体形态，未识别回方�
   assert.equal(subjectOf('nope'), 'Box', '词表外的值回落默认')
 })
 
-test('UT-QC-16 shot.prop：label 换顶件形态且保留投影', () => {
+test('UT shot.prop：label 换顶件形态且保留投影', () => {
   const topOf = (label: string | undefined) => {
     const { opts } = fakeThree()
     if (label !== undefined) opts.slots.label = label

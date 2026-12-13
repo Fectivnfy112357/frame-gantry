@@ -30,7 +30,7 @@ export interface RegionResult {
   worstRatio: number
   worstMeanDelta: number
   framesJudged: number
-  /** 区域平均亮度：只作记录（平均亮度会误判稀疏效果，见 §10.2） */
+  /** 区域平均亮度：只作记录（平均亮度会误判稀疏效果，） */
   minMeanLuma: number
   /** 至少存在一个非黑像素的帧数（effect 区判据的唯一取数处，不做帧内平均） */
   framesWithContent: number
@@ -51,7 +51,7 @@ export interface ScanOptions {
 
 /**
  * 单遍扫描（架构 9.4）：内存上界 = 当前帧 PNG + 上一帧 RGBA + 聚合统计。
- * 区域色差与帧差都在同一遍里算，不再回扫（G20 逐帧取最差帧、G19 用 diffPrev）。
+ * 区域色差与帧差都在同一遍里算，不再回扫（区域颜色 逐帧取最差帧、镜头切点 用 diffPrev）。
  */
 export function scanSequence(frames: FrameRef[], opts: ScanOptions | string = {}): ScanSummary {
   const options: ScanOptions = typeof opts === 'string' ? { ndjsonPath: opts } : opts
@@ -127,7 +127,7 @@ export function scanSequence(frames: FrameRef[], opts: ScanOptions | string = {}
       const ratio = total ? bad / total : 1
       const meanDelta = total ? deltaSum / total : 255
       const meanLumaRegion = total ? lumaSum / total : 0
-      // §10.2：「存在非黑像素」用逐像素阈值（复用黑场亮度默认值），不用区域平均亮度。
+      //「存在非黑像素」用逐像素阈值（复用黑场亮度默认值），不用区域平均亮度。
       const hasContent = total > 0 && frameMaxLuma > DEFAULT_THRESHOLDS.blackLumaThreshold
       const prevAgg = regionAgg.get(spec.key)
       if (!prevAgg) {

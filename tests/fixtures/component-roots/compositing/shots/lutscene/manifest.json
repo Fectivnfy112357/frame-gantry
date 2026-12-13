@@ -1,0 +1,47 @@
+{
+  "manifestVersion": "1.1.0",
+  "id": "shot.lutscene",
+  "version": "1.0.0",
+  "granularity": "shot",
+  "modality": "dom",
+  "inputs": [],
+  "children": null,
+  "themeTokens": {
+    "consumes": [
+      "color.surface",
+      "color.accent"
+    ],
+    "optional": []
+  },
+  "assets": [
+    {
+      "path": "lut.json",
+      "sha256": "e82c1d22417d31794adb5f19441fa046c3fe141eb6a5a1298ff57a3090a00e61",
+      "bytes": 297,
+      "required": true,
+      "kind": "other"
+    }
+  ],
+  "license": {
+    "source": "self (synthetic LUT for evidence)",
+    "license": "MIT",
+    "redistributable": true
+  },
+  "timing": {},
+  "randomness": {
+    "usesSeed": false
+  },
+  "acceptance": {},
+  "capabilities": {
+    "requiresWebGL": false,
+    "requiresThree": false,
+    "requiresPixi": false,
+    "perFrameRender": false
+  },
+  "drawContract": {
+    "perFrameRender": true,
+    "awaitReady": true,
+    "deterministic": true
+  },
+  "failureHints": {}
+}

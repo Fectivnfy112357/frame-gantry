@@ -18,7 +18,7 @@ interface GlyphLayout {
   maxAdvance: number
 }
 
-/** QP1 内部合成字体接口：以显式字形和度量作真值，不触碰浏览器系统字体。 */
+/** 内部合成字体接口：以显式字形和度量作真值，不触碰浏览器系统字体。 */
 export function layoutGlyphCells({ fonts, fontId, text, origin, size, direction, maxAdvance }: GlyphLayout) {
   const matches = fonts.filter((font) => font.id === fontId)
   const font = matches[0]

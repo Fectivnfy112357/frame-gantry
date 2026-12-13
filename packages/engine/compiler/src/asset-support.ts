@@ -2,7 +2,7 @@ import type { AssetKind } from '@framegantry/schema'
 import { RefuseError } from '@framegantry/schema'
 
 /**
- * 素材支持表与拒绝口径（QP3-05 的最小范围）。
+ * 素材支持表与拒绝口径。
  *
  * U-A（首版真实素材与字体范围及许可）未到之前，这里**不承诺**首版素材能力：
  * 表里能写的是「当前按什么口径解读这份字节」，写不了的是「这些素材已获准随包分发」。
@@ -12,7 +12,7 @@ import { RefuseError } from '@framegantry/schema'
  *  - 许可/授权：**不在引擎内判**（不要求许可声明、授权证明或审批，也没有因此拒绝加载的分支）；
  *    谁能用这份素材由调用方负责。引擎只判格式自洽、字节完整性、路径范围与「不含可执行内容」。
  *
- * 「data-only」不是降级：矢量、场景、模型、时间线、相机计划在本版本里只能被
+ * 「data-only」不是降级：矢量、场景、模型、时间线、相机计划在本里只能被
  * 当作数据解释，不能带脚本、自定义 loader 或运行入口。
  */
 export type AssetMode = 'loaded' | 'data-only' | 'undeclared'

@@ -1,0 +1,26 @@
+{
+  "note": "：效果区在采样帧里始终纯黑 → G20/COL-EFFECT-EMPTY block",
+  "region": {
+    "id": "glow",
+    "frames": "all",
+    "rect": {
+      "x": 40,
+      "y": 30,
+      "width": 80,
+      "height": 60
+    },
+    "expect": {
+      "kind": "effect"
+    }
+  },
+  "regionStat": {
+    "framesJudged": 24,
+    "framesWithContent": 0,
+    "maxPixelLuma": 0,
+    "minMeanLuma": 0
+  },
+  "composition": {
+    "width": 320,
+    "height": 240
+  }
+}

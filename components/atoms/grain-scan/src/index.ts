@@ -1,5 +1,5 @@
 // atom.grain-scan：颗粒与扫描（胶片颗粒 + 扫描线）。
-// 本版把「扫描线相位」与「颗粒」都交给 raster 包：颗粒用整数哈希 (x,y,seed,frame)，不用 rng。
+// 把「扫描线相位」与「颗粒」都交给 raster 包：颗粒用整数哈希 (x,y,seed,frame)，不用 rng。
 function numSlot(slots, name, fallback) {
   const v = slots ? slots[name] : undefined
   return typeof v === 'number' && Number.isFinite(v) ? v : fallback
@@ -63,7 +63,7 @@ export default {
 function paint(st, frame) {
   const R = st.R
   const base = R.create(st.w, st.h, st.paper)
-  // 扫描线：等距横条，整体按帧下移 1px（相邻帧不同，G18）
+  // 扫描线：等距横条，整体按帧下移 1px（相邻帧不同）
   const gap = st.h / LINES
   const shift = frame % 4
   for (let i = 0; i < LINES; i++) {

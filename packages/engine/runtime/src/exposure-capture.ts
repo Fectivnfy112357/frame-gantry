@@ -5,7 +5,7 @@ import type { ExposureCapturePlan, ShotBounds } from '@framegantry/compiler'
 import { decodeRgba, encodeRgba } from './png.ts'
 
 /**
- * 逐曝光采样 + 预乘累加（QP3-04 的**运行期**接线）。
+ * 逐曝光采样 + 预乘累加。
  *
  * 它把编译器解出的「这一帧要采哪几个绝对时刻、各占多少权重」真正执行掉：
  *  1 每个采样时刻都是**绝对帧时**（可为小数），交给 `renderSample` 用子帧页

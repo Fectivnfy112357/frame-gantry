@@ -1,5 +1,5 @@
 // segment.intro：片头段（标题 + 逐帧推进的下划线）。
-// 标题在 mount 里声明成独立节点，drawAt 只推动下划线宽度（这也是 G20 采样区能保持 solid 的原因）。
+// 标题在 mount 里声明成独立节点，drawAt 只推动下划线宽度（这也是 区域颜色 采样区能保持 solid 的原因）。
 export default {
   mount(el, opts) {
     const dom = opts && opts.dom

@@ -16,5 +16,5 @@ out/
 .DS_Store
 *.tsbuildinfo
 
-# 注意：tests/fixtures/**/*.log 是测试夹具（如 g24/live/*.log），
+# 注意：tests/fixtures/**/*.log 是测试夹具，
 # 不按 *.log 通配忽略，否则会静默丢掉门禁输入。

@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 
 /**
- * G25⑥ / G27① 的 diff 基准（§4.3）。
+ * G25⑥ / G27① 的 diff 基准。
  *
  * 2026-12-08 用户裁决：当前是开发阶段而不是发布阶段，不再为每次提交创建版本基线标签，
  * 这套标签机制整体移除。基准改为**本地 main 分支的 HEAD**——main 只在验收合并时前进，

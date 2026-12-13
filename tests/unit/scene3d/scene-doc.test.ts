@@ -10,8 +10,8 @@ import {
 } from '../../../packages/engine/scene3d/src/index.ts'
 
 /**
- * P3 场景描述（设计 §5）的单元判据。
- * 验收口径直接对应设计 §12.1 的 P3 行：地形与物理同源、水面时间只取帧号、相机位姿可 seek。
+ * 场景描述的单元判据。
+ * 验收口径直接的 行：地形与物理同源、水面时间只取帧号、相机位姿可 seek。
  * 这里用真实 three（node 侧构造，不起 WebGL）；着色器只在渲染期编译，不影响构造判据。
  */
 const TOKENS: Record<string, string> = {

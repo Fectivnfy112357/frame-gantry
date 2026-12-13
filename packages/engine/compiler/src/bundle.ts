@@ -60,7 +60,7 @@ crypto.subtle.digest("SHA-256", bytes).then(buf => console.info("__renderSdk:loa
 }
 
 /**
- * §2.4：范围定死为「该组件在 L3 输出的单文件 bundle 文本」。
+ * 摘要范围为「该组件在编译时输出的单文件 bundle 文本」。
  */
 export function moduleDigestOf(bundleText: string): string {
   return sha256Hex(bundleText)
@@ -75,12 +75,12 @@ export interface VendorBundleOptions {
   /** Optional installed toolchain package root; resolves workspace imports from the packaged engine tree. */
   toolchainRoot?: string
   /**
-   * 把 'three' 解析到这份「全局 THREE 再导出」垫片（设计 §2.2 第 4 条）。
+   * 把 'three' 解析到这份「全局 THREE 再导出」垫片（第 4 条）。
    * 能力包（scene3d 及其布尔库）因此不会在 vendor 里打进第二份 three。
    */
   aliasThree?: string
   /**
-   * 把 '@pixi/core' / 'pixi.js' 解析到「全局 PIXI 再导出」垫片（设计 §8.2）。
+   * 把 '@pixi/core' / 'pixi.js' 解析到「全局 PIXI 再导出」垫片。
    * 选中滤镜因此与 vendor/pixi.min.js 共用同一份 Filter 类，不会打进第二份 pixi。
    */
   aliasPixiCore?: string

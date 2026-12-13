@@ -6,14 +6,14 @@ import { LOCKED_VERSIONS, BROWSER_PATH_VARS } from './chrome-lock.ts'
 import type { BrowserPathVar } from './chrome-lock.ts'
 import { classifyCaptureMode } from './argv.ts'
 
-/** §4.3 G11b 的三分支期望集（源码核实：getBrowserGpuArgs('software') 与 'auto' 返回相同三项；
+/**运行环境 的三分支期望集（源码核实：getBrowserGpuArgs('software') 与 'auto' 返回相同三项；
  *  --disable-gpu-compositing 只在 software && !softwareWebGpu 时追加）。 */
 /** SwiftShader 三项（argv/宿主注入用）。 */
 export const SWIFTSHADER_FLAGS = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] as const
 
 /**
  * 宿主启动日志 gl= 行里会出现的 GL 后端选择（只有这两项）。
- * G11b 用它作为**唯一期望集**，与日志实测值比对 —— 不再与 argv 互相印证。
+ * 运行环境 用它作为**唯一期望集**，与日志实测值比对 —— 不再与 argv 互相印证。
  */
 export const EXPECTED_GL_FLAGS = ['--use-gl=angle', '--use-angle=swiftshader'] as const
 export const DISABLE_GPU_COMPOSITING = '--disable-gpu-compositing'
@@ -44,7 +44,7 @@ export function findCaptureBrowser(env: Record<string, string | undefined>, home
 const chromeVersionCache = new Map<string, string>()
 
 export function detectChromeVersion(browserPath: string | null): string {
-  // 返回被探测二进制的真实版本；G11b 用它比对 CAPTURE_BROWSER.version
+  // 返回被探测二进制的真实版本；运行环境 用它比对 CAPTURE_BROWSER.version
   // 缓存按路径分键：不同调用方传不同路径时不能互相污染（否则指纹随调用顺序变）
   const cacheKey = browserPath ?? '<default>'
   const hit = chromeVersionCache.get(cacheKey)
@@ -108,7 +108,7 @@ export interface CollectEnvInput {
 
 /**
  * RenderEnv 采集与参数分类（架构 8.5 规则 2：hostDerived 只记录不比较）。
- * 注意 fixedHostFlags 在 hyperframes 0.10.17 下没有观测通道 → 记空数组并在 G11b 中不参与判定
+ * 注意 fixedHostFlags 在 hyperframes 0.10.17 下没有观测通道 → 记空数组并在 运行环境 中不参与判定
  * （登记为文档缺口，见最终回复）。
  */
 export function collectRenderEnv(i: CollectEnvInput): RenderEnv {
@@ -125,8 +125,8 @@ export function collectRenderEnv(i: CollectEnvInput): RenderEnv {
   return {
     chromeVersion: i.launch?.version ?? chromeVersion,
     // 只有宿主自报 software 时才认定三项 SwiftShader flag 生效；--disable-gpu-compositing 是
-    // 我们自己传的（B 类），随 argv 记录。未观测到模式 → 留空，由 G11b 判 needs-evidence。
-    // 只认真实观测到的 gl= flags；没有观测就留空，由 G11b 判 needs-evidence
+    // 我们自己传的（B 类），随 argv 记录。未观测到模式 → 留空，由 运行环境 判 needs-evidence。
+    // 只认真实观测到的 gl= flags；没有观测就留空，由 运行环境 判 needs-evidence
     chromeFlagsBackend: i.launch?.glFlags ?? [],
     flagsSource: (i.launch?.glFlags?.length ?? 0) > 0 ? 'host-log' : 'none',
     gpuModeObserved: i.observedGpuMode ?? 'unknown',

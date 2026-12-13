@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""FrameGantry Blender 无头导出（设计 §7.3）。
+"""FrameGantry Blender 无头导出。
 
 一份场景脚本 -> 一个 .glb。批量构建与清单登记都在 build-assets.mjs 里，
 本脚本不扫组件、不写 manifest、不做「没装 Blender 就用别的办法」的回退。
@@ -99,7 +99,7 @@ def main():
     if parent:
         os.makedirs(parent, exist_ok=True)
 
-    # 导出参数显式枚举，不依赖版本默认值（设计 §7.2）
+    # 导出参数显式枚举，不依赖版本默认值
     kwargs = {
         "filepath": out,
         "export_format": params.get("format", "GLB"),

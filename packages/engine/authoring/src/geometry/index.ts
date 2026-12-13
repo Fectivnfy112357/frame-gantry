@@ -1,4 +1,4 @@
-/** geometry/ 的成员表：11 个求解成员（7 个 §7.2 候选 + 3 个 D4 侧 geo.* + EXT-08 的 anchor.route）。 */
+/** 几何求解器共用路径与坐标约定，锚点路由也从这里注册。 */
 import { anchorRoute, ANCHOR_ROUTE_SPEC } from './anchor-route.ts'
 import { formPath, PATH_SPEC } from './path.ts'
 import { pathSpline, pathAt, SPLINE_SPEC, PATH_AT_SPEC } from './spline.ts'

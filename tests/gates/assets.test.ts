@@ -3,8 +3,8 @@ import test from 'node:test'
 import { join } from 'node:path'
 import { readFileSync, mkdtempSync, mkdirSync, rmSync } from 'node:fs'
 import { compileAssembly, loadTheme } from '@framegantry/sdk'
-import { g05 } from '@framegantry/gates/pre/g05-asset'
-import { g09 } from '@framegantry/gates/pre/g09-refs'
+import { assetIntegrityGate } from '@framegantry/gates/pre/asset-integrity'
+import { referenceClosureGate } from '@framegantry/gates/pre/reference-closure'
 
 test('CT-ASM-ASSETS-01 带资产组件逐项检查磁盘内容与独立编译引用', async () => {
   const root = process.cwd()
@@ -61,7 +61,7 @@ test('CT-ASM-ASSETS-01 带资产组件逐项检查磁盘内容与独立编译引
         themeId: base
       })
       assert.ok(plan.assets.length, id)
-      for (const gate of [g05, g09]) {
+      for (const gate of [assetIntegrityGate, referenceClosureGate]) {
         const vs = await gate.run({
           plan,
           artifact,

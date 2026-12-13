@@ -49,7 +49,7 @@ function collectSpecifiers(dir: string, acc: string[]): string[] {
   return acc
 }
 
-/** '@framegantry/gates/pre/g02-slot' → { pkg: '@framegantry/gates', sub: './pre/g02-slot' } */
+/** '@framegantry/gates/pre/slot-values' → { pkg: '@framegantry/gates', sub: './pre/slot-values' } */
 function splitSpecifier(spec: string): { pkg: string; sub: string | null } {
   const rest = spec.slice('@framegantry/'.length)
   const at = rest.indexOf('/')
@@ -101,8 +101,8 @@ test('UT-EXPORTS-02 仓内所有 @framegantry/<pkg>/<sub> 导入都在该包 exp
 test('UT-EXPORTS-03 白名单外的子路径导入被 Node 拒绝（含「文件存在但未导出」）', async () => {
   const cases = [
     // 文件确实存在于包里，但没进白名单
-    '@framegantry/gates/pre/g01-schema',
-    '@framegantry/gates/probe/g11b-backend',
+    '@framegantry/gates/pre/project-schema',
+    '@framegantry/gates/probe/browser-backend',
     '@framegantry/schema/src/plan.ts',
     // 曾经通配可用的形态：既有别名子路径不复存在
     '@framegantry/schema/plan'
@@ -166,7 +166,7 @@ test('UT-EXPORTS-05 深层导入不是靠 tsconfig paths 绕过的（paths 只�
     }
   }
   // 反向证据：同一解析器对白名单外子路径解析失败（paths 没有把它救回来）
-  assert.throws(() => import.meta.resolve('@framegantry/gates/pre/g01-schema'), {
+  assert.throws(() => import.meta.resolve('@framegantry/gates/pre/project-schema'), {
     code: 'ERR_PACKAGE_PATH_NOT_EXPORTED'
   })
   // 正向证据：包根解析到该包自己的 src 入口

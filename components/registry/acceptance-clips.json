@@ -2,7 +2,7 @@
   "generatedAt": "2026-12-09T10:16:23.925Z",
   "clips": [
     {
-      "batch": "批一 版式与叙事",
+      "batch": "版式与叙事",
       "componentId": "layout.title-card",
       "projectId": "accept-b1-title-card",
       "theme": "dark-grid",
@@ -42,7 +42,7 @@
       ]
     },
     {
-      "batch": "批一 版式与叙事",
+      "batch": "版式与叙事",
       "componentId": "dataviz.line-series",
       "projectId": "accept-b1-line-series",
       "theme": "light-editorial",
@@ -82,7 +82,7 @@
       ]
     },
     {
-      "batch": "批二 界面物料",
+      "batch": "界面物料",
       "componentId": "layout.window",
       "projectId": "accept-b2-window",
       "theme": "dark-grid",
@@ -122,7 +122,7 @@
       ]
     },
     {
-      "batch": "批二 界面物料",
+      "batch": "界面物料",
       "componentId": "layout.chat-panel",
       "projectId": "accept-b2-chat-panel",
       "theme": "light-editorial",
@@ -162,7 +162,7 @@
       ]
     },
     {
-      "batch": "批三 栅格与印刷",
+      "batch": "栅格与印刷",
       "componentId": "atom.halftone",
       "projectId": "accept-b3-halftone",
       "theme": "dark-grid",
@@ -202,7 +202,7 @@
       ]
     },
     {
-      "batch": "批三 栅格与印刷",
+      "batch": "栅格与印刷",
       "componentId": "atom.crt",
       "projectId": "accept-b3-crt",
       "theme": "dark-grid",
@@ -242,7 +242,7 @@
       ]
     },
     {
-      "batch": "批四 三维对象与镜头",
+      "batch": "三维对象与镜头",
       "componentId": "shot.product-stage",
       "projectId": "accept-b4-product-stage",
       "theme": "dark-grid",
@@ -282,7 +282,7 @@
       ]
     },
     {
-      "batch": "批四 三维对象与镜头",
+      "batch": "三维对象与镜头",
       "componentId": "shot.terrain-flyover",
       "projectId": "accept-b4-terrain-flyover",
       "theme": "light-editorial",
@@ -322,7 +322,7 @@
       ]
     },
     {
-      "batch": "批五 动效与游戏画面",
+      "batch": "动效与游戏画面",
       "componentId": "effect.hit-impact",
       "projectId": "accept-b5-hit-impact",
       "theme": "dark-grid",
@@ -362,7 +362,7 @@
       ]
     },
     {
-      "batch": "批五 动效与游戏画面",
+      "batch": "动效与游戏画面",
       "componentId": "hud.minimap",
       "projectId": "accept-b5-minimap",
       "theme": "light-editorial",

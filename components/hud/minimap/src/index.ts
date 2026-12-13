@@ -1,4 +1,4 @@
-// hud.minimap：小地图（赛道线 + 本车点 + 对手点）——批五「小地图」那一档。
+// hud.minimap：小地图（赛道线 + 本车点 + 对手点）。
 // 本车沿赛道走一圈：位置由路径弧长遍历给出（dom.samplePath 纯数学采样，不读 DOM 布局、不暴露元素），进度只取帧号；
 // 对手点落后固定相位，同样是帧号的纯函数。
 const CYCLE = 60
@@ -45,7 +45,7 @@ export default {
     const dom = ctx.dom
     if (!dom) return
     const f = ctx.frameIndex
-    // 线宽是外观：从主题 token 读，不在源码里写数值（G29 LINT-THEME-003/005）
+    // 线宽是外观：从主题 token 读，不在源码里写数值
     const width = ctx.theme && ctx.theme['line.width.wide']
     const track = dom.get('track')
     if (track && width) track.set({ strokeWidth: width })

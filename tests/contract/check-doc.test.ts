@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { SdkError, defineFigureDoc, defineRasterChainDoc, defineShapeDoc, defineTypeDoc } from '@framegantry/schema'
 
 /**
- * CT-CHECKDOC：装配文档的闭包预检（§4.3 C6）。
+ * 装配文档的闭包预检。
  *
  * 判据：六类非法文档在**不起浏览器**的前提下被拒，每条给具名错误 + JSON 指针；
  * 四类合法文档全过；define*Doc 统一返回具名错误（E_<KIND>_DOC_SHAPE + 指针）。

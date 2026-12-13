@@ -3,8 +3,8 @@ import { test } from 'node:test'
 import { segmentLogPaths } from '../../../packages/engine/runtime/src/render-segments.ts'
 import type { SegmentRunOutcome } from '../../../packages/engine/runtime/src/render-segments.ts'
 
-// UT-QC-07：合并日志从段明细派生——续用段也带日志，缺日志进 missing（不是悄悄少一份）
-test('UT-QC-07 合并日志按段明细派生，缺段日志进 missing', () => {
+// 合并日志从段明细派生——续用段也带日志，缺日志进 missing（不是悄悄少一份）
+test('UT 合并日志按段明细派生，缺段日志进 missing', () => {
   const outcome = (index: number, logPath: string): SegmentRunOutcome =>
     ({
       index,

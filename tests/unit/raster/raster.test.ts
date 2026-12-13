@@ -33,7 +33,7 @@ import {
 } from '@framegantry/raster'
 
 /**
- * raster 包的可执行规格（§4.3 C3；N5 的三库对账；N7 的内存峰值；N4 的角度台阶）。
+ * raster 包的可执行规格（C3；三库对账；内存峰值；角度台阶）。
  *
  * 这批用例的存在理由：换库（@thi.ng/rasterize、@thi.ng/pixel-dither、pngjs）之后，
  * 「库还在按预期工作」只能靠断言说出来，脚本观测不算覆盖率。
@@ -244,8 +244,8 @@ test('UT-RASTER-09 通道/扫描线/颗粒：确定性，且口径与参数一�
 })
 
 /**
- * field.value / field.flow：**demo 未验证项**（§7.4.1 组 4）。
- * 这里只断言「纯函数 + 值域 + 非 NaN」，不断言它能表达形体明暗——那要等 P4 的求解函数。
+ * field.value / field.flow：**demo 未验证项**（组 4）。
+ * 这里只断言「纯函数 + 值域 + 非 NaN」，不断言它能表达形体明暗——那要等 的求解函数。
  */
 test('UT-RASTER-10 field.value / field.flow：纯函数、值域 [0,1]、平坦区不出 NaN', () => {
   const spec = { seed: 7, scale: 0.25, octaves: 3, lacunarity: 2, gain: 0.5 }
@@ -277,7 +277,7 @@ test('UT-RASTER-11 coverageMask：fillPoly 覆盖率与解析面积对账；超�
   assert.ok(Math.abs(area - 50) <= 1.5, 'coverage sum must approximate the analytic area 50, got ' + area)
   assert.equal(cov.peakBytes, 10 * 10 * 8 * 8)
   assert.equal(coveragePeakBytes(10, 10, 8), 6400)
-  // N7：峰值与 subsamples² 成正比；超限抛 E_RASTER_MEMORY 而不是等 OOM
+  // 峰值与 subsamples² 成正比；超限抛 E_RASTER_MEMORY 而不是等 OOM
   assert.equal(coveragePeakBytes(10, 10, 16), 10 * 10 * 16 * 16)
   assert.throws(() => coverageMask(100, 100, tri, { subsamples: 8, byteLimit: 1000 }), /E_RASTER_MEMORY/)
   assert.ok(COVERAGE_BYTE_LIMIT > 0, 'the suggested limit exists (its value is pending calibration)')

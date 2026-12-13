@@ -10,7 +10,7 @@ import type {
 } from '@framegantry/schema'
 
 /**
- * 捕获凭据的封存（QP2-03）：只在编译产物这一侧产生。
+ * 捕获凭据的封存：只在编译产物这一侧产生。
  *
  * 封什么：约束（合成 id、fps、画幅、帧数、seed）、组件闭包（id/version/阶段/来源根/清单摘要/
  * 落盘 bundle 的文件摘要）、受信原子（阶段 -> 原子 -> 持表面的实例）、vendor 文件与资产字节、宿主页摘要。
@@ -62,7 +62,7 @@ export function buildCaptureSealed(input: SealInput): CaptureSealed {
       stage: stage.stage,
       rootKind,
       manifestDigest: planComponent?.manifestDigest ?? '',
-      // 盘上文件为准：G4 另行重算闭包摘要，这里只保证「凭据记的是盘上那一份」
+      // 盘上文件为准：组件契约 另行重算闭包摘要，这里只保证「凭据记的是盘上那一份」
       moduleDigest: existsSync(bundlePath) ? fileDigest(bundlePath) : entry.moduleDigest,
       bundleFile: entry.bundleFile
     }

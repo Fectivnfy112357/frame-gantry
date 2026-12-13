@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 内存探针：单遍扫描指定帧目录，报告帧数与进程峰值 RSS（process.resourceUsage().maxRSS）。
-// 仅用于 UT-VAL-02：验证「240 帧 1080p 扫描峰值 < 300MB」这条硬约束。
+// 仅用于 验证「240 帧 1080p 扫描峰值 < 300MB」这条硬约束。
 import { openFrameSource } from '../../../packages/engine/validator/src/frame-source.ts'
 import { scanSequence } from '../../../packages/engine/validator/src/scan.ts'
 

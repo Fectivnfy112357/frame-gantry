@@ -21,7 +21,7 @@ const v = (over: Partial<GateVerdict> = {}): GateVerdict => ({
   ...over
 })
 
-test('UT-GATE-01 消息模板逐要素齐全（§2.2）', () => {
+test('UT-GATE-01 消息模板逐要素齐全', () => {
   const s = formatGateError(v())
   for (const part of [
     '[G6/HOST-ROOT-COUNT]',

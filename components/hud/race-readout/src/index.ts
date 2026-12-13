@@ -1,4 +1,4 @@
-// hud.race-readout：竞速读数（速度 / 赛道进度 / 氮气）——批五「竞速读数」那一档。
+// hud.race-readout：竞速读数（速度 / 赛道进度 / 氮气）。
 // 三条读数都由帧号算出（速度是纯函数、进度条按帧伸长、氮气按帧消耗），没有跨帧状态。
 export default {
   mount(el, opts) {

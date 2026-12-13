@@ -1,7 +1,7 @@
 /**
  * 颜色底座：hex ↔ rgb ↔ hsl、色相差、通道差。
  *
- * 为什么自带一份而不是引第三方：色相与色差是**判据的量**（N3 的 ≥25°、平均色差不劣化），
+ * 为什么自带一份而不是引第三方：色相与色差是**判据的量**（≥25°、平均色差不劣化），
  * 判据的量必须能在单测里独立复算；引一个库会把「读数是库的哪种口径」变成新的不确定项。
  */
 import { fail } from '../errors.ts'
@@ -54,12 +54,12 @@ export function hueOf(hex: string): number {
   return rgbToHsl(parseHex(hex)).h
 }
 
-/** 两个颜色的三通道最大差（§7.4.5 的主口径）。 */
+/** 两个颜色的三通道最大差。 */
 export function channelDelta(a: Rgb, b: Rgb): number {
   return Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Math.abs(a[2] - b[2]))
 }
 
-/** 两组颜色的平均通道差（N3 的「平均色差不劣化」用它，口径写死在测试里）。 */
+/** 两组颜色的平均通道差（「平均色差不劣化」用它，口径写死在测试里）。 */
 export function meanChannelDelta(a: readonly Rgb[], b: readonly Rgb[]): number {
   if (a.length !== b.length || a.length === 0) {
     fail('E_AUTHORING_COLOR_PAIR', '/', 'meanChannelDelta needs two non-empty lists of equal length')

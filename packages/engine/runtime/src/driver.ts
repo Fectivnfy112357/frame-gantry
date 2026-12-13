@@ -20,12 +20,12 @@ export interface DriverResult {
   durationMs: number
   killed: WatchSnapshot['killed']
   logPath: string
-  /** 等锁时长（B6）：只作报告字段，不进 verdict */
+  /** 等锁时长：只作报告字段，不进 verdict */
   waitingLockMs: number
   watch: WatchSnapshot
 }
 
-/** 起进程、收 exit/log。不解析业务错误（交 G12）。 */
+/** 起进程、收 exit/log。不解析业务错误（交 渲染日志）。 */
 export function spawnHyperframes(argv: string[], opts: DriverOptions): Promise<DriverResult> {
   mkdirSync(dirname(opts.logPath), { recursive: true })
   const startedAt = Date.now()

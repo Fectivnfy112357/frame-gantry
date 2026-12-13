@@ -1,5 +1,5 @@
 // atom.dither：有序抖动：亮底 + 横条，阈值与矩阵取 raster.threshold / raster.dither.matrix
-// 本版把「抖动本身」交给 raster 包：先在格图上做音调，再由 Bayer 矩阵贴回调色板（§4.3 C4）。
+// 把「抖动本身」交给 raster 包：先在格图上做音调，再由 Bayer 矩阵贴回调色板。
 function tokenNum(px, name) {
   const raw = px.color(name)
   const v = raw === null || raw === undefined ? NaN : Number.parseFloat(raw)
@@ -92,7 +92,7 @@ function paint(st, frame) {
   const tone = R.create(cols, rows)
   for (let j = 0; j < rows; j++) {
     // 横条：每 BANDS 行一个亮暗循环；相位按帧推移，所以相邻帧的抖动图案不同
-    // 每帧下移 1 行（不是每 2 帧跳一次）：跳变会让 G19 把动效读成切点
+    // 每帧下移 1 行（不是每 2 帧跳一次）：跳变会让 镜头切点 把动效读成切点
     const band = (j + frame) % (BANDS * 2) < BANDS ? 1 : 0
     for (let i = 0; i < cols; i++) {
       const stripe = (i + frame) % Math.max(2, Math.round(cols / 4)) === 0 ? 0.85 : 0.15

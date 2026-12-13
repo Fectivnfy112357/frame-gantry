@@ -13,13 +13,13 @@ import type { AssemblyDoc } from '@framegantry/schema'
 export function minimalDoc(): Record<string, unknown> {
   return {
     assemblyVersion: ASSEMBLY_VERSION,
-    composition: { id: 'qp2-min', width: 320, height: 180, fps: 30, durationFrames: 10, seed: 7 },
+    composition: { id: 'assembly-min', width: 320, height: 180, fps: 30, durationFrames: 10, seed: 7 },
     theme: { base: 'dark-grid' },
     components: [{ path: 'main', component: { id: 'effect.pulse', version: '1.0.0' }, stage: 'dom' }]
   }
 }
 
-test('UT-QC-01 装配契约：版本必须显式且只解释当前版本，未知字段与禁绑定键一律拒绝', () => {
+test('UT 装配契约：版本必须显式且只解释当前版本，未知字段与禁绑定键一律拒绝', () => {
   const ok = parseAssembly(minimalDoc())
   assert.equal(ok.ok, true, 'minimal doc must parse')
 
@@ -49,7 +49,7 @@ test('UT-QC-01 装配契约：版本必须显式且只解释当前版本，未�
   assert.deepEqual(assemblyFaultCodes(primitives), ['E_ASM_BINDING_FORBIDDEN'])
 })
 
-test('UT-QC-02 装配契约：节点数/深度/同层路径重复都有界且拒绝，不静默丢弃', () => {
+test('UT 装配契约：节点数/深度/同层路径重复都有界且拒绝，不静默丢弃', () => {
   const deep = minimalDoc()
   let node: Record<string, unknown> = { path: 'n1', component: { id: 'effect.pulse', version: '1.0.0' }, stage: 'dom' }
   const root = node
@@ -73,7 +73,7 @@ test('UT-QC-02 装配契约：节点数/深度/同层路径重复都有界且拒
   assert.deepEqual(assemblyFaultCodes(duplicated), ['E_ASM_PATH_DUPLICATE'])
 })
 
-test('UT-QC-03 装配契约：实例路径按树位置展开（与 registry 的 instancePath 同一规则）', () => {
+test('UT 装配契约：实例路径按树位置展开（与 registry 的 instancePath 同一规则）', () => {
   const doc = minimalDoc() as unknown as AssemblyDoc
   doc.components = [
     {
@@ -88,7 +88,7 @@ test('UT-QC-03 装配契约：实例路径按树位置展开（与 registry 的 
   assert.equal(paths.get('inner'), 'stage/children[0]')
 })
 
-test('UT-QC-04 装配契约：求解级别封闭集与 authoring 的 SolveLevel 一致（不另抄一份）', async () => {
+test('UT 装配契约：求解级别封闭集与 authoring 的 SolveLevel 一致（不另抄一份）', async () => {
   // 直接读源文件：AUTHORING_BUDGETS 不在 authoring 的包根导出里（那是它的公开面），
   // 但「两边是同一档 L0/L1/L2」是本契约的不变量，必须真读一遍而不是抄常量。
   const levels = await import('../../../packages/engine/authoring/src/levels.ts')

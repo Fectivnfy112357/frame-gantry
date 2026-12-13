@@ -1,0 +1,23 @@
+# 从资源声明到三维资产
+
+## 装配资源
+
+组件在 `manifest.json` 中声明相对路径、类型、摘要、字节数和是否必需。下载或导出的文件必须先落入项目允许的根。使用许可由调用方确认，文件摘要只证明内容身份。
+
+1. [类型识别](../../packages/engine/compiler/src/asset-support.ts) 检查类型、扩展名、路径范围和文件内容，阻止把自定义脚本作为普通资源加载。
+2. [资源规划](../../packages/engine/compiler/src/assets.ts) 重新读取文件，核对摘要，生成复制计划与引用映射。相同内容可以去重，模型与外部缓冲、纹理之间的相对引用仍须可解析。
+3. 编译时保留可检查的静态引用。运行时等待加载承诺。缺少必需文件、路径不可达与文件类型错误分别处理。可使用 [真实模型示例](../../tests/fixtures/assemblies/asset-3d.json) 排查。
+
+## 使用 Blender 制作资源
+
+[工具锁](../../src/tooling/scripts/blender/blender.lock.json) 指定 Blender 版本、平台和导出参数。[源任务清单](../../src/tooling/scripts/blender/blender.sources.json) 记录需要从工程导出的资产。程序化生成的模型不要标成 Blender 导出物。
+
+| 命令 | 适用情形 |
+|---|---|
+| `npm run blender:verify` | 检查锁、清单、已提交模型与源任务之间的一致性 |
+| `npm run blender:build` | 按清单执行构建，需准备对应的 Blender 环境 |
+| `npm run blender:verify:full` | 需要复核真实导出环境与构建过程时使用 |
+
+[导出测试](../../tests/gates/blender-export.test.ts) 包含故障注入和模拟导出器。没有声明源任务时，清单检查通过不能证明真实工程导出或跨平台字节一致。
+
+[返回文档目录](../README.md)

@@ -1,7 +1,7 @@
 /**
  * raster.grid —— 采样网格，全部在 design-space 里算。
  *
- * 关键决定（设计 §3.1.3）：网格在 design-space 定义，输出按整数倍放大。
+ * 关键决定：网格在 design-space 定义，输出按整数倍放大。
  * 反例就是「按输出分辨率算 cell」：换分辨率必错位。
  */
 import { RasterError, type Rect } from './image.ts'

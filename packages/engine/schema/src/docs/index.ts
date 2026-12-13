@@ -4,7 +4,7 @@ export * from './schemas.ts'
 export * from './define.ts'
 export * from './check.ts'
 export * from './check-asset.ts'
-// 资产文档族（D4）：每份文档一个模块，类型与 zod 同处（改字段时不可能只改一半）
+// 资产文档族：每份文档一个模块，类型与 zod 同处（改字段时不可能只改一半）
 export * from './model-doc.ts'
 export * from './character.ts'
 export * from './timeline.ts'

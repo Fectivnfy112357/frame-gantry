@@ -1,9 +1,9 @@
 /**
- * 候选面的 DOM 原子（D1/D2）：组件不再拿到宿主元素，也不自建画布；只能通过
+ * DOM 原子：组件不再拿到宿主元素，也不自建画布；只能通过
  * `dom.tree`（声明式元素树，含 SVG 叶）与 `dom.box`/`dom.text`（树的两条便捷糖）声明元素，
  * 由宿主创建与更新。原子名：**dom.declared-tree**。
  *
- * 页面源码压成一行注入宿主（宿主结构行数贴着 G7 的 300 行线）；组件侧只拿到
+ * 页面源码压成一行注入宿主（宿主结构行数贴着 宿主静态检查 的 300 行线）；组件侧只拿到
  * `set` 句柄，`el` 不出现在返回值里——这是「不许拿宿主给的原始画布自己手画」的
  * 受控入口，不是兼容层。注入前先由宿主拼成一整行，所以每条语句都自带分号。
  *
@@ -34,7 +34,7 @@
  *     并只挂在该节点上（同级层不受影响）；没有 SVG 祖先时显式报 E_DOM_CLIP_UNSUPPORTED。
  * 定位：`box` 恒为绝对定位（保持既有契约）；`tree` 的节点只在该节点声明了
  * x / y / right / bottom / inset / center 时绝对定位，否则按流式排版（span/行内文字要靠它）。
- * `abs: true` 对 SVG 元素同样生效（EXT-08）：否则静态流的 SVG 层会被同级的绝对定位层盖住。
+ * `abs: true` 对 SVG 元素同样生效：否则静态流的 SVG 层会被同级的绝对定位层盖住。
  */
 export const DOM_ATOM_PAGE_INLINE = [
   'function __fgDomApi(root, nodes) {',
@@ -139,7 +139,7 @@ export const DOM_ATOM_PAGE_INLINE = [
   '  function attrs(e, a, tag) {',
   '    for (var k in a) {',
   '      var v = a[k];',
-  // HTML 元素：width/height 走盒模型尺寸；其余 SVG 专用属性显式拒绝——不允许静默无效（EXT-02）
+  // HTML 元素：width/height 走盒模型尺寸；其余 SVG 专用属性显式拒绝——不允许静默无效
   '      if (!SVG_TAGS[tag]) {',
   '        if (k === "width" || k === "height") {',
   '          if (v === null || v === undefined) { e.style[k] = ""; continue; }',
@@ -187,7 +187,7 @@ export const DOM_ATOM_PAGE_INLINE = [
   '  function make(tag, forceAbs) {',
   '    if (!Object.hasOwn(HTML_TAGS,tag) && !Object.hasOwn(SVG_TAGS,tag)) throw new Error("E_DOM_TAG_UNKNOWN: " + String(tag));',
   '    var e = SVG_TAGS[tag] ? document.createElementNS(SVGNS, tag) : document.createElement(tag);',
-  // abs 对 SVG 元素同样生效（EXT-08）：静态流的 SVG 层会被同级的绝对定位层（bg）盖住，
+  // abs 对 SVG 元素同样生效：静态流的 SVG 层会被同级的绝对定位层（bg）盖住，
   // 「声明了绝对定位却不生效」是静默画不出来，不该留给组件自己绕。
   '    if (forceAbs) e.style.position = "absolute";',
   '    return { tag: tag, el: e, positioned: !!forceAbs };',

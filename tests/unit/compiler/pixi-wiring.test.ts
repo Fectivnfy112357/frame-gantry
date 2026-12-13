@@ -20,7 +20,7 @@ async function compileFixture(name: string, out: string) {
   return { c, html: readFileSync(c.artifact.entry, 'utf8'), dir }
 }
 
-/** P4 交付物①的接缝：pixi 工程必须注入「核心 → 选中滤镜 → 适配器」三段 vendor，且实例配置带主题派生的栅格参数。 */
+/** 交付物①的接缝：pixi 工程必须注入「核心 → 选中滤镜 → 适配器」三段 vendor，且实例配置带主题派生的栅格参数。 */
 test('UT-PIXI-07 pixi 工程注入 pixi/pixi-filters/pixi-adapter 三个 vendor，顺序固定且实例带 raster 配置', async () => {
   const { c, html, dir } = await compileFixture('raster-atoms', 'pixi-wiring')
   assert.equal(c.plan.envRequirement.requiresPixi, true)

@@ -1,7 +1,7 @@
 import type { GateVerdict } from './verdict.ts'
 import type { Entry } from './invoke.ts'
 
-/** G31 跨层留痕契约。SDK 专属的索引与交付包形状归 packages/sdk/api。 */
+/** 交付证据 跨层留痕契约。SDK 专属的索引与交付包形状归 packages/sdk/api。 */
 
 export type RunManifestStageId = 'S0' | 'S1' | 'S2' | 'S3' | 'S4' | 'S5' | 'S6' | 'S7' | 'S8' | 'S9' | 'S10'
 

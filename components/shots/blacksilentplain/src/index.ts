@@ -1,4 +1,4 @@
-// SIL-01-f：同样的「后段什么都不画」缺陷，但组件不声明采样区 → G20 看不见，只有 G18 能拦。
+// 同样的「后段什么都不画」缺陷，但组件不声明采样区 → 区域颜色 看不见，只有 画面连续性 能拦。
 export default {
   mount(el, opts) {
     const dom = opts && opts.dom

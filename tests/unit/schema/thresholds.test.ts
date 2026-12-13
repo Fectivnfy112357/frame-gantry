@@ -18,7 +18,7 @@ function tsFiles(dir: string): string[] {
   return out
 }
 
-test('UT-SCHEMA-12 §2.6 的阈值不得以字面量散落在 gates/validator', () => {
+test('UT-SCHEMA-12 的阈值不得以字面量散落在 gates/validator', () => {
   const literals = ['45000', '15000', '0.15', '0.02', '4800', '0.9', '2160']
   const offenders: string[] = []
   for (const dir of ['packages/engine/gates/src', 'packages/engine/validator/src']) {
@@ -43,7 +43,7 @@ test('UT-SCHEMA-12b 默认值全部在表内且 D3 项保持 needs-threshold', (
   assert.equal(effectiveOrDefault('truePeakDbtp').status, 'needs-threshold', 'TP 无正式值')
   assert.equal(colorDecision('ramp').status, 'needs-threshold')
   assert.equal(colorDecision('palette').status, 'needs-threshold')
-  // §10.2：effect 不判色差（复用黑场亮度默认值判「区域里有没有内容」），notJudged 由作者给理由。
+  //effect 不判色差（复用黑场亮度默认值判「区域里有没有内容」），notJudged 由作者给理由。
   // 这两条不再走 needs-threshold —— 旧口径「效果区 = 缺阈值」已随判据变更失效。
   assert.equal(colorDecision('effect').status, 'ok')
   assert.equal(colorDecision('notJudged').status, 'ok')

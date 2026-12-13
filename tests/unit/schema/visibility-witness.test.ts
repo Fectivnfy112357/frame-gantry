@@ -11,7 +11,7 @@ import type {
 } from '../../../packages/engine/schema/src/internal/structure-record.ts'
 
 /**
- * UT-QC-07：合成期可见性见证的判定（A01）。
+ * 合成期可见性见证的判定。
  *
  * 判据先写定：窗口是 trigger..state 的**每一帧**；全帧逐像素差为 0 不算可见；
  * 缺帧、同帧读数冲突都不确认。这里只用合成读数，不碰任何渲染。
@@ -49,7 +49,7 @@ function witness(instancePath: string, changed: number[]): VisibilityWitnessFact
   }
 }
 
-test('UT-QC-07 见证确认：首个有像素贡献的帧成为首次可见，来源记 composition/frame', () => {
+test('UT 见证确认：首个有像素贡献的帧成为首次可见，来源记 composition/frame', () => {
   const record = recordWith([op('op-visible', ['a']), op('op-untouched', ['zzz'])])
   const next = applyVisibilityWitness(record, [witness('a', [0, 0, 7, 7, 7])])
   const ops = next.operations.value as OperationLatency[]
@@ -72,7 +72,7 @@ test('UT-QC-07 见证确认：首个有像素贡献的帧成为首次可见，�
   assert.equal(untouched.firstVisible.reason, 'x')
 })
 
-test('UT-QC-07 全遮挡反例：整窗口差为 0 不确认，并写明「完全遮没／未进入」区分不开', () => {
+test('UT 全遮挡反例：整窗口差为 0 不确认，并写明「完全遮没／未进入」区分不开', () => {
   const record = recordWith([op('op-occluded', ['b'])])
   const next = applyVisibilityWitness(record, [witness('b', [0, 0, 0, 0, 0])])
   const hit = (next.operations.value as OperationLatency[])[0]!
@@ -82,7 +82,7 @@ test('UT-QC-07 全遮挡反例：整窗口差为 0 不确认，并写明「完�
   assert.match(hit.firstVisible.reason!, /完全遮没/)
 })
 
-test('UT-QC-07 不完整曝光窗：缺帧不判首次可见，理由列出缺几帧', () => {
+test('UT 不完整曝光窗：缺帧不判首次可见，理由列出缺几帧', () => {
   const record = recordWith([op('op-partial', ['a'])])
   const next = applyVisibilityWitness(record, [witness('a', [0, 3])])
   const hit = (next.operations.value as OperationLatency[])[0]!
@@ -91,7 +91,7 @@ test('UT-QC-07 不完整曝光窗：缺帧不判首次可见，理由列出缺�
   assert.match(hit.firstVisible.reason!, /不完整曝光窗/)
 })
 
-test('UT-QC-07 同帧读数冲突：不择一，保留未证实并指出冲突帧', () => {
+test('UT 同帧读数冲突：不择一，保留未证实并指出冲突帧', () => {
   const record = recordWith([op('op-conflict', ['a'])])
   const left = witness('a', [0, 1, 1, 1, 1])
   const right = witness('a', [0, 2, 1, 1, 1])
@@ -107,7 +107,7 @@ test('UT-QC-07 同帧读数冲突：不择一，保留未证实并指出冲突�
   assert.match(hit.firstVisible.reason!, /\b1\b/)
 })
 
-test('UT-EXT-03-05 只比较操作窗口内的见证，像素总数不同也算冲突', () => {
+test('UT 只比较操作窗口内的见证，像素总数不同也算冲突', () => {
   const record = recordWith([op('op-window', ['a'], 2, 4)])
   const left = witness('a', [1, 2, 3, 4, 5])
   const right = witness('a', [9, 8, 3, 4, 5])
@@ -115,7 +115,7 @@ test('UT-EXT-03-05 只比较操作窗口内的见证，像素总数不同也算�
   const resized = { ...right, frames: right.frames.map((f) => ({ ...f, totalPixels: 200 })) }
   assert.equal(applyVisibilityWitness(record, [left, resized]).conflicts.length, 3)
 })
-test('UT-QC-07 纯函数：不改入参记录，窗口外帧不参与覆盖判定', () => {
+test('UT 纯函数：不改入参记录，窗口外帧不参与覆盖判定', () => {
   const record = recordWith([op('op-window', ['a'], 2, 4)])
   const before = JSON.stringify(record)
   // 只给窗口外的帧（0..1）→ 覆盖不足，不能确认

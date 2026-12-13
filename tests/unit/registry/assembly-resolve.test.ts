@@ -8,7 +8,7 @@ import type { AssemblyDoc } from '@framegantry/schema'
 import { resolveAssembly } from '@framegantry/registry'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
-const scratch = join(root, 'out/unit/qp2-roots')
+const scratch = join(root, 'out/unit/assembly-roots')
 
 function writeComponent(base: string, group: string, dir: string, id: string, version: string): void {
   const at = join(base, group, dir)
@@ -29,7 +29,7 @@ function fresh(): string {
 function docFor(components: Array<{ path: string; id: string; version: string }>, extras?: string[]): AssemblyDoc {
   return {
     assemblyVersion: ASSEMBLY_VERSION,
-    composition: { id: 'qp2-resolve', width: 320, height: 180, fps: 30, durationFrames: 10, seed: 3 },
+    composition: { id: 'assembly-resolve', width: 320, height: 180, fps: 30, durationFrames: 10, seed: 3 },
     theme: { base: 'dark-grid' },
     ...(extras ? { roots: { extras } } : {}),
     components: components.map((c) => ({
@@ -40,7 +40,7 @@ function docFor(components: Array<{ path: string; id: string; version: string }>
   } as AssemblyDoc
 }
 
-test('UT-QC-05 装配解析：项目根覆盖随包根，额外根只补充', () => {
+test('UT 装配解析：项目根覆盖随包根，额外根只补充', () => {
   const base = fresh()
   const project = join(base, 'project')
   const packaged = join(base, 'packaged')
@@ -72,7 +72,7 @@ test('UT-QC-05 装配解析：项目根覆盖随包根，额外根只补充', ()
   assert.ok(withExtra.roots.some((r) => r.kind === 'project'))
 })
 
-test('UT-QC-06 装配解析：额外根与项目根同 id 即冲突，不静默遮蔽', () => {
+test('UT 装配解析：额外根与项目根同 id 即冲突，不静默遮蔽', () => {
   const base = fresh()
   const project = join(base, 'project')
   const extra = join(project, 'extra-root')
@@ -85,7 +85,7 @@ test('UT-QC-06 装配解析：额外根与项目根同 id 即冲突，不静默�
   assert.equal(out.faults[0]!.code, 'E_ASM_ROOT_CONFLICT')
 })
 
-test('UT-QC-07 装配解析：同一个根里两份同 id 即拒绝（不取第一个）', () => {
+test('UT 装配解析：同一个根里两份同 id 即拒绝（不取第一个）', () => {
   const base = fresh()
   const project = join(base, 'project')
   writeComponent(join(project, 'components'), 'effects', 'pulse-a', 'effect.pulse', '1.0.0')
@@ -95,7 +95,7 @@ test('UT-QC-07 装配解析：同一个根里两份同 id 即拒绝（不取第�
   assert.equal(out.faults[0]!.code, 'E_ASM_ROOT_DUPLICATE')
 })
 
-test('UT-QC-08 装配解析：版本不符不回落（目录版本不顶替声明版本）', () => {
+test('UT 装配解析：版本不符不回落（目录版本不顶替声明版本）', () => {
   const base = fresh()
   const project = join(base, 'project')
   writeComponent(join(project, 'components'), 'effects', 'pulse', 'effect.pulse', '1.0.0')
@@ -106,7 +106,7 @@ test('UT-QC-08 装配解析：版本不符不回落（目录版本不顶替声�
   assert.equal(out.faults[0]!.pointer, '/components/0/component')
 })
 
-test('UT-QC-09 装配解析：夹具根只在显式允许时可用', () => {
+test('UT 装配解析：夹具根只在显式允许时可用', () => {
   const base = fresh()
   const project = join(base, 'project')
   writeComponent(join(project, 'tests/fixtures/components'), 'effects', 'only-fixture', 'effect.fixture-only', '1.0.0')
@@ -119,7 +119,7 @@ test('UT-QC-09 装配解析：夹具根只在显式允许时可用', () => {
   assert.equal(isolated.components[0]!.rootKind, 'fixture')
 })
 
-test('UT-QC-10 装配解析：额外根必须在项目根内，缺失组件明确拒绝', () => {
+test('UT 装配解析：额外根必须在项目根内，缺失组件明确拒绝', () => {
   const base = fresh()
   const project = join(base, 'project')
   mkdirSync(join(project, 'components'), { recursive: true })

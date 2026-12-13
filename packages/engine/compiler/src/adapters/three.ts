@@ -19,7 +19,7 @@ export interface ThreeInstanceConfig {
     lookAt: [number, number, number]
   }
   /**
-   * 标准材质档（设计 §3.6）：粗糙度与金属度是必需项；清漆 / 透射 / IOR 是**可选档**——
+   * 标准材质档：粗糙度与金属度是必需项；清漆 / 透射 / IOR 是**可选档**——
    * 主题登记了才生效（登记后用 MeshPhysicalMaterial），没登记就是 null。
    * 「主题没启用这一档」与「用默认值冒充主题参数」是两件事，这里只做前者。
    */
@@ -38,12 +38,12 @@ export interface ThreeInstanceConfig {
   }
   shadows: { enabled: boolean; mapSize: number; softness: number }
   /**
-   * 分层捕获用（EXT-04 候选层组路径）：true = 这一块带透明底输出，让背景与 3D 能被独立调色。
+   * 分层捕获用（候选层组路径）：true = 这一块带透明底输出，让背景与 3D 能被独立调色。
    * 缺省（undefined）＝不透明捕获，逐位不变；整片页永远不传这个字段。
    */
   captureAlpha?: boolean
   /**
-   * 场景作用域调色（QP3-03）：只有声明了才生效，缺省 null = 不改色。
+   * 场景作用域调色：只有声明了才生效，缺省 null = 不改色。
    * 它作用在**这一层的输出**（编码后的 sRGB 值），不碰 DOM/字幕/视频层。
    */
   grade: { dim: number; entries: Uint8Array } | null
@@ -70,7 +70,7 @@ export const THREE_VENDOR_FILE = 'vendor/three.min.js'
 export const THREE_ADAPTER_FILE = 'vendor/three-adapter.min.js'
 
 /**
- * vendor 单包入口（§2.2 第 2 条硬约束）：three 核心 + 选中 addons 打成一个文件。
+ * vendor 单包入口（第 2 条硬约束）：three 核心 + 选中 addons 打成一个文件。
  * 两份 three 会让 instanceof 判定失效、材质与几何混用报错，所以 addons 必须与核心同包。
  * v1 不接 Draco / KTX2（要额外解码器与 wasm 资源，会把「资产能否加载」变成「解码器版本对不对」）。
  */
@@ -78,7 +78,7 @@ export const THREE_VENDOR_ENTRY = [
   "export * from 'three'",
   "export { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'",
   "export { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js'",
-  // §4.2 box 的圆角：addon 与核心同一份 three（单包约束），模型描述只认这一个入口
+  //box 的圆角：addon 与核心同一份 three（单包约束），模型描述只认这一个入口
   "export { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'"
 ].join('\n')
 
@@ -144,7 +144,7 @@ export interface ThreeConfigInput {
   cameraPosition?: [number, number, number]
   cameraLookAt?: [number, number, number]
   /**
-   * 场景作用域调色（QP3-03 / EXT-04）：只有计划声明了才给，缺省 null = 不改色。
+   * 场景作用域调色：只有计划声明了才给，缺省 null = 不改色。
    * 它作用在**场景表面**（显示参考层之前），不碰 DOM/字幕/视频层。
    */
   grade?: { dim: number; entries: Uint8Array } | null

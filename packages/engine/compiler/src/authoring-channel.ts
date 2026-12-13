@@ -1,8 +1,8 @@
 /**
- * authoring 的双通道注入（D5）：`opts.authoring`（mount 期，L0/L2）与 `ctx.authoring`（drawAt 期，L1）。
+ * authoring 的双通道注入：`opts.authoring`（mount 期，L0/L2）与 `ctx.authoring`（drawAt 期，L1）。
  *
  * 为什么是「一行源码」而不是宿主里的一段：
- *  - 宿主 HTML 的**结构行数**受 G7 的 `MAX_COMPOSITION_LINES`（300）约束，
+ *  - 宿主 HTML 的**结构行数**受 宿主静态检查 的 `MAX_COMPOSITION_LINES`（300）约束，
  *    bootstrap 已占掉近 300 行。多行贴进去会把既有工程推过线，等于用「让门禁报警」换可读性。
  *    这与 D8 的超采样段同一条口径（见 supersample.ts）。
  *  - 可读版本留在本文件的字符串里，单测会把它求值后与宿主逐字比对，防止两边漂移。
@@ -33,7 +33,7 @@ function __fgAuthoringQuery(api) {
 }`
 
 /**
- * 注入用的单行版本：与 D8 的超采样段同一条口径（多行会把既有工程推过 G7 的 300 行线）。
+ * 注入用的单行版本：与 D8 的超采样段同一条口径（多行会把既有工程推过 宿主静态检查 的 300 行线）。
  * 前置条件：源码里不得出现 `//` 行注释（折叠成单行会把后面整段注释掉）。这条由单测守。
  */
 export const AUTHORING_PAGE_INLINE = AUTHORING_PAGE_SOURCE.replace(/\s*\n\s*/g, ' ')

@@ -10,7 +10,7 @@ function render(spec: VectorLayerSpec, frame = 0) {
   const layer = buildVectorLayer(spec, () => '#123456', { clock, frame })
   return renderVectorAtoms(layer.width, layer.height, layer.atoms, layer.clip, undefined, layer.mask)
 }
-test('UT-EXT-08-20 容器移动改变连线，透明度遮罩包住整层', () => {
+test('UT 容器移动改变连线，透明度遮罩包住整层', () => {
   const route = {
     panels: [
       { name: 'a', x: 10, y: 0, w: 10, h: 10 },
@@ -32,7 +32,7 @@ test('UT-EXT-08-20 容器移动改变连线，透明度遮罩包住整层', () =
   route.panels.pop()
   assert.throws(() => render(spec), /E_AUTHORING_ANCHOR_ROUTE/)
 })
-test('UT-EXT-09-20 非等长分段与粒子按相同帧独立采样，合并预算拒绝超额', () => {
+test('UT 非等长分段与粒子按相同帧独立采样，合并预算拒绝超额', () => {
   const field = {
     count: 1,
     originX: 0,

@@ -1,0 +1,12 @@
+{
+  "note": "保留判据：声明的资产不在盘上 → G5/ASSET-MISSING block",
+  "content": null,
+  "declared": {
+    "path": "assets/model.glb",
+    "sha256": "shaFromContent",
+    "bytes": 3,
+    "required": true,
+    "kind": "model"
+  },
+  "license": null
+}

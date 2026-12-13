@@ -47,7 +47,7 @@ const manifest = (assets: unknown[], over: Record<string, unknown> = {}) => ({
 })
 
 /**
- * §10.3：资产条目增 kind（封闭枚举），清单契约升次版本。
+ *资产条目增 kind（封闭枚举），清单契约升次版本。
  * 判据：kind 缺失或被封闭枚举拒绝；场景与模型描述必须是独立取值
  * （否则编译器只能靠扩展名猜加载方式）。
  */

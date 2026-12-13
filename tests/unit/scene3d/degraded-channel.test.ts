@@ -4,7 +4,7 @@ import * as THREE_CORE from 'three'
 import { install } from '../../../packages/engine/scene3d/src/vendor-entry.ts'
 
 /**
- * D3/D5 的接缝：**布尔降级要能自动进 authoring 通道**。
+ * /接缝：**布尔降级要能自动进 authoring 通道**。
  *
  * 这条链路上有三段，本用例只判中间那一段（最容易漏的一段）：
  *   scene3d 的 `build()` → `degraded[]` → 宿主注入时绑好的 `onDegraded` 回调。

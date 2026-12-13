@@ -218,7 +218,7 @@ export function pathAtom(input: PathInput): VectorAtom {
 }
 
 /**
- * 根 SVG 的原生光栅化摆放（EXT-06）。
+ * 根 SVG 的原生光栅化摆放。
  *
  * 给了 frame 就按**设备尺寸**出根元素，而 viewBox 仍是设计尺寸——于是浏览器在合成分辨率上
  * 直接光栅化这份矢量（每条边按真实覆盖取抗锯齿），而不是先按设计尺寸画一遍再 CSS 放大

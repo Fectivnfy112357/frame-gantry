@@ -15,13 +15,13 @@ import {
 } from '../../../packages/engine/postprocess/src/pixel-metrics.ts'
 
 /**
- * UT-QC-01：320 px 与真实时长的统计复算。
+ * 320 px 与真实时长的统计复算。
  *
  * 真值来源：测量定义本身（长边 320、保比例、偶数取整、短源不放大、area 缩放、真实 PTS、
  * 时长加权中位数），不是实现回读。夹具用 ffmpeg 现造的纯色片：颜色与时长都是已知的。
  */
 const root = fileURLToPath(new URL('../../../', import.meta.url))
-const scratch = join(root, 'out/quality-qp4/ut-qc-01')
+const scratch = join(root, 'out/structure-evidence/ut-qc-01')
 
 function ensureDir(): void {
   rmSync(scratch, { recursive: true, force: true })
@@ -88,7 +88,7 @@ function buildFilm(path: string): void {
   )
 }
 
-test('UT-QC-01 测量尺寸：长边 320、保比例、偶数取整、短源不放大', () => {
+test('UT 测量尺寸：长边 320、保比例、偶数取整、短源不放大', () => {
   assert.equal(PIXEL_METRICS_LONG_EDGE, 320)
   assert.deepEqual(measureDims(1920, 1080), [320, 180])
   assert.deepEqual(measureDims(1080, 1920), [180, 320])
@@ -108,7 +108,7 @@ test('UT-QC-01 测量尺寸：长边 320、保比例、偶数取整、短源不�
   }
 })
 
-test('UT-QC-01 取整与统计：银行家舍入、线性插值分位、时长加权中位数跳过缺值', () => {
+test('UT 取整与统计：银行家舍入、线性插值分位、时长加权中位数跳过缺值', () => {
   // Python round() 对 .5 取偶：2.5→2、3.5→4。
   assert.equal(roundHalfEven(2.5), 2)
   assert.equal(roundHalfEven(3.5), 4)
@@ -124,7 +124,7 @@ test('UT-QC-01 取整与统计：银行家舍入、线性插值分位、时长�
   assert.equal(weightedMedian([10, 20], [1, 3]), 20)
 })
 
-test('UT-QC-01 复算：纯色/半黑/全黑三段的覆盖率、主色与时长都来自真实帧', async () => {
+test('UT 复算：纯色/半黑/全黑三段的覆盖率、主色与时长都来自真实帧', async () => {
   ensureDir()
   const film = join(scratch, 'three-tone.mp4')
   buildFilm(film)
@@ -151,7 +151,7 @@ test('UT-QC-01 复算：纯色/半黑/全黑三段的覆盖率、主色与时长
   assert.ok((blackFrame as { darkFraction: number }).darkFraction > 0.95)
 })
 
-test('UT-QC-01 全黑片：没有显著区时覆盖率是 0、集中度是缺值而不是 0', async () => {
+test('UT 全黑片：没有显著区时覆盖率是 0、集中度是缺值而不是 0', async () => {
   ensureDir()
   const film = join(scratch, 'black.mp4')
   execFileSync(
@@ -183,7 +183,7 @@ test('UT-QC-01 全黑片：没有显著区时覆盖率是 0、集中度是缺值
   assert.equal(typeof m.spatial.dominantBucket, 'number', '单桶片应给出桶号')
 })
 
-test('UT-QC-01 多桶片：片级主色桶号是 null（桶号不能取中位数）', async () => {
+test('UT 多桶片：片级主色桶号是 null（桶号不能取中位数）', async () => {
   ensureDir()
   const film = join(scratch, 'two-bucket.mp4')
   // 前 8 帧纯蓝、后 8 帧纯黄：两种帧的主色桶必然不同。

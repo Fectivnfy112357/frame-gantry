@@ -1,5 +1,5 @@
 /**
- * 装配文档的闭包预检（§4.3 C6 的 checkDoc 内核）。
+ * 装配文档的闭包预检（C6 的 checkDoc 内核）。
  *
  * 判据只做一件事：**在起浏览器之前**，把「渲染完才会发现」的文档错误变成具名错误 + 指针。
  * 六类：
@@ -255,7 +255,7 @@ export function docIssues(input: unknown): DocIssue[] {
   }
   if (doc.kind === 'type') out.push(...checkType(doc))
   if (doc.kind === 'raster-chain') out.push(...checkRasterChain(doc.ops))
-  // 资产文档族（D4）：引号里的语义判据都在 check-asset.ts，本文件只按 kind 分派
+  // 资产文档族：引号里的语义判据都在 check-asset.ts，本文件只按 kind 分派
   if (doc.kind === 'character') out.push(...checkCharacter(doc))
   if (doc.kind === 'timeline') out.push(...checkTimeline(doc))
   if (doc.kind === 'camera-plan') out.push(...checkCameraPlan(doc))

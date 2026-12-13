@@ -1,5 +1,5 @@
 /**
- * 声明与解算侧的结构记录（QP4-01 的 compiler 段）。
+ * 声明与解算侧的结构记录。
  *
  * 只把「作者声明了什么」与「引擎能解算出什么」分栏写进内部记录，**不从像素补真值**：
  *  - 实体/表象来自装配声明（S2）：未声明为实体的实例记「未声明」，不是「没有对象」；
@@ -41,12 +41,12 @@ export type SolvableCameraPlan = CameraPlan
 
 export interface DeclaredStructureInput {
   plan: RenderPlan
-  /** 候选装配声明；生产 Project 路径没有它，null 就是 null。 */
+  /** 装配声明。未提供时保留 null。 */
   assembly?: AssemblyDoc | null
   interpretation?: AssemblyInterpretation | null
   /** 可求解的相机计划（装配图只带镜绑定，相机轨在 authoring 侧）。 */
   cameraPlan?: SolvableCameraPlan | null
-  /** A03：由镜绑定 + 尺度参照解出的逐帧位姿（`shot-camera.ts`）；优先级在 cameraPlan 之后。 */
+  /** 由镜绑定 + 尺度参照解出的逐帧位姿（`shot-camera.ts`）；优先级在 cameraPlan 之后。 */
   shotTrack?: CameraTrackValue | null
   /** 参与本次编译的排版文档（TypeDoc）；没有就是没有，不合成一个默认字号。 */
   typeDocs?: Array<{ id: string; size: number }> | null
@@ -240,7 +240,7 @@ function withDeclaredCuts(
 }
 
 /**
- * 相机节：可能有**两个**来源——声明的相机计划（rig/spline）与镜绑定解出的轨（A03）。
+ * 相机节：可能有**两个**来源——声明的相机计划（rig/spline）与镜绑定解出的轨。
  * 两个来源都是「相机在绝对帧上的位姿」，按 R5 归并：一致去重，不一致记冲突且不择一。
  */
 function cameraOf(i: DeclaredStructureInput): { fact: StructureRecord['camera']; conflicts: StructureConflict[] } {

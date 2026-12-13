@@ -10,7 +10,7 @@ import {
 import type { BakeEntityInput, GameSpec, GameValidateContext } from '../../../packages/engine/scene3d/src/index.ts'
 
 /**
- * P6 三维游戏系统（设计 §6）：烘焙表、固定步长物理、街机载具层、AI、HUD。
+ * 三维游戏系统：烘焙表、固定步长物理、街机载具层、AI、HUD。
  * 这一组全部是纯函数，不需要浏览器：烘焙表是数值，不是 three 对象。
  */
 

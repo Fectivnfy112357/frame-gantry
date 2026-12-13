@@ -9,20 +9,20 @@ import { validateGameSpec } from './game-doc.ts'
 export { SceneDocError } from './validate.ts'
 
 /**
- * 场景描述文档（SceneDoc，设计 §5）：{ terrain, water, sky, lights[], entities[], camera, timeline }。
+ * 场景描述文档（SceneDoc，）：{ terrain, water, sky, lights[], entities[], camera, timeline }。
  *
- * 为什么是「组件资产」而不是项目字段（§5.1）：项目契约只承载一次交付的公共输入，
+ * 为什么是「组件资产」而不是项目字段：项目契约只承载一次交付的公共输入，
  * 场景是某个镜头的内部结构；进项目契约等于让所有调用方为一个可选能力付契约成本。
  *
  * 三条硬边界：
- *  - 时间只取帧号（§5.3、§11.1）：水面相位、相机位姿都是 f(帧号) 的纯函数，
+ *  - 时间只取帧号：水面相位、相机位姿都是 f(帧号) 的纯函数，
  *    不读墙钟、不累加「自上次绘制以来过了多少毫秒」；顺序渲染与任意帧 seek 必须同帧同画面。
- *  - 地形与物理同源（§5.2、§6.5）：高度数组只算一次，渲染网格与物理采样读同一份数组，
+ *  - 地形与物理同源：高度数组只算一次，渲染网格与物理采样读同一份数组，
  *    物理侧不重新对噪声函数采样。本文把这件事做成可观测的：build 结果同时给出
  *    heights（网格用的那份）、heightAt(x,z)（物理侧该用的那个）与 mesh 顶点。
- *  - 实体按 id 排序后构造（§5.5）：物理求解对构造顺序敏感，排序把「书写顺序」这一自由度消掉。
+ *  - 实体按 id 排序后构造：物理求解对构造顺序敏感，排序把「书写顺序」这一自由度消掉。
  *
- * 本包不 import three：THREE 由 vendor 单包提供为全局对象，运行时注入（§2.2 第 4 条）。
+ * 本包不 import three：THREE 由 vendor 单包提供为全局对象，运行时注入（第 4 条）。
  */
 
 export interface TerrainSpec {
@@ -68,7 +68,7 @@ export interface LightSpec {
   /** sun：指向太阳的单位方向；point：世界坐标 */
   direction?: Vec3
   position?: Vec3
-  /** 只有 sun 的 key 光投影；贴图尺寸与阴影相机范围固定（§5.4） */
+  /** 只有 sun 的 key 光投影；贴图尺寸与阴影相机范围固定 */
   shadow?: boolean
   /** point 光的最大距离（米），缺省不限 */
   distance?: number
@@ -84,10 +84,10 @@ export interface PhysicsSpec {
 
 export interface EntitySpec {
   id: string
-  /** 模型描述名：由调用方在 build 选项的 models 里提供同名文档（§5.5「来源」） */
+  /** 模型描述名：由调用方在 build 选项的 models 里提供同名文档（「来源」） */
   model: string
   transform?: { position?: Vec3; rotation?: Vec3; scale?: number | Vec3 }
-  /** 物理形状在文档里声明，运行期不从网格推（§5.5 第 2 条） */
+  /** 物理形状在文档里声明，运行期不从网格推（第 2 条） */
   physics: PhysicsSpec
   group?: string
   tags?: string[]
@@ -124,9 +124,9 @@ export interface SceneDoc {
   camera: CameraSpec
   timeline: { durationFrames: number }
   /**
-   * 3D 游戏系统配置（设计 §6）：车辆、输入时间线、AI、相机轨、HUD。
+   * 3D 游戏系统配置：车辆、输入时间线、AI、相机轨、HUD。
    * 与场景同文件承载：输入时间线必须与场景实体/地形一起校验引用完整性，
-   * 拆成两份资产反而要在编译期维护一个「谁配谁」的映射。清单契约的新资产类型属 P7（§10.3）。
+   * 拆成两份资产反而要在编译期维护一个「谁配谁」的映射。清单契约的新资产类型属 。
    */
   game?: unknown
 }
@@ -397,7 +397,7 @@ function normalizeCamera(raw: unknown, where: string): CameraSpec {
   fail('E_SCENE_CAMERA_TYPE', where + '/type', 'camera.type must be fixed | path | follow | handheld')
 }
 
-/** 结构校验：未知字段拒绝、数值范围、引用完整性、时间线为正（§5.7）。 */
+/** 结构校验：未知字段拒绝、数值范围、引用完整性、时间线为正。 */
 export function validateSceneDoc(raw: unknown): NormalizedScene {
   if (!isObject(raw)) fail('E_SCENE_SHAPE', '', 'scene doc must be an object')
   onlyKeys(raw, ['units', 'terrain', 'water', 'sky', 'lights', 'entities', 'camera', 'timeline', 'game'], '')
@@ -420,7 +420,7 @@ export function validateSceneDoc(raw: unknown): NormalizedScene {
     if (entityIds.has(e.id)) fail('E_SCENE_ENTITY_ID', '/entities', 'duplicate entity id ' + e.id)
     entityIds.add(e.id)
   }
-  // 排序把书写顺序这一自由度消掉（§5.5 第 1 条）：物理求解对构造顺序敏感
+  // 排序把书写顺序这一自由度消掉（第 1 条）：物理求解对构造顺序敏感
   entities.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
   const camera = normalizeCamera(raw.camera, '/camera')
   if (camera.type === 'follow' && !entityIds.has(camera.target))
@@ -660,7 +660,7 @@ export interface BuiltScene {
   camera: CameraRig
   durationFrames: number
   /**
-   * 已校验的游戏配置（设计 §6）。烘焙不在这里做：烘焙要 fps，而 fps 的唯一来源是
+   * 已校验的游戏配置。烘焙不在这里做：烘焙要 fps，而 fps 的唯一来源是
    * 项目计划（宿主 ctx.fps），构造期拿不到就应当明确拒绝，不能猜一个默认帧率。
    * 宿主入口 buildScene 拿到 fps 后调 bakeGame，把烘焙表挂在 game 上。
    */
@@ -798,7 +798,7 @@ export function createSceneDoc(opts: SceneBuildOptions): {
     const speed = w.speed ?? 0.06
     const mat = new THREE.ShaderMaterial({
       uniforms: {
-        // 相位 = 帧号 × 每帧推进量：不使用 dt，不做跨帧累加（§5.3）
+        // 相位 = 帧号 × 每帧推进量：不使用 dt，不做跨帧累加
         uPhase: { value: 0 },
         uAmp: { value: w.amplitude ?? 0.25 },
         uWaveLength: { value: w.wavelength ?? 6 },
@@ -859,7 +859,7 @@ export function createSceneDoc(opts: SceneBuildOptions): {
 
   function buildLights(specs: LightSpec[], sceneRoot: any, terrainSize: [number, number] | null): BuiltScene['lights'] {
     const out: BuiltScene['lights'] = []
-    // 环境光始终存在，强度与颜色取 token（§5.4）
+    // 环境光始终存在，强度与颜色取 token
     const ambient = new THREE.AmbientLight(
       tokenColor(opts, 'light.ambient.color', '/lights/ambient/color'),
       tokenNumber(opts, 'light.ambient.intensity', '/lights/ambient/intensity')
@@ -882,7 +882,7 @@ export function createSceneDoc(opts: SceneBuildOptions): {
         sceneRoot.add(l.target)
         if (spec.shadow === true) {
           l.castShadow = true
-          // 固定贴图尺寸与固定阴影相机范围：不做级联与时域抖动（§5.4）
+          // 固定贴图尺寸与固定阴影相机范围：不做级联与时域抖动
           const span = terrainSize ? Math.max(terrainSize[0], terrainSize[1]) * 0.6 : 14
           l.shadow.mapSize.set(1024, 1024)
           l.shadow.camera.left = -span
@@ -931,7 +931,7 @@ export function createSceneDoc(opts: SceneBuildOptions): {
   }
 
   /**
-   * 物理形状与模型尺度匹配（§5.7）：碰撞体不能是与模型无关的另一个尺寸。
+   * 物理形状与模型尺度匹配：碰撞体不能是与模型无关的另一个尺寸。
    * 判据是「每一轴差超过 tolerance 就算不匹配」，容差默认 0.35（±35%）。
    */
   function checkColliderScale(e: EntitySpec, bounds: { size: Vec3 }, pointer: string): void {
@@ -995,7 +995,7 @@ export function createSceneDoc(opts: SceneBuildOptions): {
         spec,
         fov,
         poseAt(frameIndex: number) {
-          // 位姿只由帧号算出：不做弹簧积分、不读墙钟（§11.1）
+          // 位姿只由帧号算出：不做弹簧积分、不读墙钟
           const tRaw = clamp01(Math.trunc(frameIndex) / durationFrames)
           const t = ease === 'linear' ? tRaw : tRaw < 0.5 ? 2 * tRaw * tRaw : 1 - Math.pow(-2 * tRaw + 2, 2) / 2
           const position = catmull(spec.points, t)
@@ -1012,7 +1012,7 @@ export function createSceneDoc(opts: SceneBuildOptions): {
         spec,
         fov,
         poseAt() {
-          // 解析式：由目标位姿直接算，不做跨帧阻尼积分（§6.7「禁止」行）
+          // 解析式：由目标位姿直接算，不做跨帧阻尼积分（「禁止」行）
           const p = target ? target.object.position : { x: 0, y: 0, z: 0 }
           const az = ((spec.azimuth ?? 0) * Math.PI) / 180
           const damping = spec.damping ?? 0
@@ -1024,7 +1024,7 @@ export function createSceneDoc(opts: SceneBuildOptions): {
         }
       }
     }
-    // handheld：种子噪声叠加在小幅位移与旋转上；噪声只读帧号（§5.6）
+    // handheld：种子噪声叠加在小幅位移与旋转上；噪声只读帧号
     const amp = spec.amplitude ?? 0.08
     return {
       spec,

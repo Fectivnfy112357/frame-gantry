@@ -73,7 +73,7 @@ export default {
     const idx = EDGES[active]
     const a = NODES[idx[0]]
     const b = NODES[idx[1]]
-    // 线宽是外观：从主题 token 读，不在源码里写数值（G29 LINT-THEME-003/005）
+    // 线宽是外观：从主题 token 读，不在源码里写数值
     const width = ctx.theme && ctx.theme['line.width.thin']
     for (let i = 0; i < EDGES.length; i++) {
       const edge = dom.get('edge' + i)

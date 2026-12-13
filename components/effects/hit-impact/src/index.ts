@@ -1,4 +1,4 @@
-// effect.hit-impact：打击特效（冲击环 + 放射火花 + 画面抖动）——批五「打击特效」那一档。
+// effect.hit-impact：打击特效（冲击环 + 放射火花 + 画面抖动）。
 // 环半径、火花长度、抖动位移全是帧号的纯函数；抖动只作用于内容层，铺底不动。
 const CYCLE = 16
 const RAYS = 10
@@ -54,7 +54,7 @@ export default {
     const rawIntensity = Number(ctx.slots && ctx.slots.intensity)
     const intensity = Number.isFinite(rawIntensity) ? Math.max(1, Math.min(5, rawIntensity)) : 3
     const scale = 0.6 + (intensity / 5) * 0.8
-    // 线宽是外观：从主题 token 读，不在源码里写数值（G29 LINT-THEME-003/005）
+    // 线宽是外观：从主题 token 读，不在源码里写数值
     const widths = [ctx.theme && ctx.theme['line.width.thick'], ctx.theme && ctx.theme['line.width.medium']]
     const rayWidth = ctx.theme && ctx.theme['line.width.medium']
     for (let i = 0; i < 2; i++) {

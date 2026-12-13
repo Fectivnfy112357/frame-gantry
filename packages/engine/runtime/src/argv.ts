@@ -1,6 +1,6 @@
 import { RefuseError } from '@framegantry/schema'
 
-// §3.7：argv 的唯一产源。任何调用者追加参数都会让 G11c 的断言失去意义（UT-RT-01）。
+//argv 的唯一产源。任何调用者追加参数都会让 运行环境 的断言失去意义（UT-RT-01）。
 export const REQUIRED_FLAGS = [
   '--strict',
   '--no-best-effort',
@@ -10,7 +10,7 @@ export const REQUIRED_FLAGS = [
 ] as const
 export type RequiredFlag = (typeof REQUIRED_FLAGS)[number]
 
-/** §2.4 captureModeRequested 的产出规则：REQUIRED_FLAGS 含 fast-capture=false ⇒ screenshot。 */
+/**captureModeRequested 的产出规则：REQUIRED_FLAGS 含 fast-capture=false ⇒ screenshot。 */
 export function classifyCaptureMode(argv: readonly string[]): 'beginframe' | 'screenshot' {
   if (argv.some((a) => a === '--experimental-fast-capture=false')) return 'screenshot'
   if (argv.some((a) => a === '--capture-mode=screenshot')) return 'screenshot'
@@ -38,7 +38,7 @@ export function resolutionPresetFor(width: number, height: number): string | und
   return undefined
 }
 
-/** §3.7 修正一：宿主 --start/--end 的单位是秒；--end 含末帧需 +1 帧。 */
+/**修正一：宿主 --start/--end 的单位是秒；--end 含末帧需 +1 帧。 */
 export function framesToSecondsRange(
   range: { startFrame: number; endFrame: number },
   fps: number
@@ -47,7 +47,7 @@ export function framesToSecondsRange(
 }
 
 /**
- * **子帧**（QP3-04）的秒区间：只取 `[t, t+1)` 这一帧的时长，`t` 是绝对帧时（可为小数）。
+ * **子帧**的秒区间：只取 `[t, t+1)` 这一帧的时长，`t` 是绝对帧时（可为小数）。
  *
  * 为什么不能复用 `framesToSecondsRange`：那个函数的契约是「整数帧号 + 末帧含入」，
  * 对小数帧时会多渲一帧、或者把 0.5 帧的窗口撑成一整帧——那正是「用同一整数帧冒充子帧」。
@@ -69,7 +69,7 @@ export interface BuildArgvOptions {
   envDrift: boolean
   range?: { startFrame: number; endFrame: number }
   /**
-   * 子帧渲染（QP3-04）：给一个**绝对帧时**（可为小数），只渲这一帧。
+   * 子帧渲染：给一个**绝对帧时**（可为小数），只渲这一帧。
    * 与 `range` 互斥；走这条分支时 `--start/--end` 来自 `subFrameSecondsRange`，
    * 其余参数（含全部 REQUIRED_FLAGS）仍由本函数一处产出，argv 的产源不变。
    */

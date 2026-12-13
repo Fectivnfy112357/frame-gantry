@@ -1,12 +1,4 @@
-/**
- * CharacterDoc（D4；设计 §2.8.2）：Spine JSON 子集的 2D 骨骼文档 + atlas。
- *
- * 本批只做 **2D 骨骼解释**。3D 蒙皮（glTF skins）与 clip 裁剪留 v1.1（用户 2026-12-10 定，
- * 见 design-3d-and-game §15 的未验证登记）——所以这里没有 joints / inverseBindMatrices 这类字段，
- * 也没有「先按 3D 写、以后再裁剪」的空壳字段。
- *
- * 三条铁律（§2.8.2）：纯数据可哈希 / 不进 Project / 必带 schemaVersion + variants。
- */
+/** CharacterDoc 描述二维骨架与图集。只接收可哈希的纯数据，并校验格式版本和变体。 */
 import { z } from 'zod'
 import { schemaVersionSchema, variantsSchema } from './common.ts'
 import type { DocVariantSet } from './common.ts'
@@ -130,7 +122,7 @@ export const characterDocSchema = z.strictObject({
   kind: z.literal('character'),
   id: z.string().min(1),
   schemaVersion: schemaVersionSchema,
-  // 铁律 3（设计稿 §2.8.2）：资产文档**必带** variants —— 允许空对象 {}，但不许省字段。
+  // 铁律 3：资产文档**必带** variants —— 允许空对象 {}，但不许省字段。
   // 省字段会让「这份文档没有变体」与「作者忘了写」不可区分，V 集合也就无从取数。
   variants: variantsSchema,
   rig: z.literal('2d-bone').optional(),

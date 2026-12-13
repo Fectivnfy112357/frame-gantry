@@ -1,13 +1,4 @@
-/**
- * `path.spline`：样条构造（弧长参数化的输入）。N2「让作者不靠算坐标就能把轮廓描准」的落点：
- * 给一条参考轮廓（诊断期读到的点集），在**锚点预算内**拟合，再贴格吸附，输出可直接当轮廓用的多边形。
- *
- * 与 `form.path` 的分工：`form.path` 吃作者写下的命令；`path.spline` 吃作者**点出来的锚点**或
- * 一份参考轮廓。两者共用同一套细分与吸附，不各自实现一份。
- *
- * `path.at` 与 `camera.path` 的 G-3 合并（§7.2）：同一份弧长参数化与同一套 spline 数据，
- * 相机侧只多一个 look-at 约束，因此 `path.at` 是本文件里独立的成员，camera 侧复用它的弧长表。
- */
+/** 按锚点预算拟合参考轮廓，复用路径的贴格与吸附。相机轨迹可复用弧长表，并增加注视方向约束。 */
 import { fail } from '../errors.ts'
 import { at, dist, type Poly, type Pt } from '../types.ts'
 import { arr, num, obj, bool, spec } from '../spec.ts'

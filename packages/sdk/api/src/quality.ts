@@ -1,10 +1,10 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { AssemblyCompileResult } from '@framegantry/compiler'
-import { g04 } from '@framegantry/gates/pre/g04-comp'
-import { g21 } from '@framegantry/gates/post/g21-audio'
-import { fontFailure } from '@framegantry/gates/mid/g12-exit'
-import { g14 } from '@framegantry/gates/mid/g14-frames'
+import { componentIntegrityGate } from '@framegantry/gates/pre/component-integrity'
+import { audioQualityGate } from '@framegantry/gates/post/audio-quality'
+import { fontFailure } from '@framegantry/gates/mid/render-log'
+import { frameIntegrityGate } from '@framegantry/gates/mid/frame-integrity'
 import { registerAllGates } from '@framegantry/gates/all'
 import { makeVerdict, applyFailureHint, activeGateIds, runGates, type GateContext } from '@framegantry/gates'
 import type { AudioMeasurement, GateVerdict } from '@framegantry/schema'
@@ -115,7 +115,7 @@ export async function runAssembly(
       registerAllGates()
       verdicts.push(...(await runGates('A', context)))
     } else {
-      verdicts.push(...(await g04.run(context)).map((v) => applyFailureHint(context, v)))
+      verdicts.push(...(await componentIntegrityGate.run(context)).map((v) => applyFailureHint(context, v)))
     }
     if (check && !preflight && !blocked()) {
       verdicts.push(...(await runGates('B', { ...context, stage: 'B' })))
@@ -151,8 +151,8 @@ export async function runAssembly(
       if (log.includes('__renderSdk:seed-channel'))
         context.seedReads = Array.from(log.matchAll(/__renderSdk:seed-read (\{.*?\})/g), (m) => JSON.parse(m[1]!))
 
-      // 编译时尚无执行摘要，捕获后以真实观测完成 G4。
-      const complete = await g04.run(context)
+      // 编译时尚无执行摘要，捕获后以真实观测完成 组件契约。
+      const complete = await componentIntegrityGate.run(context)
       for (let i = verdicts.length - 1; i >= 0; i--) if (verdicts[i]!.gateId === 'G4') verdicts.splice(i, 1)
       verdicts.push(...complete.map((v) => applyFailureHint(context, v)))
       if (blocked()) return result()
@@ -160,7 +160,7 @@ export async function runAssembly(
       else
         verdicts.push(
           ...fontFailure(context),
-          ...(await g14.run({ ...context, stage: 'M' })).map((v) => applyFailureHint(context, v))
+          ...(await frameIntegrityGate.run({ ...context, stage: 'M' })).map((v) => applyFailureHint(context, v))
         )
       if (blocked()) return result()
       for (const [key, config] of Object.entries(quality.colors ?? {})) {
@@ -222,7 +222,7 @@ export async function runAssembly(
         if (encoded.probe) context.media = { path: outFile, probe: encoded.probe, audio: encoded.audio ?? null }
         if (quality.audio) {
           audio = encoded.audio ?? null
-          if (!check) verdicts.push(...(await g21.run({ ...context, stage: 'P' })))
+          if (!check) verdicts.push(...(await audioQualityGate.run({ ...context, stage: 'P' })))
         }
       }
 

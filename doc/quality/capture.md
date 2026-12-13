@@ -1,0 +1,45 @@
+# 页面就绪与帧捕获
+
+环境和资源探测通过后才启动捕获。运行结束后再核对实际使用的后端、帧和日志。
+
+## 字体与资源就绪
+
+等待页面就绪承诺、图片与字体。字体集合就绪后，还要逐族检查加载状态与可用性。失败时查 `probe.json` 中的字体和请求记录。
+
+依据为页面探针。
+
+实现见 [resource-readiness](../../packages/engine/gates/src/probe/resource-readiness.ts)。
+
+## 浏览器与运行环境
+
+启动前检查锁定版本与实际参数。探针检查浏览器和 WebGL。捕获后读取真实启动标志与捕获模式。各阶段单独提供证据。
+
+依据为页面探针、渲染事件、启动参数、环境要求、锁定工具。
+
+实现见 [capture-arguments](../../packages/engine/gates/src/pre/capture-arguments.ts)、[toolchain-versions](../../packages/engine/gates/src/pre/toolchain-versions.ts)、[browser-backend](../../packages/engine/gates/src/probe/browser-backend.ts)、[captured-backend](../../packages/engine/gates/src/mid/captured-backend.ts)。
+
+## 宿主退出与日志
+
+核对退出码、信号、错误事件、就绪超时和动态文字缺字。退出码为零也可能包含失败事件。日志缺失时保留缺证据结论。
+
+依据为渲染日志、进程结果、渲染事件。
+
+实现见 [render-log](../../packages/engine/gates/src/mid/render-log.ts)。
+
+## 帧序列完整性
+
+核对有效帧数、输出尺寸和声明的重复渲染约束。多帧、少帧、错误尺寸都要定位到具体产物。
+
+依据为帧像素、切点声明。
+
+实现见 [frame-integrity](../../packages/engine/gates/src/mid/frame-integrity.ts)。
+
+## 渲染进展
+
+同时观察落盘进展与宿主事件。停滞时保留最后进展及时间间隔，区分等待锁和真正停止出帧。
+
+依据为文件修改时间、环境要求、捕获进展。
+
+实现见 [render-progress](../../packages/engine/gates/src/mid/render-progress.ts)。
+
+[返回文档目录](../README.md)

@@ -5,14 +5,14 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { probePage } from '@framegantry/runtime'
 import { openFrameSource, scanSequence } from '@framegantry/validator'
 import { buildFixture, renderFixture } from '../helpers/assembly.ts'
-import { g06 } from '../../packages/engine/gates/src/pre/g06-host.ts'
-import { g07 } from '../../packages/engine/gates/src/pre/g07-lint.ts'
-import { g08 } from '../../packages/engine/gates/src/probe/g08-ready.ts'
-import { g12 } from '../../packages/engine/gates/src/mid/g12-exit.ts'
-import { g19 } from '../../packages/engine/gates/src/post/g19-cut.ts'
-import { g20 } from '../../packages/engine/gates/src/post/g20-color.ts'
+import { hostStructureGate } from '../../packages/engine/gates/src/pre/host-structure.ts'
+import { hostLintGate } from '../../packages/engine/gates/src/pre/host-lint.ts'
+import { resourceReadinessGate } from '../../packages/engine/gates/src/probe/resource-readiness.ts'
+import { renderLogGate } from '../../packages/engine/gates/src/mid/render-log.ts'
+import { sceneCutsGate } from '../../packages/engine/gates/src/post/scene-cuts.ts'
+import { regionColorsGate } from '../../packages/engine/gates/src/post/region-colors.ts'
 import { tokenToRgb } from '@framegantry/validator'
-import { g18 } from '../../packages/engine/gates/src/post/g18-black.ts'
+import { frameContinuityGate } from '../../packages/engine/gates/src/post/frame-continuity.ts'
 
 test('SIL-ASM-01 帧序列正常落盘但后半段变黑', async () => {
   const { plan, result, artifact, resolved } = await renderFixture('fx-silent-black')
@@ -31,7 +31,7 @@ test('SIL-ASM-01 帧序列正常落盘但后半段变黑', async () => {
     ]
   })
   const frameStats = stats.frames
-  const colors = await g20.run({
+  const colors = await regionColorsGate.run({
     plan,
     root: process.cwd(),
     manifestSet: resolved.manifests,
@@ -46,7 +46,7 @@ test('SIL-ASM-01 帧序列正常落盘但后半段变黑', async () => {
   assert.equal(frameStats.length, 240)
   assert.ok(frameStats[119]!.meanLuma > 0)
   assert.equal(frameStats[120]!.meanLuma, 0)
-  const vs = await g18.run({ plan, frameStats, project: { thresholds: plan.thresholds } } as never)
+  const vs = await frameContinuityGate.run({ plan, frameStats, project: { thresholds: plan.thresholds } } as never)
   assert.ok(
     vs.some((v) => v.ruleId === 'G18/BLK-UNDECLARED' && v.status === 'block'),
     JSON.stringify(vs)
@@ -59,14 +59,14 @@ for (const [id, pattern, rule] of [
   test('SIL-ASM-' + id + ' ' + rule, async () => {
     const { artifact, outDir, plan } = await buildFixture('contract-a')
     const ctx = { plan, artifact, workDir: outDir }
-    const before = await g06.run(ctx as never)
+    const before = await hostStructureGate.run(ctx as never)
     assert.ok(
       before.every((v) => v.status === 'pass'),
       JSON.stringify(before)
     )
     const html = readFileSync(artifact.entry, 'utf8')
     writeFileSync(artifact.entry, html.replace(pattern, 'removed'))
-    const vs = await g06.run(ctx as never)
+    const vs = await hostStructureGate.run(ctx as never)
     assert.ok(
       vs.some((v) => v.ruleId === rule && v.status === 'block'),
       JSON.stringify(vs)
@@ -77,7 +77,11 @@ test('SIL-ASM-04 宿主 lint 拒绝缺标识的媒体', async () => {
   const { artifact, outDir, plan } = await buildFixture('contract-a')
   const html = readFileSync(artifact.entry, 'utf8')
   writeFileSync(artifact.entry, html.replace('</body>', '<audio src="./a.wav"></audio></body>'))
-  const vs = await g07.run({ root: process.cwd(), workDir: outDir, project: { id: plan.compositionId } } as never)
+  const vs = await hostLintGate.run({
+    root: process.cwd(),
+    workDir: outDir,
+    project: { id: plan.compositionId }
+  } as never)
   assert.ok(
     vs.some((v) => v.ruleId === 'G7/LINT-ERROR' && v.status === 'block'),
     JSON.stringify(vs)
@@ -94,7 +98,7 @@ test('SIL-ASM-05 字体加载完成信号不代表字体可用', async () => {
   assert.equal(probe.fonts.readyResolved, true)
   const report = join(outDir, 'probe.json')
   writeFileSync(report, JSON.stringify(probe))
-  const vs = await g08.run({ probe, workDir: outDir } as never)
+  const vs = await resourceReadinessGate.run({ probe, workDir: outDir } as never)
   assert.equal(vs.find((v) => v.ruleId === 'G8/FONT-FALLBACK')?.evidence, report + '#/fonts/families')
   assert.ok(
     vs.some((v) => v.ruleId === 'G8/FONT-FALLBACK' && v.status === 'block'),
@@ -106,18 +110,18 @@ test('SIL-ASM-06 渲染成功但缺少结构化观测', async () => {
   const frameStage = result.first
   assert.equal(frameStage.exitCode, 0)
   const context = { root: process.cwd(), artifact, frameStage, argv: ['--debug'] }
-  const clean = await g12.run(context as never)
+  const clean = await renderLogGate.run(context as never)
   assert.ok(
     clean.every((v) => v.status === 'pass'),
     JSON.stringify(clean)
   )
   await testHashMismatch(context, frameStage.metaEvents)
-  const missing = await g12.run({
+  const missing = await renderLogGate.run({
     ...context,
     renderMeta: frameStage.metaEvents.map((e) => ({ ...e, compositionHash: undefined }))
   } as never)
   assert.ok(missing.some((v) => v.ruleId === 'G12/META-MISSING' && v.status === 'needs-evidence'))
-  const vs = await g12.run({ frameStage, renderMeta: [], argv: ['--debug'] } as never)
+  const vs = await renderLogGate.run({ frameStage, renderMeta: [], argv: ['--debug'] } as never)
   assert.ok(
     vs.some((v) => v.ruleId === 'G12/META-MISSING' && v.status === 'needs-evidence'),
     JSON.stringify(vs)
@@ -126,7 +130,7 @@ test('SIL-ASM-06 渲染成功但缺少结构化观测', async () => {
 
 async function testHashMismatch(context: object, events: { compositionHash?: string }[]) {
   const renderMeta = events.map((e) => (e.compositionHash ? { ...e, compositionHash: '0000000000000000' } : e))
-  const bad = await g12.run({ ...context, renderMeta } as never)
+  const bad = await renderLogGate.run({ ...context, renderMeta } as never)
   assert.ok(
     bad.some((v) => v.ruleId === 'G12/META-COMPOSITION-MISMATCH' && v.status === 'block'),
     'GT-G12-06 ' + JSON.stringify(bad)
@@ -140,14 +144,14 @@ test('SIL-ASM-07 无颜色采样区仍拦截后半段黑场', async () => {
   assert.equal(frameStats.length, 24)
   assert.ok(frameStats[11]!.meanLuma > 0)
   assert.equal(frameStats[12]!.meanLuma, 0)
-  const vs = await g18.run({ plan, frameStats, project: { thresholds: plan.thresholds } } as never)
+  const vs = await frameContinuityGate.run({ plan, frameStats, project: { thresholds: plan.thresholds } } as never)
   assert.ok(vs.some((v) => v.ruleId === 'G18/BLK-UNDECLARED' && v.status === 'block'))
 })
 test('SIL-ASM-08 声明切点而实际无切换', async () => {
   const { plan, result } = await renderFixture('fx-cut-missing')
   const frameStats = scanSequence(openFrameSource(result.finalFrames.dir).frames).frames
   assert.equal(frameStats.length, 24)
-  const vs = await g19.run({
+  const vs = await sceneCutsGate.run({
     plan: { ...plan, cuts: [{ kind: 'hard', frame: 12 }] },
     frameStats,
     project: { thresholds: plan.thresholds }

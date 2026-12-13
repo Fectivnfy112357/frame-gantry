@@ -1,5 +1,5 @@
 // atom.pixelate：像素化：亮底 + 棋盘块，像素尺度取 raster.pixel.scale（可由 slots.scale 覆盖）
-// 设计 §8.2：组件不自建应用、只从 ctx.pixi 拿舞台；本版进一步把「图案几何 + 像素呈现」交给 raster 包。
+// 组件不自建应用、只从 ctx.pixi 拿舞台；把「图案几何 + 像素呈现」交给 raster 包。
 function tokenNum(px, name) {
   const raw = px.color(name)
   const v = raw === null || raw === undefined ? NaN : Number.parseFloat(raw)
@@ -51,7 +51,7 @@ export default {
     st.ink = rgbaOf(st.R, st.inkHex, 'raster.palette.ink')
     st.paper = rgbaOf(st.R, st.paperHex, 'raster.palette.paper')
     el.__rasterAtom = st
-    // 首帧即出画：mount 后到第一个 drawAt 之间宿主也可能截一张图（G20 的「至少一帧非黑」）
+    // 首帧即出画：mount 后到第一个 drawAt 之间宿主也可能截一张图（「至少一帧非黑」）
     commit(st, paint(st, 0))
   },
   drawAt(ctx) {
@@ -72,6 +72,6 @@ function paint(st, frame) {
       R.setPixel(cells, i, j, (i + j) % 2 === 0 ? st.ink : st.paper)
     }
   }
-  // 平移 1px/帧：相邻帧像素必然不同（G18），而整块相位不变、变化只落在一条边界列上（G19）
+  // 平移 1px/帧：相邻帧像素必然不同，而整块相位不变、变化只落在一条边界列上
   return R.crop(R.upscale(cells, st.cell), { x: frame % 2, y: 0, w: st.w, h: st.h })
 }

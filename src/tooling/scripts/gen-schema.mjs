@@ -32,7 +32,7 @@ for (const [name, schema] of targets) {
   console.log('wrote', name)
 }
 
-// 装配文档骨架（§4.3 C6）：四份落到 json-schema/docs/，与契约快照分开——
+// 装配文档骨架：四份落到 json-schema/docs/，与契约快照分开——
 // 它们是「写文档时能校验什么」的外形，不是 planProject 的冻结契约。
 const docsDir = new URL('docs/', outDir)
 mkdirSync(docsDir, { recursive: true })
@@ -41,7 +41,7 @@ const docTargets = [
   ['figure-doc.schema.json', figureDocSchema],
   ['type-doc.schema.json', typeDocSchema],
   ['raster-chain-doc.schema.json', rasterChainDocSchema],
-  // P4 批三（D3/D4）：ModelDoc 扩字段不另生成（它的可执行校验在 scene3d），其余七份按 kind 各一份
+  // ModelDoc 扩字段不另生成（它的可执行校验在 scene3d），其余七份按 kind 各一份
   ['character-doc.schema.json', characterDocSchema],
   ['timeline-doc.schema.json', timelineDocSchema],
   ['camera-doc.schema.json', cameraDocSchema],

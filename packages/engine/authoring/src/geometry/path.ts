@@ -1,11 +1,4 @@
-/**
- * `form.path`：路径数据模型（M/L/Q/C/Z 子集）→ 采样后的闭合多边形。
- *
- * K-1 的 G-1 合并（§7.2）：`form.bezier` 与 `form.path` 是**同一份路径数据 + 同一套细分数学**，
- * 所以二次/三次段的求值与自适应细分是本成员的一部分（入参走 `bezier` 分支），不另立一条实现。
- *
- * 采样口径：自适应细分，判据是「控制点到弦的距离和 ≤ tolerance」；上限 16 层保证病态输入也终止。
- */
+/** 将路径命令转换为多边形。曲线按控制点到弦的距离自适应细分，限制递归深度以保证退化输入也能结束。 */
 import { fail } from '../errors.ts'
 import { isFiniteNumber, type Poly, type Pt } from '../types.ts'
 import { arr, num, obj, bool, spec } from '../spec.ts'
@@ -148,7 +141,7 @@ export function formPath(input: PathInput): PathResult {
   }
   if (out.length < 2) fail('E_AUTHORING_PATH_EMPTY', '/', 'path sampled to fewer than 2 points')
 
-  // 贴格吸附与路径数据模型同属一条实现（§3.13「贴格剪影」），由 snap 选项打开。
+  // 贴格吸附与路径数据模型同属一条实现（「贴格剪影」），由 snap 选项打开。
   if (input.snap) out = snapPolygonToGrid(out, input.snap.cell, input.snap.densify !== false)
   return { points: out, closed, sampled: out.length, arcLength: polylineLength(out, closed) }
 }

@@ -31,7 +31,7 @@ function containsSeq(haystack: string[], needle: string[]): boolean {
 }
 
 /**
- * B1 的硬要求：mux 与 concat 走**同一条**参数构造，不允许第二份 ffmpeg 编码参数。
+ * mux 与 concat 走**同一条**参数构造，不允许第二份 ffmpeg 编码参数。
  * 判据：encoderArgs() 的整段必须原样出现在 muxArgs() 里；concat 的视频段不二次编码，
  * 但颜色标记与音频参数同样来自同一对构造器。
  */

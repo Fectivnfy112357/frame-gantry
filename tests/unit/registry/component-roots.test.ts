@@ -15,7 +15,7 @@ import {
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 const rootA = 'tests/fixtures/component-roots/root-a'
-const p4Shells = 'tests/fixtures/component-roots/p4-shells'
+const p4Shells = 'tests/fixtures/component-roots/primitive-shells'
 const scratch = join(root, 'out/unit/registry-roots')
 
 function freshScratch(): string {
@@ -191,7 +191,8 @@ test('UT-REG-ROOT-06 P4 薄壳仅在自定义根可发现并消费注入能力',
 
   const shapeCalls: unknown[] = []
   const shapeEl: Record<string, unknown> = {}
-  const shape = (await import('../../fixtures/component-roots/p4-shells/shared/shape-shell/src/index.ts')).default
+  const shape = (await import('../../fixtures/component-roots/primitive-shells/shared/shape-shell/src/index.ts'))
+    .default
   shape.mount(shapeEl, {
     authoring: {
       solve: {
@@ -207,7 +208,8 @@ test('UT-REG-ROOT-06 P4 薄壳仅在自定义根可发现并消费注入能力',
 
   const rasterCalls: unknown[] = []
   const rasterEl: Record<string, unknown> = {}
-  const raster = (await import('../../fixtures/component-roots/p4-shells/shared/raster-shell/src/index.ts')).default
+  const raster = (await import('../../fixtures/component-roots/primitive-shells/shared/raster-shell/src/index.ts'))
+    .default
   raster.mount(rasterEl, {
     raster: {
       grid: (spec: unknown) => {
@@ -221,7 +223,8 @@ test('UT-REG-ROOT-06 P4 薄壳仅在自定义根可发现并消费注入能力',
 
   const cameraCalls: unknown[] = []
   const cameraEl: Record<string, unknown> = {}
-  const camera = (await import('../../fixtures/component-roots/p4-shells/shared/camera-shell/src/index.ts')).default
+  const camera = (await import('../../fixtures/component-roots/primitive-shells/shared/camera-shell/src/index.ts'))
+    .default
   camera.mount(cameraEl, {})
   camera.drawAt({
     el: cameraEl,

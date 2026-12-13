@@ -1,7 +1,7 @@
 import type { RenderPlan } from '@framegantry/schema'
 
 /**
- * 帧区间与分段（B2/B7）。
+ * 帧区间与分段。
  *
  * 口径：区间的 `end` **含末帧**（`{start:0,end:179}` = 180 帧）。人类与 ffmpeg 的
  * `--end` 都是「秒」，这里是帧，转换只在 `argv.ts` 一处发生。
@@ -23,7 +23,7 @@ export interface SegmentPlanEntry {
 export interface SegmentPlanOptions {
   /** 允许不覆盖整片（`--range` 的单段渲染）；不给则要求首尾相接铺满 */
   partial?: boolean
-  /** alpha 帧数预算（B8）：单段超过它就在预算处切一段 */
+  /** alpha 帧数预算：单段超过它就在预算处切一段 */
   frameBudget?: number
 }
 
@@ -174,7 +174,7 @@ export function planSegments(
 
 export const STALL_GAP_MIN_MS = 45_000
 export const STALL_GAP_MAX_MS = 600_000
-/** 保守捕获倍率：没有同后端实测中位数时用它（设计 A5-2 的「建议值待标定」） */
+/** 保守捕获倍率：没有同后端实测中位数时用它 */
 export const DEFAULT_CAPTURE_FACTOR = 10
 
 export interface StallGapDerivation {
@@ -183,7 +183,7 @@ export interface StallGapDerivation {
 }
 
 /**
- * `--stall-gap` 的默认值推导（B5 / A5-2）：
+ * `--stall-gap` 的默认值推导：
  * `clamp(段帧数 ÷ fps × 捕获倍率, 45s, 600s)`。
  *
  * 为什么按**段**而不是按片：单次渲染活不过约 45s 是宿主的单次渲染上限，长片靠分段续命；

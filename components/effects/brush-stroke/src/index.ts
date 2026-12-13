@@ -1,4 +1,4 @@
-// effect.brush-stroke：笔触（沿路径推进的笔刷笔画 + 笔头）——批五「笔触」那一档。
+// effect.brush-stroke：笔触（沿路径推进的笔刷笔画 + 笔头）。
 // 笔画进度 = 帧号 / 周期；笔头位置由 dom.samplePath 纯数学采样路径弧长（不读 DOM 布局），
 // 因此任意帧都能独立算出（不依赖上一帧画到哪）。
 const CYCLE = 24
@@ -36,7 +36,7 @@ export default {
     if (!dom) return
     const f = ctx.frameIndex
     const progress = (f % CYCLE) / CYCLE
-    // 线宽是外观：从主题 token 读，不在源码里写数值（G29 LINT-THEME-003/005）
+    // 线宽是外观：从主题 token 读，不在源码里写数值
     const width = ctx.theme && ctx.theme['line.width.brush']
     const strokeNode = dom.get('stroke')
     if (strokeNode && width) strokeNode.set({ strokeWidth: width })

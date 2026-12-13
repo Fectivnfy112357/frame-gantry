@@ -16,7 +16,7 @@ export function isMissingPathError(err: unknown): boolean {
 /** 文件系统 mtime 粒度实测：同一文件连续 stat 的最小非零差（纳秒）。 */
 export function measureGranularityNs(dir: string): number {
   // 连写两次同一文件，比较 mtimeNs 的差：差为 0 说明该 fs 的时间戳粒度 >= 两次写入间隔，
-  // 视为不可信（G15 要求 < 1ms）。
+  // 视为不可信（渲染进展 要求 < 1ms）。
   const p = join(dir, '.mtime-probe')
   try {
     let prev = 0n
@@ -68,7 +68,7 @@ function countFrames(framesDir: string): number {
 }
 
 /**
- * 宿主的锁等待行（唯一来源：hyperframes dist 的 sayWaiting，见 B6 的取证记录）：
+ * 宿主的锁等待行（唯一来源：hyperframes dist 的 sayWaiting）：
  * `[hyperframes] waiting for <command> (pid N, running Ns) to finish with this project; waiting up to Ns`。
  * 别的 `waiting for …`（browser initialization / fonts）不是锁等待，不能算进度。
  */
@@ -127,12 +127,12 @@ export interface WatchHandle {
 }
 
 /**
- * 双信号看门狗（B4/B6）：**帧目录**与**宿主结构化 trace 心跳**任一有进展就不判 stall。
+ * 双信号看门狗：**帧目录**与**宿主结构化 trace 心跳**任一有进展就不判 stall。
  *
  * 为什么必须两条：宿主是缓冲落盘，帧目录会长时间不动而画面其实在出（这是「45s 误杀」的
  * 直接机制，不是「阈值调小了」）；反过来只看心跳也会漏掉「心跳通道死了但帧还在落」。
  *
- * waiting-lock（B6）：还没出过任何帧、且最近仍在打印锁等待行 → 处于排队而非卡死，
+ * waiting-lock：还没出过任何帧、且最近仍在打印锁等待行 → 处于排队而非卡死，
  * 只计 wall-clock 总上限，不产生 STALL-GAP。一旦出过帧，锁等待行不再豁免。
  */
 export function watchFrames(
@@ -194,7 +194,7 @@ export function watchFrames(
     // （实测 2026-12-08：10µs 级采样，4 次 24 帧渲染里 2 次观测到 frames 瞬时消失又出现，窗口 < 1ms）。
     // 定时器里 readdirSync 抛未捕获 ENOENT 会直接打死渲染进程，变成一次假红（4 路并发下约每 3 轮命中 1 次）。
     // 所以护住这次 syscall：读不到就按「这一拍 0 帧」处理 —— 与目录不存在时完全同语义，
-    // stall/超时仍由 lastProgressAt 判定，G12/G14/G15 的判据一个都没动。
+    // stall/超时仍由 lastProgressAt 判定，G12/G14/渲染进展 的判据一个都没动。
     const count = countFrames(framesDir)
     if (count && budget) {
       try {

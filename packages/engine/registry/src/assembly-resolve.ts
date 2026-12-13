@@ -6,7 +6,7 @@ import { ComponentRootError, componentHits, resolveComponentRoots } from './load
 import type { ComponentRootKind } from './loader.ts'
 
 /**
- * 装配解析（QP2-01）：把声明绑到**真实**的组件根，并在冲突处明确拒绝而不是遮蔽。
+ * 装配解析：把声明绑到**真实**的组件根，并在冲突处明确拒绝而不是遮蔽。
  *
  * 与生产解析的关系：这里只做「装配图需要的严格判定」，最终 plan/实例仍由
  * resolveProject（生产 resolver）产出——不另造一套解析器。

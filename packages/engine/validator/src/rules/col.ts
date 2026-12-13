@@ -37,7 +37,7 @@ export function ruleCol(
         continue
       }
       if (expect.kind === 'notJudged') continue
-      // §10.2：效果区按区域内「存在非黑像素」判，至少一帧即可（淡入/闪白合法）。
+      //效果区按区域内「存在非黑像素」判，至少一帧即可（淡入/闪白合法）。
       if (expect.kind === 'effect') {
         if (Array.isArray(r.frames) && r.frames.length === 0) {
           out.push(

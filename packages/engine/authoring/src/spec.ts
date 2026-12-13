@@ -41,7 +41,7 @@ export interface JsonSchema {
   additionalProperties?: boolean
   /** true 时允许 null；约定是「null = 用预设/由解算器决定」，不是缺省值缺失 */
   nullable?: boolean
-  /** P5 E3：显式描述互斥、条件必填与真实的条件/派生默认语义。 */
+  /** 显式描述互斥、条件必填与真实的条件/派生默认语义。 */
   branchGroups?: ParameterBranchGroup[]
 }
 
@@ -51,7 +51,7 @@ export interface MemberSpec {
   name: string
   dir: 'geometry' | 'shading' | 'figure' | 'typography' | 'motion'
   summary: string
-  /** L0 静态预计算 / L1 逐帧纯查询 / L2 有界烘焙（设计 §4 的三级求解契约）。 */
+  /** L0 静态预计算 / L1 逐帧纯查询 / L2 有界烘焙。 */
   level: 'L0' | 'L1' | 'L2'
   params: JsonSchema
   defaults: Record<string, unknown>

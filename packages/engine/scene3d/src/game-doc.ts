@@ -3,18 +3,17 @@ import type { Vec3 } from './model-doc.ts'
 import { fail, int, isObject, num, onlyKeys, vec } from './validate.ts'
 
 /**
- * 3D 游戏系统（设计 §6）：烘焙表、固定步长物理、街机载具层、AI 控制、HUD 读数。
+ * 3D 游戏系统：烘焙表、固定步长物理、街机载具层、AI 控制、HUD 读数。
  *
  * 三条判据决定这里的所有形状：
- *  - 产物是可重放的成片（§6.1）：帧是唯一时间单位，输入是「帧号 → 动作」的时间线；
+ *  - 产物是可重放的成片：帧是唯一时间单位，输入是「帧号 → 动作」的时间线；
  *    没有实时输入、没有墙钟、没有可变步长。
- *  - 烘焙而不是逐帧积分（§6.2）：mount 期一次算完全片，drawAt 只查表。
+ *  - 烘焙而不是逐帧积分：mount 期一次算完全片，drawAt 只查表。
  *    顺序渲染与任意帧 seek 因此同帧同画面；在 drawAt 里推进一步会让独立取帧分叉。
- *  - 地形与物理同源（§6.5）：高度只经调用方给的 heightAt 读取，而它必须来自渲染网格
+ *  - 地形与物理同源：高度只经调用方给的 heightAt 读取，而它必须来自渲染网格
  *    用的那一份 heights 数组（built.terrain.heightAt）。本模块不重新对噪声采样。
  *
- * 物理后端：设计 §6.3 写的是 Rapier（WASM）。本阶段用仓库内的固定步长求解器，
- * 理由与影响面登记在 [development] §5.7.1 E27；判据（烘焙摘要、乱序抽样）不受影响。
+ * 物理模拟使用固定步长求解器。通过烘焙摘要和乱序抽样核对结果的可复现性。
  * 形状：刚体（质量 + 惯性用位置/朝向表示）、四角高度采样 + 车身弹簧阻尼、
  * 声明式碰撞体（box/sphere/capsule）的水平分离。单线程、按 id 排序后构造。
  *
@@ -25,10 +24,10 @@ import { fail, int, isObject, num, onlyKeys, vec } from './validate.ts'
 
 export type GameAction = 'throttle' | 'brake' | 'steer' | 'nitro' | 'camera'
 
-/** 动作名是封闭枚举（§6.8）：新增动作要同时改这里与值域表。 */
+/** 动作名是封闭枚举：新增动作要同时改这里与值域表。 */
 export const GAME_ACTIONS: readonly GameAction[] = ['throttle', 'brake', 'steer', 'nitro', 'camera']
 
-/** 每个动作的值域（§6.8 「值域声明」）。camera 只有 0 / 1 两档。 */
+/** 每个动作的值域（「值域声明」）。camera 只有 0 / 1 两档。 */
 const ACTION_RANGE: Record<GameAction, [number, number]> = {
   throttle: [0, 1],
   brake: [0, 1],
@@ -91,7 +90,7 @@ export interface AiSpec {
 }
 
 export interface GameCameraSpec {
-  /** scene = 用场景文档里的相机；chase = 在烘焙里跟着车算一路（§6.7「一起烘焙」） */
+  /** scene = 用场景文档里的相机；chase = 在烘焙里跟着车算一路 */
   mode: 'scene' | 'chase'
   distance: number
   height: number
@@ -238,7 +237,7 @@ function normalizeAi(raw: unknown, where: string): AiSpec {
       fail(
         'E_GAME_RUBBER_BAND_NOT_IMPLEMENTED',
         where + '/rubberBand',
-        'rubber band needs a reference pace to pull against; set rubberBand to 0 or omit it (design §6.9 optional tier)'
+        'rubber band needs a reference pace to pull against; set rubberBand to 0 or omit it'
       )
     out.rubberBand = 0
   }
@@ -283,7 +282,7 @@ export interface GameValidateContext {
   durationFrames: number
 }
 
-/** 结构校验：未知字段拒绝、动作封闭、值域声明、引用完整性（§6.8）。 */
+/** 结构校验：未知字段拒绝、动作封闭、值域声明、引用完整性。 */
 export function validateGameSpec(raw: unknown, ctx: GameValidateContext): GameSpec {
   if (!isObject(raw)) fail('E_GAME_SHAPE', '', 'game must be an object')
   onlyKeys(raw, GAME_KEYS, '')
@@ -325,13 +324,13 @@ export interface BakeEntityInput {
 
 export interface BakeOptions {
   spec: GameSpec
-  /** 场景里的实体（构造后的初始位姿）；内部按 id 排序，构造顺序不影响结果（§6.3） */
+  /** 场景里的实体（构造后的初始位姿）；内部按 id 排序，构造顺序不影响结果 */
   entities: BakeEntityInput[]
   /** 与渲染网格同一份高度数组的采样函数；缺省 = 平地 0 */
   heightAt?: (x: number, z: number) => number
   fps: number
   durationFrames: number
-  /** 表规模上限（float 个数）。只约束内存，不判质量；缺省不设限（阈值属 P7） */
+  /** 表规模上限（float 个数）。只约束内存，不判质量；缺省不设限（阈值属 ） */
   maxTableFloats?: number
 }
 
@@ -356,7 +355,7 @@ export interface HudValues {
 export type BakedCamera = { kind: 'scene' } | { kind: 'chase'; position: Vec3; lookAt: Vec3 }
 
 export interface BakedTable {
-  /** per-frame = 每帧都存；keyframe = 只存关键帧 + 插值（§6.12 的内存降级） */
+  /** per-frame = 每帧都存；keyframe = 只存关键帧 + 插值 */
   mode: 'per-frame' | 'keyframe'
   stride: number
   durationFrames: number
@@ -365,11 +364,11 @@ export interface BakedTable {
   framesStored: number
   floatsStored: number
   /**
-   * 内容摘要（§6.11）：覆盖存储模式、时长、实体 id 与逐帧逐实体的位置/旋转。
+   * 内容摘要：覆盖存储模式、时长、实体 id 与逐帧逐实体的位置/旋转。
    * 它不是门禁判据（门禁仍看画面），是用来把「同一输入两次烘焙是否一致」变成一次哈希比较。
    */
   digest: string
-  /** 同帧同动作的后写覆盖先写：覆盖不静默，逐条留下记录（§6.8） */
+  /** 同帧同动作的后写覆盖先写：覆盖不静默，逐条留下记录 */
   overrides: Array<{ frame: number; action: GameAction; from: number; to: number }>
   poseAt(frame: number): BakedEntityPose[]
   cameraAt(frame: number): BakedCamera
@@ -543,7 +542,7 @@ function horizontalRadius(c: BakeEntityInput['collider']): number {
 }
 
 /**
- * 一次烘焙：输入 = 场景实体 + 游戏配置 + 帧率，输出 = 逐帧查表（§6.2）。
+ * 一次烘焙：输入 = 场景实体 + 游戏配置 + 帧率，输出 = 逐帧查表。
  * 固定步长 dt = 1/fps，单线程；不做任何跨调用状态。同一输入两次烘焙 digest 相同。
  */
 export function bakeGame(opts: BakeOptions): BakedTable {
@@ -556,7 +555,7 @@ export function bakeGame(opts: BakeOptions): BakedTable {
   const dt = 1 / fps
   const ground = opts.heightAt ?? (() => 0)
 
-  // 构造顺序不影响结果（§6.3）：实体按 id 排序
+  // 构造顺序不影响结果：实体按 id 排序
   const entities = [...opts.entities].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
   const entityIds = entities.map((e) => e.id)
   const entityCount = entities.length
@@ -564,7 +563,7 @@ export function bakeGame(opts: BakeOptions): BakedTable {
   if (!entityIds.includes(v.entity))
     fail('E_GAME_REF_MISSING', '/game/vehicle/entity', 'vehicle entity is not in the bake entity list')
 
-  // 表规模：先定存储模式（内存降级是 §6.12 的义务，阈值由调用方给）
+  // 表规模：先定存储模式（内存降级是的义务，阈值由调用方给）
   const perFrameFloats = entityCount * 7
   const rawFloats = durationFrames * perFrameFloats
   const limit = opts.maxTableFloats ?? spec.budget.maxTableFloats
@@ -590,7 +589,7 @@ export function bakeGame(opts: BakeOptions): BakedTable {
     for (let f = 0; f < durationFrames; f++) storedFrames.push(f)
   }
 
-  // 控制时间线：同帧同动作后写覆盖先写，并逐条记录（§6.8）
+  // 控制时间线：同帧同动作后写覆盖先写，并逐条记录
   const controls = new Float64Array(durationFrames * 4)
   const cameraEvents = new Int8Array(durationFrames)
   const written = new Uint8Array(durationFrames * 5)
@@ -644,7 +643,7 @@ export function bakeGame(opts: BakeOptions): BakedTable {
   const waypoints = spec.ai ? spec.ai.waypoints : null
   const track = waypoints ? trackIndex(waypoints) : null
 
-  // 载具状态（§6.4 街机层）：位置、朝向、纵向速度、侧向滑移、垂向速度
+  // 载具状态（街机层）：位置、朝向、纵向速度、侧向滑移、垂向速度
   let x = v.start.position[0]
   let y = v.start.position[1]
   let z = v.start.position[2]
@@ -714,7 +713,7 @@ export function bakeGame(opts: BakeOptions): BakedTable {
   function step(f: number): void {
     const c4 = f * 4
     const ai = spec.ai ? aiControl() : { throttle: 0, brake: 0, steer: 0, nitro: 0 }
-    // 显式时间线覆盖 AI：时间线是作者意图，AI 只是填充（§6.9 的「可选」控制源）
+    // 显式时间线覆盖 AI：时间线是作者意图，AI 只是填充
     const throttle = heldActive[c4] === 1 ? (held[c4] as number) : ai.throttle
     const brake = heldActive[c4 + 1] === 1 ? (held[c4 + 1] as number) : ai.brake
     const steer = heldActive[c4 + 2] === 1 ? (held[c4 + 2] as number) : ai.steer
@@ -744,7 +743,7 @@ export function bakeGame(opts: BakeOptions): BakedTable {
     x += (fx * speed + rx * lateral) * dt
     z += (fz * speed + rz * lateral) * dt
 
-    // 四角高度采样 + 车身弹簧阻尼（悬挂的参数化口径，§6.4）
+    // 四角高度采样 + 车身弹簧阻尼（悬挂的参数化口径，）
     const wb2 = v.wheelbase / 2
     const tr2 = v.track / 2
     const sample = (ox: number, oz: number): number => ground(x + rx * ox + fx * oz, z + rz * ox + fz * oz)
@@ -943,7 +942,7 @@ export function bakeGame(opts: BakeOptions): BakedTable {
     }
   }
 
-  // 摘要：模式 + 规模 + 实体顺序 + 位姿字节 + 相机字节（§6.11）
+  // 摘要：模式 + 规模 + 实体顺序 + 位姿字节 + 相机字节
   let digest = 0x811c9dc5
   const head = new TextEncoder().encode(
     (mode === 'per-frame' ? 'per-frame' : 'keyframe:' + stride) + '|' + durationFrames + '|' + entityIds.join(',') + '|'

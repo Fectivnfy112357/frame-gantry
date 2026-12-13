@@ -1,11 +1,15 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { candidate } from '../../fixtures/quality-qp1/scene.ts'
-import { renderDeclarationFrame, type Declaration, type FontTable } from '../../fixtures/quality-qp1/declaration.ts'
+import { candidate } from '../../fixtures/vector-authoring/scene.ts'
+import {
+  renderDeclarationFrame,
+  type Declaration,
+  type FontTable
+} from '../../fixtures/vector-authoring/declaration.ts'
 
 const read = (name: string) =>
-  JSON.parse(readFileSync(new URL('../../fixtures/quality-qp1/' + name, import.meta.url), 'utf8'))
+  JSON.parse(readFileSync(new URL('../../fixtures/vector-authoring/' + name, import.meta.url), 'utf8'))
 const decl = read('decl-reference.json') as Declaration
 const fontFile = read('fonts.json') as FontTable
 const fonts: FontTable[] = [{ id: fontFile.id, glyphs: fontFile.glyphs }]
@@ -14,11 +18,11 @@ const clone = (): Declaration => JSON.parse(JSON.stringify(decl)) as Declaration
 const firstSvg = (html: string) => html.slice(html.indexOf('<svg'), html.indexOf('</svg>') + 6)
 const lastSvg = (html: string) => html.slice(html.lastIndexOf('<svg'), html.lastIndexOf('</svg>') + 6)
 
-test('UT-QP1-10 声明式作者入口与实现者夹具逐字节同图，坏声明按具名错误拒绝', () => {
+test('UT 声明式作者入口与实现者夹具逐字节同图，坏声明按具名错误拒绝', () => {
   // 正面：声明路径解析出的两组 SVG 与既有夹具完全一致（只有组级 clip id 前缀不同）。
   for (const delivery of ['initial', 'variant'] as const) {
     for (const frame of [0, 29, 100]) {
-      // EXT-06 版本化：默认臂已按合成尺寸原生光栅化，与实现者夹具逐字节同图的是**历史 design 臂**；
+      // 版本化：默认臂已按合成尺寸原生光栅化，与实现者夹具逐字节同图的是**历史 design 臂**；
       // 该臂保留为对照，默认臂的形态由下面那条断言单独固定。
       const resolved = renderDeclarationFrame(decl, delivery, frame, fonts, 'design')
       const reference = candidate(delivery, frame)
@@ -41,7 +45,7 @@ test('UT-QP1-10 声明式作者入口与实现者夹具逐字节同图，坏声�
     mutate(copy)
     assert.throws(() => renderDeclarationFrame(copy, 'initial', 0, fonts), new RegExp(code), label)
   }
-  bad((d) => ((d as { version: string }).version = 'qp1-decl-v2'), 'E_DECL_VERSION', 'version')
+  bad((d) => ((d as { version: string }).version = 'vector-decl-v2'), 'E_DECL_VERSION', 'version')
   bad(
     (d) => ((d.groups[1]!.atoms[0] as unknown as Record<string, unknown>).at = [18, 100]),
     'E_DECL_FIELD',

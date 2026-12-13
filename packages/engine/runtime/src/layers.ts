@@ -6,7 +6,7 @@ import { readLayerCaptureBinding } from '@framegantry/schema/internal/layers'
 import type { CaptureLayerId, LayerCaptureBinding } from '@framegantry/schema/internal/layers'
 
 /**
- * 分层捕获（EXT-04，runtime 侧）。
+ * 分层捕获。
  *
  * 谁负责什么：
  *  - 编译期：解算层组声明、产出每层的合成页、把页的字节身份绑到产物上（唯一产源）；
@@ -83,13 +83,13 @@ export interface PngAlphaStats {
 }
 
 /**
- * 解出 PNG 的 alpha 覆盖统计（EXT-04 捕获后校验）。
+ * 解出 PNG 的 alpha 覆盖统计（捕获后校验）。
  *
  * 为什么必须解像素：IHDR 的 color type 只说明「这张图允许带 alpha」。宿主完全可以把
  * clear alpha 写成 255、或者把画布背后的烘底一起截进来，得到的仍是 RGBA —— 格式合法、
  * 合成却把它当整块覆盖。这类错误在文件头上看不出来，只能读 alpha 通道本身。
  *
- * 依赖边界：只用 node:zlib 解 IDAT，不引入 PNG 解码库（那是一条长期依赖，G27 门槛）。
+ * 依赖边界：只用 node:zlib 解 IDAT，不引入 PNG 解码库（那是一条长期依赖，依赖回归 门槛）。
  * 只认 8 位、非隔行的灰度+alpha / RGBA —— 宿主截图链产出的就是这两种；其它形态**具名拒绝**，
  * 不做「猜一个近似」。
  */

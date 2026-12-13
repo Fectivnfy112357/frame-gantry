@@ -15,7 +15,7 @@ import {
  * 这里的期望值全部按定义手算成字面量（不从实现里反推），否则测试会自我证明。
  */
 
-// UT-GAME-01：精灵表帧 → 图集矩形（列优先、按 count 取模回绕）
+// 精灵表帧 → 图集矩形（列优先、按 count 取模回绕）
 test('UT-GAME-01 spriteFrame 按 columns 折行并与 count 取模', () => {
   const sheet = { frameWidth: 32, frameHeight: 24, columns: 4, count: 5 }
   assert.deepEqual(spriteFrame(sheet, 0), { x: 0, y: 0, width: 32, height: 24, index: 0 })
@@ -26,7 +26,7 @@ test('UT-GAME-01 spriteFrame 按 columns 折行并与 count 取模', () => {
   assert.deepEqual(spriteFrame(sheet, 7), { x: 64, y: 0, width: 32, height: 24, index: 2 })
 })
 
-// UT-GAME-02：瓦片查询（越界返回 null，不返回 0 之外的真值）
+// 瓦片查询（越界返回 null，不返回 0 之外的真值）
 test('UT-GAME-02 tileAt 按行列取 tile id，越界返回 null', () => {
   const map = { columns: 3, rows: 2, data: [1, 2, 3, 4, 5, 6] }
   assert.equal(tileAt(map, 0, 0), 1)
@@ -38,7 +38,7 @@ test('UT-GAME-02 tileAt 按行列取 tile id，越界返回 null', () => {
   assert.equal(tileAt(map, -1, 0), null)
 })
 
-// UT-GAME-03：粒子位置是帧号的函数（不依赖上一帧的累计状态）
+// 粒子位置是帧号的函数（不依赖上一帧的累计状态）
 test('UT-GAME-03 particlesAt 同帧号同输出，且与调用顺序无关', () => {
   const cfg = {
     count: 3,
@@ -68,7 +68,7 @@ test('UT-GAME-03 particlesAt 同帧号同输出，且与调用顺序无关', () 
   assert.notDeepEqual(j1, f2)
 })
 
-// UT-GAME-04：确定性模拟必须能「从初始状态重放到第 N 帧」
+// 确定性模拟必须能「从初始状态重放到第 N 帧」
 test('UT-GAME-04 simulateToFrame 等价于逐步推进，且不携带跨调用状态', () => {
   const initial = { x: 0, y: 0, vx: 2, vy: 0 }
   const step = (s: { x: number; y: number; vx: number; vy: number }, dt: number) => ({
@@ -87,7 +87,7 @@ test('UT-GAME-04 simulateToFrame 等价于逐步推进，且不携带跨调用�
   assert.deepEqual(simulateToFrame(initial, 3, 0.5, step), at3)
 })
 
-// UT-GAME-05：碰撞简版（AABB 相交 + 扫掠求最早命中时间）
+// 碰撞简版（AABB 相交 + 扫掠求最早命中时间）
 test('UT-GAME-05 aabbOverlaps 与 sweepAabb 的判据', () => {
   assert.equal(aabbOverlaps({ x: 0, y: 0, width: 10, height: 10 }, { x: 5, y: 5, width: 10, height: 10 }), true)
   assert.equal(aabbOverlaps({ x: 0, y: 0, width: 10, height: 10 }, { x: 10, y: 0, width: 5, height: 5 }), false)
@@ -101,7 +101,7 @@ test('UT-GAME-05 aabbOverlaps 与 sweepAabb 的判据', () => {
   assert.equal(sweepAabb(moving, { x: 1, y: 0 }, target, 3), null)
 })
 
-// UT-GAME-06：输入重放是帧号的纯函数（乱序重放不分叉）
+// 输入重放是帧号的纯函数（乱序重放不分叉）
 test('UT-GAME-06 replayInput 由帧号取值，乱序重放一致', () => {
   const script = [
     { frame: 0, left: false, right: true },

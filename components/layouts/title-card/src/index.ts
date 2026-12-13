@@ -1,6 +1,6 @@
 // layout.title-card：标题卡（kicker + 标题 + 逐帧展开的强调线）。
 // 采样区在右上角 60x40，所有绘制都压在 top>=56 的内容带里，区域保持纯 surface。
-// 大字不写 font-size（样式属性字面量由 G29 扫），用 transform:scale 放大；颜色全部走主题令牌。
+// 大字不写 font-size（样式属性字面量由 主题隔离 扫），用 transform:scale 放大；颜色全部走主题令牌。
 export default {
   mount(el, opts) {
     const dom = opts && opts.dom

@@ -1,7 +1,7 @@
 /**
- * PlayDoc（D4 / D6）：游戏侧的可玩文档（规则 + 生成 + 预算）。
+ * PlayDoc（/ D6）：游戏侧的可玩文档（规则 + 生成 + 预算）。
  *
- * 三条规则在文档形态上就成立（设计 §6.3）：
+ * 三条规则在文档形态上就成立：
  *  1 一切运动过烘焙 → 本文件没有「每帧积分」字段，只有规则与初始状态；
  *  2 粒子预算进文档 → `budget.particles` 必填，超预算在编译期报 `E_GAME_BUDGET`（D6 的判据）；
  *  3 锚点必须显式 → `spawn.anchor` 必填，缺省不给（否则每种精灵都要靠猜）。
@@ -31,7 +31,7 @@ export const playDocSchema = z.strictObject({
   kind: z.literal('play'),
   id: z.string().min(1),
   schemaVersion: schemaVersionSchema,
-  // 铁律 3（设计稿 §2.8.2）：资产文档**必带** variants —— 允许空对象 {}，但不许省字段。
+  // 铁律 3：资产文档**必带** variants —— 允许空对象 {}，但不许省字段。
   // 省字段会让「这份文档没有变体」与「作者忘了写」不可区分，V 集合也就无从取数。
   variants: variantsSchema,
   durationFrames: z.number().int().positive(),

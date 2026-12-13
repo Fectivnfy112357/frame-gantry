@@ -14,7 +14,7 @@ import { audioScoreDocSchema } from './audio.ts'
 import { playDocSchema } from './play.ts'
 
 /**
- * 资产文档族（D4）的 zod 形态在各自模块里声明，这里只做两件事：汇总给 `docs/index.ts`，
+ * 资产文档族的 zod 形态在各自模块里声明，这里只做两件事：汇总给 `docs/index.ts`，
  * 以及进 `authoringDocSchema` 的闭集。**不复制**字段定义——复制就必然与各文档模块漂移。
  */
 export {

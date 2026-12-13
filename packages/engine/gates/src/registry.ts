@@ -1,7 +1,7 @@
 import type { GateId, GateStage } from '@framegantry/schema'
 import type { Gate } from './index.ts'
 
-/** 29 道门：G1–G12、G14、G15、G17–G31。G13/G16 编号保留不复用。 */
+/** 报告标识保持稳定。实际执行范围由下面的阶段表指定。 */
 export const GATE_IDS: GateId[] = [
   'G1',
   'G2',
@@ -46,7 +46,7 @@ export const STAGE_GATE_IDS: Record<GateStage, GateId[]> = {
   PUB: ['G25', 'G27', 'G28', 'G29', 'G30', 'G31']
 }
 
-/** 顺序：段内按 GATE_IDS 声明顺序（§4.1）。 */
+/** 顺序：段内按 GATE_IDS 声明顺序。 */
 export function stageGateIds(stage: GateStage): GateId[] {
   const allowed = STAGE_GATE_IDS[stage]
   return GATE_IDS.filter((id) => allowed.includes(id))

@@ -10,7 +10,7 @@ import { parseAuthoringDegraded } from '../../../packages/engine/runtime/src/ind
 import type { RenderPlan } from '@framegantry/schema'
 
 /**
- * D5 的接线判据（对应 supersample 的 UT-SS-04）：
+ * 接线判据（对应 supersample 的 UT-SS-04）：
  *  - 页面源码只占**一行**（宿主结构行数贴着 G7 的 300 行线）；
  *  - `opts.authoring`（mount 期）与 `ctx.authoring`（drawAt 期）是两条通道，
  *    L0/L2 的 solve 不得出现在 ctx 上；

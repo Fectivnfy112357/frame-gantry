@@ -4,7 +4,7 @@ import { authoring } from '@framegantry/authoring'
 import { hueSpanOf, meanChannelDelta, square } from './helpers.ts'
 
 /**
- * N3 颜色模型按区域分色相（§7.4.3）：区域间色相跨度 ≥ 25° 且平均色差不劣化。
+ * 颜色模型按区域分色相：区域间色相跨度 ≥ 25° 且平均色差不劣化。
  *
  * 反例是「收窄成单轴」：一条窄色带管两个区域，两块颜色一样，跨度塌到 0——
  * 这正是 demo 里「头发色相跨度 25.6° → 3.2°」的同一条机制。

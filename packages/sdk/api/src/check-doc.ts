@@ -2,7 +2,7 @@ import { checkDocResult } from '@framegantry/schema'
 import type { DocCheckResult } from '@framegantry/schema'
 
 /**
- * checkDoc：编译前闭包预检（§4.3 C6）。
+ * checkDoc：编译前闭包预检。
  *
  * 与 define*Doc 的分工：
  *  - define*Doc 只问「字段写对了吗」（结构）；

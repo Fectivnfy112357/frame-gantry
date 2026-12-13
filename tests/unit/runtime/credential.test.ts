@@ -4,7 +4,7 @@ import { segmentReuseVerdict } from '@framegantry/runtime'
 
 const base = { planDigest: 'plan-a', credentialDigest: 'cred-a', frames: 4, present: 4 }
 
-test('UT-QC-14 分片续用判据：凭据摘要不同即不续用，缺凭据摘要不续用（旧段元数据）', () => {
+test('UT 分片续用判据：凭据摘要不同即不续用，缺凭据摘要不续用（旧段元数据）', () => {
   assert.deepEqual(
     segmentReuseVerdict({ ...base, meta: { planDigest: 'plan-a', credentialDigest: 'cred-a', frames: 4, env: {} } }),
     {

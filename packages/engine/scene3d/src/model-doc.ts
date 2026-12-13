@@ -6,21 +6,21 @@ import type { DocVariantSet, MaterialSpec, ModelDoc, ModelNode, Transform, Vec2,
 export type { DocVariantSet, MaterialSpec, ModelDoc, ModelNode, Transform, Vec2, Vec3 }
 
 /**
- * 引擎原生建模：模型描述文档（ModelDoc，设计 §4）。
+ * 引擎原生建模：模型描述文档（ModelDoc，）。
  *
  * 形态：{ units, materials{}, nodes[] }，节点是参数化几何 / 层级 / 实例 / 布尔运算。
- * 三条硬边界（设计 §4.5、§4.6、§4.8）：
+ * 三条硬边界：
  *  - 材质只写材质名；材质表的值只能是 token 名或数值，不得写十六进制/RGB（换主题要跟着变）；
  *  - 构造是纯函数：无墙钟、无随机、不依赖帧号；同一文档两次构造的几何摘要必须相等；
  *  - 布尔失败不抛给调用者：回退成组合体并在结果里标记降级（建模描述是内容，不是代码）。
  *
- * 本包不 import three：THREE 由 vendor 单包提供为全局对象，运行时注入（§2.2 第 4 条）。
+ * 本包不 import three：THREE 由 vendor 单包提供为全局对象，运行时注入（第 4 条）。
  * 三维线网/体积/遮挡的引擎侧附件由 compiler 的盒体适配器绘制；介质与遮挡只认显式世界盒。
  * 真实模型、贴图与环境附件受 U-A 阻塞，不属于本能力承诺；不得用泛光代称体积。
  *
- * P4 批三（D3）：文档多了 `tool` / `params` / `variants` 三个字段。
+ * 模型文档包括 `tool` / `params` / `variants` 三个字段。
  *  - `tool` + `params`：工具名由 authoring 从 `MEMBER_NAMES` 派生并经宿主注入；scene3d 在
- *    validate/build 期拒绝名单外名称。`params` 仍是纯数据并原样透出，不在本批执行求解。
+ *    validate/build 期拒绝名单外名称。`params` 仍是纯数据并原样透出，模型校验不执行工具求解。
  *  - `variants`：单 doc ≤ 3 组；选择结果（`select ?? options[0]`）进 `BuiltModel.variants`，
  *    由调用方交给 fingerprint 的 V 集合。**几何摘要只看几何**，变体不进 digest——
  *    换变体是换组合，不是换构造。
@@ -41,7 +41,7 @@ export interface DegradedBoolean {
 
 export interface BuiltModel {
   root: any
-  /** 两次构造应相等的几何摘要（设计 §4.6 的观测；进自测，不进交付门禁） */
+  /** 两次构造应相等的几何摘要 */
   digest: string
   degraded: DegradedBoolean[]
   /** 文档声明的求解工具名（缺省 = 直接写节点树，不经工具） */

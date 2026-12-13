@@ -93,7 +93,7 @@ const baseDoc = {
   ]
 }
 
-/** 设计 §4.2：13 种节点都要能构造成可渲染对象。 */
+/** 13 种节点都要能构造成可渲染对象。 */
 test('GR-MODELDOC-01 13 种节点全部构造成功', () => {
   const built = md.build(baseDoc)
   const types = new Set(baseDoc.nodes.map((n) => n.type))
@@ -106,7 +106,7 @@ test('GR-MODELDOC-01 13 种节点全部构造成功', () => {
   assert.deepEqual(built.degraded, [], JSON.stringify(built.degraded))
 })
 
-/** 设计 §4.4：合法输入走真 CSG，结果是一个网格而不是组合体。 */
+/** 合法输入走真 CSG，结果是一个网格而不是组合体。 */
 test('GR-MODELDOC-02 布尔减算成功：输出网格、无降级', () => {
   const built = md.build(baseDoc)
   const holed = built.nodeIndex.holed as any
@@ -123,7 +123,7 @@ test('GR-MODELDOC-02 布尔减算成功：输出网格、无降级', () => {
   assert.equal(built.degraded.length, 0)
 })
 
-/** 设计 §4.4：非流形输入不抛错，回退成组合体并标记降级。 */
+/** 非流形输入不抛错，回退成组合体并标记降级。 */
 test('GT-MODELDOC-03 非流形操作数（开放平面）→ 降级组合体，不抛错', () => {
   const doc = {
     units: 'm',
@@ -143,7 +143,7 @@ test('GT-MODELDOC-03 非流形操作数（开放平面）→ 降级组合体，�
   assert.match(built.degraded[0]!.reason, /non-manifold/)
 })
 
-/** 设计 §4.6：同一文档两次构造，几何摘要必须相等；改一处几何就要变化。 */
+/** 同一文档两次构造，几何摘要必须相等；改一处几何就要变化。 */
 test('GR-MODELDOC-04 两次构造哈希一致；改参数则变化', () => {
   const a = md.build(baseDoc)
   const b = md.build(JSON.parse(JSON.stringify(baseDoc)))
@@ -154,7 +154,7 @@ test('GR-MODELDOC-04 两次构造哈希一致；改参数则变化', () => {
   assert.notEqual(md.build(changed).digest, a.digest)
 })
 
-/** 设计 §4.5：材质表不得写色值；token 解析不到必须报错，不回落默认色。 */
+/** 材质表不得写色值；token 解析不到必须报错，不回落默认色。 */
 test('GT-MODELDOC-05 材质写字面色值 → 拒绝', () => {
   for (const base of ['#ff0000', '0xff0000', 'rgb(255,0,0)']) {
     assert.throws(
@@ -189,7 +189,7 @@ test('GT-MODELDOC-07 未知节点类型 / 未知字段 / 坏引用 → 拒绝并
   }
 })
 
-/** 设计 §4.3：子节点变换相对父节点；单位声明参与构造。 */
+/** 子节点变换相对父节点；单位声明参与构造。 */
 test('GR-MODELDOC-08 层级变换相对父节点；cm 单位按 0.01 缩放', () => {
   const built = md.build({
     units: 'cm',

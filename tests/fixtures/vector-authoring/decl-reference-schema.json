@@ -1,0 +1,106 @@
+{
+  "version": "vector-decl-v1",
+  "fps": "number",
+  "design": "[width, height] 设计空间",
+  "background": "#rrggbb",
+  "deliveries": {
+    "initial": {
+      "viewport": "[width, height, frames]",
+      "holdSeconds": "number"
+    },
+    "variant": {
+      "viewport": "[width, height, frames]",
+      "holdSeconds": "number"
+    }
+  },
+  "groups": [
+    {
+      "id": "main",
+      "clip": "[x, y, w, h] 设计坐标裁剪",
+      "atoms": [
+        {
+          "kind": "panel",
+          "at": "[x,y]",
+          "size": "[w,h]",
+          "hole": {
+            "at": "[x,y]",
+            "size": "[w,h]"
+          },
+          "fill": "#rrggbb"
+        },
+        {
+          "kind": "annulus",
+          "center": "[x,y]",
+          "radius": "number",
+          "inner": "number",
+          "start": "deg",
+          "sweep": "deg",
+          "fill": "#rrggbb"
+        },
+        {
+          "kind": "polyline",
+          "points": "[[x,y], ...]",
+          "width": "number",
+          "color": "#rrggbb",
+          "dash": "[on, off]",
+          "join": "miter|round|bevel"
+        },
+        {
+          "kind": "gradient-box",
+          "at": "[x,y]",
+          "size": "[w,h]",
+          "gradient": {
+            "kind": "linear",
+            "from": "[0..1,0..1] 盒相对分数",
+            "to": "[0..1,0..1] 盒相对分数",
+            "stops": [
+              {
+                "at": "0..1",
+                "color": "#rrggbb",
+                "opacity": "0..1 可选"
+              }
+            ]
+          }
+        },
+        {
+          "kind": "gradient-box",
+          "at": "[x,y]",
+          "size": "[w,h]",
+          "gradient": {
+            "kind": "radial",
+            "center": "[0..1,0..1] 盒相对分数",
+            "radius": "number",
+            "stops": "同上"
+          }
+        },
+        {
+          "kind": "glyph-run",
+          "font": "fonts.json 的 id",
+          "text": "字符串",
+          "at": "[x,y]",
+          "cellSize": "number",
+          "direction": "horizontal|vertical",
+          "maxAdvance": "number",
+          "fill": "#rrggbb"
+        }
+      ]
+    },
+    {
+      "id": "water",
+      "clip": "[x, y, w, h] —— 这个组 clip 就是水面盒，线簇铺满它",
+      "atoms": [
+        {
+          "kind": "lane-field",
+          "bounds": "可选：写了必须与组 clip 完全相同，否则具名拒绝（一格一源）",
+          "density": "number 每像素高度的线数",
+          "amplitude": "number",
+          "segments": "int",
+          "budget": "int 独立顶点上限",
+          "width": "number 线芯宽",
+          "core": "#rrggbb",
+          "glow": "#rrggbbaa"
+        }
+      ]
+    }
+  ]
+}

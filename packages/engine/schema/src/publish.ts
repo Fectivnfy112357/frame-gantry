@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { Granularity, Modality } from './manifest.ts'
 
-/** §3.3 RegistryIndex 的可执行形态（Phase C 交付物①）。 */
+/**RegistryIndex 的可执行形态（交付物①）。 */
 export interface RegistryIndexEntry {
   id: string
   version: string
@@ -14,7 +14,7 @@ export interface RegistryIndexEntry {
   licenseSummary: {
     redistributable: boolean
     kinds: string[]
-    /** §4.3 G25⑤：许可出处（G26 退役后由索引消费） */ sources: string[]
+    /**G25⑤：许可出处（G26 退役后由索引消费） */ sources: string[]
   }
 }
 
@@ -24,7 +24,7 @@ export interface RegistryIndex {
   entries: RegistryIndexEntry[]
 }
 
-/** §4.3 G25④：跨 ≥2 主题 × ≥2 题材的 contract test 报告。 */
+/**G25④：跨 ≥2 主题 × ≥2 题材的 contract test 报告。 */
 export interface ContractTestRun {
   theme: string
   subject: string
@@ -43,7 +43,7 @@ export interface ContractTestReport {
   runs: ContractTestRun[]
 }
 
-/** §2.5：themeOverrides 是 D 类（调用者提供），只记录比值与 digest，不设阈值。 */
+/**themeOverrides 是 D 类（调用者提供），只记录比值与 digest，不设阈值。 */
 export interface ThemeOverrideTrace {
   digest: string
   count: number
@@ -52,7 +52,7 @@ export interface ThemeOverrideTrace {
   reasons: Record<string, string>
 }
 
-/** §4.3 G27② 的回归报告四项（顺序复渲 / 独立 seek / 规格核验 / Validator 全套）。 */
+/**G27② 的回归报告四项（顺序复渲 / 独立 seek / 规格核验 / Validator 全套）。 */
 export interface RegressionItem {
   status: 'pass' | 'fail'
 }
@@ -62,7 +62,7 @@ export interface NewDependency {
   license: string
 }
 /**
- * §4.3 G27② 的报告形态（可机器校验）。额外字段（notes / evidence）允许出现：
+ *G27② 的报告形态（可机器校验）。额外字段（notes / evidence）允许出现：
  * 报告是给人看的留痕，只约束判据会读的字段。
  */
 export const regressionItemSchema = z.object({ status: z.enum(['pass', 'fail']) })
@@ -83,7 +83,7 @@ export interface RegressionReportShapeCheck {
   issues: string[]
 }
 
-/** G27 的第一道：形态不合法（含模板占位符）不得当成报告。 */
+/** 依赖回归 的第一道：形态不合法（含模板占位符）不得当成报告。 */
 export function checkRegressionReportShape(raw: unknown): RegressionReportShapeCheck {
   const parsed = regressionReportSchema.safeParse(raw)
   if (parsed.success) return { ok: true, issues: [] }
@@ -99,13 +99,13 @@ export interface RegressionReport {
   seek?: RegressionItem
   spec?: RegressionItem
   validator?: RegressionItem
-  /** §4.3 G27③：新增依赖必须记录包名/版本/许可字符串 */
+  /**G27③：新增依赖必须记录包名/版本/许可字符串 */
   newDependencies?: NewDependency[]
-  /** §4.3 G27④：宿主类依赖版本变更时报告必须含的链路（'3d' / 'pixi'） */
+  /**G27④：宿主类依赖版本变更时报告必须含的链路（'3d' / 'pixi'） */
   hostChains?: string[]
 }
 
-/** §4.3 G25 的发布审计输入（B/X 混合；缺一项即对应子判据 needs-evidence）。 */
+/**组件入库 的发布审计输入（B/X 混合；缺一项即对应子判据 needs-evidence）。 */
 export interface PublishAudit {
   /** G25⑥/G27① 的 diff 基准：本地 main 的 HEAD（ref + commit 供报告与复核） */
   baseline: { available: boolean; ref?: string; commit?: string; diffFiles?: string[] }
@@ -114,7 +114,7 @@ export interface PublishAudit {
   bundleInputs?: Record<string, string[]>
   /** 源码里对 barrel / @framegantry/* 的导入（closure 静态检测） */
   barrelImports?: Record<string, string[]>
-  /** §4.3 G27：lockfile 有变更时必须附的回归报告 */
+  /**依赖回归：lockfile 有变更时必须附的回归报告 */
   regressionReport?: RegressionReport
 }
 

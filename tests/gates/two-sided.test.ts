@@ -14,32 +14,32 @@ import { createHash } from 'node:crypto'
 import { DEFAULT_THRESHOLDS, PLAN_VERSION, SDK_VERSION, manifestKey } from '@framegantry/schema'
 import type { RenderPlan, GateVerdict, ComponentManifest } from '@framegantry/schema'
 import type { GateContext } from '@framegantry/gates'
-import { g01 } from '../../packages/engine/gates/src/pre/g01-schema.ts'
-import { g06 } from '@framegantry/gates/pre/g06-host'
-import { g11a } from '../../packages/engine/gates/src/pre/g11a-env.ts'
-import { g02 } from '@framegantry/gates/pre/g02-slot'
-import { g03 } from '@framegantry/gates/pre/g03-theme'
-import { g04 } from '@framegantry/gates/pre/g04-comp'
-import { g05 } from '@framegantry/gates/pre/g05-asset'
-import { g07 } from '@framegantry/gates/pre/g07-lint'
-import { g09 } from '@framegantry/gates/pre/g09-refs'
-import { g10 } from '@framegantry/gates/pre/g10-scale'
-import { g11c } from '@framegantry/gates/pre/g11c-argv'
-import { g08 } from '@framegantry/gates/probe/g08-ready'
-import { g12 } from '@framegantry/gates/mid/g12-exit'
-import { g14 } from '@framegantry/gates/mid/g14-frames'
-import { g15 } from '@framegantry/gates/mid/g15-stall'
-import { g19 } from '@framegantry/gates/post/g19-cut'
-import { g20 } from '@framegantry/gates/post/g20-color'
-import { g31 } from '@framegantry/gates/publish/g31-deliver'
-import { g17 } from '@framegantry/gates/post/g17-int'
-import { g21 } from '@framegantry/gates/post/g21-audio'
-import { g23 } from '@framegantry/gates/post/g23-attr'
-import { g3b } from '@framegantry/gates/mid/g03b-guard'
-import { g25 } from '@framegantry/gates/publish/g25-publish'
-import { g29 } from '@framegantry/gates/publish/g29-theme-audit'
-import { g30 } from '@framegantry/gates/publish/g30-version'
-import { g27 } from '@framegantry/gates/publish/g27-deps'
+import { projectSchemaGate } from '../../packages/engine/gates/src/pre/project-schema.ts'
+import { hostStructureGate } from '@framegantry/gates/pre/host-structure'
+import { toolchainVersionsGate } from '../../packages/engine/gates/src/pre/toolchain-versions.ts'
+import { slotValuesGate } from '@framegantry/gates/pre/slot-values'
+import { themeContractGate } from '@framegantry/gates/pre/theme-contract'
+import { componentIntegrityGate } from '@framegantry/gates/pre/component-integrity'
+import { assetIntegrityGate } from '@framegantry/gates/pre/asset-integrity'
+import { hostLintGate } from '@framegantry/gates/pre/host-lint'
+import { referenceClosureGate } from '@framegantry/gates/pre/reference-closure'
+import { resourceBudgetGate } from '@framegantry/gates/pre/resource-budget'
+import { captureArgumentsGate } from '@framegantry/gates/pre/capture-arguments'
+import { resourceReadinessGate } from '@framegantry/gates/probe/resource-readiness'
+import { renderLogGate } from '@framegantry/gates/mid/render-log'
+import { frameIntegrityGate } from '@framegantry/gates/mid/frame-integrity'
+import { renderProgressGate } from '@framegantry/gates/mid/render-progress'
+import { sceneCutsGate } from '@framegantry/gates/post/scene-cuts'
+import { regionColorsGate } from '@framegantry/gates/post/region-colors'
+import { deliveryEvidenceGate } from '@framegantry/gates/publish/delivery-evidence'
+import { mediaIntegrityGate } from '@framegantry/gates/post/media-integrity'
+import { audioQualityGate } from '@framegantry/gates/post/audio-quality'
+import { failureAttributionGate } from '@framegantry/gates/post/failure-attribution'
+import { themeUsageGate } from '@framegantry/gates/mid/theme-usage'
+import { componentPublicationGate } from '@framegantry/gates/publish/component-publication'
+import { themeIsolationGate } from '@framegantry/gates/publish/theme-isolation'
+import { contractVersionGate } from '@framegantry/gates/publish/contract-version'
+import { dependencyRegressionGate } from '@framegantry/gates/publish/dependency-regression'
 import { buildRegistryIndex } from '@framegantry/registry'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
@@ -136,10 +136,10 @@ const manifestOf = (over: Partial<ComponentManifest> = {}): ComponentManifest =>
 
 // ────────────────────────── 必失败侧 ──────────────────────────
 
-test('GT-G02-01 超长槽位 → block（tests/fixtures/gates/g02/must-fail）', () => {
-  const f = fx('g02/must-fail/overlong.json')
+test('GT-G02-01 超长槽位 → block（tests/fixtures/gates/slot-values/must-fail）', () => {
+  const f = fx('slot-values/must-fail/overlong.json')
   const m = manifestOf({ inputs: f.inputs })
-  const vs = g02.run(
+  const vs = slotValuesGate.run(
     base({
       plan: plan({ components: [{ id: 'shot.x', version: '1.0.0', instancePath: 'a' }] }),
       manifestSet: new Map([[manifestKey('shot.x', '1.0.0'), m]]),
@@ -149,9 +149,9 @@ test('GT-G02-01 超长槽位 → block（tests/fixtures/gates/g02/must-fail）',
   assert.ok(blocked(vs))
 })
 test('GR-G02-01 合法槽位 → pass', () => {
-  const f = fx('g02/must-pass/ok.json')
+  const f = fx('slot-values/must-pass/ok.json')
   const m = manifestOf({ inputs: f.inputs })
-  const vs = g02.run(
+  const vs = slotValuesGate.run(
     base({
       plan: plan({ components: [{ id: 'shot.x', version: '1.0.0', instancePath: 'a' }] }),
       manifestSet: new Map([[manifestKey('shot.x', '1.0.0'), m]]),
@@ -161,17 +161,17 @@ test('GR-G02-01 合法槽位 → pass', () => {
   assert.ok(clean(vs))
 })
 
-test('GT-G03-03 override 新增 token → block（tests/fixtures/gates/g03/must-fail）', () => {
-  const f = fx('g03/must-fail/new-token.json')
-  const vs = g03.run(
+test('GT-G03-03 override 新增 token → block（tests/fixtures/gates/theme-contract/must-fail）', () => {
+  const f = fx('theme-contract/must-fail/new-token.json')
+  const vs = themeContractGate.run(
     base({ project: { ...base().project, theme: { base: f.themeId, overrides: f.overrides } } })
   ) as GateVerdict[]
   assert.ok(blocked(vs))
 })
 test('GR-G03-01 合法 override + consumes → pass', () => {
-  const f = fx('g03/must-pass/ok.json')
+  const f = fx('theme-contract/must-pass/ok.json')
   const m = manifestOf({ themeTokens: { consumes: f.consumes } })
-  const vs = g03.run(
+  const vs = themeContractGate.run(
     base({
       project: { ...base().project, theme: { base: f.themeId, overrides: f.overrides } },
       plan: plan({ components: [{ id: 'shot.x', version: '1.0.0' }] }),
@@ -181,16 +181,18 @@ test('GR-G03-01 合法 override + consumes → pass', () => {
   assert.ok(clean(vs))
 })
 
-test('GT-G04-02 子区间越界 → block（tests/fixtures/gates/g04/must-fail）', () => {
-  const f = fx('g04/must-fail/child-outside-parent.json')
+test('GT-G04-02 子区间越界 → block（tests/fixtures/gates/component-integrity/must-fail）', () => {
+  const f = fx('component-integrity/must-fail/child-outside-parent.json')
   const m = manifestOf({ children: { allowedGranularity: ['shot'] } })
   const set = new Map([['shot.x@1.0.0', m]])
-  const vs = g04.run(base({ plan: plan({ components: f.components }), manifestSet: set })) as GateVerdict[]
+  const vs = componentIntegrityGate.run(
+    base({ plan: plan({ components: f.components }), manifestSet: set })
+  ) as GateVerdict[]
   assert.ok(blocked(vs))
 })
 test('GT-G04-09 解析后的实例数超过项目上限', () => {
-  const c = fx('g04/must-pass/ok.json').components[0]
-  const vs = g04.run(
+  const c = fx('component-integrity/must-pass/ok.json').components[0]
+  const vs = componentIntegrityGate.run(
     base({
       plan: plan({ components: [c, { ...c, instancePath: 'b' }] }),
       quality: { maxInstances: 1 },
@@ -201,11 +203,11 @@ test('GT-G04-09 解析后的实例数超过项目上限', () => {
 })
 test('GT-G04-LOAD 浏览器执行字节与落盘不一致及缺证据', () => {
   const hash = (s: string) => createHash('sha256').update(s).digest('hex')
-  const body = fx('g04/must-pass/module.json').body
-  const c = { ...fx('g04/must-pass/ok.json').components[0], moduleDigest: hash(body) }
+  const body = fx('component-integrity/must-pass/module.json').body
+  const c = { ...fx('component-integrity/must-pass/ok.json').components[0], moduleDigest: hash(body) }
   const workDir = workDirWithSeed('loaded', undefined, { 'x.js': body })
   const run = (src: string[]) =>
-    g04.run(
+    componentIntegrityGate.run(
       base({
         workDir,
         plan: plan({ components: [c] }),
@@ -217,24 +219,24 @@ test('GT-G04-LOAD 浏览器执行字节与落盘不一致及缺证据', () => {
   assert.ok(clean(run([body])))
   assert.ok(run([]).some((v) => v.status === 'needs-evidence'))
   assert.ok(
-    run([body, fx('g04/must-fail/module.json').body]).some(
+    run([body, fx('component-integrity/must-fail/module.json').body]).some(
       (v) => v.ruleId === 'G4/COMP-DIGEST-MISMATCH' && v.status === 'block'
     )
   )
 })
 test('GR-G04-01 合法单实例 → pass', () => {
-  const f = fx('g04/must-pass/ok.json')
-  const vs = g04.run(
+  const f = fx('component-integrity/must-pass/ok.json')
+  const vs = componentIntegrityGate.run(
     base({ ...loadedPlan(f.components), manifestSet: new Map([['shot.x@1.0.0', manifestOf()]]) })
   ) as GateVerdict[]
   assert.ok(clean(vs))
 })
 
-test('GT-G05-02 资产 sha 不符 → block（tests/fixtures/gates/g05/must-fail）', () => {
-  const f = fx('g05/must-fail/bad-hash.json')
-  const dir = workDirWithSeed('g05-fail', undefined, { 'asset.txt': f.content })
+test('GT-G05-02 资产 sha 不符 → block（tests/fixtures/gates/asset-integrity/must-fail）', () => {
+  const f = fx('asset-integrity/must-fail/bad-hash.json')
+  const dir = workDirWithSeed('assetIntegrityGate-fail', undefined, { 'asset.txt': f.content })
   const m = manifestOf({ assets: [f.declared] })
-  const vs = g05.run(
+  const vs = assetIntegrityGate.run(
     base({
       plan: plan({ components: [{ id: 'shot.x', version: '1.0.0' }] }),
       manifestSet: new Map([['shot.x@1.0.0', m]]),
@@ -244,10 +246,10 @@ test('GT-G05-02 资产 sha 不符 → block（tests/fixtures/gates/g05/must-fail
   assert.ok(blocked(vs))
 })
 test('GR-G05-01 资产 sha 与字节一致 → pass', () => {
-  const f = fx('g05/must-pass/ok.json')
-  const dir = workDirWithSeed('g05-pass', undefined, { 'asset.txt': f.content })
+  const f = fx('asset-integrity/must-pass/ok.json')
+  const dir = workDirWithSeed('assetIntegrityGate-pass', undefined, { 'asset.txt': f.content })
   const m = manifestOf({ assets: [{ ...f.declared, sha256: sha(f.content) }] })
-  const vs = g05.run(
+  const vs = assetIntegrityGate.run(
     base({
       plan: plan({ components: [{ id: 'shot.x', version: '1.0.0' }] }),
       manifestSet: new Map([['shot.x@1.0.0', m]]),
@@ -257,46 +259,50 @@ test('GR-G05-01 资产 sha 与字节一致 → pass', () => {
   assert.ok(clean(vs))
 })
 
-test('GT-G07-01 lint error（audio 缺 id/data-start）→ block（tests/fixtures/gates/g07/must-fail）', () => {
-  const f = fx('g07/must-fail/page.html')
-  const dir = workDirWithSeed('g07-fail', f.html, { 'a.wav': 'x' })
-  const vs = g07.run(base({ workDir: dir })) as GateVerdict[]
+test('GT-G07-01 lint error（audio 缺 id/data-start）→ block（tests/fixtures/gates/host-lint/must-fail）', () => {
+  const f = fx('host-lint/must-fail/page.html')
+  const dir = workDirWithSeed('hostLintGate-fail', f.html, { 'a.wav': 'x' })
+  const vs = hostLintGate.run(base({ workDir: dir })) as GateVerdict[]
   assert.ok(blocked(vs))
 })
 test('GR-G07-01 干净页面 → pass', () => {
-  const f = fx('g07/must-pass/page.html')
-  const dir = workDirWithSeed('g07-pass', f.html, { 'a.wav': 'x' })
-  const vs = g07.run(base({ workDir: dir })) as GateVerdict[]
+  const f = fx('host-lint/must-pass/page.html')
+  const dir = workDirWithSeed('hostLintGate-pass', f.html, { 'a.wav': 'x' })
+  const vs = hostLintGate.run(base({ workDir: dir })) as GateVerdict[]
   assert.ok(clean(vs), JSON.stringify(vs))
 })
 
-test('GT-G08-06 字体 checkOk=false → block（tests/fixtures/gates/g08/must-fail）', () => {
-  const f = fx('g08/must-fail/font-fallback.json')
-  const vs = g08.run(base({ probe: { capturedAt: 'x', chromeVersion: '158.0.8127.88', ...f } })) as GateVerdict[]
+test('GT-G08-06 字体 checkOk=false → block（tests/fixtures/gates/resource-readiness/must-fail）', () => {
+  const f = fx('resource-readiness/must-fail/font-fallback.json')
+  const vs = resourceReadinessGate.run(
+    base({ probe: { capturedAt: 'x', chromeVersion: '158.0.8127.88', ...f } })
+  ) as GateVerdict[]
   assert.ok(blocked(vs))
 })
 test('GR-G08-01 全部就绪 → pass', () => {
-  const f = fx('g08/must-pass/ok.json')
-  const vs = g08.run(base({ probe: { capturedAt: 'x', chromeVersion: '158.0.8127.88', ...f } })) as GateVerdict[]
+  const f = fx('resource-readiness/must-pass/ok.json')
+  const vs = resourceReadinessGate.run(
+    base({ probe: { capturedAt: 'x', chromeVersion: '158.0.8127.88', ...f } })
+  ) as GateVerdict[]
   assert.ok(clean(vs))
 })
 
-test('GT-G09-03 未声明引用 → block（tests/fixtures/gates/g09/must-fail）', () => {
-  const f = fx('g09/must-fail/undeclared.html')
-  const dir = workDirWithSeed('g09-fail', f.html)
-  const vs = g09.run(base({ workDir: dir, plan: plan({ assets: [] }) })) as GateVerdict[]
+test('GT-G09-03 未声明引用 → block（tests/fixtures/gates/reference-closure/must-fail）', () => {
+  const f = fx('reference-closure/must-fail/undeclared.html')
+  const dir = workDirWithSeed('reference-closure-fail', f.html)
+  const vs = referenceClosureGate.run(base({ workDir: dir, plan: plan({ assets: [] }) })) as GateVerdict[]
   assert.ok(blocked(vs))
 })
 test('GR-G09-01 仅宿主注入引用 → pass', () => {
-  const f = fx('g09/must-pass/host-injected.html')
-  const dir = workDirWithSeed('g09-pass', f.html)
-  const vs = g09.run(base({ workDir: dir, plan: plan({ assets: [] }) })) as GateVerdict[]
+  const f = fx('reference-closure/must-pass/host-injected.html')
+  const dir = workDirWithSeed('reference-closure-pass', f.html)
+  const vs = referenceClosureGate.run(base({ workDir: dir, plan: plan({ assets: [] }) })) as GateVerdict[]
   assert.ok(clean(vs), JSON.stringify(vs))
 })
 
-test('GT-G10-01 像素预算超限 → block（tests/fixtures/gates/g10/must-fail）', () => {
-  const f = fx('g10/must-fail/pixels.json')
-  const vs = g10.run(
+test('GT-G10-01 像素预算超限 → block（tests/fixtures/gates/resource-budget/must-fail）', () => {
+  const f = fx('resource-budget/must-fail/pixels.json')
+  const vs = resourceBudgetGate.run(
     base({
       plan: plan({
         durationFrames: f.durationFrames,
@@ -310,8 +316,8 @@ test('GT-G10-01 像素预算超限 → block（tests/fixtures/gates/g10/must-fai
   assert.ok(blocked(vs))
 })
 test('GR-G10-01 正常规模 → pass', () => {
-  const f = fx('g10/must-pass/ok.json')
-  const vs = g10.run(
+  const f = fx('resource-budget/must-pass/ok.json')
+  const vs = resourceBudgetGate.run(
     base({
       plan: plan({
         durationFrames: f.durationFrames,
@@ -325,20 +331,20 @@ test('GR-G10-01 正常规模 → pass', () => {
   assert.ok(clean(vs), JSON.stringify(vs))
 })
 
-test('GT-G11-10 缺 --debug → block（tests/fixtures/gates/g11/must-fail）', () => {
-  const f = fx('g11/must-fail/missing-debug.json')
-  const vs = g11c.run(base({ stage: 'B', argv: f.argv })) as GateVerdict[]
+test('GT-G11-10 缺 --debug → block（tests/fixtures/gates/render-environment/must-fail）', () => {
+  const f = fx('render-environment/must-fail/missing-debug.json')
+  const vs = captureArgumentsGate.run(base({ stage: 'B', argv: f.argv })) as GateVerdict[]
   assert.ok(blocked(vs))
 })
 test('GR-G11-01 必需开关齐全 → pass', () => {
-  const f = fx('g11/must-pass/ok.json')
-  const vs = g11c.run(base({ stage: 'B', argv: f.argv })) as GateVerdict[]
+  const f = fx('render-environment/must-pass/ok.json')
+  const vs = captureArgumentsGate.run(base({ stage: 'B', argv: f.argv })) as GateVerdict[]
   assert.ok(clean(vs))
 })
 
-test('GT-G12-01 exit 1 → block（tests/fixtures/gates/g12/must-fail）', () => {
-  const f = fx('g12/must-fail/exit-1.json')
-  const vs = g12.run(
+test('GT-G12-01 exit 1 → block（tests/fixtures/gates/render-log/must-fail）', () => {
+  const f = fx('render-log/must-fail/exit-1.json')
+  const vs = renderLogGate.run(
     base({
       stage: 'M',
       frameStage: {
@@ -355,8 +361,8 @@ test('GT-G12-01 exit 1 → block（tests/fixtures/gates/g12/must-fail）', () =>
   assert.ok(blocked(vs))
 })
 test('GR-G12-02 exit 0 且 trace 干净 → pass', () => {
-  const f = fx('g12/must-pass/ok.json')
-  const vs = g12.run(
+  const f = fx('render-log/must-pass/ok.json')
+  const vs = renderLogGate.run(
     base({
       stage: 'M',
       frameStage: {
@@ -373,15 +379,15 @@ test('GR-G12-02 exit 0 且 trace 干净 → pass', () => {
   assert.ok(clean(vs), JSON.stringify(vs))
 })
 
-test('GT-G14-01 帧数不足 → block（tests/fixtures/gates/g14/must-fail）', () => {
-  const f = fx('g14/must-fail/short.json')
+test('GT-G14-01 帧数不足 → block（tests/fixtures/gates/frame-integrity/must-fail）', () => {
+  const f = fx('frame-integrity/must-fail/short.json')
   const frames = {
     dir: '/tmp',
     count: f.frames,
     sizes: [],
     naming: { pattern: 'frame_%06d.png', first: 1, last: f.frames, gaps: [] }
   }
-  const vs = g14.run(
+  const vs = frameIntegrityGate.run(
     base({
       stage: 'M',
       plan: plan({ durationFrames: f.durationFrames, outputWidth: f.width, outputHeight: f.height }),
@@ -391,14 +397,14 @@ test('GT-G14-01 帧数不足 → block（tests/fixtures/gates/g14/must-fail）',
   assert.ok(blocked(vs))
 })
 test('GR-G14-01 帧数与尺寸正确 → pass', () => {
-  const f = fx('g14/must-pass/ok.json')
+  const f = fx('frame-integrity/must-pass/ok.json')
   const frames = {
     dir: '/tmp',
     count: f.frames,
     sizes: [{ frame: 1, width: f.width, height: f.height }],
     naming: { pattern: 'frame_%06d.png', first: 1, last: f.frames, gaps: [] }
   }
-  const vs = g14.run(
+  const vs = frameIntegrityGate.run(
     base({
       stage: 'M',
       plan: plan({ durationFrames: f.durationFrames, outputWidth: f.width, outputHeight: f.height }),
@@ -408,9 +414,9 @@ test('GR-G14-01 帧数与尺寸正确 → pass', () => {
   assert.ok(clean(vs), JSON.stringify(vs))
 })
 
-test('GT-G15-01 mtime 间隔 50s → block（tests/fixtures/gates/g15/must-fail）', () => {
-  const f = fx('g15/must-fail/stall.json')
-  const vs = g15.run(
+test('GT-G15-01 mtime 间隔 50s → block（tests/fixtures/gates/render-progress/must-fail）', () => {
+  const f = fx('render-progress/must-fail/stall.json')
+  const vs = renderProgressGate.run(
     base({
       stage: 'M',
       frameStage: {
@@ -430,8 +436,8 @@ test('GT-G15-01 mtime 间隔 50s → block（tests/fixtures/gates/g15/must-fail�
   assert.ok(blocked(vs))
 })
 test('GR-G15-01 正常间隔 → pass', () => {
-  const f = fx('g15/must-pass/ok.json')
-  const vs = g15.run(
+  const f = fx('render-progress/must-pass/ok.json')
+  const vs = renderProgressGate.run(
     base({
       stage: 'M',
       frameStage: {
@@ -451,8 +457,8 @@ test('GR-G15-01 正常间隔 → pass', () => {
   assert.ok(clean(vs), JSON.stringify(vs))
 })
 
-test('GT-G19-01 声明了切点但没观测到 → block（tests/fixtures/gates/g19/must-fail）', () => {
-  const f = fx('g19/must-fail/missing-cut.json')
+test('GT-G19-01 声明了切点但没观测到 → block（tests/fixtures/gates/scene-cuts/must-fail）', () => {
+  const f = fx('scene-cuts/must-fail/missing-cut.json')
   const stats = Array.from({ length: f.durationFrames }, (_, i) => ({
     frame: i,
     width: 8,
@@ -461,13 +467,13 @@ test('GT-G19-01 声明了切点但没观测到 → block（tests/fixtures/gates/
     meanLuma: 20,
     diffPrev: f.diffAt.includes(i) ? 0.4 : 0.01
   }))
-  const vs = g19.run(
+  const vs = sceneCutsGate.run(
     base({ stage: 'P', plan: plan({ durationFrames: f.durationFrames, cuts: f.cuts }), frameStats: stats })
   ) as GateVerdict[]
   assert.ok(blocked(vs))
 })
 test('GR-G19-01 切点与声明一致 → pass', () => {
-  const f = fx('g19/must-pass/ok.json')
+  const f = fx('scene-cuts/must-pass/ok.json')
   const stats = Array.from({ length: f.durationFrames }, (_, i) => ({
     frame: i,
     width: 8,
@@ -476,16 +482,16 @@ test('GR-G19-01 切点与声明一致 → pass', () => {
     meanLuma: 20,
     diffPrev: f.diffAt.includes(i) ? 0.4 : 0.01
   }))
-  const vs = g19.run(
+  const vs = sceneCutsGate.run(
     base({ stage: 'P', plan: plan({ durationFrames: f.durationFrames, cuts: f.cuts }), frameStats: stats })
   ) as GateVerdict[]
   assert.ok(clean(vs), JSON.stringify(vs))
 })
 
-test('GT-G20-05 采样区缺 expect → block（tests/fixtures/gates/g20/must-fail）', () => {
-  const f = fx('g20/must-fail/no-expect.json')
+test('GT-G20-05 采样区缺 expect → block（tests/fixtures/gates/region-colors/must-fail）', () => {
+  const f = fx('region-colors/must-fail/no-expect.json')
   const m = manifestOf({ acceptance: { colorDeviation: { sampleRegions: [f.region] } } })
-  const vs = g20.run(
+  const vs = regionColorsGate.run(
     base({
       stage: 'P',
       plan: plan({ components: [{ id: 'shot.x', version: '1.0.0' }] }),
@@ -495,10 +501,10 @@ test('GT-G20-05 采样区缺 expect → block（tests/fixtures/gates/g20/must-fa
   ) as GateVerdict[]
   assert.ok(blocked(vs))
 })
-test('GR-G20-02 notJudged 合规 + 一个可判区 → pass（§10.4 至少一个可判区）', () => {
-  const f = fx('g20/must-pass/not-judged.json')
+test('GR-G20-02 notJudged 合规 + 一个可判区 → pass（至少一个可判区）', () => {
+  const f = fx('region-colors/must-pass/not-judged.json')
   const m = manifestOf({ acceptance: { colorDeviation: { sampleRegions: [f.region, f.judgeable] } } })
-  const vs = g20.run(
+  const vs = regionColorsGate.run(
     base({
       stage: 'P',
       plan: plan({ components: [{ id: 'shot.x', version: '1.0.0' }] }),
@@ -510,9 +516,9 @@ test('GR-G20-02 notJudged 合规 + 一个可判区 → pass（§10.4 至少一�
 })
 
 test('GT-G20-JUDGE-01 所有区域都 notJudged → COL-NO-JUDGEABLE 阻断', () => {
-  const f = fx('g20/must-fail/all-not-judged.json')
+  const f = fx('region-colors/must-fail/all-not-judged.json')
   const m = manifestOf({ acceptance: { colorDeviation: { sampleRegions: f.regions } } })
-  const vs = g20.run(
+  const vs = regionColorsGate.run(
     base({
       stage: 'P',
       plan: plan({ components: [{ id: 'shot.x', version: '1.0.0' }] }),
@@ -526,9 +532,9 @@ test('GT-G20-JUDGE-01 所有区域都 notJudged → COL-NO-JUDGEABLE 阻断', ()
   )
 })
 
-test('GT-G31-01 跳门 → block（tests/fixtures/gates/g31/must-fail）', () => {
-  const f = fx('g31/must-fail/skip.json')
-  const vs = g31.run(
+test('GT-G31-01 跳门 → block（tests/fixtures/gates/delivery-evidence/must-fail）', () => {
+  const f = fx('delivery-evidence/must-fail/skip.json')
+  const vs = deliveryEvidenceGate.run(
     base({
       stage: 'PUB',
       plan: plan({ gates: f.planGates }),
@@ -544,8 +550,8 @@ test('GT-G31-01 跳门 → block（tests/fixtures/gates/g31/must-fail）', () =>
   assert.ok(blocked(vs))
 })
 test('GR-G31-02 全部门执行且无非 pass → pass', () => {
-  const f = fx('g31/must-pass/ok.json')
-  const vs = g31.run(
+  const f = fx('delivery-evidence/must-pass/ok.json')
+  const vs = deliveryEvidenceGate.run(
     base({
       stage: 'PUB',
       plan: plan({ gates: f.planGates }),
@@ -561,9 +567,9 @@ test('GR-G31-02 全部门执行且无非 pass → pass', () => {
   assert.ok(clean(vs), JSON.stringify(vs))
 })
 
-test('GT-G17-08 色彩元数据不符 → block（tests/fixtures/gates/g17/must-fail）', () => {
-  const f = fx('g17/must-fail/color-space.json')
-  const vs = g17.run(
+test('GT-G17-08 色彩元数据不符 → block（tests/fixtures/gates/media-integrity/must-fail）', () => {
+  const f = fx('media-integrity/must-fail/color-space.json')
+  const vs = mediaIntegrityGate.run(
     base({
       stage: 'P',
       plan: plan({ encodeSpec: f.spec, durationFrames: 24, fps: 24 }),
@@ -573,8 +579,8 @@ test('GT-G17-08 色彩元数据不符 → block（tests/fixtures/gates/g17/must-
   assert.ok(blocked(vs), JSON.stringify(vs))
 })
 test('GR-G17-01 八项全等 → pass', () => {
-  const f = fx('g17/must-pass/ok.json')
-  const vs = g17.run(
+  const f = fx('media-integrity/must-pass/ok.json')
+  const vs = mediaIntegrityGate.run(
     base({
       stage: 'P',
       plan: plan({ encodeSpec: f.spec, durationFrames: 24, fps: 24 }),
@@ -584,13 +590,13 @@ test('GR-G17-01 八项全等 → pass', () => {
   assert.ok(clean(vs), JSON.stringify(vs))
 })
 
-test('GT-G21-01 LUFS 偏离目标 → block（tests/fixtures/gates/g21/must-fail）', () => {
-  const f = fx('g21/must-fail/lufs-off.json')
+test('GT-G21-01 LUFS 偏离目标 → block（tests/fixtures/gates/audio-quality/must-fail）', () => {
+  const f = fx('audio-quality/must-fail/lufs-off.json')
   const p = plan({
     encodeSpec: { streamLayout: 'video+audio' } as never,
     thresholds: { ...DEFAULT_THRESHOLDS, lufs: f.target.lufs, truePeakDbtp: f.target.truePeakDbtp }
   })
-  const vs = g21.run(
+  const vs = audioQualityGate.run(
     base({
       stage: 'P',
       plan: p,
@@ -605,12 +611,12 @@ test('GT-G21-01 LUFS 偏离目标 → block（tests/fixtures/gates/g21/must-fail
   assert.ok(blocked(vs), JSON.stringify(vs))
 })
 test('GR-G21-01 目标内 → pass', () => {
-  const f = fx('g21/must-pass/ok.json')
+  const f = fx('audio-quality/must-pass/ok.json')
   const p = plan({
     encodeSpec: { streamLayout: 'video+audio' } as never,
     thresholds: { ...DEFAULT_THRESHOLDS, lufs: f.target.lufs, truePeakDbtp: f.target.truePeakDbtp }
   })
-  const vs = g21.run(
+  const vs = audioQualityGate.run(
     base({
       stage: 'P',
       plan: p,
@@ -624,9 +630,9 @@ test('GR-G21-01 目标内 → pass', () => {
   ) as GateVerdict[]
   assert.ok(clean(vs), JSON.stringify(vs))
 })
-test('GT-G17-03 帧率不符 → block（tests/fixtures/gates/g17/must-fail/fps-mismatch.json）', () => {
-  const f = fx('g17/must-fail/fps-mismatch.json')
-  const vs = g17.run(
+test('GT-G17-03 帧率不符 → block（tests/fixtures/gates/media-integrity/must-fail/fps-mismatch.json）', () => {
+  const f = fx('media-integrity/must-fail/fps-mismatch.json')
+  const vs = mediaIntegrityGate.run(
     base({
       stage: 'P',
       plan: plan({ encodeSpec: f.spec, durationFrames: 24, fps: 24 }),
@@ -636,8 +642,8 @@ test('GT-G17-03 帧率不符 → block（tests/fixtures/gates/g17/must-fail/fps-
   assert.ok(blocked(vs), JSON.stringify(vs))
 })
 
-test('GR-G21-02 声明过的静音段不误伤 → 不 block（tests/fixtures/gates/g21/must-pass/declared-silence.json）', () => {
-  const f = fx('g21/must-pass/declared-silence.json')
+test('GR-G21-02 声明过的静音段不误伤 → 不 block（tests/fixtures/gates/audio-quality/must-pass/declared-silence.json）', () => {
+  const f = fx('audio-quality/must-pass/declared-silence.json')
   const p = plan({
     encodeSpec: { streamLayout: 'video+audio' } as never,
     thresholds: { ...DEFAULT_THRESHOLDS, lufs: f.target.lufs, truePeakDbtp: f.target.truePeakDbtp }
@@ -647,7 +653,7 @@ test('GR-G21-02 声明过的静音段不误伤 → 不 block（tests/fixtures/ga
     thresholds: p.thresholds,
     audio: [{ id: 'a', src: 'a.wav', startSeconds: 0, durationSeconds: 1, silentSegments: f.declaredSilence }]
   }
-  const vs = g21.run(
+  const vs = audioQualityGate.run(
     base({
       stage: 'P',
       plan: p,
@@ -659,7 +665,7 @@ test('GR-G21-02 声明过的静音段不误伤 → 不 block（tests/fixtures/ga
 })
 
 test('GT-G21-06 几乎全静音 → block（卡上只允许 block/needs-threshold）', () => {
-  const f = fx('g21/must-fail/silent-source.json')
+  const f = fx('audio-quality/must-fail/silent-source.json')
   const p = plan({
     encodeSpec: { streamLayout: 'video+audio' } as never,
     thresholds: { ...DEFAULT_THRESHOLDS, lufs: f.target.lufs, truePeakDbtp: f.target.truePeakDbtp }
@@ -669,7 +675,7 @@ test('GT-G21-06 几乎全静音 → block（卡上只允许 block/needs-threshol
     thresholds: p.thresholds,
     audio: [{ id: 'a', src: 'a.wav', startSeconds: 0, durationSeconds: 1 }]
   }
-  const vs = g21.run(
+  const vs = audioQualityGate.run(
     base({
       stage: 'P',
       plan: p,
@@ -681,12 +687,12 @@ test('GT-G21-06 几乎全静音 → block（卡上只允许 block/needs-threshol
 })
 
 test('GN-G21-04 无目标值 → needs-threshold（不得 pass）', () => {
-  const f = fx('g21/must-fail/no-target.json')
+  const f = fx('audio-quality/must-fail/no-target.json')
   const p = plan({
     encodeSpec: { streamLayout: 'video+audio' } as never,
     thresholds: { ...DEFAULT_THRESHOLDS, lufs: null, truePeakDbtp: null }
   })
-  const vs = g21.run(
+  const vs = audioQualityGate.run(
     base({
       stage: 'P',
       plan: p,
@@ -729,9 +735,9 @@ const attrPlan = () =>
     }
   })
 
-test('GT-G23-01 失败规则无 objectRef → block（tests/fixtures/gates/g23/must-fail）', () => {
-  const f = fx('g23/must-fail/unattributed.json')
-  const vs = g23.run(
+test('GT-G23-01 失败规则无 objectRef → block（tests/fixtures/gates/failure-attribution/must-fail）', () => {
+  const f = fx('failure-attribution/must-fail/unattributed.json')
+  const vs = failureAttributionGate.run(
     base({
       stage: 'P',
       plan: attrPlan(),
@@ -741,8 +747,8 @@ test('GT-G23-01 失败规则无 objectRef → block（tests/fixtures/gates/g23/m
   assert.ok(blocked(vs), JSON.stringify(vs))
 })
 test('GR-G23-01 失败规则带组件 + frameRange → pass', () => {
-  const f = fx('g23/must-pass/ok.json')
-  const vs = g23.run(
+  const f = fx('failure-attribution/must-pass/ok.json')
+  const vs = failureAttributionGate.run(
     base({
       stage: 'P',
       plan: attrPlan(),
@@ -752,48 +758,48 @@ test('GR-G23-01 失败规则带组件 + frameRange → pass', () => {
   assert.ok(clean(vs), JSON.stringify(vs))
 })
 
-test('GT-G03-08 越权读主题 token → block（tests/fixtures/gates/g03b/must-fail）', () => {
-  const f = fx('g03b/must-fail/unauthorized-read.json')
-  const vs = g3b.run(base({ stage: 'M', themeViolations: f.violations })) as GateVerdict[]
+test('GT-G03-08 越权读主题 token → block（tests/fixtures/gates/theme-usage/must-fail）', () => {
+  const f = fx('theme-usage/must-fail/unauthorized-read.json')
+  const vs = themeUsageGate.run(base({ stage: 'M', themeViolations: f.violations })) as GateVerdict[]
   assert.ok(blocked(vs), JSON.stringify(vs))
 })
 test('GR-G03-03 无越权读 → pass；无观测 → needs-evidence', () => {
-  const f = fx('g03b/must-pass/ok.json')
-  const ok = g3b.run(base({ stage: 'M', themeViolations: f.violations })) as GateVerdict[]
+  const f = fx('theme-usage/must-pass/ok.json')
+  const ok = themeUsageGate.run(base({ stage: 'M', themeViolations: f.violations })) as GateVerdict[]
   assert.ok(clean(ok), JSON.stringify(ok))
-  const unobserved = g3b.run(base({ stage: 'M' })) as GateVerdict[]
+  const unobserved = themeUsageGate.run(base({ stage: 'M' })) as GateVerdict[]
   assert.deepEqual(statuses(unobserved), ['needs-evidence'])
 })
 
-/** §4.7 步骤 3 的机械核对：每道已实现的门都必须有 must-fail 与 must-pass 两侧。 */
+/**步骤 3 的机械核对：每道已实现的门都必须有 must-fail 与 must-pass 两侧。 */
 test('UT-FIX-06 已实现门禁的两侧夹具齐全（缺一即失败）', () => {
   const implemented = [
-    'g01',
-    'g02',
-    'g03',
-    'g03b',
-    'g04',
-    'g05',
-    'g06',
-    'g07',
-    'g08',
-    'g09',
-    'g10',
-    'g11',
-    'g12',
-    'g14',
-    'g15',
-    'g17',
-    'g18',
-    'g19',
-    'g20',
-    'g21',
-    'g23',
-    'g25',
-    'g27',
-    'g29',
-    'g30',
-    'g31'
+    'project-schema',
+    'slot-values',
+    'theme-contract',
+    'theme-usage',
+    'component-integrity',
+    'asset-integrity',
+    'host-structure',
+    'host-lint',
+    'resource-readiness',
+    'reference-closure',
+    'resource-budget',
+    'render-environment',
+    'render-log',
+    'frame-integrity',
+    'render-progress',
+    'media-integrity',
+    'frame-continuity',
+    'scene-cuts',
+    'region-colors',
+    'audio-quality',
+    'failure-attribution',
+    'component-publication',
+    'dependency-regression',
+    'theme-isolation',
+    'contract-version',
+    'delivery-evidence'
   ]
   const missing: string[] = []
   for (const g of implemented) {
@@ -805,11 +811,11 @@ test('UT-FIX-06 已实现门禁的两侧夹具齐全（缺一即失败）', () =
   assert.deepEqual(missing, [], '每道已实现的门都要有两侧夹具')
 })
 
-// ────────────────────────── Phase E 新增门：G30 ──────────────────────────
+// ────────────────────────── 新增门：G30 ──────────────────────────
 
-test('GR-G30-01 契约快照/版本号/文档三处一致 → pass（tests/fixtures/gates/g30/must-pass）', () => {
-  const f = fx('g30/must-pass/ok.json')
-  const vs = g30.run(
+test('GR-G30-01 契约快照/版本号/文档三处一致 → pass（tests/fixtures/gates/contract-version/must-pass）', () => {
+  const f = fx('contract-version/must-pass/ok.json')
+  const vs = contractVersionGate.run(
     base({ stage: 'PUB', plan: plan({ planVersion: f.planVersion, sdkVersion: f.sdkVersion }) })
   ) as GateVerdict[]
   assert.ok(clean(vs), JSON.stringify(vs))
@@ -817,11 +823,11 @@ test('GR-G30-01 契约快照/版本号/文档三处一致 → pass（tests/fixtu
 })
 
 test('GT-G30-01 冻结快照里有当前代码已删掉的字段 → block（must-fail/contract-break）', () => {
-  const vs = g30.run(
+  const vs = contractVersionGate.run(
     base({
       stage: 'PUB',
       plan: plan({ planVersion: PLAN_VERSION, sdkVersion: SDK_VERSION }),
-      root: join(root, 'tests/fixtures/gates/g30/must-fail/contract-break')
+      root: join(root, 'tests/fixtures/gates/contract-version/must-fail/contract-break')
     })
   ) as GateVerdict[]
   assert.ok(
@@ -831,11 +837,11 @@ test('GT-G30-01 冻结快照里有当前代码已删掉的字段 → block（mus
 })
 
 test('GT-G30-02 有版本线迁移但没有迁移说明 → block（must-fail/migration-gap）', () => {
-  const vs = g30.run(
+  const vs = contractVersionGate.run(
     base({
       stage: 'PUB',
       plan: plan({ planVersion: PLAN_VERSION, sdkVersion: SDK_VERSION }),
-      root: join(root, 'tests/fixtures/gates/g30/must-fail/migration-gap')
+      root: join(root, 'tests/fixtures/gates/contract-version/must-fail/migration-gap')
     })
   ) as GateVerdict[]
   assert.ok(
@@ -845,8 +851,8 @@ test('GT-G30-02 有版本线迁移但没有迁移说明 → block（must-fail/mi
 })
 
 test('GT-G30-02b plan 声明了旧 planVersion → block（must-fail/plan-version.json）', () => {
-  const f = fx('g30/must-fail/plan-version.json')
-  const vs = g30.run(
+  const f = fx('contract-version/must-fail/plan-version.json')
+  const vs = contractVersionGate.run(
     base({ stage: 'PUB', plan: plan({ planVersion: f.planVersion, sdkVersion: PLAN_VERSION }) })
   ) as GateVerdict[]
   assert.ok(
@@ -855,7 +861,7 @@ test('GT-G30-02b plan 声明了旧 planVersion → block（must-fail/plan-versio
   )
 })
 
-// ────────────────────────── Phase C 新增门：G25 / G29 ──────────────────────────
+// ────────────────────────── 新增门：G25 / G29 ──────────────────────────
 
 const tokensFor = {
   'color.surface': '#0f172a',
@@ -891,11 +897,11 @@ const publishReady = {
   bundleInputs: { 'shot.x@1.0.0': ['components/shots/x/src/index.ts'] }
 }
 
-test('GT-G25-01 字段无消费方 → block（tests/fixtures/gates/g25/must-fail）', () => {
-  const f = fx('g25/must-fail/no-consumer.json')
+test('GT-G25-01 字段无消费方 → block（tests/fixtures/gates/component-publication/must-fail）', () => {
+  const f = fx('component-publication/must-fail/no-consumer.json')
   const m = manifestOf(f.manifestPatch)
-  const c = compRoot('g25-fail', m, 'export default {}')
-  const vs = g25.run(
+  const c = compRoot('componentPublicationGate-fail', m, 'export default {}')
+  const vs = componentPublicationGate.run(
     base({
       stage: 'PUB',
       plan: plan({ gates: ['G25'], sdkVersion: '0.1.0' }),
@@ -908,11 +914,11 @@ test('GT-G25-01 字段无消费方 → block（tests/fixtures/gates/g25/must-fai
   assert.ok(blocked(vs), JSON.stringify(vs))
 })
 
-test('GR-G25-01 合法组件入库 → pass（tests/fixtures/gates/g25/must-pass）', () => {
-  const f = fx('g25/must-pass/ok.json')
+test('GR-G25-01 合法组件入库 → pass（tests/fixtures/gates/component-publication/must-pass）', () => {
+  const f = fx('component-publication/must-pass/ok.json')
   const m = manifestOf(f.manifestPatch)
-  const c = compRoot('g25-pass', m, 'export default {}')
-  const vs = g25.run(
+  const c = compRoot('componentPublicationGate-pass', m, 'export default {}')
+  const vs = componentPublicationGate.run(
     base({
       stage: 'PUB',
       plan: plan({ gates: ['G25'], sdkVersion: '0.1.0' }),
@@ -925,10 +931,10 @@ test('GR-G25-01 合法组件入库 → pass（tests/fixtures/gates/g25/must-pass
   assert.ok(clean(vs), JSON.stringify(vs))
 })
 
-test('GT-G29-01 库内字面色值 → block（tests/fixtures/gates/g29/must-fail）', () => {
-  const f = fx('g29/must-fail/literal.json')
-  const c = compRoot('g29-fail', manifestOf(), f.src)
-  const vs = g29.run(
+test('GT-G29-01 库内字面色值 → block（tests/fixtures/gates/theme-isolation/must-fail）', () => {
+  const f = fx('theme-isolation/must-fail/literal.json')
+  const c = compRoot('themeIsolationGate-fail', manifestOf(), f.src)
+  const vs = themeIsolationGate.run(
     base({
       stage: 'PUB',
       plan: plan({ gates: ['G29'], sdkVersion: '0.1.0' }),
@@ -940,10 +946,10 @@ test('GT-G29-01 库内字面色值 → block（tests/fixtures/gates/g29/must-fai
   assert.ok(blocked(vs), JSON.stringify(vs))
 })
 
-test('GR-G29-01 只读 token 的源码 → pass（tests/fixtures/gates/g29/must-pass）', () => {
-  const f = fx('g29/must-pass/clean.json')
-  const c = compRoot('g29-pass', manifestOf(), f.src)
-  const vs = g29.run(
+test('GR-G29-01 只读 token 的源码 → pass（tests/fixtures/gates/theme-isolation/must-pass）', () => {
+  const f = fx('theme-isolation/must-pass/clean.json')
+  const c = compRoot('themeIsolationGate-pass', manifestOf(), f.src)
+  const vs = themeIsolationGate.run(
     base({
       stage: 'PUB',
       plan: plan({ gates: ['G29'], sdkVersion: '0.1.0' }),
@@ -958,9 +964,9 @@ test('GR-G29-01 只读 token 的源码 → pass（tests/fixtures/gates/g29/must-
   )
 })
 
-test('GT-G27-01 有 diff 无报告 → block（tests/fixtures/gates/g27/must-fail）', () => {
-  const f = fx('g27/must-fail/lockfile-no-report.json')
-  const vs = g27.run(
+test('GT-G27-01 有 diff 无报告 → block（tests/fixtures/gates/dependency-regression/must-fail）', () => {
+  const f = fx('dependency-regression/must-fail/lockfile-no-report.json')
+  const vs = dependencyRegressionGate.run(
     base({
       stage: 'PUB',
       publish: {
@@ -972,9 +978,9 @@ test('GT-G27-01 有 diff 无报告 → block（tests/fixtures/gates/g27/must-fai
   assert.ok(blocked(vs), JSON.stringify(vs))
 })
 
-test('GR-G27-02 报告四类齐全 → pass（tests/fixtures/gates/g27/must-pass）', () => {
-  const f = fx('g27/must-pass/complete.json')
-  const vs = g27.run(
+test('GR-G27-02 报告四类齐全 → pass（tests/fixtures/gates/dependency-regression/must-pass）', () => {
+  const f = fx('dependency-regression/must-pass/complete.json')
+  const vs = dependencyRegressionGate.run(
     base({
       stage: 'PUB',
       publish: {
@@ -988,7 +994,7 @@ test('GR-G27-02 报告四类齐全 → pass（tests/fixtures/gates/g27/must-pass
 
 function scenario(
   name: string,
-  gate: typeof g01,
+  gate: typeof projectSchemaGate,
   setup: () => Record<string, unknown>,
   rule: string,
   status = 'block'
@@ -1012,9 +1018,9 @@ for (const [name, fields, rule] of [
 ] as const)
   scenario(
     name,
-    g01,
+    projectSchemaGate,
     () => {
-      const project = fx('g01/must-pass/ok.json')
+      const project = fx('project-schema/must-pass/ok.json')
       project.timeline[0].durationFrames = 1
       return { project: { ...project, ...fields } }
     },
@@ -1022,7 +1028,7 @@ for (const [name, fields, rule] of [
     rule === 'OK' ? 'pass' : 'block'
   )
 
-const instance = () => fx('g04/must-pass/ok.json').components[0]
+const instance = () => fx('component-integrity/must-pass/ok.json').components[0]
 const manifests = (changes: Partial<ComponentManifest> = {}) => new Map([['shot.x@1.0.0', manifestOf(changes)]])
 for (const [name, spec, value, rule] of [
   ['GT-G02-02 必填空缺', { type: 'text' }, null, 'REQUIRED'],
@@ -1035,7 +1041,7 @@ for (const [name, spec, value, rule] of [
 ] as const)
   scenario(
     name,
-    g02,
+    slotValuesGate,
     () => {
       const nested = name.startsWith('GT-G02-07')
       const components = [instance()]
@@ -1058,7 +1064,7 @@ for (const [name, token, rule] of [
 ] as const)
   scenario(
     name,
-    g03,
+    themeContractGate,
     () => ({
       root: workDirWithSeed(rule, undefined, {
         'components/themes/dark-grid/theme.json': JSON.stringify({
@@ -1072,7 +1078,7 @@ for (const [name, token, rule] of [
   )
 scenario(
   'GT-G03-04 缺消费项',
-  g03,
+  themeContractGate,
   () => ({
     plan: plan({ components: [instance()] }),
     manifestSet: manifests({ themeTokens: { consumes: ['color.missing'] } })
@@ -1081,14 +1087,14 @@ scenario(
 )
 scenario(
   'GT-G03-11 注入值不一致',
-  g03,
+  themeContractGate,
   () => ({ artifact: { themeResolved: { tokens: { 'color.surface': '#fff' } } } }),
   'G3/THEME-MISMATCH'
 )
 
 scenario(
   'GT-G04-01 五层嵌套',
-  g04,
+  componentIntegrityGate,
   () => ({
     plan: plan({
       components: Array.from({ length: 5 }, (_, i) => ({
@@ -1103,7 +1109,7 @@ scenario(
 )
 scenario(
   'GT-G04-03 禁用三维时引用 three',
-  g04,
+  componentIntegrityGate,
   () => ({
     plan: plan({ components: [instance()], renderMode: 'no-3d' }),
     manifestSet: manifests({ modality: 'three' })
@@ -1112,7 +1118,7 @@ scenario(
 )
 scenario(
   'GT-G04-05 篡改 bundle',
-  g04,
+  componentIntegrityGate,
   () => ({
     plan: plan({ components: [instance()] }),
     manifestSet: manifests(),
@@ -1123,7 +1129,7 @@ scenario(
 )
 scenario(
   'GT-G04-06 原语误用',
-  g04,
+  componentIntegrityGate,
   () => ({ plan: plan({ components: [{ ...instance(), id: 'draw.line' }] }) }),
   'G4/COMP-ID-UNRESOLVED'
 )
@@ -1134,14 +1140,14 @@ test('GT-G04-07 原子作父节点时归因到父组件', async () => {
     { ...instance(), granularity: 'atom' },
     { ...instance(), id: 'shot.child', instancePath: 'a/b', parent: 'a' }
   ]
-  const vs = await g04.run(base({ plan: plan({ components }), manifestSet: set }))
+  const vs = await componentIntegrityGate.run(base({ plan: plan({ components }), manifestSet: set }))
   assert.ok(
     vs.some((v) => v.ruleId === 'G4/COMP-DEPTH' && v.status === 'block' && v.objectId === 'shot.x@1.0.0'),
     JSON.stringify(vs)
   )
 })
 function loadedPlan(components: RenderPlan['components'], renderMode: RenderPlan['renderMode'] = 'standard') {
-  const body = fx('g04/must-pass/module.json').body
+  const body = fx('component-integrity/must-pass/module.json').body
   const closure = components.map((c) => ({ ...c, moduleDigest: sha(body), bundleFile: c.id + '.js' }))
   return {
     plan: plan({ components: closure, renderMode }),
@@ -1156,7 +1162,7 @@ function loadedPlan(components: RenderPlan['components'], renderMode: RenderPlan
 }
 scenario(
   'GR-G04-02 原子叶子',
-  g04,
+  componentIntegrityGate,
   () => ({
     ...loadedPlan([{ ...instance(), granularity: 'atom' }]),
     manifestSet: manifests({ granularity: 'atom' })
@@ -1166,15 +1172,20 @@ scenario(
 )
 scenario(
   'GR-G04-03 纯 DOM',
-  g04,
+  componentIntegrityGate,
   () => ({ ...loadedPlan([instance()], 'no-3d'), manifestSet: manifests() }),
   'G4/COMP-OK',
   'pass'
 )
-scenario('GT-G06-06 无宿主页', g06, () => ({ workDir: workDirWithSeed('missing-page') }), 'G6/HOST-NO-INDEX')
+scenario(
+  'GT-G06-06 无宿主页',
+  hostStructureGate,
+  () => ({ workDir: workDirWithSeed('missing-page') }),
+  'G6/HOST-NO-INDEX'
+)
 scenario(
   'GT-G06-07 宿主页与自报不一致',
-  g06,
+  hostStructureGate,
   () => ({
     workDir: workDirWithSeed('bad-page', '<div data-composition-id="changed"></div>'),
     artifact: {
@@ -1188,7 +1199,13 @@ scenario(
   }),
   'G6/HOST-MISMATCH'
 )
-scenario('GN-G07-03 无 lint 工具', g07, () => ({ root: workDirWithSeed('no-lint') }), 'G7/LINT-TOOL', 'not-implemented')
+scenario(
+  'GN-G07-03 无 lint 工具',
+  hostLintGate,
+  () => ({ root: workDirWithSeed('no-lint') }),
+  'G7/LINT-TOOL',
+  'not-implemented'
+)
 for (const [name, change, rule, status] of [
   ['GT-G08-01 字体未就绪', { fonts: { families: [], readyResolved: false } }, 'READY-FONTS-TIMEOUT', 'block'],
   ['GT-G08-02 未就绪承诺', { readyPromises: [{ instancePath: 'a', resolved: false }] }, 'READY-PROMISE', 'block'],
@@ -1197,7 +1214,13 @@ for (const [name, change, rule, status] of [
   ['GN-G08-05 超时', { timedOut: true }, 'READY-TIMEOUT', 'needs-evidence'],
   ['GR-G08-02 同步组件', { readyPromises: [] }, 'READY-OK', 'pass']
 ] as const)
-  scenario(name, g08, () => ({ probe: { ...fx('g08/must-pass/ok.json'), ...change } }), 'G8/' + rule, status)
+  scenario(
+    name,
+    resourceReadinessGate,
+    () => ({ probe: { ...fx('resource-readiness/must-pass/ok.json'), ...change } }),
+    'G8/' + rule,
+    status
+  )
 for (const [name, url, rule] of [
   ['GT-G09-01 外链', 'http://example.invalid/x', 'EXTERNAL'],
   ['GT-G09-02 绝对路径', '/outside', 'ESCAPE'],
@@ -1205,14 +1228,14 @@ for (const [name, url, rule] of [
 ] as const)
   scenario(
     name,
-    g09,
+    referenceClosureGate,
     () => ({ workDir: workDirWithSeed(rule, '<img src="' + url + '">') }),
     'G9/REF-' + rule,
     rule === 'OK' ? 'pass' : 'block'
   )
 scenario(
   'GT-G10-02 空间不足',
-  g10,
+  resourceBudgetGate,
   () => ({
     workDir: workDirWithSeed('disk'),
     plan: plan({
@@ -1225,10 +1248,15 @@ scenario(
   }),
   'G10/SCALE-DISK'
 )
-scenario('GT-G11-02 多工作进程未声明漂移', g11c, () => ({ argv: ['--workers=2'] }), 'G11/ENV-WORKERS-DRIFT')
+scenario(
+  'GT-G11-02 多工作进程未声明漂移',
+  captureArgumentsGate,
+  () => ({ argv: ['--workers=2'] }),
+  'G11/ENV-WORKERS-DRIFT'
+)
 scenario(
   'GT-G11-03 模式冲突',
-  g11a,
+  toolchainVersionsGate,
   () => ({ plan: plan({ renderMode: 'no-3d', components: [{ ...instance(), modality: 'three' }] }) }),
   'G11/ENV-MODE-CONFLICT'
 )
@@ -1238,14 +1266,14 @@ for (const [name, drop] of [
 ] as const)
   scenario(
     name,
-    g11c,
-    () => ({ argv: fx('g11/must-pass/ok.json').argv.filter((x: string) => x !== drop) }),
+    captureArgumentsGate,
+    () => ({ argv: fx('render-environment/must-pass/ok.json').argv.filter((x: string) => x !== drop) }),
     'G11/ENV-FLAG-MISSING'
   )
 
 scenario(
   'GR-G04-02 嵌套原子叶子',
-  g04,
+  componentIntegrityGate,
   () => {
     const set = manifests({ children: { allowedGranularity: ['atom'] } })
     set.set('atom.x@1.0.0', manifestOf({ id: 'atom.x', granularity: 'atom' }))
@@ -1277,7 +1305,7 @@ for (const [name, rules, rule, status] of [
 ] as const)
   scenario(
     name,
-    g07,
+    hostLintGate,
     () => ({
       root: executable(
         rule,
@@ -1299,7 +1327,7 @@ test('GT-G10-05 自对比需双份空间', async () => {
   const oneFrame = Math.ceil(320 * 240 * 4 * 1.05)
   const durationFrames = Math.floor((bavail * bsize * 0.75) / oneFrame)
   for (const reproStrategy of ['none', 'self-compare']) {
-    const vs = await g10.run(
+    const vs = await resourceBudgetGate.run(
       base({
         workDir,
         project: {
@@ -1320,7 +1348,7 @@ test('GT-G11-01 拒绝不匹配的浏览器版本', async () => {
   const old = process.env.HYPERFRAMES_BROWSER_PATH
   try {
     process.env.HYPERFRAMES_BROWSER_PATH = join(executable('chrome-version', 'chrome', 'Chrome 1.2.3.4'), 'chrome')
-    const vs = await g11a.run(base())
+    const vs = await toolchainVersionsGate.run(base())
     assert.ok(vs.some((v) => v.ruleId === 'G11/ENV-CHROME-VERSION' && v.status === 'block' && v.current === '1.2.3.4'))
   } finally {
     if (old === undefined) delete process.env.HYPERFRAMES_BROWSER_PATH
@@ -1334,34 +1362,39 @@ const logStage = (metaEvents: unknown[], patterns: unknown[] = []) => ({
 const completed = [{ phase: 'render', status: 'end' }]
 scenario(
   'GT-G12-02 就绪超时',
-  g12,
+  renderLogGate,
   () => logStage(completed, [{ pattern: 'sub_timeline_readiness_timeout', line: 'timeout' }]),
   'G12/LOG-READINESS-TIMEOUT'
 )
 scenario(
   'GT-G12-03 探针未结束',
-  g12,
+  renderLogGate,
   () => logStage([{ phase: 'browser_probe', status: 'start' }]),
   'G12/META-STUCK-PROBE'
 )
 scenario(
   'GT-G12-FONT 动态文本缺字即使正常退出也阻断',
-  g12,
+  renderLogGate,
   () => ({ ...logStage(completed), fontError: '__renderSdk:font-error E_FONT_GLYPH_MISSING: U+5B57' }),
   'G12/FONT-COVERAGE'
 )
-scenario('GT-G12-04 零退出码但事件报错', g12, () => logStage([{ phase: 'render', status: 'error' }]), 'G12/META-ERROR')
-scenario('GN-G12-05 缺元数据', g12, () => logStage([]), 'G12/META-MISSING', 'needs-evidence')
+scenario(
+  'GT-G12-04 零退出码但事件报错',
+  renderLogGate,
+  () => logStage([{ phase: 'render', status: 'error' }]),
+  'G12/META-ERROR'
+)
+scenario('GN-G12-05 缺元数据', renderLogGate, () => logStage([]), 'G12/META-MISSING', 'needs-evidence')
 scenario(
   'GR-G12-01 GPU stall 告警',
-  g12,
+  renderLogGate,
   () => logStage(completed, [{ pattern: 'GPU stall due to ReadPixels' }]),
   'G12/EXIT-OK',
   'pass'
 )
 scenario(
   'GR-G12-03 允许图标加载失败',
-  g12,
+  renderLogGate,
   () => logStage(completed, [{ pattern: 'Failed to load', exempted: true, line: 'favicon.ico 404' }]),
   'G12/EXIT-OK',
   'pass'
@@ -1370,20 +1403,26 @@ const sizes = (width: number, height: number, gaps: number[] = []) => ({
   plan: plan({ outputWidth: 1920, outputHeight: 1080 }),
   frameStage: { frames: { count: 24, sizes: Array.from({ length: 24 }, () => ({ width, height })), naming: { gaps } } }
 })
-scenario('GT-G14-02 输出尺寸错误', g14, () => sizes(320, 240), 'G14/FRM-SIZE')
-scenario('GT-G14-03 帧号缺失', g14, () => sizes(1920, 1080, [4]), 'G14/FRM-GAPS')
-scenario('GR-G14-02 输出与合成尺寸不同', g14, () => sizes(1920, 1080), 'G14/FRM-OK', 'pass')
+scenario('GT-G14-02 输出尺寸错误', frameIntegrityGate, () => sizes(320, 240), 'G14/FRM-SIZE')
+scenario('GT-G14-03 帧号缺失', frameIntegrityGate, () => sizes(1920, 1080, [4]), 'G14/FRM-GAPS')
+scenario('GR-G14-02 输出与合成尺寸不同', frameIntegrityGate, () => sizes(1920, 1080), 'G14/FRM-OK', 'pass')
 const timing = (totalMs: number, granularityNs = 1) => ({
   frameStage: {
     timingObserved: { intervalsMs: [40, 40], maxGapMs: 40, totalMs, granularityNs },
     timingReported: { totalMs: 1e9, maxGapMs: 1e9 }
   }
 })
-scenario('GT-G15-02 总时长超限', g15, () => timing(1e9), 'G15/STALL-TOTAL')
-scenario('GN-G15-03 粗粒度时间戳', g15, () => timing(80, 1000000), 'G15/STALL-GRANULARITY', 'needs-evidence')
-scenario('GR-G15-02 自报不影响实测', g15, () => timing(80), 'G15/STALL-OK', 'pass')
+scenario('GT-G15-02 总时长超限', renderProgressGate, () => timing(1e9), 'G15/STALL-TOTAL')
+scenario(
+  'GN-G15-03 粗粒度时间戳',
+  renderProgressGate,
+  () => timing(80, 1000000),
+  'G15/STALL-GRANULARITY',
+  'needs-evidence'
+)
+scenario('GR-G15-02 自报不影响实测', renderProgressGate, () => timing(80), 'G15/STALL-OK', 'pass')
 function colorAreas(missing = false) {
-  const f = fx('g20/must-pass/not-judged.json')
+  const f = fx('region-colors/must-pass/not-judged.json')
   const sampleRegions = ['a', 'b', 'c'].map((id) => ({ ...f.judgeable, id }))
   if (missing) sampleRegions.push({ ...f.region, expect: { kind: 'notJudged' } })
   return {
@@ -1398,11 +1437,11 @@ function colorAreas(missing = false) {
     }))
   }
 }
-scenario('GT-G20-07 缺免判理由', g20, () => colorAreas(true), 'G20/COL-NOTJUDGED-MISSING')
-scenario('GR-G20-01 三区均匹配', g20, () => colorAreas(), 'G20/COL-OK', 'pass')
+scenario('GT-G20-07 缺免判理由', regionColorsGate, () => colorAreas(true), 'G20/COL-NOTJUDGED-MISSING')
+scenario('GR-G20-01 三区均匹配', regionColorsGate, () => colorAreas(), 'G20/COL-OK', 'pass')
 scenario(
   'GT-G31-06 缺阈值时禁止标为合格',
-  g31,
+  deliveryEvidenceGate,
   () => ({
     fingerprint: { status: 'qualified' },
     priorVerdicts: [{ gateId: 'G20', ruleId: 'G20/COL-KIND-UNSUPPORTED', status: 'needs-threshold' }]
@@ -1410,7 +1449,7 @@ scenario(
   'G31/DELIVER-NEEDS-EVIDENCE'
 )
 test('GT-G31-07 强制放行缺证据的运行只可标未验证', async () => {
-  const vs = await g31.run(
+  const vs = await deliveryEvidenceGate.run(
     base({
       fingerprint: { status: 'unverified' },
       priorVerdicts: [{ gateId: 'G12', ruleId: 'G12/META-MISSING', status: 'needs-evidence' }],
@@ -1425,13 +1464,13 @@ test('GT-G31-07 强制放行缺证据的运行只可标未验证', async () => {
 
 scenario(
   'GT-G10-03 非预设缩放',
-  g10,
+  resourceBudgetGate,
   () => ({ plan: plan({ outputWidth: 1000, outputHeight: 1000 }), workDir: workDirWithSeed('size') }),
   'G10/SCALE-RESOLUTION'
 )
 scenario(
   'GR-G10-03 原尺寸非预设允许',
-  g10,
+  resourceBudgetGate,
   () => ({
     plan: plan({ compositionWidth: 1000, compositionHeight: 1000, outputWidth: 1000, outputHeight: 1000 }),
     workDir: workDirWithSeed('size-ok')
@@ -1440,12 +1479,12 @@ scenario(
   'pass'
 )
 test('GT-G07-04 宿主 lint 捕获不确定随机源', async () => {
-  const html = fx('g07/must-pass/page.html').html.replace(
+  const html = fx('host-lint/must-pass/page.html').html.replace(
     '</body>',
     '<script>document.body.style.opacity=String(Math.random())</script></body>'
   )
   const workDir = workDirWithSeed('det-random', html, { 'a.wav': 'x' })
-  const vs = await g07.run(base({ workDir }))
+  const vs = await hostLintGate.run(base({ workDir }))
   assert.ok(
     vs.some((v) => v.ruleId === 'G7/LINT-ERROR' && v.status === 'block'),
     JSON.stringify(vs)
@@ -1495,18 +1534,20 @@ test('GT-G10-04 首帧实测超预算终止子进程，保留帧与日志', asyn
 
 test('GT-G04-METADATA 直接子节点上下限、时长与缓动声明', async () => {
   const check = async (fields: object) =>
-    g04.run(base({ ...loadedPlan([instance()]), manifestSet: new Map([['shot.x@1.0.0', manifestOf(fields)]]) }))
+    componentIntegrityGate.run(
+      base({ ...loadedPlan([instance()]), manifestSet: new Map([['shot.x@1.0.0', manifestOf(fields)]]) })
+    )
   for (const [key, fields] of [
-    ['COMP-CHILDREN-COUNT', fx('g04/must-fail/metadata.json')],
+    ['COMP-CHILDREN-COUNT', fx('component-integrity/must-fail/metadata.json')],
     ['TIMING', { timing: { durationFrames: 0 } }],
     ['TIMING-EASE', { timing: { ease: ['unknown'] } }]
   ] as const)
     assert.ok((await check(fields)).some((v) => v.ruleId === 'G4/' + key && v.status === 'block'))
-  assert.ok((await check(fx('g04/must-pass/metadata.json'))).every((v) => v.status === 'pass'))
+  assert.ok((await check(fx('component-integrity/must-pass/metadata.json'))).every((v) => v.status === 'pass'))
 })
 test('GT-G14-SEED 种子声明冲突阻断，缺观测单独报告', async () => {
   const check = async (seedReads?: object[]) =>
-    g14.run(
+    frameIntegrityGate.run(
       base({
         ...sizes(1920, 1080),
         plan: plan({ components: [instance()], outputWidth: 1920, outputHeight: 1080 }),
@@ -1515,13 +1556,15 @@ test('GT-G14-SEED 种子声明冲突阻断，缺观测单独报告', async () =>
       })
     )
   const rule = 'G14/FRM-DETERMINISM'
-  assert.ok((await check(fx('g14/must-fail/seed.json'))).some((v) => v.ruleId === rule && v.status === 'block'))
+  assert.ok(
+    (await check(fx('frame-integrity/must-fail/seed.json'))).some((v) => v.ruleId === rule && v.status === 'block')
+  )
   assert.ok((await check()).some((v) => v.ruleId === rule && v.status === 'needs-evidence'))
-  assert.ok(!(await check(fx('g14/must-pass/seed.json'))).some((v) => v.ruleId === rule))
+  assert.ok(!(await check(fx('frame-integrity/must-pass/seed.json'))).some((v) => v.ruleId === rule))
 })
 
 test('UT-FIX-01 宿主真实 trace 与构造错误分别验证', () => {
-  const f = fx('g12/positive-log.json')
+  const f = fx('render-log/positive-log.json')
   assert.equal(
     f.version,
     JSON.parse(readFileSync('package-lock.json', 'utf8')).packages['node_modules/hyperframes'].version
@@ -1544,7 +1587,7 @@ test('GT-G04-MAX 直接子节点超限并附加所属组件的修复说明', asy
       failureHints: { G4: 'check the child list' }
     })
   })
-  const hit = (await g04.run(ctx)).find((v) => v.ruleId === 'G4/COMP-CHILDREN-COUNT')
+  const hit = (await componentIntegrityGate.run(ctx)).find((v) => v.ruleId === 'G4/COMP-CHILDREN-COUNT')
   assert.ok(hit)
   assert.equal(hit.status, 'block')
   assert.match(applyFailureHint(ctx, hit).remediation ?? '', /check the child list/)

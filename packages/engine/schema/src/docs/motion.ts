@@ -1,5 +1,5 @@
 /**
- * MotionDoc（D4）：单目标关键帧包，是 authoring `motionSolve` 的输入形态。
+ * MotionDoc：单目标关键帧包，是 authoring `motionSolve` 的输入形态。
  *
  * 与 TimelineDoc 的分工（不合并的理由）：TimelineDoc 是**资产侧**（轨道 + 槽位绑定 + 片段），
  * 一份时间线要能绑到不同实例；MotionDoc 是**值侧**（目标名 → 关键帧曲线），
@@ -43,7 +43,7 @@ export const motionDocSchema = z.strictObject({
   kind: z.literal('motion'),
   id: z.string().min(1),
   schemaVersion: schemaVersionSchema,
-  // 铁律 3（设计稿 §2.8.2）：资产文档**必带** variants —— 允许空对象 {}，但不许省字段。
+  // 铁律 3：资产文档**必带** variants —— 允许空对象 {}，但不许省字段。
   // 省字段会让「这份文档没有变体」与「作者忘了写」不可区分，V 集合也就无从取数。
   variants: variantsSchema,
   fps: z.number().positive().optional(),

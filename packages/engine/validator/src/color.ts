@@ -1,4 +1,4 @@
-/** Convert supported theme token literals to the RGB form consumed by G20. */
+/** Convert supported theme token literals to the RGB form consumed by 区域颜色. */
 export function tokenToRgb(tokens: Record<string, string>, token: string): { r: number; g: number; b: number } | null {
   const value = tokens[token]
   if (!value) return null

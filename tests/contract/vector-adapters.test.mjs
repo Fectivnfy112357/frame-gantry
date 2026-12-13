@@ -1,0 +1,134 @@
+import assert from 'node:assert/strict'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { homedir } from 'node:os'
+import { findCaptureBrowser } from '../../packages/engine/runtime/src/render-env.ts'
+import { test } from 'node:test'
+import { build } from 'esbuild'
+import { PNG } from 'pngjs'
+import puppeteer from 'puppeteer-core'
+
+const out = process.env.VECTOR_TEST_OUTPUT
+const chrome = findCaptureBrowser(process.env, homedir())
+assert.ok(chrome, 'capture browser required for adapter contract tests')
+
+async function capture(contents, name) {
+  const { outputFiles } = await build({
+    stdin: { contents, resolveDir: process.cwd() },
+    bundle: true,
+    write: false,
+    platform: 'browser'
+  })
+  const browser = await puppeteer.launch({
+    executablePath: chrome,
+    args: [
+      '--no-sandbox',
+      '--disable-dev-shm-usage',
+      '--use-angle=swiftshader',
+      '--enable-unsafe-swiftshader',
+      '--force-color-profile=srgb'
+    ]
+  })
+  try {
+    const page = await browser.newPage()
+    await page.setViewport({ width: 96, height: 64, deviceScaleFactor: 1 })
+    await page.setContent('<body style="margin:0;display:flex">')
+    await page.addScriptTag({ content: outputFiles[0].text })
+    await page.waitForFunction(() => Boolean(window.vectorReady), { timeout: 5000 })
+    assert.equal(await page.evaluate(() => window.vectorReady), 'ok')
+    const shot = await page.screenshot({ type: 'png' })
+    if (out) {
+      mkdirSync(out, { recursive: true })
+      writeFileSync(join(out, name + '.png'), shot)
+    }
+    return PNG.sync.read(Buffer.from(shot))
+  } finally {
+    await browser.close()
+  }
+}
+const px = (png, x, y) => Array.from(png.data.subarray((y * png.width + x) * 4, (y * png.width + x) * 4 + 3))
+
+test('CT Pixi 和 Three 真消费透明矢量层，保留洞、裁剪、弧和渐变', async () => {
+  const png = await capture(
+    "import * as P from 'pixi.js';import * as T from 'three';" +
+      "import {pathAtom,annularAtom} from './packages/engine/compiler/src/adapters/vector-atom.ts';" +
+      "import {pixiVectorLayer,threeVectorLayer} from './packages/engine/compiler/src/adapters/vector-surface.ts';" +
+      "(async()=>{const a=pathAtom({contours:[[[2,2],[42,2],[42,58],[2,58]],[[16,20],[30,20],[30,44],[16,44]]],closed:true,fill:'#ff0000'});" +
+      "const b=annularAtom({center:[24,32],radius:5,inner:2,sweep:360,fill:'#ffffff'}); const g=pathAtom({contours:[[[8,47],[40,47],[40,54],[8,54]]],closed:true,fill:{kind:'linear',from:[8,47],to:[40,47],stops:[{at:0,color:'#ff0000'},{at:1,color:'#0000ff'}]}});" +
+      'const input={width:48,height:64,atoms:[a,b,g],clip:[8,8,32,48]};' +
+      'const p=new P.Application({width:48,height:64,antialias:false,resolution:1,autoStart:false,backgroundColor:0x102030});document.body.append(p.view);const pl=await pixiVectorLayer(P,input);p.stage.addChild(pl.object);p.render();' +
+      "const t=new T.WebGLRenderer({antialias:false,preserveDrawingBuffer:true});t.setSize(48,64);t.setPixelRatio(1);document.body.append(t.domElement);const s=new T.Scene();s.background=new T.Color('#102030');const c=new T.OrthographicCamera(-24,24,32,-32,0.1,10);c.position.z=2;const tl=await threeVectorLayer(T,input);s.add(tl.object);t.render(s,c);})().then(()=>window.vectorReady='ok',e=>window.vectorReady=String(e));",
+    'vector-pixi-three'
+  )
+  for (const o of [0, 48]) {
+    assert.deepEqual(px(png, o + 10, 12), [255, 0, 0])
+    assert.deepEqual(px(png, o + 20, 23), [16, 32, 48])
+    assert.deepEqual(px(png, o + 5, 12), [16, 32, 48])
+    assert.deepEqual(px(png, o + 27, 32), [255, 255, 255])
+    assert.deepEqual(px(png, o + 24, 32), [16, 32, 48])
+    assert.ok(px(png, o + 10, 50)[0] > px(png, o + 36, 50)[0] && px(png, o + 10, 50)[2] < px(png, o + 36, 50)[2])
+  }
+})
+
+test('CT-VECTOR-PIXI-01 Pixi 挂载锚点连线，整层遮罩只保留中段', async () => {
+  const png = await capture(
+    `
+ import * as PIXI from 'pixi.js'
+ import {installPixiRuntime} from './packages/engine/compiler/src/adapters/pixi-page.ts'
+ ;(async()=>{
+ const api=installPixiRuntime({PIXI,document}).create(document.body,{width:96,height:64,tokens:{ink:'#ff0000'}})
+ const route={panels:[{name:'left',x:0,y:22,w:12,h:20},{name:'right',x:84,y:22,w:12,h:20}],from:{panel:'left',edge:'east',t:.5},to:{panel:'right',edge:'west',t:.5}}
+ await api.vectorLayer({width:96,height:64,atoms:[{kind:'route',route,stroke:{token:'ink',width:8}}],mask:[{kind:'arc',center:[48,32],radius:16,sweep:360,fill:{kind:'solid',token:'ink'}}]})
+ api.render(0)
+ })().then(()=>window.vectorReady='ok',e=>window.vectorReady=String(e))
+ `,
+    'pixi-route'
+  )
+  assert.deepEqual(px(png, 48, 32), [255, 0, 0])
+  assert.deepEqual(px(png, 20, 32), [255, 255, 255])
+  assert.deepEqual(px(png, 48, 20), [255, 255, 255])
+})
+
+test('CT-VECTOR-SEEK-01 Pixi 与 three 同步重绘粒子与弧长标记，逆向 seek 保留动态遮罩', async () => {
+  const png = await capture(
+    `
+ import * as PIXI from 'pixi.js'
+ import * as THREE from 'three'
+ import {installPixiRuntime} from './packages/engine/compiler/src/adapters/pixi-page.ts'
+ import {installThreeRuntime} from './packages/engine/compiler/src/adapters/three-page.ts'
+ ;(async()=>{
+ const cfg={width:48,height:64,tokens:{ink:'#ff0000'},clearColor:'#000000',instancePath:'a',material:{clearcoat:null,transmission:null,ior:null,roughness:.5,metalness:0},post:{enabled:false,bloom:{threshold:1,strength:0},grain:0,vignette:0},shadows:{enabled:false},camera:{position:[0,0,32],lookAt:[0,0,0],near:.1,far:100,fov:90}}
+ const pixi=installPixiRuntime({PIXI,document}).create(document.body,cfg)
+ const three=installThreeRuntime({THREE,document,console}).create(document.body,cfg)
+ const fill={kind:'solid',token:'ink'}
+ const marker={kind:'marker',points:[[8,16],[40,16]],radius:6,fill}
+ const particles={kind:'particles',field:{count:1,originX:8,originY:48,velocityX:8,velocityY:0,jitter:0,seed:3,gravity:0,lifeFrames:100},radius:6,fill}
+ for(const api of [pixi,three]){
+ await api.vectorLayer({width:48,height:64,atoms:[marker,particles],mask:[{...marker,radius:4},{kind:'arc',center:[24,48],radius:22,sweep:360,fill}]},{fps:24,frames:5})
+ api.render(4);api.render(0);api.render(1.5)
+ }
+ })().then(()=>window.vectorReady='ok',e=>window.vectorReady=String(e))
+ `,
+    'vector-seek'
+  )
+  for (const offset of [0, 48])
+    for (const y of [16, 48]) {
+      assert.deepEqual(px(png, offset + 20, y), [255, 0, 0])
+      for (const x of [8, 40]) assert.notDeepEqual(px(png, offset + x, y), [255, 0, 0])
+    }
+})
+test('CT 盒体积分随遮挡截断，世界线网可见', async () => {
+  const png = await capture(
+    "import * as T from 'three';import {attachBoxEffects} from './packages/engine/compiler/src/adapters/box-effects.ts';" +
+      "try{const r=new T.WebGLRenderer({antialias:false,preserveDrawingBuffer:true});r.setPixelRatio(1);r.setSize(96,64);document.body.append(r.domElement);const scene=new T.Scene();scene.background=new T.Color('#000000');const c=new T.OrthographicCamera(-3,3,2,-2,0.1,20);c.position.z=8;" +
+      "const f=attachBoxEffects(T,{view:[-3,-2,3,2],eyeZ:8,far:20,volume:{min:[-2,-1,-1],max:[2,1,1],density:0.7,color:'#ff0000'},occluder:{min:[-0.5,-0.45,0.4],max:[0.5,0.45,0.6],color:'#000000'},wire:{min:[-2.5,-1.5,-1],max:[2.5,1.5,0],color:'#00ff00'}});scene.add(f.object);r.render(scene,c);window.vectorReady='ok';}catch(e){window.vectorReady=String(e)}",
+    'three-volume-wire'
+  )
+  assert.deepEqual(px(png, 4, 32), [0, 0, 0])
+  const full = px(png, 25, 32)[0],
+    blocked = px(png, 48, 32)[0]
+  assert.ok(full > blocked && blocked > 0, 'volume accumulates only until opaque box front')
+  let green = 0
+  for (let y = 6; y < 10; y++) for (let x = 10; x < 86; x++) if (px(png, x, y)[1] > 200) green++
+  assert.ok(green > 20, 'visible native line geometry')
+})

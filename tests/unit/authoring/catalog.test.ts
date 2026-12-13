@@ -21,10 +21,7 @@ test('UT-AUTHORING-049 ModelDoc 工具名单只从 MEMBER_NAMES 派生并经 ven
 })
 
 /**
- * 包形态与 32 成员清单（计划 §5.3 D1、§5.5「包形态不超限」、§7.2 名字表；EXT-08 新增 anchor.route）。
- *
- * 这条用例同时是 K-1 三组合并的登记处：合并后的名字必须**消失**在成员表里，
- * 且被合并方的能力必须能从保留名进得去（否则不是合并，是删除）。
+ * 核对公开成员、组合求解器、依赖边界与可组合的绘制行为。
  */
 
 test('UT-AUTHORING-000 包形态：5 个导出、5 个子目录、32 成员、单文件 ≤400 行、跨族依赖 <3', () => {
@@ -34,8 +31,8 @@ test('UT-AUTHORING-000 包形态：5 个导出、5 个子目录、32 成员、�
     ['authoring', 'cameraSolve', 'motionSolve', 'shapeSolve', 'stageAssemble'],
     '包根恰好 5 个运行期导出；checkDoc 仅由 SDK 提供'
   )
-  // P4 文档消费者：32 个求解成员之外，命名空间另有 4 个文档入口与 meta。
-  // 它们**不进** MEMBER_NAMES 与 catalog.json——§7.2 的是求解函数口径。
+  // 文档消费者：32 个求解成员之外，命名空间另有 4 个文档入口与 meta。
+  // 它们**不进** MEMBER_NAMES 与 catalog.json，这里只列基础求解函数。
   const docConsumers = ['doc.character', 'doc.timeline', 'doc.camera', 'doc.subject', 'meta']
   assert.equal(Object.keys(authoring).length, 32 + docConsumers.length, '命名空间 = 32 求解 + 4 文档消费者 + meta')
   for (const name of MEMBER_NAMES) assert.ok(name in authoring, name + ' 必须在命名空间上')
@@ -62,7 +59,7 @@ test('UT-AUTHORING-000 包形态：5 个导出、5 个子目录、32 成员、�
     assert.ok(lines <= 400, file.replace(pkgRoot + '/', '') + ' 有 ' + lines + ' 行，超过 400 行上限')
   }
 
-  // 跨族依赖：只允许 schema 与 det（设计 §2.3 的 schema → det → authoring）
+  // 跨族依赖：只允许 schema 与 det
   const families = new Set<string>()
   for (const file of files) {
     for (const m of readFileSync(file, 'utf8').matchAll(/from '(@framegantry\/[a-z-]+)/g)) families.add(m[1] as string)
@@ -113,7 +110,7 @@ test('UT-AUTHORING-000b 32 成员的参数面/默认值/错误码齐全，catalo
     members: Array<Record<string, unknown>>
   }
   // 逐字段比对，而不是只比数量/名字：`params`/`defaults`/`errors` 任一漂移都必须红，
-  // 否则 describe（P5）读到的是过期参数面而没人知道。
+  // 否则 describe读到的是过期参数面而没人知道。
   const projected = entries.map((e) => ({
     name: e.name,
     dir: e.dir,
@@ -127,8 +124,8 @@ test('UT-AUTHORING-000b 32 成员的参数面/默认值/错误码齐全，catalo
   assert.deepEqual(generated.members, projected, '生成物必须逐字段等于源码（改源码后跑 npm run authoring:catalog）')
 })
 
-test('UT-AUTHORING-000c K-1 三组合并：被合并的名字消失、能力仍在保留名里', () => {
-  // G-1 form.bezier → form.path（bezier 分支）
+test('UT-AUTHORING-000c 曲线、描边和相机轨迹均由对应的通用入口提供', () => {
+  // form.bezier → form.path（bezier 分支）
   assert.equal(Object.keys(authoring).includes('form.bezier'), false)
   const viaBezier = authoring['form.path']({
     bezier: {
@@ -142,7 +139,7 @@ test('UT-AUTHORING-000c K-1 三组合并：被合并的名字消失、能力仍�
     }
   })
   assert.equal(viaBezier.points.length, 5, 'form.path 的 bezier 分支承担原 form.bezier')
-  // G-2 cel.outline → form.offset（stroke 模式）
+  // cel.outline → form.offset（stroke 模式）
   assert.equal(Object.keys(authoring).includes('cel.outline'), false)
   const stroke = authoring['form.offset']({
     path: [
@@ -155,7 +152,7 @@ test('UT-AUTHORING-000c K-1 三组合并：被合并的名字消失、能力仍�
     role: 'shadow'
   })
   assert.equal(stroke.mode, 'stroke', 'form.offset 的 stroke 模式承担原 cel.outline')
-  // G-3 camera.at → camera.path（s 为归一化弧长）
+  // camera.at → camera.path（s 为归一化弧长）
   assert.equal(Object.keys(authoring).includes('camera.at'), false)
   const pose = authoring['camera.path']({
     spline: {

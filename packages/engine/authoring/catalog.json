@@ -2410,7 +2410,7 @@
     {
       "name": "camera.path",
       "dir": "motion",
-      "summary": "样条 + look-at → 弧长位姿（唯一一张 3D 弧长表；K-1 的 G-3 与 camera.at 合并）",
+      "summary": "根据样条和注视目标按归一化弧长求相机位姿",
       "level": "L1",
       "since": "0.1.0",
       "params": {

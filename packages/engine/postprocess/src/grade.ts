@@ -3,14 +3,14 @@ import { join } from 'node:path'
 import { mustRun } from './ffmpeg.ts'
 
 /**
- * 全片调色（QP3-03 的「film」作用层）：对**已落盘的整片帧序列**按 .cube 做一次 LUT。
+ * 全片调色：对**已落盘的整片帧序列**按 .cube 做一次 LUT。
  *
  * 为什么必须显式声明 includesDisplayReference：
  * 这一步作用在扁平帧上，UI、字幕、视频层与场景**一起**被改色。它和「仅场景」
  * 是两种不同的承诺，所以不声明就拒绝——不允许把一次全片调色说成场景调色。
  *
  * 为什么用 ffmpeg 的 lut3d 而不是在 Node 里解 PNG：生产包不带 PNG 解码器；
- * 引入一个解码器等于为一个可选步骤加一条长期依赖（G27 的门槛）。
+ * 引入一个解码器等于为一个可选步骤加一条长期依赖（依赖回归 的门槛）。
  * 数值一致性由测试对着 TS 侧的三线性参考逐格核对，而不是靠「相信 ffmpeg」。
  */
 export interface FrameGradeOptions {

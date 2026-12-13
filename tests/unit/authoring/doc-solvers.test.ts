@@ -10,7 +10,7 @@ import {
 } from '../../../packages/engine/authoring/src/levels.ts'
 
 /**
- * D5：三级求解契约与预算。
+ * 三级求解契约与预算。
  *
  * 这一组用例判的是**语义**，不是数字：预算数值可调，但三个出口必须能判——
  *  `baked`（未降级）/ `keyframes`（显式降级 + 误差上限）/ 抛错（明确拒绝）。

@@ -35,7 +35,7 @@ export function ruleId(gateId: string, category: string, detail: string): string
 
 const BANNED_REMEDIATION = ['please check', 'fix the issue', '检查一下']
 
-/** §2.1：block 必须有 remediation，且不得是无对象短语。 */
+/**block 必须有 remediation，且不得是无对象短语。 */
 export function assertRemediation(v: GateVerdict): void {
   if (v.status !== 'block') return
   const r = (v.remediation ?? '').trim().toLowerCase()
@@ -46,7 +46,7 @@ export function assertRemediation(v: GateVerdict): void {
 }
 
 /**
- * §2.2 模板：current 超 64 字符截断为「前 61 字符…(len=N)」，对象型值先 stableStringify。
+ *模板：current 超 64 字符截断为「前 61 字符…(len=N)」，对象型值先 stableStringify。
  * 禁止出现 [object Object]。
  */
 export function formatValue(v: string | undefined): string {

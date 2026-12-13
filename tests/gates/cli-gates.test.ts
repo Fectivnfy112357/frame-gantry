@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { g01 } from '../../packages/engine/gates/src/pre/g01-schema.ts'
+import { projectSchemaGate } from '../../packages/engine/gates/src/pre/project-schema.ts'
 const root = fileURLToPath(new URL('../../', import.meta.url))
 for (const [id, file, status] of [
   ['GT-G01-01', 'must-fail/odd-width', 'block'],
@@ -12,21 +12,21 @@ for (const [id, file, status] of [
   ['UT-CLI-01', 'must-fail/unknown-field', 'block']
 ] as const) {
   test(id + ' G1 ' + file, async () => {
-    const project = JSON.parse(readFileSync(join(root, 'tests/fixtures/gates/g01', file + '.json'), 'utf8'))
-    const verdicts = await g01.run({ project } as never)
+    const project = JSON.parse(readFileSync(join(root, 'tests/fixtures/gates/project-schema', file + '.json'), 'utf8'))
+    const verdicts = await projectSchemaGate.run({ project } as never)
     assert.ok(verdicts.some((v) => v.status === status))
   })
 }
 test('GR-G06-01 六条标记齐全的宿主页 → rescan 通过；GT-G06-01/03 反例被识别', async () => {
-  const { rescanHostHtml } = await import('@framegantry/gates/pre/g06-host')
-  const okDir = join(root, 'out/gates/g06-pass')
-  const failDir = join(root, 'out/gates/g06-fail')
+  const { rescanHostHtml } = await import('@framegantry/gates/pre/host-structure')
+  const okDir = join(root, 'out/gates/hostStructureGate-pass')
+  const failDir = join(root, 'out/gates/hostStructureGate-fail')
   // mkdir 不启动渲染，不必占渲染槽位
   mkdirSync(okDir, { recursive: true })
   mkdirSync(failDir, { recursive: true })
   const fs = await import('node:fs')
-  fs.copyFileSync(join(root, 'tests/fixtures/gates/g06/must-pass/ok.html'), join(okDir, 'index.html'))
-  fs.copyFileSync(join(root, 'tests/fixtures/gates/g06/must-fail/no-root.html'), join(failDir, 'index.html'))
+  fs.copyFileSync(join(root, 'tests/fixtures/gates/host-structure/must-pass/ok.html'), join(okDir, 'index.html'))
+  fs.copyFileSync(join(root, 'tests/fixtures/gates/host-structure/must-fail/no-root.html'), join(failDir, 'index.html'))
   const ok = rescanHostHtml(okDir)
   assert.equal(ok.rootCount, 1)
   assert.equal(ok.timelineRegistryShape, 'object')
@@ -34,14 +34,17 @@ test('GR-G06-01 六条标记齐全的宿主页 → rescan 通过；GT-G06-01/03 
   const bad = rescanHostHtml(failDir)
   assert.equal(bad.rootCount, 0)
 
-  const arrDir = join(root, 'out/gates/g06-array')
+  const arrDir = join(root, 'out/gates/hostStructureGate-array')
   mkdirSync(arrDir, { recursive: true })
-  fs.copyFileSync(join(root, 'tests/fixtures/gates/g06/must-fail/timeline-array.html'), join(arrDir, 'index.html'))
+  fs.copyFileSync(
+    join(root, 'tests/fixtures/gates/host-structure/must-fail/timeline-array.html'),
+    join(arrDir, 'index.html')
+  )
   assert.equal(rescanHostHtml(arrDir).timelineRegistryShape, 'array')
 })
 
 test('GT/GR-G18 fixture 数据被门禁真实消费（identical → block，distinct → pass）', async () => {
-  const { g18 } = await import('@framegantry/gates/post/g18-black')
+  const { frameContinuityGate } = await import('@framegantry/gates/post/frame-continuity')
   const { DEFAULT_THRESHOLDS } = await import('@framegantry/schema')
   const mkCtx = (n: number, identical: boolean, declared?: number) => ({
     plan: {
@@ -104,7 +107,7 @@ test('GT/GR-G18 fixture 数据被门禁真实消费（identical → block，dist
     },
     manifestSet: new Map(),
     root,
-    workDir: join(root, 'out/gates/g18'),
+    workDir: join(root, 'out/gates/frame-continuity'),
     overrides: { forced: [], waivers: [], envDrift: false },
     frameStats: Array.from({ length: n }, (_, i) => ({
       frame: i,
@@ -115,13 +118,13 @@ test('GT/GR-G18 fixture 数据被门禁真实消费（identical → block，dist
       diffPrev: 0
     }))
   })
-  const identical = readFileSync(join(root, 'tests/fixtures/gates/g18/must-fail/still.json'), 'utf8')
+  const identical = readFileSync(join(root, 'tests/fixtures/gates/frame-continuity/must-fail/still.json'), 'utf8')
   assert.match(identical, /identical/)
-  const blocked = g18.run(mkCtx(12, true) as never) as Array<{ ruleId: string; status: string }>
+  const blocked = frameContinuityGate.run(mkCtx(12, true) as never) as Array<{ ruleId: string; status: string }>
   assert.ok(blocked.some((v) => v.ruleId === 'G18/DFR-EXCEEDED' && v.status === 'block'))
-  const passed = g18.run(mkCtx(12, false) as never) as Array<{ ruleId: string; status: string }>
+  const passed = frameContinuityGate.run(mkCtx(12, false) as never) as Array<{ ruleId: string; status: string }>
   assert.ok(passed.every((v) => v.status === 'pass'))
-  const declared = g18.run(mkCtx(12, true, 12) as never) as Array<{ ruleId: string; status: string }>
+  const declared = frameContinuityGate.run(mkCtx(12, true, 12) as never) as Array<{ ruleId: string; status: string }>
   // 声明上限 12、实际 11 次重复 → 不阻断；但已到 80% 预警线，会出现 DFR-NEAR-LIMIT warn
   assert.ok(!declared.some((v) => v.status === 'block'), '合法静态镜头靠声明通过（GR-G18-01）')
   assert.ok(

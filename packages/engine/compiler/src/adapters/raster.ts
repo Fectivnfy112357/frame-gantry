@@ -1,12 +1,12 @@
 /**
- * 栅格通道的接线（§4.3 C3：本文件只做接线，实现在 @framegantry/raster）。
+ * 栅格通道的接线（C3：本文件只做接线，实现在 @framegantry/raster）。
  *
  * 分工：
  *  - 实现在 packages/engine/raster（图像容器、网格、采样、限色、阈值、抖动、网点、通道、扫描线、颗粒、场）；
  *  - 页面侧 API 由 adapters/raster-page.ts 组装成 window.__renderSdkRaster.api；
  *  - 宿主把它注入 extras.raster / ctx.raster，组件因此不需要（也不允许）import 任何 packages/*。
  *
- * 面板口径（§4.3 C4）：节点 rect 或整帧，
+ * 面板口径：节点 rect 或整帧，
  * 组件不持有任何绝对面板常量。
  */
 import type {

@@ -4,7 +4,7 @@ import { RefuseError, readCaptureCredential, sha256Hex } from '@framegantry/sche
 import type { BuildArtifact, CaptureCredential, CredentialMismatch, RenderPlan } from '@framegantry/schema'
 
 /**
- * 捕获接纳与分片续渲的凭据校验（QP2-03，runtime 侧）。
+ * 捕获接纳与分片续渲的凭据校验。
  *
  * 权威在编译产物：runtime 只做两件事——
  *  1 接纳（admitCapture）：凭据必须存在，且盘上能重算的每一面都要与凭据一致；
@@ -107,7 +107,7 @@ export function recomputeCaptureFacets(
   // {logicalPath, sha256, bytes}——两个组件声明同一条逻辑路径（比如都写 assets/kart.model.json）
   // 且字节不同时，按 logicalPath 取第一条会把另一条判成「被替换」，整片被拒。
   // 这里改成：每条封存资产必须能匹配到一条同 logicalPath、同 sha、同 bytes 的文件（每条文件只能被认领一次），
-  // 再核对盘上字节没变。**没有给封存结构加字段**（那也是 QP2 已签的类型）。
+  // 再核对盘上字节没变。**没有给封存结构加字段**（那也是 已签的类型）。
   // 错误面只标一次 assets/ 前缀：logicalPath 本身可能就写成 assets/xxx。
   const assetFacet = (logicalPath: string): string =>
     logicalPath.startsWith('assets/') ? logicalPath : 'assets/' + logicalPath
@@ -178,7 +178,7 @@ export type SegmentReuseReason =
   | 'credential'
   | 'frames'
   | 'env'
-  /** EXT-04：层集合／页摘要或任一份分层帧对不上（含「这次要分层、旧段没有」） */
+  /** 层集合／页摘要或任一份分层帧对不上（含「这次要分层、旧段没有」） */
   | 'layers'
 
 export interface SegmentMetaLike {
@@ -186,9 +186,9 @@ export interface SegmentMetaLike {
   credentialDigest?: string
   frames?: number
   env?: unknown
-  /** EXT-04：分段时的层集合与页摘要（图层计划摘要）；没有分层时缺省 */
+  /** 分段时的层集合与页摘要（图层计划摘要）；没有分层时缺省 */
   layerPlanDigest?: string
-  /** EXT-04：每层落盘的帧数（键 = 层标识） */
+  /** 每层落盘的帧数（键 = 层标识） */
   layerFrames?: Record<string, number>
 }
 
@@ -203,13 +203,13 @@ export function segmentReuseVerdict(input: {
   frames: number
   present: number
   /**
-   * EXT-04：本次的图层计划摘要。缺省（undefined）= 本次不分层，且与旧段元数据逐字兼容；
+   * 本次的图层计划摘要。缺省（undefined）= 本次不分层，且与旧段元数据逐字兼容；
    * 给了 null 表示「本次明确不分层」——此时旧段若带分层，也不续用。
    */
   layerPlanDigest?: string | null
-  /** EXT-04：盘上每层的帧数（只在本层集合内）；缺省视为没有分层产物。 */
+  /** 盘上每层的帧数（只在本层集合内）；缺省视为没有分层产物。 */
   layerPresent?: Record<string, number> | null
-  /** EXT-04：本次绑定要求的层标识；给了就要求盘上/元数据里的键集合与它完全一致。 */
+  /** 本次绑定要求的层标识；给了就要求盘上/元数据里的键集合与它完全一致。 */
   layerIds?: readonly string[]
 }): { reuse: boolean; reason: SegmentReuseReason } {
   const { meta } = input
@@ -257,7 +257,7 @@ export function assertCaptureArgv(
   artifact: BuildArtifact,
   argv: readonly string[],
   /**
-   * EXT-04：产物绑定的**分层合成页**。它们与整片页同属这份产物（同一批脚本/资产/主题），
+   * 产物绑定的**分层合成页**。它们与整片页同属这份产物（同一批脚本/资产/主题），
    * 只是「显示哪一层」不同；不在这个白名单里的页面仍然被拒绝。
    */
   layerCompositions: readonly string[] = []

@@ -3,7 +3,7 @@
  *
  * 约定：2D、y 轴向上、单位为 design-space 的一格；比例一律相对身高（1 = 全身高）。
  * 「比例参数」是作者面最重要的表达力：图形作者写的是「七头身」「肩宽 0.24」，
- * 不是一串坐标——这条约定让 D4 的 CharacterDoc 可以只存比例表。
+ * 不是一串坐标——这条约定让 CharacterDoc 可以只存比例表。
  */
 import { fail } from '../errors.ts'
 import { rad, type Poly, type Pt } from '../types.ts'

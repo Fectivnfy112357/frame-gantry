@@ -1,14 +1,4 @@
-/**
- * 组件验收片（每批 2 段，按需跑：npm run evidence:acceptance）。
- *
- * 设计 §9.3 要求「每批按通用形态选 2–3 个用法各出一段验收片」。既有证据只有契约矩阵
- * （两套主题 × 两种题材的裁决）与单帧目检，没有成片。本脚本用产品自己的 mp4 出片链路
- * （--format mp4）渲染，再把片子里三张关键帧解回来算 sha256——验收有实物，不是只有断言。
- *
- * 为什么独立脚本：10 段真渲染进 test:gates 会把门禁从分钟级推到十几分钟，而验收片是
- * 批次级留痕，不需要每次 CI 重出。片子在 out/acceptance-clips/（不进版本库），
- * 报告落在 components/registry/acceptance-clips.json（只存元数据与哈希，不含大文件）。
- */
+/** 用实际编码链路生成组件样片，再解码关键帧记录摘要。仅在明确需要样片时执行。 */
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -20,9 +10,9 @@ const OUT = 'out/acceptance-clips'
 const FPS = 24
 const FRAMES = 48
 // 画幅跟组件自己的验收采样区域走：区域是按绝对矩形声明的，画幅小于区域的右/下边界时
-// G20 会报 COL-EFFECT-BOUNDS（设计 §10.2「区域必须完全落在合成画面内」）。
+// G20 会报 COL-EFFECT-BOUNDS（「区域必须完全落在合成画面内」）。
 // dom 组件在 320x240 就够；栅格与三维组件的区域到 440x280 / 620x340，必须用 640x360
-// ——与契约矩阵（phaseP5b）用的画幅一致。
+// ——与契约矩阵用的画幅一致。
 const DEFAULT_WIDTH = 320
 const DEFAULT_HEIGHT = 240
 const LARGE_WIDTH = 640
@@ -31,35 +21,35 @@ const LARGE_HEIGHT = 360
 /** 五批各选 2 个代表性用法：覆盖版式 / 界面物料 / 栅格原子 / 三维镜头 / 动效与游戏读数。 */
 const ENTRIES = [
   {
-    batch: '批一 版式与叙事',
+    batch: '版式与叙事',
     id: 'b1-title-card',
     component: 'layout.title-card',
     theme: 'dark-grid',
     slots: { title: 'Frame Gantry', kicker: 'render sdk' }
   },
   {
-    batch: '批一 版式与叙事',
+    batch: '版式与叙事',
     id: 'b1-line-series',
     component: 'dataviz.line-series',
     theme: 'light-editorial',
     slots: { series: [0.15, 0.4, 0.28, 0.62, 0.5, 0.82, 0.7, 0.95] }
   },
   {
-    batch: '批二 界面物料',
+    batch: '界面物料',
     id: 'b2-window',
     component: 'layout.window',
     theme: 'dark-grid',
     slots: { title: 'build log', status: 'running' }
   },
   {
-    batch: '批二 界面物料',
+    batch: '界面物料',
     id: 'b2-chat-panel',
     component: 'layout.chat-panel',
     theme: 'light-editorial',
     slots: { sender: 'guest', message: 'acceptance clip for batch two' }
   },
   {
-    batch: '批三 栅格与印刷',
+    batch: '栅格与印刷',
     id: 'b3-halftone',
     component: 'atom.halftone',
     theme: 'dark-grid',
@@ -68,7 +58,7 @@ const ENTRIES = [
     slots: {}
   },
   {
-    batch: '批三 栅格与印刷',
+    batch: '栅格与印刷',
     id: 'b3-crt',
     component: 'atom.crt',
     theme: 'dark-grid',
@@ -77,7 +67,7 @@ const ENTRIES = [
     slots: {}
   },
   {
-    batch: '批四 三维对象与镜头',
+    batch: '三维对象与镜头',
     id: 'b4-product-stage',
     component: 'shot.product-stage',
     theme: 'dark-grid',
@@ -86,7 +76,7 @@ const ENTRIES = [
     slots: {}
   },
   {
-    batch: '批四 三维对象与镜头',
+    batch: '三维对象与镜头',
     id: 'b4-terrain-flyover',
     component: 'shot.terrain-flyover',
     theme: 'light-editorial',
@@ -95,14 +85,14 @@ const ENTRIES = [
     slots: {}
   },
   {
-    batch: '批五 动效与游戏画面',
+    batch: '动效与游戏画面',
     id: 'b5-hit-impact',
     component: 'effect.hit-impact',
     theme: 'dark-grid',
     slots: { intensity: 4 }
   },
   {
-    batch: '批五 动效与游戏画面',
+    batch: '动效与游戏画面',
     id: 'b5-minimap',
     component: 'hud.minimap',
     theme: 'light-editorial',

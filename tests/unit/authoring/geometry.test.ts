@@ -4,7 +4,7 @@ import { authoring } from '@framegantry/authoring'
 import { polygonArea, square } from './helpers.ts'
 
 /**
- * geometry/ 的 10 个求解成员（§7.2 的 7 个候选 + D4 侧 3 个 geo.*）。
+ * geometry/ 的 10 个求解成员。
  * 每条都验三件事：正常结果、默认值生效、越界输入抛**具名**错误。
  */
 
@@ -88,7 +88,7 @@ test('UT-AUTHORING-002 form.offset：外扩/内缩、stroke 环、ribbon 面积�
   assert.equal(stroke.polygons.length, 2, 'outer ring + inner ring')
   assert.equal(stroke.meta.role, 'shadow')
 
-  // N1 形状侧的闭式对账：直脊线 L=40、半宽 3→0.6 时面积 = (w0+w1)·L
+  // 形状侧的闭式对账：直脊线 L=40、半宽 3→0.6 时面积 = (w0+w1)·L
   const centerline = []
   const widths = []
   for (let i = 0; i <= 20; i++) {

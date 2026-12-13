@@ -3,7 +3,7 @@ import { rule } from './shared.ts'
 
 /**
  * VAL-ATT-001：归因完备性。画面类失败必须带 frameRange；无法归因（project-level）本身就是失败。
- * 归因区间重叠或与重算表矛盾在 G23 层判定（需要重算的归因表）。
+ * 归因区间重叠或与重算表矛盾在 问题归因 层判定（需要重算的归因表）。
  */
 export function ruleAtt(rules: RuleResult[]): RuleResult[] {
   const out: RuleResult[] = []

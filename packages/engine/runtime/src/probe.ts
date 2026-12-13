@@ -11,7 +11,7 @@ export interface ProbeOptions {
   readinessTimeoutMs: number
   families: string[]
   browserPath?: string
-  /** 测试/复现用：显式关闭 WebGL，用来证明 G11b 的 ENV-WEBGL-FAIL 真的会拦（GT-G11-07） */
+  /** 测试/复现用：显式关闭 WebGL，用来证明 运行环境 的 ENV-WEBGL-FAIL 真的会拦（GT-G11-07） */
   disableWebgl?: boolean
   /**
    * 工程是否含 three 组件。true 时 webglContextCreated 只认 **WebGL2**：
@@ -48,7 +48,7 @@ const MIME: Record<string, string> = {
 }
 
 /**
- * 探针段的传输方式必须与渲染段一致（§3.4 的前提）。
+ * 探针段的传输方式必须与渲染段一致。
  *
  * 实测 2026-12-09：渲染段（hyperframes）经本地 HTTP 提供页面，模型/贴图/HDR 能加载；
  * 探针段原先是 file://，three 的加载器走 fetch，file:// 下直接被拦（Failed to fetch），
@@ -89,8 +89,8 @@ export async function serveWorkDir(root: string): Promise<{ url: string; close()
 }
 
 /**
- * 探针段：一次浏览器访问，不渲帧（G8/G11b 的数据源）。
- * fonts 判据必须是 check() + FontFace.status：CSS Font Loading §2.2 规定加载失败也会把
+ * 探针段：一次浏览器访问，不渲帧（G8/运行环境 的数据源）。
+ * fonts 判据必须是 check() + FontFace.status：CSS Font Loading规定加载失败也会把
  * FontFaceSet 切到 loaded，仅 document.fonts.ready 无法发现字体回退（SIL-05）。
  */
 export async function probePage(opts: ProbeOptions): Promise<ProbeReport> {
@@ -181,7 +181,7 @@ export async function probePage(opts: ProbeOptions): Promise<ProbeReport> {
             r = await withTimeout(winReady)
           } catch (err) {
             // __ready 被拒绝 = 就绪失败（mount 抛错 / required 资产加载失败）。
-            // 记成「未就绪 + 原因」，不是让探针自己崩掉（否则 G8 拿不到可归因的证据）。
+            // 记成「未就绪 + 原因」，不是让探针自己崩掉（否则 就绪检查 拿不到可归因的证据）。
             readyError = String((err as Error)?.message ?? err)
           }
           readyPromises.push({

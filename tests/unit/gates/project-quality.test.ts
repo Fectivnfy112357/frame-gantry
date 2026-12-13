@@ -5,7 +5,7 @@ import { PNG } from 'pngjs'
 import { parseQuality, checkBudget, type SampleRegion } from '@framegantry/schema'
 import { snapScreenAngle } from '@framegantry/raster'
 import { projectColor } from '@framegantry/validator'
-import { g20 } from '@framegantry/gates/post/g20-color'
+import { regionColorsGate } from '@framegantry/gates/post/region-colors'
 
 test('UT-PROJECT-QUALITY 预算边界和网点策略', () => {
   const instances = [
@@ -37,7 +37,7 @@ test('GT-G20-PROJECT 渐变及限色取最差帧，不把空像素当证据', as
   const save = (n: number) => writeFileSync(dir + '/frame_00000' + n + '.png', PNG.sync.write(png))
   for (const side of ['pass', 'fail']) {
     const samples: number[] = JSON.parse(
-      readFileSync('tests/fixtures/gates/g20/must-' + side + '/samples.json', 'utf8')
+      readFileSync('tests/fixtures/gates/region-colors/must-' + side + '/samples.json', 'utf8')
     )
     png.data.set(samples.flatMap((x) => [x, x, x, 255]))
     if (side === 'pass') save(1)
@@ -53,7 +53,7 @@ test('GT-G20-PROJECT 渐变及限色取最差帧，不把空像素当证据', as
   assert.equal(check().status, 'needs-evidence')
   region.expect = { kind: 'palette', tokens: ['color.surface'] }
   const run = () =>
-    g20.run({
+    regionColorsGate.run({
       root: process.cwd(),
       workDir: 'out/gates/project-colors',
       quality: { colors: { 'shot.x@1#sample': config } },
@@ -67,7 +67,7 @@ test('GT-G20-PROJECT 渐变及限色取最差帧，不把空像素当证据', as
   assert.equal((await run())[0]?.status, 'pass')
 
   region.expect = { kind: 'solid', token: 'color.surface' }
-  const partial = await g20.run({
+  const partial = await regionColorsGate.run({
     root: process.cwd(),
     workDir: 'out/gates/project-colors',
     project: { id: 'p', theme: { base: 'dark-grid' } },

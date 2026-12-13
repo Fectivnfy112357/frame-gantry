@@ -53,6 +53,6 @@
       "binary.byPlatform[<platform>]",
       "PATH (<pathFallback>)"
     ],
-    "notes": "Blender is an engine-integrated, version-locked asset production tool (design §7). It never renders frames and is not part of the dependency lockfile: this file is the only lock."
+    "notes": "Blender is an engine-integrated, version-locked asset production tool. It never renders frames and is not part of the dependency lockfile: this file is the only lock."
   }
 }

@@ -17,7 +17,7 @@ export class ThemeResolveError extends Error {
 
 /**
  * token 求值：semantic 可以引用 primitive 或其它 semantic（别名），带循环检测。
- * G3a 会独立再调一次（输入只取 theme + overrides），与 artifact.themeResolved 比对。
+ * 主题 会独立再调一次（输入只取 theme + overrides），与 artifact.themeResolved 比对。
  */
 export function resolveTheme(theme: Theme, overrides?: ThemeOverrides): ResolvedTheme {
   const tokens: Record<string, string> = {}

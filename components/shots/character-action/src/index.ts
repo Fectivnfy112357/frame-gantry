@@ -1,4 +1,4 @@
-// shot.character-action：角色动作（关节骨架的动作循环）——批五「角色动作」那一档。
+// shot.character-action：角色动作（关节骨架的动作循环）。
 // 与 shot.character 的分工：那一枚是静姿微动，这一枚是完整的动作循环（摆臂 / 抬腿 / 躯干前倾）。
 // 每个关节角都是 frameIndex 的正弦函数：循环长度写死在常量里，不累加、不读墙钟。
 // 声明输入 label = 这次动作驱动哪个部件（arms / legs / torso / head）；未声明或未识别的值 = 全身循环。

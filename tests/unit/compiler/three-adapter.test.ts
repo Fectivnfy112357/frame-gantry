@@ -241,7 +241,7 @@ function themeTokens(extra: Record<string, string> = {}) {
   }
 }
 
-// UT-THREE-01：主题 token → 场景参数（不是写死常量）
+// 主题 token → 场景参数（不是写死常量）
 test('UT-THREE-01 threeConfigFor 从主题 token 取相机/阴影/后处理参数', () => {
   const c = threeConfigFor(themeTokens(), { instancePath: '/a', width: 640, height: 360 })
   assert.equal(c.clearColor, '#0b0d10')
@@ -264,7 +264,7 @@ test('UT-THREE-01 threeConfigFor 从主题 token 取相机/阴影/后处理参�
   assert.equal(c.light.fill.color, '#7fb3ff')
 })
 
-// UT-THREE-02：缺 token 必须显式失败，不得静默用默认值（否则就是写死配色）
+// 缺 token 必须显式失败，不得静默用默认值（否则就是写死配色）
 test('UT-THREE-02 threeConfigFor 缺必需 token 时抛 E_THREE_TOKEN_MISSING', () => {
   assert.throws(
     () => threeConfigFor({ tokens: { 'color.surface': '#000' } }, { instancePath: '/a', width: 64, height: 64 }),
@@ -272,7 +272,7 @@ test('UT-THREE-02 threeConfigFor 缺必需 token 时抛 E_THREE_TOKEN_MISSING', 
   )
 })
 
-// UT-THREE-03：受控入口 material/light/post 只接受已声明 token
+// 受控入口 material/light/post 只接受已声明 token
 test('UT-THREE-03 运行时 material/light/post 由主题值构造，未知 token 不返回任何东西', () => {
   const { win } = fakeWindow()
   const rt = installThreeRuntime(win as never)
@@ -289,7 +289,7 @@ test('UT-THREE-03 运行时 material/light/post 由主题值构造，未知 toke
   assert.equal(api.material('not-a-token'), null)
 })
 
-// UT-THREE-04：每帧恰好一次场景 render（DET-007 的运行时根因）+ 多趟后处理
+// 每帧恰好一次场景 render（DET-007 的运行时根因）+ 多趟后处理
 test('UT-THREE-04 每次 render() 只做一次场景渲染，后处理趟数固定为多趟链', () => {
   const { win, THREE } = fakeWindow()
   const rt = installThreeRuntime(win as never)
@@ -303,7 +303,7 @@ test('UT-THREE-04 每次 render() 只做一次场景渲染，后处理趟数固�
   assert.equal(win.__renderSdk.drawCounts['/seg/shot/three'] ?? 0, 0, 'adapter never fabricates draw counts')
 })
 
-// UT-THREE-05：post 关闭时直渲屏幕；开启时走多趟链，屏幕始终是最后一次目标
+// post 关闭时直渲屏幕；开启时走多趟链，屏幕始终是最后一次目标
 test('UT-THREE-05 post 开关决定是否走多趟链，且屏幕始终是最后一次渲染目标', () => {
   const { win, THREE } = fakeWindow()
   const rt = installThreeRuntime(win as never)
@@ -324,7 +324,7 @@ test('UT-THREE-05 post 开关决定是否走多趟链，且屏幕始终是最后
   assert.deepEqual(off.post('pipeline'), { passes: 1, dof: 0, enabled: 0 })
 })
 
-// UT-THREE-10：标准材质档的可选参数（清漆/透射/IOR/自发光/贴图槽）
+// 标准材质档的可选参数（清漆/透射/IOR/自发光/贴图槽）
 test('UT-THREE-10 标准材质档：未登记可选 token 保持标准材质，登记后升级物理材质并接受受控贴图与自发光', () => {
   const plain = fakeWindow()
   const apiPlain = installThreeRuntime(plain.win as never).create({ appendChild() {} } as never, cfg())
@@ -355,7 +355,7 @@ test('UT-THREE-10 标准材质档：未登记可选 token 保持标准材质，�
   assert.equal(api.material('color.accent', { map: 'not-a-texture' as never }), null)
 })
 
-// UT-THREE-06：景深档整体可选、部分登记即失败
+// 景深档整体可选、部分登记即失败
 test('UT-THREE-06 threeConfigFor 景深档：三项全登记才生效，缺一项即 E_THREE_TOKEN_MISSING', () => {
   const full = threeConfigFor(
     themeTokens({ 'post.dof.aperture': '0.8', 'post.dof.focus': '6', 'post.dof.range': '3' }),
@@ -373,7 +373,7 @@ test('UT-THREE-06 threeConfigFor 景深档：三项全登记才生效，缺一�
   )
 })
 
-// UT-THREE-07：受控着色的三条拒绝线（未知 token / 裸数字 / 非 u 前缀）
+// 受控着色的三条拒绝线（未知 token / 裸数字 / 非 u 前缀）
 test('UT-THREE-07 受控着色只接受 token 与帧号派生值，其他形态一律拒绝且不回落默认外观', () => {
   const { win, errors } = fakeWindow()
   const rt = installThreeRuntime(win as never)
@@ -399,7 +399,7 @@ test('UT-THREE-07 受控着色只接受 token 与帧号派生值，其他形态�
   assert.equal(api.shader(null as never), null)
 })
 
-// UT-THREE-08：帧号派生 uniform 在 render 时刷新 = 帧号 × scale（seek 同一帧取值相同）
+// 帧号派生 uniform 在 render 时刷新 = 帧号 × scale（seek 同一帧取值相同）
 test('UT-THREE-08 帧号派生 uniform 由 render(frame) 刷新，同一帧独立取值相同', () => {
   const { win } = fakeWindow()
   const rt = installThreeRuntime(win as never)
@@ -416,7 +416,7 @@ test('UT-THREE-08 帧号派生 uniform 由 render(frame) 刷新，同一帧独�
   assert.equal(m.params.uniforms.uPhase!.value, 2, 'same frame index → same uniform value')
 })
 
-// UT-THREE-09：景深档只在主题登记后创建深度纹理并生效
+// 景深档只在主题登记后创建深度纹理并生效
 test('UT-THREE-09 景深档：未登记不建深度纹理，登记后建深度纹理且 post(dof) 返回登记值', () => {
   const plain = fakeWindow()
   const rtPlain = installThreeRuntime(plain.win as never)

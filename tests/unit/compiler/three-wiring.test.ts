@@ -20,7 +20,7 @@ async function compileFixture(name: string, out: string) {
   return { c, html: readFileSync(c.artifact.entry, 'utf8'), dir }
 }
 
-/** Phase D 交付物①的接缝：编译产物里必须有 three 通道的挂载入口，且只有需要时才注入。 */
+/** 交付物①的接缝：编译产物里必须有 three 通道的挂载入口，且只有需要时才注入。 */
 test('UT-THREE-06 3D 工程注入 three/three-adapter/game 三个 vendor，并把主题派生的场景参数写进实例表', async () => {
   const { c, html, dir } = await compileFixture('three-24', 'three-wiring')
   assert.equal(c.plan.envRequirement.requiresThree, true)

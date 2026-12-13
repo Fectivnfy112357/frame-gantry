@@ -2,7 +2,7 @@ import type { AudioMeasurement } from '@framegantry/schema'
 import { runTool, ToolError } from './ffmpeg.ts'
 
 /**
- * 对**最终 mux 后的文件**解码复测（§3.8）：
+ * 对**最终 mux 后的文件**解码复测：
  *  - 用 loudnorm 的 print_format=json 读 integrated LUFS / true peak
  *  - 用 silencedetect 读静音段
  * source 恒为 'decoded-final'：拿 input/output 估计值当结果会抛 E_ESTIMATE_AS_RESULT。

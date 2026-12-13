@@ -28,7 +28,7 @@ export type GateId =
   | 'G29'
   | 'G30'
   | 'G31'
-// G13/G16 不在联合里：已并入 G11c/G4，编号不复用（架构 7.2）。构造 'G13' 是类型错误。
+// G13/G16 不在联合里：已并入 G11c/组件契约，编号不复用（架构 7.2）。构造 'G13' 是类型错误。
 
 export type GateStatus = 'pass' | 'warn' | 'block' | 'not-implemented' | 'needs-threshold' | 'needs-evidence'
 
@@ -60,7 +60,7 @@ export type GateError = GateVerdict & {
   status: 'block' | 'needs-threshold' | 'needs-evidence'
 }
 
-/** 不可通过的门禁状态（§2.1：status==='qualified' 时不得存在）。 */
+/** 不可通过的门禁状态（status==='qualified' 时不得存在）。 */
 export const NON_PASS_STATUSES: ReadonlyArray<GateStatus> = ['not-implemented', 'needs-threshold', 'needs-evidence']
 
 /** warn 封闭白名单（UT-GATE-05）。每一项写明为什么它不影响承诺边界。 */

@@ -1,9 +1,9 @@
 /**
- * 内部结构记录（QP4-01，K2）。
+ * 内部结构记录。
  *
  * 它回答的问题只有一个：**引擎在这次渲染里，实际知道什么结构，知道到什么粒度。**
  *
- * 它不是：公开 sidecar、现行 fingerprint、捕获凭据、门禁证据或 G30／G31 的替代。
+ * 它不是：公开 sidecar、现行 fingerprint、捕获凭据、门禁证据或 契约版本／交付证据 的替代。
  *  - 记录只随构建产物产生，唯一的生产消费者是**按需体检**；默认创作流程不读、不提示、不排序。
  *  - 记录可以引用捕获凭据的 digest，但**不能**反向授权或改写凭据；缺记录不影响凭据成立。
  *  - 记录里的「已证实」必须带来源与粒度；拿不到见证的事实写「已声明未证实」或「未声明」，
@@ -137,7 +137,7 @@ export interface CameraTrackValue {
  *  - trigger -> 首次可见：需要合成见证，缺见证时 status 就是 declared-unconfirmed。
  * 都不冒充应用后端耗时。
  */
-/** 合成期可见性见证的一帧读数（A01）：整帧 RGB24 逐像素差。 */
+/** 合成期可见性见证的一帧读数：整帧 RGB24 逐像素差。 */
 export interface VisibilityFrameFact {
   frame: number
   changedPixels: number
@@ -145,7 +145,7 @@ export interface VisibilityFrameFact {
 }
 
 /**
- * 合成期可见性见证（A01）。
+ * 合成期可见性见证。
  *
  * 判定的唯一来源是「同一帧、有这条实例 vs 这条实例不参与」两张画面的整帧逐像素差：
  * 差为 0 = 这一帧没有它的像素进入最终画面（完全遮没／未进入／半透明但透不出来，本见证区分不开，
@@ -199,7 +199,7 @@ export interface FontSizeFact {
   projectedPx: number | null
 }
 
-/** 合成时刻（QP4-01 的 runtime 段）：绝对帧与分片映射。 */
+/** 合成时刻：绝对帧与分片映射。 */
 export interface RenderCompositionValue {
   segments: Array<{ index: number; startFrame: number; endFrame: number; frames: number; dir: string }>
   /** 渲染出的绝对帧跨度（可能不连续：分片/局部导出）。 */
@@ -448,7 +448,7 @@ export function withOutputFacts(record: StructureRecord, value: OutputSummaryVal
 }
 
 /**
- * 把合成期可见性见证套到操作链的 `firstVisible` 上（A01）。
+ * 把合成期可见性见证套到操作链的 `firstVisible` 上。
  *
  * 规则（先写定、再看读数）：
  *  1 见证只对 `operations[].visible` 里列出的路径生效；没有该路径的见证不参与；
@@ -561,7 +561,7 @@ export function applyVisibilityWitness(
 }
 
 /**
- * 读回校验：只认本版本。版本不符 → null（不做「按旧版本尽力解析」）。
+ * 读回校验：只认本。版本不符 → null（不做「按旧版本尽力解析」）。
  * 这里只校验承载结构，不重算任何事实：读的人按 status 决定用不用。
  */
 export function parseStructureRecord(json: unknown): StructureRecord | null {

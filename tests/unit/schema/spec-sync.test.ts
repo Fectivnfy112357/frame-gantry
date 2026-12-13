@@ -11,6 +11,11 @@ test('UT-SCHEMA-10 文档字段表与实现 schema 双向一致（src/tooling/sc
   })
   const out = (res.stdout || '') + (res.stderr || '')
   assert.equal(res.status, 0, out)
-  assert.match(out, /ComponentManifest .*18 字段/)
-  assert.match(out, /RenderPlan .*23 字段/)
+  const counts = Object.fromEntries(
+    Array.from(out.matchAll(/^\[spec-sync\] (\w+): 字段集合相等 \((\d+) 字段\)$/gm), (match) => [
+      match[1],
+      Number(match[2])
+    ])
+  )
+  assert.deepEqual(counts, { ComponentManifest: 18, RenderPlan: 23, PlanComponent: 17, ProjectInput: 12 })
 })

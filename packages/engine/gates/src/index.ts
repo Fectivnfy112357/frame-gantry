@@ -54,7 +54,7 @@ export interface GateContext {
     worstMeanDelta: number
     framesJudged: number
     minMeanLuma: number
-    /** §10.2：区域内存在非黑像素的帧数（effect 区判据的唯一取数处） */
+    /**区域内存在非黑像素的帧数（effect 区判据的唯一取数处） */
     framesWithContent?: number
     /** 区域内单像素最大亮度（0–255） */
     maxPixelLuma?: number
@@ -89,14 +89,14 @@ export interface GateContext {
     diffPrev?: number
   }>
   compareFrameHashes?: string[]
-  /** §4.3 G25 的发布审计输入（缺项由各子判据如实报 needs-evidence） */
+  /**组件入库 的发布审计输入（缺项由各子判据如实报 needs-evidence） */
   publish?: import('@framegantry/schema').PublishAudit
   quality?: import('@framegantry/schema').ProjectQuality
   seedReads?: Array<{ path: string; seed: number }>
   loadedModules?: Array<{ src: string; digest: string }>
-  /** §2.5 D 类：override 的 reason（缺 → G29/OVERRIDE-NO-REASON 记录项） */
+  /**D 类：override 的 reason（缺 → G29/OVERRIDE-NO-REASON 记录项） */
   themeOverrideReasons?: Record<string, string>
-  /** §4.3 G28：--candidate-version 模式产出的候选版本报告（缺 = 未触发升级流程） */
+  /**浏览器升级：--candidate-version 模式产出的候选版本报告（缺 = 未触发升级流程） */
   candidateProbe?: import('@framegantry/schema').CandidateProbeReport
   /** LINT-THEME-* 的登记例外（三要素 + 作用点） */
   lintWaivers?: Array<{
@@ -117,7 +117,7 @@ export interface Gate {
 }
 
 /**
- * 执行框架（§4.1）：段内串行、不短路；跨段短路由调用方控制；无重试；每条记 durationMs。
+ * 执行框架：段内串行、不短路；跨段短路由调用方控制；无重试；每条记 durationMs。
  * 汇总阶段做两件机械检查：
  *  1) status==='pass' 且 inputTrust 含 'S' 时必须存在同 ruleId 前缀的 B 类复核，否则降 needs-evidence（UT-GATE-03）
  *  2) block 必须有可执行 remediation（UT-GATE-04）
@@ -128,7 +128,7 @@ export async function runGates(stage: GateStage, ctx: GateContext): Promise<Gate
 
   for (const g of gates) {
     const started = Date.now()
-    // 段内先跑的门必须对后跑的门可见（否则 G31 会把同段已实现的 G25/G29 误报成「跳门」）。
+    // 段内先跑的门必须对后跑的门可见（否则 交付证据 会把同段已实现的 G25/主题隔离 误报成「跳门」）。
     const ctxForGate: GateContext =
       out.length > 0 ? { ...ctx, priorVerdicts: [...(ctx.priorVerdicts ?? []), ...out] } : ctx
     try {
@@ -153,14 +153,14 @@ export async function runGates(stage: GateStage, ctx: GateContext): Promise<Gate
         current: (err as Error).message.slice(0, 200),
         limit: 'gate implementation must not throw',
         remediation: 'fix gate ' + g.id + ' so it returns verdicts instead of throwing',
-        evidence: 'gates-spec:4.1',
+        evidence: 'doc/quality/evidence.md',
         stage,
         durationMs: Date.now() - started,
         semantic: 'F1'
       })
     }
   }
-  // §6.1：跳过必须产出 not-implemented 并进报告，不得缺席。
+  //跳过必须产出 not-implemented 并进报告，不得缺席。
   // 本段应跑但没有任何实现的 gateId 在这里合成一条，使 gatesExecuted 与 plan.gates 可比。
   const implemented = implementedGateIds(stage)
   for (const id of stageGateIds(stage)) {
@@ -175,7 +175,7 @@ export async function runGates(stage: GateStage, ctx: GateContext): Promise<Gate
       current: 'no implementation registered for stage ' + stage,
       limit: 'a registered Gate that returns verdicts',
       remediation: 'implement gate ' + id + ' for stage ' + stage + ' or remove it from plan.gates for this entry',
-      evidence: 'gates-spec:4.2/' + id,
+      evidence: 'doc/quality/evidence.md#' + id,
       stage,
       durationMs: 0,
       semantic: 'F2'
@@ -203,7 +203,7 @@ function downgradeIfOrphanTrust(v: GateVerdict, prior: GateVerdict[]): GateVerdi
     current: (v.current ?? '') + ' (S-only, no B cross-check)',
     limit: 'a B-class cross-check with the same ruleId prefix',
     remediation: 'run the B-class recomputation for ' + prefix + ' or record the gap in forcedGates',
-    evidence: 'gates-spec:2.5/' + prefix,
+    evidence: 'doc/quality/evidence.md#' + prefix,
     semantic: 'F2'
   }
 }

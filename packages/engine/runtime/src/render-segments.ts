@@ -49,7 +49,7 @@ export interface SegmentRenderOptions {
   workers: number
   envDrift: boolean
   stallGapMs?: number
-  /** B5：按段推导出的 stall 间隔（显式值优先） */
+  /** 按段推导出的 stall 间隔（显式值优先） */
   derivedStallGapMs?: number
   totalTimeoutMs?: number
   framesDir?: string
@@ -65,14 +65,14 @@ export interface SegmentRenderOptions {
   /** 调用者提供的访问日志（产品入口；缺省仍是 <outDir>/access.log，宿主不写就 needs-evidence） */
   requestsLogPath?: string
   /**
-   * EXT-04 分层捕获：打开后每段按层各抓一遍（同段、同绝对帧），产物在 段目录/layers/<层>。
+   * 分层捕获：打开后每段按层各抓一遍（同段、同绝对帧），产物在 段目录/layers/<层>。
    * 只有编译产物绑定了层组作用域时才允许打开（否则 E_LAYER_CAPTURE_UNBOUND）。
    */
   layerCapture?: boolean
   /** 分层页的 argv：唯一产源仍是 buildHyperframesArgv，只换 compositionFile。 */
   buildLayerArgv?: (layer: CaptureLayerId, range?: { startFrame: number; endFrame: number }) => string[]
   /**
-   * QP3-04 曝光采样：给了才跑（缺省 = 一次都不跑）。子帧页由编译器产出
+   * 曝光采样：给了才跑（缺省 = 一次都不跑）。子帧页由编译器产出
    * （`index.exposure.html`，绑在产物上，不序列化）。
    *
    * 约束：只支持整段/单段（分段渲染下采样窗口与段边界会互相牵连，这里不猜）；
@@ -111,7 +111,7 @@ export interface SegmentRunOutcome {
   lastSha256?: string
   /** 段的环境观测（同一后端、同一浏览器；整片的 renderEnv 取第一段） */
   env: FrameStageResult['renderEnv']
-  /** EXT-04：该段每层的落盘结果（仅在分层捕获时出现） */
+  /** 该段每层的落盘结果（仅在分层捕获时出现） */
   layer?: SegmentLayerOutcomes
 }
 
@@ -127,7 +127,7 @@ export interface SegmentRenderOutput {
    * 缺段日志与「那一段没有异常行」是两件事，不能混成空。
    */
   reusedWithoutLog: number[]
-  /** QP3-04：曝光采样的产物与逐帧计划（未开启时不存在，不是空数组） */
+  /** 曝光采样的产物与逐帧计划（未开启时不存在，不是空数组） */
   exposure?: ExposureSequenceResult
 }
 
@@ -167,7 +167,7 @@ function linkOrCopy(from: string, to: string): void {
 }
 
 /**
- * 分层捕获（EXT-04）：把同一段、同一批绝对帧按层各抓一遍。
+ * 分层捕获：把同一段、同一批绝对帧按层各抓一遍。
  *
  * 为什么不是「只抓被调色的那一层」：整片页只有一个合成面，扣不出某一层的贡献。
  * 要按层调色再合成，就必须拿到每一层自己的透明画面，按宿主 z 序叠回去。
@@ -234,7 +234,7 @@ async function renderLayerPasses(
 }
 
 /**
- * 分段渲染（B7 的前半：分段落盘）。
+ * 分段渲染。
  *
  * 每段落进自己的目录（`frames/seg-0000`），磁盘峰值因此只有一段；渲完再**硬链**成
  * 规范的 `frames/frame_%06d.png`（同一 inode，不额外占盘），让下游校验器与门禁看到的
@@ -257,7 +257,7 @@ async function renderSegmented(
     const dir = join(framesDir, 'seg-' + String(seg.index).padStart(4, '0'))
     mkdirSync(dir, { recursive: true })
     const logPath = join(opts.outDir, 'hyperframes.seg-' + String(seg.index).padStart(4, '0') + '.log')
-    // kill 后续渲（B7）：**已落盘的完整段零重渲**。判据是「段元数据与本次计划一致 + 帧数正好」，
+    // kill 后续渲：**已落盘的完整段零重渲**。判据是「段元数据与本次计划一致 + 帧数正好」，
     // 不是「目录存在」——目录存在但被中途杀掉时帧数不足，必须重渲，否则会把半段当整段。
     const metaPath = join(dir, 'segment.meta.json')
     const planDigest = digestOf({
@@ -280,7 +280,7 @@ async function renderSegmented(
         // 环境观测也必须落到段元数据里：没有它就不续渲（整片的 renderEnv 取第一段，
         // 编不出「段的环境」会让 fingerprint 记成 unknown，比重渲一次更贵）。
         // 凭据摘要同样必须一致：换了编译产物后，旧段不是「同一份捕获」。
-        // EXT-04：续用前也要看分层产物——「段帧齐、层帧缺」不是同一次捕获。
+        // 续用前也要看分层产物——「段帧齐、层帧缺」不是同一次捕获。
         // 续用前按编号集合验每层：缺帧、多余旧图、编号跳变都不算同一段产物（-1 = 不完整）。
         const layerPresent: Record<string, number> | null = layerPlan
           ? Object.fromEntries(
@@ -358,7 +358,7 @@ async function renderSegmented(
       ...(opts.captureBackend ? { captureBackend: opts.captureBackend } : {})
     })
     const files = scanFrameFiles(dir)
-    // EXT-04：同一段的每一层都在这里抓齐（与整段同一批绝对帧）。
+    // 同一段的每一层都在这里抓齐（与整段同一批绝对帧）。
     const layerOutcomes = layerPlan
       ? await renderLayerPasses(artifact, plan, opts, layerPlan, dir, {
           index: seg.index,
@@ -469,8 +469,8 @@ async function renderSegmented(
 }
 
 /**
- * 对外入口：跑完真实渲染后补「合成时刻」结构事实（QP4-01 的 runtime 段）。
- * 记录缺失时什么都不做——不为了能写记录而拦住出片（K2：记录不是前置条件）。
+ * 对外入口：跑完真实渲染后补「合成时刻」结构事实。
+ * 记录缺失时什么都不做——不为了能写记录而拦住出片（记录不是前置条件）。
  */
 export async function renderArtifact(
   artifact: BuildArtifact,
@@ -515,9 +515,9 @@ async function renderArtifactInner(
   plan: RenderPlan,
   opts: SegmentRenderOptions
 ): Promise<SegmentRenderOutput> {
-  // 接纳（QP2-03）：凭据必须存在且与盘上产物一致，否则这次捕获不成立——不起浏览器、不产生帧。
+  // 接纳：凭据必须存在且与盘上产物一致，否则这次捕获不成立——不起浏览器、不产生帧。
   const credential = admitCapture(artifact, plan)
-  // EXT-04：分层页与它的绑定在起浏览器之前验一遍；不看「凭据没报错」推断。
+  // 分层页与它的绑定在起浏览器之前验一遍；不看「凭据没报错」推断。
   const layerPlan = opts.layerCapture ? layerCapturePlanOf(artifact) : null
   if (opts.layerCapture && !layerPlan)
     throw new Error('E_LAYER_CAPTURE_UNBOUND: artifact carries no layer capture binding')
@@ -526,7 +526,7 @@ async function renderArtifactInner(
       throw new Error('E_LAYER_CAPTURE_OPAQUE: layered capture needs transparent surfaces (captureBackend alpha)')
     assertLayerEntries(layerPlan)
   }
-  // QP3-04：曝光采样只做整段/单段。分段时「段边界」与「曝光窗」会互相牵连（裁窗只能按镜头语义），
+  // 曝光采样只做整段/单段。分段时「段边界」与「曝光窗」会互相牵连（裁窗只能按镜头语义），
   // 这里不猜——明确拒绝，而不是悄悄按段起点重算窗口。
 
   if (opts.exposure && (opts.segments?.length ?? 0) > 1)
@@ -568,7 +568,7 @@ async function renderArtifactInner(
     ...(opts.faults ? { faults: opts.faults } : {})
   })
 
-  // EXT-04：单段/整片也走同一套分层捕获（与分段同一口径，只是段号固定 0、目录是整片帧目录）。
+  // 单段/整片也走同一套分层捕获（与分段同一口径，只是段号固定 0、目录是整片帧目录）。
   const singleStart = only?.start ?? 0
   const singleEnd = only?.end ?? plan.durationFrames - 1
   const singleLayerOutcomes =
@@ -589,7 +589,7 @@ async function renderArtifactInner(
           partial ? { startFrame: partial.start, endFrame: partial.end } : undefined
         )
       : null
-  // QP3-04：曝光采样（逐**曝光**渲染 + 预乘累加）。默认无——没给 opts.exposure 时这段不执行。
+  // 曝光采样（逐**曝光**渲染 + 预乘累加）。默认无——没给 opts.exposure 时这段不执行。
   // 采样页**只从本次产物读**（`readExposurePage`），不接受调用方传路径：传路径就可能拿上一轮的页
   // 渲这一轮的片子，而两条页的差异恰好只在绘制时间口径上，肉眼与凭据都看不出来。
   // --start/--end 只选单帧，精确采样时刻由编译器绑定的模板写入。

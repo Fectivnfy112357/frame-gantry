@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { runTool } from './ffmpeg.ts'
 
 /**
- * 输出标签（QP3-02）：读**实际写出的字节/码流**，不按扩展名猜。
+ * 输出标签：读**实际写出的字节/码流**，不按扩展名猜。
  *
  * 约定：无标签的 SDR 静态图按 sRGB 处理并标记「未带标签」（labeled: false），
  * 这是缺省而不是推断；带非 sRGB profile 的图明示不支持，不当成 sRGB 冒险转换。

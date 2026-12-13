@@ -65,7 +65,7 @@ export interface FrameSet {
   naming: { pattern: 'frame_%06d.png'; first: number; last: number; gaps: number[] }
   /** sha256(PNG 文件字节)：文件逐位比较的依据（H2 承诺无损 PNG 逐位） */
   frameFileSha256?: string[]
-  /** sha256(解码后 RGBA)：G18 死帧判定的唯一依据 */
+  /** sha256(解码后 RGBA)：画面连续性 死帧判定的唯一依据 */
   framePixelSha256?: string[]
 }
 
@@ -75,7 +75,7 @@ export interface RenderEnv {
   hostDerivedFlags: string[]
   fixedHostFlags: string[]
   captureModeRequested: 'beginframe' | 'screenshot'
-  /** 来自宿主日志的观测值；观测缺失时为 'unknown'，由 G11b 判 needs-evidence */
+  /** 来自宿主日志的观测值；观测缺失时为 'unknown'，由 运行环境 判 needs-evidence */
   captureModeActual: 'beginframe' | 'screenshot' | 'unknown'
   /** 后端 flags 的观测来源：宿主启动日志的 gl= 行，缺失即 'none' */
   flagsSource: 'host-log' | 'none'

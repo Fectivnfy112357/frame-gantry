@@ -1,13 +1,4 @@
-/**
- * 镜头四成员：`camera.rig`（机位骨架）、`camera.path`（轨迹 + 弧长参数，K-1 的 G-3 合并了 camera.at）、
- * `camera.match`（衔接校验）、`camera.dof`（景深参数化）。
- *
- * G-3 合并的判据是「同一份数据 + 同一套数学」：`camera.path` 与 `camera.at` 都只需要
- * 「样条点 + 弧长 s → 位姿」这一件事，分开写就会出现两张弧长表。所以本文件只有一份 3D 弧长表，
- * `s` 是**归一化弧长**（0..1），等速段直接用它，不需要在调用侧再算一次速度。
- *
- * 相机作用于父级作用域（架构附录 A）：这里只产出位姿，不产出节点的变换树。
- */
+/** 镜头轨迹以归一化弧长取样，位置和朝向共用弧长表。这里求解相机位姿，场景节点变换由场景树负责。 */
 import { fail } from '../errors.ts'
 import { at, clamp, type Pt } from '../types.ts'
 import { arr, bool, num, obj, str, spec } from '../spec.ts'
@@ -282,7 +273,7 @@ export const CAMERA_RIG_SPEC: MemberSpec = spec({
 export const CAMERA_PATH_SPEC: MemberSpec = spec({
   name: 'camera.path',
   dir: 'motion',
-  summary: '样条 + look-at → 弧长位姿（唯一一张 3D 弧长表；K-1 的 G-3 与 camera.at 合并）',
+  summary: '根据样条和注视目标按归一化弧长求相机位姿',
   level: 'L1',
   params: obj(
     {

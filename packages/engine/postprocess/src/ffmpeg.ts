@@ -18,7 +18,7 @@ export class ToolError extends Error {
   }
 }
 
-/** 唯一执行外部工具处（§3.8）：数组传参，不拼 shell 字符串。 */
+/** 唯一执行外部工具处：数组传参，不拼 shell 字符串。 */
 export function runTool(cmd: string, args: string[], opts: { timeoutMs?: number } = {}): Promise<ToolResult> {
   return new Promise((resolve) => {
     const child = spawn(cmd, args, { stdio: ['ignore', 'pipe', 'pipe'] })

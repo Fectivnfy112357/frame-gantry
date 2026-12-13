@@ -80,7 +80,7 @@ export function buildInstanceTree(
   return { instances, roundingLog }
 }
 
-/** 区间表 + 二分查找的紧凑形式；判据见 §3.3（首项 start=0、末项 end=duration、相邻相接、active 非空）。 */
+/** 区间表 + 二分查找的紧凑形式；判据（首项 start=0、末项 end=duration、相邻相接、active 非空）。 */
 export function computeAttribution(instances: Instance[], durationFrames: number): FrameAttribution {
   const points = new Set<number>([0, durationFrames])
   for (const i of instances) {

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { compareDocsToSchema } from '../../../packages/engine/gates/src/publish/contract-sync.ts'
-import { g30 } from '../../../packages/engine/gates/src/publish/g30-version.ts'
+import { contractVersionGate } from '../../../packages/engine/gates/src/publish/contract-version.ts'
 import { readContractSnapshot } from '../../../packages/engine/schema/src/contracts-io.ts'
 import { DEFAULT_THRESHOLDS, PLAN_VERSION, SDK_VERSION } from '../../../packages/engine/schema/src/index.ts'
 
@@ -13,24 +13,20 @@ const scratch = join(root, 'out/unit/contract-sync')
 function manifestSection(): string {
   const snap = readContractSnapshot(root, 'manifest')
   const rows = snap.fields.map((f) => '| `' + f + '` | x | y |').join('\n')
-  return (
-    '#### 2.4.1 ComponentManifest 字段表（18 字段）\n\n| 字段 | 类型 | 谁消费 |\n|---|---|---|\n' +
-    rows +
-    '\n\n#### 2.4.2 ComponentManifest 字段 → 消费方\n'
-  )
+  return '## 组件清单字段\n\n| 字段 | 类型 | 谁消费 |\n|---|---|---|\n' + rows + '\n\n## 清单字段的使用方式\n'
 }
 
 function devSection(planFields: string[], componentFields: string[], projectFields: string[]): string {
   const block = (name: string, fields: string[]) =>
     'export interface ' + name + ' {\n' + fields.map((f) => '  ' + f + ': unknown').join('\n') + '\n}\n'
   return (
-    '## 2.4 契约字段专表\n\n' +
+    '## 组件清单\n\n' +
     manifestSection() +
-    '\n## 2.3 三份冻结契约\n\n' +
+    '\n## 渲染计划\n\n' +
     block('RenderPlan', planFields) +
     '\n' +
     block('PlanComponent', componentFields) +
-    '\n## 3.2 L1\n\n' +
+    '\n## 项目输入\n\n' +
     block('ProjectInput', projectFields)
   )
 }
@@ -63,9 +59,9 @@ function writeDocs(dir: string, opts: { planExtra?: string[]; planDrop?: string[
         )
       : []
   const project = readContractSnapshot(root, 'project').fields
-  mkdirSync(join(dir, 'doc'), { recursive: true })
+  mkdirSync(join(dir, 'doc', 'reference'), { recursive: true })
   writeFileSync(
-    join(dir, 'doc', 'development.md'),
+    join(dir, 'doc', 'reference', 'contracts.md'),
     devSection([...plan, ...(opts.planExtra ?? [])], components, project)
   )
 }
@@ -91,7 +87,7 @@ test('GT-G30-03c 文档多一个 schema 没有的字段 → 漂移被检出（�
 
 test('GT-G30-03d 漂移时 G30④ 阻断（不是 needs-evidence）', () => {
   writeDocs(join(scratch, 'gate'), { planExtra: ['bogusField'] })
-  const vs = g30.run({
+  const vs = contractVersionGate.run({
     stage: 'PUB',
     plan: { planVersion: PLAN_VERSION, sdkVersion: SDK_VERSION, compositionId: 'x', thresholds: DEFAULT_THRESHOLDS },
     project: { id: 'x' },

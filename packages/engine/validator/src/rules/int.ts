@@ -1,7 +1,7 @@
 import type { RuleResult, MediaProbe, EncodeSpec } from '@framegantry/schema'
 import { rule } from './shared.ts'
 
-/** VAL-INT-001：媒体八项与 encodeSpec 一致（G17 的观测来源）。 */
+/** VAL-INT-001：媒体八项与 encodeSpec 一致（媒体完整性 的观测来源）。 */
 export function ruleInt(i: {
   probe: MediaProbe
   encodeSpec: EncodeSpec

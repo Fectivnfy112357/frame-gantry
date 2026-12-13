@@ -14,14 +14,14 @@ import {
   toneMapPremultipliedV1,
   toneMapV1
 } from '../../../packages/engine/compiler/src/color/v1.ts'
-import { QP3_VECTORS } from '../../fixtures/quality-qp3/vectors.ts'
+import { COLOR_VECTORS } from '../../fixtures/color-pipeline/vectors.ts'
 
-// UT-QC-03：线性→输出的参考向量、透明黑、预乘与单调性
-test('UT-QC-03 color v1 参考向量、透明黑与预乘口径', () => {
+// 线性→输出的参考向量、透明黑、预乘与单调性
+test('UT color v1 参考向量、透明黑与预乘口径', () => {
   assert.deepEqual(COLOR_V1.luma, [0.2126, 0.7152, 0.0722])
   assert.equal(COLOR_V1.primaries, 'bt709')
   assert.equal(COLOR_V1.transfer, 'srgb')
-  for (const v of QP3_VECTORS) {
+  for (const v of COLOR_VECTORS) {
     const mapped = toneMapV1(v.linear)
     for (let i = 0; i < 3; i++)
       assert.ok(Math.abs(mapped[i]! - v.mapped[i]!) < 1e-6, v.name + ' linear[' + i + '] = ' + mapped[i])
@@ -35,7 +35,7 @@ test('UT-QC-03 color v1 参考向量、透明黑与预乘口径', () => {
   assert.throws(() => toneMapPremultipliedV1([1, 1, 1], 1.5), /E_COLOR_ALPHA_RANGE/)
 })
 
-test('UT-QC-03 灰阶单调与通道扫描单调，非法输入明示拒绝', () => {
+test('UT 灰阶单调与通道扫描单调，非法输入明示拒绝', () => {
   let prev = -1
   for (let y = 0; y <= 40; y++) {
     const l = toneMapV1([y / 4, y / 4, y / 4])[0]
@@ -48,7 +48,7 @@ test('UT-QC-03 灰阶单调与通道扫描单调，非法输入明示拒绝', ()
     assert.ok(b[0] >= a[0] - 1e-12, 'red sweep monotone at ' + c)
   }
   // 保映射亮度：映射后的亮度严格随输入亮度增加，且映射后亮度 <= 1
-  for (const v of QP3_VECTORS) {
+  for (const v of COLOR_VECTORS) {
     const m = toneMapV1(v.linear)
     const yIn = luminance709(v.linear)
     const yOut = luminance709(m)
@@ -59,7 +59,7 @@ test('UT-QC-03 灰阶单调与通道扫描单调，非法输入明示拒绝', ()
   assert.throws(() => toneMapV1([-0.1, 0, 0]), /E_COLOR_NEGATIVE/)
 })
 
-test('UT-QC-03 sRGB 传递可逆且 GLSL 片段与 TS 常量同源', () => {
+test('UT sRGB 传递可逆且 GLSL 片段与 TS 常量同源', () => {
   for (const x of [0, 0.001, 0.004, 0.02, 0.5, 0.9, 1]) {
     assert.ok(Math.abs(decodeSrgbV1(encodeSrgbV1(x)) - x) < 1e-9, 'roundtrip ' + x)
   }

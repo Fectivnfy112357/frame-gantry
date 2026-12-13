@@ -201,7 +201,7 @@ test('UT-PRIM-07 音频：节拍网格、cue 对齐、增益包络与混音求�
 
 test('UT-PRIM-24 清单 25 个符号：四个新成员在案，四域词条不变', () => {
   const names = createBuiltinRegistry().names()
-  assert.equal(names.length, 25, 'the builtin list is 25 symbols after §4.3 C2')
+  assert.equal(names.length, 25, 'the builtin list is 25 symbols')
   assert.deepEqual(names, [...names].sort())
   const byName = new Map(
     createBuiltinRegistry()

@@ -1,10 +1,10 @@
 /**
- * 多边形栅格化与覆盖率（N5 的 fillPoly 对账 / N7 的内存峰值）。
+ * 多边形栅格化与覆盖率（fillPoly 对账 / 内存峰值）。
  *
  * 扫描线不自写：交给 @thi.ng/rasterize 的 fillPoly（Darel Rex Finley 的整数扫描线）。
  * 本文件只做两件事：把格子包围盒放大成 s×s 的采样网格；把采样结果数成覆盖率。
  *
- * N7 的边界：每算一个多边形分配 width·height·s² 字节的 Uint8 采样网格，
+ * 边界：每算一个多边形分配 width·height·s² 字节的 Uint8 采样网格，
  * 峰值与 s² 成正比。超限**显式报错**（E_RASTER_MEMORY），不是等 OOM。
  * 上限值是建议值（待标定），不是已裁决阈值。
  */
@@ -38,7 +38,7 @@ export interface CoverageResult {
   subsamples: number
   /** 每个像素的覆盖率 [0,1] */
   coverage: Float32Array
-  /** 本次分配的采样网格字节数（N7 的读数） */
+  /** 本次分配的采样网格字节数（读数） */
   peakBytes: number
 }
 

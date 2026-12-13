@@ -42,16 +42,16 @@ export interface HostInstance {
   three?: ThreeInstanceConfig
   /** pixi 实例的栅格配置（主题派生）；非栅格实例为 undefined */
   pixi?: PixiInstanceConfig
-  /** 叠放层序（设计 §8.3）：1 = three 底层 / 2 = pixi 中层 / 3 = DOM 顶层 */
+  /** 叠放层序：1 = three 底层 / 2 = pixi 中层 / 3 = DOM 顶层 */
   layer: number
   /**
-   * 该实例落在哪个**捕获层**（EXT-04）：由 layer 换算，与 z-index 同源。
+   * 该实例落在哪个**捕获层**：由 layer 换算，与 z-index 同源。
    * 分层捕获页按它写 data-fg-layer（CSS 据此隐藏别的层）；整片页不写这个属性。
    */
   hostLayer?: CaptureLayerId
   /**
-   * 组件模态（manifest.modality）：统一渲染段按它取采样格（§9-7）。
-   * 只有 DOM（D2 矢量路径所在模态）拿到 > 1 的采样格，其余模态保持 1。
+   * 组件模态（manifest.modality）：统一渲染段按它取采样格。
+   * 只有 DOM（矢量路径所在模态）拿到 > 1 的采样格，其余模态保持 1。
    * 缺省（例如只构造宿主标记的单测）按 1 处理：不写就等于不开。
    */
   modality?: 'dom' | 'pixi' | 'three' | 'mixed'
@@ -72,24 +72,24 @@ export interface HostTemplateInput {
   /** required 资产的预取条目（只覆盖 required，不是整份清单预加载） */
   preloadAssets?: string[]
   faults?: CompileFault[]
-  /** A03：镜头尺度参照解出的逐帧位姿（装配线专用）；缺省时组件自己管相机，行为不变。 */
+  /** 镜头尺度参照解出的逐帧位姿（装配线专用）；缺省时组件自己管相机，行为不变。 */
   cameraTrack?: Array<{ frame: number; position: number[]; target: number[]; fov: number }>
-  /** A03：装配镜声明的响应曲线解出的逐帧响应值（实例规范路径 → 绝对帧 → 值）；缺省无。 */
+  /** 装配镜声明的响应曲线解出的逐帧响应值（实例规范路径 → 绝对帧 → 值）；缺省无。 */
   responseTrack?: Record<string, Record<number, ResponseFrameValue>>
   /**
-   * 分层捕获页（EXT-04）：只显示该层，其它层与铺底容器隐藏。
+   * 分层捕获页：只显示该层，其它层与铺底容器隐藏。
    * 缺省（undefined）= 整片页，页面标记与行为逐位不变。
    */
   layerFilter?: CaptureLayerId
   /** 辅助合成页与主入口共享资源根。 */
   captureSubdir?: boolean
   /**
-   * 子帧页（QP3-04）：宿主按**真实小数时间**绘制（`tl.time() * FPS`），不四舍五入到整数帧。
+   * 子帧页：宿主按**真实小数时间**绘制（`tl.time() * FPS`），不四舍五入到整数帧。
    * 缺省 false = 整片页的绘制时间口径逐字不变（整数帧）。
    */
   subframe?: boolean
   /**
-   * 主题声明的字体族（QP3-05）：给了就把「字体真的加载成这个族」并进 __ready；
+   * 主题声明的字体族：给了就把「字体真的加载成这个族」并进 __ready；
    * 缺省（没有声明字体）= 页面行为逐位不变。
    */
   fontFacts?: FontFactForPage[]
@@ -100,7 +100,7 @@ function esc(s: string): string {
 }
 
 /**
- * 六条结构标记的唯一产源（§3.4），逐条对应 G6 子判据：
+ * 六条结构标记的唯一产源，逐条对应 宿主结构 子判据：
  *  a data-composition-id 恰好一次（在 <main> 上）
  *  b data-width/height/fps/duration 取自 plan 的 composition* 与 durationFrames/fps
  *    〔实测 2026-12-08〕宿主 data-duration 的单位是秒：data-duration=24 + fps=24 → 576 帧。
@@ -134,7 +134,7 @@ export function renderHostHtml(input: HostTemplateInput): string {
     emitNoTimelineFlag ? ' data-no-timeline=""' : ''
   ].join('')
 
-  // 层序由编译器产出（设计 §8.3）：z-index 让 three / pixi / DOM 三段叠放与实例顺序解耦，
+  // 层序由编译器产出：z-index 让 three / pixi / DOM 三段叠放与实例顺序解耦，
   // 组件不自己插画布，也不靠「谁先声明谁在下」这种隐式规则。
   // 换算顺序固定：先按 layout 把组件内容缩放到它的设计尺寸，再由 rect 把该实例摆进画幅。
   // 两个字段都缺省时**必须逐位保持今天的标记形态**。
@@ -197,7 +197,7 @@ export function renderHostHtml(input: HostTemplateInput): string {
 
   const vendorScripts = (input.vendorScripts ?? []).map((f) => '<script src="' + esc(f) + '"></script>').join('\n')
   const scripts = scriptFiles.map((f) => '<script src="' + esc(f) + '"></script>').join('\n')
-  // required 资产用 preload 表达「被引用」：编译器只在文件确实落盘时才发条目（§3.3 的代价与边界）。
+  // required 资产用 preload 表达「被引用」：编译器只在文件确实落盘时才发条目。
   const preload = (input.preloadAssets ?? [])
     .map((u) => '<link rel="preload" href="' + esc(u) + '" as="fetch" crossorigin>')
     .join('\n')
@@ -228,7 +228,7 @@ export function renderHostHtml(input: HostTemplateInput): string {
     // rect/layout 的摆位盒：只在声明了 rect 或 layout 时才出现在标记里（缺省标记不变）
     '.__box{position:absolute;overflow:hidden}',
     '.__inst canvas{display:block;width:100%;height:100%}',
-    // 铺底容器（设计 §8.3）：ctx.fill 只写这里，落在三层之下（z-index:0）。
+    // 铺底容器：ctx.fill 只写这里，落在三层之下（z-index:0）。
     // 它不遮挡 three(1) / pixi(2) / DOM(3)；要「盖住」就用组件自己的元素，那才是覆盖。
     '#__backdrop{position:absolute;inset:0;z-index:0}',
     extraCss,
@@ -313,7 +313,7 @@ function bootstrap(
     slots: i.slots,
     a: i.allowedTokens,
     ...(i.rect ? { r: i.rect } : {}),
-    // A03：响应值按绝对帧注入（窗口外的帧没有键 → ctx.response 为 null，不是 0）
+    // 响应值按绝对帧注入（窗口外的帧没有键 → ctx.response 为 null，不是 0）
     ...(responseTrack && responseTrack[i.instancePath] ? { rsp: responseTrack[i.instancePath] } : {}),
     ...(i.three ? { t: i.three } : {}),
     ...(i.pixi ? { x: i.pixi } : {})
@@ -322,21 +322,21 @@ function bootstrap(
     '(function(){',
     '  var FPS = ' + plan.fps + ';',
     '  var DURATION = ' + plan.durationFrames + ';',
-    // A03：镜头尺度参照解出的逐帧位姿。没有它时这一行是 null，相机仍由组件自己管。
+    // 镜头尺度参照解出的逐帧位姿。没有它时这一行是 null，相机仍由组件自己管。
     '  var CAMERA_TRACK = ' + JSON.stringify(cameraTrack ?? null) + ';',
-    // EXT-09：盒体效果的相机前提只按**该实例的活动帧窗口**取位姿：窗口外的相机运动与这一帧无关，
+    // 盒体效果的相机前提只按**该实例的活动帧窗口**取位姿：窗口外的相机运动与这一帧无关，
     // 拿整片相机轨去拒绝会误杀别的段落。window 为 null（没有相机轨）时整段前提校验跳过。
     '  var CAMERA_POSES = CAMERA_TRACK ? function (s, e) { var out = []; for (var cf = s; cf < e; cf++) { var cp = CAMERA_TRACK[cf]; if (cp) out.push({ frame: cf, position: cp.position, target: cp.target, fov: cp.fov }); } return out; } : null;',
-    // EXT-09：前提被违反的盒体效果升级成「出帧前失败」——不进成片，也不静默空画面。
+    // 前提被违反的盒体效果升级成「出帧前失败」——不进成片，也不静默空画面。
     '  var FATAL = null;',
     '  function fatal(e) { var m = String((e && e.message) || e || ""); if (m.indexOf("E_BOX_EFFECTS:") === 0 && !FATAL) FATAL = e; throw e; }',
-    // 合成画幅是「没有实例面板」时的唯一兜底（§4.3 C4：组件不持有绝对面板常量）
+    // 合成画幅是「没有实例面板」时的唯一兜底（C4：组件不持有绝对面板常量）
     '  var COMP_W = ' + plan.compositionWidth + ';',
     '  var COMP_H = ' + plan.compositionHeight + ';',
     // 栅格通道的页面 API（vendor/raster.min.js）；没有声明 pixi 的工程里它是 null，组件 mount 期显式失败
     '  var RASTER_API = window.__renderSdkRaster && window.__renderSdkRaster.api ? window.__renderSdkRaster.api : null;',
     '  var THEME = ' + JSON.stringify(themeTokens) + ';',
-    // DOM 原子（D1/D2）：组件只能声明盒子，宿主创建元素；宿主不向组件暴露宿主元素
+    // DOM 原子：组件只能声明盒子，宿主创建元素；宿主不向组件暴露宿主元素
     '  ' + DOM_ATOM_PAGE_INLINE,
     // 宿主的每实例状态袋：不是宿主元素；任何 DOM 访问立即抛 E_HOST_HANDLE_REMOVED
     '  function __fgState() {',
@@ -345,8 +345,8 @@ function bootstrap(
     '    function guard(k) { if (blocked[k]) throw new Error("E_HOST_HANDLE_REMOVED: " + String(k) + " is not available in component state; use ctx.dom boxes") }',
     '    return new Proxy(s, { set: function (t, k, v) { guard(k); t[k] = v; return true }, get: function (t, k) { guard(k); return t[k] } })',
     '  }',
-    // 统一渲染段（D8 / §9-7）：采样格按模态取（DOM=4，three/pixi=1），采样点位置固定（整数 4×4 网格，不随机）。
-    // **单行是硬约束**：宿主的结构行数已贴着 G7 的 300 行线，多行贴进去会把既有工程推过去（见 supersample.ts）。
+    // 统一渲染段（D8 /）：采样格按模态取（DOM=4，three/pixi=1），采样点位置固定（整数 4×4 网格，不随机）。
+    // **单行是硬约束**：宿主的结构行数已贴着 宿主静态检查 的 300 行线，多行贴进去会把既有工程推过去（见 supersample.ts）。
     '  var SUPERSAMPLE = ' +
       JSON.stringify(SUPERSAMPLE_POLICY) +
       ';' +
@@ -354,7 +354,7 @@ function bootstrap(
       '; function supersampleFor(m) { var n = SUPERSAMPLE[m] || 1; return n > 1 ? __fgCreateSupersample(n) : null; }',
     '  var INSTANCES = ' + JSON.stringify(data) + ';',
     '  var PRIMS = window.__renderSdkGame || {};',
-    // 原语通道（development §3.5）：内置与自定义原语共用一个注册表。注册失败汇进 mounts，
+    // 原语通道：内置与自定义原语共用一个注册表。注册失败汇进 mounts，
     // 让「原语注册不上」变成渲染前失败，而不是少一个原语的静默降级。
     '  var PRIM_BUNDLE = window.__renderSdkPrimitives || null;',
     // vendor 是模块命名空间；页面侧注册表由 createPagePrimitives() 现建一份，避免模块级单例跨实例共享
@@ -379,13 +379,13 @@ function bootstrap(
     '  var components = {};',
     // 宿主不把实例记录（含宿主元素）挂到页全局：组件只能拿状态袋与 ctx.dom
     '  window.__renderSdk = { instances: INSTANCES, frame: -1, themeViolations: [], authoringDegraded: (window.__renderSdk && window.__renderSdk.authoringDegraded) || [], renderCounts: (window.__renderSdk && window.__renderSdk.renderCounts) || {}, drawCounts: {} };',
-    // authoring 双通道（D5）：声明在这里、装配在 mount/ctx 两处，降级一律走 authoringDegraded 通道。
-    // 通道源码压成一行：宿主结构行数贴着 G7 的 300 行线（见 authoring-channel.ts）。
+    // authoring 双通道：声明在这里、装配在 mount/ctx 两处，降级一律走 authoringDegraded 通道。
+    // 通道源码压成一行：宿主结构行数贴着 宿主静态检查 的 300 行线（见 authoring-channel.ts）。
     '  var AUTHORING_API = window.__renderSdkAuthoring || (window.__renderSdkAuthoringVendor && window.__renderSdkAuthoringVendor.install ? window.__renderSdkAuthoringVendor.install(window) : null);',
     '  var authoringNote = function (rec) { window.__renderSdk.authoringDegraded.push(rec); if (window.__renderSdk.authoringDegraded.length <= 20) console.info("__renderSdk:authoring-degraded " + JSON.stringify(rec)); };',
     '  ' + AUTHORING_PAGE_INLINE,
     '  var AUTHORING_MOUNT = __fgAuthoringMount(AUTHORING_API, authoringNote);',
-    // 通道哨兵：有它才证明「guard 装上了且跑过」。没有它时日志非空也不能当成 0 次越权读（§2.5）。
+    // 通道哨兵：有它才证明「guard 装上了且跑过」。没有它时日志非空也不能当成 0 次越权读。
     '  console.info("__renderSdk:theme-guard-channel");',
     '  function comp(g) { var c = window[g]; return c && (c.default || c); }',
     // three 通道：适配器由 vendor/three-adapter.js 提供，先建再 mount（mount 需要 scene/camera/material）
@@ -418,23 +418,23 @@ function bootstrap(
     '    return {',
     '      three: window.THREE, scene: o.threeApi.scene, camera: o.threeApi.camera,',
     '      material: function (token, options) { return o.threeApi.material(token, options) },',
-    // 受控着色入口（设计 §3.6）：uniform 只接受 token 名或帧号派生值，校验在适配器里
+    // 受控着色入口：uniform 只接受 token 名或帧号派生值，校验在适配器里
     '      shader: function (spec) { return o.threeApi.shader(spec) },',
     '      light: function (kind) { return o.threeApi.light(kind) },',
     '      post: function (kind) { return o.threeApi.post(kind) },',
     '      boxEffects: function (spec) { try { return o.threeApi.attachBoxEffects(spec); } catch (e3b) { fatal(e3b); return null; } },',
-    // 受控矢量原子层（EXT-08）：声明 → 受控原子 → 受控栅格表面 → 可信纹理进 three
+    // 受控矢量原子层：声明 → 受控原子 → 受控栅格表面 → 可信纹理进 three
     '      vectorLayer: function (spec) { return o.threeApi.vectorLayer(spec,{fps:FPS,frames:o.inst.e-o.inst.s}) },',
     // 加载器只在 mount 期可用：模型/贴图/环境都由受控入口创建，组件不自己 new 加载器
     '      model: function (url) { return o.threeApi.loadModel(url) },',
     '      texture: function (url, role) { return o.threeApi.loadTexture(url, role) },',
     '      environment: function (url) { return o.threeApi.setEnvironment(url) },',
-    // 模型描述构造器（设计 §2.2：宿主以 ctx 注入，组件不 import 能力包）
+    // 模型描述构造器（宿主以 ctx 注入，组件不 import 能力包）
     // 实例级绑定：token 解析走该实例的 guard（未声明 token 会被记成越权读，而不是静默取到值）
     '      scene3d: SCENE3D && typeof SCENE3D.bind === "function" ? SCENE3D.bind(o.theme, { onDegraded: authoringNote }) : SCENE3D',
     '    }',
     '  }',
-    // pixi 通道的受控入口（设计 §8.2）：应用 / 舞台 / 受控滤镜 / 色值 / 受控纹理源。组件不自建画布、不 new 应用。
+    // pixi 通道的受控入口：应用 / 舞台 / 受控滤镜 / 色值 / 受控纹理源。组件不自建画布、不 new 应用。
     '  function pixiExtras(o) {',
     '    if (!o.pixiApi) return {}',
     '    return {',
@@ -447,7 +447,7 @@ function bootstrap(
     '      }',
     '    }',
     '  }',
-    // QP3-04：f 可以是**小数帧时**（子帧页）。整数键的查表（相机轨）必须落到帧号，
+    // f 可以是**小数帧时**（子帧页）。整数键的查表（相机轨）必须落到帧号，
     // 而 ctx 的 frameIndex / filmTime 保留真实时间——四舍五入会把子帧渲染成同一整数帧。
     '  function drawAt(f) {',
     ...(subframe ? ['    /*FG_EXPOSURE_TIME*/'] : []),
@@ -463,9 +463,9 @@ function bootstrap(
     '      try {',
     '        o.c.drawAt(ctxFor(o, f));',
     '      } catch (err) { console.error("drawAt failed", k, err && err.message); }',
-    // EXT-09：盒体效果前提被违反时，这一帧不许出——静默空画面不能进成片。
+    // 盒体效果前提被违反时，这一帧不许出——静默空画面不能进成片。
     '      if (FATAL) throw FATAL;',
-    // A03：位姿在组件 drawAt 之后、render 之前应用——声明的相机轨迹赢过组件自设的相机（压成一行，贴住宿主行数预算）。
+    // 位姿在组件 drawAt 之后、render 之前应用——声明的相机轨迹赢过组件自设的相机（压成一行，贴住宿主行数预算）。
     '      if (o.threeApi && CAMERA_TRACK) { var pz = CAMERA_TRACK[fk]; if (pz) { o.threeApi.camera.position.set(pz.position[0], pz.position[1], pz.position[2]); o.threeApi.camera.lookAt(pz.target[0], pz.target[1], pz.target[2]); if (typeof pz.fov === "number") { o.threeApi.camera.fov = pz.fov; o.threeApi.camera.updateProjectionMatrix(); } } }',
     '      if (o.threeApi) {',
     '        try { o.threeApi.render(f - o.inst.s); } catch (err4) { console.error("three render failed", k, err4 && err4.message); }',
@@ -480,14 +480,14 @@ function bootstrap(
     '      }',
     '    }',
     '  }',
-    // mount 可以是异步（§3.4）：返回的 Promise 必须被收集，失败归因到组件，不吞掉
+    // mount 可以是异步：返回的 Promise 必须被收集，失败归因到组件，不吞掉
     '  var mounts = [];',
     '  for (var pf = 0; pf < PRIM_FAILURES.length; pf++) mounts.push(Promise.reject(new Error("primitive registration failed: " + PRIM_FAILURES[pf])));',
     '  console.info("__renderSdk:seed-channel");',
     '  function readSeed(inst){if(!inst.seedRead){inst.seedRead=true; console.info("__renderSdk:seed-read "+JSON.stringify({path:inst.p,seed:inst.seed}));} return inst.seed;}',
     '  function runMount(o2) {',
     '    if (typeof o2.c.mount !== "function") return Promise.resolve();',
-    // fps 的唯一来源是计划（plan.fps）；烘焙要固定步长 dt = 1/fps（设计 §6.3），组件不应自己猜
+    // fps 的唯一来源是计划（plan.fps）；烘焙要固定步长 dt = 1/fps，组件不应自己猜
     '    var extras = { get instanceSeed(){return readSeed(o2.inst)}, slots: o2.inst.slots, primitives: PRIMS, prim: PRIM_NS, fps: FPS, dom: __fgDomApi(o2.el, o2.domNodes),',
     '      rect: o2.inst.r || null, composition: { width: COMP_W, height: COMP_H }, raster: RASTER_API, authoring: AUTHORING_MOUNT,',
     '      supersample: o2.ss || null };',
@@ -515,7 +515,7 @@ function bootstrap(
     '    } })',
     '  }',
     // ctx.ease 的唯一实现是 det.ease（闭集）；宿主不再自带「非 linear 一律 inOut」的降级表——
-    // 那张表把「写了不存在的缓动名」变成「动效不够快」，在成片里看不出来（§4.3 C7 的 SIL 缺陷）。
+    // 那张表把「写了不存在的缓动名」变成「动效不够快」，在成片里看不出来（C7 的 SIL 缺陷）。
     // 未知名字由 det.ease 抛 E_EASE_UNKNOWN：drawAt 的 catch 会把它变成该实例本帧的失败日志，
     // 而不是静默画出 inOut。
     '  function rng(seed) { var s = seed >>> 0; return function () { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296 } }',
@@ -529,7 +529,7 @@ function bootstrap(
     '      window.__renderSdk.themeViolations.push({ instance: o.inst.p, token: role })',
     '      if (window.__renderSdk.themeViolations.length <= 20) console.warn("__renderSdk:theme-violation " + JSON.stringify({ instance: o.inst.p, token: role }))',
     '    }',
-    // A03：声明曲线解出的响应值（按绝对帧）；窗口外为 null——没有声明就是没有，不拿 0 冒充
+    // 声明曲线解出的响应值（按绝对帧）；窗口外为 null——没有声明就是没有，不拿 0 冒充
     '    var rsp = o.inst.rsp && o.inst.rsp[f] ? o.inst.rsp[f] : null',
     '    var ctx = {',
     '      frameIndex: f - o.inst.s, filmTime: f / FPS, fps: FPS, frames: o.inst.e - o.inst.s + 1, get instanceSeed(){return readSeed(o.inst)}, slots: o.inst.slots, el: o.state, dom: __fgDomApi(el, o.domNodes), theme: o.theme, response: rsp,',
@@ -550,7 +550,7 @@ function bootstrap(
     '      raster: RASTER_API,',
     // 统一渲染段入口：只有采样格 > 1 的模态拿到它（其余模态显式 null，而不是「给了却不用」）
     '      supersample: o.ss || null,',
-    // L1 只给纯查询：挂载期的 solve 通道不进 ctx（drawAt 里重算几何 = 每帧重建，D5 禁止）
+    // L1 只给纯查询：挂载期的 solve 通道不进 ctx（drawAt 里重算几何 = 每帧重建，禁止）
     '      authoring: __fgAuthoringQuery(AUTHORING_API),',
     '      pixi: o.pixiApi ? { app: o.pixiApi.app, stage: o.pixiApi.stage, PIXI: o.pixiApi.PIXI, filter: function (name) { return o.pixiApi.filter(name) }, color: function (token) { return o.pixiApi.color(token) }, texture: function (spec) { return o.pixiApi.texture(spec) } } : null,',
     '      ease: function (name, t) { return PRIM_NS.det.ease(name, t) },',
@@ -574,7 +574,7 @@ function bootstrap(
     )
   } else {
     lines.push('  var state = { t: 0 };')
-    // 子帧页：不把时间折叠到整数帧（QP3-04 的「不用同一整数帧冒充子帧」）；
+    // 子帧页：不把时间折叠到整数帧；
     // 整片页保持原样，逐字不变。
     lines.push(
       subframe
@@ -586,7 +586,7 @@ function bootstrap(
     lines.push('  window.__timelines[' + JSON.stringify(plan.compositionId) + '] = tl;')
   }
 
-  // §3.4 就绪聚合：所有 mount + 所有资产加载。失败一次报全；任一失败都不进入绘制。
+  //就绪聚合：所有 mount + 所有资产加载。失败一次报全；任一失败都不进入绘制。
   lines.push('  ' + READY_AGGREGATION_SOURCE)
   lines.push('  window.__renderSdk.ready = null;')
   lines.push(
@@ -597,7 +597,7 @@ function bootstrap(
   lines.push('      console.error("__renderSdk:ready-failed " + JSON.stringify(r.failures));')
   lines.push('      throw new Error("__ready failed: " + r.failures.join(" | "));')
   lines.push('    }')
-  // QP3-05：首帧画完立刻用**实际渲染出的文本**验字形覆盖（浏览器自己的字体引擎判），
+  // 首帧画完立刻用**实际渲染出的文本**验字形覆盖（浏览器自己的字体引擎判），
   // 缺字不静默交给兜底字体；没有声明字体时这一步不执行。
   lines.push('    drawAt(0);')
   // 字形检查只读排版结果。首帧纳入就绪承诺，后续变化由 DOM 观察者检查，不向时间线反馈测量值。

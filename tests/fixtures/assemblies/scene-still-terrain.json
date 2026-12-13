@@ -1,0 +1,27 @@
+{
+  "assemblyVersion": "qpa/1.1.0",
+  "composition": {
+    "id": "scene-still-terrain",
+    "fps": 24,
+    "width": 640,
+    "height": 360,
+    "durationFrames": 2,
+    "seed": 7
+  },
+  "theme": {
+    "base": "dark-grid"
+  },
+  "components": [
+    {
+      "path": "main",
+      "stage": "three",
+      "component": {
+        "id": "shot.scene-dunes",
+        "version": "1.0.0"
+      },
+      "startFrame": 0,
+      "durationFrames": 2,
+      "slots": {}
+    }
+  ]
+}

@@ -4,15 +4,15 @@ import { createSceneDoc } from './scene-doc.ts'
 import { bakeGame, estimateTable, validateGameSpec } from './game-doc.ts'
 
 /**
- * scene3d 的 vendor 入口（设计 §2.2）：宿主以 <script src="./vendor/scene3d.min.js"> 注入，
+ * scene3d 的 vendor 入口：宿主以 <script src="./vendor/scene3d.min.js"> 注入，
  * 由宿主 bootstrap 调 install(window) —— 此时 three.min.js 已执行，window.THREE 可用。
  *
  * 这里 import three-bvh-csg：esbuild 把它打进本包（不是组件包），
  * 其内部的 'three' 由别名指向 three-global-shim.ts，因此不会出现第二份 three。
  *
  * 两个能力共用同一份 three 与同一套 token 解析器：
- *  - build/validate（模型描述，P2）
- *  - buildScene/validateScene（场景描述，P3）
+ *  - build/validate（模型描述，）
+ *  - buildScene/validateScene（场景描述，）
  * bind(theme) 为每个实例返回一套「解析器绑到该实例的 token guard」的入口：
  * 场景与模型描述里写的 token 名因此走与 ctx.theme 相同的越权读登记，不再是一条无声通道。
  */
@@ -41,9 +41,9 @@ export function install(
     const modelApi = createModelDoc({ THREE, resolveToken, toolNames: options.toolNames, csg: csg as any })
     const sceneApi = createSceneDoc({ THREE, resolveToken, buildModel: modelApi.build })
     /**
-     * 带游戏层时在这里烘焙（设计 §6.2）：fps 的唯一来源是项目计划（宿主 ctx.fps），
+     * 带游戏层时在这里烘焙：fps 的唯一来源是项目计划（宿主 ctx.fps），
      * 拿不到就明确拒绝——猜一个默认帧率会让同一份文档在别人机器上跑出另一条轨迹。
-     * heightAt 取 built.terrain.heightAt：渲染网格与物理读的是同一份 heights 数组（§6.5）。
+     * heightAt 取 built.terrain.heightAt：渲染网格与物理读的是同一份 heights 数组。
      */
     function buildScene(doc: unknown, input: any = {}) {
       const built = sceneApi.build(doc, input)
@@ -92,7 +92,7 @@ export function install(
    * 实例级入口：token 解析绑到该实例的 guard，并把**布尔降级**转给宿主的 authoring 通道。
    *
    * 为什么在这里转：`build()` 的 `degraded[]` 是给调用方看的返回值，而「报告里有那个节点」
-   * 要走页面的 `__renderSdk:authoring-degraded` 通道（D5 的「降级必须可见」）。
+   * 要走页面的 `__renderSdk:authoring-degraded` 通道（「降级必须可见」）。
    * 让每个组件自己转发等于把这条判据交给作者——漏一次就少一条证据。所以注入时就绑好：
    * 谁调 `build()`，降级就自动进通道。
    */

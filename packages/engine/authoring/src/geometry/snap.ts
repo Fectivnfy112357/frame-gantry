@@ -1,10 +1,6 @@
 /**
- * 贴格与拟合：`snapPolygonToGrid`（§3.13「贴格剪影」，N2 的反例对象）与
- * `fitAnchors`（把参考轮廓压到锚点预算内，N2 的「不靠算坐标」入口）。
- *
- * 贴格三步是**一条实现**，不能拆开用：
- *   ① 按 ≤ 半格把边加密 —— 只是顶点级吸附会把长边挪成一条斜线，形状被削掉一大块
- *      （验证分支实测顶点级吸附 IoU 0.32）；② 吸附到格线；③ 补 L 角（斜边在格图上必须走直角）。
+ * fitAnchors 按锚点预算拟合轮廓。snapPolygonToGrid 先把长边加密到半格以内，
+ * 再吸附到格线并补直角，避免只挪动顶点时切掉大块剪影。
  * 反例（不做加密）由 `densifyFirst=false` 打开，专供「不做贴格吸附必红」的判据。
  */
 import { fail } from '../errors.ts'
@@ -215,7 +211,7 @@ export function catmullRom(points: Poly, opts: { tension?: number; closed?: bool
   return dedupe(out)
 }
 
-/** 供 N2 的诊断读数：两个多边形面积的交并比不在这里算（测试用格心覆盖；见 tests/unit/authoring）。 */
+/** 供 诊断读数：两个多边形面积的交并比不在这里算（测试用格心覆盖；见 tests/unit/authoring）。 */
 export function contourLength(contour: readonly Pt[], closed = true): number {
   return polylineLength(contour, closed)
 }

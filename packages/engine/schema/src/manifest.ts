@@ -19,7 +19,7 @@ export interface InputSpec {
   name: string
   type: InputType
   required: boolean
-  maxLength?: number // text：按 Unicode 码点计（§4.3 G2）
+  maxLength?: number // text：按 Unicode 码点计（G2）
   maxItems?: number // series / array
   range?: [number, number]
   enum?: string[]
@@ -37,7 +37,7 @@ export interface ThemeTokensSpec {
 }
 
 /**
- * 资产类型（§10.3）：封闭枚举。
+ * 资产类型：封闭枚举。
  * 「场景」与「模型描述」不是贴图也不是模型文件；没有类型，编译器只能靠扩展名猜加载方式，
  * 门禁也只能靠扩展名判合法性。类型进比较集（它影响加载器选择，进而影响画面）。
  */
@@ -57,8 +57,8 @@ export type AssetKind =
   | 'other'
 
 /**
- * assets[].kind 这个**字段**是在哪个清单版本引入的（§10.3 的「旧版本清单声明新类型 → 拒绝」）。
- * 判据在 G4（COMP-VERSION-NEWTYPE）：manifestVersion 低于该字段的引入版本却出现 kind → 阻断，
+ * assets[].kind 这个**字段**是在哪个清单版本引入的。
+ * 判据在 组件契约（COMP-VERSION-NEWTYPE）：manifestVersion 低于该字段的引入版本却出现 kind → 阻断，
  * 不能静默当 other。版本号只有这一处，迁移说明与门禁都从这里取。
  */
 export const ASSET_KIND_SINCE = '1.1.0'
@@ -85,7 +85,7 @@ export const ASSET_KIND_INTRODUCED: Readonly<Record<AssetKind, string>> = {
   other: '1.1.0'
 }
 
-/** 某 kind 最早可在哪个清单版本出现（G4 取它判栅栏）。 */
+/** 某 kind 最早可在哪个清单版本出现（组件契约 取它判栅栏）。 */
 export function assetKindSince(kind: AssetKind): string {
   return ASSET_KIND_INTRODUCED[kind] ?? ASSET_KIND_SINCE
 }
@@ -131,7 +131,7 @@ export interface RandomnessSpec {
   notes?: string
 }
 
-/** §2.4 expect.kind 的五种判别式。ramp/palette 未配置项目容差 → needs-threshold。 */
+/**expect.kind 的五种判别式。ramp/palette 未配置项目容差 → needs-threshold。 */
 export type ExpectKind =
   | { kind: 'solid'; token: string }
   | { kind: 'ramp'; from: string; to: string }
@@ -148,7 +148,7 @@ export interface SampleRegion {
 
 export interface ColorDeviation {
   sampleRegions: SampleRegion[]
-  /** 〔建议默认·D3〕0–255 整数；null = 未裁决 → needs-threshold（仅 solid 可用默认值） */
+  /** 〔建议默认·〕0–255 整数；null = 未裁决 → needs-threshold（仅 solid 可用默认值） */
   maxDelta?: number | null
   space?: 'srgb'
   metric?: 'maxChannelDelta'
@@ -162,9 +162,9 @@ export interface AcceptanceSpec {
 }
 
 /**
- * 设计尺寸与缩放锚点（manifest 1.2.0 新增，§10.3 的「16 → 18」第一项）。
+ * 设计尺寸与缩放锚点（manifest 1.2.0 新增）。
  * 现有组件按 320×240 绝对像素排版；声明设计尺寸后，编译期按
- * `compositionWidth / designWidth` 注入缩放（消费实现在 P2/P4，本版只落契约）。
+ * `compositionWidth / designWidth` 注入缩放（消费实现在 /，只落契约）。
  * 缺省 {320,240,'top-left'}：与今天「从左上角按绝对像素排」的行为逐位一致。
  */
 export type LayoutOrigin = 'top-left' | 'center'
@@ -176,7 +176,7 @@ export interface LayoutSpec {
 }
 
 /**
- * 命名槽（manifest 1.2.0 新增，§10.3 的「16 → 18」第二项；设计稿 §5.8）。
+ * 命名槽（manifest 1.2.0 新增；）。
  * 与 `children` 的分工是硬边界：槽是**命名引用**，不能创建实例、没有父子关系、
  * 不参与深度计算；一个槽在同一份文档里被且仅被一条轨道绑定。
  */
@@ -204,8 +204,8 @@ export interface Capabilities {
 export type FailureHints = Record<string, string>
 
 /**
- * 组件契约 18 字段（架构 §5.2 表 + 1.2.0 的 layout/slots，逐行对应）。
- * G25 的消费方表按此逐项核对；必填集合见 `MANIFEST_OPTIONAL_FIELDS`。
+ * 组件契约 18 字段（表 + 1.2.0 的 layout/slots，逐行对应）。
+ * 组件入库 的消费方表按此逐项核对；必填集合见 `MANIFEST_OPTIONAL_FIELDS`。
  */
 export interface ComponentManifest {
   manifestVersion: string
@@ -217,7 +217,7 @@ export interface ComponentManifest {
   children: ChildrenSpec | null
   themeTokens: ThemeTokensSpec
   assets: AssetSpec[]
-  /** §10.1：许可字段改为可选（null = 未登记来源），只作留痕，不再参与任何准入裁决 */
+  /**许可字段改为可选（null = 未登记来源），只作留痕，不再参与任何准入裁决 */
   license: LicenseSpec | null
   timing: TimingSpec
   randomness: RandomnessSpec
@@ -361,7 +361,7 @@ export const manifestSchema = z.strictObject({
 })
 
 /**
- * §10.3 的显式迁移：旧清单没有 kind → 按扩展名与内容嗅探推断一次并写回。
+ * 资产类型迁移：旧清单没有 kind → 按扩展名与内容嗅探推断一次并写回。
  * 推断不了的落 other；推断结果进指纹（kind 在比较集里）。
  * 这不是「事到临头的尽力解析」：只在迁移步骤里调用，正常加载读到的清单必须自带 kind。
  *

@@ -1,5 +1,5 @@
 /**
- * 全局 PIXI 的再导出垫片（设计 §8.2：selected filters only, no second copy of pixi）。
+ * 全局 PIXI 的再导出垫片（selected filters only, no second copy of pixi）。
  *
  * 四个选中滤镜（@pixi/filter-dot / -pixelate / -rgb-split / -crt）的源码只 import { Filter } from '@pixi/core'。
  * esbuild 用别名把 '@pixi/core' 解析到本文件，这里从全局 window.PIXI 取值再导出，

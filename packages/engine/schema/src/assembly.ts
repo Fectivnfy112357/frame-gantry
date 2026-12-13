@@ -3,13 +3,9 @@ import { RefuseError } from './internal/errors.ts'
 import { digestOf } from './digest.ts'
 
 /**
- * 装配契约（QP2）：独立版本线，不并入 Project / manifest / RenderPlan 三条已冻结契约。
+ * 装配契约：独立版本线，不并入 Project / manifest / RenderPlan 三条已冻结契约。
  *
- * 为什么另起一条线：
- *  - 三条冻结契约的字段与快照受迁移与版本栅栏约束（development §2）。把候选装配图塞进
- *    Project 会逼着改冻结字段，正好踩中「不为放图先改冻结字段」这条。
- *  - 装配图表达的是「谁在哪一层持表面、事实从哪一步来、实体与相机怎么绑」，是 RenderPlan
- *    的下游语义，不属于调用方输入契约。
+ * 装配图声明表面归属、实体和相机绑定。编译器据此构建渲染计划。装配版本与计划版本分别校验。
  *
  * 三条硬规矩落在本文件里：
  *  1 严格数据入口：未知字段、未知版本、禁绑定的键一律拒绝，不回落、不猜；
@@ -24,7 +20,7 @@ export const ASSEMBLY_VERSION = 'qpa/1.1.0'
 /** 装配契约的名字（写进凭据，便于区分「生产 compile」与「候选装配」两种来源）。 */
 export const ASSEMBLY_CONTRACT = 'assembly'
 
-/** 与 authoring/levels.ts 的 SolveLevel 同一封闭集；两边相等由 UT-QC-04 交叉核对。 */
+/** 与 authoring/levels.ts 的 SolveLevel 同一封闭集；两边相等由 UT 交叉核对。 */
 export const ASSEMBLY_SOLVE_LEVELS = ['L0', 'L1', 'L2'] as const
 export type AssemblySolveLevel = (typeof ASSEMBLY_SOLVE_LEVELS)[number]
 
@@ -184,7 +180,7 @@ export const assemblyNodeSchema: z.ZodType<AssemblyNode> = z.lazy(() =>
   })
 )
 
-/** R1：操作触发 -> 源/中间 -> 状态/结果，以及可见件。 */
+/** 操作触发 -> 源/中间 -> 状态/结果，以及可见件。 */
 export interface AssemblyOperation {
   id: string
   trigger: { frame: number; untilFrame?: number }
@@ -206,7 +202,7 @@ const operationSchema = z.strictObject({
   visible: z.array(pathSchema).min(1).max(8)
 })
 
-/** R2：实体/表象。instance 必须指向真实存在的实例路径（不另造实例树）。 */
+/** 实体/表象。instance 必须指向真实存在的实例路径（不另造实例树）。 */
 export interface AssemblyEntity {
   name: string
   instance: string
@@ -234,7 +230,7 @@ const entitySchema = z.strictObject({
     .default({})
 })
 
-/** R3：相机轨（镜）——主体、参照、材质/效果响应，同一空间与时间。不另造第二相机轨。 */
+/** 相机轨（镜）——主体、参照、材质/效果响应，同一空间与时间。不另造第二相机轨。 */
 export interface AssemblyCameraShot {
   from: number
   to: number
@@ -255,7 +251,7 @@ export interface AssemblyCameraShot {
     source?: string
   }
   /**
-   * R4 尺度参照（加性）：主体与参照物的已知物理高度 + 目标取景比例。
+   * 尺度参照（加性）：主体与参照物的已知物理高度 + 目标取景比例。
    *
    * 有它才解得出机位距离与「一单位对应多少像素」；没有它就是「无参照」，
    * 声明了 response 却没有 scale 会被 `E_ASM_R4_SCALE_MISSING` 拒绝。
@@ -452,7 +448,7 @@ function scanForbiddenKeys(value: unknown, pointer: string, out: AssemblyFault[]
           '外部 vendor 与原始句柄都不进声明面',
         alternatives: [
           '删掉该键，改写在受支持的阶段字段 stage 上（' + ASSEMBLY_STAGES.join(' / ') + '）',
-          '需要新绘制能力时按 QP2-02 走引擎原子立项，不在装配图里声明'
+          '需要新绘制能力时在引擎中实现通用绘制原子，不在装配图里声明'
         ]
       })
     }
@@ -512,10 +508,7 @@ export function parseAssembly(input: unknown): AssemblyParseResult {
           stage: 'shape',
           what: '不支持的装配版本 ' + version,
           why: '候选装配只解释 ' + ASSEMBLY_VERSION + '；不做向旧版本的回落解析',
-          alternatives: [
-            '把 assemblyVersion 改成 ' + ASSEMBLY_VERSION,
-            '按新版本另立契约版本与迁移（不在本阶段自动改写）'
-          ]
+          alternatives: ['把 assemblyVersion 改成 ' + ASSEMBLY_VERSION, '按新版本另立契约版本与迁移（不自动改写输入）']
         }
       ]
     }
@@ -596,8 +589,8 @@ export function checkBounds(doc: AssemblyDoc): AssemblyFault[] {
 }
 
 /**
- * 声明的规范化摘要：整份装配图的身份。写进凭据，供 QP4 记录引用；
- * 反向不成立——QP4 记录不能授权或改写凭据。
+ * 声明的规范化摘要：整份装配图的身份。写进凭据，供 记录引用；
+ * 反向不成立——记录不能授权或改写凭据。
  */
 export function assemblyDigest(doc: AssemblyDoc): string {
   return digestOf(doc)

@@ -4,7 +4,7 @@ import { rule } from './shared.ts'
 
 /**
  * VAL-AUD-001：LUFS / TP / 静音段。
- * 目标值缺失（D3 未裁）→ 'incomplete'（不得 pass）；静音素材（silenceRatio>0.99）不足以证明控制有效 → 单独 warn 语义用 pass+note 不可行，这里记 'incomplete'。
+ * 目标值缺失（未裁）→ 'incomplete'（不得 pass）；静音素材（silenceRatio>0.99）不足以证明控制有效 → 单独 warn 语义用 pass+note 不可行，这里记 'incomplete'。
  */
 export function ruleAud(i: { audio: AudioMeasurement; thresholds: Thresholds }): RuleResult[] {
   const out: RuleResult[] = []

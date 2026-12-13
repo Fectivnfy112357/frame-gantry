@@ -9,7 +9,7 @@ export interface Theme {
   primitives: Record<string, string>
   semantic: Record<string, string>
   variants?: Record<string, string>
-  /** 主题自带的字体声明；src 相对主题目录。文件缺失时 G8 必须发现（SIL-05）。 */
+  /** 主题自带的字体声明；src 相对主题目录。文件缺失时 就绪检查 必须发现（SIL-05）。 */
   fonts?: Array<{ family: string; src: string; weight?: string; style?: string }>
 }
 

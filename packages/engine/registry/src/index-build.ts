@@ -36,7 +36,7 @@ export function indexEntryFor(m: ComponentManifest): RegistryIndexEntry {
     manifestDigest: manifestDigest(m),
     tokenSummary: [...m.themeTokens.consumes],
     assetBytes: m.assets.reduce((n, a) => n + a.bytes, 0),
-    // §10.1：license 可选后，缺省分支必须存在——否则「校验放行了、索引生成崩了」。
+    //license 可选后，缺省分支必须存在——否则「校验放行了、索引生成崩了」。
     // 缺省只表达「未登记来源」，不再参与任何准入裁决。
     licenseSummary: m.license
       ? {
@@ -59,7 +59,7 @@ export function buildRegistryIndex(root: string, generatedAt: string): RegistryI
 }
 
 /**
- * 写索引并对齐确定性：条目没变就沿用旧的 generatedAt，保证连续两次生成字节相同（P3-2）。
+ * 写索引并对齐确定性：条目没变就沿用旧的 generatedAt，保证连续两次生成字节相同。
  * generatedAt 只表示「这份条目集合是哪次生成的」，条目未变时它没有信息量。
  */
 export function writeRegistryIndex(root: string, outPath: string, generatedAt: string): RegistryIndex {

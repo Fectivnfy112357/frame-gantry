@@ -7,7 +7,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
  *  - 这是**上限**：各进程峰值不发生在同一时刻，求和不是同时峰值；
  *  - 只算调用时仍在进程树里的进程（退出后 /proc 不存在，无法补读）；
  *  - 拿不到读数（非 Linux、进程已退出、无 /proc）返回 `null`，调用方**不写字段**——
- *    缺值不能当 0（AGENTS §7.3）。
+ *    缺值不能当 0（AGENTS）。
  */
 export interface CapturePeak {
   kb: number

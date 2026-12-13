@@ -1,8 +1,8 @@
-// P3 场景样板：地形、水面、天空、灯光、实体、相机由 assets/scene.json 描述（设计 §5）。
+// 场景样板：地形、水面、天空、灯光、实体、相机由 assets/scene.json 描述。
 // 构造器由宿主注入（ctx.scene3d，vendor/scene3d.min.js），组件不 import 能力包；
 // 材质只写 token 名（在 scene.json 里），色值由主题在构造期解析，缺 token 直接报错。
 //
-// 资产路径写成字面量表：G9 要求 required 资产在组件产物里出现（动态拼接的路径不算引用）。
+// 资产路径写成字面量表：引用闭包 要求 required 资产在组件产物里出现（动态拼接的路径不算引用）。
 const MODELS = {
   spire: 'assets/spire.model.json',
   boulder: 'assets/boulder.model.json'

@@ -1,25 +1,20 @@
-#!/usr/bin/env node
-/**
- * 文档用例编号审计（只读）。
- *
- * 为什么需要它：门禁卡的「用例」列长期混着两种东西——已经落地的测试编号，
- * 和只写在卡上的规格编号。二者长得一样，于是「docs 说 GT-G05-KIND，tests 里没有」
- * 这类幻影编号可以长期存在而不被发现（本块返工就是被它咬到）。
- *
- * 规则（三条，都是机械判定）：
- *   1) 文档里的 GT-/GR-/GN-/E2E- 编号必须能在 tests/ 或 tests/fixtures/ 里查到；
- *   2) 查不到的必须在 src/tooling/data/docs-case-gaps.json 登记并写理由（欠账清单，不是放行）；
- *   3) 登记项一旦有了测试（过期登记）、或文档不再引用（孤儿登记），一律失败。
- *
- * 用法：node src/tooling/scripts/docs-case-audit.mjs [--json]
- * 退出码：0 全部可解释；1 有未登记编号 / 过期登记 / 孤儿登记。
- */
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
-const DOCS = ['doc/gates.md', 'doc/development.md']
+const DOCS = walk(join(root, 'doc'))
+  .filter((p) => p.endsWith('.md'))
+  .map((p) => relative(root, p))
+DOCS.push(
+  'AGENTS.md',
+  ...walk(join(root, 'tests/fixtures'))
+    .filter((p) => p.endsWith('.md'))
+    .map((p) => relative(root, p)),
+  ...walk(join(root, 'packages/sdk/api/docs'))
+    .filter((p) => p.endsWith('.md'))
+    .map((p) => relative(root, p))
+)
 const GAPS_FILE = 'src/tooling/data/docs-case-gaps.json'
 const RETIRED = ['GT-G22', 'GR-G22', 'GN-G22', 'GT-G24', 'GR-G24', 'GT-G26', 'GR-G26']
 
@@ -62,7 +57,7 @@ function main() {
   // --ignore-ledger：只看「有多少编号查不到测试」，用于改前改后对比，不改变判定口径
   const ignoreLedger = process.argv.includes('--ignore-ledger')
   const corpus = new Set()
-  for (const f of [...walk(join(root, 'tests')), ...walk(join(root, 'tests', 'fixtures'))]) {
+  for (const f of walk(join(root, 'tests')).filter((f) => /\.(?:ts|mjs|json)$/.test(f))) {
     for (const id of idsIn(readFileSync(f, 'utf8'))) corpus.add(canon(id))
   }
 
@@ -78,6 +73,20 @@ function main() {
     registered.set(key, g)
   }
 
+  // 迁移到业务目录后仍逐项保护既有回归场景，避免删掉用例时丢失覆盖。
+  const scenarios = JSON.parse(readFileSync(join(root, 'src/tooling/data/regression-cases.json'), 'utf8'))
+  for (const [topic, ids] of Object.entries(scenarios)) {
+    if (!ids.length) errors.push({ kind: 'empty-topic', id: topic })
+    for (const id of ids) if (!corpus.has(canon(id))) errors.push({ kind: 'missing-regression', id, where: topic })
+  }
+  if (!json)
+    console.log(
+      '[docs:cases] 回归场景 ' +
+        Object.values(scenarios).flat().length +
+        ' 项，主题 ' +
+        Object.keys(scenarios).length +
+        ' 个'
+    )
   const seen = new Set()
   let docIds = 0
   let implemented = 0
@@ -108,7 +117,7 @@ function main() {
     console.log(JSON.stringify(report, null, 2))
   } else {
     console.log(
-      '[docs:cases] 文档用例编号 ' + docIds + ' 处，已落地 ' + implemented + '，登记为规格项 ' + registered.size
+      '[docs:cases] 正文中的额外测试引用 ' + docIds + ' 处，已落地 ' + implemented + '，登记为规格项 ' + registered.size
     )
     for (const e of errors) console.log('[docs:cases] ' + e.kind + ' ' + e.id + (e.where ? ' @ ' + e.where : ''))
     if (errors.length === 0)

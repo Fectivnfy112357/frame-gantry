@@ -5,7 +5,7 @@ import type { AssemblyDoc } from '../../../packages/engine/schema/src/index.ts'
 import { assertSingleDelta, visibilityWitnessVariant } from '../../../packages/engine/compiler/src/assembly-variant.ts'
 
 /**
- * UT-QC-07：见证对照图的构造（A01）。
+ * 见证对照图的构造。
  *
  * 对照图必须只改目标节点的时间窗；本来就不在窗口内的实例直接拒绝（空操作不算见证）。
  */
@@ -34,7 +34,7 @@ function doc(): AssemblyDoc {
   } as AssemblyDoc
 }
 
-test('UT-QC-07 对照图只把目标实例推出渲染窗口，其余字段逐字相同', () => {
+test('UT 对照图只把目标实例推出渲染窗口，其余字段逐字相同', () => {
   const base = doc()
   const variant = visibilityWitnessVariant(base, 'a')
   const target = variant.doc.components.find((c) => c.path === 'a')!
@@ -49,12 +49,12 @@ test('UT-QC-07 对照图只把目标实例推出渲染窗口，其余字段逐�
   assert.equal(base.components[0]!.startFrame, undefined)
 })
 
-test('UT-QC-07 未知路径与空操作都被拒：不可见的实例不能当见证对象', () => {
+test('UT 未知路径与空操作都被拒：不可见的实例不能当见证对象', () => {
   assert.throws(() => visibilityWitnessVariant(doc(), 'ghost'), /E_VIS_VARIANT_UNKNOWN/)
   assert.throws(() => visibilityWitnessVariant(doc(), 'beyond'), /E_VIS_VARIANT_NOOP/)
 })
 
-test('UT-QC-07 差异不止目标节点时对账失败，不把别的改动算成「这条实例的贡献」', () => {
+test('UT 差异不止目标节点时对账失败，不把别的改动算成「这条实例的贡献」', () => {
   const base = doc()
   const variant = visibilityWitnessVariant(base, 'a')
   const drifted = structuredClone(variant.doc)

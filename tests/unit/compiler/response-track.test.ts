@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { solveResponseTrack } from '../../../packages/engine/compiler/src/response-track.ts'
 import type { AssemblyDoc } from '../../../packages/engine/schema/src/index.ts'
 
-/** UT-QC-15：声明曲线 + 绑定量 → 逐帧响应值（A03 的材质/尾迹段）。(A03) */
+/** 声明曲线 + 绑定量 → 逐帧响应值（材质/尾迹段）。() */
 function doc(
   over: {
     curve?: { kind: 'linear' | 'ease' | 'expo'; gain: number; cap: number } | null
@@ -53,7 +53,7 @@ function doc(
   } as unknown as AssemblyDoc
 }
 
-test('UT-QC-15 响应值按声明解算：cap 改声明就改值，绑定源在主体声明的输入上', () => {
+test('UT 响应值按声明解算：cap 改声明就改值，绑定源在主体声明的输入上', () => {
   const base = solveResponseTrack(doc())
   assert.deepEqual(base.faults, [])
   assert.ok(base.track)
@@ -77,7 +77,7 @@ test('UT-QC-15 响应值按声明解算：cap 改声明就改值，绑定源在�
   assert.equal(smallFrames[0]!.materialEmissive, frames[0]!.materialEmissive, '材质强度由 gain 决定，与 cap 无关')
 })
 
-test('UT-QC-15 绑定源可以另指一个输入：binds=height + source=altitude 读 altitude；窗口外的帧没有键', () => {
+test('UT 绑定源可以另指一个输入：binds=height + source=altitude 读 altitude；窗口外的帧没有键', () => {
   const height = solveResponseTrack(
     doc({
       binds: 'height',
@@ -100,7 +100,7 @@ test('UT-QC-15 绑定源可以另指一个输入：binds=height + source=altitud
   assert.ok(Math.abs(frames[4]!.trailLength - 0.3) < 1e-9)
 })
 
-test('UT-QC-15 绑定取不到值就拒绝：主体没有该数值输入 → E_ASM_R4_RESPONSE_SLOT_MISSING', () => {
+test('UT 绑定取不到值就拒绝：主体没有该数值输入 → E_ASM_R4_RESPONSE_SLOT_MISSING', () => {
   const missing = solveResponseTrack(doc({ source: 'nope' }))
   assert.equal(missing.track, null)
   assert.equal(missing.faults[0]!.code, 'E_ASM_R4_RESPONSE_SLOT_MISSING')
@@ -112,7 +112,7 @@ test('UT-QC-15 绑定取不到值就拒绝：主体没有该数值输入 → E_A
   assert.equal(omitted.faults[0]!.pointer, '/camera/shots/0/response/binds')
 })
 
-test('UT-QC-15 旧图的 response 只是效果区间（没有 curve）：解算器不产响应、不报错', () => {
+test('UT 旧图的 response 只是效果区间（没有 curve）：解算器不产响应、不报错', () => {
   const legacy = solveResponseTrack(doc({ curve: null }))
   assert.equal(legacy.track, null)
   assert.deepEqual(legacy.faults, [])

@@ -3,9 +3,9 @@ import { join } from 'node:path'
 import { FINGERPRINT_FIELDS, planSchema } from '@framegantry/schema'
 
 /**
- * §4.3 G25② 「每个字段至少有一个消费方」的常量表。
+ *G25② 「每个字段至少有一个消费方」的常量表。
  *
- * 约束（§5.5 风险①）：禁止通配。表里逐字段写明门禁/校验器/fingerprint 的消费点，
+ * 约束（风险①）：禁止通配。表里逐字段写明门禁/校验器/fingerprint 的消费点，
  * 叶路径按 `a.b[]` 形式给出；manifest 新增字段而不更新本表 → G25/PUB-CONSUMER。
  */
 export interface ConsumerEntry {
@@ -84,7 +84,7 @@ export const MANIFEST_CONSUMERS: ReadonlyArray<ConsumerEntry> = [
   { field: 'drawContract.awaitReady', consumers: ['G8/READY'] },
   { field: 'drawContract.deterministic', consumers: ['G14/FRM-DETERMINISM'] },
   { field: 'failureHints', consumers: ['failureHints'] },
-  // 与 children 的分工是硬边界：槽是命名引用，不建实例、不成树（设计稿 §5.8）。
+  // 与 children 的分工是硬边界：槽是命名引用，不建实例、不成树。
   { field: 'layout', consumers: ['compiler/renderHostHtml'] },
   { field: 'layout.designWidth', consumers: ['compiler/renderHostHtml'] },
   { field: 'layout.designHeight', consumers: ['compiler/renderHostHtml'] },
@@ -187,7 +187,7 @@ function collectTree(root: string, rel: string, into: string[]): void {
   }
 }
 
-/** 发 ruleId 的四个包：门禁、注册表（结构校验的 ruleId 由 G4/G25 转述）、校验器、运行时。 */
+/** 发 ruleId 的四个包：门禁、注册表（结构校验的 ruleId 由 G4/组件入库 转述）、校验器、运行时。 */
 const RULE_ID_DIRS = [
   'packages/engine/gates/src',
   'packages/engine/registry/src',
@@ -234,7 +234,7 @@ function buildResolveContext(root: string): ResolveContext | { error: string } {
 export function unresolvableConsumer(consumer: string, ctx: ResolveContext): string | null {
   const primary = consumer.split('(')[0]!.trim()
   if (GATE_REF.test(primary)) {
-    // G11 拆段后写作 G11a/G11b/G11c：基号必须在 GATE_IDS 里，段后缀必须真的在仓库里出现过
+    // 运行环境 拆段后写作 G11a/G11b/运行环境：基号必须在 GATE_IDS 里，段后缀必须真的在仓库里出现过
     const ref = /^(G\d+)([a-z]?)\//.exec(primary) as RegExpExecArray
     const base = ref[1] as string
     const suffix = ref[2] ?? ''
@@ -270,9 +270,9 @@ export function unresolvableConsumer(consumer: string, ctx: ResolveContext): str
 /**
  * 常量表自检。
  *
- * 运行期只有测试调用它：G25 的门禁实现只调 checkFieldConsumers（字段是否有消费方），
+ * 运行期只有测试调用它：组件入库 的门禁实现只调 checkFieldConsumers（字段是否有消费方），
  * 不调本函数，也拿不到 root。所以这里的「反自证」核对是**测试期**保证，
- * 不是每次 G25 都会重跑的部分——把它写成「G25 运行期也在调」是不准确的。
+ * 不是每次 组件入库 都会重跑的部分——把它写成「组件入库 运行期也在调」是不准确的。
  */
 export function checkConsumerTableIntegrity(
   root?: string,

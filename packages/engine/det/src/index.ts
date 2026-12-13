@@ -1,7 +1,7 @@
 /**
  * 确定性基础（原语域的实现宿主）。
  *
- * 依赖方向：schema → det → authoring → {scene3d, game} → compiler（本计划 §4.3 C1）。
+ * 依赖方向：schema → det → authoring → {scene3d, game} → compiler。
  * 本包**不 import 任何其它 @framegantry 包**，也不 import node: 与浏览器全局：
  * 同一份实现同时供页面侧（vendor/primitives.min.js）与 Node 侧（后处理、SDK）使用。
  *

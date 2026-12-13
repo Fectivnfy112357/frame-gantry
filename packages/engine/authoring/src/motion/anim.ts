@@ -1,7 +1,7 @@
 /**
  * 动画三成员：`anim.key`（多关键帧轨道）、`anim.curve`（曲线求值）、`anim.stagger`（错峰）。
  *
- * 两条必须写死的规则（设计 §3.7.1）：
+ * 两条必须写死的规则：
  *   ① 插值名**闭集**，越界报 `E_AUTHORING_ANIM_INTERP`——退回 linear 会把「名字写错」表现成「动效不对」；
  *   ② **不过冲语义必须显式**：monotone（Fritsch–Carlson）与 catmull 都在，选哪一个由声明给。
  *      「生长到 62%」这类语义用 catmull 会越过 62% 再回弹，是错的结果，不是风格差异。

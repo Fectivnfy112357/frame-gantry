@@ -1,13 +1,4 @@
-/**
- * `form.offset`：外扩/内缩（描边轮廓、粗化、去重叠）与**带宽轮廓**（ribbon）。
- *
- * K-1 的 G-2 合并（§7.2）：`cel.outline` 与 `form.offset` 是**同一份数据 + 同一套外扩数学**
- * ——描边层就是「外扩一次再减一次」，所以这里只实现一次外扩，`cel.outline` 在 shading 侧调用它。
- *
- * ribbon 分支是 N1「细条 / 发丝」的形状侧：给定脊线与每点半宽，产出带宽多边形。
- * 平头（butt）端帽下，带面积有闭式：直脊线长度 L、宽度线性 w0→w1 时面积 = (w0+w1)·L
- * ——测试拿这个式子对账，不靠「看起来像」。
- */
+/** 按同一条轮廓求外扩与内缩。描边取两个区域的差，带状轮廓用脊线和逐点半宽生成。 */
 import { fail } from '../errors.ts'
 import { at, ensureCCW, signedArea, type Poly, type Pt } from '../types.ts'
 import { arr, num, obj, poly, str, spec } from '../spec.ts'

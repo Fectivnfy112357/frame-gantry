@@ -1,7 +1,7 @@
 export type Vec3 = readonly [number, number, number]
 export type Box = Readonly<{ min: Vec3; max: Vec3; color: string }>
 /**
- * 组件能声明的那部分（EXT-09）：**显式世界盒**——体积 / 遮挡 / 线网。
+ * 组件能声明的那部分：**显式世界盒**——体积 / 遮挡 / 线网。
  * 投影（view / eyeZ / far）由运行时按声明相机算，不让组件自己编一个视锥。
  */
 export interface BoxEffectSpec {
@@ -148,7 +148,7 @@ export interface CameraPose {
 }
 
 /**
- * 切片投影的真实前提（EXT-09）。
+ * 切片投影的真实前提。
  *
  * 盒体体积/遮挡是**沿 −Z 的正交切片**：切片面固定在盒体的 z 面上，屏幕矩形由
  * 「视场角 + 相机到切片面的距离」推出一次，之后**不再跟随相机轨**（已声明边界）。

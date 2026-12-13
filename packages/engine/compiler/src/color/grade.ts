@@ -5,7 +5,7 @@ import type { CaptureLayerId } from '@framegantry/schema/internal/layers'
 import { CAPTURE_LAYER_ORDER, DISPLAY_REFERENCE_LAYERS } from '@framegantry/schema/internal/layers'
 
 /**
- * 受控统一调色（QP3-03）。
+ * 受控统一调色。
  *
  * 三条硬口径：
  *  1. LUT 是有哈希、明确输入域、版本与范围的**资产**，不是一段可随手塞进管线的代码。
@@ -16,7 +16,7 @@ import { CAPTURE_LAYER_ORDER, DISPLAY_REFERENCE_LAYERS } from '@framegantry/sche
  */
 export const LUT_VERSION = 'fglut/1.0.0'
 /**
- * 层组作用域的 LUT 资产格式版本（EXT-04）。
+ * 层组作用域的 LUT 资产格式版本。
  *
  * **独立版本，不改旧含义**：1.0.0 的资产照旧只认 scene／film；
  * 1.1.0 才允许 `layers` 声明，且旧解析器（只认 1.0.0）会明确报 E_GRADE_LUT_VERSION，
@@ -54,7 +54,7 @@ export interface GradeChain {
   scene: LutRecord | null
   film: { lut: LutRecord; includesDisplayReference: true } | null
   /**
-   * 层组作用（EXT-04）：每条 LUT 与它作用的层集合（z 序）；同一层最多被一条非恒等 LUT 碰到。
+   * 层组作用：每条 LUT 与它作用的层集合（z 序）；同一层最多被一条非恒等 LUT 碰到。
    * 空数组 = 没有层组声明，此时不产生任何分层捕获。
    */
   layers: Array<{ lut: LutRecord; layers: CaptureLayerId[] }>
@@ -85,7 +85,7 @@ interface RawLut {
   includesDisplayReference?: unknown
   /**
    * 条目字节哈希（可选）。生产路径的资产身份由**文件字节**哈希承担（清单
-   * assets[].sha256，G5 同一口径），所以这里的条目哈希是第二道自证：
+   * assets[].sha256，资产 同一口径），所以这里的条目哈希是第二道自证：
    * 写了就比（改了格点又改了清单哈希也照样被拒），不写就只由文件哈希绑定。
    */
   entriesSha256?: unknown
@@ -134,7 +134,7 @@ export interface LutDeclaration {
 }
 
 /**
- * 层组作用域声明（EXT-04，LUT 资产格式 1.1.0）。
+ * 层组作用域声明（LUT 资产格式 1.1.0）。
  *
  * 「指定层组」说清了三件事：作用在哪些**真实绘制表面**上、是否含显示参考层、
  * 以及层序（统一取 CAPTURE_LAYER_ORDER，声明顺序不参与合成顺序）。
@@ -177,7 +177,7 @@ function parseLutRaw(raw: RawLut, declaredSha256: string | null, expectedVersion
   const actual = sha256Hex(Buffer.from(entries))
   // declaredSha256 为 null = 调用方已经用**别的口径**绑定了这份字节（生产路径用文件
   // 字节哈希，见 resolveGradeDeclarations），此时不再重复比条目哈希，但条目哈希照算
-  // 并留在记录里当证据。非 null 时仍是原来的严格比对（QP3 的口径，CT-QC-10 依赖它）。
+  // 并留在记录里当证据。非 null 时仍是原来的严格比对。
   if (declaredSha256 !== null && actual !== declaredSha256)
     throw new GradeError(
       'E_GRADE_LUT_DIGEST',
@@ -436,8 +436,8 @@ export function resolveGradeDeclarations(
       continue
     }
     if (!raw || typeof raw !== 'object' || raw.lutVersion === undefined) continue
-    // 契约层的身份是**文件字节**哈希（清单 assets[].sha256；G5 按同一口径判）。
-    // LUT 解析器比的是**条目字节**哈希（QP3 的口径）：两个口径天生不同，把清单哈希
+    // 契约层的身份是**文件字节**哈希（清单 assets[].sha256；资产 按同一口径判）。
+    // LUT 解析器比的是**条目字节**哈希：两个口径天生不同，把清单哈希
     // 直接传进去会让每个 LUT 资产都抛 E_GRADE_LUT_DIGEST——生产路径的调色臂因此
     // 一直不可达。这里先把文件哈希与清单对齐（不一致就明确拒，不静默），再用文件内
     // 自报的 entriesSha256 比条目字节；没自报时条目字节由文件哈希绑定。

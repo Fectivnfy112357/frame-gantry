@@ -11,7 +11,7 @@ const root = fileURLToPath(new URL('../../../', import.meta.url))
 const selfPath = fileURLToPath(import.meta.url)
 
 /**
- * 240 帧夹具的内容寻址缓存（R3）。
+ * 240 帧夹具的内容寻址缓存。
  *
  * 为什么：UT-VAL-02 的 37.32s 里约 25s 花在用 pngjs 现场画 240 张 1080p PNG，
  * 被测量的探针本身只要约 12s —— 夹具成本占了整个用例的 2/3，且与被测行为无关。

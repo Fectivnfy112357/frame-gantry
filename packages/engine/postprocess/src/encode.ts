@@ -33,7 +33,7 @@ export interface FilmResult {
   expectedFrames: number
   segments: SegmentEncodeReport[]
   probe?: MediaProbe
-  /** 解码后实测的音频八项（G21 的输入）；未测到就是 null，不得当 0 */
+  /** 解码后实测的音频八项（音频质量 的输入）；未测到就是 null，不得当 0 */
   audio?: Awaited<ReturnType<typeof measureAudio>> | null
   audioError?: string | null
 }
@@ -52,7 +52,7 @@ export interface EncodeFramesOptions {
   durationFrames?: number
   status?: 'qualified' | 'unverified'
   /**
-   * 全片作用域调色（EXT-04）：.cube 路径。给了就在每段的编码滤镜链里加 lut3d——
+   * 全片作用域调色：.cube 路径。给了就在每段的编码滤镜链里加 lut3d——
    * 逐段施加与整片施加等价（同一个 LUT、同一个域），但**含显示参考层**。
    */
   grade?: { cubeFile: string } | null
@@ -72,7 +72,7 @@ export async function encodeFrames(o: EncodeFramesOptions): Promise<FilmResult> 
   const target = o.target ?? { lufs: null, truePeakDbtp: null }
 
   if (segmentInputs.length > 1) {
-    // 边渲边编（B7）：每段单独编码成 mp4 再 concat。段内不带音轨（音轨在 concat 时混入），
+    // 边渲边编：每段单独编码成 mp4 再 concat。段内不带音轨（音轨在 concat 时混入），
     // 每段首帧强制 IDR —— 否则 concat 后接缝处会多出可辨的预测残差。
     const files: string[] = []
     for (const seg of segmentInputs) {

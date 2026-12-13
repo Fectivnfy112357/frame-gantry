@@ -3,7 +3,7 @@ import type { RenderMetaEvent } from '@framegantry/schema'
 
 /**
  * 解析宿主的 [INFO] [Render:trace] {json} 行（需要 --debug）。
- * 元数据缺失就返回空数组，由 G12/G15 判 needs-evidence——不得回退猜测。
+ * 元数据缺失就返回空数组，由 G12/渲染进展 判 needs-evidence——不得回退猜测。
  */
 export function parseRenderMeta(logPath: string): RenderMetaEvent[] {
   if (!existsSync(logPath)) return []

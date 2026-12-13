@@ -5,7 +5,7 @@ import { registerGate } from '@framegantry/gates'
 import { DEFAULT_THRESHOLDS } from '@framegantry/schema'
 import type { GateContext } from '@framegantry/gates'
 
-// UT-GATE-03：pass 且 inputTrust 含 S 而无 B 类复核 → 必须降为 needs-evidence
+// pass 且 inputTrust 含 S 而无 B 类复核 → 必须降为 needs-evidence
 let registered = false
 function ensureGate() {
   if (registered) return
@@ -81,7 +81,7 @@ test('UT-GATE-03 S 类 pass 无 B 类复核时被降级', async () => {
   const ref = vs.find((x) => x.ruleId === 'G9/REF-OK')
   assert.ok(ref, '门禁必须产出结论')
   assert.equal(ref?.status, 'needs-evidence')
-  assert.match(String(ref?.evidence), /gates-spec:2.5/)
+  assert.match(String(ref?.evidence), /doc\/quality\/evidence\.md/)
   assert.ok(ref?.remediation && ref.remediation.length > 10)
 })
 

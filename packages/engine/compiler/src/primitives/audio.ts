@@ -1,7 +1,7 @@
 /**
  * 音频（原语域，编排侧）：cue、节拍对齐、混音与音量淡入淡出。
  *
- * 音频不是树节点（架构附录 A 明列，development §3.5 复述）：它不产生帧，所以这里只给
+ * 音频不是树节点（架构附录 A 明列，复述）：它不产生帧，所以这里只给
  * 「秒/帧/样本」之间的确定性换算与增益求值，由 L6 后处理把它们变成 ffmpeg 参数。
  * 组件与 agent 用同一份函数对齐节拍与 cue，避免「画面按帧、声音按秒」两套时间基准。
  */
@@ -69,7 +69,7 @@ export function beatGrid(spec: BeatGridSpec): BeatGrid {
   return { bpm, fps, beatSeconds, beatFrames, frames }
 }
 
-/** cue → 帧：四舍五入到最近整数帧（与 G2 的整数帧口径一致）。 */
+/** cue → 帧：四舍五入到最近整数帧（与 槽位 的整数帧口径一致）。 */
 export function cueFrame(seconds: number, fps: number): number {
   if (!Number.isFinite(seconds) || seconds < 0) {
     throw new AudioPrimitiveError('E_AUDIO_SECONDS', 'seconds must be a non-negative number, got ' + String(seconds))
@@ -297,7 +297,7 @@ export interface AlignSpec {
 }
 
 export interface AlignResult {
-  /** cue 四舍五入到整数帧的结果（G2 口径） */
+  /** cue 四舍五入到整数帧的结果（槽位 口径） */
   frame: number
   /** 吸附到的拍子的整数帧 */
   beatFrame: number

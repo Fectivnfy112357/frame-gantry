@@ -1,5 +1,5 @@
 /**
- * AudioScoreDoc（D4）：音频谱（什么时候放什么、增益与淡入淡出）。
+ * AudioScoreDoc：音频谱（什么时候放什么、增益与淡入淡出）。
  *
  * 它只是**谱面**：采样率、编码、混音与响度归 `postprocess`（L6）。本文件不感知
  * ffmpeg，也不写绝对路径——`asset` 是 `manifest.assets[]` 里声明的逻辑路径。
@@ -38,7 +38,7 @@ export const audioScoreDocSchema = z.strictObject({
   kind: z.literal('audio-score'),
   id: z.string().min(1),
   schemaVersion: schemaVersionSchema,
-  // 铁律 3（设计稿 §2.8.2）：资产文档**必带** variants —— 允许空对象 {}，但不许省字段。
+  // 铁律 3：资产文档**必带** variants —— 允许空对象 {}，但不许省字段。
   // 省字段会让「这份文档没有变体」与「作者忘了写」不可区分，V 集合也就无从取数。
   variants: variantsSchema,
   durationFrames: z.number().int().positive().optional(),

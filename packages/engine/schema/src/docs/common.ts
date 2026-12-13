@@ -1,5 +1,5 @@
 /**
- * 资产文档族共用的结构件（D4 / 设计 §2.8 的三条铁律）。
+ * 资产文档族共用的结构件（/ 的三条铁律）。
  *
  * 三条铁律在这里各有对应的机器形态：
  *  1 纯数据可哈希 → 所有字段都是 JSON 标量/数组/对象，没有函数、表达式、代码字符串；
@@ -13,7 +13,7 @@
  */
 import { z } from 'zod'
 
-/** 单 doc 变体集上限（设计 §2.10 的 V 集合；「我们加的限」）。 */
+/** 单 doc 变体集上限。 */
 export const VARIANT_MAX_SETS = 3
 
 /** 文档结构版本：迁移用。所有资产文档必带，缺了 zod 直接拒。 */
@@ -64,7 +64,7 @@ export const variantsSchema = z.record(z.string().min(1), variantSetSchema).supe
 /**
  * 变体选择结果的**稳定形式**：键排序，值取 `select ?? options[0]`。
  *
- * 这是 fingerprint `V` 集合的唯一取数口（设计 §2.10：选择结果必须进指纹）。
+ * 这是 fingerprint `V` 集合的唯一取数口（选择结果必须进指纹）。
  * 纯函数、不读墙钟、不依赖对象键序——同一份文档两次调用必须逐字节相等。
  */
 export function readVariantSelection(variants: Record<string, DocVariantSet> | undefined): Record<string, string> {
