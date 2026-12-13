@@ -171,7 +171,7 @@ npm run ci:full        # 等价 CI 全量：按序跑上面六步，失败即停
 
 ### 开发闭环：能力、门禁与契约
 
-按下列步骤执行；遇到判据或契约版本裁决点时先停，不用实现细节替代裁决。详细规格分别归 [requirements.md](doc/requirements.md)、[architecture.md](doc/architecture.md)、[development.md](doc/development.md) 与 [gates.md](doc/gates.md)。
+按下列步骤执行。门禁技术决定由开发者或执行 agent 按 §10 自行裁定。遇到 §10 保留给用户的事项，只暂停受影响的动作。详细规格分别归 [requirements.md](doc/requirements.md)、[architecture.md](doc/architecture.md)、[development.md](doc/development.md) 与 [gates.md](doc/gates.md)。
 
 **新增一项能力**
 
@@ -182,8 +182,8 @@ npm run ci:full        # 等价 CI 全量：按序跑上面六步，失败即停
 
 **新增一道门禁或改判据**
 
-1. 判据、门禁编号/段归属、退役或复活属于裁决。未取得负责决策者的明确决定前，不改判据文本、注册表或夹具。
-2. 对已裁决的新增门，按 [architecture.md](doc/architecture.md) §6 判断是否重复；再按 [gates.md](doc/gates.md) §9 写独立输入来源与失败语义。
+1. 先定位缺陷产生的位置。能由接口、编译器或求解器直接保证的行为，在该处修复。需要独立核验时优先补齐已有门禁，避免重复检查。
+2. 按 [architecture.md](doc/architecture.md) §6 判断是否需要新增门。按 [gates.md](doc/gates.md) §9 写清输入来源、失败语义、适用入口和成本。只对明确违反约束的行为阻断，缺证据或阈值时按 §7.3 报告。不得把推荐值自行升级为硬限制，也不得为通过测试放宽判据。
 3. 在 `doc/gates.md` 同步总表、输入表及对应门卡；实现和测试使用同一编号。每门补 `tests/fixtures/gates/<gateId>/must-fail/` 与 `must-pass/` 两侧；X 类否定断言补正向信号证据，D 类覆盖豁免；补门禁自测并同步 `docs-case-gaps.json`。编号退役留洞、不复用。
 4. 只运行受影响门禁及自测；命中 §7.2 共享生产模块或 scripts/依赖时，再按 §7.2 跑一次适用的全量套件。
 
@@ -312,7 +312,6 @@ cd .worktrees/<主题>-<YYYYMMDD>
 | 情形 | 为什么不能自决 |
 |---|---|
 | 要填一个 `null` 阈值，或把 `needs-threshold` 改成具体值 | 阈值是验收口径，改它等于改承诺（[development.md](doc/development.md) §2.5 与未决项段） |
-| 要改门禁判据、段归属、退役或复活某道门 | 判据是裁决结果，改它会让“哪些检查真的在阻断”重新不可判定 |
 | 要改契约字段、升 planVersion、动冻结快照 | 破坏性变更需要迁移与版本裁决 |
 | 要 fork 底座、加重大依赖、动 WebGL / 光栅后端 | 这些都是已裁决的边界（[non-goals.md](doc/non-goals.md)） |
 | 要 push、建 PR、对外发布、改生产或分发 | 外部动作，需要明确授权 |
@@ -321,6 +320,7 @@ cd .worktrees/<主题>-<YYYYMMDD>
 
 **自己决定的**（不必回头问，做了要在提交信息或差异登记里留下理由）：
 
+- 门禁技术裁定由开发者或执行 agent 负责，包括新增或修改判据、选择证据来源与执行段、分配新编号、合并、退役和恢复检查能力。遵守 §6 的实现与测试流程、§7.4 的编号规则和 §8 的同步矩阵。用户明确排除的能力不得自行恢复。若决定同时改变产品范围、用户验收标准、全局未决阈值、冻结契约或授权成本，仍按上表处理。开发自测不代替用户的正式验收决定。
 - 实现细节：函数拆分、内部类型、错误消息措辞、测试组织方式。
 - 落点选择：按 [code-map.md](doc/code-map.md) 的落点表能唯一确定的，直接落。
 - 文档措辞与结构：按 [doc-system.md](doc/doc-system.md) 的判据能唯一确定的，直接改。
