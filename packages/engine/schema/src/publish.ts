@@ -28,8 +28,13 @@ export interface RegistryIndex {
 export interface ContractTestRun {
   theme: string
   subject: string
+  contentDigest: string
+  themeDigest: string
+  sceneDigest: string
+  pixelDigest: string
+  moduleDigest: string
   passed: boolean
-  verdicts?: string[]
+  verdicts: string[]
 }
 
 export interface ContractTestReport {
@@ -45,14 +50,6 @@ export interface ThemeOverrideTrace {
   perToken: Record<string, number>
   /** 架构 6.5 末段：每个 override 必须带 reason（缺 → 记录项） */
   reasons: Record<string, string>
-}
-
-/** §2.5：ctx.raw 运行期计数（X 类，注入的计数桩落盘 raw-calls.json）。计数缺失不得当 0。 */
-export interface RawCallRecord {
-  instancePath: string
-  file: string
-  line: number
-  count: number
 }
 
 /** §4.3 G27② 的回归报告四项（顺序复渲 / 独立 seek / 规格核验 / Validator 全套）。 */

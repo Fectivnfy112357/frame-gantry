@@ -1,3 +1,4 @@
+import { refuseQuality, parseQuality, checkBudget, type ProjectQuality } from '@framegantry/schema'
 import { fileURLToPath } from 'node:url'
 import { mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -690,6 +691,7 @@ export function throwAssemblyFaults(faults: AssemblyFault[]): never {
 }
 
 export interface AssemblyCompileOptions {
+  quality?: ProjectQuality
   root: string
   outDir: string
   /** 随包组件库根（安装态）；项目根优先覆盖它 */
@@ -725,6 +727,7 @@ export async function compileAssembly(input: unknown, opts: AssemblyCompileOptio
   const parsed = parseAssembly(input)
   if (!parsed.ok) throwAssemblyFaults(parsed.faults)
   const doc = parsed.doc
+  const quality = parseQuality(opts.quality === undefined ? {} : opts.quality)
   const toolchainRoot = opts.toolchainRoot ?? fileURLToPath(new URL('../../../../', import.meta.url))
   const packagedComponentRoot = opts.packagedComponentRoot ?? join(toolchainRoot, 'components')
   const resolution = resolveAssembly(doc, {
@@ -746,6 +749,13 @@ export async function compileAssembly(input: unknown, opts: AssemblyCompileOptio
       timeline: doc.components.map(nodeToTimeline),
       thresholds: {
         ...DEFAULT_THRESHOLDS,
+        ...(quality.audio
+          ? {
+              lufs: quality.audio.lufs,
+              truePeakDbtp: quality.audio.truePeakDbtp,
+              lufsTolerance: quality.audio.toleranceLu
+            }
+          : {}),
         totalTimeoutMs:
           DEFAULT_THRESHOLDS.totalTimeoutMs ??
           defaultTotalTimeoutMs(doc.composition.durationFrames, doc.composition.fps)
@@ -798,11 +808,29 @@ export async function compileAssembly(input: unknown, opts: AssemblyCompileOptio
   // A03：声明曲线 + 绑定量 → 逐帧响应值，按实例注入宿主（组件在 drawAt 读 ctx.response）。
   const responseTrack = solveResponseTrack(doc)
   const themeFonts = opts.themeFonts ?? opts.theme?.fonts
+  checkBudget(
+    quality,
+    resolved.instances,
+    doc.composition.width * doc.composition.height * doc.composition.durationFrames
+  )
+  for (const key of Object.keys(quality.colors ?? {})) {
+    const region = resolved.instances.flatMap((i) => {
+      const id = i.id + '@' + i.version
+      return (
+        resolved.manifests.get(id)?.acceptance.colorDeviation?.sampleRegions.filter((r) => id + '#' + r.id === key) ??
+        []
+      )
+    })[0]
+    if (!region || !['solid', 'ramp', 'palette'].includes(region.expect.kind))
+      refuseQuality('unknown color region ' + key)
+    if (region.expect.kind === 'ramp' && !quality.colors?.[key]?.axis) refuseQuality('missing ramp axis ' + key)
+  }
   const artifact = await compilePlan(
     resolved.plan,
     resolved.instances,
     resolved.manifests,
     {
+      quality,
       outDir: opts.outDir,
       repoRoot: opts.root,
       toolchainRoot,

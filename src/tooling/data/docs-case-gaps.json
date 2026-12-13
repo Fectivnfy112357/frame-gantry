@@ -5,13 +5,5 @@
     "已登记但已有测试 = 过期登记（失败）；登记但文档不再引用 = 孤儿登记（失败）。",
     "新增用例编号先写测试；确实只是规格项时再登记，并在评审里说明为什么。"
   ],
-  "gaps": [
-    {
-      "id": "GT-G04-09",
-      "docs": [
-        "doc/gates.md"
-      ],
-      "why": "冻结的 manifest.capabilities 无 maxInstancesPerProject，见 development §5.2 K-3。增加字段及其版本边界待裁决。"
-    }
-  ]
+  "gaps": []
 }

@@ -2,14 +2,14 @@ import { join } from 'node:path'
 import { resolveTheme } from '@framegantry/compiler'
 import { loadTheme } from '../pre/g03-theme.ts'
 import { manifestKey } from '@framegantry/schema'
-import { regionColorStats, tokenToRgb } from '@framegantry/validator'
+import { projectColor, regionColorStats, tokenToRgb } from '@framegantry/validator'
 import { makeVerdict } from '../index.ts'
 import { colorDecision } from '../thresholds-policy.ts'
 import type { Gate, GateContext } from '../index.ts'
 
 /**
  * G20：主题色。实现范围（§4.3 v0.2 统一口径）：solid / effect / notJudged 已实现；
- * ramp / palette 判据已定但未实现 → needs-threshold（不得 pass）。
+ * ramp / palette 未配置 → needs-threshold（不得 pass）。
  */
 export const g20: Gate = {
   id: 'G20',
@@ -88,6 +88,30 @@ export const g20: Gate = {
           else notJudged.push(r.id + ': ' + r.expect.reason)
           continue
         }
+        const regionKey = c.id + '@' + c.version + '#' + r.id
+        const config = ctx.quality?.colors?.[regionKey]
+        if (config) {
+          const result = projectColor(join(ctx.workDir, 'frames'), r, tokens, config, c.startFrame, c.endFrame)
+          if (result.status === 'pass') checked++
+          else
+            out.push(
+              makeVerdict({
+                gateId: 'G20',
+                ruleId: 'G20/COL-PROJECT',
+                status: result.status,
+                objectKind: 'component',
+                objectId: c.instancePath,
+                field: regionKey,
+                current: result.detail,
+                limit: JSON.stringify(config),
+                remediation: 'check region colors, axis, and original PNG sequence',
+                evidence: 'frames',
+                stage: 'P',
+                inputTrust: ['B', 'D']
+              })
+            )
+          continue
+        }
         const decision = colorDecision(r.expect.kind, ctx.project.thresholds)
         if (decision.status === 'needs-threshold') {
           out.push(
@@ -99,7 +123,7 @@ export const g20: Gate = {
               objectId: c.id + '@' + c.version,
               field: 'expect.kind',
               current: r.expect.kind,
-              limit: 'solid (D3 未裁：其它 kind 无正式阈值)',
+              limit: 'explicit project color tolerance',
               remediation:
                 'provide the color threshold for ' + r.expect.kind + ' or switch the region to solid/notJudged',
               evidence: 'gates-spec:2.6/colorMaxDelta',
@@ -263,8 +287,27 @@ export const g20: Gate = {
             }
           }
         }
+        if (!worst) {
+          out.push(
+            makeVerdict({
+              gateId: 'G20',
+              ruleId: 'G20/COL-MISSING',
+              status: 'needs-evidence',
+              objectKind: 'component',
+              objectId: c.instancePath,
+              field: key,
+              current: 'no samples',
+              limit: 'visible region samples',
+              remediation: 'supply the PNG sequence',
+              evidence: 'frames',
+              stage: 'P',
+              inputTrust: ['B']
+            })
+          )
+          continue
+        }
         checked++
-        if (worst && worst.ratio > 0.05) {
+        if (worst.ratio > 0.05) {
           out.push(
             makeVerdict({
               gateId: 'G20',
@@ -327,10 +370,7 @@ export const g20: Gate = {
           objectKind: 'project',
           objectId: ctx.plan.compositionId,
           field: 'sampleRegions',
-          current:
-            checked +
-            ' regions judged (solid/effect)' +
-            (notJudged.length ? '; not judged: ' + notJudged.join('; ') : ''),
+          current: checked + ' regions judged' + (notJudged.length ? '; not judged: ' + notJudged.join('; ') : ''),
           limit: 'all sampled regions within tolerance',
           stage: 'P',
           inputTrust: ['B']

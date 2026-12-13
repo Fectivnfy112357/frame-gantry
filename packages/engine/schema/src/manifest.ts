@@ -131,7 +131,7 @@ export interface RandomnessSpec {
   notes?: string
 }
 
-/** §2.4 expect.kind 的五种判别式。ramp/palette 判据已定但未实现 → needs-threshold。 */
+/** §2.4 expect.kind 的五种判别式。ramp/palette 未配置项目容差 → needs-threshold。 */
 export type ExpectKind =
   | { kind: 'solid'; token: string }
   | { kind: 'ramp'; from: string; to: string }

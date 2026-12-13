@@ -5,7 +5,12 @@
     "runs": [
       {
         "theme": "dark-grid",
-        "subject": "s1",
+        "subject": "scene1",
+        "contentDigest": "c2e3ee864788b5bed291141df8d13659b11eae066391c8dfb79d7429c1869f07",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "74c6cbbc62608818bfdf9a4bd18899bfb712d83d8fd0ae95830076f6c664b8f4",
+        "pixelDigest": "d7ff498206d7a0b4ab87f1258baf30d4bded19972f2e45f9be04199f9297166b",
+        "moduleDigest": "2660730a1401d94f30f042080940131dc697c5afc1e14166284ce1eb4cc7ca3b",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -15,7 +20,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s1",
+        "subject": "scene1",
+        "contentDigest": "c2e3ee864788b5bed291141df8d13659b11eae066391c8dfb79d7429c1869f07",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "ab8cb111a09b05bfd397491b3858deec63fa981ed30634eee1f806e66279d9a3",
+        "pixelDigest": "b90e9c9f1a3b166b07386f8658e64ddc6c8b0c48af407aae80553faaead8cc8a",
+        "moduleDigest": "2660730a1401d94f30f042080940131dc697c5afc1e14166284ce1eb4cc7ca3b",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -25,7 +35,12 @@
       },
       {
         "theme": "dark-grid",
-        "subject": "s2",
+        "subject": "scene2",
+        "contentDigest": "c11d12e25c77839cc44883a47eef3e160a85291fa0d2a4163706c93467bdb097",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "fdee4ef16880996732597a492ac3450a4712767742e631de397a08d63a80493f",
+        "pixelDigest": "d7ff498206d7a0b4ab87f1258baf30d4bded19972f2e45f9be04199f9297166b",
+        "moduleDigest": "2660730a1401d94f30f042080940131dc697c5afc1e14166284ce1eb4cc7ca3b",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -35,7 +50,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s2",
+        "subject": "scene2",
+        "contentDigest": "c11d12e25c77839cc44883a47eef3e160a85291fa0d2a4163706c93467bdb097",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "989d5eab45616ba006595ac71913f77445cdcb5b6fa1b0ccbfff024d0adea6c1",
+        "pixelDigest": "b90e9c9f1a3b166b07386f8658e64ddc6c8b0c48af407aae80553faaead8cc8a",
+        "moduleDigest": "2660730a1401d94f30f042080940131dc697c5afc1e14166284ce1eb4cc7ca3b",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -51,7 +71,12 @@
     "runs": [
       {
         "theme": "dark-grid",
-        "subject": "s1",
+        "subject": "scene1",
+        "contentDigest": "1ca0b01f10045eb4f8e3a4b64ccec7d73e4d047ea3a73cbb6dbe0c683a77c182",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "667245985fa106bb812cdf92b330cb73b0aa782a02810d3800c2ce9fcbabbb55",
+        "pixelDigest": "164513aa843b120807040d316912a028442bc241e64a30dc594b9cca7db87bef",
+        "moduleDigest": "3f707cbb7f44a79edb02314f5b391caaa5d1360c1a9fa00449538114733a5c66",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -61,7 +86,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s1",
+        "subject": "scene1",
+        "contentDigest": "1ca0b01f10045eb4f8e3a4b64ccec7d73e4d047ea3a73cbb6dbe0c683a77c182",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "ddf00719a39b7fe9458c517cf0064fa602b0e1eedc19301995ebcbdb72a80eb6",
+        "pixelDigest": "497d4491a827a658ac41847a729efa804a8a5abcd8b3c13680ee6e478ad0ce12",
+        "moduleDigest": "3f707cbb7f44a79edb02314f5b391caaa5d1360c1a9fa00449538114733a5c66",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -71,7 +101,12 @@
       },
       {
         "theme": "dark-grid",
-        "subject": "s2",
+        "subject": "scene2",
+        "contentDigest": "60f907d88fbadafd11b7da533df3158d49d6dbdfe0e1d0ba87aaed7283709f4e",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "819e78ff88eb968e7830aa43b02fad3604f449a52632b1330a701986bfe172b7",
+        "pixelDigest": "164513aa843b120807040d316912a028442bc241e64a30dc594b9cca7db87bef",
+        "moduleDigest": "3f707cbb7f44a79edb02314f5b391caaa5d1360c1a9fa00449538114733a5c66",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -81,7 +116,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s2",
+        "subject": "scene2",
+        "contentDigest": "60f907d88fbadafd11b7da533df3158d49d6dbdfe0e1d0ba87aaed7283709f4e",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "b8bdd8d13898c36bbf68ecd1b22d03b0b50f970a66db5c29ca8d8725d8c96b33",
+        "pixelDigest": "497d4491a827a658ac41847a729efa804a8a5abcd8b3c13680ee6e478ad0ce12",
+        "moduleDigest": "3f707cbb7f44a79edb02314f5b391caaa5d1360c1a9fa00449538114733a5c66",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -97,7 +137,12 @@
     "runs": [
       {
         "theme": "dark-grid",
-        "subject": "s1",
+        "subject": "scene1",
+        "contentDigest": "142f30c4c5c6a45159121dc8617120eac977f40ac066afcb6597df393c8e8626",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "da5f7e1e4a095594f98fdc584db8517e1a8188d519c3f8ef62c5a4b584d84922",
+        "pixelDigest": "b7b85321651792b42c1285e98c23ea3770548430ee2fdeefdd7f363cf9d2baec",
+        "moduleDigest": "baf9ec71c1a22af78fa0bad5a92d2a814f8f202089232e7cb9e09da968bea045",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -107,7 +152,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s1",
+        "subject": "scene1",
+        "contentDigest": "142f30c4c5c6a45159121dc8617120eac977f40ac066afcb6597df393c8e8626",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "150a96c922cf0d9aae7965c95d89b737374f14a4c4098f37488a371cd4cabeba",
+        "pixelDigest": "b939c69f3cf06f758e1ff0dfda07b4abc6a8ea2351c24498068fa6cf71659f81",
+        "moduleDigest": "baf9ec71c1a22af78fa0bad5a92d2a814f8f202089232e7cb9e09da968bea045",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -117,7 +167,12 @@
       },
       {
         "theme": "dark-grid",
-        "subject": "s2",
+        "subject": "scene2",
+        "contentDigest": "44dc54b8bea3943832e445447e87d686074c2ca953faecf622efffa293af6af0",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "267966f53f7686e1fca8b1ff06724ff2810ba887ae37b20d2a2a2f7932c0f33d",
+        "pixelDigest": "b7b85321651792b42c1285e98c23ea3770548430ee2fdeefdd7f363cf9d2baec",
+        "moduleDigest": "baf9ec71c1a22af78fa0bad5a92d2a814f8f202089232e7cb9e09da968bea045",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -127,7 +182,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s2",
+        "subject": "scene2",
+        "contentDigest": "44dc54b8bea3943832e445447e87d686074c2ca953faecf622efffa293af6af0",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "205904f5ae445e4c6e2346991594f33cfd1eba6cc4fca2ac3bd21256056d7437",
+        "pixelDigest": "b939c69f3cf06f758e1ff0dfda07b4abc6a8ea2351c24498068fa6cf71659f81",
+        "moduleDigest": "baf9ec71c1a22af78fa0bad5a92d2a814f8f202089232e7cb9e09da968bea045",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -143,7 +203,12 @@
     "runs": [
       {
         "theme": "dark-grid",
-        "subject": "s1",
+        "subject": "scene1",
+        "contentDigest": "b9c73d154a4a4d61b4464cbb8facd03b9fb943407494a7c19aa0af22abb70941",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "3f4aa2886473c91737029e79a3b0b0751a2404624b47a79f2e59827a93055725",
+        "pixelDigest": "ac56a7d60ec669386ab0a61c77c3991e37c782b38a66f3719e9299ad64b7a529",
+        "moduleDigest": "3bb67322e2a36c8b387563e1dcd741b6131ad1ac31e7fa7c0f9a81e54d52bec1",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -153,7 +218,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s1",
+        "subject": "scene1",
+        "contentDigest": "b9c73d154a4a4d61b4464cbb8facd03b9fb943407494a7c19aa0af22abb70941",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "0b3d25929ce2243aacf1e6d44601d164f59bebb875ebe2c611f6d2686e41f25d",
+        "pixelDigest": "c0f456e968717d18de693722c014a28dc8aa42b767d0af28e44456af2f73eeb5",
+        "moduleDigest": "3bb67322e2a36c8b387563e1dcd741b6131ad1ac31e7fa7c0f9a81e54d52bec1",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -163,7 +233,12 @@
       },
       {
         "theme": "dark-grid",
-        "subject": "s2",
+        "subject": "scene2",
+        "contentDigest": "959db5224100e0b89b0c8151c7690f72a7d22d19a0383f363ee46ae2f9ce4f70",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "e5945638ba9a876758062b11cc8894ee753cba61548a873853679cdf9ff5d71b",
+        "pixelDigest": "ac56a7d60ec669386ab0a61c77c3991e37c782b38a66f3719e9299ad64b7a529",
+        "moduleDigest": "3bb67322e2a36c8b387563e1dcd741b6131ad1ac31e7fa7c0f9a81e54d52bec1",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -173,7 +248,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s2",
+        "subject": "scene2",
+        "contentDigest": "959db5224100e0b89b0c8151c7690f72a7d22d19a0383f363ee46ae2f9ce4f70",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "cbcb2c305e75fdf6992b05455efe17cd0ffd10269785459e0b564a800917d5fe",
+        "pixelDigest": "c0f456e968717d18de693722c014a28dc8aa42b767d0af28e44456af2f73eeb5",
+        "moduleDigest": "3bb67322e2a36c8b387563e1dcd741b6131ad1ac31e7fa7c0f9a81e54d52bec1",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -189,7 +269,12 @@
     "runs": [
       {
         "theme": "dark-grid",
-        "subject": "s1",
+        "subject": "scene1",
+        "contentDigest": "c6f8443a00197570a559c78a1055a33573247b0e567471ae26eb9b5a4ce567c1",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "761b92a63a3b2986ed7d315ad8c6b082ada65c458da3f48e08fc0b580c2e7d1b",
+        "pixelDigest": "b97b6b8ac904c2fdaacee5916976e76a539725161ed095ead8a0f3b6a5668c9c",
+        "moduleDigest": "96bb592990423bed9c15f72af33eb1461d5ef316dc5342b046a1d96db2387dab",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -199,7 +284,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s1",
+        "subject": "scene1",
+        "contentDigest": "c6f8443a00197570a559c78a1055a33573247b0e567471ae26eb9b5a4ce567c1",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "070c04af0c29a29d89a6e0e6432e51f74e16b99fd351d94ef29a460049472b8c",
+        "pixelDigest": "0888bed8523ccfdd56992b4008d3748ca5f4ffd4923a94e84471b6246165d9ef",
+        "moduleDigest": "96bb592990423bed9c15f72af33eb1461d5ef316dc5342b046a1d96db2387dab",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -209,7 +299,12 @@
       },
       {
         "theme": "dark-grid",
-        "subject": "s2",
+        "subject": "scene2",
+        "contentDigest": "65cbab97c1406f51f7a5e4898f8a9417557985a1ffa7bbb7719bc81126da4f34",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "50d44098992e9b6f6194ca13c3030ad555f913dbc3ca14ca41c9fa2b338d7394",
+        "pixelDigest": "b97b6b8ac904c2fdaacee5916976e76a539725161ed095ead8a0f3b6a5668c9c",
+        "moduleDigest": "96bb592990423bed9c15f72af33eb1461d5ef316dc5342b046a1d96db2387dab",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -219,7 +314,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s2",
+        "subject": "scene2",
+        "contentDigest": "65cbab97c1406f51f7a5e4898f8a9417557985a1ffa7bbb7719bc81126da4f34",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "84d92d373a960aa8d60241655f7c6ae137d9f54a681e0370089ea5199a41ec98",
+        "pixelDigest": "0888bed8523ccfdd56992b4008d3748ca5f4ffd4923a94e84471b6246165d9ef",
+        "moduleDigest": "96bb592990423bed9c15f72af33eb1461d5ef316dc5342b046a1d96db2387dab",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -235,7 +335,12 @@
     "runs": [
       {
         "theme": "dark-grid",
-        "subject": "s1",
+        "subject": "scene1",
+        "contentDigest": "6e339a2e7d0b461dfbcb53efa5d5ec33a9a493a349e9ddf44ac281b1e823d324",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "32bf9c20dbf3e8653c1822289217c1e054d7b3b62b8eeba29a624b0c2f1bc2d3",
+        "pixelDigest": "916fa0af8c0125594a89dd2fbf960f2e3a67f21c895488b8b7cfe7da8cbd5901",
+        "moduleDigest": "0146b7f82a22af7137800692b237ebefd074521eede69f15342b87dbc161c60a",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -245,7 +350,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s1",
+        "subject": "scene1",
+        "contentDigest": "6e339a2e7d0b461dfbcb53efa5d5ec33a9a493a349e9ddf44ac281b1e823d324",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "8435b6907813a738e168f9c8b2490801af3f8fe0bfb7f7461b935b411b918834",
+        "pixelDigest": "85a546cf9b0422205e9f5478f63482afac08581ed958b1bdb565ac979176deb1",
+        "moduleDigest": "0146b7f82a22af7137800692b237ebefd074521eede69f15342b87dbc161c60a",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -255,7 +365,12 @@
       },
       {
         "theme": "dark-grid",
-        "subject": "s2",
+        "subject": "scene2",
+        "contentDigest": "250f69ff00b20fed57aae620aad14232e02fe8e22f6917277c5f16bc1ddbb571",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "50f69cca79778941f351431315c3f32ac5734b7cccbf245a2a7d76a36d9a6ad2",
+        "pixelDigest": "916fa0af8c0125594a89dd2fbf960f2e3a67f21c895488b8b7cfe7da8cbd5901",
+        "moduleDigest": "0146b7f82a22af7137800692b237ebefd074521eede69f15342b87dbc161c60a",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -265,7 +380,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s2",
+        "subject": "scene2",
+        "contentDigest": "250f69ff00b20fed57aae620aad14232e02fe8e22f6917277c5f16bc1ddbb571",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "2afcd6b67fb1a15fa866985f1586f4d0b51a8bc9355ace19a6bd4b0649bc050f",
+        "pixelDigest": "85a546cf9b0422205e9f5478f63482afac08581ed958b1bdb565ac979176deb1",
+        "moduleDigest": "0146b7f82a22af7137800692b237ebefd074521eede69f15342b87dbc161c60a",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -281,7 +401,12 @@
     "runs": [
       {
         "theme": "dark-grid",
-        "subject": "s1",
+        "subject": "slots1",
+        "contentDigest": "11ec0f7d42b056ba918419bde477898a2e90c2e3655cbd507294c8c0064eec48",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "7b088af70c55cec1d931515dce6ad80bc841c14ee9961eeb8c9cf2ca547edf39",
+        "pixelDigest": "7b088af70c55cec1d931515dce6ad80bc841c14ee9961eeb8c9cf2ca547edf39",
+        "moduleDigest": "a63c58da80b1d190587c76b3c3d46b0394658b797025a50fe32a3e4823c643f7",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -291,7 +416,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s1",
+        "subject": "slots1",
+        "contentDigest": "11ec0f7d42b056ba918419bde477898a2e90c2e3655cbd507294c8c0064eec48",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "36b30319396bf7d87545877e05e56a0b8eafebf644e01297184d75bc374f2ad3",
+        "pixelDigest": "36b30319396bf7d87545877e05e56a0b8eafebf644e01297184d75bc374f2ad3",
+        "moduleDigest": "a63c58da80b1d190587c76b3c3d46b0394658b797025a50fe32a3e4823c643f7",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -301,7 +431,12 @@
       },
       {
         "theme": "dark-grid",
-        "subject": "s2",
+        "subject": "slots2",
+        "contentDigest": "5204e280f9ff5075fc50a31064a537dbc32a950fe93bf9208204e83ad084b762",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "ed2d39450213335673eeb0195e27f3bac0e03293ae7bfbe4d1703b9f90848614",
+        "pixelDigest": "ed2d39450213335673eeb0195e27f3bac0e03293ae7bfbe4d1703b9f90848614",
+        "moduleDigest": "a63c58da80b1d190587c76b3c3d46b0394658b797025a50fe32a3e4823c643f7",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -311,7 +446,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s2",
+        "subject": "slots2",
+        "contentDigest": "5204e280f9ff5075fc50a31064a537dbc32a950fe93bf9208204e83ad084b762",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "0b88e16763dea02c28c36ea544d125c5d1b8499548f92f1088fdcde9dcdbf079",
+        "pixelDigest": "0b88e16763dea02c28c36ea544d125c5d1b8499548f92f1088fdcde9dcdbf079",
+        "moduleDigest": "a63c58da80b1d190587c76b3c3d46b0394658b797025a50fe32a3e4823c643f7",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -327,7 +467,12 @@
     "runs": [
       {
         "theme": "dark-grid",
-        "subject": "s1",
+        "subject": "slots1",
+        "contentDigest": "2dc53a84bbe0b68c96d4a0d64719a52fba5d4c1bdd3e4a9d99f4688caf2c09c6",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "bccd3843c376534cc36931c9331f566b8c64127ffa98e64a3ce9e45cd9d0c2ef",
+        "pixelDigest": "bccd3843c376534cc36931c9331f566b8c64127ffa98e64a3ce9e45cd9d0c2ef",
+        "moduleDigest": "345ebe6f447cf7307005599021224b2551b47d16f7c59b82406f806521564ed1",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -337,7 +482,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s1",
+        "subject": "slots1",
+        "contentDigest": "2dc53a84bbe0b68c96d4a0d64719a52fba5d4c1bdd3e4a9d99f4688caf2c09c6",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "260d23f2deb35666610e76cc7e537a52d04736265be09081d9a270b75d99ddb7",
+        "pixelDigest": "260d23f2deb35666610e76cc7e537a52d04736265be09081d9a270b75d99ddb7",
+        "moduleDigest": "345ebe6f447cf7307005599021224b2551b47d16f7c59b82406f806521564ed1",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -347,7 +497,12 @@
       },
       {
         "theme": "dark-grid",
-        "subject": "s2",
+        "subject": "slots2",
+        "contentDigest": "26d5ebb0fa9670bed4660bc4d8a953decc4fefb4a214beaaa55f20a11c0440ad",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "9fd570df3fcee8d5f3df72dc372d19c8e36a261fc52b577e7c1c71d412559c8f",
+        "pixelDigest": "9fd570df3fcee8d5f3df72dc372d19c8e36a261fc52b577e7c1c71d412559c8f",
+        "moduleDigest": "345ebe6f447cf7307005599021224b2551b47d16f7c59b82406f806521564ed1",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -357,7 +512,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s2",
+        "subject": "slots2",
+        "contentDigest": "26d5ebb0fa9670bed4660bc4d8a953decc4fefb4a214beaaa55f20a11c0440ad",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "bc622f4ff2b196f9681cfb2c3031e3d2a51a953d7d8708a39adc56ecd3d459a3",
+        "pixelDigest": "bc622f4ff2b196f9681cfb2c3031e3d2a51a953d7d8708a39adc56ecd3d459a3",
+        "moduleDigest": "345ebe6f447cf7307005599021224b2551b47d16f7c59b82406f806521564ed1",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -373,7 +533,12 @@
     "runs": [
       {
         "theme": "dark-grid",
-        "subject": "s1",
+        "subject": "slots1",
+        "contentDigest": "482b2d8a5ff4d296118d850486b72c9fb2ce77c6781c0f148d506c1474d4df5d",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "b389a963577e14150a7cf1874738f024700dd55e3b6dc559fb695e5a03aa293c",
+        "pixelDigest": "b389a963577e14150a7cf1874738f024700dd55e3b6dc559fb695e5a03aa293c",
+        "moduleDigest": "6c8b67a63ea9f813cd22f2c52cd665454fafe90ffc1da1fa87b648b74b143237",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -383,7 +548,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s1",
+        "subject": "slots1",
+        "contentDigest": "482b2d8a5ff4d296118d850486b72c9fb2ce77c6781c0f148d506c1474d4df5d",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "d0fe7b84cbb4ff77a17add378cf51710e8120ecacada9ee1cab7262ebbb1b361",
+        "pixelDigest": "d0fe7b84cbb4ff77a17add378cf51710e8120ecacada9ee1cab7262ebbb1b361",
+        "moduleDigest": "6c8b67a63ea9f813cd22f2c52cd665454fafe90ffc1da1fa87b648b74b143237",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -393,7 +563,12 @@
       },
       {
         "theme": "dark-grid",
-        "subject": "s2",
+        "subject": "slots2",
+        "contentDigest": "13fc17dedd40d057ce7669c1e4716360c2fdb555f9500495b95b0506413de2fe",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "f40b62db4f468f25533d95f2d573a46cbf94edf4173ecbbf52ac2fc3ef4b646d",
+        "pixelDigest": "f40b62db4f468f25533d95f2d573a46cbf94edf4173ecbbf52ac2fc3ef4b646d",
+        "moduleDigest": "6c8b67a63ea9f813cd22f2c52cd665454fafe90ffc1da1fa87b648b74b143237",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -403,7 +578,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s2",
+        "subject": "slots2",
+        "contentDigest": "13fc17dedd40d057ce7669c1e4716360c2fdb555f9500495b95b0506413de2fe",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "326d00e0e50d14cfd3ad0a873740783c051aec2c5c82f931781e1cf514470185",
+        "pixelDigest": "326d00e0e50d14cfd3ad0a873740783c051aec2c5c82f931781e1cf514470185",
+        "moduleDigest": "6c8b67a63ea9f813cd22f2c52cd665454fafe90ffc1da1fa87b648b74b143237",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -419,7 +599,12 @@
     "runs": [
       {
         "theme": "dark-grid",
-        "subject": "s1",
+        "subject": "slots1",
+        "contentDigest": "7c012d5c7ebd958d8a6683291ba8e9e2ff34051e1a548e8606cf041db9a00d03",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "a14ca9a2e36a89770b3006a0c5d99563391ddc9c517593e881e7f1fe5e628a47",
+        "pixelDigest": "a14ca9a2e36a89770b3006a0c5d99563391ddc9c517593e881e7f1fe5e628a47",
+        "moduleDigest": "4c7c5458fa16aae6bec58a7848ef4f9477940a4f7737f0ddd46b34a9f1f848a4",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -429,7 +614,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s1",
+        "subject": "slots1",
+        "contentDigest": "7c012d5c7ebd958d8a6683291ba8e9e2ff34051e1a548e8606cf041db9a00d03",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "9a2206068691827196ad455ec32fcbe668ade6624084f2efc1c9216b72ce9868",
+        "pixelDigest": "9a2206068691827196ad455ec32fcbe668ade6624084f2efc1c9216b72ce9868",
+        "moduleDigest": "4c7c5458fa16aae6bec58a7848ef4f9477940a4f7737f0ddd46b34a9f1f848a4",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -439,7 +629,12 @@
       },
       {
         "theme": "dark-grid",
-        "subject": "s2",
+        "subject": "slots2",
+        "contentDigest": "bf283c21f9e775069e0eee3316e2e9f6c8d207c7e77a96a5f2340a8ab1f1b0b0",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "7b0828b9efbb8081662a3d134634496284103fdaee054f75dcafc60a12390085",
+        "pixelDigest": "7b0828b9efbb8081662a3d134634496284103fdaee054f75dcafc60a12390085",
+        "moduleDigest": "4c7c5458fa16aae6bec58a7848ef4f9477940a4f7737f0ddd46b34a9f1f848a4",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -449,7 +644,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s2",
+        "subject": "slots2",
+        "contentDigest": "bf283c21f9e775069e0eee3316e2e9f6c8d207c7e77a96a5f2340a8ab1f1b0b0",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "acc773fec04dd0cc13b2577f6dd8f298b2ca146aa4d0c812d92fd993bf494d7f",
+        "pixelDigest": "acc773fec04dd0cc13b2577f6dd8f298b2ca146aa4d0c812d92fd993bf494d7f",
+        "moduleDigest": "4c7c5458fa16aae6bec58a7848ef4f9477940a4f7737f0ddd46b34a9f1f848a4",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -465,7 +665,12 @@
     "runs": [
       {
         "theme": "dark-grid",
-        "subject": "s1",
+        "subject": "slots1",
+        "contentDigest": "001e735ef9b4b7007f236e25a0ac60374aaa05fce10f0b72afc1763f312e8eda",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "ac1ea4451177f70fa3ec0affd2d4571319084effd56975eefb86601a945b9846",
+        "pixelDigest": "ac1ea4451177f70fa3ec0affd2d4571319084effd56975eefb86601a945b9846",
+        "moduleDigest": "86dc4131cc65e702b42aa233e96dd92e65821b6d898ad64eeb1978785ed41948",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -475,7 +680,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s1",
+        "subject": "slots1",
+        "contentDigest": "001e735ef9b4b7007f236e25a0ac60374aaa05fce10f0b72afc1763f312e8eda",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "bc634ed33d4a6581e6b8dba1207b2a56e3b30ac19e3004d936c7970136885e3a",
+        "pixelDigest": "bc634ed33d4a6581e6b8dba1207b2a56e3b30ac19e3004d936c7970136885e3a",
+        "moduleDigest": "86dc4131cc65e702b42aa233e96dd92e65821b6d898ad64eeb1978785ed41948",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -485,7 +695,12 @@
       },
       {
         "theme": "dark-grid",
-        "subject": "s2",
+        "subject": "slots2",
+        "contentDigest": "319fab36d5bb475738237887b210912c4859149fd8841eb26154053f5c4ce931",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "d0724d6470e9bbc5478f382fe8ddbf8b35561db9b0cf33be69e2bcf20add8a8a",
+        "pixelDigest": "d0724d6470e9bbc5478f382fe8ddbf8b35561db9b0cf33be69e2bcf20add8a8a",
+        "moduleDigest": "86dc4131cc65e702b42aa233e96dd92e65821b6d898ad64eeb1978785ed41948",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -495,7 +710,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s2",
+        "subject": "slots2",
+        "contentDigest": "319fab36d5bb475738237887b210912c4859149fd8841eb26154053f5c4ce931",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "9d6ef98089f58226ae26ea4968f805199ea9bc5830441f62d4e9c1e206b846ed",
+        "pixelDigest": "9d6ef98089f58226ae26ea4968f805199ea9bc5830441f62d4e9c1e206b846ed",
+        "moduleDigest": "86dc4131cc65e702b42aa233e96dd92e65821b6d898ad64eeb1978785ed41948",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -511,7 +731,12 @@
     "runs": [
       {
         "theme": "dark-grid",
-        "subject": "s1",
+        "subject": "slots1",
+        "contentDigest": "e8bd1f322532d39d765b725623e94f42c4702d54787c91a3e09f0dfd690e50e2",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "a07e78b1789ddb8d6a31f634181cd3c35525352bbf2a4fa19c86f616fd71db93",
+        "pixelDigest": "a07e78b1789ddb8d6a31f634181cd3c35525352bbf2a4fa19c86f616fd71db93",
+        "moduleDigest": "55eb27404a714e6865c4eb53e062ea60ad479a55730040bc5106e2ff7d6fbd84",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -521,7 +746,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s1",
+        "subject": "slots1",
+        "contentDigest": "e8bd1f322532d39d765b725623e94f42c4702d54787c91a3e09f0dfd690e50e2",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "bd81d90b5f1ff0ca96dfa4f37f9376398989954880371752e8c9fa921c8f56c0",
+        "pixelDigest": "bd81d90b5f1ff0ca96dfa4f37f9376398989954880371752e8c9fa921c8f56c0",
+        "moduleDigest": "55eb27404a714e6865c4eb53e062ea60ad479a55730040bc5106e2ff7d6fbd84",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -531,7 +761,12 @@
       },
       {
         "theme": "dark-grid",
-        "subject": "s2",
+        "subject": "slots2",
+        "contentDigest": "a6a40a183819fc00421bec71ce4567e199e04d4f729c7a1d1112e1b5559fc77b",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "335efadbd160c34cc9939989f889acd6f3b6783207d095a31aad45b2889c42af",
+        "pixelDigest": "335efadbd160c34cc9939989f889acd6f3b6783207d095a31aad45b2889c42af",
+        "moduleDigest": "55eb27404a714e6865c4eb53e062ea60ad479a55730040bc5106e2ff7d6fbd84",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -541,7 +776,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s2",
+        "subject": "slots2",
+        "contentDigest": "a6a40a183819fc00421bec71ce4567e199e04d4f729c7a1d1112e1b5559fc77b",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "99b5eb7af4496d3a9a34922eba2515853248d42bf929baf9d14cd13facbb3de3",
+        "pixelDigest": "99b5eb7af4496d3a9a34922eba2515853248d42bf929baf9d14cd13facbb3de3",
+        "moduleDigest": "55eb27404a714e6865c4eb53e062ea60ad479a55730040bc5106e2ff7d6fbd84",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -557,7 +797,12 @@
     "runs": [
       {
         "theme": "dark-grid",
-        "subject": "s1",
+        "subject": "scene1",
+        "contentDigest": "c7822abdbcf601c7fcb1e80ee84117d41b542022781c48d967e3ed60c72b0795",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "8b2b4bcc3f49698ca8316486edea05be7ad54784c96d6ef5544447b9265d128f",
+        "pixelDigest": "05079ec9c29f53da86999e0f4df262dfcd0535a494f243d8a60008ad6cdf65fe",
+        "moduleDigest": "13a4bbc0897be2ade17bf428a3fd78f441ff12888e3138add9a0ee8a8718bb10",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -567,7 +812,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s1",
+        "subject": "scene1",
+        "contentDigest": "c7822abdbcf601c7fcb1e80ee84117d41b542022781c48d967e3ed60c72b0795",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "fd8e70034b2be87bd811efbb015b38ca94d2bf3b0a4d1f32b121a4923cadc6aa",
+        "pixelDigest": "1f0bc17692403e8aad392e7ef7d7ca85fd9b55557b2c6e6e3b10966edc792ab7",
+        "moduleDigest": "13a4bbc0897be2ade17bf428a3fd78f441ff12888e3138add9a0ee8a8718bb10",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -577,7 +827,12 @@
       },
       {
         "theme": "dark-grid",
-        "subject": "s2",
+        "subject": "scene2",
+        "contentDigest": "c027dd01fc9fc20d0a834abbb2a0d395fd9d91bc5500c87787bd4427beab3939",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "0f5a61457b8aadff0508d948977de3eaa78a83c132927b746653a7f26ec5713c",
+        "pixelDigest": "05079ec9c29f53da86999e0f4df262dfcd0535a494f243d8a60008ad6cdf65fe",
+        "moduleDigest": "13a4bbc0897be2ade17bf428a3fd78f441ff12888e3138add9a0ee8a8718bb10",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -587,7 +842,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s2",
+        "subject": "scene2",
+        "contentDigest": "c027dd01fc9fc20d0a834abbb2a0d395fd9d91bc5500c87787bd4427beab3939",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "d7e112e539ddf2f303f56b81c9754d5d6f8a3bfb562e120a5a45037b74081639",
+        "pixelDigest": "1f0bc17692403e8aad392e7ef7d7ca85fd9b55557b2c6e6e3b10966edc792ab7",
+        "moduleDigest": "13a4bbc0897be2ade17bf428a3fd78f441ff12888e3138add9a0ee8a8718bb10",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -603,7 +863,12 @@
     "runs": [
       {
         "theme": "dark-grid",
-        "subject": "s1",
+        "subject": "slots1",
+        "contentDigest": "91808a6d5677f7436895b3016cc54ed85a488603baf369e6707a1ade89612b57",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "adda06162ef49cba214cfa4d41e3f9217cc16481b2b76b28fc29d4f93657f22c",
+        "pixelDigest": "adda06162ef49cba214cfa4d41e3f9217cc16481b2b76b28fc29d4f93657f22c",
+        "moduleDigest": "36666a22b2d3cac1552ff0782b65027031d8d84503da2dcba88487b881d1ae85",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -613,7 +878,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s1",
+        "subject": "slots1",
+        "contentDigest": "91808a6d5677f7436895b3016cc54ed85a488603baf369e6707a1ade89612b57",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "c1e9d6fd0815be532d3f112323d45ac443dd9d1fd5070f405a3a05580135da34",
+        "pixelDigest": "c1e9d6fd0815be532d3f112323d45ac443dd9d1fd5070f405a3a05580135da34",
+        "moduleDigest": "36666a22b2d3cac1552ff0782b65027031d8d84503da2dcba88487b881d1ae85",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -623,7 +893,12 @@
       },
       {
         "theme": "dark-grid",
-        "subject": "s2",
+        "subject": "slots2",
+        "contentDigest": "f280cf9f4d807fd654e2d048e4624f195a34629cc1692988bde55d365758735e",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "c6178998fb3828f457665069ecffdb6554bf26cc26c1214b7fd00c141ec180f2",
+        "pixelDigest": "c6178998fb3828f457665069ecffdb6554bf26cc26c1214b7fd00c141ec180f2",
+        "moduleDigest": "36666a22b2d3cac1552ff0782b65027031d8d84503da2dcba88487b881d1ae85",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -633,7 +908,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s2",
+        "subject": "slots2",
+        "contentDigest": "f280cf9f4d807fd654e2d048e4624f195a34629cc1692988bde55d365758735e",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "ff9c22811c133c5761c3b5cbdca71a7ce255e38dd8cb29231c0c5191f8dbbde8",
+        "pixelDigest": "ff9c22811c133c5761c3b5cbdca71a7ce255e38dd8cb29231c0c5191f8dbbde8",
+        "moduleDigest": "36666a22b2d3cac1552ff0782b65027031d8d84503da2dcba88487b881d1ae85",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -649,7 +929,12 @@
     "runs": [
       {
         "theme": "dark-grid",
-        "subject": "s1",
+        "subject": "slots1",
+        "contentDigest": "10b6d2cc26e060deb3d0ddf7996e6a01296fa13cb9800e1fec676d94e2e3417c",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "c93a1c5ab865ad1cf0ee1c8af287ed4658d443f9311bb05d1a1d54ac3c1fa59a",
+        "pixelDigest": "c93a1c5ab865ad1cf0ee1c8af287ed4658d443f9311bb05d1a1d54ac3c1fa59a",
+        "moduleDigest": "e7c90fed47d3331f625ef36c1fc6aaa8481c64c9111ff53e88fe21816e4850d6",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -659,7 +944,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s1",
+        "subject": "slots1",
+        "contentDigest": "10b6d2cc26e060deb3d0ddf7996e6a01296fa13cb9800e1fec676d94e2e3417c",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "4e637079ec70a9b12b82a7eb30f9fdb6c5b373f4c75a794d2b44b1d2999aaa01",
+        "pixelDigest": "4e637079ec70a9b12b82a7eb30f9fdb6c5b373f4c75a794d2b44b1d2999aaa01",
+        "moduleDigest": "e7c90fed47d3331f625ef36c1fc6aaa8481c64c9111ff53e88fe21816e4850d6",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -669,7 +959,12 @@
       },
       {
         "theme": "dark-grid",
-        "subject": "s2",
+        "subject": "slots2",
+        "contentDigest": "da3b28d2b6ce7b765d49b272233e723d98eeb180ef256fbbfc824ac2b43fff71",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "38900aff7af0549ec67af31718425de059e85f68a02ba25d71ff201a626f2d03",
+        "pixelDigest": "38900aff7af0549ec67af31718425de059e85f68a02ba25d71ff201a626f2d03",
+        "moduleDigest": "e7c90fed47d3331f625ef36c1fc6aaa8481c64c9111ff53e88fe21816e4850d6",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -679,7 +974,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s2",
+        "subject": "slots2",
+        "contentDigest": "da3b28d2b6ce7b765d49b272233e723d98eeb180ef256fbbfc824ac2b43fff71",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "25be334637ac0103ac4c4cf56236334250022dc99d52cddd72574e70054e503a",
+        "pixelDigest": "25be334637ac0103ac4c4cf56236334250022dc99d52cddd72574e70054e503a",
+        "moduleDigest": "e7c90fed47d3331f625ef36c1fc6aaa8481c64c9111ff53e88fe21816e4850d6",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -695,7 +995,12 @@
     "runs": [
       {
         "theme": "dark-grid",
-        "subject": "s1",
+        "subject": "slots1",
+        "contentDigest": "693693c98ce5d546ddacf20aadce9d64604a009eee15f4dc00f2e7d924b16fff",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "cb111c24342120bf211da83973a08d9f5d48f10e822d000fcce49ad3eb102236",
+        "pixelDigest": "cb111c24342120bf211da83973a08d9f5d48f10e822d000fcce49ad3eb102236",
+        "moduleDigest": "401b26078d15a919b0214606de23dde3c428e281c5bf22d4c7faf5c0bc58eb4d",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -705,7 +1010,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s1",
+        "subject": "slots1",
+        "contentDigest": "693693c98ce5d546ddacf20aadce9d64604a009eee15f4dc00f2e7d924b16fff",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "6eb4f438b109f650cbf5c305a842d714641f17333fa2f4e0d06798bbcac10f92",
+        "pixelDigest": "6eb4f438b109f650cbf5c305a842d714641f17333fa2f4e0d06798bbcac10f92",
+        "moduleDigest": "401b26078d15a919b0214606de23dde3c428e281c5bf22d4c7faf5c0bc58eb4d",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -715,7 +1025,12 @@
       },
       {
         "theme": "dark-grid",
-        "subject": "s2",
+        "subject": "slots2",
+        "contentDigest": "2c48ecedf9c4bee098be1188c997145962f03ed61e1de9888a1c98c39b51a269",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "ff07a0adbf2b9ee11dec75bc2d3d84af404d5923a7a6bafa6d21ed8ab7b19912",
+        "pixelDigest": "ff07a0adbf2b9ee11dec75bc2d3d84af404d5923a7a6bafa6d21ed8ab7b19912",
+        "moduleDigest": "401b26078d15a919b0214606de23dde3c428e281c5bf22d4c7faf5c0bc58eb4d",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -725,7 +1040,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s2",
+        "subject": "slots2",
+        "contentDigest": "2c48ecedf9c4bee098be1188c997145962f03ed61e1de9888a1c98c39b51a269",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "3192cff1157228c9ee0a629cedca2693ee4e63f48cea48dbf3041a1cd21785e5",
+        "pixelDigest": "3192cff1157228c9ee0a629cedca2693ee4e63f48cea48dbf3041a1cd21785e5",
+        "moduleDigest": "401b26078d15a919b0214606de23dde3c428e281c5bf22d4c7faf5c0bc58eb4d",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -741,7 +1061,12 @@
     "runs": [
       {
         "theme": "dark-grid",
-        "subject": "s1",
+        "subject": "slots1",
+        "contentDigest": "ffe2fd67757211a177b4798ef5294e7e8c48fcec39e1b1aff8f9ae1c301c50fb",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "1230845702e6f3f4eacc96dfbc100625874c439d258a3e332d11b658ba826d3d",
+        "pixelDigest": "1230845702e6f3f4eacc96dfbc100625874c439d258a3e332d11b658ba826d3d",
+        "moduleDigest": "d39188ee62a209dfb9159fa6d836aa8f0425d5ebf36aadb2747085da4787c951",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -751,7 +1076,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s1",
+        "subject": "slots1",
+        "contentDigest": "ffe2fd67757211a177b4798ef5294e7e8c48fcec39e1b1aff8f9ae1c301c50fb",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "25f645f8abdb219985d6d5668873888b20e3f7d73183dfc823273c1e799c120f",
+        "pixelDigest": "25f645f8abdb219985d6d5668873888b20e3f7d73183dfc823273c1e799c120f",
+        "moduleDigest": "d39188ee62a209dfb9159fa6d836aa8f0425d5ebf36aadb2747085da4787c951",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -761,7 +1091,12 @@
       },
       {
         "theme": "dark-grid",
-        "subject": "s2",
+        "subject": "slots2",
+        "contentDigest": "63b4a348f90295e79d990a8dbbd4d12fc8a4d7a4c88c42ff5268018cd839b910",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "8e1c67a57874ce08d2613a75bdd1a777a012d221fc6b5a235d5922a5e854f8c6",
+        "pixelDigest": "8e1c67a57874ce08d2613a75bdd1a777a012d221fc6b5a235d5922a5e854f8c6",
+        "moduleDigest": "d39188ee62a209dfb9159fa6d836aa8f0425d5ebf36aadb2747085da4787c951",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -771,7 +1106,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s2",
+        "subject": "slots2",
+        "contentDigest": "63b4a348f90295e79d990a8dbbd4d12fc8a4d7a4c88c42ff5268018cd839b910",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "f55b65e391596d21d566828e540bbfce8c3c78c4ff53b33f50d5007626e58b0d",
+        "pixelDigest": "f55b65e391596d21d566828e540bbfce8c3c78c4ff53b33f50d5007626e58b0d",
+        "moduleDigest": "d39188ee62a209dfb9159fa6d836aa8f0425d5ebf36aadb2747085da4787c951",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -787,7 +1127,12 @@
     "runs": [
       {
         "theme": "dark-grid",
-        "subject": "s1",
+        "subject": "slots1",
+        "contentDigest": "e03e30637f8244af39421b9d4877660bb4dc67989cdf5c2eb0ee7cd721019eab",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "9ab09afae00817eb97f4b1c863ac46226e58873cf16eafcf3f40db2c953198b3",
+        "pixelDigest": "9ab09afae00817eb97f4b1c863ac46226e58873cf16eafcf3f40db2c953198b3",
+        "moduleDigest": "8e595861df1c3ad676776b0831967b69c137fd8bb186df416eb04d62310d5800",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -797,7 +1142,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s1",
+        "subject": "slots1",
+        "contentDigest": "e03e30637f8244af39421b9d4877660bb4dc67989cdf5c2eb0ee7cd721019eab",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "c17c943a5db0450b829e1cc3dcc27427a699a068940f58a1b9e081ecaf057aa6",
+        "pixelDigest": "c17c943a5db0450b829e1cc3dcc27427a699a068940f58a1b9e081ecaf057aa6",
+        "moduleDigest": "8e595861df1c3ad676776b0831967b69c137fd8bb186df416eb04d62310d5800",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -807,7 +1157,12 @@
       },
       {
         "theme": "dark-grid",
-        "subject": "s2",
+        "subject": "slots2",
+        "contentDigest": "f17e840ebb0dae5d8deb186483ddd9c5c9603008b42e8d15511e9a5fbff58b52",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "8a66e62330b14347412903cbac609145ae97726baa3d7eeeb5a959772b956f8b",
+        "pixelDigest": "8a66e62330b14347412903cbac609145ae97726baa3d7eeeb5a959772b956f8b",
+        "moduleDigest": "8e595861df1c3ad676776b0831967b69c137fd8bb186df416eb04d62310d5800",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -817,7 +1172,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s2",
+        "subject": "slots2",
+        "contentDigest": "f17e840ebb0dae5d8deb186483ddd9c5c9603008b42e8d15511e9a5fbff58b52",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "d3c1d5ae2bc690a378b5348ce70ba06533b2effcd075a46fa10d72a8bf45315b",
+        "pixelDigest": "d3c1d5ae2bc690a378b5348ce70ba06533b2effcd075a46fa10d72a8bf45315b",
+        "moduleDigest": "8e595861df1c3ad676776b0831967b69c137fd8bb186df416eb04d62310d5800",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -833,7 +1193,12 @@
     "runs": [
       {
         "theme": "dark-grid",
-        "subject": "s1",
+        "subject": "slots1",
+        "contentDigest": "bf52e87c9b105910a4a4c28628bde89d9f83ac2a3b583a202fa33da20a0e8741",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "8ce1089e975f495f22b8ae8b239e07e3cc248e49944a95e0b32a18b0c990b6a9",
+        "pixelDigest": "8ce1089e975f495f22b8ae8b239e07e3cc248e49944a95e0b32a18b0c990b6a9",
+        "moduleDigest": "94a6bb2a9af63369fb61312ff1f59770eb0588a3d603ed3c64bbe2acd9eff5b8",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -843,7 +1208,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s1",
+        "subject": "slots1",
+        "contentDigest": "bf52e87c9b105910a4a4c28628bde89d9f83ac2a3b583a202fa33da20a0e8741",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "e5d51c6c6a523060a51d13c837459f4c0a3ae7b7f568703c6c04168fb4198d7f",
+        "pixelDigest": "e5d51c6c6a523060a51d13c837459f4c0a3ae7b7f568703c6c04168fb4198d7f",
+        "moduleDigest": "94a6bb2a9af63369fb61312ff1f59770eb0588a3d603ed3c64bbe2acd9eff5b8",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -853,7 +1223,12 @@
       },
       {
         "theme": "dark-grid",
-        "subject": "s2",
+        "subject": "slots2",
+        "contentDigest": "931c81b3386e5f977e0c585d374aa2a1945739d51892545e172a671cc4fe85f2",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "b2708f170b616f7c487cd636970eb629db99fce322e1ddf4af157e888c86043a",
+        "pixelDigest": "b2708f170b616f7c487cd636970eb629db99fce322e1ddf4af157e888c86043a",
+        "moduleDigest": "94a6bb2a9af63369fb61312ff1f59770eb0588a3d603ed3c64bbe2acd9eff5b8",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -863,7 +1238,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s2",
+        "subject": "slots2",
+        "contentDigest": "931c81b3386e5f977e0c585d374aa2a1945739d51892545e172a671cc4fe85f2",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "4bc97cd8a85f020e87398c794715d2e55778b005b8b61fbc0f89e3790d496b82",
+        "pixelDigest": "4bc97cd8a85f020e87398c794715d2e55778b005b8b61fbc0f89e3790d496b82",
+        "moduleDigest": "94a6bb2a9af63369fb61312ff1f59770eb0588a3d603ed3c64bbe2acd9eff5b8",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -879,7 +1259,12 @@
     "runs": [
       {
         "theme": "dark-grid",
-        "subject": "s1",
+        "subject": "slots1",
+        "contentDigest": "15727093bf2433e5e94cdfc95fa17ab44209a52570af3106c58c0e7674541f1d",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "8a00298b8d55cde8f6d4eb6a197d72341a100d017984e5d08416e7815ba9ede7",
+        "pixelDigest": "8a00298b8d55cde8f6d4eb6a197d72341a100d017984e5d08416e7815ba9ede7",
+        "moduleDigest": "12a9cb6ab9bf01aa7ee4e73141555adcc464ed9ce4c483606012c6d1a659b8d4",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -889,7 +1274,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s1",
+        "subject": "slots1",
+        "contentDigest": "15727093bf2433e5e94cdfc95fa17ab44209a52570af3106c58c0e7674541f1d",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "39610e947cc3d882a07b2c6f56359c924a207eaf67c6d754910db67e4644feeb",
+        "pixelDigest": "39610e947cc3d882a07b2c6f56359c924a207eaf67c6d754910db67e4644feeb",
+        "moduleDigest": "12a9cb6ab9bf01aa7ee4e73141555adcc464ed9ce4c483606012c6d1a659b8d4",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -899,7 +1289,12 @@
       },
       {
         "theme": "dark-grid",
-        "subject": "s2",
+        "subject": "slots2",
+        "contentDigest": "09ec85c257fee2ca4e9fa8d0ef4e77ff9be83d777439376a9424596701368ce1",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "b18c490a5fa1d6d362f05fbcd1ab2b1b4d2fb6b1440df303a79392108d3b459e",
+        "pixelDigest": "b18c490a5fa1d6d362f05fbcd1ab2b1b4d2fb6b1440df303a79392108d3b459e",
+        "moduleDigest": "12a9cb6ab9bf01aa7ee4e73141555adcc464ed9ce4c483606012c6d1a659b8d4",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -909,7 +1304,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s2",
+        "subject": "slots2",
+        "contentDigest": "09ec85c257fee2ca4e9fa8d0ef4e77ff9be83d777439376a9424596701368ce1",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "7e46e2110b6bd3d4493a03d63f00bf569d5a1444c6ef069adcd38a879d271d8a",
+        "pixelDigest": "7e46e2110b6bd3d4493a03d63f00bf569d5a1444c6ef069adcd38a879d271d8a",
+        "moduleDigest": "12a9cb6ab9bf01aa7ee4e73141555adcc464ed9ce4c483606012c6d1a659b8d4",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -925,7 +1325,12 @@
     "runs": [
       {
         "theme": "dark-grid",
-        "subject": "s1",
+        "subject": "slots1",
+        "contentDigest": "c1b5b8fe2010453023c5d825ae106dda0c923ad438f76a68a6337023842d1223",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "d4d2acfc0cf3dc3a1743c582925b98113d452b0f8a6210423c08f2c64a04a875",
+        "pixelDigest": "d4d2acfc0cf3dc3a1743c582925b98113d452b0f8a6210423c08f2c64a04a875",
+        "moduleDigest": "f486d353ae5230cdc14e5763bd60dc7f7d7e7701429033876e639058b84dab65",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -935,7 +1340,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s1",
+        "subject": "slots1",
+        "contentDigest": "c1b5b8fe2010453023c5d825ae106dda0c923ad438f76a68a6337023842d1223",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "9dfcae75ce702e8462f5a64c2f36bf3226c760348c2f6ee5d75bb6a2c36a14e5",
+        "pixelDigest": "9dfcae75ce702e8462f5a64c2f36bf3226c760348c2f6ee5d75bb6a2c36a14e5",
+        "moduleDigest": "f486d353ae5230cdc14e5763bd60dc7f7d7e7701429033876e639058b84dab65",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -945,7 +1355,12 @@
       },
       {
         "theme": "dark-grid",
-        "subject": "s2",
+        "subject": "slots2",
+        "contentDigest": "ab5d0d16370e1517ee42edb1835f49e1c9566527fcf9a54f376415da0f76f60b",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "7cbd886b150ed5fddc4114f7b9b23cf777be70cae66d198fef9b56e73fde1d97",
+        "pixelDigest": "7cbd886b150ed5fddc4114f7b9b23cf777be70cae66d198fef9b56e73fde1d97",
+        "moduleDigest": "f486d353ae5230cdc14e5763bd60dc7f7d7e7701429033876e639058b84dab65",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -955,7 +1370,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s2",
+        "subject": "slots2",
+        "contentDigest": "ab5d0d16370e1517ee42edb1835f49e1c9566527fcf9a54f376415da0f76f60b",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "f8dddfe47033e78d7a2724b2d4aeedd7c5fcc48c16e80b087b281ef71e6024b3",
+        "pixelDigest": "f8dddfe47033e78d7a2724b2d4aeedd7c5fcc48c16e80b087b281ef71e6024b3",
+        "moduleDigest": "f486d353ae5230cdc14e5763bd60dc7f7d7e7701429033876e639058b84dab65",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -971,7 +1391,12 @@
     "runs": [
       {
         "theme": "dark-grid",
-        "subject": "s1",
+        "subject": "slots1",
+        "contentDigest": "cad0a2e9b0e65df2e37e69b21d884940747ae3c002854883a6c9e882b9aae3bc",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "41ad29014c1aaa66ab62b49541a34c7339527f744e190d05988569d1bb2327fa",
+        "pixelDigest": "41ad29014c1aaa66ab62b49541a34c7339527f744e190d05988569d1bb2327fa",
+        "moduleDigest": "eed25aece70ed47e5331053e20c5f143e5246f833f467a752ead980c7118714d",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -981,7 +1406,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s1",
+        "subject": "slots1",
+        "contentDigest": "cad0a2e9b0e65df2e37e69b21d884940747ae3c002854883a6c9e882b9aae3bc",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "76aeb144652dd483b25c6771f8e9776b7608b8fda6b094b02a5704573ebb50b1",
+        "pixelDigest": "76aeb144652dd483b25c6771f8e9776b7608b8fda6b094b02a5704573ebb50b1",
+        "moduleDigest": "eed25aece70ed47e5331053e20c5f143e5246f833f467a752ead980c7118714d",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -991,7 +1421,12 @@
       },
       {
         "theme": "dark-grid",
-        "subject": "s2",
+        "subject": "slots2",
+        "contentDigest": "6a18bbcc2812ded79dbb1db92dc7ab0964d40388b28185fd2eda6dcf212e9544",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "e3b1042c09dc6c4fafe908c17d4f525cc9c74931ec4389ef58da3018e178d03a",
+        "pixelDigest": "e3b1042c09dc6c4fafe908c17d4f525cc9c74931ec4389ef58da3018e178d03a",
+        "moduleDigest": "eed25aece70ed47e5331053e20c5f143e5246f833f467a752ead980c7118714d",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1001,7 +1436,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s2",
+        "subject": "slots2",
+        "contentDigest": "6a18bbcc2812ded79dbb1db92dc7ab0964d40388b28185fd2eda6dcf212e9544",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "98f33e536cf4b2412a514ef845aabbf21f97fb1e713e50ef4f3b68e654d16c49",
+        "pixelDigest": "98f33e536cf4b2412a514ef845aabbf21f97fb1e713e50ef4f3b68e654d16c49",
+        "moduleDigest": "eed25aece70ed47e5331053e20c5f143e5246f833f467a752ead980c7118714d",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1017,7 +1457,12 @@
     "runs": [
       {
         "theme": "dark-grid",
-        "subject": "s1",
+        "subject": "slots1",
+        "contentDigest": "bf3213cbcc6c6c53db214c2af39bbce74a176cd4895fc9c3a0d6249c9f40970b",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "d786505e7466e436be9120884366ea799aed323dec5a5935a10b540e03fcf2d0",
+        "pixelDigest": "d786505e7466e436be9120884366ea799aed323dec5a5935a10b540e03fcf2d0",
+        "moduleDigest": "6dd70b6d51ae58d369ee39f38766e265bac2b088bde6611a582fc2ee4580b171",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1027,7 +1472,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s1",
+        "subject": "slots1",
+        "contentDigest": "bf3213cbcc6c6c53db214c2af39bbce74a176cd4895fc9c3a0d6249c9f40970b",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "624fc07aab1cc061d9a35bbf42390c8da83a67106fbd9d95510cdb3a4ca70504",
+        "pixelDigest": "624fc07aab1cc061d9a35bbf42390c8da83a67106fbd9d95510cdb3a4ca70504",
+        "moduleDigest": "6dd70b6d51ae58d369ee39f38766e265bac2b088bde6611a582fc2ee4580b171",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1037,7 +1487,12 @@
       },
       {
         "theme": "dark-grid",
-        "subject": "s2",
+        "subject": "slots2",
+        "contentDigest": "5a42fd9908624dc189fad58ab5f8bfa2918888eefe4605d583b3946618bf8f5a",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "a208601d96f56e5da3f46166fcb645fe550a8bae340d4e79405bc7bae7c44018",
+        "pixelDigest": "a208601d96f56e5da3f46166fcb645fe550a8bae340d4e79405bc7bae7c44018",
+        "moduleDigest": "6dd70b6d51ae58d369ee39f38766e265bac2b088bde6611a582fc2ee4580b171",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1047,7 +1502,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s2",
+        "subject": "slots2",
+        "contentDigest": "5a42fd9908624dc189fad58ab5f8bfa2918888eefe4605d583b3946618bf8f5a",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "429a47445ebdd26abc7682ad416a9ead0206aefae54bea4ef5a2cd44326e0976",
+        "pixelDigest": "429a47445ebdd26abc7682ad416a9ead0206aefae54bea4ef5a2cd44326e0976",
+        "moduleDigest": "6dd70b6d51ae58d369ee39f38766e265bac2b088bde6611a582fc2ee4580b171",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1063,7 +1523,12 @@
     "runs": [
       {
         "theme": "dark-grid",
-        "subject": "s1",
+        "subject": "slots1",
+        "contentDigest": "361630de22438cd947093f236d3d28e0f000c37db347871edac78ecfb0e54cab",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "abb6864614fdc70cca90bf709cc9f51ba6bf14a2a9fee668610671cd674522d0",
+        "pixelDigest": "abb6864614fdc70cca90bf709cc9f51ba6bf14a2a9fee668610671cd674522d0",
+        "moduleDigest": "f7cfba13e9a7f495b6fc9b140c5181004d32a2c2bc4f55c7a3f2f28208627129",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1073,7 +1538,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s1",
+        "subject": "slots1",
+        "contentDigest": "361630de22438cd947093f236d3d28e0f000c37db347871edac78ecfb0e54cab",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "d7e61fb8e408de10fda1f2ee981c39be59d0e37d61b60b7e47e7c1cfad29bbaf",
+        "pixelDigest": "d7e61fb8e408de10fda1f2ee981c39be59d0e37d61b60b7e47e7c1cfad29bbaf",
+        "moduleDigest": "f7cfba13e9a7f495b6fc9b140c5181004d32a2c2bc4f55c7a3f2f28208627129",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1083,7 +1553,12 @@
       },
       {
         "theme": "dark-grid",
-        "subject": "s2",
+        "subject": "slots2",
+        "contentDigest": "ddaeefcc1b9882f0de862a15446b7e51fa2bdabad65c43e3d0d5e411c2559549",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "f1eec062978942dfd35305c2cb6fc1540a3c96d02c0a8de80f03adb33b90223a",
+        "pixelDigest": "f1eec062978942dfd35305c2cb6fc1540a3c96d02c0a8de80f03adb33b90223a",
+        "moduleDigest": "f7cfba13e9a7f495b6fc9b140c5181004d32a2c2bc4f55c7a3f2f28208627129",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1093,7 +1568,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s2",
+        "subject": "slots2",
+        "contentDigest": "ddaeefcc1b9882f0de862a15446b7e51fa2bdabad65c43e3d0d5e411c2559549",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "beeac009d695433ae80d0d2e9e4e4a13f0811db44a947cbe593e439b234e7adb",
+        "pixelDigest": "beeac009d695433ae80d0d2e9e4e4a13f0811db44a947cbe593e439b234e7adb",
+        "moduleDigest": "f7cfba13e9a7f495b6fc9b140c5181004d32a2c2bc4f55c7a3f2f28208627129",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1109,7 +1589,12 @@
     "runs": [
       {
         "theme": "dark-grid",
-        "subject": "s1",
+        "subject": "scene1",
+        "contentDigest": "8e31ae0a8a2c28057befa77a119a464dae229a7e1c513f23f5d19dcb487c846f",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "c63ef44438626ed496ac8ebc917217de1d3eea70efa74ec72c1dcf7acbd074aa",
+        "pixelDigest": "c6f336730c2bcbcb5991de355f0225cfd4b6e52317bf3280c3f7780f577f20aa",
+        "moduleDigest": "34fb0f1eacb84ef01c0a3026092a7c0ac0f29724c13472c6077eae9ba5996087",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1119,7 +1604,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s1",
+        "subject": "scene1",
+        "contentDigest": "8e31ae0a8a2c28057befa77a119a464dae229a7e1c513f23f5d19dcb487c846f",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "0d2781772764ec778ad3d1a2d76481d8c029f8211cd1a626c3222a2e98345713",
+        "pixelDigest": "5f396b0910121b42e2a6eaaa24f62a490e045c290fa61ee487e3650d2cee894f",
+        "moduleDigest": "34fb0f1eacb84ef01c0a3026092a7c0ac0f29724c13472c6077eae9ba5996087",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1129,7 +1619,12 @@
       },
       {
         "theme": "dark-grid",
-        "subject": "s2",
+        "subject": "scene2",
+        "contentDigest": "98bc4d32b078354df4088c767c92a61e131a339558dacc0b4e5d8fbab381bb28",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "6a48631ba8bd0275910b465809eff43cfecfa526d3f125b97003538548e0dfa5",
+        "pixelDigest": "c6f336730c2bcbcb5991de355f0225cfd4b6e52317bf3280c3f7780f577f20aa",
+        "moduleDigest": "34fb0f1eacb84ef01c0a3026092a7c0ac0f29724c13472c6077eae9ba5996087",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1139,7 +1634,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s2",
+        "subject": "scene2",
+        "contentDigest": "98bc4d32b078354df4088c767c92a61e131a339558dacc0b4e5d8fbab381bb28",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "b98b74eac5c55387abf527f4c6312067c02d5b545c0f9dbe1598044b21d79794",
+        "pixelDigest": "5f396b0910121b42e2a6eaaa24f62a490e045c290fa61ee487e3650d2cee894f",
+        "moduleDigest": "34fb0f1eacb84ef01c0a3026092a7c0ac0f29724c13472c6077eae9ba5996087",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1155,7 +1655,12 @@
     "runs": [
       {
         "theme": "dark-grid",
-        "subject": "s1",
+        "subject": "slots1",
+        "contentDigest": "7387975902b744529b1ca1bbaa8547c6d8d736aa2edbc22f6a5a4aff6c73da30",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "c462a68f370ed8b0566812c79fa46691b71f8dcb085730b407018e165a2d269e",
+        "pixelDigest": "c462a68f370ed8b0566812c79fa46691b71f8dcb085730b407018e165a2d269e",
+        "moduleDigest": "441d140cd3b53ecb2a451c76840ab48e7b58f76467b0bdad20ad7e7b75b3582a",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1165,7 +1670,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s1",
+        "subject": "slots1",
+        "contentDigest": "7387975902b744529b1ca1bbaa8547c6d8d736aa2edbc22f6a5a4aff6c73da30",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "9ba1dc6c3159d0552f17a52bee0d338b1fce10e1e361720636ed5ebcadee52f5",
+        "pixelDigest": "9ba1dc6c3159d0552f17a52bee0d338b1fce10e1e361720636ed5ebcadee52f5",
+        "moduleDigest": "441d140cd3b53ecb2a451c76840ab48e7b58f76467b0bdad20ad7e7b75b3582a",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1175,7 +1685,12 @@
       },
       {
         "theme": "dark-grid",
-        "subject": "s2",
+        "subject": "slots2",
+        "contentDigest": "0c9fe747806cd87d2b0428ba520996171a1882bc97f561540a8a386b5ef1c498",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "6091630d04889d08277442b45897d6fe0d4f2fae9945e8e26cd2cac2b1851e5f",
+        "pixelDigest": "6091630d04889d08277442b45897d6fe0d4f2fae9945e8e26cd2cac2b1851e5f",
+        "moduleDigest": "441d140cd3b53ecb2a451c76840ab48e7b58f76467b0bdad20ad7e7b75b3582a",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1185,7 +1700,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s2",
+        "subject": "slots2",
+        "contentDigest": "0c9fe747806cd87d2b0428ba520996171a1882bc97f561540a8a386b5ef1c498",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "660905983123b59142b4f8ce0d304afbdd502bf31054eb5487692e3aa1b0d2b4",
+        "pixelDigest": "660905983123b59142b4f8ce0d304afbdd502bf31054eb5487692e3aa1b0d2b4",
+        "moduleDigest": "441d140cd3b53ecb2a451c76840ab48e7b58f76467b0bdad20ad7e7b75b3582a",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1201,7 +1721,12 @@
     "runs": [
       {
         "theme": "dark-grid",
-        "subject": "s1",
+        "subject": "slots1",
+        "contentDigest": "76910e87bd0b11450e08a01f6c3d31b779ece9f2c3826a342426071a5943d16b",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "ef9fd90bbebe567621002015d4720125b0730cc6f2e8120da84916cb77945659",
+        "pixelDigest": "ef9fd90bbebe567621002015d4720125b0730cc6f2e8120da84916cb77945659",
+        "moduleDigest": "9c5fbd755c20817989ee9b8eb738ec81a5f447b09f4128e117837cd3069fde21",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1211,7 +1736,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s1",
+        "subject": "slots1",
+        "contentDigest": "76910e87bd0b11450e08a01f6c3d31b779ece9f2c3826a342426071a5943d16b",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "53893665ed90c285e0476b265b7991a2fd155e8d593e0b31ea59a62653ab5cd1",
+        "pixelDigest": "53893665ed90c285e0476b265b7991a2fd155e8d593e0b31ea59a62653ab5cd1",
+        "moduleDigest": "9c5fbd755c20817989ee9b8eb738ec81a5f447b09f4128e117837cd3069fde21",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1221,7 +1751,12 @@
       },
       {
         "theme": "dark-grid",
-        "subject": "s2",
+        "subject": "slots2",
+        "contentDigest": "d42c620f4ff469cb3a6eeab4751be766fceb18fcdc188860ec6472d2bc37c2ff",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "bbd41ffb208f7450c54437da10d0023dd7e667c27f23291f987de11adb8f9eed",
+        "pixelDigest": "bbd41ffb208f7450c54437da10d0023dd7e667c27f23291f987de11adb8f9eed",
+        "moduleDigest": "9c5fbd755c20817989ee9b8eb738ec81a5f447b09f4128e117837cd3069fde21",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1231,7 +1766,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s2",
+        "subject": "slots2",
+        "contentDigest": "d42c620f4ff469cb3a6eeab4751be766fceb18fcdc188860ec6472d2bc37c2ff",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "686e79601501521b9c651bed665997e1059440c4c1481d755674a7b7a1fb739a",
+        "pixelDigest": "686e79601501521b9c651bed665997e1059440c4c1481d755674a7b7a1fb739a",
+        "moduleDigest": "9c5fbd755c20817989ee9b8eb738ec81a5f447b09f4128e117837cd3069fde21",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1247,7 +1787,12 @@
     "runs": [
       {
         "theme": "dark-grid",
-        "subject": "s1",
+        "subject": "slots1",
+        "contentDigest": "31480d38a9f6a1ee2712fe60869f4c4db9a795ec87d1f0da834ed3bb8fafa5c2",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "cce968271bf8826471670522895684f0ef73fd25b5ea694a4a3b434125765430",
+        "pixelDigest": "cce968271bf8826471670522895684f0ef73fd25b5ea694a4a3b434125765430",
+        "moduleDigest": "213484cd618d159b03c7245d71f999c57b06c80b609d584be6010487360cc211",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1257,7 +1802,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s1",
+        "subject": "slots1",
+        "contentDigest": "31480d38a9f6a1ee2712fe60869f4c4db9a795ec87d1f0da834ed3bb8fafa5c2",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "a921accf313bbd3e011cef9fa6261e5377108375380d937aa3fb00743c27cc4e",
+        "pixelDigest": "a921accf313bbd3e011cef9fa6261e5377108375380d937aa3fb00743c27cc4e",
+        "moduleDigest": "213484cd618d159b03c7245d71f999c57b06c80b609d584be6010487360cc211",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1267,7 +1817,12 @@
       },
       {
         "theme": "dark-grid",
-        "subject": "s2",
+        "subject": "slots2",
+        "contentDigest": "e62ee1635de3537e85a711eb6a3f4f0d62c24d3addaf022bab30f1fbaa1ee1fa",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "c3be282fdc89cf6ff6581c73b12815b1abc2eaed3007b1cc1972359cedf4225c",
+        "pixelDigest": "c3be282fdc89cf6ff6581c73b12815b1abc2eaed3007b1cc1972359cedf4225c",
+        "moduleDigest": "213484cd618d159b03c7245d71f999c57b06c80b609d584be6010487360cc211",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1277,7 +1832,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s2",
+        "subject": "slots2",
+        "contentDigest": "e62ee1635de3537e85a711eb6a3f4f0d62c24d3addaf022bab30f1fbaa1ee1fa",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "5a0e3bfa09be9824aed9a2e1813c30e9a4c48ca2b177d8a4fedb639f8d2958e0",
+        "pixelDigest": "5a0e3bfa09be9824aed9a2e1813c30e9a4c48ca2b177d8a4fedb639f8d2958e0",
+        "moduleDigest": "213484cd618d159b03c7245d71f999c57b06c80b609d584be6010487360cc211",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1293,7 +1853,12 @@
     "runs": [
       {
         "theme": "dark-grid",
-        "subject": "s1",
+        "subject": "scene1",
+        "contentDigest": "23bcc208d42ba21f2a75df2a55f6ee2751377f41ca4810bcacbc2f69dc2ccedb",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "8eecea804aff8b5211615ce8fe87d8b7e016565503354a74fb4438f6e4d1250f",
+        "pixelDigest": "67b20d489ddea4f9ed3d0f8f7a9bcdfe0748f147e32ab4e1b542ebe1b7b5159a",
+        "moduleDigest": "630a8d84a3609795be7f3f6c515a61bbbf461b92ea4c6ebf473c4db3132487ae",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1303,7 +1868,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s1",
+        "subject": "scene1",
+        "contentDigest": "23bcc208d42ba21f2a75df2a55f6ee2751377f41ca4810bcacbc2f69dc2ccedb",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "a78160c2879c6998079c8b6b59e514517b60efade9d98d12c842f0d49c63db6a",
+        "pixelDigest": "ced79becb7cdddf06612f4a8e0d6139fbe42ca13f31aba41bdedfb8227bf6b26",
+        "moduleDigest": "630a8d84a3609795be7f3f6c515a61bbbf461b92ea4c6ebf473c4db3132487ae",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1313,7 +1883,12 @@
       },
       {
         "theme": "dark-grid",
-        "subject": "s2",
+        "subject": "scene2",
+        "contentDigest": "f78d6b81b7d6c336cd3047a56a647644d1bc6ff6917886e1c38ec088f91bc47f",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "d7d1ab5ce86c8606fa9f4b94dcfb8a91076c3ae2ba971dc0b34b094374d514e9",
+        "pixelDigest": "67b20d489ddea4f9ed3d0f8f7a9bcdfe0748f147e32ab4e1b542ebe1b7b5159a",
+        "moduleDigest": "630a8d84a3609795be7f3f6c515a61bbbf461b92ea4c6ebf473c4db3132487ae",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1323,7 +1898,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s2",
+        "subject": "scene2",
+        "contentDigest": "f78d6b81b7d6c336cd3047a56a647644d1bc6ff6917886e1c38ec088f91bc47f",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "cf6e8dcb7e5b92825ab8471a9ce88adedd0d6ad932300335cbb4df174d9b12e1",
+        "pixelDigest": "ced79becb7cdddf06612f4a8e0d6139fbe42ca13f31aba41bdedfb8227bf6b26",
+        "moduleDigest": "630a8d84a3609795be7f3f6c515a61bbbf461b92ea4c6ebf473c4db3132487ae",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1339,7 +1919,12 @@
     "runs": [
       {
         "theme": "dark-grid",
-        "subject": "s1",
+        "subject": "slots1",
+        "contentDigest": "defd24f170420850a6344c71a65def7cec17ff25944f2aaae58db1e59e00aa62",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "89ea73b62faabf8ea616b52d438ca097193193ad4248d4283a2232236091b5b3",
+        "pixelDigest": "89ea73b62faabf8ea616b52d438ca097193193ad4248d4283a2232236091b5b3",
+        "moduleDigest": "a8dc1b3829e036a4b61fcb0719320d6a994ef6aaf8c028a49aa2c967061d34e3",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1349,7 +1934,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s1",
+        "subject": "slots1",
+        "contentDigest": "defd24f170420850a6344c71a65def7cec17ff25944f2aaae58db1e59e00aa62",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "9fb4fab24c7a26b7d246748530c5d2083f897471a65fdd121be19f762e579591",
+        "pixelDigest": "9fb4fab24c7a26b7d246748530c5d2083f897471a65fdd121be19f762e579591",
+        "moduleDigest": "a8dc1b3829e036a4b61fcb0719320d6a994ef6aaf8c028a49aa2c967061d34e3",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1359,7 +1949,12 @@
       },
       {
         "theme": "dark-grid",
-        "subject": "s2",
+        "subject": "slots2",
+        "contentDigest": "b17cc66f542f955b3dfb12a592901e55c2576abc31026e3540a4ab924d7af6df",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "b1664b2597a48e9e13635d15dfc1e659d4495003fb1c40064d89c3a40d669376",
+        "pixelDigest": "b1664b2597a48e9e13635d15dfc1e659d4495003fb1c40064d89c3a40d669376",
+        "moduleDigest": "a8dc1b3829e036a4b61fcb0719320d6a994ef6aaf8c028a49aa2c967061d34e3",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1369,7 +1964,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s2",
+        "subject": "slots2",
+        "contentDigest": "b17cc66f542f955b3dfb12a592901e55c2576abc31026e3540a4ab924d7af6df",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "e38898c6b138a2f765922b603fa269a823134a5d1bc46bf26dc09db028bacb08",
+        "pixelDigest": "e38898c6b138a2f765922b603fa269a823134a5d1bc46bf26dc09db028bacb08",
+        "moduleDigest": "a8dc1b3829e036a4b61fcb0719320d6a994ef6aaf8c028a49aa2c967061d34e3",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1385,7 +1985,12 @@
     "runs": [
       {
         "theme": "dark-grid",
-        "subject": "s1",
+        "subject": "slots1",
+        "contentDigest": "002d5c52077373e12cd580a83a551c2a74098bde10325677e4cbecb78a5a77a9",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "b8a4e6ae6a6c93b277ca06ddcf586ace9836ada74ee36f24332743c396a83bae",
+        "pixelDigest": "b8a4e6ae6a6c93b277ca06ddcf586ace9836ada74ee36f24332743c396a83bae",
+        "moduleDigest": "20e00b41757c8cb6740d9feaccf978b7a9b52dc75318deb49dfef77ef5285b14",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1395,7 +2000,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s1",
+        "subject": "slots1",
+        "contentDigest": "002d5c52077373e12cd580a83a551c2a74098bde10325677e4cbecb78a5a77a9",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "86f1a76169e4fac3887e162e7d79399acdf79c93d6060c377ee49bc905a03ee7",
+        "pixelDigest": "86f1a76169e4fac3887e162e7d79399acdf79c93d6060c377ee49bc905a03ee7",
+        "moduleDigest": "20e00b41757c8cb6740d9feaccf978b7a9b52dc75318deb49dfef77ef5285b14",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1405,7 +2015,12 @@
       },
       {
         "theme": "dark-grid",
-        "subject": "s2",
+        "subject": "slots2",
+        "contentDigest": "be5249189f4797843b0ff6a149d50abef98834e7c9daf2e3ab6b6c9605712406",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "a0ff343ee9c8bc45bcb0aefdd6edf2d0ae65a24dba8993b5dde693056d83a3ae",
+        "pixelDigest": "a0ff343ee9c8bc45bcb0aefdd6edf2d0ae65a24dba8993b5dde693056d83a3ae",
+        "moduleDigest": "20e00b41757c8cb6740d9feaccf978b7a9b52dc75318deb49dfef77ef5285b14",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1415,7 +2030,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s2",
+        "subject": "slots2",
+        "contentDigest": "be5249189f4797843b0ff6a149d50abef98834e7c9daf2e3ab6b6c9605712406",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "4d8581b48de9db5da0eb98bd6657fbfb4db180b2986cd78ffa4fb234d77931aa",
+        "pixelDigest": "4d8581b48de9db5da0eb98bd6657fbfb4db180b2986cd78ffa4fb234d77931aa",
+        "moduleDigest": "20e00b41757c8cb6740d9feaccf978b7a9b52dc75318deb49dfef77ef5285b14",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1431,7 +2051,12 @@
     "runs": [
       {
         "theme": "dark-grid",
-        "subject": "s1",
+        "subject": "slots1",
+        "contentDigest": "00f56453f0c16a761afeaaa4dbb680ae3db7821b1f9728578c89a0a4328ba7d5",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "20588cdc76de3f4d3946309393b986ccd995d6293c05a6618db7a685067a86c3",
+        "pixelDigest": "20588cdc76de3f4d3946309393b986ccd995d6293c05a6618db7a685067a86c3",
+        "moduleDigest": "51d6df3bf084813f5ed1c10e6a0995f48be316c6e6680eee73066eef70c3b413",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1441,7 +2066,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s1",
+        "subject": "slots1",
+        "contentDigest": "00f56453f0c16a761afeaaa4dbb680ae3db7821b1f9728578c89a0a4328ba7d5",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "cb5038c55042c4dcdfe14c01658ad2a522d4305fca7d83b915ed31be832ea18a",
+        "pixelDigest": "cb5038c55042c4dcdfe14c01658ad2a522d4305fca7d83b915ed31be832ea18a",
+        "moduleDigest": "51d6df3bf084813f5ed1c10e6a0995f48be316c6e6680eee73066eef70c3b413",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1451,7 +2081,12 @@
       },
       {
         "theme": "dark-grid",
-        "subject": "s2",
+        "subject": "slots2",
+        "contentDigest": "9aa02b9bb289184d7b0edf4f71c0729ee2c2a94938da46b3b3d2e0fda2a47ab9",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "c40a7f54d48a18fdee2020cbca5d56d59505f71c4449210f8d59638b6588e3ea",
+        "pixelDigest": "c40a7f54d48a18fdee2020cbca5d56d59505f71c4449210f8d59638b6588e3ea",
+        "moduleDigest": "51d6df3bf084813f5ed1c10e6a0995f48be316c6e6680eee73066eef70c3b413",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1461,7 +2096,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s2",
+        "subject": "slots2",
+        "contentDigest": "9aa02b9bb289184d7b0edf4f71c0729ee2c2a94938da46b3b3d2e0fda2a47ab9",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "d93672355b378a7d7374e40af1e80ca4a3317a2e23fe182a76942a2f5bbdd9db",
+        "pixelDigest": "d93672355b378a7d7374e40af1e80ca4a3317a2e23fe182a76942a2f5bbdd9db",
+        "moduleDigest": "51d6df3bf084813f5ed1c10e6a0995f48be316c6e6680eee73066eef70c3b413",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1477,7 +2117,12 @@
     "runs": [
       {
         "theme": "dark-grid",
-        "subject": "s1",
+        "subject": "scene1",
+        "contentDigest": "fd169786fdacdf164c431df0b8120722c05b32ed0d68f2c03f1c99e09378ca46",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "9c39f9ac0224db3b06176684b261c95a3e7a4b58d4cef3fd4d1dc06776541647",
+        "pixelDigest": "9d4cca8bc42382bf3d970b30caec2df98e1ff499971a5328154d8887510120da",
+        "moduleDigest": "4d25e5a26beb4b35f68fc0bbdee4359ee1d807b86bb9d50c992a9ee288847449",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1487,7 +2132,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s1",
+        "subject": "scene1",
+        "contentDigest": "fd169786fdacdf164c431df0b8120722c05b32ed0d68f2c03f1c99e09378ca46",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "f28754d0e1eb6f225d401f29a3557c9b8f7cd252ae9982fa530e5cbd9dd420b1",
+        "pixelDigest": "372f4525660d0085336c9bc2a380ee3fe53c9109dfa639bb37129d0c34824085",
+        "moduleDigest": "4d25e5a26beb4b35f68fc0bbdee4359ee1d807b86bb9d50c992a9ee288847449",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1497,7 +2147,12 @@
       },
       {
         "theme": "dark-grid",
-        "subject": "s2",
+        "subject": "scene2",
+        "contentDigest": "ff802dbee27c333be4244c63bfeb69a7b69970fa9c29eeb6496955c5a5b5af37",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "c7a224d1b06b99f4e2c6ad4b6fd6cd9c2fda11c2cf85733ecb494558b19f4ac0",
+        "pixelDigest": "9d4cca8bc42382bf3d970b30caec2df98e1ff499971a5328154d8887510120da",
+        "moduleDigest": "4d25e5a26beb4b35f68fc0bbdee4359ee1d807b86bb9d50c992a9ee288847449",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1507,7 +2162,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s2",
+        "subject": "scene2",
+        "contentDigest": "ff802dbee27c333be4244c63bfeb69a7b69970fa9c29eeb6496955c5a5b5af37",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "78bd78bbca338d27daf8ada1db381af5c19ad9d26eac3a27dfc8694d389338be",
+        "pixelDigest": "372f4525660d0085336c9bc2a380ee3fe53c9109dfa639bb37129d0c34824085",
+        "moduleDigest": "4d25e5a26beb4b35f68fc0bbdee4359ee1d807b86bb9d50c992a9ee288847449",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1523,7 +2183,12 @@
     "runs": [
       {
         "theme": "dark-grid",
-        "subject": "s1",
+        "subject": "slots1",
+        "contentDigest": "65d23d5daa060a87d35f8616da0811f6a749cf7a41419c235f619a91f83c6691",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "6d5395889d8f6b10f82bb9886d3951c7fec01a09fdbe56e7c306c7a1f6ad8375",
+        "pixelDigest": "6d5395889d8f6b10f82bb9886d3951c7fec01a09fdbe56e7c306c7a1f6ad8375",
+        "moduleDigest": "d19873529c014be67dc0dbc5fa06a378cd2df8d0c676d100f3f9bfa9f25fe11a",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1533,7 +2198,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s1",
+        "subject": "slots1",
+        "contentDigest": "65d23d5daa060a87d35f8616da0811f6a749cf7a41419c235f619a91f83c6691",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "ce913e1da36c90490e85037c6146375699cac7b5fb019ec05f847e00e5fc9ac1",
+        "pixelDigest": "ce913e1da36c90490e85037c6146375699cac7b5fb019ec05f847e00e5fc9ac1",
+        "moduleDigest": "d19873529c014be67dc0dbc5fa06a378cd2df8d0c676d100f3f9bfa9f25fe11a",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1543,7 +2213,12 @@
       },
       {
         "theme": "dark-grid",
-        "subject": "s2",
+        "subject": "slots2",
+        "contentDigest": "dcd56c641b8edad8a45658d00d9dea85b96bafc622c9978a5eab2616613b1808",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "226829e81255ac4c9871ef714c7b6d125191553f4d60393c898907817aece901",
+        "pixelDigest": "226829e81255ac4c9871ef714c7b6d125191553f4d60393c898907817aece901",
+        "moduleDigest": "d19873529c014be67dc0dbc5fa06a378cd2df8d0c676d100f3f9bfa9f25fe11a",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1553,7 +2228,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s2",
+        "subject": "slots2",
+        "contentDigest": "dcd56c641b8edad8a45658d00d9dea85b96bafc622c9978a5eab2616613b1808",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "0b86df5742e015d69593f3d377c3a4c508e1239f2cb78c84c9f069a0e5de2366",
+        "pixelDigest": "0b86df5742e015d69593f3d377c3a4c508e1239f2cb78c84c9f069a0e5de2366",
+        "moduleDigest": "d19873529c014be67dc0dbc5fa06a378cd2df8d0c676d100f3f9bfa9f25fe11a",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1569,7 +2249,12 @@
     "runs": [
       {
         "theme": "dark-grid",
-        "subject": "s1",
+        "subject": "scene1",
+        "contentDigest": "7385abdbd3dd5db36936028fa45f8a0dbc21a821e6ac46838ceb60762604d872",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "a59c2f72caa5701136fe6a255bd5bd6c5a782fa5561deee7eb98b66694a35868",
+        "pixelDigest": "310c41c46189d7e0e50c41932d3695865f63153184deec73fc57797c52a4a3d1",
+        "moduleDigest": "bf268f224e81c0245b49a2bb6af59e1da01ed8f6cbc2ae218d48767836a8b5c5",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1579,7 +2264,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s1",
+        "subject": "scene1",
+        "contentDigest": "7385abdbd3dd5db36936028fa45f8a0dbc21a821e6ac46838ceb60762604d872",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "917a4cdaf36c0b970c66055752a776631623b905fbd248a80effd4c8bdaf73b2",
+        "pixelDigest": "fe660644a33b68a8c48ef667a6e31f1c2bc4be1086a85e0b1e86097d9936a02c",
+        "moduleDigest": "bf268f224e81c0245b49a2bb6af59e1da01ed8f6cbc2ae218d48767836a8b5c5",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1589,7 +2279,12 @@
       },
       {
         "theme": "dark-grid",
-        "subject": "s2",
+        "subject": "scene2",
+        "contentDigest": "e3bc6ac3bfef7f82158c01f1b4a13fb5aef95264ac30d6a45f510391d54ab768",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "91b12a4d0fa1efd87482d6784f82daa761c6a9817ac16f9e0f21c773ff833c33",
+        "pixelDigest": "310c41c46189d7e0e50c41932d3695865f63153184deec73fc57797c52a4a3d1",
+        "moduleDigest": "bf268f224e81c0245b49a2bb6af59e1da01ed8f6cbc2ae218d48767836a8b5c5",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1599,7 +2294,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s2",
+        "subject": "scene2",
+        "contentDigest": "e3bc6ac3bfef7f82158c01f1b4a13fb5aef95264ac30d6a45f510391d54ab768",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "1517f6149f9f696a0c4bba31189919071367387b2d2c272266d0c91e0bab6f10",
+        "pixelDigest": "fe660644a33b68a8c48ef667a6e31f1c2bc4be1086a85e0b1e86097d9936a02c",
+        "moduleDigest": "bf268f224e81c0245b49a2bb6af59e1da01ed8f6cbc2ae218d48767836a8b5c5",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1615,7 +2315,12 @@
     "runs": [
       {
         "theme": "dark-grid",
-        "subject": "s1",
+        "subject": "scene1",
+        "contentDigest": "992ecddbed4b561655ae5b9b588d4f9089af42cd9e9cb019ebda9e080946d837",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "fff270b2ae502f09223cd165f321976e8562956b6c52ff5bc84f94096a73792d",
+        "pixelDigest": "de8a65c7c23379facd59d3e158772228aa230b64a16d279acd645df3012c2888",
+        "moduleDigest": "c0dcaffddb6789498850897ecb2c3cd15cfa86a1f185851afc259e175ce20d48",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1625,7 +2330,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s1",
+        "subject": "scene1",
+        "contentDigest": "992ecddbed4b561655ae5b9b588d4f9089af42cd9e9cb019ebda9e080946d837",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "520406f987f5a6d1c6002f33c759308dab066098bc6b25811183bc85db36b651",
+        "pixelDigest": "5ce0f493ff2f56a869f3fc977aa8fe66a478c5e1d448428027b88dafa9cb107e",
+        "moduleDigest": "c0dcaffddb6789498850897ecb2c3cd15cfa86a1f185851afc259e175ce20d48",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1635,7 +2345,12 @@
       },
       {
         "theme": "dark-grid",
-        "subject": "s2",
+        "subject": "scene2",
+        "contentDigest": "03761ba4738f8aff9ab2739baf15a49840f7c89af166769b4a5d82238b2b956e",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "c55e8c8c130d20f0067ad863723f42b420024a03bf04a58747f61048e7d74935",
+        "pixelDigest": "de8a65c7c23379facd59d3e158772228aa230b64a16d279acd645df3012c2888",
+        "moduleDigest": "c0dcaffddb6789498850897ecb2c3cd15cfa86a1f185851afc259e175ce20d48",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1645,7 +2360,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s2",
+        "subject": "scene2",
+        "contentDigest": "03761ba4738f8aff9ab2739baf15a49840f7c89af166769b4a5d82238b2b956e",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "48efc8f037778dbf8cdd252023b84a116512afe189bcfa47964ed20cb963a6e8",
+        "pixelDigest": "5ce0f493ff2f56a869f3fc977aa8fe66a478c5e1d448428027b88dafa9cb107e",
+        "moduleDigest": "c0dcaffddb6789498850897ecb2c3cd15cfa86a1f185851afc259e175ce20d48",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1661,7 +2381,12 @@
     "runs": [
       {
         "theme": "dark-grid",
-        "subject": "s1",
+        "subject": "slots1",
+        "contentDigest": "9ba27267ff7cc4109f88bb7f05ff944f24eba494022ea3c9b999e9fe28501586",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "3882067d5c52f90cb1c6d8dd292f8aad82e9d3d500f050e205703c2beffdda84",
+        "pixelDigest": "3882067d5c52f90cb1c6d8dd292f8aad82e9d3d500f050e205703c2beffdda84",
+        "moduleDigest": "c475d72c8b98e128ae4f39903a3c2950435fa9edd07599bc1874598918eb77bb",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1671,7 +2396,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s1",
+        "subject": "slots1",
+        "contentDigest": "9ba27267ff7cc4109f88bb7f05ff944f24eba494022ea3c9b999e9fe28501586",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "f2dd0d856d6ac95ed7f453ed8c9a87b437a73974d459ef092b7b872db7f8862d",
+        "pixelDigest": "f2dd0d856d6ac95ed7f453ed8c9a87b437a73974d459ef092b7b872db7f8862d",
+        "moduleDigest": "c475d72c8b98e128ae4f39903a3c2950435fa9edd07599bc1874598918eb77bb",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1681,7 +2411,12 @@
       },
       {
         "theme": "dark-grid",
-        "subject": "s2",
+        "subject": "slots2",
+        "contentDigest": "2e04222d20d72e819e64f88df083b9d3e53397b324e703432e187104abc94eba",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "6d67f491cd268e5fc2a8d11b32fd71c1bdb391cfbb8fa9d89ff7aa53ad117566",
+        "pixelDigest": "6d67f491cd268e5fc2a8d11b32fd71c1bdb391cfbb8fa9d89ff7aa53ad117566",
+        "moduleDigest": "c475d72c8b98e128ae4f39903a3c2950435fa9edd07599bc1874598918eb77bb",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1691,7 +2426,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s2",
+        "subject": "slots2",
+        "contentDigest": "2e04222d20d72e819e64f88df083b9d3e53397b324e703432e187104abc94eba",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "a3e9641baf64171ffc252cf8d9e59f8e90597202df85ef9c3f39f7af1614bb14",
+        "pixelDigest": "a3e9641baf64171ffc252cf8d9e59f8e90597202df85ef9c3f39f7af1614bb14",
+        "moduleDigest": "c475d72c8b98e128ae4f39903a3c2950435fa9edd07599bc1874598918eb77bb",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1707,7 +2447,12 @@
     "runs": [
       {
         "theme": "dark-grid",
-        "subject": "s1",
+        "subject": "scene1",
+        "contentDigest": "d538bf1959d6f1cc45e5839392d5c4198bc37ef09790ff812d0323b0faaf1fdb",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "65a4191d168bf3038150fff17d90a7c059524e29af49cf34839e838ca5736567",
+        "pixelDigest": "0beec4417a05c3d5b0bc3e3abf5803c95dfbd4ed92bc6885b08cdda0874a4f62",
+        "moduleDigest": "143677442b0c1d0d221c0658269309ee8f78bac75a29d962b808e425cddabf9c",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1717,7 +2462,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s1",
+        "subject": "scene1",
+        "contentDigest": "d538bf1959d6f1cc45e5839392d5c4198bc37ef09790ff812d0323b0faaf1fdb",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "3aabe3de16f0c94329b8e99506d0df01019f74a9d8c5068c1a4352934482750d",
+        "pixelDigest": "ca344efe09219b0d0858bc5e722c6cfe0d80f1e2d0a06c44ae79623603807a61",
+        "moduleDigest": "143677442b0c1d0d221c0658269309ee8f78bac75a29d962b808e425cddabf9c",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1727,7 +2477,12 @@
       },
       {
         "theme": "dark-grid",
-        "subject": "s2",
+        "subject": "scene2",
+        "contentDigest": "7e1a22ac08f954ba42dbe265b2babe6ad9b51a2a10a4f82ff5f72929f72218b6",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "b47f26e8f2ed05337155efa16c098b18b42375fd0b9d59f5df1b771d9354abd0",
+        "pixelDigest": "0beec4417a05c3d5b0bc3e3abf5803c95dfbd4ed92bc6885b08cdda0874a4f62",
+        "moduleDigest": "143677442b0c1d0d221c0658269309ee8f78bac75a29d962b808e425cddabf9c",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1737,7 +2492,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s2",
+        "subject": "scene2",
+        "contentDigest": "7e1a22ac08f954ba42dbe265b2babe6ad9b51a2a10a4f82ff5f72929f72218b6",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "f078ced37692c47db50681af88602e48a932bd22ab6dabfc90cf0e919972eb88",
+        "pixelDigest": "ca344efe09219b0d0858bc5e722c6cfe0d80f1e2d0a06c44ae79623603807a61",
+        "moduleDigest": "143677442b0c1d0d221c0658269309ee8f78bac75a29d962b808e425cddabf9c",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1753,7 +2513,12 @@
     "runs": [
       {
         "theme": "dark-grid",
-        "subject": "s1",
+        "subject": "scene1",
+        "contentDigest": "0bee5fa0d46b65898497ebae0da8517a2d04e918bd4e3afbc2ac505a89c4010d",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "e7f04ffbee2e5a934c437d72cf02596e0dce9d977e77be5c45133458297ddfdc",
+        "pixelDigest": "220a2453474407e383d215b2b7fc0fe74c43a61ae3b6e26f01d1e497bb39173d",
+        "moduleDigest": "e37efeffce244c61765f16bbbeda68ca5417c7e4334d4eeb5d31e1e75383ead9",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1763,7 +2528,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s1",
+        "subject": "scene1",
+        "contentDigest": "0bee5fa0d46b65898497ebae0da8517a2d04e918bd4e3afbc2ac505a89c4010d",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "e81f772539bb875ca0fd5ece3ab9c3343d65f60a6ff727d223ac05735098a489",
+        "pixelDigest": "6f173f8adea6121844744e779c05d6019ae6cc6f424d2a8115b18b60c8db4962",
+        "moduleDigest": "e37efeffce244c61765f16bbbeda68ca5417c7e4334d4eeb5d31e1e75383ead9",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1773,7 +2543,12 @@
       },
       {
         "theme": "dark-grid",
-        "subject": "s2",
+        "subject": "scene2",
+        "contentDigest": "0b69baf37a97a565c89a63bd811cfe3d2c80b375d4821d35bec0b8900e89b524",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "c44989e100a0ec0837227c1a4f622da4807f3e589e851ad0cd29ad62afbf6efc",
+        "pixelDigest": "220a2453474407e383d215b2b7fc0fe74c43a61ae3b6e26f01d1e497bb39173d",
+        "moduleDigest": "e37efeffce244c61765f16bbbeda68ca5417c7e4334d4eeb5d31e1e75383ead9",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1783,7 +2558,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s2",
+        "subject": "scene2",
+        "contentDigest": "0b69baf37a97a565c89a63bd811cfe3d2c80b375d4821d35bec0b8900e89b524",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "6d84d456758cf9d6afc2414fc1b382f2b1976f7e33334736f3f917d31d583889",
+        "pixelDigest": "6f173f8adea6121844744e779c05d6019ae6cc6f424d2a8115b18b60c8db4962",
+        "moduleDigest": "e37efeffce244c61765f16bbbeda68ca5417c7e4334d4eeb5d31e1e75383ead9",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1799,7 +2579,12 @@
     "runs": [
       {
         "theme": "dark-grid",
-        "subject": "s1",
+        "subject": "slots1",
+        "contentDigest": "53b119d82b22ef77c89e1df22d4a4c93f7f5cf7be5298dae6f3c3c23303e4684",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "5b49b93d66bcf6b116e6d2b03b47a73a8c1a6cddd0e2c0cbc080da658aac3fe4",
+        "pixelDigest": "5b49b93d66bcf6b116e6d2b03b47a73a8c1a6cddd0e2c0cbc080da658aac3fe4",
+        "moduleDigest": "ddada594903d4bdcb28068bd5554359046bab2395823c6f9756a98d00f1eaa10",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1809,7 +2594,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s1",
+        "subject": "slots1",
+        "contentDigest": "53b119d82b22ef77c89e1df22d4a4c93f7f5cf7be5298dae6f3c3c23303e4684",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "f8b1f8108f4459398356fbe4cc90abf094715f8d67119d14eaa9960ded04a750",
+        "pixelDigest": "f8b1f8108f4459398356fbe4cc90abf094715f8d67119d14eaa9960ded04a750",
+        "moduleDigest": "ddada594903d4bdcb28068bd5554359046bab2395823c6f9756a98d00f1eaa10",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1819,7 +2609,12 @@
       },
       {
         "theme": "dark-grid",
-        "subject": "s2",
+        "subject": "slots2",
+        "contentDigest": "1dbcfb533064b5420843681951cd7bd5f6bf7715c021f9378d3f727953d5be21",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "f0a78d3d24e88c9897a6f393f29d0c951f0d6d79cdb55dcda1ce608b2d94e826",
+        "pixelDigest": "f0a78d3d24e88c9897a6f393f29d0c951f0d6d79cdb55dcda1ce608b2d94e826",
+        "moduleDigest": "ddada594903d4bdcb28068bd5554359046bab2395823c6f9756a98d00f1eaa10",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1829,7 +2624,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s2",
+        "subject": "slots2",
+        "contentDigest": "1dbcfb533064b5420843681951cd7bd5f6bf7715c021f9378d3f727953d5be21",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "474531bf39f9c88e63e62fdc694b1552ef4ed41713cff2e782d272d59c5d2190",
+        "pixelDigest": "474531bf39f9c88e63e62fdc694b1552ef4ed41713cff2e782d272d59c5d2190",
+        "moduleDigest": "ddada594903d4bdcb28068bd5554359046bab2395823c6f9756a98d00f1eaa10",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1845,7 +2645,12 @@
     "runs": [
       {
         "theme": "dark-grid",
-        "subject": "s1",
+        "subject": "slots1",
+        "contentDigest": "3cf4ad78ffad71c7a107b47c5ffa95830a43a84a4f144df4e68c116f98d1b719",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "11a759cf39d0105b488fc3a204ef2a09f9db307ce243bc5671e67af1b23d900a",
+        "pixelDigest": "11a759cf39d0105b488fc3a204ef2a09f9db307ce243bc5671e67af1b23d900a",
+        "moduleDigest": "41db0160c73efa0fb1c03341e70ad0ae816304826900b3d7d3be53535ef200c6",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1855,7 +2660,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s1",
+        "subject": "slots1",
+        "contentDigest": "3cf4ad78ffad71c7a107b47c5ffa95830a43a84a4f144df4e68c116f98d1b719",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "2dc4d5957f9cf125943d382430216d48fc6755ff6d264b4ef435b2f7fcfa519a",
+        "pixelDigest": "2dc4d5957f9cf125943d382430216d48fc6755ff6d264b4ef435b2f7fcfa519a",
+        "moduleDigest": "41db0160c73efa0fb1c03341e70ad0ae816304826900b3d7d3be53535ef200c6",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1865,7 +2675,12 @@
       },
       {
         "theme": "dark-grid",
-        "subject": "s2",
+        "subject": "slots2",
+        "contentDigest": "cabbe020d1b707d7e76810a8376d6370f1b891884cb1c4453e7fa25b2e9610c4",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "6b0d165b3f3aa01ad5f9f48ff01c2b559b7ce1530d2ea60b84d8d6b9bd96a0b0",
+        "pixelDigest": "6b0d165b3f3aa01ad5f9f48ff01c2b559b7ce1530d2ea60b84d8d6b9bd96a0b0",
+        "moduleDigest": "41db0160c73efa0fb1c03341e70ad0ae816304826900b3d7d3be53535ef200c6",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1875,7 +2690,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s2",
+        "subject": "slots2",
+        "contentDigest": "cabbe020d1b707d7e76810a8376d6370f1b891884cb1c4453e7fa25b2e9610c4",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "bb09a893668fd7a28906d484591f405137ccc3dfe6052b0d441a0874b7c487b8",
+        "pixelDigest": "bb09a893668fd7a28906d484591f405137ccc3dfe6052b0d441a0874b7c487b8",
+        "moduleDigest": "41db0160c73efa0fb1c03341e70ad0ae816304826900b3d7d3be53535ef200c6",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1891,7 +2711,12 @@
     "runs": [
       {
         "theme": "dark-grid",
-        "subject": "s1",
+        "subject": "slots1",
+        "contentDigest": "3bae9e539cd70e8f3c81ff9dfb66ae9c94b09d959f5559f6a1deaafa802d4980",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "7e153291f2e2d8c52c1e4bf976fe767efa5e3989319352a983037c2aa95cd307",
+        "pixelDigest": "7e153291f2e2d8c52c1e4bf976fe767efa5e3989319352a983037c2aa95cd307",
+        "moduleDigest": "574bcca9fd974c04f95e2df8406f3ce04e9a4a739e20c1ed9f2b14f10d195968",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1901,7 +2726,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s1",
+        "subject": "slots1",
+        "contentDigest": "3bae9e539cd70e8f3c81ff9dfb66ae9c94b09d959f5559f6a1deaafa802d4980",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "ee9e5b37949c4ceba41fce6b24df58d1aba07e9d07f93b97475f5026cdf79b66",
+        "pixelDigest": "ee9e5b37949c4ceba41fce6b24df58d1aba07e9d07f93b97475f5026cdf79b66",
+        "moduleDigest": "574bcca9fd974c04f95e2df8406f3ce04e9a4a739e20c1ed9f2b14f10d195968",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1911,7 +2741,12 @@
       },
       {
         "theme": "dark-grid",
-        "subject": "s2",
+        "subject": "slots2",
+        "contentDigest": "e9acd63573632c9903cbd7b415f89bbe6372bf71ff430c9f20756554e1eb33fa",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "6a93eb867551cc952851c91f4635c78740394285955b0f02c2ac64556eb1b8ec",
+        "pixelDigest": "6a93eb867551cc952851c91f4635c78740394285955b0f02c2ac64556eb1b8ec",
+        "moduleDigest": "574bcca9fd974c04f95e2df8406f3ce04e9a4a739e20c1ed9f2b14f10d195968",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1921,7 +2756,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s2",
+        "subject": "slots2",
+        "contentDigest": "e9acd63573632c9903cbd7b415f89bbe6372bf71ff430c9f20756554e1eb33fa",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "026049c9d618fad00ca2b878e0de784120f63076b15df26c098fae7ddf3ddaa6",
+        "pixelDigest": "026049c9d618fad00ca2b878e0de784120f63076b15df26c098fae7ddf3ddaa6",
+        "moduleDigest": "574bcca9fd974c04f95e2df8406f3ce04e9a4a739e20c1ed9f2b14f10d195968",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1937,7 +2777,12 @@
     "runs": [
       {
         "theme": "dark-grid",
-        "subject": "s1",
+        "subject": "slots1",
+        "contentDigest": "382dff41c2563534cfff3643f12c554673b9c53fdd28e5b802802daaf816b6e6",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "73714d95568e49bffd242567d6f45e575f5674ef2b87cef4c71a36a87a91004a",
+        "pixelDigest": "73714d95568e49bffd242567d6f45e575f5674ef2b87cef4c71a36a87a91004a",
+        "moduleDigest": "ee8eae7b50a8802880c772e328128155c00f1362d5f5d17f082722859c7badfe",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1947,7 +2792,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s1",
+        "subject": "slots1",
+        "contentDigest": "382dff41c2563534cfff3643f12c554673b9c53fdd28e5b802802daaf816b6e6",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "2cce99b2f28c837cb0410fd1b3b2beafcb6cbfd0749a67bcff62000fa319a02d",
+        "pixelDigest": "2cce99b2f28c837cb0410fd1b3b2beafcb6cbfd0749a67bcff62000fa319a02d",
+        "moduleDigest": "ee8eae7b50a8802880c772e328128155c00f1362d5f5d17f082722859c7badfe",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1957,7 +2807,12 @@
       },
       {
         "theme": "dark-grid",
-        "subject": "s2",
+        "subject": "slots2",
+        "contentDigest": "81fdaaed915fd681bb8b9212ea665a881a53643494e5070d11a00895eee14df1",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "c271cbfd8d91f1f6ed408e54ee66a9f90a438bd118d92c078a236d5f149ce42a",
+        "pixelDigest": "c271cbfd8d91f1f6ed408e54ee66a9f90a438bd118d92c078a236d5f149ce42a",
+        "moduleDigest": "ee8eae7b50a8802880c772e328128155c00f1362d5f5d17f082722859c7badfe",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1967,7 +2822,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s2",
+        "subject": "slots2",
+        "contentDigest": "81fdaaed915fd681bb8b9212ea665a881a53643494e5070d11a00895eee14df1",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "8f7598246364bbf6b90e29840646edcba6887aace7ba3396e303b175ffd42d7a",
+        "pixelDigest": "8f7598246364bbf6b90e29840646edcba6887aace7ba3396e303b175ffd42d7a",
+        "moduleDigest": "ee8eae7b50a8802880c772e328128155c00f1362d5f5d17f082722859c7badfe",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1983,7 +2843,12 @@
     "runs": [
       {
         "theme": "dark-grid",
-        "subject": "s1",
+        "subject": "scene1",
+        "contentDigest": "3258a746de1b8c6196e4732c16bd112d7117eaeabecc9ccbef423c7305b954ab",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "f1e75696c4fc9b3f70436c691ae198a885863e7977ea5978749cca6b6c896615",
+        "pixelDigest": "ce4a9c67ac5b868f7af8fcfeb0fa7df11ba306d9cc8eb3cf4d2804785b24849f",
+        "moduleDigest": "fdd2ca8b3cb85d50694f874bbd3f1fba86640bd9c97be02613b46c5e088e4a26",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -1993,7 +2858,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s1",
+        "subject": "scene1",
+        "contentDigest": "3258a746de1b8c6196e4732c16bd112d7117eaeabecc9ccbef423c7305b954ab",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "a57112e279bed1301b4bbd9b482a1e40b13e00763528da94ab02e0ddf497e508",
+        "pixelDigest": "5d8cea8eda430deb28e28622c16402172fa6408be1d2c898b5349e9234b60cda",
+        "moduleDigest": "fdd2ca8b3cb85d50694f874bbd3f1fba86640bd9c97be02613b46c5e088e4a26",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -2003,7 +2873,12 @@
       },
       {
         "theme": "dark-grid",
-        "subject": "s2",
+        "subject": "scene2",
+        "contentDigest": "24e5e44d0b0860ba7ef1c70f050e5838ce1dcb0858690ff670b5f45db3cc3dbf",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "d632ca7eea303ed0b6fdf3b595de6b9d7324b2845fac3bbc56045e80751b602c",
+        "pixelDigest": "ce4a9c67ac5b868f7af8fcfeb0fa7df11ba306d9cc8eb3cf4d2804785b24849f",
+        "moduleDigest": "fdd2ca8b3cb85d50694f874bbd3f1fba86640bd9c97be02613b46c5e088e4a26",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -2013,7 +2888,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s2",
+        "subject": "scene2",
+        "contentDigest": "24e5e44d0b0860ba7ef1c70f050e5838ce1dcb0858690ff670b5f45db3cc3dbf",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "a1dbfb4415228243f3f130800559a1221d622922c59f6b836ba069dd3b4ad03a",
+        "pixelDigest": "5d8cea8eda430deb28e28622c16402172fa6408be1d2c898b5349e9234b60cda",
+        "moduleDigest": "fdd2ca8b3cb85d50694f874bbd3f1fba86640bd9c97be02613b46c5e088e4a26",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -2029,7 +2909,12 @@
     "runs": [
       {
         "theme": "dark-grid",
-        "subject": "s1",
+        "subject": "slots1",
+        "contentDigest": "fdf1948b253c6c2fffe6060426dce813167d1a960098bd3763a73548a26893e9",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "2b9ac729c68f78c56d2870aded4eed6ababd71cb9c926a7d926a415416229e34",
+        "pixelDigest": "2b9ac729c68f78c56d2870aded4eed6ababd71cb9c926a7d926a415416229e34",
+        "moduleDigest": "ad33edf29865662ee77057ef08f240d371cdcc14e3bb5266d3107210fc2b9762",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -2039,7 +2924,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s1",
+        "subject": "slots1",
+        "contentDigest": "fdf1948b253c6c2fffe6060426dce813167d1a960098bd3763a73548a26893e9",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "009f86d0756722acf3e3d4a89b032fb10cad2df39b785b655abf5b6aa0af6232",
+        "pixelDigest": "009f86d0756722acf3e3d4a89b032fb10cad2df39b785b655abf5b6aa0af6232",
+        "moduleDigest": "ad33edf29865662ee77057ef08f240d371cdcc14e3bb5266d3107210fc2b9762",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -2049,7 +2939,12 @@
       },
       {
         "theme": "dark-grid",
-        "subject": "s2",
+        "subject": "slots2",
+        "contentDigest": "78c2d63129fd08b482f57c24f41116914f4628a3f6ab3a564c0617b83a90cda1",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "a5a63f42521005ea292e6b6b48167d5c6aa25a8a1954ee8d61eb385348de83bb",
+        "pixelDigest": "a5a63f42521005ea292e6b6b48167d5c6aa25a8a1954ee8d61eb385348de83bb",
+        "moduleDigest": "ad33edf29865662ee77057ef08f240d371cdcc14e3bb5266d3107210fc2b9762",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -2059,7 +2954,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s2",
+        "subject": "slots2",
+        "contentDigest": "78c2d63129fd08b482f57c24f41116914f4628a3f6ab3a564c0617b83a90cda1",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "5188a1f7cd7808bda5e59f19c5a1edd9b3d40284476f75c841a1439e7eaf0d2c",
+        "pixelDigest": "5188a1f7cd7808bda5e59f19c5a1edd9b3d40284476f75c841a1439e7eaf0d2c",
+        "moduleDigest": "ad33edf29865662ee77057ef08f240d371cdcc14e3bb5266d3107210fc2b9762",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -2075,7 +2975,12 @@
     "runs": [
       {
         "theme": "dark-grid",
-        "subject": "s1",
+        "subject": "slots1",
+        "contentDigest": "ec6728563afdb294e980af7747f70ceee1a7edae54cd1dfe626ec1b39dc28a61",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "57409ebbc360e594028bc45f20f99bd5f0981e64d1a044926ee40c61a239b81a",
+        "pixelDigest": "57409ebbc360e594028bc45f20f99bd5f0981e64d1a044926ee40c61a239b81a",
+        "moduleDigest": "5d7c2f9b486181a1a3296f1d103fb9ba14199cc5d473e47f219f0ed9f40b774a",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -2085,7 +2990,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s1",
+        "subject": "slots1",
+        "contentDigest": "ec6728563afdb294e980af7747f70ceee1a7edae54cd1dfe626ec1b39dc28a61",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "bfbf9186a2ec77c36bee6397276adc0b99452da95b73d021db317dd7e2c35458",
+        "pixelDigest": "bfbf9186a2ec77c36bee6397276adc0b99452da95b73d021db317dd7e2c35458",
+        "moduleDigest": "5d7c2f9b486181a1a3296f1d103fb9ba14199cc5d473e47f219f0ed9f40b774a",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -2095,7 +3005,12 @@
       },
       {
         "theme": "dark-grid",
-        "subject": "s2",
+        "subject": "slots2",
+        "contentDigest": "be6121525ecf9154b450e7f07e6b23ecdae7bd25aebf0d915f3fccbaa2651196",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "9c4625ffda77c241dc394f6fdc552ec1be9d72cae43d56f0dd3aae60508b8165",
+        "pixelDigest": "9c4625ffda77c241dc394f6fdc552ec1be9d72cae43d56f0dd3aae60508b8165",
+        "moduleDigest": "5d7c2f9b486181a1a3296f1d103fb9ba14199cc5d473e47f219f0ed9f40b774a",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -2105,7 +3020,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s2",
+        "subject": "slots2",
+        "contentDigest": "be6121525ecf9154b450e7f07e6b23ecdae7bd25aebf0d915f3fccbaa2651196",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "f258b6910eb0a327ae31a4bc1c18e715f6c121ed64be6356585e9c260ee01e3d",
+        "pixelDigest": "f258b6910eb0a327ae31a4bc1c18e715f6c121ed64be6356585e9c260ee01e3d",
+        "moduleDigest": "5d7c2f9b486181a1a3296f1d103fb9ba14199cc5d473e47f219f0ed9f40b774a",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -2121,7 +3041,12 @@
     "runs": [
       {
         "theme": "dark-grid",
-        "subject": "s1",
+        "subject": "scene1",
+        "contentDigest": "c45f5a37ed6231beaa675583002efaec3d1ae06d2094ebf3fb6c205eb77461c1",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "456b1651ea3373df7acf2d6f6545623bfbd7de402a48d3188fa871237d376a39",
+        "pixelDigest": "65dfc5f53a4d214282c62142b8904ab0bb2288b150112b9efa9630cff011fbbd",
+        "moduleDigest": "01a57604e39a03c22ccd93735ddd9ed44b881ce454879c0bba1f565fd7b70841",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -2131,7 +3056,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s1",
+        "subject": "scene1",
+        "contentDigest": "c45f5a37ed6231beaa675583002efaec3d1ae06d2094ebf3fb6c205eb77461c1",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "9899d2cb815534e4c3254dfabd74a94632ec9443bff01ed7e547839b7f7f3c06",
+        "pixelDigest": "27bf8d9c790f7dfdc081545d0946fb8fe6c40f63eb315d6f80d7f26db6bc713c",
+        "moduleDigest": "01a57604e39a03c22ccd93735ddd9ed44b881ce454879c0bba1f565fd7b70841",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -2141,7 +3071,12 @@
       },
       {
         "theme": "dark-grid",
-        "subject": "s2",
+        "subject": "scene2",
+        "contentDigest": "f46095be66a29db3ea983325f3654c7fa8b590b1638fb96814277ec42307d039",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "792361884245cc1e5cd17983cc0f5690996915626a183229e46e381a9f4f5d81",
+        "pixelDigest": "65dfc5f53a4d214282c62142b8904ab0bb2288b150112b9efa9630cff011fbbd",
+        "moduleDigest": "01a57604e39a03c22ccd93735ddd9ed44b881ce454879c0bba1f565fd7b70841",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -2151,7 +3086,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s2",
+        "subject": "scene2",
+        "contentDigest": "f46095be66a29db3ea983325f3654c7fa8b590b1638fb96814277ec42307d039",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "ffe4d2f5da9555416bbbd1bcb66de5a3ba24799f2bc1357ad7d8c4f4146044a4",
+        "pixelDigest": "27bf8d9c790f7dfdc081545d0946fb8fe6c40f63eb315d6f80d7f26db6bc713c",
+        "moduleDigest": "01a57604e39a03c22ccd93735ddd9ed44b881ce454879c0bba1f565fd7b70841",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -2167,7 +3107,12 @@
     "runs": [
       {
         "theme": "dark-grid",
-        "subject": "s1",
+        "subject": "scene1",
+        "contentDigest": "b3d5e2b84b4cdabec44426ed590012416a3163f66da782a1c52d8dcbfb45914e",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "16f04ac4ddbbf221bc1f76553107039405abd1df66aeb62d28c645dc5743e2e5",
+        "pixelDigest": "3403d761741f8a528add1b69ff1f6360b73affb7b8c92ae1997db9cc58cbb13a",
+        "moduleDigest": "2a86f5569b11e183f7dc3d64162afeab7aeefa33fbd6a4eea032aa52c8c549c3",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -2177,7 +3122,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s1",
+        "subject": "scene1",
+        "contentDigest": "b3d5e2b84b4cdabec44426ed590012416a3163f66da782a1c52d8dcbfb45914e",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "b08fe593d9116a8ed141e1cb0eb2d81d616509726bd5d7b6ae479b4b15c87ba5",
+        "pixelDigest": "676d7c38041ec465bd2e0c9733299681f6ff406329f0eeed24924c49b64e9d46",
+        "moduleDigest": "2a86f5569b11e183f7dc3d64162afeab7aeefa33fbd6a4eea032aa52c8c549c3",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -2187,7 +3137,12 @@
       },
       {
         "theme": "dark-grid",
-        "subject": "s2",
+        "subject": "scene2",
+        "contentDigest": "e17676c783b73a6fa515257d8181b5c884a9c52d47b00a0bed9050e524b285a4",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "8ff668ef154b0421d8445d596d50d8bcd69c649e1f9374f844d87b1bf766151c",
+        "pixelDigest": "3403d761741f8a528add1b69ff1f6360b73affb7b8c92ae1997db9cc58cbb13a",
+        "moduleDigest": "2a86f5569b11e183f7dc3d64162afeab7aeefa33fbd6a4eea032aa52c8c549c3",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -2197,7 +3152,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s2",
+        "subject": "scene2",
+        "contentDigest": "e17676c783b73a6fa515257d8181b5c884a9c52d47b00a0bed9050e524b285a4",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "c5f172198b9adcd1a84e7015aefb4e4a65b40d6c6366dd721586613d78b6dcc6",
+        "pixelDigest": "676d7c38041ec465bd2e0c9733299681f6ff406329f0eeed24924c49b64e9d46",
+        "moduleDigest": "2a86f5569b11e183f7dc3d64162afeab7aeefa33fbd6a4eea032aa52c8c549c3",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -2213,7 +3173,12 @@
     "runs": [
       {
         "theme": "dark-grid",
-        "subject": "s1",
+        "subject": "scene1",
+        "contentDigest": "518f47b3d4cd616b1ad3eb2d9dbdc7ce3447f3c4a6662df78f18ea31d4dce965",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "fe16ed698c6beaf83418b7b1c159c911426be90e4f5eee64e60dae7c91e97593",
+        "pixelDigest": "4e629d5ba115bd8fe9eaef64a7d70d9965c32cf7aeb9e22db751d5eda94d5b10",
+        "moduleDigest": "6cf941006997b0750c73bf57f6b836326261ecf8b3e952977a15343b598a71fe",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -2223,7 +3188,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s1",
+        "subject": "scene1",
+        "contentDigest": "518f47b3d4cd616b1ad3eb2d9dbdc7ce3447f3c4a6662df78f18ea31d4dce965",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "f0b3e333f4021b4cd6d650fb0d6c429f24fdad6aece2437cb9256d78c4ab8f2d",
+        "pixelDigest": "8cbe9eb2815e20bca29bc89381fc72777611d77c74cf46b6d7ac3ae92badb7d0",
+        "moduleDigest": "6cf941006997b0750c73bf57f6b836326261ecf8b3e952977a15343b598a71fe",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -2233,7 +3203,12 @@
       },
       {
         "theme": "dark-grid",
-        "subject": "s2",
+        "subject": "scene2",
+        "contentDigest": "680b73ec49832a7f8ce5c778f3ec46c632905a76dad513df1bb2febf9c15c29e",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "c015448a8be69dfb443db5d739911cfeb5fa0433bc151dd08a9b76a44633cf37",
+        "pixelDigest": "4e629d5ba115bd8fe9eaef64a7d70d9965c32cf7aeb9e22db751d5eda94d5b10",
+        "moduleDigest": "6cf941006997b0750c73bf57f6b836326261ecf8b3e952977a15343b598a71fe",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -2243,7 +3218,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s2",
+        "subject": "scene2",
+        "contentDigest": "680b73ec49832a7f8ce5c778f3ec46c632905a76dad513df1bb2febf9c15c29e",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "c3e61e94723c8f6519f32ad0efb38475c0a26ab3d663400cf9d3ca39a538eaab",
+        "pixelDigest": "8cbe9eb2815e20bca29bc89381fc72777611d77c74cf46b6d7ac3ae92badb7d0",
+        "moduleDigest": "6cf941006997b0750c73bf57f6b836326261ecf8b3e952977a15343b598a71fe",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -2259,7 +3239,12 @@
     "runs": [
       {
         "theme": "dark-grid",
-        "subject": "s1",
+        "subject": "slots1",
+        "contentDigest": "27b2b8700ef708fff773f07f8a8f544e3068ef0f9246787574b24c06ba45d845",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "e9ade188c7f5e8abe8214ed7be722d8753255f51ec2e921b4d0273a6712c61ea",
+        "pixelDigest": "e9ade188c7f5e8abe8214ed7be722d8753255f51ec2e921b4d0273a6712c61ea",
+        "moduleDigest": "584aa7fb6b325be53e734e12fd5292061bf5d211e0d22372682a6b7a09fe8095",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -2269,7 +3254,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s1",
+        "subject": "slots1",
+        "contentDigest": "27b2b8700ef708fff773f07f8a8f544e3068ef0f9246787574b24c06ba45d845",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "9faf7e8cbbc108f252f64b4fb7b531be169446ba44f1a09d4ad2071823a12504",
+        "pixelDigest": "9faf7e8cbbc108f252f64b4fb7b531be169446ba44f1a09d4ad2071823a12504",
+        "moduleDigest": "584aa7fb6b325be53e734e12fd5292061bf5d211e0d22372682a6b7a09fe8095",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -2279,7 +3269,12 @@
       },
       {
         "theme": "dark-grid",
-        "subject": "s2",
+        "subject": "slots2",
+        "contentDigest": "5311d501fd5e8ca6ceb70ac67d60e5598a6863d184c7f61e6871f2d6bc6bf01e",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "6edccc141f537bd9bd0a6d05b7263f46657a703f5092505f5ed0f60023339490",
+        "pixelDigest": "6edccc141f537bd9bd0a6d05b7263f46657a703f5092505f5ed0f60023339490",
+        "moduleDigest": "584aa7fb6b325be53e734e12fd5292061bf5d211e0d22372682a6b7a09fe8095",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -2289,7 +3284,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s2",
+        "subject": "slots2",
+        "contentDigest": "5311d501fd5e8ca6ceb70ac67d60e5598a6863d184c7f61e6871f2d6bc6bf01e",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "fd60c243363db0536dbf7d08fe305c63af9eab4224bf21e5414c3ac855532d0b",
+        "pixelDigest": "fd60c243363db0536dbf7d08fe305c63af9eab4224bf21e5414c3ac855532d0b",
+        "moduleDigest": "584aa7fb6b325be53e734e12fd5292061bf5d211e0d22372682a6b7a09fe8095",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -2305,7 +3305,12 @@
     "runs": [
       {
         "theme": "dark-grid",
-        "subject": "s1",
+        "subject": "scene1",
+        "contentDigest": "29453bcae5cf4b8265a591df7efd6b268599af387a32b323e89f5efebdcc7cb4",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "115bc4c6f2575569f752ac8b10c3c384f0cd5ba2d485d0fb83322032dbe7c819",
+        "pixelDigest": "541891264506161dc951cb9b95bd48f1d715820cc209530f5b7d99fa8ff429b6",
+        "moduleDigest": "485df428a3dcfc80725ee97a45ad7ba54ec16f6a8a4c5e758664765a1774b665",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -2315,7 +3320,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s1",
+        "subject": "scene1",
+        "contentDigest": "29453bcae5cf4b8265a591df7efd6b268599af387a32b323e89f5efebdcc7cb4",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "7a0c2c1b5df6795a728bf210eb5a6b9cfa8f28c1c7dd640e509c345eb6a3e49a",
+        "pixelDigest": "b647b097c163a0090b4829a3b145b757d6196649485c625b0f98e0d6948ecd49",
+        "moduleDigest": "485df428a3dcfc80725ee97a45ad7ba54ec16f6a8a4c5e758664765a1774b665",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -2325,7 +3335,12 @@
       },
       {
         "theme": "dark-grid",
-        "subject": "s2",
+        "subject": "scene2",
+        "contentDigest": "8d7e1a174a72997dc35d9a673ea5c145f692778ea2c1da5bb1e57c67fcd12256",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "9a3c017f95f8add3e7389395532a7e4441b49d3fe5425ac25e8b95a5b4658fe2",
+        "pixelDigest": "541891264506161dc951cb9b95bd48f1d715820cc209530f5b7d99fa8ff429b6",
+        "moduleDigest": "485df428a3dcfc80725ee97a45ad7ba54ec16f6a8a4c5e758664765a1774b665",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -2335,7 +3350,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s2",
+        "subject": "scene2",
+        "contentDigest": "8d7e1a174a72997dc35d9a673ea5c145f692778ea2c1da5bb1e57c67fcd12256",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "41718140127bbaf3c7a186a54b88151234e14d3766a3c86c7ee597cd164905f1",
+        "pixelDigest": "b647b097c163a0090b4829a3b145b757d6196649485c625b0f98e0d6948ecd49",
+        "moduleDigest": "485df428a3dcfc80725ee97a45ad7ba54ec16f6a8a4c5e758664765a1774b665",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -2351,7 +3371,12 @@
     "runs": [
       {
         "theme": "dark-grid",
-        "subject": "s1",
+        "subject": "scene1",
+        "contentDigest": "7efbf402b118efafe509c12b9425899adc2dcb283309fc909eb0dac895268716",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "b546f7e0ee0c869d00a2cd8a43b22cad339c800cd4485c4a52214e0467011397",
+        "pixelDigest": "6220366b8c5377f85001c7cbaa558244da51311cf87b23dbc290fc9127d38ffd",
+        "moduleDigest": "a9d50e7536c26ce51a9a5b43b6f77359bd9fb087864c56c2e3839336cbe5c3a8",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -2361,7 +3386,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s1",
+        "subject": "scene1",
+        "contentDigest": "7efbf402b118efafe509c12b9425899adc2dcb283309fc909eb0dac895268716",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "ae28e6043670a56b07281544d0739053b6cf89f333155c6dc9c40233a21508d5",
+        "pixelDigest": "4d491dfa20c21e6b2c5d38a3bc65f825d98200c8cec8a9bee8d607b3253fa33c",
+        "moduleDigest": "a9d50e7536c26ce51a9a5b43b6f77359bd9fb087864c56c2e3839336cbe5c3a8",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -2371,7 +3401,12 @@
       },
       {
         "theme": "dark-grid",
-        "subject": "s2",
+        "subject": "scene2",
+        "contentDigest": "a98996acd0813c8a5f03428ac1dd7f4112074c1d661f28bc0d018a9323557f6f",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "ee189f7ea450e7be04ff7f4ec7c5071b4302338ec903928d4c2f0c4a2b487cb9",
+        "pixelDigest": "6220366b8c5377f85001c7cbaa558244da51311cf87b23dbc290fc9127d38ffd",
+        "moduleDigest": "a9d50e7536c26ce51a9a5b43b6f77359bd9fb087864c56c2e3839336cbe5c3a8",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -2381,7 +3416,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s2",
+        "subject": "scene2",
+        "contentDigest": "a98996acd0813c8a5f03428ac1dd7f4112074c1d661f28bc0d018a9323557f6f",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "405468153d7ff48b366622e23a22497dff845db0a7ae5cc3af46e0f1f5ff814c",
+        "pixelDigest": "4d491dfa20c21e6b2c5d38a3bc65f825d98200c8cec8a9bee8d607b3253fa33c",
+        "moduleDigest": "a9d50e7536c26ce51a9a5b43b6f77359bd9fb087864c56c2e3839336cbe5c3a8",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -2397,7 +3437,12 @@
     "runs": [
       {
         "theme": "dark-grid",
-        "subject": "s1",
+        "subject": "scene1",
+        "contentDigest": "7324dd52750115d89b317bd922649154a6cadee13f6d2dd6d378df73ab809655",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "44cb4b826b45087da81ab2ec02f06bfd6e64d9c91737f6406c1308f2da1f8fd4",
+        "pixelDigest": "d11818ea20b3b7447cd2f958c6c2d2108f4b649fdde4ce591a5bc809fe2aa323",
+        "moduleDigest": "d9f63b6c58d8c8f14810bcb81e304d922f7a54c1d7a806f1a178c625682644e1",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -2407,7 +3452,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s1",
+        "subject": "scene1",
+        "contentDigest": "7324dd52750115d89b317bd922649154a6cadee13f6d2dd6d378df73ab809655",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "eebf16022754b71361d1a774d77622585b738a6de9b864eb1fd10805bec10345",
+        "pixelDigest": "6d5002e007eafb0dbbff597542cf3ecd9494e88e864e091986bc801befa2e57a",
+        "moduleDigest": "d9f63b6c58d8c8f14810bcb81e304d922f7a54c1d7a806f1a178c625682644e1",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -2417,7 +3467,12 @@
       },
       {
         "theme": "dark-grid",
-        "subject": "s2",
+        "subject": "scene2",
+        "contentDigest": "3b133819b59e6d81c331afa5b122171a529f3896e041a5f732dd5b37718ce452",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "4429098ecdd0df7c9ac44b4b29349222e39fdeb4ccbabdfb47764e3901a6693b",
+        "pixelDigest": "d11818ea20b3b7447cd2f958c6c2d2108f4b649fdde4ce591a5bc809fe2aa323",
+        "moduleDigest": "d9f63b6c58d8c8f14810bcb81e304d922f7a54c1d7a806f1a178c625682644e1",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",
@@ -2427,7 +3482,12 @@
       },
       {
         "theme": "light-editorial",
-        "subject": "s2",
+        "subject": "scene2",
+        "contentDigest": "3b133819b59e6d81c331afa5b122171a529f3896e041a5f732dd5b37718ce452",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "0ddf97eef815da454e100e4fe10816957904fec0713c54ebf97c28ee3bed174e",
+        "pixelDigest": "6d5002e007eafb0dbbff597542cf3ecd9494e88e864e091986bc801befa2e57a",
+        "moduleDigest": "d9f63b6c58d8c8f14810bcb81e304d922f7a54c1d7a806f1a178c625682644e1",
         "passed": true,
         "verdicts": [
           "G3/THEME-OK=pass",

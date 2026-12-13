@@ -1,6 +1,7 @@
 import { readFileSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import {
+  checkBudget,
   manifestKey,
   sha256Hex,
   GRANULARITIES,
@@ -54,6 +55,30 @@ export const g04: Gate = {
   run(ctx: GateContext) {
     const out = []
     const plan = ctx.plan
+    try {
+      checkBudget(
+        ctx.quality ?? {},
+        plan.components,
+        plan.compositionWidth * plan.compositionHeight * plan.durationFrames
+      )
+    } catch (err) {
+      out.push(
+        makeVerdict({
+          gateId: 'G4',
+          ruleId: 'G4/COMP-BUDGET',
+          status: 'block',
+          objectKind: 'project',
+          objectId: plan.compositionId,
+          field: 'quality',
+          current: String(err),
+          limit: 'project budget',
+          remediation: 'reduce instance or pixel count',
+          evidence: 'plan.json',
+          stage: 'A',
+          inputTrust: ['B', 'D']
+        })
+      )
+    }
 
     for (const c of plan.components) {
       const m = ctx.manifestSet.get(manifestKey(c.id, c.version))
@@ -272,6 +297,23 @@ export const g04: Gate = {
         )
       }
       // moduleDigest 必须能从落盘 bundle 重算（B 类复核）
+      if (!ctx.artifact)
+        out.push(
+          makeVerdict({
+            gateId: 'G4',
+            ruleId: 'G4/COMP-LOAD-MISSING',
+            status: 'needs-evidence',
+            objectKind: 'component',
+            objectId: c.instancePath,
+            field: 'componentClosure',
+            current: 'absent',
+            limit: 'compiled and executed module',
+            remediation: 'compile and capture the browser log',
+            evidence: 'hyperframes.log',
+            stage: 'A',
+            inputTrust: ['X']
+          })
+        )
       if (ctx.artifact) {
         const entry = ctx.artifact.componentClosure.find((e) => e.id === c.id && e.version === c.version)
         if (!entry) {
@@ -312,7 +354,26 @@ export const g04: Gate = {
             )
           } else {
             const recomputed = sha256Hex(readFileSync(disk))
-            if (recomputed !== entry.moduleDigest) {
+            const logs = ctx.loadedModules?.filter((m) => m.src === './' + entry.bundleFile) ?? []
+            if (!logs.length)
+              out.push(
+                makeVerdict({
+                  gateId: 'G4',
+                  ruleId: 'G4/COMP-LOAD-MISSING',
+                  status: 'needs-evidence',
+                  objectKind: 'component',
+                  objectId: c.instancePath,
+                  field: 'moduleDigest',
+                  current: 'no browser digest',
+                  limit: 'executed module digest',
+                  remediation: 'capture the browser module log',
+                  evidence: 'hyperframes.log',
+                  stage: 'A',
+                  inputTrust: ['X']
+                })
+              )
+            const actual = logs.find((l) => l.digest !== recomputed)
+            if (recomputed !== entry.moduleDigest || c.moduleDigest !== recomputed || actual) {
               out.push(
                 makeVerdict({
                   gateId: 'G4',
@@ -321,7 +382,7 @@ export const g04: Gate = {
                   objectKind: 'component',
                   objectId: c.id + '@' + c.version,
                   field: 'moduleDigest',
-                  current: recomputed.slice(0, 12),
+                  current: [recomputed, c.moduleDigest, actual?.digest].join('/'),
                   limit: entry.moduleDigest.slice(0, 12),
                   remediation: 'recompile from source; the on-disk bundle no longer matches the recorded digest',
                   evidence: entry.bundleFile,

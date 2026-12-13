@@ -1,3 +1,4 @@
+import { matrixIssue } from './matrix.ts'
 import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { manifestSchema, HOST_PACKAGES, touchesPackages } from '@framegantry/schema'
@@ -164,6 +165,8 @@ export const g25: Gate = {
       // ③ acceptance 可被同一 Validator 消费（D3 未裁的 kind 走 needs-threshold）
       for (const region of m.acceptance.colorDeviation?.sampleRegions ?? []) {
         if (SUPPORTED_ACCEPTANCE.includes(region.expect.kind)) continue
+        const config = ctx.quality?.colors?.[key + '#' + region.id]
+        if (config && (region.expect.kind === 'palette' || (region.expect.kind === 'ramp' && config.axis))) continue
         out.push(
           makeVerdict({
             gateId: 'G25',
@@ -173,8 +176,8 @@ export const g25: Gate = {
             objectId: key,
             field: 'acceptance.colorDeviation.sampleRegions[' + region.id + '].expect.kind',
             current: region.expect.kind,
-            limit: SUPPORTED_ACCEPTANCE.join('|') + ' (ramp/palette still need the D3 colour threshold)',
-            remediation: 'wait for the D3 threshold ruling, or declare a solid region instead of ' + region.expect.kind,
+            limit: SUPPORTED_ACCEPTANCE.join('|') + ' (ramp/palette require project tolerance)',
+            remediation: 'configure the project tolerance, or declare a solid region instead of ' + region.expect.kind,
             evidence: 'components/*/*/manifest.json#/acceptance',
             stage: 'PUB',
             inputTrust: ['B'],
@@ -311,8 +314,7 @@ export const g25: Gate = {
           field: 'contractTests[]',
           current: 'no contract test run for this component',
           limit: '>=2 themes x >=2 subjects, all passed',
-          remediation:
-            'run the cross-theme contract test for ' + key + ' and pass the report with --contract-tests <path>',
+          remediation: 'run the cross-theme contract test for ' + key + ' and supply publish.contractTests',
           evidence: 'components/registry/contract-tests.json',
           stage: 'PUB',
           inputTrust: ['X'],
@@ -321,21 +323,23 @@ export const g25: Gate = {
       )
     }
     for (const r of reports) {
-      const themes = [...new Set(r.runs.map((x) => x.theme))]
-      const subjects = [...new Set(r.runs.map((x) => x.subject))]
-      if (themes.length < 2 || subjects.length < 2) {
+      const issue =
+        reports.filter((other) => other.componentId === r.componentId && other.version === r.version).length === 1
+          ? matrixIssue(r.runs, false)
+          : 'duplicate report'
+      if (issue && issue !== 'failed run') {
         out.push(
           makeVerdict({
             gateId: 'G25',
             ruleId: 'G25/PUB-CONTRACT-COVERAGE',
-            status: 'block',
+            status: issue === 'missing runtime evidence' ? 'needs-evidence' : 'block',
             objectKind: 'component',
             objectId: r.componentId + '@' + r.version,
             field: 'contractTests[].runs[]',
-            current: themes.length + ' themes x ' + subjects.length + ' subjects',
+            current: issue,
             limit: '>=2 themes and >=2 subjects',
             remediation: 'add the missing theme/subject runs to the contract test report',
-            evidence: 'out/contract-tests.json',
+            evidence: 'components/registry/contract-tests.json',
             stage: 'PUB',
             inputTrust: ['X']
           })
@@ -354,7 +358,7 @@ export const g25: Gate = {
             current: failed.map((x) => x.theme + '/' + x.subject).join(','),
             limit: 'every run passes G3a and G20(solid)',
             remediation: 'fix the component until it passes under every theme/subject combination',
-            evidence: 'out/contract-tests.json',
+            evidence: 'components/registry/contract-tests.json',
             stage: 'PUB',
             inputTrust: ['X']
           })

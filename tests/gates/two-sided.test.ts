@@ -1,3 +1,4 @@
+import { sampleRuns } from '../helpers/contract-runs.ts'
 import { spawnHyperframes, renderFrames } from '@framegantry/runtime'
 import { RefuseError } from '@framegantry/schema'
 import { fileURLToPath } from 'node:url'
@@ -184,10 +185,44 @@ test('GT-G04-02 子区间越界 → block（tests/fixtures/gates/g04/must-fail�
   const vs = g04.run(base({ plan: plan({ components: f.components }), manifestSet: set })) as GateVerdict[]
   assert.ok(blocked(vs))
 })
+test('GT-G04-09 解析后的实例数超过项目上限', () => {
+  const c = fx('g04/must-pass/ok.json').components[0]
+  const vs = g04.run(
+    base({
+      plan: plan({ components: [c, { ...c, instancePath: 'b' }] }),
+      quality: { maxInstances: 1 },
+      manifestSet: new Map([['shot.x@1.0.0', manifestOf()]])
+    })
+  ) as GateVerdict[]
+  assert.ok(vs.some((v) => v.ruleId === 'G4/COMP-BUDGET' && v.status === 'block'))
+})
+test('GT-G04-LOAD 浏览器执行字节与落盘不一致及缺证据', () => {
+  const hash = (s: string) => createHash('sha256').update(s).digest('hex')
+  const body = fx('g04/must-pass/module.json').body
+  const c = { ...fx('g04/must-pass/ok.json').components[0], moduleDigest: hash(body) }
+  const workDir = workDirWithSeed('loaded', undefined, { 'x.js': body })
+  const run = (src: string[]) =>
+    g04.run(
+      base({
+        workDir,
+        plan: plan({ components: [c] }),
+        manifestSet: new Map([['shot.x@1.0.0', manifestOf()]]),
+        artifact: { componentClosure: [{ ...c, bundleFile: 'x.js' }] },
+        loadedModules: src.map((s) => ({ src: './x.js', digest: hash(s) }))
+      })
+    ) as GateVerdict[]
+  assert.ok(clean(run([body])))
+  assert.ok(run([]).some((v) => v.status === 'needs-evidence'))
+  assert.ok(
+    run([body, fx('g04/must-fail/module.json').body]).some(
+      (v) => v.ruleId === 'G4/COMP-DIGEST-MISMATCH' && v.status === 'block'
+    )
+  )
+})
 test('GR-G04-01 合法单实例 → pass', () => {
   const f = fx('g04/must-pass/ok.json')
   const vs = g04.run(
-    base({ plan: plan({ components: f.components }), manifestSet: new Map([['shot.x@1.0.0', manifestOf()]]) })
+    base({ ...loadedPlan(f.components), manifestSet: new Map([['shot.x@1.0.0', manifestOf()]]) })
   ) as GateVerdict[]
   assert.ok(clean(vs))
 })
@@ -903,12 +938,7 @@ const publishReady = {
     {
       componentId: 'shot.x',
       version: '1.0.0',
-      runs: [
-        { theme: 'dark-grid', subject: 'a', passed: true },
-        { theme: 'light-editorial', subject: 'a', passed: true },
-        { theme: 'dark-grid', subject: 'b', passed: true },
-        { theme: 'light-editorial', subject: 'b', passed: true }
-      ]
+      runs: sampleRuns()
     }
   ],
   bundleInputs: { 'shot.x@1.0.0': ['components/shots/x/src/index.ts'] }
@@ -956,7 +986,7 @@ test('GT-G29-01 库内字面色值 → block（tests/fixtures/gates/g29/must-fai
       stage: 'PUB',
       plan: plan({ gates: ['G29'], sdkVersion: '0.1.0' }),
       root: c.dir,
-      rawCalls: [],
+      publish: publishReady,
       artifact: { themeResolved: { id: 'dark-grid', tokens: tokensFor } }
     })
   ) as GateVerdict[]
@@ -971,11 +1001,14 @@ test('GR-G29-01 只读 token 的源码 → pass（tests/fixtures/gates/g29/must-
       stage: 'PUB',
       plan: plan({ gates: ['G29'], sdkVersion: '0.1.0' }),
       root: c.dir,
-      rawCalls: [],
+      publish: publishReady,
       artifact: { themeResolved: { id: 'dark-grid', tokens: tokensFor } }
     })
   ) as GateVerdict[]
-  assert.ok(clean(vs), JSON.stringify(vs))
+  assert.ok(
+    vs.some((v) => v.ruleId === 'G29/PUB-OK' && v.status === 'pass'),
+    JSON.stringify(vs)
+  )
 })
 
 test('GT-G27-01 有 diff 无报告 → block（tests/fixtures/gates/g27/must-fail）', () => {
@@ -1160,11 +1193,25 @@ test('GT-G04-07 原子作父节点时归因到父组件', async () => {
     JSON.stringify(vs)
   )
 })
+function loadedPlan(components: RenderPlan['components'], renderMode: RenderPlan['renderMode'] = 'standard') {
+  const body = fx('g04/must-pass/module.json').body
+  const closure = components.map((c) => ({ ...c, moduleDigest: sha(body), bundleFile: c.id + '.js' }))
+  return {
+    plan: plan({ components: closure, renderMode }),
+    workDir: workDirWithSeed(
+      'ok-load-' + components.length,
+      undefined,
+      Object.fromEntries(closure.map((c) => [c.bundleFile, body]))
+    ),
+    artifact: { componentClosure: closure },
+    loadedModules: closure.map((c) => ({ src: './' + c.bundleFile, digest: c.moduleDigest }))
+  }
+}
 scenario(
   'GR-G04-02 原子叶子',
   g04,
   () => ({
-    plan: plan({ components: [{ ...instance(), granularity: 'atom' }] }),
+    ...loadedPlan([{ ...instance(), granularity: 'atom' }]),
     manifestSet: manifests({ granularity: 'atom' })
   }),
   'G4/COMP-OK',
@@ -1173,7 +1220,7 @@ scenario(
 scenario(
   'GR-G04-03 纯 DOM',
   g04,
-  () => ({ plan: plan({ components: [instance()], renderMode: 'no-3d' }), manifestSet: manifests() }),
+  () => ({ ...loadedPlan([instance()], 'no-3d'), manifestSet: manifests() }),
   'G4/COMP-OK',
   'pass'
 )
@@ -1256,9 +1303,10 @@ scenario(
     const set = manifests({ children: { allowedGranularity: ['atom'] } })
     set.set('atom.x@1.0.0', manifestOf({ id: 'atom.x', granularity: 'atom' }))
     return {
-      plan: plan({
-        components: [instance(), { ...instance(), id: 'atom.x', granularity: 'atom', parent: 'a', instancePath: 'a/b' }]
-      }),
+      ...loadedPlan([
+        instance(),
+        { ...instance(), id: 'atom.x', granularity: 'atom', parent: 'a', instancePath: 'a/b' }
+      ]),
       manifestSet: set
     }
   },

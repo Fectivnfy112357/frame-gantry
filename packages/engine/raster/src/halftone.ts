@@ -7,19 +7,12 @@
  * 三条可判定规则：
  *   ① 点径 ∝ 局部音调（mapping 决定比例律），夹到 [min,max]；
  *   ② 每个网点只看它自己那一格中心的音调（AM 屏的定义，不是逐像素改半径）；
- *   ③ 角度取自台阶表（snapScreenAngle）：请求角与落盘角都可读，台阶值本身待裁（N4）。
+ *   ③ 角度取自台阶表（snapScreenAngle）：请求角与落盘角都可读，步长由项目指定。
  */
 import { parseHex } from './color.ts'
 import { createImage, pixelAt, setPixel, type RasterImage, type Rect, RasterError } from './image.ts'
 
-/**
- * 网点角度台阶（N4）。
- *
- * **这个数值是待裁值（needs-threshold），不是已裁决阈值**：印刷的常规台阶是 15°，
- * 本版按 15° 运行以便「实际落盘角」可观测，但「台阶是否阻断」与「台阶取多少」未定
- * （计划 §9-1 相邻）。因此调用方拿到的永远是 {requested, degrees, stepped}，
- * 判据侧不得据此宣布合格。
- */
+/** 不指定步长时的吸附行为，项目可用 free 保留自由角。 */
 export const SCREEN_ANGLE_STEP_DEGREES = 15
 
 export interface ScreenAngle {
@@ -33,12 +26,13 @@ export interface ScreenAngle {
   stepped: boolean
 }
 
-export function snapScreenAngle(angle: number): ScreenAngle {
+export function snapScreenAngle(angle: number, step: number | 'free' = SCREEN_ANGLE_STEP_DEGREES): ScreenAngle {
   if (!Number.isFinite(angle)) throw new RasterError('E_RASTER_ANGLE', 'angle must be finite, got ' + String(angle))
   const span = 180
-  const step = SCREEN_ANGLE_STEP_DEGREES
+  if (step !== 'free' && (!(step > 0) || !Number.isSafeInteger(span / step)))
+    throw new RasterError('E_RASTER_ANGLE', 'step must divide 180')
   const wrapped = ((angle % span) + span) % span
-  const degrees = (Math.round(wrapped / step) * step) % span
+  const degrees = step === 'free' ? wrapped : (Math.round(wrapped / step) * step) % span
   // 偏差取「环上最短的那一段」：179° 与 0° 只差 1°，不是 179°
   const offsetDegrees = ((((wrapped - degrees + span / 2) % span) + span) % span) - span / 2
   return {
@@ -81,6 +75,7 @@ export interface HalftoneOptions {
   pitch: number
   /** 请求角（度）；经 snapScreenAngle 落到台阶上 */
   angle?: number
+  screenStep?: number | 'free'
   polarity?: 'screen' | 'inverse'
   mapping?: ToneMapping
   radius: { min: number; max: number }
@@ -107,7 +102,7 @@ export function halftone(tone: RasterImage, opts: HalftoneOptions): HalftoneResu
   if (!(pitch > 0) || !Number.isFinite(pitch)) {
     throw new RasterError('E_RASTER_PITCH', 'pitch must be a positive number, got ' + String(pitch))
   }
-  const angle = snapScreenAngle(opts.angle ?? 0)
+  const angle = snapScreenAngle(opts.angle ?? 0, opts.screenStep)
   const rad = angle.degrees * DEG
   const cos = Math.cos(rad)
   const sin = Math.sin(rad)

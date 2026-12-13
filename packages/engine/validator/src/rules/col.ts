@@ -1,3 +1,5 @@
+import { projectColor } from '../project-color.ts'
+import type { ValidateInput } from '../index.ts'
 import type { RuleResult } from '@framegantry/schema'
 import { manifestKey } from '@framegantry/schema'
 import { rule } from './shared.ts'
@@ -6,9 +8,11 @@ import type { RegionResult } from '../scan.ts'
 
 /**
  * VAL-COL-001：solid 采样区逐帧判定的最差帧越界。
- * effect 按采样帧的内容覆盖判定。ramp / palette 的判据尚未实现（D3 未裁）→ 'incomplete'，绝不记 pass。
+ * effect 按采样帧的内容覆盖判定。ramp / palette 的项目阈值缺失→ 'incomplete'，绝不记 pass。
  */
-export function ruleCol(i: RuleInput & { regions: RegionResult[] }): RuleResult[] {
+export function ruleCol(
+  i: RuleInput & Pick<ValidateInput, 'projectColors'> & { regions: RegionResult[] }
+): RuleResult[] {
   const out: RuleResult[] = []
   const regionByKey = new Map(i.regions.map((r) => [r.key, r]))
   for (const c of i.plan.components) {
@@ -83,12 +87,25 @@ export function ruleCol(i: RuleInput & { regions: RegionResult[] }): RuleResult[
         }
         continue
       }
+      const config = i.projectColors?.colors[key]
+      if (config && i.projectColors) {
+        const result = projectColor(i.projectColors.dir, r, i.projectColors.tokens, config, c.startFrame, c.endFrame)
+        out.push(
+          rule(
+            'VAL-COL-001',
+            result.status === 'block' ? 'fail' : result.status === 'pass' ? 'pass' : 'incomplete',
+            key + ' ' + result.detail,
+            { kind: 'component', id: c.id + '@' + c.version }
+          )
+        )
+        continue
+      }
       if (expect.kind !== 'solid') {
         out.push(
           rule(
             'VAL-COL-002',
             'incomplete',
-            'region ' + r.id + ' uses expect.kind=' + expect.kind + ' which has no official threshold yet (D3)',
+            'region ' + r.id + ' uses expect.kind=' + expect.kind + ' without project tolerance',
             { kind: 'component', id: c.id + '@' + c.version },
             expect.kind,
             'implemented judgement'

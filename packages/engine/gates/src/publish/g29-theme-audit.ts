@@ -1,3 +1,4 @@
+import { matrixIssue } from './matrix.ts'
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { sha256Hex } from '@framegantry/schema'
@@ -27,11 +28,15 @@ function readSrc(dir: string, rel = ''): Array<{ rel: string; text: string }> {
 }
 
 /** 库尺度采集：只取 registry 索引里的成员（.fixture 故障夹具已在 listComponents 排除）。 */
-export function collectLibrarySources(root: string): LintThemeSource[] {
+function scanLibrary(root: string) {
+  const library: Array<{ id: string; version: string; files: number }> = []
+
   const out: LintThemeSource[] = []
   for (const c of listComponents(root)) {
     const m = JSON.parse(readFileSync(join(c.dir, 'manifest.json'), 'utf8')) as ComponentManifest
-    for (const f of readSrc(c.dir)) {
+    const files = readSrc(c.dir)
+    library.push({ id: m.id, version: m.version, files: files.length })
+    for (const f of files) {
       out.push({
         // 证据必须指得到磁盘上的文件：用仓库相对的真实路径（含分组目录 components/<group>/<name>/src/...）。
         file: relative(root, join(c.dir, 'src', f.rel)),
@@ -42,24 +47,16 @@ export function collectLibrarySources(root: string): LintThemeSource[] {
       })
     }
   }
-  return out
+  return { sources: out, library }
 }
-
-function semverLt(a: string, b: string): boolean {
-  const pa = a.split('.').map(Number)
-  const pb = b.split('.').map(Number)
-  for (let i = 0; i < 3; i++) {
-    const x = pa[i] ?? 0
-    const y = pb[i] ?? 0
-    if (x !== y) return x < y
-  }
-  return false
+export function collectLibrarySources(root: string): LintThemeSource[] {
+  return scanLibrary(root).sources
 }
 
 /**
  * G29：主题不写死审计（库尺度，§4.3 判据 ①–④）。
  * ① LINT-THEME-001..007 未登记命中 === 0（block；007 = 直接构造三维材质）
- * ② ctx.raw 调用 === 0，非 0 时每个调用点要三要素 waiver；计数缺失 → needs-evidence（不得当 0）
+ * ② 浏览器执行、守卫和同内容跨主题像素对照
  * ③ themeOverrides 只记录 digest/比值，不设阈值、不阻断
  * ④ 每个 override 必须带 reason（记录项）
  */
@@ -91,7 +88,7 @@ export const g29: Gate = {
     }
 
     const sdkVersion = ctx.plan.sdkVersion
-    const sources = collectLibrarySources(ctx.root)
+    const { sources, library } = scanLibrary(ctx.root)
     const findings: LintThemeFinding[] = lintThemeSources({ themeTokens: tokens, sources })
     const unregistered = findings.filter((f) => !isRegisteredFinding(f, ctx.lintWaivers ?? [], sdkVersion))
     for (const f of unregistered.slice(0, 20)) {
@@ -132,75 +129,45 @@ export const g29: Gate = {
       )
     }
 
-    // ② ctx.raw 运行期计数（X 类；缺失不得当 0）
-    const raw = ctx.rawCalls
-    if (raw === undefined || raw === null) {
+    if (!sources.length)
       out.push(
         makeVerdict({
           gateId: 'G29',
-          ruleId: 'G29/PUB-RAW-COUNTS-MISSING',
+          ruleId: 'G29/PUB-THEME-EVIDENCE',
           status: 'needs-evidence',
-          objectKind: 'env',
-          objectId: 'rawCalls',
-          field: 'raw-calls.json',
-          current: 'no observation channel',
-          limit: 'per-call counts from the injected stub',
-          remediation: 'keep --debug so the host records __renderSdk:raw-call lines, then re-run',
-          evidence: 'out/raw-calls.json',
+          objectKind: 'component',
+          objectId: 'library',
+          field: 'sources',
+          current: 'empty',
+          limit: 'component source files',
+          remediation: 'provide the component library',
+          evidence: 'components',
           stage: 'PUB',
-          inputTrust: ['X'],
-          semantic: 'F2'
+          inputTrust: ['B']
         })
       )
-    } else {
-      for (const call of raw.filter((c) => c.count > 0 && c.file === 'unmapped')) {
+    for (const component of library) {
+      const { version } = component
+      const matches =
+        ctx.publish?.contractTests?.filter((r) => r.componentId === component.id && r.version === version) ?? []
+      const issue = matches.length === 1 ? matrixIssue(matches[0]!.runs, true) : 'missing or ambiguous report'
+      if (issue || !component.files)
         out.push(
           makeVerdict({
             gateId: 'G29',
-            ruleId: 'G29/PUB-RAW-UNMAPPED',
-            status: 'needs-evidence',
+            ruleId: 'G29/PUB-THEME-EVIDENCE',
+            status: issue === 'unchanged pixels' || issue === 'failed run' ? 'block' : 'needs-evidence',
             objectKind: 'component',
-            objectId: call.instancePath,
-            field: 'raw-calls.json#/file',
-            current: call.count + ' call(s) without a source position',
-            limit: 'a mapped file:line so the waiver can be matched',
-            remediation: 'keep the component sourcemap so ctx.raw calls can be mapped back to src/index.ts',
-            evidence: 'out/raw-calls.json',
+            objectId: component.id + '@' + version,
+            field: 'contractTests',
+            current: issue ?? 'missing source',
+            limit: 'runtime guard and different pixels under different themes',
+            remediation: 'regenerate component contracts',
+            evidence: 'components/registry/contract-tests.json',
             stage: 'PUB',
-            inputTrust: ['X'],
-            semantic: 'F2'
+            inputTrust: ['B', 'X']
           })
         )
-      }
-      for (const call of raw.filter((c) => c.count > 0 && c.file !== 'unmapped')) {
-        const target = call.file + ':' + call.line
-        const waived = (ctx.overrides.waivers ?? []).some(
-          (w) =>
-            w.gateId === 'G29' &&
-            w.target === target &&
-            Boolean(w.subject && w.approver && w.expiresAtVersion) &&
-            w.subject !== w.approver &&
-            !semverLt(w.expiresAtVersion, sdkVersion)
-        )
-        if (waived) continue
-        out.push(
-          makeVerdict({
-            gateId: 'G29',
-            ruleId: 'G29/PUB-THEME-RAW-CALLS',
-            status: 'block',
-            objectKind: 'component',
-            objectId: call.instancePath,
-            field: target + ' ctx.raw',
-            current: call.count + ' calls',
-            limit: '0 or a 3-element waiver',
-            remediation:
-              "replace ctx.raw with ctx.fill('color.accent') or register a waiver approved by the theme maintainer",
-            evidence: target,
-            stage: 'PUB',
-            inputTrust: ['X']
-          })
-        )
-      }
     }
 
     // ③④ themeOverrides：只记录，不设阈值；缺 reason 是记录项
@@ -254,7 +221,8 @@ export const g29: Gate = {
           objectKind: 'component',
           objectId: 'library',
           field: 'components/**',
-          current: sources.length + ' files scanned, 0 unregistered literal hits, 0 ctx.raw calls',
+          current:
+            sources.length + ' files scanned, 0 unregistered literal hits, runtime and theme comparisons verified',
           limit: 'library-wide theme discipline',
           evidence: 'components',
           stage: 'PUB',

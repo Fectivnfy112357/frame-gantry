@@ -155,6 +155,21 @@ framegantry/
 
 ### 1.4 `packages/sdk/api` 装配接口
 
+装配编译可附独立的 quality 项目配置。预算在编译前拒绝超限，隔离按实例路径输出透明诊断画面，网点按指定步长或自由角处理。音频目标交给封装器，颜色按原始 PNG 逐帧比较。未配置不追加全局阈值。发布样本固定种子，记录内容、主题、浏览器执行模块与目标像素摘要。场景内容对照与组件槽位对照分开标识。
+
+`preflight` 与 `render` 使用 `--quality <file.json>`，SDK 使用 `compileAssembly(doc, { ...options, quality })`。格式由 `schema/src/quality.ts` 定义。以下各项均可省略。
+
+| 字段 | 约束与作用 |
+|---|---|
+| `maxInstances`、`maxPerComponent`、`maxPixelFrames` | 分别限制总实例数、按组件 ID 分组的实例数和宽 × 高 × 帧数。超过预算拒绝编译。 |
+| `isolatePath` | 选择一个实例路径，保留原时间和布局，隐藏背景及其他实例，输出透明 PNG 序列。 |
+| `screenStep` | 正数步长须整除 180，`"free"` 保留任意角，未设时沿用 15° 吸附。 |
+| `colors` | 键为 `组件ID@版本#区域ID`，值含 `maxDelta`（0–255）、`maxOutlierRatio`（0–1）。渐变另给 `axis`（`x` 或 `y`）。 |
+| `audio` | MP4 使用 `src`、`lufs`、`truePeakDbtp`、`toleranceLu`。CLI 按进程工作目录读取音源，归一化并解码成片复测。 |
+
+CLI 对显式配置的颜色和音频超限返回 10，缺证据返回 12，配置不合法返回 11。调用编译器只生成装配产物，音频封装与颜色采样分别在封装器和校验器执行。
+
+
 公共导出只由 `src/index.ts` 声明。`compileAssembly` 按 §3.15 解析装配图并生成 `plan`、`artifact` 和 `credentialDigest`。`loadTheme` 加载主题，`buildHyperframesArgv` 构造捕获参数，`assembly-render.ts` 中的 `renderArtifact` 校验凭据、执行捕获和调色，调用方从 `finalFrames` 读最终帧。`describe`、`checkDoc` 和 `inspectFilm` 分别提供能力说明、文档检查和成片诊断。错误类型为 `SdkError`、`RefuseError` 和 `InternalError`。
 
 ### 1.5 `packages/engine/registry`（L2 的索引与加载部分）
@@ -1602,7 +1617,7 @@ tests/
 | **G3b** | 越权读计数只能渲中采集，静态扫不出来 | `GT-G03-08` |
 | **G10** | `statfs` 可用空间与首帧实测大小都是本机事实 | `GT-G10-01..05` |
 | **G23** | 归因读的是 L7 真实 `report.rules[]`，mock 后等于自证 | `GT-G23-01..03` |
-| **G29** | `ctx.raw` 是运行期计数，静态不能替代 | `GT-G29-02` |
+| **G29** | 同一内容换主题时对照浏览器执行记录和真实目标像素 | `GT-G29-PIXELS` |
 
 **不允许「用假 Chrome 代替」的用例**：以上任何一条都不得用 mock的`RenderEnv` 或 mock的`FrameSet` 充当验收；mock 只能用于**单元层**证明解析逻辑。
 
@@ -1789,7 +1804,7 @@ tests/
 |---|---|
 | 建议默认 | 死帧：组件 `maxStillFrames`，未声明取项目默认 0；黑场：未声明纯黑超过 1 帧阻断，亮度阈值 8/255；切点容差：0 帧；**色差：仅 `solid` 区启用 `maxDelta=6`（`maxChannelDelta`，0–255 整数）、space=sRGB、metric=maxChannelDelta，其余 `kind` 与 LUFS/TP 保持 `needs-threshold`** |
 | 影响面 | G18/G19 可立即执行；G20 只有 `solid`、`effect`、`notJudged` 可用；G21 永远 `needs-threshold` |
-| **强制保留的状态** | 色差（`ramp`/`palette`/`effect` 三类）与 LUFS/TP **必须保留 `needs-threshold`**，不得因为「给了一个默认」就判 pass（阈值口径见 §2.5） |
+| **强制保留的状态** | 渐变与限色、LUFS/TP 缺项目判据时保留 `needs-threshold`。 |
 | **D3 的边界** | §2.5 是阈值全量表（字段以 `threshold-defaults.ts` 为准）。真正属于「需求侧正式值」的是**五项**：死帧、黑场、色差、切点容差、LUFS/TP。其余是实现期常量，可在本文内定，不升格为待裁决项——但必须都在表内，替换点仍是 `thresholds-policy.ts` |
 | 阻塞 | 不阻塞；只让 G20/G21 走 F2 路径 |
 | 替换点 | `packages/engine/gates/src/thresholds-policy.ts`的`DEFAULTS` 常量 + `packages/engine/schema/src/manifest.ts`的`ColorDeviation` 枚举 |
@@ -1841,12 +1856,12 @@ tests/
 | 状态 | **已关闭**：G22 退役后产品默认只渲一次（reproStrategy 取 none），不再有 2× 成本问题；`--register-baseline` 留作测试侧能力 |
 | 替换点 | `packages/sdk/api/src/assembly-render.ts`的`defaultReproStrategy`（取值 `self-compare` 或 `registered-baseline`），结果写进 `RenderPlan.reproStrategy`（新增字段，G10⑤ 与 G22 都读它） |
 
-### 7.2 仍未闭合的项
+### 7.2 项目配置与证据边界
 
 | # | 未解决项 | 本文的处理 | 仍待用户/需求侧定什么 | 状态 |
 |---|---|---|---|---|
-| 1 | **色差与 LUFS/TP 缺正式值** | 色差：只启用 `solid`（`maxDelta 6`（0–255）、sRGB、maxChannelDelta）；`ramp`/`palette`/`effect` 与 LUFS/TP 一律 `needs-threshold`，不得 pass | 正式数值（需求 §9 的「验收口径的量化阈值」与「许可策略」）与「色差用哪种度量」 | 保留 `needs-threshold`，**不写成硬约束** |
-| 2 | **`expect.kind` 与 `moduleDigest` 还只是契约** | `moduleDigest`：定死为「L3 输出的单文件 bundle 文本」的 sha256，L4 从落盘重算（§2.4）；`expect.kind`：五种判据族给出伪代码与阈值语义（[gates](gates.md) §5 G20），先实现 `solid`/`effect`/`notJudged` | ① `moduleDigest` 的取 hash 范围是否认可「bundle 文本」；② `ramp`/`palette` 是否用同一 `metric`；③ `atom` 与 `registerAtom` 并存是否要合并成「组件薄壳 + 原语内核」 | 已给实现口径，**算法与范围待确认** |
+| 1 | **色差与 LUFS/TP** | 项目单独配置 | 不新增统一硬限制 | 无配置不代填 |
+| 2 | **模块摘要** | G4 对照计划、闭包、磁盘和浏览器执行记录 | 不改变冻结字段 | 缺证据不通过 |
 
 **§7.2 里 `moduleDigest` 那一行的补充说明**：「哪些能力只能做 adapter 原语、哪些必须做可编排组件」的清单需要在开发文档定。本文已在 **§3.5 逐域给出裁决**（12 行表 + 判定规则），并允许「同一算法两处并存、契约各自独立」。这不是把未决项拍死：并存策略本身可回退（若用户要合并，删掉原语导出即可，组件契约不变）。
 

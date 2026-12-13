@@ -28,7 +28,15 @@ export async function bundleComponent(entry: string, globalName: string): Promis
     metafile: true,
     logLevel: 'silent'
   })
-  const text = result.outputFiles[0]?.text ?? ''
+  const body = result.outputFiles[0]!.text
+  // 从正在执行的函数还原单文件字节，独立于计划和磁盘摘要。
+  const text = `(function fgModule(){
+${body}
+globalThis[${JSON.stringify(globalName)}] = ${globalName};
+const src = document.currentScript.getAttribute("src");
+const bytes = new TextEncoder().encode("(" + Function.prototype.toString.call(fgModule) + ")();");
+crypto.subtle.digest("SHA-256", bytes).then(buf => console.info("__renderSdk:loaded " + JSON.stringify({src,digest:Array.from(new Uint8Array(buf), n => n.toString(16).padStart(2,"0")).join("")})));
+})();`
   const inputs = Object.keys(result.metafile?.inputs ?? {}).sort()
   return { text, digest: moduleDigestOf(text), inputs }
 }

@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+`render` 和 `preflight` 新增 `--quality`，字段见 [development](development.md) §1.4。装配格式不变。组件执行摘要与跨主题证据有变化，发布审计前用 `npm run registry:contracts` 生成报告。
+
 ### SDK 1.0.0 仅接受 qpa/1.1.0 装配图
 
 仓内和本地安装包使用相同入口。调用方改用 `compileAssembly` 和 `renderArtifact`，命令行使用 `preflight` 或 `render --assembly`。自定义组件根写入 `roots.extras`，DOM 组件使用 `ctx.dom`，栅格面板使用节点 `rect`。无 Project 导入、旧命令别名或自动转换。SDK 返回 `finalFrames`，CLI 返回 `framesDir`。渲染成功退出 12，未作发布裁决。

@@ -81,7 +81,7 @@ export interface GateError extends GateVerdict { status: 'block' | 'needs-thresh
 
 架构 §3.3 只给了可信分级规则（S 类须配 B 类复核），没有逐门列出哪些输入需要复核。下表补成**逐门禁输入的全量表**——每道门读的每个输入都必须在此出现，未出现的新输入按架构 §3.3 的默认规则处理（未标注 = S 类，禁止 pass）。§5 的逐门卡片引用本表，不重复解释。
 
-**这张表必须逐门全量**：缺行的输入一律按 S 类处理且禁止 `pass`，一旦缺 12 类关键输入（`ProbeReport`、`argv`、`report`、`ctx.raw` 计数、`sampleRegions`、`cuts`、`statfs`、contract test、lockfile diff、候选探针、三个版本号、发布包清单），G8/G19/G20/G23/G25/G27/G28/G29/G30/G31 就会永久 `needs-evidence`，进而撞 G31(5) 无法交付。机械保证见下表之后的 `UT-GATE-07`。
+**这张表必须逐门全量**：缺行的输入一律按 S 类处理且禁止 `pass`，一旦缺 12 类关键输入（`ProbeReport`、`argv`、`report`、浏览器执行与主题对照、`sampleRegions`、`cuts`、`statfs`、contract test、lockfile diff、候选探针、三个版本号、发布包清单），G8/G19/G20/G23/G25/G27/G28/G29/G30/G31 就会永久 `needs-evidence`，进而撞 G31(5) 无法交付。机械保证见下表之后的 `UT-GATE-07`。
 
 | 输入 | 等级 | 来源 | 已配的 B 类复核（若为 S） | 复核实现位置 | 未配复核的后果 |
 |---|---|---|---|---|---|
@@ -110,13 +110,13 @@ export interface GateError extends GateVerdict { status: 'block' | 'needs-thresh
 | `plan.gates` | **B** | `registry/resolve.ts` 按 `entry` 写入 | G31(1)（跳门判定） | `GateId[]` | 为空 → `G31/DELIVER-GATE-SKIP`；`entry` 本身也进 `RunManifest.entry`（见 §8 A16） |
 | `report.rules[]` | **S** | `validator` 自报 | G23（归因完备） | `RuleResult[]`，每条带 `objectRef` | 无 `objectRef` 即 `G23/ATTR-MISSING`；G23 同时从 `plan.components` 重算归因表做交叉 |
 | `fingerprint` 逐字段 | **S**（逐字段断言，交叉来源是 `plan.gates` 与 `RunManifest`） | `sdk/run.ts`的`buildFingerprint` | G22（两份指纹比较）、G31(1)(2)(3)(4)(5) | 见 development §2.7 | 任一字段缺失 → `G31/DELIVER-FINGERPRINT-INCOMPLETE`（补 ruleId） |
-| `ctx.raw` 调用计数 | **X** | 注入的计数桩 + 宿主哨兵 `__renderSdk:raw-calls-channel`，落盘 `raw-calls.json` | G29②（`=== 0` 或三要素 waiver） | `Array<{ instancePath: string; file: string; line: number; count: number }>`；`file:line` 由组件 inline sourcemap 从运行期栈帧映射，映射不到写 `file:'unmapped'` | 计数缺失（无哨兵）→ `needs-evidence`（不得当 0） |
+| 浏览器模块与主题对照 | **X** | `__renderSdk:loaded` 执行摘要、主题守卫、逐帧目标像素摘要 | G4、G29② | `hyperframes.log` 和组件契约报告 | 缺观测 → `needs-evidence` |
 | `themeOverrides` 及计数 | **D** | 调用者 | G29③④（只记录 + 必带 `reason`） | `{ digest: string; count: number; perToken: Record<string, number> }` | 缺 `reason` → `G29/OVERRIDE-NO-REASON`（记录项，不阻断） |
 | 主题包原文 `theme.json` | **B** | registry | G3a（独立重算）、G20（期望色重算） | 见 development §2.3 `Theme` | 不可读 → `G3/THEME-UNAVAILABLE`（转 `needs-evidence`） |
 | `cuts[]` / `cutPointsDeclared` | **B / D** | 计划（B）／组件声明（D） | G19（双向比对）、G14（抽样点） | 见 development §2.3.1；`kind` 取 `hard` 或 `dissolve` | 声明缺失 → G19 只判「多余切点」，不判「缺失」（避免无声明即阻断） |
 | `sampleRegions[]` | **D** | 组件 `acceptance.colorDeviation` | G20 | 见 development §2.4 `expect.kind` 行 | 区域缺 `expect` → `G20/COL-NOTJUDGED-MISSING` 阻断 |
 | `statfs` 可用空间 | **B** | `node:fs` `statfs` | G10② | `bytes` | 取不到 → `needs-evidence`（不按「无限空间」放行） |
-| contract test 报告 | **X** | `npm run test:contract` 产物 | G25④（跨 ≥2 主题 × ≥2 题材） | JSON，含每主题每题材的 pass/fail | 缺报告 → `G25/PUB-CONTRACT-MISSING` 阻断 |
+| contract test 报告 | **X** | `npm run registry:contracts` 产物 | G25④（跨 ≥2 主题 × ≥2 题材） | JSON，含每主题每题材的 pass/fail | 缺报告 → `G25/PUB-CONTRACT-MISSING` 阻断 |
 | lockfile diff + 回归报告 | **X** | `git diff`（对本地 main 的 HEAD）+ 调用者提供的回归报告（`--regression-report`，缺省 `components/registry/regression-report.json`；**没有 `test:regression` 脚本**） | G27 | 见 §5 G27 | 有 diff 无报告 → 阻断；main 不可用时 → `needs-evidence` |
 | 候选版本探针 + 回归报告 | **X** | `--candidate-version` 模式 | G28 | 含 `webglContextCreated` | 缺 `webglContextCreated` → 阻断（唯一硬证据） |
 | `SCHEMA_VERSION`/`PLAN_VERSION`/`MANIFEST_VERSION` | **B** | `schema/src/version.ts` 常量 | G30①、fingerprint | semver 字符串 | 与 lockfile/package.json 不一致 → `G30/VERSION-DRIFT` 阻断 |
@@ -186,7 +186,7 @@ export async function runGates(stage: GateStage, ctx: GateContext): Promise<Gate
 | G1 输入结构 | `gates/src/pre/g01-schema.ts` | A | `Project`(B)、schema(B) | block | `GT-G01-*` / `GR-G01-*` |
 | G2 槽位 | `gates/src/pre/g02-slot.ts` | A | `slots`(B)、`manifest.inputs`(B) | block | `GT-G02-*` / `GR-G02-*` |
 | G3 主题 | `gates/src/pre/g03-theme.ts`（a）＋`gates/src/mid/g03b-guard.ts`（b） | A / M | 主题包(B)、overrides(B)、组件源码(B)、运行期读计数(X) | block | `GT-G03-*` / `GR-G03-*` |
-| G4 组件契约 | `gates/src/pre/g04-comp.ts` | A | `plan.components`(S→重算)、manifest(B)、bundle 落盘(B) | block | `GT-G04-*` / `GR-G04-*` |
+| G4 组件契约 | `gates/src/pre/g04-comp.ts` | A | `plan.components`(S→重算)、manifest(B)、bundle 落盘(B)、执行摘要(X)、项目预算(D) | block / needs-evidence | `GT-G04-*` / `GR-G04-*` |
 | G5 资产 | `gates/src/pre/g05-asset.ts` | A | `assetFiles`(S)、落盘字节(B)、`manifest.license`(B) | block | `GT-G05-*` / `GR-G05-*` |
 | G6 宿主结构 | `gates/src/pre/g06-host.ts` | A | 落盘 `index.html`(B)、`structureFacts`(S，交叉) | block | `GT-G06-*` / `GR-G06-*` |
 | G7 lint | `gates/src/pre/g07-lint.ts` | A | lint 输出(X)、工具版本(X) | block | `GT-G07-*` / `GR-G07-*` / `GN-G07-*` |
@@ -200,7 +200,7 @@ export async function runGates(stage: GateStage, ctx: GateContext): Promise<Gate
 | G17 完整性 | `gates/src/post/g17-int.ts` | P | `ffprobe`(X)、`encodeSpec`(B) | block | `GT-G17-*` / `GR-G17-*` |
 | G18 死帧黑场 | `gates/src/post/g18-black.ts` | P | 帧字节(B)、`acceptance`(D)、`expectedBlack`(D) | block / warn | `GT-G18-*` / `GR-G18-*` |
 | G19 切点 | `gates/src/post/g19-cut.ts` | P | 帧字节(B)、`cuts`(B)、`cutPointsDeclared`(D) | block / warn | `GT-G19-*` / `GR-G19-*` |
-| G20 主题色 | `gates/src/post/g20-color.ts` | P | 帧字节(B)、`sampleRegions`(D)、`expect.kind`(D)、主题包(B 重算) | block / needs-threshold | `GT-G20-*` / `GR-G20-*` / `GN-G20-*` |
+| G20 主题色 | `gates/src/post/g20-color.ts` | P | 帧字节(B)、`sampleRegions`(D)、`expect.kind`(D)、主题包(B 重算)、项目容差(D) | block / needs-threshold | `GT-G20-*` / `GR-G20-*` / `GN-G20-*` |
 | G21 音频 | `gates/src/post/g21-audio.ts` | P | 解码复测(X)、`thresholds`(D) | block / needs-threshold | `GT-G21-*` / `GR-G21-*` / `GN-G21-*` |
 | ~~G22 复渲~~（**已退役 **；代码保留为退役能力，未注册进任何段） | `gates/src/post/g22-repro.ts` | —（原 P） | 两份指纹(S 比较)、两份 `frameFileSha256`(B) | 不参与交付裁决 | `GT-G22-*` / `GR-G22-*` / `GN-G22-*` |
 | G23 归因 | `gates/src/post/g23-attr.ts` | P | `report`(S)、归因表(B 重算) | block | `GT-G23-*` / `GR-G23-*` |
@@ -209,7 +209,7 @@ export async function runGates(stage: GateStage, ctx: GateContext): Promise<Gate
 | ~~G26 许可准入~~（**已退役 **：资产不需要许可信息；**没有实现文件**，原 `g26-license.ts` 从未落地） | —（原计划 `gates/src/publish/g26-license.ts`，不存在） | — | 许可清单(B)、资产(B) | 不参与交付裁决；许可字段由 registry 索引 `licenseSummary` 消费 | `GT-G26-*` / `GR-G26-*` |
 | G27 依赖版本（**已实现 **：① lockfile 有 diff 无报告 → block；② 报告缺四项之一 → block；③ 新依赖缺许可字符串 → block；④ 宿主依赖变更需 3D/Pixi 链路） | `gates/src/publish/g27-deps.ts` | PUB | `lockfile diff`（对本地 main 的 HEAD）(X)、回归报告(X，`--regression-report`，缺省 `components/registry/regression-report.json`) | block / `needs-evidence`（main 不可用） | `GT-G27-*` / `GR-G27-*` |
 | G28 Chrome 升级（**已实现 **：Phase D 落地 `--candidate-version` 候选探针） | `gates/src/publish/g28-chrome.ts` | PUB | 候选版本探针(X)、回归报告(X) | block（阻断改锁定值）/ `needs-evidence`（探针未跑起来） | `GT-G28-*` / `GR-G28-*` |
-| G29 主题审计 | `gates/src/publish/g29-theme-audit.ts` | PUB | 组件库源码(B)、`ctx.raw` 计数(X)、overrides(D) | block / 记录 | `GT-G29-*` / `GR-G29-*` / `GN-G29-*` |
+| G29 主题审计 | `gates/src/publish/g29-theme-audit.ts` | PUB | 组件库源码(B)、浏览器执行与主题对照(X)、overrides(D) | block / 记录 | `GT-G29-*` / `GR-G29-*` / `GN-G29-*` |
 | G30 契约破坏（**已实现 **：冻结快照 + 显式迁移 + 文档↔schema 共用比对 + package.json 版本） | `gates/src/publish/g30-version.ts`（快照 `packages/engine/schema/contracts/*.json`、迁移 `schema/src/migrations.ts`、比对 `gates/src/publish/contract-sync.ts`） | PUB | 三个版本号与根 `package.json`(B)、契约快照(B)、旧 plan(B)、设计文档(B) | block（①②③④）/ `needs-evidence`（快照或文档不可读） | `GT-G30-*` / `GR-G30-*` |
 | G31 交付留痕 | `gates/src/publish/g31-deliver.ts` | PUB | `fingerprint`(S，逐字段断言) | block | `GT-G31-*` / `GR-G31-*` / `GN-G31-*` |
 
@@ -259,12 +259,12 @@ export async function runGates(stage: GateStage, ctx: GateContext): Promise<Gate
 
 | 项 | 内容 |
 |---|---|
-| 实现位置 | `gates/src/pre/g04-comp.ts`；重算函数 `recomputeAttribution(plan)` 与 `recomputeModuleDigest(artifact)` 在本文件内，**不复用** `packages/engine/registry/src/instance-tree.ts` |
-| 输入 | `plan.components[]`（**S**，自报 → 用 `instancePath/startFrame/endFrame/parent` 独立重建树后重算）、`manifest`（**B**）、落盘 bundle 目录（**B**） |
-| 判据 | ① manifest schema 合法（18 字段 = 16 必填 + `layout`/`slots` 可选，development §2.4/§2 全覆盖）；② `manifestVersion` 与 `MANIFEST_VERSION` 兼容（主版本相等），且**旧版本清单声明新类型即拒绝**：`manifestVersion` 低于该 `kind` 取值的引入版本时，出现 `assets[].kind` → `G4/COMP-VERSION-NEWTYPE` 阻断（不得静默当 `other`）。**按取值判**：`kind` 字段自 1.1.0 引入、`character`/`timeline`/`camera-plan`/`palette` 四个取值自 1.2.0 引入，两行版本都取自 `schema/src/manifest.ts` 的 `ASSET_KIND_SINCE` 与 `ASSET_KIND_INTRODUCED`（不在此另抄数字）——一刀切到最新版本会把 1.1.0 清单声明旧 kind 也判红；③ `granularity` 嵌套合法：父的 `children.allowedGranularity` 含子的 `granularity`，且 `atom` 只能是叶子；④ 深度 `<= 4`（根 depth=1）；⑤ `parentStart <= childStart` 且 `childEnd <= parentEnd`；⑥ `maxInstancesPerProject` 未超；⑦ `modality × renderMode`：`no-3d` 下不得有 `modality==='three'`（`COMP-MODE`，**F3**）；⑧ **归因完备**：从 `components[]` 重算的区间表覆盖 `[0, durationFrames)`、无空档、每项 `active ⊆ components`、区间数 `<= 2*N+1`；⑨ `moduleDigest` 与落盘 bundle 重算值相等；⑩ 每个 `components[].id` 能在 registry 解析到 manifest（原语不在其中，development §3.5） |
+| 实现位置 | `gates/src/pre/g04-comp.ts`；重算函数 `recomputeAttribution(plan)` 在本文件内，**不复用** `packages/engine/registry/src/instance-tree.ts` |
+| 输入 | `plan.components[]`（**S**，自报 → 用 `instancePath/startFrame/endFrame/parent` 独立重建树后重算）、`manifest`（**B**）、落盘 bundle 目录（**B**）、执行摘要（**X**）、项目预算（**D**） |
+| 判据 | ① manifest schema 合法（18 字段 = 16 必填 + `layout`/`slots` 可选，development §2.4/§2 全覆盖）；② `manifestVersion` 与 `MANIFEST_VERSION` 兼容（主版本相等），且**旧版本清单声明新类型即拒绝**：`manifestVersion` 低于该 `kind` 取值的引入版本时，出现 `assets[].kind` → `G4/COMP-VERSION-NEWTYPE` 阻断（不得静默当 `other`）。**按取值判**：`kind` 字段自 1.1.0 引入、`character`/`timeline`/`camera-plan`/`palette` 四个取值自 1.2.0 引入，两行版本都取自 `schema/src/manifest.ts` 的 `ASSET_KIND_SINCE` 与 `ASSET_KIND_INTRODUCED`（不在此另抄数字）——一刀切到最新版本会把 1.1.0 清单声明旧 kind 也判红；③ `granularity` 嵌套合法：父的 `children.allowedGranularity` 含子的 `granularity`，且 `atom` 只能是叶子；④ 深度 `<= 4`（根 depth=1）；⑤ `parentStart <= childStart` 且 `childEnd <= parentEnd`；⑥ 解析后的实例总数、单组件实例数和像素帧数不超过显式预算；⑦ `modality × renderMode`：`no-3d` 下不得有 `modality==='three'`（`COMP-MODE`，**F3**）；⑧ **归因完备**：从 `components[]` 重算的区间表覆盖 `[0, durationFrames)`、无空档、每项 `active ⊆ components`、区间数 `<= 2*N+1`；⑨ `moduleDigest` 与闭包、落盘文件及浏览器执行的组件函数还原出的单文件 SHA-256 相等，缺编译产物或执行记录报 `needs-evidence`；⑩ 每个 `components[].id` 能在 registry 解析到 manifest（原语不在其中，development §3.5） |
 | 裁决 | block（F1）；⑦ 为 `RefuseError` → F3，退出码 11，消息必须给两条路（改模式 / 去掉 three 组件） |
 | 消息样例 | `[G4/COMP-MODE] object=component:effect.particles-3d@1.0.0 field=manifest.modality current=three limit=dom or pixi when renderMode=no-3d remediation=remove the three component or set renderMode to standard evidence=plan.json#/components/7 measuredBy=internal@0.1.0` |
-| 用例 | `GT-G04-01` 深度 5 / `GT-G04-02` 子区间越界 / `GT-G04-03` `no-3d` 引用 three / `GT-G04-04` 归因空档 / `GT-G04-05` `moduleDigest` 不符 / `GT-G04-06` 未知 id（原语误用）/ `GT-G04-07` `atom` 作父节点 / `GT-G04-08` 归因区间形状异常 / `GT-G04-09` `maxInstances` 超限（待版本裁决，冻结清单没有此字段） / `GT-G04-KIND-01` 1.0.0 清单声明 `kind` → `COMP-VERSION-NEWTYPE` / `GR-G04-KIND-02` 1.1.0 清单声明旧 kind 不触发 / `GT-G04-KIND-04` 1.1.0 清单声明 `palette`（1.2.0 引入）→ 阻断 / `GR-G04-KIND-05` 1.2.0 清单声明 `palette` 不触发 / `GR-G04-KIND-06` 1.1.0 清单声明 `texture` 仍不触发 / `GR-G04-01` 合法四层嵌套 / `GR-G04-02` 合法 `atom` 叶子 / `GR-G04-03` 合法 `no-3d` 全 DOM |
+| 用例 | `GT-G04-01` 深度 5 / `GT-G04-02` 子区间越界 / `GT-G04-03` `no-3d` 引用 three / `GT-G04-04` 归因空档 / `GT-G04-05` `moduleDigest` 不符 / `GT-G04-06` 未知 id（原语误用）/ `GT-G04-07` `atom` 作父节点 / `GT-G04-08` 归因区间形状异常 / `GT-G04-09` `maxInstances` 超限 / `GT-G04-LOAD` 浏览器执行不符 / `GT-G04-KIND-01` 1.0.0 清单声明 `kind` → `COMP-VERSION-NEWTYPE` / `GR-G04-KIND-02` 1.1.0 清单声明旧 kind 不触发 / `GT-G04-KIND-04` 1.1.0 清单声明 `palette`（1.2.0 引入）→ 阻断 / `GR-G04-KIND-05` 1.2.0 清单声明 `palette` 不触发 / `GR-G04-KIND-06` 1.1.0 清单声明 `texture` 仍不触发 / `GR-G04-01` 合法四层嵌套 / `GR-G04-02` 合法 `atom` 叶子 / `GR-G04-03` 合法 `no-3d` 全 DOM |
 
 #### G5 资产（A）
 
@@ -433,11 +433,11 @@ export async function runGates(stage: GateStage, ctx: GateContext): Promise<Gate
 | 项 | 内容 |
 |---|---|
 | 实现位置 | `gates/src/post/g20-color.ts`；期望值由 `recomputeTheme(theme, overrides)` 独立算出，不读 `artifact.themeResolved` |
-| 输入 | 帧像素（**B**）、`acceptance.colorDeviation.sampleRegions[]`（**D**）、每个区域的 `expect.kind`（**D**）、主题包与 overrides（**B**） |
-| 判据 | **帧采样策略（定义「95% 占比」的分母）**：区域按**该组件区间内的每一帧**逐帧判定（`sampleRegions[].frames` 默认 `'all'`），单帧内按像素算比例，**取最差帧**作该区域结论；任一无过即 block。理由：若按整段聚合，SIL-01 的「120 帧全黑」会被平均成 50%，是否 block 取决于区间长度，用例不可复现。**单遍扫描**：区域统计由同一次 `scanSequence` 产出（`ctx.regionStats`），G20 复用该结果，不得二次解码 PNG（不得二次解码）。<br>`solid(token)`：该帧区域内与期望色距离 `<= maxDelta` 的像素占比 `>= 95%`；`ramp(a,b)`：每像素到 A→B 线性插值色带距离 `<= maxDelta`；`palette(tokens)`：落在任一套容差球内，集合外占比 `<= maxOutOfPalette`（默认 0.02）；`effect`：区域非空且非纯黑；`notJudged(reason)`：不判，但必须写 `reason` 并进 fingerprint。**至少一个可判区**：声明了采样区但一个都没被实际判定（全部 `notJudged`）→ `G20/COL-NO-JUDGEABLE` 阻断——判据没有输入时不得以「判了 0 个区」通过；组件完全不声明采样区不走这条。度量默认 `space='srgb'`、`metric='maxChannelDelta'`（0–255 整数，见 development §2.6）〔建议默认〕 |
-| 裁决 | block；**实现范围（统一口径）**：`solid`/`effect`/`notJudged` 已实现，`ramp`/`palette` 判据已定但**未实现** → `needs-threshold`（自相矛盾：development §2.4 说「只有 solid」，本卡说「solid/effect/notJudged」，却又给 ramp/palette 写了「必须 block」的用例）；区域缺 `expect` → block（`COL-NOTJUDGED-MISSING`） |
+| 输入 | 帧像素（**B**）、`acceptance.colorDeviation.sampleRegions[]`（**D**）、每个区域的 `expect.kind`（**D**）、项目容差（**D**）、主题包与 overrides（**B**） |
+| 判据 | 在实例有效期内逐帧检查指定采样区，取最差帧。`solid` 缺省沿用 95% 覆盖。项目 `colors` 指定容差时直接读原始 PNG，按 sRGB 的最大通道差比较非透明像素，`ramp` 按指定 x 或 y 轴在两端点间线性插值并四舍五入，`palette` 取最近色，清单比例更严时取较严者。`effect` 要求至少一帧有非黑像素。`notJudged` 必须写原因，全部免判阻断。 |
+| 裁决 | 超限阻断。缺渐变方向或未配置渐变、限色阈值报 `needs-threshold`。缺采样证据报 `needs-evidence`。 |
 | 消息样例 | `[G20/COL-SOLID] object=component:shot.title-push@1.2.0 field=acceptance.colorDeviation.sampleRegions[0].expect current=mean maxChannelDelta 41 over 61% of pixels limit=maxDelta 6 over <= 5% of pixels remediation=use ctx.style('color.surface') instead of a literal background color evidence=frame 0 region (120,80,640,200) measuredBy=internal@0.1.0` |
-| 用例 | `GT-G20-01` solid 偏色（取最差帧）/ `GN-G20-02` ramp 越界 → `needs-threshold`（未实现；写成 `GT-` 必失败） / `GN-G20-03` palette 占比超限 → `needs-threshold` / `GT-G20-08` 区域内只有 1 帧越界也必须 block（证明取最差帧而非平均）/ `GT-G20-04` effect 区纯黑 / `GT-G20-05` 区域无 `expect` / `GN-G20-06` `kind` 未实现 → `needs-threshold` / `GT-G20-07` `notJudged` 缺 `reason` / `GT-G20-JUDGE-01` 全部区域 `notJudged` → `COL-NO-JUDGEABLE` / `GR-G20-JUDGE-02` 一个可判区 + 一个不判区 → 通过且理由进留痕 / `GR-G20-01` 三区全对 / `GR-G20-02` `notJudged` 必须**与至少一个可判区同时存在**才通过，理由进留痕 |
+| 用例 | `GT-G20-PROJECT` 渐变及限色 / `GT-G20-01` solid 偏色（取最差帧）/ `GN-G20-02` ramp 越界 → `needs-threshold`（未配置；写成 `GT-` 必失败） / `GN-G20-03` palette 占比超限 → `needs-threshold` / `GT-G20-08` 区域内只有 1 帧越界也必须 block（证明取最差帧而非平均）/ `GT-G20-04` effect 区纯黑 / `GT-G20-05` 区域无 `expect` / `GN-G20-06` 项目阈值缺失 → `needs-threshold` / `GT-G20-07` `notJudged` 缺 `reason` / `GT-G20-JUDGE-01` 全部区域 `notJudged` → `COL-NO-JUDGEABLE` / `GR-G20-JUDGE-02` 一个可判区 + 一个不判区 → 通过且理由进留痕 / `GR-G20-01` 三区全对 / `GR-G20-02` `notJudged` 必须**与至少一个可判区同时存在**才通过，理由进留痕 |
 
 #### G21 音频（P）
 
@@ -492,8 +492,8 @@ export async function runGates(stage: GateStage, ctx: GateContext): Promise<Gate
 | 项 | 内容 |
 |---|---|
 | 实现位置 | `gates/src/publish/g25-publish.ts` |
-| 输入 | `manifest.json`（**B**）、contract test 报告（**X**，`--contract-tests`，缺省 `components/registry/contract-tests.json`，**每个被审计组件都要有**）、`components/registry/index.json`（**B**）、相对**本地 main 的 HEAD** 的源码 diff 清单（**X**） |
-| 判据 | ① manifest 全字段合法；② **每个字段至少有一个消费方**（门禁/校验器/fingerprint 三类，按 development §2.4.1/§2.4.2 的表机械核对，消费者清单是常量表不是人工判断）；③ `acceptance` 可被同一 Validator 消费（用 `validateOutput` 的规则集合做可行性检查）；④ 跨 ≥2 主题 × ≥2 题材的 contract test 通过（**每个被审计组件都要有报告**，`--contract-tests`，缺省 `components/registry/contract-tests.json`）；⑤ 索引项 == manifest 摘要；⑥ 「为适配新题材改框架源码次数」= 触及**框架源码根**的 diff 文件数 `=== 0`（框架源码根 = `packages/**`：引擎内核包在 `packages/engine/<pkg>/`、SDK 在 `packages/sdk/{api,cli}/`；组件库 `components/**` 与脚本 `src/tooling/**` 不计入——把它们也算进去等于把判据从「改了多少框架源码」换成「改了多少文件」）。**取法**：基准取**本地 main 分支的 HEAD**——main 只在验收合并时前进，语义上就是「上一个已验收状态」；统计 `git diff --name-only <main HEAD>` 并上 `git ls-files --others --exclude-standard`（忽略 `.gitignore` 命中路径）中触及框架源码根 `packages/**` 的文件数，必须为 0。目标前缀只有一个：**历史说明（这些路径现已不存在）**——M1 期间引擎与 SDK 曾分处 `src/engine/**`、`src/sdk/**`，判据当时必须双写前缀才不至于搬完静默变绿；引擎与 SDK 搬回同一根后收敛为 `packages/**`，不再保留过渡前缀——多认一个前缀就是放宽判据。判据语义未变（仍是「改框架源码的 diff 文件数为 0」）。**不再有版本基线标签**：开发阶段「每次提交一个标签」的机制已按用户要求移除（标签已全部删除，仓库无远端、提交历史未动）；标签只在真正发布时出现，且不参与任何门禁判据。**fail-closed 与不空转**：main 不可用（非 git 仓库 / 没有 main 分支）→ `G25/PUB-BASELINE-UNAVAILABLE` needs-evidence，不得把「算不出来」读成「0 个改动」；分支上**已提交**的改动同样计入（基准是 main 而不是 HEAD），所以「提交一次就消音」的空转不再存在；反过来，在 main 上运行且工作树干净时 diff 为 0、G25⑥ 合法通过——那正是「相对上一个已验收状态什么都没改」的正确结论。**已知边界（fail-closed 方向）**：若本地分支**落后**于 main，且 main 上又有触及 `packages/**` 的提交，`git diff main` 会把这些**已合并进 main 的改动反向算成本分支的改动**，G25⑥ 会误阻断——方向是收紧而不是放行（先 `git merge main` 同步，或在该提交上重跑审计即可恢复）；不为此引入额外状态 |
+| 输入 | `manifest.json`（**B**）、contract test 报告（**X**，`publish.contractTests`，来源为 `components/registry/contract-tests.json`，**每个被审计组件都要有**）、`components/registry/index.json`（**B**）、相对**本地 main 的 HEAD** 的源码 diff 清单（**X**） |
+| 判据 | ① manifest 全字段合法；② **每个字段至少有一个消费方**（门禁/校验器/fingerprint 三类，按 development §2.4.1/§2.4.2 的表机械核对，消费者清单是常量表不是人工判断）；③ `acceptance` 可被同一 Validator 消费（用 `validateOutput` 的规则集合做可行性检查）；④ 至少两套不同主题与两组不同内容完整交叉，逐格通过。同名主题或内容摘要须一致，不同名不得复用摘要。同主题换内容须有整帧像素变化。内容只取装配组件输入，不含片名、主题与种子。无差异槽位时用不同场景配文，标明 scene；组件槽位对照标明 slots（**每个被审计组件都要有报告**， `components/registry/contract-tests.json`）；⑤ 索引项 == manifest 摘要；⑥ 「为适配新题材改框架源码次数」= 触及**框架源码根**的 diff 文件数 `=== 0`（框架源码根 = `packages/**`：引擎内核包在 `packages/engine/<pkg>/`、SDK 在 `packages/sdk/{api,cli}/`；组件库 `components/**` 与脚本 `src/tooling/**` 不计入——把它们也算进去等于把判据从「改了多少框架源码」换成「改了多少文件」）。**取法**：基准取**本地 main 分支的 HEAD**——main 只在验收合并时前进，语义上就是「上一个已验收状态」；统计 `git diff --name-only <main HEAD>` 并上 `git ls-files --others --exclude-standard`（忽略 `.gitignore` 命中路径）中触及框架源码根 `packages/**` 的文件数，必须为 0。目标前缀只有一个：**历史说明（这些路径现已不存在）**——M1 期间引擎与 SDK 曾分处 `src/engine/**`、`src/sdk/**`，判据当时必须双写前缀才不至于搬完静默变绿；引擎与 SDK 搬回同一根后收敛为 `packages/**`，不再保留过渡前缀——多认一个前缀就是放宽判据。判据语义未变（仍是「改框架源码的 diff 文件数为 0」）。**不再有版本基线标签**：开发阶段「每次提交一个标签」的机制已按用户要求移除（标签已全部删除，仓库无远端、提交历史未动）；标签只在真正发布时出现，且不参与任何门禁判据。**fail-closed 与不空转**：main 不可用（非 git 仓库 / 没有 main 分支）→ `G25/PUB-BASELINE-UNAVAILABLE` needs-evidence，不得把「算不出来」读成「0 个改动」；分支上**已提交**的改动同样计入（基准是 main 而不是 HEAD），所以「提交一次就消音」的空转不再存在；反过来，在 main 上运行且工作树干净时 diff 为 0、G25⑥ 合法通过——那正是「相对上一个已验收状态什么都没改」的正确结论。**已知边界（fail-closed 方向）**：若本地分支**落后**于 main，且 main 上又有触及 `packages/**` 的提交，`git diff main` 会把这些**已合并进 main 的改动反向算成本分支的改动**，G25⑥ 会误阻断——方向是收紧而不是放行（先 `git merge main` 同步，或在该提交上重跑审计即可恢复）；不为此引入额外状态 |
 | 判据（续） | ⑧ **资产引用的静态可枚举性**：组件源码里 `*.asset(<arg>)` 的参数必须是字符串字面量，或同一文件里字面量集合（`string[]` / `{k: string}`）的成员访问；拼接、模板串插值、裸变量 → `G25/PUB-ASSET-REF-DYNAMIC` 阻断（运行期拼路径让「声明的资产」与「实际取用的资产」无法对应，required 语义与预取同时失效）。判据实现在 `compiler/src/lint-asset-refs.ts`，G25 只负责把命中转成裁决 |
 | 裁决 | block（F1） |
 | 消息样例 | `[G25/PUB-CONSUMER] object=component:shot.stat-panel@2.0.0 field=manifest.vignetteStrength current=<no consumer> limit=each field consumed by a gate, the validator, or the fingerprint remediation=remove the field or add it to a gate criterion with a test id evidence=components/shots/open/manifest.json#/vignetteStrength measuredBy=internal@0.1.0` |
@@ -540,11 +540,11 @@ export async function runGates(stage: GateStage, ctx: GateContext): Promise<Gate
 | 项 | 内容 |
 |---|---|
 | 实现位置 | `gates/src/publish/g29-theme-audit.ts`；扫描复用 `compiler/src/lint-theme.ts`，但**库尺度**跑全部组件 |
-| 输入 | 全部组件源码与 CSS（**B**）、`ctx.raw` 运行期计数（**X**）、`themeOverrides` 与数量（**D**） |
-| 判据 | ① 全库 `LINT-THEME-001..007` 未登记命中 `=== 0`（**证据路径是仓库相对真实路径 `components/<group>/<name>/src/...`**，非目录名拼出的伪路径）。其中 **`LINT-THEME-007`（直接构造三维材质）**：材质构造（`new *Material(...)`）与外观属性赋值里出现数值或十六进制色值即命中；只判封闭白名单里的外观参数（颜色、自发光、强度、粗糙度、金属度、不透明度、透射），`ShaderMaterial`/`RawShaderMaterial` 整段豁免（着色器源码必然是数值），几何尺寸与 uniform 初值不判；扫描覆盖跨行构造，**扫不到 vendor**（只扫组件源码）；② `ctx.raw` 调用次数 `=== 0`，非 0 时每个调用点必须有三要素 waiver（登记主体/审批方/到期版本，且主体 ≠ 审批方；**登记文件为 `components/registry/lint-waivers.json`，或 `--lint-waivers`/`--waivers` 传入**，按 `file:line` 命中，`file:line` 由组件 inline sourcemap 从运行期栈帧映射）；③ `themeOverrides` **只记录**比值与 `themeOverridesDigest`，**不设阈值、不阻断**（override 没有安全基准，理由见 development §3.4）；④ 每个 override 必须带 `reason`（见本文件 §5 的 G31 卡） |
+| 输入 | 全部组件源码与 CSS（**B**）、浏览器执行与主题对照（**X**）、`themeOverrides` 与数量（**D**） |
+| 判据 | ① 全库 `LINT-THEME-001..007` 未登记命中 `=== 0`（**证据路径是仓库相对真实路径 `components/<group>/<name>/src/...`**，非目录名拼出的伪路径）。其中 **`LINT-THEME-007`（直接构造三维材质）**：材质构造（`new *Material(...)`）与外观属性赋值里出现数值或十六进制色值即命中；只判封闭白名单里的外观参数（颜色、自发光、强度、粗糙度、金属度、不透明度、透射），`ShaderMaterial`/`RawShaderMaterial` 整段豁免（着色器源码必然是数值），几何尺寸与 uniform 初值不判；扫描覆盖跨行构造，**扫不到 vendor**（只扫组件源码）；② 逐组件核对同版本、同模块的交叉报告，须有守卫通过记录，且同一内容换主题后目标像素摘要发生变化。缺证据报 `needs-evidence`，像素不变阻断。③ `themeOverrides` **只记录**比值与 `themeOverridesDigest`，**不设阈值、不阻断**（override 没有安全基准，理由见 development §3.4）；④ 每个 override 必须带 `reason`（见本文件 §5 的 G31 卡） |
 | 裁决 | block（①②）/ 记录（③④） |
-| 消息样例 | `[G29/PUB-THEME-RAW-CALLS] object=component:effect.glitch@1.4.0 field=src/index.ts:22 ctx.raw current=2 calls limit=0 or 3-element waiver remediation=replace ctx.raw with ctx.fill('color.accent') or register a waiver approved by the theme maintainer evidence=tests/fixtures/components/effects/rawprobe/src/index.ts:10 measuredBy=internal@0.1.0` |
-| 用例 | `GT-G29-01` 库内字面色值 / `GT-G29-02` `ctx.raw` 无 waiver / `GT-G29-03` waiver 过期 / `GT-G29-04` override 无 `reason` / `GT-G29-3D-01` 单行裸色构造材质 / `GT-G29-3D-02` 跨行构造的外观数值 / `GT-G29-3D-05` 门禁层面记成 `G29/PUB-THEME-LITERAL` / `GR-G29-3D-03` 着色器数值不误伤 / `GR-G29-3D-04` 受控入口 `material(token)` 不误伤 / `GR-G29-01` 全库干净 / `GR-G29-02` 合规三项 waiver |
+| 消息样例 | `[G29/PUB-THEME-EVIDENCE] object=component:shot.x@1.0.0 current=unchanged pixels` |
+| 用例 | `GT-G29-01` 库内字面色值 / `GT-G29-PIXELS` 同像素 / `GN-G29-REPORT` 缺报告 / `GT-G29-04` override 无 `reason` / `GT-G29-3D-01` 单行裸色构造材质 / `GT-G29-3D-02` 跨行构造的外观数值 / `GT-G29-3D-05` 门禁层面记成 `G29/PUB-THEME-LITERAL` / `GR-G29-3D-03` 着色器数值不误伤 / `GR-G29-3D-04` 受控入口 `material(token)` 不误伤 / `GR-G29-01` 全库干净 / `GR-G29-WAIVER` 合规三项 waiver |
 
 #### G30 契约破坏（PUB）
 

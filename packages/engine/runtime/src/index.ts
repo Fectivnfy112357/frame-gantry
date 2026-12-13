@@ -329,3 +329,7 @@ export function scanLogPatterns(text: string, path: string): LogPatternHit[] {
   void path
   return out
 }
+
+export function loadedModules(log: string): Array<{ src: string; digest: string }> {
+  return Array.from(log.matchAll(/__renderSdk:loaded (\{[^\n]*?\})/g), (m) => JSON.parse(m[1]!))
+}

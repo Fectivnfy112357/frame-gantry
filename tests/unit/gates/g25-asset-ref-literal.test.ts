@@ -1,3 +1,4 @@
+import { sampleRuns } from '../../helpers/contract-runs.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
@@ -58,15 +59,11 @@ function runWithSource(name: string, source: string) {
         {
           componentId: 'shot.x',
           version: '1.0.0',
-          runs: [
-            { theme: 'dark-grid', subject: 'a', passed: true },
-            { theme: 'light-plain', subject: 'b', passed: true }
-          ]
+          runs: sampleRuns()
         }
       ],
       bundleInputs: {}
-    },
-    rawCalls: []
+    }
   } as never) as Array<{ ruleId: string; status: string; current?: string }>
   return vs
 }

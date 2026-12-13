@@ -131,6 +131,7 @@ export {
 export type { CompileFault } from './host-template.ts'
 
 export interface CompileOptions {
+  quality?: import('@framegantry/schema').ProjectQuality
   outDir: string
   /** Caller project root: component/theme/asset and project evidence files only. */
   repoRoot: string
@@ -495,7 +496,10 @@ export async function compilePlan(
       startFrame: inst.startFrame,
       endFrame: inst.endFrame,
       instanceSeed: deriveInstanceSeed(plan.seed, inst.instancePath),
-      slots: inst.slots,
+      slots:
+        inst.id === 'atom.halftone' && opts.quality?.screenStep !== undefined
+          ? { ...inst.slots, screenStep: opts.quality.screenStep }
+          : inst.slots,
       allowedTokens: plan.components.find((x) => x.instancePath === inst.instancePath)?.themeTokensUsed ?? [],
       // B10：P1 的两个新契约。rect 来自 plan（缺省整帧）；layout 只在 manifest 显式声明时下传
       // （迁移补的缺省值不进这里：那会让「没声明设计空间」的组件在 1080p 上整体缩放，
@@ -566,7 +570,13 @@ export async function compilePlan(
     instances: hostInstances,
     scriptFiles,
     vendorScripts,
-    extraCss: themeCss,
+    extraCss:
+      themeCss +
+      (opts.quality?.isolatePath
+        ? 'html,body,#__stage{background:transparent!important}#__backdrop{display:none!important}.__inst:not(#__inst_' +
+          hostInstances.findIndex((i) => i.instancePath === opts.quality?.isolatePath) +
+          '){opacity:0!important}'
+        : ''),
     media,
     themeTokens: opts.theme.tokens,
     assetMap,

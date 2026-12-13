@@ -31,6 +31,11 @@ export * from './selfcheck.ts'
 export * from './rules/shared.ts'
 
 export interface ValidateInput {
+  projectColors?: {
+    dir: string
+    tokens: Record<string, string>
+    colors: NonNullable<import('@framegantry/schema').ProjectQuality['colors']>
+  }
   frames: FrameStats[]
   regions?: RegionResult[]
   plan: RenderPlan
@@ -91,7 +96,9 @@ export function validateOutput(i: ValidateInput): ValidationReport {
     rules.push(...ruleBlk(input))
     rules.push(...ruleDfr(input))
     rules.push(...ruleCut(input))
-    rules.push(...ruleCol({ ...input, regions: i.regions ?? [] }))
+    rules.push(
+      ...ruleCol({ ...input, ...(i.projectColors ? { projectColors: i.projectColors } : {}), regions: i.regions ?? [] })
+    )
     if (i.media) {
       rules.push(
         ...ruleInt({
@@ -133,3 +140,5 @@ export function validateOutput(i: ValidateInput): ValidationReport {
     gateId: 'G23'
   }
 }
+
+export * from './project-color.ts'

@@ -30,7 +30,6 @@ export interface Waiver {
   expiresAtVersion: string
   gateId: GateId
   ruleId: string
-  /** 三要素 waiver 的作用点：file:line（G29 的 ctx.raw 按调用点登记） */ target?: string
 }
 
 export interface GateContext {
@@ -106,8 +105,8 @@ export interface GateContext {
   compareFrameHashes?: string[]
   /** §4.3 G25 的发布审计输入（缺项由各子判据如实报 needs-evidence） */
   publish?: import('@framegantry/schema').PublishAudit
-  /** §2.5：ctx.raw 运行期计数（X 类）；null/undefined = 无观测通道，不得当 0 */
-  rawCalls?: import('@framegantry/schema').RawCallRecord[] | null
+  quality?: import('@framegantry/schema').ProjectQuality
+  loadedModules?: Array<{ src: string; digest: string }>
   /** §2.5 D 类：override 的 reason（缺 → G29/OVERRIDE-NO-REASON 记录项） */
   themeOverrideReasons?: Record<string, string>
   /** §4.3 G28：--candidate-version 模式产出的候选版本报告（缺 = 未触发升级流程） */

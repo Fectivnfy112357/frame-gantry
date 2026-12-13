@@ -50,6 +50,7 @@
   },
   {
     "component": "effect.pulse",
+    "contextWidth": 200,
     "slots2": {},
     "width": 320,
     "height": 240,
@@ -83,13 +84,13 @@
   {
     "component": "shot.orbit",
     "slots2": {
-      "label": "orbit2"
+      "label": "torus"
     },
     "width": 640,
     "height": 360,
     "frames": 24,
     "slots1": {
-      "label": "orbit"
+      "label": "cube"
     }
   },
   {
@@ -384,10 +385,10 @@
     "height": 360,
     "frames": 8,
     "slots1": {
-      "label": "prop"
+      "label": "cone"
     },
     "slots2": {
-      "label": "alt prop"
+      "label": "sphere"
     }
   },
   {
@@ -444,10 +445,10 @@
     "height": 360,
     "frames": 8,
     "slots1": {
-      "label": "run"
+      "label": "arms"
     },
     "slots2": {
-      "label": "dash"
+      "label": "legs"
     }
   },
   {

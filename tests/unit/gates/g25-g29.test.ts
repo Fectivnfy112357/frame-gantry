@@ -1,3 +1,4 @@
+import { sampleRuns, samplePublish } from '../../helpers/contract-runs.ts'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -145,12 +146,7 @@ const publishAll = (ref = 'main', diffFiles = ['components/shots/x/src/index.ts'
     {
       componentId: 'shot.x',
       version: '1.0.0',
-      runs: [
-        { theme: 'dark-grid', subject: 'a', passed: true },
-        { theme: 'light-editorial', subject: 'a', passed: true },
-        { theme: 'dark-grid', subject: 'b', passed: true },
-        { theme: 'light-editorial', subject: 'b', passed: true }
-      ]
+      runs: sampleRuns()
     }
   ],
   bundleInputs: { 'shot.x@1.0.0': ['components/shots/x/src/index.ts'] }
@@ -168,7 +164,6 @@ const ctxOf = (c: any, over: any = {}) =>
     componentDirs: { [c.manifest.id]: c.comp },
     artifact: { themeResolved: { id: 'dark-grid', tokens: TOKENS } },
     publish: publishAll(),
-    rawCalls: [],
     ...over
   }) as never
 
@@ -206,10 +201,7 @@ test('GT-G25-03 缺 acceptance（schema 不合法）→ PUB-MANIFEST', () => {
 test('GT-G25-04 只在一个主题下通过 → PUB-CONTRACT-COVERAGE', () => {
   const c = mkCase('one-theme', { indexMode: 'good' })
   const pub = publishAll()
-  pub.contractTests[0]!.runs = [
-    { theme: 'dark-grid', subject: 'a', passed: true },
-    { theme: 'dark-grid', subject: 'b', passed: true }
-  ]
+  pub.contractTests[0]!.runs = sampleRuns().slice(0, 2)
   assert.ok(has(run25(c, { publish: pub }), 'G25/PUB-CONTRACT-COVERAGE', 'block'))
 })
 
@@ -282,6 +274,7 @@ test('GN-G25-CONTRACT 契约报告没覆盖被审计组件 → needs-evidence（
   assert.ok(has(vs, 'G25/PUB-CONTRACT-MISSING', 'needs-evidence'), JSON.stringify(vs))
 })
 
+const fixture = (file: string) => JSON.parse(readFileSync(join(root, 'tests/fixtures/gates', file), 'utf8'))
 const run29 = (over: any = {}) =>
   g29.run({
     stage: 'PUB',
@@ -292,7 +285,7 @@ const run29 = (over: any = {}) =>
     workDir: root,
     overrides: { forced: [], waivers: [], envDrift: false },
     artifact: { themeResolved: { id: 'dark-grid', tokens: G29_TOKENS } },
-    rawCalls: [],
+    publish: samplePublish(over.root ?? root),
     componentDirs: {},
     ...over
   }) as Array<{ ruleId: string; status: string }>
@@ -337,12 +330,6 @@ test('GT-G29-04 lintWaivers 过期 → 仍然阻断（登记不是永久豁免�
   assert.ok(has(run29({ root: dir, lintWaivers: [waiver] }), 'G29/PUB-THEME-LITERAL', 'block'))
 })
 
-test('GR-G29-RAW-UNMAPPED 映射不到的 ctx.raw 调用 → needs-evidence（不得当成无调用）', () => {
-  const raw = [{ instancePath: '/', file: 'unmapped', line: 0, count: 3 }]
-  const vs = run29({ rawCalls: raw })
-  assert.ok(has(vs, 'G29/PUB-RAW-UNMAPPED', 'needs-evidence'), JSON.stringify(vs))
-  assert.ok(!has(vs, 'G29/PUB-OK', 'pass'))
-})
 test('GT-G29-PATH 证据路径是仓库相对真实路径（含分组目录），且文件真的存在', () => {
   const dir = join(root, 'out/gates/c-unit/lib-realpath')
   rmSync(dir, { recursive: true, force: true })
@@ -399,7 +386,9 @@ test('GT-G29-08 组件里写 stroke-width 数值字面量 → PUB-THEME-LITERAL 
 })
 
 test('GR-G29-01 全库干净 → PUB-OK pass', () => {
-  const vs = run29()
+  const vs = run29({
+    publish: { contractTests: JSON.parse(readFileSync(join(root, 'components/registry/contract-tests.json'), 'utf8')) }
+  })
   assert.deepEqual(blocks(vs), [], JSON.stringify(vs))
   assert.ok(has(vs, 'G29/PUB-OK', 'pass'))
 })
@@ -415,50 +404,33 @@ test('GT-G29-01 库内字面色值 → PUB-THEME-LITERAL block', () => {
   assert.ok(has(vs, 'G29/PUB-THEME-LITERAL', 'block'), JSON.stringify(vs))
 })
 
-test('GT-G29-02 ctx.raw 无 waiver → PUB-THEME-RAW-CALLS block', () => {
-  const raw = [{ instancePath: '/', file: 'components/shots/x/src/index.ts', line: 3, count: 2 }]
-  assert.ok(has(run29({ rawCalls: raw }), 'G29/PUB-THEME-RAW-CALLS', 'block'))
+test('GN-G29-REPORT 缺运行证据不能放行', () => {
+  assert.ok(has(run29({ publish: undefined }), 'G29/PUB-THEME-EVIDENCE', 'needs-evidence'))
 })
-
-test('GR-G29-02 三要素 waiver 命中调用点 → 不阻断', () => {
-  const raw = [{ instancePath: '/', file: 'components/shots/x/src/index.ts', line: 3, count: 2 }]
-  const waivers = [
-    {
-      subject: 'alice',
-      approver: 'bob',
-      expiresAtVersion: '0.9.0',
-      gateId: 'G29' as const,
-      ruleId: 'G29/PUB-THEME-RAW-CALLS',
-      target: 'components/shots/x/src/index.ts:3'
-    }
-  ]
-  const vs = run29({ rawCalls: raw, overrides: { forced: [], waivers, envDrift: false } })
-  assert.deepEqual(blocks(vs), [], JSON.stringify(vs))
+test('GT-G29-PIXELS 主题变化但目标像素不变', () => {
+  const publish = samplePublish(root)
+  for (const side of ['pass', 'fail']) {
+    const pixels = fixture('g29/must-' + side + '/pixels.json')
+    for (const run of publish.contractTests[0]!.runs)
+      run.pixelDigest = pixels[run.theme === 'dark-grid' ? 0 : 1].repeat(64)
+    if (side === 'pass') assert.ok(has(run29({ publish }), 'G29/PUB-OK', 'pass'))
+  }
+  assert.ok(has(run29({ publish }), 'G29/PUB-THEME-EVIDENCE', 'block'))
 })
-
-test('GT-G29-03 waiver 过期 → 仍然 block', () => {
-  const raw = [{ instancePath: '/', file: 'components/shots/x/src/index.ts', line: 3, count: 2 }]
-  const waivers = [
-    {
-      subject: 'alice',
-      approver: 'bob',
-      expiresAtVersion: '0.0.9',
-      gateId: 'G29' as const,
-      ruleId: 'G29/PUB-THEME-RAW-CALLS',
-      target: 'components/shots/x/src/index.ts:3'
-    }
-  ]
-  assert.ok(
-    has(
-      run29({ rawCalls: raw, overrides: { forced: [], waivers, envDrift: false } }),
-      'G29/PUB-THEME-RAW-CALLS',
-      'block'
-    )
-  )
-})
-
-test('GN-G29-RAW 计数缺失 → needs-evidence（不得当 0）', () => {
-  assert.ok(has(run29({ rawCalls: null }), 'G29/PUB-RAW-COUNTS-MISSING', 'needs-evidence'))
+test('GT-G25-CROSS 对角线与换名重复输入均阻断', () => {
+  const c = mkCase('cross', { indexMode: 'good' })
+  const selected = (side: string) =>
+    sampleRuns().filter((_, i) => fixture('g25/must-' + side + '/cells.json').includes(i))
+  assert.equal(selected('pass').length, 4)
+  for (const runs of [
+    selected('fail'),
+    sampleRuns().map((r) => ({ ...r, sceneDigest: '0'.repeat(64) })),
+    sampleRuns().map((r) => ({ ...r, contentDigest: 'a'.repeat(64) }))
+  ]) {
+    const publish = publishAll()
+    publish.contractTests[0]!.runs = runs
+    assert.ok(has(run25(c, { publish }), 'G25/PUB-CONTRACT-COVERAGE', 'block'))
+  }
 })
 
 test('GT-G29-04 override 缺 reason → 记录项 warn，不阻断', () => {

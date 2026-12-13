@@ -1,3 +1,6 @@
+import { projectColor } from '@framegantry/validator'
+import { loadedModules } from '@framegantry/runtime'
+import { parseQuality, type AudioMeasurement } from '@framegantry/schema'
 import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -6,7 +9,7 @@ import { encodeFrames } from '@framegantry/postprocess'
 import { RefuseError, SdkError } from '@framegantry/schema'
 
 const USAGE = [
-  'usage: framegantry <render|preflight> --assembly <file.json> [--out <dir>] [--json] [--workers <n>] [--format png-sequence|mp4]',
+  'usage: framegantry <render|preflight> --assembly <file.json> [--out <dir>] [--json] [--workers <n>] [--format png-sequence|mp4] [--quality <file.json>]',
   '       framegantry inspect --media <film> [--structure <record.json>] [--out <runDir>] [--json]',
   '',
   '输入格式 qpa/1.1.0。render 的 JSON 输出包含最终 PNG 目录 framesDir。',
@@ -38,7 +41,7 @@ async function main(argv: string[]): Promise<void> {
   const values = new Set(
     cmd === 'inspect'
       ? ['media', 'structure', 'credential', 'preset', 'expected-black', 'step', 'max-frames', 'out']
-      : ['assembly', 'out', 'workers', 'format']
+      : ['assembly', 'out', 'workers', 'format', 'quality']
   )
   const switches = new Set(cmd === 'inspect' ? ['json'] : ['json', 'env-drift'])
   for (let i = 1; i < argv.length; i++) {
@@ -104,9 +107,18 @@ async function main(argv: string[]): Promise<void> {
   const doc = readJson(resolve(assemblyPath))
   const themeBase = (doc as { theme?: { base?: unknown } } | null)?.theme?.base
   const themeId = typeof themeBase === 'string' ? themeBase : ''
+  const qualityPath = opt('quality')
+  const quality = parseQuality(qualityPath ? readJson(resolve(qualityPath)) : {})
+  const format = opt('format') ?? 'png-sequence'
+  if (quality.audio && format !== 'mp4') fail(20, 'audio requires --format mp4')
+  if (quality.audio && !existsSync(quality.audio.src)) fail(20, 'missing audio source')
+  if (quality.isolatePath && format !== 'png-sequence') fail(20, 'isolation requires PNG')
+  let audio: AudioMeasurement | null = null
+  const colors = []
   let compiled: Awaited<ReturnType<typeof compileAssembly>>
   try {
     compiled = await compileAssembly(doc, {
+      quality,
       root,
       outDir,
       packagedComponentRoot: join(pkgRoot, 'components'),
@@ -118,7 +130,7 @@ async function main(argv: string[]): Promise<void> {
     if (err instanceof RefuseError) fail(11, 'refused: ' + err.message)
     throw err
   }
-  const format = opt('format') ?? 'png-sequence'
+
   if (!['mp4', 'png-sequence'].includes(format)) fail(20, 'E_USAGE: invalid format')
   let frames = 0
   let outFile: string | undefined
@@ -143,19 +155,62 @@ async function main(argv: string[]): Promise<void> {
     frames = rendered.finalFrames.count
     framesDir = rendered.finalFrames.dir
     if (frames !== compiled.plan.durationFrames) throw new Error('E_FINAL_FRAME_COUNT')
+    const modules = loadedModules(readFileSync(rendered.first.renderLog.path, 'utf8'))
+    for (const b of compiled.artifact.componentClosure) {
+      const matches = modules.filter((m) => m.src === './' + b.bundleFile)
+      if (!matches.length) fail(12, 'G4/COMP-LOAD-MISSING ' + b.id)
+      if (matches.some((m) => m.digest !== b.moduleDigest)) fail(10, 'G4/COMP-DIGEST-MISMATCH ' + b.id)
+    }
+    for (const [key, config] of Object.entries(quality.colors ?? {})) {
+      for (const c of compiled.plan.components) {
+        const id = c.id + '@' + c.version
+        for (const r of compiled.resolved.manifests.get(id)?.acceptance.colorDeviation?.sampleRegions ?? []) {
+          if (key !== id + '#' + r.id) continue
+          const check = projectColor(
+            rendered.first.frames.dir,
+            r,
+            compiled.artifact.themeResolved.tokens,
+            config,
+            c.startFrame,
+            c.endFrame
+          )
+          if (check.status !== 'pass')
+            fail(check.status === 'block' ? 10 : 12, 'G20/' + check.status + ' ' + key + ' ' + check.detail)
+          colors.push({ key, ...check })
+        }
+      }
+    }
     if (format === 'mp4') {
       outFile = join(outDir, 'out.mp4')
-      await encodeFrames({
+      const encoded = await encodeFrames({
+        ...(quality.audio
+          ? { audio: quality.audio.src, target: { lufs: quality.audio.lufs, truePeakDbtp: quality.audio.truePeakDbtp } }
+          : {}),
         framesDir,
         outFile,
         fps: compiled.plan.fps,
-        encodeSpec: compiled.plan.encodeSpec,
+        encodeSpec: quality.audio
+          ? { ...compiled.plan.encodeSpec, streamLayout: 'video+audio' }
+          : compiled.plan.encodeSpec,
         durationFrames: frames
       })
+      if (quality.audio) {
+        audio = encoded.audio ?? null
+        if (!audio || !Number.isFinite(audio.integratedLufs) || !Number.isFinite(audio.truePeakDbtp))
+          fail(12, 'needs-evidence: ' + (encoded.audioError ?? 'decoded audio'))
+        if (
+          Math.abs(audio.integratedLufs - quality.audio.lufs) > quality.audio.toleranceLu ||
+          audio.truePeakDbtp > quality.audio.truePeakDbtp
+        )
+          fail(10, 'audio outside target ' + JSON.stringify(audio))
+      }
     }
   }
   const payload = {
     entry: 'assembly',
+    audio,
+    colors,
+    isolatePath: quality.isolatePath,
     requested: cmd,
     exitCode: 12,
     frames,
@@ -178,5 +233,5 @@ async function main(argv: string[]): Promise<void> {
 
 main(process.argv.slice(2)).catch((err) => {
   process.stderr.write(String((err as Error)?.stack ?? err) + '\n')
-  process.exit(err instanceof SdkError && err.code === 'E_DISK' ? 10 : 1)
+  process.exit(err instanceof RefuseError ? 11 : err instanceof SdkError && err.code === 'E_DISK' ? 10 : 1)
 })

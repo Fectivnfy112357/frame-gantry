@@ -51,8 +51,7 @@ const acceptanceVerdicts = (regions: unknown[]) => {
     overrides: { forced: [], waivers: [], envDrift: false },
     componentDirs: {},
     artifact: { themeResolved: { id: 'dark-grid', tokens: {} } },
-    publish: { baseline: { available: false }, contractTests: [], bundleInputs: {} },
-    rawCalls: []
+    publish: { baseline: { available: false }, contractTests: [], bundleInputs: {} }
   } as never) as Array<{ ruleId: string; status: string; current?: string; field?: string }>
   // 只关心验收类型这一族裁决：其它子判据（索引/基准/契约报告）不参与本文件断言
   return vs.filter((v) => v.ruleId === 'G25/PUB-ACCEPTANCE' || v.ruleId === 'G25/PUB-MANIFEST')

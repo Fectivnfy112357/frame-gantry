@@ -1,6 +1,6 @@
 // atom.halftone：半调网点：亮底 + 暗色竖条，网点间距与角度取 raster.dot.*
 // 本版把「音调 → 网点」整条链路交给 raster 包（AM 屏在输出分辨率上算，§4.3 C4）。
-// 角度经台阶表归一（N4）：实际落盘角打进日志，台阶值本身仍是待裁值。
+// 角度经台阶表归一（N4）：实际落盘角打进日志，项目可配置步长或自由角。
 function tokenNum(px, name) {
   const raw = px.color(name)
   const v = raw === null || raw === undefined ? NaN : Number.parseFloat(raw)
@@ -54,6 +54,7 @@ export default {
   mount(el, opts) {
     const st = setup(el, opts, 'atom.halftone')
     st.pitch = Math.max(2, Math.round(numSlot(opts.slots, 'pitch', tokenNum(st.px, 'raster.dot.size') * 2)))
+    st.screenStep = opts.slots?.screenStep
     st.angle = numSlot(opts.slots, 'angle', tokenNum(st.px, 'raster.dot.angle'))
     st.ink = rgbaOf(st.R, st.inkHex, 'raster.palette.ink')
     st.paper = rgbaOf(st.R, st.paperHex, 'raster.palette.paper')
@@ -61,6 +62,7 @@ export default {
     const probe = st.R.halftone(st.R.create(2, 2, [255, 255, 255, 255]), {
       pitch: st.pitch,
       angle: st.angle,
+      screenStep: st.screenStep,
       radius: { min: 0.08, max: 0.5 },
       polarity: 'inverse',
       ink: st.inkHex,
@@ -102,6 +104,7 @@ function paint(st, frame) {
   const res = R.halftone(tone, {
     pitch: st.pitch,
     angle: st.angle,
+    screenStep: st.screenStep,
     radius: { min: 0.08, max: 0.5 },
     // 极性：音调图里暗 = 墨多，所以点径要按 1−明度 给（screen 律的暗处大点）
     polarity: 'inverse',

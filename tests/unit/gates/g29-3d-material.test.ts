@@ -1,3 +1,4 @@
+import { samplePublish } from '../../helpers/contract-runs.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -86,7 +87,7 @@ function g29Run(name: string, source: string) {
     workDir: dir,
     overrides: { forced: [], waivers: [], envDrift: false },
     artifact: { themeResolved: { id: 'dark-grid', tokens } },
-    rawCalls: []
+    publish: samplePublish(dir)
   } as never) as Array<{ ruleId: string; status: string; objectId: string }>
   return vs
 }
