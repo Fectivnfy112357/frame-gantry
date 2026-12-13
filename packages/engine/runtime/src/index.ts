@@ -19,6 +19,7 @@ import { parseRenderMeta } from './meta.ts'
 import { parseAccessLog } from './requests.ts'
 import { collectRenderEnv, resolveBrowserExecutable, parseBrowserLaunch, HF_EXPECTED_VERSION } from './render-env.ts'
 import { parseRenderCounts } from './render-counts.ts'
+import { assertPageReady } from './page-failure.ts'
 import type { RenderCountRecord } from './render-counts.ts'
 
 export * from './argv.ts'
@@ -97,8 +98,7 @@ export interface FrameStageResult {
 }
 
 /**
- * L5：故意不抛业务错误。exitCode/signal/frames 原样返回，由 G12/G14/渲染进展 裁决。
- * 只有「起不了进程」抛 InternalError('E_SPAWN')，退出码 13。
+ * 原样保留进程退出状态。页面明确拒绝挂载或就绪时，即使捕获进程写出帧也不能签发可复用结果。
  */
 export async function renderFrames(
   artifact: BuildArtifact,
@@ -183,6 +183,7 @@ export async function renderFrames(
   const frames = scanFrames(opts.framesDir)
   const metaEvents = parseRenderMeta(driver.logPath)
   const logText = existsSync(driver.logPath) ? readFileSync(driver.logPath, 'utf8') : ''
+  assertPageReady(logText, driver.logPath)
   const patterns = scanLogPatterns(logText, driver.logPath)
   const requests = opts.requestsLogPath ? parseAccessLog(opts.requestsLogPath) : null
   const observedWorker = metaEvents.find((e) => typeof e.workerCount === 'number')?.workerCount
