@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, statSync, existsSync } from 'node:fs'
+import { readdirSync, readFileSync, statSync, existsSync, openSync, closeSync, readSync } from 'node:fs'
 import { join } from 'node:path'
 import { sha256Hex } from '@framegantry/schema'
 import type { FrameSet } from '@framegantry/schema'
@@ -12,9 +12,21 @@ export interface FrameFileRef {
   height: number
 }
 
-function pngSize(buf: Buffer): { width: number; height: number } {
-  // PNG IHDR：宽高在第 16/20 字节
-  return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) }
+function pngSize(path: string): { width: number; height: number } {
+  // 元数据扫描只读取 IHDR 宽高，完整文件摘要仍由 scanFrames 独立计算。
+  const fd = openSync(path, 'r')
+  try {
+    const buf = Buffer.allocUnsafe(8)
+    let n = 0
+    while (n < 8) {
+      const bytes = readSync(fd, buf, n, 8 - n, 16 + n)
+      if (!bytes) throw new Error('E_PNG_TRUNCATED: ' + path)
+      n += bytes
+    }
+    return { width: buf.readUInt32BE(0), height: buf.readUInt32BE(4) }
+  } finally {
+    closeSync(fd)
+  }
 }
 
 /** 只依赖 node:fs 的目录扫描（不起浏览器）；帧文件命名约定 frame_%06d.png。 */
@@ -26,8 +38,7 @@ export function scanFrameFiles(dir: string): FrameFileRef[] {
     if (!m) continue
     const path = join(dir, name)
     const st = statSync(path)
-    const buf = readFileSync(path)
-    const size = pngSize(buf)
+    const size = pngSize(path)
     out.push({ frame: Number(m[1]), path, bytes: st.size, mtimeMs: st.mtimeMs, width: size.width, height: size.height })
   }
   out.sort((a, b) => a.frame - b.frame)

@@ -16,6 +16,79 @@ function tmpDir(name: string): string {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
+const slot =
+  '  Waiting for another render to finish (pid 42, project demo, running 18s). Renders run one at a time per user account; pass --no-wait to stop instead.\n'
+const capture = (done: number) =>
+  '@hf-progress ' + JSON.stringify({ code: 'capture', done, total: 1440, pct: 35 }) + '\n'
+
+test('用户锁只通知一次，跨过心跳间隔后只接受单调递增的捕获进展', (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: 1000 })
+  const dir = tmpDir('capture')
+  writeFileSync(join(dir, 'frame_000001.png'), 'previous run')
+  const log = join(dir, 'capture.log')
+  writeFileSync(log, slot)
+  const handle = watchFrames(
+    dir,
+    { stallGapMs: 45000, totalTimeoutMs: 360000, pollMs: 1000, heartbeatLogPath: log },
+    () => {}
+  )
+  t.after(() => handle.stop())
+  const tick = (ms: number) => t.mock.timers.tick(ms)
+  tick(1000)
+  tick(90000)
+  assert.equal(handle.snapshot().state, 'waiting-lock')
+  appendFileSync(log, '[INFO] [Render] Pipeline started {}\n')
+  tick(1000)
+  assert.equal(handle.snapshot().state, 'running')
+  for (let n = 1; n <= 5; n++) {
+    appendFileSync(log, capture(n).slice(0, 20))
+    tick(10000)
+    appendFileSync(log, capture(n).slice(20))
+    tick(20000)
+  }
+  assert.equal(handle.snapshot().killed, null)
+  assert.equal(handle.snapshot().heartbeatFrames, 5)
+  assert.equal(handle.snapshot().lastSignal, 'capture-progress')
+  assert.equal(handle.snapshot().waitingLockMs, 91000)
+  for (const s of [capture(5), capture(3), slot]) {
+    appendFileSync(log, s)
+    tick(15000)
+  }
+  assert.equal(handle.snapshot().killed, 'stall')
+})
+
+test('等待锁仍计总预算，释放后无帧也要检测静默', (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: 1000 })
+  for (const release of [true, false]) {
+    const dir = tmpDir('slot-' + release)
+    const log = join(dir, 'capture.log')
+    writeFileSync(log, slot)
+    const handle = watchFrames(
+      dir,
+      { stallGapMs: 45000, totalTimeoutMs: 80000, pollMs: 1000, heartbeatLogPath: log },
+      () => {}
+    )
+    t.mock.timers.tick(1000)
+    if (release) appendFileSync(log, '[INFO] [Render] Pipeline started {}\n')
+    t.mock.timers.tick(1000)
+    t.mock.timers.tick(release ? 46000 : 80000)
+    assert.equal(handle.snapshot().killed, release ? 'stall' : 'total-timeout')
+    handle.stop()
+  }
+})
+
+test('普通日志、无效帧数、非捕获阶段及回退的心跳不能伪造新进展', () => {
+  for (const s of [
+    '[Browser] ' + capture(10),
+    capture(1441),
+    capture(5.5),
+    capture(-1),
+    capture(6).replace('capture', 'compile')
+  ])
+    assert.equal(readHeartbeat(s).framesCompleted, null)
+  assert.equal(readHeartbeat(capture(314) + '[INFO] [Render:trace] {"framesCompleted":162}').framesCompleted, 314)
+})
+
 /**
  * 宿主进展正例：宿主是缓冲落盘（帧目录不动），但 trace 心跳在走。
  * 只喂「每 40ms 一条 [Render:trace] framesCompleted 递增」，帧目录永远空。

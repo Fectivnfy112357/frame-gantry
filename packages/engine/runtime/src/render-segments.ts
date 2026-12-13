@@ -1,5 +1,6 @@
 import {
   mkdirSync,
+  statSync,
   mkdtempSync,
   linkSync,
   copyFileSync,
@@ -8,7 +9,7 @@ import {
   writeFileSync,
   rmSync
 } from 'node:fs'
-import { digestOf, fingerprintPlanDigest } from '@framegantry/schema'
+import { digestOf, fingerprintPlanDigest, defaultTotalTimeoutMs, DEFAULT_THRESHOLDS } from '@framegantry/schema'
 import { join, basename, dirname } from 'node:path'
 import { scanFrames, scanFrameFiles } from './capture.ts'
 import type { FrameStageResult } from './index.ts'
@@ -60,6 +61,7 @@ export interface SegmentRenderOptions {
   /** 分段时按区间重建同源 argv（单一产源仍是 buildHyperframesArgv） */
   buildArgv?: (range: { startFrame: number; endFrame: number }) => string[]
   segments?: readonly SegmentPlanEntry[]
+  resume?: boolean
   /** B8 采集后端：只影响 alpha 预算的适用性，不改像素 */
   captureBackend?: 'alpha' | 'opaque'
   /** 调用者提供的访问日志（产品入口；缺省仍是 <outDir>/access.log，宿主不写就 needs-evidence） */
@@ -98,6 +100,7 @@ export interface LayerPassOutcome {
 export type SegmentLayerOutcomes = Partial<Record<CaptureLayerId, LayerPassOutcome>>
 
 export interface SegmentRunOutcome {
+  reused?: boolean
   index: number
   startFrame: number
   endFrame: number
@@ -132,6 +135,22 @@ export interface SegmentRenderOutput {
 }
 
 const pad = (n: number) => String(n).padStart(6, '0')
+
+export function assertCaptureComplete(stage: FrameStageResult) {
+  if (!stage.killed && stage.exitCode === 0 && stage.frames.count) return
+  const { killed, signal, exitCode, watch, stallGap, totalTimeoutMs } = stage
+  const logPath = stage.renderLog.path
+  throw Object.assign(new Error('E_ASSEMBLY_CAPTURE: ' + (killed ?? signal ?? 'exit ' + exitCode) + ' ' + logPath), {
+    code: 'E_ASSEMBLY_CAPTURE',
+    killed,
+    signal,
+    exitCode,
+    watch,
+    stallGap,
+    totalTimeoutMs,
+    logPath
+  })
+}
 
 /**
  * 合并日志要读哪些段日志：**从段明细派生**，与「这一段是重渲还是续用」无关。
@@ -236,7 +255,7 @@ async function renderLayerPasses(
 /**
  * 分段渲染。
  *
- * 每段落进自己的目录（`frames/seg-0000`），磁盘峰值因此只有一段；渲完再**硬链**成
+ * 每段落进自己的目录（`frames/seg-0000`），完整段留在盘上用于续渲；渲完再**硬链**成
  * 规范的 `frames/frame_%06d.png`（同一 inode，不额外占盘），让下游校验器与门禁看到的
  * 仍是「一个整片帧目录」——分段不改变任何判据的输入形态。
  * 硬链失败（跨设备/不支持）退回复制：宁可多占盘，也不让「分段」变成「渲不出来」。
@@ -253,6 +272,9 @@ async function renderSegmented(
   mkdirSync(framesDir, { recursive: true })
   const outcomes: SegmentRunOutcome[] = []
   const base = segments[0]?.start ?? 0
+  const totalTimeoutMs =
+    opts.totalTimeoutMs ?? plan.thresholds?.totalTimeoutMs ?? defaultTotalTimeoutMs(plan.durationFrames, plan.fps)
+  let remaining = totalTimeoutMs
   for (const seg of segments) {
     const dir = join(framesDir, 'seg-' + String(seg.index).padStart(4, '0'))
     mkdirSync(dir, { recursive: true })
@@ -262,15 +284,20 @@ async function renderSegmented(
     const metaPath = join(dir, 'segment.meta.json')
     const planDigest = digestOf({
       plan: fingerprintPlanDigest(plan),
+      workers: opts.workers,
+      envDrift: opts.envDrift,
+      captureBackend: opts.captureBackend ?? 'alpha',
       start: seg.start,
       end: seg.end,
       frames: seg.frames
     })
-    if (existsSync(metaPath)) {
+    if (opts.resume !== false && existsSync(metaPath) && existsSync(logPath) && statSync(logPath).size > 0) {
       try {
         const meta = JSON.parse(readFileSync(metaPath, 'utf8')) as {
           planDigest?: string
           credentialDigest?: string
+          logDigest?: string
+          frameDigest?: string
           frames?: number
           env?: FrameStageResult['renderEnv']
         }
@@ -300,7 +327,11 @@ async function renderSegmented(
           ...(layerPresent ? { layerPresent } : {}),
           ...(layerPlan ? { layerIds: layerPlan.layers } : {})
         })
-        if (verdict.reuse) {
+        if (
+          verdict.reuse &&
+          meta.logDigest === digestOf(readFileSync(logPath, 'utf8')) &&
+          meta.frameDigest === digestOf(scanFrames(dir).frameFileSha256)
+        ) {
           const files = scanFrameFiles(dir)
           const reusedLayers: SegmentLayerOutcomes = {}
           if (layerPlan) {
@@ -318,6 +349,7 @@ async function renderSegmented(
             }
           }
           outcomes.push({
+            reused: true,
             index: seg.index,
             startFrame: seg.start,
             endFrame: seg.end,
@@ -336,6 +368,15 @@ async function renderSegmented(
         // 元数据损坏：当作「没有落盘过」，重渲这一段（不猜）
       }
     }
+    // 旧完成凭据不能跨越本次失败。中止后只复用已验证的完整段。
+    rmSync(metaPath, { force: true })
+    if (remaining <= 0)
+      throw Object.assign(new Error('E_ASSEMBLY_CAPTURE: total-timeout before segment ' + seg.index), {
+        code: 'E_ASSEMBLY_CAPTURE',
+        killed: 'total-timeout',
+        segment: seg.index,
+        totalTimeoutMs
+      })
     const argv = withOutput(
       opts.buildArgv !== undefined ? opts.buildArgv({ startFrame: seg.start, endFrame: seg.end }) : opts.argv,
       dir
@@ -351,12 +392,18 @@ async function renderSegmented(
       argv,
       framesDir: dir,
       logPath,
+      startFrame: seg.start,
+      endFrame: seg.end,
       ...(opts.requestsLogPath ? { requestsLogPath: opts.requestsLogPath } : {}),
       ...(opts.stallGapMs !== undefined ? { stallGapMs: opts.stallGapMs } : {}),
       ...(opts.derivedStallGapMs !== undefined ? { derivedStallGapMs: opts.derivedStallGapMs } : {}),
-      ...(opts.totalTimeoutMs !== undefined ? { totalTimeoutMs: opts.totalTimeoutMs } : {}),
+      totalTimeoutMs: remaining,
       ...(opts.captureBackend ? { captureBackend: opts.captureBackend } : {})
     })
+    remaining -= result.durationMs
+    assertCaptureComplete(result)
+    if (!layerSequenceState(dir, seg.frames).complete)
+      throw new Error('E_SEGMENT_FRAME_COUNT: ' + dir + ' expected 1..' + seg.frames)
     const files = scanFrameFiles(dir)
     // 同一段的每一层都在这里抓齐（与整段同一批绝对帧）。
     const layerOutcomes = layerPlan
@@ -374,9 +421,11 @@ async function renderSegmented(
         {
           planDigest,
           credentialDigest,
+          logDigest: digestOf(readFileSync(logPath, 'utf8')),
+          frameDigest: digestOf(result.frames.frameFileSha256),
           start: seg.start,
           end: seg.end,
-          frames: seg.frames,
+          frames: files.length,
           ...(layerPlan && layerOutcomes
             ? {
                 layerPlanDigest: layerPlan.binding.layerPlanDigest,
@@ -426,13 +475,14 @@ async function renderSegmented(
   // 合并路径由**段明细**派生（不是「记着 push 过哪些」）：续渲段也有 logPath，
   // 只合并重渲段会让 framesCompleted 只含最后一段，日志类判据因证据缺失而假通过。
   const merged = segmentLogPaths(outcomes, existsSync)
-  const combined = merged.paths.map((p) => readFileSync(p, 'utf8')).join('')
+  const combined = merged.paths.map((p) => readFileSync(p, 'utf8')).join('\n')
   const logPath = join(opts.outDir, 'hyperframes.log')
   writeFileSync(logPath, combined)
   const assembled = scanFrames(framesDir)
   const requests = opts.requestsLogPath ? parseAccessLog(opts.requestsLogPath) : null
   const firstRun = outcomes[0] as SegmentRunOutcome
-  const metaEvents = parseRenderMeta(logPath)
+  const segmentEvents = outcomes.map((o) => parseRenderMeta(o.logPath))
+  const metaEvents = segmentEvents.flat()
   const logText = combined
   const reported = metaEvents.some((e) => typeof e.framesCompleted === 'number')
     ? {
@@ -450,16 +500,18 @@ async function renderSegmented(
     exitCode: outcomes.every((o) => o.killed === null) ? 0 : null,
     signal: null,
     durationMs: outcomes.reduce((a, o) => a + o.durationMs, 0),
+    totalTimeoutMs,
     killed: outcomes.find((o) => o.killed !== null)?.killed ?? null,
     waitingLockMs: outcomes.reduce((a, o) => a + o.waitingLockMs, 0),
     captureBackend: opts.captureBackend ?? 'alpha',
     stallGap: {
-      ms: opts.stallGapMs ?? opts.derivedStallGapMs ?? 45000,
+      ms: opts.stallGapMs ?? opts.derivedStallGapMs ?? plan.thresholds?.stallGapMs ?? DEFAULT_THRESHOLDS.stallGapMs,
       source:
         opts.stallGapMs !== undefined ? 'explicit' : opts.derivedStallGapMs !== undefined ? 'derived' : 'policy-default'
     },
-    timingObserved: computeTimingObserved(framesDir),
+    timingObserved: computeTimingObserved(framesDir, new Set(outcomes.map((o) => o.startFrame - base))),
     metaEvents,
+    segmentEventCounts: segmentEvents.map((events) => events.length),
     themeViolations: parseThemeViolations(logText),
     renderCounts: parseRenderCounts(logText),
     authoringDegraded: parseAuthoringDegraded(logText),

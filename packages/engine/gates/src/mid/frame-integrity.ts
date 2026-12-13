@@ -157,7 +157,27 @@ export const frameIntegrityGate: Gate = {
             continue
           }
           const activeFrames = Math.max(0, c.endFrame - c.startFrame)
-          if (rec.renders !== rec.draws || rec.renders < activeFrames) {
+          let missing: number | undefined
+          if (rec.frames) {
+            const covered = new Set(rec.frames)
+            for (let f = c.startFrame; f < c.endFrame; f++)
+              if (!covered.has(f)) {
+                missing = f
+                break
+              }
+          }
+          const detail =
+            rec.mismatchFrame !== undefined
+              ? ' mismatchFrame=' + rec.mismatchFrame
+              : missing !== undefined
+                ? ' missingFrame=' + missing
+                : ''
+          if (
+            rec.renders !== rec.draws ||
+            rec.renders < activeFrames ||
+            missing !== undefined ||
+            rec.mismatchFrame !== undefined
+          ) {
             out.push(
               makeVerdict({
                 gateId: 'G14',
@@ -166,8 +186,8 @@ export const frameIntegrityGate: Gate = {
                 objectKind: 'component',
                 objectId: c.instancePath,
                 field: 'renderCounts.renders',
-                current: 'renders=' + rec.renders + ' draws=' + rec.draws + ' activeFrames=' + activeFrames,
-                limit: 'renders === draws and renders >= activeFrames (one explicit render per frame)',
+                current: 'renders=' + rec.renders + ' draws=' + rec.draws + ' activeFrames=' + activeFrames + detail,
+                limit: 'one explicit render per drawn frame and coverage of every active frame',
                 remediation:
                   'call renderer.render() once inside every drawAt of ' +
                   c.instancePath +

@@ -9,6 +9,7 @@ import {
 } from '@framegantry/schema/internal/layers'
 import {
   buildHyperframesArgv,
+  assertCaptureComplete,
   renderArtifact as capture,
   scanFrames,
   scanFrameFiles,
@@ -66,8 +67,7 @@ export async function renderArtifact(...args: Parameters<typeof capture>) {
         })),
     ...layerOptions(binding, plan, opts, frames)
   })
-  if (result.first.killed || result.first.exitCode !== 0 || !result.first.frames.count)
-    throw new Error('E_ASSEMBLY_CAPTURE: ' + result.first.renderLog.path)
+  assertCaptureComplete(result.first)
   const fps = plan.fps
   let dir = result.exposure?.dir ?? frames
   if (binding && chain) {

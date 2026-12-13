@@ -449,7 +449,9 @@ function bootstrap(
     '  }',
     // f 可以是**小数帧时**（子帧页）。整数键的查表（相机轨）必须落到帧号，
     // 而 ctx 的 frameIndex / filmTime 保留真实时间——四舍五入会把子帧渲染成同一整数帧。
+    '  var pendingFrame = 0;',
     '  function drawAt(f) {',
+    '    if (!window.__renderSdk.ready || !window.__renderSdk.ready.ok) { pendingFrame = f; return; }',
     ...(subframe ? ['    /*FG_EXPOSURE_TIME*/'] : []),
     '    window.__renderSdk.frame = f;',
     '    var fk = Math.floor(f);',
@@ -458,25 +460,28 @@ function bootstrap(
     '      var active = f >= o.inst.s && f < o.inst.e;',
     '      o.el.style.visibility = active ? "visible" : "hidden";',
     '      if (!active) continue;',
-    '      o.draws++; o.vectors.forEach(function(draw){draw(f-o.inst.s)});',
+    '      o.draws++;',
     '      window.__renderSdk.drawCounts[o.inst.p] = o.draws;',
     '      try {',
-    '        o.c.drawAt(ctxFor(o, f));',
-    '      } catch (err) { console.error("drawAt failed", k, err && err.message); }',
+    '        o.vectors.forEach(function(draw){draw(f-o.inst.s)});',
+    '        if (o.c.drawAt !== undefined) o.c.drawAt(ctxFor(o, f));',
     // 盒体效果前提被违反时，这一帧不许出——静默空画面不能进成片。
     '      if (FATAL) throw FATAL;',
     // 位姿在组件 drawAt 之后、render 之前应用——声明的相机轨迹赢过组件自设的相机（压成一行，贴住宿主行数预算）。
     '      if (o.threeApi && CAMERA_TRACK) { var pz = CAMERA_TRACK[fk]; if (pz) { o.threeApi.camera.position.set(pz.position[0], pz.position[1], pz.position[2]); o.threeApi.camera.lookAt(pz.target[0], pz.target[1], pz.target[2]); if (typeof pz.fov === "number") { o.threeApi.camera.fov = pz.fov; o.threeApi.camera.updateProjectionMatrix(); } } }',
     '      if (o.threeApi) {',
-    '        try { o.threeApi.render(f - o.inst.s); } catch (err4) { console.error("three render failed", k, err4 && err4.message); }',
+    '        o.threeApi.render(f - o.inst.s);',
     '      }',
     '      if (o.pixiApi) {',
-    '        try { o.pixiApi.render(f - o.inst.s); } catch (errP2) { console.error("pixi render failed", k, errP2 && errP2.message); }',
+    '        o.pixiApi.render(f - o.inst.s);',
+    '      }',
+    '      } catch (err) {',
+    '        console.error("__renderSdk:draw-failed " + JSON.stringify({instance:k,frame:f,message:String(err && err.message || err)})); throw err;',
     '      }',
     '      if (o.threeApi || o.pixiApi) {',
     '        o.renders = window.__renderSdk.renderCounts[o.inst.p] || 0;',
-    // DET-007 的观测通道：每帧一行，运行期只保留最后一条（draws 与 renders 必须相等）
-    '        console.info("__renderSdk:render-count " + JSON.stringify({ instance: o.inst.p, draws: o.draws, renders: o.renders }));',
+    // 页内累计值只能在同一页对比。跨页覆盖用绝对帧，重复 seek 不增加覆盖。
+    '        console.info("__renderSdk:render-count " + JSON.stringify({ instance: o.inst.p, frame: f, draws: o.draws, renders: o.renders }));',
     '      }',
     '    }',
     '  }',
@@ -599,7 +604,7 @@ function bootstrap(
   lines.push('    }')
   // 首帧画完立刻用**实际渲染出的文本**验字形覆盖（浏览器自己的字体引擎判），
   // 缺字不静默交给兜底字体；没有声明字体时这一步不执行。
-  lines.push('    drawAt(0);')
+  lines.push('    drawAt(pendingFrame);')
   // 字形检查只读排版结果。首帧纳入就绪承诺，后续变化由 DOM 观察者检查，不向时间线反馈测量值。
   if (fontFacts.length) lines.push('    __fgWatchFonts();')
   lines.push('    return true;')

@@ -1,4 +1,4 @@
-import { SdkError, DEFAULT_THRESHOLDS, RefuseError } from '@framegantry/schema'
+import { SdkError, DEFAULT_THRESHOLDS, defaultTotalTimeoutMs, RefuseError } from '@framegantry/schema'
 import { statSync, statfsSync, mkdirSync, readFileSync, existsSync, writeFileSync, copyFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import type {
@@ -72,6 +72,8 @@ export interface FrameStageResult {
   signal: NodeJS.Signals | null
   durationMs: number
   killed: 'stall' | 'total-timeout' | null
+  watch?: import('./watchdog.ts').WatchSnapshot
+  totalTimeoutMs?: number
   /** 等锁时长：报告字段，不是 verdict —— 等锁不产生 STALL-GAP */
   waitingLockMs: number
   /** 本次用的采集后端：结构化字段，不靠 grep 文本 */
@@ -81,6 +83,8 @@ export interface FrameStageResult {
   timingReported?: TimingReported
   timingObserved?: ReturnType<typeof computeTimingObserved>
   metaEvents: ReturnType<typeof parseRenderMeta>
+  /** 每段独立日志的事件边界，用于核对各自的宿主编译页面。 */
+  segmentEventCounts?: number[]
   themeViolations: Array<{ instance: string; token: string }> | null
   /** DET-007 的观测值；null = 通道缺失（不得当 0） */
   renderCounts: Record<string, RenderCountRecord> | null
@@ -132,7 +136,7 @@ export async function renderFrames(
   const bp = resolveBrowserExecutable(env)
   // 显式值 > 推导值 > 45000 回退。三者都留痕在结果里（报告要能回答「这个 45s 是怎么来的」）。
   const stallGap = {
-    ms: opts.stallGapMs ?? opts.derivedStallGapMs ?? 45000,
+    ms: opts.stallGapMs ?? opts.derivedStallGapMs ?? plan.thresholds?.stallGapMs ?? DEFAULT_THRESHOLDS.stallGapMs,
     source: (opts.stallGapMs !== undefined
       ? 'explicit'
       : opts.derivedStallGapMs !== undefined
@@ -150,6 +154,8 @@ export async function renderFrames(
     usableBytes:
       volume.bavail * volume.bsize * Number(plan.thresholds?.diskSafetyFactor ?? DEFAULT_THRESHOLDS.diskSafetyFactor)
   }
+  const totalTimeoutMs =
+    opts.totalTimeoutMs ?? plan.thresholds?.totalTimeoutMs ?? defaultTotalTimeoutMs(plan.durationFrames, plan.fps)
   const driver = await spawnHyperframes(argv, {
     binPath: opts.binPath,
     cwd: dirname(artifact.entry),
@@ -157,7 +163,7 @@ export async function renderFrames(
     framesDir: opts.framesDir,
     firstFrameBudget,
     stallGapMs: stallGap.ms,
-    totalTimeoutMs: opts.totalTimeoutMs ?? 600000
+    totalTimeoutMs
   })
 
   const firstPng = join(opts.framesDir, 'frame_000001.png')
@@ -225,6 +231,8 @@ export async function renderFrames(
     signal: driver.signal,
     durationMs: driver.durationMs,
     killed: driver.killed,
+    watch: driver.watch,
+    totalTimeoutMs,
     waitingLockMs: driver.waitingLockMs,
     captureBackend,
     stallGap,

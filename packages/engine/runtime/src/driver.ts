@@ -66,17 +66,18 @@ export function spawnHyperframes(argv: string[], opts: DriverOptions): Promise<D
     })
     child.on('close', (code, signal) => {
       watch.stop()
-      log.end()
       const snap = watch.snapshot()
-      resolve({
-        exitCode: code,
-        signal: signal as NodeJS.Signals | null,
-        durationMs: Date.now() - startedAt,
-        killed,
-        logPath: opts.logPath,
-        waitingLockMs: snap.waitingLockMs,
-        watch: snap
-      })
+      log.end(() =>
+        resolve({
+          exitCode: code,
+          signal: signal as NodeJS.Signals | null,
+          durationMs: Date.now() - startedAt,
+          killed,
+          logPath: opts.logPath,
+          waitingLockMs: snap.waitingLockMs,
+          watch: snap
+        })
+      )
     })
   })
 }

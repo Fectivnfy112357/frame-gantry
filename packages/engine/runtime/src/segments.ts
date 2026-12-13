@@ -156,7 +156,9 @@ export function planSegments(
       ...(technical ? { technical } : {})
     })
   }
-  const budget = opts.frameBudget !== undefined && opts.frameBudget > 0 ? Math.floor(opts.frameBudget) : null
+  if (opts.frameBudget !== undefined && opts.frameBudget > 0 && !Number.isSafeInteger(opts.frameBudget))
+    throw new SegmentError('E_SEGMENT_RANGE', { message: 'frameBudget must be an integer' })
+  const budget = opts.frameBudget !== undefined && opts.frameBudget > 0 ? opts.frameBudget : null
   for (const r of declared) {
     if (budget === null) {
       push(r.start, r.end)

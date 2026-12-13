@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { runGates } from '@framegantry/gates'
 import { registerAllGates } from '@framegantry/gates/all'
+import { parseRenderCounts } from '@framegantry/runtime'
 import type { GateContext } from '@framegantry/gates'
 
 /**
@@ -11,6 +12,32 @@ import type { GateContext } from '@framegantry/gates'
  */
 
 registerAllGates()
+
+test('交错页面的重复 seek 不得填补缺帧或覆盖其他页面的绘制失败', async () => {
+  for (const [frames, expected] of [
+    [[0, 2, 0, 3, 1], null],
+    [[0, 2, 0, 3, 4], 'missingFrame=1'],
+    [[0, 2, 0, 3, 1, 2], 'mismatchFrame=2']
+  ] as const) {
+    const log = frames
+      .map(
+        (frame, i) =>
+          '[Browser] __renderSdk:render-count ' +
+          JSON.stringify({ instance: 'main', frame, draws: 1, renders: i === 1 && frames.length === 6 ? 0 : 1 })
+      )
+      .join('\n')
+    const counts = parseRenderCounts(log)
+    const vs = await runGates('M', ctxFor(counts, true))
+    const hit = vs.find((v) => v.ruleId === 'G14/DET-007-PER-FRAME-RENDER')
+    if (expected === null) {
+      assert.equal(counts!.main!.renders, 4)
+      assert.equal(hit, undefined)
+    } else {
+      assert.equal(hit?.status, 'block')
+      assert.ok(hit?.current?.includes(expected))
+    }
+  }
+})
 
 function ctxFor(renderCounts: unknown, perFrameRender: boolean): GateContext {
   const plan = {

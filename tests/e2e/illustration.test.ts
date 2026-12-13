@@ -92,6 +92,26 @@ test('拱廊、晶体虹膜与自适应采样经真实 Pixi 挂载保持 Node �
     alignment: 'left'
   })
 })
+test('挂载成功后绘制异常保留实例和帧号，不能用已写出的 PNG 冒充成功', async () => {
+  const { cwd, root } = fixture(
+    { subject: 'eye', width: 128, height: 128 },
+    'export default {mount(){}, drawAt(){throw new Error("missing pose")}}'
+  )
+  const doc = JSON.parse(readFileSync(join(cwd, 'assembly.json'), 'utf8'))
+  const themeId = doc.theme.base
+  const scene = await compileAssembly(doc, {
+    root: cwd,
+    toolchainRoot: root,
+    themeId,
+    theme: loadTheme(cwd, themeId, root),
+    outDir: join(cwd, 'render')
+  })
+  await assert.rejects(runAssembly(scene, { totalTimeoutMs: 180000 }), {
+    code: 'E_COMPONENT_DRAW',
+    cause: { instance: 'figure', frame: 0, message: 'missing pose' }
+  })
+})
+
 test('无检查预览拒绝非法透明度的挂载失败，合法纯黑画面可读回', async () => {
   for (const opacity of [2, 1]) {
     const { cwd, root } = fixture(
