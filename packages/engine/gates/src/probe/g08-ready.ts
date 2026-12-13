@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import { makeVerdict } from '../index.ts'
 import type { Gate, GateContext } from '../index.ts'
 
@@ -19,7 +20,7 @@ export const g08: Gate = {
           current: 'absent',
           limit: 'ProbeReport',
           remediation: 'run the probe entry so readiness can be judged',
-          evidence: 'out/probe/report.json',
+          evidence: join(ctx.workDir, 'probe.json'),
           stage: 'C',
           inputTrust: ['X'],
           semantic: 'F2'
@@ -39,7 +40,7 @@ export const g08: Gate = {
           limit: 'fonts.ready resolved within readinessTimeoutMs',
           remediation:
             'raise readinessTimeoutMs or reduce asset weight; the probe timed out so nothing can be concluded',
-          evidence: 'out/probe/report.json#/timedOut',
+          evidence: join(ctx.workDir, 'probe.json') + '#/timedOut',
           stage: 'C',
           inputTrust: ['X'],
           semantic: 'F2'
@@ -60,7 +61,7 @@ export const g08: Gate = {
           current: 'checkOk=' + String(f.checkOk) + ' status=' + f.status,
           limit: 'checkOk=true and status=loaded',
           remediation: 'ship the font file referenced by the theme and await document.fonts.ready in mount()',
-          evidence: 'out/probe/report.json#/fonts/families',
+          evidence: join(ctx.workDir, 'probe.json') + '#/fonts/families',
           measuredBy: 'chrome@' + p.chromeVersion,
           stage: 'C',
           inputTrust: ['X']
@@ -79,7 +80,7 @@ export const g08: Gate = {
           current: 'not resolved',
           limit: 'resolved within readinessTimeoutMs',
           remediation: 'await document.fonts.ready in mount() and reduce blocking font weight',
-          evidence: 'out/probe/report.json#/fonts',
+          evidence: join(ctx.workDir, 'probe.json') + '#/fonts',
           measuredBy: 'chrome@' + p.chromeVersion,
           stage: 'C',
           inputTrust: ['X']
@@ -99,7 +100,7 @@ export const g08: Gate = {
           current: r.error ?? 'unresolved after ' + r.ms + 'ms',
           limit: 'resolved',
           remediation: 'resolve window.__ready after mount completes, or set drawContract.awaitReady=false',
-          evidence: 'out/probe/report.json#/readyPromises',
+          evidence: join(ctx.workDir, 'probe.json') + '#/readyPromises',
           stage: 'C',
           inputTrust: ['X']
         })
@@ -118,7 +119,7 @@ export const g08: Gate = {
           current: '0',
           limit: '> 0',
           remediation: 'fix the image path or remove the element',
-          evidence: 'out/probe/report.json#/images',
+          evidence: join(ctx.workDir, 'probe.json') + '#/images',
           stage: 'C',
           inputTrust: ['X']
         })
@@ -134,7 +135,7 @@ export const g08: Gate = {
           objectId: 'resources',
           current: p.pendingRequests.length + ' pending',
           limit: '0 pending after readiness',
-          evidence: 'out/probe/report.json#/pendingRequests',
+          evidence: join(ctx.workDir, 'probe.json') + '#/pendingRequests',
           stage: 'C',
           inputTrust: ['X']
         })

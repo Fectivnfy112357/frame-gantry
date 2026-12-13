@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import { resolveTheme } from '@framegantry/compiler'
 import { loadTheme } from '../pre/g03-theme.ts'
 import { manifestKey } from '@framegantry/schema'
-import { projectColor, regionColorStats, tokenToRgb } from '@framegantry/validator'
+import { regionSampleKey, sampleFrames, projectColor, regionColorStats, tokenToRgb } from '@framegantry/validator'
 import { makeVerdict } from '../index.ts'
 import { colorDecision } from '../thresholds-policy.ts'
 import type { Gate, GateContext } from '../index.ts'
@@ -55,7 +55,7 @@ export const g20: Gate = {
               ruleId: 'G20/COL-NOTJUDGED-MISSING',
               status: 'block',
               objectKind: 'component',
-              objectId: c.id + '@' + c.version,
+              objectId: c.instancePath,
               field: 'acceptance.colorDeviation.sampleRegions.expect',
               current: 'absent',
               limit: 'solid|ramp|palette|effect|notJudged',
@@ -75,7 +75,7 @@ export const g20: Gate = {
                 ruleId: 'G20/COL-NOTJUDGED-MISSING',
                 status: 'block',
                 objectKind: 'component',
-                objectId: c.id + '@' + c.version,
+                objectId: c.instancePath,
                 field: 'expect.reason',
                 current: 'absent',
                 limit: 'non-empty reason',
@@ -120,7 +120,7 @@ export const g20: Gate = {
               ruleId: 'G20/COL-KIND-UNSUPPORTED',
               status: 'needs-threshold',
               objectKind: 'component',
-              objectId: c.id + '@' + c.version,
+              objectId: c.instancePath,
               field: 'expect.kind',
               current: r.expect.kind,
               limit: 'explicit project color tolerance',
@@ -134,9 +134,7 @@ export const g20: Gate = {
           )
           continue
         }
-        const required = Array.from({ length: c.endFrame - c.startFrame }, (_, i) => c.startFrame + i).filter(
-          (f) => !Array.isArray(r.frames) || r.frames.includes(f)
-        )
+        const required = sampleFrames(c.startFrame, c.endFrame, r.frames)
         if (r.expect.kind === 'effect') {
           // ① 区域必须完全落在合成画面内。越界区域会被像素扫描夹到边缘（可能只剩一个像素），
           //    夹完再判等于把「声明越界」悄悄换成「一个更小的区域」，判据就失去意义。
@@ -154,7 +152,7 @@ export const g20: Gate = {
                 ruleId: 'G20/COL-EFFECT-BOUNDS',
                 status: 'block',
                 objectKind: 'component',
-                objectId: c.id + '@' + c.version,
+                objectId: c.instancePath,
                 field: 'acceptance.colorDeviation.sampleRegions[' + r.id + '].rect',
                 current:
                   r.rect.x +
@@ -185,7 +183,7 @@ export const g20: Gate = {
                 ruleId: 'G20/COL-NO-EVIDENCE',
                 status: 'needs-evidence',
                 objectKind: 'component',
-                objectId: c.id + '@' + c.version,
+                objectId: c.instancePath,
                 field: 'acceptance.colorDeviation.sampleRegions[' + r.id + '].frames',
                 current: 'empty sample frame set',
                 limit: 'at least one sampled frame, or frames="all"',
@@ -199,7 +197,7 @@ export const g20: Gate = {
             continue
           }
           // ③ 取区域统计（单遍扫描给出）。缺统计 = 没有观测通道：既不判死也不默认通过。
-          const key = c.id + '@' + c.version + '#' + r.id
+          const key = regionSampleKey(c.instancePath, r.id)
           const agg = ctx.regionStats?.find((x) => x.key === key)
           if (
             !agg ||
@@ -213,7 +211,7 @@ export const g20: Gate = {
                 ruleId: 'G20/COL-NO-EVIDENCE',
                 status: 'needs-evidence',
                 objectKind: 'component',
-                objectId: c.id + '@' + c.version,
+                objectId: c.instancePath,
                 field: 'regionStats[' + r.id + ']',
                 current: 'no region statistics for this region',
                 limit: 'a scan that produced per-region content statistics',
@@ -235,7 +233,7 @@ export const g20: Gate = {
                 ruleId: 'G20/COL-EFFECT-EMPTY',
                 status: 'block',
                 objectKind: 'component',
-                objectId: c.id + '@' + c.version,
+                objectId: c.instancePath,
                 field: 'expect.kind',
                 current:
                   'region stays black over ' +
@@ -264,7 +262,7 @@ export const g20: Gate = {
               ruleId: 'G20/COL-TOKEN',
               status: 'block',
               objectKind: 'component',
-              objectId: c.id + '@' + c.version,
+              objectId: c.instancePath,
               field: 'expect.token',
               current: r.expect.token,
               limit: 'a resolved token with a parseable colour',
@@ -280,7 +278,7 @@ export const g20: Gate = {
         const frames = (ctx.frameStats ?? []).filter((s) => s.frame >= c.startFrame && s.frame < c.endFrame)
         // 优先用单遍扫描给出的区域统计（同一帧不再解两次）；没有时退化到逐帧读 PNG
         let worst: { frame: number; ratio: number; meanDelta: number } | null = null
-        const key = c.id + '@' + c.version + '#' + r.id
+        const key = regionSampleKey(c.instancePath, r.id)
         const agg = ctx.regionStats?.find((x) => x.key === key)
         if (agg && agg.framesJudged === required.length && required.length > 0) {
           worst = { frame: agg.worstFrame, ratio: agg.worstRatio, meanDelta: agg.worstMeanDelta }
@@ -328,7 +326,7 @@ export const g20: Gate = {
               ruleId: 'G20/COL-SOLID',
               status: 'block',
               objectKind: 'component',
-              objectId: c.id + '@' + c.version,
+              objectId: c.instancePath,
               field: 'acceptance.colorDeviation.sampleRegions[' + r.id + '].expect',
               current:
                 'worst frame ' +

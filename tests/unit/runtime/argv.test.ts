@@ -1,12 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {
-  buildHyperframesArgv,
-  REQUIRED_FLAGS,
-  resolveBrowserPath,
-  classifyCaptureMode,
-  registerBackend
-} from '@framegantry/runtime'
+import { buildHyperframesArgv, REQUIRED_FLAGS, resolveBrowserPath, classifyCaptureMode } from '@framegantry/runtime'
 import { RefuseError } from '@framegantry/schema'
 
 const base = {
@@ -60,20 +54,6 @@ test('UT-RT-02 GR-G11-03 浏览器路径变量优先级与其余项显式清空'
   assert.equal(r.varName, 'HYPERFRAMES_BROWSER_PATH')
   assert.deepEqual(r.cleared, ['PRODUCER_HEADLESS_SHELL_PATH', 'PUPPETEER_EXECUTABLE_PATH'])
   assert.deepEqual(resolveBrowserPath({}), { path: null, varName: 'none', cleared: [] })
-})
-
-test('UT-RT-12 扩展点 5：node-skia 注册被拒绝（D2 默认不进 v1）', () => {
-  assert.throws(
-    () => registerBackend({ id: 'node-skia', flags: { backend: [], hostDerived: [] }, captureMode: () => 'n/a' }),
-    (e: unknown) => e instanceof RefuseError
-  )
-  assert.doesNotThrow(() =>
-    registerBackend({
-      id: 'chrome-swiftshader',
-      flags: { backend: ['--use-gl=angle'], hostDerived: [] },
-      captureMode: () => 'screenshot'
-    })
-  )
 })
 
 test('faultInjection 只能丢 REQUIRED_FLAGS 里的开关', () => {

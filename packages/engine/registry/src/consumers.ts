@@ -14,11 +14,11 @@ export interface ConsumerEntry {
 }
 
 export const MANIFEST_CONSUMERS: ReadonlyArray<ConsumerEntry> = [
-  { field: 'manifestVersion', consumers: ['G1/SCHEMA-VERSION', 'G30/PUB-VERSION-BREAK'] },
-  { field: 'id', consumers: ['G4/COMP-IDENTITY', 'G23/ATTR', 'G25/PUB-INDEX'] },
-  { field: 'version', consumers: ['G4/COMP-IDENTITY', 'G23/ATTR', 'G25/PUB-INDEX'] },
+  { field: 'manifestVersion', consumers: ['G30/PUB-VERSION-BREAK'] },
+  { field: 'id', consumers: ['G4/COMP-ID-UNRESOLVED', 'G23/ATTR', 'G25/PUB-INDEX'] },
+  { field: 'version', consumers: ['G4/COMP-ID-UNRESOLVED', 'G23/ATTR', 'G25/PUB-INDEX'] },
   { field: 'granularity', consumers: ['G4/COMP-NESTING', 'G2/SLOT', 'G25/PUB-INDEX'] },
-  { field: 'modality', consumers: ['G11b/BACKEND-SELECT', 'G25/PUB-INDEX'] },
+  { field: 'modality', consumers: ['G11/ENV', 'G25/PUB-INDEX'] },
   { field: 'inputs[]', consumers: ['G2/SLOT'] },
   { field: 'inputs[].name', consumers: ['G2/SLOT-REQUIRED', 'G2/SLOT-TYPE'] },
   { field: 'inputs[].type', consumers: ['G2/SLOT-TYPE'] },
@@ -32,11 +32,11 @@ export const MANIFEST_CONSUMERS: ReadonlyArray<ConsumerEntry> = [
   { field: 'children.allowedGranularity[]', consumers: ['G4/COMP-NESTING'] },
   { field: 'children.min', consumers: ['G4/COMP-CHILDREN-COUNT'] },
   { field: 'children.max', consumers: ['G4/COMP-CHILDREN-COUNT'] },
-  { field: 'themeTokens.consumes[]', consumers: ['G3/THEME-CONSUMES', 'G29/PUB-THEME-LITERAL'] },
+  { field: 'themeTokens.consumes[]', consumers: ['G3/THEME-UNRESOLVED', 'G29/PUB-THEME-LITERAL'] },
   { field: 'themeTokens.optional[]', consumers: ['G3/THEME-UNRESOLVED'] },
   { field: 'assets[]', consumers: ['G5/ASSET'] },
-  { field: 'assets[].path', consumers: ['G5/ASSET-PATH', 'G25/PUB-INDEX'] },
-  { field: 'assets[].sha256', consumers: ['G5/ASSET-DIGEST'] },
+  { field: 'assets[].path', consumers: ['G5/ASSET-MISSING', 'G25/PUB-INDEX'] },
+  { field: 'assets[].sha256', consumers: ['G5/ASSET-HASH'] },
   { field: 'assets[].bytes', consumers: ['G5/ASSET-BYTES', 'G25/PUB-INDEX'] },
   { field: 'assets[].required', consumers: ['G9/REF-DECLARED-UNUSED'] },
   { field: 'assets[].kind', consumers: ['G5/ASSET-KIND', 'compiler/planAssets', 'fingerprint.assetDigest'] },
@@ -52,19 +52,19 @@ export const MANIFEST_CONSUMERS: ReadonlyArray<ConsumerEntry> = [
   { field: 'timing.ease[]', consumers: ['G4/TIMING-EASE'] },
   { field: 'randomness.usesSeed', consumers: ['G14/FRM-DETERMINISM', 'fingerprint.seed'] },
   { field: 'randomness.notes', consumers: ['G14/FRM-DETERMINISM(记录项)'] },
-  { field: 'acceptance', consumers: ['G18/DFR', 'G20/COL-REGION'] },
+  { field: 'acceptance', consumers: ['G18/DFR', 'G20/COL'] },
   { field: 'acceptance.maxStillFrames', consumers: ['G18/DFR'] },
   { field: 'acceptance.blackFrameAllowed', consumers: ['G18/BLK'] },
   { field: 'acceptance.readyTimeoutMs', consumers: ['G8/READY-TIMEOUT'] },
-  { field: 'acceptance.colorDeviation.sampleRegions[]', consumers: ['G20/COL-REGION'] },
-  { field: 'acceptance.colorDeviation.sampleRegions[].id', consumers: ['G20/COL-REGION'] },
-  { field: 'acceptance.colorDeviation.sampleRegions[].frames', consumers: ['G20/COL-FRAMES'] },
-  { field: 'acceptance.colorDeviation.sampleRegions[].frames[]', consumers: ['G20/COL-FRAMES'] },
-  { field: 'acceptance.colorDeviation.sampleRegions[].rect', consumers: ['G20/COL-RECT'] },
-  { field: 'acceptance.colorDeviation.sampleRegions[].rect.x', consumers: ['G20/COL-RECT'] },
-  { field: 'acceptance.colorDeviation.sampleRegions[].rect.y', consumers: ['G20/COL-RECT'] },
-  { field: 'acceptance.colorDeviation.sampleRegions[].rect.width', consumers: ['G20/COL-RECT'] },
-  { field: 'acceptance.colorDeviation.sampleRegions[].rect.height', consumers: ['G20/COL-RECT'] },
+  { field: 'acceptance.colorDeviation.sampleRegions[]', consumers: ['G20/COL'] },
+  { field: 'acceptance.colorDeviation.sampleRegions[].id', consumers: ['G20/COL'] },
+  { field: 'acceptance.colorDeviation.sampleRegions[].frames', consumers: ['G20/COL-NO-EVIDENCE'] },
+  { field: 'acceptance.colorDeviation.sampleRegions[].frames[]', consumers: ['G20/COL-NO-EVIDENCE'] },
+  { field: 'acceptance.colorDeviation.sampleRegions[].rect', consumers: ['G20/COL-EFFECT-BOUNDS'] },
+  { field: 'acceptance.colorDeviation.sampleRegions[].rect.x', consumers: ['G20/COL-EFFECT-BOUNDS'] },
+  { field: 'acceptance.colorDeviation.sampleRegions[].rect.y', consumers: ['G20/COL-EFFECT-BOUNDS'] },
+  { field: 'acceptance.colorDeviation.sampleRegions[].rect.width', consumers: ['G20/COL-EFFECT-BOUNDS'] },
+  { field: 'acceptance.colorDeviation.sampleRegions[].rect.height', consumers: ['G20/COL-EFFECT-BOUNDS'] },
   { field: 'acceptance.colorDeviation.sampleRegions[].expect', consumers: ['G20/COL-KIND'] },
   { field: 'acceptance.colorDeviation.sampleRegions[].expect.kind', consumers: ['G20/COL-KIND', 'G25/PUB-ACCEPTANCE'] },
   { field: 'acceptance.colorDeviation.sampleRegions[].expect.token', consumers: ['G20/COL-SOLID'] },
@@ -73,19 +73,17 @@ export const MANIFEST_CONSUMERS: ReadonlyArray<ConsumerEntry> = [
   { field: 'acceptance.colorDeviation.sampleRegions[].expect.tokens[]', consumers: ['G20/COL-PROJECT'] },
   { field: 'acceptance.colorDeviation.sampleRegions[].expect.maxOutOfPalette', consumers: ['G20/COL-PROJECT'] },
   { field: 'acceptance.colorDeviation.sampleRegions[].expect.reason', consumers: ['G20/COL-NOTJUDGED-REASON'] },
-  { field: 'acceptance.colorDeviation.maxDelta', consumers: ['G20/COL-THRESHOLD'] },
-  { field: 'acceptance.colorDeviation.space', consumers: ['G20/COL-SPACE'] },
-  { field: 'acceptance.colorDeviation.metric', consumers: ['G20/COL-METRIC'] },
-  { field: 'capabilities.requiresWebGL', consumers: ['G11b/WEBGL', 'plan.envRequirement'] },
-  { field: 'capabilities.requiresThree', consumers: ['G11b/THREE', 'plan.envRequirement'] },
-  { field: 'capabilities.requiresPixi', consumers: ['G11b/PIXI', 'plan.envRequirement'] },
+  { field: 'acceptance.colorDeviation.maxDelta', consumers: ['G20/COL-SOLID'] },
+  { field: 'acceptance.colorDeviation.space', consumers: ['G20/COL-SOLID'] },
+  { field: 'acceptance.colorDeviation.metric', consumers: ['G20/COL-SOLID'] },
+  { field: 'capabilities.requiresWebGL', consumers: ['G11/ENV-WEBGL-FAIL', 'plan.envRequirement'] },
+  { field: 'capabilities.requiresThree', consumers: ['plan.envRequirement'] },
+  { field: 'capabilities.requiresPixi', consumers: ['plan.envRequirement'] },
   { field: 'capabilities.perFrameRender', consumers: ['G14/FRM'] },
-  { field: 'drawContract.perFrameRender', consumers: ['G14/FRM-DRAW'] },
+  { field: 'drawContract.perFrameRender', consumers: ['G14/DET-007-PER-FRAME-RENDER'] },
   { field: 'drawContract.awaitReady', consumers: ['G8/READY'] },
   { field: 'drawContract.deterministic', consumers: ['G14/FRM-DETERMINISM'] },
   { field: 'failureHints', consumers: ['failureHints'] },
-  // manifest 1.2.0 新增两个字段：消费方分别在 P2（编译期缩放注入）与 P4（槽绑定校验 + 指纹）
-  // 落地，现阶段如实登记为 missing（见下方 UNRESOLVED_GATE_CRITERIA），不写幻影消费方。
   // 与 children 的分工是硬边界：槽是命名引用，不建实例、不成树（设计稿 §5.8）。
   { field: 'layout', consumers: ['compiler/renderHostHtml'] },
   { field: 'layout.designWidth', consumers: ['compiler/renderHostHtml'] },
@@ -156,22 +154,7 @@ export function checkFieldConsumers(m: Record<string, unknown>): ConsumerViolati
   return out
 }
 
-/**
- * 消费方字符串必须落到「真实规则或符号」上（§14 的反自证要求）。
- *
- * 只查「字段在表里」等于允许随便写一个字符串满足 G25②：登记表是自报，没有第二处复核。
- * 这里按前缀把字符串解析到具体命名空间，逐个核对它是否真的存在：
- *   - `G<编号>/<子判据>`  → 编号必须在 packages/engine/gates/src/registry.ts 的 GATE_IDS 里；
- *                            子判据必须是**实际发出的 ruleId**（精确相等或同族前缀），
- *                            或在 UNRESOLVED_GATE_CRITERIA 里逐条登记并写明理由；
- *   - `plan.<字段>`         → 必须在 planSchema 的顶层字段里；
- *   - `fingerprint.<字段>`  → 必须在 FINGERPRINT_FIELDS 里；
- *   - `compiler/<符号>`    → 必须在 packages/engine/compiler 的源码里出现（词边界）；
- *   - 其它形态              → 必须在仓库语料里逐字出现（规则 id 或标识符）。
- * 语料排除本文件自身：表的文字不能证明表里的东西存在。
- *
- * 登记表只保留别名和同一判据的不同侧面，缺少消费方由测试阻断。
- */
+/** 门禁引用仅接受实际发出的规则名或同族前缀。 */
 const GATE_REF = /^G\d+[a-z]?\//
 // 语料不含 tests：测试里的字符串（尤其是本校验自己的反例）不能证明消费方在产物里真实存在
 const CORPUS_DIRS = ['packages/engine', 'packages/sdk', 'components', 'src/tooling']
@@ -186,113 +169,6 @@ interface ResolveContext {
   corpus: string
   compilerCorpus: string
 }
-
-/**
- * 「子判据名找不到同名 ruleId」的登记表（如实登记，不是放行）。
- *
- * 每条都要写清它是哪一种情况：
- *  - alias：该方面由另一个 ruleId 发出（例：G5/ASSET-DIGEST → G5/ASSET-HASH）；
- *  - aspect：门禁读取该字段，但裁决以同一门的另一条 ruleId 发出；
- *  - missing：字段被登记成有消费方，但实现里**没有对应判据**（缺口，不得当成已消费）。
- * missing 的条目是这篇表自己的欠账清单，改动实现把缺口补上后要把条目删掉
- * （测试会判「已能解析却仍登记」为过期登记）。
- */
-export type CriterionGapKind = 'alias' | 'aspect' | 'missing'
-export interface CriterionGapEntry {
-  gate: string
-  criterion: string
-  kind: CriterionGapKind
-  why: string
-}
-
-export const UNRESOLVED_GATE_CRITERIA: ReadonlyArray<CriterionGapEntry> = [
-  {
-    gate: 'G1',
-    criterion: 'SCHEMA-VERSION',
-    kind: 'aspect',
-    why: 'G1 emits SCHEMA-FIELD/DIM/FPS/DURATION; manifest/plan version compatibility is judged by G30/PUB-VERSION-BREAK'
-  },
-  {
-    gate: 'G4',
-    criterion: 'COMP-IDENTITY',
-    kind: 'aspect',
-    why: 'identity resolution is emitted as G4/COMP-ID-UNRESOLVED; there is no separate COMP-IDENTITY verdict'
-  },
-  {
-    gate: 'G11b',
-    criterion: 'BACKEND-SELECT',
-    kind: 'aspect',
-    why: 'G11b verdicts are emitted under G11/ENV-* (mode/backend/flags); no BACKEND-SELECT rule id'
-  },
-  {
-    gate: 'G11b',
-    criterion: 'WEBGL',
-    kind: 'aspect',
-    why: 'WebGL availability is judged by the probe and emitted as G11/ENV-WEBGL-FAIL, not under the G11b segment id'
-  },
-  {
-    gate: 'G11b',
-    criterion: 'THREE',
-    kind: 'aspect',
-    why: 'three capability is read through plan.envRequirement; the backend verdict is emitted as G11/ENV-*'
-  },
-  {
-    gate: 'G11b',
-    criterion: 'PIXI',
-    kind: 'aspect',
-    why: 'pixi capability is read through plan.envRequirement; the backend verdict is emitted as G11/ENV-*'
-  },
-  {
-    gate: 'G3',
-    criterion: 'THEME-CONSUMES',
-    kind: 'aspect',
-    why: 'consumes membership is judged and emitted as G3/THEME-UNRESOLVED'
-  },
-  { gate: 'G5', criterion: 'ASSET-PATH', kind: 'aspect', why: 'path existence is emitted as G5/ASSET-MISSING' },
-  { gate: 'G5', criterion: 'ASSET-DIGEST', kind: 'alias', why: 'sha256 mismatch is emitted as G5/ASSET-HASH' },
-  {
-    gate: 'G20',
-    criterion: 'COL-REGION',
-    kind: 'aspect',
-    why: 'G20 reads sampleRegions and emits COL-NOTJUDGED-MISSING / COL-EFFECT-BOUNDS / COL-SOLID; COL-REGION is an aspect label'
-  },
-  {
-    gate: 'G20',
-    criterion: 'COL-FRAMES',
-    kind: 'aspect',
-    why: 'sampled frames feed the scan; the empty-set case is emitted as G20/COL-NO-EVIDENCE'
-  },
-  {
-    gate: 'G20',
-    criterion: 'COL-RECT',
-    kind: 'aspect',
-    why: 'rect bounds are judged inside G20/COL-EFFECT-BOUNDS (effect) and the solid scan; no COL-RECT id'
-  },
-  {
-    gate: 'G20',
-    criterion: 'COL-SPACE',
-    kind: 'aspect',
-    why: 'space is fixed to srgb in the solid scan; no separate verdict'
-  },
-  {
-    gate: 'G20',
-    criterion: 'COL-METRIC',
-    kind: 'aspect',
-    why: 'metric is fixed to maxChannelDelta in the solid scan; no separate verdict'
-  },
-  {
-    gate: 'G20',
-    criterion: 'COL-THRESHOLD',
-    kind: 'aspect',
-    why: 'maxDelta is read by the solid scan via thresholds-policy; unmet thresholds surface as COL-KIND-UNSUPPORTED / needs-threshold'
-  },
-  {
-    gate: 'G14',
-    criterion: 'FRM-DRAW',
-    kind: 'alias',
-    why: 'per-frame render counts are emitted as G14/DET-007-PER-FRAME-RENDER'
-  }
-]
 
 const GATE_RULE_PREFIX = /^G\d+[a-z]?\//
 
@@ -354,27 +230,8 @@ function buildResolveContext(root: string): ResolveContext | { error: string } {
   }
 }
 
-/**
- * 子判据是否落到实际发出的 ruleId：精确相等，或同族前缀（G18/DFR 覆盖 G18/DFR-*）。
- * 都不中时再看登记表；登记表里没有 → 拒绝（这之前是「任意字符串都接受」）。
- */
-export function criterionGapOf(
-  primary: string,
-  ruleIds: ReadonlySet<string>,
-  gaps: ReadonlyArray<CriterionGapEntry> = UNRESOLVED_GATE_CRITERIA
-): CriterionGapEntry | null {
-  const resolved = [...ruleIds].some((id) => id === primary || id.startsWith(primary + '-'))
-  const reg = gaps.find((g) => g.gate + '/' + g.criterion === primary)
-  if (!resolved && reg) return reg
-  return null
-}
-
 /** 解析不到就返回原因；解析得到返回 null。 */
-export function unresolvableConsumer(
-  consumer: string,
-  ctx: ResolveContext,
-  gaps: ReadonlyArray<CriterionGapEntry> = UNRESOLVED_GATE_CRITERIA
-): string | null {
+export function unresolvableConsumer(consumer: string, ctx: ResolveContext): string | null {
   const primary = consumer.split('(')[0]!.trim()
   if (GATE_REF.test(primary)) {
     // G11 拆段后写作 G11a/G11b/G11c：基号必须在 GATE_IDS 里，段后缀必须真的在仓库里出现过
@@ -384,16 +241,13 @@ export function unresolvableConsumer(
     if (!ctx.gateIds.has(base)) return 'references gate ' + base + ' which is not in GATE_IDS'
     if (suffix && !ctx.corpus.includes(base + suffix))
       return 'references stage ' + base + suffix + ' which appears nowhere in the repository'
-    // 子判据：必须落到实际发出的 ruleId，或在登记表里如实登记（不再接受任意字符串）
-    if (criterionGapOf(primary, ctx.ruleIds, gaps)) return null
     const resolved = [...ctx.ruleIds].some((id) => id === primary || id.startsWith(primary + '-'))
     if (resolved) return null
     return (
       'declares sub-criterion "' +
       primary.split('/')[1] +
       '" which matches no emitted rule id under ' +
-      primary.split('/')[0] +
-      ' and is not listed in UNRESOLVED_GATE_CRITERIA'
+      primary.split('/')[0]
     )
   }
   if (primary.startsWith('plan.')) {
@@ -413,11 +267,6 @@ export function unresolvableConsumer(
   return ctx.corpus.includes(primary) ? null : 'is neither a rule id nor a symbol found in the repository'
 }
 
-export interface ConsumerIntegrityOptions {
-  /** 子判据登记表（默认 UNRESOLVED_GATE_CRITERIA）；测试可注入以验证「过期登记」被判出 */
-  gaps?: ReadonlyArray<CriterionGapEntry>
-}
-
 /**
  * 常量表自检。
  *
@@ -427,8 +276,7 @@ export interface ConsumerIntegrityOptions {
  */
 export function checkConsumerTableIntegrity(
   root?: string,
-  table: ReadonlyArray<ConsumerEntry> = MANIFEST_CONSUMERS,
-  opts: ConsumerIntegrityOptions = {}
+  table: ReadonlyArray<ConsumerEntry> = MANIFEST_CONSUMERS
 ): ConsumerViolation[] {
   const out: ConsumerViolation[] = []
   const seen = new Set<string>()
@@ -456,33 +304,12 @@ export function checkConsumerTableIntegrity(
       out.push({ ruleId: 'G25/PUB-CONSUMER-TARGET', field: 'root', message: ctx.error })
       return out
     }
-    const gaps = opts.gaps ?? UNRESOLVED_GATE_CRITERIA
     for (const e of table) {
       for (const c of e.consumers) {
         if (!c.trim()) continue
-        const why = unresolvableConsumer(c, ctx, gaps)
+        const why = unresolvableConsumer(c, ctx)
         if (why) out.push({ ruleId: 'G25/PUB-CONSUMER-TARGET', field: e.field, message: 'consumer "' + c + '" ' + why })
       }
-    }
-    // 登记表自检只对真实表有意义（调用方传自定义表时，登记表与它无关）：
-    // 每条登记都必须仍被表引用、且仍解析不到；否则是过期登记（缺口已补或已改名）。
-    for (const g of table === MANIFEST_CONSUMERS || opts.gaps !== undefined ? gaps : []) {
-      const key = g.gate + '/' + g.criterion
-      if (!g.why || g.why.trim().length <= 10)
-        out.push({ ruleId: 'G25/PUB-CONSUMER-TARGET', field: key, message: 'registered gap has no usable reason' })
-      const referenced = table.some((e) => e.consumers.some((c) => c.split('(')[0]!.trim() === key))
-      if (!referenced)
-        out.push({
-          ruleId: 'G25/PUB-CONSUMER-TARGET',
-          field: key,
-          message: 'registered as an unresolved criterion but no consumer references it'
-        })
-      if ([...ctx.ruleIds].some((id) => id === key || id.startsWith(key + '-')))
-        out.push({
-          ruleId: 'G25/PUB-CONSUMER-TARGET',
-          field: key,
-          message: 'is registered as unresolved but now resolves to an emitted rule id — drop the registration'
-        })
     }
   }
   return out

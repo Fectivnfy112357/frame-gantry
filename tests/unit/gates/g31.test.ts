@@ -50,8 +50,8 @@ test('GT-G31-01 plan.gates 里有门从没跑且没记为 skippedByBlock → DEL
   const vs = run(
     ctx({
       priorVerdicts: [
-        { gateId: 'G1', ruleId: 'G1/SCHEMA-OK', status: 'pass' },
-        { gateId: 'G2', ruleId: 'G2/SLOT-OK', status: 'pass' }
+        { stage: 'A', gateId: 'G1', ruleId: 'G1/SCHEMA-OK', status: 'pass' },
+        { stage: 'A', gateId: 'G2', ruleId: 'G2/SLOT-OK', status: 'pass' }
       ]
     })
   )
@@ -62,12 +62,13 @@ test('GR-G31-01 因前段阻断跳过的门不误报跳门（skippedByBlock）',
   const vs = run(
     ctx({
       priorVerdicts: [
-        { gateId: 'G1', ruleId: 'G1/SCHEMA-OK', status: 'pass' },
-        { gateId: 'G2', ruleId: 'G2/SLOT-OK', status: 'pass' }
+        { stage: 'A', gateId: 'G1', ruleId: 'G1/SCHEMA-OK', status: 'pass' },
+        { stage: 'A', gateId: 'G2', ruleId: 'G2/SLOT-INVALID', status: 'block' }
       ],
       skippedByBlock: ['G25']
     })
   )
+  assert.ok(has(vs, 'G31/DELIVER-PRIOR-BLOCK'))
   assert.ok(!has(vs, 'G31/DELIVER-GATE-SKIP'))
   assert.ok(has(vs, 'G31/DELIVER-GATES-SKIPPED-BY-BLOCK'))
 })
@@ -77,9 +78,9 @@ test('GT-G31-02 force 缺 reason → DELIVER-FORCE-NO-REASON', () => {
     ctx({
       overrides: { forced: [{ gateId: 'G6', reason: '', operator: 'me' }], waivers: [], envDrift: false },
       priorVerdicts: [
-        { gateId: 'G1', ruleId: 'G1/A', status: 'pass' },
-        { gateId: 'G2', ruleId: 'G2/A', status: 'pass' },
-        { gateId: 'G25', ruleId: 'G25/A', status: 'pass' }
+        { stage: 'A', gateId: 'G1', ruleId: 'G1/A', status: 'pass' },
+        { stage: 'A', gateId: 'G2', ruleId: 'G2/A', status: 'pass' },
+        { stage: 'PUB', gateId: 'G25', ruleId: 'G25/A', status: 'pass' }
       ]
     })
   )
@@ -89,9 +90,9 @@ test('GT-G31-02 force 缺 reason → DELIVER-FORCE-NO-REASON', () => {
 test('GT-G31-03 forced 却声称 qualified / envDrift 却 qualified → DELIVER-CLAIMED-QUALIFIED', () => {
   const base = {
     priorVerdicts: [
-      { gateId: 'G1', ruleId: 'G1/A', status: 'pass' },
-      { gateId: 'G2', ruleId: 'G2/A', status: 'pass' },
-      { gateId: 'G25', ruleId: 'G25/A', status: 'pass' }
+      { stage: 'A', gateId: 'G1', ruleId: 'G1/A', status: 'pass' },
+      { stage: 'A', gateId: 'G2', ruleId: 'G2/A', status: 'pass' },
+      { stage: 'PUB', gateId: 'G25', ruleId: 'G25/A', status: 'pass' }
     ],
     fingerprint: { status: 'qualified', entry: 'full' }
   }
@@ -113,9 +114,9 @@ test('GT-G31-03 forced 却声称 qualified / envDrift 却 qualified → DELIVER-
 
 test('GT-G31-04 waiver 缺审批方或已过期 → DELIVER-WAIVER-INVALID', () => {
   const okPrior = [
-    { gateId: 'G1', ruleId: 'G1/A', status: 'pass' },
-    { gateId: 'G2', ruleId: 'G2/A', status: 'pass' },
-    { gateId: 'G25', ruleId: 'G25/A', status: 'pass' }
+    { stage: 'A', gateId: 'G1', ruleId: 'G1/A', status: 'pass' },
+    { stage: 'A', gateId: 'G2', ruleId: 'G2/A', status: 'pass' },
+    { stage: 'PUB', gateId: 'G25', ruleId: 'G25/A', status: 'pass' }
   ]
   const expired = run(
     ctx({
@@ -145,9 +146,9 @@ test('GT-G31-05 GT-G31-09 非 pass / 故障注入 → 阻断', () => {
   const nonPass = run(
     ctx({
       priorVerdicts: [
-        { gateId: 'G1', ruleId: 'G1/A', status: 'pass' },
-        { gateId: 'G2', ruleId: 'G2/A', status: 'pass' },
-        { gateId: 'G25', ruleId: 'G25/A', status: 'pass' },
+        { stage: 'A', gateId: 'G1', ruleId: 'G1/A', status: 'pass' },
+        { stage: 'A', gateId: 'G2', ruleId: 'G2/A', status: 'pass' },
+        { stage: 'PUB', gateId: 'G25', ruleId: 'G25/A', status: 'pass' },
         { gateId: 'G17', ruleId: 'G17/GATE-NOT-IMPLEMENTED', status: 'not-implemented' }
       ]
     })
@@ -156,9 +157,9 @@ test('GT-G31-05 GT-G31-09 非 pass / 故障注入 → 阻断', () => {
   const injected = run(
     ctx({
       priorVerdicts: [
-        { gateId: 'G1', ruleId: 'G1/A', status: 'pass' },
-        { gateId: 'G2', ruleId: 'G2/A', status: 'pass' },
-        { gateId: 'G25', ruleId: 'G25/A', status: 'pass' }
+        { stage: 'A', gateId: 'G1', ruleId: 'G1/A', status: 'pass' },
+        { stage: 'A', gateId: 'G2', ruleId: 'G2/A', status: 'pass' },
+        { stage: 'PUB', gateId: 'G25', ruleId: 'G25/A', status: 'pass' }
       ],
       faultInjection: { dropFlags: ['--strict'] }
     })
@@ -170,9 +171,9 @@ test('GT-G31-08 entry=render 的产物被拒', () => {
   const vs = run(
     ctx({
       priorVerdicts: [
-        { gateId: 'G1', ruleId: 'G1/A', status: 'pass' },
-        { gateId: 'G2', ruleId: 'G2/A', status: 'pass' },
-        { gateId: 'G25', ruleId: 'G25/A', status: 'pass' }
+        { stage: 'A', gateId: 'G1', ruleId: 'G1/A', status: 'pass' },
+        { stage: 'A', gateId: 'G2', ruleId: 'G2/A', status: 'pass' },
+        { stage: 'PUB', gateId: 'G25', ruleId: 'G25/A', status: 'pass' }
       ],
       entry: 'render'
     })
@@ -184,11 +185,36 @@ test('GR-G31-02 全绿的交付产物通过', () => {
   const vs = run(
     ctx({
       priorVerdicts: [
-        { gateId: 'G1', ruleId: 'G1/A', status: 'pass' },
-        { gateId: 'G2', ruleId: 'G2/A', status: 'pass' },
-        { gateId: 'G25', ruleId: 'G25/A', status: 'pass' }
+        { stage: 'A', gateId: 'G1', ruleId: 'G1/A', status: 'pass' },
+        { stage: 'A', gateId: 'G2', ruleId: 'G2/A', status: 'pass' },
+        { stage: 'PUB', gateId: 'G25', ruleId: 'G25/A', status: 'pass' }
       ]
     })
   )
   assert.ok(has(vs, 'G31/DELIVER-OK'))
+})
+
+test('GT-G31-STAGE 编号相同也不能跨阶段替代执行证据', () => {
+  const priorVerdicts = [
+    ['G3', 'A'],
+    ['G3', 'M'],
+    ['G11', 'B'],
+    ['G11', 'C'],
+    ['G11', 'M']
+  ].map(([gateId, stage]) => ({ gateId, stage, ruleId: gateId + '/OK', status: 'pass' }))
+  const check = (rows: typeof priorVerdicts) => run(ctx({ plan: plan({ gates: ['G3', 'G11'] }), priorVerdicts: rows }))
+  assert.ok(!has(check(priorVerdicts), 'G31/DELIVER-GATE-SKIP'))
+  for (const missing of priorVerdicts)
+    assert.ok(has(check(priorVerdicts.filter((r) => r !== missing)), 'G31/DELIVER-GATE-SKIP'))
+})
+
+test('GT-G31-FAKE-SKIP 仅声明跳过不能替代前段阻断证据', () => {
+  const vs = run(
+    ctx({
+      plan: plan({ gates: ['G3'] }),
+      skippedByBlock: ['G3'],
+      priorVerdicts: [{ stage: 'A', gateId: 'G3', ruleId: 'G3/THEME-OK', status: 'pass' }]
+    })
+  )
+  assert.ok(has(vs, 'G31/DELIVER-GATE-SKIP'))
 })

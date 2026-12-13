@@ -77,7 +77,9 @@ test('GT-G20-PROJECT 渐变及限色取最差帧，不把空像素当证据', as
       thresholds: { colorMaxDelta: 1 }
     },
     frameStats: [{ frame: 0 }],
-    regionStats: [{ key: 'shot.x@1#sample', framesJudged: 1, worstRatio: 0, worstFrame: 0, worstMeanDelta: 0 }]
+    regionStats: [
+      { key: JSON.stringify(['main', 'sample']), framesJudged: 1, worstRatio: 0, worstFrame: 0, worstMeanDelta: 0 }
+    ]
   } as never)
   assert.equal(partial[0]?.status, 'needs-evidence')
 })

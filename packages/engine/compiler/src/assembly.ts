@@ -707,6 +707,7 @@ export interface AssemblyCompileOptions {
 }
 
 export interface AssemblyCompileResult {
+  fontFamilies: string[]
   quality: ProjectQuality
   timeline: TimelineNode[]
   root: string
@@ -886,6 +887,7 @@ export async function compileAssembly(input: unknown, opts: AssemblyCompileOptio
 
   return {
     doc,
+    fontFamilies: [...new Set(themeFonts?.map((f) => f.family))],
     quality,
     timeline,
     root: opts.root,

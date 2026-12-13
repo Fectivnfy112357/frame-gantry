@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { homedir } from 'node:os'
+import { findCaptureBrowser } from '../../packages/engine/runtime/src/render-env.ts'
 import { test } from 'node:test'
 import { build } from 'esbuild'
 import { PNG } from 'pngjs'
 import puppeteer from 'puppeteer-core'
 
 const out = process.env.QP1_OUTPUT
-const chrome = process.env.QP1_CHROME
-const opts = { skip: !chrome && 'set QP1_CHROME to the capture browser' }
+const chrome = findCaptureBrowser(process.env, homedir())
+assert.ok(chrome, 'capture browser required for adapter contract tests')
 
 async function capture(contents, name) {
   const { outputFiles } = await build({
@@ -46,7 +48,7 @@ async function capture(contents, name) {
 }
 const px = (png, x, y) => Array.from(png.data.subarray((y * png.width + x) * 4, (y * png.width + x) * 4 + 3))
 
-test('CT-QP1-02 Pixi 和 Three 真消费透明矢量层，保留洞、裁剪、弧和渐变', opts, async () => {
+test('CT-QP1-02 Pixi 和 Three 真消费透明矢量层，保留洞、裁剪、弧和渐变', async () => {
   const png = await capture(
     "import * as P from 'pixi.js';import * as T from 'three';" +
       "import {pathAtom,annularAtom} from './packages/engine/compiler/src/adapters/vector-atom.ts';" +
@@ -68,7 +70,7 @@ test('CT-QP1-02 Pixi 和 Three 真消费透明矢量层，保留洞、裁剪、�
   }
 })
 
-test('CT-VECTOR-PIXI-01 Pixi 挂载锚点连线，整层遮罩只保留中段', opts, async () => {
+test('CT-VECTOR-PIXI-01 Pixi 挂载锚点连线，整层遮罩只保留中段', async () => {
   const png = await capture(
     `
  import * as PIXI from 'pixi.js'
@@ -87,7 +89,7 @@ test('CT-VECTOR-PIXI-01 Pixi 挂载锚点连线，整层遮罩只保留中段', 
   assert.deepEqual(px(png, 48, 20), [255, 255, 255])
 })
 
-test('CT-VECTOR-SEEK-01 Pixi 与 three 同步重绘粒子与弧长标记，逆向 seek 保留动态遮罩', opts, async () => {
+test('CT-VECTOR-SEEK-01 Pixi 与 three 同步重绘粒子与弧长标记，逆向 seek 保留动态遮罩', async () => {
   const png = await capture(
     `
  import * as PIXI from 'pixi.js'
@@ -115,7 +117,7 @@ test('CT-VECTOR-SEEK-01 Pixi 与 three 同步重绘粒子与弧长标记，逆�
       for (const x of [8, 40]) assert.notDeepEqual(px(png, offset + x, y), [255, 0, 0])
     }
 })
-test('CT-QP1-03 盒体积分随遮挡截断，世界线网可见', opts, async () => {
+test('CT-QP1-03 盒体积分随遮挡截断，世界线网可见', async () => {
   const png = await capture(
     "import * as T from 'three';import {attachBoxEffects} from './packages/engine/compiler/src/adapters/box-effects.ts';" +
       "try{const r=new T.WebGLRenderer({antialias:false,preserveDrawingBuffer:true});r.setPixelRatio(1);r.setSize(96,64);document.body.append(r.domElement);const scene=new T.Scene();scene.background=new T.Color('#000000');const c=new T.OrthographicCamera(-3,3,2,-2,0.1,20);c.position.z=8;" +

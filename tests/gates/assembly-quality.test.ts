@@ -1,10 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { symlinkSync, cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve, join } from 'node:path'
 import { PNG } from 'pngjs'
 import { pooledSpawn } from '../helpers/render-lock.ts'
 
+mkdirSync('out/gates', { recursive: true })
 const cli = resolve('packages/sdk/cli/src/index.ts')
 const hud = {
   path: 'context',
@@ -15,7 +16,16 @@ const hud = {
   rect: { x: 0, y: 0, w: 640, h: 30 },
   slots: { label: 'RACE RESULTS' }
 }
-async function render(cwd: string, dir: string, components: object[], quality: object, flags: string[], duration = 6) {
+async function render(
+  cwd: string,
+  dir: string,
+  components: object[],
+  quality: object,
+  flags: string[],
+  duration = 6,
+  expected = 12,
+  expectedFrames = duration
+) {
   mkdirSync(dir, { recursive: true })
   const file = join(dir, 'assembly.json'),
     config = join(dir, 'quality.json')
@@ -35,9 +45,11 @@ async function render(cwd: string, dir: string, components: object[], quality: o
     { cwd, encoding: 'utf8', timeout: 180000 }
   )
   const log = String(result.stdout).trim().split('\n').at(-1)!
-  assert.equal(result.status, 12, String(result.stderr) + log.slice(-1000))
+  assert.equal(result.status, expected, String(result.stderr) + log.slice(-1000))
   const payload = JSON.parse(log)
-  assert.equal(payload.frames, duration)
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'verdicts.json'), 'utf8')), payload.verdicts)
+  assert.equal(payload.exitCode, expected)
+  assert.equal(payload.frames, expectedFrames)
   assert.equal(payload.deliverable, false)
   return payload
 }
@@ -57,7 +69,6 @@ test('GR-ASM-CHECK 开发入口实际执行五段，发布独立', async () => {
   )
 })
 test('GR-G20-PIXELS 真实栅格渐变与扩散限色，混合 DOM 隔离保留透明区', async () => {
-  mkdirSync('out/gates', { recursive: true })
   const cwd = mkdtempSync(resolve('out/gates/project-colors-'))
   const dest = join(cwd, 'components/atoms/swatch')
   cpSync('components/atoms/dither', dest, { recursive: true })
@@ -109,4 +120,129 @@ test('GN-ASM-PNG 无封装和音轨时不得标成媒体检查通过', async () 
       ['G21/AUD-NOT-APPLICABLE', 'not-implemented']
     ]
   )
+})
+
+for (const [name, mode, length, failures] of [
+  ['GR-G20-MULTI 两次短动画的效果统计独立', 'ordered', 2, []],
+  ['GT-G19-RESTART 重启动画引起切点但颜色仍分别合格', 'ordered', 3, ['G19/CUT-EXTRA']],
+  ['GT-G18-STATIC 纯静态渐变按清单的静帧预算阻断', 'ramp', 3, ['G18/DFR-EXCEEDED']]
+] as const)
+  test(name, async () => {
+    const components = [0, length].map((startFrame) => ({
+      path: 'layer' + startFrame,
+      stage: 'pixi',
+      component: { id: 'atom.dither', version: '1.0.0' },
+      startFrame,
+      durationFrames: length,
+      slots: { mode }
+    }))
+    const p = await render(
+      process.cwd(),
+      resolve('out/gates/color-repeat-' + mode + length),
+      components,
+      {},
+      ['--check'],
+      2 * length,
+      failures.length ? 10 : 12
+    )
+    assert.deepEqual(
+      p.verdicts.filter((v: { status: string }) => v.status === 'block').map((v: { ruleId: string }) => v.ruleId),
+      failures
+    )
+    const vs = p.verdicts.filter((v: { gateId: string }) => v.gateId === 'G20')
+    assert.equal(vs.length, 1)
+    assert.equal(vs[0].status, 'pass')
+    assert.equal(vs[0].current, '2 regions judged')
+  })
+test('GT-G20-REPORT 颜色超标保留之前的检查与实例证据', async () => {
+  const cwd = mkdtempSync(resolve('out/gates/report-color-'))
+  const dest = join(cwd, 'components/atoms/swatch')
+  cpSync('components/atoms/dither', dest, { recursive: true })
+  const file = join(dest, 'manifest.json')
+  const manifest = JSON.parse(readFileSync(file, 'utf8'))
+  manifest.id = 'atom.swatch'
+  manifest.acceptance.colorDeviation.sampleRegions = [
+    {
+      id: 'sample',
+      frames: 'all',
+      rect: { x: 0, y: 0, width: 640, height: 360 },
+      expect: { kind: 'solid', token: 'raster.palette.ink' }
+    }
+  ]
+  writeFileSync(file, JSON.stringify(manifest))
+  const p = await render(
+    cwd,
+    join(cwd, 'render'),
+    [
+      {
+        path: 'ramp',
+        stage: 'pixi',
+        component: { id: manifest.id, version: manifest.version },
+        rect: { x: 0, y: 0, w: 640, h: 360 },
+        slots: { mode: 'ramp' }
+      }
+    ],
+    { colors: { 'atom.swatch@1.0.0#sample': { maxDelta: 0, maxOutlierRatio: 0 } } },
+    [],
+    6,
+    10
+  )
+  assert.ok(p.verdicts.some((v: { gateId: string }) => v.gateId === 'G14'))
+  assert.equal(p.verdicts.at(-1).ruleId, 'G20/COL-PROJECT')
+  assert.equal(p.verdicts.at(-1).objectId, 'ramp')
+})
+test('GT-G21-REPORT 解码响度超差保留结构化失败报告', async () => {
+  const p = await render(
+    process.cwd(),
+    resolve('out/gates/report-audio'),
+    [{ ...hud, durationFrames: 48 }],
+    { audio: { src: 'tests/fixtures/assets/tone-440-6s.wav', lufs: -18.12345, truePeakDbtp: -1, toleranceLu: 0 } },
+    ['--format', 'mp4'],
+    48,
+    10
+  )
+  assert.ok(p.verdicts.some((v: { ruleId: string }) => v.ruleId === 'G21/AUD-LUFS'))
+  assert.ok(p.verdicts.some((v: { gateId: string }) => v.gateId === 'G14'))
+})
+test('GT-ASM-M-STOP 随机性声明冲突后不封装不进 P 段', async () => {
+  const cwd = mkdtempSync(resolve('out/gates/report-seed-'))
+  const dest = join(cwd, 'components/atoms/noise')
+  cpSync('components/atoms/grain-scan', dest, { recursive: true })
+  const file = join(dest, 'manifest.json')
+  const manifest = JSON.parse(readFileSync(file, 'utf8'))
+  manifest.id = 'atom.noise'
+  manifest.randomness.usesSeed = false
+  writeFileSync(file, JSON.stringify(manifest))
+  const p = await render(
+    cwd,
+    join(cwd, 'render'),
+    [
+      {
+        path: 'noise',
+        stage: 'pixi',
+        component: { id: manifest.id, version: manifest.version },
+        startFrame: 0,
+        durationFrames: 6,
+        slots: {}
+      }
+    ],
+    {},
+    ['--check', '--format', 'mp4'],
+    6,
+    10
+  )
+  assert.ok(p.verdicts.some((v: { ruleId: string }) => v.ruleId === 'G14/FRM-DETERMINISM'))
+  assert.ok(!p.verdicts.some((v: { stage: string }) => v.stage === 'P'))
+  assert.equal(p.outFile, undefined)
+})
+
+test('GT-ASM-B-STOP 宿主版本不符时禁止进入探针与捕获', async () => {
+  const cwd = mkdtempSync(resolve('out/gates/check-host-'))
+  mkdirSync(join(cwd, 'node_modules/.bin'), { recursive: true })
+  symlinkSync(resolve('node_modules/.bin/hyperframes'), join(cwd, 'node_modules/.bin/hyperframes'))
+  mkdirSync(join(cwd, 'node_modules/hyperframes'))
+  writeFileSync(join(cwd, 'node_modules/hyperframes/package.json'), JSON.stringify({ version: '0.0.0' }))
+  const p = await render(cwd, join(cwd, 'result'), [hud], {}, ['--check'], 6, 10, 0)
+  assert.deepEqual([...new Set(p.verdicts.map((v: { stage: string }) => v.stage))], ['A', 'B'])
+  assert.ok(p.verdicts.some((v: { gateId: string; status: string }) => v.gateId === 'G11' && v.status === 'block'))
 })

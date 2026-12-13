@@ -74,4 +74,16 @@ function __fgCheckFontCoverage() {
     runs.push({family:family,direction:style.direction,boxes:boxes});
   }
   window.__renderSdk.fontRuns=runs;
+}
+function __fgWatchFonts(){
+  __fgCheckFontCoverage();
+  var observer=new MutationObserver(function(){
+    try{__fgCheckFontCoverage()}catch(error){
+      observer.disconnect();
+      FATAL=error;
+      console.error("__renderSdk:font-error "+String(error.message));
+      throw error;
+    }
+  });
+  observer.observe(document.getElementById('__stage'),{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['style','class','hidden','dir']});
 }`.replace(/\n\s*/g, ' ')

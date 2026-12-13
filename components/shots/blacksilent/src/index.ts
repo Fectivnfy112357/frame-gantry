@@ -1,8 +1,6 @@
-// SIL-01 的构造（候选面）：drawAt 在 frameIndex >= 120 后什么都不画（源码级缺陷，不是 CSS 动画）。
-// 全部内容由 DOM 原子声明（dom.box/text），不写宿主元素、不自建画布。
-// 声明输入 label：可见段把这行文字画在色带上；进入声明黑场后与两个盒子一起隐藏——黑场不露任何内容。
+// 时间线前半段绘制色带与标签，后半段进入声明的黑场。
 export default {
-  mount(el: any, opts: any) {
+  mount(_el: any, opts: any) {
     const dom = opts && opts.dom
     if (!dom) throw new Error('shot.blacksilent requires the dom channel')
     dom.box({ id: 'top', x: 0, y: 0, w: '100%', h: 140, background: 'color.surface' })

@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, writeFileSync } from 'node:fs'
@@ -20,7 +21,7 @@ test('SIL-ASM-01 帧序列正常落盘但后半段变黑', async () => {
   const stats = scanSequence(openFrameSource(result.finalFrames.dir).frames, {
     regions: [
       {
-        key: 'shot.blacksilent@1.0.0#field',
+        key: JSON.stringify([plan.components[0]!.instancePath, 'field']),
         rect: { x: 0, y: 0, width: 320, height: 140 },
         expectRgb,
         maxDelta: 6,
@@ -83,7 +84,7 @@ test('SIL-ASM-04 宿主 lint 拒绝缺标识的媒体', async () => {
   )
 })
 test('SIL-ASM-05 字体加载完成信号不代表字体可用', async () => {
-  const { artifact } = await buildFixture('contract-a')
+  const { artifact, outDir } = await buildFixture('contract-a')
   const html = readFileSync(artifact.entry, 'utf8')
   writeFileSync(
     artifact.entry,
@@ -91,7 +92,10 @@ test('SIL-ASM-05 字体加载完成信号不代表字体可用', async () => {
   )
   const probe = await probePage({ indexHtml: artifact.entry, families: ['AbsentFont'], readinessTimeoutMs: 10000 })
   assert.equal(probe.fonts.readyResolved, true)
-  const vs = await g08.run({ probe } as never)
+  const report = join(outDir, 'probe.json')
+  writeFileSync(report, JSON.stringify(probe))
+  const vs = await g08.run({ probe, workDir: outDir } as never)
+  assert.equal(vs.find((v) => v.ruleId === 'G8/FONT-FALLBACK')?.evidence, report + '#/fonts/families')
   assert.ok(
     vs.some((v) => v.ruleId === 'G8/FONT-FALLBACK' && v.status === 'block'),
     JSON.stringify(vs)

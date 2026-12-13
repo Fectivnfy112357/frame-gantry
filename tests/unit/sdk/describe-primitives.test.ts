@@ -61,13 +61,13 @@ test('UT-SDK-PRIMITIVE-DEFAULTS-01 described primitive defaults match implementa
   assert.equal(jitter(7, 'example', 2), jitter(7, 'example', 2, 1))
 })
 
-test('GT-G36-01 builtin.ts 新增未登记的原语必须让 catalog 构造失败', () => {
+test('UT-PRIMITIVE-CATALOG-MISMATCH builtin.ts 新增未登记的原语必须让 catalog 构造失败', () => {
   const builtins = BUILTIN_PRIMITIVES.map((entry) => entry.name)
   const catalog = [...builtins]
   assert.doesNotThrow(() => assertPrimitiveCatalogMatches(builtins, catalog))
   assert.throws(
     () => assertPrimitiveCatalogMatches([...builtins, 'draw.unregistered'], catalog),
-    (error: unknown) => (error as { code?: string }).code === 'E_G36_CATALOG_MISMATCH'
+    (error: unknown) => (error as { code?: string }).code === 'E_PRIMITIVE_CATALOG_MISMATCH'
   )
 })
 

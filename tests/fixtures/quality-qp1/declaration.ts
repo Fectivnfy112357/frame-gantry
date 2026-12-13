@@ -151,7 +151,7 @@ function gradientOf(gradient: Gradient, box: Box, where: string): Gradient {
   fail('E_DECL_GRADIENT', where + '.kind', 'unsupported gradient kind')
 }
 
-function atomsOf(decl: Declaration, group: DeclGroup, frame: number, fonts: readonly FontTable[], phase: number) {
+function atomsOf(decl: Declaration, group: DeclGroup, fonts: readonly FontTable[], phase: number) {
   const [dw, dh] = nums(decl.design, 2, 'E_DECL_DESIGN', '/design') as [number, number]
   const out = [] as ReturnType<typeof pathAtom>[]
   for (const [index, atom] of group.atoms.entries()) {
@@ -307,7 +307,7 @@ export function renderDeclarationFrame(
   const [dw, dh] = nums(decl.design, 2, 'E_DECL_DESIGN', '/design') as [number, number]
   const fit = containPanel([width, height], [dw, dh], 0)
   const groups = decl.groups.map((group, g) => {
-    const resolved = atomsOf(decl, group, frame, fonts, phase)
+    const resolved = atomsOf(decl, group, fonts, phase)
     const clip = group.clip ? (nums(group.clip, 4, 'E_DECL_CLIP', '/' + group.id + '/clip') as unknown as Rect) : undefined
     // 两种采样基准：
     //  · design（基准 A）：按设计尺寸出 SVG，再用 CSS scale 放大——位图重采样，边缘由缩放滤波决定；

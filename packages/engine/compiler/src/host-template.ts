@@ -479,7 +479,7 @@ function bootstrap(
     '        console.info("__renderSdk:render-count " + JSON.stringify({ instance: o.inst.p, draws: o.draws, renders: o.renders }));',
     '      }',
     '    }',
-    '    if (FONTS && FONTS.length) __fgCheckFontCoverage(); }',
+    '  }',
     // mount 可以是异步（§3.4）：返回的 Promise 必须被收集，失败归因到组件，不吞掉
     '  var mounts = [];',
     '  for (var pf = 0; pf < PRIM_FAILURES.length; pf++) mounts.push(Promise.reject(new Error("primitive registration failed: " + PRIM_FAILURES[pf])));',
@@ -566,11 +566,8 @@ function bootstrap(
   ]
 
   // 先登记字体加载，再构建和注册时间线。没有字体时不注入测量逻辑。
-  lines.push(
-    fontFacts.length
-      ? '  var FONTS = ' + JSON.stringify(fontFacts) + ';' + FONT_READY_INLINE + ' __fgAwaitFonts(FONTS);'
-      : '  var FONTS = [];'
-  )
+  if (fontFacts.length)
+    lines.push('  var FONTS = ' + JSON.stringify(fontFacts) + ';' + FONT_READY_INLINE + ' __fgAwaitFonts(FONTS);')
   if (faults.includes('no-notimeline')) {
     lines.push(
       '  var tl = { paused: true, time: function(){ return 0; }, duration: function(){ return DURATION / FPS; }, pause: function(){}, seek: function(){}, progress: function(){ return 0; }, kill: function(){} };'
@@ -603,6 +600,8 @@ function bootstrap(
   // QP3-05：首帧画完立刻用**实际渲染出的文本**验字形覆盖（浏览器自己的字体引擎判），
   // 缺字不静默交给兜底字体；没有声明字体时这一步不执行。
   lines.push('    drawAt(0);')
+  // 字形检查只读排版结果。首帧纳入就绪承诺，后续变化由 DOM 观察者检查，不向时间线反馈测量值。
+  if (fontFacts.length) lines.push('    __fgWatchFonts();')
   lines.push('    return true;')
   lines.push('  });')
   lines.push('})();')

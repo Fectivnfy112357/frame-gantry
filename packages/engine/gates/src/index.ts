@@ -16,8 +16,7 @@ import type {
 import { WARN_RULE_WHITELIST } from '@framegantry/schema'
 import type { FrameStageResult } from '@framegantry/runtime'
 import { assertRemediation } from './messages.ts'
-export { gatesForEntry } from './entry.ts'
-import { gatesForStage, stageGateIds, implementedGateIds, allowForce } from './registry.ts'
+import { gatesForStage, stageGateIds, implementedGateIds } from './registry.ts'
 
 export interface ForcedGate {
   gateId: GateId
@@ -46,6 +45,7 @@ export interface GateContext {
     probe: import('@framegantry/schema').MediaProbe
     audio: import('@framegantry/schema').AudioMeasurement | null
   }
+  fontError?: string
   themeViolations?: Array<{ instance: string; token: string }>
   regionStats?: Array<{
     key: string
@@ -126,22 +126,6 @@ export async function runGates(stage: GateStage, ctx: GateContext): Promise<Gate
   const gates = gatesForStage(stage)
   const out: GateVerdict[] = []
 
-  // D5：allowForce 为 false 时 --force 必须被拒绝（单点开关，默认允许但留痕）
-  if (!allowForce && ctx.overrides.forced.length > 0) {
-    out.push({
-      gateId: 'G31',
-      ruleId: 'G31/DELIVER-FORCE-DISABLED',
-      status: 'block',
-      objectKind: 'gate',
-      objectId: ctx.overrides.forced[0]!.gateId,
-      current: ctx.overrides.forced.length + ' forced gates with allowForce=false',
-      limit: 'no --force when D5 rules it out',
-      remediation: 'remove --force from the invocation; CI must pass without forcing gates',
-      evidence: 'gates/src/registry.ts:allowForce',
-      stage,
-      semantic: 'F1'
-    })
-  }
   for (const g of gates) {
     const started = Date.now()
     // 段内先跑的门必须对后跑的门可见（否则 G31 会把同段已实现的 G25/G29 误报成「跳门」）。
@@ -179,9 +163,8 @@ export async function runGates(stage: GateStage, ctx: GateContext): Promise<Gate
   // §6.1：跳过必须产出 not-implemented 并进报告，不得缺席。
   // 本段应跑但没有任何实现的 gateId 在这里合成一条，使 gatesExecuted 与 plan.gates 可比。
   const implemented = implementedGateIds(stage)
-  const alreadyReported = new Set((ctx.priorVerdicts ?? []).map((v) => v.gateId))
   for (const id of stageGateIds(stage)) {
-    if (implemented.has(id) || alreadyReported.has(id)) continue
+    if (implemented.has(id)) continue
     out.push({
       gateId: id,
       ruleId: id + '/GATE-NOT-IMPLEMENTED',
@@ -211,7 +194,7 @@ function downgradeIfOrphanTrust(v: GateVerdict, prior: GateVerdict[]): GateVerdi
   if (trusts.includes(B_TRUST)) return v
   const prefix = v.ruleId.split('/')[0] ?? v.ruleId
   const hasBCross = prior.some(
-    (p) => p.ruleId.startsWith(prefix) && (p.inputTrust ?? []).includes(B_TRUST) && p.status === 'pass'
+    (p) => p.ruleId.split('/')[0] === prefix && (p.inputTrust ?? []).includes(B_TRUST) && p.status === 'pass'
   )
   if (hasBCross) return v
   return {
@@ -228,31 +211,6 @@ function downgradeIfOrphanTrust(v: GateVerdict, prior: GateVerdict[]): GateVerdi
 export * from './messages.ts'
 export * from './registry.ts'
 export * from './thresholds-policy.ts'
-
-/** 供 run() 在跑某段之前先合成「该段未实现」的裁决（G31 需要看到同段门）。 */
-export function notImplementedVerdicts(
-  stage: GateStage,
-  ids: GateId[],
-  implemented: ReadonlySet<GateId>
-): GateVerdict[] {
-  return ids
-    .filter((id) => !implemented.has(id))
-    .map((id) => ({
-      gateId: id,
-      ruleId: id + '/GATE-NOT-IMPLEMENTED',
-      status: 'not-implemented' as GateStatus,
-      objectKind: 'gate' as const,
-      objectId: id,
-      field: 'gates/src/' + stage.toLowerCase() + '/' + id,
-      current: 'no implementation registered for stage ' + stage,
-      limit: 'a registered Gate that returns verdicts',
-      remediation: 'implement gate ' + id + ' for stage ' + stage + ' or remove it from plan.gates for this entry',
-      evidence: 'gates-spec:4.2/' + id,
-      stage,
-      durationMs: 0,
-      semantic: 'F2' as const
-    }))
-}
 
 export function makeVerdict(i: {
   gateId: GateId

@@ -13,7 +13,7 @@ export interface FrameStats {
 }
 
 export interface RegionSpec {
-  /** 组件 id@version + 区域 id，用于归因 */
+  /** 实例路径与区域 id，由 regionSampleKey 编码 */
   key: string
   rect: { x: number; y: number; width: number; height: number }
   expectRgb: { r: number; g: number; b: number } | null
@@ -190,4 +190,13 @@ export function regionColorStats(
     }
   }
   return { total, outOfTolerance: bad, ratio: total ? bad / total : 1, meanDelta: total ? deltaSum / total : 255 }
+}
+
+// 配置可以由同类组件共用，观测只属于一个实例。元组编码避免路径和区域名发生分隔符碰撞。
+export function regionSampleKey(instancePath: string, regionId: string): string {
+  return JSON.stringify([instancePath, regionId])
+}
+export function sampleFrames(start: number, end: number, frames: readonly number[] | 'all' | undefined) {
+  const selected = Array.isArray(frames) ? new Set(frames) : null
+  return Array.from({ length: end - start }, (_, i) => start + i).filter((f) => !selected || selected.has(f))
 }

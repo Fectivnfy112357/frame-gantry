@@ -84,3 +84,13 @@ test('UT-GATE-03 S 类 pass 无 B 类复核时被降级', async () => {
   assert.match(String(ref?.evidence), /gates-spec:2.5/)
   assert.ok(ref?.remediation && ref.remediation.length > 10)
 })
+
+test('GN-GATE-STAGE 早期观测不能掩盖 M 段缺失的实现', async () => {
+  const priorVerdicts = [
+    { gateId: 'G3', stage: 'A' },
+    { gateId: 'G11', stage: 'C' }
+  ] as GateContext['priorVerdicts']
+  const vs = await runGates('M', { ...ctx(), stage: 'M', priorVerdicts })
+  for (const id of ['G3', 'G11'])
+    assert.ok(vs.some((v) => v.gateId === id && v.stage === 'M' && v.status === 'not-implemented'))
+})

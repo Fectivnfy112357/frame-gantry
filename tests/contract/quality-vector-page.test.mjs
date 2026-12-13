@@ -13,8 +13,9 @@ import { readFontFacts } from '../../packages/engine/compiler/src/font-file.ts'
 import { gradeLayersAndComposite } from '../../packages/engine/postprocess/src/layers.ts'
 
 const executablePath = findCaptureBrowser(process.env, homedir())
+assert.ok(executablePath, 'capture browser required for vector page contract test')
 const font = '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'
-test('CT-VECTOR-PAGE-01 候选宿主分数尺寸、整层遮罩与独立调色', { skip: !executablePath }, async () => {
+test('CT-VECTOR-PAGE-01 宿主页分数尺寸、整层遮罩与独立调色', async () => {
   mkdirSync('out', { recursive: true })
   const dir = mkdtempSync(resolve('out/vector-page-'))
   mkdirSync(join(dir, 'vendor'))

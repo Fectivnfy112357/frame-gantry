@@ -7,7 +7,8 @@ import { PNG } from 'pngjs'
 import { DEFAULT_THRESHOLDS, manifestKey } from '@framegantry/schema'
 import type { RenderPlan, ComponentManifest, MediaProbe, AudioMeasurement } from '@framegantry/schema'
 import { openFrameSource } from '@framegantry/validator'
-import { scanSequence } from '@framegantry/validator'
+import { g20 } from '@framegantry/gates/post/g20-color'
+import { scanSequence, regionSampleKey } from '@framegantry/validator'
 import { validateOutput } from '@framegantry/validator'
 import { attributeFrame } from '@framegantry/validator'
 import { selfError } from '@framegantry/validator'
@@ -181,7 +182,7 @@ test('INJ-COL 越界颜色注入 → VAL-COL-001 fail（solid 采样区逐帧取
   })
   const scan = scanOf(dir, [
     {
-      key: 'shot.x@1.0.0#r',
+      key: JSON.stringify(['main', 'r']),
       rect: { x: 0, y: 0, width: 4, height: 4 },
       expectRgb: { r: 0, g: 0, b: 0 },
       maxDelta: 6,
@@ -311,4 +312,64 @@ test('UT-VAL-07 六类媒体/音频未参与时报告 status=incomplete（不得
   })
   assert.equal(rep.status, 'incomplete')
   assert.ok(rep.rules.some((r) => r.ruleId === 'VAL-INT-001' && r.status === 'incomplete'))
+})
+
+test('GT-G20-INSTANCE 仅第二个实例全黑，G20 与校验器归因一致', async () => {
+  const dir = writeFrames(join(root, 'out/inj/instance-color'), 12, (i) => (i < 6 ? [255, 255, 255] : [0, 0, 0]))
+  const p = plan()
+  p.components = ['first', 'second'].map((instancePath, i) => ({
+    ...p.components[0]!,
+    instancePath,
+    startFrame: i * 6,
+    endFrame: (i + 1) * 6
+  }))
+  const rect = { x: 0, y: 0, width: 8, height: 8 }
+  const m = manifest({
+    acceptance: {
+      colorDeviation: {
+        space: 'srgb',
+        metric: 'maxChannelDelta',
+        sampleRegions: [{ id: 'glow', rect, frames: 'all', expect: { kind: 'effect' } }]
+      }
+    }
+  } as Partial<ComponentManifest>)
+  const manifests = new Map([[manifestKey('shot.x', '1.0.0'), m]])
+  const scan = scanOf(
+    dir,
+    p.components.map((c) => ({
+      key: regionSampleKey(c.instancePath, 'glow'),
+      rect,
+      expectRgb: null,
+      maxDelta: 0,
+      startFrame: c.startFrame,
+      endFrame: c.endFrame
+    }))
+  )
+  assert.deepEqual(
+    scan.regions.map((r) => [r.framesJudged, r.framesWithContent]),
+    [
+      [6, 6],
+      [6, 0]
+    ]
+  )
+  const rep = validateOutput({ frames: scan.frames, regions: scan.regions, plan: p, manifests, toolVersions: tools })
+  assert.deepEqual(
+    rep.rules.filter((r) => r.ruleId === 'VAL-COL-005' && r.status === 'fail').map((r) => r.objectRef?.id),
+    ['second']
+  )
+  const vs = await g20.run({
+    stage: 'P',
+    root,
+    workDir: root,
+    plan: p,
+    manifestSet: manifests,
+    regionStats: scan.regions,
+    frameStats: scan.frames,
+    project: { id: 'x', theme: { base: 'dark-grid' }, thresholds: DEFAULT_THRESHOLDS },
+    overrides: { forced: [], waivers: [], envDrift: false }
+  } as never)
+  assert.deepEqual(
+    vs.filter((v) => v.status === 'block').map((v) => [v.ruleId, v.objectId]),
+    [['G20/COL-EFFECT-EMPTY', 'second']]
+  )
 })

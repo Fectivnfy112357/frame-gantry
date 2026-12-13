@@ -3,7 +3,6 @@ import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
 import { g20 } from '@framegantry/gates/post/g20-color'
 import { DEFAULT_THRESHOLDS } from '@framegantry/schema'
-import { GATE_IDS } from '../../../packages/engine/gates/src/registry.ts'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 
@@ -33,7 +32,7 @@ function runG20(opts: {
     compositionId: 'x',
     compositionWidth: opts.compositionWidth ?? 320,
     compositionHeight: opts.compositionHeight ?? 240,
-    components: [{ id: 'shot.x', version: '1.0.0', startFrame: 0, endFrame: 24 }],
+    components: [{ instancePath: 'main', id: 'shot.x', version: '1.0.0', startFrame: 0, endFrame: 24 }],
     thresholds: DEFAULT_THRESHOLDS
   }
   const ctx = {
@@ -53,7 +52,7 @@ function runG20(opts: {
 }
 
 const agg = (over: Record<string, unknown> = {}) => ({
-  key: 'shot.x@1.0.0#glow',
+  key: JSON.stringify(['main', 'glow']),
   worstFrame: 0,
   worstRatio: 0,
   worstMeanDelta: 0,
@@ -174,13 +173,12 @@ test('GT-G20-EFFECT-09 全部区域 notJudged → 阻断（至少一个可判区
   )
 })
 
-test('GN-G33-02 GN-G20-03 palette 色差阈值未裁时，现有 G20 机制只能报 needs-threshold', () => {
+test('GN-G20-03 未配置 palette 色差阈值时报 needs-threshold', () => {
   const vs = runG20({
     regions: [region({ expect: { kind: 'palette', tokens: ['raster.shadow', 'raster.mid', 'raster.light'] } })]
   })
   const candidate = vs.find((v) => v.ruleId === 'G20/COL-KIND-UNSUPPORTED')
   assert.equal(candidate?.status, 'needs-threshold', JSON.stringify(vs))
-  assert.equal(GATE_IDS.includes('G33' as never), false, 'G33 is not registered; do not claim a G33 pass')
 })
 
 /** 夹具两侧：tests/fixtures/gates/g20/must-fail 必须被拦，must-pass 必须放行（数据不是装饰）。 */

@@ -83,7 +83,7 @@ export function buildHyperframesArgv(o: BuildArgvOptions): string[] {
     throw new RefuseError('G11/WORKERS-DRIFT', {
       what: 'workers=' + String(o.workers) + ' with single-worker reproducibility promise',
       why: 'multi-worker renders are only a C3 control run (architecture 8.3)',
-      alternatives: ['set --workers 1', 'add --allow-env-drift to accept unverified output']
+      alternatives: ['set --workers 1', 'add --env-drift to accept unverified output']
     })
   }
 

@@ -237,10 +237,14 @@ const errorCodes: Record<string, string[]> = {
 }
 
 export class PrimitiveCatalogMismatchError extends Error {
-  readonly code = 'E_G36_CATALOG_MISMATCH'
+  readonly code = 'E_PRIMITIVE_CATALOG_MISMATCH'
   constructor(missing: string[], extra: string[]) {
     super(
-      'E_G36_CATALOG_MISMATCH: missing schemas [' + missing.join(', ') + ']; orphan schemas [' + extra.join(', ') + ']'
+      'E_PRIMITIVE_CATALOG_MISMATCH: missing schemas [' +
+        missing.join(', ') +
+        ']; orphan schemas [' +
+        extra.join(', ') +
+        ']'
     )
     this.name = 'PrimitiveCatalogMismatchError'
   }

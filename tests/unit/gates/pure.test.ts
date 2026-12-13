@@ -347,7 +347,7 @@ test('GT-G20-05 采样区缺 expect 阻断；GR-G20-02 全 notJudged 不再通�
       frameStats: [],
       regionStats: [
         {
-          key: 'shot.x@1.0.0#e',
+          key: JSON.stringify(['a', 'e']),
           worstFrame: 0,
           worstRatio: 0,
           worstMeanDelta: 0,

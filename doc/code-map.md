@@ -65,7 +65,7 @@ SDK 与 CLI 的开发检查在 `packages/sdk/api/src/quality.ts` 编排，门禁
 | 音频响度或封装 | `packages/engine/postprocess/src/{loudnorm,mux,measure}.ts` | G21、`threshold-defaults.ts` 的 LUFS/TP | 出片系统层（响度策略）+ 渲染内核层（`mux.ts` 封装通道） |
 | 校验规则与颜色 token 转换 | `packages/engine/validator/src/{rules/,color.ts}` | G17–G23 的判据；G20 的 token literal → RGB helper | 出片系统层 |
 | S2 解析与 RenderPlan 组装 | `packages/engine/registry/src/resolve.ts` | compileAssembly 调用；G4 规则不变 | 画面能力层/出片系统层 |
-| S3 entry → gate 集合映射 | `packages/engine/gates/src/entry.ts` | 独立门禁使用；注册表与判据不变 | 出片系统层 |
+| 在役门禁和发布清单 | `packages/engine/gates/src/registry.ts` | `STAGE_GATE_IDS`、`activeGateIds` | 出片系统层 |
 | S4–S5 分段规划与帧状态装配 | `packages/engine/runtime/src/{segments,render-segments}.ts` | SDK run/encode 只编排；保留续渲与帧序行为 | 出片系统层 |
 | S6 帧序列编码 | `packages/engine/postprocess/src/encode.ts` | SDK encode 保留高层编排 | 出片系统层 |
 | S7 作者文档结构解析 | `packages/engine/schema/src/docs/define.ts` | SDK 根显式导出 canonical `define*Doc`；`checkDoc` 唯一用户入口在 SDK | 出片系统层 |
@@ -76,7 +76,7 @@ SDK 与 CLI 的开发检查在 `packages/sdk/api/src/quality.ts` 编排，门禁
 | 项目级组件目录 | `packages/engine/registry/src/assembly-resolve.ts` | 装配图 `roots.extras` | 画面能力层 |
 | 模型描述的结构或几何构造 | `packages/engine/scene3d/src/model-doc.ts` | `packages/engine/scene3d/src/digest.ts`（摘要）、`packages/engine/compiler/src/adapters/scene3d.ts`（vendor 落点与 three 别名）、组件里 `kind: model-doc` 的资产 | 渲染内核层 |
 | 场景描述的结构、地形/水面/相机行为 | `packages/engine/scene3d/src/scene-doc.ts` | 组件里 `kind: scene` 的资产、`packages/engine/compiler/src/host-template.ts`（`ctx.scene3d` 的实例绑定与 `ctx.fps`）、`tests/unit/scene3d/scene-doc.test.ts` | 渲染内核层 |
-| 三维游戏：车辆/输入时间线/AI/HUD、烘焙与固定步长物理 | `packages/engine/scene3d/src/game-doc.ts` | 场景描述里的 `game` 段、`vendor-entry.ts` 的 `buildScene`（拿到 fps 后烘焙）、`tests/unit/scene3d/game-doc.test.ts`、`tests/gates/phaseP6-contract.test.ts` | 渲染内核层 |
+| 三维游戏：车辆/输入时间线/AI/HUD、烘焙与固定步长物理 | `packages/engine/scene3d/src/game-doc.ts` | 场景描述里的 `game` 段、`vendor-entry.ts` 的 `buildScene`（拿到 fps 后烘焙）、`tests/unit/scene3d/game-doc.test.ts`、`tests/gates/assembly-matrix.test.ts` | 渲染内核层 |
 | 造型求解（形/色阶/骨架/排版/镜头/几何/材质/灯光） | `packages/engine/authoring/src/{geometry,shading,figure,typography,motion}/` | `src/catalog.ts` 的成员清单、`npm run authoring:catalog`、[development](development.md) §3.14、`tests/unit/authoring/` | 渲染内核层 |
 | CLI 参数或退出码 | `packages/sdk/cli/src/index.ts` | [development](development.md) §3.1、[architecture](architecture.md) §4.3 | 出片系统层 |
 | 文档或入口 | [AGENTS.md](../AGENTS.md) §1 | `npm run docs:check` | 不属于三层（工程设施） |

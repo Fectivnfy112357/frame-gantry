@@ -29,7 +29,7 @@ export const g12: Gate = {
           semantic: 'F2'
         })
       ]
-    const out = []
+    const out = fontFailure(ctx)
     if (stage.exitCode !== 0 || stage.signal !== null) {
       out.push(
         makeVerdict({
@@ -57,7 +57,7 @@ export const g12: Gate = {
       const entry = ctx.artifact.entry
       const sourceOk = existsSync(entry) && sha256Hex(readFileSync(entry)) === ctx.artifact.hostHtmlDigest
       const job = observed[0]?.renderJobId
-      const bin = join(ctx.root, 'node_modules/.bin/hyperframes')
+      const bin = join(ctx.toolchainRoot ?? ctx.root, 'node_modules/.bin/hyperframes')
       const debugRoot = process.env.PRODUCER_RENDERS_DIR
         ? resolve(process.env.PRODUCER_RENDERS_DIR, '..')
         : existsSync(bin)
@@ -235,4 +235,24 @@ export const g12: Gate = {
       )
     return out
   }
+}
+
+export function fontFailure(ctx: GateContext) {
+  return ctx.fontError
+    ? [
+        makeVerdict({
+          gateId: 'G12',
+          stage: 'M',
+          ruleId: 'G12/FONT-COVERAGE',
+          objectKind: 'project',
+          objectId: ctx.plan.compositionId,
+          status: 'block',
+          current: ctx.fontError,
+          limit: 'all visible text covered by the declared font',
+          remediation: 'provide a font face covering the reported text',
+          evidence: ctx.frameStage?.renderLog.path ?? 'hyperframes.log',
+          inputTrust: ['X']
+        })
+      ]
+    : []
 }

@@ -7,7 +7,7 @@ import { SdkError, defineFigureDoc, defineRasterChainDoc, defineShapeDoc, define
  * CT-CHECKDOC：装配文档的闭包预检（§4.3 C6）。
  *
  * 判据：六类非法文档在**不起浏览器**的前提下被拒，每条给具名错误 + JSON 指针；
- * 四类合法文档全过；define*Doc 的错误形态与 defineProject 同构（E_<KIND>_DOC_SHAPE + 指针）。
+ * 四类合法文档全过；define*Doc 统一返回具名错误（E_<KIND>_DOC_SHAPE + 指针）。
  */
 
 const CLOSED_TRIANGLE = [
@@ -161,7 +161,7 @@ test('CT-CHECKDOC-07 往返丢字段被拒（E_DOC_ROUNDTRIP：Infinity 之类�
   }
 })
 
-test('CT-CHECKDOC-08 结构错误与未知 kind 都给指针；define*Doc 与 defineProject 同构', () => {
+test('CT-CHECKDOC-08 结构错误与未知 kind 都给指针；define*Doc 抛出带字段指针的 SdkError', () => {
   const bad = checkDoc({ kind: 'shape', id: 'x', parts: [], layers: [] })
   assert.equal(bad.ok, false)
   if (!bad.ok) {

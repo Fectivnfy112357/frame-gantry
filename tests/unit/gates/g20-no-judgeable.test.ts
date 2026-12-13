@@ -28,7 +28,7 @@ function runG20(opts: { regions: unknown[]; regionStats?: unknown[] }) {
       compositionId: 'x',
       compositionWidth: 320,
       compositionHeight: 240,
-      components: [{ id: 'shot.x', version: '1.0.0', startFrame: 0, endFrame: 24 }],
+      components: [{ instancePath: 'main', id: 'shot.x', version: '1.0.0', startFrame: 0, endFrame: 24 }],
       thresholds: DEFAULT_THRESHOLDS
     },
     project: { id: 'x', theme: { base: 'dark-grid' }, thresholds: DEFAULT_THRESHOLDS },
@@ -72,7 +72,7 @@ test('GR-G20-JUDGE-02 一个 notJudged + 一个已判区 → 通过，理由进�
     regions: [region({ id: 'a', expect: { kind: 'notJudged', reason: 'font metrics differ' } }), region({ id: 'b' })],
     regionStats: [
       {
-        key: 'shot.x@1.0.0#b',
+        key: JSON.stringify(['main', 'b']),
         worstFrame: 0,
         worstRatio: 0,
         worstMeanDelta: 0,

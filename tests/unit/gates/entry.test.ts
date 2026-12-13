@@ -1,28 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { gatesForEntry } from '@framegantry/gates'
-
-test('UT-GATE-ENTRY-01 entry 映射保持既定 gate 集合与顺序', () => {
-  assert.deepEqual(gatesForEntry('declare'), ['G1', 'G2', 'G3'])
-  assert.deepEqual(gatesForEntry('preflight'), ['G1', 'G2', 'G3', 'G4', 'G5', 'G6', 'G7', 'G9', 'G10', 'G11'])
-  assert.deepEqual(gatesForEntry('probe'), ['G1', 'G2', 'G3', 'G4', 'G5', 'G6', 'G7', 'G9', 'G10', 'G11'])
-  assert.deepEqual(gatesForEntry('render'), [
-    'G1',
-    'G2',
-    'G3',
-    'G4',
-    'G5',
-    'G6',
-    'G7',
-    'G8',
-    'G9',
-    'G10',
-    'G11',
-    'G12',
-    'G14',
-    'G15'
-  ])
-  assert.deepEqual(gatesForEntry('full'), [
+import { activeGateIds, STAGE_GATE_IDS, allRegistered } from '@framegantry/gates'
+import { registerAllGates } from '@framegantry/gates/all'
+test('UT-GATE-ENTRY-01 注册的执行阶段、编号和发布清单一致', () => {
+  registerAllGates()
+  assert.deepEqual(activeGateIds(), [
     'G1',
     'G2',
     'G3',
@@ -50,9 +32,8 @@ test('UT-GATE-ENTRY-01 entry 映射保持既定 gate 集合与顺序', () => {
     'G30',
     'G31'
   ])
-  for (const entry of ['declare', 'preflight', 'probe', 'render', 'full'] as const) {
-    const ids = gatesForEntry(entry)
-    assert.equal(new Set(ids).size, ids.length)
-    assert.ok(!ids.some((id) => id === 'G22' || id === 'G24' || id === 'G26'))
+  for (const [stage, ids] of Object.entries(STAGE_GATE_IDS)) {
+    const registered = allRegistered().filter((g) => g.stage === stage)
+    assert.deepEqual([...new Set(registered.map((g) => g.id))].sort(), [...ids].sort(), stage)
   }
 })

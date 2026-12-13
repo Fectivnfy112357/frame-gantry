@@ -143,12 +143,20 @@ test('CT-LAYER-CLI-03 装配入口读取随包字体并给出调色后帧目录'
   writeFileSync(join(dir, 'a.json'), JSON.stringify(doc))
   const result = spawnSync(
     process.execPath,
-    [resolve('packages/sdk/cli/src/index.ts'), 'render', '--assembly', 'a.json', '--out', out, '--json'],
+    [resolve('packages/sdk/cli/src/index.ts'), 'render', '--check', '--assembly', 'a.json', '--out', out, '--json'],
     { cwd: dir, encoding: 'utf8' }
   )
-  assert.equal(result.status, 12, dir + ' ' + result.stderr)
+  assert.equal(result.status, 12, dir + ' ' + result.stderr + result.stdout.slice(-1400))
   const payload = JSON.parse(result.stdout)
   assert.equal(payload.frames, 4)
+  const fonts = JSON.parse(readFileSync(join(out, 'probe.json'), 'utf8')).fonts.families
+  assert.ok(
+    fonts.some(
+      (f: { family: string; status: string; checkOk: boolean }) =>
+        f.family === 'PresentSans' && f.status === 'loaded' && f.checkOk
+    ),
+    JSON.stringify(fonts)
+  )
   assert.match(readFileSync(join(out, 'index.html'), 'utf8'), /PresentSans/)
   assert.deepEqual(pixel(join(payload.framesDir, 'frame_000001.png'), 160), [189, 56, 248])
   assert.deepEqual(pixel(join(payload.framesDir, 'frame_000001.png'), 10), [15, 23, 42])

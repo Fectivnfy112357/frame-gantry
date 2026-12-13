@@ -106,9 +106,9 @@ export interface GateError extends GateVerdict { status: 'block' | 'needs-thresh
 | `ProbeReport` | **X** | `runtime/src/probe.ts`（Chrome 内探针） | G8 全部判据、G11b的`webglContextCreated` | 见 development §2.3.4；`webglContextCreated` 必须为布尔真值才算证据 | 字段缺失 → `needs-evidence`（不得当 false 判）；`timedOut:true` → 全部子判据转 `needs-evidence` |
 | `RenderMetaEvent[]` | **X**（结构化，非自由文本） | `runtime/src/meta.ts` 解析 `--debug`的`[INFO] [Render:trace]` 行；正向 fixture = 一次真实 render 的 trace（本机实测已取得） | G12（`status`/`phase`）、G15（`framesCompleted` 推进）、G11b（`captureMode`） | 见 development §2.3.4 | **两分**：argv 不含 `--debug`（通道未启用）→ `G11c` 阻断；argv 含但 trace 缺失/截断 → `needs-evidence`。不得合并成一种，否则「缺失即 needs-evidence」在通道未启用时会自锁 |
 | `argv`（将发给宿主的参数数组） | **B** | `runtime/src/argv.ts` `buildHyperframesArgv` 的返回值 | G11c（四项硬断言）、fingerprint | `string[]`，唯一产源 | 任何绕过该函数的参数追加 → `UT-RT-01` 失败（单测层，不进运行期） |
-| `plan.gates` | **B** | `registry/resolve.ts` 按 `entry` 写入 | G31(1)（跳门判定） | `GateId[]` | 为空 → `G31/DELIVER-GATE-SKIP`；`entry` 本身也进 `RunManifest.entry`（见 §8 A16） |
+| `plan.gates` | B | `activeGateIds()` | G31 核对阶段和编号 | `sdk/api/src/quality.ts` | 缺失则阻断 |
 | `report.rules[]` | **S** | `validator` 自报 | G23（归因完备） | `RuleResult[]`，每条带 `objectRef` | 无 `objectRef` 即 `G23/ATTR-MISSING`；G23 同时从 `plan.components` 重算归因表做交叉 |
-| `fingerprint` 逐字段 | **S**（逐字段断言，交叉来源是 `plan.gates` 与 `RunManifest`） | `sdk/run.ts`的`buildFingerprint` | G31(1)(2)(3)(4)(5) | 见 development §2.7 | 任一字段缺失 → `G31/DELIVER-FINGERPRINT-INCOMPLETE`（补 ruleId） |
+| `fingerprint` 逐字段 | **S**（逐字段断言，交叉来源是 `plan.gates` 与 `RunManifest`） | 发布调用方提供 | G31(1)(2)(3)(4)(5) | 见 development §2.7 | 任一字段缺失 → `G31/DELIVER-FINGERPRINT-INCOMPLETE`（补 ruleId） |
 | 浏览器模块与主题对照 | **X** | `__renderSdk:loaded` 执行摘要、主题守卫、逐帧目标像素摘要 | G4、G29② | `hyperframes.log` 和组件契约报告 | 缺观测 → `needs-evidence` |
 | `themeOverrides` 及计数 | **D** | 调用者 | G29③④（只记录 + 必带 `reason`） | `{ digest: string; count: number; perToken: Record<string, number> }` | 缺 `reason` → `G29/OVERRIDE-NO-REASON`（记录项，不阻断） |
 | 主题包原文 `theme.json` | **B** | registry | G3a（独立重算）、G20（期望色重算） | 见 development §2.3 `Theme` | 不可读 → `G3/THEME-UNAVAILABLE`（转 `needs-evidence`） |
@@ -128,7 +128,7 @@ export interface GateError extends GateVerdict { status: 'block' | 'needs-thresh
 | 主题源码检查 | B | 组件源码 | 扫描颜色与材质 | G29 | 未豁免命中阻断 |
 | 运行清单 | S | 运行记录 | 对照各段实际裁决 | G31 | 缺证据不放行 |
 
-**「缺失时状态」的落点**：本表最后一列「未配复核的后果」同时承担 X/D 类输入**缺失或不可解析时**的裁决（例如「log 读不到 → `needs-evidence`」「statfs 取不到 → `needs-evidence`」「计数缺失 → 不得当 0」）。默认规则：**任何观测类输入缺失 ⇒ `needs-evidence`，绝不 pass**；唯一例外是主判据已独立成立时的辅助信号（G8 的 pending 请求 → `warn`）。用户的 `--force` 可以把它转成 `unverified` 交付，但不可能变成 `qualified`。
+**「缺失时状态」的落点**：本表最后一列「未配复核的后果」同时承担 X/D 类输入**缺失或不可解析时**的裁决（例如「log 读不到 → `needs-evidence`」「statfs 取不到 → `needs-evidence`」「计数缺失 → 不得当 0」）。默认规则：**任何观测类输入缺失 ⇒ `needs-evidence`，绝不 pass**；唯一例外是主判据已独立成立时的辅助信号（G8 的 pending 请求 → `warn`）。带操作人与原因的强制记录 可以把它转成 `unverified` 交付，但不可能变成 `qualified`。
 
 **表格完备性的机械断言**：`UT-GATE-07` 解析 §5 每张卡「输入」行的每一项（按 `、`/`；` 切分），要求它能在本表第一列找到匹配行（别名表 `src/tooling/data/input-alias.json` 允许 `manifest`→`manifest.inputs[]` 这类同义词）；缺一项即测试失败。这条断言让「自称全量」变成可检验，而不是靠读文档的人相信。
 
@@ -139,51 +139,16 @@ export interface GateError extends GateVerdict { status: 'block' | 'needs-thresh
 
 ## 3. 执行框架
 
-```ts
-// packages/engine/gates/src/index.ts
-export interface GateContext {
-  stage: GateStage
-  plan: RenderPlan
-  project: NormalizedProject
-  manifestSet: ComponentManifestSet
-  artifact?: BuildArtifact       // A/B 段
-  probe?: ProbeReport            // C 段
-  frameStage?: FrameStageResult  // M 段
-  postStage?: MediaStageResult   // P 段
-  report?: ValidationReport      // P/PUB 段
-  fingerprint?: RenderFingerprint // PUB 段
-  renderMeta?: RenderMetaEvent[]  // ：宿主结构化观测（M 段起可用；缺失 ⇒ 相关判据 needs-evidence）
-  faultInjection?: { dropFlags: string[] }  // 仅 fx- 夹具；一旦存在，G31 拒绝该 run 交付
-  root: string                   // 项目根（只读）
-  workDir: string
-  overrides: { forced: ForcedGate[]; waivers: Waiver[]; envDrift: boolean }
-}
+`packages/engine/gates/src/index.ts` 定义 `GateContext`、`Gate` 与 `runGates`。`registry.ts` 的 `STAGE_GATE_IDS` 是阶段清单，`all.ts` 注册具体执行器。`activeGateIds()` 只选在役编号。
 
-export interface Gate {
-  id: GateId
-  stage: GateStage
-  title: string
-  run(ctx: GateContext): Promise<GateVerdict[]>   // 多子判据时返回多条
-}
-
-export async function runGates(stage: GateStage, ctx: GateContext): Promise<GateVerdict[]>
-```
-
-| 执行规则 | 内容 | 理由 |
-|---|---|---|
-| 顺序 | 段内按 `GATE_IDS` 声明顺序串行；段间 `A → B → C → M → P → PUB` | 后段的输入依赖前段的产物 |
-| **不短路** | 同一段内某道门 block 后**继续跑完本段**，最后一次汇总 | 否则调用者要跑 N 次才能拿到全部错误；架构 §4.3 的消息五要素要求一次给全 |
-| 跨段短路 | A 段有 block 则不进 B/C/M；M 段 block 则不进 P（但 PUB 的 G30/G31 仍跑，只判「留痕完整性」） | 无产物可判时继续跑会把「没有输入」误报成内容错 |
-| 并发 | 门禁之间不并发。理由：G10 要 stat 磁盘、G15 要 stat mtime，并发会让读数互相干扰 | — |
-| 时长 | 每条 verdict 记 `durationMs`；`--json` 输出含它 | 门的成本要可见 |
-| 重试 | **无重试**。架构 §6.1：门禁不重试任何操作 | 重试会把瞬时故障美化成通过 |
-
-**`GATE_IDS` 常量与 `RenderPlan.gates` 的关系**（G31(1) 的判据基础）：
-
-| 情形 | 行为 |
+| 规则 | 行为 |
 |---|---|
-| 编译装配图 | `compiler/src/assembly.ts` 将 `plan.gates` 初始化为空，CLI 返回 `unverified`。空清单不能证明执行过发布检查。 |
-| 独立执行 G31 | 将提交的已执行门禁与计划声明比对，缺项按 G31 门卡处理。 |
+| 编译 | 装配计划不预填已执行门禁。`preflight` 执行 A 段。 |
+| 普通捕获 | 检查 G4 与 G14。项目配置的颜色与音频目标另外核对。 |
+| `render --check` | A → B → C → M → P。段内串行，检查报告包含每项结果。前段阻断时不进入后续开发阶段。 |
+| 捕获证据 | 编译时没有浏览器执行摘要，捕获后再次用 G4 核对实际模块。M 段在封装前执行。 |
+| 失败 | 检查冲突阻断。缺测量、缺阈值和不适用分别报告。退出时写入 `verdicts.json`。 |
+| 发布 | `auditPublication` 单独执行 PUB。G31 依据在役清单逐阶段核对，同一编号在别的阶段执行过不能替代缺失的证据。 |
 
 ## 4. 门禁总表：编号 29 个、在役 26 道（实现位置 / 段 / 输入等级 / 裁决 / 用例前缀）
 
@@ -199,7 +164,7 @@ export async function runGates(stage: GateStage, ctx: GateContext): Promise<Gate
 | G8 资源就绪 | `gates/src/probe/g08-ready.ts` | C | 探针回报(X) | block | `GT-G08-*` / `GR-G08-*` / `GN-G08-*` |
 | G9 引用一致 | `gates/src/pre/g09-refs.ts` | A | 落盘 HTML/CSS/JS(B)、`manifest.assets`(B) | block | `GT-G09-*` / `GR-G09-*` |
 | G10 规模预算 | `gates/src/pre/g10-scale.ts` | A（+M 复判） | `plan`(B)、`stat`(B)、首帧实测(B) | block / warn | `GT-G10-*` / `GR-G10-*` |
-| G11 环境 | `gates/src/pre/g11a-env.ts`、`gates/src/probe/g11b-backend.ts`、`gates/src/pre/g11c-argv.ts` | B / C / B | 锁定配置(B)、探针回报(X)、`argv`(B) | block | `GT-G11-*` / `GR-G11-*` |
+| G11 环境 | `gates/src/pre/g11a-env.ts`、`gates/src/probe/g11b-backend.ts`、`gates/src/pre/g11c-argv.ts`、`gates/src/mid/g11b-render.ts` | B / C / M | 锁定配置(B)、探针回报(X)、`argv`(B) | block | `GT-G11-*` / `GR-G11-*` |
 | G12 退出与日志 | `gates/src/mid/g12-exit.ts` | M | exit(X)、日志(X) | block | `GT-G12-*` / `GR-G12-*` / `GN-G12-*` |
 | G14 帧数尺寸幂等 | `gates/src/mid/g14-frames.ts` | M | `FrameSet`(B)、种子读取(X)、重放 hash(B) | block | `GT-G14-*` / `GR-G14-*` |
 | G15 超时 stall | `gates/src/mid/g15-stall.ts` | M | `timingObserved`(B，L4 重算) | block | `GT-G15-*` / `GR-G15-*` / `GN-G15-*` |
@@ -212,7 +177,7 @@ export async function runGates(stage: GateStage, ctx: GateContext): Promise<Gate
 | G23 归因 | `gates/src/post/g23-attr.ts` | P | `report`(S)、归因表(B 重算) | block | `GT-G23-*` / `GR-G23-*` |
 | G24 已退役 | — | — | — | 不执行 | — |
 | G25 组件入库 | `gates/src/publish/g25-publish.ts` | PUB | manifest(B)、contract test(X)、index(B)、源码 diff(X) | block | `GT-G25-*` / `GR-G25-*` |
-| ~~G26 许可准入~~（**已退役 **：资产不需要许可信息；**没有实现文件**，原 `g26-license.ts` 从未落地） | —（原计划 `gates/src/publish/g26-license.ts`，不存在） | — | 许可清单(B)、资产(B) | 不参与交付裁决；许可字段由 registry 索引 `licenseSummary` 消费 | `GT-G26-*` / `GR-G26-*` |
+| G26 已退役 | — | — | — | 不执行 | — |
 | G27 依赖版本（**已实现 **：① lockfile 有 diff 无报告 → block；② 报告缺四项之一 → block；③ 新依赖缺许可字符串 → block；④ 宿主依赖变更需 3D/Pixi 链路） | `gates/src/publish/g27-deps.ts` | PUB | `lockfile diff`（对本地 main 的 HEAD）(X)、回归报告(X，`--regression-report`，缺省 `components/registry/regression-report.json`) | block / `needs-evidence`（main 不可用） | `GT-G27-*` / `GR-G27-*` |
 | G28 Chrome 升级（**已实现 **：Phase D 落地 `--candidate-version` 候选探针） | `gates/src/publish/g28-chrome.ts` | PUB | 候选版本探针(X)、回归报告(X) | block（阻断改锁定值）/ `needs-evidence`（探针未跑起来） | `GT-G28-*` / `GR-G28-*` |
 | G29 主题审计 | `gates/src/publish/g29-theme-audit.ts` | PUB | 组件库源码(B)、浏览器执行与主题对照(X)、overrides(D) | block / 记录 | `GT-G29-*` / `GR-G29-*` / `GN-G29-*` |
@@ -311,9 +276,9 @@ export async function runGates(stage: GateStage, ctx: GateContext): Promise<Gate
 |---|---|
 | 实现位置 | `gates/src/probe/g08-ready.ts`；数据来自 `runtime/src/probe.ts` 一次浏览器访问（不渲帧） |
 | 输入 | 探针回报（**X**）：`fonts.ready` 状态与耗时、全部 `window.__ready` Promise 结果、图片 `naturalWidth`、pending 请求清单、探针超时 |
-| 判据 | ① `document.fonts.ready` 在 `readinessTimeoutMs`（默认 15000）内 resolve，**且**每个被 `theme.type.family.*` 声明引用的族满足 `document.fonts.check('16px "<family>"') === true` **且** 该 `FontFace.status === 'loaded'`（仅 `ready` 不足，见下）；② 每个 `drawContract.awaitReady` 的实例其 `__ready` resolve；③ 所有 `<img>` `naturalWidth > 0`；④ 主判据全过、但 `performance.getEntriesByType('resource')` 中有未 `responseEnd` 条目 → `warn`（`READY-RESOURCE-PENDING`，进 §1.1 的 warn 白名单；**不得**升 `needs-evidence`，否则 G31(5) 会让交付死锁，且 G28 在候选 Chrome 上跑 G8 时跨版本差异会误伤）；⑤ 探针本身超时 → `needs-evidence` 而非 block（无法区分「环境慢」与「页面坏」） |
+| 判据 | 使用编译时实际注入的字体族，逐族核对探针的加载状态和可用性。① `document.fonts.ready` 在 `readinessTimeoutMs`（默认 15000）内 resolve，**且**每个被 `theme.type.family.*` 声明引用的族满足 `document.fonts.check('16px "<family>"') === true` **且** 该 `FontFace.status === 'loaded'`（仅 `ready` 不足，见下）；② 每个 `drawContract.awaitReady` 的实例其 `__ready` resolve；③ 所有 `<img>` `naturalWidth > 0`；④ 主判据全过、但 `performance.getEntriesByType('resource')` 中有未 `responseEnd` 条目 → `warn`（`READY-RESOURCE-PENDING`，进 §1.1 的 warn 白名单；**不得**升 `needs-evidence`，否则 G31(5) 会让交付死锁，且 G28 在候选 Chrome 上跑 G8 时跨版本差异会误伤）；⑤ 探针本身超时 → `needs-evidence` 而非 block（无法区分「环境慢」与「页面坏」） |
 | 裁决 | block（F1）/ `needs-evidence`（探针超时） |
-| 消息样例 | `[G8/READY-FONTS-TIMEOUT] object=instance:shot.title-push@1.2.0/children[0] field=drawContract.awaitReady current=timeout after 15000ms limit=resolved within 15000ms remediation=await document.fonts.ready in mount() or mark drawContract.awaitReady=false evidence=out/probe/report.json#/ready/fonts measuredBy=chrome@<observed-version>` |
+| 消息样例 | `[G8/READY-FONTS-TIMEOUT] object=instance:shot.title-push@1.2.0/children[0] field=drawContract.awaitReady current=timeout after 15000ms limit=resolved within 15000ms remediation=await document.fonts.ready in mount() or mark drawContract.awaitReady=false evidence=probe.json#/ready/fonts measuredBy=chrome@<observed-version>` |
 | 用例 | `GT-G08-01` 字体未就绪 / `GT-G08-02` `__ready` 不 resolve / `GT-G08-03` 图片 0 宽 / `GN-G08-04` 就绪时仍有 pending → `warn`（不是 block） / `GN-G08-05` 探针超时 → `needs-evidence` / `GT-G08-06` **字体 404 但 `fonts.ready` 正常 resolve** → 仍必须 block（`FONT-FALLBACK`，新增；这是 SIL-05 的单测形态） / `GR-G08-01` 全部就绪 / `GR-G08-02` `awaitReady:false` 的纯同步组件不被要求 |
 
 **为什么仅 `document.fonts.ready` 不足以判「字体就绪」**〔规范〕：CSS Font Loading §1.2 规定，`FontFace` 加载**失败**时把它移入 `[[FailedFonts]]`、并从 `LoadingFonts` 移除，若该列表已空则「switch the FontFaceSet to loaded」——也就是**失败也会让 `ready` resolve**。因此的G8① 在字体 404 时会通过，组件静默回退到 `serif`，而这正是架构 §4.4 想拦的「看起来对、实际换字体」类失败。改成 `check()` + `status==='loaded'` 双条，并把该场景补成 SIL-05（§7）。
@@ -340,7 +305,7 @@ export async function runGates(stage: GateStage, ctx: GateContext): Promise<Gate
 | 消息样例 | `[G10/SCALE-DISK-BUDGET] object=project:demo-open field=workDir current=41.2GB limit=32.0GB free remediation=reduce durationFrames to 3200 or render to a larger volume evidence=statfs:/home (32.0GB) measuredBy=internal@0.1.0` |
 | 用例 | `GT-G10-01` 像素超限 / `GT-G10-02` 磁盘不足 / `GT-G10-03` 不支持分辨率 / `GT-G10-04` 首帧后复判超限（实测值远大于上界）/ `GT-G10-05` 2× 预算未计导致中途爆盘（回归）/ `GR-G10-01` 接近上限只告警 |
 
-#### G11 环境（a：B 段 / b：C 段 / c：B 段）
+#### G11 环境（B、C、M）
 
 | 项 | 内容 |
 |---|---|
@@ -372,10 +337,10 @@ export async function runGates(stage: GateStage, ctx: GateContext): Promise<Gate
 |---|---|
 | 实现位置 | `gates/src/mid/g12-exit.ts` |
 | 输入 | 退出码/信号（**X**）、完整日志（**X**）、每个匹配模式的正向 fixture（**X** 的准入条件） |
-| 判据 | ① `exitCode === 0` 且 `signal === null`；② **元数据优先**（B 类输入，来自 `--debug`的`[INFO] [Render:trace] {json}` 行）：`RenderMetaEvent[].status` 不得出现 `'error'`，`phase` 不得停在 `browser_probe`（卡在探针）；**`forceScreenshot` 不作判据**——实测在承诺参数下它恒为 `true`（它是「已解析为截图路径」的标记，不是失败信号），只作记录；`captureMode` 见 G11b；③ 元数据与 `artifact.hostHtmlDigest` 交叉：`meta.compositionHash` 必须能对应本次编译产物。`GT-G12-06` 分别核对 SDK 入口摘要与作业目录 `compiled/index.html` 的宿主摘要，后者取 SHA-256 前 16 位。两个文件经过不同编译步骤，不能直接比对两个哈希。缺作业证据报 `needs-evidence`；④ 文本日志仍作交叉证据，**只保留已证实会出现的 4 条**（`sub_timeline_readiness_timeout`、`No composition found`、`falling back to screenshot`、`Failed to load`），且 `Failed to load` **必须带豁免集**（`favicon.ico`、`/__ready` 探针请求），否则与 G9 `GR-G09-02`的favicon 豁免冲突；⑤ 白名单两项（`GPU stall due to ReadPixels`、`PCFSoftShadowMap deprecated`，后者由 three 经宿主转发）只告警；⑥ trace 缺失按两分处理：`argv` 不含 `--debug` → 这是构造缺陷，由 G11c 阻断（不在 G12 判）；含 `--debug` 但 trace 行缺失/截断 → `needs-evidence`（见 §7 SIL-06）；trace 在、日志缺失 → 以 trace 为准，不阻断；⑦ 超时只记不重复报（归属 G15） |
+| 判据 | 捕获日志报告动态文本缺字时以 `G12/FONT-COVERAGE` 阻断。① `exitCode === 0` 且 `signal === null`；② **元数据优先**（B 类输入，来自 `--debug`的`[INFO] [Render:trace] {json}` 行）：`RenderMetaEvent[].status` 不得出现 `'error'`，`phase` 不得停在 `browser_probe`（卡在探针）；**`forceScreenshot` 不作判据**——实测在承诺参数下它恒为 `true`（它是「已解析为截图路径」的标记，不是失败信号），只作记录；`captureMode` 见 G11b；③ 元数据与 `artifact.hostHtmlDigest` 交叉：`meta.compositionHash` 必须能对应本次编译产物。`GT-G12-06` 分别核对 SDK 入口摘要与作业目录 `compiled/index.html` 的宿主摘要，后者取 SHA-256 前 16 位。两个文件经过不同编译步骤，不能直接比对两个哈希。缺作业证据报 `needs-evidence`；④ 文本日志仍作交叉证据，**只保留已证实会出现的 4 条**（`sub_timeline_readiness_timeout`、`No composition found`、`falling back to screenshot`、`Failed to load`），且 `Failed to load` **必须带豁免集**（`favicon.ico`、`/__ready` 探针请求），否则与 G9 `GR-G09-02`的favicon 豁免冲突；⑤ 白名单两项（`GPU stall due to ReadPixels`、`PCFSoftShadowMap deprecated`，后者由 three 经宿主转发）只告警；⑥ trace 缺失按两分处理：`argv` 不含 `--debug` → 这是构造缺陷，由 G11c 阻断（不在 G12 判）；含 `--debug` 但 trace 行缺失/截断 → `needs-evidence`（见 §7 SIL-06）；trace 在、日志缺失 → 以 trace 为准，不阻断；⑦ 超时只记不重复报（归属 G15） |
 | 裁决 | block（F1）/ warn（白名单两模式）/ `needs-evidence`（日志丢失） |
 | 消息样例 | `[G12/CAPTURE-FALLBACK] object=media:frames field=renderMeta.captureMode current=beginframe at phase capture_strategy limit=screenshot (REQUIRED_FLAGS --experimental-fast-capture=false) remediation=keep --experimental-fast-capture=false and check the Chrome version lock evidence=out/hyperframes.log#L49 measuredBy=hyperframes@<lockfile>` |
-| 用例 | `GT-G12-01` exit 1 / `GT-G12-02` 日志含 readiness timeout / `GT-G12-03` 元数据 `phase` 停在 `browser_probe` / `GT-G12-04` 元数据 `status==='error'` 而 exit 0 / `GN-G12-05` trace 缺失 → `needs-evidence` / `GT-G12-06` `compositionHash` 与产物不符 / `GR-G12-01` 仅 GPU stall 告警 / `GR-G12-02` exit 0 且元数据与日志都干净 / `GR-G12-03` favicon 404的`Failed to load` 被豁免 |
+| 用例 | `GT-G12-FONT` 动态文本缺字 / `GT-G12-01` exit 1 / `GT-G12-02` 日志含 readiness timeout / `GT-G12-03` 元数据 `phase` 停在 `browser_probe` / `GT-G12-04` 元数据 `status==='error'` 而 exit 0 / `GN-G12-05` trace 缺失 → `needs-evidence` / `GT-G12-06` `compositionHash` 与产物不符 / `GR-G12-01` 仅 GPU stall 告警 / `GR-G12-02` exit 0 且元数据与日志都干净 / `GR-G12-03` favicon 404的`Failed to load` 被豁免 |
 
 #### G14 帧数、尺寸与幂等（M）
 
@@ -440,7 +405,7 @@ export async function runGates(stage: GateStage, ctx: GateContext): Promise<Gate
 |---|---|
 | 实现位置 | `gates/src/post/g20-color.ts`；期望值由 `recomputeTheme(theme, overrides)` 独立算出，不读 `artifact.themeResolved` |
 | 输入 | 帧像素（**B**）、`acceptance.colorDeviation.sampleRegions[]`（**D**）、每个区域的 `expect.kind`（**D**）、项目容差（**D**）、主题包与 overrides（**B**） |
-| 判据 | 纯色与效果统计必须覆盖选定帧，部分帧不足以判通过。在实例有效期内逐帧检查指定采样区，取最差帧。`solid` 缺省沿用 95% 覆盖。项目 `colors` 指定容差时直接读原始 PNG，按 sRGB 的最大通道差比较非透明像素，`ramp` 按指定 x 或 y 轴在两端点间线性插值并四舍五入，`palette` 取最近色，清单比例更严时取较严者。`effect` 要求至少一帧有非黑像素。`notJudged` 必须写原因，全部免判阻断。 |
+| 判据 | 采样以实例路径和区域 ID 为键，项目配置仍按组件版本及区域共享。纯色与效果统计必须覆盖选定帧，部分帧不足以判通过。在实例有效期内逐帧检查指定采样区，取最差帧。`solid` 缺省沿用 95% 覆盖。项目 `colors` 指定容差时直接读原始 PNG，按 sRGB 的最大通道差比较非透明像素，`ramp` 按指定 x 或 y 轴在两端点间线性插值并四舍五入，`palette` 取最近色，清单比例更严时取较严者。`effect` 要求至少一帧有非黑像素。`notJudged` 必须写原因，全部免判阻断。 |
 | 裁决 | 超限阻断。缺渐变方向或未配置渐变、限色阈值报 `needs-threshold`。缺采样证据报 `needs-evidence`。 |
 | 消息样例 | `[G20/COL-SOLID] object=component:shot.title-push@1.2.0 field=acceptance.colorDeviation.sampleRegions[0].expect current=mean maxChannelDelta 41 over 61% of pixels limit=maxDelta 6 over <= 5% of pixels remediation=use ctx.style('color.surface') instead of a literal background color evidence=frame 0 region (120,80,640,200) measuredBy=internal@0.1.0` |
 | 用例 | `GT-G20-PROJECT` 渐变及限色 / `GT-G20-01` solid 偏色（取最差帧）/ `GN-G20-02` ramp 越界 → `needs-threshold`（未配置；写成 `GT-` 必失败） / `GN-G20-03` palette 占比超限 → `needs-threshold` / `GT-G20-08` 区域内只有 1 帧越界也必须 block（证明取最差帧而非平均）/ `GT-G20-04` effect 区纯黑 / `GT-G20-05` 区域无 `expect` / `GN-G20-06` 项目阈值缺失 → `needs-threshold` / `GT-G20-07` `notJudged` 缺 `reason` / `GT-G20-JUDGE-01` 全部区域 `notJudged` → `COL-NO-JUDGEABLE` / `GR-G20-JUDGE-02` 一个可判区 + 一个不判区 → 通过且理由进留痕 / `GR-G20-01` 三区全对 / `GR-G20-02` `notJudged` 必须**与至少一个可判区同时存在**才通过，理由进留痕 |
@@ -477,7 +442,7 @@ export async function runGates(stage: GateStage, ctx: GateContext): Promise<Gate
 | 判据（续） | ⑧ **资产引用的静态可枚举性**：组件源码里 `*.asset(<arg>)` 的参数必须是字符串字面量，或同一文件里字面量集合（`string[]` / `{k: string}`）的成员访问；拼接、模板串插值、裸变量 → `G25/PUB-ASSET-REF-DYNAMIC` 阻断（运行期拼路径让「声明的资产」与「实际取用的资产」无法对应，required 语义与预取同时失效）。判据实现在 `compiler/src/lint-asset-refs.ts`，G25 只负责把命中转成裁决 |
 | 裁决 | block（F1） |
 | 消息样例 | `[G25/PUB-CONSUMER] object=component:shot.stat-panel@2.0.0 field=manifest.vignetteStrength current=<no consumer> limit=each field consumed by a gate, the validator, or the fingerprint remediation=remove the field or add it to a gate criterion with a test id evidence=components/shots/open/manifest.json#/vignetteStrength measuredBy=internal@0.1.0` |
-| 用例 | `GT-G25-01` 字段无消费方 / `GT-G25-02` index 与 manifest 不同步 / `GT-G25-03` 缺 `acceptance` / `GT-G25-04` 只在一个主题下通过 / `GT-G25-05` 改了框架源码 / `GT-G25-06` 目录名与 id 不符 / `GT-G25-07` 组件 bundle 内联了宿主类依赖（`three`/`pixi.js`/`gsap`，新增：不标 `external` 时 esbuild 会把它们打进组件包，而组件包是分发物，撞「依赖只作本机工具」的裁决） / `GT-G25-08` 缺 main 基准导致 diff 不可算 → `needs-evidence` / `GR-G25-01` 合法组件入库 / `GR-G25-02` 身份类字段（`modality` 等）被判有消费方 / `GT-G25-DIFF-04` 分支上已提交的改动仍计入（基准是 main，不是 HEAD，提交一次不会消音） / `GR-G25-DIFF-04` 分支只改组件时触及 `packages/**` 为 0 / `GT-G25-DIFF-05` 判据只认 `packages/**` 一个根（历史旧前缀 `src/engine/**`、`src/sdk/**` 现已不存在；`components/**`、`src/tooling/**` 也都不计入，`tests/unit/sdk/git-baseline.test.ts`） / `GT-G25-ASSETREF-01` 拼接路径 / `GT-G25-ASSETREF-02` 模板串插值 / `GT-G25-ASSETREF-03` 裸变量 / `GR-G25-ASSETREF-04` 字面量与字面量集合成员访问放行（`tests/unit/gates/g25-asset-ref-literal.test.ts`） |
+| 用例 | `GT-G25-01` 字段无消费方 / `GT-G25-02` index 与 manifest 不同步 / `GT-G25-03` 缺 `acceptance` / `GT-G25-04` 只在一个主题下通过 / `GT-G25-05` 改了框架源码 / `GT-G25-06` 目录名与 id 不符 / `GT-G25-07` 组件 bundle 内联了宿主类依赖（`three`/`pixi.js`/`gsap`，新增：不标 `external` 时 esbuild 会把它们打进组件包，而组件包是分发物，撞「依赖只作本机工具」的裁决） / `GT-G25-08` 缺 main 基准导致 diff 不可算 → `needs-evidence` / `GR-G25-01` 合法组件入库 / `GR-G25-02` 身份类字段（`modality` 等）被判有消费方 / `GT-G25-DIFF-04` 分支上已提交的改动仍计入（基准是 main，不是 HEAD，提交一次不会消音） / `GR-G25-DIFF-04` 分支只改组件时触及 `packages/**` 为 0 / `GT-G25-DIFF-05` 判据只认 `packages/**` 一个根（历史旧前缀 `src/engine/**`、`src/sdk/**` 现已不存在；`components/**`、`src/tooling/**` 也都不计入，`tests/unit/gates/git-baseline.test.ts`） / `GT-G25-ASSETREF-01` 拼接路径 / `GT-G25-ASSETREF-02` 模板串插值 / `GT-G25-ASSETREF-03` 裸变量 / `GR-G25-ASSETREF-04` 字面量与字面量集合成员访问放行（`tests/unit/gates/g25-asset-ref-literal.test.ts`） |
 
 #### G27 依赖与版本（PUB）
 
@@ -523,7 +488,7 @@ export async function runGates(stage: GateStage, ctx: GateContext): Promise<Gate
 | 裁决 | block（F1） |
 | 消息样例 | `[G30/DELIVER-VERSION-BREAK] object=project:demo-open field=plan.planVersion current=0.1.0 limit=0.2.0 (breaking: encodeSpec.colorMatrix added) remediation=bump PLAN_VERSION and add migration note, or regenerate the plan with the current compiler evidence=out/plan.json#/planVersion measuredBy=internal@0.1.0` |
 | 用例 | `GT-G30-01` 改字段不升版本（含 `GT-G30-01a/b/c` 的删字段/枚举减少/类型变更三支） / `GT-G30-02` 旧 plan 被尽力解析（含 `GT-G30-02b` 无迁移路径的版本） / `GT-G30-03` schema 与文档字段集合漂移（含 `GT-G30-03b/c/d` 版本漂移、文档漂移、文档缺失） / `GR-G30-01` 快照+版本+文档三处一致 |
-| 实现说明（Phase E） | ① 判据① 的实现是「冻结快照 vs live schema」：`packages/engine/schema/contracts/{plan,manifest,project}.json` 记录字段集合/枚举取值/字段类型，live 侧从 zod 现推；删字段、枚举取值变少、类型变化都判破坏性。② 判据② 走 `schema/src/migrations.ts`：`PLAN_MIGRATIONS` 是逐跳登记表（每跳带 `breaking[]` 与 `note`），`CONTRACT_MIGRATION_NOTES` 覆盖 manifest/schema 两条版本线；登记了却没有实现的跳会被 `E_PLAN_MIGRATION_NOT_IMPLEMENTED` 拒绝。③ 判据③ 由 `readPlanStrict` 落实：当前版本原样通过，旧版本直接 `RefuseError('E_PLAN_VERSION_REQUIRES_MIGRATION')`，显式迁移走 `migratePlan`（0.1.0→0.2.0 是一个真实步骤）；交付包的 `render-plan.json` 就是经它读出来的。④ 判据④ 与 `npm run spec:sync` 共用 `gates/src/publish/contract-sync.ts`，避免两份解析各自漂移。另按 development §2.4 的 G30 行校验根 `package.json`的`version === SDK_VERSION`。 |
+| 实现说明 | ① 判据① 的实现是「冻结快照 vs live schema」：`packages/engine/schema/contracts/{plan,manifest,project}.json` 记录字段集合/枚举取值/字段类型，live 侧从 zod 现推；删字段、枚举取值变少、类型变化都判破坏性。② 判据② 走 `schema/src/migrations.ts`：`PLAN_MIGRATIONS` 是逐跳登记表（每跳带 `breaking[]` 与 `note`），`CONTRACT_MIGRATION_NOTES` 覆盖 manifest/schema 两条版本线；登记了却没有实现的跳会被 `E_PLAN_MIGRATION_NOT_IMPLEMENTED` 拒绝。③ 判据③ 由 `readPlanStrict` 落实：当前版本原样通过，旧版本直接 `RefuseError('E_PLAN_VERSION_REQUIRES_MIGRATION')`，显式迁移走 `migratePlan`（0.1.0→0.2.0 是一个真实步骤）；交付包的 `render-plan.json` 就是经它读出来的。④ 判据④ 与 `npm run spec:sync` 共用 `gates/src/publish/contract-sync.ts`，避免两份解析各自漂移。另按 development §2.4 的 G30 行校验根 `package.json`的`version === SDK_VERSION`。 |
 
 
 #### G31 交付一致性与留痕（PUB）
@@ -532,32 +497,14 @@ export async function runGates(stage: GateStage, ctx: GateContext): Promise<Gate
 |---|---|
 | 实现位置 | `gates/src/publish/g31-deliver.ts` |
 | 输入 | `RenderFingerprint`的`gatesExecuted[]`、`forcedGates[]`、`waivers[]`、`envDriftAllowed`、`status`（**S**，但逐字段断言的是「与其它产物的一致性」，交叉来源是 `plan.gates`（B）与 `run-manifest`（B）） |
-| 判据 | (1) `gatesExecuted ⊇ plan.gates`，**但区分两种缺项**：`skippedByChoice`（入口未声明该段）→ 阻断；`skippedByBlock`（前段已 block 导致该段未执行）→ 只记录、不重复报 `DELIVER-GATE-SKIP`（会把「因为 G6 block 而没渲」误报成「跳门」，且 remediation「run the missing gates」不可执行）；(2) 每个 `forcedGates` 有 `reason` + `operator`；(3) `forcedGates.length > 0` **或** `envDriftAllowed === true` 时 `status !== 'qualified'`（按 §8 A8 扩展）；(4) 每个 waiver 有三要素且未过期；(5) `status==='qualified'` 时不存在 `not-implemented/needs-threshold/needs-evidence` 项：前两者一律阻断，`needs-evidence` 阻断但允许 `--force G31 --reason` 留痕放行；(6) `faultInjectionFlags.length > 0` → **一律拒绝**（不论 force），因为这类 run 为了复现故障故意关掉了 `--strict`/`--no-best-effort`，它的产物不能当交付物；(7) `entry === 'render'`（`gatesExecuted` 不含 P 段）→ 拒绝（§8 A11 的落地形式） |
+| 判据 | 按阶段与门禁编号核对实际执行记录。只有已观测的更早阶段阻断才可解释后续跳过，之前的阻断禁止标合格。(1) `gatesExecuted ⊇ plan.gates`，**但区分两种缺项**：`skippedByChoice`（入口未声明该段）→ 阻断；`skippedByBlock`（前段已 block 导致该段未执行）→ 只记录、不重复报 `DELIVER-GATE-SKIP`（会把「因为 G6 block 而没渲」误报成「跳门」，且 remediation「run the missing gates」不可执行）；(2) 每个 `forcedGates` 有 `reason` + `operator`；(3) `forcedGates.length > 0` **或** `envDriftAllowed === true` 时 `status !== 'qualified'`（按 §8 A8 扩展）；(4) 每个 waiver 有三要素且未过期；(5) `status==='qualified'` 时不存在 `not-implemented/needs-threshold/needs-evidence` 项：前两者一律阻断，`needs-evidence` 阻断但允许 在 `overrides.forced` 中为 G31 记录操作人与原因后按未验证状态处理；(6) `faultInjectionFlags.length > 0` → **一律拒绝**（不论 force），因为这类 run 为了复现故障故意关掉了 `--strict`/`--no-best-effort`，它的产物不能当交付物；(7) `entry === 'render'`（`gatesExecuted` 不含 P 段）→ 拒绝（§8 A11 的落地形式） |
 | 裁决 | block（`needs-evidence` 可 force 留痕） |
 | 消息样例 | `[G31/DELIVER-GATE-SKIP] object=project:demo-open field=fingerprint.gatesExecuted current=["G1","G2","G3","G4","G5","G6","G7","G9","G10"] limit=must include G8, G11, G12, G14, G15, G17-G21, G23, G25, G27-G31 per plan.gates remediation=run the missing gates or record them in forcedGates with a reason evidence=out/fingerprint.json#/gatesExecuted measuredBy=internal@0.1.0` |
 | 用例 | `GT-G31-01` 跳门（`skippedByChoice`）/ `GT-G31-02` force 无 reason / `GT-G31-03` envDrift 且 qualified / `GT-G31-04` waiver 过期 / `GT-G31-05` qualified 且有 `not-implemented` / `GT-G31-06` qualified 且有 `needs-threshold` / `GT-G31-07` `needs-evidence` 被 force 放行（断言 status 变 unverified）/ `GT-G31-08` **`entry==='render'` 的产物被 publish 拒绝**/ `GT-G31-09` 带 `faultInjectionFlags`的run 被拒绝 / `GR-G31-01` `skippedByBlock` 不报跳门（前段 block 时 G31 仍 pass）/ `GR-G31-02` 合法交付产物全过 |
 
 ## 6. X 类与 D 类的夹具要求
 
-```
-tests/fixtures/gates/g12/
-  must-fail/exit-1.json   # 非 0 退出
-  must-pass/ok.json       # 合法退出 + 结构化 meta
-# 注意：本文件曾写 must-fail/{exit1.log,...} 与 positive-log.txt / probe.json，
-# 这些路径在盘上不存在（当前 g12 只有上面两个文件）。正向基线现以内联常量
-# 形式落在 packages/engine/gates/src/mid/g12-exit.ts；`positive-*` 目录约定
-# 与 UT-FIX-01/03/04 尚未落地，见 development §5.2 的 E25。
-```
-
-| 要求 | 判据 | 用例 |
-|---|---|---|
-| 每个否定断言都有正向 fixture（**未落地**：当前无 `tests/fixtures/gates/*/positive-*`，也无 `UT-FIX-01`/`assertLiteralProduced`；现状由内联常量与真实样本承担，见 development §5.2 的 E25） | `positive-*.{log,json,txt}` 里的字符串必须能在锁定工具版本的真实输出中找到；测试用 `assertLiteralProduced` 检查 | `UT-FIX-01`（规格项，无测试） |
-| **白名单（允许出现）项不要求正向 fixture**（澄清） | 正向 fixture 只约束「否定断言」（判「不得出现」的字符串）。白名单是「出现了也只告警」，若也要求正向捕获，等于把 `three`的console 警告当成必须复现的宿主行为。但白名单项必须钉住**产生方 + 版本**（`PCFSoftShadowMap deprecated` → `three` 经宿主转发），否则无法区分「永不着火的白名单」与「已腐烂的规则」 | `UT-FIX-03`（白名单项必须写 `producedBy`） |
-| X 类输入的**缺失/截断**必须有 fixture | 每类 X 输入（宿主日志、元数据流、探针回报、访问日志、ffprobe、mtime）各一个「通道为空/截断/不可解析」的样例，断言对应门禁是 `needs-evidence` 而**不是 pass** | `UT-FIX-04` + §7 SIL-06 |
-| 正向 fixture 随工具升级更新 | `G27` 的报告必须含「正向 fixture 已重跑」一项 | `GT-G27-04` |
-| D 类必须有豁免通道 fixture | 每类阈值：一个「合法值不误伤」+ 一个「未声明值必失败」 | `GT-G18-03/04`、`GT-G19-05`、`GT-G20-05` |
-| fixture 必须真的经过待验行为 | 对实际装配产物或对应门禁输入构造故障 | 见 §7、§8 |
-| PUB 段 | 版本、依赖与组件审计直接使用独立输入 | 见 §5 的各门规格 |
+每道在役门禁都保留 `must-fail/` 和 `must-pass/`。X 类观测需要独立的正向样本，合成错误只能证明解析逻辑。`tests/fixtures/gates/g12/positive-log.json` 记录工具版本与真实宿主 trace，并分列合成的错误文本。升级时核对工具实际输出。D 类声明分别验证有效值、无效值、适用范围和缺省行为。
 
 ## 7. 装配产物的静默故障
 

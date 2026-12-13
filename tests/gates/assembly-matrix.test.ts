@@ -8,7 +8,7 @@ import type { ContractTestReport } from '@framegantry/schema'
 import { g03 } from '../../packages/engine/gates/src/pre/g03-theme.ts'
 import { g3b } from '../../packages/engine/gates/src/mid/g03b-guard.ts'
 import { g20 } from '../../packages/engine/gates/src/post/g20-color.ts'
-import { tokenToRgb, type RegionSpec } from '@framegantry/validator'
+import { regionSampleKey, tokenToRgb, type RegionSpec } from '@framegantry/validator'
 import assert from 'node:assert/strict'
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -128,7 +128,7 @@ describe('assembly', { concurrency: 3 }, () => {
               if (e.kind === 'solid') assert.ok(expectRgb)
               assert.ok(plan.thresholds.colorMaxDelta !== null)
               regions.push({
-                key: key + '#' + r.id,
+                key: regionSampleKey(comp.instancePath, r.id),
                 rect: r.rect,
                 expectRgb,
                 maxDelta: plan.thresholds.colorMaxDelta,

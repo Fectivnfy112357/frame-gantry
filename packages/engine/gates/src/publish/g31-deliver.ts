@@ -1,5 +1,5 @@
 import { NON_PASS_STATUSES } from '@framegantry/schema'
-import { makeVerdict } from '../index.ts'
+import { STAGE_GATE_IDS, makeVerdict } from '../index.ts'
 import type { Gate, GateContext } from '../index.ts'
 
 function semverLt(a: string, b: string): boolean {
@@ -35,11 +35,26 @@ export const g31: Gate = {
     const forcedG31 = forced.find((f) => f.gateId === 'G31')
 
     // (1) 跳门检测
-    const executed = new Set(prior.map((v) => v.gateId))
     const skippedByBlock = new Set(ctx.skippedByBlock ?? [])
     const declared = ctx.plan.gates
+    const order = Object.keys(STAGE_GATE_IDS)
+    const blockedEarlier = (stage: string) =>
+      prior.some(
+        (v) => v.status === 'block' && order.includes(v.stage) && order.indexOf(v.stage) < order.indexOf(stage)
+      )
+
     // G31 是检查者本身，不可能出现在 priorVerdicts 里
-    const neverRan = declared.filter((id) => id !== 'G31' && !executed.has(id) && !skippedByBlock.has(id))
+    const neverRan = Object.entries(STAGE_GATE_IDS).flatMap(([stage, ids]) =>
+      ids
+        .filter(
+          (id) =>
+            id !== 'G31' &&
+            declared.includes(id) &&
+            !(skippedByBlock.has(id) && blockedEarlier(stage)) &&
+            !prior.some((v) => v.stage === stage && v.gateId === id)
+        )
+        .map((id) => stage + '/' + id)
+    )
     if (neverRan.length > 0) {
       out.push(
         makeVerdict({
@@ -76,6 +91,25 @@ export const g31: Gate = {
       )
     }
 
+    if (prior.some((v) => v.status === 'block'))
+      out.push(
+        makeVerdict({
+          gateId: 'G31',
+          ruleId: 'G31/DELIVER-PRIOR-BLOCK',
+          stage: 'PUB',
+          status: 'block',
+          objectKind: 'project',
+          objectId: ctx.plan.compositionId,
+          current: prior
+            .filter((v) => v.status === 'block')
+            .map((v) => v.ruleId)
+            .join(','),
+          limit: 'no blocking verdicts',
+          remediation: 'resolve the blocking checks before publication',
+          evidence: 'verdicts.json',
+          inputTrust: ['B']
+        })
+      )
     // (2) force 留痕
     for (const f of forced) {
       if (!f.reason || !f.operator) {
@@ -178,7 +212,7 @@ export const g31: Gate = {
             field: 'fingerprint.status',
             current: nonPass.length + ' non-pass verdicts (' + statuses + ')',
             limit: 'qualified requires zero non-pass verdicts',
-            remediation: 'clear the listed gates, or record --force G31 --reason <why> and accept status=unverified',
+            remediation: 'supply the missing evidence or retain unverified status',
             evidence: 'run-manifest.json#/verdicts',
             stage: 'PUB',
             inputTrust: ['S', 'B'],

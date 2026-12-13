@@ -35,7 +35,7 @@ export const g21: Gate = {
       ]
     }
     const audio = ctx.media?.audio ?? null
-    if (!audio) {
+    if (!audio || !Number.isFinite(audio.integratedLufs) || !Number.isFinite(audio.truePeakDbtp)) {
       return [
         makeVerdict({
           gateId: 'G21',

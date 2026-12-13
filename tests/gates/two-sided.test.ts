@@ -532,7 +532,12 @@ test('GT-G31-01 跳门 → block（tests/fixtures/gates/g31/must-fail）', () =>
     base({
       stage: 'PUB',
       plan: plan({ gates: f.planGates }),
-      priorVerdicts: f.executed.map((g: string) => ({ gateId: g, ruleId: g + '/A', status: 'pass' })),
+      priorVerdicts: f.executed.map((g: string) => ({
+        gateId: g,
+        stage: g === 'G25' ? 'PUB' : 'A',
+        ruleId: g + '/A',
+        status: 'pass'
+      })),
       skippedByBlock: f.skippedByBlock
     })
   ) as GateVerdict[]
@@ -544,7 +549,12 @@ test('GR-G31-02 全部门执行且无非 pass → pass', () => {
     base({
       stage: 'PUB',
       plan: plan({ gates: f.planGates }),
-      priorVerdicts: f.executed.map((g: string) => ({ gateId: g, ruleId: g + '/A', status: 'pass' })),
+      priorVerdicts: f.executed.map((g: string) => ({
+        gateId: g,
+        stage: g === 'G25' ? 'PUB' : 'A',
+        ruleId: g + '/A',
+        status: 'pass'
+      })),
       skippedByBlock: f.skippedByBlock
     })
   ) as GateVerdict[]
@@ -1334,6 +1344,12 @@ scenario(
   () => logStage([{ phase: 'browser_probe', status: 'start' }]),
   'G12/META-STUCK-PROBE'
 )
+scenario(
+  'GT-G12-FONT 动态文本缺字即使正常退出也阻断',
+  g12,
+  () => ({ ...logStage(completed), fontError: '__renderSdk:font-error E_FONT_GLYPH_MISSING: U+5B57' }),
+  'G12/FONT-COVERAGE'
+)
 scenario('GT-G12-04 零退出码但事件报错', g12, () => logStage([{ phase: 'render', status: 'error' }]), 'G12/META-ERROR')
 scenario('GN-G12-05 缺元数据', g12, () => logStage([]), 'G12/META-MISSING', 'needs-evidence')
 scenario(
@@ -1374,7 +1390,7 @@ function colorAreas(missing = false) {
     plan: plan({ components: [instance()] }),
     manifestSet: manifests({ acceptance: { colorDeviation: { sampleRegions } } }),
     regionStats: sampleRegions.map((r) => ({
-      key: 'shot.x@1.0.0#' + r.id,
+      key: JSON.stringify(['a', r.id]),
       worstRatio: 0,
       worstFrame: 0,
       framesJudged: 24,

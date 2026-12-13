@@ -2,7 +2,6 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { defBayer } from '@thi.ng/pixel-dither'
-import { GATE_IDS } from '../../../packages/engine/gates/src/registry.ts'
 import {
   BAYER_MATRICES,
   COVERAGE_BYTE_LIMIT,
@@ -59,7 +58,7 @@ test('UT-RASTER-01 raster.grid：网格在 design-space 定义，余数可读，
   assert.throws(() => upscaleNearest(ink(2, 2), 1.5), /E_RASTER_SCALE/)
 })
 
-test('UT-G34-01 design-space 网格经 720p/1080p 输出缩放后仍保持同一结构', () => {
+test('UT-RASTER-GRID-SCALE design-space 网格经 720p/1080p 输出缩放后仍保持同一结构', () => {
   const rect = { x: 0, y: 0, w: 320, h: 180 }
   const designGrid = gridCells({ cell: 10, anchor: [0, 0] }, rect)
   assert.deepEqual([designGrid.cols, designGrid.rows], [32, 18])
@@ -79,7 +78,6 @@ test('UT-G34-01 design-space 网格经 720p/1080p 输出缩放后仍保持同一
   assert.deepEqual(pixelAt(at720, 40, 100), [255, 255, 255, 255])
   assert.deepEqual(pixelAt(at1080, 59, 100), [0, 0, 0, 255])
   assert.deepEqual(pixelAt(at1080, 60, 100), [255, 255, 255, 255])
-  assert.equal(GATE_IDS.includes('G34' as never), false, 'G34 remains unregistered; this is not a gate verdict')
 })
 
 test('UT-RASTER-02 raster.sample：nearest 取格心、area 给覆盖率，同参同值', () => {
@@ -120,7 +118,7 @@ test('UT-RASTER-03 raster.quantize：输出严格落在调色板内', () => {
   assert.throws(() => quantize(img, []), /E_RASTER_PALETTE/)
 })
 
-test('GR-G33-01 3 色 palette 经正确量化链保持在声明色板内', () => {
+test('UT-RASTER-PALETTE-RGB 3 色 palette 经正确量化链保持在声明色板内', () => {
   const palette = ['#ff0000', '#00ff00', '#0000ff']
   const source = createImage(3, 1, [0, 0, 0, 255])
   setPixel(source, 0, 0, [255, 0, 0, 255])
@@ -129,13 +127,7 @@ test('GR-G33-01 3 色 palette 经正确量化链保持在声明色板内', () =>
   const output = quantize(source, palette, 'rgb')
   const colors = uniqueColors(output).colors
   assert.equal(colors.length, 3)
-  assert.ok(colors.length >= palette.length - 1 && colors.length <= palette.length)
   assert.deepEqual(colors, ['0,0,255', '0,255,0', '255,0,0'])
-  assert.equal(
-    GATE_IDS.includes('G33' as never),
-    false,
-    'G33 remains unregistered; raster success is not a gate verdict'
-  )
 })
 
 test('UT-RASTER-04 raster.threshold：levels 决定色阶数，非法阶数显式报错', () => {

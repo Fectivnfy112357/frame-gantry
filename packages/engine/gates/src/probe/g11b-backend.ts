@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import { makeVerdict } from '../index.ts'
 import type { Gate, GateContext } from '../index.ts'
 import { CAPTURE_BROWSER } from '@framegantry/runtime'
@@ -5,7 +6,7 @@ import { CAPTURE_BROWSER } from '@framegantry/runtime'
 /**
  * G11b（C 段）：只有探针真的能给出证据的两条 —— 捕获浏览器版本 与 WebGL 上下文。
  * flags 与 captureMode 依赖一次真实渲染，探针阶段无法观测；它们在同 gateId 的 M 段实现
- * （pre/../mid g11b-render.ts）。这条拆分登记为文档缺口：§4.2 把 G11b 整段放 C。
+ * （mid/g11b-render.ts）。
  */
 export const g11b: Gate = {
   id: 'G11',
@@ -25,7 +26,7 @@ export const g11b: Gate = {
           current: 'absent',
           limit: 'ProbeReport',
           remediation: 'run the probe entry so the backend can be judged',
-          evidence: 'out/probe/report.json',
+          evidence: join(ctx.workDir, 'probe.json'),
           stage: 'C',
           inputTrust: ['X'],
           semantic: 'F2'
@@ -47,7 +48,7 @@ export const g11b: Gate = {
           limit: expectedVersion + (ctx.candidateProbe ? ' (--candidate-version)' : ' (capture browser)'),
           remediation:
             'install the capture browser build or run the G28 candidate flow before changing CAPTURE_BROWSER',
-          evidence: 'out/probe/report.json#/chromeVersion',
+          evidence: join(ctx.workDir, 'probe.json') + '#/chromeVersion',
           measuredBy: 'chrome@' + p.chromeVersion,
           stage: 'C',
           inputTrust: ['X']
@@ -67,7 +68,7 @@ export const g11b: Gate = {
           limit:
             'true when a component requires WebGL; WebGL2 specifically when the project requires three (no WebGL1 fallback)',
           remediation: 'enable SwiftShader (--no-browser-gpu) or remove the WebGL-dependent component',
-          evidence: 'out/probe/report.json#/webglContextCreated',
+          evidence: join(ctx.workDir, 'probe.json') + '#/webglContextCreated',
           measuredBy: 'chrome@' + p.chromeVersion,
           stage: 'C',
           inputTrust: ['X'],

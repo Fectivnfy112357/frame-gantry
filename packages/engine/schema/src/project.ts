@@ -89,7 +89,7 @@ export const audioTrackSchema = z.strictObject({
   silentSegments: z.array(z.strictObject({ startSeconds: z.number(), endSeconds: z.number() })).optional()
 })
 
-/** 浅校验 schema（defineProject / G1 共用）。未知字段一律拒绝（strict）。 */
+/** Project 浅校验 schema。未知字段一律拒绝（strict）。 */
 export const projectSchema = z.strictObject({
   id: z.string().min(1),
   fps: z.number(),

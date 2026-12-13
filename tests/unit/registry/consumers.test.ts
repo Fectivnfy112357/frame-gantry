@@ -113,7 +113,7 @@ test('GR-G25-CONSUMER-TARGET-c 不带 root 时只做结构检查（G25 运行期
 
 /**
  * 子判据这一层：以前只校验门禁编号，`G25/任意字符串` 也会被接受。
- * 现在必须落到实际发出的 ruleId，或在 UNRESOLVED_GATE_CRITERIA 里如实登记。
+ * 现在必须落到实际发出的 ruleId。
  */
 test('GT-G25-CONSUMER-TARGET-d 未知子判据 → 拒绝（不再只看门禁编号）', () => {
   const v = checkConsumerTableIntegrity(root, [{ field: 'x', consumers: ['G9/NOT-A-REAL-CRITERION'] }])
@@ -127,35 +127,12 @@ test('GR-G25-CONSUMER-TARGET-e 实际发出的 ruleId（含同族前缀）→ �
   assert.deepEqual(ok, [], JSON.stringify(ok))
 })
 
-test('GT-G25-CONSUMER-TARGET-f 已能解析却仍留在登记表 → 判为过期登记', () => {
-  const v = checkConsumerTableIntegrity(root, [{ field: 'x', consumers: ['G9/REF-OK'] }], {
-    gaps: [{ gate: 'G9', criterion: 'REF-OK', kind: 'missing', why: 'deliberately stale test entry' }]
-  })
-  assert.ok(
-    v.some((x) => /now resolves to an emitted rule id/.test(x.message)),
-    JSON.stringify(v)
-  )
-})
-
-test('GT-G25-CONSUMER-TARGET-g 登记了却没有任何消费方引用 → 判为孤儿登记', () => {
-  const v = checkConsumerTableIntegrity(root, [{ field: 'x', consumers: ['G9/REF-EXTERNAL'] }], {
-    gaps: [{ gate: 'G9', criterion: 'GHOST-CRITERION', kind: 'missing', why: 'deliberately orphaned entry' }]
-  })
-  assert.ok(
-    v.some((x) => /no consumer references it/.test(x.message)),
-    JSON.stringify(v)
-  )
-})
-
-test('UT-G25-CONSUMER-GAPS 登记表本身：条数、键唯一、理由可读、kind 合法', async () => {
-  const { UNRESOLVED_GATE_CRITERIA } = await import('../../../packages/engine/registry/src/consumers.ts')
-  const keys = UNRESOLVED_GATE_CRITERIA.map((g) => g.gate + '/' + g.criterion)
-  assert.equal(new Set(keys).size, keys.length, 'duplicate registration')
-  assert.ok(UNRESOLVED_GATE_CRITERIA.length > 0)
-  for (const g of UNRESOLVED_GATE_CRITERIA) {
-    assert.ok(['alias', 'aspect', 'missing'].includes(g.kind), g.gate + '/' + g.criterion)
-    assert.ok(g.why.trim().length > 10, g.gate + '/' + g.criterion + ' needs a reason')
+test('GT-G25-CONSUMER-ALIAS 不允许用未发出的别名替代执行证据', () => {
+  for (const id of ['G5/ASSET-DIGEST', 'G4/COMP-IDENTITY', 'G14/FRM-DRAW']) {
+    assert.ok(
+      checkConsumerTableIntegrity(root, [{ field: 'x', consumers: [id] }]).some(
+        (v) => v.ruleId === 'G25/PUB-CONSUMER-TARGET'
+      )
+    )
   }
-  const missing = UNRESOLVED_GATE_CRITERIA.filter((g) => g.kind === 'missing').length
-  assert.equal(missing, 0, 'missing consumers must be implemented')
 })

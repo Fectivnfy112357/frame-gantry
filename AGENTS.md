@@ -62,7 +62,7 @@
 | `doc/glossary.md` | 术语的唯一含义 | 新增或改名一个术语 |
 | `doc/design-3d-and-game.md` | 3D 建模与场景、资产链路、游戏系统设计、四域原语的验收标准与未验证项 | 改 3D / 游戏 / 原语能力时 |
 | `doc/doc-system.md` | 文档体系的判据：一份事实归谁、何时新建、引用与机器读取的规矩、检查清单与停点 | 文档增删改名、检查增删、拆分规则变化 |
-| `doc/analysis-index.md` | 六份过程稿的状态、已废除的旧名、目标接口与目标契约（标未实现）、现行值与目标值对照、还能不能引用 | 新增、作废或取代一份过程稿，或某个目标值落地时 |
+| `doc/analysis-index.md` | 设计资料的来源、状态与现行规范入口 | 新增、作废或取代一份过程稿，或某个目标值落地时 |
 | `doc/release-notes.md` | 各版本面向调用方的行为变化、兼容提醒与升级动作；未发布内容标为 Unreleased | 对调用方有影响的行为变化及每次准备发布前 |
 | `AGENTS.md` | 入口表、文档拥有者表、布局与计数口径、依赖与门禁纪律、开发维护规范、提交与决策边界 | 流程或边界变化 |
 
@@ -73,7 +73,7 @@
 ```bash
 npm ci                 # 装工作区依赖
 npm run verify         # typecheck → lint → format:check → depcruise → spec:sync → md:lint → docs:check → docs:cases → blender:verify
-npm test               # L1 单元 + L2 契约（含一条 3D 端到端）
+npm test               # L1 单元 + L2 契约（含 TS 和 MJS，需真 Chrome）+ 一条 3D 端到端
 npm run test:gates     # L3 门禁（要真 Chrome）
 npm run test:e2e       # L4 端到端（要真 Chrome 与 ffmpeg）
 npm run ci:full        # 等价 CI 全量：按序跑上面六步，失败即停
@@ -166,7 +166,7 @@ npm run ci:full        # 等价 CI 全量：按序跑上面六步，失败即停
 | 改 3D 场景 / 模型 / 游戏的描述契约 | [design-3d-and-game.md](doc/design-3d-and-game.md) §4–§6，以及 [design-3d-and-game.md](doc/design-3d-and-game.md) §10.3 的清单契约变更 | `packages/engine/schema` 的类型与迁移、`scene3d`、[glossary.md](doc/glossary.md) 的 ModelDoc / SceneDoc / GameDoc 三个词条 |
 | 改计数口径或入库一批组件 | [design-3d-and-game.md](doc/design-3d-and-game.md) §9.1（**唯一给数处**）与本文 §4.3 | `npm run registry:index`、[requirements.md](doc/requirements.md) §8 的对外口径 |
 | 改装配渲染与调色 | [architecture.md](doc/architecture.md) §4.3 | `packages/sdk/api/src/assembly-render.ts` 与 CLI 的 `framesDir` |
-| 改过程稿（`out/analysis/`） | [analysis-index.md](doc/analysis-index.md) 的状态栏 | 作废或取代一份就必须改索引；目标值落地时同一次改动改索引的「现行值」与对应正本 |
+| 改过程稿（`out/analysis/`） | [analysis-index.md](doc/analysis-index.md) 的状态栏 | 作废或取代一份就必须改索引；现行行为由对应正本维护 |
 | 文档本身 | [doc-system.md](doc/doc-system.md) §4–§6 | 入口表、拥有者表、`npm run docs:check` |
 
 ### 开发闭环：能力、门禁与契约

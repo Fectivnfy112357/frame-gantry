@@ -621,12 +621,12 @@ src/tooling/scripts/blender/
 
 | 件 | 落点 | 证据 |
 |---|---|---|
-| 依赖 | `pixi.js@7.4.3` + `pixi-filters@5.3.0`（精确锁进 lockfile）；选 7 而非 8 的理由见 [development](development.md) §5.2 的 E28 | `package.json` / `package-lock.json` |
+| 依赖 | `pixi.js@7.4.3` + `pixi-filters@5.3.0`（精确锁进 lockfile） | `package.json` / `package-lock.json` |
 | 适配器 | `packages/engine/compiler/src/adapters/pixi.ts`（主题→实例配置）与 `pixi-page.ts`（页面运行时），滤镜类经 `pixi-core-shim.ts` 别名到全局 PIXI | `tests/unit/compiler/pixi-adapter.test.ts`（UT-PIXI-01..06） |
 | 注入 | `vendor/pixi.min.js`（官方 UMD 原样复制）、`vendor/pixi-filters.min.js`（只打 4 个选中滤镜）、`vendor/pixi-adapter.min.js` | `tests/unit/compiler/pixi-wiring.test.ts`（UT-PIXI-07..09） |
-| 原子 | `components/atoms/{halftone,pixelate,dither,rgbSplit,crt}`，各带 manifest、`raster.*` 令牌与可验收声明 | `tests/gates/phaseP4-contract.test.ts`（CT-RASTER-01..04） |
+| 原子 | `components/atoms/{halftone,pixelate,dither,rgbSplit,crt,grain-scan}`，各带 manifest、`raster.*` 令牌与可验收声明 | `tests/gates/phaseP4-contract.test.ts`（CT-RASTER-01..04） |
 
-依赖为 `pixi.js` 与 `pixi-filters`（版本以依赖锁文件为准），滤镜按子路径只引需要的几个：Dot / Pixelate / RGBSplit / CRT 四个来自 pixi-filters，有序抖动没有现成滤镜，由适配器用一张常量内联的着色器提供（理由同上 E28）。
+依赖为 `pixi.js` 与 `pixi-filters`（版本以依赖锁文件为准），滤镜按子路径只引需要的几个：Dot / Pixelate / RGBSplit / CRT 四个来自 pixi-filters，有序抖动和误差扩散由 `packages/engine/raster/src/dither.ts` 计算。
 
 ### 8.2 落法
 
@@ -931,23 +931,6 @@ node packages/sdk/cli/src/index.ts render --assembly tests/fixtures/assemblies/c
 
 ---
 
-## 12. 落地顺序与成本：归属已移出
-
-P0–P7 的阶段表、前置依赖、各阶段实施现状与取舍、成本拆分与顺序约束都归事项目录。本仓不复制：它们随执行变化，仓库里留一份就会与事项目录并存两个版本。
-
-本仓只保留**验收标准**，而且落在拥有那项能力的页上，形式是「哪条测试编号证明它」：
-
-| 能力线 | 验收证据（测试编号） | 登记位置 |
-|---|---|---|
-| 四域原语与受控自定义入口（P7 原子线） | `CT-PRIM-01`、`CT-PRIM-02`、`CT-PRIM-03` | 本文 §8.7.2 |
-| 三维资产与材质通道 | `CT-P1-01`～`CT-P1-03`、`UT-THREE-06`～`UT-THREE-10` | 本文 §3.6 的受控入口与 §15 的未验证项 |
-| 模型描述、场景与三维游戏 | `UT-SCENE-01`～`UT-SCENE-23`、`CT-MANIFEST-08`～`CT-MANIFEST-10` | 本文 §4、§5、§6 |
-| 组件库入库 | 每批的契约测试报告并入 `components/registry/contract-tests.json` | 本文 §9.2 |
-
-**阶段是否完成不在仓库文档里断言**：那是事项目录的状态。仓库只回答「这条能力线做完没有，看哪条测试」。
-
----
-
 ## 13. 失败模式总表
 
 | 失败 | 表现 | 拦截者 |
@@ -968,14 +951,6 @@ P0–P7 的阶段表、前置依赖、各阶段实施现状与取舍、成本拆
 | 单帧取回也烘焙全片 | 只渲一帧却算 N 帧 | 预算按总帧数估时，渲前拒绝而不是渲到一半 |
 
 ---
-## 14. 待同步清单：归属已移出
-
-本节曾按「先改哪一份」排了四十余条待同步项，用来支撑一次文档重整。重整已执行：与文档体系相关的部分（文档位置、入口表、相对链接、被机器解析的形状）按本仓的检查收口；与实现相关的部分以实现为准，差异进 [development](development.md) §5.2 的登记，未验证的进 §15。
-
-清单原件作为执行记录归事项目录，本仓不再保留——它是任务列表，做完即失效，留着会让下一次重整重复核对。仍开放的两条已并入 §15 的未验证项（探针段与渲染段的传输差异、依赖变更的回归脚本），不在这里重复。
-
----
-
 ## 15. 未验证项
 
 下面这些没有实测证据，实现期必须各自跑出观测才能算数；在此之前不能把它们写成「已验证」。
@@ -999,7 +974,7 @@ P0–P7 的阶段表、前置依赖、各阶段实施现状与取舍、成本拆
 | 多行构造的静态扫描 | `GT-G29-3D-02` 与 `GR-G29-3D-03` 覆盖跨行构造与着色器反例 | 不推导任意动态代码 |
 | 淡入效果的判据 | `GR-G20-EFFECT-02` 与 `GT-G20-EFFECT-01` 覆盖淡入与全黑 | 不据此推断视觉质量 |
 | 资产映射的静态可见性 | `GT-G9-MAP-01` 和 `GT-G9-MAP-02` 覆盖映射与计划双向核对 | 动态计算的 URL 不能只靠静态分析判定 |
-| 依赖变更的回归脚本 | `npm run regression:deps` 自动生成四项实测报告，见 [开发规格](development.md) §5.2 E22 | 覆盖当前锁文件和本机宿主，不外推到其它平台 |
+| 依赖变更的回归脚本 | `npm run regression:deps` 自动生成四项实测报告，见 [开发规格](development.md) §1.11 | 覆盖当前锁文件和本机宿主，不外推到其它平台 |
 | 效果区覆盖全画面这条收窄 | 未验证局部效果被收窄后的替代路径是否够用 | 至少一个局部发光效果能用不判区（带理由）表达 |
 | 许可可选化的索引构造 | `UT-REGISTRY-LICENSE-01` 覆盖缺许可时的索引生成与重复生成 | 不判断外部分发条件 |
 | 资产链路的逐组件覆盖 | `CT-ASM-ASSETS-01` 对索引中带资产的组件逐项编译并运行 G5/G9，`E2E-ASM-3D-01` 核对真实资产出画 | 浏览器级覆盖以实际端到端用例为准 |

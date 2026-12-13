@@ -139,7 +139,14 @@ test('GT-G20-01 solid 区最差帧越界 → block（用单遍 regionStats，不
     plan: plan({ components: [comp()] }),
     manifestSet: new Map([[manifestKey('shot.x', '1.0.0'), m]]),
     regionStats: [
-      { key: 'shot.x@1.0.0#r', worstFrame: 7, worstRatio: 0.61, worstMeanDelta: 41, framesJudged: 24, minMeanLuma: 10 }
+      {
+        key: JSON.stringify(['main', 'r']),
+        worstFrame: 7,
+        worstRatio: 0.61,
+        worstMeanDelta: 41,
+        framesJudged: 24,
+        minMeanLuma: 10
+      }
     ],
     frameStats: stillStats(24, false)
   })
@@ -163,7 +170,14 @@ test('GT-G20-08 只有一帧越界也必须 block（取最差帧而非平均）'
     plan: plan({ components: [comp()] }),
     manifestSet: new Map([[manifestKey('shot.x', '1.0.0'), m]]),
     regionStats: [
-      { key: 'shot.x@1.0.0#r', worstFrame: 7, worstRatio: 0.2, worstMeanDelta: 12, framesJudged: 1, minMeanLuma: 10 }
+      {
+        key: JSON.stringify(['main', 'r']),
+        worstFrame: 7,
+        worstRatio: 0.2,
+        worstMeanDelta: 12,
+        framesJudged: 1,
+        minMeanLuma: 10
+      }
     ],
     frameStats: stillStats(24, false)
   })
