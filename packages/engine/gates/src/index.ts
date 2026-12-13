@@ -87,6 +87,7 @@ export interface GateContext {
     pixelSha256: string
     meanLuma: number
     diffPrev?: number
+    diffRms?: number
   }>
   compareFrameHashes?: string[]
   /**组件入库 的发布审计输入（缺项由各子判据如实报 needs-evidence） */

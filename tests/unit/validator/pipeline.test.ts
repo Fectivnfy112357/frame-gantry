@@ -272,6 +272,20 @@ test('UT-VAL-04 NDJSON：每帧一行，可复查', () => {
   assert.ok(JSON.parse(lines[0] as string).pixelSha256.length === 64)
 })
 
+test('单遍扫描区分局部强变化与相同均值的均匀变化，忽略透明度通道', () => {
+  const dir = writeFrames(join(root, 'out/inj/local-change'), 3, () => [0, 0, 0])
+  const png = new PNG({ width: 8, height: 8 })
+  png.data.fill(0)
+  png.data.fill(240, 0, 8 * 4)
+  writeFileSync(join(dir, 'frame_000002.png'), PNG.sync.write(png))
+  const frames = scanSequence(openFrameSource(dir).consume()).frames
+  assert.equal(frames[0]!.diffRms, 0)
+  for (const frame of frames.slice(1)) {
+    assert.equal(frame.diffPrev, 30 / 255)
+    assert.equal(frame.diffRms, Math.sqrt((240 * 240) / 8) / 255)
+  }
+})
+
 test('UT-VAL-05 归因取最内层（depth 最大）', () => {
   const p = plan({
     frameAttribution: {

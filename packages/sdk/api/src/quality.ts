@@ -245,7 +245,10 @@ export async function runAssembly(
           }
         }
         const dir = rendered.first.frames.dir
-        const stats = scanSequence(openFrameSource(dir).frames, { regions })
+        const stats = scanSequence(openFrameSource(dir).frames, {
+          regions,
+          ndjsonPath: join(outDir, 'validate-scan.ndjson')
+        })
         context.frameStats = stats.frames
         context.regionStats = stats.regions
         const env = rendered.first.renderEnv

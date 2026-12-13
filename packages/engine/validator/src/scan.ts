@@ -10,6 +10,8 @@ export interface FrameStats {
   pixelSha256: string
   meanLuma: number
   diffPrev: number
+  /** 与上一帧 RGB 差的均方根。局部强变化在大面积静止背景中仍可见。 */
+  diffRms?: number
 }
 
 export interface RegionSpec {
@@ -70,15 +72,19 @@ export function scanSequence(frames: FrameRef[], opts: ScanOptions | string = {}
     }
     const meanLuma = px.length ? sum / (px.length / 4) : 0
     let diffPrev = 0
+    let diffRms = 0
     if (prev && prev.length === px.length) {
       let dsum = 0
+      let squares = 0
       for (let i = 0; i < px.length; i += 4) {
-        dsum +=
-          Math.abs((px[i] as number) - (prev[i] as number)) +
-          Math.abs((px[i + 1] as number) - (prev[i + 1] as number)) +
-          Math.abs((px[i + 2] as number) - (prev[i + 2] as number))
+        const r = px[i]! - prev[i]!
+        const g = px[i + 1]! - prev[i + 1]!
+        const b = px[i + 2]! - prev[i + 2]!
+        dsum += Math.abs(r) + Math.abs(g) + Math.abs(b)
+        squares += r * r + g * g + b * b
       }
       diffPrev = dsum / (px.length / 4) / 3 / 255
+      diffRms = Math.sqrt(squares / (px.length / 4) / 3) / 255
     }
     const frameIndex = f.frame - 1
     out.push({
@@ -87,7 +93,8 @@ export function scanSequence(frames: FrameRef[], opts: ScanOptions | string = {}
       height: png.height,
       pixelSha256: sha256Hex(px),
       meanLuma,
-      diffPrev
+      diffPrev,
+      diffRms
     })
 
     // 区域统计（同一遍）

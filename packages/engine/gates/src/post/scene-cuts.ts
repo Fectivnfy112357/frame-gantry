@@ -1,10 +1,11 @@
 import { makeVerdict } from '../index.ts'
+import { cutPeaks, matchPeaks } from './cut-peaks.ts'
 import { effectiveOrDefault, DISSOLVE_BAND_THRESHOLD } from '../thresholds-policy.ts'
 import type { Gate, GateContext } from '../index.ts'
 
 /**
  * 镜头切点：切点。
- *  - 候选：d(i) >= cutThreshold 且是 ±3 帧窗口的局部极大（d 由 validator 单遍扫描给出）
+ *  - 候选：单遍像素扫描给出局部峰值、换镜处局部强变化与连续运动证据
  *  - hard：与声明双向比对；错位在容差内 → warn（CUT-WITHIN-TOLERANCE）；超出容差但在 6 帧窗口内 → block（CUT-MISALIGNED）；
  *          完全找不到 → block（CUT-MISSING）；多出来的观测 → block（CUT-EXTRA）
  *  - dissolve：必须给 endFrame；跨度 > dissolveMaxFrames → block（CUT-DISSOLVE-SPAN）；
@@ -40,19 +41,15 @@ export const sceneCutsGate: Gate = {
     const tolerance = Number(effectiveOrDefault('cutToleranceFrames', ctx.project.thresholds).value)
     const dissolveMax = Number(effectiveOrDefault('dissolveMaxFrames', ctx.project.thresholds).value)
 
-    const observed: number[] = []
-    for (const [idx, s] of stats.entries()) {
-      if ((s.diffPrev ?? 0) < threshold) continue
-      const window = stats.slice(Math.max(0, idx - 3), idx + 4)
-      if (window.every((w) => (w.diffPrev ?? 0) <= (s.diffPrev ?? 0))) observed.push(s.frame)
-    }
+    const { observed, motion, localized } = cutPeaks(ctx.plan, stats, threshold)
 
     const out = []
     const declaredHard = ctx.plan.cuts.filter((c) => c.kind === 'hard').map((c) => c.frame)
     const declaredDissolve = ctx.plan.cuts.filter((c) => c.kind === 'dissolve')
     const claimed = new Set<number>()
 
-    for (const d of declaredHard) {
+    const matches = matchPeaks(declaredHard, observed, Math.max(6, tolerance * 3))
+    for (const [index, d] of declaredHard.entries()) {
       const insideDissolve = declaredDissolve.find((x) => x.endFrame !== undefined && d > x.frame && d < x.endFrame)
       if (insideDissolve) {
         out.push(
@@ -72,14 +69,10 @@ export const sceneCutsGate: Gate = {
           })
         )
       }
-      const exact = observed.find((o) => o === d)
-      if (exact !== undefined) {
-        claimed.add(exact)
-        continue
-      }
-      const withinTol = observed.find((o) => Math.abs(o - d) <= tolerance)
-      if (withinTol !== undefined) {
-        claimed.add(withinTol)
+      const near = matches.get(index)
+      if (near !== undefined) claimed.add(near)
+      if (near === d) continue
+      if (near !== undefined && Math.abs(near - d) <= tolerance) {
         out.push(
           makeVerdict({
             gateId: 'G19',
@@ -88,7 +81,7 @@ export const sceneCutsGate: Gate = {
             objectKind: 'component',
             objectId: ctx.plan.compositionId,
             field: 'plan.cuts[].frame',
-            current: 'observed ' + withinTol + ' vs declared ' + d,
+            current: 'observed ' + near + ' vs declared ' + d,
             limit: 'tolerance ' + tolerance + ' frames',
             remediation: 'declare the observed frame or tighten the edit so the cut lands on ' + d,
             evidence: 'plan.json#/cuts',
@@ -98,9 +91,7 @@ export const sceneCutsGate: Gate = {
         )
         continue
       }
-      const near = observed.find((o) => Math.abs(o - d) <= Math.max(6, tolerance * 3))
       if (near !== undefined) {
-        claimed.add(near)
         out.push(
           makeVerdict({
             gateId: 'G19',
@@ -183,7 +174,7 @@ export const sceneCutsGate: Gate = {
         )
       }
       // dissolve 必须真的被观测到：起点落在容差内，且区间内至少有一帧帧差超过连续带阈值
-      const startHit = observed.find((o) => Math.abs(o - d.frame) <= tolerance)
+      const startHit = [...observed, ...motion].find((o) => Math.abs(o - d.frame) <= tolerance)
       // 连续带必须出现在起点之后：只有起点一帧跳变不构成渐变
       const bandFrames = stats.filter((x) => x.frame > d.frame && x.frame <= (d.endFrame as number))
       const hasBand = bandFrames.some((x) => (x.diffPrev ?? 0) > DISSOLVE_BAND_THRESHOLD)
@@ -202,7 +193,7 @@ export const sceneCutsGate: Gate = {
               're-edit the transition so a frame difference appears at ' +
               d.frame +
               ', or remove the dissolve declaration',
-            evidence: 'validate-scan.ndjson#L' + d.frame,
+            evidence: 'validate-scan.ndjson#L' + (d.frame + 1),
             stage: 'P',
             inputTrust: ['B']
           })
@@ -222,7 +213,7 @@ export const sceneCutsGate: Gate = {
             current: 'no frame difference above ' + DISSOLVE_BAND_THRESHOLD + ' inside ' + d.frame + '-' + d.endFrame,
             limit: 'a continuous transition band',
             remediation: 'make the dissolve actually animate between the two frames, or declare a hard cut',
-            evidence: 'validate-scan.ndjson#L' + d.frame,
+            evidence: 'validate-scan.ndjson#L' + (d.frame + 1),
             stage: 'P',
             inputTrust: ['B']
           })
@@ -232,9 +223,8 @@ export const sceneCutsGate: Gate = {
 
     for (const o of observed) {
       if (claimed.has(o)) continue
-      const declaredNear = declaredHard.some((d) => Math.abs(o - d) <= Math.max(tolerance, 0))
       const insideDissolve = declaredDissolve.some((x) => x.endFrame !== undefined && o >= x.frame && o <= x.endFrame)
-      if (declaredNear || insideDissolve) continue
+      if (insideDissolve) continue
       out.push(
         makeVerdict({
           gateId: 'G19',
@@ -251,7 +241,7 @@ export const sceneCutsGate: Gate = {
             declaredDissolve.map((x) => x.frame + '-' + String(x.endFrame)).join(',') +
             ']',
           remediation: 'declare a cut at frame ' + o + ' or remove it from the edit',
-          evidence: 'validate-scan.ndjson#L' + o,
+          evidence: 'validate-scan.ndjson#L' + (o + 1),
           stage: 'P',
           inputTrust: ['B']
         })
@@ -267,7 +257,7 @@ export const sceneCutsGate: Gate = {
           objectKind: 'media',
           objectId: 'frames',
           field: 'cuts',
-          current: 'observed [' + observed.join(',') + ']',
+          current: `observed [${observed}] localized [${localized}] motion [${motion}]`,
           limit:
             'declared [' +
             declaredHard.join(',') +
