@@ -1,95 +1,9 @@
 import { Brush, curve, oval, offset, samples, unit, rad, type Point } from './brush.ts'
 import type { Head } from './cranium.ts'
 import type { Colors, Design } from './design.ts'
+import { rngStream } from '@framegantry/det'
+import { drawEye } from './eye.ts'
 
-type Eye = Head['eyes'][number]
-export const focalEye = (head: Head) => head.eyes[head.s > 0 ? 0 : 1]!
-function drawEye(brush: Brush, d: Design, p: Colors, eye: Eye, head: Head) {
-  const { alpha, center, width, sign, slope } = eye
-  if (width < 0.3 || !alpha) return
-  const start = brush.layers.length
-  const q = brush.local(center, Math.atan(slope * 0.63) / rad, (sign * width) / 26, 1 - 0.17 * Math.abs(head.h))
-  const closed = d.mood === 'rest' || (d.mood === 'wink' && eye === focalEye(head))
-  const joy = d.mood === 'joy',
-    low = d.mood === 'thoughtful'
-  const upper = (t: number) => 1 - 2 * t + (closed ? 3 : low ? -5 : joy ? -6.8 : -8.7) * Math.sin(Math.PI * t) ** 0.74
-  const lower = (t: number) => 1 - 2 * t + (low ? 5 : joy ? 4.4 : 6.4) * Math.sin(Math.PI * t) ** 0.8
-  const lid = (fn: (t: number) => number) => samples(54, (t) => [26 * t - 13, fn(t)])
-  const top = lid(upper)
-  q.line(p.shadow, curve([-12, low ? -20 : -17], [-4, low ? -14 : -24, 5, -24, 12, -18]), [0.05, 1.3, 0.65, 0.05])
-  q.line(
-    '#be7568',
-    top.slice(7, 49).map((pt) => offset(pt, 0, -3)),
-    [0.05, 0.42, 0.02],
-    0.75
-  )
-  const ink = '#2a172e'
-  if (!closed) {
-    const socket = top.concat(lid(lower).reverse())
-    q.fill(['#a285a0', '#fffcfa', '#fffaec'], socket)
-    const pupilX = -1.2 + sign * (d.gaze * 3 + head.s * 2.2)
-    const g = q.clip(socket).local([pupilX, low ? -0.4 : -1.25])
-    const disc = oval(0, 0, 8.35, 9.1)
-    g.fill([ink, p.shadow, p.iris, '#fff7ba'], disc)
-    g.line(ink, disc, 1.05)
-    g.fill([ink, p.shadow, p.iris, '#fff8d1'], oval(0, 0, 7.65, 8.35))
-    const detail = 24 + Math.round(d.detail * 80)
-    for (let i = 0; i < detail; i++) {
-      const a = i * 2.39996,
-        r = 5.6 + 2 * Math.sin(2.89 * i) ** 2
-      g.line(
-        i % 3 ? '#fff3c2' : ink,
-        [
-          [3 * Math.cos(a), 3.4 * Math.sin(a)],
-          [r * Math.cos(a), r * 1.08 * Math.sin(a)]
-        ],
-        [0.02, 0.23, 0.01],
-        0.34
-      )
-    }
-    g.fill([ink, '#461b3d', ink], oval(0, 0, d.pupil * 3.6, d.pupil * 4.9))
-    g.line('#fff4b5', curve([-4, 4], [-3, 6.4, 2, 7, 4, 4.8]), [0.05, 0.78, 0.02], 0.66)
-    q.clip(socket).fill(
-      ink,
-      top.concat(
-        top
-          .slice()
-          .reverse()
-          .map(([x, y]) => [x, y + 2.4] as Point)
-      ),
-      0.26
-    )
-    for (const [x, y, r] of [
-      [-4, -4.4, 1.7],
-      [-2, -2.4, 0.55],
-      [4.6, 2.85, 0.79],
-      [3.15, 4, 0.33]
-    ] as const)
-      g.fill('#fffef7', oval(x * sign, y, r, r))
-    q.line(ink, lid(lower).slice(6), [0.05, 0.32, 0.48, 0.13])
-    for (let i = 0; i < 4; i++) {
-      const t = 0.56 + 0.1 * i,
-        x = 26 * t - 13,
-        y = lower(t)
-      q.line(ink, curve([x, y], [x + 0.9, y + 0.2, x + 1.3, y + 1.45]), [0.4, 0.02])
-    }
-  }
-  q.line(ink, top, [0.07, 1.32, 1.8, 2.9, 1.55])
-  for (const t of [0.53, 0.74, 0.84, 0.92, 1]) {
-    const x = 26 * t - 13,
-      y = upper(t),
-      reach = t ** 4 * 5
-    q.fill(
-      ink,
-      curve(
-        [x - 2, y - 0.65],
-        [x + 0.8, y - 0.5, x + 1 + reach, y - 2.3 - reach * 0.24],
-        [x + 1.7, y + 0.62, x - 0.25, y + 0.8]
-      )
-    )
-  }
-  for (const layer of brush.layers.slice(start)) layer.opacity *= alpha
-}
 export function visage(b: Brush, d: Design, p: Colors, h: Head) {
   b.shape(p.skin, h.outline, '#733849', 0.92)
   const q = b.clip(h.outline)
@@ -138,7 +52,7 @@ function strand(q: Brush, p: Colors, axis: Point[], w: number, lit: boolean) {
 export function coiffure(back: Brush, front: Brush, d: Design, p: Colors, h: Head) {
   const width = 72 + 9 * d.volume,
     height = 78 + 13 * d.volume,
-    fall = d.hair === 'waves' ? 138 : d.hair === 'bob' ? 75 : 43
+    fall = d.hair === 'flowing' ? 250 : d.hair === 'waves' ? 138 : d.hair === 'bob' ? 75 : 43
   const { s, c, project } = h
   const scalp = (a: number, t: number, r = 0): Point =>
     project([
@@ -185,6 +99,22 @@ export function coiffure(back: Brush, front: Brush, d: Design, p: Colors, h: Hea
       [bx - 74, 26, bx - width, -18]
     )
   )
+  if (d.hair === 'flowing') {
+    const locks = rngStream(d.seed, 'hair/locks')
+    for (const side of [-1, 1])
+      for (let i = 0; i < 9; i++) {
+        const root = scalp(side * (1.15 + 0.055 * i), 1.37)
+        const spread = side * (70 + 7 * i)
+        const y = fall * (0.75 + 0.38 * locks.at(i + (side + 1) * 9))
+        const x = spread + drift * 3.1
+        const axis = curve(
+          root,
+          [spread, 64, spread + drift * 1.8, 92, x - 0.5 * drift, y - 60],
+          [x + side * 23, y - 33, x + drift, y - 7, x - side * 16, y]
+        )
+        strand(back, p, axis, 17 + (i % 4), i % 3 === 0)
+      }
+  }
   if (d.hair === 'knot' || d.hair === 'tail') {
     const [x, y] = project([30, -68, -60])
     if (d.hair === 'tail') {

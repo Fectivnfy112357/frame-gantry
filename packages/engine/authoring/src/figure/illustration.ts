@@ -1,8 +1,11 @@
 import { Brush, curve, oval, offset, samples, basis, type Point, type Layer } from './brush.ts'
 import { resolveDesign, pigments, type Design, type IllustrationDesign, type Colors } from './design.ts'
 import { projectHead } from './cranium.ts'
-import { coiffure, focalEye, visage } from './portrait.ts'
+import { coiffure, visage } from './portrait.ts'
+import { focalEye } from './eye.ts'
 import { arm, collar, legs, skeleton, skirt, torso } from './outfit.ts'
+import { subjectLayout } from '../geometry/perspective.ts'
+import { corridor } from './setting.ts'
 export type { IllustrationDesign } from './design.ts'
 
 function backdrop(b: Brush, d: Design, p: Colors) {
@@ -158,22 +161,22 @@ export function composeFigure(input: IllustrationDesign) {
     head = basis(body.head, turn)
   coiffure(new Brush(layers, head), new Brush(front, head), d, p, h)
   const suit = new Brush(layers, body.trunk)
+  const raised = d.pose === 'sing' || d.pose === 'pray'
   if (full) {
     legs(b, d, p, body)
     if (d.pose === 'stroll') umbrella(b, body.limbs[0]!.wrist, p)
-    if (d.pose !== 'sing') for (const l of body.limbs) arm(b, d, p, l)
+    if (!raised) for (const l of body.limbs) arm(b, d, p, l)
     skirt(suit, d, p)
   }
   // 将由头部驱动的颈部锚点转换回衣领坐标，肩宽和身高对它没有二次缩放。
   const neck = head(h.neck)
   const localNeck = basis([0, 0], -body.lean)(neck)
   torso(suit, d, p, [localNeck[0] / body.breadth, localNeck[1] / body.scale])
-  if (d.clothes !== 'track' && d.clothes !== 'silk') collar(suit, p)
+  if (d.clothes !== 'track' && d.clothes !== 'silk' && d.clothes !== 'gown') collar(suit, p)
   visage(new Brush(face, head), d, p, h)
   layers.push(...face, ...front)
-  if (d.pose === 'sing') for (const l of body.limbs) arm(b, d, p, l)
+  if (raised) for (const l of body.limbs) arm(b, d, p, l)
   const result: Layer[] = []
-  backdrop(new Brush(result), d, p)
   const { width, height } = d
   let focus = body.head,
     span = 266,
@@ -206,10 +209,18 @@ export function composeFigure(input: IllustrationDesign) {
     d.framing === 'eye'
       ? Math.min(width / 34, height / 19, Math.max(width / span, height / depth))
       : Math.min(width / span, height / depth)
-  const frame = ([x, y]: Point): Point => [
-    (x - focus[0]) * zoom + width * (water && d.framing === 'full' ? 0.58 : 0.5),
-    (y - focus[1]) * zoom + height * 0.5
-  ]
+  const center = water && d.framing === 'full' ? width * 0.58 : subjectLayout(width, span, zoom, d.alignment)
+  const frame = ([x, y]: Point): Point => [(x - focus[0]) * zoom + center, (y - focus[1]) * zoom + height * 0.5]
+  const background = new Brush(result)
+  if (d.framing === 'full' && (d.setting === 'arcade' || d.setting === 'avenue')) {
+    const protection = [
+      { center: frame(body.head), radius: zoom * 89 },
+      ...body.limbs.map((l) => ({ center: frame(l.wrist), radius: zoom * 46 }))
+    ]
+    corridor(background, d, p, center, protection)
+    const ground = Math.max(...body.limbs.map((l) => frame(l.foot)[1]))
+    background.glow('#130e24', [center, ground + zoom * 11], zoom * 165, zoom * 26, 0.87)
+  } else backdrop(background, d, p)
   for (const l of layers) {
     const contour = l.contour.map(frame)
     if (
@@ -221,5 +232,5 @@ export function composeFigure(input: IllustrationDesign) {
       continue
     result.push({ ...l, contour, clips: l.clips?.map((c) => c.map(frame)) })
   }
-  return { width, height, layers: result, finish: d.finish, water: water && d.framing === 'full' }
+  return { width, height, layers: result, quality: d.quality, finish: d.finish, water: water && d.framing === 'full' }
 }

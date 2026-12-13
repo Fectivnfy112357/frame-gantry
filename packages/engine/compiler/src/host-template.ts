@@ -498,7 +498,7 @@ function bootstrap(
     '    for (var kp in px) extras[kp] = px[kp];',
     '    extras.asset = function (logicalPath) { return resolveAsset(o2.inst.cid, logicalPath, o2.inst.p); };',
     '    return Promise.resolve().then(function () { return o2.c.mount(o2.state, extras); }).then(function () {}, function (err2) {',
-    '      console.error("mount failed", o2.inst.p, err2 && err2.message);',
+    '      console.error("__renderSdk:mount-failed " + JSON.stringify({instance:o2.inst.p,component:o2.inst.cid,code:err2 && typeof err2.code === "string" ? err2.code : null,message:String((err2 && err2.message) || err2)}));',
     '      throw new Error("mount failed: " + o2.inst.p + ": " + String((err2 && err2.message) || err2));',
     '    });',
     '  }',

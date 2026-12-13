@@ -4,6 +4,8 @@
 
 静帧设计由 [人物绘制接口](../../packages/sdk/api/docs/assembly-sdk.md) 接收，不新增装配字段或组件类型。组件挂载时可把已声明的槽位值传给人物求解器，逐帧查询不暴露该求解器。
 
+静帧的采样策略、构图、姿态和种子属于 `IllustrationDesign`。它们不写入冻结的 Project、RenderPlan 或 manifest。捕获期间宿主报告的挂载与就绪失败通过调用异常传播，错误字段见同一手册。
+
 ## 组件清单字段
 
 每个组件目录中的 `manifest.json` 都按 [清单定义](../../packages/engine/schema/src/manifest.ts) 校验。除标注可选的字段外，其余字段都必须提供。可空字段的 `null` 与缺失有不同含义。

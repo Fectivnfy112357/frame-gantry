@@ -6,15 +6,19 @@ const choices = {
   palette: ['copper', 'lagoon', 'plum', 'rose'],
   tone: ['peach', 'honey', 'umber'],
   finish: ['cel', 'print', 'comic'],
+  quality: ['standard', 'adaptive', 'fine'],
+  iris: ['classic', 'crystal'],
   framing: ['full', 'face', 'eye'],
-  hair: ['bob', 'tail', 'waves', 'knot'],
-  pose: ['rest', 'sing', 'dash', 'balance', 'stroll'],
-  clothes: ['coat', 'silk', 'track', 'apron'],
-  setting: ['paper', 'sunset', 'rain', 'garden']
+  hair: ['bob', 'tail', 'waves', 'knot', 'flowing'],
+  pose: ['rest', 'sing', 'dash', 'balance', 'stroll', 'pray'],
+  clothes: ['coat', 'silk', 'track', 'apron', 'gown'],
+  setting: ['paper', 'sunset', 'rain', 'garden', 'arcade', 'avenue'],
+  alignment: ['center', 'left', 'right']
 } as const
 const limits = {
   width: [64, 2048],
   height: [64, 2048],
+  seed: [0, 4294967295],
   yaw: [-90, 90],
   pitch: [-25, 25],
   tilt: [-20, 20],
@@ -28,12 +32,16 @@ const limits = {
   pupil: [0.5, 1.4]
 } as const
 type Options = { [K in keyof typeof choices]: (typeof choices)[K][number] } & Record<keyof typeof limits, number>
-type Shared = Partial<Omit<Options, 'subject' | 'pose' | 'clothes' | 'setting' | 'energy' | 'stature' | 'build'>>
+type Shared = Partial<
+  Omit<Options, 'subject' | 'pose' | 'clothes' | 'setting' | 'energy' | 'stature' | 'build' | 'alignment'>
+>
 export type IllustrationDesign = Shared &
   (
     | { subject: 'bust' }
     | { subject: 'eye'; framing?: 'eye' }
-    | ({ subject: 'figure' } & Partial<Pick<Options, 'pose' | 'clothes' | 'setting' | 'energy' | 'stature' | 'build'>>)
+    | ({ subject: 'figure' } & Partial<
+        Pick<Options, 'pose' | 'clothes' | 'setting' | 'energy' | 'stature' | 'build' | 'alignment'>
+      >)
     | ({ subject: 'floating' } & Partial<Pick<Options, 'clothes' | 'energy' | 'stature' | 'build'>>)
   )
 export type Design = Readonly<Options>
@@ -50,12 +58,14 @@ export function resolveDesign(input: IllustrationDesign): Design {
     reject('', 'expected a design object')
   if (!Object.hasOwn(input, 'subject')) reject('subject', 'required')
   const subject = input.subject
+  const maxSize = input.quality === 'fine' || input.quality === 'adaptive' ? 4096 : 2048
   const figure = subject === 'figure',
     water = subject === 'floating',
     macro = subject === 'eye'
   for (const [key, value] of Object.entries(input)) {
     if (
-      (!figure && ['pose', 'setting'].includes(key)) ||
+      (!figure && ['pose', 'setting', 'alignment'].includes(key)) ||
+      (key === 'alignment' && input.framing !== undefined && input.framing !== 'full') ||
       (!figure && !water && ['clothes', 'build', 'stature', 'energy'].includes(key)) ||
       (macro && key === 'framing' && value !== 'eye')
     )
@@ -64,13 +74,15 @@ export function resolveDesign(input: IllustrationDesign): Design {
       const set: readonly string[] = choices[key as keyof typeof choices]
       if (typeof value !== 'string' || !set.includes(value)) reject(key, 'expected ' + set.join(' | '))
     } else if (Object.hasOwn(limits, key)) {
-      const [lo, hi] = limits[key as keyof typeof limits]
+      const [lo, bound] = limits[key as keyof typeof limits]
+      const size = key === 'width' || key === 'height'
+      const hi = size ? maxSize : bound
       if (
         typeof value !== 'number' ||
         !Number.isFinite(value) ||
         value < lo ||
         value > hi ||
-        (['width', 'height'].includes(key) && !Number.isInteger(value))
+        ((size || key === 'seed') && !Number.isInteger(value))
       )
         reject(key, 'outside ' + lo + '…' + hi)
     } else reject(key, 'unknown illustration option')
@@ -80,9 +92,13 @@ export function resolveDesign(input: IllustrationDesign): Design {
   const aspect =
     frame === 'eye' ? 2 : frame === 'face' ? 1 : water ? 1.67 : figure && pose === 'dash' ? 1.22 : figure ? 0.71 : 0.8
   const width = input.width ?? (aspect > 1 ? 800 : 480)
-  const height = input.height ?? Math.max(64, Math.min(2048, Math.round(width / aspect)))
+  const height = input.height ?? Math.max(64, Math.min(maxSize, Math.round(width / aspect)))
   return {
-    mood: 'quiet',
+    mood: pose === 'pray' ? 'rest' : 'quiet',
+    iris: 'classic',
+    seed: 0,
+    quality: 'standard',
+    alignment: 'center',
     palette: water ? 'lagoon' : macro ? 'rose' : 'copper',
     tone: 'peach',
     finish: macro ? 'comic' : 'cel',
@@ -90,7 +106,7 @@ export function resolveDesign(input: IllustrationDesign): Design {
     clothes: water ? 'apron' : pose === 'dash' ? 'track' : pose === 'balance' ? 'silk' : 'coat',
     setting: 'paper',
     yaw: pose === 'dash' ? -46 : 0,
-    pitch: 0,
+    pitch: pose === 'pray' ? -12 : 0,
     tilt: 0,
     gaze: 0,
     wind: water ? 0.8 : 0.25,

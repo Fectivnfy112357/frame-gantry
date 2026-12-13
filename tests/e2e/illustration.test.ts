@@ -5,23 +5,13 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { decodePng } from '@framegantry/raster'
-import { illustrate, type IllustrationDesign } from '@framegantry/sdk'
+import { illustrate, compileAssembly, runAssembly, loadTheme, type IllustrationDesign } from '@framegantry/sdk'
 
-test('E2E-ILLUSTRATION-01 受控 Pixi 纹理经装配 CLI 输出的首帧与 SDK 静帧相同', () => {
+function fixture(design: IllustrationDesign, source?: string) {
   const root = fileURLToPath(new URL('../../', import.meta.url))
   const area = join(root, 'out/e2e')
   mkdirSync(area, { recursive: true })
   const cwd = mkdtempSync(join(area, 'illustration-'))
-  const design: IllustrationDesign = {
-    subject: 'bust',
-    width: 272,
-    height: 340,
-    pitch: 8,
-    yaw: -37,
-    tilt: 5,
-    palette: 'plum',
-    mood: 'joy'
-  }
   const component = join(cwd, 'components/hud/local-badge')
   mkdirSync(join(component, 'src'), { recursive: true })
   const manifest = JSON.parse(
@@ -35,9 +25,10 @@ test('E2E-ILLUSTRATION-01 受控 Pixi 纹理经装配 CLI 输出的首帧与 SDK
   writeFileSync(join(component, 'manifest.json'), JSON.stringify(manifest))
   writeFileSync(
     join(component, 'src/index.ts'),
-    'export default { mount(el, {authoring,pixi}) { authoring.solve.illustrate(pixi, ' +
-      JSON.stringify(design) +
-      ') },drawAt(){} }'
+    source ??
+      'export default { mount(el, {authoring,pixi}) { authoring.solve.illustrate(pixi, ' +
+        JSON.stringify(design) +
+        ') },drawAt(){} }'
   )
   writeFileSync(
     join(cwd, 'assembly.json'),
@@ -55,6 +46,11 @@ test('E2E-ILLUSTRATION-01 受控 Pixi 纹理经装配 CLI 输出的首帧与 SDK
       components: [{ path: 'figure', component: { id: manifest.id, version: manifest.version }, stage: 'pixi' }]
     })
   )
+  return { cwd, root }
+}
+
+function checkFrame(design: IllustrationDesign) {
+  const { cwd, root } = fixture(design)
   const child = spawnSync(
     process.execPath,
     [
@@ -76,4 +72,62 @@ test('E2E-ILLUSTRATION-01 受控 Pixi 纹理经装配 CLI 输出的首帧与 SDK
   assert.equal(actual.width, design.width)
   assert.equal(actual.height, design.height)
   assert.deepEqual(actual.data, expected.data, 'browser frame differs from Node PNG at ' + cwd)
+}
+test('E2E-ILLUSTRATION-01 受控 Pixi 纹理经装配 CLI 输出的首帧与 SDK 静帧相同', () => {
+  checkFrame({ subject: 'bust', width: 272, height: 340, pitch: 8, yaw: -37, tilt: 5, palette: 'plum', mood: 'joy' })
+})
+test('拱廊、晶体虹膜与自适应采样经真实 Pixi 挂载保持 Node 像素', () => {
+  checkFrame({
+    subject: 'figure',
+    width: 384,
+    height: 280,
+    pose: 'pray',
+    mood: 'quiet',
+    iris: 'crystal',
+    hair: 'flowing',
+    clothes: 'gown',
+    setting: 'arcade',
+    quality: 'adaptive',
+    seed: 46,
+    alignment: 'left'
+  })
+})
+test('无检查预览拒绝非法透明度的挂载失败，合法纯黑画面可读回', async () => {
+  for (const opacity of [2, 1]) {
+    const { cwd, root } = fixture(
+      { subject: 'eye', width: 128, height: 128 },
+      `export default {mount(el,{raster,pixi}){
+        const width=128,height=128
+        const {image}=raster.compositeTiled({width,height,background:'#000',layers:[{
+          contour:[[0,0],[1,1],[0,1]],colors:['#000'],opacity:${opacity}
+        }]},true)
+        pixi.texture({width,height}).commit(image)
+      },drawAt(){}}`
+    )
+    const doc = JSON.parse(readFileSync(join(cwd, 'assembly.json'), 'utf8'))
+    const themeId = doc.theme.base
+    const scene = await compileAssembly(doc, {
+      root: cwd,
+      toolchainRoot: root,
+      themeId,
+      theme: loadTheme(cwd, themeId, root),
+      outDir: join(cwd, 'render')
+    })
+    if (opacity === 2) {
+      await assert.rejects(runAssembly(scene), {
+        code: 'E_COMPONENT_MOUNT',
+        cause: {
+          instance: 'figure',
+          component: doc.components[0].component.id,
+          code: 'E_RASTER_MATERIAL',
+          message: 'E_RASTER_MATERIAL: opacity must fit within [0, 1]'
+        }
+      })
+    } else {
+      const result = await runAssembly(scene)
+      assert.equal(result.frames, 1)
+      const img = decodePng(readFileSync(join(result.framesDir!, 'frame_000001.png')))
+      assert.ok(img.data.every((n, i) => n === (i % 4 === 3 ? 255 : 0)))
+    }
+  }
 })
