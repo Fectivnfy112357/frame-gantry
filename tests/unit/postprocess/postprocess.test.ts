@@ -1,4 +1,5 @@
 import { fileURLToPath } from 'node:url'
+import { execFileSync } from 'node:child_process'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
@@ -35,6 +36,31 @@ test('UT-PP-03 两遍 loudnorm + alimiter：处理后 LUFS 明显靠近目标', 
     '处理后应显著提升: ' + before.integratedLufs.toFixed(2) + ' → ' + after.integratedLufs.toFixed(2)
   )
   assert.ok(after.truePeakDbtp <= -0.9, 'alimiter 必须把峰值压在 -1 dBTP 附近: ' + after.truePeakDbtp)
+})
+
+test('归一化后首尾节拍仍在原采样位置，限幅器不引入前瞻延迟', async () => {
+  mkdirSync(work, { recursive: true })
+  const input = join(work, 'beats.wav')
+  const output = join(work, 'beats-normalized.wav')
+  execFileSync('ffmpeg', [
+    '-v',
+    'error',
+    '-y',
+    '-f',
+    'lavfi',
+    '-i',
+    "aevalsrc='if(eq(mod(n,24000),12000),0.9,0.05*sin(2*PI*440*t))':s=48000:d=4",
+    input
+  ])
+  await normalizeAudio(input, output, { lufs: -18, truePeakDbtp: -1 })
+  const samples = execFileSync('ffmpeg', ['-v', 'error', '-i', output, '-f', 's16le', '-'])
+  for (const beat of [12000, 180000]) {
+    let peak = beat - 480
+    for (let i = peak; i <= beat + 480; i++) {
+      if (Math.abs(samples.readInt16LE(i * 2)) > Math.abs(samples.readInt16LE(peak * 2))) peak = i
+    }
+    assert.ok(Math.abs(peak - beat) <= 1, `beat ${beat} moved to ${peak}`)
+  }
 })
 
 test('UT-PP-04 无声目标时不得偷偷处理（normalizeAudio 拒绝）', async () => {

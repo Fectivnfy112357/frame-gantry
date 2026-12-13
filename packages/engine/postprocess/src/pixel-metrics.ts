@@ -260,38 +260,37 @@ function gaussianBlur(src: Float32Array, w: number, h: number, sigma: number): F
     sum += v
   }
   for (let i = 0; i < kernel.length; i++) kernel[i] = (kernel[i] as number) / sum
+  // 每条扫描线只填一次反射边界。按核顺序累加到 double，保持两次 Float32 写回的舍入位置。
   const tmp = new Float32Array(w * h)
-  // 横向
-  for (let y = 0; y < h; y++) {
-    const row = y * w
-    for (let x = 0; x < w; x++) {
-      let acc = 0
-      for (let k = -radius; k <= radius; k++) {
-        let sx = x + k
-        if (sx < 0) sx = -sx
-        if (sx >= w) sx = 2 * (w - 1) - sx
-        if (sx < 0) sx = 0
-        if (sx >= w) sx = w - 1
-        acc += (src[row + sx] as number) * (kernel[k + radius] as number)
-      }
-      tmp[row + x] = acc
-    }
-  }
-  // 纵向
   const out = new Float32Array(w * h)
+  const row = new Float32Array(w + radius * 2)
+  const acc = new Float64Array(w)
+  function reflect(i: number, size: number) {
+    const pos = Math.abs(i)
+    return pos < size ? pos : Math.max(0, 2 * (size - 1) - pos)
+  }
   for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      let acc = 0
-      for (let k = -radius; k <= radius; k++) {
-        let sy = y + k
-        if (sy < 0) sy = -sy
-        if (sy >= h) sy = 2 * (h - 1) - sy
-        if (sy < 0) sy = 0
-        if (sy >= h) sy = h - 1
-        acc += (tmp[sy * w + x] as number) * (kernel[k + radius] as number)
-      }
-      out[y * w + x] = acc
+    const start = y * w
+    row.set(src.subarray(start, start + w), radius)
+    for (let j = 0; j < radius; j++) {
+      row[j] = src[start + reflect(j - radius, w)]!
+      row[radius + w + j] = src[start + reflect(w + j, w)]!
     }
+    acc.fill(0)
+    for (let k = 0; k < kernel.length; k++) {
+      const weight = kernel[k]!
+      for (let x = 0; x < w; x++) acc[x] = acc[x]! + row[x + k]! * weight
+    }
+    tmp.set(acc, start)
+  }
+  for (let y = 0; y < h; y++) {
+    acc.fill(0)
+    for (let k = 0; k < kernel.length; k++) {
+      const start = reflect(y + k - radius, h) * w
+      const weight = kernel[k]!
+      for (let x = 0; x < w; x++) acc[x] = acc[x]! + tmp[start + x]! * weight
+    }
+    out.set(acc, y * w)
   }
   return out
 }

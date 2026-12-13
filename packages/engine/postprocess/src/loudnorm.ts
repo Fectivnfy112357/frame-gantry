@@ -19,7 +19,8 @@ export interface LoudnormMeasurement {
 export const AAC_ENCODE_HEADROOM_DB = 2.0
 
 /** alimiter 的 level 默认 true（会把输出自动抬到接近 0 dBTP），必须显式关掉；这里集中成常量供单测核对。 */
-export const ALIMITER_ARGS = ':level=false'
+// 回补前瞻窗口并在 EOF 排空缓冲，防止音频整体晚于画面约 5 ms。
+export const ALIMITER_ARGS = ':level=false:latency=true'
 
 /** 第一遍：只测。必须解析 loudnorm 的 JSON，而不是用 input/output 估计值当结果。 */
 export async function measurePass(input: string, target: AudioTarget): Promise<LoudnormMeasurement> {
