@@ -1,4 +1,5 @@
 export { compileAssembly } from '@framegantry/compiler'
+export { illustrate, type IllustrationDesign } from './illustrate.ts'
 export type { AssemblyCompileOptions, AssemblyCompileResult } from '@framegantry/compiler'
 export { renderArtifact } from './assembly-render.ts'
 export { buildHyperframesArgv } from '@framegantry/runtime'

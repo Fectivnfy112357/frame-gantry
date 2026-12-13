@@ -1,0 +1,100 @@
+import { formPath, type PathCmd } from '../geometry/path.ts'
+export type Point = [number, number]
+type Segment = Point | [number, number, number, number] | [number, number, number, number, number, number]
+export type Paint = string | string[]
+export type Layer = { contour: Point[]; colors: string[]; opacity: number; clips?: Point[][] }
+export const rad = Math.PI / 180
+export const unit = (n: number) => Math.min(1, Math.max(0, n))
+export const offset = ([x, y]: Point, dx: number, dy: number): Point => [x + dx, y + dy]
+export const mix = ([x, y]: Point, [u, v]: Point, t: number): Point => [x + (u - x) * t, y + (v - y) * t]
+export const samples = (n: number, fn: (t: number, i: number) => Point) =>
+  Array.from({ length: n + 1 }, (_, i) => fn(i / n, i))
+export const oval = (x: number, y: number, w: number, h: number) =>
+  samples(48, (t) => [x + w * Math.cos(t * 2 * Math.PI), y + h * Math.sin(t * 2 * Math.PI)])
+export function curve(start: Point, ...parts: Segment[]): Point[] {
+  const cmds: PathCmd[] = [['M', ...start]]
+  for (const v of parts) {
+    if (v.length === 2) cmds.push(['L', ...v])
+    else if (v.length === 4) cmds.push(['Q', ...v])
+    else cmds.push(['C', ...v])
+  }
+  return formPath({ cmds, tolerance: 0.09 }).points.map(({ x, y }) => [x, y])
+}
+// 宽度按弧长插值，曲线细分密度变化不会挪动衣褶和饰边。
+export function measure(line: Point[]) {
+  const arc = [0]
+  for (let i = 1; i < line.length; i++) {
+    const [x, y] = line[i - 1]!,
+      [u, v] = line[i]!
+    arc.push(arc[i - 1]! + Math.hypot(x - u, y - v))
+  }
+  const length = arc.at(-1)!
+  function at(t: number) {
+    const s = unit(t) * length
+    const j = Math.max(
+      1,
+      arc.findIndex((v) => v >= s)
+    )
+    return mix(line[j - 1]!, line[j]!, (s - arc[j - 1]!) / (arc[j]! - arc[j - 1]! || 1))
+  }
+  return { arc, length, at }
+}
+export function strip(line: Point[], width: number | number[]) {
+  const { arc, length } = measure(line)
+  const a: Point[] = [],
+    b: Point[] = []
+  for (const [i, p] of line.entries()) {
+    const [x, y] = line[i - 1] ?? p,
+      [u, v] = line[i + 1] ?? p
+    let w: number
+    if (typeof width === 'number') w = width
+    else {
+      const k = (arc[i]! / (length || 1)) * (width.length - 1),
+        j = Math.floor(k)
+      w = width[j]! + ((width[j + 1] ?? width[j]!) - width[j]!) * (k - j)
+    }
+    const r = (0.5 * w) / (Math.hypot(v - y, u - x) || 1)
+    a.push(offset(p, (v - y) * r, (x - u) * r))
+    b.push(offset(p, (y - v) * r, (u - x) * r))
+  }
+  return a.concat(b.reverse())
+}
+export type Transform = (p: Point) => Point
+export function basis(center: Point, angle = 0, sx = 1, sy = sx): Transform {
+  const c = Math.cos(angle * rad),
+    s = Math.sin(angle * rad)
+  return ([x, y]) => offset(center, x * sx * c - y * sy * s, x * sx * s + y * sy * c)
+}
+export class Brush {
+  layers: Layer[]
+  map: Transform
+  masks: Point[][]
+  constructor(layers: Layer[], map: Transform = (p) => p, masks: Point[][] = []) {
+    this.layers = layers
+    this.map = map
+    this.masks = masks
+  }
+  local(p: Point, angle = 0, sx = 1, sy = sx) {
+    const tr = basis(p, angle, sx, sy)
+    return new Brush(this.layers, (v) => this.map(tr(v)), this.masks)
+  }
+  clip(shape: Point[]) {
+    return new Brush(this.layers, this.map, [...this.masks, shape.map(this.map)])
+  }
+  fill(color: Paint, shape: Point[], opacity = 1) {
+    if (shape.length < 3 || opacity <= 0) return
+    this.layers.push({
+      contour: shape.map(this.map),
+      colors: typeof color === 'string' ? [color] : color,
+      opacity,
+      clips: this.masks.length ? this.masks : undefined
+    })
+  }
+  line(color: Paint, points: Point[], width: number | number[], opacity = 1) {
+    if (points.length >= 2) this.fill(color, strip(points, width), opacity)
+  }
+  shape(color: Paint, points: Point[], edge: string, width = 0.85) {
+    this.fill(color, points)
+    this.line(edge, [...points, points[0]!], width)
+  }
+}

@@ -2,6 +2,8 @@
 
 调用方向 SDK 提交 [装配文档](../../packages/sdk/api/docs/assembly-sdk.md)。这里描述引擎如何把装配解析成可检查的项目与渲染计划。下列接口列出字段形状，类型定义与运行时约束见 [schema 源码](../../packages/engine/schema/src/index.ts)。
 
+静帧设计由 [人物绘制接口](../../packages/sdk/api/docs/assembly-sdk.md) 接收，不新增装配字段或组件类型。组件挂载时可把已声明的槽位值传给人物求解器，逐帧查询不暴露该求解器。
+
 ## 组件清单字段
 
 每个组件目录中的 `manifest.json` 都按 [清单定义](../../packages/engine/schema/src/manifest.ts) 校验。除标注可选的字段外，其余字段都必须提供。可空字段的 `null` 与缺失有不同含义。

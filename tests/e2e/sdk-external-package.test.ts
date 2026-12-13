@@ -65,6 +65,8 @@ test(
           const themeId=input.theme.base
           const theme=sdk.loadTheme(root,themeId)
           if(!theme)throw new Error('missing packaged theme')
+          const png=sdk.illustrate({subject:'eye',width:160,height:80})
+          if(Buffer.from(png.subarray(0,8)).toString('hex')!=='89504e470d0a1a0a')throw new Error('invalid illustration PNG')
           const compiled=await sdk.compileAssembly(input,{root,outDir:root+'/out/library',theme,themeId})
           if(!compiled.credentialDigest)throw new Error('missing capture credential')
           console.log(JSON.stringify(Object.keys(sdk)))`
@@ -75,6 +77,7 @@ test(
       const keys = JSON.parse(api.stdout)
       assert.ok(
         keys.includes('compileAssembly') &&
+          keys.includes('illustrate') &&
           keys.includes('renderArtifact') &&
           keys.includes('runAssembly') &&
           keys.includes('auditPublication')

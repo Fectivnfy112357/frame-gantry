@@ -10,6 +10,46 @@
 - 底层调用可用 `renderArtifact`、`buildHyperframesArgv`、`loadTheme`。`inspectFilm`、`describe`、`checkDoc` 用于诊断和查询。错误类型包括 `SdkError`、`RefuseError`、`InternalError` 和 `QualityError`。
 - 退出码 0 表示帮助或体检完成，10 表示阻断，11 表示拒绝装配，12 表示不可标合格，13 表示成片不可解码，20 表示用法错误。
 
+## 生成人物静帧
+
+Node 的 `illustrate(design)` 同步返回 PNG 字节。独立静帧无需装配文档，也不生成视频检查结论。
+
+```js
+import { illustrate } from '@framegantry/sdk'
+import { writeFileSync } from 'node:fs'
+
+const png = illustrate({ subject: 'bust', width: 480, height: 600, yaw: -35, pitch: 8, mood: 'joy' })
+writeFileSync('portrait.png', png)
+```
+
+Pixi 组件在 `mount` 调用 `authoring.solve.illustrate(pixi, design)`。求解器创建与指定尺寸相同的受控纹理，放在组件原点。组件声明 Pixi 和 WebGL 能力，尺寸按组件画幅选择。装配图只传组件清单已声明的槽位。此函数不在 `drawAt` 暴露。
+
+```js
+export default {
+  mount(el, { authoring, pixi }) {
+    authoring.solve.illustrate(pixi, { subject: 'figure', pose: 'stroll', setting: 'rain', finish: 'print', width: 480, height: 680 })
+  },
+  drawAt() {}
+}
+```
+
+两种入口共享下表。仅 `subject` 必填。颜色名称指定整套人物配色，角色随动作、风向和角度重算。没有参考图输入或自定义绘图回调。
+
+| 参数 | 可选值与含义 |
+|---|---|
+| subject | `bust` 胸像、`figure` 全身、`floating` 漂浮人物、`eye` 单眼特写 |
+| width、height | 各为 64 到 2048 的整数像素。未指定时按取景选择尺寸，指定宽度时由构图推算缺省高度 |
+| framing | `full`、`face`、`eye`。单眼主体固定为 eye，其他主体默认 full |
+| yaw、pitch、tilt | 左右转头 ±90°、俯仰 ±25°（正值抬头）、画面内侧倾 ±20°。角度相对躯干 |
+| mood、gaze、pupil | `quiet`、`joy`、`thoughtful`、`rest` 闭眼、`wink` 眨眼。视线 −1 到 1，瞳孔比例 0.5 到 1.4 |
+| hair、volume、wind | `bob`、`waves`、`tail`、`knot`。头部体量 0 到 1，风向强度 −1 到 1 |
+| palette、tone | `copper`、`lagoon`、`plum`、`rose`。肤色为 `peach`、`honey`、`umber` |
+| finish、detail | `cel` 原色、`comic` 网点、`print` 纸纹。细节量 0 到 1，影响虹膜、裙褶和漂浮发束等局部密度 |
+| pose、setting | 仅 figure。姿态为 `rest`、`sing`、`dash`、`balance`、`stroll` 撑伞。环境为 `paper`、`sunset`、`garden`、`rain` |
+| clothes、build、stature、energy | 仅 figure 和 floating。服装为 `coat`、`silk`、`track`、`apron`。体宽、身高和动作幅度各为 0 到 1 |
+
+未知字段、越界值和不适用的主体选项抛出 `E_AUTHORING_ILLUSTRATION`，读取错误的 `path` 定位字段。缺少 Pixi 挂载环境时报同码和 `/pixi`。这些参数描述有限造型空间，不承诺所有姿势无穿插。挂载时只生成一张静帧。
+
 ## 根的顺序与合并规则
 
 **工程根 = 当前工作目录（`process.cwd()`），不是装配图文件所在目录**。

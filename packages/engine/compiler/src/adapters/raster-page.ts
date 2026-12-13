@@ -62,3 +62,5 @@ const api: RasterPageApi = {
 
 // 宿主用 window.__renderSdkRaster.api 取表；安装失败时宿主拿到 null 并在 mount 期显式失败
 export { api }
+// 由挂载求解器调用。使用本页签发的缓冲，避免多个 bundle 各自持有图像。
+export { renderIllustration } from '@framegantry/raster/browser'
