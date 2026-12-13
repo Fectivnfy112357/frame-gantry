@@ -10,6 +10,7 @@
 export interface MixTrackInput {
   /** 已解析成绝对路径的音源 */
   src: string
+  sourceOffsetSeconds?: number
   startSeconds?: number
   durationSeconds?: number
   /** 线性增益，1 = 原样 */
@@ -75,7 +76,13 @@ export function mixFilterGraph(tracks: readonly MixTrackInput[], durationSeconds
         'tracks[' + i + '] fadeIn ' + fadeIn + 's + fadeOut ' + fadeOut + 's exceed duration ' + duration + 's'
       )
     }
-    const parts: string[] = ['atrim=duration=' + duration, 'asetpts=PTS-STARTPTS', 'volume=' + gain]
+    const offset = t.sourceOffsetSeconds === undefined ? 0 : num(t.sourceOffsetSeconds, 'sourceOffsetSeconds', i)
+    if (offset < 0) throw new MixError('E_MIX_TRACK', 'tracks[' + i + '].sourceOffsetSeconds must be >= 0')
+    const parts: string[] = [
+      'atrim=' + (offset ? 'start=' + offset + ':' : '') + 'duration=' + duration,
+      'asetpts=PTS-STARTPTS',
+      'volume=' + gain
+    ]
     if (fadeIn > 0) parts.push('afade=t=in:st=0:d=' + fadeIn)
     if (fadeOut > 0) parts.push('afade=t=out:st=' + (duration - fadeOut) + ':d=' + fadeOut)
     const delayMs = Math.round(start * 1000)

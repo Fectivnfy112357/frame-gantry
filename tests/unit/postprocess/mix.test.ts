@@ -2,6 +2,18 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mixFilterGraph, MixError } from '@framegantry/postprocess'
 
+test('从音源中间开始预览，片内延迟独立于音源偏移', () => {
+  const g = mixFilterGraph(
+    [{ src: '/a.wav', sourceOffsetSeconds: 12, startSeconds: 1, durationSeconds: 3, fadeOutSeconds: 1 }],
+    4
+  )
+  assert.match(
+    g.filterComplex,
+    /atrim=start=12:duration=3,asetpts=PTS-STARTPTS,volume=1,afade=t=out:st=2:d=1,adelay=delays=1000/
+  )
+  assert.throws(() => mixFilterGraph([{ src: '/a.wav', sourceOffsetSeconds: -1 }], 1), { code: 'E_MIX_TRACK' })
+})
+
 /** 音频原语的 ffmpeg 落值：混音图按声明顺序拼、非法输入显式失败。 */
 
 test('UT-MIX-01 多轨混音图：每轨先增益/淡入淡出/延迟，再 amix，顺序即声明顺序', () => {

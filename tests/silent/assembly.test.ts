@@ -116,6 +116,17 @@ test('SIL-ASM-06 渲染成功但缺少结构化观测', async () => {
     JSON.stringify(clean)
   )
   await testHashMismatch(context, frameStage.metaEvents)
+  const duplicate = await renderLogGate.run({
+    ...context,
+    frameStage: { ...frameStage, segmentEventCounts: [frameStage.metaEvents.length, frameStage.metaEvents.length] },
+    renderMeta: [...frameStage.metaEvents, ...frameStage.metaEvents]
+  } as never)
+  assert.ok(duplicate.some((v) => v.ruleId === 'G12/META-COMPOSITION-MISMATCH' && v.status === 'block'))
+  const missingSegment = await renderLogGate.run({
+    ...context,
+    frameStage: { ...frameStage, segmentEventCounts: [frameStage.metaEvents.length, 0] }
+  } as never)
+  assert.ok(missingSegment.some((v) => v.ruleId === 'G12/META-MISSING' && v.status === 'needs-evidence'))
   const missing = await renderLogGate.run({
     ...context,
     renderMeta: frameStage.metaEvents.map((e) => ({ ...e, compositionHash: undefined }))
@@ -148,14 +159,18 @@ test('SIL-ASM-07 无颜色采样区仍拦截后半段黑场', async () => {
   assert.ok(vs.some((v) => v.ruleId === 'G18/BLK-UNDECLARED' && v.status === 'block'))
 })
 test('SIL-ASM-08 声明切点而实际无切换', async () => {
-  const { plan, result } = await renderFixture('fx-cut-missing')
-  const frameStats = scanSequence(openFrameSource(result.finalFrames.dir).frames).frames
+  const { plan, result, artifact } = await renderFixture('fx-cut-missing')
+  const scan = join(artifact.workDir, 'validate-scan.ndjson')
+  const frameStats = scanSequence(openFrameSource(result.finalFrames.dir).frames, scan).frames
   assert.equal(frameStats.length, 24)
   const vs = await sceneCutsGate.run({
+    workDir: artifact.workDir,
     plan: { ...plan, cuts: [{ kind: 'hard', frame: 12 }] },
     frameStats,
     project: { thresholds: plan.thresholds }
   } as never)
+  assert.equal(vs.find((v) => v.ruleId === 'G19/CUT-MISSING')?.evidence, scan + '#L13')
+  assert.equal(JSON.parse(readFileSync(scan, 'utf8').split('\n')[12]!).frame, 12)
   assert.ok(
     vs.some((v) => v.ruleId === 'G19/CUT-MISSING' && v.status === 'block'),
     JSON.stringify(vs)

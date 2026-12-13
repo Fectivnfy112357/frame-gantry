@@ -1,4 +1,5 @@
 import { makeVerdict } from '../index.ts'
+import { join } from 'node:path'
 import { effectiveOrDefault, DISSOLVE_BAND_THRESHOLD } from '../thresholds-policy.ts'
 import type { Gate, GateContext } from '../index.ts'
 
@@ -41,6 +42,31 @@ export const sceneCutsGate: Gate = {
     const dissolveMax = Number(effectiveOrDefault('dissolveMaxFrames', ctx.project.thresholds).value)
 
     const observed: number[] = []
+    const evidenceAt = (frame: number) => {
+      const index = stats.findIndex((s) => s.frame === frame)
+      return join(ctx.workDir, 'validate-scan.ndjson') + (index >= 0 ? '#L' + (index + 1) : '')
+    }
+    // 保留判据原始读数，区分阈值不足、邻帧运动盖过切点和额外跳变。
+    function signal(frame: number) {
+      const index = stats!.findIndex((s) => s.frame === frame)
+      if (index < 0) return ' no sample at ' + frame
+      const window = stats!.slice(Math.max(0, index - 3), index + 4)
+      const peak = window.reduce((best, s) => ((s.diffPrev ?? 0) > (best.diffPrev ?? 0) ? s : best))
+      return (
+        ' diffPrev[' +
+        frame +
+        ']=' +
+        (stats![index]!.diffPrev ?? 0).toFixed(5) +
+        ' threshold=' +
+        threshold +
+        ' localPeak[' +
+        peak.frame +
+        ']=' +
+        (peak.diffPrev ?? 0).toFixed(5) +
+        ' window=' +
+        window.map((s) => s.frame + '=' + (s.diffPrev?.toFixed(5) ?? 'unknown')).join(',')
+      )
+    }
     for (const [idx, s] of stats.entries()) {
       if ((s.diffPrev ?? 0) < threshold) continue
       const window = stats.slice(Math.max(0, idx - 3), idx + 4)
@@ -109,7 +135,7 @@ export const sceneCutsGate: Gate = {
             objectKind: 'component',
             objectId: ctx.plan.compositionId,
             field: 'plan.cuts[].frame',
-            current: 'observed ' + near + ' vs declared ' + d,
+            current: 'observed ' + near + ' vs declared ' + d + signal(d),
             limit: 'within tolerance ' + tolerance + ' frames',
             remediation:
               're-edit so the cut lands on frame ' +
@@ -117,7 +143,7 @@ export const sceneCutsGate: Gate = {
               ' (or ' +
               near +
               ' if that is the intended cut), then re-render',
-            evidence: 'plan.json#/cuts',
+            evidence: evidenceAt(d),
             stage: 'P',
             inputTrust: ['B']
           })
@@ -132,10 +158,10 @@ export const sceneCutsGate: Gate = {
           objectKind: 'component',
           objectId: ctx.plan.compositionId,
           field: 'plan.cuts[].frame',
-          current: 'no observed cut near frame ' + d,
+          current: 'no observed cut near frame ' + d + signal(d),
           limit: 'observed [' + observed.join(',') + ']',
           remediation: 'declare the observed cut or re-edit so the cut lands at frame ' + d,
-          evidence: 'plan.json#/cuts',
+          evidence: evidenceAt(d),
           stage: 'P',
           inputTrust: ['B']
         })
@@ -202,7 +228,7 @@ export const sceneCutsGate: Gate = {
               're-edit the transition so a frame difference appears at ' +
               d.frame +
               ', or remove the dissolve declaration',
-            evidence: 'validate-scan.ndjson#L' + d.frame,
+            evidence: evidenceAt(d.frame),
             stage: 'P',
             inputTrust: ['B']
           })
@@ -222,7 +248,7 @@ export const sceneCutsGate: Gate = {
             current: 'no frame difference above ' + DISSOLVE_BAND_THRESHOLD + ' inside ' + d.frame + '-' + d.endFrame,
             limit: 'a continuous transition band',
             remediation: 'make the dissolve actually animate between the two frames, or declare a hard cut',
-            evidence: 'validate-scan.ndjson#L' + d.frame,
+            evidence: evidenceAt(d.frame),
             stage: 'P',
             inputTrust: ['B']
           })
@@ -243,15 +269,16 @@ export const sceneCutsGate: Gate = {
           objectKind: 'component',
           objectId: ctx.plan.compositionId,
           field: 'plan.cuts[]',
-          current: 'observed cut at ' + o,
+          current: 'observed cut at ' + o + signal(o),
           limit:
             'declared [' +
             declaredHard.join(',') +
             '] + dissolve [' +
             declaredDissolve.map((x) => x.frame + '-' + String(x.endFrame)).join(',') +
             ']',
-          remediation: 'declare a cut at frame ' + o + ' or remove it from the edit',
-          evidence: 'validate-scan.ndjson#L' + o,
+          remediation:
+            'review the surrounding frames for continuous motion before changing the cut declaration at frame ' + o,
+          evidence: evidenceAt(o),
           stage: 'P',
           inputTrust: ['B']
         })

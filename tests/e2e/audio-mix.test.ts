@@ -5,6 +5,45 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { resolve, join } from 'node:path'
 import { PNG } from 'pngjs'
 import { postprocess } from '@framegantry/postprocess'
+import { runAssembly } from '@framegantry/sdk'
+import { buildFixture } from '../helpers/assembly.ts'
+
+test('SDK 一秒短片按帧数封口，主轨偏移和副轨延时可在成片听频中区分', async () => {
+  const compiled = await buildFixture('three-24')
+  const src = join(compiled.outDir, 'tones.wav')
+  execFileSync('ffmpeg', [
+    '-v',
+    'error',
+    '-f',
+    'lavfi',
+    '-i',
+    'sine=frequency=440:duration=1:sample_rate=48000',
+    '-f',
+    'lavfi',
+    '-i',
+    'sine=frequency=880:duration=1:sample_rate=48000',
+    '-filter_complex',
+    '[0:a][1:a]concat=n=2:v=0:a=1',
+    src
+  ])
+  const result = await runAssembly(
+    { ...compiled, quality: { ...compiled.quality, audio: { src, lufs: -16, truePeakDbtp: -1.5, toleranceLu: 1 } } },
+    {
+      format: 'mp4',
+      audioMix: {
+        main: { sourceOffsetSeconds: 1, fadeOutSeconds: 0.3 },
+        tracks: [{ src, startSeconds: 0.35, durationSeconds: 0.3 }]
+      }
+    }
+  )
+  assert.ok(result.outFile, JSON.stringify(result.verdicts))
+  assert.ok(result.audio && Math.abs(result.audio.durationSec - 1) < 1 / 24)
+  const amplitude = decodeAmplitude(result.outFile)
+  assert.ok(amplitude(0.1, 880) > 0.01)
+  assert.ok(amplitude(0.1, 440) < 0.01)
+  assert.ok(amplitude(0.4, 440) > 0.01)
+  assert.ok(amplitude(0.9, 880) < amplitude(0.1, 880) / 2)
+})
 
 test('E2E-MIX-01 解码成片验证双轨起止、响度处理和尾部时长', async () => {
   mkdirSync('out/e2e', { recursive: true })
@@ -50,6 +89,19 @@ test('E2E-MIX-01 解码成片验证双轨起止、响度处理和尾部时长', 
   assert.equal(result.audioError, null)
   assert.equal(result.audio?.source, 'decoded-final')
   assert.ok(Math.abs(result.probe.format.durationSec - 3) < 1 / 24)
+  const amplitude = decodeAmplitude(outFile)
+  for (const [t, first, second] of [
+    [0.4, true, false],
+    [1.2, true, true],
+    [2, false, true],
+    [2.8, false, false]
+  ] as const) {
+    assert.equal(amplitude(t, 440) > 0.01, first, '440Hz ' + t)
+    assert.equal(amplitude(t, 880) > 0.01, second, '880Hz ' + t)
+  }
+})
+
+function decodeAmplitude(outFile: string) {
   const pcm = execFileSync('ffmpeg', [
     '-loglevel',
     'error',
@@ -64,7 +116,7 @@ test('E2E-MIX-01 解码成片验证双轨起止、响度处理和尾部时长', 
     'f32le',
     'pipe:1'
   ])
-  const amplitude = (start: number, hz: number) => {
+  return (start: number, hz: number) => {
     let x = 0,
       y = 0
     for (let i = 0; i < 4800; i++) {
@@ -75,13 +127,4 @@ test('E2E-MIX-01 解码成片验证双轨起止、响度处理和尾部时长', 
     }
     return Math.hypot(x, y) / 2400
   }
-  for (const [t, first, second] of [
-    [0.4, true, false],
-    [1.2, true, true],
-    [2, false, true],
-    [2.8, false, false]
-  ] as const) {
-    assert.equal(amplitude(t, 440) > 0.01, first, '440Hz ' + t)
-    assert.equal(amplitude(t, 880) > 0.01, second, '880Hz ' + t)
-  }
-})
+}

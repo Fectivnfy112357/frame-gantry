@@ -10,6 +10,33 @@
 - 底层调用可用 `renderArtifact`、`buildHyperframesArgv`、`loadTheme`。`inspectFilm`、`describe`、`checkDoc` 用于诊断和查询。错误类型包括 `SdkError`、`RefuseError`、`InternalError` 和 `QualityError`。
 - 退出码 0 表示帮助或体检完成，10 表示阻断，11 表示拒绝装配，12 表示不可标合格，13 表示成片不可解码，20 表示用法错误。
 
+## 长片捕获与音轨
+
+以下示例假定编译时已给出 `quality.audio` 的主音源、响度和真峰值参数，片长超过 240 帧。只出画面时去掉 `quality.audio` 和 `audioMix`。
+
+```js
+const result = await runAssembly(compiled, {
+  format: 'mp4',
+  check: true,
+  workers: 4,
+  envDrift: true,
+  segmentFrames: 240,
+  resume: true,
+  totalTimeoutMs: 1200000,
+  stallGapMs: 45000,
+  audioMix: {
+    main: { sourceOffsetSeconds: 0, fadeOutSeconds: 0.8 },
+    tracks: [{ src: '/project/click.wav', startSeconds: 2, durationSeconds: 0.4, gain: 0.6 }]
+  }
+})
+console.log(result.reusedSegments, result.exitCode)
+```
+
+- `segmentFrames` 是每段最多捕获的帧数，缺省整片一次捕获。技术分段不增加剪辑切点。`resume` 只用于多段，默认关闭。开启后在同一输出目录以相同输入再次运行，复用通过凭据、分段、环境、帧和日志核对的整段，其余段重拍。返回的 `reusedSegments` 从 0 编号。以最终检查和封装结果为准，单段元数据不代表整片完成。
+- 时间选项以毫秒计，默认读取编译计划。主画面的新捕获进程共用 `totalTimeoutMs`，含排队。单个进程内 `stallGapMs` 控制最长无进展时间。探针、调色、编码和输出检查各自执行。`segmentFrames` 和两个时间选项均须为正安全整数，非法值抛出 `QualityError`（11）。多 worker 必须明确允许环境偏离。
+- `audioMix.main` 控制原主轨，`tracks` 添加本地音源，均可指定音源起点 `sourceOffsetSeconds`、片内起点 `startSeconds`、长度 `durationSeconds`、线性增益 `gain` 与淡入淡出秒数 `fadeInSeconds`、`fadeOutSeconds`。长度默认使用影片长度。淡入淡出之和不能超过指定长度。偏移为负或包络非法时抛出 `E_MIX_*`，未配置主轨或文件不存在时抛出 `QualityError`。混音后再归一化并从 MP4 解码测量。未传 `audioMix` 时沿用单音源路径。
+- 捕获失败时从 `E_ASSEMBLY_CAPTURE` 读取 `logPath`、`killed`、`signal`、`exitCode`、`watch` 和预算。`watch.heartbeatFrames` 是最后观测到的宿主进度，不能作为断点帧号。`E_SEGMENT_FRAME_COUNT` 表示段内编号不完整。组件在就绪后绘制或提交画面出错时抛出 `E_COMPONENT_DRAW`，完整的 `cause` 带实例、帧号和原始消息。
+
 ## 生成人物静帧
 
 Node 的 `illustrate(design)` 同步返回 PNG 字节。独立静帧无需装配文档，也不生成视频检查结论。

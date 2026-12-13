@@ -9,6 +9,8 @@
 
 ## 分段与续渲
 
+高层入口的选项与示例见 [SDK 手册](../../packages/sdk/api/docs/assembly-sdk.md)。分段捕获遇到进程失败、帧号缺失或图层不完整时停止，不写入该段完成凭据。复用前还要检查原日志和并行配置。处理完成后由引擎按绝对帧顺序汇总，统一执行检查和封装。
+
 [分段规划](../../packages/engine/runtime/src/segments.ts) 检查边界、顺序、覆盖与切点。[捕获执行器](../../packages/engine/runtime/src/render-segments.ts) 用绝对帧调度，逐段记录证据。续渲前核对 [捕获凭据](../../packages/engine/runtime/src/credential.ts) 和盘上帧。即便帧数相同，页面摘要或分层集合改变也不能复用。
 
 保留每段的日志来源。复用帧但没有原日志时，不得把缺少错误记录解释为本次没有发生错误。静默检测同时观察落盘帧与宿主进度。等待渲染锁与渲染中停滞应分开诊断。

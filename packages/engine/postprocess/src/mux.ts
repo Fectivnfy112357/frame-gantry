@@ -1,4 +1,4 @@
-import { existsSync, writeFileSync, mkdirSync } from 'node:fs'
+import { existsSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { EncodeSpec } from '@framegantry/schema'
 import { mustRun } from './ffmpeg.ts'
@@ -11,6 +11,7 @@ export interface MuxInput {
   outFile: string
   /** 段编码：每段首帧强制 IDR，否则 concat 后接缝处会多出可辨的预测残差 */
   forceKeyframeAtStart?: boolean
+  durationFrames?: number
   /**
    * 全片作用域的 .cube（LUT 资产的唯一参数来源）。
    * 给了就在编码滤镜链里加 lut3d：这一层包含 UI/字幕/视频（显示参考层），
@@ -70,6 +71,8 @@ export function muxArgs(i: MuxInput): string[] {
   if (i.lutCube) args.push('-vf', 'lut3d=' + i.lutCube)
   args.push(...encoderArgs(i.encodeSpec, i.fps))
   args.push(...audioArgs(i.encodeSpec, i.audio !== null))
+  // 短片的编码器缓冲可能使 -shortest 在尾帧之后继续写入近一秒音频。
+  if (i.audio && i.durationFrames) args.push('-t', String(i.durationFrames / i.fps))
   if (i.forceKeyframeAtStart) args.push('-force_key_frames', '0')
   args.push(i.outFile)
   return args
@@ -77,10 +80,9 @@ export function muxArgs(i: MuxInput): string[] {
 
 /** 封装：帧序列 + 可选音轨 → mp4。编码参数严格来自 encodeSpec（不改写）。 */
 export async function mux(i: MuxInput): Promise<string> {
-  const pattern = join(i.framesDir, 'frame_%06d.png')
   if (!existsSync(join(i.framesDir, 'frame_000001.png'))) throw new Error('E_NO_FRAMES: ' + i.framesDir)
-  void pattern
-  await mustRun('ffmpeg', muxArgs(i), { timeoutMs: 300000 })
+  const durationFrames = i.audio ? readdirSync(i.framesDir).filter((name) => /^frame_\d{6}\.png$/.test(name)).length : 0
+  await mustRun('ffmpeg', muxArgs({ ...i, durationFrames }), { timeoutMs: 300000 })
   return i.outFile
 }
 

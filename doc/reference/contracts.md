@@ -2,6 +2,8 @@
 
 调用方向 SDK 提交 [装配文档](../../packages/sdk/api/docs/assembly-sdk.md)。这里描述引擎如何把装配解析成可检查的项目与渲染计划。下列接口列出字段形状，类型定义与运行时约束见 [schema 源码](../../packages/engine/schema/src/index.ts)。
 
+分段、续渲、捕获预算和混音选项由 [runAssembly](../../packages/sdk/api/docs/assembly-sdk.md) 接收。它们只影响本次执行，原始装配文档和编译计划保持不变。检查使用本次执行的时间预算。
+
 静帧设计由 [人物绘制接口](../../packages/sdk/api/docs/assembly-sdk.md) 接收，不新增装配字段或组件类型。组件挂载时可把已声明的槽位值传给人物求解器，逐帧查询不暴露该求解器。
 
 静帧的采样策略、构图、姿态和种子属于 `IllustrationDesign`。它们不写入冻结的 Project、RenderPlan 或 manifest。捕获期间宿主报告的挂载与就绪失败通过调用异常传播，错误字段见同一手册。

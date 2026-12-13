@@ -5,6 +5,7 @@ import { mux, concatSegments } from './mux.ts'
 import { probeMedia, countFrames } from './probe.ts'
 import { measureAudio } from './measure.ts'
 import type { AudioTarget } from './loudnorm.ts'
+import type { MixTrackInput } from './mix.ts'
 
 export interface SegmentEncodeInput {
   index: number
@@ -47,6 +48,7 @@ export interface EncodeFramesOptions {
   /** 分段：每段一个目录（按序），与 renderFrames 的产物同源 */
   segments?: readonly SegmentEncodeInput[]
   audio?: string | null
+  audioTracks?: MixTrackInput[]
   target?: AudioTarget
   /** 期望帧数；给了就做 `nb_frames == expectedFrames` 自检，差一帧即拒绝 */
   durationFrames?: number
@@ -72,6 +74,7 @@ export async function encodeFrames(o: EncodeFramesOptions): Promise<FilmResult> 
   const target = o.target ?? { lufs: null, truePeakDbtp: null }
 
   if (segmentInputs.length > 1) {
+    if (o.audioTracks) throw new Error('E_MIX_SEGMENTS: mix on the joined frame sequence')
     // 边渲边编：每段单独编码成 mp4 再 concat。段内不带音轨（音轨在 concat 时混入），
     // 每段首帧强制 IDR —— 否则 concat 后接缝处会多出可辨的预测残差。
     const files: string[] = []
@@ -125,6 +128,7 @@ export async function encodeFrames(o: EncodeFramesOptions): Promise<FilmResult> 
       framesDir,
       fps: o.fps,
       audio: o.audio ?? null,
+      ...(o.audioTracks ? { audioTracks: o.audioTracks } : {}),
       encodeSpec: o.encodeSpec,
       outFile: o.outFile,
       target,

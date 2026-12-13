@@ -8,7 +8,7 @@ import { frameIntegrityGate } from '@framegantry/gates/mid/frame-integrity'
 import { registerAllGates } from '@framegantry/gates/all'
 import { makeVerdict, applyFailureHint, activeGateIds, runGates, type GateContext } from '@framegantry/gates'
 import type { AudioMeasurement, GateVerdict } from '@framegantry/schema'
-import { buildHyperframesArgv, loadedModules, probePage } from '@framegantry/runtime'
+import { buildHyperframesArgv, loadedModules, planSegments, probePage } from '@framegantry/runtime'
 import {
   regionSampleKey,
   projectColor,
@@ -18,7 +18,7 @@ import {
   scanSequence,
   validateOutput
 } from '@framegantry/validator'
-import { encodeFrames } from '@framegantry/postprocess'
+import { encodeFrames, mixFilterGraph, type MixTrackInput } from '@framegantry/postprocess'
 import { renderArtifact } from './assembly-render.ts'
 
 export class QualityError extends Error {
@@ -72,6 +72,11 @@ export async function runAssembly(
     format?: 'mp4' | 'png-sequence'
     check?: boolean
     preflight?: boolean
+    segmentFrames?: number
+    resume?: boolean
+    totalTimeoutMs?: number
+    stallGapMs?: number
+    audioMix?: { main?: Omit<MixTrackInput, 'src'>; tracks?: MixTrackInput[] }
   } = {}
 ) {
   let frames = 0
@@ -80,6 +85,7 @@ export async function runAssembly(
   const { quality, root, toolchainRoot, outDir } = compiled
   const { format = 'png-sequence', workers = 1, envDrift = false, preflight = false, check = false } = options
   let audio: AudioMeasurement | null = null
+  const reusedSegments: number[] = []
   const colors: Array<{ key: string; instancePath: string } & ReturnType<typeof projectColor>> = []
   const verdicts: GateVerdict[] = []
   const blocked = () => verdicts.some((v) => v.status === 'block')
@@ -87,6 +93,7 @@ export async function runAssembly(
     return {
       frames,
       framesDir,
+      reusedSegments,
       outFile,
       colors,
       audio,
@@ -99,6 +106,25 @@ export async function runAssembly(
   try {
     if (quality.audio && format !== 'mp4') throw new QualityError(11, 'audio requires MP4')
     if (quality.isolatePath && format !== 'png-sequence') throw new QualityError(11, 'isolation requires PNG')
+    const { segmentFrames, resume, totalTimeoutMs, stallGapMs, audioMix } = options
+    for (const [key, value] of Object.entries({ segmentFrames, totalTimeoutMs, stallGapMs })) {
+      if (value !== undefined && (!Number.isSafeInteger(value) || value <= 0))
+        throw new QualityError(11, key + ' must be a positive integer')
+    }
+    if (
+      resume !== undefined &&
+      (typeof resume !== 'boolean' || !segmentFrames || segmentFrames >= compiled.plan.durationFrames)
+    )
+      throw new QualityError(11, 'resume requires multiple segments')
+    const segments = segmentFrames ? planSegments(compiled.plan, undefined, { frameBudget: segmentFrames }) : undefined
+    if (audioMix && !quality.audio) throw new QualityError(11, 'audioMix requires quality.audio')
+    const audioTracks =
+      audioMix && quality.audio ? [{ ...audioMix.main, src: quality.audio.src }, ...(audioMix.tracks ?? [])] : undefined
+    if (audioTracks) {
+      mixFilterGraph(audioTracks, compiled.plan.durationFrames / compiled.plan.fps)
+      for (const track of audioTracks)
+        if (!existsSync(track.src)) throw new QualityError(11, 'missing audio source: ' + track.src)
+    }
 
     const argvOut = buildHyperframesArgv({
       compositionFile: compiled.artifact.entry,
@@ -110,6 +136,13 @@ export async function runAssembly(
       envDrift: envDrift
     })
     const context = assemblyContext(compiled, argvOut, envDrift)
+    const thresholds = {
+      ...compiled.plan.thresholds,
+      ...(totalTimeoutMs ? { totalTimeoutMs } : {}),
+      ...(stallGapMs ? { stallGapMs } : {})
+    }
+    context.plan = { ...context.plan, thresholds }
+    context.project = { ...context.project, thresholds }
     context.toolchainRoot = existsSync(join(root, 'node_modules/.bin/hyperframes')) ? root : toolchainRoot
     if (check || preflight) {
       registerAllGates()
@@ -135,8 +168,12 @@ export async function runAssembly(
         outDir,
         workers: workers,
         envDrift: envDrift,
-        argv: argvOut
+        argv: argvOut,
+        ...(segments ? { segments, resume: resume ?? false } : {}),
+        ...(totalTimeoutMs ? { totalTimeoutMs } : {}),
+        ...(stallGapMs ? { stallGapMs } : {})
       })
+      reusedSegments.push(...rendered.segments.filter((s) => s.reused).map((s) => s.index))
       frames = rendered.finalFrames.count
       framesDir = rendered.finalFrames.dir
       if (frames !== compiled.plan.durationFrames) throw new Error('E_FINAL_FRAME_COUNT')
@@ -208,6 +245,7 @@ export async function runAssembly(
           ...(quality.audio
             ? {
                 audio: quality.audio.src,
+                ...(audioTracks ? { audioTracks } : {}),
                 target: { lufs: quality.audio.lufs, truePeakDbtp: quality.audio.truePeakDbtp }
               }
             : {}),
@@ -245,7 +283,10 @@ export async function runAssembly(
           }
         }
         const dir = rendered.first.frames.dir
-        const stats = scanSequence(openFrameSource(dir).frames, { regions })
+        const stats = scanSequence(openFrameSource(dir).frames, {
+          regions,
+          ndjsonPath: join(outDir, 'validate-scan.ndjson')
+        })
         context.frameStats = stats.frames
         context.regionStats = stats.regions
         const env = rendered.first.renderEnv

@@ -13,6 +13,9 @@ SDK 新增 `illustrate` 输出 PNG。Pixi 组件挂载时用 `authoring.solve.il
 
 ### 装配与运行
 
+- SDK 的 `runAssembly` 可设置捕获分段、续渲、进度和总时间预算及音轨包络。缺省总预算改为读取计划，较慢的长片可显式设置。短片封装按序列时长限制音轨。见 [用法与错误处理](../../packages/sdk/api/docs/assembly-sdk.md)。
+- 宿主在挂载完成前延后绘制，报告绘制失败时抛出 `E_COMPONENT_DRAW`。新日志按实例与绝对帧检查跨页面覆盖，旧段未绑定并行度时须重拍。
+
 - CLI 和 SDK 接受 `qpa/1.1.0`。项目组件根写入 `roots.extras`。安装包提供 `framegantry` 命令、内置组件和主题。
 - `preflight` 编译并执行静态检查。`render` 默认输出 PNG 序列，`--format mp4` 追加封装，`--check` 启用完整开发检查。SDK 使用 `compileAssembly` 与 `runAssembly`，底层捕获接口为 `renderArtifact`。
 - `inspect` 与 `inspectFilm` 按需诊断成片。`describe` 查询支持范围，`checkDoc` 校验声明文档。
