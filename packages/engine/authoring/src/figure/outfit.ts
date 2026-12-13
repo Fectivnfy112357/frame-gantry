@@ -1,93 +1,8 @@
-import { figureIk } from './kinematics.ts'
-import {
-  basis,
-  Brush,
-  curve,
-  measure,
-  mix,
-  offset,
-  oval,
-  rad,
-  samples,
-  strip,
-  type Point,
-  type Paint
-} from './brush.ts'
+import { skeleton } from './skeleton.ts'
+import { Brush, curve, measure, mix, offset, oval, rad, samples, strip, type Point, type Paint } from './brush.ts'
 import type { Colors, Design } from './design.ts'
+export { skeleton }
 
-function reach(root: Point, length: number, angle: number): Point {
-  return offset(root, length * Math.sin(rad * angle), length * Math.cos(rad * angle))
-}
-// 角度相对图像竖直方向。漂浮时双腿延续躯干轴线，支撑姿态只抬一侧腿。
-function legAngles(d: Design, side: number, lean: number): Point {
-  if (d.subject === 'floating') return [-lean + side * 4, -lean + side * 4 + 2]
-  const e = d.energy
-  switch (d.pose) {
-    case 'dash':
-      return side < 0 ? [-28 - 43 * e, -13 - 38 * e] : [10 + 24 * e, 73 + 46 * e]
-    case 'balance': {
-      const a = side < 0 ? -48 - 55 * e : 2
-      return [a, a + 4]
-    }
-    case 'stroll': {
-      const a = side * (7 + 12 * e)
-      return [a, a + 4]
-    }
-    case 'sing':
-      return [side * 5 - 5, side * 5 - 3]
-    case 'rest':
-      return [4 * side, 4 * side + 2]
-  }
-}
-export function skeleton(d: Design) {
-  const e = d.energy,
-    water = d.subject === 'floating'
-  const lean =
-    d.subject === 'bust' || d.subject === 'eye'
-      ? 0
-      : water
-        ? 36
-        : d.pose === 'dash'
-          ? -10 - 13 * e
-          : d.pose === 'balance'
-            ? 7
-            : d.pose === 'sing'
-              ? -6
-              : 2
-  const scale = 0.88 + d.stature * 0.24
-  const breadth = 0.81 + d.build * 0.38
-  const trunk = basis([0, 0], lean, breadth, scale)
-  const head = trunk([0, -278])
-  const limbs = [-1, 1].map((side) => {
-    const hip = trunk([side * 23, -13])
-    const shoulder = trunk([side * 78, -173])
-    const [first, second] = legAngles(d, side, lean)
-    const knee = reach(hip, scale * 163, first),
-      foot = reach(knee, scale * 185, second)
-    const upper = scale * (d.pose === 'sing' ? 64 : 103),
-      lower = scale * 96
-    const angle = water
-      ? side * (37 + 29 * e)
-      : d.pose === 'dash'
-        ? side * (33 + 20 * e)
-        : d.pose === 'balance'
-          ? side * (82 + 22 * e)
-          : side * 9
-    let elbow = reach(shoulder, upper, angle - lean)
-    let wrist = reach(elbow, lower, angle - lean + (d.pose === 'dash' ? -81 : d.pose === 'balance' ? side * 23 : 0))
-    if (d.pose === 'sing' || (d.pose === 'stroll' && side < 0)) {
-      const target =
-        d.pose === 'sing' ? basis(head, lean + d.tilt)([side * (34 + 9 * e), 65]) : trunk([-113, -119 - 32 * e])
-      const joint = figureIk({ root: shoulder, target, lengths: [upper, lower], poleHint: offset(shoulder, 0, 110) })
-      elbow = [joint.mid.x, joint.mid.y]
-      wrist = joint.reachable
-        ? target
-        : mix(elbow, target, lower / Math.hypot(target[0] - elbow[0], target[1] - elbow[1]))
-    }
-    return { side, hip, knee, foot, shoulder, elbow, wrist }
-  })
-  return { head, trunk, limbs, scale, breadth, lean }
-}
 type Body = ReturnType<typeof skeleton>
 type Limb = Body['limbs'][number]
 
@@ -159,7 +74,7 @@ export function legs(b: Brush, d: Design, p: Colors, body: Body) {
 export function arm(b: Brush, d: Design, p: Colors, l: Limb) {
   const { shoulder, elbow, wrist, side } = l
   const cloth = [p.dark, p.cloth, p.dark]
-  const bare = d.clothes === 'silk'
+  const bare = d.clothes === 'silk' || d.clothes === 'gown'
   const end = mix(elbow, wrist, 0.87)
   const sleeveWidth = d.clothes === 'coat' ? 48 : 39
   limb(b, [shoulder, elbow, wrist], [34, 26, 18], p.skin, p)
@@ -176,6 +91,29 @@ export function arm(b: Brush, d: Design, p: Colors, l: Limb) {
     const r = b.local(shoulder, side * 23, side, 1)
     r.shape(p.linen, curve([-15, -10], [3, -25, 19, -14, 21, 2], [12, 1, 9, 11], [3, 7, -10, 15]), p.ink, 0.9)
     r.line(p.metal, curve([-12, -8], [2, -19, 17, 1]), [0.3, 3, 0.4])
+  }
+  if (d.pose === 'pray') {
+    // 两侧腕心到接触面的法向距离相同，沿躯干旋转，手掌内缘共线。
+    const palm = b.local(wrist, l.lean, side, 1)
+    palm.shape(
+      p.skin,
+      palm.path(
+        [-9, 2],
+        [-9, -40],
+        [-9, -46, -5, -45, -4, -40],
+        [1, -33, 6, -29, 7, -19],
+        [13, -8, 9, 5, 5, 6],
+        [-3, 10, -9, 2]
+      ),
+      p.shadow,
+      0.9
+    )
+    for (let i = 0; i < 3; i++) {
+      const x = i * 3 - 5
+      palm.stroke(p.shadow, palm.path([x, -38 + i * 4], [x + 1, -31, x + 2, -19]), [0.2, 0.85, 0.15], 0.73)
+    }
+    palm.stroke(p.skin, palm.path([4, -4], [12, -12, 9, -22, 5, -24]), [8, 6, 1.5])
+    return
   }
   const hand = b.local(
     wrist,
@@ -214,13 +152,24 @@ export function arm(b: Brush, d: Design, p: Colors, l: Limb) {
 export function torso(b: Brush, d: Design, p: Colors, neck: Point) {
   b.shape(
     p.skin,
-    curve(
-      offset(neck, -19, -9),
-      [-13, -218, -23, -208, -43, -190],
-      [0, -161],
-      [44, -190],
-      [24, -208, 13, -218, ...offset(neck, 19, -9)]
-    ),
+    d.clothes === 'gown'
+      ? curve(
+          offset(neck, -19, -9),
+          [-15, -215, -18, -205, -38, -199],
+          [-52, -194, -74, -193, -80, -179],
+          [-66, -153, -46, -140, -33, -142],
+          [32, -142],
+          [46, -140, 66, -153, 80, -179],
+          [74, -193, 52, -194, 38, -199],
+          [18, -205, 15, -215, ...offset(neck, 19, -9)]
+        )
+      : curve(
+          offset(neck, -19, -9),
+          [-13, -218, -23, -208, -43, -190],
+          [0, -161],
+          [44, -190],
+          [24, -208, 13, -218, ...offset(neck, 19, -9)]
+        ),
     p.ink,
     1.5
   )
@@ -228,9 +177,9 @@ export function torso(b: Brush, d: Design, p: Colors, neck: Point) {
   if (d.clothes === 'track') {
     b.shape([p.cloth, p.dark], curve([-57, -40], [-65, 16, -33, 32], [0, 23], [42, 34, 64, 10, 57, -40]), p.ink, 1)
   }
-  if (d.clothes === 'silk') {
+  if (d.clothes === 'silk' || d.clothes === 'gown') {
     b.shape(
-      [p.cloth, p.accent, p.shadow],
+      d.clothes === 'gown' ? p.linen : [p.cloth, p.accent, p.shadow],
       curve(
         [-54, -186],
         [-81, -137, -46, -95, -57, -27],
@@ -243,7 +192,7 @@ export function torso(b: Brush, d: Design, p: Colors, neck: Point) {
     )
     for (const sign of [-1, 1]) {
       const g = b.local([0, 0], 0, sign, 1)
-      g.line(p.cloth, curve([51, -156], [64, -183, 75, -173]), [20, 19, 5])
+      g.line(d.clothes === 'gown' ? p.linen : p.cloth, curve([51, -156], [64, -183, 75, -173]), [20, 19, 5])
       g.line(p.metal, curve([7, -38], [47, -92, 42, -136]), [1, 3, 1])
     }
     b.line(p.metal, curve([-56, -32], [0, -21, 56, -32]), 6)
@@ -330,9 +279,10 @@ export function skirt(b: Brush, d: Design, p: Colors) {
   if (d.clothes === 'track') return
   const laceWork = d.clothes === 'apron',
     long = laceWork || d.clothes === 'coat'
-  const drop = laceWork ? 224 : long ? 146 : 98
+  const gown = d.clothes === 'gown'
+  const drop = gown ? 344 : laceWork ? 224 : long ? 146 : 98
   const radius = (laceWork ? 185 : long ? 104 : 144) + d.energy * 24
-  const dx = d.wind * 51
+  const dx = d.wind * (gown ? 85 : 51)
   const point = (t: number, v: number): Point => [
     (2 * t - 1) * (57 + (radius - 57) * v) + dx * v * v,
     -26 + v * (drop + 21 * Math.sin(t * Math.PI) + 5 * Math.cos(14 * Math.PI * t))
@@ -340,12 +290,12 @@ export function skirt(b: Brush, d: Design, p: Colors) {
   const edge = samples(90, (t) => point(t, 1))
   const fabric = [...samples(20, (t) => point(0, 1 - t)), ...samples(20, (t) => point(1, t))]
   const dress = fabric.concat(edge.slice().reverse())
-  b.shape([p.dark, p.cloth, p.dark, p.cloth], dress, p.ink, 1.6)
+  b.shape(gown ? p.linen : [p.dark, p.cloth, p.dark, p.cloth], dress, p.ink, 1.6)
   const pleats = b.clip(dress)
   const count = 10 + Math.round(d.detail * 18)
   for (let i = 0; i < count; i++) {
     const t = (i + 0.5) / count
-    const path = samples(20, (v) => point(t, v))
+    const path = samples(20, (v) => point(gown ? t + 0.035 * v * Math.sin(4 * v + i * 0.61) : t, v))
     pleats.fill(i % 2 ? p.ink : p.shine, strip(path, [0.1, 7, 15, 0.1]), 0.32)
     pleats.line(p.shine, path, [0.1, 0.9, 1.8, 0.05], 0.56)
   }
@@ -354,6 +304,14 @@ export function skirt(b: Brush, d: Design, p: Colors) {
     edge.map((v) => offset(v, 0, -6)),
     2.5
   )
+  if (gown) {
+    lace(b, edge, p, 18 - 6 * d.detail)
+    b.line(
+      p.linen,
+      edge.map((v) => offset(v, 0, -14)),
+      3.3
+    )
+  }
   if (laceWork) {
     lace(b, edge, p, 14 - d.detail * 6)
     const apron = curve(

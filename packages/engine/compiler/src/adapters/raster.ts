@@ -78,6 +78,10 @@ export interface RasterPageApi {
   quantize(img: RasterImage, palette: readonly string[], metric?: 'rgb' | 'weighted', rect?: Rect): RasterImage
   threshold(img: RasterImage, levels: number, rect?: Rect): RasterImage
   compositeMaterials(scene: MaterialScene): RasterImage
+  compositeTiled(
+    scene: MaterialScene,
+    adaptive?: boolean
+  ): { image: RasterImage; tiles: number; refined: number; positions: number }
   inspectMaterials(scene: MaterialScene, layerId: string): { image: RasterImage; contribution: Float32Array }
   fieldValue(spec: FieldSpec, x: number, y: number): number
   fieldFlow(spec: FieldSpec, x: number, y: number, eps?: number): FlowVector

@@ -17,6 +17,8 @@ export interface MaterialLayer {
   colors: readonly string[]
   materialSpace?: Polygon
   direction?: Point
+  /** 在材质包围盒内从中心到椭圆边缘插值。 */
+  gradient?: 'linear' | 'radial'
   opacity?: number
   contactShadow?: { from: string; radius: number; strength: number }
   light?: { direction: Point; from: RgbOffset; to: RgbOffset }
@@ -55,11 +57,11 @@ function clamp(value: number, max: number): number {
 }
 
 // 逐样本合成需要半开区间和精确的采样中心，整数填多边形会把边界向左偏一列。
-function sampleMask(polygon: Polygon, stride: number, rows: number, scale: number): Uint8Array {
+function sampleMask(polygon: Polygon, stride: number, rows: number, scale: number, x0: number, y0: number): Uint8Array {
   const coverage = new Uint8Array(stride * rows)
   const intersections: number[] = []
   for (let row = 0; row < rows; row++) {
-    const y = (row + 0.5) / scale
+    const y = y0 + (row + 0.5) / scale
     intersections.length = 0
     let previous = polygon[polygon.length - 1]!
     for (const current of polygon) {
@@ -71,8 +73,8 @@ function sampleMask(polygon: Polygon, stride: number, rows: number, scale: numbe
     }
     intersections.sort((a, b) => a - b)
     for (let i = 0; i + 1 < intersections.length; i += 2) {
-      const start = clamp(Math.ceil(intersections[i]! * scale - 0.5), stride)
-      const end = clamp(Math.ceil(intersections[i + 1]! * scale - 0.5), stride)
+      const start = clamp(Math.ceil(intersections[i]! * scale - 0.5) - x0 * scale, stride)
+      const end = clamp(Math.ceil(intersections[i + 1]! * scale - 0.5) - x0 * scale, stride)
       coverage.fill(1, row * stride + start, row * stride + end)
     }
   }
@@ -116,7 +118,7 @@ export function inspectMaterials(
   return { image: result.image, contribution: result.contribution! }
 }
 
-function renderMaterials(scene: MaterialScene, layerId?: string) {
+function checkBudget(scene: MaterialScene, layerId?: string) {
   const { width, height, layers, subsamples = 4 } = scene
   if (![1, 2, 4, 8].includes(subsamples)) {
     throw new RasterError('E_RASTER_SUBSAMPLES', 'material subsamples must be 1, 2, 4 or 8')
@@ -130,6 +132,11 @@ function renderMaterials(scene: MaterialScene, layerId?: string) {
   if (peakBytes > COVERAGE_BYTE_LIMIT) {
     throw new RasterError('E_RASTER_MEMORY', 'material scene would need ' + peakBytes + ' bytes')
   }
+  return samples
+}
+
+function prepare(scene: MaterialScene, layerId?: string) {
+  const { width, height, layers } = scene
   const named = new Map<string, number>()
   layers.forEach((layer, index) => {
     if (layer.id === undefined) return
@@ -161,6 +168,8 @@ function renderMaterials(scene: MaterialScene, layerId?: string) {
       )
     }
     checkPolygon(layer.contour)
+    if (layer.gradient !== undefined && layer.gradient !== 'linear' && layer.gradient !== 'radial')
+      throw new RasterError('E_RASTER_MATERIAL', 'unknown gradient')
     if (layer.materialSpace) checkPolygon(layer.materialSpace)
     for (const polygon of [...(layer.clips ?? []), ...(layer.openings ?? [])]) checkPolygon(polygon)
     if (!Array.isArray(layer.colors) || !layer.colors.length) {
@@ -177,7 +186,21 @@ function renderMaterials(scene: MaterialScene, layerId?: string) {
     ) {
       throw new RasterError('E_RASTER_MATERIAL', 'light offsets must contain three finite channels within [-255, 255]')
     }
+    let minX = Infinity,
+      minY = Infinity,
+      maxX = -Infinity,
+      maxY = -Infinity
+    for (const [x, y] of layer.contour) {
+      minX = Math.min(minX, x)
+      minY = Math.min(minY, y)
+      maxX = Math.max(maxX, x)
+      maxY = Math.max(maxY, y)
+    }
     return {
+      minX,
+      minY,
+      maxX,
+      maxY,
       layer,
       index,
       caster,
@@ -189,13 +212,33 @@ function renderMaterials(scene: MaterialScene, layerId?: string) {
     }
   })
   const bg = parseHex(scene.background ?? '#00000000')
+  return { prepared, bg, tracked }
+}
+
+function renderMaterials(scene: MaterialScene, layerId?: string) {
+  const samples = checkBudget(scene, layerId)
+  const plan = prepare(scene, layerId)
+  return paint(plan, plan.prepared, 0, 0, scene.width, scene.height, scene.subsamples ?? 4, samples)
+}
+
+type Plan = ReturnType<typeof prepare>
+function paint(
+  { prepared, bg, tracked }: Plan,
+  visible: Plan['prepared'],
+  x0: number,
+  y0: number,
+  width: number,
+  height: number,
+  subsamples: number,
+  samples: number
+) {
   const alpha = bg.a / 255
   const buffer = new Float64Array(samples * 4)
   const trace = tracked === undefined ? undefined : new Float32Array(samples)
   for (let i = 0; i < buffer.length; i += 4) buffer.set([bg.r * alpha, bg.g * alpha, bg.b * alpha, alpha], i)
   const stride = width * subsamples
   const sampleRows = height * subsamples
-  const mask = (polygon: Polygon) => sampleMask(polygon, stride, sampleRows, subsamples)
+  const mask = (polygon: Polygon) => sampleMask(polygon, stride, sampleRows, subsamples, x0, y0)
   const coverageOf = (entry: (typeof prepared)[number]) => {
     const coverage = mask(entry.layer.contour)
     const apply = (polygon: Polygon, keep: number) => {
@@ -215,7 +258,7 @@ function renderMaterials(scene: MaterialScene, layerId?: string) {
     }
     return coverage
   }
-  for (const entry of prepared) {
+  for (const entry of visible) {
     const { layer, index, colors, direction, lightAxis, opacity, caster } = entry
     if (!opacity) continue
     const coverage = coverageOf(entry)
@@ -240,9 +283,11 @@ function renderMaterials(scene: MaterialScene, layerId?: string) {
     const light = layer.light
     for (let sample = 0; sample < samples; sample++) {
       if (!coverage[sample]) continue
-      const u = (((sample % stride) + 0.5) / subsamples - left) / (right - left) - 0.5
-      const v = ((Math.floor(sample / stride) + 0.5) / subsamples - top) / (bottom - top) - 0.5
-      const level = clamp(0.5 + u * direction[0] + v * direction[1], 1) * (colors.length - 1)
+      const u = (x0 + ((sample % stride) + 0.5) / subsamples - left) / (right - left) - 0.5
+      const v = (y0 + (Math.floor(sample / stride) + 0.5) / subsamples - top) / (bottom - top) - 0.5
+      const level =
+        clamp(layer.gradient === 'radial' ? 2 * Math.hypot(u, v) : 0.5 + u * direction[0] + v * direction[1], 1) *
+        (colors.length - 1)
       const low = colors[Math.floor(level)]!
       const high = colors[Math.ceil(level)]!
       const t = level % 1
@@ -284,4 +329,79 @@ function renderMaterials(scene: MaterialScene, layerId?: string) {
       if (a > 0) bytesOf(image).set([r / a, g / a, b / a, (a * 255) / (subsamples * subsamples)], (y * width + x) * 4)
     }
   return { image, contribution }
+}
+
+// 先排除轴向分离，再沿线段法向检验。长斜线不能把整个包围盒都标成精细区域。
+function touches(poly: Polygon, x: number, y: number, right: number, bottom: number) {
+  let a = poly[poly.length - 1]!
+  for (const b of poly) {
+    if (
+      Math.max(a[0], b[0]) > x &&
+      Math.min(a[0], b[0]) < right &&
+      Math.max(a[1], b[1]) > y &&
+      Math.min(a[1], b[1]) < bottom
+    ) {
+      const dx = b[0] - a[0],
+        dy = b[1] - a[1]
+      const distance = Math.abs(dx * (y + bottom - 2 * a[1]) - dy * (x + right - 2 * a[0]))
+      if (distance <= Math.abs(dx) * (bottom - y) + Math.abs(dy) * (right - x)) return true
+    }
+    a = b
+  }
+  return false
+}
+
+/** 只分配一块采样缓冲。引用仍在整幅已校验的图层表中解析，离屏层也必须合法。 */
+export function compositeTiled(scene: MaterialScene, adaptive = false) {
+  const { width, height, subsamples = 2 } = scene
+  if (coveragePeakBytes(width, height, 1) * 4 > COVERAGE_BYTE_LIMIT)
+    throw new RasterError('E_RASTER_MEMORY', 'tiled output exceeds RGBA byte limit')
+  if (![1, 2, 4, 8].includes(subsamples))
+    throw new RasterError('E_RASTER_SUBSAMPLES', 'material subsamples must be 1, 2, 4 or 8')
+  const plan = prepare(scene)
+  const image = createImage(width, height),
+    dest = bytesOf(image)
+  const size = adaptive ? 32 : 64
+  let tiles = 0,
+    refined = 0,
+    positions = 0
+  for (let y = 0; y < height; y += size) {
+    const bottom = Math.min(height, y + size)
+    const band = plan.prepared.filter((l) => l.minY < bottom && l.maxY > y)
+    for (let x = 0; x < width; x += size) {
+      const right = Math.min(width, x + size)
+      const visible = band.filter((l) => l.minX < right && l.maxX > x)
+      const edge = (p: Polygon) => touches(p, x, y, right, bottom)
+      let margin = 0,
+        fine = !adaptive
+      for (const { layer } of visible) {
+        // 距离场只影响半径内的像素，边缘块的扩展区不能采集画布外的投影源。
+        if (layer.contactShadow) margin = Math.max(margin, Math.ceil(layer.contactShadow.radius))
+        if (
+          !fine &&
+          (layer.contactShadow ||
+            layer.clipTo !== undefined ||
+            edge(layer.contour) ||
+            layer.clips?.some(edge) ||
+            layer.openings?.some(edge))
+        )
+          fine = true
+      }
+      const left = Math.max(0, x - margin),
+        top = Math.max(0, y - margin)
+      const w = Math.min(width, right + margin) - left,
+        h = Math.min(height, bottom + margin) - top
+      const scale = fine ? subsamples : 1
+      const samples = checkBudget({ width: w, height: h, layers: visible.map((v) => v.layer), subsamples: scale })
+      const source = bytesOf(paint(plan, visible, left, top, w, h, scale, samples).image)
+      for (let row = y; row < bottom; row++) {
+        const offset = ((row - top) * w + x - left) * 4
+        dest.set(source.subarray(offset, offset + 4 * (right - x)), (row * width + x) * 4)
+      }
+      tiles++
+      if (scale > 1) refined++
+      positions += samples
+    }
+  }
+  return { image, tiles, refined, positions }
 }

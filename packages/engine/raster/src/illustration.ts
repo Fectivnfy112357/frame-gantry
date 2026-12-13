@@ -1,41 +1,23 @@
-import { compositeMaterials, type MaterialLayer } from './material.ts'
-import { createImage, bytesOf, RasterError, type RasterImage } from './image.ts'
+import { compositeTiled, type MaterialLayer } from './material.ts'
+import { bytesOf, RasterError, type RasterImage } from './image.ts'
 import { grain } from './grain.ts'
 import { halftone } from './halftone.ts'
 
 interface Illustration {
   width: number
   height: number
-  layers: ReadonlyArray<Pick<MaterialLayer, 'contour' | 'colors' | 'opacity' | 'clips'>>
+  layers: readonly MaterialLayer[]
+  quality?: 'standard' | 'adaptive' | 'fine'
   finish: 'cel' | 'comic' | 'print'
   water: boolean
 }
 
-// 分带只用于无跨层引用的静帧。轮廓与裁剪整体平移，不截断渐变的材质坐标。
 export function renderIllustration(scene: Illustration): RasterImage {
-  const { width, height } = scene
-  if (width > 2048 || height > 2048) throw new RasterError('E_RASTER_SIZE', 'illustration dimensions exceed 2048')
-  const image = createImage(width, height),
-    dest = bytesOf(image)
-  const rows = Math.min(96, Math.floor(200000 / width))
-  const bounds = scene.layers.map((layer) => {
-    const ys = layer.contour.map((p) => p[1])
-    return { layer, min: Math.min(...ys), max: Math.max(...ys) }
-  })
-  for (let y = 0; y < height; y += rows) {
-    const h = Math.min(height - y, rows)
-    const shift = (polygon: MaterialLayer['contour']) => polygon.map(([u, v]): [number, number] => [u, v - y])
-    const layers = bounds
-      .filter((b) => b.max > y && b.min < y + h)
-      .map(({ layer }) => ({
-        colors: layer.colors,
-        opacity: layer.opacity,
-        contour: shift(layer.contour),
-        clips: layer.clips?.map(shift)
-      }))
-    const strip = compositeMaterials({ width, height: h, subsamples: 2, layers })
-    dest.set(bytesOf(strip), 4 * y * width)
-  }
+  const { width, height, quality = 'standard' } = scene
+  const max = quality === 'standard' ? 2048 : 4096
+  if (width > max || height > max) throw new RasterError('E_RASTER_SIZE', 'illustration dimensions exceed ' + max)
+  const { image } = compositeTiled({ width, height, layers: scene.layers, subsamples: 2 }, quality === 'adaptive')
+  const dest = bytesOf(image)
   if (scene.water) {
     const source = dest.slice()
     for (let y = 0; y < height; y++) {

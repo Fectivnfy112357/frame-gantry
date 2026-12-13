@@ -38,17 +38,32 @@ export default {
 | 参数 | 可选值与含义 |
 |---|---|
 | subject | `bust` 胸像、`figure` 全身、`floating` 漂浮人物、`eye` 单眼特写 |
-| width、height | 各为 64 到 2048 的整数像素。未指定时按取景选择尺寸，指定宽度时由构图推算缺省高度 |
+| width、height | 各为至少 64 的整数像素。默认上限 2048，显式选择 fine 或 adaptive 时每边上限 4096。指定宽度时由构图推算缺省高度 |
+| quality | 默认 `standard` 与 `fine` 都固定每像素 2×2 采样。后者允许更大画幅。`adaptive` 在轮廓和遮罩边缘保留 2×2，平坦区取中心样本，允许颜色微差 |
+| seed | 0 到 4294967295 的整数，默认 0。分别控制晶体纹理、长发、窗灯和空气粒子。独立于装配种子 |
+| iris | 默认 `classic`，`crystal` 随配色生成纤维和局部高光。闭眼时跳过虹膜 |
 | framing | `full`、`face`、`eye`。单眼主体固定为 eye，其他主体默认 full |
 | yaw、pitch、tilt | 左右转头 ±90°、俯仰 ±25°（正值抬头）、画面内侧倾 ±20°。角度相对躯干 |
 | mood、gaze、pupil | `quiet`、`joy`、`thoughtful`、`rest` 闭眼、`wink` 眨眼。视线 −1 到 1，瞳孔比例 0.5 到 1.4 |
-| hair、volume、wind | `bob`、`waves`、`tail`、`knot`。头部体量 0 到 1，风向强度 −1 到 1 |
+| hair、volume、wind | `bob`、`waves`、`tail`、`knot`、`flowing` 长发。头部体量 0 到 1，风向强度 −1 到 1 |
 | palette、tone | `copper`、`lagoon`、`plum`、`rose`。肤色为 `peach`、`honey`、`umber` |
 | finish、detail | `cel` 原色、`comic` 网点、`print` 纸纹。细节量 0 到 1，影响虹膜、裙褶和漂浮发束等局部密度 |
-| pose、setting | 仅 figure。姿态为 `rest`、`sing`、`dash`、`balance`、`stroll` 撑伞。环境为 `paper`、`sunset`、`garden`、`rain` |
-| clothes、build、stature、energy | 仅 figure 和 floating。服装为 `coat`、`silk`、`track`、`apron`。体宽、身高和动作幅度各为 0 到 1 |
+| pose、setting | 仅 figure。姿态为 `rest`、`sing`、`dash`、`balance`、`stroll` 撑伞、`pray` 合十（默认闭眼、俯首 12°）。环境为 `paper`、`sunset`、`garden`、`rain`、`arcade` 拱廊、`avenue` 夜街。完整环境只在 full 取景生成 |
+| alignment | 仅 figure 的 full 取景。默认 `center`，`left` 或 `right` 在可用留白内偏移人物，拱廊与夜街的消失点跟随主体 |
+| clothes、build、stature、energy | 仅 figure 和 floating。服装为 `coat`、`silk`、`track`、`apron`、`gown` 长裙。体宽、身高和动作幅度各为 0 到 1 |
 
 未知字段、越界值和不适用的主体选项抛出 `E_AUTHORING_ILLUSTRATION`，读取错误的 `path` 定位字段。缺少 Pixi 挂载环境时报同码和 `/pixi`。这些参数描述有限造型空间，不承诺所有姿势无穿插。挂载时只生成一张静帧。
+
+同一入口可以更换场景与取景。独立 PNG 不要求客户端划分采样区域。
+
+```ts
+const design = { subject: 'figure', palette: 'rose', hair: 'flowing', iris: 'crystal', seed: 46 } as const
+const hall = illustrate({ ...design, pose: 'pray', clothes: 'gown', setting: 'arcade', quality: 'adaptive', width: 3200, height: 1800 })
+const street = illustrate({ ...design, pose: 'dash', clothes: 'track', setting: 'avenue', alignment: 'right' })
+const eye = illustrate({ ...design, framing: 'eye', mood: 'joy', yaw: 20 })
+```
+
+装配捕获时，即使未启用检查，`runAssembly` 和 `renderArtifact` 收到宿主的挂载失败记录也会抛出 `E_COMPONENT_MOUNT`。读取 `error.logPath` 查原始日志，完整的 `error.cause` 含 `instance`、`component`、`code`（无原始码时为 null）和 `message`。仅有聚合就绪失败时抛出 `E_PAGE_READY`，原因是失败列表。日志被截断时保留原因原文。捕获日志缺失不能证明页面成功就绪。
 
 ## 根的顺序与合并规则
 
