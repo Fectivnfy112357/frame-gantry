@@ -21,6 +21,14 @@
 - [按职责查找代码](architecture/packages.md) 对应工作区中的包和工具。
 - [工具链与选型边界](architecture/toolchain.md) 说明各依赖的用途与升级风险。
 - [领域求解与场景复用长期开发计划](architecture/domain-solvers.md) 从[七个领域的目标架构](architecture/domain-solvers.md#七个领域的目标架构)按通用场景查找子领域、计算职责与技术复用，另见[三维地形](architecture/domain-solvers.md#三维地形的实现与验收)和[跨领域集成验收](architecture/domain-solvers.md#七域集成与独立复验)。
+- [领域求解基座](architecture/domain-solvers-dev-01-skeleton-and-core.md) 是拆分开发的第一份：新架构的分层、共享契约（时间、身份、结果、调度、绑定、资源、拒绝）、目录落点、与现有实现的单点切换方式，以及七步开发顺序与每步验收出口。
+- [二维绘制](architecture/domain-solvers-dev-02-2d-drawing.md) 是拆分开发的第二份、不占主线顺序（唯一可与主线完全并行的支线）：版式、字排、插画、像素到静帧出口各自由哪个模块负责、交出什么可验证的结果，以及它与其余七份的切面；不碰 Three、宿主与生产链。
+- [三维造型与空间](architecture/domain-solvers-dev-03-3d-form-and-space.md) 是拆分开发的第三份、顺序 2：把作者的结构意图（无钟厂房、铁路桥、带开孔的外壳）变成可绘制的网格、可查询的表面与可附着的连接点，交出运动、摄影和材质都要读的命中、法线与包围范围。
+- [人物与骨骼动画](architecture/domain-solvers-dev-04-character-animation.md) 是拆分开发的第四份、顺序 5：关节、姿态、动作混合、限位与冲突诊断的模块与契约，含足底接触与握点残差在依赖缺位时必须标记为未覆盖的口径。
+- [运动与物理](architecture/domain-solvers-dev-05-motion-and-physics.md) 是拆分开发的第五份、顺序 3：轨迹、接触、约束、车辆、回放与群体怎样变成按时刻可查询的位置、速度、方向、接触与模拟状态。
+- [水体与自然效果](architecture/domain-solvers-dev-06-water-and-nature.md) 是拆分开发的第六份、顺序 4：水域、波源、风场、大气与粒子的模块与契约，口径是 CPU 算事件、GPU 做密集变形，两者不得互相冒充。
+- [摄影机与光照](architecture/domain-solvers-dev-07-camera-and-lighting.md) 是拆分开发的第七份、顺序 6：机位一次提交、取景与跟踪、布光与阴影覆盖、曝光意图，以及响应轨的解析与提交顺序。
+- [材质与视觉效果](architecture/domain-solvers-dev-08-materials-and-effects.md) 是拆分开发的第八份、顺序 7（主线最后一份）：表面参数、湿润遮罩、通道登记与图层效果，以及曝光和颜色只应用一次的位置。
 
 ## 画面制作
 
