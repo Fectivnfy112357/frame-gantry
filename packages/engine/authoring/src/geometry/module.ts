@@ -8,6 +8,7 @@
  * 一切随机都走 `@framegantry/det` 的种子流：同一 (seed,label) 任意时刻取到同一个值，
  * 因此散布结果与调用顺序无关（乱序 seek 与顺序出片一致）。
  */
+import type { StageArray } from '@framegantry/schema'
 import { rngStream } from '@framegantry/det'
 import { fail } from '../errors.ts'
 import { arr, num, obj, str, spec } from '../spec.ts'
@@ -183,50 +184,48 @@ export interface InstanceTransform {
   rotationY: number
 }
 
-export function geoArray(input: {
-  count: number
-  step: [number, number, number]
-  kind?: 'linear' | 'ring'
-  radius?: number
-  origin?: [number, number, number]
-}): { count: number; transforms: InstanceTransform[] } {
+export function geoArray(input: StageArray): { count: number; transforms: InstanceTransform[] } {
   if (typeof input !== 'object' || input === null) fail('E_AUTHORING_ARRAY_INPUT', '/', 'expected an object')
   const count = input.count
   if (!Number.isInteger(count) || count < 1)
     fail('E_AUTHORING_ARRAY_COUNT', '/count', 'count must be a positive integer')
   const step = input.step
-  if (!Array.isArray(step) || step.length !== 3 || !step.every((v) => Number.isFinite(v))) {
+  if (
+    (input.kind !== 'ring' || step !== undefined) &&
+    (!Array.isArray(step) || step.length !== 3 || !step.every((v) => Number.isFinite(v)))
+  ) {
     fail('E_AUTHORING_ARRAY_STEP', '/step', 'step must be [x, y, z]')
   }
-  const origin = input.origin ?? [0, 0, 0]
-  if (!Array.isArray(origin) || origin.length !== 3)
+  const origin = input.origin === undefined ? [0, 0, 0] : input.origin
+  if (!Array.isArray(origin) || origin.length !== 3 || !origin.every(Number.isFinite))
     fail('E_AUTHORING_ARRAY_ORIGIN', '/origin', 'origin must be [x, y, z]')
-  const kind = input.kind ?? 'linear'
+  const kind = input.kind === undefined ? 'linear' : input.kind
   if (kind !== 'linear' && kind !== 'ring') fail('E_AUTHORING_ARRAY_KIND', '/kind', 'kind must be linear | ring')
 
+  const radius = input.radius
+  if (
+    (kind === 'ring' || radius !== undefined) &&
+    (typeof radius !== 'number' || !Number.isFinite(radius) || radius <= 0)
+  )
+    fail('E_AUTHORING_ARRAY_RADIUS', '/radius', 'radius must be positive and is required for ring arrays')
   const transforms: InstanceTransform[] = []
   for (let i = 0; i < count; i++) {
-    if (kind === 'linear') {
+    if (input.kind !== 'ring') {
       transforms.push({
         translate: [
-          (origin[0] as number) + (step[0] as number) * i,
-          (origin[1] as number) + (step[1] as number) * i,
-          (origin[2] as number) + (step[2] as number) * i
+          (origin[0] as number) + input.step[0] * i,
+          (origin[1] as number) + input.step[1] * i,
+          (origin[2] as number) + input.step[2] * i
         ],
         rotationY: 0
       })
     } else {
-      // 环形阵半径必填：缺省成 1 是静默兜底，作者会以为「没写就等于原来的尺寸」
-      const radius = input.radius
-      if (typeof radius !== 'number' || !Number.isFinite(radius) || radius <= 0) {
-        fail('E_AUTHORING_ARRAY_RADIUS', '/radius', 'ring needs an explicit positive radius')
-      }
       const a = (2 * Math.PI * i) / count
       transforms.push({
         translate: [
-          (origin[0] as number) + Math.cos(a) * radius,
+          (origin[0] as number) + Math.cos(a) * input.radius,
           origin[1] as number,
-          (origin[2] as number) + Math.sin(a) * radius
+          (origin[2] as number) + Math.sin(a) * input.radius
         ],
         rotationY: a
       })
@@ -337,9 +336,11 @@ export const ARRAY_SPEC: MemberSpec = spec({
       radius: num({ minimum: 0 }),
       origin: arr(num(), { minItems: 3, maxItems: 3 })
     },
-    ['count', 'step'],
+    ['count'],
     {
       branchGroups: [
+        { id: 'default-step', relation: 'requires', when: { member: 'kind', present: false }, members: ['step'] },
+        { id: 'linear-step', relation: 'requires', when: { member: 'kind', equals: 'linear' }, members: ['step'] },
         { id: 'ring-radius', relation: 'requires', when: { member: 'kind', equals: 'ring' }, members: ['radius'] }
       ]
     }

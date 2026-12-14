@@ -43,6 +43,18 @@ test('UT 尺度参照：距离由主体高度与取景比例解出，像素比�
   )
 })
 
+test('声明兑现与绑定审计拒绝同样的非正或非有限尺度和容差', () => {
+  for (const value of [0, -1, NaN, Infinity]) {
+    const curve = { kind: 'linear' as const, gain: 1, cap: 2 }
+    const badScale = { curve, pxPerUnit: value, samples: [] }
+    const badTolerance = { curve, pxPerUnit: 8, tolerancePct: value, samples: [] }
+    for (const audit of [auditResponseRealization, auditResponseBinding]) {
+      assert.throws(() => audit(badScale), /E_RESPONSE_AUDIT_SCALE/)
+      assert.throws(() => audit(badTolerance), /E_RESPONSE_AUDIT_TOLERANCE/)
+    }
+  }
+})
+
 test('UT 响应曲线：三种曲线单调、封顶不越界、切镜断点只记最近一处', () => {
   const curve = { kind: 'ease' as const, gain: 20, cap: 1.8 }
   const lo = resolveResponse({ curve, binds: 'speed', frame: 3, speed: 4, height: 0 })

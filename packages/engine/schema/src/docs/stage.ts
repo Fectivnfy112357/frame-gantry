@@ -26,19 +26,25 @@ export interface StageDoc {
   variants: Record<string, DocVariantSet>
   units: 'm' | 'cm' | 'mm'
   modules: StageModule[]
-  instances?: Array<{
-    count: number
-    step: [number, number, number]
-    kind?: 'linear' | 'ring'
-    radius?: number
-    origin?: [number, number, number]
-  }>
+  instances?: StageArray[]
   material?: { grade: string; base: string }
   lights?: { kind: string }
 }
 
 const vec3Schema = z.tuple([z.number(), z.number(), z.number()])
 const vec2Schema = z.tuple([z.number(), z.number()])
+
+const arrayBase = { count: z.number().int().positive(), origin: vec3Schema.optional() }
+const stageArraySchema = z.union([
+  z.strictObject({
+    ...arrayBase,
+    kind: z.literal('linear').optional(),
+    step: vec3Schema,
+    radius: z.number().positive().optional()
+  }),
+  z.strictObject({ ...arrayBase, kind: z.literal('ring'), radius: z.number().positive(), step: vec3Schema.optional() })
+])
+export type StageArray = z.infer<typeof stageArraySchema>
 
 export const stageDocSchema = z.strictObject({
   kind: z.literal('stage'),
@@ -62,17 +68,7 @@ export const stageDocSchema = z.strictObject({
       })
     )
     .min(1),
-  instances: z
-    .array(
-      z.strictObject({
-        count: z.number().int().positive(),
-        step: vec3Schema,
-        kind: z.enum(['linear', 'ring']).optional(),
-        radius: z.number().positive().optional(),
-        origin: vec3Schema.optional()
-      })
-    )
-    .optional(),
+  instances: z.array(stageArraySchema).optional(),
   material: z.strictObject({ grade: z.string().min(1), base: z.string().min(1) }).optional(),
   lights: z.strictObject({ kind: z.string().min(1) }).optional()
 })

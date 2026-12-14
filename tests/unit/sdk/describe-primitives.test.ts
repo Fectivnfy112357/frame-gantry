@@ -36,6 +36,20 @@ test('UT-SDK-PRIMITIVE-EXAMPLES-01 all four primitive domains run and match coun
   assert.deepEqual([...observed].sort(), ['audio', 'composite', 'det', 'draw'])
 })
 
+test('节拍网格与吸附共用时钟字段，长度和目标帧保持独立声明', () => {
+  const entries = describe().namespaces
+  function spec(name: string) {
+    return (entries.find((e) => e.namespace === 'audio' && e.member === name)!.params.properties as any).spec
+  }
+  const grid = spec('beat-grid'),
+    quantize = spec('beat-quantize')
+  for (const key of ['bpm', 'fps', 'offsetFrames']) assert.deepEqual(grid.properties[key], quantize.properties[key])
+  assert.deepEqual(grid.required, ['bpm', 'fps'])
+  assert.deepEqual(quantize.required, ['bpm', 'fps', 'frame'])
+  assert.ok('durationFrames' in grid.properties && !('frame' in grid.properties))
+  assert.ok('frame' in quantize.properties && !('durationFrames' in quantize.properties))
+})
+
 test('UT-SDK-PRIMITIVE-DEFAULTS-01 described primitive defaults match implementation defaults', () => {
   const entries = new Map(describe().namespaces.map((entry) => [entry.namespace + '.' + entry.member, entry]))
   assert.deepEqual(entries.get('draw.transform')?.defaults, {

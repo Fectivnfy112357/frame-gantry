@@ -4,6 +4,7 @@
  * 它只做一件事：把 StageDoc 里的构件、阵列、材质档与灯光骨架**按固定顺序**展开成盒体与变换。
  * 装配在 `scene3d`，这里只产出显式几何与变换列表——不在 authoring 里再造一份场景图。
  */
+import type { StageArray } from '@framegantry/schema'
 import { fail } from './errors.ts'
 import { geoModule, geoArray, type ModuleKind } from './geometry/module.ts'
 import { lightRig } from './shading/material.ts'
@@ -16,13 +17,7 @@ export interface StageDocLike {
     grid?: { cols: number; rows: number; spacing: [number, number] }
     openings?: Array<{ x: number; y: number; w: number; h: number }>
   }>
-  instances?: Array<{
-    count: number
-    step: [number, number, number]
-    kind?: 'linear' | 'ring'
-    radius?: number
-    origin?: [number, number, number]
-  }>
+  instances?: StageArray[]
   material?: { grade: string; base: string }
   lights?: { kind: string }
 }

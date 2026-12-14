@@ -144,6 +144,18 @@ export interface ResponseRealizationResult {
   detail: string
 }
 
+function auditScale(input: { pxPerUnit: number; tolerancePct?: number }) {
+  const pxPerUnit = input && input.pxPerUnit
+  if (typeof pxPerUnit !== 'number' || !Number.isFinite(pxPerUnit) || pxPerUnit <= 0) {
+    throw new Error('E_RESPONSE_AUDIT_SCALE: /pxPerUnit must be a finite positive number')
+  }
+  const tolerance = input.tolerancePct === undefined ? 0.15 : input.tolerancePct
+  if (typeof tolerance !== 'number' || !Number.isFinite(tolerance) || tolerance <= 0) {
+    throw new Error('E_RESPONSE_AUDIT_TOLERANCE: /tolerancePct must be a finite positive number')
+  }
+  return { pxPerUnit, tolerance }
+}
+
 /**
  * 声明兑现审计：声明的 cap 必须真的改画面，而且画面长度要落在声明算出的像素上。
  *
@@ -160,14 +172,7 @@ export function auditResponseRealization(input: {
   samples: readonly ResponseRealizationSample[]
   tolerancePct?: number
 }): ResponseRealizationResult {
-  const pxPerUnit = input && input.pxPerUnit
-  if (typeof pxPerUnit !== 'number' || !Number.isFinite(pxPerUnit) || pxPerUnit <= 0) {
-    throw new Error('E_RESPONSE_AUDIT_SCALE: /pxPerUnit must be a finite positive number')
-  }
-  const tolerance = input.tolerancePct === undefined ? 0.15 : input.tolerancePct
-  if (typeof tolerance !== 'number' || !Number.isFinite(tolerance) || tolerance <= 0) {
-    throw new Error('E_RESPONSE_AUDIT_TOLERANCE: /tolerancePct must be a finite positive number')
-  }
+  const { pxPerUnit, tolerance } = auditScale(input)
   const samples = Array.isArray(input.samples) ? input.samples : []
   if (samples.length < 2) {
     return {
@@ -274,14 +279,7 @@ export function auditResponseBinding(input: {
     throw new Error('E_RESPONSE_AUDIT_GAIN: /curve/gain must be positive')
   if (!Number.isFinite(curve.cap) || curve.cap <= 0)
     throw new Error('E_RESPONSE_AUDIT_CAP: /curve/cap must be positive')
-  const pxPerUnit = input.pxPerUnit
-  if (typeof pxPerUnit !== 'number' || !Number.isFinite(pxPerUnit) || pxPerUnit <= 0) {
-    throw new Error('E_RESPONSE_AUDIT_SCALE: /pxPerUnit must be a finite positive number')
-  }
-  const tolerance = input.tolerancePct === undefined ? 0.15 : input.tolerancePct
-  if (typeof tolerance !== 'number' || !Number.isFinite(tolerance) || tolerance <= 0) {
-    throw new Error('E_RESPONSE_AUDIT_TOLERANCE: /tolerancePct must be a finite positive number')
-  }
+  const { pxPerUnit, tolerance } = auditScale(input)
   const samples = Array.isArray(input.samples) ? input.samples : []
   if (samples.length < 2) {
     return { ok: false, code: 'E_RESPONSE_BINDING_NOT_SWEPT', detail: 'need at least two samples' }

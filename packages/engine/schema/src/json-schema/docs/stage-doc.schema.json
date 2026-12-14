@@ -150,61 +150,117 @@
         "instances": {
           "type": "array",
           "items": {
-            "type": "object",
-            "properties": {
-              "count": {
-                "type": "integer",
-                "exclusiveMinimum": 0
-              },
-              "step": {
-                "type": "array",
-                "minItems": 3,
-                "maxItems": 3,
-                "items": [
-                  {
-                    "type": "number"
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "count": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0
                   },
-                  {
-                    "type": "number"
+                  "origin": {
+                    "type": "array",
+                    "minItems": 3,
+                    "maxItems": 3,
+                    "items": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "number"
+                      }
+                    ]
                   },
-                  {
-                    "type": "number"
+                  "kind": {
+                    "type": "string",
+                    "const": "linear"
+                  },
+                  "step": {
+                    "type": "array",
+                    "minItems": 3,
+                    "maxItems": 3,
+                    "items": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "number"
+                      }
+                    ]
+                  },
+                  "radius": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
                   }
-                ]
+                },
+                "required": [
+                  "count",
+                  "step"
+                ],
+                "additionalProperties": false
               },
-              "kind": {
-                "type": "string",
-                "enum": [
-                  "linear",
-                  "ring"
-                ]
-              },
-              "radius": {
-                "type": "number",
-                "exclusiveMinimum": 0
-              },
-              "origin": {
-                "type": "array",
-                "minItems": 3,
-                "maxItems": 3,
-                "items": [
-                  {
-                    "type": "number"
+              {
+                "type": "object",
+                "properties": {
+                  "count": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0
                   },
-                  {
-                    "type": "number"
+                  "origin": {
+                    "type": "array",
+                    "minItems": 3,
+                    "maxItems": 3,
+                    "items": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "number"
+                      }
+                    ]
                   },
-                  {
-                    "type": "number"
+                  "kind": {
+                    "type": "string",
+                    "const": "ring"
+                  },
+                  "radius": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "step": {
+                    "type": "array",
+                    "minItems": 3,
+                    "maxItems": 3,
+                    "items": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "number"
+                      }
+                    ]
                   }
-                ]
+                },
+                "required": [
+                  "count",
+                  "kind",
+                  "radius"
+                ],
+                "additionalProperties": false
               }
-            },
-            "required": [
-              "count",
-              "step"
-            ],
-            "additionalProperties": false
+            ]
           }
         },
         "material": {

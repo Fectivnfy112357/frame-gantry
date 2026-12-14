@@ -50,6 +50,8 @@ const result = await runAssembly(compiled, { check: true, format: 'mp4' })
 console.log(result.exitCode, result.frames, result.outFile)
 ```
 
+`geo.array` 和舞台阵列都需要正整数 `count`。线性阵列（默认）必须提供三维 `step`，环形阵列可以直接填 `{"kind":"ring","count":8,"radius":2}`。半径必须大于零。
+
 Three 组件在 `mount(el, opts)` 读取 `opts.scene3d`。几何和灯光只创建一次，在 `drawAt(ctx)` 按局部帧更新变换，最终摄影机和绘制由宿主控制。
 
 | 任务 | 接口与约束 |

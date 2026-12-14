@@ -921,11 +921,32 @@
           }
         },
         "required": [
-          "count",
-          "step"
+          "count"
         ],
         "additionalProperties": false,
         "branchGroups": [
+          {
+            "id": "default-step",
+            "relation": "requires",
+            "when": {
+              "member": "kind",
+              "present": false
+            },
+            "members": [
+              "step"
+            ]
+          },
+          {
+            "id": "linear-step",
+            "relation": "requires",
+            "when": {
+              "member": "kind",
+              "equals": "linear"
+            },
+            "members": [
+              "step"
+            ]
+          },
           {
             "id": "ring-radius",
             "relation": "requires",

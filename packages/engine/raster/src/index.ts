@@ -10,21 +10,5 @@
  * scanlines / grain），以及 /对账能力（coverageMask / encodePng）。
  * **这些都不进 builtin.ts**：它们是 adapter 级能力，不是原语（原语只吃帧号/帧率/token 名）。
  */
-export * from './image.ts'
-export * from './color.ts'
-export * from './grid.ts'
-export * from './sample.ts'
-export * from './quantize.ts'
-export * from './threshold.ts'
-export * from './pixelate.ts'
-export * from './dither.ts'
-export * from './halftone.ts'
-export * from './channel.ts'
-export * from './scanline.ts'
-export * from './curvature.ts'
-export * from './grain.ts'
-export * from './field.ts'
-export * from './polygon.ts'
-export * from './material.ts'
-export { renderIllustration } from './illustration.ts'
+export * from './browser.ts'
 export * from './png.ts'

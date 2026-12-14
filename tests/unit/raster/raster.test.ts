@@ -58,6 +58,24 @@ test('UT-RASTER-01 raster.grid：网格在 design-space 定义，余数可读，
   assert.throws(() => upscaleNearest(ink(2, 2), 1.5), /E_RASTER_SCALE/)
 })
 
+test('浏览器入口的导出与 Node 入口共享，打包无需 PNG 或 Buffer', async () => {
+  const browser = await import('@framegantry/raster/browser')
+  const node = await import('@framegantry/raster')
+  for (const [key, member] of Object.entries(browser)) assert.equal(node[key as keyof typeof node], member)
+  assert.equal('encodePng' in browser, false)
+  assert.equal('decodePng' in browser, false)
+  const { build } = await import('esbuild')
+  const result = await build({
+    entryPoints: ['packages/engine/raster/src/browser.ts'],
+    platform: 'browser',
+    bundle: true,
+    write: false,
+    metafile: true
+  })
+  assert.ok(!Object.keys(result.metafile.inputs).some((p) => p.includes('pngjs') || p.endsWith('/png.ts')))
+  assert.doesNotMatch(result.outputFiles[0]!.text, /\bBuffer\b/)
+})
+
 test('UT-RASTER-GRID-SCALE design-space 网格经 720p/1080p 输出缩放后仍保持同一结构', () => {
   const rect = { x: 0, y: 0, w: 320, h: 180 }
   const designGrid = gridCells({ cell: 10, anchor: [0, 0] }, rect)

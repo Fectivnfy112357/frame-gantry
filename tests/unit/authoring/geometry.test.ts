@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { authoring } from '@framegantry/authoring'
+import { stageDocSchema } from '@framegantry/schema'
+import { authoring, stageAssemble } from '@framegantry/authoring'
 import { polygonArea, square } from './helpers.ts'
 
 /**
@@ -308,7 +309,10 @@ test('UT-AUTHORING-009 geo.array：线性与环形变换列表', () => {
 
   assert.throws(() => authoring['geo.array']({ count: 0, step: [1, 0, 0] }), /E_AUTHORING_ARRAY_COUNT/)
   assert.throws(() => authoring['geo.array']({ count: 2, step: [0, 0] as never }), /E_AUTHORING_ARRAY_STEP/)
-  assert.throws(() => authoring['geo.array']({ count: 2, step: [0, 0, 0], kind: 'ring' }), /E_AUTHORING_ARRAY_RADIUS/)
+  assert.throws(
+    () => authoring['geo.array']({ count: 2, step: [0, 0, 0], kind: 'ring' } as never),
+    /E_AUTHORING_ARRAY_RADIUS/
+  )
 })
 
 test('UT-AUTHORING-010 geo.scatter：同 seed 同结果、避开包围球', () => {
@@ -330,4 +334,27 @@ test('UT-AUTHORING-010 geo.scatter：同 seed 同结果、避开包围球', () =
     () => authoring['geo.scatter']({ ...input, region: { min: [1, 1, 1], max: [0, 0, 0] } }),
     /E_AUTHORING_SCATTER_REGION/
   )
+})
+
+test('阵列声明与求解共用输入形态，按分支要求步进或半径', () => {
+  const stage = {
+    kind: 'stage',
+    id: 'gallery',
+    schemaVersion: '1.0.0',
+    variants: {},
+    units: 'm',
+    modules: [{ kind: 'beam', params: {} }]
+  }
+  const instance = { kind: 'ring' as const, count: 4, radius: 2 }
+  assert.ok(stageDocSchema.safeParse({ ...stage, instances: [instance] }).success)
+  assert.deepEqual(stageAssemble({ instances: [instance] }).instances, authoring['geo.array'](instance).transforms)
+  for (const invalid of [
+    { count: 2 },
+    { kind: 'linear', count: 2 },
+    { kind: 'ring', count: 3 },
+    { kind: 'ring', count: 2, radius: 0 }
+  ]) {
+    assert.equal(stageDocSchema.safeParse({ ...stage, instances: [invalid] }).success, false)
+    assert.throws(() => authoring['geo.array'](invalid as never), /E_AUTHORING_ARRAY_(STEP|RADIUS)/)
+  }
 })

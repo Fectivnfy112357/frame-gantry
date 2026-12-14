@@ -40,7 +40,7 @@ import {
   layerPlanDigestOf
 } from '@framegantry/schema/internal/layers'
 import type { CaptureLayerId, LayerCaptureEntry } from '@framegantry/schema/internal/layers'
-import { renderHostHtml } from './host-template.ts'
+import { renderHostHtml, type HostInstance } from './host-template.ts'
 import { attachExposurePage } from './exposure-page.ts'
 import { coversCodepoint, readFontFacts } from './font-file.ts'
 import type { FontFactForPage } from './font-ready.ts'
@@ -237,6 +237,8 @@ interface ThreeWindowFact {
   covers: boolean
 }
 
+type CoverageInstance = Pick<HostInstance, 'hostLayer' | 'startFrame' | 'endFrame' | 'rect'>
+
 /**
  * 按实例活动窗口逐段判 three 的覆盖（遮挡证明与可分离性判据共用）。
  *
@@ -244,12 +246,7 @@ interface ThreeWindowFact {
  * 「A 盖左半、B 盖右半但从不同时出现」会被算成盖满画幅。
  */
 function threeWindowFacts(
-  instances: ReadonlyArray<{
-    hostLayer?: CaptureLayerId
-    startFrame: number
-    endFrame: number
-    rect?: { x: number; y: number; w: number; h: number }
-  }>,
+  instances: readonly CoverageInstance[],
   durationFrames: number,
   width: number,
   height: number
@@ -290,12 +287,7 @@ function threeWindowFacts(
  * 只有这种静态可证的情形，backdrop 才不存在任何可见像素。
  */
 function threeCoversEveryFrame(
-  instances: ReadonlyArray<{
-    hostLayer?: CaptureLayerId
-    startFrame: number
-    endFrame: number
-    rect?: { x: number; y: number; w: number; h: number }
-  }>,
+  instances: readonly CoverageInstance[],
   durationFrames: number,
   width: number,
   height: number

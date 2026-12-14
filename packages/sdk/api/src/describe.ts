@@ -36,6 +36,10 @@ export interface DescribeResult {
   observations: { primitiveCount: number; authoringCount: number; docKindCount: number }
 }
 
+function beatClock() {
+  return { bpm: { type: 'number' }, fps: { type: 'number' }, offsetFrames: { type: 'integer' } }
+}
+
 const primitiveArgs: Record<
   string,
   {
@@ -121,9 +125,7 @@ const primitiveArgs: Record<
       spec: {
         type: 'object',
         properties: {
-          bpm: { type: 'number' },
-          fps: { type: 'number' },
-          offsetFrames: { type: 'integer' },
+          ...beatClock(),
           durationFrames: { type: 'integer' }
         },
         required: ['bpm', 'fps'],
@@ -166,10 +168,8 @@ const primitiveArgs: Record<
       spec: {
         type: 'object',
         properties: {
-          bpm: { type: 'number' },
-          fps: { type: 'number' },
+          ...beatClock(),
           frame: { type: 'integer' },
-          offsetFrames: { type: 'integer' },
           direction: { type: 'string', enum: ['nearest', 'floor', 'ceil'] }
         },
         required: ['bpm', 'fps', 'frame'],

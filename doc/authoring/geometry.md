@@ -11,6 +11,8 @@
 | `stageAssemble` | 构件盒体 → 阵列变换 → 材质档 → 灯光骨架 | `geo.*` / `material.*` / `light.rig` |
 | `motionSolve` | 节拍吸附 → 曲线求值 → 弹簧叠加 → 值域裁剪（顺序变了结果就变） | `anim.*` |
 
+`StageDoc.instances`、`stageAssemble` 和 `geo.array` 使用同一阵列输入。`count` 为正整数，`origin` 默认为 `[0, 0, 0]`。默认线性阵列需要三维 `step`。环形阵列例如 `{"kind":"ring","count":6,"radius":3}` 在 XZ 平面等角分布，要求正半径，可省略 `step`。
+
 ## 成员与参数速查
 
 下表中的错误名省略 `E_AUTHORING_` 前缀。更改参数范围时同时核对 [能力目录实现](../../packages/engine/authoring/src/catalog.ts)。
