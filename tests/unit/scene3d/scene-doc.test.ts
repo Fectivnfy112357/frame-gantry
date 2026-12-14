@@ -2,6 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE_CORE from 'three'
 import {
+  beamPose,
+  routeSamples,
+  waterTrack,
+  dropletAt,
   createModelDoc,
   createSceneDoc,
   SceneDocError,
@@ -308,5 +312,114 @@ test('UT-SCENE-09 缺 token 明确报错，不回落默认色', () => {
     () => api.build(sceneDoc(), { models: { rock: ROCK } }),
     (err: unknown) => (err as SceneDocError).code === 'E_SCENE_TOKEN_MISSING',
     'missing theme token must be an explicit error'
+  )
+})
+
+test('梁的截面保持右手系，垂直与参考轴平行都能命中端点', () => {
+  for (const to of [
+    [0, 3, 0],
+    [0, 0, 2],
+    [2, -2, 1]
+  ] as [number, number, number][]) {
+    const pose = beamPose(THREE_CORE, [0, 0, 0], to, [0.25, 0.5])
+    assert.ok(pose.determinant() > 0)
+    assert.ok(new THREE_CORE.Vector3(0, -0.5, 0).applyMatrix4(pose).length() < 1e-9)
+    assert.ok(new THREE_CORE.Vector3(0, 0.5, 0).applyMatrix4(pose).distanceTo(new THREE_CORE.Vector3(...to)) < 1e-9)
+  }
+  assert.throws(() => beamPose(THREE_CORE, [0, 0, 0], [0, 0, 0], [1, 1]), /E_BEAM_LENGTH/)
+  assert.deepEqual(
+    routeSamples(
+      [
+        [0, 0, 0],
+        [0.25, 0, 0],
+        [0.25, 0.75, 0]
+      ],
+      0.5
+    ),
+    [
+      [0, 0, 0],
+      [0.25, 0.25, 0],
+      [0.25, 0.75, 0]
+    ]
+  )
+  assert.deepEqual(
+    routeSamples(
+      [
+        [0, 0, 0],
+        [1, 0, 0],
+        [1, 0, 1],
+        [0, 0, 1],
+        [0, 0, 0]
+      ],
+      1,
+      true
+    ),
+    [
+      [0, 0, 0],
+      [1, 0, 0],
+      [1, 0, 1],
+      [0, 0, 1]
+    ]
+  )
+  assert.throws(
+    () =>
+      routeSamples(
+        [
+          [0, 0, 0],
+          [0, 0, 0]
+        ],
+        1
+      ),
+    /E_ROUTE_LENGTH/
+  )
+})
+
+test('入水时刻、波源和弹道水滴同源，沉水、上岸和岸边移动不重复产生冲击', () => {
+  const fps = 24
+  const track = waterTrack(
+    'orb',
+    'pool',
+    [
+      { frame: 0, position: [0, 1, 0] },
+      { frame: 5, position: [5, 1, 0] },
+      { frame: 10, position: [10, -1, 0] },
+      { frame: 12, position: [12, -1, 0] },
+      { frame: 120, position: [3, 1, 0] },
+      { frame: 130, position: [4, 0, 2] }
+    ],
+    0,
+    fps
+  )
+  assert.deepEqual(
+    track.entries.map((e) => e.frame),
+    [7.5, 130]
+  )
+  const hit = track.entries[0]!
+  assert.deepEqual(track.at(hit.frame), [7.5, 0, 0])
+  assert.deepEqual(dropletAt(hit, 2, 0), hit.position)
+  assert.equal(dropletAt(hit, 2, -0.1), null)
+  assert.ok(dropletAt(hit, 2, 0.1)![1] > 0)
+  assert.equal(dropletAt(hit, 2, 2), null)
+  assert.deepEqual(track.wake(2, 1).find((e) => e.frame === 12)?.position, [12, 0, 0])
+  const doc = sceneDoc({ entities: [], water: { level: 0, size: [40, 40], color: 'color.accent' } })
+  const other = { ...hit, subject: 'ball' }
+  const water = sceneApi.build(doc, { impacts: { entries: [...track.entries, other], fps } }).water!
+  const waves = water.mesh.material.uniforms.uImpacts.value
+  assert.equal(waves.length, 2)
+  water.setFrame(8)
+  assert.equal(waves[0].z, 0.5 / fps)
+  assert.equal(waves[1].z, 0.5 / fps)
+  water.setFrame(130)
+  assert.equal(waves[0].x, 4)
+  assert.equal(waves[1].z, -1)
+  water.setFrame(7)
+  assert.equal(waves[0].z, -1)
+  water.setFrame(8)
+  assert.equal(waves[0].x, 7.5)
+  assert.equal(waves[0].z, 0.5 / fps)
+  assert.throws(() => sceneApi.build(doc, { impacts: { entries: track.entries, fps: 0 } }), /impacts/)
+  assert.throws(
+    () => sceneApi.build(doc, { impacts: { entries: [hit, { ...hit, surface: 'ocean' }], fps } }),
+    /impacts/
   )
 })

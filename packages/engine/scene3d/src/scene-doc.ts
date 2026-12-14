@@ -1,3 +1,4 @@
+import type { EntryEvent } from './motion.ts'
 import { geometryDigest } from './digest.ts'
 import type { DigestableObject } from './digest.ts'
 import type { BuiltModel, Vec3 } from './model-doc.ts'
@@ -569,6 +570,9 @@ export function heightFieldOf(t: TerrainSpec): HeightField {
 
 const WATER_VERT = [
   'uniform float uPhase;',
+  '#ifdef FG_IMPACTS',
+  'uniform vec4 uImpacts[FG_IMPACTS];',
+  '#endif',
   'uniform float uAmp;',
   'uniform float uWaveLength;',
   'varying vec3 vWorld;',
@@ -579,6 +583,20 @@ const WATER_VERT = [
   '  float h = sin(p.x * k1 + uPhase) * uAmp + sin((p.z * 1.37 + p.x * 0.41) * k1 + uPhase * 1.7) * uAmp * 0.5;',
   '  float dhdx = cos(p.x * k1 + uPhase) * uAmp * k1;',
   '  float dhdz = cos((p.z * 1.37 + p.x * 0.41) * k1 + uPhase * 1.7) * uAmp * 0.5 * k1 * 1.37;',
+  '  dhdx += dhdz * (0.41 / 1.37);',
+  '#ifdef FG_IMPACTS',
+  '  for(int i=0;i<FG_IMPACTS;i++){',
+  '    vec4 e = uImpacts[i];',
+  '    if(e.z < 0.0 || e.z > 4.0) continue;',
+  '    vec2 delta=p.xz-e.xy;',
+  '    float d=length(delta);',
+  '    float front=d-3.2*e.z;',
+  '    float envelope=e.w*exp(-1.65*front*front-1.5*e.z);',
+  '    h+=cos(front*11.0)*envelope;',
+  '    vec2 slope=delta/max(d,0.0001)*envelope*(-11.0*sin(front*11.0)-3.3*front*cos(front*11.0));',
+  '    dhdx+=slope.x; dhdz+=slope.y;',
+  '  }',
+  '#endif',
   '  p.y += h;',
   '  vNormalW = normalize(vec3(-dhdx, 1.0, -dhdz));',
   '  vec4 wp = modelMatrix * vec4(p, 1.0);',
@@ -704,6 +722,7 @@ export interface BuiltScene {
 }
 
 export interface SceneBuildInput {
+  impacts?: { entries: EntryEvent[]; fps: number }
   /** 模型描述名 → 模型描述文档（实体引用完整性在这里校验） */
   models?: Record<string, unknown>
   /** 可用 token 表；缺省时用 options.resolveToken */
@@ -823,7 +842,7 @@ export function createSceneDoc(opts: SceneBuildOptions): {
     return { ...field, mesh }
   }
 
-  function buildWater(w: WaterSpec): BuiltScene['water'] {
+  function buildWater(w: WaterSpec, impacts: SceneBuildInput['impacts']): BuiltScene['water'] {
     const seg = w.segments ?? 32
     const geo = new THREE.PlaneGeometry(w.size[0], w.size[1], seg, seg)
     geo.rotateX(-Math.PI / 2)
@@ -847,6 +866,35 @@ export function createSceneDoc(opts: SceneBuildOptions): {
         }
       })
     } else mat = new THREE.ShaderMaterial({ vertexShader: WATER_VERT, fragmentShader: WATER_FRAG })
+    const fps = impacts?.fps ?? 0
+    if (impacts && (!Number.isFinite(fps) || fps <= 0 || !Array.isArray(impacts.entries)))
+      fail('E_SCENE_SHAPE', '/impacts', 'expected event list and fps')
+    const entries = [...(impacts?.entries ?? [])].sort((a, b) => a?.frame - b?.frame)
+    // 仅对同时存活的波源分配 uniform，整片时长不增加 GPU 槽位。
+    let first = 0,
+      peak = 0
+    for (const [i, e] of entries.entries()) {
+      if (
+        !e?.surface ||
+        !e.subject ||
+        !Array.isArray(e.position) ||
+        e.position.length !== 3 ||
+        !Array.isArray(e.velocity) ||
+        e.velocity.length !== 3 ||
+        !Number.isFinite(e.frame) ||
+        ![...e.position, ...e.velocity].every(Number.isFinite) ||
+        e.position[1] !== w.level ||
+        e.surface !== entries[0]!.surface
+      )
+        fail('E_SCENE_SHAPE', '/impacts', 'invalid contact')
+      while (e.frame - entries[first]!.frame > 4 * fps) first++
+      peak = Math.max(peak, i - first + 1)
+    }
+    const waves = Array.from({ length: peak }, () => new THREE.Vector4(0, 0, -1, 0))
+    if (waves.length) {
+      mat.defines.FG_IMPACTS = waves.length
+      mat.uniforms.uImpacts = { value: waves }
+    }
     mesh.material = mat
     Object.assign(mat.uniforms, {
       // 相位 = 帧号 × 每帧推进量：不使用 dt，不做跨帧累加
@@ -864,6 +912,14 @@ export function createSceneDoc(opts: SceneBuildOptions): {
       phaseAt,
       setFrame(frameIndex: number) {
         mat.uniforms.uPhase.value = phaseAt(frameIndex)
+        let slot = 0
+        for (const e of entries) {
+          if (e.frame > frameIndex) break
+          if (frameIndex - e.frame > 4 * fps) continue
+          const speed = Math.abs(e.velocity[1]) + 0.2 * Math.hypot(e.velocity[0], e.velocity[2])
+          waves[slot++]!.set(e.position[0], e.position[2], (frameIndex - e.frame) / fps, speed * 0.018)
+        }
+        while (slot < waves.length) waves[slot++]!.z = -1
       }
     }
   }
@@ -1117,7 +1173,7 @@ export function createSceneDoc(opts: SceneBuildOptions): {
       root.userData.sunDirection = new THREE.Vector3(p.x, p.y, p.z).normalize()
     }
 
-    const water = doc.water ? buildWater(doc.water) : null
+    const water = doc.water ? buildWater(doc.water, input.impacts) : null
     if (water) {
       root.add(water.mesh)
       const mat = water.mesh.material

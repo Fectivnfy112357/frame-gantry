@@ -1,3 +1,4 @@
+import { beamPose, dropletAt, waterTrack, routeSamples } from './motion.ts'
 import type { ReflectionHooks } from './scene-doc.ts'
 import { Brush, Evaluator, ADDITION, SUBTRACTION, INTERSECTION } from 'three-bvh-csg'
 import { createModelDoc } from './model-doc.ts'
@@ -74,6 +75,15 @@ export function install(
       return built
     }
     return {
+      beamPose: (
+        from: Parameters<typeof beamPose>[1],
+        to: Parameters<typeof beamPose>[2],
+        section: Parameters<typeof beamPose>[3],
+        reference?: Parameters<typeof beamPose>[4]
+      ) => beamPose(THREE, from, to, section, reference),
+      routeSamples,
+      dropletAt,
+      waterTrack,
       build: modelApi.build,
       validate: modelApi.validate,
       isClosedManifold: modelApi.isClosedManifold,

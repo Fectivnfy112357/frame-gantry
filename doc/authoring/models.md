@@ -24,6 +24,14 @@
 
 节点标识在文档内唯一。子节点变换相对父节点，重复物体可引用同一几何。合并静态件前确认后续是否仍需独立变换。布尔操作要检查输入几何与降级记录，开放平面不能作为一般闭合实体的成功证据。
 
+## 沿路径构造和采样
+
+组件的 `opts.scene3d` 提供 [路径和动作求解](../../packages/engine/scene3d/src/motion.ts)。`routeSamples(path, spacing, closed)` 按折线弧长均分，间距不超过 spacing，闭环不重复返回接头。对相邻端点使用 `beamPose(from, to, [width, depth], reference)` 可将中心在原点的单位盒沿局部 Y 轴伸展、定向，零长段会报错。
+
+使用 `waterTrack(subject, surface, keys, level, fps)` 传入接触点的递增帧序列，每项为 `{frame, position:[x,y,z]}`。用 `track.at(f)` 摆放主体，按分段线性轨迹与静水面求出 `track.entries`。仅从上方向下穿越或触及水面产生入水事件，包含主体、表面、分数帧、位置、法线和每秒速度。浅水移动时可用 `track.wake(intervalFrames, depth)` 另取尾迹。
+
+把同一水面的事件传给 `buildScene(doc, {impacts:{entries, fps}})`，每帧调用 `built.water.setFrame(f)` 采样四秒内的解析波纹。用 `dropletAt(event, index, (f-event.frame)/fps)` 读取弹道水滴位置，返回 null 时隐藏。波纹与水滴都支持倒序定位，未模拟流体耦合或水下折射。
+
 ## 场景装配
 
 水面可声明 `"reflection":{"kind":"planar","id":"pool","scale":0.5}`。镜像阶段使用相同场景和本帧的最终相机，裁去水下几何与镜面，按表面法线扰动投影采样。scale 取大于 0、不超过 1 的值，默认 1。仅有反射消费者时才分配目标。可参考 [峡谷场景](../../components/shots/scene-gorge/assets/scene.json)。
