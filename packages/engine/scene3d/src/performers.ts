@@ -1,0 +1,422 @@
+import type { Vec3 } from './model-doc.ts'
+import { waterTrack, type EntryEvent } from './motion.ts'
+
+type Appearance = { skin: any; outfit: any; hair?: any; trim?: any; height: number; seed: number }
+export interface GroundActor extends Appearance {
+  position: Vec3
+  pose: 'stand' | 'walk' | 'sit'
+  path?: Vec3[]
+  facing?: number
+  speed?: number
+}
+interface Athlete {
+  id: string
+  height?: number
+  outfit?: any
+}
+interface Cast {
+  fps: number
+  durationFrames: number
+  seed: number
+  level: number
+  surface: string
+  skin: any
+  skins?: any[]
+  hair: any
+  trim: any
+  outfits: any[]
+  spectators?: Array<{ from: Vec3; to: Vec3; count: number; facing: number; walk?: number; sit?: boolean }>
+  swimmers?: Array<Athlete & { from: Vec3; to: Vec3; stroke?: 'breast' | 'crawl' }>
+  dives?: Array<Athlete & { launch: Vec3; velocity: Vec3; takeoff: number }>
+}
+
+const tau = 2 * Math.PI
+const upright = 1.74
+const hips = 0.89
+// 肩高 + 旋向中线后的臂长。手掌末端与水面相交时，双手中心即接触点。
+const shoulderHeight = 0.43,
+  upperArm = 0.3,
+  palmCenter = 0.314,
+  palmRadius = 0.076,
+  handAngle = 0.24
+const reach = shoulderHeight + (upperArm + palmCenter + palmRadius) * Math.cos(handAngle)
+const validPoint = (p: Vec3) => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite)
+const clamp = (v: number) => Math.min(1, Math.max(0, v))
+function seeded(seed: number) {
+  return () => {
+    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0
+    return seed / 4294967296
+  }
+}
+
+// 局部 +Y 沿躯干指向头顶，+Z 朝前。所有动作共用肩、髋、肘与膝的关节层级。
+function anatomy(T: any) {
+  const sphere = new T.SphereGeometry(1, 8, 5)
+  const face = new T.SphereGeometry(1, 12, 8)
+  const taper = new T.CylinderGeometry(1, 0.68, 1, 10)
+  return function body({ height, skin, hair = skin, outfit, trim = outfit, seed }: Appearance) {
+    if (!(
+      Number.isFinite(height) &&
+      height > 0 &&
+      Number.isSafeInteger(seed) &&
+      [skin, hair, outfit, trim].every((m) => m?.isMaterial)
+    ))
+      throw new Error('E_ACTOR_INPUT')
+    const rand = seeded(seed)
+    const width = 0.91 + rand() * 0.18
+    const scale = height / upright
+    function joint(parent: any, x = 0, y = 0, z = 0) {
+      const node = new T.Group()
+      node.position.set(x, y, z)
+      parent.add(node)
+      return node
+    }
+    function part(node: any, mat: any, p: Vec3, size: Vec3, shape = sphere) {
+      const mesh = new T.Mesh(shape, mat)
+      mesh.position.set(...p)
+      mesh.scale.set(...size)
+      mesh.castShadow = true
+      node.add(mesh)
+      return mesh
+    }
+    const root = new T.Group()
+    root.scale.set(scale * width, scale, scale)
+    const pelvis = joint(root),
+      chest = joint(pelvis)
+    part(pelvis, outfit, [0, 0.013, 0], [0.169, 0.125, 0.122])
+    part(chest, outfit, [0, 0.227, 0], [0.197, 0.425, 0.126], taper)
+    part(chest, outfit, [0, 0.426, 0], [0.225, 0.087, 0.124])
+    part(chest, trim, [0, 0.086, 0], [0.157, 0.023, 0.112], taper)
+    part(chest, skin, [0, 0.521, 0], [0.066, 0.11, 0.067])
+    const head = joint(chest, 0, 0.55, 0.008)
+    part(head, skin, [0, 0.123, 0.012], [0.103, 0.144, 0.113], face)
+    part(head, skin, [0, 0.105, 0.12], [0.021, 0.029, 0.027])
+    part(head, hair, [0, 0.193, -0.007], [0.112, 0.099, 0.127], face)
+    part(head, hair, [0, 0.133, -0.072], [0.093, 0.104, 0.061])
+    if (rand() < 0.24) part(head, hair, [0, 0.178, -0.133], [0.065, 0.061, 0.06])
+    const sides = [-1, 1].map((side) => {
+      part(head, skin, [side * 0.102, 0.121, 0], [0.017, 0.036, 0.023])
+      part(head, hair, [side * 0.042, 0.144, 0.113], [0.017, 0.009, 0.006])
+      const arm = joint(chest, side * 0.193, shoulderHeight)
+      part(arm, outfit, [0, -0.042, 0], [0.079, 0.092, 0.081])
+      part(arm, skin, [0, -0.147, 0], [0.061, 0.303, 0.06], taper)
+      const elbow = joint(arm, 0, -upperArm)
+      part(elbow, skin, [0, 0, 0], [0.046, 0.05, 0.048])
+      part(elbow, skin, [0, -0.125, 0], [0.048, 0.26, 0.05], taper)
+      part(elbow, skin, [0, -palmCenter, 0], [0.039, palmRadius, 0.029])
+      const thigh = joint(pelvis, side * 0.089, 0)
+      part(thigh, outfit, [0, -0.15, 0], [0.099, 0.34, 0.103], taper)
+      part(thigh, trim, [0, -0.302, 0], [0.076, 0.023, 0.079], taper)
+      part(thigh, skin, [0, -0.364, 0], [0.07, 0.108, 0.073])
+      const knee = joint(thigh, 0, -0.411, 0)
+      part(knee, skin, [0, -0.198, 0], [0.065, 0.4, 0.065], taper)
+      part(knee, skin, [0, -0.108, -0.012], [0.067, 0.15, 0.058])
+      const foot = joint(knee, 0, -0.409)
+      part(foot, skin, [0, -0.022, 0.056], [0.054, 0.048, 0.122])
+      return { side, arm, elbow, thigh, knee, foot }
+    })
+    return { root, pelvis, chest, head, sides, scale, phase: rand() * tau }
+  }
+}
+
+/** 根据指定步速与支撑脚解膝关节。停步后姿态固定，足底不继续滑行。 */
+export function groundCast(T: any, actors: GroundActor[]) {
+  const root = new T.Group(),
+    body = anatomy(T)
+  const samples = actors.map((a) => {
+    const { position, pose, path, speed = 1, facing = 0 } = a
+    if (
+      !validPoint(position) ||
+      !['walk', 'stand', 'sit'].includes(pose) ||
+      !Number.isFinite(facing) ||
+      !Number.isFinite(speed) ||
+      speed <= 0
+    )
+      throw new Error('E_ACTOR_INPUT')
+    if (path && (pose !== 'walk' || path.length < 2 || !path.every(validPoint))) throw new Error('E_ACTOR_PATH')
+    const curve = path && new T.CatmullRomCurve3(path.map((p) => new T.Vector3(...p)))
+    const length = curve?.getLength()
+    if (curve && !(length > 0 && Number.isFinite(length))) throw new Error('E_ACTOR_PATH')
+    const actor = body(a)
+    root.add(actor.root)
+    const origin = new T.Vector3(...position)
+    actor.root.position.copy(origin)
+    actor.root.rotation.y = facing
+    const seated = pose === 'sit',
+      walking = pose === 'walk'
+    return (seconds: number) => {
+      const time = curve ? Math.max(0, Math.min(seconds, length / speed)) : seconds
+      if (curve) {
+        const u = clamp((time * speed) / length)
+        actor.root.position.copy(curve.getPointAt(u)).add(origin)
+        const tangent = curve.getTangentAt(u)
+        actor.root.rotation.y = Math.atan2(tangent.x, tangent.z)
+      }
+      const stride = Math.min(1.12, 0.52 + 0.44 * speed)
+      const phase = actor.phase + (tau * time * speed) / (stride * actor.scale)
+      const sway = Math.sin(actor.phase + time * 1.45)
+      actor.head.rotation.y = 0.26 * sway
+      actor.chest.rotation.x = seated ? 0.13 : walking ? 0.075 : 0.026 * sway
+      actor.chest.rotation.y = walking ? 0.095 * Math.cos(phase) : 0.05 * sway
+      const half = stride * 0.25
+      const depth = walking
+        ? Math.sqrt(0.82 ** 2 - half ** 2) + 0.014 * (1 - Math.cos(phase * 2))
+        : seated
+          ? 0.411
+          : 0.818
+      actor.pelvis.position.y = depth + 0.07
+      for (const { side, arm, elbow, thigh, knee, foot } of actor.sides) {
+        const p = (((phase / tau + (side < 0 ? 0.5 : 0)) % 1) + 1) % 1
+        const swing = Math.cos(p * tau)
+        const swingFoot = p > 0.5
+        const forward = walking ? (swingFoot ? half * swing : half * (1 - 4 * p)) : 0
+        const down = depth - (walking && swingFoot ? 0.105 * Math.sin((p - 0.5) * tau) : 0)
+        const bend = Math.acos(clamp(Math.hypot(forward, down) / 0.82))
+        thigh.rotation.x = seated ? -Math.PI / 2 : -Math.atan2(forward, down) - bend
+        knee.rotation.x = seated ? Math.PI / 2 : bend * 2
+        foot.rotation.x = -thigh.rotation.x - knee.rotation.x
+        arm.rotation.x = seated ? -0.48 : walking ? 0.43 * swing : 0.04 * sway + 0.12
+        arm.rotation.z = side * (0.095 + 0.055 * Math.sin(actor.phase))
+        elbow.rotation.x = seated ? -0.86 : walking ? -0.48 : -0.21 - 0.53 * (1 + Math.cos(actor.phase + side))
+      }
+    }
+  })
+  function setTime(seconds: number) {
+    if (!Number.isFinite(seconds)) throw new Error('E_ACTOR_TIME')
+    samples.forEach((sample) => sample(seconds))
+  }
+  setTime(0)
+  return { root, setTime }
+}
+
+// 关节在独立局部树上求解，显示树只提交共享材质与几何的实例矩阵。
+function instances(T: any, rigs: any, root: any) {
+  const batches = new Map<any, Map<any, any[]>>()
+  rigs.traverse((object: any) => {
+    if (!object.isMesh) return
+    const byMaterial = batches.get(object.geometry) ?? new Map()
+    const parts = byMaterial.get(object.material) ?? []
+    parts.push(object)
+    byMaterial.set(object.material, parts)
+    batches.set(object.geometry, byMaterial)
+  })
+  const updates: Array<() => void> = []
+  for (const [g, groups] of batches)
+    for (const [material, parts] of groups) {
+      const mesh = new T.InstancedMesh(g, material, parts.length)
+      mesh.frustumCulled = false
+      mesh.castShadow = true
+      root.add(mesh)
+      updates.push(() => {
+        for (let i = 0; i < parts.length; i++) mesh.setMatrixAt(i, parts[i].matrixWorld)
+        mesh.instanceMatrix.needsUpdate = true
+      })
+    }
+  return () => {
+    rigs.updateMatrixWorld(true)
+    for (const update of updates) update()
+  }
+}
+
+export function createPerformers(
+  T: any,
+  kit: { crowd: (actors: GroundActor[]) => { root: any; setTime: (seconds: number) => void } }
+) {
+  function performers(spec: Cast) {
+    const { fps, durationFrames, level, surface, outfits, hair, skin, trim, seed } = spec
+    if (!(
+      Number.isFinite(fps) &&
+      fps > 0 &&
+      Number.isSafeInteger(durationFrames) &&
+      durationFrames > 1 &&
+      Number.isSafeInteger(seed) &&
+      Number.isFinite(level) &&
+      surface &&
+      outfits?.length
+    ))
+      throw new Error('E_PERFORMERS_INPUT')
+    const root = new T.Group(),
+      rigs = new T.Group(),
+      body = anatomy(T)
+    const rand = seeded(seed)
+    const pick = (items: any[]) => items[Math.floor(rand() * items.length)]
+    const appearance = (a?: Athlete): Appearance => ({
+      height: a?.height ?? 1.53 + rand() * 0.32,
+      skin: spec.skins?.length ? pick(spec.skins) : skin,
+      hair,
+      trim,
+      outfit: a?.outfit ?? pick(outfits),
+      seed: Math.floor(rand() * 4294967296)
+    })
+    const contacts: { id: string; object: any }[] = []
+    const impacts: EntryEvent[] = [],
+      wakes: EntryEvent[] = []
+    const samples: Array<(frame: number) => void> = []
+    const ground: GroundActor[] = []
+    for (const { from, to, count, facing, walk = 0, sit = false } of spec.spectators ?? []) {
+      if (
+        !validPoint(from) ||
+        !validPoint(to) ||
+        !Number.isSafeInteger(count) ||
+        count < 1 ||
+        !Number.isFinite(walk) ||
+        walk < 0 ||
+        walk > 1
+      )
+        throw new Error('E_CAST_ROW')
+      const delta = new T.Vector3(...to).sub(new T.Vector3(...from))
+      const gap = delta.length() / count
+      if (count > 1 && gap === 0) throw new Error('E_CAST_ROW')
+      for (let i = 0; i < count; i++) {
+        const position = new T.Vector3(...from).addScaledVector(delta, (i + 0.32 + 0.36 * rand()) / count)
+        const moving = !sit && gap > 0.75 && rand() < walk
+        const limit = Math.max(0, gap - 0.52)
+        const path: Vec3[] | undefined = moving
+          ? [
+              [0, 0, 0],
+              delta
+                .clone()
+                .normalize()
+                .multiplyScalar(0.68 * limit)
+                .toArray()
+            ]
+          : undefined
+        if (moving) position.addScaledVector(delta.clone().normalize(), -0.34 * limit)
+        ground.push({
+          ...appearance(),
+          pose: sit ? 'sit' : moving ? 'walk' : 'stand',
+          position: position.toArray(),
+          facing: facing + (rand() - 0.5) * (sit ? 0.32 : 1.45),
+          ...(path ? { path, speed: 0.52 + 0.52 * rand() } : {})
+        })
+      }
+    }
+    const crowd = kit.crowd(ground)
+    rigs.add(crowd.root)
+    samples.push((f) => crowd.setTime(f / fps))
+    function athlete(a: Athlete) {
+      if (typeof a.id !== 'string' || !a.id.trim() || contacts.some((c) => c.id === a.id))
+        throw new Error('E_PERFORMER_ID: ' + a.id)
+      const actor = body(appearance(a))
+      const contact = new T.Object3D()
+      contacts.push({ id: a.id, object: contact })
+      root.add(contact)
+      rigs.add(actor.root)
+      return { actor, contact }
+    }
+    for (const swim of spec.swimmers ?? []) {
+      const { actor, contact } = athlete(swim)
+      const { from, to, stroke = 'crawl' } = swim
+      if (!validPoint(from) || !validPoint(to) || !['crawl', 'breast'].includes(stroke)) throw new Error('E_SWIM_PATH')
+      const yaw = Math.atan2(to[0] - from[0], to[2] - from[2])
+      const path = waterTrack(
+        swim.id,
+        surface,
+        [
+          { frame: 0, position: from },
+          { frame: durationFrames - 1, position: to }
+        ],
+        level,
+        fps
+      )
+      wakes.push(...path.wake(Math.max(1, Math.round(fps * 0.5)), 0.25))
+      const speed = (Math.hypot(to[0] - from[0], to[2] - from[2]) * fps) / (durationFrames - 1)
+      samples.push((f) => {
+        const phase = actor.phase + (f / fps) * tau * (0.43 + 0.29 * speed)
+        const breast = stroke === 'breast'
+        const lift = breast ? 0.09 * Math.sin(phase) : 0.023 * Math.cos(phase * 2)
+        contact.position.set(...path.at(f))
+        actor.root.position.copy(contact.position)
+        actor.root.position.y += (lift - 0.095) * actor.scale
+        actor.root.rotation.set(Math.PI / 2 - 0.2, yaw, breast ? 0 : 0.28 * Math.sin(phase), 'YXZ')
+        actor.head.rotation.x = breast ? -0.93 - 0.24 * Math.sin(phase) : -0.52
+        actor.head.rotation.y = breast ? 0 : 0.85 * Math.sin(phase)
+        for (const { side, arm, elbow, thigh, knee, foot } of actor.sides) {
+          const hand = phase + (side < 0 ? Math.PI : 0)
+          const pull = (1 - Math.cos(phase)) * 0.5
+          arm.rotation.set(
+            breast ? -Math.PI + 1.46 * pull : hand,
+            0,
+            side * (breast ? 0.14 + pull * 0.92 : 0.15 + 0.21 * Math.sin(hand) ** 2)
+          )
+          elbow.rotation.x = breast ? -1.3 * pull : -0.13 - 1.18 * Math.max(0, Math.sin(hand))
+          thigh.rotation.z = breast ? side * 0.46 * pull : 0
+          thigh.rotation.x = breast ? -0.55 * pull : -0.08 + side * 0.21 * Math.sin(phase * 3)
+          knee.rotation.x = breast ? 1.25 * pull : 0.09 + 0.25 * Math.max(0, side * Math.cos(phase * 3))
+          foot.rotation.x = -1.14
+        }
+      })
+    }
+    for (const dive of spec.dives ?? []) {
+      const { id, launch, velocity, takeoff } = dive
+      if (
+        !validPoint(launch) ||
+        !validPoint(velocity) ||
+        !Number.isFinite(takeoff) ||
+        launch[1] < level ||
+        velocity[1] <= 0
+      )
+        throw new Error('E_DIVE_LAUNCH')
+      const { actor, contact } = athlete(dive)
+      const yaw = Math.atan2(velocity[0], velocity[2])
+      const gravity = 9.81,
+        scale = actor.scale
+      const flight =
+        (velocity[1] + Math.sqrt(velocity[1] ** 2 + 2 * gravity * (launch[1] - level + hips * scale))) / gravity
+      const pitch = (t: number) => Math.PI * 0.91 * clamp(t / (flight * 0.88))
+      const span = reach * scale
+      function hand(t: number): Vec3 {
+        const r = span * Math.sin(pitch(t))
+        return [
+          launch[0] + velocity[0] * t + Math.sin(yaw) * r,
+          launch[1] + hips * scale + velocity[1] * t - (gravity * t * t) / 2 + span * Math.cos(pitch(t)),
+          launch[2] + velocity[2] * t + Math.cos(yaw) * r
+        ]
+      }
+      // 使用独立于出帧率的固定局部采样网格求交，水花、波源和指尖共享同一插值。
+      const intervals = 128
+      const path = waterTrack(
+        id,
+        surface,
+        Array.from({ length: intervals + 1 }, (_, i) => {
+          const t = (flight * 1.3 * i) / intervals
+          return { frame: takeoff + t * fps, position: hand(t) }
+        }),
+        level,
+        fps
+      )
+      impacts.push(...path.entries.filter((e) => e.frame >= 0 && e.frame < durationFrames))
+      samples.push((f) => {
+        const t = (f - takeoff) / fps
+        const angle = pitch(t)
+        const bend = t < 0 ? 0.15 * Math.sin(Math.PI * clamp(1 + t / 0.38)) ** 2 : 0
+        const radius = span * Math.sin(angle)
+        contact.position.set(...path.at(f))
+        contact.position.y -= bend * scale
+        actor.root.position.copy(contact.position)
+        actor.root.position.x -= radius * Math.sin(yaw)
+        actor.root.position.z -= radius * Math.cos(yaw)
+        actor.root.position.y -= span * Math.cos(angle)
+        actor.root.rotation.set(angle, yaw, 0, 'YXZ')
+        actor.head.rotation.x = 0.17 * Math.sin(angle)
+        for (const { arm, side, thigh, knee, foot } of actor.sides) {
+          arm.rotation.x = -Math.PI
+          arm.rotation.z = -side * handAngle
+          thigh.rotation.x = -Math.acos(clamp(1 - bend / 0.82))
+          knee.rotation.x = -2 * thigh.rotation.x
+          foot.rotation.x = t < 0 ? thigh.rotation.x : -1.26 * clamp(t / 0.18)
+        }
+      })
+    }
+    const sync = instances(T, rigs, root)
+    const entries = [...impacts, ...wakes].sort((a, b) => a.frame - b.frame)
+    function setFrame(f: number) {
+      if (!Number.isFinite(f)) throw new Error('E_ACTOR_TIME')
+      for (const sample of samples) sample(f)
+      sync()
+    }
+    setFrame(0)
+    return { root, setFrame, entries, contacts, impacts }
+  }
+  return { performers }
+}

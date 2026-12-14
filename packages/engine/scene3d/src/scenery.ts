@@ -1,4 +1,5 @@
 import type { Vec3 } from './model-doc.ts'
+import { groundCast, type GroundActor } from './performers.ts'
 
 type Finish = 'wood' | 'metal' | 'glass' | 'cloth' | 'stone'
 interface Surface {
@@ -7,16 +8,6 @@ interface Surface {
   scale?: number
   seed?: number
   wear?: number
-}
-interface Actor {
-  position: Vec3
-  height: number
-  seed: number
-  pose: 'stand' | 'sit' | 'walk'
-  outfit: any
-  skin: any
-  path?: Vec3[]
-  speed?: number
 }
 const finishes: Record<Finish, [number, number, number]> = {
   wood: [0.68, 0, 0.035],
@@ -199,90 +190,6 @@ export function createScenery(T: any, resolveToken?: (key: string) => string | n
     return group
   }
 
-  /** 以足底为原点的体块人群。每位演员独立的局部时相从种子取得。 */
-  function crowd(actors: Actor[]) {
-    const root = new T.Group()
-    const limb = new T.BoxGeometry(1, 1, 1)
-    const head = new T.SphereGeometry(0.078, 14, 10)
-    const samples = actors.map(({ height, seed, position, pose, outfit, skin, path, speed = 1 }) => {
-      if (
-        !Number.isFinite(height) ||
-        height <= 0 ||
-        !Number.isSafeInteger(seed) ||
-        position.length !== 3 ||
-        !position.every(Number.isFinite) ||
-        !['stand', 'sit', 'walk'].includes(pose) ||
-        !Number.isFinite(speed) ||
-        speed <= 0 ||
-        !skin?.isMaterial ||
-        !outfit?.isMaterial
-      )
-        throw new Error('E_ACTOR_INPUT')
-      const actor = new T.Group()
-      const rng = random(seed)
-      const phase = rng() * Math.PI * 2,
-        width = 0.92 + 0.16 * rng()
-      root.add(actor)
-      actor.position.set(...position)
-      actor.scale.set(height * width, height, height)
-      const seated = pose === 'sit'
-      const hip = seated ? 0.25 : 0.5
-      const pathCurve = path && new T.CatmullRomCurve3(path.map((p) => new T.Vector3(...p)))
-      if (
-        path &&
-        (pose !== 'walk' ||
-          path.length < 2 ||
-          path.some((p) => p.length !== 3 || !p.every(Number.isFinite)) ||
-          !(pathCurve.getLength() > 0))
-      )
-        throw new Error('E_ACTOR_PATH')
-      function part(parent: any, geometry: any, mat: any, x: number, y: number, z: number) {
-        const mesh = new T.Mesh(geometry, mat)
-        mesh.position.set(x, y, z)
-        mesh.castShadow = true
-        parent.add(mesh)
-        return mesh
-      }
-      part(actor, limb, outfit, 0, hip + 0.17, 0).scale.set(0.22, 0.34, 0.14)
-      const face = part(actor, head, skin, 0, hip + 0.415, 0)
-      const sides = [-1, 1].map((side) => {
-        const arm = new T.Group(),
-          leg = new T.Group()
-        arm.position.set(side * 0.15, hip + 0.295, 0)
-        leg.position.set(side * 0.062, hip, 0)
-        actor.add(arm, leg)
-        part(arm, limb, skin, 0, -0.18, 0).scale.set(0.066, 0.36, 0.075)
-        part(leg, limb, outfit, 0, -0.125, 0).scale.set(0.094, 0.25, 0.115)
-        const knee = new T.Group()
-        knee.position.y = -0.25
-        leg.add(knee)
-        part(knee, limb, outfit, 0, -0.125, 0).scale.set(0.083, 0.25, 0.095)
-        return { side, arm, leg, knee }
-      })
-      return (seconds: number) => {
-        const time = pathCurve ? Math.max(0, Math.min(seconds, pathCurve.getLength() / speed)) : seconds
-        const t = (time * speed * 2 * Math.PI) / height + phase
-        if (pathCurve) {
-          const u = Math.min(1, (time * speed) / pathCurve.getLength())
-          actor.position.copy(pathCurve.getPointAt(u)).add(new T.Vector3(...position))
-          const tangent = pathCurve.getTangentAt(u)
-          actor.rotation.y = Math.atan2(tangent.x, tangent.z)
-        }
-        face.rotation.y = 0.15 * Math.sin(t * 0.4)
-        for (const { side, arm, leg, knee } of sides) {
-          const swing = pose === 'walk' ? side * Math.sin(t) : 0
-          arm.rotation.x = seated ? -0.8 : swing * 0.43 + 0.04 * Math.sin(t)
-          leg.rotation.x = seated ? -Math.PI / 2 : -swing * 0.4
-          knee.rotation.x = seated ? Math.PI / 2 : Math.max(0, swing) * 0.45
-        }
-      }
-    })
-    function setTime(seconds: number) {
-      if (!Number.isFinite(seconds)) throw new Error('E_ACTOR_TIME')
-      for (const sample of samples) sample(seconds)
-    }
-    setTime(0)
-    return { root, setTime }
-  }
+  const crowd = (actors: GroundActor[]) => groundCast(T, actors)
   return { surface, sweep, staticGroup, crowd }
 }
