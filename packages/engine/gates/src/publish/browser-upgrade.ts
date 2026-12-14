@@ -132,7 +132,7 @@ export const browserUpgradeGate: Gate = {
             field: 'chromeFlagsBackend',
             current: JSON.stringify(actual),
             limit: JSON.stringify(expected),
-            remediation: 'keep --no-browser-gpu on the candidate run so the SwiftShader pair applies',
+            remediation: 'keep --browser-gpu on the candidate run',
             evidence: 'out/browserUpgradeGate/candidate-probe.json#/chromeFlagsBackend',
             stage: 'PUB',
             inputTrust: ['X'],

@@ -30,7 +30,7 @@ export function spawnHyperframes(argv: string[], opts: DriverOptions): Promise<D
   mkdirSync(dirname(opts.logPath), { recursive: true })
   const startedAt = Date.now()
   const log = createWriteStream(opts.logPath)
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     const child = spawn(opts.binPath, argv, { cwd: opts.cwd, stdio: ['ignore', 'pipe', 'pipe'] })
     let killed: DriverResult['killed'] = null
     const watch = watchFrames(
@@ -51,32 +51,30 @@ export function spawnHyperframes(argv: string[], opts: DriverOptions): Promise<D
     )
     child.stdout?.pipe(log, { end: false })
     child.stderr?.pipe(log, { end: false })
-    child.on('error', (err) => {
+    log.on('error', (err) => {
       watch.stop()
-      log.end('spawn error: ' + err.message + '\n')
-      resolve({
-        exitCode: null,
-        signal: null,
-        durationMs: Date.now() - startedAt,
-        killed,
-        logPath: opts.logPath,
-        waitingLockMs: watch.snapshot().waitingLockMs,
-        watch: watch.snapshot()
-      })
+      child.kill('SIGKILL')
+      reject(err)
+    })
+    let spawnError: Error | undefined
+    child.on('error', (err) => {
+      spawnError = err
+      log.write('spawn error: ' + err.message + '\n')
     })
     child.on('close', (code, signal) => {
       watch.stop()
-      log.end()
       const snap = watch.snapshot()
-      resolve({
-        exitCode: code,
-        signal: signal as NodeJS.Signals | null,
-        durationMs: Date.now() - startedAt,
-        killed,
-        logPath: opts.logPath,
-        waitingLockMs: snap.waitingLockMs,
-        watch: snap
-      })
+      log.end(() =>
+        resolve({
+          exitCode: spawnError ? null : code,
+          signal: signal as NodeJS.Signals | null,
+          durationMs: Date.now() - startedAt,
+          killed,
+          logPath: opts.logPath,
+          waitingLockMs: snap.waitingLockMs,
+          watch: snap
+        })
+      )
     })
   })
 }

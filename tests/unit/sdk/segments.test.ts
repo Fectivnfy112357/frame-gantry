@@ -45,6 +45,10 @@ function plan(over: Partial<RenderPlan> = {}): RenderPlan {
   return { ...base, ...over } as unknown as RenderPlan
 }
 
+test('分段预算不足一帧时立即报错，避免生成零长度段', () => {
+  assert.throws(() => planSegments(plan(), undefined, { frameBudget: 0.5 }), { code: 'E_SEGMENT_RANGE' })
+})
+
 test('UT-SEG-01 帧区间的四种写法：单帧 / [a,b] / [a,null] / 非法值', () => {
   assert.deepEqual(parseFrameRange('12', 240), { start: 12, end: 12 })
   assert.deepEqual(parseFrameRange('0:179', 240), { start: 0, end: 179 })

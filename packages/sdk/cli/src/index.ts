@@ -6,7 +6,7 @@ import { compileAssembly, runAssembly, QualityError, inspectFilm, loadTheme } fr
 import { RefuseError, SdkError } from '@framegantry/schema'
 
 const USAGE = [
-  'usage: framegantry <render|preflight> --assembly <file.json> [--out <dir>] [--json] [--workers <n>] [--format png-sequence|mp4] [--quality <file.json>] [--check]',
+  'usage: framegantry <render|preflight> --assembly <file.json> [--out <dir>] [--json] [--workers <n>] [--segment-frames <n>] [--resume] [--total-timeout-ms <n>] [--stall-gap-ms <n>] [--format png-sequence|mp4] [--quality <file.json>] [--check]',
   '       framegantry inspect --media <film> [--structure <record.json>] [--out <runDir>] [--json]',
   '',
   '输入格式 qpa/1.1.0。render 的 JSON 输出包含最终 PNG 目录 framesDir。',
@@ -38,18 +38,21 @@ async function main(argv: string[]): Promise<void> {
   const values = new Set(
     cmd === 'inspect'
       ? ['media', 'structure', 'credential', 'preset', 'expected-black', 'step', 'max-frames', 'out']
-      : ['assembly', 'out', 'workers', 'format', 'quality']
+      : ['assembly', 'out', 'workers', 'format', 'quality', 'segment-frames', 'total-timeout-ms', 'stall-gap-ms']
   )
-  const switches = new Set(cmd === 'inspect' ? ['json'] : ['json', 'check', 'env-drift'])
+  const switches = new Set(cmd === 'inspect' ? ['json'] : ['json', 'check', 'env-drift', 'resume'])
+  const seen = new Set<string>()
   for (let i = 1; i < argv.length; i++) {
     const key = argv[i]!
     if (!key.startsWith('--')) fail(20, 'E_USAGE: unexpected argument ' + key)
     const name = key.slice(2)
+    if (seen.has(name)) fail(20, 'E_USAGE: duplicate option ' + key)
+    seen.add(name)
     if (switches.has(name)) continue
     if (!values.has(name)) fail(20, 'E_USAGE: unknown option ' + key)
     if (!argv[++i] || argv[i]!.startsWith('--')) fail(20, 'E_USAGE: missing value for ' + key)
     if (
-      ['workers', 'step', 'max-frames'].includes(name) &&
+      ['workers', 'step', 'max-frames', 'segment-frames', 'total-timeout-ms', 'stall-gap-ms'].includes(name) &&
       (!Number.isSafeInteger(Number(argv[i])) || Number(argv[i]) < 1)
     )
       fail(20, 'E_USAGE: expected positive integer for ' + key)
@@ -130,6 +133,10 @@ async function main(argv: string[]): Promise<void> {
   const result = await runAssembly(compiled, {
     format: format as 'mp4' | 'png-sequence',
     workers: Number(opt('workers') ?? 1),
+    ...(opt('segment-frames') ? { segmentFrames: Number(opt('segment-frames')) } : {}),
+    ...(flag('resume') ? { resume: true } : {}),
+    ...(opt('total-timeout-ms') ? { totalTimeoutMs: Number(opt('total-timeout-ms')) } : {}),
+    ...(opt('stall-gap-ms') ? { stallGapMs: Number(opt('stall-gap-ms')) } : {}),
     envDrift: flag('env-drift'),
     preflight: cmd === 'preflight',
     check: flag('check')

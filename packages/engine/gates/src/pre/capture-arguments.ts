@@ -1,4 +1,4 @@
-import { REQUIRED_FLAGS } from '@framegantry/runtime'
+import { REQUIRED_FLAGS, workerIssue, workerArgument } from '@framegantry/runtime'
 import { makeVerdict } from '../index.ts'
 import type { Gate, GateContext } from '../index.ts'
 
@@ -48,8 +48,8 @@ export const captureArgumentsGate: Gate = {
         )
       }
     }
-    const workers = Number((argv.find((a) => a.startsWith('--workers=')) ?? '--workers=1').split('=')[1])
-    if (workers > 1 && !ctx.overrides.envDrift) {
+    const workers = workerArgument(argv)
+    if (workerIssue(workers, ctx.overrides.envDrift)) {
       out.push(
         makeVerdict({
           gateId: 'G11',
@@ -59,7 +59,7 @@ export const captureArgumentsGate: Gate = {
           objectId: 'argv',
           field: '--workers',
           current: String(workers),
-          limit: '1 unless --env-drift',
+          limit: 'positive integer, 1 unless --env-drift',
           remediation: 'set --workers 1 or add --env-drift (output becomes C3/unverified)',
           evidence: 'packages/engine/runtime/src/argv.ts',
           stage: 'B',

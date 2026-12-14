@@ -1,5 +1,5 @@
 import { makeVerdict } from '../index.ts'
-import { effectiveOrDefault, totalTimeoutFor } from '../thresholds-policy.ts'
+import { totalTimeoutFor } from '../thresholds-policy.ts'
 import type { Gate, GateContext } from '../index.ts'
 
 export const renderProgressGate: Gate = {
@@ -28,6 +28,26 @@ export const renderProgressGate: Gate = {
         })
       ]
     const out = []
+    const stall = stage.stallGap?.ms ?? ctx.project.thresholds.stallGapMs
+    const total = stage.totalTimeoutMs ?? totalTimeoutFor(ctx.project.thresholds, ctx.plan.durationFrames, ctx.plan.fps)
+    const elapsed = stage.durationMs ?? t?.totalMs ?? 0
+    if (stage.killed === 'total-timeout' || elapsed > total)
+      out.push(
+        makeVerdict({
+          gateId: 'G15',
+          ruleId: 'G15/STALL-TOTAL',
+          status: 'block',
+          objectKind: 'media',
+          objectId: 'frames',
+          field: 'durationMs',
+          current: Math.round(elapsed) + 'ms',
+          limit: String(total) + 'ms',
+          remediation: 'reduce frames or asset weight so the render fits the total budget',
+          evidence: 'out/hyperframes.log',
+          stage: 'M',
+          inputTrust: ['B']
+        })
+      )
     if (stage.killed === 'stall') {
       out.push(
         makeVerdict({
@@ -38,7 +58,7 @@ export const renderProgressGate: Gate = {
           objectId: 'frames',
           field: 'mtime-interval',
           current: 'killed after stall timeout',
-          limit: 'frame progress within ' + String(ctx.project.thresholds.stallGapMs) + 'ms',
+          limit: 'frame progress within ' + String(stall) + 'ms',
           remediation:
             'add data-no-timeline to the composition root or register window.__timelines keyed by the composition id',
           evidence: stage.renderLog.path,
@@ -87,41 +107,23 @@ export const renderProgressGate: Gate = {
         })
       )
     }
-    const stall = effectiveOrDefault('stallGapMs', ctx.project.thresholds)
-    if (typeof stall.value === 'number' && t.maxGapMs > stall.value) {
+    // 落盘可能集中发生，未证明宿主同时静默时不能用 mtime 单独断言停滞。
+    if (!out.length && t.maxGapMs > stall && !stage.progressObserved) {
       out.push(
         makeVerdict({
           gateId: 'G15',
-          ruleId: 'G15/STALL-GAP',
-          status: 'block',
+          ruleId: 'G15/STALL-NO-DATA',
+          status: 'needs-evidence',
           objectKind: 'media',
           objectId: 'frames',
-          field: 'mtime-interval',
-          current: Math.round(t.maxGapMs) + 'ms',
-          limit: String(stall.value) + 'ms',
-          remediation: 'add data-no-timeline or register __timelines; a gap this long means the host was waiting',
-          evidence: 'out/frames',
+          field: 'progressObserved',
+          current: 'mtime gap ' + t.maxGapMs + 'ms without watchdog evidence',
+          limit: String(stall) + 'ms',
+          remediation: 'retain the progress monitor result for each capture',
+          evidence: 'out/hyperframes.log',
           stage: 'M',
-          inputTrust: ['B']
-        })
-      )
-    }
-    const total = totalTimeoutFor(ctx.project.thresholds, ctx.plan.durationFrames, ctx.plan.fps)
-    if (t.totalMs > total) {
-      out.push(
-        makeVerdict({
-          gateId: 'G15',
-          ruleId: 'G15/STALL-TOTAL',
-          status: 'block',
-          objectKind: 'media',
-          objectId: 'frames',
-          field: 'timingObserved.totalMs',
-          current: Math.round(t.totalMs) + 'ms',
-          limit: String(total) + 'ms',
-          remediation: 'reduce frames or asset weight so the render fits the total budget',
-          evidence: 'out/frames',
-          stage: 'M',
-          inputTrust: ['B']
+          inputTrust: ['B'],
+          semantic: 'F2'
         })
       )
     }
@@ -135,7 +137,7 @@ export const renderProgressGate: Gate = {
           objectId: 'frames',
           field: 'mtime-interval',
           current: Math.round(t.maxGapMs) + 'ms max gap',
-          limit: String(stall.value) + 'ms',
+          limit: String(stall) + 'ms',
           stage: 'M',
           inputTrust: ['B']
         })

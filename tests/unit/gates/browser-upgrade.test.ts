@@ -65,7 +65,7 @@ const goodProbe = {
   probeAvailable: true,
   chromeVersion: '160.0.9000.1',
   webglContextCreated: true,
-  chromeFlagsBackend: ['--use-gl=angle', '--use-angle=swiftshader'],
+  chromeFlagsBackend: ['--use-gl=angle', '--use-angle=gl-egl'],
   captureModeActual: 'screenshot'
 }
 const goodReport = {

@@ -1,4 +1,4 @@
-import { SdkError, DEFAULT_THRESHOLDS, RefuseError } from '@framegantry/schema'
+import { SdkError, DEFAULT_THRESHOLDS, defaultTotalTimeoutMs, RefuseError } from '@framegantry/schema'
 import { statSync, statfsSync, mkdirSync, readFileSync, existsSync, writeFileSync, copyFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import type {
@@ -10,14 +10,21 @@ import type {
   RequestRecord,
   TimingReported
 } from '@framegantry/schema'
-import { buildHyperframesArgv } from './argv.ts'
+import { buildHyperframesArgv, assertHostArguments } from './argv.ts'
 import type { RequiredFlag } from './argv.ts'
 import { spawnHyperframes } from './driver.ts'
 import { scanFrames } from './capture.ts'
 import { computeTimingObserved } from './watchdog.ts'
-import { parseRenderMeta } from './meta.ts'
+import { parseRenderMeta, parseRenderMetaText } from './meta.ts'
 import { parseAccessLog } from './requests.ts'
-import { collectRenderEnv, resolveBrowserExecutable, parseBrowserLaunch, HF_EXPECTED_VERSION } from './render-env.ts'
+import {
+  graphicsObservations,
+  graphicsIssue,
+  collectRenderEnv,
+  resolveBrowserExecutable,
+  parseBrowserLaunch,
+  HF_EXPECTED_VERSION
+} from './render-env.ts'
 import { parseRenderCounts } from './render-counts.ts'
 import { assertPageReady } from './page-failure.ts'
 import type { RenderCountRecord } from './render-counts.ts'
@@ -39,9 +46,8 @@ export * from './backends.ts'
 export * from './layers.ts'
 
 export interface RenderOptions {
-  backend: 'chrome-swiftshader' | 'chrome-gpu'
+  layer?: import('@framegantry/schema/internal/layers').CaptureLayerId
   workers: number
-  format: 'png-sequence' | 'mp4'
   startFrame?: number
   endFrame?: number
   envDrift: boolean
@@ -65,13 +71,17 @@ export interface RenderOptions {
 export interface FrameStageResult {
   frames: FrameSet
   renderEnv: RenderEnv
-  renderLog: { path: string; patterns: LogPatternHit[] }
+  graphics?: ReturnType<typeof graphicsObservations>
+  renderLog: { text?: string; path: string; patterns: LogPatternHit[] }
   requests: RequestRecord[]
   requestsAvailable: boolean
   exitCode: number | null
   signal: NodeJS.Signals | null
   durationMs: number
   killed: 'stall' | 'total-timeout' | null
+  progressObserved?: boolean
+  watch?: import('./watchdog.ts').WatchSnapshot
+  totalTimeoutMs?: number
   /** 等锁时长：报告字段，不是 verdict —— 等锁不产生 STALL-GAP */
   waitingLockMs: number
   /** 本次用的采集后端：结构化字段，不靠 grep 文本 */
@@ -81,6 +91,8 @@ export interface FrameStageResult {
   timingReported?: TimingReported
   timingObserved?: ReturnType<typeof computeTimingObserved>
   metaEvents: ReturnType<typeof parseRenderMeta>
+  /** 每段独立日志的事件边界，用于核对各自的宿主编译页面。 */
+  segmentEventCounts?: number[]
   themeViolations: Array<{ instance: string; token: string }> | null
   /** DET-007 的观测值；null = 通道缺失（不得当 0） */
   renderCounts: Record<string, RenderCountRecord> | null
@@ -100,6 +112,14 @@ export interface FrameStageResult {
 /**
  * 原样保留进程退出状态。页面明确拒绝挂载或就绪时，即使捕获进程写出帧也不能签发可复用结果。
  */
+export function requiresGraphics(plan: RenderPlan, layer?: RenderOptions['layer']) {
+  if (layer) return layer === 'three' || layer === 'pixi'
+  return !!(
+    plan.envRequirement?.requiresThree ||
+    plan.envRequirement?.requiresWebGL ||
+    plan.envRequirement?.requiresPixi
+  )
+}
 export async function renderFrames(
   artifact: BuildArtifact,
   plan: RenderPlan,
@@ -108,7 +128,7 @@ export async function renderFrames(
   if (opts.requiresWebGpu)
     throw new RefuseError('G11/WEBGPU', {
       what: 'requiresWebGpu',
-      why: 'the capture backend is locked to software WebGL',
+      why: 'the capture backend is limited to WebGL',
       alternatives: ['use WebGL']
     })
   mkdirSync(opts.framesDir, { recursive: true })
@@ -128,11 +148,12 @@ export async function renderFrames(
       ...(opts.faultInjection ? { faultInjection: opts.faultInjection } : {})
     })
 
+  assertHostArguments(argv, opts.workers, opts.envDrift)
   const env = process.env as Record<string, string | undefined>
   const bp = resolveBrowserExecutable(env)
   // 显式值 > 推导值 > 45000 回退。三者都留痕在结果里（报告要能回答「这个 45s 是怎么来的」）。
   const stallGap = {
-    ms: opts.stallGapMs ?? opts.derivedStallGapMs ?? 45000,
+    ms: opts.stallGapMs ?? opts.derivedStallGapMs ?? plan.thresholds?.stallGapMs ?? DEFAULT_THRESHOLDS.stallGapMs,
     source: (opts.stallGapMs !== undefined
       ? 'explicit'
       : opts.derivedStallGapMs !== undefined
@@ -150,6 +171,8 @@ export async function renderFrames(
     usableBytes:
       volume.bavail * volume.bsize * Number(plan.thresholds?.diskSafetyFactor ?? DEFAULT_THRESHOLDS.diskSafetyFactor)
   }
+  const totalTimeoutMs =
+    opts.totalTimeoutMs ?? plan.thresholds?.totalTimeoutMs ?? defaultTotalTimeoutMs(plan.durationFrames, plan.fps)
   const driver = await spawnHyperframes(argv, {
     binPath: opts.binPath,
     cwd: dirname(artifact.entry),
@@ -157,7 +180,7 @@ export async function renderFrames(
     framesDir: opts.framesDir,
     firstFrameBudget,
     stallGapMs: stallGap.ms,
-    totalTimeoutMs: opts.totalTimeoutMs ?? 600000
+    totalTimeoutMs
   })
 
   const firstPng = join(opts.framesDir, 'frame_000001.png')
@@ -181,15 +204,15 @@ export async function renderFrames(
     writeFileSync(driver.logPath, firstTrace + '\n')
   }
   const frames = scanFrames(opts.framesDir)
-  const metaEvents = parseRenderMeta(driver.logPath)
   const logText = existsSync(driver.logPath) ? readFileSync(driver.logPath, 'utf8') : ''
+  const metaEvents = parseRenderMetaText(logText)
   assertPageReady(logText, driver.logPath)
   const patterns = scanLogPatterns(logText, driver.logPath)
   const requests = opts.requestsLogPath ? parseAccessLog(opts.requestsLogPath) : null
   const observedWorker = metaEvents.find((e) => typeof e.workerCount === 'number')?.workerCount
-  const observedGpuMode = metaEvents.find((e) => e.browserGpuMode)?.browserGpuMode
-  const launchText = existsSync(driver.logPath) ? readFileSync(driver.logPath, 'utf8') : ''
-  const launch = parseBrowserLaunch(launchText)
+  const modes = new Set(metaEvents.flatMap((e) => (e.browserGpuMode ? [e.browserGpuMode] : [])))
+  const observedGpuMode = modes.size === 1 ? [...modes][0] : undefined
+  const launch = parseBrowserLaunch(logText)
   const renderEnv = collectRenderEnv({
     argv,
     browserPathVar: bp.varName,
@@ -201,10 +224,19 @@ export async function renderFrames(
     launch,
     ...(observedGpuMode ? { observedGpuMode } : {})
   })
-  const captureMeta = metaEvents.find((e) => e.captureMode)
-  if (captureMeta) renderEnv.captureModeActual = captureMeta.captureMode === 'screenshot' ? 'screenshot' : 'beginframe'
-  if (metaEvents.some((e) => e.phase === 'browser_probe') && renderEnv.chromeFlagsBackend.length === 0) {
-    renderEnv.chromeFlagsBackend = []
+  const graphics = graphicsObservations(logText)
+  const captures = new Set(metaEvents.flatMap((e) => (e.captureMode ? [e.captureMode] : [])))
+  if (launch.captureMode) captures.add(launch.captureMode)
+  if (captures.size === 1) renderEnv.captureModeActual = captures.has('screenshot') ? 'screenshot' : 'beginframe'
+  if (driver.exitCode === 0 && !driver.killed) {
+    if (modes.size > 1 || captures.size > 1) throw new Error('E_CAPTURE_CONFLICT: ' + driver.logPath)
+    const issue = graphicsIssue(renderEnv, graphics, requiresGraphics(plan, opts.layer))
+    if (issue)
+      throw Object.assign(new Error('E_CAPTURE_GRAPHICS: ' + issue + ' ' + driver.logPath), {
+        code: 'E_CAPTURE_GRAPHICS',
+        issue,
+        logPath: driver.logPath
+      })
   }
 
   const reported: TimingReported | undefined = metaEvents.some((e) => typeof e.framesCompleted === 'number')
@@ -218,13 +250,17 @@ export async function renderFrames(
   return {
     frames,
     renderEnv,
-    renderLog: { path: driver.logPath, patterns },
+    graphics,
+    renderLog: { text: logText, path: driver.logPath, patterns },
     requests: requests ?? [],
     requestsAvailable: requests !== null,
     exitCode: driver.exitCode,
     signal: driver.signal,
     durationMs: driver.durationMs,
     killed: driver.killed,
+    watch: driver.watch,
+    progressObserved: true,
+    totalTimeoutMs,
     waitingLockMs: driver.waitingLockMs,
     captureBackend,
     stallGap,

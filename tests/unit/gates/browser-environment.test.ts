@@ -67,7 +67,7 @@ test('GT-G11-04 观测到的 gl flags 与期望不符 → block（真实观测�
     ctx({
       chromeFlagsBackend: ['--use-gl=angle'],
       flagsSource: 'host-log',
-      gpuModeObserved: 'software',
+      gpuModeObserved: 'hardware',
       captureModeActual: 'screenshot'
     })
   ) as Array<{ ruleId: string; status: string }>
@@ -77,21 +77,21 @@ test('GT-G11-04 观测到的 gl flags 与期望不符 → block（真实观测�
 test('GT-G11-06 捕获模式回落到 beginframe → block', () => {
   const vs = capturedBackendGate.run(
     ctx({
-      chromeFlagsBackend: ['--use-gl=angle', '--use-angle=swiftshader'],
+      chromeFlagsBackend: ['--use-gl=angle', '--use-angle=gl-egl'],
       flagsSource: 'host-log',
-      gpuModeObserved: 'software',
+      gpuModeObserved: 'hardware',
       captureModeActual: 'beginframe'
     })
   ) as Array<{ ruleId: string; status: string }>
   assert.ok(vs.some((v) => v.ruleId === 'G11/ENV-CAPTURE-MODE' && v.status === 'block'))
 })
 
-test('GR-G11-04 SwiftShader 两件套 + screenshot → pass', () => {
+test('GR-G11-04 硬件图形参数 + screenshot → pass', () => {
   const vs = capturedBackendGate.run(
     ctx({
-      chromeFlagsBackend: ['--use-angle=swiftshader', '--use-gl=angle'],
+      chromeFlagsBackend: ['--use-angle=gl-egl', '--use-gl=angle'],
       flagsSource: 'host-log',
-      gpuModeObserved: 'software',
+      gpuModeObserved: 'hardware',
       captureModeActual: 'screenshot'
     })
   ) as Array<{ status: string }>
@@ -101,12 +101,12 @@ test('GR-G11-04 SwiftShader 两件套 + screenshot → pass', () => {
   )
 })
 
-test('GT-G11-13 宿主自报 hardware GPU → block（不是「未观测到」）', () => {
+test('GT-G11-13 宿主自报 software GPU → block（不是「未观测到」）', () => {
   const vs = capturedBackendGate.run(
-    ctx({ chromeFlagsBackend: [], flagsSource: 'none', gpuModeObserved: 'hardware', captureModeActual: 'screenshot' })
+    ctx({ chromeFlagsBackend: [], flagsSource: 'none', gpuModeObserved: 'software', captureModeActual: 'screenshot' })
   ) as Array<{ ruleId: string; status: string }>
   const hit = vs.find((v) => v.ruleId === 'G11/ENV-HARDWARE-GPU')
-  assert.ok(hit, '硬件 GPU 必须单独报')
+  assert.ok(hit, '软件回落必须单独报')
   assert.equal(hit?.status, 'block')
 })
 
@@ -120,9 +120,9 @@ test('GN-G11-14 完全没有 gl 观测 → needs-evidence（不得 pass）', () 
 test('GN-G11-15 捕获模式未观测 → needs-evidence（不得用 argv 冒充）', () => {
   const vs = capturedBackendGate.run(
     ctx({
-      chromeFlagsBackend: ['--use-gl=angle', '--use-angle=swiftshader'],
+      chromeFlagsBackend: ['--use-gl=angle', '--use-angle=gl-egl'],
       flagsSource: 'host-log',
-      gpuModeObserved: 'software',
+      gpuModeObserved: 'hardware',
       captureModeActual: 'unknown'
     })
   ) as Array<{ ruleId: string; status: string }>

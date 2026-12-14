@@ -414,14 +414,14 @@ test('GR-G14-01 帧数与尺寸正确 → pass', () => {
   assert.ok(clean(vs), JSON.stringify(vs))
 })
 
-test('GT-G15-01 mtime 间隔 50s → block（tests/fixtures/gates/render-progress/must-fail）', () => {
+test('GT-G15-01 看门狗确认停滞 → block（tests/fixtures/gates/render-progress/must-fail）', () => {
   const f = fx('render-progress/must-fail/stall.json')
   const vs = renderProgressGate.run(
     base({
       stage: 'M',
       frameStage: {
         frames: { count: 3 },
-        killed: null,
+        killed: 'stall',
         renderLog: { path: '/tmp/l' },
         timingObserved: {
           source: 'mtime',
@@ -434,6 +434,28 @@ test('GT-G15-01 mtime 间隔 50s → block（tests/fixtures/gates/render-progres
     })
   ) as GateVerdict[]
   assert.ok(blocked(vs))
+})
+test('落盘长间隔有持续监控且正常结束时通过，缺失监控记录时不能断言停滞', () => {
+  for (const progressObserved of [true, false]) {
+    const vs = renderProgressGate.run(
+      base({
+        stage: 'M',
+        frameStage: {
+          progressObserved,
+          killed: null,
+          stallGap: { ms: 45000 },
+          durationMs: 46000,
+          totalTimeoutMs: 100000,
+          renderLog: { path: 'out/log' },
+          timingObserved: { intervalsMs: [46000], maxGapMs: 46000, totalMs: 46000, granularityNs: 1 }
+        }
+      })
+    ) as GateVerdict[]
+    assert.deepEqual(
+      vs.map((v) => v.status),
+      [progressObserved ? 'pass' : 'needs-evidence']
+    )
+  }
 })
 test('GR-G15-01 正常间隔 → pass', () => {
   const f = fx('render-progress/must-pass/ok.json')
@@ -553,6 +575,14 @@ test('GR-G31-02 全部门执行且无非 pass → pass', () => {
   const f = fx('delivery-evidence/must-pass/ok.json')
   const vs = deliveryEvidenceGate.run(
     base({
+      fingerprint: {
+        entry: 'full',
+        status: 'qualified',
+        gatesExecuted: f.executed,
+        forcedGates: [],
+        waivers: [],
+        envDriftAllowed: false
+      },
       stage: 'PUB',
       plan: plan({ gates: f.planGates }),
       priorVerdicts: f.executed.map((g: string) => ({
@@ -1261,7 +1291,7 @@ scenario(
   'G11/ENV-MODE-CONFLICT'
 )
 for (const [name, drop] of [
-  ['GT-G11-08 禁用 GPU 开关缺失', '--no-browser-gpu'],
+  ['GT-G11-08 硬件 GPU 开关缺失', '--browser-gpu'],
   ['GT-G11-09 严格开关缺失', '--strict']
 ] as const)
   scenario(
@@ -1496,9 +1526,7 @@ test('GN-G11-12 WebGPU 在进程启动前拒绝', async () => {
   await assert.rejects(
     renderFrames({} as never, plan(), {
       requiresWebGpu: true,
-      backend: 'chrome-swiftshader',
       workers: 1,
-      format: 'png-sequence',
       envDrift: false,
       binPath: process.execPath,
       logPath: join(dir, 'log'),

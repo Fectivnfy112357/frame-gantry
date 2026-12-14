@@ -1,11 +1,11 @@
 import { makeVerdict } from '../index.ts'
 import type { Gate, GateContext } from '../index.ts'
-import { EXPECTED_GL_FLAGS } from '@framegantry/runtime'
+import { EXPECTED_GL_FLAGS, graphicsIssue, requiresGraphics } from '@framegantry/runtime'
 
 /**
  * 运行环境（M 段）：flags 与 captureMode 的实测判定。
  *  - actual 来自宿主启动日志的 gl= 行（真实观测），不是 argv 复述
- *  - 宿主自报 hardware GPU → block（「观测到跑在硬件上」≠「没观测到」）
+ *  - 实际执行落到软件 → block（「观测到跑在硬件上」≠「没观测到」）
  *  - 完全没有观测 → needs-evidence（不得 pass）
  *  - captureMode 为 unknown（trace 与日志都没给）→ needs-evidence；beginframe → block
  */
@@ -37,20 +37,20 @@ export const capturedBackendGate: Gate = {
     const env = stage.renderEnv
     const actual = [...env.chromeFlagsBackend].sort()
     const expected = [...EXPECTED_GL_FLAGS].sort()
-    const hardware = env.gpuModeObserved === 'hardware'
+    const issue = graphicsIssue(env, stage.graphics ?? [], requiresGraphics(ctx.plan))
 
-    if (hardware) {
+    if (issue) {
       out.push(
         makeVerdict({
           gateId: 'G11',
           ruleId: 'G11/ENV-HARDWARE-GPU',
-          status: 'block',
+          status: issue === 'unobserved' ? 'needs-evidence' : 'block',
           objectKind: 'env',
           objectId: 'chrome',
           field: 'gpuModeObserved',
-          current: 'hardware',
-          limit: 'software (SwiftShader) for the reproducibility promise',
-          remediation: 'pass --no-browser-gpu so the host launches with the SwiftShader set',
+          current: issue,
+          limit: 'hardware graphics context',
+          remediation: 'verify the capture driver and retain __renderSdk:graphics from the real page',
           evidence: stage.renderLog.path,
           measuredBy: 'hyperframes@' + env.hostFramesVersion,
           stage: 'M',
@@ -88,8 +88,7 @@ export const capturedBackendGate: Gate = {
           field: 'chromeFlagsBackend',
           current: JSON.stringify(actual),
           limit: JSON.stringify(expected) + ' (observed in the launch log)',
-          remediation:
-            'keep --no-browser-gpu so the SwiftShader pair applies, and do not pass competing --use-gl/--use-angle flags',
+          remediation: 'keep --browser-gpu, and do not pass competing --use-gl/--use-angle flags',
           evidence: stage.renderLog.path,
           measuredBy: 'hyperframes@' + env.hostFramesVersion,
           stage: 'M',
@@ -147,7 +146,7 @@ export const capturedBackendGate: Gate = {
           objectId: 'chrome@' + env.chromeVersion,
           field: 'chromeFlagsBackend',
           current: 'observed ' + JSON.stringify(actual) + ' + screenshot',
-          limit: 'SwiftShader pair + screenshot',
+          limit: 'hardware flags + screenshot',
           measuredBy: 'hyperframes@' + env.hostFramesVersion,
           stage: 'M',
           inputTrust: ['X']

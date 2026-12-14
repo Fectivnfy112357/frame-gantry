@@ -7,7 +7,10 @@ import type { RenderMetaEvent } from '@framegantry/schema'
  */
 export function parseRenderMeta(logPath: string): RenderMetaEvent[] {
   if (!existsSync(logPath)) return []
-  const text = readFileSync(logPath, 'utf8')
+  return parseRenderMetaText(readFileSync(logPath, 'utf8'))
+}
+
+export function parseRenderMetaText(text: string): RenderMetaEvent[] {
   const out: RenderMetaEvent[] = []
   for (const line of text.split('\n')) {
     const i = line.indexOf('[Render:trace] ')

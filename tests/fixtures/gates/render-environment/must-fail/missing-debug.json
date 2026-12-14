@@ -4,7 +4,7 @@
     "--strict",
     "--no-best-effort",
     "--experimental-fast-capture=false",
-    "--no-browser-gpu",
+    "--browser-gpu",
     "--workers=1"
   ]
 }

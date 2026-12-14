@@ -5,7 +5,7 @@ export const REQUIRED_FLAGS = [
   '--strict',
   '--no-best-effort',
   '--experimental-fast-capture=false',
-  '--no-browser-gpu',
+  '--browser-gpu',
   '--debug'
 ] as const
 export type RequiredFlag = (typeof REQUIRED_FLAGS)[number]
@@ -78,8 +78,29 @@ export interface BuildArgvOptions {
   faultInjection?: { dropFlags: RequiredFlag[]; projectId?: string }
 }
 
+export function workerIssue(workers: number, envDrift: boolean) {
+  if (!Number.isSafeInteger(workers) || workers < 1) return 'invalid'
+  if (workers > 1 && !envDrift) return 'drift'
+  return null
+}
+
+export function workerArgument(argv: readonly string[]) {
+  const flags = argv.filter((a) => a === '--workers' || a.startsWith('--workers='))
+  return flags.length === 0 ? 1 : flags.length !== 1 ? NaN : Number(flags[0]!.split('=')[1])
+}
+export function assertHostArguments(argv: readonly string[], workers: number, envDrift: boolean) {
+  if (workerIssue(workers, envDrift) || workerArgument(argv) !== workers)
+    throw new Error('E_WORKERS: conflicting or invalid worker configuration')
+  if (
+    argv.some((a) => /^--(?:no-browser-gpu|browser-gpu=|use-angle|use-gl|disable-gpu)/.test(a)) ||
+    argv.filter((a) => a === '--browser-gpu').length !== 1
+  )
+    throw new Error('E_CAPTURE_GPU_ARGUMENTS: expected --browser-gpu without conflicting flags')
+}
 export function buildHyperframesArgv(o: BuildArgvOptions): string[] {
-  if (o.workers > 1 && !o.envDrift) {
+  const issue = workerIssue(o.workers, o.envDrift)
+  if (issue === 'invalid') throw new Error('E_WORKERS: expected a positive safe integer')
+  if (issue === 'drift') {
     throw new RefuseError('G11/WORKERS-DRIFT', {
       what: 'workers=' + String(o.workers) + ' with single-worker reproducibility promise',
       why: 'multi-worker renders are only a C3 control run (architecture 8.3)',

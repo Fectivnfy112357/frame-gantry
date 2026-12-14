@@ -67,7 +67,7 @@ export const browserBackendGate: Gate = {
           current: 'false',
           limit:
             'true when a component requires WebGL; WebGL2 specifically when the project requires three (no WebGL1 fallback)',
-          remediation: 'enable SwiftShader (--no-browser-gpu) or remove the WebGL-dependent component',
+          remediation: 'check hardware WebGL support or remove the WebGL-dependent component',
           evidence: join(ctx.workDir, 'probe.json') + '#/webglContextCreated',
           measuredBy: 'chrome@' + p.chromeVersion,
           stage: 'C',

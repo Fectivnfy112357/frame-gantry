@@ -5,7 +5,7 @@ import { createServer } from 'node:http'
 import { readFileSync, existsSync, statSync } from 'node:fs'
 import { join, extname } from 'node:path'
 import { compileAssembly, loadTheme } from '@framegantry/sdk'
-import { findCaptureBrowser, SWIFTSHADER_FLAGS, DISABLE_GPU_COMPOSITING } from '@framegantry/runtime'
+import { findCaptureBrowser, EXPECTED_GL_FLAGS } from '@framegantry/runtime'
 import puppeteer from 'puppeteer-core'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
@@ -62,7 +62,7 @@ test('CT-CLOSURE-01 only-a：闭包只有 1 项，B 组件模块与资产请求�
   const browser = await puppeteer.launch({
     executablePath: browserPath!,
     headless: 'shell',
-    args: [...SWIFTSHADER_FLAGS, DISABLE_GPU_COMPOSITING, '--no-sandbox', '--disable-dev-shm-usage']
+    args: [...EXPECTED_GL_FLAGS, '--no-sandbox', '--disable-dev-shm-usage']
   })
   let pageSide!: string[]
   try {

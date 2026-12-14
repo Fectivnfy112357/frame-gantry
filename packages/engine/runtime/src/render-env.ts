@@ -6,17 +6,52 @@ import { LOCKED_VERSIONS, BROWSER_PATH_VARS } from './chrome-lock.ts'
 import type { BrowserPathVar } from './chrome-lock.ts'
 import { classifyCaptureMode } from './argv.ts'
 
-/**运行环境 的三分支期望集（源码核实：getBrowserGpuArgs('software') 与 'auto' 返回相同三项；
- *  --disable-gpu-compositing 只在 software && !softwareWebGpu 时追加）。 */
-/** SwiftShader 三项（argv/宿主注入用）。 */
-export const SWIFTSHADER_FLAGS = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] as const
+// 本地宿主在 Linux 上用 ANGLE GL-EGL；实际设备另从绘制上下文确认。
+export const EXPECTED_GL_FLAGS = ['--use-gl=angle', '--use-angle=gl-egl'] as const
 
-/**
- * 宿主启动日志 gl= 行里会出现的 GL 后端选择（只有这两项）。
- * 运行环境 用它作为**唯一期望集**，与日志实测值比对 —— 不再与 argv 互相印证。
- */
-export const EXPECTED_GL_FLAGS = ['--use-gl=angle', '--use-angle=swiftshader'] as const
-export const DISABLE_GPU_COMPOSITING = '--disable-gpu-compositing'
+export interface GraphicsObservation {
+  instance: string
+  renderer: string
+  vendor: string
+  version: string
+}
+
+export function graphicsObservations(log: string): GraphicsObservation[] {
+  const rows: GraphicsObservation[] = []
+  for (const line of log.split('\n')) {
+    const match = /^\[Browser(?::INFO)?\] __renderSdk:graphics (.*)$/.exec(line)
+    if (!match) continue
+    try {
+      const o = JSON.parse(match[1]!)
+      if (o && [o.instance, o.renderer, o.vendor, o.version].every((v) => typeof v === 'string')) rows.push(o)
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error
+    }
+  }
+  return rows
+}
+
+export function graphicsIssue(env: RenderEnv, observations: GraphicsObservation[], requireContext: boolean) {
+  if (
+    env.gpuModeObserved === 'software' ||
+    env.chromeFlagsBackend.some((s) => s.includes('swiftshader')) ||
+    observations.some((o) =>
+      /swiftshader|llvmpipe|softpipe|software rasterizer|microsoft basic render/i.test(o.renderer)
+    )
+  )
+    return 'software'
+  if (new Set(observations.map((o) => o.renderer)).size > 1) return 'device-conflict'
+  if (!requireContext && !observations.length) return null
+  if (
+    env.gpuModeObserved !== 'hardware' ||
+    !observations.length ||
+    observations.some(
+      (o) => !o.vendor || !o.version || !o.renderer.trim() || /^(angle|webgl|unknown)$/i.test(o.renderer.trim())
+    )
+  )
+    return 'unobserved'
+  return null
+}
 
 /** 〔实测 2026-12-08〕hyperframes 0.10.17 用自带 chrome-headless-shell 抓像素；
  *  /usr/bin/google-chrome 是系统 Chrome。这两个版本不同，可复现口径必须锁「捕获浏览器」。 */
@@ -77,7 +112,7 @@ export interface BrowserLaunchObservation {
 
 /**
  * 解析宿主启动行：
- *   [BrowserManager] Browser launched (HeadlessChrome/158.0.8127.88, screenshot, gl=--use-gl=angle --use-angle=swiftshader, ...)
+ *   [BrowserManager] Browser launched (HeadlessChrome/158.0.8127.88, screenshot, gl=--use-gl=angle --use-angle=gl-egl, ...)
  * 这是「哪个浏览器出片 / 哪套 GL 后端 / 什么捕获模式」的唯一实测通道。
  */
 export function parseBrowserLaunch(logText: string): BrowserLaunchObservation {
@@ -117,15 +152,13 @@ export function collectRenderEnv(i: CollectEnvInput): RenderEnv {
     process.env as Record<string, string | undefined>,
     process.env.HOME ?? '/root'
   )
-  // 基线写法是 (i.launch?.version ?? null) ?? 兜底；去掉多余的 ?? null 后语义不变（undefined 与 null 都落到兜底），
-  // 但必须显式去掉，否则 tsc 的 TS2871「表达式恒为空」会判失败。
   const chromeVersion = i.launch?.version ?? (captureFallback ? detectChromeVersion(captureFallback) : 'unknown')
   const captureModeRequested = classifyCaptureMode(i.argv.map(String))
-  const forced = i.argv.includes('--no-browser-gpu')
+  const forced = i.observedGpuMode === 'software' || i.launch?.glFlags.some((x) => x.includes('swiftshader'))
+  if (!forced && i.observedGpuMode !== 'hardware' && !i.argv.includes('--browser-gpu'))
+    throw new Error('E_CAPTURE_GPU_ARGUMENTS: explicit target missing')
   return {
-    chromeVersion: i.launch?.version ?? chromeVersion,
-    // 只有宿主自报 software 时才认定三项 SwiftShader flag 生效；--disable-gpu-compositing 是
-    // 我们自己传的（B 类），随 argv 记录。未观测到模式 → 留空，由 运行环境 判 needs-evidence。
+    chromeVersion,
     // 只认真实观测到的 gl= flags；没有观测就留空，由 运行环境 判 needs-evidence
     chromeFlagsBackend: i.launch?.glFlags ?? [],
     flagsSource: (i.launch?.glFlags?.length ?? 0) > 0 ? 'host-log' : 'none',

@@ -4,7 +4,7 @@ import { readFileSync, statSync } from 'node:fs'
 import { basename, join, normalize, resolve } from 'node:path'
 import type { ProbeReport } from '@framegantry/schema'
 import { detectChromeVersion, findCaptureBrowser } from './render-env.ts'
-import { SWIFTSHADER_FLAGS, DISABLE_GPU_COMPOSITING } from './render-env.ts'
+import { EXPECTED_GL_FLAGS } from './render-env.ts'
 
 export interface ProbeOptions {
   indexHtml: string
@@ -93,7 +93,7 @@ export async function serveWorkDir(root: string): Promise<{ url: string; close()
  * fonts 判据必须是 check() + FontFace.status：CSS Font Loading规定加载失败也会把
  * FontFaceSet 切到 loaded，仅 document.fonts.ready 无法发现字体回退（SIL-05）。
  */
-export async function probePage(opts: ProbeOptions): Promise<ProbeReport> {
+async function launchProbe(opts: Pick<ProbeOptions, 'browserPath' | 'disableWebgl' | 'disableWebgl2'>) {
   const executablePath =
     opts.browserPath ??
     findCaptureBrowser(process.env as Record<string, string | undefined>, process.env.HOME ?? '/root') ??
@@ -103,14 +103,39 @@ export async function probePage(opts: ProbeOptions): Promise<ProbeReport> {
     executablePath,
     headless: 'shell',
     args: [
-      ...SWIFTSHADER_FLAGS,
-      DISABLE_GPU_COMPOSITING,
+      ...EXPECTED_GL_FLAGS,
       '--no-sandbox',
       '--disable-dev-shm-usage',
       ...(opts.disableWebgl ? ['--disable-webgl', '--disable-webgl2', '--disable-3d-apis'] : []),
       ...(opts.disableWebgl2 ? ['--disable-webgl2'] : [])
     ]
   })
+  return { browser, chromeVersion, executablePath }
+}
+
+// 复用前重新探测当前执行设备。该观测仅用于比对，不能代替出片页的渲染器记录。
+export async function probeCaptureDevice(needsWebgl: boolean) {
+  const { browser, executablePath } = await launchProbe({})
+  try {
+    const version = (await browser.version()).match(/Chrome\/([\d.]+)/)?.[1]
+    if (!version) throw new Error('E_BROWSER_VERSION')
+    const renderer = needsWebgl
+      ? await (
+          await browser.newPage()
+        ).evaluate(() => {
+          const gl = document.createElement('canvas').getContext('webgl2')
+          const ext = gl?.getExtension('WEBGL_debug_renderer_info')
+          return gl && ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : ''
+        })
+      : ''
+    return { chromeVersion: version, browserPath: executablePath, renderer }
+  } finally {
+    await browser.close()
+  }
+}
+
+export async function probePage(opts: ProbeOptions): Promise<ProbeReport> {
+  const { browser, chromeVersion } = await launchProbe(opts)
   const served = await serveWorkDir(opts.indexHtml.replace(/[^/]*$/, '') || '.')
   try {
     const page = await browser.newPage()

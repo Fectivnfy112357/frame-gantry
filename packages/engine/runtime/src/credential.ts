@@ -185,9 +185,10 @@ export interface SegmentMetaLike {
   planDigest?: string
   credentialDigest?: string
   frames?: number
-  env?: unknown
+  env?: { chromeVersion?: string; browserPath?: string; gpuModeObserved?: string; captureModeActual?: string }
+  renderer?: string
   /** 分段时的层集合与页摘要（图层计划摘要）；没有分层时缺省 */
-  layerPlanDigest?: string
+  layerPlanDigest?: string | null
   /** 每层落盘的帧数（键 = 层标识） */
   layerFrames?: Record<string, number>
 }
@@ -202,11 +203,8 @@ export function segmentReuseVerdict(input: {
   credentialDigest: string
   frames: number
   present: number
-  /**
-   * 本次的图层计划摘要。缺省（undefined）= 本次不分层，且与旧段元数据逐字兼容；
-   * 给了 null 表示「本次明确不分层」——此时旧段若带分层，也不续用。
-   */
-  layerPlanDigest?: string | null
+  device: { chromeVersion: string; browserPath: string; renderer: string }
+  layerPlanDigest: string | null
   /** 盘上每层的帧数（只在本层集合内）；缺省视为没有分层产物。 */
   layerPresent?: Record<string, number> | null
   /** 本次绑定要求的层标识；给了就要求盘上/元数据里的键集合与它完全一致。 */
@@ -218,26 +216,33 @@ export function segmentReuseVerdict(input: {
   if (meta.planDigest !== input.planDigest) return { reuse: false, reason: 'plan-digest' }
   if (meta.credentialDigest !== input.credentialDigest) return { reuse: false, reason: 'credential' }
   if (meta.frames !== input.frames || input.present !== input.frames) return { reuse: false, reason: 'frames' }
-  if (meta.env === undefined) return { reuse: false, reason: 'env' }
+  if (
+    !meta.env ||
+    !input.device.chromeVersion ||
+    !input.device.browserPath ||
+    meta.env.chromeVersion !== input.device.chromeVersion ||
+    meta.env.browserPath !== input.device.browserPath ||
+    meta.env.gpuModeObserved !== 'hardware' ||
+    meta.env.captureModeActual !== 'screenshot' ||
+    meta.renderer !== input.device.renderer
+  )
+    return { reuse: false, reason: 'env' }
   // 分层续用：层集合/页摘要必须相同，且每层帧数必须齐——缺一层就等于这一段的层不完整。
-  if (input.layerPlanDigest !== undefined) {
-    const want = input.layerPlanDigest
-    const seen = typeof meta.layerPlanDigest === 'string' ? meta.layerPlanDigest : null
-    if (want !== seen) return { reuse: false, reason: 'layers' }
-    if (want !== null) {
-      const present = input.layerPresent ?? {}
-      const wantIds = [...(input.layerIds ?? Object.keys(present))].sort()
-      if (wantIds.length === 0) return { reuse: false, reason: 'layers' }
-      const presentIds = Object.keys(present).sort()
-      const metaIds = Object.keys(meta.layerFrames ?? {}).sort()
-      // 键集合必须与绑定完全一致：多一层、少一层都不是同一次捕获。
-      const sameKeys = (a: readonly string[], b: readonly string[]) =>
-        a.length === b.length && a.every((k, i) => k === b[i])
-      if (!sameKeys(presentIds, wantIds) || !sameKeys(metaIds, wantIds)) return { reuse: false, reason: 'layers' }
-      for (const id of wantIds) {
-        if (present[id] !== input.frames) return { reuse: false, reason: 'layers' }
-        if (meta.layerFrames?.[id] !== input.frames) return { reuse: false, reason: 'layers' }
-      }
+  const want = input.layerPlanDigest
+  if (want !== meta.layerPlanDigest) return { reuse: false, reason: 'layers' }
+  if (want !== null) {
+    const present = input.layerPresent ?? {}
+    const wantIds = [...(input.layerIds ?? Object.keys(present))].sort()
+    if (wantIds.length === 0) return { reuse: false, reason: 'layers' }
+    const presentIds = Object.keys(present).sort()
+    const metaIds = Object.keys(meta.layerFrames ?? {}).sort()
+    // 键集合必须与绑定完全一致：多一层、少一层都不是同一次捕获。
+    const sameKeys = (a: readonly string[], b: readonly string[]) =>
+      a.length === b.length && a.every((k, i) => k === b[i])
+    if (!sameKeys(presentIds, wantIds) || !sameKeys(metaIds, wantIds)) return { reuse: false, reason: 'layers' }
+    for (const id of wantIds) {
+      if (present[id] !== input.frames) return { reuse: false, reason: 'layers' }
+      if (meta.layerFrames?.[id] !== input.frames) return { reuse: false, reason: 'layers' }
     }
   }
   return { reuse: true, reason: 'fresh' }

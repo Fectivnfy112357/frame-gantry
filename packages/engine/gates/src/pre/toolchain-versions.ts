@@ -19,7 +19,6 @@ function installedHostVersion(root: string): string | null {
  * 运行环境（B 段）：只判「在这一段真的能观测到」的东西，不做任何依赖 M 段数据的空判据。
  *  (1) 出片浏览器（磁盘上的 capture browser）版本 == CAPTURE_BROWSER.version —— B 类实测
  *  (2) 宿主包实测版本 == LOCKED_VERSIONS.hyperframes —— B 类实测
- *  (3) argv 里 workers>1 必须带 envDrift —— B 类
  *  (4) renderMode=no-3d 不得引用 three 组件 ———— F3
  * 任何一条都取不到证据时，报 needs-evidence，绝不落 pass。
  */
@@ -114,30 +113,6 @@ export const toolchainVersionsGate: Gate = {
           measuredBy: 'hyperframes@' + host,
           stage: 'B',
           inputTrust: ['B']
-        })
-      )
-    }
-
-    // (3) 多 worker 必须显式接受漂移
-    const argv = ctx.argv ?? []
-    const workersArg = argv.find((a) => a.startsWith('--workers='))
-    const workers = workersArg ? Number(workersArg.split('=')[1]) : 1
-    if (workers > 1 && !ctx.overrides.envDrift) {
-      out.push(
-        makeVerdict({
-          gateId: 'G11',
-          ruleId: 'G11/ENV-WORKERS-DRIFT',
-          status: 'block',
-          objectKind: 'env',
-          objectId: 'argv',
-          field: 'argv',
-          current: '--workers=' + workers,
-          limit: '1 unless --env-drift',
-          remediation: 'set --workers 1 or add --env-drift (output becomes C3/unverified)',
-          evidence: 'packages/engine/runtime/src/argv.ts',
-          stage: 'B',
-          inputTrust: ['B'],
-          semantic: 'F3'
         })
       )
     }

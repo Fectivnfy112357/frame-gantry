@@ -52,39 +52,52 @@ export const renderLogGate: Gate = {
 
     const meta = ctx.renderMeta ?? stage.metaEvents ?? []
     // 宿主哈希取自身编译结果的前 16 位。入口文件使用 SDK 的完整摘要，二者不能直接比较。
-    const observed = meta.filter((e) => e.compositionHash)
     if (ctx.artifact && meta.length) {
       const entry = ctx.artifact.entry
       const sourceOk = existsSync(entry) && sha256Hex(readFileSync(entry)) === ctx.artifact.hostHtmlDigest
-      const job = observed[0]?.renderJobId
       const bin = join(ctx.toolchainRoot ?? ctx.root, 'node_modules/.bin/hyperframes')
       const debugRoot = process.env.PRODUCER_RENDERS_DIR
         ? resolve(process.env.PRODUCER_RENDERS_DIR, '..')
         : existsSync(bin)
           ? resolve(dirname(realpathSync(bin)), '../..')
           : null
-      const compiled =
-        debugRoot && job && /^[a-zA-Z0-9-]+$/.test(job) ? join(debugRoot, '.debug', job, 'compiled/index.html') : null
-      const hash = compiled && existsSync(compiled) ? sha256Hex(readFileSync(compiled)).slice(0, 16) : null
-      const mismatch =
-        !sourceOk || observed.some((e) => e.renderJobId !== job || (hash !== null && e.compositionHash !== hash))
-      if (mismatch || hash === null)
-        out.push(
-          makeVerdict({
-            gateId: 'G12',
-            ruleId: mismatch ? 'G12/META-COMPOSITION-MISMATCH' : 'G12/META-MISSING',
-            status: mismatch ? 'block' : 'needs-evidence',
-            objectKind: 'env',
-            objectId: job ?? 'meta',
-            field: 'compositionHash',
-            current: observed.map((e) => e.compositionHash).join(','),
-            limit: hash ?? 'compiled HTML',
-            evidence: sourceOk ? (compiled ?? entry) : entry,
-            remediation: 'retain debug output and verify the composition files',
-            stage: 'M',
-            inputTrust: ['B']
-          })
-        )
+      // 只允许在独立分段的日志边界更换任务。不能按日志中自报的任意 ID 放宽校验。
+      const counts = stage.segmentEventCounts ?? [meta.length]
+      const validBoundaries =
+        counts.every((n) => Number.isSafeInteger(n) && n >= 0) && counts.reduce((a, b) => a + b, 0) === meta.length
+      const jobs = new Set<string>()
+      let offset = 0
+      for (const count of validBoundaries ? counts : [meta.length]) {
+        const observed = meta.slice(offset, offset + count).filter((e) => e.compositionHash)
+        offset += count
+        const job = observed[0]?.renderJobId
+        const compiled =
+          debugRoot && job && /^[a-zA-Z0-9-]+$/.test(job) ? join(debugRoot, '.debug', job, 'compiled/index.html') : null
+        const hash = compiled && existsSync(compiled) ? sha256Hex(readFileSync(compiled)).slice(0, 16) : null
+        const mismatch =
+          !sourceOk ||
+          !validBoundaries ||
+          (job !== undefined && jobs.has(job)) ||
+          observed.some((e) => e.renderJobId !== job || (hash !== null && e.compositionHash !== hash))
+        if (job) jobs.add(job)
+        if (mismatch || hash === null)
+          out.push(
+            makeVerdict({
+              gateId: 'G12',
+              ruleId: mismatch ? 'G12/META-COMPOSITION-MISMATCH' : 'G12/META-MISSING',
+              status: mismatch ? 'block' : 'needs-evidence',
+              objectKind: 'env',
+              objectId: job ?? 'meta',
+              field: 'compositionHash',
+              current: observed.map((e) => e.compositionHash).join(','),
+              limit: hash ?? 'compiled HTML',
+              evidence: sourceOk ? (compiled ?? entry) : entry,
+              remediation: 'retain debug output and verify the composition files',
+              stage: 'M',
+              inputTrust: ['B']
+            })
+          )
+      }
     }
     const argv = ctx.argv ?? []
     const hasDebug = argv.includes('--debug')
