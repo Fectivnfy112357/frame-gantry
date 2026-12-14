@@ -3,6 +3,7 @@ export interface FontFamilyProbe {
   status: 'loaded' | 'error' | 'loading' | 'unloaded'
   /** document.fonts.check('16px "<family>"')；false 即「该族实际发生回退」 */
   checkOk: boolean
+  loadError?: string
 }
 
 export interface ProbeReport {

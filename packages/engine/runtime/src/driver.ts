@@ -6,6 +6,7 @@ import type { WatchSnapshot, WatchPolicy } from './watchdog.ts'
 
 export interface DriverOptions {
   binPath: string
+  browserPath?: string
   cwd: string
   logPath: string
   framesDir: string
@@ -31,7 +32,14 @@ export function spawnHyperframes(argv: string[], opts: DriverOptions): Promise<D
   const startedAt = Date.now()
   const log = createWriteStream(opts.logPath)
   return new Promise((resolve, reject) => {
-    const child = spawn(opts.binPath, argv, { cwd: opts.cwd, stdio: ['ignore', 'pipe', 'pipe'] })
+    // 预检和实际 producer 共用一个已选定路径，不让次优先级的环境变量覆盖它。
+    const env = { ...process.env }
+    if (opts.browserPath) {
+      env.HYPERFRAMES_BROWSER_PATH = opts.browserPath
+      delete env.PRODUCER_HEADLESS_SHELL_PATH
+      delete env.PUPPETEER_EXECUTABLE_PATH
+    }
+    const child = spawn(opts.binPath, argv, { cwd: opts.cwd, env, stdio: ['ignore', 'pipe', 'pipe'] })
     let killed: DriverResult['killed'] = null
     const watch = watchFrames(
       opts.framesDir,

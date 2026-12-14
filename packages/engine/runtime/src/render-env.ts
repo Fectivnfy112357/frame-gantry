@@ -1,8 +1,9 @@
+import { logRecords } from './log-records.ts'
 import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import type { RenderEnv } from '@framegantry/schema'
-import { LOCKED_VERSIONS, BROWSER_PATH_VARS } from './chrome-lock.ts'
+import { LOCKED_VERSIONS, resolveBrowserPath } from './chrome-lock.ts'
 import type { BrowserPathVar } from './chrome-lock.ts'
 import { classifyCaptureMode } from './argv.ts'
 
@@ -16,18 +17,13 @@ export interface GraphicsObservation {
   version: string
 }
 
-export function graphicsObservations(log: string): GraphicsObservation[] {
+export function graphicsObservations(log: string, path = '<graphics>'): GraphicsObservation[] {
   const rows: GraphicsObservation[] = []
-  for (const line of log.split('\n')) {
-    const match = /^\[Browser(?::INFO)?\] __renderSdk:graphics (.*)$/.exec(line)
-    if (!match) continue
-    try {
-      const o = JSON.parse(match[1]!)
-      if (o && [o.instance, o.renderer, o.vendor, o.version].every((v) => typeof v === 'string')) rows.push(o)
-    } catch (error) {
-      if (!(error instanceof SyntaxError)) throw error
-    }
-  }
+  logRecords(log, /^\[Browser(?::INFO)?\] __renderSdk:graphics /, path, (o) => {
+    if (![o.instance, o.renderer, o.vendor, o.version].every((v) => typeof v === 'string')) return false
+    rows.push(o as unknown as GraphicsObservation)
+    return true
+  })
   return rows
 }
 
@@ -65,45 +61,26 @@ export const CAPTURE_BROWSER = {
 } as const
 
 export function findCaptureBrowser(env: Record<string, string | undefined>, home: string): string | null {
-  const override = env.HYPERFRAMES_BROWSER_PATH
-  if (override) return override
-  try {
-    const base = join(home, '.cache/hyperframes/chrome/chrome-headless-shell')
-    if (!existsSync(base)) return null
-    for (const dir of readdirSync(base)) {
-      const bin = join(base, dir, 'chrome-headless-shell-linux64/chrome-headless-shell')
-      if (existsSync(bin)) return bin
-    }
-  } catch {
-    /* ignore */
+  const override = resolveBrowserPath(env).path
+  if (override) return resolve(override)
+  const base = join(home, '.cache/hyperframes/chrome/chrome-headless-shell')
+  if (!existsSync(base)) return null
+  const dirs = readdirSync(base).sort(
+    (a, b) => Number(b.endsWith(CAPTURE_BROWSER.version)) - Number(a.endsWith(CAPTURE_BROWSER.version))
+  )
+  for (const dir of dirs) {
+    const bin = join(base, dir, 'chrome-headless-shell-linux64/chrome-headless-shell')
+    if (existsSync(bin)) return bin
   }
   return null
 }
 
-const chromeVersionCache = new Map<string, string>()
-
 export function detectChromeVersion(browserPath: string | null): string {
-  // 返回被探测二进制的真实版本；运行环境 用它比对 CAPTURE_BROWSER.version
-  // 缓存按路径分键：不同调用方传不同路径时不能互相污染（否则指纹随调用顺序变）
-  const cacheKey = browserPath ?? '<default>'
-  const hit = chromeVersionCache.get(cacheKey)
-  if (hit) return hit
-  const candidates = [browserPath, '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].filter(
-    Boolean
-  ) as string[]
-  for (const c of candidates) {
-    try {
-      const out = execFileSync(c, ['--version'], { encoding: 'utf8' })
-      const m = out.match(/(\d+\.\d+\.\d+\.\d+)/)
-      if (m) {
-        chromeVersionCache.set(cacheKey, m[1] as string)
-        return m[1] as string
-      }
-    } catch {
-      /* 下一个候选 */
-    }
-  }
-  return 'unknown'
+  if (!browserPath) return 'unknown'
+  const out = execFileSync(browserPath, ['--version'], { encoding: 'utf8' })
+  const version = out.match(/(\d+\.\d+\.\d+\.\d+)/)?.[1]
+  if (!version) throw new Error('E_BROWSER_VERSION: ' + browserPath)
+  return version
 }
 
 export interface BrowserLaunchObservation {
@@ -151,12 +128,7 @@ export interface CollectEnvInput {
  * （登记为文档缺口，见最终回复）。
  */
 export function collectRenderEnv(i: CollectEnvInput): RenderEnv {
-  // 兜底也不能退回系统 Chrome：优先日志实测 → 再探磁盘上的 capture browser → 最后 unknown
-  const captureFallback = findCaptureBrowser(
-    process.env as Record<string, string | undefined>,
-    process.env.HOME ?? '/root'
-  )
-  const chromeVersion = i.launch?.version ?? (captureFallback ? detectChromeVersion(captureFallback) : 'unknown')
+  const chromeVersion = i.launch?.version ?? 'unknown'
   const captureModeRequested = classifyCaptureMode(i.argv.map(String))
   const forced = i.observedGpuMode === 'software' || i.launch?.glFlags.some((x) => x.includes('swiftshader'))
   if (!forced && i.observedGpuMode !== 'hardware' && !i.argv.includes('--browser-gpu'))
@@ -172,7 +144,7 @@ export function collectRenderEnv(i: CollectEnvInput): RenderEnv {
     captureModeRequested,
     captureModeActual: i.launch?.captureMode ?? 'unknown',
     browserPathVar: i.browserPathVar,
-    browserPath: captureFallback ?? i.browserPath,
+    browserPath: i.launch?.version && i.browserPath ? i.browserPath : 'unknown',
     workers: i.observedWorkerCount ?? i.workers,
     rasterBackend: forced ? 'chrome-swiftshader' : i.observedGpuMode === 'hardware' ? 'chrome-gpu' : 'unknown',
     hostFramesVersion: i.hostFramesVersion
@@ -183,8 +155,8 @@ export function resolveBrowserExecutable(env: Record<string, string | undefined>
   path: string
   varName: BrowserPathVar
 } {
-  for (const v of BROWSER_PATH_VARS) if (env[v]) return { path: env[v] as string, varName: v }
-  return { path: '/usr/bin/google-chrome', varName: 'none' }
+  const { varName } = resolveBrowserPath(env)
+  return { path: findCaptureBrowser(env, env.HOME ?? '/root') ?? '', varName }
 }
 
 export const HF_EXPECTED_VERSION = LOCKED_VERSIONS.hyperframes

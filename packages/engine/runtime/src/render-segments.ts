@@ -184,6 +184,18 @@ function withOutput(argv: string[], outDir: string): string[] {
   return argv.map((a) => (a.startsWith('--output=') ? '--output=' + outDir : a))
 }
 
+function readSegmentMeta(path: string) {
+  const raw = readFileSync(path, 'utf8')
+  try {
+    const meta: unknown = JSON.parse(raw)
+    if (meta && typeof meta === 'object' && !Array.isArray(meta)) return meta
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error
+  }
+  process.emitWarning(path + ': invalid segment metadata, rendering again', { code: 'FG_SEGMENT_DAMAGED' })
+  return {}
+}
+
 function linkOrCopy(from: string, to: string): void {
   try {
     linkSync(from, to)
@@ -382,7 +394,7 @@ async function renderSegmented(
     if (device && existsSync(metaPath) && existsSync(logPath) && statSync(logPath).size > 0) {
       try {
         const text = readFileSync(logPath, 'utf8')
-        const meta = JSON.parse(readFileSync(metaPath, 'utf8')) as {
+        const meta = readSegmentMeta(metaPath) as {
           layersDigest?: string
           renderer?: string
           exitCode?: number
@@ -411,6 +423,7 @@ async function renderSegmented(
               })
             )
           : null
+        const graphics = graphicsObservations(text, logPath)
         const verdict = segmentReuseVerdict({
           device,
           meta,
@@ -427,8 +440,8 @@ async function renderSegmented(
           meta.exitCode === 0 &&
           meta.signal === null &&
           meta.progressObserved === true &&
-          meta.renderer === (graphicsObservations(text)[0]?.renderer ?? '') &&
-          !graphicsIssue(meta.env!, graphicsObservations(text), requiresGraphics(plan)) &&
+          meta.renderer === (graphics[0]?.renderer ?? '') &&
+          !graphicsIssue(meta.env!, graphics, requiresGraphics(plan)) &&
           meta.logDigest === digestOf(text) &&
           meta.layersDigest === layerEvidence(layerPlan?.layers ?? [], dir, logPath) &&
           meta.frameDigest === digestOf(scanFrames(dir).frameFileSha256)
@@ -469,11 +482,8 @@ async function renderSegmented(
           continue
         }
       } catch (error) {
-        if (!(
-          error instanceof SyntaxError ||
-          (error instanceof Error && /^E_PNG_(HEADER|TRUNCATED)/.test(error.message))
-        ))
-          throw error
+        if (!(error instanceof Error && /^E_PNG_(HEADER|TRUNCATED)/.test(error.message))) throw error
+        process.emitWarning(dir + ': ' + error.message, { code: 'FG_SEGMENT_DAMAGED' })
       }
     }
     // 旧完成凭据不能跨越本次失败。中止后只复用已验证的完整段。
@@ -583,7 +593,9 @@ async function renderSegmented(
   const assembled = scanFrames(framesDir)
   const requests = opts.requestsLogPath ? parseAccessLog(opts.requestsLogPath) : null
   const firstRun = outcomes[0] as SegmentRunOutcome
-  const segmentEvents = logs.map(parseRenderMetaText)
+  const segmentEvents = logs.map((text, i) =>
+    parseRenderMetaText(text, outcomes[i]!.reused ? outcomes[i]!.logPath : '')
+  )
   if (outcomes.some((o) => digestOf(o.env) !== digestOf(firstRun.env))) throw new Error('E_SEGMENT_ENV_MISMATCH')
   const metaEvents = segmentEvents.flat()
   const logText = combined
@@ -597,7 +609,7 @@ async function renderSegmented(
   const first: FrameStageResult = {
     frames: assembled,
     renderEnv: firstRun.env,
-    graphics: graphicsObservations(logText),
+    graphics: graphicsObservations(logText, ''),
     progressObserved: true,
     renderLog: { text: logText, path: logPath, patterns: scanLogPatterns(logText, logPath) },
     requests: requests ?? [],
@@ -618,7 +630,7 @@ async function renderSegmented(
     metaEvents,
     segmentEventCounts: segmentEvents.map((events) => events.length),
     themeViolations: parseThemeViolations(logText),
-    renderCounts: parseRenderCounts(logText),
+    renderCounts: parseRenderCounts(logText, ''),
     authoringDegraded: parseAuthoringDegraded(logText),
     ...(reported ? { timingReported: reported } : {})
   }

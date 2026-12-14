@@ -1,3 +1,4 @@
+import { logRecords } from './log-records.ts'
 import { readFileSync, existsSync } from 'node:fs'
 import type { RenderMetaEvent } from '@framegantry/schema'
 
@@ -7,38 +8,31 @@ import type { RenderMetaEvent } from '@framegantry/schema'
  */
 export function parseRenderMeta(logPath: string): RenderMetaEvent[] {
   if (!existsSync(logPath)) return []
-  return parseRenderMetaText(readFileSync(logPath, 'utf8'))
+  return parseRenderMetaText(readFileSync(logPath, 'utf8'), logPath)
 }
 
-export function parseRenderMetaText(text: string): RenderMetaEvent[] {
+export function parseRenderMetaText(text: string, path = '<trace>'): RenderMetaEvent[] {
   const out: RenderMetaEvent[] = []
-  for (const line of text.split('\n')) {
-    const i = line.indexOf('[Render:trace] ')
-    if (i < 0) continue
-    const json = line.slice(i + '[Render:trace] '.length).trim()
-    try {
-      const raw = JSON.parse(json) as Record<string, unknown>
-      const status = typeof raw.status === 'string' ? raw.status : undefined
-      if (!status) continue
-      out.push({
-        status: status as RenderMetaEvent['status'],
-        phase: typeof raw.phase === 'string' ? raw.phase : undefined,
-        captureMode: typeof raw.captureMode === 'string' ? raw.captureMode : undefined,
-        forceScreenshot: typeof raw.forceScreenshot === 'boolean' ? raw.forceScreenshot : undefined,
-        framesCompleted: typeof raw.framesCompleted === 'number' ? raw.framesCompleted : undefined,
-        totalFrames: typeof raw.totalFrames === 'number' ? raw.totalFrames : undefined,
-        heartbeatIndex: typeof raw.heartbeatIndex === 'number' ? raw.heartbeatIndex : undefined,
-        workerCount: typeof raw.workerCount === 'number' ? raw.workerCount : undefined,
-        browserGpuMode: typeof raw.browserGpuMode === 'string' ? raw.browserGpuMode : undefined,
-        renderJobId: typeof raw.renderJobId === 'string' ? raw.renderJobId : undefined,
-        compositionHash: typeof raw.compositionHash === 'string' ? raw.compositionHash : undefined,
-        elapsedMs: typeof raw.elapsedMs === 'number' ? raw.elapsedMs : undefined,
-        message: typeof raw.message === 'string' ? raw.message : undefined
-      })
-    } catch {
-      // 截断的 trace 行：当作缺失，不猜
-    }
-  }
+  logRecords(text, '[Render:trace] ', path, (raw) => {
+    const status = raw.status
+    if (typeof status !== 'string' || !status) return false
+    out.push({
+      status: status as RenderMetaEvent['status'],
+      phase: typeof raw.phase === 'string' ? raw.phase : undefined,
+      captureMode: typeof raw.captureMode === 'string' ? raw.captureMode : undefined,
+      forceScreenshot: typeof raw.forceScreenshot === 'boolean' ? raw.forceScreenshot : undefined,
+      framesCompleted: typeof raw.framesCompleted === 'number' ? raw.framesCompleted : undefined,
+      totalFrames: typeof raw.totalFrames === 'number' ? raw.totalFrames : undefined,
+      heartbeatIndex: typeof raw.heartbeatIndex === 'number' ? raw.heartbeatIndex : undefined,
+      workerCount: typeof raw.workerCount === 'number' ? raw.workerCount : undefined,
+      browserGpuMode: typeof raw.browserGpuMode === 'string' ? raw.browserGpuMode : undefined,
+      renderJobId: typeof raw.renderJobId === 'string' ? raw.renderJobId : undefined,
+      compositionHash: typeof raw.compositionHash === 'string' ? raw.compositionHash : undefined,
+      elapsedMs: typeof raw.elapsedMs === 'number' ? raw.elapsedMs : undefined,
+      message: typeof raw.message === 'string' ? raw.message : undefined
+    })
+    return true
+  })
   return out
 }
 

@@ -134,6 +134,29 @@ export async function probeCaptureDevice(needsWebgl: boolean) {
   }
 }
 
+/** 由 Puppeteer 在页面上下文执行。保留主动加载失败的原因，同时检查真实回退。 */
+export async function probeFonts(families: string[]): Promise<ProbeReport['fonts']['families']> {
+  const results: ProbeReport['fonts']['families'] = []
+  const faces = Array.from(document.fonts as unknown as Iterable<FontFace>)
+  for (const family of families) {
+    const query = '16px "' + family + '"'
+    let loadError: string | undefined
+    try {
+      await document.fonts.load(query)
+    } catch (error) {
+      loadError = String((error as Error)?.message ?? error)
+    }
+    const face = faces.find((x) => x.family.replace(/["']/g, '') === family)
+    results.push({
+      family,
+      status: face?.status ?? 'unloaded',
+      checkOk: document.fonts.check(query),
+      ...(loadError !== undefined ? { loadError } : {})
+    })
+  }
+  return results
+}
+
 export async function probePage(opts: ProbeOptions): Promise<ProbeReport> {
   const { browser, chromeVersion } = await launchProbe(opts)
   const served = await serveWorkDir(opts.indexHtml.replace(/[^/]*$/, '') || '.')
@@ -142,12 +165,11 @@ export async function probePage(opts: ProbeOptions): Promise<ProbeReport> {
     const url = served.url + '/' + basename(opts.indexHtml)
     await page.goto(url, { waitUntil: 'domcontentloaded', timeout: opts.readinessTimeoutMs }).catch(() => undefined)
     const result = await page.evaluate(
-      async (families: string[], timeoutMs: number, needWebgl2: boolean) => {
+      async (timeoutMs: number, needWebgl2: boolean) => {
         const out: Record<string, unknown> = {
           webglContextCreated: false,
           readyResolved: false,
           readyMs: -1,
-          families: [],
           readyPromises: [],
           images: [],
           pending: []
@@ -170,29 +192,6 @@ export async function probePage(opts: ProbeOptions): Promise<ProbeReport> {
         const readyResult = await withTimeout((document as unknown as { fonts: FontFaceSet }).fonts.ready)
         out.readyMs = Date.now() - t0
         out.readyResolved = readyResult !== '__timeout__'
-
-        const fams: Array<{ family: string; status: string; checkOk: boolean }> = []
-        const fontSet = document as unknown as { fonts: FontFaceSet & { load(f: string): Promise<unknown> } }
-        const faceList = Array.from(fontSet.fonts as unknown as { [Symbol.iterator](): Iterator<unknown> }) as Array<{
-          family?: string
-          status?: string
-        }>
-        for (const f of families) {
-          // check() 对「已声明但从未加载」的 FontFace 返回 false：先显式 load 再判，
-          // 否则会把「字体健康但没被用过」误判成回退（SIL-05-d 的反向保护）。
-          try {
-            await fontSet.fonts.load('16px "' + f + '"')
-          } catch {
-            /* 加载失败就是我们要抓的回退 */
-          }
-          const face = faceList.find((x) => (x.family ?? '').replace(/["']/g, '') === f)
-          fams.push({
-            family: f,
-            status: face ? String(face.status ?? 'unloaded') : 'unloaded',
-            checkOk: (document as unknown as { fonts: FontFaceSet }).fonts.check('16px "' + f + '"')
-          })
-        }
-        out.families = fams
 
         const readyPromises: Array<{ instancePath: string; resolved: boolean; ms: number; error?: string }> = []
         const sdk = (window as unknown as { __renderSdk?: { instances?: Array<{ p: string }> } }).__renderSdk
@@ -229,7 +228,6 @@ export async function probePage(opts: ProbeOptions): Promise<ProbeReport> {
           .map((e) => e.name)
         return out
       },
-      opts.families,
       opts.readinessTimeoutMs,
       opts.requiresThree === true
     )
@@ -238,7 +236,6 @@ export async function probePage(opts: ProbeOptions): Promise<ProbeReport> {
       webglContextCreated: boolean
       readyResolved: boolean
       readyMs: number
-      families: Array<{ family: string; status: string; checkOk: boolean }>
       readyPromises: Array<{ instancePath: string; resolved: boolean; ms: number; error?: string }>
       images: Array<{ src: string; naturalWidth: number; naturalHeight: number }>
       pending: string[]
@@ -251,11 +248,7 @@ export async function probePage(opts: ProbeOptions): Promise<ProbeReport> {
       fonts: {
         readyResolved: r.readyResolved,
         readyMs: r.readyMs,
-        families: r.families.map((f) => ({
-          family: f.family,
-          status: f.status as 'loaded' | 'error' | 'loading' | 'unloaded',
-          checkOk: f.checkOk
-        }))
+        families: await page.evaluate(probeFonts, opts.families)
       },
       readyPromises: r.readyPromises.map((x) => ({ ...x, ...(x.error === undefined ? {} : { error: x.error }) })),
       images: r.images,

@@ -1,3 +1,4 @@
+import { logRecords } from './log-records.ts'
 export interface RenderCountRecord {
   instance: string
   /** 已观测的唯一绘制帧数。 */
@@ -18,45 +19,38 @@ export const RENDER_COUNT_PREFIX = '__renderSdk:render-count '
  *  - 按实例和全局帧去重，保留第一次不匹配。
  *  - 截断/坏行跳过，不影响其他实例
  */
-export function parseRenderCounts(logText: string): Record<string, RenderCountRecord> | null {
+export function parseRenderCounts(logText: string, path = '<render-count>'): Record<string, RenderCountRecord> | null {
   if (!logText || !logText.includes(RENDER_COUNT_PREFIX)) return null
   const out: Record<string, RenderCountRecord> = {}
   const covered = new Map<string, Set<number>>()
-  for (const line of logText.split('\n')) {
-    const at = line.indexOf(RENDER_COUNT_PREFIX)
-    if (at < 0) continue
-    try {
-      const parsed = JSON.parse(line.slice(at + RENDER_COUNT_PREFIX.length).trim()) as Partial<RenderCountRecord> & {
-        frame?: number
-      }
-      if (typeof parsed.instance !== 'string' || parsed.instance.length === 0) continue
-      if (typeof parsed.draws !== 'number' || typeof parsed.renders !== 'number') continue
-      const { instance, frame, draws, renders } = parsed
-      if (
-        frame === undefined ||
-        !Number.isSafeInteger(frame) ||
-        frame < 0 ||
-        !Number.isSafeInteger(draws) ||
-        draws < 1 ||
-        !Number.isSafeInteger(renders)
-      )
-        continue
-      if (!covered.has(instance)) {
-        covered.set(instance, new Set())
-        out[instance] = { instance, draws: 0, renders: 0, frames: [] }
-      }
-      const seen = covered.get(instance)!
-      const rec = out[instance]!
-      if (draws !== renders) rec.mismatchFrame ??= frame
-      if (!seen.has(frame)) {
-        seen.add(frame)
-        rec.frames.push(frame)
-        rec.draws++
-        if (draws === renders) rec.renders++
-      }
-    } catch {
-      /* 截断行：跳过 */
+  logRecords(logText, RENDER_COUNT_PREFIX, path, (parsed) => {
+    if (typeof parsed.instance !== 'string' || parsed.instance.length === 0) return false
+    if (typeof parsed.draws !== 'number' || typeof parsed.renders !== 'number') return false
+    const { instance, frame, draws, renders } = parsed
+    if (
+      typeof frame !== 'number' ||
+      !Number.isSafeInteger(frame) ||
+      frame < 0 ||
+      !Number.isSafeInteger(draws) ||
+      draws < 1 ||
+      !Number.isSafeInteger(renders) ||
+      renders < 0
+    )
+      return false
+    if (!covered.has(instance)) {
+      covered.set(instance, new Set())
+      out[instance] = { instance, draws: 0, renders: 0, frames: [] }
     }
-  }
+    const seen = covered.get(instance)!
+    const rec = out[instance]!
+    if (draws !== renders) rec.mismatchFrame ??= frame
+    if (!seen.has(frame)) {
+      seen.add(frame)
+      rec.frames.push(frame)
+      rec.draws++
+      if (draws === renders) rec.renders++
+    }
+    return true
+  })
   return out
 }

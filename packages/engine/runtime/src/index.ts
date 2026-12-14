@@ -26,6 +26,7 @@ import {
   parseBrowserLaunch,
   HF_EXPECTED_VERSION
 } from './render-env.ts'
+import { logRecords } from './log-records.ts'
 import { parseRenderCounts } from './render-counts.ts'
 import { assertPageReady } from './page-failure.ts'
 import type { RenderCountRecord } from './render-counts.ts'
@@ -170,6 +171,7 @@ export async function renderFrames(
     opts.totalTimeoutMs ?? plan.thresholds?.totalTimeoutMs ?? defaultTotalTimeoutMs(plan.durationFrames, plan.fps)
   const driver = await spawnHyperframes(argv, {
     binPath: opts.binPath,
+    browserPath: bp.path,
     cwd: dirname(artifact.entry),
     logPath: opts.logPath,
     framesDir: opts.framesDir,
@@ -200,7 +202,7 @@ export async function renderFrames(
   }
   const frames = scanFrames(opts.framesDir)
   const logText = existsSync(driver.logPath) ? readFileSync(driver.logPath, 'utf8') : ''
-  const metaEvents = parseRenderMetaText(logText)
+  const metaEvents = parseRenderMetaText(logText, driver.logPath)
   assertPageReady(logText, driver.logPath)
   const patterns = scanLogPatterns(logText, driver.logPath)
   const requests = opts.requestsLogPath ? parseAccessLog(opts.requestsLogPath) : null
@@ -219,7 +221,7 @@ export async function renderFrames(
     launch,
     ...(observedGpuMode ? { observedGpuMode } : {})
   })
-  const graphics = graphicsObservations(logText)
+  const graphics = graphicsObservations(logText, driver.logPath)
   if (graphics[0] && graphics.every((o) => o.renderer === graphics[0]!.renderer))
     renderEnv.renderer = graphics[0].renderer
   const captures = new Set(metaEvents.flatMap((e) => (e.captureMode ? [e.captureMode] : [])))
@@ -264,15 +266,16 @@ export async function renderFrames(
     ...(reported ? { timingReported: reported } : {}),
     timingObserved: computeTimingObserved(opts.framesDir),
     metaEvents,
-    themeViolations: parseThemeViolations(logText),
-    renderCounts: parseRenderCounts(logText),
-    authoringDegraded: parseAuthoringDegraded(logText)
+    themeViolations: parseThemeViolations(logText, driver.logPath),
+    renderCounts: parseRenderCounts(logText, driver.logPath),
+    authoringDegraded: parseAuthoringDegraded(logText, driver.logPath)
   }
 }
 
 // 只有通道存在且没有事件才能证明零次。截断行不能消除其他实例已经确认的事件。
 function observedEvents<T>(
   text: string,
+  path: string,
   channel: string,
   event: string,
   valid: (value: unknown) => value is T
@@ -280,20 +283,11 @@ function observedEvents<T>(
   if (!text.includes('__renderSdk:' + channel)) return null
   const records: T[] = []
   const marker = '__renderSdk:' + event
-  let damaged = false
-  for (const line of text.split('\n')) {
-    const at = line.indexOf(marker)
-    if (at < 0) continue
-    let value: unknown
-    try {
-      value = JSON.parse(line.slice(at + marker.length))
-    } catch {
-      damaged = true
-      continue
-    }
-    if (valid(value)) records.push(value)
-    else damaged = true
-  }
+  const damaged = logRecords(text, marker, path, (value) => {
+    if (!valid(value)) return false
+    records.push(value)
+    return true
+  })
   return damaged && records.length === 0 ? null : records
 }
 
@@ -301,9 +295,10 @@ function named(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0
 }
 
-export function parseAuthoringDegraded(logText: string) {
+export function parseAuthoringDegraded(logText: string, path = '') {
   return observedEvents(
     logText,
+    path,
     'authoring-channel',
     'authoring-degraded',
     (value): value is AuthoringDegradedRecord => {
@@ -320,9 +315,10 @@ export function parseAuthoringDegraded(logText: string) {
   )
 }
 
-export function parseThemeViolations(logText: string) {
+export function parseThemeViolations(logText: string, path = '') {
   return observedEvents(
     logText,
+    path,
     'theme-guard-channel',
     'theme-violation',
     (value): value is { instance: string; token: string } => {

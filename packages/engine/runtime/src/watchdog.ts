@@ -92,26 +92,34 @@ function hostProgress(text: string) {
   let lockWait = false
   let slotWait = false
   let started = false
-  for (const line of text.split('\n')) {
+  let malformedLine: number | undefined
+  for (const [index, line] of text.split('\n').entries()) {
     slotWait ||= SLOT_WAIT_RE.test(line)
     lockWait ||= slotWait || LOCK_WAIT_RE.test(line)
     const event = /^(?:\[INFO\] )?(\[Render:trace\]|@hf-progress) (.+)$/.exec(line.trim())
     if (!event) continue
+    let parsed
     try {
-      const parsed = JSON.parse(event[2]!)
-      const capture = event[1] === '@hf-progress'
-      if (!capture && parsed.phase === 'pipeline' && parsed.message === 'started') started = true
-      const n = capture ? parsed.done : parsed.framesCompleted
-      if (capture && (parsed.code !== 'capture' || !Number.isSafeInteger(parsed.total) || n > parsed.total)) continue
-      if (Number.isSafeInteger(n) && n > (framesCompleted ?? 0)) {
-        framesCompleted = n
-        signal = capture ? 'capture-progress' : 'heartbeat'
-      }
-    } catch {
-      // 截断行：当作缺失，不猜
+      parsed = JSON.parse(event[2]!)
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error
+      malformedLine ??= index + 1
+      continue
+    }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      malformedLine ??= index + 1
+      continue
+    }
+    const capture = event[1] === '@hf-progress'
+    if (!capture && parsed.phase === 'pipeline' && parsed.message === 'started') started = true
+    const n = capture ? parsed.done : parsed.framesCompleted
+    if (capture && (parsed.code !== 'capture' || !Number.isSafeInteger(parsed.total) || n > parsed.total)) continue
+    if (Number.isSafeInteger(n) && n > (framesCompleted ?? -1)) {
+      framesCompleted = n
+      signal = capture ? 'capture-progress' : 'heartbeat'
     }
   }
-  return { framesCompleted, lockWait, slotWait, signal, started }
+  return { framesCompleted, lockWait, slotWait, signal, started, malformedLine }
 }
 
 export function readHeartbeat(text: string): { framesCompleted: number | null; lockWait: boolean } {
@@ -132,6 +140,7 @@ export interface WatchSnapshot {
   state: 'running' | 'waiting-lock' | 'stopped'
   killed: 'stall' | 'total-timeout' | 'disk-budget' | null
   waitingLockMs: number
+  malformedHeartbeat?: string
   framesSeen: number
   heartbeatFrames: number | null
   lastSignal: 'frames' | 'heartbeat' | 'capture-progress' | 'lock' | 'none'
@@ -170,6 +179,8 @@ export function watchFrames(
   let stopped = false
   let logOffset = 0
   let tail = ''
+  let offsetLines = 0
+  let malformedHeartbeat: string | undefined
   let waitingSlot = false
   let startedCapture = false
   const endWait = () => {
@@ -203,6 +214,8 @@ export function watchFrames(
     tail = batch.slice(end)
     const text = batch.slice(0, end)
     const hb = hostProgress(text)
+    if (hb.malformedLine) malformedHeartbeat ??= policy.heartbeatLogPath + ':' + (offsetLines + hb.malformedLine)
+    offsetLines += (text.match(/\n/g) ?? []).length
     if (!startedCapture && hb.lockWait) {
       waitingSlot ||= hb.slotWait
       lastLockAt = Date.now()
@@ -210,9 +223,10 @@ export function watchFrames(
       lastSignal = 'lock'
       waitingLockStart ??= Date.now()
     }
-    if (hb.started || hb.framesCompleted !== null || /^\[INFO\] \[Render\] Pipeline started /m.test(text)) endWait()
+    if (hb.started || (hb.framesCompleted ?? 0) > 0 || /^\[INFO\] \[Render\] Pipeline started /m.test(text)) endWait()
     if (hb.framesCompleted !== null) {
-      if (heartbeatFrames === null || hb.framesCompleted > heartbeatFrames) {
+      if (hb.framesCompleted === 0) heartbeatFrames ??= 0
+      else if (heartbeatFrames === null || hb.framesCompleted > heartbeatFrames) {
         heartbeatFrames = hb.framesCompleted
         lastProgressAt = Date.now()
         lastSignal = hb.signal
@@ -275,8 +289,9 @@ export function watchFrames(
       if (logFd !== null) {
         try {
           closeSync(logFd)
-        } catch {
-          /* 已关闭 */
+        } catch (err) {
+          if ((err as NodeJS.ErrnoException).code !== 'EBADF')
+            process.emitWarning(String(policy.heartbeatLogPath) + ': ' + String(err), { code: 'FG_WATCH_CLOSE' })
         }
         logFd = null
       }
@@ -287,6 +302,7 @@ export function watchFrames(
         state,
         killed,
         waitingLockMs: waitingLockStart === null ? 0 : Math.max(0, lockEnd - waitingLockStart),
+        ...(malformedHeartbeat ? { malformedHeartbeat } : {}),
         framesSeen,
         heartbeatFrames,
         lastSignal
