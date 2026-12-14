@@ -1,53 +1,134 @@
-// 抛光地面只读取反射，不构造水体、入水事件或粒子。
 export default {
-  mount(el, o) {
-    const { three: T, scene, scene3d: k } = o
-    const frame = k.structure()
-    const { box, beam } = frame
-    const ink = k.surface({ kind: 'stone', color: 'color.muted' })
-    const brass = k.surface({ kind: 'metal', color: 'color.warning', wear: 0.08 })
-    const porcelain = k.surface({ kind: 'stone', color: 'color.text' })
-    const light = (token, power) =>
-      new T.MeshBasicMaterial({ color: new T.Color(o.material(token).color).multiplyScalar(power) })
-    const lens = light('color.accent', 2.8),
-      white = light('color.text', 3)
-    o.light('ambient')
-    o.light('fill')
-    const sun = o.light('key')
-    sun.position.set(-5, 9, 4)
-    Object.assign(sun.shadow.camera, { left: -10, right: 10, top: 10, bottom: -10, near: 0.1, far: 32 })
-    sun.shadow.normalBias = 0.015
-    scene.add(k.polishedFloor('floor', [38, 38], 'color.muted'))
-    box([0, 3, -7], [28, 7, 0.6], ink)
-    for (let i = -12; i <= 12; i++) {
-      box([i, 2.8, -6.5], [0.16, 5.7, 0.26], brass)
-      box([i + 0.32, 3, -6.55], [0.06, 6, 0.1], white)
-    }
-    for (let i = 0; i < 9; i++) {
-      const z = -6 + i * 1.28
-      for (const side of [-1, 1]) {
-        beam([side * 5, 0, z], [side * 4, 4.8, z], [0.32, 0.42], porcelain)
-        beam([side * 4, 4.8, z], [0, 5.5, z], [0.2, 0.38], porcelain)
-        beam([side * 4.05, 0, z], [side * 3.94, 3, z], [0.07, 0.07], white)
+  mount(el, ctx) {
+    el.take = ctx.scene3d.direct(ctx, {
+      camera: {
+        type: 'path',
+        points: [
+          [-0.775, 2.7, 11.5],
+          [0.775, 2.7, 10.3]
+        ],
+        lookAt: [0, 0.07, 0],
+        ease: 'linear'
+      },
+      sky: {
+        kind: 'gradient',
+        zenith: 'color.surface',
+        horizon: 'color.surface',
+        sun: { elevation: 55, azimuth: 309 }
+      },
+      fill: true,
+      pieces: {
+        materials: {
+          ink: { kind: 'stone', color: 'color.muted' },
+          brass: { kind: 'metal', color: 'color.warning', wear: 0.08 },
+          porcelain: { kind: 'stone', color: 'color.text' },
+          lens: { kind: 'luminous', color: 'color.accent', power: 2.8 },
+          white: { kind: 'luminous', color: 'color.text', power: 3 }
+        },
+        floor: { id: 'floor', size: [38, 38], tint: 'color.muted' },
+        groups: [
+          {
+            parts: [
+              { kind: 'box', at: [0, 3, -7], size: [28, 7, 0.6], material: 'ink' },
+              {
+                kind: 'box',
+                at: [-12, 2.8, -6.5],
+                size: [0.16, 5.7, 0.26],
+                material: 'brass',
+                repeat: { count: 25, step: [1, 0, 0] }
+              },
+              {
+                kind: 'box',
+                at: [-11.68, 3, -6.55],
+                size: [0.06, 6, 0.1],
+                material: 'white',
+                repeat: { count: 25, step: [1, 0, 0] }
+              },
+              {
+                kind: 'beam',
+                from: [-5, 0, -6],
+                to: [-4, 4.8, -6],
+                section: [0.32, 0.42],
+                material: 'porcelain',
+                repeat: { count: 9, step: [0, 0, 1.28] }
+              },
+              {
+                kind: 'beam',
+                from: [-4, 4.8, -6],
+                to: [0, 5.5, -6],
+                section: [0.2, 0.38],
+                material: 'porcelain',
+                repeat: { count: 9, step: [0, 0, 1.28] }
+              },
+              {
+                kind: 'beam',
+                from: [-4.05, 0, -6],
+                to: [-3.94, 3, -6],
+                section: [0.07, 0.07],
+                material: 'white',
+                repeat: { count: 9, step: [0, 0, 1.28] }
+              },
+              {
+                kind: 'beam',
+                from: [5, 0, -6],
+                to: [4, 4.8, -6],
+                section: [0.32, 0.42],
+                material: 'porcelain',
+                repeat: { count: 9, step: [0, 0, 1.28] }
+              },
+              {
+                kind: 'beam',
+                from: [4, 4.8, -6],
+                to: [0, 5.5, -6],
+                section: [0.2, 0.38],
+                material: 'porcelain',
+                repeat: { count: 9, step: [0, 0, 1.28] }
+              },
+              {
+                kind: 'beam',
+                from: [4.05, 0, -6],
+                to: [3.94, 3, -6],
+                section: [0.07, 0.07],
+                material: 'white',
+                repeat: { count: 9, step: [0, 0, 1.28] }
+              },
+              {
+                kind: 'box',
+                at: [-2, 1.6, 1.8],
+                size: [0.39, 3.2, 0.57],
+                material: 'ink',
+                repeat: { count: 2, step: [3.7, 0, 0] }
+              },
+              {
+                kind: 'box',
+                at: [-2.16, 1.59, 2.106],
+                size: [0.034, 3.12, 0.036],
+                material: 'brass',
+                repeat: { count: 2, step: [3.7, 0, 0] }
+              }
+            ]
+          },
+          {
+            from: [-3.6, 0, 0],
+            to: [3.6, 0, 0],
+            spin: [0, 0.032, 0],
+            parts: [
+              { kind: 'box', at: [0, 1.55, 0], size: [0.94, 3.1, 0.94], material: 'lens' },
+              {
+                kind: 'box',
+                at: [0, 0.15, 0],
+                size: [0.96, 0.055, 0.96],
+                material: 'ink',
+                repeat: { count: 7, step: [0, 0.44, 0] }
+              },
+              { kind: 'box', at: [0, 3.15, 0], size: [0.61, 0.1, 0.61], material: 'white' }
+            ]
+          }
+        ]
       }
-    }
-    for (const x of [-2, 1.7]) {
-      box([x, 1.6, 1.8], [0.39, 3.2, 0.57], ink)
-      box([x - 0.16, 1.59, 2.106], [0.034, 3.12, 0.036], brass)
-    }
-    scene.add(frame.build())
-    const sculpture = k.structure()
-    sculpture.box([0, 1.55, 0], [0.94, 3.1, 0.94], lens)
-    for (let i = 0; i < 7; i++) sculpture.box([0, 0.15 + 0.44 * i, 0], [0.96, 0.055, 0.96], ink)
-    sculpture.box([0, 3.15, 0], [0.61, 0.1, 0.61], white)
-    el.subject = sculpture.build()
-    scene.add(el.subject)
+    })
   },
-  drawAt({ el, frameIndex, frames, camera }) {
-    const t = frameIndex / Math.max(1, frames - 1)
-    el.subject.position.x = -3.6 + t * 7.2
-    el.subject.rotation.y = frameIndex * 0.032
-    camera.position.set((t - 0.5) * 1.55, 2.7, 11.5 - 1.2 * t)
-    camera.lookAt(0, 0.07, 0)
+  drawAt({ el, frameIndex }) {
+    el.take.setFrame(frameIndex)
   }
 }

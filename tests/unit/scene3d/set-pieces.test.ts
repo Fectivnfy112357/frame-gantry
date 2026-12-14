@@ -1,0 +1,86 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import * as T from 'three'
+import { createScenery } from '../../../packages/engine/scene3d/src/scenery.ts'
+import { createStaging } from '../../../packages/engine/scene3d/src/staging.ts'
+import { createSetPieces, type SetPiecesSpec } from '../../../packages/engine/scene3d/src/set-pieces.ts'
+
+const resolve = (key: string) => (key === 'color.text' ? '#ffffff' : null)
+const scenery = createScenery(T, resolve)
+const mirrors: string[] = []
+const staging = createStaging(T, scenery.staticGroup, {
+  planarReflection: ({ id }) => mirrors.push(id),
+  shader: () => new T.ShaderMaterial()
+})
+const { setPieces } = createSetPieces(T, { ...scenery, ...staging }, resolve)
+function spec(): SetPiecesSpec {
+  return {
+    materials: {
+      bright: { kind: 'luminous', color: 'color.text', power: 2 },
+      rim: { kind: 'metal', color: 'color.text' }
+    },
+    groups: [
+      {
+        parts: [
+          {
+            kind: 'beam',
+            from: [1, 0, 0],
+            to: [1, 2, 0],
+            section: [0.1, 0.1],
+            material: 'rim',
+            repeat: { count: 3, step: [0, 0, -2] }
+          }
+        ]
+      },
+      {
+        from: [0, 2, 0],
+        to: [4, 0, -2],
+        spin: [0.1, 0.2, 0],
+        parts: [
+          { kind: 'box', at: [0, 0, 0], size: [1, 2, 1], material: 'bright' },
+          { kind: 'box', at: [0, 1, 0], size: [1, 0.2, 1], material: 'rim' }
+        ]
+      }
+    ]
+  }
+}
+test('构件按组独立合批，重复梁使用步进，运动只影响自身并支持倒序定位', () => {
+  const { root, setFrame } = setPieces(spec())
+  const [stationary, moving] = root.children
+  const batch = stationary.children[0]
+  assert.equal(batch.count, 3)
+  assert.equal(batch.isInstancedMesh, true)
+  const m = new T.Matrix4()
+  batch.getMatrixAt(2, m)
+  assert.deepEqual(new T.Vector3().setFromMatrixPosition(m).toArray(), [1, 1, -4])
+  assert.equal(moving.children[1].material, batch.material)
+  assert.equal(moving.children[0].material.color.r, 2)
+  setFrame(10, 11)
+  assert.deepEqual(moving.position.toArray(), [4, 0, -2])
+  setFrame(5, 11)
+  assert.deepEqual(moving.position.toArray(), [2, 1, -1])
+  assert.deepEqual(moving.rotation.toArray().slice(0, 3), [0.5, 1, 0])
+  setFrame(0, 1)
+  assert.deepEqual(moving.position.toArray(), [0, 2, 0])
+  assert.deepEqual(stationary.position.toArray(), [0, 0, 0])
+  assert.deepEqual(mirrors, [])
+  const withFloor = setPieces({ ...spec(), floor: { id: 'mirror', size: [5, 9], tint: 'color.text' } })
+  assert.deepEqual(mirrors, ['mirror'])
+  assert.ok(withFloor.root.children.at(-1).material.isShaderMaterial)
+})
+
+test('未定义的材质、主题色或非法阵列输入在构建时拒绝', () => {
+  const bad = spec()
+  bad.groups[0]!.parts[0]!.material = 'missing'
+  assert.throws(() => setPieces(bad), /E_PIECE_MATERIAL/)
+  const palette = spec()
+  palette.materials.bright!.color = 'missing'
+  assert.throws(() => setPieces(palette), /E_MODEL_TOKEN_MISSING/)
+  const array = spec()
+  const repeat = array.groups[0]!.parts[0]!.repeat!
+  repeat.count = 1.5
+  assert.throws(() => setPieces(array), /E_PIECE_COUNT/)
+  repeat.count = 2
+  repeat.step[1] = NaN
+  assert.throws(() => setPieces(array), /E_PIECE_VECTOR/)
+})
