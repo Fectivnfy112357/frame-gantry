@@ -8,6 +8,10 @@
 2. [资源规划](../../packages/engine/compiler/src/assets.ts) 重新读取文件，核对摘要，生成复制计划与引用映射。相同内容可以去重，模型与外部缓冲、纹理之间的相对引用仍须可解析。
 3. 编译时保留可检查的静态引用。运行时等待加载承诺。缺少必需文件、路径不可达与文件类型错误分别处理。可使用 [真实模型示例](../../tests/fixtures/assemblies/asset-3d.json) 排查。
 
+## 定位图形初始化与绘制失败
+
+Three 与 Pixi 的安装、适配器创建及组件挂载归入同一个挂载承诺。日志中的 `__renderSdk:mount-failed` 指明组件、实例和根因。绘制或相机更新失败时，`__renderSdk:draw-failed` 同时给出绝对帧和局部帧，失败帧不产生成功计数。Three 实例的 `__renderSdk:graphics` 来自实际绘制上下文，设备名被浏览器隐藏时保留空值。
+
 ## 使用 Blender 制作资源
 
 [工具锁](../../src/tooling/scripts/blender/blender.lock.json) 指定 Blender 版本、平台和导出参数。[源任务清单](../../src/tooling/scripts/blender/blender.sources.json) 记录需要从工程导出的资产。程序化生成的模型不要标成 Blender 导出物。
@@ -21,3 +25,4 @@
 [导出测试](../../tests/gates/blender-export.test.ts) 包含故障注入和模拟导出器。没有声明源任务时，清单检查通过不能证明真实工程导出或跨平台字节一致。
 
 [返回文档目录](../README.md)
+

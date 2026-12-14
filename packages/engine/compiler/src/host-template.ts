@@ -15,7 +15,6 @@ export type CompileFault =
   | 'no-notimeline' // SIL-03：不写 window.__timelines，也不写 data-no-timeline
   | 'truncate-meta' // SIL-06：宿主 trace 只留第一行（runtime 层执行）
   | 'empty-log' // SIL-06：清空 render 日志（runtime 层执行）
-  | 'hide-requests' // SIL-06：让访问日志不可读（runtime 层执行）
   | 'no-media-id' // SIL-04：媒体元素缺 id（G6-e 与 lint 各自独立发现）
 
 export interface HostInstance {
@@ -389,9 +388,9 @@ function bootstrap(
     '  console.info("__renderSdk:theme-guard-channel");',
     '  function comp(g) { var c = window[g]; return c && (c.default || c); }',
     // three 通道：适配器由 vendor/three-adapter.js 提供，先建再 mount（mount 需要 scene/camera/material）
-    '  var THREE_RT = window.__renderSdkThreeAdapter ? window.__renderSdkThreeAdapter.installThreeRuntime(window) : null;',
+    '  var THREE_RT = null;',
     // pixi 通道：适配器由 vendor/pixi-adapter.min.js 提供；安装失败只影响声明了 pixi 的实例（日志留原因）
-    '  var PIXI_RT = window.__renderSdkPixiAdapter ? window.__renderSdkPixiAdapter.installPixiRuntime(window) : null;',
+    '  var PIXI_RT = null;',
     // scene3d（模型描述构造）：必须在 three 之后 install；失败不吞，日志里留原因
     '  var SCENE3D = null;',
     '  if (window.__renderSdkScene3dVendor && window.__renderSdkScene3dVendor.install) {',
@@ -403,15 +402,7 @@ function bootstrap(
     '    var el = document.getElementById("__inst_" + n);',
     '    var c = comp(inst.g);',
     '    if (!c || !el) continue;',
-    '    var threeApi = null;',
-    '    if (inst.t && THREE_RT) {',
-    '      try { threeApi = THREE_RT.create(el, inst.t, CAMERA_POSES ? CAMERA_POSES(inst.s, inst.e) : null); } catch (err3) { console.error("three adapter failed", inst.p, err3 && err3.message); }',
-    '    }',
-    '    var pixiApi = null;',
-    '    if (inst.x && PIXI_RT) {',
-    '      try { pixiApi = PIXI_RT.create(el, inst.x); } catch (errP) { console.error("pixi adapter failed", inst.p, errP && errP.message); }',
-    '    }',
-    '    components[inst.p] = { c: c, el: el, state: __fgState(), inst: inst, threeApi: threeApi, pixiApi: pixiApi, ss: supersampleFor(inst.m), draws: 0, renders: 0, domNodes: {}, vectors: [], theme: guardTheme(THEME, inst.a, inst.p) };',
+    '    components[inst.p] = { c: c, el: el, state: __fgState(), inst: inst, threeApi: null, pixiApi: null, ss: supersampleFor(inst.m), draws: 0, renders: 0, domNodes: {}, vectors: [], theme: guardTheme(THEME, inst.a, inst.p) };',
     '  }',
     '  function threeExtras(o) {',
     '    if (!o.threeApi) return {}',
@@ -465,21 +456,17 @@ function bootstrap(
     '        window.__renderSdk.drawCounts[o.inst.p] = o.draws;',
     // 仅挂载的静态组件和托管矢量层可省略回调。显式提供的非函数仍应报告绘制失败。
     '        if (o.c.drawAt !== undefined || typeof o.c.mount !== "function") o.c.drawAt(ctxFor(o, f));',
-    '      } catch (err) { console.error("__renderSdk:draw-failed " + JSON.stringify({instance:k,component:o.inst.cid,frame:f,localFrame:f-o.inst.s,code:err && typeof err.code === "string" ? err.code : null,message:String((err && err.message) || err)})); }',
     // 盒体效果前提被违反时，这一帧不许出——静默空画面不能进成片。
     '      if (FATAL) throw FATAL;',
     // 位姿在组件 drawAt 之后、render 之前应用——声明的相机轨迹赢过组件自设的相机（压成一行，贴住宿主行数预算）。
     '      if (o.threeApi && CAMERA_TRACK) { var pz = CAMERA_TRACK[fk]; if (pz) { o.threeApi.camera.position.set(pz.position[0], pz.position[1], pz.position[2]); o.threeApi.camera.lookAt(pz.target[0], pz.target[1], pz.target[2]); if (typeof pz.fov === "number") { o.threeApi.camera.fov = pz.fov; o.threeApi.camera.updateProjectionMatrix(); } } }',
-    '      if (o.threeApi) {',
-    '        try { o.threeApi.render(f - o.inst.s); } catch (err4) { console.error("three render failed", k, err4 && err4.message); }',
-    '      }',
-    '      if (o.pixiApi) {',
-    '        try { o.pixiApi.render(f - o.inst.s); } catch (errP2) { console.error("pixi render failed", k, errP2 && errP2.message); }',
-    '      }',
+    '      if (o.threeApi) o.threeApi.render(f - o.inst.s);',
+    '      if (o.pixiApi) o.pixiApi.render(f - o.inst.s);',
+    '      } catch (err) { console.error("__renderSdk:draw-failed " + JSON.stringify({instance:k,component:o.inst.cid,frame:f,localFrame:f-o.inst.s,code:err && typeof err.code === "string" ? err.code : null,message:String((err && err.message) || err)})); throw err; }',
     '      if (o.threeApi || o.pixiApi) {',
     '        o.renders = window.__renderSdk.renderCounts[o.inst.p] || 0;',
     // DET-007 的观测通道：每帧一行，运行期只保留最后一条（draws 与 renders 必须相等）
-    '        console.info("__renderSdk:render-count " + JSON.stringify({ instance: o.inst.p, draws: o.draws, renders: o.renders }));',
+    '        console.info("__renderSdk:render-count " + JSON.stringify({ instance: o.inst.p, frame: f, draws: o.draws, renders: o.renders }));',
     '      }',
     '    }',
     '  }',
@@ -489,7 +476,11 @@ function bootstrap(
     '  console.info("__renderSdk:seed-channel");',
     '  function readSeed(inst){if(!inst.seedRead){inst.seedRead=true; console.info("__renderSdk:seed-read "+JSON.stringify({path:inst.p,seed:inst.seed}));} return inst.seed;}',
     '  function runMount(o2) {',
-    '    if (typeof o2.c.mount !== "function") return Promise.resolve();',
+    '    return Promise.resolve().then(function () {',
+    '    var inst = o2.inst;',
+    '    if (inst.t) { if(!THREE_RT) THREE_RT = window.__renderSdkThreeAdapter.installThreeRuntime(window); o2.threeApi = THREE_RT.create(o2.el, inst.t, CAMERA_POSES ? CAMERA_POSES(inst.s, inst.e) : null); }',
+    '    if (inst.x) { if(!PIXI_RT) PIXI_RT = window.__renderSdkPixiAdapter.installPixiRuntime(window); o2.pixiApi = PIXI_RT.create(o2.el, inst.x); }',
+    '    if (typeof o2.c.mount !== "function") return;',
     // fps 的唯一来源是计划（plan.fps）；烘焙要固定步长 dt = 1/fps，组件不应自己猜
     '    var extras = { get instanceSeed(){return readSeed(o2.inst)}, slots: o2.inst.slots, primitives: PRIMS, prim: PRIM_NS, fps: FPS, dom: __fgDomApi(o2.el, o2.domNodes),',
     '      rect: o2.inst.r || null, composition: { width: COMP_W, height: COMP_H }, raster: RASTER_API, authoring: AUTHORING_MOUNT,',
@@ -500,7 +491,7 @@ function bootstrap(
     '    var px = pixiExtras(o2);',
     '    for (var kp in px) extras[kp] = px[kp];',
     '    extras.asset = function (logicalPath) { return resolveAsset(o2.inst.cid, logicalPath, o2.inst.p); };',
-    '    return Promise.resolve().then(function () { return o2.c.mount(o2.state, extras); }).then(function () {}, function (err2) {',
+    '    return o2.c.mount(o2.state, extras); }).catch(function (err2) {',
     '      console.error("__renderSdk:mount-failed " + JSON.stringify({instance:o2.inst.p,component:o2.inst.cid,code:err2 && typeof err2.code === "string" ? err2.code : null,message:String((err2 && err2.message) || err2)}));',
     '      throw new Error("mount failed: " + o2.inst.p + ": " + String((err2 && err2.message) || err2));',
     '    });',

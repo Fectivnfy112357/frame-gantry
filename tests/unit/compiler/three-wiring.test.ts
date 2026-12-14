@@ -47,3 +47,50 @@ test('UT-THREE-07 纯 DOM 工程不注入 three vendor（3D 依赖按需加载�
   )
   assert.ok(html.includes('primitives: PRIMS'), 'ctx.primitives must expose the game vendor namespace')
 })
+
+test('适配器创建和绘制异常由宿主按实例、阶段和帧上报，失败不计入成功绘制', async () => {
+  const { html } = await compileFixture('three-24', 'three-failures')
+  const script = html.slice(html.lastIndexOf('<script>') + 8, html.lastIndexOf('</script>'))
+  const [instance] = JSON.parse(script.match(/var INSTANCES = (.*);/)![1]!)
+  for (const fail of ['create', 'render', 'none']) {
+    const log: string[] = []
+    const win = {
+      [instance.g]: { mount() {} },
+      __renderSdkPrimitives: { createPagePrimitives: () => ({ ns: {} }) },
+      __renderSdkThreeAdapter: {
+        installThreeRuntime: () => ({
+          create() {
+            if (fail === 'create') throw new Error('create failure')
+            return {
+              render() {
+                if (fail === 'render') throw new Error('render failure')
+              }
+            }
+          }
+        })
+      }
+    } as Record<string, unknown>
+    const record = (s: string) => log.push(s)
+    new Function('window', 'document', 'console', 'gsap', script)(
+      win,
+      { getElementById: () => ({ style: {} }) },
+      { info: record, error: record },
+      { timeline: () => ({ to() {} }) }
+    )
+    if (fail === 'none') {
+      await win.__ready
+      assert.ok(log.some((s) => s.includes('__renderSdk:render-count') && s.includes('"frame":0')))
+    } else {
+      await assert.rejects(win.__ready as Promise<unknown>, new RegExp(fail + ' failure'))
+      const prefix = '__renderSdk:' + (fail === 'create' ? 'mount' : 'draw') + '-failed '
+      const entry = JSON.parse(log.find((s) => s.startsWith(prefix))!.slice(prefix.length))
+      assert.equal(entry.instance, instance.p)
+      assert.equal(entry.component, instance.cid)
+      if (fail === 'render') assert.equal(entry.frame, 0)
+      assert.equal(
+        log.some((s) => s.includes('__renderSdk:render-count')),
+        false
+      )
+    }
+  }
+})

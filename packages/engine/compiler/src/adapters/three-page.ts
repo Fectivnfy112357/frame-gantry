@@ -21,6 +21,7 @@ interface Vec3 {
 }
 interface ThreeLike {
   WebGLRenderer: new (o: Record<string, unknown>) => {
+    getContext?(): WebGL2RenderingContext
     shadowMap: Record<string, unknown>
     setPixelRatio(v: number): void
     setSize(w: number, h: number, updateStyle: boolean): void
@@ -400,6 +401,19 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       alpha: cfg.captureAlpha === true,
       preserveDrawingBuffer: true
     })
+    const gl = renderer.getContext?.()
+    if (gl) {
+      const info = gl.getExtension('WEBGL_debug_renderer_info')
+      win.console.info(
+        '__renderSdk:graphics ' +
+          JSON.stringify({
+            instance: cfg.instancePath,
+            renderer: info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : '',
+            vendor: info ? gl.getParameter(info.UNMASKED_VENDOR_WEBGL) : '',
+            version: gl.getParameter(gl.VERSION)
+          })
+      )
+    }
     renderer.setPixelRatio(1)
     renderer.setSize(cfg.width, cfg.height, false)
     // 合成趟自己映射（离屏 target 里的材质若再被 renderer 映射一次就成了两次）；
@@ -847,6 +861,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         )
       },
       render(frameIndex?: number) {
+        if (gl?.isContextLost()) throw new Error('E_GRAPHICS_CONTEXT_LOST: ' + cfg.instancePath)
         for (const update of updates) update(frameIndex ?? 0)
         frames++
         const f = typeof frameIndex === 'number' ? frameIndex : frames
