@@ -60,7 +60,14 @@ export interface GateContext {
     /** 区域内单像素最大亮度（0–255） */
     maxPixelLuma?: number
   }>
-  fingerprint?: RenderFingerprint
+  /** 发布核对只需本次退出与环境记录，避免保留整段日志和帧表。 */
+  capture?: Pick<FrameStageResult, 'renderEnv' | 'exitCode' | 'signal' | 'killed' | 'authoringDegraded'> & {
+    frameCount: number
+    variantSelections?: RenderFingerprint['variantSelections']
+  }
+  fingerprint?: Partial<RenderFingerprint>
+  /** 发布审计对照实际激活的检查集合，不改写待核对计划本身。 */
+  requiredGateIds?: GateId[]
   renderMeta?: RenderMetaEvent[]
   faultInjection?: { dropFlags: string[] }
   root: string

@@ -1,7 +1,51 @@
 import { isDeepStrictEqual } from 'node:util'
-import { NON_PASS_STATUSES, waiverIsCurrent } from '@framegantry/schema'
+import {
+  FINGERPRINT_FIELDS,
+  NON_PASS_STATUSES,
+  waiverIsCurrent,
+  digestOf,
+  fingerprintPlanDigest,
+  type RenderFingerprint
+} from '@framegantry/schema'
 import { STAGE_GATE_IDS, makeVerdict } from '../index.ts'
 import type { Gate, GateContext } from '../index.ts'
+
+/** 从当前输入与实际捕获提取证据，不用本机猜测缺失的设备、版本或降级记录。 */
+export function observedFingerprint(ctx: GateContext): Partial<RenderFingerprint> {
+  const { plan, artifact, capture } = ctx
+  const env = capture?.renderEnv
+  return {
+    projectDigest: digestOf(ctx.project),
+    planDigest: fingerprintPlanDigest(plan),
+    ...(artifact ? { themeDigest: digestOf(artifact.themeResolved) } : {}),
+    registryDigest: digestOf(plan.components.map((c) => [c.instancePath, c.manifestDigest])),
+    moduleDigest: digestOf(plan.components.map((c) => [c.instancePath, c.moduleDigest])),
+    assetDigest: digestOf(plan.assets),
+    sdkVersion: plan.sdkVersion,
+    width: plan.outputWidth,
+    height: plan.outputHeight,
+    fps: plan.fps,
+    durationFrames: plan.durationFrames,
+    seed: plan.seed,
+    renderMode: plan.renderMode,
+    thresholds: plan.thresholds,
+    ...(env
+      ? {
+          hostFramesVersion: env.hostFramesVersion,
+          chromeVersion: env.chromeVersion,
+          chromeFlagsBackend: env.chromeFlagsBackend,
+          hostDerivedFlags: env.hostDerivedFlags,
+          rasterBackend: env.rasterBackend,
+          captureModeActual: env.captureModeActual,
+          workers: env.workers,
+          ...(env.ffmpegVersion ? { ffmpegVersion: env.ffmpegVersion } : {}),
+          ...(env.ffprobeVersion ? { ffprobeVersion: env.ffprobeVersion } : {})
+        }
+      : {}),
+    ...(capture?.variantSelections ? { variantSelections: capture.variantSelections } : {}),
+    ...(capture?.authoringDegraded ? { authoringDegraded: capture.authoringDegraded } : {})
+  }
+}
 
 /**
  * 交付证据：交付一致性与留痕（判据 1–7，逐条都有对应 verdict）。
@@ -26,43 +70,73 @@ export const deliveryEvidenceGate: Gate = {
 
     // (1) 跳门检测
     const skippedByBlock = new Set(ctx.skippedByBlock ?? [])
-    const declared = ctx.plan.gates
+    const declared = ctx.requiredGateIds ?? ctx.plan.gates
     const fp = ctx.fingerprint
     const executed = new Set(prior.map((v) => v.gateId))
     const conflicts: string[] = []
+    const missing: string[] = []
     if (fp) {
-      if (fp.entry !== 'full' || (ctx.entry !== undefined && fp.entry !== ctx.entry)) conflicts.push('entry')
-      if (fp.status !== 'qualified' && fp.status !== 'unverified') conflicts.push('status')
+      const observed = observedFingerprint(ctx)
+      for (const field of FINGERPRINT_FIELDS) {
+        const value = fp[field]
+        if (value === undefined && field === 'skippedByBlock') continue
+        if (
+          value === undefined ||
+          (value === null && field !== 'baselineId' && field !== 'baselineSource') ||
+          (typeof value === 'string' && (!value.trim() || value === 'unknown'))
+        )
+          missing.push(field)
+        else if (observed[field] !== undefined && !isDeepStrictEqual(observed[field], value)) conflicts.push(field)
+      }
+      if (!ctx.capture?.renderEnv) missing.push('capture.renderEnv')
+      else if (
+        ctx.capture.exitCode !== 0 ||
+        ctx.capture.signal ||
+        ctx.capture.killed ||
+        ctx.capture.frameCount !== ctx.plan.durationFrames
+      )
+        conflicts.push('capture')
+      if (fp.entry !== undefined && (fp.entry !== 'full' || (ctx.entry !== undefined && fp.entry !== ctx.entry)))
+        conflicts.push('entry')
+      if (fp.status !== undefined && fp.status !== 'qualified' && fp.status !== 'unverified') conflicts.push('status')
       if (
-        !Array.isArray(fp.gatesExecuted) ||
-        !isDeepStrictEqual(new Set(fp.gatesExecuted.filter((id) => id !== 'G31')), executed)
+        fp.gatesExecuted !== undefined &&
+        (!Array.isArray(fp.gatesExecuted) ||
+          !isDeepStrictEqual(new Set(fp.gatesExecuted.filter((id) => id !== 'G31')), executed))
       )
         conflicts.push('gatesExecuted')
-      if (!Array.isArray(fp.forcedGates) || !isDeepStrictEqual(fp.forcedGates, forced)) conflicts.push('forcedGates')
-      if (!Array.isArray(fp.waivers) || !isDeepStrictEqual(fp.waivers, ctx.overrides.waivers)) conflicts.push('waivers')
-      if (fp.envDriftAllowed !== envDrift) conflicts.push('envDriftAllowed')
+      if (fp.forcedGates !== undefined && !isDeepStrictEqual(fp.forcedGates, forced)) conflicts.push('forcedGates')
+      if (fp.waivers !== undefined && !isDeepStrictEqual(fp.waivers, ctx.overrides.waivers)) conflicts.push('waivers')
+      if (fp.envDriftAllowed !== undefined && fp.envDriftAllowed !== envDrift) conflicts.push('envDriftAllowed')
       if (
         !Array.isArray(fp.skippedByBlock ?? []) ||
         !isDeepStrictEqual(new Set(fp.skippedByBlock ?? []), skippedByBlock)
       )
         conflicts.push('skippedByBlock')
     }
-    if (!fp || conflicts.length)
+    if (!fp || conflicts.length || missing.length)
       out.push(
         makeVerdict({
           gateId: 'G31',
           ruleId: 'G31/DELIVER-NEEDS-EVIDENCE',
           stage: 'PUB',
-          status: fp ? 'block' : 'needs-evidence',
+          status: conflicts.length ? 'block' : 'needs-evidence',
           objectKind: 'project',
           objectId: ctx.plan.compositionId,
           field: 'fingerprint',
-          current: fp ? 'inconsistent: ' + conflicts.join(',') : 'absent',
+          current: !fp
+            ? 'absent'
+            : [
+                conflicts.length && 'inconsistent: ' + conflicts.join(','),
+                missing.length && 'missing: ' + missing.join(',')
+              ]
+                .filter(Boolean)
+                .join(' / '),
           limit: 'full execution fingerprint consistent with verdicts and overrides',
           remediation: 'supply the fingerprint from this full run and reconcile conflicting execution records',
           evidence: 'fingerprint.json',
           inputTrust: ['S', 'B'],
-          semantic: fp ? 'F1' : 'F2'
+          semantic: conflicts.length ? 'F1' : 'F2'
         })
       )
     const order = Object.keys(STAGE_GATE_IDS)

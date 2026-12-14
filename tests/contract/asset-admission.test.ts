@@ -3,6 +3,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { sha256Hex } from '../../packages/engine/schema/src/digest.ts'
+import { collectVariantSelections } from '@framegantry/schema'
 import { planAssets } from '../../packages/engine/compiler/src/assets.ts'
 import type { RenderPlan } from '../../packages/engine/schema/src/index.ts'
 
@@ -132,4 +133,23 @@ test('CT 素材：哈希/缺失/字节数锁定，脚本与扩展名越界在规
     () => planAssets(planOf([entry('assets/a.gltf', gltf, 'model')]), { 'shot.assets': dir5 }),
     /E_ASSET_UNSUPPORTED/
   )
+})
+
+test('资产字节保留显式变体与默认选择，非法选择不写成空集合', () => {
+  function asset(select: string) {
+    const body = Buffer.from(
+      JSON.stringify({
+        id: 'vehicle',
+        variants: { paint: { options: ['red', 'green'], select }, trim: { options: ['black'] } }
+      })
+    )
+    const path = 'assets/car.json'
+    const dir = makeDir('variants', { [path]: body })
+    return planAssets(planOf([entry(path, body, 'model-doc')]), { 'shot.assets': dir })[0]!
+  }
+  assert.deepEqual(collectVariantSelections([asset('green').variantDoc!]), {
+    'vehicle#paint': 'green',
+    'vehicle#trim': 'black'
+  })
+  assert.throws(() => asset('blue'), /E_ASSET_DOCUMENT/)
 })

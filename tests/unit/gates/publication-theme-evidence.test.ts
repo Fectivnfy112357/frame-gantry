@@ -465,3 +465,13 @@ test('GT-G25-STALE 同一版本源码变更后 G25 与 G29 拒绝旧报告', () 
   for (const run of publish.contractTests[0]!.runs) run.moduleDigest = '0'.repeat(64)
   assert.ok(has(run25(c, { publish }), 'G25/PUB-CONTRACT-COVERAGE', 'needs-evidence'))
 })
+
+test('发布时空的或无关的组件构建输入不能证明宿主依赖未被内联', () => {
+  const c = mkCase('bundle-proof', { indexMode: 'good' })
+  const publish = { ...publishAll(), contractTests: samplePublish(c.dir).contractTests }
+  for (const bundleInputs of [{}, { 'shot.x@1.0.0': [] }, { 'shot.other@1.0.0': ['src/index.ts'] }]) {
+    const vs = run25(c, { publish: { ...publish, bundleInputs } })
+    assert.ok(has(vs, 'G25/PUB-AUDIT-INPUT-MISSING', 'needs-evidence'))
+    assert.ok(!has(vs, 'G25/PUB-OK', 'pass'))
+  }
+})

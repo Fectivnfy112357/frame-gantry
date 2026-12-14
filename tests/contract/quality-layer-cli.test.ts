@@ -150,6 +150,9 @@ test('CT-LAYER-CLI-03 装配入口读取随包字体并给出调色后帧目录'
   assert.equal(result.status, 12, dir + ' ' + result.stderr + result.stdout.slice(-1400))
   const payload = JSON.parse(result.stdout)
   assert.equal(payload.frames, 4)
+  const fingerprint = JSON.parse(readFileSync(join(out, 'fingerprint.json'), 'utf8'))
+  assert.match(fingerprint.fontDigest, /^[a-f0-9]{64}$/)
+  assert.equal(fingerprint.entry, 'render')
   const fonts = JSON.parse(readFileSync(join(out, 'probe.json'), 'utf8')).fonts.families
   assert.ok(
     fonts.some(

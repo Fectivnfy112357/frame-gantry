@@ -1,3 +1,4 @@
+import { deliveryFixture } from '../helpers/publication.ts'
 import { auditPublication } from '@framegantry/sdk'
 import { applyFailureHint } from '@framegantry/gates'
 import { DENY_LOG_PATTERNS, scanLogPatterns } from '@framegantry/runtime'
@@ -575,14 +576,7 @@ test('GR-G31-02 全部门执行且无非 pass → pass', () => {
   const f = fx('delivery-evidence/must-pass/ok.json')
   const vs = deliveryEvidenceGate.run(
     base({
-      fingerprint: {
-        entry: 'full',
-        status: 'qualified',
-        gatesExecuted: f.executed,
-        forcedGates: [],
-        waivers: [],
-        envDriftAllowed: false
-      },
+      ...deliveryFixture(plan({ gates: f.planGates }), base().project),
       stage: 'PUB',
       plan: plan({ gates: f.planGates }),
       priorVerdicts: f.executed.map((g: string) => ({
@@ -594,7 +588,10 @@ test('GR-G31-02 全部门执行且无非 pass → pass', () => {
       skippedByBlock: f.skippedByBlock
     })
   ) as GateVerdict[]
-  assert.ok(clean(vs), JSON.stringify(vs))
+  assert.deepEqual(
+    vs.map((v) => [v.ruleId, v.status]),
+    [['G31/DELIVER-OK', 'pass']]
+  )
 })
 
 test('GT-G17-08 色彩元数据不符 → block（tests/fixtures/gates/media-integrity/must-fail）', () => {

@@ -1,6 +1,6 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { RefuseError, sha256Hex } from '@framegantry/schema'
+import { RefuseError, sha256Hex, variantsSchema, type VariantBearingDoc } from '@framegantry/schema'
 import { assertAssetUsable } from './asset-support.ts'
 import type { AssetFile, AssetKind, RenderPlan } from '@framegantry/schema'
 
@@ -15,6 +15,7 @@ import type { AssetFile, AssetKind, RenderPlan } from '@framegantry/schema'
  * 失败不静默（缺失/哈希不符/尺寸不符都在渲染前阻断，不允许「少一张贴图渲染成白模」）。
  */
 export interface PlannedAsset {
+  variantDoc?: VariantBearingDoc
   componentId: string
   /** manifest 里写的相对路径（例如 assets/model.glb），同时是 引用闭包 的声明键 */
   logicalPath: string
@@ -83,7 +84,21 @@ export function planAssets(
     }
     // 支持表与脚本判据：不支持的 kind / 带脚本的数据资产在这里就拒，不等到浏览器执行
     assertAssetUsable({ kind: a.kind, logicalPath: a.logicalPath, bytes: buf })
+    let variantDoc: VariantBearingDoc | undefined
+    if (['model-doc', 'scene', 'character', 'timeline', 'camera-plan', 'animation'].includes(a.kind)) {
+      let doc
+      try {
+        doc = JSON.parse(buf.toString('utf8'))
+      } catch (error) {
+        refuse('E_ASSET_DOCUMENT', a.logicalPath, String(error), ['supply a JSON document'])
+      }
+      const variants = variantsSchema.safeParse(doc?.variants === undefined ? {} : doc.variants)
+      if (!variants.success)
+        refuse('E_ASSET_DOCUMENT', a.logicalPath, variants.error.message, ['correct the variant options and selection'])
+      variantDoc = { kind: a.kind, id: doc?.id, variants: variants.data }
+    }
     out.push({
+      ...(variantDoc ? { variantDoc } : {}),
       componentId: a.componentId,
       logicalPath: a.logicalPath,
       kind: a.kind,

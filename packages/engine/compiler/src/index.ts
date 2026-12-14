@@ -1,7 +1,7 @@
 import { realpathSync, mkdirSync, writeFileSync, copyFileSync, existsSync, readFileSync } from 'node:fs'
 import { dirname, join, basename } from 'node:path'
 import { createRequire } from 'node:module'
-import { sha256Hex, manifestKey, digestOf } from '@framegantry/schema'
+import { sha256Hex, manifestKey, digestOf, collectVariantSelections } from '@framegantry/schema'
 import type {
   BuildArtifact,
   RenderPlan,
@@ -199,6 +199,8 @@ function installedPackageRoot(toolchainRoot: string, packageName: string): strin
 /** 侧通道：不写进 BuildArtifact（冻结契约），只供 G25⑦ 的发布审计取证。 */
 export interface CompileSideChannel {
   bundleInputs: Record<string, string[]>
+  variantSelections?: Record<string, string>
+  fontDigest?: string
 }
 
 /**
@@ -317,6 +319,10 @@ export async function compilePlan(
 
   // 资产先规划与校验：缺资产/哈希不符在渲染前 Refuse，不进入「渲一半」。
   const plannedAssets = planAssets(plan, opts.componentDirs)
+  if (side)
+    side.variantSelections = collectVariantSelections(
+      plannedAssets.flatMap((a) => (a.variantDoc ? [a.variantDoc] : []))
+    )
   const assetFiles = copyAssets(workDir, plannedAssets)
   const assetMap = assetMapOf(plannedAssets)
   const preloadAssets = requiredAssetUrls(plannedAssets)
@@ -544,6 +550,7 @@ export async function compilePlan(
     ? opts.repoRoot
     : toolchainRoot
   const fontResult = emitFontFaces(opts.theme, opts.themeId, fontRoot, workDir, opts.themeFonts, declaredTexts)
+  if (side) side.fontDigest = fontResult.fontDigest
   const themeCss = (opts.themeCss ?? themeToCss(opts.theme)) + (fontResult.css ? '\n' + fontResult.css : '')
   const mediaList = (plan as unknown as { mediaTracks?: Array<{ src: string; role: string }> }).mediaTracks ?? []
   const media = mediaList.map((m, i) => {
@@ -777,11 +784,12 @@ export function emitFontFaces(
   workDir: string,
   fonts?: Array<{ family: string; src: string; weight?: string; style?: string }>,
   declaredTexts: readonly string[] = []
-): { css: string; facts: FontFactForPage[] } {
+): { css: string; facts: FontFactForPage[]; fontDigest?: string } {
   if (!fonts || fonts.length === 0) return { css: '', facts: [] }
   mkdirSync(join(workDir, 'assets'), { recursive: true })
   const lines: string[] = []
   const facts: FontFactForPage[] = []
+  const hashes: string[] = []
   const themeDir = join(repoRoot, 'components/themes', themeId)
   for (const f of fonts) {
     const src = join(themeDir, f.src)
@@ -811,10 +819,12 @@ export function emitFontFaces(
     // 许可仍不在引擎判定范围——这里只判「这份字节能不能当字体加载」。
     if (!realpathSync(src).startsWith(realpathSync(themeDir) + '/'))
       throw new Error('E_FONT_PATH: font symlink escapes theme')
-    assertAssetUsable({ kind: 'font', logicalPath: f.src, bytes: readFileSync(src) })
+    const bytes = readFileSync(src)
+    assertAssetUsable({ kind: 'font', logicalPath: f.src, bytes })
+    hashes.push(sha256Hex(bytes))
     // 字形覆盖：读字体自己的 cmap 判**声明文本**。这是编译期能证明的那一半；
     // 运行期那一半在页面里对**实际渲染出来的文本**再判一次（见 font-ready.ts）。
-    const parsed = readFontFacts(src)
+    const parsed = readFontFacts(src, bytes)
     // 多字面主题必须按实际文本节点选择字体，不能要求每个字面都覆盖全部槽位。
     for (const text of fonts.length === 1 ? declaredTexts : []) {
       for (const ch of text) {
@@ -857,7 +867,7 @@ export function emitFontFaces(
       ranges: parsed.ranges
     })
   }
-  return { css: lines.join('\n'), facts }
+  return { css: lines.join('\n'), facts, fontDigest: digestOf({ fonts, hashes }) }
 }
 
 export function cssVarName(token: string): string {

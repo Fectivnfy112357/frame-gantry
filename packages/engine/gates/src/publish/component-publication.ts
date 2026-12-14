@@ -453,7 +453,13 @@ export const componentPublicationGate: Gate = {
 
     // ⑦ 组件包内联宿主类依赖
     const bundleInputs = ctx.publish?.bundleInputs
-    if (!bundleInputs) {
+    const missingBundles = entries.filter(([key]) => {
+      const paths = bundleInputs?.[key]
+      return (
+        !Array.isArray(paths) || paths.length === 0 || paths.some((path) => typeof path !== 'string' || !path.trim())
+      )
+    })
+    if (missingBundles.length) {
       out.push(
         makeVerdict({
           gateId: 'G25',
@@ -462,7 +468,7 @@ export const componentPublicationGate: Gate = {
           objectKind: 'project',
           objectId: ctx.plan.compositionId,
           field: 'bundleInputs',
-          current: 'no esbuild metafile inputs',
+          current: 'missing esbuild inputs for ' + missingBundles.map(([key]) => key).join(', '),
           limit: 'per-component bundle inputs',
           remediation: 'collect bundle inputs (esbuild metafile) during the publish audit',
           evidence: 'out/bundle-inputs.json',
@@ -471,9 +477,13 @@ export const componentPublicationGate: Gate = {
           semantic: 'F2'
         })
       )
-    } else {
+    }
+    if (bundleInputs) {
       for (const [key, inputs] of Object.entries(bundleInputs)) {
-        const host = inputs.filter((p) => HOST_PACKAGES.some((h) => p.includes('node_modules/' + h + '/')))
+        if (!Array.isArray(inputs)) continue
+        const host = inputs.filter(
+          (p) => typeof p === 'string' && HOST_PACKAGES.some((h) => p.includes('node_modules/' + h + '/'))
+        )
         if (host.length === 0) continue
         out.push(
           makeVerdict({

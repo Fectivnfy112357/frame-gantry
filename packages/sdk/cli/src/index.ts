@@ -144,6 +144,7 @@ async function main(argv: string[]): Promise<void> {
   const payload = {
     entry: 'assembly',
     ...result,
+    capture: undefined,
     isolatePath: quality.isolatePath,
     requested: cmd,
     credentialDigest: compiled.credentialDigest,

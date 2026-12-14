@@ -34,6 +34,7 @@ SDK 新增 `illustrate` 输出 PNG。Pixi 组件挂载时用 `authoring.solve.il
 
 ### 质量与证据
 
+- 安装包包含 `describe()` 查询需要的创作目录与文档 schema。开发运行写入已观测的指纹数据，发布审计核对原始计划与捕获环境。`runAssembly` 拒绝未知运行参数及非法输出格式。
 - `--quality` 提供项目预算、实例隔离、颜色、音轨和网点设置。字段见 [项目质量参数](thresholds.md)。
 - 同一组件的不同实例独立统计颜色，探针按实际声明的字体族检查加载状态。组件声明与执行记录冲突会阻断，失败时保留已有检查结论。
 - `verdicts.json` 记录检查明细。发布审计单独调用 `auditPublication`，按阶段与编号核对证据。更新组件后用 `npm run registry:contracts` 生成双主题、双内容对照。

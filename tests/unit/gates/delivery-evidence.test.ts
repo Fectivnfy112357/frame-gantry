@@ -1,3 +1,4 @@
+import { deliveryFixture } from '../../helpers/publication.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { deliveryEvidenceGate } from '@framegantry/gates/publish/delivery-evidence'
@@ -181,18 +182,12 @@ test('GT-G31-08 entry=render 的产物被拒', () => {
   assert.ok(has(vs, 'G31/DELIVER-ENTRY-RENDER'))
 })
 
-const deliveryFingerprint = {
-  entry: 'full',
-  status: 'qualified',
-  gatesExecuted: ['G1', 'G2', 'G25'],
-  forcedGates: [],
-  waivers: [],
-  envDriftAllowed: false
-}
+const { fingerprint: deliveryFingerprint, capture } = deliveryFixture(plan() as never, { id: 'x' })
 test('GR-G31-02 全绿的交付产物通过', () => {
   const vs = run(
     ctx({
       fingerprint: deliveryFingerprint,
+      capture,
       priorVerdicts: [
         { stage: 'A', gateId: 'G1', ruleId: 'G1/A', status: 'pass' },
         { stage: 'A', gateId: 'G2', ruleId: 'G2/A', status: 'pass' },
@@ -252,4 +247,29 @@ test('豁免截止版本包含当前版本，非法版本不得放行', () => {
     const vs = run(ctx({ overrides: { forced: [], waivers, envDrift: false } }))
     assert.equal(has(vs, 'G31/DELIVER-WAIVER-INVALID'), expiresAtVersion !== '0.1.0')
   }
+})
+
+test('交付指纹必须核对实际计划、进程结果与设备，缺失和冲突分开记录', () => {
+  const priorVerdicts = deliveryFingerprint.gatesExecuted.map((gateId) => ({
+    gateId,
+    stage: gateId === 'G25' ? 'PUB' : 'A',
+    status: 'pass'
+  }))
+  const check = (over: Record<string, unknown>) =>
+    run(ctx({ priorVerdicts, fingerprint: deliveryFingerprint, capture, ...over })).find(
+      (v) => v.ruleId === 'G31/DELIVER-NEEDS-EVIDENCE'
+    )?.status
+  for (const changes of [
+    { planDigest: 'wrong' },
+    { width: 1 },
+    { workers: 2 },
+    { rasterBackend: 'chrome-swiftshader' },
+    { seed: 9 },
+    { captureModeActual: 'beginframe' }
+  ]) {
+    assert.equal(check({ fingerprint: { ...deliveryFingerprint, ...changes } }), 'block')
+  }
+  assert.equal(check({ capture: { ...capture, exitCode: 1 } }), 'block')
+  assert.equal(check({ capture: undefined }), 'needs-evidence')
+  assert.equal(check({ fingerprint: { ...deliveryFingerprint, planDigest: undefined } }), 'needs-evidence')
 })

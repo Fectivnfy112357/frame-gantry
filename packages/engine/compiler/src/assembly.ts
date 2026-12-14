@@ -30,7 +30,7 @@ import type {
 } from '@framegantry/schema'
 import { ComponentIndex, inputViolation, resolveComposition, resolveAssembly } from '@framegantry/registry'
 import type { AssemblyResolution, ResolvedComposition } from '@framegantry/registry'
-import { compilePlan } from './index.ts'
+import { compilePlan, type CompileSideChannel } from './index.ts'
 import { resolveTheme } from './theme-resolve.ts'
 import { buildDeclaredStructure } from './structure-record.ts'
 import type { SolvableCameraPlan } from './structure-record.ts'
@@ -659,7 +659,7 @@ export interface AssemblyCompileOptions {
   subframe?: boolean
 }
 
-export interface AssemblyCompileResult {
+export interface AssemblyCompileResult extends CompileSideChannel {
   fontFamilies: string[]
   quality: ProjectQuality
   timeline: TimelineNode[]
@@ -791,6 +791,7 @@ export async function compileAssembly(input: unknown, opts: AssemblyCompileOptio
     if (region.expect.kind === 'ramp' && !quality.colors?.[key]?.axis) refuseQuality('missing ramp axis ' + key)
   }
   const responseTrack = sampleResponses(interpreted.responses)
+  const side: CompileSideChannel = { bundleInputs: {} }
   const artifact = await compilePlan(
     resolved.plan,
     resolved.instances,
@@ -818,7 +819,7 @@ export async function compileAssembly(input: unknown, opts: AssemblyCompileOptio
       ...(responseTrack ? { responseTrack: responseTrack.byInstance } : {}),
       subframe: opts.subframe
     },
-    { bundleInputs: {} }
+    side
   )
   for (const c of resolved.plan.components) {
     const entry = artifact.componentClosure.find((e) => e.id === c.id && e.version === c.version)
@@ -845,6 +846,7 @@ export async function compileAssembly(input: unknown, opts: AssemblyCompileOptio
 
   return {
     doc,
+    ...side,
     fontFamilies: [...new Set(themeFonts?.map((f) => f.family))],
     quality,
     timeline,

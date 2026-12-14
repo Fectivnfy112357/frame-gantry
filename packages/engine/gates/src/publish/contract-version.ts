@@ -294,14 +294,10 @@ export const contractVersionGate: Gate = {
           ruleId: 'G30/PUB-OK',
           status: 'pass',
           objectKind: 'contract',
-          objectId: 'plan/manifest/project',
-          field: 'planVersion/schemaVersion/manifestVersion',
+          objectId: CONTRACTS.join('/'),
+          field: 'planVersion/manifestVersion/schemaVersion/fingerprintVersion',
           current:
-            PLAN_VERSION +
-            '/' +
-            CONTRACT_VERSIONS.project +
-            '/' +
-            CONTRACT_VERSIONS.manifest +
+            CONTRACTS.map((name) => CONTRACT_VERSIONS[name]).join('/') +
             ' consistent with snapshots, docs and package.json',
           limit: 'current snapshots and matching schema fields',
           evidence: 'packages/engine/schema/contracts',

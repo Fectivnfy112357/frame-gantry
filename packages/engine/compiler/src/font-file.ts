@@ -284,8 +284,7 @@ function advancesOf(
 }
 
 /** 读一份字体文件的事实。格式不认识就具名拒绝，不做「猜一个近似」。 */
-export function readFontFacts(file: string | URL): FontFacts {
-  const b = readFileSync(file)
+export function readFontFacts(file: string | URL, b = readFileSync(file)): FontFacts {
   let tables: Tables
   let format: FontFormat
   let transformed = false

@@ -1,13 +1,15 @@
 import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { AssemblyCompileResult } from '@framegantry/compiler'
+import { supersampleEnabled, type AssemblyCompileResult } from '@framegantry/compiler'
+import { authoring } from '@framegantry/authoring'
+import { observedFingerprint } from '@framegantry/gates/publish/delivery-evidence'
 import { componentIntegrityGate } from '@framegantry/gates/pre/component-integrity'
 import { audioQualityGate } from '@framegantry/gates/post/audio-quality'
 import { fontFailure } from '@framegantry/gates/mid/render-log'
 import { frameIntegrityGate } from '@framegantry/gates/mid/frame-integrity'
 import { registerAllGates } from '@framegantry/gates/all'
 import { makeVerdict, applyFailureHint, activeGateIds, runGates, type GateContext } from '@framegantry/gates'
-import type { AudioMeasurement, GateVerdict } from '@framegantry/schema'
+import type { AudioMeasurement, GateVerdict, RenderFingerprint } from '@framegantry/schema'
 import { buildHyperframesArgv, loadedModules, planSegments, probePage } from '@framegantry/runtime'
 import {
   regionSampleKey,
@@ -20,7 +22,7 @@ import {
   scanSequence,
   validateOutput
 } from '@framegantry/validator'
-import { encodeFrames } from '@framegantry/postprocess'
+import { encodeFrames, toolVersion } from '@framegantry/postprocess'
 import { renderArtifact } from './assembly-render.ts'
 
 export class QualityError extends Error {
@@ -61,9 +63,9 @@ function assemblyContext(compiled: AssemblyCompileResult, argv: string[], envDri
   }
 }
 
-export async function auditPublication(ctx: Omit<GateContext, 'stage'>) {
+export async function auditPublication(ctx: Omit<GateContext, 'stage' | 'requiredGateIds'>) {
   registerAllGates()
-  return runGates('PUB', { ...ctx, plan: { ...ctx.plan, gates: activeGateIds() }, stage: 'PUB' })
+  return runGates('PUB', { ...ctx, requiredGateIds: activeGateIds(), stage: 'PUB' })
 }
 
 export async function runAssembly(
@@ -84,17 +86,30 @@ export async function runAssembly(
   let outFile: string | undefined
   let framesDir: string | undefined
   const { quality, root, toolchainRoot, outDir } = compiled
-  const { format = 'png-sequence', workers = 1, envDrift = false, preflight = false, check = false } = options
+  const {
+    format = 'png-sequence',
+    workers = 1,
+    envDrift = false,
+    preflight = false,
+    check = false,
+    segmentFrames,
+    resume,
+    totalTimeoutMs,
+    stallGapMs,
+    ...unknown
+  } = options
   let audio: AudioMeasurement | null = null
   const reusedSegments: number[] = []
   const colors: Array<{ key: string; instancePath: string } & ProjectColorResult> = []
   const verdicts: GateVerdict[] = []
+  let execution: GateContext | undefined
   const blocked = () => verdicts.some((v) => v.status === 'block')
   function result() {
     return {
       frames,
       framesDir,
       reusedSegments,
+      capture: execution?.capture,
       outFile,
       colors,
       audio,
@@ -105,10 +120,14 @@ export async function runAssembly(
     }
   }
   try {
+    if (Object.keys(unknown).length)
+      throw new QualityError(11, 'unsupported option: ' + Object.keys(unknown).join(', '))
+    if (format !== 'mp4' && format !== 'png-sequence') throw new QualityError(11, 'invalid format')
+    if ([check, preflight, envDrift].some((v) => typeof v !== 'boolean'))
+      throw new QualityError(11, 'check, preflight and envDrift must be booleans')
     if (quality.audio && format !== 'mp4') throw new QualityError(11, 'audio requires MP4')
     if (quality.isolatePath && format !== 'png-sequence') throw new QualityError(11, 'isolation requires PNG')
 
-    const { segmentFrames, resume, totalTimeoutMs, stallGapMs } = options
     for (const [key, value] of Object.entries({ segmentFrames, totalTimeoutMs, stallGapMs })) {
       if (value !== undefined && (!Number.isSafeInteger(value) || value < 1))
         throw new QualityError(11, key + ' must be a positive integer')
@@ -126,6 +145,7 @@ export async function runAssembly(
       envDrift: envDrift
     })
     const context = assemblyContext(compiled, argvOut, envDrift)
+    execution = context
     const thresholds = {
       ...compiled.plan.thresholds,
       ...(totalTimeoutMs ? { totalTimeoutMs } : {}),
@@ -173,6 +193,16 @@ export async function runAssembly(
       const modules = loadedModules(log)
       context.loadedModules = modules
       context.frameStage = rendered.first
+      const { renderEnv, exitCode, signal, killed, authoringDegraded } = rendered.first
+      context.capture = {
+        renderEnv,
+        exitCode,
+        signal,
+        killed,
+        authoringDegraded,
+        frameCount: rendered.first.frames.count,
+        variantSelections: compiled.variantSelections
+      }
       if (rendered.first.themeViolations) context.themeViolations = rendered.first.themeViolations
       context.renderMeta = rendered.first.metaEvents
       if (log.includes('__renderSdk:seed-channel'))
@@ -283,6 +313,11 @@ export async function runAssembly(
             : compiled.plan.encodeSpec,
           durationFrames: frames
         })
+        if (check) {
+          const [ffmpegVersion, ffprobeVersion] = await Promise.all([toolVersion('ffmpeg'), toolVersion('ffprobe')])
+          if (ffmpegVersion) renderEnv.ffmpegVersion = ffmpegVersion
+          if (ffprobeVersion) renderEnv.ffprobeVersion = ffprobeVersion
+        }
         if (encoded.probe) context.media = { path: outFile, probe: encoded.probe, audio: encoded.audio ?? null }
         if (quality.audio) {
           audio = encoded.audio ?? null
@@ -306,6 +341,22 @@ export async function runAssembly(
     }
     return result()
   } finally {
+    // 开发入口只记已发生的运行；捕获失败也要覆盖同一目录里上一次的证据。
+    const fingerprint: Partial<RenderFingerprint> = {
+      ...(execution ? observedFingerprint(execution) : {}),
+      entry: preflight ? 'preflight' : 'render',
+      status: 'unverified',
+      ...(compiled.fontDigest ? { fontDigest: compiled.fontDigest } : {}),
+      gatesExecuted: [...new Set(verdicts.map((v) => v.gateId))],
+      forcedGates: [],
+      waivers: [],
+      envDriftAllowed: envDrift,
+      supersample: supersampleEnabled(compiled.plan.components.map((c) => c.modality)),
+      authoringVersion: authoring.meta.solverVersion,
+      segmentParallelism: 1,
+      ...(compiled.plan.reproStrategy === 'none' ? { baselineId: null, baselineSource: null } : {})
+    }
+    writeFileSync(join(outDir, 'fingerprint.json'), JSON.stringify(fingerprint, null, 2) + '\n')
     writeFileSync(join(outDir, 'verdicts.json'), JSON.stringify(verdicts, null, 2) + '\n')
   }
 }
