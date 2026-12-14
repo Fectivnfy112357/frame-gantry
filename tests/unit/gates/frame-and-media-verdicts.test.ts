@@ -3,6 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { frameContinuityGate } from '@framegantry/gates/post/frame-continuity'
 import { regionColorsGate } from '@framegantry/gates/post/region-colors'
+import { projectSchemaGate } from '../../../packages/engine/gates/src/pre/project-schema.ts'
 import { audioQualityGate } from '@framegantry/gates/post/audio-quality'
 import { DEFAULT_THRESHOLDS, manifestKey } from '@framegantry/schema'
 
@@ -69,6 +70,12 @@ const comp = (over: any = {}) => ({
   capabilities: { requiresWebGL: false, requiresThree: false, requiresPixi: false, perFrameRender: false },
   drawContract: { perFrameRender: false, awaitReady: true, deterministic: true },
   ...over
+})
+
+test('缺少响度目标也不能掩盖终片采样率错误', () => {
+  const verdicts = run21({ project: project(audible), media: media(audio({ sampleRate: 44100 })) })
+  assert.ok(has(verdicts, 'G21/AUD-FORMAT', 'block'))
+  assert.ok(has(verdicts, 'G21/AUD-THRESHOLD-MISSING', 'needs-threshold'))
 })
 const stillStats = (n: number, same: boolean) =>
   Array.from({ length: n }, (_, i) => ({
@@ -284,19 +291,30 @@ test('重复帧跨实例边界按当前实例预算计数，证据从第一行�
     )
   }
 })
-test('声明与终片采样率分别对照编码目标，单次测量只报告一次偏差', () => {
-  for (const declared of [44100, 48000])
+test('所有音轨声明在输入阶段对照编码目标，终片只核对解码实测采样率', async () => {
+  for (const declared of [44100, 48000, undefined])
     for (const sampleRate of [44100, 48000]) {
-      const vs = run21({
-        project: project({
-          audio: [{ sampleRate: declared, durationSeconds: 1 }],
-          thresholds: { ...DEFAULT_THRESHOLDS, lufs: -16, truePeakDbtp: -1 }
-        }),
-        media: media(audio({ sampleRate }))
+      const track = audible.audio[0]!
+      const input = project({
+        width: 640,
+        height: 480,
+        seed: 7,
+        durationFrames: 24,
+        fps: 24,
+        timeline: [],
+        thresholds: target,
+        audio: [track, { ...track, id: 'b', sampleRate: declared }]
       })
-      assert.equal(
-        vs.filter((v) => v.ruleId === 'G21/AUD-FORMAT').length,
-        Number(declared !== 48000) + Number(sampleRate !== 48000)
+      const pre = await projectSchemaGate.run(ctx({ stage: 'A', project: input }))
+      assert.deepEqual(
+        pre.filter((v) => v.status === 'block').map((v) => v.field),
+        declared === 44100 ? ['/audio/1/sampleRate'] : []
+      )
+      // 单独构造终片测量，证明前置声明不会替代媒体复测。
+      const post = run21({ project: input, media: media(audio({ sampleRate })) })
+      assert.deepEqual(
+        post.map((v) => [v.ruleId, v.status]),
+        sampleRate === 44100 ? [['G21/AUD-FORMAT', 'block']] : [['G21/AUD-OK', 'pass']]
       )
     }
 })

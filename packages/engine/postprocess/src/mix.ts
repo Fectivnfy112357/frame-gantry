@@ -1,3 +1,4 @@
+import { OUTPUT_SAMPLE_RATE } from '@framegantry/schema'
 /**
  * 音频原语的 ffmpeg 落值（L6 侧）。
  *
@@ -88,14 +89,16 @@ export function mixFilterGraph(tracks: readonly MixTrackInput[], durationSeconds
     tracks.length === 1
       ? labels[0] + 'anull'
       : labels.join('') + 'amix=inputs=' + tracks.length + ':duration=longest:dropout_transition=0:normalize=0'
-  const samples = Math.round(durationSeconds * 48000)
+  const samples = Math.round(durationSeconds * OUTPUT_SAMPLE_RATE)
   if (!Number.isSafeInteger(samples) || samples < 1) throw new MixError('E_MIX_DURATION', 'invalid output sample count')
   return {
     filterComplex:
       chains.join(';') +
       ';' +
       mix +
-      ',aresample=48000,apad=whole_len=' +
+      ',aresample=' +
+      OUTPUT_SAMPLE_RATE +
+      ',apad=whole_len=' +
       samples +
       ',atrim=end_sample=' +
       samples +

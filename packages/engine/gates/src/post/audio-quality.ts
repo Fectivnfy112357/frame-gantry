@@ -1,3 +1,4 @@
+import { OUTPUT_SAMPLE_RATE } from '@framegantry/schema'
 import { makeVerdict } from '../index.ts'
 import { effectiveOrDefault } from '../thresholds-policy.ts'
 import type { Gate, GateContext } from '../index.ts'
@@ -73,10 +74,30 @@ export const audioQualityGate: Gate = {
       ]
     }
 
+    const out = []
+    if (audio.sampleRate !== OUTPUT_SAMPLE_RATE) {
+      out.push(
+        makeVerdict({
+          gateId: 'G21',
+          ruleId: 'G21/AUD-FORMAT',
+          status: 'block',
+          objectKind: 'media',
+          objectId: 'audio',
+          field: 'sampleRate',
+          current: String(audio.sampleRate),
+          limit: String(OUTPUT_SAMPLE_RATE),
+          remediation: 'normalize to 48 kHz before muxing',
+          evidence: 'out/audio-measure.json',
+          stage: 'P',
+          inputTrust: ['X']
+        })
+      )
+    }
     const lufs = effectiveOrDefault('lufs', ctx.project.thresholds)
     const tp = effectiveOrDefault('truePeakDbtp', ctx.project.thresholds)
     if (lufs.status === 'needs-threshold' || tp.status === 'needs-threshold') {
       return [
+        ...out,
         makeVerdict({
           gateId: 'G21',
           ruleId: 'G21/AUD-THRESHOLD-MISSING',
@@ -101,7 +122,6 @@ export const audioQualityGate: Gate = {
       ]
     }
 
-    const out = []
     const tol = Number(effectiveOrDefault('lufsTolerance', ctx.project.thresholds).value)
     if (Math.abs(audio.integratedLufs - Number(lufs.value)) > tol) {
       out.push(
@@ -189,24 +209,6 @@ export const audioQualityGate: Gate = {
       )
     }
     const declared = (ctx.project.audio ?? [])[0]
-    if (declared?.sampleRate !== undefined && declared.sampleRate !== 48000) {
-      out.push(
-        makeVerdict({
-          gateId: 'G21',
-          ruleId: 'G21/AUD-FORMAT',
-          status: 'block',
-          objectKind: 'media',
-          objectId: 'audio',
-          field: 'audio[0].sampleRate',
-          current: String(declared.sampleRate),
-          limit: '48000',
-          remediation: 'declare the encoded sample rate (48000) or omit the optional declaration',
-          evidence: 'project.json#/audio/0/sampleRate',
-          stage: 'P',
-          inputTrust: ['X']
-        })
-      )
-    }
     if (declared?.channels !== undefined && audio.channels !== declared.channels) {
       out.push(
         makeVerdict({
@@ -237,24 +239,6 @@ export const audioQualityGate: Gate = {
           current: audio.durationSec.toFixed(3) + 's',
           limit: declared.durationSeconds.toFixed(3) + 's (declared, ±1 frame)',
           remediation: 'trim or pad the audio to the declared duration',
-          evidence: 'out/audio-measure.json',
-          stage: 'P',
-          inputTrust: ['X']
-        })
-      )
-    }
-    if (audio.sampleRate !== 48000) {
-      out.push(
-        makeVerdict({
-          gateId: 'G21',
-          ruleId: 'G21/AUD-FORMAT',
-          status: 'block',
-          objectKind: 'media',
-          objectId: 'audio',
-          field: 'sampleRate',
-          current: String(audio.sampleRate),
-          limit: '48000',
-          remediation: 'normalize to 48 kHz before muxing',
           evidence: 'out/audio-measure.json',
           stage: 'P',
           inputTrust: ['X']

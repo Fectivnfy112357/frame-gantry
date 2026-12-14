@@ -4,7 +4,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { measureAudio, runTool, mustRun } from '@framegantry/postprocess'
+import { measureAudio, runTool, mustRun, audioArgs } from '@framegantry/postprocess'
 import { normalizeAudio } from '@framegantry/postprocess'
 import { probeMedia } from '@framegantry/postprocess'
 
@@ -112,4 +112,26 @@ test('文本跨块保留 UTF8，二进制按原字节送出且不积累文本', 
     }),
     /bad frame/
   )
+})
+
+test('44.1 kHz 源文件可直接封装，未启用响度归一化时终片仍为 48 kHz', async () => {
+  mkdirSync(work, { recursive: true })
+  const src = join(work, 'source-44100.wav'),
+    out = join(work, 'audio-target.mp4')
+  await mustRun('ffmpeg', ['-v', 'error', '-y', '-i', tone, '-ar', '44100', '-t', '1', src])
+  assert.equal((await probeMedia(src)).streams[0]?.sampleRate, 44100)
+  await mustRun('ffmpeg', [
+    '-v',
+    'error',
+    '-y',
+    '-f',
+    'lavfi',
+    '-i',
+    'color=s=64x64:r=24:d=1',
+    '-i',
+    src,
+    ...audioArgs({ streamLayout: 'video+audio' } as Parameters<typeof audioArgs>[0], true),
+    out
+  ])
+  assert.equal((await measureAudio(out)).sampleRate, 48000)
 })

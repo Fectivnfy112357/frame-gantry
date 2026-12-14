@@ -56,6 +56,8 @@ export interface ProjectInput {
 }
 ```
 
+`ProjectInput.audio[].sampleRate` 是可省略的终片编码目标。填写时只允许 48000 Hz。输入音频文件可使用其他采样率，编码阶段统一重采样。
+
 ## 渲染计划
 
 取样、时间归属和出帧都以计划为准。合成尺寸用于页面布局，输出尺寸用于核对 PNG 和媒体流。`durationFrames` 表示总帧数，`cuts` 和 `expectedBlack` 描述允许出现跳变和黑场的时间。

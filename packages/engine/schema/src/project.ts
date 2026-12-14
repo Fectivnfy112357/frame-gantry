@@ -28,13 +28,16 @@ export interface Thresholds {
   diskSafetyFactor: number
 }
 
+/** 终片 AAC 编码目标。输入文件可使用其他采样率。 */
+export const OUTPUT_SAMPLE_RATE = 48000
+
 export interface AudioTrack {
   id: string
   src: string
   startSeconds: number
   durationSeconds: number
-  /** 可选：声明侧采样率/声道，供 音频质量 与解码复测比对 */
-  sampleRate?: number
+  /** 可选的终片采样率声明。 */
+  sampleRate?: typeof OUTPUT_SAMPLE_RATE
   channels?: number
   gain?: number
   silentSegments?: Array<{ startSeconds: number; endSeconds: number }>
@@ -84,7 +87,7 @@ export const audioTrackSchema = z.strictObject({
   startSeconds: z.number().nonnegative(),
   durationSeconds: z.number().positive(),
   gain: z.number().optional(),
-  sampleRate: z.number().int().positive().optional(),
+  sampleRate: z.literal(OUTPUT_SAMPLE_RATE).optional(),
   channels: z.number().int().positive().optional(),
   silentSegments: z.array(z.strictObject({ startSeconds: z.number(), endSeconds: z.number() })).optional()
 })

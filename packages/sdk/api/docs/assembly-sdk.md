@@ -5,7 +5,7 @@
 ## 入口
 
 - `framegantry preflight --assembly <file.json> [--quality <file.json>] [--out <dir>] [--json]` 编译并检查输入、组件和资源，尚未运行的模块保留缺证据状态。
-- `framegantry render --assembly <file.json> [--quality <file.json>] [--check] [--format png-sequence|mp4] [--out <dir>] [--json]` 默认核对组件与帧，`--check` 执行输入、环境、页面就绪、帧捕获和输出检查。纯 PNG 无封装媒体、无音轨时相应检查返回 `not-implemented`。
+- `framegantry render --assembly <file.json> [--quality <file.json>] [--check] [--format png-sequence|mp4] [--out <dir>] [--json]` 默认核对组件与帧，`--check` 执行输入、环境、页面就绪、帧捕获和输出检查。纯 PNG 无封装媒体、无音轨时相应检查返回 `not-implemented`。有音轨的 MP4 以 48000 Hz 编码，允许使用 44100 Hz 等其他采样率的源文件。
 - SDK 用 `compileAssembly(doc, { ...options, quality })` 编译，`runAssembly(compiled, { check: true, format: 'mp4' })` 执行。读取 `verdicts` 查看逐项结果。`framesDir` 指向最终帧，`outFile` 指向 MP4。`auditPublication(ctx)` 另行检查发布证据，开发渲染不授予发布资格。
 - 每次 `runAssembly` 在输出目录写入 `fingerprint.json` 与 `verdicts.json`。预检和渲染指纹分别标注 `preflight` 和 `render`，状态为 `unverified`。缺失的机器、字体及资产变体等证据不能按空值补齐。传入未声明的运行选项、非法格式或非布尔检查开关时抛出 `QualityError`，错误码为 11。发布审计使用 `compileAssembly` 返回的 `bundleInputs`（传给 `publish.bundleInputs`）和 `runAssembly` 返回的 `capture` 捕获摘要。
 - 底层调用可用 `renderArtifact`、`buildHyperframesArgv`、`loadTheme`。`inspectFilm`、`describe`、`checkDoc` 用于诊断和查询。错误类型包括 `SdkError`、`RefuseError`、`InternalError` 和 `QualityError`。

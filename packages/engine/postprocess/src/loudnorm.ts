@@ -1,3 +1,4 @@
+import { OUTPUT_SAMPLE_RATE } from '@framegantry/schema'
 import { runTool, mustRun, ToolError } from './ffmpeg.ts'
 
 export interface AudioTarget {
@@ -71,5 +72,16 @@ export async function normalizeAudio(input: string, output: string, target: Audi
     'linear=true'
   ].join(':')
   const filter = loudnorm + ',alimiter=limit=' + limit.toFixed(4) + ALIMITER_ARGS
-  await mustRun('ffmpeg', ['-hide_banner', '-nostats', '-y', '-i', input, '-af', filter, '-ar', '48000', output])
+  await mustRun('ffmpeg', [
+    '-hide_banner',
+    '-nostats',
+    '-y',
+    '-i',
+    input,
+    '-af',
+    filter,
+    '-ar',
+    String(OUTPUT_SAMPLE_RATE),
+    output
+  ])
 }

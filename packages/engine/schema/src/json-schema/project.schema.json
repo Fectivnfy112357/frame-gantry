@@ -186,8 +186,8 @@
                 "type": "number"
               },
               "sampleRate": {
-                "type": "integer",
-                "exclusiveMinimum": 0
+                "type": "number",
+                "const": 48000
               },
               "channels": {
                 "type": "integer",
