@@ -1,3 +1,4 @@
+import { createScenery } from './scenery.ts'
 import { beamPose, dropletAt, waterTrack, routeSamples } from './motion.ts'
 import type { ReflectionHooks } from './scene-doc.ts'
 import { Brush, Evaluator, ADDITION, SUBTRACTION, INTERSECTION } from 'three-bvh-csg'
@@ -75,6 +76,7 @@ export function install(
       return built
     }
     return {
+      ...createScenery(THREE, resolveToken),
       beamPose: (
         from: Parameters<typeof beamPose>[1],
         to: Parameters<typeof beamPose>[2],

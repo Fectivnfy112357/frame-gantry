@@ -24,6 +24,15 @@
 
 节点标识在文档内唯一。子节点变换相对父节点，重复物体可引用同一几何。合并静态件前确认后续是否仍需独立变换。布尔操作要检查输入几何与降级记录，开放平面不能作为一般闭合实体的成功证据。
 
+## 表面、构件与人群
+
+组件在挂载时通过 `opts.scene3d` 取得 [场景构件工具](../../packages/engine/scene3d/src/scenery.ts)。用法与正反用例见 [实例绑定测试](../../tests/unit/scene3d/scenery.test.ts)。
+
+- `surface({kind, color, scale, seed, wear})` 以主题颜色 token 和几何 UV 生成稳定的凹凸、粗糙度与金属度纹理。kind 可选 wood、metal、stone、cloth、glass。scale 是正的 UV 重复次数，seed 为整数，wear 范围为 0 到 1。玻璃用透明表面近似。共享同一材质可复用纹理，释放材质时一同释放纹理。
+- `sweep(path, outline, steps)` 将二维截面沿三维曲线扫掠为几何。路径至少两点，不能含相邻重复点。截面至少三点并有非零面积。曲线用 Catmull-Rom 插值，转角处增加 steps 有助于保持圆滑。
+- `staticGroup(meshes)` 对尚未挂载且无需独立变换、拾取或更新的静态件显式合批。共享材质与渲染状态的同一几何使用 InstancedMesh，不同兼容几何使用 BatchedMesh。透明、带子节点或定制绘制回调的对象保留独立网格。可动物件单独挂载。按视锥分区再合批，比较镜像与主视角的绘制调用、三角数、资源数量和同步帧耗时，避免合批扩大可见范围。
+- `crowd(actors)` 生成体块人物，每人传入 position、height、seed、pose 和 outfit、skin 两个材质。姿势有 stand、sit 和 walk。步行可设相对路径 path 与每秒距离 speed。将返回的 root 加入场景，每帧以 `setTime(localSeconds)` 采样。以足底为原点，坐姿髋部高度为身高的四分之一。步态为近似关节摆动，座面位置与穿插需审片。
+
 ## 沿路径构造和采样
 
 组件的 `opts.scene3d` 提供 [路径和动作求解](../../packages/engine/scene3d/src/motion.ts)。`routeSamples(path, spacing, closed)` 按折线弧长均分，间距不超过 spacing，闭环不重复返回接头。对相邻端点使用 `beamPose(from, to, [width, depth], reference)` 可将中心在原点的单位盒沿局部 Y 轴伸展、定向，零长段会报错。
