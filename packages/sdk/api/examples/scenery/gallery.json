@@ -1,0 +1,44 @@
+{
+  "assemblyVersion": "qpa/1.1.0",
+  "composition": {
+    "id": "gallery",
+    "width": 1920,
+    "height": 1080,
+    "fps": 24,
+    "durationFrames": 72,
+    "seed": 7
+  },
+  "theme": {
+    "base": "dark-grid",
+    "overrides": {
+      "color.surface": "#11283c",
+      "color.text": "#efe3cc",
+      "color.muted": "#152538",
+      "color.accent": "#ff5818",
+      "color.warning": "#ce9049",
+      "color.danger": "#bc3128",
+      "color.success": "#d5a080",
+      "light.ambient.intensity": "1.3",
+      "light.ambient.color": "#dae9ef",
+      "light.key.intensity": "3.5",
+      "light.key.color": "#ffe2bc",
+      "post.bloom.threshold": "1",
+      "post.bloom.strength": "0.24",
+      "post.grain.amount": ".012",
+      "post.dof.aperture": "0",
+      "post.vignette": ".16"
+    }
+  },
+  "components": [
+    {
+      "path": "gallery",
+      "stage": "three",
+      "component": {
+        "id": "shot.gallery",
+        "version": "1.0.0"
+      },
+      "startFrame": 0,
+      "durationFrames": 72
+    }
+  ]
+}

@@ -7,6 +7,7 @@
 - `framegantry preflight --assembly <file.json> [--quality <file.json>] [--out <dir>] [--json]` 编译并检查输入、组件和资源，尚未运行的模块保留缺证据状态。
 - `framegantry render --assembly <file.json> [--quality <file.json>] [--check] [--format png-sequence|mp4] [--out <dir>] [--json]` 默认核对组件与帧，`--check` 执行输入、环境、页面就绪、帧捕获和输出检查。纯 PNG 无封装媒体、无音轨时相应检查返回 `not-implemented`。
 - SDK 用 `compileAssembly(doc, { ...options, quality })` 编译，`runAssembly(compiled, { check: true, format: 'mp4' })` 执行。读取 `verdicts` 查看逐项结果。`framesDir` 指向最终帧，`outFile` 指向 MP4。`auditPublication(ctx)` 另行检查发布证据，开发渲染不授予发布资格。
+- 每次 `runAssembly` 在输出目录写入 `fingerprint.json` 与 `verdicts.json`。预检和渲染指纹分别标注 `preflight` 和 `render`，状态为 `unverified`。缺失的机器、字体及资产变体等证据不能按空值补齐。传入未声明的运行选项、非法格式或非布尔检查开关时抛出 `QualityError`，错误码为 11。发布审计使用 `compileAssembly` 返回的 `bundleInputs`（传给 `publish.bundleInputs`）和 `runAssembly` 返回的 `capture` 捕获摘要。
 - 底层调用可用 `renderArtifact`、`buildHyperframesArgv`、`loadTheme`。`inspectFilm`、`describe`、`checkDoc` 用于诊断和查询。错误类型包括 `SdkError`、`RefuseError`、`InternalError` 和 `QualityError`。
 - 退出码 0 表示帮助或体检完成，10 表示阻断，11 表示拒绝装配，12 表示不可标合格，13 表示成片不可解码，20 表示用法错误。
 
@@ -17,6 +18,48 @@ WebGL 任务默认使用浏览器硬件渲染。宿主回落到软件、渲染�
 `framegantry render --assembly scene.json --segment-frames 120 --resume --total-timeout-ms 300000 --stall-gap-ms 45000 --out out/film --json` 按可用边界分段。SDK 的 `runAssembly` 对应选项为 `segmentFrames`、`resume`、`totalTimeoutMs`、`stallGapMs`。数值必须是正安全整数。只有多段任务可以请求续渲。复用同一输出目录且指定续渲时，`reusedSegments` 返回实际复用的段号。未设置续渲时重新捕获。
 
 总预算由所有捕获共享，排队计入总时限。停滞时限只核对各进程实际执行中的进展。进程异常时读取 `E_ASSEMBLY_CAPTURE` 携带的 `exitCode`、`signal`、`killed`、`segment` 与 `logPath`。未启动的进程没有退出状态。
+
+## 搭建可复用的三维场景
+
+安装包根目录的 `examples/scenery` 是独立项目。把整个目录复制到工作区，保留 `components/shots` 下的组件，进入复制后的目录并运行以下命令。两个镜头均为 1920 × 1080、24 fps、72 帧，正常开发渲染退出码为 12。
+
+```bash
+framegantry render --assembly pool.json --out out/pool --check --format mp4 --json
+framegantry render --assembly gallery.json --out out/gallery --check --format mp4 --json
+```
+
+同一目录下可通过 SDK 运行。项目根决定自定义组件的查找位置，基础主题由随包主题补齐。
+
+```js
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { compileAssembly, loadTheme, runAssembly } from '@framegantry/sdk'
+
+const root = process.cwd()
+const doc = JSON.parse(readFileSync('pool.json', 'utf8'))
+const themeId = doc.theme.base
+const compiled = await compileAssembly(doc, {
+  root,
+  outDir: resolve('out/pool'),
+  themeId,
+  theme: loadTheme(root, themeId)
+})
+const result = await runAssembly(compiled, { check: true, format: 'mp4' })
+console.log(result.exitCode, result.frames, result.outFile)
+```
+
+Three 组件在 `mount(el, opts)` 读取 `opts.scene3d`。几何和灯光只创建一次，在 `drawAt(ctx)` 按局部帧更新变换，最终摄影机和绘制由宿主控制。
+
+| 任务 | 接口与约束 |
+| --- | --- |
+| 组装建筑 | 用 `const parts = opts.scene3d.structure()` 建组。调用 `parts.box(center, size, material)`、`parts.beam(from, to, [width, depth], material)`、`parts.place(geometry, material, center)` 添加零件。用 `opts.scene.add(parts.build())` 一次挂载。放在同组的静态件可合批，移动对象单独建组。 |
+| 栏杆与踏步 | `parts.rail(path, height, spacing, width, material, closed)` 按弧长均分立柱并保留扶手折点。闭合路径不重复接头。`parts.stairs(from, to, width, count, material)` 使用首尾高差和水平距离确定每级尺寸。 |
+| 表面与人物 | `surface({kind, color, seed, scale, wear})` 的颜色来自主题 token。支持木、金属、玻璃、布料和石材。`crowd(actors)` 返回 `root` 和 `setTime(seconds)`，支持站、坐和按路径行走。 |
+| 入水与尾迹 | `waterTrack(subject, surface, keys, level, fps)` 的 `keys` 为按帧递增的 `{frame, position}` 数组。`at(frame)` 求接触点，`entries` 记录穿过静水面的入水事件，`wake(intervalFrames, depth)` 取贴水运动的尾迹。把事件和帧率交给 `buildScene(doc, {impacts:{entries, fps}})`，每帧调用 `water.setFrame(frame)`。 |
+| 水花 | `spray(entries, fps, count, radius, material)` 返回 `root` 和 `setFrame(frame)`。只传入水事件，尾迹无需再次产生水花。粒子使用解析弹道，可以直接定位到任意帧。 |
+| 抛光地面 | `polishedFloor(id, [width, depth], token)` 返回水平网格。反射标识在实例内唯一，采样宿主提供的平面反射和主题色。展廊只使用该表面，无需水体或事件。 |
+
+泳馆示例用自定义关节和指尖轨迹描述俯冲，用 `opts.entityGroup` 登记泳客并把组名交给 `buildScene` 的 `interactionGroup`。接触检测使用静水面，水波、倒影与水花均为近似效果。展廊更改梁架端点、材质和运镜，移动雕塑保留独立变换。两套示例的颜色采样位置以像素计，改画幅时应核对清单内的采样矩形。
 
 ## 生成人物静帧
 

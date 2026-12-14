@@ -1,0 +1,45 @@
+{
+  "assemblyVersion": "qpa/1.1.0",
+  "composition": {
+    "id": "pool",
+    "width": 1920,
+    "height": 1080,
+    "fps": 24,
+    "durationFrames": 72,
+    "seed": 7
+  },
+  "theme": {
+    "base": "dark-grid",
+    "overrides": {
+      "camera.fov": "49",
+      "color.surface": "#a6c4cc",
+      "color.text": "#f9ebcf",
+      "color.muted": "#354543",
+      "color.accent": "#15403b",
+      "color.warning": "#875441",
+      "color.danger": "#9f3934",
+      "color.success": "#d5a080",
+      "light.ambient.intensity": "1.7",
+      "light.ambient.color": "#dae9ef",
+      "light.key.intensity": "3.1",
+      "light.key.color": "#ffe2bc",
+      "post.bloom.threshold": "1",
+      "post.bloom.strength": "0.24",
+      "post.grain.amount": ".012",
+      "post.dof.aperture": "0",
+      "post.vignette": ".16"
+    }
+  },
+  "components": [
+    {
+      "path": "pool",
+      "stage": "three",
+      "component": {
+        "id": "shot.pool",
+        "version": "1.0.0"
+      },
+      "startFrame": 0,
+      "durationFrames": 72
+    }
+  ]
+}

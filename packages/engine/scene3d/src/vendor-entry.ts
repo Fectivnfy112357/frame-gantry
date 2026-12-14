@@ -1,3 +1,4 @@
+import { createStaging } from './staging.ts'
 import { createScenery } from './scenery.ts'
 import { beamPose, dropletAt, waterTrack, routeSamples } from './motion.ts'
 import type { ReflectionHooks } from './scene-doc.ts'
@@ -75,8 +76,10 @@ export function install(
       }
       return built
     }
+    const scenery = createScenery(THREE, resolveToken)
     return {
-      ...createScenery(THREE, resolveToken),
+      ...scenery,
+      ...createStaging(THREE, scenery.staticGroup, graphics),
       beamPose: (
         from: Parameters<typeof beamPose>[1],
         to: Parameters<typeof beamPose>[2],

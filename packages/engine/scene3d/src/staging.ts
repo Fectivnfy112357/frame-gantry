@@ -1,0 +1,117 @@
+import { beamPose, dropletAt, routeSamples, type EntryEvent } from './motion.ts'
+import type { Vec3 } from './model-doc.ts'
+import type { ReflectionHooks } from './scene-doc.ts'
+
+/** 静态件一次入组。活动件由作者挂在独立节点，避免实例化后丢失变换。 */
+export function createStaging(T: any, batch: (meshes: any[]) => any, graphics?: ReflectionHooks) {
+  function structure() {
+    const meshes: any[] = []
+    const unit = new T.BoxGeometry()
+    function place(geometry: any, material: any, p: Vec3) {
+      const mesh = new T.Mesh(geometry, material)
+      mesh.position.set(...p)
+      mesh.castShadow = mesh.receiveShadow = !material.transparent
+      meshes.push(mesh)
+      return mesh
+    }
+    function box(p: Vec3, size: Vec3, material: any) {
+      const mesh = place(unit, material, p)
+      mesh.scale.set(...size)
+      return mesh
+    }
+    function beam(from: Vec3, to: Vec3, section: [number, number], material: any) {
+      return place(unit, material, [0, 0, 0]).applyMatrix4(beamPose(T, from, to, section))
+    }
+    function rail(path: Vec3[], height: number, spacing: number, width: number, material: any, closed = false) {
+      if (!(height > 0 && Number.isFinite(height))) throw new Error('E_RAIL_HEIGHT')
+      const points = routeSamples(path, spacing, closed)
+      const raised = ([x, y, z]: Vec3): Vec3 => [x, y + height, z]
+      for (const p of points) beam(p, raised(p), [width, width], material)
+      // 保留原路线折点，不能用立柱间的弦替代转角。
+      const route = closed ? [...path, path[0]!] : path
+      for (let i = 1; i < route.length; i++) {
+        const a = route[i - 1]!,
+          b = route[i]!
+        if (a.some((v, k) => v !== b[k])) beam(raised(a), raised(b), [width, width], material)
+      }
+    }
+    function stairs(a: Vec3, b: Vec3, width: number, count: number, material: any) {
+      const dx = b[0] - a[0],
+        dz = b[2] - a[2],
+        run = Math.hypot(dx, dz),
+        rise = (b[1] - a[1]) / count
+      if (
+        !Number.isSafeInteger(count) ||
+        count < 1 ||
+        !Number.isFinite(run + rise + width) ||
+        !run ||
+        !rise ||
+        width <= 0
+      )
+        throw new Error('E_STAIRS')
+      for (let i = 0; i < count; i++) {
+        const t = (i + 0.5) / count
+        box(
+          [a[0] + dx * t, a[1] + rise * (i + 0.5), a[2] + dz * t],
+          [width, Math.abs(rise), run / count],
+          material
+        ).rotation.y = Math.atan2(dx, dz)
+      }
+    }
+    return { place, box, beam, rail, stairs, build: () => batch(meshes) }
+  }
+  function spray(entries: EntryEvent[], fps: number, count: number, radius: number, material: any) {
+    if (!(Number.isSafeInteger(count) && count > 0 && fps > 0 && radius > 0 && Number.isFinite(fps + radius)))
+      throw new Error('E_SPRAY_INPUT')
+    const root = new T.InstancedMesh(new T.SphereGeometry(radius, 7, 5), material, entries.length * count)
+    root.frustumCulled = false
+    const m = new T.Matrix4()
+    function setFrame(f: number) {
+      let n = 0
+      for (const entry of entries) {
+        if (entry.frame > f) continue
+        for (let i = 0; i < count; i++) {
+          const p = dropletAt(entry, i, (f - entry.frame) / fps)
+          if (!p) continue
+          const r = 0.6 + (i % 7) / 7
+          root.setMatrixAt(n++, m.makeScale(r, r * 1.5, r).setPosition(...p))
+        }
+      }
+      root.count = n
+      root.instanceMatrix.needsUpdate = true
+    }
+    root.count = 0
+    return { root, setFrame }
+  }
+  function polishedFloor(id: string, size: [number, number], tint: string) {
+    if (!graphics) throw new Error('E_FLOOR_REFLECTION')
+    const mesh = new T.Mesh(new T.PlaneGeometry(...size).rotateX(-Math.PI / 2), null)
+    graphics.planarReflection({ id, surface: mesh, normal: [0, 1, 0] })
+    mesh.material = graphics.shader({
+      vertex:
+        'varying vec3 vWorld; void main(){vec4 p=modelMatrix*vec4(position,1.); vWorld=p.xyz; gl_Position=projectionMatrix*viewMatrix*p;}',
+      fragment: `varying vec3 vWorld;
+     uniform sampler2D uReflection;
+     uniform mat4 uReflectedVP;
+     uniform vec3 uTint;
+     void main(){
+       vec4 p=uReflectedVP*vec4(vWorld,1.);
+       vec2 uv=p.xy/p.w*.5+.5;
+       vec2 edge=min(uv,1.-uv);
+       float amount=smoothstep(0.,.05,min(edge.x,edge.y));
+       float grazing=1.-abs(normalize(cameraPosition-vWorld).y);
+       vec3 c=mix(uTint,texture2D(uReflection,clamp(uv,0.,1.)).rgb,amount*(.22+.45*grazing*grazing));
+       gl_FragColor=vec4(c,1.);
+       #include <tonemapping_fragment>
+       #include <colorspace_fragment>
+     }`,
+      uniforms: {
+        uTint: { source: 'theme.token', key: tint, type: 'vec3' },
+        uReflection: { source: 'pass.color', pass: id, type: 'sampler2D' },
+        uReflectedVP: { source: 'pass.viewProjection', pass: id, type: 'mat4' }
+      }
+    })
+    return mesh
+  }
+  return { structure, spray, polishedFloor }
+}
