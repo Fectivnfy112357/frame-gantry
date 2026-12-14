@@ -1,8 +1,7 @@
 import { EXPECTED_GL_FLAGS, graphicsIssue } from '@framegantry/runtime'
 import { makeVerdict } from '../index.ts'
 import type { Gate, GateContext } from '../index.ts'
-
-const REQUIRED_ITEMS = ['sequentialRerender', 'seek', 'spec', 'validator'] as const
+import { inspectRegressionReport, requiredRegressionChecks } from './regression-report.ts'
 
 /**
  * 浏览器升级：Chrome 升级回归（架构 7.7）。
@@ -221,7 +220,8 @@ export const browserUpgradeGate: Gate = {
         })
       )
     } else {
-      if (report.status !== 'pass') {
+      const { malformed, failure, missing } = inspectRegressionReport(report)
+      if (failure) {
         out.push(
           makeVerdict({
             gateId: 'G28',
@@ -229,18 +229,17 @@ export const browserUpgradeGate: Gate = {
             status: 'block',
             objectKind: 'project',
             objectId: ctx.plan.compositionId,
-            field: 'publish.regressionReport.status',
-            current: report.status,
-            limit: 'pass',
+            field: malformed ? 'publish.regressionReport' : 'publish.regressionReport.status',
+            current: failure,
+            limit: 'pass with all four items passing',
             remediation: 'fix the regression failures before bumping the locked Chrome version',
-            evidence: 'components/registry/regression-report.json#/status',
+            evidence: 'components/registry/regression-report.json',
             stage: 'PUB',
             inputTrust: ['X'],
             semantic: 'F1'
           })
         )
       }
-      const missing = REQUIRED_ITEMS.filter((k) => report[k] === undefined)
       if (missing.length > 0) {
         out.push(
           makeVerdict({
@@ -251,7 +250,7 @@ export const browserUpgradeGate: Gate = {
             objectId: ctx.plan.compositionId,
             field: 'publish.regressionReport',
             current: 'missing ' + missing.join(','),
-            limit: REQUIRED_ITEMS.join(' + '),
+            limit: requiredRegressionChecks,
             remediation: 'add the missing checks to the candidate regression report',
             evidence: 'components/registry/regression-report.json',
             stage: 'PUB',
@@ -260,7 +259,7 @@ export const browserUpgradeGate: Gate = {
           })
         )
       }
-      if (ctx.plan.envRequirement.requiresThree && !(report.hostChains ?? []).includes('3d')) {
+      if (!malformed && ctx.plan.envRequirement.requiresThree && !(report.hostChains ?? []).includes('3d')) {
         out.push(
           makeVerdict({
             gateId: 'G28',

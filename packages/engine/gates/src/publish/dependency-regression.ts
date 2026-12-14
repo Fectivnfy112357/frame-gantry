@@ -1,8 +1,7 @@
-import { checkRegressionReportShape, touchesLockfile } from '@framegantry/schema'
+import { touchesLockfile } from '@framegantry/schema'
 import { makeVerdict } from '../index.ts'
 import type { Gate, GateContext } from '../index.ts'
-
-const REQUIRED_ITEMS = ['sequentialRerender', 'seek', 'spec', 'validator'] as const
+import { inspectRegressionReport, requiredRegressionChecks } from './regression-report.ts'
 
 /**
  * 依赖回归：依赖与版本（判据 ①–④）。
@@ -80,8 +79,8 @@ export const dependencyRegressionGate: Gate = {
     }
     const out = []
     // 形态先过：占位符模板 / 项里 status 不是 pass|fail 之类，一律不得当成报告继续读
-    const shape = checkRegressionReportShape(report)
-    if (!shape.ok) {
+    const { malformed, failure, missing } = inspectRegressionReport(report)
+    if (malformed) {
       out.push(
         makeVerdict({
           gateId: 'G27',
@@ -90,7 +89,7 @@ export const dependencyRegressionGate: Gate = {
           objectKind: 'project',
           objectId: ctx.plan.compositionId,
           field: 'publish.regressionReport',
-          current: shape.issues.join('; '),
+          current: failure,
           limit: 'status + four items with status pass|fail (see components/registry/regression-report.template.json)',
           remediation: 'run npm run regression:deps to regenerate the report',
           evidence: 'components/registry/regression-report.json',
@@ -119,8 +118,7 @@ export const dependencyRegressionGate: Gate = {
         })
       )
     }
-    const failedItems = REQUIRED_ITEMS.filter((k) => report[k]?.status === 'fail')
-    if (report.status === 'pass' && failedItems.length > 0) {
+    if (report.status === 'pass' && failure) {
       out.push(
         makeVerdict({
           gateId: 'G27',
@@ -129,7 +127,7 @@ export const dependencyRegressionGate: Gate = {
           objectKind: 'project',
           objectId: ctx.plan.compositionId,
           field: 'publish.regressionReport.status',
-          current: 'pass with failing items: ' + failedItems.join(','),
+          current: failure,
           limit: 'status=pass requires all four items to pass',
           remediation: 'set the report status to fail and fix the failing checks before bumping the lockfile',
           evidence: 'components/registry/regression-report.json#/status',
@@ -139,7 +137,6 @@ export const dependencyRegressionGate: Gate = {
         })
       )
     }
-    const missing = REQUIRED_ITEMS.filter((k) => report[k] === undefined)
     if (missing.length > 0) {
       out.push(
         makeVerdict({
@@ -150,7 +147,7 @@ export const dependencyRegressionGate: Gate = {
           objectId: ctx.plan.compositionId,
           field: 'publish.regressionReport',
           current: 'missing ' + missing.join(','),
-          limit: REQUIRED_ITEMS.join(' + '),
+          limit: requiredRegressionChecks,
           remediation: 'add the missing checks to the regression report (sequential re-render, seek, spec, validator)',
           evidence: 'components/registry/regression-report.json',
           stage: 'PUB',

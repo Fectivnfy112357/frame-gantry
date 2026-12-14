@@ -82,6 +82,20 @@ const goodReport = {
 
 registerAllGates()
 
+test('候选浏览器回归报告总状态通过时，各项必须齐全、有效且全部通过', async () => {
+  for (const item of ['sequentialRerender', 'seek', 'spec', 'validator']) {
+    for (const value of [{ status: 'fail' }, { status: 'unknown' }, undefined]) {
+      const regressionReport = { ...goodReport, [item]: value }
+      const vs = await runGates('PUB', ctx({ candidateProbe: goodProbe, regressionReport }))
+      const rule = value ? 'G28/REPORT-FAILED' : 'G28/REPORT-INCOMPLETE'
+      const hit = vs.find((v) => v.ruleId === rule)
+      assert.equal(hit?.status, 'block', JSON.stringify(regressionReport))
+      assert.ok(hit?.current?.includes(item))
+      assert.ok(!vs.some((v) => v.ruleId === 'G28/CANDIDATE-OK'))
+    }
+  }
+})
+
 test('候选浏览器启动参数正确时仍须核验实际设备', async () => {
   for (const [graphics, status] of [
     [[], 'needs-evidence'],
