@@ -17,7 +17,7 @@
 - [从装配文档到成片](architecture/rendering.md) 解释数据流和模块边界。
 - [按职责查找代码](architecture/packages.md) 对应工作区中的包和工具。
 - [工具链与选型边界](architecture/toolchain.md) 说明各依赖的用途与升级风险。
-- [领域求解与场景复用长期开发计划](architecture/domain-solvers.md) 列出可复用计算、样片特化、拆分顺序和跨场景验收方法。
+- [领域求解与场景复用长期开发计划](architecture/domain-solvers.md) 从[七个领域的目标架构](architecture/domain-solvers.md#七个领域的目标架构)进入，按领域查找计算职责、技术复用、样片特化、实施顺序与跨场景验收方法。
 
 ## 画面制作
 
