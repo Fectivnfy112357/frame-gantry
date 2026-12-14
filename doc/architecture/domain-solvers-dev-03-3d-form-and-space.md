@@ -215,7 +215,7 @@ export interface SweepResult {
 }
 export function sweepProfile(spec: SweepSpec): SweepResult
 // 实现细节：等弧长取点，供扫描与立柱间距在模块内部使用。
-// 对外的时间索引查询是 G-9 的 RouteQuery，这里不得长成第二套「按弧长查位置」的公开入口。
+// 批量排布留在模块内，G-9 的 CurveQuery 复用同一弧长表。
 export function samplesByArcLength(path: Vec3[], spacing: number, closed?: boolean): Vec3[]
 ```
 
@@ -272,10 +272,12 @@ export function batchStatic(meshes: unknown[]): unknown
 // 形状来自冻结契约（A1）：import type { AttachPoint, Quat, Vec3 } from '@framegantry/schema'
 export function attachWorldAt(
   point: AttachPoint,
-  transformAt: (seconds: number) => { position: Vec3; quaternion: Quat },
+  transformAt: (seconds: number) => ReadonlyArray<number>, // 同秒完整世界仿射矩阵，列主序 16 项
   seconds: number
 ): { position: Vec3; normal: Vec3; forward: Vec3 }
 ```
+
+03 合成父链和对象的同秒矩阵。点用齐次分量 1，前向用线性部分再投影到切平面，法线用线性部分的逆转置，方向均归一化。镜像按行列式符号校正切线系手性，几何绕序与外法线同步。拒绝非仿射、奇异矩阵或退化方向。用非均匀缩放、反射与平移的解析值验算，禁止只传旋转和平移。
 
 `AttachPoint` 不在本册声明：A1 之后只有 `schema/src/results.ts` 一份，本册 `import type` 取用。`Quat` 同在那里，是只读元组；三个返回的 `Vec3` 也是元组，需要交给 Three 时在边界处转成 `Quaternion`／`Vector3`。函数签名留 03（A1 明确函数不进冻结面）。04 与 07 按同一形状消费，本册不另出签名。
 
@@ -300,10 +302,14 @@ export function attachWorldAt(
 // 形状来自冻结契约（A1）：import type { SurfaceHit, Vec3 } from '@framegantry/schema'
 export interface SurfaceQuery {          // 函数面留 03（A1：只冻结数据形状）
   ray(origin: Vec3, direction: Vec3, opts?: { maxDistance?: number }): SurfaceHit[]
-  supportUnder(x: number, z: number): SurfaceHit | null
+  supportUnder(x: number, z: number): SurfaceHit | null // 仅单层，桥上桥下由调用方从轮点、脚或镜头真实高度发限长 ray
+  closestOn(surfaceId: string, worldPoint: Vec3): SurfaceHit | null
+  worldMatrix(surfaceId: string): ReadonlyArray<number> // 当前采样，列主序 16 项
 }
 ```
 
+
+03 按实例与源秒提供 SurfaceQuery。worldMatrix 返回命中面从局部到世界的完整同秒变换，与绘制用矩阵同源。绑定缺失、非仿射或奇异时明确失败。刚性移动支撑用面内点锁定，变形网格须另有材料点跟踪能力才可宣称支持。
 `SurfaceHit` 的六字段（`surfaceId`／`faceId`／`worldPoint`／`worldNormal`／`worldNormalSmooth`／`distance`）在导入里，本册不复制字段表、也不给别名（没有 `point`／`normal` 这类同义字段）：`faceId` 是与绘制 index 对齐的三角形序号，`distance` 兼作多层命中排序键。**07 的边界 B-3 就按这两件调用**——`SurfaceQuery`（`ray`／`supportUnder`）加 `results.SurfaceHit`；缺任一项时 07 只能报 `unknown`，本册因此不能把 `SurfaceQuery` 换名或把命中压成三元组。
 
 加速结构不进入契约：BVH 的落点是 §二 的 `geometry/bvh.ts`，G-5 只声明「查询结果必须与可见面同索引」（L819），换加速结构不改形状。
@@ -316,7 +322,7 @@ export interface SurfaceQuery {          // 函数面留 03（A1：只冻结数�
 
 **禁止**：用双线性结果回答接触或支撑；**用 `worldNormalSmooth` 回答接触、支撑或坡度**（两条法线不得互替，L259）；把未命中写成 0 或上一帧的值；把「视锥内外」当遮挡（设计 §一次采样如何穿过宿主 · L785 明确仅能判断视锥内外时不得声称已判定遮挡）。
 
-**两条本册不自行补的形状。** ① **最近点查询**：设计要求「先用包围盒和射线回答可见性与最近点问题」（L240），但 01 的 B-C4 只收录 `ray` 与 `supportUnder`。本册不自行扩 01 的形状：语义登记为「给定世界点与一张表面，求面上最近点、面标识、几何法线或未命中，先按包围盒筛掉不可能的表面」，拟落 `geometry/intersections.ts`，登记 T-03-10，等 01 在 B-C4 补形状后才由 D6 落。② **可见性**：`Visibility` 与 `ScreenProjection` 已随 A1 进 `schema` 的 `results`（三态由 07 生产），本册不声明、不生产：只交遮挡体集合与距离（G-8），不判 `visible`／`occluded`／`unknown`，也不另立第二套。
+**最近点查询（L240）。** 绑定同秒网格后，按包围盒距离下界筛候选，在世界空间比较到三角形内部、边、顶点的距离，等距按稳定面序号裁决。空面返回 null，缺必需对象在绑定时报错。**可见性**：`Visibility` 与 `ScreenProjection` 已随 A1 进 `schema` 的 `results`（三态由 07 生产），本册不声明、不生产：只交遮挡体集合与距离（G-8），不判 `visible`／`occluded`／`unknown`，也不另立第二套。
 
 ### G-6 静态准备与摘要
 
@@ -396,15 +402,22 @@ export interface OccluderQuery {         // 函数面留 03
 
 ```ts
 // 数据形状来自冻结契约（A1）：import type { RouteSample, Vec3 } from '@framegantry/schema'
+export interface CurveQuery { // 已绑定指定对象和有向曲线
+  sampleAt(fraction: number, seconds: number, metric: 'local' | 'world'): {
+    worldPoint: Vec3
+    worldTangent: Vec3
+  }
+}
 export interface RouteQuery {            // 函数面留 03
   at(seconds: number): RouteSample
-  arrivalAt(arcLength: number): number
+  arrivalAt(arcLength: number): number | null
 }
 ```
 
 - **产出 03**：`geometry/route.ts`；**消费 05**（轨迹与车辆）。册属争议按 05 册的边界裁定，**形状不因归属而变**（01 对齐表的原话）。
 - 输入是「曲线 + 速度计划」（分段匀速或给定的 v(t)），计划由装配或 05 提供；route 只做积分与查询，不替 05 决定加减速，也不读事件或主题。
-- `arrivalAt` 与 `at` 必须互逆到浮点容差内：`arrivalAt(at(s).arcLength) === s`。这条是 05「等时路程」验收的计算侧前提（设计 L310 的验收列）。
+- CurveQuery 按 [0,1] 弧长比例和源秒取世界点与单位切线。局部度量先采样后变换，世界度量按同秒变换后的长度定位。不可逆变换、零总长或未定义切线报来源。04 握持和 07 导轨共用此实现。
+- RouteQuery 由速度计划积分得到局部弧长（米），再交同一曲线采样。arrivalAt 返回计划内首次到达秒，未达返回 null，只有严格递增计划要求互逆。停留取首次到达，反向和绕圈按有向分段分别绑定，不能用单个反查值恢复整个计划。
 - 与 G-2 同文件不同职责：`sweepProfile`／`samplesByArcLength` 不读速度计划，`RouteQuery` 不重算曲线。
 
 **禁止**：调用方自己积分求到达时刻（那就是第二套实现）；把局部弧长与世界弧长混用；在 `at` 里按帧号取整后再插值（帧号从时钟派生，B-C1）。
@@ -516,7 +529,8 @@ export interface RouteQuery {            // 函数面留 03
 
 - 新增 `tests/unit/scene3d/geometry-route.test.ts`：非均匀点距下样本等弧长（用解析折线长度作参照，误差给出数值）；闭环接头只出现一次；折点被保留（转角不被弦替代）；急弯与反向时相邻截面帧的 y 轴点积恒为正（无翻转）；跨块接缝端点重合。
 - 既有 [scenery.test.ts](../../tests/unit/scene3d/scenery.test.ts) 的「路径扫掠经过竖直段与转角，退化段和零面积截面给出明确错误」迁移到新文件后，仍覆盖同一组行为（竖直段、转角、零面积、退化段四项都在）。
-- 新增 `RouteQuery`（G-9）并与 G-2 同文件落盘（`RouteSample` 从 `schema` 导入、`RouteQuery` 是函数面）：同一曲线与速度计划下 `arrivalAt(at(s).arcLength)` 在浮点容差内回到 `s`；非均匀控制点下等时路程与解析折线参照一致；`arcLength` 是局部空间量，父级非均匀缩放 [2,0.5,1] 时世界弧长按变换后长度另算——两个数分别断言、不互相替代（L665）。`samplesByArcLength` 只作 `sweep` 与立柱间距的内部实现，测试不把它当公开查询。
+- 新增 `RouteQuery`（G-9）并与 G-2 同文件落盘（`RouteSample` 从 `schema` 导入、`RouteQuery` 是函数面）：严格递增段按段反查。停留 [2,4] 时刻对应同一里程，首次到达为 2，超程返回 null。对严格递增的完整计划， `arrivalAt(at(s).arcLength)` 在浮点容差内回到 `s`；非均匀控制点下等时路程与解析折线参照一致；`arcLength` 是局部空间量，父级非均匀缩放 [2,0.5,1] 时世界弧长按变换后长度另算——两个数分别断言、不互相替代（L665）。`samplesByArcLength` 只作 `sweep` 与立柱间距的内部实现，测试不把它当公开查询。
+- 在非均匀顶点 0、0.1、1 米的移动导轨上固定比例 0.5，改变源秒只改变世界变换。与 04、07 联验同一曲线，撤掉角色后巡检镜头仍可读，禁用 IK 仍能出片。
 - 三个命令同上。
 
 **假通过**：只测直线路径；用折线弦长当参照（自己证自己）；把「无扭转」写成「没有抛错」；保留旧 `sweep` 在同一文件里做第二条实现。
@@ -534,7 +548,7 @@ export interface RouteQuery {            // 函数面留 03
 - 越界返回 `[]` 或 `null`，不是边缘高度；父级旋转 90°、非均匀缩放 [2,0.5,1] 后命中点转回世界一致（给出浮点阈值与实测误差）。
 - 既有 [scene-doc.test.ts](../../tests/unit/scene3d/scene-doc.test.ts) 的 UT-SCENE-02 保持通过——它只测格点，两种插值在格点上相等；不得为了让新查询通过而改它的断言。
 - 二维高程标注（设计 L223、L262）：02 的标签只读 `SurfaceHit` 的位置与高度，不经 `heightAt`；本册只交命中，标签布局归 02。本步只验一条可区分证据——同一个 3D 点用查询与用双线性会给出不同的值。
-- 最近点查询（L240）**不在本步落**：01 的 B-C4 未收录该形状（T-03-10），本步不做，也不得用 `ray` 反向拼一个「最近点」冒充。
+- 最近点查询（L240）由 D6 的多层几何查询交付，当前只验射线，不用射线替代最近点。
 - `node --test --experimental-strip-types tests/unit/scene3d/terrain-query.test.ts tests/unit/scene3d/scene-doc.test.ts`。
 
 **假通过**：用 `heightAt` 当参照（同一份实现自证）；只测格点；把「越界夹边」写成「范围检查通过」；把 `heightAt` 改名叫 `query` 而不改算法（设计 L260 的反例就是用来抓这个的）。
@@ -573,7 +587,7 @@ export interface RouteQuery {            // 函数面留 03
 
 ### D6 多层查询与 BVH 落点（G-5 第二批）
 
-**动作**：新建 `geometry/intersections.ts` 支持同一位置的多层有序命中，新建 `geometry/bvh.ts` 作唯一 BVH 适配层（`three-mesh-bvh` 已定为运行期依赖，2026-12-14 裁定）；落 G-8 的 `OccluderQuery`（`WorldBounds` 从 `schema` 导入）；`terrain/query.ts` 的命中改经 `bvh.ts`。最近点查询等 01 补形状（T-03-10），不在本步。
+**动作**：新建 `geometry/intersections.ts` 支持同一位置的多层有序命中，新建 `geometry/bvh.ts` 作唯一 BVH 适配层（`three-mesh-bvh` 已定为运行期依赖，2026-12-14 裁定）；落 G-8 的 `OccluderQuery`（`WorldBounds` 从 `schema` 导入）；`terrain/query.ts` 的命中改经 `bvh.ts`。同步实现 closestOn。用贴面标记消费实际命中，对照独立枚举三角形的结果，逐项验面内、边角、等距、多层、空面和非均匀缩放，比较索引、位置、两条法线与距离。
 
 **出口**：
 
@@ -635,7 +649,7 @@ export interface RouteQuery {            // 函数面留 03
 | T-03-6 | 求解等级 1（逐帧查询）的误差界参照解。设计要求支持误差界的输出定义参照解、度量、单位与适用区间（L772），地形查询的界未给 | D3 | 用户 | 参照解用独立网格射线，度量取沿射线距离差（米），适用区间为单个网格单元内；不给出界值，未满足时拒绝该要求 |
 | T-03-8 | 双线性标量与 G-5 查询的共存期。设计只要求「接触查询按实际索引选面」（L260）与「未命中不能退回高度零」（L795），没写共存多久 | D3、D7 | 用户 | 共存但用途分离，且「非接触用途」按**调用点白名单**执行，不按模块名判断：允许 ① `terrain/mesh` 生成网格顶点（顶点 y 直接取高度数组）② 组件留痕字段（`__renderSdk:scene-terrain` 的 `sample`）③ `scene-doc.heightAt(doc,x,z)` 的对外转发（注释必须写「非接触」）。支撑、接触、净空、坡度、可放置面**五类判断**出现 `heightAt` 即判违规。一个消费者切到查询后，它的标量入参同批删除，不留双路；`game-doc` 的 `?? (() => 0)` 随 05 的迁移删除 |
 | T-03-9 | `architecture/layout.ts` 的「净空」与「可放置面」输出形状。设计只给场景与验收（L250），未给是包围盒、可查询体积还是采样点集 | D4 | 用户 | 先交两件：净空用轴对齐包围盒，可放置面用 G-5 的查询入口加占地矩形；不新增第三套表示 |
-| T-03-10 | **最近点查询**的形状。设计要求「先用包围盒和射线回答可见性与最近点问题」（L240），01 的 B-C4 只收录了 `ray` 与 `supportUnder` | D6（本册不做，等 01） | 01 册维护者与用户（改的是 01 的跨册形状） | 01 在 B-C4 补 `ClosestPointQuery`：`closestOn(surfaceId, p)` → 面标识、世界点、几何法线、距离或未命中，字段口径与 `SurfaceHit` 同源（同样两条法线）。补齐前 D6 不做最近点，也不得用 `ray` 拼替代；补形状属在冻结契约上新增类型，按 A1 的「只加不删」走次版本，删字段、丢枚举或改类型才升主版本 |
+| T-03-10 | 最近点性能策略 | D6 | 03 实现者 | 接口遵循 01 B-C4，比较直接遍历和 BVH 建树、更新、查询开销，优化不能改变答案 |
 | T-03-11 | `geometry/route.ts` 的册属。设计 L310 把「路径与节奏」放在 §四 运动与物理的表里，目标模块却是 `scene3d/geometry/route.ts`；01 记「按 05 册的边界裁定」 | D2、05 | 05 册与用户 | 形状与产出方按 01（03 产、05 消费），实现落在 03 的文件里、05 只读；若裁定整块归 05，文件随人走，**形状不变** |
 
 设计未覆盖、本册也不代拟的两处：`architecture/structure.ts` 的构件命名与层级深度（设计只说「层级与锚点」）；地形分块与 LOD 的切换策略（设计只说「按范围分块……检查裂缝、跳变与资源回收」）。两项都在实现时由所属模块自定，但必须在模块注释里写明选法与失效条件。
@@ -672,9 +686,9 @@ export interface RouteQuery {            // 函数面留 03
 | 缺位 | 本册能做什么 | 必须标成未覆盖的项 | 记作通过的禁止 |
 |---|---|---|---|
 | 01 未给 B-C1 时钟 | 用测试夹具给定整数帧与 fps | 子帧与跨帧率一致性 | 自己猜一个 24 fps |
-| 01 的 D3 未裁（跨实例公开范围）；B-C4 形状本身已由 A1 冻结 | 形状直接 `import type` 自 `@framegantry/schema` 的 `results`；跨实例只按 D3 建议默认值放行 G-4 与投影 | 跨实例公开的最终范围 | 在本地私造第二份形状，或私造跨实例载体 |
+| 01 的 D3 未裁（跨实例公开范围）；B-C4 形状本身已由 A1 冻结 | 形状直接 `import type` 自 `@framegantry/schema` 的 `results`；仅做同实例验证，未裁定不扩大公开范围 | 跨实例公开的最终范围 | 在本地私造第二份形状，或私造跨实例载体 |
 | 01 未裁 D4 码表 | 只要求有码、带指针、可区分 | 「错误码符合域码表」这一条 | 写死一个未裁定的拼写当出口 |
-| 01 未补最近点形状（T-03-10） | 射线与 `supportUnder` 可先用 | 最近点、贴面吸附 | 用 `ray` 反向拼一个最近点 |
+| 最近点尚未通过独立对照 | 可单验射线 | 最近点与贴面吸附不能计入 D6 通过 | 用单条射线替代 |
 | 05 未接车辆与 `arrivalAt` | `RouteQuery` 可独立测 | 车辆轮点、等时到达的成片效果 | 用标量高度代替选面 |
 | 07 未接 `Visibility` | 遮挡体集合可独立测 | 三态可见性、阴影覆盖 | 用视锥内外当遮挡 |
 
@@ -686,7 +700,7 @@ export interface RouteQuery {            // 函数面留 03
 node -e 'const fs=require("fs");const src=fs.readFileSync("doc/architecture/domain-solvers.md","utf8").split("\n");const me=fs.readFileSync("doc/architecture/domain-solvers-dev-03-3d-form-and-space.md","utf8");const bad=[];const seen=new Set();let n=0;for(const m of me.matchAll(/L(\d+)(?:–L(\d+))?/g)){n++;seen.add(m[1]+(m[2]?"-"+m[2]:""));for(const s of [m[1],m[2]??m[1]]){const t=(src[+s-1]??"").trim();if(!t||/^\|?[\s:|-]+$/.test(t)||/^```/.test(t)||/^\s*(flowchart|sequenceDiagram|subgraph|end)\b/.test(t))bad.push(s+": "+t.slice(0,50))}}console.log("refs",n,"unique",seen.size,"bad",bad.length);bad.slice(0,20).forEach(b=>console.log(b))'
 ```
 
-结果：本册共 350 处引用、121 组唯一引用，按上口径 0 处坏锚点。语义核对另做一遍——逐条把被引行打印出来与文中的论断对照，重点核了 `L113`、`L117–L119`、`L160–L162`、`L238`、`L240`、`L310`、`L415`、`L419`、`L421`、`L507–L508`、`L523–L525`、`L757–L759`、`L771`、`L795`、`L819`、`L876`、`L878–L879`、`L1000`、`L1042`、`L1106–L1116` 这二十组。这一版修掉的三处错引：原写 `L234` 到 263 的区间，而正本 263 行是空行，已收为 `L234` 单行；销毁行原误标到正本 791 行（空行，实为 `L191`）；G-7 把编译期／挂载期分层错标为 `L193`（该行讲的是新增公开能力的核对项与授权，分层依据改为 01 的 B-C7 与设计 `L757–L759`）。本段只称「正本某行」而不写成引用形式，避免把已修掉的错行重新计入下面的统计。
+复核时按当前文档重新统计，另逐条比对被引行语义。求解等级和包层级标记不计入行号。
 
 ## 九、给文档目录的导航行
 

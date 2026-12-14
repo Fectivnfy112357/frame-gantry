@@ -10,7 +10,7 @@
 | 依赖的冻结契约 | `results`（`Visibility`、`ScreenProjection`、`SurfaceHit`、`DomainContact`、`ResultRef`），冻结于 `SCHEMA_VERSION` 与 `PLAN_VERSION` 0.4.0（2026-12-14 裁定 A1，见 01 册 §四） |
 | 本册状态 | 待开发。只固定模块切分、域内契约、文件落点、开发顺序与验收出口，不含代码 |
 
-本册只收口一件事：**同一帧里主相机只能被提交一次。** 作者显式锁定的机位优先，自动构图只补未锁定的量，互斥的必需约束把双方来源都报出来，反射与投影读同一份提交结果。设计把这件事写成两句硬话——"主视图只提交一次机位，反射相机由最终机位派生"（§六 · L364），"将宿主的事后覆盖改成一次提交，移除组件对同一主相机的再次赋值"（§最终视图的核对方法 · L807）。其余部分（取景、路径、跟踪、焦点、布光、阴影覆盖、曝光意图）都是这次提交的输入或派生。
+本册只收口一件事：**同一实例、视图和采样时刻的主相机只能被提交一次。** 作者显式锁定的机位优先，自动构图只补未锁定的量，互斥的必需约束把双方来源都报出来，反射与投影读同一份提交结果。设计把这件事写成两句硬话——"主视图只提交一次机位，反射相机由最终机位派生"（§六 · L364），"将宿主的事后覆盖改成一次提交，移除组件对同一主相机的再次赋值"（§最终视图的核对方法 · L807）。其余部分（取景、路径、跟踪、焦点、布光、阴影覆盖、曝光意图）都是这次提交的输入或派生。
 
 ## 怎么读这一册
 
@@ -75,7 +75,7 @@
 |---|---|---|---|---|---|
 | 取景与投影 | `scene3d/src/camera/framing.ts` | 拟设 | 主体包围范围、画幅、焦距、留白、锁定量 | 距离、位置与朝向的可行域、主体占比、裁切与未满足项 | L372 |
 | 轨道与运镜 | `scene3d/src/camera/path.ts` | 拟设 | 控制点、张力、闭合、起止、缓动、地表净空请求 | 位置、朝向、滚转、弧长表 | L373、L506 |
-| 跟踪与遮挡 | `scene3d/src/camera/tracking.ts` | 拟设 | 动态包围范围、优先级、遮挡物集合、前一帧归属 | 目标点、可见性三态、焦点归属 | L374、L785 |
+| 跟踪与遮挡 | `scene3d/src/camera/tracking.ts` | 拟设 | 动态包围范围、优先级、遮挡物集合、同秒目标与可重建的焦点轨 | 目标点、可见性三态、焦点归属 | L374、L785 |
 | 焦点与镜头衔接 | `scene3d/src/camera/focus.ts` | 拟设 | 焦点轨、切点、对焦目标 | 对焦距离、景深参数、切换标记 | L375、L400 |
 | 自然光 | `scene3d/src/lighting/daylight.ts` | 拟设 | 太阳方向、开口、受光面范围 | 入射方向、灯描述、受光范围 | L376 |
 | 人工布光 | `scene3d/src/lighting/studio.ts` | 拟设 | 主体、明暗关系、光源范围 | 主光／补光／轮廓光的灯描述 | L377 |
@@ -163,20 +163,21 @@ export interface FramingSolution {
 〔提议〕接口形状：
 
 ```ts
-export interface PathSpec {
-  points: Vec3[]
-  tension?: number
-  closed?: boolean
+export type PathSpec = (
+  | { points: Vec3[]; tension?: number; closed?: boolean }
+  | { curveId: string }
+) & {
+  metric: 'local' | 'world'
   ease?: 'linear' | 'inOut'
   from?: number
   to?: number
-  clearance?: { query: (from: Vec3, dir: Vec3) => number }  // 03 提供的地表查询，07 不自建
+  clearance?: number // 最小净空（米），查询在绑定时注入
 }
 export interface PathSample { position: Vec3; forward: Vec3; roll: number; s: number }
-export function samplePath(spec: PathSpec, s: number): PathSample
+export function samplePath(spec: PathSpec, curve: CurveQuery, s: number, seconds: number): PathSample
 ```
 
-- **弧长口径必须只保留一份**：现状有两套（`scene-doc` 的 `getPoint` 均匀参数、`camera` 的 Hermite + 弧长表）。本册选择"归一化弧长进、位姿出"，因为作者表达的是"推进三米""环绕一圈"这类**沿路径的距离**（L361），不是参数 t。迁移时以现有 `sampleSpline3` 的张力语义为准（`s = 1 - tension`），并在用例里固定端点、重复点、闭合三个行为（L506 的核对清单）。
+- **弧长口径必须只保留一份**：现状有两套（`scene-doc` 的 `getPoint` 均匀参数、`camera` 的 Hermite + 弧长表）。本册选择"归一化弧长进、位姿出"，因为作者表达的是"推进三米""环绕一圈"这类**沿路径的距离**（L361），不是参数 t。迁移时以现有 `sampleSpline3` 的张力语义为准（`s = 1 - tension`），并在用例里固定端点、重复点、闭合三个行为（L506 的核对清单）。 控制点输入由 03 构造曲线，引用输入由绑定层直接读取同一 CurveQuery。07 只做时间映射、姿态和净空，用 sampleAt 取同秒世界值，不另造弧长表。
 - **进度口径只有一个**：路径的 `s` 来自镜头进度 = 局部帧 ÷ max(1, 帧数−1)，限定在 0 到 1（L875；时钟字段见 01 的 B-C1）；末帧构图与物理秒数分开，不把物理时间拉伸到末帧。
 - **冷定位只靠时钟与声明**：任意帧直接进入时由声明和时钟重建位姿与曲线，不读上一帧、不依赖上一镜头的运行对象（L365、L718）。
 - **净空是查询不是求解**：地形命中归 03（L819），`path.ts` 只把净空请求转给 `terrain/query` 并在不足时抬高或报告。
@@ -193,15 +194,16 @@ import type { Visibility } from '@framegantry/schema'
 // 输出形状见 results.Visibility（A1），本册不重列字段
 export function visibilityOf(input: {
   subjectId: string
-  frame: number
-  occluders: string[] | null   // 03 的遮挡体集合
+  view: CameraCommit // 已提交的实例、视图与源秒
+  worldPoint: Vec3
+  occluders: OccluderQuery | null
   depth?: DepthChannel         // 宿主渲染侧的深度通道；03 不产，缺省即无深度证据
                               // 形状随 D7-7 裁定后定义，不进 results 冻结面
 }): Visibility
 ```
 
 - **输入来自谁**：同帧 `WorldBounds`、`SurfaceQuery` 的射线命中与遮挡体集合来自 03；主体当前提交点来自 04（L663"摄影读取实际掌心"，L1071 的反例是"摄影读取期望点而非实际掌心"）。**深度证据不向 03 索取**：它属渲染／宿主侧，启用时读宿主提供的深度通道（L785 的"深度通道"指这一条）。07 不遍历场景树猜对象（L716）。
-- **失败边界**：没有遮挡物集合时只能是 `unknown/frustum-only`，不能降级成 `visible`（这是 L785 的硬约束，也是本册最容易被写反的一条）。
+- **失败边界**：求机位时只用候选视线和 03 的几何查询，禁止等待尚未绘制的本视图深度。提交后可用同视图同秒深度或完整遮挡查询判可见性。两者都缺、证据冲突或仅知视锥关系时返回 unknown。深度结果不得反写本次机位。
 - **焦点归属**：多主体交叉时按优先级定归属，归属变化要在 C7-4 产出切换标记，而不是在跟踪里直接改对焦距离。
 
 ### C7-4 焦点与镜头衔接
@@ -228,12 +230,15 @@ export interface CameraPose {
   far: number
   focus?: number
 }
-/** 转场在同一提交里给两侧机位：叠化与斜擦不能靠单帧单机位加布尔表达（L934）。 */
+// 生产时间表为各源视图分别产生请求
 export type CameraTransition =
+  | { kind: 'none' }
   | { kind: 'cut' }
-  | { kind: 'dissolve' | 'wipe'; from: CameraPose; to: CameraPose; span: [number, number]; curve: string }
+  | { kind: 'dissolve' | 'wipe'; side: 'from' | 'to'; span: [number, number]; curve: string }
 export interface CameraCommit {
-  frame: number
+  instancePath: string
+  viewId: string
+  seconds: number // 源采样秒，含子帧
   pose: CameraPose
   transition: CameraTransition
   source: 'shot-track' | 'camera-plan' | 'scene-spec'
@@ -247,9 +252,9 @@ export interface CameraConflict {
 
 错误码命名按 01 待定 D4 的 `E_DOMAIN_<域>_<情形>` 规则，编号本身进待定 D7-3。
 
-- **转场形态不是布尔**：叠化与斜擦在提交里带两侧机位与时段（L934）；混合权重、宽度羽化与坐标空间由生产链的合成适配器执行（L919），07 只交两侧 `CameraPose`、时段与曲线标识。硬切仍要清理不应跨镜的历史（L933）。
-- **删除「切点即硬切」的第二套判定**：现状 `cutPointsDeclared` 只收帧号并被解释为硬切（L925），目标契约切换时同步删除这条解释（L937）。本册把它写进 S6 的删除出口，不保留「凡切点必为硬切」的旁路。
-- **投影结果是冻结形状**：屏幕点、视口、可见性按 `results.ScreenProjection`（A1）产出，字段以 01 册 §四为准、本册不重列；它只在最终视图提交之后成立，`seconds` 不早于提交。`CameraCommit` 是宿主提交的机位值，不是跨实例公开结果，因此不进 `results`。
+- 普通采样为 none。叠化与斜擦的两侧各有独立视图键、源秒与提交，生产链按唯一时间表合成。硬切只在换源边界清历史，闪白亮度包络不自动构成切镜。
+- 帧号统一解释成硬切的旧逻辑由 01 媒体生产在转场契约切换时删除，C7-S6 只切换机位写入方。
+- **投影结果是冻结形状**：屏幕点、视口、可见性按 `results.ScreenProjection`（A1）产出，字段以 01 册 §四为准、本册不重列；它只在最终视图提交之后成立，`seconds` 不早于提交。`CameraCommit` 是宿主提交的机位值，不是跨实例公开结果，因此不进 `results`。 按 01 B-C4 区分裁剪与遮挡，记录来源实例和样本。C7-S6 对照同秒双视图、光轴前后、侧越界及零深度，联验 HUD 读取的视图键与实际绘制相符。
 
 ### C7-6 光照意图与阴影覆盖
 
@@ -311,7 +316,7 @@ export interface CameraConflict {
 ```mermaid
 flowchart LR
     A[组件 drawAt：只声明意图] --> B[camera 求解：framing/path/tracking/focus]
-    B --> C[CameraCommit 每帧一次]
+    B --> C[CameraCommit 按实例、视图和采样秒各一次]
     C --> D[宿主单点提交 position/quaternion/fov/near-far]
     D --> E[派生：反射相机]
     D --> F[派生：屏幕投影与标注]
@@ -326,7 +331,7 @@ flowchart LR
 | 提交 | 宿主写一次相机并 `updateMatrixWorld`（L807、L785） | 可被子帧与派生读取的最终视图 | 提交后任何写入 |
 | 派生与绘制 | 反射（L364）、投影（L746、L798）、景深（L400）、适配器（L190） | 镜像相机、屏幕点、景深参数、像素 | 派生方反推机位，或改写主相机 |
 
-提交顺序沿用现状的**位置**（`drawAt` 之后、`render` 之前，L495）：改动的是"这一步写什么值"，不是"这一步排在哪"。这样 `drawAt` 期间组件仍能读到上一阶段的合法状态，而 `render` 一定拿到唯一机位。
+宿主先收集意图并求值，再提交、派生、绘制。旧 `drawAt` 里依赖最终相机的操作随提交点一起移到派生阶段。普通帧、双视图、转场两侧和同帧多个快门样本分别核对身份与提交次数。
 
 ### 派生消费者各有自己的口径
 
@@ -349,7 +354,7 @@ flowchart LR
 三条一起用：
 
 1. **取消可写通道**：组件上下文不再暴露可写的主相机，改为只读查询（现状 `ctx.camera = o.threeApi.camera` 是可写引用）。迁移范围见第五节。
-2. **帧末校验**：提交后记录 `camera.matrixWorld` 的摘要，`render` 前比对；不一致记 `E_DOMAIN_CAMERA_LATE_WRITE` 并保留双方来源。这条只能抓"同一帧内又写"，抓不到"渲染后写"。
+2. **实际绘制核对**。提交后记录相机身份、世界和投影矩阵、视场角与裁剪面。在实际绘制入口对照使用的相机及更新后的矩阵，覆盖只改 FOV、换对象及后写变换，报告来源。独立重投影已知标记并与解码帧比较，另测只改结构记录。
 3. **记录对照**：把作者声明（要求）与本次提交（实际）按同一实例身份写进结构记录，再由独立重投影核对（L809）。这条是唯一能抓"记录写对了但画面不是它"的手段。
 
 ### 必须能失败的反例
@@ -372,12 +377,12 @@ flowchart LR
 | `authoring/src/solve.ts` 的 `cameraSolve` | 迁出空间解 | 装配路径改用 `camera/` 求解；authoring 是否保留静帧用途见待定 D7-3 | L168「空间解归 scene3d 的 camera 与 lighting」 |
 | `compiler/src/shot-camera.ts` | 保留"轨道解析"，产出改为提交输入 | 镜绑定到尺度、方向、切点的解析 | L168「保留轨道解析和提交」 |
 | `compiler/src/response-track.ts` | 保留解析与拒绝 | `bindResponses`／`sampleResponses` 的名字与拒绝码 | 01 §八 平面响应行 |
-| `compiler/src/host-template.ts` | 改为唯一提交点 | `drawAt` → 提交 → `render` 的顺序 | L495、L807 |
+| `compiler/src/host-template.ts` | 改为唯一提交点 | 收集 → 求值 → 提交 → 派生 → 绘制 的顺序 | L495、L807 |
 | `scene3d/src/scene-doc.ts` 的 `buildCameraRig` | 迁出 | 只留解析与构建入口 | L161「相机、天空、水面和灯光按下游任务迁出」 |
 | `scene3d/src/direction.ts` | 删布景相关灯位与阴影尺度 | 只留实例、时钟、对象引用、采样顺序、资源登记 | L522、L166 |
 | `adapters/three.ts`／`three-page.ts` | 灯与阴影参数改由 `LightPlan` 喂 | 适配器仍是唯一建对象与登记资源处 | L190、B-C8 |
 | `adapters/planar-reflection.ts` | 改为只读提交结果 | 镜像相机的派生 | L364、L512 |
-| `scene3d/src/vendor-entry.ts` | 删 `camera: cameraSolve` 注入 | 注入与绑定职责 | 现状该通道无仓内消费者（见 D7-3） |
+| `authoring/src/vendor-entry.ts` | 按 D7-3 处理 `camera: cameraSolve`，另核对 `solveCameraDoc` | `compiler/src/structure-record.ts` 同步迁移预测消费者 | 不混用两条绑定 |
 | `schema/src/results.ts`（01 的 A1 落点） | 不在本册改动范围 | 本册只 import `Visibility`／`ScreenProjection`，不落 schema 文件 | A1 冻结字段；删字段、丢枚举、改类型另走授权并升主版本 |
 
 ### 单点切换四步
@@ -404,9 +409,9 @@ L974 只把 `asset3d`、`modeldoc`、`orbit`、`product-stage`、`prop`、`vehic
 | C7-S1 | 写入方与读取方台账 | `rg -n "camera\.(position\|lookAt\|quaternion\|fov\|up)" packages components` 与 `rg -n "CAMERA_TRACK\|poseAt\|cameraSolve\|solveShotTrack" packages` | 台账覆盖第四节五个写入方与三类派生消费者；每条给文件、符号、帧内时机 | 只查 `position.set`，漏 `lookAt`／`fov`／`quaternion`／`up` | 无（只读） |
 | C7-S2 | `camera/index.ts`、`lighting/index.ts` 与类型 | `npm run typecheck`、`npm run depcruise` | 类型通过；依赖规则无新增例外；scene3d 不出现 compiler 导入，也不出现 `Visibility`／`ScreenProjection` 的本地声明（A1） | 用 `ts-ignore`、新增 depcruise 例外，或在 `scene3d` 复制一份同名类型把越界放过 | 删除两个入口文件，无消费者 |
 | C7-S3 | framing 接 `resolveScale` | `node --test --experimental-strip-types tests/unit/scene3d/camera-framing.test.ts` | 与 `resolveScale` 的 `distance／pxPerUnit／subjectPx` 逐帧相等；横竖画幅下由独立重投影复算占比（L372）；删除 `cameraSolve` 无 `path` 时距离 6／`fov` 35 的兜底 | 用缺省 `fov 35` 顶替声明值；把 `pxPerUnit` 当实测 | 回到 C7-S2 完成时的提交 |
-| C7-S4 | path 弧长参数化 | `node --test --experimental-strip-types tests/unit/scene3d/camera-path.test.ts` | 直线三点、非均匀点距、重复点、闭环、退化五组行为固定（L506）；端点与首尾速度可复算；删除 `scene-doc` 的 `catmull` 均匀参数路径，只留 `camera/path.ts` 一套 | 用 `getPoint` 均匀参数冒充弧长；闭合时补一个与首点重复的点 | 回到 C7-S3 完成时的提交 |
-| C7-S5 | tracking 与 focus | 同上两类用例文件；遮挡用例依赖 03 的查询夹具 | 主体交叉与暂时消失时焦点归属正确（L374）；切镜首帧不继承（L375）；无遮挡物集合时只能报 `unknown`；删除单镜 `cameraRig(distance: 6)` 分支与 `scene-doc` 里重复的 `follow`／`handheld` 位姿写 | 用视锥内外冒充遮挡（L785 明令禁止） | 回到 C7-S4 完成时的提交 |
-| C7-S6 | 一次提交与冲突报告 | `npm run test:contract`、`node --test --experimental-strip-types tests/unit/compiler/structure-merge.test.ts` | 第四节四个反例全部能被捕获；`camera.plan` 与镜绑定轨同帧不同值时冲突清单有两个来源；删除宿主 `CAMERA_TRACK` 覆盖、`ctx.camera` 可写暴露、`vendor-entry` 的 `camera` 注入与第五节本册两件组件的自设机位（L807） | 断言 `CAMERA_TRACK` 长度或 console 计数（不证明消费） | 回到 C7-S5 完成时的提交 |
+| C7-S4 | path 弧长参数化 | `node --test --experimental-strip-types tests/unit/scene3d/camera-path.test.ts` | 同一移动导轨撤去人物后仍按原曲线取景，不建骨架。直线三点、非均匀点距、重复点、闭环、退化五组行为固定（L506）；端点与首尾速度可复算；删除 `scene-doc` 的 `catmull` 均匀参数路径，只留 `camera/path.ts` 一套 | 用 `getPoint` 均匀参数冒充弧长；闭合时补一个与首点重复的点 | 回到 C7-S3 完成时的提交 |
+| C7-S5 | tracking 与 focus | 同上两类用例文件；遮挡用例依赖 03 的查询夹具 | 主体交叉与暂时消失时焦点归属正确（L374）；切镜首帧不继承（L375）；无射线与深度证据时只能报 `unknown`；删除单镜 `cameraRig(distance: 6)` 分支与 `scene-doc` 里重复的 `follow`／`handheld` 位姿写 | 用视锥内外冒充遮挡（L785 明令禁止） | 回到 C7-S4 完成时的提交 |
+| C7-S6 | 一次提交与冲突报告 | `npm run test:contract`、`node --test --experimental-strip-types tests/unit/compiler/structure-merge.test.ts` | 第四节四个反例全部能被捕获；`camera.plan` 与镜绑定轨同帧不同值时冲突清单有两个来源；删除宿主 `CAMERA_TRACK` 覆盖、`ctx.camera` 可写暴露、按 D7-3 核定的旧注入与第五节本册两件组件的自设机位（L807） | 断言 `CAMERA_TRACK` 长度或 console 计数（不证明消费） | 回到 C7-S5 完成时的提交 |
 | C7-S7 | daylight／studio／exposure | `node --test --experimental-strip-types tests/unit/scene3d/lighting.test.ts` | 反转光向、移除补光、移动主体不丢阴影（L366、L378）；曝光意图只产出一次且无应用点；删除 `buildLights` 的固定 `span`／1024、`direction.ts` 的 2048 覆盖与 `three-page.light()` 的硬编码位置 | 只改主题 token，lighting 没有消费者（token 变化被误当能力） | 回到 C7-S6 完成时的提交 |
 | C7-S8 | 收口与删除 | `npm run typecheck`、`npm run depcruise`、`npm run test:contract`、`npm run md:lint`（改字段表才跑 `npm run spec:sync`） | 旧入口全部删除或仍有实际职责；本册两件组件的自设机位已删、12 处跨册待认领有书面认领结论；文档与夹具同步 | 旧入口只做转发仍留着（01 §六 判定：只剩转发就删） | 回到 C7-S7 完成时的提交 |
 
@@ -424,10 +429,10 @@ L974 只把 `asset3d`、`modeldoc`、`orbit`、`product-stage`、`prop`、`vehic
 |---|---|---|---|---|---|
 | D7-1 | 装配相机（`camera.shots` 的 `scale／view`、`camera.plan`）与场景相机（`scene-doc` 的 `CameraSpec`：`fixed／path／follow／handheld`）是否合并成一份意图 | C7-S2、C7-S6 | 用户（改冻结字段需授权） | 两处输入都保留，合成到同一 `FramingRequest／PathSpec` 适配层，宿主仍只提交一份；不新增作者字段 | `scene-doc.ts`、`assembly.ts`、`schema/assembly.ts`（若改字段） |
 | D7-2 | 一次提交的落点与冲突记录的形状（设计只写行为，未给文件）。**范围已收窄（A1）**：`Visibility` 与 `ScreenProjection` 已进 `results` 冻结契约，不在本项内 | C7-S6 | 用户 | 只定 `CameraCommit`／`CameraConflict` 的落点：类型放 `camera/index.ts`，提交动作在 `host-template.ts`，冲突走结构记录现有的 `conflicts` 通道；不新建文件、不新增记录字段、不碰 `results` 的冻结字段 | `camera/index.ts`、`host-template.ts`、`structure-record.ts` |
-| D7-3 | `cameraSolve` 的最终归属：装配求解移入 `camera/` 后，authoring 是否还留它（现状注入为 `api.camera`，仓内无消费者） | C7-S2、C7-S8 | 用户 | 装配路径改用 `camera/` 求解；`vendor-entry` 的 `camera` 注入与 authoring 的 `cameraSolve` 一并删除（无仓内消费者即无兼容义务，L1140 的单点切换口径）。采纳后的判据是**删后不得恢复**：`rg -n "cameraSolve\|api\.camera" packages components` 只能命中 `camera/` 内的新实现，旧入口回来一次即判 S6 失败；不设别名、转发或兼容层 | `authoring/src/solve.ts`、`authoring/src/index.ts`、`scene3d/src/vendor-entry.ts`、`sdk/api/src/describe.ts` |
+| D7-3 | `cameraSolve` 与公开注入的归属 | C7-S2 前核对，S6 同批切换 | 用户 | 先把 `compiler/src/structure-record.ts` 的预测接到统一求解入口，保留预测与实测的区别。核对导出、组件、生成物与 SDK 后移除被替代的实现和注入。独立核对 `solveCameraDoc`，禁止按键名批量删除 | `authoring/src/solve.ts`、`authoring/src/index.ts`、`authoring/src/vendor-entry.ts`、`compiler/src/structure-record.ts`、`sdk/api/src/describe.ts` |
 | D7-4 | 灯对象由谁创建：域内建 Three 对象，还是域出描述、适配器建 | C7-S7 | 用户 | 适配器创建、域出 `LightPlan`（与现状 `light(kind)` 通道对齐，资源所有权落创建者） | `three.ts`、`three-page.ts`、`scene-doc.ts` |
 | D7-5 | 强度与焦距的单位：现状主题 `light.*.intensity` 无量纲，设计写"光强""焦距"未给单位 | C7-S7 | 用户（公开字段属冻结面） | 内部统一 `fov` 度、强度沿用主题无量纲值；不新增焦距 mm 字段 | schema 冻结面、主题 token |
-| D7-6 | 阴影覆盖策略与退化兜底：单张贴图还是级联、`span` 怎么跟随主体、路径退化时朝向取什么 | C7-S4、C7-S7 | 用户（新增后端能力与阈值需授权） | 单张阴影贴图按受光范围定 `span`；朝向退化取上一有效朝向并报告；级联与分辨率策略另立项 | `lighting/exposure.ts`、`direction.ts` |
+| D7-6 | 阴影覆盖策略与退化兜底：单张贴图还是级联、`span` 怎么跟随主体、路径退化时朝向取什么 | C7-S4、C7-S7 | 用户（新增后端能力与阈值需授权） | 单张阴影贴图按受光范围定 `span`；朝向退化取同一声明曲线上可从源秒独立重建的有效方向，无解拒绝并报告；级联与分辨率策略另立项 | `lighting/exposure.ts`、`direction.ts` |
 | D7-7 | 遮挡证据等级：03 只给射线命中与遮挡体集合；深度证据是否启用、走哪条深度通道未定 | C7-S5 | 用户 | 三态输出；拿到射线命中、或拿到宿主深度通道的证据，才升到 `visible／occluded`，否则 `unknown`。03 不产深度，深度不由 03 交付 | `camera/tracking.ts`、03 的 `SurfaceQuery`／`WorldBounds`、宿主的深度通道 |
 | D7-8 | 手持噪声与子帧：现状按整数帧 `hash2`，子帧规则在 01 待定 D9 | C7-S4 | 用户 | 噪声走 B-C2 子流、按整数帧取值；子帧按 01 D9 裁定后同步 | `camera/path.ts`、`scene-doc.ts` |
 | D7-9 | 组件侧机位意图怎么表达：清单字段还是只走装配 `camera.shots／plan` | C7-S8 | 用户（改清单属冻结面） | 先只走装配声明，组件不自带机位字段；需要时按组件扩展记录，不扩中央字段 | 组件清单 schema、`components/shots/{orbit,product-stage,scale-flight}` |
@@ -442,15 +447,15 @@ L974 只把 `asset3d`、`modeldoc`、`orbit`、`product-stage`、`prop`、`vehic
 | 编号 | 对方 | 缝在哪 | 建议处置 | 需要谁确认 |
 |---|---|---|---|---|
 | B-1 | 01 | 01 §九 把 §代码去向与过拟合风险 · L516–L532 整节归 01，但 L531 行的处置（正式相机轨只解析一次、镜像／景深／视锥／屏幕构图消费相同位姿、以可见主体求阴影覆盖）只有本册能落地；L522 行同理 | 在 01 该节补一句"L531 与 L522 的相机、灯光、阴影子句在本册 §五 落地"，并把 L974 那组组件的逐件归属写进 01 的归属表；本册不复制整节 | Bunny（跨册一致性） |
-| B-2 | 02 | `authoring/src/motion/camera.ts` 的 `cameraPath` 与 `scene-doc` 的 `catmull` 是两套参数化；设计 L506 要求"三维侧优先用 Three 曲线"又要求"纯二维路径继续支持无 Three 的静帧入口" | 声明与静帧入口留 02；空间求解在 `camera/path.ts` 只保留一套弧长语义；两份实现的存在要在用例里显式对照，不允许 scene3d 再复制第三份 | 02 主笔 |
-| B-3 | 03 | tracking 的遮挡判定与主体包围范围、path 的地表净空都依赖 03 的查询；07 不建 BVH、不插值地形高度（L819） | 03 的交付面只有三项：同帧 `WorldBounds`、`SurfaceQuery` 的射线命中（`ray`／`supportUnder`，形状 `results.SurfaceHit`，A1）、遮挡体集合。**深度不在这三项里**：它属渲染／宿主侧，若启用深度证据，07 读宿主提供的深度通道（08 消费同一通道），不向 03 索取；任一项不可用即只能报 `unknown`（B-C9 的拒绝口径），不能记通过 | 03 主笔 |
+| B-2 | 02 | `authoring/src/motion/camera.ts` 的 `cameraPath` 与 `scene-doc` 的 `catmull` 是两套参数化；设计 L506 要求"三维侧优先用 Three 曲线"又要求"纯二维路径继续支持无 Three 的静帧入口" | 声明与静帧入口留 02；空间求解在 03 的 `geometry/route.ts` 共享弧长查询；两份实现的存在要在用例里显式对照，不允许 scene3d 再复制第三份 | 02 主笔 |
+| B-3 | 03 | 跟踪与净空读同秒包围范围、表面和遮挡体，导轨读 CurveQuery | 无遮挡证据时只能报 unknown，必需路径或净空查询缺失时报绑定失败。深度归宿主通道 | 03 主笔 |
 | B-4 | 04 | 跟拍读"最终掌心"（L663），但掌心的提交时机与残差口径在 04；L1071 的反例是"摄影读取期望点而非实际掌心" | 04 先提交掌心与残差，07 之后采样；07 不得用期望点代替，也不得反向写回手部（L662） | 04 主笔 |
 | B-5 | 06 | 太阳方向现在是"灯反推环境"：`scene-doc` 从 sun 灯算 `root.userData.sunDirection` 再喂水面；设计把方向来源放环境（L376），天空与大气归 06（L356） | 06 拥有太阳方向（含时间与海拔），07 的 `daylight.ts` 消费；删除灯反推这条依赖 | 06 主笔 |
 | B-6 | 08 | 曝光意图与应用位置（L365、L1003）、反射相机与反射通道（L364、L512）、景深采样与焦点（L400） | 07 只出意图、焦点、切镜标记与 `CameraCommit`；08 应用且不得从场景反推机位；两侧的契约测试共用一个夹具 | 08 主笔 |
-| B-7 | 生产链（本轮不建册） | `compiler/src/exposure.ts`（快门区间与采样权重）与 `lighting/exposure.ts`（曝光意图与阴影覆盖）同名不同义；`runtime/src/exposure-capture.ts` 同 | 本册不改这两处；命名区分留给生产链册或 08，07 的文档与代码里一律用"曝光意图"全名 | Bunny（是否另立生产链册） |
+| B-7 | 01 媒体生产 | 快门权重和曝光意图分离 | 生产链采样，07 提交意图，08 应用一次 | 01 |
 | B-8 | 02（响应） | 01 §八 已定 response-track 的解析与提交顺序归 07、`authoring/src/motion/response.ts` 归 02；但 `resolveResponse` 现在从 `authoring/internal` 导出（`bindResponses` 依赖它） | 02 提供稳定签名后 07 只调用不改；窗口外"无键"语义要写进 02 的曲线契约，否则 07 的提交顺序无法自证 | 02 主笔 |
-| B-9 | 生产链（转场，本轮不建册） | 叠化与斜擦要两侧机位并存（L934），单帧单机位加布尔表达不了；转场的时段、混合权重与历史清理归生产链（L919、L937） | 07 交两侧 `CameraPose`、时段与曲线标识；合成与权重在生产链。「`cutPointsDeclared` 只收帧号、被解释为硬切」的旧路径随转场契约一起删（L925、L937），07 不保留"切点即硬切"的第二套判定 | Bunny（是否另立生产链册） |
-| B-10 | 01 | 独立 HUD 实例要跨实例读机位（L717、L746），属 B-C3 身份与 B-C7 绑定；07 只提供"同一实例内直接读提交" | 01 的 `bindings` 落地后 HUD 按规范实例路径引用；没有显式依赖时 07 不得让它读，也不得复用上一帧投影（L866 的反例） | 01 主笔 |
+| B-9 | 01 媒体生产 | 双侧机位独立提交 | 07 按有效时间表求两侧视图，08 隔离历史，合成与旧切点解释删除归生产链 | 01 |
+| B-10 | 01 | 独立 HUD 实例要跨实例读投影（L717、L746），属 B-C3 身份与 B-C7 绑定；07 只提供"同一实例内直接读提交" | 01 的 `bindings` 落地后 HUD 按规范实例路径引用；没有显式依赖时 07 不得让它读，也不得复用上一帧投影（L866 的反例） | 01 主笔 |
 
 ## 九、本册的验收判据
 

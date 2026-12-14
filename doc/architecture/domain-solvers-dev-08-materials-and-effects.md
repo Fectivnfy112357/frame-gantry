@@ -58,7 +58,7 @@
 | 曝光意图（曝光轨、明暗关系、逆光与色块） | 07 | §六、摄影机与光照领域 · L365 |
 | 最终机位、投影、景深参数与切镜点 | 07 | §可复用的结果与唯一写入方 · L798；§最终视图的核对方法 · L807–L809 |
 | 颜色编码（工作域、传递函数、色调映射算子） | 现有 [color/v1.ts](../../packages/engine/compiler/src/color/v1.ts)，本册只固定唯一写入位置 | §七、材质与视觉效果领域 · L387；§分清作品、预设、求解与编排 · L546 |
-| 成片调色（LUT）、封装、视频编码 | 生产链，本轮不建文件 | §编排、生产与证据边界 · L915；§表面与成像的通用场景 · L398 指向 `postprocess/layers.ts` |
+| 成片调色（LUT）、封装、视频编码 | 01 媒体生产 | §编排、生产与证据边界 · L915；§表面与成像的通用场景 · L398 指向 `postprocess/layers.ts` |
 | 多边形、抖动、像素、纹理算子 | 02 | 01 §九 §技术复用清单的逐行分派 L511 |
 | 角色外观（肤色、衣物、道具选择） | 04 | §代码去向与过拟合风险 · L522（外观交给主题及角色预设） |
 | 题材专用的颜色与磨损数值 | 主题与组件预设 | §七、材质与视觉效果领域 · L384 |
@@ -254,7 +254,7 @@ export interface MaskedChange {
 
 export function registerMask(
   ref: MaskRef,
-  coverage: (p: readonly [number, number, number]) => number
+  coverage: (p: readonly [number, number, number], seconds: number) => number
 ): void
 
 // null 表示该时刻不在窗口内：这是合法缺席，不是失败（01 的 B-C7 失败矩阵）。
@@ -329,7 +329,7 @@ export interface ChannelLedger {
 | 后处理目标被两个读者以不同尺寸请求 | 两个请求的尺寸与 reader | 取先到的 | 同上 |
 | 目标创建失败 | 现有 `E_REFLECTION_FRAMEBUFFER` 等 | 退回直渲且不报 | 现状 [planar-reflection.ts](../../packages/engine/compiler/src/adapters/planar-reflection.ts) |
 
-**反例**　关闭反射时，镜像绘制趟次与 target 创建次数都必须是 0（不是「已释放」）；两个实例先后卸载，先卸载者的 `release` 不能让后者丢目标。这两条分别对应设计 §七、材质与视觉效果领域 · L387 与 §新能力怎样接到客户端 · L191 的验收写法。通道还要用标靶验：镜外标靶在镜像里可见且位置对应（平面裁剪与排除自身仍成立），水下标靶只在折射通道里可读（设计 §表面与成像的通用场景 · L396）；把两者合并成一句「画面有反射」不算证据。
+**反例**　关闭反射时，镜像绘制趟次与 target 创建次数都必须是 0（不是「已释放」）；两个实例先后卸载，先卸载者的 `release` 不能让后者丢目标。这两条分别对应设计 §七、材质与视觉效果领域 · L387 与 §新能力怎样接到客户端 · L191 的验收写法。通道还要用标靶验：镜外标靶在镜像里可见且位置对应（平面裁剪与排除自身仍成立），真实折射生产者交付时另验水下标靶只在折射通道里可读（设计 §表面与成像的通用场景 · L396）；把两者合并成一句「画面有反射」不算证据。
 
 ### C8-4 曝光与颜色唯一写入位置
 
@@ -435,11 +435,16 @@ export function planLayerEffects(input: ReadableOutput, effects: readonly LayerE
 ```ts
 export interface TemporalQuery {
   shotId: string
+  instancePath: string
+  viewId: string
+  sourceSeconds: number
+  timelineDigest: string
+  samplingDigest: string // 采样模式、资产、效果配置和实现版本
   frame: number
   segmentStartFrame: number
-  cutFrames: readonly number[]
-  needs: ReadonlyArray<"taa" | "motion-blur" | "dof">
-  availableHistory: { fromFrame: number; toFrame: number } | null
+  resetSeconds: readonly number[] // 时间表给出的本源视图重置点
+  needs: ReadonlyArray<{ effect: "taa" | "motion-blur" | "dof"; requiresHistory: boolean }>
+  availableHistory: { streamKey: string; sampleSeconds: readonly number[] } | null
 }
 
 export interface TemporalVerdict {
@@ -455,12 +460,14 @@ export function temporalVerdict(q: TemporalQuery): TemporalVerdict
 
 | 情形 | 必须报告 | 禁止 | 依据 |
 |---|---|---|---|
-| `needs` 非空且无历史 | 需要预热或拒绝该效果 | 退化成无效果还记通过 | §七、材质与视觉效果领域 · L386 |
+| 有效果明确依赖历史但缺样本 | 在同源视图内预热或拒绝 | 跳过必需效果或阻止无历史的单帧景深 | §七、材质与视觉效果领域 · L386 |
 | 冷定位请求落在切镜之前 | 重建区间 | 读上一镜历史 | §能力扩展的进入条件 · L1032 |
 | 分段首帧沿用上段历史 | 段号与帧 | 静默接受 | 同上 |
 | 历史键缺资产或版本 | 缺失项 | 复用陈旧状态 | §所有领域共用的最小约定 · L878 |
 
 **反例**　同一帧先用连续播放取一次，再从冷启动直接定位取一次，两次必须逐位一致；切镜首帧必须等于「无历史」的结果，而不是上一镜的残影。
+
+历史流键由实例、镜头、视图、时间表和采样摘要组成，流内按源秒和子样本定位，不能把同帧最后一个样本当作前一帧。斜擦两侧分别预热，不共享深度或运动数据。对照普通帧、双视图、子帧倒序、切镜与段中冷启动。仅需要当前帧深度的景深不申请历史。
 
 ### C8-7 地表混合
 
@@ -486,6 +493,7 @@ export interface TerrainShadingInput {
 }
 
 export interface TerrainShading {
+  surfaceId: string
   weights: Array<{ cell: string; band: string; weight: number }>
   mapping: "planar" | "triplanar"
   alignedChunks: readonly string[]
@@ -493,7 +501,7 @@ export interface TerrainShading {
 
 export function terrainShading(
   input: TerrainShadingInput,
-  deps: { heightAt(x: number, z: number): number | null; slopeAt(x: number, z: number): number | null }
+  deps: { hitAt(cell: string): SurfaceHit | null } // 预绑定同实例、表面、源秒与对应网格采样点
 ): TerrainShading
 ```
 
@@ -507,7 +515,7 @@ export function terrainShading(
 | 遮罩引用缺失 | 同 C8-2 | 当全覆盖 | §可复用的结果与唯一写入方 · L799 |
 | 未声明坐标系或单位 | 实例、字段路径 | 默认世界坐标 | §所有领域共用的最小约定 · L876 |
 
-**反例**　地形缩放 0.5× 与 2× 后，同一世界点的 band 权重比例不变；改权重后 `heightAt` 逐位不变。第二条是「着色不改支撑高度」的可执行形式。
+**反例**　同 XZ 桥上与桥下绑定不同表面，比较高度和坡度，交换命中必须拒绝。缩放后按声明空间重算高度与坡度，仅当实际输入不变时要求权重不变。改权重前后同一射线的支撑命中逐位不变。
 
 ## 四、文件落点与替换
 
@@ -568,7 +576,7 @@ export function terrainShading(
 
 06 产出覆盖范围（湿润区域、积水、雪线）与水面着色；本册消费覆盖范围，并持有通道登记与资源。交界有两处必须钉死：
 
-1. **形状**：06 交出的湿润覆盖必须是 C8-2 的 `MaskRef`（`producer: "environment"` + 秒级窗口），不是「一个纹理句柄」——句柄归通道账本。
+1. **绑定。** 06 交 WetCoverage。08 的 `materials/masks.ts` 验证描述中的生产者、目标实例与 surfaceId，以规范路径和对象生成 owner，以结果名和表面生成 key，构造域内 MaskRef，producer 为 environment，space 为 world，frame 取世界米制 Y 向上和描述原点，复制半开秒窗。适配器将采样点变到世界坐标一次，回调按 XZ 与同一源秒调用 coverageAt。域外零、过期缺席、必需生产者缺失报错。纹理按描述分辨率由适配器管理，卸载释放。
 2. **半边**：水体材质的装配里，「着色代码与波相位」归 06，「通道请求与资源释放」归本册。01 §八 文件级边界第 3 行已裁定，本册不重开。
 
 ### 与 07（摄影机与光照）
@@ -580,7 +588,7 @@ export function terrainShading(
 
 ### 与 03（三维造型与空间）
 
-`SurfaceHit` 的六字段（`surfaceId`、`faceId`、`worldPoint`、`worldNormal`、`worldNormalSmooth`、`distance`）按已裁项 A1 进了 `schema` 的 `results` 冻结契约，是唯一形状定义；03 只实现查询函数、高度查询与分块标识，不另持形状（03 册 G-5「表面命中与有序命中」）。本册只读其中三项：`surfaceId` 作权重与输出的对齐键，`worldNormal` 算坡度，`worldNormalSmooth` 做跨块对齐；其余字段不读，也不写回任何一项，不改冻结字段（删字段、丢枚举取值、改类型要另走授权并升主版本）。两条法线不得互替——接触、支撑与坡度用 `worldNormal`，`worldNormalSmooth` 只供外观（设计 §三维地形的实现与验收 · L259）：混用会让棱边出现硬折，而坡道多出不存在的斜面（见第九节 X6）。
+`SurfaceHit` 的六字段（`surfaceId`、`faceId`、`worldPoint`、`worldNormal`、`worldNormalSmooth`、`distance`）按已裁项 A1 进了 `schema` 的 `results` 冻结契约，是唯一形状定义；03 只实现查询函数、高度查询与分块标识，不另持形状（03 册 G-5「表面命中与有序命中」）。核对 surfaceId 后由同一命中的 worldPoint 取高度、worldNormal 取坡度，按声明坐标系转换，worldNormalSmooth 仅做外观对齐。不得拼接其他表面的高度与法线。
 
 ### 与 02（二维绘制）
 
@@ -629,7 +637,7 @@ export function terrainShading(
 
 **出口**
 
-- 新增 `tests/unit/scene3d/materials-terrain.test.ts`：缩放 0.5× 与 2× 后同一世界点的 band 权重比例不变；两块相邻分块在键一致时权重连续、键不一致时具名失败；改权重前后 `heightAt` 返回值逐位相同；未声明 `frame`（原点、轴、单位、变换所有者）时失败并报字段路径。
+- 新增 `tests/unit/scene3d/materials-terrain.test.ts`：验同 XZ 双层表面与错绑拒绝，缩放 0.5× 与 2× 后按声明空间独立重算权重；两块相邻分块在键一致时权重连续、键不一致时具名失败；改权重前后 `heightAt` 返回值逐位相同；未声明 `frame`（原点、轴、单位、变换所有者）时失败并报字段路径。
 - 现有 [scene-doc.test.ts](../../tests/unit/scene3d/scene-doc.test.ts) 的 UT-SCENE-02 格点反例保持通过（设计 L260 的 a、b、c、d 高度 0、0、0、1 米反例）。
 - 删除 `scene-doc.ts` 内联的高度/坡度→顶点色计算，只保留对 `terrainShading` 的调用；不留旧分支或开关。
 - `npm run typecheck`、`npm run depcruise` 退出码 0。
@@ -685,13 +693,15 @@ export function terrainShading(
 
 **出口**
 
-- 新增 `tests/contract/domain-passes.test.ts`：关闭反射时镜像趟次与 target 创建次数均为 0；两个读者共享同一 target；两实例先后卸载，先卸载者不破坏后者；释放后读被拒绝；读序冲突报双方 reader；镜外标靶在镜像里可见且位置对应、水下标靶只在折射通道里可读，折射无来源时显式失败（设计 §表面与成像的通用场景 · L396）。
+- 新增 `tests/contract/domain-passes.test.ts`：关闭反射时镜像趟次与 target 创建次数均为 0；两个读者共享同一 target；两实例先后卸载，先卸载者不破坏后者；释放后读被拒绝；读序冲突报双方 reader；镜外标靶在镜像里可见且位置对应，真实浏览器验证镜面标靶与同帧视图一致，折射无来源时显式失败（设计 §表面与成像的通用场景 · L396）。
 - 泛光提取只从发光遮罩取值：关闭泛光后发光本体仍在，邻近文字层同帧像素不被抬高（设计 §表面与成像的通用场景 · L397）。
 - 迁入 [staging.ts](../../packages/engine/scene3d/src/staging.ts) 的 `polishedFloor`：改为 8E 的 `pass.color`／`pass.viewProjection` 请求加 8A 的表面参数，删除内联 shader、uniform 与 `E_FLOOR_REFLECTION`。06 先迁出 `spray` 并保留 `polishedFloor` 原样，本步只接地板镜像；**06 未迁出 `spray` 时本项未覆盖**，不记通过（设计 §代码去向与过拟合风险 · L525；§时空与随机性问题的改法 · L991）。
 - 现有 [planar-reflection.test.mjs](../../tests/contract/planar-reflection.test.mjs) 保持通过（真实浏览器，含倒序定位与失败恢复）；并在同一装置上补两条：无消费者时 target 与镜像趟次为 0、两实例先后卸载先卸载者不破坏后者。设计要求扩展这份反射契约（设计 §时空与随机性问题的改法 · L990），本册是它的通道侧补充。
 - `npm run test:contract` 与 `npm run typecheck` 退出码 0。
 
-**通过判据**　设计 §七、材质与视觉效果领域 · L386（读写顺序与释放方）、§技术复用清单 · L512（平面裁剪、排除自身、同帧最终相机、无消费者不分配、资源释放）、§新能力怎样接到客户端 · L191（最后使用者释放）、§表面与成像的通用场景 · L396（镜外与水下两类标靶）、L397（邻近文字不被误选）。
+**通过判据**　设计 §七、材质与视觉效果领域 · L386（读写顺序与释放方）、§技术复用清单 · L512（平面裁剪、排除自身、同帧最终相机、无消费者不分配、资源释放）、§新能力怎样接到客户端 · L191（最后使用者释放）、§表面与成像的通用场景 · L396（本步验镜外标靶与折射无源拒绝）、L397（邻近文字不被误选）。
+
+**真实折射出口。** D8-9 与 06 的 D06-8 获准且有实际需求后，适配器按介质和深度建立独立折射趟。真实 GPU 分别读取镜外、水下标靶，关闭折射或只改法线不得冒充折射。记录分辨率、额外趟次和释放。此前标为未覆盖，模拟通道仅证明调度。
 
 **假通过**　只断言「没有抛错」；直接读 `consumers.size` 这类内部字段绕过公开账本；把「未创建」测成「已释放」。
 
@@ -723,7 +733,8 @@ export function terrainShading(
 
 **出口**
 
-- 新增 `tests/contract/temporal-history.test.ts`：同一帧连续播放与冷启动定位两次结果逐位一致；切镜首帧等于「无历史」结果；`needs` 非空且无历史时拒绝并给出预热区间；分段首帧沿用上段历史被拒绝。
+- 新增 `tests/contract/temporal-history.test.ts`：同一帧连续播放与冷启动定位两次结果逐位一致；切镜首帧等于「无历史」结果；存在 requiresHistory 为真的效果且无历史时拒绝并给出预热区间；分段首帧沿用上段历史被拒绝。
+- 双侧转场交换渲染顺序不得串历史。两实例同名表面仅一侧淋雨，检查时窗内外、平移后取样及卸载重建。群体抵达后关闭辅助文字和辉光，交 01 核对真实可见轮廓。
 - 湿润接入用例：两实例一湿一干，湿润只来自 06 的覆盖范围，遮罩外逐位不变（复用 M8-3 的形状，替换 `producer`）。
 - `npm run test:contract` 退出码 0。
 
@@ -756,7 +767,7 @@ export function terrainShading(
 | 用已知色块核对最终解码结果，定位重复曝光或颜色转换 | M8-4 的色块偏差与 `applied` 计数 | 同上 |
 | 干湿变化只作用于目标实例与遮罩区域；切换材质无需重建结构；无消费者的通道不执行 | M8-3 与 M8-5 | §解除题材绑定 · L1003 |
 | 平面裁剪、排除自身、同帧最终相机、无消费者不分配、资源释放 | M8-5 五条分别对应 | §技术复用清单 · L512 |
-| 镜外标靶与水下标靶分别检查通道 | M8-5 的标靶用例 | §表面与成像的通用场景 · L396 |
+| 镜外与水下标靶分验 | M8-5 验镜外，水下随真实折射交付，缺生产者为未覆盖 | §表面与成像的通用场景 · L396 |
 | 关闭泛光仍保留发光本体，邻近文字不被误选 | M8-5 的泛光提取断言 | §表面与成像的通用场景 · L397 |
 | 半透明边缘无黑边，遮挡前后关系正确 | M8-6 的层序断言 | §表面与成像的通用场景 · L398 |
 
@@ -774,7 +785,7 @@ export function terrainShading(
 |---|---|---|---|---|
 | D8-1 | 材质预设的闭集与登记位置（谁声明 `kind`，是否进主题或清单） | M8-1 | 用户 | 预设由主题与组件维护，领域只校验「已登记」；不新增全局枚举表，也不把预设名写进装配字段 |
 | D8-2 | 纹理来源与资产字段（程序化贴图与资产贴图的取舍、资产引用位置） | M8-1、M8-2 | 用户 | 先只做程序化 + 主题 token；资产贴图等第一个真实消费者再立字段 |
-| D8-3 | 遮罩的表达形式（函数、纹理还是属性表）与跨实例传输方式 | M8-3 | 用户 | 先只支持实例内回调式覆盖，不跨实例；跨实例需求出现时再立形状 |
+| D8-3 | 环境遮罩引用 06 的 D06-1 | M2 前、M8-3、M8-7 | 同 D06-1 | 只在实例内绑定，数据形状由 01 维护，08 不另定 |
 | D8-4 | 已知色块核对的阈值、度量与色彩空间（设计要求核对但未给数值） | M8-4 | 用户（未决阈值需授权） | 不填数值；M8-4 只验「应用一次」与「应用两次」可区分 |
 | D8-5 | 曝光意图的数据形状（07 交给 08 什么） | M8-4 | 用户 | 只接一个标量曝光意图 + 作用域，不接完整曝光轨 |
 | D8-6 | 通道账本是否进结构记录与证据 | M8-5 | 用户 | 只作为测试可读的 `report()`，不进结构记录；需要长期取证时另立 |
@@ -791,7 +802,7 @@ export function terrainShading(
 
 | 编号 | 现象 | 依据 | 建议处置 |
 |---|---|---|---|
-| X1 | 「图层与合成」一行把目标主模块指向 `postprocess/layers.ts`，但那是生产链的成片侧；本册的落点是页内 `layer-effects.ts` | §表面与成像的通用场景 · L398；§编排、生产与证据边界 · L915 | 按两层切：页内可读输出与效果归本册，成片分层调色合成与转场留生产链（本轮不建文件，设计 §转场与媒体生产 · L921）。需 01 或用户确认两层不冲突 |
+| X1 | 「图层与合成」一行把目标主模块指向 `postprocess/layers.ts`，但那是生产链的成片侧；本册的落点是页内 `layer-effects.ts` | §表面与成像的通用场景 · L398；§编排、生产与证据边界 · L915 | 按两层切：页内可读输出与效果归本册，成片分层调色合成与转场留生产链（01 组织，设计 §转场与媒体生产 · L921）。按 01 的媒体生产联验 |
 | X2 | 颜色有四处：`style.ts` 的作用域、`raster` 的像素算子、`color/v1.ts` 的编码、`grade.ts` 的成片调色 | §表面与成像的通用场景 · L399；§分清作品、预设、求解与编排 · L546；§编排、生产与证据边界 · L915 | 按「作用域／算子／编码／成片调色」四分。需 02 确认像素算子不搬进本册 |
 | X3 | 固定水线既被要求「移回主题、组件或显式遮罩」，又被 01 判给 `raster/illustration.ts` | §七、材质与视觉效果领域 · L384；§解除题材绑定 · L1003；01 §九 逐行分派 L1001 | 本册只消费显式水线遮罩；若 02 认为水线属材质域，以 02 册为准并回改本册第一节 |
 | X4 | 外观选择（肤色、衣物、木板）与表面参数相邻 | §代码去向与过拟合风险 · L522 | 已结。04 册第九节答复（现第 650 行）：**本册不实现表面参数**——不产出材质对象、不写 Shader、不登记通道、不碰颜色编码，只交「选哪件衣服／哪个道具」的外观选择与部件身份。结论：选择归 04 与组件，参数归本册 `resolveSurface`，04 明示无异议 |
@@ -804,8 +815,8 @@ export function terrainShading(
 
 写本册时 02、06、07 的草案已在同一目录成稿。以下四条是逐条对读的结果，记的是**当时的草案快照**（草案还会改，以各册定稿为准）：
 
-- 06 把「水面、波浪、流动的 GLSL 与参数」留给自己，把「通道登记与资源释放」交给本册，与 01 §八 文件级边界第 3 行一致；它产出的 `WetCoverage` 正是本册 C8-2 消费的覆盖范围。
-- 06 的 D06-1（湿润遮罩的载体与精度：尺寸、坐标系、更新频率、寿命）与本册 D8-3 是同一件事，两边都写「与对方同定」；落地时只能裁一次，建议合并成一条。
+- 06 把「水面、波浪、流动的 GLSL 与参数」留给自己，把「通道登记与资源释放」交给本册，与 01 §八 文件级边界第 3 行一致；WetCoverage 经本册绑定为内部 MaskRef。
+- 载体与精度只由 06 的 D06-1 记录，D8-3 引用该决定。
 - 06 要求由本册主导扩展 `planar-reflection.test.mjs`（设计 §时空与随机性问题的改法 · L990 点名扩展反射契约），本册 M8-5 已把它写成出口。
 - 07 交「机位提交 + 曝光意图 + 焦点与切镜标记」，把曝光应用位置、景深与时域历史有效性留给本册；02 交「像素与半调算子、局部风格参数」，把页内 `layer-effects.ts` 留给本册。三处都与本册 §五 的写法一致，无冲突。
 
