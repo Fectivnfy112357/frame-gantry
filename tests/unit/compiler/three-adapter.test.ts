@@ -264,6 +264,26 @@ test('UT-THREE-01 threeConfigFor 从主题 token 取相机/阴影/后处理参�
   assert.equal(c.light.fill.color, '#7fb3ff')
 })
 
+test('按效果需求分配主视角深度，景深和接触遮蔽共享一份，直渲不分配', () => {
+  for (const enabled of [true, false])
+    for (const occlusion of [0, 0.5])
+      for (const dof of [null, { aperture: 0.1, focus: 8, range: 2 }]) {
+        const { win, THREE } = fakeWindow()
+        installThreeRuntime(win as never).create(
+          { appendChild() {} },
+          { ...cfg(), post: { ...cfg().post, enabled, dof, occlusion } }
+        )
+        const depths = THREE.calls.targets.filter((t) => (t.o as { depthTexture?: unknown })?.depthTexture)
+        assert.equal(depths.length, enabled && (occlusion > 0 || !!dof) ? 1 : 0)
+        if (!enabled) assert.equal(THREE.calls.targets.length, 0)
+      }
+  assert.throws(
+    () =>
+      threeConfigFor(themeTokens({ 'post.occlusion.strength': '2' }), { instancePath: '/p', width: 20, height: 20 }),
+    /post.occlusion/
+  )
+})
+
 // 缺 token 必须显式失败，不得静默用默认值（否则就是写死配色）
 test('UT-THREE-02 threeConfigFor 缺必需 token 时抛 E_THREE_TOKEN_MISSING', () => {
   assert.throws(

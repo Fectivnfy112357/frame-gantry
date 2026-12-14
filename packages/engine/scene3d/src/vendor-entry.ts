@@ -1,3 +1,4 @@
+import type { ReflectionHooks } from './scene-doc.ts'
 import { Brush, Evaluator, ADDITION, SUBTRACTION, INTERSECTION } from 'three-bvh-csg'
 import { createModelDoc } from './model-doc.ts'
 import { createSceneDoc } from './scene-doc.ts'
@@ -37,9 +38,9 @@ export function install(
     ops: { union: ADDITION, subtract: SUBTRACTION, intersect: INTERSECTION }
   }
 
-  function makeApi(resolveToken?: (token: string) => string | number | null) {
+  function makeApi(resolveToken?: (token: string) => string | number | null, graphics?: ReflectionHooks) {
     const modelApi = createModelDoc({ THREE, resolveToken, toolNames: options.toolNames, csg: csg as any })
-    const sceneApi = createSceneDoc({ THREE, resolveToken, buildModel: modelApi.build })
+    const sceneApi = createSceneDoc({ THREE, graphics, resolveToken, buildModel: modelApi.build })
     /**
      * 带游戏层时在这里烘焙：fps 的唯一来源是项目计划（宿主 ctx.fps），
      * 拿不到就明确拒绝——猜一个默认帧率会让同一份文档在别人机器上跑出另一条轨迹。
@@ -96,9 +97,16 @@ export function install(
    * 让每个组件自己转发等于把这条判据交给作者——漏一次就少一条证据。所以注入时就绑好：
    * 谁调 `build()`，降级就自动进通道。
    */
-  const bindFor = (theme: Record<string, string> | undefined, hooks?: { onDegraded?: (rec: unknown) => void }) => {
-    const api = makeApi((t: string) =>
-      theme && Object.prototype.hasOwnProperty.call(theme, t) ? ((theme[t] ?? null) as string | null) : null
+  const bindFor = (
+    theme: Record<string, string> | undefined,
+    hooks?: { onDegraded?: (rec: unknown) => void } & Partial<ReflectionHooks>
+  ) => {
+    const api = makeApi(
+      (t: string) =>
+        theme && Object.prototype.hasOwnProperty.call(theme, t) ? ((theme[t] ?? null) as string | null) : null,
+      hooks?.shader && hooks?.planarReflection
+        ? { shader: hooks.shader, planarReflection: hooks.planarReflection }
+        : undefined
     )
     if (!hooks || typeof hooks.onDegraded !== 'function') return api
     const note = hooks.onDegraded

@@ -1,5 +1,5 @@
 {
-  "manifestVersion": "1.1.0",
+  "manifestVersion": "1.2.0",
   "id": "shot.scene-gorge",
   "version": "1.0.0",
   "granularity": "shot",
@@ -26,8 +26,8 @@
   "assets": [
     {
       "path": "assets/scene.json",
-      "sha256": "10e51285dc4627bee59e185542036c0edfcef6eeff17f32459b5d797df955236",
-      "bytes": 2522,
+      "sha256": "73acfd08210c9ea04e7298426507f4362d7eb8069de880015de859df90e08a69",
+      "bytes": 2591,
       "kind": "scene",
       "required": true
     },

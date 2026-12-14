@@ -16,6 +16,7 @@
   },
   "water": {
     "level": 1.2,
+    "reflection": { "kind": "planar", "id": "gorge", "scale": 0.5 },
     "size": [
       48,
       48

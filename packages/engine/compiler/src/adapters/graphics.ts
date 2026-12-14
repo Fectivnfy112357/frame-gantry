@@ -5,7 +5,7 @@ export function reportGraphics(
 ) {
   if (!gl) return
   const info = gl.getExtension('WEBGL_debug_renderer_info')
-  log.info(
+  log?.info(
     '__renderSdk:graphics ' +
       JSON.stringify({
         instance,
@@ -21,7 +21,7 @@ export function cleanup(log: { error(...a: unknown[]): void }, instance: string,
     try {
       callback()
     } catch (error) {
-      log.error('__renderSdk:dispose-error ' + JSON.stringify({ instance, message: String(error) }))
+      log?.error('__renderSdk:dispose-error ' + JSON.stringify({ instance, message: String(error) }))
     }
   }
 }

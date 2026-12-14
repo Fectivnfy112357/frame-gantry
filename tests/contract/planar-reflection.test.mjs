@@ -1,0 +1,75 @@
+import assert from 'node:assert/strict'
+import { homedir } from 'node:os'
+import { test } from 'node:test'
+import { build } from 'esbuild'
+import puppeteer from 'puppeteer-core'
+import { findCaptureBrowser } from '../../packages/engine/runtime/src/render-env.ts'
+
+test('真实水面倒影跟随场景移动、隐藏、入水与倒序定位，镜像绘制失败后恢复原状态', async () => {
+  const chrome = findCaptureBrowser(process.env, homedir())
+  assert.ok(chrome)
+  const { outputFiles } = await build({
+    stdin: {
+      resolveDir: process.cwd(),
+      contents: `
+ import * as T from 'three'
+ import {installThreeRuntime} from './packages/engine/compiler/src/adapters/three-page.ts'
+ import {createSceneDoc} from './packages/engine/scene3d/src/scene-doc.ts'
+ window.runReflection=(enabled)=>{
+  const cfg={instancePath:'pool',width:144,height:120,material:{},camera:{position:[0,3,7],lookAt:[0,0,0],fov:50,near:0.1,far:100},shadows:{enabled:false},clearColor:'#000000',post:{enabled,bloom:{threshold:1,strength:0},vignette:0,grain:0,dof:null}}
+  const api=installThreeRuntime({document,console,THREE:T}).create(document.body,cfg)
+  const model=createSceneDoc({THREE:T,graphics:api,resolveToken:k=>k.includes('intensity')?0:'#000000'})
+  const built=model.build({terrain:null,water:{level:0,size:[30,30],amplitude:0,color:'color.accent',reflection:{kind:'planar',id:'water'}},camera:{type:'fixed',position:[0,3,7],lookAt:[0,0,0],fov:50},sky:{kind:'gradient',zenith:'color.surface',horizon:'color.muted',sun:{elevation:30,azimuth:20}},entities:[],lights:[],timeline:{durationFrames:5}})
+  api.scene.add(built.root)
+  const mast=new T.Mesh(new T.BoxGeometry(1,2,1),new T.MeshBasicMaterial({color:0xff0000}))
+  api.scene.add(mast)
+  const renderer=api.renderer
+  const gl=renderer.getContext()
+  const buf=new Uint8Array(144*120*4)
+  function sample(frame,x,y,visible){
+    mast.position.set(x,y,0)
+    mast.visible=visible
+    api.render(frame)
+    gl.readPixels(0,0,144,120,gl.RGBA,gl.UNSIGNED_BYTE,buf)
+    let total=0,sum=0
+    for(let i=0;i<144*50;i++){
+      if(buf[i*4]>buf[i*4+1]+20){total++;sum+=i%144}
+    }
+    return {total,sum}
+  }
+  const results=[sample(1,-1.5,1,true),sample(2,1.5,1,true),sample(3,1.5,1,false),sample(4,1.5,-1.2,true),sample(1,-1.5,1,true)]
+  let failure=''
+  mast.onBeforeRender=()=>{throw Error('mirror error')}
+  try{api.render(0)}catch(e){failure=e.message}
+  const restored=built.water.mesh.visible && renderer.getRenderTarget()===null
+  api.dispose()
+  return {results,failure,restored}
+ }
+ `
+    },
+    bundle: true,
+    write: false,
+    platform: 'browser'
+  })
+  const browser = await puppeteer.launch({
+    executablePath: chrome,
+    args: ['--no-sandbox', '--disable-dev-shm-usage', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
+  })
+  try {
+    const page = await browser.newPage()
+    await page.addScriptTag({ content: outputFiles[0].text })
+    for (const enabled of [false, true]) {
+      const { results, failure, restored } = await page.evaluate((on) => window.runReflection(on), enabled)
+      const [left, right, hidden, under, repeat] = results
+      assert.ok(left.total > 50 && right.total > 50, JSON.stringify(results))
+      assert.ok(left.sum / left.total < 72 && right.sum / right.total > 72)
+      assert.deepEqual(repeat, left)
+      assert.equal(hidden.total, 0)
+      assert.equal(under.total, 0)
+      assert.equal(failure, 'mirror error')
+      assert.ok(restored)
+    }
+  } finally {
+    await browser.close()
+  }
+})

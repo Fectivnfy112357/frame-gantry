@@ -26,6 +26,10 @@
 
 ## 场景装配
 
+水面可声明 `"reflection":{"kind":"planar","id":"pool","scale":0.5}`。镜像阶段使用相同场景和本帧的最终相机，裁去水下几何与镜面，按表面法线扰动投影采样。scale 取大于 0、不超过 1 的值，默认 1。仅有反射消费者时才分配目标。可参考 [峡谷场景](../../components/shots/scene-gorge/assets/scene.json)。
+
+自定义反射表面在挂载期通过 `opts.planarReflection({id,surface,normal,scale})` 登记。surface 是本场景的对象，平面经过其原点，normal 为局部空间法线。着色器以同一 pass 名读取 `pass.color` 和可选的 `pass.depth`（sampler2D）或 `pass.viewProjection`（mat4）。镜像阶段排除所有读取镜像的材质，不允许递归。主题可设置 `post.occlusion.strength`（0 至 1），在合成阶段用主相机深度近似局部接触遮蔽。与景深同时开启时复用主视角深度，镜像深度独立。
+
 先确定地形网格和世界坐标，再放置水面、天空、雾、灯光、实体与相机。物理和渲染应共用高度数据，避免对象在画面上漂浮。`scale.unit` 用于解释尺度，不自动换算为米。相机由装配声明控制时，按镜头时间读取位姿，组件不应另写相机。
 
 `ctx.boxEffects` 读取显式的体积、遮挡和线网盒。体积由密度切片构成，前方遮挡盒截短介质路径，后方遮挡不能改变前景。对照[线网遮挡测试](../../tests/contract/wire-occlusion.test.ts) 区分深度遮挡与颜色变化。

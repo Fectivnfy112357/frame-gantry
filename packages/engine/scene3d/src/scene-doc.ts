@@ -41,6 +41,7 @@ export interface TerrainSpec {
 export interface WaterSpec {
   /** 水面世界高度（米） */
   level: number
+  reflection?: { kind: 'planar'; id: string; scale?: number }
   /** 水面平面尺寸 [x, z] */
   size: [number, number]
   color: string
@@ -147,7 +148,7 @@ export interface NormalizedScene {
 }
 
 const TERRAIN_KEYS = ['size', 'segments', 'heightScale', 'seed', 'colorBand']
-const WATER_KEYS = ['level', 'size', 'color', 'amplitude', 'wavelength', 'speed', 'segments']
+const WATER_KEYS = ['reflection', 'level', 'size', 'color', 'amplitude', 'wavelength', 'speed', 'segments']
 const SKY_KEYS = ['kind', 'zenith', 'horizon', 'sun', 'fog']
 const LIGHT_KEYS = ['id', 'type', 'direction', 'position', 'shadow', 'distance']
 const ENTITY_KEYS = ['id', 'model', 'transform', 'physics', 'group', 'tags']
@@ -185,6 +186,16 @@ function normalizeWater(raw: unknown, where: string): WaterSpec {
     level: num(raw.level, where + '/level'),
     size,
     color: token(raw.color, where + '/color')
+  }
+  if (raw.reflection !== undefined) {
+    const r = raw.reflection
+    if (!isObject(r)) fail('E_SCENE_SHAPE', where + '/reflection', 'expected planar reflection')
+    onlyKeys(r, ['kind', 'id', 'scale'], where + '/reflection')
+    if (r.kind !== 'planar' || typeof r.id !== 'string' || !ID.test(r.id))
+      fail('E_SCENE_SHAPE', where + '/reflection', 'expected planar reflection id')
+    out.reflection = { kind: 'planar', id: r.id }
+    if (r.scale !== undefined)
+      out.reflection.scale = num(r.scale, where + '/reflection/scale', { positive: true, max: 1 })
   }
   if (raw.amplitude !== undefined) out.amplitude = num(raw.amplitude, where + '/amplitude', { min: 0, max: 20 })
   if (raw.wavelength !== undefined) out.wavelength = num(raw.wavelength, where + '/wavelength', { positive: true })
@@ -581,6 +592,10 @@ const WATER_FRAG = [
   'uniform vec3 uSun;',
   'uniform vec3 uSunColor;',
   'uniform float uLevel;',
+  '#ifdef FG_PLANAR',
+  'uniform sampler2D uMirror;',
+  'uniform mat4 uMirrorVP;',
+  '#endif',
   'varying vec3 vWorld;',
   'varying vec3 vNormalW;',
   'void main(){',
@@ -591,7 +606,18 @@ const WATER_FRAG = [
   '  vec3 col = mix(uColor * 0.55, uColor * 1.15, fres) + uSunColor * spec * 1.6;',
   // 深浅：越远离水面基准高度越暗（水面本身的 y 由 uniform 给，避免依赖相机距离）
   '  col *= 0.85 + 0.15 * clamp((vWorld.y - uLevel) * 2.0 + 0.5, 0.0, 1.0);',
+  '#ifdef FG_PLANAR',
+  '  vec4 clip = uMirrorVP * vec4(vWorld, 1.0);',
+  '  if(clip.w > 0.0) {',
+  '    vec2 uv=clip.xy/clip.w*0.5+0.5+n.xz*0.025;',
+  '    vec2 edge=min(uv,1.0-uv);',
+  '    float weight=smoothstep(0.0,0.025,min(edge.x,edge.y))*(0.18+0.72*fres);',
+  '    col=mix(col,texture2D(uMirror,clamp(uv,0.0,1.0)).rgb,weight);',
+  '  }',
+  '#endif',
   '  gl_FragColor = vec4(col, 1.0);',
+  '#include <tonemapping_fragment>',
+  '#include <colorspace_fragment>',
   '}'
 ].join('\n')
 
@@ -624,7 +650,13 @@ const SKY_FRAG = [
 // 构造
 // ---------------------------------------------------------------------------
 
+export interface ReflectionHooks {
+  planarReflection: (spec: { id: string; surface: unknown; normal: Vec3; scale?: number }) => void
+  shader: (spec: unknown) => any
+}
+
 export interface SceneBuildOptions {
+  graphics?: ReflectionHooks
   THREE: any
   csg?: unknown
   /** 模型描述构造器（来自 model-doc 的 build）；场景实体按名取文档后由它构造 */
@@ -796,25 +828,37 @@ export function createSceneDoc(opts: SceneBuildOptions): {
     const geo = new THREE.PlaneGeometry(w.size[0], w.size[1], seg, seg)
     geo.rotateX(-Math.PI / 2)
     const speed = w.speed ?? 0.06
-    const mat = new THREE.ShaderMaterial({
-      uniforms: {
-        // 相位 = 帧号 × 每帧推进量：不使用 dt，不做跨帧累加
-        uPhase: { value: 0 },
-        uAmp: { value: w.amplitude ?? 0.25 },
-        uWaveLength: { value: w.wavelength ?? 6 },
-        uColor: { value: tokenColor(opts, w.color, '/water/color') },
-        uSun: { value: new THREE.Vector3(0, 1, 0) },
-        uSunColor: { value: new THREE.Color('#ffffff') },
-        uLevel: { value: w.level }
-      },
-      vertexShader: WATER_VERT,
-      fragmentShader: WATER_FRAG
-    })
-    const mesh = new THREE.Mesh(geo, mat)
+    const mesh = new THREE.Mesh(geo, null)
     mesh.name = 'water'
     mesh.position.y = w.level
     mesh.receiveShadow = true
-    const phaseAt = (frameIndex: number): number => Math.trunc(frameIndex) * speed
+    const r = w.reflection
+    let mat
+    if (r) {
+      const graphics = opts.graphics
+      if (!graphics) fail('E_SCENE_SHAPE', '/water/reflection', 'missing planar producer')
+      graphics.planarReflection({ id: r.id, scale: r.scale, surface: mesh, normal: [0, 1, 0] })
+      mat = graphics.shader({
+        vertex: WATER_VERT,
+        fragment: '#define FG_PLANAR\n' + WATER_FRAG,
+        uniforms: {
+          uMirror: { source: 'pass.color', pass: r.id, type: 'sampler2D' },
+          uMirrorVP: { source: 'pass.viewProjection', pass: r.id, type: 'mat4' }
+        }
+      })
+    } else mat = new THREE.ShaderMaterial({ vertexShader: WATER_VERT, fragmentShader: WATER_FRAG })
+    mesh.material = mat
+    Object.assign(mat.uniforms, {
+      // 相位 = 帧号 × 每帧推进量：不使用 dt，不做跨帧累加
+      uPhase: { value: 0 },
+      uAmp: { value: w.amplitude ?? 0.25 },
+      uWaveLength: { value: w.wavelength ?? 6 },
+      uColor: { value: tokenColor(opts, w.color, '/water/color') },
+      uSun: { value: new THREE.Vector3(0, 1, 0) },
+      uSunColor: { value: new THREE.Color('#ffffff') },
+      uLevel: { value: w.level }
+    })
+    const phaseAt = (frameIndex: number): number => frameIndex * speed
     return {
       mesh,
       phaseAt,

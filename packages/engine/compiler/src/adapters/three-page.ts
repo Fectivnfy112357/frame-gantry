@@ -1,3 +1,4 @@
+import { reflectionPasses, type ReflectionSpec } from './planar-reflection.ts'
 import { reportGraphics, cleanup } from './graphics.ts'
 import { bindShader, type CustomShaderSpec } from './shader-bindings.ts'
 export type { ShaderUniformSource, CustomShaderSpec } from './shader-bindings.ts'
@@ -110,7 +111,7 @@ interface ThreeLike {
   }
   ShaderMaterial: new (p: Record<string, unknown>) => unknown
   Vector2: new (x: number, y: number) => unknown
-  /** 景深档要读场景深度：深度纹理只在 post.dof.* 登记后才创建（默认档不依赖它） */
+  /** 主视图的景深与接触遮蔽共用深度。 */
   DepthTexture: new (w: number, h: number) => unknown
   PCFShadowMap: unknown
   // 加载器与色彩空间：由 vendor 单包提供（addons 与核心同一份 three）
@@ -161,6 +162,7 @@ export interface ThreeAdapterApi {
   /** 受控材质：只接受已声明 token；未知 token 返回 null（不回落默认色） */
   /** 受控材质：颜色取 token，粗糙度/金属度取 material.*（组件不传数字） */
   material(token: string, options?: MaterialOptions): { params: Record<string, unknown> } | null
+  planarReflection(spec: ReflectionSpec): void
   shader(spec: CustomShaderSpec, theme?: Record<string, string>): unknown
   /** 受控灯光：kind ∈ key/fill/ambient；强度与颜色取 light.*；只有 key 投影 */
   light(kind: string): any
@@ -263,6 +265,8 @@ const COMPOSITE_FRAG = [
   'uniform float uNear;',
   'uniform float uFar;',
   'uniform float uDofAperture;',
+  'uniform float uOcclusion;',
+  'uniform bool uCaptureAlpha;',
   'uniform float uDofFocus;',
   'uniform float uDofRange;',
   'uniform sampler2D uLut;',
@@ -294,7 +298,26 @@ const COMPOSITE_FRAG = [
   '  return (2.0 * uNear * uFar) / (uFar + uNear - z * (uFar - uNear));',
   '}',
   'void main(){',
-  '  vec3 col = texture2D(uScene, vUv).rgb + texture2D(uBloom, vUv).rgb * uStrength;',
+  '  vec4 base = texture2D(uScene,vUv);',
+  '  vec3 col = base.rgb;',
+  // 只计入局部深度凹陷，忽略远景轮廓和透明背景。Bloom 不参与遮暗。
+  '  if (uOcclusion > 0.0 && base.a > 0.0) {',
+  '    float d = texture2D(uDepth, vUv).x;',
+  '    if(d<1.0){',
+  '      float z=linearDepth(d); float contact=0.0;',
+  '      for(int i=0; i<4; ++i){',
+  '        float angle=float(i)*0.7853981634;',
+  '        vec2 off=vec2(cos(angle),sin(angle))*uTexel*3.0;',
+  '        float a=linearDepth(texture2D(uDepth,vUv-off).x);',
+  '        float b=linearDepth(texture2D(uDepth,vUv+off).x);',
+  '        float delta=(z-0.5*(a+b))/z;',
+  '        float separation=max(abs(a-z),abs(b-z))/z;',
+  '        contact+=smoothstep(0.001,0.018,delta)*(1.0-smoothstep(0.04,0.1,separation));',
+  '      }',
+  '      col *= 1.0-uOcclusion*contact*0.25;',
+  '    }',
+  '  }',
+  '  col += texture2D(uBloom, vUv).rgb * uStrength;',
   '  if (uDofAperture > 0.0) {',
   '    float dist = linearDepth(texture2D(uDepth, vUv).x);',
   '    float coc = clamp(abs(dist - uDofFocus) / max(uDofRange, 0.0001) - 1.0, 0.0, 1.0) * uDofAperture;',
@@ -319,23 +342,9 @@ const COMPOSITE_FRAG = [
   '  col = linearToSrgbV1(col);',
   // 场景作用域调色：只作用在这一层编码后的值上（显示参考层在页面里，不经过这里）
   '  if (uLutOn > 0.5) col = lutSampleV1(col);',
-  '  gl_FragColor = vec4(col, 1.0);',
+  '  gl_FragColor = vec4(col, uCaptureAlpha ? clamp(base.a,0.0,1.0) : 1.0);',
   '}'
 ].join('\n')
-
-/**
- * 透明捕获用的合成趟变体（候选层组路径）：与正式合成趟**逐字相同**，
- * 只有最后一行把 alpha 从 1.0 换成场景 target 的覆盖（uScene.a）。
- *
- * 为什么只能换这一趟：场景 target 是 RGBA，几何体写 alpha=1、未绘制区清成 0，
- * 覆盖信息在 target 里是完整的；中间各趟（亮度提取/模糊）只被当作 RGB 采样，
- * 它们的 alpha 不参与合成，所以不必也不该改。正式合成趟仍是原字符串——
- * 整片页与既签捕获面的着色器字节不变。
- */
-const COMPOSITE_FRAG_CAPTURE_ALPHA = COMPOSITE_FRAG.replace(
-  'gl_FragColor = vec4(col, 1.0);',
-  'gl_FragColor = vec4(col, clamp(texture2D(uScene, vUv).a, 0.0, 1.0));'
-)
 
 const KNOWN_LIGHT_KINDS = new Set(['key', 'fill', 'ambient'])
 /** post(kind) 的可读投影：后处理链的生效档位与趟数（观测用，不参与裁决）。 */
@@ -434,7 +443,10 @@ export function installThreeRuntime(win: ThreeHostWindow): {
     // glTexParameteri 收到非法枚举（实测：SwiftShader 下报 GL_INVALID_ENUM 且采样全黑）。
     const halfW = Math.max(1, Math.floor(cfg.width / 2))
     const halfH = Math.max(1, Math.floor(cfg.height / 2))
-    const dof = cfg.post.dof
+    const dof = cfg.post.enabled ? cfg.post.dof : null
+    const occlusion = cfg.post.enabled ? (cfg.post.occlusion ?? 0) : 0
+    const needsDepth = !!dof || occlusion > 0
+    const shaders = new Set<any>()
     // 中间目标必须是半浮点：8 位 target 会在合成趟之前把 >1 的线性值夹断，
     // 那等于「编码端夹断冒充映射」——映射函数的 HDR 分支永远走不到（实测 gray-y2 被拉到 188 而不是 213）。
     const hdrOptions = THREE.HalfFloatType === undefined ? undefined : { type: THREE.HalfFloatType }
@@ -442,48 +454,47 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       const o = extra ?? hdrOptions
       return o === undefined ? new THREE.WebGLRenderTarget(w, h) : new THREE.WebGLRenderTarget(w, h, o)
     }
-    // 深度纹理只在景深档登记后才创建：默认档（主题没有 post.dof.*）不依赖它。
-    const target = dof
-      ? rt(cfg.width, cfg.height, {
-          ...(hdrOptions ?? {}),
-          depthTexture: new THREE.DepthTexture(cfg.width, cfg.height)
-        })
-      : rt(cfg.width, cfg.height)
-    const bloomA = rt(halfW, halfH)
-    const bloomB = rt(halfW, halfH)
+    const target = !cfg.post.enabled
+      ? null
+      : needsDepth
+        ? rt(cfg.width, cfg.height, {
+            ...(hdrOptions ?? {}),
+            depthTexture: new THREE.DepthTexture(cfg.width, cfg.height)
+          })
+        : rt(cfg.width, cfg.height)
+    const bloomA = cfg.post.enabled ? rt(halfW, halfH) : null
+    const bloomB = cfg.post.enabled ? rt(halfW, halfH) : null
     const quadCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
-    const quadGeo = new THREE.PlaneGeometry(2, 2)
+    const quadGeo = cfg.post.enabled ? new THREE.PlaneGeometry(2, 2) : null
 
     function pass(uniforms: Record<string, { value: unknown }>, fragment: string): any {
+      if (!cfg.post.enabled) return
       const s = new THREE.Scene()
-      s.add(
-        new THREE.Mesh(
-          quadGeo,
-          new THREE.ShaderMaterial({
-            uniforms,
-            vertexShader: POST_SHADER_VERT,
-            fragmentShader: fragment,
-            depthTest: false,
-            depthWrite: false
-          })
-        )
-      )
+      const material = new THREE.ShaderMaterial({
+        uniforms,
+        vertexShader: POST_SHADER_VERT,
+        fragmentShader: fragment,
+        depthTest: false,
+        depthWrite: false
+      })
+      shaders.add(material)
+      s.add(new THREE.Mesh(quadGeo, material))
       return s
     }
 
     // 趟 1：亮度提取（半分辨率，阈值取 post.bloom.threshold）
     const brightUniforms: Record<string, { value: unknown }> = {
-      uScene: { value: target.texture },
+      uScene: { value: target?.texture },
       uThreshold: { value: cfg.post.bloom.threshold }
     }
     // 趟 2/3：横向与纵向模糊共用一份材质，只换 uDir 与输入 target
     const blurUniforms: Record<string, { value: unknown }> = {
-      uScene: { value: bloomA.texture },
+      uScene: { value: bloomA?.texture },
       uDir: { value: new THREE.Vector2(0, 0) }
     }
     // 场景作用域调色：LUT 作为数据纹理（不做色彩空间转换），缺省 1×1 占位 + uLutOn=0
     let lutTexture: unknown = null
-    if (cfg.grade) {
+    if (cfg.post.enabled && cfg.grade) {
       const d = cfg.grade.dim
       const rgba = new Uint8Array(d * d * d * 4)
       for (let b = 0; b < d; b++)
@@ -503,7 +514,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       tex.flipY = false
       tex.needsUpdate = true
       lutTexture = tex
-    } else if (THREE.DataTexture) {
+    } else if (cfg.post.enabled && THREE.DataTexture) {
       const tex = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1, THREE.RGBAFormat)
       tex.magFilter = THREE.NearestFilter
       tex.minFilter = THREE.NearestFilter
@@ -514,9 +525,11 @@ export function installThreeRuntime(win: ThreeHostWindow): {
     }
     // 趟 4：合成（泛光 + 可选景深 + 暗角 + 颗粒 + 映射/编码 + 可选场景调色）
     const compositeUniforms: Record<string, { value: unknown }> = {
-      uScene: { value: target.texture },
-      uBloom: { value: bloomA.texture },
-      uDepth: { value: dof ? (target as { depthTexture?: unknown }).depthTexture : target.texture },
+      uScene: { value: target?.texture },
+      uBloom: { value: bloomA?.texture },
+      uDepth: { value: needsDepth ? target.depthTexture : target?.texture },
+      uOcclusion: { value: occlusion },
+      uCaptureAlpha: { value: cfg.captureAlpha === true },
       uTexel: { value: new THREE.Vector2(1 / cfg.width, 1 / cfg.height) },
       uStrength: { value: cfg.post.bloom.strength },
       uGrain: { value: cfg.post.grain },
@@ -533,19 +546,25 @@ export function installThreeRuntime(win: ThreeHostWindow): {
     }
     const brightScene = pass(brightUniforms, BRIGHT_FRAG)
     const blurScene = pass(blurUniforms, BLUR_FRAG)
-    // 透明捕获换用 alpha 变体；不透明捕获仍是正式合成趟（同一份字符串，不改既有画面）。
-    const compositeScene = pass(
-      compositeUniforms,
-      cfg.captureAlpha === true ? COMPOSITE_FRAG_CAPTURE_ALPHA : COMPOSITE_FRAG
-    )
+    const compositeScene = pass(compositeUniforms, COMPOSITE_FRAG)
     const halfTexel = new THREE.Vector2(1 / halfW, 1 / halfH) as { x: number; y: number }
+    const mirrors = reflectionPasses(THREE, renderer, scene, camera, cfg.width, cfg.height)
     const bindings: ReturnType<typeof bindShader>[] = []
     const textures = new Set<unknown>()
-    const shaders = new Set<any>()
+
     let disposed = false
 
     // 后处理链的观测通道：只在建实例时写一行（真实渲染链路里「多趟是否生效」可被断言，
     // 不靠读源码猜）。不参与任何裁决。
+    if (needsDepth)
+      win.console.info(
+        '__renderSdk:depth ' +
+          JSON.stringify({
+            instance: cfg.instancePath,
+            view: 'main',
+            consumers: [...(dof ? ['dof'] : []), ...(occlusion > 0 ? ['occlusion'] : [])]
+          })
+      )
     if (cfg.post.enabled)
       win.console.info(
         '__renderSdk:post-pipeline ' +
@@ -635,14 +654,19 @@ export function installThreeRuntime(win: ThreeHostWindow): {
           )
         return new Ctor(params)
       },
+      planarReflection: mirrors.register,
       shader(spec, theme = cfg.tokens) {
+        let mirrored = false
         const binding = bindShader(spec, {
           instance: cfg.instancePath,
           token: (key) => (Object.hasOwn(theme, key) ? theme[key] : undefined),
           color: (hex) => new THREE.Color(hex),
           camera,
           owns: (t) => textures.has(t),
-          resource: () => undefined
+          resource: (id, source) => {
+            mirrored = true
+            return mirrors.resource(id, source)
+          }
         })
         const shader = new THREE.ShaderMaterial({
           uniforms: binding.uniforms,
@@ -651,6 +675,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         })
         bindings.push(binding)
         shaders.add(shader)
+        if (mirrored) mirrors.readers.add(shader)
         win.console.info(
           '__renderSdk:shader ' +
             JSON.stringify({ instance: cfg.instancePath, uniforms: Object.keys(binding.uniforms).sort() })
@@ -815,8 +840,11 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         if (disposed || gl?.isContextLost()) throw new Error('E_GRAPHICS_CONTEXT_LOST: ' + cfg.instancePath)
         for (const update of updates) update(f)
         for (const binding of bindings) binding.update(f, absolute, fps)
+        mirrors.render()
         if (cfg.post.enabled) {
           compositeUniforms.uFrame!.value = f
+          compositeUniforms.uNear!.value = (camera as any).near
+          compositeUniforms.uFar!.value = (camera as any).far
           // 趟 0：场景 → 场景 target（全分辨率）
           renderer.setRenderTarget(target)
           renderer.render(scene, camera)
@@ -847,7 +875,17 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         disposed = true
         bindings.length = 0
         updates.clear()
-        const resources: any[] = [target, bloomA, bloomB, lutTexture, quadGeo, ...textures, ...shaders, renderer]
+        const resources: any[] = [
+          mirrors,
+          target,
+          bloomA,
+          bloomB,
+          lutTexture,
+          quadGeo,
+          ...textures,
+          ...shaders,
+          renderer
+        ]
         cleanup(
           win.console,
           cfg.instancePath,

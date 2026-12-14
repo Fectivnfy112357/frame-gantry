@@ -50,6 +50,7 @@ export interface ThreeInstanceConfig {
   post: {
     enabled: boolean
     bloom: { threshold: number; strength: number }
+    occlusion?: number
     grain: number
     vignette: number
     /**
@@ -157,6 +158,9 @@ export interface ThreeConfigInput {
  */
 export function threeConfigFor(theme: Pick<ResolvedTheme, 'tokens'>, input: ThreeConfigInput): ThreeInstanceConfig {
   const t = theme.tokens
+  const occlusion = Number(t['post.occlusion.strength'] ?? '0')
+  if (!Number.isFinite(occlusion) || occlusion < 0 || occlusion > 1)
+    throw new ThreeTokenError('post.occlusion.strength')
   return {
     instancePath: input.instancePath,
     width: input.width,
@@ -192,6 +196,7 @@ export function threeConfigFor(theme: Pick<ResolvedTheme, 'tokens'>, input: Thre
     post: {
       enabled: true,
       bloom: { threshold: num(t, 'post.bloom.threshold'), strength: num(t, 'post.bloom.strength') },
+      occlusion,
       grain: num(t, 'post.grain.amount'),
       vignette: num(t, 'post.vignette'),
       dof: dofOrNull(t)

@@ -411,7 +411,7 @@ function bootstrap(
     '      three: window.THREE, scene: o.threeApi.scene, camera: o.threeApi.camera,',
     '      material: function (token, options) { return o.threeApi.material(token, options) },',
     // 受控着色入口：宿主注入当前实例的主题访问检查
-    '      shader: function (spec) { return o.threeApi.shader(spec,o.theme) },',
+    '      shader: function (spec) { return o.threeApi.shader(spec,o.theme) }, planarReflection:o.threeApi.planarReflection,',
     '      light: function (kind) { return o.threeApi.light(kind) },',
     '      post: function (kind) { return o.threeApi.post(kind) },',
     '      boxEffects: function (spec) { try { return o.threeApi.attachBoxEffects(spec); } catch (e3b) { fatal(e3b); return null; } },',
@@ -423,7 +423,7 @@ function bootstrap(
     '      environment: function (url) { return o.threeApi.setEnvironment(url) },',
     // 模型描述构造器（宿主以 ctx 注入，组件不 import 能力包）
     // 实例级绑定：token 解析走该实例的 guard（未声明 token 会被记成越权读，而不是静默取到值）
-    '      scene3d: SCENE3D && typeof SCENE3D.bind === "function" ? SCENE3D.bind(o.theme, { onDegraded: authoringNote }) : SCENE3D',
+    '      scene3d: SCENE3D && typeof SCENE3D.bind === "function" ? SCENE3D.bind(o.theme, { onDegraded: authoringNote, planarReflection:o.threeApi.planarReflection, shader:function(spec){ return o.threeApi.shader(spec,o.theme) } }) : SCENE3D',
     '    }',
     '  }',
     // pixi 通道的受控入口：应用 / 舞台 / 受控滤镜 / 色值 / 受控纹理源。组件不自建画布、不 new 应用。
