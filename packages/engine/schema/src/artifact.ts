@@ -84,7 +84,8 @@ export interface RenderEnv {
   browserPathVar: 'HYPERFRAMES_BROWSER_PATH' | 'PRODUCER_HEADLESS_SHELL_PATH' | 'PUPPETEER_EXECUTABLE_PATH' | 'none'
   browserPath: string
   workers: number
-  rasterBackend: 'chrome-swiftshader' | 'chrome-gpu' | 'node-skia'
+  rasterBackend: 'chrome-swiftshader' | 'chrome-gpu' | 'node-skia' | 'unknown'
+  renderer?: string
   hostFramesVersion: string
   ffmpegVersion?: string
   ffprobeVersion?: string

@@ -12,7 +12,7 @@
 
 | 字段 | 用途 |
 |---|---|
-| `manifestVersion` | 清单格式的语义版本。决定能否使用声明的资产类型。 |
+| `manifestVersion` | 只接受当前清单版本 `1.2.0`。 |
 | `id` | 组件标识。名称部分与组件目录名一致。 |
 | `version` | 组件内容版本。同一标识的不同版本分别解析。 |
 | `granularity` | 组件在装配树中的粒度，限制可以嵌套的节点。 |
@@ -33,7 +33,7 @@
 
 ## 清单字段的使用方式
 
-[字段消费表](../../packages/engine/registry/src/consumers.ts) 把清单字段对应到使用它的编译、运行和审计逻辑。组件的内容版本与清单格式版本分别演进。声明新资产类型前应核对 `ASSET_KIND_INTRODUCED`。
+[字段消费表](../../packages/engine/registry/src/consumers.ts) 把清单字段对应到使用它的编译、运行和审计逻辑。组件的内容版本与清单格式版本分别演进。所有资产逐项声明 `kind`，读取时不推断种类。
 
 ## 项目输入
 
@@ -116,6 +116,6 @@ export interface PlanComponent {
 
 ## 版本变更
 
-`npm run spec:sync` 对照本文和 schema，双向检查上述四组字段名。它不比较字段类型或行为。运行时校验、[冻结快照](../../packages/engine/schema/contracts) 和 [迁移记录](../../packages/engine/schema/src/migrations.ts) 分别约束取值、版本和升级路径。没有明确迁移路径时拒绝读取。
+`npm run spec:sync` 对照本文和 schema，双向检查上述四组字段名。它不比较字段类型或行为。运行时校验、[冻结快照](../../packages/engine/schema/contracts) 和 [版本说明](releases.md) 分别约束取值、版本与重新生成方式。清单和计划遇到未知版本直接拒绝。
 
 [返回文档目录](../README.md)

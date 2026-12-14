@@ -1,5 +1,5 @@
 {
-  "manifestVersion": "1.1.0",
+  "manifestVersion": "1.2.0",
   "id": "shot.lutfilm",
   "version": "1.0.0",
   "granularity": "shot",
@@ -16,7 +16,7 @@
   "assets": [
     {
       "path": "lut.json",
-      "sha256": "502ad806cec36d566bd8aec4e23569e0015052615b73e312e2cbe3345f8ec42b",
+      "sha256": "7da1d6d50f0410ea2ad9111ef2a8b2ce0d9547879186197e7b6ade32560509bb",
       "bytes": 327,
       "required": true,
       "kind": "other"

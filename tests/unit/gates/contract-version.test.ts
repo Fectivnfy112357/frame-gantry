@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { contractVersionGate } from '../../../packages/engine/gates/src/publish/contract-version.ts'
 import { DEFAULT_THRESHOLDS, PLAN_VERSION, SDK_VERSION } from '../../../packages/engine/schema/src/index.ts'
@@ -68,10 +68,26 @@ test('GT-G30-01 删字段不升主版本 → VERSION-BREAK block', () => {
   assert.ok(v?.remediation && v.remediation.length > 10, 'block 必须给可执行 remediation')
 })
 
-test('GT-G30-02 快照版本走到当前版本却没有迁移说明 → MIGRATION-MISSING block', () => {
+test('GT-G30-02 快照版本不符 → MIGRATION-MISSING block', () => {
   const vs = run({ root: join(root, 'tests/fixtures/gates/contract-version/must-fail/migration-gap') })
   assert.ok(has(vs, 'G30/PUB-MIGRATION-MISSING', 'block'), JSON.stringify(vs))
   assert.match(String(vs.find((x) => x.ruleId === 'G30/PUB-MIGRATION-MISSING')?.current), /0\.1\.5/)
+})
+
+test('发布说明缺失标为缺证据，当前契约只有版本而无变动说明则阻断', () => {
+  const dir = join(root, 'out')
+  mkdirSync(dir, { recursive: true })
+  const isolated = mkdtempSync(join(dir, 'release-notes-'))
+  assert.ok(has(run({ root: isolated }), 'G30/PUB-RELEASE-NOTES', 'needs-evidence'))
+  const notes = 'doc/reference/releases.md'
+  mkdirSync(join(isolated, 'doc/reference'), { recursive: true })
+  writeFileSync(
+    join(isolated, notes),
+    readFileSync(join(root, notes), 'utf8').replace(/^- `plan@.*$/m, '- `plan@' + PLAN_VERSION + '` ')
+  )
+  const v = run({ root: isolated }).find((v) => v.ruleId === 'G30/PUB-RELEASE-NOTES')
+  assert.equal(v?.status, 'block')
+  assert.equal(v.current, 'undocumented: plan')
 })
 
 test('GT-G30-02b 消费了旧 planVersion 的 plan → PLAN-UNSUPPORTED block（不得尽力解析）', () => {

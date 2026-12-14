@@ -10,7 +10,7 @@ const root = fileURLToPath(new URL('../../', import.meta.url))
 const schemaDir = join(root, 'packages/engine/schema/src/json-schema')
 
 const sampleManifest = {
-  manifestVersion: '1.0.0',
+  manifestVersion: '1.2.0',
   id: 'shot.open',
   version: '1.0.0',
   granularity: 'shot',

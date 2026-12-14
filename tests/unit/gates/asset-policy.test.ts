@@ -30,7 +30,7 @@ function caseWith(
     ...(opts.declared ?? {})
   }
   const manifest = {
-    manifestVersion: '1.1.0',
+    manifestVersion: '1.2.0',
     id: 'shot.asset3d',
     version: '1.0.0',
     assets: [declared],
@@ -102,7 +102,7 @@ test('GT-G5-LICENSE-05 保留判据：声明的资产不在盘上仍然阻断', 
       [
         'shot.asset3d@1.0.0',
         {
-          manifestVersion: '1.1.0',
+          manifestVersion: '1.2.0',
           id: 'shot.asset3d',
           version: '1.0.0',
           license: null,

@@ -1,13 +1,13 @@
 {
   "indexVersion": "1.0.0",
-  "generatedAt": "2026-12-13T04:17:26.983Z",
+  "generatedAt": "2026-12-14T02:17:16.408Z",
   "entries": [
     {
       "id": "atom.crt",
       "version": "1.0.0",
       "granularity": "atom",
       "modality": "pixi",
-      "manifestDigest": "ba826eb4857ff8639ef6a2bbfd13ac6c83463c372e0edc686a1d36c6cd23a9bb",
+      "manifestDigest": "c77ef05ae0da28f01a2840738205203e0c2a1540aeeb0c7f2d8d2a6ee39a9b20",
       "tokenSummary": [
         "color.surface",
         "raster.palette.ink",
@@ -32,7 +32,7 @@
       "version": "1.0.0",
       "granularity": "atom",
       "modality": "pixi",
-      "manifestDigest": "002049b0fb67f7b3522df91f7f3ab7f72e26aa18e548fdc62e478dcc879493f7",
+      "manifestDigest": "73768283b31c8e82c83695fb315439f09d577a1e401e5ee9e4f51217c952a770",
       "tokenSummary": [
         "color.surface",
         "raster.palette.ink",
@@ -57,7 +57,7 @@
       "version": "1.0.0",
       "granularity": "atom",
       "modality": "pixi",
-      "manifestDigest": "3003aac0d14cb90b9e1946268d0aa300d4f286f88a5edc9c3542a4a98473d3d1",
+      "manifestDigest": "a08303936e0f13de26e7e78ba23eab1a8b1a844184282c08d0b661c9f8e33544",
       "tokenSummary": [
         "color.surface",
         "raster.palette.ink",
@@ -79,7 +79,7 @@
       "version": "1.0.0",
       "granularity": "atom",
       "modality": "pixi",
-      "manifestDigest": "a483897e3c861eae5800ce14debb458e4030ca25195e9ff8059a7448561e21cf",
+      "manifestDigest": "c1a34f2fab536acfe3198c506a2ddb1c059ec3ddb4c36d1efa0c5f59a6f6bf76",
       "tokenSummary": [
         "color.surface",
         "raster.palette.ink",
@@ -103,7 +103,7 @@
       "version": "1.0.0",
       "granularity": "atom",
       "modality": "pixi",
-      "manifestDigest": "bcfa7d98f56a20dfec9dde4cb04f61f46a9d68fff315178814592e58e92f12c6",
+      "manifestDigest": "633eac663b061209448f83bdd7a10dc0396d9418eb304493ef9a25d69348b0fa",
       "tokenSummary": [
         "color.surface",
         "raster.palette.ink",
@@ -126,7 +126,7 @@
       "version": "1.0.0",
       "granularity": "atom",
       "modality": "pixi",
-      "manifestDigest": "e726fefd0f6fe686afd887d55ee39468a231db5c47d7002f1fc598ff5bfeec14",
+      "manifestDigest": "d988855c59d2f48c391e2ad773b51ad1bb1759fa5ca3e107dcb3a9ec8842530f",
       "tokenSummary": [
         "color.surface",
         "raster.palette.ink",
@@ -149,7 +149,7 @@
       "version": "1.0.0",
       "granularity": "dataviz",
       "modality": "dom",
-      "manifestDigest": "cb2f2b98c71ea2dc8f8114a66731e2ec9f099ec2821b3fba909f6c4fd4ed9f62",
+      "manifestDigest": "1788a58980ca97024dc6cfa2851411d35e182c978900a6cc9e08421b9ecc4157",
       "tokenSummary": [
         "color.surface",
         "color.accent"
@@ -170,7 +170,7 @@
       "version": "1.0.0",
       "granularity": "dataviz",
       "modality": "dom",
-      "manifestDigest": "06d689675cd071727814609abca4ff3518b8a97ec653e90c1d05d8b53b0bcb62",
+      "manifestDigest": "c9ff7d5a124e951f8cc6a83d4a3839f58801055a89cd39d8c33c66f9f1a3d587",
       "tokenSummary": [
         "color.surface",
         "color.accent",
@@ -192,7 +192,7 @@
       "version": "1.0.0",
       "granularity": "dataviz",
       "modality": "dom",
-      "manifestDigest": "3075f668930511fe94cf7f0723669a8a7c80b784e02749926c25f3af6ee29911",
+      "manifestDigest": "289e05cb58ce2538dd1fd39ec9d02f48994430aeee7e042c694aad10ec3d8b1e",
       "tokenSummary": [
         "color.surface",
         "color.text",
@@ -217,7 +217,7 @@
       "version": "1.0.0",
       "granularity": "effect",
       "modality": "dom",
-      "manifestDigest": "91c77a271850345b162a59377fbdc1be99125dafa8555086a6fc37aded3cf804",
+      "manifestDigest": "2561062e15442c7a0f2d72a0fea7ae50772c79c0fa47ff9e3d9e8b416a1d5d3a",
       "tokenSummary": [
         "color.surface",
         "color.text",
@@ -242,7 +242,7 @@
       "version": "1.0.0",
       "granularity": "effect",
       "modality": "dom",
-      "manifestDigest": "090e143d055d81c389ce8022ae1509ac1a5bb9b64f59022f3b47c4b17ac6734b",
+      "manifestDigest": "44b91ce37db9bd8163b4a8aa28365c08dec52ff1034ed5b2fc130d8b75b3cfd8",
       "tokenSummary": [
         "color.surface",
         "color.text",
@@ -266,7 +266,7 @@
       "version": "1.0.0",
       "granularity": "effect",
       "modality": "dom",
-      "manifestDigest": "838120334f04e6338ac86a59b056c319e431f07dfc2dc0ad0f8396b37a999fdf",
+      "manifestDigest": "4c37d33667cb580b286ca2a49af7a7f3b001e632d2e8bc989f4283b6fc7fac56",
       "tokenSummary": [
         "color.surface",
         "color.text",
@@ -292,7 +292,7 @@
       "version": "1.0.0",
       "granularity": "effect",
       "modality": "dom",
-      "manifestDigest": "8935123164a309345a477d29e2666378bca68a3df918e252e4856e4972d16df8",
+      "manifestDigest": "13eaf0ee8d643417da50421c32921d68041de45ab210ab6b086ba5cbf7668c69",
       "tokenSummary": [
         "color.surface"
       ],
@@ -312,7 +312,7 @@
       "version": "1.0.0",
       "granularity": "hud",
       "modality": "dom",
-      "manifestDigest": "b74eaaacaa131ebb6d451f14bffd003806927f70a992ac6959e4dc120b37adc6",
+      "manifestDigest": "abd4bc7bdf8b39adea1b3ac838ce5d246287a9524e4c42b751afae03271c27c5",
       "tokenSummary": [
         "color.surface",
         "color.text",
@@ -337,7 +337,7 @@
       "version": "1.0.0",
       "granularity": "hud",
       "modality": "dom",
-      "manifestDigest": "b69c333139c548209850a27501e79d774235c610479c148381ad6844822e606a",
+      "manifestDigest": "e1328d3a67cc273edec8c01b771b2e147b6f1c04fbf219aac5048d31c4365d80",
       "tokenSummary": [
         "color.surface",
         "color.text",
@@ -361,7 +361,7 @@
       "version": "1.0.0",
       "granularity": "hud",
       "modality": "dom",
-      "manifestDigest": "30ab75ecfd7f0b9a1b593332ef0ae4eb5914f7eee5823ef092e342ee4b4cfb2f",
+      "manifestDigest": "582aa52ee8f2b36abd573f5f77dc328e9ca9096290e8450bc97346e76cff7ec3",
       "tokenSummary": [
         "color.surface",
         "color.text",
@@ -384,7 +384,7 @@
       "version": "1.0.0",
       "granularity": "hud",
       "modality": "dom",
-      "manifestDigest": "d5bcf3cc01a32ea67767cc906fd5951e396853951b7913531100e084ab3f9857",
+      "manifestDigest": "671a0e0d4d4f7d70b6856b395d93bdfaca26c1c370d938674e77cfe680279ccd",
       "tokenSummary": [
         "color.surface",
         "color.text"
@@ -405,7 +405,7 @@
       "version": "1.0.0",
       "granularity": "hud",
       "modality": "dom",
-      "manifestDigest": "a79ace4e3a770680ea2f206a00e9ec3fe2e0d9f8c39f2061c1c5b502c136be71",
+      "manifestDigest": "29248d4197fc0d9edbca9dc89e7f02af71966f5a443cfb7b88f2bd10696fdc8f",
       "tokenSummary": [
         "color.surface",
         "color.text",
@@ -428,7 +428,7 @@
       "version": "1.0.0",
       "granularity": "hud",
       "modality": "dom",
-      "manifestDigest": "229f2c10eeccd634edf4a2a244ca912c6bfab02c09e757b3c8ea06399888b150",
+      "manifestDigest": "591c0a1b691718723c4e14d84df567d49743331a333d3638ec85bcc7320d0ddf",
       "tokenSummary": [
         "color.surface",
         "color.text",
@@ -452,7 +452,7 @@
       "version": "1.0.0",
       "granularity": "layout",
       "modality": "dom",
-      "manifestDigest": "8a9352141c8ce89d1024063db44eed77abf40627ff9c14cbeda7277b12df9b93",
+      "manifestDigest": "caee11afe57ea94a308ec459d4430594899087ececa386f851fd334ff97ded34",
       "tokenSummary": [
         "color.surface",
         "color.text",
@@ -475,7 +475,7 @@
       "version": "1.0.0",
       "granularity": "layout",
       "modality": "dom",
-      "manifestDigest": "e9c5ffb105e59260e2740fdc757dd164b332c66222f6f14118eb0fd4bb96362a",
+      "manifestDigest": "34b7282d9323865111a8aca21e58483e84ea2c8053e6e77db3b447760556053f",
       "tokenSummary": [
         "color.surface",
         "color.text",
@@ -499,7 +499,7 @@
       "version": "1.0.0",
       "granularity": "layout",
       "modality": "dom",
-      "manifestDigest": "b8a0d86a7c0e160f5329e7eb1cf48c64e767c631cd2b1e328824886aced6f930",
+      "manifestDigest": "4e3414dcd2c123685647eb0afbd3641620ffea6377fb6a102d5ad9a51776948d",
       "tokenSummary": [
         "color.surface",
         "color.text",
@@ -523,7 +523,7 @@
       "version": "1.0.0",
       "granularity": "layout",
       "modality": "dom",
-      "manifestDigest": "4d0aec6f6ff70ba15964f8154f989a7d142b6e444a990cb79a9f076a2e45eddf",
+      "manifestDigest": "cdb109950c805a5ade759a0cfc6d8b7ef8d6337ea6993df200315399bf980d9d",
       "tokenSummary": [
         "color.surface",
         "color.text",
@@ -547,7 +547,7 @@
       "version": "1.0.0",
       "granularity": "layout",
       "modality": "dom",
-      "manifestDigest": "505929cd883e384d382d77d4aedfc266bf54daa4638aa6d8166cc3ff04a52fe2",
+      "manifestDigest": "603df30512c83ec1c34359877902ef0c7b5f19e840c8c6b0f2e5c682b9084aa5",
       "tokenSummary": [
         "color.surface",
         "color.text",
@@ -571,7 +571,7 @@
       "version": "1.0.0",
       "granularity": "layout",
       "modality": "dom",
-      "manifestDigest": "225001dccf95996f33ada5f9c8e8b61000a2a805aa29f3c56bf777a4e46b5f73",
+      "manifestDigest": "56f7eb31e03143a0ecb21d536f186567c81bfcecd75965efe2bef851e7aa7aad",
       "tokenSummary": [
         "color.surface"
       ],
@@ -591,7 +591,7 @@
       "version": "1.0.0",
       "granularity": "layout",
       "modality": "dom",
-      "manifestDigest": "6e46fad875f82f0719b69188f288477afaf8d83c41029730feeefdf605b57eca",
+      "manifestDigest": "652252ca8812ba38790c49da5239e0c069c8b94cef577690c19bafa4ddadd731",
       "tokenSummary": [
         "color.surface",
         "color.text",
@@ -614,7 +614,7 @@
       "version": "1.0.0",
       "granularity": "layout",
       "modality": "dom",
-      "manifestDigest": "bb7f9093657a8776a575a04db445d0b5c42ba3c3cde050969c18ee12830ea4a2",
+      "manifestDigest": "6f587395ce8c325698a6a2d070455a264d2093058bd96d0b70c5812ac86569d2",
       "tokenSummary": [
         "color.surface",
         "color.text",
@@ -638,7 +638,7 @@
       "version": "1.0.0",
       "granularity": "layout",
       "modality": "dom",
-      "manifestDigest": "78f88ce1eedd442d1b46535ea981a22591b75e9ff44785ebdec5e4ef029e559f",
+      "manifestDigest": "2c8ce64efd33273c7951663182215a473f053a58a1fb5609e75d1765221d6497",
       "tokenSummary": [
         "color.surface",
         "color.text",
@@ -661,7 +661,7 @@
       "version": "1.0.0",
       "granularity": "layout",
       "modality": "dom",
-      "manifestDigest": "b62128321af785eb742dedd3881ac7ed526b877127a35308a2147badd26eca59",
+      "manifestDigest": "1fe151c39024ea90a4c0282cf7f021468659dd7561f3c33b22c5252a07387a41",
       "tokenSummary": [
         "color.surface",
         "color.accent"
@@ -682,7 +682,7 @@
       "version": "1.0.0",
       "granularity": "layout",
       "modality": "dom",
-      "manifestDigest": "dac3b7c129666c2d626400ff395b7b90da88d834feff94877781ca98f7027659",
+      "manifestDigest": "94f84d22f85242726475a905db1b51b6c4245039c4394b64aa400a9b57e5d904",
       "tokenSummary": [
         "color.surface",
         "color.text",
@@ -704,7 +704,7 @@
       "version": "1.0.0",
       "granularity": "layout",
       "modality": "dom",
-      "manifestDigest": "a58fac042fd9c75011e6b07d279bcfbad9e67c7a450e6ec8b47d1b2af52cded2",
+      "manifestDigest": "c01297198eec4e4be82a0f97b55088c9d0ab45c73ce185e331f69f1fdb04bb7f",
       "tokenSummary": [
         "color.surface",
         "color.text",
@@ -728,7 +728,7 @@
       "version": "1.0.0",
       "granularity": "segment",
       "modality": "dom",
-      "manifestDigest": "7ad6404184e9dc6ca39c50fc6cc27222384b4eb917fb7a351857d3ee08252908",
+      "manifestDigest": "6547b56848db0344cc80668ed2645b0de9ab3055a3a2084f4d0a48fa28a8a5b6",
       "tokenSummary": [
         "color.surface",
         "color.text"
@@ -749,7 +749,7 @@
       "version": "1.0.0",
       "granularity": "shot",
       "modality": "three",
-      "manifestDigest": "24bc26946eeae0ef6c6a99b0df0cb3d961f72cf650d56c84291a9a9c0d557898",
+      "manifestDigest": "4a9b2c19a85a2e942272a8d301d1991ab8d5e8c1b8f0c40f44edfe621891f4f8",
       "tokenSummary": [
         "color.surface",
         "color.accent",
@@ -768,7 +768,7 @@
       "version": "1.0.0",
       "granularity": "shot",
       "modality": "dom",
-      "manifestDigest": "cabf1705331c34e7a8dbc0ce9f1b1bd1f5d926522a96b2846a1830f0a85a15b0",
+      "manifestDigest": "edd4ae6707589763fd70e6a93b397c9820b52dbbae8c33fe74dd7d804a878ecb",
       "tokenSummary": [
         "color.surface",
         "color.text"
@@ -789,7 +789,7 @@
       "version": "1.0.0",
       "granularity": "shot",
       "modality": "dom",
-      "manifestDigest": "d48c901cba58d7070d8604531329e7418775a80819d61368a91c55daea088dd4",
+      "manifestDigest": "ced7296d283a3079470ec5ad7b1f124fc5833a5782dfb3f680955ecfb21428a9",
       "tokenSummary": [
         "color.surface",
         "color.text"
@@ -810,7 +810,7 @@
       "version": "1.0.0",
       "granularity": "shot",
       "modality": "three",
-      "manifestDigest": "f7e1bc7cd2a33e41ea914578c0c414e4d7e8df9c56230822cef88388b30728ff",
+      "manifestDigest": "3e0257178f386962e99d386b05df316de6f7027a8c4198dcb002d6c59fc8b22e",
       "tokenSummary": [
         "color.surface",
         "color.text",
@@ -845,7 +845,7 @@
       "version": "1.0.0",
       "granularity": "shot",
       "modality": "three",
-      "manifestDigest": "2adfeee0e0906e0bdb7fbc763cbae864cc64f97007352fbbf2f5d9d85777ef8d",
+      "manifestDigest": "30cc1fc5efc6f313bb4099dd8d6a84fef5b597562d8f9a7a6eb3656b31cf37de",
       "tokenSummary": [
         "color.surface",
         "color.text",
@@ -880,7 +880,7 @@
       "version": "1.0.0",
       "granularity": "shot",
       "modality": "three",
-      "manifestDigest": "885701f2843a3a2a5a5be65f0237946ab6bdc49f040fe4aedf5bfbe35a26ba2b",
+      "manifestDigest": "8f9285339deda5ee179dc3317a91a163010a3c05f5c21bef05414cebbd33758f",
       "tokenSummary": [
         "color.surface",
         "color.text",
@@ -912,7 +912,7 @@
       "version": "1.0.0",
       "granularity": "shot",
       "modality": "three",
-      "manifestDigest": "62076777e01a5b05068866ad846f93dcb1d579e7b800d5f54932771694e4b6cd",
+      "manifestDigest": "b2a1d9cb6207af4b68e685386f5209a0e1aa74bb449a63a87dac7a6645301935",
       "tokenSummary": [
         "color.surface",
         "color.accent",
@@ -931,7 +931,7 @@
       "version": "1.0.0",
       "granularity": "shot",
       "modality": "dom",
-      "manifestDigest": "bf3185010b460f6f07ac0fcb7e0f923febb27d01ca54a6b16c2b82a99bb0dcb3",
+      "manifestDigest": "d4ff51d5b6b4f8923cd80d2168a88c83295ca4a8ae6b2554eaaf62e0cd1cbf39",
       "tokenSummary": [
         "color.surface",
         "color.text"
@@ -952,7 +952,7 @@
       "version": "1.0.0",
       "granularity": "shot",
       "modality": "dom",
-      "manifestDigest": "eebca3fc228146a6f776b7420a5678df6117eef0303b69ad080c2c9fa18565b6",
+      "manifestDigest": "6ac8bc8cf9a98ef0abf6403024f8d4dd3c6b82cb220806f80717202cbaf28240",
       "tokenSummary": [
         "color.surface",
         "color.text"
@@ -973,7 +973,7 @@
       "version": "1.0.0",
       "granularity": "shot",
       "modality": "three",
-      "manifestDigest": "b557ed4dc7ccded63d494596192e828143b33e808e60e12f2d101a109e4cee41",
+      "manifestDigest": "3ba84710197ed067dbaa0205609725d32e936101be26f63cdfa3bba35f12c737",
       "tokenSummary": [
         "color.surface",
         "color.accent",
@@ -1011,7 +1011,7 @@
       "version": "1.0.0",
       "granularity": "shot",
       "modality": "mixed",
-      "manifestDigest": "4fd9e636a2eafbbebb44cc21275beba4391da2b0c19ebb792b3715d25c953fb1",
+      "manifestDigest": "8b269ab0a0d8f871cacfe6dc05a8fc6d20f458de1a1daae53683017e276c8067",
       "tokenSummary": [
         "color.surface",
         "color.accent",
@@ -1034,7 +1034,7 @@
       "version": "1.0.0",
       "granularity": "shot",
       "modality": "three",
-      "manifestDigest": "a67a97f6a6d687bb5ae6d52676db899759a3916084ecd716078c25d1a09d039d",
+      "manifestDigest": "f04033f22ef9effb431f3fa7a87a35ff91ab04c9788c7f7445e2df846c5657f3",
       "tokenSummary": [
         "color.surface",
         "color.text",
@@ -1069,7 +1069,7 @@
       "version": "1.0.0",
       "granularity": "shot",
       "modality": "three",
-      "manifestDigest": "e78d261d4c7957123d419b5a4ce41cfdeff72fb703274aaf36d00fc832951d2d",
+      "manifestDigest": "0430c5980d24bbbbed3a005a38e53f2bc470b86cc78ca6d33a06d1ae8d99a739",
       "tokenSummary": [
         "color.surface",
         "color.text",
@@ -1104,7 +1104,7 @@
       "version": "1.0.0",
       "granularity": "shot",
       "modality": "three",
-      "manifestDigest": "7f065a0e81d21c0222d2149671c1a358d548a92f53bc6f235e90f64f33495b72",
+      "manifestDigest": "964a0a316aaa51d0d33cfb16957b61b85a114e47e90c0c62df85e2f59f5539f2",
       "tokenSummary": [
         "color.surface",
         "color.text",
@@ -1140,7 +1140,7 @@
       "version": "1.0.0",
       "granularity": "shot",
       "modality": "three",
-      "manifestDigest": "1812a60eb3a1654a04cafe6efc3b5a22bf98c49e22c9f8d2f69cf655a060b6d9",
+      "manifestDigest": "20f6be6b78191e47e2a6a28ba48266189ecf591b5f77065fad1d6847398f1183",
       "tokenSummary": [
         "color.surface",
         "color.text",
@@ -1171,7 +1171,7 @@
       "version": "1.0.0",
       "granularity": "shot",
       "modality": "three",
-      "manifestDigest": "fe4a8d1b6443e40111c70ba4e2e7166e4806ae958b54d7df7c5c1e4d6b48437d",
+      "manifestDigest": "32ed5c385a514da838e9027cc91e92805a466e75a372687f2032f3cdd676ebb1",
       "tokenSummary": [
         "color.surface",
         "color.text",
@@ -1186,7 +1186,7 @@
         "light.shadow.softness",
         "camera.fov"
       ],
-      "assetBytes": 3646,
+      "assetBytes": 3715,
       "licenseSummary": {
         "redistributable": true,
         "kinds": [
@@ -1202,7 +1202,7 @@
       "version": "1.0.0",
       "granularity": "shot",
       "modality": "three",
-      "manifestDigest": "094d8fe81e97abd240fd8b95d1f3fffd44ec58240526b58f7bb2d91eadddee32",
+      "manifestDigest": "9b5447d07817ec8312b0ff6190fa26a734a1904e96da78dca920596d613a1994",
       "tokenSummary": [
         "color.surface",
         "color.text",
@@ -1237,7 +1237,7 @@
       "version": "1.0.0",
       "granularity": "shot",
       "modality": "mixed",
-      "manifestDigest": "4dbaa0a98d2956e8def4d38e2278dcf5653f71513511535abc442c758fcb8782",
+      "manifestDigest": "fe57628c8c6946c263ed8276e7542a7fa2c0f78152626860a0732c469905001d",
       "tokenSummary": [
         "color.surface",
         "color.text",
@@ -1261,7 +1261,7 @@
       "version": "1.0.0",
       "granularity": "shot",
       "modality": "three",
-      "manifestDigest": "23e273f5dd727f32346c091c9e06c72f7505bd4698846730a1cbf2ff395f7f4a",
+      "manifestDigest": "8fa9dc56a65f16217aeae0ab8eaa30ecebcb51a3c75707e4f6a02dfa78413cac",
       "tokenSummary": [
         "color.surface",
         "color.text",
@@ -1296,7 +1296,7 @@
       "version": "1.0.0",
       "granularity": "shot",
       "modality": "three",
-      "manifestDigest": "e54423616aae4e3fd4bb76c92ab4687a4bc726e1f07ecb5a775d07f128811488",
+      "manifestDigest": "d3dbce68f962f8af72ae54fdca6605bac6d6cc6ddc20c0b75aaaafa66e0802e8",
       "tokenSummary": [
         "color.surface",
         "color.text",
@@ -1331,7 +1331,7 @@
       "version": "1.0.0",
       "granularity": "shot",
       "modality": "three",
-      "manifestDigest": "25d580728227c7efe3ae4117df9d090d1c2d1278967ade2ca6dd0af4d018621c",
+      "manifestDigest": "bb22e791eed1e08a51d553a2ae23864e658d0dae4a9872af1933fc5d1a7b5553",
       "tokenSummary": [
         "color.surface",
         "color.text",

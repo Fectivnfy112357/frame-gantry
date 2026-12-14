@@ -10,7 +10,7 @@ import { DEFAULT_THRESHOLDS } from '@framegantry/schema'
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 
 const manifestOf = {
-  manifestVersion: '1.1.0',
+  manifestVersion: '1.2.0',
   id: 'shot.x',
   version: '1.0.0',
   granularity: 'shot',

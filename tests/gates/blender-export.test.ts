@@ -49,7 +49,7 @@ function minimalGlb(): Buffer {
 
 const probeManifest = (): ComponentManifest =>
   ({
-    manifestVersion: '1.1.0',
+    manifestVersion: '1.2.0',
     id: 'shot.blenderprobe',
     version: '1.0.0',
     granularity: 'shot',

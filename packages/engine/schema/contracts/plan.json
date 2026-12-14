@@ -36,6 +36,21 @@
       "dissolve",
       "hard"
     ],
+    "assets[].kind": [
+      "animation",
+      "audio",
+      "camera-plan",
+      "character",
+      "environment",
+      "font",
+      "model",
+      "model-doc",
+      "other",
+      "palette",
+      "scene",
+      "texture",
+      "timeline"
+    ],
     "renderMode": [
       "no-3d",
       "standard"
@@ -58,7 +73,7 @@
     "gates": "array<string>",
     "outputHeight": "number",
     "outputWidth": "number",
-    "planVersion": "string",
+    "planVersion": "literal",
     "renderMode": "enum",
     "reproStrategy": "enum",
     "roundingLog": "array<object>",

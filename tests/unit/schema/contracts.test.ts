@@ -7,7 +7,6 @@ import {
   MANIFEST_VERSION,
   PLAN_VERSION,
   SCHEMA_VERSION,
-  CONTRACT_MIGRATION_NOTES,
   diffContract,
   isAdditiveOnly,
   liveContract,
@@ -15,21 +14,12 @@ import {
   FINGERPRINT_VERSION
 } from '@framegantry/schema'
 import { contractSnapshotPath, readContractSnapshot } from '@framegantry/schema/contracts-io'
-import { findPlanMigrationPath, migratePlan, readPlanStrict, planSchema } from '@framegantry/schema'
+import { readPlanStrict } from '@framegantry/schema'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 const legacy = readFileSync(join(root, 'tests/fixtures/plans/plan-0.1.0-legacy.json'), 'utf8')
 
 // —— G30① 的机械内核：破坏性变更 = 删字段 / 枚举取值减少 / 类型变更 ——
-
-test('UT-SCHEMA-PROJECT-RECT-MIGRATION Project 0.2 → 0.3 明确记录可选 rect 迁移', () => {
-  assert.equal(SCHEMA_VERSION, '0.3.0')
-  assert.ok(
-    CONTRACT_MIGRATION_NOTES.some(
-      (m) => m.contract === 'project' && m.from === '0.2.0' && m.to === '0.3.0' && m.note.includes('rect')
-    )
-  )
-})
 
 test('GR-G30-01 三个契约的 live 字段集合相对冻结快照只增不减', () => {
   const expected: Record<string, string> = { plan: PLAN_VERSION, manifest: MANIFEST_VERSION, project: SCHEMA_VERSION }
@@ -81,38 +71,12 @@ test('GR-G30-01b 新增字段不算破坏性变更（只增允许）', () => {
   assert.equal(isAdditiveOnly(diff), true)
 })
 
-// —— G30③ 的机械内核：旧 plan 必须被拒绝或显式迁移，不得尽力解析 ——
-
-test('GT-G30-02 旧 planVersion 的 plan 直接读 → 拒绝并要求显式迁移', () => {
+test('严格拒绝其他版本的计划，不猜测历史字段', () => {
   assert.throws(
     () => readPlanStrict(legacy),
-    (err: Error & { reason?: string }) => err.reason === 'E_PLAN_VERSION_REQUIRES_MIGRATION'
-  )
-})
-
-test('GR-G30-01c 显式迁移后 planVersion 升到当前值且通过 schema', () => {
-  const migrated = migratePlan(JSON.parse(legacy))
-  assert.equal(migrated.plan.planVersion, PLAN_VERSION)
-  assert.equal(migrated.plan.outputWidth, 320, '0.2.0 拆分 output 尺寸')
-  assert.equal(migrated.plan.compositionWidth, 320)
-  assert.equal(migrated.plan.reproStrategy, 'none', '默认只渲一次')
-  assert.equal(migrated.plan.width, undefined, '旧字段必须被移走（planSchema 是严格对象）')
-  const parsed = planSchema.safeParse(migrated.plan)
-  assert.equal(parsed.success, true, parsed.success ? '' : JSON.stringify(parsed.error.issues.slice(0, 3)))
-  assert.deepEqual(
-    migrated.migrations.map((m) => m.from + '->' + m.to),
-    ['0.1.0->0.2.0', '0.2.0->0.3.0']
-  )
-})
-
-test('GT-G30-02b 没有迁移路径的旧版本 → 拒绝而不是猜测', () => {
-  assert.equal(findPlanMigrationPath('0.0.9'), null)
-  assert.equal(findPlanMigrationPath(PLAN_VERSION)?.length, 0)
-  const ancient = { ...JSON.parse(legacy), planVersion: '0.0.9' }
-  assert.throws(
-    () => migratePlan(ancient),
     (err: Error & { reason?: string }) => err.reason === 'E_PLAN_VERSION_UNSUPPORTED'
   )
+  assert.throws(() => readPlanStrict('{"planVersion":"' + PLAN_VERSION + '"}'))
 })
 
 test('GR-G30-01d 当前版本的 plan 原样通过（不产生迁移记录）', () => {
@@ -128,8 +92,7 @@ test('GR-G30-01d 当前版本的 plan 原样通过（不产生迁移记录）', 
   delete (current as Record<string, unknown>).width
   delete (current as Record<string, unknown>).height
   const r = readPlanStrict(JSON.stringify(current))
-  assert.deepEqual(r.migrations, [])
-  assert.equal(r.plan.planVersion, PLAN_VERSION)
+  assert.equal(r.planVersion, PLAN_VERSION)
 })
 
 test('UT-EV-01 fingerprint 字段集合只增：快照的每个字段都还在实现里', () => {

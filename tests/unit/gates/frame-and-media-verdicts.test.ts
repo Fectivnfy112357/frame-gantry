@@ -80,7 +80,7 @@ const stillStats = (n: number, same: boolean) =>
     diffPrev: 0
   }))
 const manifest = (acceptance: any) => ({
-  manifestVersion: '1.0.0',
+  manifestVersion: '1.2.0',
   id: 'shot.x',
   version: '1.0.0',
   granularity: 'shot',

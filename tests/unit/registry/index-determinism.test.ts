@@ -16,7 +16,7 @@ function tmpRoot(name: string) {
   writeFileSync(
     join(comp, 'manifest.json'),
     JSON.stringify({
-      manifestVersion: '1.0.0',
+      manifestVersion: '1.2.0',
       id: 'shot.x',
       version: '1.0.0',
       granularity: 'shot',

@@ -1,5 +1,5 @@
 {
-  "manifestVersion": "1.1.0",
+  "manifestVersion": "1.2.0",
   "id": "shot.lutscene",
   "version": "1.0.0",
   "granularity": "shot",
@@ -16,7 +16,7 @@
   "assets": [
     {
       "path": "lut.json",
-      "sha256": "e82c1d22417d31794adb5f19441fa046c3fe141eb6a5a1298ff57a3090a00e61",
+      "sha256": "60f35ae5e93c36f9046f7d53ffd3ff38b2bc7503e27599a5bf1c8138483d18d5",
       "bytes": 297,
       "required": true,
       "kind": "other"

@@ -39,7 +39,7 @@ function lutEntries(dim: number): number[] {
 
 function lutFileText(scope: string, entriesSha256: string): string {
   const raw: Record<string, unknown> = {
-    lutVersion: 'fglut/1.0.0',
+    lutVersion: 'fglut/1.1.0',
     id: 'grade.ut-' + scope,
     version: '1.0.0',
     dim: 2,

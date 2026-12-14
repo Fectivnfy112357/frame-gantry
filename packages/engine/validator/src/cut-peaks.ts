@@ -1,7 +1,7 @@
+import { DISSOLVE_BAND_THRESHOLD } from '@framegantry/schema'
 import type { RenderPlan } from '@framegantry/schema'
 import type { FrameStats } from './scan.ts'
 
-export const DISSOLVE_BAND_THRESHOLD = 0.02
 type Frames = readonly (Pick<FrameStats, 'frame' | 'meanLuma' | 'diffRms'> & { diffPrev?: number })[]
 // 只在同一镜头连续运动时解释峰值。实例边界、孤立跳变、亮度反向或缺帧均保留原候选。
 function settling(frames: Frames, i: number, threshold: number) {

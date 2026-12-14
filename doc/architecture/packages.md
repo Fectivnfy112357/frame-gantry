@@ -4,7 +4,7 @@
 
 | 包目录 | 适合修改的内容 |
 |---|---|
-| `packages/engine/schema` | 输入类型、验证、版本、迁移与冻结快照 |
+| `packages/engine/schema` | 输入类型、验证、版本与冻结快照 |
 | `packages/engine/det` | 种子派生、可重现随机序列、缓动和时间换算 |
 | `packages/engine/authoring` | 路径、构图、造型、字体布局与相机求解 |
 | `packages/engine/raster` | 采样、调色板、网点、材质合成和 PNG |

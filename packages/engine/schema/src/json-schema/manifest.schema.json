@@ -6,7 +6,7 @@
       "properties": {
         "manifestVersion": {
           "type": "string",
-          "pattern": "^\\d+\\.\\d+\\.\\d+$"
+          "const": "1.2.0"
         },
         "id": {
           "type": "string",

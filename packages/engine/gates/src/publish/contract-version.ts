@@ -1,7 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
-  CONTRACT_MIGRATION_NOTES,
   CONTRACT_VERSIONS,
   PLAN_VERSION,
   SDK_VERSION,
@@ -12,29 +11,17 @@ import {
 } from '@framegantry/schema'
 import type { ContractName } from '@framegantry/schema'
 import { readContractSnapshot } from '@framegantry/schema/contracts-io'
-import { findPlanMigrationPath } from '@framegantry/schema'
 import { makeVerdict } from '../index.ts'
 import type { Gate, GateContext } from '../index.ts'
 import { compareDocsToSchema } from './contract-sync.ts'
 
-const CONTRACTS: ContractName[] = ['plan', 'manifest', 'project']
-
-/** ②：from → to 这一段是否有非空迁移说明（plan 走 PLAN_MIGRATIONS 的登记表，其余走契约说明表）。 */
-function hasMigrationNote(contract: ContractName, from: string, to: string): boolean {
-  if (contract === 'plan') {
-    const path = findPlanMigrationPath(from, to)
-    if (path && path.length > 0) return path.every((m) => m.note.trim().length > 0)
-  }
-  return CONTRACT_MIGRATION_NOTES.some(
-    (m) => m.contract === contract && m.from === from && m.to === to && m.note.trim().length > 0
-  )
-}
+const CONTRACTS: ContractName[] = ['plan', 'manifest', 'project', 'fingerprint']
 
 /**
- * 契约版本：契约破坏（契约版本 判据 ①②③④ +的版本漂移行）。
+ * 核对契约快照、版本及其发布说明。
  *  ① 删字段 / 枚举取值减少 / 字段类型变更 → 必须升主版本（冻结快照 vs live schema）
- *  ② 快照版本走到当前版本时必须有迁移说明（PLAN_MIGRATIONS / CONTRACT_MIGRATION_NOTES）
- *  ③ 旧 planVersion 的 plan 必须被拒绝或显式迁移，不得尽力解析
+ *  ② 快照版本必须与当前契约及发布说明相同
+ *  ③ 计划必须由当前编译器生成
  *  ④ schema 与文档字段集合一致（与 npm run spec:sync 同一份实现）
  * 另：根 package.json 的 version 必须等于 SDK_VERSION（契约版本 行）。
  * 缺证据一律 needs-evidence，不写成 pass。
@@ -47,7 +34,38 @@ export const contractVersionGate: Gate = {
     const out = []
     const plan = ctx.plan
 
-    // ① 只增不删 + ② 迁移说明
+    const notesPath = 'doc/reference/releases.md'
+    let notes: string[] | undefined
+    try {
+      notes = readFileSync(join(ctx.root, notesPath), 'utf8').split(/\r?\n/)
+    } catch {
+      // 缺少发布记录时仍继续比对快照并报告完整差异。
+    }
+    // ① 只增不删 + ② 快照版本及变动说明
+    const undocumented = CONTRACTS.filter((name) => {
+      const prefix = '- `' + name + '@' + CONTRACT_VERSIONS[name] + '` '
+      return !notes?.some((line) => line.startsWith(prefix) && line.slice(prefix.length).trim())
+    })
+    if (undocumented.length) {
+      out.push(
+        makeVerdict({
+          gateId: 'G30',
+          ruleId: 'G30/PUB-RELEASE-NOTES',
+          status: notes ? 'block' : 'needs-evidence',
+          objectKind: 'contract',
+          objectId: 'release notes',
+          field: notesPath,
+          current: notes ? 'undocumented: ' + undocumented.join(', ') : 'release notes unavailable',
+          limit: undocumented.map((name) => name + '@' + CONTRACT_VERSIONS[name]).join(', '),
+          remediation:
+            'document each current contract as a list item starting with `name@version` followed by the change and regeneration instructions',
+          evidence: notesPath,
+          stage: 'PUB',
+          inputTrust: ['B'],
+          semantic: 'F2'
+        })
+      )
+    }
     for (const name of CONTRACTS) {
       let snapshot
       try {
@@ -99,7 +117,9 @@ export const contractVersionGate: Gate = {
               snapshot.version +
               ')',
             remediation:
-              'bump ' + name + ' major version, add a migration note, and freeze a new snapshot for the new major line',
+              'bump ' +
+              name +
+              ' major version, update the release notes, and freeze a new snapshot for the new major line',
             evidence: 'packages/engine/schema/contracts/' + name + '.json',
             stage: 'PUB',
             inputTrust: ['B'],
@@ -108,10 +128,7 @@ export const contractVersionGate: Gate = {
         )
       }
 
-      if (
-        snapshot.version !== CONTRACT_VERSIONS[name] &&
-        !hasMigrationNote(name, snapshot.version, CONTRACT_VERSIONS[name])
-      ) {
+      if (snapshot.version !== CONTRACT_VERSIONS[name]) {
         out.push(
           makeVerdict({
             gateId: 'G30',
@@ -120,11 +137,10 @@ export const contractVersionGate: Gate = {
             objectKind: 'contract',
             objectId: name,
             field: 'packages/engine/schema/contracts/' + name + '.json#/version',
-            current: snapshot.version + ' -> ' + CONTRACT_VERSIONS[name] + ' without a migration note',
-            limit: 'a non-empty migration note for ' + snapshot.version + ' -> ' + CONTRACT_VERSIONS[name],
-            remediation:
-              'register the migration (schema/migrations.ts PLAN_MIGRATIONS or CONTRACT_MIGRATION_NOTES) with what broke and how to migrate',
-            evidence: 'packages/engine/schema/src/migrations.ts',
+            current: snapshot.version + ' -> ' + CONTRACT_VERSIONS[name],
+            limit: 'current snapshot ' + CONTRACT_VERSIONS[name],
+            remediation: 'update the contract snapshot and document regeneration in the release notes',
+            evidence: 'packages/engine/schema/contracts/' + name + '.json',
             stage: 'PUB',
             inputTrust: ['B'],
             semantic: 'F1'
@@ -144,9 +160,8 @@ export const contractVersionGate: Gate = {
           objectId: plan.compositionId,
           field: 'plan.planVersion',
           current: plan.planVersion,
-          limit: PLAN_VERSION + ' (old plans must be migrated explicitly, never parsed best-effort)',
-          remediation:
-            'migrate the plan with schema/migrations.ts migratePlan(), or regenerate it with the current compiler',
+          limit: PLAN_VERSION,
+          remediation: 'regenerate it with the current compiler',
           evidence: 'plan.json#/planVersion',
           stage: 'PUB',
           inputTrust: ['B'],
@@ -167,7 +182,7 @@ export const contractVersionGate: Gate = {
           field: 'plan.sdkVersion',
           current: plan.sdkVersion,
           limit: 'major ' + major(SDK_VERSION) + ' (SDK ' + SDK_VERSION + ')',
-          remediation: 'regenerate the plan with SDK ' + SDK_VERSION + ' or migrate it with a registered migration',
+          remediation: 'regenerate the plan with SDK ' + SDK_VERSION,
           evidence: 'plan.json#/sdkVersion',
           stage: 'PUB',
           inputTrust: ['B'],
@@ -216,7 +231,7 @@ export const contractVersionGate: Gate = {
             field: 'package.json#/version',
             current: pkgVersion || '<missing>',
             limit: SDK_VERSION + ' (SDK_VERSION)',
-            remediation: 'set package.json version to SDK_VERSION, or bump SDK_VERSION and add a migration note',
+            remediation: 'set package.json version to SDK_VERSION, or bump SDK_VERSION and update the release notes',
             evidence: 'package.json#/version',
             stage: 'PUB',
             inputTrust: ['B'],
@@ -288,7 +303,7 @@ export const contractVersionGate: Gate = {
             '/' +
             CONTRACT_VERSIONS.manifest +
             ' consistent with snapshots, docs and package.json',
-          limit: 'only-additive contract changes with migration notes',
+          limit: 'current snapshots and matching schema fields',
           evidence: 'packages/engine/schema/contracts',
           stage: 'PUB',
           inputTrust: ['B']

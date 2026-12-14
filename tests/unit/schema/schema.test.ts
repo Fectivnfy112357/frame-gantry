@@ -6,7 +6,6 @@ import {
   validatePlan,
   GRANULARITIES,
   MANIFEST_FIELDS,
-  isCompatible,
   SCHEMA_VERSION,
   PLAN_VERSION,
   MANIFEST_VERSION,
@@ -64,7 +63,7 @@ test('UT-SCHEMA-PROJECT-RECT-01 Project timeline rect 可选且形状严格', ()
 test('UT-SCHEMA-04 granularity 是 8 值封闭枚举', () => {
   assert.equal(GRANULARITIES.length, 8)
   const base = {
-    manifestVersion: '1.0.0',
+    manifestVersion: '1.2.0',
     id: 'shot.open',
     version: '1.0.0',
     granularity: 'shot',
@@ -85,10 +84,8 @@ test('UT-SCHEMA-04 granularity 是 8 值封闭枚举', () => {
   assert.equal(validateManifest({ ...base, granularity: 'sprite' }).ok, false)
 })
 
-test('UT-SCHEMA-05 三个版本号是 semver 且主版本决定兼容', () => {
+test('UT-SCHEMA-05 三个版本号是 semver ', () => {
   for (const v of [SCHEMA_VERSION, PLAN_VERSION, MANIFEST_VERSION]) assert.match(v, /^\d+\.\d+\.\d+$/)
-  assert.equal(isCompatible('0.2.0', '0.1.0'), true)
-  assert.equal(isCompatible('1.0.0', '0.2.0'), false)
 })
 
 test('UT-SCHEMA-06 digest 与序列化顺序无关', () => {
@@ -109,7 +106,7 @@ test('UT-SCHEMA-06 digest 与序列化顺序无关', () => {
 
 test('UT-SCHEMA-07 expect.kind 是五种判别式，且 notJudged 必须带 reason', () => {
   const mk = (expect: unknown) => ({
-    manifestVersion: '1.0.0',
+    manifestVersion: '1.2.0',
     id: 'r1',
     version: '1.0.0',
     granularity: 'shot',

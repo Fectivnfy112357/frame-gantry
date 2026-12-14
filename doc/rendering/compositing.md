@@ -10,6 +10,8 @@ DOM、Pixi 和显示参考素材按 sRGB 处理。三维场景在线性空间整
 
 [层捕获](../../packages/engine/runtime/src/layers.ts) 保留实例与图层绑定。[后处理合成](../../packages/engine/postprocess/src/layers.ts) 应用图层顺序和调色。检查透明捕获时需要窗口内确有空帧才能证明背景透明。没有空窗口时结论仍为未证实。
 
+LUT 只接受 `fglut/1.1.0`。`scope` 明示作用于 `scene`、`film` 或 `layers`，仅 `layers` 允许且必须指定非空图层列表。全片或选中显示参考层时必须声明 `includesDisplayReference: true`。
+
 LUT 文件摘要核对原始文件内容，解析器对条目字节的摘要用途不同。更改文件名或内部名称时核对清单中的路径、字节数与文件摘要。参见 [全片与场景调色测试](../../tests/contract/layer-grading.test.ts)。
 
 ## 曝光采样

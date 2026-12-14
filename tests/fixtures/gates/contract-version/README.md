@@ -1,7 +1,7 @@
-# 契约版本与迁移夹具
+# 契约版本夹具
 
 - `must-fail/contract-break/`：冻结快照里有当前代码已删掉的字段（模拟「删字段不升主版本」）。
-- `must-fail/migration-gap/`：快照版本 `0.1.5` 走到当前 `0.2.0`，但没有登记迁移说明。
+- `must-fail/migration-gap/`：快照版本 `0.1.5` 与当前版本不一致。
 - `must-fail/version-drift/`：根 `package.json` 的 version 与 `SDK_VERSION` 不一致。
 - `must-fail/plan-version.json`：消费了旧 `planVersion` 的 plan。
 - `must-fail/sdk-major.json`：plan 的 `sdkVersion` 主版本与当前不同。

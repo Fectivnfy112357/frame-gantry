@@ -1,5 +1,8 @@
 import type { Thresholds } from './project.ts'
 
+/** 融叠与运动衰减使用相同的归一化帧差下界。 */
+export const DISSOLVE_BAND_THRESHOLD = 0.02
+
 /**
  *全量阈值表的〔建议默认〕值。**这是全仓唯一的默认值产源**：
  * gates/thresholds-policy 与 sdk/normalize 都从这里取，不得各写一份。

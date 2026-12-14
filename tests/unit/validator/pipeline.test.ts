@@ -34,7 +34,7 @@ function writeFrames(dir: string, n: number, colorAt: (i: number) => [number, nu
 
 const manifest = (over: Partial<ComponentManifest> = {}): ComponentManifest =>
   ({
-    manifestVersion: '1.0.0',
+    manifestVersion: '1.2.0',
     id: 'shot.x',
     version: '1.0.0',
     granularity: 'shot',

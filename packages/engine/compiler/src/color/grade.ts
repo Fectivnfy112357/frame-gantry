@@ -14,15 +14,7 @@ import { CAPTURE_LAYER_ORDER, DISPLAY_REFERENCE_LAYERS } from '@framegantry/sche
  *  3. 同一域最多作用一次：场景一次 + 全片一次已经是两次触碰 sRGB，必须拒绝。
  * v1 只支持 sRGB 显示域与 full range；别的域/范围明示不支持，不做静默重解释。
  */
-export const LUT_VERSION = 'fglut/1.0.0'
-/**
- * 层组作用域的 LUT 资产格式版本。
- *
- * **独立版本，不改旧含义**：1.0.0 的资产照旧只认 scene／film；
- * 1.1.0 才允许 `layers` 声明，且旧解析器（只认 1.0.0）会明确报 E_GRADE_LUT_VERSION，
- * 不会被静默当成「scene」。条目布局、域与范围口径与 1.0.0 相同。
- */
-export const LUT_VERSION_LAYERS = 'fglut/1.1.0'
+export const LUT_VERSION = 'fglut/1.1.0'
 export const LUT_DOMAIN = 'srgb'
 export const LUT_MAX_DIM = 33
 
@@ -79,7 +71,7 @@ interface RawLut {
   entries?: unknown
   /** 作用层声明：'scene'（仅场景，显示参考层之前）或 'film'（全片，含显示参考层）。 */
   scope?: unknown
-  /** 1.1.0 才有：指定层组（backdrop／three／pixi／dom 的非空子集）。 */
+  /** 指定层组（backdrop／three／pixi／dom 的非空子集）。 */
   layers?: unknown
   /** film 作用域必须显式承认会改到显示参考层。 */
   includesDisplayReference?: unknown
@@ -106,6 +98,9 @@ function entryBytes(entries: readonly number[]): Uint8Array {
  * 改一个格点就必须换哈希与版本，不能「悄悄调一点」。
  */
 export function parseLut(text: string, declaredSha256: string | null): LutRecord {
+  return parseLutRaw(parseJson(text), declaredSha256)
+}
+function parseJson(text: string): RawLut {
   let raw: RawLut
   try {
     raw = JSON.parse(text) as RawLut
@@ -115,7 +110,9 @@ export function parseLut(text: string, declaredSha256: string | null): LutRecord
       'lut asset is not JSON: ' + (err instanceof Error ? err.message : String(err))
     )
   }
-  return parseLutRaw(raw, declaredSha256)
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw))
+    throw new GradeError('E_GRADE_LUT_JSON', 'lut asset must be an object')
+  return raw
 }
 
 /**
@@ -148,12 +145,9 @@ export interface LayerLutDeclaration {
 
 export type AnyLutDeclaration = LutDeclaration | LayerLutDeclaration
 
-function parseLutRaw(raw: RawLut, declaredSha256: string | null, expectedVersion: string = LUT_VERSION): LutRecord {
-  if (raw.lutVersion !== expectedVersion)
-    throw new GradeError(
-      'E_GRADE_LUT_VERSION',
-      'lutVersion must be ' + expectedVersion + ', got ' + String(raw.lutVersion)
-    )
+function parseLutRaw(raw: RawLut, declaredSha256: string | null): LutRecord {
+  if (raw.lutVersion !== LUT_VERSION)
+    throw new GradeError('E_GRADE_LUT_VERSION', 'lutVersion must be ' + LUT_VERSION + ', got ' + String(raw.lutVersion))
   if (typeof raw.id !== 'string' || raw.id.length === 0)
     throw new GradeError('E_GRADE_LUT_ID', 'lut id must be a non-empty string')
   if (typeof raw.version !== 'string' || raw.version.length === 0)
@@ -313,22 +307,16 @@ export function resolveGradeChain(decls: readonly GradeDecl[]): GradeChain {
  * 资产字节与哈希的校验口径与 parseLut 完全一致（改一个格点就必须换哈希与版本）。
  */
 export function parseLutDeclaration(text: string, declaredSha256: string | null): AnyLutDeclaration {
-  let raw: RawLut
-  try {
-    raw = JSON.parse(text) as RawLut
-  } catch (err) {
-    throw new GradeError(
-      'E_GRADE_LUT_JSON',
-      'lut asset is not JSON: ' + (err instanceof Error ? err.message : String(err))
-    )
-  }
-  // 1.1.0 = 层组声明。旧格式（1.0.0）逐字不变；别的版本由 parseLutRaw 明确拒绝。
-  if (raw.lutVersion === LUT_VERSION_LAYERS) return parseLayerLutDeclarationRaw(raw, declaredSha256)
+  return parseDeclaration(parseJson(text), declaredSha256)
+}
+function parseDeclaration(raw: RawLut, declaredSha256: string | null): AnyLutDeclaration {
   const lut = parseLutRaw(raw, declaredSha256)
+  if (raw.scope === 'layers') return parseLayerLutDeclarationRaw(raw, lut)
+  if (raw.layers !== undefined) throw new GradeError('E_GRADE_SCOPE_UNDECLARED', 'layers[] requires scope layers')
   if (raw.scope !== 'scene' && raw.scope !== 'film')
     throw new GradeError(
       'E_GRADE_SCOPE_UNDECLARED',
-      'lut ' + lut.id + ' must declare scope: "scene" or "film" (got ' + String(raw.scope) + ')'
+      'lut ' + lut.id + ' must declare scope: "scene", "film" or "layers" (got ' + String(raw.scope) + ')'
     )
   if (raw.scope === 'film') {
     if (raw.includesDisplayReference !== true)
@@ -348,12 +336,11 @@ export function parseLutDeclaration(text: string, declaredSha256: string | null)
  * （pixi／dom）时要求 `includesDisplayReference: true`——与 film 作用域同一条规矩，
  * 不允许「顺手把 UI 一起调了」。
  */
-function parseLayerLutDeclarationRaw(raw: RawLut, declaredSha256: string | null): LayerLutDeclaration {
-  const lut = parseLutRaw(raw, declaredSha256, LUT_VERSION_LAYERS)
+function parseLayerLutDeclarationRaw(raw: RawLut, lut: LutRecord): LayerLutDeclaration {
   if (!Array.isArray(raw.layers) || raw.layers.length === 0)
     throw new GradeError(
       'E_GRADE_LAYERS_UNDECLARED',
-      'lut ' + lut.id + ' uses ' + LUT_VERSION_LAYERS + ' and must declare a non-empty layers[]'
+      'lut ' + lut.id + ' uses ' + LUT_VERSION + ' and must declare a non-empty layers[]'
     )
   const chosen = new Set<CaptureLayerId>()
   for (const value of raw.layers) {
@@ -429,9 +416,10 @@ export function resolveGradeDeclarations(
     if (!dir) continue
     const file = join(dir, a.logicalPath)
     if (!existsSync(file)) continue
+    const bytes = readFileSync(file)
     let raw: RawLut
     try {
-      raw = JSON.parse(readFileSync(file, 'utf8')) as RawLut
+      raw = JSON.parse(bytes.toString('utf8')) as RawLut
     } catch {
       continue
     }
@@ -441,7 +429,6 @@ export function resolveGradeDeclarations(
     // 直接传进去会让每个 LUT 资产都抛 E_GRADE_LUT_DIGEST——生产路径的调色臂因此
     // 一直不可达。这里先把文件哈希与清单对齐（不一致就明确拒，不静默），再用文件内
     // 自报的 entriesSha256 比条目字节；没自报时条目字节由文件哈希绑定。
-    const bytes = readFileSync(file)
     const actualFileSha = sha256Hex(bytes)
     if (typeof a.sha256 === 'string' && a.sha256.length > 0 && actualFileSha !== a.sha256)
       throw new GradeError(
@@ -455,7 +442,7 @@ export function resolveGradeDeclarations(
       )
     const declaredEntries =
       typeof raw.entriesSha256 === 'string' && raw.entriesSha256.length > 0 ? raw.entriesSha256 : null
-    out.push(parseLutDeclaration(bytes.toString('utf8'), declaredEntries))
+    out.push(parseDeclaration(raw, declaredEntries))
   }
   return out
 }

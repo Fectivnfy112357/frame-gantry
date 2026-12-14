@@ -1,5 +1,6 @@
 import { makeVerdict } from '../index.ts'
-import { analyzeCuts, DISSOLVE_BAND_THRESHOLD } from '@framegantry/validator'
+import { DISSOLVE_BAND_THRESHOLD } from '@framegantry/schema'
+import { analyzeCuts } from '@framegantry/validator'
 import { effectiveOrDefault } from '../thresholds-policy.ts'
 import type { Gate, GateContext } from '../index.ts'
 

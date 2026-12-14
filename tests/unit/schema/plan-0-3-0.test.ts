@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
-import { PLAN_VERSION, migratePlan, planSchema, readPlanStrict, findPlanMigrationPath } from '@framegantry/schema'
+import { PLAN_VERSION, planSchema, readPlanStrict } from '@framegantry/schema'
 import { readContractSnapshot } from '@framegantry/schema/contracts-io'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
@@ -26,7 +26,7 @@ const component = (over: Record<string, unknown> = {}) => ({
 })
 
 const plan = (components: unknown[], over: Record<string, unknown> = {}) => ({
-  planVersion: '0.2.0',
+  planVersion: PLAN_VERSION,
   sdkVersion: '0.1.1',
   fps: 24,
   compositionId: 'x',
@@ -75,31 +75,12 @@ test('GT-SCHEMA-PLAN13-01 反例：rect 形态非法、nodeId 非字符串一律
   assert.equal(badNode.success, false)
 })
 
-test('CT-SCHEMA-PLAN13-01 0.2.0 → 0.3.0 迁移：整份升版本，组件不补 rect（缺省语义）', () => {
-  const out = migratePlan(plan([component()]))
-  assert.equal(out.plan.planVersion, PLAN_VERSION)
-  assert.deepEqual(
-    out.migrations.map((m) => m.from + '->' + m.to),
-    ['0.2.0->0.3.0']
-  )
-  const comps = out.plan.components as Array<Record<string, unknown>>
-  assert.equal(comps[0]?.rect, undefined, '缺省不写字段：语义是整帧，写 {0,0,w,h} 会把缺省固化成值')
-  assert.equal(comps[0]?.nodeId, undefined)
-  assert.equal(planSchema.safeParse(out.plan).success, true)
-})
-
-test('CT-SCHEMA-PLAN13-02 0.1.0 旧 plan 两跳迁到 0.3.0（迁移链不因新增一跳而断）', () => {
-  const path = findPlanMigrationPath('0.1.0')
-  assert.deepEqual(
-    path?.map((m) => m.from + '->' + m.to),
-    ['0.1.0->0.2.0', '0.2.0->0.3.0']
-  )
-})
-
-test('GT-SCHEMA-PLAN13-02 反例：0.2.0 的 plan 直接严格读仍被拒（必须显式迁移）', () => {
+test('非当前计划版本由 schema 和严格读取同时拒绝', () => {
+  const wrong = plan([component()], { planVersion: '0.2.0' })
+  assert.equal(planSchema.safeParse(wrong).success, false)
   assert.throws(
-    () => readPlanStrict(JSON.stringify(plan([component()]))),
-    (err: Error & { reason?: string }) => err.reason === 'E_PLAN_VERSION_REQUIRES_MIGRATION'
+    () => readPlanStrict(JSON.stringify(wrong)),
+    (err: Error & { reason?: string }) => err.reason === 'E_PLAN_VERSION_UNSUPPORTED'
   )
 })
 

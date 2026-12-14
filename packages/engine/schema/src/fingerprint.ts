@@ -1,3 +1,4 @@
+import type { RenderEnv } from './artifact.ts'
 import type { Thresholds } from './project.ts'
 import type { GateId } from './verdict.ts'
 import { digestOf } from './digest.ts'
@@ -56,7 +57,7 @@ export interface RenderFingerprint {
   fontDigest: string
   chromeVersion: string
   chromeFlagsBackend: string[]
-  rasterBackend: 'chrome-swiftshader' | 'chrome-gpu' | 'node-skia'
+  rasterBackend: RenderEnv['rasterBackend']
   workers: number
   fps: number
   width: number
@@ -134,94 +135,51 @@ export function fingerprintPlanDigest(plan: unknown): string {
  * fingerprint 的字段集合（只增）。这份常量与 packages/engine/schema/contracts/fingerprint.json
  * 的快照互为对照。
  */
-export const FINGERPRINT_FIELDS = [
-  'projectDigest',
-  'planDigest',
-  'themeDigest',
-  'registryDigest',
-  'moduleDigest',
-  'assetDigest',
-  'sdkVersion',
-  'hostFramesVersion',
-  'ffmpegVersion',
-  'ffprobeVersion',
-  'machineId',
-  'fontDigest',
-  'chromeVersion',
-  'chromeFlagsBackend',
-  'rasterBackend',
-  'workers',
-  'fps',
-  'width',
-  'height',
-  'durationFrames',
-  'seed',
-  'renderMode',
-  'thresholds',
-  'baselineId',
-  'baselineSource',
-  'envDriftAllowed',
-  'captureModeActual',
-  'hostDerivedFlags',
-  'gatesExecuted',
-  'forcedGates',
-  'waivers',
-  'status',
-  'entry',
-  'skippedByBlock',
-  'supersample',
-  'segmentParallelism',
-  'variantSelections',
-  'authoringVersion',
-  'authoringDegraded'
-] as const
+const fieldUse = {
+  projectDigest: 'compare',
+  planDigest: 'compare',
+  themeDigest: 'compare',
+  registryDigest: 'compare',
+  moduleDigest: 'compare',
+  assetDigest: 'compare',
+  sdkVersion: 'compare',
+  hostFramesVersion: 'compare',
+  ffmpegVersion: 'compare',
+  ffprobeVersion: 'compare',
+  machineId: 'compare',
+  fontDigest: 'compare',
+  chromeVersion: 'compare',
+  chromeFlagsBackend: 'compare',
+  rasterBackend: 'compare',
+  workers: 'compare',
+  fps: 'compare',
+  width: 'compare',
+  height: 'compare',
+  durationFrames: 'compare',
+  seed: 'compare',
+  renderMode: 'compare',
+  thresholds: 'compare',
+  baselineId: 'record',
+  baselineSource: 'record',
+  envDriftAllowed: 'drift',
+  captureModeActual: 'compare',
+  hostDerivedFlags: 'record',
+  gatesExecuted: 'record',
+  forcedGates: 'record',
+  waivers: 'record',
+  status: 'record',
+  entry: 'record',
+  skippedByBlock: 'record',
+  supersample: 'record',
+  segmentParallelism: 'record',
+  variantSelections: 'compare',
+  authoringVersion: 'compare',
+  authoringDegraded: 'record'
+} as const satisfies Record<keyof RenderFingerprint, 'compare' | 'record' | 'drift'>
 
-/** C1 参与比较的字段（表）——顺序无关的集合必须逐元素比较。 */
-const COMPARE_FIELDS = [
-  'projectDigest',
-  'planDigest',
-  'themeDigest',
-  'registryDigest',
-  'moduleDigest',
-  'assetDigest',
-  'sdkVersion',
-  'hostFramesVersion',
-  'ffmpegVersion',
-  'ffprobeVersion',
-  'machineId',
-  'fontDigest',
-  'chromeVersion',
-  'chromeFlagsBackend',
-  'rasterBackend',
-  'workers',
-  'fps',
-  'width',
-  'height',
-  'durationFrames',
-  'seed',
-  'renderMode',
-  'thresholds',
-  'captureModeActual',
-  // V/T 集合：变体选择与求解器版本都是**输入同一性**的一部分
-  'variantSelections',
-  'authoringVersion'
-] as const
-
-/** 只记录不比较（hostDerivedFlags / baseline* / gatesExecuted / forcedGates / waivers / status）。 */
-export const FINGERPRINT_RECORD_ONLY_FIELDS = [
-  'hostDerivedFlags',
-  'baselineId',
-  'baselineSource',
-  'gatesExecuted',
-  'forcedGates',
-  'waivers',
-  'status',
-  'entry',
-  'skippedByBlock',
-  'supersample',
-  'segmentParallelism',
-  'authoringDegraded'
-] as const
+export const FINGERPRINT_FIELDS = Object.keys(fieldUse) as readonly (keyof RenderFingerprint)[]
+const COMPARE_FIELDS = FINGERPRINT_FIELDS.filter((key) => fieldUse[key] === 'compare')
+export const FINGERPRINT_RECORD_ONLY_FIELDS = FINGERPRINT_FIELDS.filter((key) => fieldUse[key] === 'record')
 
 /**返回三值。C2 只能由调用者显式请求，不进入自动判定。 */
 export function compareFingerprints(
@@ -232,69 +190,14 @@ export function compareFingerprints(
   if (opts?.requestC2) return { mode: 'C2', reasons: ['explicitly-requested'] }
   const reasons: string[] = []
   if (a.envDriftAllowed || b.envDriftAllowed) reasons.push('env-drift')
-  //「任一集合缺项即 needs-evidence，不得判合格」：1.0.0 的旧指纹没有 V/T 两集合，
-  // 与 1.1.0 比时不能靠「补缺省」判 C1——那等于把「没记录」当成「记录为空」。
+  // 缺少变体或求解器记录时无法证明输入一致。
   for (const f of ['variantSelections', 'authoringVersion'] as const) {
-    const hasA = (a as unknown as Record<string, unknown>)[f] !== undefined
-    const hasB = (b as unknown as Record<string, unknown>)[f] !== undefined
-    if (!hasA || !hasB) reasons.push(f + '-missing')
+    if (a[f] === undefined || b[f] === undefined) reasons.push(f + '-missing')
   }
   for (const f of COMPARE_FIELDS) {
-    if (!deepEqual((a as unknown as Record<string, unknown>)[f], (b as unknown as Record<string, unknown>)[f]))
-      reasons.push(f)
+    if (!deepEqual(a[f], b[f])) reasons.push(f)
   }
   return { mode: reasons.length === 0 ? 'C1' : 'C3', reasons }
-}
-
-/**
- * fingerprint 契约 1.0.0 → 1.1.0 的显式迁移。
- *
- * 纪律与 plan / manifest 侧一致：**只补「这本就是缺省」的东西，不猜值**。
- *  1.0.0 → 1.1.0 只增三个字段（`variantSelections` / `authoringVersion` / `authoringDegraded`），
- *  且这三个都是「旧产物根本没记录」而不是「旧产物记录为空」——所以迁移**不补空值**，
- *  只升版本号并留一条 warn：这份指纹不能与 1.1.0 判 C1（`compareFingerprints` 会用
- *  `*-missing` 把它判成 C3，而不是让它静默通过）。
- */
-export interface MigratedFingerprint {
-  fingerprint: Record<string, unknown>
-  migrations: string[]
-  warnings: string[]
-}
-
-export const FINGERPRINT_V1_1_FIELDS = ['variantSelections', 'authoringVersion', 'authoringDegraded'] as const
-
-export function migrateFingerprint(raw: unknown): MigratedFingerprint {
-  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
-    return { fingerprint: {}, migrations: [], warnings: ['E_FINGERPRINT_MALFORMED: expected an object'] }
-  }
-  const input = raw as Record<string, unknown>
-  const from = typeof input.contractVersion === 'string' ? input.contractVersion : '1.0.0'
-  if (from === FINGERPRINT_VERSION) {
-    return { fingerprint: { ...input }, migrations: [], warnings: [] }
-  }
-  if (from !== '1.0.0') {
-    return {
-      fingerprint: { ...input },
-      migrations: [],
-      warnings: [
-        'E_FINGERPRINT_VERSION_UNSUPPORTED: ' + from + ' has no registered migration to ' + FINGERPRINT_VERSION
-      ]
-    }
-  }
-  const missing = FINGERPRINT_V1_1_FIELDS.filter((k) => input[k] === undefined)
-  const fingerprint: Record<string, unknown> = { ...input, contractVersion: FINGERPRINT_VERSION }
-  return {
-    fingerprint,
-    migrations: ['1.0.0->' + FINGERPRINT_VERSION],
-    warnings:
-      missing.length === 0
-        ? []
-        : [
-            'V/T sets missing in a 1.0.0 fingerprint (' +
-              missing.join(', ') +
-              '): not filled with defaults — such a fingerprint cannot be compared as C1'
-          ]
-  }
 }
 
 export function deepEqual(x: unknown, y: unknown): boolean {

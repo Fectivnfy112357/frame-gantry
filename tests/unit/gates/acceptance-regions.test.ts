@@ -12,7 +12,7 @@ const region = (id: string, expect: Record<string, unknown>, over: Record<string
 })
 
 const manifestOf = (regions: unknown[], over: Record<string, unknown> = {}) => ({
-  manifestVersion: '1.1.0',
+  manifestVersion: '1.2.0',
   id: 'shot.x',
   version: '1.0.0',
   granularity: 'shot',

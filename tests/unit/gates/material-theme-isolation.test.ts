@@ -59,7 +59,7 @@ function g29Run(name: string, source: string) {
   writeFileSync(
     join(comp, 'manifest.json'),
     JSON.stringify({
-      manifestVersion: '1.1.0',
+      manifestVersion: '1.2.0',
       id: 'shot.x',
       version: '1.0.0',
       granularity: 'shot',

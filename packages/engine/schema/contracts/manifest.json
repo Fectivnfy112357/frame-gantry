@@ -57,20 +57,6 @@
       "segment",
       "shot"
     ],
-    "layout.origin": [
-      "center",
-      "top-left"
-    ],
-    "slots[].accepts[]": [
-      "asset",
-      "atom",
-      "dataviz",
-      "effect",
-      "hud",
-      "layout",
-      "segment",
-      "shot"
-    ],
     "assets[].kind": [
       "animation",
       "audio",
@@ -85,6 +71,20 @@
       "scene",
       "texture",
       "timeline"
+    ],
+    "layout.origin": [
+      "center",
+      "top-left"
+    ],
+    "slots[].accepts[]": [
+      "asset",
+      "atom",
+      "dataviz",
+      "effect",
+      "hud",
+      "layout",
+      "segment",
+      "shot"
     ]
   },
   "types": {
@@ -99,7 +99,7 @@
     "inputs": "array<object>",
     "layout": "object|undefined",
     "license": "object|null",
-    "manifestVersion": "string",
+    "manifestVersion": "literal",
     "modality": "enum",
     "randomness": "object",
     "slots": "array<object>|undefined",

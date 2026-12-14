@@ -3,7 +3,7 @@ import { planSchema } from './plan.ts'
 import { manifestSchema } from './manifest.ts'
 import { projectSchema } from './project.ts'
 import { MANIFEST_VERSION, PLAN_VERSION, SCHEMA_VERSION } from './version.ts'
-import { FINGERPRINT_VERSION } from './fingerprint.ts'
+import { FINGERPRINT_FIELDS, FINGERPRINT_VERSION } from './fingerprint.ts'
 
 /**
  *G30①：契约「只允许增不允语义变更」的机械内核。
@@ -11,7 +11,7 @@ import { FINGERPRINT_VERSION } from './fingerprint.ts'
  * 冻结快照（packages/engine/schema/contracts/<contract>.json）记录**当前主版本线**的字段集合、
  * 枚举取值与字段类型；live 侧每次运行从 zod schema 现推。比较方向固定为
  * 「快照 → live」：live 少了字段、枚举取值变少、类型变了 = 破坏性变更 → 必须升主版本
- * （并换一份新主版本线的快照，旧快照随迁移说明一起留档）。新增字段/新增枚举取值不阻断。
+ * （并换一份新主版本线的快照，旧快照随发布说明一起留档）。新增字段/新增枚举取值不阻断。
  */
 export type ContractName = 'plan' | 'manifest' | 'project' | 'fingerprint'
 
@@ -120,13 +120,7 @@ function collectEnums(schema: unknown, prefix: string, out: Record<string, strin
 
 /** live 侧：从 zod schema 现推字段集合 / 枚举取值 / 顶层字段类型。 */
 export function liveContract(name: ContractName): ContractShape {
-  if (name === 'fingerprint') {
-    // fingerprint 的字段集合由 FINGERPRINT_FIELDS 声明（不在 zod 里）：拿同一份常量当 live 侧，
-    // 避免「快照 vs 另一份手抄表」的漂移。
-    throw new Error(
-      'E_CONTRACT_NO_SCHEMA: fingerprint has no zod form; compare contracts/fingerprint.json against FINGERPRINT_FIELDS'
-    )
-  }
+  if (name === 'fingerprint') return { fields: [...FINGERPRINT_FIELDS].sort(), enums: {}, types: {} }
   const schema = SCHEMAS[name] as unknown as { shape: Record<string, unknown> }
   const fields = Object.keys(schema.shape).sort()
   const types: Record<string, string> = {}

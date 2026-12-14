@@ -208,7 +208,7 @@ test('UT-ASSET-06 compilePlan 落盘资产、写实际清单，并把映射与�
     [
       'shot.assets@1.0.0',
       {
-        manifestVersion: '1.1.0',
+        manifestVersion: '1.2.0',
         id: 'shot.assets',
         version: '1.0.0',
         granularity: 'shot',

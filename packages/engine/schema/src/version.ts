@@ -6,10 +6,6 @@ export const MANIFEST_VERSION = '1.2.0' // 1.2.0：加 layout/slots；assets[].k
 export const SDK_VERSION = '1.0.0'
 export { PACKAGE_SCOPE }
 
-/** 主版本相等即兼容（架构 3.3.1：只允许增字段，语义变更须升主版本）。 */
-export function isCompatible(a: string, b: string): boolean {
-  return major(a) === major(b)
-}
 export function major(v: string): number {
   const n = Number.parseInt(String(v).split('.')[0] ?? '', 10)
   return Number.isNaN(n) ? -1 : n

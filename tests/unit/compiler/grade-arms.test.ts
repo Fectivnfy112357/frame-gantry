@@ -30,7 +30,7 @@ function lutText(opts: { scope?: string; includesDisplayReference?: boolean; swa
         else entries.push(r * 255, g * 255, b * 255)
       }
   const raw: Record<string, unknown> = {
-    lutVersion: 'fglut/1.0.0',
+    lutVersion: 'fglut/1.1.0',
     id: 'lut-grade',
     version: '1.0.0',
     dim,
@@ -43,6 +43,17 @@ function lutText(opts: { scope?: string; includesDisplayReference?: boolean; swa
   const text = JSON.stringify(raw)
   return { text, sha256: createHash('sha256').update(Buffer.from(entries)).digest('hex') }
 }
+
+test('统一的 LUT 格式拒绝旧版本、无效作用域和跨作用域图层声明', () => {
+  const { text, sha256 } = lutText({ scope: 'scene' })
+  const parse = (over: Record<string, unknown>) =>
+    parseLutDeclaration(JSON.stringify({ ...JSON.parse(text), ...over }), sha256)
+  assert.throws(() => parse({ lutVersion: 'fglut/1.0.0' }), /E_GRADE_LUT_VERSION/)
+  assert.throws(() => parse({ scope: 'invalid' }), /E_GRADE_SCOPE_UNDECLARED/)
+  assert.throws(() => parse({ layers: ['dom'] }), /E_GRADE_SCOPE_UNDECLARED/)
+  assert.throws(() => parseLutDeclaration('{', sha256), /E_GRADE_LUT_JSON/)
+  assert.throws(() => parseLutDeclaration(text, '0'.repeat(64)), /E_GRADE_LUT_DIGEST/)
+})
 
 test('UT 恒等 LUT：不改色（作用链里没有这一档）', () => {
   const { text, sha256 } = lutText({ scope: 'scene' })

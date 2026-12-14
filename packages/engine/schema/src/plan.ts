@@ -1,3 +1,5 @@
+import { PLAN_VERSION } from './version.ts'
+import { RefuseError } from './internal/errors.ts'
 import { z } from 'zod'
 import { ASSET_KINDS } from './manifest.ts'
 import type { Granularity, Modality, AcceptanceSpec, DrawContract, Capabilities, AssetKind } from './manifest.ts'
@@ -133,7 +135,7 @@ export const frameAttributionSchema = z.strictObject({
 
 /** plan 的机器可校验形态（G30④ 的字段集合比对依据）。 */
 export const planSchema = z.strictObject({
-  planVersion: z.string(),
+  planVersion: z.literal(PLAN_VERSION),
   sdkVersion: z.string(),
   fps: z.number(),
   compositionId: z.string(),
@@ -200,3 +202,23 @@ export const planSchema = z.strictObject({
     z.strictObject({ field: z.string(), seconds: z.number(), frame: z.number(), residualFrames: z.number() })
   )
 })
+export function readPlanStrict(text: string) {
+  let raw: unknown
+  try {
+    raw = JSON.parse(text)
+  } catch (error) {
+    throw new RefuseError('E_PLAN_MALFORMED', {
+      what: 'plan.json',
+      why: String(error),
+      alternatives: ['regenerate the plan with the current compiler']
+    })
+  }
+  const version = (raw as { planVersion?: unknown } | null)?.planVersion
+  if (version !== PLAN_VERSION)
+    throw new RefuseError(version === undefined ? 'E_PLAN_VERSION_MISSING' : 'E_PLAN_VERSION_UNSUPPORTED', {
+      what: 'plan.planVersion ' + String(version),
+      why: 'expected ' + PLAN_VERSION,
+      alternatives: ['regenerate the plan with the current compiler']
+    })
+  return planSchema.parse(raw)
+}
