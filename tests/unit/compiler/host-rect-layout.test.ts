@@ -102,23 +102,94 @@ test('UT-HOST-04 origin=center 只改锚点，不改 rect 语义', () => {
   assert.ok(html.includes('left:10px'))
 })
 
-test('UT-HOST-05 时间线外实例隐藏，活动实例保持可见', () => {
+test('UT-HOST-05 Three、Pixi 与 DOM 按层挂载，跨切点及倒序定位只绘制活动实例', async () => {
+  type Instance = Parameters<typeof renderHostHtml>[0]['instances'][number]
   const html = renderHostHtml({
     plan: plan(),
-    instances: [
-      { ...base, instancePath: 'first', startFrame: 0, endFrame: 12 },
-      { ...base, instancePath: 'second', globalName: '__c1', startFrame: 12, endFrame: 24 }
-    ],
     scriptFiles: [],
-    extraCss: ''
+    extraCss: '',
+    instances: [
+      { ...base, instancePath: 'caption', startFrame: 6, endFrame: 18 },
+      {
+        ...base,
+        instancePath: 'first',
+        globalName: '__c1',
+        layer: 1,
+        startFrame: 0,
+        endFrame: 12,
+        three: { instancePath: 'first' } as Instance['three']
+      },
+      {
+        ...base,
+        instancePath: 'second',
+        globalName: '__c2',
+        layer: 2,
+        startFrame: 12,
+        endFrame: 24,
+        pixi: { instancePath: 'second' } as Instance['pixi']
+      }
+    ]
   })
-  const visibility = 'o.el.style.visibility = active ? "visible" : "hidden";'
-  assert.ok(html.includes('var active = f >= o.inst.s && f < o.inst.e;'), html)
-  assert.ok(html.includes(visibility), html)
-  assert.ok(html.includes('if (!active) continue;'), html)
-  assert.ok(html.indexOf(visibility) < html.indexOf('if (!active) continue;'))
-  // DOM 内容及 Three/Pixi canvas 都挂在同一个 __inst 根下，根 visibility 覆盖三种模态。
-  // 起 three 实例创建还带相机位姿（活动窗口内），仍是同一个 __inst 根下的画布。
-  assert.ok(html.includes('THREE_RT.create(el, inst.t'), html)
-  assert.ok(html.includes('PIXI_RT.create(el, inst.x)'), html)
+  const roots = ['caption', 'first', 'second'].map((path, i) => {
+    const id = '__inst_' + i
+    assert.ok(html.includes('id="' + id + '" data-instance="' + path + '" style="z-index:' + [3, 1, 2][i] + '"'))
+    return { id, style: { visibility: '' } }
+  })
+  const draws: string[] = []
+  const adapter = (name: string, index: number) => ({
+    create(el: unknown, cfg: { instancePath: string }) {
+      assert.equal(el, roots[index])
+      assert.equal(cfg.instancePath, name)
+      return {
+        render(local: number) {
+          draws.push(name + ':' + local)
+        }
+      }
+    }
+  })
+  const win = {
+    __c0: {
+      drawAt() {
+        draws.push('caption')
+      }
+    },
+    __c1: { mount() {} },
+    __c2: { mount() {} },
+    __renderSdkPrimitives: { createPagePrimitives: () => ({ ns: {} }) },
+    __renderSdkThreeAdapter: { installThreeRuntime: () => adapter('first', 1) },
+    __renderSdkPixiAdapter: { installPixiRuntime: () => adapter('second', 2) }
+  } as Record<string, unknown>
+  let frame = 0
+  let update: () => void
+  const gsap = {
+    timeline({ onUpdate }: { onUpdate: () => void }) {
+      update = onUpdate
+      return { time: () => frame / 24, to() {} }
+    }
+  }
+  const script = html.slice(html.lastIndexOf('<script>') + 8, html.lastIndexOf('</script>'))
+  new Function('window', 'document', 'console', 'gsap', script)(
+    win,
+    { getElementById: (id: string) => roots.find((root) => root.id === id) },
+    { info() {}, error: console.error },
+    gsap
+  )
+  await win.__ready
+  function check(f: number, expected: boolean[], calls: string[]) {
+    if (f !== 0) {
+      frame = f
+      update()
+    }
+    assert.deepEqual(
+      roots.map((root) => root.style.visibility),
+      expected.map((active) => (active ? 'visible' : 'hidden'))
+    )
+    assert.deepEqual(draws.splice(0), calls)
+  }
+  check(0, [false, true, false], ['first:0'])
+  check(11, [true, true, false], ['caption', 'first:11'])
+  check(12, [true, false, true], ['caption', 'second:0'])
+  check(18, [false, false, true], ['second:6'])
+  check(24, [false, false, false], [])
+  check(6, [true, true, false], ['caption', 'first:6'])
 })
