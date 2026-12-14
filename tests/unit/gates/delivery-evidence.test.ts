@@ -245,3 +245,11 @@ test('发布审计拒绝缺指纹、虚报执行、隐藏强制操作及豁免',
     assert.ok(!has(vs, 'G31/DELIVER-OK'))
   }
 })
+
+test('豁免截止版本包含当前版本，非法版本不得放行', () => {
+  for (const expiresAtVersion of ['0.1.0', '0.0.9', '99.0.0bogus']) {
+    const waivers = [{ subject: 'a', approver: 'b', expiresAtVersion, gateId: 'G3', ruleId: 'G3/X' }]
+    const vs = run(ctx({ overrides: { forced: [], waivers, envDrift: false } }))
+    assert.equal(has(vs, 'G31/DELIVER-WAIVER-INVALID'), expiresAtVersion !== '0.1.0')
+  }
+})

@@ -48,18 +48,19 @@ export function loadCdnAllowlist(root: string): string[] {
  * 编译器逐键写成 window.__renderSdkAssets["<cid>#<logicalPath>"] = "<url>"；
  * 这里按赋值语句逐条读出来——纯 JSON 字符串那种写法在扫描下不可见，所以不做 JSON.parse 兜底。
  */
-export function parseAssetMap(html: string): Record<string, string> {
+function parseAssetMap(html: string) {
+  const issues: Array<{ line: number; reason: string }> = []
   const out: Record<string, string> = {}
   for (const m of html.matchAll(/__renderSdkAssets\[("(?:[^"\\]|\\.)*")\]\s*=\s*("(?:[^"\\]|\\.)*")/g)) {
     try {
       const key = JSON.parse(m[1] as string) as string
       const url = JSON.parse(m[2] as string) as string
       out[key] = url
-    } catch {
-      /* 非法转义的行由「键不在映射里」一侧暴露，不静默当成合法键 */
+    } catch (error) {
+      issues.push({ line: html.slice(0, m.index).split('\n').length, reason: String(error) })
     }
   }
-  return out
+  return { map: out, issues }
 }
 
 /** 入口 HTML 里的预取条目（rel=preload href）。 */
@@ -232,9 +233,27 @@ export const referenceClosureGate: Gate = {
 
     // (e) 映射与预取：双向比对，required 的 URL 必须真的进预取条目
     const htmlPath = join(ctx.workDir, 'index.html')
-    if (existsSync(htmlPath) && ctx.plan.assets.length > 0) {
+    if (existsSync(htmlPath)) {
       const html = readFileSync(htmlPath, 'utf8')
-      const map = parseAssetMap(html)
+      const { map, issues } = parseAssetMap(html)
+      for (const issue of issues) {
+        out.push(
+          makeVerdict({
+            gateId: 'G9',
+            ruleId: 'G9/REF-MAP-INVALID',
+            status: 'block',
+            objectKind: 'asset',
+            objectId: 'index.html:' + issue.line,
+            field: 'index.html#__renderSdkAssets',
+            current: issue.reason,
+            limit: 'asset keys and URLs must be JSON string literals',
+            remediation: 'regenerate the mapping with JSON-encoded keys and URLs',
+            evidence: 'index.html:' + issue.line,
+            stage: 'A',
+            inputTrust: ['B']
+          })
+        )
+      }
       const planned = new Set(ctx.plan.assets.map((a) => a.componentId + '#' + a.logicalPath))
       for (const key of Object.keys(map).sort()) {
         if (planned.has(key)) continue

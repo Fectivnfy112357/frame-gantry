@@ -1,3 +1,4 @@
+import { waiverIsCurrent } from '@framegantry/schema'
 import type { LintThemeFinding, LintThemeRuleId, RegisteredWaiver } from './lint-theme-types.ts'
 export type { LintThemeFinding, LintThemeRuleId, RegisteredWaiver } from './lint-theme-types.ts'
 
@@ -307,17 +308,6 @@ export function scanPerFrameFullScreenGradient(file: string, source: string) {
   ]
 }
 
-function semverLt(a: string, b: string): boolean {
-  const pa = a.split('.').map(Number)
-  const pb = b.split('.').map(Number)
-  for (let i = 0; i < 3; i++) {
-    const x = pa[i] ?? 0
-    const y = pb[i] ?? 0
-    if (x !== y) return x < y
-  }
-  return false
-}
-
 /** 登记例外（架构 7.10）：三要素齐全、主体 ≠ 审批方、未过期，才算「已登记」。 */
 export function isRegisteredFinding(f: LintThemeFinding, waivers: RegisteredWaiver[], sdkVersion: string): boolean {
   return waivers.some(
@@ -327,6 +317,6 @@ export function isRegisteredFinding(f: LintThemeFinding, waivers: RegisteredWaiv
       w.line === f.line &&
       Boolean(w.subject && w.approver && w.expiresAtVersion) &&
       w.subject !== w.approver &&
-      !semverLt(w.expiresAtVersion, sdkVersion)
+      waiverIsCurrent(w.expiresAtVersion, sdkVersion)
   )
 }

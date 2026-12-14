@@ -104,6 +104,11 @@ test('GR-G03-02 isRegisteredFinding：三要素齐全且主体≠审批方且未
     expiresAtVersion: '0.3.0'
   }
   assert.equal(isRegisteredFinding(f, [base], '0.1.0'), true)
+  assert.equal(isRegisteredFinding(f, [base], '0.3.0'), true)
+  assert.equal(isRegisteredFinding(f, [base], '0.3.1'), false)
+  for (const expiresAtVersion of ['99.0.0bogus', '99.0', '-1.0.0', '01.0.0']) {
+    assert.equal(isRegisteredFinding(f, [{ ...base, expiresAtVersion }], '0.1.0'), false)
+  }
   assert.equal(isRegisteredFinding(f, [{ ...base, approver: 'alice' }], '0.1.0'), false)
   assert.equal(isRegisteredFinding(f, [{ ...base, expiresAtVersion: '0.0.9' }], '0.1.0'), false)
   assert.equal(isRegisteredFinding(f, [], '0.1.0'), false)

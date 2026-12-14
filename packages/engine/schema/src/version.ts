@@ -11,18 +11,15 @@ export function major(v: string): number {
   return Number.isNaN(n) ? -1 : n
 }
 
-/** 语义化版本比较：a < b。片段非法按 0 处理（版本号本身已由 schema 正则约束）。 */
-export function versionLessThan(a: string, b: string): boolean {
-  const pa = String(a)
-    .split('.')
-    .map((x) => Number.parseInt(x, 10) || 0)
-  const pb = String(b)
-    .split('.')
-    .map((x) => Number.parseInt(x, 10) || 0)
-  for (let i = 0; i < Math.max(pa.length, pb.length, 3); i++) {
-    const x = pa[i] ?? 0
-    const y = pb[i] ?? 0
-    if (x !== y) return x < y
+/** 豁免在截止版本仍生效，版本非法时拒绝。 */
+export function waiverIsCurrent(expires: string, current: string): boolean {
+  const release = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/
+  if (typeof expires !== 'string' || typeof current !== 'string') return false
+  if (!release.test(expires) || !release.test(current)) return false
+  const end = expires.split('.').map(BigInt)
+  const now = current.split('.').map(BigInt)
+  for (const [i, value] of end.entries()) {
+    if (value !== now[i]) return value > now[i]!
   }
-  return false
+  return true
 }

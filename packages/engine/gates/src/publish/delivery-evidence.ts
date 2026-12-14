@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
-import { NON_PASS_STATUSES, versionLessThan } from '@framegantry/schema'
+import { NON_PASS_STATUSES, waiverIsCurrent } from '@framegantry/schema'
 import { STAGE_GATE_IDS, makeVerdict } from '../index.ts'
 import type { Gate, GateContext } from '../index.ts'
 
@@ -185,7 +185,7 @@ export const deliveryEvidenceGate: Gate = {
     // (4) waiver 三要素 + 未过期
     for (const w of ctx.overrides.waivers) {
       const missing = (['subject', 'approver', 'expiresAtVersion'] as const).filter((k) => !String(w[k] ?? '').trim())
-      if (missing.length || w.subject === w.approver || versionLessThan(w.expiresAtVersion, ctx.plan.sdkVersion)) {
+      if (missing.length || w.subject === w.approver || !waiverIsCurrent(w.expiresAtVersion, ctx.plan.sdkVersion)) {
         out.push(
           makeVerdict({
             gateId: 'G31',
@@ -198,9 +198,9 @@ export const deliveryEvidenceGate: Gate = {
               ? 'missing ' + missing.join(',')
               : w.subject === w.approver
                 ? 'subject equals approver'
-                : 'expired at ' + w.expiresAtVersion,
+                : 'expired or invalid release ' + w.expiresAtVersion,
             limit: 'subject + approver (different) + expiresAtVersion >= ' + ctx.plan.sdkVersion,
-            remediation: 'renew the waiver with a distinct approver or remove the wavier and fix the finding',
+            remediation: 'renew the waiver with a distinct approver or remove the waiver and fix the finding',
             evidence: 'fingerprint.json#/waivers',
             stage: 'PUB',
             inputTrust: ['B']

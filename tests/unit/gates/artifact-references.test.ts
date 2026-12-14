@@ -173,3 +173,14 @@ test('GR-G9-MAP-03 非 required 资产不必预取，但出现在映射里就合
     JSON.stringify(vs)
   )
 })
+
+test('非法转义单独定位到映射行，已有合法映射仍然可读', () => {
+  const invalid = 'window.__renderSdkAssets["shot.a#bad"] = "\\q";'
+  const vs = setup({
+    name: 'bad-map-escape',
+    html: html().replace(mapLine, mapLine + '\n' + invalid),
+    ownerBundle: "o.asset('assets/x.glb')"
+  })
+  assert.equal(vs.find((v) => v.ruleId === 'G9/REF-MAP-INVALID')?.evidence, 'index.html:2')
+  assert.ok(!vs.some((v) => v.ruleId === 'G9/REF-MAP-MISSING'))
+})
