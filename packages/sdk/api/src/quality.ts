@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { AssemblyCompileResult } from '@framegantry/compiler'
 import { componentIntegrityGate } from '@framegantry/gates/pre/component-integrity'
@@ -8,10 +8,12 @@ import { frameIntegrityGate } from '@framegantry/gates/mid/frame-integrity'
 import { registerAllGates } from '@framegantry/gates/all'
 import { makeVerdict, applyFailureHint, activeGateIds, runGates, type GateContext } from '@framegantry/gates'
 import type { AudioMeasurement, GateVerdict } from '@framegantry/schema'
-import { buildHyperframesArgv, loadedModules, probePage } from '@framegantry/runtime'
+import { buildHyperframesArgv, loadedModules, planSegments, probePage } from '@framegantry/runtime'
 import {
   regionSampleKey,
-  projectColor,
+  projectColorSample,
+  type ProjectColorSample,
+  type ProjectColorResult,
   type RegionSpec,
   tokenToRgb,
   openFrameSource,
@@ -72,6 +74,10 @@ export async function runAssembly(
     format?: 'mp4' | 'png-sequence'
     check?: boolean
     preflight?: boolean
+    segmentFrames?: number
+    resume?: boolean
+    totalTimeoutMs?: number
+    stallGapMs?: number
   } = {}
 ) {
   let frames = 0
@@ -80,13 +86,15 @@ export async function runAssembly(
   const { quality, root, toolchainRoot, outDir } = compiled
   const { format = 'png-sequence', workers = 1, envDrift = false, preflight = false, check = false } = options
   let audio: AudioMeasurement | null = null
-  const colors: Array<{ key: string; instancePath: string } & ReturnType<typeof projectColor>> = []
+  const reusedSegments: number[] = []
+  const colors: Array<{ key: string; instancePath: string } & ProjectColorResult> = []
   const verdicts: GateVerdict[] = []
   const blocked = () => verdicts.some((v) => v.status === 'block')
   function result() {
     return {
       frames,
       framesDir,
+      reusedSegments,
       outFile,
       colors,
       audio,
@@ -100,6 +108,14 @@ export async function runAssembly(
     if (quality.audio && format !== 'mp4') throw new QualityError(11, 'audio requires MP4')
     if (quality.isolatePath && format !== 'png-sequence') throw new QualityError(11, 'isolation requires PNG')
 
+    const { segmentFrames, resume, totalTimeoutMs, stallGapMs } = options
+    for (const [key, value] of Object.entries({ segmentFrames, totalTimeoutMs, stallGapMs })) {
+      if (value !== undefined && (!Number.isSafeInteger(value) || value < 1))
+        throw new QualityError(11, key + ' must be a positive integer')
+    }
+    const segments = segmentFrames ? planSegments(compiled.plan, undefined, { frameBudget: segmentFrames }) : undefined
+    if (resume !== undefined && (typeof resume !== 'boolean' || !segments || segments.length < 2))
+      throw new QualityError(11, 'resume requires multiple segments')
     const argvOut = buildHyperframesArgv({
       compositionFile: compiled.artifact.entry,
       outDir: join(outDir, 'frames'),
@@ -110,6 +126,13 @@ export async function runAssembly(
       envDrift: envDrift
     })
     const context = assemblyContext(compiled, argvOut, envDrift)
+    const thresholds = {
+      ...compiled.plan.thresholds,
+      ...(totalTimeoutMs ? { totalTimeoutMs } : {}),
+      ...(stallGapMs ? { stallGapMs } : {})
+    }
+    context.plan = { ...context.plan, thresholds }
+    context.project = { ...context.project, thresholds }
     context.toolchainRoot = existsSync(join(root, 'node_modules/.bin/hyperframes')) ? root : toolchainRoot
     if (check || preflight) {
       registerAllGates()
@@ -135,12 +158,16 @@ export async function runAssembly(
         outDir,
         workers: workers,
         envDrift: envDrift,
-        argv: argvOut
+        argv: argvOut,
+        ...(segments ? { segments, resume: resume ?? false } : {}),
+        totalTimeoutMs,
+        stallGapMs
       })
+      reusedSegments.push(...rendered.segments.filter((s) => s.reused).map((s) => s.index))
       frames = rendered.finalFrames.count
       framesDir = rendered.finalFrames.dir
       if (frames !== compiled.plan.durationFrames) throw new Error('E_FINAL_FRAME_COUNT')
-      const log = readFileSync(rendered.first.renderLog.path, 'utf8')
+      const log = rendered.first.renderLog.text!
       const fontError = log.split('\n').find((line) => line.includes('__renderSdk:font-error '))
       if (fontError) context.fontError = fontError
       const modules = loadedModules(log)
@@ -163,46 +190,83 @@ export async function runAssembly(
           ...(await frameIntegrityGate.run({ ...context, stage: 'M' })).map((v) => applyFailureHint(context, v))
         )
       if (blocked()) return result()
-      for (const [key, config] of Object.entries(quality.colors ?? {})) {
+      let stats: ReturnType<typeof scanSequence> | undefined
+      const projectColors = new Map<string, ProjectColorResult>()
+      if (check || quality.colors) {
+        const entries = []
+        const projectSamples = new Map<string, ProjectColorSample>()
+        context.projectSamples = projectSamples
+        const regions: RegionSpec[] = []
         for (const c of compiled.plan.components) {
           const id = c.id + '@' + c.version
-          for (const r of compiled.resolved.manifests.get(id)?.acceptance.colorDeviation?.sampleRegions ?? []) {
-            if (key !== id + '#' + r.id) continue
-            const check = projectColor(
-              rendered.first.frames.dir,
-              r,
-              compiled.artifact.themeResolved.tokens,
-              config,
-              c.startFrame,
-              c.endFrame
-            )
-            colors.push({ key, instancePath: c.instancePath, ...check })
-            if (check.status !== 'pass') {
-              verdicts.push(
-                applyFailureHint(
-                  context,
-                  makeVerdict({
-                    gateId: 'G20',
-                    stage: 'P',
-                    ruleId: 'G20/COL-PROJECT',
-                    objectKind: 'component',
-                    objectId: c.instancePath,
-                    field: key,
-                    current: check.detail,
-                    status: check.status,
-                    limit: JSON.stringify(config),
-                    evidence: rendered.first.frames.dir,
-                    remediation: 'check region colors, axis and captured frames',
-                    inputTrust: ['B', 'D']
-                  })
-                )
+          for (const r of context.manifestSet.get(id)?.acceptance.colorDeviation?.sampleRegions ?? []) {
+            const key = id + '#' + r.id
+            const config = quality.colors?.[key]
+            if (config) {
+              const sample = projectColorSample(
+                r,
+                compiled.artifact.themeResolved.tokens,
+                config,
+                c.startFrame,
+                c.endFrame
               )
+              const sampleKey = regionSampleKey(c.instancePath, r.id)
+              projectSamples.set(sampleKey, sample)
+              entries.push({ sampleKey, key, instancePath: c.instancePath, config, sample })
+              continue
             }
+            if (!check) continue
+            if (r.expect.kind !== 'effect' && r.expect.kind !== 'solid') continue
+            regions.push({
+              key: regionSampleKey(c.instancePath, r.id),
+              rect: r.rect,
+              expectRgb:
+                r.expect.kind === 'solid' ? tokenToRgb(compiled.artifact.themeResolved.tokens, r.expect.token) : null,
+              maxDelta: compiled.plan.thresholds.colorMaxDelta!,
+              startFrame: c.startFrame,
+              endFrame: c.endFrame,
+              frames: r.frames
+            })
+          }
+        }
+        const dir = rendered.first.frames.dir
+        stats = scanSequence(openFrameSource(dir).consume(), {
+          projectSamples: [...projectSamples.values()],
+          colorsOnly: !check,
+          regions,
+          ndjsonPath: check ? join(outDir, 'validate-scan.ndjson') : undefined
+        })
+        context.frameStats = stats.frames
+        context.regionStats = stats.regions
+
+        for (const { sampleKey, key, instancePath, config, sample } of entries) {
+          const measurement = sample.result()
+          projectColors.set(sampleKey, measurement)
+          colors.push({ key, instancePath, ...measurement })
+          if (!check && measurement.status !== 'pass') {
+            verdicts.push(
+              applyFailureHint(
+                context,
+                makeVerdict({
+                  gateId: 'G20',
+                  stage: 'P',
+                  ruleId: 'G20/COL-PROJECT',
+                  objectKind: 'component',
+                  objectId: instancePath,
+                  field: key,
+                  current: measurement.detail,
+                  status: measurement.status,
+                  limit: JSON.stringify(config),
+                  evidence: dir,
+                  remediation: 'check region colors, axis and captured frames',
+                  inputTrust: ['B', 'D']
+                })
+              )
+            )
           }
         }
       }
-      if (colors.some((c) => c.status !== 'pass')) return result()
-      if (format === 'mp4') {
+      if (format === 'mp4' && colors.every((c) => c.status === 'pass')) {
         outFile = join(outDir, 'out.mp4')
         const encoded = await encodeFrames({
           ...(quality.audio
@@ -227,39 +291,13 @@ export async function runAssembly(
       }
 
       if (check) {
-        const regions: RegionSpec[] = []
-        for (const c of compiled.plan.components) {
-          const id = c.id + '@' + c.version
-          for (const r of context.manifestSet.get(id)?.acceptance.colorDeviation?.sampleRegions ?? []) {
-            if (r.expect.kind !== 'effect' && r.expect.kind !== 'solid') continue
-            regions.push({
-              key: regionSampleKey(c.instancePath, r.id),
-              rect: r.rect,
-              expectRgb:
-                r.expect.kind === 'solid' ? tokenToRgb(compiled.artifact.themeResolved.tokens, r.expect.token) : null,
-              maxDelta: compiled.plan.thresholds.colorMaxDelta!,
-              startFrame: c.startFrame,
-              endFrame: c.endFrame,
-              frames: r.frames
-            })
-          }
-        }
-        const dir = rendered.first.frames.dir
-        const stats = scanSequence(openFrameSource(dir).frames, {
-          regions,
-          ndjsonPath: join(outDir, 'validate-scan.ndjson')
-        })
-        context.frameStats = stats.frames
-        context.regionStats = stats.regions
         const env = rendered.first.renderEnv
         context.report = validateOutput({
-          frames: stats.frames,
-          regions: stats.regions,
+          frames: stats!.frames,
+          regions: stats!.regions,
           plan: context.plan,
           manifests: context.manifestSet,
-          ...(quality.colors
-            ? { projectColors: { dir, tokens: compiled.artifact.themeResolved.tokens, colors: quality.colors } }
-            : {}),
+          projectColors,
           ...(context.media ? { media: { ...context.media, encodeSpec: context.plan.encodeSpec } } : {}),
           toolVersions: { node: process.version, chrome: env.chromeVersion, hyperframes: env.hostFramesVersion }
         })

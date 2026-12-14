@@ -32,11 +32,7 @@ export * from './selfcheck.ts'
 export * from './rules/shared.ts'
 
 export interface ValidateInput {
-  projectColors?: {
-    dir: string
-    tokens: Record<string, string>
-    colors: NonNullable<import('@framegantry/schema').ProjectQuality['colors']>
-  }
+  projectColors?: ReadonlyMap<string, import('./project-color.ts').ProjectColorResult>
   frames: FrameStats[]
   regions?: RegionResult[]
   plan: RenderPlan

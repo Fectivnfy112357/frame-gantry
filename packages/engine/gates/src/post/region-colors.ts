@@ -1,8 +1,7 @@
-import { join } from 'node:path'
 import { resolveTheme } from '@framegantry/compiler'
 import { loadTheme } from '../pre/theme-contract.ts'
 import { manifestKey } from '@framegantry/schema'
-import { regionSampleKey, sampleFrames, projectColor, regionColorStats, tokenToRgb } from '@framegantry/validator'
+import { regionSampleKey, sampleFrames, colorIdentity, tokenToRgb } from '@framegantry/validator'
 import { makeVerdict } from '../index.ts'
 import { colorDecision } from '../thresholds-policy.ts'
 import type { Gate, GateContext } from '../index.ts'
@@ -91,7 +90,15 @@ export const regionColorsGate: Gate = {
         const regionKey = c.id + '@' + c.version + '#' + r.id
         const config = ctx.quality?.colors?.[regionKey]
         if (config) {
-          const result = projectColor(join(ctx.workDir, 'frames'), r, tokens, config, c.startFrame, c.endFrame)
+          const sample = ctx.projectSamples?.get(regionSampleKey(c.instancePath, r.id))
+          const result = !sample
+            ? { status: 'needs-evidence' as const, detail: 'missing project sample' }
+            : sample.identity !== colorIdentity(r, tokens, config, c.startFrame, c.endFrame)
+              ? {
+                  status: 'block' as const,
+                  detail: 'sample definition differs from independently resolved theme or region'
+                }
+              : sample.result()
           if (result.status === 'pass') checked++
           else
             out.push(
@@ -105,7 +112,7 @@ export const regionColorsGate: Gate = {
                 current: result.detail,
                 limit: JSON.stringify(config),
                 remediation: 'check region colors, axis, and original PNG sequence',
-                evidence: 'frames',
+                evidence: ctx.frameStage?.frames.dir ?? 'frames',
                 stage: 'P',
                 inputTrust: ['B', 'D']
               })
@@ -275,30 +282,12 @@ export const regionColorsGate: Gate = {
           continue
         }
         const maxDelta = Number(decision.value)
-        const frames = (ctx.frameStats ?? []).filter((s) => s.frame >= c.startFrame && s.frame < c.endFrame)
-        // 优先用单遍扫描给出的区域统计（同一帧不再解两次）；没有时退化到逐帧读 PNG
-        let worst: { frame: number; ratio: number; meanDelta: number } | null = null
         const key = regionSampleKey(c.instancePath, r.id)
         const agg = ctx.regionStats?.find((x) => x.key === key)
-        if (agg && agg.framesJudged === required.length && required.length > 0) {
-          worst = { frame: agg.worstFrame, ratio: agg.worstRatio, meanDelta: agg.worstMeanDelta }
-        } else {
-          for (const frame of required) {
-            const f = frames.find((item) => item.frame === frame)
-            if (!f) {
-              worst = null
-              break
-            }
-            const path = join(ctx.workDir, 'frames', 'frame_' + String(f.frame + 1).padStart(6, '0') + '.png')
-            try {
-              const st = regionColorStats(path, r.rect, rgb, maxDelta)
-              if (!worst || st.ratio > worst.ratio) worst = { frame: f.frame, ratio: st.ratio, meanDelta: st.meanDelta }
-            } catch {
-              worst = null
-              break
-            }
-          }
-        }
+        const worst =
+          agg && agg.framesJudged === required.length && required.length > 0
+            ? { frame: agg.worstFrame, ratio: agg.worstRatio, meanDelta: agg.worstMeanDelta }
+            : null
         if (!worst) {
           out.push(
             makeVerdict({

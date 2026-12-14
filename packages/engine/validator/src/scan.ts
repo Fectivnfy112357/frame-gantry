@@ -1,3 +1,4 @@
+import type { ProjectColorSample } from './project-color.ts'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { PNG } from 'pngjs'
 import { DEFAULT_THRESHOLDS, sha256Hex } from '@framegantry/schema'
@@ -48,6 +49,8 @@ export interface ScanSummary {
 
 export interface ScanOptions {
   regions?: RegionSpec[]
+  projectSamples?: ProjectColorSample[]
+  colorsOnly?: boolean
   ndjsonPath?: string
 }
 
@@ -63,8 +66,13 @@ export function scanSequence(frames: FrameRef[], opts: ScanOptions | string = {}
   let prev: Uint8Array | null = null
 
   for (const f of frames) {
+    const frameIndex = f.frame - 1
+    const samples = options.projectSamples ?? []
+    if (options.colorsOnly && !samples.some((s) => s.frames.has(frameIndex))) continue
     const buf = readFileSync(f.path)
     const png = PNG.sync.read(buf)
+    for (const s of samples) s.observe(frameIndex, png)
+    if (options.colorsOnly) continue
     const px = png.data
     let sum = 0
     for (let i = 0; i < px.length; i += 4) {
@@ -86,7 +94,6 @@ export function scanSequence(frames: FrameRef[], opts: ScanOptions | string = {}
       diffPrev = dsum / (px.length / 4) / 3 / 255
       diffRms = Math.sqrt(squares / (px.length / 4) / 3) / 255
     }
-    const frameIndex = f.frame - 1
     out.push({
       frame: frameIndex,
       width: png.width,
@@ -169,34 +176,6 @@ export function scanSequence(frames: FrameRef[], opts: ScanOptions | string = {}
     path = options.ndjsonPath
   }
   return { frames: out, regions: [...regionAgg.values()], ndjsonPath: path }
-}
-
-/** 区域像素统计（保留给单帧工具/测试；实时管线走 scanSequence 的 regions）。 */
-export function regionColorStats(
-  path: string,
-  rect: { x: number; y: number; width: number; height: number },
-  expected: { r: number; g: number; b: number },
-  maxDelta: number
-): { total: number; outOfTolerance: number; ratio: number; meanDelta: number } {
-  const png = PNG.sync.read(readFileSync(path))
-  const px = png.data
-  let total = 0
-  let bad = 0
-  let deltaSum = 0
-  for (let y = rect.y; y < Math.min(rect.y + rect.height, png.height); y++) {
-    for (let x = rect.x; x < Math.min(rect.x + rect.width, png.width); x++) {
-      const i = (png.width * y + x) * 4
-      const d = Math.max(
-        Math.abs((px[i] as number) - expected.r),
-        Math.abs((px[i + 1] as number) - expected.g),
-        Math.abs((px[i + 2] as number) - expected.b)
-      )
-      total++
-      deltaSum += d
-      if (d > maxDelta) bad++
-    }
-  }
-  return { total, outOfTolerance: bad, ratio: total ? bad / total : 1, meanDelta: total ? deltaSum / total : 255 }
 }
 
 // 配置可以由同类组件共用，观测只属于一个实例。元组编码避免路径和区域名发生分隔符碰撞。

@@ -47,6 +47,7 @@ export interface GateContext {
   }
   fontError?: string
   themeViolations?: Array<{ instance: string; token: string }>
+  projectSamples?: ReadonlyMap<string, import('@framegantry/validator').ProjectColorSample>
   regionStats?: Array<{
     key: string
     worstFrame: number

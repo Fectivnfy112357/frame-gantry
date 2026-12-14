@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { PNG } from 'pngjs'
 import { parseQuality, checkBudget, type SampleRegion } from '@framegantry/schema'
 import { snapScreenAngle } from '@framegantry/raster'
-import { projectColor } from '@framegantry/validator'
+import { projectColorSample, scanSequence, openFrameSource, regionSampleKey } from '@framegantry/validator'
 import { regionColorsGate } from '@framegantry/gates/post/region-colors'
 
 test('UT-PROJECT-QUALITY 预算边界和网点策略', () => {
@@ -32,7 +32,11 @@ test('GT-G20-PROJECT 渐变及限色取最差帧，不把空像素当证据', as
   }
   const tokens = { a: '#000000', b: '#ffffff', c: '#808080' }
   const config = { axis: 'x' as const, maxDelta: 0, maxOutlierRatio: 0 }
-  const check = () => projectColor(dir, region, tokens, config, 0, 2)
+  const check = () => {
+    const sample = projectColorSample(region, tokens, config, 0, 2)
+    scanSequence(openFrameSource(dir).consume(), { projectSamples: [sample] })
+    return sample.result()
+  }
   const png = new PNG({ width: 3, height: 1 })
   const save = (n: number) => writeFileSync(dir + '/frame_00000' + n + '.png', PNG.sync.write(png))
   for (const side of ['pass', 'fail']) {
@@ -52,8 +56,11 @@ test('GT-G20-PROJECT 渐变及限色取最差帧，不把空像素当证据', as
   save(2)
   assert.equal(check().status, 'needs-evidence')
   region.expect = { kind: 'palette', tokens: ['color.surface'] }
-  const run = () =>
-    regionColorsGate.run({
+  const run = (surface = '#0f172a') => {
+    const sample = projectColorSample(region, { 'color.surface': surface }, config, 0, 1)
+    scanSequence(openFrameSource(dir).consume(), { projectSamples: [sample] })
+    return regionColorsGate.run({
+      projectSamples: new Map([[regionSampleKey('main', region.id), sample]]),
       root: process.cwd(),
       workDir: 'out/gates/project-colors',
       quality: { colors: { 'shot.x@1#sample': config } },
@@ -61,10 +68,12 @@ test('GT-G20-PROJECT 渐变及限色取最差帧，不把空像素当证据', as
       manifestSet: new Map([['shot.x@1', { acceptance: { colorDeviation: { sampleRegions: [region] } } }]]),
       plan: { components: [{ id: 'shot.x', instancePath: 'main', version: '1', startFrame: 0, endFrame: 1 }] }
     } as never)
+  }
   assert.equal((await run())[0]?.status, 'block')
   png.data.set(Array(3).fill([15, 23, 42, 255]).flat())
   save(1)
   assert.equal((await run())[0]?.status, 'pass')
+  assert.equal((await run('#000000'))[0]?.status, 'block')
 
   region.expect = { kind: 'solid', token: 'color.surface' }
   const partial = await regionColorsGate.run({
@@ -82,4 +91,29 @@ test('GT-G20-PROJECT 渐变及限色取最差帧，不把空像素当证据', as
     ]
   } as never)
   assert.equal(partial[0]?.status, 'needs-evidence')
+})
+test('两个不同要求的采样区共用一遍帧读取，缺帧保留未完成状态', () => {
+  const config = { maxDelta: 0, maxOutlierRatio: 0 }
+  const region: SampleRegion = {
+    id: 'r',
+    rect: { x: 0, y: 0, width: 1, height: 1 },
+    expect: { kind: 'solid', token: 'c' },
+    frames: 'all'
+  }
+  const dir = 'out/gates/shared-color'
+  mkdirSync(dir, { recursive: true })
+  const png = new PNG({ width: 1, height: 1 })
+  png.data.set([0, 0, 0, 255])
+  writeFileSync(dir + '/frame_000001.png', PNG.sync.write(png))
+  const samples = ['#000000', '#ffffff', '#ffffff'].map((c, i) =>
+    projectColorSample(region, { c }, config, 0, i === 2 ? 2 : 1)
+  )
+  const source = openFrameSource(dir)
+  const result = scanSequence(source.consume(), { projectSamples: samples })
+  assert.equal(result.frames.length, 1)
+  assert.deepEqual(
+    samples.map((s) => s.result().status),
+    ['pass', 'block', 'needs-evidence']
+  )
+  assert.throws(() => source.consume(), /E_RESCAN/)
 })

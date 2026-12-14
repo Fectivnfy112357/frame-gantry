@@ -1,4 +1,3 @@
-import { projectColor } from '../project-color.ts'
 import type { ValidateInput } from '../index.ts'
 import type { RuleResult } from '@framegantry/schema'
 import { manifestKey } from '@framegantry/schema'
@@ -90,15 +89,21 @@ export function ruleCol(
         }
         continue
       }
-      const config = i.projectColors?.colors[key]
-      if (config && i.projectColors) {
-        const result = projectColor(i.projectColors.dir, r, i.projectColors.tokens, config, c.startFrame, c.endFrame)
+      const result = i.projectColors?.get(regionSampleKey(c.instancePath, r.id))
+      if (result) {
         out.push(
           rule(
             'VAL-COL-001',
             result.status === 'block' ? 'fail' : result.status === 'pass' ? 'pass' : 'incomplete',
             key + ' ' + result.detail,
-            { kind: 'component', id: c.instancePath }
+            {
+              kind: 'component',
+              id: c.instancePath,
+              frameRange:
+                result.frame === undefined
+                  ? { start: c.startFrame, end: c.endFrame }
+                  : { start: result.frame, end: result.frame + 1 }
+            }
           )
         )
         continue
