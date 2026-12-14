@@ -1,3 +1,4 @@
+import { analyzeCuts } from '../cut-peaks.ts'
 import type { RuleResult } from '@framegantry/schema'
 import { DEFAULT_THRESHOLDS } from '@framegantry/schema'
 import { rule, attributeFrame } from './shared.ts'
@@ -7,24 +8,12 @@ import type { RuleInput } from './shared.ts'
 export function ruleCut(i: RuleInput): RuleResult[] {
   const threshold = i.plan.thresholds?.cutThreshold ?? DEFAULT_THRESHOLDS.cutThreshold
   const tolerance = i.plan.thresholds?.cutToleranceFrames ?? DEFAULT_THRESHOLDS.cutToleranceFrames
-  const observed: number[] = []
-  for (const [idx, s] of i.frames.entries()) {
-    if ((s.diffPrev ?? 0) < threshold) continue
-    const win = i.frames.slice(Math.max(0, idx - 3), idx + 4)
-    if (win.every((w) => (w.diffPrev ?? 0) <= (s.diffPrev ?? 0))) observed.push(s.frame)
-  }
-  const declared = i.plan.cuts.filter((c) => c.kind === 'hard').map((c) => c.frame)
+  const { observed, declaredHard: declared, matches, extra } = analyzeCuts(i.plan, i.frames, threshold, tolerance)
   const out: RuleResult[] = []
-  const claimed = new Set<number>()
-  for (const d of declared) {
-    const hit = observed.find((o) => Math.abs(o - d) <= tolerance)
-    if (hit !== undefined) {
-      claimed.add(hit)
-      continue
-    }
-    const near = observed.find((o) => Math.abs(o - d) <= Math.max(6, tolerance * 3))
+  for (const [index, d] of declared.entries()) {
+    const near = matches.get(index)
     if (near !== undefined) {
-      claimed.add(near)
+      if (Math.abs(near - d) <= tolerance) continue
       out.push(
         rule(
           'VAL-CUT-003',
@@ -41,9 +30,7 @@ export function ruleCut(i: RuleInput): RuleResult[] {
       rule('VAL-CUT-001', 'fail', 'declared cut at ' + d + ' was not observed', attributeFrame(d, i.plan), 'missing', d)
     )
   }
-  for (const o of observed) {
-    if (claimed.has(o)) continue
-    if (declared.some((d) => Math.abs(o - d) <= Math.max(6, tolerance * 3))) continue
+  for (const o of extra) {
     out.push(
       rule(
         'VAL-CUT-002',

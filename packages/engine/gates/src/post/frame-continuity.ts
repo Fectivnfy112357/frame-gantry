@@ -1,3 +1,4 @@
+import { stillWindows } from '@framegantry/validator'
 import { makeVerdict } from '../index.ts'
 import { effectiveOrDefault } from '../thresholds-policy.ts'
 import type { Gate, GateContext } from '../index.ts'
@@ -39,76 +40,47 @@ export const frameContinuityGate: Gate = {
     const allowed = effectiveOrDefault('blackFrameAllowed', ctx.project.thresholds)
     const projectStill = effectiveOrDefault('maxStillFramesDefault', ctx.project.thresholds)
 
-    const stillLimitFor = (frame: number): number => {
-      const range = ctx.plan.frameAttribution.ranges.find((r) => frame >= r.start && frame < r.end)
-      const active = range?.active ?? []
-      const declared: number[] = []
-      for (const a of active) {
-        const c = ctx.plan.components.find((x) => x.id === a.id && x.version === a.version)
-        const v = c?.acceptance.maxStillFrames
-        if (typeof v === 'number') declared.push(v)
-      }
-      const projDefault = typeof projectStill.value === 'number' ? projectStill.value : 0
-      if (active.length > 0 && declared.length === active.length) return Math.min(...declared)
-      return Math.max(projDefault, declared.length ? Math.min(...declared) : projDefault)
-    }
-
-    // 死帧：连续相同像素的重复次数
-    let runStart = 0
-    for (let i = 1; i <= stats.length; i++) {
-      const same = i < stats.length && stats[i]!.pixelSha256 === stats[runStart]!.pixelSha256
-      if (same) continue
-      const frames = i - runStart
-      const repeated = frames - 1
-      const runFirstFrame = stats[runStart]!.frame
-      const runLastFrame = stats[i - 1]!.frame
-      const declaredStatic = (ctx.staticIntervals ?? []).some(
-        (interval) =>
-          typeof interval.reason === 'string' &&
-          interval.reason.trim().length > 0 &&
-          Number.isInteger(interval.startFrame) &&
-          Number.isInteger(interval.endFrame) &&
-          interval.startFrame <= interval.endFrame &&
-          interval.startFrame <= runFirstFrame &&
-          interval.endFrame >= runLastFrame
-      )
-      const limit = stillLimitFor(runFirstFrame)
-      if (!declaredStatic && limit > 0 && repeated > limit * 0.8 && repeated <= limit) {
+    for (const { frame, end, line, limit, repeated } of stillWindows(
+      stats,
+      ctx.plan,
+      Number(projectStill.value),
+      ctx.staticIntervals
+    )) {
+      if (limit > 0 && repeated > limit * 0.8 && repeated <= limit) {
         out.push(
           makeVerdict({
             gateId: 'G18',
             ruleId: 'G18/DFR-NEAR-LIMIT',
             status: 'warn',
             objectKind: 'frame-range',
-            objectId: 'frames ' + stats[runStart]!.frame + '-' + stats[i - 1]!.frame,
+            objectId: 'frames ' + frame + '-' + end,
             field: 'acceptance.maxStillFrames',
             current: repeated + ' repeats (80%+ of the limit)',
             limit: String(limit),
-            evidence: 'out/validate-scan.ndjson#L' + stats[runStart]!.frame,
+            evidence: 'out/validate-scan.ndjson#L' + line,
             stage: 'P',
             inputTrust: ['B']
           })
         )
       }
-      if (!declaredStatic && repeated > limit) {
+      if (repeated > limit) {
         out.push(
           makeVerdict({
             gateId: 'G18',
             ruleId: 'G18/DFR-EXCEEDED',
             status: 'block',
             objectKind: 'frame-range',
-            objectId: 'frames ' + stats[runStart]!.frame + '-' + stats[i - 1]!.frame,
+            objectId: 'frames ' + frame + '-' + end,
             field: 'acceptance.maxStillFrames',
-            current: frames + ' identical frames (' + repeated + ' repeats)',
+            current: repeated + 1 + ' identical frames (' + repeated + ' repeats)',
             limit: String(limit) + ' repeats',
             remediation: 'animate the component or declare acceptance.maxStillFrames for the covering instances',
-            evidence: 'out/validate-scan.ndjson#L' + stats[runStart]!.frame,
+            evidence: 'out/validate-scan.ndjson#L' + line,
             stage: 'P',
             inputTrust: ['B']
           })
         )
       }
-      runStart = i
     }
 
     // 黑场
@@ -135,7 +107,7 @@ export const frameContinuityGate: Gate = {
               field: 'acceptance.expectedBlack',
               current: frames + ' black frames (80%+ of the limit)',
               limit: String(allowedFrames),
-              evidence: 'out/validate-scan.ndjson#L' + startFrame,
+              evidence: 'out/validate-scan.ndjson#L' + (bStart + 1),
               stage: 'P',
               inputTrust: ['B']
             })
@@ -158,7 +130,7 @@ export const frameContinuityGate: Gate = {
                 '-' +
                 endFrame +
                 ' in expectedBlack with a reason, or fix the clip that hides the content',
-              evidence: 'out/validate-scan.ndjson#L' + startFrame,
+              evidence: 'out/validate-scan.ndjson#L' + (bStart + 1),
               stage: 'P',
               inputTrust: ['B']
             })

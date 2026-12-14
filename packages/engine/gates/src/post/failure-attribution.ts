@@ -144,11 +144,7 @@ export const failureAttributionGate: Gate = {
     }
 
     // (1)(2) 每条失败的对象与帧区间必须落在重算表里
-    const knownIds = new Set(ctx.plan.components.map((c) => c.id + '@' + c.version))
-    const isActiveAt = (id: string, frame: number): boolean => {
-      const range = recomputed.ranges.find((r) => frame >= r.start && frame < r.end)
-      return Boolean(range && range.active.some((a) => a.id + '@' + a.version === id))
-    }
+    const knownIds = new Set(ctx.plan.components.flatMap((c) => [c.id + '@' + c.version, c.instancePath]))
     for (const r of report.rules) {
       if (r.status !== 'fail' && r.status !== 'error') continue
       if (!r.objectRef) {
@@ -215,7 +211,14 @@ export const failureAttributionGate: Gate = {
           fr.start < 0 ||
           fr.end > ctx.plan.durationFrames ||
           fr.start >= fr.end ||
-          !isActiveAt(r.objectRef.id, fr.start)
+          !Number.isInteger(fr.start) ||
+          !Number.isInteger(fr.end) ||
+          !ctx.plan.components.some(
+            (c) =>
+              (r.objectRef!.id === c.instancePath || r.objectRef!.id === c.id + '@' + c.version) &&
+              c.startFrame <= fr.start &&
+              c.endFrame >= fr.end
+          )
         if (bad) {
           out.push(
             makeVerdict({

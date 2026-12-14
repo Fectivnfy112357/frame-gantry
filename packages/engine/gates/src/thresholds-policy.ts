@@ -46,7 +46,4 @@ export function totalTimeoutFor(project: Partial<Thresholds> | undefined, durati
   return defaultTotalTimeoutMs(durationFrames, fps)
 }
 
-/**G19③ 的「连续 d > 0.02」实现期常量（与 maxOutOfPalette 同值但语义不同，单独命名避免混淆）。 */
-export const DISSOLVE_BAND_THRESHOLD = 0.02
-
 export const THRESHOLD_NOTES = { NON_SOLID_NOTE, LUFS_NOTE }

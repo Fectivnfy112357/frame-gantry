@@ -181,9 +181,18 @@ test('GT-G31-08 entry=render 的产物被拒', () => {
   assert.ok(has(vs, 'G31/DELIVER-ENTRY-RENDER'))
 })
 
+const deliveryFingerprint = {
+  entry: 'full',
+  status: 'qualified',
+  gatesExecuted: ['G1', 'G2', 'G25'],
+  forcedGates: [],
+  waivers: [],
+  envDriftAllowed: false
+}
 test('GR-G31-02 全绿的交付产物通过', () => {
   const vs = run(
     ctx({
+      fingerprint: deliveryFingerprint,
       priorVerdicts: [
         { stage: 'A', gateId: 'G1', ruleId: 'G1/A', status: 'pass' },
         { stage: 'A', gateId: 'G2', ruleId: 'G2/A', status: 'pass' },
@@ -217,4 +226,22 @@ test('GT-G31-FAKE-SKIP 仅声明跳过不能替代前段阻断证据', () => {
     })
   )
   assert.ok(has(vs, 'G31/DELIVER-GATE-SKIP'))
+})
+test('发布审计拒绝缺指纹、虚报执行、隐藏强制操作及豁免', () => {
+  const priorVerdicts = deliveryFingerprint.gatesExecuted.map((gateId) => ({
+    gateId,
+    stage: gateId === 'G25' ? 'PUB' : 'A',
+    status: 'pass'
+  }))
+  for (const fingerprint of [
+    undefined,
+    { ...deliveryFingerprint, gatesExecuted: [] },
+    { ...deliveryFingerprint, forcedGates: [{ gateId: 'G2' }] },
+    { ...deliveryFingerprint, waivers: [{ gateId: 'G1' }] },
+    { ...deliveryFingerprint, envDriftAllowed: true }
+  ]) {
+    const vs = run(ctx({ priorVerdicts, fingerprint }))
+    assert.ok(has(vs, 'G31/DELIVER-NEEDS-EVIDENCE'))
+    assert.ok(!has(vs, 'G31/DELIVER-OK'))
+  }
 })

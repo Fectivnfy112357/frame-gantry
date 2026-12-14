@@ -1,17 +1,7 @@
-import { NON_PASS_STATUSES } from '@framegantry/schema'
+import { isDeepStrictEqual } from 'node:util'
+import { NON_PASS_STATUSES, versionLessThan } from '@framegantry/schema'
 import { STAGE_GATE_IDS, makeVerdict } from '../index.ts'
 import type { Gate, GateContext } from '../index.ts'
-
-function semverLt(a: string, b: string): boolean {
-  const pa = a.split('.').map(Number)
-  const pb = b.split('.').map(Number)
-  for (let i = 0; i < 3; i++) {
-    const x = pa[i] ?? 0
-    const y = pb[i] ?? 0
-    if (x !== y) return x < y
-  }
-  return false
-}
 
 /**
  * 交付证据：交付一致性与留痕（判据 1–7，逐条都有对应 verdict）。
@@ -37,6 +27,44 @@ export const deliveryEvidenceGate: Gate = {
     // (1) 跳门检测
     const skippedByBlock = new Set(ctx.skippedByBlock ?? [])
     const declared = ctx.plan.gates
+    const fp = ctx.fingerprint
+    const executed = new Set(prior.map((v) => v.gateId))
+    const conflicts: string[] = []
+    if (fp) {
+      if (fp.entry !== 'full' || (ctx.entry !== undefined && fp.entry !== ctx.entry)) conflicts.push('entry')
+      if (fp.status !== 'qualified' && fp.status !== 'unverified') conflicts.push('status')
+      if (
+        !Array.isArray(fp.gatesExecuted) ||
+        !isDeepStrictEqual(new Set(fp.gatesExecuted.filter((id) => id !== 'G31')), executed)
+      )
+        conflicts.push('gatesExecuted')
+      if (!Array.isArray(fp.forcedGates) || !isDeepStrictEqual(fp.forcedGates, forced)) conflicts.push('forcedGates')
+      if (!Array.isArray(fp.waivers) || !isDeepStrictEqual(fp.waivers, ctx.overrides.waivers)) conflicts.push('waivers')
+      if (fp.envDriftAllowed !== envDrift) conflicts.push('envDriftAllowed')
+      if (
+        !Array.isArray(fp.skippedByBlock ?? []) ||
+        !isDeepStrictEqual(new Set(fp.skippedByBlock ?? []), skippedByBlock)
+      )
+        conflicts.push('skippedByBlock')
+    }
+    if (!fp || conflicts.length)
+      out.push(
+        makeVerdict({
+          gateId: 'G31',
+          ruleId: 'G31/DELIVER-NEEDS-EVIDENCE',
+          stage: 'PUB',
+          status: fp ? 'block' : 'needs-evidence',
+          objectKind: 'project',
+          objectId: ctx.plan.compositionId,
+          field: 'fingerprint',
+          current: fp ? 'inconsistent: ' + conflicts.join(',') : 'absent',
+          limit: 'full execution fingerprint consistent with verdicts and overrides',
+          remediation: 'supply the fingerprint from this full run and reconcile conflicting execution records',
+          evidence: 'fingerprint.json',
+          inputTrust: ['S', 'B'],
+          semantic: fp ? 'F1' : 'F2'
+        })
+      )
     const order = Object.keys(STAGE_GATE_IDS)
     const blockedEarlier = (stage: string) =>
       prior.some(
@@ -134,7 +162,7 @@ export const deliveryEvidenceGate: Gate = {
 
     // (3) forced / envDrift 不得 qualified
     const claimed = ctx.fingerprint?.status
-    if (claimed === 'qualified' && (forced.length > 0 || envDrift)) {
+    if (claimed === 'qualified' && (forced.length > 0 || envDrift || fp?.forcedGates?.length || fp?.envDriftAllowed)) {
       out.push(
         makeVerdict({
           gateId: 'G31',
@@ -157,7 +185,7 @@ export const deliveryEvidenceGate: Gate = {
     // (4) waiver 三要素 + 未过期
     for (const w of ctx.overrides.waivers) {
       const missing = (['subject', 'approver', 'expiresAtVersion'] as const).filter((k) => !String(w[k] ?? '').trim())
-      if (missing.length || w.subject === w.approver || semverLt(w.expiresAtVersion, ctx.plan.sdkVersion)) {
+      if (missing.length || w.subject === w.approver || versionLessThan(w.expiresAtVersion, ctx.plan.sdkVersion)) {
         out.push(
           makeVerdict({
             gateId: 'G31',

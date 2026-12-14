@@ -263,3 +263,40 @@ test('GT-G21-07 声明侧声道不符 → block', () => {
   })
   assert.ok(has(vs, 'G21/AUD-FORMAT', 'block'), JSON.stringify(vs))
 })
+test('重复帧跨实例边界按当前实例预算计数，证据从第一行开始', () => {
+  for (const [left, right, line] of [
+    [9, 0, 4],
+    [0, 9, 1],
+    [9, 9, null],
+    [9, 2, 4]
+  ] as const) {
+    const components = [
+      comp({ endFrame: 3, acceptance: { maxStillFrames: left } }),
+      comp({ instancePath: 'other', startFrame: 3, endFrame: 6, acceptance: { maxStillFrames: right } })
+    ]
+    const vs = frameContinuityGate.run(ctx({ plan: plan({ components }), frameStats: stillStats(6, true) })) as Array<{
+      ruleId: string
+      evidence?: string
+    }>
+    assert.equal(
+      vs.find((v) => v.ruleId === 'G18/DFR-EXCEEDED')?.evidence,
+      line ? 'out/validate-scan.ndjson#L' + line : undefined
+    )
+  }
+})
+test('声明与终片采样率分别对照编码目标，单次测量只报告一次偏差', () => {
+  for (const declared of [44100, 48000])
+    for (const sampleRate of [44100, 48000]) {
+      const vs = run21({
+        project: project({
+          audio: [{ sampleRate: declared, durationSeconds: 1 }],
+          thresholds: { ...DEFAULT_THRESHOLDS, lufs: -16, truePeakDbtp: -1 }
+        }),
+        media: media(audio({ sampleRate }))
+      })
+      assert.equal(
+        vs.filter((v) => v.ruleId === 'G21/AUD-FORMAT').length,
+        Number(declared !== 48000) + Number(sampleRate !== 48000)
+      )
+    }
+})

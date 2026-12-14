@@ -1,3 +1,4 @@
+import { validateOutput, analyzeCuts } from '@framegantry/validator'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { sceneCutsGate } from '@framegantry/gates/post/scene-cuts'
@@ -249,4 +250,54 @@ test('GT-G23-01 无 objectRef / 画面类缺 frameRange → ATTR-MISSING block',
       'block'
     )
   )
+})
+test('硬切验证与交付检查共享独占匹配，合法容差优先于远处错位', () => {
+  for (const [declared, observed, rule, gate] of [
+    [[5], [5], null, 'CUT-OK'],
+    [[5, 6], [5], 'VAL-CUT-001', 'CUT-MISSING'],
+    [[5], [5, 10], 'VAL-CUT-002', 'CUT-EXTRA'],
+    [[5, 10], [5, 10], null, 'CUT-OK'],
+    [[5, 10], [9], 'VAL-CUT-001', 'CUT-MISSING']
+  ] as const) {
+    const p = plan({
+      cuts: declared.map((frame) => ({ frame, kind: 'hard' })),
+      thresholds: { ...DEFAULT_THRESHOLDS, cutToleranceFrames: 1 }
+    })
+    const frames = stats(12, [...observed])
+    const rep = validateOutput({
+      plan: p,
+      frames,
+      manifests: new Map(),
+      toolVersions: { node: 'test', chrome: 'test', hyperframes: 'test' }
+    })
+    const errors = rep.rules.filter((r) => r.ruleId.startsWith('VAL-CUT') && r.status === 'fail')
+    assert.deepEqual(
+      errors.map((r) => r.ruleId),
+      rule ? [rule] : []
+    )
+    assert.ok(
+      run19(ctx({ plan: p, frameStats: frames, project: { thresholds: p.thresholds } })).some(
+        (v) => v.ruleId === 'G19/' + gate
+      )
+    )
+    if (observed[0] === 9) assert.deepEqual([...analyzeCuts(p, frames, 0.15, 1).matches], [[1, 9]])
+  }
+})
+test('实例路径须覆盖完整失败帧区间，同组件的不同实例不能替代', () => {
+  const p = attrPlan()
+  p.components[1].id = 'shot.a'
+  p.frameAttribution.ranges[1].active[0].id = 'shot.a'
+  for (const [id, start, end, ok] of [
+    ['a', 0, 1, true],
+    ['a', 11, 13, false],
+    ['a', 12, 13, false],
+    ['b', 12, 13, true]
+  ] as const) {
+    const vs = run23(
+      g23ctx(p, [
+        { ruleId: 'VAL-COL-001', status: 'fail', objectRef: { kind: 'component', id, frameRange: { start, end } } }
+      ])
+    )
+    assert.equal(has(vs, 'G23/ATTR-OK', 'pass'), ok)
+  }
 })

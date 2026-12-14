@@ -189,7 +189,7 @@ export const audioQualityGate: Gate = {
       )
     }
     const declared = (ctx.project.audio ?? [])[0]
-    if (declared?.sampleRate !== undefined && audio.sampleRate !== declared.sampleRate) {
+    if (declared?.sampleRate !== undefined && declared.sampleRate !== 48000) {
       out.push(
         makeVerdict({
           gateId: 'G21',
@@ -197,11 +197,11 @@ export const audioQualityGate: Gate = {
           status: 'block',
           objectKind: 'media',
           objectId: 'audio',
-          field: 'sampleRate',
-          current: String(audio.sampleRate),
-          limit: String(declared.sampleRate) + ' (declared)',
-          remediation: 'resample the audio track to the declared sample rate before muxing',
-          evidence: 'out/audio-measure.json',
+          field: 'audio[0].sampleRate',
+          current: String(declared.sampleRate),
+          limit: '48000',
+          remediation: 'declare the encoded sample rate (48000) or omit the optional declaration',
+          evidence: 'project.json#/audio/0/sampleRate',
           stage: 'P',
           inputTrust: ['X']
         })
