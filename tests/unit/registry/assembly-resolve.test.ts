@@ -7,6 +7,19 @@ import { ASSEMBLY_VERSION } from '@framegantry/schema'
 import type { AssemblyDoc } from '@framegantry/schema'
 import { resolveAssembly } from '@framegantry/registry'
 
+test('同次解析复用清单快照，下次解析可见文件修改', () => {
+  const dir = fresh()
+  const root = join(dir, 'components')
+  const id = 'effect.sample'
+  writeComponent(root, 'effects', 'sample', id, '1.0.0')
+  const doc = docFor(Array.from({ length: 10 }, (_, i) => ({ path: 'item' + i, id, version: '1.0.0' })))
+  const res = resolveAssembly(doc, { root: dir, packagedComponentRoot: root })
+  assert.equal(res.components.length, 10)
+  assert.equal(new Set(res.components.map((c) => c.manifest)).size, 1)
+  writeComponent(root, 'effects', 'sample', id, '1.0.1')
+  assert.equal(resolveAssembly(doc, { root: dir }).faults[0]?.code, 'E_ASM_VERSION_NOT_PINNED')
+})
+
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 const scratch = join(root, 'out/unit/assembly-roots')
 

@@ -140,20 +140,40 @@ export function listComponentsIn(roots: readonly string[]): Array<{ id: string; 
   return out.sort((a, b) => (a.id < b.id ? -1 : 1))
 }
 
-/** 单个根里的所有命中（按分组顺序）；用于检测「同一根里同名 id 两份」。 */
-function hitsInRoot(rootAbs: string, id: string): string[] {
-  const hits: string[] = []
-  for (const g of COMPONENT_GROUPS) {
-    const gp = join(rootAbs, g)
-    if (!existsSync(gp)) continue
-    for (const name of readdirSync(gp)) {
-      const dir = join(gp, name)
-      if (!existsSync(join(dir, 'manifest.json'))) continue
-      const m = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8')) as { id?: string }
-      if (m.id === id) hits.push(dir)
+/** 一次解析共享一个目录快照。下次编译重新读取，避免跨工程缓存清单。 */
+export class ComponentIndex {
+  private readonly roots = new Map<string, Map<string, string[]>>()
+  private readonly manifests = new Map<string, ComponentManifest>()
+
+  readManifest(dir: string): ComponentManifest {
+    let manifest = this.manifests.get(dir)
+    if (!manifest) {
+      manifest = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8')) as ComponentManifest
+      this.manifests.set(dir, manifest)
     }
+    return manifest
   }
-  return hits
+
+  hitsInRoot(rootAbs: string, id: string): string[] {
+    let byId = this.roots.get(rootAbs)
+    if (!byId) {
+      byId = new Map()
+      for (const g of COMPONENT_GROUPS) {
+        const gp = join(rootAbs, g)
+        if (!existsSync(gp)) continue
+        for (const name of readdirSync(gp)) {
+          const dir = join(gp, name)
+          if (!existsSync(join(dir, 'manifest.json'))) continue
+          const m = this.readManifest(dir)
+          const dirs = byId.get(m.id) ?? []
+          dirs.push(dir)
+          byId.set(m.id, dirs)
+        }
+      }
+      this.roots.set(rootAbs, byId)
+    }
+    return byId.get(id)?.slice() ?? []
+  }
 }
 
 /**
@@ -166,10 +186,11 @@ export function findComponentDir(
   root: string,
   id: string,
   extraRoots: readonly string[] = [],
-  packagedComponentRoot?: string
+  packagedComponentRoot?: string,
+  index = new ComponentIndex()
 ): string | null {
   const extras = resolveComponentRoots(root, extraRoots)
-  const customHits = extras.flatMap((r) => hitsInRoot(r, id))
+  const customHits = extras.flatMap((r) => index.hitsInRoot(r, id))
   if (customHits.length > 1) {
     throw new ComponentRootError('E_COMPONENT_ID_CONFLICT', id, {
       message: 'component resolves to more than one custom root: ' + customHits.join(', ') + '; keep exactly one'
@@ -179,7 +200,7 @@ export function findComponentDir(
     resolve(root, COMPONENT_ROOT),
     ...(packagedComponentRoot ? [resolve(packagedComponentRoot)] : [])
   ]
-  const productionHits = productionRoots.flatMap((componentRoot) => hitsInRoot(componentRoot, id))
+  const productionHits = productionRoots.flatMap((componentRoot) => index.hitsInRoot(componentRoot, id))
   if (customHits.length > 0 && productionHits.length > 0) {
     throw new ComponentRootError('E_COMPONENT_ID_CONFLICT', id, {
       message: 'custom root provides ' + id + ' but a production root already has it at ' + String(productionHits[0])
@@ -187,25 +208,27 @@ export function findComponentDir(
   }
   if (customHits.length > 0) return String(customHits[0])
   if (productionHits.length > 0) return String(productionHits[0])
-  const fixtureHits = hitsInRoot(resolve(root, TEST_COMPONENT_ROOT), id)
+  const fixtureHits = index.hitsInRoot(resolve(root, TEST_COMPONENT_ROOT), id)
   return fixtureHits.length > 0 ? String(fixtureHits[0]) : null
 }
 export function loadManifest(
   root: string,
   id: string,
   extraRoots: readonly string[] = [],
-  packagedComponentRoot?: string
+  packagedComponentRoot?: string,
+  index = new ComponentIndex()
 ): ComponentManifest | null {
-  const dir = findComponentDir(root, id, extraRoots, packagedComponentRoot)
+  const dir = findComponentDir(root, id, extraRoots, packagedComponentRoot, index)
   if (!dir) return null
-  return JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8')) as ComponentManifest
+  return index.readManifest(dir)
 }
 
 export function loadManifestSet(
   root: string,
   nodes: TimelineNode[],
   extraRoots: readonly string[] = [],
-  packagedComponentRoot?: string
+  packagedComponentRoot?: string,
+  index = new ComponentIndex()
 ): { set: ComponentManifestSet; missing: string[] } {
   const set: ComponentManifestSet = new Map()
   const missing: string[] = []
@@ -215,7 +238,7 @@ export function loadManifestSet(
       const key = manifestKey(n.component.id, n.component.version)
       if (!seen.has(key)) {
         seen.add(key)
-        const m = loadManifest(root, n.component.id, extraRoots, packagedComponentRoot)
+        const m = loadManifest(root, n.component.id, extraRoots, packagedComponentRoot, index)
         if (m) set.set(key, m)
         else missing.push(n.component.id)
       }
@@ -266,25 +289,26 @@ export function componentHits(
   root: string,
   id: string,
   extraRoots: readonly string[] = [],
-  packagedComponentRoot?: string
+  packagedComponentRoot?: string,
+  index = new ComponentIndex()
 ): ComponentHit[] {
   const extras = resolveComponentRoots(root, extraRoots)
   const buckets: ComponentHit[] = [
-    { kind: 'project', root: resolve(root, COMPONENT_ROOT), dirs: hitsInRoot(resolve(root, COMPONENT_ROOT), id) },
+    { kind: 'project', root: resolve(root, COMPONENT_ROOT), dirs: index.hitsInRoot(resolve(root, COMPONENT_ROOT), id) },
     ...(packagedComponentRoot
       ? [
           {
             kind: 'packaged' as const,
             root: resolve(packagedComponentRoot),
-            dirs: hitsInRoot(resolve(packagedComponentRoot), id)
+            dirs: index.hitsInRoot(resolve(packagedComponentRoot), id)
           }
         ]
       : []),
-    ...extras.map((r) => ({ kind: 'extra' as const, root: r, dirs: hitsInRoot(r, id) })),
+    ...extras.map((r) => ({ kind: 'extra' as const, root: r, dirs: index.hitsInRoot(r, id) })),
     {
       kind: 'fixture',
       root: resolve(root, TEST_COMPONENT_ROOT),
-      dirs: hitsInRoot(resolve(root, TEST_COMPONENT_ROOT), id)
+      dirs: index.hitsInRoot(resolve(root, TEST_COMPONENT_ROOT), id)
     }
   ]
   return buckets.filter((b) => b.dirs.length > 0)

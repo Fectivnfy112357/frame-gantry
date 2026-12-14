@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { solveResponseTrack } from '../../../packages/engine/compiler/src/response-track.ts'
+import { bindResponses, sampleResponses } from '../../../packages/engine/compiler/src/response-track.ts'
 import type { AssemblyDoc } from '../../../packages/engine/schema/src/index.ts'
 
 /** 声明曲线 + 绑定量 → 逐帧响应值（材质/尾迹段）。() */
@@ -54,10 +54,11 @@ function doc(
 }
 
 test('UT 响应值按声明解算：cap 改声明就改值，绑定源在主体声明的输入上', () => {
-  const base = solveResponseTrack(doc())
+  const base = bindResponses(doc())
+  const track = sampleResponses(base.declared)
   assert.deepEqual(base.faults, [])
-  assert.ok(base.track)
-  const frames = base.track!.byInstance.flight!
+  assert.ok(track)
+  const frames = track!.byInstance.flight!
   assert.deepEqual(
     Object.keys(frames).sort((a, b) => Number(a) - Number(b)),
     ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11']
@@ -68,17 +69,17 @@ test('UT 响应值按声明解算：cap 改声明就改值，绑定源在主体�
   assert.equal(frames[0]!.binds, 'speed')
   assert.ok(Math.abs(frames[0]!.trailLength - 1.08) < 1e-9)
   assert.ok(Math.abs(frames[0]!.materialEmissive - 0.6) < 1e-9)
-  assert.equal(base.track!.shots[0]!.curve.cap, 1.8)
+  assert.equal(track!.shots[0]!.curve.cap, 1.8)
 
-  const small = solveResponseTrack(doc({ curve: { kind: 'linear', gain: 20, cap: 0.5 } }))
-  const smallFrames = small.track!.byInstance.flight!
+  const small = bindResponses(doc({ curve: { kind: 'linear', gain: 20, cap: 0.5 } }))
+  const smallFrames = sampleResponses(small.declared)!.byInstance.flight!
   assert.ok(Math.abs(smallFrames[0]!.trailLength - 0.3) < 1e-9, '同一速度下 cap 变小，尾迹必须变短')
   assert.notEqual(smallFrames[0]!.trailLength, frames[0]!.trailLength)
   assert.equal(smallFrames[0]!.materialEmissive, frames[0]!.materialEmissive, '材质强度由 gain 决定，与 cap 无关')
 })
 
 test('UT 绑定源可以另指一个输入：binds=height + source=altitude 读 altitude；窗口外的帧没有键', () => {
-  const height = solveResponseTrack(
+  const height = bindResponses(
     doc({
       binds: 'height',
       source: 'altitude',
@@ -88,7 +89,7 @@ test('UT 绑定源可以另指一个输入：binds=height + source=altitude 读 
     })
   )
   assert.deepEqual(height.faults, [])
-  const frames = height.track!.byInstance.flight!
+  const frames = sampleResponses(height.declared)!.byInstance.flight!
   assert.deepEqual(
     Object.keys(frames).sort((a, b) => Number(a) - Number(b)),
     ['4', '5', '6', '7']
@@ -101,19 +102,19 @@ test('UT 绑定源可以另指一个输入：binds=height + source=altitude 读 
 })
 
 test('UT 绑定取不到值就拒绝：主体没有该数值输入 → E_ASM_R4_RESPONSE_SLOT_MISSING', () => {
-  const missing = solveResponseTrack(doc({ source: 'nope' }))
-  assert.equal(missing.track, null)
+  const missing = bindResponses(doc({ source: 'nope' }))
+  assert.equal(sampleResponses(missing.declared), null)
   assert.equal(missing.faults[0]!.code, 'E_ASM_R4_RESPONSE_SLOT_MISSING')
   assert.equal(missing.faults[0]!.pointer, '/camera/shots/0/response/source')
   assert.match(missing.faults[0]!.what, /nope/)
 
-  const omitted = solveResponseTrack(doc({ binds: 'height' }))
+  const omitted = bindResponses(doc({ binds: 'height' }))
   assert.equal(omitted.faults[0]!.code, 'E_ASM_R4_RESPONSE_SLOT_MISSING')
   assert.equal(omitted.faults[0]!.pointer, '/camera/shots/0/response/binds')
 })
 
 test('UT 旧图的 response 只是效果区间（没有 curve）：解算器不产响应、不报错', () => {
-  const legacy = solveResponseTrack(doc({ curve: null }))
-  assert.equal(legacy.track, null)
+  const legacy = bindResponses(doc({ curve: null }))
+  assert.equal(sampleResponses(legacy.declared), null)
   assert.deepEqual(legacy.faults, [])
 })

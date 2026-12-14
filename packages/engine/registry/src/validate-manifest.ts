@@ -9,8 +9,6 @@ export interface ManifestViolation {
 
 /**
  * G4① / G25①：18 字段齐全 + 枚举合法（纯函数，无 I/O）。
- * 「齐全」只对必填集合成立：layout/slots 是 1.2.0 的可选字段，缺省由迁移补，
- * 一并按必填核会把 1.1.0 的存量清单全判红（判据未变，变的是字段集合的可选性）。
  */
 export function checkManifestFields(m: Record<string, unknown>): ManifestViolation[] {
   const out: ManifestViolation[] = []
@@ -31,76 +29,53 @@ export function codePointLength(s: string): number {
   return [...s].length
 }
 
-/** 槽位：槽位与 inputs 的逐项裁决。溢出不得截断后继续。 */
+type InputViolation = {
+  reason: 'TYPE' | 'ENUM' | 'REQUIRED' | 'RANGE' | 'MAXLEN' | 'MAXITEMS'
+  message: string
+  hint: string
+}
+
+/** 装配与预检共用输入判据。只有未提供的可选值可以省略。 */
+export function inputViolation(spec: InputSpec, v: unknown): InputViolation | null {
+  if (v === undefined)
+    return spec.required
+      ? { reason: 'REQUIRED', message: '为必填槽位', hint: '补上 ' + spec.name + '（' + spec.type + '）' }
+      : null
+  switch (spec.type) {
+    case 'number':
+      if (typeof v !== 'number' || !Number.isFinite(v))
+        return { reason: 'TYPE', message: '必须是有限数字', hint: '改成有限数字' }
+      if (spec.range && (v < spec.range[0] || v > spec.range[1]))
+        return { reason: 'RANGE', message: v + ' 不在 [' + spec.range.join(', ') + ']', hint: '改成范围内的值' }
+      break
+    case 'series':
+      if (!Array.isArray(v)) return { reason: 'TYPE', message: '必须是数组', hint: '改成数组' }
+      if (spec.maxItems !== undefined && v.length > spec.maxItems)
+        return { reason: 'MAXITEMS', message: v.length + ' 项超过上限 ' + spec.maxItems, hint: '删减条目' }
+      break
+    case 'enum':
+      if (typeof v !== 'string' || !spec.enum?.includes(v))
+        return { reason: 'ENUM', message: '不在枚举 ' + spec.enum?.join(' / '), hint: '改成枚举内的值' }
+      break
+    default:
+      if (typeof v !== 'string') return { reason: 'TYPE', message: spec.type + ' 必须是字符串', hint: '改成字符串' }
+      if (spec.type === 'text' && spec.maxLength !== undefined && codePointLength(v) > spec.maxLength)
+        return { reason: 'MAXLEN', message: '超过 ' + spec.maxLength + ' 个码点', hint: '截短文本' }
+  }
+  return null
+}
+
 export function checkInputs(
   inputs: InputSpec[],
   slots: Record<string, unknown> | undefined,
-  instancePath: string
+  _instancePath: string
 ): ManifestViolation[] {
   const out: ManifestViolation[] = []
-  const vals = slots ?? {}
   for (const spec of inputs) {
-    const v = vals[spec.name]
-    const field = 'inputs[' + spec.name + ']'
-    if (v === undefined || v === null) {
-      if (spec.required) out.push({ ruleId: 'G2/SLOT-REQUIRED', field, message: 'missing required slot ' + spec.name })
-      continue
-    }
-    switch (spec.type) {
-      case 'text': {
-        if (typeof v !== 'string') {
-          out.push({ ruleId: 'G2/SLOT-TYPE', field, message: 'expected string' })
-          break
-        }
-        if (spec.maxLength !== undefined && codePointLength(v) > spec.maxLength) {
-          out.push({
-            ruleId: 'G2/SLOT-MAXLEN',
-            field,
-            message: 'length ' + codePointLength(v) + ' (code points) > ' + spec.maxLength
-          })
-        }
-        break
-      }
-      case 'number': {
-        if (typeof v !== 'number' || !Number.isFinite(v)) {
-          out.push({ ruleId: 'G2/SLOT-TYPE', field, message: 'expected finite number' })
-          break
-        }
-        if (spec.range && (v < spec.range[0] || v > spec.range[1])) {
-          out.push({
-            ruleId: 'G2/SLOT-RANGE',
-            field,
-            message: v + ' outside [' + spec.range[0] + ',' + spec.range[1] + ']'
-          })
-        }
-        break
-      }
-      case 'series': {
-        if (!Array.isArray(v)) {
-          out.push({ ruleId: 'G2/SLOT-TYPE', field, message: 'expected array' })
-          break
-        }
-        if (spec.maxItems !== undefined && v.length > spec.maxItems) {
-          out.push({ ruleId: 'G2/SLOT-MAXITEMS', field, message: v.length + ' items > ' + spec.maxItems })
-        }
-        break
-      }
-      case 'enum': {
-        if (typeof v !== 'string' || !(spec.enum ?? []).includes(v)) {
-          out.push({ ruleId: 'G2/SLOT-ENUM', field, message: String(v) + ' not in enum' })
-        }
-        break
-      }
-      case 'color-role': {
-        if (typeof v !== 'string') out.push({ ruleId: 'G2/SLOT-TYPE', field, message: 'expected token string' })
-        break
-      }
-      default: {
-        if (v === undefined) out.push({ ruleId: 'G2/SLOT-TYPE', field, message: 'unsupported input type ' + spec.type })
-      }
-    }
+    const issue = inputViolation(spec, slots?.[spec.name])
+    if (issue)
+      out.push({ ruleId: 'G2/SLOT-' + issue.reason, field: 'inputs[' + spec.name + ']', message: issue.message })
   }
-  void instancePath
   return out
 }
 

@@ -28,14 +28,14 @@ import type {
   Theme,
   TimelineNode
 } from '@framegantry/schema'
-import { codePointLength, resolveComposition, resolveAssembly } from '@framegantry/registry'
+import { ComponentIndex, inputViolation, resolveComposition, resolveAssembly } from '@framegantry/registry'
 import type { AssemblyResolution, ResolvedComposition } from '@framegantry/registry'
 import { compilePlan } from './index.ts'
 import { resolveTheme } from './theme-resolve.ts'
 import { buildDeclaredStructure } from './structure-record.ts'
 import type { SolvableCameraPlan } from './structure-record.ts'
 import { solveShotTrack } from './shot-camera.ts'
-import { solveResponseTrack } from './response-track.ts'
+import { bindResponses, sampleResponses, type ResponseTrack } from './response-track.ts'
 import { resolveScale } from '@framegantry/authoring/internal'
 
 /**
@@ -192,67 +192,19 @@ export function checkSlotArm(node: AssemblyNode, manifest: ComponentManifest, po
     }
   }
   for (const spec of manifest.inputs) {
-    const value = slots[spec.name]
-    const at = pointer + '/slots/' + spec.name
-    if (value === undefined) {
-      if (spec.required) {
-        fail(at, 'E_ASM_SLOT_MISSING', '缺少必填槽位 ' + spec.name, '必填槽位缺失会在渲染期变成默认值或运行时异常', [
-          '补上 ' + spec.name + '（类型 ' + spec.type + '）'
-        ])
-      }
-      continue
-    }
-    if (spec.type === 'text') {
-      if (typeof value !== 'string')
-        fail(at, 'E_ASM_SLOT_TYPE', spec.name + ' 必须是字符串', '类型不符在声明期就拒绝', ['改成字符串'])
-      else if (spec.maxLength !== undefined && codePointLength(value) > spec.maxLength)
-        fail(at, 'E_ASM_SLOT_RANGE', spec.name + ' 超过 ' + spec.maxLength + ' 个码点', '长度上限是契约的一部分', [
-          '截短文本'
-        ])
-      continue
-    }
-    if (spec.type === 'number') {
-      if (typeof value !== 'number' || !Number.isFinite(value))
-        fail(at, 'E_ASM_SLOT_TYPE', spec.name + ' 必须是有限数字', '类型不符在声明期就拒绝', ['改成数字'])
-      else if (spec.range && (value < spec.range[0] || value > spec.range[1]))
-        fail(
-          at,
-          'E_ASM_SLOT_RANGE',
-          spec.name + '=' + value + ' 不在 [' + spec.range[0] + ', ' + spec.range[1] + ']',
-          '范围是契约的一部分',
-          ['改成范围内的值']
-        )
-      continue
-    }
-    if (spec.type === 'series') {
-      if (!Array.isArray(value))
-        fail(at, 'E_ASM_SLOT_TYPE', spec.name + ' 必须是数组', '类型不符在声明期就拒绝', ['改成数组'])
-      else if (spec.maxItems !== undefined && value.length > spec.maxItems)
-        fail(
-          at,
-          'E_ASM_SLOT_RANGE',
-          spec.name + ' 有 ' + value.length + ' 项，超过 ' + spec.maxItems,
-          '条目上限是契约的一部分',
-          ['删减条目']
-        )
-      continue
-    }
-    if (spec.type === 'enum') {
-      if (typeof value !== 'string' || !(spec.enum ?? []).includes(value))
-        fail(at, 'E_ASM_SLOT_ENUM', spec.name + ' 不在枚举 ' + (spec.enum ?? []).join(' / '), '枚举外的值不会被采用', [
-          '改成枚举内的值'
-        ])
-      continue
-    }
-    if (typeof value !== 'string') {
-      fail(
-        at,
-        'E_ASM_SLOT_TYPE',
-        spec.name + ' 在清单里是 ' + spec.type + '，必须是字符串引用',
-        '类型不符在声明期就拒绝',
-        ['改成字符串引用']
-      )
-    }
+    const issue = inputViolation(spec, slots[spec.name])
+    if (!issue) continue
+    const code = {
+      REQUIRED: 'E_ASM_SLOT_MISSING',
+      TYPE: 'E_ASM_SLOT_TYPE',
+      ENUM: 'E_ASM_SLOT_ENUM',
+      RANGE: 'E_ASM_SLOT_RANGE',
+      MAXLEN: 'E_ASM_SLOT_RANGE',
+      MAXITEMS: 'E_ASM_SLOT_RANGE'
+    }[issue.reason]
+    fail(pointer + '/slots/' + spec.name, code, spec.name + ' ' + issue.message, '槽位必须满足组件清单的输入约束', [
+      issue.hint
+    ])
   }
   return faults
 }
@@ -320,7 +272,7 @@ function refExists(paths: Map<string, string>, path: string): boolean {
 export function interpretAssembly(
   doc: AssemblyDoc,
   resolved: AssemblyResolution
-): { faults: AssemblyFault[]; interpretation: AssemblyInterpretation } {
+): { faults: AssemblyFault[]; responses: ResponseTrack['shots']; interpretation: AssemblyInterpretation } {
   const faults: AssemblyFault[] = []
   const canonical = canonicalPaths(doc)
   const nodes = new Map<string, { node: AssemblyNode; pointer: string }>()
@@ -665,11 +617,12 @@ export function interpretAssembly(
   })
 
   // 响应绑定必须落到主体声明的数值输入上（声明了 curve 却没有可取的量 → 拒绝）。
-  faults.push(...solveResponseTrack(doc).faults)
+  const bindings = bindResponses(doc)
+  faults.push(...bindings.faults)
 
   const stages: Record<string, { stage: string; rootKind: string }> = {}
   for (const c of components) stages[c.id + '@' + c.version] = { stage: c.stage, rootKind: c.rootKind }
-  return { faults, interpretation: { components, atoms, stages } }
+  return { faults, responses: bindings.declared, interpretation: { components, atoms, stages } }
 }
 
 function nodeToTimeline(node: AssemblyNode): TimelineNode {
@@ -737,11 +690,16 @@ export async function compileAssembly(input: unknown, opts: AssemblyCompileOptio
   const quality = parseQuality(opts.quality === undefined ? {} : opts.quality)
   const toolchainRoot = opts.toolchainRoot ?? fileURLToPath(new URL('../../../../', import.meta.url))
   const packagedComponentRoot = opts.packagedComponentRoot ?? join(toolchainRoot, 'components')
-  const resolution = resolveAssembly(doc, {
-    root: opts.root,
-    packagedComponentRoot,
-    ...(opts.allowFixtureRoot ? { allowFixtureRoot: true } : {})
-  })
+  const index = new ComponentIndex()
+  const resolution = resolveAssembly(
+    doc,
+    {
+      root: opts.root,
+      packagedComponentRoot,
+      ...(opts.allowFixtureRoot ? { allowFixtureRoot: true } : {})
+    },
+    index
+  )
   if (!resolution.ok) throwAssemblyFaults(resolution.faults)
   const interpreted = interpretAssembly(doc, resolution)
   if (interpreted.faults.length > 0) throwAssemblyFaults(interpreted.faults)
@@ -775,7 +733,8 @@ export async function compileAssembly(input: unknown, opts: AssemblyCompileOptio
       gates: [],
       ...(resolution.extras.length > 0 ? { componentRoots: resolution.extras } : {}),
       packagedComponentRoot
-    }
+    },
+    index
   )
 
   // 一致性断言：解释器认的实例 == 生产 resolver 产出的实例。两条链一旦分叉就不许继续。
@@ -813,8 +772,6 @@ export async function compileAssembly(input: unknown, opts: AssemblyCompileOptio
         ...(doc.camera.plan.matches ? { matches: doc.camera.plan.matches } : {})
       } as SolvableCameraPlan)
     : null
-  // 声明曲线 + 绑定量 → 逐帧响应值，按实例注入宿主（组件在 drawAt 读 ctx.response）。
-  const responseTrack = solveResponseTrack(doc)
   const themeFonts = opts.themeFonts ?? opts.theme?.fonts
   checkBudget(
     quality,
@@ -833,6 +790,7 @@ export async function compileAssembly(input: unknown, opts: AssemblyCompileOptio
       refuseQuality('unknown color region ' + key)
     if (region.expect.kind === 'ramp' && !quality.colors?.[key]?.axis) refuseQuality('missing ramp axis ' + key)
   }
+  const responseTrack = sampleResponses(interpreted.responses)
   const artifact = await compilePlan(
     resolved.plan,
     resolved.instances,
@@ -857,7 +815,7 @@ export async function compileAssembly(input: unknown, opts: AssemblyCompileOptio
         atoms: interpreted.interpretation.atoms
       },
       ...(shotTrack ? { cameraTrack: shotTrack.hostTrack } : {}),
-      ...(responseTrack.track ? { responseTrack: responseTrack.track.byInstance } : {}),
+      ...(responseTrack ? { responseTrack: responseTrack.byInstance } : {}),
       subframe: opts.subframe
     },
     { bundleInputs: {} }

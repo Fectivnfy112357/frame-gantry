@@ -35,12 +35,12 @@ export interface ResponseTrack {
     value: number
     from: number
     to: number
-    curve: { kind: string; gain: number; cap: number }
+    curve: { kind: 'linear' | 'ease' | 'expo'; gain: number; cap: number }
   }>
 }
 
-export interface ResponseSolveResult {
-  track: ResponseTrack | null
+export interface ResponseBindings {
+  declared: ResponseTrack['shots']
   faults: AssemblyFault[]
 }
 
@@ -56,13 +56,12 @@ function nodesByPath(doc: AssemblyDoc): Map<string, AssemblyNode> {
   return out
 }
 
-export function solveResponseTrack(doc: AssemblyDoc): ResponseSolveResult {
+export function bindResponses(doc: AssemblyDoc): ResponseBindings {
   const faults: AssemblyFault[] = []
   const shots = doc.camera?.shots ?? []
-  if (shots.length === 0) return { track: null, faults }
+  if (shots.length === 0) return { declared: [], faults }
   const nodes = nodesByPath(doc)
   const canonical = canonicalPaths(doc)
-  const byInstance: ResponseTrack['byInstance'] = {}
   const declared: ResponseTrack['shots'] = []
   const duration = doc.composition.durationFrames
 
@@ -97,17 +96,6 @@ export function solveResponseTrack(doc: AssemblyDoc): ResponseSolveResult {
     const from = Math.max(0, response.from)
     const to = Math.min(response.to, duration - 1)
     if (to < from) return
-    const frames = byInstance[instancePath] ?? (byInstance[instancePath] = {})
-    for (let frame = from; frame <= to; frame++) {
-      const value = resolveResponse({
-        curve: response.curve,
-        binds,
-        frame,
-        speed: binds === 'speed' ? raw : 0,
-        height: binds === 'height' ? raw : 0
-      })
-      frames[frame] = { ...value, shot: i, source, value: raw }
-    }
     declared.push({
       shot: i,
       instancePath,
@@ -120,6 +108,24 @@ export function solveResponseTrack(doc: AssemblyDoc): ResponseSolveResult {
     })
   })
 
-  if (declared.length === 0) return { track: null, faults }
-  return { track: { byInstance, shots: declared }, faults }
+  return { declared, faults }
+}
+
+export function sampleResponses(declared: ResponseTrack['shots']): ResponseTrack | null {
+  if (!declared.length) return null
+  const byInstance: ResponseTrack['byInstance'] = {}
+  for (const { shot, instancePath, from, to, binds, curve, source, value: raw } of declared) {
+    const frames = byInstance[instancePath] ?? (byInstance[instancePath] = {})
+    for (let frame = from; frame <= to; frame++) {
+      const value = resolveResponse({
+        curve,
+        binds,
+        frame,
+        speed: binds === 'speed' ? raw : 0,
+        height: binds === 'height' ? raw : 0
+      })
+      frames[frame] = { ...value, shot, source, value: raw }
+    }
+  }
+  return { byInstance, shots: declared }
 }

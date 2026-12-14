@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { ASSEMBLY_VERSION } from '@framegantry/schema'
 import type { AssemblyDoc, ComponentManifest, InputSpec } from '@framegantry/schema'
+import { checkInputs } from '@framegantry/registry'
 import type { AssemblyResolution } from '@framegantry/registry'
 import { checkSlotArm, checkSolveArm, checkStageArm, interpretAssembly } from '@framegantry/compiler'
 
@@ -61,6 +62,18 @@ function doc(components: unknown[], extra: Record<string, unknown> = {}): Assemb
     ...extra
   } as AssemblyDoc
 }
+
+test('装配和预检对引用、缺省和空值使用相同的值判据', () => {
+  for (const type of ['asset-ref', 'component-ref', 'text'] as const) {
+    const inputs = [{ name: 'target', required: false, type }]
+    for (const value of [undefined, null, '', 'ref', 123]) {
+      const slots = { target: value }
+      const expected = value === null || value === 123 ? 1 : 0
+      assert.equal(checkInputs(inputs, slots, 'a').length, expected)
+      assert.equal(checkSlotArm(node({ slots }), manifest({ inputs }), '/a').length, expected)
+    }
+  }
+})
 
 test('UT 阶段臂：声明的阶段必须是清单允许的那一档，能力旗标必须齐', () => {
   const three = checkStageArm(node({ stage: 'three' }), manifest(), '/components/0')

@@ -11,7 +11,7 @@ import type {
   Thresholds
 } from '@framegantry/schema'
 import { buildInstanceTree, computeAttribution } from './instance-tree.ts'
-import { loadManifestSet, findComponentDir } from './loader.ts'
+import { ComponentIndex, loadManifestSet, findComponentDir } from './loader.ts'
 import { deriveInstanceSeed } from './seed.ts'
 import type { Instance } from './instance-tree.ts'
 
@@ -41,10 +41,11 @@ export function resolveComposition(
     thresholds: Thresholds
     renderMode: 'standard' | 'no-3d'
   },
-  opts: ResolveOptions
+  opts: ResolveOptions,
+  index = new ComponentIndex()
 ): ResolvedComposition {
   const extraRoots = opts.componentRoots ?? []
-  const { set, missing } = loadManifestSet(opts.root, np.timeline, extraRoots, opts.packagedComponentRoot)
+  const { set, missing } = loadManifestSet(opts.root, np.timeline, extraRoots, opts.packagedComponentRoot, index)
   const tree = buildInstanceTree(np.timeline, set, {
     fps: np.fps,
     durationFrames: np.durationFrames,
@@ -101,7 +102,7 @@ export function resolveComposition(
 
   const componentDirs = new Map<string, string>()
   for (const c of components) {
-    const dir = findComponentDir(opts.root, c.id, extraRoots, opts.packagedComponentRoot)
+    const dir = findComponentDir(opts.root, c.id, extraRoots, opts.packagedComponentRoot, index)
     if (dir) componentDirs.set(c.id, dir)
   }
 

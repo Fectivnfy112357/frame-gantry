@@ -1,8 +1,8 @@
-import { existsSync, readFileSync, realpathSync } from 'node:fs'
-import { join, resolve, sep } from 'node:path'
+import { realpathSync } from 'node:fs'
+import { resolve, sep } from 'node:path'
 import { canonicalPaths } from '@framegantry/schema'
 import type { AssemblyDoc, AssemblyFault, ComponentManifest } from '@framegantry/schema'
-import { ComponentRootError, componentHits, resolveComponentRoots } from './loader.ts'
+import { ComponentIndex, ComponentRootError, componentHits, resolveComponentRoots } from './loader.ts'
 import type { ComponentRootKind } from './loader.ts'
 
 /**
@@ -47,16 +47,6 @@ function fault(input: AssemblyFault): AssemblyFault {
   return input
 }
 
-function readManifest(dir: string): ComponentManifest | null {
-  const path = join(dir, 'manifest.json')
-  if (!existsSync(path)) return null
-  try {
-    return JSON.parse(readFileSync(path, 'utf8')) as ComponentManifest
-  } catch {
-    return null
-  }
-}
-
 /** 额外根必须在项目根内部：装配图不绑定外部目录（外部新 vendor/资源不在声明面）。 */
 function inside(root: string, abs: string): boolean {
   const base = resolve(root)
@@ -64,7 +54,11 @@ function inside(root: string, abs: string): boolean {
   return target === base || target.startsWith(base + sep)
 }
 
-export function resolveAssembly(doc: AssemblyDoc, opts: AssemblyResolveOptions): AssemblyResolution {
+export function resolveAssembly(
+  doc: AssemblyDoc,
+  opts: AssemblyResolveOptions,
+  index = new ComponentIndex()
+): AssemblyResolution {
   const faults: AssemblyFault[] = []
   const rawExtras = doc.roots?.extras ?? []
   for (const [i, extra] of rawExtras.entries()) {
@@ -116,7 +110,7 @@ export function resolveAssembly(doc: AssemblyDoc, opts: AssemblyResolveOptions):
   const walk = (nodes: AssemblyDoc['components']) => {
     for (const node of nodes) {
       const pointer = pointers.get(node.path) ?? '/components'
-      const hits = componentHits(opts.root, node.component.id, rawExtras, opts.packagedComponentRoot)
+      const hits = componentHits(opts.root, node.component.id, rawExtras, opts.packagedComponentRoot, index)
       const label = node.component.id + '@' + node.component.version
       const reject = (code: string, what: string, why: string, alternatives: string[]) =>
         faults.push(
@@ -190,16 +184,7 @@ export function resolveAssembly(doc: AssemblyDoc, opts: AssemblyResolveOptions):
         roots.set('packaged:' + packaged.root, { kind: 'packaged', path: packaged.root })
       }
       const dir = winner.dirs[0] as string
-      const manifest = readManifest(dir)
-      if (!manifest) {
-        reject(
-          'E_ASM_MANIFEST_INVALID',
-          label + ' 的 manifest.json 不可读或不是 JSON',
-          '清单是解析的输入；读不出清单时无法确定版本与阶段臂',
-          ['修正该组件的 manifest.json']
-        )
-        continue
-      }
+      const manifest = index.readManifest(dir)
       if (String(manifest.version) !== node.component.version) {
         reject(
           'E_ASM_VERSION_NOT_PINNED',
