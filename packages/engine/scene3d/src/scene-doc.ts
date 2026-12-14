@@ -1,3 +1,4 @@
+import { WATER_VERT, WATER_FRAG } from './water.ts'
 import type { EntryEvent } from './motion.ts'
 import { geometryDigest } from './digest.ts'
 import type { DigestableObject } from './digest.ts'
@@ -568,95 +569,6 @@ export function heightFieldOf(t: TerrainSpec): HeightField {
 // 与后处理「离屏线性 → 屏幕 sRGB」的口径一致。
 // ---------------------------------------------------------------------------
 
-const WATER_VERT = [
-  'uniform float uPhase;',
-  '#ifdef FG_CONTACTS',
-  'uniform highp sampler2D uContacts;',
-  '#endif',
-  '#ifdef FG_IMPACTS',
-  'uniform vec4 uImpacts[FG_IMPACTS];',
-  '#endif',
-  'uniform float uAmp;',
-  'uniform float uWaveLength;',
-  'varying vec3 vWorld;',
-  'varying vec3 vNormalW;',
-  'void main(){',
-  '  vec3 p = position;',
-  '  float k1 = 6.2831853 / uWaveLength;',
-  '  float h = sin(p.x * k1 + uPhase) * uAmp + sin((p.z * 1.37 + p.x * 0.41) * k1 + uPhase * 1.7) * uAmp * 0.5;',
-  '  float dhdx = cos(p.x * k1 + uPhase) * uAmp * k1;',
-  '  float dhdz = cos((p.z * 1.37 + p.x * 0.41) * k1 + uPhase * 1.7) * uAmp * 0.5 * k1 * 1.37;',
-  '  dhdx += dhdz * (0.41 / 1.37);',
-  '#ifdef FG_IMPACTS',
-  '  for(int i=0;i<FG_IMPACTS;i++){',
-  '    vec4 e = uImpacts[i];',
-  '    if(e.z < 0.0 || e.z > 4.0) continue;',
-  '    vec2 delta=p.xz-e.xy;',
-  '    float d=length(delta);',
-  '    float front=d-3.2*e.z;',
-  '    float envelope=e.w*exp(-1.65*front*front-1.5*e.z);',
-  '    h+=cos(front*11.0)*envelope;',
-  '    vec2 slope=delta/max(d,0.0001)*envelope*(-11.0*sin(front*11.0)-3.3*front*cos(front*11.0));',
-  '    dhdx+=slope.x; dhdz+=slope.y;',
-  '  }',
-  '#endif',
-  '#ifdef FG_CONTACTS',
-  '  vec3 wp0=(modelMatrix*vec4(p,1.0)).xyz;',
-  '  for(int i=0;i<textureSize(uContacts,0).x;++i){',
-  '    vec4 e=texelFetch(uContacts,ivec2(i,0),0);',
-  '    float immersion=wp0.y-e.y;',
-  '    if(e.w==0.0 || immersion<0.0 || immersion>=0.5)continue;',
-  '    vec2 delta=wp0.xz-e.xz;',
-  '    float d=length(delta);',
-  '    float envelope=0.055*exp(-3.0*d*d)*(1.0-smoothstep(0.0,0.5,immersion));',
-  '    float phase=12.0*d-3.0*uPhase;',
-  '    h+=cos(phase)*envelope;',
-  '    vec2 slope=delta/max(d,0.0001)*envelope*(-12.0*sin(phase)-6.0*d*cos(phase));',
-  '    dhdx+=slope.x; dhdz+=slope.y;',
-  '  }',
-  '#endif',
-  '  p.y += h;',
-  '  vNormalW = normalize(vec3(-dhdx, 1.0, -dhdz));',
-  '  vec4 wp = modelMatrix * vec4(p, 1.0);',
-  '  vWorld = wp.xyz;',
-  '  gl_Position = projectionMatrix * viewMatrix * wp;',
-  '}'
-].join('\n')
-
-const WATER_FRAG = [
-  'uniform vec3 uColor;',
-  'uniform vec3 uSun;',
-  'uniform vec3 uSunColor;',
-  'uniform float uLevel;',
-  '#ifdef FG_PLANAR',
-  'uniform sampler2D uMirror;',
-  'uniform mat4 uMirrorVP;',
-  '#endif',
-  'varying vec3 vWorld;',
-  'varying vec3 vNormalW;',
-  'void main(){',
-  '  vec3 n = normalize(vNormalW);',
-  '  vec3 view = normalize(cameraPosition - vWorld);',
-  '  float fres = pow(1.0 - clamp(dot(n, view), 0.0, 1.0), 3.0);',
-  '  float spec = pow(max(dot(reflect(-uSun, n), view), 0.0), 48.0);',
-  '  vec3 col = mix(uColor * 0.55, uColor * 1.15, fres) + uSunColor * spec * 1.6;',
-  // 深浅：越远离水面基准高度越暗（水面本身的 y 由 uniform 给，避免依赖相机距离）
-  '  col *= 0.85 + 0.15 * clamp((vWorld.y - uLevel) * 2.0 + 0.5, 0.0, 1.0);',
-  '#ifdef FG_PLANAR',
-  '  vec4 clip = uMirrorVP * vec4(vWorld, 1.0);',
-  '  if(clip.w > 0.0) {',
-  '    vec2 uv=clip.xy/clip.w*0.5+0.5+n.xz*0.025;',
-  '    vec2 edge=min(uv,1.0-uv);',
-  '    float weight=smoothstep(0.0,0.025,min(edge.x,edge.y))*(0.18+0.72*fres);',
-  '    col=mix(col,texture2D(uMirror,clamp(uv,0.0,1.0)).rgb,weight);',
-  '  }',
-  '#endif',
-  '  gl_FragColor = vec4(col, 1.0);',
-  '#include <tonemapping_fragment>',
-  '#include <colorspace_fragment>',
-  '}'
-].join('\n')
-
 const SKY_VERT = [
   'varying vec3 vDir;',
   'void main(){',
@@ -929,8 +841,7 @@ export function createSceneDoc(opts: SceneBuildOptions): {
       uWaveLength: { value: w.wavelength ?? 6 },
       uColor: { value: tokenColor(opts, w.color, '/water/color') },
       uSun: { value: new THREE.Vector3(0, 1, 0) },
-      uSunColor: { value: new THREE.Color('#ffffff') },
-      uLevel: { value: w.level }
+      uSunColor: { value: new THREE.Color('#ffffff') }
     })
     const phaseAt = (frameIndex: number): number => frameIndex * speed
     return {
@@ -1205,8 +1116,8 @@ export function createSceneDoc(opts: SceneBuildOptions): {
     if (water) {
       root.add(water.mesh)
       const mat = water.mesh.material
-      if (root.userData.sunDirection) mat.uniforms.uSun.value.copy(root.userData.sunDirection)
-      if (sun?.light?.color) mat.uniforms.uSunColor.value.copy(sun.light.color)
+      mat.uniforms.uSun.value.copy(root.userData.sunDirection ?? sunDirection(doc.sky))
+      if (sun) mat.uniforms.uSunColor.value.copy(sun.light.color).multiplyScalar(sun.light.intensity)
     }
 
     const models = input.models ?? {}

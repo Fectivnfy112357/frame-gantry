@@ -154,6 +154,26 @@ test('UT-SCENE-03 水面相位只取帧号：不累加、与调用顺序无关',
   assert.equal(w.phaseAt(48), 48 * 0.07)
 })
 
+test('水面高光使用首个主光的方向和强度，缺少主光时跟随天空太阳', () => {
+  const doc = sceneDoc({
+    water: { level: 0, size: [12, 24], color: 'color.accent', amplitude: 0 },
+    terrain: null,
+    entities: []
+  })
+  const read = (lights: unknown[]) => sceneApi.build({ ...doc, lights }).water!.mesh.material.uniforms
+  const direct = read([
+    { id: 'key', type: 'sun', direction: [0, 3, -4] },
+    { id: 'secondary', type: 'sun', direction: [0, 1, 0] }
+  ])
+  assert.ok(direct.uSun.value.distanceTo(new THREE_CORE.Vector3(0, 0.6, -0.8)) < 1e-6)
+  assert.deepEqual(direct.uSunColor.value.toArray(), [1.4, 1.4, 1.4])
+  assert.equal(direct.uAmp.value, 0)
+  assert.equal(direct.uImpacts, undefined)
+  const sky = read([])
+  assert.ok(Math.abs(sky.uSun.value.y - Math.sin((32 * Math.PI) / 180)) < 1e-6)
+  assert.ok(Math.abs(Math.atan2(sky.uSun.value.x, sky.uSun.value.z) - (40 * Math.PI) / 180) < 1e-6)
+})
+
 test('UT-SCENE-04 相机位姿是帧号的纯函数（含 path / handheld / fixed）', () => {
   const pathScene = sceneApi.build(sceneDoc(), { models: { rock: ROCK } })
   const p1 = pathScene.camera.poseAt(120)

@@ -1,4 +1,4 @@
-import { beamPose, dropletAt, routeSamples, type EntryEvent } from './motion.ts'
+import { beamPose, dropletSample, routeSamples, type EntryEvent } from './motion.ts'
 import type { Vec3 } from './model-doc.ts'
 import type { ReflectionHooks } from './scene-doc.ts'
 
@@ -20,7 +20,10 @@ export function createStaging(T: any, batch: (meshes: any[]) => any, graphics?: 
       return mesh
     }
     function beam(from: Vec3, to: Vec3, section: [number, number], material: any) {
-      return place(unit, material, [0, 0, 0]).applyMatrix4(beamPose(T, from, to, section))
+      const pose = beamPose(T, from, to, section)
+      const mesh = place(unit, material, [0, 0, 0])
+      mesh.applyMatrix4(pose)
+      return mesh
     }
     function rail(path: Vec3[], height: number, spacing: number, width: number, material: any, closed = false) {
       if (!(height > 0 && Number.isFinite(height))) throw new Error('E_RAIL_HEIGHT')
@@ -66,15 +69,28 @@ export function createStaging(T: any, batch: (meshes: any[]) => any, graphics?: 
     const root = new T.InstancedMesh(new T.SphereGeometry(radius, 7, 5), material, entries.length * count)
     root.frustumCulled = false
     const m = new T.Matrix4()
+    const up = new T.Vector3(0, 1, 0)
+    const tangent = new T.Vector3()
+    const stretch = new T.Vector3()
+    const orientation = new T.Quaternion()
     function setFrame(f: number) {
       let n = 0
       for (const entry of entries) {
-        if (entry.frame > f) continue
+        const seconds = (f - entry.frame) / fps
+        if (seconds < 0 || seconds > (2 * Math.abs(entry.velocity[1])) / 9.81) continue
         for (let i = 0; i < count; i++) {
-          const p = dropletAt(entry, i, (f - entry.frame) / fps)
-          if (!p) continue
-          const r = 0.6 + (i % 7) / 7
-          root.setMatrixAt(n++, m.makeScale(r, r * 1.5, r).setPosition(...p))
+          const drop = dropletSample(entry, i, seconds)
+          if (!drop) continue
+          tangent.set(...drop.velocity)
+          const speed = tangent.length()
+          orientation.setFromUnitVectors(up, speed > 0 ? tangent.normalize() : up)
+          const r = 0.72 + ((i * 37) % 53) / 44
+          // 运动方向的短拖尾，近顶点时回到近球形。
+          stretch.set(r, r + Math.min(2.6, speed / (radius * fps * 6)), r)
+          m.makeRotationFromQuaternion(orientation)
+            .scale(stretch)
+            .setPosition(...drop.position)
+          root.setMatrixAt(n++, m)
         }
       }
       root.count = n

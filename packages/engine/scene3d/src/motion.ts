@@ -84,18 +84,28 @@ export function waterTrack(subject: string, surface: string, keys: MotionPoint[]
 
 /** 弹道水滴按事件时间直接取样，支持乱序 seek。 */
 export function dropletAt(entry: EntryEvent, index: number, seconds: number): Vec3 | null {
+  return dropletSample(entry, index, seconds)?.position ?? null
+}
+
+export function dropletSample(entry: EntryEvent, index: number, seconds: number) {
   if (!Number.isSafeInteger(index) || index < 0 || !Number.isFinite(seconds)) throw new Error('E_DROPLET_SAMPLE')
   if (seconds < 0) return null
   const angle = index * 2.399963229728653
-  const speed = Math.abs(entry.velocity[1]) * (0.24 + 0.35 * ((Math.imul(index + 1, 0x6c8e9cf5) >>> 0) / 4294967296))
-  const height = seconds * (speed - 4.905 * seconds)
+  // 仰角与初速分别采样，避免水滴全部落在同一条抛物面上。
+  const normalSpeed = Math.abs(entry.velocity[1])
+  const launch = normalSpeed * (0.17 + 0.44 * ((Math.imul(index + 1, 0x6c8e9cf5) >>> 0) / 4294967296))
+  const height = seconds * (launch - 4.905 * seconds)
   if (height < 0) return null
-  const r = (0.9 + 0.4 * speed) * seconds
-  return [
-    entry.position[0] + Math.cos(angle) * r + entry.velocity[0] * 0.2 * seconds,
+  const spread = normalSpeed * (0.07 + 0.32 * ((Math.imul(index + 1, 0x9e3779b9) >>> 0) / 4294967296))
+  const vx = Math.cos(angle) * spread + entry.velocity[0] * 0.2
+  const vz = Math.sin(angle) * spread + entry.velocity[2] * 0.2
+  const position: Vec3 = [
+    entry.position[0] + vx * seconds,
     entry.position[1] + height,
-    entry.position[2] + Math.sin(angle) * r + entry.velocity[2] * 0.2 * seconds
+    entry.position[2] + vz * seconds
   ]
+  const velocity: Vec3 = [vx, launch - 9.81 * seconds, vz]
+  return { position, velocity }
 }
 
 /** 单位梁沿局部 Y 轴展开。备选轴避免垂直梁退化。 */

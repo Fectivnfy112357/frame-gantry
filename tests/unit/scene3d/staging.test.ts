@@ -11,6 +11,15 @@ const vendor = install({ THREE: T })
 const scene = vendor.bind({})
 const material = new T.MeshStandardMaterial()
 
+test('梁返回可继续调整的网格，变换后两个端点与输入一致', () => {
+  const frame = scene.structure()
+  const beam = frame.beam([0, 1, 2], [3, 5, 2], [0.3, 0.4], material)
+  assert.ok(beam instanceof T.Mesh)
+  assert.equal(beam.material, material)
+  assert.ok(beam.localToWorld(new T.Vector3(0, -0.5, 0)).distanceTo(new T.Vector3(0, 1, 2)) < 1e-6)
+  assert.ok(beam.localToWorld(new T.Vector3(0, 0.5, 0)).distanceTo(new T.Vector3(3, 5, 2)) < 1e-6)
+})
+
 test('闭合栏杆共用首尾立柱，楼梯沿斜向端点布置，退化路径被拒绝', () => {
   const rail = scene.structure()
   rail.rail(
@@ -85,6 +94,38 @@ test('入水前零实例不裁掉后续水花，乱序重建与移动接触点�
   moved.setFrame(7)
   assert.ok(Math.abs(moved.root.instanceMatrix.array[12] - Number(visible[12]) - 3) < 1e-6)
   assert.throws(() => scene.spray([], 0, 20, 0.03, material), /E_SPRAY_INPUT/)
+})
+
+test('水滴长轴跟随弹道速度，中心与接触事件的解析采样一致', () => {
+  const fps = 24
+  const [hit] = scene.waterTrack(
+    'ball',
+    'surface',
+    [
+      { frame: 0, position: [1, 1, 0] },
+      { frame: 6, position: [2, -1, 1] }
+    ],
+    0,
+    fps
+  ).entries
+  const spray = scene.spray([hit], fps, 32, 0.018, material)
+  const sample = (time: number) => new T.Vector3(...scene.dropletAt(hit, 0, time))
+  const m = new T.Matrix4()
+  for (const t of [0.14, 0.48]) {
+    spray.setFrame(hit.frame + t * fps)
+    assert.ok(spray.root.count > 0)
+    spray.root.getMatrixAt(0, m)
+    assert.ok(new T.Vector3().setFromMatrixPosition(m).distanceTo(sample(t)) < 1e-6)
+    const velocity = sample(t + 0.001)
+      .sub(sample(t - 0.001))
+      .normalize()
+    const axis = new T.Vector3().setFromMatrixColumn(m, 1)
+    assert.ok(axis.length() > new T.Vector3().setFromMatrixColumn(m, 0).length())
+    assert.ok(axis.normalize().dot(velocity) > 0.99999)
+    assert.equal(velocity.y > 0, t < 0.2)
+  }
+  spray.setFrame(hit.frame + fps * 2)
+  assert.equal(spray.root.count, 0)
 })
 
 test('抛光地面仅绑定平面反射和主题色，缺生产者时拒绝', () => {
