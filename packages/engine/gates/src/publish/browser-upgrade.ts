@@ -1,4 +1,4 @@
-import { EXPECTED_GL_FLAGS } from '@framegantry/runtime'
+import { EXPECTED_GL_FLAGS, graphicsIssue } from '@framegantry/runtime'
 import { makeVerdict } from '../index.ts'
 import type { Gate, GateContext } from '../index.ts'
 
@@ -88,7 +88,7 @@ export const browserUpgradeGate: Gate = {
           objectId: 'chrome@' + cp.chromeVersion,
           field: 'webglContextCreated',
           current: 'webglContextCreated=false',
-          limit: 'true on the candidate version (the only hard evidence for the SwiftShader deprecation risk)',
+          limit: 'true on the candidate version',
           remediation:
             'do not change LOCKED_VERSIONS.chrome until a candidate passes G11b with a created WebGL context',
           evidence: 'out/browserUpgradeGate/candidate-probe.json#/webglContextCreated',
@@ -100,6 +100,27 @@ export const browserUpgradeGate: Gate = {
       )
     }
 
+    const issue = graphicsIssue(cp, cp.graphics ?? [], true)
+    if (issue) {
+      const missing = issue === 'unobserved'
+      out.push(
+        makeVerdict({
+          gateId: 'G28',
+          ruleId: 'G28/ENV-CANDIDATE-PROBE',
+          status: missing ? 'needs-evidence' : 'block',
+          objectKind: 'env',
+          objectId: 'chrome@' + cp.chromeVersion,
+          field: 'graphics',
+          current: issue,
+          limit: 'a single hardware renderer observed in the candidate context',
+          remediation: 'render a WebGL scene on the candidate browser and record its device',
+          evidence: 'out/browserUpgradeGate/candidate-probe.json#/graphics',
+          stage: 'PUB',
+          inputTrust: ['X'],
+          semantic: missing ? 'F2' : 'F1'
+        })
+      )
+    }
     if (cp.flagsSource === 'none' || cp.chromeFlagsBackend.length === 0) {
       out.push(
         makeVerdict({

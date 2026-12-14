@@ -63,6 +63,9 @@ function ctx(over: { candidateProbe?: unknown; regressionReport?: unknown } = {}
 const goodProbe = {
   candidateVersion: '160.0.9000.1',
   probeAvailable: true,
+  flagsSource: 'host-log',
+  gpuModeObserved: 'hardware',
+  graphics: [{ instance: 'a', renderer: 'ANGLE Intel Iris Xe', vendor: 'Intel', version: 'WebGL2' }],
   chromeVersion: '160.0.9000.1',
   webglContextCreated: true,
   chromeFlagsBackend: ['--use-gl=angle', '--use-angle=gl-egl'],
@@ -78,6 +81,16 @@ const goodReport = {
 }
 
 registerAllGates()
+
+test('候选浏览器启动参数正确时仍须核验实际设备', async () => {
+  for (const [graphics, status] of [
+    [[], 'needs-evidence'],
+    [[{ ...goodProbe.graphics[0], renderer: 'Mesa llvmpipe' }], 'block']
+  ] as const) {
+    const vs = await runGates('PUB', ctx({ candidateProbe: { ...goodProbe, graphics }, regressionReport: goodReport }))
+    assert.ok(vs.some((v) => v.field === 'graphics' && v.status === status))
+  }
+})
 
 test('GT-G28-01 候选版本上 WebGL context 创建失败 → G28/ENV-CANDIDATE-PROBE block', async () => {
   const vs = await runGates(

@@ -31,7 +31,11 @@ export function graphicsObservations(log: string): GraphicsObservation[] {
   return rows
 }
 
-export function graphicsIssue(env: RenderEnv, observations: GraphicsObservation[], requireContext: boolean) {
+export function graphicsIssue(
+  env: Pick<RenderEnv, 'gpuModeObserved' | 'chromeFlagsBackend'>,
+  observations: GraphicsObservation[],
+  requireContext: boolean
+) {
   if (
     env.gpuModeObserved === 'software' ||
     env.chromeFlagsBackend.some((s) => s.includes('swiftshader')) ||
@@ -170,7 +174,7 @@ export function collectRenderEnv(i: CollectEnvInput): RenderEnv {
     browserPathVar: i.browserPathVar,
     browserPath: captureFallback ?? i.browserPath,
     workers: i.observedWorkerCount ?? i.workers,
-    rasterBackend: forced ? 'chrome-swiftshader' : 'chrome-gpu',
+    rasterBackend: forced ? 'chrome-swiftshader' : i.observedGpuMode === 'hardware' ? 'chrome-gpu' : 'unknown',
     hostFramesVersion: i.hostFramesVersion
   }
 }

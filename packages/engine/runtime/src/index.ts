@@ -225,6 +225,8 @@ export async function renderFrames(
     ...(observedGpuMode ? { observedGpuMode } : {})
   })
   const graphics = graphicsObservations(logText)
+  if (graphics[0] && graphics.every((o) => o.renderer === graphics[0]!.renderer))
+    renderEnv.renderer = graphics[0].renderer
   const captures = new Set(metaEvents.flatMap((e) => (e.captureMode ? [e.captureMode] : [])))
   if (launch.captureMode) captures.add(launch.captureMode)
   if (captures.size === 1) renderEnv.captureModeActual = captures.has('screenshot') ? 'screenshot' : 'beginframe'

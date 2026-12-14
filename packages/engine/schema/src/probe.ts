@@ -35,6 +35,8 @@ export interface CandidateProbeReport {
   webglContextCreated: boolean
   /** 候选版本上一次真实渲染观测到的后端 flags（运行环境 子集判据）；未渲染则为空 */
   chromeFlagsBackend: string[]
+  gpuModeObserved: string
+  graphics: Array<{ instance: string; renderer: string; vendor: string; version: string }>
   flagsSource: 'host-log' | 'none'
   captureModeActual: 'beginframe' | 'screenshot' | 'unknown'
   timeline: 'browser-supported' | 'chrome-too-old'

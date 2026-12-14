@@ -117,6 +117,7 @@ test('CT-LAYER-SDK-01 分段及续渲按绝对帧合成同一序列', { skip: !c
       workers: 1,
       envDrift: false,
       argv,
+      resume: true,
       segments: [
         { index: 0, start: 0, end: 1, frames: 2 },
         { index: 1, start: 2, end: 3, frames: 2 }
