@@ -2,7 +2,9 @@ export type ShaderUniformSource =
   | { source: 'theme.token'; key: string; type: 'vec3' | 'float' }
   | { source: 'clock.localFrame' | 'clock.localSeconds' | 'clock.filmSeconds'; type: 'float'; scale?: number }
   | { source: 'camera.position'; type: 'vec3' }
-  | { source: 'camera.view' | 'camera.projection' | 'pass.viewProjection'; type: 'mat4'; pass?: string }
+  | { source: 'camera.view' | 'camera.projection'; type: 'mat4' }
+  | { source: 'pass.viewProjection'; type: 'mat4'; pass: string }
+  | { source: 'entity.data'; type: 'sampler2D'; group: string }
   | { source: 'pass.color' | 'pass.depth'; pass: string; type: 'sampler2D' }
   | { source: 'asset.texture'; texture: unknown; type: 'sampler2D' }
 
@@ -18,6 +20,7 @@ export interface ShaderInputs {
   color(hex: string): unknown
   owns(texture: unknown): boolean
   camera: { position: unknown; matrixWorldInverse?: unknown; projectionMatrix?: unknown }
+  entity(group: string): unknown
   resource(pass: string, source: string): unknown
 }
 
@@ -63,8 +66,10 @@ export function bindShader(spec: CustomShaderSpec, inputs: ShaderInputs) {
         const source = b.source
         clocks.push((local, absolute, fps) => {
           if (source !== 'clock.localFrame' && !(Number.isFinite(fps) && fps > 0)) reject(name, 'missing timeline fps')
-          cell.value =
+          const value =
             scale * (source === 'clock.localFrame' ? local : (source === 'clock.localSeconds' ? local : absolute) / fps)
+          if (!Number.isFinite(value)) reject(name, 'invalid clock at frame ' + absolute)
+          cell.value = value
         })
         break
       }
@@ -79,6 +84,12 @@ export function bindShader(spec: CustomShaderSpec, inputs: ShaderInputs) {
               ? inputs.camera.matrixWorldInverse
               : inputs.camera.projectionMatrix
         if (!cell.value) reject(name, 'missing camera value')
+        break
+      case 'entity.data':
+        check(['sampler2D'], 'group')
+        if (typeof b.group !== 'string' || !b.group.trim()) reject(name, 'missing group')
+        cell.value = inputs.entity(b.group)
+        if (!cell.value) reject(name, 'unknown group ' + b.group)
         break
       case 'asset.texture':
         check(['sampler2D'], 'texture')

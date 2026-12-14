@@ -32,7 +32,9 @@ export function reflectionPasses(T: any, renderer: any, scene: any, camera: any,
     const aim = new T.Vector3()
     let target: any
     let depth = false
-    function resource(source: string) {
+    const consumers = new Set<unknown>()
+    function resource(source: string, reader: unknown) {
+      consumers.add(reader)
       if (!target)
         target = new T.WebGLRenderTarget(
           Math.max(1, Math.round(width * scale)),
@@ -79,7 +81,16 @@ export function reflectionPasses(T: any, renderer: any, scene: any, camera: any,
         throw new Error('E_REFLECTION_FRAMEBUFFER: ' + spec.id)
       renderer.render(scene, mirror)
     }
-    return { surface, draw, resource, dispose: () => target?.dispose(), active: () => !!target }
+    function dispose() {
+      target?.dispose()
+      target = undefined
+      depth = false
+      consumers.clear()
+    }
+    function release(reader: unknown) {
+      if (consumers.delete(reader) && !consumers.size) dispose()
+    }
+    return { surface, draw, resource, release, dispose, active: () => !!target }
   }
   function register(spec: ReflectionSpec) {
     if (!spec || typeof spec.id !== 'string' || !spec.id.trim() || passes.has(spec.id))
@@ -110,7 +121,10 @@ export function reflectionPasses(T: any, renderer: any, scene: any, camera: any,
     register,
     render,
     readers,
-    resource: (id: string, source: string) => passes.get(id)?.resource(source),
+    resource: (id: string, source: string, reader: unknown) => passes.get(id)?.resource(source, reader),
+    release(reader: unknown) {
+      for (const p of passes.values()) p.release(reader)
+    },
     dispose() {
       readers.clear()
       for (const p of passes.values()) p.dispose()

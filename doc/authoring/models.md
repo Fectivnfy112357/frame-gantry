@@ -41,11 +41,13 @@
 
 把同一水面的事件传给 `buildScene(doc, {impacts:{entries, fps}})`，每帧调用 `built.water.setFrame(f)` 采样四秒内的解析波纹。用 `dropletAt(event, index, (f-event.frame)/fps)` 读取弹道水滴位置，返回 null 时隐藏。波纹与水滴都支持倒序定位，未模拟流体耦合或水下折射。
 
+可将 [实体位置组](../rendering/assets.md#绑定着色器输入) 名称作为 `buildScene(doc, {interactionGroup:'actors'})` 传入，和 impacts 一起使用或单独启用。水面在世界坐标水平放置时，对水面至水下半个项目单位以内的可见接触点产生局部持续扰动。位于水面上方、隐藏或远离水面的接触点没有效果。提高水面网格的分段数可表现更小的扰动。
+
 ## 场景装配
 
 水面可声明 `"reflection":{"kind":"planar","id":"pool","scale":0.5}`。镜像阶段使用相同场景和本帧的最终相机，裁去水下几何与镜面，按表面法线扰动投影采样。scale 取大于 0、不超过 1 的值，默认 1。仅有反射消费者时才分配目标。可参考 [峡谷场景](../../components/shots/scene-gorge/assets/scene.json)。
 
-自定义反射表面在挂载期通过 `opts.planarReflection({id,surface,normal,scale})` 登记。surface 是本场景的对象，平面经过其原点，normal 为局部空间法线。着色器以同一 pass 名读取 `pass.color` 和可选的 `pass.depth`（sampler2D）或 `pass.viewProjection`（mat4）。镜像阶段排除所有读取镜像的材质，不允许递归。主题可设置 `post.occlusion.strength`（0 至 1），在合成阶段用主相机深度近似局部接触遮蔽。与景深同时开启时复用主视角深度，镜像深度独立。
+自定义反射表面在挂载期通过 `opts.planarReflection({id,surface,normal,scale})` 登记。surface 是本场景的对象，平面经过其原点，normal 为局部空间法线。着色器以同一 pass 名读取 `pass.color` 和可选的 `pass.depth`（sampler2D）或 `pass.viewProjection`（mat4）。镜像阶段排除所有读取镜像的材质，不允许递归。主题可设置 `post.occlusion.strength`（0 至 1），在合成阶段用主相机深度近似局部接触遮蔽。与景深同时开启时复用主视角深度，镜像深度独立。景深光圈为零时不请求深度。泛光强度为零时跳过亮度提取、双向模糊与两张缓冲，保留场景和合成两次绘制。反射单独执行，不依赖泛光。
 
 先确定地形网格和世界坐标，再放置水面、天空、雾、灯光、实体与相机。物理和渲染应共用高度数据，避免对象在画面上漂浮。`scale.unit` 用于解释尺度，不自动换算为米。相机由装配声明控制时，按镜头时间读取位姿，组件不应另写相机。
 

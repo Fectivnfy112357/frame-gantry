@@ -1,3 +1,4 @@
+import { entityData, type EntityGroup } from './entity-data.ts'
 import { reflectionPasses, type ReflectionSpec } from './planar-reflection.ts'
 import { reportGraphics, cleanup } from './graphics.ts'
 import { bindShader, type CustomShaderSpec } from './shader-bindings.ts'
@@ -162,6 +163,7 @@ export interface ThreeAdapterApi {
   /** 受控材质：只接受已声明 token；未知 token 返回 null（不回落默认色） */
   /** 受控材质：颜色取 token，粗糙度/金属度取 material.*（组件不传数字） */
   material(token: string, options?: MaterialOptions): { params: Record<string, unknown> } | null
+  entityGroup(spec: EntityGroup): void
   planarReflection(spec: ReflectionSpec): void
   shader(spec: CustomShaderSpec, theme?: Record<string, string>): unknown
   /** 受控灯光：kind ∈ key/fill/ambient；强度与颜色取 light.*；只有 key 投影 */
@@ -317,7 +319,9 @@ const COMPOSITE_FRAG = [
   '      col *= 1.0-uOcclusion*contact*0.25;',
   '    }',
   '  }',
+  '#ifdef FG_BLOOM',
   '  col += texture2D(uBloom, vUv).rgb * uStrength;',
+  '#endif',
   '  if (uDofAperture > 0.0) {',
   '    float dist = linearDepth(texture2D(uDepth, vUv).x);',
   '    float coc = clamp(abs(dist - uDofFocus) / max(uDofRange, 0.0001) - 1.0, 0.0, 1.0) * uDofAperture;',
@@ -347,8 +351,6 @@ const COMPOSITE_FRAG = [
 ].join('\n')
 
 const KNOWN_LIGHT_KINDS = new Set(['key', 'fill', 'ambient'])
-/** post(kind) 的可读投影：后处理链的生效档位与趟数（观测用，不参与裁决）。 */
-export const POST_PASS_COUNT = 5
 const KNOWN_POST_KINDS = new Set(['bloom', 'grain', 'vignette', 'dof', 'pipeline'])
 
 /**
@@ -443,7 +445,9 @@ export function installThreeRuntime(win: ThreeHostWindow): {
     // glTexParameteri 收到非法枚举（实测：SwiftShader 下报 GL_INVALID_ENUM 且采样全黑）。
     const halfW = Math.max(1, Math.floor(cfg.width / 2))
     const halfH = Math.max(1, Math.floor(cfg.height / 2))
-    const dof = cfg.post.enabled ? cfg.post.dof : null
+    const bloom = cfg.post.enabled && cfg.post.bloom.strength !== 0
+    const passes = cfg.post.enabled ? (bloom ? 5 : 2) : 1
+    const dof = cfg.post.enabled && cfg.post.dof?.aperture ? cfg.post.dof : null
     const occlusion = cfg.post.enabled ? (cfg.post.occlusion ?? 0) : 0
     const needsDepth = !!dof || occlusion > 0
     const shaders = new Set<any>()
@@ -462,8 +466,8 @@ export function installThreeRuntime(win: ThreeHostWindow): {
             depthTexture: new THREE.DepthTexture(cfg.width, cfg.height)
           })
         : rt(cfg.width, cfg.height)
-    const bloomA = cfg.post.enabled ? rt(halfW, halfH) : null
-    const bloomB = cfg.post.enabled ? rt(halfW, halfH) : null
+    const bloomA = bloom ? rt(halfW, halfH) : null
+    const bloomB = bloom ? rt(halfW, halfH) : null
     const quadCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
     const quadGeo = cfg.post.enabled ? new THREE.PlaneGeometry(2, 2) : null
 
@@ -544,13 +548,24 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       uLutDim: { value: cfg.grade ? cfg.grade.dim : 2 },
       uLutOn: { value: cfg.grade ? 1 : 0 }
     }
-    const brightScene = pass(brightUniforms, BRIGHT_FRAG)
-    const blurScene = pass(blurUniforms, BLUR_FRAG)
-    const compositeScene = pass(compositeUniforms, COMPOSITE_FRAG)
+    const brightScene = bloom && pass(brightUniforms, BRIGHT_FRAG)
+    const blurScene = bloom && pass(blurUniforms, BLUR_FRAG)
+    const compositeScene = pass(compositeUniforms, (bloom ? '#define FG_BLOOM\n' : '') + COMPOSITE_FRAG)
     const halfTexel = new THREE.Vector2(1 / halfW, 1 / halfH) as { x: number; y: number }
     const mirrors = reflectionPasses(THREE, renderer, scene, camera, cfg.width, cfg.height)
-    const bindings: ReturnType<typeof bindShader>[] = []
-    const textures = new Set<unknown>()
+    const entities = entityData(THREE, scene, cfg.instancePath, gl)
+    const bindings = new Set<ReturnType<typeof bindShader>>()
+    const textures = new Map<unknown, TextureChannel>()
+    const owned = new Set<any>()
+    const checked = new WeakSet<object>()
+    function selectTarget(output: object, name: string) {
+      renderer.setRenderTarget(output)
+      if (gl && !checked.has(output)) {
+        if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE)
+          throw Object.assign(new Error(cfg.instancePath + ' ' + name), { code: 'E_GRAPHICS_FRAMEBUFFER' })
+        checked.add(output)
+      }
+    }
 
     let disposed = false
 
@@ -567,8 +582,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       )
     if (cfg.post.enabled)
       win.console.info(
-        '__renderSdk:post-pipeline ' +
-          JSON.stringify({ instance: cfg.instancePath, passes: POST_PASS_COUNT, dof: dof ? 1 : 0 })
+        '__renderSdk:post-pipeline ' + JSON.stringify({ instance: cfg.instancePath, passes, dof: dof ? 1 : 0 })
       )
 
     // 标准材质档的观测通道：主题登记了可选档才有值（null = 该主题没启用这一档）。
@@ -600,12 +614,16 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       return new Error(what + ' load failed: ' + url + ': ' + String((err as Error)?.message ?? err))
     }
 
+    function ensureLive() {
+      if (disposed || gl?.isContextLost()) throw new Error('E_GRAPHICS_CONTEXT_LOST: ' + cfg.instancePath)
+    }
     const updates = new Set<(frame: number) => void>()
     const api: ThreeAdapterApi = {
       scene,
       camera,
       renderer,
       material(token, options) {
+        ensureLive()
         // 未知 token 直接返回 null：不回落主题色，避免「写错 token 也能出图」
         if (typeof token !== 'string' || token.length === 0) return null
         const color = cfg.tokens?.[token]
@@ -634,7 +652,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         }
         if (options && options.map !== undefined) {
           // 贴图槽只接受受控加载器返回的对象；空值不静默当「无贴图」
-          if (!options.map || typeof options.map !== 'object') return null
+          if (textures.get(options.map) !== 'albedo') return null
           params.map = options.map
         }
         const Ctor =
@@ -652,37 +670,67 @@ export function installThreeRuntime(win: ThreeHostWindow): {
                 map: options.map ? 1 : 0
               })
           )
-        return new Ctor(params)
+        const material = new Ctor(params)
+        owned.add(material)
+        return material
       },
-      planarReflection: mirrors.register,
+      entityGroup(spec) {
+        ensureLive()
+        entities.register(spec)
+      },
+      planarReflection(spec) {
+        ensureLive()
+        mirrors.register(spec)
+      },
       shader(spec, theme = cfg.tokens) {
-        let mirrored = false
-        const binding = bindShader(spec, {
-          instance: cfg.instancePath,
-          token: (key) => (Object.hasOwn(theme, key) ? theme[key] : undefined),
-          color: (hex) => new THREE.Color(hex),
-          camera,
-          owns: (t) => textures.has(t),
-          resource: (id, source) => {
-            mirrored = true
-            return mirrors.resource(id, source)
+        ensureLive()
+        const reader = {}
+        function release() {
+          mirrors.release(reader)
+          entities.release(reader)
+        }
+        try {
+          let mirrored = false
+          const binding = bindShader(spec, {
+            instance: cfg.instancePath,
+            token: (key) => (Object.hasOwn(theme, key) ? theme[key] : undefined),
+            color: (hex) => new THREE.Color(hex),
+            camera,
+            owns: (t) => textures.has(t),
+            entity: (id) => entities.acquire(id, reader),
+            resource: (id, source) => {
+              mirrored = true
+              return mirrors.resource(id, source, reader)
+            }
+          })
+          const shader = new THREE.ShaderMaterial({
+            uniforms: binding.uniforms,
+            vertexShader: spec.vertex ?? SHADER_DEFAULT_VERT,
+            fragmentShader: spec.fragment
+          })
+          bindings.add(binding)
+          shaders.add(shader)
+          if (mirrored) mirrors.readers.add(shader)
+          win.console.info(
+            '__renderSdk:shader ' +
+              JSON.stringify({ instance: cfg.instancePath, uniforms: Object.keys(binding.uniforms).sort() })
+          )
+          const onDispose = () => {
+            bindings.delete(binding)
+            shaders.delete(shader)
+            mirrors.readers.delete(shader)
+            release()
+            ;(shader as any).removeEventListener('dispose', onDispose)
           }
-        })
-        const shader = new THREE.ShaderMaterial({
-          uniforms: binding.uniforms,
-          vertexShader: spec.vertex ?? SHADER_DEFAULT_VERT,
-          fragmentShader: spec.fragment
-        })
-        bindings.push(binding)
-        shaders.add(shader)
-        if (mirrored) mirrors.readers.add(shader)
-        win.console.info(
-          '__renderSdk:shader ' +
-            JSON.stringify({ instance: cfg.instancePath, uniforms: Object.keys(binding.uniforms).sort() })
-        )
-        return shader
+          ;(shader as any).addEventListener?.('dispose', onDispose)
+          return shader
+        } catch (error) {
+          release()
+          throw error
+        }
       },
       light(kind) {
+        ensureLive()
         if (!KNOWN_LIGHT_KINDS.has(kind)) return null
         if (lights[kind]) return lights[kind]
         const spec = (cfg.light as Record<string, { intensity: number; color: string } | undefined>)[kind]
@@ -695,6 +743,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
           return l
         }
         const l = new THREE.DirectionalLight(color, intensity)
+        owned.add(l)
         const pos = kind === 'key' ? [3, 4, 5] : [-4, 2, -3]
         l.position.set(pos[0] as number, pos[1] as number, pos[2] as number)
         l.castShadow = kind === 'key' && cfg.shadows.enabled
@@ -721,7 +770,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
             ? { aperture: dof.aperture, focus: dof.focus, range: dof.range }
             : { aperture: 0, focus: 0, range: 0 }
         // 观测：后处理链生效档位与趟数（不参与裁决）
-        return { passes: cfg.post.enabled ? POST_PASS_COUNT : 1, dof: dof ? 1 : 0, enabled: cfg.post.enabled ? 1 : 0 }
+        return { passes, dof: dof ? 1 : 0, enabled: cfg.post.enabled ? 1 : 0 }
       },
       /**
        * 三维盒体附件：组件给**显式世界盒**，运行时按实例的声明相机算切片投影。
@@ -729,6 +778,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
        * 相机轨移动时体积切片**不跟随**（挂载期算一次，边界写在这里，不静默跟随）。
        */
       attachBoxEffects(spec: BoxEffectSpec) {
+        ensureLive()
         const cam = camera as unknown as { position: { z: number }; fov: number; far: number; near: number }
         const eyeZ = Number(cam.position?.z)
         const far = Number(cam.far)
@@ -756,17 +806,31 @@ export function installThreeRuntime(win: ThreeHostWindow): {
           far
         })
         scene.add(attached.object)
-        return attached
+        const handle = {
+          object: attached.object,
+          dispose() {
+            if (owned.delete(handle)) attached.dispose()
+          }
+        }
+        owned.add(handle)
+        return handle
       },
       /**
        * 受控矢量原子层：声明 → 受控原子 → 受控栅格表面（SVG 光栅化）→ 可信纹理。
        * 走的是既有 vector surface 通道，不另写 SVG→three 几何转换器。
        */
       async vectorLayer(spec, clock) {
+        ensureLive()
         const layer = await threeVectorLayer(
           THREE as never,
           prepareVector(spec, (token) => cfg.tokens?.[token] ?? null, clock)
         )
+        try {
+          ensureLive()
+        } catch (error) {
+          layer.dispose()
+          throw error
+        }
         const scale = spec.scale ?? 1
         const object = layer.object as {
           scale?: { set(x: number, y: number, z: number): void }
@@ -776,28 +840,56 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         if (spec.position) object.position?.set(spec.position[0], spec.position[1], spec.position[2])
         scene.add(layer.object)
         if (layer.update) updates.add(layer.update)
-        return {
+        const handle = {
           object: layer.object,
           dispose() {
+            if (!owned.delete(handle)) return
             if (layer.update) updates.delete(layer.update)
             scene.remove?.(layer.object)
             layer.dispose()
           }
         }
+        owned.add(handle)
+        return handle
       },
       loadModel(url) {
+        ensureLive()
         return track(
           new Promise((resolve, reject) => {
             new THREE.GLTFLoader().load(
               url,
-              (gltf: { scene: unknown; animations?: unknown[] }) => resolve(gltf),
+              (gltf: { scene: any; animations?: unknown[] }) => {
+                const resources = new Set<any>()
+                gltf.scene?.traverse?.((o: any) => {
+                  if (o.geometry) resources.add(o.geometry)
+                  for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+                    if (!m) continue
+                    resources.add(m)
+                    for (const v of Object.values(m)) if ((v as any)?.isTexture) resources.add(v)
+                  }
+                })
+                if (disposed || gl?.isContextLost()) {
+                  reject(loadError('model', url, 'context disposed'))
+                  cleanup(
+                    win.console,
+                    cfg.instancePath,
+                    [...resources].map((r) => () => r.dispose())
+                  )
+                } else {
+                  for (const resource of resources) owned.add(resource)
+                  resolve(gltf)
+                }
+              },
               undefined,
               (err: unknown) => reject(loadError('model', url, err))
             )
           })
         )
       },
-      loadTexture(url, channel) {
+      loadTexture(url, channel = 'albedo') {
+        ensureLive()
+        if (!['albedo', 'emissive', 'normal', 'roughness', 'metalness'].includes(channel))
+          throw new Error('E_TEXTURE_ROLE: ' + channel)
         return track(
           new Promise((resolve, reject) => {
             new THREE.TextureLoader().load(
@@ -807,7 +899,12 @@ export function installThreeRuntime(win: ThreeHostWindow): {
                 tex.colorSpace =
                   channel === 'albedo' || channel === 'emissive' ? THREE.SRGBColorSpace : THREE.NoColorSpace
                 tex.needsUpdate = true
-                textures.add(tex)
+                if (disposed || gl?.isContextLost()) {
+                  reject(loadError('texture', url, 'context disposed'))
+                  tex.dispose()
+                  return
+                }
+                textures.set(tex, channel)
                 resolve(tex)
               },
               undefined,
@@ -817,18 +914,27 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         )
       },
       setEnvironment(url) {
+        ensureLive()
         return track(
           new Promise((resolve, reject) => {
             new THREE.HDRLoader().load(
               url,
               (tex: any) => {
-                tex.mapping = THREE.EquirectangularReflectionMapping
-                const pmrem = new THREE.PMREMGenerator(renderer)
-                const env = pmrem.fromEquirectangular(tex).texture
-                pmrem.dispose()
-                ;(scene as { environment?: unknown }).environment = env
-                tex.dispose()
-                resolve(env)
+                let pmrem
+                try {
+                  ensureLive()
+                  tex.mapping = THREE.EquirectangularReflectionMapping
+                  pmrem = new THREE.PMREMGenerator(renderer)
+                  const env = pmrem.fromEquirectangular(tex)
+                  owned.add(env)
+                  ;(scene as { environment?: unknown }).environment = env.texture
+                  resolve(env.texture)
+                } catch (error) {
+                  reject(loadError('environment', url, error))
+                } finally {
+                  pmrem?.dispose()
+                  tex.dispose()
+                }
               },
               undefined,
               (err: unknown) => reject(loadError('environment', url, err))
@@ -837,32 +943,38 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         )
       },
       render(f = 0, absolute = f, fps = Number.NaN) {
-        if (disposed || gl?.isContextLost()) throw new Error('E_GRAPHICS_CONTEXT_LOST: ' + cfg.instancePath)
+        ensureLive()
         for (const update of updates) update(f)
         for (const binding of bindings) binding.update(f, absolute, fps)
+        entities.update(absolute)
         mirrors.render()
         if (cfg.post.enabled) {
-          compositeUniforms.uFrame!.value = f
-          compositeUniforms.uNear!.value = (camera as any).near
-          compositeUniforms.uFar!.value = (camera as any).far
-          // 趟 0：场景 → 场景 target（全分辨率）
-          renderer.setRenderTarget(target)
-          renderer.render(scene, camera)
-          // 趟 1：亮度提取（全分辨率 → 半分辨率 A）
-          renderer.setRenderTarget(bloomA)
-          renderer.render(brightScene, quadCamera)
-          // 趟 2：横向模糊（A → B）
-          blurUniforms.uScene!.value = bloomA.texture
-          ;(blurUniforms.uDir!.value as { set(x: number, y: number): void }).set(halfTexel.x, 0)
-          renderer.setRenderTarget(bloomB)
-          renderer.render(blurScene, quadCamera)
-          // 趟 3：纵向模糊（B → A）
-          blurUniforms.uScene!.value = bloomB.texture
-          ;(blurUniforms.uDir!.value as { set(x: number, y: number): void }).set(0, halfTexel.y)
-          renderer.setRenderTarget(bloomA)
-          renderer.render(blurScene, quadCamera)
+          try {
+            compositeUniforms.uFrame!.value = f
+            compositeUniforms.uNear!.value = (camera as any).near
+            compositeUniforms.uFar!.value = (camera as any).far
+            // 趟 0：场景 → 场景 target（全分辨率）
+            selectTarget(target, 'main')
+            renderer.render(scene, camera)
+            if (bloom) {
+              // 趟 1：亮度提取（全分辨率 → 半分辨率 A）
+              selectTarget(bloomA, 'bloom-a')
+              renderer.render(brightScene, quadCamera)
+              // 趟 2：横向模糊（A → B）
+              blurUniforms.uScene!.value = bloomA.texture
+              ;(blurUniforms.uDir!.value as { set(x: number, y: number): void }).set(halfTexel.x, 0)
+              selectTarget(bloomB, 'bloom-b')
+              renderer.render(blurScene, quadCamera)
+              // 趟 3：纵向模糊（B → A）
+              blurUniforms.uScene!.value = bloomB.texture
+              ;(blurUniforms.uDir!.value as { set(x: number, y: number): void }).set(0, halfTexel.y)
+              selectTarget(bloomA, 'bloom-a')
+              renderer.render(blurScene, quadCamera)
+            }
+          } finally {
+            renderer.setRenderTarget(null)
+          }
           // 趟 4：合成 → 屏幕（屏幕永远是最后一次目标）
-          renderer.setRenderTarget(null)
           renderer.render(compositeScene, quadCamera)
         } else {
           renderer.setRenderTarget(null)
@@ -873,24 +985,28 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       dispose() {
         if (disposed) return
         disposed = true
-        bindings.length = 0
+        bindings.clear()
         updates.clear()
         const resources: any[] = [
           mirrors,
+          entities,
           target,
           bloomA,
           bloomB,
           lutTexture,
           quadGeo,
-          ...textures,
+          ...owned,
+          ...textures.keys(),
           ...shaders,
-          renderer
+          renderer,
+          { dispose: () => canvas.remove?.() }
         ]
         cleanup(
           win.console,
           cfg.instancePath,
           resources.map((r) => () => r?.dispose?.())
         )
+        owned.clear()
         textures.clear()
         shaders.clear()
       }

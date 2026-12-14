@@ -1,4 +1,5 @@
 import test from 'node:test'
+import * as T from 'three'
 import assert from 'node:assert/strict'
 import { installThreeRuntime, threeConfigFor } from '@framegantry/compiler'
 
@@ -164,6 +165,11 @@ function fakeThree() {
     Mesh,
     WebGLRenderTarget: Target,
     DepthTexture,
+    TextureLoader: class {
+      load(url: string, ready: (texture: unknown) => void) {
+        ready({ name: url })
+      }
+    },
     ShaderMaterial: ShaderMat,
     PCFShadowMap: 1,
     Vector2
@@ -264,6 +270,33 @@ test('UT-THREE-01 threeConfigFor 从主题 token 取相机/阴影/后处理参�
   assert.equal(c.light.fill.color, '#7fb3ff')
 })
 
+test('上下文丢失或主阶段附件不完整时明确拒绝，修复后另建实例重新检查尺寸', () => {
+  for (const width of [320, 640]) {
+    const { win, THREE } = fakeWindow()
+    let lost = false,
+      complete = false
+    Object.assign(THREE.WebGLRenderer.prototype, {
+      getContext: () => ({
+        getExtension: () => null,
+        getParameter: () => '',
+        isContextLost: () => lost,
+        FRAMEBUFFER_COMPLETE: 2,
+        checkFramebufferStatus: () => (complete ? 2 : 1)
+      })
+    })
+    const api = installThreeRuntime(win as never).create({ appendChild() {} }, { ...cfg(), width })
+    assert.equal(THREE.calls.targets[0]!.w, width)
+    assert.throws(() => api.render(0), { code: 'E_GRAPHICS_FRAMEBUFFER' })
+    assert.equal(THREE.calls.setRenderTarget.at(-1), null)
+    complete = true
+    api.render(1)
+    lost = true
+    assert.throws(() => api.render(2), /E_GRAPHICS_CONTEXT_LOST/)
+    assert.equal(win.__renderSdk.renderCounts[cfg().instancePath], 1)
+    api.dispose()
+  }
+})
+
 test('按效果需求分配主视角深度，景深和接触遮蔽共享一份，直渲不分配', () => {
   for (const enabled of [true, false])
     for (const occlusion of [0, 0.5])
@@ -345,7 +378,7 @@ test('UT-THREE-05 post 开关决定是否走多趟链，且屏幕始终是最后
 })
 
 // 标准材质档的可选参数（清漆/透射/IOR/自发光/贴图槽）
-test('UT-THREE-10 标准材质档：未登记可选 token 保持标准材质，登记后升级物理材质并接受受控贴图与自发光', () => {
+test('UT-THREE-10 标准材质档：未登记可选 token 保持标准材质，登记后升级物理材质并接受受控贴图与自发光', async () => {
   const plain = fakeWindow()
   const apiPlain = installThreeRuntime(plain.win as never).create({ appendChild() {} } as never, cfg())
   const base = apiPlain.material('color.accent') as { kind: string; params: Record<string, unknown> } | null
@@ -359,8 +392,9 @@ test('UT-THREE-10 标准材质档：未登记可选 token 保持标准材质，�
     tokens: { ...cfg().tokens, 'material.glow': '#ff8800' },
     material: { ...cfg().material, clearcoat: 0.8, transmission: 0.4, ior: 1.45 }
   })
+  const tex = await api.loadTexture('tex', 'albedo')
   const m = api.material('color.accent', {
-    map: { name: 'tex' },
+    map: tex,
     emissive: 'material.glow'
   }) as { kind: string; params: Record<string, unknown> } | null
   assert.ok(m)
@@ -368,7 +402,10 @@ test('UT-THREE-10 标准材质档：未登记可选 token 保持标准材质，�
   assert.equal(m.params.clearcoat, 0.8)
   assert.equal(m.params.transmission, 0.4)
   assert.equal(m.params.ior, 1.45)
-  assert.deepEqual(m.params.map, { name: 'tex' })
+  assert.equal(m.params.map, tex)
+  assert.equal(apiPlain.material('color.accent', { map: tex }), null)
+  assert.equal(api.material('color.accent', { map: await api.loadTexture('n', 'normal') }), null)
+  assert.throws(() => api.loadTexture('tex', 'bad' as never), /E_TEXTURE_ROLE/)
   assert.equal((m.params.emissive as { hex: string }).hex, '#ff8800')
   // 未知自发光 token / 非受控贴图：拒绝，不回落
   assert.equal(api.material('color.accent', { emissive: 'color.nope' }), null)
@@ -467,4 +504,133 @@ test('UT-THREE-09 景深档：未登记不建深度纹理，登记后建深度�
   assert.ok(firstDof.o && firstDof.o.depthTexture, 'dof tier allocates a depth texture')
   assert.deepEqual(api.post('dof'), { aperture: 0.7, focus: 5, range: 2 })
   assert.deepEqual(api.post('pipeline'), { passes: 5, dof: 1, enabled: 1 })
+})
+
+test('关泛光时仅保留主目标和合成，深度只按实际使用分配，异常恢复屏幕目标', () => {
+  for (const occlusion of [0, 0.4]) {
+    const { win, THREE } = fakeWindow()
+    const api = installThreeRuntime(win as never).create(
+      { appendChild() {} },
+      {
+        ...cfg(),
+        post: {
+          ...cfg().post,
+          bloom: { strength: 0, threshold: 1 },
+          occlusion,
+          dof: { aperture: 0, focus: 1, range: 1 }
+        }
+      }
+    )
+    assert.equal(THREE.calls.targets.length, 1)
+    assert.equal(!!(THREE.calls.targets[0]!.o as any)?.depthTexture, !!occlusion)
+    api.render(0)
+    assert.deepEqual(api.post('pipeline'), { passes: 2, dof: 0, enabled: 1 })
+    assert.equal(THREE.calls.render, 2)
+    ;(api.renderer as any).render = () => {
+      throw Error('draw failed')
+    }
+    assert.throws(() => api.render(1), /draw failed/)
+    assert.equal(THREE.calls.setRenderTarget.at(-1), null)
+    assert.equal(win.__renderSdk.renderCounts[cfg().instancePath], 1)
+  }
+})
+
+test('同组读取共用浮点纹理，按实体 ID 和世界变换生成，空组、隐藏、释放和跨实例引用可区分', () => {
+  const { win } = fakeWindow()
+  Object.assign(win.THREE, {
+    Scene: T.Scene,
+    Mesh: T.Mesh,
+    PlaneGeometry: T.PlaneGeometry,
+    DataTexture: T.DataTexture,
+    FloatType: T.FloatType,
+    ShaderMaterial: T.ShaderMaterial
+  })
+  const api = installThreeRuntime(win as never).create({ appendChild() {} }, cfg())
+  const scene = api.scene as InstanceType<typeof T.Scene>
+  const a = new T.Object3D(),
+    b = new T.Object3D(),
+    parent = new T.Group()
+  scene.add(parent, b)
+  parent.add(a)
+  parent.position.x = 4
+  a.position.set(1, 2, 3)
+  api.entityGroup({
+    id: 'group',
+    entities: [
+      { id: 'b', object: b },
+      { id: 'a', object: a }
+    ]
+  })
+  api.entityGroup({ id: 'empty', entities: [] })
+  assert.throws(() => api.entityGroup({ id: 'group', entities: [] }), /duplicate group/)
+  assert.throws(
+    () =>
+      api.entityGroup({
+        id: 'repeat',
+        entities: [
+          { id: 'a', object: a },
+          { id: 'a', object: b }
+        ]
+      }),
+    /duplicate entity/
+  )
+  const shader = (group: string) =>
+    api.shader({
+      fragment: 'void main(){}',
+      uniforms: { uActors: { source: 'entity.data', type: 'sampler2D', group } }
+    }) as InstanceType<typeof T.ShaderMaterial>
+  assert.throws(() => shader('missing'), /uActors.*missing/)
+  const one = shader('group'),
+    two = shader('group'),
+    empty = shader('empty')
+  const tex = one.uniforms.uActors!.value
+  assert.equal(tex, two.uniforms.uActors!.value)
+  const version = tex.version
+  api.render(1)
+  assert.deepEqual([...tex.image.data], [5, 2, 3, 1, 0, 0, 0, 1])
+  assert.deepEqual([...empty.uniforms.uActors!.value.image.data], [0, 0, 0, 0])
+  assert.equal(tex.version, version + 1)
+  parent.visible = false
+  a.position.x = 2
+  api.render(0.5)
+  assert.deepEqual([...tex.image.data], [6, 2, 3, 0, 0, 0, 0, 1])
+  a.position.x = Infinity
+  assert.throws(() => api.render(1, 44), /invalid world position at frame 44/)
+  let disposed = 0
+  tex.addEventListener('dispose', () => disposed++)
+  one.dispose()
+  assert.equal(disposed, 0)
+  two.dispose()
+  assert.equal(disposed, 1)
+  api.render(3)
+  new T.Scene().add(b)
+  shader('group')
+  a.position.x = 0
+  assert.throws(() => api.render(4, 40), /group b outside instance scene at frame 40/)
+  api.dispose()
+  assert.equal(disposed, 1)
+  assert.throws(() => shader('empty'), /CONTEXT_LOST/)
+})
+
+test('实例释放后晚到的贴图被回收，不能写回材质或进入后续实例', async () => {
+  const { win } = fakeWindow()
+  let loaded!: (tex: unknown) => void
+  Object.assign(win.THREE, {
+    TextureLoader: class {
+      load(_url: string, fn: (t: unknown) => void) {
+        loaded = fn
+      }
+    }
+  })
+  const api = installThreeRuntime(win as never).create({ appendChild() {} }, cfg())
+  const pending = api.loadTexture('late', 'albedo')
+  api.dispose()
+  let released = 0
+  loaded({
+    dispose() {
+      released++
+    }
+  })
+  await assert.rejects(pending, /context disposed/)
+  assert.equal(released, 1)
 })

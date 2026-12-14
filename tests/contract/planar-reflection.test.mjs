@@ -19,14 +19,26 @@ test('真实水面倒影跟随场景移动、隐藏、入水与倒序定位，�
   const cfg={instancePath:'pool',width:144,height:120,material:{},camera:{position:[0,3,7],lookAt:[0,0,0],fov:50,near:0.1,far:100},shadows:{enabled:false},clearColor:'#000000',post:{enabled,bloom:{threshold:1,strength:0},vignette:0,grain:0,dof:null}}
   const api=installThreeRuntime({document,console,THREE:T}).create(document.body,cfg)
   const model=createSceneDoc({THREE:T,graphics:api,resolveToken:k=>k.includes('intensity')?0:'#000000'})
-  const built=model.build({terrain:null,water:{level:0,size:[30,30],amplitude:0,color:'color.accent',reflection:{kind:'planar',id:'water'}},camera:{type:'fixed',position:[0,3,7],lookAt:[0,0,0],fov:50},sky:{kind:'gradient',zenith:'color.surface',horizon:'color.muted',sun:{elevation:30,azimuth:20}},entities:[],lights:[],timeline:{durationFrames:5}})
+  const contact=new T.Object3D()
+  api.scene.add(contact)
+  api.entityGroup({id:'contacts',entities:[{id:'orb',object:contact}]})
+  const built=model.build({terrain:null,water:{level:0,size:[18,18],segments:128,amplitude:0,color:'color.accent',reflection:{kind:'planar',id:'water'}},camera:{type:'fixed',position:[0,3,7],lookAt:[0,0,0],fov:50},sky:{kind:'gradient',zenith:'color.surface',horizon:'color.muted',sun:{elevation:30,azimuth:20}},entities:[],lights:[],timeline:{durationFrames:5}},{interactionGroup:'contacts'})
   api.scene.add(built.root)
   const mast=new T.Mesh(new T.BoxGeometry(1,2,1),new T.MeshBasicMaterial({color:0xff0000}))
   api.scene.add(mast)
   const renderer=api.renderer
   const gl=renderer.getContext()
+  const draw=renderer.render.bind(renderer)
+  let stages=[]
+  renderer.render=(s,c)=>{
+    const target=renderer.getRenderTarget()
+    stages.push({view:c===api.camera?'main':c.isOrthographicCamera?'composite':'mirror',target:target?.texture.uuid})
+    draw(s,c)
+  }
   const buf=new Uint8Array(144*120*4)
-  function sample(frame,x,y,visible){
+  function sample(frame,x,y,visible,contactY=2){
+    contact.position.set(x+.55,contactY,.76)
+    stages=[]
     mast.position.set(x,y,0)
     mast.visible=visible
     api.render(frame)
@@ -35,15 +47,23 @@ test('真实水面倒影跟随场景移动、隐藏、入水与倒序定位，�
     for(let i=0;i<144*50;i++){
       if(buf[i*4]>buf[i*4+1]+20){total++;sum+=i%144}
     }
-    return {total,sum}
+    let hash=0
+    for(const byte of buf)hash=(Math.imul(hash,31)+byte)>>>0
+    return {total,sum,hash,stages:[...stages]}
   }
   const results=[sample(1,-1.5,1,true),sample(2,1.5,1,true),sample(3,1.5,1,false),sample(4,1.5,-1.2,true),sample(1,-1.5,1,true)]
+  const ripple=sample(1,-1.5,1,true,0)
+  const shore=sample(1,-1.5,1,true,1)
   let failure=''
   mast.onBeforeRender=()=>{throw Error('mirror error')}
   try{api.render(0)}catch(e){failure=e.message}
   const restored=built.water.mesh.visible && renderer.getRenderTarget()===null
+  mast.onBeforeRender=()=>{}
+  built.water.mesh.material.dispose()
+  built.water.mesh.visible=false
+  const afterRelease=sample(1,-1.5,1,true)
   api.dispose()
-  return {results,failure,restored}
+  return {results,failure,restored,ripple,shore,afterRelease}
  }
  `
     },
@@ -59,11 +79,26 @@ test('真实水面倒影跟随场景移动、隐藏、入水与倒序定位，�
     const page = await browser.newPage()
     await page.addScriptTag({ content: outputFiles[0].text })
     for (const enabled of [false, true]) {
-      const { results, failure, restored } = await page.evaluate((on) => window.runReflection(on), enabled)
+      const { results, failure, restored, ripple, shore, afterRelease } = await page.evaluate(
+        (on) => window.runReflection(on),
+        enabled
+      )
       const [left, right, hidden, under, repeat] = results
       assert.ok(left.total > 50 && right.total > 50, JSON.stringify(results))
       assert.ok(left.sum / left.total < 72 && right.sum / right.total > 72)
       assert.deepEqual(repeat, left)
+      assert.deepEqual(shore, left)
+      assert.notEqual(ripple.hash, left.hash)
+      const views = enabled ? ['main', 'composite'] : ['main']
+      assert.deepEqual(
+        left.stages.map((s) => s.view),
+        ['mirror', ...views]
+      )
+      assert.deepEqual(
+        afterRelease.stages.map((s) => s.view),
+        views
+      )
+      assert.notEqual(left.stages[0].target, left.stages[1].target)
       assert.equal(hidden.total, 0)
       assert.equal(under.total, 0)
       assert.equal(failure, 'mirror error')

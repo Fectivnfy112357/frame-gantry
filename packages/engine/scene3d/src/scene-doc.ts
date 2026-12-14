@@ -570,6 +570,9 @@ export function heightFieldOf(t: TerrainSpec): HeightField {
 
 const WATER_VERT = [
   'uniform float uPhase;',
+  '#ifdef FG_CONTACTS',
+  'uniform highp sampler2D uContacts;',
+  '#endif',
   '#ifdef FG_IMPACTS',
   'uniform vec4 uImpacts[FG_IMPACTS];',
   '#endif',
@@ -594,6 +597,21 @@ const WATER_VERT = [
   '    float envelope=e.w*exp(-1.65*front*front-1.5*e.z);',
   '    h+=cos(front*11.0)*envelope;',
   '    vec2 slope=delta/max(d,0.0001)*envelope*(-11.0*sin(front*11.0)-3.3*front*cos(front*11.0));',
+  '    dhdx+=slope.x; dhdz+=slope.y;',
+  '  }',
+  '#endif',
+  '#ifdef FG_CONTACTS',
+  '  vec3 wp0=(modelMatrix*vec4(p,1.0)).xyz;',
+  '  for(int i=0;i<textureSize(uContacts,0).x;++i){',
+  '    vec4 e=texelFetch(uContacts,ivec2(i,0),0);',
+  '    float immersion=wp0.y-e.y;',
+  '    if(e.w==0.0 || immersion<0.0 || immersion>=0.5)continue;',
+  '    vec2 delta=wp0.xz-e.xz;',
+  '    float d=length(delta);',
+  '    float envelope=0.055*exp(-3.0*d*d)*(1.0-smoothstep(0.0,0.5,immersion));',
+  '    float phase=12.0*d-3.0*uPhase;',
+  '    h+=cos(phase)*envelope;',
+  '    vec2 slope=delta/max(d,0.0001)*envelope*(-12.0*sin(phase)-6.0*d*cos(phase));',
   '    dhdx+=slope.x; dhdz+=slope.y;',
   '  }',
   '#endif',
@@ -722,6 +740,7 @@ export interface BuiltScene {
 }
 
 export interface SceneBuildInput {
+  interactionGroup?: string
   impacts?: { entries: EntryEvent[]; fps: number }
   /** 模型描述名 → 模型描述文档（实体引用完整性在这里校验） */
   models?: Record<string, unknown>
@@ -842,7 +861,7 @@ export function createSceneDoc(opts: SceneBuildOptions): {
     return { ...field, mesh }
   }
 
-  function buildWater(w: WaterSpec, impacts: SceneBuildInput['impacts']): BuiltScene['water'] {
+  function buildWater(w: WaterSpec, { impacts, interactionGroup }: SceneBuildInput): BuiltScene['water'] {
     const seg = w.segments ?? 32
     const geo = new THREE.PlaneGeometry(w.size[0], w.size[1], seg, seg)
     geo.rotateX(-Math.PI / 2)
@@ -853,16 +872,23 @@ export function createSceneDoc(opts: SceneBuildOptions): {
     mesh.receiveShadow = true
     const r = w.reflection
     let mat
-    if (r) {
+    if (r || interactionGroup !== undefined) {
       const graphics = opts.graphics
-      if (!graphics) fail('E_SCENE_SHAPE', '/water/reflection', 'missing planar producer')
-      graphics.planarReflection({ id: r.id, scale: r.scale, surface: mesh, normal: [0, 1, 0] })
+      if (!graphics) fail('E_SCENE_SHAPE', '/water', 'missing shader producer')
+      if (r) graphics.planarReflection({ id: r.id, scale: r.scale, surface: mesh, normal: [0, 1, 0] })
       mat = graphics.shader({
-        vertex: WATER_VERT,
-        fragment: '#define FG_PLANAR\n' + WATER_FRAG,
+        vertex: (interactionGroup !== undefined ? '#define FG_CONTACTS\n' : '') + WATER_VERT,
+        fragment: (r ? '#define FG_PLANAR\n' : '') + WATER_FRAG,
         uniforms: {
-          uMirror: { source: 'pass.color', pass: r.id, type: 'sampler2D' },
-          uMirrorVP: { source: 'pass.viewProjection', pass: r.id, type: 'mat4' }
+          ...(interactionGroup !== undefined
+            ? { uContacts: { source: 'entity.data', group: interactionGroup, type: 'sampler2D' } }
+            : {}),
+          ...(r
+            ? {
+                uMirror: { source: 'pass.color', pass: r.id, type: 'sampler2D' },
+                uMirrorVP: { source: 'pass.viewProjection', pass: r.id, type: 'mat4' }
+              }
+            : {})
         }
       })
     } else mat = new THREE.ShaderMaterial({ vertexShader: WATER_VERT, fragmentShader: WATER_FRAG })
@@ -1173,7 +1199,9 @@ export function createSceneDoc(opts: SceneBuildOptions): {
       root.userData.sunDirection = new THREE.Vector3(p.x, p.y, p.z).normalize()
     }
 
-    const water = doc.water ? buildWater(doc.water, input.impacts) : null
+    if (!doc.water && (input.impacts || input.interactionGroup !== undefined))
+      fail('E_SCENE_SHAPE', '/water', 'water interactions require a surface')
+    const water = doc.water ? buildWater(doc.water, input) : null
     if (water) {
       root.add(water.mesh)
       const mat = water.mesh.material
