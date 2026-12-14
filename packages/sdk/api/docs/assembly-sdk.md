@@ -10,6 +10,14 @@
 - 底层调用可用 `renderArtifact`、`buildHyperframesArgv`、`loadTheme`。`inspectFilm`、`describe`、`checkDoc` 用于诊断和查询。错误类型包括 `SdkError`、`RefuseError`、`InternalError` 和 `QualityError`。
 - 退出码 0 表示帮助或体检完成，10 表示阻断，11 表示拒绝装配，12 表示不可标合格，13 表示成片不可解码，20 表示用法错误。
 
+## 硬件与分段捕获
+
+WebGL 任务默认使用浏览器硬件渲染。宿主回落到软件、渲染器冲突或无法确认所需设备时抛出 `E_CAPTURE_GRAPHICS`。查看产物目录内的宿主日志、`__renderSdk:graphics` 和实际启动行。纯 DOM 不要求创建 WebGL 上下文。
+
+`framegantry render --assembly scene.json --segment-frames 120 --resume --total-timeout-ms 300000 --stall-gap-ms 45000 --out out/film --json` 按可用边界分段。SDK 的 `runAssembly` 对应选项为 `segmentFrames`、`resume`、`totalTimeoutMs`、`stallGapMs`。数值必须是正安全整数。只有多段任务可以请求续渲。复用同一输出目录且指定续渲时，`reusedSegments` 返回实际复用的段号。未设置续渲时重新捕获。
+
+总预算由所有捕获共享，排队计入总时限。停滞时限只核对各进程实际执行中的进展。进程异常时读取 `E_ASSEMBLY_CAPTURE` 携带的 `exitCode`、`signal`、`killed`、`segment` 与 `logPath`。未启动的进程没有退出状态。
+
 ## 生成人物静帧
 
 Node 的 `illustrate(design)` 同步返回 PNG 字节。独立静帧无需装配文档，也不生成视频检查结论。

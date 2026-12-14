@@ -3,7 +3,7 @@
 ## 确定时间和环境
 
 - 取帧以 `fps` 和绝对帧为基准。局部帧等于绝对帧减实例起点。镜头声明的闭区间和编译后实例的半开区间不能混用。
-- [启动参数构造器](../../packages/engine/runtime/src/argv.ts) 负责把帧区间转换成宿主接受的时间值，固定严格模式和截图路径。分段与子帧采样都从这里构建参数。
+- [启动参数构造器](../../packages/engine/runtime/src/argv.ts) 负责把帧区间转换成宿主接受的时间值，固定严格模式、硬件浏览器参数 `--browser-gpu` 和截图路径。分段与子帧采样都从这里构建参数。
 - [浏览器选择](../../packages/engine/runtime/src/chrome-lock.ts) 按 `HYPERFRAMES_BROWSER_PATH`、`PRODUCER_HEADLESS_SHELL_PATH`、`PUPPETEER_EXECUTABLE_PATH` 的顺序处理路径。检查最终选中的版本与宿主日志，避免探针和实际捕获使用不同环境。
 - 多 worker 对照需要显式允许 `--env-drift`。声明环境偏离后不得沿用基准环境的合格结论。
 
@@ -11,7 +11,7 @@
 
 [分段规划](../../packages/engine/runtime/src/segments.ts) 检查边界、顺序、覆盖与切点。[捕获执行器](../../packages/engine/runtime/src/render-segments.ts) 用绝对帧调度，逐段记录证据。续渲前核对 [捕获凭据](../../packages/engine/runtime/src/credential.ts) 和盘上帧。即便帧数相同，页面摘要或分层集合改变也不能复用。
 
-保留每段的日志来源。复用帧但没有原日志时，不得把缺少错误记录解释为本次没有发生错误。静默检测同时观察落盘帧与宿主进度。等待渲染锁与渲染中停滞应分开诊断。
+分段独立记录退出码、信号、主帧摘要、各层证据、日志摘要与运行环境。仅当宿主正常退出且出帧齐全才写入完成凭据。复用时预探测当前浏览器和设备，与实际捕获记录逐段核对。缺失日志、内容改变或设备不同都需要重新捕获。静默检测同时观察落盘帧与宿主进度。等待渲染锁与渲染中停滞应分开诊断。
 
 ## 如何比较两次运行
 

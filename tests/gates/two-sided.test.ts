@@ -115,7 +115,7 @@ function workDirWithSeed(name: string, html?: string, files: Record<string, stri
 
 const manifestOf = (over: Partial<ComponentManifest> = {}): ComponentManifest =>
   ({
-    manifestVersion: '1.0.0',
+    manifestVersion: '1.2.0',
     id: 'shot.x',
     version: '1.0.0',
     granularity: 'shot',
