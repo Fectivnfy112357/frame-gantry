@@ -14,6 +14,7 @@
 
 ## 引擎架构
 
+- [领域求解的目标目录](architecture/domain-solvers.md#目标目录) 对照[现有文件与目标模块](architecture/domain-solvers.md#现有代码怎样拆)，按[修改入口](architecture/domain-solvers.md#按需求定位改动入口)追踪组件、计算与渲染之间的数据流。
 - [从装配文档到成片](architecture/rendering.md) 解释数据流和模块边界。
 - [按职责查找代码](architecture/packages.md) 对应工作区中的包和工具。
 - [工具链与选型边界](architecture/toolchain.md) 说明各依赖的用途与升级风险。
