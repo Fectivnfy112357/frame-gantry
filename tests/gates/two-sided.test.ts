@@ -1061,7 +1061,9 @@ for (const [name, fields, rule] of [
 const instance = () => fx('component-integrity/must-pass/ok.json').components[0]
 const manifests = (changes: Partial<ComponentManifest> = {}) => new Map([['shot.x@1.0.0', manifestOf(changes)]])
 for (const [name, spec, value, rule] of [
-  ['GT-G02-02 必填空缺', { type: 'text' }, null, 'REQUIRED'],
+  ['GT-G02-02 必填空缺', { type: 'text' }, undefined, 'REQUIRED'],
+  ['必填文本显式写 null 时报告类型错误', { type: 'text' }, null, 'TYPE'],
+  ['必填文本允许空字符串', { type: 'text' }, '', 'OK'],
   ['GT-G02-03 序列溢出', { type: 'series', maxItems: 1 }, [1, 2], 'MAXITEMS'],
   ['GT-G02-04 非文本', { type: 'text' }, 1, 'TYPE'],
   ['GT-G02-05 超出区间', { type: 'number', range: [1, 3] }, 4, 'RANGE'],
@@ -1081,7 +1083,7 @@ for (const [name, spec, value, rule] of [
         manifestSet: manifests({
           inputs: [{ name: 'x', required: true, ...structuredClone(spec) }] as ComponentManifest['inputs']
         }),
-        slotsByPath: { a: { x: nested ? 'ok' : value }, 'a/b': { x: value } }
+        slotsByPath: { a: value === undefined ? {} : { x: nested ? 'ok' : value }, 'a/b': { x: value } }
       }
     },
     'G2/SLOT-' + rule,
