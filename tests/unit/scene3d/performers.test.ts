@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import { createScenery } from '../../../packages/engine/scene3d/src/scenery.ts'
-import { createPerformers } from '../../../packages/engine/scene3d/src/performers.ts'
+import { createPerformers, groundCast, type GroundActor } from '../../../packages/engine/scene3d/src/performers.ts'
 import type { Vec3 } from '../../../packages/engine/scene3d/src/model-doc.ts'
 
 const { performers } = createPerformers(T, createScenery(T))
@@ -115,4 +115,59 @@ test('群体按共享材质与几何实例化，显式种子在逐帧与随机�
   assert.ok(meshes.length < 24)
   assert.ok(meshes.reduce((n, o) => n + o.count, 0) > 300)
   assert.throws(() => performers({ ...cast, spectators: [{ ...row, count: -1 }] }), /E_CAST_ROW/)
+})
+
+test('对角栈道上组间留空、伙伴相向，双向步行不超出横向和纵向边界', () => {
+  const row = {
+    from: [-2, 1, -1] as Vec3,
+    to: [16, 1, 23] as Vec3,
+    count: 18,
+    walk: 0.38,
+    facing: Math.atan2(-0.8, 0.6)
+  }
+  let group: any
+  let records: GroundActor[] = []
+  const build = createPerformers(T, {
+    crowd(actors) {
+      records = actors
+      group = groundCast(T, actors)
+      return group
+    }
+  }).performers
+  const cast = build({ ...spec, spectators: [{ ...row, spread: 0.38 }] })
+  assert.equal(records.length, row.count)
+  assert.ok(records.some((a) => a.bottoms !== a.outfit))
+  assert.ok(records.some((a) => a.path && a.path[1]![0] < 0))
+  assert.ok(records.some((a) => a.path && a.path[1]![0] > 0))
+  assert.ok(
+    records.some((a, i) => a.facing! > row.facing + 0.9 && (records[i + 1]?.facing ?? row.facing) < row.facing - 0.9)
+  )
+  const origin = new T.Vector3(...row.from)
+  const lateral = () =>
+    group.root.children.map((g: any) =>
+      g.position
+        .clone()
+        .sub(origin)
+        .dot(new T.Vector3(-0.8, 0, 0.6))
+    )
+  const offsets = lateral()
+  assert.ok(Math.max(...offsets) - Math.min(...offsets) > 0.35)
+  for (const f of [0, 71, 9, 43, 18]) {
+    cast.setFrame(f)
+    const distances = group.root.children.map((g: any) =>
+      g.position
+        .clone()
+        .sub(origin)
+        .dot(new T.Vector3(0.6, 0, 0.8))
+    )
+    for (const [i, offset] of lateral().entries()) {
+      assert.ok(Math.abs(offset) <= 0.38)
+      assert.ok(Math.abs(offset - offsets[i]) < 1e-6)
+      assert.ok(distances[i] >= 0 && distances[i] <= 30)
+      if (i) assert.ok(distances[i] - distances[i - 1] > 0.63)
+    }
+  }
+  build({ ...spec, spectators: [row] })
+  assert.ok(lateral().every((v: number) => Math.abs(v) < 1e-6))
+  assert.throws(() => build({ ...spec, spectators: [{ ...row, spread: -1 }] }), /E_CAST_ROW/)
 })

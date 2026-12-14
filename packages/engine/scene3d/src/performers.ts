@@ -8,6 +8,7 @@ export interface GroundActor extends Appearance {
   path?: Vec3[]
   facing?: number
   speed?: number
+  bottoms?: any
 }
 interface Athlete {
   id: string
@@ -25,7 +26,15 @@ interface Cast {
   hair: any
   trim: any
   outfits: any[]
-  spectators?: Array<{ from: Vec3; to: Vec3; count: number; facing: number; walk?: number; sit?: boolean }>
+  spectators?: Array<{
+    from: Vec3
+    to: Vec3
+    count: number
+    facing: number
+    walk?: number
+    sit?: boolean
+    spread?: number
+  }>
   swimmers?: Array<Athlete & { from: Vec3; to: Vec3; stroke?: 'breast' | 'crawl' }>
   dives?: Array<Athlete & { launch: Vec3; velocity: Vec3; takeoff: number }>
 }
@@ -53,17 +62,30 @@ function seeded(seed: number) {
 function anatomy(T: any) {
   const sphere = new T.SphereGeometry(1, 8, 5)
   const face = new T.SphereGeometry(1, 12, 8)
+  const band = new T.CylinderGeometry(1, 0.96, 1, 10)
   const taper = new T.CylinderGeometry(1, 0.68, 1, 10)
-  return function body({ height, skin, hair = skin, outfit, trim = outfit, seed }: Appearance) {
+  return function body({
+    height,
+    skin,
+    hair = skin,
+    outfit,
+    trim = outfit,
+    seed,
+    bottoms
+  }: Appearance & { bottoms?: any }) {
     if (!(
       Number.isFinite(height) &&
       height > 0 &&
       Number.isSafeInteger(seed) &&
-      [skin, hair, outfit, trim].every((m) => m?.isMaterial)
+      [skin, hair, outfit, trim, bottoms ?? outfit].every((m) => m?.isMaterial)
     ))
       throw new Error('E_ACTOR_INPUT')
     const rand = seeded(seed)
-    const width = 0.91 + rand() * 0.18
+    const width = 0.86 + rand() * 0.28
+    const pants = bottoms ?? outfit
+    const long = bottoms && rand() < 0.38
+    const sleeves = bottoms && rand() < 0.48
+    const stripe = bottoms && rand() < 0.34
     const scale = height / upright
     function joint(parent: any, x = 0, y = 0, z = 0) {
       const node = new T.Group()
@@ -83,36 +105,57 @@ function anatomy(T: any) {
     root.scale.set(scale * width, scale, scale)
     const pelvis = joint(root),
       chest = joint(pelvis)
-    part(pelvis, outfit, [0, 0.013, 0], [0.169, 0.125, 0.122])
+    part(pelvis, pants, [0, 0.013, 0], [0.169, 0.125, 0.122])
     part(chest, outfit, [0, 0.227, 0], [0.197, 0.425, 0.126], taper)
     part(chest, outfit, [0, 0.426, 0], [0.225, 0.087, 0.124])
     part(chest, trim, [0, 0.086, 0], [0.157, 0.023, 0.112], taper)
+    if (stripe) {
+      for (const y of [0.224, 0.33]) {
+        const width = 0.14 + 0.14 * y
+        part(chest, trim, [0, y, 0], [width, 0.047, width * 0.65], band)
+      }
+    }
     part(chest, skin, [0, 0.521, 0], [0.066, 0.11, 0.067])
     const head = joint(chest, 0, 0.55, 0.008)
     part(head, skin, [0, 0.123, 0.012], [0.103, 0.144, 0.113], face)
     part(head, skin, [0, 0.105, 0.12], [0.021, 0.029, 0.027])
     part(head, hair, [0, 0.193, -0.007], [0.112, 0.099, 0.127], face)
     part(head, hair, [0, 0.133, -0.072], [0.093, 0.104, 0.061])
-    if (rand() < 0.24) part(head, hair, [0, 0.178, -0.133], [0.065, 0.061, 0.06])
+    if (bottoms && rand() < 0.24) {
+      part(head, trim, [0, 0.232, 0], [0.127, 0.074, 0.143])
+      part(head, trim, [0, 0.204, 0.02], [0.163, 0.022, 0.18])
+    } else if (rand() < 0.24) part(head, hair, [0, 0.178, -0.133], [0.065, 0.061, 0.06])
     const sides = [-1, 1].map((side) => {
       part(head, skin, [side * 0.102, 0.121, 0], [0.017, 0.036, 0.023])
       part(head, hair, [side * 0.042, 0.144, 0.113], [0.017, 0.009, 0.006])
       const arm = joint(chest, side * 0.193, shoulderHeight)
       part(arm, outfit, [0, -0.042, 0], [0.079, 0.092, 0.081])
-      part(arm, skin, [0, -0.147, 0], [0.061, 0.303, 0.06], taper)
+      part(
+        arm,
+        sleeves ? outfit : skin,
+        [0, -0.147, 0],
+        [sleeves ? 0.079 : 0.061, 0.303, sleeves ? 0.083 : 0.06],
+        taper
+      )
       const elbow = joint(arm, 0, -upperArm)
       part(elbow, skin, [0, 0, 0], [0.046, 0.05, 0.048])
       part(elbow, skin, [0, -0.125, 0], [0.048, 0.26, 0.05], taper)
       part(elbow, skin, [0, -palmCenter, 0], [0.039, palmRadius, 0.029])
       const thigh = joint(pelvis, side * 0.089, 0)
-      part(thigh, outfit, [0, -0.15, 0], [0.099, 0.34, 0.103], taper)
-      part(thigh, trim, [0, -0.302, 0], [0.076, 0.023, 0.079], taper)
-      part(thigh, skin, [0, -0.364, 0], [0.07, 0.108, 0.073])
+      part(thigh, pants, [0, long ? -0.2 : -0.15, 0], [0.099, long ? 0.44 : 0.34, 0.103], taper)
+      if (!long) part(thigh, trim, [0, -0.302, 0], [0.076, 0.023, 0.079], taper)
+      part(thigh, long ? pants : skin, [0, -0.364, 0], [0.07, 0.108, 0.073])
       const knee = joint(thigh, 0, -0.411, 0)
-      part(knee, skin, [0, -0.198, 0], [0.065, 0.4, 0.065], taper)
-      part(knee, skin, [0, -0.108, -0.012], [0.067, 0.15, 0.058])
+      part(
+        knee,
+        long ? pants : skin,
+        [0, -0.198, 0],
+        [long ? 0.082 : 0.065, 0.4, long ? 0.085 : 0.065],
+        long ? band : taper
+      )
+      if (!long) part(knee, skin, [0, -0.108, -0.012], [0.067, 0.15, 0.058])
       const foot = joint(knee, 0, -0.409)
-      part(foot, skin, [0, -0.022, 0.056], [0.054, 0.048, 0.122])
+      part(foot, long ? hair : skin, [0, -0.022, 0.056], [0.054, 0.048, 0.122])
       return { side, arm, elbow, thigh, knee, foot }
     })
     return { root, pelvis, chest, head, sides, scale, phase: rand() * tau }
@@ -144,6 +187,9 @@ export function groundCast(T: any, actors: GroundActor[]) {
     actor.root.rotation.y = facing
     const seated = pose === 'sit',
       walking = pose === 'walk'
+    const lean = Math.sin(actor.phase) * 0.115
+    const gesture = a.seed % 5
+    const dominant = a.seed & 1 ? 1 : -1
     return (seconds: number) => {
       const time = curve ? Math.max(0, Math.min(seconds, length / speed)) : seconds
       if (curve) {
@@ -155,21 +201,23 @@ export function groundCast(T: any, actors: GroundActor[]) {
       const stride = Math.min(1.12, 0.52 + 0.44 * speed)
       const phase = actor.phase + (tau * time * speed) / (stride * actor.scale)
       const sway = Math.sin(actor.phase + time * 1.45)
-      actor.head.rotation.y = 0.26 * sway
-      actor.chest.rotation.x = seated ? 0.13 : walking ? 0.075 : 0.026 * sway
+      actor.head.rotation.y = 0.3 * sway
+      actor.head.rotation.x = 0.08 + 0.11 * Math.cos(actor.phase * 3 + time * 1.1)
+      actor.chest.rotation.z = walking ? -0.04 * Math.sin(phase) : lean + 0.022 * sway
+      actor.chest.rotation.x = seated ? 0.16 + lean : walking ? 0.075 : 0.07 + lean + 0.026 * sway
       actor.chest.rotation.y = walking ? 0.095 * Math.cos(phase) : 0.05 * sway
       const half = stride * 0.25
       const depth = walking
         ? Math.sqrt(0.82 ** 2 - half ** 2) + 0.014 * (1 - Math.cos(phase * 2))
         : seated
           ? 0.411
-          : 0.818
+          : 0.802
       actor.pelvis.position.y = depth + 0.07
       for (const { side, arm, elbow, thigh, knee, foot } of actor.sides) {
         const p = (((phase / tau + (side < 0 ? 0.5 : 0)) % 1) + 1) % 1
         const swing = Math.cos(p * tau)
         const swingFoot = p > 0.5
-        const forward = walking ? (swingFoot ? half * swing : half * (1 - 4 * p)) : 0
+        const forward = walking ? (swingFoot ? half * swing : half * (1 - 4 * p)) : seated ? 0 : side * lean
         const down = depth - (walking && swingFoot ? 0.105 * Math.sin((p - 0.5) * tau) : 0)
         const bend = Math.acos(clamp(Math.hypot(forward, down) / 0.82))
         thigh.rotation.x = seated ? -Math.PI / 2 : -Math.atan2(forward, down) - bend
@@ -177,7 +225,21 @@ export function groundCast(T: any, actors: GroundActor[]) {
         foot.rotation.x = -thigh.rotation.x - knee.rotation.x
         arm.rotation.x = seated ? -0.48 : walking ? 0.43 * swing : 0.04 * sway + 0.12
         arm.rotation.z = side * (0.095 + 0.055 * Math.sin(actor.phase))
-        elbow.rotation.x = seated ? -0.86 : walking ? -0.48 : -0.21 - 0.53 * (1 + Math.cos(actor.phase + side))
+        elbow.rotation.x = seated ? -0.86 : walking ? -0.48 : -0.32 - 0.14 * sway
+        if (!walking && side === dominant) {
+          if (gesture === 1) {
+            // 交谈时抬起前臂
+            arm.rotation.x = -0.31 - 0.14 * sway
+            elbow.rotation.x = -1.51 - 0.27 * sway
+          } else if (gesture === 2) {
+            // 手扶腰侧
+            arm.rotation.set(0.32, 0, side * 0.68)
+            elbow.rotation.set(-0.72, 0, -side * 1.46)
+          } else if (gesture === 3) {
+            arm.rotation.x = -0.09
+            elbow.rotation.x = -1.16 + 0.18 * sway
+          }
+        }
       }
     }
   })
@@ -253,10 +315,14 @@ export function createPerformers(
       wakes: EntryEvent[] = []
     const samples: Array<(frame: number) => void> = []
     const ground: GroundActor[] = []
-    for (const { from, to, count, facing, walk = 0, sit = false } of spec.spectators ?? []) {
+    const layout = seeded(seed ^ 0x73dac331)
+    for (const { from, to, count, facing, walk = 0, sit = false, spread = 0 } of spec.spectators ?? []) {
       if (
         !validPoint(from) ||
         !validPoint(to) ||
+        !Number.isFinite(spread) ||
+        spread < 0 ||
+        !Number.isFinite(facing) ||
         !Number.isSafeInteger(count) ||
         count < 1 ||
         !Number.isFinite(walk) ||
@@ -265,30 +331,52 @@ export function createPerformers(
       )
         throw new Error('E_CAST_ROW')
       const delta = new T.Vector3(...to).sub(new T.Vector3(...from))
-      const gap = delta.length() / count
-      if (count > 1 && gap === 0) throw new Error('E_CAST_ROW')
-      for (let i = 0; i < count; i++) {
-        const position = new T.Vector3(...from).addScaledVector(delta, (i + 0.32 + 0.36 * rand()) / count)
-        const moving = !sit && gap > 0.75 && rand() < walk
-        const limit = Math.max(0, gap - 0.52)
-        const path: Vec3[] | undefined = moving
-          ? [
-              [0, 0, 0],
-              delta
-                .clone()
-                .normalize()
-                .multiplyScalar(0.68 * limit)
-                .toArray()
-            ]
-          : undefined
-        if (moving) position.addScaledVector(delta.clone().normalize(), -0.34 * limit)
-        ground.push({
-          ...appearance(),
-          pose: sit ? 'sit' : moving ? 'walk' : 'stand',
-          position: position.toArray(),
-          facing: facing + (rand() - 0.5) * (sit ? 0.32 : 1.45),
-          ...(path ? { path, speed: 0.52 + 0.52 * rand() } : {})
-        })
+      const length = delta.length()
+      const axis = delta.normalize()
+      const across = new T.Vector3(-axis.z, 0, axis.x).normalize()
+      if ((count > 1 || spread > 0) && across.lengthSq() === 0) throw new Error('E_CAST_ROW')
+      // 每人先保留一个肩宽。剩余空间分给行人轨迹和组间空隙，伙伴相向而站。
+      const margin = Math.min(0.64, length / count)
+      const free = Math.max(0, length - margin * count)
+      const blocks = []
+      let weight = 0
+      for (let i = 0; i < count;) {
+        const moving = !sit && free / count > 0.15 && layout() < walk
+        const pair = !sit && !moving && i + 1 < count && layout() < 0.67
+        const space = moving ? 1.7 + layout() : 0.18 + layout() ** 2 * 1.9
+        blocks.push({ moving, pair, space })
+        weight += space
+        i += pair ? 2 : 1
+      }
+      let start = margin * 0.5
+      for (const { moving, pair, space } of blocks) {
+        const extra = (free * space) / weight
+        const extent = extra * (moving ? 0.9 : pair ? 0.21 : 0)
+        start += (extra - extent) * 0.5
+        const reverse = moving && layout() < 0.5
+        const travel = reverse ? -extent : extent
+        const offset = (layout() * 2 - 1) * spread
+        for (let j = 0; j < (pair ? 2 : 1); j++) {
+          const position = new T.Vector3(...from)
+            .addScaledVector(axis, start + j * (margin + extent) + (reverse ? extent : 0))
+            .addScaledVector(across, j ? offset * 0.43 + (layout() * 2 - 1) * spread * 0.57 : offset)
+          const partner = Math.atan2(axis.x, axis.z) + j * Math.PI - facing
+          const angle = pair ? Math.atan2(Math.sin(partner), Math.cos(partner)) * 0.72 : 0
+          ground.push({
+            ...appearance(),
+            bottoms: outfits[Math.floor(layout() * outfits.length)],
+            pose: sit ? 'sit' : moving ? 'walk' : 'stand',
+            position: position.toArray(),
+            facing: facing + angle + (layout() - 0.5) * (sit ? 0.52 : pair ? 0.55 : 1.74),
+            ...(moving
+              ? {
+                  path: [[0, 0, 0], axis.clone().multiplyScalar(travel).toArray()] as Vec3[],
+                  speed: 0.5 + 0.55 * layout()
+                }
+              : {})
+          })
+        }
+        start += (pair ? 2 : 1) * margin + (extra + extent) * 0.5
       }
     }
     const crowd = kit.crowd(ground)
