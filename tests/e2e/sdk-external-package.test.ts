@@ -67,7 +67,20 @@ test(
           if(!theme)throw new Error('missing packaged theme')
           const png=sdk.illustrate({subject:'eye',width:160,height:80})
           if(Buffer.from(png.subarray(0,8)).toString('hex')!=='89504e470d0a1a0a')throw new Error('invalid illustration PNG')
+          const description=sdk.describe()
+          const shipped=JSON.parse(readFileSync('node_modules/@framegantry/sdk/DESCRIBE.json','utf8'))
+          if(JSON.stringify(description)!==JSON.stringify(shipped)) throw new Error('installed describe differs from shipped catalog')
+          const maximum=description.assembly.solve.L2.budgetMs.maximum
+          input.components[0].solve={level:'L2',budgetMs:maximum}
           const compiled=await sdk.compileAssembly(input,{root,outDir:root+'/out/library',theme,themeId})
+          input.components[0].solve.budgetMs=maximum+1
+          try {
+            await sdk.compileAssembly(input,{root,outDir:root+'/out/excess',theme,themeId})
+            throw new Error('excess solve budget accepted')
+          } catch(error) {
+            if(!String(error).includes('E_ASM_SOLVE_BUDGET')) throw error
+          }
+          if(!Object.keys(compiled.bundleInputs).length)throw new Error('missing component input records')
           if(!compiled.credentialDigest)throw new Error('missing capture credential')
           console.log(JSON.stringify(Object.keys(sdk)))`
         ],
@@ -90,6 +103,10 @@ test(
         'components/registry/regression-report.json'
       ]) {
         assert.equal(await exists(join(sdkRoot, path)), false, path)
+      }
+      for (const id of ['pool', 'gallery']) {
+        await access(join(sdkRoot, 'examples/scenery', id + '.json'))
+        await access(join(sdkRoot, 'examples/scenery/components/shots', id, 'src/index.ts'))
       }
       const mixed = JSON.parse(await readFile(join(repoRoot, 'tests/fixtures/assemblies/raster-layer.json'), 'utf8'))
       await writeFile(join(projectRoot, 'mixed.json'), JSON.stringify(mixed))
@@ -129,6 +146,11 @@ test(
         (await readdir(join(outputDir, 'frames'))).filter((name) => /^frame_\d+\.png$/.test(name)).length,
         24
       )
+      const fingerprint = JSON.parse(await readFile(join(outputDir, 'fingerprint.json'), 'utf8'))
+      assert.match(fingerprint.ffprobeVersion, /^\d+\.\d+/)
+      assert.match(fingerprint.ffmpegVersion, /^\d+\.\d+/)
+      assert.deepEqual(fingerprint.variantSelections, {})
+      assert.equal(fingerprint.status, 'unverified')
       assert.ok((await readFile(join(outputDir, 'out.mp4'))).byteLength > 0)
     } finally {
       await rm(tempRoot, { recursive: true, force: true })

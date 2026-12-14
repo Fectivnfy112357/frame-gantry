@@ -95,7 +95,12 @@ try {
     recursive: true,
     filter: (path) => !path.includes('/components/registry/') || path.endsWith('/index.json')
   })
+  await cp(join(root, 'packages/sdk/api/examples/scenery'), join(stage, 'examples/scenery'), { recursive: true })
   await cp(join(root, 'packages/sdk/api/docs/assembly-sdk.md'), join(stage, 'SDK.md'))
+  // describe() 动态读取这些数据，esbuild 的浏览器依赖图不包含文件系统读取。
+  for (const path of ['packages/engine/authoring/catalog.json', 'packages/engine/schema/src/json-schema/docs']) {
+    await cp(join(root, path), join(stage, path), { recursive: true })
+  }
   const describeJson = execFileSync(
     process.execPath,
     [
@@ -141,6 +146,7 @@ try {
           'packages/sdk/cli/src/index.js',
           'packages/engine/**',
           'components/**',
+          'examples/scenery/**',
           'SDK.md',
           'DESCRIBE.json'
         ],
