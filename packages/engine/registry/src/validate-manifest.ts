@@ -35,6 +35,16 @@ type InputViolation = {
   hint: string
 }
 
+// 消费方索引从实际发出的 ruleId 字面量校验清单字段，保留完整标识。
+const inputRules = {
+  TYPE: { ruleId: 'G2/SLOT-TYPE' },
+  ENUM: { ruleId: 'G2/SLOT-ENUM' },
+  REQUIRED: { ruleId: 'G2/SLOT-REQUIRED' },
+  RANGE: { ruleId: 'G2/SLOT-RANGE' },
+  MAXLEN: { ruleId: 'G2/SLOT-MAXLEN' },
+  MAXITEMS: { ruleId: 'G2/SLOT-MAXITEMS' }
+} satisfies { [K in InputViolation['reason']]: { ruleId: `G2/SLOT-${K}` } }
+
 /** 装配与预检共用输入判据。只有未提供的可选值可以省略。 */
 export function inputViolation(spec: InputSpec, v: unknown): InputViolation | null {
   if (v === undefined)
@@ -73,8 +83,7 @@ export function checkInputs(
   const out: ManifestViolation[] = []
   for (const spec of inputs) {
     const issue = inputViolation(spec, slots?.[spec.name])
-    if (issue)
-      out.push({ ruleId: 'G2/SLOT-' + issue.reason, field: 'inputs[' + spec.name + ']', message: issue.message })
+    if (issue) out.push({ ...inputRules[issue.reason], field: 'inputs[' + spec.name + ']', message: issue.message })
   }
   return out
 }
