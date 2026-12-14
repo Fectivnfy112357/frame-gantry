@@ -16,7 +16,7 @@ export function ruleDfr(i: RuleInput): RuleResult[] {
         rule(
           'VAL-DFR-001',
           'fail',
-          repeated + 1 + ' identical frames (' + repeated + ' repeats) exceed maxStillFrames',
+          repeated + ' repeats exceed maxStillFrames',
           attributeFrame(startFrame, i.plan),
           repeated,
           limit

@@ -5,7 +5,7 @@ import type { Gate, GateContext } from '../index.ts'
 
 /**
  * 画面连续性：死帧与黑场。
- * 死帧：连续相同像素（framePixelSha256 相等）的**重复次数** repeated = 帧数 - 1，
+ * 死帧：连续相同像素（framePixelSha256 相等）的**重复次数** 相邻相同即计一次，归属后一帧所在的实例窗口，
  *       上限取自活动实例的静帧约束；repeated > limit 即阻断。默认 limit=0 表示「不允许任何相邻两帧完全相同」，
  *       合法静态镜头必须在 acceptance.maxStillFrames 里声明（GR-G18-01 覆盖）。
  * 黑场：连续平均亮度 < blackLumaThreshold 的帧数 > blackFrameAllowed（默认 1），除非被 expectedBlack + reason 覆盖。
@@ -72,7 +72,7 @@ export const frameContinuityGate: Gate = {
             objectKind: 'frame-range',
             objectId: 'frames ' + frame + '-' + end,
             field: 'acceptance.maxStillFrames',
-            current: repeated + 1 + ' identical frames (' + repeated + ' repeats)',
+            current: repeated + ' repeats',
             limit: String(limit) + ' repeats',
             remediation: 'animate the component or declare acceptance.maxStillFrames for the covering instances',
             evidence: 'out/validate-scan.ndjson#L' + line,

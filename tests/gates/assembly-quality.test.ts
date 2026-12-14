@@ -125,7 +125,7 @@ test('GN-ASM-PNG 无封装和音轨时不得标成媒体检查通过', async () 
 for (const [name, mode, length, failures] of [
   ['GR-G20-MULTI 两次短动画的效果统计独立', 'ordered', 2, []],
   ['GT-G19-RESTART 重启动画引起切点但颜色仍分别合格', 'ordered', 3, ['G19/CUT-EXTRA']],
-  ['GT-G18-STATIC 纯静态渐变按清单的静帧预算阻断', 'ramp', 3, ['G18/DFR-EXCEEDED']]
+  ['GT-G18-STATIC 纯静态渐变按清单的静帧预算阻断', 'ramp', 3, ['G18/DFR-EXCEEDED', 'G18/DFR-EXCEEDED']]
 ] as const)
   test(name, async () => {
     const components = [0, length].map((startFrame) => ({
@@ -149,6 +149,22 @@ for (const [name, mode, length, failures] of [
       p.verdicts.filter((v: { status: string }) => v.status === 'block').map((v: { ruleId: string }) => v.ruleId),
       failures
     )
+    if (mode === 'ramp') {
+      // 6 帧相同共 5 次重复，2→3 跨实例的重复计入后一个窗口。
+      const blocked = p.verdicts.filter((v: { ruleId: string }) => v.ruleId === 'G18/DFR-EXCEEDED')
+      assert.deepEqual(
+        blocked.map((v: { objectId: string; current: string; limit: string; evidence: string }) => [
+          v.objectId,
+          v.current,
+          v.limit,
+          v.evidence
+        ]),
+        [
+          ['frames 0-2', '2 repeats', '0 repeats', 'out/validate-scan.ndjson#L1'],
+          ['frames 3-5', '3 repeats', '0 repeats', 'out/validate-scan.ndjson#L4']
+        ]
+      )
+    }
     const vs = p.verdicts.filter((v: { gateId: string }) => v.gateId === 'G20')
     assert.equal(vs.length, 1)
     assert.equal(vs[0].status, 'pass')
