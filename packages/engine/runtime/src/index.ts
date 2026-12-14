@@ -2,6 +2,7 @@ import { SdkError, DEFAULT_THRESHOLDS, defaultTotalTimeoutMs, RefuseError } from
 import { statSync, statfsSync, mkdirSync, readFileSync, existsSync, writeFileSync, copyFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import type {
+  AuthoringDegradedRecord,
   BuildArtifact,
   RenderPlan,
   FrameSet,
@@ -100,13 +101,7 @@ export interface FrameStageResult {
    * authoring 求解的降级记录；null = 通道缺失（**不得当 0**，与 themeViolations 同一口径）。
    * 通道存在但没有降级行才是 `[]`——两者不可混。
    */
-  authoringDegraded: Array<{
-    node: string
-    level: 'L0' | 'L1' | 'L2'
-    reason: string
-    errorBound?: number
-    storageMode?: 'baked' | 'keyframes'
-  }> | null
+  authoringDegraded: AuthoringDegradedRecord[] | null
 }
 
 /**
@@ -275,69 +270,66 @@ export async function renderFrames(
   }
 }
 
-/**
- * 宿主日志里的求解降级行：`__renderSdk:authoring-degraded {"node":..,"level":..,"reason":..}`。
- * **必须先看到哨兵 `__renderSdk:authoring-channel`** 才能把「没有降级行」读成「0 次降级」；
- * 日志缺失或没有哨兵 → null，由 fingerprint 写成 `[]` 之外的「通道缺失」事实。
- */
-export function parseAuthoringDegraded(logText: string): Array<{
-  node: string
-  level: 'L0' | 'L1' | 'L2'
-  reason: string
-  errorBound?: number
-  storageMode?: 'baked' | 'keyframes'
-}> | null {
-  if (!logText) return null
-  if (!logText.includes('__renderSdk:authoring-channel')) return null
-  const out: Array<{
-    node: string
-    level: 'L0' | 'L1' | 'L2'
-    reason: string
-    errorBound?: number
-    storageMode?: 'baked' | 'keyframes'
-  }> = []
-  for (const line of logText.split('\n')) {
-    const at = line.indexOf('__renderSdk:authoring-degraded ')
+// 只有通道存在且没有事件才能证明零次。截断行不能消除其他实例已经确认的事件。
+function observedEvents<T>(
+  text: string,
+  channel: string,
+  event: string,
+  valid: (value: unknown) => value is T
+): T[] | null {
+  if (!text.includes('__renderSdk:' + channel)) return null
+  const records: T[] = []
+  const marker = '__renderSdk:' + event
+  let damaged = false
+  for (const line of text.split('\n')) {
+    const at = line.indexOf(marker)
     if (at < 0) continue
+    let value: unknown
     try {
-      const parsed = JSON.parse(line.slice(at + '__renderSdk:authoring-degraded '.length).trim()) as {
-        node: string
-        level: 'L0' | 'L1' | 'L2'
-        reason: string
-        errorBound?: number
-        storageMode?: 'baked' | 'keyframes'
-      }
-      if (parsed.node && parsed.level && parsed.reason) out.push(parsed)
+      value = JSON.parse(line.slice(at + marker.length))
     } catch {
-      /* 截断行忽略（与 theme-violation 同一口径） */
+      damaged = true
+      continue
     }
+    if (valid(value)) records.push(value)
+    else damaged = true
   }
-  return out
+  return damaged && records.length === 0 ? null : records
 }
 
-/**
- * 宿主日志里的越权读行：__renderSdk:theme-violation {"instance":..,"token":..}。
- * **必须先看到哨兵 __renderSdk:theme-guard-channel** 才能把「没有越权行」读成「0 次越权读」；
- * 日志缺失或没有哨兵（guard 未装上 / 绘制没执行 / 日志来自别的路径）→ null，由 主题 判 needs-evidence。
- */
-export function parseThemeViolations(logText: string): Array<{ instance: string; token: string }> | null {
-  if (!logText) return null
-  if (!logText.includes('__renderSdk:theme-guard-channel')) return null
-  const out: Array<{ instance: string; token: string }> = []
-  for (const line of logText.split('\n')) {
-    const at = line.indexOf('__renderSdk:theme-violation ')
-    if (at < 0) continue
-    try {
-      const parsed = JSON.parse(line.slice(at + '__renderSdk:theme-violation '.length).trim()) as {
-        instance: string
-        token: string
-      }
-      if (parsed.instance && parsed.token) out.push({ instance: parsed.instance, token: parsed.token })
-    } catch {
-      /* 截断行忽略 */
+function named(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0
+}
+
+export function parseAuthoringDegraded(logText: string) {
+  return observedEvents(
+    logText,
+    'authoring-channel',
+    'authoring-degraded',
+    (value): value is AuthoringDegradedRecord => {
+      const row = value as Partial<AuthoringDegradedRecord> | null
+      return (
+        !!row &&
+        named(row.node) &&
+        named(row.reason) &&
+        (row.level === 'L0' || row.level === 'L1' || row.level === 'L2') &&
+        (row.errorBound === undefined || Number.isFinite(row.errorBound)) &&
+        (row.storageMode === undefined || row.storageMode === 'baked' || row.storageMode === 'keyframes')
+      )
     }
-  }
-  return out
+  )
+}
+
+export function parseThemeViolations(logText: string) {
+  return observedEvents(
+    logText,
+    'theme-guard-channel',
+    'theme-violation',
+    (value): value is { instance: string; token: string } => {
+      const row = value as { instance?: unknown; token?: unknown } | null
+      return named(row?.instance) && named(row?.token)
+    }
+  )
 }
 
 /** 只保留G12④ 已证实会出现的 4 条「不得出现」字符串 + 2 条白名单。 */

@@ -28,16 +28,26 @@ export function parseAccessLogText(text: string, origin: RequestRecord['origin']
     const s = line.trim()
     if (!s) continue
     if (s.startsWith('{')) {
+      let row: { method?: unknown; path?: unknown; url?: unknown; status?: unknown }
       try {
-        const o = JSON.parse(s) as { method?: string; path?: string; url?: string; status?: number }
-        const p = o.path ?? o.url
-        if (p) {
-          add((o.method ?? 'GET').toUpperCase(), p, Number(o.status ?? 200))
-          continue
-        }
+        row = JSON.parse(s)
       } catch {
-        /* 非法 JSON 行按下面的形态再试 */
+        // JSON 中可能包含带引号的请求文本，不能将损坏行再解释为服务器访问行。
+        continue
       }
+      const path = row.path ?? row.url
+      if (
+        typeof row.method === 'string' &&
+        /^[a-z]+$/i.test(row.method) &&
+        typeof path === 'string' &&
+        path &&
+        typeof row.status === 'number' &&
+        Number.isInteger(row.status) &&
+        row.status >= 100 &&
+        row.status <= 599
+      )
+        add(row.method.toUpperCase(), path, row.status)
+      continue
     }
     const quoted = s.match(/"([A-Z]+)\s+(\S+)\s+HTTP\/[\d.]+"\s+(\d{3})/)
     if (quoted) {
@@ -60,7 +70,8 @@ export function parseAccessLog(path: string): RequestRecord[] | null {
   if (!existsSync(path)) return null
   const text = readFileSync(path, 'utf8')
   if (!text.trim()) return null
-  return parseAccessLogText(text, 'server-log')
+  const records = parseAccessLogText(text, 'server-log')
+  return records.length ? records : null
 }
 
 const LOCAL_HOSTS = ['localhost', '127.0.0.1', '::1', '[::1]']

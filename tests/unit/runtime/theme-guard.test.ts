@@ -80,3 +80,10 @@ test('GT-G03-10 哨兵存在且有越权行 → G3/THEME-UNAUTHORIZED-READ block
   const vs = run(MARK + '\n' + VIOLATION)
   assert.ok(has(vs, 'G3/THEME-UNAUTHORIZED-READ', 'block'), JSON.stringify(vs))
 })
+test('仅有截断或错误格式的越权行时缺证据，其他实例的有效违规仍阻断', () => {
+  for (const row of ['{', '{"instance":"a","token":2}', 'null', '']) {
+    const broken = MARK + '\n__renderSdk:theme-violation ' + row
+    assert.ok(has(run(broken), 'G3/THEME-GUARD-UNOBSERVED', 'needs-evidence'))
+    assert.ok(has(run(broken + '\n' + VIOLATION), 'G3/THEME-UNAUTHORIZED-READ', 'block'))
+  }
+})

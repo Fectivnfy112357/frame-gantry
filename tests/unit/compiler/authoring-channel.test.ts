@@ -134,3 +134,11 @@ test('UT-AUTHORING-048 降级通道：没哨兵读成 null，有哨兵且无行�
   assert.equal(parsed?.[0]?.errorBound, 0.01)
   assert.equal(parsed?.[0]?.storageMode, 'keyframes')
 })
+test('损坏的降级记录不可证明零次降级，保留其他有效行', () => {
+  const marker = '__renderSdk:authoring-channel\n__renderSdk:authoring-degraded '
+  const valid = '{"node":"n","level":"L2","reason":"over"}'
+  for (const broken of ['{', 'null', valid.replace('L2', 'L9')]) {
+    assert.equal(parseAuthoringDegraded(marker + broken), null)
+    assert.deepEqual(parseAuthoringDegraded(marker + valid + '\n' + marker + broken), [JSON.parse(valid)])
+  }
+})

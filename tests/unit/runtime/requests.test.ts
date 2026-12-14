@@ -82,3 +82,10 @@ test('mergeRequestSources：两来源不一致时以服务器日志为准并标 
   const same = mergeRequestSources(server, server)
   assert.equal(same.diverged, false)
 })
+test('不从截断 JSON 中猜测访问记录，仍保留后面的完整行', () => {
+  const log = '{"log":"GET /fake HTTP/1.1" 200\n{"path":"bad","status":"x"}\n{"method":"GET","path":"/ok","status":200}'
+  assert.deepEqual(
+    parseAccessLogText(log).map((r) => r.path),
+    ['ok']
+  )
+})
