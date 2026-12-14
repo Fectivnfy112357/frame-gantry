@@ -174,6 +174,12 @@ export function createArchitecture(T: any, kit: Kit) {
       const wing = i <= 2 || i >= 7
       full(a, h, 0.104, 0.114, enamel)
       full((a + b) / 2, (h + k) / 2, 0.046, 0.059, iron)
+      const ridge = a === 0 || b === 0
+      if (ridge) {
+        const p = point(a === 0 ? 0.22 : 0.78, center)
+        full(p[0], p[1], 0.12, 0.14, iron)
+        full(p[0], p[1] - 0.35, 0.08, 0.1, enamel)
+      }
       const links = Math.ceil((b - a) / 0.77)
       for (let j = 0; j <= bays; j++) {
         const z = back + j * pitch
@@ -190,13 +196,22 @@ export function createArchitecture(T: any, kit: Kit) {
             f = z + l * width
           const pattern = Math.sin((j * paneCount + l) * 79.13 + i * 63.7 + seed)
           const mat = wing ? (pattern < -0.32 ? haze : daylight) : pattern > 0.75 ? haze : roof
-          const panel = beam(
-            point(0, f + width / 2, 0.087),
-            point(1, f + width / 2, 0.087),
-            [0.014, width + 0.002],
-            mat
-          )
-          panel.castShadow = panel.receiveShadow = false
+          const pane = (start: number, end: number, finish: any) => {
+            const panel = beam(
+              point(start, f + width / 2, 0.087),
+              point(end, f + width / 2, 0.087),
+              [0.014, width + 0.002],
+              finish
+            )
+            panel.castShadow = panel.receiveShadow = false
+          }
+          if (ridge) {
+            const split = a === 0 ? 0.22 : 0.78
+            const skylight = pattern > 0.3 ? daylight : haze
+            pane(0, split, a === 0 ? skylight : mat)
+            pane(split, 1, b === 0 ? skylight : mat)
+            if (l % 3 === 0) beam(point(split, f), point(split, f + width * 2, -0.35), [0.042, 0.042], iron)
+          } else pane(0, 1, mat)
           const bar = beam(point(0, f, 0.055), point(1, f, 0.055), [0.032, 0.017], enamel)
           bar.castShadow = false
         }
@@ -223,7 +238,7 @@ export function createArchitecture(T: any, kit: Kit) {
         z + pitch * u
       ]
       for (let k = 0; k < 10; k++) beam(hang(k / 10), hang((k + 1) / 10), [0.016, 0.016], iron)
-      pendant(0, eave * 0.79, z + pitch * 0.5, hang(0.5)[1])
+      if (j % 2 === 0) pendant(0, eave * 0.79, z + pitch * 0.5, hang(0.5)[1])
       for (const orientation of [-1, 1]) {
         const x = orientation * half * 0.48
         beam([x, tie, z], [x, eave + rise * 0.63, z], [0.022, 0.022], iron)

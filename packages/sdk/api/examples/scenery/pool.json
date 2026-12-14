@@ -11,23 +11,25 @@
   "theme": {
     "base": "dark-grid",
     "overrides": {
-      "camera.fov": "49",
-      "color.surface": "#a6c4cc",
+      "camera.fov": "42",
+      "color.surface": "#91acc4",
       "color.text": "#f9ebcf",
-      "color.muted": "#354543",
-      "color.accent": "#15403b",
-      "color.warning": "#875441",
+      "color.muted": "#222b2e",
+      "color.accent": "#104638",
+      "color.warning": "#77503b",
       "color.danger": "#9f3934",
       "color.success": "#d5a080",
-      "light.ambient.intensity": "1.7",
-      "light.ambient.color": "#dae9ef",
-      "light.key.intensity": "3.1",
+      "light.ambient.intensity": "0.88",
+      "light.ambient.color": "#c8d4ea",
+      "light.key.intensity": "4.9",
+      "light.fill.intensity": "84",
+      "light.fill.color": "#ffe3c0",
       "light.key.color": "#ffe2bc",
       "post.bloom.threshold": "1",
       "post.bloom.strength": "0.24",
-      "post.grain.amount": ".012",
+      "post.grain.amount": ".007",
       "post.dof.aperture": "0",
-      "post.vignette": ".16"
+      "post.vignette": ".32"
     }
   },
   "components": [

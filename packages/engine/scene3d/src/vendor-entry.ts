@@ -1,3 +1,6 @@
+import { createArchitecture } from './architecture.ts'
+import { createPerformers } from './performers.ts'
+import { createDirection } from './direction.ts'
 import { createStaging } from './staging.ts'
 import { createScenery } from './scenery.ts'
 import { beamPose, dropletAt, waterTrack, routeSamples } from './motion.ts'
@@ -77,7 +80,7 @@ export function install(
       return built
     }
     const scenery = createScenery(THREE, resolveToken)
-    return {
+    const kit = {
       ...scenery,
       ...createStaging(THREE, scenery.staticGroup, graphics),
       beamPose: (
@@ -100,6 +103,8 @@ export function install(
       estimateTable,
       modelApi
     }
+    const stage = { ...kit, ...createArchitecture(THREE, kit), ...createPerformers(THREE, kit) }
+    return { ...stage, ...createDirection(THREE, stage, resolveToken) }
   }
 
   const base = makeApi(options.resolveToken)

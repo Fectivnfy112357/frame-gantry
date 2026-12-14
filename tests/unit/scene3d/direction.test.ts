@@ -1,0 +1,83 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import * as T from 'three'
+import { install } from '../../../packages/engine/scene3d/src/vendor-entry.ts'
+import { readFileSync } from 'node:fs'
+
+const sdk = install({ THREE: T })
+const root = new URL('../../../packages/sdk/api/examples/scenery/', import.meta.url)
+const theme = JSON.parse(readFileSync(new URL('pool.json', root), 'utf8')).theme.overrides
+theme['light.shadow.softness'] = '0.35'
+const camera = {
+  type: 'path',
+  points: [
+    [0, 2, 5],
+    [1, 2, 5]
+  ],
+  lookAt: [0, 1, 0],
+  ease: 'linear'
+}
+const sky = { kind: 'gradient', zenith: 'color.surface', horizon: 'color.text', sun: { elevation: 30, azimuth: 90 } }
+function host() {
+  return { scene: new T.Scene(), camera: new T.PerspectiveCamera(), fps: 24, frames: 5, instanceSeed: 7 }
+}
+test('独立镜头按实例首尾和子帧求相机与水面，太阳和高光共用方向', () => {
+  const o = host()
+  const scene = sdk.bind(theme)
+  const water = { size: [10, 10], level: 0, color: 'color.accent', segments: 256 }
+  const shot = scene.direct(o, { camera, sky, water })
+  const mesh = o.scene.getObjectByName('water') as InstanceType<typeof T.Mesh>
+  assert.equal(mesh.geometry.attributes.position!.count, 257 * 257)
+  assert.ok(mesh.material.uniforms.uSun!.value.distanceTo(new T.Vector3(Math.sqrt(0.75), 0.5, 0)) < 1e-6)
+  for (const f of [4, 2.5, 0, 4]) {
+    shot.setFrame(f)
+    assert.equal(o.camera.position.x, f / 4)
+    assert.equal(mesh.material.uniforms.uPhase!.value, 0.06 * f)
+  }
+  assert.throws(() => shot.setFrame(5), /E_SHOT_FRAME/)
+  assert.throws(() => scene.direct(host(), { camera, sky, water: { ...water, segments: 257 } }), /E_SCENE_NUMBER/)
+  assert.throws(() => scene.direct(host(), { camera, sky, cast: { swimmers: [{}] } }), /E_PERFORMER_WATER/)
+  assert.throws(
+    () => scene.direct(host(), { camera, sky, platforms: [{ center: [0, 0, 0], size: [2, 3], base: 1 }] }),
+    /E_PLATFORM/
+  )
+})
+test('泳馆只提交可序列化的镜头配置，统一采样指尖事件、反射和人员接触', async () => {
+  const component = (await import(new URL('components/shots/pool/src/index.ts', root).href)).default
+  const el: any = {}
+  let input: any
+  component.mount(el, {
+    scene3d: {
+      direct: (_: unknown, s: unknown) => {
+        input = structuredClone(s)
+      }
+    }
+  })
+  const groups: any[] = [],
+    passes: any[] = []
+  const scene = sdk.bind(theme, {
+    planarReflection: (spec: unknown) => passes.push(spec),
+    shader: () => new T.ShaderMaterial()
+  })
+  const o = {
+    ...host(),
+    frames: 72,
+    entityGroup: (s: unknown) => groups.push(s),
+    multisample: (n: number) => assert.equal(n, 4)
+  }
+  el.take = scene.direct(o, input)
+  assert.equal(groups.length, 1)
+  assert.equal(groups[0].entities.length, input.cast.swimmers.length + input.cast.dives.length)
+  assert.equal(passes.length, 1)
+  assert.equal(el.take.impacts.length, 1)
+  const impact = el.take.impacts[0]
+  assert.equal(impact.surface, passes[0].id)
+  const waves = passes[0].surface.material.uniforms.uImpacts.value as InstanceType<typeof T.Vector4>[]
+  for (const f of [Math.ceil(impact.frame), 0, Math.ceil(impact.frame)]) {
+    component.drawAt({ el, frameIndex: f })
+    assert.equal(
+      waves.some((w) => w.w > 0 && w.z >= 0 && w.x === impact.position[0] && w.y === impact.position[2]),
+      f > 0
+    )
+  }
+})

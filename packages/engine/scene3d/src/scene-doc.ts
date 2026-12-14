@@ -202,7 +202,7 @@ function normalizeWater(raw: unknown, where: string): WaterSpec {
   if (raw.amplitude !== undefined) out.amplitude = num(raw.amplitude, where + '/amplitude', { min: 0, max: 20 })
   if (raw.wavelength !== undefined) out.wavelength = num(raw.wavelength, where + '/wavelength', { positive: true })
   if (raw.speed !== undefined) out.speed = num(raw.speed, where + '/speed', { min: 0, max: 1 })
-  if (raw.segments !== undefined) out.segments = int(raw.segments, where + '/segments', 8, 128)
+  if (raw.segments !== undefined) out.segments = int(raw.segments, where + '/segments', 8, 256)
   return out
 }
 
@@ -894,7 +894,12 @@ export function createSceneDoc(opts: SceneBuildOptions): {
     return { mesh }
   }
 
-  function buildLights(specs: LightSpec[], sceneRoot: any, terrainSize: [number, number] | null): BuiltScene['lights'] {
+  function buildLights(
+    specs: LightSpec[],
+    sky: SkySpec,
+    sceneRoot: any,
+    terrainSize: [number, number] | null
+  ): BuiltScene['lights'] {
     const out: BuiltScene['lights'] = []
     // 环境光始终存在，强度与颜色取 token
     const ambient = new THREE.AmbientLight(
@@ -908,7 +913,7 @@ export function createSceneDoc(opts: SceneBuildOptions): {
       if (spec.type === 'sun') {
         const dir = spec.direction
           ? new THREE.Vector3(spec.direction[0], spec.direction[1], spec.direction[2]).normalize()
-          : new THREE.Vector3(0.4, 0.8, 0.3).normalize()
+          : sunDirection(sky)
         const l = new THREE.DirectionalLight(
           tokenColor(opts, 'light.key.color', '/lights/' + spec.id + '/color'),
           tokenNumber(opts, 'light.key.intensity', '/lights/' + spec.id + '/intensity')
@@ -1033,7 +1038,7 @@ export function createSceneDoc(opts: SceneBuildOptions): {
         fov,
         poseAt(frameIndex: number) {
           // 位姿只由帧号算出：不做弹簧积分、不读墙钟
-          const tRaw = clamp01(Math.trunc(frameIndex) / durationFrames)
+          const tRaw = clamp01(frameIndex / Math.max(1, durationFrames - 1))
           const t = ease === 'linear' ? tRaw : tRaw < 0.5 ? 2 * tRaw * tRaw : 1 - Math.pow(-2 * tRaw + 2, 2) / 2
           const position = catmull(spec.points, t)
           const lookAt = Array.isArray((spec.lookAt as unknown[])[0])
@@ -1102,7 +1107,7 @@ export function createSceneDoc(opts: SceneBuildOptions): {
           : new THREE.FogExp2(fogColor, doc.sky.fog.density)
     }
 
-    const lights = buildLights(doc.lights, root, doc.terrain ? doc.terrain.size : null)
+    const lights = buildLights(doc.lights, doc.sky, root, doc.terrain ? doc.terrain.size : null)
     const sun = lights.find((l) => l.light.isDirectionalLight)
     if (sun?.light?.position) {
       // 水面高光用同一份太阳方向：两处各算一次会出现「天上是这个方向、水面反的是另一个」

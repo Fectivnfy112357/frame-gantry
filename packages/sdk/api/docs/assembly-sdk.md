@@ -26,7 +26,7 @@ WebGL 任务默认使用浏览器硬件渲染。宿主回落到软件、渲染�
 安装包根目录的 `examples/scenery` 是独立项目。把整个目录复制到工作区，保留 `components/shots` 下的组件，进入复制后的目录并运行以下命令。两个镜头均为 1920 × 1080、24 fps、72 帧，正常开发渲染退出码为 12。
 
 ```bash
-framegantry render --assembly pool.json --out out/pool --check --format mp4 --json
+framegantry render --assembly pool.json --out out/pool --total-timeout-ms 180000 --check --format mp4 --json
 framegantry render --assembly gallery.json --out out/gallery --check --format mp4 --json
 ```
 
@@ -46,11 +46,26 @@ const compiled = await compileAssembly(doc, {
   themeId,
   theme: loadTheme(root, themeId)
 })
-const result = await runAssembly(compiled, { check: true, format: 'mp4' })
+const result = await runAssembly(compiled, { check: true, format: 'mp4', totalTimeoutMs: 180000 })
 console.log(result.exitCode, result.frames, result.outFile)
 ```
 
 `geo.array` 和舞台阵列都需要正整数 `count`。线性阵列（默认）必须提供三维 `step`，环形阵列可以直接填 `{"kind":"ring","count":8,"radius":2}`。半径必须大于零。
+
+### 按镜头声明三维场景
+
+在 Three 组件中调用 `el.take = ctx.scene3d.direct(ctx, shot)`。在 `drawAt({el, frameIndex})` 中只调用 `el.take.setFrame(frameIndex)`。实例起点为第 0 帧，`ctx.frames` 是该实例持续帧数，范围为左闭右开。可直接跳转到任意有效帧或子帧，越界抛出 `E_SHOT_FRAME`。实例的帧率、主题与随机种子均由宿主提供。使用大厅、平台或演员时，清单应声明 `randomness.usesSeed`。
+
+| shot 配置 | 作者提供的内容 | 引擎计算 |
+|---|---|---|
+| camera、sky | 必填。固定机位传 position、lookAt，路径传 points、lookAt 和 ease。天空传渐变色 token 与 sun 的 elevation、azimuth（度） | 机位插值、雾、主光、阴影与水面高光。路径在最后一帧到达终点 |
+| samples | 可选。泳馆请求 4，省略即不启用 MSAA | 宿主在主场景的半浮点颜色和深度附件上启用相同采样数。不支持时报 `E_SCENE_MSAA`，不会切换到软件 |
+| hall、platforms | 大厅跨度、进深、开间和楼层高度。平台顶面中心 center、水平尺寸 size、支撑底高 base，可附栏杆、楼梯和滑道 | 屋架、天窗、装饰、看台、木板、支撑与静态合批 |
+| cast | spectators 传起止点、人数、朝向（弧度）、横向离散距离 spread 和步行比例 walk。swimmers 传泳姿与起止点。dives 传起跳帧、位置和初速度（米每秒） | 关节运动、分组实例化、泳道尾迹与手部触水时间。水上动作缺 water 报 `E_PERFORMER_WATER` |
+| water、spray | 水位、尺寸、波幅、波长、分段数和可选平面反射。喷溅传每次粒子数和半径 | 水面网格每轴 8 至 256 段。泡沫、水滴、扩散波共用入水事件，`el.take.impacts` 可查事件 |
+| pieces | 材质字典、构件组 groups、可选 floor。组内用 repeat 声明数量与步长，用 from、to、spin 声明组位移和每帧转角 | 生成重复几何，按局部帧求组变换和地面倒影 |
+
+完整字段组合见随包的 `examples/scenery/components/shots/pool/src/index.ts` 和 `gallery/src/index.ts`。前者开启 4 倍多重采样，后者使用独立布景与移动雕塑。额外点光源通过 lights 指定，颜色和强度读取 light.fill 主题项。
 
 Three 组件在 `mount(el, opts)` 读取 `opts.scene3d`。几何和灯光只创建一次，在 `drawAt(ctx)` 按局部帧更新变换，最终摄影机和绘制由宿主控制。
 

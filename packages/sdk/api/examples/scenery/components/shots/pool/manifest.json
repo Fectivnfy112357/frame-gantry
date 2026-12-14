@@ -14,6 +14,8 @@
       "color.muted",
       "material.roughness",
       "material.metalness",
+      "light.fill.color",
+      "light.fill.intensity",
       "light.key.color",
       "light.key.intensity",
       "light.ambient.color",
@@ -37,7 +39,7 @@
     "cutPointsDeclared": []
   },
   "randomness": {
-    "usesSeed": false
+    "usesSeed": true
   },
   "acceptance": {
     "maxStillFrames": 0,
