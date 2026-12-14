@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { buildHyperframesArgv, REQUIRED_FLAGS, resolveBrowserPath, classifyCaptureMode } from '@framegantry/runtime'
+import { renderArtifact } from '@framegantry/sdk'
+import { buildFixture } from '../../helpers/assembly.ts'
 import { RefuseError } from '@framegantry/schema'
 
 const base = {
@@ -12,6 +14,24 @@ const base = {
   workers: 1,
   envDrift: false
 }
+
+test('JS 捕获选项不会静默忽略后端和编码请求，透明通道不接收设备名', async () => {
+  const { artifact, plan, outDir } = await buildFixture('contract-a')
+  const argv = buildHyperframesArgv({ ...base, compositionFile: artifact.entry })
+  const capture = (args: Record<string, unknown>) =>
+    renderArtifact(artifact, plan, { root: process.cwd(), outDir, argv, workers: 1, envDrift: false, ...args })
+  for (const args of [
+    { backend: 'software' },
+    { format: 'mp4' },
+    { browserGpu: false },
+    { gpuMode: 'software' },
+    { rasterBackend: 'other' }
+  ]) {
+    assert.throws(() => buildHyperframesArgv({ ...base, ...args }), /E_CAPTURE_OPTION/)
+    await assert.rejects(capture(args), /E_CAPTURE_OPTION/)
+  }
+  await assert.rejects(capture({ captureBackend: 'software' }), /E_CAPTURE_OPTION/)
+})
 
 test('UT-RT-01 argv 是唯一产源：必需开关齐备且不含多余后端参数', () => {
   const argv = buildHyperframesArgv(base)

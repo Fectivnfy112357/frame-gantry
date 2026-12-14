@@ -97,7 +97,14 @@ export function assertHostArguments(argv: readonly string[], workers: number, en
   )
     throw new Error('E_CAPTURE_GPU_ARGUMENTS: expected --browser-gpu without conflicting flags')
 }
+/** JS 调用方的后端选择不能被默默丢弃。捕获只产 PNG，编码格式交给 runAssembly。 */
+export function assertCaptureOptions(options: object) {
+  for (const key of ['backend', 'format', 'browserGpu', 'gpuMode', 'rasterBackend']) {
+    if (Object.hasOwn(options, key)) throw new Error('E_CAPTURE_OPTION: unsupported capture option ' + key)
+  }
+}
 export function buildHyperframesArgv(o: BuildArgvOptions): string[] {
+  assertCaptureOptions(o)
   const issue = workerIssue(o.workers, o.envDrift)
   if (issue === 'invalid') throw new Error('E_WORKERS: expected a positive safe integer')
   if (issue === 'drift') {

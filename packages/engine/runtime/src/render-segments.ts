@@ -45,7 +45,7 @@ import {
 import type { LayerAlphaProof, LayerCapturePlan } from './layers.ts'
 import { captureExposureFrameSequence } from './exposure-capture.ts'
 import type { ExposureSequenceResult } from './exposure-capture.ts'
-import { buildHyperframesArgv } from './argv.ts'
+import { assertCaptureOptions, buildHyperframesArgv } from './argv.ts'
 import { readExposurePage } from '@framegantry/compiler'
 import type { CaptureLayerId } from '@framegantry/schema/internal/layers'
 
@@ -634,6 +634,9 @@ export async function renderArtifact(
   plan: RenderPlan,
   opts: SegmentRenderOptions
 ): Promise<SegmentRenderOutput> {
+  assertCaptureOptions(opts)
+  if (opts.captureBackend !== undefined && opts.captureBackend !== 'alpha' && opts.captureBackend !== 'opaque')
+    throw new Error('E_CAPTURE_OPTION: captureBackend must be alpha or opaque')
   const totalTimeoutMs =
     opts.totalTimeoutMs ?? plan.thresholds?.totalTimeoutMs ?? defaultTotalTimeoutMs(plan.durationFrames, plan.fps)
   const out = await renderArtifactInner(artifact, plan, {
