@@ -12,6 +12,10 @@
 
 Three 与 Pixi 的安装、适配器创建及组件挂载归入同一个挂载承诺。日志中的 `__renderSdk:mount-failed` 指明组件、实例和根因。绘制或相机更新失败时，`__renderSdk:draw-failed` 同时给出绝对帧和局部帧，失败帧不产生成功计数。Three 实例的 `__renderSdk:graphics` 来自实际绘制上下文，设备名被浏览器隐藏时保留空值。
 
+## 绑定着色器输入
+
+用组件挂载时的 `opts.shader({fragment, vertex, uniforms})` 创建材质。每个 uniform 以 u 开头，声明来源和类型。主题色采用 `{source:'theme.token',key:'color.accent',type:'vec3'}`，数值主题用 float。时钟来源包括 `clock.localFrame`、`clock.localSeconds`、`clock.filmSeconds`，类型为 float，可选有限 scale。相机位置用 `camera.position` 与 vec3，视图和投影矩阵用 `camera.view`、`camera.projection` 与 mat4。贴图用 `asset.texture` 与 sampler2D，texture 必须由本实例加载。详见[绑定实现](../../packages/engine/compiler/src/adapters/shader-bindings.ts)。
+
 ## 使用 Blender 制作资源
 
 [工具锁](../../src/tooling/scripts/blender/blender.lock.json) 指定 Blender 版本、平台和导出参数。[源任务清单](../../src/tooling/scripts/blender/blender.sources.json) 记录需要从工程导出的资产。程序化生成的模型不要标成 Blender 导出物。
@@ -25,4 +29,3 @@ Three 与 Pixi 的安装、适配器创建及组件挂载归入同一个挂载�
 [导出测试](../../tests/gates/blender-export.test.ts) 包含故障注入和模拟导出器。没有声明源任务时，清单检查通过不能证明真实工程导出或跨平台字节一致。
 
 [返回文档目录](../README.md)
-

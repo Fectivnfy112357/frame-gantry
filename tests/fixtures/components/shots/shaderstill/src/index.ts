@@ -2,7 +2,7 @@
 //
 // 三条约束都由这个组件现身说法：
 //  1. 片段/顶点着色器源码由组件提供，数值只出现在源码里（源码不是外观参数）；
-//  2. uniform 只接受主题 token 名或帧号派生值（{ token } / { frame }），组件不传裸数字；
+//  2. uniform 由带来源和类型的声明绑定；
 //  3. 换主题时 uTint 跟着变 —— 着色结果由主题决定，不是组件写死的配色。
 const FRAG = [
   'precision highp float;',
@@ -48,10 +48,8 @@ export default {
     const shader = opts.shader({
       fragment: FRAG,
       vertex: VERT,
-      uniforms: { uTint: { token: 'color.accent' }, uPhase: { frame: 0.2 } }
+      uniforms: { uTint: { source:'theme.token', key:'color.accent', type:'vec3' }, uPhase: { source:'clock.localFrame', scale:0.2, type:'float' } }
     })
-    // 入口拒绝时显式失败：不接受「静默退回标准材质」这种降级
-    if (!shader) throw new Error('E_SHADER_REJECTED: custom shading entry rejected token/frame uniform sources')
 
     const orb = new three.Mesh(new three.SphereGeometry(1.15, 32, 24), shader)
     orb.castShadow = true

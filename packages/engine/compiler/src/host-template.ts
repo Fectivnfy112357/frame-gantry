@@ -404,13 +404,14 @@ function bootstrap(
     '    if (!c || !el) continue;',
     '    components[inst.p] = { c: c, el: el, state: __fgState(), inst: inst, threeApi: null, pixiApi: null, ss: supersampleFor(inst.m), draws: 0, renders: 0, domNodes: {}, vectors: [], theme: guardTheme(THEME, inst.a, inst.p) };',
     '  }',
+    '  if(window.addEventListener) window.addEventListener("pagehide",function(e){ if(!e.persisted) Object.values(components).forEach(function(o){ if(o.threeApi)o.threeApi.dispose(); if(o.pixiApi)o.pixiApi.dispose(); }); });',
     '  function threeExtras(o) {',
     '    if (!o.threeApi) return {}',
     '    return {',
     '      three: window.THREE, scene: o.threeApi.scene, camera: o.threeApi.camera,',
     '      material: function (token, options) { return o.threeApi.material(token, options) },',
-    // 受控着色入口：uniform 只接受 token 名或帧号派生值，校验在适配器里
-    '      shader: function (spec) { return o.threeApi.shader(spec) },',
+    // 受控着色入口：宿主注入当前实例的主题访问检查
+    '      shader: function (spec) { return o.threeApi.shader(spec,o.theme) },',
     '      light: function (kind) { return o.threeApi.light(kind) },',
     '      post: function (kind) { return o.threeApi.post(kind) },',
     '      boxEffects: function (spec) { try { return o.threeApi.attachBoxEffects(spec); } catch (e3b) { fatal(e3b); return null; } },',
@@ -460,12 +461,12 @@ function bootstrap(
     '      if (FATAL) throw FATAL;',
     // 位姿在组件 drawAt 之后、render 之前应用——声明的相机轨迹赢过组件自设的相机（压成一行，贴住宿主行数预算）。
     '      if (o.threeApi && CAMERA_TRACK) { var pz = CAMERA_TRACK[fk]; if (pz) { o.threeApi.camera.position.set(pz.position[0], pz.position[1], pz.position[2]); o.threeApi.camera.lookAt(pz.target[0], pz.target[1], pz.target[2]); if (typeof pz.fov === "number") { o.threeApi.camera.fov = pz.fov; o.threeApi.camera.updateProjectionMatrix(); } } }',
-    '      if (o.threeApi) o.threeApi.render(f - o.inst.s);',
+    '      if (o.threeApi) o.threeApi.render(f - o.inst.s,f,FPS);',
     '      if (o.pixiApi) o.pixiApi.render(f - o.inst.s);',
     '      } catch (err) { console.error("__renderSdk:draw-failed " + JSON.stringify({instance:k,component:o.inst.cid,frame:f,localFrame:f-o.inst.s,code:err && typeof err.code === "string" ? err.code : null,message:String((err && err.message) || err)})); throw err; }',
     '      if (o.threeApi || o.pixiApi) {',
     '        o.renders = window.__renderSdk.renderCounts[o.inst.p] || 0;',
-    // DET-007 的观测通道：每帧一行，运行期只保留最后一条（draws 与 renders 必须相等）
+    // DET-007 的观测通道：按实例标记绝对帧号，draws 与 renders 按页面累计
     '        console.info("__renderSdk:render-count " + JSON.stringify({ instance: o.inst.p, frame: f, draws: o.draws, renders: o.renders }));',
     '      }',
     '    }',
@@ -533,7 +534,6 @@ function bootstrap(
     '      text: function (role, s) { noteRole(role); if (el) { el.textContent = s; el.style.color = cssVar(role) } },',
     '      asset: function (logicalPath) { return resolveAsset(o.inst.cid, logicalPath, o.inst.p) },',
     '      material: function (token, options) { noteRole(token); return o.threeApi ? o.threeApi.material(token, options) : null },',
-    '      shader: function (spec) { return o.threeApi ? o.threeApi.shader(spec) : null },',
     '      light: function (kind) { return o.threeApi ? o.threeApi.light(kind) : null },',
     '      post: function (kind) { return o.threeApi ? o.threeApi.post(kind) : {} },',
     '      boxEffects: function (spec) { if (!o.threeApi) return null; try { return o.threeApi.attachBoxEffects(spec); } catch (e3b) { fatal(e3b); return null; } },',

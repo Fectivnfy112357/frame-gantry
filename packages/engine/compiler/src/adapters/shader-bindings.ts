@@ -1,0 +1,107 @@
+export type ShaderUniformSource =
+  | { source: 'theme.token'; key: string; type: 'vec3' | 'float' }
+  | { source: 'clock.localFrame' | 'clock.localSeconds' | 'clock.filmSeconds'; type: 'float'; scale?: number }
+  | { source: 'camera.position'; type: 'vec3' }
+  | { source: 'camera.view' | 'camera.projection' | 'pass.viewProjection'; type: 'mat4'; pass?: string }
+  | { source: 'pass.color' | 'pass.depth'; pass: string; type: 'sampler2D' }
+  | { source: 'asset.texture'; texture: unknown; type: 'sampler2D' }
+
+export interface CustomShaderSpec {
+  fragment: string
+  vertex?: string
+  uniforms?: Record<string, ShaderUniformSource>
+}
+
+export interface ShaderInputs {
+  instance: string
+  token(name: string): string | undefined
+  color(hex: string): unknown
+  owns(texture: unknown): boolean
+  camera: { position: unknown; matrixWorldInverse?: unknown; projectionMatrix?: unknown }
+  resource(pass: string, source: string): unknown
+}
+
+export function bindShader(spec: CustomShaderSpec, inputs: ShaderInputs) {
+  function reject(name: string, why: string): never {
+    throw Object.assign(new Error(inputs.instance + ' ' + name + ': ' + why), { code: 'E_SHADER_BINDING' })
+  }
+  if (!spec || typeof spec.fragment !== 'string' || !spec.fragment.trim()) reject('fragment', 'source required')
+  if (spec.vertex !== undefined && (typeof spec.vertex !== 'string' || !spec.vertex.trim()))
+    reject('vertex', 'empty source')
+  const sources = spec.uniforms === undefined ? {} : spec.uniforms
+  if (!sources || typeof sources !== 'object' || Array.isArray(sources)) reject('uniforms', 'expected map')
+  const uniforms: Record<string, { value: unknown }> = {}
+  const clocks: Array<(local: number, absolute: number, fps: number) => void> = []
+  for (const [name, b] of Object.entries(sources)) {
+    if (!/^u[A-Za-z0-9_]+$/.test(name) || !b || typeof b !== 'object') reject(name, 'invalid uniform')
+    const check = (types: string[], ...keys: string[]) => {
+      if (!types.includes(b.type) || Object.keys(b).some((k) => k !== 'type' && k !== 'source' && !keys.includes(k)))
+        reject(name, 'invalid type or fields for ' + b.source)
+    }
+    const cell: { value: unknown } = { value: 0 }
+    switch (b.source) {
+      case 'theme.token': {
+        check(['vec3', 'float'], 'key')
+        if (typeof b.key !== 'string' || !b.key) reject(name, 'token key required')
+        const raw = inputs.token(b.key)
+        if (typeof raw !== 'string' || !raw.trim()) reject(name, 'missing token ' + b.key)
+        if (b.type === 'vec3') {
+          if (!/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(raw)) reject(name, 'expected color token')
+          cell.value = inputs.color(raw)
+        } else {
+          if (!Number.isFinite(Number(raw))) reject(name, 'expected numeric token')
+          cell.value = Number(raw)
+        }
+        break
+      }
+      case 'clock.localFrame':
+      case 'clock.localSeconds':
+      case 'clock.filmSeconds': {
+        check(['float'], 'scale')
+        const scale = b.scale === undefined ? 1 : b.scale
+        if (!Number.isFinite(scale)) reject(name, 'invalid scale')
+        const source = b.source
+        clocks.push((local, absolute, fps) => {
+          if (source !== 'clock.localFrame' && !(Number.isFinite(fps) && fps > 0)) reject(name, 'missing timeline fps')
+          cell.value =
+            scale * (source === 'clock.localFrame' ? local : (source === 'clock.localSeconds' ? local : absolute) / fps)
+        })
+        break
+      }
+      case 'camera.position':
+      case 'camera.projection':
+      case 'camera.view':
+        check([b.source === 'camera.position' ? 'vec3' : 'mat4'])
+        cell.value =
+          b.source === 'camera.position'
+            ? inputs.camera.position
+            : b.source === 'camera.view'
+              ? inputs.camera.matrixWorldInverse
+              : inputs.camera.projectionMatrix
+        if (!cell.value) reject(name, 'missing camera value')
+        break
+      case 'asset.texture':
+        check(['sampler2D'], 'texture')
+        if (!inputs.owns(b.texture)) reject(name, 'texture not loaded by this instance')
+        cell.value = b.texture
+        break
+      case 'pass.color':
+      case 'pass.depth':
+      case 'pass.viewProjection':
+        check([b.source === 'pass.viewProjection' ? 'mat4' : 'sampler2D'], 'pass')
+        if (typeof b.pass !== 'string' || !b.pass) reject(name, 'missing producer')
+        cell.value = inputs.resource(b.pass, b.source)
+        if (!cell.value) reject(name, 'unknown pass ' + b.pass)
+        break
+      default:
+        reject(name, 'unknown input source')
+    }
+    uniforms[name] = cell
+  }
+  return {
+    uniforms,
+    update(local: number, absolute: number, fps: number) {
+      for (const update of clocks) update(local, absolute, fps)
+    }
+  }
+}

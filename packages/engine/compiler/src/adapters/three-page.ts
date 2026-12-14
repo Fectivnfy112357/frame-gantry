@@ -1,3 +1,6 @@
+import { reportGraphics, cleanup } from './graphics.ts'
+import { bindShader, type CustomShaderSpec } from './shader-bindings.ts'
+export type { ShaderUniformSource, CustomShaderSpec } from './shader-bindings.ts'
 import type { ThreeInstanceConfig } from './three.ts'
 import { COLOR_V1, SCENE_OUTPUT_GLSL, patchCustomToneMapping } from '../color/v1.ts'
 import { attachBoxEffects as attachBoxEffectsImpl, assertBoxEffectsCameraPoses } from './box-effects.ts'
@@ -22,6 +25,14 @@ interface Vec3 {
 interface ThreeLike {
   WebGLRenderer: new (o: Record<string, unknown>) => {
     getContext?(): WebGL2RenderingContext
+    debug?: {
+      onShaderError?: (
+        gl: WebGL2RenderingContext,
+        program: WebGLProgram,
+        vertex: WebGLShader,
+        fragment: WebGLShader
+      ) => void
+    }
     shadowMap: Record<string, unknown>
     setPixelRatio(v: number): void
     setSize(w: number, h: number, updateStyle: boolean): void
@@ -133,25 +144,6 @@ export interface ThreeHostWindow {
 export type TextureChannel = 'albedo' | 'emissive' | 'normal' | 'roughness' | 'metalness'
 
 /**
- * 自定义着色的 uniform 来源：**只有两种**（「uniform 只接受 token 名或帧号派生值」）。
- *
- * - `{ token }`：取主题 token 的当前值。十六进制色 → Color 对象；数值 token → number；
- *   其余按字符串原样给出（供 `#define` 之外的字符串 uniform 用，采样器不支持）。
- * - `{ frame }`：帧号派生值 `frameIndex * scale`。scale 必须是有限数；它乘在帧号上，
- *   因此「独立 seek 第 N 帧」与「顺序渲染第 N 帧」得到同一个值。
- *
- * 直接写裸数字（例如 `{ uK: 3 }`）会被拒绝：那等于把外观参数写进组件，与主题纪律冲突。
- */
-export type ShaderUniformSource = { token: string } | { frame: number }
-
-/** 受控着色入口的规格。片段着色器必须有；顶点着色器缺省用内置的一版。 */
-export interface CustomShaderSpec {
-  fragment: string
-  vertex?: string
-  uniforms?: Record<string, ShaderUniformSource>
-}
-
-/**
  * 标准材质档的可选参数。
  *
  * 两者都只接受**受控来源**：贴图必须是 `loadTexture` 返回的对象，自发光必须是主题 token 名。
@@ -169,12 +161,7 @@ export interface ThreeAdapterApi {
   /** 受控材质：只接受已声明 token；未知 token 返回 null（不回落默认色） */
   /** 受控材质：颜色取 token，粗糙度/金属度取 material.*（组件不传数字） */
   material(token: string, options?: MaterialOptions): { params: Record<string, unknown> } | null
-  /**
-   * 受控着色：组件只提供 GLSL 源码与 uniform 来源声明，引擎负责建 ShaderMaterial、
-   * 绑定 token、按帧号刷新帧号派生的 uniform。规格不合约束（未知 token / 裸数字 /
-   * 非 u 前缀的 uniform 名 / 空源码）时返回 null，不回落任何默认外观。
-   */
-  shader(spec: CustomShaderSpec): unknown | null
+  shader(spec: CustomShaderSpec, theme?: Record<string, string>): unknown
   /** 受控灯光：kind ∈ key/fill/ambient；强度与颜色取 light.*；只有 key 投影 */
   light(kind: string): any
   /** 受控后处理参数：取值来自 post.*，返回实际生效值 */
@@ -193,7 +180,7 @@ export interface ThreeAdapterApi {
    * frameIndex 必须传相对帧号（不是「第几次调用」）：颗粒/任何随帧变化的参数只能由帧号算，
    * 用调用计数会让「独立 seek 同一帧」与顺序渲染分叉（实测 seek frame120 与顺序帧不一致）。
    */
-  render(frameIndex?: number): void
+  render(frameIndex?: number, absolute?: number, fps?: number): void
   /**
    * 三维盒体附件：组件给出**显式世界盒**（体积 / 遮挡 / 线网），
    * 运行时按实例的声明相机算出切片投影并挂进场景。
@@ -402,18 +389,14 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       preserveDrawingBuffer: true
     })
     const gl = renderer.getContext?.()
-    if (gl) {
-      const info = gl.getExtension('WEBGL_debug_renderer_info')
-      win.console.info(
-        '__renderSdk:graphics ' +
-          JSON.stringify({
-            instance: cfg.instancePath,
-            renderer: info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : '',
-            vendor: info ? gl.getParameter(info.UNMASKED_VENDOR_WEBGL) : '',
-            version: gl.getParameter(gl.VERSION)
-          })
-      )
-    }
+    reportGraphics(gl, cfg.instancePath, win.console)
+    if (renderer.debug)
+      renderer.debug.onShaderError = (ctx, program, vertex, fragment) => {
+        const detail = [ctx.getProgramInfoLog(program), ctx.getShaderInfoLog(vertex), ctx.getShaderInfoLog(fragment)]
+          .filter(Boolean)
+          .join(' ')
+        throw Object.assign(new Error(cfg.instancePath + ' ' + detail), { code: 'E_SHADER_LINK' })
+      }
     renderer.setPixelRatio(1)
     renderer.setSize(cfg.width, cfg.height, false)
     // 合成趟自己映射（离屏 target 里的材质若再被 renderer 映射一次就成了两次）；
@@ -556,9 +539,10 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       cfg.captureAlpha === true ? COMPOSITE_FRAG_CAPTURE_ALPHA : COMPOSITE_FRAG
     )
     const halfTexel = new THREE.Vector2(1 / halfW, 1 / halfH) as { x: number; y: number }
-    // 帧号派生的 uniform（自定义着色）：每次 render 用「帧号 × scale」刷新，
-    // 因此独立 seek 同一帧与顺序渲染同一帧取值相同。
-    const frameUniforms: Array<{ uniform: { value: number }; scale: number }> = []
+    const bindings: ReturnType<typeof bindShader>[] = []
+    const textures = new Set<unknown>()
+    const shaders = new Set<any>()
+    let disposed = false
 
     // 后处理链的观测通道：只在建实例时写一行（真实渲染链路里「多趟是否生效」可被断言，
     // 不靠读源码猜）。不参与任何裁决。
@@ -582,16 +566,8 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         })
     )
 
-    /** token → uniform 值：十六进制色给 Color，数值给 number，其余原样（与主题值同形）。 */
-    function uniformValueFromToken(raw: string): unknown {
-      if (/^#[0-9a-fA-F]{3,8}$/.test(raw)) return new THREE.Color(raw)
-      const n = Number.parseFloat(raw)
-      return Number.isFinite(n) ? n : raw
-    }
-
     // 受控灯光登记表：组件只能拿到这里创建出来的灯
     const lights: Record<string, any> = {}
-    let frames = 0
 
     // 资产加载登记：一开始就进 __renderSdkAssetLoads，宿主按它把「所有资产加载」并进 __ready。
     // 组件即使不 await 也不会被漏掉；失败由 allSettled 读到（不是静默）。
@@ -659,53 +635,27 @@ export function installThreeRuntime(win: ThreeHostWindow): {
           )
         return new Ctor(params)
       },
-      shader(spec) {
-        // 受控着色：只接受「片段源码 + uniform 来源声明」这一种形态。
-        // 任何一条不成立都返回 null——不回落默认外观，也不忽略写错的 uniform。
-        if (!spec || typeof spec !== 'object') return null
-        if (typeof spec.fragment !== 'string' || spec.fragment.trim().length === 0) return null
-        if (spec.vertex !== undefined && (typeof spec.vertex !== 'string' || spec.vertex.trim().length === 0))
-          return null
-        const sources = spec.uniforms ?? {}
-        const uniformsOut: Record<string, { value: unknown }> = {}
-        for (const name of Object.keys(sources)) {
-          // uniform 名限定 u 前缀 + 标识符：防止声明出与内置名冲突或不可寻址的键
-          if (!/^u[A-Za-z0-9_]+$/.test(name)) return null
-          const src = sources[name] as ShaderUniformSource
-          if (!src || typeof src !== 'object') return null
-          if (Object.keys(src).length !== 1) return null
-          if ('token' in src) {
-            const token = (src as { token: unknown }).token
-            if (typeof token !== 'string' || token.length === 0) return null
-            const raw = cfg.tokens?.[token]
-            if (raw === undefined) {
-              // 与 material() 同口径：未知 token 不回落主题色，也不静默当 0
-              win.console.error(
-                '__renderSdk:shader-token-missing ' + JSON.stringify({ instance: cfg.instancePath, token })
-              )
-              return null
-            }
-            uniformsOut[name] = { value: uniformValueFromToken(raw) }
-          } else if ('frame' in src) {
-            const scale = (src as { frame: unknown }).frame
-            // 帧号派生值必须是有限数；裸数字形态（{ uK: 3 }）在这里就被拒了
-            if (typeof scale !== 'number' || !Number.isFinite(scale)) return null
-            uniformsOut[name] = { value: 0 }
-            frameUniforms.push({ uniform: uniformsOut[name] as { value: number }, scale })
-          } else {
-            return null
-          }
-        }
-        // 受控着色的观测通道：绑定了哪些 uniform（token / 帧号）可被真实渲染日志核对
-        win.console.info(
-          '__renderSdk:shader ' +
-            JSON.stringify({ instance: cfg.instancePath, uniforms: Object.keys(uniformsOut).sort() })
-        )
-        return new THREE.ShaderMaterial({
-          uniforms: uniformsOut,
+      shader(spec, theme = cfg.tokens) {
+        const binding = bindShader(spec, {
+          instance: cfg.instancePath,
+          token: (key) => (Object.hasOwn(theme, key) ? theme[key] : undefined),
+          color: (hex) => new THREE.Color(hex),
+          camera,
+          owns: (t) => textures.has(t),
+          resource: () => undefined
+        })
+        const shader = new THREE.ShaderMaterial({
+          uniforms: binding.uniforms,
           vertexShader: spec.vertex ?? SHADER_DEFAULT_VERT,
           fragmentShader: spec.fragment
         })
+        bindings.push(binding)
+        shaders.add(shader)
+        win.console.info(
+          '__renderSdk:shader ' +
+            JSON.stringify({ instance: cfg.instancePath, uniforms: Object.keys(binding.uniforms).sort() })
+        )
+        return shader
       },
       light(kind) {
         if (!KNOWN_LIGHT_KINDS.has(kind)) return null
@@ -832,6 +782,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
                 tex.colorSpace =
                   channel === 'albedo' || channel === 'emissive' ? THREE.SRGBColorSpace : THREE.NoColorSpace
                 tex.needsUpdate = true
+                textures.add(tex)
                 resolve(tex)
               },
               undefined,
@@ -860,13 +811,10 @@ export function installThreeRuntime(win: ThreeHostWindow): {
           })
         )
       },
-      render(frameIndex?: number) {
-        if (gl?.isContextLost()) throw new Error('E_GRAPHICS_CONTEXT_LOST: ' + cfg.instancePath)
-        for (const update of updates) update(frameIndex ?? 0)
-        frames++
-        const f = typeof frameIndex === 'number' ? frameIndex : frames
-        // 帧号派生的 uniform 只在 render 时刷新：组件不持有任何跨帧状态
-        for (const u of frameUniforms) u.uniform.value = f * u.scale
+      render(f = 0, absolute = f, fps = Number.NaN) {
+        if (disposed || gl?.isContextLost()) throw new Error('E_GRAPHICS_CONTEXT_LOST: ' + cfg.instancePath)
+        for (const update of updates) update(f)
+        for (const binding of bindings) binding.update(f, absolute, fps)
         if (cfg.post.enabled) {
           compositeUniforms.uFrame!.value = f
           // 趟 0：场景 → 场景 target（全分辨率）
@@ -895,14 +843,18 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         sdk.renderCounts![cfg.instancePath] = (sdk.renderCounts![cfg.instancePath] ?? 0) + 1
       },
       dispose() {
-        try {
-          target.dispose()
-          bloomA.dispose()
-          bloomB.dispose()
-          renderer.dispose()
-        } catch {
-          /* 释放失败不影响裁决；泄漏检测仍是 12.2 的盲区 */
-        }
+        if (disposed) return
+        disposed = true
+        bindings.length = 0
+        updates.clear()
+        const resources: any[] = [target, bloomA, bloomB, lutTexture, quadGeo, ...textures, ...shaders, renderer]
+        cleanup(
+          win.console,
+          cfg.instancePath,
+          resources.map((r) => () => r?.dispose?.())
+        )
+        textures.clear()
+        shaders.clear()
       }
     }
     return api

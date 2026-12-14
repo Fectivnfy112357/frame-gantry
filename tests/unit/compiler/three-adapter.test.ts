@@ -373,47 +373,60 @@ test('UT-THREE-06 threeConfigFor 景深档：三项全登记才生效，缺一�
   )
 })
 
-// 受控着色的三条拒绝线（未知 token / 裸数字 / 非 u 前缀）
-test('UT-THREE-07 受控着色只接受 token 与帧号派生值，其他形态一律拒绝且不回落默认外观', () => {
-  const { win, errors } = fakeWindow()
-  const rt = installThreeRuntime(win as never)
-  const api = rt.create({ appendChild() {} } as never, cfg())
-  const ok = api.shader({
-    fragment: 'void main(){ gl_FragColor = vec4(1.0); }',
-    uniforms: { uTint: { token: 'color.accent' }, uPhase: { frame: 0.25 } }
-  }) as { params: { uniforms: Record<string, { value: unknown }>; fragmentShader: string } } | null
-  assert.ok(ok, 'token uniform + frame uniform is the supported shape')
-  assert.equal((ok.params.uniforms.uTint!.value as { hex: string }).hex, '#55ccff')
-  assert.equal(ok.params.uniforms.uPhase!.value, 0)
-  assert.match(ok.params.fragmentShader, /gl_FragColor/)
-
-  // 未知 token：不回落主题色，也不静默当 0
-  assert.equal(api.shader({ fragment: 'x', uniforms: { uTint: { token: 'color.nope' } } }), null)
-  assert.ok(errors.some((e) => e.includes('shader-token-missing')))
-  // 裸数字：等于把外观参数写进组件
-  assert.equal(api.shader({ fragment: 'x', uniforms: { uK: 3 as never } }), null)
-  // 非 u 前缀：不可寻址 / 可能与内置名冲突
-  assert.equal(api.shader({ fragment: 'x', uniforms: { tint: { token: 'color.accent' } } }), null)
-  // 空源码
-  assert.equal(api.shader({ fragment: '' }), null)
-  assert.equal(api.shader(null as never), null)
+test('受控着色按来源、类型、实例和时钟绑定，拒绝非法声明', () => {
+  const { win } = fakeWindow()
+  const api = installThreeRuntime(win as never).create({ appendChild() {} }, cfg())
+  const shader = api.shader({
+    fragment: 'void main(){gl_FragColor=vec4(1.0);}',
+    uniforms: {
+      uTint: { source: 'theme.token', key: 'color.accent', type: 'vec3' },
+      uPhase: { source: 'clock.localFrame', scale: 0.5, type: 'float' },
+      uLocal: { source: 'clock.localSeconds', type: 'float' },
+      uFilm: { source: 'clock.filmSeconds', type: 'float' },
+      uEye: { source: 'camera.position', type: 'vec3' }
+    }
+  }) as { params: { uniforms: Record<string, { value: unknown }> } }
+  const u = shader.params.uniforms
+  assert.equal((u.uTint!.value as { hex: string }).hex, '#55ccff')
+  assert.equal(u.uEye!.value, (api.camera as { position: unknown }).position)
+  for (const frame of [4.5, 0, 4.5]) {
+    api.render(frame, frame + 12, 24)
+    assert.deepEqual([u.uPhase!.value, u.uLocal!.value, u.uFilm!.value], [frame / 2, frame / 24, (frame + 12) / 24])
+  }
+  for (const source of [
+    { token: 'color.accent' },
+    { frame: 1 },
+    3,
+    { source: 'clock.localSeconds', type: 'float', scale: NaN },
+    { source: 'theme.token', type: 'vec3', key: 'missing' },
+    { source: 'theme.token', type: 'float', key: 'color.accent' },
+    { source: 'pass.color', type: 'sampler2D', pass: 'missing' },
+    { source: 'asset.texture', type: 'sampler2D', texture: {} }
+  ])
+    assert.throws(() => api.shader({ fragment: 'x', uniforms: { uInput: source as never } }), {
+      code: 'E_SHADER_BINDING',
+      message: /uInput/
+    })
+  assert.throws(
+    () => api.shader({ fragment: 'x', uniforms: { tint: { source: 'clock.localFrame', type: 'float' } } }),
+    /tint/
+  )
+  assert.throws(() => api.shader({ fragment: '' }), /fragment/)
+  assert.throws(() => api.shader(null as never), /fragment/)
 })
 
-// 帧号派生 uniform 在 render 时刷新 = 帧号 × scale（seek 同一帧取值相同）
-test('UT-THREE-08 帧号派生 uniform 由 render(frame) 刷新，同一帧独立取值相同', () => {
-  const { win } = fakeWindow()
-  const rt = installThreeRuntime(win as never)
-  const api = rt.create({ appendChild() {} } as never, cfg())
-  const m = api.shader({
-    fragment: 'void main(){ gl_FragColor = vec4(1.0); }',
-    uniforms: { uPhase: { frame: 0.5 } }
-  }) as { params: { uniforms: Record<string, { value: number }> } } | null
-  assert.ok(m)
-  api.render(4)
-  assert.equal(m.params.uniforms.uPhase!.value, 2)
-  api.render(0)
-  api.render(4)
-  assert.equal(m.params.uniforms.uPhase!.value, 2, 'same frame index → same uniform value')
+test('资源释放失败继续销毁其它目标，释放后不能重新绘制', () => {
+  const { win, THREE, errors } = fakeWindow()
+  let released = 0
+  THREE.WebGLRenderTarget.prototype.dispose = () => {
+    if (++released === 1) throw Error('dispose')
+  }
+  const api = installThreeRuntime(win as never).create({ appendChild() {} }, cfg())
+  api.dispose()
+  api.dispose()
+  assert.equal(released, 3)
+  assert.equal(errors.length, 1)
+  assert.throws(() => api.render(1), /E_GRAPHICS_CONTEXT_LOST/)
 })
 
 // 景深档只在主题登记后创建深度纹理并生效

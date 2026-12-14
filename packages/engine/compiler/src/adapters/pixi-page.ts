@@ -1,3 +1,4 @@
+import { reportGraphics, cleanup } from './graphics.ts'
 import type { PixiInstanceConfig } from './pixi.ts'
 
 /**
@@ -14,7 +15,12 @@ import type { PixiInstanceConfig } from './pixi.ts'
 interface PixiLike {
   Application: new (o: Record<string, unknown>) => {
     stage: any
-    renderer: { render(target: unknown): void; resize(w: number, h: number): void; destroy(): void }
+    renderer: {
+      gl?: WebGLRenderingContext
+      render(target: unknown): void
+      resize(w: number, h: number): void
+      destroy(): void
+    }
     ticker: { stop(): void }
     screen: { width: number; height: number }
     destroy(removeView?: boolean): void
@@ -203,6 +209,8 @@ export function installPixiRuntime(win: PixiHostWindow): {
     })
     // 关自动推进：没有 ticker 就没有「经过了多少帧」的隐式状态
     app.ticker.stop()
+    reportGraphics(app.renderer.gl, cfg.instancePath, win.console)
+    let disposed = false
 
     const F = win.PIXI_FILTERS
     function needFilterClass(name: string): new () => any {
@@ -310,13 +318,11 @@ export function installPixiRuntime(win: PixiHostWindow): {
           tex.baseTexture.update()
         },
         dispose() {
-          try {
-            if (typeof app.stage.removeChild === 'function') app.stage.removeChild(sprite)
-            if (typeof sprite.destroy === 'function') sprite.destroy()
-            if (typeof tex.destroy === 'function') tex.destroy(true)
-          } catch {
-            /* 释放失败不影响裁决；纹理泄漏仍是架构 12.2 的盲区 */
-          }
+          cleanup(win.console, cfg.instancePath, [
+            () => app.stage.removeChild?.(sprite),
+            () => sprite.destroy?.(),
+            () => tex.destroy?.(true)
+          ])
         }
       }
     }
@@ -355,6 +361,8 @@ export function installPixiRuntime(win: PixiHostWindow): {
         return cfg.tokens[token] ?? null
       },
       render(frameIndex?: number) {
+        if (disposed || app.renderer.gl?.isContextLost())
+          throw new Error('E_GRAPHICS_CONTEXT_LOST: ' + cfg.instancePath)
         for (const update of updates) update(frameIndex ?? 0)
         const f = filters['crt']
         // CRT 的扫描相位只由帧号给：不累加、不读墙钟
@@ -363,12 +371,10 @@ export function installPixiRuntime(win: PixiHostWindow): {
         sdk.renderCounts![cfg.instancePath] = (sdk.renderCounts![cfg.instancePath] ?? 0) + 1
       },
       dispose() {
-        try {
-          // app.destroy 会连带销毁 renderer；先前先调 renderer.destroy() 是重复销毁
-          app.destroy(false)
-        } catch {
-          /* 释放失败不影响裁决；泄漏检测仍是架构 12.2 的盲区 */
-        }
+        if (disposed) return
+        disposed = true
+        updates.clear()
+        cleanup(win.console, cfg.instancePath, [() => app.destroy(false)])
       }
     }
     return api

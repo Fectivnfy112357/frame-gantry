@@ -54,14 +54,30 @@ test('适配器创建和绘制异常由宿主按实例、阶段和帧上报，�
   const [instance] = JSON.parse(script.match(/var INSTANCES = (.*);/)![1]!)
   for (const fail of ['create', 'render', 'none']) {
     const log: string[] = []
+    const mounted: string[] = []
+    const scriptToRun =
+      fail === 'none'
+        ? script.replace(
+            /var INSTANCES = .*;/,
+            'var INSTANCES = ' +
+              JSON.stringify([instance, { ...instance, p: 'second', t: { ...instance.t, instancePath: 'second' } }]) +
+              ';'
+          )
+        : script
     const win = {
-      [instance.g]: { mount() {} },
+      [instance.g]: {
+        async mount(_state: unknown, opts: { scene: string }) {
+          await Promise.resolve()
+          mounted.push(opts.scene)
+        }
+      },
       __renderSdkPrimitives: { createPagePrimitives: () => ({ ns: {} }) },
       __renderSdkThreeAdapter: {
         installThreeRuntime: () => ({
-          create() {
+          create(_el: unknown, cfg: { instancePath: string }) {
             if (fail === 'create') throw new Error('create failure')
             return {
+              scene: cfg.instancePath,
               render() {
                 if (fail === 'render') throw new Error('render failure')
               }
@@ -71,7 +87,7 @@ test('适配器创建和绘制异常由宿主按实例、阶段和帧上报，�
       }
     } as Record<string, unknown>
     const record = (s: string) => log.push(s)
-    new Function('window', 'document', 'console', 'gsap', script)(
+    new Function('window', 'document', 'console', 'gsap', scriptToRun)(
       win,
       { getElementById: () => ({ style: {} }) },
       { info: record, error: record },
@@ -79,6 +95,7 @@ test('适配器创建和绘制异常由宿主按实例、阶段和帧上报，�
     )
     if (fail === 'none') {
       await win.__ready
+      assert.deepEqual(mounted, [instance.p, 'second'])
       assert.ok(log.some((s) => s.includes('__renderSdk:render-count') && s.includes('"frame":0')))
     } else {
       await assert.rejects(win.__ready as Promise<unknown>, new RegExp(fail + ' failure'))
