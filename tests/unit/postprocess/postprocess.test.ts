@@ -4,7 +4,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { measureAudio } from '@framegantry/postprocess'
+import { measureAudio, runTool, mustRun } from '@framegantry/postprocess'
 import { normalizeAudio } from '@framegantry/postprocess'
 import { probeMedia } from '@framegantry/postprocess'
 
@@ -24,7 +24,6 @@ test('UT-PP-03 两遍 loudnorm + alimiter：处理后 LUFS 明显靠近目标', 
   mkdirSync(work, { recursive: true })
   const quiet = join(work, 'quiet.wav')
   // 先做一个明显低于目标的素材（-30dB 增益）
-  const { runTool } = await import('@framegantry/postprocess')
   const made = await runTool('ffmpeg', ['-hide_banner', '-nostats', '-y', '-i', tone, '-af', 'volume=0.05', quiet])
   assert.equal(made.code, 0, made.stderr)
   const before = await measureAudio(quiet)
@@ -75,4 +74,42 @@ test('UT-PP-05 ffprobe 解析出流与时长（X 类只解析不下结论）', a
   assert.ok(p.format.durationSec > 9.5)
   assert.equal(p.streams[0]?.codecType, 'audio')
   assert.equal(p.streams[0]?.sampleRate, 48000)
+})
+
+test('工具进程区分启动错误、超时、取消、退出状态及外部信号', async () => {
+  const cmd = process.execPath
+  const busy = ['-e', 'setInterval(()=>{},1000)']
+  const missing = await runTool(join(root, 'out', 'missing-media-tool'), [])
+  assert.match(missing.stderr, /ENOENT/)
+  await assert.rejects(mustRun(cmd, busy, { timeoutMs: 50 }), /timed out after 50 ms/)
+  const controller = new AbortController()
+  const job = mustRun(cmd, busy, { signal: controller.signal })
+  controller.abort()
+  await assert.rejects(job, /cancelled/)
+  await assert.rejects(mustRun(cmd, busy, { signal: controller.signal }), /cancelled before start/)
+  await assert.rejects(mustRun(cmd, ['-e', 'process.exit(7)']), /exited with 7/)
+  if (process.platform !== 'win32')
+    await assert.rejects(mustRun(cmd, ['-e', "process.kill(process.pid,'SIGTERM')"]), /SIGTERM/)
+})
+
+test('文本跨块保留 UTF8，二进制按原字节送出且不积累文本', async () => {
+  const cmd = process.execPath
+  const text = await mustRun(cmd, [
+    '-e',
+    "const b=Buffer.from('测');process.stdout.write(b.subarray(0,1));setTimeout(()=>process.stdout.write(b.subarray(1)),25)"
+  ])
+  assert.equal(text.stdout, '测')
+  const binary = ['-e', 'process.stdout.write(Buffer.from([0,255,128,10]))']
+  const chunks: Buffer[] = []
+  const result = await mustRun(cmd, binary, { onBytes: (chunk) => chunks.push(chunk) })
+  assert.equal(result.stdout, '')
+  assert.deepEqual(Buffer.concat(chunks), Buffer.from([0, 255, 128, 10]))
+  await assert.rejects(
+    mustRun(cmd, binary, {
+      onBytes() {
+        throw new Error('bad frame')
+      }
+    }),
+    /bad frame/
+  )
 })

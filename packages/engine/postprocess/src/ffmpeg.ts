@@ -18,37 +18,70 @@ export class ToolError extends Error {
   }
 }
 
-/** 唯一执行外部工具处：数组传参，不拼 shell 字符串。 */
-export function runTool(cmd: string, args: string[], opts: { timeoutMs?: number } = {}): Promise<ToolResult> {
-  return new Promise((resolve) => {
+export interface ToolOptions {
+  timeoutMs?: number
+  signal?: AbortSignal
+  /** 二进制输出逐块交给调用者，不解码或积累到 stdout。 */
+  onBytes?: (chunk: Buffer) => void
+}
+
+/** 按进程收集退出证据，等待管道关闭后再交付结果。 */
+export function runTool(cmd: string, args: string[], opts: ToolOptions = {}): Promise<ToolResult> {
+  return new Promise((resolve, reject) => {
+    if (opts.signal?.aborted) return resolve({ code: null, stdout: '', stderr: 'cancelled before start' })
     const child = spawn(cmd, args, { stdio: ['ignore', 'pipe', 'pipe'] })
     let stdout = ''
     let stderr = ''
-    child.stdout.on('data', (d: Buffer) => {
-      stdout += d.toString()
+    let failure = ''
+    let consumeError: Error | undefined
+    const stop = (reason: string) => {
+      if (!failure && child.kill('SIGKILL')) failure = reason
+    }
+    const cancel = () => stop('cancelled')
+    opts.signal?.addEventListener('abort', cancel, { once: true })
+    const timer = opts.timeoutMs
+      ? setTimeout(() => stop('timed out after ' + opts.timeoutMs + ' ms'), opts.timeoutMs)
+      : null
+    const consume = opts.onBytes
+    if (consume) {
+      child.stdout.on('data', (chunk: Buffer) => {
+        if (consumeError) return
+        try {
+          consume(chunk)
+        } catch (error) {
+          consumeError = error instanceof Error ? error : new Error(String(error))
+          stop('output consumer failed')
+        }
+      })
+    } else
+      child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
+        stdout += chunk
+      })
+    child.stderr.setEncoding('utf8').on('data', (chunk: string) => {
+      stderr += chunk
     })
-    child.stderr.on('data', (d: Buffer) => {
-      stderr += d.toString()
+    child.on('error', (error) => {
+      failure = error.message
     })
-    const timer = opts.timeoutMs ? setTimeout(() => child.kill('SIGKILL'), opts.timeoutMs) : null
-    child.on('error', (err) => {
+    child.on('close', (code, signal) => {
       if (timer) clearTimeout(timer)
-      resolve({ code: null, stdout, stderr: stderr + '\n' + err.message })
-    })
-    child.on('close', (code) => {
-      if (timer) clearTimeout(timer)
-      resolve({ code, stdout, stderr })
+      opts.signal?.removeEventListener('abort', cancel)
+      if (consumeError) return reject(consumeError)
+      if (signal) failure ||= 'terminated by ' + signal
+      if (failure) stderr += (stderr.endsWith('\n') || !stderr ? '' : '\n') + failure
+      resolve({ code: failure ? null : code, stdout, stderr })
     })
   })
 }
 
 export async function toolVersion(cmd: string): Promise<string | null> {
   const r = await runTool(cmd, ['-version'])
+  if (r.code !== 0) return null
   const m = r.stdout.match(/(\d+\.\d+(?:\.\d+)?)/)
   return m ? (m[1] as string) : null
 }
 
-export async function mustRun(cmd: string, args: string[], opts: { timeoutMs?: number } = {}): Promise<ToolResult> {
+export async function mustRun(cmd: string, args: string[], opts: ToolOptions = {}): Promise<ToolResult> {
   const r = await runTool(cmd, args, opts)
   if (r.code !== 0) throw new ToolError(cmd, r.code, r.stderr)
   return r

@@ -17,7 +17,7 @@
  * 没证明等价就记「不可比」，只报自己的实测值。
  */
 import { createHash } from 'node:crypto'
-import { spawn } from 'node:child_process'
+import { mustRun, type ToolOptions } from './ffmpeg.ts'
 
 export const PIXEL_METRICS_VERSION = 'qppm/1.0.0'
 
@@ -118,37 +118,28 @@ interface ProbedVideo {
   durationsSec: number[]
 }
 
-function run(cmd: string, args: string[]): Promise<{ stdout: Buffer; stderr: string }> {
-  return new Promise((resolve, reject) => {
-    const child = spawn(cmd, args, { stdio: ['ignore', 'pipe', 'pipe'] })
-    const out: Buffer[] = []
-    const err: Buffer[] = []
-    child.stdout.on('data', (c: Buffer) => out.push(c))
-    child.stderr.on('data', (c: Buffer) => err.push(c))
-    child.on('error', reject)
-    child.on('close', (code) => {
-      if (code !== 0)
-        reject(new Error(cmd + ' exited ' + String(code) + ': ' + Buffer.concat(err).toString('utf8').slice(0, 400)))
-      else resolve({ stdout: Buffer.concat(out), stderr: Buffer.concat(err).toString('utf8') })
-    })
-  })
-}
-
 /** 读视频轨基本信息 + 逐帧真实 PTS（best_effort_timestamp_time，与 M 同字段）。 */
-export async function probeVideoTiming(path: string): Promise<ProbedVideo> {
-  const info = await run('ffprobe', [
-    '-hide_banner',
-    '-v',
-    'error',
-    '-select_streams',
-    'v:0',
-    '-show_entries',
-    'stream=width,height,avg_frame_rate,pix_fmt,nb_frames',
-    '-of',
-    'json',
-    path
-  ])
-  const parsed = JSON.parse(info.stdout.toString('utf8')) as {
+export async function probeVideoTiming(
+  path: string,
+  options: Pick<ToolOptions, 'timeoutMs' | 'signal'> = {}
+): Promise<ProbedVideo> {
+  const info = await mustRun(
+    'ffprobe',
+    [
+      '-hide_banner',
+      '-v',
+      'error',
+      '-select_streams',
+      'v:0',
+      '-show_entries',
+      'stream=width,height,avg_frame_rate,pix_fmt,nb_frames',
+      '-of',
+      'json',
+      path
+    ],
+    options
+  )
+  const parsed = JSON.parse(info.stdout) as {
     streams?: Array<{ width?: number; height?: number; avg_frame_rate?: string; pix_fmt?: string }>
   }
   const s = parsed.streams?.[0]
@@ -157,20 +148,23 @@ export async function probeVideoTiming(path: string): Promise<ProbedVideo> {
   const num = Number.parseFloat(parts[0] ?? '0')
   const den = Number.parseFloat(parts[1] ?? '1')
   const fps = Number.isFinite(num) && Number.isFinite(den) && num > 0 && den > 0 ? num / den : 0
-  const times = await run('ffprobe', [
-    '-hide_banner',
-    '-v',
-    'error',
-    '-select_streams',
-    'v:0',
-    '-show_entries',
-    'frame=best_effort_timestamp_time,duration_time',
-    '-of',
-    'csv=p=0',
-    path
-  ])
+  const times = await mustRun(
+    'ffprobe',
+    [
+      '-hide_banner',
+      '-v',
+      'error',
+      '-select_streams',
+      'v:0',
+      '-show_entries',
+      'frame=best_effort_timestamp_time,duration_time',
+      '-of',
+      'csv=p=0',
+      path
+    ],
+    options
+  )
   const rows = times.stdout
-    .toString('utf8')
     .split('\n')
     .map((l) => l.trim())
     .filter((l) => l.length > 0 && !l.startsWith('N/A'))
@@ -575,7 +569,7 @@ export function measureFrame(rgb: Uint8Array, w: number, h: number): FrameMetric
 
 /* ---------------------------------------------------------------- 整片 */
 
-export interface MeasureFilmOptions {
+export interface MeasureFilmOptions extends Pick<ToolOptions, 'timeoutMs' | 'signal'> {
   mediaPath: string
   /** 只测前 n 帧（对账抽样用）；缺省全片。 */
   maxFrames?: number
@@ -590,11 +584,16 @@ export interface MeasureFilmOptions {
  * 被抽掉的帧按 0 显著计入（即保守下限），报告里写明抽样步长。
  */
 export async function measureFilm(o: MeasureFilmOptions): Promise<FilmMetrics> {
-  const timing = await probeVideoTiming(o.mediaPath)
+  const options = { signal: o.signal, timeoutMs: o.timeoutMs }
+  const timing = await probeVideoTiming(o.mediaPath, options)
   const [mw, mh] = measureDims(timing.width, timing.height)
   const step = Math.max(1, Math.floor(o.step ?? 1))
   const frameBytes = mw * mh * 3
-  const child = spawn(
+  // 只保留「还没凑满一帧」的尾巴；不缓存整片字节（60s/1080p 会有 300MB+）。
+  let pending = Buffer.alloc(0)
+  const metrics: FrameMetrics[] = []
+  let index = 0
+  await mustRun(
     'ffmpeg',
     [
       '-nostdin',
@@ -617,37 +616,23 @@ export async function measureFilm(o: MeasureFilmOptions): Promise<FilmMetrics> {
       'rawvideo',
       'pipe:1'
     ],
-    { stdio: ['ignore', 'pipe', 'pipe'] }
-  )
-  // 只保留「还没凑满一帧」的尾巴；不缓存整片字节（60s/1080p 会有 300MB+）。
-  let pending = Buffer.alloc(0)
-  const metrics: FrameMetrics[] = []
-  let index = 0
-  const errChunks: Buffer[] = []
-  child.stderr.on('data', (c: Buffer) => errChunks.push(c))
-  const consumed = new Promise<void>((resolve, reject) => {
-    child.stdout.on('data', (c: Buffer) => {
-      let buf = pending.length > 0 ? Buffer.concat([pending, c]) : c
-      while (buf.length >= frameBytes) {
-        const frame = buf.subarray(0, frameBytes)
-        buf = buf.subarray(frameBytes)
-        if (index % step === 0 && (o.maxFrames === undefined || metrics.length < o.maxFrames)) {
-          metrics.push(measureFrame(new Uint8Array(frame), mw, mh))
+    {
+      ...options,
+      onBytes(c) {
+        let buf = pending.length > 0 ? Buffer.concat([pending, c]) : c
+        while (buf.length >= frameBytes) {
+          const frame = buf.subarray(0, frameBytes)
+          buf = buf.subarray(frameBytes)
+          if (index % step === 0 && (o.maxFrames === undefined || metrics.length < o.maxFrames)) {
+            metrics.push(measureFrame(new Uint8Array(frame), mw, mh))
+          }
+          index += 1
         }
-        index += 1
+        pending = Buffer.from(buf)
       }
-      pending = Buffer.from(buf)
-    })
-    child.on('error', reject)
-    child.on('close', (code) => {
-      if (code !== 0)
-        reject(
-          new Error('ffmpeg exited ' + String(code) + ': ' + Buffer.concat(errChunks).toString('utf8').slice(0, 400))
-        )
-      else resolve()
-    })
-  })
-  await consumed
+    }
+  )
+  if (pending.length) throw new Error('E_METRICS_INCOMPLETE_FRAME: ' + o.mediaPath)
   if (metrics.length === 0) throw new Error('E_METRICS_NO_FRAMES: ' + o.mediaPath)
 
   // 逐帧权重：用该帧的真实 PTS 时长（抽样时按 step 合并到被抽中的帧上）。

@@ -21,8 +21,10 @@ export function decodePngToRgb(file: string): Buffer {
   const run = spawnSync('ffmpeg', ['-v', 'error', '-i', file, '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], {
     maxBuffer: 1 << 30
   })
-  if (run.status !== 0) {
-    throw new Error('E_VIS_DECODE: ' + file + ' — ' + (run.stderr ? run.stderr.toString().trim() : 'ffmpeg failed'))
+  if (run.error || run.status !== 0) {
+    const reason =
+      run.error?.message ?? (run.stderr?.toString().trim() || 'ffmpeg exited with ' + (run.signal ?? run.status))
+    throw new Error('E_VIS_DECODE: ' + file + ' — ' + reason, { cause: run.error })
   }
   return run.stdout
 }

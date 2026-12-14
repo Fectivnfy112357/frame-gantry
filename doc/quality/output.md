@@ -8,6 +8,8 @@
 
 依据为媒体探测、环境要求。
 
+`measureFilm` 用 ffprobe 读取时间戳，逐块处理 ffmpeg 输出的 RGB24 帧。`timeoutMs` 限制单个工具进程，`signal` 取消探测或解码。启动失败、超时、主动取消和外部终止信号分别记录，残缺的末帧不能作为完整测量。
+
 实现见 [media-integrity](../../packages/engine/gates/src/post/media-integrity.ts)。
 
 ## 静帧与黑场
