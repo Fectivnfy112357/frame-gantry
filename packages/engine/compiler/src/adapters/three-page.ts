@@ -163,6 +163,7 @@ export interface ThreeAdapterApi {
   /** 受控材质：只接受已声明 token；未知 token 返回 null（不回落默认色） */
   /** 受控材质：颜色取 token，粗糙度/金属度取 material.*（组件不传数字） */
   material(token: string, options?: MaterialOptions): { params: Record<string, unknown> } | null
+  multisample(samples: number): void
   entityGroup(spec: EntityGroup): void
   planarReflection(spec: ReflectionSpec): void
   shader(spec: CustomShaderSpec, theme?: Record<string, string>): unknown
@@ -358,6 +359,22 @@ const KNOWN_POST_KINDS = new Set(['bloom', 'grain', 'vignette', 'dof', 'pipeline
  * 渲染器仍是 `antialias:false`；改它要连带重定基线，不在本 phase 的开启范围。
  */
 export const THREE_SUPERSAMPLE_N = 1
+
+function sceneResources(root: any, imported = false) {
+  const resources = new Set<any>()
+  root?.traverse?.((o: any) => {
+    if (o.isInstancedMesh || o.isBatchedMesh || (o.isLight && o.dispose)) resources.add(o)
+    if (o.geometry && !o.isBatchedMesh) resources.add(o.geometry)
+    for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+      if (!m) continue
+      resources.add(m)
+      // 程序材质自行释放通道贴图。GLTF 外部纹理由加载器收集。
+      if (imported) for (const v of Object.values(m)) if ((v as any)?.isTexture) resources.add(v)
+    }
+  })
+
+  return resources
+}
 
 export function installThreeRuntime(win: ThreeHostWindow): {
   /**
@@ -729,6 +746,23 @@ export function installThreeRuntime(win: ThreeHostWindow): {
           throw error
         }
       },
+      multisample(samples) {
+        ensureLive()
+        // 主颜色附件和深度附件必须支持同一采样数。设备不支持时不能让驱动自行降档。
+        if (
+          !target ||
+          !gl ||
+          !Number.isInteger(samples) ||
+          samples < 2 ||
+          target.samples ||
+          ![gl.RGBA16F, gl.DEPTH_COMPONENT24].every((format) =>
+            gl.getInternalformatParameter(gl.RENDERBUFFER, format, gl.SAMPLES)?.includes(samples)
+          )
+        )
+          throw Object.assign(Error('E_SCENE_MSAA: ' + samples), { code: 'E_SCENE_MSAA' })
+        target.samples = samples
+        win.console.info('__renderSdk:msaa ' + JSON.stringify({ instance: cfg.instancePath, samples }))
+      },
       light(kind) {
         ensureLive()
         if (!KNOWN_LIGHT_KINDS.has(kind)) return null
@@ -859,15 +893,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
             new THREE.GLTFLoader().load(
               url,
               (gltf: { scene: any; animations?: unknown[] }) => {
-                const resources = new Set<any>()
-                gltf.scene?.traverse?.((o: any) => {
-                  if (o.geometry) resources.add(o.geometry)
-                  for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
-                    if (!m) continue
-                    resources.add(m)
-                    for (const v of Object.values(m)) if ((v as any)?.isTexture) resources.add(v)
-                  }
-                })
+                const resources = sceneResources(gltf.scene, true)
                 if (disposed || gl?.isContextLost()) {
                   reject(loadError('model', url, 'context disposed'))
                   cleanup(
@@ -987,6 +1013,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         disposed = true
         bindings.clear()
         updates.clear()
+        for (const item of sceneResources(scene)) if (!shaders.has(item) && !textures.has(item)) owned.add(item)
         const resources: any[] = [
           mirrors,
           entities,

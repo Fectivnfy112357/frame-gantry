@@ -634,3 +634,33 @@ test('实例释放后晚到的贴图被回收，不能写回材质或进入后�
   await assert.rejects(pending, /context disposed/)
   assert.equal(released, 1)
 })
+
+test('主画面多采样同时核对深度和颜色能力，场景共享几何只释放一次', () => {
+  const { win, THREE } = fakeWindow()
+  Object.assign(win.THREE, { Scene: T.Scene })
+  Object.assign(THREE.WebGLRenderer.prototype, {
+    getContext: () => ({
+      getExtension: () => null,
+      getParameter: () => '',
+      isContextLost: () => false,
+      RGBA16F: 1,
+      DEPTH_COMPONENT24: 2,
+      getInternalformatParameter: (_: number, format: number) => (format === 1 ? [2, 4] : [4])
+    })
+  })
+  const api = installThreeRuntime(win as never).create({ appendChild() {} }, cfg())
+  assert.throws(() => api.multisample(2), /E_SCENE_MSAA/)
+  assert.throws(() => api.multisample(8), /E_SCENE_MSAA/)
+  api.multisample(4)
+  assert.throws(() => api.multisample(4), /E_SCENE_MSAA/)
+  const scene = api.scene as InstanceType<typeof T.Scene>
+  const g = new T.BoxGeometry(),
+    m = new T.MeshStandardMaterial()
+  let released = 0
+  g.addEventListener('dispose', () => released++)
+  m.addEventListener('dispose', () => released++)
+  scene.add(new T.Mesh(g, m), new T.Mesh(g, m))
+  api.dispose()
+  api.dispose()
+  assert.equal(released, 2)
+})
