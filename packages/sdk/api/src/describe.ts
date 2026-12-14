@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { AUTHORING_DOC_KINDS } from '@framegantry/schema'
+import { AUTHORING_DOC_KINDS, ASSEMBLY_VERSION, ASSEMBLY_L2_BUDGET_MS_MAX } from '@framegantry/schema'
 import { BUILTIN_PRIMITIVES } from '@framegantry/compiler'
 
 export interface DescribeEntry {
@@ -15,7 +15,22 @@ export interface DescribeEntry {
   summary: string
 }
 
+function describeAssembly() {
+  return {
+    assemblyVersion: ASSEMBLY_VERSION,
+    solve: {
+      L0: { forbidden: ['errorBound', 'budgetMs'] },
+      L1: { required: ['errorBound'], errorBound: { exclusiveMinimum: 0, maximum: 1 } },
+      L2: {
+        required: ['budgetMs'],
+        budgetMs: { type: 'integer', minimum: 1, maximum: ASSEMBLY_L2_BUDGET_MS_MAX, scope: 'declaration' }
+      }
+    }
+  }
+}
+
 export interface DescribeResult {
+  assembly: ReturnType<typeof describeAssembly>
   namespaces: DescribeEntry[]
   docs: { kinds: string[]; schemas: Record<string, unknown> }
   observations: { primitiveCount: number; authoringCount: number; docKindCount: number }
@@ -371,6 +386,7 @@ export function describe(query?: string): DescribeResult {
     schemas: Object.fromEntries(AUTHORING_DOC_KINDS.map((kind) => [kind, readSchema(docSchemaFiles[kind] as string)]))
   }
   return {
+    assembly: describeAssembly(),
     namespaces: filtered,
     docs,
     observations: { primitiveCount: entries.length, authoringCount: members.length, docKindCount: docs.kinds.length }

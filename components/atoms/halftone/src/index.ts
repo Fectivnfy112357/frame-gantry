@@ -54,7 +54,7 @@ export default {
   mount(el, opts) {
     const st = setup(el, opts, 'atom.halftone')
     st.pitch = Math.max(2, Math.round(numSlot(opts.slots, 'pitch', tokenNum(st.px, 'raster.dot.size') * 2)))
-    st.screenStep = opts.slots?.screenStep
+    st.screenStep = st.R.screenStep
     st.angle = numSlot(opts.slots, 'angle', tokenNum(st.px, 'raster.dot.angle'))
     st.ink = rgbaOf(st.R, st.inkHex, 'raster.palette.ink')
     st.paper = rgbaOf(st.R, st.paperHex, 'raster.palette.paper')

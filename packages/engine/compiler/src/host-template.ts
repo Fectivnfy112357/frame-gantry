@@ -57,6 +57,7 @@ export interface HostInstance {
 }
 
 export interface HostTemplateInput {
+  screenStep?: number | 'free'
   plan: RenderPlan
   instances: HostInstance[]
   scriptFiles: string[]
@@ -282,7 +283,8 @@ export function renderHostHtml(input: HostTemplateInput): string {
       input.responseTrack,
       input.layerFilter,
       fontFacts,
-      subframe
+      subframe,
+      input.screenStep
     ),
     '</script>',
     '</body></html>',
@@ -299,7 +301,8 @@ function bootstrap(
   responseTrack: HostTemplateInput['responseTrack'] = undefined,
   _layerFilter: CaptureLayerId | undefined = undefined,
   fontFacts: FontFactForPage[] = [],
-  subframe = false
+  subframe = false,
+  screenStep?: HostTemplateInput['screenStep']
 ): string {
   const data = instances.map((i) => ({
     p: i.instancePath,
@@ -333,7 +336,9 @@ function bootstrap(
     '  var COMP_W = ' + plan.compositionWidth + ';',
     '  var COMP_H = ' + plan.compositionHeight + ';',
     // 栅格通道的页面 API（vendor/raster.min.js）；没有声明 pixi 的工程里它是 null，组件 mount 期显式失败
-    '  var RASTER_API = window.__renderSdkRaster && window.__renderSdkRaster.api ? window.__renderSdkRaster.api : null;',
+    '  var RASTER_API = window.__renderSdkRaster && window.__renderSdkRaster.api ? Object.freeze(Object.assign({}, window.__renderSdkRaster.api, ' +
+      JSON.stringify({ screenStep }) +
+      ')) : null;',
     '  var THEME = ' + JSON.stringify(themeTokens) + ';',
     // DOM 原子：组件只能声明盒子，宿主创建元素；宿主不向组件暴露宿主元素
     '  ' + DOM_ATOM_PAGE_INLINE,

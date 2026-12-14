@@ -493,10 +493,7 @@ export async function compilePlan(
       startFrame: inst.startFrame,
       endFrame: inst.endFrame,
       instanceSeed: deriveInstanceSeed(plan.seed, inst.instancePath),
-      slots:
-        inst.id === 'atom.halftone' && opts.quality?.screenStep !== undefined
-          ? { ...inst.slots, screenStep: opts.quality.screenStep }
-          : inst.slots,
+      slots: inst.slots,
       allowedTokens: plan.components.find((x) => x.instancePath === inst.instancePath)?.themeTokensUsed ?? [],
       // rect 来自 plan（缺省整帧）；layout 只在 manifest 显式声明时下传
       // （迁移补的缺省值不进这里：那会让「没声明设计空间」的组件在 1080p 上整体缩放，
@@ -563,6 +560,7 @@ export async function compilePlan(
     }
   })
   const hostInput = {
+    ...(opts.quality?.screenStep !== undefined ? { screenStep: opts.quality.screenStep } : {}),
     plan,
     instances: hostInstances,
     scriptFiles,

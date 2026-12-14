@@ -1,8 +1,26 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { BUILTIN_PRIMITIVES } from '@framegantry/compiler'
+import { BUILTIN_PRIMITIVES, checkSolveArm } from '@framegantry/compiler'
 import { describe } from '@framegantry/sdk'
+
+test('装配声明公开预算与求解绑定的上限一致', () => {
+  const { assemblyVersion, solve } = describe().assembly
+  assert.match(assemblyVersion, /^qpa\//)
+  assert.equal(solve.L1.errorBound.exclusiveMinimum, 0)
+  const budget = (budgetMs: number) =>
+    checkSolveArm(
+      {
+        path: 'a',
+        component: { id: 'layout.two-column', version: '1.0.0' },
+        stage: 'dom',
+        solve: { level: 'L2', budgetMs }
+      },
+      '/components/0'
+    )
+  assert.deepEqual(budget(solve.L2.budgetMs.maximum), [])
+  assert.equal(budget(solve.L2.budgetMs.maximum + 1)[0]?.code, 'E_ASM_SOLVE_BUDGET')
+})
 
 test('UT-SDK-DESCRIBE-01 describe covers builtin and doc schema sets bidirectionally', () => {
   const output = execFileSync(

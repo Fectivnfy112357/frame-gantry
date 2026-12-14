@@ -7,18 +7,31 @@ import { compileAssembly, loadTheme } from '@framegantry/sdk'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 
-async function compileFixture(name: string, out: string) {
+async function compileFixture(name: string, out: string, screenStep?: 'free' | number) {
   const dir = join(root, 'out/unit', out)
   rmSync(dir, { recursive: true, force: true })
   const input = JSON.parse(readFileSync(join(root, 'tests/fixtures/assemblies', name + '.json'), 'utf8'))
   const c = await compileAssembly(input, {
     root,
+    quality: screenStep === undefined ? {} : { screenStep },
     outDir: dir,
     theme: loadTheme(root, input.theme.base),
     themeId: input.theme.base
   })
   return { c, html: readFileSync(c.artifact.entry, 'utf8'), dir }
 }
+
+test('网点步长只在光栅上下文出现，默认和显式值均不写入组件槽位', async () => {
+  for (const step of [undefined, 'free', 30] as const) {
+    const { html } = await compileFixture('raster-atoms', 'pixi-step-' + step, step)
+    const lines = html.split('\n').filter((line) => line.includes('"screenStep"'))
+    assert.equal(lines.length, step === undefined ? 0 : 1)
+    if (step !== undefined) {
+      assert.match(lines[0]!, /var RASTER_API/)
+      assert.ok(lines[0]!.includes(JSON.stringify({ screenStep: step })))
+    }
+  }
+})
 
 /** 交付物①的接缝：pixi 工程必须注入「核心 → 选中滤镜 → 适配器」三段 vendor，且实例配置带主题派生的栅格参数。 */
 test('UT-PIXI-07 pixi 工程注入 pixi/pixi-filters/pixi-adapter 三个 vendor，顺序固定且实例带 raster 配置', async () => {
