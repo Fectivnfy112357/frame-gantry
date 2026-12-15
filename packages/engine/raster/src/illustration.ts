@@ -2,6 +2,7 @@ import { compositeTiled, type MaterialLayer } from './material.ts'
 import { bytesOf, RasterError, type RasterImage } from './image.ts'
 import { grain } from './grain.ts'
 import { halftone } from './halftone.ts'
+import { coverageMask } from './polygon.ts'
 
 interface Illustration {
   width: number
@@ -9,7 +10,13 @@ interface Illustration {
   layers: readonly MaterialLayer[]
   quality?: 'standard' | 'adaptive' | 'fine'
   finish: 'cel' | 'comic' | 'print'
-  water: boolean
+  ripple?:
+    | {
+        mask: readonly (readonly [number, number])[]
+        direction: readonly [number, number]
+        strength: number
+      }
+    | undefined
 }
 
 export function renderIllustration(scene: Illustration): RasterImage {
@@ -18,22 +25,43 @@ export function renderIllustration(scene: Illustration): RasterImage {
   if (width > max || height > max) throw new RasterError('E_RASTER_SIZE', 'illustration dimensions exceed ' + max)
   const { image } = compositeTiled({ width, height, layers: scene.layers, subsamples: 2 }, quality === 'adaptive')
   const dest = bytesOf(image)
-  if (scene.water) {
-    const source = dest.slice()
-    for (let y = 0; y < height; y++) {
-      const v = y / height
-      for (let x = 0; x < width; x++) {
-        const u = x / width,
-          phase = 128 * v + Math.sin(29 * u + v * 15) * 1.6 + Math.sin(83 * u - 30 * v) * 0.46
-        const depth = Math.min(1, Math.max(0, (v - 0.43) * 1.7 + 0.08 * Math.sin(phase)))
-        const distance = Math.round(width * 0.0035 * depth * Math.sin(phase * 2))
-        const i = (y * width + x) * 4,
-          j = (y * width + Math.min(width - 1, Math.max(0, x + distance))) * 4
-        const glow = depth * Math.max(0, Math.cos(phase)) ** 14 * 31 * (0.5 + 0.5 * Math.sin(u * 30 - v * 15))
-        const amount = 0.72 * depth
-        dest[i] = source[j]! * (1 - amount) + 137 * amount + glow
-        dest[i + 1] = source[j + 1]! * (1 - amount) + 211 * amount + glow
-        dest[i + 2] = source[j + 2]! * (1 - amount) + 237 * amount + glow
+  if (scene.ripple) {
+    const {
+      mask,
+      direction: [dx, dy],
+      strength
+    } = scene.ripple
+    const length = Math.hypot(dx, dy)
+    if (
+      !Number.isFinite(length) ||
+      length === 0 ||
+      !Number.isFinite(strength) ||
+      strength < 0 ||
+      strength > 1 ||
+      mask.some((point) => point.length !== 2 || !point.every(Number.isFinite))
+    )
+      throw new RasterError('E_RASTER_MATERIAL', 'invalid ripple mask, direction or strength')
+    if (strength > 0) {
+      const { coverage } = coverageMask(width, height, mask, { subsamples: 2 })
+      const source = dest.slice()
+      const amplitude = Math.min(width, height) * 0.03 * strength
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          const pixel = y * width + x
+          const amount = coverage[pixel]! * strength
+          const i = pixel * 4
+          if (!amount || !source[i + 3]) continue
+          const along = (dx * x + dy * y) / length
+          const across = (-dy * x + dx * y) / length
+          const dist = Math.sin(across * 0.27 + Math.sin(along * 0.16)) * amplitude
+          const sx = Math.min(width - 1, Math.max(0, Math.round(x + (dx / length) * dist)))
+          const sy = Math.min(height - 1, Math.max(0, Math.round(y + (dy / length) * dist)))
+          const j = (sy * width + sx) * 4
+          // 只改变已有颜色；不借透明像素给边缘染色，不扩张轮廓。
+          if (!source[j + 3]) continue
+          for (let channel = 0; channel < 3; channel++)
+            dest[i + channel] = source[i + channel]! * (1 - amount) + source[j + channel]! * amount
+        }
       }
     }
   }

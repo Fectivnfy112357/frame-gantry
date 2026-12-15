@@ -58,7 +58,7 @@ test('UT-ILLUSTRATION-02 远眼在遮挡前收窄，近眼在正侧面仍可见'
     }
   }
 })
-test('UT-ILLUSTRATION-03 换装不动关节，身高影响骨长，手腕跟随演唱和撑伞目标', () => {
+test('UT-ILLUSTRATION-03 换装不动关节，身高影响骨长，演唱时手腕抬高', () => {
   for (const pose of ['balance', 'dash', 'rest', 'stroll', 'sing'] as const) {
     const d = resolveDesign({ subject: 'figure', pose })
     const body = skeleton(d)
@@ -66,7 +66,7 @@ test('UT-ILLUSTRATION-03 换装不动关节，身高影响骨长，手腕跟随�
     assert.notDeepEqual(body.limbs, skeleton({ ...d, stature: 0.1 }).limbs)
     const { shoulder, elbow, wrist } = body.limbs[0]!
     assert.ok(Math.abs(Math.hypot(wrist[0] - elbow[0], wrist[1] - elbow[1]) - 96) < 1e-6)
-    if (pose === 'stroll') assert.deepEqual(wrist, body.trunk([-113, -119 - 32 * d.energy]))
+
     if (pose === 'sing') assert.ok(wrist[1] < shoulder[1])
   }
 })
@@ -98,4 +98,62 @@ test('UT-ILLUSTRATION-04 极限姿态与三种取景均生成有限轮廓，禁�
   const channel = install({})
   assert.ok(!('illustrate' in channel.query))
   assert.throws(() => channel.solve.illustrate(null, { subject: 'eye' }), { path: '/pixi' })
+})
+
+test('站立和散步分别支持空手与持伞；伞随腕定位且在握持手之后方', () => {
+  for (const build of [0.2, 0.8])
+    for (const pose of ['rest', 'stroll'] as const) {
+      const figure = { subject: 'figure', pose, setting: 'rain', width: 240, height: 320, build } as const
+      const empty = composeFigure({ ...figure, prop: 'none' })
+      const held = composeFigure({ ...figure, prop: 'umbrella' })
+      assert.ok(!empty.layers.some((l) => l.id?.startsWith('umbrella-')))
+      const shaft = held.layers.find((l) => l.id === 'umbrella-0')
+      assert.ok(shaft)
+      const armIndex = held.layers.findIndex((l) => l.id === 'arm--1-0')
+      assert.ok(armIndex > held.layers.indexOf(shaft))
+      const p = [held.wrist[0], held.wrist[1]]
+      // 柄条长侧边应当穿过腕心附近，而非仅仅共享画面中的大包围框。
+      const dist = (a: number[], b: number[]) =>
+        Math.abs((b[0]! - a[0]!) * (a[1]! - p[1]!) - (a[0]! - p[0]!) * (b[1]! - a[1]!)) /
+        Math.hypot(b[0]! - a[0]!, b[1]! - a[1]!)
+      assert.ok(
+        shaft.contour.some((a, i) => {
+          const b = shaft.contour[(i + 1) % shaft.contour.length]!
+          const t =
+            ((p[0]! - a[0]) * (b[0] - a[0]) + (p[1]! - a[1]) * (b[1] - a[1])) /
+            ((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2)
+          return t > 0 && t < 1 && dist(a, b) < 3
+        })
+      )
+      const armless = (prop: 'none' | 'umbrella') =>
+        skeleton(resolveDesign({ ...figure, prop })).limbs.map(({ hip, knee, foot, shoulder }) => ({
+          hip,
+          knee,
+          foot,
+          shoulder
+        }))
+      assert.deepEqual(armless('none'), armless('umbrella'))
+      assert.deepEqual(
+        skeleton(resolveDesign({ ...figure, setting: 'transparent', prop: 'umbrella' })).limbs,
+        skeleton(resolveDesign({ ...figure, prop: 'umbrella' })).limbs
+      )
+    }
+  const dry = composeFigure({ subject: 'floating', setting: 'pool', width: 128, height: 96 })
+  assert.equal(dry.ripple, undefined)
+  assert.throws(
+    () =>
+      composeFigure({
+        subject: 'floating',
+        ripple: {
+          mask: [
+            [0, 0],
+            [1, 1],
+            [0, 1]
+          ],
+          direction: [0, 0],
+          strength: 1
+        }
+      }),
+    { path: '/ripple' }
+  )
 })

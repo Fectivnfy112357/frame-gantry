@@ -29,11 +29,11 @@ function legAngles(d: Design, side: number, lean: number): Point {
 }
 export function skeleton(d: Design) {
   const e = d.energy,
-    water = d.subject === 'floating'
+    floating = d.subject === 'floating'
   const lean =
     d.subject === 'bust' || d.subject === 'eye'
       ? 0
-      : water
+      : floating
         ? 36
         : d.pose === 'dash'
           ? -10 - 13 * e
@@ -56,7 +56,7 @@ export function skeleton(d: Design) {
       foot = reach(knee, scale * 185, second)
     const upper = scale * (d.pose === 'sing' ? 64 : 103),
       lower = scale * 96
-    const angle = water
+    const angle = floating
       ? side * (37 + 29 * e)
       : d.pose === 'dash'
         ? side * (33 + 20 * e)
@@ -65,13 +65,13 @@ export function skeleton(d: Design) {
           : side * 9
     let elbow = reach(shoulder, upper, angle - lean)
     let wrist = reach(elbow, lower, angle - lean + (d.pose === 'dash' ? -81 : d.pose === 'balance' ? side * 23 : 0))
-    if (d.pose === 'pray' || d.pose === 'sing' || (d.pose === 'stroll' && side < 0)) {
+    if (d.pose === 'pray' || d.pose === 'sing' || (d.prop === 'umbrella' && side < 0)) {
       const target =
-        d.pose === 'pray'
-          ? palm([side * 9, 0])
-          : d.pose === 'sing'
-            ? basis(head, lean + d.tilt)([side * (34 + 9 * e), 65])
-            : trunk([-113, -119 - 32 * e])
+        d.prop === 'umbrella' && side < 0
+          ? trunk([-113, -119 - 32 * e])
+          : d.pose === 'pray'
+            ? palm([side * 9, 0])
+            : basis(head, lean + d.tilt)([side * (34 + 9 * e), 65])
       const joint = figureIk({ root: shoulder, target, lengths: [upper, lower], poleHint: offset(shoulder, 0, 110) })
       elbow = [joint.mid.x, joint.mid.y]
       wrist = joint.reachable

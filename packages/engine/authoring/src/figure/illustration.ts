@@ -10,11 +10,12 @@ export type { IllustrationDesign } from './design.ts'
 
 function backdrop(b: Brush, d: Design, p: Colors) {
   const { width: w, height: h, setting } = d
-  const water = d.subject === 'floating',
+  if (setting === 'transparent') return
+  const pool = setting === 'pool',
     rain = setting === 'rain',
     sunset = setting === 'sunset',
     plain = setting === 'paper'
-  const colors = water
+  const colors = pool
     ? ['#e4f6fa', '#b5e5ee', '#6cb5cb']
     : rain
       ? ['#203355', '#73678b', '#fadbaa']
@@ -28,7 +29,7 @@ function backdrop(b: Brush, d: Design, p: Colors) {
     [0, h]
   ])
   if (d.framing !== 'full') return
-  if (water) {
+  if (pool) {
     for (let i = 0; i < 120 + d.detail * 180; i++) {
       const x = w * (0.5 + 0.5 * Math.cos(i * 16)),
         y = h * (0.5 + 0.5 * Math.sin(i * 29))
@@ -150,22 +151,25 @@ export function composeFigure(input: IllustrationDesign) {
   const d = resolveDesign(input),
     p = pigments(d),
     h = projectHead(d)
-  const body = skeleton(d),
-    water = d.subject === 'floating'
+  const body = skeleton(d)
   const layers: Layer[] = [],
     front: Layer[] = [],
     face: Layer[] = []
   const b = new Brush(layers)
-  const full = d.subject === 'figure' || water
+  const full = d.subject === 'figure' || d.subject === 'floating'
   const turn = body.lean + d.tilt,
     head = basis(body.head, turn)
   coiffure(new Brush(layers, head), new Brush(front, head), d, p, h)
   const suit = new Brush(layers, body.trunk)
-  const raised = d.pose === 'sing' || d.pose === 'pray'
+  const armsOnTop = d.armLayer === 'inFrontOfTorso'
   if (full) {
     legs(b, d, p, body)
-    if (d.pose === 'stroll') umbrella(b, body.limbs[0]!.wrist, p)
-    if (!raised) for (const l of body.limbs) arm(b, d, p, l)
+    if (d.prop === 'umbrella') {
+      const prop: Layer[] = []
+      umbrella(new Brush(prop), body.limbs[0]!.wrist, p)
+      layers.push(...prop.map((layer, i) => ({ ...layer, id: 'umbrella-' + i })))
+    }
+    if (!armsOnTop) paintArms()
     skirt(suit, d, p)
   }
   // 将由头部驱动的颈部锚点转换回衣领坐标，肩宽和身高对它没有二次缩放。
@@ -175,7 +179,14 @@ export function composeFigure(input: IllustrationDesign) {
   if (d.clothes !== 'track' && d.clothes !== 'silk' && d.clothes !== 'gown') collar(suit, p)
   visage(new Brush(face, head), d, p, h)
   layers.push(...face, ...front)
-  if (raised) for (const l of body.limbs) arm(b, d, p, l)
+  if (full && armsOnTop) paintArms()
+  function paintArms() {
+    for (const l of body.limbs) {
+      const parts: Layer[] = []
+      arm(new Brush(parts), d, p, l)
+      layers.push(...parts.map((layer, i) => ({ ...layer, id: 'arm-' + l.side + '-' + i })))
+    }
+  }
   const result: Layer[] = []
   const { width, height } = d
   let focus = body.head,
@@ -201,7 +212,7 @@ export function composeFigure(input: IllustrationDesign) {
         top = Math.min(top, y)
         bottom = Math.max(bottom, y)
       }
-    span = (right - left) * (water ? 1.27 : 1.1)
+    span = (right - left) * 1.1
     depth = (bottom - top) * 1.13
     focus = [(left + right) / 2, (top + bottom) / 2]
   } else focus = offset(focus, 0, 35)
@@ -209,7 +220,7 @@ export function composeFigure(input: IllustrationDesign) {
     d.framing === 'eye'
       ? Math.min(width / 34, height / 19, Math.max(width / span, height / depth))
       : Math.min(width / span, height / depth)
-  const center = water && d.framing === 'full' ? width * 0.58 : subjectLayout(width, span, zoom, d.alignment)
+  const center = subjectLayout(width, span, zoom, d.alignment)
   const frame = ([x, y]: Point): Point => [(x - focus[0]) * zoom + center, (y - focus[1]) * zoom + height * 0.5]
   const background = new Brush(result)
   if (d.framing === 'full' && (d.setting === 'arcade' || d.setting === 'avenue')) {
@@ -232,5 +243,11 @@ export function composeFigure(input: IllustrationDesign) {
       continue
     result.push({ ...l, contour, clips: l.clips?.map((c) => c.map(frame)) })
   }
-  return { width, height, layers: result, quality: d.quality, finish: d.finish, water: water && d.framing === 'full' }
+  const ripple = d.ripple && {
+    mask: d.ripple.mask.map(([x, y]): Point => [x * width, y * height]),
+    direction: d.ripple.direction,
+    strength: d.ripple.strength
+  }
+  const wrist = frame(body.limbs[0]!.wrist)
+  return { width, height, layers: result, quality: d.quality, finish: d.finish, ripple, wrist }
 }

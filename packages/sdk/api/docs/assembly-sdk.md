@@ -97,7 +97,7 @@ Pixi 组件在 `mount` 调用 `authoring.solve.illustrate(pixi, design)`。求�
 ```js
 export default {
   mount(el, { authoring, pixi }) {
-    authoring.solve.illustrate(pixi, { subject: 'figure', pose: 'stroll', setting: 'rain', finish: 'print', width: 480, height: 680 })
+    authoring.solve.illustrate(pixi, { subject: 'figure', pose: 'stroll', prop: 'umbrella', setting: 'rain', finish: 'print', width: 480, height: 680 })
   },
   drawAt() {}
 }
@@ -118,7 +118,8 @@ export default {
 | hair、volume、wind | `bob`、`waves`、`tail`、`knot`、`flowing` 长发。头部体量 0 到 1，风向强度 −1 到 1 |
 | palette、tone | `copper`、`lagoon`、`plum`、`rose`。肤色为 `peach`、`honey`、`umber` |
 | finish、detail | `cel` 原色、`comic` 网点、`print` 纸纹。细节量 0 到 1，影响虹膜、裙褶和漂浮发束等局部密度 |
-| pose、setting | 仅 figure。姿态为 `rest`、`sing`、`dash`、`balance`、`stroll` 撑伞、`pray` 合十（默认闭眼、俯首 12°）。环境为 `paper`、`sunset`、`garden`、`rain`、`arcade` 拱廊、`avenue` 夜街。完整环境只在 full 取景生成 |
+| pose、prop、armLayer | 仅 figure。姿态为 `rest`、`sing`、`dash`、`balance`、`stroll` 散步、`pray` 合十（默认闭眼、俯首 12°）。道具独立选择 `none` 或 `umbrella`，后者附着在左腕。要在躯干与面部之后绘制手臂，选 `inFrontOfTorso`；默认 `behindTorso` |
+| setting、ripple | 环境为 `paper`、`sunset`、`garden`、`rain`、`arcade`、`avenue`、`pool` 与 `transparent`。完整环境只在 full 取景生成。可另外提供由归一化二维点组成的 `ripple.mask`、非零二维 `direction` 与 0 到 1 的 `strength`；未传蒙版就没有扰动，漂浮姿态本身不产生水面 |
 | alignment | 仅 figure 的 full 取景。默认 `center`，`left` 或 `right` 在可用留白内偏移人物，拱廊与夜街的消失点跟随主体 |
 | clothes、build、stature、energy | 仅 figure 和 floating。服装为 `coat`、`silk`、`track`、`apron`、`gown` 长裙。体宽、身高和动作幅度各为 0 到 1 |
 

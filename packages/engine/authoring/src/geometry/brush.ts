@@ -2,7 +2,14 @@ import { formPath, type PathCmd } from './path.ts'
 export type Point = [number, number]
 type Segment = Point | [number, number, number, number] | [number, number, number, number, number, number]
 export type Paint = string | string[]
-export type Layer = { contour: Point[]; colors: string[]; opacity: number; clips?: Point[][]; gradient?: 'radial' }
+export type Layer = {
+  id?: string
+  contour: Point[]
+  colors: string[]
+  opacity: number
+  clips?: Point[][]
+  gradient?: 'radial'
+}
 export const rad = Math.PI / 180
 export const unit = (n: number) => Math.min(1, Math.max(0, n))
 export const offset = ([x, y]: Point, dx: number, dy: number): Point => [x + dx, y + dy]

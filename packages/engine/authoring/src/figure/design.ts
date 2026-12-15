@@ -12,7 +12,9 @@ const choices = {
   hair: ['bob', 'tail', 'waves', 'knot', 'flowing'],
   pose: ['rest', 'sing', 'dash', 'balance', 'stroll', 'pray'],
   clothes: ['coat', 'silk', 'track', 'apron', 'gown'],
-  setting: ['paper', 'sunset', 'rain', 'garden', 'arcade', 'avenue'],
+  setting: ['paper', 'sunset', 'rain', 'garden', 'arcade', 'avenue', 'pool', 'transparent'],
+  prop: ['none', 'umbrella'],
+  armLayer: ['behindTorso', 'inFrontOfTorso'],
   alignment: ['center', 'left', 'right']
 } as const
 const limits = {
@@ -33,21 +35,53 @@ const limits = {
 } as const
 type Options = { [K in keyof typeof choices]: (typeof choices)[K][number] } & Record<keyof typeof limits, number>
 type Shared = Partial<
-  Omit<Options, 'subject' | 'pose' | 'clothes' | 'setting' | 'energy' | 'stature' | 'build' | 'alignment'>
+  Omit<
+    Options,
+    'subject' | 'pose' | 'clothes' | 'setting' | 'energy' | 'stature' | 'build' | 'alignment' | 'prop' | 'armLayer'
+  >
 >
 export type IllustrationDesign = Shared &
   (
     | { subject: 'bust' }
     | { subject: 'eye'; framing?: 'eye' }
     | ({ subject: 'figure' } & Partial<
-        Pick<Options, 'pose' | 'clothes' | 'setting' | 'energy' | 'stature' | 'build' | 'alignment'>
+        Pick<Options, 'pose' | 'clothes' | 'energy' | 'stature' | 'build' | 'alignment' | 'prop' | 'armLayer'>
       >)
     | ({ subject: 'floating' } & Partial<Pick<Options, 'clothes' | 'energy' | 'stature' | 'build'>>)
-  )
-export type Design = Readonly<Options>
+  ) & { setting?: Options['setting']; ripple?: RippleDesign }
+
+export interface RippleDesign {
+  mask: readonly (readonly [number, number])[]
+  direction: readonly [number, number]
+  strength: number
+}
+
+export type Design = Readonly<Options & { ripple?: RippleDesign }>
 function reject(key: string, message: string): never {
   fail('E_AUTHORING_ILLUSTRATION', '/' + key.replaceAll('~', '~0').replaceAll('/', '~1'), message)
 }
+function finitePair(value: unknown): value is [number, number] {
+  return Array.isArray(value) && value.length === 2 && value.every(Number.isFinite)
+}
+
+function validRipple(value: unknown): value is RippleDesign {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  const { mask, direction, strength } = value as RippleDesign
+  return (
+    Object.keys(value).every((k) => ['mask', 'direction', 'strength'].includes(k)) &&
+    Array.isArray(mask) &&
+    mask.length >= 3 &&
+    mask.length <= 64 &&
+    mask.every((p) => finitePair(p) && p.every((n) => n >= 0 && n <= 1)) &&
+    finitePair(direction) &&
+    Math.hypot(...direction) > 0 &&
+    Number.isFinite(Math.hypot(...direction)) &&
+    Number.isFinite(strength) &&
+    strength >= 0 &&
+    strength <= 1
+  )
+}
+
 export function resolveDesign(input: IllustrationDesign): Design {
   if (
     !input ||
@@ -60,17 +94,19 @@ export function resolveDesign(input: IllustrationDesign): Design {
   const subject = input.subject
   const maxSize = input.quality === 'fine' || input.quality === 'adaptive' ? 4096 : 2048
   const figure = subject === 'figure',
-    water = subject === 'floating',
+    floating = subject === 'floating',
     macro = subject === 'eye'
   for (const [key, value] of Object.entries(input)) {
     if (
-      (!figure && ['pose', 'setting', 'alignment'].includes(key)) ||
+      (!figure && ['pose', 'alignment', 'armLayer', 'prop'].includes(key)) ||
       (key === 'alignment' && input.framing !== undefined && input.framing !== 'full') ||
-      (!figure && !water && ['clothes', 'build', 'stature', 'energy'].includes(key)) ||
+      (!figure && !floating && ['clothes', 'build', 'stature', 'energy'].includes(key)) ||
       (macro && key === 'framing' && value !== 'eye')
     )
       reject(key, 'unsupported for this subject')
-    if (Object.hasOwn(choices, key)) {
+    if (key === 'ripple') {
+      if (!validRipple(value)) reject(key, 'expected a normalized polygon, nonzero direction and strength from 0 to 1')
+    } else if (Object.hasOwn(choices, key)) {
       const set: readonly string[] = choices[key as keyof typeof choices]
       if (typeof value !== 'string' || !set.includes(value)) reject(key, 'expected ' + set.join(' | '))
     } else if (Object.hasOwn(limits, key)) {
@@ -89,8 +125,7 @@ export function resolveDesign(input: IllustrationDesign): Design {
   }
   const pose = figure ? (input.pose ?? 'rest') : 'rest'
   const frame = macro ? 'eye' : (input.framing ?? 'full')
-  const aspect =
-    frame === 'eye' ? 2 : frame === 'face' ? 1 : water ? 1.67 : figure && pose === 'dash' ? 1.22 : figure ? 0.71 : 0.8
+  const aspect = frame === 'eye' ? 2 : frame === 'face' ? 1 : figure && pose === 'dash' ? 1.22 : figure ? 0.71 : 0.8
   const width = input.width ?? (aspect > 1 ? 800 : 480)
   const height = input.height ?? Math.max(64, Math.min(maxSize, Math.round(width / aspect)))
   return {
@@ -99,17 +134,19 @@ export function resolveDesign(input: IllustrationDesign): Design {
     seed: 0,
     quality: 'standard',
     alignment: 'center',
-    palette: water ? 'lagoon' : macro ? 'rose' : 'copper',
+    prop: 'none',
+    armLayer: 'behindTorso',
+    palette: macro ? 'rose' : 'copper',
     tone: 'peach',
     finish: macro ? 'comic' : 'cel',
-    hair: water ? 'waves' : pose === 'dash' ? 'tail' : 'bob',
-    clothes: water ? 'apron' : pose === 'dash' ? 'track' : pose === 'balance' ? 'silk' : 'coat',
+    hair: pose === 'dash' ? 'tail' : 'bob',
+    clothes: pose === 'dash' ? 'track' : pose === 'balance' ? 'silk' : 'coat',
     setting: 'paper',
     yaw: pose === 'dash' ? -46 : 0,
     pitch: pose === 'pray' ? -12 : 0,
     tilt: 0,
     gaze: 0,
-    wind: water ? 0.8 : 0.25,
+    wind: 0.25,
     volume: 0.5,
     build: 0.5,
     stature: 0.5,

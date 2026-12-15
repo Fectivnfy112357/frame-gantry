@@ -7,7 +7,7 @@ test('CT-ILLUSTRATION-01 四类静帧由语义选项生成可复现的 PNG', () 
   const designs: IllustrationDesign[] = [
     { subject: 'figure', pose: 'balance', setting: 'garden', finish: 'print' },
     { subject: 'eye', palette: 'rose' },
-    { subject: 'floating', detail: 0.85 },
+    { subject: 'floating', setting: 'pool', palette: 'lagoon', detail: 0.85 },
     { subject: 'bust', yaw: 90, pitch: -20 }
   ]
   for (const input of designs) {
@@ -51,6 +51,7 @@ test('高清静帧尺寸显式开启，拒绝越界、非法种子和特写偏�
       quality: 'adaptive',
       setting: 'avenue',
       pose: 'pray',
+      armLayer: 'inFrontOfTorso',
       alignment: 'left'
     })
   )

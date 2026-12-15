@@ -92,7 +92,8 @@ export function arm(b: Brush, d: Design, p: Colors, l: Limb) {
     r.shape(p.linen, curve([-15, -10], [3, -25, 19, -14, 21, 2], [12, 1, 9, 11], [3, 7, -10, 15]), p.ink, 0.9)
     r.line(p.metal, curve([-12, -8], [2, -19, 17, 1]), [0.3, 3, 0.4])
   }
-  if (d.pose === 'pray') {
+  const gripping = d.prop === 'umbrella' && side < 0
+  if (d.pose === 'pray' && !gripping) {
     // 两侧腕心到接触面的法向距离相同，沿躯干旋转，手掌内缘共线。
     const palm = b.local(wrist, l.lean, side, 1)
     palm.shape(
@@ -117,9 +118,9 @@ export function arm(b: Brush, d: Design, p: Colors, l: Limb) {
   }
   const hand = b.local(
     wrist,
-    d.pose === 'sing' ? side * 159 : Math.atan2(wrist[1] - elbow[1], wrist[0] - elbow[0]) / rad - 90
+    gripping ? -17 : d.pose === 'sing' ? side * 159 : Math.atan2(wrist[1] - elbow[1], wrist[0] - elbow[0]) / rad - 90
   )
-  const closed = d.pose === 'stroll' || d.pose === 'dash'
+  const closed = gripping || d.pose === 'dash'
   hand.shape(p.skin, oval(0, 7, 11, 14), p.shadow, 0.85)
   for (let i = 0; i < 4; i++) {
     const x = i * 5 - 7.5
