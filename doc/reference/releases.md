@@ -26,7 +26,7 @@ LUT 统一使用 `fglut/1.1.0`，显式声明作用域。修改文件后重新�
 - 新增可选的高清与自适应采样、晶体虹膜、合十姿态、长发长裙、拱廊和夜街透视布景。默认画幅上限不变。组件可使用 `raster.compositeTiled` 合成跨块材质。
 - 预览捕获检测到宿主明确报告的挂载或就绪失败时会抛出异常。调用方应处理 `E_COMPONENT_MOUNT` 与 `E_PAGE_READY`，不能只检查产物帧数。
 
-SDK 新增 `illustrate` 输出 PNG。Pixi 组件挂载时用 `authoring.solve.illustrate(pixi, design)` 建立受控纹理。两者共享 [设计参数与错误规则](../../packages/sdk/api/docs/assembly-sdk.md)。旧的装配输入、CLI 退出码和低层求解器保持不变。实验中的 DOM 挂载脚本和参考图预设不随包提供。
+静帧可从 `@framegantry/sdk/illustrate` 独立导入，不加载装配编译、浏览器或 Three。SDK 根入口也提供同一个 `illustrate`。Pixi 组件挂载时用 `authoring.solve.illustrate(pixi, design)` 建立受控纹理。两者共享 [设计参数与错误规则](../../packages/sdk/api/docs/assembly-sdk.md)。旧的装配输入、CLI 退出码和低层求解器保持不变。实验中的 DOM 挂载脚本和参考图预设不随包提供。
 
 ### 装配与运行
 

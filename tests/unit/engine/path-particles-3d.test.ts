@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
 import { pathAtPhase } from '../../../packages/engine/authoring/src/geometry/spline.ts'
+import { simulateToFrame } from '@framegantry/game'
 import { PARTICLE_BUDGET, particlesAt, particlesAtPhase } from '../../../packages/engine/game/src/particles.ts'
 import { attachBoxEffects } from '../../../packages/engine/compiler/src/adapters/box-effects.ts'
 import { install } from '../../../packages/engine/authoring/src/vendor-entry.ts'
@@ -267,10 +268,10 @@ test('UT 组件 drawAt 走共享时钟与共用预算', async () => {
   }
   storm.drawAt({
     el: { __storm: st },
-    frameIndex: 3,
-    fps: 24,
-    frames: 5,
+    frameIndex: 95,
+    clock: { fps: 24, projectSeconds: 10 / 24, instanceStartFrame: 7, localFrame: 3, validFrames: 5 },
     primitives: {
+      simulateToFrame,
       PARTICLE_BUDGET,
       particlesAtPhase: (...args: unknown[]) => {
         calls.push(args)

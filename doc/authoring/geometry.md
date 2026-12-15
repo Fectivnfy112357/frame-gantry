@@ -13,6 +13,12 @@
 
 `StageDoc.instances`、`stageAssemble` 和 `geo.array` 使用同一阵列输入。`count` 为正整数，`origin` 默认为 `[0, 0, 0]`。默认线性阵列需要三维 `step`。环形阵列例如 `{"kind":"ring","count":6,"radius":3}` 在 XZ 平面等角分布，要求正半径，可省略 `step`。
 
+## 版式、文字与数据图形
+
+挂载期把空间约束交给 `opts.authoring.solve.layout`，输入容器、边距、间隔和各区域的尺寸、优先级与对齐方式。输出区分已定位区域和 `overflow`；后者包含区域 ID、轴、需要及实际可用尺寸。横竖画幅各按自己的空间重新求解，不在原方案上整体取整缩放。
+
+文字先以加载的字体资产送入 `opts.authoring.solve.typography`，再用返回的行框作为区域尺寸，用同一次整形的轮廓绘制。字体资产需给出身份、内容摘要和字节，不传自制轮廓冒充字形。缺字或无法可靠关联文字簇时报错，不退回固定字宽。数值图用 `opts.authoring.solve.scaleSeries` 得到一致的基线和点位；`null` 留空，负值与零不同，检测到的标签冲突单独报告。
+
 ## 成员与参数速查
 
 下表中的错误名省略 `E_AUTHORING_` 前缀。更改参数范围时同时核对 [能力目录实现](../../packages/engine/authoring/src/catalog.ts)。

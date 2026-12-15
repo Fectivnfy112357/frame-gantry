@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { api as RASTER } from '../../../packages/engine/compiler/src/adapters/raster-page.ts'
+import * as game from '@framegantry/game'
 import { DOM_ATOM_PAGE_INLINE } from '../../../packages/engine/compiler/src/dom-atom.ts'
 //
 // 组件用**非字面量 import()** 加载：组件源码是分发物（无类型注解），用字面量 import 会把它们
@@ -217,9 +218,16 @@ for (const [id, rel] of SHOTS) {
           slots: { label },
           rect: null,
           composition: ctx.composition,
-          instanceSeed: 3
+          instanceSeed: 3,
+          clock: { fps: 24, projectSeconds: 7 / 24, instanceStartFrame: 7, localFrame: 0, validFrames: 24 },
+          primitives: game
         })
-        mod.drawAt({ el, frameIndex: 6, primitives: {} })
+        mod.drawAt({
+          el,
+          frameIndex: 6,
+          clock: { fps: 24, projectSeconds: 13 / 24, instanceStartFrame: 7, localFrame: 6, validFrames: 24 },
+          primitives: game
+        })
         assert.equal(specs.length, 1, id + ' 只申请一块受控纹理面')
         assert.ok(commits.length >= 2, id + ' mount 与 drawAt 都要出帧')
         const text = created
