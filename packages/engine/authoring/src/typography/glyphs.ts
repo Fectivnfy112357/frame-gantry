@@ -63,7 +63,7 @@ function parseFace(data: Uint8Array): FontFace {
   try {
     return create(data) as FontFace
   } catch (error) {
-    return fail('E_DOMAIN_2D_SHAPING_FAILED', '/font', 'font could not be parsed: ' + String(error))
+    return fail('E_AUTHORING_SHAPING_FAILED', '/font', 'font could not be parsed: ' + String(error))
   }
 }
 
@@ -87,8 +87,8 @@ export function shapeGlyphRun({
   maxAdvance = Infinity
 }: ShapeGlyphInput): GlyphRun {
   if (!font?.id || !font.data?.length || !/^[a-f\d]{64}$/.test(font.digest))
-    fail('E_DOMAIN_2D_FONT_MISSING', '/font', 'expected a content-addressed font asset')
-  const shapeError = (why: string): never => fail('E_DOMAIN_2D_SHAPING_FAILED', '/text', why)
+    fail('E_AUTHORING_FONT_MISSING', '/font', 'expected a content-addressed font asset')
+  const shapeError = (why: string): never => fail('E_AUTHORING_SHAPING_FAILED', '/text', why)
   if (
     typeof text !== 'string' ||
     !Number.isFinite(fontSize) ||
@@ -130,7 +130,7 @@ export function shapeGlyphRun({
     })()
     const glyphs = layout.glyphs.map((glyph, i) => {
       if (glyph.id === 0)
-        fail('E_DOMAIN_2D_GLYPH_MISSING', '/text/' + cursor, 'font has no glyph for the requested text')
+        fail('E_AUTHORING_GLYPH_MISSING', '/text/' + cursor, 'font has no glyph for the requested text')
       const codePoints = String.fromCodePoint(...glyph.codePoints)
       if (!codePoints || text.slice(cursor, cursor + codePoints.length) !== codePoints)
         shapeError('this text requires a cluster mapping not exposed by the font engine')
@@ -211,7 +211,7 @@ export interface GlyphOutline {
 }
 
 export function readGlyphOutlines(font: FontAsset, run: GlyphRun, tolerance: number): GlyphOutline[] {
-  const reject = (why: string): never => fail('E_DOMAIN_2D_OUTLINE_MISSING', '/glyphs', why)
+  const reject = (why: string): never => fail('E_AUTHORING_OUTLINE_MISSING', '/glyphs', why)
   if (font.id !== run.fontAssetId || font.digest !== run.fontDigest) reject('font asset differs from the shaped run')
   if (!Number.isFinite(tolerance) || tolerance <= 0) reject('curve tolerance must be positive in design units')
   const face = parseFace(font.data)

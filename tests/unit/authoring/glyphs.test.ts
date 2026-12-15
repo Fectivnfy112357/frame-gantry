@@ -49,11 +49,11 @@ test('窄画幅按已整形的字形分行，并保留原文索引', () => {
 
 test('缺字体、缺字形和坏字体分别具名拒绝', () => {
   const input = { font, text: 'A', fontSize: 32 }
-  assert.throws(() => shapeGlyphRun({ ...input, font: undefined }), /E_DOMAIN_2D_FONT_MISSING/)
-  assert.throws(() => shapeGlyphRun({ ...input, text: '\u{10FFFF}' }), /E_DOMAIN_2D_GLYPH_MISSING/)
+  assert.throws(() => shapeGlyphRun({ ...input, font: undefined }), /E_AUTHORING_FONT_MISSING/)
+  assert.throws(() => shapeGlyphRun({ ...input, text: '\u{10FFFF}' }), /E_AUTHORING_GLYPH_MISSING/)
   assert.throws(
     () => shapeGlyphRun({ ...input, font: { ...font, data: new Uint8Array([1, 2, 3]) } }),
-    /E_DOMAIN_2D_SHAPING_FAILED/
+    /E_AUTHORING_SHAPING_FAILED/
   )
 })
 
@@ -97,5 +97,5 @@ test('真实字形轮廓保留内孔方向，并绑定排版时的同一份字�
     glyph!.contours.map((ring) => ring.orientation),
     [1, -1]
   )
-  assert.throws(() => readGlyphOutlines({ ...font, id: 'another-face' }, run, 0.1), /E_DOMAIN_2D_OUTLINE_MISSING/)
+  assert.throws(() => readGlyphOutlines({ ...font, id: 'another-face' }, run, 0.1), /E_AUTHORING_OUTLINE_MISSING/)
 })

@@ -43,7 +43,7 @@ export function install(win: any): any {
       character: solveCharacter,
       ribbon: solveRibbons,
       typography(input: ShapeGlyphInput & { contourTolerance: number }) {
-        if (!input.font) fail('E_DOMAIN_2D_FONT_MISSING', '/font', 'expected a loaded font asset')
+        if (!input.font) fail('E_AUTHORING_FONT_MISSING', '/font', 'expected a loaded font asset')
         const run = shapeGlyphRun(input)
         return { run, outlines: readGlyphOutlines(input.font, run, input.contourTolerance) }
       },

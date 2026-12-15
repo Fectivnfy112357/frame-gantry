@@ -62,7 +62,7 @@ test('实测覆盖缺误差说明时拒用；没有轮廓时具名指出图层�
         layer: 'poster/title',
         outlineError: 0
       }),
-    /E_DOMAIN_2D_OUTLINE_MISSING.*poster\/title/
+    /E_AUTHORING_OUTLINE_MISSING.*poster\/title/
   )
 })
 

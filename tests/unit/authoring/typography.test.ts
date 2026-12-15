@@ -17,7 +17,7 @@ test('UT-AUTHORING-022 度量沿用同一字体排版结果，并拒绝缺字体
     lineCount: 1,
     fontAssetId: font.id
   })
-  assert.throws(() => authoring['type.metrics']({} as never), /E_DOMAIN_2D_FONT_MISSING/)
+  assert.throws(() => authoring['type.metrics']({} as never), /E_AUTHORING_FONT_MISSING/)
 })
 
 test('UT-AUTHORING-023 返回真实分行及竖排位置，明确报告溢出', () => {

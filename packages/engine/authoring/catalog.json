@@ -2254,7 +2254,7 @@
       },
       "defaults": {},
       "errors": [
-        "E_DOMAIN_2D_FONT_MISSING"
+        "E_AUTHORING_FONT_MISSING"
       ]
     },
     {
@@ -2429,7 +2429,7 @@
       },
       "defaults": {},
       "errors": [
-        "E_DOMAIN_2D_FONT_MISSING",
+        "E_AUTHORING_FONT_MISSING",
         "E_AUTHORING_LAYOUT_BLOCK"
       ]
     },

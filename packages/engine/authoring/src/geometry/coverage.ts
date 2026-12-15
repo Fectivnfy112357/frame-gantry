@@ -64,7 +64,7 @@ export function outlineCoverage(input: {
     contours.some((ring) => ring.length < 3 || ring.some((point) => !point.every(Number.isFinite)))
   )
     fail(
-      'E_DOMAIN_2D_OUTLINE_MISSING',
+      'E_AUTHORING_OUTLINE_MISSING',
       '/layers/' + layer,
       'expected finite closed contour rings; no rectangle fallback'
     )

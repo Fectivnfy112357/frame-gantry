@@ -7,7 +7,7 @@ import type { GlyphOutline, GlyphRun } from './glyphs.ts'
 function readRun(input: { run: GlyphRun }): GlyphRun {
   const run = input?.run
   if (!run?.fontAssetId || !Array.isArray(run.lines))
-    fail('E_DOMAIN_2D_FONT_MISSING', '/run', 'expected the shaped run of an explicit font asset')
+    fail('E_AUTHORING_FONT_MISSING', '/run', 'expected the shaped run of an explicit font asset')
   return run
 }
 
@@ -154,7 +154,7 @@ export const METRICS_SPEC: MemberSpec = spec({
   level: 'L1',
   params: obj({ run: glyphRun }, ['run']),
   defaults: {},
-  errors: ['E_DOMAIN_2D_FONT_MISSING'],
+  errors: ['E_AUTHORING_FONT_MISSING'],
   since: '0.1.0'
 })
 
@@ -168,7 +168,7 @@ export const LAYOUT_SPEC: MemberSpec = spec({
     'block'
   ]),
   defaults: {},
-  errors: ['E_DOMAIN_2D_FONT_MISSING', 'E_AUTHORING_LAYOUT_BLOCK'],
+  errors: ['E_AUTHORING_FONT_MISSING', 'E_AUTHORING_LAYOUT_BLOCK'],
   since: '0.1.0'
 })
 
