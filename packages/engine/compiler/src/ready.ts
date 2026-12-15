@@ -15,7 +15,7 @@ export const READY_AGGREGATION_SOURCE = `function readyAggregate(mounts, assetLo
       var r = results[i];
       if (r && r.status === 'rejected') {
         var reason = r.reason;
-        out.push(String((reason && reason.message) || reason || 'rejected'));
+        out.push(reason);
       }
     }
     return out;
@@ -23,8 +23,9 @@ export const READY_AGGREGATION_SOURCE = `function readyAggregate(mounts, assetLo
   return Promise.allSettled(mounts).then(function (mountResults) {
     var more = typeof assetLoads === 'function' ? assetLoads() : (assetLoads || []);
     return Promise.allSettled(more).then(function (loadResults) {
-      var failures = failed(mountResults).concat(failed(loadResults));
-      return { ok: failures.length === 0, failures: failures };
+      var causes = failed(mountResults).concat(failed(loadResults));
+      var failures = causes.map(function (reason) { return String((reason && reason.message) || reason || 'rejected'); });
+      return { ok: failures.length === 0, failures: failures, causes: causes };
     });
   });
 }`
@@ -32,6 +33,7 @@ export const READY_AGGREGATION_SOURCE = `function readyAggregate(mounts, assetLo
 export interface ReadyAggregateResult {
   ok: boolean
   failures: string[]
+  causes: unknown[]
 }
 
 export type ReadyAggregate = (

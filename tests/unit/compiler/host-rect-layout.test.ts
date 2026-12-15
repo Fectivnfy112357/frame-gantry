@@ -281,7 +281,14 @@ test('绑定目标缺失时释放已分配上下文并保留失败原因', async
     },
     { timeline: () => ({ to() {} }) }
   )
-  await assert.rejects(win.__ready, /E_DOMAIN_MISSING.*shot.open.*source/)
+  await assert.rejects(win.__ready, (error: Error & { code?: string; detail?: any }) => {
+    assert.equal(error.name, 'RefuseError')
+    assert.equal(error.code, 'E_DOMAIN_MISSING')
+    assert.match(error.detail.what, /shot.open.*source/)
+    assert.ok(error.detail.why)
+    assert.ok(error.detail.alternatives.length)
+    return true
+  })
   assert.equal(draws, 0)
   assert.equal(disposed, 1)
   assert.ok(logs.some((line) => line.includes('__renderSdk:ready-failed') && line.includes('E_DOMAIN_MISSING')))

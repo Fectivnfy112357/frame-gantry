@@ -17,6 +17,20 @@ export function createDomainMount(solveRequirements: SolverInterpretation['solve
   const key = (identity: ResolvedDomainNode['identity']) =>
     JSON.stringify([identity.instancePath, identity.objectId, identity.resultName])
   return {
+    mountRefusal(cause: unknown, instancePath: string, dependents: readonly string[]) {
+      const match = cause instanceof Error ? /^(E_DOMAIN_[A-Z0-9_]+):\s*(.*)$/.exec(cause.message) : null
+      if (!match) return undefined
+      const [, code, description] = match
+      const original = cause instanceof RefuseError ? cause.detail : undefined
+      return Object.assign(
+        new RefuseError(code!, {
+          what: instancePath + ': ' + (original?.what ?? description),
+          why: original?.why ?? 'mount cannot establish the declared domain result',
+          alternatives: original?.alternatives ?? ['check the operation, resource and result reference']
+        }),
+        { code, cause, dependents }
+      )
+    },
     add(candidate: ResolvedDomainNode, consume: (value: unknown) => void) {
       if (started || disposed) throw new Error('E_DOMAIN_MOUNT: already preparing or disposed')
       candidates.push(candidate)
@@ -55,8 +69,8 @@ export function createDomainMount(solveRequirements: SolverInterpretation['solve
         nextBindings = resolveDomainBindings(publicOutputs, bindings)
         next = await prepareDeclaredSolvers({ solveRequirements }, candidates, scheduler)
       } catch (error) {
-        if (error instanceof RefuseError || !(error instanceof Error) || !error.message.startsWith('E_DOMAIN_'))
-          throw error
+        if (error instanceof RefuseError) throw Object.assign(error, { code: error.reason })
+        if (!(error instanceof Error) || !error.message.startsWith('E_DOMAIN_')) throw error
         const [reason, ...detail] = error.message.split(':')
         throw Object.assign(
           new RefuseError(reason!, {
@@ -64,7 +78,7 @@ export function createDomainMount(solveRequirements: SolverInterpretation['solve
             why: '挂载时无法建立可用的领域结果',
             alternatives: ['核对来源、活动区间和求解要求']
           }),
-          { cause: error }
+          { code: reason, cause: error }
         )
       }
       if (disposed) throw new Error('E_DOMAIN_STALE: mount disposed')

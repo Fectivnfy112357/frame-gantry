@@ -182,7 +182,7 @@ test('UT-ASSET-04 assetMap 是逐键可读的静态映射；preload 只覆盖 re
 test('UT-ASSET-05 __ready 聚合：mount 与资产加载全成功才 ok；任一失败一次报全', async () => {
   const readyAggregate = readyAggregateForTest()
   const okResult = await readyAggregate([Promise.resolve(1)], [Promise.resolve(2)])
-  assert.deepEqual(okResult, { ok: true, failures: [] })
+  assert.deepEqual(okResult, { ok: true, failures: [], causes: [] })
 
   const mountFail = await readyAggregate([Promise.reject(new Error('mount failed: shot.x: boom'))], [])
   assert.equal(mountFail.ok, false)

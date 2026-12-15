@@ -406,10 +406,10 @@ function bootstrap(
     // pixi 通道：适配器由 vendor/pixi-adapter.min.js 提供；安装失败只影响声明了 pixi 的实例（日志留原因）
     '  var PIXI_RT = null;',
     // scene3d（模型描述构造）：必须在 three 之后 install；失败不吞，日志里留原因
-    '  var SCENE3D = null;',
+    '  var SCENE3D = null, SCENE3D_FAILURE = null;',
     '  if (window.__renderSdkScene3dVendor && window.__renderSdkScene3dVendor.install) {',
     '    try { SCENE3D = window.__renderSdkScene3dVendor.install(window, { resolveToken: function (t) { return THEME[t] }, toolNames: AUTHORING_API && AUTHORING_API.toolNames || [] }) }',
-    '    catch (errS3) { console.error("scene3d install failed", errS3 && errS3.message) }',
+    '    catch (errS3) { SCENE3D_FAILURE = errS3; console.error("scene3d install failed", errS3 && errS3.message) }',
     '  }',
     '  for (var n = 0; n < INSTANCES.length; n++) {',
     '    var inst = INSTANCES[n];',
@@ -495,7 +495,7 @@ function bootstrap(
     '  function runMount(o2) {',
     '    return Promise.resolve().then(function () {',
     '    var inst = o2.inst;',
-    '    if (inst.t) { if(!THREE_RT) THREE_RT = window.__renderSdkThreeAdapter.installThreeRuntime(window); o2.threeApi = THREE_RT.create(o2.el, inst.t, CAMERA_POSES ? CAMERA_POSES(inst.s, inst.e) : null); }',
+    '    if (inst.t) { if(SCENE3D_FAILURE) throw SCENE3D_FAILURE; if(!THREE_RT) THREE_RT = window.__renderSdkThreeAdapter.installThreeRuntime(window); o2.threeApi = THREE_RT.create(o2.el, inst.t, CAMERA_POSES ? CAMERA_POSES(inst.s, inst.e) : null); }',
     '    if (inst.x) { if(!PIXI_RT) PIXI_RT = window.__renderSdkPixiAdapter.installPixiRuntime(window); o2.pixiApi = PIXI_RT.create(o2.el, inst.x); }',
     '    if (typeof o2.c.mount !== "function") { if (Object.keys(inst.refs).length) throw new Error("E_DOMAIN_REFERENCE_UNUSED: " + inst.p + "/" + Object.keys(inst.refs)[0]); return; }',
     // fps 的唯一来源是计划（plan.fps）；烘焙要固定步长 dt = 1/fps，组件不应自己猜
@@ -512,6 +512,7 @@ function bootstrap(
     '    return Promise.resolve(o2.c.mount(o2.state, extras)).then(function(){ Object.keys(inst.refs).forEach(function(name){if(!o2.boundRefs[name]) throw new Error("E_DOMAIN_REFERENCE_UNUSED: " + inst.p + "/" + name);}); }); }).catch(function (err2) {',
     '      var dependents = INSTANCES.flatMap(function(other){return Object.keys(other.refs).filter(function(name){return other.refs[name].instancePath === o2.inst.p}).map(function(name){return other.p + "/" + name})}).sort();',
     '      console.error("__renderSdk:mount-failed " + JSON.stringify({instance:o2.inst.p,component:o2.inst.cid,code:err2 && typeof err2.code === "string" ? err2.code : null,message:String((err2 && err2.message) || err2),dependents:dependents.length ? dependents : undefined}));',
+    '      var refusal = DOMAIN_MOUNT.mountRefusal(err2, o2.inst.p, dependents); if (refusal) throw refusal;',
     '      throw new Error("mount failed: " + o2.inst.p + ": " + String((err2 && err2.message) || err2) + (dependents.length ? " dependents=" + dependents.join(",") : ""));',
     '    });',
     '  }',
@@ -605,6 +606,9 @@ function bootstrap(
     '  window.__ready = readyAggregate(mounts, function () { return window.__renderSdkAssetLoads || []; }).then(async function (r) {'
   )
   lines.push('    if (!r.ok) {')
+  lines.push(
+    '      var domainFailure = r.causes.find(function(c){ return c && c.name === "RefuseError" && typeof c.code === "string" && c.code.indexOf("E_DOMAIN_") === 0; }); if (domainFailure) throw Object.assign(domainFailure, {failures:r.failures,causes:r.causes.filter(function(c){return c!==domainFailure;})});'
+  )
   lines.push('      throw new Error("__ready failed: " + r.failures.join(" | "));')
   lines.push('    }')
   lines.push(
