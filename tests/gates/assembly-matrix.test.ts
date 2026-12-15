@@ -33,10 +33,19 @@ const matrix = read('tests/fixtures/assembly-matrix.json') as Array<{
   slots2?: object
 }>
 assert.deepEqual(matrix.map((r) => r.component).sort(), registry.map((e) => e.id).sort())
+const selectedIds = process.env.FG_CONTRACT_ONLY ? process.env.FG_CONTRACT_ONLY.split(',') : undefined
+if (
+  selectedIds &&
+  (!selectedIds.length ||
+    new Set(selectedIds).size !== selectedIds.length ||
+    selectedIds.some((id) => !registry.some((entry) => entry.id === id)))
+)
+  throw new Error('E_CONTRACT_SELECTION: invalid component selection')
+const selected = selectedIds ? matrix.filter((row) => selectedIds.includes(row.component)) : matrix
 const reports: ContractTestReport[] = []
 after(() => {
   if (!process.env.FG_CONTRACT_REPORT) return
-  assert.equal(reports.length, registry.length)
+  assert.equal(reports.length, selected.length)
   writeFileSync(
     process.env.FG_CONTRACT_REPORT,
     JSON.stringify(
@@ -47,7 +56,7 @@ after(() => {
   )
 })
 describe('assembly', { concurrency: 3 }, () => {
-  for (const row of matrix) {
+  for (const row of selected) {
     test('CT-ASM-MATRIX-01 ' + row.component + ' 双主题双输入逐帧检查', async () => {
       const entry = registry.find((e) => e.id === row.component)
       assert.ok(entry)
