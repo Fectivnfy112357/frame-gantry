@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { resolveDomainBindings } from '../../packages/engine/compiler/src/bindings.ts'
-import { createSceneBindings } from '../../packages/engine/scene3d/src/bindings.ts'
+import { createSceneBindings, bindSkeletonBone } from '../../packages/engine/scene3d/src/bindings.ts'
+import * as THREE from 'three'
 
 const ref = { instancePath: 'shot/actor', objectId: 'actor', resultName: 'screen' }
 const producer = {
@@ -132,4 +133,21 @@ test('镜头局部对象支持先引用后声明，缺失与重复对象在采�
   const duplicate = createSceneBindings('shot')
   duplicate.declare('hand', {})
   assert.throws(() => duplicate.declare('hand', {}), /E_SCENE_BINDING_DUPLICATE.*shot.*hand/)
+})
+
+test('资产骨骼按显式名称绑定，缺失和同名歧义分别拒绝', () => {
+  const hand = new THREE.Bone()
+  hand.name = 'right-hand'
+  const skeleton = new THREE.Skeleton([hand])
+  assert.equal(bindSkeletonBone('shot', 'handAnchor', skeleton, 'right-hand'), hand)
+  assert.throws(
+    () => bindSkeletonBone('shot', 'handAnchor', new THREE.Skeleton([]), 'right-hand'),
+    /E_SCENE_BONE_MISSING.*shot.*handAnchor.*right-hand/
+  )
+  const duplicate = new THREE.Bone()
+  duplicate.name = 'right-hand'
+  assert.throws(
+    () => bindSkeletonBone('shot', 'handAnchor', new THREE.Skeleton([hand, duplicate]), 'right-hand'),
+    /E_SCENE_BONE_DUPLICATE/
+  )
 })

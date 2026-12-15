@@ -8,6 +8,7 @@ import type { ReflectionHooks } from './scene-doc.ts'
 import { Brush, Evaluator, ADDITION, SUBTRACTION, INTERSECTION } from 'three-bvh-csg'
 import { createModelDoc } from './model-doc.ts'
 import { createSceneDoc } from './scene-doc.ts'
+import * as bindings from './bindings.ts'
 import { bakeGame, estimateTable, validateGameSpec } from './game-doc.ts'
 
 /**
@@ -78,6 +79,7 @@ export function install(
     const scenery = createScenery(THREE, resolveToken)
     const kit = {
       ...scenery,
+      bindings,
       ...createStaging(THREE, scenery.staticGroup, graphics),
       beamPose: (
         from: Parameters<typeof beamPose>[1],

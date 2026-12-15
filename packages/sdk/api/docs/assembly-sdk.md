@@ -167,7 +167,7 @@ const eye = illustrate({ ...design, framing: 'eye', mood: 'joy', yaw: 20 })
 
 ## 资产与主题
 
-- 资产由 `manifest.assets[].path` 声明，`ctx.asset(logicalPath)` 取用；未声明即拒绝。
+- 资产由 `manifest.assets[].path` 声明，`ctx.asset(logicalPath)` 取用；未声明即拒绝。对已取得的骨架，组件可用 `opts.scene3d.bindings.bindSkeletonBone(instancePath, anchor, skeleton, boneName)` 按资产映射绑定局部骨骼；缺失或重名时分别报错，不从场景树猜测替代对象。
 - 外观只来自主题 token；SDK 不向组件暴露宿主元素或作者 raw，DOM 内容只能经 `ctx.dom` 声明：`tree`（**dom.declared-tree** 原子，声明式元素树，叶子可取 `div/span/strong` 与 `svg/circle/line/path/polyline/rect/text`，带封闭的 style/attrs 白名单与 `samplePath(d)` 纯数学弧长采样（不读 DOM 布局）），`box`/`text` 是它的两条便捷糖；three/pixi 仍经 `opts.three` / `opts.pixi`。
 - 像素算子组件（栅格原子、粒子/精灵这类自画像素的 shot）不自己建画布：`ctx.pixi.texture({ width, height, x, y })`（**pixi.texture-source** 原子）由引擎持有画布/纹理/精灵与最近邻采样，组件只把一帧 rgba 缓冲交给 `commit(frame)`；尺寸或缓冲长度不符显式失败。
 - 这条入口是**只上传、不取图**：返回对象只有 `{ width, height, commit, dispose }`，没有 canvas、没有 2D/WebGL 上下文、没有采样模式开关。

@@ -37,3 +37,18 @@ export function createSceneBindings<T>(instancePath: string) {
     }
   }
 }
+
+/** 骨骼名称来自资产映射；只查传入骨架，不在场景树推断对象。 */
+export function bindSkeletonBone<T extends { name: string; isBone: boolean }>(
+  instancePath: string,
+  anchor: string,
+  skeleton: { bones: readonly T[] },
+  boneName: string
+): T {
+  if (!instancePath || !anchor || !boneName || !Array.isArray(skeleton?.bones))
+    throw new Error('E_SCENE_BONE_INPUT: ' + instancePath + '/' + anchor)
+  const matches = skeleton.bones.filter((bone) => bone.isBone && bone.name === boneName)
+  if (!matches.length) throw new Error('E_SCENE_BONE_MISSING: ' + instancePath + '/' + anchor + '/' + boneName)
+  if (matches.length !== 1) throw new Error('E_SCENE_BONE_DUPLICATE: ' + instancePath + '/' + anchor + '/' + boneName)
+  return matches[0]!
+}
