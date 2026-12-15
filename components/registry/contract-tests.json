@@ -306,7 +306,7 @@
         "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
         "sceneDigest": "df6b41e8b355fd471e32ae97ed8ea22b426017f5524f20547c0b4ab9b1b31eb7",
         "pixelDigest": "df6b41e8b355fd471e32ae97ed8ea22b426017f5524f20547c0b4ab9b1b31eb7",
-        "moduleDigest": "2b63cf87d0bb308b949a28421f1fa31b4952b659018bc08d5a208ff0614e9f74",
+        "moduleDigest": "6c99d95ce6f37d36b9341baf7bb7aecc39c9ab11acd6e205c1ba9c5a5f71772d",
         "passed": true,
         "verdicts": [
           "G4/COMP-OK=pass",
@@ -323,7 +323,7 @@
         "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
         "sceneDigest": "a15278dd504b1f4525b435ee86d8c391940e042d1977b546bb7b2512c5a3ca64",
         "pixelDigest": "a15278dd504b1f4525b435ee86d8c391940e042d1977b546bb7b2512c5a3ca64",
-        "moduleDigest": "2b63cf87d0bb308b949a28421f1fa31b4952b659018bc08d5a208ff0614e9f74",
+        "moduleDigest": "6c99d95ce6f37d36b9341baf7bb7aecc39c9ab11acd6e205c1ba9c5a5f71772d",
         "passed": true,
         "verdicts": [
           "G4/COMP-OK=pass",
@@ -336,11 +336,11 @@
       {
         "theme": "dark-grid",
         "subject": "slots2",
-        "contentDigest": "45a14705cfd46fd250b71d7fa8f68f91d0b22242f3c0c571932dfb74805c68d6",
+        "contentDigest": "27b2b5acfb71aa235012b4a976982243b2e7d2b8f02b5ae01b883c417349a0e3",
         "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
-        "sceneDigest": "f57a7256cea04cb8cb1f94b2fe0a0b4f938b09e0084ff344e48ef7a4f25e536b",
-        "pixelDigest": "f57a7256cea04cb8cb1f94b2fe0a0b4f938b09e0084ff344e48ef7a4f25e536b",
-        "moduleDigest": "2b63cf87d0bb308b949a28421f1fa31b4952b659018bc08d5a208ff0614e9f74",
+        "sceneDigest": "2d0deccf3364cc745e1682d710c342d2ce2cabbd5b72a6dd5ef2c8ff27a27a6e",
+        "pixelDigest": "2d0deccf3364cc745e1682d710c342d2ce2cabbd5b72a6dd5ef2c8ff27a27a6e",
+        "moduleDigest": "6c99d95ce6f37d36b9341baf7bb7aecc39c9ab11acd6e205c1ba9c5a5f71772d",
         "passed": true,
         "verdicts": [
           "G4/COMP-OK=pass",
@@ -353,11 +353,11 @@
       {
         "theme": "light-editorial",
         "subject": "slots2",
-        "contentDigest": "45a14705cfd46fd250b71d7fa8f68f91d0b22242f3c0c571932dfb74805c68d6",
+        "contentDigest": "27b2b5acfb71aa235012b4a976982243b2e7d2b8f02b5ae01b883c417349a0e3",
         "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
-        "sceneDigest": "0f009d42c30073bb2c035b240a6a4d73eaf54ccb785ab6d79043df5dba3585e4",
-        "pixelDigest": "0f009d42c30073bb2c035b240a6a4d73eaf54ccb785ab6d79043df5dba3585e4",
-        "moduleDigest": "2b63cf87d0bb308b949a28421f1fa31b4952b659018bc08d5a208ff0614e9f74",
+        "sceneDigest": "804a0f150854c1c8627abb9d65d8ec8408a8cd77fe51c3531a01f530815c5631",
+        "pixelDigest": "804a0f150854c1c8627abb9d65d8ec8408a8cd77fe51c3531a01f530815c5631",
+        "moduleDigest": "6c99d95ce6f37d36b9341baf7bb7aecc39c9ab11acd6e205c1ba9c5a5f71772d",
         "passed": true,
         "verdicts": [
           "G4/COMP-OK=pass",

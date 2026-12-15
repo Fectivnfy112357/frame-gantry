@@ -219,7 +219,10 @@ Pixi 使用 `await opts.pixi.vectorLayer(spec)`，three 使用 `await opts.vecto
 安装包内的 `examples/authoring/part-pattern/` 提供 `radial-flower.json` 和 `mechanical-rotor.json`。
 两者用相同组件、不同装配数据；复制到项目后可用 `framegantry render --assembly <文件> --format png-sequence`，
 或把同一份 JSON 交给 `compileAssembly` 和 `runAssembly`。
-这些示例只验证平面形状、附着表面带和重复排列，不推断照片结构、三维折叠或真实光照。
+还可打开 `finish: "relief"`：同一截面生成轮廓与照明采样框架。用 `curl` 调整纵向卷曲，`ridge` 控制横脊，`ribs` 指定整数筋纹数量，`transmission` 控制材质透过背景的比例。`lightAngle` 与 `lightAltitude` 以度表示画幅方位和离面角。不会生成三维物体，也不推断照片。
+`variation` 使用宿主种子对每个稳定部件 ID 分流，改变局部姿态及尺寸，默认 0；`layoutAspect` 只改变排列的画幅纵横关系。
+`depthOrder` 让调用方明确画面前后顺序，默认按声明序列；`occlusion` 为同一图案中的前景重叠边缘产生接触暗部，不是全场景阴影。
+`relief-flower.json` 与 `relief-rotor.json` 以同一个出口展示不同结构；素材是声明的形态、灯光与主题值，没有像素输入。
 
 ## 查询场景运算
 

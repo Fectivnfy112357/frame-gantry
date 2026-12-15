@@ -1,3 +1,5 @@
+import { rngStream } from '@framegantry/det'
+import { contactSources } from './part-occlusion.ts'
 import { fail } from '../errors.ts'
 import { solveRibbons, type RibbonScene } from '../figure/ribbon.ts'
 import type { Pt } from '../types.ts'
@@ -13,7 +15,7 @@ export const partPatternCapability = {
   result: '同一局部部件按指定规律生成有方向的实例；随每个实例计算闭合轮廓、表面带和稳定身份。',
   phase: 'mount',
   constraints:
-    '尺寸按画幅短边归一化；宽度剖面用 2–8 个正数描述。只支持平面朝向、显式层序和环形/螺旋分布；不推断照片、三维折叠、真实光照或生长。',
+    '尺寸按画幅短边归一化；宽度剖面用 2–8 个正数描述。只支持平面朝向、显式层序和环形/螺旋分布；不推断照片、三维折叠、真实光照或生长。可选局部浮雕法线、透射与接触暗部，不替代真实三维光照。',
   resources: ['requiresPixi', 'requiresWebGL'],
   level: 'mount-only'
 } as const
@@ -22,13 +24,31 @@ export interface PartInstance {
   id: string
   root: Pt
   angle: number
-  contours: Array<{ id: string; points: [number, number][]; clipTo?: string; role: 'base' | 'band' }>
+  relief?: {
+    root: [number, number]
+    direction: [number, number]
+    length: number
+    width: number
+    sections: [number, number, number][]
+    curl: number
+    ridge: number
+    transmission: number
+    ribs: number
+    light: [number, number]
+  }
+  contours: Array<{
+    id: string
+    points: [number, number][]
+    clipTo?: string
+    role: 'base' | 'band'
+    contactShadow?: { from: string; radius: number; strength: number }
+  }>
 }
 
 /** Only layout/shape relationships are accepted; neither final contours nor executable callbacks are inputs. */
 export function solvePartPattern(
   slots: Readonly<Record<string, unknown>>,
-  viewport: { width: number; height: number }
+  viewport: { width: number; height: number; seed?: number }
 ): PartInstance[] {
   const reject = (slot: string, reason: string): never => fail('E_AUTHORING_PART_PATTERN', '/slots/' + slot, reason)
   const get = (name: string, fallback: number, min: number, max: number) => {
@@ -67,13 +87,38 @@ export function solvePartPattern(
   if (distribution === 'ring' && slots.stepAngle !== undefined)
     reject('stepAngle', 'stepAngle is only supported for spiral distribution')
   const step = distribution === 'ring' ? TAU / count : (get('stepAngle', GOLDEN_ANGLE, 0.001, 360) * TAU) / 360
-  const stripe = get('band', 0.14, 0, 0.48)
+  const finish = slots.finish ?? 'flat'
+  if (finish !== 'flat' && finish !== 'relief') reject('finish', 'expected flat or relief')
+  const curl = get('curl', 0, -1, 1)
+  const ridge = get('ridge', 0.4, 0, 1)
+  const transmission = get('transmission', 0, 0, 1)
+  const ribs = get('ribs', 0, 0, 48)
+  if (!Number.isInteger(ribs)) reject('ribs', 'expected an integer')
+  const light: [number, number] = [get('lightAngle', -115, -360, 360), get('lightAltitude', 40, 1, 90)]
+  const aspect = get('layoutAspect', 1, 0.4, 1.6)
+  const variation = get('variation', 0, 0, 1)
+  const occlusion = get('occlusion', 0, 0, 1)
+  const order = slots.depthOrder ?? 'sequence'
+  if (order !== 'sequence' && order !== 'front-bottom' && order !== 'front-top')
+    reject('depthOrder', 'expected sequence, front-bottom or front-top')
+  if (variation && !Number.isSafeInteger(viewport.seed))
+    fail('E_AUTHORING_PART_PATTERN', '/viewport/seed', 'variation requires the host instance seed')
+  const stripe = get('band', finish === 'flat' ? 0.14 : 0, 0, 0.48)
   // Solve once in local space. The same contour and localized surface band share one axis.
   const pieces: RibbonScene['pieces'][number][] = [
     {
       id: 'profile',
       through: ['root', 'mid', 'tip'],
-      widths: profile.map((x) => [x * widthScale, x * widthScale]),
+      widths: (finish === 'flat'
+        ? profile
+        : Array.from({ length: 25 }, (_, j) => {
+            const at = (j / 24) * (profile.length - 1)
+            const i = Math.min(Math.floor(at), profile.length - 2)
+            const t = at - i
+            const smooth = t * t * (3 - 2 * t)
+            return profile[i]! + (profile[i + 1]! - profile[i]!) * smooth
+          })
+      ).map((x) => [x * widthScale, x * widthScale]),
       bend: 0.5
     }
   ]
@@ -87,26 +132,74 @@ export function solvePartPattern(
     },
     pieces
   })
-  return Array.from({ length: count }, (_, i) => {
+  const profileContour = outline[0]!.contour
+  const sections = Array.from({ length: profileContour.length / 2 }, (_, i) => {
+    const a = profileContour[i]!,
+      b = profileContour[profileContour.length - 1 - i]!
+    return [(a.x + b.x) / 2, (a.y + b.y) / 2, Math.abs(a.y - b.y) / 2] as [number, number, number]
+  })
+  const parts = Array.from({ length: count }, (_, i): PartInstance => {
     const id = 'part-' + i
-    const positionAngle = azimuth + i * step
+    const stream = variation ? rngStream(viewport.seed!, 'part-pattern:' + id) : null
+    const d = (slot: number) => (stream ? (stream.at(slot) * 2 - 1) * variation : 0)
+    const sx = 1 + 0.23 * d(0),
+      sy = 1 + 0.25 * d(1)
+    const positionAngle = azimuth + i * step + d(2) * Math.min(step, 1) * 0.51
     // Equal area per radial band; the angle increment and density are caller-controlled, not a species rule.
-    const r = distribution === 'spiral' ? radius * Math.sqrt((i + 0.5) / count) : radius
-    const root = { x: origin.x + Math.cos(positionAngle) * r, y: origin.y + Math.sin(positionAngle) * r }
+    const r = (distribution === 'spiral' ? radius * Math.sqrt((i + 0.5) / count) : radius) * (1 + 0.12 * d(3))
+    const root = { x: origin.x + Math.cos(positionAngle) * r, y: origin.y + Math.sin(positionAngle) * r * aspect }
     const angle =
-      (orientation === 'fixed' ? azimuth : positionAngle + (orientation === 'tangent' ? Math.PI / 2 : 0)) + rotation
+      (orientation === 'fixed' ? azimuth : positionAngle + (orientation === 'tangent' ? Math.PI / 2 : 0)) +
+      rotation +
+      0.28 * d(4)
     const c = Math.cos(angle),
       s = Math.sin(angle)
     return {
       id,
       root,
       angle,
+      ...(finish === 'relief'
+        ? {
+            relief: {
+              root: [root.x, root.y],
+              direction: [c, s],
+              length: length * sx,
+              width: widthScale * sy,
+              sections: sections.map(([x, y, w]) => [x * sx, y * sy, w * sy]),
+              curl: Math.max(-1, Math.min(1, curl + 0.25 * d(5))),
+              ridge,
+              transmission,
+              ribs,
+              light
+            }
+          }
+        : {}),
       contours: outline.map(({ id: part, contour, clipTo }) => ({
         id: id + '/' + part,
-        points: contour.map(({ x, y }): [number, number] => [root.x + x * c - y * s, root.y + x * s + y * c]),
+        points: contour.map(({ x, y }): [number, number] => [
+          root.x + x * sx * c - y * sy * s,
+          root.y + x * sx * s + y * sy * c
+        ]),
         ...(clipTo ? { clipTo: id + '/' + clipTo } : {}),
         role: part === 'profile' ? 'base' : 'band'
       }))
     }
   })
+  if (order !== 'sequence')
+    parts.sort(
+      (a, b) =>
+        (order === 'front-bottom' ? a.root.y - b.root.y : b.root.y - a.root.y) ||
+        (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+    )
+  const shadows = contactSources(
+    parts.map((part) => part.contours[0]!),
+    occlusion,
+    Math.min(widthScale * 0.27, length * 0.15)
+  )
+  for (const part of parts) {
+    const surface = part.contours[0]!
+    const shadow = shadows.get(surface.id)
+    if (shadow) surface.contactShadow = shadow
+  }
+  return parts
 }

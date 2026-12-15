@@ -1,3 +1,4 @@
+import { prepareRelief, type Relief } from './relief.ts'
 import { parseHex } from './color.ts'
 import { bytesOf, createImage, RasterError, type RasterImage } from './image.ts'
 import { COVERAGE_BYTE_LIMIT, coveragePeakBytes } from './polygon.ts'
@@ -19,6 +20,7 @@ export interface MaterialLayer {
   direction?: Point
   /** 在材质包围盒内从中心到椭圆边缘插值。 */
   gradient?: 'linear' | 'radial'
+  relief?: Relief
   opacity?: number
   contactShadow?: { from: string; radius: number; strength: number }
   light?: { direction: Point; from: RgbOffset; to: RgbOffset }
@@ -177,6 +179,8 @@ function prepare(scene: MaterialScene, layerId?: string) {
     }
     const opacity = layer.opacity ?? 1
     if (!(opacity >= 0 && opacity <= 1)) throw new RasterError('E_RASTER_MATERIAL', 'opacity must fit within [0, 1]')
+    const relief = layer.relief && prepareRelief(layer.relief)
+    if (layer.relief && !relief) throw new RasterError('E_RASTER_MATERIAL', 'invalid relief frame or optical inputs')
     const light = layer.light
     if (
       light &&
@@ -207,6 +211,7 @@ function prepare(scene: MaterialScene, layerId?: string) {
       parent,
       colors: layer.colors.map(parseHex),
       direction: axis(layer.direction ?? [0, 1]),
+      relief,
       lightAxis: light ? axis(light.direction) : undefined,
       opacity
     }
@@ -259,7 +264,7 @@ function paint(
     return coverage
   }
   for (const entry of visible) {
-    const { layer, index, colors, direction, lightAxis, opacity, caster } = entry
+    const { layer, index, colors, direction, lightAxis, opacity, caster, relief } = entry
     if (!opacity) continue
     const coverage = coverageOf(entry)
     const shadow = layer.contactShadow
@@ -292,7 +297,11 @@ function paint(
       const high = colors[Math.ceil(level)]!
       const t = level % 1
       const lightT = lightAxis ? clamp(0.5 + u * lightAxis[0] + v * lightAxis[1], 1) : 0
-      const sourceAlpha = ((low.a + (high.a - low.a) * t) * opacity) / 255
+      const local = relief?.(
+        x0 + ((sample % stride) + 0.5) / subsamples,
+        y0 + (Math.floor(sample / stride) + 0.5) / subsamples
+      )
+      const sourceAlpha = ((low.a + (high.a - low.a) * t) * opacity * (1 - (local?.transmit ?? 0))) / 255
       const shade =
         distance && shadow && distance[sample]! < range
           ? 1 - (1 - distance[sample]! / range) * shadow.strength * source!.opacity
@@ -300,7 +309,7 @@ function paint(
       const at = sample * 4
       for (const [c, channel] of (['r', 'g', 'b'] as const).entries()) {
         const shift = light ? light.from[c]! + (light.to[c]! - light.from[c]!) * lightT : 0
-        const value = clamp(low[channel] + (high[channel] - low[channel]) * t + shift, 255)
+        const value = clamp((low[channel] + (high[channel] - low[channel]) * t + shift) * (local?.shade ?? 1), 255)
         buffer[at + c] = value * shade * sourceAlpha + buffer[at + c]! * (1 - sourceAlpha)
       }
       if (trace) trace[sample] = index === tracked ? sourceAlpha : trace[sample]! * (1 - sourceAlpha)

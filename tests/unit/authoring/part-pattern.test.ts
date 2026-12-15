@@ -49,3 +49,33 @@ test('结构输入不接受分数个部件、非法宽度和对环形设置螺�
       path: '/slots/' + slot
     })
 })
+
+test('有限变体从实际种子拆分，重复帧稳定且只把前层作为接触阴影来源', () => {
+  const spec = {
+    count: 12,
+    radius: 0.07,
+    length: 0.23,
+    width: 0.16,
+    profile: [0.18, 0.5, 0.4, 0.12],
+    finish: 'relief',
+    variation: 0.65,
+    occlusion: 0.55,
+    depthOrder: 'front-bottom'
+  }
+  const viewport = { width: 200, height: 150, seed: 17 }
+  const solved = solvePartPattern(spec, viewport)
+  assert.deepEqual(solved, solvePartPattern(spec, viewport))
+  assert.notDeepEqual(solved, solvePartPattern(spec, { ...viewport, seed: 18 }))
+  assert.deepEqual(
+    solved.map(({ id }) => id).sort(),
+    solvePartPattern(spec, { ...viewport, seed: 18 })
+      .map(({ id }) => id)
+      .sort()
+  )
+  assert.ok(solved.every((p, i) => i === 0 || p.root.y >= solved[i - 1]!.root.y))
+  const layers = solved.flatMap((p) => p.contours)
+  assert.ok(layers.some(({ contactShadow }) => contactShadow))
+  for (const [i, part] of layers.entries())
+    if (part.contactShadow) assert.ok(layers.findIndex(({ id }) => id === part.contactShadow!.from) > i)
+  assert.throws(() => solvePartPattern(spec, { width: 200, height: 150 }), /E_AUTHORING_PART_PATTERN/)
+})

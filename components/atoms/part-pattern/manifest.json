@@ -9,143 +9,162 @@
       "name": "count",
       "type": "number",
       "required": false,
-      "range": [
-        1,
-        384
-      ]
+      "range": [1, 384]
     },
     {
       "name": "centerX",
       "type": "number",
       "required": false,
-      "range": [
-        0,
-        1
-      ]
+      "range": [0, 1]
     },
     {
       "name": "centerY",
       "type": "number",
       "required": false,
-      "range": [
-        0,
-        1
-      ]
+      "range": [0, 1]
     },
     {
       "name": "length",
       "type": "number",
       "required": false,
-      "range": [
-        0.002,
-        0.46
-      ]
+      "range": [0.002, 0.46]
     },
     {
       "name": "width",
       "type": "number",
       "required": false,
-      "range": [
-        0.002,
-        0.36
-      ]
+      "range": [0.002, 0.36]
     },
     {
       "name": "radius",
       "type": "number",
       "required": false,
-      "range": [
-        0,
-        0.48
-      ]
+      "range": [0, 0.48]
     },
     {
       "name": "bend",
       "type": "number",
       "required": false,
-      "range": [
-        -1,
-        1
-      ]
+      "range": [-1, 1]
     },
     {
       "name": "startAngle",
       "type": "number",
       "required": false,
-      "range": [
-        -360,
-        360
-      ]
+      "range": [-360, 360]
     },
     {
       "name": "partTurn",
       "type": "number",
       "required": false,
-      "range": [
-        -180,
-        180
-      ]
+      "range": [-180, 180]
     },
     {
       "name": "stepAngle",
       "type": "number",
       "required": false,
-      "range": [
-        0.001,
-        360
-      ]
+      "range": [0.001, 360]
     },
     {
       "name": "band",
       "type": "number",
       "required": false,
-      "range": [
-        0,
-        0.48
-      ]
+      "range": [0, 0.48]
     },
     {
       "name": "distribution",
       "type": "enum",
       "required": false,
-      "enum": [
-        "ring",
-        "spiral"
-      ]
+      "enum": ["ring", "spiral"]
     },
     {
       "name": "orientation",
       "type": "enum",
       "required": false,
-      "enum": [
-        "radial",
-        "tangent",
-        "fixed"
-      ]
+      "enum": ["radial", "tangent", "fixed"]
     },
     {
       "name": "material",
       "type": "enum",
       "required": false,
-      "enum": [
-        "primary",
-        "secondary"
-      ]
+      "enum": ["primary", "secondary", "positive", "warning", "neutral"]
     },
     {
       "name": "profile",
       "type": "series",
       "required": false,
       "maxItems": 8
+    },
+    {
+      "name": "curl",
+      "type": "number",
+      "required": false,
+      "range": [-1, 1]
+    },
+    {
+      "name": "ridge",
+      "type": "number",
+      "required": false,
+      "range": [0, 1]
+    },
+    {
+      "name": "transmission",
+      "type": "number",
+      "required": false,
+      "range": [0, 1]
+    },
+    {
+      "name": "ribs",
+      "type": "number",
+      "required": false,
+      "range": [0, 48]
+    },
+    {
+      "name": "lightAngle",
+      "type": "number",
+      "required": false,
+      "range": [-360, 360]
+    },
+    {
+      "name": "lightAltitude",
+      "type": "number",
+      "required": false,
+      "range": [1, 90]
+    },
+    {
+      "name": "layoutAspect",
+      "type": "number",
+      "required": false,
+      "range": [0.4, 1.6]
+    },
+    {
+      "name": "finish",
+      "type": "enum",
+      "required": false,
+      "enum": ["flat", "relief"]
+    },
+    {
+      "name": "variation",
+      "type": "number",
+      "required": false,
+      "range": [0, 1]
+    },
+    {
+      "name": "occlusion",
+      "type": "number",
+      "required": false,
+      "range": [0, 1]
+    },
+    {
+      "name": "depthOrder",
+      "type": "enum",
+      "required": false,
+      "enum": ["sequence", "front-bottom", "front-top"]
     }
   ],
   "children": null,
   "themeTokens": {
-    "consumes": [
-      "color.accent",
-      "color.muted",
-      "color.text"
-    ]
+    "consumes": ["color.accent", "color.muted", "color.text", "color.success", "color.warning", "color.surface"]
   },
   "assets": [],
   "license": {
@@ -155,7 +174,7 @@
   },
   "timing": {},
   "randomness": {
-    "usesSeed": false
+    "usesSeed": true
   },
   "acceptance": {
     "maxStillFrames": 0,

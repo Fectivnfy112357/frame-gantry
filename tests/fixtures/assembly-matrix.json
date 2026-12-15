@@ -17,7 +17,12 @@
         0.24,
         0.2
       ],
-      "band": 0.2
+      "band": 0.2,
+      "finish": "relief",
+      "occlusion": 0.3,
+      "variation": 0.14,
+      "depthOrder": "front-bottom",
+      "ribs": 9
     }
   },
   {

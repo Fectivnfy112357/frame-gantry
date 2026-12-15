@@ -6,7 +6,7 @@
 
 ### 二维部件图案
 
-安装包可通过 `describe('drawing.part-pattern')` 查到二维部件图案组件，使用现有装配槽控制轮廓、表面带和重复位置；不需要迁移装配文档。示例见[随包手册](../../packages/sdk/api/docs/assembly-sdk.md#装配二维部件图案)。
+安装包可通过 `describe('drawing.part-pattern')` 查到二维部件图案组件，使用现有装配槽控制轮廓、表面带和重复位置；不需要迁移装配文档。可选表面浮雕、软透射与重叠接触暗部；默认仍为平面。示例见[随包手册](../../packages/sdk/api/docs/assembly-sdk.md#装配二维部件图案)。
 
 ### 三维镜头编排
 

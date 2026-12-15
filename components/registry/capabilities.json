@@ -1230,7 +1230,7 @@
       "field": "slots",
       "result": "同一局部部件按指定规律生成有方向的实例；随每个实例计算闭合轮廓、表面带和稳定身份。",
       "phase": "mount",
-      "constraints": "尺寸按画幅短边归一化；宽度剖面用 2–8 个正数描述。只支持平面朝向、显式层序和环形/螺旋分布；不推断照片、三维折叠、真实光照或生长。",
+      "constraints": "尺寸按画幅短边归一化；宽度剖面用 2–8 个正数描述。只支持平面朝向、显式层序和环形/螺旋分布；不推断照片、三维折叠、真实光照或生长。可选局部浮雕法线、透射与接触暗部，不替代真实三维光照。",
       "resources": [
         "requiresPixi",
         "requiresWebGL"
@@ -1366,7 +1366,10 @@
           "required": false,
           "enum": [
             "primary",
-            "secondary"
+            "secondary",
+            "positive",
+            "warning",
+            "neutral"
           ]
         },
         {
@@ -1374,6 +1377,106 @@
           "type": "series",
           "required": false,
           "maxItems": 8
+        },
+        {
+          "name": "curl",
+          "type": "number",
+          "required": false,
+          "range": [
+            -1,
+            1
+          ]
+        },
+        {
+          "name": "ridge",
+          "type": "number",
+          "required": false,
+          "range": [
+            0,
+            1
+          ]
+        },
+        {
+          "name": "transmission",
+          "type": "number",
+          "required": false,
+          "range": [
+            0,
+            1
+          ]
+        },
+        {
+          "name": "ribs",
+          "type": "number",
+          "required": false,
+          "range": [
+            0,
+            48
+          ]
+        },
+        {
+          "name": "lightAngle",
+          "type": "number",
+          "required": false,
+          "range": [
+            -360,
+            360
+          ]
+        },
+        {
+          "name": "lightAltitude",
+          "type": "number",
+          "required": false,
+          "range": [
+            1,
+            90
+          ]
+        },
+        {
+          "name": "layoutAspect",
+          "type": "number",
+          "required": false,
+          "range": [
+            0.4,
+            1.6
+          ]
+        },
+        {
+          "name": "finish",
+          "type": "enum",
+          "required": false,
+          "enum": [
+            "flat",
+            "relief"
+          ]
+        },
+        {
+          "name": "variation",
+          "type": "number",
+          "required": false,
+          "range": [
+            0,
+            1
+          ]
+        },
+        {
+          "name": "occlusion",
+          "type": "number",
+          "required": false,
+          "range": [
+            0,
+            1
+          ]
+        },
+        {
+          "name": "depthOrder",
+          "type": "enum",
+          "required": false,
+          "enum": [
+            "sequence",
+            "front-bottom",
+            "front-top"
+          ]
         }
       ],
       "assets": [],
