@@ -349,3 +349,102 @@ test('实际模型缺声明骨骼时首帧前拒绝并释放模型几何', { tim
     await browser.close()
   }
 })
+
+test('真实资产加载次序互换时跨实例标注保持同一结果', { timeout: 45000 }, async () => {
+  const asset = '{"ready":true}'
+  const digest = createHash('sha256').update(asset).digest('hex')
+  function variant(kind, delay) {
+    const source = kind === 'pool' ? component : hud
+    const group = kind === 'pool' ? 'shots' : 'effects'
+    const id = (kind === 'pool' ? 'shot.' : 'effect.') + kind + '-delay-' + delay
+    const dest = join(project, 'components', group, kind + '-delay-' + delay)
+    mkdirSync(join(dest, 'src'), { recursive: true })
+    mkdirSync(join(dest, 'assets'), { recursive: true })
+    const manifest = JSON.parse(readFileSync(join(source, 'manifest.json'), 'utf8'))
+    manifest.id = id
+    manifest.assets = [
+      { path: 'assets/ready.json', sha256: digest, bytes: Buffer.byteLength(asset), kind: 'scene', required: true }
+    ]
+    writeFileSync(join(dest, 'assets/ready.json'), asset)
+    writeFileSync(join(dest, 'manifest.json'), JSON.stringify(manifest))
+    const original = readFileSync(join(source, 'src/index.ts'), 'utf8')
+    const header = kind === 'pool' ? 'mount(el, o) {' : 'mount(_, o) {'
+    const replacement =
+      'async ' +
+      header +
+      " await fetch(o.asset('assets/ready.json')); await new Promise((resolve)=>setTimeout(resolve," +
+      delay +
+      ")); console.info('fixture:loaded:" +
+      kind +
+      "');"
+    assert.ok(original.includes(header))
+    writeFileSync(join(dest, 'src/index.ts'), original.replace(header, replacement))
+    return id
+  }
+  const poolFast = variant('pool', 0),
+    poolSlow = variant('pool', 500),
+    hudFast = variant('hud', 0),
+    hudSlow = variant('hud', 500)
+  const artifacts = []
+  for (const [index, poolId, hudId] of [
+    [0, poolFast, hudSlow],
+    [1, poolSlow, hudFast]
+  ]) {
+    const doc = structuredClone(input)
+    doc.components = [
+      {
+        path: 'hud',
+        stage: 'dom',
+        component: { id: hudId, version: '1.0.0' },
+        resultRefs: { anchor: { instancePath: 'pool', objectId: 'diver', resultName: 'screen' } }
+      },
+      { ...doc.components[0], component: { id: poolId, version: '1.0.0' }, solve: { level: 'L0' } }
+    ]
+    artifacts.push(
+      await compileAssembly(doc, {
+        root: project,
+        outDir: resolve('out/domain-hud-load-' + index),
+        packagedComponentRoot: join(root, 'components'),
+        toolchainRoot: root,
+        theme: loadTheme(root, doc.theme.base, root),
+        themeId: doc.theme.base
+      })
+    )
+  }
+  const browser = await puppeteer.launch({
+    executablePath: browserPath,
+    args: [
+      '--no-sandbox',
+      '--enable-unsafe-swiftshader',
+      '--use-gl=angle',
+      '--use-angle=swiftshader',
+      '--allow-file-access-from-files'
+    ]
+  })
+  try {
+    const page = await browser.newPage()
+    await page.setViewport({ width: 480, height: 270 })
+    const states = []
+    for (const artifact of artifacts) {
+      const order = []
+      const listener = (message) => {
+        if (message.text().startsWith('fixture:loaded:')) order.push(message.text())
+      }
+      page.on('console', listener)
+      await page.goto(pathToFileURL(artifact.artifact.entry).href, { waitUntil: 'domcontentloaded', timeout: 15000 })
+      await page.evaluate(() => window.__ready)
+      const point = await page.$eval('[data-instance="hud"] > div', (marker) => [
+        marker.style.left,
+        marker.style.top,
+        marker.style.display
+      ])
+      states.push({ point, order })
+      page.off('console', listener)
+    }
+    assert.deepEqual(states[0].point, states[1].point)
+    assert.deepEqual(states[0].order, ['fixture:loaded:pool', 'fixture:loaded:hud'])
+    assert.deepEqual(states[1].order, ['fixture:loaded:hud', 'fixture:loaded:pool'])
+  } finally {
+    await browser.close()
+  }
+})
