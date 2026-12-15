@@ -167,3 +167,55 @@ test('bounded angular relaxation improves the pathological spiral neighbor gap w
     { path: '/slots/neighborSpacing' }
   )
 })
+
+test('oriented footprint reduces overlap in dense spiral paddles rather than shrinking their shapes', () => {
+  const vp = { width: 130, height: 120 }
+  const doc = {
+    count: 56,
+    distribution: 'spiral',
+    radius: 0.37,
+    innerRadius: 0.25,
+    orientation: 'tangent',
+    stepAngle: 60,
+    length: 0.12,
+    width: 0.075,
+    finish: 'relief',
+    profile: [0.27, 0.73, 0.64, 0.27],
+    cap: 'round',
+    capLength: 0.15
+  }
+  const centers = solvePartPattern({ ...doc, neighborSpacing: 'balance' }, vp)
+  const footprints = solvePartPattern({ ...doc, neighborSpacing: 'footprint' }, vp)
+  const overlap = (items: typeof centers) => {
+    let coveredTwice = 0
+    for (let y = 0; y < vp.height; y++)
+      for (let x = 0; x < vp.width; x++) {
+        let count = 0
+        for (const item of items) {
+          const p = item.contours[0]!.points
+          let inside = false
+          for (let k = 0; k < p.length; k++) {
+            const [a, b] = p[k]!,
+              [c, d] = p[(k + 1) % p.length]!
+            if (b > y + 0.5 !== d > y + 0.5 && x + 0.5 < a + ((y + 0.5 - b) * (c - a)) / (d - b)) inside = !inside
+          }
+          if (inside) count++
+        }
+        coveredTwice += Math.max(0, count - 1)
+      }
+    return coveredTwice
+  }
+  assert.ok(overlap(footprints) < overlap(centers), overlap(footprints) + ' !< ' + overlap(centers))
+  assert.deepEqual(
+    footprints.map((p) => [p.id, p.relief!.length, p.relief!.width]),
+    centers.map((p) => [p.id, p.relief!.length, p.relief!.width])
+  )
+  assert.ok(
+    footprints.every(
+      (p, i) =>
+        Math.abs(
+          Math.hypot(p.root.x - 65, p.root.y - 60) - Math.hypot(centers[i]!.root.x - 65, centers[i]!.root.y - 60)
+        ) < 1e-10
+    )
+  )
+})

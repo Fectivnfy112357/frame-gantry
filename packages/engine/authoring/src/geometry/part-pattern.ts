@@ -1,4 +1,4 @@
-import { balancePhases } from './part-spacing.ts'
+import { balancePhases, balanceFootprints } from './part-spacing.ts'
 import { ribbonStations, roundRibbonEnd } from './part-cross-sections.ts'
 import { rngStream } from '@framegantry/det'
 import { contactSources } from './part-occlusion.ts'
@@ -125,8 +125,9 @@ export function solvePartPattern(
   if (slots.innerRadius !== undefined && inner >= radius) reject('innerRadius', 'must be smaller than radius')
   const outerScale = get('outerScale', 1, 0.3, 2.5)
   const spacing = slots.neighborSpacing ?? 'regular'
-  if (spacing !== 'regular' && spacing !== 'balance') reject('neighborSpacing', 'expected regular or balance')
-  if (spacing === 'balance' && distribution !== 'spiral') reject('neighborSpacing', 'balance needs spiral distribution')
+  if (spacing !== 'regular' && spacing !== 'balance' && spacing !== 'footprint')
+    reject('neighborSpacing', 'expected regular, balance or footprint')
+  if (spacing !== 'regular' && distribution !== 'spiral') reject('neighborSpacing', 'balance needs spiral distribution')
   const stripe = get('band', finish === 'flat' ? 0.14 : 0, 0, 0.48)
   // Solve once in local space. The same contour and localized surface band share one axis.
   const pieces: RibbonScene['pieces'][number][] = [
@@ -185,13 +186,16 @@ export function solvePartPattern(
       : fromCenter * (1 + 0.12 * d(3))
     return { id, d, r, sx, sy, phase: positionAngle }
   })
+  const heading = (p: (typeof positions)[number], phase: number) =>
+    (orientation === 'fixed' ? azimuth : phase + (orientation === 'tangent' ? Math.PI / 2 : 0)) +
+    rotation +
+    0.28 * p.d(4)
   if (spacing === 'balance') balancePhases(positions, aspect)
-  const parts = positions.map(({ id, d, r, sx, sy, phase: positionAngle }): PartInstance => {
+  if (spacing === 'footprint') balanceFootprints(positions, aspect, sections, heading)
+  const parts = positions.map((point): PartInstance => {
+    const { id, d, r, sx, sy, phase: positionAngle } = point
     const root = { x: origin.x + Math.cos(positionAngle) * r, y: origin.y + Math.sin(positionAngle) * r * aspect }
-    const angle =
-      (orientation === 'fixed' ? azimuth : positionAngle + (orientation === 'tangent' ? Math.PI / 2 : 0)) +
-      rotation +
-      0.28 * d(4)
+    const angle = heading(point, positionAngle)
     const c = Math.cos(angle),
       s = Math.sin(angle)
     return {

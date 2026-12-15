@@ -240,6 +240,7 @@ Pixi 使用 `await opts.pixi.vectorLayer(spec)`，three 使用 `await opts.vecto
 `support: "ellipse"` 绘制承托面；不绘制承托面时也可保留这套局部坐标。
 螺旋可用 `innerRadius`（小于 `radius`）限定环带，`outerScale` 指定外环相对内环的部件尺度（0.3 到 2.5）；随半径插值，可分别声明内区和外环，环形分布不支持这两个参数。
 `neighborSpacing: "balance"` 在螺旋的有限相位偏移内改善最近邻间隙，保持每个部件的半径与稳定 ID 不变；它不保证形状边缘无碰撞。
+`neighborSpacing: "footprint"` 改用由实际部件剖面近似的有向足迹，尽量减少近邻重叠；不改半径、身份、部件尺度或 seed，不保证零重叠。
 `surfaceFlex`（−0.85 到 0.85）让部件的中段沿表面法向鼓起或下凹，根和尖端保持原来局部位置；这会改变几何、法线和遮挡，而非仅改材质。
 若与过大的倾斜和拱度组合可能使正交投影出现折返，则拒绝，不静默钳制。
 `surfaceTwist`（−0.65 到 0.65）在根尖之间让同一截面的两侧分别升降，保持中轴及两端不动；折返组合拒绝。

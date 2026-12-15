@@ -1577,7 +1577,8 @@
           "required": false,
           "enum": [
             "regular",
-            "balance"
+            "balance",
+            "footprint"
           ]
         },
         {

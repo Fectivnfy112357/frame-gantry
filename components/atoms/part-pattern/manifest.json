@@ -231,7 +231,7 @@
       "name": "neighborSpacing",
       "type": "enum",
       "required": false,
-      "enum": ["regular", "balance"]
+      "enum": ["regular", "balance", "footprint"]
     },
     {
       "name": "densityBias",
