@@ -27,7 +27,16 @@ test('随包领域描述逐项对应实际组件清单、样例及入口', () =>
     assert.deepEqual(manifest.inputs, op.inputs)
     assert.deepEqual(manifest.assets, op.assets)
     assert.ok(op.assets.every((asset) => asset.required))
-    assert.ok(op.constraints && op.result && op.phase && op.resources.includes('requiresThree'))
+    assert.ok(op.constraints && op.result && op.phase)
+    assert.ok(op.resources.every((resource) => manifest.capabilities[resource] === true))
+    if (op.example.stage === 'pixi') {
+      assert.equal(op.name, 'drawing.part-pattern')
+      assert.ok(op.resources.includes('requiresPixi'))
+      assert.equal(manifest.capabilities.requiresThree, false)
+    } else {
+      assert.equal(op.example.stage, 'three')
+      assert.ok(op.resources.includes('requiresThree'))
+    }
     assert.deepEqual(describe(op.name).domains, [op])
   }
 })
@@ -39,6 +48,9 @@ test('合法的非路径相机不能被生成目录宣称为路径运算', () =>
     mkdirSync(shots, { recursive: true })
     for (const shot of ['scene-gorge', 'game-race'])
       cpSync('components/shots/' + shot, join(shots, shot), { recursive: true })
+    const atoms = join(root, 'components', 'atoms')
+    mkdirSync(atoms, { recursive: true })
+    cpSync('components/atoms/part-pattern', join(atoms, 'part-pattern'), { recursive: true })
     const generate = () =>
       spawnSync(
         process.execPath,
@@ -52,7 +64,21 @@ test('合法的非路径相机不能被生成目录宣称为路径运算', () =>
       )
     const valid = generate()
     assert.equal(valid.status, 0, valid.stderr)
-    assert.equal(JSON.parse(valid.stdout).domains.length, 2)
+    assert.deepEqual(
+      JSON.parse(valid.stdout)
+        .domains.map(({ name }: { name: string }) => name)
+        .sort(),
+      ['camera.path', 'drawing.part-pattern', 'motion.vehicle']
+    )
+    const drawingManifest = join(atoms, 'part-pattern', 'manifest.json')
+    const originalDrawing = readFileSync(drawingManifest)
+    const brokenDrawing = JSON.parse(originalDrawing.toString('utf8'))
+    brokenDrawing.capabilities.requiresPixi = false
+    writeFileSync(drawingManifest, JSON.stringify(brokenDrawing))
+    const missingPixi = generate()
+    assert.notEqual(missingPixi.status, 0)
+    assert.match(missingPixi.stderr, /E_DOMAIN_RESOURCE.*drawing.part-pattern.*atom.part-pattern/)
+    writeFileSync(drawingManifest, originalDrawing)
     const dir = join(shots, 'scene-gorge')
     const manifestPath = join(dir, 'manifest.json')
     const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
