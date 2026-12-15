@@ -8,6 +8,7 @@ import { PNG } from 'pngjs'
 import { compileAssembly } from '@framegantry/compiler'
 import { loadTheme } from '@framegantry/sdk'
 import { rootSampleSchema } from '@framegantry/schema'
+import { readExposurePage } from '../../packages/engine/compiler/src/exposure-page.ts'
 import { findCaptureBrowser } from '../../packages/engine/runtime/src/render-env.ts'
 
 for (const [id, solve] of [
@@ -69,7 +70,8 @@ for (const [id, solve] of [
           packagedComponentRoot: join(root, 'components'),
           toolchainRoot: root,
           theme: loadTheme(root, doc.theme.base, root),
-          themeId: doc.theme.base
+          themeId: doc.theme.base,
+          subframe: request.level === 'L2'
         })
         await page.goto(pathToFileURL(result.artifact.entry).href)
         const error = await page.evaluate(async () => {
@@ -110,6 +112,35 @@ for (const [id, solve] of [
         const altered = await frame(true)
         assert.ok(!original.equals(altered))
         assert.ok(original.equals(await frame(false)))
+        if (solve.level === 'L2') {
+          const exposure = readExposurePage(result.artifact)
+          assert.ok(exposure)
+          await page.goto(pathToFileURL(exposure).href)
+          const refusal = await page.evaluate(async () => {
+            await window.__ready
+            const before = window.__renderSdk.drawCounts.subject
+            const seconds = 1.5 / 24
+            try {
+              window.__timelines.motion.time(seconds)
+            } catch (error) {
+              return {
+                before,
+                after: window.__renderSdk.drawCounts.subject,
+                name: error.name,
+                reason: error.reason,
+                detail: error.detail
+              }
+            }
+          })
+          assert.ok(refusal, '取不到整帧表时不得悄悄出帧')
+          assert.equal(refusal.after, refusal.before)
+          assert.equal(refusal.name, 'RefuseError')
+          assert.equal(refusal.reason, 'E_DOMAIN_L2_SUBFRAME')
+          assert.match(refusal.detail.what, /subject/)
+          assert.match(refusal.detail.what, /0\.0625/)
+          assert.ok(refusal.detail.why)
+          assert.ok(refusal.detail.alternatives.length > 0)
+        }
       }
     } finally {
       await browser.close()

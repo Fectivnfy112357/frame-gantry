@@ -14,6 +14,7 @@
  *    `{ storageMode: 'keyframes', errorBound }` 写进 `degraded[]`。
  *  - **禁止静默线性插值**：降级一定带 `errorBound`，没人能说「我不知道它插了什么」。
  */
+import { RefuseError } from '@framegantry/schema/internal/errors'
 import { fail } from './errors.ts'
 
 /** 求解器版本（T 集合）：进 fingerprint，换一版求解器就不再是同一份输入。 */
@@ -716,8 +717,23 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
           const sampled = new Map<string, unknown>()
           const values = ordered.map(({ node, value }) => {
             if (activeOnly && (seconds < node.window.fromSeconds || seconds >= node.window.toSeconds)) return undefined
+            const refuse = (code: string, why: string, alternative: string, cause?: unknown): never => {
+              const { instancePath, objectId, resultName } = node.identity
+              throw Object.assign(
+                new RefuseError(code, {
+                  what: instancePath + '/' + objectId + '/' + resultName + ' at ' + seconds + 's',
+                  why,
+                  alternatives: [alternative]
+                }),
+                { code, cause }
+              )
+            }
             if (node.dependencies.some((identity) => !sampled.has(domainIdentityKey(identity))))
-              throw new Error('E_DOMAIN_TIME: dependency outside result window ' + domainIdentityKey(node.identity))
+              refuse(
+                'E_DOMAIN_TIME',
+                'dependency outside result window',
+                'align the active windows of the consumer and producer'
+              )
             let result: unknown
             if (node.execution.level === 'L1') {
               try {
@@ -726,19 +742,7 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
                   node.dependencies.map((identity) => sampled.get(domainIdentityKey(identity)))
                 )
               } catch (error) {
-                throw new Error(
-                  'E_DOMAIN_SAMPLE: ' +
-                    node.identity.instancePath +
-                    '/' +
-                    node.identity.objectId +
-                    '/' +
-                    node.identity.resultName +
-                    ' at ' +
-                    seconds +
-                    ': ' +
-                    String(error),
-                  { cause: error }
-                )
+                refuse('E_DOMAIN_SAMPLE', String(error), 'check the input and active dependencies', error)
               }
             } else if (node.execution.level === 'L2') {
               const frame = (seconds - node.window.fromSeconds) * node.execution.fps
@@ -749,9 +753,15 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
                 (Math.abs(seconds * node.execution.fps) + Math.abs(node.window.fromSeconds * node.execution.fps) + 1) *
                 4
               if (!Number.isSafeInteger(nearest) || Math.abs(frame - nearest) > precision)
-                throw new Error('E_DOMAIN_L2_SUBFRAME: ' + node.identity.instancePath)
-              const row = (value as { read: (frame: number) => unknown }).read(nearest)
-              if (!row) throw new Error('E_DOMAIN_L2_NO_TABLE: missing frame for ' + node.identity.instancePath)
+                refuse('E_DOMAIN_L2_SUBFRAME', 'the baked table only stores integer frames', 'seek to a whole frame')
+              let row: unknown
+              try {
+                row = (value as { read: (frame: number) => unknown }).read(nearest)
+              } catch (error) {
+                refuse('E_DOMAIN_SAMPLE', String(error), 'verify the baked table was built for this input', error)
+              }
+              if (!row)
+                refuse('E_DOMAIN_L2_NO_TABLE', 'missing frame ' + nearest, 'check the table covers the active window')
               result = row
             } else result = value
             sampled.set(domainIdentityKey(node.identity), result)
