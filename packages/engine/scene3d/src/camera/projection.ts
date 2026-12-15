@@ -37,13 +37,14 @@ export function projectScreenPoint(
     throw new Error('E_SCREEN_PROJECTION_MATRIX')
   const viewMatrix = camera.matrixWorldInverse
   const viewElements = viewMatrix.elements
+  // 视图仿射行可有非零齐次尺度；向量变换按 w 归一。零或随点变化的 w 不是此处的视图。
   if (
     viewMatrix.determinant() === 0 ||
     camera.projectionMatrix.determinant() === 0 ||
     viewElements[3] !== 0 ||
     viewElements[7] !== 0 ||
     viewElements[11] !== 0 ||
-    viewElements[15] !== 1
+    viewElements[15] === 0
   )
     throw new Error('E_SCREEN_PROJECTION_MATRIX: invalid view')
   if (camera.coordinateSystem !== THREE.WebGLCoordinateSystem || camera.reversedDepth)

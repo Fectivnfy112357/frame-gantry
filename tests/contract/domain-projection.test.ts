@@ -71,3 +71,14 @@ test('投影区分镜后、零深度、近远面及侧越界，镜后方向不�
   camera.projectionMatrix.elements[0] = NaN
   assert.throws(() => project([1, 0, 1]), /E_SCREEN_PROJECTION_MATRIX/)
 })
+
+test('齐次仿射视图的非单位尺度不改变投影，非仿射行仍拒绝', () => {
+  const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 15)
+  camera.matrixWorldInverse.identity()
+  const inspect = () => projectScreenPoint(THREE, camera, [0.25, 0, -3], viewport, { ...identity, viewId: 'affine' })
+  const expected = inspect()
+  camera.matrixWorldInverse.multiplyScalar(1 + Number.EPSILON)
+  assert.deepEqual(inspect(), expected)
+  camera.matrixWorldInverse.elements[3] = 0.01
+  assert.throws(inspect, /E_SCREEN_PROJECTION_MATRIX/)
+})
