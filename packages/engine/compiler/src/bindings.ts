@@ -1,3 +1,4 @@
+import { RefuseError } from '@framegantry/schema/internal/errors'
 import { attachPointSchema, screenProjectionSchema } from '@framegantry/schema/internal/results'
 import type { ResultRef, AttachPoint, ScreenProjection } from '@framegantry/schema/internal/results'
 
@@ -161,10 +162,24 @@ export function resolveDomainBindings(producers: readonly Producer[], consumers:
       seconds: number
     ): Readonly<ScreenProjection> | Readonly<AttachPoint> | null {
       const item = selected.get(JSON.stringify([instancePath, name]))
-      if (!item) throw new Error('E_DOMAIN_MISSING: consumer ' + instancePath + '/' + name)
-      if (!Number.isFinite(seconds)) throw new Error('E_DOMAIN_TIME: ' + instancePath + '/' + name)
-      if (seconds < item.consumer.window.fromSeconds || seconds >= item.consumer.window.toSeconds)
-        throw new Error('E_DOMAIN_TIME: ' + instancePath + '/' + name + ' -> ' + key(item.source.ref))
+      const refuse = (code: string, why: string, alternative: string, cause?: unknown): never => {
+        const source = item ? ' -> ' + key(item.source.ref) : ''
+        throw Object.assign(
+          new RefuseError(code, {
+            what: instancePath + '/' + name + source + ' at ' + seconds + 's',
+            why,
+            alternatives: [alternative]
+          }),
+          { code, cause }
+        )
+      }
+      if (!item) return refuse('E_DOMAIN_MISSING', 'consumer has no bound result', 'declare a valid result reference')
+      if (
+        !Number.isFinite(seconds) ||
+        seconds < item.consumer.window.fromSeconds ||
+        seconds >= item.consumer.window.toSeconds
+      )
+        return refuse('E_DOMAIN_TIME', 'sample outside the consumer window', 'seek within the consumer window')
       if (seconds < item.source.window.fromSeconds || seconds >= item.source.window.toSeconds) return null
       if (seconds !== sampleTime) {
         samples.clear()
@@ -174,14 +189,23 @@ export function resolveDomainBindings(producers: readonly Producer[], consumers:
       if (cached) return cached
       // 活动窗口可以晚于实例首帧。跨实例同步用全片秒，结果时间属于来源实例。
       const localSeconds = seconds - item.source.instanceStartSeconds
-      const raw = item.source.sample(localSeconds)
-      const result =
-        item.source.kind === 'screenProjection' ? screenProjectionSchema.parse(raw) : attachPointSchema.parse(raw)
+      let result: ScreenProjection | AttachPoint
+      try {
+        const raw = item.source.sample(localSeconds)
+        result =
+          item.source.kind === 'screenProjection' ? screenProjectionSchema.parse(raw) : attachPointSchema.parse(raw)
+      } catch (cause) {
+        return refuse('E_DOMAIN_SAMPLE', String(cause), 'check the producer and its result schema', cause)
+      }
       if (
         result.objectId !== item.source.ref.objectId ||
         ('seconds' in result && (result.seconds !== localSeconds || result.resultName !== item.source.ref.resultName))
       )
-        throw new Error('E_DOMAIN_IDENTITY: ' + instancePath + '/' + name + ' -> ' + key(item.source.ref))
+        return refuse(
+          'E_DOMAIN_IDENTITY',
+          'producer returned a different result identity or time',
+          'check the source identity and local clock'
+        )
       const value = frozen(result)
       samples.set(item.source, value)
       return value

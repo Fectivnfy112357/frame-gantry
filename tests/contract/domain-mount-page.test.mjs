@@ -273,6 +273,32 @@ test('HUD 先后声明都读取同一真实角色与最终相机投影', { timeo
   })
   try {
     const page = await browser.newPage()
+    await page.evaluateOnNewDocument(() => {
+      let api
+      Object.defineProperty(window, '__renderSdkDomainMount', {
+        get: () => api,
+        set(module) {
+          api = {
+            createDomainMount(requirements) {
+              const mount = module.createDomainMount(requirements)
+              const publish = mount.publish
+              mount.publish = (source) =>
+                publish({
+                  ...source,
+                  sample(seconds) {
+                    if (window.publicFault === 'throw') throw new Error('projection sample failed')
+                    const result = source.sample(seconds)
+                    if (window.publicFault === 'schema') return { ...result, seconds: 'invalid' }
+                    if (window.publicFault === 'identity') return { ...result, objectId: 'another-diver' }
+                    return result
+                  }
+                })
+              return mount
+            }
+          }
+        }
+      })
+    })
     await page.setViewport({ width: 480, height: 270 })
     const states = []
     for (const artifact of compiled) {
@@ -294,6 +320,46 @@ test('HUD 先后声明都读取同一真实角色与最终相机投影', { timeo
       ['0', '1']
     )
     assert.equal(states[0][0][2], '')
+    for (const [fault, code, causeType] of [
+      ['throw', 'E_DOMAIN_SAMPLE', 'Error'],
+      ['schema', 'E_DOMAIN_SAMPLE', 'ZodError'],
+      ['identity', 'E_DOMAIN_IDENTITY', undefined]
+    ]) {
+      const rejection = await page.evaluate((mode) => {
+        window.__timelines.pool.time(1.5)
+        window.publicFault = mode
+        const marker = document.querySelector('[data-instance="hud"] > div')
+        const before = marker.textContent
+        try {
+          window.__timelines.pool.time(1.25)
+        } catch (error) {
+          return {
+            name: error.name,
+            code: error.code,
+            detail: error.detail,
+            causeName: error.cause?.name,
+            before,
+            after: marker.textContent
+          }
+        } finally {
+          window.publicFault = undefined
+        }
+      }, fault)
+      assert.ok(rejection, 'invalid public result must abort the seek')
+      assert.equal(rejection.name, 'RefuseError')
+      assert.equal(rejection.code, code)
+      assert.match(rejection.detail.what, /hud.*anchor.*pool.*diver.*screen.*1\.25/)
+      assert.ok(rejection.detail.why)
+      assert.ok(rejection.detail.alternatives.length)
+      assert.equal(rejection.causeName, causeType)
+      assert.equal(rejection.after, rejection.before)
+      // A new read at the same time must not reuse a failed result.
+      await page.evaluate(() => {
+        window.__timelines.pool.time(1)
+        window.__timelines.pool.time(1.25)
+      })
+    }
+
     await page.goto(pathToFileURL(absent.artifact.entry).href, { waitUntil: 'domcontentloaded', timeout: 15000 })
     await page.evaluate(() => window.__ready)
     assert.equal(await page.$eval('[data-instance="hud"] > div', (marker) => marker.style.display), 'none')
