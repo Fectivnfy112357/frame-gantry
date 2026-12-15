@@ -135,40 +135,18 @@ test('UT 线簇共享同轨和边界，超预算拒绝而不截掉远端', async
 })
 
 test('UT 固定字库给出真实夹具轮廓，缺字拒绝且竖向布局不换系统字体', async () => {
-  const { layoutGlyphCells } = await import('../../../packages/engine/authoring/src/typography/glyph-cells.ts')
-  const font = {
-    id: 'synthetic-v1',
-    glyphs: {
-      A: {
-        advance: 3,
-        cells: [
-          [0, 0],
-          [1, 1]
-        ]
-      },
-      界: { advance: 2, cells: [[0, 0]] }
-    }
-  } as const
-  const input = {
-    fonts: [font],
-    fontId: 'synthetic-v1',
-    text: 'A界',
-    origin: [1, 2],
-    size: 2,
-    direction: 'vertical',
-    maxAdvance: 10
-  } as const
-  assert.deepEqual(layoutGlyphCells(input), {
-    cells: [
-      [1, 2, 2, 2],
-      [3, 4, 2, 2],
-      [1, 8, 2, 2]
-    ],
-    advance: 10
-  })
-  assert.throws(() => layoutGlyphCells({ ...input, text: 'A?' }), /E_GLYPH_MISSING/)
-  assert.throws(() => layoutGlyphCells({ ...input, maxAdvance: 9 }), /E_GLYPH_OVERFLOW/)
-  assert.throws(() => layoutGlyphCells({ ...input, fontId: 'unavailable' }), /E_FONT_MISSING/)
+  const { shapeGlyphRun, readGlyphOutlines } =
+    await import('../../../packages/engine/authoring/src/typography/glyphs.ts')
+  const { vectorFont } = await import('../../fixtures/fonts/vector-fonts.ts')
+  const input = { font: vectorFont, text: 'A界', fontSize: 40, direction: 'vertical' } as const
+  const run = shapeGlyphRun(input)
+  const outlines = readGlyphOutlines(vectorFont, run, 0.01)
+  assert.equal(outlines.length, 2)
+  assert.ok(outlines[0]!.contours.length > 1)
+  assert.ok(run.lines[0]!.glyphs[1]!.origin[1] > run.lines[0]!.glyphs[0]!.origin[1])
+  assert.throws(() => shapeGlyphRun({ ...input, text: 'A?' }), /E_DOMAIN_2D_GLYPH_MISSING/)
+  assert.ok(shapeGlyphRun({ ...input, maxAdvance: 1 }).overflow)
+  assert.throws(() => shapeGlyphRun({ ...input, font: undefined }), /E_DOMAIN_2D_FONT_MISSING/)
 })
 
 test('UT 绘制只接受引擎生成的原子值', () => {

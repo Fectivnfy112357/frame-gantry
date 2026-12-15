@@ -21,6 +21,7 @@ import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { PNG } from 'pngjs'
+import { installedVectorFont } from '../../../tests/fixtures/fonts/vector-fonts.ts'
 
 const args = process.argv.slice(2)
 const opt = (name, fallback) => {
@@ -34,7 +35,7 @@ if (!existsSync(pkgDir)) throw new Error('no installed package at ' + pkgDir)
 const engineFile = (p) => join(pkgDir, 'packages/engine', p)
 const modules = {
   boolean: engineFile('authoring/src/geometry/boolean.ts'),
-  glyphs: engineFile('authoring/src/typography/glyph-cells.ts'),
+  glyphs: engineFile('authoring/src/typography/glyphs.ts'),
   vectorAtom: engineFile('compiler/src/adapters/vector-atom.ts'),
   lanes: engineFile('compiler/src/adapters/vector-lanes.ts'),
   retime: engineFile('det/src/retime.ts')
@@ -46,7 +47,7 @@ for (const [name, file] of Object.entries(modules)) {
 const entry = [
   '// 由 installed-atoms.mjs 生成：只 import 已安装包里的适配器。',
   'import { formBoolean } from ' + JSON.stringify(modules.boolean),
-  'import { layoutGlyphCells } from ' + JSON.stringify(modules.glyphs),
+  'import { readGlyphOutlines, shapeGlyphRun } from ' + JSON.stringify(modules.glyphs),
   'import { annularAtom, pathAtom, renderVectorAtoms } from ' + JSON.stringify(modules.vectorAtom),
   'import { laneAtoms } from ' + JSON.stringify(modules.lanes),
   'import { motionPhase } from ' + JSON.stringify(modules.retime),
@@ -57,14 +58,16 @@ const entry = [
   'const polyOf = (pts) => pts.map(([x, y]) => ({ x, y }))',
   'const probes = (list) => list',
   '',
-  'export const FONT = {',
-  '  id: "probe-cell",',
-  '  glyphs: {',
-  '    A: { advance: 2, cells: [[0, 0], [1, 0], [0, 1]] },',
-  '    B: { advance: 2, cells: [[0, 0], [1, 0], [1, 1]] }',
-  '  }',
+  'const FONT = ' +
+    JSON.stringify({ id: installedVectorFont.id, digest: installedVectorFont.digest }) +
+    '; FONT.data = new Uint8Array(' +
+    JSON.stringify([...installedVectorFont.data]) +
+    ')',
+  'function oneLine(font, text, fontSize, maxAdvance) {',
+  '  const run = shapeGlyphRun({ font, text, fontSize, maxAdvance })',
+  '  if (run.overflow || run.lines.length !== 1) throw new Error("E_DOMAIN_2D_GLYPH_OVERFLOW: run exceeds one line")',
+  '  return run',
   '}',
-  '',
   'function sceneHolePathClip() {',
   '  const atoms = [',
   '    pathAtom({ contours: [corners([0, 0], [200, 160])], closed: true, fill: BG }),',
@@ -166,24 +169,16 @@ const entry = [
   '}',
   '',
   'function sceneGlyphs() {',
-  '  const lay = layoutGlyphCells({',
-  '    fonts: [FONT],',
-  '    fontId: FONT.id,',
-  "    text: 'AB',",
-  '    origin: [20, 20],',
-  '    size: 20,',
-  "    direction: 'horizontal',",
-  '    maxAdvance: 80',
-  '  })',
-  '  const atoms = [pathAtom({ contours: [corners([0, 0], [200, 160])], closed: true, fill: BG })]',
-  "  for (const [x, y, w, h] of lay.cells) atoms.push(pathAtom({ contours: [corners([x, y], [w, h])], closed: true, fill: '#ffffff' }))",
+  '  const run = oneLine(FONT, "AB", 200, 80)',
+  '  const contours = readGlyphOutlines(FONT, run, 0.01).flatMap(g => g.contours.map(r => r.points.map(([x,y]) => [20+x,20+y])))',
+  "  const atoms = [pathAtom({ contours: [corners([0,0],[200,160])], closed:true, fill:BG }), pathAtom({ contours, closed:true, fill:'#ffffff' })]",
   '  return {',
   '    id: "vector-glyph-determinism",',
   '    note: "确定性字形：格位由显式字体度量决定，重复调用与乱序调用逐字相同",',
   '    width: 200,',
   '    height: 160,',
-  '    cellCount: lay.cells.length,',
-  '    advance: lay.advance,',
+  '    cellCount: contours.length,',
+  '    advance: run.lines[0].box.w,',
   '    html: renderVectorAtoms(200, 160, atoms),',
   '    probes: probes([',
   "      { kind: 'color', at: [25, 25], hex: '#ffffff', label: 'A cell (0,0) painted' },",
@@ -259,8 +254,8 @@ const entry = [
   '  }',
   '  return [',
   '    run("vector-open-path-fill", () => pathAtom({ contours: [[[0, 0], [10, 0], [10, 10]]], closed: false, fill: "#ffffff" })),',
-  '    run("vector-missing-font", () => layoutGlyphCells({ fonts: [FONT], fontId: "absent", text: "A", origin: [0, 0], size: 10, direction: "horizontal", maxAdvance: 50 })),',
-  '    run("vector-glyph-overflow", () => layoutGlyphCells({ fonts: [FONT], fontId: FONT.id, text: "AB", origin: [0, 0], size: 20, direction: "horizontal", maxAdvance: 10 })),',
+  '    run("vector-missing-font", () => oneLine(undefined, "A", 100, 50)),',
+  '    run("vector-glyph-overflow", () => oneLine(FONT, "AB", 200, 10)),',
   '    run("spatial-lane-budget", () => laneAtoms({ bounds: [0, 0, 200, 100], density: 1, amplitude: 2, phase: 0, segments: 16, budget: 10, core: "#ffffff", glow: "#3388ff", width: 1 }))',
   '  ]',
   '}',

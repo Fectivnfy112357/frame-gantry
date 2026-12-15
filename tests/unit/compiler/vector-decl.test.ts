@@ -1,3 +1,4 @@
+import { vectorFont } from '../../fixtures/fonts/vector-fonts.ts'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
@@ -11,8 +12,7 @@ import {
 const read = (name: string) =>
   JSON.parse(readFileSync(new URL('../../fixtures/vector-authoring/' + name, import.meta.url), 'utf8'))
 const decl = read('decl-reference.json') as Declaration
-const fontFile = read('fonts.json') as FontTable
-const fonts: FontTable[] = [{ id: fontFile.id, glyphs: fontFile.glyphs }]
+const fonts: FontTable[] = [vectorFont]
 const clone = (): Declaration => JSON.parse(JSON.stringify(decl)) as Declaration
 
 const firstSvg = (html: string) => html.slice(html.indexOf('<svg'), html.indexOf('</svg>') + 6)

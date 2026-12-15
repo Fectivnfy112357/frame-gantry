@@ -20,6 +20,7 @@ import { solveCameraDoc } from './motion/camera-doc.ts'
 import { pathAtPhase } from './geometry/spline.ts'
 import { anchorRoute } from './geometry/anchor-route.ts'
 import { MEMBER_NAMES } from './catalog.ts'
+import { readGlyphOutlines, shapeGlyphRun, type ShapeGlyphInput } from './typography/glyphs.ts'
 
 export const AUTHORING_GLOBAL = '__renderSdkAuthoring'
 
@@ -36,6 +37,11 @@ export function install(win: any): any {
       stage: stageAssemble,
       character: solveCharacter,
       ribbon: solveRibbons,
+      typography(input: ShapeGlyphInput & { contourTolerance: number }) {
+        if (!input.font) fail('E_DOMAIN_2D_FONT_MISSING', '/font', 'expected a loaded font asset')
+        const run = shapeGlyphRun(input)
+        return { run, outlines: readGlyphOutlines(input.font, run, input.contourTolerance) }
+      },
       illustrate(
         pixi: { texture(spec: { width: number; height: number }): { commit(image: unknown): void } },
         design: IllustrationDesign

@@ -694,8 +694,13 @@ function conventionReadings() {
       ...a04ids.map((id) => eq('rows[' + id + '].status', 'verified', (at.rows.find((r) => r.id === id) ?? {}).status)),
       eq('summary.checks', 25, at.summary.checks),
       eq('summary.checksOk', 25, at.summary.checksOk),
-      ...['E_VECTOR_OPEN_FILL', 'E_FONT_MISSING', 'E_GLYPH_OVERFLOW', 'E_VECTOR_BUDGET'].map((code) =>
-        eq('negatives[' + code + '].rejected', true, ((at.negatives ?? []).find((n) => n.code === code) ?? {}).rejected)
+      ...['E_VECTOR_OPEN_FILL', 'E_DOMAIN_2D_FONT_MISSING', 'E_DOMAIN_2D_GLYPH_OVERFLOW', 'E_VECTOR_BUDGET'].map(
+        (code) =>
+          eq(
+            'negatives[' + code + '].rejected',
+            true,
+            ((at.negatives ?? []).find((n) => n.code === code) ?? {}).rejected
+          )
       )
     ]
   }

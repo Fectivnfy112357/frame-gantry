@@ -1,7 +1,8 @@
+import { vectorFont } from '../fonts/vector-fonts.ts'
 import brief from './brief.json' with { type: 'json' }
 import { containPanel } from '../../../packages/engine/authoring/src/geometry/relative-panel.ts'
 import { formBoolean } from '../../../packages/engine/authoring/src/geometry/boolean.ts'
-import { layoutGlyphCells } from '../../../packages/engine/authoring/src/typography/glyph-cells.ts'
+import { readGlyphOutlines, shapeGlyphRun } from '../../../packages/engine/authoring/src/typography/glyphs.ts'
 import { motionPhase } from '../../../packages/engine/det/src/retime.ts'
 import { annularAtom, pathAtom, renderVectorAtoms, type Point, type Rect } from '../../../packages/engine/compiler/src/adapters/vector-atom.ts'
 import { laneAtoms } from '../../../packages/engine/compiler/src/adapters/vector-lanes.ts'
@@ -26,9 +27,8 @@ export function candidate(delivery: Delivery, frame: number): string {
   const inner = points(brief.hole).map(([x,y])=>({x,y}))
   const { polygons } = formBoolean({op:'subtract',a:outer,b:inner})
   const [gx,gy,gw,gh] = brief.gradient as [number,number,number,number]
-  const glyphs = Object.fromEntries(Object.entries(brief.glyph.glyphs).map(([k,v]) => [k, {advance:v.advance,cells:points(v.cells)}]))
-  const font = {id:brief.glyph.id,glyphs}
-  const glyph = layoutGlyphCells({ fonts:[font],fontId:font.id,text:brief.glyphText,origin:[24,78],size:4,direction:'horizontal',maxAdvance:40 })
+  const glyph = shapeGlyphRun({font:vectorFont,text:brief.glyphText,fontSize:40,maxAdvance:40})
+  const textContours = readGlyphOutlines(vectorFont,glyph,0.01).flatMap(g => g.contours.map(ring => ring.points.map(([x,y]):Point => [24+x,78+y])))
   const [wx,wy,ww,wh] = brief.water.bounds as [number,number,number,number]
   const water = laneAtoms({...brief.water,bounds:[wx,wy,ww,wh],phase,core:brief.teal,glow:brief.glow})
   const clip = brief.clip as [number,number,number,number]
@@ -38,7 +38,7 @@ export function candidate(delivery: Delivery, frame: number): string {
     pathAtom({contours:[points(brief.line)],closed:false,stroke:{color:brief.teal,width:4,dash:[12,7],join:'round'}}),
     box([gx,gy,gw,gh],{kind:'linear',from:[gx,gy],to:[gx+gw,gy],stops:[{at:0,color:brief.blue},{at:1,color:brief.gold}]}),
     box([gx,gy,gw,gh],{kind:'radial',center:[gx+gw/2,gy+gh/2],radius:18,stops:[{at:0,color:brief.paper},{at:1,color:brief.paper,opacity:0}]}),
-    ...glyph.cells.map(r=>box(r,brief.paper))
+    pathAtom({contours:textContours,closed:true,fill:brief.paper})
   ],clip)
   const waterSvg = renderVectorAtoms(w,h,water.atoms,water.clip)
   return '<div style="position:absolute;inset:0;background:'+brief.background+'"><div style="position:absolute;left:'+x+'px;top:'+y+'px;transform-origin:0 0;transform:scale('+fit.scale+')">'+svg+'<div style="position:absolute;top:0;left:0">'+waterSvg.replaceAll('vp-clip','water-clip')+'</div></div></div>'

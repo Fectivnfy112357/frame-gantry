@@ -1,0 +1,101 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { readGlyphOutlines, shapeGlyphRun } from '../../../packages/engine/authoring/src/typography/glyphs.ts'
+
+const data = readFileSync(
+  new URL('../../../components/themes/font-present/assets/inter-present.woff2', import.meta.url)
+)
+const font = { id: 'inter-present', data, digest: createHash('sha256').update(data).digest('hex') }
+
+test('排版保留真实推进量、字形身份、基线和重复求解的一致性', () => {
+  const input = { font, text: 'AV', fontSize: 32 }
+  const run = shapeGlyphRun(input)
+  const line = run.lines[0]!
+  // 随仓字体独立可查数据：2048 UPM，glyph A=1、V=21；AV 对字距 -140。
+  assert.deepEqual(
+    line.glyphs.map((g) => g.gid),
+    [1, 21]
+  )
+  assert.deepEqual(
+    line.glyphs.map((g) => g.advance),
+    [1273 / 64, 1413 / 64]
+  )
+  assert.equal(run.baseline, 1984 / 64)
+  assert.equal(line.box.w, (1273 + 1413) / 64)
+  assert.deepEqual(
+    line.glyphs.map((g) => g.cluster),
+    [
+      { start: 0, end: 1 },
+      { start: 1, end: 2 }
+    ]
+  )
+  assert.equal(run.fontDigest, font.digest)
+  assert.deepEqual(shapeGlyphRun(input), run)
+})
+
+test('窄画幅按已整形的字形分行，并保留原文索引', () => {
+  const r = shapeGlyphRun({ font, text: 'AV\nA', fontSize: 32, maxAdvance: 23 })
+  assert.deepEqual(
+    r.lines.map((l) => l.glyphs.map((g) => g.cluster.start)),
+    [[0], [1], [3]]
+  )
+  assert.equal(r.lines[0]!.glyphs[0]!.advance, 1413 / 64, 'kerning must not cross the line break')
+  assert.equal(r.overflow, false)
+  assert.ok(r.lines[2]!.box.y > r.lines[1]!.box.y)
+  assert.equal(shapeGlyphRun({ font, text: 'A', fontSize: 32, maxAdvance: 10 }).overflow, true)
+})
+
+test('缺字体、缺字形和坏字体分别具名拒绝', () => {
+  const input = { font, text: 'A', fontSize: 32 }
+  assert.throws(() => shapeGlyphRun({ ...input, font: undefined }), /E_DOMAIN_2D_FONT_MISSING/)
+  assert.throws(() => shapeGlyphRun({ ...input, text: '\u{10FFFF}' }), /E_DOMAIN_2D_GLYPH_MISSING/)
+  assert.throws(
+    () => shapeGlyphRun({ ...input, font: { ...font, data: new Uint8Array([1, 2, 3]) } }),
+    /E_DOMAIN_2D_SHAPING_FAILED/
+  )
+})
+
+test('中英混排的连字覆盖两个码位，字重由实际字体而非描边改变', () => {
+  const fixture = (style: string) => {
+    const data = readFileSync(new URL('../../fixtures/fonts/typography-' + style + '.ttf', import.meta.url))
+    return { id: style, digest: createHash('sha256').update(data).digest('hex'), data }
+  }
+  const text = '中Afi文'
+  const regular = shapeGlyphRun({ text, font: fixture('regular'), fontSize: 20 })
+  const bold = shapeGlyphRun({ text, font: fixture('bold'), fontSize: 20 })
+  assert.deepEqual(
+    regular.lines[0]!.glyphs.map((item) => item.gid),
+    [8, 2, 7, 9]
+  )
+  assert.deepEqual(
+    regular.lines[0]!.glyphs.map((item) => item.cluster),
+    [
+      { start: 0, end: 1 },
+      { start: 1, end: 2 },
+      { start: 2, end: 4 },
+      { start: 4, end: 5 }
+    ]
+  )
+  assert.equal(regular.lines[0]!.box.w, 62.6)
+  assert.ok(bold.lines[0]!.box.w > regular.lines[0]!.box.w)
+  assert.notEqual(regular.fontDigest, bold.fontDigest)
+})
+
+test('真实字形轮廓保留内孔方向，并绑定排版时的同一份字体', () => {
+  const data = readFileSync(new URL('../../fixtures/fonts/typography-regular.ttf', import.meta.url))
+  const font = { id: 'outline', data, digest: createHash('sha256').update(data).digest('hex') }
+  const run = shapeGlyphRun({ font, text: 'O', fontSize: 100 })
+  const [glyph] = readGlyphOutlines(font, run, 0.1)
+  assert.equal(glyph!.fillRule, 'nonzero')
+  assert.deepEqual(
+    glyph!.contours.map((ring) => ring.points.length),
+    [4, 4]
+  )
+  assert.deepEqual(
+    glyph!.contours.map((ring) => ring.orientation),
+    [1, -1]
+  )
+  assert.throws(() => readGlyphOutlines({ ...font, id: 'another-face' }, run, 0.1), /E_DOMAIN_2D_OUTLINE_MISSING/)
+})

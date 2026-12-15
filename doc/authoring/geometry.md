@@ -41,9 +41,9 @@
 | `figure.fk` | figure | angles {} | FK_INPUT / FK_RIG / FK_JOINT / FK_ANGLE |
 | `figure.ik` | figure | poleHint null（= 解算器选边） | IK_INPUT / IK_TARGET / IK_LENGTH |
 | `figure.attach` | figure | offset [0,0]；rotation 0 | ATTACH_INPUT / ATTACH_JOINT / ATTACH_OFFSET / ATTACH_ROTATION |
-| `type.metrics` | typography | weight 400；vertical false | TYPE_INPUT / TYPE_TEXT / TYPE_SCALE / TYPE_FAMILY / TYPE_WEIGHT |
-| `type.layout` | typography | tracking 0；leading 1.4；vertical false；punctuateSqueeze false | LAYOUT_INPUT / TYPE_TEXT / LAYOUT_BLOCK / LAYOUT_TRACKING / LAYOUT_LEADING |
-| `type.mask` | typography | progress 0 | TYPE_MASK_INPUT / TYPE_TEXT / TYPE_PROGRESS |
+| `type.metrics` | typography | 输入字体整形结果，无默认字体 | E_DOMAIN_2D_FONT_MISSING |
+| `type.layout` | typography | 输入整形结果与画幅，无默认值 | E_DOMAIN_2D_FONT_MISSING / LAYOUT_BLOCK |
+| `type.mask` | typography | 输入字形轮廓与揭示进度 | TYPE_MASK_INPUT / TYPE_PROGRESS |
 | `camera.rig` | motion | fov 35；roll 0 | CAMERA_INPUT / CAMERA_KIND / CAMERA_TARGET / CAMERA_DISTANCE / CAMERA_FOV / CAMERA_ROLL |
 | `camera.path` | motion | spline.tension 0.5；from 0；to 1；segments 12；roll 0 | CAMERA_INPUT / CAMERA_SPLINE / CAMERA_RANGE / CAMERA_S / CAMERA_LOOKAT |
 | `camera.match` | motion | — | CAMERA_MATCH |
@@ -53,6 +53,8 @@
 | `anim.stagger` | motion | curve linear | STAGGER_INPUT / STAGGER_COUNT / STAGGER_INDEX / STAGGER_STEP / STAGGER_CURVE |
 
 ## 运行约束
+
+文字在挂载期通过 `opts.authoring.solve.typography` 使用实际字体资产，得到字形行盒和轮廓。输入指定字体字节与其资产摘要、文字、字号、方向和轮廓误差容限；缺字体或字形时拒绝。测量和文字揭示复用这一份整形结果，不通过比例表估宽，也不另画字形。
 
 一次性求解放在 `opts.authoring`，绘制时从 `ctx.authoring` 查询。近似求解须说明误差，预计算须遵守内存和采样预算。具体限制见 [求解等级](../../packages/engine/authoring/src/levels.ts)。路径采样要验证端点、退化段和等速移动。跨镜头响应不应把上个镜头的末帧当作本镜头的初始速度。
 

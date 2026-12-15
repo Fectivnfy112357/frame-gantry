@@ -2104,67 +2104,303 @@
     {
       "name": "type.metrics",
       "dir": "typography",
-      "summary": "字形测量（闭集字体 + 整数取整）：宽度/高度/逐字 advance/行数，Node 与页面同值",
+      "summary": "从已整形的字体结果读取实际尺寸、推进量和行数，不估算字宽",
       "level": "L1",
       "since": "0.1.0",
       "params": {
         "type": "object",
         "properties": {
-          "text": {
-            "type": "string"
-          },
-          "scale": {
-            "type": "number",
-            "minimum": 0
-          },
-          "family": {
-            "type": "string",
-            "enum": [
-              "sans",
-              "serif",
-              "mono",
-              "cjk"
-            ]
-          },
-          "vertical": {
-            "type": "boolean"
-          },
-          "weight": {
-            "type": "number",
-            "minimum": 100,
-            "maximum": 900
+          "run": {
+            "type": "object",
+            "properties": {
+              "fontAssetId": {
+                "type": "string"
+              },
+              "fontDigest": {
+                "type": "string"
+              },
+              "direction": {
+                "type": "string",
+                "enum": [
+                  "horizontal",
+                  "vertical"
+                ]
+              },
+              "fontSize": {
+                "type": "number"
+              },
+              "tracking": {
+                "type": "number"
+              },
+              "leading": {
+                "type": "number"
+              },
+              "baseline": {
+                "type": "number"
+              },
+              "lines": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "box": {
+                      "type": "object",
+                      "properties": {
+                        "x": {
+                          "type": "number"
+                        },
+                        "y": {
+                          "type": "number"
+                        },
+                        "w": {
+                          "type": "number"
+                        },
+                        "h": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "x",
+                        "y",
+                        "w",
+                        "h"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "glyphs": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "gid": {
+                            "type": "number"
+                          },
+                          "cluster": {
+                            "type": "object",
+                            "properties": {
+                              "start": {
+                                "type": "number"
+                              },
+                              "end": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "start",
+                              "end"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "origin": {
+                            "type": "array",
+                            "items": {
+                              "type": "number"
+                            },
+                            "minItems": 2,
+                            "maxItems": 2
+                          },
+                          "advance": {
+                            "type": "number"
+                          },
+                          "transform": {
+                            "type": "array",
+                            "items": {
+                              "type": "number"
+                            },
+                            "minItems": 6,
+                            "maxItems": 6
+                          }
+                        },
+                        "required": [
+                          "gid",
+                          "cluster",
+                          "origin",
+                          "advance",
+                          "transform"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "box",
+                    "glyphs"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "overflow": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "fontAssetId",
+              "fontDigest",
+              "direction",
+              "fontSize",
+              "tracking",
+              "leading",
+              "baseline",
+              "lines",
+              "overflow"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
-          "text",
-          "scale",
-          "family"
+          "run"
         ],
         "additionalProperties": false
       },
-      "defaults": {
-        "weight": 400,
-        "vertical": false
-      },
+      "defaults": {},
       "errors": [
-        "E_AUTHORING_TYPE_INPUT",
-        "E_AUTHORING_TYPE_TEXT",
-        "E_AUTHORING_TYPE_SCALE",
-        "E_AUTHORING_TYPE_FAMILY",
-        "E_AUTHORING_TYPE_WEIGHT"
+        "E_DOMAIN_2D_FONT_MISSING"
       ]
     },
     {
       "name": "type.layout",
       "dir": "typography",
-      "summary": "断行/字距/行高/竖排/标点挤压：返回每行文本与位置，溢出显式报告而不是裁掉",
+      "summary": "读取已整形的行盒与字形位置并核对画幅，溢出时显式报告",
       "level": "L1",
       "since": "0.1.0",
       "params": {
         "type": "object",
         "properties": {
-          "text": {
-            "type": "string"
+          "run": {
+            "type": "object",
+            "properties": {
+              "fontAssetId": {
+                "type": "string"
+              },
+              "fontDigest": {
+                "type": "string"
+              },
+              "direction": {
+                "type": "string",
+                "enum": [
+                  "horizontal",
+                  "vertical"
+                ]
+              },
+              "fontSize": {
+                "type": "number"
+              },
+              "tracking": {
+                "type": "number"
+              },
+              "leading": {
+                "type": "number"
+              },
+              "baseline": {
+                "type": "number"
+              },
+              "lines": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "box": {
+                      "type": "object",
+                      "properties": {
+                        "x": {
+                          "type": "number"
+                        },
+                        "y": {
+                          "type": "number"
+                        },
+                        "w": {
+                          "type": "number"
+                        },
+                        "h": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "x",
+                        "y",
+                        "w",
+                        "h"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "glyphs": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "gid": {
+                            "type": "number"
+                          },
+                          "cluster": {
+                            "type": "object",
+                            "properties": {
+                              "start": {
+                                "type": "number"
+                              },
+                              "end": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "start",
+                              "end"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "origin": {
+                            "type": "array",
+                            "items": {
+                              "type": "number"
+                            },
+                            "minItems": 2,
+                            "maxItems": 2
+                          },
+                          "advance": {
+                            "type": "number"
+                          },
+                          "transform": {
+                            "type": "array",
+                            "items": {
+                              "type": "number"
+                            },
+                            "minItems": 6,
+                            "maxItems": 6
+                          }
+                        },
+                        "required": [
+                          "gid",
+                          "cluster",
+                          "origin",
+                          "advance",
+                          "transform"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "box",
+                    "glyphs"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "overflow": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "fontAssetId",
+              "fontDigest",
+              "direction",
+              "fontSize",
+              "tracking",
+              "leading",
+              "baseline",
+              "lines",
+              "overflow"
+            ],
+            "additionalProperties": false
           },
           "block": {
             "type": "object",
@@ -2183,74 +2419,94 @@
               "h"
             ],
             "additionalProperties": false
-          },
-          "tracking": {
-            "type": "number",
-            "minimum": 0
-          },
-          "leading": {
-            "type": "number",
-            "minimum": 0
-          },
-          "vertical": {
-            "type": "boolean"
-          },
-          "punctuateSqueeze": {
-            "type": "boolean"
           }
         },
         "required": [
-          "text",
+          "run",
           "block"
         ],
         "additionalProperties": false
       },
-      "defaults": {
-        "tracking": 0,
-        "leading": 1.4,
-        "vertical": false,
-        "punctuateSqueeze": false
-      },
+      "defaults": {},
       "errors": [
-        "E_AUTHORING_LAYOUT_INPUT",
-        "E_AUTHORING_TYPE_TEXT",
-        "E_AUTHORING_LAYOUT_BLOCK",
-        "E_AUTHORING_LAYOUT_TRACKING",
-        "E_AUTHORING_LAYOUT_LEADING"
+        "E_DOMAIN_2D_FONT_MISSING",
+        "E_AUTHORING_LAYOUT_BLOCK"
       ]
     },
     {
       "name": "type.mask",
       "dir": "typography",
-      "summary": "文字遮罩与擦除揭示：按 progress 把遮罩多边形裁到揭示位置，返回面积与剩余轮廓",
+      "summary": "基于字体轮廓裁切揭示范围，分别记录露出面积和完整面积",
       "level": "L1",
       "since": "0.1.0",
       "params": {
         "type": "object",
         "properties": {
-          "text": {
-            "type": "string"
-          },
-          "maskPath": {
+          "outlines": {
             "type": "array",
             "items": {
               "type": "object",
               "properties": {
-                "x": {
+                "gid": {
                   "type": "number"
                 },
-                "y": {
-                  "type": "number"
+                "units": {
+                  "type": "string",
+                  "enum": [
+                    "design"
+                  ]
+                },
+                "fillRule": {
+                  "type": "string",
+                  "enum": [
+                    "nonzero"
+                  ]
+                },
+                "contours": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "points": {
+                        "type": "array",
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "number"
+                          },
+                          "minItems": 2,
+                          "maxItems": 2
+                        },
+                        "minItems": 3
+                      },
+                      "closed": {
+                        "type": "boolean"
+                      },
+                      "orientation": {
+                        "type": "number",
+                        "enum": [
+                          -1,
+                          1
+                        ]
+                      }
+                    },
+                    "required": [
+                      "points",
+                      "closed",
+                      "orientation"
+                    ],
+                    "additionalProperties": false
+                  }
                 }
               },
               "required": [
-                "x",
-                "y"
+                "gid",
+                "units",
+                "fillRule",
+                "contours"
               ],
               "additionalProperties": false
-            },
-            "minItems": 3,
-            "description": "闭合多边形，首尾不重复"
+            }
           },
           "progress": {
             "type": "number",
@@ -2259,18 +2515,14 @@
           }
         },
         "required": [
-          "text",
-          "maskPath",
+          "outlines",
           "progress"
         ],
         "additionalProperties": false
       },
-      "defaults": {
-        "progress": 0
-      },
+      "defaults": {},
       "errors": [
         "E_AUTHORING_TYPE_MASK_INPUT",
-        "E_AUTHORING_TYPE_TEXT",
         "E_AUTHORING_TYPE_PROGRESS"
       ]
     },

@@ -6,5 +6,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./internal": "./src/internal.ts"
+  },
+  "dependencies": {
+    "fontkit": "2.0.4"
   }
 }

@@ -66,7 +66,7 @@ try {
       'schema/src/results.ts',
       'schema/src/internal/errors.ts',
       // 安装态适配器直接消费这两个独立模块，页面入口不会传递引入。
-      'authoring/src/typography/glyph-cells.ts',
+      'authoring/src/typography/glyphs.ts',
       'compiler/src/adapters/vector-lanes.ts',
       'compiler/src/adapters/vector-page.ts',
       'compiler/src/adapters/three-page.ts',
@@ -127,6 +127,7 @@ try {
       '@thi.ng/pixel-dither',
       '@thi.ng/rasterize',
       'esbuild',
+      'fontkit',
       'gsap',
       'hyperframes',
       'pixi-filters',

@@ -1,3 +1,4 @@
+import { vectorFont } from '../fonts/vector-fonts.ts'
 /**
  * 候选侧出片入口（作者用）：声明 JSON + 交付规格 + 帧号 → PNG 与可见行为判定。
  *
@@ -28,8 +29,7 @@ if (!executablePath) {
 }
 
 const decl = JSON.parse(readFileSync(declPath, 'utf8')) as Declaration
-const fontFile = JSON.parse(readFileSync(new URL('./fonts.json', import.meta.url), 'utf8')) as FontTable & { version: string }
-const fonts: FontTable[] = [{ id: fontFile.id, glyphs: fontFile.glyphs }]
+const fonts: FontTable[] = [vectorFont]
 const spec = decl.deliveries[delivery]
 if (!spec) {
   console.error('unknown delivery: ' + delivery)

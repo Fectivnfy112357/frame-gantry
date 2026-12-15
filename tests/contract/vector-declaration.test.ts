@@ -1,3 +1,4 @@
+import { vectorFont } from '../fixtures/fonts/vector-fonts.ts'
 import { homedir } from 'node:os'
 import { findCaptureBrowser } from '../../packages/engine/runtime/src/render-env.ts'
 import assert from 'node:assert/strict'
@@ -19,10 +20,7 @@ test('CT 独立作者的声明在真实浏览器出片：横竖两规格可见�
   const executablePath = findCaptureBrowser(process.env, homedir())
   assert.ok(executablePath, 'capture browser required for vector tests')
   const decl = JSON.parse(readFileSync(declUrl, 'utf8')) as Declaration
-  const fontFile = JSON.parse(
-    readFileSync(new URL('../fixtures/vector-authoring/fonts.json', import.meta.url), 'utf8')
-  ) as FontTable
-  const fonts: FontTable[] = [{ id: fontFile.id, glyphs: fontFile.glyphs }]
+  const fonts: FontTable[] = [vectorFont]
   const browser = await puppeteer.launch({
     executablePath,
     headless: true,

@@ -1,55 +1,42 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { authoring } from '@framegantry/authoring'
-import { square } from './helpers.ts'
+import { readGlyphOutlines, shapeGlyphRun } from '../../../packages/engine/authoring/src/typography/glyphs.ts'
 
-/** typography/ 的 3 个求解成员。 */
+const data = readFileSync(new URL('../../fixtures/fonts/typography-regular.ttf', import.meta.url))
+const font = { id: 'regular', data, digest: createHash('sha256').update(data).digest('hex') }
 
-test('UT-AUTHORING-022 type.metrics：整数 advance、闭集字体、同参同值', () => {
-  const m = authoring['type.metrics']({ text: 'AB', scale: 10, family: 'sans' })
-  assert.deepEqual(m.advances, [6, 6])
-  assert.equal(m.width, 12)
-  assert.equal(m.height, 13)
-  assert.equal(m.lineCount, 1)
-  assert.deepEqual(authoring['type.metrics']({ text: 'AB', scale: 10, family: 'sans' }), m, '测量确定')
-  const wide = authoring['type.metrics']({ text: '中', scale: 10, family: 'cjk' })
-  assert.deepEqual(wide.advances, [10], 'CJK 码位按全角')
-  assert.throws(() => authoring['type.metrics']({ text: 'x', scale: 0, family: 'sans' }), /E_AUTHORING_TYPE_SCALE/)
-  assert.throws(
-    () => authoring['type.metrics']({ text: 'x', scale: 10, family: 'comic' as never }),
-    /E_AUTHORING_TYPE_FAMILY/
-  )
-  assert.throws(
-    () => authoring['type.metrics']({ text: 'x', scale: 10, family: 'sans', weight: 50 }),
-    /E_AUTHORING_TYPE_WEIGHT/
-  )
+test('UT-AUTHORING-022 度量沿用同一字体排版结果，并拒绝缺字体', () => {
+  const run = shapeGlyphRun({ font, text: 'AB', fontSize: 20 })
+  assert.deepEqual(authoring['type.metrics']({ run }), {
+    width: 24.6,
+    height: 20,
+    advances: [12, 12.6],
+    lineCount: 1,
+    fontAssetId: font.id
+  })
+  assert.throws(() => authoring['type.metrics']({} as never), /E_DOMAIN_2D_FONT_MISSING/)
 })
 
-test('UT-AUTHORING-023 type.layout：断行、溢出显式报告、竖排', () => {
-  const wide = authoring['type.layout']({ text: 'abcdefghij', block: { w: 20, h: 100 } })
-  assert.ok(wide.lines.length > 1)
-  assert.equal(wide.overflow, false)
-  assert.equal(wide.lines.map((l) => l.text).join(''), 'abcdefghij', '断行不丢字')
-  const tight = authoring['type.layout']({ text: 'abcdefghij', block: { w: 20, h: 20 } })
-  assert.equal(tight.overflow, true)
-  const vertical = authoring['type.layout']({ text: '中文', block: { w: 200, h: 200 }, vertical: true })
-  assert.equal(vertical.lines.length, 2)
-  assert.equal(vertical.lines[1]?.text, '文')
-  assert.throws(() => authoring['type.layout']({ text: 'x', block: { w: 0, h: 10 } }), /E_AUTHORING_LAYOUT_BLOCK/)
-  assert.throws(
-    () => authoring['type.layout']({ text: 'x', block: { w: 10, h: 10 }, leading: 0 }),
-    /E_AUTHORING_LAYOUT_LEADING/
-  )
+test('UT-AUTHORING-023 返回真实分行及竖排位置，明确报告溢出', () => {
+  const run = shapeGlyphRun({ font, text: 'AB中', fontSize: 20, maxAdvance: 22 })
+  assert.ok(!authoring['type.layout']({ run, block: { w: 22, h: 61 } }).overflow)
+  assert.ok(authoring['type.layout']({ run, block: { w: 22, h: 59 } }).overflow)
+  const vertical = shapeGlyphRun({ font, text: '中文', fontSize: 20, maxAdvance: 24, direction: 'vertical' })
+  const v = authoring['type.layout']({ run: vertical, block: { w: 60, h: 24 } })
+  assert.equal(v.lines.length, 2)
+  assert.ok(v.lines[1]!.box.x > v.lines[0]!.box.x)
+  assert.throws(() => authoring['type.layout']({ run, block: { w: 0, h: 10 } }), /E_AUTHORING_LAYOUT_BLOCK/)
 })
 
-test('UT-AUTHORING-024 type.mask：揭示面积随 progress 单调、越界具名报错', () => {
-  const mask = square(0, 0, 10, 10)
-  const half = authoring['type.mask']({ text: 'T', maskPath: mask, progress: 0.5 })
-  assert.ok(Math.abs(half.area - 50) < 1e-6)
-  assert.equal(authoring['type.mask']({ text: 'T', maskPath: mask, progress: 0 }).area, 0)
-  assert.equal(authoring['type.mask']({ text: 'T', maskPath: mask, progress: 1 }).area, 100)
-  const quarter = authoring['type.mask']({ text: 'T', maskPath: mask, progress: 0.25 })
-  assert.ok((quarter.area as number) < (half.area as number))
-  assert.throws(() => authoring['type.mask']({ text: 'T', maskPath: mask, progress: 1.5 }), /E_AUTHORING_TYPE_PROGRESS/)
-  assert.throws(() => authoring['type.mask']({ text: 'T', maskPath: [], progress: 0.5 }), /E_AUTHORING_TYPE_MASK_INPUT/)
+test('UT-AUTHORING-024 字形揭示保留内孔，只按已测轮廓计算面积', () => {
+  const outlines = readGlyphOutlines(font, shapeGlyphRun({ font, text: 'O', fontSize: 100 }), 0.1)
+  const area = (progress: number) => authoring['type.mask']({ outlines, progress }).area
+  assert.equal(area(0), 0)
+  assert.equal(area(0.5), 1030)
+  assert.equal(area(1), 2060)
+  assert.ok(area(0.25) < area(0.5))
+  assert.throws(() => area(2), /E_AUTHORING_TYPE_PROGRESS/)
 })

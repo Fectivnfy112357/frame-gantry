@@ -12,7 +12,7 @@
  * 不排字形格位、不列每根水线。
  */
 import { formBoolean } from '../../../packages/engine/authoring/src/geometry/boolean.ts'
-import { layoutGlyphCells } from '../../../packages/engine/authoring/src/typography/glyph-cells.ts'
+import { readGlyphOutlines, shapeGlyphRun, type FontAsset } from '../../../packages/engine/authoring/src/typography/glyphs.ts'
 import { containPanel } from '../../../packages/engine/authoring/src/geometry/relative-panel.ts'
 import { motionPhase } from '../../../packages/engine/det/src/retime.ts'
 import {
@@ -78,10 +78,7 @@ export interface Delivery {
   holdSeconds: number
 }
 
-export interface FontTable {
-  id: string
-  glyphs: Readonly<Record<string, { advance: number; cells: readonly (readonly [number, number])[] }>>
-}
+export type FontTable = FontAsset
 
 export interface Declaration {
   version: 'vector-decl-v1'
@@ -232,18 +229,16 @@ function atomsOf(decl: Declaration, group: DeclGroup, fonts: readonly FontTable[
       case 'glyph-run': {
         const matched = fonts.filter((font) => font.id === atom.font)
         if (matched.length !== 1) fail('E_DECL_FONT', where + '.font', 'expected exactly one fixture font: ' + atom.font)
-        const lay = layoutGlyphCells({
-          fonts: [matched[0] as FontTable],
-          fontId: atom.font,
-          text: atom.text,
-          origin: nums(atom.at, 2, 'E_DECL_GLYPH', where + '.at') as unknown as Vec2,
-          size: atom.cellSize,
-          direction: atom.direction,
-          maxAdvance: atom.maxAdvance
+        const font = matched[0]!
+        const [x, y] = nums(atom.at, 2, 'E_DECL_GLYPH', where + '.at') as unknown as Vec2
+        const run = shapeGlyphRun({
+          font, text: atom.text, fontSize: atom.cellSize * 10,
+          direction: atom.direction, maxAdvance: atom.maxAdvance
         })
-        for (const [x, y, s] of lay.cells) {
-          out.push(pathAtom({ contours: [corners([x, y], [s, s])], closed: true, fill: atom.fill }))
-        }
+        if (run.overflow || run.lines.length !== 1) fail('E_DOMAIN_2D_GLYPH_OVERFLOW', where, 'does not fit its single run')
+        const contours = readGlyphOutlines(font, run, 0.01).flatMap((glyph) =>
+          glyph.contours.map((ring) => ring.points.map(([px, py]): Point => [x + px, y + py])))
+        if (contours.length) out.push(pathAtom({ contours, closed:true, fill:atom.fill }))
         break
       }
       case 'lane-field': {
