@@ -1,0 +1,38 @@
+import type { Pt } from '../types.ts'
+
+type Station = [number, number, number]
+
+export function ribbonStations(contour: readonly Pt[]): Station[] {
+  return Array.from({ length: contour.length / 2 }, (_, i) => {
+    const a = contour[i]!,
+      b = contour[contour.length - 1 - i]!
+    return [(a.x + b.x) / 2, (a.y + b.y) / 2, Math.abs(a.y - b.y) / 2]
+  })
+}
+
+/** Add an ellipse past the last solved cross-section. The shoulder is shared, never regenerated. */
+export function roundRibbonEnd(contour: readonly Pt[], stations: readonly Station[], extent: number) {
+  const last = stations.at(-1)!,
+    previous = stations.at(-2)!
+  const runX = last[0] - previous[0],
+    runY = last[1] - previous[1],
+    run = Math.hypot(runX, runY)
+  const dx = runX / run,
+    dy = runY / run
+  const where = contour.length / 2
+  const left = contour[where - 1]!
+  const lateralX = left.x - last[0],
+    lateralY = left.y - last[1]
+  const cap = Array.from({ length: 15 }, (_, i) => {
+    const a = ((i + 1) / 16) * Math.PI
+    return {
+      x: last[0] + dx * extent * Math.sin(a) + lateralX * Math.cos(a),
+      y: last[1] + dy * extent * Math.sin(a) + lateralY * Math.cos(a)
+    }
+  })
+  const extra = Array.from({ length: 8 }, (_, i): Station => {
+    const f = (i + 1) / 8
+    return [last[0] + dx * extent * f, last[1] + dy * extent * f, Math.max(1e-6, last[2] * Math.sqrt(1 - f * f))]
+  })
+  return { outline: [...contour.slice(0, where), ...cap, ...contour.slice(where)], stations: [...stations, ...extra] }
+}

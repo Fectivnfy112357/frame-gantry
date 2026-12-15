@@ -160,6 +160,48 @@
       "type": "enum",
       "required": false,
       "enum": ["sequence", "front-bottom", "front-top"]
+    },
+    {
+      "name": "cap",
+      "type": "enum",
+      "required": false,
+      "enum": ["flat", "round"]
+    },
+    {
+      "name": "capLength",
+      "type": "number",
+      "required": false,
+      "range": [0.025, 0.35]
+    },
+    {
+      "name": "support",
+      "type": "enum",
+      "required": false,
+      "enum": ["none", "ellipse"]
+    },
+    {
+      "name": "supportRadius",
+      "type": "number",
+      "required": false,
+      "range": [0.002, 0.48]
+    },
+    {
+      "name": "densityBias",
+      "type": "number",
+      "required": false,
+      "range": [-0.8, 0.8]
+    },
+    {
+      "name": "supportMaterial",
+      "type": "enum",
+      "required": false,
+      "enum": ["primary", "secondary", "positive", "warning", "neutral"]
+    },
+    {
+      "name": "supportRim",
+      "type": "enum",
+      "required": false,
+      "enum": ["primary", "secondary", "positive", "warning", "neutral"]
     }
   ],
   "children": null,

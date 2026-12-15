@@ -38,7 +38,13 @@
         "ridge": 0.7,
         "curl": 0.83,
         "ribs": 10,
-        "occlusion": 0.35
+        "occlusion": 0.35,
+        "cap": "round",
+        "capLength": 0.12,
+        "support": "ellipse",
+        "supportRadius": 0.098,
+        "supportMaterial": "neutral",
+        "supportRim": "secondary"
       }
     },
     {

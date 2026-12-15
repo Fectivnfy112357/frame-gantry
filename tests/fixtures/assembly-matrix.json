@@ -22,7 +22,13 @@
       "occlusion": 0.3,
       "variation": 0.14,
       "depthOrder": "front-bottom",
-      "ribs": 9
+      "ribs": 9,
+      "cap": "round",
+      "capLength": 0.14,
+      "densityBias": 0.22,
+      "support": "ellipse",
+      "supportRadius": 0.14,
+      "supportRim": "positive"
     }
   },
   {

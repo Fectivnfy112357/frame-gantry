@@ -1,3 +1,4 @@
+import { ribbonStations, roundRibbonEnd } from './part-cross-sections.ts'
 import { rngStream } from '@framegantry/det'
 import { contactSources } from './part-occlusion.ts'
 import { fail } from '../errors.ts'
@@ -40,7 +41,7 @@ export interface PartInstance {
     id: string
     points: [number, number][]
     clipTo?: string
-    role: 'base' | 'band'
+    role: 'base' | 'band' | 'support'
     contactShadow?: { from: string; radius: number; strength: number }
   }>
 }
@@ -103,6 +104,18 @@ export function solvePartPattern(
     reject('depthOrder', 'expected sequence, front-bottom or front-top')
   if (variation && !Number.isSafeInteger(viewport.seed))
     fail('E_AUTHORING_PART_PATTERN', '/viewport/seed', 'variation requires the host instance seed')
+  const cap = slots.cap ?? 'flat'
+  if (cap !== 'flat' && cap !== 'round') reject('cap', 'expected flat or round')
+  if (cap === 'flat' && slots.capLength !== undefined) reject('capLength', 'round cap required')
+  const capExtent = cap === 'round' ? get('capLength', 0.13, 0.025, 0.35) * length : 0
+  const shoulder = length - capExtent
+  const support = slots.support ?? 'none'
+  if (support !== 'none' && support !== 'ellipse') reject('support', 'expected none or ellipse')
+  if (support === 'none' && slots.supportRadius !== undefined) reject('supportRadius', 'ellipse support required')
+  const carrierRadius = support === 'ellipse' ? size * get('supportRadius', 0.14, 0.002, 0.48) : 0
+  if (distribution === 'ring' && slots.densityBias !== undefined)
+    reject('densityBias', 'only spiral has a radial density law')
+  const densityBias = get('densityBias', 0, -0.8, 0.8)
   const stripe = get('band', finish === 'flat' ? 0.14 : 0, 0, 0.48)
   // Solve once in local space. The same contour and localized surface band share one axis.
   const pieces: RibbonScene['pieces'][number][] = [
@@ -127,17 +140,18 @@ export function solvePartPattern(
   const outline = solveRibbons({
     anchors: {
       root: { x: 0, y: 0 },
-      mid: { x: length * 0.49, y: length * bend * 0.18 },
-      tip: { x: length, y: length * bend * 0.48 }
+      mid: { x: shoulder * 0.49, y: shoulder * bend * 0.18 },
+      tip: { x: shoulder, y: shoulder * bend * 0.48 }
     },
     pieces
   })
   const profileContour = outline[0]!.contour
-  const sections = Array.from({ length: profileContour.length / 2 }, (_, i) => {
-    const a = profileContour[i]!,
-      b = profileContour[profileContour.length - 1 - i]!
-    return [(a.x + b.x) / 2, (a.y + b.y) / 2, Math.abs(a.y - b.y) / 2] as [number, number, number]
-  })
+  let sections = ribbonStations(profileContour)
+  if (capExtent) {
+    const rounded = roundRibbonEnd(profileContour, sections, capExtent)
+    sections = rounded.stations
+    outline[0]!.contour = rounded.outline
+  }
   const parts = Array.from({ length: count }, (_, i): PartInstance => {
     const id = 'part-' + i
     const stream = variation ? rngStream(viewport.seed!, 'part-pattern:' + id) : null
@@ -146,7 +160,9 @@ export function solvePartPattern(
       sy = 1 + 0.25 * d(1)
     const positionAngle = azimuth + i * step + d(2) * Math.min(step, 1) * 0.51
     // Equal area per radial band; the angle increment and density are caller-controlled, not a species rule.
-    const r = (distribution === 'spiral' ? radius * Math.sqrt((i + 0.5) / count) : radius) * (1 + 0.12 * d(3))
+    const r =
+      (distribution === 'spiral' ? radius * ((i + 0.5) / count) ** (0.5 * (1 + densityBias)) : radius) *
+      (1 + 0.12 * d(3))
     const root = { x: origin.x + Math.cos(positionAngle) * r, y: origin.y + Math.sin(positionAngle) * r * aspect }
     const angle =
       (orientation === 'fixed' ? azimuth : positionAngle + (orientation === 'tangent' ? Math.PI / 2 : 0)) +
@@ -200,6 +216,20 @@ export function solvePartPattern(
     const surface = part.contours[0]!
     const shadow = shadows.get(surface.id)
     if (shadow) surface.contactShadow = shadow
+  }
+  if (carrierRadius) {
+    const ry = carrierRadius * aspect
+    const ellipse = Array.from({ length: 84 }, (_, i): [number, number] => {
+      const a = (TAU * i) / 84
+      return [origin.x + carrierRadius * Math.cos(a), origin.y + ry * Math.sin(a)]
+    })
+    const carrier: PartInstance = {
+      id: 'support',
+      root: origin,
+      angle: 0,
+      contours: [{ id: 'support/face', points: ellipse, role: 'support' }]
+    }
+    parts.unshift(carrier)
   }
   return parts
 }

@@ -79,3 +79,46 @@ test('有限变体从实际种子拆分，重复帧稳定且只把前层作为�
     if (part.contactShadow) assert.ok(layers.findIndex(({ id }) => id === part.contactShadow!.from) > i)
   assert.throws(() => solvePartPattern(spec, { width: 200, height: 150 }), /E_AUTHORING_PART_PATTERN/)
 })
+
+test('圆帽保留肩截面并解析生成端部；承托连续、密度改变不改变部件总数', () => {
+  const base = {
+    count: 1,
+    centerX: 0.2,
+    radius: 0,
+    centerY: 0.5,
+    length: 0.3,
+    width: 0.1,
+    orientation: 'fixed',
+    finish: 'relief',
+    profile: [0.5, 0.8, 0.6],
+    cap: 'round',
+    capLength: 0.2
+  }
+  const vp = { width: 200, height: 100 }
+  const part = solvePartPattern(base, vp)[0]!
+  const tip = part.contours[0]!.points.filter(([x]) => x > 64.01)
+  assert.equal(tip.length, 15)
+  assert.ok(tip.every(([x, y]) => Math.abs(((x - 64) / 6) ** 2 + ((y - 50) / 6) ** 2 - 1) < 1e-10))
+  assert.equal(part.relief!.sections.at(-1)![0], 30)
+  assert.throws(() => solvePartPattern({ ...base, cap: 'flat' }, vp), /E_AUTHORING_PART_PATTERN/)
+  const spiral = {
+    count: 32,
+    distribution: 'spiral',
+    centerX: 0.5,
+    centerY: 0.5,
+    radius: 0.25,
+    support: 'ellipse',
+    supportRadius: 0.27,
+    layoutAspect: 0.8
+  }
+  const inward = solvePartPattern({ ...spiral, densityBias: 0.7 }, vp)
+  const outward = solvePartPattern({ ...spiral, densityBias: -0.7 }, vp)
+  assert.deepEqual(inward[0], outward[0])
+  assert.equal(inward[0]!.contours[0]!.role, 'support')
+  const poly = inward[0]!.contours[0]!.points
+  assert.ok(poly.every(([x, y]) => Math.abs(((x - 100) / 27) ** 2 + ((y - 50) / 21.6) ** 2 - 1) < 1e-10))
+  assert.equal(inward.length, outward.length)
+  const mean = (r: typeof inward) =>
+    r.slice(1).reduce((n, part) => n + Math.hypot(part.root.x - 100, (part.root.y - 50) / 0.8), 0) / 32
+  assert.ok(mean(inward) + 4 < mean(outward))
+})

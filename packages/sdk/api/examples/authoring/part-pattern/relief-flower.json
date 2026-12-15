@@ -123,7 +123,9 @@
         "variation": 0.52,
         "occlusion": 0.38,
         "depthOrder": "front-bottom",
-        "profile": [0.08, 0.36, 0.51, 0.48, 0.34, 0.16, 0.018]
+        "cap": "round",
+        "capLength": 0.16,
+        "profile": [0.08, 0.34, 0.48, 0.51, 0.46, 0.37, 0.24]
       }
     },
     {
@@ -153,7 +155,9 @@
         "variation": 0.52,
         "occlusion": 0.38,
         "depthOrder": "front-bottom",
-        "profile": [0.08, 0.36, 0.51, 0.48, 0.34, 0.16, 0.018]
+        "cap": "round",
+        "capLength": 0.16,
+        "profile": [0.08, 0.34, 0.48, 0.51, 0.46, 0.37, 0.24]
       }
     },
     {
@@ -183,7 +187,9 @@
         "variation": 0.52,
         "occlusion": 0.38,
         "depthOrder": "front-bottom",
-        "profile": [0.08, 0.36, 0.51, 0.48, 0.34, 0.16, 0.018]
+        "cap": "round",
+        "capLength": 0.16,
+        "profile": [0.08, 0.34, 0.48, 0.51, 0.46, 0.37, 0.24]
       }
     },
     {
@@ -213,30 +219,9 @@
         "variation": 0.52,
         "occlusion": 0.38,
         "depthOrder": "front-bottom",
-        "profile": [0.08, 0.36, 0.51, 0.48, 0.34, 0.16, 0.018]
-      }
-    },
-    {
-      "path": "disk-body",
-      "stage": "pixi",
-      "component": {
-        "id": "atom.part-pattern",
-        "version": "1.0.0"
-      },
-      "slots": {
-        "finish": "relief",
-        "count": 1,
-        "centerX": 0.399,
-        "centerY": 0.46,
-        "length": 0.307,
-        "width": 0.131,
-        "radius": 0,
-        "orientation": "fixed",
-        "partTurn": 6,
-        "profile": [0.012, 0.56, 0.8, 0.94, 0.98, 0.87, 0.59, 0.012],
-        "material": "neutral",
-        "curl": 0.15,
-        "ridge": 0.36
+        "cap": "round",
+        "capLength": 0.16,
+        "profile": [0.08, 0.34, 0.48, 0.51, 0.46, 0.37, 0.24]
       }
     },
     {
@@ -263,8 +248,15 @@
         "curl": -0.55,
         "variation": 0.2,
         "occlusion": 0.32,
-        "profile": [0.07, 0.45, 0.68, 0.52, 0.071],
-        "ribs": 0
+        "cap": "round",
+        "capLength": 0.19,
+        "profile": [0.07, 0.37, 0.57, 0.42, 0.32],
+        "densityBias": -0.16,
+        "ribs": 0,
+        "support": "ellipse",
+        "supportRadius": 0.143,
+        "supportMaterial": "neutral",
+        "supportRim": "positive"
       }
     },
     {
@@ -291,7 +283,10 @@
         "curl": -0.55,
         "variation": 0.2,
         "occlusion": 0.32,
-        "profile": [0.07, 0.45, 0.68, 0.52, 0.071],
+        "cap": "round",
+        "capLength": 0.19,
+        "profile": [0.07, 0.37, 0.57, 0.42, 0.32],
+        "densityBias": 0.24,
         "ribs": 0
       }
     },
@@ -319,7 +314,10 @@
         "curl": -0.55,
         "variation": 0.2,
         "occlusion": 0.32,
-        "profile": [0.07, 0.45, 0.68, 0.52, 0.071],
+        "cap": "round",
+        "capLength": 0.19,
+        "profile": [0.07, 0.37, 0.57, 0.42, 0.32],
+        "densityBias": 0.24,
         "ribs": 0
       }
     },
@@ -347,7 +345,10 @@
         "curl": -0.55,
         "variation": 0.2,
         "occlusion": 0.32,
-        "profile": [0.07, 0.45, 0.68, 0.52, 0.071],
+        "cap": "round",
+        "capLength": 0.19,
+        "profile": [0.07, 0.37, 0.57, 0.42, 0.32],
+        "densityBias": -0.16,
         "ribs": 0
       }
     },
@@ -375,7 +376,10 @@
         "curl": -0.55,
         "variation": 0.2,
         "occlusion": 0.32,
-        "profile": [0.07, 0.45, 0.68, 0.52, 0.071],
+        "cap": "round",
+        "capLength": 0.19,
+        "profile": [0.07, 0.37, 0.57, 0.42, 0.32],
+        "densityBias": -0.16,
         "ribs": 0
       }
     }
