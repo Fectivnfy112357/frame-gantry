@@ -4,6 +4,7 @@ import * as T from 'three'
 import { install } from '../../../packages/engine/scene3d/src/vendor-entry.ts'
 import { createDomainMount } from '../../../packages/engine/compiler/src/domain-mount.ts'
 import { readFileSync } from 'node:fs'
+import { domainContactSchema } from '@framegantry/schema'
 
 const sdk = install({ THREE: T })
 const root = new URL('../../../packages/sdk/api/examples/scenery/', import.meta.url)
@@ -78,9 +79,18 @@ test('泳馆只提交可序列化的镜头配置，统一采样指尖事件、�
   const domain = createDomainMount([
     { instancePath: 'shot/test', declaredPath: 'shot/test', pointer: '/components/0/solve', solve: { level: 'L0' } }
   ])
+  let preparedEvents: unknown
+  const observedDomain = {
+    add(node: Parameters<typeof domain.add>[0], consume: Parameters<typeof domain.add>[1]) {
+      domain.add(node, (value) => {
+        preparedEvents = value
+        consume(value)
+      })
+    }
+  }
   const o = {
     ...host(),
-    domain,
+    domain: observedDomain,
     frames: 72,
     clock: clockAt(0, 72),
     entityGroup: (s: unknown) => groups.push(s),
@@ -95,6 +105,10 @@ test('泳馆只提交可序列化的镜头配置，统一采样指尖事件、�
   assert.equal(passes.length, 1)
   assert.equal(el.take.impacts.length, 1)
   const impact = el.take.impacts[0]
+  const event = (preparedEvents as unknown[])
+    .map((item) => domainContactSchema.parse(item))
+    .find((item) => item.subjectId === impact.subjectId && item.kind === 'enter')
+  assert.deepEqual(event, impact)
   assert.equal(impact.surfaceId, passes[0].id)
   const waves = passes[0].surface.material.uniforms.uImpacts.value as InstanceType<typeof T.Vector4>[]
   for (const f of [Math.ceil(impact.seconds * 24), 0, Math.ceil(impact.seconds * 24)]) {
