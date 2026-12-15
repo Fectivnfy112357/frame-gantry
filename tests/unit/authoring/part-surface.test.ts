@@ -126,3 +126,39 @@ test('surface parts reject unknown geometry, unsupported overrides and overfull 
     isolated.map(({ projection: _, ...part }) => part)
   )
 })
+
+test('longitudinal arch keeps root and tip fixed while moving actual contour and depth, not just light', () => {
+  const part = {
+    id: 'strip',
+    finish: 'relief',
+    orientation: 'fixed',
+    count: 1,
+    radius: 0,
+    length: 0.3,
+    width: 0.1,
+    profile: [0.6, 0.6, 0.6]
+  }
+  const doc = { surfaceTilt: 32, centerX: 0.3, centerY: 0.5 }
+  const flat = solvePartSurface({ ...doc, surfaceGroups: [part] }, viewport)[0]!
+  const flex = solvePartSurface({ ...doc, surfaceGroups: [{ ...part, surfaceFlex: 0.7 }] }, viewport)[0]!
+  assert.deepEqual(flex.root, flat.root)
+  const a = flat.contours[0]!.points,
+    b = flex.contours[0]!.points
+  for (const [i, point] of a.entries()) {
+    const bend = ((0.7 * 30) / (2 * Math.PI)) * (1 - Math.cos((2 * Math.PI * (point[0] - 30)) / 30))
+    assert.ok(Math.abs(b[i]![1] - point[1] + Math.sin((32 * Math.PI) / 180) * bend) < 1e-8)
+  }
+  assert.ok(b.findIndex(([x, y], i) => x > 40 && x < 49 && Math.abs(y - a[i]![1]) > 2) >= 0)
+  const aMid = flat.projection(45, 50)
+  const mid = flex.projection(45, 50 - ((0.7 * 30) / Math.PI) * Math.sin((32 * Math.PI) / 180))
+  assert.ok(Math.abs(mid.point[1] - aMid.point[1]) < 1e-8)
+  assert.ok(mid.depth - aMid.depth > 5)
+  assert.throws(
+    () =>
+      solvePartSurface(
+        { surfaceTilt: 50, surfaceCrown: 0.6, surfaceGroups: [{ ...part, surfaceFlex: 0.8 }] },
+        viewport
+      ),
+    { path: '/slots/surfaceGroups/0/surfaceFlex' }
+  )
+})

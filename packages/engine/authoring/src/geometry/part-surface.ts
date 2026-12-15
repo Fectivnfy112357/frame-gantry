@@ -69,36 +69,57 @@ export function solvePartSurface(slots: Readonly<Record<string, unknown>>, viewp
     const gradient = r <= radius ? -crown / radius : -crown / r
     return [crown * (r <= radius ? (radius - (r * r) / radius) / 2 : radius - r), gradient * x, gradient * y]
   }
-  function project(lift: number, dx: number, dy: number, root: Pair) {
-    const heightAt = (x: number, y: number) => base(x, y)[0] + lift + dx * (x - root[0]) + dy * (y - root[1])
+  function project(
+    lift: number,
+    dx: number,
+    dy: number,
+    root: Pair,
+    flex?: { strength: number; length: number; axis: Pair }
+  ) {
+    const amplitude = flex ? (flex.strength * flex.length) / (2 * Math.PI) : 0
+    const sample = (x: number, y: number): [number, number, number] => {
+      const px = x - root[0],
+        py = y - root[1]
+      const [z, zx, zy] = base(x, y)
+      const height = z + lift + dx * px + dy * py
+      if (!flex || !amplitude) return [height, zx + dx, zy + dy]
+      const along = px * flex.axis[0] + py * flex.axis[1]
+      if (along <= 0 || along >= flex.length) return [height, zx + dx, zy + dy]
+      const phase = (2 * Math.PI * along) / flex.length
+      const slope = Math.sin(phase) * flex.strength
+      return [
+        height + (1 - Math.cos(phase)) * amplitude,
+        zx + dx + slope * flex.axis[0],
+        zy + dy + slope * flex.axis[1]
+      ]
+    }
     const screen = (x: number, y: number): Pair => {
       x -= cx
       y -= cy
-      return [cx + x, cy + cs * y - sn * heightAt(x, y)]
+      return [cx + x, cy + cs * y - sn * sample(x, y)[0]]
     }
     const inverse: Projection = (px, py) => {
       const x = px - cx
       const sy = py - cy
-      let y = (sy + sn * heightAt(x, 0)) / cs
-      const minDerivative = cs - Math.abs(sn) * (Math.abs(crown) + Math.abs(dy))
-      const interval = Math.abs(cs * y - sn * heightAt(x, y) - sy) / minDerivative + 1e-8
+      let y = (sy + sn * sample(x, 0)[0]) / cs
+      const minDerivative =
+        cs - Math.abs(sn) * (Math.abs(crown) + Math.abs(dy) + Math.abs((flex?.strength ?? 0) * (flex?.axis[1] ?? 0)))
+      const interval = Math.abs(cs * y - sn * sample(x, y)[0] - sy) / minDerivative + 1e-8
       let lo = y - interval,
         hi = y + interval
       for (let attempt = 0; attempt < 48; attempt++) {
-        const [z, , zy] = base(x, y)
-        const error = cs * y - sn * (z + lift + dx * (x - root[0]) + dy * (y - root[1])) - sy
+        const [z, , slopeY] = sample(x, y)
+        const error = cs * y - sn * z - sy
         if (Math.abs(error) < 1e-8) break
         if (error < 0) lo = y
         else hi = y
-        const candidate = y - error / (cs - sn * (zy + dy))
+        const candidate = y - error / (cs - sn * slopeY)
         y = candidate > lo && candidate < hi ? candidate : (lo + hi) / 2
       }
-      const [z, zx, zy] = base(x, y)
-      const slopeX = zx + dx,
-        slopeY = zy + dy
+      const [z, slopeX, slopeY] = sample(x, y)
       return {
         point: [px, cy + y],
-        depth: sn * y + cs * (z + lift + dx * (x - root[0]) + dy * (y - root[1])),
+        depth: sn * y + cs * z,
         normal: [-slopeX, -cs * slopeY - sn, cs - sn * slopeY]
       }
     }
@@ -127,7 +148,7 @@ export function solvePartSurface(slots: Readonly<Record<string, unknown>>, viewp
   const plan = groups.map((raw, i) => {
     const path = 'surfaceGroups/' + i
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return reject(path, 'expected a named part group')
-    const { id, visible = true, material = 'primary', lift, rise, ...pattern } = raw
+    const { id, visible = true, material = 'primary', lift, rise, surfaceFlex, ...pattern } = raw
     if (typeof id !== 'string' || !/^[a-z][a-z0-9-]{0,31}$/.test(id) || ids.has(id))
       return reject(path + '/id', 'expected a unique lowercase group name')
     ids.add(id)
@@ -137,6 +158,9 @@ export function solvePartSurface(slots: Readonly<Record<string, unknown>>, viewp
       if (!patternFields.has(key)) return reject(path + '/' + key, 'unknown group field')
     const offset = number(path + '/lift', lift, 0, -0.18, 0.18) * size
     const slope = number(path + '/rise', rise, 0, -0.14, 0.14)
+    const strength = number(path + '/surfaceFlex', surfaceFlex, 0, -0.85, 0.85)
+    if (cs - Math.abs(sn) * (Math.abs(crown) + Math.abs(slope) + Math.abs(strength)) <= 0.035)
+      return reject(path + '/surfaceFlex', 'inclination and surface flex would fold over the projection axis')
     const instances = number(path + '/count', pattern.count, 12, 1, 384)
     if (!Number.isInteger(instances)) return reject(path + '/count', 'expected an integer')
     count += instances
@@ -153,7 +177,7 @@ export function solvePartSurface(slots: Readonly<Record<string, unknown>>, viewp
         ? { ...viewport, seed: rngStream(viewport.seed!, 'surface-group:' + id).int(0, 0xffffffff) }
         : viewport
     )
-    return { id, visible, material: material as string, offset, slope, parts }
+    return { id, visible, material: material as string, offset, slope, strength, parts }
   })
   const out: SurfacePart[] = []
   const carrier = slots.support ?? 'none'
@@ -180,13 +204,22 @@ export function solvePartSurface(slots: Readonly<Record<string, unknown>>, viewp
       contours: [{ id: 'support/face', points: contour, role: 'support' }]
     })
   }
-  for (const { id, visible, material, offset, slope, parts } of plan.sort((a, b) => (a.id < b.id ? -1 : 1))) {
+  for (const { id, visible, material, offset, slope, strength, parts } of plan.sort((a, b) => (a.id < b.id ? -1 : 1))) {
     if (!visible) continue
     for (const part of parts) {
       const { root, angle } = part
       const dx = Math.cos(angle),
         dy = Math.sin(angle)
-      const plane = project(offset, dx * slope, dy * slope, [root.x - cx, root.y - cy])
+      const length =
+        part.relief?.length ??
+        Math.max(...part.contours[0]!.points.map(([x, y]) => (x - root.x) * dx + (y - root.y) * dy))
+      const plane = project(
+        offset,
+        dx * slope,
+        dy * slope,
+        [root.x - cx, root.y - cy],
+        strength && length > 0 ? { strength, length, axis: [dx, dy] } : undefined
+      )
       const [x, y] = plane.screen(root.x, root.y),
         [tx, ty] = plane.screen(root.x + dx * 0.01, root.y + dy * 0.01)
       out.push({
