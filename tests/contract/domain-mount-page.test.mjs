@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url'
 import { homedir } from 'node:os'
 import puppeteer from 'puppeteer-core'
 import { PNG } from 'pngjs'
+import { createHash } from 'node:crypto'
 import { compileAssembly } from '@framegantry/compiler'
 import { loadTheme } from '@framegantry/sdk'
 import { findCaptureBrowser } from '../../packages/engine/runtime/src/render-env.ts'
@@ -42,6 +43,69 @@ writeFileSync(
   mount(_, o) { o.results.bind('anchor', 'screenProjection', 'screen', false); o.dom.box({id:'marker', x:0, y:0, w:8, h:8, background:'color.surface'}) },
   drawAt(ctx) { const p=ctx.results.read('anchor'); ctx.dom.get('marker').set({x:p && p.point ? p.point[0] : 0,y:p && p.point ? p.point[1] : 0,visible:!!p && p.clip === 'inside'}) }
 }`
+)
+const skeletonComponent = join(project, 'components/shots/skeleton')
+mkdirSync(join(skeletonComponent, 'src'), { recursive: true })
+mkdirSync(join(skeletonComponent, 'assets'), { recursive: true })
+const vertices = Buffer.from(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]).buffer)
+const joints = Buffer.alloc(12)
+const weights = Buffer.from(new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]).buffer)
+const data = Buffer.concat([vertices, joints, weights])
+const gltf = JSON.stringify({
+  asset: { version: '2.0' },
+  buffers: [{ byteLength: data.length, uri: 'data:application/octet-stream;base64,' + data.toString('base64') }],
+  bufferViews: [
+    { buffer: 0, byteOffset: 0, byteLength: 36 },
+    { buffer: 0, byteOffset: 36, byteLength: 12 },
+    { buffer: 0, byteOffset: 48, byteLength: 48 }
+  ],
+  accessors: [
+    { bufferView: 0, componentType: 5126, count: 3, type: 'VEC3', min: [0, 0, 0], max: [1, 1, 0] },
+    { bufferView: 1, componentType: 5121, count: 3, type: 'VEC4' },
+    { bufferView: 2, componentType: 5126, count: 3, type: 'VEC4' }
+  ],
+  meshes: [{ primitives: [{ attributes: { POSITION: 0, JOINTS_0: 1, WEIGHTS_0: 2 } }] }],
+  nodes: [{ name: 'body', mesh: 0, skin: 0 }, { name: 'actual-bone' }],
+  skins: [{ joints: [1], skeleton: 1 }],
+  scenes: [{ nodes: [0, 1] }],
+  scene: 0
+})
+writeFileSync(join(skeletonComponent, 'assets/actor.gltf'), gltf)
+const skeletonManifest = JSON.parse(readFileSync(join(example, 'components/shots/pool/manifest.json'), 'utf8'))
+skeletonManifest.id = 'shot.skeleton'
+skeletonManifest.assets = [
+  {
+    path: 'assets/actor.gltf',
+    sha256: createHash('sha256').update(gltf).digest('hex'),
+    bytes: Buffer.byteLength(gltf),
+    kind: 'model',
+    required: true
+  }
+]
+writeFileSync(join(skeletonComponent, 'manifest.json'), JSON.stringify(skeletonManifest))
+writeFileSync(
+  join(skeletonComponent, 'src/index.ts'),
+  `export default {
+ async mount(_,o) {
+   const model=await o.model(o.asset('assets/actor.gltf'))
+   const body=model.scene.getObjectByName('body')
+   body.geometry.addEventListener('dispose',()=>console.info('fixture:geometry-disposed'))
+   o.scene.add(model.scene)
+   o.scene3d.bindings.bindSkeletonBone(o.instancePath,'handAnchor',body.skeleton,'missing-hand','assets/actor.gltf')
+ }, drawAt() {}
+}`
+)
+const goodSkeletonComponent = join(project, 'components/shots/skeleton-valid')
+mkdirSync(join(goodSkeletonComponent, 'src'), { recursive: true })
+mkdirSync(join(goodSkeletonComponent, 'assets'), { recursive: true })
+writeFileSync(join(goodSkeletonComponent, 'assets/actor.gltf'), gltf)
+writeFileSync(
+  join(goodSkeletonComponent, 'manifest.json'),
+  JSON.stringify({ ...skeletonManifest, id: 'shot.skeleton-valid' })
+)
+writeFileSync(
+  join(goodSkeletonComponent, 'src/index.ts'),
+  readFileSync(join(skeletonComponent, 'src/index.ts'), 'utf8').replace('missing-hand', 'actual-bone')
 )
 const input = JSON.parse(readFileSync(join(example, 'pool.json'), 'utf8'))
 input.composition.width = 480
@@ -216,6 +280,71 @@ test('HUD 先后声明都读取同一真实角色与最终相机投影', { timeo
     await page.goto(pathToFileURL(absent.artifact.entry).href, { waitUntil: 'domcontentloaded', timeout: 15000 })
     await page.evaluate(() => window.__ready)
     assert.equal(await page.$eval('[data-instance="hud"] > div', (marker) => marker.style.display), 'none')
+  } finally {
+    await browser.close()
+  }
+})
+
+test('实际模型缺声明骨骼时首帧前拒绝并释放模型几何', { timeout: 45000 }, async () => {
+  const doc = structuredClone(input)
+  doc.components = [
+    {
+      path: 'hud',
+      stage: 'dom',
+      component: { id: 'effect.hud', version: '1.0.0' },
+      resultRefs: { anchor: { instancePath: 'skeleton', objectId: 'character', resultName: 'handAnchor' } }
+    },
+    { path: 'skeleton', stage: 'three', component: { id: 'shot.skeleton', version: '1.0.0' } }
+  ]
+  const compiled = await compileAssembly(doc, {
+    root: project,
+    outDir: resolve('out/domain-missing-bone'),
+    packagedComponentRoot: join(root, 'components'),
+    toolchainRoot: root,
+    theme: loadTheme(root, doc.theme.base, root),
+    themeId: doc.theme.base
+  })
+  const validDoc = structuredClone(doc)
+  validDoc.components = [validDoc.components[1]]
+  validDoc.components[0].component.id = 'shot.skeleton-valid'
+  const valid = await compileAssembly(validDoc, {
+    root: project,
+    outDir: resolve('out/domain-valid-bone'),
+    packagedComponentRoot: join(root, 'components'),
+    toolchainRoot: root,
+    theme: loadTheme(root, validDoc.theme.base, root),
+    themeId: validDoc.theme.base
+  })
+  const browser = await puppeteer.launch({
+    executablePath: browserPath,
+    args: [
+      '--no-sandbox',
+      '--enable-unsafe-swiftshader',
+      '--use-gl=angle',
+      '--use-angle=swiftshader',
+      '--allow-file-access-from-files'
+    ]
+  })
+  try {
+    const page = await browser.newPage()
+    await page.goto(pathToFileURL(valid.artifact.entry).href, { waitUntil: 'domcontentloaded', timeout: 15000 })
+    assert.equal(await page.evaluate(() => window.__ready), true)
+    assert.ok(await page.evaluate(() => window.__renderSdk.drawCounts.skeleton > 0))
+    const logs = []
+    page.on('console', (message) => logs.push(message.text()))
+    await page.goto(pathToFileURL(compiled.artifact.entry).href, { waitUntil: 'domcontentloaded', timeout: 15000 })
+    const failure = await page.evaluate(async () => {
+      try {
+        await window.__ready
+        return ''
+      } catch (e) {
+        return String(e)
+      }
+    })
+    assert.match(failure, /E_SCENE_BONE_MISSING.*skeleton.*handAnchor.*missing-hand.*assets\/actor.gltf/)
+    assert.match(failure, /hud\/anchor/)
+    assert.equal(await page.evaluate(() => window.__renderSdk.drawCounts.skeleton ?? 0), 0)
+    assert.ok(logs.some((line) => line.includes('fixture:geometry-disposed')))
   } finally {
     await browser.close()
   }

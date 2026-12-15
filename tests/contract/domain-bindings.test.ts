@@ -139,15 +139,15 @@ test('资产骨骼按显式名称绑定，缺失和同名歧义分别拒绝', ()
   const hand = new THREE.Bone()
   hand.name = 'right-hand'
   const skeleton = new THREE.Skeleton([hand])
-  assert.equal(bindSkeletonBone('shot', 'handAnchor', skeleton, 'right-hand'), hand)
+  assert.equal(bindSkeletonBone('shot', 'handAnchor', skeleton, 'right-hand', 'actor.gltf'), hand)
   assert.throws(
-    () => bindSkeletonBone('shot', 'handAnchor', new THREE.Skeleton([]), 'right-hand'),
+    () => bindSkeletonBone('shot', 'handAnchor', new THREE.Skeleton([]), 'right-hand', 'actor.gltf'),
     /E_SCENE_BONE_MISSING.*shot.*handAnchor.*right-hand/
   )
   const duplicate = new THREE.Bone()
   duplicate.name = 'right-hand'
   assert.throws(
-    () => bindSkeletonBone('shot', 'handAnchor', new THREE.Skeleton([hand, duplicate]), 'right-hand'),
+    () => bindSkeletonBone('shot', 'handAnchor', new THREE.Skeleton([hand, duplicate]), 'right-hand', 'actor.gltf'),
     /E_SCENE_BONE_DUPLICATE/
   )
 })

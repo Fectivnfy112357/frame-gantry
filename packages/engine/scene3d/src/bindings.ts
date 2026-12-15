@@ -43,12 +43,15 @@ export function bindSkeletonBone<T extends { name: string; isBone: boolean }>(
   instancePath: string,
   anchor: string,
   skeleton: { bones: readonly T[] },
-  boneName: string
+  boneName: string,
+  asset: string
 ): T {
-  if (!instancePath || !anchor || !boneName || !Array.isArray(skeleton?.bones))
+  if (!instancePath || !anchor || !boneName || !asset || !Array.isArray(skeleton?.bones))
     throw new Error('E_SCENE_BONE_INPUT: ' + instancePath + '/' + anchor)
   const matches = skeleton.bones.filter((bone) => bone.isBone && bone.name === boneName)
-  if (!matches.length) throw new Error('E_SCENE_BONE_MISSING: ' + instancePath + '/' + anchor + '/' + boneName)
-  if (matches.length !== 1) throw new Error('E_SCENE_BONE_DUPLICATE: ' + instancePath + '/' + anchor + '/' + boneName)
+  if (!matches.length)
+    throw new Error('E_SCENE_BONE_MISSING: ' + instancePath + '/' + anchor + '/' + boneName + ' asset=' + asset)
+  if (matches.length !== 1)
+    throw new Error('E_SCENE_BONE_DUPLICATE: ' + instancePath + '/' + anchor + '/' + boneName + ' asset=' + asset)
   return matches[0]!
 }
