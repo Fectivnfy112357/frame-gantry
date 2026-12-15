@@ -32,7 +32,7 @@ export interface MaterialLayer {
     normal: readonly [number, number, number]
   }
   projectionLight?: Point
-  materialEllipse?: { center: Point; radius: number }
+  materialEllipse?: { center: Point; radius: number; innerRadius?: number }
   opacity?: number
   contactShadow?: { from: string; radius: number; strength: number }
   light?: { direction: Point; from: RgbOffset; to: RgbOffset }
@@ -191,6 +191,16 @@ function prepare(scene: MaterialScene, layerId?: string) {
     if (layer.gradient !== undefined && layer.gradient !== 'linear' && layer.gradient !== 'radial')
       throw new RasterError('E_RASTER_MATERIAL', 'unknown gradient')
     if (layer.materialSpace) checkPolygon(layer.materialSpace)
+    const ellipse = layer.materialEllipse
+    if (
+      ellipse &&
+      (!ellipse.center.every(Number.isFinite) ||
+        ellipse.center.length !== 2 ||
+        !(ellipse.radius > (ellipse.innerRadius ?? 0)) ||
+        !Number.isFinite(ellipse.radius) ||
+        (ellipse.innerRadius ?? 0) < 0)
+    )
+      throw new RasterError('E_RASTER_MATERIAL', 'invalid radial material interval')
     for (const polygon of [...(layer.clips ?? []), ...(layer.openings ?? [])]) checkPolygon(polygon)
     if (!Array.isArray(layer.colors) || !layer.colors.length) {
       throw new RasterError('E_RASTER_MATERIAL', 'material needs at least one color stop')
@@ -331,7 +341,8 @@ function paint(
         layer.gradient !== 'radial'
           ? 0.5 + u * direction[0] + v * direction[1]
           : ellipse
-            ? Math.hypot(materialX - ellipse.center[0], materialY - ellipse.center[1]) / ellipse.radius
+            ? (Math.hypot(materialX - ellipse.center[0], materialY - ellipse.center[1]) - (ellipse.innerRadius ?? 0)) /
+              (ellipse.radius - (ellipse.innerRadius ?? 0))
             : 2 * Math.hypot(u, v)
       const level = clamp(position, 1) * (colors.length - 1)
       const low = colors[Math.floor(level)]!

@@ -38,7 +38,7 @@ type Projection = (x: number, y: number) => DepthSample
 interface SurfacePart extends PartInstance {
   material: string
   rim?: string
-  materialEllipse?: { center: Pair; radius: number }
+  materialEllipse?: { center: Pair; radius: number; innerRadius?: number }
   projection: Projection
 }
 
@@ -162,7 +162,17 @@ export function solvePartSurface(slots: Readonly<Record<string, unknown>>, viewp
   const plan = groups.map((raw, i) => {
     const path = 'surfaceGroups/' + i
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return reject(path, 'expected a named part group')
-    const { id, visible = true, material = 'primary', lift, rise, surfaceFlex, surfaceTwist, ...pattern } = raw
+    const {
+      id,
+      visible = true,
+      material = 'primary',
+      lift,
+      rise,
+      surfaceFlex,
+      surfaceTwist,
+      radialMaterial,
+      ...pattern
+    } = raw
     if (typeof id !== 'string' || !/^[a-z][a-z0-9-]{0,31}$/.test(id) || ids.has(id))
       return reject(path + '/id', 'expected a unique lowercase group name')
     ids.add(id)
@@ -170,6 +180,23 @@ export function solvePartSurface(slots: Readonly<Record<string, unknown>>, viewp
     if (!materialKinds.has(material)) return reject(path + '/material', 'unknown theme material')
     for (const key of Object.keys(pattern))
       if (!patternFields.has(key)) return reject(path + '/' + key, 'unknown group field')
+    let radial: { rim: string; materialEllipse: NonNullable<SurfacePart['materialEllipse']> } | undefined
+    if (radialMaterial !== undefined) {
+      const key = path + '/radialMaterial'
+      if (
+        !radialMaterial ||
+        typeof radialMaterial !== 'object' ||
+        Array.isArray(radialMaterial) ||
+        Object.keys(radialMaterial).some((k) => k !== 'to' && k !== 'inner' && k !== 'outer')
+      )
+        return reject(key, 'expected radial material with to, inner and outer')
+      const { to, inner, outer } = radialMaterial
+      if (!materialKinds.has(to)) return reject(key + '/to', 'unknown theme material')
+      const start = number(key + '/inner', inner, 0, 0, 0.7) * size
+      const end = number(key + '/outer', outer, radius / size, 0.002, 0.7) * size
+      if (start >= end) return reject(key + '/outer', 'outer radius must exceed inner radius')
+      radial = { rim: to, materialEllipse: { center: [cx, cy], innerRadius: start, radius: end } }
+    }
     const offset = number(path + '/lift', lift, 0, -0.18, 0.18) * size
     const slope = number(path + '/rise', rise, 0, -0.14, 0.14)
     const strength = number(path + '/surfaceFlex', surfaceFlex, 0, -0.85, 0.85)
@@ -192,7 +219,7 @@ export function solvePartSurface(slots: Readonly<Record<string, unknown>>, viewp
         ? { ...viewport, seed: rngStream(viewport.seed!, 'surface-group:' + id).int(0, 0xffffffff) }
         : viewport
     )
-    return { id, visible, material: material as string, offset, slope, strength, twist, parts }
+    return { id, visible, material: material as string, offset, slope, strength, twist, radial, parts }
   })
   const out: SurfacePart[] = []
   const carrier = slots.support ?? 'none'
@@ -219,7 +246,7 @@ export function solvePartSurface(slots: Readonly<Record<string, unknown>>, viewp
       contours: [{ id: 'support/face', points: contour, role: 'support' }]
     })
   }
-  for (const { id, visible, material, offset, slope, strength, twist, parts } of plan.sort((a, b) =>
+  for (const { id, visible, material, offset, slope, strength, twist, radial, parts } of plan.sort((a, b) =>
     a.id < b.id ? -1 : 1
   )) {
     if (!visible) continue
@@ -248,6 +275,7 @@ export function solvePartSurface(slots: Readonly<Record<string, unknown>>, viewp
         root: { x, y },
         angle: Math.atan2(ty - y, tx - x),
         material,
+        ...radial,
         projection: plane.inverse,
         contours: part.contours.map(({ id: cid, points, clipTo, role }) => ({
           id: id + '/' + cid,

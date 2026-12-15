@@ -39,8 +39,13 @@ export default {
               : supportRim
                 ? [supportFill, supportRim]
                 : [supportFill]
-            : [role === 'band' ? highlight : projected ? pixi.color(tokens[material]) : primary],
-        ...(role === 'support' && (projected ? rim : supportRim) ? { gradient: 'radial' } : {}),
+            : [
+                role === 'band' ? highlight : projected ? pixi.color(tokens[material]) : primary,
+                ...(role === 'base' && projected && rim ? [pixi.color(tokens[rim])] : [])
+              ],
+        ...((role === 'support' && (projected ? rim : supportRim)) || (role === 'base' && projected && rim)
+          ? { gradient: 'radial' }
+          : {}),
         opacity: role === 'band' ? 0.37 : 1,
         relief: role === 'base' ? relief : undefined
       }))

@@ -19,3 +19,35 @@ test('unbounded depth buffers and nonfinite depth reject rather than silently dr
   assert.throws(() => fragments.add(0, Infinity, 0, 1, 0, 0, 0), { code: 'E_RASTER_MATERIAL' })
   assert.throws(() => fragments.add(0, 0, 0, 1, 0, 0, 0), { code: 'E_RASTER_MEMORY' })
 })
+
+test('radial stop interpolation uses recovered material points instead of layer bounds', async () => {
+  const { compositeMaterials } = await import('../../../packages/engine/raster/src/material.ts')
+  const { bytesOf } = await import('../../../packages/engine/raster/src/image.ts')
+  const draw = (a: number, b: number) =>
+    bytesOf(
+      compositeMaterials({
+        width: 10,
+        height: 10,
+        subsamples: 1,
+        layers: [
+          {
+            contour: [
+              [a, 0],
+              [b, 0],
+              [b, 10],
+              [a, 10]
+            ],
+            colors: ['#008000', '#ff8000'],
+            gradient: 'radial',
+            materialEllipse: { center: [5, 5.5], innerRadius: 1, radius: 4 },
+            projection: (x, y) => ({ point: [x, y], depth: 0, normal: [0, 0, 1] })
+          }
+        ]
+      })
+    )
+  const a = draw(0, 9),
+    b = draw(2, 10)
+  const read = (pixels: Uint8ClampedArray, x: number) => [...pixels.subarray((5 * 10 + x) * 4, (5 * 10 + x + 1) * 4)]
+  assert.deepEqual(read(a, 6), read(b, 6))
+  assert.ok(read(a, 7)[0]! > read(a, 5)[0]!)
+})

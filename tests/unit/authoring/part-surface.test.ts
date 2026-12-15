@@ -198,3 +198,19 @@ test('cross-section twist lifts opposite sides and leaves the middle line and en
     { path: '/slots/surfaceGroups' }
   )
 })
+
+test('radial material shares a single physical interval across different parts and rejects inversion', () => {
+  const spec = { surfaceGroups: [{ id: 'a', count: 2, radialMaterial: { to: 'positive', inner: 0.1, outer: 0.3 } }] }
+  const parts = solvePartSurface(spec, viewport)
+  assert.deepEqual(parts[0]!.materialEllipse, { center: [50, 50], innerRadius: 10, radius: 30 })
+  assert.deepEqual(parts[0]!.materialEllipse, parts[1]!.materialEllipse)
+  assert.equal(parts[1]!.rim, 'positive')
+  assert.throws(
+    () =>
+      solvePartSurface(
+        { surfaceGroups: [{ ...spec.surfaceGroups[0], radialMaterial: { to: 'positive', inner: 0.3, outer: 0.1 } }] },
+        viewport
+      ),
+    { path: '/slots/surfaceGroups/0/radialMaterial/outer' }
+  )
+})
