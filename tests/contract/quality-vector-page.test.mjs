@@ -22,7 +22,8 @@ test('CT-VECTOR-PAGE-01 宿主页分数尺寸、整层遮罩与独立调色', as
   copyFileSync('node_modules/gsap/dist/gsap.min.js', join(dir, 'vendor/gsap.min.js'))
   for (const [name, path] of [
     ['Vector', 'adapters/vector-page'],
-    ['Primitives', 'primitives/index']
+    ['Primitives', 'primitives/index'],
+    ['DomainMount', 'domain-mount']
   ]) {
     const bundle = await bundleVendor(resolve('packages/engine/compiler/src/' + path + '.ts'), '__renderSdk' + name, {
       toolchainRoot: process.cwd()
@@ -68,7 +69,7 @@ ${arabic ? "o.dom.text({text:'سلام',font:'face',direction:'rtl',lang:'ar',x:
         instances,
         layerFilter: id,
         scriptFiles: ['./sample.js'],
-        vendorScripts: ['./Primitives.js', './Vector.js'],
+        vendorScripts: ['./Primitives.js', './Vector.js', './DomainMount.js'],
         themeTokens: { ink: '#e02030' },
         extraCss:
           ':root{--reference:#00ff00;--face:TestFace}' +

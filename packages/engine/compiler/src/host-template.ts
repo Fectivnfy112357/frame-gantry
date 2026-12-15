@@ -8,6 +8,7 @@ import { SUPERSAMPLE_POLICY, SUPERSAMPLE_PAGE_INLINE } from './supersample.ts'
 import { AUTHORING_PAGE_INLINE } from './authoring-channel.ts'
 import { DOM_ATOM_PAGE_INLINE } from './dom-atom.ts'
 import type { ResponseFrameValue } from './response-track.ts'
+import type { SolverInterpretation } from './domain-solve.ts'
 import type { CaptureLayerId } from '@framegantry/schema/internal/layers'
 
 export type CompileFault =
@@ -76,6 +77,7 @@ export interface HostTemplateInput {
   cameraTrack?: Array<{ frame: number; position: number[]; target: number[]; fov: number }>
   /** 装配镜声明的响应曲线解出的逐帧响应值（实例规范路径 → 绝对帧 → 值）；缺省无。 */
   responseTrack?: Record<string, Record<number, ResponseFrameValue>>
+  solveRequirements?: SolverInterpretation['solveRequirements']
   /**
    * 分层捕获页：只显示该层，其它层与铺底容器隐藏。
    * 缺省（undefined）= 整片页，页面标记与行为逐位不变。
@@ -284,7 +286,8 @@ export function renderHostHtml(input: HostTemplateInput): string {
       input.layerFilter,
       fontFacts,
       subframe,
-      input.screenStep
+      input.screenStep,
+      input.solveRequirements
     ),
     '</script>',
     '</body></html>',
@@ -302,7 +305,8 @@ function bootstrap(
   _layerFilter: CaptureLayerId | undefined = undefined,
   fontFacts: FontFactForPage[] = [],
   subframe = false,
-  screenStep?: HostTemplateInput['screenStep']
+  screenStep?: HostTemplateInput['screenStep'],
+  solveRequirements?: HostTemplateInput['solveRequirements']
 ): string {
   const data = instances.map((i) => ({
     p: i.instancePath,
@@ -357,6 +361,7 @@ function bootstrap(
       SUPERSAMPLE_PAGE_INLINE +
       '; function supersampleFor(m) { var n = SUPERSAMPLE[m] || 1; return n > 1 ? __fgCreateSupersample(n) : null; }',
     '  var INSTANCES = ' + JSON.stringify(data) + ';',
+    '  var SOLVE_REQUIREMENTS = ' + JSON.stringify(solveRequirements ?? []) + ';',
     '  var PRIMS = window.__renderSdkGame || {};',
     // 原语通道：内置与自定义原语共用一个注册表。注册失败汇进 mounts，
     // 让「原语注册不上」变成渲染前失败，而不是少一个原语的静默降级。
@@ -381,6 +386,7 @@ function bootstrap(
     // 等于在顶层画一张不透明整帧色块，会把下面的 three / pixi 层整层盖掉（CT-RASTER-03 的成因）。
     '  var BACKDROP = document.getElementById("__backdrop");',
     '  var components = {};',
+    '  var DOMAIN_MOUNT = window.__renderSdkDomainMount.createDomainMount(SOLVE_REQUIREMENTS);',
     // 宿主不把实例记录（含宿主元素）挂到页全局：组件只能拿状态袋与 ctx.dom
     '  window.__renderSdk = { instances: INSTANCES, frame: -1, themeViolations: [], authoringDegraded: (window.__renderSdk && window.__renderSdk.authoringDegraded) || [], renderCounts: (window.__renderSdk && window.__renderSdk.renderCounts) || {}, drawCounts: {} };',
     // authoring 双通道：声明在这里、装配在 mount/ctx 两处，降级一律走 authoringDegraded 通道。
@@ -490,7 +496,7 @@ function bootstrap(
     // fps 的唯一来源是计划（plan.fps）；烘焙要固定步长 dt = 1/fps，组件不应自己猜
     '    var extras = { instancePath: inst.p, get instanceSeed(){return readSeed(o2.inst)}, slots: o2.inst.slots, primitives: PRIMS, prim: PRIM_NS, fps: FPS, frames: inst.e-inst.s, clock: { fps: FPS, projectSeconds: inst.s/FPS, instanceStartFrame: inst.s, localFrame: 0, validFrames: inst.e-inst.s }, dom: __fgDomApi(o2.el, o2.domNodes),',
     '      rect: o2.inst.r || null, composition: { width: COMP_W, height: COMP_H }, raster: RASTER_API, authoring: AUTHORING_MOUNT,',
-    '      supersample: o2.ss || null };',
+    '      supersample: o2.ss || null, domain: DOMAIN_MOUNT };',
     '    extras.dom.vectorLayer=function(spec){var r=o2.inst.r; var draw=window.__renderSdkVector.mountVector(o2.el,spec,function(token){return o2.theme[token]},FPS,o2.inst.e-o2.inst.s,r?r.w:COMP_W,r?r.h:COMP_H); if(draw)o2.vectors.push(draw)};',
     '    var tx = threeExtras(o2);',
     '    if (o2.threeApi) extras.multisample = o2.threeApi.multisample;',
@@ -590,13 +596,14 @@ function bootstrap(
   lines.push('  ' + READY_AGGREGATION_SOURCE)
   lines.push('  window.__renderSdk.ready = null;')
   lines.push(
-    '  window.__ready = readyAggregate(mounts, function () { return window.__renderSdkAssetLoads || []; }).then(function (r) {'
+    '  window.__ready = readyAggregate(mounts, function () { return window.__renderSdkAssetLoads || []; }).then(async function (r) {'
   )
-  lines.push('    window.__renderSdk.ready = r;')
   lines.push('    if (!r.ok) {')
   lines.push('      console.error("__renderSdk:ready-failed " + JSON.stringify(r.failures));')
   lines.push('      throw new Error("__ready failed: " + r.failures.join(" | "));')
   lines.push('    }')
+  lines.push('    await DOMAIN_MOUNT.prepare();')
+  lines.push('    window.__renderSdk.ready = r;')
   // 首帧画完立刻用**实际渲染出的文本**验字形覆盖（浏览器自己的字体引擎判），
   // 缺字不静默交给兜底字体；没有声明字体时这一步不执行。
   lines.push('    drawAt(0);')

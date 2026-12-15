@@ -63,90 +63,133 @@ export function createDirection(T: any, k: any, resolve?: (key: string) => unkno
     const skins = s.cast
       ? [0.72, 1, 1.18].map((a) => new T.MeshStandardMaterial({ color: color('success').multiplyScalar(a) }))
       : []
-    const cast =
-      s.cast &&
-      k.performers({
-        ...s.cast,
-        instancePath: o.instancePath,
-        seed,
-        clock: initialClock,
-        surface,
-        level: s.water?.level ?? 0,
-        skin: skins[1],
-        skins,
-        hair: finish('cloth', 'muted'),
-        outfits: ['muted', 'danger', 'text', 'warning', 'muted'].map((name) => finish('cloth', name)),
-        trim: finish('cloth', 'text')
-      })
-    if (cast) scene.add(cast.root)
-    const interactionGroup = cast?.contacts.length ? surface + 'Contacts' : undefined
-    if (interactionGroup) o.entityGroup({ id: interactionGroup, entities: cast.contacts })
-    const spray =
-      s.spray && cast?.impacts.length
-        ? k.spray(
-            cast.waveSources,
-            fps,
-            s.spray.count,
-            s.spray.radius,
-            new T.MeshBasicMaterial({ color: color('text').multiplyScalar(1.55) })
-          )
-        : null
-    if (spray) scene.add(spray.root)
-    const environment = k.buildScene(
-      {
-        terrain: null,
-        water: s.water ?? null,
-        camera: s.camera,
-        sky: s.sky,
-        entities: [],
-        lights: [{ id: 'key', type: 'sun', shadow: true }, ...(s.lights ?? [])],
-        timeline: { durationFrames }
+    let cast: ReturnType<ReturnType<typeof createPerformers>['performers']> | null = null
+    let applyFrame: ((clock: DomainClock) => void) | null = null
+    const result: { setFrame(clock: DomainClock): void; impacts: import('@framegantry/schema').DomainContact[] } = {
+      setFrame(clock) {
+        if (!applyFrame) throw new Error('E_DOMAIN_NOT_READY: ' + o.instancePath)
+        applyFrame(clock)
       },
-      {
-        interactionGroup,
-        clock: initialClock,
-        waveSources: cast && s.water ? cast.waveSources : undefined
-      }
-    )
-    const key = environment.lights.find((l: { id: string }) => l.id === 'key').light
-    const span = Math.max(
-      14,
-      ...(s.water?.size ?? []).map((n) => n * 0.55),
-      (s.hall?.depth ?? 0) * 0.6,
-      (s.hall?.span ?? 0) * 0.75
-    )
-    Object.assign(key.shadow.camera, { left: -span, right: span, top: span, bottom: -span })
-    key.shadow.camera.updateProjectionMatrix()
-    key.shadow.mapSize.set(2048, 2048)
-    key.shadow.normalBias = 0.018
-    if (environment.root.userData.fog) scene.fog = environment.root.userData.fog
-    scene.add(environment.root)
-    if (s.camera.fov !== undefined) {
-      camera.fov = s.camera.fov
-      camera.updateProjectionMatrix()
+      impacts: []
     }
-    function setFrame(clock: DomainClock) {
-      createDomainClock(clock)
-      const frame = clock.localFrame
-      if (
-        clock.fps !== fps ||
-        clock.validFrames !== durationFrames ||
-        clock.instanceStartFrame !== initialClock.instanceStartFrame ||
-        frame < 0 ||
-        frame >= durationFrames
+    const finishScene = (prepared: import('@framegantry/schema').DomainContact[]) => {
+      let offset = 0
+      const waveSources = (cast?.waveSources ?? []).map((group) => {
+        const contacts = prepared.slice(offset, offset + group.contacts.length)
+        offset += group.contacts.length
+        return { ...group, contacts }
+      })
+      if (offset !== prepared.length) throw new Error('E_DOMAIN_OUTPUT: contact count changed')
+      if (cast) scene.add(cast.root)
+      const interactionGroup = cast?.contacts.length ? surface + 'Contacts' : undefined
+      if (interactionGroup && cast) o.entityGroup({ id: interactionGroup, entities: cast.contacts })
+      const spray =
+        s.spray && cast?.impacts.length
+          ? k.spray(
+              waveSources,
+              fps,
+              s.spray.count,
+              s.spray.radius,
+              new T.MeshBasicMaterial({ color: color('text').multiplyScalar(1.55) })
+            )
+          : null
+      if (spray) scene.add(spray.root)
+      const environment = k.buildScene(
+        {
+          terrain: null,
+          water: s.water ?? null,
+          camera: s.camera,
+          sky: s.sky,
+          entities: [],
+          lights: [{ id: 'key', type: 'sun', shadow: true }, ...(s.lights ?? [])],
+          timeline: { durationFrames }
+        },
+        {
+          interactionGroup,
+          clock: initialClock,
+          waveSources: cast && s.water ? waveSources : undefined
+        }
       )
-        throw Error('E_SHOT_FRAME')
-      pieces?.setFrame(clock)
-      cast?.setFrame(clock)
-      spray?.setFrame(frame)
-      environment.water?.setFrame(clock)
-      const { position, lookAt } = environment.camera.poseAt(frame)
-      camera.position.set(...position)
-      camera.lookAt(...lookAt)
-      environment.sky.mesh.position.copy(camera.position)
+      const key = environment.lights.find((l: { id: string }) => l.id === 'key').light
+      const span = Math.max(
+        14,
+        ...(s.water?.size ?? []).map((n) => n * 0.55),
+        (s.hall?.depth ?? 0) * 0.6,
+        (s.hall?.span ?? 0) * 0.75
+      )
+      Object.assign(key.shadow.camera, { left: -span, right: span, top: span, bottom: -span })
+      key.shadow.camera.updateProjectionMatrix()
+      key.shadow.mapSize.set(2048, 2048)
+      key.shadow.normalBias = 0.018
+      if (environment.root.userData.fog) scene.fog = environment.root.userData.fog
+      scene.add(environment.root)
+      if (s.camera.fov !== undefined) {
+        camera.fov = s.camera.fov
+        camera.updateProjectionMatrix()
+      }
+      function setFrame(clock: DomainClock) {
+        createDomainClock(clock)
+        const frame = clock.localFrame
+        if (
+          clock.fps !== fps ||
+          clock.validFrames !== durationFrames ||
+          clock.instanceStartFrame !== initialClock.instanceStartFrame ||
+          frame < 0 ||
+          frame >= durationFrames
+        )
+          throw Error('E_SHOT_FRAME')
+        pieces?.setFrame(clock)
+        cast?.setFrame(clock)
+        spray?.setFrame(frame)
+        environment.water?.setFrame(clock)
+        const { position, lookAt } = environment.camera.poseAt(frame)
+        camera.position.set(...position)
+        camera.lookAt(...lookAt)
+        environment.sky.mesh.position.copy(camera.position)
+      }
+
+      applyFrame = setFrame
+      result.impacts = cast?.impacts ?? []
+      setFrame(initialClock)
     }
-    setFrame(initialClock)
-    return { setFrame, impacts: cast?.impacts ?? [] }
+    if (s.cast) {
+      if (!o.domain || typeof o.domain.add !== 'function') throw new Error('E_DOMAIN_MOUNT: missing domain preparation')
+      const castSpec = s.cast
+      o.domain.add(
+        {
+          identity: { instancePath: o.instancePath, objectId: 'cast', resultName: 'contacts' },
+          inputVersion: JSON.stringify({ castSpec, surface, seed, fps, durationFrames, level: s.water?.level ?? 0 }),
+          cache: { seed, units: 'm', stepSeconds: 1 / fps, assets: [], solverVersion: 'performers-v1' },
+          dependencies: [],
+          control: [],
+          window: {
+            fromSeconds: initialClock.instanceStartFrame / fps,
+            toSeconds: (initialClock.instanceStartFrame + durationFrames) / fps
+          },
+          execution: {
+            level: 'L0',
+            prepare: () => {
+              cast = k.performers({
+                ...castSpec,
+                instancePath: o.instancePath,
+                seed,
+                clock: initialClock,
+                surface,
+                level: s.water?.level ?? 0,
+                skin: skins[1],
+                skins,
+                hair: finish('cloth', 'muted'),
+                outfits: ['muted', 'danger', 'text', 'warning', 'muted'].map((name) => finish('cloth', name)),
+                trim: finish('cloth', 'text')
+              })
+              return cast!.waveSources.flatMap((group) => group.contacts)
+            }
+          }
+        },
+        finishScene
+      )
+    } else finishScene([])
+    return result
   }
   return { direct }
 }

@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { createDomainMount } from '../../../packages/engine/compiler/src/domain-mount.ts'
 import assert from 'node:assert/strict'
 import { renderHostHtml } from '@framegantry/compiler'
 import type { RenderPlan } from '@framegantry/schema'
@@ -158,6 +159,7 @@ test('UT-HOST-05 Three、Pixi 与 DOM 按层挂载，跨切点及倒序定位只
     },
     __c1: { mount() {} },
     __c2: { mount() {} },
+    __renderSdkDomainMount: { createDomainMount },
     __renderSdkPrimitives: { createPagePrimitives: () => ({ ns: {} }) },
     __renderSdkThreeAdapter: { installThreeRuntime: () => adapter('first', 1) },
     __renderSdkPixiAdapter: { installPixiRuntime: () => adapter('second', 2) }

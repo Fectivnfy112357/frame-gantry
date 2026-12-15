@@ -62,6 +62,12 @@ export interface AssemblyInterpretation {
   components: InterpretedComponent[]
   atoms: Array<{ stage: string; atom: string; instancePath: string }>
   stages: Record<string, { stage: string; rootKind: string }>
+  solveRequirements: Array<{
+    instancePath: string
+    declaredPath: string
+    pointer: string
+    solve: NonNullable<AssemblyNode['solve']>
+  }>
 }
 
 /** 模态 -> 允许的阶段臂。mixed 允许全部，但能力旗标仍要齐（见下）。 */
@@ -285,12 +291,20 @@ export function interpretAssembly(
   walkNodes(doc.components, '/components')
 
   const components: InterpretedComponent[] = []
+  const solveRequirements: AssemblyInterpretation['solveRequirements'] = []
   for (const c of resolved.components) {
     const entry = nodes.get(c.declaredPath)
     if (!entry) continue
     faults.push(...checkStageArm(entry.node, c.manifest, entry.pointer))
     faults.push(...checkSlotArm(entry.node, c.manifest, entry.pointer))
     faults.push(...checkSolveArm(entry.node, entry.pointer))
+    if (entry.node.solve)
+      solveRequirements.push({
+        instancePath: c.instancePath,
+        declaredPath: c.declaredPath,
+        pointer: entry.pointer + '/solve',
+        solve: { ...entry.node.solve }
+      })
     components.push({
       declaredPath: c.declaredPath,
       instancePath: c.instancePath,
@@ -622,8 +636,10 @@ export function interpretAssembly(
 
   const stages: Record<string, { stage: string; rootKind: string }> = {}
   for (const c of components) stages[c.id + '@' + c.version] = { stage: c.stage, rootKind: c.rootKind }
-  return { faults, responses: bindings.declared, interpretation: { components, atoms, stages } }
+  return { faults, responses: bindings.declared, interpretation: { components, atoms, stages, solveRequirements } }
 }
+
+export { prepareDeclaredSolvers } from './domain-solve.ts'
 
 function nodeToTimeline(node: AssemblyNode): TimelineNode {
   return {
@@ -818,6 +834,7 @@ export async function compileAssembly(input: unknown, opts: AssemblyCompileOptio
       },
       ...(shotTrack ? { cameraTrack: shotTrack.hostTrack } : {}),
       ...(responseTrack ? { responseTrack: responseTrack.byInstance } : {}),
+      solveRequirements: interpreted.interpretation.solveRequirements,
       subframe: opts.subframe
     },
     side

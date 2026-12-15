@@ -1,0 +1,614 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  createDomainScheduler,
+  replayDomainCheckpoint,
+  type ResolvedDomainNode
+} from '../../packages/engine/authoring/src/levels.ts'
+
+const inputContext: ResolvedDomainNode['cache'] = {
+  seed: 0,
+  units: 'm',
+  stepSeconds: null,
+  assets: [],
+  solverVersion: 'test-v1'
+}
+
+test('检查点从最近有效前缀恢复，过期版本重算并记录存储、步数和耗时', () => {
+  let clock = 0
+  const replay = (version: string) =>
+    replayDomainCheckpoint({
+      version,
+      initial: 0,
+      targetStep: 8,
+      checkpoints: [{ version: 'v1', step: 4, state: 4 }],
+      maxCheckpointBytes: 1024,
+      maxReplaySteps: 8,
+      budgetMs: 20,
+      now: () => clock,
+      step: (state: number) => {
+        clock++
+        return state + 1
+      }
+    })
+  const restored = replay('v1')
+  assert.equal(restored.value, 8)
+  assert.equal(restored.record.replaySteps, 4)
+  assert.equal(restored.record.elapsedMs, 4)
+  assert.equal(
+    restored.record.checkpointBytes,
+    new TextEncoder().encode(JSON.stringify([{ version: 'v1', step: 4, state: 4 }])).length
+  )
+  const stale = replay('v2')
+  assert.equal(stale.value, 8)
+  assert.equal(stale.record.replaySteps, 8)
+  assert.equal(stale.record.elapsedMs, 8)
+  assert.throws(
+    () =>
+      replayDomainCheckpoint({
+        version: 'v1',
+        initial: Number.NaN,
+        targetStep: 1,
+        checkpoints: [],
+        maxCheckpointBytes: 1024,
+        maxReplaySteps: 1,
+        budgetMs: 20,
+        step: (v: number) => v
+      }),
+    /E_DOMAIN_CHECKPOINT_INPUT/
+  )
+})
+
+test('检查点的存储、最远步数和恢复耗时超预算均拒绝', () => {
+  let clock = 0
+  const input = {
+    version: 'v1',
+    initial: 0,
+    targetStep: 4,
+    checkpoints: [{ version: 'v1', step: 1, state: 1 }],
+    maxCheckpointBytes: 1024,
+    maxReplaySteps: 4,
+    budgetMs: 10,
+    now: () => clock,
+    step: (value: number) => {
+      clock++
+      return value + 1
+    }
+  }
+  assert.throws(() => replayDomainCheckpoint({ ...input, maxCheckpointBytes: 1 }), /E_DOMAIN_CHECKPOINT_CAPACITY/)
+  assert.throws(() => replayDomainCheckpoint({ ...input, maxReplaySteps: 2 }), /E_DOMAIN_CHECKPOINT_STEPS/)
+  assert.throws(() => replayDomainCheckpoint({ ...input, budgetMs: 2 }), /E_DOMAIN_CHECKPOINT_TIMEOUT/)
+  assert.equal(replayDomainCheckpoint({ ...input, budgetMs: 10 }).value, 4)
+})
+
+test('L0 对同一实例输入只准备一次，换视图不重建，改局部输入重建', async () => {
+  let builds = 0
+  const scheduler = createDomainScheduler()
+  const node = (inputVersion: string, cache = inputContext) => ({
+    identity: { instancePath: 'shot/actor', objectId: 'rail', resultName: 'mesh' },
+    inputVersion,
+    cache,
+    dependencies: [],
+    control: [],
+    window: { fromSeconds: 0, toSeconds: 4 },
+    execution: { level: 'L0' as const, prepare: () => ({ outline: ++builds }) }
+  })
+  const sample = async (version: string, view: string, seconds: number) => {
+    const prepared = await scheduler.prepare([node(version)])
+    return prepared.sample(
+      seconds,
+      (results) => ({ view, outline: results[0] }),
+      (frame) => frame
+    )
+  }
+  assert.deepEqual(await sample('section-a', 'left', 0), { view: 'left', outline: { outline: 1 } })
+  assert.deepEqual(await sample('section-a', 'right', 1.5), { view: 'right', outline: { outline: 1 } })
+  assert.equal(builds, 1)
+  assert.deepEqual(await sample('section-b', 'right', 1.5), { view: 'right', outline: { outline: 2 } })
+  for (const cache of [
+    { ...inputContext, seed: 1 },
+    { ...inputContext, units: 'cm' },
+    { ...inputContext, stepSeconds: 0.1 },
+    { ...inputContext, assets: [{ id: 'mesh', digest: 'v2' }] },
+    { ...inputContext, solverVersion: 'test-v2' }
+  ]) {
+    await scheduler.prepare([node('section-b', cache)])
+  }
+  assert.equal(builds, 7)
+})
+
+test('已准备结果在同步 seek 返回前完成求值、锁定和绘制', async () => {
+  const prepared = await createDomainScheduler().prepare([
+    {
+      identity: { instancePath: 'shot', objectId: 'actor', resultName: 'position' },
+      cache: inputContext,
+      inputVersion: 'v1',
+      dependencies: [],
+      control: [],
+      window: { fromSeconds: 0, toSeconds: 2 },
+      execution: { level: 'L0', prepare: () => 7 }
+    }
+  ])
+  const order: string[] = []
+  const result = prepared.sample(
+    0.5,
+    (values) => {
+      order.push('view')
+      return values[0]
+    },
+    (view) => {
+      order.push('draw')
+      return view
+    }
+  )
+  assert.deepEqual(order, ['view', 'draw'])
+  assert.equal(result, 7)
+})
+
+test('依赖先于消费者准备，依赖输入变化使消费者失效', async () => {
+  const scheduler = createDomainScheduler()
+  const order: string[] = []
+  const producer = { instancePath: 'shot', objectId: 'a', resultName: 'path' }
+  const consumer = { instancePath: 'shot', objectId: 'b', resultName: 'pose' }
+  const run = async (version: string) => {
+    const prepared = await scheduler.prepare([
+      {
+        identity: consumer,
+        cache: inputContext,
+        inputVersion: 'pose-v1',
+        dependencies: [producer],
+        control: [],
+        window: { fromSeconds: 0, toSeconds: 2 },
+        execution: {
+          level: 'L0',
+          prepare: ([v]: readonly unknown[]) => {
+            order.push('consumer')
+            return Number(v) + 1
+          }
+        }
+      },
+      {
+        identity: producer,
+        cache: inputContext,
+        inputVersion: version,
+        dependencies: [],
+        control: [],
+        window: { fromSeconds: 0, toSeconds: 2 },
+        execution: {
+          level: 'L0',
+          prepare: () => {
+            order.push('producer')
+            return Number(version)
+          }
+        }
+      }
+    ])
+    return prepared.sample(
+      0.5,
+      (results) => results,
+      (results) => results
+    )
+  }
+  assert.deepEqual(await run('1'), [1, 2])
+  assert.deepEqual(await run('2'), [2, 3])
+  assert.deepEqual(order, ['producer', 'consumer', 'producer', 'consumer'])
+})
+
+test('写入同一对象同一通道的重叠硬约束必须冲突，互不重叠可共存', async () => {
+  const scheduler = createDomainScheduler()
+  const make = (resultName: string, fromSeconds: number, toSeconds: number) => ({
+    identity: { instancePath: 'shot', objectId: 'actor', resultName },
+    cache: inputContext,
+    inputVersion: resultName,
+    dependencies: [],
+    control: [{ objectId: 'actor', channel: 'rotation', mode: 'hard' as const, fromSeconds, toSeconds }],
+    window: { fromSeconds: 0, toSeconds: 4 },
+    execution: { level: 'L0' as const, prepare: () => resultName }
+  })
+  await assert.rejects(() => scheduler.prepare([make('a', 0, 2), make('b', 1, 3)]), /E_DOMAIN_CONTROL.*rotation/)
+  const prepared = await scheduler.prepare([make('a', 0, 2), make('b', 2, 3)])
+  assert.deepEqual(
+    await prepared.sample(
+      1,
+      (v) => v,
+      (v) => v
+    ),
+    ['a', 'b']
+  )
+})
+
+test('L1 在子帧纯查询，误差承诺无法满足时拒绝', async () => {
+  const scheduler = createDomainScheduler()
+  const node = {
+    identity: { instancePath: 'shot', objectId: 'stone', resultName: 'height' },
+    cache: inputContext,
+    inputVersion: 'gravity-v1',
+    dependencies: [],
+    control: [],
+    window: { fromSeconds: 0, toSeconds: 2 },
+    execution: {
+      level: 'L1' as const,
+      error: {
+        bound: 0.01,
+        unit: 'm',
+        reference: 'analytic-parabola',
+        metric: 'absolute',
+        fromSeconds: 0,
+        toSeconds: 2
+      },
+      maxError: 0.02,
+      query: (seconds: number) => 2 - seconds * seconds
+    }
+  }
+  const prepared = await scheduler.prepare([node])
+  for (const [time, expected] of [
+    [0, 2],
+    [0.5, 1.75],
+    [1.5, -0.25]
+  ]) {
+    assert.equal(
+      await prepared.sample(
+        time!,
+        (values) => values[0],
+        (value) => value
+      ),
+      expected
+    )
+  }
+  await assert.rejects(
+    () => scheduler.prepare([{ ...node, execution: { ...node.execution, maxError: 0.005 } }]),
+    /E_DOMAIN_ERROR_BOUND/
+  )
+})
+
+test('L0 不接受依赖采样时间的上游结果', async () => {
+  const scheduler = createDomainScheduler()
+  const trajectory = { instancePath: 'shot', objectId: 'actor', resultName: 'trajectory' }
+  const dynamic = {
+    identity: trajectory,
+    cache: inputContext,
+    inputVersion: 'v1',
+    dependencies: [],
+    control: [],
+    window: { fromSeconds: 0, toSeconds: 2 },
+    execution: {
+      level: 'L1' as const,
+      error: { bound: 0, unit: 'm', reference: 'exact', metric: 'absolute', fromSeconds: 0, toSeconds: 2 },
+      maxError: 0,
+      query: (seconds: number) => seconds
+    }
+  }
+  const invalid = {
+    identity: { ...trajectory, resultName: 'final-pose' },
+    cache: inputContext,
+    inputVersion: 'v1',
+    dependencies: [trajectory],
+    control: [],
+    window: { fromSeconds: 0, toSeconds: 2 },
+    execution: { level: 'L0' as const, prepare: (dependencies: readonly unknown[]) => dependencies[0] }
+  }
+  await assert.rejects(() => scheduler.prepare([invalid, dynamic]), /E_DOMAIN_STATIC_DEPENDENCY/)
+})
+
+test('求值后才锁定视图和绘制，求值失败不得复用上一帧', async () => {
+  const scheduler = createDomainScheduler()
+  const stages: string[] = []
+  const node = {
+    identity: { instancePath: 'shot', objectId: 'actor', resultName: 'pose' },
+    cache: inputContext,
+    inputVersion: 'v1',
+    dependencies: [],
+    control: [],
+    window: { fromSeconds: 0, toSeconds: 2 },
+    execution: {
+      level: 'L1' as const,
+      error: { bound: 0, unit: 'm', reference: 'exact', metric: 'absolute', fromSeconds: 0, toSeconds: 2 },
+      maxError: 0,
+      query: (seconds: number) => {
+        stages.push('evaluate')
+        if (seconds === 1) throw new Error('bad sample')
+        return seconds
+      }
+    }
+  }
+  const prepared = await scheduler.prepare([node])
+  assert.equal(
+    await prepared.sample(
+      0,
+      (values) => {
+        stages.push('view')
+        return values[0]
+      },
+      (view) => {
+        stages.push('draw')
+        return view
+      }
+    ),
+    0
+  )
+  assert.throws(
+    () =>
+      prepared.sample(
+        1,
+        () => {
+          stages.push('view')
+          return 1
+        },
+        () => {
+          stages.push('draw')
+          return 1
+        }
+      ),
+    /bad sample/
+  )
+  assert.deepEqual(stages, ['evaluate', 'view', 'draw', 'evaluate'])
+})
+
+test('L2 两个读取方共享烘焙表，超时结果拒用且输入改变重算', async () => {
+  let now = 0,
+    bakes = 0
+  const scheduler = createDomainScheduler({ now: () => now })
+  const node = (version: string, delay: number) => ({
+    identity: { instancePath: 'shot', objectId: 'stone', resultName: 'trajectory' },
+    cache: inputContext,
+    inputVersion: version,
+    dependencies: [],
+    control: [],
+    window: { fromSeconds: 0, toSeconds: 1 },
+    execution: {
+      level: 'L2' as const,
+      fps: 2,
+      budgetMs: 5,
+      maxTableBytes: 64,
+      maxBytesPerFrame: 16,
+      bake: async () => {
+        bakes++
+        now += delay
+        return { values: [[bakes], [bakes + 10]] }
+      }
+    }
+  })
+  const trajectory = node('v1', 1)
+  const reader = (name: string, factor: number) => ({
+    identity: { instancePath: 'shot', objectId: name, resultName: 'sample' },
+    cache: inputContext,
+    inputVersion: 'v1',
+    dependencies: [trajectory.identity],
+    control: [],
+    window: { fromSeconds: 0, toSeconds: 1 },
+    execution: {
+      level: 'L1' as const,
+      error: { bound: 0, unit: 'm', reference: 'table', metric: 'absolute', fromSeconds: 0, toSeconds: 1 },
+      maxError: 0,
+      query: (_seconds: number, dependencies: readonly unknown[]) => (dependencies[0] as number[])[0]! * factor
+    }
+  })
+  const prepared = await scheduler.prepare([reader('a', 1), reader('b', 2), trajectory])
+  assert.deepEqual(prepared.records[0], {
+    identity: { instancePath: 'shot', objectId: 'stone', resultName: 'trajectory' },
+    inputVersion: 'v1',
+    consumers: [
+      { instancePath: 'shot', objectId: 'a', resultName: 'sample' },
+      { instancePath: 'shot', objectId: 'b', resultName: 'sample' }
+    ],
+    level: 'L2',
+    budgetMs: 5,
+    elapsedMs: 1,
+    tableBytes: 16,
+    stage: 'prepare'
+  })
+  assert.deepEqual(
+    await prepared.sample(
+      0,
+      (values) => values.slice(1),
+      (view) => view
+    ),
+    [1, 2]
+  )
+  assert.deepEqual(
+    await prepared.sample(
+      0.5,
+      (values) => values[0],
+      (view) => view
+    ),
+    [11]
+  )
+  assert.equal(bakes, 1)
+  await assert.rejects(() => scheduler.prepare([node('v2', 6)]), /E_DOMAIN_L2_TIMEOUT.*shot/)
+  assert.throws(
+    () =>
+      prepared.sample(
+        0,
+        (v) => v,
+        (v) => v
+      ),
+    /E_DOMAIN_STALE/
+  )
+  const recovered = await scheduler.prepare([node('v2', 1)])
+  assert.deepEqual(
+    await recovered.sample(
+      0,
+      (values) => values[0],
+      (view) => view
+    ),
+    [3]
+  )
+  assert.equal(bakes, 3)
+})
+
+test('并发读者等待同一份准备，旧版本异步完成不得覆盖新版本', async () => {
+  const scheduler = createDomainScheduler()
+  let builds = 0,
+    disposed = 0,
+    release!: () => void
+  const waiting = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const node = (version: string) => ({
+    identity: { instancePath: 'shot', objectId: 'stone', resultName: 'mesh' },
+    cache: inputContext,
+    inputVersion: version,
+    dependencies: [],
+    control: [],
+    window: { fromSeconds: 0, toSeconds: 1 },
+    execution: {
+      level: 'L0' as const,
+      prepare: async () => {
+        builds++
+        if (version === 'old') await waiting
+        return version
+      },
+      release: () => {
+        disposed++
+      }
+    }
+  })
+  const first = scheduler.prepare([node('old')])
+  const same = scheduler.prepare([node('old')])
+  const newer = await scheduler.prepare([node('new')])
+  release()
+  await assert.rejects(first, /E_DOMAIN_STALE/)
+  await assert.rejects(same, /E_DOMAIN_STALE/)
+  assert.equal(builds, 2)
+  assert.equal(disposed, 1)
+  assert.equal(
+    await newer.sample(
+      0,
+      (v) => v[0],
+      (v) => v
+    ),
+    'new'
+  )
+})
+
+test('L2 准备中记录检查点重放，采样只读完成的表', async () => {
+  let steps = 0
+  const scheduler = createDomainScheduler()
+  const prepared = await scheduler.prepare([
+    {
+      identity: { instancePath: 'shot', objectId: 'stone', resultName: 'baked' },
+      cache: inputContext,
+      inputVersion: 'v1',
+      dependencies: [],
+      control: [],
+      window: { fromSeconds: 0, toSeconds: 1 },
+      execution: {
+        level: 'L2',
+        fps: 2,
+        budgetMs: 100,
+        maxTableBytes: 64,
+        maxBytesPerFrame: 8,
+        bake: () => {
+          const replayed = replayDomainCheckpoint({
+            version: 'v1',
+            initial: 0,
+            targetStep: 4,
+            checkpoints: [{ version: 'v1', step: 2, state: 2 }],
+            maxCheckpointBytes: 1024,
+            maxReplaySteps: 4,
+            budgetMs: 100,
+            step: (state: number) => {
+              steps++
+              return state + 1
+            }
+          })
+          return { values: [[replayed.value], [replayed.value + 1]], checkpoint: replayed.record }
+        }
+      }
+    }
+  ])
+  assert.equal(steps, 2)
+  assert.equal(prepared.records[0]!.checkpoint?.replaySteps, 2)
+  assert.ok(prepared.records[0]!.checkpoint!.checkpointBytes > 0)
+  assert.deepEqual(
+    await prepared.sample(
+      0.5,
+      (values) => values[0],
+      (value) => value
+    ),
+    [5]
+  )
+  assert.equal(steps, 2)
+})
+
+test('可中断烘焙超时发送中止信号并拒绝结果', async () => {
+  const scheduler = createDomainScheduler()
+  let aborted = false
+  await assert.rejects(
+    () =>
+      scheduler.prepare([
+        {
+          identity: { instancePath: 'shot', objectId: 'stone', resultName: 'baked' },
+          cache: inputContext,
+          inputVersion: 'v1',
+          dependencies: [],
+          control: [],
+          window: { fromSeconds: 0, toSeconds: 1 },
+          execution: {
+            level: 'L2',
+            fps: 2,
+            budgetMs: 10,
+            maxTableBytes: 64,
+            maxBytesPerFrame: 8,
+            abortable: true,
+            bake: (_deps: readonly unknown[], signal: AbortSignal) =>
+              new Promise((_resolve, reject) => {
+                if (!signal) return reject(new Error('missing signal'))
+                signal.addEventListener(
+                  'abort',
+                  () => {
+                    aborted = true
+                    reject(new Error('aborted'))
+                  },
+                  { once: true }
+                )
+              })
+          }
+        }
+      ]),
+    /E_DOMAIN_L2_TIMEOUT/
+  )
+  assert.equal(aborted, true)
+})
+
+test('L2 超容量、空表与子帧分别拒绝且不静默降级', async () => {
+  const scheduler = createDomainScheduler()
+  const node = {
+    identity: { instancePath: 'shot', objectId: 'stone', resultName: 'trajectory' },
+    cache: inputContext,
+    inputVersion: 'v1',
+    dependencies: [],
+    control: [],
+    window: { fromSeconds: 0, toSeconds: 1 },
+    execution: {
+      level: 'L2' as const,
+      fps: 2,
+      budgetMs: 100,
+      maxTableBytes: 8,
+      maxBytesPerFrame: 16,
+      bake: () => ({ values: [[1], [2]] })
+    }
+  }
+  await assert.rejects(() => scheduler.prepare([node]), /E_DOMAIN_L2_CAPACITY.*stone/)
+  await assert.rejects(
+    () => scheduler.prepare([{ ...node, execution: { ...node.execution, bake: () => ({ values: [] }) } }]),
+    /E_DOMAIN_L2_NO_TABLE.*stone/
+  )
+  await assert.rejects(
+    () =>
+      scheduler.prepare([
+        { ...node, execution: { ...node.execution, maxTableBytes: 16, bake: () => ({ values: [[1]] }) } }
+      ]),
+    /E_DOMAIN_L2_NO_TABLE.*stone/
+  )
+  const prepared = await scheduler.prepare([{ ...node, execution: { ...node.execution, maxTableBytes: 16 } }])
+  assert.throws(
+    () =>
+      prepared.sample(
+        0.25,
+        (v) => v,
+        (v) => v
+      ),
+    /E_DOMAIN_L2_SUBFRAME/
+  )
+})

@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { createDomainMount } from '../../../packages/engine/compiler/src/domain-mount.ts'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import { deriveInstanceSeed } from '@framegantry/registry'
@@ -325,6 +326,7 @@ test('角色身高、触水时间和位置不受无关输入影响，自身种�
           if (ctx.slots.actor === 'athlete') observed = read(ctx.el.cast, clothing)
         }
       },
+      __renderSdkDomainMount: { createDomainMount },
       __renderSdkPrimitives: { createPagePrimitives: () => ({ ns: {} }) }
     } as Record<string, any>
     let frame = 0

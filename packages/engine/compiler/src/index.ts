@@ -45,6 +45,7 @@ import { attachExposurePage } from './exposure-page.ts'
 import { coversCodepoint, readFontFacts } from './font-file.ts'
 import type { FontFactForPage } from './font-ready.ts'
 import type { ResponseFrameValue } from './response-track.ts'
+import type { SolverInterpretation } from './domain-solve.ts'
 const PRIMITIVES_VENDOR_FILE = 'vendor/primitives.min.js'
 import { computeClosure } from './closure.ts'
 import { sealCaptureIntoArtifact } from './credential.ts'
@@ -155,6 +156,7 @@ export interface CompileOptions {
   cameraTrack?: Array<{ frame: number; position: number[]; target: number[]; fov: number }>
   /** 装配镜声明的响应曲线解出的逐帧响应值（实例规范路径 → 绝对帧 → 值）；缺省无。 */
   responseTrack?: Record<string, Record<number, ResponseFrameValue>>
+  solveRequirements?: SolverInterpretation['solveRequirements']
   /**
    * 子帧页：另出一页 `index.exposure.html`，绘制时间不折叠到整数帧。
    * 缺省 false = 不产该页，整片页与既有产物逐位不变。
@@ -332,6 +334,13 @@ export async function compilePlan(
   writeFileSync(join(workDir, PRIMITIVES_VENDOR_FILE), primitivesVendor.text)
   const vendorScripts: string[] = []
   vendorScripts.push('./' + PRIMITIVES_VENDOR_FILE)
+  const domain = await bundleVendor(
+    join(toolchainRoot, 'packages/engine/compiler/src/domain-mount.ts'),
+    '__renderSdkDomainMount',
+    { toolchainRoot }
+  )
+  writeFileSync(join(workDir, 'vendor/domain-mount.min.js'), domain.text)
+  vendorScripts.push('./vendor/domain-mount.min.js')
   const unique: Array<{ key: string; id: string; dir: string }> = []
   const seen = new Set<string>()
   for (const inst of instances) {
@@ -578,6 +587,7 @@ export async function compilePlan(
     faults: opts.faults,
     ...(opts.cameraTrack ? { cameraTrack: opts.cameraTrack } : {}),
     ...(opts.responseTrack ? { responseTrack: opts.responseTrack } : {}),
+    ...(opts.solveRequirements?.length ? { solveRequirements: opts.solveRequirements } : {}),
     // 字体事实（cmap 区间 + advance）随页下发：加载、逐字符覆盖、宽度都按它判。
     ...(fontResult.facts.length > 0 ? { fontFacts: fontResult.facts } : {})
   }

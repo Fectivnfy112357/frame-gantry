@@ -205,7 +205,8 @@ Pixi 使用 `await opts.pixi.vectorLayer(spec)`，three 使用 `await opts.vecto
 
 - 阶段由清单 `modality/capabilities` 决定；three 需要 `requiresThree`。未知阶段不换臂。
 - 在 `describe().assembly` 或 `DESCRIBE.json` 的 `assembly` 下查询装配版本和求解声明。L0 禁止填写误差和预算。L1 必须给出 `0 < errorBound <= 1`。L2 的 `budgetMs` 必须为正整数，上限取 `assembly.solve.L2.budgetMs.maximum`。例如 `{"level":"L2","budgetMs":16}` 可通过声明检查，17 会触发 `E_ASM_SOLVE_BUDGET`。
-- L2 毫秒值只限定装配声明。烘焙器按每帧字节数和整表字节数限制数据规模，捕获阶段的实际运行时限由 `totalTimeoutMs` 控制。
+- 求解声明须定位到唯一且支持该等级的实际结果。资产相关候选在挂载后绑定，无法定位、有歧义或等级不受支持时以 `E_DOMAIN_OUTPUT` 拒绝首帧并报告候选。角色接触事件由 L0 准备后交给水面与喷溅消费；省略等级时使用该计算的默认执行方式。
+- L2 的 `budgetMs` 约束该任务的准备耗时；烘焙器另按每帧字节数和整表字节数限制数据规模，捕获阶段的实际运行时限由 `totalTimeoutMs` 控制。
 - `quality.screenStep` 由宿主通过 `raster.screenStep` 提供给光栅组件，省略时按算子默认值处理。可设为 `free` 或可整除 180 的正数。组件槽位只接收清单声明的输入。
 - 缺声明写 `null`/未声明，不填 0。
 

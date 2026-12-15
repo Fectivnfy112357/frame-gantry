@@ -220,3 +220,481 @@ export function bakeBounded(input: BakeInput): BakedTable {
     ]
   }
 }
+
+function isCheckpointJson(value: unknown, ancestors = new Set<object>()): boolean {
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return true
+  if (typeof value === 'number') return Number.isFinite(value) && !Object.is(value, -0)
+  if (typeof value !== 'object' || ancestors.has(value)) return false
+  if (!Array.isArray(value) && Object.getPrototypeOf(value) !== Object.prototype) return false
+  if (Object.getOwnPropertySymbols(value).length) return false
+  ancestors.add(value)
+  const valid = Array.isArray(value)
+    ? Array.from(
+        { length: value.length },
+        (_, index) => index in value && isCheckpointJson(value[index], ancestors)
+      ).every(Boolean)
+    : Object.values(value).every((item) => isCheckpointJson(item, ancestors))
+  ancestors.delete(value)
+  return valid
+}
+
+/** 状态重放仅接受可序列化状态；预算由领域调用方提供，不设全局默认。 */
+export function replayDomainCheckpoint<T>(input: {
+  version: string
+  initial: T
+  targetStep: number
+  checkpoints: Array<{ version: string; step: number; state: T }>
+  maxCheckpointBytes: number
+  maxReplaySteps: number
+  budgetMs: number
+  now?: () => number
+  step: (state: T, index: number) => T
+}): { value: T; record: { checkpointBytes: number; replaySteps: number; elapsedMs: number } } {
+  if (
+    !input.version ||
+    !Number.isSafeInteger(input.targetStep) ||
+    input.targetStep < 0 ||
+    !Number.isSafeInteger(input.maxReplaySteps) ||
+    input.maxReplaySteps < 0 ||
+    !Number.isSafeInteger(input.maxCheckpointBytes) ||
+    input.maxCheckpointBytes < 0 ||
+    !Number.isFinite(input.budgetMs) ||
+    input.budgetMs <= 0
+  )
+    throw new Error('E_DOMAIN_CHECKPOINT_INPUT')
+  const now = input.now ?? (() => performance.now())
+  const started = now()
+  if (
+    !Array.isArray(input.checkpoints) ||
+    !isCheckpointJson(input.initial) ||
+    input.checkpoints.some((checkpoint) => !isCheckpointJson(checkpoint))
+  )
+    throw new Error('E_DOMAIN_CHECKPOINT_INPUT: state not serializable')
+  const serialized = JSON.stringify(input.checkpoints)
+  const checkpointBytes = new TextEncoder().encode(serialized).byteLength
+  if (checkpointBytes > input.maxCheckpointBytes) throw new Error('E_DOMAIN_CHECKPOINT_CAPACITY')
+  const eligible = input.checkpoints.filter(
+    (checkpoint) =>
+      checkpoint.version === input.version &&
+      Number.isSafeInteger(checkpoint.step) &&
+      checkpoint.step >= 0 &&
+      checkpoint.step <= input.targetStep
+  )
+  eligible.sort((a, b) => b.step - a.step)
+  if (eligible.length > 1 && eligible[0]!.step === eligible[1]!.step) throw new Error('E_DOMAIN_CHECKPOINT_DUPLICATE')
+  const checkpoint = eligible[0]
+  const start = checkpoint?.step ?? 0
+  const replaySteps = input.targetStep - start
+  if (replaySteps > input.maxReplaySteps) throw new Error('E_DOMAIN_CHECKPOINT_STEPS')
+  const state = JSON.stringify(checkpoint ? checkpoint.state : input.initial)
+  if (state === undefined) throw new Error('E_DOMAIN_CHECKPOINT_INPUT: state not serializable')
+  let value = JSON.parse(state) as T
+  for (let index = start; index < input.targetStep; index++) value = input.step(value, index)
+  if (!isCheckpointJson(value)) throw new Error('E_DOMAIN_CHECKPOINT_INPUT: replay state not serializable')
+  const elapsedMs = now() - started
+  if (!Number.isFinite(elapsedMs) || elapsedMs < 0 || elapsedMs > input.budgetMs)
+    throw new Error('E_DOMAIN_CHECKPOINT_TIMEOUT')
+  return { value, record: { checkpointBytes, replaySteps, elapsedMs } }
+}
+
+/** 调度只接收已解析依赖；身份、活动窗、写入通道和执行方式均为领域内部信息。 */
+export interface DomainResultIdentity {
+  instancePath: string
+  objectId: string
+  resultName: string
+}
+export interface ResolvedDomainNode {
+  identity: DomainResultIdentity
+  /** 输入快照及其依赖的完整上下文；不相关的种子、步长或资产显式填 null／空数组。 */
+  inputVersion: string
+  cache: {
+    seed: number | null
+    units: string
+    stepSeconds: number | null
+    assets: Array<{ id: string; digest: string }>
+    solverVersion: string
+  }
+  dependencies: DomainResultIdentity[]
+  control: Array<{ objectId: string; channel: string; mode: 'hard' | 'soft'; fromSeconds: number; toSeconds: number }>
+  window: { fromSeconds: number; toSeconds: number }
+  execution:
+    | {
+        level: 'L0'
+        prepare: (dependencies: readonly unknown[]) => unknown | Promise<unknown>
+        release?: (value: unknown) => void | Promise<void>
+      }
+    | {
+        level: 'L1'
+        error: {
+          bound: number
+          unit: string
+          reference: string
+          metric: string
+          fromSeconds: number
+          toSeconds: number
+        }
+        maxError: number
+        query: (seconds: number, dependencies: readonly unknown[]) => unknown
+      }
+    | {
+        level: 'L2'
+        fps: number
+        budgetMs: number
+        maxTableBytes: number
+        maxBytesPerFrame: number
+        abortable?: boolean
+        bake: (
+          dependencies: readonly unknown[],
+          signal: AbortSignal
+        ) =>
+          | { values: number[][]; checkpoint?: { checkpointBytes: number; replaySteps: number; elapsedMs: number } }
+          | Promise<{
+              values: number[][]
+              checkpoint?: { checkpointBytes: number; replaySteps: number; elapsedMs: number }
+            }>
+      }
+}
+
+const domainIdentityKey = (identity: DomainResultIdentity) =>
+  JSON.stringify([identity.instancePath, identity.objectId, identity.resultName])
+
+/** 准备结果按实例及完整输入版本复用；每次采样先求值，再锁定视图并绘制。 */
+export function createDomainScheduler(options: { now?: () => number } = {}) {
+  const now = options.now ?? (() => performance.now())
+  const cache = new Map<string, { version: string; value: unknown }>()
+  const currentVersions = new Map<string, string>()
+  const inFlight = new Map<string, { version: string; promise: Promise<unknown> }>()
+  async function shared(
+    key: string,
+    version: string,
+    run: () => unknown | Promise<unknown>,
+    release?: (value: unknown) => void | Promise<void>
+  ): Promise<unknown> {
+    const cached = cache.get(key)
+    if (cached?.version === version) return cached.value
+    const running = inFlight.get(key)
+    if (running?.version === version) return running.promise
+    const promise = Promise.resolve()
+      .then(run)
+      .then(async (value) => {
+        if (currentVersions.get(key) !== version) {
+          await release?.(value)
+          throw new Error('E_DOMAIN_STALE: ' + key)
+        }
+        cache.set(key, { version, value })
+        return value
+      })
+    inFlight.set(key, { version, promise })
+    try {
+      return await promise
+    } finally {
+      if (inFlight.get(key)?.promise === promise) inFlight.delete(key)
+    }
+  }
+  return {
+    async prepare(nodes: readonly ResolvedDomainNode[]) {
+      const claims: Array<{
+        scope: string
+        owner: string
+        objectId: string
+        channel: string
+        fromSeconds: number
+        toSeconds: number
+      }> = []
+      for (const node of nodes) {
+        const owner = domainIdentityKey(node.identity)
+        if (
+          ![node.identity.instancePath, node.identity.objectId, node.identity.resultName, node.inputVersion].every(
+            (value) => typeof value === 'string' && value.length > 0
+          ) ||
+          !Number.isFinite(node.window.fromSeconds) ||
+          !Number.isFinite(node.window.toSeconds) ||
+          node.window.toSeconds <= node.window.fromSeconds
+        )
+          throw new Error('E_DOMAIN_INPUT: invalid identity, version or window ' + owner)
+        const context = node.cache
+        if (
+          !context ||
+          !context.units ||
+          !context.solverVersion ||
+          !(context.seed === null || Number.isSafeInteger(context.seed)) ||
+          !(context.stepSeconds === null || (Number.isFinite(context.stepSeconds) && context.stepSeconds > 0)) ||
+          !Array.isArray(context.assets) ||
+          context.assets.some((asset) => !asset.id || !asset.digest)
+        )
+          throw new Error('E_DOMAIN_INPUT: incomplete cache context ' + owner)
+        for (const claim of node.control) {
+          if (
+            !claim.objectId ||
+            !claim.channel ||
+            !['hard', 'soft'].includes(claim.mode) ||
+            !Number.isFinite(claim.fromSeconds) ||
+            !Number.isFinite(claim.toSeconds) ||
+            claim.toSeconds <= claim.fromSeconds
+          )
+            throw new Error('E_DOMAIN_CONTROL: invalid claim ' + owner)
+          if (claim.mode !== 'hard') continue
+          const conflict = claims.find(
+            (previous) =>
+              previous.scope === node.identity.instancePath &&
+              previous.owner !== owner &&
+              previous.objectId === claim.objectId &&
+              previous.channel === claim.channel &&
+              previous.fromSeconds < claim.toSeconds &&
+              claim.fromSeconds < previous.toSeconds
+          )
+          if (conflict)
+            throw new Error('E_DOMAIN_CONTROL: ' + claim.channel + ' writers ' + conflict.owner + ' and ' + owner)
+          claims.push({ scope: node.identity.instancePath, owner, ...claim })
+        }
+      }
+      const ordered: Array<{ node: ResolvedDomainNode; value: unknown; version: string }> = []
+      const resolved = new Map<string, unknown>()
+      const versions = new Map<string, string>()
+      const pending = new Map(nodes.map((node) => [domainIdentityKey(node.identity), node]))
+      if (pending.size !== nodes.length) throw new Error('E_DOMAIN_DUPLICATE: duplicate result identity')
+      while (pending.size) {
+        let progressed = false
+        for (const [key, node] of pending) {
+          if (node.dependencies.some((identity) => !resolved.has(domainIdentityKey(identity)))) continue
+          const dependencies = node.dependencies.map((identity) => resolved.get(domainIdentityKey(identity)))
+          const policy =
+            node.execution.level === 'L2'
+              ? [
+                  node.execution.level,
+                  node.execution.fps,
+                  node.execution.budgetMs,
+                  node.execution.maxTableBytes,
+                  node.execution.maxBytesPerFrame,
+                  node.execution.abortable === true,
+                  node.window
+                ]
+              : node.execution.level === 'L1'
+                ? [node.execution.level, node.execution.maxError, node.execution.error]
+                : [node.execution.level]
+          const version = JSON.stringify([
+            policy,
+            node.inputVersion,
+            node.cache,
+            node.dependencies.map((identity) => [
+              domainIdentityKey(identity),
+              versions.get(domainIdentityKey(identity))
+            ])
+          ])
+          currentVersions.set(key, version)
+          let value: unknown
+          if (node.execution.level === 'L0') {
+            if (
+              node.dependencies.some(
+                (identity) =>
+                  ordered.find((item) => domainIdentityKey(item.node.identity) === domainIdentityKey(identity))?.node
+                    .execution.level !== 'L0'
+              )
+            )
+              throw new Error('E_DOMAIN_STATIC_DEPENDENCY: static result depends on sampled result')
+            const execution = node.execution
+            value = await shared(key, version, () => execution.prepare(dependencies), execution.release)
+          } else if (node.execution.level === 'L2') {
+            const execution = node.execution
+            const label = node.identity.instancePath + '/' + node.identity.objectId + '/' + node.identity.resultName
+            if (
+              ![execution.fps, execution.budgetMs, execution.maxTableBytes, execution.maxBytesPerFrame].every(
+                (n) => Number.isFinite(n) && n > 0
+              )
+            )
+              throw new Error('E_DOMAIN_L2_BUDGET: ' + label)
+            if (
+              node.dependencies.some(
+                (identity) =>
+                  ordered.find((item) => domainIdentityKey(item.node.identity) === domainIdentityKey(identity))?.node
+                    .execution.level !== 'L0'
+              )
+            )
+              throw new Error('E_DOMAIN_STATIC_DEPENDENCY: baked result depends on sampled result')
+            value = await shared(key, version, async () => {
+              const started = now()
+              const controller = new AbortController()
+              let timedOut = false
+              let timer: ReturnType<typeof setTimeout> | undefined
+              let result: Awaited<ReturnType<typeof execution.bake>>
+              try {
+                const work = Promise.resolve().then(() => execution.bake(dependencies, controller.signal))
+                if (execution.abortable) {
+                  const deadline = new Promise<never>((_, reject) => {
+                    timer = setTimeout(() => {
+                      timedOut = true
+                      controller.abort()
+                      reject(new Error('E_DOMAIN_L2_TIMEOUT: ' + label + ' at prepare'))
+                    }, execution.budgetMs)
+                  })
+                  result = await Promise.race([work, deadline])
+                } else result = await work
+              } catch (error) {
+                if (timedOut) throw new Error('E_DOMAIN_L2_TIMEOUT: ' + label + ' at prepare', { cause: error })
+                throw error
+              } finally {
+                if (timer !== undefined) clearTimeout(timer)
+              }
+              const rows = result?.values
+              if (
+                result?.checkpoint &&
+                ![result.checkpoint.checkpointBytes, result.checkpoint.replaySteps, result.checkpoint.elapsedMs].every(
+                  (n) => Number.isFinite(n) && n >= 0
+                )
+              )
+                throw new Error('E_DOMAIN_CHECKPOINT_INPUT: invalid replay record for ' + label)
+              if (
+                !Array.isArray(rows) ||
+                rows.length === 0 ||
+                !Array.isArray(rows[0]) ||
+                rows[0].length === 0 ||
+                rows.length < Math.ceil((node.window.toSeconds - node.window.fromSeconds) * execution.fps)
+              )
+                throw new Error('E_DOMAIN_L2_NO_TABLE: ' + label + ' at prepare')
+              if (
+                rows.some(
+                  (row) => !Array.isArray(row) || row.length !== rows[0]!.length || row.some((n) => !Number.isFinite(n))
+                )
+              )
+                throw new Error('E_DOMAIN_L2_NO_TABLE: invalid table for ' + label)
+              if (
+                rows[0]!.length * BYTES_PER_VALUE > execution.maxBytesPerFrame ||
+                rows.length * rows[0]!.length * BYTES_PER_VALUE > execution.maxTableBytes
+              )
+                throw new Error('E_DOMAIN_L2_CAPACITY: ' + label + ' at prepare')
+              const baked = bakeBounded({
+                id: label,
+                values: rows.map((row) => [...row]),
+                maxBytesPerFrame: execution.maxBytesPerFrame,
+                maxTableBytes: execution.maxTableBytes
+              })
+              const elapsed = now() - started
+              if (!Number.isFinite(elapsed) || elapsed < 0 || elapsed > execution.budgetMs)
+                throw new Error('E_DOMAIN_L2_TIMEOUT: ' + label + ' at prepare')
+              return {
+                values: baked.values,
+                elapsedMs: elapsed,
+                tableBytes: baked.bytes,
+                ...(result.checkpoint ? { checkpoint: { ...result.checkpoint } } : {})
+              }
+            })
+          } else {
+            const { error, maxError } = node.execution
+            if (
+              !error ||
+              !Number.isFinite(error.bound) ||
+              error.bound < 0 ||
+              !Number.isFinite(maxError) ||
+              maxError < 0 ||
+              error.bound > maxError ||
+              !error.unit ||
+              !error.reference ||
+              !error.metric ||
+              !Number.isFinite(error.fromSeconds) ||
+              !Number.isFinite(error.toSeconds) ||
+              error.fromSeconds > node.window.fromSeconds ||
+              error.toSeconds < node.window.toSeconds
+            )
+              throw new Error(
+                'E_DOMAIN_ERROR_BOUND: ' +
+                  node.identity.instancePath +
+                  '/' +
+                  node.identity.objectId +
+                  '/' +
+                  node.identity.resultName +
+                  ' at prepare: requested bound cannot be established'
+              )
+          }
+          versions.set(key, version)
+          resolved.set(key, value)
+          ordered.push({ node, value, version })
+          pending.delete(key)
+          progressed = true
+        }
+        if (!progressed) throw new Error('E_DOMAIN_DEPENDENCY: missing or cyclic resolved dependency')
+      }
+      return {
+        records: ordered
+          .filter(({ node }) => node.execution.level === 'L2')
+          .map(({ node, value }) => {
+            const execution = node.execution as Extract<ResolvedDomainNode['execution'], { level: 'L2' }>
+            const baked = value as {
+              elapsedMs: number
+              tableBytes: number
+              checkpoint?: { checkpointBytes: number; replaySteps: number; elapsedMs: number }
+            }
+            const consumers = ordered
+              .filter(({ node: other }) =>
+                other.dependencies.some(
+                  (dependency) => domainIdentityKey(dependency) === domainIdentityKey(node.identity)
+                )
+              )
+              .map(({ node: other }) => other.identity)
+            return {
+              identity: node.identity,
+              inputVersion: node.inputVersion,
+              consumers,
+              level: 'L2' as const,
+              budgetMs: execution.budgetMs,
+              elapsedMs: baked.elapsedMs,
+              tableBytes: baked.tableBytes,
+              stage: 'prepare' as const,
+              ...(baked.checkpoint ? { checkpoint: { ...baked.checkpoint } } : {})
+            }
+          }),
+        readPrepared(identity: DomainResultIdentity): unknown {
+          const key = domainIdentityKey(identity)
+          const item = ordered.find(({ node }) => domainIdentityKey(node.identity) === key)
+          if (!item || item.node.execution.level !== 'L0')
+            throw new Error('E_DOMAIN_PREPARED: not a static result ' + key)
+          if (currentVersions.get(key) !== item.version) throw new Error('E_DOMAIN_STALE: ' + key)
+          return item.value
+        },
+        sample<T, U>(seconds: number, lockView: (values: readonly unknown[]) => T, draw: (view: T) => U): U {
+          if (ordered.some(({ node, version }) => currentVersions.get(domainIdentityKey(node.identity)) !== version))
+            throw new Error('E_DOMAIN_STALE: prepared result no longer matches current input')
+          if (
+            !Number.isFinite(seconds) ||
+            ordered.some(({ node }) => seconds < node.window.fromSeconds || seconds >= node.window.toSeconds)
+          )
+            throw new Error('E_DOMAIN_TIME: sample outside result window')
+          const sampled = new Map<string, unknown>()
+          const values = ordered.map(({ node, value }) => {
+            let result: unknown
+            if (node.execution.level === 'L1') {
+              try {
+                result = node.execution.query(
+                  seconds,
+                  node.dependencies.map((identity) => sampled.get(domainIdentityKey(identity)))
+                )
+              } catch (error) {
+                throw new Error(
+                  'E_DOMAIN_SAMPLE: ' +
+                    node.identity.instancePath +
+                    '/' +
+                    node.identity.objectId +
+                    '/' +
+                    node.identity.resultName +
+                    ' at ' +
+                    seconds +
+                    ': ' +
+                    String(error),
+                  { cause: error }
+                )
+              }
+            } else if (node.execution.level === 'L2') {
+              const frame = (seconds - node.window.fromSeconds) * node.execution.fps
+              if (!Number.isSafeInteger(frame)) throw new Error('E_DOMAIN_L2_SUBFRAME: ' + node.identity.instancePath)
+              const row = (value as { values: number[][] }).values[frame]
+              if (!row) throw new Error('E_DOMAIN_L2_NO_TABLE: missing frame for ' + node.identity.instancePath)
+              result = [...row]
+            } else result = value
+            sampled.set(domainIdentityKey(node.identity), result)
+            return result
+          })
+          return draw(lockView(values))
+        }
+      }
+    }
+  }
+}

@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
+import { createDomainMount } from '../../../packages/engine/compiler/src/domain-mount.ts'
 import assert from 'node:assert/strict'
 import { readFileSync, existsSync, statSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -71,6 +72,7 @@ test('适配器创建和绘制异常由宿主按实例、阶段和帧上报，�
           mounted.push(opts.scene)
         }
       },
+      __renderSdkDomainMount: { createDomainMount },
       __renderSdkPrimitives: { createPagePrimitives: () => ({ ns: {} }) },
       __renderSdkThreeAdapter: {
         installThreeRuntime: () => ({

@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import { install } from '../../../packages/engine/scene3d/src/vendor-entry.ts'
+import { createDomainMount } from '../../../packages/engine/compiler/src/domain-mount.ts'
 import { readFileSync } from 'node:fs'
 
 const sdk = install({ THREE: T })
@@ -74,14 +75,21 @@ test('泳馆只提交可序列化的镜头配置，统一采样指尖事件、�
     planarReflection: (spec: unknown) => passes.push(spec),
     shader: () => new T.ShaderMaterial()
   })
+  const domain = createDomainMount([
+    { instancePath: 'shot/test', declaredPath: 'shot/test', pointer: '/components/0/solve', solve: { level: 'L0' } }
+  ])
   const o = {
     ...host(),
+    domain,
     frames: 72,
     clock: clockAt(0, 72),
     entityGroup: (s: unknown) => groups.push(s),
     multisample: (n: number) => assert.equal(n, 4)
   }
   el.take = scene.direct(o, input)
+  assert.throws(() => el.take.setFrame(clockAt(0, 72)), /E_DOMAIN_NOT_READY/)
+  assert.equal(groups.length, 0)
+  await domain.prepare()
   assert.equal(groups.length, 1)
   assert.equal(groups[0].entities.length, input.cast.swimmers.length + input.cast.dives.length)
   assert.equal(passes.length, 1)

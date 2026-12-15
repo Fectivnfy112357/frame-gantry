@@ -5,6 +5,8 @@ import type { AssemblyDoc, ComponentManifest, InputSpec } from '@framegantry/sch
 import { checkInputs } from '@framegantry/registry'
 import type { AssemblyResolution } from '@framegantry/registry'
 import { checkSlotArm, checkSolveArm, checkStageArm, interpretAssembly } from '@framegantry/compiler'
+import { prepareDeclaredSolvers } from '../../../packages/engine/compiler/src/assembly.ts'
+import { waterTrack, rootSampleAt } from '../../../packages/engine/scene3d/src/motion.ts'
 
 function manifest(over: Partial<ComponentManifest> = {}): ComponentManifest {
   return {
@@ -132,6 +134,101 @@ test('UT 求解臂：L1 要误差界，L2 要预算，L0 不接受误差界/预�
   assert.equal(overspec[0]!.code, 'E_ASM_SOLVE_OVERSPEC')
 
   assert.deepEqual(checkSolveArm(node({ solve: { level: 'L1', errorBound: 0.1 } }), '/components/0'), [])
+})
+
+test('装配求解声明传给实际执行者，缺失或歧义报告候选结果', async () => {
+  const interpreted = interpretAssembly(
+    doc([
+      {
+        path: 'a',
+        component: { id: 'effect.pulse', version: '1.0.0' },
+        stage: 'dom',
+        solve: { level: 'L1', errorBound: 0.1 }
+      }
+    ]),
+    resolution([{ path: 'a', manifest: manifest() }])
+  )
+  let received = 0
+  const trajectory = waterTrack(
+    'object',
+    'body',
+    'ground',
+    [
+      { frame: 0, position: [0, 1, 0] },
+      { frame: 24, position: [0, 0, 0] }
+    ],
+    0,
+    24
+  )
+  const candidate = {
+    identity: { instancePath: 'a', objectId: 'object', resultName: 'height' },
+    cache: { seed: 0, units: 'm', stepSeconds: null, assets: [], solverVersion: 'test-v1' },
+    inputVersion: 'v1',
+    dependencies: [],
+    control: [],
+    window: { fromSeconds: 0, toSeconds: 1 },
+    execution: {
+      level: 'L1' as const,
+      error: { bound: 0.05, unit: 'm', reference: 'exact', metric: 'absolute', fromSeconds: 0, toSeconds: 1 },
+      maxError: 1,
+      query: (seconds: number) => {
+        received++
+        return rootSampleAt('object', seconds, trajectory.trajectoryAt, [0, 0, 0, 1]).position[1]
+      }
+    }
+  }
+  const prepared = await prepareDeclaredSolvers(interpreted.interpretation, [candidate])
+  assert.equal(
+    await prepared!.sample(
+      0.5,
+      (values) => values[0],
+      (value) => value
+    ),
+    0.5
+  )
+  assert.equal(received, 1)
+  const paired = interpretAssembly(
+    doc([
+      {
+        path: 'a',
+        component: { id: 'effect.pulse', version: '1.0.0' },
+        stage: 'dom',
+        solve: { level: 'L1', errorBound: 0.1 }
+      },
+      {
+        path: 'b',
+        component: { id: 'effect.pulse', version: '1.0.0' },
+        stage: 'dom',
+        solve: { level: 'L1', errorBound: 0.01 }
+      }
+    ]),
+    resolution([
+      { path: 'a', manifest: manifest() },
+      { path: 'b', manifest: manifest() }
+    ])
+  )
+  const upstream = { ...candidate, identity: { ...candidate.identity, instancePath: 'b' } }
+  await assert.rejects(
+    () =>
+      prepareDeclaredSolvers(paired.interpretation, [{ ...candidate, dependencies: [upstream.identity] }, upstream]),
+    /E_DOMAIN_ERROR_BOUND.*b/
+  )
+  await assert.rejects(() => prepareDeclaredSolvers(interpreted.interpretation, []), /E_DOMAIN_OUTPUT.*a.*candidates/)
+  await assert.rejects(
+    () =>
+      prepareDeclaredSolvers(interpreted.interpretation, [
+        candidate,
+        { ...candidate, identity: { ...candidate.identity, resultName: 'width' } }
+      ]),
+    /E_DOMAIN_OUTPUT.*height.*width/
+  )
+  await assert.rejects(
+    () =>
+      prepareDeclaredSolvers(interpreted.interpretation, [
+        { ...candidate, execution: { ...candidate.execution, error: { ...candidate.execution.error, bound: 0.2 } } }
+      ]),
+    /E_DOMAIN_ERROR_BOUND/
+  )
 })
 
 test('SIL-QC-01 静默失败被拦住：超预算不降级、错阶段不换臂、未知槽位不吞掉', () => {

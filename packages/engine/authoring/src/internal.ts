@@ -9,6 +9,8 @@ export { anchorRoute, type AnchorRouteInput } from './geometry/anchor-route.ts'
 export { composeFigure, type IllustrationDesign } from './figure/illustration.ts'
 export { pathAtPhase } from './geometry/spline.ts'
 export { containPanel } from './geometry/relative-panel.ts'
+export { createDomainScheduler } from './levels.ts'
+export type { ResolvedDomainNode, DomainResultIdentity } from './levels.ts'
 export { resolveScale } from './motion/scale.ts'
 export type { ScaleDeclaration, ScaleSolution } from './motion/scale.ts'
 export {

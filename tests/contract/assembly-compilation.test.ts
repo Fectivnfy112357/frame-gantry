@@ -37,6 +37,23 @@ async function compileInto(name: string, d: AssemblyDoc) {
   })
 }
 
+test('CT 显式求解声明传入宿主，挂载后检查实际候选', async () => {
+  const input = doc({
+    components: [
+      {
+        path: 'pulse',
+        component: { id: 'effect.pulse', version: '1.0.0' },
+        stage: 'dom',
+        solve: { level: 'L1', errorBound: 0.1 }
+      }
+    ]
+  })
+  const compiled = await compileInto('solver-unbound', input)
+  const html = readFileSync(compiled.artifact.entry, 'utf8')
+  assert.match(html, /SOLVE_REQUIREMENTS.*pulse.*L1/)
+  assert.match(html, /domain-mount\.min\.js/)
+})
+
 test('CT 候选编译链：凭据封存可复算，篡改 bundle 后在接纳处拒绝且不出帧', async () => {
   const compiled = await compileInto('ct01', doc())
   const credential = readCaptureCredential(compiled.artifact)
