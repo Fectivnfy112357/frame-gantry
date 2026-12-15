@@ -362,6 +362,7 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
     string,
     { version: string; value: unknown; release?: (value: unknown) => void | Promise<void> }
   >()
+  const retired: Array<{ value: unknown; release: (value: unknown) => void | Promise<void> }> = []
   let disposed = false
   const currentVersions = new Map<string, string>()
   const inFlight = new Map<string, { version: string; promise: Promise<unknown> }>()
@@ -382,6 +383,9 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
           await release?.(value)
           throw new Error('E_DOMAIN_STALE: ' + key)
         }
+        const previous = cache.get(key)
+        if (previous?.release && !Object.is(previous.value, value))
+          retired.push({ value: previous.value, release: previous.release })
         cache.set(key, { version, value, ...(release ? { release } : {}) })
         return value
       })
@@ -392,14 +396,30 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
       if (inFlight.get(key)?.promise === promise) inFlight.delete(key)
     }
   }
+  async function releaseRetired() {
+    const pending = retired.splice(0).reverse()
+    const live = new Set([...cache.values()].map((entry) => entry.value))
+    // 先解除依赖者，再释放来源；直到宿主提交新绑定前不能释放旧结果。
+    const errors: unknown[] = []
+    for (const item of pending) {
+      if (live.has(item.value)) continue
+      try {
+        await item.release(item.value)
+      } catch (error) {
+        errors.push(error)
+      }
+    }
+    if (errors.length) throw new AggregateError(errors, 'E_DOMAIN_RELEASE: result retirement failed')
+  }
   return {
+    releaseRetired,
     async dispose() {
       if (disposed) return
       disposed = true
       currentVersions.clear()
-      const held = [...cache.values()]
+      for (const item of cache.values()) if (item.release) retired.push({ value: item.value, release: item.release })
       cache.clear()
-      for (const item of held) await item.release?.(item.value)
+      await releaseRetired()
     },
     async prepare(nodes: readonly ResolvedDomainNode[]) {
       if (disposed) throw new Error('E_DOMAIN_STALE: scheduler disposed')
@@ -692,6 +712,9 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
             }
           }),
         identities: ordered.map(({ node }) => node.identity),
+        versionOf(identity: DomainResultIdentity) {
+          return versions.get(domainIdentityKey(identity))
+        },
         readPrepared(identity: DomainResultIdentity): unknown {
           const key = domainIdentityKey(identity)
           const item = ordered.find(({ node }) => domainIdentityKey(node.identity) === key)

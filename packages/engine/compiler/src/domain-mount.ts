@@ -4,8 +4,7 @@ import { prepareDeclaredSolvers, type SolverInterpretation } from './domain-solv
 import { resolveDomainBindings, type Producer, type Consumer } from './bindings.ts'
 
 export function createDomainMount(solveRequirements: SolverInterpretation['solveRequirements']) {
-  const candidates: ResolvedDomainNode[] = []
-  const consumers: Array<{ node: ResolvedDomainNode; consume: (value: unknown) => void }> = []
+  let consumers: Array<{ node: ResolvedDomainNode; consume: (value: unknown) => void }> = []
   const dynamic: Array<{ node: ResolvedDomainNode; consume: (value: unknown) => void; index: number }> = []
   const publicOutputs: Producer[] = []
   const bindings: Consumer[] = []
@@ -13,17 +12,92 @@ export function createDomainMount(solveRequirements: SolverInterpretation['solve
   const scheduler = createDomainScheduler()
   let disposed = false
   let started = false
+  let preparing = false
+  const delivered = new Map<string, string>()
   let prepared: Awaited<ReturnType<typeof prepareDeclaredSolvers>> | undefined
   const key = (identity: ResolvedDomainNode['identity']) =>
     JSON.stringify([identity.instancePath, identity.objectId, identity.resultName])
   function add(candidate: ResolvedDomainNode, consume: (value: unknown) => void) {
     if (started || disposed) throw new Error('E_DOMAIN_MOUNT: already preparing or disposed')
-    candidates.push(candidate)
     consumers.push({ node: candidate, consume })
   }
   function publish(producer: Producer) {
     if (started || disposed) throw new Error('E_DOMAIN_MOUNT: already preparing or disposed')
     publicOutputs.push(producer)
+  }
+  async function prepareSnapshot(items: typeof consumers) {
+    preparing = true
+    // 新版等待或失败期间，不能让旧结果再次进入绘制。
+    prepared = undefined
+    resolved = undefined
+    try {
+      let nextBindings: ReturnType<typeof resolveDomainBindings>
+      let next: Awaited<ReturnType<typeof prepareDeclaredSolvers>>
+      try {
+        nextBindings = resolveDomainBindings(publicOutputs, bindings)
+        next = await prepareDeclaredSolvers(
+          { solveRequirements },
+          items.map(({ node }) => node),
+          scheduler
+        )
+      } catch (error) {
+        if (error instanceof RefuseError) throw Object.assign(error, { code: error.reason })
+        if (!(error instanceof Error) || !error.message.startsWith('E_DOMAIN_')) throw error
+        const [reason, ...detail] = error.message.split(':')
+        throw Object.assign(
+          new RefuseError(reason!, {
+            what: detail.join(':'),
+            why: '挂载时无法建立可用的领域结果',
+            alternatives: ['核对来源、活动区间和求解要求']
+          }),
+          { code: reason, cause: error }
+        )
+      }
+      if (disposed) throw new Error('E_DOMAIN_STALE: mount disposed')
+      const staticConsumers = items.filter(({ node }) => node.execution.level === 'L0')
+      const changed = staticConsumers.filter(
+        ({ node }) => delivered.get(key(node.identity)) !== next.versionOf(node.identity)
+      )
+      const values = changed.map(({ node }) => next.readPrepared(node.identity))
+      for (const [i, { consume }] of changed.entries()) consume(values[i])
+      await scheduler.releaseRetired()
+      if (disposed) throw new Error('E_DOMAIN_STALE: mount disposed')
+      const positions = new Map(next.identities.map((id, i) => [key(id), i]))
+      dynamic.length = 0
+      for (const item of items) {
+        if (item.node.execution.level !== 'L0')
+          dynamic.push({ ...item, index: positions.get(key(item.node.identity))! })
+        else delivered.set(key(item.node.identity), next.versionOf(item.node.identity)!)
+      }
+      consumers = items
+      prepared = next
+      resolved = nextBindings
+      return next
+    } finally {
+      preparing = false
+    }
+  }
+  /** 由宿主切换已登记结果的输入快照。引用拓扑或实例窗口变化走重新装配。 */
+  function revise(replacements: readonly ResolvedDomainNode[]) {
+    if (!started || preparing || disposed) throw new Error('E_DOMAIN_MOUNT: cannot revise now')
+    const patches = new Map(replacements.map((node) => [key(node.identity), node]))
+    if (patches.size !== replacements.length) throw new Error('E_DOMAIN_DUPLICATE: revision patches')
+    const next = consumers.map((existing) => {
+      const id = key(existing.node.identity)
+      const node = patches.get(id)
+      if (!node) return existing
+      patches.delete(id)
+      if (
+        existing.node.window.fromSeconds !== node.window.fromSeconds ||
+        existing.node.window.toSeconds !== node.window.toSeconds ||
+        existing.node.execution.level !== node.execution.level ||
+        JSON.stringify(existing.node.dependencies.map(key)) !== JSON.stringify(node.dependencies.map(key))
+      )
+        throw new Error('E_DOMAIN_REBIND: revision must reassemble changed topology ' + id)
+      return { node, consume: existing.consume }
+    })
+    if (patches.size) throw new Error('E_DOMAIN_MISSING: cannot revise an undeclared result')
+    return prepareSnapshot(next)
   }
   return {
     add,
@@ -33,6 +107,10 @@ export function createDomainMount(solveRequirements: SolverInterpretation['solve
         if (path !== instancePath) throw new Error('E_DOMAIN_SCOPE: ' + instancePath + ' cannot register for ' + path)
       }
       return Object.freeze({
+        revise(replacements: readonly ResolvedDomainNode[]) {
+          for (const node of replacements) requireOwner(node.identity.instancePath)
+          return revise(replacements)
+        },
         add(candidate: ResolvedDomainNode, consume: (value: unknown) => void) {
           requireOwner(candidate.identity.instancePath)
           for (const dep of candidate.dependencies) requireOwner(dep.instancePath)
@@ -87,42 +165,16 @@ export function createDomainMount(solveRequirements: SolverInterpretation['solve
       disposed = true
       resolved = undefined
       prepared = undefined
-      consumers.length = dynamic.length = candidates.length = publicOutputs.length = bindings.length = 0
+      consumers.length = dynamic.length = publicOutputs.length = bindings.length = 0
+      delivered.clear()
       await scheduler.dispose()
     },
-    async prepare() {
+    prepare() {
       if (started || disposed) throw new Error('E_DOMAIN_MOUNT: already preparing or disposed')
       started = true
-      let nextBindings: ReturnType<typeof resolveDomainBindings>
-      let next: Awaited<ReturnType<typeof prepareDeclaredSolvers>>
-      try {
-        nextBindings = resolveDomainBindings(publicOutputs, bindings)
-        next = await prepareDeclaredSolvers({ solveRequirements }, candidates, scheduler)
-      } catch (error) {
-        if (error instanceof RefuseError) throw Object.assign(error, { code: error.reason })
-        if (!(error instanceof Error) || !error.message.startsWith('E_DOMAIN_')) throw error
-        const [reason, ...detail] = error.message.split(':')
-        throw Object.assign(
-          new RefuseError(reason!, {
-            what: detail.join(':'),
-            why: '挂载时无法建立可用的领域结果',
-            alternatives: ['核对来源、活动区间和求解要求']
-          }),
-          { code: reason, cause: error }
-        )
-      }
-      if (disposed) throw new Error('E_DOMAIN_STALE: mount disposed')
-      const staticConsumers = consumers.filter(({ node }) => node.execution.level === 'L0')
-      const values = staticConsumers.map(({ node }) => next.readPrepared(node.identity))
-      staticConsumers.forEach(({ consume }, i) => consume(values[i]))
-      const positions = new Map(next.identities.map((id, i) => [key(id), i]))
-      for (const item of consumers)
-        if (item.node.execution.level !== 'L0')
-          dynamic.push({ ...item, index: positions.get(key(item.node.identity))! })
-      prepared = next
-      resolved = nextBindings
-      return next
+      return prepareSnapshot(consumers)
     },
+    revise,
     sample(seconds: number) {
       if (!prepared) throw new Error('E_DOMAIN_NOT_READY: mount not prepared')
       resolved!.beginSample()

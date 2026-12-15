@@ -1,3 +1,4 @@
+import type { ResolvedDomainNode } from '@framegantry/authoring/internal'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createDomainMount } from '../../../packages/engine/compiler/src/domain-mount.ts'
@@ -340,7 +341,7 @@ test('实例挂载只取得自己的登记能力，不取得宿主的读写和�
     dependencies: [],
     sample: () => value
   }
-  assert.deepEqual(Object.keys(port).sort(), ['add', 'publish'])
+  assert.deepEqual(Object.keys(port).sort(), ['add', 'publish', 'revise'])
   assert.ok(Object.isFrozen(port))
   assert.throws(() => host.forInstance('other').add(node, () => {}), /E_DOMAIN_SCOPE/)
   assert.throws(() => host.forInstance('other').publish(producer), /E_DOMAIN_SCOPE/)
@@ -355,4 +356,79 @@ test('实例挂载只取得自己的登记能力，不取得宿主的读写和�
   assert.deepEqual(host.read('hud', 'label', 0), value)
   assert.throws(() => host.read('other', 'label', 0), { code: 'E_DOMAIN_MISSING' })
   assert.throws(() => port.publish(producer), /E_DOMAIN_MOUNT/)
+})
+
+test('挂载宿主更新输入时只重建受影响依赖，旧版本未交付前不开放采样', async () => {
+  const host = createDomainMount([])
+  const window = { fromSeconds: 0, toSeconds: 1 }
+  const trace: string[] = []
+  function staticNode(
+    resultName: string,
+    value: number,
+    dependencies: ResolvedDomainNode['dependencies'] = []
+  ): ResolvedDomainNode {
+    return {
+      identity: { ...identity, resultName },
+      cache: context,
+      inputVersion: String(value),
+      dependencies,
+      control: [],
+      window,
+      execution: {
+        level: 'L0',
+        prepare(inputs) {
+          trace.push('prepare ' + resultName + ':' + value)
+          return { value: value + ((inputs[0] as { value: number } | undefined)?.value ?? 0) }
+        },
+        release() {
+          trace.push('release ' + resultName + ':' + value)
+        }
+      }
+    }
+  }
+  const geometry = staticNode('geometry', 10)
+  const input = staticNode('input', 3)
+  const dependent = staticNode('dependent', 1, [input.identity])
+  let shown = 0
+  host.add(geometry, () => {
+    trace.push('show geometry')
+  })
+  host.add(input, () => {})
+  host.add(dependent, (value) => {
+    shown = (value as { value: number }).value
+    trace.push('show ' + shown)
+  })
+  await host.prepare()
+  assert.equal(shown, 4)
+  trace.length = 0
+  const next = staticNode('input', 8)
+  assert.throws(() => host.forInstance('other').revise([next]), /E_DOMAIN_SCOPE/)
+  const pending = host.forInstance('shot').revise([next])
+  assert.throws(() => host.sample(0), /E_DOMAIN_NOT_READY/)
+  await pending
+  host.sample(0)
+  assert.equal(shown, 9)
+  assert.deepEqual(trace, [
+    'prepare input:8',
+    'prepare dependent:1',
+    'show 9',
+    'release dependent:1',
+    'release input:3'
+  ])
+  const invalid = {
+    ...next,
+    inputVersion: 'invalid',
+    execution: {
+      level: 'L0' as const,
+      prepare() {
+        throw new Error('asset rejected')
+      }
+    }
+  }
+  await assert.rejects(() => host.revise([invalid]), /asset rejected/)
+  assert.throws(() => host.sample(0), /E_DOMAIN_NOT_READY/)
+  await host.revise([next])
+  host.sample(0)
+  assert.equal(shown, 9)
+  await host.dispose()
 })
