@@ -1539,6 +1539,24 @@
           ]
         },
         {
+          "name": "innerRadius",
+          "type": "number",
+          "required": false,
+          "range": [
+            0,
+            0.48
+          ]
+        },
+        {
+          "name": "outerScale",
+          "type": "number",
+          "required": false,
+          "range": [
+            0.3,
+            2.5
+          ]
+        },
+        {
           "name": "densityBias",
           "type": "number",
           "required": false,

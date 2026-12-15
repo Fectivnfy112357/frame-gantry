@@ -238,6 +238,7 @@ Pixi 使用 `await opts.pixi.vectorLayer(spec)`，three 使用 `await opts.vecto
 同组件顶层的 `centerX/centerY`、`supportRadius`、`lightAngle/lightAltitude` 由所有组共享。
 `surfaceTilt` 是绕画幅横轴的正交倾角（−50° 到 50°）；`surfaceCrown` 是圆面拱度（−0.6 到 0.6，默认 0）。
 `support: "ellipse"` 绘制承托面；不绘制承托面时也可保留这套局部坐标。
+螺旋可用 `innerRadius`（小于 `radius`）限定环带，`outerScale` 指定外环相对内环的部件尺度（0.3 到 2.5）；随半径插值，可分别声明内区和外环，环形分布不支持这两个参数。
 组内不能覆写中心、倾角、画幅纵横比、灯光或平面叠放顺序；遮挡由原栅格按同一屏幕位置的采样深度计算。
 精确同深时按稳定组 ID 和组内身份处理。这里只支持单轴压缩、连续圆面及其向外切线延伸，不是透视三维建模。
 旧式 `depthOrder` / `occlusion` 仍属于平面模式；共享模式不使用局部画家顺序阴影。同组深度不影响其他组件。

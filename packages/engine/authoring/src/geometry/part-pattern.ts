@@ -118,6 +118,11 @@ export function solvePartPattern(
   if (distribution === 'ring' && slots.densityBias !== undefined)
     reject('densityBias', 'only spiral has a radial density law')
   const densityBias = get('densityBias', 0, -0.8, 0.8)
+  for (const field of ['innerRadius', 'outerScale'])
+    if (distribution === 'ring' && slots[field] !== undefined) reject(field, 'only spiral has a radial interval')
+  const inner = get('innerRadius', 0, 0, 0.48) * size
+  if (slots.innerRadius !== undefined && inner >= radius) reject('innerRadius', 'must be smaller than radius')
+  const outerScale = get('outerScale', 1, 0.3, 2.5)
   const stripe = get('band', finish === 'flat' ? 0.14 : 0, 0, 0.48)
   // Solve once in local space. The same contour and localized surface band share one axis.
   const pieces: RibbonScene['pieces'][number][] = [
@@ -158,13 +163,22 @@ export function solvePartPattern(
     const id = 'part-' + i
     const stream = variation ? rngStream(viewport.seed!, 'part-pattern:' + id) : null
     const d = (slot: number) => (stream ? (stream.at(slot) * 2 - 1) * variation : 0)
-    const sx = 1 + 0.23 * d(0),
-      sy = 1 + 0.25 * d(1)
+    const area = ((i + 0.5) / count) ** (1 + densityBias)
+    const fromCenter =
+      distribution === 'spiral'
+        ? inner
+          ? Math.sqrt(inner * inner + (radius * radius - inner * inner) * area)
+          : radius * ((i + 0.5) / count) ** (0.5 * (1 + densityBias))
+        : radius
+    const progress = radius > inner ? (fromCenter - inner) / (radius - inner) : 0
+    const scale = 1 + progress * (outerScale - 1)
+    const sx = (1 + 0.23 * d(0)) * scale,
+      sy = (1 + 0.25 * d(1)) * scale
     const positionAngle = azimuth + i * step + d(2) * Math.min(step, 1) * 0.51
     // Equal area per radial band; the angle increment and density are caller-controlled, not a species rule.
-    const r =
-      (distribution === 'spiral' ? radius * ((i + 0.5) / count) ** (0.5 * (1 + densityBias)) : radius) *
-      (1 + 0.12 * d(3))
+    const r = inner
+      ? Math.max(inner, Math.min(radius, fromCenter + (fromCenter - inner) * 0.12 * d(3)))
+      : fromCenter * (1 + 0.12 * d(3))
     const root = { x: origin.x + Math.cos(positionAngle) * r, y: origin.y + Math.sin(positionAngle) * r * aspect }
     const angle =
       (orientation === 'fixed' ? azimuth : positionAngle + (orientation === 'tangent' ? Math.PI / 2 : 0)) +

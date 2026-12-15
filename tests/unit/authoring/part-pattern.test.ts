@@ -122,3 +122,21 @@ test('圆帽保留肩截面并解析生成端部；承托连续、密度改变�
     r.slice(1).reduce((n, part) => n + Math.hypot(part.root.x - 100, (part.root.y - 50) / 0.8), 0) / 32
   assert.ok(mean(inward) + 4 < mean(outward))
 })
+
+test('annular spiral applies bounds and radial sizing without moving earlier layout identities', () => {
+  const slots = { count: 20, radius: 0.32, innerRadius: 0.2, distribution: 'spiral', outerScale: 2, finish: 'relief' }
+  const result = solvePartPattern(slots, viewport)
+  const original = solvePartPattern({ ...slots, outerScale: 1 }, viewport)
+  assert.deepEqual(
+    result.map((p) => [p.id, p.root]),
+    original.map((p) => [p.id, p.root])
+  )
+  for (const [i, p] of result.entries()) {
+    const r = Math.hypot(p.root.x - 200, p.root.y - 150)
+    assert.ok(r > 60 && r < 96)
+    assert.ok(Math.abs((r * r - 60 * 60) / (96 * 96 - 60 * 60) - (i + 0.5) / 20) < 1e-10)
+    assert.ok(Math.abs(p.relief!.length / original[i]!.relief!.length - (1 + (r - 60) / 36)) < 1e-10)
+  }
+  assert.throws(() => solvePartPattern({ ...slots, distribution: 'ring' }, viewport), { path: '/slots/innerRadius' })
+  assert.throws(() => solvePartPattern({ ...slots, innerRadius: 0.4 }, viewport), { path: '/slots/innerRadius' })
+})
