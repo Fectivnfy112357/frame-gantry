@@ -1,0 +1,102 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { resolveDomainBindings } from '../../packages/engine/compiler/src/bindings.ts'
+
+const ref = { instancePath: 'shot/actor', objectId: 'actor', resultName: 'screen' }
+const producer = {
+  ref,
+  kind: 'screenProjection' as const,
+  space: 'screen' as const,
+  window: { fromSeconds: 1, toSeconds: 3 },
+  dependencies: [],
+  sample: (seconds: number) => ({
+    objectId: 'actor',
+    resultName: 'screen',
+    viewId: 'main',
+    seconds,
+    point: [10, 20] as [number, number],
+    edgeDirection: null,
+    viewport: { width: 100, height: 100 },
+    depth: 2,
+    clip: 'inside' as const,
+    visibility: { kind: 'unknown' as const, reason: 'no-occluder-set' as const }
+  })
+}
+const consumer = {
+  instancePath: 'hud',
+  name: 'label',
+  ref,
+  kind: 'screenProjection' as const,
+  space: 'screen' as const,
+  window: { fromSeconds: 1, toSeconds: 3 },
+  required: true
+}
+
+test('跨实例引用按三段身份读取同秒只读输出，缺失与类型不符各自拒绝', () => {
+  const bindings = resolveDomainBindings([producer], [consumer])
+  const value = bindings.read('hud', 'label', 1.5)
+  assert.ok(value && 'seconds' in value)
+  assert.equal(value.seconds, 1.5)
+  assert.deepEqual(value.point, [10, 20])
+  assert.throws(() => bindings.read('hud', 'label', 3), /E_DOMAIN_TIME.*hud.*shot/)
+  assert.throws(() => resolveDomainBindings([], [consumer]), /E_DOMAIN_MISSING.*hud.*shot/)
+  assert.throws(
+    () => resolveDomainBindings([{ ...producer, kind: 'attachPoint', space: 'local' }], [consumer]),
+    /E_DOMAIN_KIND.*hud.*shot/
+  )
+  assert.throws(() => resolveDomainBindings([producer, producer], [consumer]), /E_DOMAIN_DUPLICATE.*shot/)
+})
+
+test('活动窗口不足、循环、未命中与资源失败不能混为一谈', () => {
+  assert.throws(
+    () => resolveDomainBindings([{ ...producer, window: { fromSeconds: 1.5, toSeconds: 3 } }], [consumer]),
+    /E_DOMAIN_TIME.*hud.*shot/
+  )
+  const other = { instancePath: 'shot/other', objectId: 'other', resultName: 'screen' }
+  assert.throws(
+    () =>
+      resolveDomainBindings(
+        [
+          { ...producer, dependencies: [other] },
+          { ...producer, ref: other, dependencies: [ref] }
+        ],
+        [consumer]
+      ),
+    /E_DOMAIN_CYCLE.*actor.*other/
+  )
+  const optional = resolveDomainBindings([], [{ ...consumer, required: false }])
+  assert.equal(optional.read('hud', 'label', 1.5), null)
+  const failed = resolveDomainBindings(
+    [
+      {
+        ...producer,
+        sample: () => {
+          throw new Error('asset failed')
+        }
+      }
+    ],
+    [consumer]
+  )
+  assert.throws(() => failed.read('hud', 'label', 1.5), /asset failed/)
+  const value = resolveDomainBindings([producer], [consumer]).read('hud', 'label', 1.5)
+  assert.ok(Object.isFrozen(value))
+  assert.ok(value && 'point' in value && Object.isFrozen(value.point))
+})
+
+test('结果身份、采样秒与声明空间必须匹配，不接收旧帧或错误身份', () => {
+  const stale = resolveDomainBindings([{ ...producer, sample: () => producer.sample(1) }], [consumer])
+  assert.throws(() => stale.read('hud', 'label', 1.5), /E_DOMAIN_IDENTITY/)
+  const wrong = resolveDomainBindings(
+    [{ ...producer, sample: (s) => ({ ...producer.sample(s), objectId: 'other' }) }],
+    [consumer]
+  )
+  assert.throws(() => wrong.read('hud', 'label', 1.5), /E_DOMAIN_IDENTITY/)
+  assert.throws(
+    () => resolveDomainBindings([{ ...producer, space: 'local' }], [{ ...consumer, space: 'local' }]),
+    /E_DOMAIN_KIND/
+  )
+  assert.throws(
+    () => resolveDomainBindings([{ ...producer, window: { fromSeconds: NaN, toSeconds: 3 } }], [consumer]),
+    /E_DOMAIN_TIME/
+  )
+})
