@@ -66,6 +66,11 @@ test('活动窗口不足、循环、未命中与资源失败不能混为一谈',
   )
   const optional = resolveDomainBindings([], [{ ...consumer, required: false }])
   assert.equal(optional.read('hud', 'label', 1.5), null)
+  assert.throws(() => optional.read('hud', 'label', NaN), /E_DOMAIN_TIME/)
+  assert.throws(
+    () => resolveDomainBindings([{ ...producer, kind: 'domainContact' as never }], [consumer]),
+    /E_DOMAIN_KIND/
+  )
   const failed = resolveDomainBindings(
     [
       {

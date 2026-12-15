@@ -36,6 +36,7 @@ export function resolveDomainBindings(producers: readonly Producer[], consumers:
   for (const source of producers) {
     const id = key(source.ref)
     if (
+      !['screenProjection', 'attachPoint'].includes(source.kind) ||
       (source.kind === 'screenProjection' && source.space !== 'screen') ||
       (source.kind === 'attachPoint' && source.space !== 'local')
     )
@@ -91,12 +92,9 @@ export function resolveDomainBindings(producers: readonly Producer[], consumers:
     ): Readonly<ScreenProjection> | Readonly<AttachPoint> | null {
       const item = selected.get(JSON.stringify([instancePath, name]))
       if (!item) throw new Error('E_DOMAIN_MISSING: consumer ' + instancePath + '/' + name)
+      if (!Number.isFinite(seconds)) throw new Error('E_DOMAIN_TIME: ' + instancePath + '/' + name)
       if (!item.source) return null
-      if (
-        !Number.isFinite(seconds) ||
-        seconds < item.consumer.window.fromSeconds ||
-        seconds >= item.consumer.window.toSeconds
-      )
+      if (seconds < item.consumer.window.fromSeconds || seconds >= item.consumer.window.toSeconds)
         throw new Error('E_DOMAIN_TIME: ' + instancePath + '/' + name + ' -> ' + key(item.source.ref))
       const raw = item.source.sample(seconds)
       const result =
