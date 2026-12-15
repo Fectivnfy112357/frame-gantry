@@ -1,5 +1,6 @@
 import { depthFragments, DEPTH_CONTACT_RADIUS } from './depth-fragments.ts'
 import { prepareRelief, type Relief } from './relief.ts'
+import { prepareCoats, type Coat } from './coats.ts'
 import { parseHex } from './color.ts'
 import { bytesOf, createImage, RasterError, type RasterImage } from './image.ts'
 import { COVERAGE_BYTE_LIMIT, coveragePeakBytes } from './polygon.ts'
@@ -22,6 +23,7 @@ export interface MaterialLayer {
   /** 在材质包围盒内从中心到椭圆边缘插值。 */
   gradient?: 'linear' | 'radial'
   relief?: Relief
+  coats?: readonly Coat[]
   /** Internal projected material frame, produced by a single authoring surface for all layers. */
   projection?: (
     x: number,
@@ -212,6 +214,8 @@ function prepare(scene: MaterialScene, layerId?: string) {
     const opacity = layer.opacity ?? 1
     if (!(opacity >= 0 && opacity <= 1)) throw new RasterError('E_RASTER_MATERIAL', 'opacity must fit within [0, 1]')
     const relief = layer.relief && prepareRelief(layer.relief)
+    if (layer.coats !== undefined && !relief)
+      throw new RasterError('E_RASTER_MATERIAL', 'coats require relief coordinates')
     if (layer.relief && !relief) throw new RasterError('E_RASTER_MATERIAL', 'invalid relief frame or optical inputs')
     const light = layer.light
     if (
@@ -251,6 +255,7 @@ function prepare(scene: MaterialScene, layerId?: string) {
       caster,
       parent,
       colors: layer.colors.map(parseHex),
+      coats: layer.coats === undefined ? undefined : prepareCoats(layer.coats),
       direction: axis(layer.direction ?? [0, 1]),
       relief,
       lightAxis: light ? axis(light.direction) : undefined,
@@ -369,8 +374,12 @@ function paint(
           : 1
       const at = sample * 4
       for (const [c, channel] of (['r', 'g', 'b'] as const).entries()) {
+        rgb[c] = low[channel] + (high[channel] - low[channel]) * t
+      }
+      if (local && entry.coats) entry.coats(rgb, local.u, local.v)
+      for (let c = 0; c < 3; c++) {
         const shift = light ? light.from[c]! + (light.to[c]! - light.from[c]!) * lightT : 0
-        const value = clamp((low[channel] + (high[channel] - low[channel]) * t + shift) * (local?.shade ?? 1), 255)
+        const value = clamp((rgb[c]! + shift) * (local?.shade ?? 1), 255)
         rgb[c] = value * shade * facing
         if (!fragments) buffer[at + c] = rgb[c]! * sourceAlpha + buffer[at + c]! * (1 - sourceAlpha)
       }

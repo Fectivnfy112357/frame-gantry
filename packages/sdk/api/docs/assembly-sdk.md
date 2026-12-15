@@ -233,10 +233,26 @@ Pixi 使用 `await opts.pixi.vectorLayer(spec)`，three 使用 `await opts.vecto
 
 `progression` 按顺序给出 2–8 个等距样本。每项可设相对 `length` 和 `width`（0.2–2，默认 1）、叠加偏角 `turn`（−90° 到 90°，默认 0）。整圈在末项和首项之间也做线性插值。开弧首末实例取两端值，单实例取中点。螺旋不接受上述两项。
 
-只在 `finish: "relief"` 下可设以下两项。
+`spine` 控制从根到肩的横向弯曲。例如 `[0,0.1,-0.05,0.04]`。给出 2–8 个等距偏移，第一项为 0，范围为 −0.5 到 0.5，单位为实例缩放前的主体长度（扣除圆帽）。各段使用单调 Hermite 插值。横移量随实例宽度一起缩放。不能同时设置 `bend`。这条轴沿纵向单调前进，不能回折或形成闭环。
+
+只在 `finish: "relief"` 下可设以下三项。
 
 - `reliefStrength` 在 0–1 之间插值，0 关闭局部浮雕明暗，1 为默认值。曲面照明、透射和遮挡单独计算。
 - `marks` 接收 1–8 条纹带。例如 `[{"start":0.1,"end":0.9,"from":-0.4,"to":0.3,"width":0.2,"gain":0.15}]`。沿轴的起止范围满足 0 ≤ start < end ≤ 1，横向中心从 from 过渡到 to，两者均在 −1 到 1 之间。width 是相对当前截面半宽的比例，范围 (0,1]。gain 在 −1 到 1 之间，负值压暗，正值提亮。纹带沿截面中心变化，两端渐隐，不移动轮廓或改变透明度。
+
+- `coats` 接收 1–6 层局部颜色。每层必填 `material`，可取 primary、secondary、positive、warning、neutral。可选 `blend` 为 mix（默认）、multiply 或 screen，可选 `opacity` 为 0–1，默认 1。可选 `along` 从根到末截面，`across` 从横坐标 −1 到 1，各为 2–8 个等距线性插值的权重，范围 0–1，省略时全为 1。两者乘以 opacity 和主题色透明度，得到混合权重。按声明顺序将底色向目标色、正片叠底或滤色结果插值，之后再计算光照和透射。只改变基底颜色，覆盖率、深度和附着保持不变。
+
+例如给弯曲部件的中段加一条浅色反光带。
+
+```json
+{
+  "finish": "relief",
+  "spine": [0, 0.1, -0.05, 0.04],
+  "coats": [
+    {"material": "warning", "blend": "screen", "along": [0, 0.8, 0], "across": [0, 1, 0, 0]}
+  ]
+}
+```
 
 ### 一组部件共用可倾斜的曲面
 
@@ -244,6 +260,12 @@ Pixi 使用 `await opts.pixi.vectorLayer(spec)`，three 使用 `await opts.vecto
 组对象需要唯一的 `id`（小写字母起头，后续可用小写字母、数字或短横线，最多 32 个字符）。
 组内继续声明 `count/distribution/orientation`、形状、材料、圆端与变体等部件选项；未知字段拒绝挂载。
 `visible: false` 只隐藏该组，别组的几何、种子及位置不变。
+
+可在 `surfaceGroups` 同级声明 1–8 个 `regions`，例如 `[{"groups":["blades","inlays"],"center":-30,"halfSpan":74,"length":0.55,"width":0.72,"turn":-36}]`。每项的 `groups` 必须是非空且不重复的独立组名列表。附着组跟随父件，不能直接选作目标。`center` 为 −360° 到 360° 的顺时针中心角，`halfSpan` 为 0.001° 到 180° 的半角，两者必填。可选比例和转角与 `progression` 范围相同，比例相乘，偏角相加。
+
+在随机扰动之后、间距校正之前，以各实例的排布角计算到区域中心的最短圆周距离。权重由中心的 1 平滑降至边界的 0。多区偏差按权重相加，权重之和超过 1 时改取加权平均。局部形变可通过间距校正、附着、遮挡和阴影间接影响邻居。
+
+随包 `examples/authoring/part-pattern/turbine.json` 可删除 `regions` 观察双层叶轮恢复均匀排布。`plume.json` 可删除第一组的 `spine` 观察两侧附着随轴展平。挂载时未知材质、冲突曲线、越界采样和无效组引用会触发 `E_AUTHORING_PART_PATTERN`，错误路径指向所在槽或组。清单层可提前拒绝类型和数量错误。
 
 组内的 `attach` 可以引用同一组件中已声明组的每个部件。以下两组构成一条弯轴和轴上一排由长到短的齿。
 

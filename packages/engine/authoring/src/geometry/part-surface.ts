@@ -3,13 +3,16 @@ import { fail } from '../errors.ts'
 import { MAX_INSTANCES, solvePatternAt, type PartInstance } from './part-pattern.ts'
 import { sectionFrame } from './part-cross-sections.ts'
 import { solveAttachments, type Binding } from './part-attachment.ts'
+import { materialKinds } from './part-coats.ts'
+import { partRegions } from './part-regions.ts'
 
 type Pair = [number, number]
 type Viewport = { width: number; height: number; seed?: number }
 const groupsLimit = 12
 const instancesLimit = 1400
-const materialKinds = new Set(['primary', 'secondary', 'positive', 'warning', 'neutral'])
 const patternFields = new Set([
+  'coats',
+  'spine',
   'count',
   'length',
   'width',
@@ -193,6 +196,7 @@ export function solvePartSurface(slots: Readonly<Record<string, unknown>>, viewp
     return { screen, inverse, sample }
   }
   const sharedFields = new Set([
+    'regions',
     'centerX',
     'centerY',
     'lightAngle',
@@ -213,6 +217,7 @@ export function solvePartSurface(slots: Readonly<Record<string, unknown>>, viewp
   if (!Array.isArray(groups) || groups.length < 1 || groups.length > groupsLimit)
     return reject('surfaceGroups', 'expected 1–12 named part groups')
   const frames = new Map<string, Binding[]>()
+  const regions = partRegions(slots.regions, groups, reject)
   let count = 0
   const plan = groups.map((raw, i) => {
     const path = 'surfaceGroups/' + i
@@ -277,7 +282,8 @@ export function solvePartSurface(slots: Readonly<Record<string, unknown>>, viewp
         ? { ...viewport, seed: rngStream(viewport.seed!, 'surface-group:' + id).int(0, 0xffffffff) }
         : viewport,
       '/slots/' + path,
-      anchors
+      anchors,
+      regions.get(id)
     )
     const bindings: Binding[] = []
     const placed = parts.map((part, j) => {

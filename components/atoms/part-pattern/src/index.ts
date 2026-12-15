@@ -23,7 +23,7 @@ export default {
     const supportRim =
       slots.support === 'ellipse' && slots.supportRim ? pixi.color(tokens[slots.supportRim]) : undefined
     const highlight = pixi.color('color.text')
-    const layers = parts.flatMap(({ contours, relief, projection, material, rim, materialEllipse }) =>
+    const layers = parts.flatMap(({ contours, relief, coats, projection, material, rim, materialEllipse }) =>
       contours.map(({ id, points, clipTo, role, contactShadow }) => ({
         id,
         contour: points,
@@ -47,6 +47,10 @@ export default {
           ? { gradient: 'radial' }
           : {}),
         opacity: role === 'band' ? 0.37 : 1,
+        coats:
+          role === 'base'
+            ? coats?.map(({ material: token, ...rest }) => ({ ...rest, color: pixi.color(tokens[token]) }))
+            : undefined,
         relief: role === 'base' ? relief : undefined
       }))
     )

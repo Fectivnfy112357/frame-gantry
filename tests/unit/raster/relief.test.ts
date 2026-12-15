@@ -104,3 +104,106 @@ test('局部纹沿弯曲截面收放，仅改变覆盖区的明暗，分块与�
   assert.deepEqual(bytesOf(compositeTiled(scene(0.5)).image), bright)
   assert.throws(() => pixels(2), /E_RASTER_MATERIAL/)
 })
+
+test('局部涂层按纵横权重顺序混色，分块结果一致且覆盖不变', () => {
+  type Coats = NonNullable<MaterialScene['layers'][number]['coats']>
+  const scene = (coats?: Coats): MaterialScene => ({
+    width: 80,
+    height: 16,
+    subsamples: 2,
+    layers: [
+      {
+        contour: [
+          [0, 0],
+          [80, 0],
+          [80, 16],
+          [0, 16]
+        ],
+        colors: ['#800000'],
+        coats,
+        relief: {
+          root: [0, 8],
+          direction: [1, 0],
+          length: 80,
+          width: 16,
+          sections: [
+            [0, 0, 8],
+            [40, 3, 8],
+            [80, 0, 8]
+          ],
+          curl: 0,
+          ridge: 0,
+          transmission: 0,
+          ribs: 0,
+          reliefStrength: 0,
+          light: [0, 45]
+        }
+      }
+    ]
+  })
+  const coats: Coats = [
+    { color: '#00ff00', blend: 'mix', along: [0, 1, 0], across: [0, 1, 0] },
+    { color: '#0000ff', blend: 'screen', opacity: 0.5 }
+  ]
+  const bytes = bytesOf(compositeMaterials(scene(coats)))
+  const at = (x: number, y: number) => 4 * (80 * y + x)
+  assert.ok(bytes[at(40, 11) + 1]! > 225 && bytes[at(40, 8) + 1]! < 190)
+  assert.ok(bytes[at(0, 8)]! > 120)
+  assert.ok(Math.abs(bytes[at(40, 11) + 2]! - 128) <= 1)
+  assert.deepEqual(bytes, bytesOf(compositeTiled(scene(coats)).image))
+  const reversed = bytesOf(compositeMaterials(scene([...coats].reverse())))
+  assert.ok(reversed[at(40, 11) + 2]! < 25)
+  const plain = bytesOf(compositeMaterials(scene()))
+  assert.deepEqual(
+    bytes.filter((_, i) => i % 4 === 3),
+    plain.filter((_, i) => i % 4 === 3)
+  )
+  assert.equal(bytesOf(compositeMaterials(scene([{ color: '#800000', blend: 'multiply' }])))[0], 64)
+  for (const bad of [[], [{ color: '#fff', opacity: 2 }], [{ color: '#fff', across: [0, NaN] }]])
+    assert.throws(() => compositeMaterials(scene(bad)), /E_RASTER_MATERIAL/)
+})
+
+test('涂层沿逆投影后的真实截面取样，弯曲端帽缩短仍能到达最后的色标', () => {
+  const scene: MaterialScene = {
+    width: 20,
+    height: 4,
+    subsamples: 2,
+    layers: [
+      {
+        contour: [
+          [0, 0],
+          [20, 0],
+          [20, 4],
+          [0, 4]
+        ],
+        colors: ['#000'],
+        relief: {
+          root: [0, 2],
+          direction: [1, 0],
+          length: 25,
+          width: 4,
+          sections: [
+            [0, 0, 2],
+            [20, 0, 2]
+          ],
+          curl: 0,
+          ridge: 0,
+          transmission: 0,
+          ribs: 0,
+          reliefStrength: 0,
+          light: [0, 90]
+        },
+        coats: [{ color: '#f00', along: [0, 1] }],
+        projection: (x, y) => ({ point: [20 - x, y], normal: [0, 0, 1], depth: 0 }),
+        projectionLight: [0, 90]
+      }
+    ]
+  }
+  const pixels = bytesOf(compositeMaterials(scene))
+  assert.ok(pixels[0]! > 245)
+  assert.ok(pixels[4 * 19]! < 10)
+  assert.throws(
+    () => compositeMaterials({ ...scene, layers: [{ ...scene.layers[0]!, relief: undefined }] }),
+    /E_RASTER_MATERIAL/
+  )
+})

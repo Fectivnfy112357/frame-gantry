@@ -417,3 +417,61 @@ test('沿主轴重复附着可串联，渐变在每个父件重启，隐藏实�
     /progression/
   )
 })
+
+test('区域在零度两侧按角距共同变形，重叠有界，域外和未选组保持原位', () => {
+  const surfaceGroups = ['a', 'b', 'c'].map((id, i) => ({
+    id,
+    count: 4,
+    length: 0.2,
+    startAngle: [350, 10, 0][i],
+    finish: 'relief'
+  }))
+  const region = { groups: ['a', 'b'], center: 0, halfSpan: 20, length: 1.4, width: 0.6, turn: 30 }
+  const before = solvePartSurface({ surfaceGroups }, viewport)
+  const after = solvePartSurface({ surfaceGroups, regions: [region] }, viewport)
+  for (const [i, p] of after.entries()) {
+    const base = before[i]!
+    assert.deepEqual(p.root, base.root)
+    if (i === 0 || i === 4) {
+      close(p.relief!.length, 24)
+      close(p.relief!.width, base.relief!.width * 0.8)
+      close(p.angle - base.angle, Math.PI / 12)
+    } else assert.deepEqual(p.contours, base.contours)
+  }
+  const peak = { ...region, center: -10 }
+  close(solvePartSurface({ surfaceGroups, regions: [peak, peak] }, viewport)[0]!.relief!.length, 28)
+  for (const bad of [
+    { groups: ['missing'] },
+    { groups: ['a', 'a'] },
+    { halfSpan: 0 },
+    { turn: 100 },
+    { center: NaN },
+    { typo: 1 }
+  ])
+    assert.throws(
+      () => solvePartSurface({ surfaceGroups, regions: [{ ...region, ...bad }] }, viewport),
+      /E_AUTHORING_PART_PATTERN/
+    )
+})
+
+test('隐藏的弯轴把区域缩放传给附着位置，子组不能再声明区域', () => {
+  const axis = { id: 'axis', visible: false, count: 1, radius: 0, length: 0.3, spine: [0, 0.2, 0], profile: [0.2, 0.2] }
+  const node = { id: 'node', attach: { group: 'axis', at: 0.5 }, length: 0.02 }
+  const surfaceGroups = [axis, node]
+  const region = { groups: ['axis'], center: 0, halfSpan: 50, length: 1.5, width: 0.5 }
+  const [child] = solvePartSurface({ surfaceGroups, regions: [region] }, viewport)
+  close(child!.root.x, 72.5)
+  close(child!.root.y, 53)
+  assert.throws(
+    () => solvePartSurface({ surfaceGroups, regions: [{ ...region, groups: ['node'] }] }, viewport),
+    /regions/
+  )
+  assert.throws(
+    () =>
+      solvePartSurface(
+        { surfaceGroups: [{ ...axis, finish: 'relief', coats: [{ material: 'primary', opacity: 2 }] }] },
+        viewport
+      ),
+    /coats/
+  )
+})

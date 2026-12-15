@@ -1,0 +1,361 @@
+{
+  "assemblyVersion": "qpa/1.1.0",
+  "composition": {
+    "id": "plume",
+    "width": 474,
+    "height": 316,
+    "fps": 24,
+    "durationFrames": 1,
+    "seed": 122
+  },
+  "theme": {
+    "base": "dark-grid",
+    "overrides": {
+      "color.surface": "#1c1346",
+      "color.muted": "#343590",
+      "color.accent": "#109cbe",
+      "color.warning": "#ffaf61",
+      "color.success": "#81ffda"
+    }
+  },
+  "components": [
+    {
+      "path": "plume",
+      "stage": "pixi",
+      "component": {
+        "id": "atom.part-pattern",
+        "version": "1.0.0"
+      },
+      "slots": {
+        "centerX": 0.226,
+        "centerY": 0.705,
+        "lightAngle": -55,
+        "lightAltitude": 46,
+        "surfaceGroups": [
+          {
+            "id": "quill",
+            "length": 0.46,
+            "width": 0.012,
+            "material": "warning",
+            "finish": "relief",
+            "count": 1,
+            "radius": 0,
+            "partTurn": -26,
+            "profile": [
+              0.72,
+              0.61,
+              0.44,
+              0.3,
+              0.04
+            ],
+            "progression": [
+              {
+                "length": 2
+              },
+              {
+                "length": 1
+              }
+            ],
+            "spine": [
+              0,
+              0.025,
+              0.105,
+              0.095,
+              0.035,
+              -0.01
+            ],
+            "lift": 0.035,
+            "reliefStrength": 0.5,
+            "coats": [
+              {
+                "material": "positive",
+                "opacity": 0.83,
+                "blend": "mix",
+                "along": [
+                  0,
+                  0.24,
+                  1
+                ]
+              },
+              {
+                "material": "neutral",
+                "opacity": 0.78,
+                "blend": "multiply",
+                "across": [
+                  1,
+                  0,
+                  0,
+                  0.67
+                ]
+              }
+            ]
+          },
+          {
+            "id": "left",
+            "length": 0.296,
+            "width": 0.012,
+            "material": "secondary",
+            "finish": "relief",
+            "attach": {
+              "group": "quill",
+              "at": 0.135,
+              "repeat": 127,
+              "until": 0.951
+            },
+            "partTurn": -53,
+            "spine": [
+              0,
+              0.006,
+              0.065,
+              0.19
+            ],
+            "profile": [
+              0.38,
+              0.6,
+              0.58,
+              0.46,
+              0.27,
+              0.06
+            ],
+            "progression": [
+              {
+                "length": 0.2,
+                "width": 0.4,
+                "turn": -8
+              },
+              {
+                "length": 0.68,
+                "width": 0.95,
+                "turn": -4
+              },
+              {
+                "length": 0.91,
+                "width": 1.05,
+                "turn": 0
+              },
+              {
+                "length": 1,
+                "width": 1,
+                "turn": 3
+              },
+              {
+                "length": 0.91,
+                "width": 1,
+                "turn": 7
+              },
+              {
+                "length": 0.68,
+                "width": 0.95,
+                "turn": 10
+              },
+              {
+                "length": 0.37,
+                "width": 0.66,
+                "turn": 14
+              },
+              {
+                "length": 0.2,
+                "width": 0.2,
+                "turn": 20
+              }
+            ],
+            "variation": 0.155,
+            "ridge": 0.26,
+            "lift": -0.013,
+            "reliefStrength": 0.48,
+            "coats": [
+              {
+                "material": "primary",
+                "opacity": 0.95,
+                "blend": "mix",
+                "along": [
+                  0,
+                  0.73,
+                  1,
+                  0.75,
+                  0.13,
+                  0.04,
+                  0
+                ]
+              },
+              {
+                "material": "positive",
+                "opacity": 0.86,
+                "blend": "mix",
+                "along": [
+                  0,
+                  0.09,
+                  0.4,
+                  0.15,
+                  0,
+                  0.28,
+                  1,
+                  0.08
+                ]
+              },
+              {
+                "material": "warning",
+                "opacity": 0.9,
+                "blend": "mix",
+                "along": [
+                  0.1,
+                  0,
+                  0,
+                  0.14,
+                  0.01,
+                  0,
+                  0,
+                  1
+                ]
+              },
+              {
+                "material": "neutral",
+                "opacity": 0.76,
+                "blend": "multiply",
+                "across": [
+                  1,
+                  0.3,
+                  0,
+                  0.11,
+                  0.3
+                ]
+              }
+            ]
+          },
+          {
+            "id": "right",
+            "length": 0.235,
+            "width": 0.012,
+            "material": "secondary",
+            "finish": "relief",
+            "attach": {
+              "group": "quill",
+              "at": 0.135,
+              "repeat": 127,
+              "until": 0.951
+            },
+            "partTurn": 53,
+            "spine": [
+              0,
+              0.006,
+              -0.065,
+              -0.19
+            ],
+            "profile": [
+              0.38,
+              0.6,
+              0.58,
+              0.46,
+              0.27,
+              0.06
+            ],
+            "progression": [
+              {
+                "length": 0.2,
+                "width": 0.4,
+                "turn": 8
+              },
+              {
+                "length": 0.68,
+                "width": 0.95,
+                "turn": 4
+              },
+              {
+                "length": 0.91,
+                "width": 1.05,
+                "turn": 0
+              },
+              {
+                "length": 1,
+                "width": 1,
+                "turn": -3
+              },
+              {
+                "length": 0.91,
+                "width": 1,
+                "turn": -7
+              },
+              {
+                "length": 0.68,
+                "width": 0.95,
+                "turn": -10
+              },
+              {
+                "length": 0.37,
+                "width": 0.66,
+                "turn": -14
+              },
+              {
+                "length": 0.2,
+                "width": 0.2,
+                "turn": -20
+              }
+            ],
+            "variation": 0.155,
+            "ridge": 0.26,
+            "lift": -0.013,
+            "reliefStrength": 0.48,
+            "coats": [
+              {
+                "material": "primary",
+                "opacity": 0.95,
+                "blend": "mix",
+                "along": [
+                  0,
+                  0.73,
+                  1,
+                  0.75,
+                  0.13,
+                  0.04,
+                  0
+                ]
+              },
+              {
+                "material": "positive",
+                "opacity": 0.86,
+                "blend": "mix",
+                "along": [
+                  0,
+                  0.09,
+                  0.4,
+                  0.15,
+                  0,
+                  0.28,
+                  1,
+                  0.08
+                ]
+              },
+              {
+                "material": "warning",
+                "opacity": 0.9,
+                "blend": "mix",
+                "along": [
+                  0.1,
+                  0,
+                  0,
+                  0.14,
+                  0.01,
+                  0,
+                  0,
+                  1
+                ]
+              },
+              {
+                "material": "neutral",
+                "opacity": 0.76,
+                "blend": "multiply",
+                "across": [
+                  1,
+                  0.3,
+                  0,
+                  0.11,
+                  0.3
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

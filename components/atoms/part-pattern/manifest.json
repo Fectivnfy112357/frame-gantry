@@ -6,6 +6,24 @@
   "modality": "pixi",
   "inputs": [
     {
+      "name": "regions",
+      "type": "series",
+      "required": false,
+      "maxItems": 8
+    },
+    {
+      "name": "spine",
+      "type": "series",
+      "required": false,
+      "maxItems": 8
+    },
+    {
+      "name": "coats",
+      "type": "series",
+      "required": false,
+      "maxItems": 6
+    },
+    {
       "name": "surfaceGroups",
       "type": "series",
       "required": false,

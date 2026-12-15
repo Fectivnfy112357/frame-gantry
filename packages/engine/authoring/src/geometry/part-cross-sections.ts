@@ -4,26 +4,42 @@ type Station = [number, number, number]
 type Widths = [number, number]
 
 // 等距单调 Hermite 插值。只在极值处设零斜率，避免直边在每个控制截面形成波纹。
-export function smoothProfile(profile: Widths[]): Widths[] {
-  const last = profile.length - 1
-  function slope(i: number, side: 0 | 1) {
-    const a = profile[i]![side] - profile[Math.max(0, i - 1)]![side]
-    const b = profile[Math.min(last, i + 1)]![side] - profile[i]![side]
+function hermite(values: number[]) {
+  const last = values.length - 1
+  function slope(i: number) {
+    const a = values[i]! - values[Math.max(0, i - 1)]!
+    const b = values[Math.min(last, i + 1)]! - values[i]!
     if (i === 0) return b
     if (i === last) return a
     return a * b <= 0 ? 0 : (2 * a * b) / (a + b)
   }
-  return Array.from({ length: 25 }, (_, j) => {
-    const u = (j * last) / 24
+  return (fraction: number) => {
+    const u = Math.max(0, Math.min(1, fraction)) * last
     const i = Math.min(Math.floor(u), last - 1),
       t = u - i
-    function half(side: 0 | 1) {
-      const a = profile[i]![side],
-        b = profile[i + 1]![side]
-      return a + (b - a) * t * t * (3 - 2 * t) + t * (1 - t) * ((1 - t) * slope(i, side) - t * slope(i + 1, side))
-    }
-    return [half(0), half(1)]
-  })
+    const a = values[i]!,
+      b = values[i + 1]!
+    return a + (b - a) * t * t * (3 - 2 * t) + t * (1 - t) * ((1 - t) * slope(i) - t * slope(i + 1))
+  }
+}
+
+export function smoothProfile(profile: Widths[]): Widths[] {
+  const left = hermite(profile.map((p) => p[0])),
+    right = hermite(profile.map((p) => p[1]))
+  return Array.from({ length: 25 }, (_, i) => [left(i / 24), right(i / 24)])
+}
+
+export function partSpine(raw: unknown, reject: (field: string, reason: string) => never) {
+  if (raw === undefined) return undefined
+  if (
+    !Array.isArray(raw) ||
+    raw.length < 2 ||
+    raw.length > 8 ||
+    raw[0] !== 0 ||
+    raw.some((n) => !Number.isFinite(n) || Math.abs(n) > 0.5)
+  )
+    return reject('spine', 'expected 2–8 lateral offsets in [-0.5,0.5] starting at zero')
+  return hermite(raw)
 }
 const capSamples = 15
 

@@ -1,6 +1,8 @@
 import { balancePhases, balanceFootprints } from './part-spacing.ts'
 import { partProgression, partMarks } from './part-progression.ts'
-import { ribbonStations, roundRibbonEnd, smoothProfile } from './part-cross-sections.ts'
+import { ribbonStations, roundRibbonEnd, smoothProfile, partSpine } from './part-cross-sections.ts'
+import { partCoats } from './part-coats.ts'
+import { applyRegions, type Region } from './part-regions.ts'
 import { rngStream } from '@framegantry/det'
 import { contactSources } from './part-occlusion.ts'
 import { fail } from '../errors.ts'
@@ -18,7 +20,7 @@ export const partPatternCapability = {
   result: '同一局部部件按指定规律生成有方向的实例；随每个实例计算闭合轮廓、表面带和稳定身份。',
   phase: 'mount',
   constraints:
-    '尺寸按画幅短边归一化。profile 接收 2–8 个半宽或半宽对。ring 可用 sweepAngle 留出开口，progression 插值相对长度、宽度和偏转。relief 支持 reliefStrength 和沿截面变化的 marks。surfaceGroups 内用 attach {group, at, across, repeat, until} 沿前组逐件附着并继承根部深度。共享曲面统一投影与样本深度，不推断照片或生长。',
+    '尺寸按画幅短边归一化。profile 接收 2–8 个半宽或半宽对，spine 从零开始控制横向偏移，与 bend 互斥。ring 可用 sweepAngle 留出开口，progression 插值相对长度、宽度和偏转。relief 支持 reliefStrength、marks 和按局部纵横权重混色的 coats。共享曲面用 regions 协调多组角区变化，surfaceGroups 内用 attach {group, at, across, repeat, until} 沿前组逐件附着并继承根部深度。共享曲面统一投影与样本深度，不推断照片或生长。',
   resources: ['requiresPixi', 'requiresWebGL'],
   level: 'mount-only'
 } as const
@@ -27,6 +29,7 @@ export interface PartInstance {
   id: string
   root: Pt
   angle: number
+  coats?: ReturnType<typeof partCoats>
   relief?: {
     root: [number, number]
     direction: [number, number]
@@ -62,10 +65,11 @@ export function solvePatternAt(
   slots: Readonly<Record<string, unknown>>,
   viewport: { width: number; height: number; seed?: number },
   path: string,
-  anchors?: readonly { root: Pt; angle: number; progress: number }[]
+  anchors?: readonly { root: Pt; angle: number; progress: number }[],
+  regions?: readonly Region[]
 ): PartInstance[] {
   const reject = (slot: string, reason: string): never => fail('E_AUTHORING_PART_PATTERN', path + '/' + slot, reason)
-  for (const field of ['surfaceTilt', 'surfaceCrown', 'surfaceRings', 'surfaceContact', 'attach'])
+  for (const field of ['surfaceTilt', 'surfaceCrown', 'surfaceRings', 'surfaceContact', 'attach', 'regions'])
     if (slots[field] !== undefined) reject(field, 'named surfaceGroups are required')
   const get = (name: string, fallback: number, min: number, max: number) => {
     const value = slots[name] === undefined ? fallback : slots[name]
@@ -102,6 +106,8 @@ export function solvePatternAt(
   const widthScale = size * get('width', 0.115, 0.002, 0.36)
   const radius = size * get('radius', 0.12, 0, 0.48)
   const bend = get('bend', 0, -1, 1)
+  const spine = partSpine(slots.spine, reject)
+  if (spine && slots.bend !== undefined) reject('spine', 'cannot combine spine and bend')
   const azimuth = (get('startAngle', 0, -360, 360) * TAU) / 360
   const rotation = (get('partTurn', 0, -180, 180) * TAU) / 360
   if (distribution === 'ring' && slots.stepAngle !== undefined)
@@ -118,9 +124,11 @@ export function solvePatternAt(
   const finish = slots.finish ?? 'flat'
   if (finish !== 'flat' && finish !== 'relief') reject('finish', 'expected flat or relief')
   if (finish !== 'relief') {
-    for (const key of ['marks', 'reliefStrength']) if (slots[key] !== undefined) reject(key, 'requires relief finish')
+    for (const key of ['marks', 'reliefStrength', 'coats'])
+      if (slots[key] !== undefined) reject(key, 'requires relief finish')
   }
   const marks = partMarks(slots.marks, reject)
+  const coats = partCoats(slots.coats, reject)
   const reliefStrength = get('reliefStrength', 1, 0, 1)
   const curl = get('curl', 0, -1, 1)
   const ridge = get('ridge', 0.4, 0, 1)
@@ -180,6 +188,10 @@ export function solvePatternAt(
     },
     pieces
   })
+  // 横移整个截面，维持纵向单调性。轮廓、裁剪带、附着与材质共用同一变形。
+  if (spine)
+    for (const piece of outline)
+      piece.contour = piece.contour.map(({ x, y }) => ({ x, y: y + shoulder * spine(x / shoulder) }))
   const profileContour = outline[0]!.contour
   let sections = ribbonStations(profileContour)
   if (capExtent) {
@@ -201,10 +213,11 @@ export function solvePatternAt(
     const progress = radius > inner ? (fromCenter - inner) / (radius - inner) : 0
     const scale = 1 + progress * (outerScale - 1)
     const shape = progression(anchors?.[i]?.progress ?? (open ? (count === 1 ? 0.5 : i / (count - 1)) : i / count))
-    const sx = (1 + 0.23 * d(0)) * scale * shape.length,
-      sy = (1 + 0.25 * d(1)) * scale * shape.width
     // 弧段按单元中心布根，最外侧根即使有扰动也不能越过开口。
     const positionAngle = azimuth + (i + (open ? 0.5 : 0)) * step + d(2) * Math.min(step, 1) * (open ? 0.49 : 0.51)
+    if (regions) applyRegions(shape, positionAngle, regions)
+    const sx = (1 + 0.23 * d(0)) * scale * shape.length,
+      sy = (1 + 0.25 * d(1)) * scale * shape.width
     // Equal area per radial band; the angle increment and density are caller-controlled, not a species rule.
     const r = inner
       ? Math.max(inner, Math.min(radius, fromCenter + (fromCenter - inner) * 0.12 * d(3)))
@@ -232,6 +245,7 @@ export function solvePatternAt(
       id,
       root,
       angle,
+      ...(coats ? { coats } : {}),
       ...(finish === 'relief'
         ? {
             relief: {

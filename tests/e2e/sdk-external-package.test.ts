@@ -162,8 +162,12 @@ test(
             assert.deepEqual(await image(JSON.parse(child.stdout.trim().split('\\n').at(-1))),png)
           }
           assert.notDeepEqual(samples[0],samples[1])
-          for(const key of ['sweepAngle','progression','marks','reliefStrength'])
+          for(const key of ['sweepAngle','progression','marks','reliefStrength','coats','spine','regions'])
             assert.ok(op.inputs.some(x=>x.name===key),key)
+          const fan=await load('turbine')
+          const colored=await image(await runAssembly(await compile(fan,'coated')))
+          for(const group of fan.components[0].slots.surfaceGroups)delete group.coats
+          assert.notDeepEqual(await image(await runAssembly(await compile(fan,'uncoated'))),colored)
           const branched=await load('frond')
           const original=await image(await runAssembly(await compile(branched,'branched')))
           const branches=branched.components[0].slots.surfaceGroups

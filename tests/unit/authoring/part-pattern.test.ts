@@ -309,3 +309,32 @@ test('等斜率截面构造直边，不在每个内部采样处拐弯', () => {
   )[0]!
   for (const [x, , w] of p.relief!.sections) assert.ok(Math.abs(w - (3 + 0.4 * x)) < 1e-7)
 })
+
+test('多段中轴带动两侧与表面截面，保留宽度并拒绝冲突输入', () => {
+  const spec = { count: 1, radius: 0, length: 0.3, finish: 'relief', profile: [0.2, 0.2] }
+  const spine = [0, 0.2, -0.2, 0]
+  const plain = solvePartPattern(spec, viewport)[0]!
+  const part = solvePartPattern({ ...spec, spine, coats: [{ material: 'positive', across: [0, 1] }] }, viewport)[0]!
+  const sections = part.relief!.sections
+  assert.ok(Math.max(...sections.map((s) => s[1])) > 17)
+  assert.ok(Math.min(...sections.map((s) => s[1])) < -17)
+  assert.deepEqual(part.root, plain.root)
+  for (const [i, [x, y, w]] of sections.entries()) {
+    const points = part.contours[0]!.points
+    assert.ok(Math.abs(points[i]![0] - part.root.x - x) < 1e-8)
+    assert.ok(Math.abs((points[i]![1] + points.at(-1 - i)![1]) / 2 - part.root.y - y) < 1e-8)
+    assert.ok(Math.abs(w - plain.relief!.sections[i]![2]) < 1e-8)
+  }
+  assert.equal(part.coats?.[0]?.material, 'positive')
+  for (const bad of [
+    { spine, bend: 0 },
+    { spine: [0.1, 0] },
+    { spine: [0, 0.51] },
+    { spine: [0] },
+    { regions: [] },
+    { coats: [{ material: 'invalid' }] },
+    { coats: [{ material: 'neutral', along: [1, -1] }] },
+    { finish: 'flat', coats: [{ material: 'warning' }] }
+  ])
+    assert.throws(() => solvePartPattern({ ...spec, ...bad }, viewport), /E_AUTHORING_PART_PATTERN/)
+})

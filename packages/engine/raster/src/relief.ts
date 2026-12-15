@@ -83,6 +83,9 @@ export function prepareRelief(s: Relief) {
   const lz = Math.sin(altitude)
   const lAlong = lx * x + ly * y
   const lAcross = -lx * y + ly * x
+  // 弯曲圆帽的轴向投影会缩短，涂层的终点仍取实际最后一个截面。
+  const first = s.sections[0]![0]
+  const span = s.sections.at(-1)![0] - first
   return (px: number, py: number) => {
     const dx = px - s.root[0]
     const dy = py - s.root[1]
@@ -122,6 +125,8 @@ export function prepareRelief(s: Relief) {
     }
     const lit = clamp(0.28 + 0.92 * Math.max(0, light) + 0.29 * glaze - 0.12 * edge + 0.065 * bands, 0, 1.45)
     return {
+      u: clamp((along - first) / span, 0, 1),
+      v,
       shade: clamp(1 - strength + strength * lit + gain, 0, 2),
       transmit: clamp(s.transmission * (0.12 + 0.48 * edge + 0.33 * (1 - Math.max(light, 0))), 0, 0.8)
     }
