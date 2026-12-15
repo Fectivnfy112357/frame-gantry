@@ -40,6 +40,24 @@ try {
     external: ['esbuild'],
     banner: { js: CJS_SHIM }
   })
+  const standalone = await build({
+    entryPoints: [join(root, 'packages/sdk/api/src/illustrate.ts')],
+    outfile: join(apiDir, 'illustrate.js'),
+    bundle: true,
+    platform: 'node',
+    format: 'esm',
+    target: 'node22',
+    metafile: true,
+    banner: { js: CJS_SHIM }
+  })
+  for (const file of Object.keys(standalone.metafile.inputs)) {
+    if (
+      /(?:packages\/engine\/(?:scene3d|compiler)|node_modules\/(?:three(?:\/|-)|playwright|puppeteer|hyperframes))/.test(
+        file
+      )
+    )
+      throw new Error('E_SDK_STATIC_DEPENDENCY: ' + file)
+  }
   // CLI 的实际分发单元（〔〕）：不是「仓库里的 CLI 路径」，而是装完之后能跑的 bin。
   // 落点刻意与仓库同深度（packages/sdk/cli/src/index.js）：CLI 用 `new URL('../../../../', import.meta.url)`
   // 求 toolchainRoot，深度变了它就会指到包外——这里不改 CLI 的求根逻辑，改打包落点。
@@ -147,11 +165,12 @@ try {
         version,
         description: 'Self-contained FrameGantry SDK with its engine toolchain and built-in component registry',
         type: 'module',
-        exports: { '.': './packages/sdk/api/src/index.js' },
+        exports: { '.': './packages/sdk/api/src/index.js', './illustrate': './packages/sdk/api/src/illustrate.js' },
         // 唯一 CLI 入口：安装后直接 `framegantry`，不靠 postinstall 复制、不软链。
         bin: { framegantry: './packages/sdk/cli/src/index.js' },
         files: [
           'packages/sdk/api/src/index.js',
+          'packages/sdk/api/src/illustrate.js',
           'packages/sdk/cli/src/index.js',
           'packages/engine/**',
           'components/**',

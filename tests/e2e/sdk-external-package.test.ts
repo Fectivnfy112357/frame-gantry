@@ -56,6 +56,27 @@ test(
         ]
       }
       await writeFile(join(projectRoot, 'assembly.json'), JSON.stringify(doc))
+      const standalone = spawnSync(
+        process.execPath,
+        [
+          '--input-type=module',
+          '-e',
+          `
+          import {registerHooks} from 'node:module'
+          registerHooks({resolve(specifier, context, nextResolve) {
+            if (/(three|compiler|puppeteer|hyperframes)/i.test(specifier))
+              throw new Error('rendering dependency loaded: '+specifier)
+            return nextResolve(specifier,context)
+          }})
+          const {illustrate}=await import('@framegantry/sdk/illustrate')
+          const image=illustrate({subject:'figure',pose:'rest',prop:'umbrella',setting:'rain',width:120,height:160})
+          if(Buffer.from(image.subarray(0,8)).toString('hex')!=='89504e470d0a1a0a')
+            throw new Error('standalone SDK did not produce PNG')
+        `
+        ],
+        { cwd: projectRoot, encoding: 'utf8' }
+      )
+      assert.equal(standalone.status, 0, standalone.stderr)
       const api = spawnSync(
         process.execPath,
         [

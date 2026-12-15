@@ -41,7 +41,11 @@ writeFileSync(
   join(hud, 'src/index.ts'),
   `export default {
   mount(_, o) { o.results.bind('anchor', 'screenProjection', 'screen', false); o.dom.box({id:'marker', x:0, y:0, w:8, h:8, background:'color.surface'}) },
-  drawAt(ctx) { const p=ctx.results.read('anchor'); ctx.dom.get('marker').set({text:p ? String(p.seconds) : '',x:p && p.point ? p.point[0] : 0,y:p && p.point ? p.point[1] : 0,visible:!!p && p.clip === 'inside'}) }
+  drawAt(ctx) {
+    const p=ctx.results.read('anchor')
+    const label=ctx.authoring.query.screenLabel(p,{viewId:p?.viewId ?? 'main',width:8,height:8,margin:4,gap:2,requireVisible:false})
+    ctx.dom.get('marker').set({text:p ? String(p.seconds) : '',x:label.box?.x ?? 0,y:label.box?.y ?? 0,visible:label.box!==null})
+  }
 }`
 )
 const skeletonComponent = join(project, 'components/shots/skeleton')
@@ -262,6 +266,32 @@ test('HUD 先后声明都读取同一真实角色与最终相机投影', { timeo
         themeId: doc.theme.base
       })
     )
+  const locked = []
+  for (const [index, azimuth] of [-45, 45].entries()) {
+    const doc = structuredClone(docs[0])
+    doc.camera = {
+      shots: [
+        {
+          from: 12,
+          to: 71,
+          subject: 'pool',
+          reference: { stage: 'three' },
+          scale: { subjectHeight: 1.6, referenceHeight: 1, unit: 'meter', framing: 0.06 },
+          view: { azimuth, elevation: 5 + 30 * index, fov: 48 }
+        }
+      ]
+    }
+    locked.push(
+      await compileAssembly(doc, {
+        root: project,
+        outDir: resolve('out/domain-hud-locked-' + index),
+        packagedComponentRoot: join(root, 'components'),
+        toolchainRoot: root,
+        theme: loadTheme(root, doc.theme.base, root),
+        themeId: doc.theme.base
+      })
+    )
+  }
   const typo = structuredClone(docs[0])
   typo.components[0].resultRefs.anchor.objectId = 'unknown-diver'
   const rejectAtCompile = (doc, pattern) =>
@@ -360,7 +390,11 @@ test('HUD 先后声明都读取同一真实角色与最终相机投影', { timeo
           return [marker.style.left, marker.style.top, marker.style.display, marker.textContent]
         }, seconds)
       assert.equal((await at(0))[2], 'none')
-      states.push([await at(0.5), await at(1.5)])
+      const earlier = await at(0.5)
+      const later = await at(1.5)
+      assert.deepEqual(await at(0.5), earlier)
+      assert.equal((await at(0))[2], 'none', '缺席不沿用上一帧标注')
+      states.push([earlier, later])
     }
     assert.deepEqual(states[0], states[1])
     assert.notDeepEqual(states[0][0].slice(0, 2), states[0][1].slice(0, 2))
@@ -409,6 +443,25 @@ test('HUD 先后声明都读取同一真实角色与最终相机投影', { timeo
       })
     }
 
+    const lockedLabels = []
+    for (const artifact of locked) {
+      await page.goto(pathToFileURL(artifact.artifact.entry).href)
+      const observe = (seconds) =>
+        page.evaluate(async (s) => {
+          await window.__ready
+          window.__timelines.pool.time(s)
+          const marker = document.querySelector('[data-instance="hud"] > div')
+          return [marker.style.left, marker.style.top, marker.style.display, marker.textContent]
+        }, seconds)
+      const chosen = await observe(0.5)
+      assert.equal(chosen[2], '')
+      assert.equal(chosen[3], '0')
+      await observe(1.5)
+      assert.deepEqual(await observe(0.5), chosen)
+      lockedLabels.push(chosen)
+    }
+    assert.notDeepEqual(lockedLabels[0], states[0][0], 'explicit camera must not read the quite different candidate')
+    assert.notDeepEqual(lockedLabels[0], lockedLabels[1], 'same pose and time, only final camera changes')
     await page.goto(pathToFileURL(absent.artifact.entry).href, { waitUntil: 'domcontentloaded', timeout: 15000 })
     await page.evaluate(() => window.__ready)
     assert.equal(await page.$eval('[data-instance="hud"] > div', (marker) => marker.style.display), 'none')

@@ -82,6 +82,7 @@ test('拱廊、晶体虹膜与自适应采样经真实 Pixi 挂载保持 Node �
     width: 384,
     height: 280,
     pose: 'pray',
+    armLayer: 'inFrontOfTorso',
     mood: 'quiet',
     iris: 'crystal',
     hair: 'flowing',

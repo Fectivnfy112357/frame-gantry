@@ -123,6 +123,10 @@ export default {
 | alignment | 仅 figure 的 full 取景。默认 `center`，`left` 或 `right` 在可用留白内偏移人物，拱廊与夜街的消失点跟随主体 |
 | clothes、build、stature、energy | 仅 figure 和 floating。服装为 `coat`、`silk`、`track`、`apron`、`gown` 长裙。体宽、身高和动作幅度各为 0 到 1 |
 
+仅输出静帧时，从 `@framegantry/sdk/illustrate` 导入 `illustrate`。此入口不加载装配编译、Three 或浏览器运行时；根入口仍可用于同时编译装配的调用方。
+
+在 `drawAt` 中，`ctx.authoring.query.screenLabel(ctx.results.read(name), request)` 使用已绑定且选定的当前投影。传入 `viewId`、文字尺寸 `width`／`height`、安全边距 `margin` 与引线间距 `gap`。镜后或侧越界默认隐藏，`offscreen: 'edge'` 可指向有方向的视口边缘；近远裁剪、缺席与遮挡不画引线。只需要位置而不声称可见时，显式用 `requireVisible: false`；结果仍保留原始可见性。可用 `obstacle` 检测与另一矩形重叠，只报告，不自动避让；作者给出 `textOffset` 时只移动文字，不移动锚点。
+
 未知字段、越界值和不适用的主体选项抛出 `E_AUTHORING_ILLUSTRATION`，读取错误的 `path` 定位字段。缺少 Pixi 挂载环境时报同码和 `/pixi`。这些参数描述有限造型空间，不承诺所有姿势无穿插。挂载时只生成一张静帧。
 
 同一入口可以更换场景与取景。独立 PNG 不要求客户端划分采样区域。

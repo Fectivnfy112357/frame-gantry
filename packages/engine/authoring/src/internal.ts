@@ -8,6 +8,7 @@
 export { anchorRoute, type AnchorRouteInput } from './geometry/anchor-route.ts'
 export { composeFigure, type IllustrationDesign } from './figure/illustration.ts'
 export { pathAtPhase } from './geometry/spline.ts'
+export { placeScreenLabel, type ScreenLabelRequest } from './geometry/labels.ts'
 export { containPanel } from './geometry/relative-panel.ts'
 export { createDomainScheduler } from './levels.ts'
 export type { ResolvedDomainNode, DomainResultIdentity } from './levels.ts'

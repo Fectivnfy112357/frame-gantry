@@ -20,6 +20,7 @@ import { solveCameraDoc } from './motion/camera-doc.ts'
 import { pathAtPhase } from './geometry/spline.ts'
 import { anchorRoute } from './geometry/anchor-route.ts'
 import { MEMBER_NAMES } from './catalog.ts'
+import { placeScreenLabel } from './geometry/labels.ts'
 import { solveLayout } from './geometry/layout.ts'
 import { scaleSeries } from './geometry/scale.ts'
 import { readGlyphOutlines, shapeGlyphRun, type ShapeGlyphInput } from './typography/glyphs.ts'
@@ -65,6 +66,7 @@ export function install(win: any): any {
     },
     /** L1 逐帧纯查询（drawAt 期可用） */
     query: {
+      screenLabel: placeScreenLabel,
       camera: cameraSolve,
       motion: motionSolve,
       // 路径的**归一化弧长**采样：相位取唯一时钟 motionPhase，
