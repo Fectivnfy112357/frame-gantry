@@ -162,3 +162,39 @@ test('longitudinal arch keeps root and tip fixed while moving actual contour and
     { path: '/slots/surfaceGroups/0/surfaceFlex' }
   )
 })
+
+test('cross-section twist lifts opposite sides and leaves the middle line and ends fixed', () => {
+  const part = {
+    id: 'strip',
+    finish: 'relief',
+    orientation: 'fixed',
+    count: 1,
+    radius: 0,
+    length: 0.3,
+    width: 0.1,
+    profile: [0.6, 0.6, 0.6]
+  }
+  const doc = { surfaceTilt: 32, centerX: 0.3, centerY: 0.5 }
+  const partAt = (surfaceTwist: number) =>
+    solvePartSurface({ ...doc, surfaceGroups: [{ ...part, surfaceTwist }] }, viewport)[0]!
+  const flat = partAt(0),
+    twist = partAt(0.6)
+  assert.deepEqual(twist.root, flat.root)
+  assert.deepEqual(twist.projection(45, 50), { ...flat.projection(45, 50), normal: twist.projection(45, 50).normal })
+  assert.notDeepEqual(twist.projection(45, 50).normal, flat.projection(45, 50).normal)
+  const a = flat.contours[0]!.points,
+    b = twist.contours[0]!.points
+  for (const [i, [x, y]] of a.entries()) {
+    const diff = b[i]![1] - y
+    if (x === 30 || x === 60) assert.ok(Math.abs(diff) < 1e-8)
+    if (x > 42 && x < 47) assert.ok((y - 50) * diff < 0)
+  }
+  assert.throws(
+    () =>
+      solvePartSurface(
+        { surfaceTilt: 50, surfaceCrown: 0.6, surfaceGroups: [{ ...part, surfaceTwist: 0.65 }] },
+        viewport
+      ),
+    { path: '/slots/surfaceGroups' }
+  )
+})
