@@ -212,6 +212,35 @@ test('挂载期异步结果在销毁后到达时释放且不交给消费者', as
   assert.equal(consumed, 0)
 })
 
+test('非零起点的整数项目帧换算为秒后仍可读取烘焙表，真实子帧仍拒绝', async () => {
+  const mount = createDomainMount([])
+  const values: unknown[] = []
+  mount.add(
+    {
+      identity,
+      cache: context,
+      inputVersion: 'roundtrip',
+      dependencies: [],
+      control: [],
+      window: { fromSeconds: 1, toSeconds: 2 },
+      execution: {
+        level: 'L2',
+        fps: 30,
+        budgetMs: 1000,
+        maxTableBytes: 240,
+        maxBytesPerFrame: 8,
+        bake: () => ({ values: Array.from({ length: 30 }, (_, i) => [i]) })
+      }
+    },
+    (value) => values.push(value)
+  )
+  await mount.prepare()
+  mount.sample(31 / 30)
+  assert.deepEqual(values, [[1]])
+  assert.throws(() => mount.sample(31.5 / 30), /E_DOMAIN_L2_SUBFRAME/)
+  await mount.dispose()
+})
+
 test('生产者与消费者异步加载次序互换，绑定结果不变', async () => {
   async function run(producerFirst: boolean) {
     const mount = createDomainMount([])

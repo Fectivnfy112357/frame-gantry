@@ -707,8 +707,15 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
               }
             } else if (node.execution.level === 'L2') {
               const frame = (seconds - node.window.fromSeconds) * node.execution.fps
-              if (!Number.isSafeInteger(frame)) throw new Error('E_DOMAIN_L2_SUBFRAME: ' + node.identity.instancePath)
-              const row = (value as { values: number[][] }).values[frame]
+              const nearest = Math.round(frame)
+              // 秒与非零起点相减会引入舍入误差，只容忍该运算的浮点精度，不接受真实子帧。
+              const precision =
+                Number.EPSILON *
+                (Math.abs(seconds * node.execution.fps) + Math.abs(node.window.fromSeconds * node.execution.fps) + 1) *
+                4
+              if (!Number.isSafeInteger(nearest) || Math.abs(frame - nearest) > precision)
+                throw new Error('E_DOMAIN_L2_SUBFRAME: ' + node.identity.instancePath)
+              const row = (value as { values: number[][] }).values[nearest]
               if (!row) throw new Error('E_DOMAIN_L2_NO_TABLE: missing frame for ' + node.identity.instancePath)
               result = [...row]
             } else result = value
