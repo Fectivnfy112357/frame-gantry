@@ -216,6 +216,12 @@
       "range": [0.3, 2.5]
     },
     {
+      "name": "neighborSpacing",
+      "type": "enum",
+      "required": false,
+      "enum": ["regular", "balance"]
+    },
+    {
       "name": "densityBias",
       "type": "number",
       "required": false,

@@ -1557,6 +1557,15 @@
           ]
         },
         {
+          "name": "neighborSpacing",
+          "type": "enum",
+          "required": false,
+          "enum": [
+            "regular",
+            "balance"
+          ]
+        },
+        {
           "name": "densityBias",
           "type": "number",
           "required": false,

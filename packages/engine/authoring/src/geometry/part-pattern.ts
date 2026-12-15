@@ -1,3 +1,4 @@
+import { balancePhases } from './part-spacing.ts'
 import { ribbonStations, roundRibbonEnd } from './part-cross-sections.ts'
 import { rngStream } from '@framegantry/det'
 import { contactSources } from './part-occlusion.ts'
@@ -123,6 +124,9 @@ export function solvePartPattern(
   const inner = get('innerRadius', 0, 0, 0.48) * size
   if (slots.innerRadius !== undefined && inner >= radius) reject('innerRadius', 'must be smaller than radius')
   const outerScale = get('outerScale', 1, 0.3, 2.5)
+  const spacing = slots.neighborSpacing ?? 'regular'
+  if (spacing !== 'regular' && spacing !== 'balance') reject('neighborSpacing', 'expected regular or balance')
+  if (spacing === 'balance' && distribution !== 'spiral') reject('neighborSpacing', 'balance needs spiral distribution')
   const stripe = get('band', finish === 'flat' ? 0.14 : 0, 0, 0.48)
   // Solve once in local space. The same contour and localized surface band share one axis.
   const pieces: RibbonScene['pieces'][number][] = [
@@ -159,7 +163,7 @@ export function solvePartPattern(
     sections = rounded.stations
     outline[0]!.contour = rounded.outline
   }
-  const parts = Array.from({ length: count }, (_, i): PartInstance => {
+  const positions = Array.from({ length: count }, (_, i) => {
     const id = 'part-' + i
     const stream = variation ? rngStream(viewport.seed!, 'part-pattern:' + id) : null
     const d = (slot: number) => (stream ? (stream.at(slot) * 2 - 1) * variation : 0)
@@ -179,6 +183,10 @@ export function solvePartPattern(
     const r = inner
       ? Math.max(inner, Math.min(radius, fromCenter + (fromCenter - inner) * 0.12 * d(3)))
       : fromCenter * (1 + 0.12 * d(3))
+    return { id, d, r, sx, sy, phase: positionAngle }
+  })
+  if (spacing === 'balance') balancePhases(positions, aspect)
+  const parts = positions.map(({ id, d, r, sx, sy, phase: positionAngle }): PartInstance => {
     const root = { x: origin.x + Math.cos(positionAngle) * r, y: origin.y + Math.sin(positionAngle) * r * aspect }
     const angle =
       (orientation === 'fixed' ? azimuth : positionAngle + (orientation === 'tangent' ? Math.PI / 2 : 0)) +

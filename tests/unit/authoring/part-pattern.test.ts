@@ -140,3 +140,30 @@ test('annular spiral applies bounds and radial sizing without moving earlier lay
   assert.throws(() => solvePartPattern({ ...slots, distribution: 'ring' }, viewport), { path: '/slots/innerRadius' })
   assert.throws(() => solvePartPattern({ ...slots, innerRadius: 0.4 }, viewport), { path: '/slots/innerRadius' })
 })
+
+test('bounded angular relaxation improves the pathological spiral neighbor gap without moving polar radii', () => {
+  const spec = { count: 49, distribution: 'spiral', radius: 0.29, innerRadius: 0.14, stepAngle: 60 }
+  const regular = solvePartPattern(spec, viewport)
+  const balanced = solvePartPattern({ ...spec, neighborSpacing: 'balance' }, viewport)
+  const minGap = (parts: typeof regular) =>
+    Math.min(
+      ...parts.flatMap(({ root: a }, i) => parts.slice(i + 1).map(({ root: b }) => Math.hypot(a.x - b.x, a.y - b.y)))
+    )
+  assert.ok(minGap(balanced) > 1.1 * minGap(regular))
+  for (const [i, { root: a, id }] of balanced.entries()) {
+    const b = regular[i]!.root
+    assert.equal(id, regular[i]!.id)
+    assert.ok(Math.abs(Math.hypot(a.x - 200, a.y - 150) - Math.hypot(b.x - 200, b.y - 150)) < 1e-10)
+    const diff = Math.atan2(a.y - 150, a.x - 200) - Math.atan2(b.y - 150, b.x - 200)
+    assert.ok(Math.abs(Math.atan2(Math.sin(diff), Math.cos(diff))) <= 0.18 + 1e-10)
+  }
+  assert.deepEqual(balanced, solvePartPattern({ ...spec, neighborSpacing: 'balance' }, viewport))
+  assert.throws(
+    () =>
+      solvePartPattern(
+        { ...spec, distribution: 'ring', innerRadius: undefined, stepAngle: undefined, neighborSpacing: 'balance' },
+        viewport
+      ),
+    { path: '/slots/neighborSpacing' }
+  )
+})

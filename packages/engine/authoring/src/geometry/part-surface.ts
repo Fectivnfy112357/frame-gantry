@@ -30,7 +30,8 @@ const patternFields = new Set([
   'capLength',
   'densityBias',
   'innerRadius',
-  'outerScale'
+  'outerScale',
+  'neighborSpacing'
 ])
 type DepthSample = { point: Pair; depth: number; normal: [number, number, number] }
 type Projection = (x: number, y: number) => DepthSample
