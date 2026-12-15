@@ -1,0 +1,61 @@
+{
+  "assemblyVersion": "qpa/1.1.0",
+  "composition": {
+    "id": "mechanical-rotor",
+    "width": 416,
+    "height": 320,
+    "fps": 24,
+    "durationFrames": 1,
+    "seed": 281
+  },
+  "theme": {
+    "base": "dark-grid"
+  },
+  "components": [
+    {
+      "path": "radial-blades",
+      "stage": "pixi",
+      "component": {
+        "id": "atom.part-pattern",
+        "version": "1.0.0"
+      },
+      "slots": {
+        "count": 8,
+        "radius": 0.07,
+        "length": 0.32,
+        "width": 0.18,
+        "profile": [
+          0.12,
+          0.34,
+          0.35,
+          0.25,
+          0.14
+        ],
+        "bend": 0.7,
+        "partTurn": 18,
+        "band": 0.22
+      }
+    },
+    {
+      "path": "fasteners",
+      "stage": "pixi",
+      "component": {
+        "id": "atom.part-pattern",
+        "version": "1.0.0"
+      },
+      "slots": {
+        "count": 10,
+        "radius": 0.036,
+        "length": 0.019,
+        "width": 0.028,
+        "profile": [
+          0.06,
+          0.25,
+          0.06
+        ],
+        "material": "secondary",
+        "band": 0.1
+      }
+    }
+  ]
+}

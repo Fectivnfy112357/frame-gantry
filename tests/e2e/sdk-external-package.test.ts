@@ -121,6 +121,61 @@ test(
       )
       for (const key of ['run', 'compile', 'defineProject', 'renderFilm']) assert.ok(!keys.includes(key))
       const sdkRoot = join(projectRoot, 'node_modules/@framegantry/sdk')
+      const partPatterns = spawnSync(
+        process.execPath,
+        [
+          '--input-type=module',
+          '-e',
+          `
+          import assert from 'node:assert/strict'
+          import {spawnSync} from 'node:child_process'
+          import {readFile,writeFile} from 'node:fs/promises'
+          import {join} from 'node:path'
+          import {compileAssembly,describe,loadTheme,runAssembly} from '@framegantry/sdk'
+          const root=process.cwd()
+          const [op]=describe('drawing.part-pattern').domains
+          assert.equal(op.component.id,'atom.part-pattern')
+          assert.equal(op.field,'slots')
+          assert.equal(op.level,'mount-only')
+          const examples=join('node_modules/@framegantry/sdk/examples/authoring/part-pattern')
+          const load=async(name)=>JSON.parse(await readFile(join(examples,name+'.json'),'utf8'))
+          const compile=(doc,name)=>{
+            const themeId=doc.theme.base
+            return compileAssembly(doc,{root,outDir:join(root,'out',name),themeId,theme:loadTheme(root,themeId)})
+          }
+          const image=async(record)=>{
+            assert.equal(record.frames,1)
+            return readFile(join(record.framesDir,'frame_000001.png'))
+          }
+          const samples=[]
+          for(const name of ['radial-flower','mechanical-rotor']){
+            const doc=await load(name)
+            for(const c of doc.components)assert.deepEqual(c.component,op.component)
+            const png=await image(await runAssembly(await compile(doc,name)))
+            samples.push(png)
+            const input=name+'.json'
+            await writeFile(input,JSON.stringify(doc))
+            const child=spawnSync(join(root,'node_modules/.bin/framegantry'),[
+              'render','--assembly',input,'--format','png-sequence','--out',join('out','cli-'+name),'--json'
+            ],{cwd:root,encoding:'utf8',timeout:60000})
+            assert.ok([0,12].includes(child.status),child.stderr+'\\n'+child.stdout)
+            assert.deepEqual(await image(JSON.parse(child.stdout.trim().split('\\n').at(-1))),png)
+          }
+          assert.notDeepEqual(samples[0],samples[1])
+          const altered=await load('mechanical-rotor')
+          altered.components[0].slots.width=0.12
+          assert.notDeepEqual(await image(await runAssembly(await compile(altered,'changed-width'))),samples[1])
+          altered.components[0].slots.profile=[.2,null,.1]
+          const bad=await compile(altered,'invalid-profile')
+          await assert.rejects(runAssembly(bad),/E_COMPONENT_MOUNT|E_AUTHORING_PART_PATTERN/)
+          const extra=await load('mechanical-rotor')
+          extra.components[0].slots.contour=[[0,0],[10,0],[0,10]]
+          await assert.rejects(compile(extra,'undeclared-contour'),/E_ASM_SLOT_UNKNOWN/)
+          `
+        ],
+        { cwd: projectRoot, encoding: 'utf8', timeout: 120_000 }
+      )
+      assert.equal(partPatterns.status, 0, partPatterns.stderr + partPatterns.stdout)
       const discovery = spawnSync(
         process.execPath,
         [

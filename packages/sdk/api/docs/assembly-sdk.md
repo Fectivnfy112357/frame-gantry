@@ -206,6 +206,21 @@ Pixi 使用 `await opts.pixi.vectorLayer(spec)`，three 使用 `await opts.vecto
 
 主题声明的字体相对该主题目录解析，工程主题整体优先。浏览器负责文本成形与换行，声明字体缺字会报告 `E_FONT_GLYPH_MISSING`。HTML 盒尺寸使用样式，SVG 几何属性只适用于对应的图元。
 
+## 装配二维部件图案
+
+通过 `describe('drawing.part-pattern').domains[0]` 找到随包的 `atom.part-pattern` 清单与装配示例。
+该组件接收画幅位置、长度、宽度、弯曲和宽度剖面，无需提供轮廓点。
+`profile` 用根部到末端的 2–8 个正数指定相对半宽，各值不超过 1；长度、宽度与半径以画幅短边为单位。
+`count` 是整数；`distribution` 可选 `ring`（等角环形）或 `spiral`（沿半径扩展，可指定 `stepAngle`）。
+`orientation` 决定各部件沿半径、切线或固定方向排列。`band` 控制轮廓内表面带的比例。
+该组件在挂载时准备几何（目录中的 `mount-only`），无需给装配节点声明 `solve` 等级。
+未声明的槽会在编译前拒绝，非法宽度剖面会拒绝挂载，而不是静默出空帧。
+
+安装包内的 `examples/authoring/part-pattern/` 提供 `radial-flower.json` 和 `mechanical-rotor.json`。
+两者用相同组件、不同装配数据；复制到项目后可用 `framegantry render --assembly <文件> --format png-sequence`，
+或把同一份 JSON 交给 `compileAssembly` 和 `runAssembly`。
+这些示例只验证平面形状、附着表面带和重复排列，不推断照片结构、三维折叠或真实光照。
+
 ## 查询场景运算
 
 `describe('camera.path').domains[0]` 给出随包组件、清单路径、必需资产、输入约束、输出、阶段和资源。`example` 可直接放进装配的 `components`，例如 `{ ...op.example, solve: {level:'L1', errorBound:0.01} }`。组件没有开放的资产字段不能写成装配槽。缺少目录条目时查询返回空列表。

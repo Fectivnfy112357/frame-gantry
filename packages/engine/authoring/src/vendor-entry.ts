@@ -21,6 +21,7 @@ import { pathAtPhase } from './geometry/spline.ts'
 import { anchorRoute } from './geometry/anchor-route.ts'
 import { MEMBER_NAMES } from './catalog.ts'
 import { placeScreenLabel } from './geometry/labels.ts'
+import { solvePartPattern } from './geometry/part-pattern.ts'
 import { solveLayout } from './geometry/layout.ts'
 import { scaleSeries } from './geometry/scale.ts'
 import { readGlyphOutlines, shapeGlyphRun, type ShapeGlyphInput } from './typography/glyphs.ts'
@@ -38,6 +39,7 @@ export function install(win: any): any {
     solve: {
       shape: shapeSolve,
       layout: solveLayout,
+      partPattern: solvePartPattern,
       scaleSeries,
       stage: stageAssemble,
       character: solveCharacter,

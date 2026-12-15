@@ -1,0 +1,195 @@
+{
+  "manifestVersion": "1.2.0",
+  "id": "atom.part-pattern",
+  "version": "1.0.0",
+  "granularity": "atom",
+  "modality": "pixi",
+  "inputs": [
+    {
+      "name": "count",
+      "type": "number",
+      "required": false,
+      "range": [
+        1,
+        384
+      ]
+    },
+    {
+      "name": "centerX",
+      "type": "number",
+      "required": false,
+      "range": [
+        0,
+        1
+      ]
+    },
+    {
+      "name": "centerY",
+      "type": "number",
+      "required": false,
+      "range": [
+        0,
+        1
+      ]
+    },
+    {
+      "name": "length",
+      "type": "number",
+      "required": false,
+      "range": [
+        0.002,
+        0.46
+      ]
+    },
+    {
+      "name": "width",
+      "type": "number",
+      "required": false,
+      "range": [
+        0.002,
+        0.36
+      ]
+    },
+    {
+      "name": "radius",
+      "type": "number",
+      "required": false,
+      "range": [
+        0,
+        0.48
+      ]
+    },
+    {
+      "name": "bend",
+      "type": "number",
+      "required": false,
+      "range": [
+        -1,
+        1
+      ]
+    },
+    {
+      "name": "startAngle",
+      "type": "number",
+      "required": false,
+      "range": [
+        -360,
+        360
+      ]
+    },
+    {
+      "name": "partTurn",
+      "type": "number",
+      "required": false,
+      "range": [
+        -180,
+        180
+      ]
+    },
+    {
+      "name": "stepAngle",
+      "type": "number",
+      "required": false,
+      "range": [
+        0.001,
+        360
+      ]
+    },
+    {
+      "name": "band",
+      "type": "number",
+      "required": false,
+      "range": [
+        0,
+        0.48
+      ]
+    },
+    {
+      "name": "distribution",
+      "type": "enum",
+      "required": false,
+      "enum": [
+        "ring",
+        "spiral"
+      ]
+    },
+    {
+      "name": "orientation",
+      "type": "enum",
+      "required": false,
+      "enum": [
+        "radial",
+        "tangent",
+        "fixed"
+      ]
+    },
+    {
+      "name": "material",
+      "type": "enum",
+      "required": false,
+      "enum": [
+        "primary",
+        "secondary"
+      ]
+    },
+    {
+      "name": "profile",
+      "type": "series",
+      "required": false,
+      "maxItems": 8
+    }
+  ],
+  "children": null,
+  "themeTokens": {
+    "consumes": [
+      "color.accent",
+      "color.muted",
+      "color.text"
+    ]
+  },
+  "assets": [],
+  "license": {
+    "source": "self",
+    "license": "MIT",
+    "redistributable": true
+  },
+  "timing": {},
+  "randomness": {
+    "usesSeed": false
+  },
+  "acceptance": {
+    "maxStillFrames": 0,
+    "colorDeviation": {
+      "space": "srgb",
+      "metric": "maxChannelDelta",
+      "maxDelta": 6,
+      "sampleRegions": [
+        {
+          "id": "pattern",
+          "frames": "all",
+          "rect": {
+            "x": 55,
+            "y": 48,
+            "width": 210,
+            "height": 92
+          },
+          "expect": {
+            "kind": "effect"
+          }
+        }
+      ]
+    }
+  },
+  "capabilities": {
+    "requiresWebGL": true,
+    "requiresThree": false,
+    "requiresPixi": true,
+    "perFrameRender": true
+  },
+  "drawContract": {
+    "perFrameRender": true,
+    "awaitReady": true,
+    "deterministic": true
+  },
+  "failureHints": {}
+}

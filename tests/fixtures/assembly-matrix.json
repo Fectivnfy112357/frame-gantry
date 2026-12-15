@@ -1,5 +1,26 @@
 [
   {
+    "component": "atom.part-pattern",
+    "width": 320,
+    "height": 180,
+    "frames": 1,
+    "slots1": {
+      "count": 8,
+      "band": 0.12
+    },
+    "slots2": {
+      "count": 24,
+      "distribution": "spiral",
+      "orientation": "tangent",
+      "profile": [
+        0.1,
+        0.24,
+        0.2
+      ],
+      "band": 0.2
+    }
+  },
+  {
     "component": "layout.two-column",
     "slots2": {},
     "width": 320,

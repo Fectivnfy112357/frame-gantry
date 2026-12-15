@@ -6,6 +6,9 @@ import { formOffset, formMeasure, OFFSET_SPEC, MEASURE_SPEC } from './offset.ts'
 import { formBoolean, formMirror, BOOLEAN_SPEC, MIRROR_SPEC } from './boolean.ts'
 import { geoModule, geoArray, geoScatter, MODULE_SPEC, ARRAY_SPEC, SCATTER_SPEC } from './module.ts'
 import type { MemberSpec } from '../spec.ts'
+import { partPatternCapability } from './part-pattern.ts'
+
+export const GEOMETRY_ASSEMBLY_CAPABILITIES = [partPatternCapability]
 
 export const GEOMETRY_MEMBERS = {
   'anchor.route': anchorRoute,

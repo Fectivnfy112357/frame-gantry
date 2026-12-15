@@ -1,6 +1,6 @@
 {
   "indexVersion": "1.0.0",
-  "generatedAt": "2026-12-15T03:20:52.409Z",
+  "generatedAt": "2026-12-15T10:04:27.591Z",
   "entries": [
     {
       "id": "atom.crt",
@@ -95,6 +95,28 @@
         ],
         "sources": [
           "self (procedural pixi graphics, no external assets)"
+        ]
+      }
+    },
+    {
+      "id": "atom.part-pattern",
+      "version": "1.0.0",
+      "granularity": "atom",
+      "modality": "pixi",
+      "manifestDigest": "33c4b70bdc05455325c8942bb0afc0d1d9fc8c173d37fb56adfd46dd76de8c46",
+      "tokenSummary": [
+        "color.accent",
+        "color.muted",
+        "color.text"
+      ],
+      "assetBytes": 0,
+      "licenseSummary": {
+        "redistributable": true,
+        "kinds": [
+          "MIT"
+        ],
+        "sources": [
+          "self"
         ]
       }
     },

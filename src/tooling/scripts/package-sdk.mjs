@@ -120,6 +120,13 @@ try {
     filter: (path) =>
       !path.includes('/components/registry/') || path.endsWith('/index.json') || path.endsWith('/capabilities.json')
   })
+  await cp(
+    join(root, 'packages/sdk/api/examples/authoring/part-pattern'),
+    join(stage, 'examples/authoring/part-pattern'),
+    {
+      recursive: true
+    }
+  )
   await cp(join(root, 'packages/sdk/api/examples/scenery'), join(stage, 'examples/scenery'), { recursive: true })
   await cp(join(root, 'packages/sdk/api/docs/assembly-sdk.md'), join(stage, 'SDK.md'))
   // describe() 动态读取这些数据，esbuild 的浏览器依赖图不包含文件系统读取。
@@ -175,6 +182,7 @@ try {
           'packages/engine/**',
           'components/**',
           'examples/scenery/**',
+          'examples/authoring/part-pattern/**',
           'SDK.md',
           'DESCRIBE.json'
         ],

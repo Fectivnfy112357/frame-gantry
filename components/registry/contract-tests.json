@@ -296,6 +296,80 @@
     ]
   },
   {
+    "componentId": "atom.part-pattern",
+    "version": "1.0.0",
+    "runs": [
+      {
+        "theme": "dark-grid",
+        "subject": "slots1",
+        "contentDigest": "42852001f8199187cff6a4157446a75b5edf7fc7b9a7386a0d4ba1c9adb04724",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "df6b41e8b355fd471e32ae97ed8ea22b426017f5524f20547c0b4ab9b1b31eb7",
+        "pixelDigest": "df6b41e8b355fd471e32ae97ed8ea22b426017f5524f20547c0b4ab9b1b31eb7",
+        "moduleDigest": "2b63cf87d0bb308b949a28421f1fa31b4952b659018bc08d5a208ff0614e9f74",
+        "passed": true,
+        "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
+        "theme": "light-editorial",
+        "subject": "slots1",
+        "contentDigest": "42852001f8199187cff6a4157446a75b5edf7fc7b9a7386a0d4ba1c9adb04724",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "a15278dd504b1f4525b435ee86d8c391940e042d1977b546bb7b2512c5a3ca64",
+        "pixelDigest": "a15278dd504b1f4525b435ee86d8c391940e042d1977b546bb7b2512c5a3ca64",
+        "moduleDigest": "2b63cf87d0bb308b949a28421f1fa31b4952b659018bc08d5a208ff0614e9f74",
+        "passed": true,
+        "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
+        "theme": "dark-grid",
+        "subject": "slots2",
+        "contentDigest": "45a14705cfd46fd250b71d7fa8f68f91d0b22242f3c0c571932dfb74805c68d6",
+        "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
+        "sceneDigest": "f57a7256cea04cb8cb1f94b2fe0a0b4f938b09e0084ff344e48ef7a4f25e536b",
+        "pixelDigest": "f57a7256cea04cb8cb1f94b2fe0a0b4f938b09e0084ff344e48ef7a4f25e536b",
+        "moduleDigest": "2b63cf87d0bb308b949a28421f1fa31b4952b659018bc08d5a208ff0614e9f74",
+        "passed": true,
+        "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
+        ]
+      },
+      {
+        "theme": "light-editorial",
+        "subject": "slots2",
+        "contentDigest": "45a14705cfd46fd250b71d7fa8f68f91d0b22242f3c0c571932dfb74805c68d6",
+        "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
+        "sceneDigest": "0f009d42c30073bb2c035b240a6a4d73eaf54ccb785ab6d79043df5dba3585e4",
+        "pixelDigest": "0f009d42c30073bb2c035b240a6a4d73eaf54ccb785ab6d79043df5dba3585e4",
+        "moduleDigest": "2b63cf87d0bb308b949a28421f1fa31b4952b659018bc08d5a208ff0614e9f74",
+        "passed": true,
+        "verdicts": [
+          "G4/COMP-OK=pass",
+          "G14/FRM-OK=pass",
+          "G3/THEME-OK=pass",
+          "G3/THEME-GUARD-OK=pass",
+          "G20/COL-OK=pass"
+        ]
+      }
+    ]
+  },
+  {
     "componentId": "atom.pixelate",
     "version": "1.0.0",
     "runs": [
@@ -2154,8 +2228,8 @@
         "subject": "slots1",
         "contentDigest": "defd24f170420850a6344c71a65def7cec17ff25944f2aaae58db1e59e00aa62",
         "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
-        "sceneDigest": "e27962b23934565485d1f9da52ace9a508a0d47aaedf6052706fdaa210c56b87",
-        "pixelDigest": "e27962b23934565485d1f9da52ace9a508a0d47aaedf6052706fdaa210c56b87",
+        "sceneDigest": "340044805d378a966ef8643ee81c6e245575641ace307d9aa795cf3e17a38017",
+        "pixelDigest": "340044805d378a966ef8643ee81c6e245575641ace307d9aa795cf3e17a38017",
         "moduleDigest": "a8dc1b3829e036a4b61fcb0719320d6a994ef6aaf8c028a49aa2c967061d34e3",
         "passed": true,
         "verdicts": [
@@ -2171,8 +2245,8 @@
         "subject": "slots1",
         "contentDigest": "defd24f170420850a6344c71a65def7cec17ff25944f2aaae58db1e59e00aa62",
         "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
-        "sceneDigest": "4a2122c8a55ab23f60dbe88e0f63182f1a0b41c6948beb47d14d85217825929b",
-        "pixelDigest": "4a2122c8a55ab23f60dbe88e0f63182f1a0b41c6948beb47d14d85217825929b",
+        "sceneDigest": "4ec8f7328e27c31ef5e85c36dd14e0af301e16a806b6defe49f0a66e0cb9d5e7",
+        "pixelDigest": "4ec8f7328e27c31ef5e85c36dd14e0af301e16a806b6defe49f0a66e0cb9d5e7",
         "moduleDigest": "a8dc1b3829e036a4b61fcb0719320d6a994ef6aaf8c028a49aa2c967061d34e3",
         "passed": true,
         "verdicts": [
@@ -2188,8 +2262,8 @@
         "subject": "slots2",
         "contentDigest": "b17cc66f542f955b3dfb12a592901e55c2576abc31026e3540a4ab924d7af6df",
         "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
-        "sceneDigest": "508587721c2afce979f70393701756f57ee23734d598232d2ec827d86b7d02d0",
-        "pixelDigest": "508587721c2afce979f70393701756f57ee23734d598232d2ec827d86b7d02d0",
+        "sceneDigest": "0e66cd9b730afae2f429b799b2a57968bee3ae9410afb6c44caa813e370d28b8",
+        "pixelDigest": "0e66cd9b730afae2f429b799b2a57968bee3ae9410afb6c44caa813e370d28b8",
         "moduleDigest": "a8dc1b3829e036a4b61fcb0719320d6a994ef6aaf8c028a49aa2c967061d34e3",
         "passed": true,
         "verdicts": [
@@ -2205,8 +2279,8 @@
         "subject": "slots2",
         "contentDigest": "b17cc66f542f955b3dfb12a592901e55c2576abc31026e3540a4ab924d7af6df",
         "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
-        "sceneDigest": "01ef3879611741e1a83942cac278ac4d25fbb4bb59a00539bae512aa6c3b67c6",
-        "pixelDigest": "01ef3879611741e1a83942cac278ac4d25fbb4bb59a00539bae512aa6c3b67c6",
+        "sceneDigest": "d1c03add95ff8c45df25536204c198b2f989e4dbe8ca17c121729b3b7390c475",
+        "pixelDigest": "d1c03add95ff8c45df25536204c198b2f989e4dbe8ca17c121729b3b7390c475",
         "moduleDigest": "a8dc1b3829e036a4b61fcb0719320d6a994ef6aaf8c028a49aa2c967061d34e3",
         "passed": true,
         "verdicts": [

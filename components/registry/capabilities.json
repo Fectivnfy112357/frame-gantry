@@ -1224,6 +1224,167 @@
           "version": "1.0.0"
         }
       }
+    },
+    {
+      "name": "drawing.part-pattern",
+      "field": "slots",
+      "result": "同一局部部件按指定规律生成有方向的实例；随每个实例计算闭合轮廓、表面带和稳定身份。",
+      "phase": "mount",
+      "constraints": "尺寸按画幅短边归一化；宽度剖面用 2–8 个正数描述。只支持平面朝向、显式层序和环形/螺旋分布；不推断照片、三维折叠、真实光照或生长。",
+      "resources": [
+        "requiresPixi",
+        "requiresWebGL"
+      ],
+      "level": "mount-only",
+      "component": {
+        "id": "atom.part-pattern",
+        "version": "1.0.0"
+      },
+      "manifest": "components/atoms/part-pattern/manifest.json",
+      "inputs": [
+        {
+          "name": "count",
+          "type": "number",
+          "required": false,
+          "range": [
+            1,
+            384
+          ]
+        },
+        {
+          "name": "centerX",
+          "type": "number",
+          "required": false,
+          "range": [
+            0,
+            1
+          ]
+        },
+        {
+          "name": "centerY",
+          "type": "number",
+          "required": false,
+          "range": [
+            0,
+            1
+          ]
+        },
+        {
+          "name": "length",
+          "type": "number",
+          "required": false,
+          "range": [
+            0.002,
+            0.46
+          ]
+        },
+        {
+          "name": "width",
+          "type": "number",
+          "required": false,
+          "range": [
+            0.002,
+            0.36
+          ]
+        },
+        {
+          "name": "radius",
+          "type": "number",
+          "required": false,
+          "range": [
+            0,
+            0.48
+          ]
+        },
+        {
+          "name": "bend",
+          "type": "number",
+          "required": false,
+          "range": [
+            -1,
+            1
+          ]
+        },
+        {
+          "name": "startAngle",
+          "type": "number",
+          "required": false,
+          "range": [
+            -360,
+            360
+          ]
+        },
+        {
+          "name": "partTurn",
+          "type": "number",
+          "required": false,
+          "range": [
+            -180,
+            180
+          ]
+        },
+        {
+          "name": "stepAngle",
+          "type": "number",
+          "required": false,
+          "range": [
+            0.001,
+            360
+          ]
+        },
+        {
+          "name": "band",
+          "type": "number",
+          "required": false,
+          "range": [
+            0,
+            0.48
+          ]
+        },
+        {
+          "name": "distribution",
+          "type": "enum",
+          "required": false,
+          "enum": [
+            "ring",
+            "spiral"
+          ]
+        },
+        {
+          "name": "orientation",
+          "type": "enum",
+          "required": false,
+          "enum": [
+            "radial",
+            "tangent",
+            "fixed"
+          ]
+        },
+        {
+          "name": "material",
+          "type": "enum",
+          "required": false,
+          "enum": [
+            "primary",
+            "secondary"
+          ]
+        },
+        {
+          "name": "profile",
+          "type": "series",
+          "required": false,
+          "maxItems": 8
+        }
+      ],
+      "assets": [],
+      "example": {
+        "path": "subject",
+        "stage": "pixi",
+        "component": {
+          "id": "atom.part-pattern",
+          "version": "1.0.0"
+        }
+      }
     }
   ]
 }
