@@ -1,23 +1,53 @@
+import type { DomainContact, RootSample } from '@framegantry/schema'
 import type { Vec3 } from './model-doc.ts'
+
+/** 按身份而不是宿主地区设置给同刻事件稳定排序。 */
+export function compareDomainContacts(a: DomainContact, b: DomainContact): number {
+  const text = (x: string, y: string) => (x < y ? -1 : x > y ? 1 : 0)
+  return (
+    a.seconds - b.seconds ||
+    text(a.subjectId, b.subjectId) ||
+    text(a.partId, b.partId) ||
+    text(a.surfaceId, b.surfaceId) ||
+    text(a.kind, b.kind) ||
+    a.crossingIndex - b.crossingIndex
+  )
+}
 
 export interface MotionPoint {
   frame: number
   position: Vec3
 }
-export interface EntryEvent {
-  subject: string
-  surface: string
-  frame: number
-  position: Vec3
-  normal: Vec3
-  velocity: Vec3
+
+/** 表面在采样时刻的刚体速度；点速度 = 平移速度 + 角速度叉乘点相对转心的位置。 */
+export interface SurfaceMotion {
+  origin: Vec3
+  linearVelocity: Vec3
+  angularVelocity: Vec3
 }
 
-/** 身体接触点在静水面上的交点。越过水面才产生事件，不依赖绘制先后。 */
-export function waterTrack(subject: string, surface: string, keys: MotionPoint[], level: number, fps: number) {
+export interface WakeSample {
+  contact: DomainContact
+  emissionIndex: number
+  seconds: number
+  worldPoint: Vec3
+  relativeVelocity: Vec3
+}
+
+/** 静态水平面的有序轨迹与接触；运动表面求交由运动领域的后续查询实现。 */
+export function waterTrack(
+  subjectId: string,
+  partId: string,
+  surfaceId: string,
+  keys: MotionPoint[],
+  level: number,
+  fps: number,
+  surfaceMotion?: SurfaceMotion
+) {
   if (
-    !subject ||
-    !surface ||
+    !subjectId ||
+    !partId ||
+    !surfaceId ||
     !Number.isFinite(level) ||
     !Number.isFinite(fps) ||
     fps <= 0 ||
@@ -25,6 +55,26 @@ export function waterTrack(subject: string, surface: string, keys: MotionPoint[]
     keys.length < 2
   )
     throw new Error('E_WATER_TRACK: invalid track or clock')
+  if (
+    surfaceMotion &&
+    ![surfaceMotion.origin, surfaceMotion.linearVelocity, surfaceMotion.angularVelocity].every(
+      (v) => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite)
+    )
+  )
+    throw new Error('E_WATER_TRACK: invalid surface motion')
+  // 本入口只求交不变的水平面；会改变平面位置或法线的运动必须由时变表面求交。
+  if (
+    surfaceMotion &&
+    (surfaceMotion.linearVelocity[1] !== 0 ||
+      surfaceMotion.angularVelocity[0] !== 0 ||
+      surfaceMotion.angularVelocity[2] !== 0)
+  )
+    throw new Error('E_WATER_SURFACE_MOTION: time-varying surface intersection is not supported')
+  const motion = surfaceMotion && {
+    origin: [...surfaceMotion.origin] as Vec3,
+    linearVelocity: [...surfaceMotion.linearVelocity] as Vec3,
+    angularVelocity: [...surfaceMotion.angularVelocity] as Vec3
+  }
   const points = keys.map(({ frame, position }, i) => {
     if (
       !Number.isFinite(frame) ||
@@ -50,59 +100,247 @@ export function waterTrack(subject: string, surface: string, keys: MotionPoint[]
     const a = points[next - 1]!,
       b = points[next]!
     const t = (frame - a.frame) / (b.frame - a.frame)
-    return a.position.map((x, i) => x + (b.position[i]! - x) * t) as Vec3
+    return a.position.map((value, i) => value + (b.position[i]! - value) * t) as Vec3
   }
-  const entries: EntryEvent[] = []
+  const secondsAtKeys = points.map((point) => point.frame / fps)
+  /** 按局部秒查询同一分段线性轨迹；不将越界请求回退为端点。 */
+  function trajectoryAt(seconds: number): { position: Vec3; velocity: Vec3 } {
+    if (!Number.isFinite(seconds) || seconds < secondsAtKeys[0]! || seconds >= secondsAtKeys.at(-1)!)
+      throw new Error('E_TRAJECTORY_TIME')
+    let lo = 0,
+      hi = secondsAtKeys.length
+    while (lo < hi) {
+      const mid = Math.floor((lo + hi) / 2)
+      if (secondsAtKeys[mid]! <= seconds) lo = mid + 1
+      else hi = mid
+    }
+    const right = Math.min(Math.max(lo, 1), points.length - 1)
+    const a = points[right - 1]!,
+      b = points[right]!
+    const start = secondsAtKeys[right - 1]!,
+      span = secondsAtKeys[right]! - start
+    if (!(span > 0)) throw new Error('E_TRAJECTORY_TIME: adjacent keys lose precision')
+    const velocity = a.position.map((value, i) => (b.position[i]! - value) / span) as Vec3
+    return { position: at(seconds * fps), velocity }
+  }
+  function relativeVelocity(position: Vec3, subjectVelocity: Vec3): Vec3 {
+    if (!motion) return [...subjectVelocity]
+    const [x, y, z] = position.map((v, i) => v - motion.origin[i]!) as Vec3
+    const [wx, wy, wz] = motion.angularVelocity
+    const rotation: Vec3 = [wy * z - wz * y, wz * x - wx * z, wx * y - wy * x]
+    return subjectVelocity.map((v, i) => v - motion.linearVelocity[i]! - rotation[i]!) as Vec3
+  }
+  const entries: DomainContact[] = []
+  const contacts: DomainContact[] = []
+  const keep = (event: DomainContact): DomainContact => {
+    Object.freeze(event.worldPoint)
+    Object.freeze(event.worldNormal)
+    Object.freeze(event.relativeVelocity)
+    return Object.freeze(event)
+  }
+  let crossingIndex = -1
+  let initial: DomainContact | undefined
+  const initialOverlap = points[0]!.position[1] < level
+  if (initialOverlap || (points[0]!.position[1] === level && points[1]!.position[1] <= level)) {
+    crossingIndex = 0
+    const first = points[0]!,
+      second = points[1]!
+    const worldPoint: Vec3 = [first.position[0], level, first.position[2]]
+    const velocity = first.position.map(
+      (v, i) => ((second.position[i]! - v) * fps) / (second.frame - first.frame)
+    ) as Vec3
+    initial = keep({
+      subjectId,
+      partId,
+      surfaceId,
+      kind: initialOverlap || second.position[1] < level ? 'enter' : 'persist',
+      seconds: first.frame / fps,
+      worldPoint,
+      worldNormal: [0, 1, 0],
+      relativeVelocity: relativeVelocity(worldPoint, velocity),
+      crossingIndex
+    })
+    contacts.push(initial)
+    if (initial.kind === 'enter') entries.push(initial)
+  }
   for (let i = 1; i < points.length; i++) {
     const a = points[i - 1]!,
       b = points[i]!
-    if (a.position[1] <= level || b.position[1] > level) continue
+    const tangentStart = initial?.kind === 'persist' && contacts.at(-1) === initial
+    const entering =
+      (a.position[1] > level && b.position[1] <= level) ||
+      (tangentStart && a.position[1] === level && b.position[1] < level)
+    const leaving = a.position[1] <= level && b.position[1] > level
+    if ((i === 1 && a.position[1] === level && b.position[1] > level) || (leaving && tangentStart)) continue
+    if (!entering && !leaving) continue
+    // 沿表面连续滑行后返回外侧仍是擦边；寻找两侧第一个非零间隙。
+    const nextSide = b.position[1] === level ? points.slice(i + 1).find((p) => p.position[1] !== level) : undefined
+    const previousSide =
+      a.position[1] === level
+        ? points
+            .slice(0, i - 1)
+            .reverse()
+            .find((p) => p.position[1] !== level)
+        : undefined
+    if (entering && nextSide && nextSide.position[1] > level) continue
+    if (leaving && previousSide && previousSide.position[1] > level) continue
+    if (entering) crossingIndex++
     const span = b.frame - a.frame
     const frame = a.frame + (span * (a.position[1] - level)) / (a.position[1] - b.position[1])
-    const position = a.position.map((x, j) => x + ((b.position[j]! - x) * (frame - a.frame)) / span) as Vec3
-    position[1] = level
+    const worldPoint = a.position.map((x, j) => x + ((b.position[j]! - x) * (frame - a.frame)) / span) as Vec3
+    worldPoint[1] = level
     const velocity = a.position.map((v, k) => ((b.position[k]! - v) * fps) / span) as Vec3
-    entries.push({ subject, surface, frame, position, normal: [0, 1, 0], velocity })
+    const event = keep({
+      subjectId,
+      partId,
+      surfaceId,
+      kind: entering ? 'enter' : 'exit',
+      seconds: frame / fps,
+      worldPoint,
+      worldNormal: [0, 1, 0],
+      relativeVelocity: relativeVelocity(worldPoint, velocity),
+      crossingIndex
+    })
+    contacts.push(event)
+    if (entering) entries.push(event)
+  }
+  function eventsIn(fromSeconds: number, toSeconds: number): DomainContact[] {
+    if (!Number.isFinite(fromSeconds) || !Number.isFinite(toSeconds) || toSeconds < fromSeconds)
+      throw new Error('E_WATER_WINDOW')
+    return contacts.filter((event) => event.seconds >= fromSeconds && event.seconds < toSeconds)
+  }
+  // 完整输入直接作为版本，不用有碰撞风险的短哈希；scope 由调用方提供稳定实例身份。
+  const trackInput = JSON.stringify([
+    'water-track-v1',
+    subjectId,
+    partId,
+    surfaceId,
+    points,
+    level,
+    fps,
+    motion ?? null
+  ])
+  const eventKey = (event: DomainContact) =>
+    JSON.stringify([event.subjectId, event.partId, event.surfaceId, event.kind, event.crossingIndex])
+  const eventValue = (event: DomainContact) =>
+    JSON.stringify([event.seconds, event.worldPoint, event.worldNormal, event.relativeVelocity])
+  const byKey = new Map(contacts.map((event) => [eventKey(event), event]))
+  function contactSource(scope: string) {
+    if (typeof scope !== 'string' || !scope) throw new Error('E_WATER_EVENT_ORIGIN: missing source scope')
+    return bindContactSource(scope, JSON.stringify([scope, trackInput]))
+  }
+  function bindContactSource(scope: string, version: string) {
+    if (typeof scope !== 'string' || !scope || version !== JSON.stringify([scope, trackInput]))
+      throw new Error('E_WATER_EVENT_ORIGIN: missing or stale source version')
+    return {
+      version,
+      isInitialOverlap(event: DomainContact): boolean {
+        if (!event || typeof event !== 'object') throw new Error('E_WATER_EVENT_ORIGIN: missing event')
+        const found = byKey.get(eventKey(event))
+        if (!found || eventValue(found) !== eventValue(event))
+          throw new Error('E_WATER_EVENT_ORIGIN: event not found in source version')
+        return initialOverlap && initial !== undefined && eventKey(found) === eventKey(initial)
+      }
+    }
   }
   /** 沿贴水游动段等时间间隔采样，不将尾迹计作入水。 */
-  function wake(intervalFrames: number, depth: number): EntryEvent[] {
+  function wake(intervalFrames: number, depth: number): WakeSample[] {
     if (!Number.isFinite(intervalFrames) || intervalFrames <= 0 || !Number.isFinite(depth) || depth < 0)
       throw new Error('E_WAKE_SAMPLE')
-    const events: EntryEvent[] = []
-    for (let frame = points[0]!.frame + intervalFrames; frame <= points.at(-1)!.frame; frame += intervalFrames) {
-      const p = at(frame),
-        prev = at(frame - intervalFrames)
-      if ([p, prev].some(([, height]) => height > level || level - height > depth)) continue
-      const velocity = p.map((v, i) => ((v - prev[i]!) * fps) / intervalFrames) as Vec3
-      if (Math.hypot(velocity[0], velocity[2]) === 0) continue
-      events.push({ subject, surface, frame, position: [p[0], level, p[2]], normal: [0, 1, 0], velocity })
+    const events: WakeSample[] = []
+    for (let i = 0; i < contacts.length; i++) {
+      const start = contacts[i]!
+      if (start.kind === 'exit') continue
+      const end = contacts[i + 1]
+      const startFrame = start.seconds * fps
+      const endFrame = end ? end.seconds * fps : points.at(-1)!.frame
+      // 每次接触都有自己的发射时钟；离开边界属于下一段。
+      let previousFrame = startFrame
+      for (let index = 1; ; index++) {
+        if (!Number.isSafeInteger(index)) throw new Error('E_WAKE_SAMPLE: emission index exceeds numeric precision')
+        const frame = startFrame + index * intervalFrames
+        if (end ? frame >= endFrame : frame > endFrame) break
+        if (frame <= previousFrame) throw new Error('E_WAKE_SAMPLE: interval is below numeric precision')
+        previousFrame = frame
+        const p = at(frame),
+          // 起点使用求交时保存的位置，不从秒反推帧再作一次边界判定。
+          prev = index === 1 ? (start === initial ? points[0]!.position : start.worldPoint) : at(frame - intervalFrames)
+        if ([p, prev].some(([, height]) => height > level || level - height > depth)) continue
+        const velocity = p.map((v, j) => ((v - prev[j]!) * fps) / intervalFrames) as Vec3
+        if (Math.hypot(velocity[0], velocity[2]) === 0) continue
+        const worldPoint: Vec3 = [p[0], level, p[2]]
+        events.push({
+          contact: start,
+          emissionIndex: index,
+          seconds: frame / fps,
+          worldPoint,
+          relativeVelocity: relativeVelocity(worldPoint, velocity)
+        })
+      }
     }
     return events
   }
-  return { at, entries, wake }
+  Object.freeze(entries)
+  return { at, trajectoryAt, entries, eventsIn, contactSource, bindContactSource, wake }
+}
+
+/** 运动域按同一秒从轨迹与朝向生产根结果；不读取人物姿态。 */
+export function rootSampleAt(
+  objectId: string,
+  seconds: number,
+  trajectoryAt: (seconds: number) => { position: Vec3; velocity: Vec3 },
+  quaternion: [number, number, number, number]
+): RootSample {
+  if (
+    !objectId ||
+    !Number.isFinite(seconds) ||
+    !Array.isArray(quaternion) ||
+    quaternion.length !== 4 ||
+    !quaternion.every(Number.isFinite)
+  )
+    throw new Error('E_ROOT_INPUT')
+  const length = Math.hypot(...quaternion)
+  if (!Number.isFinite(length) || length === 0) throw new Error('E_ROOT_INPUT')
+  const sample = trajectoryAt(seconds)
+  if (
+    !sample ||
+    !Array.isArray(sample.position) ||
+    sample.position.length !== 3 ||
+    !sample.position.every(Number.isFinite) ||
+    !Array.isArray(sample.velocity) ||
+    sample.velocity.length !== 3 ||
+    !sample.velocity.every(Number.isFinite)
+  )
+    throw new Error('E_ROOT_TRAJECTORY')
+  return {
+    objectId,
+    seconds,
+    position: [...sample.position],
+    quaternion: quaternion.map((value) => value / length) as [number, number, number, number],
+    worldVelocity: [...sample.velocity]
+  }
 }
 
 /** 弹道水滴按事件时间直接取样，支持乱序 seek。 */
-export function dropletAt(entry: EntryEvent, index: number, seconds: number): Vec3 | null {
+export function dropletAt(entry: DomainContact, index: number, seconds: number): Vec3 | null {
   return dropletSample(entry, index, seconds)?.position ?? null
 }
 
-export function dropletSample(entry: EntryEvent, index: number, seconds: number) {
+export function dropletSample(entry: DomainContact, index: number, seconds: number) {
   if (!Number.isSafeInteger(index) || index < 0 || !Number.isFinite(seconds)) throw new Error('E_DROPLET_SAMPLE')
   if (seconds < 0) return null
   const angle = index * 2.399963229728653
-  // 仰角与初速分别采样，避免水滴全部落在同一条抛物面上。
-  const normalSpeed = Math.abs(entry.velocity[1])
+  const normalSpeed = Math.abs(entry.relativeVelocity[1])
   const launch = normalSpeed * (0.17 + 0.44 * ((Math.imul(index + 1, 0x6c8e9cf5) >>> 0) / 4294967296))
   const height = seconds * (launch - 4.905 * seconds)
   if (height < 0) return null
   const spread = normalSpeed * (0.07 + 0.32 * ((Math.imul(index + 1, 0x9e3779b9) >>> 0) / 4294967296))
-  const vx = Math.cos(angle) * spread + entry.velocity[0] * 0.2
-  const vz = Math.sin(angle) * spread + entry.velocity[2] * 0.2
+  const vx = Math.cos(angle) * spread + entry.relativeVelocity[0] * 0.2
+  const vz = Math.sin(angle) * spread + entry.relativeVelocity[2] * 0.2
   const position: Vec3 = [
-    entry.position[0] + vx * seconds,
-    entry.position[1] + height,
-    entry.position[2] + vz * seconds
+    entry.worldPoint[0] + vx * seconds,
+    entry.worldPoint[1] + height,
+    entry.worldPoint[2] + vz * seconds
   ]
   const velocity: Vec3 = [vx, launch - 9.81 * seconds, vz]
   return { position, velocity }

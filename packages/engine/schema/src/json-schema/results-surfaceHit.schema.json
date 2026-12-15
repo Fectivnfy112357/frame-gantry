@@ -1,0 +1,80 @@
+{
+  "$ref": "#/definitions/results-surfaceHit",
+  "definitions": {
+    "results-surfaceHit": {
+      "type": "object",
+      "properties": {
+        "surfaceId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "faceId": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "worldPoint": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "worldNormal": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "worldNormalSmooth": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "distance": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "surfaceId",
+        "faceId",
+        "worldPoint",
+        "worldNormal",
+        "worldNormalSmooth",
+        "distance"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "$schema": "http://json-schema.org/draft-07/schema#"
+}

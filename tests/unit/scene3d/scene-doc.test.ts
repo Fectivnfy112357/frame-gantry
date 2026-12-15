@@ -449,41 +449,97 @@ test('梁的截面保持右手系，垂直与参考轴平行都能命中端点',
   )
 })
 
-test('入水时刻、波源和弹道水滴同源，沉水、上岸和岸边移动不重复产生冲击', () => {
-  const fps = 24
+test('水面按来源查询排除初始浸没冲击，缺失来源拒绝', () => {
   const track = waterTrack(
-    'orb',
+    'stone',
+    'body',
     'pool',
     [
-      { frame: 0, position: [0, 1, 0] },
-      { frame: 5, position: [5, 1, 0] },
-      { frame: 10, position: [10, -1, 0] },
-      { frame: 12, position: [12, -1, 0] },
-      { frame: 120, position: [3, 1, 0] },
-      { frame: 130, position: [4, 0, 2] }
+      { frame: 0, position: [0, -1, 0] },
+      { frame: 24, position: [0, 1, 0] },
+      { frame: 48, position: [1, -1, 0] }
     ],
     0,
-    fps
+    24
   )
+  const doc = sceneDoc({ entities: [], water: { level: 0, size: [40, 40], color: 'color.accent' } })
+  const source = track.contactSource('shot')
+  const foreign = waterTrack(
+    'other',
+    'body',
+    'pool',
+    [
+      { frame: 0, position: [0, -1, 0] },
+      { frame: 24, position: [0, 1, 0] }
+    ],
+    0,
+    24
+  )
+  assert.throws(
+    () =>
+      sceneApi.build(doc, { clock: clockAt(0, 24), waveSources: [{ contacts: foreign.entries, wakes: [], source }] }),
+    /E_WATER_EVENT_ORIGIN/
+  )
+  assert.throws(
+    () => sceneApi.build(doc, { clock: clockAt(0, 24), waveSources: [{ contacts: track.entries, wakes: [] }] } as any),
+    /E_SCENE_SHAPE/
+  )
+  const water = sceneApi.build(doc, {
+    clock: clockAt(0, 24),
+    waveSources: [{ contacts: track.entries, wakes: [], source }]
+  }).water!
+  const waves = water.mesh.material.uniforms.uImpacts.value
+  water.setFrame(clockAt(0, 24))
+  assert.ok(waves.every((wave: any) => wave.z < 0))
+  water.setFrame(clockAt(36, 24))
+  assert.equal(waves.filter((wave: any) => wave.z >= 0).length, 1)
+})
+
+test('入水时刻、波源和弹道水滴同源，沉水、上岸和岸边移动不重复产生冲击', () => {
+  const fps = 24
+  const keys: Array<{ frame: number; position: [number, number, number] }> = [
+    { frame: 0, position: [0, 1, 0] },
+    { frame: 5, position: [5, 1, 0] },
+    { frame: 10, position: [10, -1, 0] },
+    { frame: 12, position: [12, -1, 0] },
+    { frame: 120, position: [3, 1, 0] },
+    { frame: 130, position: [4, 0, 2] }
+  ]
+  const track = waterTrack('orb', 'body', 'pool', keys, 0, fps)
   assert.deepEqual(
-    track.entries.map((e) => e.frame),
+    track.entries.map((e) => e.seconds * fps),
     [7.5, 130]
   )
   const hit = track.entries[0]!
-  assert.deepEqual(track.at(hit.frame), [7.5, 0, 0])
-  assert.deepEqual(dropletAt(hit, 2, 0), hit.position)
+  assert.deepEqual(track.at(hit.seconds * fps), [7.5, 0, 0])
+  assert.deepEqual(dropletAt(hit, 2, 0), hit.worldPoint)
   assert.equal(dropletAt(hit, 2, -0.1), null)
   assert.ok(dropletAt(hit, 2, 0.1)![1] > 0)
   assert.equal(dropletAt(hit, 2, 2), null)
-  assert.deepEqual(track.wake(2, 1).find((e) => e.frame === 12)?.position, [12, 0, 0])
+  assert.deepEqual(track.wake(2, 1).find((e) => e.seconds === 11.5 / fps)?.worldPoint, [11.5, 0, 0])
   const doc = sceneDoc({ entities: [], water: { level: 0, size: [40, 40], color: 'color.accent' } })
-  const other = { ...hit, subject: 'ball' }
-  const water = sceneApi.build(doc, { clock: clockAt(0, fps), impacts: { entries: [...track.entries, other] } }).water!
+  const other = waterTrack('ball', 'body', 'pool', keys, 0, fps)
+  const source = track.contactSource('shot')
+  assert.throws(
+    () => sceneApi.build(doc, { clock: clockAt(0, fps), impacts: { entries: [hit] } } as any),
+    /E_SCENE_UNKNOWN/
+  )
+  assert.throws(
+    () => sceneApi.build(doc, { clock: clockAt(0, fps), waveSources: { contacts: [null], wakes: [] } } as any),
+    /E_SCENE_SHAPE/
+  )
+  const water = sceneApi.build(doc, {
+    clock: clockAt(0, fps),
+    waveSources: [
+      { contacts: track.entries, wakes: [], source },
+      { contacts: [other.entries[0]!], wakes: [], source: other.contactSource('shot') }
+    ]
+  }).water!
   const waves = water.mesh.material.uniforms.uImpacts.value
   assert.equal(waves.length, 2)
   water.setFrame(clockAt(8, fps))
-  assert.equal(waves[0].z, 0.5 / fps)
-  assert.equal(waves[1].z, 0.5 / fps)
+  assert.ok(Math.abs(waves[0].z - 0.5 / fps) < Number.EPSILON)
+  assert.ok(Math.abs(waves[1].z - 0.5 / fps) < Number.EPSILON)
   water.setFrame(clockAt(130, fps))
   assert.equal(waves[0].x, 4)
   assert.equal(waves[1].z, -1)
@@ -491,9 +547,23 @@ test('入水时刻、波源和弹道水滴同源，沉水、上岸和岸边移�
   assert.equal(waves[0].z, -1)
   water.setFrame(clockAt(8, fps))
   assert.equal(waves[0].x, 7.5)
-  assert.equal(waves[0].z, 0.5 / fps)
+  assert.ok(Math.abs(waves[0].z - 0.5 / fps) < Number.EPSILON)
+  const wakeWater = sceneApi.build(doc, {
+    clock: clockAt(0, fps),
+    waveSources: [{ contacts: [], wakes: track.wake(2, 1), source }]
+  }).water!
+  wakeWater.setFrame(clockAt(11.5, fps))
+  const activeWakes = wakeWater.mesh.material.uniforms.uImpacts.value.filter((wave: any) => wave.z >= 0)
+  assert.deepEqual(
+    activeWakes.map((wave: any) => wave.x),
+    [9.5, 11.5]
+  )
   assert.throws(
-    () => sceneApi.build(doc, { clock: clockAt(0, fps), impacts: { entries: [hit, { ...hit, surface: 'ocean' }] } }),
-    /impacts/
+    () =>
+      sceneApi.build(doc, {
+        clock: clockAt(0, fps),
+        waveSources: [{ contacts: [hit, { ...hit, surfaceId: 'ocean' }], wakes: [], source }]
+      }),
+    /E_WATER_EVENT_ORIGIN/
   )
 })

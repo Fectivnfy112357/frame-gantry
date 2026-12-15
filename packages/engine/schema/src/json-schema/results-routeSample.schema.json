@@ -1,0 +1,60 @@
+{
+  "$ref": "#/definitions/results-routeSample",
+  "definitions": {
+    "results-routeSample": {
+      "type": "object",
+      "properties": {
+        "seconds": {
+          "type": "number"
+        },
+        "arcLength": {
+          "type": "number"
+        },
+        "position": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "tangent": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "arrivalSeconds": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "seconds",
+        "arcLength",
+        "position",
+        "tangent",
+        "arrivalSeconds"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "$schema": "http://json-schema.org/draft-07/schema#"
+}

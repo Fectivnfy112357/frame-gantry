@@ -2,6 +2,8 @@ import { z } from 'zod'
 import { planSchema } from './plan.ts'
 import { manifestSchema } from './manifest.ts'
 import { projectSchema } from './project.ts'
+import { resultSchemas } from './results.ts'
+import { timelineNodeSchema } from './timeline.ts'
 import { MANIFEST_VERSION, PLAN_VERSION, SCHEMA_VERSION } from './version.ts'
 import { FINGERPRINT_FIELDS, FINGERPRINT_VERSION } from './fingerprint.ts'
 
@@ -13,7 +15,7 @@ import { FINGERPRINT_FIELDS, FINGERPRINT_VERSION } from './fingerprint.ts'
  * 「快照 → live」：live 少了字段、枚举取值变少、类型变了 = 破坏性变更 → 必须升主版本
  * （并换一份新主版本线的快照，旧快照随发布说明一起留档）。新增字段/新增枚举取值不阻断。
  */
-export type ContractName = 'plan' | 'manifest' | 'project' | 'fingerprint'
+export type ContractName = 'plan' | 'manifest' | 'project' | 'fingerprint' | 'results'
 
 export interface ContractShape {
   fields: string[]
@@ -38,12 +40,13 @@ export const CONTRACT_VERSIONS: Record<ContractName, string> = {
   plan: PLAN_VERSION,
   manifest: MANIFEST_VERSION,
   project: SCHEMA_VERSION,
+  results: SCHEMA_VERSION,
   // fingerprint 没有 zod 形态（它是产物的字段集合，不是入参），版本号来自 fingerprint.ts
   fingerprint: FINGERPRINT_VERSION
 }
 
 /** 有 zod 形态、能对 live 现推字段集合的契约（fingerprint 不在其中，见上）。 */
-const SCHEMAS: Record<Exclude<ContractName, 'fingerprint'>, z.ZodTypeAny> = {
+const SCHEMAS: Record<Exclude<ContractName, 'fingerprint' | 'results'>, z.ZodTypeAny> = {
   plan: planSchema,
   manifest: manifestSchema,
   project: projectSchema
@@ -118,15 +121,59 @@ function collectEnums(schema: unknown, prefix: string, out: Record<string, strin
   }
 }
 
+/** 结果契约冻结的是每种结果的字段，而不是一个虚构的聚合数据对象。 */
+function resultContract(): ContractShape {
+  const fields = new Set<string>()
+  const types: Record<string, string> = {}
+  const enums: Record<string, string[]> = {}
+  const walk = (schema: any, path: string): void => {
+    const def = schema._def as any
+    fields.add(path)
+    types[path] = def.typeName === 'ZodTuple' ? 'tuple(' + def.items.map(zodTypeOf).join(',') + ')' : zodTypeOf(schema)
+    if (def.typeName === 'ZodEnum') enums[path] = [...def.values].sort()
+    if (def.typeName === 'ZodLiteral' && typeof def.value === 'string')
+      enums[path] = [...new Set([...(enums[path] ?? []), def.value])].sort()
+    if (def.typeName === 'ZodObject') {
+      for (const [key, child] of Object.entries(def.shape())) walk(child, path + '.' + key)
+    } else if (def.typeName === 'ZodArray') walk(def.type, path + '[]')
+    else if (def.typeName === 'ZodOptional' || def.typeName === 'ZodNullable') walk(def.innerType, path + '?')
+    else if (def.typeName === 'ZodDiscriminatedUnion' || def.typeName === 'ZodUnion')
+      for (const option of def.options) walk(option, path)
+  }
+  for (const [name, schema] of Object.entries(resultSchemas)) walk(schema, name)
+  return { fields: [...fields].sort(), types, enums }
+}
+
 /** live 侧：从 zod schema 现推字段集合 / 枚举取值 / 顶层字段类型。 */
 export function liveContract(name: ContractName): ContractShape {
   if (name === 'fingerprint') return { fields: [...FINGERPRINT_FIELDS].sort(), enums: {}, types: {} }
+  if (name === 'results') return resultContract()
   const schema = SCHEMAS[name] as unknown as { shape: Record<string, unknown> }
   const fields = Object.keys(schema.shape).sort()
   const types: Record<string, string> = {}
   for (const f of fields) types[f] = zodTypeOf(schema.shape[f])
   const enums: Record<string, string[]> = {}
   collectEnums(schema, '', enums)
+  // 0.4.0 的实例引用位于嵌套节点；只把新声明纳入冻结比较，不改变旧字段的比较口径。
+  if (name === 'plan' || name === 'project') {
+    const prefix = name === 'plan' ? 'components[].resultRefs' : 'timeline[].resultRefs'
+    const node =
+      name === 'plan'
+        ? planSchema.shape.components.element
+        : (timelineNodeSchema as unknown as z.ZodLazy<z.AnyZodObject>).schema
+    const refs = (node as z.AnyZodObject).shape.resultRefs as
+      z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodObject<any>>> | undefined
+    if (refs) {
+      fields.push(prefix)
+      types[prefix] = zodTypeOf(refs)
+      for (const [key, value] of Object.entries(refs.unwrap().valueSchema.shape)) {
+        const path = prefix + '{}.' + key
+        fields.push(path)
+        types[path] = zodTypeOf(value)
+      }
+      fields.sort()
+    }
+  }
   return { fields, enums, types }
 }
 

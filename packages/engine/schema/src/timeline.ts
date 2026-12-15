@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { resultRefSchema, type ResultRef } from './results.ts'
 
 /** 实例路径，形如 'segment.open/children[0]/children[1]'（架构 5.6）。 */
 export type InstancePath = string
@@ -15,6 +16,7 @@ export interface TimelineNode {
   id: string
   component: ComponentRef
   slots?: Record<string, SlotValue>
+  resultRefs?: Record<string, ResultRef>
   startFrame?: number
   startSeconds?: number
   durationFrames?: number
@@ -42,6 +44,7 @@ export const timelineNodeSchema: z.ZodType<TimelineNode> = z.lazy(() =>
     id: z.string().min(1),
     component: componentRefSchema,
     slots: z.record(z.string(), z.any()).optional(),
+    resultRefs: z.record(z.string().min(1), resultRefSchema).optional(),
     startFrame: z.number().int().nonnegative().optional(),
     startSeconds: z.number().nonnegative().optional(),
     durationFrames: z.number().int().positive().optional(),

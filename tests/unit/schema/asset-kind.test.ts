@@ -71,7 +71,7 @@ test('UT-SCHEMA-KIND-02 合法 kind 通过，缺失与未知 kind 被拒', () =>
 
 test('UT-SCHEMA-KIND-03 plan.assets 也带 kind（渲染计划消费方）', () => {
   const base = {
-    planVersion: '0.3.0',
+    planVersion: '0.4.0',
     sdkVersion: '0.1.1',
     fps: 24,
     compositionId: 'x',

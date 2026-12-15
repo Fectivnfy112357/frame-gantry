@@ -1,0 +1,121 @@
+{
+  "$ref": "#/definitions/results-coverageDescriptor",
+  "definitions": {
+    "results-coverageDescriptor": {
+      "type": "object",
+      "properties": {
+        "owner": {
+          "type": "object",
+          "properties": {
+            "instancePath": {
+              "type": "string",
+              "minLength": 1
+            },
+            "objectId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "resultName": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "instancePath",
+            "objectId",
+            "resultName"
+          ],
+          "additionalProperties": false
+        },
+        "surfaceId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "space": {
+          "type": "string",
+          "const": "world-xz"
+        },
+        "rect": {
+          "type": "object",
+          "properties": {
+            "origin": {
+              "type": "array",
+              "minItems": 3,
+              "maxItems": 3,
+              "items": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ]
+            },
+            "size": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ]
+            }
+          },
+          "required": [
+            "origin",
+            "size"
+          ],
+          "additionalProperties": false
+        },
+        "resolution": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": [
+            {
+              "type": "integer",
+              "exclusiveMinimum": 0
+            },
+            {
+              "type": "integer",
+              "exclusiveMinimum": 0
+            }
+          ]
+        },
+        "validWindow": {
+          "type": "object",
+          "properties": {
+            "fromSeconds": {
+              "type": "number"
+            },
+            "toSeconds": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "fromSeconds",
+            "toSeconds"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "owner",
+        "surfaceId",
+        "space",
+        "rect",
+        "resolution",
+        "validWindow"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "$schema": "http://json-schema.org/draft-07/schema#"
+}

@@ -1,6 +1,6 @@
 {
   "contract": "project",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "fields": [
     "audio",
     "durationFrames",
@@ -13,6 +13,10 @@
     "theme",
     "thresholds",
     "timeline",
+    "timeline[].resultRefs",
+    "timeline[].resultRefs{}.instancePath",
+    "timeline[].resultRefs{}.objectId",
+    "timeline[].resultRefs{}.resultName",
     "width"
   ],
   "enums": {
@@ -33,6 +37,10 @@
     "theme": "object",
     "thresholds": "record|undefined",
     "timeline": "array<lazy>|undefined",
-    "width": "number"
+    "width": "number",
+    "timeline[].resultRefs": "record|undefined",
+    "timeline[].resultRefs{}.instancePath": "string",
+    "timeline[].resultRefs{}.objectId": "string",
+    "timeline[].resultRefs{}.resultName": "string"
   }
 }

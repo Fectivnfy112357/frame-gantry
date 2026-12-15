@@ -3,6 +3,7 @@ import { zodToJsonSchema } from 'zod-to-json-schema'
 import { projectSchema } from '../../../packages/engine/schema/src/project.ts'
 import { manifestSchema } from '../../../packages/engine/schema/src/manifest.ts'
 import { planSchema } from '../../../packages/engine/schema/src/plan.ts'
+import { resultSchemas } from '../../../packages/engine/schema/src/results.ts'
 import {
   audioScoreDocSchema,
   cameraDocSchema,
@@ -26,8 +27,14 @@ const targets = [
   ['plan.schema.json', planSchema]
 ]
 
+for (const [key, schema] of Object.entries(resultSchemas)) targets.push(['results-' + key + '.schema.json', schema])
+
 for (const [name, schema] of targets) {
-  const json = zodToJsonSchema(schema, { name: name.replace('.schema.json', ''), $refStrategy: 'none' })
+  // 项目时间线可递归；none 会把子节点生成成任意值，必须保留根引用。
+  const json = zodToJsonSchema(schema, {
+    name: name.replace('.schema.json', ''),
+    $refStrategy: name === 'project.schema.json' ? 'root' : 'none'
+  })
   writeFileSync(new URL(name, outDir), JSON.stringify(json, null, 2) + '\n')
   console.log('wrote', name)
 }

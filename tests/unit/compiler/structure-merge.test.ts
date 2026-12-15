@@ -8,7 +8,7 @@ import type { AssemblyDoc, RenderPlan } from '../../../packages/engine/schema/sr
 
 function plan(): RenderPlan {
   return {
-    planVersion: '0.3.0',
+    planVersion: '0.4.0',
     fps: 24,
     durationFrames: 4,
     components: [],

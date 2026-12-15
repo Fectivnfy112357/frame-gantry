@@ -63,6 +63,7 @@ export function resolveComposition(
       startFrame: inst.startFrame,
       endFrame: inst.endFrame,
       ...(inst.rect === undefined ? {} : { rect: inst.rect }),
+      ...(inst.resultRefs === undefined ? {} : { resultRefs: inst.resultRefs }),
       parent: inst.parent,
       instancePath: inst.instancePath,
       instanceSeed: deriveInstanceSeed(np.seed, inst.instancePath),

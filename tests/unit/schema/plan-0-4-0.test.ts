@@ -52,15 +52,15 @@ const plan = (components: unknown[], over: Record<string, unknown> = {}) => ({
   ...over
 })
 
-test('UT-SCHEMA-PLAN13-01 planVersion 0.3.0；rect/nodeId 可选，缺省即「整帧 + 无按节点寻址」', () => {
-  assert.equal(PLAN_VERSION, '0.3.0')
+test('计划版本 0.4.0 接受可选 rect/nodeId，缺省保持既有布局', () => {
+  assert.equal(PLAN_VERSION, '0.4.0')
   const none = planSchema.safeParse(plan([component()]))
   assert.equal(none.success, true, none.success ? '' : JSON.stringify(none.error.issues.slice(0, 3)))
   const withRect = planSchema.safeParse(plan([component({ rect: { x: 10, y: 20, w: 100, h: 50 }, nodeId: 'hero' })]))
   assert.equal(withRect.success, true, withRect.success ? '' : JSON.stringify(withRect.error.issues.slice(0, 3)))
 })
 
-test('GT-SCHEMA-PLAN13-01 反例：rect 形态非法、nodeId 非字符串一律拒绝（不得静默当整帧）', () => {
+test('非法 rect 与非字符串 nodeId 不得静默接受', () => {
   for (const bad of [
     { x: 0, y: 0, w: 0, h: 10 },
     { x: 0, y: 0, w: -5, h: 10 },
@@ -76,7 +76,7 @@ test('GT-SCHEMA-PLAN13-01 反例：rect 形态非法、nodeId 非字符串一律
 })
 
 test('非当前计划版本由 schema 和严格读取同时拒绝', () => {
-  const wrong = plan([component()], { planVersion: '0.2.0' })
+  const wrong = plan([component()], { planVersion: '0.3.0' })
   assert.equal(planSchema.safeParse(wrong).success, false)
   assert.throws(
     () => readPlanStrict(JSON.stringify(wrong)),
@@ -84,9 +84,10 @@ test('非当前计划版本由 schema 和严格读取同时拒绝', () => {
   )
 })
 
-test('UT-SCHEMA-PLAN13-02 冻结快照：版本 0.3.0，顶层字段集合不变（rect/nodeId 在组件级）', () => {
+test('冻结快照绑定当前版本并登记组件级结果引用', () => {
   const snap = readContractSnapshot(root, 'plan')
   assert.equal(snap.version, PLAN_VERSION)
   assert.equal(snap.fields.includes('rect'), false)
   assert.ok(snap.fields.includes('components'))
+  assert.ok(snap.fields.includes('components[].resultRefs{}.resultName'))
 })

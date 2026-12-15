@@ -1,7 +1,7 @@
 import { PACKAGE_SCOPE } from './naming.ts'
 
-export const SCHEMA_VERSION = '0.3.0' // v0.2→v0.3：Project TimelineNode 加可选 rect，省略仍为整帧
-export const PLAN_VERSION = '0.3.0' // v0.2→v0.3：PlanComponent 加 rect/nodeId（只加字段，缺省整帧）
+export const SCHEMA_VERSION = '0.4.0' // 增加领域共享结果契约与可选引用声明
+export const PLAN_VERSION = '0.4.0' // 增加跨实例结果引用声明
 export const MANIFEST_VERSION = '1.2.0' // 1.2.0：加 layout/slots；assets[].kind 扩到 13 值（1.1.0 = kind 字段 + license 可空）
 export const SDK_VERSION = '1.0.0'
 export { PACKAGE_SCOPE }

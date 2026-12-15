@@ -61,10 +61,34 @@ test('闭合栏杆共用首尾立柱，楼梯沿斜向端点布置，退化路�
   )
 })
 
+test('初始浸没不产生喷溅，缺少来源查询时拒绝', () => {
+  const track = scene.waterTrack(
+    'stone',
+    'body',
+    'water',
+    [
+      { frame: 0, position: [0, -1, 0] },
+      { frame: 24, position: [0, 1, 0] },
+      { frame: 48, position: [0, -1, 0] }
+    ],
+    0,
+    24
+  )
+  const material = new T.MeshBasicMaterial()
+  const source = track.contactSource('shot')
+  assert.throws(() => scene.spray([{ contacts: track.entries }] as any, 24, 20, 0.03, material), /E_SPRAY_INPUT/)
+  const spray = scene.spray([{ contacts: track.entries, source }], 24, 20, 0.03, material)
+  spray.setFrame(0)
+  assert.equal(spray.root.count, 0)
+  spray.setFrame(37)
+  assert.ok(spray.root.count > 0)
+})
+
 test('入水前零实例不裁掉后续水花，乱序重建与移动接触点均使用同一条轨迹', () => {
   function make(x: number) {
     const track = scene.waterTrack(
       'actor',
+      'body',
       'water',
       [
         { frame: 0, position: [x, 1, 0] },
@@ -73,8 +97,14 @@ test('入水前零实例不裁掉后续水花，乱序重建与移动接触点�
       0,
       24
     )
-    const spray = scene.spray(track.entries, 24, 20, 0.03, material)
-    assert.equal(track.entries[0].frame, 4.5)
+    const spray = scene.spray(
+      [{ contacts: track.entries, source: track.contactSource('shot') }],
+      24,
+      20,
+      0.03,
+      material
+    )
+    assert.equal(track.entries[0].seconds, 4.5 / 24)
     return spray
   }
   const spray = make(0)
@@ -98,8 +128,9 @@ test('入水前零实例不裁掉后续水花，乱序重建与移动接触点�
 
 test('水滴长轴跟随弹道速度，中心与接触事件的解析采样一致', () => {
   const fps = 24
-  const [hit] = scene.waterTrack(
+  const track = scene.waterTrack(
     'ball',
+    'body',
     'surface',
     [
       { frame: 0, position: [1, 1, 0] },
@@ -107,12 +138,19 @@ test('水滴长轴跟随弹道速度，中心与接触事件的解析采样一�
     ],
     0,
     fps
-  ).entries
-  const spray = scene.spray([hit], fps, 32, 0.018, material)
+  )
+  const [hit] = track.entries
+  const spray = scene.spray(
+    [{ contacts: track.entries, source: track.contactSource('shot') }],
+    fps,
+    32,
+    0.018,
+    material
+  )
   const sample = (time: number) => new T.Vector3(...scene.dropletAt(hit, 0, time))
   const m = new T.Matrix4()
   for (const t of [0.14, 0.48]) {
-    spray.setFrame(hit.frame + t * fps)
+    spray.setFrame((hit.seconds + t) * fps)
     assert.ok(spray.root.count > 0)
     spray.root.getMatrixAt(0, m)
     assert.ok(new T.Vector3().setFromMatrixPosition(m).distanceTo(sample(t)) < 1e-6)
@@ -124,7 +162,7 @@ test('水滴长轴跟随弹道速度，中心与接触事件的解析采样一�
     assert.ok(axis.normalize().dot(velocity) > 0.99999)
     assert.equal(velocity.y > 0, t < 0.2)
   }
-  spray.setFrame(hit.frame + fps * 2)
+  spray.setFrame((hit.seconds + 2) * fps)
   assert.equal(spray.root.count, 0)
 })
 

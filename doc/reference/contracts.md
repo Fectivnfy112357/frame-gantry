@@ -107,6 +107,7 @@ export interface PlanComponent {
   parent: string | null
   instancePath: string
   instanceSeed: number
+  resultRefs?: Record<string, ResultRef>
   themeTokensUsed: string[]
   manifestDigest: string
   moduleDigest: string
@@ -117,6 +118,10 @@ export interface PlanComponent {
   nodeId?: string
 }
 ```
+
+## 共享结果
+
+`results@0.4.0` 的数据形状由 [results.ts](../../packages/engine/schema/src/results.ts) 定义。跨实例引用只含 `instancePath`、`objectId` 与 `resultName`；组件实例的可选 `resultRefs` 用消费方名称映射这些引用。同实例对象仍在镜头内绑定。绑定和采样的可用性不由声明本身保证。
 
 ## 版本变更
 

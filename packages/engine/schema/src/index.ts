@@ -1,5 +1,6 @@
 export * from './naming.ts'
 export * from './version.ts'
+export * from './results.ts'
 export * from './verdict.ts'
 export * from './digest.ts'
 export * from './timeline.ts'

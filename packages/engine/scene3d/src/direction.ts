@@ -67,6 +67,7 @@ export function createDirection(T: any, k: any, resolve?: (key: string) => unkno
       s.cast &&
       k.performers({
         ...s.cast,
+        instancePath: o.instancePath,
         seed,
         clock: initialClock,
         surface,
@@ -83,7 +84,7 @@ export function createDirection(T: any, k: any, resolve?: (key: string) => unkno
     const spray =
       s.spray && cast?.impacts.length
         ? k.spray(
-            cast.impacts,
+            cast.waveSources,
             fps,
             s.spray.count,
             s.spray.radius,
@@ -101,7 +102,11 @@ export function createDirection(T: any, k: any, resolve?: (key: string) => unkno
         lights: [{ id: 'key', type: 'sun', shadow: true }, ...(s.lights ?? [])],
         timeline: { durationFrames }
       },
-      { interactionGroup, clock: initialClock, impacts: cast && s.water ? { entries: cast.entries } : undefined }
+      {
+        interactionGroup,
+        clock: initialClock,
+        waveSources: cast && s.water ? cast.waveSources : undefined
+      }
     )
     const key = environment.lights.find((l: { id: string }) => l.id === 'key').light
     const span = Math.max(

@@ -32,7 +32,8 @@ function host() {
     fps: 24,
     frames: 5,
     clock: clockAt(0),
-    instanceSeed: 7
+    instanceSeed: 7,
+    instancePath: 'shot/test'
   }
 }
 test('独立镜头按实例首尾和子帧求相机与水面，太阳和高光共用方向', () => {
@@ -86,12 +87,12 @@ test('泳馆只提交可序列化的镜头配置，统一采样指尖事件、�
   assert.equal(passes.length, 1)
   assert.equal(el.take.impacts.length, 1)
   const impact = el.take.impacts[0]
-  assert.equal(impact.surface, passes[0].id)
+  assert.equal(impact.surfaceId, passes[0].id)
   const waves = passes[0].surface.material.uniforms.uImpacts.value as InstanceType<typeof T.Vector4>[]
-  for (const f of [Math.ceil(impact.frame), 0, Math.ceil(impact.frame)]) {
+  for (const f of [Math.ceil(impact.seconds * 24), 0, Math.ceil(impact.seconds * 24)]) {
     component.drawAt({ el, clock: clockAt(f, 72) })
     assert.equal(
-      waves.some((w) => w.w > 0 && w.z >= 0 && w.x === impact.position[0] && w.y === impact.position[2]),
+      waves.some((w) => w.w > 0 && w.z >= 0 && w.x === impact.worldPoint[0] && w.y === impact.worldPoint[2]),
       f > 0
     )
   }

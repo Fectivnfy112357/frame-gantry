@@ -15,7 +15,7 @@ import { makeVerdict } from '../index.ts'
 import type { Gate, GateContext } from '../index.ts'
 import { compareDocsToSchema } from './contract-sync.ts'
 
-const CONTRACTS: ContractName[] = ['plan', 'manifest', 'project', 'fingerprint']
+const CONTRACTS: ContractName[] = ['plan', 'manifest', 'project', 'fingerprint', 'results']
 
 /**
  * 核对契约快照、版本及其发布说明。

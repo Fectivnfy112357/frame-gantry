@@ -1,4 +1,5 @@
 import { PLAN_VERSION } from './version.ts'
+import { resultRefSchema, type ResultRef } from './results.ts'
 import { RefuseError } from './internal/errors.ts'
 import { z } from 'zod'
 import { ASSET_KINDS } from './manifest.ts'
@@ -72,6 +73,7 @@ export interface PlanComponent {
   parent: string | null
   instancePath: string
   instanceSeed: number
+  resultRefs?: Record<string, ResultRef>
   themeTokensUsed: string[]
   manifestDigest: string
   moduleDigest: string
@@ -157,6 +159,7 @@ export const planSchema = z.strictObject({
       parent: z.string().nullable(),
       instancePath: z.string(),
       instanceSeed: z.number(),
+      resultRefs: z.record(z.string().min(1), resultRefSchema).optional(),
       themeTokensUsed: z.array(z.string()),
       manifestDigest: z.string(),
       moduleDigest: z.string(),

@@ -1,6 +1,7 @@
 import { createDomainClock, localSecondsOf, rngStream, type DomainClock } from '@framegantry/det'
 import type { Vec3 } from './model-doc.ts'
-import { waterTrack, type EntryEvent } from './motion.ts'
+import { compareDomainContacts, waterTrack, type WakeSample } from './motion.ts'
+import type { DomainContact } from '@framegantry/schema'
 
 type Appearance = {
   skin: any
@@ -27,6 +28,7 @@ interface Athlete {
   outfit?: any
 }
 interface Cast {
+  instancePath: string
   clock: DomainClock
   seed: number
   level: number
@@ -322,8 +324,14 @@ export function createPerformers(
       seed: rngStream(seed, label + '.identity').int(0, 0xffffffff)
     })
     const contacts: { id: string; object: any }[] = []
-    const impacts: EntryEvent[] = [],
-      wakes: EntryEvent[] = []
+    const impacts: DomainContact[] = [],
+      wakes: WakeSample[] = [],
+      waveSources: Array<{
+        contacts: DomainContact[]
+        wakes: WakeSample[]
+        source: ReturnType<ReturnType<typeof waterTrack>['contactSource']>
+      }> = []
+    if (typeof spec.instancePath !== 'string' || !spec.instancePath) throw new Error('E_PERFORMER_SCOPE')
     const samples: Array<(frame: number, seconds: number) => void> = []
     const ground: GroundActor[] = []
     for (const { from, to, count, facing, walk = 0, sit = false, spread = 0 } of spec.spectators ?? []) {
@@ -414,6 +422,7 @@ export function createPerformers(
       const yaw = Math.atan2(to[0] - from[0], to[2] - from[2])
       const path = waterTrack(
         swim.id,
+        'body',
         surface,
         [
           { frame: 0, position: from },
@@ -422,7 +431,10 @@ export function createPerformers(
         level,
         fps
       )
-      wakes.push(...path.wake(fps * WAKE_INTERVAL_SECONDS, 0.25))
+      const source = path.contactSource(spec.instancePath)
+      const trackWakes = path.wake(fps * WAKE_INTERVAL_SECONDS, 0.25)
+      wakes.push(...trackWakes)
+      waveSources.push({ contacts: path.entries, wakes: trackWakes, source })
       // 划水速率用米/秒：路径长度 ÷ 局部秒，不按帧数换算
       const speed = Math.hypot(to[0] - from[0], to[2] - from[2]) / secondsOf(durationFrames - 1)
       samples.push((f, seconds) => {
@@ -482,6 +494,7 @@ export function createPerformers(
       const intervals = 128
       const path = waterTrack(
         id,
+        'hands',
         surface,
         Array.from({ length: intervals + 1 }, (_, i) => {
           const t = (flight * 1.3 * i) / intervals
@@ -490,7 +503,10 @@ export function createPerformers(
         level,
         fps
       )
-      impacts.push(...path.entries.filter((e) => e.frame >= 0 && e.frame < durationFrames))
+      const source = path.contactSource(spec.instancePath)
+      const contacts = path.entries.filter((e) => e.seconds >= 0 && e.seconds * fps < durationFrames)
+      impacts.push(...contacts.filter((event) => !source.isInitialOverlap(event)))
+      waveSources.push({ contacts, wakes: [], source })
       samples.push((f, seconds) => {
         const t = seconds - takeoffSeconds
         const angle = pitch(t)
@@ -514,7 +530,7 @@ export function createPerformers(
       })
     }
     const sync = instances(T, rigs, root)
-    const entries = [...impacts, ...wakes].sort((a, b) => a.frame - b.frame)
+    impacts.sort(compareDomainContacts)
     function setFrame(clock: DomainClock) {
       createDomainClock(clock)
       if (
@@ -529,7 +545,7 @@ export function createPerformers(
       sync()
     }
     setFrame(initialClock)
-    return { root, setFrame, entries, contacts, impacts }
+    return { root, setFrame, wakes, contacts, impacts, waveSources }
   }
   return { performers }
 }

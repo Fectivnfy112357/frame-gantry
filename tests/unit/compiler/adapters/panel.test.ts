@@ -23,7 +23,7 @@ test('UT-PANEL-03 缺省整帧，非法尺寸拒绝', () => {
 })
 function plan(): RenderPlan {
   return {
-    planVersion: '0.3.0',
+    planVersion: '0.4.0',
     sdkVersion: '0.1.1',
     fps: 24,
     compositionId: 'c',

@@ -6,7 +6,7 @@
       "properties": {
         "planVersion": {
           "type": "string",
-          "const": "0.3.0"
+          "const": "0.4.0"
         },
         "sdkVersion": {
           "type": "string"
@@ -78,6 +78,35 @@
               },
               "instanceSeed": {
                 "type": "number"
+              },
+              "resultRefs": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {
+                    "instancePath": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "objectId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "resultName": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "instancePath",
+                    "objectId",
+                    "resultName"
+                  ],
+                  "additionalProperties": false
+                },
+                "propertyNames": {
+                  "minLength": 1
+                }
               },
               "themeTokensUsed": {
                 "type": "array",

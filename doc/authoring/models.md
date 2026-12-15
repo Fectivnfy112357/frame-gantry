@@ -41,13 +41,17 @@
 
 组件的 `opts.scene3d` 提供 [路径和动作求解](../../packages/engine/scene3d/src/motion.ts)。`routeSamples(path, spacing, closed)` 按折线弧长均分，间距不超过 spacing，闭环不重复返回接头。对相邻端点使用 `beamPose(from, to, [width, depth], reference)` 可将中心在原点的单位盒沿局部 Y 轴伸展、定向，零长段会报错。
 
-使用 `waterTrack(subject, surface, keys, level, fps)` 传入接触点的递增帧序列，每项为 `{frame, position:[x,y,z]}`。用 `track.at(f)` 摆放主体，按分段线性轨迹与静水面求出 `track.entries`。仅从上方向下穿越或触及水面产生入水事件，包含主体、表面、分数帧、位置、法线和每秒速度。浅水移动时可用 `track.wake(intervalFrames, depth)` 另取尾迹。
+使用 `waterTrack(subjectId, partId, surfaceId, keys, level, fps)` 传入接触点的递增帧序列，每项为 `{frame, position:[x,y,z]}`。用 `track.at(f)` 摆放主体，按分段线性轨迹与静水面求出 `track.entries`。从上方向下穿越或到达水面产生入水事件；已知两侧均在水面外的瞬时擦边不计作入水。事件包含主体、部位、表面、局部秒、世界位置、法线、相对速度和穿越序号。浅水移动时可用 `track.wake(intervalFrames, depth)` 另取尾迹。
 
-把同一水面的事件传给 `buildScene(doc, {clock: ctx.clock, impacts:{entries}})`，每帧调用 `built.water.setFrame(ctx.clock)` 采样四秒内的解析波纹。用 `dropletAt(event, index, (f-event.frame)/fps)` 读取弹道水滴位置，返回 null 时隐藏。用 `spray(track.entries, fps, count, radius, material)` 生成水滴实例，将 `root` 加入场景并按同一帧调用 `setFrame(f)`。水滴沿弹道切线拉伸，进入水面后隐藏。只给水滴传入水事件，避免将水平游动尾迹重复当成喷溅。
+以宿主提供的 `opts.instancePath` 创建 `source = track.contactSource(opts.instancePath)`，将每条轨迹的事件、尾迹和该来源一起传给 `buildScene(doc, {clock: ctx.clock, waveSources: [{contacts: track.entries, wakes: track.wake(intervalFrames, depth), source}]})`；不同轨迹分别放一组。每帧调用 `built.water.setFrame(ctx.clock)` 采样四秒内的解析波纹。用 `spray([{contacts: track.entries, source}], fps, count, radius, material)` 生成水滴实例。水面和喷溅通过来源查询排除初始浸没的虚假冲击，缺来源或不匹配时拒绝；尾迹可持续产生。用 `dropletAt(event, index, f/fps-event.seconds)` 读取已确认的新冲击水滴位置，返回 null 时隐藏。事件序列化时须同时保存来源 `version`，恢复后对相同完整轨迹调用 `track.bindContactSource(instancePath, version)`；版本不符不得复用。
 
 [水面着色器](../../packages/engine/scene3d/src/water.ts) 在网格上计算长波、径向冲击和泡沫强度，在像素上计算短波坡度与视角相关的镜面反射。太阳高光使用第一个 `sun` 的方向、颜色和强度，未声明时按 `sky.sun` 方向使用白光。将 `amplitude` 设为零可关闭背景波动，独立的接触事件仍会扰动水面。波纹与水滴都支持倒序定位，未模拟流体耦合或水下折射。
 
-可将 [实体位置组](../rendering/assets.md#绑定着色器输入) 名称作为 `buildScene(doc, {clock: ctx.clock, interactionGroup:'actors'})` 传入，和 impacts 一起使用或单独启用。水面在世界坐标水平放置时，对水面至水下半个项目单位以内的可见接触点产生局部持续扰动。位于水面上方、隐藏或远离水面的接触点没有效果。提高水面网格的分段数可表现更小的扰动。
+可将 [实体位置组](../rendering/assets.md#绑定着色器输入) 名称作为 `buildScene(doc, {clock: ctx.clock, interactionGroup:'actors'})` 传入，和 waveSources 一起使用或单独启用。水面在世界坐标水平放置时，对水面至水下半个项目单位以内的可见接触点产生局部持续扰动。位于水面上方、隐藏或远离水面的接触点没有效果。提高水面网格的分段数可表现更小的扰动。
+
+引擎内部可用 [motion.ts](../../packages/engine/scene3d/src/motion.ts) 的 `rootSampleAt` 从同秒轨迹取得根位置、朝向与速度，并由 [pose.ts](../../packages/engine/scene3d/src/character/pose.ts) 的 `solveLocalPose` 组合局部关节及世界末端。相机空间投影在 [projection.ts](../../packages/engine/scene3d/src/camera/projection.ts)，空间锚点与静态网格射线查询分别在 [attachments.ts](../../packages/engine/scene3d/src/geometry/attachments.ts) 和 [intersections.ts](../../packages/engine/scene3d/src/geometry/intersections.ts)。这些接口尚未接入宿主的最终视图提交和跨实例绑定。
+
+静态雨区覆盖的 CPU 查询在 [wet-coverage.ts](../../packages/engine/scene3d/src/environment/wet-coverage.ts)：输入世界 XZ 的矩形雨区与已投影矩形遮蔽范围、网格、有效秒窗和调用方提供的内存及采样工作量预算，输出只读覆盖描述与查询。材质侧 [masks.ts](../../packages/engine/scene3d/src/materials/masks.ts) 按实例、对象和表面登记并读取覆盖。该接口尚未连接组件注入或最终材质绘制，也不计算动态降雨和遮蔽投影。
 
 ## 场景装配
 

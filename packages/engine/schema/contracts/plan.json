@@ -1,9 +1,13 @@
 {
   "contract": "plan",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "fields": [
     "assets",
     "components",
+    "components[].resultRefs",
+    "components[].resultRefs{}.instancePath",
+    "components[].resultRefs{}.objectId",
+    "components[].resultRefs{}.resultName",
     "compositionHeight",
     "compositionId",
     "compositionWidth",
@@ -79,6 +83,10 @@
     "roundingLog": "array<object>",
     "sdkVersion": "string",
     "seed": "number",
-    "thresholds": "record"
+    "thresholds": "record",
+    "components[].resultRefs": "record|undefined",
+    "components[].resultRefs{}.instancePath": "string",
+    "components[].resultRefs{}.objectId": "string",
+    "components[].resultRefs{}.resultName": "string"
   }
 }

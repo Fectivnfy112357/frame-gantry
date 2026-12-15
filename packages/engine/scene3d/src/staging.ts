@@ -1,4 +1,5 @@
-import { beamPose, dropletSample, routeSamples, type EntryEvent } from './motion.ts'
+import { beamPose, dropletSample, routeSamples } from './motion.ts'
+import type { DomainContact } from '@framegantry/schema'
 import type { Vec3 } from './model-doc.ts'
 import type { ReflectionHooks } from './scene-doc.ts'
 
@@ -63,9 +64,33 @@ export function createStaging(T: any, batch: (meshes: any[]) => any, graphics?: 
     }
     return { place, box, beam, rail, stairs, build: () => batch(meshes) }
   }
-  function spray(entries: EntryEvent[], fps: number, count: number, radius: number, material: any) {
-    if (!(Number.isSafeInteger(count) && count > 0 && fps > 0 && radius > 0 && Number.isFinite(fps + radius)))
+  function spray(
+    sources: Array<{ contacts: DomainContact[]; source: { isInitialOverlap(event: DomainContact): boolean } }>,
+    fps: number,
+    count: number,
+    radius: number,
+    material: any
+  ) {
+    if (
+      !(
+        Array.isArray(sources) &&
+        Number.isSafeInteger(count) &&
+        count > 0 &&
+        fps > 0 &&
+        radius > 0 &&
+        Number.isFinite(fps + radius)
+      ) ||
+      sources.some(
+        (group) => !group || !Array.isArray(group.contacts) || typeof group.source?.isInitialOverlap !== 'function'
+      )
+    )
       throw new Error('E_SPRAY_INPUT')
+    const entries = sources.flatMap(({ contacts, source }) =>
+      contacts.filter((event) => {
+        const initial = source.isInitialOverlap(event)
+        return event.kind === 'enter' && !initial
+      })
+    )
     const root = new T.InstancedMesh(new T.SphereGeometry(radius, 7, 5), material, entries.length * count)
     root.frustumCulled = false
     const m = new T.Matrix4()
@@ -76,8 +101,8 @@ export function createStaging(T: any, batch: (meshes: any[]) => any, graphics?: 
     function setFrame(f: number) {
       let n = 0
       for (const entry of entries) {
-        const seconds = (f - entry.frame) / fps
-        if (seconds < 0 || seconds > (2 * Math.abs(entry.velocity[1])) / 9.81) continue
+        const seconds = f / fps - entry.seconds
+        if (seconds < 0 || seconds > (2 * Math.abs(entry.relativeVelocity[1])) / 9.81) continue
         for (let i = 0; i < count; i++) {
           const drop = dropletSample(entry, i, seconds)
           if (!drop) continue

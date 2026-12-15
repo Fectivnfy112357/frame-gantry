@@ -630,6 +630,7 @@ function nodeToTimeline(node: AssemblyNode): TimelineNode {
     id: node.path,
     component: { id: node.component.id, version: node.component.version },
     ...(node.slots ? { slots: node.slots as TimelineNode['slots'] } : {}),
+    ...(node.resultRefs ? { resultRefs: node.resultRefs } : {}),
     ...(node.startFrame !== undefined ? { startFrame: node.startFrame } : {}),
     ...(node.durationFrames !== undefined ? { durationFrames: node.durationFrames } : {}),
     ...(node.rect ? { rect: node.rect } : {}),

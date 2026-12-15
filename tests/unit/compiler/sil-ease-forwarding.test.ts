@@ -16,7 +16,7 @@ import type { RenderPlan } from '@framegantry/schema'
 
 function plan(): RenderPlan {
   return {
-    planVersion: '0.3.0',
+    planVersion: '0.4.0',
     sdkVersion: '0.1.1',
     fps: 24,
     compositionId: 'c',

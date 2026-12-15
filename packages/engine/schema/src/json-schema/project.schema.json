@@ -107,6 +107,33 @@
                 "type": "object",
                 "additionalProperties": {}
               },
+              "resultRefs": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {
+                    "instancePath": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "objectId": {
+                      "$ref": "#/definitions/project/properties/timeline/items/properties/resultRefs/additionalProperties/properties/instancePath"
+                    },
+                    "resultName": {
+                      "$ref": "#/definitions/project/properties/timeline/items/properties/resultRefs/additionalProperties/properties/instancePath"
+                    }
+                  },
+                  "required": [
+                    "instancePath",
+                    "objectId",
+                    "resultName"
+                  ],
+                  "additionalProperties": false
+                },
+                "propertyNames": {
+                  "minLength": 1
+                }
+              },
               "startFrame": {
                 "type": "integer",
                 "minimum": 0
@@ -151,7 +178,9 @@
               },
               "children": {
                 "type": "array",
-                "items": {}
+                "items": {
+                  "$ref": "#/definitions/project/properties/timeline/items"
+                }
               }
             },
             "required": [

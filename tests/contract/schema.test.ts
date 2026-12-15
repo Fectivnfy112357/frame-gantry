@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import Ajv from 'ajv'
-import { PACKAGE_SCOPE } from '@framegantry/schema'
+import { PACKAGE_SCOPE, projectSchema } from '@framegantry/schema'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const schemaDir = join(root, 'packages/engine/schema/src/json-schema')
@@ -55,6 +55,34 @@ test('CT-SCHEMA-01b project.schema.json 也能拒绝未知字段', () => {
   const ok = { id: 'x', fps: 24, width: 320, height: 240, durationFrames: 24, seed: 7, theme: { base: 'dark-grid' } }
   assert.equal(validate(ok), true, JSON.stringify(validate.errors))
   assert.equal(validate({ ...ok, nope: 1 }), false)
+})
+
+test('项目 JSON Schema 与运行时一致校验多层子节点结果引用', () => {
+  const schema = JSON.parse(readFileSync(join(schemaDir, 'project.schema.json'), 'utf8'))
+  const validate = new Ajv({ strict: false, allErrors: true }).compile(schema)
+  const ref = { instancePath: 'shot', objectId: 'person', resultName: 'hand' }
+  const node = (id: string) => ({ id, component: { id: 'shot.open', version: '1.0.0' } })
+  const project = {
+    id: 'x',
+    fps: 24,
+    width: 320,
+    height: 240,
+    durationFrames: 24,
+    seed: 7,
+    theme: { base: 'dark-grid' },
+    timeline: [
+      {
+        ...node('root'),
+        children: [{ ...node('child'), children: [{ ...node('leaf'), resultRefs: { target: ref } }] }]
+      }
+    ]
+  }
+  assert.equal(projectSchema.safeParse(project).success, true)
+  assert.equal(validate(project), true, JSON.stringify(validate.errors))
+  const leaf = project.timeline[0]!.children[0]!.children[0]!
+  leaf.resultRefs.target = { ...ref, extra: true } as typeof ref
+  assert.equal(projectSchema.safeParse(project).success, false)
+  assert.equal(validate(project), false, '递归子节点不得绕过结果引用字段校验')
 })
 
 test('CT-SCHEMA-09 包前缀只在 naming.ts 出现一次；package.json name 与常量一致', () => {

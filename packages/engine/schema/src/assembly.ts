@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { RefuseError } from './internal/errors.ts'
 import { digestOf } from './digest.ts'
+import { resultRefSchema, type ResultRef } from './results.ts'
 
 /**
  * 装配契约：独立版本线，不并入 Project / manifest / RenderPlan 三条已冻结契约。
@@ -146,6 +147,7 @@ export interface AssemblyNode {
   component: { id: string; version: string }
   stage: AssemblyStage
   slots?: Record<string, unknown>
+  resultRefs?: Record<string, ResultRef>
   rect?: { x: number; y: number; w: number; h: number }
   solve?: { level: AssemblySolveLevel; errorBound?: number; budgetMs?: number }
   startFrame?: number
@@ -159,6 +161,7 @@ export const assemblyNodeSchema: z.ZodType<AssemblyNode> = z.lazy(() =>
     component: componentRefSchema,
     stage: stageSchema,
     slots: z.record(z.string().max(60), z.any()).optional(),
+    resultRefs: z.record(z.string().min(1), resultRefSchema).optional(),
     rect: z
       .strictObject({
         x: z.number(),

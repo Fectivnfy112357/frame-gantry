@@ -17,6 +17,7 @@ const clockAt = (frame: number, fps = 30, validFrames = 100) => ({
   validFrames
 })
 const spec = {
+  instancePath: 'shot/test',
   clock: clockAt(0),
   level: 0.4,
   surface: 'basin',
@@ -39,10 +40,10 @@ test('两只手的真实网格末端与入水事件重合，改变跳台和起�
   const a = performers({ ...spec, dives: [dive] })
   assert.equal(a.impacts.length, 1)
   const e = a.impacts[0]!
-  assert.ok(!Number.isInteger(e.frame))
-  assert.ok(e.velocity[1] < 0)
-  a.setFrame(clockAt(e.frame))
-  const point = new T.Vector3(...e.position)
+  assert.ok(!Number.isInteger(e.seconds * 30))
+  assert.ok(e.relativeVelocity[1] < 0)
+  a.setFrame(clockAt(e.seconds * 30))
+  const point = new T.Vector3(...e.worldPoint)
   assert.ok(a.contacts[0]!.object.position.distanceTo(point) < 1e-6)
   const tips: Array<InstanceType<typeof T.Vector3>> = []
   for (const batch of a.root.children as any[]) {
@@ -63,11 +64,11 @@ test('两只手的真实网格末端与入水事件重合，改变跳台和起�
   assert.equal(tips.length, 2)
   assert.ok(tips[0]!.lerp(tips[1]!, 0.5).distanceTo(point) < 1e-5)
   const moved = performers({ ...spec, dives: [{ ...dive, launch: [2, 2.2, 1], takeoff: 13 }] })
-  assert.ok(Math.abs(moved.impacts[0]!.frame - e.frame - 4) < 1e-7)
-  assert.ok(Math.abs(moved.impacts[0]!.position[0] - e.position[0] - 4) < 1e-7)
+  assert.ok(Math.abs(moved.impacts[0]!.seconds - e.seconds - 4 / 30) < 1e-7)
+  assert.ok(Math.abs(moved.impacts[0]!.worldPoint[0] - e.worldPoint[0] - 4) < 1e-7)
   const doubled = performers({ ...spec, clock: clockAt(0, 60, 200), dives: [{ ...dive, takeoff: 18 }] })
-  assert.ok(Math.abs(doubled.impacts[0]!.frame - e.frame * 2) < 1e-7)
-  assert.deepEqual(doubled.impacts[0]!.position, e.position)
+  assert.ok(Math.abs(doubled.impacts[0]!.seconds - e.seconds) < 1e-7)
+  assert.deepEqual(doubled.impacts[0]!.worldPoint, e.worldPoint)
 })
 
 test('角色采样使用宿主的非零起点与分数帧时钟', () => {
@@ -87,7 +88,7 @@ test('同位两人各自触发一次入水，岸边演员和镜头外事件不�
     spectators: [{ from: [-1, 1, 1], to: [2, 1, 1], count: 2, facing: 1, walk: 1 }]
   })
   assert.deepEqual(
-    group.entries.map((e) => e.subject),
+    group.impacts.map((e) => e.subjectId),
     ['one', 'two']
   )
   assert.equal(group.contacts.length, 3)
@@ -95,16 +96,30 @@ test('同位两人各自触发一次入水，岸边演员和镜头外事件不�
   assert.throws(() => performers({ ...spec, dives: [{ ...dive, launch: [0, -1, 0] }] }), /E_DIVE_LAUNCH/)
 })
 
+test('两个角色实例含同名对象时事件和采样状态互不串扰', () => {
+  const a = performers({ ...spec, dives: [dive] })
+  const b = performers({ ...spec, dives: [{ ...dive, launch: [2, 2.2, 1] }] })
+  const eventA = a.impacts[0]!
+  const eventB = b.impacts[0]!
+  assert.equal(eventA.subjectId, eventB.subjectId)
+  assert.ok(Math.abs(eventB.worldPoint[0] - eventA.worldPoint[0] - 4) < 1e-7)
+  a.setFrame(clockAt(eventA.seconds * 30))
+  const before = a.contacts[0]!.object.position.toArray()
+  b.setFrame(clockAt(eventB.seconds * 30))
+  assert.deepEqual(a.contacts[0]!.object.position.toArray(), before)
+  assert.notDeepEqual(b.contacts[0]!.object.position.toArray(), before)
+})
+
 test('自由泳与蛙泳四肢不同，同一条路线重建位置和尾迹，逆序定位不受上一帧影响', () => {
   const swim = { id: 'moving', from: [0, 0.4, 2] as Vec3, to: [1, 0.4, 4] as Vec3 }
   const first = performers({ ...spec, swimmers: [swim] })
   const second = performers({ ...spec, swimmers: [{ ...swim, stroke: 'breast' }] })
   assert.deepEqual(first.impacts, [])
-  assert.deepEqual(first.entries, second.entries)
-  assert.ok(first.entries.length > 1)
-  for (const entry of first.entries) {
-    first.setFrame(clockAt(entry.frame))
-    assert.deepEqual(first.contacts[0]!.object.position.toArray(), entry.position)
+  assert.deepEqual(first.wakes, second.wakes)
+  assert.ok(first.wakes.length > 1)
+  for (const entry of first.wakes) {
+    first.setFrame(clockAt(entry.seconds * 30))
+    assert.deepEqual(first.contacts[0]!.object.position.toArray(), entry.worldPoint)
   }
   const pose = snapshot(first, 19.5)
   assert.notDeepEqual(snapshot(second, 19.5), pose)
@@ -205,7 +220,7 @@ test('角色身高、触水时间和位置不受无关输入影响，自身种�
   const other = { ...athlete, outfit: spec.outfits[1], id: 'other', launch: [1.2, 2, 0] as Vec3 }
   const row = { from: [-5, 1, 1] as Vec3, to: [5, 1, 1] as Vec3, count: 1, facing: 0 }
   const read = (group: Group, material: InstanceType<typeof T.Material>) => {
-    const impact = group.impacts.find((e) => e.subject === 'athlete')
+    const impact = group.impacts.find((e) => e.subjectId === 'athlete')
     assert.ok(impact)
     // 可见躯干的实例矩阵包含模型身高缩放；不用生产状态暴露测试字段。
     const lengths: number[] = []
@@ -233,8 +248,8 @@ test('角色身高、触水时间和位置不受无关输入影响，自身种�
   for (const [variant, material] of variants) {
     const current = read(variant, material)
     assert.equal(current.height, base.height)
-    assert.equal(current.impact.frame, base.impact.frame)
-    assert.deepEqual(current.impact.position, base.impact.position)
+    assert.equal(current.impact.seconds, base.impact.seconds)
+    assert.deepEqual(current.impact.worldPoint, base.impact.worldPoint)
   }
   // 通过实例种子派生入口构造两实例；只改变另一个实例的种子。
   const withOtherInstance = (otherSeed: number) => {
@@ -296,8 +311,10 @@ test('角色身高、触水时间和位置不受无关输入影响，自身种�
       __actor: {
         mount(state: any, options: any) {
           const target = options.slots.actor === 'athlete'
+          assert.equal(options.instancePath, target ? 'shot/athlete' : 'shot/other')
           state.cast = performers({
             ...role,
+            instancePath: options.instancePath,
             clock: options.clock,
             seed: options.instanceSeed,
             dives: [target ? athlete : other]
@@ -336,30 +353,30 @@ test('角色身高、触水时间和位置不受无关输入影响，自身种�
   assert.deepEqual(await fromHost(deriveInstanceSeed(43, 'shot/other')), hostBase)
   const hostReseeded = await fromHost(otherSeed, deriveInstanceSeed(43, 'shot/athlete'))
   assert.notEqual(hostReseeded.height, hostBase.height)
-  assert.notEqual(hostReseeded.impact.frame, hostBase.impact.frame)
+  assert.notEqual(hostReseeded.impact.seconds, hostBase.impact.seconds)
   const reseeded = read(
     performers({ ...role, seed: deriveInstanceSeed(43, 'shot/athlete'), dives: [athlete] }),
     clothing
   )
   assert.notEqual(reseeded.height, base.height)
-  assert.notEqual(reseeded.impact.frame, base.impact.frame)
+  assert.notEqual(reseeded.impact.seconds, base.impact.seconds)
   const tall = read(performers({ ...role, dives: [{ ...athlete, height: 1.8 }] }), clothing)
   assert.ok(Math.abs(tall.height - 1.8) < 1e-6)
-  assert.ok(Math.abs(tall.impact.frame - 23.758133) < 1e-5)
-  assert.ok(Math.abs(tall.impact.position[0] - 2.327328) < 1e-5)
-  assert.notEqual(tall.impact.frame, base.impact.frame)
+  assert.ok(Math.abs(tall.impact.seconds * 24 - 23.758133) < 1e-5)
+  assert.ok(Math.abs(tall.impact.worldPoint[0] - 2.327328) < 1e-5)
+  assert.notEqual(tall.impact.seconds, base.impact.seconds)
 })
 
 test('同一秒的尾迹数与位置不随 24、25、30、60、120 fps 变化', () => {
   const swim = { id: 'moving', from: [0, 0.4, 2] as Vec3, to: [1, 0.4, 4] as Vec3 }
   const samples = [24, 25, 30, 60, 120].map(
-    (fps) => performers({ ...spec, clock: clockAt(0, fps, fps * 4 + 1), swimmers: [swim] }).entries
+    (fps) => performers({ ...spec, clock: clockAt(0, fps, fps * 4 + 1), swimmers: [swim] }).wakes
   )
   for (const entries of samples) {
     assert.equal(entries.length, samples[0]!.length, 'wake count at the same seconds')
     for (const [i, entry] of entries.entries()) {
-      const want = samples[0]![i]!.position
-      for (const [axis, value] of entry.position.entries()) {
+      const want = samples[0]![i]!.worldPoint
+      for (const [axis, value] of entry.worldPoint.entries()) {
         assert.ok(Math.abs(value - want[axis]!) < 1e-12, 'wake ' + i + ' position at the same seconds')
       }
     }
