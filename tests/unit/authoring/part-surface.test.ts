@@ -246,3 +246,28 @@ test('shared radial band raises only the attached annulus and welds its edges ba
     { path: '/slots/surfaceRings' }
   )
 })
+
+test('centerline bulge produces symmetric true depth taper across the body without shifting ends', () => {
+  const part = {
+    id: 'body',
+    finish: 'relief',
+    orientation: 'fixed',
+    count: 1,
+    radius: 0,
+    length: 0.3,
+    width: 0.12,
+    profile: [0.8, 0.8, 0.8]
+  }
+  const doc = { centerX: 0.3, centerY: 0.5 }
+  const base = solvePartSurface({ ...doc, surfaceGroups: [part] }, viewport)[0]!
+  const rounded = solvePartSurface({ ...doc, surfaceGroups: [{ ...part, surfaceBulge: 0.7 }] }, viewport)[0]!
+  const at = (x: number, y: number) => rounded.projection(x, y).depth - base.projection(x, y).depth
+  assert.ok(Math.abs(at(45, 50) - 0.7 * 6) < 1e-9)
+  assert.ok(at(45, 56) > 0 && at(45, 56) < at(45, 50))
+  assert.ok(Math.abs(at(45, 44) - at(45, 56)) < 1e-9)
+  assert.equal(at(30, 50), 0)
+  assert.equal(at(60, 50), 0)
+  assert.throws(() => solvePartSurface({ ...doc, surfaceGroups: [{ ...part, surfaceBulge: 1 }] }, viewport), {
+    path: '/slots/surfaceGroups/0/surfaceBulge'
+  })
+})

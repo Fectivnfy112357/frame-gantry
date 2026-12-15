@@ -107,7 +107,7 @@ export function solvePartSurface(slots: Readonly<Record<string, unknown>>, viewp
     dx: number,
     dy: number,
     root: Pair,
-    flex?: { strength: number; twist: number; width: number; length: number; axis: Pair }
+    flex?: { strength: number; twist: number; bulge: number; width: number; length: number; axis: Pair }
   ) {
     const amplitude = flex ? (flex.strength * flex.length) / (2 * Math.PI) : 0
     const sample = (x: number, y: number): [number, number, number] => {
@@ -130,17 +130,31 @@ export function solvePartSurface(slots: Readonly<Record<string, unknown>>, viewp
         dl += (flex.twist * flex.width * soft * Math.sin(phase) * Math.PI) / flex.length
         dq = flex.twist * window * (1 - soft * soft)
       }
+      if (flex.bulge) {
+        const transverse = (-px * uy + py * ux) / flex.width
+        const mound = Math.exp((-transverse * transverse) / 2)
+        const window = (1 - Math.cos(phase)) / 2
+        const peak = flex.bulge * flex.width
+        delta += peak * window * mound
+        dl += (peak * mound * Math.sin(phase) * Math.PI) / flex.length
+        dq -= flex.bulge * window * mound * transverse
+      }
       return [height + delta, zx + dx + dl * ux - dq * uy, zy + dy + dl * uy + dq * ux]
     }
     const twistBound = flex
       ? Math.abs(flex.twist) *
         (((Math.PI * flex.width) / flex.length) * Math.abs(flex.axis[1]) + Math.abs(flex.axis[0]))
       : 0
+    const bulgeBound = flex
+      ? Math.abs(flex.bulge) *
+        (((Math.PI * flex.width) / flex.length) * Math.abs(flex.axis[1]) + Math.exp(-0.5) * Math.abs(flex.axis[0]))
+      : 0
     const minDerivative =
       cs -
-      Math.abs(sn) * (carrierSlope + Math.abs(dy) + Math.abs((flex?.strength ?? 0) * (flex?.axis[1] ?? 0)) + twistBound)
+      Math.abs(sn) *
+        (carrierSlope + Math.abs(dy) + Math.abs((flex?.strength ?? 0) * (flex?.axis[1] ?? 0)) + twistBound + bulgeBound)
     if (minDerivative <= 0.035)
-      return reject('surfaceGroups', 'part twist and inclination would fold over the projection axis')
+      return reject('surfaceGroups', 'combined shape slopes would fold over the projection axis')
     const screen = (x: number, y: number): Pair => {
       x -= cx
       y -= cy
@@ -204,6 +218,7 @@ export function solvePartSurface(slots: Readonly<Record<string, unknown>>, viewp
       rise,
       surfaceFlex,
       surfaceTwist,
+      surfaceBulge,
       radialMaterial,
       ...pattern
     } = raw
@@ -235,6 +250,7 @@ export function solvePartSurface(slots: Readonly<Record<string, unknown>>, viewp
     const slope = number(path + '/rise', rise, 0, -0.14, 0.14)
     const strength = number(path + '/surfaceFlex', surfaceFlex, 0, -0.85, 0.85)
     const twist = number(path + '/surfaceTwist', surfaceTwist, 0, -0.65, 0.65)
+    const bulge = number(path + '/surfaceBulge', surfaceBulge, 0, 0, 0.9)
     if (cs - Math.abs(sn) * (carrierSlope + Math.abs(slope) + Math.abs(strength)) <= 0.035)
       return reject(path + '/surfaceFlex', 'inclination and surface flex would fold over the projection axis')
     const instances = number(path + '/count', pattern.count, 12, 1, 384)
@@ -253,7 +269,7 @@ export function solvePartSurface(slots: Readonly<Record<string, unknown>>, viewp
         ? { ...viewport, seed: rngStream(viewport.seed!, 'surface-group:' + id).int(0, 0xffffffff) }
         : viewport
     )
-    return { id, visible, material: material as string, offset, slope, strength, twist, radial, parts }
+    return { id, visible, material: material as string, offset, slope, strength, twist, bulge, radial, parts }
   })
   const out: SurfacePart[] = []
   const carrier = slots.support ?? 'none'
@@ -280,7 +296,7 @@ export function solvePartSurface(slots: Readonly<Record<string, unknown>>, viewp
       contours: [{ id: 'support/face', points: contour, role: 'support' }]
     })
   }
-  for (const { id, visible, material, offset, slope, strength, twist, radial, parts } of plan.sort((a, b) =>
+  for (const { id, visible, material, offset, slope, strength, twist, bulge, radial, parts } of plan.sort((a, b) =>
     a.id < b.id ? -1 : 1
   )) {
     if (!visible) continue
@@ -299,7 +315,9 @@ export function solvePartSurface(slots: Readonly<Record<string, unknown>>, viewp
         dx * slope,
         dy * slope,
         [root.x - cx, root.y - cy],
-        (strength || twist) && length > 0 ? { strength, twist, width, length, axis: [dx, dy] } : undefined
+        (strength || twist || bulge) && length > 0
+          ? { strength, twist, bulge, width, length, axis: [dx, dy] }
+          : undefined
       )
       const [x, y] = plane.screen(root.x, root.y),
         [tx, ty] = plane.screen(root.x + dx * 0.01, root.y + dy * 0.01)
