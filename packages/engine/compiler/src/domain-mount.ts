@@ -16,7 +16,46 @@ export function createDomainMount(solveRequirements: SolverInterpretation['solve
   let prepared: Awaited<ReturnType<typeof prepareDeclaredSolvers>> | undefined
   const key = (identity: ResolvedDomainNode['identity']) =>
     JSON.stringify([identity.instancePath, identity.objectId, identity.resultName])
+  function add(candidate: ResolvedDomainNode, consume: (value: unknown) => void) {
+    if (started || disposed) throw new Error('E_DOMAIN_MOUNT: already preparing or disposed')
+    candidates.push(candidate)
+    consumers.push({ node: candidate, consume })
+  }
+  function publish(producer: Producer) {
+    if (started || disposed) throw new Error('E_DOMAIN_MOUNT: already preparing or disposed')
+    publicOutputs.push(producer)
+  }
   return {
+    add,
+    publish,
+    forInstance(instancePath: string) {
+      function requireOwner(path: string) {
+        if (path !== instancePath) throw new Error('E_DOMAIN_SCOPE: ' + instancePath + ' cannot register for ' + path)
+      }
+      return Object.freeze({
+        add(candidate: ResolvedDomainNode, consume: (value: unknown) => void) {
+          requireOwner(candidate.identity.instancePath)
+          for (const dep of candidate.dependencies) requireOwner(dep.instancePath)
+          add(
+            {
+              ...candidate,
+              identity: { ...candidate.identity },
+              dependencies: candidate.dependencies.map((dep) => ({ ...dep }))
+            },
+            consume
+          )
+        },
+        publish(producer: Producer) {
+          requireOwner(producer.ref.instancePath)
+          for (const dep of producer.dependencies) requireOwner(dep.instancePath)
+          publish({
+            ...producer,
+            ref: { ...producer.ref },
+            dependencies: producer.dependencies.map((dep) => ({ ...dep }))
+          })
+        }
+      })
+    },
     mountRefusal(cause: unknown, instancePath: string, dependents: readonly string[]) {
       const match = cause instanceof Error ? /^(E_DOMAIN_[A-Z0-9_]+):\s*(.*)$/.exec(cause.message) : null
       if (!match) return undefined
@@ -30,15 +69,6 @@ export function createDomainMount(solveRequirements: SolverInterpretation['solve
         }),
         { code, cause, dependents }
       )
-    },
-    add(candidate: ResolvedDomainNode, consume: (value: unknown) => void) {
-      if (started || disposed) throw new Error('E_DOMAIN_MOUNT: already preparing or disposed')
-      candidates.push(candidate)
-      consumers.push({ node: candidate, consume })
-    },
-    publish(producer: Producer) {
-      if (started || disposed) throw new Error('E_DOMAIN_MOUNT: already preparing or disposed')
-      publicOutputs.push(producer)
     },
     bind(consumer: Consumer) {
       if (started || disposed) throw new Error('E_DOMAIN_MOUNT: already preparing or disposed')

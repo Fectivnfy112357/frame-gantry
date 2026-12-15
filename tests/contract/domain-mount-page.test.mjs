@@ -281,18 +281,24 @@ test('HUD 先后声明都读取同一真实角色与最终相机投影', { timeo
           api = {
             createDomainMount(requirements) {
               const mount = module.createDomainMount(requirements)
-              const publish = mount.publish
-              mount.publish = (source) =>
-                publish({
-                  ...source,
-                  sample(seconds) {
-                    if (window.publicFault === 'throw') throw new Error('projection sample failed')
-                    const result = source.sample(seconds)
-                    if (window.publicFault === 'schema') return { ...result, seconds: 'invalid' }
-                    if (window.publicFault === 'identity') return { ...result, objectId: 'another-diver' }
-                    return result
-                  }
-                })
+              const forInstance = mount.forInstance
+              mount.forInstance = (path) => {
+                const port = forInstance(path)
+                return {
+                  ...port,
+                  publish: (source) =>
+                    port.publish({
+                      ...source,
+                      sample(seconds) {
+                        if (window.publicFault === 'throw') throw new Error('projection sample failed')
+                        const result = source.sample(seconds)
+                        if (window.publicFault === 'schema') return { ...result, seconds: 'invalid' }
+                        if (window.publicFault === 'identity') return { ...result, objectId: 'another-diver' }
+                        return result
+                      }
+                    })
+                }
+              }
               return mount
             }
           }

@@ -309,3 +309,50 @@ test('生产者与消费者异步加载次序互换，绑定结果不变', async
   }
   assert.deepEqual(await run(true), await run(false))
 })
+
+test('实例挂载只取得自己的登记能力，不取得宿主的读写和销毁权', async () => {
+  const host = createDomainMount([])
+  const port = host.forInstance('shot')
+  const window = { fromSeconds: 0, toSeconds: 1 }
+  const node = {
+    identity,
+    cache: context,
+    inputVersion: 'scoped',
+    dependencies: [],
+    control: [],
+    window,
+    execution: { level: 'L0' as const, prepare: () => 42 }
+  }
+  const ref = { ...identity, resultName: 'anchor' }
+  const value = {
+    objectId: 'actor',
+    pointId: 'grip',
+    localPosition: [0, 0, 0],
+    localNormal: [0, 1, 0],
+    localForward: [0, 0, 1]
+  }
+  const producer = {
+    ref,
+    kind: 'attachPoint' as const,
+    space: 'local' as const,
+    window,
+    instanceStartSeconds: 0,
+    dependencies: [],
+    sample: () => value
+  }
+  assert.deepEqual(Object.keys(port).sort(), ['add', 'publish'])
+  assert.ok(Object.isFrozen(port))
+  assert.throws(() => host.forInstance('other').add(node, () => {}), /E_DOMAIN_SCOPE/)
+  assert.throws(() => host.forInstance('other').publish(producer), /E_DOMAIN_SCOPE/)
+  let prepared: unknown
+  port.add(node, (result) => {
+    prepared = result
+  })
+  port.publish(producer)
+  host.bind({ instancePath: 'hud', name: 'label', ref, kind: 'attachPoint', space: 'local', window, required: true })
+  await host.prepare()
+  assert.equal(prepared, 42)
+  assert.deepEqual(host.read('hud', 'label', 0), value)
+  assert.throws(() => host.read('other', 'label', 0), { code: 'E_DOMAIN_MISSING' })
+  assert.throws(() => port.publish(producer), /E_DOMAIN_MOUNT/)
+})
