@@ -55,7 +55,7 @@ function doc(
 
 test('UT 响应值按声明解算：cap 改声明就改值，绑定源在主体声明的输入上', () => {
   const base = bindResponses(doc())
-  const track = sampleResponses(base.declared)
+  const track = sampleResponses(base.declared, 24)
   assert.deepEqual(base.faults, [])
   assert.ok(track)
   const frames = track!.byInstance.flight!
@@ -72,7 +72,7 @@ test('UT 响应值按声明解算：cap 改声明就改值，绑定源在主体�
   assert.equal(track!.shots[0]!.curve.cap, 1.8)
 
   const small = bindResponses(doc({ curve: { kind: 'linear', gain: 20, cap: 0.5 } }))
-  const smallFrames = sampleResponses(small.declared)!.byInstance.flight!
+  const smallFrames = sampleResponses(small.declared, 24)!.byInstance.flight!
   assert.ok(Math.abs(smallFrames[0]!.trailLength - 0.3) < 1e-9, '同一速度下 cap 变小，尾迹必须变短')
   assert.notEqual(smallFrames[0]!.trailLength, frames[0]!.trailLength)
   assert.equal(smallFrames[0]!.materialEmissive, frames[0]!.materialEmissive, '材质强度由 gain 决定，与 cap 无关')
@@ -89,7 +89,7 @@ test('UT 绑定源可以另指一个输入：binds=height + source=altitude 读 
     })
   )
   assert.deepEqual(height.faults, [])
-  const frames = sampleResponses(height.declared)!.byInstance.flight!
+  const frames = sampleResponses(height.declared, 24)!.byInstance.flight!
   assert.deepEqual(
     Object.keys(frames).sort((a, b) => Number(a) - Number(b)),
     ['4', '5', '6', '7']
@@ -103,7 +103,7 @@ test('UT 绑定源可以另指一个输入：binds=height + source=altitude 读 
 
 test('UT 绑定取不到值就拒绝：主体没有该数值输入 → E_ASM_R4_RESPONSE_SLOT_MISSING', () => {
   const missing = bindResponses(doc({ source: 'nope' }))
-  assert.equal(sampleResponses(missing.declared), null)
+  assert.equal(sampleResponses(missing.declared, 24), null)
   assert.equal(missing.faults[0]!.code, 'E_ASM_R4_RESPONSE_SLOT_MISSING')
   assert.equal(missing.faults[0]!.pointer, '/camera/shots/0/response/source')
   assert.match(missing.faults[0]!.what, /nope/)
@@ -115,6 +115,6 @@ test('UT 绑定取不到值就拒绝：主体没有该数值输入 → E_ASM_R4_
 
 test('UT 旧图的 response 只是效果区间（没有 curve）：解算器不产响应、不报错', () => {
   const legacy = bindResponses(doc({ curve: null }))
-  assert.equal(sampleResponses(legacy.declared), null)
+  assert.equal(sampleResponses(legacy.declared, 24), null)
   assert.deepEqual(legacy.faults, [])
 })

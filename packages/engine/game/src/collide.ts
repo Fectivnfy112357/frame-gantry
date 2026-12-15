@@ -12,7 +12,7 @@ export function aabbOverlaps(a: Aabb, b: Aabb): boolean {
 
 /**
  * 扫掠：按每帧位移 (vx, vy) 从 a 出发，求第一次与 target 重叠的帧号（0 = 起点已重叠）。
- * 只做轴对齐的均匀步进（碰撞简版）：逐帧前进并检查，与「帧是唯一时间单位」一致。
+ * 只检查整数帧。两帧之间穿过目标但未在采样帧重叠，仍返回 null；连续求交不属于此入口。
  */
 export function sweepAabb(a: Aabb, velocity: { x: number; y: number }, target: Aabb, maxFrames = 240): number | null {
   if (aabbOverlaps(a, target)) return 0

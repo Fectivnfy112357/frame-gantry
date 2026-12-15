@@ -12,10 +12,13 @@
  */
 import { resolveResponse } from '@framegantry/authoring/internal'
 import type { ResponseValue } from '@framegantry/authoring/internal'
+import { frameAt, timeOf } from '@framegantry/det'
 import { canonicalPaths } from '@framegantry/schema'
 import type { AssemblyDoc, AssemblyFault, AssemblyNode } from '@framegantry/schema'
 
-export interface ResponseFrameValue extends ResponseValue {
+export interface ResponseFrameValue extends Omit<ResponseValue, 'localSeconds' | 'cutResetSeconds'> {
+  frame: number
+  cutResetFrame: number | null
   shot: number
   binds: 'speed' | 'height'
   source: string
@@ -111,20 +114,32 @@ export function bindResponses(doc: AssemblyDoc): ResponseBindings {
   return { declared, faults }
 }
 
-export function sampleResponses(declared: ResponseTrack['shots']): ResponseTrack | null {
+export function sampleResponses(declared: ResponseTrack['shots'], fps: number): ResponseTrack | null {
   if (!declared.length) return null
   const byInstance: ResponseTrack['byInstance'] = {}
   for (const { shot, instancePath, from, to, binds, curve, source, value: raw } of declared) {
     const frames = byInstance[instancePath] ?? (byInstance[instancePath] = {})
     for (let frame = from; frame <= to; frame++) {
-      const value = resolveResponse({
+      const { cutResetSeconds, x, trailLength, trailOpacity, roughnessDelta, materialEmissive } = resolveResponse({
         curve,
         binds,
-        frame,
+        localSeconds: timeOf(frame - from, fps),
         speed: binds === 'speed' ? raw : 0,
         height: binds === 'height' ? raw : 0
       })
-      frames[frame] = { ...value, shot, source, value: raw }
+      frames[frame] = {
+        frame,
+        binds,
+        x,
+        trailLength,
+        trailOpacity,
+        roughnessDelta,
+        materialEmissive,
+        cutResetFrame: cutResetSeconds === null ? null : from + frameAt(cutResetSeconds, fps),
+        shot,
+        source,
+        value: raw
+      }
     }
   }
   return { byInstance, shots: declared }

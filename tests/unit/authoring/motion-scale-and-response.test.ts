@@ -1,3 +1,4 @@
+import { localSecondsOf } from '@framegantry/det'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { resolveScale } from '../../../packages/engine/authoring/src/motion/scale.ts'
@@ -57,23 +58,37 @@ test('声明兑现与绑定审计拒绝同样的非正或非有限尺度和容�
 
 test('UT 响应曲线：三种曲线单调、封顶不越界、切镜断点只记最近一处', () => {
   const curve = { kind: 'ease' as const, gain: 20, cap: 1.8 }
-  const lo = resolveResponse({ curve, binds: 'speed', frame: 3, speed: 4, height: 0 })
-  const mid = resolveResponse({ curve, binds: 'speed', frame: 3, speed: 10, height: 0 })
-  const hi = resolveResponse({ curve, binds: 'speed', frame: 3, speed: 40, height: 0 })
+  const lo = resolveResponse({ curve, binds: 'speed', localSeconds: 3 / 24, speed: 4, height: 0 })
+  const mid = resolveResponse({ curve, binds: 'speed', localSeconds: 3 / 24, speed: 10, height: 0 })
+  const hi = resolveResponse({ curve, binds: 'speed', localSeconds: 3 / 24, speed: 40, height: 0 })
   assert.ok(lo.trailLength < mid.trailLength && mid.trailLength < hi.trailLength)
   assert.equal(hi.trailLength, 1.8, '快到封顶时正好是 cap')
   assert.ok(hi.roughnessDelta <= 0)
   assert.ok(lo.materialEmissive < mid.materialEmissive && mid.materialEmissive < hi.materialEmissive)
   assert.equal(hi.materialEmissive, 1, '归一化 x 到 1 时自发光强度为 1')
-  const cut = resolveResponse({ curve, binds: 'speed', frame: 12, speed: 10, height: 0, cuts: [5, 9] })
-  assert.equal(cut.cutResetFrame, 9)
+  const cut = resolveResponse({
+    curve,
+    binds: 'speed',
+    localSeconds: 12 / 24,
+    speed: 10,
+    height: 0,
+    cutsSeconds: [5 / 24, 9 / 24]
+  })
+  assert.equal(cut.cutResetSeconds, 9 / 24)
   assert.equal(
-    resolveResponse({ curve, binds: 'speed', frame: 3, speed: 10, height: 0, cuts: [5] }).cutResetFrame,
+    resolveResponse({ curve, binds: 'speed', localSeconds: 3 / 24, speed: 10, height: 0, cutsSeconds: [5 / 24] })
+      .cutResetSeconds,
     null
   )
   assert.throws(
     () =>
-      resolveResponse({ curve: { kind: 'linear', gain: 0, cap: 1 }, binds: 'speed', frame: 0, speed: 1, height: 0 }),
+      resolveResponse({
+        curve: { kind: 'linear', gain: 0, cap: 1 },
+        binds: 'speed',
+        localSeconds: 0 / 24,
+        speed: 1,
+        height: 0
+      }),
     /E_RESPONSE_GAIN/
   )
 })
@@ -203,4 +218,27 @@ test('UT 声明绑定审计：伪拖影（封顶以下不随声明变）被拒�
     () => auditResponseBinding({ curve: { ...curve, gain: 0 }, pxPerUnit, samples: [] }),
     /E_RESPONSE_AUDIT_GAIN/
   )
+})
+
+test('局部秒在不同帧率及非零实例起点保持平面响应，分数帧也按秒通过', () => {
+  const sample = (fps: number, instanceStartFrame: number) =>
+    resolveResponse({
+      curve: { kind: 'expo', gain: 12, cap: 2 },
+      binds: 'height',
+      speed: 99,
+      height: 4,
+      cutsSeconds: [0.125, 0.25, 0.5],
+      localSeconds: localSecondsOf({
+        fps,
+        instanceStartFrame,
+        projectSeconds: instanceStartFrame / fps + 0.375,
+        localFrame: fps * 0.375,
+        validFrames: fps
+      })
+    })
+  const expected = sample(24, 12)
+  assert.deepEqual(sample(30, 19), expected)
+  assert.deepEqual(sample(60, 27), expected)
+  assert.equal(expected.cutResetSeconds, 0.25)
+  assert.equal(expected.localSeconds, 0.375)
 })

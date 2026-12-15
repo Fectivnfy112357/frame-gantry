@@ -836,7 +836,7 @@ export async function compileAssembly(input: unknown, opts: AssemblyCompileOptio
       refuseQuality('unknown color region ' + key)
     if (region.expect.kind === 'ramp' && !quality.colors?.[key]?.axis) refuseQuality('missing ramp axis ' + key)
   }
-  const responseTrack = sampleResponses(interpreted.responses)
+  const responseTrack = sampleResponses(interpreted.responses, resolved.plan.fps)
   const side: CompileSideChannel = { bundleInputs: {} }
   const artifact = await compilePlan(
     resolved.plan,

@@ -4,6 +4,7 @@ import {
   spriteFrame,
   tileAt,
   particlesAt,
+  particlesAtPhase,
   simulateToFrame,
   aabbOverlaps,
   sweepAabb,
@@ -116,4 +117,33 @@ test('UT-GAME-06 replayInput 由帧号取值，乱序重放一致', () => {
   const a = replayInput(script, 7)
   replayInput(script, 12)
   assert.deepEqual(replayInput(script, 7), a)
+})
+
+test('离散扫掠不把帧间穿越误报为整数帧重叠', () => {
+  const actor = { x: 0, y: 0, width: 1, height: 1 }
+  const target = { ...actor, x: 2 }
+  assert.equal(sweepAabb(actor, { x: 4, y: 0 }, target, 1), null)
+  assert.equal(sweepAabb(actor, { x: 2, y: 0 }, target, 1), 1)
+})
+
+test('同源帧的二维粒子不受求值顺序和批次大小影响，合法零种子不互换', () => {
+  const cfg = {
+    count: 4,
+    originX: 100,
+    originY: 50,
+    velocityX: 4,
+    velocityY: -2,
+    gravity: 1,
+    lifeFrames: 8,
+    jitter: 3,
+    seed: 0
+  }
+  const clock = { fps: 24, frames: 8, holdSeconds: 0 }
+  const sampled = particlesAtPhase(cfg, clock, 2)
+  particlesAtPhase(cfg, clock, 0)
+  particlesAtPhase(cfg, clock, 7)
+  assert.deepEqual(particlesAtPhase(cfg, clock, 2), sampled)
+  assert.deepEqual(particlesAtPhase({ ...cfg, count: 2 }, clock, 2), sampled.slice(0, 2))
+  assert.notDeepEqual(particlesAtPhase({ ...cfg, seed: 1 }, clock, 2), sampled)
+  assert.deepEqual(particlesAtPhase(cfg, { ...clock, frames: 1 }, 0), particlesAt(cfg, 0))
 })

@@ -101,20 +101,20 @@ export default {
       children: [{ id: 'label', style: { x: 16, y: 14, color: 'color.text', font: 'type.family.body' }, text: label }]
     })
     el.__runner = st
-    st.tex.commit(paint(st, 0, null))
+    st.tex.commit(paint(st, Math.floor(opts.clock.localFrame), opts.primitives))
   },
 
   drawAt(ctx) {
     const st = ctx.el && ctx.el.__runner
     if (!st) return
-    st.tex.commit(paint(st, ctx.frameIndex, ctx.primitives || {}))
+    st.tex.commit(paint(st, Math.floor(ctx.clock.localFrame), ctx.primitives))
   }
 }
 
 function paint(st, frame, p) {
   const R = st.R
   const img = R.create(st.w, st.h, st.surface)
-  const keys = p && p.replayInput ? p.replayInput(st.input, frame) : { left: false, right: false, jump: false }
+  const keys = p.replayInput(st.input, frame)
   // 玩家位置由「帧号 + 输入脚本」直接算出（不累加）：乱序 seek 同帧同画面
   let x = 120 + frame * 4
   if (keys.left) x = 120 + (12 - (frame % 12)) * 4
@@ -126,13 +126,13 @@ function paint(st, frame, p) {
     height: CELL
   }
   const platform = { x: 300, y: groundY - 56, width: 48, height: 24 }
-  const hit = p && p.aabbOverlaps ? p.aabbOverlaps(player, platform) : false
+  const hit = p.aabbOverlaps(player, platform)
   if (hit) player.y = platform.y - player.height
 
   const tile = Math.max(1, Math.floor(st.w / st.map.columns))
   for (let row = 0; row < st.map.rows; row++) {
     for (let col = 0; col < st.map.columns; col++) {
-      const id = p && p.tileAt ? p.tileAt(st.map, col, row) : null
+      const id = p.tileAt(st.map, col, row)
       if (!id) continue
       fillRect(
         img,
@@ -146,7 +146,7 @@ function paint(st, frame, p) {
     }
   }
 
-  const f = p && p.spriteFrame ? p.spriteFrame(st.sheetSpec, frame) : { x: 0, y: 0, width: CELL, height: CELL }
+  const f = p.spriteFrame(st.sheetSpec, frame)
   blit(
     st.sheet,
     img,

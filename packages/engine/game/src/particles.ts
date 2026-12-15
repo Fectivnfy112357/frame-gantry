@@ -70,6 +70,7 @@ export function particlesAtPhase(
   if (!Number.isSafeInteger(maxParticles) || maxParticles < 0 || spec.count > maxParticles) {
     throw new Error('E_GAME_PARTICLE_BUDGET: particle count exceeds shared budget')
   }
+  if (clock.frames === 1 && clock.holdSeconds === 0 && frame >= 0 && frame < 1) return particlesAt(spec, 0)
   const phase = motionPhase(clock, frame)
   return particlesAt(spec, clock.holdSeconds === 0 ? Math.min(frame, clock.frames - 1) : phase * (clock.frames - 1))
 }

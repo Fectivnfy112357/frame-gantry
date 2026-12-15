@@ -18,14 +18,14 @@ export interface ResponseCurve {
 export interface ResponseInput {
   curve: ResponseCurve
   binds: 'speed' | 'height'
-  frame: number
+  localSeconds: number
   speed: number
   height: number
-  cuts?: readonly number[]
+  cutsSeconds?: readonly number[]
 }
 
 export interface ResponseValue {
-  frame: number
+  localSeconds: number
   binds: 'speed' | 'height'
   x: number
   trailLength: number
@@ -33,7 +33,7 @@ export interface ResponseValue {
   roughnessDelta: number
   /** 自发光强度（材质档响应，0..1）：与 s 同向，供组件把「速度/高度」落到材质上。 */
   materialEmissive: number
-  cutResetFrame: number | null
+  cutResetSeconds: number | null
 }
 
 function shape(kind: ResponseCurveKind, x: number): number {
@@ -44,28 +44,32 @@ function shape(kind: ResponseCurveKind, x: number): number {
 
 export function resolveResponse(input: ResponseInput): ResponseValue {
   if (!input || typeof input !== 'object') throw new Error('E_RESPONSE_INPUT: must be an object')
-  const { curve, binds, frame, speed, height } = input
+  const { curve, binds, localSeconds, speed, height } = input
   if (!curve || (curve.kind !== 'linear' && curve.kind !== 'ease' && curve.kind !== 'expo')) {
     throw new Error('E_RESPONSE_CURVE: /curve/kind must be linear, ease or expo')
   }
   if (!Number.isFinite(curve.gain) || curve.gain <= 0) throw new Error('E_RESPONSE_GAIN: /curve/gain must be positive')
   if (!Number.isFinite(curve.cap) || curve.cap <= 0) throw new Error('E_RESPONSE_CAP: /curve/cap must be positive')
   if (binds !== 'speed' && binds !== 'height') throw new Error('E_RESPONSE_BINDS: /binds must be speed or height')
-  if (!Number.isInteger(frame) || frame < 0) throw new Error('E_RESPONSE_FRAME: /frame must be a non-negative integer')
+  if (!Number.isFinite(localSeconds) || localSeconds < 0)
+    throw new Error('E_RESPONSE_TIME: /localSeconds must be finite and non-negative')
+  const cuts = input.cutsSeconds ?? []
+  if (cuts.some((s) => !Number.isFinite(s) || s < 0))
+    throw new Error('E_RESPONSE_TIME: /cutsSeconds must contain finite non-negative local seconds')
   const raw = binds === 'height' ? height : speed
   if (!Number.isFinite(raw) || raw < 0) throw new Error('E_RESPONSE_VALUE: bound value must be finite and >= 0')
-  const cutResetFrame = (input.cuts ?? []).filter((f) => f <= frame).reduce((best, f) => (f > best ? f : best), -1)
+  const cut = cuts.reduce((latest, s) => (s <= localSeconds && s > latest ? s : latest), -1)
   const x = Math.min(1, raw / curve.gain)
   const s = shape(curve.kind, x)
   return {
-    frame,
+    localSeconds,
     binds,
     x,
     trailLength: curve.cap * s,
     trailOpacity: 0.2 + 0.7 * s,
     roughnessDelta: -0.3 * s,
     materialEmissive: s,
-    cutResetFrame: cutResetFrame >= 0 ? cutResetFrame : null
+    cutResetSeconds: cut >= 0 ? cut : null
   }
 }
 
