@@ -162,6 +162,15 @@ test(
             assert.deepEqual(await image(JSON.parse(child.stdout.trim().split('\\n').at(-1))),png)
           }
           assert.notDeepEqual(samples[0],samples[1])
+          const shared=await load('surface-rotor')
+          assert.ok(op.inputs.some(x=>x.name==='surfaceGroups'&&x.type==='series'))
+          assert.ok(op.inputs.some(x=>x.name==='surfaceTilt'))
+          const inclined=await image(await runAssembly(await compile(shared,'shared-inclined')))
+          shared.components[0].slots.surfaceTilt=0
+          assert.notDeepEqual(await image(await runAssembly(await compile(shared,'shared-front'))),inclined)
+          shared.components[0].slots.surfaceGroups[0].contour=[[0,0],[10,0],[0,10]]
+          const badSurface=await compile(shared,'surface-invalid-field')
+          await assert.rejects(runAssembly(badSurface),/E_COMPONENT_MOUNT|E_AUTHORING_PART_PATTERN/)
           const altered=await load('mechanical-rotor')
           altered.components[0].slots.width=0.12
           assert.notDeepEqual(await image(await runAssembly(await compile(altered,'changed-width'))),samples[1])

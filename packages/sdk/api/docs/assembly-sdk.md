@@ -226,6 +226,25 @@ Pixi 使用 `await opts.pixi.vectorLayer(spec)`，three 使用 `await opts.vecto
 `depthOrder` 让调用方明确画面前后顺序，默认按声明序列；`occlusion` 为同一图案中的前景重叠边缘产生接触暗部，不是全场景阴影。
 `relief-flower.json` 与 `relief-rotor.json` 以同一个出口展示不同结构；素材是声明的形态、灯光与主题值，没有像素输入。
 
+### 一组部件共用可倾斜的曲面
+
+在同一个组件的 `slots.surfaceGroups` 中声明 1–12 个命名组，总部件数上限为 1400（隐藏组也计入）。
+组对象需要唯一的 `id`（小写字母起头，后续可用小写字母、数字或短横线，最多 32 个字符）。
+组内继续声明 `count/distribution/orientation`、形状、材料、圆端与变体等部件选项；未知字段拒绝挂载。
+`visible: false` 只隐藏该组，别组的几何、种子及位置不变。
+组内 `lift` 是相对曲面的离面高度，以画幅短边归一化（−0.18 到 0.18）；
+`rise` 是沿部件轴的升降斜率（−0.14 到 0.14），不会移动根的局部位置。
+
+同组件顶层的 `centerX/centerY`、`supportRadius`、`lightAngle/lightAltitude` 由所有组共享。
+`surfaceTilt` 是绕画幅横轴的正交倾角（−50° 到 50°）；`surfaceCrown` 是圆面拱度（−0.6 到 0.6，默认 0）。
+`support: "ellipse"` 绘制承托面；不绘制承托面时也可保留这套局部坐标。
+组内不能覆写中心、倾角、画幅纵横比、灯光或平面叠放顺序；遮挡由原栅格按同一屏幕位置的采样深度计算。
+精确同深时按稳定组 ID 和组内身份处理。这里只支持单轴压缩、连续圆面及其向外切线延伸，不是透视三维建模。
+旧式 `depthOrder` / `occlusion` 仍属于平面模式；共享模式不使用局部画家顺序阴影。同组深度不影响其他组件。
+
+`surface-flower.json` 与 `surface-rotor.json` 是安装包里的两种可渲染示例。
+换 `surfaceTilt` 可以保持装配、种子和灯光而重算轮廓、承托面和遮挡；无需在多个组件之间抄变换参数。
+
 ## 查询场景运算
 
 `describe('camera.path').domains[0]` 给出随包组件、清单路径、必需资产、输入约束、输出、阶段和资源。`example` 可直接放进装配的 `components`，例如 `{ ...op.example, solve: {level:'L1', errorBound:0.01} }`。组件没有开放的资产字段不能写成装配槽。缺少目录条目时查询返回空列表。

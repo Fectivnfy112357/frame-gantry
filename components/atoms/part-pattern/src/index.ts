@@ -4,11 +4,13 @@ export default {
     const frame = raster.panel(rect, composition)
     const width = Math.max(1, Math.round(frame.w))
     const height = Math.max(1, Math.round(frame.h))
-    const parts = authoring.solve.partPattern(slots, {
+    const projected = slots.surfaceGroups !== undefined
+    const options = {
       width,
       height,
       seed: ctx.instanceSeed
-    })
+    }
+    const parts = projected ? authoring.solve.partSurface(slots, options) : authoring.solve.partPattern(slots, options)
     const tokens = {
       primary: 'color.accent',
       secondary: 'color.muted',
@@ -21,19 +23,24 @@ export default {
     const supportRim =
       slots.support === 'ellipse' && slots.supportRim ? pixi.color(tokens[slots.supportRim]) : undefined
     const highlight = pixi.color('color.text')
-    const layers = parts.flatMap(({ contours, relief }) =>
+    const layers = parts.flatMap(({ contours, relief, projection, material, rim, materialEllipse }) =>
       contours.map(({ id, points, clipTo, role, contactShadow }) => ({
         id,
         contour: points,
         clipTo,
         contactShadow,
+        ...(projection
+          ? { projection, materialEllipse, projectionLight: [slots.lightAngle ?? -115, slots.lightAltitude ?? 40] }
+          : {}),
         colors:
           role === 'support'
-            ? supportRim
-              ? [supportFill, supportRim]
-              : [supportFill]
-            : [role === 'band' ? highlight : primary],
-        ...(role === 'support' && supportRim ? { gradient: 'radial' } : {}),
+            ? projected
+              ? [pixi.color(tokens[material]), ...(rim ? [pixi.color(tokens[rim])] : [])]
+              : supportRim
+                ? [supportFill, supportRim]
+                : [supportFill]
+            : [role === 'band' ? highlight : projected ? pixi.color(tokens[material]) : primary],
+        ...(role === 'support' && (projected ? rim : supportRim) ? { gradient: 'radial' } : {}),
         opacity: role === 'band' ? 0.37 : 1,
         relief: role === 'base' ? relief : undefined
       }))

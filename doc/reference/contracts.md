@@ -8,7 +8,7 @@
 
 Three 的 [镜头配置](../../packages/sdk/api/docs/assembly-sdk.md#按镜头声明三维场景) 在组件挂载期读取。挂载和逐帧上下文中的 `frames` 均为 `endFrame - startFrame`，不含结束帧。镜头参数留在组件内部，复用装配的主题、时钟和种子。
 
-二维部件图案通过已有清单槽装配。其轮廓、表面带、可选浮雕采样框架与接触来源只在组件挂载时计算，不新增 Project、RenderPlan 或组件清单字段。见[随包手册](../../packages/sdk/api/docs/assembly-sdk.md#装配二维部件图案)。
+二维部件图案通过已有清单槽装配。其轮廓、表面带、可选浮雕采样框架与接触来源只在组件挂载时计算；共享承托面模式在同一个组件内统一正交投影，并按栅格样本的深度合成，不跨组件，不新增 Project、RenderPlan 或组件清单字段。见[随包手册](../../packages/sdk/api/docs/assembly-sdk.md#装配二维部件图案)。
 
 ## 组件清单字段
 

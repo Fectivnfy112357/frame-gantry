@@ -1230,7 +1230,7 @@
       "field": "slots",
       "result": "同一局部部件按指定规律生成有方向的实例；随每个实例计算闭合轮廓、表面带和稳定身份。",
       "phase": "mount",
-      "constraints": "尺寸按画幅短边归一化；宽度剖面用 2–8 个正数描述。只支持平面朝向、显式层序和环形/螺旋分布；不推断照片、三维折叠、真实光照或生长。可选局部浮雕法线、透射与接触暗部，不替代真实三维光照。",
+      "constraints": "尺寸按画幅短边归一化；宽度剖面用 2–8 个正数描述。支持平面部件或共用承托面的命名部件组；共享模式统一正交投影和样本深度，支持局部浮雕与软透射，不推断照片、真实光照或生长。",
       "resources": [
         "requiresPixi",
         "requiresWebGL"
@@ -1242,6 +1242,30 @@
       },
       "manifest": "components/atoms/part-pattern/manifest.json",
       "inputs": [
+        {
+          "name": "surfaceGroups",
+          "type": "series",
+          "required": false,
+          "maxItems": 12
+        },
+        {
+          "name": "surfaceTilt",
+          "type": "number",
+          "required": false,
+          "range": [
+            -50,
+            50
+          ]
+        },
+        {
+          "name": "surfaceCrown",
+          "type": "number",
+          "required": false,
+          "range": [
+            -0.6,
+            0.6
+          ]
+        },
         {
           "name": "count",
           "type": "number",

@@ -6,6 +6,24 @@
   "modality": "pixi",
   "inputs": [
     {
+      "name": "surfaceGroups",
+      "type": "series",
+      "required": false,
+      "maxItems": 12
+    },
+    {
+      "name": "surfaceTilt",
+      "type": "number",
+      "required": false,
+      "range": [-50, 50]
+    },
+    {
+      "name": "surfaceCrown",
+      "type": "number",
+      "required": false,
+      "range": [-0.6, 0.6]
+    },
+    {
       "name": "count",
       "type": "number",
       "required": false,

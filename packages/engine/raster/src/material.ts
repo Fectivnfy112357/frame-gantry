@@ -1,3 +1,4 @@
+import { depthFragments } from './depth-fragments.ts'
 import { prepareRelief, type Relief } from './relief.ts'
 import { parseHex } from './color.ts'
 import { bytesOf, createImage, RasterError, type RasterImage } from './image.ts'
@@ -21,6 +22,17 @@ export interface MaterialLayer {
   /** 在材质包围盒内从中心到椭圆边缘插值。 */
   gradient?: 'linear' | 'radial'
   relief?: Relief
+  /** Internal projected material frame, produced by a single authoring surface for all layers. */
+  projection?: (
+    x: number,
+    y: number
+  ) => {
+    point: Point
+    depth: number
+    normal: readonly [number, number, number]
+  }
+  projectionLight?: Point
+  materialEllipse?: { center: Point; radius: number }
   opacity?: number
   contactShadow?: { from: string; radius: number; strength: number }
   light?: { direction: Point; from: RgbOffset; to: RgbOffset }
@@ -150,6 +162,12 @@ function prepare(scene: MaterialScene, layerId?: string) {
   if (layerId !== undefined && tracked === undefined) {
     throw new RasterError('E_RASTER_MATERIAL', 'unknown layer for inspection: ' + layerId)
   }
+  const projected = layers.some((layer) => layer.projection !== undefined)
+  if (projected && layers.some((layer) => typeof layer.projection !== 'function' || layer.contactShadow))
+    throw new RasterError(
+      'E_RASTER_MATERIAL',
+      'a depth scene requires projection for every layer without painter-order contact shadows'
+    )
   const prepared = layers.map((layer, index) => {
     const parent = layer.clipTo === undefined ? undefined : named.get(layer.clipTo)
     if (layer.clipTo !== undefined && (parent === undefined || parent >= index)) {
@@ -200,7 +218,16 @@ function prepare(scene: MaterialScene, layerId?: string) {
       maxX = Math.max(maxX, x)
       maxY = Math.max(maxY, y)
     }
+    const projectionLight = layer.projectionLight
+    const azimuth = ((projectionLight?.[0] ?? 0) * Math.PI) / 180
+    const altitude = ((projectionLight?.[1] ?? 90) * Math.PI) / 180
+    const ray = [
+      Math.cos(azimuth) * Math.cos(altitude),
+      Math.sin(azimuth) * Math.cos(altitude),
+      Math.sin(altitude)
+    ] as const
     return {
+      ray,
       minX,
       minY,
       maxX,
@@ -217,7 +244,7 @@ function prepare(scene: MaterialScene, layerId?: string) {
     }
   })
   const bg = parseHex(scene.background ?? '#00000000')
-  return { prepared, bg, tracked }
+  return { prepared, bg, tracked, projected }
 }
 
 function renderMaterials(scene: MaterialScene, layerId?: string) {
@@ -228,7 +255,7 @@ function renderMaterials(scene: MaterialScene, layerId?: string) {
 
 type Plan = ReturnType<typeof prepare>
 function paint(
-  { prepared, bg, tracked }: Plan,
+  { prepared, bg, tracked, projected }: Plan,
   visible: Plan['prepared'],
   x0: number,
   y0: number,
@@ -240,6 +267,9 @@ function paint(
   const alpha = bg.a / 255
   const buffer = new Float64Array(samples * 4)
   const trace = tracked === undefined ? undefined : new Float32Array(samples)
+  const fragments = projected
+    ? depthFragments(samples, COVERAGE_BYTE_LIMIT - samples * 38 - width * height * 4)
+    : undefined
   for (let i = 0; i < buffer.length; i += 4) buffer.set([bg.r * alpha, bg.g * alpha, bg.b * alpha, alpha], i)
   const stride = width * subsamples
   const sampleRows = height * subsamples
@@ -263,8 +293,9 @@ function paint(
     }
     return coverage
   }
+  const rgb = new Float64Array(3)
   for (const entry of visible) {
-    const { layer, index, colors, direction, lightAxis, opacity, caster, relief } = entry
+    const { layer, index, colors, direction, lightAxis, opacity, caster, relief, ray } = entry
     if (!opacity) continue
     const coverage = coverageOf(entry)
     const shadow = layer.contactShadow
@@ -288,19 +319,30 @@ function paint(
     const light = layer.light
     for (let sample = 0; sample < samples; sample++) {
       if (!coverage[sample]) continue
-      const u = (x0 + ((sample % stride) + 0.5) / subsamples - left) / (right - left) - 0.5
-      const v = (y0 + (Math.floor(sample / stride) + 0.5) / subsamples - top) / (bottom - top) - 0.5
-      const level =
-        clamp(layer.gradient === 'radial' ? 2 * Math.hypot(u, v) : 0.5 + u * direction[0] + v * direction[1], 1) *
-        (colors.length - 1)
+      const px = x0 + ((sample % stride) + 0.5) / subsamples
+      const py = y0 + (Math.floor(sample / stride) + 0.5) / subsamples
+      const placement = layer.projection?.(px, py)
+      const materialX = placement?.point[0] ?? px
+      const materialY = placement?.point[1] ?? py
+      const u = (px - left) / (right - left) - 0.5
+      const v = (py - top) / (bottom - top) - 0.5
+      const ellipse = layer.materialEllipse
+      const position =
+        layer.gradient !== 'radial'
+          ? 0.5 + u * direction[0] + v * direction[1]
+          : ellipse
+            ? Math.hypot(materialX - ellipse.center[0], materialY - ellipse.center[1]) / ellipse.radius
+            : 2 * Math.hypot(u, v)
+      const level = clamp(position, 1) * (colors.length - 1)
       const low = colors[Math.floor(level)]!
       const high = colors[Math.ceil(level)]!
       const t = level % 1
       const lightT = lightAxis ? clamp(0.5 + u * lightAxis[0] + v * lightAxis[1], 1) : 0
-      const local = relief?.(
-        x0 + ((sample % stride) + 0.5) / subsamples,
-        y0 + (Math.floor(sample / stride) + 0.5) / subsamples
-      )
+      const local = relief?.(materialX, materialY)
+      const n = placement?.normal
+      const facing = n
+        ? 0.52 + 0.58 * Math.max(0, (n[0] * ray[0] + n[1] * ray[1] + n[2] * ray[2]) / Math.hypot(...n))
+        : 1
       const sourceAlpha = ((low.a + (high.a - low.a) * t) * opacity * (1 - (local?.transmit ?? 0))) / 255
       const shade =
         distance && shadow && distance[sample]! < range
@@ -310,12 +352,18 @@ function paint(
       for (const [c, channel] of (['r', 'g', 'b'] as const).entries()) {
         const shift = light ? light.from[c]! + (light.to[c]! - light.from[c]!) * lightT : 0
         const value = clamp((low[channel] + (high[channel] - low[channel]) * t + shift) * (local?.shade ?? 1), 255)
-        buffer[at + c] = value * shade * sourceAlpha + buffer[at + c]! * (1 - sourceAlpha)
+        rgb[c] = value * shade * facing
+        if (!fragments) buffer[at + c] = rgb[c]! * sourceAlpha + buffer[at + c]! * (1 - sourceAlpha)
+      }
+      if (fragments && placement) {
+        fragments.add(sample, placement.depth, index, sourceAlpha, rgb[0]!, rgb[1]!, rgb[2]!)
+        continue
       }
       if (trace) trace[sample] = index === tracked ? sourceAlpha : trace[sample]! * (1 - sourceAlpha)
       buffer[at + 3] = sourceAlpha + buffer[at + 3]! * (1 - sourceAlpha)
     }
   }
+  fragments?.paint(buffer, trace, tracked)
   const image = createImage(width, height)
   const contribution = trace ? new Float32Array(width * height) : undefined
   for (let y = 0; y < height; y++)
@@ -390,6 +438,7 @@ export function compositeTiled(scene: MaterialScene, adaptive = false) {
           !fine &&
           (layer.contactShadow ||
             layer.clipTo !== undefined ||
+            plan.projected ||
             edge(layer.contour) ||
             layer.clips?.some(edge) ||
             layer.openings?.some(edge))

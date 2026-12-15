@@ -9,26 +9,42 @@
       "band": 0.12
     },
     "slots2": {
-      "count": 24,
-      "distribution": "spiral",
-      "orientation": "tangent",
-      "profile": [
-        0.1,
-        0.24,
-        0.2
-      ],
-      "band": 0.2,
-      "finish": "relief",
-      "occlusion": 0.3,
-      "variation": 0.14,
-      "depthOrder": "front-bottom",
-      "ribs": 9,
-      "cap": "round",
-      "capLength": 0.14,
-      "densityBias": 0.22,
       "support": "ellipse",
       "supportRadius": 0.14,
-      "supportRim": "positive"
+      "supportRim": "positive",
+      "surfaceTilt": 33,
+      "surfaceCrown": 0.42,
+      "surfaceGroups": [
+        {
+          "id": "studs",
+          "count": 24,
+          "distribution": "spiral",
+          "orientation": "tangent",
+          "profile": [
+            0.1,
+            0.24,
+            0.2
+          ],
+          "band": 0.2,
+          "finish": "relief",
+          "variation": 0.14,
+          "ribs": 9,
+          "cap": "round",
+          "capLength": 0.14,
+          "densityBias": 0.22,
+          "lift": 0.006
+        },
+        {
+          "id": "ribs",
+          "count": 8,
+          "finish": "relief",
+          "length": 0.34,
+          "radius": 0.13,
+          "material": "secondary",
+          "lift": -0.014,
+          "rise": 0.11
+        }
+      ]
     }
   },
   {

@@ -16,7 +16,7 @@ export const partPatternCapability = {
   result: '同一局部部件按指定规律生成有方向的实例；随每个实例计算闭合轮廓、表面带和稳定身份。',
   phase: 'mount',
   constraints:
-    '尺寸按画幅短边归一化；宽度剖面用 2–8 个正数描述。只支持平面朝向、显式层序和环形/螺旋分布；不推断照片、三维折叠、真实光照或生长。可选局部浮雕法线、透射与接触暗部，不替代真实三维光照。',
+    '尺寸按画幅短边归一化；宽度剖面用 2–8 个正数描述。支持平面部件或共用承托面的命名部件组；共享模式统一正交投影和样本深度，支持局部浮雕与软透射，不推断照片、真实光照或生长。',
   resources: ['requiresPixi', 'requiresWebGL'],
   level: 'mount-only'
 } as const
@@ -52,6 +52,8 @@ export function solvePartPattern(
   viewport: { width: number; height: number; seed?: number }
 ): PartInstance[] {
   const reject = (slot: string, reason: string): never => fail('E_AUTHORING_PART_PATTERN', '/slots/' + slot, reason)
+  for (const field of ['surfaceTilt', 'surfaceCrown'])
+    if (slots[field] !== undefined) reject(field, 'named surfaceGroups are required')
   const get = (name: string, fallback: number, min: number, max: number) => {
     const value = slots[name] ?? fallback
     if (typeof value !== 'number' || !Number.isFinite(value) || value < min || value > max)
