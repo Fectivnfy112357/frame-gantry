@@ -51,3 +51,81 @@ test('挂载完成后先准备领域事件再交给消费者，缺失或失败�
   ])
   await assert.rejects(() => missing.prepare(), /E_DOMAIN_OUTPUT/)
 })
+
+test('动态结果只在活动时刻求值，求值后同步交给绘制且区间外不读取', async () => {
+  const mount = createDomainMount([
+    {
+      instancePath: 'shot',
+      declaredPath: 'shot',
+      pointer: '/components/0/solve',
+      solve: { level: 'L1', errorBound: 0.1 }
+    }
+  ])
+  const seen: number[] = []
+  mount.add(
+    {
+      identity,
+      cache: context,
+      inputVersion: 'dynamic',
+      dependencies: [],
+      control: [],
+      window: { fromSeconds: 1, toSeconds: 2 },
+      execution: {
+        level: 'L1',
+        error: { bound: 0, unit: 'm', reference: 'exact', metric: 'absolute', fromSeconds: 1, toSeconds: 2 },
+        maxError: 1,
+        query: (seconds) => seconds * 2
+      }
+    },
+    (value) => seen.push(value as number)
+  )
+  await mount.prepare()
+  assert.deepEqual(seen, [])
+  mount.sample(0.5)
+  assert.deepEqual(seen, [])
+  mount.sample(1.25)
+  assert.deepEqual(seen, [2.5])
+})
+
+test('烘焙结果在挂载期准备，采样仅按帧读取并拒绝子帧', async () => {
+  const mount = createDomainMount([
+    {
+      instancePath: 'shot',
+      declaredPath: 'shot',
+      pointer: '/components/0/solve',
+      solve: { level: 'L2', budgetMs: 1000 }
+    }
+  ])
+  let builds = 0
+  const values: unknown[] = []
+  mount.add(
+    {
+      identity,
+      cache: context,
+      inputVersion: 'table',
+      dependencies: [],
+      control: [],
+      window: { fromSeconds: 1, toSeconds: 2 },
+      execution: {
+        level: 'L2',
+        fps: 2,
+        budgetMs: 1000,
+        maxTableBytes: 16,
+        maxBytesPerFrame: 8,
+        bake: () => {
+          builds++
+          return { values: [[3], [7]] }
+        }
+      }
+    },
+    (value) => values.push(value)
+  )
+  await mount.prepare()
+  assert.equal(builds, 1)
+  assert.deepEqual(values, [])
+  mount.sample(1.5)
+  mount.sample(1)
+  assert.deepEqual(values, [[7], [3]])
+  assert.throws(() => mount.sample(1.25), /E_DOMAIN_L2_SUBFRAME/)
+  assert.equal(builds, 1)
+})

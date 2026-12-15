@@ -642,6 +642,7 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
               ...(baked.checkpoint ? { checkpoint: { ...baked.checkpoint } } : {})
             }
           }),
+        identities: ordered.map(({ node }) => node.identity),
         readPrepared(identity: DomainResultIdentity): unknown {
           const key = domainIdentityKey(identity)
           const item = ordered.find(({ node }) => domainIdentityKey(node.identity) === key)
@@ -650,16 +651,25 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
           if (currentVersions.get(key) !== item.version) throw new Error('E_DOMAIN_STALE: ' + key)
           return item.value
         },
-        sample<T, U>(seconds: number, lockView: (values: readonly unknown[]) => T, draw: (view: T) => U): U {
+        sample<T, U>(
+          seconds: number,
+          lockView: (values: readonly unknown[]) => T,
+          draw: (view: T) => U,
+          activeOnly = false
+        ): U {
           if (ordered.some(({ node, version }) => currentVersions.get(domainIdentityKey(node.identity)) !== version))
             throw new Error('E_DOMAIN_STALE: prepared result no longer matches current input')
           if (
             !Number.isFinite(seconds) ||
-            ordered.some(({ node }) => seconds < node.window.fromSeconds || seconds >= node.window.toSeconds)
+            (!activeOnly &&
+              ordered.some(({ node }) => seconds < node.window.fromSeconds || seconds >= node.window.toSeconds))
           )
             throw new Error('E_DOMAIN_TIME: sample outside result window')
           const sampled = new Map<string, unknown>()
           const values = ordered.map(({ node, value }) => {
+            if (activeOnly && (seconds < node.window.fromSeconds || seconds >= node.window.toSeconds)) return undefined
+            if (node.dependencies.some((identity) => !sampled.has(domainIdentityKey(identity))))
+              throw new Error('E_DOMAIN_TIME: dependency outside result window ' + domainIdentityKey(node.identity))
             let result: unknown
             if (node.execution.level === 'L1') {
               try {

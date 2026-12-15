@@ -457,6 +457,7 @@ function bootstrap(
     '    if (!window.__renderSdk.ready || !window.__renderSdk.ready.ok) return;',
     ...(subframe ? ['    /*FG_EXPOSURE_TIME*/'] : []),
     '    window.__renderSdk.frame = f;',
+    '    DOMAIN_MOUNT.sample(f / FPS);',
     '    var fk = Math.floor(f);',
     '    for (var k in components) {',
     '      var o = components[k];',
