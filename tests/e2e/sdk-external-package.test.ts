@@ -131,12 +131,22 @@ test(
           writeFileSync(file,JSON.stringify(data))
           assert.deepEqual(describe(op.name).domains,[])
         }finally{writeFileSync(file,original)}
-        console.log(result.artifact.entry)
+        const binding=base+'packages/engine/scene3d/src/camera/index.ts'
+        const bound=readFileSync(binding,'utf8')
+        const unbound=bound.replace("resources: ['requiresThree']", 'resources: []')
+        assert.notEqual(unbound,bound)
+        let missing
+        try {
+          writeFileSync(binding,unbound)
+          missing=await compileAssembly(input,{root,outDir:root+'/out/discovered-without-resource',themeId,theme:loadTheme(root,themeId)})
+        } finally { writeFileSync(binding,bound) }
+        console.log(JSON.stringify({positive:result.artifact.entry,negative:missing.artifact.entry}))
       `
         ],
         { cwd: projectRoot, encoding: 'utf8' }
       )
       assert.equal(discovery.status, 0, discovery.stderr)
+      const entries = JSON.parse(discovery.stdout) as { positive: string; negative: string }
       const executablePath = findCaptureBrowser(process.env, homedir())
       assert.ok(executablePath)
       const browser = await puppeteer.launch({
@@ -150,12 +160,32 @@ test(
       })
       try {
         const page = await browser.newPage()
-        await page.goto(pathToFileURL(discovery.stdout.trim()).href)
+        await page.goto(pathToFileURL(entries.positive).href)
         await page.evaluate('window.__ready')
         const initial = await page.screenshot()
         await page.evaluate('window.__timelines.external.time(0.75);void 0')
         assert.ok(await page.evaluate('window.__renderSdk.drawCounts.subject >= 2'))
         assert.notDeepEqual(await page.screenshot(), initial)
+        await page.goto(pathToFileURL(entries.negative).href)
+        const rejected = (await page.evaluate(`(async () => {
+          try { await window.__ready } catch (error) {
+            return { name:error.name, message:error.message, code:error.code, detail:error.detail, draws:window.__renderSdk.drawCounts.subject ?? 0 }
+          }
+        })()`)) as
+          | {
+              name: string
+              message: string
+              code: string
+              detail: { what: string; why: string; alternatives: string[] }
+              draws: number
+            }
+          | undefined
+        assert.ok(rejected, 'missing resource must reject readiness')
+        assert.equal(rejected.name, 'RefuseError', rejected.message)
+        assert.equal(rejected.code, 'E_DOMAIN_RESOURCE')
+        assert.match(rejected.detail.what, /subject.*path/)
+        assert.ok(rejected.detail.why && rejected.detail.alternatives.length > 0)
+        assert.equal(rejected.draws, 0)
       } finally {
         await browser.close()
       }

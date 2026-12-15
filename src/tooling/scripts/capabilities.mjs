@@ -10,7 +10,7 @@ export function generateCapabilities(root) {
   for (const [domain, members] of Object.entries(domains)) {
     // 工厂只绑定依赖，生成描述不创建场景或 GPU 对象。
     bindDomain(members, {})
-    for (const [member, { bind: _bind, component: id, ...description }] of Object.entries(members)) {
+    for (const [member, { bind: _bind, acceptsScene, component: id, ...description }] of Object.entries(members)) {
       const name = domain + '.' + member
       const dir = findComponentDir(root, id)
       const manifest = loadManifest(root, id)
@@ -24,7 +24,7 @@ export function generateCapabilities(root) {
           throw Error('E_DOMAIN_RESOURCE: ' + id + '/' + asset.path)
       }
       const doc = validateSceneDoc(JSON.parse(readFileSync(join(dir, scene.path), 'utf8')))
-      if (!doc[description.field]) throw Error('E_DOMAIN_RESOURCE: missing ' + description.field + ' in ' + id)
+      if (!acceptsScene(doc)) throw Error('E_DOMAIN_RESOURCE: ' + name + ' is not supported by scene of ' + id)
       const component = { id, version: manifest.version }
       operations.push({
         name,

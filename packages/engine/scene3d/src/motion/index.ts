@@ -1,6 +1,6 @@
 import { createDomainClock, timeOf } from '@framegantry/det'
 import type { RootSample } from '@framegantry/schema'
-import type { BuiltScene } from '../scene-doc.ts'
+import type { BuiltScene, NormalizedScene } from '../scene-doc.ts'
 import { bakeGame, estimateTable, type BakeEntityInput, type BakedCamera, type HudValues } from '../game-doc.ts'
 
 interface VehicleFrame {
@@ -15,6 +15,7 @@ export const motionOperations = {
   vehicle: {
     component: 'shot.game-race',
     field: 'game',
+    acceptsScene: (scene: NormalizedScene) => scene.game !== null,
     result: 'RootSample, camera, HUD, wheel spin',
     constraints:
       'game.vehicle.entity must be dynamic, world m and m/s, integer frames only, maxTableFloats bounds all float channels',

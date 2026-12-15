@@ -1,10 +1,13 @@
-import type { BuiltScene } from '../scene-doc.ts'
+import type { BuiltScene, NormalizedScene } from '../scene-doc.ts'
 import { createDomainClock } from '@framegantry/det'
+
+const supportsPath = (camera: NormalizedScene['camera']) => camera.type === 'path'
 
 export const cameraOperations = {
   path: {
     component: 'shot.scene-gorge',
     field: 'camera',
+    acceptsScene: (scene: NormalizedScene) => supportsPath(scene.camera),
     result: 'position, lookAt (world m)',
     constraints: 'camera.type=path, local frame including subframes, clamped to the instance timeline',
     phase: 'mount → sample',
@@ -14,7 +17,7 @@ export const cameraOperations = {
       function (o: any, built: BuiltScene, consume: (pose: ReturnType<BuiltScene['camera']['poseAt']>) => void) {
         const { fps, instanceStartFrame, validFrames } = createDomainClock(o.clock)
         const window = { fromSeconds: instanceStartFrame / fps, toSeconds: (instanceStartFrame + validFrames) / fps }
-        if (built.camera.spec.type !== 'path') throw new Error('E_DOMAIN_CAMERA_PATH: expected path camera')
+        if (!supportsPath(built.camera.spec)) throw new Error('E_DOMAIN_CAMERA_PATH: expected path camera')
         o.domain.add(
           {
             identity: { instancePath: o.instancePath, objectId: 'camera', resultName: 'path' },
