@@ -437,3 +437,45 @@ test('挂载宿主更新输入时只重建受影响依赖，旧版本未交付�
   assert.equal(shown, 9)
   await host.dispose()
 })
+
+test('结果对象在两个实例共享时，最后一个持有者退出才释放一次', async () => {
+  const window = { fromSeconds: 0, toSeconds: 1 }
+  for (const mode of ['dispose', 'together', 'successive']) {
+    const host = createDomainMount([])
+    const shared = { name: 'shared' }
+    let releases = 0
+    function node(instancePath: string, version: string, value: object, owns = true): ResolvedDomainNode {
+      return {
+        identity: { ...identity, instancePath },
+        cache: context,
+        inputVersion: version,
+        dependencies: [],
+        control: [],
+        window,
+        execution: {
+          level: 'L0',
+          prepare: () => value,
+          ...(owns
+            ? {
+                release: (result: unknown) => {
+                  if (result === shared) releases++
+                }
+              }
+            : {})
+        }
+      }
+    }
+    host.forInstance('A').add(node('A', '1', shared), () => {})
+    host.forInstance('B').add(node('B', '1', shared, mode !== 'successive'), () => {})
+    await host.prepare()
+    if (mode === 'together') await host.revise([node('A', '2', {}), node('B', '2', {})])
+    if (mode === 'successive') {
+      await host.forInstance('A').revise([node('A', '2', {})])
+      assert.equal(releases, 0, 'B still reads the resource')
+      await host.forInstance('B').revise([node('B', '2', {}, false)])
+    }
+    assert.equal(releases, mode === 'dispose' ? 0 : 1)
+    await host.dispose()
+    assert.equal(releases, 1, mode)
+  }
+})

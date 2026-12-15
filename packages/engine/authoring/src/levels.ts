@@ -362,7 +362,18 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
     string,
     { version: string; value: unknown; release?: (value: unknown) => void | Promise<void> }
   >()
-  const retired: Array<{ value: unknown; release: (value: unknown) => void | Promise<void> }> = []
+  type Retirement = { value: unknown; release: (value: unknown) => void | Promise<void> }
+  const retired: Retirement[] = []
+  const released = new WeakSet<object>()
+  const resource = (value: unknown): value is object =>
+    (typeof value === 'object' && value !== null) || typeof value === 'function'
+  async function releaseOnce(item: Retirement) {
+    if (resource(item.value)) {
+      if (released.has(item.value)) return
+      released.add(item.value)
+    }
+    await item.release(item.value)
+  }
   let disposed = false
   const currentVersions = new Map<string, string>()
   const inFlight = new Map<string, { version: string; promise: Promise<unknown> }>()
@@ -380,13 +391,18 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
       .then(run)
       .then(async (value) => {
         if (currentVersions.get(key) !== version) {
-          await release?.(value)
+          if (release) {
+            const item = { value, release }
+            if (resource(value) && [...cache.values()].some((entry) => entry.value === value)) retired.push(item)
+            else await releaseOnce(item)
+          }
           throw new Error('E_DOMAIN_STALE: ' + key)
         }
         const previous = cache.get(key)
-        if (previous?.release && !Object.is(previous.value, value))
-          retired.push({ value: previous.value, release: previous.release })
-        cache.set(key, { version, value, ...(release ? { release } : {}) })
+        const sameResource = previous && resource(value) && Object.is(previous.value, value)
+        if (previous?.release && !sameResource) retired.push({ value: previous.value, release: previous.release })
+        const disposer = sameResource ? (previous.release ?? release) : release
+        cache.set(key, { version, value, ...(disposer ? { release: disposer } : {}) })
         return value
       })
     inFlight.set(key, { version, promise })
@@ -398,13 +414,18 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
   }
   async function releaseRetired() {
     const pending = retired.splice(0).reverse()
-    const live = new Set([...cache.values()].map((entry) => entry.value))
+    const live = new Set([...cache.values()].map((entry) => entry.value).filter(resource))
+    const releasable: Retirement[] = []
+    // 仍被其他结果引用的对象保留释放责任；最后一个只读借用者离开时也能回收。
+    for (const item of pending) {
+      if (resource(item.value) && live.has(item.value)) retired.unshift(item)
+      else releasable.push(item)
+    }
     // 先解除依赖者，再释放来源；直到宿主提交新绑定前不能释放旧结果。
     const errors: unknown[] = []
-    for (const item of pending) {
-      if (live.has(item.value)) continue
+    for (const item of releasable) {
       try {
-        await item.release(item.value)
+        await releaseOnce(item)
       } catch (error) {
         errors.push(error)
       }
