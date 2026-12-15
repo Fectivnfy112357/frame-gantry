@@ -32,6 +32,7 @@ import { ComponentIndex, inputViolation, resolveComposition, resolveAssembly } f
 import type { AssemblyResolution, ResolvedComposition } from '@framegantry/registry'
 import { compilePlan, type CompileSideChannel } from './index.ts'
 import { orderReferences } from './bindings.ts'
+import { checkResultDeclarations } from './result-declarations.ts'
 import { resolveTheme } from './theme-resolve.ts'
 import { buildDeclaredStructure } from './structure-record.ts'
 import type { SolvableCameraPlan } from './structure-record.ts'
@@ -779,6 +780,9 @@ export async function compileAssembly(input: unknown, opts: AssemblyCompileOptio
     }
   }
 
+  const declarations = checkResultDeclarations(resolved)
+  if (declarations.faults.length) throwAssemblyFaults(declarations.faults)
+
   // 一致性断言：解释器认的实例 == 生产 resolver 产出的实例。两条链一旦分叉就不许继续。
   for (const c of interpreted.interpretation.components) {
     const inst = resolved.instances.find((x) => x.instancePath === c.instancePath)
@@ -860,6 +864,7 @@ export async function compileAssembly(input: unknown, opts: AssemblyCompileOptio
       ...(shotTrack ? { cameraTrack: shotTrack.hostTrack } : {}),
       ...(responseTrack ? { responseTrack: responseTrack.byInstance } : {}),
       solveRequirements: interpreted.interpretation.solveRequirements,
+      resultInputs: declarations.byInstance,
       subframe: opts.subframe
     },
     side

@@ -45,6 +45,7 @@ import { attachExposurePage } from './exposure-page.ts'
 import { coversCodepoint, readFontFacts } from './font-file.ts'
 import type { FontFactForPage } from './font-ready.ts'
 import type { ResponseFrameValue } from './response-track.ts'
+import type { ResultInputs } from './result-declarations.ts'
 import type { SolverInterpretation } from './domain-solve.ts'
 const PRIMITIVES_VENDOR_FILE = 'vendor/primitives.min.js'
 import { computeClosure } from './closure.ts'
@@ -157,6 +158,7 @@ export interface CompileOptions {
   /** 装配镜声明的响应曲线解出的逐帧响应值（实例规范路径 → 绝对帧 → 值）；缺省无。 */
   responseTrack?: Record<string, Record<number, ResponseFrameValue>>
   solveRequirements?: SolverInterpretation['solveRequirements']
+  resultInputs?: Record<string, ResultInputs>
   /**
    * 子帧页：另出一页 `index.exposure.html`，绘制时间不折叠到整数帧。
    * 缺省 false = 不产该页，整片页与既有产物逐位不变。
@@ -501,7 +503,7 @@ export async function compilePlan(
       endFrame: inst.endFrame,
       instanceSeed: deriveInstanceSeed(plan.seed, inst.instancePath),
       slots: inst.slots,
-      ...(inst.resultRefs ? { resultRefs: inst.resultRefs } : {}),
+      ...(inst.resultRefs ? { resultRefs: inst.resultRefs, resultInputs: opts.resultInputs?.[inst.instancePath] } : {}),
       allowedTokens: plan.components.find((x) => x.instancePath === inst.instancePath)?.themeTokensUsed ?? [],
       // rect 来自 plan（缺省整帧）；layout 只在 manifest 显式声明时下传
       // （迁移补的缺省值不进这里：那会让「没声明设计空间」的组件在 1080p 上整体缩放，

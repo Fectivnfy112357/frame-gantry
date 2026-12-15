@@ -155,7 +155,7 @@ const eye = illustrate({ ...design, framing: 'eye', mood: 'joy', yaw: 20 })
 
 - 一个节点 = `{ path, component:{id,version}, stage, slots?, resultRefs?, children?, startFrame?, durationFrames?, rect? }`；`path` 在树内唯一。
 - `slots` 键必须在该组件清单 `inputs` 里；类型/范围在声明期拒绝（未知键不静默忽略）。
-- `resultRefs` 可选，以消费方名称映射 `{instancePath, objectId, resultName}`；它只声明跨实例来源，不代表资源已经绑定或采样可用。组件在 mount 用 `opts.results.bind(name, kind, space, required)` 声明消费，逐帧用 `ctx.results.read(name)` 读取同一全片时刻的只读结果，投影的 `seconds` 为来源实例起点起算的局部秒；未消费的声明和显式引用不存在的对象在首帧前拒绝。可选输入未指定来源或来源暂时不活动时返回 `null`，标注应隐藏。当前支持 `screenProjection`/`screen` 与 `attachPoint`/`local`。`direct` 的游泳与跳水角色公开 `screen` 投影；`point` 为空或 `clip` 不是 `inside` 时应显式隐藏标注，不能使用上一帧位置。
+- `resultRefs` 可选，以消费方名称映射 `{instancePath, objectId, resultName}`；它只声明跨实例来源，不代表资源已经绑定或采样可用。被引用组件以随源码的 `src/domain-results.json` 声明 `outputs`（结果名映射 `{kind, objectIds?}`），消费组件以同名文件声明 `inputs`（本地名称映射 `{kind, required}`）。省略 `objectIds` 表示具体对象由挂载时的资产或数据确定；结果名、类型及实例间静态时间覆盖在编译时检查。组件在 mount 用 `opts.results.bind(name, kind, space, required)` 声明消费，逐帧用 `ctx.results.read(name)` 读取同一全片时刻的只读结果，投影的 `seconds` 为来源实例起点起算的局部秒；未消费的声明和显式引用不存在的对象在首帧前拒绝。可选输入未指定来源或来源暂时不活动时返回 `null`，标注应隐藏。当前支持 `screenProjection`/`screen` 与 `attachPoint`/`local`。`direct` 的游泳与跳水角色公开 `screen` 投影；`point` 为空或 `clip` 不是 `inside` 时应显式隐藏标注，不能使用上一帧位置。
 - `children` 只用于清单声明了容器的组件；实例路径按树位置规范化。
 
 ## 帧、时间与坐标

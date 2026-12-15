@@ -107,6 +107,24 @@ writeFileSync(
   join(goodSkeletonComponent, 'src/index.ts'),
   readFileSync(join(skeletonComponent, 'src/index.ts'), 'utf8').replace('missing-hand', 'actual-bone')
 )
+function declareResults(componentDir, declaration) {
+  writeFileSync(join(componentDir, 'src/domain-results.json'), JSON.stringify(declaration))
+}
+declareResults(component, { outputs: { screen: { kind: 'screenProjection', objectIds: ['diver'] } } })
+declareResults(hud, {
+  inputs: {
+    anchor: { kind: 'screenProjection', required: false },
+    requiredAnchor: { kind: 'screenProjection', required: true }
+  }
+})
+for (const dir of [skeletonComponent, goodSkeletonComponent]) {
+  declareResults(dir, {
+    outputs: {
+      handAnchor: { kind: 'screenProjection' },
+      anchor: { kind: 'attachPoint', objectIds: ['character'] }
+    }
+  })
+}
 const input = JSON.parse(readFileSync(join(example, 'pool.json'), 'utf8'))
 input.composition.width = 480
 input.composition.height = 270
@@ -243,14 +261,35 @@ test('HUD 先后声明都读取同一真实角色与最终相机投影', { timeo
     )
   const typo = structuredClone(docs[0])
   typo.components[0].resultRefs.anchor.objectId = 'unknown-diver'
-  const missing = await compileAssembly(typo, {
-    root: project,
-    outDir: resolve('out/domain-hud-typo'),
-    packagedComponentRoot: join(root, 'components'),
-    toolchainRoot: root,
-    theme: loadTheme(root, typo.theme.base, root),
-    themeId: typo.theme.base
-  })
+  const rejectAtCompile = (doc, pattern) =>
+    assert.rejects(
+      compileAssembly(doc, {
+        root: project,
+        outDir: resolve('out/domain-hud-invalid'),
+        packagedComponentRoot: join(root, 'components'),
+        toolchainRoot: root,
+        theme: loadTheme(root, doc.theme.base, root),
+        themeId: doc.theme.base
+      }),
+      pattern
+    )
+  await rejectAtCompile(typo, /E_DOMAIN_MISSING.*hud.*pool.*unknown-diver.*screen/)
+  const unpublished = structuredClone(docs[0])
+  unpublished.components[0].resultRefs.anchor.resultName = 'internal'
+  await rejectAtCompile(unpublished, /E_DOMAIN_MISSING.*hud.*pool.*diver.*internal/)
+  const incompatible = structuredClone(docs[0])
+  incompatible.components[1].component.id = 'shot.skeleton-valid'
+  incompatible.components[1].path = 'skeleton'
+  incompatible.components[0].resultRefs.anchor = {
+    instancePath: 'skeleton',
+    objectId: 'character',
+    resultName: 'anchor'
+  }
+  await rejectAtCompile(incompatible, /E_DOMAIN_KIND.*hud.*skeleton.*anchor/)
+  const uncovered = structuredClone(docs[0])
+  uncovered.components[0].resultRefs.requiredAnchor = uncovered.components[0].resultRefs.anchor
+  delete uncovered.components[0].resultRefs.anchor
+  await rejectAtCompile(uncovered, /E_DOMAIN_TIME.*hud.*pool.*screen/)
   const absentDoc = structuredClone(input)
   absentDoc.components = [{ path: 'hud', stage: 'dom', component: { id: 'effect.hud', version: '1.0.0' } }]
   const absent = await compileAssembly(absentDoc, {
@@ -369,12 +408,6 @@ test('HUD 先后声明都读取同一真实角色与最终相机投影', { timeo
     await page.goto(pathToFileURL(absent.artifact.entry).href, { waitUntil: 'domcontentloaded', timeout: 15000 })
     await page.evaluate(() => window.__ready)
     assert.equal(await page.$eval('[data-instance="hud"] > div', (marker) => marker.style.display), 'none')
-    await page.goto(pathToFileURL(missing.artifact.entry).href)
-    await assert.rejects(
-      page.evaluate(() => window.__ready),
-      /E_DOMAIN_MISSING.*hud.*pool.*unknown-diver.*screen/
-    )
-    assert.equal(await page.evaluate(() => window.__renderSdk.drawCounts.hud ?? 0), 0)
   } finally {
     await browser.close()
   }
@@ -462,6 +495,7 @@ test('真实资产加载次序互换时跨实例标注保持同一结果', { tim
     ]
     writeFileSync(join(dest, 'assets/ready.json'), asset)
     writeFileSync(join(dest, 'manifest.json'), JSON.stringify(manifest))
+    writeFileSync(join(dest, 'src/domain-results.json'), readFileSync(join(source, 'src/domain-results.json')))
     const original = readFileSync(join(source, 'src/index.ts'), 'utf8')
     const header = kind === 'pool' ? 'mount(el, o) {' : 'mount(_, o) {'
     const replacement =
