@@ -17,5 +17,5 @@ test('UT-SCHEMA-10 文档字段表与实现 schema 双向一致（src/tooling/sc
       Number(match[2])
     ])
   )
-  assert.deepEqual(counts, { ComponentManifest: 18, RenderPlan: 23, PlanComponent: 17, ProjectInput: 12 })
+  assert.deepEqual(counts, { ComponentManifest: 18, RenderPlan: 23, PlanComponent: 18, ProjectInput: 12 })
 })

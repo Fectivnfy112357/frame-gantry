@@ -47,6 +47,7 @@ function writeDocs(dir: string, opts: { planExtra?: string[]; planDrop?: string[
             parent: 1,
             instancePath: 1,
             instanceSeed: 1,
+            resultRefs: 1,
             themeTokensUsed: 1,
             manifestDigest: 1,
             moduleDigest: 1,
