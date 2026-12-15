@@ -32,6 +32,7 @@ export interface MaterialLayer {
     point: Point
     depth: number
     normal: readonly [number, number, number]
+    inverseY?: Point
   }
   projectionLight?: Point
   materialEllipse?: { center: Point; radius: number; innerRadius?: number }
@@ -213,7 +214,9 @@ function prepare(scene: MaterialScene, layerId?: string) {
     }
     const opacity = layer.opacity ?? 1
     if (!(opacity >= 0 && opacity <= 1)) throw new RasterError('E_RASTER_MATERIAL', 'opacity must fit within [0, 1]')
-    const relief = layer.relief && prepareRelief(layer.relief)
+    const relief =
+      layer.relief &&
+      prepareRelief(layer.relief, Array.isArray(layer.coats) && layer.coats.some((c) => c?.waves !== undefined))
     if (layer.coats !== undefined && !relief)
       throw new RasterError('E_RASTER_MATERIAL', 'coats require relief coordinates')
     if (layer.relief && !relief) throw new RasterError('E_RASTER_MATERIAL', 'invalid relief frame or optical inputs')
@@ -376,7 +379,7 @@ function paint(
       for (const [c, channel] of (['r', 'g', 'b'] as const).entries()) {
         rgb[c] = low[channel] + (high[channel] - low[channel]) * t
       }
-      if (local && entry.coats) entry.coats(rgb, local.u, local.v)
+      if (local && entry.coats) entry.coats(rgb, local, placement?.inverseY)
       for (let c = 0; c < 3; c++) {
         const shift = light ? light.from[c]! + (light.to[c]! - light.from[c]!) * lightT : 0
         const value = clamp((rgb[c]! + shift) * (local?.shade ?? 1), 255)

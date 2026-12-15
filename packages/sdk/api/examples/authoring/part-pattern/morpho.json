@@ -1,0 +1,1398 @@
+{
+  "assemblyVersion": "qpa/1.1.0",
+  "composition": {
+    "id": "morpho",
+    "width": 474,
+    "height": 316,
+    "fps": 24,
+    "durationFrames": 1,
+    "seed": 122
+  },
+  "theme": {
+    "base": "dark-grid",
+    "overrides": {
+      "color.surface": "#100d24",
+      "color.muted": "#212064",
+      "color.accent": "#116be7",
+      "color.warning": "#ffedbd",
+      "color.success": "#37e9ed"
+    }
+  },
+  "components": [
+    {
+      "path": "morpho",
+      "stage": "pixi",
+      "component": {
+        "id": "atom.part-pattern",
+        "version": "1.0.0"
+      },
+      "slots": {
+        "surfaceGroups": [
+          {
+            "id": "upper-right",
+            "material": "secondary",
+            "length": 0.45,
+            "width": 0.32,
+            "finish": "relief",
+            "count": 1,
+            "radius": 0,
+            "startAngle": -32,
+            "profile": [
+              [
+                0.034,
+                0.065
+              ],
+              [
+                0.153,
+                0.195
+              ],
+              [
+                0.336,
+                0.35
+              ],
+              [
+                0.411,
+                0.457
+              ],
+              [
+                0.365,
+                0.449
+              ],
+              [
+                0.25,
+                0.401
+              ],
+              [
+                0.141,
+                0.28
+              ],
+              [
+                0.027,
+                0.016
+              ]
+            ],
+            "spine": [
+              0,
+              -0.024,
+              -0.024,
+              -0.071
+            ],
+            "progression": [
+              {
+                "length": 1.29,
+                "width": 1.44
+              },
+              {
+                "length": 1
+              }
+            ],
+            "lift": 0.037,
+            "surfaceFlex": 0.095,
+            "surfaceTwist": 0.065,
+            "reliefStrength": 0.31,
+            "ridge": 0.24,
+            "ribs": 0,
+            "transmission": 0.02,
+            "cap": "round",
+            "capLength": 0.028,
+            "coats": [
+              {
+                "material": "primary",
+                "opacity": 0.98,
+                "blend": "mix",
+                "along": [
+                  0,
+                  0.5,
+                  1,
+                  1,
+                  1,
+                  0.89,
+                  0.34,
+                  0
+                ],
+                "across": [
+                  0,
+                  0.62,
+                  0.96,
+                  1,
+                  0.94,
+                  0.67,
+                  0
+                ]
+              },
+              {
+                "material": "positive",
+                "opacity": 0.87,
+                "blend": "screen",
+                "along": [
+                  0,
+                  0.22,
+                  0.6,
+                  0.85,
+                  0.89,
+                  0.7,
+                  0.04,
+                  0
+                ],
+                "across": [
+                  0.12,
+                  0.66,
+                  1,
+                  0.85,
+                  0.18
+                ],
+                "waves": [
+                  {
+                    "along": 0.21,
+                    "across": 3,
+                    "phase": 0,
+                    "bow": 0.27,
+                    "weight": 1
+                  },
+                  {
+                    "along": -3,
+                    "across": 8,
+                    "phase": 100,
+                    "bow": 0.32,
+                    "weight": 0.52
+                  },
+                  {
+                    "along": 0.1,
+                    "across": 1,
+                    "phase": 40,
+                    "bow": 0.4,
+                    "weight": 0.78
+                  }
+                ]
+              },
+              {
+                "material": "neutral",
+                "opacity": 0.9,
+                "blend": "multiply",
+                "waves": [
+                  {
+                    "along": 0,
+                    "across": 8,
+                    "phase": 0,
+                    "bow": 0.22,
+                    "weight": 1
+                  },
+                  {
+                    "along": 0,
+                    "across": 16,
+                    "phase": 0,
+                    "bow": 0.44,
+                    "weight": 0.72
+                  },
+                  {
+                    "along": 0,
+                    "across": 24,
+                    "phase": 0,
+                    "bow": 0.66,
+                    "weight": 0.52
+                  }
+                ]
+              },
+              {
+                "material": "primary",
+                "opacity": 0.52,
+                "blend": "screen",
+                "waves": [
+                  {
+                    "along": 42,
+                    "across": 1,
+                    "phase": 0,
+                    "bow": 3,
+                    "weight": 1
+                  },
+                  {
+                    "along": 62,
+                    "across": 2,
+                    "phase": 67,
+                    "bow": 2,
+                    "weight": 0.59
+                  },
+                  {
+                    "along": 7,
+                    "across": 43,
+                    "phase": 0,
+                    "bow": 1,
+                    "weight": 0.67
+                  }
+                ]
+              },
+              {
+                "material": "neutral",
+                "opacity": 1,
+                "blend": "mix",
+                "along": [
+                  0.24,
+                  0.02,
+                  0.01,
+                  0,
+                  0,
+                  0.09,
+                  0.96,
+                  1
+                ]
+              },
+              {
+                "material": "warning",
+                "opacity": 0.94,
+                "blend": "screen",
+                "along": [
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0.88,
+                  0
+                ],
+                "across": [
+                  0,
+                  0.83,
+                  1,
+                  0.82,
+                  0
+                ],
+                "waves": [
+                  {
+                    "along": 0,
+                    "across": 8,
+                    "phase": 180,
+                    "bow": 0.22,
+                    "weight": 1
+                  },
+                  {
+                    "along": 0,
+                    "across": 16,
+                    "phase": 0,
+                    "bow": 0.44,
+                    "weight": 0.78
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "upper-right-dots",
+            "material": "positive",
+            "length": 0.046,
+            "width": 0.047,
+            "finish": "relief",
+            "attach": {
+              "group": "upper-right",
+              "at": 0.67,
+              "across": -0.44
+            },
+            "profile": [
+              0.044,
+              0.43,
+              0.51,
+              0.45,
+              0.12
+            ],
+            "cap": "round",
+            "lift": 0.022,
+            "reliefStrength": 0.41,
+            "coats": [
+              {
+                "material": "neutral",
+                "opacity": 1,
+                "blend": "mix",
+                "along": [
+                  1,
+                  0.8,
+                  0,
+                  0.85,
+                  1
+                ]
+              },
+              {
+                "material": "warning",
+                "opacity": 0.92,
+                "blend": "screen",
+                "across": [
+                  0.1,
+                  1,
+                  0,
+                  0.05
+                ]
+              }
+            ]
+          },
+          {
+            "id": "lower-right",
+            "material": "secondary",
+            "length": 0.39,
+            "width": 0.32,
+            "finish": "relief",
+            "count": 1,
+            "radius": 0,
+            "startAngle": 40,
+            "profile": [
+              [
+                0.06,
+                0.06
+              ],
+              [
+                0.23,
+                0.32
+              ],
+              [
+                0.38,
+                0.46
+              ],
+              [
+                0.47,
+                0.51
+              ],
+              [
+                0.52,
+                0.47
+              ],
+              [
+                0.46,
+                0.39
+              ],
+              [
+                0.26,
+                0.34
+              ],
+              [
+                0.039,
+                0.027
+              ]
+            ],
+            "spine": [
+              0,
+              0.012,
+              0.035,
+              0.074
+            ],
+            "progression": [
+              {
+                "length": 1.07,
+                "width": 1.28
+              },
+              {
+                "length": 1
+              }
+            ],
+            "lift": 0.011,
+            "surfaceFlex": 0.095,
+            "surfaceTwist": 0.065,
+            "reliefStrength": 0.31,
+            "ridge": 0.24,
+            "ribs": 0,
+            "transmission": 0.02,
+            "cap": "round",
+            "capLength": 0.028,
+            "coats": [
+              {
+                "material": "primary",
+                "opacity": 0.98,
+                "blend": "mix",
+                "along": [
+                  0,
+                  0.5,
+                  1,
+                  1,
+                  1,
+                  0.89,
+                  0.34,
+                  0
+                ],
+                "across": [
+                  0,
+                  0.62,
+                  0.96,
+                  1,
+                  0.94,
+                  0.67,
+                  0
+                ]
+              },
+              {
+                "material": "positive",
+                "opacity": 0.87,
+                "blend": "screen",
+                "along": [
+                  0,
+                  0.22,
+                  0.6,
+                  0.85,
+                  0.89,
+                  0.7,
+                  0.04,
+                  0
+                ],
+                "across": [
+                  0.12,
+                  0.66,
+                  1,
+                  0.85,
+                  0.18
+                ],
+                "waves": [
+                  {
+                    "along": 0.21,
+                    "across": 3,
+                    "phase": 0,
+                    "bow": 0.27,
+                    "weight": 1
+                  },
+                  {
+                    "along": -3,
+                    "across": 8,
+                    "phase": 100,
+                    "bow": 0.32,
+                    "weight": 0.52
+                  },
+                  {
+                    "along": 0.1,
+                    "across": 1,
+                    "phase": 40,
+                    "bow": 0.4,
+                    "weight": 0.78
+                  }
+                ]
+              },
+              {
+                "material": "neutral",
+                "opacity": 0.9,
+                "blend": "multiply",
+                "waves": [
+                  {
+                    "along": 0,
+                    "across": 8,
+                    "phase": 0,
+                    "bow": 0.22,
+                    "weight": 1
+                  },
+                  {
+                    "along": 0,
+                    "across": 16,
+                    "phase": 0,
+                    "bow": 0.44,
+                    "weight": 0.72
+                  },
+                  {
+                    "along": 0,
+                    "across": 24,
+                    "phase": 0,
+                    "bow": 0.66,
+                    "weight": 0.52
+                  }
+                ]
+              },
+              {
+                "material": "primary",
+                "opacity": 0.52,
+                "blend": "screen",
+                "waves": [
+                  {
+                    "along": 42,
+                    "across": 1,
+                    "phase": 0,
+                    "bow": 3,
+                    "weight": 1
+                  },
+                  {
+                    "along": 62,
+                    "across": 2,
+                    "phase": 67,
+                    "bow": 2,
+                    "weight": 0.59
+                  },
+                  {
+                    "along": 7,
+                    "across": 43,
+                    "phase": 0,
+                    "bow": 1,
+                    "weight": 0.67
+                  }
+                ]
+              },
+              {
+                "material": "neutral",
+                "opacity": 1,
+                "blend": "mix",
+                "along": [
+                  0.24,
+                  0.02,
+                  0.01,
+                  0,
+                  0,
+                  0.09,
+                  0.96,
+                  1
+                ]
+              },
+              {
+                "material": "warning",
+                "opacity": 0.94,
+                "blend": "screen",
+                "along": [
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0.88,
+                  0
+                ],
+                "across": [
+                  0,
+                  0.83,
+                  1,
+                  0.82,
+                  0
+                ],
+                "waves": [
+                  {
+                    "along": 0,
+                    "across": 8,
+                    "phase": 180,
+                    "bow": 0.22,
+                    "weight": 1
+                  },
+                  {
+                    "along": 0,
+                    "across": 16,
+                    "phase": 0,
+                    "bow": 0.44,
+                    "weight": 0.78
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "lower-right-dots",
+            "material": "positive",
+            "length": 0.046,
+            "width": 0.047,
+            "finish": "relief",
+            "attach": {
+              "group": "lower-right",
+              "at": 0.67,
+              "across": 0.45
+            },
+            "profile": [
+              0.044,
+              0.43,
+              0.51,
+              0.45,
+              0.12
+            ],
+            "cap": "round",
+            "lift": 0.022,
+            "reliefStrength": 0.41,
+            "coats": [
+              {
+                "material": "neutral",
+                "opacity": 1,
+                "blend": "mix",
+                "along": [
+                  1,
+                  0.8,
+                  0,
+                  0.85,
+                  1
+                ]
+              },
+              {
+                "material": "warning",
+                "opacity": 0.92,
+                "blend": "screen",
+                "across": [
+                  0.1,
+                  1,
+                  0,
+                  0.05
+                ]
+              }
+            ]
+          },
+          {
+            "id": "upper-left",
+            "material": "secondary",
+            "length": 0.45,
+            "width": 0.32,
+            "finish": "relief",
+            "count": 1,
+            "radius": 0,
+            "startAngle": 212,
+            "profile": [
+              [
+                0.065,
+                0.034
+              ],
+              [
+                0.195,
+                0.153
+              ],
+              [
+                0.35,
+                0.336
+              ],
+              [
+                0.457,
+                0.411
+              ],
+              [
+                0.449,
+                0.365
+              ],
+              [
+                0.401,
+                0.25
+              ],
+              [
+                0.28,
+                0.141
+              ],
+              [
+                0.016,
+                0.027
+              ]
+            ],
+            "spine": [
+              0,
+              0.024,
+              0.024,
+              0.071
+            ],
+            "progression": [
+              {
+                "length": 1.29,
+                "width": 1.44
+              },
+              {
+                "length": 1
+              }
+            ],
+            "lift": 0.037,
+            "surfaceFlex": 0.095,
+            "surfaceTwist": -0.065,
+            "reliefStrength": 0.31,
+            "ridge": 0.24,
+            "ribs": 0,
+            "transmission": 0.02,
+            "cap": "round",
+            "capLength": 0.028,
+            "coats": [
+              {
+                "material": "primary",
+                "opacity": 0.98,
+                "blend": "mix",
+                "along": [
+                  0,
+                  0.5,
+                  1,
+                  1,
+                  1,
+                  0.89,
+                  0.34,
+                  0
+                ],
+                "across": [
+                  0,
+                  0.62,
+                  0.96,
+                  1,
+                  0.94,
+                  0.67,
+                  0
+                ]
+              },
+              {
+                "material": "positive",
+                "opacity": 0.87,
+                "blend": "screen",
+                "along": [
+                  0,
+                  0.22,
+                  0.6,
+                  0.85,
+                  0.89,
+                  0.7,
+                  0.04,
+                  0
+                ],
+                "across": [
+                  0.12,
+                  0.66,
+                  1,
+                  0.85,
+                  0.18
+                ],
+                "waves": [
+                  {
+                    "along": 0.21,
+                    "across": -3,
+                    "phase": 0,
+                    "bow": 0.27,
+                    "weight": 1
+                  },
+                  {
+                    "along": -3,
+                    "across": -8,
+                    "phase": 100,
+                    "bow": 0.32,
+                    "weight": 0.52
+                  },
+                  {
+                    "along": 0.1,
+                    "across": -1,
+                    "phase": 40,
+                    "bow": 0.4,
+                    "weight": 0.78
+                  }
+                ]
+              },
+              {
+                "material": "neutral",
+                "opacity": 0.9,
+                "blend": "multiply",
+                "waves": [
+                  {
+                    "along": 0,
+                    "across": -8,
+                    "phase": 0,
+                    "bow": 0.22,
+                    "weight": 1
+                  },
+                  {
+                    "along": 0,
+                    "across": -16,
+                    "phase": 0,
+                    "bow": 0.44,
+                    "weight": 0.72
+                  },
+                  {
+                    "along": 0,
+                    "across": -24,
+                    "phase": 0,
+                    "bow": 0.66,
+                    "weight": 0.52
+                  }
+                ]
+              },
+              {
+                "material": "primary",
+                "opacity": 0.52,
+                "blend": "screen",
+                "waves": [
+                  {
+                    "along": 42,
+                    "across": -1,
+                    "phase": 0,
+                    "bow": 3,
+                    "weight": 1
+                  },
+                  {
+                    "along": 62,
+                    "across": -2,
+                    "phase": 67,
+                    "bow": 2,
+                    "weight": 0.59
+                  },
+                  {
+                    "along": 7,
+                    "across": -43,
+                    "phase": 0,
+                    "bow": 1,
+                    "weight": 0.67
+                  }
+                ]
+              },
+              {
+                "material": "neutral",
+                "opacity": 1,
+                "blend": "mix",
+                "along": [
+                  0.24,
+                  0.02,
+                  0.01,
+                  0,
+                  0,
+                  0.09,
+                  0.96,
+                  1
+                ]
+              },
+              {
+                "material": "warning",
+                "opacity": 0.94,
+                "blend": "screen",
+                "along": [
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0.88,
+                  0
+                ],
+                "across": [
+                  0,
+                  0.83,
+                  1,
+                  0.82,
+                  0
+                ],
+                "waves": [
+                  {
+                    "along": 0,
+                    "across": -8,
+                    "phase": 180,
+                    "bow": 0.22,
+                    "weight": 1
+                  },
+                  {
+                    "along": 0,
+                    "across": -16,
+                    "phase": 0,
+                    "bow": 0.44,
+                    "weight": 0.78
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "upper-left-dots",
+            "material": "positive",
+            "length": 0.046,
+            "width": 0.047,
+            "finish": "relief",
+            "attach": {
+              "group": "upper-left",
+              "at": 0.67,
+              "across": 0.44
+            },
+            "profile": [
+              0.044,
+              0.43,
+              0.51,
+              0.45,
+              0.12
+            ],
+            "cap": "round",
+            "lift": 0.022,
+            "reliefStrength": 0.41,
+            "coats": [
+              {
+                "material": "neutral",
+                "opacity": 1,
+                "blend": "mix",
+                "along": [
+                  1,
+                  0.8,
+                  0,
+                  0.85,
+                  1
+                ]
+              },
+              {
+                "material": "warning",
+                "opacity": 0.92,
+                "blend": "screen",
+                "across": [
+                  0.1,
+                  1,
+                  0,
+                  0.05
+                ]
+              }
+            ]
+          },
+          {
+            "id": "lower-left",
+            "material": "secondary",
+            "length": 0.39,
+            "width": 0.32,
+            "finish": "relief",
+            "count": 1,
+            "radius": 0,
+            "startAngle": 140,
+            "profile": [
+              [
+                0.06,
+                0.06
+              ],
+              [
+                0.32,
+                0.23
+              ],
+              [
+                0.46,
+                0.38
+              ],
+              [
+                0.51,
+                0.47
+              ],
+              [
+                0.47,
+                0.52
+              ],
+              [
+                0.39,
+                0.46
+              ],
+              [
+                0.34,
+                0.26
+              ],
+              [
+                0.027,
+                0.039
+              ]
+            ],
+            "spine": [
+              0,
+              -0.012,
+              -0.035,
+              -0.074
+            ],
+            "progression": [
+              {
+                "length": 1.07,
+                "width": 1.28
+              },
+              {
+                "length": 1
+              }
+            ],
+            "lift": 0.011,
+            "surfaceFlex": 0.095,
+            "surfaceTwist": -0.065,
+            "reliefStrength": 0.31,
+            "ridge": 0.24,
+            "ribs": 0,
+            "transmission": 0.02,
+            "cap": "round",
+            "capLength": 0.028,
+            "coats": [
+              {
+                "material": "primary",
+                "opacity": 0.98,
+                "blend": "mix",
+                "along": [
+                  0,
+                  0.5,
+                  1,
+                  1,
+                  1,
+                  0.89,
+                  0.34,
+                  0
+                ],
+                "across": [
+                  0,
+                  0.62,
+                  0.96,
+                  1,
+                  0.94,
+                  0.67,
+                  0
+                ]
+              },
+              {
+                "material": "positive",
+                "opacity": 0.87,
+                "blend": "screen",
+                "along": [
+                  0,
+                  0.22,
+                  0.6,
+                  0.85,
+                  0.89,
+                  0.7,
+                  0.04,
+                  0
+                ],
+                "across": [
+                  0.12,
+                  0.66,
+                  1,
+                  0.85,
+                  0.18
+                ],
+                "waves": [
+                  {
+                    "along": 0.21,
+                    "across": -3,
+                    "phase": 0,
+                    "bow": 0.27,
+                    "weight": 1
+                  },
+                  {
+                    "along": -3,
+                    "across": -8,
+                    "phase": 100,
+                    "bow": 0.32,
+                    "weight": 0.52
+                  },
+                  {
+                    "along": 0.1,
+                    "across": -1,
+                    "phase": 40,
+                    "bow": 0.4,
+                    "weight": 0.78
+                  }
+                ]
+              },
+              {
+                "material": "neutral",
+                "opacity": 0.9,
+                "blend": "multiply",
+                "waves": [
+                  {
+                    "along": 0,
+                    "across": -8,
+                    "phase": 0,
+                    "bow": 0.22,
+                    "weight": 1
+                  },
+                  {
+                    "along": 0,
+                    "across": -16,
+                    "phase": 0,
+                    "bow": 0.44,
+                    "weight": 0.72
+                  },
+                  {
+                    "along": 0,
+                    "across": -24,
+                    "phase": 0,
+                    "bow": 0.66,
+                    "weight": 0.52
+                  }
+                ]
+              },
+              {
+                "material": "primary",
+                "opacity": 0.52,
+                "blend": "screen",
+                "waves": [
+                  {
+                    "along": 42,
+                    "across": -1,
+                    "phase": 0,
+                    "bow": 3,
+                    "weight": 1
+                  },
+                  {
+                    "along": 62,
+                    "across": -2,
+                    "phase": 67,
+                    "bow": 2,
+                    "weight": 0.59
+                  },
+                  {
+                    "along": 7,
+                    "across": -43,
+                    "phase": 0,
+                    "bow": 1,
+                    "weight": 0.67
+                  }
+                ]
+              },
+              {
+                "material": "neutral",
+                "opacity": 1,
+                "blend": "mix",
+                "along": [
+                  0.24,
+                  0.02,
+                  0.01,
+                  0,
+                  0,
+                  0.09,
+                  0.96,
+                  1
+                ]
+              },
+              {
+                "material": "warning",
+                "opacity": 0.94,
+                "blend": "screen",
+                "along": [
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0.88,
+                  0
+                ],
+                "across": [
+                  0,
+                  0.83,
+                  1,
+                  0.82,
+                  0
+                ],
+                "waves": [
+                  {
+                    "along": 0,
+                    "across": -8,
+                    "phase": 180,
+                    "bow": 0.22,
+                    "weight": 1
+                  },
+                  {
+                    "along": 0,
+                    "across": -16,
+                    "phase": 0,
+                    "bow": 0.44,
+                    "weight": 0.78
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "lower-left-dots",
+            "material": "positive",
+            "length": 0.046,
+            "width": 0.047,
+            "finish": "relief",
+            "attach": {
+              "group": "lower-left",
+              "at": 0.67,
+              "across": -0.45
+            },
+            "profile": [
+              0.044,
+              0.43,
+              0.51,
+              0.45,
+              0.12
+            ],
+            "cap": "round",
+            "lift": 0.022,
+            "reliefStrength": 0.41,
+            "coats": [
+              {
+                "material": "neutral",
+                "opacity": 1,
+                "blend": "mix",
+                "along": [
+                  1,
+                  0.8,
+                  0,
+                  0.85,
+                  1
+                ]
+              },
+              {
+                "material": "warning",
+                "opacity": 0.92,
+                "blend": "screen",
+                "across": [
+                  0.1,
+                  1,
+                  0,
+                  0.05
+                ]
+              }
+            ]
+          },
+          {
+            "id": "abdomen",
+            "material": "neutral",
+            "length": 0.236,
+            "width": 0.038,
+            "finish": "relief",
+            "count": 1,
+            "radius": 0,
+            "startAngle": 90,
+            "profile": [
+              0.7,
+              0.81,
+              0.46,
+              0.39,
+              0.29,
+              0.12
+            ],
+            "cap": "round",
+            "lift": 0.11,
+            "reliefStrength": 0.7,
+            "coats": [
+              {
+                "material": "secondary",
+                "opacity": 0.94,
+                "blend": "mix",
+                "across": [
+                  0,
+                  1,
+                  0.5,
+                  0
+                ],
+                "waves": [
+                  {
+                    "along": 10,
+                    "across": 0,
+                    "phase": 0,
+                    "bow": 0,
+                    "weight": 1
+                  },
+                  {
+                    "along": 20,
+                    "across": 0,
+                    "phase": 0,
+                    "bow": 0,
+                    "weight": 0.6
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "thorax",
+            "material": "neutral",
+            "length": 0.135,
+            "width": 0.063,
+            "finish": "relief",
+            "count": 1,
+            "radius": 0,
+            "startAngle": -90,
+            "profile": [
+              0.45,
+              0.56,
+              0.45,
+              0.3,
+              0.34
+            ],
+            "cap": "round",
+            "lift": 0.112,
+            "coats": [
+              {
+                "material": "primary",
+                "opacity": 0.53,
+                "blend": "mix",
+                "across": [
+                  0.2,
+                  0.45,
+                  0,
+                  0.6,
+                  0.11
+                ],
+                "waves": [
+                  {
+                    "along": 1,
+                    "across": 4,
+                    "phase": 0,
+                    "bow": 0,
+                    "weight": 1
+                  },
+                  {
+                    "along": 1,
+                    "across": 9,
+                    "phase": 0,
+                    "bow": 0,
+                    "weight": 0.4
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "feelers-b",
+            "material": "warning",
+            "length": 0.19,
+            "width": 0.005,
+            "finish": "relief",
+            "attach": {
+              "group": "thorax",
+              "at": 0.93
+            },
+            "partTurn": -26,
+            "spine": [
+              0,
+              0.033,
+              0.029,
+              -0.03,
+              -0.18
+            ],
+            "profile": [
+              0.52,
+              0.34,
+              0.29,
+              0.37,
+              0.5,
+              1
+            ],
+            "cap": "round",
+            "lift": 0.002
+          },
+          {
+            "id": "feelers-a",
+            "material": "warning",
+            "length": 0.19,
+            "width": 0.005,
+            "finish": "relief",
+            "attach": {
+              "group": "thorax",
+              "at": 0.93
+            },
+            "partTurn": 26,
+            "spine": [
+              0,
+              -0.033,
+              -0.029,
+              0.03,
+              0.18
+            ],
+            "profile": [
+              0.52,
+              0.34,
+              0.29,
+              0.37,
+              0.5,
+              1
+            ],
+            "cap": "round",
+            "lift": 0.002
+          }
+        ],
+        "centerX": 0.5,
+        "centerY": 0.485,
+        "surfaceTilt": 21,
+        "surfaceContact": 0.28,
+        "lightAngle": -48,
+        "lightAltitude": 46,
+        "surfaceWaves": [
+          {
+            "angle": -16,
+            "period": 0.63,
+            "height": 0.044,
+            "phase": 33
+          },
+          {
+            "angle": 46,
+            "period": 0.36,
+            "height": 0.021,
+            "phase": -18
+          },
+          {
+            "angle": 19,
+            "period": 0.175,
+            "height": 0.005,
+            "phase": 130
+          }
+        ]
+      }
+    }
+  ]
+}

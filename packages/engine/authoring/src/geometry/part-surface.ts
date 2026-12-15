@@ -5,6 +5,7 @@ import { sectionFrame } from './part-cross-sections.ts'
 import { solveAttachments, type Binding } from './part-attachment.ts'
 import { materialKinds } from './part-coats.ts'
 import { partRegions } from './part-regions.ts'
+import { surfaceWaves } from './part-waves.ts'
 
 type Pair = [number, number]
 type Viewport = { width: number; height: number; seed?: number }
@@ -43,7 +44,7 @@ const patternFields = new Set([
   'outerScale',
   'neighborSpacing'
 ])
-type DepthSample = { point: Pair; depth: number; normal: [number, number, number] }
+type DepthSample = { point: Pair; depth: number; normal: [number, number, number]; inverseY: Pair }
 type Projection = (x: number, y: number) => DepthSample
 interface SurfacePart extends PartInstance {
   material: string
@@ -94,8 +95,11 @@ export function solvePartSurface(slots: Readonly<Record<string, unknown>>, viewp
     .sort((a, b) => a.at - b.at)
   if (rings.some((ring, i) => i > 0 && rings[i - 1]!.at + rings[i - 1]!.span > ring.at - ring.span))
     return reject('surfaceRings', 'radial bands must not overlap')
+  const waves = surfaceWaves(slots.surfaceWaves, size, reject)
   const carrierSlope =
-    Math.abs(crown) + Math.max(0, ...rings.map((r) => ((8 / (3 * Math.sqrt(3))) * Math.abs(r.height)) / r.span))
+    (waves?.slopeY ?? 0) +
+    Math.abs(crown) +
+    Math.max(0, ...rings.map((r) => ((8 / (3 * Math.sqrt(3))) * Math.abs(r.height)) / r.span))
   // Paraboloid on the carrier, tangent continuation outside it for extending parts.
   // This bounds dZ/dY both inside and outside the disk; the orthographic y map stays one-to-one.
   function base(x: number, y: number): [number, number, number] {
@@ -110,7 +114,7 @@ export function solvePartSurface(slots: Readonly<Record<string, unknown>>, viewp
         height += radius * ring.height * edge * edge
         gradient -= (4 * ring.height * phase * edge) / (ring.span * r)
       }
-    return [height, gradient * x, gradient * y]
+    return waves ? waves.add(x, y, height, gradient * x, gradient * y) : [height, gradient * x, gradient * y]
   }
   function project(
     lift: number,
@@ -187,15 +191,21 @@ export function solvePartSurface(slots: Readonly<Record<string, unknown>>, viewp
         y = candidate > lo && candidate < hi ? candidate : (lo + hi) / 2
       }
       const [z, slopeX, slopeY] = sample(x, y)
+      const inverseScale = 1 / (cs - sn * slopeY)
       return {
+        inverseY: [sn * slopeX * inverseScale, inverseScale],
         point: [px, cy + y],
         depth: sn * y + cs * z,
         normal: [-slopeX, -cs * slopeY - sn, cs - sn * slopeY]
       }
     }
-    return { screen, inverse, sample }
+    function outline(points: Pair[]) {
+      return waves && sn ? waves.project(points, screen, sn) : points.map(([x, y]) => screen(x, y))
+    }
+    return { screen, inverse, sample, outline }
   }
   const sharedFields = new Set([
+    'surfaceWaves',
     'regions',
     'centerX',
     'centerY',
@@ -326,9 +336,9 @@ export function solvePartSurface(slots: Readonly<Record<string, unknown>>, viewp
     if (!materialKinds.has(String(material)) || (rim !== undefined && !materialKinds.has(String(rim))))
       return reject('supportMaterial', 'unknown theme material')
     const plane = project(0, 0, 0, [0, 0])
-    const contour = Array.from({ length: 96 }, (_, i) => {
+    const contour = Array.from({ length: 96 }, (_, i): Pair => {
       const phase = (i * Math.PI) / 48
-      return plane.screen(cx + radius * Math.cos(phase), cy + radius * Math.sin(phase))
+      return [cx + radius * Math.cos(phase), cy + radius * Math.sin(phase)]
     })
     const [x, y] = plane.screen(cx, cy)
     out.push({
@@ -339,7 +349,7 @@ export function solvePartSurface(slots: Readonly<Record<string, unknown>>, viewp
       materialEllipse: { center: [cx, cy], radius },
       angle: 0,
       projection: plane.inverse,
-      contours: [{ id: 'support/face', points: contour, role: 'support' }]
+      contours: [{ id: 'support/face', points: plane.outline(contour), role: 'support' }]
     })
   }
   for (const { id, visible, material, radial, placed } of plan.sort((a, b) => (a.id < b.id ? -1 : 1))) {
@@ -358,7 +368,7 @@ export function solvePartSurface(slots: Readonly<Record<string, unknown>>, viewp
         projection: plane.inverse,
         contours: part.contours.map(({ id: cid, points, clipTo, role }) => ({
           id: id + '/' + cid,
-          points: points.map(([px, py]) => plane.screen(px, py)),
+          points: plane.outline(points),
           ...(clipTo ? { clipTo: id + '/' + clipTo } : {}),
           role
         }))

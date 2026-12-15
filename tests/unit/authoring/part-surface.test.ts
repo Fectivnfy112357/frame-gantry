@@ -97,6 +97,27 @@ test('at one screen sample the nearer colored fragment changes with inclination,
   }
 })
 
+test('共享波面绕过起点与终点同相的长边陷阱，投影误差受细分约束', () => {
+  const sheet = { id: 'sheet', count: 1, radius: 0, length: 0.32, width: 0.2, profile: [0.5, 0.5], band: 0 }
+  const slope = Math.PI / 6
+  const [part] = solvePartSurface(
+    { surfaceTilt: 30, surfaceWaves: [{ angle: 0, period: 0.04, height: 0.03 }], surfaceGroups: [sheet] },
+    viewport
+  )
+  const points = part!.contours[0]!.points
+  let peak = 0
+  for (const [i, [x, y]] of points.entries()) {
+    const [bx, by] = points[(i + 1) % points.length]!
+    if (x === bx) continue
+    const mid = (bx + x) / 2,
+      projected = (y + by) / 2
+    const shift = -1.5 * Math.sin((2 * Math.PI * (mid - 50)) / 4)
+    peak = Math.max(peak, Math.abs(shift))
+    assert.ok(Math.abs(projected - (50 + Math.sign(projected - 50) * 10 * Math.cos(slope) + shift)) <= 0.12500001)
+  }
+  assert.ok(peak > 1.3)
+})
+
 test('surface parts reject unknown geometry, unsupported overrides and overfull layouts including disabled groups', () => {
   for (const [slots, path] of [
     [{ surfaceGroups: [{ id: 'a', contour: [] }] }, 'surfaceGroups/0/contour'],
@@ -180,8 +201,13 @@ test('cross-section twist lifts opposite sides and leaves the middle line and en
   const flat = partAt(0),
     twist = partAt(0.6)
   assert.deepEqual(twist.root, flat.root)
-  assert.deepEqual(twist.projection(45, 50), { ...flat.projection(45, 50), normal: twist.projection(45, 50).normal })
-  assert.notDeepEqual(twist.projection(45, 50).normal, flat.projection(45, 50).normal)
+  const center = flat.projection(45, 50),
+    twisted = twist.projection(45, 50)
+  assert.deepEqual(twisted.point, center.point)
+  assert.equal(twisted.depth, center.depth)
+  assert.notDeepEqual(twisted.normal, center.normal)
+  assert.notDeepEqual(twisted.inverseY, center.inverseY)
+  close(twisted.inverseY[1], 1 / (Math.cos((32 * Math.PI) / 180) - 0.6 * Math.sin((32 * Math.PI) / 180)))
   const a = flat.contours[0]!.points,
     b = twist.contours[0]!.points
   for (const [i, [x, y]] of a.entries()) {
@@ -506,5 +532,46 @@ test('附着跨越弯轴的截面时朝向连续，根部仍贴住实际边缘',
     const [ax, ay] = solve(t - 1e-7)[1]!.relief!.direction
     const [bx, by] = solve(t + 1e-7)[1]!.relief!.direction
     assert.ok(Math.hypot(ax - bx, ay - by) < 1e-5)
+  }
+})
+
+test('连续波面统一改变轮廓、法向和附着深度，逆投影还原同一材质点', () => {
+  const parent = { id: 'sheet', count: 1, radius: 0, length: 0.4, width: 0.2, profile: [0.5, 0.5], finish: 'relief' }
+  const child = { id: 'tab', attach: { group: 'sheet', at: 0.5 }, length: 0.05, finish: 'relief' }
+  const spec = { surfaceGroups: [parent, child], surfaceTilt: 30 }
+  const wave = { angle: 0, period: 0.8, height: 0.04, phase: 0 }
+  const [a, b] = solvePartSurface({ ...spec, surfaceWaves: [wave] }, viewport)
+  close(b!.root.x, 70)
+  close(b!.root.y, 48)
+  const projected = a!.projection(70, 48)
+  close(projected.point[1], 50)
+  close(projected.depth, 4 * Math.cos(Math.PI / 6))
+  close(b!.projection(70, 48).depth, projected.depth)
+  close(a!.projection(50, 50).normal[0], -Math.PI / 10)
+  const p = a!.projection(56, 48)
+  close((a!.projection(56.0001, 48).point[1] - a!.projection(55.9999, 48).point[1]) / 0.0002, p.inverseY[0])
+  close((a!.projection(56, 48.0001).point[1] - a!.projection(56, 47.9999).point[1]) / 0.0002, p.inverseY[1])
+  const changed = solvePartSurface(
+    { ...spec, surfaceWaves: [wave, { ...wave, angle: 90, period: 0.22, height: 0.01 }] },
+    viewport
+  )[0]!
+  assert.ok(changed.contours[0]!.points.length > 66)
+  for (const bad of [
+    [],
+    [{ ...wave, period: 0 }],
+    [{ ...wave, angle: 90, period: 0.12, height: 0.08 }],
+    [{ ...wave, other: 12 }],
+    Array(7).fill(wave)
+  ])
+    assert.throws(() => solvePartSurface({ ...spec, surfaceWaves: bad }, viewport), /E_AUTHORING_PART_PATTERN/)
+  for (const field of [{ along: 0, across: 0 }, { along: NaN }, { along: 1, weight: -1 }, { along: 1, extra: 0 }]) {
+    assert.throws(
+      () =>
+        solvePartSurface(
+          { surfaceGroups: [{ ...parent, visible: false, coats: [{ material: 'positive', waves: [field] }] }] },
+          viewport
+        ),
+      /waves/
+    )
   }
 })

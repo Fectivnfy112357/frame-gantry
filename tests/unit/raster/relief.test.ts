@@ -207,3 +207,52 @@ test('涂层沿逆投影后的真实截面取样，弯曲端帽缩短仍能到�
     /E_RASTER_MATERIAL/
   )
 })
+
+test('局部多尺度条纹保留粗结构，低于两像素的周期退到均值，分块与整图一致', () => {
+  const scene = (cycles: number, stretch = 1): MaterialScene => ({
+    width: 128,
+    height: 16,
+    subsamples: 2,
+    layers: [
+      {
+        contour: [
+          [0, 0],
+          [128, 0],
+          [128, 16],
+          [0, 16]
+        ],
+        colors: ['#000'],
+        relief: {
+          root: [0, 8],
+          direction: [1, 0],
+          length: 128,
+          width: 16,
+          sections: [
+            [0, 0, 8],
+            [128, 0, 8]
+          ],
+          curl: 0,
+          ridge: 0,
+          transmission: 0,
+          ribs: 0,
+          reliefStrength: 0,
+          light: [0, 90]
+        },
+        coats: [{ color: '#fff', waves: [{ along: cycles }, { across: 2 }] }],
+        projection: (x, y) => ({ point: [x, y * stretch], depth: 0, normal: [0, 0, 1], inverseY: [0, stretch] }),
+        projectionLight: [0, 90]
+      }
+    ]
+  })
+  const read = (n: number, s = 1) => bytesOf(compositeTiled(scene(n, s)).image)
+  const a = read(4),
+    fine = read(96),
+    compressed = read(96, 5)
+  assert.deepEqual(a, bytesOf(compositeMaterials(scene(4))))
+  const at = (x: number, y: number) => 4 * (128 * y + x)
+  assert.ok(a[at(0, 0)]! > a[at(16, 0)]! + 90)
+  assert.equal(fine[at(0, 0)], fine[at(16, 0)])
+  assert.ok(fine[at(0, 0)]! > fine[at(0, 4)]! + 90)
+  assert.equal(compressed[at(0, 0)], compressed[at(0, 1)])
+  assert.throws(() => read(Infinity), /E_RASTER_MATERIAL/)
+})

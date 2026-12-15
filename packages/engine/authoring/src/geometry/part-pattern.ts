@@ -20,7 +20,7 @@ export const partPatternCapability = {
   result: '同一局部部件按指定规律生成有方向的实例；随每个实例计算闭合轮廓、表面带和稳定身份。',
   phase: 'mount',
   constraints:
-    '尺寸按画幅短边归一化。profile 接收 2–8 个半宽或半宽对，spine 从零开始控制横向偏移，与 bend 互斥。ring 可用 sweepAngle 留出开口，progression 插值相对长度、宽度和偏转。relief 支持 reliefStrength、marks 和按局部纵横权重混色的 coats。共享曲面用 regions 协调多组角区变化，surfaceGroups 内用 attach {group, at, across, repeat, until} 沿前组逐件附着并继承根部深度。共享曲面统一投影与样本深度，不推断照片或生长。',
+    '尺寸按画幅短边归一化。profile 接收 2–8 个半宽或半宽对，spine 从零开始控制横向偏移，与 bend 互斥。ring 可用 sweepAngle 留出开口，progression 插值相对长度、宽度和偏转。relief 支持 reliefStrength、marks 和按局部纵横权重混色的 coats。共享曲面用 regions 协调多组角区变化，surfaceGroups 内用 attach {group, at, across, repeat, until} 沿前组逐件附着并继承根部深度。surfaceWaves 叠加共享高度与法向，coats[].waves 按局部截面合成多尺度纹理。共享曲面统一投影与样本深度，不推断照片或生长。',
   resources: ['requiresPixi', 'requiresWebGL'],
   level: 'mount-only'
 } as const
@@ -69,7 +69,15 @@ export function solvePatternAt(
   regions?: readonly Region[]
 ): PartInstance[] {
   const reject = (slot: string, reason: string): never => fail('E_AUTHORING_PART_PATTERN', path + '/' + slot, reason)
-  for (const field of ['surfaceTilt', 'surfaceCrown', 'surfaceRings', 'surfaceContact', 'attach', 'regions'])
+  for (const field of [
+    'surfaceWaves',
+    'surfaceTilt',
+    'surfaceCrown',
+    'surfaceRings',
+    'surfaceContact',
+    'attach',
+    'regions'
+  ])
     if (slots[field] !== undefined) reject(field, 'named surfaceGroups are required')
   const get = (name: string, fallback: number, min: number, max: number) => {
     const value = slots[name] === undefined ? fallback : slots[name]

@@ -6,6 +6,8 @@
 
 ### 二维部件图案
 
+新增可选的共享起伏 `surfaceWaves` 和局部色层 `coats[].waves`。随包的 `silk.json` 和 `morpho.json` 分别演示连续布面与变宽翼面。字段与错误行为见[连续起伏与多尺度纹理](../../packages/sdk/api/docs/assembly-sdk.md#连续起伏与多尺度纹理)。
+
 沿弯曲部件附着时，子件朝向在相邻截面间连续过渡。已有声明的附着点与高度取样规则不变，朝向和后续分枝可能改变。新增 `track.json` 作为连续反弯的示例。
 
 新增可选的多段中轴 `spine`、跨组角区 `regions` 和局部混色 `coats`。随包新增双层叶轮和羽枝装配。三者只在挂载时求解，作者可独立选用。详见[二维部件装配](../../packages/sdk/api/docs/assembly-sdk.md#装配二维部件图案)。

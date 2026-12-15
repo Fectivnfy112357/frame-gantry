@@ -17,7 +17,7 @@ export interface Relief {
 const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(x, b))
 
 /** Orthographic local illumination. Shape silhouettes still belong to the geometry solver. */
-export function prepareRelief(s: Relief) {
+export function prepareRelief(s: Relief, derivatives = false) {
   const strength = s.reliefStrength === undefined ? 1 : s.reliefStrength
   const marks = s.marks === undefined ? [] : s.marks
   if (
@@ -124,7 +124,13 @@ export function prepareRelief(s: Relief) {
       gain += mark.gain * (1 - d * d) ** 2 * fade * fade * (3 - 2 * fade)
     }
     const lit = clamp(0.28 + 0.92 * Math.max(0, light) + 0.29 * glaze - 0.12 * edge + 0.065 * bands, 0, 1.45)
+    // 横向坐标同时受中心漂移与半宽变化影响。
+    const drift = derivatives ? (b[1] - a[1] + v * (b[2] - a[2])) / (b[0] - a[0]) : 0
     return {
+      ux: derivatives ? x / span : 0,
+      uy: derivatives ? y / span : 0,
+      vx: derivatives ? (-y - drift * x) / half : 0,
+      vy: derivatives ? (x - drift * y) / half : 0,
       u: clamp((along - first) / span, 0, 1),
       v,
       shade: clamp(1 - strength + strength * lit + gain, 0, 2),
