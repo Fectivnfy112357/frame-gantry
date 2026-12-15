@@ -162,6 +162,16 @@ test(
             assert.deepEqual(await image(JSON.parse(child.stdout.trim().split('\\n').at(-1))),png)
           }
           assert.notDeepEqual(samples[0],samples[1])
+          for(const key of ['sweepAngle','progression','marks','reliefStrength'])
+            assert.ok(op.inputs.some(x=>x.name===key),key)
+          const branched=await load('frond')
+          const original=await image(await runAssembly(await compile(branched,'branched')))
+          const branches=branched.components[0].slots.surfaceGroups
+          branches[0].bend=.22
+          assert.notDeepEqual(await image(await runAssembly(await compile(branched,'rebound'))),original)
+          branches[1].attach.group=branches[1].id
+          const cycle=await compile(branched,'binding-cycle')
+          await assert.rejects(runAssembly(cycle),/E_COMPONENT_MOUNT|E_AUTHORING_PART_PATTERN/)
           const shared=await load('surface-rotor')
           assert.ok(op.inputs.some(x=>x.name==='surfaceGroups'&&x.type==='series'))
           assert.ok(op.inputs.some(x=>x.name==='surfaceTilt'))

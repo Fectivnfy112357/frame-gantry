@@ -1,6 +1,6 @@
 {
   "indexVersion": "1.0.0",
-  "generatedAt": "2026-12-15T11:52:12.820Z",
+  "generatedAt": "2026-12-15T14:09:59.192Z",
   "entries": [
     {
       "id": "atom.crt",
@@ -103,7 +103,7 @@
       "version": "1.0.0",
       "granularity": "atom",
       "modality": "pixi",
-      "manifestDigest": "3b59364d9d45524be45e12f541c30f1df0c15dc6e6b66d5f9936cedfed3146b4",
+      "manifestDigest": "7486b6d16949c330a8ce543a567b958fe724bc395ef3d4dfd7024fb26799507c",
       "tokenSummary": [
         "color.accent",
         "color.muted",

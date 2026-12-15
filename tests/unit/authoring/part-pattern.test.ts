@@ -248,3 +248,64 @@ test('lateral profile bias shifts midsection without changing total width or roo
   assert.ok(Math.abs(a.relief!.sections.at(-1)![1]) < 1e-9)
   assert.throws(() => solvePartPattern({ ...doc, profileBias: 1 }, viewport), { path: '/slots/profileBias' })
 })
+
+test('左右半宽可先向一边鼓起再反向，浮雕和真实边界使用同一截面', () => {
+  const shape = {
+    count: 1,
+    radius: 0,
+    length: 0.4,
+    width: 0.1,
+    finish: 'relief',
+    profile: [
+      [0.2, 0.2],
+      [0.6, 0.2],
+      [0.2, 0.6],
+      [0.2, 0.2],
+      [0.1, 0.1]
+    ]
+  }
+  const [part] = solvePartPattern(shape, viewport)
+  const c = part!.contours[0]!.points
+  // 画布中心 (200,150)，轴朝右时第一侧沿屏幕 +Y。
+  assert.deepEqual(c[8], [230, 168])
+  assert.deepEqual(c[57], [230, 144])
+  assert.deepEqual(c[16], [260, 156])
+  assert.deepEqual(c[49], [260, 132])
+  assert.deepEqual(part!.relief!.sections[8], [30, 6, 12])
+  assert.deepEqual(part!.relief!.sections[16], [60, -6, 12])
+  for (const profile of [
+    [[0.1, 0.2], 0.3],
+    [
+      [0.1, 0.2],
+      [0, 0.1]
+    ],
+    [
+      [0.1, 0.2],
+      [0.1, 0.2, 0.3]
+    ]
+  ]) {
+    assert.throws(() => solvePartPattern({ ...shape, profile }, viewport), { path: '/slots/profile' })
+  }
+  assert.throws(() => solvePartPattern({ ...shape, profileBias: 0.1 }, viewport), { path: '/slots/profileBias' })
+})
+
+test('等斜率截面构造直边，不在每个内部采样处拐弯', () => {
+  const p = solvePartPattern(
+    {
+      radius: 0,
+      count: 1,
+      width: 0.1,
+      length: 0.2,
+      finish: 'relief',
+      profile: [
+        [0.1, 0.1],
+        [0.3, 0.3],
+        [0.5, 0.5],
+        [0.7, 0.7],
+        [0.9, 0.9]
+      ]
+    },
+    viewport
+  )[0]!
+  for (const [x, , w] of p.relief!.sections) assert.ok(Math.abs(w - (3 + 0.4 * x)) < 1e-7)
+})

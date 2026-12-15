@@ -78,6 +78,18 @@
       "range": [-1, 1]
     },
     {
+      "name": "sweepAngle",
+      "type": "number",
+      "required": false,
+      "range": [0.001, 360]
+    },
+    {
+      "name": "progression",
+      "type": "series",
+      "required": false,
+      "maxItems": 8
+    },
+    {
       "name": "startAngle",
       "type": "number",
       "required": false,
@@ -130,6 +142,18 @@
       "type": "number",
       "required": false,
       "range": [-0.65, 0.65]
+    },
+    {
+      "name": "reliefStrength",
+      "type": "number",
+      "required": false,
+      "range": [0, 1]
+    },
+    {
+      "name": "marks",
+      "type": "series",
+      "required": false,
+      "maxItems": 8
     },
     {
       "name": "curl",

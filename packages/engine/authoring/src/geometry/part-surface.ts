@@ -1,6 +1,8 @@
 import { rngStream } from '@framegantry/det'
 import { fail } from '../errors.ts'
-import { solvePartPattern, type PartInstance } from './part-pattern.ts'
+import { MAX_INSTANCES, solvePatternAt, type PartInstance } from './part-pattern.ts'
+import { sectionFrame } from './part-cross-sections.ts'
+import { solveAttachments, type Binding } from './part-attachment.ts'
 
 type Pair = [number, number]
 type Viewport = { width: number; height: number; seed?: number }
@@ -14,6 +16,8 @@ const patternFields = new Set([
   'radius',
   'bend',
   'startAngle',
+  'sweepAngle',
+  'progression',
   'partTurn',
   'stepAngle',
   'band',
@@ -25,6 +29,8 @@ const patternFields = new Set([
   'ridge',
   'transmission',
   'ribs',
+  'marks',
+  'reliefStrength',
   'finish',
   'variation',
   'cap',
@@ -184,7 +190,7 @@ export function solvePartSurface(slots: Readonly<Record<string, unknown>>, viewp
         normal: [-slopeX, -cs * slopeY - sn, cs - sn * slopeY]
       }
     }
-    return { screen, inverse }
+    return { screen, inverse, sample }
   }
   const sharedFields = new Set([
     'centerX',
@@ -206,7 +212,7 @@ export function solvePartSurface(slots: Readonly<Record<string, unknown>>, viewp
   const groups = slots.surfaceGroups
   if (!Array.isArray(groups) || groups.length < 1 || groups.length > groupsLimit)
     return reject('surfaceGroups', 'expected 1–12 named part groups')
-  const ids = new Set<string>()
+  const frames = new Map<string, Binding[]>()
   let count = 0
   const plan = groups.map((raw, i) => {
     const path = 'surfaceGroups/' + i
@@ -221,11 +227,11 @@ export function solvePartSurface(slots: Readonly<Record<string, unknown>>, viewp
       surfaceTwist,
       surfaceBulge,
       radialMaterial,
+      attach,
       ...pattern
     } = raw
-    if (typeof id !== 'string' || !/^[a-z][a-z0-9-]{0,31}$/.test(id) || ids.has(id))
+    if (typeof id !== 'string' || !/^[a-z][a-z0-9-]{0,31}$/.test(id) || frames.has(id))
       return reject(path + '/id', 'expected a unique lowercase group name')
-    ids.add(id)
     if (typeof visible !== 'boolean') return reject(path + '/visible', 'expected a boolean')
     if (!materialKinds.has(material)) return reject(path + '/material', 'unknown theme material')
     for (const key of Object.keys(pattern))
@@ -254,11 +260,12 @@ export function solvePartSurface(slots: Readonly<Record<string, unknown>>, viewp
     const bulge = number(path + '/surfaceBulge', surfaceBulge, 0, 0, 0.9)
     if (cs - Math.abs(sn) * (carrierSlope + Math.abs(slope) + Math.abs(strength)) <= 0.035)
       return reject(path + '/surfaceFlex', 'inclination and surface flex would fold over the projection axis')
-    const instances = number(path + '/count', pattern.count, 12, 1, 384)
+    const anchors = solveAttachments(attach, pattern, frames, path, reject)
+    const instances = anchors?.length ?? number(path + '/count', pattern.count, 12, 1, MAX_INSTANCES)
     if (!Number.isInteger(instances)) return reject(path + '/count', 'expected an integer')
     count += instances
     if (count > instancesLimit) return reject('surfaceGroups', 'too many part instances (1400)')
-    const parts = solvePartPattern(
+    const parts = solvePatternAt(
       {
         ...pattern,
         centerX: cx / width,
@@ -268,9 +275,41 @@ export function solvePartSurface(slots: Readonly<Record<string, unknown>>, viewp
       },
       Number.isSafeInteger(viewport.seed)
         ? { ...viewport, seed: rngStream(viewport.seed!, 'surface-group:' + id).int(0, 0xffffffff) }
-        : viewport
+        : viewport,
+      '/slots/' + path,
+      anchors
     )
-    return { id, visible, material: material as string, offset, slope, strength, twist, bulge, radial, parts }
+    const bindings: Binding[] = []
+    const placed = parts.map((part, j) => {
+      const { root, angle } = part
+      const dx = Math.cos(angle),
+        dy = Math.sin(angle)
+      const length =
+        part.relief?.length ??
+        Math.max(...part.contours[0]!.points.map(([x, y]) => (x - root.x) * dx + (y - root.y) * dy))
+      const halfWidth = part.relief
+        ? part.relief.width * 0.5
+        : Math.max(1, ...part.contours[0]!.points.map(([x, y]) => Math.abs(-(x - root.x) * dy + (y - root.y) * dx)))
+      const plane = project(
+        offset + (anchors?.[j]?.offset ?? 0),
+        dx * slope,
+        dy * slope,
+        [root.x - cx, root.y - cy],
+        (strength || twist || bulge) && length > 0
+          ? { strength, twist, bulge, width: halfWidth, length, axis: [dx, dy] }
+          : undefined
+      )
+      bindings.push((at, across) => {
+        const frame = sectionFrame(part.contours[0]!.points, pattern.cap === 'round', at, across)
+        const x = frame.root.x - cx,
+          y = frame.root.y - cy
+        // 附着点取父曲面的真实高度，子曲面会自行叠加一次共享承托。
+        return { ...frame, offset: plane.sample(x, y)[0] - base(x, y)[0] }
+      })
+      return { part, plane, dx, dy }
+    })
+    frames.set(id, bindings)
+    return { id, visible, material: material as string, radial, placed }
   })
   const out: SurfacePart[] = []
   const carrier = slots.support ?? 'none'
@@ -297,29 +336,10 @@ export function solvePartSurface(slots: Readonly<Record<string, unknown>>, viewp
       contours: [{ id: 'support/face', points: contour, role: 'support' }]
     })
   }
-  for (const { id, visible, material, offset, slope, strength, twist, bulge, radial, parts } of plan.sort((a, b) =>
-    a.id < b.id ? -1 : 1
-  )) {
+  for (const { id, visible, material, radial, placed } of plan.sort((a, b) => (a.id < b.id ? -1 : 1))) {
     if (!visible) continue
-    for (const part of parts) {
-      const { root, angle } = part
-      const dx = Math.cos(angle),
-        dy = Math.sin(angle)
-      const length =
-        part.relief?.length ??
-        Math.max(...part.contours[0]!.points.map(([x, y]) => (x - root.x) * dx + (y - root.y) * dy))
-      const width = part.relief
-        ? part.relief.width * 0.5
-        : Math.max(1, ...part.contours[0]!.points.map(([x, y]) => Math.abs(-(x - root.x) * dy + (y - root.y) * dx)))
-      const plane = project(
-        offset,
-        dx * slope,
-        dy * slope,
-        [root.x - cx, root.y - cy],
-        (strength || twist || bulge) && length > 0
-          ? { strength, twist, bulge, width, length, axis: [dx, dy] }
-          : undefined
-      )
+    for (const { part, plane, dx, dy } of placed) {
+      const { root } = part
       const [x, y] = plane.screen(root.x, root.y),
         [tx, ty] = plane.screen(root.x + dx * 0.01, root.y + dy * 0.01)
       out.push({

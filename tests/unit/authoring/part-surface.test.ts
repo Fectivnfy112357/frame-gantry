@@ -271,3 +271,149 @@ test('centerline bulge produces symmetric true depth taper across the body witho
     path: '/slots/surfaceGroups/0/surfaceBulge'
   })
 })
+
+test('局部弧段保留缺口，一组的连续长度与偏转变化不影响另一组', () => {
+  const scale = {
+    id: 'scale',
+    count: 3,
+    startAngle: 0,
+    sweepAngle: 180,
+    radius: 0.2,
+    length: 0.1,
+    finish: 'relief',
+    progression: [
+      { length: 0.5, turn: 15 },
+      { length: 1.5, turn: -15 }
+    ]
+  }
+  const pin = { id: 'hub', count: 1, radius: 0 }
+  const solve = (group: Record<string, unknown>) => solvePartSurface({ surfaceGroups: [group, pin] }, viewport)
+  const [hub, first, mid, last] = solve(scale)
+  close(first!.root.x, 50 + 10 * Math.sqrt(3))
+  close(first!.root.y, 60)
+  close(mid!.root.x, 50)
+  close(mid!.root.y, 70)
+  close(last!.root.y, 60)
+  close(first!.angle, Math.PI / 4)
+  close(last!.angle, (3 * Math.PI) / 4)
+  close(first!.relief!.length, 5)
+  close(mid!.relief!.length, 10)
+  close(last!.relief!.length, 15)
+  assert.deepEqual(hub!.contours, solve({ ...scale, sweepAngle: 360 })[0]!.contours)
+  assert.throws(() => solve({ ...scale, distribution: 'spiral' }), /sweepAngle/)
+  assert.throws(() => solve({ ...scale, progression: [{}, { width: -1 }] }), /progression\/1\/width/)
+  assert.throws(() => solve({ ...scale, progression: [{}, { pixel: 1 }] }), /progression/)
+})
+
+test('区域内纹带从作者输入传递到投影后的真实像素，禁用组也校验局部坐标', () => {
+  const g = {
+    id: 'rail',
+    count: 1,
+    radius: 0,
+    length: 0.4,
+    width: 0.16,
+    profile: [0.5, 0.5],
+    finish: 'relief',
+    reliefStrength: 0
+  }
+  const m = { start: 0.1, end: 0.9, from: 0, to: 0, width: 0.4, gain: 0.5 }
+  const run = (group: Record<string, unknown>) =>
+    solvePartSurface({ surfaceTilt: 10, surfaceGroups: [group] }, viewport)[0]!
+  const draw = (group: Record<string, unknown>) => {
+    const p = run(group)
+    return compositeTiled({
+      width: 100,
+      height: 100,
+      layers: [{ colors: ['#888888'], contour: p.contours[0]!.points, projection: p.projection, relief: p.relief }]
+    }).image
+  }
+  const marked = { ...g, marks: [m] }
+  assert.notDeepEqual(draw(marked).data, draw(g).data)
+  assert.deepEqual(run(marked).contours, run(g).contours)
+  assert.throws(() => run({ ...g, visible: false, marks: [{ ...m, end: 0 }] }), {
+    path: '/slots/surfaceGroups/0/marks/0/end'
+  })
+  assert.throws(() => run({ ...marked, finish: 'flat' }), /relief/)
+})
+
+test('附着组逐个跟随父件截面和曲面深度，父件隐藏时不漂移', () => {
+  const rails = {
+    id: 'rails',
+    count: 2,
+    radius: 0.1,
+    length: 0.3,
+    width: 0.1,
+    profile: [0.5, 0.5],
+    rise: 0.1,
+    surfaceFlex: 0.22,
+    finish: 'relief'
+  }
+  const tabs = {
+    id: 'tabs',
+    attach: { group: 'rails', at: 0.5, across: 1 },
+    length: 0.1,
+    width: 0.02,
+    partTurn: 90,
+    finish: 'relief'
+  }
+  const solve = (parent: Record<string, unknown>, child: Record<string, unknown> = tabs) =>
+    solvePartSurface({ surfaceTilt: 24, surfaceCrown: 0.12, surfaceGroups: [parent, child] }, viewport)
+  const parts = solve(rails)
+  assert.deepEqual(
+    parts.map((p) => p.id),
+    ['rails/part-0', 'rails/part-1', 'tabs/part-0', 'tabs/part-1']
+  )
+  for (let i = 0; i < 2; i++) {
+    const p = parts[i]!,
+      q = parts[i + 2]!
+    const [x, y] = p.contours[0]!.points[16]!
+    close(q.root.x, x)
+    close(q.root.y, y)
+    close(q.projection(x, y).depth, p.projection(x, y).depth)
+    close(q.relief!.direction[1], i === 0 ? 1 : -1)
+  }
+  const [child] = solve({ ...rails, visible: false })
+  assert.deepEqual(child!.contours, parts[2]!.contours)
+  close(solve({ ...rails, length: 0.4 })[2]!.root.x, 80)
+  close(solve({ ...rails, startAngle: 90 })[2]!.root.x, 45)
+  assert.throws(() => solve(rails, { ...tabs, count: 2 }), /count/)
+  assert.throws(() => solve(rails, { ...tabs, attach: { group: 'tabs', at: 0.5 } }), /attach/)
+  assert.throws(() => solve(rails, { ...tabs, attach: { group: 'rails', at: 1.1 } }), /attach/)
+})
+
+test('沿主轴重复附着可串联，渐变在每个父件重启，隐藏实例仍受预算保护', () => {
+  const rail = { id: 'frame', count: 2, radius: 0, length: 0.4, profile: [0.1, 0.1], band: 0 }
+  const row = {
+    id: 'row',
+    attach: { group: 'frame', at: 0.25, until: 0.75, repeat: 3 },
+    length: 0.1,
+    finish: 'relief',
+    progression: [{ length: 1 }, { length: 0.5 }],
+    partTurn: 90
+  }
+  const tip = { id: 'tip', attach: { group: 'row', at: 1 }, length: 0.01, band: 0 }
+  const rows = solvePartSurface({ surfaceGroups: [rail, row, tip] }, viewport)
+  assert.equal(rows.length, 14)
+  for (let i = 0; i < 6; i++) {
+    const branch = rows[i + 2]!,
+      end = rows[i + 8]!
+    close(branch.root.x, [60, 70, 80, 40, 30, 20][i]!)
+    close(branch.root.y, 50)
+    close(end.root.x, branch.root.x)
+    close(end.root.y, [60, 57.5, 55, 40, 42.5, 45][i]!)
+  }
+  for (const change of [{ repeat: 0 }, { repeat: 1.5 }, { until: 0 }, { repeat: 300 }]) {
+    assert.throws(
+      () =>
+        solvePartSurface(
+          { surfaceGroups: [rail, { ...row, visible: false, attach: { ...row.attach, ...change } }] },
+          viewport
+        ),
+      /attach/
+    )
+  }
+  assert.throws(
+    () => solvePartSurface({ surfaceGroups: [rail, { ...row, attach: { group: 'frame' } }] }, viewport),
+    /progression/
+  )
+})

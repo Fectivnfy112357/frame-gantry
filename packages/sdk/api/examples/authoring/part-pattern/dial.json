@@ -1,0 +1,229 @@
+{
+  "assemblyVersion": "qpa/1.1.0",
+  "composition": {
+    "id": "dial",
+    "width": 474,
+    "height": 316,
+    "fps": 24,
+    "durationFrames": 1,
+    "seed": 122
+  },
+  "theme": {
+    "base": "dark-grid",
+    "overrides": {
+      "color.surface": "#102531",
+      "color.muted": "#295568",
+      "color.accent": "#5dd4d1",
+      "color.warning": "#efab61",
+      "color.success": "#f4ebce"
+    }
+  },
+  "components": [
+    {
+      "path": "instrument",
+      "stage": "pixi",
+      "component": {
+        "id": "atom.part-pattern",
+        "version": "1.0.0"
+      },
+      "slots": {
+        "support": "ellipse",
+        "supportRadius": 0.434,
+        "supportMaterial": "secondary",
+        "supportRim": "neutral",
+        "surfaceCrown": 0.08,
+        "lightAltitude": 62,
+        "surfaceGroups": [
+          {
+            "id": "ticks",
+            "count": 70,
+            "radius": 0.332,
+            "length": 0.027,
+            "width": 0.004,
+            "material": "secondary",
+            "profile": [
+              0.5,
+              0.5
+            ],
+            "sweepAngle": 280,
+            "startAngle": 130,
+            "progression": [
+              {
+                "length": 0.7,
+                "width": 1,
+                "turn": 0
+              },
+              {
+                "length": 1,
+                "width": 1,
+                "turn": 0
+              },
+              {
+                "length": 1.4,
+                "width": 1.4,
+                "turn": 0
+              }
+            ]
+          },
+          {
+            "id": "index",
+            "count": 14,
+            "radius": 0.292,
+            "length": 0.065,
+            "width": 0.011,
+            "material": "positive",
+            "profile": [
+              0.5,
+              0.5
+            ],
+            "sweepAngle": 280,
+            "startAngle": 130,
+            "lift": 0.005
+          },
+          {
+            "id": "tips",
+            "attach": {
+              "group": "index",
+              "at": 0.96
+            },
+            "length": 0.018,
+            "width": 0.016,
+            "material": "warning",
+            "profile": [
+              0.38,
+              0.53,
+              0.36
+            ],
+            "cap": "round",
+            "lift": 0.003
+          },
+          {
+            "id": "track",
+            "count": 120,
+            "radius": 0.389,
+            "length": 0.006,
+            "width": 0.015,
+            "material": "primary",
+            "profile": [
+              0.5,
+              0.5
+            ],
+            "sweepAngle": 200,
+            "startAngle": 130
+          },
+          {
+            "id": "zone",
+            "count": 48,
+            "radius": 0.389,
+            "length": 0.006,
+            "width": 0.015,
+            "material": "warning",
+            "profile": [
+              0.5,
+              0.5
+            ],
+            "sweepAngle": 80,
+            "startAngle": -30
+          },
+          {
+            "id": "needle",
+            "count": 1,
+            "radius": 0,
+            "length": 0.286,
+            "width": 0.031,
+            "material": "warning",
+            "profile": [
+              [
+                0.64,
+                0.67
+              ],
+              [
+                0.49,
+                0.39
+              ],
+              [
+                0.26,
+                0.33
+              ],
+              [
+                0.11,
+                0.04
+              ]
+            ],
+            "partTurn": -33,
+            "finish": "relief",
+            "lift": 0.038,
+            "marks": [
+              {
+                "start": 0.04,
+                "end": 0.98,
+                "from": 0.36,
+                "to": 0.68,
+                "width": 0.32,
+                "gain": 0.5
+              }
+            ],
+            "reliefStrength": 0.25
+          },
+          {
+            "id": "tail",
+            "attach": {
+              "group": "needle",
+              "at": 0
+            },
+            "length": 0.116,
+            "width": 0.027,
+            "partTurn": 180,
+            "profile": [
+              0.58,
+              0.46,
+              0.35
+            ],
+            "material": "warning",
+            "cap": "round",
+            "lift": 0.002
+          },
+          {
+            "id": "boss",
+            "count": 40,
+            "radius": 0.003,
+            "length": 0.038,
+            "width": 0.008,
+            "material": "secondary",
+            "profile": [
+              0.5,
+              0.5
+            ],
+            "lift": 0.075
+          },
+          {
+            "id": "trim",
+            "count": 50,
+            "radius": 0.041,
+            "length": 0.004,
+            "width": 0.008,
+            "material": "warning",
+            "profile": [
+              0.5,
+              0.5
+            ],
+            "lift": 0.08
+          },
+          {
+            "id": "pin",
+            "count": 24,
+            "radius": 0,
+            "length": 0.014,
+            "width": 0.008,
+            "material": "positive",
+            "profile": [
+              0.5,
+              0.5
+            ],
+            "lift": 0.1
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,474 @@
+{
+  "assemblyVersion": "qpa/1.1.0",
+  "composition": {
+    "id": "frond",
+    "width": 474,
+    "height": 316,
+    "fps": 24,
+    "durationFrames": 1,
+    "seed": 122
+  },
+  "theme": {
+    "base": "dark-grid",
+    "overrides": {
+      "color.surface": "#102531",
+      "color.muted": "#295568",
+      "color.accent": "#4eb293",
+      "color.warning": "#d0db88",
+      "color.success": "#9ec86c"
+    }
+  },
+  "components": [
+    {
+      "path": "branch",
+      "stage": "pixi",
+      "component": {
+        "id": "atom.part-pattern",
+        "version": "1.0.0"
+      },
+      "slots": {
+        "support": "none",
+        "supportRadius": 0.1,
+        "surfaceCrown": 0,
+        "lightAltitude": 53,
+        "surfaceGroups": [
+          {
+            "id": "stem",
+            "count": 1,
+            "radius": 0,
+            "length": 0.45,
+            "width": 0.014,
+            "profile": [
+              0.65,
+              0.52,
+              0.4,
+              0.24,
+              0.04
+            ],
+            "material": "warning",
+            "partTurn": -19,
+            "bend": -0.65,
+            "finish": "relief",
+            "reliefStrength": 0.53,
+            "progression": [
+              {
+                "length": 2
+              },
+              {
+                "length": 1
+              }
+            ],
+            "lift": 0.014
+          },
+          {
+            "id": "upper",
+            "attach": {
+              "group": "stem",
+              "at": 0.105,
+              "until": 0.94,
+              "repeat": 12
+            },
+            "length": 0.22,
+            "width": 0.008,
+            "profile": [
+              0.61,
+              0.48,
+              0.38,
+              0.2,
+              0.06
+            ],
+            "partTurn": -64,
+            "bend": 0.63,
+            "material": "primary",
+            "finish": "relief",
+            "variation": 0.23,
+            "progression": [
+              {
+                "length": 0.61,
+                "width": 0.85,
+                "turn": -6
+              },
+              {
+                "length": 1.04,
+                "width": 1,
+                "turn": -2
+              },
+              {
+                "length": 1,
+                "width": 1,
+                "turn": 4
+              },
+              {
+                "length": 0.73,
+                "width": 0.7,
+                "turn": 9
+              },
+              {
+                "length": 0.23,
+                "width": 0.38,
+                "turn": 26
+              }
+            ]
+          },
+          {
+            "id": "upper-front",
+            "attach": {
+              "group": "upper",
+              "at": 0.115,
+              "until": 0.97,
+              "repeat": 13
+            },
+            "length": 0.047,
+            "width": 0.014,
+            "partTurn": -48,
+            "bend": 0.45,
+            "profile": [
+              [
+                0.18,
+                0.23
+              ],
+              [
+                0.42,
+                0.44
+              ],
+              [
+                0.48,
+                0.53
+              ],
+              [
+                0.27,
+                0.35
+              ],
+              [
+                0.035,
+                0.07
+              ]
+            ],
+            "cap": "round",
+            "capLength": 0.055,
+            "material": "primary",
+            "lift": -0.001,
+            "variation": 0.38,
+            "finish": "relief",
+            "ridge": 0.35,
+            "curl": 0.22,
+            "reliefStrength": 0.64,
+            "marks": [
+              {
+                "start": 0.04,
+                "end": 0.98,
+                "from": 0,
+                "to": 0.1,
+                "width": 0.19,
+                "gain": 0.24
+              }
+            ],
+            "progression": [
+              {
+                "length": 0.54,
+                "width": 0.7,
+                "turn": -10
+              },
+              {
+                "length": 1,
+                "width": 1,
+                "turn": 0
+              },
+              {
+                "length": 0.85,
+                "width": 0.9,
+                "turn": 9
+              },
+              {
+                "length": 0.35,
+                "width": 0.45,
+                "turn": 24
+              }
+            ]
+          },
+          {
+            "id": "upper-back",
+            "attach": {
+              "group": "upper",
+              "at": 0.08,
+              "until": 0.97,
+              "repeat": 13
+            },
+            "length": 0.047,
+            "width": 0.014,
+            "partTurn": 48,
+            "bend": -0.45,
+            "profile": [
+              [
+                0.18,
+                0.23
+              ],
+              [
+                0.42,
+                0.44
+              ],
+              [
+                0.48,
+                0.53
+              ],
+              [
+                0.27,
+                0.35
+              ],
+              [
+                0.035,
+                0.07
+              ]
+            ],
+            "cap": "round",
+            "capLength": 0.055,
+            "material": "positive",
+            "lift": -0.001,
+            "variation": 0.38,
+            "finish": "relief",
+            "ridge": 0.35,
+            "curl": 0.22,
+            "reliefStrength": 0.64,
+            "marks": [
+              {
+                "start": 0.04,
+                "end": 0.98,
+                "from": 0,
+                "to": 0.1,
+                "width": 0.19,
+                "gain": 0.24
+              }
+            ],
+            "progression": [
+              {
+                "length": 0.54,
+                "width": 0.7,
+                "turn": 10
+              },
+              {
+                "length": 1,
+                "width": 1,
+                "turn": 0
+              },
+              {
+                "length": 0.85,
+                "width": 0.9,
+                "turn": -9
+              },
+              {
+                "length": 0.35,
+                "width": 0.45,
+                "turn": -24
+              }
+            ]
+          },
+          {
+            "id": "lower",
+            "attach": {
+              "group": "stem",
+              "at": 0.133,
+              "until": 0.94,
+              "repeat": 12
+            },
+            "length": 0.22,
+            "width": 0.008,
+            "profile": [
+              0.61,
+              0.48,
+              0.38,
+              0.2,
+              0.06
+            ],
+            "partTurn": 64,
+            "bend": -0.63,
+            "material": "primary",
+            "finish": "relief",
+            "variation": 0.23,
+            "progression": [
+              {
+                "length": 0.61,
+                "width": 0.85,
+                "turn": 6
+              },
+              {
+                "length": 1.04,
+                "width": 1,
+                "turn": 2
+              },
+              {
+                "length": 1,
+                "width": 1,
+                "turn": -4
+              },
+              {
+                "length": 0.73,
+                "width": 0.7,
+                "turn": -9
+              },
+              {
+                "length": 0.23,
+                "width": 0.38,
+                "turn": -26
+              }
+            ]
+          },
+          {
+            "id": "lower-front",
+            "attach": {
+              "group": "lower",
+              "at": 0.115,
+              "until": 0.97,
+              "repeat": 13
+            },
+            "length": 0.047,
+            "width": 0.014,
+            "partTurn": -48,
+            "bend": 0.45,
+            "profile": [
+              [
+                0.18,
+                0.23
+              ],
+              [
+                0.42,
+                0.44
+              ],
+              [
+                0.48,
+                0.53
+              ],
+              [
+                0.27,
+                0.35
+              ],
+              [
+                0.035,
+                0.07
+              ]
+            ],
+            "cap": "round",
+            "capLength": 0.055,
+            "material": "positive",
+            "lift": -0.001,
+            "variation": 0.38,
+            "finish": "relief",
+            "ridge": 0.35,
+            "curl": 0.22,
+            "reliefStrength": 0.64,
+            "marks": [
+              {
+                "start": 0.04,
+                "end": 0.98,
+                "from": 0,
+                "to": 0.1,
+                "width": 0.19,
+                "gain": 0.24
+              }
+            ],
+            "progression": [
+              {
+                "length": 0.54,
+                "width": 0.7,
+                "turn": -10
+              },
+              {
+                "length": 1,
+                "width": 1,
+                "turn": 0
+              },
+              {
+                "length": 0.85,
+                "width": 0.9,
+                "turn": 9
+              },
+              {
+                "length": 0.35,
+                "width": 0.45,
+                "turn": 24
+              }
+            ]
+          },
+          {
+            "id": "lower-back",
+            "attach": {
+              "group": "lower",
+              "at": 0.08,
+              "until": 0.97,
+              "repeat": 13
+            },
+            "length": 0.047,
+            "width": 0.014,
+            "partTurn": 48,
+            "bend": -0.45,
+            "profile": [
+              [
+                0.18,
+                0.23
+              ],
+              [
+                0.42,
+                0.44
+              ],
+              [
+                0.48,
+                0.53
+              ],
+              [
+                0.27,
+                0.35
+              ],
+              [
+                0.035,
+                0.07
+              ]
+            ],
+            "cap": "round",
+            "capLength": 0.055,
+            "material": "primary",
+            "lift": -0.001,
+            "variation": 0.38,
+            "finish": "relief",
+            "ridge": 0.35,
+            "curl": 0.22,
+            "reliefStrength": 0.64,
+            "marks": [
+              {
+                "start": 0.04,
+                "end": 0.98,
+                "from": 0,
+                "to": 0.1,
+                "width": 0.19,
+                "gain": 0.24
+              }
+            ],
+            "progression": [
+              {
+                "length": 0.54,
+                "width": 0.7,
+                "turn": 10
+              },
+              {
+                "length": 1,
+                "width": 1,
+                "turn": 0
+              },
+              {
+                "length": 0.85,
+                "width": 0.9,
+                "turn": -9
+              },
+              {
+                "length": 0.35,
+                "width": 0.45,
+                "turn": -24
+              }
+            ]
+          }
+        ],
+        "centerX": 0.21,
+        "centerY": 0.705,
+        "surfaceTilt": 5
+      }
+    }
+  ]
+}

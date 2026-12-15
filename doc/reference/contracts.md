@@ -10,6 +10,8 @@ Three 的 [镜头配置](../../packages/sdk/api/docs/assembly-sdk.md#按镜头�
 
 二维部件图案通过已有清单槽装配。其轮廓、表面带、可选浮雕采样框架与接触来源只在组件挂载时计算；共享承托面模式在同一个组件内统一正交投影，并按栅格样本的深度合成，不跨组件，不新增 Project、RenderPlan 或组件清单字段。见[随包手册](../../packages/sdk/api/docs/assembly-sdk.md#装配二维部件图案)。
 
+二维部件以 `series` 接收标量或双侧半宽剖面、排布变化和纹带。共享组的 `attach` 只可引用前面的组，引用按实际实例数展开，隐藏组也计入预算。该关系仅在同一组件内部有效，不产生跨实例的结果引用。
+
 ## 组件清单字段
 
 每个组件目录中的 `manifest.json` 都按 [清单定义](../../packages/engine/schema/src/manifest.ts) 校验。除标注可选的字段外，其余字段都必须提供。可空字段的 `null` 与缺失有不同含义。

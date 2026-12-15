@@ -9,6 +9,8 @@ export interface Relief {
   ridge: number
   transmission: number
   ribs: number
+  reliefStrength?: number
+  marks?: readonly { start: number; end: number; from: number; to: number; width: number; gain: number }[]
   /** Light azimuth and elevation in degrees, in canvas coordinates. */
   light: Pair
 }
@@ -16,6 +18,29 @@ const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(x, b))
 
 /** Orthographic local illumination. Shape silhouettes still belong to the geometry solver. */
 export function prepareRelief(s: Relief) {
+  const strength = s.reliefStrength === undefined ? 1 : s.reliefStrength
+  const marks = s.marks === undefined ? [] : s.marks
+  if (
+    !Number.isFinite(strength) ||
+    strength < 0 ||
+    strength > 1 ||
+    !Array.isArray(marks) ||
+    marks.length > 8 ||
+    marks.some(
+      (m) =>
+        !m ||
+        ![m.start, m.end, m.from, m.to, m.width, m.gain].every(Number.isFinite) ||
+        m.start < 0 ||
+        m.start >= m.end ||
+        m.end > 1 ||
+        Math.abs(m.from) > 1 ||
+        Math.abs(m.to) > 1 ||
+        m.width <= 0 ||
+        m.width > 1 ||
+        Math.abs(m.gain) > 1
+    )
+  )
+    return null
   if (
     !Array.isArray(s.root) ||
     !Array.isArray(s.direction) ||
@@ -85,8 +110,19 @@ export function prepareRelief(s: Relief) {
     const light = (-slopeAlong * lAlong - slopeAcross * lAcross + lz) * inv
     const glaze = Math.max(0, (light + inv) * 0.5) ** 13
     const edge = v ** 6
+    // 在局部坐标中叠加有限宽的纹带。颜色可变化，覆盖和深度保持不变。
+    let gain = 0
+    for (const mark of marks) {
+      const t = (u - mark.start) / (mark.end - mark.start)
+      if (t <= 0 || t >= 1) continue
+      const d = (v - (mark.from + (mark.to - mark.from) * t)) / mark.width
+      if (Math.abs(d) >= 1) continue
+      const fade = Math.min(1, 6 * t, 6 * (1 - t))
+      gain += mark.gain * (1 - d * d) ** 2 * fade * fade * (3 - 2 * fade)
+    }
+    const lit = clamp(0.28 + 0.92 * Math.max(0, light) + 0.29 * glaze - 0.12 * edge + 0.065 * bands, 0, 1.45)
     return {
-      shade: clamp(0.28 + 0.92 * Math.max(0, light) + 0.29 * glaze - 0.12 * edge + 0.065 * bands, 0, 1.45),
+      shade: clamp(1 - strength + strength * lit + gain, 0, 2),
       transmit: clamp(s.transmission * (0.12 + 0.48 * edge + 0.33 * (1 - Math.max(light, 0))), 0, 0.8)
     }
   }

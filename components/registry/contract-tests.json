@@ -338,8 +338,8 @@
         "subject": "slots2",
         "contentDigest": "b2a26af58f2d58015c3c945f70f2761a1f7da617301bc1cce86bd3b7dc2c7ae7",
         "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
-        "sceneDigest": "d97f779ee2cf57d2aff125722aa2205c2b85c8e846bcce49ab2bc3fafed5d98c",
-        "pixelDigest": "d97f779ee2cf57d2aff125722aa2205c2b85c8e846bcce49ab2bc3fafed5d98c",
+        "sceneDigest": "35b38453de0c7fe7cc2fa9ccef4351fba960cb00761e89d1079540de19c5b6ea",
+        "pixelDigest": "35b38453de0c7fe7cc2fa9ccef4351fba960cb00761e89d1079540de19c5b6ea",
         "moduleDigest": "312212a62d354270bf27e9967970166f97437c9fd7cbd2201be863d6d4d78866",
         "passed": true,
         "verdicts": [
@@ -355,8 +355,8 @@
         "subject": "slots2",
         "contentDigest": "b2a26af58f2d58015c3c945f70f2761a1f7da617301bc1cce86bd3b7dc2c7ae7",
         "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
-        "sceneDigest": "4c4f2e46ee9c04fc74b6d2bb9bf95c34d4da1860025a4b4e5b2cd63d7f01ded4",
-        "pixelDigest": "4c4f2e46ee9c04fc74b6d2bb9bf95c34d4da1860025a4b4e5b2cd63d7f01ded4",
+        "sceneDigest": "f11a75ea973895916eda69ccd53873fe864ab8f92cd1780c664e3224f57a15c9",
+        "pixelDigest": "f11a75ea973895916eda69ccd53873fe864ab8f92cd1780c664e3224f57a15c9",
         "moduleDigest": "312212a62d354270bf27e9967970166f97437c9fd7cbd2201be863d6d4d78866",
         "passed": true,
         "verdicts": [

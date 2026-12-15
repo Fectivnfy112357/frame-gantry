@@ -1230,7 +1230,7 @@
       "field": "slots",
       "result": "同一局部部件按指定规律生成有方向的实例；随每个实例计算闭合轮廓、表面带和稳定身份。",
       "phase": "mount",
-      "constraints": "尺寸按画幅短边归一化；宽度剖面用 2–8 个正数描述。支持平面部件或共用承托面的命名部件组；共享模式统一正交投影和样本深度，支持局部浮雕与软透射，不推断照片、真实光照或生长。",
+      "constraints": "尺寸按画幅短边归一化。profile 接收 2–8 个半宽或半宽对。ring 可用 sweepAngle 留出开口，progression 插值相对长度、宽度和偏转。relief 支持 reliefStrength 和沿截面变化的 marks。surfaceGroups 内用 attach {group, at, across, repeat, until} 沿前组逐件附着并继承根部深度。共享曲面统一投影与样本深度，不推断照片或生长。",
       "resources": [
         "requiresPixi",
         "requiresWebGL"
@@ -1345,6 +1345,21 @@
           ]
         },
         {
+          "name": "sweepAngle",
+          "type": "number",
+          "required": false,
+          "range": [
+            0.001,
+            360
+          ]
+        },
+        {
+          "name": "progression",
+          "type": "series",
+          "required": false,
+          "maxItems": 8
+        },
+        {
           "name": "startAngle",
           "type": "number",
           "required": false,
@@ -1425,6 +1440,21 @@
             -0.65,
             0.65
           ]
+        },
+        {
+          "name": "reliefStrength",
+          "type": "number",
+          "required": false,
+          "range": [
+            0,
+            1
+          ]
+        },
+        {
+          "name": "marks",
+          "type": "series",
+          "required": false,
+          "maxItems": 8
         },
         {
           "name": "curl",

@@ -1,5 +1,6 @@
 import { balancePhases, balanceFootprints } from './part-spacing.ts'
-import { ribbonStations, roundRibbonEnd } from './part-cross-sections.ts'
+import { partProgression, partMarks } from './part-progression.ts'
+import { ribbonStations, roundRibbonEnd, smoothProfile } from './part-cross-sections.ts'
 import { rngStream } from '@framegantry/det'
 import { contactSources } from './part-occlusion.ts'
 import { fail } from '../errors.ts'
@@ -8,7 +9,7 @@ import type { Pt } from '../types.ts'
 
 const TAU = Math.PI * 2
 const GOLDEN_ANGLE = 137.50776405003785
-const MAX_INSTANCES = 384
+export const MAX_INSTANCES = 384
 
 export const partPatternCapability = {
   name: 'drawing.part-pattern',
@@ -17,7 +18,7 @@ export const partPatternCapability = {
   result: '同一局部部件按指定规律生成有方向的实例；随每个实例计算闭合轮廓、表面带和稳定身份。',
   phase: 'mount',
   constraints:
-    '尺寸按画幅短边归一化；宽度剖面用 2–8 个正数描述。支持平面部件或共用承托面的命名部件组；共享模式统一正交投影和样本深度，支持局部浮雕与软透射，不推断照片、真实光照或生长。',
+    '尺寸按画幅短边归一化。profile 接收 2–8 个半宽或半宽对。ring 可用 sweepAngle 留出开口，progression 插值相对长度、宽度和偏转。relief 支持 reliefStrength 和沿截面变化的 marks。surfaceGroups 内用 attach {group, at, across, repeat, until} 沿前组逐件附着并继承根部深度。共享曲面统一投影与样本深度，不推断照片或生长。',
   resources: ['requiresPixi', 'requiresWebGL'],
   level: 'mount-only'
 } as const
@@ -36,6 +37,8 @@ export interface PartInstance {
     ridge: number
     transmission: number
     ribs: number
+    reliefStrength?: number
+    marks?: ReturnType<typeof partMarks>
     light: [number, number]
   }
   contours: Array<{
@@ -52,31 +55,43 @@ export function solvePartPattern(
   slots: Readonly<Record<string, unknown>>,
   viewport: { width: number; height: number; seed?: number }
 ): PartInstance[] {
-  const reject = (slot: string, reason: string): never => fail('E_AUTHORING_PART_PATTERN', '/slots/' + slot, reason)
-  for (const field of ['surfaceTilt', 'surfaceCrown', 'surfaceRings', 'surfaceContact'])
+  return solvePatternAt(slots, viewport, '/slots')
+}
+
+export function solvePatternAt(
+  slots: Readonly<Record<string, unknown>>,
+  viewport: { width: number; height: number; seed?: number },
+  path: string,
+  anchors?: readonly { root: Pt; angle: number; progress: number }[]
+): PartInstance[] {
+  const reject = (slot: string, reason: string): never => fail('E_AUTHORING_PART_PATTERN', path + '/' + slot, reason)
+  for (const field of ['surfaceTilt', 'surfaceCrown', 'surfaceRings', 'surfaceContact', 'attach'])
     if (slots[field] !== undefined) reject(field, 'named surfaceGroups are required')
   const get = (name: string, fallback: number, min: number, max: number) => {
-    const value = slots[name] ?? fallback
+    const value = slots[name] === undefined ? fallback : slots[name]
     if (typeof value !== 'number' || !Number.isFinite(value) || value < min || value > max)
       return reject(name, 'expected a finite number between ' + min + ' and ' + max)
     return value
   }
-  const count = get('count', 12, 1, MAX_INSTANCES)
+  const count = anchors?.length ?? get('count', 12, 1, MAX_INSTANCES)
   if (!Number.isInteger(count)) reject('count', 'expected an integer')
   const distribution = slots.distribution ?? 'ring'
   if (distribution !== 'ring' && distribution !== 'spiral') reject('distribution', 'expected ring or spiral')
   const orientation = slots.orientation ?? 'radial'
   if (orientation !== 'radial' && orientation !== 'tangent' && orientation !== 'fixed')
     reject('orientation', 'expected radial, tangent or fixed')
-  const profileRaw = slots.profile ?? [0.12, 0.35, 0.1]
-  if (
-    !Array.isArray(profileRaw) ||
-    profileRaw.length < 2 ||
-    profileRaw.length > 8 ||
-    profileRaw.some((v) => typeof v !== 'number' || !Number.isFinite(v) || v <= 0 || v > 1)
-  )
-    reject('profile', 'expected 2–8 positive finite relative half-width samples, at most 1')
-  const profile = profileRaw as number[]
+  const profileRaw = slots.profile === undefined ? [0.12, 0.35, 0.1] : slots.profile
+  if (!Array.isArray(profileRaw) || profileRaw.length < 2 || profileRaw.length > 8)
+    return reject('profile', 'expected 2–8 half-width samples')
+  const paired = Array.isArray(profileRaw[0])
+  const validWidth = (n: unknown): n is number => typeof n === 'number' && n > 0 && n <= 1
+  const profile = profileRaw.map((value): [number, number] => {
+    if (!paired && validWidth(value)) return [value, value]
+    if (paired && Array.isArray(value) && value.length === 2 && validWidth(value[0]) && validWidth(value[1]))
+      return [value[0], value[1]]
+    return reject('profile', 'expected uniform numbers or pairs of half-widths in (0,1]')
+  })
+  if (paired && slots.profileBias !== undefined) reject('profileBias', 'paired widths already specify each side')
   const profileBias = get('profileBias', 0, -0.65, 0.65)
   const { width, height } = viewport
   if (![width, height].every((n) => Number.isFinite(n) && n > 0))
@@ -91,9 +106,22 @@ export function solvePartPattern(
   const rotation = (get('partTurn', 0, -180, 180) * TAU) / 360
   if (distribution === 'ring' && slots.stepAngle !== undefined)
     reject('stepAngle', 'stepAngle is only supported for spiral distribution')
-  const step = distribution === 'ring' ? TAU / count : (get('stepAngle', GOLDEN_ANGLE, 0.001, 360) * TAU) / 360
+  if (distribution === 'spiral') {
+    for (const field of ['sweepAngle', 'progression'])
+      if (slots[field] !== undefined) reject(field, 'only supported for ring distribution')
+  }
+  const sweep = get('sweepAngle', 360, 0.001, 360)
+  const open = sweep < 360
+  const progression = partProgression(slots.progression, !open && !anchors, reject)
+  const step =
+    distribution === 'ring' ? ((sweep / 360) * TAU) / count : (get('stepAngle', GOLDEN_ANGLE, 0.001, 360) * TAU) / 360
   const finish = slots.finish ?? 'flat'
   if (finish !== 'flat' && finish !== 'relief') reject('finish', 'expected flat or relief')
+  if (finish !== 'relief') {
+    for (const key of ['marks', 'reliefStrength']) if (slots[key] !== undefined) reject(key, 'requires relief finish')
+  }
+  const marks = partMarks(slots.marks, reject)
+  const reliefStrength = get('reliefStrength', 1, 0, 1)
   const curl = get('curl', 0, -1, 1)
   const ridge = get('ridge', 0.4, 0, 1)
   const transmission = get('transmission', 0, 0, 1)
@@ -135,18 +163,9 @@ export function solvePartPattern(
     {
       id: 'profile',
       through: ['root', 'mid', 'tip'],
-      widths: (finish === 'flat' && !profileBias
-        ? profile
-        : Array.from({ length: 25 }, (_, j) => {
-            const at = (j / 24) * (profile.length - 1)
-            const i = Math.min(Math.floor(at), profile.length - 2)
-            const t = at - i
-            const smooth = t * t * (3 - 2 * t)
-            return profile[i]! + (profile[i + 1]! - profile[i]!) * smooth
-          })
-      ).map((x, i, all) => {
+      widths: (finish === 'flat' && !profileBias ? profile : smoothProfile(profile)).map(([left, right], i, all) => {
         const bias = profileBias * Math.sin((Math.PI * i) / (all.length - 1)) ** 2
-        return [x * widthScale * (1 + bias), x * widthScale * (1 - bias)]
+        return [left * widthScale * (1 + bias), right * widthScale * (1 - bias)]
       }),
       bend: 0.5
     }
@@ -181,25 +200,32 @@ export function solvePartPattern(
         : radius
     const progress = radius > inner ? (fromCenter - inner) / (radius - inner) : 0
     const scale = 1 + progress * (outerScale - 1)
-    const sx = (1 + 0.23 * d(0)) * scale,
-      sy = (1 + 0.25 * d(1)) * scale
-    const positionAngle = azimuth + i * step + d(2) * Math.min(step, 1) * 0.51
+    const shape = progression(anchors?.[i]?.progress ?? (open ? (count === 1 ? 0.5 : i / (count - 1)) : i / count))
+    const sx = (1 + 0.23 * d(0)) * scale * shape.length,
+      sy = (1 + 0.25 * d(1)) * scale * shape.width
+    // 弧段按单元中心布根，最外侧根即使有扰动也不能越过开口。
+    const positionAngle = azimuth + (i + (open ? 0.5 : 0)) * step + d(2) * Math.min(step, 1) * (open ? 0.49 : 0.51)
     // Equal area per radial band; the angle increment and density are caller-controlled, not a species rule.
     const r = inner
       ? Math.max(inner, Math.min(radius, fromCenter + (fromCenter - inner) * 0.12 * d(3)))
       : fromCenter * (1 + 0.12 * d(3))
-    return { id, d, r, sx, sy, phase: positionAngle }
+    return { id, d, r, sx, sy, phase: positionAngle, turn: (shape.turn * Math.PI) / 180 }
   })
   const heading = (p: (typeof positions)[number], phase: number) =>
     (orientation === 'fixed' ? azimuth : phase + (orientation === 'tangent' ? Math.PI / 2 : 0)) +
     rotation +
+    p.turn +
     0.28 * p.d(4)
   if (spacing === 'balance') balancePhases(positions, aspect)
   if (spacing === 'footprint') balanceFootprints(positions, aspect, sections, heading)
-  const parts = positions.map((point): PartInstance => {
+  const parts = positions.map((point, i): PartInstance => {
     const { id, d, r, sx, sy, phase: positionAngle } = point
-    const root = { x: origin.x + Math.cos(positionAngle) * r, y: origin.y + Math.sin(positionAngle) * r * aspect }
-    const angle = heading(point, positionAngle)
+    const anchor = anchors?.[i]
+    const root = anchor?.root ?? {
+      x: origin.x + Math.cos(positionAngle) * r,
+      y: origin.y + Math.sin(positionAngle) * r * aspect
+    }
+    const angle = heading(point, anchor?.angle ?? positionAngle)
     const c = Math.cos(angle),
       s = Math.sin(angle)
     return {
@@ -218,6 +244,8 @@ export function solvePartPattern(
               ridge,
               transmission,
               ribs,
+              reliefStrength,
+              marks,
               light
             }
           }
