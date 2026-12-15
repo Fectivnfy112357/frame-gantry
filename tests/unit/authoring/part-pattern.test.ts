@@ -219,3 +219,32 @@ test('oriented footprint reduces overlap in dense spiral paddles rather than shr
     )
   )
 })
+
+test('lateral profile bias shifts midsection without changing total width or root and tip', () => {
+  const doc = {
+    count: 1,
+    radius: 0,
+    width: 0.12,
+    length: 0.27,
+    orientation: 'fixed',
+    finish: 'relief',
+    profile: [0.35, 0.65, 0.35]
+  }
+  const flat = solvePartPattern(doc, viewport)[0]!,
+    a = solvePartPattern({ ...doc, profileBias: 0.6 }, viewport)[0]!,
+    b = solvePartPattern({ ...doc, profileBias: -0.6 }, viewport)[0]!
+  assert.deepEqual(a.root, flat.root)
+  assert.deepEqual(b.root, flat.root)
+  assert.equal(a.relief!.length, flat.relief!.length)
+  for (const [i, [x, y, w]] of flat.relief!.sections.entries()) {
+    const pa = a.relief!.sections[i]!,
+      pb = b.relief!.sections[i]!
+    assert.ok(Math.abs(pa[0] - x) < 1e-9 && Math.abs(pa[2] - w) < 1e-9)
+    assert.ok(Math.abs(pa[1] + pb[1] - 2 * y) < 1e-9)
+  }
+  const mid = Math.floor(flat.relief!.sections.length / 2)
+  assert.ok(Math.abs(a.relief!.sections[mid]![1] - flat.relief!.sections[mid]![1]) > 4)
+  assert.equal(a.relief!.sections[0]![1], 0)
+  assert.ok(Math.abs(a.relief!.sections.at(-1)![1]) < 1e-9)
+  assert.throws(() => solvePartPattern({ ...doc, profileBias: 1 }, viewport), { path: '/slots/profileBias' })
+})

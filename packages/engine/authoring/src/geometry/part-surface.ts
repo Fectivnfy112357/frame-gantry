@@ -20,6 +20,7 @@ const patternFields = new Set([
   'distribution',
   'orientation',
   'profile',
+  'profileBias',
   'curl',
   'ridge',
   'transmission',

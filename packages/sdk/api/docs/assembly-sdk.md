@@ -211,6 +211,7 @@ Pixi 使用 `await opts.pixi.vectorLayer(spec)`，three 使用 `await opts.vecto
 通过 `describe('drawing.part-pattern').domains[0]` 找到随包的 `atom.part-pattern` 清单与装配示例。
 该组件接收画幅位置、长度、宽度、弯曲和宽度剖面，无需提供轮廓点。
 `profile` 用根部到末端的 2–8 个正数指定相对半宽，各值不超过 1；长度、宽度与半径以画幅短边为单位。
+`profileBias`（−0.65 到 0.65）保持各截面的总宽和两端的配置，只在中段重新分配左右半宽；可用正负值形成镜向非对称轮廓。
 `count` 是整数；`distribution` 可选 `ring`（等角环形）或 `spiral`（沿半径扩展，可指定 `stepAngle`）。
 `orientation` 决定各部件沿半径、切线或固定方向排列。`band` 控制轮廓内表面带的比例。
 该组件在挂载时准备几何（目录中的 `mount-only`），无需给装配节点声明 `solve` 等级。

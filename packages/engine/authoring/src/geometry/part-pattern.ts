@@ -77,6 +77,7 @@ export function solvePartPattern(
   )
     reject('profile', 'expected 2–8 positive finite relative half-width samples, at most 1')
   const profile = profileRaw as number[]
+  const profileBias = get('profileBias', 0, -0.65, 0.65)
   const { width, height } = viewport
   if (![width, height].every((n) => Number.isFinite(n) && n > 0))
     fail('E_AUTHORING_PART_PATTERN', '/viewport', 'expected positive dimensions')
@@ -134,7 +135,7 @@ export function solvePartPattern(
     {
       id: 'profile',
       through: ['root', 'mid', 'tip'],
-      widths: (finish === 'flat'
+      widths: (finish === 'flat' && !profileBias
         ? profile
         : Array.from({ length: 25 }, (_, j) => {
             const at = (j / 24) * (profile.length - 1)
@@ -143,7 +144,10 @@ export function solvePartPattern(
             const smooth = t * t * (3 - 2 * t)
             return profile[i]! + (profile[i + 1]! - profile[i]!) * smooth
           })
-      ).map((x) => [x * widthScale, x * widthScale]),
+      ).map((x, i, all) => {
+        const bias = profileBias * Math.sin((Math.PI * i) / (all.length - 1)) ** 2
+        return [x * widthScale * (1 + bias), x * widthScale * (1 - bias)]
+      }),
       bend: 0.5
     }
   ]

@@ -126,6 +126,12 @@
       "maxItems": 8
     },
     {
+      "name": "profileBias",
+      "type": "number",
+      "required": false,
+      "range": [-0.65, 0.65]
+    },
+    {
       "name": "curl",
       "type": "number",
       "required": false,
