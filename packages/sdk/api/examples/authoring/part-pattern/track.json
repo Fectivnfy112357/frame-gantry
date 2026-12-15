@@ -1,0 +1,183 @@
+{
+  "assemblyVersion": "qpa/1.1.0",
+  "composition": {
+    "id": "track",
+    "width": 474,
+    "height": 316,
+    "fps": 24,
+    "durationFrames": 1,
+    "seed": 122
+  },
+  "theme": {
+    "base": "dark-grid",
+    "overrides": {
+      "color.surface": "#282237",
+      "color.muted": "#96542d",
+      "color.accent": "#e2e9e5",
+      "color.warning": "#f8bc60",
+      "color.success": "#446878"
+    }
+  },
+  "components": [
+    {
+      "path": "track",
+      "stage": "pixi",
+      "component": {
+        "id": "atom.part-pattern",
+        "version": "1.0.0"
+      },
+      "slots": {
+        "centerX": 0.2,
+        "centerY": 0.5,
+        "lightAngle": -45,
+        "lightAltitude": 49,
+        "surfaceGroups": [
+          {
+            "id": "bed",
+            "length": 0.45,
+            "width": 0.089,
+            "material": "neutral",
+            "finish": "relief",
+            "count": 1,
+            "radius": 0,
+            "profile": [
+              0.5,
+              0.5
+            ],
+            "spine": [
+              0,
+              0.06,
+              -0.185,
+              0.145,
+              -0.11,
+              0.016
+            ],
+            "progression": [
+              {
+                "length": 2
+              },
+              {
+                "length": 1
+              }
+            ],
+            "reliefStrength": 0.42,
+            "lift": 0,
+            "ridge": 0.29
+          },
+          {
+            "id": "ties",
+            "attach": {
+              "group": "bed",
+              "at": 0.025,
+              "repeat": 30,
+              "until": 0.975
+            },
+            "length": 0.061,
+            "width": 0.016,
+            "partTurn": 90,
+            "profile": [
+              0.5,
+              0.5
+            ],
+            "finish": "relief",
+            "material": "secondary",
+            "lift": 0.03,
+            "reliefStrength": 0.48
+          },
+          {
+            "id": "ties-other",
+            "attach": {
+              "group": "bed",
+              "at": 0.025,
+              "repeat": 30,
+              "until": 0.975
+            },
+            "length": 0.061,
+            "width": 0.016,
+            "partTurn": -90,
+            "profile": [
+              0.5,
+              0.5
+            ],
+            "finish": "relief",
+            "material": "secondary",
+            "lift": 0.03,
+            "reliefStrength": 0.48
+          },
+          {
+            "id": "rails",
+            "length": 0.45,
+            "width": 0.075,
+            "material": "positive",
+            "finish": "relief",
+            "count": 1,
+            "radius": 0,
+            "profile": [
+              0.5,
+              0.5
+            ],
+            "spine": [
+              0,
+              0.06,
+              -0.185,
+              0.145,
+              -0.11,
+              0.016
+            ],
+            "progression": [
+              {
+                "length": 2
+              },
+              {
+                "length": 1
+              }
+            ],
+            "reliefStrength": 0.42,
+            "lift": 0.06,
+            "ridge": 0.29,
+            "coats": [
+              {
+                "material": "neutral",
+                "across": [
+                  0,
+                  0.6,
+                  1,
+                  1,
+                  1,
+                  0.6,
+                  0
+                ]
+              },
+              {
+                "material": "primary",
+                "across": [
+                  0.12,
+                  1,
+                  0,
+                  0,
+                  0,
+                  0,
+                  1,
+                  0.12
+                ]
+              },
+              {
+                "material": "warning",
+                "across": [
+                  1,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  1
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

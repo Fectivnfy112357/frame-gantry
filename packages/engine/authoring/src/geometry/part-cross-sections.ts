@@ -56,11 +56,20 @@ export function sectionFrame(points: readonly [number, number][], rounded: boole
   }
   const p = sample(i, across),
     q = sample(i + 1, across)
-  const a = sample(i, 0),
-    b = sample(i + 1, 0)
+  // 根仍按真实折线定位。相邻区间共享节点切向，插值向量可跨过 ±π 的角度分界。
+  const tangent = (index: number) => {
+    const lo = Math.max(0, index - 1),
+      hi = Math.min(last, index + 1)
+    const a = sample(lo, 0),
+      b = sample(hi, 0)
+    return { x: (b.x - a.x) / (hi - lo), y: (b.y - a.y) / (hi - lo) }
+  }
+  const a = tangent(i),
+    b = tangent(i + 1)
+  const f = u - i
   return {
-    root: { x: p.x + (u - i) * (q.x - p.x), y: p.y + (u - i) * (q.y - p.y) },
-    angle: Math.atan2(b.y - a.y, b.x - a.x)
+    root: { x: p.x + f * (q.x - p.x), y: p.y + f * (q.y - p.y) },
+    angle: Math.atan2(a.y + f * (b.y - a.y), a.x + f * (b.x - a.x))
   }
 }
 

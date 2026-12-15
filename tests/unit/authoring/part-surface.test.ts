@@ -475,3 +475,36 @@ test('隐藏的弯轴把区域缩放传给附着位置，子组不能再声明�
     /coats/
   )
 })
+
+test('附着跨越弯轴的截面时朝向连续，根部仍贴住实际边缘', () => {
+  const axis = {
+    id: 'axis',
+    count: 1,
+    radius: 0,
+    length: 0.36,
+    width: 0.04,
+    profile: [0.5, 0.5],
+    spine: [0, 0.22, 0],
+    startAngle: 179,
+    cap: 'round'
+  }
+  const solve = (at: number) =>
+    solvePartSurface(
+      {
+        surfaceGroups: [axis, { id: 'tab', attach: { group: 'axis', at, across: 1 }, length: 0.08, finish: 'relief' }]
+      },
+      viewport
+    )
+  const [parent, child] = solve(0.5)
+  const [x, y] = parent!.contours[0]!.points[16]!
+  close(child!.root.x, x)
+  close(child!.root.y, y)
+  const [dx, dy] = child!.relief!.direction
+  close(dx, Math.cos((179 * Math.PI) / 180))
+  close(dy, Math.sin((179 * Math.PI) / 180))
+  for (const t of [0.25, 0.5, 0.75]) {
+    const [ax, ay] = solve(t - 1e-7)[1]!.relief!.direction
+    const [bx, by] = solve(t + 1e-7)[1]!.relief!.direction
+    assert.ok(Math.hypot(ax - bx, ay - by) < 1e-5)
+  }
+})
