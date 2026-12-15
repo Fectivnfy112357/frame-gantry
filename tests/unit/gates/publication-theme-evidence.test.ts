@@ -106,18 +106,19 @@ const TOKENS = {
 
 /**
  * 库真实消费、而这张手写表没有的令牌族：raster.*（起 5 个栅格原子）、
- * material.* 的可选档（clearcoat/transmission/ior/emissive）、post.dof.*（景深三项）。
+ * material.* 的可选档（clearcoat/transmission/ior/emissive）、post.dof.*（景深三项），以及部件图案的成功色和警告色。
  * 从主题读**键**而不是在这里再抄一份值：抄一份就多一个会漂移的副本，
  * 主题删/改令牌时这里会因为「表里没有」让 GR-G29-01 误红。判据本身不变（仍判未登记字面量）。
  */
 const THEME_EXTRA_PREFIXES = ['raster.', 'material.', 'post.dof.', 'line.']
+const THEME_PART_COLORS = new Set(['color.success', 'color.warning'])
 const THEME_EXTRA_KEYS = Object.keys(
   (
     JSON.parse(readFileSync(join(root, 'components/themes/dark-grid/theme.json'), 'utf8')) as {
       semantic: Record<string, string>
     }
   ).semantic
-).filter((k) => THEME_EXTRA_PREFIXES.some((p) => k.startsWith(p)))
+).filter((k) => THEME_EXTRA_PREFIXES.some((p) => k.startsWith(p)) || THEME_PART_COLORS.has(k))
 const G29_TOKENS: Record<string, string> = { ...TOKENS }
 for (const k of THEME_EXTRA_KEYS) G29_TOKENS[k] = '#000000'
 
@@ -396,6 +397,19 @@ test('GR-G29-01 全库干净 → PUB-OK pass', () => {
   })
   assert.deepEqual(blocks(vs), [], JSON.stringify(vs))
   assert.ok(has(vs, 'G29/PUB-OK', 'pass'))
+})
+
+test('G29 用实际部件主题键；缺少已声明颜色时仍阻断', () => {
+  const c = mkCase('part-colors', {
+    manifest: manifestOf({ themeTokens: { consumes: ['color.success', 'color.warning'], optional: [] } }),
+    src: "export default { mount(_, ctx) { ctx.fill('color.success') } }"
+  })
+  assert.ok(has(run29({ root: c.dir }), 'G29/PUB-OK', 'pass'))
+  const tokens = { ...G29_TOKENS }
+  delete tokens['color.success']
+  const v = run29({ root: c.dir, artifact: { themeResolved: { id: 'dark-grid', tokens } } })
+  assert.ok(has(v, 'G29/PUB-THEME-LITERAL', 'block'))
+  assert.match(JSON.stringify(v), /LINT-THEME-005 color.success/)
 })
 
 test('GT-G29-01 库内字面色值 → PUB-THEME-LITERAL block', () => {
