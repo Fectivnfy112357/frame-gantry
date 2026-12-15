@@ -72,7 +72,9 @@ test('泳馆只提交可序列化的镜头配置，统一采样指尖事件、�
   })
   const groups: any[] = [],
     passes: any[] = []
+  const finalView = new T.PerspectiveCamera()
   const scene = sdk.bind(theme, {
+    readView: () => finalView,
     planarReflection: (spec: unknown) => passes.push(spec),
     shader: () => new T.ShaderMaterial()
   })
@@ -122,15 +124,23 @@ test('泳馆只提交可序列化的镜头配置，统一采样指尖事件、�
   assert.deepEqual(event, impact)
   assert.equal(impact.surfaceId, passes[0].id)
   const waves = passes[0].surface.material.uniforms.uImpacts.value as InstanceType<typeof T.Vector4>[]
+  let verifiedPoint = false
   for (const f of [Math.ceil(impact.seconds * 24), 0, Math.ceil(impact.seconds * 24)]) {
     component.drawAt({ el, clock: clockAt(f, 72) })
+    // 镜头只提出意图，宿主可锁定不同视图。投影不得读取组件的候选相机。
+    finalView.copy(o.camera, false)
+    finalView.position.x += 0.35
+    finalView.updateMatrixWorld(true)
     const projected = domain.read('hud', 'label', (60 + f) / 24)
     assert.ok(projected && 'seconds' in projected)
     // HUD 按全片秒读取，投影与同一角色的触水事件都以来源实例首帧为零点。
     assert.equal(projected.seconds, f / 24)
     const target = groups[0].entities.find((entity: { id: string }) => entity.id === 'jump').object
-    const expected = target.getWorldPosition(new T.Vector3()).project(o.camera)
+    const world = target.getWorldPosition(new T.Vector3())
+    const expected = world.clone().project(finalView)
     if (projected.point) {
+      verifiedPoint = true
+      assert.ok(Math.abs(expected.x - world.clone().project(o.camera).x) > 1e-6)
       assert.ok(Math.abs(projected.point[0] - (expected.x + 1) * 160) < 1e-6)
       assert.ok(Math.abs(projected.point[1] - (1 - expected.y) * 90) < 1e-6)
     }
@@ -139,4 +149,5 @@ test('泳馆只提交可序列化的镜头配置，统一采样指尖事件、�
       f > 0
     )
   }
+  assert.ok(verifiedPoint, '至少有一个样本可核验投影坐标')
 })
