@@ -1,6 +1,6 @@
 {
   "indexVersion": "1.0.0",
-  "generatedAt": "2026-12-14T02:17:16.408Z",
+  "generatedAt": "2026-12-15T03:20:52.409Z",
   "entries": [
     {
       "id": "atom.crt",
@@ -880,7 +880,7 @@
       "version": "1.0.0",
       "granularity": "shot",
       "modality": "three",
-      "manifestDigest": "8f9285339deda5ee179dc3317a91a163010a3c05f5c21bef05414cebbd33758f",
+      "manifestDigest": "347e895ac09cbefc655532006885c3933fca3f70f1c343a3b24ecb894c1bf263",
       "tokenSummary": [
         "color.surface",
         "color.text",
@@ -896,7 +896,7 @@
         "camera.fov",
         "type.family.body"
       ],
-      "assetBytes": 8611,
+      "assetBytes": 8610,
       "licenseSummary": {
         "redistributable": true,
         "kinds": [
@@ -1140,7 +1140,7 @@
       "version": "1.0.0",
       "granularity": "shot",
       "modality": "three",
-      "manifestDigest": "20f6be6b78191e47e2a6a28ba48266189ecf591b5f77065fad1d6847398f1183",
+      "manifestDigest": "d59d7412dece6a4d74e27e17bc3be454265a9263c47a116b9c398d2d123f2705",
       "tokenSummary": [
         "color.surface",
         "color.text",
@@ -1155,7 +1155,7 @@
         "light.shadow.softness",
         "camera.fov"
       ],
-      "assetBytes": 2321,
+      "assetBytes": 2320,
       "licenseSummary": {
         "redistributable": true,
         "kinds": [
@@ -1171,7 +1171,7 @@
       "version": "1.0.0",
       "granularity": "shot",
       "modality": "three",
-      "manifestDigest": "32ed5c385a514da838e9027cc91e92805a466e75a372687f2032f3cdd676ebb1",
+      "manifestDigest": "24c8e9c2716bc2b2bc63895808d822277802ee5e936eb917a98ff370b888547f",
       "tokenSummary": [
         "color.surface",
         "color.text",
@@ -1186,7 +1186,7 @@
         "light.shadow.softness",
         "camera.fov"
       ],
-      "assetBytes": 3715,
+      "assetBytes": 3714,
       "licenseSummary": {
         "redistributable": true,
         "kinds": [
