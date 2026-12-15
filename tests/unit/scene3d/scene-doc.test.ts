@@ -229,6 +229,30 @@ test('水面高光使用首个主光的方向和强度，缺少主光时跟随�
   assert.ok(Math.abs(Math.atan2(sky.uSun.value.x, sky.uSun.value.z) - (40 * Math.PI) / 180) < 1e-6)
 })
 
+test('宿主有效帧数决定相机路径端点，分数帧按线性路径采样，单帧保持起点', () => {
+  const camera = {
+    type: 'path',
+    points: [
+      [0, 1, 2],
+      [8, 5, 2]
+    ],
+    lookAt: [
+      [0, 0, 0],
+      [0, 8, 0]
+    ],
+    ease: 'linear'
+  }
+  const build = (validFrames: number) =>
+    sceneApi.build(sceneDoc({ camera }), {
+      models: { rock: ROCK },
+      clock: { fps: 24, projectSeconds: 1, instanceStartFrame: 24, localFrame: 0, validFrames }
+    }).camera
+  const path = build(5)
+  assert.deepEqual(path.poseAt(4), { position: [8, 5, 2], lookAt: [0, 8, 0] })
+  assert.deepEqual(path.poseAt(1.5), { position: [3, 2.5, 2], lookAt: [0, 3, 0] })
+  assert.deepEqual(build(1).poseAt(0.5), { position: [0, 1, 2], lookAt: [0, 0, 0] })
+})
+
 test('UT-SCENE-04 相机位姿是帧号的纯函数（含 path / handheld / fixed）', () => {
   const pathScene = sceneApi.build(sceneDoc(), { models: { rock: ROCK } })
   const p1 = pathScene.camera.poseAt(120)

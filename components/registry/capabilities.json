@@ -1,0 +1,1229 @@
+{
+  "assembly": {
+    "assemblyVersion": "qpa/1.1.0",
+    "solve": {
+      "L0": {
+        "forbidden": [
+          "errorBound",
+          "budgetMs"
+        ]
+      },
+      "L1": {
+        "required": [
+          "errorBound"
+        ],
+        "errorBound": {
+          "exclusiveMinimum": 0,
+          "maximum": 1
+        }
+      },
+      "L2": {
+        "required": [
+          "budgetMs"
+        ],
+        "budgetMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16,
+          "scope": "declaration"
+        }
+      }
+    }
+  },
+  "entries": [
+    {
+      "namespace": "draw",
+      "member": "shape",
+      "params": {
+        "type": "object",
+        "properties": {
+          "spec": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "spec"
+        ],
+        "additionalProperties": false
+      },
+      "defaults": {},
+      "returns": {
+        "type": "unknown",
+        "description": "shape spec → closed point list (rect/ellipse/polygon)"
+      },
+      "determinism": "Pure function: same explicit arguments produce the same result; no wall clock or cross-call state.",
+      "errors": [
+        "E_DRAW_SHAPE_SIZE",
+        "E_DRAW_SEGMENTS",
+        "E_DRAW_SIDES",
+        "E_DRAW_SHAPE_KIND"
+      ],
+      "since": "0.1.0",
+      "examples": [
+        "packages/sdk/api/examples/primitives/draw-basic"
+      ],
+      "summary": "shape spec → closed point list (rect/ellipse/polygon)"
+    },
+    {
+      "namespace": "draw",
+      "member": "gradient-at",
+      "params": {
+        "type": "object",
+        "properties": {
+          "stops": {
+            "type": "array"
+          },
+          "at": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "stops",
+          "at"
+        ],
+        "additionalProperties": false
+      },
+      "defaults": {},
+      "returns": {
+        "type": "unknown",
+        "description": "gradient stops → rgba at t∈[0,1]"
+      },
+      "determinism": "Pure function: same explicit arguments produce the same result; no wall clock or cross-call state.",
+      "errors": [
+        "E_DRAW_GRADIENT_STOPS",
+        "E_DRAW_GRADIENT_AT",
+        "E_DRAW_COLOR"
+      ],
+      "since": "0.1.0",
+      "examples": [
+        "packages/sdk/api/examples/primitives/draw-basic"
+      ],
+      "summary": "gradient stops → rgba at t∈[0,1]"
+    },
+    {
+      "namespace": "draw",
+      "member": "gradient-css",
+      "params": {
+        "type": "object",
+        "properties": {
+          "angleDeg": {
+            "type": "number"
+          },
+          "stops": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "angleDeg",
+          "stops"
+        ],
+        "additionalProperties": false
+      },
+      "defaults": {},
+      "returns": {
+        "type": "unknown",
+        "description": "angle + stops → css linear-gradient string"
+      },
+      "determinism": "Pure function: same explicit arguments produce the same result; no wall clock or cross-call state.",
+      "errors": [
+        "E_DRAW_GRADIENT_STOPS",
+        "E_DRAW_ANGLE",
+        "E_DRAW_COLOR"
+      ],
+      "since": "0.1.0",
+      "examples": [
+        "packages/sdk/api/examples/primitives/draw-basic"
+      ],
+      "summary": "angle + stops → css linear-gradient string"
+    },
+    {
+      "namespace": "draw",
+      "member": "color",
+      "params": {
+        "type": "object",
+        "properties": {
+          "input": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "input"
+        ],
+        "additionalProperties": false
+      },
+      "defaults": {},
+      "returns": {
+        "type": "unknown",
+        "description": "#rgb/#rrggbb/#rrggbbaa → {r,g,b,a}"
+      },
+      "determinism": "Pure function: same explicit arguments produce the same result; no wall clock or cross-call state.",
+      "errors": [
+        "E_DRAW_COLOR"
+      ],
+      "since": "0.1.0",
+      "examples": [
+        "packages/sdk/api/examples/primitives/draw-basic"
+      ],
+      "summary": "#rgb/#rrggbb/#rrggbbaa → {r,g,b,a}"
+    },
+    {
+      "namespace": "draw",
+      "member": "blend",
+      "params": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "defaults": {},
+      "returns": {
+        "type": "unknown",
+        "description": "closed blend-mode enum lookup"
+      },
+      "determinism": "Pure function: same explicit arguments produce the same result; no wall clock or cross-call state.",
+      "errors": [
+        "E_DRAW_BLEND"
+      ],
+      "since": "0.1.0",
+      "examples": [
+        "packages/sdk/api/examples/primitives/draw-basic"
+      ],
+      "summary": "closed blend-mode enum lookup"
+    },
+    {
+      "namespace": "draw",
+      "member": "transform",
+      "params": {
+        "type": "object",
+        "properties": {
+          "spec": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              },
+              "scale": {
+                "type": "number"
+              },
+              "rotation": {
+                "type": "number"
+              },
+              "originX": {
+                "type": "number"
+              },
+              "originY": {
+                "type": "number"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "spec"
+        ],
+        "additionalProperties": false
+      },
+      "defaults": {
+        "spec": {
+          "x": 0,
+          "y": 0,
+          "scale": 1,
+          "rotation": 0,
+          "originX": 0,
+          "originY": 0
+        }
+      },
+      "returns": {
+        "type": "unknown",
+        "description": "trs spec → affine matrix + css transform"
+      },
+      "determinism": "Pure function: same explicit arguments produce the same result; no wall clock or cross-call state.",
+      "errors": [
+        "E_DRAW_TRANSFORM",
+        "E_DRAW_SCALE"
+      ],
+      "since": "0.1.0",
+      "examples": [
+        "packages/sdk/api/examples/primitives/draw-basic"
+      ],
+      "summary": "trs spec → affine matrix + css transform"
+    },
+    {
+      "namespace": "draw",
+      "member": "type-lines",
+      "params": {
+        "type": "object",
+        "properties": {
+          "spec": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "spec"
+        ],
+        "additionalProperties": false
+      },
+      "defaults": {},
+      "returns": {
+        "type": "unknown",
+        "description": "deterministic line breaking; overflow throws"
+      },
+      "determinism": "Pure function: same explicit arguments produce the same result; no wall clock or cross-call state.",
+      "errors": [
+        "E_DRAW_TEXT",
+        "E_DRAW_TEXT_WIDTH",
+        "E_DRAW_TEXT_OVERFLOW"
+      ],
+      "since": "0.1.0",
+      "examples": [
+        "packages/sdk/api/examples/primitives/draw-basic"
+      ],
+      "summary": "deterministic line breaking; overflow throws"
+    },
+    {
+      "namespace": "composite",
+      "member": "camera",
+      "params": {
+        "type": "object",
+        "properties": {
+          "spec": {
+            "type": "object",
+            "properties": {
+              "move": {
+                "type": "string"
+              },
+              "progress": {
+                "type": "number"
+              },
+              "amount": {
+                "type": "number"
+              },
+              "seed": {
+                "type": "number"
+              },
+              "intensity": {
+                "type": "number"
+              },
+              "frame": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "move",
+              "progress"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "spec"
+        ],
+        "additionalProperties": false
+      },
+      "defaults": {
+        "spec": {
+          "seed": 0,
+          "intensity": 1
+        }
+      },
+      "returns": {
+        "type": "unknown",
+        "description": "progress → camera transform (push/pull/pan/tilt/roll/shake)"
+      },
+      "determinism": "Pure function: same explicit arguments produce the same result; no wall clock or cross-call state.",
+      "errors": [
+        "E_COMPOSITE_PROGRESS",
+        "E_COMPOSITE_MOVE",
+        "E_COMPOSITE_AMOUNT",
+        "E_COMPOSITE_FRAME",
+        "E_COMPOSITE_INTENSITY"
+      ],
+      "since": "0.1.0",
+      "examples": [
+        "packages/sdk/api/examples/primitives/composite-basic"
+      ],
+      "summary": "progress → camera transform (push/pull/pan/tilt/roll/shake)"
+    },
+    {
+      "namespace": "composite",
+      "member": "parallax",
+      "params": {
+        "type": "object",
+        "properties": {
+          "layers": {
+            "type": "array"
+          },
+          "scroll": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "layers",
+          "scroll"
+        ],
+        "additionalProperties": false
+      },
+      "defaults": {},
+      "returns": {
+        "type": "unknown",
+        "description": "layer factors + scroll → per-layer offsets"
+      },
+      "determinism": "Pure function: same explicit arguments produce the same result; no wall clock or cross-call state.",
+      "errors": [
+        "E_COMPOSITE_SCROLL",
+        "E_COMPOSITE_LAYERS",
+        "E_COMPOSITE_FACTOR"
+      ],
+      "since": "0.1.0",
+      "examples": [
+        "packages/sdk/api/examples/primitives/composite-basic"
+      ],
+      "summary": "layer factors + scroll → per-layer offsets"
+    },
+    {
+      "namespace": "composite",
+      "member": "transition",
+      "params": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "progress": {
+            "type": "number"
+          },
+          "rect": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "kind",
+          "progress"
+        ],
+        "additionalProperties": false
+      },
+      "defaults": {
+        "rect": {
+          "width": 0,
+          "height": 0
+        }
+      },
+      "returns": {
+        "type": "unknown",
+        "description": "transition kind + progress → alphas/reveal"
+      },
+      "determinism": "Pure function: same explicit arguments produce the same result; no wall clock or cross-call state.",
+      "errors": [
+        "E_COMPOSITE_TRANSITION",
+        "E_COMPOSITE_PROGRESS"
+      ],
+      "since": "0.1.0",
+      "examples": [
+        "packages/sdk/api/examples/primitives/composite-basic"
+      ],
+      "summary": "transition kind + progress → alphas/reveal"
+    },
+    {
+      "namespace": "composite",
+      "member": "reveal",
+      "params": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "progress": {
+            "type": "number"
+          },
+          "rect": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "kind",
+          "progress",
+          "rect"
+        ],
+        "additionalProperties": false
+      },
+      "defaults": {},
+      "returns": {
+        "type": "unknown",
+        "description": "reveal kind + progress → clip rect/radius"
+      },
+      "determinism": "Pure function: same explicit arguments produce the same result; no wall clock or cross-call state.",
+      "errors": [
+        "E_COMPOSITE_REVEAL",
+        "E_COMPOSITE_PROGRESS",
+        "E_COMPOSITE_RECT"
+      ],
+      "since": "0.1.0",
+      "examples": [
+        "packages/sdk/api/examples/primitives/composite-basic"
+      ],
+      "summary": "reveal kind + progress → clip rect/radius"
+    },
+    {
+      "namespace": "audio",
+      "member": "beat-grid",
+      "params": {
+        "type": "object",
+        "properties": {
+          "spec": {
+            "type": "object",
+            "properties": {
+              "bpm": {
+                "type": "number"
+              },
+              "fps": {
+                "type": "number"
+              },
+              "offsetFrames": {
+                "type": "integer"
+              },
+              "durationFrames": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "bpm",
+              "fps"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "spec"
+        ],
+        "additionalProperties": false
+      },
+      "defaults": {
+        "spec": {
+          "offsetFrames": 0
+        }
+      },
+      "returns": {
+        "type": "unknown",
+        "description": "bpm/fps → frame-aligned beat grid"
+      },
+      "determinism": "Pure function: same explicit arguments produce the same result; no wall clock or cross-call state.",
+      "errors": [
+        "E_AUDIO_BPM",
+        "E_AUDIO_FPS",
+        "E_AUDIO_OFFSET",
+        "E_AUDIO_DURATION",
+        "E_AUDIO_GRID"
+      ],
+      "since": "0.1.0",
+      "examples": [
+        "packages/sdk/api/examples/primitives/audio-basic"
+      ],
+      "summary": "bpm/fps → frame-aligned beat grid"
+    },
+    {
+      "namespace": "audio",
+      "member": "cue-frame",
+      "params": {
+        "type": "object",
+        "properties": {
+          "seconds": {
+            "type": "number"
+          },
+          "fps": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "seconds",
+          "fps"
+        ],
+        "additionalProperties": false
+      },
+      "defaults": {},
+      "returns": {
+        "type": "unknown",
+        "description": "seconds → integer frame"
+      },
+      "determinism": "Pure function: same explicit arguments produce the same result; no wall clock or cross-call state.",
+      "errors": [
+        "E_AUDIO_SECONDS",
+        "E_AUDIO_FPS"
+      ],
+      "since": "0.1.0",
+      "examples": [
+        "packages/sdk/api/examples/primitives/audio-basic"
+      ],
+      "summary": "seconds → integer frame"
+    },
+    {
+      "namespace": "audio",
+      "member": "envelope",
+      "params": {
+        "type": "object",
+        "properties": {
+          "spec": {
+            "type": "object",
+            "properties": {
+              "durationSeconds": {
+                "type": "number"
+              },
+              "gain": {
+                "type": "number"
+              },
+              "fadeInSeconds": {
+                "type": "number"
+              },
+              "fadeOutSeconds": {
+                "type": "number"
+              },
+              "at": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "durationSeconds",
+              "at"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "spec"
+        ],
+        "additionalProperties": false
+      },
+      "defaults": {
+        "spec": {
+          "gain": 1,
+          "fadeInSeconds": 0,
+          "fadeOutSeconds": 0
+        }
+      },
+      "returns": {
+        "type": "unknown",
+        "description": "gain + fades → level at t"
+      },
+      "determinism": "Pure function: same explicit arguments produce the same result; no wall clock or cross-call state.",
+      "errors": [
+        "E_AUDIO_ENVELOPE",
+        "E_AUDIO_DURATION",
+        "E_AUDIO_GAIN",
+        "E_AUDIO_FADE",
+        "E_AUDIO_FADE_OVERLAP"
+      ],
+      "since": "0.1.0",
+      "examples": [
+        "packages/sdk/api/examples/primitives/audio-basic"
+      ],
+      "summary": "gain + fades → level at t"
+    },
+    {
+      "namespace": "audio",
+      "member": "mix-level",
+      "params": {
+        "type": "object",
+        "properties": {
+          "tracks": {
+            "type": "array"
+          },
+          "at": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "tracks",
+          "at"
+        ],
+        "additionalProperties": false
+      },
+      "defaults": {},
+      "returns": {
+        "type": "unknown",
+        "description": "tracks → summed level at t"
+      },
+      "determinism": "Pure function: same explicit arguments produce the same result; no wall clock or cross-call state.",
+      "errors": [
+        "E_AUDIO_TRACKS",
+        "E_AUDIO_SECONDS",
+        "E_AUDIO_TRACK"
+      ],
+      "since": "0.1.0",
+      "examples": [
+        "packages/sdk/api/examples/primitives/audio-basic"
+      ],
+      "summary": "tracks → summed level at t"
+    },
+    {
+      "namespace": "audio",
+      "member": "beat-quantize",
+      "params": {
+        "type": "object",
+        "properties": {
+          "spec": {
+            "type": "object",
+            "properties": {
+              "bpm": {
+                "type": "number"
+              },
+              "fps": {
+                "type": "number"
+              },
+              "offsetFrames": {
+                "type": "integer"
+              },
+              "frame": {
+                "type": "integer"
+              },
+              "direction": {
+                "type": "string",
+                "enum": [
+                  "nearest",
+                  "floor",
+                  "ceil"
+                ]
+              }
+            },
+            "required": [
+              "bpm",
+              "fps",
+              "frame"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "spec"
+        ],
+        "additionalProperties": false
+      },
+      "defaults": {
+        "spec": {
+          "offsetFrames": 0,
+          "direction": "nearest"
+        }
+      },
+      "returns": {
+        "type": "unknown",
+        "description": "frame → beat (nearest/floor/ceil); float beat frame kept for reconciliation"
+      },
+      "determinism": "Pure function: same explicit arguments produce the same result; no wall clock or cross-call state.",
+      "errors": [
+        "E_AUDIO_BPM",
+        "E_AUDIO_FPS",
+        "E_AUDIO_FRAME",
+        "E_AUDIO_OFFSET",
+        "E_AUDIO_DIRECTION"
+      ],
+      "since": "0.1.0",
+      "examples": [
+        "packages/sdk/api/examples/primitives/audio-basic"
+      ],
+      "summary": "frame → beat (nearest/floor/ceil); float beat frame kept for reconciliation"
+    },
+    {
+      "namespace": "audio",
+      "member": "duck",
+      "params": {
+        "type": "object",
+        "properties": {
+          "spec": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "spec"
+        ],
+        "additionalProperties": false
+      },
+      "defaults": {},
+      "returns": {
+        "type": "unknown",
+        "description": "trigger frames + depth → gain at frame (no cross-frame state)"
+      },
+      "determinism": "Pure function: same explicit arguments produce the same result; no wall clock or cross-call state.",
+      "errors": [
+        "E_AUDIO_TRACKS",
+        "E_AUDIO_FPS",
+        "E_AUDIO_FRAME",
+        "E_AUDIO_DEPTH",
+        "E_AUDIO_FADE",
+        "E_AUDIO_TRACK"
+      ],
+      "since": "0.1.0",
+      "examples": [
+        "packages/sdk/api/examples/primitives/audio-basic"
+      ],
+      "summary": "trigger frames + depth → gain at frame (no cross-frame state)"
+    },
+    {
+      "namespace": "audio",
+      "member": "align",
+      "params": {
+        "type": "object",
+        "properties": {
+          "spec": {
+            "type": "object",
+            "properties": {
+              "cueSeconds": {
+                "type": "number"
+              },
+              "fps": {
+                "type": "number"
+              },
+              "bpm": {
+                "type": "number"
+              },
+              "offsetFrames": {
+                "type": "integer"
+              },
+              "direction": {
+                "type": "string",
+                "enum": [
+                  "nearest",
+                  "floor",
+                  "ceil"
+                ]
+              }
+            },
+            "required": [
+              "cueSeconds",
+              "fps",
+              "bpm"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "spec"
+        ],
+        "additionalProperties": false
+      },
+      "defaults": {
+        "spec": {
+          "offsetFrames": 0,
+          "direction": "nearest"
+        }
+      },
+      "returns": {
+        "type": "unknown",
+        "description": "cue seconds → frame + beat offset in ms"
+      },
+      "determinism": "Pure function: same explicit arguments produce the same result; no wall clock or cross-call state.",
+      "errors": [
+        "E_AUDIO_SECONDS",
+        "E_AUDIO_FPS",
+        "E_AUDIO_BPM",
+        "E_AUDIO_FRAME",
+        "E_AUDIO_OFFSET"
+      ],
+      "since": "0.1.0",
+      "examples": [
+        "packages/sdk/api/examples/primitives/audio-basic"
+      ],
+      "summary": "cue seconds → frame + beat offset in ms"
+    },
+    {
+      "namespace": "det",
+      "member": "rng",
+      "params": {
+        "type": "object",
+        "properties": {
+          "seed": {
+            "type": "number"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "seed",
+          "label"
+        ],
+        "additionalProperties": false
+      },
+      "defaults": {},
+      "returns": {
+        "type": "unknown",
+        "description": "seed + label → reproducible substream"
+      },
+      "determinism": "Pure function: same explicit arguments produce the same result; no wall clock or cross-call state.",
+      "errors": [
+        "E_DET_SEED",
+        "E_DET_LABEL"
+      ],
+      "since": "0.1.0",
+      "examples": [
+        "packages/sdk/api/examples/primitives/det-basic"
+      ],
+      "summary": "seed + label → reproducible substream"
+    },
+    {
+      "namespace": "det",
+      "member": "jitter",
+      "params": {
+        "type": "object",
+        "properties": {
+          "seed": {
+            "type": "number"
+          },
+          "label": {
+            "type": "string"
+          },
+          "index": {
+            "type": "number"
+          },
+          "amplitude": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "seed",
+          "label",
+          "index"
+        ],
+        "additionalProperties": false
+      },
+      "defaults": {
+        "amplitude": 1
+      },
+      "returns": {
+        "type": "unknown",
+        "description": "seed + label + index → deterministic scalar in [-a,a]"
+      },
+      "determinism": "Pure function: same explicit arguments produce the same result; no wall clock or cross-call state.",
+      "errors": [
+        "E_DET_AMPLITUDE",
+        "E_DET_SEED",
+        "E_DET_LABEL",
+        "E_DET_INDEX"
+      ],
+      "since": "0.1.0",
+      "examples": [
+        "packages/sdk/api/examples/primitives/det-basic"
+      ],
+      "summary": "seed + label + index → deterministic scalar in [-a,a]"
+    },
+    {
+      "namespace": "det",
+      "member": "ease",
+      "params": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "t": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "t"
+        ],
+        "additionalProperties": false
+      },
+      "defaults": {},
+      "returns": {
+        "type": "unknown",
+        "description": "named easing (closed set)"
+      },
+      "determinism": "Pure function: same explicit arguments produce the same result; no wall clock or cross-call state.",
+      "errors": [
+        "E_EASE_UNKNOWN",
+        "E_EASE_INPUT"
+      ],
+      "since": "0.1.0",
+      "examples": [
+        "packages/sdk/api/examples/primitives/det-basic"
+      ],
+      "summary": "named easing (closed set)"
+    },
+    {
+      "namespace": "det",
+      "member": "spring",
+      "params": {
+        "type": "object",
+        "properties": {
+          "spec": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "spec"
+        ],
+        "additionalProperties": false
+      },
+      "defaults": {},
+      "returns": {
+        "type": "unknown",
+        "description": "analytic damped spring at a frame"
+      },
+      "determinism": "Pure function: same explicit arguments produce the same result; no wall clock or cross-call state.",
+      "errors": [
+        "E_SPRING_INPUT",
+        "E_SPRING_FPS",
+        "E_SPRING_FREQUENCY",
+        "E_SPRING_DAMPING",
+        "E_SPRING_FRAME"
+      ],
+      "since": "0.1.0",
+      "examples": [
+        "packages/sdk/api/examples/primitives/det-basic"
+      ],
+      "summary": "analytic damped spring at a frame"
+    },
+    {
+      "namespace": "det",
+      "member": "spring-config",
+      "params": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "defaults": {},
+      "returns": {
+        "type": "unknown",
+        "description": "named spring preset → (frequency, damping); closed set, unknown throws"
+      },
+      "determinism": "Pure function: same explicit arguments produce the same result; no wall clock or cross-call state.",
+      "errors": [
+        "E_SPRING_PRESET"
+      ],
+      "since": "0.1.0",
+      "examples": [
+        "packages/sdk/api/examples/primitives/det-basic"
+      ],
+      "summary": "named spring preset → (frequency, damping); closed set, unknown throws"
+    },
+    {
+      "namespace": "det",
+      "member": "time",
+      "params": {
+        "type": "object",
+        "properties": {
+          "frame": {
+            "type": "integer"
+          },
+          "fps": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "frame",
+          "fps"
+        ],
+        "additionalProperties": false
+      },
+      "defaults": {},
+      "returns": {
+        "type": "unknown",
+        "description": "frame → seconds (fps is the only clock)"
+      },
+      "determinism": "Pure function: same explicit arguments produce the same result; no wall clock or cross-call state.",
+      "errors": [
+        "E_TIME_FRAME",
+        "E_TIME_FPS"
+      ],
+      "since": "0.1.0",
+      "examples": [
+        "packages/sdk/api/examples/primitives/det-basic"
+      ],
+      "summary": "frame → seconds (fps is the only clock)"
+    },
+    {
+      "namespace": "det",
+      "member": "frame-at",
+      "params": {
+        "type": "object",
+        "properties": {
+          "seconds": {
+            "type": "number"
+          },
+          "fps": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "seconds",
+          "fps"
+        ],
+        "additionalProperties": false
+      },
+      "defaults": {},
+      "returns": {
+        "type": "unknown",
+        "description": "seconds → nearest integer frame"
+      },
+      "determinism": "Pure function: same explicit arguments produce the same result; no wall clock or cross-call state.",
+      "errors": [
+        "E_TIME_SECONDS",
+        "E_TIME_FPS"
+      ],
+      "since": "0.1.0",
+      "examples": [
+        "packages/sdk/api/examples/primitives/det-basic"
+      ],
+      "summary": "seconds → nearest integer frame"
+    }
+  ],
+  "docs": [
+    [
+      "shape",
+      "shape-doc.schema.json"
+    ],
+    [
+      "figure",
+      "figure-doc.schema.json"
+    ],
+    [
+      "type",
+      "type-doc.schema.json"
+    ],
+    [
+      "raster-chain",
+      "raster-chain-doc.schema.json"
+    ],
+    [
+      "character",
+      "character-doc.schema.json"
+    ],
+    [
+      "timeline",
+      "timeline-doc.schema.json"
+    ],
+    [
+      "camera-plan",
+      "camera-doc.schema.json"
+    ],
+    [
+      "stage",
+      "stage-doc.schema.json"
+    ],
+    [
+      "motion",
+      "motion-doc.schema.json"
+    ],
+    [
+      "audio-score",
+      "audio-score-doc.schema.json"
+    ],
+    [
+      "play",
+      "play-doc.schema.json"
+    ]
+  ],
+  "domains": [
+    {
+      "name": "camera.path",
+      "field": "camera",
+      "result": "position, lookAt (world m)",
+      "constraints": "camera.type=path, local frame including subframes, clamped to the instance timeline",
+      "phase": "mount → sample",
+      "resources": [
+        "requiresThree"
+      ],
+      "level": "L1",
+      "component": {
+        "id": "shot.scene-gorge",
+        "version": "1.0.0"
+      },
+      "manifest": "components/shots/scene-gorge/manifest.json",
+      "inputs": [],
+      "assets": [
+        {
+          "path": "assets/scene.json",
+          "sha256": "ac6b9c725e04d6c280883252d3b65cd3825d8892d37f51e09b71f0e9aef234d7",
+          "bytes": 2590,
+          "kind": "scene",
+          "required": true
+        },
+        {
+          "path": "assets/boulder.model.json",
+          "sha256": "74f8dc4ac19de2b5cd654d1a732a3c23d78a69f4b0fdc2d381c425016c9ef9b1",
+          "bytes": 248,
+          "kind": "model-doc",
+          "required": true
+        },
+        {
+          "path": "assets/spire.model.json",
+          "sha256": "d33b23240683f99cb0adebf382837bae336575963eb44d86824eeb161885b67b",
+          "bytes": 876,
+          "kind": "model-doc",
+          "required": true
+        }
+      ],
+      "example": {
+        "path": "subject",
+        "stage": "three",
+        "component": {
+          "id": "shot.scene-gorge",
+          "version": "1.0.0"
+        }
+      }
+    },
+    {
+      "name": "motion.vehicle",
+      "field": "game",
+      "result": "RootSample, camera, HUD, wheel spin",
+      "constraints": "game.vehicle.entity must be dynamic, world m and m/s, integer frames only, maxTableFloats bounds all float channels",
+      "phase": "mount → sample",
+      "resources": [
+        "requiresThree"
+      ],
+      "level": "L2",
+      "component": {
+        "id": "shot.game-race",
+        "version": "1.0.0"
+      },
+      "manifest": "components/shots/game-race/manifest.json",
+      "inputs": [],
+      "assets": [
+        {
+          "path": "assets/scene.json",
+          "sha256": "94d266cab2fa04a56d823c50b5445e702e5ba6a87749c3539dc1f4b03b6c18d5",
+          "bytes": 4991,
+          "kind": "scene",
+          "required": true
+        },
+        {
+          "path": "assets/kart.model.json",
+          "sha256": "0255854ded7ca5b491e47487d490bbe42264ea62d68db3ab0dc5a7dd7b35d372",
+          "bytes": 2871,
+          "kind": "model-doc",
+          "required": true
+        },
+        {
+          "path": "assets/pylon.model.json",
+          "sha256": "6fa8d0d82fbd0af4737df0d2db76173d87fffb52be739b369b95cf36f35482de",
+          "bytes": 748,
+          "kind": "model-doc",
+          "required": true
+        }
+      ],
+      "example": {
+        "path": "subject",
+        "stage": "three",
+        "component": {
+          "id": "shot.game-race",
+          "version": "1.0.0"
+        }
+      }
+    }
+  ]
+}

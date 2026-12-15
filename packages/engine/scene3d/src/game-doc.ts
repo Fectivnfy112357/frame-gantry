@@ -363,8 +363,10 @@ export interface BakedTable {
   entityIds: string[]
   framesStored: number
   floatsStored: number
+  bytesStored: number
+  worldVelocityAt(frame: number): Vec3
   /**
-   * 内容摘要：覆盖存储模式、时长、实体 id 与逐帧逐实体的位置/旋转。
+   * 内容摘要：覆盖存储模式、时长、实体 id 与全部数值通道。
    * 它不是门禁判据（门禁仍看画面），是用来把「同一输入两次烘焙是否一致」变成一次哈希比较。
    */
   digest: string
@@ -386,10 +388,15 @@ function fnv(seed: number, bytes: Uint8Array): number {
   return h >>> 0
 }
 
-/** 规模估算：表 = 帧数 × 实体数 × 7 个 float（位置 3 + 旋转 3 + 轮转 1 不进表）。 */
-export function estimateTable(durationFrames: number, entityCount: number): { floats: number; bytes: number } {
-  const floats = Math.max(0, durationFrames) * Math.max(0, entityCount) * 7
-  return { floats, bytes: floats * 4 }
+/** 每实体位置和旋转；车辆另存世界速度、轮转及四项 HUD。相机切换按原帧保留一字节。 */
+export function estimateTable(
+  durationFrames: number,
+  entityCount: number,
+  camera = false
+): { floats: number; bytes: number } {
+  const frames = Math.max(0, durationFrames)
+  const floats = frames * (Math.max(0, entityCount) * 6 + 3 + 5 + (camera ? 6 : 0))
+  return { floats, bytes: floats * Float32Array.BYTES_PER_ELEMENT + (camera ? frames : 0) }
 }
 
 export interface PlayParticleRequest {
@@ -563,7 +570,7 @@ export function bakeGame(opts: BakeOptions): BakedTable {
     fail('E_GAME_REF_MISSING', '/game/vehicle/entity', 'vehicle entity is not in the bake entity list')
 
   // 表规模：先定存储模式（内存降级是的义务，阈值由调用方给）
-  const perFrameFloats = entityCount * 7
+  const perFrameFloats = estimateTable(1, entityCount, !!spec.camera).floats
   const rawFloats = durationFrames * perFrameFloats
   const limit = opts.maxTableFloats ?? spec.budget.maxTableFloats
   let mode: BakedTable['mode'] = 'per-frame'
@@ -617,9 +624,11 @@ export function bakeGame(opts: BakeOptions): BakedTable {
 
   // 视角切换是「该帧及之前最后一个 camera 事件」→ 先做前缀展开，查询 O(1)。
   // 展开必须用事件标记判断本帧是否被显式写过：否则显式写 0（切回场景轨）会被前一帧的 1 覆盖。
-  const cameraTrack = new Int8Array(durationFrames)
+  const cameraTrack = new Int8Array(spec.camera ? durationFrames : 0)
   for (let f = 0; f < durationFrames; f++) {
-    cameraTrack[f] = written[f * 5 + 4] === 1 ? (cameraEvents[f] as number) : f > 0 ? (cameraTrack[f - 1] as number) : 0
+    if (spec.camera)
+      cameraTrack[f] =
+        written[f * 5 + 4] === 1 ? (cameraEvents[f] as number) : f > 0 ? (cameraTrack[f - 1] as number) : 0
   }
 
   // 控制量是「状态」而不是「一次性事件」：显式时间线里某动作一旦出现，之后每帧沿用（与 2D 输入重放同口径）。
@@ -659,7 +668,8 @@ export function bakeGame(opts: BakeOptions): BakedTable {
   const vehicleRadius = horizontalRadius(vehicleEntity.collider)
   const obstacles = entities.filter((e) => e.id !== v.entity && e.motion !== 'dynamic' && e.collider)
 
-  const poses = new Float32Array(storedFrames.length * entityCount * 7)
+  const poses = new Float32Array(storedFrames.length * entityCount * 6)
+  const velocities = new Float32Array(storedFrames.length * 3)
   const cam = spec.camera ? new Float32Array(storedFrames.length * 6) : null
   const speeds = new Float32Array(storedFrames.length)
   const spins = new Float32Array(storedFrames.length)
@@ -808,7 +818,7 @@ export function bakeGame(opts: BakeOptions): BakedTable {
     const rot = currentRotation()
     for (let e = 0; e < entityCount; e++) {
       const entity = entities[e] as BakeEntityInput
-      const base = (slotIdx * entityCount + e) * 7
+      const base = (slotIdx * entityCount + e) * 6
       if (entity.id === v.entity) {
         poses[base] = x
         poses[base + 1] = y
@@ -824,8 +834,16 @@ export function bakeGame(opts: BakeOptions): BakedTable {
         poses[base + 4] = entity.rotation[1]
         poses[base + 5] = entity.rotation[2]
       }
-      poses[base + 6] = 0
     }
+    // 碰撞响应可能改变纵向速度，记录步末状态而非碰撞前的位移差。
+    velocities.set(
+      [
+        Math.sin(heading) * speed + Math.cos(heading) * lateral,
+        vy,
+        Math.cos(heading) * speed - Math.sin(heading) * lateral
+      ],
+      slotIdx * 3
+    )
     speeds[slotIdx] = speed
     spins[slotIdx] = wheelSpin
     nitros[slotIdx] = nitro
@@ -890,8 +908,8 @@ export function bakeGame(opts: BakeOptions): BakedTable {
     const { a, b, t } = locate(frame)
     const out: BakedEntityPose[] = []
     for (let e = 0; e < entityCount; e++) {
-      const ba = (a * entityCount + e) * 7
-      const bb = (b * entityCount + e) * 7
+      const ba = (a * entityCount + e) * 6
+      const bb = (b * entityCount + e) * 6
       out.push({
         id: entityIds[e] as string,
         position: [
@@ -946,14 +964,14 @@ export function bakeGame(opts: BakeOptions): BakedTable {
     }
   }
 
-  // 摘要：模式 + 规模 + 实体顺序 + 位姿字节 + 相机字节
+  const channels = [poses, velocities, speeds, spins, nitros, progress, steers, ...(cam ? [cam] : [])]
+  const floatsStored = channels.reduce((sum, c) => sum + c.length, 0)
   let digest = 0x811c9dc5
   const head = new TextEncoder().encode(
-    (mode === 'per-frame' ? 'per-frame' : 'keyframe:' + stride) + '|' + durationFrames + '|' + entityIds.join(',') + '|'
+    JSON.stringify([mode, stride, durationFrames, fps, entityIds, v.entity, spec.camera?.mode])
   )
   digest = fnv(digest, head)
-  digest = fnv(digest, new Uint8Array(poses.buffer, poses.byteOffset, poses.byteLength))
-  if (cam) digest = fnv(digest, new Uint8Array(cam.buffer, cam.byteOffset, cam.byteLength))
+  for (const c of [...channels, cameraTrack]) digest = fnv(digest, new Uint8Array(c.buffer, c.byteOffset, c.byteLength))
 
   return {
     mode,
@@ -961,7 +979,13 @@ export function bakeGame(opts: BakeOptions): BakedTable {
     durationFrames,
     entityIds,
     framesStored: storedFrames.length,
-    floatsStored: poses.length + (cam ? cam.length : 0),
+    floatsStored,
+    bytesStored: floatsStored * 4 + cameraTrack.byteLength,
+    worldVelocityAt(frame) {
+      const { a, b, t } = locate(frame)
+      const at = (i: number) => lerp(velocities[a * 3 + i]!, velocities[b * 3 + i]!, t)
+      return [at(0), at(1), at(2)]
+    },
     digest: digest.toString(16).padStart(8, '0'),
     overrides,
     poseAt,

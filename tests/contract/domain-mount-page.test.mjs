@@ -41,7 +41,7 @@ writeFileSync(
   join(hud, 'src/index.ts'),
   `export default {
   mount(_, o) { o.results.bind('anchor', 'screenProjection', 'screen', false); o.dom.box({id:'marker', x:0, y:0, w:8, h:8, background:'color.surface'}) },
-  drawAt(ctx) { const p=ctx.results.read('anchor'); ctx.dom.get('marker').set({x:p && p.point ? p.point[0] : 0,y:p && p.point ? p.point[1] : 0,visible:!!p && p.clip === 'inside'}) }
+  drawAt(ctx) { const p=ctx.results.read('anchor'); ctx.dom.get('marker').set({text:p ? String(p.seconds) : '',x:p && p.point ? p.point[0] : 0,y:p && p.point ? p.point[1] : 0,visible:!!p && p.clip === 'inside'}) }
 }`
 )
 const skeletonComponent = join(project, 'components/shots/skeleton')
@@ -218,6 +218,8 @@ test('HUD 先后声明都读取同一真实角色与最终相机投影', { timeo
     const doc = structuredClone(input)
     const target = doc.components[0]
     target.solve = { level: 'L0' }
+    target.startFrame = 12
+    target.durationFrames = 60
     const overlay = {
       path: 'hud',
       stage: 'dom',
@@ -239,6 +241,16 @@ test('HUD 先后声明都读取同一真实角色与最终相机投影', { timeo
         themeId: doc.theme.base
       })
     )
+  const typo = structuredClone(docs[0])
+  typo.components[0].resultRefs.anchor.objectId = 'unknown-diver'
+  const missing = await compileAssembly(typo, {
+    root: project,
+    outDir: resolve('out/domain-hud-typo'),
+    packagedComponentRoot: join(root, 'components'),
+    toolchainRoot: root,
+    theme: loadTheme(root, typo.theme.base, root),
+    themeId: typo.theme.base
+  })
   const absentDoc = structuredClone(input)
   absentDoc.components = [{ path: 'hud', stage: 'dom', component: { id: 'effect.hud', version: '1.0.0' } }]
   const absent = await compileAssembly(absentDoc, {
@@ -270,16 +282,27 @@ test('HUD 先后声明都读取同一真实角色与最终相机投影', { timeo
         page.evaluate((seconds) => {
           window.__timelines.pool.time(seconds)
           const marker = document.querySelector('[data-instance="hud"] > div')
-          return [marker.style.left, marker.style.top, marker.style.display]
+          return [marker.style.left, marker.style.top, marker.style.display, marker.textContent]
         }, seconds)
-      states.push([await at(0), await at(1)])
+      assert.equal((await at(0))[2], 'none')
+      states.push([await at(0.5), await at(1.5)])
     }
     assert.deepEqual(states[0], states[1])
-    assert.notDeepEqual(states[0][0], states[0][1])
+    assert.notDeepEqual(states[0][0].slice(0, 2), states[0][1].slice(0, 2))
+    assert.deepEqual(
+      states[0].map((state) => state[3]),
+      ['0', '1']
+    )
     assert.equal(states[0][0][2], '')
     await page.goto(pathToFileURL(absent.artifact.entry).href, { waitUntil: 'domcontentloaded', timeout: 15000 })
     await page.evaluate(() => window.__ready)
     assert.equal(await page.$eval('[data-instance="hud"] > div', (marker) => marker.style.display), 'none')
+    await page.goto(pathToFileURL(missing.artifact.entry).href)
+    await assert.rejects(
+      page.evaluate(() => window.__ready),
+      /E_DOMAIN_MISSING.*hud.*pool.*unknown-diver.*screen/
+    )
+    assert.equal(await page.evaluate(() => window.__renderSdk.drawCounts.hud ?? 0), 0)
   } finally {
     await browser.close()
   }

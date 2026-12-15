@@ -1,4 +1,4 @@
-import { createDomainClock, localSecondsOf, type DomainClock } from '@framegantry/det'
+import { createDomainClock, localSecondsOf, progressOf, type DomainClock } from '@framegantry/det'
 import { WATER_VERT, WATER_FRAG } from './water.ts'
 import type { DomainContact } from '@framegantry/schema'
 import { compareDomainContacts, type WakeSample } from './motion.ts'
@@ -6,7 +6,7 @@ import { geometryDigest } from './digest.ts'
 import type { DigestableObject } from './digest.ts'
 import type { BuiltModel, Vec3 } from './model-doc.ts'
 import { ID, SceneDocError, fail, int, isObject, onlyKeys, num, token, vec } from './validate.ts'
-import type { BakedTable, GameSpec } from './game-doc.ts'
+import type { GameSpec } from './game-doc.ts'
 import { validateGameSpec } from './game-doc.ts'
 
 // 错误类型与校验原语只有一份（validate.ts）；这里再导出是为了既有调用方按包根导入不改。
@@ -641,14 +641,8 @@ export interface BuiltScene {
   entities: BuiltEntity[]
   camera: CameraRig
   durationFrames: number
-  /**
-   * 已校验的游戏配置。烘焙不在这里做：烘焙要 fps，而 fps 的唯一来源是
-   * 项目计划（宿主 ctx.fps），构造期拿不到就应当明确拒绝，不能猜一个默认帧率。
-   * 宿主入口 buildScene 拿到 fps 后调 bakeGame，把烘焙表挂在 game 上。
-   */
+  /** 资产就绪后由运动域在宿主准备阶段烘焙。 */
   gameSpec: GameSpec | null
-  /** 宿主 buildScene 在拿到 fps 后挂上的烘焙结果；未经宿主入口构造时为缺省 */
-  game?: { spec: GameSpec; table: BakedTable }
   /** 同一文档 + 同一模型文档两次构造应相等（自测观测，不进交付门禁） */
   digest: string
 }
@@ -662,7 +656,6 @@ export interface SceneBuildInput {
     wakes: WakeSample[]
     source: { isInitialOverlap(event: DomainContact): boolean }
   }>
-  maxTableFloats?: number
   /** 模型描述名 → 模型描述文档（实体引用完整性在这里校验） */
   models?: Record<string, unknown>
   /** 可用 token 表；缺省时用 options.resolveToken */
@@ -1064,11 +1057,11 @@ export function createSceneDoc(opts: SceneBuildOptions): {
     }
   }
 
-  function catmull(points: Vec3[], t: number): Vec3 {
+  function preparePath(points: Vec3[]): (t: number) => Vec3 {
     if (points.length === 2) {
       const a = points[0] as Vec3
       const b = points[1] as Vec3
-      return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
+      return (t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
     }
     const curve = new THREE.CatmullRomCurve3(
       points.map((p) => new THREE.Vector3(p[0], p[1], p[2])),
@@ -1076,8 +1069,10 @@ export function createSceneDoc(opts: SceneBuildOptions): {
       'catmullrom',
       0.5
     )
-    const v = curve.getPoint(Math.min(Math.max(t, 0), 1))
-    return [v.x, v.y, v.z]
+    return (t) => {
+      const v = curve.getPoint(t)
+      return [v.x, v.y, v.z]
+    }
   }
 
   function buildCameraRig(spec: CameraSpec, entities: BuiltEntity[], durationFrames: number): CameraRig {
@@ -1087,17 +1082,17 @@ export function createSceneDoc(opts: SceneBuildOptions): {
     }
     if (spec.type === 'path') {
       const ease = spec.ease ?? 'inOut'
+      const positionAt = preparePath(spec.points)
+      const targetAt = Array.isArray(spec.lookAt[0]) ? preparePath(spec.lookAt as Vec3[]) : null
       return {
         spec,
         fov,
         poseAt(frameIndex: number) {
           // 位姿只由帧号算出：不做弹簧积分、不读墙钟
-          const tRaw = clamp01(frameIndex / Math.max(1, durationFrames - 1))
+          const tRaw = progressOf({ localFrame: frameIndex, validFrames: durationFrames })
           const t = ease === 'linear' ? tRaw : tRaw < 0.5 ? 2 * tRaw * tRaw : 1 - Math.pow(-2 * tRaw + 2, 2) / 2
-          const position = catmull(spec.points, t)
-          const lookAt = Array.isArray((spec.lookAt as unknown[])[0])
-            ? catmull(spec.lookAt as Vec3[], t)
-            : ([...(spec.lookAt as Vec3)] as Vec3)
+          const position = positionAt(t)
+          const lookAt = targetAt ? targetAt(t) : ([...(spec.lookAt as Vec3)] as Vec3)
           return { position, lookAt }
         }
       }
@@ -1138,21 +1133,19 @@ export function createSceneDoc(opts: SceneBuildOptions): {
     }
   }
 
-  function clamp01(v: number): number {
-    return Math.min(Math.max(v, 0), 1)
-  }
-
   function build(docRaw: unknown, input: SceneBuildInput = {}): BuiltScene {
     if (input === null || typeof input !== 'object' || Array.isArray(input))
       fail('E_SCENE_SHAPE', '/input', 'expected object')
     onlyKeys(
       input as unknown as Record<string, unknown>,
-      ['clock', 'interactionGroup', 'waveSources', 'models', 'tokens', 'maxTableFloats'],
+      ['clock', 'interactionGroup', 'waveSources', 'models', 'tokens'],
       '/input'
     )
     const doc = validateSceneDoc(docRaw)
     if (doc.water && !input.clock) fail('E_SCENE_FPS', '/clock', 'water phase needs the project clock')
-    if (doc.water) createDomainClock(input.clock!)
+    if (doc.game && !input.clock) throw new Error('E_GAME_FPS: buildScene needs the host project clock')
+    // 独立预览使用资产时间线。进入宿主后，末帧构图服从实际实例长度。
+    const durationFrames = input.clock ? createDomainClock(input.clock).validFrames : doc.durationFrames
     const root = new THREE.Group()
     root.name = '__scene'
 
@@ -1208,7 +1201,7 @@ export function createSceneDoc(opts: SceneBuildOptions): {
       entities.push({ id: e.id, model: e.model, object, physics: e.physics, group: e.group, tags: e.tags, bounds })
     }
 
-    const camera = buildCameraRig(doc.camera, entities, doc.durationFrames)
+    const camera = buildCameraRig(doc.camera, entities, durationFrames)
 
     const digestParts: string[] = []
     digestParts.push(geometryDigest(root as DigestableObject))
@@ -1227,7 +1220,7 @@ export function createSceneDoc(opts: SceneBuildOptions): {
       lights,
       entities,
       camera,
-      durationFrames: doc.durationFrames,
+      durationFrames,
       gameSpec: doc.game,
       digest: (h >>> 0).toString(16).padStart(8, '0')
     }

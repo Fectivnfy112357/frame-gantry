@@ -9,7 +9,8 @@ import { Brush, Evaluator, ADDITION, SUBTRACTION, INTERSECTION } from 'three-bvh
 import { createModelDoc } from './model-doc.ts'
 import { createSceneDoc } from './scene-doc.ts'
 import * as bindings from './bindings.ts'
-import { bakeGame, estimateTable, validateGameSpec } from './game-doc.ts'
+import { validateGameSpec } from './game-doc.ts'
+import { bindDomain, domains } from './domains.ts'
 
 /**
  * scene3d 的 vendor 入口：宿主以 <script src="./vendor/scene3d.min.js"> 注入，
@@ -48,34 +49,7 @@ export function install(
   function makeApi(resolveToken?: (token: string) => string | number | null, graphics?: ReflectionHooks) {
     const modelApi = createModelDoc({ THREE, resolveToken, toolNames: options.toolNames, csg: csg as any })
     const sceneApi = createSceneDoc({ THREE, graphics, resolveToken, buildModel: modelApi.build })
-    /**
-     * 带游戏层时在这里烘焙：fps 的唯一来源是项目计划（宿主 ctx.fps），
-     * 拿不到就明确拒绝——猜一个默认帧率会让同一份文档在别人机器上跑出另一条轨迹。
-     * heightAt 取 built.terrain.heightAt：渲染网格与物理读的是同一份 heights 数组。
-     */
-    function buildScene(doc: unknown, input: any = {}) {
-      const built = sceneApi.build(doc, input)
-      if (built.gameSpec) {
-        if (!input.clock) throw new Error('E_GAME_FPS: buildScene needs the host project clock')
-        built.game = {
-          spec: built.gameSpec,
-          table: bakeGame({
-            spec: built.gameSpec,
-            entities: built.entities.map((e: any) => ({
-              id: e.id,
-              position: [e.object.position.x, e.object.position.y, e.object.position.z],
-              rotation: [e.object.rotation.x, e.object.rotation.y, e.object.rotation.z],
-              motion: e.physics.motion,
-              collider: e.physics.collider
-            })),
-            ...(built.terrain ? { heightAt: built.terrain.heightAt } : {}),
-            clock: input.clock,
-            ...(typeof input.maxTableFloats === 'number' ? { maxTableFloats: input.maxTableFloats } : {})
-          })
-        }
-      }
-      return built
-    }
+    const buildScene = sceneApi.build
     const scenery = createScenery(THREE, resolveToken)
     const kit = {
       ...scenery,
@@ -97,8 +71,7 @@ export function install(
       validateScene: sceneApi.validate,
       heightAt: sceneApi.heightAt,
       validateGame: validateGameSpec,
-      bakeGame,
-      estimateTable,
+      ...Object.fromEntries(Object.entries(domains).map(([name, members]) => [name, bindDomain(members, THREE)])),
       modelApi
     }
     const stage = { ...kit, ...createArchitecture(THREE, kit), ...createPerformers(THREE, kit) }
@@ -153,8 +126,6 @@ export function install(
     validateScene: base.validateScene,
     heightAt: base.heightAt,
     validateGame: base.validateGame,
-    bakeGame: base.bakeGame,
-    estimateTable: base.estimateTable,
     api: base.modelApi
   }
   win[SCENE3D_GLOBAL] = global

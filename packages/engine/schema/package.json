@@ -8,6 +8,7 @@
     "./contracts-io": "./src/contracts-io.ts",
     "./internal": "./src/internal/structure-record.ts",
     "./internal/layers": "./src/internal/layer-capture.ts",
+    "./internal/errors": "./src/internal/errors.ts",
     "./internal/results": "./src/results.ts"
   }
 }

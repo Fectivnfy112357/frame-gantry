@@ -49,7 +49,15 @@ test('挂载完成后先准备领域事件再交给消费者，缺失或失败�
   const missing = createDomainMount([
     { instancePath: 'missing', declaredPath: 'missing', pointer: '/components/1/solve', solve: { level: 'L0' } }
   ])
-  await assert.rejects(() => missing.prepare(), /E_DOMAIN_OUTPUT/)
+  await assert.rejects(
+    () => missing.prepare(),
+    (error: any) =>
+      error.name === 'RefuseError' &&
+      error.reason === 'E_DOMAIN_OUTPUT' &&
+      error.detail.what.includes('/components/1/solve') &&
+      !!error.detail.why &&
+      error.detail.alternatives.length > 0
+  )
 })
 
 test('动态结果只在活动时刻求值，求值后同步交给绘制且区间外不读取', async () => {
@@ -144,6 +152,7 @@ test('挂载收齐声明后按引用绑定，消费者先登记也能读到生�
   })
   mount.publish({
     ref,
+    instanceStartSeconds: 0,
     kind: 'screenProjection',
     space: 'screen',
     window: { fromSeconds: 0, toSeconds: 2 },
@@ -255,6 +264,7 @@ test('生产者与消费者异步加载次序互换，绑定结果不变', async
     const producer = producerReady.then(() =>
       mount.publish({
         ref,
+        instanceStartSeconds: 0,
         kind: 'screenProjection',
         space: 'screen',
         window: { fromSeconds: 0, toSeconds: 2 },

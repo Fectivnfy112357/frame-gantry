@@ -1,4 +1,5 @@
 import { createDomainScheduler, type ResolvedDomainNode } from '@framegantry/authoring/internal'
+import { RefuseError } from '@framegantry/schema/internal/errors'
 import type { AssemblyNode } from '@framegantry/schema'
 
 export interface SolverInterpretation {
@@ -9,21 +10,11 @@ export interface SolverInterpretation {
     solve: NonNullable<AssemblyNode['solve']>
   }>
 }
-export interface SolverFault {
-  code: 'E_DOMAIN_OUTPUT'
-  pointer: string
-  stage: 'bind'
-  what: string
-  why: string
-  alternatives: string[]
-}
-
 /** 按规范实例解析节点声明；只接受唯一可执行结果，不把声明悄悄丢弃。 */
 export async function prepareDeclaredSolvers(
   interpretation: SolverInterpretation,
   candidates: readonly ResolvedDomainNode[],
-  scheduler = createDomainScheduler(),
-  makeRefusal: (fault: SolverFault) => Error = (fault) => new Error(fault.code + ': ' + fault.what + ': ' + fault.why)
+  scheduler = createDomainScheduler()
 ) {
   const key = (identity: ResolvedDomainNode['identity']) =>
     JSON.stringify([identity.instancePath, identity.objectId, identity.resultName])
@@ -47,11 +38,8 @@ export async function prepareDeclaredSolvers(
     const matches = candidates.filter((candidate) => candidate.identity.instancePath === requirement.instancePath)
     const names = matches.map((candidate) => candidate.identity.objectId + '/' + candidate.identity.resultName).sort()
     const refuse = (why: string): never => {
-      throw makeRefusal({
-        code: 'E_DOMAIN_OUTPUT',
-        pointer: requirement.pointer,
-        stage: 'bind',
-        what: requirement.instancePath + ' candidates: ' + (names.join(', ') || '(none)'),
+      throw new RefuseError('E_DOMAIN_OUTPUT', {
+        what: requirement.pointer + ' ' + requirement.instancePath + ' candidates: ' + (names.join(', ') || '(none)'),
         why,
         alternatives: names.length ? names : ['移除求解要求或选择公开可求解结果的组件']
       })

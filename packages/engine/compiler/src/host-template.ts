@@ -511,7 +511,7 @@ function bootstrap(
     '    extras.asset = function (logicalPath) { return resolveAsset(o2.inst.cid, logicalPath, o2.inst.p); };',
     '    return Promise.resolve(o2.c.mount(o2.state, extras)).then(function(){ Object.keys(inst.refs).forEach(function(name){if(!o2.boundRefs[name]) throw new Error("E_DOMAIN_REFERENCE_UNUSED: " + inst.p + "/" + name);}); }); }).catch(function (err2) {',
     '      var dependents = INSTANCES.flatMap(function(other){return Object.keys(other.refs).filter(function(name){return other.refs[name].instancePath === o2.inst.p}).map(function(name){return other.p + "/" + name})}).sort();',
-    '      console.error("__renderSdk:mount-failed " + JSON.stringify({instance:o2.inst.p,component:o2.inst.cid,code:err2 && typeof err2.code === "string" ? err2.code : null,message:String((err2 && err2.message) || err2),dependents:dependents}));',
+    '      console.error("__renderSdk:mount-failed " + JSON.stringify({instance:o2.inst.p,component:o2.inst.cid,code:err2 && typeof err2.code === "string" ? err2.code : null,message:String((err2 && err2.message) || err2),dependents:dependents.length ? dependents : undefined}));',
     '      throw new Error("mount failed: " + o2.inst.p + ": " + String((err2 && err2.message) || err2) + (dependents.length ? " dependents=" + dependents.join(",") : ""));',
     '    });',
     '  }',
@@ -607,7 +607,9 @@ function bootstrap(
   lines.push('    if (!r.ok) {')
   lines.push('      throw new Error("__ready failed: " + r.failures.join(" | "));')
   lines.push('    }')
-  lines.push('    await DOMAIN_MOUNT.prepare();')
+  lines.push(
+    '    var prepared = await DOMAIN_MOUNT.prepare(); prepared.records.forEach(function(r){ console.info("__renderSdk:domain-prepare " + JSON.stringify({identity:r.identity,level:r.level,elapsedMs:r.elapsedMs,budgetMs:r.budgetMs,tableBytes:r.tableBytes})); });'
+  )
   lines.push('    DRAW_ORDER = DOMAIN_MOUNT.order(Object.keys(components));')
   lines.push('    window.__renderSdk.ready = r;')
   // 首帧画完立刻用**实际渲染出的文本**验字形覆盖（浏览器自己的字体引擎判），

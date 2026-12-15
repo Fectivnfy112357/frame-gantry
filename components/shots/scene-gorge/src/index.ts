@@ -50,6 +50,9 @@ export default {
           durationFrames: built.durationFrames
         })
     )
+    opts.scene3d.camera.path(opts, built, (pose) => {
+      el.__pose = pose
+    })
     el.__scene = built
   },
 
@@ -59,7 +62,7 @@ export default {
     const camera = ctx.camera
     if (!built || !camera) return
     if (built.water) built.water.setFrame(ctx.clock)
-    const pose = built.camera.poseAt(ctx.frameIndex)
+    const pose = ctx.el.__pose
     camera.position.set(pose.position[0], pose.position[1], pose.position[2])
     camera.lookAt(pose.lookAt[0], pose.lookAt[1], pose.lookAt[2])
     // 天空球跟随相机：球心不在相机上时，远离球心的那一侧会被远裁剪面切掉

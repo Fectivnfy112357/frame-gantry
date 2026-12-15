@@ -68,7 +68,7 @@ export function localSecondsOf(clock: DomainClock): number {
 }
 
 /** 镜头进度 = 局部帧 ÷ max(1, 有效帧数 − 1)，限定在 0 到 1。 */
-export function progressOf(clock: DomainClock): number {
+export function progressOf(clock: Pick<DomainClock, 'localFrame' | 'validFrames'>): number {
   if (!clock || typeof clock !== 'object') throw new EaseError('E_TIME_FRAME', 'clock is required')
   if (!Number.isFinite(clock.localFrame)) {
     throw new EaseError('E_TIME_FRAME', 'localFrame must be a finite number (subframes allowed)')
@@ -76,6 +76,7 @@ export function progressOf(clock: DomainClock): number {
   if (!Number.isInteger(clock.validFrames) || clock.validFrames < 1) {
     throw new EaseError('E_TIME_FRAME', 'validFrames must be a positive integer')
   }
-  const span = Math.max(1, clock.validFrames - 1)
+  if (clock.validFrames === 1) return 0
+  const span = clock.validFrames - 1
   return Math.min(1, Math.max(0, clock.localFrame / span))
 }

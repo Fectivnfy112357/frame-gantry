@@ -165,6 +165,7 @@ export function createDirection(T: any, k: any, resolve?: (key: string) => unkno
           ref,
           kind: 'screenProjection',
           space: 'screen',
+          instanceStartSeconds: initialClock.instanceStartFrame / fps,
           window: {
             fromSeconds: initialClock.instanceStartFrame / fps,
             toSeconds: (initialClock.instanceStartFrame + durationFrames) / fps

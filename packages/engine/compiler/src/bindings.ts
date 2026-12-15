@@ -9,6 +9,7 @@ export type Producer = {
   kind: Kind
   space: Space
   window: Window
+  instanceStartSeconds: number
   dependencies: ResultRef[]
   sample: (seconds: number) => unknown
 }
@@ -31,6 +32,40 @@ function frozen<T>(value: T): T {
   return value
 }
 
+/** 编译期只能证明显式来源路径和实例间依赖。具体成员及缺席语义由挂载声明。 */
+export function orderReferences(
+  paths: readonly string[],
+  edges: readonly Pick<Consumer, 'instancePath' | 'name' | 'ref'>[]
+) {
+  const pending = new Set(paths)
+  if (pending.size !== paths.length) throw new Error('E_DOMAIN_DUPLICATE: instance paths')
+  const dependencies = new Map(paths.map((path) => [path, new Set<string>()]))
+  const describe = (edge: (typeof edges)[number]) => edge.instancePath + '/' + edge.name + ' -> ' + key(edge.ref)
+  for (const edge of edges) {
+    const into = dependencies.get(edge.instancePath)
+    if (!into || !pending.has(edge.ref.instancePath)) throw new Error('E_DOMAIN_MISSING: ' + describe(edge))
+    if (edge.instancePath !== edge.ref.instancePath) into.add(edge.ref.instancePath)
+  }
+  const result: string[] = []
+  while (pending.size) {
+    const ready = [...pending].filter((path) => [...dependencies.get(path)!].every((dep) => !pending.has(dep))).sort()
+    if (!ready.length)
+      throw new Error(
+        'E_DOMAIN_CYCLE: ' +
+          edges
+            .filter((e) => pending.has(e.instancePath) && pending.has(e.ref.instancePath))
+            .map(describe)
+            .sort()
+            .join(' | ')
+      )
+    for (const path of ready) {
+      pending.delete(path)
+      result.push(path)
+    }
+  }
+  return result
+}
+
 export function resolveDomainBindings(producers: readonly Producer[], consumers: readonly Consumer[]) {
   const sources = new Map<string, Producer>()
   for (const source of producers) {
@@ -42,12 +77,24 @@ export function resolveDomainBindings(producers: readonly Producer[], consumers:
     )
       throw new Error('E_DOMAIN_KIND: ' + id)
     if (
+      !Number.isFinite(source.instanceStartSeconds) ||
+      source.instanceStartSeconds < 0 ||
+      source.instanceStartSeconds > source.window.fromSeconds ||
       !Number.isFinite(source.window.fromSeconds) ||
       !Number.isFinite(source.window.toSeconds) ||
       source.window.fromSeconds >= source.window.toSeconds
     )
       throw new Error('E_DOMAIN_TIME: ' + id)
-    if (sources.has(id)) throw new Error('E_DOMAIN_DUPLICATE: ' + id)
+    if (sources.has(id))
+      throw new Error(
+        'E_DOMAIN_DUPLICATE: ' +
+          consumers
+            .filter((c) => key(c.ref) === id)
+            .map((c) => c.instancePath + '/' + c.name)
+            .join(',') +
+          ' -> ' +
+          id
+      )
     sources.set(id, source)
   }
   const visiting = new Set<string>()
@@ -62,7 +109,7 @@ export function resolveDomainBindings(producers: readonly Producer[], consumers:
     visiting.delete(id)
     visited.add(id)
   }
-  const selected = new Map<string, { source: Producer | null; consumer: Consumer }>()
+  const selected = new Map<string, { source: Producer; consumer: Consumer }>()
   for (const consumer of consumers) {
     const id = JSON.stringify([consumer.instancePath, consumer.name])
     if (
@@ -73,41 +120,40 @@ export function resolveDomainBindings(producers: readonly Producer[], consumers:
       throw new Error('E_DOMAIN_TIME: ' + id)
     if (selected.has(id)) throw new Error('E_DOMAIN_DUPLICATE: consumer ' + id)
     const source = sources.get(key(consumer.ref))
-    if (!source && consumer.required) throw new Error('E_DOMAIN_MISSING: ' + id + ' -> ' + key(consumer.ref))
-    if (source && (source.kind !== consumer.kind || source.space !== consumer.space))
+    // 可选输入未提供时宿主不会登记引用。显式提供的来源即使允许暂时缺席也必须存在。
+    if (!source) throw new Error('E_DOMAIN_MISSING: ' + id + ' -> ' + key(consumer.ref))
+    if (source.kind !== consumer.kind || source.space !== consumer.space)
       throw new Error('E_DOMAIN_KIND: ' + id + ' -> ' + key(consumer.ref))
     if (
-      source &&
+      consumer.required &&
       (source.window.fromSeconds > consumer.window.fromSeconds || source.window.toSeconds < consumer.window.toSeconds)
     )
-      throw new Error('E_DOMAIN_TIME: ' + id + ' -> ' + key(consumer.ref))
-    if (source) visit(key(source.ref), [])
-    selected.set(id, { source: source ?? null, consumer })
+      throw new Error(
+        'E_DOMAIN_TIME: ' +
+          id +
+          ' -> ' +
+          key(consumer.ref) +
+          ' at ' +
+          (source.window.fromSeconds > consumer.window.fromSeconds
+            ? consumer.window.fromSeconds
+            : source.window.toSeconds)
+      )
+    visit(key(source.ref), [id])
+    selected.set(id, { source, consumer })
   }
+  const samples = new Map<Producer, Readonly<ScreenProjection> | Readonly<AttachPoint>>()
+  let sampleTime = NaN
   return {
+    beginSample() {
+      samples.clear()
+    },
     order(paths: readonly string[]): string[] {
-      const pending = new Set(paths)
-      if (pending.size !== paths.length) throw new Error('E_DOMAIN_DUPLICATE: instance paths')
-      const dependencies = new Map(paths.map((path) => [path, new Set<string>()]))
-      for (const { source, consumer } of selected.values()) {
-        if (!source || source.ref.instancePath === consumer.instancePath) continue
-        const into = dependencies.get(consumer.instancePath)
-        if (!into || !pending.has(source.ref.instancePath))
-          throw new Error('E_DOMAIN_MISSING: ' + consumer.instancePath + ' -> ' + source.ref.instancePath)
-        into.add(source.ref.instancePath)
-      }
-      const result: string[] = []
-      while (pending.size) {
-        const ready = [...pending]
-          .filter((path) => [...dependencies.get(path)!].every((dependency) => !pending.has(dependency)))
-          .sort()
-        if (!ready.length) throw new Error('E_DOMAIN_CYCLE: ' + [...pending].sort().join(' -> '))
-        for (const path of ready) {
-          pending.delete(path)
-          result.push(path)
-        }
-      }
-      return result
+      const edges: Pick<Consumer, 'instancePath' | 'name' | 'ref'>[] = []
+      for (const { consumer } of selected.values()) edges.push(consumer)
+      for (const { ref, dependencies } of sources.values())
+        for (const dependency of dependencies)
+          edges.push({ instancePath: ref.instancePath, name: ref.resultName, ref: dependency })
+      return orderReferences(paths, edges)
     },
     read(
       instancePath: string,
@@ -117,18 +163,28 @@ export function resolveDomainBindings(producers: readonly Producer[], consumers:
       const item = selected.get(JSON.stringify([instancePath, name]))
       if (!item) throw new Error('E_DOMAIN_MISSING: consumer ' + instancePath + '/' + name)
       if (!Number.isFinite(seconds)) throw new Error('E_DOMAIN_TIME: ' + instancePath + '/' + name)
-      if (!item.source) return null
       if (seconds < item.consumer.window.fromSeconds || seconds >= item.consumer.window.toSeconds)
         throw new Error('E_DOMAIN_TIME: ' + instancePath + '/' + name + ' -> ' + key(item.source.ref))
-      const raw = item.source.sample(seconds)
+      if (seconds < item.source.window.fromSeconds || seconds >= item.source.window.toSeconds) return null
+      if (seconds !== sampleTime) {
+        samples.clear()
+        sampleTime = seconds
+      }
+      const cached = samples.get(item.source)
+      if (cached) return cached
+      // 活动窗口可以晚于实例首帧。跨实例同步用全片秒，结果时间属于来源实例。
+      const localSeconds = seconds - item.source.instanceStartSeconds
+      const raw = item.source.sample(localSeconds)
       const result =
         item.source.kind === 'screenProjection' ? screenProjectionSchema.parse(raw) : attachPointSchema.parse(raw)
       if (
         result.objectId !== item.source.ref.objectId ||
-        ('seconds' in result && (result.seconds !== seconds || result.resultName !== item.source.ref.resultName))
+        ('seconds' in result && (result.seconds !== localSeconds || result.resultName !== item.source.ref.resultName))
       )
         throw new Error('E_DOMAIN_IDENTITY: ' + instancePath + '/' + name + ' -> ' + key(item.source.ref))
-      return frozen(result)
+      const value = frozen(result)
+      samples.set(item.source, value)
+      return value
     }
   }
 }

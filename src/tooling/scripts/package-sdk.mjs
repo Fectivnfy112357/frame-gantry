@@ -4,6 +4,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { tmpdir } from 'node:os'
 import { build } from 'esbuild'
+import { generateCapabilities } from './capabilities.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
 const destination = process.argv[2]
@@ -21,6 +22,8 @@ const CJS_SHIM =
   'const require=__fgCreateRequire(import.meta.url);' +
   'globalThis.__filename=globalThis.__filename??__fgFileURLToPath(import.meta.url);' +
   'globalThis.__dirname=globalThis.__dirname??__fgDirname(globalThis.__filename);'
+if (generateCapabilities(root) !== (await readFile(join(root, 'components/registry/capabilities.json'), 'utf8')))
+  throw new Error('E_DOMAIN_CATALOG: run npm run registry:index')
 const stage = await mkdtemp(join(tmpdir(), 'framegantry-sdk-pack-'))
 const packDestination = resolve(destination)
 await mkdir(packDestination, { recursive: true })
@@ -59,6 +62,9 @@ try {
     absWorkingDir: root,
     entryPoints: [
       'compiler/src/primitives/index.ts',
+      'compiler/src/domain-mount.ts',
+      'schema/src/results.ts',
+      'schema/src/internal/errors.ts',
       // 安装态适配器直接消费这两个独立模块，页面入口不会传递引入。
       'authoring/src/typography/glyph-cells.ts',
       'compiler/src/adapters/vector-lanes.ts',
@@ -87,13 +93,14 @@ try {
     if (!path.startsWith('packages/engine/')) throw new Error('unexpected browser input: ' + path)
     await cp(join(root, path), join(stage, path))
   }
-  for (const name of ['authoring', 'raster', 'det', 'game']) {
+  for (const name of ['authoring', 'raster', 'det', 'game', 'schema']) {
     const path = join('packages/engine', name, 'package.json')
     await cp(join(root, path), join(stage, path))
   }
   await cp(join(root, 'components'), join(stage, 'components'), {
     recursive: true,
-    filter: (path) => !path.includes('/components/registry/') || path.endsWith('/index.json')
+    filter: (path) =>
+      !path.includes('/components/registry/') || path.endsWith('/index.json') || path.endsWith('/capabilities.json')
   })
   await cp(join(root, 'packages/sdk/api/examples/scenery'), join(stage, 'examples/scenery'), { recursive: true })
   await cp(join(root, 'packages/sdk/api/docs/assembly-sdk.md'), join(stage, 'SDK.md'))
@@ -127,7 +134,8 @@ try {
       'puppeteer-core',
       'three',
       'three-bvh-csg',
-      'three-mesh-bvh'
+      'three-mesh-bvh',
+      'zod'
     ].map((name) => [name, lock.packages['node_modules/' + name]?.version ?? dev[name]])
   )
   await writeFile(

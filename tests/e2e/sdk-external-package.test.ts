@@ -3,7 +3,10 @@ import { spawnSync } from 'node:child_process'
 import { access, mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import puppeteer from 'puppeteer-core'
+import { homedir } from 'node:os'
+import { findCaptureBrowser } from '../../packages/engine/runtime/src/render-env.ts'
 import test from 'node:test'
 
 const repoRoot = fileURLToPath(new URL('../../', import.meta.url))
@@ -97,6 +100,65 @@ test(
       )
       for (const key of ['run', 'compile', 'defineProject', 'renderFilm']) assert.ok(!keys.includes(key))
       const sdkRoot = join(projectRoot, 'node_modules/@framegantry/sdk')
+      const discovery = spawnSync(
+        process.execPath,
+        [
+          '--input-type=module',
+          '-e',
+          `
+        import {describe,compileAssembly,loadTheme} from '@framegantry/sdk'
+        import {readFileSync,writeFileSync} from 'node:fs'
+        import assert from 'node:assert/strict'
+        const op=describe('camera.path').domains[0]
+        const base='node_modules/@framegantry/sdk/'
+        const manifest=JSON.parse(readFileSync(base+op.manifest))
+        assert.equal(manifest.id,op.component.id)
+        assert.equal(manifest.version,op.component.version)
+        assert.deepEqual(manifest.assets,op.assets)
+        assert.ok(op.resources.every(key=>manifest.capabilities[key]))
+        const scene=op.assets.find(a=>a.kind==='scene')
+        const asset=JSON.parse(readFileSync(base+op.manifest.replace('manifest.json',scene.path)))
+        assert.equal(asset[op.field].type,'path')
+        const input=JSON.parse(readFileSync('assembly.json'))
+        input.components=[{...op.example,solve:{level:op.level,errorBound:0.01}}]
+        const root=process.cwd(),themeId=input.theme.base
+        const result=await compileAssembly(input,{root,outDir:root+'/out/discovered',themeId,theme:loadTheme(root,themeId)})
+        const file=base+'components/registry/capabilities.json'
+        const original=readFileSync(file)
+        const data=JSON.parse(original)
+        data.domains=data.domains.filter(d=>d.name!==op.name)
+        try{
+          writeFileSync(file,JSON.stringify(data))
+          assert.deepEqual(describe(op.name).domains,[])
+        }finally{writeFileSync(file,original)}
+        console.log(result.artifact.entry)
+      `
+        ],
+        { cwd: projectRoot, encoding: 'utf8' }
+      )
+      assert.equal(discovery.status, 0, discovery.stderr)
+      const executablePath = findCaptureBrowser(process.env, homedir())
+      assert.ok(executablePath)
+      const browser = await puppeteer.launch({
+        executablePath,
+        args: [
+          '--no-sandbox',
+          '--enable-unsafe-swiftshader',
+          '--use-angle=swiftshader',
+          '--allow-file-access-from-files'
+        ]
+      })
+      try {
+        const page = await browser.newPage()
+        await page.goto(pathToFileURL(discovery.stdout.trim()).href)
+        await page.evaluate('window.__ready')
+        const initial = await page.screenshot()
+        await page.evaluate('window.__timelines.external.time(0.75);void 0')
+        assert.ok(await page.evaluate('window.__renderSdk.drawCounts.subject >= 2'))
+        assert.notDeepEqual(await page.screenshot(), initial)
+      } finally {
+        await browser.close()
+      }
       for (const path of [
         'packages/engine/schema/src/project.ts',
         'packages/engine/gates',

@@ -5,9 +5,9 @@ import { test } from 'node:test'
 import { cameraAt, cueFrame, parseColor, transformOf, beatGrid, envelopeAt } from '@framegantry/compiler'
 import { timeOf, jitter } from '@framegantry/det'
 import { describe } from '@framegantry/sdk'
-import { assertPrimitiveParameterLimit } from '../../../packages/sdk/api/src/describe.ts'
+import { assertPrimitiveParameterLimit } from '../../../packages/sdk/api/src/catalog-source.ts'
 import { BUILTIN_PRIMITIVES } from '@framegantry/compiler'
-import { assertPrimitiveCatalogMatches } from '../../../packages/sdk/api/src/describe.ts'
+import { assertPrimitiveCatalogMatches } from '../../../packages/sdk/api/src/catalog-source.ts'
 
 const root = join(process.cwd(), 'packages/sdk/api/examples/primitives')
 const calls: Record<string, (args: unknown[]) => unknown> = {

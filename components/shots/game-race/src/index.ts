@@ -1,7 +1,7 @@
 // 三维游戏样板：一条 10 秒竞速片段。
 //
 // 结构：
-//   mount  读场景描述（assets/scene.json，含 game 段）与两个模型描述 → ctx.scene3d.buildScene 构造 + 烘焙；
+//   mount  读场景描述（assets/scene.json，含 game 段）与两个模型描述 → scene3d.buildScene 构造场景，motion.vehicle 注册烘焙；
 //          HUD 用 ctx.dom 声明成元素树
 //   drawAt 逐帧查烘焙表：实体位姿、轮子自转、相机位姿、水面相位、HUD 读数
 //
@@ -71,16 +71,16 @@ export default {
     }
 
     const built = opts.scene3d.buildScene(doc, { models, clock: opts.clock })
-    if (!built.game) throw new Error('shot.game-race requires a game block in the scene doc')
+    if (!built.gameSpec) throw new Error('shot.game-race requires a game block in the scene doc')
     scene.add(built.root)
     if (built.root.userData.fog) scene.fog = built.root.userData.fog
 
-    const vehicleId = built.game.spec.vehicle.entity
+    const vehicleId = built.gameSpec.vehicle.entity
     const kart = built.entities.find((e) => e.id === vehicleId)
     if (!kart) throw new Error('shot.game-race: vehicle entity ' + vehicleId + ' was not built')
     // 轮子是模型节点：模型构造器把 node.id 写在对象名上（getObjectByName 能取到）
     const wheels = []
-    for (const node of built.game.spec.vehicle.wheelNodes) {
+    for (const node of built.gameSpec.vehicle.wheelNodes) {
       const w = kart.object.getObjectByName(node)
       if (w) wheels.push(w)
     }
@@ -90,27 +90,15 @@ export default {
     if (!opts.dom.get('speed') || !opts.dom.get('nitro') || !opts.dom.get('progress'))
       throw new Error('shot.game-race: HUD overlay failed to mount')
 
-    // 留痕（不进判据）：烘焙摘要把「同一输入两次烘焙是否一致」变成一次哈希比较；
-    // 地形摘要证明物理读的是渲染网格那一份 heights。
-    console.info(
-      '__renderSdk:scene-game ' +
-        JSON.stringify({
-          digest: built.game.table.digest,
-          mode: built.game.table.mode,
-          stride: built.game.table.stride,
-          framesStored: built.game.table.framesStored,
-          durationFrames: built.game.table.durationFrames,
-          entities: built.game.table.entityIds,
-          overrides: built.game.table.overrides.length,
-          terrainDigest: built.terrain ? built.terrain.digest : null
-        })
-    )
-    console.info(
-      '__renderSdk:scene-game-hud-samples ' +
-        JSON.stringify([0, 60, 120, 180, 239].map((f) => built.game.table.hudAt(f)))
-    )
-
-    el.__race = { built, wheels }
+    const race = (el.__race = { built, wheels, kart: kart.object })
+    opts.scene3d.motion.vehicle(opts, built, (sample) => {
+      if (!race.sample)
+        console.info(
+          '__renderSdk:scene-game ' +
+            JSON.stringify({ digest: sample.digest, bytes: sample.bytes, terrainDigest: built.terrain?.digest })
+        )
+      race.sample = sample
+    })
   },
 
   // 位姿、轮转、相机、水面相位与 HUD 全部只由 frameIndex 算出（DET-008）：
@@ -119,27 +107,19 @@ export default {
     const race = ctx.el && ctx.el.__race
     if (!race) return
     const built = race.built
-    const table = built.game.table
+    const { root, spin, camera: cam, hud } = race.sample
     const camera = ctx.camera
     const f = ctx.frameIndex
 
     if (built.water) built.water.setFrame(ctx.clock)
 
-    // 实体位姿：烘焙表里 rotation = [pitch, heading, roll]，因此 Euler order 用 YXZ
-    for (const pose of table.poseAt(f)) {
-      const e = built.entities.find((x) => x.id === pose.id)
-      if (!e) continue
-      e.object.position.set(pose.position[0], pose.position[1], pose.position[2])
-      e.object.rotation.order = 'YXZ'
-      e.object.rotation.set(pose.rotation[0], pose.rotation[1], pose.rotation[2])
-    }
+    race.kart.position.fromArray(root.position)
+    race.kart.quaternion.fromArray(root.quaternion)
 
     // 轮子自转：节点自带 rotation.z = π/2（轴沿 X），再叠一圈绕 X 的自转
-    const spin = table.wheelSpinAt(f)
     for (const w of race.wheels) w.rotation.x = spin
 
     // 相机：烘焙跟随轨与场景相机轨按 camera 事件切换
-    const cam = table.cameraAt(f)
     const pose = cam.kind === 'chase' ? { position: cam.position, lookAt: cam.lookAt } : built.camera.poseAt(f)
     camera.position.set(pose.position[0], pose.position[1], pose.position[2])
     camera.lookAt(pose.lookAt[0], pose.lookAt[1], pose.lookAt[2])
@@ -149,7 +129,6 @@ export default {
       camera.updateProjectionMatrix()
     }
 
-    const hud = table.hudAt(f)
     const dom = ctx.dom
     if (!dom) return
     const speed = dom.get('speed')

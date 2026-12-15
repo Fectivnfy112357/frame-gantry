@@ -121,8 +121,10 @@ test('时钟构造与派生量：进度按有效帧数，非法帧率与帧号�
   assert.equal(progressOf(clock), 0.5)
   assert.equal(progressOf({ ...clock, localFrame: 100 }), 1)
   assert.equal(progressOf({ ...clock, localFrame: -4 }), 0)
-  // 单帧实例的进度用 max(1, 0) 作分母，不出现 0/0
-  assert.equal(progressOf({ ...clock, localFrame: 0.5, validFrames: 1 }), 0.5)
+  // 单帧曝光中的分数帧也只能取起始构图，局部秒仍然连续。
+  const single = { ...clock, localFrame: 0.5, validFrames: 1 }
+  assert.equal(progressOf(single), 0)
+  assert.equal(localSecondsOf(single), 0.5 / clock.fps)
 
   assert.throws(() => createDomainClock({ ...clock, fps: 0 }), /E_TIME_FPS/)
   assert.throws(() => createDomainClock({ ...clock, fps: NaN }), /E_TIME_FPS/)

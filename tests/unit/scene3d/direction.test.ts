@@ -126,7 +126,8 @@ test('泳馆只提交可序列化的镜头配置，统一采样指尖事件、�
     component.drawAt({ el, clock: clockAt(f, 72) })
     const projected = domain.read('hud', 'label', (60 + f) / 24)
     assert.ok(projected && 'seconds' in projected)
-    assert.equal(projected.seconds, (60 + f) / 24)
+    // HUD 按全片秒读取，投影与同一角色的触水事件都以来源实例首帧为零点。
+    assert.equal(projected.seconds, f / 24)
     const target = groups[0].entities.find((entity: { id: string }) => entity.id === 'jump').object
     const expected = target.getWorldPosition(new T.Vector3()).project(o.camera)
     if (projected.point) {

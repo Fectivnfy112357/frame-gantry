@@ -7,6 +7,7 @@ import * as THREE from 'three'
 const ref = { instancePath: 'shot/actor', objectId: 'actor', resultName: 'screen' }
 const producer = {
   ref,
+  instanceStartSeconds: 0.25,
   kind: 'screenProjection' as const,
   space: 'screen' as const,
   window: { fromSeconds: 1, toSeconds: 3 },
@@ -38,7 +39,7 @@ test('跨实例引用按三段身份读取同秒只读输出，缺失与类型�
   const bindings = resolveDomainBindings([producer], [consumer])
   const value = bindings.read('hud', 'label', 1.5)
   assert.ok(value && 'seconds' in value)
-  assert.equal(value.seconds, 1.5)
+  assert.equal(value.seconds, 1.25)
   assert.deepEqual(value.point, [10, 20])
   assert.throws(() => bindings.read('hud', 'label', 3), /E_DOMAIN_TIME.*hud.*shot/)
   assert.throws(() => resolveDomainBindings([], [consumer]), /E_DOMAIN_MISSING.*hud.*shot/)
@@ -47,6 +48,25 @@ test('跨实例引用按三段身份读取同秒只读输出，缺失与类型�
     /E_DOMAIN_KIND.*hud.*shot/
   )
   assert.throws(() => resolveDomainBindings([producer, producer], [consumer]), /E_DOMAIN_DUPLICATE.*shot/)
+})
+
+test('同次采样共享只读投影，可选标注在来源窗口外隐藏，必需结果说明缺席时刻', () => {
+  let reads = 0
+  const narrow = {
+    ...producer,
+    window: { fromSeconds: 1.5, toSeconds: 2.5 },
+    sample: (s: number) => {
+      reads++
+      return producer.sample(s)
+    }
+  }
+  const overlay = { ...consumer, required: false }
+  const bindings = resolveDomainBindings([narrow], [overlay, { ...overlay, name: 'second' }])
+  assert.equal(bindings.read('hud', 'label', 1), null)
+  assert.equal(bindings.read('hud', 'label', 1.5), bindings.read('hud', 'second', 1.5))
+  assert.equal(reads, 1)
+  assert.equal(bindings.read('hud', 'second', 2.5), null)
+  assert.throws(() => resolveDomainBindings([narrow], [consumer]), /E_DOMAIN_TIME.*hud.*screen.*1/)
 })
 
 test('活动窗口不足、循环、未命中与资源失败不能混为一谈', () => {
@@ -66,8 +86,8 @@ test('活动窗口不足、循环、未命中与资源失败不能混为一谈',
       ),
     /E_DOMAIN_CYCLE.*actor.*other/
   )
-  const optional = resolveDomainBindings([], [{ ...consumer, required: false }])
-  assert.equal(optional.read('hud', 'label', 1.5), null)
+  assert.throws(() => resolveDomainBindings([], [{ ...consumer, required: false }]), /E_DOMAIN_MISSING.*hud.*shot/)
+  const optional = resolveDomainBindings([producer], [{ ...consumer, required: false }])
   assert.throws(() => optional.read('hud', 'label', NaN), /E_DOMAIN_TIME/)
   assert.throws(
     () => resolveDomainBindings([{ ...producer, kind: 'domainContact' as never }], [consumer]),

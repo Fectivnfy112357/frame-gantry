@@ -155,7 +155,7 @@ const eye = illustrate({ ...design, framing: 'eye', mood: 'joy', yaw: 20 })
 
 - 一个节点 = `{ path, component:{id,version}, stage, slots?, resultRefs?, children?, startFrame?, durationFrames?, rect? }`；`path` 在树内唯一。
 - `slots` 键必须在该组件清单 `inputs` 里；类型/范围在声明期拒绝（未知键不静默忽略）。
-- `resultRefs` 可选，以消费方名称映射 `{instancePath, objectId, resultName}`；它只声明跨实例来源，不代表资源已经绑定或采样可用。组件在 mount 用 `opts.results.bind(name, kind, space, required)` 声明消费，逐帧用 `ctx.results.read(name)` 读取同一全片时刻的只读结果；未消费的声明在首帧前拒绝。当前支持 `screenProjection`/`screen` 与 `attachPoint`/`local`。`direct` 的游泳与跳水角色公开 `screen` 投影；`point` 为空或 `clip` 不是 `inside` 时应显式隐藏标注，不能使用上一帧位置。
+- `resultRefs` 可选，以消费方名称映射 `{instancePath, objectId, resultName}`；它只声明跨实例来源，不代表资源已经绑定或采样可用。组件在 mount 用 `opts.results.bind(name, kind, space, required)` 声明消费，逐帧用 `ctx.results.read(name)` 读取同一全片时刻的只读结果，投影的 `seconds` 为来源实例起点起算的局部秒；未消费的声明和显式引用不存在的对象在首帧前拒绝。可选输入未指定来源或来源暂时不活动时返回 `null`，标注应隐藏。当前支持 `screenProjection`/`screen` 与 `attachPoint`/`local`。`direct` 的游泳与跳水角色公开 `screen` 投影；`point` 为空或 `clip` 不是 `inside` 时应显式隐藏标注，不能使用上一帧位置。
 - `children` 只用于清单声明了容器的组件；实例路径按树位置规范化。
 
 ## 帧、时间与坐标
@@ -200,6 +200,12 @@ Pixi 使用 `await opts.pixi.vectorLayer(spec)`，three 使用 `await opts.vecto
 `renderArtifact` 返回的 `first.frames` 是原始捕获，`finalFrames.dir` 是最终序列目录。CLI 使用 `render --assembly ... --json` 返回的 `framesDir`。不要拼接固定的合成目录名。层组 LUT 只修改指定层的 RGB，按宿主顺序合成后再应用全片 LUT。涉及 DOM 或 Pixi 的层组及全片 LUT 必须声明 `includesDisplayReference: true`。捕获成功仍返回 12。
 
 主题声明的字体相对该主题目录解析，工程主题整体优先。浏览器负责文本成形与换行，声明字体缺字会报告 `E_FONT_GLYPH_MISSING`。HTML 盒尺寸使用样式，SVG 几何属性只适用于对应的图元。
+
+## 查询场景运算
+
+`describe('camera.path').domains[0]` 给出随包组件、清单路径、必需资产、输入约束、输出、阶段和资源。`example` 可直接放进装配的 `components`，例如 `{ ...op.example, solve: {level:'L1', errorBound:0.01} }`。组件没有开放的资产字段不能写成装配槽。缺少目录条目时查询返回空列表。
+
+组件在挂载时用 `opts.scene3d.buildScene(doc, {models, clock:opts.clock})` 得到场景，再将挂载上下文、场景和接收函数传给 `opts.scene3d.camera.path(opts, built, consume)` 或 `opts.scene3d.motion.vehicle(opts, built, consume)`。前者只接受路径机位，以实例有效帧数确定末帧构图，单帧保持起点，按当前分数帧直接调用相机曲线，位置与目标相对原曲线无近似误差。后者由宿主准备整帧表，按整数帧交付车辆根姿态、世界速度、轮转、相机和 HUD。用 `game.budget.maxTableFloats` 限制浮点通道，切镜标记按每帧一字节另计。容量不足、烘焙超时、状态子帧分别拒绝为 `E_DOMAIN_L2_CAPACITY`、`E_DOMAIN_L2_TIMEOUT`、`E_DOMAIN_L2_SUBFRAME`。接收函数保存当次结果供 `drawAt` 使用。
 
 ## 阶段与空值
 

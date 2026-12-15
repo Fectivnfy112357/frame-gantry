@@ -303,6 +303,10 @@ export interface DomainResultIdentity {
   objectId: string
   resultName: string
 }
+type PreparedTable = ({ values: number[][] } | { frames: number; bytes: number; read: (frame: number) => unknown }) & {
+  checkpoint?: { checkpointBytes: number; replaySteps: number; elapsedMs: number }
+}
+
 export interface ResolvedDomainNode {
   identity: DomainResultIdentity
   /** 输入快照及其依赖的完整上下文；不相关的种子、步长或资产显式填 null／空数组。 */
@@ -339,19 +343,11 @@ export interface ResolvedDomainNode {
     | {
         level: 'L2'
         fps: number
-        budgetMs: number
+        budgetMs: number | null
         maxTableBytes: number
         maxBytesPerFrame: number
         abortable?: boolean
-        bake: (
-          dependencies: readonly unknown[],
-          signal: AbortSignal
-        ) =>
-          | { values: number[][]; checkpoint?: { checkpointBytes: number; replaySteps: number; elapsedMs: number } }
-          | Promise<{
-              values: number[][]
-              checkpoint?: { checkpointBytes: number; replaySteps: number; elapsedMs: number }
-            }>
+        bake: (dependencies: readonly unknown[], signal: AbortSignal) => PreparedTable | Promise<PreparedTable>
       }
 }
 
@@ -511,9 +507,13 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
             const execution = node.execution
             const label = node.identity.instancePath + '/' + node.identity.objectId + '/' + node.identity.resultName
             if (
-              ![execution.fps, execution.budgetMs, execution.maxTableBytes, execution.maxBytesPerFrame].every(
-                (n) => Number.isFinite(n) && n > 0
-              )
+              (execution.budgetMs === null && execution.abortable) ||
+              ![
+                execution.fps,
+                ...(execution.budgetMs === null ? [] : [execution.budgetMs]),
+                execution.maxTableBytes,
+                execution.maxBytesPerFrame
+              ].every((n) => Number.isFinite(n) && n > 0)
             )
               throw new Error('E_DOMAIN_L2_BUDGET: ' + label)
             if (
@@ -538,7 +538,7 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
                       timedOut = true
                       controller.abort()
                       reject(new Error('E_DOMAIN_L2_TIMEOUT: ' + label + ' at prepare'))
-                    }, execution.budgetMs)
+                    }, execution.budgetMs!)
                   })
                   result = await Promise.race([work, deadline])
                 } else result = await work
@@ -548,7 +548,7 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
               } finally {
                 if (timer !== undefined) clearTimeout(timer)
               }
-              const rows = result?.values
+
               if (
                 result?.checkpoint &&
                 ![result.checkpoint.checkpointBytes, result.checkpoint.replaySteps, result.checkpoint.elapsedMs].every(
@@ -556,38 +556,73 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
                 )
               )
                 throw new Error('E_DOMAIN_CHECKPOINT_INPUT: invalid replay record for ' + label)
-              if (
-                !Array.isArray(rows) ||
-                rows.length === 0 ||
-                !Array.isArray(rows[0]) ||
-                rows[0].length === 0 ||
-                rows.length < Math.ceil((node.window.toSeconds - node.window.fromSeconds) * execution.fps)
+              const span = (node.window.toSeconds - node.window.fromSeconds) * execution.fps
+              const frames = Math.ceil(
+                span -
+                  Number.EPSILON *
+                    (Math.abs(node.window.toSeconds) + Math.abs(node.window.fromSeconds)) *
+                    execution.fps *
+                    4
               )
-                throw new Error('E_DOMAIN_L2_NO_TABLE: ' + label + ' at prepare')
-              if (
-                rows.some(
-                  (row) => !Array.isArray(row) || row.length !== rows[0]!.length || row.some((n) => !Number.isFinite(n))
+              // 已按通道存储的定长表直接读取，避免再展开为双精度二维数组。
+              let read: (frame: number) => unknown
+              let tableBytes: number
+              if (result && 'read' in result) {
+                if (
+                  typeof result.read !== 'function' ||
+                  !Number.isSafeInteger(result.frames) ||
+                  result.frames < frames ||
+                  !Number.isSafeInteger(result.bytes) ||
+                  result.bytes <= 0 ||
+                  result.bytes % result.frames !== 0
                 )
-              )
-                throw new Error('E_DOMAIN_L2_NO_TABLE: invalid table for ' + label)
-              if (
-                rows[0]!.length * BYTES_PER_VALUE > execution.maxBytesPerFrame ||
-                rows.length * rows[0]!.length * BYTES_PER_VALUE > execution.maxTableBytes
-              )
-                throw new Error('E_DOMAIN_L2_CAPACITY: ' + label + ' at prepare')
-              const baked = bakeBounded({
-                id: label,
-                values: rows.map((row) => [...row]),
-                maxBytesPerFrame: execution.maxBytesPerFrame,
-                maxTableBytes: execution.maxTableBytes
-              })
+                  throw new Error('E_DOMAIN_L2_NO_TABLE: ' + label + ' at prepare')
+                if (result.bytes > execution.maxTableBytes || result.bytes / result.frames > execution.maxBytesPerFrame)
+                  throw new Error('E_DOMAIN_L2_CAPACITY: ' + label + ' at prepare')
+                read = result.read
+                tableBytes = result.bytes
+              } else {
+                const rows = result?.values
+                if (
+                  !Array.isArray(rows) ||
+                  rows.length === 0 ||
+                  !Array.isArray(rows[0]) ||
+                  rows[0].length === 0 ||
+                  rows.length < frames
+                )
+                  throw new Error('E_DOMAIN_L2_NO_TABLE: ' + label + ' at prepare')
+                if (
+                  rows.some(
+                    (row) =>
+                      !Array.isArray(row) || row.length !== rows[0]!.length || row.some((n) => !Number.isFinite(n))
+                  )
+                )
+                  throw new Error('E_DOMAIN_L2_NO_TABLE: invalid table for ' + label)
+                if (
+                  rows[0]!.length * BYTES_PER_VALUE > execution.maxBytesPerFrame ||
+                  rows.length * rows[0]!.length * BYTES_PER_VALUE > execution.maxTableBytes
+                )
+                  throw new Error('E_DOMAIN_L2_CAPACITY: ' + label + ' at prepare')
+                const baked = bakeBounded({
+                  id: label,
+                  values: rows.map((row) => [...row]),
+                  maxBytesPerFrame: execution.maxBytesPerFrame,
+                  maxTableBytes: execution.maxTableBytes
+                })
+                read = (frame) => baked.values[frame]?.slice()
+                tableBytes = baked.bytes
+              }
               const elapsed = now() - started
-              if (!Number.isFinite(elapsed) || elapsed < 0 || elapsed > execution.budgetMs)
+              if (
+                !Number.isFinite(elapsed) ||
+                elapsed < 0 ||
+                (execution.budgetMs !== null && elapsed > execution.budgetMs)
+              )
                 throw new Error('E_DOMAIN_L2_TIMEOUT: ' + label + ' at prepare')
               return {
-                values: baked.values,
+                read,
                 elapsedMs: elapsed,
-                tableBytes: baked.bytes,
+                tableBytes,
                 ...(result.checkpoint ? { checkpoint: { ...result.checkpoint } } : {})
               }
             })
@@ -715,9 +750,9 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
                 4
               if (!Number.isSafeInteger(nearest) || Math.abs(frame - nearest) > precision)
                 throw new Error('E_DOMAIN_L2_SUBFRAME: ' + node.identity.instancePath)
-              const row = (value as { values: number[][] }).values[nearest]
+              const row = (value as { read: (frame: number) => unknown }).read(nearest)
               if (!row) throw new Error('E_DOMAIN_L2_NO_TABLE: missing frame for ' + node.identity.instancePath)
-              result = [...row]
+              result = row
             } else result = value
             sampled.set(domainIdentityKey(node.identity), result)
             return result

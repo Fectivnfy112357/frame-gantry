@@ -385,6 +385,14 @@ export function installThreeRuntime(win: ThreeHostWindow): {
    */
   create(el: any, cfg: ThreeInstanceConfig, cameraPoses?: readonly CameraPose[] | null): ThreeAdapterApi
 } {
+  // 组件可在挂载期间直接向场景添加对象。仅在释放时核对其余实例的实际引用，
+  // 同时覆盖已加载但尚未加入场景的资产，不在采样热路径扫描场景。
+  const owners = new Set<() => Set<unknown>>()
+  function unreferenced(resources: Iterable<any>) {
+    const remaining = new Set(resources)
+    for (const collect of owners) for (const item of collect()) remaining.delete(item)
+    return [...remaining]
+  }
   const THREE = win.THREE
   const sdk = (win.__renderSdk = win.__renderSdk ?? {})
   sdk.renderCounts = sdk.renderCounts ?? {}
@@ -574,6 +582,8 @@ export function installThreeRuntime(win: ThreeHostWindow): {
     const bindings = new Set<ReturnType<typeof bindShader>>()
     const textures = new Map<unknown, TextureChannel>()
     const owned = new Set<any>()
+    const releasedShaders = new WeakSet<object>()
+    const collect = () => new Set([...sceneResources(scene), ...owned, ...textures.keys(), ...shaders])
     const checked = new WeakSet<object>()
     function selectTarget(output: object, name: string) {
       renderer.setRenderTarget(output)
@@ -735,6 +745,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
           const onDispose = () => {
             bindings.delete(binding)
             shaders.delete(shader)
+            releasedShaders.add(shader as object)
             mirrors.readers.delete(shader)
             release()
             ;(shader as any).removeEventListener('dispose', onDispose)
@@ -899,7 +910,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
                   cleanup(
                     win.console,
                     cfg.instancePath,
-                    [...resources].map((r) => () => r.dispose())
+                    unreferenced(resources).map((r) => () => r.dispose())
                   )
                 } else {
                   for (const resource of resources) owned.add(resource)
@@ -927,7 +938,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
                 tex.needsUpdate = true
                 if (disposed || gl?.isContextLost()) {
                   reject(loadError('texture', url, 'context disposed'))
-                  tex.dispose()
+                  for (const resource of unreferenced([tex])) resource.dispose()
                   return
                 }
                 textures.set(tex, channel)
@@ -1013,8 +1024,10 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         disposed = true
         bindings.clear()
         updates.clear()
-        for (const item of sceneResources(scene)) if (!shaders.has(item) && !textures.has(item)) owned.add(item)
+        owners.delete(collect)
+        const exclusive = unreferenced(collect()).filter((resource) => !releasedShaders.has(resource))
         const resources: any[] = [
+          ...exclusive,
           mirrors,
           entities,
           target,
@@ -1022,9 +1035,6 @@ export function installThreeRuntime(win: ThreeHostWindow): {
           bloomB,
           lutTexture,
           quadGeo,
-          ...owned,
-          ...textures.keys(),
-          ...shaders,
           renderer,
           { dispose: () => canvas.remove?.() }
         ]
@@ -1038,6 +1048,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         shaders.clear()
       }
     }
+    owners.add(collect)
     return api
   }
 

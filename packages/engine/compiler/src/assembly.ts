@@ -31,6 +31,7 @@ import type {
 import { ComponentIndex, inputViolation, resolveComposition, resolveAssembly } from '@framegantry/registry'
 import type { AssemblyResolution, ResolvedComposition } from '@framegantry/registry'
 import { compilePlan, type CompileSideChannel } from './index.ts'
+import { orderReferences } from './bindings.ts'
 import { resolveTheme } from './theme-resolve.ts'
 import { buildDeclaredStructure } from './structure-record.ts'
 import type { SolvableCameraPlan } from './structure-record.ts'
@@ -753,6 +754,30 @@ export async function compileAssembly(input: unknown, opts: AssemblyCompileOptio
     },
     index
   )
+
+  const references = resolved.instances.flatMap(({ instancePath, resultRefs }) =>
+    Object.entries(resultRefs ?? {}).map(([name, ref]) => ({ instancePath, name, ref }))
+  )
+  if (references.length) {
+    try {
+      orderReferences(
+        resolved.instances.map((i) => i.instancePath),
+        references
+      )
+    } catch (error) {
+      if (!(error instanceof Error)) throw error
+      throwAssemblyFaults([
+        {
+          code: error.message.split(':')[0]!,
+          stage: 'bind',
+          pointer: '/components',
+          what: error.message,
+          why: '跨实例引用必须指向可排序的规范实例路径',
+          alternatives: ['检查 resultRefs 来源路径并解除循环依赖']
+        }
+      ])
+    }
+  }
 
   // 一致性断言：解释器认的实例 == 生产 resolver 产出的实例。两条链一旦分叉就不许继续。
   for (const c of interpreted.interpretation.components) {

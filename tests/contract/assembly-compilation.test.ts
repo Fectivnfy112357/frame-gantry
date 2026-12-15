@@ -37,6 +37,22 @@ async function compileInto(name: string, d: AssemblyDoc) {
   })
 }
 
+test('装配在打包前拒绝不存在的规范实例路径和跨实例引用环，列出结果链', async () => {
+  const edge = (path: string, instancePath: string) => ({
+    ...doc().components[0]!,
+    path,
+    resultRefs: { anchor: { instancePath, objectId: 'actor', resultName: 'screen' } }
+  })
+  await assert.rejects(
+    compileInto('missing-result', doc({ components: [edge('hud', 'absent')] })),
+    (err: unknown) => err instanceof RefuseError && /E_DOMAIN_MISSING.*hud.*absent.*actor.*screen/.test(err.message)
+  )
+  await assert.rejects(
+    compileInto('cyclic-result', doc({ components: [edge('source', 'hud'), edge('hud', 'source')] })),
+    /E_DOMAIN_CYCLE.*hud.*screen.*source/
+  )
+})
+
 test('CT 显式求解声明传入宿主，挂载后检查实际候选', async () => {
   const input = doc({
     components: [

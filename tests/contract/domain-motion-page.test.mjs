@@ -1,0 +1,118 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { homedir } from 'node:os'
+import puppeteer from 'puppeteer-core'
+import { PNG } from 'pngjs'
+import { compileAssembly } from '@framegantry/compiler'
+import { loadTheme } from '@framegantry/sdk'
+import { rootSampleSchema } from '@framegantry/schema'
+import { findCaptureBrowser } from '../../packages/engine/runtime/src/render-env.ts'
+
+for (const [id, solve] of [
+  ['shot.scene-gorge', { level: 'L1', errorBound: 0.01 }],
+  ['shot.game-race', { level: 'L2', budgetMs: 16 }]
+]) {
+  test(id + ' 正式装配按求解结果绘制，替换交付位置改变同帧像素，错误等级阻止首帧', async () => {
+    const root = process.cwd()
+    const browser = await puppeteer.launch({
+      executablePath: findCaptureBrowser(process.env, homedir()),
+      args: [
+        '--no-sandbox',
+        '--enable-unsafe-swiftshader',
+        '--use-gl=angle',
+        '--use-angle=swiftshader',
+        '--allow-file-access-from-files'
+      ]
+    })
+    try {
+      const page = await browser.newPage()
+      const records = []
+      const prefix = '__renderSdk:domain-prepare '
+      page.on('console', (message) => {
+        if (message.text().startsWith(prefix)) records.push(JSON.parse(message.text().slice(prefix.length)))
+      })
+      await page.setViewport({ width: 480, height: 270 })
+      // 仅拦截交给组件的数值，时钟、场景资产及求解器保持不动。
+      await page.evaluateOnNewDocument(() => {
+        let api
+        Object.defineProperty(window, '__renderSdkDomainMount', {
+          get: () => api,
+          set(module) {
+            api = {
+              createDomainMount(requirements) {
+                const mount = module.createDomainMount(requirements)
+                const add = mount.add
+                mount.add = (node, consume) =>
+                  add(node, (value) => {
+                    window.observed = structuredClone(value)
+                    if (window.shiftResult) (value.root ?? value).position[0] += 4
+                    consume(value)
+                  })
+                return mount
+              }
+            }
+          }
+        })
+      })
+      for (const request of [{ level: 'L0' }, solve]) {
+        const doc = {
+          assemblyVersion: 'qpa/1.1.0',
+          composition: { id: 'motion', fps: 24, width: 480, height: 270, durationFrames: 48, seed: 7 },
+          theme: { base: 'dark-grid' },
+          components: [{ path: 'subject', stage: 'three', component: { id, version: '1.0.0' }, solve: request }]
+        }
+        const result = await compileAssembly(doc, {
+          root: resolve('out'),
+          outDir: resolve('out', id + request.level),
+          packagedComponentRoot: join(root, 'components'),
+          toolchainRoot: root,
+          theme: loadTheme(root, doc.theme.base, root),
+          themeId: doc.theme.base
+        })
+        await page.goto(pathToFileURL(result.artifact.entry).href)
+        const error = await page.evaluate(async () => {
+          try {
+            await window.__ready
+            return ''
+          } catch (e) {
+            return String(e)
+          }
+        })
+        if (request.level === 'L0') {
+          assert.match(error, /E_DOMAIN_OUTPUT.*subject.*L0/)
+          assert.equal(await page.evaluate(() => window.__renderSdk.drawCounts.subject ?? 0), 0)
+          continue
+        }
+        assert.equal(error, '')
+        const frame = async (shift) => {
+          await page.evaluate((flag) => {
+            window.shiftResult = flag
+            window.__timelines.motion.time(0)
+            window.__timelines.motion.time(1)
+          }, shift)
+          return PNG.sync.read(Buffer.from(await page.screenshot())).data
+        }
+        const original = await frame(false)
+        const sample = await page.evaluate(() => window.observed)
+        if (solve.level === 'L2') {
+          const root = rootSampleSchema.parse(sample.root)
+          assert.equal(root.seconds, 1)
+          assert.equal(records.length, 1)
+          assert.equal(records[0].tableBytes, 48 * ((4 * 6 + 3 + 5 + 6) * 4 + 1))
+          assert.equal(records[0].tableBytes, sample.bytes)
+          assert.equal(records[0].budgetMs, solve.budgetMs)
+          assert.ok(records[0].elapsedMs >= 0 && records[0].elapsedMs <= solve.budgetMs)
+          console.info('vehicle bake', records[0])
+          assert.ok(Math.hypot(...root.worldVelocity) > 1)
+        } else assert.equal(sample.position.length, 3)
+        const altered = await frame(true)
+        assert.ok(!original.equals(altered))
+        assert.ok(original.equals(await frame(false)))
+      }
+    } finally {
+      await browser.close()
+    }
+  })
+}

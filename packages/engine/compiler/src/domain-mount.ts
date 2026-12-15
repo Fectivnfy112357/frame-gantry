@@ -1,3 +1,4 @@
+import { RefuseError } from '@framegantry/schema/internal/errors'
 import { createDomainScheduler, type ResolvedDomainNode } from '@framegantry/authoring/internal'
 import { prepareDeclaredSolvers, type SolverInterpretation } from './domain-solve.ts'
 import { resolveDomainBindings, type Producer, type Consumer } from './bindings.ts'
@@ -5,6 +6,7 @@ import { resolveDomainBindings, type Producer, type Consumer } from './bindings.
 export function createDomainMount(solveRequirements: SolverInterpretation['solveRequirements']) {
   const candidates: ResolvedDomainNode[] = []
   const consumers: Array<{ node: ResolvedDomainNode; consume: (value: unknown) => void }> = []
+  const dynamic: Array<{ node: ResolvedDomainNode; consume: (value: unknown) => void; index: number }> = []
   const publicOutputs: Producer[] = []
   const bindings: Consumer[] = []
   let resolved: ReturnType<typeof resolveDomainBindings> | undefined
@@ -41,34 +43,55 @@ export function createDomainMount(solveRequirements: SolverInterpretation['solve
       disposed = true
       resolved = undefined
       prepared = undefined
+      consumers.length = dynamic.length = candidates.length = publicOutputs.length = bindings.length = 0
       await scheduler.dispose()
     },
     async prepare() {
       if (started || disposed) throw new Error('E_DOMAIN_MOUNT: already preparing or disposed')
       started = true
-      const nextBindings = resolveDomainBindings(publicOutputs, bindings)
-      const next = await prepareDeclaredSolvers({ solveRequirements }, candidates, scheduler)
+      let nextBindings: ReturnType<typeof resolveDomainBindings>
+      let next: Awaited<ReturnType<typeof prepareDeclaredSolvers>>
+      try {
+        nextBindings = resolveDomainBindings(publicOutputs, bindings)
+        next = await prepareDeclaredSolvers({ solveRequirements }, candidates, scheduler)
+      } catch (error) {
+        if (error instanceof RefuseError || !(error instanceof Error) || !error.message.startsWith('E_DOMAIN_'))
+          throw error
+        const [reason, ...detail] = error.message.split(':')
+        throw Object.assign(
+          new RefuseError(reason!, {
+            what: detail.join(':'),
+            why: '挂载时无法建立可用的领域结果',
+            alternatives: ['核对来源、活动区间和求解要求']
+          }),
+          { cause: error }
+        )
+      }
       if (disposed) throw new Error('E_DOMAIN_STALE: mount disposed')
       const staticConsumers = consumers.filter(({ node }) => node.execution.level === 'L0')
       const values = staticConsumers.map(({ node }) => next.readPrepared(node.identity))
       staticConsumers.forEach(({ consume }, i) => consume(values[i]))
+      const positions = new Map(next.identities.map((id, i) => [key(id), i]))
+      for (const item of consumers)
+        if (item.node.execution.level !== 'L0')
+          dynamic.push({ ...item, index: positions.get(key(item.node.identity))! })
       prepared = next
       resolved = nextBindings
       return next
     },
     sample(seconds: number) {
       if (!prepared) throw new Error('E_DOMAIN_NOT_READY: mount not prepared')
-      const active = consumers.filter(
+      resolved!.beginSample()
+      const active = dynamic.filter(
         ({ node }) =>
           node.execution.level !== 'L0' && seconds >= node.window.fromSeconds && seconds < node.window.toSeconds
       )
       if (!active.length) return
-      const positions = new Map(prepared.identities.map((identity, index) => [key(identity), index]))
       prepared.sample(
         seconds,
         (values) => values,
         (values) => {
-          for (const { node, consume } of active) consume(values[positions.get(key(node.identity))!])
+          for (const { index, consume } of active) consume(values[index])
         },
         true
       )

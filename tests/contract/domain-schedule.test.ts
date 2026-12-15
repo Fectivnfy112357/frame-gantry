@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { waterTrack } from '@framegantry/scene3d'
 import assert from 'node:assert/strict'
 import {
   createDomainScheduler,
@@ -215,6 +216,43 @@ test('写入同一对象同一通道的重叠硬约束必须冲突，互不重�
     ),
     ['a', 'b']
   )
+})
+
+test('预测命中只参与约束，最终末端避开表面时不向下游发事件', async () => {
+  const identity = (resultName: string) => ({ instancePath: 'shot', objectId: 'actor', resultName })
+  const node = (name: string, deps: string[], query: (values: readonly unknown[]) => unknown): ResolvedDomainNode => ({
+    identity: identity(name),
+    inputVersion: 'v1',
+    cache: inputContext,
+    dependencies: deps.map(identity),
+    control: [],
+    window: { fromSeconds: 0, toSeconds: 1 },
+    execution: { level: 'L0', prepare: query }
+  })
+  const track = (height: number) =>
+    waterTrack(
+      'actor',
+      'hand',
+      'surface',
+      [
+        { frame: 0, position: [0, 1, 0] },
+        { frame: 12, position: [0, height, 0] }
+      ],
+      0,
+      24
+    ).entries
+  for (const avoid of [true, false]) {
+    const plan = await createDomainScheduler().prepare([
+      node('downstream', ['actual'], ([events]) => events),
+      node('actual', ['final'], ([height]) => track(Number(height))),
+      node('final', ['candidate'], ([candidate]) => (avoid && (candidate as unknown[]).length ? 0.5 : -1)),
+      node('candidate', ['predicted'], ([height]) => track(Number(height))),
+      node('predicted', ['root'], ([root]) => Number(root) - 2),
+      node('root', [], () => 1)
+    ])
+    assert.equal((plan.readPrepared(identity('candidate')) as unknown[]).length, 1)
+    assert.equal((plan.readPrepared(identity('downstream')) as unknown[]).length, avoid ? 0 : 1)
+  }
 })
 
 test('L1 在子帧纯查询，误差承诺无法满足时拒绝', async () => {

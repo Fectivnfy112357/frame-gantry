@@ -263,7 +263,7 @@ test('UT-SCENE-17 内存降级：超表上限切关键帧 + 插值，再超则�
     })
   )
   const estimate = estimateTable(240, ENTITIES.length)
-  assert.equal(estimate.floats, 240 * 3 * 7)
+  assert.equal(estimate.floats, 240 * (3 * 6 + 3 + 5))
 
   const table = bake(spec, { maxTableFloats: 1000 })
   assert.equal(table.mode, 'keyframe')
@@ -273,15 +273,45 @@ test('UT-SCENE-17 内存降级：超表上限切关键帧 + 插值，再超则�
   const full = bake(spec)
   assert.notEqual(table.digest, full.digest, '存储模式进摘要：两种模式不能撞成同一个哈希')
 
-  // 关键帧之间线性插值：中点等于两端均值
+  // 只在整数帧查询，奇数步距下按真实分数对照。
   const a = table.poseAt(0).find((e) => e.id === 'kart')!.position
   const b = table.poseAt(table.stride).find((e) => e.id === 'kart')!.position
-  const mid = table.poseAt(table.stride / 2).find((e) => e.id === 'kart')!.position
-  assert.ok(Math.abs(mid[2] - (a[2] + b[2]) / 2) < 1e-4, 'mid=' + mid[2])
+  const f = Math.floor(table.stride / 2)
+  const mid = table.poseAt(f).find((e) => e.id === 'kart')!.position
+  assert.ok(Math.abs(mid[2] - (a[2] + ((b[2] - a[2]) * f) / table.stride)) < 1e-4, 'mid=' + mid[2])
 
   assert.throws(
     () => bake(spec, { maxTableFloats: 7 }),
     (err: unknown) => (err as SceneDocError).code === 'E_GAME_BAKE_BUDGET'
+  )
+})
+
+test('车辆世界速度包含朝向、侧滑与悬架，字节与全部浮点通道一致', () => {
+  const spec = specOf(
+    gameDoc({
+      vehicle: vehicle({ grip: 0.3, start: { position: [0, 2, 0], heading: 40 } }),
+      inputs: [
+        { frame: 0, action: 'throttle', value: 1 },
+        { frame: 0, action: 'steer', value: 1 }
+      ]
+    })
+  )
+  const table = bake(spec)
+  const [vx, vy, vz] = table.worldVelocityAt(5)
+  const pose = (f: number) => table.poseAt(f).find((e) => e.id === 'kart')!
+  const h = pose(5).rotation[1]
+  assert.ok(Math.abs(vx * Math.cos(h) - vz * Math.sin(h)) > 0.001)
+  assert.ok(vy < 0)
+  for (const [i, v] of [vx, vy, vz].entries())
+    assert.ok(Math.abs(v - (pose(5).position[i]! - pose(4).position[i]!) * 24) < 1e-5)
+  assert.equal(table.bytesStored, 240 * (18 + 3 + 5) * 4)
+  const chase = { ...spec, camera: { mode: 'chase' as const, distance: 5, height: 2, lookAhead: 2, damping: 0 } }
+  const full = bake(chase)
+  assert.equal(full.bytesStored, 240 * ((18 + 3 + 5 + 6) * 4 + 1))
+  assert.equal(full.bytesStored, estimateTable(240, 3, true).bytes)
+  assert.notEqual(
+    full.digest,
+    bake({ ...chase, inputs: [...spec.inputs, { frame: 0, action: 'camera', value: 1 }] }).digest
   )
 })
 
