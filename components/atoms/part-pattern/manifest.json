@@ -18,6 +18,12 @@
       "maxItems": 3
     },
     {
+      "name": "surfaceContact",
+      "type": "number",
+      "required": false,
+      "range": [0, 1]
+    },
+    {
       "name": "surfaceTilt",
       "type": "number",
       "required": false,

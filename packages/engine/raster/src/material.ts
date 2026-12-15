@@ -1,4 +1,4 @@
-import { depthFragments } from './depth-fragments.ts'
+import { depthFragments, DEPTH_CONTACT_RADIUS } from './depth-fragments.ts'
 import { prepareRelief, type Relief } from './relief.ts'
 import { parseHex } from './color.ts'
 import { bytesOf, createImage, RasterError, type RasterImage } from './image.ts'
@@ -45,6 +45,7 @@ export interface MaterialScene {
   layers: readonly MaterialLayer[]
   background?: string
   subsamples?: 1 | 2 | 4 | 8
+  depthContact?: number
 }
 
 function checkPolygon(polygon: Polygon) {
@@ -163,6 +164,9 @@ function prepare(scene: MaterialScene, layerId?: string) {
     throw new RasterError('E_RASTER_MATERIAL', 'unknown layer for inspection: ' + layerId)
   }
   const projected = layers.some((layer) => layer.projection !== undefined)
+  const depthContact = scene.depthContact ?? 0
+  if (!(depthContact >= 0 && depthContact <= 1) || (depthContact && !projected && layers.length))
+    throw new RasterError('E_RASTER_MATERIAL', 'depth contact requires projected layers and strength within [0,1]')
   if (projected && layers.some((layer) => typeof layer.projection !== 'function' || layer.contactShadow))
     throw new RasterError(
       'E_RASTER_MATERIAL',
@@ -254,7 +258,7 @@ function prepare(scene: MaterialScene, layerId?: string) {
     }
   })
   const bg = parseHex(scene.background ?? '#00000000')
-  return { prepared, bg, tracked, projected }
+  return { prepared, bg, tracked, projected, depthContact }
 }
 
 function renderMaterials(scene: MaterialScene, layerId?: string) {
@@ -265,7 +269,7 @@ function renderMaterials(scene: MaterialScene, layerId?: string) {
 
 type Plan = ReturnType<typeof prepare>
 function paint(
-  { prepared, bg, tracked, projected }: Plan,
+  { prepared, bg, tracked, projected, depthContact }: Plan,
   visible: Plan['prepared'],
   x0: number,
   y0: number,
@@ -278,7 +282,11 @@ function paint(
   const buffer = new Float64Array(samples * 4)
   const trace = tracked === undefined ? undefined : new Float32Array(samples)
   const fragments = projected
-    ? depthFragments(samples, COVERAGE_BYTE_LIMIT - samples * 38 - width * height * 4)
+    ? depthFragments(
+        samples,
+        COVERAGE_BYTE_LIMIT - samples * 38 - width * height * 4,
+        depthContact ? { strength: depthContact, stride: width * subsamples, scale: subsamples } : undefined
+      )
     : undefined
   for (let i = 0; i < buffer.length; i += 4) buffer.set([bg.r * alpha, bg.g * alpha, bg.b * alpha, alpha], i)
   const stride = width * subsamples
@@ -435,13 +443,14 @@ export function compositeTiled(scene: MaterialScene, adaptive = false) {
     positions = 0
   for (let y = 0; y < height; y += size) {
     const bottom = Math.min(height, y + size)
-    const band = plan.prepared.filter((l) => l.minY < bottom && l.maxY > y)
+    const neighbors = plan.depthContact ? DEPTH_CONTACT_RADIUS : 0
+    const band = plan.prepared.filter((l) => l.minY < bottom + neighbors && l.maxY > y - neighbors)
     for (let x = 0; x < width; x += size) {
       const right = Math.min(width, x + size)
-      const visible = band.filter((l) => l.minX < right && l.maxX > x)
+      const visible = band.filter((l) => l.minX < right + neighbors && l.maxX > x - neighbors)
       const edge = (p: Polygon) => touches(p, x, y, right, bottom)
-      let margin = 0,
-        fine = !adaptive
+      let margin = neighbors,
+        fine = !adaptive || neighbors > 0
       for (const { layer } of visible) {
         // 距离场只影响半径内的像素，边缘块的扩展区不能采集画布外的投影源。
         if (layer.contactShadow) margin = Math.max(margin, Math.ceil(layer.contactShadow.radius))

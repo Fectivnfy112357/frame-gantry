@@ -53,7 +53,7 @@ export function solvePartPattern(
   viewport: { width: number; height: number; seed?: number }
 ): PartInstance[] {
   const reject = (slot: string, reason: string): never => fail('E_AUTHORING_PART_PATTERN', '/slots/' + slot, reason)
-  for (const field of ['surfaceTilt', 'surfaceCrown'])
+  for (const field of ['surfaceTilt', 'surfaceCrown', 'surfaceRings', 'surfaceContact'])
     if (slots[field] !== undefined) reject(field, 'named surfaceGroups are required')
   const get = (name: string, fallback: number, min: number, max: number) => {
     const value = slots[name] ?? fallback

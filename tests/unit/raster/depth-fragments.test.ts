@@ -51,3 +51,33 @@ test('radial stop interpolation uses recovered material points instead of layer 
   assert.deepEqual(read(a, 6), read(b, 6))
   assert.ok(read(a, 7)[0]! > read(a, 5)[0]!)
 })
+
+test('depth contact only darkens receivers near a higher visible neighbor and crosses tile boundaries', async () => {
+  const { compositeMaterials, compositeTiled } = await import('../../../packages/engine/raster/src/material.ts')
+  const { bytesOf } = await import('../../../packages/engine/raster/src/image.ts')
+  const rectangle = (x: number, y: number, w: number, h: number) =>
+    [
+      [x, y],
+      [x + w, y],
+      [x + w, y + h],
+      [x, y + h]
+    ] as [number, number][]
+  const layer = (contour: [number, number][], depth: number) => ({
+    contour,
+    colors: ['#b0b0b0'],
+    projection: (x: number, y: number) => ({
+      point: [x, y] as [number, number],
+      depth,
+      normal: [0, 0, 1] as [number, number, number]
+    })
+  })
+  const rest = layer(rectangle(0, 0, 75, 64), 0)
+  const raised = layer(rectangle(33, 12, 5, 30), 5)
+  const scene = { width: 75, height: 64, layers: [rest, raised], subsamples: 2 as const, depthContact: 0.8 }
+  const image = compositeMaterials(scene)
+  assert.deepEqual(compositeTiled(scene, true).image, image)
+  const p = (x: number, y: number) => (y * 75 + x) * 4
+  assert.ok(bytesOf(image)[p(31, 20)]! + 8 < bytesOf(compositeMaterials({ ...scene, layers: [rest] }))[p(31, 20)]!)
+  assert.equal(bytesOf(image)[p(22, 20)], bytesOf(compositeMaterials({ ...scene, depthContact: 0 }))[p(22, 20)])
+  assert.throws(() => compositeMaterials({ ...scene, depthContact: 1.1 }), { code: 'E_RASTER_MATERIAL' })
+})

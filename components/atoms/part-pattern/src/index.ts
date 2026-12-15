@@ -50,7 +50,10 @@ export default {
         relief: role === 'base' ? relief : undefined
       }))
     )
-    const { image } = raster.compositeTiled({ width, height, layers, subsamples: 2 }, true)
+    const { image } = raster.compositeTiled(
+      { width, height, layers, subsamples: 2, depthContact: slots.surfaceContact },
+      true
+    )
     pixi.texture({ width, height, x: frame.x, y: frame.y }).commit(image)
   },
   drawAt() {}

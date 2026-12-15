@@ -4,10 +4,16 @@ const fields = 7
 const chunkSize = 4096
 
 /** Exact source-over in depth order, confined to the existing tile and its byte budget. */
-export function depthFragments(samples: number, byteLimit: number) {
+export const DEPTH_CONTACT_RADIUS = 3
+export function depthFragments(
+  samples: number,
+  byteLimit: number,
+  contact?: { strength: number; stride: number; scale: number }
+) {
   const heads = new Uint32Array(samples)
   const chunks: Float64Array[] = []
   const scratch: number[] = []
+  const nearest = contact ? new Float64Array(samples).fill(-Infinity) : undefined
   let next = 1
   const at = (id: number, field: number) =>
     chunks[Math.floor((id - 1) / chunkSize)]![((id - 1) % chunkSize) * fields + field]!
@@ -15,10 +21,11 @@ export function depthFragments(samples: number, byteLimit: number) {
     add(sample: number, depth: number, index: number, a: number, r: number, g: number, b: number) {
       if (!a) return
       if (!Number.isFinite(depth)) throw new RasterError('E_RASTER_MATERIAL', 'expected a finite depth')
+      if (nearest && a >= 0.5 && depth > nearest[sample]!) nearest[sample] = depth
       const id = next++
       const ordinal = (id - 1) % chunkSize
       if (ordinal === 0) {
-        if (heads.byteLength + (chunks.length + 1) * chunkSize * fields * 8 > byteLimit)
+        if (heads.byteLength + (nearest?.byteLength ?? 0) + (chunks.length + 1) * chunkSize * fields * 8 > byteLimit)
           throw new RasterError('E_RASTER_MEMORY', 'material tile depth fragments exceed byte limit')
         chunks.push(new Float64Array(chunkSize * fields))
       }
@@ -53,6 +60,34 @@ export function depthFragments(samples: number, byteLimit: number) {
           for (let c = 0; c < 3; c++) buffer[dst + c] = at(id, 4 + c) * alpha + buffer[dst + c]! * remaining
           buffer[dst + 3] = alpha + buffer[dst + 3]! * remaining
           if (trace) trace[sample] = at(id, 2) === tracked ? alpha : trace[sample]! * remaining
+        }
+      }
+      if (nearest && contact) {
+        const { stride, scale, strength } = contact
+        const rows = samples / stride
+        // Ignore subpixel gradients; only nearby significantly closer covered samples contribute.
+        for (let i = 0; i < samples; i++) {
+          const z = nearest[i]!
+          if (!Number.isFinite(z)) continue
+          const x = i % stride,
+            y = Math.floor(i / stride)
+          let shadow = 0
+          for (const step of [1, DEPTH_CONTACT_RADIUS]) {
+            for (const [dx, dy] of [
+              [1, 0],
+              [0, 1],
+              [-1, 0],
+              [0, -1]
+            ]) {
+              const xx = x + dx! * step * scale,
+                yy = y + dy! * step * scale
+              if (xx < 0 || yy < 0 || xx >= stride || yy >= rows) continue
+              const gap = nearest[yy * stride + xx]! - z
+              shadow += Math.max(0, Math.min(1, (gap - 0.85 * step) / (1.5 * step))) / 8
+            }
+          }
+          const factor = 1 - strength * Math.min(0.65, shadow * 2)
+          for (let c = 0; c < 3; c++) buffer[i * 4 + c] = buffer[i * 4 + c]! * factor
         }
       }
     }

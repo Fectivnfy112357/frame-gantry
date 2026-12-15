@@ -183,6 +183,7 @@ export function solvePartSurface(slots: Readonly<Record<string, unknown>>, viewp
     'surfaceTilt',
     'surfaceCrown',
     'surfaceRings',
+    'surfaceContact',
     'surfaceGroups'
   ])
   for (const key of Object.keys(slots))
