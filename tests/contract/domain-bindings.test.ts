@@ -151,3 +151,26 @@ test('资产骨骼按显式名称绑定，缺失和同名歧义分别拒绝', ()
     /E_SCENE_BONE_DUPLICATE/
   )
 })
+
+test('合法不可投影返回结果对象，资源失败保留错误而非返回缺席', () => {
+  const clipped = resolveDomainBindings(
+    [{ ...producer, sample: (seconds) => ({ ...producer.sample(seconds), point: null, clip: 'behind' }) }],
+    [consumer]
+  )
+  const value = clipped.read('hud', 'label', 1.5)
+  assert.ok(value && 'clip' in value)
+  assert.equal(value.clip, 'behind')
+  assert.equal(value.point, null)
+  const failed = resolveDomainBindings(
+    [
+      {
+        ...producer,
+        sample: () => {
+          throw new Error('E_ASSET_LOAD: model')
+        }
+      }
+    ],
+    [consumer]
+  )
+  assert.throws(() => failed.read('hud', 'label', 1.5), /E_ASSET_LOAD/)
+})
