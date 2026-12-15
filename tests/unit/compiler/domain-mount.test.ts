@@ -129,3 +129,41 @@ test('烘焙结果在挂载期准备，采样仅按帧读取并拒绝子帧', as
   assert.throws(() => mount.sample(1.25), /E_DOMAIN_L2_SUBFRAME/)
   assert.equal(builds, 1)
 })
+
+test('挂载收齐声明后按引用绑定，消费者先登记也能读到生产者同秒投影', async () => {
+  const mount = createDomainMount([])
+  const ref = { instancePath: 'shot', objectId: 'actor', resultName: 'screen' }
+  mount.bind({
+    instancePath: 'hud',
+    name: 'label',
+    ref,
+    kind: 'screenProjection',
+    space: 'screen',
+    window: { fromSeconds: 0, toSeconds: 2 },
+    required: true
+  })
+  mount.publish({
+    ref,
+    kind: 'screenProjection',
+    space: 'screen',
+    window: { fromSeconds: 0, toSeconds: 2 },
+    dependencies: [],
+    sample: (seconds) => ({
+      objectId: 'actor',
+      resultName: 'screen',
+      viewId: 'main',
+      seconds,
+      point: [1, 2],
+      edgeDirection: null,
+      viewport: { width: 100, height: 100 },
+      depth: 1,
+      clip: 'inside',
+      visibility: { kind: 'unknown', reason: 'frustum-only' }
+    })
+  })
+  assert.throws(() => mount.read('hud', 'label', 1), /E_DOMAIN_NOT_READY/)
+  await mount.prepare()
+  const value = mount.read('hud', 'label', 1)
+  assert.ok(value && 'seconds' in value)
+  assert.equal(value.seconds, 1)
+})

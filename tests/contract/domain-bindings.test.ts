@@ -105,3 +105,14 @@ test('结果身份、采样秒与声明空间必须匹配，不接收旧帧或�
     /E_DOMAIN_TIME/
   )
 })
+
+test('实例声明顺序不影响生产者先于消费者，跨实例循环报告路径', () => {
+  const bindings = resolveDomainBindings([producer], [consumer])
+  assert.deepEqual(bindings.order(['hud', 'shot/actor']), ['shot/actor', 'hud'])
+  assert.deepEqual(bindings.order(['shot/actor', 'hud']), ['shot/actor', 'hud'])
+  const hudRef = { instancePath: 'hud', objectId: 'label', resultName: 'screen' }
+  const hudProducer = { ...producer, ref: hudRef }
+  const reverse = { ...consumer, instancePath: 'shot/actor', name: 'return', ref: hudRef }
+  const cycle = resolveDomainBindings([producer, hudProducer], [consumer, reverse])
+  assert.throws(() => cycle.order(['hud', 'shot/actor']), /E_DOMAIN_CYCLE.*hud.*shot/)
+})

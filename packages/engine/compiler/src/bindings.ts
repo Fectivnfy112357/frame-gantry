@@ -4,7 +4,7 @@ import type { ResultRef, AttachPoint, ScreenProjection } from '@framegantry/sche
 type Kind = 'attachPoint' | 'screenProjection'
 type Space = 'local' | 'screen'
 type Window = { fromSeconds: number; toSeconds: number }
-type Producer = {
+export type Producer = {
   ref: ResultRef
   kind: Kind
   space: Space
@@ -12,7 +12,7 @@ type Producer = {
   dependencies: ResultRef[]
   sample: (seconds: number) => unknown
 }
-type Consumer = {
+export type Consumer = {
   instancePath: string
   name: string
   ref: ResultRef
@@ -85,6 +85,30 @@ export function resolveDomainBindings(producers: readonly Producer[], consumers:
     selected.set(id, { source: source ?? null, consumer })
   }
   return {
+    order(paths: readonly string[]): string[] {
+      const pending = new Set(paths)
+      if (pending.size !== paths.length) throw new Error('E_DOMAIN_DUPLICATE: instance paths')
+      const dependencies = new Map(paths.map((path) => [path, new Set<string>()]))
+      for (const { source, consumer } of selected.values()) {
+        if (!source || source.ref.instancePath === consumer.instancePath) continue
+        const into = dependencies.get(consumer.instancePath)
+        if (!into || !pending.has(source.ref.instancePath))
+          throw new Error('E_DOMAIN_MISSING: ' + consumer.instancePath + ' -> ' + source.ref.instancePath)
+        into.add(source.ref.instancePath)
+      }
+      const result: string[] = []
+      while (pending.size) {
+        const ready = [...pending]
+          .filter((path) => [...dependencies.get(path)!].every((dependency) => !pending.has(dependency)))
+          .sort()
+        if (!ready.length) throw new Error('E_DOMAIN_CYCLE: ' + [...pending].sort().join(' -> '))
+        for (const path of ready) {
+          pending.delete(path)
+          result.push(path)
+        }
+      }
+      return result
+    },
     read(
       instancePath: string,
       name: string,
