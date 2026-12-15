@@ -144,6 +144,7 @@ test('UT-HOST-05 Three、Pixi 与 DOM 按层挂载，跨切点及倒序定位只
       assert.equal(el, roots[index])
       assert.equal(cfg.instancePath, name)
       return {
+        lockView() {},
         render(local: number) {
           draws.push(name + ':' + local)
         }
@@ -292,4 +293,120 @@ test('绑定目标缺失时释放已分配上下文并保留失败原因', async
   assert.equal(draws, 0)
   assert.equal(disposed, 1)
   assert.ok(logs.some((line) => line.includes('__renderSdk:ready-failed') && line.includes('E_DOMAIN_MISSING')))
+})
+
+test('宿主先锁定生产者机位供消费者读取，必需结果失败时本帧不绘制任何实例', async () => {
+  type Instance = Parameters<typeof renderHostHtml>[0]['instances'][number]
+  const ref = { instancePath: 'source', objectId: 'actor', resultName: 'screen' }
+  const html = renderHostHtml({
+    plan: plan(),
+    instances: [
+      { ...base, instancePath: 'hud', resultRefs: { anchor: ref } },
+      { ...base, instancePath: 'source', globalName: '__source', three: {} as Instance['three'] }
+    ],
+    scriptFiles: [],
+    extraCss: '',
+    cameraTrack: [
+      { frame: 0, position: [7, 0, 9], target: [0, 0, 0], fov: 50 },
+      { frame: 1, position: [8, 0, 9], target: [0, 0, 0], fov: 50 }
+    ]
+  })
+  const script = html.slice(html.lastIndexOf('<script>') + 8, html.lastIndexOf('</script>'))
+  let tick: () => void = () => {},
+    seconds = 0,
+    cameraIntent = 0,
+    locked = 0,
+    abort = false
+  const order: string[] = []
+  const cameraCandidate = {
+    position: {
+      set(x: number) {
+        cameraIntent = x
+      }
+    }
+  }
+  const paintCamera = {
+    position: {
+      set(x: number) {
+        locked = x
+      }
+    },
+    lookAt() {},
+    updateProjectionMatrix() {}
+  }
+  const adapter = {
+    camera: paintCamera,
+    componentCamera: cameraCandidate,
+    lockView(track: { position: number[] } | undefined) {
+      locked = track?.position[0] ?? cameraIntent
+      order.push('lock:' + locked)
+    },
+    render() {
+      order.push('paint:' + locked)
+    }
+  }
+  const win = {
+    __c0: {
+      mount(_: unknown, ctx: any) {
+        ctx.results.bind('anchor', 'screenProjection', 'screen', true)
+      },
+      drawAt(ctx: any) {
+        const result = ctx.results.read('anchor')
+        order.push('read:' + result.point[0])
+      }
+    },
+    __source: {
+      mount(_: unknown, ctx: any) {
+        ctx.domain.publish({
+          ref,
+          kind: 'screenProjection',
+          space: 'screen',
+          instanceStartSeconds: 0,
+          window: { fromSeconds: 0, toSeconds: 47 / 24 },
+          dependencies: [],
+          sample(t: number) {
+            if (abort) throw new Error('no usable projection')
+            return {
+              objectId: 'actor',
+              resultName: 'screen',
+              viewId: 'source',
+              seconds: t,
+              viewport: { width: 640, height: 480 },
+              point: [locked, 4],
+              edgeDirection: null,
+              depth: 2,
+              clip: 'inside',
+              visibility: { kind: 'unknown', reason: 'frustum-only' }
+            }
+          }
+        })
+      },
+      drawAt(ctx: any) {
+        ctx.camera.position.set(999)
+        order.push('evaluate')
+      }
+    },
+    __renderSdkDomainMount: { createDomainMount },
+    __renderSdkPrimitives: { createPagePrimitives: () => ({ ns: {} }) },
+    __renderSdkThreeAdapter: { installThreeRuntime: () => ({ create: () => adapter }) }
+  } as Record<string, any>
+  new Function('window', 'document', 'console', 'gsap', script)(
+    win,
+    { getElementById: () => ({ style: {} }) },
+    { info() {}, error() {} },
+    {
+      timeline: (options: { onUpdate: () => void }) => {
+        tick = options.onUpdate
+        return { to() {}, time: () => seconds }
+      }
+    }
+  )
+  await win.__ready
+  assert.deepEqual(order, ['evaluate', 'lock:7', 'read:7', 'paint:7'])
+  assert.equal(cameraIntent, 999)
+  order.length = 0
+  seconds = 1 / 24
+  abort = true
+  assert.throws(() => tick(), /no usable projection/)
+  assert.deepEqual(order, ['evaluate', 'lock:8'])
 })

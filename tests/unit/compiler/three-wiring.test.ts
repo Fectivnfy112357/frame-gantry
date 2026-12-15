@@ -80,6 +80,7 @@ test('适配器创建和绘制异常由宿主按实例、阶段和帧上报，�
             if (fail === 'create') throw new Error('create failure')
             return {
               scene: cfg.instancePath,
+              lockView() {},
               render() {
                 if (fail === 'render') throw new Error('render failure')
               }

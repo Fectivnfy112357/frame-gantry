@@ -22,7 +22,7 @@ interface Shot {
   cast?: Pick<Cast, 'spectators' | 'swimmers' | 'dives'>
   spray?: { count: number; radius: number }
 }
-export function createDirection(T: any, k: any, resolve?: (key: string) => unknown) {
+export function createDirection(T: any, k: any, resolve?: (key: string) => unknown, readView?: () => any) {
   function direct(o: any, s: Shot) {
     const { fps, frames: durationFrames, scene, camera } = o
     const initialClock = createDomainClock(o.clock)
@@ -174,11 +174,12 @@ export function createDirection(T: any, k: any, resolve?: (key: string) => unkno
           sample: (seconds: number) => {
             const target = targets.read(subject.id)
             scene.updateMatrixWorld(true)
-            camera.updateMatrixWorld(true)
+            const view = readView?.()
+            if (!view) throw new Error('E_DOMAIN_VIEW: missing host view for ' + o.instancePath)
             const point = target.object.getWorldPosition(new T.Vector3()).toArray()
             return projectScreenPoint(
               T,
-              camera,
+              view,
               point,
               { width: o.rect?.w ?? o.composition.width, height: o.rect?.h ?? o.composition.height },
               { objectId: subject.id, resultName: 'screen', viewId: o.instancePath, seconds }

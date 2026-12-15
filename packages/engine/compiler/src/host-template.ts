@@ -426,7 +426,7 @@ function bootstrap(
     '  function threeExtras(o) {',
     '    if (!o.threeApi) return {}',
     '    return {',
-    '      three: window.THREE, scene: o.threeApi.scene, camera: o.threeApi.camera,',
+    '      three: window.THREE, scene: o.threeApi.scene, camera: o.threeApi.componentCamera,',
     '      material: function (token, options) { return o.threeApi.material(token, options) },',
     // 受控着色入口：宿主注入当前实例的主题访问检查
     '      shader: function (spec) { return o.threeApi.shader(spec,o.theme) }, planarReflection:o.threeApi.planarReflection, entityGroup:o.threeApi.entityGroup,',
@@ -441,7 +441,7 @@ function bootstrap(
     '      environment: function (url) { return o.threeApi.setEnvironment(url) },',
     // 模型描述构造器（宿主以 ctx 注入，组件不 import 能力包）
     // 实例级绑定：token 解析走该实例的 guard（未声明 token 会被记成越权读，而不是静默取到值）
-    '      scene3d: SCENE3D && typeof SCENE3D.bind === "function" ? SCENE3D.bind(o.theme, { onDegraded: authoringNote, planarReflection:o.threeApi.planarReflection, shader:function(spec){ return o.threeApi.shader(spec,o.theme) } }) : SCENE3D',
+    '      scene3d: SCENE3D && typeof SCENE3D.bind === "function" ? SCENE3D.bind(o.theme, { readView:function(){return o.threeApi.camera}, onDegraded: authoringNote, planarReflection:o.threeApi.planarReflection, shader:function(spec){ return o.threeApi.shader(spec,o.theme) } }) : SCENE3D',
     '    }',
     '  }',
     // pixi 通道的受控入口：应用 / 舞台 / 受控滤镜 / 色值 / 受控纹理源。组件不自建画布、不 new 应用。
@@ -459,13 +459,14 @@ function bootstrap(
     '  }',
     // f 可以是**小数帧时**（子帧页）。整数键的查表（相机轨）必须落到帧号，
     // 而 ctx 的 frameIndex / filmTime 保留真实时间——四舍五入会把子帧渲染成同一整数帧。
+    '  function drawFailure(o,f,err) { console.error("__renderSdk:draw-failed " + JSON.stringify({instance:o.inst.p,component:o.inst.cid,frame:f,localFrame:f-o.inst.s,code:err && typeof err.code === "string" ? err.code : null,message:String((err && err.message) || err)})); throw err; }',
     '  function drawAt(f) {',
     // 时间线注册后可能先收到 seek。挂载与资源聚合完成后才允许触碰实例。
     '    if (!window.__renderSdk.ready || !window.__renderSdk.ready.ok) return;',
     ...(subframe ? ['    /*FG_EXPOSURE_TIME*/'] : []),
     '    window.__renderSdk.frame = f;',
     '    DOMAIN_MOUNT.sample(f / FPS);',
-    '    var fk = Math.floor(f);',
+    '    var fk = Math.floor(f), paints = [];',
     '    for (var di = 0; di < DRAW_ORDER.length; di++) {',
     '      var k = DRAW_ORDER[di], o = components[k];',
     '      var active = f >= o.inst.s && f < o.inst.e;',
@@ -478,11 +479,11 @@ function bootstrap(
     '        if (o.c.drawAt !== undefined || typeof o.c.mount !== "function") o.c.drawAt(ctxFor(o, f));',
     // 盒体效果前提被违反时，这一帧不许出——静默空画面不能进成片。
     '      if (FATAL) throw FATAL;',
-    // 位姿在组件 drawAt 之后、render 之前应用——声明的相机轨迹赢过组件自设的相机（压成一行，贴住宿主行数预算）。
-    '      if (o.threeApi && CAMERA_TRACK) { var pz = CAMERA_TRACK[fk]; if (pz) { o.threeApi.camera.position.set(pz.position[0], pz.position[1], pz.position[2]); o.threeApi.camera.lookAt(pz.target[0], pz.target[1], pz.target[2]); if (typeof pz.fov === "number") { o.threeApi.camera.fov = pz.fov; o.threeApi.camera.updateProjectionMatrix(); } } }',
-    '      if (o.threeApi) o.threeApi.render(f - o.inst.s,f,FPS);',
-    '      if (o.pixiApi) o.pixiApi.render(f - o.inst.s);',
-    '      } catch (err) { console.error("__renderSdk:draw-failed " + JSON.stringify({instance:k,component:o.inst.cid,frame:f,localFrame:f-o.inst.s,code:err && typeof err.code === "string" ? err.code : null,message:String((err && err.message) || err)})); throw err; }',
+    // 生产者先交位姿；依赖者才能按同一帧读取锁定机位。全部求值成功后才交给渲染适配器。
+    '        if (o.threeApi) o.threeApi.lockView(CAMERA_TRACK ? CAMERA_TRACK[fk] : undefined); paints.push(o);',
+    '      } catch (err) { drawFailure(o,f,err); } }',
+    '    for (var pi = 0; pi < paints.length; pi++) { var o = paints[pi];',
+    '      try { if (o.threeApi) o.threeApi.render(f - o.inst.s,f,FPS); if (o.pixiApi) o.pixiApi.render(f - o.inst.s); } catch (err) { drawFailure(o,f,err); }',
     '      if (o.threeApi || o.pixiApi) {',
     '        o.renders = window.__renderSdk.renderCounts[o.inst.p] || 0;',
     // DET-007 的观测通道：按实例标记绝对帧号，draws 与 renders 按页面累计
@@ -575,7 +576,7 @@ function bootstrap(
     '    if (o.threeApi) {',
     '      ctx.three = window.THREE',
     '      ctx.scene = o.threeApi.scene',
-    '      ctx.camera = o.threeApi.camera',
+    '      ctx.camera = o.threeApi.componentCamera',
     '    }',
     '    return ctx',
     '  }'

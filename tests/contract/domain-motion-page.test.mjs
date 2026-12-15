@@ -44,13 +44,20 @@ for (const [id, solve] of [
             api = {
               createDomainMount(requirements) {
                 const mount = module.createDomainMount(requirements)
-                const add = mount.add
-                mount.add = (node, consume) =>
-                  add(node, (value) => {
-                    window.observed = structuredClone(value)
-                    if (window.shiftResult) (value.root ?? value).position[0] += 4
-                    consume(value)
-                  })
+                const forInstance = mount.forInstance
+                mount.forInstance = (path) => {
+                  const port = forInstance(path)
+                  return {
+                    ...port,
+                    add(node, consume) {
+                      port.add(node, (value) => {
+                        window.observed = structuredClone(value)
+                        if (window.shiftResult) (value.root ?? value).position[0] += 4
+                        consume(value)
+                      })
+                    }
+                  }
+                }
                 return mount
               }
             }

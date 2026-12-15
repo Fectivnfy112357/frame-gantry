@@ -46,7 +46,11 @@ export function install(
     ops: { union: ADDITION, subtract: SUBTRACTION, intersect: INTERSECTION }
   }
 
-  function makeApi(resolveToken?: (token: string) => string | number | null, graphics?: ReflectionHooks) {
+  function makeApi(
+    resolveToken?: (token: string) => string | number | null,
+    graphics?: ReflectionHooks,
+    readView?: () => unknown
+  ) {
     const modelApi = createModelDoc({ THREE, resolveToken, toolNames: options.toolNames, csg: csg as any })
     const sceneApi = createSceneDoc({ THREE, graphics, resolveToken, buildModel: modelApi.build })
     const buildScene = sceneApi.build
@@ -75,7 +79,7 @@ export function install(
       modelApi
     }
     const stage = { ...kit, ...createArchitecture(THREE, kit), ...createPerformers(THREE, kit) }
-    return { ...stage, ...createDirection(THREE, stage, resolveToken) }
+    return { ...stage, ...createDirection(THREE, stage, resolveToken, readView) }
   }
 
   const base = makeApi(options.resolveToken)
@@ -90,14 +94,15 @@ export function install(
    */
   const bindFor = (
     theme: Record<string, string> | undefined,
-    hooks?: { onDegraded?: (rec: unknown) => void } & Partial<ReflectionHooks>
+    hooks?: { onDegraded?: (rec: unknown) => void; readView?: () => unknown } & Partial<ReflectionHooks>
   ) => {
     const api = makeApi(
       (t: string) =>
         theme && Object.prototype.hasOwnProperty.call(theme, t) ? ((theme[t] ?? null) as string | null) : null,
       hooks?.shader && hooks?.planarReflection
         ? { shader: hooks.shader, planarReflection: hooks.planarReflection }
-        : undefined
+        : undefined,
+      hooks?.readView
     )
     if (!hooks || typeof hooks.onDegraded !== 'function') return api
     const note = hooks.onDegraded

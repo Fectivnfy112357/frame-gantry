@@ -77,6 +77,10 @@ interface ThreeLike {
   ) => {
     position: Vec3
     lookAt(x: number, y: number, z: number): void
+    fov: number
+    copy(source: unknown, recursive: boolean): void
+    updateProjectionMatrix(): void
+    updateMatrixWorld(force?: boolean): void
   }
   OrthographicCamera: new (l: number, r: number, t: number, b: number, n: number, f: number) => unknown
   DirectionalLight: new (
@@ -159,6 +163,8 @@ export interface MaterialOptions {
 export interface ThreeAdapterApi {
   scene: unknown
   camera: unknown
+  componentCamera: unknown
+  lockView(track?: { position: number[]; target: number[]; fov: number }): void
   renderer: unknown
   /** 受控材质：只接受已声明 token；未知 token 返回 null（不回落默认色） */
   /** 受控材质：颜色取 token，粗糙度/金属度取 material.*（组件不传数字） */
@@ -461,9 +467,15 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       (renderer as unknown as { setClearColor(c: unknown, a: number): void }).setClearColor(0x000000, 0)
     else scene.background = new THREE.Color(cfg.clearColor)
 
-    const camera = new THREE.PerspectiveCamera(cfg.camera.fov, cfg.width / cfg.height, cfg.camera.near, cfg.camera.far)
-    camera.position.set(cfg.camera.position[0], cfg.camera.position[1], cfg.camera.position[2])
-    camera.lookAt(cfg.camera.lookAt[0], cfg.camera.lookAt[1], cfg.camera.lookAt[2])
+    function makeCamera() {
+      const cam = new THREE.PerspectiveCamera(cfg.camera.fov, cfg.width / cfg.height, cfg.camera.near, cfg.camera.far)
+      cam.position.set(cfg.camera.position[0], cfg.camera.position[1], cfg.camera.position[2])
+      cam.lookAt(cfg.camera.lookAt[0], cfg.camera.lookAt[1], cfg.camera.lookAt[2])
+      return cam
+    }
+    // 组件写候选机位；主视图、镜像与投影使用宿主提交的机位。
+    const camera = makeCamera()
+    const componentCamera = makeCamera()
 
     // 多趟后处理：场景 target + 半分辨率泛光两级缓冲 + 合成趟；关闭时直渲屏幕
     // 不传 minFilter/magFilter：three 的默认值就是 LinearFilter，而传字符串会让
@@ -648,6 +660,18 @@ export function installThreeRuntime(win: ThreeHostWindow): {
     const api: ThreeAdapterApi = {
       scene,
       camera,
+      componentCamera,
+      lockView(track) {
+        ensureLive()
+        camera.copy(componentCamera, false)
+        if (track) {
+          camera.position.set(track.position[0]!, track.position[1]!, track.position[2]!)
+          camera.lookAt(track.target[0]!, track.target[1]!, track.target[2]!)
+          camera.fov = track.fov
+          camera.updateProjectionMatrix()
+        }
+        camera.updateMatrixWorld(true)
+      },
       renderer,
       material(token, options) {
         ensureLive()
