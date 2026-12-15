@@ -214,3 +214,35 @@ test('radial material shares a single physical interval across different parts a
     { path: '/slots/surfaceGroups/0/radialMaterial/outer' }
   )
 })
+
+test('shared radial band raises only the attached annulus and welds its edges back to the carrier', () => {
+  const group = (id: string, radius: number) => ({ id, count: 1, radius, orientation: 'fixed' })
+  const doc = {
+    surfaceCrown: 0.2,
+    support: 'ellipse',
+    supportRadius: 0.4,
+    surfaceGroups: [group('inner', 0.1), group('band', 0.28), group('seam', 0.36)]
+  }
+  const flat = solvePartSurface(doc, viewport)
+  const raised = solvePartSurface({ ...doc, surfaceRings: [{ at: 0.7, span: 0.2, height: 0.1 }] }, viewport)
+  for (const [i, p] of raised.entries()) {
+    assert.deepEqual(p.root, flat[i]!.root)
+    const z = p.projection(p.root.x, p.root.y).depth - flat[i]!.projection(p.root.x, p.root.y).depth
+    if (p.id.startsWith('band')) assert.ok(Math.abs(z - 4) < 1e-8)
+    else assert.ok(Math.abs(z) < 1e-8)
+  }
+  assert.throws(
+    () =>
+      solvePartSurface(
+        {
+          ...doc,
+          surfaceRings: [
+            { at: 0.7, span: 0.2 },
+            { at: 0.6, span: 0.2 }
+          ]
+        },
+        viewport
+      ),
+    { path: '/slots/surfaceRings' }
+  )
+})

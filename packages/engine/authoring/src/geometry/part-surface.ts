@@ -62,12 +62,45 @@ export function solvePartSurface(slots: Readonly<Record<string, unknown>>, viewp
     sn = Math.sin(tilt)
   const radius = number('supportRadius', slots.supportRadius, 0.14, 0.002, 0.48) * size
   const crown = number('surfaceCrown', slots.surfaceCrown, 0, -0.6, 0.6)
+  const rawRings = slots.surfaceRings ?? []
+  if (!Array.isArray(rawRings) || rawRings.length > 3)
+    return reject('surfaceRings', 'expected at most three radial bands')
+  const rings = rawRings
+    .map((raw, i) => {
+      const path = 'surfaceRings/' + i
+      if (
+        !raw ||
+        typeof raw !== 'object' ||
+        Array.isArray(raw) ||
+        Object.keys(raw).some((k) => !['at', 'span', 'height'].includes(k))
+      )
+        return reject(path, 'expected at, span and height')
+      const at = number(path + '/at', raw.at, 0.75, 0, 1)
+      const span = number(path + '/span', raw.span, 0.18, 0.04, 0.49)
+      if (at - span < 0 || at + span > 1) return reject(path + '/span', 'band must fit on carrier')
+      const height = number(path + '/height', raw.height, 0.025, -0.15, 0.15)
+      return { at, span, height }
+    })
+    .sort((a, b) => a.at - b.at)
+  if (rings.some((ring, i) => i > 0 && rings[i - 1]!.at + rings[i - 1]!.span > ring.at - ring.span))
+    return reject('surfaceRings', 'radial bands must not overlap')
+  const carrierSlope =
+    Math.abs(crown) + Math.max(0, ...rings.map((r) => ((8 / (3 * Math.sqrt(3))) * Math.abs(r.height)) / r.span))
   // Paraboloid on the carrier, tangent continuation outside it for extending parts.
   // This bounds dZ/dY both inside and outside the disk; the orthographic y map stays one-to-one.
   function base(x: number, y: number): [number, number, number] {
     const r = Math.hypot(x, y)
-    const gradient = r <= radius ? -crown / radius : -crown / r
-    return [crown * (r <= radius ? (radius - (r * r) / radius) / 2 : radius - r), gradient * x, gradient * y]
+    let gradient = r <= radius ? -crown / radius : -crown / r
+    let height = crown * (r <= radius ? (radius - (r * r) / radius) / 2 : radius - r)
+    if (r > 0)
+      for (const ring of rings) {
+        const phase = (r / radius - ring.at) / ring.span
+        if (Math.abs(phase) >= 1) continue
+        const edge = 1 - phase * phase
+        height += radius * ring.height * edge * edge
+        gradient -= (4 * ring.height * phase * edge) / (ring.span * r)
+      }
+    return [height, gradient * x, gradient * y]
   }
   function project(
     lift: number,
@@ -105,8 +138,7 @@ export function solvePartSurface(slots: Readonly<Record<string, unknown>>, viewp
       : 0
     const minDerivative =
       cs -
-      Math.abs(sn) *
-        (Math.abs(crown) + Math.abs(dy) + Math.abs((flex?.strength ?? 0) * (flex?.axis[1] ?? 0)) + twistBound)
+      Math.abs(sn) * (carrierSlope + Math.abs(dy) + Math.abs((flex?.strength ?? 0) * (flex?.axis[1] ?? 0)) + twistBound)
     if (minDerivative <= 0.035)
       return reject('surfaceGroups', 'part twist and inclination would fold over the projection axis')
     const screen = (x: number, y: number): Pair => {
@@ -150,6 +182,7 @@ export function solvePartSurface(slots: Readonly<Record<string, unknown>>, viewp
     'supportRim',
     'surfaceTilt',
     'surfaceCrown',
+    'surfaceRings',
     'surfaceGroups'
   ])
   for (const key of Object.keys(slots))
@@ -201,7 +234,7 @@ export function solvePartSurface(slots: Readonly<Record<string, unknown>>, viewp
     const slope = number(path + '/rise', rise, 0, -0.14, 0.14)
     const strength = number(path + '/surfaceFlex', surfaceFlex, 0, -0.85, 0.85)
     const twist = number(path + '/surfaceTwist', surfaceTwist, 0, -0.65, 0.65)
-    if (cs - Math.abs(sn) * (Math.abs(crown) + Math.abs(slope) + Math.abs(strength)) <= 0.035)
+    if (cs - Math.abs(sn) * (carrierSlope + Math.abs(slope) + Math.abs(strength)) <= 0.035)
       return reject(path + '/surfaceFlex', 'inclination and surface flex would fold over the projection axis')
     const instances = number(path + '/count', pattern.count, 12, 1, 384)
     if (!Number.isInteger(instances)) return reject(path + '/count', 'expected an integer')

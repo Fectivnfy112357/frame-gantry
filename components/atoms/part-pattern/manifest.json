@@ -12,6 +12,12 @@
       "maxItems": 12
     },
     {
+      "name": "surfaceRings",
+      "type": "series",
+      "required": false,
+      "maxItems": 3
+    },
+    {
       "name": "surfaceTilt",
       "type": "number",
       "required": false,
