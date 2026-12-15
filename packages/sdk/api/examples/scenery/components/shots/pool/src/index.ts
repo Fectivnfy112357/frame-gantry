@@ -112,7 +112,7 @@ export default {
       spray: { count: 580, radius: 0.009 }
     })
   },
-  drawAt({ el, frameIndex }) {
-    el.take.setFrame(frameIndex)
+  drawAt({ el, clock }) {
+    el.take.setFrame(clock)
   }
 }

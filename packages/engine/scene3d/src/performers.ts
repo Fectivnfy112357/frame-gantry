@@ -1,7 +1,18 @@
+import { createDomainClock, localSecondsOf, rngStream, type DomainClock } from '@framegantry/det'
 import type { Vec3 } from './model-doc.ts'
 import { waterTrack, type EntryEvent } from './motion.ts'
 
-type Appearance = { skin: any; outfit: any; hair?: any; trim?: any; height: number; seed: number }
+type Appearance = {
+  skin: any
+  outfit: any
+  hair?: any
+  trim?: any
+  height: number
+  /** 本角色自身的随机标识（由实例种子 + 对象 ID 派生），不随声明顺序或观众数变化 */
+  seed: number
+  /** 子流标签前缀：有对象 ID 用 ID，群体用稳定组标识 + 组内索引 */
+  label: string
+}
 export interface GroundActor extends Appearance {
   position: Vec3
   pose: 'stand' | 'walk' | 'sit'
@@ -16,8 +27,7 @@ interface Athlete {
   outfit?: any
 }
 interface Cast {
-  fps: number
-  durationFrames: number
+  clock: DomainClock
   seed: number
   level: number
   surface: string
@@ -51,12 +61,8 @@ const shoulderHeight = 0.43,
 const reach = shoulderHeight + (upperArm + palmCenter + palmRadius) * Math.cos(handAngle)
 const validPoint = (p: Vec3) => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite)
 const clamp = (v: number) => Math.min(1, Math.max(0, v))
-function seeded(seed: number) {
-  return () => {
-    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0
-    return seed / 4294967296
-  }
-}
+/** 尾迹采样间隔（秒）；由项目时钟换算成帧，不按固定帧数推进 */
+const WAKE_INTERVAL_SECONDS = 0.5
 
 // 局部 +Y 沿躯干指向头顶，+Z 朝前。所有动作共用肩、髋、肘与膝的关节层级。
 function anatomy(T: any) {
@@ -71,6 +77,7 @@ function anatomy(T: any) {
     outfit,
     trim = outfit,
     seed,
+    label,
     bottoms
   }: Appearance & { bottoms?: any }) {
     if (!(
@@ -80,12 +87,13 @@ function anatomy(T: any) {
       [skin, hair, outfit, trim, bottoms ?? outfit].every((m) => m?.isMaterial)
     ))
       throw new Error('E_ACTOR_INPUT')
-    const rand = seeded(seed)
-    const width = 0.86 + rand() * 0.28
+    const build = rngStream(seed, label + '.appearance.build')
+    const gait = rngStream(seed, label + '.gait.phase')
+    const width = 0.86 + build.next() * 0.28
     const pants = bottoms ?? outfit
-    const long = bottoms && rand() < 0.38
-    const sleeves = bottoms && rand() < 0.48
-    const stripe = bottoms && rand() < 0.34
+    const long = bottoms && build.next() < 0.38
+    const sleeves = bottoms && build.next() < 0.48
+    const stripe = bottoms && build.next() < 0.34
     const scale = height / upright
     function joint(parent: any, x = 0, y = 0, z = 0) {
       const node = new T.Group()
@@ -121,10 +129,10 @@ function anatomy(T: any) {
     part(head, skin, [0, 0.105, 0.12], [0.021, 0.029, 0.027])
     part(head, hair, [0, 0.193, -0.007], [0.112, 0.099, 0.127], face)
     part(head, hair, [0, 0.133, -0.072], [0.093, 0.104, 0.061])
-    if (bottoms && rand() < 0.24) {
+    if (bottoms && build.next() < 0.24) {
       part(head, trim, [0, 0.232, 0], [0.127, 0.074, 0.143])
       part(head, trim, [0, 0.204, 0.02], [0.163, 0.022, 0.18])
-    } else if (rand() < 0.24) part(head, hair, [0, 0.178, -0.133], [0.065, 0.061, 0.06])
+    } else if (build.next() < 0.24) part(head, hair, [0, 0.178, -0.133], [0.065, 0.061, 0.06])
     const sides = [-1, 1].map((side) => {
       part(head, skin, [side * 0.102, 0.121, 0], [0.017, 0.036, 0.023])
       part(head, hair, [side * 0.042, 0.144, 0.113], [0.017, 0.009, 0.006])
@@ -158,7 +166,7 @@ function anatomy(T: any) {
       part(foot, long ? hair : skin, [0, -0.022, 0.056], [0.054, 0.048, 0.122])
       return { side, arm, elbow, thigh, knee, foot }
     })
-    return { root, pelvis, chest, head, sides, scale, phase: rand() * tau }
+    return { root, pelvis, chest, head, sides, scale, phase: gait.next() * tau }
   }
 }
 
@@ -285,7 +293,9 @@ export function createPerformers(
   kit: { crowd: (actors: GroundActor[]) => { root: any; setTime: (seconds: number) => void } }
 ) {
   function performers(spec: Cast) {
-    const { fps, durationFrames, level, surface, outfits, hair, skin, trim, seed } = spec
+    const { level, surface, outfits, hair, skin, trim, seed } = spec
+    const initialClock = createDomainClock(spec.clock)
+    const { fps, validFrames: durationFrames } = initialClock
     if (!(
       Number.isFinite(fps) &&
       fps > 0 &&
@@ -297,25 +307,25 @@ export function createPerformers(
       outfits?.length
     ))
       throw new Error('E_PERFORMERS_INPUT')
+    const secondsOf = (frame: number): number => frame / fps
     const root = new T.Group(),
       rigs = new T.Group(),
       body = anatomy(T)
-    const rand = seeded(seed)
-    const pick = (items: any[]) => items[Math.floor(rand() * items.length)]
-    const appearance = (a?: Athlete): Appearance => ({
-      height: a?.height ?? 1.53 + rand() * 0.32,
-      skin: spec.skins?.length ? pick(spec.skins) : skin,
+    // 实例种子 + 对象 ID + 用途：换顺序、加观众或换衣服都不改别的角色抽到的数
+    const appearance = (label: string, a?: Athlete): Appearance => ({
+      label,
+      height: a?.height ?? 1.53 + rngStream(seed, label + '.appearance.height').next() * 0.32,
+      skin: spec.skins?.length ? rngStream(seed, label + '.appearance.skin').pick(spec.skins) : skin,
       hair,
       trim,
-      outfit: a?.outfit ?? pick(outfits),
-      seed: Math.floor(rand() * 4294967296)
+      outfit: a?.outfit ?? rngStream(seed, label + '.appearance.outfit').pick(outfits),
+      seed: rngStream(seed, label + '.identity').int(0, 0xffffffff)
     })
     const contacts: { id: string; object: any }[] = []
     const impacts: EntryEvent[] = [],
       wakes: EntryEvent[] = []
-    const samples: Array<(frame: number) => void> = []
+    const samples: Array<(frame: number, seconds: number) => void> = []
     const ground: GroundActor[] = []
-    const layout = seeded(seed ^ 0x73dac331)
     for (const { from, to, count, facing, walk = 0, sit = false, spread = 0 } of spec.spectators ?? []) {
       if (
         !validPoint(from) ||
@@ -330,6 +340,10 @@ export function createPerformers(
         walk > 1
       )
         throw new Error('E_CAST_ROW')
+      // 群体没有逐人 ID：用稳定组标识 + 组内索引；组间布局互不推进游标
+      const rowLabel = 'spectators[' + from.join(',') + '>' + to.join(',') + ']'
+      const layoutStream = rngStream(seed, rowLabel + '.layout')
+      const layout = () => layoutStream.next()
       const delta = new T.Vector3(...to).sub(new T.Vector3(...from))
       const length = delta.length()
       const axis = delta.normalize()
@@ -363,7 +377,7 @@ export function createPerformers(
           const partner = Math.atan2(axis.x, axis.z) + j * Math.PI - facing
           const angle = pair ? Math.atan2(Math.sin(partner), Math.cos(partner)) * 0.72 : 0
           ground.push({
-            ...appearance(),
+            ...appearance(rowLabel + '[' + j + ']'),
             bottoms: outfits[Math.floor(layout() * outfits.length)],
             pose: sit ? 'sit' : moving ? 'walk' : 'stand',
             position: position.toArray(),
@@ -381,11 +395,12 @@ export function createPerformers(
     }
     const crowd = kit.crowd(ground)
     rigs.add(crowd.root)
-    samples.push((f) => crowd.setTime(f / fps))
+    samples.push((_, seconds) => crowd.setTime(seconds))
     function athlete(a: Athlete) {
       if (typeof a.id !== 'string' || !a.id.trim() || contacts.some((c) => c.id === a.id))
         throw new Error('E_PERFORMER_ID: ' + a.id)
-      const actor = body(appearance(a))
+      const look = appearance(a.id, a)
+      const actor = body(look)
       const contact = new T.Object3D()
       contacts.push({ id: a.id, object: contact })
       root.add(contact)
@@ -407,10 +422,11 @@ export function createPerformers(
         level,
         fps
       )
-      wakes.push(...path.wake(Math.max(1, Math.round(fps * 0.5)), 0.25))
-      const speed = (Math.hypot(to[0] - from[0], to[2] - from[2]) * fps) / (durationFrames - 1)
-      samples.push((f) => {
-        const phase = actor.phase + (f / fps) * tau * (0.43 + 0.29 * speed)
+      wakes.push(...path.wake(fps * WAKE_INTERVAL_SECONDS, 0.25))
+      // 划水速率用米/秒：路径长度 ÷ 局部秒，不按帧数换算
+      const speed = Math.hypot(to[0] - from[0], to[2] - from[2]) / secondsOf(durationFrames - 1)
+      samples.push((f, seconds) => {
+        const phase = actor.phase + seconds * tau * (0.43 + 0.29 * speed)
         const breast = stroke === 'breast'
         const lift = breast ? 0.09 * Math.sin(phase) : 0.023 * Math.cos(phase * 2)
         contact.position.set(...path.at(f))
@@ -451,6 +467,7 @@ export function createPerformers(
         scale = actor.scale
       const flight =
         (velocity[1] + Math.sqrt(velocity[1] ** 2 + 2 * gravity * (launch[1] - level + hips * scale))) / gravity
+      const takeoffSeconds = secondsOf(takeoff)
       const pitch = (t: number) => Math.PI * 0.91 * clamp(t / (flight * 0.88))
       const span = reach * scale
       function hand(t: number): Vec3 {
@@ -474,8 +491,8 @@ export function createPerformers(
         fps
       )
       impacts.push(...path.entries.filter((e) => e.frame >= 0 && e.frame < durationFrames))
-      samples.push((f) => {
-        const t = (f - takeoff) / fps
+      samples.push((f, seconds) => {
+        const t = seconds - takeoffSeconds
         const angle = pitch(t)
         const bend = t < 0 ? 0.15 * Math.sin(Math.PI * clamp(1 + t / 0.38)) ** 2 : 0
         const radius = span * Math.sin(angle)
@@ -498,12 +515,20 @@ export function createPerformers(
     }
     const sync = instances(T, rigs, root)
     const entries = [...impacts, ...wakes].sort((a, b) => a.frame - b.frame)
-    function setFrame(f: number) {
-      if (!Number.isFinite(f)) throw new Error('E_ACTOR_TIME')
-      for (const sample of samples) sample(f)
+    function setFrame(clock: DomainClock) {
+      createDomainClock(clock)
+      if (
+        clock.fps !== fps ||
+        clock.validFrames !== durationFrames ||
+        clock.instanceStartFrame !== initialClock.instanceStartFrame
+      )
+        throw new Error('E_ACTOR_TIME')
+      const f = clock.localFrame
+      const seconds = localSecondsOf(clock)
+      for (const sample of samples) sample(f, seconds)
       sync()
     }
-    setFrame(0)
+    setFrame(initialClock)
     return { root, setFrame, entries, contacts, impacts }
   }
   return { performers }

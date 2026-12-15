@@ -74,8 +74,13 @@ const ENTITIES: BakeEntityInput[] = [
   }
 ]
 
-function bake(spec: GameSpec, over: Partial<Parameters<typeof bakeGame>[0]> = {}) {
-  return bakeGame({ spec, entities: ENTITIES, fps: 24, durationFrames: 240, ...over })
+function bake(
+  spec: GameSpec,
+  over: Partial<Parameters<typeof bakeGame>[0]> & { fps?: number; durationFrames?: number } = {}
+) {
+  const { fps = 24, durationFrames = 240, ...options } = over
+  const clock = { fps, projectSeconds: 48 / fps, instanceStartFrame: 48, localFrame: 0, validFrames: durationFrames }
+  return bakeGame({ spec, entities: ENTITIES, clock, ...options })
 }
 
 test('UT-SCENE-10 游戏文档：未知字段、动作封闭、值域越界都在校验期拒绝', () => {
@@ -196,6 +201,20 @@ test('UT-SCENE-14 乱序抽样与顺序抽样逐值相等：poseAt 是帧号的�
     // 同一帧取两次也必须一致（没有内部状态）
     assert.equal(JSON.stringify(table.poseAt(f)), JSON.stringify(table.poseAt(f)))
   }
+})
+
+test('状态型游戏表拒绝子帧采样而不是静默截断', () => {
+  const table = bake(specOf(gameDoc()))
+  for (const query of [table.poseAt, table.cameraAt, table.hudAt, table.speedAt, table.wheelSpinAt]) {
+    assert.throws(() => query(1.5), /E_GAME_SUBFRAME/)
+    assert.doesNotThrow(() => query(1))
+  }
+})
+
+test('游戏烘焙使用宿主实例时钟并拒绝非法帧率', () => {
+  const spec = specOf(gameDoc())
+  const clock = { fps: 0, projectSeconds: 2, instanceStartFrame: 48, localFrame: 0, validFrames: 240 }
+  assert.throws(() => bake(spec, { clock }), /E_TIME_FPS/)
 })
 
 test('UT-SCENE-15 固定步长：dt = 1/fps，速度按帧积分，不读墙钟', () => {

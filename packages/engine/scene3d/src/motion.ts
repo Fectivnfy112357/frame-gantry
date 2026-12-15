@@ -66,7 +66,7 @@ export function waterTrack(subject: string, surface: string, keys: MotionPoint[]
   }
   /** 沿贴水游动段等时间间隔采样，不将尾迹计作入水。 */
   function wake(intervalFrames: number, depth: number): EntryEvent[] {
-    if (!Number.isFinite(intervalFrames) || intervalFrames < 1 || !Number.isFinite(depth) || depth < 0)
+    if (!Number.isFinite(intervalFrames) || intervalFrames <= 0 || !Number.isFinite(depth) || depth < 0)
       throw new Error('E_WAKE_SAMPLE')
     const events: EntryEvent[] = []
     for (let frame = points[0]!.frame + intervalFrames; frame <= points.at(-1)!.frame; frame += intervalFrames) {

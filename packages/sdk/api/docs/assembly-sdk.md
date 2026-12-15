@@ -54,7 +54,7 @@ console.log(result.exitCode, result.frames, result.outFile)
 
 ### 按镜头声明三维场景
 
-在 Three 组件中调用 `el.take = ctx.scene3d.direct(ctx, shot)`。在 `drawAt({el, frameIndex})` 中只调用 `el.take.setFrame(frameIndex)`。实例起点为第 0 帧，`ctx.frames` 是该实例持续帧数，范围为左闭右开。可直接跳转到任意有效帧或子帧，越界抛出 `E_SHOT_FRAME`。实例的帧率、主题与随机种子均由宿主提供。使用大厅、平台或演员时，清单应声明 `randomness.usesSeed`。
+在 Three 组件中调用 `el.take = ctx.scene3d.direct(ctx, shot)`。在 `drawAt({el, clock})` 中只调用 `el.take.setFrame(clock)`。实例起点为第 0 帧，`ctx.frames` 是该实例持续帧数，范围为左闭右开。可直接跳转到任意有效帧或子帧，越界抛出 `E_SHOT_FRAME`。实例的帧率、主题与随机种子均由宿主提供。使用大厅、平台或演员时，清单应声明 `randomness.usesSeed`。
 
 | shot 配置 | 作者提供的内容 | 引擎计算 |
 |---|---|---|
@@ -62,8 +62,8 @@ console.log(result.exitCode, result.frames, result.outFile)
 | samples | 可选。泳馆请求 4，省略即不启用 MSAA | 宿主在主场景的半浮点颜色和深度附件上启用相同采样数。不支持时报 `E_SCENE_MSAA`，不会切换到软件 |
 | hall、platforms | 大厅跨度、进深、开间和楼层高度。平台顶面中心 center、水平尺寸 size、支撑底高 base，可附栏杆、楼梯和滑道 | 屋架、天窗、装饰、看台、木板、支撑与静态合批 |
 | cast | spectators 传起止点、人数、朝向（弧度）、横向离散距离 spread 和步行比例 walk。swimmers 传泳姿与起止点。dives 传起跳帧、位置和初速度（米每秒） | 关节运动、分组实例化、泳道尾迹与手部触水时间。水上动作缺 water 报 `E_PERFORMER_WATER` |
-| water、spray | 水位、尺寸、波幅、波长、分段数和可选平面反射。喷溅传每次粒子数和半径 | 水面网格每轴 8 至 256 段。泡沫、水滴、扩散波共用入水事件，`el.take.impacts` 可查事件 |
-| pieces | 材质字典、构件组 groups、可选 floor。组内用 repeat 声明数量与步长，用 from、to、spin 声明组位移和每帧转角 | 生成重复几何，按局部帧求组变换和地面倒影 |
+| water、spray | 水位、尺寸、波幅、波长、角速度 speed（弧度/秒）、分段数和可选平面反射。喷溅传每次粒子数和半径 | 水面网格每轴 8 至 256 段。相位 = 局部秒 × 角速度，因此 buildScene 必须传宿主项目时钟。泡沫、水滴、扩散波共用入水事件，`el.take.impacts` 可查事件 |
+| pieces | 材质字典、构件组 groups、可选 floor。组内用 repeat 声明数量与步长，用 from、to、spin（弧度/秒）声明组位移和角速度 | 生成重复几何，按项目时钟求组变换，按进度求地面倒影 |
 
 完整字段组合见随包的 `examples/scenery/components/shots/pool/src/index.ts` 和 `gallery/src/index.ts`。前者开启 4 倍多重采样，后者使用独立布景与移动雕塑。额外点光源通过 lights 指定，颜色和强度读取 light.fill 主题项。
 
@@ -74,7 +74,7 @@ Three 组件在 `mount(el, opts)` 读取 `opts.scene3d`。几何和灯光只创�
 | 组装建筑 | 用 `const parts = opts.scene3d.structure()` 建组。调用 `parts.box(center, size, material)`、`parts.beam(from, to, [width, depth], material)`、`parts.place(geometry, material, center)` 添加零件。用 `opts.scene.add(parts.build())` 一次挂载。放在同组的静态件可合批，移动对象单独建组。 |
 | 栏杆与踏步 | `parts.rail(path, height, spacing, width, material, closed)` 按弧长均分立柱并保留扶手折点。闭合路径不重复接头。`parts.stairs(from, to, width, count, material)` 使用首尾高差和水平距离确定每级尺寸。 |
 | 表面与人物 | `surface({kind, color, seed, scale, wear})` 的颜色来自主题 token。支持木、金属、玻璃、布料和石材。`crowd(actors)` 返回 `root` 和 `setTime(seconds)`，支持站、坐和按路径行走。 |
-| 入水与尾迹 | `waterTrack(subject, surface, keys, level, fps)` 的 `keys` 为按帧递增的 `{frame, position}` 数组。`at(frame)` 求接触点，`entries` 记录穿过静水面的入水事件，`wake(intervalFrames, depth)` 取贴水运动的尾迹。把事件和帧率交给 `buildScene(doc, {impacts:{entries, fps}})`，每帧调用 `water.setFrame(frame)`。 |
+| 入水与尾迹 | `waterTrack(subject, surface, keys, level, fps)` 的 `keys` 为按帧递增的 `{frame, position}` 数组。`at(frame)` 求接触点，`entries` 记录穿过静水面的入水事件，`wake(intervalFrames, depth)` 取贴水运动的尾迹。把宿主项目时钟与事件交给 `buildScene(doc, {clock: ctx.clock, impacts:{entries}})`，每帧调用 `water.setFrame(ctx.clock)`。 |
 | 水花 | `spray(entries, fps, count, radius, material)` 返回 `root` 和 `setFrame(frame)`。只传入水事件，尾迹无需再次产生水花。粒子使用解析弹道，可以直接定位到任意帧。 |
 | 抛光地面 | `polishedFloor(id, [width, depth], token)` 返回水平网格。反射标识在实例内唯一，采样宿主提供的平面反射和主题色。展廊只使用该表面，无需水体或事件。 |
 

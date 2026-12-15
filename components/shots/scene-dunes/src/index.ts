@@ -22,7 +22,7 @@ export default {
       models[name] = await fetch(opts.asset(MODELS[name])).then((r) => r.json())
     }
 
-    const built = opts.scene3d.buildScene(doc, { models })
+    const built = opts.scene3d.buildScene(doc, { models, clock: opts.clock })
     scene.add(built.root)
     if (built.root.userData.fog) scene.fog = built.root.userData.fog
 
@@ -57,7 +57,7 @@ export default {
     const built = ctx.el && ctx.el.__scene
     const camera = ctx.camera
     if (!built || !camera) return
-    if (built.water) built.water.setFrame(ctx.frameIndex)
+    if (built.water) built.water.setFrame(ctx.clock)
     const pose = built.camera.poseAt(ctx.frameIndex)
     camera.position.set(pose.position[0], pose.position[1], pose.position[2])
     camera.lookAt(pose.lookAt[0], pose.lookAt[1], pose.lookAt[2])

@@ -1,3 +1,4 @@
+import { createDomainClock, localSecondsOf, type DomainClock } from '@framegantry/det'
 import { WATER_VERT, WATER_FRAG } from './water.ts'
 import type { EntryEvent } from './motion.ts'
 import { geometryDigest } from './digest.ts'
@@ -50,7 +51,7 @@ export interface WaterSpec {
   /** 波高与波长（世界单位）；默认值只影响观感，不影响确定性 */
   amplitude?: number
   wavelength?: number
-  /** 每帧相位推进量（弧度）；相位 = 帧号 × 它，不做跨帧累加 */
+  /** 角速度（弧度/秒）；相位 = 局部秒 × 它，不按视频帧数放大，不做跨帧累加 */
   speed?: number
   segments?: number
 }
@@ -201,7 +202,7 @@ function normalizeWater(raw: unknown, where: string): WaterSpec {
   }
   if (raw.amplitude !== undefined) out.amplitude = num(raw.amplitude, where + '/amplitude', { min: 0, max: 20 })
   if (raw.wavelength !== undefined) out.wavelength = num(raw.wavelength, where + '/wavelength', { positive: true })
-  if (raw.speed !== undefined) out.speed = num(raw.speed, where + '/speed', { min: 0, max: 1 })
+  if (raw.speed !== undefined) out.speed = num(raw.speed, where + '/speed', { min: 0 })
   if (raw.segments !== undefined) out.segments = int(raw.segments, where + '/segments', 8, 256)
   return out
 }
@@ -633,7 +634,7 @@ export interface CameraRig {
 export interface BuiltScene {
   root: any
   terrain: (HeightField & { mesh: any }) | null
-  water: { mesh: any; setFrame(frameIndex: number): void; phaseAt(frameIndex: number): number } | null
+  water: { mesh: any; setFrame(clock: DomainClock): void; phaseAt(clock: DomainClock): number } | null
   sky: { mesh: any }
   lights: Array<{ id: string; light: any }>
   entities: BuiltEntity[]
@@ -652,8 +653,10 @@ export interface BuiltScene {
 }
 
 export interface SceneBuildInput {
+  /** 宿主项目时钟；fps 来自 plan.fps，缺失时明确拒绝 */
+  clock?: DomainClock
   interactionGroup?: string
-  impacts?: { entries: EntryEvent[]; fps: number }
+  impacts?: { entries: EntryEvent[] }
   /** 模型描述名 → 模型描述文档（实体引用完整性在这里校验） */
   models?: Record<string, unknown>
   /** 可用 token 表；缺省时用 options.resolveToken */
@@ -773,11 +776,12 @@ export function createSceneDoc(opts: SceneBuildOptions): {
     return { ...field, mesh }
   }
 
-  function buildWater(w: WaterSpec, { impacts, interactionGroup }: SceneBuildInput): BuiltScene['water'] {
+  function buildWater(w: WaterSpec, { impacts, interactionGroup, clock }: SceneBuildInput): BuiltScene['water'] {
     const seg = w.segments ?? 32
     const geo = new THREE.PlaneGeometry(w.size[0], w.size[1], seg, seg)
     geo.rotateX(-Math.PI / 2)
-    const speed = w.speed ?? 0.06
+    // 角速度按弧度/秒：默认值等于旧口径在 24 fps 下的相位推进（0.06 × 24）
+    const speed = w.speed ?? 1.44
     const mesh = new THREE.Mesh(geo, null)
     mesh.name = 'water'
     mesh.position.y = w.level
@@ -804,9 +808,9 @@ export function createSceneDoc(opts: SceneBuildOptions): {
         }
       })
     } else mat = new THREE.ShaderMaterial({ vertexShader: WATER_VERT, fragmentShader: WATER_FRAG })
-    const fps = impacts?.fps ?? 0
-    if (impacts && (!Number.isFinite(fps) || fps <= 0 || !Array.isArray(impacts.entries)))
-      fail('E_SCENE_SHAPE', '/impacts', 'expected event list and fps')
+    if (!clock) fail('E_SCENE_FPS', '/clock', 'water phase needs the project clock')
+    const fps = createDomainClock(clock).fps
+    if (impacts && !Array.isArray(impacts.entries)) fail('E_SCENE_SHAPE', '/impacts', 'expected event list')
     const entries = [...(impacts?.entries ?? [])].sort((a, b) => a?.frame - b?.frame)
     // 仅对同时存活的波源分配 uniform，整片时长不增加 GPU 槽位。
     let first = 0,
@@ -835,7 +839,7 @@ export function createSceneDoc(opts: SceneBuildOptions): {
     }
     mesh.material = mat
     Object.assign(mat.uniforms, {
-      // 相位 = 帧号 × 每帧推进量：不使用 dt，不做跨帧累加
+      // 相位 = 局部秒 × 角速度：不使用 dt，不做跨帧累加
       uPhase: { value: 0 },
       uAmp: { value: w.amplitude ?? 0.25 },
       uWaveLength: { value: w.wavelength ?? 6 },
@@ -843,12 +847,17 @@ export function createSceneDoc(opts: SceneBuildOptions): {
       uSun: { value: new THREE.Vector3(0, 1, 0) },
       uSunColor: { value: new THREE.Color('#ffffff') }
     })
-    const phaseAt = (frameIndex: number): number => frameIndex * speed
+    const phaseAt = (input: DomainClock): number => {
+      const clock = createDomainClock(input)
+      if (clock.fps !== fps) fail('E_SCENE_FPS', '/fps', 'sample fps must match the project fps')
+      return localSecondsOf(clock) * speed
+    }
     return {
       mesh,
       phaseAt,
-      setFrame(frameIndex: number) {
-        mat.uniforms.uPhase.value = phaseAt(frameIndex)
+      setFrame(clock: DomainClock) {
+        mat.uniforms.uPhase.value = phaseAt(clock)
+        const frameIndex = clock.localFrame
         let slot = 0
         for (const e of entries) {
           if (e.frame > frameIndex) break
@@ -1090,6 +1099,8 @@ export function createSceneDoc(opts: SceneBuildOptions): {
 
   function build(docRaw: unknown, input: SceneBuildInput = {}): BuiltScene {
     const doc = validateSceneDoc(docRaw)
+    if (doc.water && !input.clock) fail('E_SCENE_FPS', '/clock', 'water phase needs the project clock')
+    if (doc.water) createDomainClock(input.clock!)
     const root = new THREE.Group()
     root.name = '__scene'
 

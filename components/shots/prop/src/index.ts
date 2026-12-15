@@ -1,5 +1,5 @@
 // shot.prop：道具（台座 + 环 + 顶件 + 球组成的程序化器物）——三维对象那一档里最基础的一枚。
-// 外观参数全部经 opts.material/light 从主题取（LINT-THEME-006/007）；运动只由 frameIndex 算出。
+// 外观参数经 opts.material/light 从主题取；运动由项目时钟的局部秒数算出。
 // 声明输入 label = 顶件的形态（cone / sphere / cube）；未声明或未识别 = cone。
 // 三种顶件都 castShadow，投影与遮挡关系不随 label 丢失。
 const TOP = { cone: 'cone', spike: 'cone', sphere: 'sphere', ball: 'sphere', cube: 'cube', box: 'cube' }
@@ -58,9 +58,8 @@ export default {
   drawAt(ctx: any) {
     const st = ctx.el && ctx.el.__prop
     if (!st) return
-    const f = ctx.frameIndex % 48
-    const t = f / 48
-    // 器物绕轴慢转：转一圈由帧号决定，不累加角速度
+    const t = ((ctx.clock.localFrame / ctx.clock.fps) % 2) / 2
+    // 器物绕轴慢转：由局部秒数直接求角度，不逐帧累加
     st.body.rotation.y = t * Math.PI * 2
     st.ring.rotation.z = t * Math.PI * 4
     st.head.rotation.y = -t * Math.PI * 2

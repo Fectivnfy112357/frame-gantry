@@ -140,6 +140,28 @@ test('UT-AUTHORING-031 anim.stagger：错峰延迟与总量', () => {
   assert.throws(() => authoring['anim.stagger']({ index: 0, count: 0, step: 3 }), /E_AUTHORING_STAGGER_COUNT/)
 })
 
+test('运动求解接收宿主非零起点与分数帧时钟', () => {
+  const doc = {
+    tracks: [
+      {
+        target: 'opacity',
+        keys: [
+          { at: 0, value: 0 },
+          { at: 24, value: 1 }
+        ]
+      }
+    ]
+  }
+  const clock = {
+    fps: 24,
+    projectSeconds: 2.5208333333333335,
+    instanceStartFrame: 60,
+    localFrame: 0.5,
+    validFrames: 96
+  }
+  assert.equal(motionSolve(doc, clock).opacity, 0.5 / 24)
+})
+
 test('UT-AUTHORING-032 solver 纯函数性：乱序 seek 与顺序一致（cameraSolve / motionSolve）', () => {
   const plan = {
     id: 'p',
@@ -179,7 +201,27 @@ test('UT-AUTHORING-032 solver 纯函数性：乱序 seek 与顺序一致（camer
       }
     ]
   }
-  const seq = [0, 6, 12, 18, 24].map((f) => motionSolve(doc, f).opacity)
-  const rev = [24, 18, 12, 6, 0].map((f) => motionSolve(doc, f).opacity).reverse()
+  const seq = [0, 6, 12, 18, 24].map(
+    (f) =>
+      motionSolve(doc, {
+        fps: 24,
+        projectSeconds: (60 + f) / 24,
+        instanceStartFrame: 60,
+        localFrame: f,
+        validFrames: 96
+      }).opacity
+  )
+  const rev = [24, 18, 12, 6, 0]
+    .map(
+      (f) =>
+        motionSolve(doc, {
+          fps: 24,
+          projectSeconds: (60 + f) / 24,
+          instanceStartFrame: 60,
+          localFrame: f,
+          validFrames: 96
+        }).opacity
+    )
+    .reverse()
   assert.deepEqual(rev, seq)
 })

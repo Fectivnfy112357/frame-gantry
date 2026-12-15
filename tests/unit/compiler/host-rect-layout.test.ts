@@ -106,6 +106,7 @@ test('UT-HOST-05 Three、Pixi 与 DOM 按层挂载，跨切点及倒序定位只
   type Instance = Parameters<typeof renderHostHtml>[0]['instances'][number]
   const html = renderHostHtml({
     plan: plan(),
+    subframe: true,
     scriptFiles: [],
     extraCss: '',
     instances: [
@@ -136,6 +137,7 @@ test('UT-HOST-05 Three、Pixi 与 DOM 按层挂载，跨切点及倒序定位只
     return { id, style: { visibility: '' } }
   })
   const draws: string[] = []
+  const clocks: unknown[] = []
   const adapter = (name: string, index: number) => ({
     create(el: unknown, cfg: { instancePath: string }) {
       assert.equal(el, roots[index])
@@ -149,7 +151,8 @@ test('UT-HOST-05 Three、Pixi 与 DOM 按层挂载，跨切点及倒序定位只
   })
   const win = {
     __c0: {
-      drawAt() {
+      drawAt(ctx: { clock: unknown }) {
+        clocks.push(ctx.clock)
         draws.push('caption')
       }
     },
@@ -187,6 +190,14 @@ test('UT-HOST-05 Three、Pixi 与 DOM 按层挂载，跨切点及倒序定位只
     assert.deepEqual(draws.splice(0), calls)
   }
   check(0, [false, true, false], ['first:0'])
+  check(6.5, [true, true, false], ['caption', 'first:6.5'])
+  assert.deepEqual(clocks.pop(), {
+    fps: 24,
+    projectSeconds: 6.5 / 24,
+    instanceStartFrame: 6,
+    localFrame: 0.5,
+    validFrames: 12
+  })
   check(11, [true, true, false], ['caption', 'first:11'])
   check(12, [true, false, true], ['caption', 'second:0'])
   check(18, [false, false, true], ['second:6'])

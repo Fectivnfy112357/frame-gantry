@@ -18,8 +18,22 @@ const camera = {
   ease: 'linear'
 }
 const sky = { kind: 'gradient', zenith: 'color.surface', horizon: 'color.text', sun: { elevation: 30, azimuth: 90 } }
+const clockAt = (frame: number, frames = 5) => ({
+  fps: 24,
+  projectSeconds: (60 + frame) / 24,
+  instanceStartFrame: 60,
+  localFrame: frame,
+  validFrames: frames
+})
 function host() {
-  return { scene: new T.Scene(), camera: new T.PerspectiveCamera(), fps: 24, frames: 5, instanceSeed: 7 }
+  return {
+    scene: new T.Scene(),
+    camera: new T.PerspectiveCamera(),
+    fps: 24,
+    frames: 5,
+    clock: clockAt(0),
+    instanceSeed: 7
+  }
 }
 test('独立镜头按实例首尾和子帧求相机与水面，太阳和高光共用方向', () => {
   const o = host()
@@ -30,11 +44,11 @@ test('独立镜头按实例首尾和子帧求相机与水面，太阳和高光�
   assert.equal(mesh.geometry.attributes.position!.count, 257 * 257)
   assert.ok(mesh.material.uniforms.uSun!.value.distanceTo(new T.Vector3(Math.sqrt(0.75), 0.5, 0)) < 1e-6)
   for (const f of [4, 2.5, 0, 4]) {
-    shot.setFrame(f)
+    shot.setFrame(clockAt(f))
     assert.equal(o.camera.position.x, f / 4)
     assert.equal(mesh.material.uniforms.uPhase!.value, 0.06 * f)
   }
-  assert.throws(() => shot.setFrame(5), /E_SHOT_FRAME/)
+  assert.throws(() => shot.setFrame(clockAt(5)), /E_SHOT_FRAME/)
   assert.throws(() => scene.direct(host(), { camera, sky, water: { ...water, segments: 257 } }), /E_SCENE_NUMBER/)
   assert.throws(() => scene.direct(host(), { camera, sky, cast: { swimmers: [{}] } }), /E_PERFORMER_WATER/)
   assert.throws(
@@ -62,6 +76,7 @@ test('泳馆只提交可序列化的镜头配置，统一采样指尖事件、�
   const o = {
     ...host(),
     frames: 72,
+    clock: clockAt(0, 72),
     entityGroup: (s: unknown) => groups.push(s),
     multisample: (n: number) => assert.equal(n, 4)
   }
@@ -74,7 +89,7 @@ test('泳馆只提交可序列化的镜头配置，统一采样指尖事件、�
   assert.equal(impact.surface, passes[0].id)
   const waves = passes[0].surface.material.uniforms.uImpacts.value as InstanceType<typeof T.Vector4>[]
   for (const f of [Math.ceil(impact.frame), 0, Math.ceil(impact.frame)]) {
-    component.drawAt({ el, frameIndex: f })
+    component.drawAt({ el, clock: clockAt(f, 72) })
     assert.equal(
       waves.some((w) => w.w > 0 && w.z >= 0 && w.x === impact.position[0] && w.y === impact.position[2]),
       f > 0

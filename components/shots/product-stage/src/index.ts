@@ -1,5 +1,5 @@
 // shot.product-stage：产品台（圆台 + 产品 + 环形灯）——「把东西摆出来」那一档的通用件。
-// 台面旋转、产品自转、环灯升落、相机推拉全部由帧号算出。
+// 台面旋转、产品自转、环灯升落和相机推拉由局部秒数算出。
 export default {
   mount(el, opts) {
     const three = opts && opts.three
@@ -42,8 +42,7 @@ export default {
   drawAt(ctx) {
     const st = ctx.el && ctx.el.__stage
     if (!st) return
-    const f = ctx.frameIndex % 48
-    const t = f / 48
+    const t = ((ctx.clock.localFrame / ctx.clock.fps) % 2) / 2
     st.product.rotation.y = t * Math.PI * 2
     st.product.rotation.x = Math.sin(t * Math.PI * 2) * 0.15
     st.stage.rotation.y = -t * Math.PI

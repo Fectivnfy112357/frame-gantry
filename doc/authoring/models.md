@@ -43,11 +43,11 @@
 
 使用 `waterTrack(subject, surface, keys, level, fps)` 传入接触点的递增帧序列，每项为 `{frame, position:[x,y,z]}`。用 `track.at(f)` 摆放主体，按分段线性轨迹与静水面求出 `track.entries`。仅从上方向下穿越或触及水面产生入水事件，包含主体、表面、分数帧、位置、法线和每秒速度。浅水移动时可用 `track.wake(intervalFrames, depth)` 另取尾迹。
 
-把同一水面的事件传给 `buildScene(doc, {impacts:{entries, fps}})`，每帧调用 `built.water.setFrame(f)` 采样四秒内的解析波纹。用 `dropletAt(event, index, (f-event.frame)/fps)` 读取弹道水滴位置，返回 null 时隐藏。用 `spray(track.entries, fps, count, radius, material)` 生成水滴实例，将 `root` 加入场景并按同一帧调用 `setFrame(f)`。水滴沿弹道切线拉伸，进入水面后隐藏。只给水滴传入水事件，避免将水平游动尾迹重复当成喷溅。
+把同一水面的事件传给 `buildScene(doc, {clock: ctx.clock, impacts:{entries}})`，每帧调用 `built.water.setFrame(ctx.clock)` 采样四秒内的解析波纹。用 `dropletAt(event, index, (f-event.frame)/fps)` 读取弹道水滴位置，返回 null 时隐藏。用 `spray(track.entries, fps, count, radius, material)` 生成水滴实例，将 `root` 加入场景并按同一帧调用 `setFrame(f)`。水滴沿弹道切线拉伸，进入水面后隐藏。只给水滴传入水事件，避免将水平游动尾迹重复当成喷溅。
 
 [水面着色器](../../packages/engine/scene3d/src/water.ts) 在网格上计算长波、径向冲击和泡沫强度，在像素上计算短波坡度与视角相关的镜面反射。太阳高光使用第一个 `sun` 的方向、颜色和强度，未声明时按 `sky.sun` 方向使用白光。将 `amplitude` 设为零可关闭背景波动，独立的接触事件仍会扰动水面。波纹与水滴都支持倒序定位，未模拟流体耦合或水下折射。
 
-可将 [实体位置组](../rendering/assets.md#绑定着色器输入) 名称作为 `buildScene(doc, {interactionGroup:'actors'})` 传入，和 impacts 一起使用或单独启用。水面在世界坐标水平放置时，对水面至水下半个项目单位以内的可见接触点产生局部持续扰动。位于水面上方、隐藏或远离水面的接触点没有效果。提高水面网格的分段数可表现更小的扰动。
+可将 [实体位置组](../rendering/assets.md#绑定着色器输入) 名称作为 `buildScene(doc, {clock: ctx.clock, interactionGroup:'actors'})` 传入，和 impacts 一起使用或单独启用。水面在世界坐标水平放置时，对水面至水下半个项目单位以内的可见接触点产生局部持续扰动。位于水面上方、隐藏或远离水面的接触点没有效果。提高水面网格的分段数可表现更小的扰动。
 
 ## 场景装配
 

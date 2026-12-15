@@ -47,11 +47,11 @@ export default {
     el.__modeldoc = { kart, mascot, camera }
   },
 
-  // 运动只由 frameIndex 算出：不保留跨帧累加状态，乱序 seek 与顺序渲染同帧同画面。
+  // 运动由项目时钟的局部秒数算出，不保留跨帧累加状态。
   drawAt(ctx) {
     const st = ctx.el && ctx.el.__modeldoc
     if (!st) return
-    const t = (ctx.frameIndex / 48) * Math.PI * 2
+    const t = (ctx.clock.localFrame / ctx.clock.fps) * Math.PI
     st.kart.rotation.y = Math.sin(t) * 0.25
     st.mascot.rotation.y = Math.cos(t) * 0.7
     st.mascot.position.y = 0.5 + Math.sin(t * 2) * 0.06

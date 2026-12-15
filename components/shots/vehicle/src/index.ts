@@ -1,5 +1,5 @@
 // shot.vehicle：载具（车体 + 驾驶舱 + 四轮的组装器物）——三维对象那一档里「有轮子的载具」。
-// 车轮转角与车身起伏都是 frameIndex 的纯函数；外观全部经受控材质/灯光入口。
+// 车轮转角与车身起伏由项目时钟的局部秒数求值；外观经受控材质/灯光入口。
 export default {
   mount(el, opts) {
     const three = opts && opts.three
@@ -28,7 +28,7 @@ export default {
     spoiler.castShadow = true
     scene.add(chassis, cabin, spoiler)
 
-    // 四轮：各自一格，转角按帧推进
+    // 四轮各自独立，转角按局部秒数求值
     const wheels = []
     const wheelPos = [
       [-1.0, 0.82],
@@ -53,14 +53,13 @@ export default {
   drawAt(ctx) {
     const st = ctx.el && ctx.el.__vehicle
     if (!st) return
-    const f = ctx.frameIndex % 48
-    const spin = (f / 48) * Math.PI * 6
-    // 车轮自转 + 车身随路面起伏：两者都只由帧号推出
+    const t = ((ctx.clock.localFrame / ctx.clock.fps) % 2) / 2
+    const spin = t * Math.PI * 6
+    // 车轮自转与车身起伏都由局部秒数求值
     for (let i = 0; i < st.wheels.length; i++) st.wheels[i].rotation.z = spin
     st.chassis.position.y = -0.25 + Math.sin(spin * 2) * 0.03
     st.cabin.position.y = 0.32 + Math.sin(spin * 2) * 0.03
     // 侧向跟拍：相机沿 x 轴推拉，任意帧可 seek
-    const t = f / 48
     st.camera.position.x = -4.6 + Math.sin(t * Math.PI * 2) * 1.4
     st.camera.position.y = 1.5 + Math.sin(t * Math.PI) * 0.35
     st.camera.lookAt(0, 0, 0)

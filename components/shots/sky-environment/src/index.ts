@@ -1,5 +1,5 @@
 // shot.sky-environment：天空环境（天幕背板 + 日盘 + 云块）——三维对象那一档里的「天空底板」。
-// 云块漂移与日盘升降都是帧号的纯函数；天幕不吃光，只当背景板。
+// 云块漂移与日盘升降由局部秒数求值；天幕不吃光，只当背景板。
 const CLOUDS = 7
 
 export default {
@@ -44,17 +44,17 @@ export default {
   drawAt(ctx) {
     const st = ctx.el && ctx.el.__sky
     if (!st) return
-    const f = ctx.frameIndex
+    const seconds = ctx.clock.localFrame / ctx.clock.fps
     for (let i = 0; i < st.clouds.length; i++) {
       const c = st.clouds[i]
-      // 漂移 = 初值 + 帧号 × 每帧推进量；到边界回绕成线性，画面不跳
+      // 漂移 = 初值 + 局部秒数 × 速度；到边界回绕
       const span = 30
-      const x = ((((c.baseX + f * 0.06 + span / 2) % span) + span) % span) - span / 2
+      const x = ((((c.baseX + seconds * 1.44 + span / 2) % span) + span) % span) - span / 2
       c.mesh.position.x = x
-      c.mesh.position.y = c.baseY + Math.sin(f * 0.05 + i) * 0.12
+      c.mesh.position.y = c.baseY + Math.sin(seconds * 1.2 + i) * 0.12
     }
-    st.sun.position.y = 2.2 + Math.sin(f * 0.04) * 0.5
-    st.camera.position.y = 1.1 + Math.sin(f * 0.05) * 0.08
+    st.sun.position.y = 2.2 + Math.sin(seconds * 0.96) * 0.5
+    st.camera.position.y = 1.1 + Math.sin(seconds * 1.2) * 0.08
     st.camera.lookAt(0, 1.4, -20)
   }
 }

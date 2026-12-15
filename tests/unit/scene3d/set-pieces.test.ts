@@ -4,6 +4,7 @@ import * as T from 'three'
 import { createScenery } from '../../../packages/engine/scene3d/src/scenery.ts'
 import { createStaging } from '../../../packages/engine/scene3d/src/staging.ts'
 import { createSetPieces, type SetPiecesSpec } from '../../../packages/engine/scene3d/src/set-pieces.ts'
+import { createDomainClock, timeOf } from '../../../packages/engine/det/src/index.ts'
 
 const resolve = (key: string) => (key === 'color.text' ? '#ffffff' : null)
 const scenery = createScenery(T, resolve)
@@ -13,6 +14,14 @@ const staging = createStaging(T, scenery.staticGroup, {
   shader: () => new T.ShaderMaterial()
 })
 const { setPieces } = createSetPieces(T, { ...scenery, ...staging }, resolve)
+const clock = (frame: number, validFrames = 11, fps = 24) =>
+  createDomainClock({
+    fps,
+    projectSeconds: timeOf(frame, fps),
+    instanceStartFrame: 0,
+    localFrame: frame,
+    validFrames
+  })
 function spec(): SetPiecesSpec {
   return {
     materials: {
@@ -55,12 +64,16 @@ test('构件按组独立合批，重复梁使用步进，运动只影响自身�
   assert.deepEqual(new T.Vector3().setFromMatrixPosition(m).toArray(), [1, 1, -4])
   assert.equal(moving.children[1].material, batch.material)
   assert.equal(moving.children[0].material.color.r, 2)
-  setFrame(10, 11)
+  setFrame(clock(10))
   assert.deepEqual(moving.position.toArray(), [4, 0, -2])
-  setFrame(5, 11)
+  setFrame(clock(5))
   assert.deepEqual(moving.position.toArray(), [2, 1, -1])
-  assert.deepEqual(moving.rotation.toArray().slice(0, 3), [0.5, 1, 0])
-  setFrame(0, 1)
+  // spin 是弧度/秒：5 帧在 24 fps 下只有 5/24 秒，转角不再等于 spin × 帧号
+  const rotation = moving.rotation.toArray().slice(0, 3) as number[]
+  assert.ok(Math.abs(rotation[0]! - (0.1 * 5) / 24) < 1e-12)
+  assert.ok(Math.abs(rotation[1]! - (0.2 * 5) / 24) < 1e-12)
+  assert.ok(Math.abs(rotation[2]!) < 1e-12)
+  setFrame(clock(0))
   assert.deepEqual(moving.position.toArray(), [0, 2, 0])
   assert.deepEqual(stationary.position.toArray(), [0, 0, 0])
   assert.deepEqual(mirrors, [])

@@ -79,8 +79,7 @@ export default {
     const speed = typeof slots.speed === 'number' ? slots.speed : 12
     const altitude = typeof slots.altitude === 'number' ? slots.altitude : 0.4
     const resp = ctx.response || null
-    const f = ctx.frameIndex % 48
-    const t = f / 47
+    const t = ((ctx.clock.localFrame / ctx.clock.fps) % 2) / (47 / 24)
     // 速度同时决定本次横穿的跨度（声明输入 → 运动），响应曲线只决定尾迹与材质
     const span = Math.max(3, Math.min(7, speed / 2))
     const x = -3 + span * t

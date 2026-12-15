@@ -56,11 +56,11 @@ export default {
     el.__asset3d = { root, ring, camera }
   },
 
-  // 运动只由 frameIndex 算出：不保留跨帧累加状态，乱序 seek 与顺序渲染同帧同画面。
+  // 运动由项目时钟的局部秒数算出，不保留跨帧累加状态。
   drawAt(ctx) {
     const st = ctx.el && ctx.el.__asset3d
     if (!st) return
-    const spin = (ctx.frameIndex / 48) * Math.PI * 2
+    const spin = (ctx.clock.localFrame / ctx.clock.fps) * Math.PI
     st.root.rotation.y = spin
     st.root.rotation.z = spin * 0.4
     st.ring.rotation.z = spin * 0.6

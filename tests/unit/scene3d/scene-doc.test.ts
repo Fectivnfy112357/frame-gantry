@@ -35,6 +35,13 @@ const TOKENS: Record<string, string> = {
   'camera.fov': '42'
 }
 const resolveToken = (t: string): string | null => TOKENS[t] ?? null
+const clockAt = (frame: number, fps = 24) => ({
+  fps,
+  projectSeconds: (60 + frame) / fps,
+  instanceStartFrame: 60,
+  localFrame: frame,
+  validFrames: 216
+})
 const modelApi = createModelDoc({ THREE: THREE_CORE, resolveToken })
 const sceneApi = createSceneDoc({ THREE: THREE_CORE, resolveToken, buildModel: modelApi.build })
 
@@ -133,15 +140,16 @@ test('UT-SCENE-02 地形与物理同源：网格顶点就取 heights 里的那�
   assert.equal(built.digest, again.digest, 'two builds of the same scene must produce the same digest')
 })
 
-test('UT-SCENE-03 水面相位只取帧号：不累加、与调用顺序无关', () => {
+test('UT-SCENE-03 水面相位按项目时钟求值：不累加、与帧率和调用顺序无关', () => {
   const doc = sceneDoc({
-    water: { level: 0.4, size: [20, 20], color: 'color.accent', amplitude: 0.2, speed: 0.07 }
+    // 角速度按弧度/秒：0.07 × 24 与旧「每帧 0.07」在 24 fps 下等值
+    water: { level: 0.4, size: [20, 20], color: 'color.accent', amplitude: 0.2, speed: 1.68 }
   })
-  const built = sceneApi.build(doc, { models: { rock: ROCK } })
+  const built = sceneApi.build(doc, { models: { rock: ROCK }, clock: clockAt(0) })
   assert.ok(built.water, 'water must be built')
   const w = built.water!
   const at = (f: number) => {
-    w.setFrame(f)
+    w.setFrame(clockAt(f))
     return (w.mesh.material.uniforms.uPhase as { value: number }).value
   }
   const first = at(120)
@@ -149,9 +157,55 @@ test('UT-SCENE-03 水面相位只取帧号：不累加、与调用顺序无关',
   at(0)
   const second = at(120)
   assert.equal(first, second, 'phase must not depend on how many frames were drawn before')
-  assert.equal(first, 120 * 0.07, 'phase must be frame * speed with no accumulated dt')
-  assert.equal(w.phaseAt(0), 0)
-  assert.equal(w.phaseAt(48), 48 * 0.07)
+  assert.equal(first, (120 / 24) * 1.68, 'phase must be local seconds * angular speed with no accumulated dt')
+  assert.equal(w.phaseAt(clockAt(0)), 0)
+  assert.equal(w.phaseAt(clockAt(48)), (48 / 24) * 1.68)
+})
+
+test('水面按宿主提供的非零实例起点和分数帧时钟采样', () => {
+  const doc = sceneDoc({ terrain: null, entities: [], water: { level: 0, size: [12, 24], color: 'color.accent' } })
+  const built = sceneApi.build(doc, { clock: clockAt(0) })
+  built.water!.setFrame({
+    fps: 24,
+    projectSeconds: 2.5208333333333335,
+    instanceStartFrame: 60,
+    localFrame: 0.5,
+    validFrames: 216
+  })
+  assert.equal(built.water!.mesh.material.uniforms.uPhase.value, 0.03)
+})
+
+test('缺少水面帧率在创建任何 Three 资源前拒绝', () => {
+  let allocations = 0
+  const THREE = new Proxy(THREE_CORE, {
+    get(target, property, receiver) {
+      const value = Reflect.get(target, property, receiver)
+      if (typeof value !== 'function') return value
+      return new Proxy(value, {
+        construct(constructor, args, newTarget) {
+          allocations++
+          return Reflect.construct(constructor, args, newTarget)
+        }
+      })
+    }
+  })
+  const api = createSceneDoc({ THREE, resolveToken, buildModel: modelApi.build })
+  const doc = sceneDoc({ water: { level: 0, size: [12, 24], color: 'color.accent' } })
+  assert.throws(() => api.build(doc), /E_SCENE_FPS/)
+  assert.equal(allocations, 0)
+})
+
+test('默认水面角速度与项目帧率无关且不限制较大有限速度', () => {
+  const water = { level: 0, size: [12, 24], color: 'color.accent' }
+  for (const fps of [24, 30, 60, 120]) {
+    const built = sceneApi.build(sceneDoc({ terrain: null, entities: [], water }), { clock: clockAt(0, fps) })
+    assert.equal(built.water!.phaseAt(clockAt(fps, fps)), 1.44)
+    assert.equal(built.water!.phaseAt(clockAt(fps / 2, fps)), 0.72)
+    assert.equal(built.water!.phaseAt(clockAt(fps / 8, fps)), 0.18)
+  }
+  assert.doesNotThrow(() => validateSceneDoc(sceneDoc({ water: { ...water, speed: 100 } })))
+  assert.throws(() => validateSceneDoc(sceneDoc({ water: { ...water, speed: -1 } })))
+  assert.throws(() => validateSceneDoc(sceneDoc({ water: { ...water, speed: Infinity } })))
 })
 
 test('水面高光使用首个主光的方向和强度，缺少主光时跟随天空太阳', () => {
@@ -160,7 +214,8 @@ test('水面高光使用首个主光的方向和强度，缺少主光时跟随�
     terrain: null,
     entities: []
   })
-  const read = (lights: unknown[]) => sceneApi.build({ ...doc, lights }).water!.mesh.material.uniforms
+  const read = (lights: unknown[]) =>
+    sceneApi.build({ ...doc, lights }, { clock: clockAt(0) }).water!.mesh.material.uniforms
   const direct = read([
     { id: 'key', type: 'sun', direction: [0, 3, -4] },
     { id: 'secondary', type: 'sun', direction: [0, 1, 0] }
@@ -423,23 +478,22 @@ test('入水时刻、波源和弹道水滴同源，沉水、上岸和岸边移�
   assert.deepEqual(track.wake(2, 1).find((e) => e.frame === 12)?.position, [12, 0, 0])
   const doc = sceneDoc({ entities: [], water: { level: 0, size: [40, 40], color: 'color.accent' } })
   const other = { ...hit, subject: 'ball' }
-  const water = sceneApi.build(doc, { impacts: { entries: [...track.entries, other], fps } }).water!
+  const water = sceneApi.build(doc, { clock: clockAt(0, fps), impacts: { entries: [...track.entries, other] } }).water!
   const waves = water.mesh.material.uniforms.uImpacts.value
   assert.equal(waves.length, 2)
-  water.setFrame(8)
+  water.setFrame(clockAt(8, fps))
   assert.equal(waves[0].z, 0.5 / fps)
   assert.equal(waves[1].z, 0.5 / fps)
-  water.setFrame(130)
+  water.setFrame(clockAt(130, fps))
   assert.equal(waves[0].x, 4)
   assert.equal(waves[1].z, -1)
-  water.setFrame(7)
+  water.setFrame(clockAt(7, fps))
   assert.equal(waves[0].z, -1)
-  water.setFrame(8)
+  water.setFrame(clockAt(8, fps))
   assert.equal(waves[0].x, 7.5)
   assert.equal(waves[0].z, 0.5 / fps)
-  assert.throws(() => sceneApi.build(doc, { impacts: { entries: track.entries, fps: 0 } }), /impacts/)
   assert.throws(
-    () => sceneApi.build(doc, { impacts: { entries: [hit, { ...hit, surface: 'ocean' }], fps } }),
+    () => sceneApi.build(doc, { clock: clockAt(0, fps), impacts: { entries: [hit, { ...hit, surface: 'ocean' }] } }),
     /impacts/
   )
 })

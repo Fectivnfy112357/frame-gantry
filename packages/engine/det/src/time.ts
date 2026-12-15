@@ -20,3 +20,62 @@ export function frameAt(seconds: number, fps: number): number {
   if (!Number.isFinite(fps) || fps <= 0) throw new EaseError('E_TIME_FPS', 'fps must be a positive number')
   return Math.round(seconds * fps)
 }
+
+/**
+ * 项目时钟（B-C1）：实例内物理采样只读这一份时间。
+ *
+ * fps 的唯一来源是计划；localFrame 允许小数（子帧），镜头进度是派生量而不是第六项输入。
+ */
+export interface DomainClock {
+  /** 项目帧率，> 0；唯一来源是 plan.fps */
+  fps: number
+  /** 全片时间（秒） */
+  projectSeconds: number
+  /** 实例首帧 */
+  instanceStartFrame: number
+  /** 局部浮点帧（含子帧） */
+  localFrame: number
+  /** 实例有效帧数，不含结束帧 */
+  validFrames: number
+}
+
+export function createDomainClock(input: DomainClock): DomainClock {
+  const { fps, projectSeconds, instanceStartFrame, localFrame, validFrames } = input
+  if (!Number.isFinite(fps) || fps <= 0) throw new EaseError('E_TIME_FPS', 'fps must be a positive number')
+  if (!Number.isFinite(projectSeconds) || projectSeconds < 0) {
+    throw new EaseError('E_TIME_SECONDS', 'projectSeconds must be a non-negative number')
+  }
+  if (!Number.isInteger(instanceStartFrame) || instanceStartFrame < 0) {
+    throw new EaseError('E_TIME_FRAME', 'instanceStartFrame must be a non-negative integer')
+  }
+  if (!Number.isFinite(localFrame)) {
+    throw new EaseError('E_TIME_FRAME', 'localFrame must be a finite number (subframes allowed)')
+  }
+  if (!Number.isInteger(validFrames) || validFrames < 1) {
+    throw new EaseError('E_TIME_FRAME', 'validFrames must be a positive integer')
+  }
+  return { fps, projectSeconds, instanceStartFrame, localFrame, validFrames }
+}
+
+/** 局部秒 = 局部帧 ÷ fps。子帧按同一换算，不四舍五入。 */
+export function localSecondsOf(clock: DomainClock): number {
+  if (!clock || typeof clock !== 'object') throw new EaseError('E_TIME_FRAME', 'clock is required')
+  if (!Number.isFinite(clock.fps) || clock.fps <= 0) throw new EaseError('E_TIME_FPS', 'fps must be a positive number')
+  if (!Number.isFinite(clock.localFrame)) {
+    throw new EaseError('E_TIME_FRAME', 'localFrame must be a finite number (subframes allowed)')
+  }
+  return clock.localFrame / clock.fps
+}
+
+/** 镜头进度 = 局部帧 ÷ max(1, 有效帧数 − 1)，限定在 0 到 1。 */
+export function progressOf(clock: DomainClock): number {
+  if (!clock || typeof clock !== 'object') throw new EaseError('E_TIME_FRAME', 'clock is required')
+  if (!Number.isFinite(clock.localFrame)) {
+    throw new EaseError('E_TIME_FRAME', 'localFrame must be a finite number (subframes allowed)')
+  }
+  if (!Number.isInteger(clock.validFrames) || clock.validFrames < 1) {
+    throw new EaseError('E_TIME_FRAME', 'validFrames must be a positive integer')
+  }
+  const span = Math.max(1, clock.validFrames - 1)
+  return Math.min(1, Math.max(0, clock.localFrame / span))
+}

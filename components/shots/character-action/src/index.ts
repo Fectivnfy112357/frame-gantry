@@ -1,8 +1,8 @@
 // shot.character-action：角色动作（关节骨架的动作循环）。
 // 与 shot.character 的分工：那一枚是静姿微动，这一枚是完整的动作循环（摆臂 / 抬腿 / 躯干前倾）。
-// 每个关节角都是 frameIndex 的正弦函数：循环长度写死在常量里，不累加、不读墙钟。
+// 每个关节角都由项目时钟的局部秒数求值，不累加、不读墙钟。
 // 声明输入 label = 这次动作驱动哪个部件（arms / legs / torso / head）；未声明或未识别的值 = 全身循环。
-const CYCLE = 48
+const CYCLE_SECONDS = 2
 const DRIVEN = {
   arm: 'arms',
   arms: 'arms',
@@ -78,7 +78,7 @@ export default {
   drawAt(ctx: any) {
     const st = ctx.el && ctx.el.__action
     if (!st) return
-    const t = ((ctx.frameIndex % CYCLE) / CYCLE) * Math.PI * 2
+    const t = (ctx.clock.localFrame / ctx.clock.fps / CYCLE_SECONDS) * Math.PI * 2
     const swing = Math.sin(t)
     const bounce = Math.cos(t * 2)
     const drive = st.driven

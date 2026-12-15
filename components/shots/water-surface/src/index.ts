@@ -1,5 +1,5 @@
 // shot.water-surface：水面（水面底板 + 多行波峰条）——三维对象那一档里的「水面」。
-// 相位 = 帧号 × 每帧推进量，波峰条的横向位移是相位与行号的纯函数；不保留跨帧状态。
+// 相位由局部秒数与角速度求值；波峰条不保留跨帧状态。
 const ROWS = 10
 const CRESTS = 7
 const SPAN = 14
@@ -44,9 +44,9 @@ export default {
   drawAt(ctx) {
     const st = ctx.el && ctx.el.__water
     if (!st) return
-    const f = ctx.frameIndex
-    // 相位只取帧号：同一帧两次渲染相位相同
-    const phase = f * 0.22
+    const seconds = ctx.clock.localFrame / ctx.clock.fps
+    // 角速度 5.28 弧度/秒；同一时刻可独立重取。
+    const phase = seconds * 5.28
     for (let i = 0; i < st.crests.length; i++) {
       const bar = st.crests[i]
       bar.position.x = Math.sin(phase + i * 0.7) * 0.55

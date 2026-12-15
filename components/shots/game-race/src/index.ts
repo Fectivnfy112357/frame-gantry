@@ -70,7 +70,7 @@ export default {
       pylon: await fetch(opts.asset(ASSETS.pylon)).then((r) => r.json())
     }
 
-    const built = opts.scene3d.buildScene(doc, { models, fps: opts.fps })
+    const built = opts.scene3d.buildScene(doc, { models, clock: opts.clock })
     if (!built.game) throw new Error('shot.game-race requires a game block in the scene doc')
     scene.add(built.root)
     if (built.root.userData.fog) scene.fog = built.root.userData.fog
@@ -123,7 +123,7 @@ export default {
     const camera = ctx.camera
     const f = ctx.frameIndex
 
-    if (built.water) built.water.setFrame(f)
+    if (built.water) built.water.setFrame(ctx.clock)
 
     // 实体位姿：烘焙表里 rotation = [pitch, heading, roll]，因此 Euler order 用 YXZ
     for (const pose of table.poseAt(f)) {

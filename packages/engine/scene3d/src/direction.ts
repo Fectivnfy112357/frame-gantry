@@ -1,3 +1,4 @@
+import { createDomainClock, type DomainClock } from '@framegantry/det'
 import { createSetPieces, type SetPiecesSpec } from './set-pieces.ts'
 import { platform, type Platform } from './platform.ts'
 
@@ -22,6 +23,7 @@ interface Shot {
 export function createDirection(T: any, k: any, resolve?: (key: string) => unknown) {
   function direct(o: any, s: Shot) {
     const { fps, frames: durationFrames, scene, camera } = o
+    const initialClock = createDomainClock(o.clock)
     const seed = s.cast || s.hall || s.platforms?.length ? o.instanceSeed : 0
     const color = (name: string) => {
       const token = 'color.' + name
@@ -66,8 +68,7 @@ export function createDirection(T: any, k: any, resolve?: (key: string) => unkno
       k.performers({
         ...s.cast,
         seed,
-        fps,
-        durationFrames,
+        clock: initialClock,
         surface,
         level: s.water?.level ?? 0,
         skin: skins[1],
@@ -100,7 +101,7 @@ export function createDirection(T: any, k: any, resolve?: (key: string) => unkno
         lights: [{ id: 'key', type: 'sun', shadow: true }, ...(s.lights ?? [])],
         timeline: { durationFrames }
       },
-      { interactionGroup, impacts: cast && s.water ? { entries: cast.entries, fps } : undefined }
+      { interactionGroup, clock: initialClock, impacts: cast && s.water ? { entries: cast.entries } : undefined }
     )
     const key = environment.lights.find((l: { id: string }) => l.id === 'key').light
     const span = Math.max(
@@ -119,18 +120,27 @@ export function createDirection(T: any, k: any, resolve?: (key: string) => unkno
       camera.fov = s.camera.fov
       camera.updateProjectionMatrix()
     }
-    function setFrame(frame: number) {
-      if (!Number.isFinite(frame) || frame < 0 || frame >= durationFrames) throw Error('E_SHOT_FRAME')
-      pieces?.setFrame(frame, durationFrames)
-      cast?.setFrame(frame)
+    function setFrame(clock: DomainClock) {
+      createDomainClock(clock)
+      const frame = clock.localFrame
+      if (
+        clock.fps !== fps ||
+        clock.validFrames !== durationFrames ||
+        clock.instanceStartFrame !== initialClock.instanceStartFrame ||
+        frame < 0 ||
+        frame >= durationFrames
+      )
+        throw Error('E_SHOT_FRAME')
+      pieces?.setFrame(clock)
+      cast?.setFrame(clock)
       spray?.setFrame(frame)
-      environment.water?.setFrame(frame)
+      environment.water?.setFrame(clock)
       const { position, lookAt } = environment.camera.poseAt(frame)
       camera.position.set(...position)
       camera.lookAt(...lookAt)
       environment.sky.mesh.position.copy(camera.position)
     }
-    setFrame(0)
+    setFrame(initialClock)
     return { setFrame, impacts: cast?.impacts ?? [] }
   }
   return { direct }

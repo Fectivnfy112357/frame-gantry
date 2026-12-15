@@ -111,7 +111,7 @@ export default {
           {
             from: [-3.6, 0, 0],
             to: [3.6, 0, 0],
-            spin: [0, 0.032, 0],
+            spin: [0, 0.768, 0],
             parts: [
               { kind: 'box', at: [0, 1.55, 0], size: [0.94, 3.1, 0.94], material: 'lens' },
               {
@@ -128,7 +128,7 @@ export default {
       }
     })
   },
-  drawAt({ el, frameIndex }) {
-    el.take.setFrame(frameIndex)
+  drawAt({ el, clock }) {
+    el.take.setFrame(clock)
   }
 }

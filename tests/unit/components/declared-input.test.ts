@@ -140,7 +140,10 @@ test('UT shot.character-action：label 指定驱动哪一组关节，未识别�
     if (label !== undefined) opts.slots.label = label
     const el: any = {}
     characterAction.mount(el, opts)
-    characterAction.drawAt({ el, frameIndex: frame })
+    characterAction.drawAt({
+      el,
+      clock: { fps: 24, projectSeconds: frame / 24, instanceStartFrame: 0, localFrame: frame, validFrames: 48 }
+    })
     return { arms: Math.abs(el.__action.arms[0].rotation.x), legs: Math.abs(el.__action.legs[0].rotation.x) }
   }
 

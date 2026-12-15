@@ -1,5 +1,5 @@
 /** 组合顺序决定输出，例如运动先对齐节拍，再求曲线与弹簧叠加，最后裁剪值域。组件按帧查询同一结果，不维护跨帧状态。 */
-import { ease } from '@framegantry/det'
+import { createDomainClock, ease, type DomainClock } from '@framegantry/det'
 import type { FigureDoc, ShapeDoc } from '@framegantry/schema'
 import { fail } from './errors.ts'
 import { at, type Poly } from './types.ts'
@@ -302,7 +302,9 @@ export interface MotionDocLike {
 
 export type MotionTrackLike = MotionTrack
 
-export function motionSolve(doc: MotionDocLike, frame: number, fps = 24): Record<string, number> {
+/** fps 必须来自项目时钟；不提供默认帧率，猜 24 会让同一份文档在别的工程里跑出另一条轨迹。 */
+export function motionSolve(doc: MotionDocLike, input: DomainClock): Record<string, number> {
+  const { fps, localFrame: frame } = createDomainClock(input)
   if (typeof doc !== 'object' || doc === null || !Array.isArray(doc.tracks)) {
     fail('E_AUTHORING_SOLVE_MOTION', '/tracks', 'motion doc needs tracks[]')
   }

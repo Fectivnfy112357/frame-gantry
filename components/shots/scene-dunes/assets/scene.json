@@ -23,7 +23,7 @@
     "color": "color.accent",
     "amplitude": 0.1,
     "wavelength": 7,
-    "speed": 0.035,
+    "speed": 0.84,
     "segments": 32
   },
   "sky": {

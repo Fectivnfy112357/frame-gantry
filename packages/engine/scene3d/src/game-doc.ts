@@ -1,3 +1,4 @@
+import { createDomainClock, timeOf, type DomainClock } from '@framegantry/det'
 import type { PlayDoc } from '@framegantry/schema'
 import type { Vec3 } from './model-doc.ts'
 import { fail, int, isObject, num, onlyKeys, vec } from './validate.ts'
@@ -328,8 +329,7 @@ export interface BakeOptions {
   entities: BakeEntityInput[]
   /** 与渲染网格同一份高度数组的采样函数；缺省 = 平地 0 */
   heightAt?: (x: number, z: number) => number
-  fps: number
-  durationFrames: number
+  clock: DomainClock
   /** 表规模上限（float 个数）。只约束内存，不判质量；缺省不设限（阈值属 ） */
   maxTableFloats?: number
 }
@@ -548,11 +548,10 @@ function horizontalRadius(c: BakeEntityInput['collider']): number {
 export function bakeGame(opts: BakeOptions): BakedTable {
   const spec = opts.spec
   const v = spec.vehicle
-  const fps = opts.fps
-  if (!Number.isFinite(fps) || fps <= 0)
-    fail('E_GAME_FPS', '/game', 'fps must be a positive number; take it from the project plan')
-  const durationFrames = Math.max(1, Math.trunc(opts.durationFrames))
-  const dt = 1 / fps
+  const clock = createDomainClock(opts.clock)
+  const { fps, validFrames: durationFrames } = clock
+  // 固定步长按宿主时钟的项目帧率换算；烘焙不伪造实际采样时刻。
+  const dt = timeOf(1, fps)
   const ground = opts.heightAt ?? (() => 0)
 
   // 构造顺序不影响结果：实体按 id 排序
@@ -856,8 +855,13 @@ export function bakeGame(opts: BakeOptions): BakedTable {
     }
   }
 
+  function integerFrame(frame: number): number {
+    if (!Number.isInteger(frame)) fail('E_GAME_SUBFRAME', '/game/frame', 'state table requires an integer frame')
+    return clamp(frame, 0, durationFrames - 1)
+  }
+
   function locate(frame: number): { a: number; b: number; t: number } {
-    const f = clamp(Math.trunc(frame), 0, durationFrames - 1)
+    const f = integerFrame(frame)
     const n = storedFrames.length
     if (n === 1) return { a: 0, b: 0, t: 0 }
     if (f >= (storedFrames[n - 1] as number)) return { a: n - 1, b: n - 1, t: 0 }
@@ -906,7 +910,7 @@ export function bakeGame(opts: BakeOptions): BakedTable {
   }
 
   function cameraAt(frame: number): BakedCamera {
-    const f = clamp(Math.trunc(frame), 0, durationFrames - 1)
+    const f = integerFrame(frame)
     if (!spec.camera || spec.camera.mode !== 'chase') return { kind: 'scene' }
     // 视角切换：cameraTrack 已展开成「该帧生效值」（默认 0 = 场景相机轨）
     if ((cameraTrack[f] as number) === 0) return { kind: 'scene' }
@@ -930,7 +934,7 @@ export function bakeGame(opts: BakeOptions): BakedTable {
   }
 
   function hudAt(frame: number): HudValues {
-    const f = clamp(Math.trunc(frame), 0, durationFrames - 1)
+    const f = integerFrame(frame)
     const ms = readScalar(speeds, f)
     return {
       frame: f,

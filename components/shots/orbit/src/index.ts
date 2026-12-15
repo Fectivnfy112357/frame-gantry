@@ -1,6 +1,6 @@
 // 3D 场景组件：模型（程序化几何）+ 材质 + 灯光 + 阴影 + 后处理 + 相机推拉。
 // 全部外观参数来自主题（ctx.material/light/post 内部按 token 取值），组件不传数字与色值（LINT-THEME-006）。
-// 运动一律由 frameIndex 计算（DET-008）：不保留跨帧累加状态，乱序 seek 与顺序渲染同帧同画面。
+// 运动由项目时钟的局部秒数计算，不保留跨帧累加状态。
 // 声明输入 label = 被环绕的主体形态（cube / sphere / torus / cylinder）；未声明或未识别 = cube。
 // 相机与透视始终跟着同一个主体（每实例只挂一个主体），换 label 换的是主体本身。
 const SUBJECT = {
@@ -58,8 +58,7 @@ export default {
   drawAt(ctx: any) {
     const st = ctx.el && ctx.el.__orbit
     if (!st) return
-    const f = ctx.frameIndex % 48
-    const t = f / 48
+    const t = ((ctx.clock.localFrame / ctx.clock.fps) % 2) / 2
     const spin = t * Math.PI * 2
     st.body.rotation.y = spin
     st.body.rotation.x = spin * 0.35

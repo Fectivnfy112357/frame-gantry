@@ -1,9 +1,8 @@
 // shot.terrain-flyover：地形飞越（高度场 + 低空推进）——三维镜头那一档的「地形 + 飞越」。
-// 高度是 (格号) 的正弦纯函数；每一格沿 z 平移的量是「初值 - 帧号 × 每帧推进量」再取模，
-// 所以任意一帧都能独立算出，不需要上一帧。相机给了固定的低空机位与轻微俯仰。
+// 高度由格号求值；每格沿 z 的平移按局部秒数和速度取模，不依赖上一帧。
 const GRID = 9
 const SPAN = 20
-const STEP = 0.09
+const SPEED = 2.16
 
 export default {
   mount(el, opts) {
@@ -45,16 +44,16 @@ export default {
   drawAt(ctx) {
     const st = ctx.el && ctx.el.__flyover
     if (!st) return
-    const f = ctx.frameIndex
-    // 每格沿 z 前进：位置 = 初值 + 帧号 × 每帧推进量（取模回到起点，取模与帧号成线性关系）
+    const seconds = ctx.clock.localFrame / ctx.clock.fps
+    // 每格沿 z 前进：位置 = 初值 + 局部秒数 × 速度，取模回到起点
     for (let i = 0; i < st.cells.length; i++) {
       const c = st.cells[i]
-      const z = ((((c.baseZ + f * STEP) % SPAN) + SPAN) % SPAN) - SPAN * 0.6
+      const z = ((((c.baseZ + seconds * SPEED) % SPAN) + SPAN) % SPAN) - SPAN * 0.6
       c.mesh.position.z = z
     }
-    const bob = Math.sin(((f % 48) / 48) * Math.PI * 2) * 0.12
+    const bob = Math.sin(((seconds % 2) / 2) * Math.PI * 2) * 0.12
     st.camera.position.y = 1.35 + bob
-    st.camera.position.x = Math.sin(((f % 96) / 96) * Math.PI * 2) * 0.6
+    st.camera.position.x = Math.sin(((seconds % 4) / 4) * Math.PI * 2) * 0.6
     st.camera.lookAt(0, 0.2, -2)
   }
 }

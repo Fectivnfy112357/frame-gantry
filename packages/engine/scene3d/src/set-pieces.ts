@@ -1,3 +1,4 @@
+import { localSecondsOf, progressOf, type DomainClock } from '@framegantry/det'
 import type { Vec3 } from './model-doc.ts'
 import type { createStaging } from './staging.ts'
 import type { createScenery } from './scenery.ts'
@@ -68,14 +69,19 @@ export function createSetPieces(T: any, k: Kit, resolve?: (key: string) => unkno
       if (tuple(floor.size, 2).some((x) => x <= 0)) throw Error('E_PIECE_SIZE')
       root.add(k.polishedFloor(floor.id, floor.size, floor.tint))
     }
-    function setFrame(f: number, frames: number) {
-      const t = f / Math.max(1, frames - 1)
+    /** 进度取有效帧数，角速度取项目时钟（弧度/秒）；spin 不再按帧累加。 */
+    function setFrame(clock: DomainClock) {
+      const t = progressOf(clock)
+      const seconds = localSecondsOf(clock)
       for (const { group, start, end, spin } of tracks) {
         group.position.lerpVectors(start, end, t)
-        group.rotation.set(spin[0] * f, spin[1] * f, spin[2] * f)
+        group.rotation.set(spin[0] * seconds, spin[1] * seconds, spin[2] * seconds)
       }
     }
-    setFrame(0, 1)
+    for (const { group, start } of tracks) {
+      group.position.copy(start)
+      group.rotation.set(0, 0, 0)
+    }
     return { root, setFrame }
   }
   return { setPieces }

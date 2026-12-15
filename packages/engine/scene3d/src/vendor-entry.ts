@@ -55,10 +55,7 @@ export function install(
     function buildScene(doc: unknown, input: any = {}) {
       const built = sceneApi.build(doc, input)
       if (built.gameSpec) {
-        if (typeof input.fps !== 'number' || !(input.fps > 0))
-          throw new Error(
-            'E_GAME_FPS: buildScene needs input.fps when the scene carries a game block; take it from plan.fps'
-          )
+        if (!input.clock) throw new Error('E_GAME_FPS: buildScene needs the host project clock')
         built.game = {
           spec: built.gameSpec,
           table: bakeGame({
@@ -71,8 +68,7 @@ export function install(
               collider: e.physics.collider
             })),
             ...(built.terrain ? { heightAt: built.terrain.heightAt } : {}),
-            fps: input.fps,
-            durationFrames: built.durationFrames,
+            clock: input.clock,
             ...(typeof input.maxTableFloats === 'number' ? { maxTableFloats: input.maxTableFloats } : {})
           })
         }

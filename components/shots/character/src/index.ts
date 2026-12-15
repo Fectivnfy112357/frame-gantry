@@ -1,5 +1,5 @@
 // shot.character：角色（躯干 + 头 + 四肢的程序化装配件）——三维对象那一档里的「人形主语」。
-// 关节角全部由帧号算出（不累加）：站姿微动 + 双臂摆幅，任意帧可独立取回。
+// 关节角由项目时钟的局部秒数算出，不累加；任意时刻可独立取回。
 export default {
   mount(el, opts) {
     const three = opts && opts.three
@@ -60,8 +60,8 @@ export default {
   drawAt(ctx) {
     const st = ctx.el && ctx.el.__character
     if (!st) return
-    const f = ctx.frameIndex % 48
-    const t = (f / 48) * Math.PI * 2
+    const seconds = ctx.clock.localFrame / ctx.clock.fps
+    const t = seconds * Math.PI
     const swing = Math.sin(t)
     st.arms[0].rotation.x = swing * 0.55
     st.arms[1].rotation.x = -swing * 0.55
