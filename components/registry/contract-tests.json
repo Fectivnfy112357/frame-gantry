@@ -454,7 +454,7 @@
         "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
         "sceneDigest": "96f94fdcf04d5e4bc190b92c49a8f8d0d7edab68236cfef55a17d866c0904aab",
         "pixelDigest": "96f94fdcf04d5e4bc190b92c49a8f8d0d7edab68236cfef55a17d866c0904aab",
-        "moduleDigest": "a63c58da80b1d190587c76b3c3d46b0394658b797025a50fe32a3e4823c643f7",
+        "moduleDigest": "061a7e696c71d1318cdbedfb080b4042d76abd516e7e91636c5c5a0c374888f6",
         "passed": true,
         "verdicts": [
           "G4/COMP-OK=pass",
@@ -471,7 +471,7 @@
         "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
         "sceneDigest": "36b30319396bf7d87545877e05e56a0b8eafebf644e01297184d75bc374f2ad3",
         "pixelDigest": "36b30319396bf7d87545877e05e56a0b8eafebf644e01297184d75bc374f2ad3",
-        "moduleDigest": "a63c58da80b1d190587c76b3c3d46b0394658b797025a50fe32a3e4823c643f7",
+        "moduleDigest": "061a7e696c71d1318cdbedfb080b4042d76abd516e7e91636c5c5a0c374888f6",
         "passed": true,
         "verdicts": [
           "G4/COMP-OK=pass",
@@ -486,9 +486,9 @@
         "subject": "slots2",
         "contentDigest": "5204e280f9ff5075fc50a31064a537dbc32a950fe93bf9208204e83ad084b762",
         "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
-        "sceneDigest": "2c33af7cd9aa6f0edb5d71d5a01550b85516e9ef1352e7ed37c303176acd2403",
-        "pixelDigest": "2c33af7cd9aa6f0edb5d71d5a01550b85516e9ef1352e7ed37c303176acd2403",
-        "moduleDigest": "a63c58da80b1d190587c76b3c3d46b0394658b797025a50fe32a3e4823c643f7",
+        "sceneDigest": "2a363b017da435dbfb00a5db1455e48d82a60b129f9a341e9355ee28c3c1ec4b",
+        "pixelDigest": "2a363b017da435dbfb00a5db1455e48d82a60b129f9a341e9355ee28c3c1ec4b",
+        "moduleDigest": "061a7e696c71d1318cdbedfb080b4042d76abd516e7e91636c5c5a0c374888f6",
         "passed": true,
         "verdicts": [
           "G4/COMP-OK=pass",
@@ -503,9 +503,9 @@
         "subject": "slots2",
         "contentDigest": "5204e280f9ff5075fc50a31064a537dbc32a950fe93bf9208204e83ad084b762",
         "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
-        "sceneDigest": "0b88e16763dea02c28c36ea544d125c5d1b8499548f92f1088fdcde9dcdbf079",
-        "pixelDigest": "0b88e16763dea02c28c36ea544d125c5d1b8499548f92f1088fdcde9dcdbf079",
-        "moduleDigest": "a63c58da80b1d190587c76b3c3d46b0394658b797025a50fe32a3e4823c643f7",
+        "sceneDigest": "e5f84529550e3b9e7dcd3f2afa5de04154fa296e7243e910d7291eaf614b88b4",
+        "pixelDigest": "e5f84529550e3b9e7dcd3f2afa5de04154fa296e7243e910d7291eaf614b88b4",
+        "moduleDigest": "061a7e696c71d1318cdbedfb080b4042d76abd516e7e91636c5c5a0c374888f6",
         "passed": true,
         "verdicts": [
           "G4/COMP-OK=pass",
@@ -528,7 +528,7 @@
         "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
         "sceneDigest": "0a09dc12743cc4049259b022a89b9a7147f3c6ef3548041772fbfbd3e7490012",
         "pixelDigest": "0a09dc12743cc4049259b022a89b9a7147f3c6ef3548041772fbfbd3e7490012",
-        "moduleDigest": "345ebe6f447cf7307005599021224b2551b47d16f7c59b82406f806521564ed1",
+        "moduleDigest": "2c77a24e8dbfb22a6cf3dc1b19189991aa0c244577c87221b2b414d7628c01a4",
         "passed": true,
         "verdicts": [
           "G4/COMP-OK=pass",
@@ -545,7 +545,7 @@
         "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
         "sceneDigest": "bef901d9e3683c48dfbacc68bc672e02394ac943457ca138dd5513ac824a7e0d",
         "pixelDigest": "bef901d9e3683c48dfbacc68bc672e02394ac943457ca138dd5513ac824a7e0d",
-        "moduleDigest": "345ebe6f447cf7307005599021224b2551b47d16f7c59b82406f806521564ed1",
+        "moduleDigest": "2c77a24e8dbfb22a6cf3dc1b19189991aa0c244577c87221b2b414d7628c01a4",
         "passed": true,
         "verdicts": [
           "G4/COMP-OK=pass",
@@ -562,7 +562,7 @@
         "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
         "sceneDigest": "a35f1ada3fc984bfb078f40e15c67577ffdb936fb6fae38af88485f6a42106d2",
         "pixelDigest": "a35f1ada3fc984bfb078f40e15c67577ffdb936fb6fae38af88485f6a42106d2",
-        "moduleDigest": "345ebe6f447cf7307005599021224b2551b47d16f7c59b82406f806521564ed1",
+        "moduleDigest": "2c77a24e8dbfb22a6cf3dc1b19189991aa0c244577c87221b2b414d7628c01a4",
         "passed": true,
         "verdicts": [
           "G4/COMP-OK=pass",
@@ -579,7 +579,7 @@
         "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
         "sceneDigest": "c09e2fc53feb23d6d7070cbf16575fe429d1de0770b50429558feb4545b6e385",
         "pixelDigest": "c09e2fc53feb23d6d7070cbf16575fe429d1de0770b50429558feb4545b6e385",
-        "moduleDigest": "345ebe6f447cf7307005599021224b2551b47d16f7c59b82406f806521564ed1",
+        "moduleDigest": "2c77a24e8dbfb22a6cf3dc1b19189991aa0c244577c87221b2b414d7628c01a4",
         "passed": true,
         "verdicts": [
           "G4/COMP-OK=pass",

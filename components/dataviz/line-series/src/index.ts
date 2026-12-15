@@ -6,6 +6,19 @@ export default {
   mount(el, opts) {
     const dom = opts && opts.dom
     if (!dom) throw new Error('dataviz.line-series requires the dom channel')
+    const series = opts.slots?.series ?? DEFAULT_SERIES
+    const scaled = opts.authoring.solve.scaleSeries({
+      values: series,
+      include: [0, 1],
+      range: [150, 10],
+      tickCount: 1,
+      labelExtent: () => 0
+    })
+    el.points = scaled.values.map(({ position }, i) =>
+      position === null
+        ? null
+        : [series.length === 1 ? 0 : Math.round((i * 220) / (series.length - 1)), Math.round(position)]
+    )
     dom.tree({
       children: [
         { id: 'bg', style: { inset: true, background: 'color.surface' } },
@@ -18,9 +31,7 @@ export default {
               tag: 'svg',
               attrs: { width: 220, height: 160, viewBox: '0 0 220 160' },
               style: { x: 0, y: 0 },
-              children: [
-                { id: 'line', tag: 'polyline', attrs: { points: '' }, style: { fill: 'none', stroke: 'color.accent' } }
-              ]
+              children: [{ id: 'line', tag: 'path', attrs: { d: '' }, style: { fill: 'none', stroke: 'color.accent' } }]
             },
             { id: 'scan', style: { x: 0, y: 0, w: 6, h: 6, background: 'color.accent' } }
           ]
@@ -31,25 +42,20 @@ export default {
   drawAt(ctx) {
     const dom = ctx.dom
     if (!dom) return
-    const s = ctx.slots || {}
-    const series = Array.isArray(s.series) ? s.series : DEFAULT_SERIES
-    const n = Math.max(1, series.length)
-    const reveal = Math.min(n, 2 + ctx.frameIndex)
-    const pts = []
-    for (let i = 0; i < reveal; i++) {
-      const v = Number(series[i])
-      const y = 150 - Math.max(0, Math.min(1, Number.isFinite(v) ? v : 0)) * 140
-      const x = n === 1 ? 0 : (i * 220) / (n - 1)
-      pts.push(Math.round(x) + ',' + Math.round(y))
+    const points = ctx.el.points
+    const reveal = points.slice(0, 2 + Math.floor(ctx.frameIndex))
+    let previous = false
+    const commands = []
+    for (const p of reveal) {
+      if (p) commands.push((previous ? 'L' : 'M') + p.join(' '))
+      previous = p !== null
     }
-    const line = dom.get('line')
-    if (line) line.set({ points: pts.join(' ') })
+    dom.get('line')?.set({ d: commands.join(' ') })
+    const valid = reveal.filter(Boolean)
     const scan = dom.get('scan')
-    if (scan && pts.length > 0) {
-      // 扫描块沿已拉出的折线移动，折线长满后仍逐帧换点（相邻帧不会相同）。
-      const idx = ctx.frameIndex % pts.length
-      const p = pts[idx].split(',')
-      scan.set({ x: Number(p[0]), y: Number(p[1]) })
-    }
+    if (scan && valid.length) {
+      const [x, y] = valid[Math.floor(ctx.frameIndex) % valid.length]
+      scan.set({ x, y, visible: true })
+    } else scan?.set({ visible: false })
   }
 }

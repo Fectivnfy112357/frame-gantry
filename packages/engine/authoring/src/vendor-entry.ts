@@ -20,6 +20,8 @@ import { solveCameraDoc } from './motion/camera-doc.ts'
 import { pathAtPhase } from './geometry/spline.ts'
 import { anchorRoute } from './geometry/anchor-route.ts'
 import { MEMBER_NAMES } from './catalog.ts'
+import { solveLayout } from './geometry/layout.ts'
+import { scaleSeries } from './geometry/scale.ts'
 import { readGlyphOutlines, shapeGlyphRun, type ShapeGlyphInput } from './typography/glyphs.ts'
 
 export const AUTHORING_GLOBAL = '__renderSdkAuthoring'
@@ -34,6 +36,8 @@ export function install(win: any): any {
     /** L0 静态预计算 + L2 有界烘焙（mount 期一次） */
     solve: {
       shape: shapeSolve,
+      layout: solveLayout,
+      scaleSeries,
       stage: stageAssemble,
       character: solveCharacter,
       ribbon: solveRibbons,
