@@ -155,7 +155,7 @@ const eye = illustrate({ ...design, framing: 'eye', mood: 'joy', yaw: 20 })
 
 - 一个节点 = `{ path, component:{id,version}, stage, slots?, resultRefs?, children?, startFrame?, durationFrames?, rect? }`；`path` 在树内唯一。
 - `slots` 键必须在该组件清单 `inputs` 里；类型/范围在声明期拒绝（未知键不静默忽略）。
-- `resultRefs` 可选，以消费方名称映射 `{instancePath, objectId, resultName}`；它只声明跨实例来源，不代表资源已经绑定或采样可用。
+- `resultRefs` 可选，以消费方名称映射 `{instancePath, objectId, resultName}`；它只声明跨实例来源，不代表资源已经绑定或采样可用。组件在 mount 用 `opts.results.bind(name, kind, space, required)` 声明消费，逐帧用 `ctx.results.read(name)` 读取同一全片时刻的只读结果；未消费的声明在首帧前拒绝。当前支持 `screenProjection`/`screen` 与 `attachPoint`/`local`。`direct` 的游泳与跳水角色公开 `screen` 投影；`point` 为空或 `clip` 不是 `inside` 时应显式隐藏标注，不能使用上一帧位置。
 - `children` 只用于清单声明了容器的组件；实例路径按树位置规范化。
 
 ## 帧、时间与坐标

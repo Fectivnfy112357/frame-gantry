@@ -80,7 +80,17 @@ test('泳馆只提交可序列化的镜头配置，统一采样指尖事件、�
     { instancePath: 'shot/test', declaredPath: 'shot/test', pointer: '/components/0/solve', solve: { level: 'L0' } }
   ])
   let preparedEvents: unknown
+  domain.bind({
+    instancePath: 'hud',
+    name: 'label',
+    ref: { instancePath: 'shot/test', objectId: 'jump', resultName: 'screen' },
+    kind: 'screenProjection',
+    space: 'screen',
+    window: { fromSeconds: 60 / 24, toSeconds: 132 / 24 },
+    required: true
+  })
   const observedDomain = {
+    publish: domain.publish,
     add(node: Parameters<typeof domain.add>[0], consume: Parameters<typeof domain.add>[1]) {
       domain.add(node, (value) => {
         preparedEvents = value
@@ -91,6 +101,7 @@ test('泳馆只提交可序列化的镜头配置，统一采样指尖事件、�
   const o = {
     ...host(),
     domain: observedDomain,
+    composition: { width: 320, height: 180 },
     frames: 72,
     clock: clockAt(0, 72),
     entityGroup: (s: unknown) => groups.push(s),
@@ -113,6 +124,15 @@ test('泳馆只提交可序列化的镜头配置，统一采样指尖事件、�
   const waves = passes[0].surface.material.uniforms.uImpacts.value as InstanceType<typeof T.Vector4>[]
   for (const f of [Math.ceil(impact.seconds * 24), 0, Math.ceil(impact.seconds * 24)]) {
     component.drawAt({ el, clock: clockAt(f, 72) })
+    const projected = domain.read('hud', 'label', (60 + f) / 24)
+    assert.ok(projected && 'seconds' in projected)
+    assert.equal(projected.seconds, (60 + f) / 24)
+    const target = groups[0].entities.find((entity: { id: string }) => entity.id === 'jump').object
+    const expected = target.getWorldPosition(new T.Vector3()).project(o.camera)
+    if (projected.point) {
+      assert.ok(Math.abs(projected.point[0] - (expected.x + 1) * 160) < 1e-6)
+      assert.ok(Math.abs(projected.point[1] - (1 - expected.y) * 90) < 1e-6)
+    }
     assert.equal(
       waves.some((w) => w.w > 0 && w.z >= 0 && w.x === impact.worldPoint[0] && w.y === impact.worldPoint[2]),
       f > 0

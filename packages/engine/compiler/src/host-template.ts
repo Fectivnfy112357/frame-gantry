@@ -1,4 +1,4 @@
-import type { RenderPlan } from '@framegantry/schema'
+import type { RenderPlan, ResultRef } from '@framegantry/schema'
 import type { ThreeInstanceConfig } from './adapters/three.ts'
 import type { PixiInstanceConfig } from './adapters/pixi.ts'
 import { READY_AGGREGATION_SOURCE } from './ready.ts'
@@ -37,6 +37,7 @@ export interface HostInstance {
   endFrame: number
   instanceSeed: number
   slots: Record<string, unknown>
+  resultRefs?: Record<string, ResultRef>
   allowedTokens: string[]
   /** three 实例的场景配置（主题派生）；非 3D 实例为 undefined */
   three?: ThreeInstanceConfig
@@ -317,6 +318,7 @@ function bootstrap(
     e: i.endFrame,
     seed: i.instanceSeed,
     slots: i.slots,
+    refs: i.resultRefs ?? {},
     a: i.allowedTokens,
     ...(i.rect ? { r: i.rect } : {}),
     // 响应值按绝对帧注入（窗口外的帧没有键 → ctx.response 为 null，不是 0）
@@ -387,6 +389,7 @@ function bootstrap(
     '  var BACKDROP = document.getElementById("__backdrop");',
     '  var components = {};',
     '  var DOMAIN_MOUNT = window.__renderSdkDomainMount.createDomainMount(SOLVE_REQUIREMENTS);',
+    '  var DRAW_ORDER = [];',
     // 宿主不把实例记录（含宿主元素）挂到页全局：组件只能拿状态袋与 ctx.dom
     '  window.__renderSdk = { instances: INSTANCES, frame: -1, themeViolations: [], authoringDegraded: (window.__renderSdk && window.__renderSdk.authoringDegraded) || [], renderCounts: (window.__renderSdk && window.__renderSdk.renderCounts) || {}, drawCounts: {} };',
     // authoring 双通道：声明在这里、装配在 mount/ctx 两处，降级一律走 authoringDegraded 通道。
@@ -413,9 +416,10 @@ function bootstrap(
     '    var el = document.getElementById("__inst_" + n);',
     '    var c = comp(inst.g);',
     '    if (!c || !el) continue;',
-    '    components[inst.p] = { c: c, el: el, state: __fgState(), inst: inst, threeApi: null, pixiApi: null, ss: supersampleFor(inst.m), draws: 0, renders: 0, domNodes: {}, vectors: [], theme: guardTheme(THEME, inst.a, inst.p) };',
+    '    components[inst.p] = { c: c, el: el, state: __fgState(), inst: inst, threeApi: null, pixiApi: null, ss: supersampleFor(inst.m), draws: 0, renders: 0, domNodes: {}, vectors: [], optionalRefs: Object.create(null), boundRefs: Object.create(null), theme: guardTheme(THEME, inst.a, inst.p) };',
     '  }',
-    '  if(window.addEventListener) window.addEventListener("pagehide",function(e){ if(!e.persisted) Object.values(components).forEach(function(o){ if(o.threeApi)o.threeApi.dispose(); if(o.pixiApi)o.pixiApi.dispose(); }); });',
+    '  function disposeInstances(){ DOMAIN_MOUNT.dispose().catch(function(e){console.error("__renderSdk:dispose-failed " + JSON.stringify({message:String(e)}))}); Object.values(components).forEach(function(o){ ["threeApi","pixiApi"].forEach(function(k){var api=o[k]; o[k]=null; if(api && typeof api.dispose === "function") try {api.dispose()} catch(e){console.error("__renderSdk:dispose-failed " + JSON.stringify({instance:o.inst.p,message:String(e)}))} }); }); }',
+    '  if(window.addEventListener) window.addEventListener("pagehide",function(e){ if(!e.persisted) disposeInstances(); });',
     '  function threeExtras(o) {',
     '    if (!o.threeApi) return {}',
     '    return {',
@@ -459,8 +463,8 @@ function bootstrap(
     '    window.__renderSdk.frame = f;',
     '    DOMAIN_MOUNT.sample(f / FPS);',
     '    var fk = Math.floor(f);',
-    '    for (var k in components) {',
-    '      var o = components[k];',
+    '    for (var di = 0; di < DRAW_ORDER.length; di++) {',
+    '      var k = DRAW_ORDER[di], o = components[k];',
     '      var active = f >= o.inst.s && f < o.inst.e;',
     '      o.el.style.visibility = active ? "visible" : "hidden";',
     '      if (!active) continue;',
@@ -493,11 +497,11 @@ function bootstrap(
     '    var inst = o2.inst;',
     '    if (inst.t) { if(!THREE_RT) THREE_RT = window.__renderSdkThreeAdapter.installThreeRuntime(window); o2.threeApi = THREE_RT.create(o2.el, inst.t, CAMERA_POSES ? CAMERA_POSES(inst.s, inst.e) : null); }',
     '    if (inst.x) { if(!PIXI_RT) PIXI_RT = window.__renderSdkPixiAdapter.installPixiRuntime(window); o2.pixiApi = PIXI_RT.create(o2.el, inst.x); }',
-    '    if (typeof o2.c.mount !== "function") return;',
+    '    if (typeof o2.c.mount !== "function") { if (Object.keys(inst.refs).length) throw new Error("E_DOMAIN_REFERENCE_UNUSED: " + inst.p + "/" + Object.keys(inst.refs)[0]); return; }',
     // fps 的唯一来源是计划（plan.fps）；烘焙要固定步长 dt = 1/fps，组件不应自己猜
     '    var extras = { instancePath: inst.p, get instanceSeed(){return readSeed(o2.inst)}, slots: o2.inst.slots, primitives: PRIMS, prim: PRIM_NS, fps: FPS, frames: inst.e-inst.s, clock: { fps: FPS, projectSeconds: inst.s/FPS, instanceStartFrame: inst.s, localFrame: 0, validFrames: inst.e-inst.s }, dom: __fgDomApi(o2.el, o2.domNodes),',
     '      rect: o2.inst.r || null, composition: { width: COMP_W, height: COMP_H }, raster: RASTER_API, authoring: AUTHORING_MOUNT,',
-    '      supersample: o2.ss || null, domain: DOMAIN_MOUNT };',
+    '      supersample: o2.ss || null, domain: DOMAIN_MOUNT, results: { bind: function(name, kind, space, required) { if (typeof name !== "string" || !name || typeof required !== "boolean" || !((kind === "screenProjection" && space === "screen") || (kind === "attachPoint" && space === "local"))) throw new Error("E_DOMAIN_BIND_INPUT: " + inst.p); if (o2.boundRefs[name]) throw new Error("E_DOMAIN_DUPLICATE: " + inst.p + "/" + name); o2.boundRefs[name] = true; var ref = Object.prototype.hasOwnProperty.call(inst.refs,name) ? inst.refs[name] : null; if (!ref) { if (required) throw new Error("E_DOMAIN_MISSING: " + inst.p + "/" + name); o2.optionalRefs[name] = true; return; } DOMAIN_MOUNT.bind({ instancePath:inst.p, name:name, ref:ref, kind:kind, space:space, required:required, window:{fromSeconds:inst.s/FPS,toSeconds:inst.e/FPS} }); } } };',
     '    extras.dom.vectorLayer=function(spec){var r=o2.inst.r; var draw=window.__renderSdkVector.mountVector(o2.el,spec,function(token){return o2.theme[token]},FPS,o2.inst.e-o2.inst.s,r?r.w:COMP_W,r?r.h:COMP_H); if(draw)o2.vectors.push(draw)};',
     '    var tx = threeExtras(o2);',
     '    if (o2.threeApi) extras.multisample = o2.threeApi.multisample;',
@@ -505,7 +509,7 @@ function bootstrap(
     '    var px = pixiExtras(o2);',
     '    for (var kp in px) extras[kp] = px[kp];',
     '    extras.asset = function (logicalPath) { return resolveAsset(o2.inst.cid, logicalPath, o2.inst.p); };',
-    '    return o2.c.mount(o2.state, extras); }).catch(function (err2) {',
+    '    return Promise.resolve(o2.c.mount(o2.state, extras)).then(function(){ Object.keys(inst.refs).forEach(function(name){if(!o2.boundRefs[name]) throw new Error("E_DOMAIN_REFERENCE_UNUSED: " + inst.p + "/" + name);}); }); }).catch(function (err2) {',
     '      console.error("__renderSdk:mount-failed " + JSON.stringify({instance:o2.inst.p,component:o2.inst.cid,code:err2 && typeof err2.code === "string" ? err2.code : null,message:String((err2 && err2.message) || err2)}));',
     '      throw new Error("mount failed: " + o2.inst.p + ": " + String((err2 && err2.message) || err2));',
     '    });',
@@ -540,7 +544,7 @@ function bootstrap(
     // 声明曲线解出的响应值（按绝对帧）；窗口外为 null——没有声明就是没有，不拿 0 冒充
     '    var rsp = o.inst.rsp && o.inst.rsp[f] ? o.inst.rsp[f] : null',
     '    var ctx = {',
-    '      frameIndex: f - o.inst.s, filmTime: f / FPS, fps: FPS, frames: o.inst.e - o.inst.s, clock: { fps: FPS, projectSeconds: f/FPS, instanceStartFrame: o.inst.s, localFrame: f-o.inst.s, validFrames: o.inst.e-o.inst.s }, get instanceSeed(){return readSeed(o.inst)}, slots: o.inst.slots, el: o.state, dom: __fgDomApi(el, o.domNodes), theme: o.theme, response: rsp,',
+    '      frameIndex: f - o.inst.s, filmTime: f / FPS, fps: FPS, frames: o.inst.e - o.inst.s, clock: { fps: FPS, projectSeconds: f/FPS, instanceStartFrame: o.inst.s, localFrame: f-o.inst.s, validFrames: o.inst.e-o.inst.s }, get instanceSeed(){return readSeed(o.inst)}, slots: o.inst.slots, el: o.state, dom: __fgDomApi(el, o.domNodes), theme: o.theme, response: rsp, results: { read: function(name) { return o.optionalRefs[name] ? null : DOMAIN_MOUNT.read(o.inst.p,name,f/FPS) } },',
     '      style: function (role) { noteRole(role); return cssVar(role) },',
     '      fill: function (role) { noteRole(role); if (BACKDROP) BACKDROP.style.background = cssVar(role) },',
     '      stroke: function (role, w) { noteRole(role); if (el) { el.style.borderColor = cssVar(role); el.style.borderWidth = (typeof w === "number" ? w : 1) + "px"; el.style.borderStyle = "solid" } },',
@@ -600,10 +604,10 @@ function bootstrap(
     '  window.__ready = readyAggregate(mounts, function () { return window.__renderSdkAssetLoads || []; }).then(async function (r) {'
   )
   lines.push('    if (!r.ok) {')
-  lines.push('      console.error("__renderSdk:ready-failed " + JSON.stringify(r.failures));')
   lines.push('      throw new Error("__ready failed: " + r.failures.join(" | "));')
   lines.push('    }')
   lines.push('    await DOMAIN_MOUNT.prepare();')
+  lines.push('    DRAW_ORDER = DOMAIN_MOUNT.order(Object.keys(components));')
   lines.push('    window.__renderSdk.ready = r;')
   // 首帧画完立刻用**实际渲染出的文本**验字形覆盖（浏览器自己的字体引擎判），
   // 缺字不静默交给兜底字体；没有声明字体时这一步不执行。
@@ -611,7 +615,9 @@ function bootstrap(
   // 字形检查只读排版结果。首帧纳入就绪承诺，后续变化由 DOM 观察者检查，不向时间线反馈测量值。
   if (fontFacts.length) lines.push('    __fgWatchFonts();')
   lines.push('    return true;')
-  lines.push('  });')
+  lines.push(
+    '  }).catch(function(e){ window.__renderSdk.ready = null; disposeInstances(); console.error("__renderSdk:ready-failed " + JSON.stringify([String((e && e.message) || e)])); throw e; });'
+  )
   lines.push('})();')
   return lines.join('\n')
 }

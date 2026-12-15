@@ -206,3 +206,83 @@ test('UT-HOST-05 Three、Pixi 与 DOM 按层挂载，跨切点及倒序定位只
   check(24, [false, false, false], [])
   check(6, [true, true, false], ['caption', 'first:6'])
 })
+
+test('节点声明的结果引用未被组件绑定时，首帧前拒绝', async () => {
+  const html = renderHostHtml({
+    plan: plan(),
+    instances: [
+      { ...base, resultRefs: { anchor: { instancePath: 'source', objectId: 'actor', resultName: 'screen' } } }
+    ],
+    scriptFiles: [],
+    extraCss: ''
+  })
+  const script = html.slice(html.lastIndexOf('<script>') + 8, html.lastIndexOf('</script>'))
+  const win = {
+    __c0: { mount() {} },
+    __renderSdkDomainMount: { createDomainMount },
+    __renderSdkPrimitives: { createPagePrimitives: () => ({ ns: {} }) }
+  } as Record<string, any>
+  new Function('window', 'document', 'console', 'gsap', script)(
+    win,
+    { getElementById: () => ({ style: {} }) },
+    { info() {}, error() {} },
+    { timeline: () => ({ to() {} }) }
+  )
+  await assert.rejects(win.__ready, /E_DOMAIN_REFERENCE_UNUSED.*shot.open.*anchor/)
+})
+
+test('绑定目标缺失时释放已分配上下文并保留失败原因', async () => {
+  type Instance = Parameters<typeof renderHostHtml>[0]['instances'][number]
+  const html = renderHostHtml({
+    plan: plan(),
+    instances: [
+      {
+        ...base,
+        three: { instancePath: base.instancePath } as Instance['three'],
+        resultRefs: { anchor: { instancePath: 'source', objectId: 'actor', resultName: 'screen' } }
+      }
+    ],
+    scriptFiles: [],
+    extraCss: ''
+  })
+  const script = html.slice(html.lastIndexOf('<script>') + 8, html.lastIndexOf('</script>'))
+  let disposed = 0,
+    draws = 0
+  const logs: string[] = []
+  const win = {
+    __c0: {
+      mount(_state: unknown, o: any) {
+        o.results.bind('anchor', 'screenProjection', 'screen', true)
+      }
+    },
+    __renderSdkDomainMount: { createDomainMount },
+    __renderSdkPrimitives: { createPagePrimitives: () => ({ ns: {} }) },
+    __renderSdkThreeAdapter: {
+      installThreeRuntime: () => ({
+        create: () => ({
+          dispose() {
+            disposed++
+          },
+          render() {
+            draws++
+          }
+        })
+      })
+    }
+  } as Record<string, any>
+  new Function('window', 'document', 'console', 'gsap', script)(
+    win,
+    { getElementById: () => ({ style: {} }) },
+    {
+      info() {},
+      error(s: string) {
+        logs.push(s)
+      }
+    },
+    { timeline: () => ({ to() {} }) }
+  )
+  await assert.rejects(win.__ready, /E_DOMAIN_MISSING.*shot.open.*source/)
+  assert.equal(draws, 0)
+  assert.equal(disposed, 1)
+  assert.ok(logs.some((line) => line.includes('__renderSdk:ready-failed') && line.includes('E_DOMAIN_MISSING')))
+})

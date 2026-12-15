@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { resolveDomainBindings } from '../../packages/engine/compiler/src/bindings.ts'
+import { createSceneBindings } from '../../packages/engine/scene3d/src/bindings.ts'
 
 const ref = { instancePath: 'shot/actor', objectId: 'actor', resultName: 'screen' }
 const producer = {
@@ -115,4 +116,20 @@ test('实例声明顺序不影响生产者先于消费者，跨实例循环报�
   const reverse = { ...consumer, instancePath: 'shot/actor', name: 'return', ref: hudRef }
   const cycle = resolveDomainBindings([producer, hudProducer], [consumer, reverse])
   assert.throws(() => cycle.order(['hud', 'shot/actor']), /E_DOMAIN_CYCLE.*hud.*shot/)
+})
+
+test('镜头局部对象支持先引用后声明，缺失与重复对象在采样前拒绝', () => {
+  const bindings = createSceneBindings<{ x: number }>('shot')
+  bindings.require('hand')
+  const handle = { x: 1 }
+  bindings.declare('hand', handle)
+  bindings.seal()
+  assert.equal(bindings.read('hand'), handle)
+  assert.throws(() => bindings.declare('other', { x: 2 }), /E_SCENE_BINDING_CLOSED/)
+  const missing = createSceneBindings('shot')
+  missing.require('hand')
+  assert.throws(() => missing.seal(), /E_SCENE_BINDING_MISSING.*shot.*hand/)
+  const duplicate = createSceneBindings('shot')
+  duplicate.declare('hand', {})
+  assert.throws(() => duplicate.declare('hand', {}), /E_SCENE_BINDING_DUPLICATE.*shot.*hand/)
 })

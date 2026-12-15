@@ -501,6 +501,7 @@ export async function compilePlan(
       endFrame: inst.endFrame,
       instanceSeed: deriveInstanceSeed(plan.seed, inst.instancePath),
       slots: inst.slots,
+      ...(inst.resultRefs ? { resultRefs: inst.resultRefs } : {}),
       allowedTokens: plan.components.find((x) => x.instancePath === inst.instancePath)?.themeTokensUsed ?? [],
       // rect 来自 plan（缺省整帧）；layout 只在 manifest 显式声明时下传
       // （迁移补的缺省值不进这里：那会让「没声明设计空间」的组件在 1080p 上整体缩放，

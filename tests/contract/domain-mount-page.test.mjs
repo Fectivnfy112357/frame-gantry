@@ -31,6 +31,18 @@ writeFileSync(
   drawAt({el, clock}) { el.take.setFrame(clock) }
 }`
 )
+const hud = join(project, 'components/effects/hud')
+mkdirSync(join(hud, 'src'), { recursive: true })
+const hudManifest = JSON.parse(readFileSync(join(root, 'components/effects/pulse/manifest.json'), 'utf8'))
+hudManifest.id = 'effect.hud'
+writeFileSync(join(hud, 'manifest.json'), JSON.stringify(hudManifest))
+writeFileSync(
+  join(hud, 'src/index.ts'),
+  `export default {
+  mount(_, o) { o.results.bind('anchor', 'screenProjection', 'screen', false); o.dom.box({id:'marker', x:0, y:0, w:8, h:8, background:'color.surface'}) },
+  drawAt(ctx) { const p=ctx.results.read('anchor'); ctx.dom.get('marker').set({x:p && p.point ? p.point[0] : 0,y:p && p.point ? p.point[1] : 0,visible:!!p && p.clip === 'inside'}) }
+}`
+)
 const input = JSON.parse(readFileSync(join(example, 'pool.json'), 'utf8'))
 input.composition.width = 480
 input.composition.height = 270
@@ -133,6 +145,78 @@ test('正式装配页面先准备真实接触事件再显示水面，不支持�
     assert.ok((await page.evaluate(() => window.__renderSdk.drawCounts.pool)) >= 2)
   } finally {
     console.info('stage: close browser')
+    await browser.close()
+  }
+})
+
+test('HUD 先后声明都读取同一真实角色与最终相机投影', { timeout: 45000 }, async () => {
+  const docs = [true, false].map((hudFirst) => {
+    const doc = structuredClone(input)
+    const target = doc.components[0]
+    target.solve = { level: 'L0' }
+    const overlay = {
+      path: 'hud',
+      stage: 'dom',
+      component: { id: 'effect.hud', version: '1.0.0' },
+      resultRefs: { anchor: { instancePath: 'pool', objectId: 'diver', resultName: 'screen' } }
+    }
+    doc.components = hudFirst ? [overlay, target] : [target, overlay]
+    return doc
+  })
+  const compiled = []
+  for (const [index, doc] of docs.entries())
+    compiled.push(
+      await compileAssembly(doc, {
+        root: project,
+        outDir: resolve('out/domain-hud-' + index),
+        packagedComponentRoot: join(root, 'components'),
+        toolchainRoot: root,
+        theme: loadTheme(root, doc.theme.base, root),
+        themeId: doc.theme.base
+      })
+    )
+  const absentDoc = structuredClone(input)
+  absentDoc.components = [{ path: 'hud', stage: 'dom', component: { id: 'effect.hud', version: '1.0.0' } }]
+  const absent = await compileAssembly(absentDoc, {
+    root: project,
+    outDir: resolve('out/domain-hud-absent'),
+    packagedComponentRoot: join(root, 'components'),
+    toolchainRoot: root,
+    theme: loadTheme(root, absentDoc.theme.base, root),
+    themeId: absentDoc.theme.base
+  })
+  const browser = await puppeteer.launch({
+    executablePath: browserPath,
+    args: [
+      '--no-sandbox',
+      '--enable-unsafe-swiftshader',
+      '--use-gl=angle',
+      '--use-angle=swiftshader',
+      '--allow-file-access-from-files'
+    ]
+  })
+  try {
+    const page = await browser.newPage()
+    await page.setViewport({ width: 480, height: 270 })
+    const states = []
+    for (const artifact of compiled) {
+      await page.goto(pathToFileURL(artifact.artifact.entry).href, { waitUntil: 'domcontentloaded', timeout: 15000 })
+      await page.evaluate(() => window.__ready)
+      const at = async (seconds) =>
+        page.evaluate((seconds) => {
+          window.__timelines.pool.time(seconds)
+          const marker = document.querySelector('[data-instance="hud"] > div')
+          return [marker.style.left, marker.style.top, marker.style.display]
+        }, seconds)
+      states.push([await at(0), await at(1)])
+    }
+    assert.deepEqual(states[0], states[1])
+    assert.notDeepEqual(states[0][0], states[0][1])
+    assert.equal(states[0][0][2], '')
+    await page.goto(pathToFileURL(absent.artifact.entry).href, { waitUntil: 'domcontentloaded', timeout: 15000 })
+    await page.evaluate(() => window.__ready)
+    assert.equal(await page.$eval('[data-instance="hud"] > div', (marker) => marker.style.display), 'none')
+  } finally {
     await browser.close()
   }
 })

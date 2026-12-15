@@ -167,3 +167,106 @@ test('挂载收齐声明后按引用绑定，消费者先登记也能读到生�
   assert.ok(value && 'seconds' in value)
   assert.equal(value.seconds, 1)
 })
+
+test('挂载期异步结果在销毁后到达时释放且不交给消费者', async () => {
+  const mount = createDomainMount([])
+  let start!: () => void
+  let finish!: (value: number) => void
+  const started = new Promise<void>((resolve) => {
+    start = resolve
+  })
+  const delayed = new Promise<number>((resolve) => {
+    finish = resolve
+  })
+  let released = 0,
+    consumed = 0
+  mount.add(
+    {
+      identity,
+      cache: context,
+      inputVersion: 'old',
+      dependencies: [],
+      control: [],
+      window: { fromSeconds: 0, toSeconds: 1 },
+      execution: {
+        level: 'L0',
+        prepare: () => {
+          start()
+          return delayed
+        },
+        release: () => {
+          released++
+        }
+      }
+    },
+    () => {
+      consumed++
+    }
+  )
+  const preparing = mount.prepare()
+  await started
+  await mount.dispose()
+  finish(1)
+  await assert.rejects(preparing, /E_DOMAIN_STALE/)
+  assert.equal(released, 1)
+  assert.equal(consumed, 0)
+})
+
+test('生产者与消费者异步加载次序互换，绑定结果不变', async () => {
+  async function run(producerFirst: boolean) {
+    const mount = createDomainMount([])
+    const ref = { instancePath: 'source', objectId: 'actor', resultName: 'screen' }
+    let resolveProducer!: () => void, resolveConsumer!: () => void
+    const producerReady = new Promise<void>((resolve) => {
+      resolveProducer = resolve
+    })
+    const consumerReady = new Promise<void>((resolve) => {
+      resolveConsumer = resolve
+    })
+    const producer = producerReady.then(() =>
+      mount.publish({
+        ref,
+        kind: 'screenProjection',
+        space: 'screen',
+        window: { fromSeconds: 0, toSeconds: 2 },
+        dependencies: [],
+        sample: (seconds) => ({
+          objectId: 'actor',
+          resultName: 'screen',
+          viewId: 'main',
+          seconds,
+          point: [5, 7],
+          edgeDirection: null,
+          viewport: { width: 100, height: 100 },
+          depth: 1,
+          clip: 'inside',
+          visibility: { kind: 'unknown', reason: 'frustum-only' }
+        })
+      })
+    )
+    const consumer = consumerReady.then(() =>
+      mount.bind({
+        instancePath: 'hud',
+        name: 'label',
+        ref,
+        kind: 'screenProjection',
+        space: 'screen',
+        window: { fromSeconds: 0, toSeconds: 2 },
+        required: true
+      })
+    )
+    if (producerFirst) {
+      resolveProducer()
+      await producer
+      resolveConsumer()
+    } else {
+      resolveConsumer()
+      await consumer
+      resolveProducer()
+    }
+    await Promise.all([producer, consumer])
+    await mount.prepare()
+    return mount.read('hud', 'label', 1)
+  }
+  assert.deepEqual(await run(true), await run(false))
+})

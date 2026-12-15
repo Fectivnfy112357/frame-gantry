@@ -361,7 +361,11 @@ const domainIdentityKey = (identity: DomainResultIdentity) =>
 /** 准备结果按实例及完整输入版本复用；每次采样先求值，再锁定视图并绘制。 */
 export function createDomainScheduler(options: { now?: () => number } = {}) {
   const now = options.now ?? (() => performance.now())
-  const cache = new Map<string, { version: string; value: unknown }>()
+  const cache = new Map<
+    string,
+    { version: string; value: unknown; release?: (value: unknown) => void | Promise<void> }
+  >()
+  let disposed = false
   const currentVersions = new Map<string, string>()
   const inFlight = new Map<string, { version: string; promise: Promise<unknown> }>()
   async function shared(
@@ -381,7 +385,7 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
           await release?.(value)
           throw new Error('E_DOMAIN_STALE: ' + key)
         }
-        cache.set(key, { version, value })
+        cache.set(key, { version, value, ...(release ? { release } : {}) })
         return value
       })
     inFlight.set(key, { version, promise })
@@ -392,7 +396,16 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
     }
   }
   return {
+    async dispose() {
+      if (disposed) return
+      disposed = true
+      currentVersions.clear()
+      const held = [...cache.values()]
+      cache.clear()
+      for (const item of held) await item.release?.(item.value)
+    },
     async prepare(nodes: readonly ResolvedDomainNode[]) {
+      if (disposed) throw new Error('E_DOMAIN_STALE: scheduler disposed')
       const claims: Array<{
         scope: string
         owner: string

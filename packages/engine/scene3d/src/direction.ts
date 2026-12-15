@@ -1,6 +1,8 @@
 import { createDomainClock, type DomainClock } from '@framegantry/det'
 import { createSetPieces, type SetPiecesSpec } from './set-pieces.ts'
 import { platform, type Platform } from './platform.ts'
+import { projectScreenPoint } from './camera/projection.ts'
+import { createSceneBindings } from './bindings.ts'
 
 import type { LightSpec, CameraSpec, SkySpec, WaterSpec } from './scene-doc.ts'
 import type { HallSpec } from './architecture.ts'
@@ -155,6 +157,34 @@ export function createDirection(T: any, k: any, resolve?: (key: string) => unkno
     if (s.cast) {
       if (!o.domain || typeof o.domain.add !== 'function') throw new Error('E_DOMAIN_MOUNT: missing domain preparation')
       const castSpec = s.cast
+      const targets = createSceneBindings<any>(o.instancePath)
+      for (const subject of [...(castSpec.swimmers ?? []), ...(castSpec.dives ?? [])]) {
+        targets.require(subject.id)
+        const ref = { instancePath: o.instancePath, objectId: subject.id, resultName: 'screen' }
+        o.domain.publish({
+          ref,
+          kind: 'screenProjection',
+          space: 'screen',
+          window: {
+            fromSeconds: initialClock.instanceStartFrame / fps,
+            toSeconds: (initialClock.instanceStartFrame + durationFrames) / fps
+          },
+          dependencies: [],
+          sample: (seconds: number) => {
+            const target = targets.read(subject.id)
+            scene.updateMatrixWorld(true)
+            camera.updateMatrixWorld(true)
+            const point = target.object.getWorldPosition(new T.Vector3()).toArray()
+            return projectScreenPoint(
+              T,
+              camera,
+              point,
+              { width: o.rect?.w ?? o.composition.width, height: o.rect?.h ?? o.composition.height },
+              { objectId: subject.id, resultName: 'screen', viewId: o.instancePath, seconds }
+            )
+          }
+        })
+      }
       o.domain.add(
         {
           identity: { instancePath: o.instancePath, objectId: 'cast', resultName: 'contacts' },
@@ -182,6 +212,8 @@ export function createDirection(T: any, k: any, resolve?: (key: string) => unkno
                 outfits: ['muted', 'danger', 'text', 'warning', 'muted'].map((name) => finish('cloth', name)),
                 trim: finish('cloth', 'text')
               })
+              for (const contact of cast!.contacts) targets.declare(contact.id, contact)
+              targets.seal()
               return cast!.waveSources.flatMap((group) => group.contacts)
             }
           }
