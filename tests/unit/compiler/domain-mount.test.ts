@@ -403,9 +403,14 @@ test('挂载宿主更新输入时只重建受影响依赖，旧版本未交付�
   trace.length = 0
   const next = staticNode('input', 8)
   assert.throws(() => host.forInstance('other').revise([next]), /E_DOMAIN_SCOPE/)
+  assert.equal(await host.forInstance('shot').revise([]), undefined)
+  assert.throws(
+    () => host.forInstance('shot').revise([{ ...next, dependencies: [{ ...identity, instancePath: 'other' }] }]),
+    /E_DOMAIN_SCOPE/
+  )
   const pending = host.forInstance('shot').revise([next])
   assert.throws(() => host.sample(0), /E_DOMAIN_NOT_READY/)
-  await pending
+  assert.equal(await pending, undefined)
   host.sample(0)
   assert.equal(shown, 9)
   assert.deepEqual(trace, [

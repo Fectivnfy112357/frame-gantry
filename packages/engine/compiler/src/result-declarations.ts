@@ -23,47 +23,63 @@ export function checkResultDeclarations({ instances, componentDirs }: ResolvedCo
   const parsed = new Map<string, Declarations>()
   const faults: AssemblyFault[] = []
   const byInstance: Record<string, ResultInputs> = Object.create(null)
+  function reject(code: string, what: string, why: string, alternative: string) {
+    faults.push({ code, stage: 'bind', pointer: '/components', what, why, alternatives: [alternative] })
+  }
+  function load(id: string, instancePath: string) {
+    const prior = parsed.get(id)
+    if (prior) return prior
+    let value: Declarations = {}
+    const dir = componentDirs.get(id)
+    if (dir) {
+      try {
+        value = declarations.parse(JSON.parse(readFileSync(join(dir, 'src', 'domain-results.json'), 'utf8')))
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT')
+          reject(
+            'E_DOMAIN_DECLARATION',
+            instancePath + ' / ' + id,
+            String(error),
+            'fix the component result declaration'
+          )
+      }
+    }
+    parsed.set(id, value)
+    return value
+  }
   for (const consumer of instances) {
-    for (const [name, ref] of Object.entries(consumer.resultRefs ?? {})) {
+    const consumerDecl = load(consumer.id, consumer.instancePath)
+    const refs = consumer.resultRefs ?? {}
+    if (consumerDecl.inputs) byInstance[consumer.instancePath] = consumerDecl.inputs
+    for (const [name, input] of Object.entries(consumerDecl.inputs ?? {})) {
+      if (input.required && !Object.hasOwn(refs, name))
+        reject(
+          'E_DOMAIN_MISSING',
+          consumer.instancePath + '/' + name,
+          'required result input has no reference',
+          'supply a reference to a public output'
+        )
+    }
+    for (const [name, ref] of Object.entries(refs)) {
       const source = byPath.get(ref.instancePath)
       const what =
         consumer.instancePath + '/' + name + ' -> ' + ref.instancePath + '/' + ref.objectId + '/' + ref.resultName
-      function reject(code: string, why: string, alternative: string) {
-        faults.push({ code, stage: 'bind', pointer: '/components', what, why, alternatives: [alternative] })
-      }
-      function load(id: string) {
-        const prior = parsed.get(id)
-        if (prior) return prior
-        const dir = componentDirs.get(id)
-        if (!dir) return {}
-        const file = join(dir, 'src', 'domain-results.json')
-        let value: Declarations = {}
-        try {
-          value = declarations.parse(JSON.parse(readFileSync(file, 'utf8')))
-        } catch (error) {
-          if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
-            reject('E_DOMAIN_DECLARATION', String(error), 'fix the component result declaration for ' + id)
-          }
-        }
-        parsed.set(id, value)
-        return value
-      }
-      const consumerDecl = load(consumer.id)
       const input = Object.hasOwn(consumerDecl.inputs ?? {}, name) ? consumerDecl.inputs![name] : undefined
-      const sourceDecl = source ? load(source.id) : {}
+      const sourceDecl = source ? load(source.id, source.instancePath) : {}
       const output = Object.hasOwn(sourceDecl.outputs ?? {}, ref.resultName)
         ? sourceDecl.outputs![ref.resultName]
         : undefined
-      if (input) (byInstance[consumer.instancePath] ??= Object.create(null))[name] = input
       if (!input || !output || (output.objectIds && !output.objectIds.includes(ref.objectId))) {
         reject(
           'E_DOMAIN_MISSING',
+          what,
           'reference is not declared by both components',
           'choose a declared input and public output'
         )
       } else if (input.kind !== output.kind) {
         reject(
           'E_DOMAIN_KIND',
+          what,
           'consumer expects ' + input.kind + ' but producer declares ' + output.kind,
           'choose a result in the required coordinate space'
         )
@@ -74,6 +90,7 @@ export function checkResultDeclarations({ instances, componentDirs }: ResolvedCo
       ) {
         reject(
           'E_DOMAIN_TIME',
+          what,
           'source instance cannot cover the required consumer window',
           'align the instance windows'
         )

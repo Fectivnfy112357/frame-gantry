@@ -111,12 +111,15 @@ function declareResults(componentDir, declaration) {
   writeFileSync(join(componentDir, 'src/domain-results.json'), JSON.stringify(declaration))
 }
 declareResults(component, { outputs: { screen: { kind: 'screenProjection', objectIds: ['diver'] } } })
-declareResults(hud, {
-  inputs: {
-    anchor: { kind: 'screenProjection', required: false },
-    requiredAnchor: { kind: 'screenProjection', required: true }
-  }
-})
+declareResults(hud, { inputs: { anchor: { kind: 'screenProjection', required: false } } })
+const requiredHud = join(project, 'components/effects/required-hud')
+mkdirSync(join(requiredHud, 'src'), { recursive: true })
+writeFileSync(join(requiredHud, 'manifest.json'), JSON.stringify({ ...hudManifest, id: 'effect.required-hud' }))
+writeFileSync(
+  join(requiredHud, 'src/index.ts'),
+  readFileSync(join(hud, 'src/index.ts'), 'utf8').replace("'screen', false", "'screen', true")
+)
+declareResults(requiredHud, { inputs: { anchor: { kind: 'screenProjection', required: true } } })
 for (const dir of [skeletonComponent, goodSkeletonComponent]) {
   declareResults(dir, {
     outputs: {
@@ -287,9 +290,10 @@ test('HUD 先后声明都读取同一真实角色与最终相机投影', { timeo
   }
   await rejectAtCompile(incompatible, /E_DOMAIN_KIND.*hud.*skeleton.*anchor/)
   const uncovered = structuredClone(docs[0])
-  uncovered.components[0].resultRefs.requiredAnchor = uncovered.components[0].resultRefs.anchor
-  delete uncovered.components[0].resultRefs.anchor
+  uncovered.components[0].component.id = 'effect.required-hud'
   await rejectAtCompile(uncovered, /E_DOMAIN_TIME.*hud.*pool.*screen/)
+  delete uncovered.components[0].resultRefs
+  await rejectAtCompile(uncovered, /E_DOMAIN_MISSING.*hud.*anchor/)
   const absentDoc = structuredClone(input)
   absentDoc.components = [{ path: 'hud', stage: 'dom', component: { id: 'effect.hud', version: '1.0.0' } }]
   const absent = await compileAssembly(absentDoc, {

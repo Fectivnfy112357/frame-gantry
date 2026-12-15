@@ -106,22 +106,30 @@ export function createDomainMount(solveRequirements: SolverInterpretation['solve
       function requireOwner(path: string) {
         if (path !== instancePath) throw new Error('E_DOMAIN_SCOPE: ' + instancePath + ' cannot register for ' + path)
       }
+      function ownedNode(node: ResolvedDomainNode): ResolvedDomainNode {
+        requireOwner(node.identity.instancePath)
+        for (const dep of node.dependencies) requireOwner(dep.instancePath)
+        return {
+          ...node,
+          identity: { ...node.identity },
+          dependencies: node.dependencies.map((dep) => ({ ...dep })),
+          window: { ...node.window },
+          cache: { ...node.cache, assets: node.cache.assets.map((asset) => ({ ...asset })) },
+          control: node.control.map((claim) => ({ ...claim })),
+          execution:
+            node.execution.level === 'L1'
+              ? { ...node.execution, error: { ...node.execution.error } }
+              : { ...node.execution }
+        }
+      }
       return Object.freeze({
         revise(replacements: readonly ResolvedDomainNode[]) {
-          for (const node of replacements) requireOwner(node.identity.instancePath)
-          return revise(replacements)
+          if (!replacements.length) return Promise.resolve()
+          // 组件只能获知是否提交成功，不能取得宿主快照。
+          return revise(replacements.map(ownedNode)).then(() => undefined)
         },
         add(candidate: ResolvedDomainNode, consume: (value: unknown) => void) {
-          requireOwner(candidate.identity.instancePath)
-          for (const dep of candidate.dependencies) requireOwner(dep.instancePath)
-          add(
-            {
-              ...candidate,
-              identity: { ...candidate.identity },
-              dependencies: candidate.dependencies.map((dep) => ({ ...dep }))
-            },
-            consume
-          )
+          add(ownedNode(candidate), consume)
         },
         publish(producer: Producer) {
           requireOwner(producer.ref.instancePath)
@@ -129,6 +137,7 @@ export function createDomainMount(solveRequirements: SolverInterpretation['solve
           publish({
             ...producer,
             ref: { ...producer.ref },
+            window: { ...producer.window },
             dependencies: producer.dependencies.map((dep) => ({ ...dep }))
           })
         }
