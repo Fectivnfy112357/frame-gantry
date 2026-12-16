@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { solvePartSurface } from '../../../packages/engine/authoring/src/geometry/part-surface.ts'
 import { solvePartPattern } from '../../../packages/engine/authoring/src/geometry/part-pattern.ts'
+import { partLinkages } from '../../../packages/engine/authoring/src/geometry/part-linkages.ts'
 
 const viewport = { width: 600, height: 400 }
 const left = { id: 'left', root: [0.2, 0.4], lengths: [0.29, 0.26], side: 1, tip: { length: 0.1, angle: -30 } }
@@ -198,4 +199,23 @@ test('父段变化同时移动安装点与接触目标，正逆解共享投影�
   assert.throws(() => solve(30, { ...pivot, chain: 'tool' }), { path: '/slots/linkages/1/chains/0/root/chain' })
   assert.throws(() => solve(0, pivot, { ...stop, at: 1.1 }), { path: '/slots/linkages/1/target/at' })
   assert.throws(() => solve(90, pivot, [0, 0]), /residual=.* px/)
+})
+
+test('the part linkage consumer retains finite mount pivots and endpoint when viewport scale changes', () => {
+  for (const size of [600, 1e200]) {
+    const chains = partLinkages(
+      [{ target: [0.56, 0.3], chains: [{ id: 'bar', root: [0.2, 0.3], lengths: [0.3, 0.3], side: -1 }] }],
+      { width: size, height: size },
+      (path, reason) => assert.fail(path + ': ' + reason)
+    )
+    const first = chains.get('bar')!.get('first')!
+    const second = chains.get('bar')!.get('second')!
+    // A=(.2,.3), B=(.56,.3), |AM|=|BM|=.3 gives M=(.38,.06).
+    near(first.root.x / size, 0.2)
+    near(first.root.y / size, 0.3)
+    near(second.root.x / size, 0.38)
+    near(second.root.y / size, 0.06)
+    near(second.root.x / size + second.length * Math.cos(second.angle), 0.56)
+    near(second.root.y / size + second.length * Math.sin(second.angle), 0.3)
+  }
 })

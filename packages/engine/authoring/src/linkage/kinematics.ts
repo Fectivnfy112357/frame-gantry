@@ -1,6 +1,6 @@
 import { segmentFrame } from './frame.ts'
 import { fail } from '../errors.ts'
-import { clamp, deg, dist, type Pt } from '../types.ts'
+import { clamp, deg, type Pt } from '../types.ts'
 import { arr, num, obj, spec, type MemberSpec } from '../spec.ts'
 import { linkageRig, rigParams, type Rig } from './rig.ts'
 
@@ -87,28 +87,63 @@ export function linkageIk(input: {
   const l2 = lengths[1] as number
   const A: Pt = { x: root[0] as number, y: root[1] as number }
   const T: Pt = { x: target[0] as number, y: target[1] as number }
-  const raw = dist(A, T)
+  const dx = T.x - A.x
+  const dy = T.y - A.y
+  const raw = Math.hypot(dx, dy)
+  if (!Number.isFinite(raw)) fail('E_AUTHORING_IK_INPUT', '/target', 'distance from root is not representable')
   const min = Math.abs(l1 - l2)
   const max = l1 + l2
   // 归一化坐标换算后，相等的距离可能相差几个浮点末位。
-  const rounding = 8 * Number.EPSILON * max
+  const roundoff = 8 * Number.EPSILON
+  const rounding = Number.isFinite(max) ? roundoff * max : roundoff * l1 + roundoff * l2
   const d = Math.abs(raw - min) <= rounding ? min : Math.abs(raw - max) <= rounding ? max : clamp(raw, min, max)
   const reachable = raw <= max + rounding && raw >= min - rounding
 
-  const baseAngle = Math.atan2(T.y - A.y, T.x - A.x)
+  const baseAngle = Math.atan2(dy, dx)
   // 内边界是精确折返。把防除零偏移加在所有最短距离上会使折返关节离轴。
   // 等长且首尾重合时沿用垂直折叠的约定。
-  const cosA = d === min ? Math.sign(l1 - l2) : d === max ? 1 : clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1)
+  let cosA: number
+  if (d === min) cosA = Math.sign(l1 - l2)
+  else if (d === max) cosA = 1
+  else {
+    // (l1² - l2² + d²) / (2 l1 d), factored and scaled before multiplication.
+    // abs(l1 - l2) / d <= 1 in the interior; preserve the difference in caller units.
+    const scale = Math.max(l1, l2, d)
+    const a = l1 / scale
+    const b = l2 / scale
+    const cosine = (((l1 - l2) / d) * (a + b) + d / scale) / (2 * a)
+    if (!Number.isFinite(cosine)) fail('E_AUTHORING_IK_INPUT', '/lengths', 'triangle angle is not representable')
+    cosA = clamp(cosine, -1, 1)
+  }
   const alpha = Math.acos(cosA)
   const side = (() => {
-    if (!input.poleHint) return 1
+    if (!input.poleHint || raw === 0) return 1
     const [px, py] = input.poleHint
-    const cross = (T.x - A.x) * (py - A.y) - (T.y - A.y) * (px - A.x)
+    let hx = px - A.x
+    let hy = py - A.y
+    if (!Number.isFinite(hx) || !Number.isFinite(hy)) {
+      const scale = Math.max(Math.abs(px), Math.abs(py), Math.abs(A.x), Math.abs(A.y))
+      hx = px / scale - A.x / scale
+      hy = py / scale - A.y / scale
+    }
+    const scale = Math.max(Math.abs(hx), Math.abs(hy))
+    if (scale === 0) return 1
+    const cross = (dx / raw) * (hy / scale) - (dy / raw) * (hx / scale)
     return cross >= 0 ? 1 : -1
   })()
   const a1 = baseAngle + side * alpha
-  const M: Pt = { x: A.x + l1 * Math.cos(a1), y: A.y + l1 * Math.sin(a1) }
-  const a2 = Math.atan2(T.y - M.y, T.x - M.x)
+  const mx = l1 * Math.cos(a1)
+  const my = l1 * Math.sin(a1)
+  const M: Pt = { x: A.x + mx, y: A.y + my }
+  if (!Number.isFinite(M.x) || !Number.isFinite(M.y))
+    fail('E_AUTHORING_IK_INPUT', '/root', 'joint position is not representable')
+  const sx = dx - mx
+  const sy = dy - my
+  // The second direction may still be meaningful for an out-of-reach target.
+  const a2 =
+    Number.isFinite(sx) && Number.isFinite(sy)
+      ? Math.atan2(sy, sx)
+      : Math.atan2(dy * 0.5 - my * 0.5, dx * 0.5 - mx * 0.5)
   // 第二段相对第一段的内角（度），正值 = 逆时针弯
   let relative = deg(a2 - a1)
   while (relative > 180) relative -= 360

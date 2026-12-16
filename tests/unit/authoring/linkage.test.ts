@@ -131,3 +131,64 @@ test('UT-AUTHORING-033 shapeSolve 的 figure 分支：一个 part 引用多层�
   assert.deepEqual(solved.layers[0]?.contour[0], { x: 10, y: 20 }, '仿射变换生效')
   assert.throws(() => shapeSolve(figure, { frame: 0 }), /E_AUTHORING_SOLVE_DANGLING/)
 })
+
+test('linkage.ik keeps both link lengths, bend side and residual across extreme finite scales', () => {
+  const ik = authoring['linkage.ik']
+  const near = (actual: number, expected: number) =>
+    assert.ok(Math.abs(actual - expected) < 1e-12, `${actual} != ${expected}`)
+  // A=(0,0), B=(3,0), |AM|=2, |BM|=3 gives M=(2/3, ±4 sqrt(2)/3).
+  for (const scale of [1, 1e-200, 1e200]) {
+    for (const sign of [-1, 1]) {
+      const hit = ik({
+        root: [0, 0],
+        target: [3 * scale, 0],
+        lengths: [2 * scale, 3 * scale],
+        poleHint: [0, sign * scale]
+      })
+      const midX = hit.mid.x / scale
+      const midY = hit.mid.y / scale
+      assert.equal(hit.reachable, true)
+      assert.equal(hit.residual, 0)
+      near(midX, 2 / 3)
+      near(midY, (sign * (4 * Math.SQRT2)) / 3)
+      const endAngle = ((hit.angles[0] + hit.angles[1]) * Math.PI) / 180
+      near(midX + 3 * Math.cos(endAngle), 3)
+      near(midY + 3 * Math.sin(endAngle), 0)
+    }
+    const far = ik({ root: [0, 0], target: [6 * scale, 0], lengths: [2 * scale, 3 * scale] })
+    assert.equal(far.reachable, false)
+    near(far.residual / scale, 1)
+    const inner = ik({ root: [0, 0], target: [0.5 * scale, 0], lengths: [2 * scale, 3 * scale] })
+    assert.equal(inner.reachable, false)
+    near(inner.residual / scale, 0.5)
+    near(inner.mid.x / scale, -2)
+  }
+})
+
+test('linkage.ik keeps the pole orientation for rotated triangles at finite extreme scales', () => {
+  const ik = authoring['linkage.ik']
+  for (const scale of [1e-200, 1e200]) {
+    // Both products in the raw cross product overflow or underflow.
+    const hit = ik({
+      root: [0, 0],
+      target: [3 * scale, 3 * scale],
+      lengths: [3 * scale, 3 * scale],
+      poleHint: [2 * scale, scale]
+    })
+    assert.equal(hit.reachable, true)
+    assert.ok(Math.abs(hit.mid.x / scale - 3) < 1e-12)
+    assert.ok(Math.abs(hit.mid.y / scale) < 1e-12)
+  }
+})
+
+test('linkage.ik either returns finite values or rejects unrepresentable local distances with its input error', () => {
+  const ik = authoring['linkage.ik']
+  const wide = ik({ root: [0, 0], target: [1e308, 0], lengths: [1e308, 1e308] })
+  assert.equal(wide.reachable, true)
+  assert.ok(Math.abs(wide.mid.x / 1e308 - 0.5) < 1e-12)
+  assert.ok(Math.abs(wide.mid.y / 1e308 - Math.sqrt(3) / 2) < 1e-12)
+  assert.throws(() => ik({ root: [-1e308, 0], target: [1e308, 0], lengths: [1e308, 1e308] }), {
+    code: 'E_AUTHORING_IK_INPUT',
+    path: '/target'
+  })
+})
