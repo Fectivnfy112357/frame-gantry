@@ -154,7 +154,7 @@ export function prepareIllustrationPaint(input: IllustrationDesign) {
   // Fitted inverse projections are pure closures over the solver's own data.
   const data = structuredClone({
     ...settings,
-    layers: layers.map(({ projection, ...layer }) => layer)
+    layers: layers.map(({ projection: _projection, ...layer }) => layer)
   })
   const scene = {
     ...data,
