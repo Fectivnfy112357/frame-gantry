@@ -164,3 +164,74 @@ test('移动遮蔽按实际时刻更新同一光照材质，逆序和重入无�
   material.dispose()
   surface.mesh.geometry.dispose()
 })
+
+test('稀疏覆盖按实际上传方的版本合并，换渲染器或恢复上下文必须全量重建', async () => {
+  const T = await import('three')
+  const { buildCoverageSurface } = await import('../../packages/engine/scene3d/src/materials/coverage-surface.ts')
+  const surface = buildCoverageSurface(
+    T,
+    {
+      descriptor: { ...descriptor, resolution: [16, 16] },
+      rainRect: { min: [0, 0], max: [4, 4] },
+      shelterRects: [{ min: [0.5, 0.5], max: [1.5, 1] }],
+      shelterVelocities: [[2, 0]],
+      subsamples: 2,
+      byteLimit: 1024,
+      maxSampleTests: 4096
+    },
+    { dry: '#fff', wet: '#fff', roughness: { dry: 0.8, wet: 0.2 } }
+  )
+  new T.Scene().add(surface.mesh)
+  let records = new WeakMap<object, object>()
+  const makeRenderer = (bank: () => WeakMap<object, object>) => ({
+    properties: {
+      get(texture: object) {
+        const values = bank()
+        if (!values.has(texture)) values.set(texture, {})
+        return values.get(texture)
+      }
+    }
+  })
+  const a = makeRenderer(() => records)
+  const other = new WeakMap<object, object>()
+  const b = makeRenderer(() => other)
+  const material = surface.mesh.material
+  const before = surface.mesh.onBeforeRender
+  const upload = () => {
+    for (const tex of [material.map, material.roughnessMap]) {
+      tex.clearUpdateRanges()
+      tex.onUpdate(tex)
+    }
+  }
+  surface.at(1)
+  const tex = material.roughnessMap
+  before(a)
+  assert.deepEqual(tex.updateRanges, [])
+  upload()
+  surface.at(1.125)
+  surface.at(1.25) // Intermediate state was never drawn.
+  before(a)
+  assert.deepEqual(tex.updateRanges, [
+    { start: 776, count: 24 },
+    { start: 840, count: 24 }
+  ])
+  upload()
+  const stable = tex.version
+  surface.at(1.251)
+  before(a)
+  assert.equal(tex.version, stable, 'unchanged grid must not reupload')
+  surface.at(1.5)
+  before(b)
+  assert.deepEqual(tex.updateRanges, [])
+  upload()
+  surface.at(1.25)
+  before(a)
+  assert.deepEqual(tex.updateRanges, [])
+  upload()
+  surface.at(1.5)
+  records = new WeakMap() // WebGLProperties are recreated after context restore.
+  before(a)
+  assert.deepEqual(tex.updateRanges, [])
+  material.dispose()
+  surface.mesh.geometry.dispose()
+})

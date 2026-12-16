@@ -65,7 +65,8 @@ export function buildCoverageSurface(
   // be attached under a moving/scaled transform while using a static grid.
   const sample = (point: readonly [number, number, number], seconds: number) =>
     registry.apply(d.owner.objectId, d.surfaceId, d.owner.resultName, point, seconds, 0, 1)
-  let uploadedAt = d.validWindow.fromSeconds
+  if (lit) mesh.onBeforeRender = (renderer: unknown) => lit.prepareForDraw(renderer)
+  let preparedAt = d.validWindow.fromSeconds
   return {
     mesh,
     sample,
@@ -79,14 +80,14 @@ export function buildCoverageSurface(
         throw new Error('E_COVERAGE_TRANSFORM: ground must stay in its authored world placement')
       if (!Number.isFinite(seconds)) throw new Error('E_COVERAGE_TIME')
       const present = seconds >= d.validWindow.fromSeconds && seconds < d.validWindow.toSeconds
-      if (coverage.animated && present && seconds !== uploadedAt) {
+      if (coverage.animated && present && seconds !== preparedAt) {
         const texels = coverage.copyTexels(seconds)
         if (lit) lit.update(texels)
         else {
           texture.image.data.set(texels)
           texture.needsUpdate = true
         }
-        uploadedAt = seconds
+        preparedAt = seconds
       }
       if (lit) lit.setPresent(present)
       else material.uniforms.present.value = present ? 1 : 0
@@ -133,18 +134,78 @@ function litMaterial(
   }
   const covered = maps(data, width, height)
   const absent = maps(new Float32Array(1), 1, 1)
-  const setPresent = (present: boolean) => Object.assign(material, present ? covered : absent)
+  let present = false
+  let samples = data
+  function setPresent(active: boolean) {
+    present = active
+    Object.assign(material, active ? covered : absent)
+  }
   setPresent(false)
+  // A sparse upload is only safe against this texture's last upload in the same
+  // live renderer. The property record is replaced on context restore/disposal.
+  type Receipt = { renderer: unknown; record: object; samples: Float32Array }
+  const receipts = new Map<unknown, Receipt>()
+  function prepareForDraw(renderer: any) {
+    if (!present) return
+    for (const texture of [covered.map, covered.roughnessMap]) {
+      const receipt = receipts.get(texture)
+      const record = renderer.properties?.get?.(texture)
+      texture.clearUpdateRanges()
+      if (receipt && receipt.renderer === renderer && receipt.record === record) {
+        if (receipt.samples !== samples) {
+          const ranges = changedCoverageRows(receipt.samples, samples, width, height)
+          if (ranges) {
+            for (const { start, count } of ranges) texture.addUpdateRange(start * 4, count * 4)
+            texture.needsUpdate = true
+          }
+        }
+      } else {
+        // First draw, different renderer, or rebuilt GPU state: seed all texels.
+        texture.needsUpdate = true
+      }
+      const drawnSamples = samples
+      texture.onUpdate = () => {
+        const uploaded = renderer.properties?.get?.(texture)
+        if (uploaded && uploaded === record)
+          receipts.set(texture, { renderer, record: uploaded, samples: drawnSamples })
+      }
+    }
+  }
   material.addEventListener('dispose', () => {
     for (const texture of [covered.map, covered.roughnessMap, absent.map, absent.roughnessMap]) texture.dispose()
   })
   return {
     material,
     setPresent,
-    update(samples: Float32Array) {
+    prepareForDraw,
+    update(next: Float32Array) {
+      if (next.every((amount, i) => amount === samples[i])) return
+      samples = next
       write(samples, width, height, covered.map.image.data, covered.roughnessMap.image.data)
-      covered.map.needsUpdate = true
-      covered.roughnessMap.needsUpdate = true
     }
   }
+}
+
+function changedCoverageRows(previous: Float32Array, current: Float32Array, width: number, height: number) {
+  const ranges: Array<{ start: number; count: number }> = []
+  let covered = 0
+  for (let y = height - 1; y >= 0; y--) {
+    let lo = width,
+      hi = -1
+    for (let x = 0; x < width; x++) {
+      const i = y * width + x
+      if (previous[i] !== current[i]) {
+        lo = Math.min(lo, x)
+        hi = x
+      }
+    }
+    if (hi < lo) continue
+    const count = hi - lo + 1
+    ranges.push({ start: (height - y - 1) * width + lo, count })
+    covered += count
+  }
+  // A span per row is required by Three's RGBA upload. When spans approach
+  // the full grid, one full upload avoids a long sequence of driver calls.
+  if (covered === 0) return undefined
+  return covered + ranges.length * width < width * height ? ranges : []
 }
