@@ -421,7 +421,7 @@ function bootstrap(
     '    if (!c || !el) continue;',
     '    components[inst.p] = { c: c, el: el, state: __fgState(), inst: inst, threeApi: null, pixiApi: null, ss: supersampleFor(inst.m), draws: 0, renders: 0, domNodes: {}, vectors: [], optionalRefs: Object.create(null), boundRefs: Object.create(null), theme: guardTheme(THEME, inst.a, inst.p) };',
     '  }',
-    '  function disposeInstances(){ DOMAIN_MOUNT.dispose().catch(function(e){console.error("__renderSdk:dispose-failed " + JSON.stringify({message:String(e)}))}); Object.values(components).forEach(function(o){ ["threeApi","pixiApi"].forEach(function(k){var api=o[k]; o[k]=null; if(api && typeof api.dispose === "function") try {api.dispose()} catch(e){console.error("__renderSdk:dispose-failed " + JSON.stringify({instance:o.inst.p,message:String(e)}))} }); }); }',
+    '  function disposeInstances(){ if(document.removeEventListener) document.removeEventListener("webglcontextlost",contextLost,true); DOMAIN_MOUNT.dispose().catch(function(e){console.error("__renderSdk:dispose-failed " + JSON.stringify({message:String(e)}))}); Object.values(components).forEach(function(o){ ["threeApi","pixiApi"].forEach(function(k){var api=o[k]; o[k]=null; if(api && typeof api.dispose === "function") try {api.dispose()} catch(e){console.error("__renderSdk:dispose-failed " + JSON.stringify({instance:o.inst.p,message:String(e)}))} }); }); }',
     '  if(window.addEventListener) window.addEventListener("pagehide",function(e){ if(!e.persisted) disposeInstances(); });',
     '  function threeExtras(o) {',
     '    if (!o.threeApi) return {}',
@@ -459,8 +459,21 @@ function bootstrap(
     '  }',
     // f 可以是**小数帧时**（子帧页）。整数键的查表（相机轨）必须落到帧号，
     // 而 ctx 的 frameIndex / filmTime 保留真实时间——四舍五入会把子帧渲染成同一整数帧。
-    '  function drawFailure(o,f,err) { console.error("__renderSdk:draw-failed " + JSON.stringify({instance:o.inst.p,component:o.inst.cid,frame:f,localFrame:f-o.inst.s,code:err && typeof err.code === "string" ? err.code : null,message:String((err && err.message) || err)})); throw err; }',
+    '  var GRAPHICS_FAILURE = null;',
+    '  function reportDrawFailure(o,f,err) { console.error("__renderSdk:draw-failed " + JSON.stringify({instance:o.inst.p,component:o.inst.cid,frame:f,localFrame:f-o.inst.s,code:err && typeof err.code === "string" ? err.code : null,message:String((err && err.message) || err)})); }',
+    '  function drawFailure(o,f,err) { if(err && err.code === "E_GRAPHICS_CONTEXT_LOST") { if(GRAPHICS_FAILURE) throw GRAPHICS_FAILURE; GRAPHICS_FAILURE=err; } reportDrawFailure(o,f,err); throw err; }',
+    // The context-lost event can arrive after a draw returns but before capture reads the canvas.
+    // Use the same terminal diagnostic as a synchronous failure, without treating unrelated canvases as renderers.
+    '  function contextLost(event) {',
+    '    if(GRAPHICS_FAILURE) return;',
+    '    var canvas=event.target, path=canvas && canvas.getAttribute && canvas.getAttribute("data-instance"), o=components[path];',
+    '    if(!o || !((o.threeApi && o.threeApi.renderer.domElement===canvas) || (o.pixiApi && o.pixiApi.app.view===canvas))) return;',
+    '    GRAPHICS_FAILURE=Object.assign(new Error("E_GRAPHICS_CONTEXT_LOST: " + path), {code:"E_GRAPHICS_CONTEXT_LOST"});',
+    '    reportDrawFailure(o,window.__renderSdk.frame,GRAPHICS_FAILURE);',
+    '  }',
+    '  if(document.addEventListener) document.addEventListener("webglcontextlost",contextLost,true);',
     '  function drawAt(f) {',
+    '    if(GRAPHICS_FAILURE) throw GRAPHICS_FAILURE;',
     // 时间线注册后可能先收到 seek。挂载与资源聚合完成后才允许触碰实例。
     '    if (!window.__renderSdk.ready || !window.__renderSdk.ready.ok) return;',
     ...(subframe ? ['    /*FG_EXPOSURE_TIME*/'] : []),
