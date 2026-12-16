@@ -73,6 +73,11 @@ export function createDomainMount(solveRequirements: SolverInterpretation['solve
       prepared = next
       resolved = nextBindings
       return next
+    } catch (error) {
+      // A failed prepare may already have replaced scheduler resources or called some
+      // consumers. Content equality alone is not proof the next view holds the new objects.
+      delivered.clear()
+      throw error
     } finally {
       preparing = false
     }

@@ -564,3 +564,64 @@ test('烘焙表沿宿主项目帧格取样，非项目格起点保留局部时�
     }
   }
 })
+
+test('挂载回调部分失败后恢复原输入，重新绑定新对象并与冷挂载一致', async () => {
+  type Result = { n: number; released: boolean }
+  const host = createDomainMount([])
+  const cold = createDomainMount([])
+  const calls: number[] = []
+  let shown: Result | undefined
+  let coldResult: Result | undefined
+  const node = (n: number): ResolvedDomainNode => ({
+    identity,
+    cache: context,
+    inputVersion: String(n),
+    dependencies: [],
+    control: [],
+    window: { fromSeconds: 0, toSeconds: 1 },
+    execution: {
+      level: 'L0',
+      prepare() {
+        calls.push(n)
+        return { n, released: false }
+      },
+      release(value) {
+        ;(value as Result).released = true
+      }
+    }
+  })
+  try {
+    host.forInstance('shot').add(node(1), (value) => {
+      shown = value as Result
+      // A component may have already touched its view before throwing.
+      if (shown.n === 2) throw new Error('component rejected revision after binding')
+    })
+    cold.forInstance('shot').add(node(1), (value) => {
+      coldResult = value as Result
+    })
+    await host.prepare()
+    const original = shown!
+    assert.equal(original.released, false)
+    await assert.rejects(host.forInstance('shot').revise([node(2)]), /component rejected revision/)
+    assert.equal(shown!.n, 2)
+    assert.equal(original.released, false)
+    assert.throws(() => host.sample(0), /E_DOMAIN_NOT_READY/)
+    const failed = shown!
+    await host.forInstance('shot').revise([node(1)])
+    await cold.prepare()
+    assert.deepEqual(shown, coldResult)
+    assert.notEqual(shown, original)
+    assert.equal(original.released, true)
+    assert.equal(failed.released, true)
+    assert.equal(shown!.released, false)
+    // An unchanged warm revision neither prepares nor redelivers the result.
+    const warm = shown
+    calls.length = 0
+    await host.forInstance('shot').revise([node(1)])
+    assert.equal(shown, warm)
+    assert.deepEqual(calls, [])
+  } finally {
+    await cold.dispose()
+    await host.dispose()
+  }
+})
