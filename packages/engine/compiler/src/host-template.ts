@@ -319,6 +319,8 @@ export function renderHostHtml(input: HostTemplateInput): string {
     assetMapScript,
     ...(!preview &&
     !subframe &&
+    !input.exposureDisplayPaths &&
+    !input.exposureOverlay &&
     layerFilter === undefined &&
     instances.some(({ componentId }) => componentId === 'shot.game-race')
       ? ['<script type="application/json" id="__fgVehicleCapture"></script>']
@@ -536,7 +538,7 @@ function bootstrap(
     '    if (!window.__renderSdk.ready || !window.__renderSdk.ready.ok) return;',
     ...(subframe ? ['    var verifyExposure = false; /*FG_EXPOSURE_TIME*/'] : []),
     ...(exposureOverlay ? ['    composeExposure.restoreDisplay();'] : []),
-    '    if (VEHICLE_CAPTURE && (f < VEHICLE_CAPTURE.from || f >= VEHICLE_CAPTURE.to)) return;', // Adapter initialization may seek outside the requested job; do not simulate or publish those frames.
+    '    if (VEHICLE_CAPTURE && (f < VEHICLE_CAPTURE.from || f >= VEHICLE_CAPTURE.to)) throw new Error("E_DOMAIN_VEHICLE_CAPTURE: frame outside prepared window " + f);',
     '    window.__renderSdk.frame = f;',
     '    DOMAIN_MOUNT.sample(f / FPS);',
     '    var fk = Math.floor(f), paints = [];',
