@@ -52,6 +52,16 @@ async function renderScene(mode = 'opaque', exposure = true) {
   theme.semantic['color.danger'] = '#ff0000'
   theme.semantic['color.success'] = '#00ff00'
   theme.semantic['color.accent'] = '#0000ff'
+  // Exercise CSS that the assembled page really receives, not a post-compile
+  // edit that would be rejected by the artifact provenance guard.
+  if (mode === 'paint-clip')
+    theme.semantic['color.surface'] =
+      '#000000;} #__inst_0 > div {background-clip:content-box;padding:8px;box-sizing:border-box} :root{--fixture:0'
+  if (mode === 'collapsed')
+    theme.semantic['color.surface'] = '#000000;} #__inst_0 > div:first-child {visibility:collapse} :root{--fixture:0'
+  if (mode === 'ancestor-clip')
+    theme.semantic['color.surface'] =
+      '#000000;} #__root {width:48px!important;overflow:hidden!important} :root{--fixture:0'
   const scene = {
     assemblyVersion: 'qpa/1.1.0',
     composition: { id: 'exposure-occlusion', width: 96, height: 64, durationFrames: 3, fps: 24, seed: 1 },
@@ -146,4 +156,18 @@ test('合成资格不允许普通矩形夹带浏览器生成的滚动条像素',
     renderScene('scrollbar'),
     (e) => e.code === 'E_EXPOSURE_LINEAR_COMPOSITION' && /scrollbar paint/.test(e.cause.message)
   )
+})
+
+test('曝光拒绝不能按矩形解释的内容裁剪和宿主祖先裁剪', { timeout: 60000 }, async () => {
+  for (const [mode, reason] of [
+    ['paint-clip', /unsupported (background-clip|padding-top)/],
+    ['ancestor-clip', /an ancestor clips the exposure viewport/],
+    ['collapsed', /unverified rectangle visibility collapse/]
+  ]) {
+    await assert.rejects(
+      renderScene(mode),
+      (e) => e.code === 'E_EXPOSURE_LINEAR_COMPOSITION' && reason.test(e.cause.message),
+      mode
+    )
+  }
 })

@@ -48,6 +48,7 @@ function exposureDomComposer(
       ['transform', 'none'],
       ['translate', 'none'],
       ['scale', 'none'],
+      ['zoom', '1'],
       ['rotate', 'none'],
       ['perspective', 'none'],
       ['box-shadow', 'none'],
@@ -138,6 +139,8 @@ function exposureDomComposer(
       )
         refuse(leaf, 'only flat, non-stacking solid DOM rectangles have verifiable paint')
       check(leaf, style)
+      if (style.visibility !== 'visible' && style.visibility !== 'hidden')
+        refuse(leaf, 'unverified rectangle visibility ' + style.visibility)
       if (!['visible', 'hidden', 'clip'].includes(style.overflow))
         refuse(leaf, 'scrollbar paint has no linear-composition proof')
       addPaint(paints, leaf, style, Number(style.opacity), clip)
