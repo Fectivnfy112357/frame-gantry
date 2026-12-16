@@ -10,6 +10,7 @@ export function createDomainMount(solveRequirements: SolverInterpretation['solve
   const bindings: Consumer[] = []
   let resolved: ReturnType<typeof resolveDomainBindings> | undefined
   const scheduler = createDomainScheduler()
+  let disposal: Promise<void> | undefined
   let disposed = false
   let started = false
   let preparing = false
@@ -17,6 +18,14 @@ export function createDomainMount(solveRequirements: SolverInterpretation['solve
   let prepared: Awaited<ReturnType<typeof prepareDeclaredSolvers>> | undefined
   const key = (identity: ResolvedDomainNode['identity']) =>
     JSON.stringify([identity.instancePath, identity.objectId, identity.resultName])
+  function assertLive() {
+    if (disposed) throw new Error('E_DOMAIN_STALE: mount disposed')
+  }
+  function deliver(consume: (value: unknown) => void, value: unknown) {
+    assertLive()
+    consume(value)
+    assertLive()
+  }
   function add(candidate: ResolvedDomainNode, consume: (value: unknown) => void) {
     if (started || disposed) throw new Error('E_DOMAIN_MOUNT: already preparing or disposed')
     consumers.push({ node: candidate, consume })
@@ -53,15 +62,15 @@ export function createDomainMount(solveRequirements: SolverInterpretation['solve
           { code: reason, cause: error }
         )
       }
-      if (disposed) throw new Error('E_DOMAIN_STALE: mount disposed')
+      assertLive()
       const staticConsumers = items.filter(({ node }) => node.execution.level === 'L0')
       const changed = staticConsumers.filter(
         ({ node }) => delivered.get(key(node.identity)) !== next.versionOf(node.identity)
       )
       const values = changed.map(({ node }) => next.readPrepared(node.identity))
-      for (const [i, { consume }] of changed.entries()) consume(values[i])
+      for (const [i, { consume }] of changed.entries()) deliver(consume, values[i])
       await scheduler.releaseRetired()
-      if (disposed) throw new Error('E_DOMAIN_STALE: mount disposed')
+      assertLive()
       const positions = new Map(next.identities.map((id, i) => [key(id), i]))
       dynamic.length = 0
       for (const item of items) {
@@ -172,16 +181,21 @@ export function createDomainMount(solveRequirements: SolverInterpretation['solve
     },
     read(instancePath: string, name: string, seconds: number) {
       if (!resolved) throw new Error('E_DOMAIN_NOT_READY: bindings not ready')
-      return resolved.read(instancePath, name, seconds)
+      const value = resolved.read(instancePath, name, seconds)
+      assertLive()
+      return value
     },
-    async dispose() {
-      if (disposed) return
+    dispose() {
+      if (disposal) return disposal
       disposed = true
       resolved = undefined
       prepared = undefined
       consumers.length = dynamic.length = publicOutputs.length = bindings.length = 0
       delivered.clear()
-      await scheduler.dispose()
+      // Close immediately, but let the synchronous reader that requested
+      // disposal finish before its borrowed resources can be released.
+      disposal = Promise.resolve().then(() => scheduler.dispose())
+      return disposal
     },
     prepare() {
       if (started || disposed) throw new Error('E_DOMAIN_MOUNT: already preparing or disposed')
@@ -201,7 +215,7 @@ export function createDomainMount(solveRequirements: SolverInterpretation['solve
         seconds,
         (values) => values,
         (values) => {
-          for (const { index, consume } of active) consume(values[index])
+          for (const { index, consume } of active) deliver(consume, values[index])
         },
         true
       )

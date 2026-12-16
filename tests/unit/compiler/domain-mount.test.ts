@@ -753,3 +753,117 @@ test('接触记录的右端归下一窗口，即使秒乘帧率会落在结束�
   assert.deepEqual(path.eventsIn(0, fence), [])
   assert.deepEqual(path.eventsIn(fence, 2 / fps), [event])
 })
+
+test('首个绑定回调重入销毁时，当前借用仍有效且不把资源交给下一回调', async () => {
+  const mount = createDomainMount([])
+  const calls: string[] = []
+  const freed: string[] = []
+  let closing: Promise<void> | undefined
+  const node = (resultName: string): ResolvedDomainNode => ({
+    identity: { ...identity, resultName },
+    cache: context,
+    inputVersion: 'v1',
+    dependencies: [],
+    control: [],
+    window: { fromSeconds: 0, toSeconds: 1 },
+    execution: {
+      level: 'L0',
+      prepare: () => ({ freed: false }),
+      release: (value) => {
+        ;(value as { freed: boolean }).freed = true
+        freed.push(resultName)
+      }
+    }
+  })
+  const second = node('second')
+  mount.add(node('first'), (value) => {
+    calls.push('first-start')
+    closing = mount.dispose()
+    calls.push((value as { freed: boolean }).freed ? 'first-freed' : 'first-live')
+  })
+  mount.add(second, (value) => {
+    calls.push((value as { freed: boolean }).freed ? 'second-freed' : 'second-live')
+  })
+  await assert.rejects(mount.prepare(), /E_DOMAIN_STALE: mount disposed/)
+  await closing
+  assert.deepEqual(calls, ['first-start', 'first-live'])
+  assert.deepEqual(freed.sort(), ['first', 'second'])
+  assert.throws(() => mount.sample(0), /E_DOMAIN_NOT_READY/)
+})
+
+test('取样回调重入销毁时停止分发，并使并发销毁调用收到同一个异步释放错误', async () => {
+  const mount = createDomainMount([])
+  const source = { ...identity, resultName: 'source' }
+  const sampleResult = { freed: false }
+  let closing: Promise<void> | undefined
+  let secondClosing: Promise<void> | undefined
+  let releases = 0
+  const releaseError = new Error('release failed')
+  const views: string[] = []
+  mount.add(
+    {
+      identity: source,
+      cache: context,
+      inputVersion: 'v1',
+      dependencies: [],
+      control: [],
+      window: { fromSeconds: 0, toSeconds: 1 },
+      execution: {
+        level: 'L0',
+        prepare: () => sampleResult,
+        release: async () => {
+          releases++
+          sampleResult.freed = true
+          await Promise.resolve()
+          throw releaseError
+        }
+      }
+    },
+    () => {}
+  )
+  for (const resultName of ['first-sample', 'second-sample']) {
+    mount.add(
+      {
+        identity: { ...identity, resultName },
+        cache: context,
+        inputVersion: 'v1',
+        dependencies: [source],
+        control: [],
+        window: { fromSeconds: 0, toSeconds: 1 },
+        execution: {
+          level: 'L1',
+          maxError: 0,
+          error: { bound: 0, unit: 'm', reference: 'source', metric: 'identity', fromSeconds: 0, toSeconds: 1 },
+          query: (_, [value]) => value
+        }
+      },
+      (value) => {
+        views.push(resultName)
+        if (resultName === 'first-sample') {
+          closing = mount.dispose()
+          void closing.catch(() => {})
+          secondClosing = mount.dispose()
+          void secondClosing.catch(() => {})
+          views.push((value as { freed: boolean }).freed ? 'sample-freed' : 'sample-live')
+        }
+      }
+    )
+  }
+  await mount.prepare()
+  // Record behavior without leaving a rejected cleanup unobserved on the red side.
+  let sampledError: unknown
+  try {
+    mount.sample(0)
+  } catch (error) {
+    sampledError = error
+  }
+  const settlements = await Promise.allSettled([closing!, secondClosing!])
+  assert.match(String(sampledError), /E_DOMAIN_STALE: mount disposed/)
+  assert.deepEqual(views, ['first-sample', 'sample-live'])
+  assert.equal(releases, 1)
+  assert.equal(sampleResult.freed, true)
+  for (const settled of settlements) {
+    assert.equal(settled.status, 'rejected')
+    assert.deepEqual((settled as PromiseRejectedResult).reason.errors, [releaseError])
+  }
+})
