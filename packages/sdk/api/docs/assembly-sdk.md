@@ -184,6 +184,20 @@ Pixi 使用 `await opts.pixi.vectorLayer(spec)`，three 使用 `await opts.vecto
 
 显示参考只取输出帧自己的时刻，不参与场景遮挡或场景调色。建议字幕用 `authoring.solve.typography` 与 `dom.vectorLayer` 输出已有的字体轮廓。不支持普通 HTML 文本和未经验证的复杂覆盖效果。不存在、重复、非 DOM 的路径，跨组结果引用和字幕写场景铺底会报告 `E_EXPOSURE_DISPLAY_REFERENCE`；依赖分别捕获的层组 LUT 与曝光混用仍按 `E_EXPOSURE_LAYER_ORDER` 拒绝。
 
+## 本地交互预览
+
+装配中已有 `shot.sprite-runner` 时，可编译一份独立的键盘预览页：
+
+```js
+const compiled = await compileAssembly(doc, {
+  ...options,
+  localPreviewInstance: 'shots/runner'
+})
+console.log(compiled.localPreviewEntry)
+```
+
+使用装配中的完整实例路径，且帧率须为整数。不满足条件时会报 `E_LOCAL_PREVIEW`。在浏览器打开返回的本地页面，并保留旁边编译出的资源目录。点击 Play 后用左右方向键移动、空格跳跃；Pause 暂停，Stop 解除按键监听。Save input receipt 下载本轮输入记录。成片仍从 `artifact.entry` 捕获，未传此选项时不生成预览页。
+
 ## 读取输出
 
 `renderArtifact` 返回的 `first.frames` 是原始捕获，`finalFrames.dir` 是最终序列目录。CLI 使用 `render --assembly ... --json` 返回的 `framesDir`。不要拼接固定的合成目录名。层组 LUT 只修改指定层的 RGB，按宿主顺序合成后再应用全片 LUT。涉及 DOM 或 Pixi 的层组及全片 LUT 必须声明 `includesDisplayReference: true`。捕获成功仍返回 12。

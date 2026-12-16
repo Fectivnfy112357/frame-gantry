@@ -22,6 +22,8 @@ Three 的 [镜头配置](../../packages/sdk/api/docs/assembly-sdk.md#按镜头�
 
 `atom.part-pattern` 的可选 `linkages` 沿用 `series` 槽。共享目标先在承托坐标内解出两段和可选的定向末段，再由组的 `link` 选段。求解仅在同一组件挂载期间有效，不能向外传递关节结果。具体限制见[接触点绑定](../../packages/sdk/api/docs/assembly-sdk.md#让关节部件跟随接触点)。
 
+`localPreviewInstance` 是 SDK 编译选项，不写入装配、项目或渲染计划。它只额外返回 `localPreviewEntry`，不会替换成片的 `artifact.entry`。见[随包手册](../../packages/sdk/api/docs/assembly-sdk.md#本地交互预览)。
+
 ## 组件清单字段
 
 每个组件目录中的 `manifest.json` 都按 [清单定义](../../packages/engine/schema/src/manifest.ts) 校验。除标注可选的字段外，其余字段都必须提供。可空字段的 `null` 与缺失有不同含义。
