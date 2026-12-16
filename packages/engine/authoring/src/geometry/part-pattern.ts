@@ -1,12 +1,12 @@
 import { balancePhases, balanceFootprints } from './part-spacing.ts'
 import { partProgression, partMarks } from './part-progression.ts'
-import { ribbonStations, roundRibbonEnd, smoothProfile, partSpine } from './part-cross-sections.ts'
+import { partSpine } from './part-cross-sections.ts'
 import { partCoats } from './part-coats.ts'
 import { applyRegions, type Region } from './part-regions.ts'
 import { rngStream } from '@framegantry/det'
 import { contactSources } from './part-occlusion.ts'
 import { fail } from '../errors.ts'
-import { solveRibbons, type RibbonScene } from './ribbon.ts'
+import { sectionTemplate } from './part-template.ts'
 import type { Pt } from '../types.ts'
 
 const TAU = Math.PI * 2
@@ -115,7 +115,8 @@ export function solvePatternAt(
   const widthScale = size * get('width', 0.115, 0.002, 0.36)
   const radius = size * get('radius', 0.12, 0, 0.48)
   const bend = get('bend', 0, -1, 1)
-  const spine = partSpine(slots.spine, reject)
+  const spinePoints = slots.spine as readonly number[] | undefined
+  const spine = partSpine(spinePoints, reject)
   if (spine && slots.bend !== undefined) reject('spine', 'cannot combine spine and bend')
   const azimuth = (get('startAngle', 0, -360, 360) * TAU) / 360
   const rotation = (get('partTurn', 0, -180, 180) * TAU) / 360
@@ -175,39 +176,17 @@ export function solvePatternAt(
     reject('neighborSpacing', 'expected regular, balance or footprint')
   if (spacing !== 'regular' && distribution !== 'spiral') reject('neighborSpacing', 'balance needs spiral distribution')
   const stripe = get('band', finish === 'flat' ? 0.14 : 0, 0, 0.48)
-  // Solve once in local space. The same contour and localized surface band share one axis.
-  const pieces: RibbonScene['pieces'][number][] = [
-    {
-      id: 'profile',
-      through: ['root', 'mid', 'tip'],
-      widths: (finish === 'flat' && !profileBias ? profile : smoothProfile(profile)).map(([left, right], i, all) => {
-        const bias = profileBias * Math.sin((Math.PI * i) / (all.length - 1)) ** 2
-        return [left * widthScale * (1 + bias), right * widthScale * (1 - bias)]
-      }),
-      bend: 0.5
-    }
-  ]
-  if (stripe > 0)
-    pieces.push({ id: 'highlight', ribbon: 'profile', along: [0.1, 0.9], across: [0.5 - stripe / 2, 0.5 + stripe / 2] })
-  const outline = solveRibbons({
-    anchors: {
-      root: { x: 0, y: 0 },
-      mid: { x: shoulder * 0.49, y: shoulder * bend * 0.18 },
-      tip: { x: shoulder, y: shoulder * bend * 0.48 }
-    },
-    pieces
+  const { outline, sections } = sectionTemplate({
+    profile,
+    profileBias,
+    widthScale,
+    smooth: finish === 'relief' || !!profileBias,
+    shoulder,
+    bend,
+    spinePoints,
+    stripe,
+    capExtent
   })
-  // 横移整个截面，维持纵向单调性。轮廓、裁剪带、附着与材质共用同一变形。
-  if (spine)
-    for (const piece of outline)
-      piece.contour = piece.contour.map(({ x, y }) => ({ x, y: y + shoulder * spine(x / shoulder) }))
-  const profileContour = outline[0]!.contour
-  let sections = ribbonStations(profileContour)
-  if (capExtent) {
-    const rounded = roundRibbonEnd(profileContour, sections, capExtent)
-    sections = rounded.stations
-    outline[0]!.contour = rounded.outline
-  }
   const positions = Array.from({ length: count }, (_, i) => {
     const id = 'part-' + i
     const stream = variation ? rngStream(viewport.seed!, 'part-pattern:' + id) : null
