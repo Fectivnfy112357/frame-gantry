@@ -1,6 +1,6 @@
 import { entityData, type EntityGroup } from './entity-data.ts'
 import { reflectionPasses, type ReflectionSpec } from './planar-reflection.ts'
-import { reportGraphics, cleanup } from './graphics.ts'
+import { assertGraphicsContext, reportGraphics, cleanup } from './graphics.ts'
 import { bindShader, type CustomShaderSpec } from './shader-bindings.ts'
 export type { ShaderUniformSource, CustomShaderSpec } from './shader-bindings.ts'
 import type { ThreeInstanceConfig } from './three.ts'
@@ -654,7 +654,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
     }
 
     function ensureLive() {
-      if (disposed || gl?.isContextLost()) throw new Error('E_GRAPHICS_CONTEXT_LOST: ' + cfg.instancePath)
+      assertGraphicsContext(gl, disposed, cfg.instancePath)
     }
     const updates = new Set<(frame: number) => void>()
     const api: ThreeAdapterApi = {
@@ -1041,6 +1041,8 @@ export function installThreeRuntime(win: ThreeHostWindow): {
           renderer.setRenderTarget(null)
           renderer.render(scene, camera)
         }
+        // WebGL may lose the context during a pass without throwing. Do not record that draw.
+        ensureLive()
         sdk.renderCounts![cfg.instancePath] = (sdk.renderCounts![cfg.instancePath] ?? 0) + 1
       },
       dispose() {

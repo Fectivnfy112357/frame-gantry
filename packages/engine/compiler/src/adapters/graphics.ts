@@ -25,3 +25,14 @@ export function cleanup(log: { error(...a: unknown[]): void }, instance: string,
     }
   }
 }
+
+export function assertGraphicsContext(
+  gl: WebGLRenderingContext | WebGL2RenderingContext | undefined,
+  disposed: boolean,
+  instance: string
+) {
+  if (disposed || gl?.isContextLost()) {
+    const code = 'E_GRAPHICS_CONTEXT_LOST'
+    throw Object.assign(new Error(code + ': ' + instance), { code })
+  }
+}

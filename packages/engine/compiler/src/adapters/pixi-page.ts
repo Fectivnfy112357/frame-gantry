@@ -1,4 +1,4 @@
-import { reportGraphics, cleanup } from './graphics.ts'
+import { assertGraphicsContext, reportGraphics, cleanup } from './graphics.ts'
 import type { PixiInstanceConfig } from './pixi.ts'
 
 /**
@@ -361,13 +361,13 @@ export function installPixiRuntime(win: PixiHostWindow): {
         return cfg.tokens[token] ?? null
       },
       render(frameIndex?: number) {
-        if (disposed || app.renderer.gl?.isContextLost())
-          throw new Error('E_GRAPHICS_CONTEXT_LOST: ' + cfg.instancePath)
+        assertGraphicsContext(app.renderer.gl, disposed, cfg.instancePath)
         for (const update of updates) update(frameIndex ?? 0)
         const f = filters['crt']
         // CRT 的扫描相位只由帧号给：不累加、不读墙钟
         if (f && typeof frameIndex === 'number') f.uniforms.time = frameIndex
         app.renderer.render(app.stage)
+        assertGraphicsContext(app.renderer.gl, disposed, cfg.instancePath)
         sdk.renderCounts![cfg.instancePath] = (sdk.renderCounts![cfg.instancePath] ?? 0) + 1
       },
       dispose() {
