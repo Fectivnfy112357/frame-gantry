@@ -700,3 +700,38 @@ test('路线的总弧长或输出数组数量不能表示时具名拒绝', () =>
     /E_ROUTE_PATH/
   )
 })
+
+test('地形绘制顶点以同一 Float32 场的最小最大值归一化', () => {
+  const build = (heightScale: number) => {
+    const built = sceneApi.build(
+      sceneDoc({
+        terrain: {
+          size: [8, 8],
+          segments: 8,
+          heightScale,
+          seed: 1,
+          colorBand: { low: 'color.surface', mid: 'color.muted', high: 'color.text' }
+        }
+      }),
+      { models: { rock: ROCK } }
+    )
+    assert.ok(built.terrain)
+    const position = built.terrain.mesh.geometry.attributes.position
+    const y = Array.from({ length: position.count }, (_, i) => position.getY(i) as number)
+    assert.deepEqual(y, Array.from(built.terrain.heights))
+    assert.equal(Math.min(...y), 0, 'the minimum stored source sample maps to zero')
+    assert.equal(Math.max(...y), Math.fround(heightScale), 'the maximum maps to the representable amplitude')
+    const lowest = y.indexOf(0)
+    const colors = built.terrain.mesh.geometry.attributes.color
+    const low = new THREE_CORE.Color(TOKENS['color.surface'])
+    assert.deepEqual([colors.getX(lowest), colors.getY(lowest), colors.getZ(lowest)], low.toArray().map(Math.fround))
+    return y
+  }
+  const unit = build(2)
+  assert.deepEqual(
+    build(4),
+    unit.map((y) => 2 * y),
+    'power-of-two scale preserves the normalized terrain shape'
+  )
+  build(0.1) // The absolute upper endpoint is quantized to Float32, not a second physical range.
+})

@@ -512,7 +512,9 @@ export function buildHeightField(t: TerrainSpec): Float32Array {
         amp *= 0.5
         freq *= 2
       }
-      v = v / norm
+      // Normalize the same stored field that the mesh and interpolator read.
+      // Comparing unrounded extrema to rounded samples can produce negative heights.
+      v = Math.fround(v / norm)
       const idx = iy * (n + 1) + ix
       out[idx] = v
       if (v < min) min = v
