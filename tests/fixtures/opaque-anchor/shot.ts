@@ -41,7 +41,7 @@ export default {
     const indices = el.panel.geometry.index
     if (frameIndex >= 67) {
       el.panel.position.x = 0
-      const revision = frameIndex >= 68 ? 'flat-index' : 'original'
+      const revision = frameIndex >= 69 ? 'flat-index' : 'original'
       if (el.revision !== revision) {
         position.array.set(el.initialPosition)
         position.needsUpdate = true

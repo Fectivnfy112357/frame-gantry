@@ -171,3 +171,23 @@ test('只声明部分上传范围，拒绝推断整个 CPU 快照已经提交给
   position.onUploadCallback()
   assert.deepEqual(sample(index), { kind: 'unknown', reason: 'no-occluder-set' })
 })
+
+test('登记后追加部分上传范围，Three 清空范围再回调也不生成遮挡索引', () => {
+  const { panel, sample } = fixture()
+  const index = createOpaqueGeometryIndex(THREE)
+  const position = panel.geometry.attributes.position
+  index.observe(panel)
+  position.onUploadCallback()
+  panel.geometry.index!.onUploadCallback()
+  for (let i = 0; i < position.count; i++) position.setX(i, position.getX(i) + 4)
+  position.needsUpdate = true
+  index.observe(panel)
+  position.addUpdateRange(0, 1)
+  position.clearUpdateRanges()
+  position.onUploadCallback()
+  assert.deepEqual(sample(index), { kind: 'unknown', reason: 'no-occluder-set' })
+  position.needsUpdate = true
+  index.observe(panel)
+  position.onUploadCallback()
+  assert.deepEqual(sample(index), { kind: 'visible' })
+})

@@ -10,6 +10,7 @@ type Attribute = {
   normalized: boolean
   updateRanges: unknown[]
   onUploadCallback: () => void
+  clearUpdateRanges: () => void
 }
 
 function observeSnapshot(attribute: Attribute) {
@@ -17,6 +18,7 @@ function observeSnapshot(attribute: Attribute) {
   const snapshot = array.slice()
   const { version, count, itemSize, normalized } = attribute
   let uploaded = false
+  let partial = false
   const refersTo = () =>
     attribute.array === array &&
     attribute.version === version &&
@@ -28,28 +30,40 @@ function observeSnapshot(attribute: Attribute) {
   return {
     snapshot,
     refersTo,
-    acknowledge() {
-      if (same()) uploaded = true
+    markPartial() {
+      partial = true
     },
-    current: () => uploaded && same()
+    acknowledge() {
+      if (!partial && same()) uploaded = true
+    },
+    current: () => uploaded && !partial && same()
   }
 }
 
 function watch(attribute: Attribute) {
   const callback = attribute.onUploadCallback
+  const clear = attribute.clearUpdateRanges
   let pending: ReturnType<typeof observeSnapshot> | undefined
   const attached = function (this: Attribute) {
     pending?.acknowledge()
     callback.call(this)
   }
+  // WebGLAttributes clears the ranges before invoking onUploadCallback.
+  // Remember a ranged submission before that evidence disappears.
+  const clearAttached = function (this: Attribute) {
+    if (this.updateRanges.length > 0) pending?.markPartial()
+    clear.call(this)
+  }
+  const stillAttached = () => attribute.onUploadCallback === attached && attribute.clearUpdateRanges === clearAttached
+  attribute.clearUpdateRanges = clearAttached
   attribute.onUploadCallback = attached
   return {
     enroll() {
-      if (attribute.onUploadCallback !== attached) return undefined
+      if (!stillAttached()) return undefined
       if (!pending?.refersTo()) pending = observeSnapshot(attribute)
       return pending
     },
-    attached: () => attribute.onUploadCallback === attached
+    attached: stillAttached
   }
 }
 
