@@ -114,6 +114,8 @@ const png = illustrate({
 
 旧的人物词表和 `figure.*` 求解器已删除。没有自动转换。作者提供部件比例、连接关系、目标及材质，不接收参考图、最终轮廓、逐像素数据或绘制回调。无效设计报 `E_AUTHORING_ILLUSTRATION`，部件约束失败报 `E_AUTHORING_PART_PATTERN`，错误带字段路径。静帧不证明连续动作质量。
 
+通过 `describe('linkage').namespaces` 查询建链、正解、逆解和附着。以 SDK 包根为起点，读取各项 `examples[0]` 目录中的 `call.json`，按完整名称（如 `linkage.ik`）取出示例参数。四个示例共用一组杆长和目标点。
+
 装配捕获时，即使未启用检查，`runAssembly` 和 `renderArtifact` 收到宿主的挂载失败记录也会抛出 `E_COMPONENT_MOUNT`。读取 `error.logPath` 查原始日志，完整的 `error.cause` 含 `instance`、`component`、`code`（无原始码时为 null）和 `message`。仅有聚合就绪失败时抛出 `E_PAGE_READY`，原因是失败列表。日志被截断时保留原因原文。捕获日志缺失不能证明页面成功就绪。
 
 宿主就绪后才调用组件绘制。捕获时组件 `drawAt` 或矢量绘制抛错，SDK 收到对应日志会抛出 `E_COMPONENT_DRAW`。例如在 `catch` 中检查 `error.code === 'E_COMPONENT_DRAW'`，从 `error.cause.frame` 读取全片帧，从 `error.cause.localFrame` 读取实例局部帧。其余字段与挂载失败相同。

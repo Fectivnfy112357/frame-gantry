@@ -83,7 +83,7 @@ test(
           '--input-type=module',
           '-e',
           `import * as sdk from '@framegantry/sdk'
-          import {readFileSync} from 'node:fs'
+          import {readFileSync,readdirSync} from 'node:fs'
           const input=JSON.parse(readFileSync('assembly.json','utf8'))
           const root=process.cwd()
           const themeId=input.theme.base
@@ -94,6 +94,14 @@ test(
           const description=sdk.describe()
           const shipped=JSON.parse(readFileSync('node_modules/@framegantry/sdk/DESCRIBE.json','utf8'))
           if(JSON.stringify(description)!==JSON.stringify(shipped)) throw new Error('installed describe differs from shipped catalog')
+          for(const path of new Set(description.namespaces.flatMap(entry=>entry.examples))){
+            const files=readdirSync('node_modules/@framegantry/sdk/'+path)
+            if(!files.includes('doc.json')&&!files.includes('call.json'))throw new Error('missing example: '+path)
+          }
+          for(const entry of sdk.describe('linkage').namespaces){
+            const calls=JSON.parse(readFileSync('node_modules/@framegantry/sdk/'+entry.examples[0]+'/call.json','utf8'))
+            if(!calls['linkage.'+entry.member])throw new Error('missing linkage example: '+entry.member)
+          }
           const maximum=description.assembly.solve.L2.budgetMs.maximum
           input.components[0].solve={level:'L2',budgetMs:maximum}
           const compiled=await sdk.compileAssembly(input,{root,outDir:root+'/out/library',theme,themeId})

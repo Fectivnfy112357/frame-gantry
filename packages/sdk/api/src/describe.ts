@@ -42,12 +42,12 @@ function readSchema(file: string): unknown {
   ) as unknown
 }
 
-const AUTHORING_EXAMPLES: Record<string, string> = {
-  geometry: 'packages/sdk/api/examples/authoring/shape-basic',
-  figure: 'packages/sdk/api/examples/authoring/figure-basic',
-  typography: 'packages/sdk/api/examples/authoring/type-title',
-  shading: 'packages/sdk/api/examples/authoring/raster-chain',
-  motion: 'packages/sdk/api/examples/authoring/motion-basic'
+const AUTHORING_EXAMPLES: Record<string, string[]> = {
+  geometry: ['shape-basic', 'figure-basic'],
+  linkage: ['linkage-basic'],
+  typography: ['type-title'],
+  shading: ['raster-chain'],
+  motion: ['motion-basic']
 }
 
 export function describe(query?: string): DescribeResult {
@@ -65,6 +65,8 @@ export function describe(query?: string): DescribeResult {
   const members: DescribeEntry[] = authoring.members.map((entry) => {
     const name = String(entry.name)
     const [namespace = '', member = ''] = name.split('.')
+    const examples = AUTHORING_EXAMPLES[String(entry.dir)]
+    if (!examples) throw new Error('Missing authoring example for ' + name)
     return {
       namespace,
       member,
@@ -74,7 +76,7 @@ export function describe(query?: string): DescribeResult {
       determinism: String(entry.level) + ' authoring solve; explicit inputs, no wall clock.',
       errors: entry.errors as string[],
       since: String(entry.since),
-      examples: [AUTHORING_EXAMPLES[String(entry.dir)] as string],
+      examples: examples.map((dir) => 'packages/sdk/api/examples/authoring/' + dir),
       summary: String(entry.summary)
     }
   })

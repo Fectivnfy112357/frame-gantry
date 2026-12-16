@@ -4,6 +4,8 @@
 
 静帧设计由 [二维静帧接口](../../packages/sdk/api/docs/assembly-sdk.md#生成二维部件静帧) 接收，不新增装配字段或组件类型。组件挂载时可把已声明的槽位值传给二维部件求解器，逐帧查询不暴露该求解器。
 
+`describe().namespaces[].examples` 列出相对仓库根或安装包根的示例目录。打包时按目录复制示例，连杆参数与装配文档分开提供。
+
 静帧的采样策略、构图、姿态和种子属于 `IllustrationDesign`。它们不写入冻结的 Project、RenderPlan 或 manifest。捕获期间宿主报告的挂载、就绪与绘制失败通过调用异常传播，错误字段见同一手册。
 
 Three 的 [镜头配置](../../packages/sdk/api/docs/assembly-sdk.md#按镜头声明三维场景) 在组件挂载期读取。挂载和逐帧上下文中的 `frames` 均为 `endFrame - startFrame`，不含结束帧。镜头参数留在组件内部，复用装配的主题、时钟和种子。

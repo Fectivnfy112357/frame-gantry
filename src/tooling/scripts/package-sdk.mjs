@@ -145,6 +145,13 @@ try {
     { cwd: root, encoding: 'utf8' }
   )
   await writeFile(join(stage, 'DESCRIBE.json'), describeJson + '\n')
+  // 保持 describe() 的示例路径在源码和安装包中都能直接解析。
+  const examples = new Set(JSON.parse(describeJson).namespaces.flatMap((entry) => entry.examples))
+  for (const path of examples) {
+    if (!/^packages\/sdk\/api\/examples\/(authoring|primitives)\/[a-z0-9-]+$/.test(path))
+      throw new Error('Invalid SDK example directory: ' + path)
+    await cp(join(root, path), join(stage, path), { recursive: true })
+  }
   const lock = JSON.parse(await readFile(join(root, 'package-lock.json'), 'utf8'))
   const dev = rootManifest.devDependencies
   const runtimeDependencies = Object.fromEntries(
@@ -178,6 +185,7 @@ try {
         files: [
           'packages/sdk/api/src/index.js',
           'packages/sdk/api/src/illustrate.js',
+          'packages/sdk/api/examples/**',
           'packages/sdk/cli/src/index.js',
           'packages/engine/**',
           'components/**',

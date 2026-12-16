@@ -36,6 +36,8 @@ LUT 统一使用 `fglut/1.1.0`，显式声明作用域。修改文件后重新�
 
 ### 二维静帧与连杆
 
+修复 `describe('linkage')` 的空示例路径。安装包按 `DESCRIBE.json` 中的相对路径提供运算示例，连杆示例覆盖建链、正解、逆解和附着。
+
 二维人物专用求解与预设已移除。原 `illustrate({subject, ...})` 输入不再支持。Node 与 Pixi 使用同一套[部件设计](../../packages/sdk/api/docs/assembly-sdk.md#生成二维部件静帧)。原 `figure.*` 四个成员由 `linkage.rig`、`linkage.fk`、`linkage.ik` 和 `linkage.attach` 替换。显式声明段和父级，取消人体默认骨架。通用文档格式不变。
 
 [分枝与局部裁剪](../../packages/sdk/api/docs/assembly-sdk.md#让部件沿分枝生长或转动)支持相对转角、根部圆接缝、按弧长附着及逐实例继承遮罩。原接触点逆解继续可用。挂载、就绪和绘制失败的处理方式见随包手册。
