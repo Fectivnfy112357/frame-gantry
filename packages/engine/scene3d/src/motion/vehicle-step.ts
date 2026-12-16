@@ -95,6 +95,7 @@ export function advanceVehicleMotion(
     if (vy < 0) vy = 0
   }
 
+  let correctedContact = false
   for (const o of collisionCircles) {
     const r = o.radius
     if (r <= 0) continue
@@ -109,6 +110,19 @@ export function advanceVehicleMotion(
     // 撞击：纵向速度按比例衰减、侧滑清零（简化但确定；切向力不入模型）
     speed *= 0.35
     lateral = 0
+    correctedContact = true
+  }
+
+  if (correctedContact) {
+    for (const { x: obstacleX, z: obstacleZ, radius } of collisionCircles) {
+      const distance = Math.hypot(x - obstacleX, z - obstacleZ)
+      // Projection can round by a few representable increments. This only
+      // bounds arithmetic error, not a configurable physical penetration.
+      const scale = Math.max(Math.abs(x), Math.abs(z), Math.abs(obstacleX), Math.abs(obstacleZ), radius)
+      const roundoff = scale * Number.EPSILON * 8
+      if (radius - distance > roundoff)
+        fail('E_GAME_STEP_CONTACT_CONFLICT', '/game/vehicle', 'contact correction leaves overlapping constraints')
+    }
   }
 
   wheelSpin += (speed * dt) / v.wheelRadius

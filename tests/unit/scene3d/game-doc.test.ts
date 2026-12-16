@@ -729,3 +729,25 @@ test('车辆单步从独立保存的前态恢复，失败不发布状态，分�
   assert.notDeepEqual(alternate, history[boundary + 1])
   assert.equal(JSON.stringify(history[boundary]), value)
 })
+
+test('载具无法同时满足既有碰撞约束时不提交相互穿入的步末状态', () => {
+  const spec = specOf(gameDoc())
+  const initial = Object.freeze(initialVehicleMotion(spec.vehicle))
+  const input = { throttle: 0, brake: 0, steer: 0, nitro: 0 }
+  const first = { x: -0.5, z: 0, radius: 1 }
+  const second = { x: 1.1, z: 0, radius: 1 }
+  const model = { vehicle: spec.vehicle, dt: 1 / 24, ground: () => 0, collisionCircles: [first, second] }
+  // Correcting the first moves the center to 0.5; correcting the second
+  // then puts it at about 0.1, inside the first one again.
+  assert.throws(() => advanceVehicleMotion(initial, input, model), {
+    code: 'E_GAME_STEP_CONTACT_CONFLICT'
+  })
+  assert.equal(initial.x, 0)
+  const resolvable = advanceVehicleMotion(initial, input, { ...model, collisionCircles: [first] })
+  assert.equal(resolvable.x, 0.5)
+  const separated = advanceVehicleMotion(initial, input, {
+    ...model,
+    collisionCircles: [first, { x: 4, z: 0, radius: 1 }]
+  })
+  assert.deepEqual(separated, resolvable)
+})
