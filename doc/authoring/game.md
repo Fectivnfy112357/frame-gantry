@@ -12,7 +12,7 @@
 
 安装后的 SDK 可通过 `compileAssembly(doc, { ...options, localPreviewInstance: 'shots/runner' })` 额外编译一份页面。选项值是装配里一个 `shot.sprite-runner` 实例的完整路径，要求整数帧率。打开返回结果的 `localPreviewEntry`（`local-preview.html`）。普通成片仍从 `artifact.entry` 出发，预览页不会成为捕获时间线。
 
-在预览页点击 Play 后使用左右方向键和空格。只有有焦点的预览接收按键。Pause 保留已欠的步数，不把暂停时间计入进度；Stop 解除监听。Save input receipt 可保存本次实际采纳的帧级键位脚本和带时间、顺序、接受状态的输入记录。已排队但尚未采用的输入不进入重放脚本。该入口不是网络游戏、指针选取或规则编辑器。
+在预览页点击 Play 后使用左右方向键和空格。只有有焦点的预览接收按键；离开预览、窗口失焦或标签页隐藏时会释放已按住的键，但不自动暂停。Pause 保留已欠的步数，不把暂停时间计入进度；Stop 解除监听。Save input receipt 可保存本次实际采纳的帧级键位脚本和带时间、顺序、接受状态的输入记录。已排队但尚未采用的输入不进入重放脚本。该入口不是网络游戏、指针选取或规则编辑器。
 
 ## 检查重放
 

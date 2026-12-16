@@ -131,3 +131,44 @@ test('真实键盘驱动独立精灵预览，普通捕获页不接收输入', { 
     await browser.close()
   }
 })
+
+test('浏览器窗口失焦时释放仍按住的键', { timeout: 15000 }, async () => {
+  const { compiled } = await compilePreview()
+  const executablePath = findCaptureBrowser(process.env, homedir())
+  assert.ok(executablePath)
+  const browser = await puppeteer.launch({
+    executablePath,
+    args: ['--no-sandbox', '--allow-file-access-from-files', '--use-gl=angle', '--use-angle=gl-egl']
+  })
+  try {
+    const view = await browser.newPage()
+    await view.goto(pathToFileURL(compiled.localPreviewEntry).href)
+    await view.evaluate(() => window.__ready)
+    await view.click('[data-local-preview-controls] button')
+    assert.equal(await view.evaluate(() => document.hasFocus()), true)
+    await view.keyboard.down('ArrowRight')
+    await view.waitForFunction(() => window.__framegantryLocalPreview.receipt().script.some((k) => k.right))
+    // A window-only blur can leave the active element unchanged and omit keyup.
+    // Inject that lifecycle boundary while retaining the live browser event and render path.
+    assert.ok(await view.evaluate(() => document.activeElement?.hasAttribute('aria-label')))
+    await view.evaluate(() => window.dispatchEvent(new Event('blur')))
+    assert.ok(await view.evaluate(() => document.activeElement?.hasAttribute('aria-label')))
+    await view.waitForFunction(
+      () => {
+        const { script } = window.__framegantryLocalPreview.receipt()
+        return script.length >= 2 && script.at(-1).right === false
+      },
+      { polling: 25, timeout: 2000 }
+    )
+    const { decisions } = await view.evaluate(() => window.__framegantryLocalPreview.receipt())
+    assert.deepEqual(
+      decisions.map(({ action, pressed, accepted }) => [action, pressed, accepted]),
+      [
+        ['right', true, true],
+        ['right', false, true]
+      ]
+    )
+  } finally {
+    await browser.close()
+  }
+})

@@ -59,6 +59,15 @@ export function mount(
   surface.addEventListener('keydown', key, options)
   surface.addEventListener('keyup', key, options)
   surface.addEventListener('blur', release, options)
+  // Losing tab or window focus need not blur the focused element or deliver keyup here.
+  window.addEventListener('blur', release, options)
+  document.addEventListener(
+    'visibilitychange',
+    () => {
+      if (document.hidden) release()
+    },
+    options
+  )
   function halt() {
     running = false
     cancelAnimationFrame(request)
