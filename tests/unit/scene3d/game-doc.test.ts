@@ -965,6 +965,19 @@ test('车辆按已提交窗口续算；下一窗口从真实输入边界开始�
   })
   assert.throws(() => bakeGameWindow({ ...continuedOpts, maxTableFloats: 10 }, restart), { code: 'E_GAME_BAKE_BUDGET' })
   assert.equal(groundCalls, (durationFrames - 20) * (4 + 8), 'refused histories do not begin solving')
+  const tailSpec = { ...spec, inputs: [...spec.inputs, { frame: 19, action: 'steer' as const, value: -0.6 }] }
+  const fullTail = bakeGame({ ...opts, spec: tailSpec })
+  const recoveredTail = bakeGameWindow({ ...opts, spec: tailSpec }, restart)
+  assert.notDeepEqual(inspect(fullTail, 22), inspect(reference, 22), 'an unconsumed boundary input changes the tail')
+  assert.deepEqual(inspect(recoveredTail.table, 68), inspect(fullTail, 68))
+  assert.throws(
+    () =>
+      bakeGameWindow(
+        { ...opts, spec: { ...spec, inputs: [...spec.inputs, { frame: 18, action: 'steer', value: -0.6 }] } },
+        restart
+      ),
+    { code: 'E_GAME_WINDOW_CHECKPOINT' }
+  )
   assert.equal(JSON.stringify(initial.checkpoint), persisted)
 
   const gameModule = new URL('../../../packages/engine/scene3d/src/game-doc.ts', import.meta.url)

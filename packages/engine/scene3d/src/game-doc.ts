@@ -332,6 +332,7 @@ export interface BakeOptions {
 
 interface VehicleWindowCheckpoint {
   source: string
+  inputPrefix: string
   // This is the first unbaked output frame; motion is the state after publishing nextFrame - 1.
   nextFrame: number
   motion: VehicleMotionState
@@ -577,6 +578,16 @@ export function bakeGameWindow(
   return { table: prepared.table, checkpoint: prepared.checkpoint! }
 }
 
+function checkpointIdentity(data: unknown): string {
+  return JSON.stringify(data, (_field, value: unknown) => (Object.is(value, -0) ? { negativeZero: true } : value))
+}
+
+function adoptedInputPrefix(inputs: readonly GameInput[], nextFrame: number): string {
+  // At nextFrame - 1 the camera track has already been read, but physics
+  // has only consumed controls through nextFrame - 2.
+  return checkpointIdentity(inputs.filter(({ action, frame }) => frame < nextFrame - (action === 'camera' ? 0 : 1)))
+}
+
 function prepareGame(
   opts: BakeOptions,
   window?: VehicleWindow
@@ -607,20 +618,29 @@ function prepareGame(
     if (opts.heightAt && !window.terrainVersion)
       fail('E_GAME_WINDOW_SOURCE', '/game/window', 'height samples require a versioned terrain')
     // The prepared caller owns the height function and verifies that its version identifies the samples.
-    source = JSON.stringify(
-      [
-        'vehicle-window-v1',
-        fps,
-        clock.instanceStartFrame,
-        durationFrames,
-        spec,
-        entities,
-        opts.heightAt ? window.terrainVersion : null
-      ],
-      (_field, value: unknown) => (Object.is(value, -0) ? { negativeZero: true } : value)
+    const { inputs, ...model } = spec
+    source = checkpointIdentity([
+      'vehicle-window-v2',
+      fps,
+      clock.instanceStartFrame,
+      durationFrames,
+      model,
+      entities,
+      opts.heightAt ? window.terrainVersion : null
+    ])
+    if (
+      from === 0
+        ? restart !== undefined
+        : !restart ||
+          restart.source !== source ||
+          restart.nextFrame !== from ||
+          restart.inputPrefix !== adoptedInputPrefix(inputs, from)
     )
-    if (from === 0 ? restart !== undefined : !restart || restart.source !== source || restart.nextFrame !== from)
-      fail('E_GAME_WINDOW_CHECKPOINT', '/game/window', 'checkpoint does not match the source and the next frame')
+      fail(
+        'E_GAME_WINDOW_CHECKPOINT',
+        '/game/window',
+        'checkpoint does not match the source, input prefix and next frame'
+      )
     if (restart) {
       const fields = Object.keys(initialVehicleMotion(v)) as Array<keyof VehicleMotionState>
       if (
@@ -943,6 +963,10 @@ function prepareGame(
   }
   return {
     table,
-    ...(source !== undefined ? { checkpoint: { source, nextFrame: to, motion: state, chase } } : {})
+    ...(source !== undefined
+      ? {
+          checkpoint: { source, inputPrefix: adoptedInputPrefix(spec.inputs, to), nextFrame: to, motion: state, chase }
+        }
+      : {})
   }
 }
