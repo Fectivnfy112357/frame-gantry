@@ -283,12 +283,17 @@ test('预览规则采用真实键盘输入并在首次越线后绘制可见结�
     assert.deepEqual((await receipt()).rules, [])
     assert.deepEqual(await marker(), before)
     await view.keyboard.up('ArrowLeft')
-    await view.waitForFunction(() => window.__framegantryLocalPreview.receipt().rules.length === 1)
+    await view.waitForFunction(() =>
+      window.__framegantryLocalPreview.receipt().rules.some(({ rule }) => rule === 'first-crossing')
+    )
     assert.notDeepEqual(await marker(), before)
     const first = await receipt()
     const release = first.decisions.find((decision) => decision.action === 'left' && !decision.pressed)
     assert.ok(release?.accepted)
-    assert.deepEqual(first.rules, [{ frame: release.tick, rule: 'first-crossing', target: 'gatePassed', value: true }])
+    assert.deepEqual(
+      first.rules.filter(({ rule }) => rule === 'first-crossing'),
+      [{ frame: release.tick, rule: 'first-crossing', target: 'gatePassed', value: true }]
+    )
     await view.keyboard.down('ArrowLeft')
     await view.waitForFunction(
       (tick) => window.__framegantryLocalPreview.receipt().ticksCommitted >= tick,
@@ -301,7 +306,10 @@ test('预览规则采用真实键盘输入并在首次越线后绘制可见结�
       {},
       release.tick + 6
     )
-    assert.deepEqual((await receipt()).rules, first.rules)
+    assert.deepEqual(
+      (await receipt()).rules.filter(({ rule }) => rule === 'first-crossing'),
+      first.rules.filter(({ rule }) => rule === 'first-crossing')
+    )
   } finally {
     await browser.close()
   }
@@ -339,11 +347,13 @@ test('无证越线和在线右侧按空格均无效，返回左侧领证后重�
       )
     }
     await view.click('[data-local-preview-controls] button:first-child')
-    await view.waitForFunction(() => window.__framegantryLocalPreview.receipt().rules.length === 1)
+    await view.waitForFunction(() =>
+      window.__framegantryLocalPreview.receipt().rules.some(({ rule }) => rule === 'first-crossing')
+    )
     await afterNextInput('jump', true, 'Space')
     await afterNextInput('jump', false, 'Space')
     assert.deepEqual(
-      (await receipt()).rules.map(({ rule }) => rule),
+      (await receipt()).rules.filter(({ rule }) => rule !== 'inspection-entry').map(({ rule }) => rule),
       ['first-crossing']
     )
     assert.deepEqual(await marker(), before)
@@ -351,18 +361,48 @@ test('无证越线和在线右侧按空格均无效，返回左侧领证后重�
     await afterNextInput('jump', true, 'Space')
     await afterNextInput('jump', false, 'Space')
     assert.deepEqual(
-      (await receipt()).rules.map(({ rule }) => rule),
+      (await receipt()).rules.filter(({ rule }) => rule !== 'inspection-entry').map(({ rule }) => rule),
       ['first-crossing', 'take-permit']
     )
     assert.deepEqual(await marker(), before)
     await afterNextInput('left', false, 'ArrowLeft')
     const result = await receipt()
     assert.deepEqual(
-      result.rules.map(({ rule }) => rule),
+      result.rules.filter(({ rule }) => rule !== 'inspection-entry').map(({ rule }) => rule),
       ['first-crossing', 'take-permit', 'certified-crossing']
     )
-    assert.equal(result.rules.at(-1).frame, result.script.at(-1).frame)
+    assert.equal(result.rules.find(({ rule }) => rule === 'certified-crossing').frame, result.script.at(-1).frame)
     assert.notDeepEqual(await marker(), before)
+  } finally {
+    await browser.close()
+  }
+})
+
+test('质检工件的真实画面完整入区才改变质检框，独立于角色越线', { timeout: 25000 }, async () => {
+  const { compiled } = await compilePreview()
+  const executablePath = findCaptureBrowser(process.env, homedir())
+  assert.ok(executablePath)
+  const browser = await puppeteer.launch({
+    executablePath,
+    args: ['--no-sandbox', '--allow-file-access-from-files', '--use-gl=angle', '--use-angle=gl-egl']
+  })
+  try {
+    const view = await browser.newPage()
+    await view.setViewport({ width: 960, height: 240 })
+    await view.goto(pathToFileURL(compiled.localPreviewEntry).href)
+    await view.evaluate(() => window.__ready)
+    const outline = () => view.screenshot({ clip: { x: 240, y: 24, width: 20, height: 2 } })
+    const dark = await outline()
+    await view.click('[data-local-preview-controls] button:first-child')
+    await view.waitForFunction(() =>
+      window.__framegantryLocalPreview.receipt().rules.some(({ rule }) => rule === 'inspection-entry')
+    )
+    assert.notDeepEqual(await outline(), dark)
+    const { rules } = await view.evaluate(() => window.__framegantryLocalPreview.receipt())
+    assert.deepEqual(rules, [
+      { frame: 20, rule: 'first-crossing', target: 'gatePassed', value: true },
+      { frame: 25, rule: 'inspection-entry', target: 'partInside', value: true }
+    ])
   } finally {
     await browser.close()
   }

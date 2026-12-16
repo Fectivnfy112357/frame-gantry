@@ -54,3 +54,24 @@ test('候选共同读取步前业务状态，领证不会使同一步越线倒�
     ]
   )
 })
+
+test('工件必须完整进入指定区域，缺样本不视为区外，出生在区内不算进入', () => {
+  const rule = {
+    id: 'inspect',
+    enter: { body: 'part', area: { x: 2, y: 0, width: 4, height: 4 } },
+    target: 'accepted',
+    value: true
+  }
+  assert.throws(() => createPreviewRules([rule], ['accepted']), /E_PREVIEW_RULE/)
+  const rules = createPreviewRules([rule], ['accepted'], ['part'])
+  const box = (x: number, y = 1) => ({ part: { x, y, width: 2, height: 2 } })
+  rules.step(0, 0, false, box(2))
+  rules.step(1, 0, false, box(1))
+  rules.step(2, 0, false, box(3, 3))
+  assert.deepEqual(rules.receipt(), [])
+  assert.throws(() => rules.step(3, 0), /missing or invalid body part/)
+  rules.step(3, 0, false, box(4))
+  rules.step(4, 0, false, box(5))
+  rules.step(5, 0, false, box(4))
+  assert.deepEqual(rules.receipt(), [{ frame: 3, rule: 'inspect', target: 'accepted', value: true }])
+})

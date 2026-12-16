@@ -10,6 +10,10 @@ const CELL = 24
 const SHEET_COLUMNS = 2
 const SHEET_COUNT = 4
 const GATE_X = 200
+const INSPECTION = { x: 240, y: 24, width: 32, height: 20 }
+function conveyorPart(frame, keys) {
+  return { x: keys.left ? 40 : 40 + frame * 8, y: 29, width: 12, height: 8 }
+}
 // These disjoint rectangles are both the painted silhouette and the local
 // preview hit shape. The lower-left opening belongs to the background.
 const SPRITE_INK = [
@@ -52,13 +56,21 @@ function playerX(frame, keys) {
 
 export default {
   previewRuleSource: {
-    targets: ['gatePassed', 'permit', 'certifiedPass'],
+    targets: ['gatePassed', 'permit', 'certifiedPass', 'partInside'],
+    bodyIds: ['conveyor-part'],
     rules: [
       { id: 'first-crossing', lineX: GATE_X, target: 'gatePassed', value: true },
       { id: 'take-permit', jumpBeforeX: GATE_X, target: 'permit', value: true },
-      { id: 'certified-crossing', lineX: GATE_X, requires: 'permit', target: 'certifiedPass', value: true }
+      { id: 'certified-crossing', lineX: GATE_X, requires: 'permit', target: 'certifiedPass', value: true },
+      {
+        id: 'inspection-entry',
+        enter: { body: 'conveyor-part', area: INSPECTION },
+        target: 'partInside',
+        value: true
+      }
     ],
-    sampleX: playerX
+    sampleX: playerX,
+    sampleBodies: (frame, keys) => ({ 'conveyor-part': conveyorPart(frame, keys) })
   },
   mount(el, opts) {
     const px = opts && opts.pixi
@@ -178,6 +190,11 @@ function paint(st, frame, p, previewInput, publishTarget, ruleState) {
     fillRect(img, R, GATE_X, Math.max(0, groundY - 48), 2, 48, ruleState.gatePassed ? st.text : st.muted)
     if (ruleState.permit) fillRect(img, R, GATE_X - 12, Math.max(0, groundY - 48), 6, 6, st.text)
     fillRect(img, R, GATE_X + 4, Math.max(0, groundY - 48), 2, 48, ruleState.certifiedPass ? st.text : st.muted)
+    const { x, y, width, height } = INSPECTION
+    fillRect(img, R, x, y, width, height, ruleState.partInside ? st.text : st.muted)
+    fillRect(img, R, x + 1, y + 1, width - 2, height - 2, st.surface)
+    const part = conveyorPart(frame, keys)
+    fillRect(img, R, part.x, part.y, part.width, part.height, st.muted)
   }
 
   const px = Math.round(player.x),

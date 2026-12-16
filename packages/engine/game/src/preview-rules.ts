@@ -1,47 +1,84 @@
 // Preview rules only propose business-state writes. Sampling motion and
 // publishing a view are owned by the component and the host respectively.
+type Rect = Readonly<{ x: number; y: number; width: number; height: number }>
+export type PreviewBodies = Readonly<Record<string, Rect>>
 export type PreviewRule = {
   id: string
   target: string
   value: boolean
   requires?: string
-} & ({ lineX: number } | { jumpBeforeX: number })
+} & ({ lineX: number } | { jumpBeforeX: number } | { enter: Readonly<{ body: string; area: Rect }> })
 
 type Settlement = { frame: number; rule: string; target: string; value: boolean }
 
-export function createPreviewRules(declarations: readonly PreviewRule[], targets: readonly string[]) {
+function validRect(rect: Rect | undefined): rect is Rect {
+  return (
+    !!rect &&
+    [rect.x, rect.y, rect.width, rect.height, rect.x + rect.width, rect.y + rect.height].every(Number.isFinite) &&
+    rect.width > 0 &&
+    rect.height > 0 &&
+    rect.x + rect.width > rect.x &&
+    rect.y + rect.height > rect.y
+  )
+}
+
+export function createPreviewRules(
+  declarations: readonly PreviewRule[],
+  targets: readonly string[],
+  bodies: readonly string[] = []
+) {
   const rules = structuredClone(declarations)
   const ids = new Set<string>()
   const registered = new Set(targets)
+  const bodyIds = new Set(bodies)
   for (const rule of rules) {
     if (
       typeof rule.id !== 'string' ||
       !rule.id ||
       ids.has(rule.id) ||
-      'lineX' in rule === 'jumpBeforeX' in rule ||
-      !Number.isFinite('lineX' in rule ? rule.lineX : rule.jumpBeforeX) ||
+      Number('lineX' in rule) + Number('jumpBeforeX' in rule) + Number('enter' in rule) !== 1 ||
+      ('lineX' in rule && !Number.isFinite(rule.lineX)) ||
+      ('jumpBeforeX' in rule && !Number.isFinite(rule.jumpBeforeX)) ||
+      ('enter' in rule && (!rule.enter || !bodyIds.has(rule.enter.body) || !validRect(rule.enter.area))) ||
       (rule.requires !== undefined && !registered.has(rule.requires)) ||
       typeof rule.target !== 'string' ||
       !registered.has(rule.target) ||
       typeof rule.value !== 'boolean'
     )
-      throw new Error('E_PREVIEW_RULE: invalid crossing declaration')
+      throw new Error('E_PREVIEW_RULE: invalid trigger or target declaration')
     ids.add(rule.id)
   }
   let previousX: number | undefined
   let previousJump = false
+  let previousOccupancy = new Set<string>()
   let committedFrame = -1
   const settled = new Set<string>()
   const result = new Map<string, boolean>()
   const receipts: Settlement[] = []
-  function step(frame: number, x: number, jump = false) {
+  function step(frame: number, x: number, jump = false, geometry: PreviewBodies = {}) {
     if (frame !== committedFrame + 1 || !Number.isFinite(x)) throw new Error('E_PREVIEW_RULE: missing motion sample')
-    // This is a discrete crossing, detected at the right-hand tick. It
-    // intentionally does not report a subframe contact root.
+    const occupancy = new Set<string>()
+    for (const rule of rules) {
+      if (!('enter' in rule)) continue
+      const { body, area } = rule.enter
+      const rect = Object.hasOwn(geometry, body) ? geometry[body] : undefined
+      // A missing body is not an outside observation and must not arm a
+      // later entry. The required subject needs a real sample every step.
+      if (!validRect(rect)) throw new Error('E_PREVIEW_RULE: missing or invalid body ' + body)
+      if (
+        rect.x >= area.x &&
+        rect.y >= area.y &&
+        rect.x + rect.width <= area.x + area.width &&
+        rect.y + rect.height <= area.y + area.height
+      )
+        occupancy.add(rule.id)
+    }
+    // Observations are discrete. No subframe contact root is asserted.
     const candidates = rules.filter((rule) => {
       if (settled.has(rule.id) || (rule.requires !== undefined && result.get(rule.requires) !== true)) return false
       if ('lineX' in rule) return previousX !== undefined && previousX < rule.lineX && x >= rule.lineX
-      return jump && !previousJump && x < rule.jumpBeforeX
+      if ('jumpBeforeX' in rule) return jump && !previousJump && x < rule.jumpBeforeX
+      return committedFrame >= 0 && !previousOccupancy.has(rule.id) && occupancy.has(rule.id)
     })
     const writes = new Map<string, boolean>()
     for (const rule of candidates) {
@@ -58,6 +95,7 @@ export function createPreviewRules(declarations: readonly PreviewRule[], targets
     }
     previousX = x
     previousJump = jump
+    previousOccupancy = occupancy
     committedFrame = frame
   }
   return {
