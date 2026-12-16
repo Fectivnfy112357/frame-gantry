@@ -875,3 +875,45 @@ test('大水域事件表冷跳只需对数次查询定位活跃窗口', () => {
   assert.equal(firstLiveWaterWave(ordered, 0), 0)
   assert.equal(firstLiveWaterWave(ordered, 8500), size)
 })
+
+test('地形块共享源顶点法线，卸载只释放块几何，重新载入保持边界和支撑', () => {
+  const scene = sceneApi.build(sceneDoc(), { models: { rock: ROCK }, clock: clockAt(0) })
+  const terrain = scene.terrain!
+  const original = terrain.mesh
+  scene.root.updateMatrixWorld(true)
+  const support = () => raySurface(THREE_CORE, 'dune', original, [0, 6, 0], [0, -1, 0], 12)
+  const before = support()
+  assert.ok(before.length)
+  const tiles = terrain.splitForDisplay(8)
+  assert.equal(original.visible, false)
+  assert.deepEqual(tiles.ids, ['0:0', '8:0', '0:8', '8:8'])
+  const [near, retained] = tiles.root.children
+  function border(mesh: { name: string; geometry: any }) {
+    const p = mesh.geometry.attributes.position!
+    const n = mesh.geometry.attributes.normal!
+    return Array.from({ length: p.count }, (_, i) => i)
+      .filter((i) => p.getX(i) === 0)
+      .map((i) => [p.getY(i), p.getZ(i), n.getX(i), n.getY(i), n.getZ(i)])
+  }
+  assert.deepEqual(border(near), border(retained))
+  assert.equal(border(near).length, 9)
+  let discarded = 0
+  let materialDisposals = 0
+  near.geometry.addEventListener('dispose', () => discarded++)
+  near.material.addEventListener('dispose', () => materialDisposals++)
+  assert.throws(() => tiles.setVisible(['8:0', 'unavailable']), /E_TERRAIN_BLOCK/)
+  assert.equal(tiles.root.children.length, 4)
+  tiles.setVisible(tiles.ids.slice(1))
+  assert.equal(discarded, 1)
+  assert.equal(materialDisposals, 0)
+  assert.deepEqual(support(), before)
+  tiles.setVisible(tiles.ids)
+  const restored = tiles.root.children.find((mesh: { name: string; geometry: any }) => mesh.name === near.name)
+  assert.notEqual(restored, near)
+  assert.equal(
+    tiles.root.children.find((mesh: { name: string; geometry: any }) => mesh.name === retained.name),
+    retained
+  )
+  assert.deepEqual(border(restored), border(retained))
+  assert.deepEqual(support(), before)
+})

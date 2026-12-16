@@ -1,3 +1,4 @@
+import { createTerrainBlocks } from './environment/terrain-blocks.ts'
 import { WATER_WAVE_LIFE_SECONDS, firstLiveWaterWave } from './environment/wave-window.ts'
 import { centeredWaterFootprint } from './environment/water-footprint.ts'
 import { createDomainClock, localSecondsOf, progressOf, type DomainClock } from '@framegantry/det'
@@ -638,7 +639,9 @@ export interface CameraRig {
 
 export interface BuiltScene {
   root: any
-  terrain: (HeightField & { mesh: any }) | null
+  terrain:
+    | (HeightField & { mesh: any; splitForDisplay: (blockCells: number) => ReturnType<typeof createTerrainBlocks> })
+    | null
   water: { mesh: any; setFrame(clock: DomainClock): void; phaseAt(clock: DomainClock): number } | null
   sky: { mesh: any }
   lights: Array<{ id: string; light: any }>
@@ -701,7 +704,7 @@ export function createSceneDoc(opts: SceneBuildOptions): {
   const THREE = opts.THREE
   if (!THREE) throw new Error('createSceneDoc requires THREE (vendor single bundle)')
 
-  function buildTerrain(t: TerrainSpec): HeightField & { mesh: any } {
+  function buildTerrain(t: TerrainSpec): NonNullable<BuiltScene['terrain']> {
     const field = heightFieldOf(t)
     const n = t.segments
     // 顶点网格手写、不做几何旋转：PlaneGeometry + rotateX 会用 cos(-π/2)=6.12e-17
@@ -779,7 +782,23 @@ export function createSceneDoc(opts: SceneBuildOptions): {
     const mesh = new THREE.Mesh(geo, material)
     mesh.name = 'terrain'
     mesh.receiveShadow = true
-    return { ...field, mesh }
+    let split = false
+    return {
+      ...field,
+      mesh,
+      splitForDisplay(blockCells) {
+        if (split || !mesh.parent)
+          throw new SceneDocError('E_SCENE_TERRAIN_BLOCK', '/terrain', 'terrain must be attached and unsplit')
+        const blocks = createTerrainBlocks(THREE, mesh, n, blockCells)
+        blocks.setVisible(blocks.ids)
+        mesh.parent.add(blocks.root)
+        // Leave the original geometry owned by the scene for physical reads
+        // and normal teardown; only the tile copies participate in drawing.
+        mesh.visible = false
+        split = true
+        return blocks
+      }
+    }
   }
 
   function buildWater(w: WaterSpec, { waveSources, interactionGroup, clock }: SceneBuildInput): BuiltScene['water'] {

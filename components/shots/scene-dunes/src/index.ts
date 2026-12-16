@@ -28,6 +28,8 @@ export default {
 
     // 留痕（不进判据）：地形高度数组是渲染与物理共用的那一份，摘要 + 一次物理侧采样可复核。
     if (built.terrain) {
+      const blocks = built.terrain.splitForDisplay(28)
+      console.info('__renderSdk:scene-terrain-blocks ' + JSON.stringify(blocks.ids))
       console.info(
         '__renderSdk:scene-terrain ' +
           JSON.stringify({
