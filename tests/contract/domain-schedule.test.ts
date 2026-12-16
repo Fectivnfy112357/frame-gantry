@@ -886,3 +886,53 @@ test('排他终点刚越过一个项目帧时，在准备阶段要求它的表�
   assert.throws(() => result(justAfter), /E_DOMAIN_TIME/)
   await scheduler.dispose()
 })
+
+test('烘焙前拒绝无法区分中间整帧的时间窗，精确的同尺度项目格仍可读', async () => {
+  const startFrame = 9007199254740942
+  const rows = 10
+  const fps = 3
+  assert.ok((startFrame + 1) / fps > startFrame / fps, '只检查第一步会判错')
+  assert.equal((startFrame + 1) / fps, (startFrame + 2) / fps, '独立项目时钟的中间帧发生舍入碰撞')
+  const scheduler = createDomainScheduler()
+  let bakes = 0
+  const node = {
+    identity: { instancePath: 'shot', objectId: 'late', resultName: 'trajectory' },
+    cache: inputContext,
+    inputVersion: 'clock-resolution',
+    dependencies: [],
+    control: [],
+    window: { fromSeconds: startFrame / fps, toSeconds: (startFrame + rows) / fps },
+    execution: {
+      level: 'L2' as const,
+      fps,
+      budgetMs: 1000,
+      maxTableBytes: rows * 8,
+      maxBytesPerFrame: 8,
+      bake: () => {
+        bakes++
+        return { values: Array.from({ length: rows }, (_, i) => [i]) }
+      }
+    }
+  }
+  await assert.rejects(() => scheduler.prepare([node]), /E_DOMAIN_INPUT.*L2 frame window/)
+  assert.equal(bakes, 0)
+  const at = (i: number) => (startFrame + i) / 2
+  const proven = await scheduler.prepare([
+    {
+      ...node,
+      window: { fromSeconds: at(0), toSeconds: at(rows) },
+      execution: { ...node.execution, fps: 2 }
+    }
+  ])
+  for (const i of [9, 2, 1, 0, 5])
+    assert.deepEqual(
+      proven.sample(
+        at(i),
+        (v) => v,
+        (v) => v
+      ),
+      [[i]]
+    )
+  assert.equal(bakes, 1)
+  await scheduler.dispose()
+})
