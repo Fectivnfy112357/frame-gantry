@@ -1,4 +1,5 @@
 import type { Pt } from '../types.ts'
+import { buildArcLength, locateArcLength } from './arc-length.ts'
 
 type Station = [number, number, number]
 type Widths = [number, number]
@@ -42,18 +43,22 @@ export function partSpine(raw: unknown, reject: (field: string, reason: string) 
   return hermite(raw)
 }
 const capSamples = 15
+type Edge = readonly [number, number][]
+const lastSection = (points: Edge, rounded: boolean) => (points.length - (rounded ? capSamples : 0)) / 2 - 1
+
+function sectionPoint(points: Edge, index: number, across: number): Pt {
+  const [ax, ay] = points[index]!,
+    [bx, by] = points[points.length - 1 - index]!
+  const w = (1 + across) * 0.5
+  return { x: ax * w + bx * (1 - w), y: ay * w + by * (1 - w) }
+}
 
 // 从已经求解的两条边取截面，保留非对称、弯曲、实例缩放。端帽不占用主体的附着区间。
-export function sectionFrame(points: readonly [number, number][], rounded: boolean, at: number, across: number) {
-  const last = (points.length - (rounded ? capSamples : 0)) / 2 - 1
+export function sectionFrame(points: Edge, rounded: boolean, at: number, across: number) {
+  const last = lastSection(points, rounded)
   const u = last * at
   const i = Math.min(Math.floor(u), last - 1)
-  const sample = (index: number, side: number) => {
-    const [ax, ay] = points[index]!,
-      [bx, by] = points[points.length - 1 - index]!
-    const w = (1 + side) * 0.5
-    return { x: ax * w + bx * (1 - w), y: ay * w + by * (1 - w) }
-  }
+  const sample = (index: number, side: number) => sectionPoint(points, index, side)
   const p = sample(i, across),
     q = sample(i + 1, across)
   // 根仍按真实折线定位。相邻区间共享节点切向，插值向量可跨过 ±π 的角度分界。
@@ -109,22 +114,18 @@ export function roundRibbonEnd(contour: readonly Pt[], stations: readonly Statio
 }
 
 // 沿选定横向位置的实际折线量弧长。端帽和转角补面不属于可附着段。
-export function arcParameter(points: readonly [number, number][], rounded: boolean, across: number) {
-  const last = (points.length - (rounded ? capSamples : 0)) / 2 - 1
-  const lengths = [0]
-  let previous = sectionFrame(points, rounded, 0, across).root
-  for (let i = 1; i <= last; i++) {
-    const point = sectionFrame(points, rounded, i / last, across).root
-    lengths.push(lengths[i - 1]! + Math.hypot(point.x - previous.x, point.y - previous.y))
+export function arcParameter(points: Edge, rounded: boolean, across: number) {
+  const last = lastSection(points, rounded)
+  let previous = sectionPoint(points, 0, across)
+  const table = buildArcLength(last, (i) => {
+    const point = sectionPoint(points, i + 1, across)
+    const span = Math.hypot(point.x - previous.x, point.y - previous.y)
     previous = point
-  }
+    return span
+  })
   return (t: number) => {
-    if (t <= 0 || t >= 1 || !lengths[last]) return t
-    const distance = lengths[last]! * t
-    let i = 1
-    while (i < last && lengths[i]! < distance) i++
-    const from = lengths[i - 1]!,
-      span = lengths[i]! - from
-    return (i - 1 + (span ? (distance - from) / span : 0)) / last
+    if (t <= 0 || t >= 1 || !table) return t
+    const { index, t: local } = locateArcLength(table, t)
+    return (index + local) / last
   }
 }

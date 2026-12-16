@@ -575,3 +575,71 @@ test('连续波面统一改变轮廓、法向和附着深度，逆投影还原�
     )
   }
 })
+
+test('弧长附着按选定边界折线积分，端帽不占区间且不改变默认截面语义', () => {
+  const axis = {
+    id: 'axis',
+    count: 1,
+    radius: 0,
+    length: 0.38,
+    width: 0.08,
+    profile: [
+      [0.25, 0.6],
+      [0.64, 0.25],
+      [0.36, 0.5]
+    ],
+    spine: [0, 0.4, -0.19, 0.35],
+    cap: 'round'
+  }
+  const across = -0.4
+  const solve = (spacing?: string) =>
+    solvePartSurface(
+      {
+        surfaceGroups: [
+          axis,
+          {
+            id: 'tabs',
+            length: 0.04,
+            band: 0,
+            attach: { group: 'axis', spacing, across, at: 0, until: 1, repeat: 5 }
+          }
+        ]
+      },
+      viewport
+    )
+  const [parent, ...children] = solve('arc')
+  const contour = parent!.contours[0]!.points
+  const stations = (contour.length - 15) / 2
+  const edge = Array.from({ length: stations }, (_, i) => {
+    const a = contour[i]!
+    const b = contour.at(-1 - i)!
+    return { x: (a[0] * (1 + across) + b[0] * (1 - across)) / 2, y: (a[1] * (1 + across) + b[1] * (1 - across)) / 2 }
+  })
+  const spans = edge.slice(1).map((p, i) => Math.hypot(p.x - edge[i]!.x, p.y - edge[i]!.y))
+  const length = spans.reduce((sum, d) => sum + d, 0)
+  function independent(at: number) {
+    if (at === 0) return edge[0]!
+    if (at === 1) return edge.at(-1)!
+    let d = at * length
+    for (const [i, span] of spans.entries()) {
+      if (d <= span) {
+        const a = edge[i]!,
+          b = edge[i + 1]!
+        return { x: a.x + (b.x - a.x) * (d / span), y: a.y + (b.y - a.y) * (d / span) }
+      }
+      d -= span
+    }
+    throw new Error('independent open contour exhausted')
+  }
+  const fallback = solve()
+  const geometryOf = (items: typeof fallback) =>
+    items.map(({ id, root, angle, contours }) => ({ id, root, angle, contours }))
+  assert.deepEqual(geometryOf(fallback), geometryOf(solve('section')))
+  for (const [i, child] of children.entries()) {
+    const expected = independent(i / 4)
+    close(child.root.x, expected.x)
+    close(child.root.y, expected.y)
+  }
+  assert.ok(Math.abs(children[2]!.root.x - fallback[3]!.root.x) > 0.1, 'arc and section differ on a strongly bent path')
+  assert.throws(() => solve('uniform'), /attach.*spacing/)
+})

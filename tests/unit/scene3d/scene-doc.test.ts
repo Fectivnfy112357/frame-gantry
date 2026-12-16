@@ -591,3 +591,74 @@ test('入水时刻、波源和弹道水滴同源，沉水、上岸和岸边移�
     /E_WATER_EVENT_ORIGIN/
   )
 })
+
+test('路线按米等分时先使用段内比例，不产生尺度溢出或下溢', () => {
+  const expected = [
+    [0, 0, 0],
+    [0, 1.75, 0],
+    [0.5, 3, 0],
+    [2.25, 3, 0],
+    [4, 3, 0]
+  ]
+  for (const a of [1, 1e-180, 1e180]) {
+    const origin: [number, number, number] = [0, 0, 0]
+    const middle: [number, number, number] = [0, 3 * a, 0]
+    const end: [number, number, number] = [4 * a, 3 * a, 0]
+    const path = [origin, origin, middle, middle, end, end]
+    const read = routeSamples(path, 2 * a)
+    const reversed = routeSamples([...path].reverse(), 2 * a)
+    assert.equal(read.length, expected.length)
+    assert.deepEqual(read[0], origin)
+    assert.deepEqual(read.at(-1), end)
+    for (let i = 0; i < expected.length; i++) {
+      for (let k = 0; k < 3; k++) {
+        assert.ok(Math.abs(read[i]![k]! / a - expected[i]![k]!) < 1e-12, `scale ${a}: index ${i}, axis ${k}`)
+        assert.ok(Math.abs(reversed[expected.length - 1 - i]![k]! / a - expected[i]![k]!) < 1e-12)
+      }
+    }
+    const corners: Array<[number, number, number]> = [
+      [0, 0, 0],
+      [a, 0, 0],
+      [a, 0, a],
+      [0, 0, a]
+    ]
+    assert.deepEqual(routeSamples([...corners, corners[0]!], a, true), corners)
+  }
+  const long = Number.MAX_VALUE * 0.75
+  const finite = routeSamples(
+    [
+      [0, 0, 0],
+      [long, 0, 0]
+    ],
+    long / 4
+  )
+  assert.deepEqual(
+    finite.map(([x]) => x / long),
+    [0, 0.25, 0.5, 0.75, 1]
+  )
+})
+
+test('路线的总弧长或输出数组数量不能表示时具名拒绝', () => {
+  assert.throws(
+    () =>
+      routeSamples(
+        [
+          [-1e308, 0, 0],
+          [1e308, 0, 0]
+        ],
+        1e308
+      ),
+    /E_ROUTE_LENGTH/
+  )
+  assert.throws(
+    () =>
+      routeSamples(
+        [
+          [0, 0, 0],
+          [1, 0, 0]
+        ],
+        1 / 2 ** 33
+      ),
+    /E_ROUTE_PATH/
+  )
+})

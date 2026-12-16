@@ -411,14 +411,19 @@ export function routeSamples(path: Vec3[], spacing: number, closed = false): Vec
     segments.push({ a, b, start: total, length })
     total += length
   }
-  if (!total) throw new Error('E_ROUTE_LENGTH')
+  if (!total || !Number.isFinite(total)) throw new Error('E_ROUTE_LENGTH')
   const count = Math.max(closed ? 3 : 1, Math.ceil(total / spacing))
+  // The requested count including the open endpoint must fit a JS array.
+  if (count + Number(!closed) > 2 ** 32 - 1) throw new Error('E_ROUTE_PATH: unrepresentable sample count')
   let k = 0
   const points = Array.from({ length: count }, (_, i) => {
-    const d = (total * i) / count
+    const d = total * (i / count)
     while (k < segments.length - 1 && d >= segments[k + 1]!.start) k++
     const { a, b, start, length } = segments[k]!
-    return a.map((v, j) => v + ((b[j]! - v) * (d - start)) / length) as Vec3
+    const t = (d - start) / length
+    if (t <= 0) return [...a] as Vec3
+    if (t >= 1) return [...b] as Vec3
+    return a.map((v, j) => v + (b[j]! - v) * t) as Vec3
   })
   if (!closed) points.push([...path.at(-1)!])
   return points
