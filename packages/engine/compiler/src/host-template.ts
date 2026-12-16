@@ -86,6 +86,8 @@ export interface HostTemplateInput {
    * 分层捕获页：只显示该层，其它层与铺底容器隐藏。
    * 缺省（undefined）= 整片页，页面标记与行为逐位不变。
    */
+  exposureDisplayPaths?: ReadonlySet<string>
+  exposureOverlay?: boolean
   layerFilter?: CaptureLayerId
   /** 辅助合成页与主入口共享资源根。 */
   captureSubdir?: boolean
@@ -121,7 +123,7 @@ export function renderHostHtml(input: HostTemplateInput): string {
   const subframe = input.subframe === true
   // 分层页的页面底色必须透明：不透明底会把「其它层」当成黑色画进去，合成时无法分辨。
   // 铺底层（backdrop）页保留底色——它就是整片页里那块不可见的整帧背景。
-  const transparentPage = layerFilter !== undefined && layerFilter !== 'backdrop'
+  const transparentPage = input.exposureOverlay || (layerFilter !== undefined && layerFilter !== 'backdrop')
   const pageBg = transparentPage ? 'transparent' : '#000'
   const themeTokens = input.themeTokens ?? {}
   const media = input.media ?? []
@@ -147,6 +149,11 @@ export function renderHostHtml(input: HostTemplateInput): string {
   const stageChildren = instances
     .map((i, n) => {
       const id = '__inst_' + n
+      const hidden =
+        input.exposureDisplayPaths &&
+        input.exposureDisplayPaths.has(i.instancePath) !== (input.exposureOverlay === true)
+      const mark = hidden ? ' data-fg-exposure-excluded=""' : ''
+      const excludeStyle = hidden ? ';display:none!important' : ''
       // 捕获层标识只写进**分层页**：整片页的实例标记保持逐字不变（UT-HOST-01 的对照条件）。
       // 分层页用 CSS 决定「哪一层可见」，不自造第二条绘制路径。
       const layerOf = i.hostLayer ?? (i.layer === 1 ? 'three' : i.layer === 2 ? 'pixi' : 'dom')
@@ -157,15 +164,29 @@ export function renderHostHtml(input: HostTemplateInput): string {
         (layerFilter !== undefined ? ' data-fg-layer="' + layerOf + '"' : '')
       // Pixi 纹理使用合成坐标，外层再套 rect 会缩放并二次平移。
       if ((!i.rect || i.layer === 2) && !i.layout)
-        return '<div class="__inst" id="' + id + '"' + dataAttr + ' style="z-index:' + String(i.layer) + '"></div>'
+        return (
+          '<div class="__inst"' +
+          mark +
+          ' id="' +
+          id +
+          '"' +
+          dataAttr +
+          ' style="z-index:' +
+          String(i.layer) +
+          excludeStyle +
+          '"></div>'
+        )
       const box = i.rect ?? { x: 0, y: 0, w: plan.compositionWidth, h: plan.compositionHeight }
       const boxStyle = 'left:' + box.x + 'px;top:' + box.y + 'px;width:' + box.w + 'px;height:' + box.h + 'px'
       const z = 'z-index:' + String(i.layer) + ';'
       if (!i.layout)
         return (
-          '<div class="__box" style="' +
+          '<div class="__box"' +
+          mark +
+          ' style="' +
           z +
           boxStyle +
+          excludeStyle +
           '"><div class="__inst" id="' +
           id +
           '"' +
@@ -187,9 +208,12 @@ export function renderHostHtml(input: HostTemplateInput): string {
         ');transform-origin:' +
         origin
       return (
-        '<div class="__box" style="' +
+        '<div class="__box"' +
+        mark +
+        ' style="' +
         z +
         boxStyle +
+        excludeStyle +
         '"><div class="__inst" id="' +
         id +
         '"' +
@@ -238,6 +262,14 @@ export function renderHostHtml(input: HostTemplateInput): string {
     // 它不遮挡 three(1) / pixi(2) / DOM(3)；要「盖住」就用组件自己的元素，那才是覆盖。
     '#__backdrop{position:absolute;inset:0;z-index:0}',
     extraCss,
+    ...(input.exposureDisplayPaths
+      ? [
+          '[data-fg-exposure-excluded]{display:none!important}',
+          ...(input.exposureOverlay
+            ? ['html,body,#__root,#__stage{background:transparent!important}', '#__backdrop{display:none!important}']
+            : [])
+        ]
+      : []),
     // 分层页的底色覆盖放在主题 CSS 之后：主题里的 body 背景不能把「透明底」又填回去。
     // 分层页只显示这一层：其它实例隐藏但**照常绘制**（ctx.fill 写的是铺底容器，
     // 跳过绘制会让 backdrop 页拿不到主题铺底）。!important 压过 drawAt 写的行内 visibility。
@@ -288,6 +320,8 @@ export function renderHostHtml(input: HostTemplateInput): string {
       input.cameraTrack,
       input.responseTrack,
       input.layerFilter,
+      input.exposureDisplayPaths !== undefined,
+      input.exposureOverlay === true,
       fontFacts,
       subframe,
       input.screenStep,
@@ -307,6 +341,8 @@ function bootstrap(
   cameraTrack: HostTemplateInput['cameraTrack'] = undefined,
   responseTrack: HostTemplateInput['responseTrack'] = undefined,
   _layerFilter: CaptureLayerId | undefined = undefined,
+  splitExposure = false,
+  exposureOverlay = false,
   fontFacts: FontFactForPage[] = [],
   subframe = false,
   screenStep?: HostTemplateInput['screenStep'],
@@ -485,6 +521,7 @@ function bootstrap(
     // 时间线注册后可能先收到 seek。挂载与资源聚合完成后才允许触碰实例。
     '    if (!window.__renderSdk.ready || !window.__renderSdk.ready.ok) return;',
     ...(subframe ? ['    var verifyExposure = false; /*FG_EXPOSURE_TIME*/'] : []),
+    ...(exposureOverlay ? ['    composeExposure.restoreDisplay();'] : []),
     '    window.__renderSdk.frame = f;',
     '    DOMAIN_MOUNT.sample(f / FPS);',
     '    var fk = Math.floor(f), paints = [];',
@@ -493,6 +530,7 @@ function bootstrap(
     '      var active = f >= o.inst.s && f < o.inst.e;',
     '      o.el.style.visibility = active ? "visible" : "hidden";',
     '      if (!active) continue;',
+    ...(splitExposure ? ['      if(verifyExposure && o.el.closest("[data-fg-exposure-excluded]")) continue;'] : []),
     '      try {',
     '        o.draws++; o.vectors.forEach(function(draw){draw(f-o.inst.s)});',
     '        window.__renderSdk.drawCounts[o.inst.p] = o.draws;',
@@ -532,7 +570,9 @@ function bootstrap(
     '    }',
     ...(subframe
       ? [
-          '    if(verifyExposure) try { composeExposure(receipt); } catch(err) { console.error("__renderSdk:draw-failed " + JSON.stringify({instance:err.instance || null,frame:f,code:err.code || null,message:String(err.message || err)})); throw err; }'
+          '    if(verifyExposure) try { composeExposure(receipt,' +
+            String(exposureOverlay) +
+            '); } catch(err) { console.error("__renderSdk:draw-failed " + JSON.stringify({instance:err.instance || null,frame:f,code:err.code || null,message:String(err.message || err)})); throw err; }'
         ]
       : []),
     '  }',
@@ -597,7 +637,13 @@ function bootstrap(
     '    var ctx = {',
     '      frameIndex: f - o.inst.s, filmTime: f / FPS, fps: FPS, frames: o.inst.e - o.inst.s, clock: { fps: FPS, projectSeconds: f/FPS, instanceStartFrame: o.inst.s, localFrame: f-o.inst.s, validFrames: o.inst.e-o.inst.s }, get instanceSeed(){return readSeed(o.inst)}, slots: o.inst.slots, el: o.state, dom: __fgDomApi(el, o.domNodes), theme: o.theme, response: rsp, results: { read: function(name) { return o.optionalRefs[name] ? null : DOMAIN_MOUNT.read(o.inst.p,name,f/FPS) } },',
     '      style: function (role) { noteRole(role); return cssVar(role) },',
-    '      fill: function (role) { noteRole(role); if (BACKDROP) BACKDROP.style.background = cssVar(role) },',
+    '      fill: function (role) { noteRole(role); ' +
+      (splitExposure
+        ? 'if(Boolean(o.el.closest("[data-fg-exposure-excluded]")) !== ' +
+          String(exposureOverlay) +
+          ') throw Object.assign(new Error("E_EXPOSURE_DISPLAY_REFERENCE: cannot own scene backdrop"),{code:"E_EXPOSURE_DISPLAY_REFERENCE"}); '
+        : '') +
+      'if (BACKDROP) BACKDROP.style.background = cssVar(role) },',
     '      stroke: function (role, w) { noteRole(role); if (el) { el.style.borderColor = cssVar(role); el.style.borderWidth = (typeof w === "number" ? w : 1) + "px"; el.style.borderStyle = "solid" } },',
     '      text: function (role, s) { noteRole(role); if (el) { el.textContent = s; el.style.color = cssVar(role) } },',
     '      asset: function (logicalPath) { return resolveAsset(o.inst.cid, logicalPath, o.inst.p) },',

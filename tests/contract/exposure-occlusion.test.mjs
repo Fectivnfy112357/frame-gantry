@@ -28,7 +28,8 @@ async function renderScene(mode = 'opaque', exposure = true) {
   ]
   manifest.acceptance.colorDeviation.sampleRegions = []
   writeFileSync(join(componentDir, 'manifest.json'), JSON.stringify(manifest))
-  const gpuMode = mode.startsWith('gpu-')
+  const subtitleMode = mode.startsWith('subtitle-')
+  const gpuMode = mode.startsWith('gpu-') || subtitleMode
   const glyphMode = mode.startsWith('glyph') || mode === 'gpu-mixed'
   const font = glyphMode ? readFileSync('tests/fixtures/fonts/typography-regular.ttf') : null
   writeFileSync(
@@ -97,6 +98,60 @@ async function renderScene(mode = 'opaque', exposure = true) {
       source.replace(needle, 'body.material.transparent=true; body.material.opacity=.5; ' + needle)
     )
   }
+  const gradeMode = mode === 'subtitle-grade'
+  if (gradeMode) {
+    const orbit = join(toolchainRoot, 'components/shots/orbit')
+    const grade = join(project, 'components/shots/exposure-grade')
+    mkdirSync(join(grade, 'src'), { recursive: true })
+    const model = JSON.parse(readFileSync(join(orbit, 'manifest.json'), 'utf8'))
+    model.id = 'shot.exposure-grade'
+    const lut = JSON.stringify({
+      lutVersion: 'fglut/1.1.0',
+      id: 'grade.scene-red',
+      version: '1.0.0',
+      scope: 'scene',
+      domain: 'srgb',
+      range: 'full',
+      dim: 2,
+      entries: Array.from({ length: 8 }, () => [255, 0, 0]).flat()
+    })
+    model.assets.push({
+      path: 'grade.json',
+      sha256: createHash('sha256').update(lut).digest('hex'),
+      bytes: Buffer.byteLength(lut),
+      required: true,
+      kind: 'other'
+    })
+    writeFileSync(join(grade, 'manifest.json'), JSON.stringify(model))
+    writeFileSync(join(grade, 'grade.json'), lut)
+    writeFileSync(join(grade, 'src/index.ts'), readFileSync(join(orbit, 'src/index.ts')))
+  }
+  if (subtitleMode) {
+    const captions = join(project, 'components/hud/exposure-captions')
+    mkdirSync(join(captions, 'src'), { recursive: true })
+    writeFileSync(join(captions, 'manifest.json'), JSON.stringify({ ...manifest, id: 'hud.exposure-captions' }))
+    const fontBytes = readFileSync('tests/fixtures/fonts/typography-regular.ttf')
+    writeFileSync(
+      join(captions, 'src/index.ts'),
+      `export default {
+      mount(el,{dom,authoring}) {
+        const {outlines} = authoring.solve.typography({
+          font:{id:'fixture',digest:'${createHash('sha256').update(fontBytes).digest('hex')}',
+            data:Uint8Array.from(atob('${fontBytes.toString('base64')}'), c=>c.charCodeAt(0))},
+          text:'O',fontSize:28,maxAdvance:90,contourTolerance:.1
+        })
+        const atoms=outlines.map(({contours})=>({kind:'path',closed:true,fill:{kind:'solid',token:'color.accent'},
+          contours:contours.map(({points})=>points.map(([x,y])=>[x,y]))}))
+        dom.vectorLayer({width:96,height:64,atoms})
+        dom.box({id:'cue',x:0,y:32,w:16,h:12,background:'color.success'})
+      },
+      drawAt(ctx) {
+        ${mode === 'subtitle-fill' ? "ctx.fill('color.text')" : ''}
+        ctx.dom.get('cue').set({x:ctx.frameIndex < 1 ? 25 : ctx.frameIndex > 1 ? 65 : 45})
+      }
+    }`
+    )
+  }
   const themeId = gpuMode ? 'light-editorial' : 'dark-grid'
   const theme = loadTheme(root, themeId, toolchainRoot)
   assert.ok(theme)
@@ -126,12 +181,18 @@ async function renderScene(mode = 'opaque', exposure = true) {
     composition: { id: 'exposure-occlusion', width: 96, height: 64, durationFrames: 3, fps: 24, seed: 1 },
     theme: { base: themeId },
     components: [
+      ...(subtitleMode && mode !== 'subtitle-base'
+        ? [{ path: 'caption', stage: 'dom', component: { id: 'hud.exposure-captions', version: manifest.version } }]
+        : []),
       ...(gpuMode
         ? [
             {
               path: 'gpu',
               stage: 'three',
-              component: { id: mode === 'gpu-blend' ? 'shot.exposure-blend' : 'shot.orbit', version: '1.0.0' }
+              component: {
+                id: gradeMode ? 'shot.exposure-grade' : mode === 'gpu-blend' ? 'shot.exposure-blend' : 'shot.orbit',
+                version: '1.0.0'
+              }
             }
           ]
         : []),
@@ -162,6 +223,11 @@ async function renderScene(mode = 'opaque', exposure = true) {
     root: project,
     outDir,
     subframe: exposure,
+    ...(subtitleMode && mode !== 'subtitle-base' && exposure
+      ? {
+          displayReferenceInstances: [mode === 'subtitle-gpu' ? 'gpu' : 'caption']
+        }
+      : {}),
     themeId,
     theme,
     toolchainRoot
@@ -192,10 +258,11 @@ async function renderScene(mode = 'opaque', exposure = true) {
     const logs = readdirSync(render.finalFrames.dir).filter(
       (file) => file.startsWith('exposure-sample-') && file.endsWith('.log')
     )
-    assert.equal(logs.length, 2)
+    assert.equal(logs.length, subtitleMode && mode !== 'subtitle-base' ? 3 : 2)
     const rows = logs.map((file) => {
       const text = readFileSync(join(render.finalFrames.dir, file), 'utf8')
       const records = [...text.matchAll(/__renderSdk:exposure-render (\{[^\n]+\})/g)].map((line) => JSON.parse(line[1]))
+      if (subtitleMode && !records.length) return 1
       assert.ok(records.length)
       assert.ok(
         records.every((r) => r.instance === 'gpu' && r.draws === r.renders),
@@ -205,7 +272,7 @@ async function renderScene(mode = 'opaque', exposure = true) {
     })
     assert.deepEqual(
       rows.sort((a, b) => a - b),
-      [0.75, 1.25]
+      subtitleMode && mode !== 'subtitle-base' ? [0.75, 1, 1.25] : [0.75, 1.25]
     )
   }
   const png = join(render.finalFrames.dir, 'frame_000001.png')
@@ -366,4 +433,27 @@ test('混合材质、未知 CSS 画布布局与多 GPU 画布明确拒绝曝光'
       mode
     )
   }
+})
+
+test('仓外 SDK 的显示参考字幕只取输出整数帧，既不沿快门模糊也不进入 Three 场景深度', { timeout: 90000 }, async () => {
+  const base = await renderScene('subtitle-base')
+  const output = await renderScene('subtitle-cue')
+  const original = await renderScene('subtitle-cue', false)
+  assert.deepEqual(output(28, 35), base(28, 35), 'no trace of the earlier shutter position')
+  assert.deepEqual(output(68, 35), base(68, 35), 'no trace of the later shutter position')
+  assert.deepEqual(output(48, 35), [0, 255, 0, 255], 'integer-time cue overlays the whole GPU scene')
+  assert.deepEqual(output(2, 9), [0, 0, 255, 255], 'authored subtitle glyph has its own display color')
+  assert.deepEqual(output(8, 10), base(8, 10), 'glyph counter leaves underlying scene unchanged')
+  assert.deepEqual(original(48, 35), output(48, 35), 'ordinary output retains the existing path')
+})
+test('显示参考实例不能把 GPU 或场景铺底改成字幕', { timeout: 90000 }, async () => {
+  await assert.rejects(renderScene('subtitle-gpu'), /E_EXPOSURE_DISPLAY_REFERENCE: requires subframe and unique DOM/)
+  await assert.rejects(renderScene('subtitle-fill'), /E_EXPOSURE_DISPLAY_REFERENCE/)
+})
+
+test('显示参考字幕的颜色不继承已实际作用的场景 LUT', { timeout: 90000 }, async () => {
+  const output = await renderScene('subtitle-grade')
+  assert.deepEqual(output(68, 35), [255, 0, 0, 255], 'an uncovered scene pixel really passes the scene LUT')
+  assert.deepEqual(output(2, 9), [0, 0, 255, 255], 'subtitle ink bypasses the scene LUT')
+  assert.deepEqual(output(48, 35), [0, 255, 0, 255], 'the output-time subtitle maintains display color')
 })

@@ -676,6 +676,8 @@ export interface AssemblyCompileOptions {
   /** 只有隔离测试才允许命中夹具根 */
   allowFixtureRoot?: boolean
   subframe?: boolean
+  /** Explicit DOM instance paths painted once at output time, outside shutter integration. */
+  displayReferenceInstances?: readonly string[]
 }
 
 export interface AssemblyCompileResult extends CompileSideChannel {
@@ -865,7 +867,8 @@ export async function compileAssembly(input: unknown, opts: AssemblyCompileOptio
       ...(responseTrack ? { responseTrack: responseTrack.byInstance } : {}),
       solveRequirements: interpreted.interpretation.solveRequirements,
       resultInputs: declarations.byInstance,
-      subframe: opts.subframe
+      subframe: opts.subframe,
+      displayReferenceInstances: opts.displayReferenceInstances
     },
     side
   )

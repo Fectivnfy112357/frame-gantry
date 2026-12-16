@@ -354,7 +354,15 @@ function exposureDomComposer(
       addPaint(paints, leaf, style, Number(style.opacity), clip)
     }
   }
-  function compose(receipt?: ThreeOpaqueExposureFrame) {
+  const overlayHidden = new Map<HTMLElement | SVGElement, { declaration: string; priority: string }>()
+  function restoreDisplay() {
+    for (const [element, { declaration, priority }] of overlayHidden) {
+      if (declaration) element.style.setProperty('display', declaration, priority)
+      else element.style.removeProperty('display')
+    }
+    overlayHidden.clear()
+  }
+  function compose(receipt?: ThreeOpaqueExposureFrame, overlay = false) {
     fillOverrides = undefined
     if (devicePixelRatio !== 1) refuse(stage, 'viewport pixel scale does not match the paint grid')
     const box = stage.getBoundingClientRect()
@@ -363,6 +371,7 @@ function exposureDomComposer(
     for (const element of [document.documentElement, document.body, root, stage]) {
       const css = getComputedStyle(element)
       wrapper(element, css)
+      if (overlay && color(element, css).a !== 0) refuse(element, 'display-reference page has an opaque ancestor')
       if (![css.overflowX, css.overflowY].every((axis) => axis === 'visible' || axis === 'hidden'))
         refuse(element, 'unverified viewport overflow')
       const ancestor = element.getBoundingClientRect()
@@ -378,7 +387,8 @@ function exposureDomComposer(
     )
       refuse(stage, 'untracked page paint')
     const stageStyle = getComputedStyle(stage)
-    if (color(stage, stageStyle).a !== 1) refuse(stage, 'stage background has no opaque support')
+    if (color(stage, stageStyle).a !== (overlay ? 0 : 1))
+      refuse(stage, overlay ? 'display-reference stage is not transparent' : 'stage background has no opaque support')
     const paints: Paint[] = []
     addPaint(paints, stage, stageStyle)
     const elements: Array<{ element: Element; style: CSSStyleDeclaration; z: number }> = []
@@ -420,7 +430,7 @@ function exposureDomComposer(
     }
     if (receipt && paints.filter((paint) => paint.gpu).length !== 1)
       refuse(receipt.canvas, 'opaque Three receipt does not have an owned visible canvas')
-    if (!paints.some((paint) => paint.a < 1 || paint.mask || paint.gpu)) {
+    if (!overlay && !paints.some((paint) => paint.a < 1 || paint.mask || paint.gpu)) {
       if (canvas) canvas.style.setProperty('display', 'none', 'important')
       return
     }
@@ -438,9 +448,10 @@ function exposureDomComposer(
       stage.appendChild(canvas)
     }
     canvas.style.setProperty('display', 'block', 'important')
-    const context = canvas.getContext('2d', { alpha: false })
+    const context = canvas.getContext('2d', { alpha: overlay })
     if (!context) refuse(stage, 'opaque output canvas is unavailable')
     const row = new Float64Array(width * 3)
+    const alpha = overlay ? new Float64Array(width) : undefined
     const image = context.createImageData(width, 1)
     const prepared = paints.map((p) => ({
       ...p,
@@ -450,6 +461,7 @@ function exposureDomComposer(
     const decodeByte = receipt ? Float64Array.from({ length: 256 }, (_, i) => decode(i / 255)) : undefined
     for (let y = 0; y < height; y++) {
       row.fill(0)
+      alpha?.fill(0)
       for (const p of prepared) {
         if (y < p.y0 || y >= p.y1) continue
         if (p.gpu && p.rgba) {
@@ -467,6 +479,7 @@ function exposureDomComposer(
         for (let x = p.x0; x < p.x1; x++) {
           const area = coverage ? coverage[(x - p.x0) * 4 + 3]! / 255 : 1
           const remain = 1 - area * p.a
+          if (alpha) alpha[x] = area * p.a + remain * alpha[x]!
           const i = x * 3
           row[i] = area * p.rgb[0]! + remain * row[i]!
           row[i + 1] = area * p.rgb[1]! + remain * row[i + 1]!
@@ -474,28 +487,43 @@ function exposureDomComposer(
         }
       }
       for (let x = 0; x < width; x++) {
-        image.data[x * 4] = Math.round(255 * encode(row[x * 3]!))
-        image.data[x * 4 + 1] = Math.round(255 * encode(row[x * 3 + 1]!))
-        image.data[x * 4 + 2] = Math.round(255 * encode(row[x * 3 + 2]!))
-        image.data[x * 4 + 3] = 255
+        const a = alpha?.[x] ?? 1
+        const inv = a > 0 ? 1 / a : 0
+        image.data[x * 4] = Math.round(255 * encode(row[x * 3]! * inv))
+        image.data[x * 4 + 1] = Math.round(255 * encode(row[x * 3 + 1]! * inv))
+        image.data[x * 4 + 2] = Math.round(255 * encode(row[x * 3 + 2]! * inv))
+        image.data[x * 4 + 3] = Math.round(255 * a)
       }
       context.putImageData(image, 0, y)
     }
+    // Only the computed display surface may reach the transparent screenshot.
+    // Without muting the source DOM, semi-transparent glyphs would be painted twice.
+    if (overlay)
+      for (const { element } of elements) {
+        if (!(element instanceof HTMLElement || element instanceof SVGElement))
+          refuse(element, 'cannot isolate display-reference paint')
+        overlayHidden.set(element, {
+          declaration: element.style.getPropertyValue('display'),
+          priority: element.style.getPropertyPriority('display')
+        })
+        element.style.setProperty('display', 'none', 'important')
+      }
   }
 
-  return (receipt?: ThreeOpaqueExposureFrame) => {
+  const render = (receipt?: ThreeOpaqueExposureFrame, overlay = false) => {
     // HyperFrames hides its composition root while loading; qualification is
     // for the visible capture, without changing the capture host's visibility.
     const previous = root.style.getPropertyValue('visibility')
     const priority = root.style.getPropertyPriority('visibility')
     root.style.setProperty('visibility', 'visible', 'important')
     try {
-      compose(receipt)
+      compose(receipt, overlay)
     } finally {
       if (previous) root.style.setProperty('visibility', previous, priority)
       else root.style.removeProperty('visibility')
     }
   }
+  return Object.assign(render, { restoreDisplay })
 }
 
 /** Self-contained script; only actual shutter captures enable it. */

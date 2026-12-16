@@ -12,7 +12,8 @@ export function assertPageReady(log: string, logPath: string) {
       cause = payload
     }
     const code =
-      match[1] === 'draw' && cause?.code === 'E_EXPOSURE_LINEAR_COMPOSITION'
+      match[1] === 'draw' &&
+      (cause?.code === 'E_EXPOSURE_LINEAR_COMPOSITION' || cause?.code === 'E_EXPOSURE_DISPLAY_REFERENCE')
         ? cause.code
         : match[1] === 'mount'
           ? 'E_COMPONENT_MOUNT'

@@ -48,6 +48,7 @@ export interface ExposureSequenceInput {
   outDir: string
   /** 按绝对帧时（可为小数）渲一帧，产物写到 outPath */
   renderSample(time: number, outPath: string): Promise<void>
+  renderDisplayReference?(outputFrame: number, outPath: string): Promise<void>
 }
 
 export interface ExposureSequenceResult {
@@ -75,6 +76,20 @@ function accumulateSrgb8(out: Float64Array, rgba: Uint8Array, weight: number): v
     out[p + 1] = out[p + 1]! + SRGB8_TO_LINEAR[rgba[p + 1]!]! * a * weight
     out[p + 2] = out[p + 2]! + SRGB8_TO_LINEAR[rgba[p + 2]!]! * a * weight
     out[p + 3] = out[p + 3]! + a * weight
+  }
+}
+
+/** Display-referred source-over: one integer-time paint, never a shutter sample. */
+function compositeDisplayReference(out: Float64Array, rgba: Uint8Array): void {
+  assertExposureShape(out, rgba)
+  for (let p = 0; p < rgba.length; p += 4) {
+    const a = rgba[p + 3]! / 255
+    if (a === 0) continue
+    const remain = 1 - a
+    out[p] = SRGB8_TO_LINEAR[rgba[p]!]! * a + out[p]! * remain
+    out[p + 1] = SRGB8_TO_LINEAR[rgba[p + 1]!]! * a + out[p + 1]! * remain
+    out[p + 2] = SRGB8_TO_LINEAR[rgba[p + 2]!]! * a + out[p + 2]! * remain
+    out[p + 3] = a + out[p + 3]! * remain
   }
 }
 
@@ -169,6 +184,15 @@ export async function captureExposureFrameSequence(o: ExposureSequenceInput): Pr
         unlinkSync(samplePath)
       }
       if (!accumulator) throw new Error('E_EXPOSURE_EMPTY: capture produced no samples')
+      if (o.renderDisplayReference) {
+        const path = join(workDir, 'display-reference.png')
+        await o.renderDisplayReference(absolute, path)
+        const png = decodeRgba(path)
+        if (png.width !== o.width || png.height !== o.height)
+          throw new Error('E_EXPOSURE_SHAPE: display-reference frame does not match output dimensions')
+        compositeDisplayReference(accumulator, png.rgba)
+        unlinkSync(path)
+      }
       encodeRgba(
         join(o.outDir, 'frame_' + String(i + 1).padStart(6, '0') + '.png'),
         o.width,

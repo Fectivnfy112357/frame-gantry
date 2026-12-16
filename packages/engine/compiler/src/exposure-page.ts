@@ -9,10 +9,12 @@
  * 不是对外契约。没有声明（`subframe` 关）时一个文件都不多产。
  */
 import { readFileSync } from 'node:fs'
+const overlays = new WeakMap<object, string>()
 const templates = new WeakMap<object, string>()
 const EXPOSURE_PAGE_PROP = 'exposurePage'
 
-export function attachExposurePage(artifact: object, file: string): void {
+export function attachExposurePage(artifact: object, file: string, overlay?: string): void {
+  if (overlay !== undefined) overlays.set(artifact, overlay)
   templates.set(artifact, readFileSync(file, 'utf8'))
   Object.defineProperty(artifact, EXPOSURE_PAGE_PROP, {
     value: file,
@@ -22,10 +24,14 @@ export function attachExposurePage(artifact: object, file: string): void {
   })
 }
 
-export function readExposurePage(artifact: object, time?: number): string | undefined {
+export function hasDisplayReferencePage(artifact: object): boolean {
+  return overlays.has(artifact)
+}
+
+export function readExposurePage(artifact: object, time?: number, displayReference = false): string | undefined {
   if (time !== undefined) {
     if (!Number.isFinite(time) || time < 0) throw new Error('E_EXPOSURE_FRAME')
-    const source = templates.get(artifact)
+    const source = (displayReference ? overlays : templates).get(artifact)
     const marker = '/*FG_EXPOSURE_TIME*/'
     if (!source || source.split(marker).length !== 2) throw new Error('E_EXPOSURE_TEMPLATE')
     // HyperFrames 将起止秒量化到整数帧。所有 seek（包括首次 ready）都必须使用同一个精确姿态。

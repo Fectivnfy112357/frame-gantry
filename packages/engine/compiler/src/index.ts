@@ -75,7 +75,7 @@ export {
 export type { ExposureCapturePlan, ExposureRequest, ExposureSample, ResolvedWindow, ShotBounds } from './exposure.ts'
 // 颜色空间的唯一产源（compiler/src/color/v1.ts）：曝光累加用同一对编解码，不另写一份 gamma。
 export { decodeSrgbV1, encodeSrgbV1, encodeSrgb8V1 } from './color/v1.ts'
-export { attachExposurePage, readExposurePage } from './exposure-page.ts'
+export { attachExposurePage, readExposurePage, hasDisplayReferencePage } from './exposure-page.ts'
 export { lintSource, lintThemeSources, isRegisteredFinding } from './lint-theme.ts'
 export type { LintThemeSource } from './lint-theme.ts'
 export type { LintThemeFinding } from './lint-theme-types.ts'
@@ -164,6 +164,7 @@ export interface CompileOptions {
    * 缺省 false = 不产该页，整片页与既有产物逐位不变。
    */
   subframe?: boolean
+  displayReferenceInstances?: readonly string[]
 }
 
 /** 收集实例 slots 里的声明文本（深度有限，避免把整棵数据当文本）。 */
@@ -763,12 +764,47 @@ export async function compilePlan(
     })
   }
 
+  const displayReference = opts.displayReferenceInstances ?? []
+  const displayPaths = new Set(displayReference)
+  if (
+    displayReference.length &&
+    (!opts.subframe ||
+      displayPaths.size !== displayReference.length ||
+      displayReference.some(
+        (path) => !hostInstances.some((i) => i.instancePath === path && i.hostLayer === 'dom' && i.modality === 'dom')
+      ))
+  )
+    throw new Error('E_EXPOSURE_DISPLAY_REFERENCE: requires subframe and unique DOM instance paths')
+  if (
+    displayPaths.size &&
+    hostInstances.some((i) =>
+      Object.values(i.resultRefs ?? {}).some(
+        (ref) => displayPaths.has(ref.instancePath) !== displayPaths.has(i.instancePath)
+      )
+    )
+  )
+    throw new Error(
+      'E_EXPOSURE_DISPLAY_REFERENCE: scene and display-reference instances cannot share result references'
+    )
+  if (displayReference.length && gradeChain.layers.length)
+    throw new Error('E_EXPOSURE_LAYER_ORDER: display reference does not make separately graded scene layers composable')
+
   // 子帧页只在编译选项显式要求时多产一份（内部运动模糊链）；整片页不受影响。
   if (opts.subframe === true) {
     mkdirSync(join(workDir, 'capture-pages'), { recursive: true })
     const exposureFile = join(workDir, 'capture-pages/index.exposure.html')
-    writeFileSync(exposureFile, renderHostHtml({ ...hostInput, subframe: true, captureSubdir: true }))
-    attachExposurePage(artifact, exposureFile)
+    const exposureInput = { ...hostInput, subframe: true, captureSubdir: true }
+    writeFileSync(
+      exposureFile,
+      renderHostHtml({
+        ...exposureInput,
+        ...(displayPaths.size ? { exposureDisplayPaths: displayPaths } : {})
+      })
+    )
+    const overlay = displayPaths.size
+      ? renderHostHtml({ ...exposureInput, exposureDisplayPaths: displayPaths, exposureOverlay: true })
+      : undefined
+    attachExposurePage(artifact, exposureFile, overlay)
   }
 
   return artifact

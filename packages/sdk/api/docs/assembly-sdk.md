@@ -178,6 +178,12 @@ opts.dom.vectorLayer({
 
 Pixi 使用 `await opts.pixi.vectorLayer(spec)`，three 使用 `await opts.vectorLayer(spec)`。DOM 按容器等比居中，Pixi 的位置是左上角，three 的位置是平面中心。三种入口都支持多轮廓 path、arc、命名面板间的 route、沿弧长的 marker 和 particles。可用 `clip: [x,y,w,h]` 裁剪，或用 `mask` 声明另一组原子，以其合成 alpha 作用于本层。遮罩和内容共享粒子预算。时钟由宿主根据实例起点和帧率提供，跳帧时重新计算。三维体积与遮挡仅支持显式世界盒。
 
+## 曝光后叠字幕和界面
+
+需要让字幕避开快门曝光时，在 `compileAssembly` 选项传 `subframe: true` 和 `displayReferenceInstances: ['caption']`，其中 `caption` 是装配中明确存在的 DOM 实例路径。再通过 `renderArtifact(artifact, plan, { ...captureOptions, exposure })` 执行快门采样并读取 `finalFrames`。这是 SDK 编译选项，不是装配 JSON 字段；没有启用曝光时绘制方式保持不变。
+
+显示参考只取输出帧自己的时刻，不参与场景遮挡或场景调色。建议字幕用 `authoring.solve.typography` 与 `dom.vectorLayer` 输出已有的字体轮廓。不支持普通 HTML 文本和未经验证的复杂覆盖效果。不存在、重复、非 DOM 的路径，跨组结果引用和字幕写场景铺底会报告 `E_EXPOSURE_DISPLAY_REFERENCE`；依赖分别捕获的层组 LUT 与曝光混用仍按 `E_EXPOSURE_LAYER_ORDER` 拒绝。
+
 ## 读取输出
 
 `renderArtifact` 返回的 `first.frames` 是原始捕获，`finalFrames.dir` 是最终序列目录。CLI 使用 `render --assembly ... --json` 返回的 `framesDir`。不要拼接固定的合成目录名。层组 LUT 只修改指定层的 RGB，按宿主顺序合成后再应用全片 LUT。涉及 DOM 或 Pixi 的层组及全片 LUT 必须声明 `includesDisplayReference: true`。捕获成功仍返回 12。
