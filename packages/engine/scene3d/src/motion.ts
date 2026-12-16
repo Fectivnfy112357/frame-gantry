@@ -136,9 +136,16 @@ export function waterTrack(
       b = points[right]!
     const start = secondsAtKeys[right - 1]!,
       span = secondsAtKeys[right]! - start
-    if (!(span > 0)) throw new Error('E_TRAJECTORY_TIME: adjacent keys lose precision')
+    // The upper bound skips an entire run of identical second keys. Interior
+    // seconds still have a segment, but the aliased seam has no unique position.
+    if (!(span > 0) || (seconds === start && secondsAtKeys[right - 2] === start))
+      throw new Error('E_TRAJECTORY_TIME: adjacent keys lose precision')
     const velocity = a.position.map((value, i) => (b.position[i]! - value) / span) as Vec3
-    return { position: at(seconds * fps), velocity }
+    const position =
+      seconds === start
+        ? ([...a.position] as Vec3)
+        : interpolateMotionPoint(a.position, b.position, (seconds - start) / span)
+    return { position, velocity }
   }
   function relativeVelocity(position: Vec3, subjectVelocity: Vec3): Vec3 {
     if (!motion) return [...subjectVelocity]

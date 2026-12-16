@@ -108,3 +108,81 @@ test('关节依赖可先引用后声明，循环与缺失必须拒绝', () => {
     /E_POSE_INPUT/
   )
 })
+
+test('秒轨迹折点精确落在共享节点，速度采用右侧生效段', () => {
+  const fps = 49
+  const seam = 1 / fps
+  const path = waterTrack(
+    'actor',
+    'body',
+    'floor',
+    [
+      { frame: 0, position: [0, 1, 0] },
+      { frame: 1, position: [8, 1, 0] },
+      { frame: 2, position: [8, 1, 4] }
+    ],
+    0,
+    fps
+  )
+  assert.ok(seam * fps < 1, 'a round trip through frame space would use the incoming segment')
+  const sample = rootSampleAt('actor', seam, path.trajectoryAt, [0, 0, 0, 1])
+  assert.deepEqual(sample.position, path.at(1))
+  assert.deepEqual(sample.worldVelocity.slice(0, 2), [0, 0])
+  assert.ok(Math.abs(sample.worldVelocity[2] - 4 * fps) < 1e-12)
+  assert.deepEqual(path.trajectoryAt(seam / 2).position, [4, 1, 0])
+  const interior = path.trajectoryAt(1.5 / fps).position
+  assert.deepEqual(interior.slice(0, 2), [8, 1])
+  assert.ok(Math.abs(interior[2] - 2) < 1e-14)
+  assert.throws(() => path.trajectoryAt(2 / fps), /E_TRAJECTORY_TIME/)
+})
+
+test('折点秒碰撞时不把多个不同节点猜成单个右侧位置', () => {
+  const first = 9007199254740943
+  const fps = 3
+  const path = waterTrack(
+    'actor',
+    'body',
+    'floor',
+    [
+      { frame: first, position: [0, 1, 0] },
+      { frame: first + 1, position: [1, 1, 0] },
+      { frame: first + 2, position: [1, 1, 1] },
+      { frame: first + 4, position: [1, 1, 2] }
+    ],
+    0,
+    fps
+  )
+  assert.equal(first / fps, (first + 1) / fps)
+  assert.deepEqual(path.at(first + 1), [1, 1, 0])
+  assert.throws(() => path.trajectoryAt(first / fps), /E_TRAJECTORY_TIME: adjacent keys lose precision/)
+})
+
+test('同一输出帧内分段线性轨迹的入水和离水都有精确源时间', () => {
+  const fps = 24
+  const path = waterTrack(
+    'actor',
+    'body',
+    'floor',
+    [
+      { frame: 0, position: [0, 1, 0] },
+      { frame: 0.25, position: [0.25, -1, 0] },
+      { frame: 0.75, position: [0.75, 1, 0] },
+      { frame: 1, position: [1, 1, 0] }
+    ],
+    0,
+    fps
+  )
+  const [enter, exit] = path.eventsIn(0, 1 / fps)
+  assert.ok(enter && exit)
+  assert.deepEqual([enter.kind, exit.kind, enter.crossingIndex, exit.crossingIndex], ['enter', 'exit', 0, 0])
+  assert.deepEqual([enter.seconds, exit.seconds], [0.125 / fps, 0.5 / fps])
+  assert.deepEqual(
+    [enter.worldPoint, exit.worldPoint],
+    [
+      [0.125, 0, 0],
+      [0.5, 0, 0]
+    ]
+  )
+  assert.deepEqual(path.eventsIn(0, exit.seconds), [enter])
+  assert.deepEqual(path.eventsIn(exit.seconds, 1 / fps), [exit])
+})
