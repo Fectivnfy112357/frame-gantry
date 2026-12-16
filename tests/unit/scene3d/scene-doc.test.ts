@@ -4,6 +4,7 @@ import * as THREE_CORE from 'three'
 import {
   beamPose,
   routeSamples,
+  raySurface,
   waterTrack,
   dropletAt,
   createModelDoc,
@@ -138,6 +139,43 @@ test('UT-SCENE-02 地形与物理同源：网格顶点就取 heights 里的那�
   // 两次构造同摘要：地形与实体都按确定规则生成
   const again = sceneApi.build(doc, { models: { rock: ROCK } })
   assert.equal(built.digest, again.digest, 'two builds of the same scene must produce the same digest')
+})
+
+test('地形射线按实际绘制三角形取有界支撑，不夹取场边缘', () => {
+  const terrain = sceneApi.build(
+    sceneDoc({
+      terrain: {
+        size: [8, 8],
+        segments: 8,
+        heightScale: 2,
+        seed: 17,
+        colorBand: { low: 'color.surface', mid: 'color.muted', high: 'color.text' }
+      },
+      entities: []
+    })
+  ).terrain!
+  const mesh = terrain.mesh
+  mesh.updateMatrixWorld(true)
+  const [a, b, c, d] = [40, 41, 49, 50].map((i) => terrain.heights[i]!)
+  const triangle = (2 * a! + b! + c!) / 4
+  const bilinear = (9 * a! + 3 * b! + 3 * c! + d!) / 16
+  const probe = (x: number) => raySurface(THREE_CORE, 'terrain', mesh, [x, 5, 0.25], [0, -1, 0], 10)
+  const [hit] = probe(0.25)
+  assert.ok(hit)
+  assert.ok(Math.abs(hit.worldPoint[1] - triangle) < 1e-12)
+  assert.ok(Math.abs(hit.distance - (5 - triangle)) < 1e-12)
+  assert.ok(Math.abs(terrain.heightAt(0.25, 0.25) - bilinear) < 1e-12)
+  assert.notEqual(triangle, bilinear)
+  assert.deepEqual(probe(5), [])
+  assert.ok(terrain.heightAt(5, 0.25) !== 0, '标量场保留域外夹取，不能代做支撑查询')
+  mesh.geometry.setDrawRange(0, hit.faceId * 3)
+  assert.deepEqual(probe(0.25), [], '移除原三角形后原地不再有支撑')
+  mesh.geometry.setDrawRange(0, Infinity)
+  assert.equal(probe(0.25)[0]!.faceId, hit.faceId)
+  mesh.position.x = 8
+  mesh.updateMatrixWorld(true)
+  assert.deepEqual(probe(0.25), [])
+  assert.equal(probe(8.25)[0]!.faceId, hit.faceId, '平移后读取同一局部三角形')
 })
 
 test('UT-SCENE-03 水面相位按项目时钟求值：不累加、与帧率和调用顺序无关', () => {

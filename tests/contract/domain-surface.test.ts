@@ -87,3 +87,84 @@ test('接触点使用同一个线段内根，不能从已舍入的绝对帧倒�
   assert.deepEqual(track.eventsIn(frame, events[1]!.seconds), [events[0]])
   assert.deepEqual(track.eventsIn(events[1]!.seconds, frame + 4), [events[1]])
 })
+
+test('静态三角网格按有效分组及绘制范围取世界米，保留稀疏层和原面号', () => {
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute(
+    'position',
+    new THREE.Float32BufferAttribute(
+      [2, 3, 4, 8].flatMap((y) => [-1, y, -1, 0, y, 1, 1, y, -1]),
+      3
+    )
+  )
+  geometry.setIndex([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])
+  geometry.computeVertexNormals()
+  geometry.addGroup(0, 3, 0)
+  geometry.addGroup(6, 3, 0)
+  geometry.addGroup(9, 3, 1)
+  const materials = [
+    new THREE.MeshBasicMaterial({ side: THREE.BackSide }),
+    new THREE.MeshBasicMaterial({ visible: false })
+  ]
+  const mesh = new THREE.Mesh(geometry, materials)
+  mesh.scale.set(-2, 2, 3)
+  mesh.position.y = 1
+  mesh.updateMatrixWorld()
+  try {
+    const probe = () => raySurface(THREE, 'deck', mesh, [0, 10, 0], [0, -1, 0], 6)
+    assert.deepEqual(
+      probe().map((h) => [h.faceId, h.worldPoint[1], h.distance, h.worldNormal[1]]),
+      [
+        [2, 9, 1, 1],
+        [0, 5, 5, 1]
+      ]
+    )
+    assert.deepEqual(raySurface(THREE, 'deck', mesh, [0, 10, 0], [0, -1, 0], 0.5), [])
+    const indexBefore = [...geometry.index!.array]
+    geometry.setDrawRange(3, 6)
+    assert.deepEqual(
+      probe().map((h) => h.faceId),
+      [2]
+    )
+    geometry.clearGroups()
+    assert.deepEqual(probe(), [], '多材质没有分组，不存在绘制三角形')
+    geometry.addGroup(3, 3, 0)
+    assert.deepEqual(
+      probe().map((h) => h.faceId),
+      [1]
+    )
+    assert.deepEqual([...geometry.index!.array], indexBefore, '查询不能重排绘制索引')
+  } finally {
+    geometry.dispose()
+    materials.forEach((material) => material.dispose())
+  }
+})
+
+test('查询只使用已提交的世界仿射矩阵，并对顶点版本改变重新计算局部范围', () => {
+  const geometry = new THREE.PlaneGeometry(2, 2)
+  const mesh = new THREE.Mesh(geometry)
+  mesh.matrixWorld.set(1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0.5, 0, 0, 0, 0, 1)
+  const origin: [number, number, number] = [1.91, 0.95, 5]
+  const direction: [number, number, number] = [0, 0, -1]
+  function probe(from = origin) {
+    return raySurface(THREE, 'panel', mesh, from, direction, 5)
+  }
+  try {
+    // Local [0.96, 0.95, 0] is valid even though the sheared point exceeds
+    // the radius from scaling the source sphere by just the longest column.
+    const first = probe()
+    assert.equal(first.length, 1)
+    assert.equal(first[0]!.distance, 5)
+    assert.ok(Math.abs(first[0]!.worldPoint[0] - 1.91) < 1e-12)
+    const position = geometry.attributes.position!
+    for (let i = 0; i < position.count; i++) position.setX(i, position.getX(i) + 10)
+    position.needsUpdate = true
+    assert.deepEqual(probe(), [])
+    assert.equal(probe([11.91, 0.95, 5]).length, 1)
+    mesh.matrixWorld.elements[3] = 1
+    assert.throws(() => probe(), /E_SURFACE_RAY/)
+  } finally {
+    geometry.dispose()
+    mesh.material.dispose()
+  }
+})
