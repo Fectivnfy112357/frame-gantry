@@ -2,8 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
 import { createDomainMount } from '../../../packages/engine/compiler/src/domain-mount.ts'
-import type { ResolvedDomainNode } from '../../../packages/engine/authoring/src/levels.ts'
+import { replayDomainCheckpoint, type ResolvedDomainNode } from '../../../packages/engine/authoring/src/levels.ts'
 import { deriveInstanceSeed } from '../../../packages/engine/registry/src/seed.ts'
+import { advanceVehicleMotion, initialVehicleMotion } from '../../../packages/engine/scene3d/src/motion/vehicle-step.ts'
 import {
   SceneDocError,
   bakeGame,
@@ -645,4 +646,86 @@ test('地形尺寸、配色和输出帧率更新只重算真实车辆读取的�
   } finally {
     await Promise.all([warm.mount.dispose(), resizedCold.mount.dispose(), fpsCold.mount.dispose()])
   }
+})
+
+test('车辆步进不能把不有限的地面求值写进渲染表', () => {
+  const spec = specOf(gameDoc({ inputs: [{ frame: 0, action: 'throttle', value: 1 }] }))
+  let calls = 0
+  assert.throws(() => bake(spec, { durationFrames: 4, heightAt: () => (++calls > 12 ? NaN : 0) }), {
+    code: 'E_GAME_STEP_STATE'
+  })
+})
+
+test('固定步状态拆分保留已有生产路径的完整表字节', () => {
+  const spec = specOf(
+    gameDoc({
+      vehicle: vehicle({ drag: 0.18, grip: 0.63, start: { position: [0, 0.45, 0], heading: 7 } }),
+      camera: { mode: 'chase', distance: 7, height: 3, lookAhead: 4, damping: 0.36 },
+      inputs: [
+        { frame: 0, action: 'throttle', value: 0.85 },
+        { frame: 0, action: 'camera', value: 1 },
+        { frame: 8, action: 'steer', value: 0.46 },
+        { frame: 15, action: 'nitro', value: 1 },
+        { frame: 31, action: 'steer', value: -0.4 },
+        { frame: 39, action: 'brake', value: 0.6 },
+        { frame: 44, action: 'nitro', value: 0 }
+      ]
+    })
+  )
+  const heightAt = (x: number, z: number) => x * 0.08 + Math.sin(z / 3) * 0.16
+  const digests = [24, 60].map((fps) => bake(spec, { fps, durationFrames: 64, heightAt }).digest)
+  // Measured first on the untouched renderer so extraction cannot silently change the trajectory.
+  assert.deepEqual(digests, ['588b4703', 'a0095f17'])
+})
+
+test('车辆单步从独立保存的前态恢复，失败不发布状态，分叉不回写前缀', () => {
+  const spec = specOf(gameDoc({ vehicle: vehicle({ drag: 0.15, grip: 0.56 }) }))
+  const initial = Object.freeze(initialVehicleMotion(spec.vehicle))
+  const model = {
+    vehicle: spec.vehicle,
+    dt: 1 / 24,
+    ground: (x: number, z: number) => x / 30 + Math.sin(z / 3) / 9,
+    collisionCircles: [{ x: 0.2, z: 4, radius: 1.1 }]
+  }
+  const adopted = (index: number) => ({
+    throttle: 0.75,
+    brake: index > 40 ? 0.7 : 0,
+    steer: index > 15 ? 0.23 : -0.12,
+    nitro: index > 12 && index < 29 ? 1 : 0
+  })
+  const history = [initial]
+  for (let i = 0; i < 52; i++) history.push(Object.freeze(advanceVehicleMotion(history[i]!, adopted(i), model)))
+  const boundary = 28
+  const value = JSON.stringify(history[boundary])
+  const branch = Object.freeze(JSON.parse(value)) as typeof initial
+  assert.throws(() => advanceVehicleMotion(branch, adopted(boundary), { ...model, ground: () => NaN }), {
+    code: 'E_GAME_STEP_STATE'
+  })
+  assert.equal(JSON.stringify(branch), value)
+  assert.equal(JSON.stringify(history[boundary]), value)
+  const version = 'demo-owned-motion-inputs'
+  const checkpoints = [{ version, step: boundary, state: branch }]
+  const serializedBytes = new TextEncoder().encode(JSON.stringify(checkpoints)).length
+  const replay = {
+    version,
+    initial,
+    checkpoints,
+    maxCheckpointBytes: serializedBytes,
+    maxReplaySteps: 52 - boundary,
+    budgetMs: 2000,
+    step: (state: typeof initial, i: number) => advanceVehicleMotion(state, adopted(i), model)
+  }
+  for (let target = boundary; target <= 52; target++) {
+    const restored = replayDomainCheckpoint({ ...replay, targetStep: target })
+    assert.deepEqual(restored.value, history[target])
+    assert.equal(restored.record.replaySteps, target - boundary)
+    assert.equal(restored.record.checkpointBytes, serializedBytes)
+  }
+  assert.throws(
+    () => replayDomainCheckpoint({ ...replay, version: 'changed-inputs', targetStep: 52 }),
+    /E_DOMAIN_CHECKPOINT_STEPS/
+  )
+  const alternate = advanceVehicleMotion(JSON.parse(value), { ...adopted(boundary), steer: -1 }, model)
+  assert.notDeepEqual(alternate, history[boundary + 1])
+  assert.equal(JSON.stringify(history[boundary]), value)
 })
