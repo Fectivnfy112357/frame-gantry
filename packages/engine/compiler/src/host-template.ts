@@ -478,7 +478,7 @@ function bootstrap(
     '      environment: function (url) { return o.threeApi.setEnvironment(url) },',
     // 模型描述构造器（宿主以 ctx 注入，组件不 import 能力包）
     // 实例级绑定：token 解析走该实例的 guard（未声明 token 会被记成越权读，而不是静默取到值）
-    '      scene3d: SCENE3D && typeof SCENE3D.bind === "function" ? SCENE3D.bind(o.theme, { readView:function(){return o.threeApi.camera}, onDegraded: authoringNote, planarReflection:o.threeApi.planarReflection, shader:function(spec){ return o.threeApi.shader(spec,o.theme) } }) : SCENE3D',
+    '      scene3d: SCENE3D && typeof SCENE3D.bind === "function" ? SCENE3D.bind(o.theme, { readView:function(){return o.threeApi.camera}, readScene:function(){return o.threeApi.scene}, onDegraded: authoringNote, planarReflection:o.threeApi.planarReflection, shader:function(spec){ return o.threeApi.shader(spec,o.theme) } }) : SCENE3D',
     '    }',
     '  }',
     // pixi 通道的受控入口：应用 / 舞台 / 受控滤镜 / 色值 / 受控纹理源。组件不自建画布、不 new 应用。
