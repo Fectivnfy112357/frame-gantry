@@ -49,10 +49,10 @@ import {
   layerSequenceState
 } from './layers.ts'
 import type { LayerAlphaProof, LayerCapturePlan } from './layers.ts'
-import { captureExposureFrameSequence } from './exposure-capture.ts'
+import { captureExposureFrameSequence, exposureShot } from './exposure-capture.ts'
 import type { ExposureSequenceResult } from './exposure-capture.ts'
 import { assertCaptureOptions, buildHyperframesArgv } from './argv.ts'
-import { hasDisplayReferencePage, readExposurePage } from '@framegantry/compiler'
+import { exposureCapturePlan, hasDisplayReferencePage, readExposurePage } from '@framegantry/compiler'
 import type { CaptureLayerId } from '@framegantry/schema/internal/layers'
 
 export interface SegmentRenderOptions {
@@ -88,7 +88,7 @@ export interface SegmentRenderOptions {
    * 曝光采样：给了才跑（缺省 = 一次都不跑）。子帧页由编译器产出
    * （`index.exposure.html`，绑在产物上，不序列化）。
    *
-   * 约束：只支持整段/单段和已合成的页面（不接受先平均各层、再叠回的捕获）；
+   * 约束：只支持已合成的页面（不接受先平均各层、再叠回的捕获）；技术分段不裁快门。
    * 采样数与快门由调用方给（本包不造默认值），未授权时计划解算直接拒绝。
    */
   exposure?: {
@@ -770,6 +770,167 @@ async function renderExposureWindow(
   })
 }
 
+/** Execution partitions select outputs, never the coverage of an optical shutter. */
+function assertExposurePartitions(plan: RenderPlan, segments: readonly SegmentPlanEntry[]): void {
+  const ids = new Set<number>()
+  let next = segments[0]?.start
+  for (const part of segments) {
+    if (
+      !Number.isSafeInteger(part.index) ||
+      part.index < 0 ||
+      ids.has(part.index) ||
+      !Number.isSafeInteger(part.start) ||
+      part.start < 0 ||
+      part.start !== next ||
+      !Number.isSafeInteger(part.end) ||
+      part.end < part.start ||
+      part.end >= plan.durationFrames ||
+      part.frames !== part.end - part.start + 1
+    )
+      throw new Error('E_EXPOSURE_PARTITION: expected contiguous, distinct, bounded output segments')
+    ids.add(part.index)
+    next = part.end + 1
+  }
+}
+
+type ShutterReceipt = { version: 1; request: string; pngDigest: string }
+
+function verifiedShutterFrames(dir: string, request: string, width: number, height: number, count: number) {
+  const meta = join(dir, 'shutter.meta.json')
+  if (!existsSync(meta)) return undefined
+  let body: Partial<ShutterReceipt> | null
+  try {
+    body = JSON.parse(readFileSync(meta, 'utf8')) as Partial<ShutterReceipt> | null
+  } catch (error) {
+    if (error instanceof SyntaxError) return undefined
+    throw error
+  }
+  if (body?.version !== 1 || body.request !== request) return undefined
+  try {
+    const frames = scanFrames(dir)
+    const hashes = frames.frameFileSha256
+    return hashes?.length === count &&
+      frames.naming.first === 1 &&
+      frames.naming.last === count &&
+      frames.sizes.every((size) => size.width === width && size.height === height) &&
+      digestOf(hashes) === body.pngDigest
+      ? hashes
+      : undefined
+  } catch (error) {
+    if (error instanceof Error && /^E_PNG_(HEADER|TRUNCATED)/.test(error.message)) return undefined
+    throw error
+  }
+}
+
+async function renderSegmentedExposure(
+  artifact: BuildArtifact,
+  plan: RenderPlan,
+  opts: CaptureTask,
+  exposure: NonNullable<SegmentRenderOptions['exposure']>,
+  page: string,
+  raw: SegmentRenderOutput,
+  credentialDigest: string
+): Promise<SegmentRenderOutput> {
+  const { compositionWidth: width, compositionHeight: height } = plan
+  const cuts = plan.cuts.filter((cut) => cut.kind === 'hard').map((cut) => cut.frame)
+  const identity = digestOf({
+    version: 1,
+    credentialDigest,
+    plan: fingerprintPlanDigest(plan),
+    // Read sealed in-memory template content, not a caller-supplied HTML path.
+    page: readExposurePage(artifact, 0),
+    displayReference: hasDisplayReferencePage(artifact) ? readExposurePage(artifact, 0, true) : null,
+    settings: exposure,
+    workers: opts.workers,
+    envDrift: opts.envDrift,
+    captureBackend: opts.captureBackend ?? 'alpha',
+    hostVersion: HF_EXPECTED_VERSION
+  })
+  const covered = raw.segments.map((segment) => ({
+    segment,
+    plans: Array.from({ length: segment.frames }, (_, i) => {
+      const frame = segment.startFrame + i
+      return exposureCapturePlan(
+        { frame, fps: plan.fps, shutter: exposure.shutter, shot: exposureShot(exposure.shot, frame, cuts) },
+        exposure.samples,
+        exposure.authorized
+      )
+    })
+  }))
+  const output: SegmentRunOutcome[] = []
+  for (const { segment, plans } of covered) {
+    const request = digestOf({
+      identity,
+      from: segment.startFrame,
+      to: segment.endFrame,
+      env: segment.env
+    })
+    const dir = join(segment.dir, 'shutter-' + request)
+    let hashes =
+      opts.resume && segment.reused ? verifiedShutterFrames(dir, request, width, height, segment.frames) : undefined
+    const reused = hashes !== undefined
+    if (!hashes) {
+      // The normal segment retains its own receipt and source frames. Publish a
+      // prevalidated shutter segment only after all its samples and frames succeed.
+      if (existsSync(dir)) {
+        const retired = join(mkdtempSync(join(segment.dir, '.shutter-replaced-')), 'shutter')
+        renameSync(dir, retired)
+        rmSync(join(retired, 'shutter.meta.json'), { force: true })
+        clearSegmentFrames(retired)
+      }
+      const pending = mkdtempSync(join(segment.dir, '.shutter-working-'))
+      try {
+        const run = await renderExposureWindow(artifact, plan, opts, exposure, page, pending, {
+          start: segment.startFrame,
+          frames: segment.frames
+        })
+        if (digestOf(run.plans) !== digestOf(plans)) throw new Error('E_EXPOSURE_SEGMENT_OUTPUT: ' + segment.index)
+        const frames = scanFrames(pending)
+        hashes = frames.frameFileSha256
+        if (
+          hashes?.length !== segment.frames ||
+          frames.naming.first !== 1 ||
+          frames.naming.last !== segment.frames ||
+          frames.sizes.some((size) => size.width !== width || size.height !== height)
+        )
+          throw new Error('E_EXPOSURE_SEGMENT_OUTPUT: ' + segment.index)
+        const receipt: ShutterReceipt = { version: 1, request, pngDigest: digestOf(hashes) }
+        writeFileSync(join(pending, 'shutter.meta.json'), JSON.stringify(receipt) + '\n', { flag: 'wx' })
+        renameSync(pending, dir)
+      } catch (error) {
+        // Keep the diagnostic logs, but never leave a ready marker or playable partial segment.
+        if (existsSync(pending)) {
+          rmSync(join(pending, 'shutter.meta.json'), { force: true })
+          clearSegmentFrames(pending)
+        }
+        throw error
+      }
+    }
+    output.push({
+      ...segment,
+      reused,
+      dir,
+      firstSha256: hashes[0]!,
+      lastSha256: hashes[hashes.length - 1]!
+    })
+  }
+
+  const dir = mkdtempSync(join(opts.outDir, 'exposure-'))
+  let frames = 0
+  try {
+    for (const segment of output) {
+      for (let frame = 1; frame <= segment.frames; frame++) {
+        frames++
+        linkOrCopy(join(segment.dir, 'frame_' + pad(frame) + '.png'), join(dir, 'frame_' + pad(frames) + '.png'))
+      }
+    }
+  } catch (error) {
+    rmSync(dir, { recursive: true, force: true })
+    throw error
+  }
+  return { ...raw, segments: output, exposure: { dir, frames, plans: covered.flatMap(({ plans }) => plans) } }
+}
+
 async function renderArtifactInner(
   artifact: BuildArtifact,
   plan: RenderPlan,
@@ -786,16 +947,14 @@ async function renderArtifactInner(
       throw new Error('E_LAYER_CAPTURE_OPAQUE: layered capture needs transparent surfaces (captureBackend alpha)')
     assertLayerEntries(layerPlan)
   }
-  // 曝光采样只做整段/单段。分段时「段边界」与「曝光窗」会互相牵连（裁窗只能按镜头语义），
-  // 这里不猜——明确拒绝，而不是悄悄按段起点重算窗口。
-
-  if (opts.exposure && (opts.segments?.length ?? 0) > 1)
-    throw new Error('E_EXPOSURE_SEGMENTED: exposure sampling is not defined for segmented renders; render one segment')
   if (opts.exposure && layerPlan)
     throw new Error(
       'E_EXPOSURE_LAYER_ORDER: cannot compose separately graded layers at each exposure instant before averaging; ' +
         'use the composed page without layer-specific grading, or render the graded layers without exposure'
     )
+  const exposurePage = opts.exposure ? readExposurePage(artifact) : undefined
+  if (opts.exposure && !exposurePage)
+    throw new Error('E_EXPOSURE_PAGE_UNBOUND: artifact carries no subframe page; recompile with subframe enabled')
   const framesDir = opts.framesDir ?? join(opts.outDir, 'frames')
   mkdirSync(framesDir, { recursive: true })
 
@@ -803,8 +962,15 @@ async function renderArtifactInner(
   assertCaptureArgv(artifact, opts.argv)
 
   const segments = opts.segments ?? []
-  if (segments.length > 1)
-    return renderSegmented(artifact, plan, opts, segments, framesDir, credential.digest, layerPlan)
+  if (segments.length > 1) {
+    if (opts.exposure) assertExposurePartitions(plan, segments)
+    const raw = await renderSegmented(artifact, plan, opts, segments, framesDir, credential.digest, layerPlan)
+    if (opts.exposure && exposurePage) {
+      assertCaptureComplete(raw.first)
+      return renderSegmentedExposure(artifact, plan, opts, opts.exposure, exposurePage, raw, credential.digest)
+    }
+    return raw
+  }
 
   const only = segments[0]
   const partial = only !== undefined && (only.start > 0 || only.end < plan.durationFrames - 1) ? only : undefined
@@ -848,9 +1014,6 @@ async function renderArtifactInner(
   // 采样页**只从本次产物读**（`readExposurePage`），不接受调用方传路径：传路径就可能拿上一轮的页
   // 渲这一轮的片子，而两条页的差异恰好只在绘制时间口径上，肉眼与凭据都看不出来。
   // --start/--end 只选单帧，精确采样时刻由编译器绑定的模板写入。
-  const exposurePage = opts.exposure ? readExposurePage(artifact) : undefined
-  if (opts.exposure && !exposurePage)
-    throw new Error('E_EXPOSURE_PAGE_UNBOUND: artifact carries no subframe page; recompile with subframe enabled')
   let exposureOutcome: ExposureSequenceResult | null = null
   if (opts.exposure && exposurePage && first.killed === null && first.exitCode === 0) {
     exposureOutcome = await renderExposureWindow(

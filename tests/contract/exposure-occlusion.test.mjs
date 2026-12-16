@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import test from 'node:test'
 import { buildHyperframesArgv, compileAssembly, loadTheme, renderArtifact } from '@framegantry/sdk'
 
-async function renderScene(mode = 'opaque', exposure = true) {
+async function renderScene(mode = 'opaque', exposure = true, partition) {
   const root = process.cwd()
   const toolchainRoot = process.env.FRAMEGANTRY_OCCLUSION_TOOLCHAIN ?? root
   mkdirSync('out', { recursive: true })
@@ -214,7 +214,14 @@ async function renderScene(mode = 'opaque', exposure = true) {
     theme.semantic['color.muted'] = '#000000;} canvas[data-instance="gpu"]{transform:scale(.5)} :root{--fixture:0'
   const scene = {
     assemblyVersion: 'qpa/1.1.0',
-    composition: { id: 'exposure-occlusion', width: 96, height: 64, durationFrames: 3, fps: 24, seed: 1 },
+    composition: {
+      id: 'exposure-occlusion',
+      width: 96,
+      height: 64,
+      durationFrames: partition ? 4 : 3,
+      fps: 24,
+      seed: 1
+    },
     theme: { base: themeId },
     components: [
       ...(subtitleMode && mode !== 'subtitle-base'
@@ -267,24 +274,31 @@ async function renderScene(mode = 'opaque', exposure = true) {
     theme,
     toolchainRoot
   })
-  const render = await renderArtifact(artifact, plan, {
-    root,
-    outDir,
-    framesDir,
-    workers: 1,
-    envDrift: false,
-    argv: buildHyperframesArgv({
-      compositionFile: artifact.entry,
-      outDir: framesDir,
-      fps: 24,
-      compositionWidth: 96,
-      compositionHeight: 64,
+  const runRender = (resume = false, override = null, runOptions = {}) =>
+    renderArtifact(artifact, plan, {
+      root,
+      outDir,
+      framesDir,
       workers: 1,
-      envDrift: false
-    }),
-    segments: [{ index: 0, start: 1, end: 1, frames: 1 }],
-    ...(exposure ? { exposure: { samples: 2, shutter: 1, authorized: true, shot: { start: 0, end: 3 } } } : {})
-  })
+      envDrift: false,
+      argv: buildHyperframesArgv({
+        compositionFile: artifact.entry,
+        outDir: framesDir,
+        fps: 24,
+        compositionWidth: 96,
+        compositionHeight: 64,
+        workers: 1,
+        envDrift: false
+      }),
+      segments: partition ?? [{ index: 0, start: 1, end: 1, frames: 1 }],
+      resume,
+      ...runOptions,
+      ...(exposure
+        ? { exposure: { samples: 2, shutter: 1, authorized: true, shot: { start: 0, end: 3 }, ...override } }
+        : {})
+    })
+  const render = await runRender()
+  if (partition) return { render, runRender }
   assert.equal(render.first.exitCode, 0)
   assert.equal(render.finalFrames.count, 1)
   if (exposure) assert.deepEqual(render.exposure?.plans[0]?.times, [0.75, 1.25])
@@ -334,6 +348,52 @@ async function renderScene(mode = 'opaque', exposure = true) {
   assert.equal(raw.stdout.length, 96 * 64 * 4)
   return (x, y = 32) => Array.from(raw.stdout.subarray((y * 96 + x) * 4, (y * 96 + x) * 4 + 4))
 }
+
+test('技术分段不改变整景快门，续渲只补没有完整曝光凭据的段', { timeout: 180000 }, async () => {
+  const whole = [{ index: 0, start: 0, end: 3, frames: 4 }]
+  const parts = [
+    { index: 0, start: 0, end: 1, frames: 2 },
+    { index: 1, start: 2, end: 3, frames: 2 }
+  ]
+  const split = await renderScene('opaque', true, parts)
+  const one = await renderScene('opaque', true, whole)
+  assert.equal(split.render.finalFrames.count, 4)
+  assert.deepEqual(split.render.exposure.plans, one.render.exposure.plans)
+  assert.deepEqual(split.render.exposure.plans[1].times, [0.75, 1.25])
+  assert.deepEqual(split.render.exposure.plans[2].times, [1.75, 2.25])
+  assert.deepEqual(split.render.finalFrames.frameFileSha256, one.render.finalFrames.frameFileSha256)
+  const [firstSegment, secondSegment] = split.render.segments
+  const firstFile = join(firstSegment.dir, 'frame_000002.png')
+  const secondFile = join(secondSegment.dir, 'frame_000001.png')
+  const sha = (file) => createHash('sha256').update(readFileSync(file)).digest('hex')
+  assert.equal(firstSegment.lastSha256, sha(firstFile))
+  assert.equal(secondSegment.firstSha256, sha(secondFile))
+  const firstStat = statSync(firstFile)
+  // Change only the completed exposure bytes, not the independently verified raw capture.
+  writeFileSync(secondFile, Buffer.from('corrupt shutter sample'))
+  await assert.rejects(
+    split.runRender(true, null, { totalTimeoutMs: 1 }),
+    (error) =>
+      error.code === 'E_ASSEMBLY_CAPTURE' &&
+      error.killed === 'total-timeout' &&
+      error.logPath?.includes('seg-0001/.shutter-working-')
+  )
+  assert.equal(existsSync(join(secondSegment.dir, 'shutter.meta.json')), false)
+  assert.equal(statSync(firstFile).mtimeMs, firstStat.mtimeMs)
+  const after = await split.runRender(true)
+  assert.deepEqual(
+    after.segments.filter((segment) => segment.reused).map((segment) => segment.index),
+    [0]
+  )
+  assert.equal(statSync(firstFile).mtimeMs, firstStat.mtimeMs)
+  assert.deepEqual(after.finalFrames.frameFileSha256, one.render.finalFrames.frameFileSha256)
+  const narrower = await split.runRender(true, { shutter: 0.5 })
+  assert.deepEqual(
+    narrower.segments.filter((segment) => segment.reused),
+    []
+  )
+  assert.deepEqual(narrower.exposure.plans[1].times, [0.875, 1.125])
+})
 
 test('整景真浏览器先计算每个子帧的遮挡，再在线性空间合成曝光', { timeout: 60000 }, async () => {
   const pixel = await renderScene()

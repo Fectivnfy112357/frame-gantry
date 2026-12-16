@@ -180,7 +180,7 @@ Pixi 使用 `await opts.pixi.vectorLayer(spec)`，three 使用 `await opts.vecto
 
 ## 曝光后叠字幕和界面
 
-需要让字幕避开快门曝光时，在 `compileAssembly` 选项传 `subframe: true` 和 `displayReferenceInstances: ['caption']`，其中 `caption` 是装配中明确存在的 DOM 实例路径。再通过 `renderArtifact(artifact, plan, { ...captureOptions, exposure })` 执行快门采样并读取 `finalFrames`。这是 SDK 编译选项，不是装配 JSON 字段；没有启用曝光时绘制方式保持不变。
+需要让字幕避开快门曝光时，在 `compileAssembly` 选项传 `subframe: true` 和 `displayReferenceInstances: ['caption']`，其中 `caption` 是装配中明确存在的 DOM 实例路径。再通过 `renderArtifact(artifact, plan, { ...captureOptions, exposure })` 执行快门采样并读取 `finalFrames`。这是 SDK 编译选项，不是装配 JSON 字段；没有启用曝光时绘制方式保持不变。 同一 `renderArtifact` 可同时指定连续的技术分段与曝光；`resume: true` 只复用原始捕获和曝光序列均已验证的完整段，技术分段不截断快门。
 
 显示参考只取输出帧自己的时刻，不参与场景遮挡或场景调色。建议字幕用 `authoring.solve.typography` 与 `dom.vectorLayer` 输出已有的字体轮廓。不支持普通 HTML 文本和未经验证的复杂覆盖效果。不存在、重复、非 DOM 的路径，跨组结果引用和字幕写场景铺底会报告 `E_EXPOSURE_DISPLAY_REFERENCE`；依赖分别捕获的层组 LUT 与曝光混用仍按 `E_EXPOSURE_LAYER_ORDER` 拒绝。
 
