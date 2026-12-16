@@ -1125,3 +1125,130 @@ test('新批次尚未轮到共同对象时，旧生产者也不能抢先发布',
     await scheduler.dispose()
   }
 })
+
+test('后批尚在准备无关节点时，保留前批同输入结果并复用资源', async () => {
+  const scheduler = createDomainScheduler()
+  const identity = { instancePath: 'shot', objectId: 'a', resultName: 'mesh' }
+  const value = { freed: false }
+  let finishA!: () => void
+  let finishB!: () => void
+  const gateA = new Promise<void>((resolve) => {
+    finishA = resolve
+  })
+  const gateB = new Promise<void>((resolve) => {
+    finishB = resolve
+  })
+  let builds = 0
+  const a: ResolvedDomainNode = {
+    identity,
+    inputVersion: 'A',
+    cache: inputContext,
+    window: { fromSeconds: 0, toSeconds: 1 },
+    control: [],
+    dependencies: [],
+    execution: {
+      level: 'L0',
+      prepare: async () => {
+        builds++
+        await gateA
+        return value
+      },
+      release: () => {
+        value.freed = true
+      }
+    }
+  }
+  try {
+    const first = scheduler.prepare([a])
+    const oldResult = first.catch((e: unknown) => e)
+    const newer = scheduler.prepare([
+      { ...a, identity: { ...identity, objectId: 'b' }, execution: { level: 'L0', prepare: () => gateB } },
+      a
+    ])
+    finishA()
+    await oldResult
+    finishB()
+    assert.equal((await newer).readPrepared(identity), value)
+    assert.equal(value.freed, false)
+    assert.equal(builds, 1)
+    assert.equal((await first).readPrepared(identity), value)
+  } finally {
+    finishA()
+    finishB()
+    await scheduler.dispose()
+  }
+})
+
+test('缺失或循环依赖的后批不抢占正在运行的合法批次', async () => {
+  const scheduler = createDomainScheduler()
+  const identity = { instancePath: 'shot', objectId: 'a', resultName: 'mesh' }
+  let finish!: () => void
+  const gate = new Promise<void>((resolve) => {
+    finish = resolve
+  })
+  const a: ResolvedDomainNode = {
+    identity,
+    inputVersion: 'A',
+    cache: inputContext,
+    window: { fromSeconds: 0, toSeconds: 1 },
+    control: [],
+    dependencies: [],
+    execution: {
+      level: 'L0',
+      prepare: async () => {
+        await gate
+        return 'valid'
+      }
+    }
+  }
+  try {
+    const first = scheduler.prepare([a])
+    void first.catch(() => {})
+    const b = { ...a, inputVersion: 'B' }
+    await assert.rejects(
+      scheduler.prepare([{ ...b, dependencies: [{ ...identity, objectId: 'missing' }] }]),
+      /E_DOMAIN_DEPENDENCY/
+    )
+    await assert.rejects(scheduler.prepare([{ ...b, dependencies: [identity] }]), /E_DOMAIN_DEPENDENCY/)
+    finish()
+    assert.equal((await first).readPrepared(identity), 'valid')
+  } finally {
+    finish()
+    await scheduler.dispose()
+  }
+})
+
+test('不同输入的生产者不能发布已释放的对象', async () => {
+  const scheduler = createDomainScheduler()
+  const identity = { instancePath: 'shot', objectId: 'a', resultName: 'mesh' }
+  const disposed = {}
+  let releases = 0
+  const node = (inputVersion: string, value: object): ResolvedDomainNode => ({
+    identity,
+    inputVersion,
+    cache: inputContext,
+    window: { fromSeconds: 0, toSeconds: 1 },
+    control: [],
+    dependencies: [],
+    execution: {
+      level: 'L0',
+      prepare: () => value,
+      release: () => {
+        if (value === disposed) releases++
+      }
+    }
+  })
+  try {
+    await scheduler.prepare([node('first', disposed)])
+    await scheduler.prepare([node('second', {})])
+    await scheduler.releaseRetired()
+    assert.equal(releases, 1)
+    await assert.rejects(scheduler.prepare([node('third', disposed)]), /E_DOMAIN_STALE.*released/)
+    const live = {}
+    const fresh = await scheduler.prepare([node('third', live)])
+    assert.equal(fresh.readPrepared(identity), live)
+  } finally {
+    await scheduler.dispose()
+    assert.equal(releases, 1)
+  }
+})

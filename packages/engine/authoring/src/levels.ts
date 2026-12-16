@@ -359,7 +359,7 @@ const domainIdentityKey = (identity: DomainResultIdentity) =>
 /** 准备结果按实例及完整输入版本复用；每次采样先求值，再锁定视图并绘制。 */
 export function createDomainScheduler(options: { now?: () => number } = {}) {
   const now = options.now ?? (() => performance.now())
-  type VersionStamp = { key: string; version: string; dependencies: readonly VersionStamp[]; selectedBy: number }
+  type VersionStamp = { key: string; version: string; dependencies: readonly VersionStamp[] }
   const cache = new Map<
     string,
     { stamp: VersionStamp; value: unknown; release?: (value: unknown) => void | Promise<void> }
@@ -381,8 +381,7 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
   // Version denotes reusable input content. A stamp denotes the lifetime of this selection:
   // selecting A again after B must not revive handles or writes from the first A.
   const currentStamps = new Map<string, VersionStamp>()
-  const lastAdmission = new Map<string, number>()
-  let batch = 0
+  const desiredStamps = new Map<string, VersionStamp>()
   const inFlight = new Map<string, { stamp: VersionStamp; promise: Promise<unknown> }>()
   const borrows = new Map<object, number>()
   const delayedReleaseErrors: unknown[] = []
@@ -402,8 +401,10 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
     for (const dependency of dependencies) if (currentStamps.get(dependency.key) !== dependency) return false
     return true
   }
-  function selectedForNewestAdmission(stamp: VersionStamp) {
-    return lastAdmission.get(stamp.key) === stamp.selectedBy
+  function stillDesired(stamp: VersionStamp, dependencies = dependencyClosure(stamp)) {
+    if (disposed || desiredStamps.get(stamp.key) !== stamp) return false
+    for (const dep of dependencies) if (desiredStamps.get(dep.key) !== dep) return false
+    return true
   }
   async function shared(
     key: string,
@@ -412,11 +413,7 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
     release?: (value: unknown) => void | Promise<void>
   ): Promise<unknown> {
     const dependencies = dependencyClosure(stamp)
-    const valid = () => {
-      if (!isCurrent(stamp, dependencies) || !selectedForNewestAdmission(stamp)) return false
-      for (const dep of dependencies) if (!selectedForNewestAdmission(dep)) return false
-      return true
-    }
+    const valid = () => isCurrent(stamp, dependencies) && stillDesired(stamp, dependencies)
     if (!valid()) throw new Error('E_DOMAIN_STALE: ' + key)
     const cached = cache.get(key)
     if (cached?.stamp === stamp) return cached.value
@@ -450,6 +447,8 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
           }
           throw new Error('E_DOMAIN_STALE: ' + key)
         }
+        if (resource(value) && released.has(value))
+          throw new Error('E_DOMAIN_STALE: cannot publish a released result ' + key)
         const previous = cache.get(key)
         const sameResource = previous && resource(value) && Object.is(previous.value, value)
         if (previous?.release && !sameResource) retired.push({ value: previous.value, release: previous.release })
@@ -520,7 +519,7 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
       if (disposed) return
       disposed = true
       currentStamps.clear()
-      lastAdmission.clear()
+      desiredStamps.clear()
       await releaseRetired()
     },
     async prepare(nodes: readonly ResolvedDomainNode[]) {
@@ -586,63 +585,32 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
       const stamps = new Map<string, VersionStamp>()
       const pending = new Map(nodes.map((node) => [domainIdentityKey(node.identity), node]))
       if (pending.size !== nodes.length) throw new Error('E_DOMAIN_DUPLICATE: duplicate result identity')
-      // Admit all of a batch's identities synchronously, even if later nodes
-      // cannot select or produce a result until an earlier await finishes.
-      const admitted = ++batch
-      for (const key of pending.keys()) lastAdmission.set(key, admitted)
+
+      // Validate and resolve the entire graph before admitting any new versions.
+      // Identical requests retain the same stamp, including those not yet ready to run.
+      const planned: Array<{
+        node: ResolvedDomainNode
+        stamp: VersionStamp
+        frameWindow?: NonNullable<ReturnType<typeof bakedFrameWindow>>
+      }> = []
+      const nodesByKey = new Map(pending)
       while (pending.size) {
         let progressed = false
         for (const [key, node] of pending) {
-          if (node.dependencies.some((identity) => !resolved.has(domainIdentityKey(identity)))) continue
-          const dependencies = node.dependencies.map((identity) => resolved.get(domainIdentityKey(identity)))
-          const policy =
-            node.execution.level === 'L2'
-              ? [
-                  node.execution.level,
-                  node.execution.fps,
-                  node.execution.budgetMs,
-                  node.execution.maxTableBytes,
-                  node.execution.maxBytesPerFrame,
-                  node.execution.abortable === true,
-                  node.window
-                ]
-              : node.execution.level === 'L1'
-                ? [node.execution.level, node.execution.maxError, node.execution.error]
-                : [node.execution.level]
-          const version = JSON.stringify([
-            policy,
-            node.inputVersion,
-            node.cache,
-            node.dependencies.map((identity) => [
-              domainIdentityKey(identity),
-              versions.get(domainIdentityKey(identity))
-            ])
-          ])
-          if (disposed) throw new Error('E_DOMAIN_STALE: scheduler disposed')
-          if (lastAdmission.get(key) !== admitted) throw new Error('E_DOMAIN_STALE: superseded prepare for ' + key)
-          const dependencyStamps = node.dependencies.map((identity) => stamps.get(domainIdentityKey(identity))!)
-          if (dependencyStamps.some((stamp) => currentStamps.get(stamp.key) !== stamp))
-            throw new Error('E_DOMAIN_STALE: dependency selection changed before ' + key)
-          const selected = currentStamps.get(key)
-          const stamp =
-            selected?.version === version && dependencyStamps.every((dep, i) => selected.dependencies[i] === dep)
-              ? selected
-              : { key, version, dependencies: dependencyStamps, selectedBy: admitted }
-          stamp.selectedBy = admitted
-          currentStamps.set(key, stamp)
-          let value: unknown
-          if (node.execution.level === 'L0') {
-            if (
-              node.dependencies.some(
-                (identity) =>
-                  ordered.find((item) => domainIdentityKey(item.node.identity) === domainIdentityKey(identity))?.node
-                    .execution.level !== 'L0'
-              )
+          const dependencyKeys = node.dependencies.map(domainIdentityKey)
+          if (dependencyKeys.some((dependency) => !stamps.has(dependency))) continue
+          const dependencyStamps = dependencyKeys.map((dependency) => stamps.get(dependency)!)
+          if (
+            node.execution.level !== 'L1' &&
+            dependencyKeys.some((dependency) => nodesByKey.get(dependency)?.execution.level !== 'L0')
+          )
+            throw new Error(
+              'E_DOMAIN_STATIC_DEPENDENCY: ' +
+                (node.execution.level === 'L0' ? 'static' : 'baked') +
+                ' result depends on sampled result'
             )
-              throw new Error('E_DOMAIN_STATIC_DEPENDENCY: static result depends on sampled result')
-            const execution = node.execution
-            value = await shared(key, stamp, () => execution.prepare(dependencies), execution.release)
-          } else if (node.execution.level === 'L2') {
+          let frameWindow: ReturnType<typeof bakedFrameWindow> = undefined
+          if (node.execution.level === 'L2') {
             const execution = node.execution
             const label = node.identity.instancePath + '/' + node.identity.objectId + '/' + node.identity.resultName
             if (
@@ -655,114 +623,9 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
               ].every((n) => Number.isFinite(n) && n > 0)
             )
               throw new Error('E_DOMAIN_L2_BUDGET: ' + label)
-            if (
-              node.dependencies.some(
-                (identity) =>
-                  ordered.find((item) => domainIdentityKey(item.node.identity) === domainIdentityKey(identity))?.node
-                    .execution.level !== 'L0'
-              )
-            )
-              throw new Error('E_DOMAIN_STATIC_DEPENDENCY: baked result depends on sampled result')
-            const frameWindow = bakedFrameWindow(node.window.fromSeconds, node.window.toSeconds, execution.fps)
+            frameWindow = bakedFrameWindow(node.window.fromSeconds, node.window.toSeconds, execution.fps)
             if (!frameWindow) throw new Error('E_DOMAIN_INPUT: unrepresentable L2 frame window for ' + label)
-            value = await shared(key, stamp, async (holdUntil) => {
-              const started = now()
-              const controller = new AbortController()
-              let timedOut = false
-              let timer: ReturnType<typeof setTimeout> | undefined
-              let result: Awaited<ReturnType<typeof execution.bake>>
-              try {
-                const work = Promise.resolve().then(() => execution.bake(dependencies, controller.signal))
-                if (execution.abortable) {
-                  const deadline = new Promise<never>((_, reject) => {
-                    timer = setTimeout(() => {
-                      timedOut = true
-                      holdUntil(work)
-                      controller.abort()
-                      reject(new Error('E_DOMAIN_L2_TIMEOUT: ' + label + ' at prepare'))
-                    }, execution.budgetMs!)
-                  })
-                  result = await Promise.race([work, deadline])
-                } else result = await work
-              } catch (error) {
-                if (timedOut) throw new Error('E_DOMAIN_L2_TIMEOUT: ' + label + ' at prepare', { cause: error })
-                throw error
-              } finally {
-                if (timer !== undefined) clearTimeout(timer)
-              }
-
-              if (
-                result?.checkpoint &&
-                ![result.checkpoint.checkpointBytes, result.checkpoint.replaySteps, result.checkpoint.elapsedMs].every(
-                  (n) => Number.isFinite(n) && n >= 0
-                )
-              )
-                throw new Error('E_DOMAIN_CHECKPOINT_INPUT: invalid replay record for ' + label)
-              const { frames } = frameWindow
-              // 已按通道存储的定长表直接读取，避免再展开为双精度二维数组。
-              let read: (frame: number) => unknown
-              let tableBytes: number
-              if (result && 'read' in result) {
-                if (
-                  typeof result.read !== 'function' ||
-                  !Number.isSafeInteger(result.frames) ||
-                  result.frames < frames ||
-                  !Number.isSafeInteger(result.bytes) ||
-                  result.bytes <= 0 ||
-                  result.bytes % result.frames !== 0
-                )
-                  throw new Error('E_DOMAIN_L2_NO_TABLE: ' + label + ' at prepare')
-                if (result.bytes > execution.maxTableBytes || result.bytes / result.frames > execution.maxBytesPerFrame)
-                  throw new Error('E_DOMAIN_L2_CAPACITY: ' + label + ' at prepare')
-                read = result.read
-                tableBytes = result.bytes
-              } else {
-                const rows = result?.values
-                if (
-                  !Array.isArray(rows) ||
-                  rows.length === 0 ||
-                  !Array.isArray(rows[0]) ||
-                  rows[0].length === 0 ||
-                  rows.length < frames
-                )
-                  throw new Error('E_DOMAIN_L2_NO_TABLE: ' + label + ' at prepare')
-                if (
-                  rows.some(
-                    (row) =>
-                      !Array.isArray(row) || row.length !== rows[0]!.length || row.some((n) => !Number.isFinite(n))
-                  )
-                )
-                  throw new Error('E_DOMAIN_L2_NO_TABLE: invalid table for ' + label)
-                if (
-                  rows[0]!.length * BYTES_PER_VALUE > execution.maxBytesPerFrame ||
-                  rows.length * rows[0]!.length * BYTES_PER_VALUE > execution.maxTableBytes
-                )
-                  throw new Error('E_DOMAIN_L2_CAPACITY: ' + label + ' at prepare')
-                const baked = bakeBounded({
-                  id: label,
-                  values: rows.map((row) => [...row]),
-                  maxBytesPerFrame: execution.maxBytesPerFrame,
-                  maxTableBytes: execution.maxTableBytes
-                })
-                read = (frame) => baked.values[frame]?.slice()
-                tableBytes = baked.bytes
-              }
-              const elapsed = now() - started
-              if (
-                !Number.isFinite(elapsed) ||
-                elapsed < 0 ||
-                (execution.budgetMs !== null && elapsed > execution.budgetMs)
-              )
-                throw new Error('E_DOMAIN_L2_TIMEOUT: ' + label + ' at prepare')
-              return {
-                read,
-                indexAt: frameWindow.indexAt,
-                elapsedMs: elapsed,
-                tableBytes,
-                ...(result.checkpoint ? { checkpoint: { ...result.checkpoint } } : {})
-              }
-            })
-          } else {
+          } else if (node.execution.level === 'L1') {
             const { error, maxError } = node.execution
             if (
               !error ||
@@ -789,24 +652,166 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
                   ' at prepare: requested bound cannot be established'
               )
           }
+          const policy =
+            node.execution.level === 'L2'
+              ? [
+                  node.execution.level,
+                  node.execution.fps,
+                  node.execution.budgetMs,
+                  node.execution.maxTableBytes,
+                  node.execution.maxBytesPerFrame,
+                  node.execution.abortable === true,
+                  node.window
+                ]
+              : node.execution.level === 'L1'
+                ? [node.execution.level, node.execution.maxError, node.execution.error]
+                : [node.execution.level]
+          const version = JSON.stringify([
+            policy,
+            node.inputVersion,
+            node.cache,
+            node.dependencies.map((identity) => [
+              domainIdentityKey(identity),
+              versions.get(domainIdentityKey(identity))
+            ])
+          ])
+          const selected = desiredStamps.get(key)
+          const stamp =
+            selected?.version === version && dependencyStamps.every((dep, i) => selected.dependencies[i] === dep)
+              ? selected
+              : { key, version, dependencies: dependencyStamps }
           versions.set(key, version)
           stamps.set(key, stamp)
-          resolved.set(key, value)
-          ordered.push({ node, value, stamp })
+          planned.push({ node, stamp, ...(frameWindow ? { frameWindow } : {}) })
           pending.delete(key)
           progressed = true
         }
         if (!progressed) throw new Error('E_DOMAIN_DEPENDENCY: missing or cyclic resolved dependency')
       }
+      for (const { stamp } of planned) desiredStamps.set(stamp.key, stamp)
+
+      // Activation is separate: an admitted version does not retire the host's
+      // existing result while an earlier node is still preparing.
+      for (const { node, stamp, frameWindow } of planned) {
+        const { key } = stamp
+        const dependencies = node.dependencies.map((identity) => resolved.get(domainIdentityKey(identity)))
+        if (!stillDesired(stamp)) throw new Error('E_DOMAIN_STALE: superseded prepare for ' + key)
+        if (stamp.dependencies.some((dep) => currentStamps.get(dep.key) !== dep))
+          throw new Error('E_DOMAIN_STALE: dependency selection changed before ' + key)
+        currentStamps.set(key, stamp)
+        let value: unknown
+        if (node.execution.level === 'L0') {
+          const execution = node.execution
+          value = await shared(key, stamp, () => execution.prepare(dependencies), execution.release)
+        } else if (node.execution.level === 'L2' && frameWindow) {
+          const execution = node.execution
+          const label = node.identity.instancePath + '/' + node.identity.objectId + '/' + node.identity.resultName
+          value = await shared(key, stamp, async (holdUntil) => {
+            const started = now()
+            const controller = new AbortController()
+            let timedOut = false
+            let timer: ReturnType<typeof setTimeout> | undefined
+            let result: Awaited<ReturnType<typeof execution.bake>>
+            try {
+              const work = Promise.resolve().then(() => execution.bake(dependencies, controller.signal))
+              if (execution.abortable) {
+                const deadline = new Promise<never>((_, reject) => {
+                  timer = setTimeout(() => {
+                    timedOut = true
+                    holdUntil(work)
+                    controller.abort()
+                    reject(new Error('E_DOMAIN_L2_TIMEOUT: ' + label + ' at prepare'))
+                  }, execution.budgetMs!)
+                })
+                result = await Promise.race([work, deadline])
+              } else result = await work
+            } catch (error) {
+              if (timedOut) throw new Error('E_DOMAIN_L2_TIMEOUT: ' + label + ' at prepare', { cause: error })
+              throw error
+            } finally {
+              if (timer !== undefined) clearTimeout(timer)
+            }
+
+            if (
+              result?.checkpoint &&
+              ![result.checkpoint.checkpointBytes, result.checkpoint.replaySteps, result.checkpoint.elapsedMs].every(
+                (n) => Number.isFinite(n) && n >= 0
+              )
+            )
+              throw new Error('E_DOMAIN_CHECKPOINT_INPUT: invalid replay record for ' + label)
+            const { frames } = frameWindow
+            // 已按通道存储的定长表直接读取，避免再展开为双精度二维数组。
+            let read: (frame: number) => unknown
+            let tableBytes: number
+            if (result && 'read' in result) {
+              if (
+                typeof result.read !== 'function' ||
+                !Number.isSafeInteger(result.frames) ||
+                result.frames < frames ||
+                !Number.isSafeInteger(result.bytes) ||
+                result.bytes <= 0 ||
+                result.bytes % result.frames !== 0
+              )
+                throw new Error('E_DOMAIN_L2_NO_TABLE: ' + label + ' at prepare')
+              if (result.bytes > execution.maxTableBytes || result.bytes / result.frames > execution.maxBytesPerFrame)
+                throw new Error('E_DOMAIN_L2_CAPACITY: ' + label + ' at prepare')
+              read = result.read
+              tableBytes = result.bytes
+            } else {
+              const rows = result?.values
+              if (
+                !Array.isArray(rows) ||
+                rows.length === 0 ||
+                !Array.isArray(rows[0]) ||
+                rows[0].length === 0 ||
+                rows.length < frames
+              )
+                throw new Error('E_DOMAIN_L2_NO_TABLE: ' + label + ' at prepare')
+              if (
+                rows.some(
+                  (row) => !Array.isArray(row) || row.length !== rows[0]!.length || row.some((n) => !Number.isFinite(n))
+                )
+              )
+                throw new Error('E_DOMAIN_L2_NO_TABLE: invalid table for ' + label)
+              if (
+                rows[0]!.length * BYTES_PER_VALUE > execution.maxBytesPerFrame ||
+                rows.length * rows[0]!.length * BYTES_PER_VALUE > execution.maxTableBytes
+              )
+                throw new Error('E_DOMAIN_L2_CAPACITY: ' + label + ' at prepare')
+              const baked = bakeBounded({
+                id: label,
+                values: rows.map((row) => [...row]),
+                maxBytesPerFrame: execution.maxBytesPerFrame,
+                maxTableBytes: execution.maxTableBytes
+              })
+              read = (frame) => baked.values[frame]?.slice()
+              tableBytes = baked.bytes
+            }
+            const elapsed = now() - started
+            if (
+              !Number.isFinite(elapsed) ||
+              elapsed < 0 ||
+              (execution.budgetMs !== null && elapsed > execution.budgetMs)
+            )
+              throw new Error('E_DOMAIN_L2_TIMEOUT: ' + label + ' at prepare')
+            return {
+              read,
+              indexAt: frameWindow.indexAt,
+              elapsedMs: elapsed,
+              tableBytes,
+              ...(result.checkpoint ? { checkpoint: { ...result.checkpoint } } : {})
+            }
+          })
+        }
+        resolved.set(key, value)
+        ordered.push({ node, value, stamp })
+      }
       function assertCurrent() {
-        if (
-          disposed ||
-          ordered.some(({ node, stamp }) => currentStamps.get(domainIdentityKey(node.identity)) !== stamp)
-        )
+        if (disposed || ordered.some(({ stamp }) => !isCurrent(stamp)))
           throw new Error('E_DOMAIN_STALE: prepared result no longer matches current input')
       }
       assertCurrent()
-      if (ordered.some(({ stamp }) => !selectedForNewestAdmission(stamp)))
+      if (ordered.some(({ stamp }) => !stillDesired(stamp)))
         throw new Error('E_DOMAIN_STALE: newer preparation admitted before delivery')
       return {
         records: ordered
