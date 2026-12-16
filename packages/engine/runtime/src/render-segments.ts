@@ -37,7 +37,7 @@ import { parseAccessLog } from './requests.ts'
 import type { BuildArtifact, RenderPlan } from '@framegantry/schema'
 import type { RequiredFlag } from './argv.ts'
 import type { SegmentPlanEntry } from './segments.ts'
-import { admitCapture, assertCaptureArgv, segmentReuseVerdict } from './credential.ts'
+import { admitCapture, assertCaptureArgv, COMPOSITION_FLAG, segmentReuseVerdict } from './credential.ts'
 import { readCaptureCredential } from '@framegantry/schema'
 import { attachStructureRecord, readStructureRecord, withRenderFacts } from '@framegantry/schema/internal'
 import {
@@ -53,6 +53,7 @@ import { captureExposureFrameSequence, exposureShot } from './exposure-capture.t
 import type { ExposureSequenceResult } from './exposure-capture.ts'
 import { assertCaptureOptions, buildHyperframesArgv } from './argv.ts'
 import { exposureCapturePlan, hasDisplayReferencePage, readExposurePage } from '@framegantry/compiler'
+import { vehicleCapturePage, vehicleCheckpointIn, type VehicleRenderCheckpoint } from './vehicle-checkpoint.ts'
 import type { CaptureLayerId } from '@framegantry/schema/internal/layers'
 
 export interface SegmentRenderOptions {
@@ -379,6 +380,23 @@ async function renderSegmented(
   const logs: string[] = []
   const device = opts.resume ? await probeCaptureDevice(requiresGraphics(plan)) : null
   if (device?.renderer) opts.renderer = device.renderer
+  // Start with the one actual integer-sampled world for which this chain has a proven owner.
+  // Layer captures, shutters, custom worker combinations, and arbitrary scenes keep their existing paths.
+  const vehicle =
+    opts.resume &&
+    opts.workers === 1 &&
+    !layerPlan &&
+    !opts.exposure &&
+    segments.length > 1 &&
+    base === 0 &&
+    segments.every((s, i) => (i === 0 || segments[i - 1]!.end + 1 === s.start) && s.end + 1 - s.start === s.frames) &&
+    plan.components.length === 1 &&
+    plan.components[0]?.id === 'shot.game-race' &&
+    plan.components[0]?.startFrame === 0 &&
+    plan.components[0]?.endFrame === plan.durationFrames
+      ? plan.components[0]
+      : undefined
+  let checkpoint: VehicleRenderCheckpoint | undefined
   for (const seg of segments) {
     const dir = join(framesDir, 'seg-' + String(seg.index).padStart(4, '0'))
     mkdirSync(dir, { recursive: true })
@@ -411,6 +429,7 @@ async function renderSegmented(
           logDigest?: string
           frameDigest?: string
           frames?: number
+          vehicleCaptureNonce?: string
           env?: FrameStageResult['renderEnv']
         }
         // 段帧也按编号集合验（1..N）：计数相等但缺一帧又多一张旧图时不能续用。
@@ -487,6 +506,10 @@ async function renderSegmented(
             lastSha256: frameHashes[frameHashes.length - 1]!,
             ...(layerPlan ? { layer: reusedLayers } : {})
           })
+          checkpoint =
+            vehicle && typeof meta.vehicleCaptureNonce === 'string'
+              ? vehicleCheckpointIn(text, meta.vehicleCaptureNonce, seg.start, seg.end + 1, vehicle.instancePath)
+              : undefined
           logs.push(text)
           continue
         }
@@ -504,14 +527,33 @@ async function renderSegmented(
     )
     // 分片真正 spawn 的是这份重建后的 argv：与接纳处同一判据，不能只查 opts.argv
     assertCaptureArgv(artifact, argv)
-    const result = await capturePass(artifact, plan, opts, {
-      argv,
-      framesDir: dir,
-      logPath,
-      startFrame: seg.start,
-      endFrame: seg.end,
-      segment: seg.index
-    })
+    const vehicleJob =
+      vehicle && (seg.start === 0 || checkpoint?.state.nextFrame === seg.start)
+        ? vehicleCapturePage(artifact, seg.start, seg.end + 1, checkpoint)
+        : undefined
+    let result: FrameStageResult
+    try {
+      const launchArgv = vehicleJob
+        ? argv.map((arg) => (arg.startsWith(COMPOSITION_FLAG) ? COMPOSITION_FLAG + vehicleJob.page : arg))
+        : argv
+      assertCaptureArgv(artifact, launchArgv, vehicleJob ? [vehicleJob.page] : [])
+      result = await capturePass(artifact, plan, opts, {
+        argv: launchArgv,
+        framesDir: dir,
+        logPath,
+        startFrame: seg.start,
+        endFrame: seg.end,
+        segment: seg.index
+      })
+    } finally {
+      vehicleJob?.dispose()
+    }
+    checkpoint =
+      vehicleJob && vehicle
+        ? vehicleCheckpointIn(result.renderLog.text!, vehicleJob.nonce, seg.start, seg.end + 1, vehicle.instancePath)
+        : undefined
+    if (vehicleJob && !checkpoint)
+      throw new Error('E_DOMAIN_VEHICLE_CAPTURE: missing or invalid preparation receipt for ' + logPath)
     logs.push(result.renderLog.text!)
     if (!layerSequenceState(dir, seg.frames).complete)
       throw new Error('E_SEGMENT_FRAME_COUNT: ' + dir + ' expected 1..' + seg.frames)
@@ -540,6 +582,7 @@ async function renderSegmented(
           progressObserved: result.progressObserved,
           layersDigest: layerEvidence(layerPlan?.layers ?? [], dir, logPath),
           layerPlanDigest: layerPlan?.binding.layerPlanDigest ?? null,
+          ...(vehicleJob ? { vehicleCaptureNonce: vehicleJob.nonce } : {}),
           frameDigest: digestOf(result.frames.frameFileSha256),
           start: seg.start,
           end: seg.end,

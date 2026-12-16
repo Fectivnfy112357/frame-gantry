@@ -10,7 +10,7 @@ export { composeIllustration, prepareIllustrationPaint, type IllustrationDesign 
 export { pathAtPhase } from './geometry/spline.ts'
 export { placeScreenLabel, type ScreenLabelRequest } from './geometry/labels.ts'
 export { containPanel } from './geometry/relative-panel.ts'
-export { createDomainScheduler } from './levels.ts'
+export { createDomainScheduler, encodeCheckpointJson } from './levels.ts'
 export type { ResolvedDomainNode, DomainResultIdentity } from './levels.ts'
 export { resolveScale } from './motion/scale.ts'
 export type { ScaleDeclaration, ScaleSolution } from './motion/scale.ts'

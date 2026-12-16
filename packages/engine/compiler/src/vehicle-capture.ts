@@ -1,3 +1,5 @@
+import { encodeCheckpointJson } from '@framegantry/authoring/internal'
+
 interface VehicleCaptureInstance {
   p: string
   cid: string
@@ -23,6 +25,7 @@ export function prepareVehicleCapture(raw: string, duration: number, instances: 
     from: number
     to: number
     checkpoints: VehicleCaptureState[]
+    nonce?: string
   }
   if (
     !request ||
@@ -31,7 +34,8 @@ export function prepareVehicleCapture(raw: string, duration: number, instances: 
     request.from < 0 ||
     request.to > duration ||
     request.to <= request.from ||
-    !Array.isArray(request.checkpoints)
+    !Array.isArray(request.checkpoints) ||
+    (request.nonce !== undefined && !/^[a-f0-9]{32}$/.test(request.nonce))
   )
     fail('invalid render window')
   const { from, to } = request
@@ -50,6 +54,10 @@ export function prepareVehicleCapture(raw: string, duration: number, instances: 
     const checkpoint = checkpoints.get(instance.p)
     if (start > 0 ? checkpoint?.state.nextFrame !== start : checkpoint !== undefined)
       fail('checkpoint does not cover the start of ' + instance.p)
+  }
+  function receipts() {
+    if (report.size !== selected.length) fail('not all selected vehicle windows were prepared')
+    return selected.map(({ p }) => report.get(p)!)
   }
   return {
     from,
@@ -80,9 +88,9 @@ export function prepareVehicleCapture(raw: string, duration: number, instances: 
         }
       }
     },
-    receipts() {
-      if (report.size !== selected.length) fail('not all selected vehicle windows were prepared')
-      return selected.map(({ p }) => report.get(p)!)
+    receipts,
+    record() {
+      return request.nonce ? encodeCheckpointJson({ nonce: request.nonce, from, to, receipts: receipts() }) : null
     }
   }
 }
