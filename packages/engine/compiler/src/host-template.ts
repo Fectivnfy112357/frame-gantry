@@ -317,6 +317,12 @@ export function renderHostHtml(input: HostTemplateInput): string {
     vendorScripts,
     scripts,
     assetMapScript,
+    ...(!preview &&
+    !subframe &&
+    layerFilter === undefined &&
+    instances.some(({ componentId }) => componentId === 'shot.game-race')
+      ? ['<script type="application/json" id="__fgVehicleCapture"></script>']
+      : []),
     '<script>',
     bootstrap(
       plan,
@@ -454,9 +460,9 @@ function bootstrap(
     // pixi 通道：适配器由 vendor/pixi-adapter.min.js 提供；安装失败只影响声明了 pixi 的实例（日志留原因）
     '  var PIXI_RT = null;',
     // scene3d（模型描述构造）：必须在 three 之后 install；失败不吞，日志里留原因
-    '  var SCENE3D = null, SCENE3D_FAILURE = null;',
+    '  var SCENE3D = null, SCENE3D_FAILURE = null, VEHICLE_CAPTURE = null; var VEHICLE_JOB = document.getElementById("__fgVehicleCapture"); if(VEHICLE_JOB && VEHICLE_JOB.textContent) try { VEHICLE_CAPTURE = window.__renderSdkDomainMount.prepareVehicleCapture(VEHICLE_JOB.textContent,DURATION,INSTANCES); } catch(e) { PRIM_FAILURES.push(String(e)); }',
     '  if (window.__renderSdkScene3dVendor && window.__renderSdkScene3dVendor.install) {',
-    '    try { SCENE3D = window.__renderSdkScene3dVendor.install(window, { resolveToken: function (t) { return THEME[t] }, toolNames: AUTHORING_API && AUTHORING_API.toolNames || [] }) }',
+    '    try { SCENE3D = window.__renderSdkScene3dVendor.install(window, { resolveToken: function (t) { return THEME[t] }, toolNames: AUTHORING_API && AUTHORING_API.toolNames || [], vehicleCapture: VEHICLE_CAPTURE ? VEHICLE_CAPTURE.forVehicle : undefined }) }',
     '    catch (errS3) { SCENE3D_FAILURE = errS3; console.error("scene3d install failed", errS3 && errS3.message) }',
     '  }',
     '  for (var n = 0; n < INSTANCES.length; n++) {',
@@ -530,6 +536,7 @@ function bootstrap(
     '    if (!window.__renderSdk.ready || !window.__renderSdk.ready.ok) return;',
     ...(subframe ? ['    var verifyExposure = false; /*FG_EXPOSURE_TIME*/'] : []),
     ...(exposureOverlay ? ['    composeExposure.restoreDisplay();'] : []),
+    '    if (VEHICLE_CAPTURE && (f < VEHICLE_CAPTURE.from || f >= VEHICLE_CAPTURE.to)) return;', // Adapter initialization may seek outside the requested job; do not simulate or publish those frames.
     '    window.__renderSdk.frame = f;',
     '    DOMAIN_MOUNT.sample(f / FPS);',
     '    var fk = Math.floor(f), paints = [];',
@@ -734,7 +741,10 @@ function bootstrap(
       '    drawAt(target.inst.s, {left:false,right:false,jump:false});',
       '    window.__framegantryLocalPreview = window.__framegantryPreviewVendor.mount(target.el, FPS, target.inst.e-target.inst.s, function(frame,input){ drawAt(target.inst.s+frame,input); }, disposeInstances);'
     )
-  } else lines.push('    drawAt(0);')
+  } else
+    lines.push(
+      '    drawAt(VEHICLE_CAPTURE ? VEHICLE_CAPTURE.from : 0); if(VEHICLE_CAPTURE) window.__renderSdk.vehicleCapture = VEHICLE_CAPTURE.receipts();'
+    )
   // 字形检查只读排版结果。首帧纳入就绪承诺，后续变化由 DOM 观察者检查，不向时间线反馈测量值。
   if (fontFacts.length) lines.push('    __fgWatchFonts();')
   lines.push('    return true;')

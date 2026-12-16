@@ -222,3 +222,4 @@ export function createDomainMount(solveRequirements: SolverInterpretation['solve
     }
   }
 }
+export { prepareVehicleCapture } from './vehicle-capture.ts'
