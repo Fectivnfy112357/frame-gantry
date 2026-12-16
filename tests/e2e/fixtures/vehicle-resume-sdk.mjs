@@ -1,0 +1,107 @@
+import assert from 'node:assert/strict'
+import { readFileSync, rmSync, readdirSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { compileAssembly, loadTheme, buildHyperframesArgv, renderArtifact } from '@framegantry/sdk'
+const root = process.cwd()
+const mode = process.argv[2]
+const themeId = 'dark-grid',
+  fps = 24,
+  width = 640,
+  height = 360
+const { artifact, plan } = await compileAssembly(
+  {
+    assemblyVersion: 'qpa/1.1.0',
+    composition: { id: 'checkpoint-race', width, height, fps, durationFrames: 120, seed: 21 },
+    theme: { base: themeId },
+    components: [{ path: 'race', stage: 'three', component: { id: 'shot.game-race', version: '1.0.0' } }]
+  },
+  { root, outDir: join(root, 'build'), themeId, theme: loadTheme(root, themeId) }
+)
+const outDir = join(root, mode === 'baseline' ? mode : 'restart')
+const framesDir = join(outDir, 'frames')
+const segments = [
+  { index: 0, start: 0, end: 21, frames: 22 },
+  { index: 1, start: 22, end: 32, frames: 11 }
+]
+const buildArgv = (range) =>
+  buildHyperframesArgv({
+    compositionFile: artifact.entry,
+    outDir: framesDir,
+    fps,
+    compositionWidth: width,
+    compositionHeight: height,
+    workers: 1,
+    envDrift: false,
+    ...(range ? { range } : {})
+  })
+console.error(
+  JSON.stringify({
+    mode,
+    slices: plan.components.map(({ id, startFrame, endFrame }) => ({ id, startFrame, endFrame }))
+  })
+)
+const captured = await renderArtifact(artifact, plan, {
+  root,
+  outDir,
+  framesDir,
+  workers: 1,
+  envDrift: false,
+  selfCompare: false,
+  argv: buildArgv(),
+  buildArgv,
+  segments,
+  resume: mode !== 'baseline'
+})
+assert.equal(captured.finalFrames.count, 33)
+assert.equal(captured.first.renderEnv.rasterBackend, 'chrome-gpu')
+const hashes = captured.finalFrames.frameFileSha256
+assert.ok(hashes.length === 33 && new Set(hashes).size > 3)
+const facts = captured.segments.map((s) => {
+  const meta = JSON.parse(readFileSync(join(s.dir, 'segment.meta.json'), 'utf8'))
+  const log = readFileSync(s.logPath, 'utf8')
+  const parts = new Map()
+  for (const line of log.split('\n')) {
+    const prefix = '__renderSdk:vehicle-prepared '
+    if (!line.includes(prefix)) continue
+    const chunk = JSON.parse(line.slice(line.indexOf(prefix) + prefix.length))
+    if (chunk.nonce !== meta.vehicleCaptureNonce) continue
+    if (parts.has(chunk.index)) assert.deepEqual(parts.get(chunk.index), chunk)
+    else parts.set(chunk.index, chunk)
+  }
+  const receipts = []
+  if (parts.size) {
+    const ordered = [...parts.values()].sort((a, b) => a.index - b.index)
+    assert.equal(ordered.length, ordered[0].count)
+    const r = JSON.parse(Buffer.concat(ordered.map((part) => Buffer.from(part.data, 'base64'))).toString('utf8'))
+    receipts.push({ from: r.from, to: r.to, steps: r.receipts[0].steps })
+  }
+  return { id: s.index, reused: !!s.reused, job: !!meta.vehicleCaptureNonce, receipts }
+})
+assert.ok(
+  !readdirSync(dirname(artifact.entry)).some((name) => name.startsWith('vehicle-capture-')),
+  'owned job pages are removed'
+)
+if (mode === 'baseline')
+  assert.deepEqual(
+    facts.map((f) => f.job),
+    [false, false]
+  )
+else {
+  assert.deepEqual(
+    facts.map((f) => [f.job, f.reused]),
+    [
+      [true, mode === 'resume'],
+      [true, false]
+    ]
+  )
+  assert.deepEqual(
+    facts.map((f) => f.receipts[0]),
+    [
+      { from: 0, to: 22, steps: 21 },
+      { from: 22, to: 33, steps: 11 }
+    ]
+  )
+  assert.deepEqual(hashes, JSON.parse(readFileSync(join(root, 'baseline.json'), 'utf8')).hashes)
+}
+console.log(JSON.stringify({ hashes, facts, launches: captured.launches }, null, 2))
+if (mode === 'seed') rmSync(join(captured.segments[1].dir, 'segment.meta.json'))

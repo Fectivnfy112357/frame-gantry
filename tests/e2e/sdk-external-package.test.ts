@@ -57,6 +57,7 @@ test(
       }
       await writeFile(join(projectRoot, 'assembly.json'), JSON.stringify(doc))
       await verifyInstalledSegmentDelivery(projectRoot)
+      await verifyInstalledVehicleRecovery(projectRoot)
       const standalone = spawnSync(
         process.execPath,
         [
@@ -517,4 +518,19 @@ async function verifyInstalledSegmentDelivery(projectRoot: string) {
     return { pts, decodedFrames, audio }
   }
   assert.deepEqual(evidence('out/delivery-recovery'), evidence('out/delivery-baseline'))
+}
+
+async function verifyInstalledVehicleRecovery(projectRoot: string): Promise<void> {
+  const fixture = 'vehicle-resume-sdk.mjs'
+  await writeFile(join(projectRoot, fixture), await readFile(join(repoRoot, 'tests/e2e/fixtures', fixture)))
+  for (const mode of ['baseline', 'seed', 'resume']) {
+    // Each render owns a new Node process and each technical segment a real browser.
+    const result = spawnSync(process.execPath, [fixture, mode], {
+      cwd: projectRoot,
+      encoding: 'utf8',
+      timeout: 70_000
+    })
+    assert.equal(result.status, 0, mode + ': ' + result.stdout + result.stderr)
+    await writeFile(join(projectRoot, mode + '.json'), result.stdout)
+  }
 }
