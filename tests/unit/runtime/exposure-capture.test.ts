@@ -119,3 +119,39 @@ test('转换拒绝错误大小，未写入调用方提供的缓冲', () => {
   assert.throws(() => premultiplyLinear(new Uint8Array(2), out), /E_EXPOSURE_PIXELS/)
   assert.deepEqual(Array.from(out), [9, 8, 7, 6])
 })
+
+test('预乘拒绝完全及部分重叠视图但允许同一缓冲的相邻不重叠视图', () => {
+  const shared = new ArrayBuffer(64)
+  const out = new Float64Array(shared, 8, 4)
+  for (const offset of [8, 6, 38]) {
+    const input = new Uint8Array(shared, offset, 4)
+    input.set([255, 0, 0, 255])
+    const before = new Uint8Array(shared).slice()
+    assert.throws(() => premultiplyLinear(input, out), /E_EXPOSURE_PIXELS/)
+    assert.deepEqual(new Uint8Array(shared), before, 'rejection must leave every byte untouched')
+  }
+
+  const adjacent = new Uint8Array(shared, 40, 4)
+  adjacent.set([255, 0, 0, 255])
+  assert.deepEqual(Array.from(premultiplyLinear(adjacent, out)), [1, 0, 0, 1])
+  assert.deepEqual(Array.from(adjacent), [255, 0, 0, 255])
+
+  const independent = new Uint8Array([255, 0, 0, 255])
+  assert.deepEqual(Array.from(premultiplyLinear(independent, out)), [1, 0, 0, 1])
+  assert.deepEqual(Array.from(independent), [255, 0, 0, 255])
+})
+
+test('共享内存克隆的对象身份不同，仍不可覆盖借用字节', () => {
+  const shared = new SharedArrayBuffer(40)
+  const clone = structuredClone(shared)
+  assert.notEqual(shared, clone)
+  const out = new Float64Array(shared, 0, 4)
+  const input = new Uint8Array(clone, 0, 4)
+  input.set([255, 0, 0, 255])
+  assert.throws(() => premultiplyLinear(input, out), /E_EXPOSURE_PIXELS/)
+  assert.deepEqual(Array.from(input), [255, 0, 0, 255])
+  const adjacent = new Uint8Array(clone, 32, 4)
+  adjacent.set(input)
+  assert.deepEqual(Array.from(premultiplyLinear(adjacent, out)), [1, 0, 0, 1])
+  assert.deepEqual(Array.from(adjacent), [255, 0, 0, 255])
+})

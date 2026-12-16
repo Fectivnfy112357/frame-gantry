@@ -1,5 +1,6 @@
 import { mkdirSync, mkdtempSync, rmSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
+import { isSharedArrayBuffer } from 'node:util/types'
 import { decodeSrgbV1, encodeSrgbV1, exposureCapturePlan } from '@framegantry/compiler'
 import type { ExposureCapturePlan, ShotBounds } from '@framegantry/compiler'
 import { decodeRgba, encodeRgba } from './png.ts'
@@ -80,6 +81,12 @@ function accumulateSrgb8(out: Float64Array, rgba: Uint8Array, weight: number): v
 /** Convert straight RGBA8 to linear premultiplied values, with no prior sample. */
 export function premultiplyLinear(rgba: Uint8Array, out = new Float64Array(rgba.length)): Float64Array {
   assertExposureShape(out, rgba)
+  const intersects =
+    rgba.byteOffset < out.byteOffset + out.byteLength && out.byteOffset < rgba.byteOffset + rgba.byteLength
+  // Structured clones of SharedArrayBuffer can alias the same storage without JS object identity.
+  const mayShareStorage =
+    rgba.buffer === out.buffer || (isSharedArrayBuffer(rgba.buffer) && isSharedArrayBuffer(out.buffer))
+  if (intersects && mayShareStorage) throw new Error('E_EXPOSURE_PIXELS: input and output views must not overlap')
   accumulateSrgb8(out.fill(0), rgba, 1)
   return out
 }
