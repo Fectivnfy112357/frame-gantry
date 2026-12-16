@@ -82,13 +82,17 @@ export function figureIk(input: {
   const A: Pt = { x: root[0] as number, y: root[1] as number }
   const T: Pt = { x: target[0] as number, y: target[1] as number }
   const raw = dist(A, T)
-  const min = Math.abs(l1 - l2) + 1e-9
+  const min = Math.abs(l1 - l2)
   const max = l1 + l2
-  const d = clamp(raw, min, max)
-  const reachable = raw <= max + 1e-9 && raw >= min - 1e-9
+  // 归一化坐标换算后，相等的距离可能相差几个浮点末位。
+  const rounding = 8 * Number.EPSILON * max
+  const d = Math.abs(raw - min) <= rounding ? min : Math.abs(raw - max) <= rounding ? max : clamp(raw, min, max)
+  const reachable = raw <= max + 1e-9 && raw >= min - rounding
 
   const baseAngle = Math.atan2(T.y - A.y, T.x - A.x)
-  const cosA = clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1)
+  // 内边界是精确折返。把防除零偏移加在所有最短距离上会使折返关节离轴。
+  // 等长且首尾重合时沿用垂直折叠的约定。
+  const cosA = d === min ? Math.sign(l1 - l2) : d === max ? 1 : clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1)
   const alpha = Math.acos(cosA)
   const side = (() => {
     if (!input.poleHint) return 1

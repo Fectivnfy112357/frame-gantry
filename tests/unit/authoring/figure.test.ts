@@ -47,6 +47,14 @@ test('UT-AUTHORING-020 figure.ik：两段闭式解与够不到', () => {
   const far = authoring['figure.ik']({ root: [0, 0], target: [10, 0], lengths: [2, 2] })
   assert.equal(far.reachable, false)
   assert.equal(far.reach, 10)
+  const folded = authoring['figure.ik']({ root: [0, 0], target: [0, 0], lengths: [2, 2] })
+  assert.equal(folded.reachable, true)
+  assert.ok(Math.abs(folded.mid.x) < 1e-9)
+  assert.equal(folded.mid.y, 2)
+  const decimal = authoring['figure.ik']({ root: [0, 0], target: [0.1, 0], lengths: [0.4, 0.3] })
+  assert.equal(decimal.reachable, true)
+  assert.equal(decimal.mid.y, 0)
+  assert.equal(authoring['figure.ik']({ root: [0, 0], target: [0.9, 0], lengths: [2, 1] }).reachable, false)
   assert.throws(
     () => authoring['figure.ik']({ root: [0, 0], target: [1, 0], lengths: [2] as never }),
     /E_AUTHORING_IK_LENGTH/

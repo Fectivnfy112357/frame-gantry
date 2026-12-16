@@ -6,6 +6,12 @@
   "modality": "pixi",
   "inputs": [
     {
+      "name": "linkages",
+      "type": "series",
+      "required": false,
+      "maxItems": 6
+    },
+    {
       "name": "surfaceWaves",
       "type": "series",
       "required": false,

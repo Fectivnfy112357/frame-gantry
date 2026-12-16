@@ -6,6 +6,7 @@ import { solveAttachments, type Binding } from './part-attachment.ts'
 import { materialKinds } from './part-coats.ts'
 import { partRegions } from './part-regions.ts'
 import { surfaceWaves } from './part-waves.ts'
+import { partLinkages, bindLink } from './part-linkages.ts'
 
 type Pair = [number, number]
 type Viewport = { width: number; height: number; seed?: number }
@@ -205,6 +206,7 @@ export function solvePartSurface(slots: Readonly<Record<string, unknown>>, viewp
     return { screen, inverse, sample, outline }
   }
   const sharedFields = new Set([
+    'linkages',
     'surfaceWaves',
     'regions',
     'centerX',
@@ -227,6 +229,7 @@ export function solvePartSurface(slots: Readonly<Record<string, unknown>>, viewp
   if (!Array.isArray(groups) || groups.length < 1 || groups.length > groupsLimit)
     return reject('surfaceGroups', 'expected 1–12 named part groups')
   const frames = new Map<string, Binding[]>()
+  const chains = partLinkages(slots.linkages, viewport, reject)
   const regions = partRegions(slots.regions, groups, reject)
   let count = 0
   const plan = groups.map((raw, i) => {
@@ -242,6 +245,7 @@ export function solvePartSurface(slots: Readonly<Record<string, unknown>>, viewp
       surfaceTwist,
       surfaceBulge,
       radialMaterial,
+      link,
       attach,
       ...pattern
     } = raw
@@ -275,7 +279,10 @@ export function solvePartSurface(slots: Readonly<Record<string, unknown>>, viewp
     const bulge = number(path + '/surfaceBulge', surfaceBulge, 0, 0, 0.9)
     if (cs - Math.abs(sn) * (carrierSlope + Math.abs(slope) + Math.abs(strength)) <= 0.035)
       return reject(path + '/surfaceFlex', 'inclination and surface flex would fold over the projection axis')
-    const anchors = solveAttachments(attach, pattern, frames, path, reject)
+    const segment = bindLink(link, chains, raw, path, reject)
+    const anchors = segment
+      ? [{ root: segment.root, angle: segment.angle, offset: 0, progress: 0 }]
+      : solveAttachments(attach, pattern, frames, path, reject)
     const instances = anchors?.length ?? number(path + '/count', pattern.count, 12, 1, MAX_INSTANCES)
     if (!Number.isInteger(instances)) return reject(path + '/count', 'expected an integer')
     count += instances
@@ -283,6 +290,7 @@ export function solvePartSurface(slots: Readonly<Record<string, unknown>>, viewp
     const parts = solvePatternAt(
       {
         ...pattern,
+        ...(segment ? { length: segment.length } : {}),
         centerX: cx / width,
         centerY: cy / height,
         lightAngle: slots.lightAngle,

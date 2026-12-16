@@ -3,7 +3,7 @@ import { MAX_INSTANCES } from './part-pattern.ts'
 
 type Attachment = ReturnType<typeof sectionFrame> & { offset: number }
 export type Binding = (at: number, across: number) => Attachment
-const inherited = [
+export const inheritedLayout = [
   'count',
   'radius',
   'distribution',
@@ -36,7 +36,7 @@ export function solveAttachments(
   const a = raw as Record<string, unknown>
   const parent = typeof a.group === 'string' && frames.get(a.group)
   if (!parent) return reject(key + '/group', 'attachment requires an earlier group')
-  for (const field of inherited)
+  for (const field of inheritedLayout)
     if (pattern[field] !== undefined) return reject(path + '/' + field, 'layout inherited from attached group')
   function read(name: string, fallback: number, min: number, max: number) {
     const n = a[name] === undefined ? fallback : a[name]

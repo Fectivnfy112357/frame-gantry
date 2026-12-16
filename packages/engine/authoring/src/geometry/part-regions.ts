@@ -2,7 +2,11 @@ type Reject = (field: string, reason: string) => never
 type Shape = { length: number; width: number; turn: number }
 export type Region = Shape & { center: number; halfSpan: number }
 
-export function partRegions(raw: unknown, groups: readonly { id?: unknown; attach?: unknown }[], reject: Reject) {
+export function partRegions(
+  raw: unknown,
+  groups: readonly { id?: unknown; attach?: unknown; link?: unknown }[],
+  reject: Reject
+) {
   const targets = new Map<string, Region[]>()
   if (raw === undefined) return targets
   if (!Array.isArray(raw) || raw.length < 1 || raw.length > 8) return reject('regions', 'expected 1–8 angular regions')
@@ -32,7 +36,7 @@ export function partRegions(raw: unknown, groups: readonly { id?: unknown; attac
       turn: number('turn', -90, 90, 0)
     }
     for (const id of ids) {
-      if (typeof id !== 'string' || !groups.some((g) => g?.id === id && g.attach === undefined))
+      if (typeof id !== 'string' || !groups.some((g) => g?.id === id && g.attach === undefined && g.link === undefined))
         return reject(path + '/groups', 'expected existing independent groups')
       const list = targets.get(id) ?? []
       list.push(region)

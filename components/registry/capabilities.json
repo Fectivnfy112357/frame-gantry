@@ -1230,7 +1230,7 @@
       "field": "slots",
       "result": "同一局部部件按指定规律生成有方向的实例；随每个实例计算闭合轮廓、表面带和稳定身份。",
       "phase": "mount",
-      "constraints": "尺寸按画幅短边归一化。profile 接收 2–8 个半宽或半宽对，spine 从零开始控制横向偏移，与 bend 互斥。ring 可用 sweepAngle 留出开口，progression 插值相对长度、宽度和偏转。relief 支持 reliefStrength、marks 和按局部纵横权重混色的 coats。共享曲面用 regions 协调多组角区变化，surfaceGroups 内用 attach {group, at, across, repeat, until} 沿前组逐件附着并继承根部深度。surfaceWaves 叠加共享高度与法向，coats[].waves 按局部截面合成多尺度纹理。共享曲面统一投影与样本深度，不推断照片或生长。",
+      "constraints": "尺寸按画幅短边归一化。profile 接收 2–8 个半宽或半宽对，spine 从零开始控制横向偏移，与 bend 互斥。ring 可用 sweepAngle 留出开口，progression 插值相对长度、宽度和偏转。relief 支持 reliefStrength、marks 和按局部纵横权重混色的 coats。linkages 由共享目标反解两段关节，surfaceGroups[].link 将定长部件绑定到骨段或定向末段。共享曲面用 regions 协调多组角区变化，surfaceGroups 内用 attach {group, at, across, repeat, until} 沿前组逐件附着并继承根部深度。surfaceWaves 叠加共享高度与法向，coats[].waves 按局部截面合成多尺度纹理。共享曲面统一投影与样本深度，不推断照片或生长。",
       "resources": [
         "requiresPixi",
         "requiresWebGL"
@@ -1242,6 +1242,12 @@
       },
       "manifest": "components/atoms/part-pattern/manifest.json",
       "inputs": [
+        {
+          "name": "linkages",
+          "type": "series",
+          "required": false,
+          "maxItems": 6
+        },
         {
           "name": "surfaceWaves",
           "type": "series",

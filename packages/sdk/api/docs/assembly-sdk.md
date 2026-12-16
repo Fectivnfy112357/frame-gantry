@@ -261,6 +261,36 @@ Pixi 使用 `await opts.pixi.vectorLayer(spec)`，three 使用 `await opts.vecto
 组内继续声明 `count/distribution/orientation`、形状、材料、圆端与变体等部件选项；未知字段拒绝挂载。
 `visible: false` 只隐藏该组，别组的几何、种子及位置不变。
 
+#### 让关节部件跟随接触点
+
+在 `atom.part-pattern` 的 `slots` 内声明 `linkages`，通过 `surfaceGroups[].link` 绑定部件。下面是正方形画幅内的一条折臂。移动 `target` 时，第二段上的环跟随转动。
+
+```json
+{
+  "linkages": [{
+    "target": [0.65, 0.38],
+    "chains": [{
+      "id": "arm", "root": [0.25, 0.5], "lengths": [0.34, 0.32], "side": 1,
+      "tip": { "length": 0.08, "angle": -30 }
+    }]
+  }],
+  "surfaceGroups": [
+    { "id": "upper", "link": { "chain": "arm", "segment": "first" } },
+    { "id": "lower", "link": { "chain": "arm", "segment": "second" } },
+    { "id": "end", "link": { "chain": "arm", "segment": "tip" } },
+    { "id": "ring", "attach": { "group": "lower", "at": 0.8 }, "length": 0.04, "material": "warning" }
+  ]
+}
+```
+
+每个组件可选 1–6 个接触点，每点有 1–2 条链。每条链的 `id` 遵循组名格式，在所有链中唯一。投影前的 `root` 和 `target` 都按组件宽、高分别归一化到 [0,1]。两段 `lengths` 和可选的 `tip.length` 按短边计，均为 0.002–0.46。变更宽高比后应复查可达性。
+
+若有 `tip`，先按 `angle` 从接触点反推第二段的终点，角度从向右顺时针计，范围为 −360° 到 360°。沿根到第二段终点的方向看，`side: 1` 将关节放在顺时针侧，`-1` 选另一侧。两段的可达距离为长度差的绝对值到长度和。首尾重合时没有定向依据，绑定会拒绝该输入。
+
+每个绑定组生成一个实例，段名为 `first`、`second` 或已声明的 `tip`。可以设宽度、剖面、材质、圆端与局部起伏。绑定固定排布、方向、长度和端点高度，不能另设排布字段、`length`、`bend`、`spine`、`partTurn`、`variation`、`progression`、`lift`、`rise` 或 `attach`，也不能作为 `regions` 的目标。用独立的 `attach` 子组添加偏转、深度和装饰。接触约束作用于轴端，非对称剖面、圆端肩部或饰件的可见边缘可能与轴端不同。
+
+挂载时不可达、未知引用、重复链名和字段冲突报 `E_AUTHORING_PART_PATTERN`，路径指向对应链或组。清单可提前拒绝槽类型或数量错误。随包的 `examples/authoring/part-pattern/sleeves.json` 可将唯一的 `target` 改成 `[0.45, 0.51]` 比较双袖位置。`desk-lamp.json` 演示同一接口用于折臂灯。两者均为静帧。
+
 #### 连续起伏与多尺度纹理
 
 用 `surfaceWaves` 让承托面和所有组一起起伏。把它放在 `surfaceGroups` 同级，指定 1–6 个正弦波。必填的 `angle` 是从画面向右顺时针转动的角度（投影前），`period` 是周期长度（0.04–4），`height` 是有符号振幅（−0.15 到 0.15）。长度与振幅按画幅短边计。可选 `phase` 是中心点相位，默认为 0。两个角度均为 −360° 到 360°。例如 `[{"angle":14,"period":0.47,"height":0.072,"phase":50}]`。
