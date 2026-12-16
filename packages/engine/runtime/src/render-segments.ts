@@ -11,7 +11,13 @@ import {
   writeFileSync,
   rmSync
 } from 'node:fs'
-import { digestOf, fingerprintPlanDigest, defaultTotalTimeoutMs, DEFAULT_THRESHOLDS } from '@framegantry/schema'
+import {
+  digestOf,
+  fingerprintPlanDigest,
+  defaultTotalTimeoutMs,
+  DEFAULT_THRESHOLDS,
+  sha256Hex
+} from '@framegantry/schema'
 import { join, basename, dirname } from 'node:path'
 import { scanFrames, scanFrameFiles } from './capture.ts'
 import type { FrameStageResult } from './index.ts'
@@ -838,6 +844,16 @@ async function renderArtifactInner(
     })
     exposureOutcome = result
   }
+  const firstSegmentHash = exposureOutcome
+    ? sha256Hex(readFileSync(join(exposureOutcome.dir, 'frame_' + pad(1) + '.png')))
+    : first.frames.frameFileSha256?.[0]
+  const lastSegmentHash = exposureOutcome
+    ? exposureOutcome.frames === 1
+      ? firstSegmentHash
+      : sha256Hex(readFileSync(join(exposureOutcome.dir, 'frame_' + pad(exposureOutcome.frames) + '.png')))
+    : first.frames.frameFileSha256?.at(-1)
+  // Segment paths and endpoint hashes must identify the same sequence. The top-level
+  // first capture keeps its own raw frame evidence even when exposure is delivered.
   const segmentOutcomes: SegmentRunOutcome[] = [
     {
       index: only?.index ?? 0,
@@ -845,25 +861,18 @@ async function renderArtifactInner(
       signal: first.signal,
       startFrame: singleStart,
       endFrame: singleEnd,
-      frames: first.frames.count,
-      dir: framesDir,
+      frames: exposureOutcome?.frames ?? first.frames.count,
+      dir: exposureOutcome?.dir ?? framesDir,
       logPath: first.renderLog.path,
       killed: first.killed,
       waitingLockMs: first.waitingLockMs,
       durationMs: first.durationMs,
       env: first.renderEnv,
       ...(singleLayerOutcomes ? { layer: singleLayerOutcomes } : {}),
-      ...(first.frames.frameFileSha256?.[0] ? { firstSha256: first.frames.frameFileSha256[0] } : {}),
-      ...(first.frames.frameFileSha256?.at(-1) ? { lastSha256: first.frames.frameFileSha256.at(-1) as string } : {})
+      ...(firstSegmentHash ? { firstSha256: firstSegmentHash } : {}),
+      ...(lastSegmentHash ? { lastSha256: lastSegmentHash } : {})
     }
   ]
-
-  // 曝光采样的产物**选入**本段：下游（编码/交付/报告）读 segments[].dir 拿到的就是累加后的帧；
-  // first（捕获记录、凭据、日志）仍是普通捕获那一次，不被改写——两者不能混成一份。
-  if (exposureOutcome && segmentOutcomes[0]) {
-    segmentOutcomes[0].dir = exposureOutcome.dir
-    segmentOutcomes[0].frames = exposureOutcome.frames
-  }
 
   // 第一次渲染被 watchdog kill 或没出帧时，自比对没有比较对象：不再起第二个 browser
   const wantSelfCompare =

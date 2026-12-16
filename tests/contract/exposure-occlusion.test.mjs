@@ -288,6 +288,16 @@ async function renderScene(mode = 'opaque', exposure = true) {
   assert.equal(render.first.exitCode, 0)
   assert.equal(render.finalFrames.count, 1)
   if (exposure) assert.deepEqual(render.exposure?.plans[0]?.times, [0.75, 1.25])
+  if (exposure && mode === 'opaque') {
+    const [segment] = render.segments
+    assert.equal(segment.dir, render.exposure.dir)
+    const exposed = createHash('sha256')
+      .update(readFileSync(join(segment.dir, 'frame_000001.png')))
+      .digest('hex')
+    assert.notEqual(render.first.frames.frameFileSha256[0], exposed, 'actual raw and exposed PNG bytes must differ')
+    assert.equal(segment.firstSha256, exposed, 'segment receipt must identify the PNG in its own directory')
+    assert.equal(segment.lastSha256, exposed, 'a one-frame segment has equal boundary digests')
+  }
   assert.equal(render.first.renderEnv.rasterBackend, 'chrome-gpu')
   if (gpuMode && exposure) {
     const logs = readdirSync(render.finalFrames.dir).filter(
