@@ -28,8 +28,39 @@ writeFileSync(
       cast: {dives:[{id:'diver',launch:[0,2,0],velocity:[1,2,0],takeoff:0}]},
       spray: {count:8,radius:0.04}
     })
+    if (window.contactProbe) {
+      window.contactProbe.read = () => {
+        let water, spray
+        o.scene.traverse((object) => {
+          if (object.material?.uniforms?.uImpacts) water = object
+          if (object.isInstancedMesh && object.geometry.parameters?.radius === 0.04) spray = object
+        })
+        const wave = water.material.uniforms.uImpacts.value[0].toArray()
+        const drops = Array.from({length:spray.count}, (_, i) => {
+          const m = new o.three.Matrix4()
+          spray.getMatrixAt(i, m)
+          return m.elements.slice(12, 15)
+        })
+        // A negative age disables the shader slot; its remaining values are ignored.
+        return {wave: wave[2] < 0 ? [0, 0, wave[2], 0] : wave, drops}
+      }
+    }
   },
-  drawAt({el, clock}) { el.take.setFrame(clock) }
+  drawAt({el, clock}) {
+    const probe = window.contactProbe
+    if (probe?.freeze) return
+    if (probe && clock.localFrame !== 0) {
+      // The shot contact is generally off the output frame grid. Use three
+      // distinct timeline cues to sample the real consumers at exact seconds.
+      const event = el.take.impacts[0]
+      const seconds = event.seconds + (clock.projectSeconds - 1) / 4
+      const localFrame = seconds * clock.fps
+      if (clock.projectSeconds === 1 && localFrame / clock.fps !== event.seconds) throw new Error('fixture time did not round-trip')
+      el.take.setFrame({...clock, localFrame, projectSeconds: seconds})
+      return
+    }
+    el.take.setFrame(clock)
+  }
 }`
 )
 const hud = join(project, 'components/effects/hud')
@@ -635,7 +666,7 @@ test('真实资产加载次序互换时跨实例标注保持同一结果', { tim
   }
 })
 
-test('真实水面与喷溅在 24/60 帧输出和冷跳转下读取同一个入水事件', { timeout: 45000 }, async () => {
+test('真实水面与喷溅在 24/60 fps 的顺播、反序和冷跳转中响应入水事件', { timeout: 45000 }, async () => {
   const browser = await puppeteer.launch({
     executablePath: browserPath,
     args: [
@@ -647,11 +678,12 @@ test('真实水面与喷溅在 24/60 帧输出和冷跳转下读取同一个入�
     ]
   })
   try {
-    const read = async (artifact, orders) => {
+    const read = async (artifact, orders, freeze = false) => {
       const page = await browser.newPage()
       try {
         await page.setViewport({ width: 480, height: 270 })
-        await page.evaluateOnNewDocument(() => {
+        await page.evaluateOnNewDocument((freeze) => {
+          window.contactProbe = { freeze }
           let api
           Object.defineProperty(window, '__renderSdkDomainMount', {
             set(module) {
@@ -677,18 +709,43 @@ test('真实水面与喷溅在 24/60 帧输出和冷跳转下读取同一个入�
             },
             get: () => api
           })
-        })
+        }, freeze)
         await page.goto(pathToFileURL(artifact.entry).href)
         return await page.evaluate(async (seeks) => {
           await window.__ready
-          return seeks.map((seconds) => {
-            window.__timelines.pool.time(seconds)
-            return structuredClone(window.witnessContacts)
-          })
+          return {
+            events: structuredClone(window.witnessContacts),
+            states: seeks.map((seconds) => {
+              window.__timelines.pool.time(seconds)
+              return window.contactProbe.read()
+            })
+          }
         }, orders)
       } finally {
         await page.close()
       }
+    }
+    const cues = [0.75, 1, 1.25]
+    function assertWater(states, event) {
+      const [before, exact, after] = states
+      assert.equal(before.wave[2], -1)
+      assert.equal(exact.wave[2], 0, 'water must activate at the contact boundary')
+      assert.ok(Math.abs(after.wave[2] - 0.0625) < 1e-12)
+      for (const sample of [exact, after]) {
+        assert.deepEqual(sample.wave.slice(0, 2), [event.worldPoint[0], event.worldPoint[2]])
+        assert.ok(sample.wave[3] > 0)
+      }
+    }
+    function assertSpray(states, event) {
+      const [before, exact, after] = states
+      assert.deepEqual(before.drops, [])
+      assert.equal(exact.drops.length, 8, 'spray must submit live instances')
+      assert.equal(after.drops.length, 8)
+      assert.deepEqual(exact.drops, Array(8).fill(event.worldPoint.map(Math.fround)))
+      assert.ok(
+        after.drops.every((drop) => drop[1] > event.worldPoint[1]),
+        'spray must rise above the impact'
+      )
     }
     const events = []
     for (const fps of [24, 60]) {
@@ -696,6 +753,7 @@ test('真实水面与喷溅在 24/60 帧输出和冷跳转下读取同一个入�
       const scaled = fps / doc.composition.fps
       doc.composition.fps = fps
       doc.composition.durationFrames *= scaled
+      doc.components[0].durationFrames *= scaled
       doc.components[0].solve = { level: 'L0' }
       const result = await compileAssembly(doc, {
         root: project,
@@ -705,12 +763,25 @@ test('真实水面与喷溅在 24/60 帧输出和冷跳转下读取同一个入�
         theme: loadTheme(root, doc.theme.base, root),
         themeId: doc.theme.base
       })
-      const forward = await read(result.artifact, [0, 0.5, 1.5])
-      const reverse = await read(result.artifact, [1.5, 0.5, 0])
-      assert.equal(forward[0].length, 1)
-      assert.deepEqual(reverse, forward.slice().reverse())
-      assert.deepEqual(forward, [forward[0], forward[0], forward[0]])
-      events.push(forward[0][0])
+      const forward = await read(result.artifact, cues)
+      const reverse = await read(result.artifact, cues.slice().reverse())
+      assert.equal(forward.events.length, 1)
+      const event = forward.events[0]
+      assertWater(forward.states, event)
+      assertSpray(forward.states, event)
+      assert.deepEqual(reverse.events, forward.events)
+      assert.deepEqual(reverse.states, forward.states.slice().reverse())
+      for (const [index, cue] of cues.entries()) {
+        const cold = await read(result.artifact, [cue])
+        assert.deepEqual(cold.states[0], forward.states[index])
+      }
+      if (fps === 24) {
+        const frozen = await read(result.artifact, cues, true)
+        assert.deepEqual(frozen.events, forward.events)
+        assert.throws(() => assertWater(frozen.states, event), /water must activate/)
+        assert.throws(() => assertSpray(frozen.states, event), /spray must submit live instances/)
+      }
+      events.push(event)
     }
     assert.deepEqual(
       events.map(({ subjectId, partId, surfaceId, kind, crossingIndex }) => [
