@@ -113,3 +113,9 @@ test('多帧复用线性累加器不保留前帧，透明样本不泄漏编码�
     rmSync(outDir, { recursive: true, force: true })
   }
 })
+
+test('转换拒绝错误大小，未写入调用方提供的缓冲', () => {
+  const out = new Float64Array([9, 8, 7, 6])
+  assert.throws(() => premultiplyLinear(new Uint8Array(2), out), /E_EXPOSURE_PIXELS/)
+  assert.deepEqual(Array.from(out), [9, 8, 7, 6])
+})

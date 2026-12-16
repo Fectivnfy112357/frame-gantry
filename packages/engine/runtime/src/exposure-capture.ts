@@ -59,10 +59,13 @@ export interface ExposureSequenceResult {
 // Pre-evaluate the existing transfer function at the only 256 values a decoded PNG can supply.
 const SRGB8_TO_LINEAR = Float64Array.from({ length: 256 }, (_, code) => decodeSrgbV1(code / 255))
 
-/** Decode and add a composed RGBA sample without materializing a second Float64 frame. */
-function accumulateSrgb8(out: Float64Array, rgba: Uint8Array, weight: number): void {
+function assertExposureShape(out: Float64Array, rgba: Uint8Array): void {
   if (rgba.length % 4 !== 0 || out.length !== rgba.length)
     throw new Error('E_EXPOSURE_PIXELS: RGBA length and output must match a multiple of 4')
+}
+
+/** Decode and add a composed RGBA sample without materializing a second Float64 frame. */
+function accumulateSrgb8(out: Float64Array, rgba: Uint8Array, weight: number): void {
   for (let p = 0; p < rgba.length; p += 4) {
     const a = rgba[p + 3]! / 255
     if (a === 0) continue
@@ -76,6 +79,7 @@ function accumulateSrgb8(out: Float64Array, rgba: Uint8Array, weight: number): v
 
 /** Convert straight RGBA8 to linear premultiplied values, with no prior sample. */
 export function premultiplyLinear(rgba: Uint8Array, out = new Float64Array(rgba.length)): Float64Array {
+  assertExposureShape(out, rgba)
   accumulateSrgb8(out.fill(0), rgba, 1)
   return out
 }
@@ -153,6 +157,7 @@ export async function captureExposureFrameSequence(o: ExposureSequenceInput): Pr
               o.height
           )
         accumulator ??= new Float64Array(png.rgba.length)
+        assertExposureShape(accumulator, png.rgba)
         accumulateSrgb8(accumulator, png.rgba, plan.weights[k]!)
         unlinkSync(samplePath)
       }
