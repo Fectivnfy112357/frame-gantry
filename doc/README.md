@@ -14,6 +14,10 @@
 
 ## 引擎架构
 
+- [引擎与通用计算开发计划](architecture/engine-development.md) 从[首个空间查询任务](architecture/engine-development.md#b-有边界的空间查询)开始，按[成熟库与自研分工](architecture/engine-development.md#成熟库和自研的分工)、[八册分派](architecture/engine-development.md#分派到八册)和[交付用例](architecture/engine-development.md#如何交付一项任务)组织实施。
+
+- [引擎总体架构](architecture/engine-architecture.md) 从游戏、影视动画、写实视频与宣传片出发，说明[程序化世界](architecture/engine-architecture.md#程序化世界如何构建)、[交互与回放](architecture/engine-architecture.md#从一个世界到多种运行方式)、[自动摄影与导演](architecture/engine-architecture.md#自动摄影与导演)和[多后端呈现](architecture/engine-architecture.md#多后端如何协作)如何配合。
+- [通用计算总体架构](architecture/computation-foundation.md) 说明[数据表示](architecture/computation-foundation.md#计算模型与数据表示)、[实时推进与视频取帧](architecture/computation-foundation.md#实时推进与视频取帧如何共用运动)、[成像与信号处理](architecture/computation-foundation.md#光照传输镜头与信号处理)、[并行执行](architecture/computation-foundation.md#计算执行与画质)和[八份开发计划的接入顺序](architecture/computation-foundation.md#与八份开发计划怎样衔接)。
 - [如何判定作品复用](architecture/domain-solvers.md#复用如何判定) 区分作者装配与组件开发，查阅[生产库收录边界](architecture/domain-solvers.md#作品与生产组件的归属)和[测试合并与退役](architecture/domain-solvers.md#测试如何随能力演进)。
 - [跨领域组合架构](architecture/domain-solvers.md#跨领域组合架构) 查阅[动作混合与约束](architecture/domain-solvers.md#人物动作怎样自由组合)、[对象引用与依赖](architecture/domain-solvers.md#引用调度与失败处理)和[中央入口的复用验证](architecture/domain-solvers.md#用跨题材用例约束中央入口)。
 - [领域求解的目标目录](architecture/domain-solvers.md#目标目录) 对照[现有文件与目标模块](architecture/domain-solvers.md#现有代码怎样拆)，按[修改入口](architecture/domain-solvers.md#按需求定位改动入口)追踪组件、计算与渲染之间的数据流。
@@ -21,14 +25,17 @@
 - [按职责查找代码](architecture/packages.md) 对应工作区中的包和工具。
 - [工具链与选型边界](architecture/toolchain.md) 说明各依赖的用途与升级风险。
 - [领域求解与场景复用长期开发计划](architecture/domain-solvers.md) 从[七个领域的目标架构](architecture/domain-solvers.md#七个领域的目标架构)按通用场景查找子领域、计算职责与技术复用，另见[三维地形](architecture/domain-solvers.md#三维地形的实现与验收)和[跨领域集成验收](architecture/domain-solvers.md#七域集成与独立复验)。
-- [领域求解基座](architecture/domain-solvers-dev-01-skeleton-and-core.md) 是拆分开发的第一份：新架构的分层、共享契约（时间、身份、结果、调度、绑定、资源、拒绝）、目录落点、与现有实现的单点切换方式，以及七步开发顺序与每步验收出口。
-- [二维绘制](architecture/domain-solvers-dev-02-2d-drawing.md) 是拆分开发的第二份、基础绘制可并行，HUD 与群体成字分阶段联验：版式、字排、插画、像素到静帧出口各自由哪个模块负责、交出什么可验证的结果，以及它与其余七份的切面；不碰 Three、宿主与生产链。
-- [三维造型与空间](architecture/domain-solvers-dev-03-3d-form-and-space.md) 是拆分开发的第三份、顺序 2：把作者的结构意图（无钟厂房、铁路桥、带开孔的外壳）变成可绘制的网格、可查询的表面与可附着的连接点，交出运动、摄影和材质都要读的命中、法线与包围范围。
-- [人物与骨骼动画](architecture/domain-solvers-dev-04-character-animation.md) 是拆分开发的第四份、顺序 5：关节、姿态、动作混合、限位与冲突诊断的模块与契约，含足底接触与握点残差在依赖缺位时必须标记为未覆盖的口径。
-- [运动与物理](architecture/domain-solvers-dev-05-motion-and-physics.md) 是拆分开发的第五份、顺序 3：轨迹、接触、约束、车辆、回放与群体怎样变成按时刻可查询的位置、速度、方向、接触与模拟状态。
-- [水体与自然效果](architecture/domain-solvers-dev-06-water-and-nature.md) 是拆分开发的第六份、顺序 4：水域、波源、风场、大气与粒子的模块与契约，口径是 CPU 算事件、GPU 做密集变形，两者不得互相冒充。
-- [摄影机与光照](architecture/domain-solvers-dev-07-camera-and-lighting.md) 是拆分开发的第七份、顺序 6：机位一次提交、取景与跟踪、布光与阴影覆盖、曝光意图，以及响应轨的解析与提交顺序。
-- [材质与视觉效果](architecture/domain-solvers-dev-08-materials-and-effects.md) 是拆分开发的第八份、顺序 7（主线最后一份）：表面参数、湿润遮罩、通道登记与图层效果，以及曝光和颜色只应用一次的位置。
+
+八册按领域编号，实际并行关系见[交付顺序](architecture/engine-development.md#交付顺序)。
+
+- [01 领域求解基座](architecture/domain-solvers-dev-01-skeleton-and-core.md) 维护共享契约，扩展世界身份、状态提交、片段时钟与安装态交付。
+- [02 二维绘制](architecture/domain-solvers-dev-02-2d-drawing.md) 独立验证字形、截面、附着、遮挡与静帧，再联验 HUD 与群体取样。
+- [03 三维造型与空间](architecture/domain-solvers-dev-03-3d-form-and-space.md) 给运动、摄影与材质提供同源网格、支撑、连接点和遮挡查询。
+- [04 人物与骨骼动画](architecture/domain-solvers-dev-04-character-animation.md) 处理骨架、姿态和释放，接 05 的根运动与通用接触。
+- [05 运动与物理](architecture/domain-solvers-dev-05-motion-and-physics.md) 接通轮点支撑、步内事件、固定步仿真、检查点和群体运动。
+- [06 水体与自然效果](architecture/domain-solvers-dev-06-water-and-nature.md) 利用 05 的实际接触计算波源、场与湿润覆盖，可与 04 并行。
+- [07 摄影机与光照](architecture/domain-solvers-dev-07-camera-and-lighting.md) 求解取景、焦点、布光与曝光意图，由宿主提交最终视图。
+- [08 材质与视觉效果](architecture/domain-solvers-dev-08-materials-and-effects.md) 接入覆盖、光照、同一曝光内的遮挡合成、时域历史与设备资源。
 - [跨册交付与媒体生产](architecture/domain-solvers-dev-01-skeleton-and-core.md#跨册交付与媒体生产) 规定 SDK 到成片的实施顺序、生产模块分工及固定安装包复验。
 
 ## 画面制作

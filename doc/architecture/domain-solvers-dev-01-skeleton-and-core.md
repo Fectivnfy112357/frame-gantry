@@ -5,8 +5,8 @@
 | 在本套文档中的位置 | 第 1 份，共 8 份 |
 | 依赖 | 无。它是其余七份的共同前置 |
 | 下游 | 02 二维绘制、03 三维造型与空间、04 人物与骨骼动画、05 运动与物理、06 水体与自然效果、07 摄影机与光照、08 材质与视觉效果 |
-| 唯一依据 | [领域求解与场景复用长期开发计划](./domain-solvers.md)（1146 行，SHA-256 `57394ad87219ae00…fd90f16c3`） |
-| 本册状态 | 待开发。本册不含代码，只固定新架构的骨架、共享契约与开发顺序 |
+| 设计依据 | [领域设计](domain-solvers.md) · [开发总计划](engine-development.md) · [身份与时间](engine-development.md#c-身份时间和依赖失效) |
+| 本册状态 | M0–M7 作为基座回归和缺口清单。新增世界身份、记录与片段读取由本册组织，领域各自维护计算。 |
 
 本册回答一个问题：七个领域开始动工之前，必须先立起来的那一层是什么，它由哪些模块组成、彼此怎么依赖、各自交出什么契约、按什么顺序做、每一步怎样算做完。七份领域册只引用本册的契约编号，不再重复定义时间、身份、结果、调度与失败的语义。
 
@@ -136,10 +136,10 @@ flowchart TD
 | B-C1 | 时钟与单位 | `det/src/time.ts` 与宿主注入的时钟 | 现有：`timeOf` / `frameAt` 已是全片唯一两处换算 | 七域全部 | L875、L989 |
 | B-C2 | 随机子流 | `det/src/rng.ts`、`registry/src/seed.ts` | 现有：`rngStream(seed,label)`、`at(index)`、`deriveInstanceSeed` | 二维、人物、运动、水体、材质 | L878、L992 |
 | B-C3 | 身份 | `registry/src/instance-tree.ts` 的实例路径、plan 的 `nodeId`、域内对象 ID | 现有；三级身份的差别写在 [plan.ts](../../packages/engine/schema/src/plan.ts) 注释里 | 七域全部 | L877、L716 |
-| B-C4 | 六类结果 | `packages/engine/schema/src/results.ts` 与 `packages/engine/schema/contracts/results.json`（B-C5、B-C7 的数据部分同此） | 拟设：形状已定（A1，2026-12-14），文件未建；跨实例公开范围见待定 D3 | 七域全部 | L788–L799 |
+| B-C4 | 六类结果 | `packages/engine/schema/src/results.ts` 与 `packages/engine/schema/contracts/results.json`（B-C5、B-C7 的数据部分同此） | 已落地，跨实例仅允许显式声明的锚点与屏幕投影 | 七域全部 | L788–L799 |
 | B-C5 | 接触事件 | 拟设 `scene3d/src/motion/contact.ts` 的生产侧与共享事件形状 | 拟设 | 运动、人物、水体、材质、二维 | L803、L821 |
-| B-C6 | 调度与求解等级 | **本册提议，设计未指定文件落点**：改现有 [assembly.ts](../../packages/engine/compiler/src/assembly.ts)（解析与等级检查）、[levels.ts](../../packages/engine/authoring/src/levels.ts)（预算口径）、[host-template.ts](../../packages/engine/compiler/src/host-template.ts)（四阶段执行），不新建文件；`compiler/src/bindings.ts` 属 B-C7，不在此列 | 现有·待拆：等级/误差界/预算只做合法性检查，未见节点声明传给执行者 | 七域全部 | L686–L693、L763–L786（仅语义，不含文件落点） |
-| B-C7 | 绑定与引用 | 拟设 `compiler/src/bindings.ts`（跨实例）与 `scene3d/src/bindings.ts`（镜头内），现有 [vendor-entry.ts](../../packages/engine/scene3d/src/vendor-entry.ts) 的 `bind` | 拟设 + 现有注入入口 | 七域全部 | L739–L761 |
+| B-C6 | 调度与求解等级 | `authoring/src/levels.ts`、`compiler/src/domain-mount.ts` 与 `compiler/src/host-template.ts` | 现有。扩展只读窗口、恢复预算与源采样依赖 | 七域全部 | L686–L693、L763–L784 |
+| B-C7 | 绑定与引用 | `compiler/src/bindings.ts`（跨实例）与 `scene3d/src/bindings.ts`（镜头内），现有 [vendor-entry.ts](../../packages/engine/scene3d/src/vendor-entry.ts) 的 `bind` | 现有，保留绑定与注入方向 | 七域全部 | L739–L761 |
 | B-C8 | 资源所有权 | [host-template.ts](../../packages/engine/compiler/src/host-template.ts) 与 `compiler/src/adapters/*` | 现有·待拆 | 三维、水体、材质、摄影 | L879、L191 |
 | B-C9 | 拒绝口径 | [errors.ts](../../packages/engine/schema/src/internal/errors.ts) 的错误类型与各域具名错误 | 现有形态；域错误码表待定 D4 | 七域全部 | L193、L851 |
 
@@ -150,14 +150,14 @@ flowchart TD
 | 目标路径 | 现状 |
 |---|---|
 | `det/src/{time,rng,spring,retime}.ts` | 现有，另有 `ease.ts` |
-| `authoring/src/{geometry,typography,figure,motion,shading}` | 现有目录 |
-| `authoring/src/typography/glyphs.ts` | 拟设：当前只有 `type.ts`、`glyph-cells.ts`、`index.ts` |
+| `authoring/src/{geometry,typography,motion,shading}` | 现有目录 |
+| `authoring/src/typography/glyphs.ts` | 已有 fontkit 整形与轮廓读取 |
 | `scene3d/src/{index,vendor-entry,scene-doc,model-doc,game-doc,direction}.ts` | 现有 |
-| `scene3d/src/bindings.ts` | 拟设 |
-| `scene3d/src/{geometry,terrain,architecture,character,motion,environment,camera,lighting,materials}` | 全部拟设 |
+| `scene3d/src/bindings.ts` | 现有 |
+| `scene3d/src/{geometry,character,motion,environment,camera,materials}` | 已有局部实现。terrain、architecture 子目录与 lighting 按实际开发树核查 |
 | `game/src/collective/` | 拟设 |
 | `compiler/src/{assembly,host-template}.ts` 与 `compiler/src/adapters/` | 现有 |
-| `compiler/src/bindings.ts`、`compiler/src/adapters/layer-effects.ts` | 拟设 |
+| `compiler/src/bindings.ts`、`compiler/src/adapters/layer-effects.ts` | 绑定已有，图层效果按 08 核对 |
 | `raster/src`、`registry/src`、`schema/src`、`sdk/{api,cli}/src` | 现有 |
 
 这张表的作用是防止基座开工时把"拟设"当"现有"：设计 L201 明确"拟设表示建议的职责归属，查询现有实现请看拆分对照表"。
@@ -184,8 +184,8 @@ flowchart TD
 |---|---|---|---|---|
 | B-C1 | 时钟与单位 | L875、L989 | 宿主 | 本契约不新增字段；承载它的 `SCHEMA_VERSION`／`PLAN_VERSION` 按 A1 升到 0.4.0 |
 | B-C2 | 随机子流 | L878、L992 | 各领域按对象 ID 派生 | 现有，无版本面 |
-| B-C3 | 身份 | L877、L716 | registry 解析期 | plan 0.3.0 已有 `instancePath` / `nodeId` |
-| B-C4 | 六类结果 | L788–L799 | 见逐行 | `results` 契约冻结于 `SCHEMA_VERSION` 0.4.0（A1）；跨实例公开范围见待定 D3 |
+| B-C3 | 身份 | L877、L716 | registry 解析期 | plan 0.4.0 沿用 `instancePath` / `nodeId` |
+| B-C4 | 六类结果 | L788–L799 | 见逐行 | `results` 契约冻结于 `SCHEMA_VERSION` 0.4.0（A1）；跨实例公开范围见现有绑定 |
 | B-C5 | 接触事件 | L803、L821 | 运动域 | `results` 契约的一部分，同 `SCHEMA_VERSION` 0.4.0（A1） |
 | B-C6 | 调度与求解等级 | L686–L693、L763–L786 | 领域声明与编排查 | 内部结构，不进作者字段（L686） |
 | B-C7 | 绑定与引用 | L739–L761 | 两处 bindings 各管一层 | 只有数据部分（`ResultRef`，形状见 B-C4 字段级形状）进 `results`；绑定时序与失败口径是行为，不冻结；未写部分见 D12 |
@@ -247,9 +247,11 @@ export function progressOf(clock: DomainClock): number // clamp(localFrame / max
 
 跨实例只传"规范实例路径 + 局部对象 ID + 结果名"，不传可修改的 `Object3D`、上下文、纹理句柄或 DOM 节点（设计 §镜头内共享空间与跨实例引用 · L712–L718）。不同实例中的同名对象互不相干：状态、种子与资源各自独立（L718）。
 
+装配地址的稳定范围只到当前编译版本。跨版连续表演按[世界身份和装配地址](engine-architecture.md#对象身份和装配地址)查持久键与生成代次，禁止将新版数组下标当成旧版对象身份。
+
 ### B-C4 六类结果
 
-设计用一张表把"谁写、谁读"钉死（§可复用的结果与唯一写入方 · L790–L799）。基座把这六行的语义原样保留为契约。**类型落点已定（2026-12-14 裁定 A1）**：进 `schema` 的 `results` 契约，见本节下一小节；哪几类允许跨实例公开仍见待定 D3。
+设计用一张表把"谁写、谁读"钉死（§可复用的结果与唯一写入方 · L790–L799）。基座把这六行的语义原样保留为契约。**类型落点已定（2026-12-14 裁定 A1）**：进 `schema` 的 `results` 契约，见本节下一小节；跨实例范围以 B-C7 当前绑定为准。
 
 | 结果 | 唯一写入方与最少数据 | 读取边界 | 依据 |
 |---|---|---|---|
@@ -356,7 +358,7 @@ export interface ResultRef {
   resultName: string    // 生产者显式公开的结果名（L717）
 }
 
-// 以下为首次冻结前的共享数据提案，逐项核对生产方和读取方
+// 以下为共享结果的字段示意，以 schema/src/results.ts 的冻结定义为准
 export interface ReleaseState {
   objectId: string
   seconds: number
@@ -388,7 +390,7 @@ export interface CoverageDescriptor {
 }
 ```
 
-05 写根轨迹，04 将片段根位移提取给 05 后只写局部姿态与最终末端，03 的完整父变换只应用一次。以实例路径、对象、采样秒关联，禁止拼接异时结果。06 写覆盖描述和本地采样器，08 只绑定读取。描述中的 ResultRef 标识本实例生产者，不授予跨实例访问。首版提案只覆盖世界水平面，其他空间须明确转换或拒绝。以上字段在 M2 前由对应领域用真实输入核对，依 D06-1 等未决项统一调整后一次生成。
+05 写根轨迹，04 将片段根位移提取给 05 后只写局部姿态与最终末端。03 的完整父变换只应用一次。运行时核对记录、对象代次与源采样秒，禁止拼接异时结果。06 写覆盖描述和本地采样器，08 只绑定读取。描述中的 `ResultRef` 标识本实例生产者，不授予跨实例访问。现有描述只支持世界水平面，其他空间须明确转换或拒绝。
 
 **`ResultRef` 的三段都来自正本原文，一字不多**（§镜头内共享空间与跨实例引用 · L717：生产者显式公开只读结果，消费者引用“规范实例路径、局部对象 ID 和结果名”；L716 给对象 ID 的实例内唯一与“禁止遍历场景树猜对象”）。跨实例只传值或受控只读样本，不传可修改的 `Object3D`、上下文、纹理句柄或 DOM 节点（L717）——这条是形状的边界，不是建议，`ResultRef` 里不得出现任何句柄字段。
 
@@ -404,11 +406,11 @@ export interface CoverageDescriptor {
 | 路径和最近点 | 03 在同秒对象变换上绑定 CurveQuery、SurfaceQuery，另接速度计划生成 RouteQuery | 04、07 共读有向曲线，05 读行程。最近点沿用 SurfaceHit，查询函数不进 schema | M2 先核对数据，03 实现并独立对照 |
 | 屏幕投影 | 02 只消费不生产；07 持有 `Visibility` 三态 | 投影在最终视图提交之后才成立；`Visibility` 三态以 07 的语义为准并原样收进 `results`，不另立第二套 | 形状在 `results`，07 删掉本地定义改引 `results`（不补字段、不改契约） |
 
-**投影采样。** 宿主在提交最终视图后，按来源实例、对象、结果、视图、源采样秒关联，跨实例仍以 ResultRef 选输出，视图与时间取自调度请求。若同秒存在不同投影样本，用独立视图键隔离。先判 depth ≤ 0 为 behind，再按实际裁剪面判 near、far，最后按视口判 lateral 或 inside。前三种 point 为空，后两种给未夹取的有限像素。裁剪和遮挡各自判定，视锥外不推断被遮挡。M2 对照透视与正交、光轴前后、零深度、近远面外、同秒双视图与子帧。M4 复验按键读取和缺失拒绝。字段为首次冻结提案，D3 决定跨实例可见范围。
+**投影采样。** 宿主在提交最终视图后，按来源实例、对象、结果、视图、源采样秒关联，跨实例仍以 ResultRef 选输出，视图与时间取自调度请求。若同秒存在不同投影样本，用独立视图键隔离。先判 depth ≤ 0 为 behind，再按实际裁剪面判 near、far，最后按视口判 lateral 或 inside。前三种 point 为空，后两种给未夹取的有限像素。裁剪和遮挡各自判定，视锥外不推断被遮挡。M2 对照透视与正交、光轴前后、零深度、近远面外、同秒双视图与子帧。M4 复验按键读取和缺失拒绝。同一时刻对不同视图的跨实例输出还须有不同生产者或具名结果，按现有绑定区分。
 
 镜后目标由投影方取相机局部右、上分量，按当前投影比例和视口换算成向右、向下的单位像素方向，不除以负深度。正后轴或相机原点无方向时返回 null。侧越界取视口中心到投影点方向。HUD 只做二维射线与安全框求交。用镜后左、右、正后轴和零深度分别验方向和缺席。
 
-**屏幕投影算不算跨实例公开结果**：正本给跨实例的唯一例子就是它——二维名牌只需要三维人物的屏幕锚点与可见性，优先在同一实例完成投影与叠加，确需独立 HUD 时由生产者显式公开只读结果（L717；L798 的“投影方输出屏幕点、视口和可见性”）。因此本册建议把“空间锚点”与“镜头与屏幕投影”一起列为**允许**跨实例公开的两类，其余四类留在实例内。这条口径就是待定 D3 的建议默认值，仍未裁定；D3 若被推翻，`ScreenProjection` 退回实例内类型，02 的 HUD 改走同实例叠加。
+**跨实例范围（D3 的现行实现）。** [绑定器](../../packages/engine/compiler/src/bindings.ts)只接受显式公开的 `attachPoint` 与 `screenProjection`。真实绑定用 `ResultRef` 选择，投影的 `seconds` 是生产者局部秒。相机提交、轨迹、姿态、表面和接触仍在实例内。扩大种类需要另行评估契约影响。
 
 04 的 `SupportQuery.at(seconds): SurfaceQuery` 选择 03 在指定实例、源秒的几何快照。调用者按支撑条件从限长 ray 的有序命中中选面，再按 surfaceId 读 worldMatrix。锁定时和当前采样时允许不同世界变换，两次查询各自与当时绘制的网格同源（L819）。
 
@@ -548,9 +550,9 @@ export interface DomainContact {
 
 ### 契约版本与冻结
 
-现状四份契约版本（[version.ts](../../packages/engine/schema/src/version.ts) 实读）：`SCHEMA_VERSION` 0.3.0、`PLAN_VERSION` 0.3.0、`MANIFEST_VERSION` 1.2.0、`SDK_VERSION` 1.0.0。"只允许增不允语义变更"由 [contracts.ts](../../packages/engine/schema/src/contracts.ts) 的 `diffContract` 机械执行：删字段、丢枚举取值、改类型即破坏性变更，必须升主版本并换快照。
+现状四份契约版本（[version.ts](../../packages/engine/schema/src/version.ts) 实读）：`SCHEMA_VERSION` 0.4.0、`PLAN_VERSION` 0.4.0、`MANIFEST_VERSION` 1.2.0、`SDK_VERSION` 1.0.0。"只允许增不允语义变更"由 [contracts.ts](../../packages/engine/schema/src/contracts.ts) 的 `diffContract` 机械执行：删字段、丢枚举取值、改类型即破坏性变更，必须升主版本并换快照。
 
-设计要求：改冻结契约或契约版本先核对消费者与升级影响并取得授权（L193，仓库规范同）。**已定（2026-12-14 用户裁定，已裁项 A1）**：B-C4、B-C5、B-C7 的形状进 `schema` 冻结契约，并升 `SCHEMA_VERSION` 与 `PLAN_VERSION`。原「放领域本地、不升版本」的建议默认值作废。据此：
+A1 已完成版本切换。下表保留迁移范围供回归对照。后续任务默认沿用当前版本，新增或改变冻结契约时另查消费者、升级影响和授权。
 
 | 项 | 落地 | 为什么是这样 |
 |---|---|---|
@@ -624,12 +626,23 @@ export interface DomainContact {
 
 仓库约定是单点切换、不留迁移、兼容或过渡代码。设计在"实施验证与单一实现交付"给出同样口径：不考虑旧项目兼容，每个领域切换时先列出所有生产者和消费者，同时更新实现、绑定、仓内组件、示例、夹具、断言与文档，删除旧函数、旧单位、分流开关、别名和只服务历史输入的迁移代码，旧样本只作对照数据，不保留第二条运行链（L1140）。**两者一致，本册不记录冲突。**
 
-需要解释、但不构成冲突的两处张力：
-
-1. **"不规定开发先后"与"基座先行"。** 设计原文是"设计允许从任一领域接入，不规定开发先后"（§跨领域组合架构 · L536）。本册读作：该句约束七域之间的排期自由，不否认可共享基座；把共享部分抽成 B-C1..B-C9 之后，七域仍可任选顺序（第七节的顺序是建议）。若裁定该句同时否认可共享基座，则第四节要改成"每域自建、事后收敛"，返工代价见第八节右列。
-2. **"新模块跟随第一个实际消费者落地"与"基座先做"。** 设计 L87 要求新目录不预建。本册的落地方式是：每个 B-C 在其第一个真实消费者出现时才落文件（例如 B-C5 的事件形状在 05 的第一个接触消费者处落盘），基座阶段不建空目录。因此基座的"完成"是按契约逐项完成，不是一次性铺出整棵树。
+**开发依赖。** 01 的共享契约已落地。各域可用解析输入并行验证，跨域交付需要接到真实生产者与读者。按[开发总计划](engine-development.md#交付顺序)安排交接。已有结果直接从 schema 引用，新增计算随第一个实际消费者落地。
 
 ## 七、开发顺序与里程碑
+
+### 从基座接到交互和成片
+
+按[总计划](engine-development.md#交付顺序)交接。M0–M7 记录初次切换的范围和反例。已落地部分运行回归，不重复升版。下文原始台账的行号、删除前符号和数量只用于定位原行为，以当前仓库及安装包的真实读者复核。
+
+| 接到哪个里程碑 | 当前增量与模块 | 交付前必须能区分 |
+|---|---|---|
+| M1、M2 | registry 把世界键与编译地址分开。det 按持久身份和用途派生运动随机流。重生代次随运行状态恢复 | 前插字幕改变路径但不改变轨迹。销毁再生成使旧引用失效 |
+| M3、M6 | 宿主持有会话、私有求解与发布边界。接 05 的分段轨迹、检查点及事件窗口，旧状态等最后读者完成才释放 | 步内接合立即改变余步，失败无部分提交。L2 补算在准备期，非表格点拒绝 |
+| M4 | 按[片段映射](engine-development.md#g-片段映射和最终视图)区分输出秒、生产者局部秒与源秒。源样本先校验记录、对象代次和视图，再交付跨实例投影 | 第 12 秒硬切时局部秒 0 与 2 指向同一源 4 秒。双源叠化交换读取次序不串结果 |
+| M5 | SDK 只组合已登记的触发、条件与效果。会话记录所见控制视图、已解析动作、采用步与规则状态，编译器不求运动 | [同一组件换规则](engine-development.md#e-控制输入和规则)，重放不重复计分。改变操作另开分支 |
+| M7 与生产 | 依据依赖版本失效局部结果，固定有效剪辑表后准备每段源窗口，绑定 07 的最终视图与 08 的采样需求 | 只换出片机位复用原记录。换控制目标使旧事件、切点与声音失效。核对安装包与解码结果 |
+
+**职责交接。** 会话的状态写入与 05 的运动求解分开。摄影给候选，宿主锁定最后视图。SDK 与编译器负责声明和引用，运行宿主负责输入、推进请求、限流与结束。首批只用已有字段，需扩展公开表达时列出装配、绑定和迁移影响。
 
 顺序按"生产者先于消费者"排列：时钟与随机先立，身份与结果次之，调度与绑定再次，扩展点其后，资源契约与依赖规则收口。每一步都给出可执行出口、通过判据、会骗过检查的假通过写法，以及回退点。
 
@@ -668,7 +681,7 @@ export interface DomainContact {
 
 ### M2 身份、六类结果与事件身份（B-C3、B-C4、B-C5）
 
-**改动范围**：按已裁项 A1 把 B-C4、B-C5、B-C7 的形状写进 `schema` 冻结契约（新增 `schema/src/results.ts`、`ContractName` 增 `results`、新增快照、升两个版本号）；把 `EntryEvent` 的时间源改成秒、相对速度改成含表面转动贡献；建立事件身份与半开区间规则；把六类结果的唯一写入方写进模块边界，明确谁能写哪一份结果。
+**回归范围。** 对照已冻结的 `results` 与版本快照，检查六类结果的唯一写入方。事件按秒产生，表面转动计入相对速度。新增分段求解时同时验证半开边界、穿越序号与恢复。
 
 **落点**：`packages/engine/schema/src/{results.ts,contracts.ts,version.ts,json-schema/*}` 与 `packages/engine/schema/contracts/{results,plan,project}.json`；拟设 `scene3d/src/motion/contact.ts`；事件消费方 `scene3d/src/direction.ts`、`scene3d/src/staging.ts`。
 
@@ -706,7 +719,7 @@ export interface DomainContact {
 **出口**：
 
 - 新增 `tests/contract/domain-bindings.test.ts`：缺对象、同作用域重名、结果类型不符、强依赖成环四类分别报告双方路径与依赖链；必需结果活动区间不覆盖消费时刻时报错；允许缺席显式隐藏；合法未命中与资源加载失败取值不同；已声明握点但资产缺骨骼时首次绘制前失败且已分配资源被释放；交换加载顺序结论不变。
-- 在 `compiler/src/host-template.ts` 一次切换至 M3 调度并删除旧循环。用真实解析器对调生产与消费的声明顺序，验证依赖顺序不变。D3 允许公开投影时由 02 与 07 联验独立 HUD，否则验同实例叠加和跨实例拒绝。
+- 在 `compiler/src/host-template.ts` 一次切换至 M3 调度并删除旧循环。用真实解析器对调生产与消费的声明顺序，验证依赖顺序不变。02 与 07 联验显式投影的独立 HUD，另验未公开结果的拒绝。
 - `npm run test:contract` 通过。
 
 **假通过**：用统一 `null` 或 `undefined` 表达"缺失、失败、未命中"三种情况；只测同步加载路径。
@@ -815,7 +828,7 @@ A1 的连带决定（本册按已有口径自行定，不是设计新增）：
 
 1. **只进数据形状，不进算法。** `schema` 存 `Vec3`／`Quat` 元组与各结果的 zod 形状；`attachWorldAt`、求交、投影等函数留在 03／04／07。理由：`schema` 是 L0 契约包，不依赖 Three，也不该承载计算。
 2. **进冻结面的范围。** 六类结果形状、`DomainContact`（B-C5）、跨实例引用选择器 `ResultRef`（B-C7 的数据部分，形状见第四节 B-C4 的字段级形状，正本未写到的部分见待定 D12）。B-C7 的绑定时序与失败口径是行为不是形状，不进 `schema`。
-3. **新立 `results` 契约，不塞进 `plan`。** 这些是运行期结果而不是作者入参，塞进 `planSchema` 会把结果当输入校验。D3 只决定哪些结果允许公开，未裁定前不扩大实例访问范围。
+3. **结果与输入分开。** `results` 保存运行期结果，`plan` 保存作者的引用声明。D3 的当前范围见 B-C7，不能仅凭形状已冻结扩大公开面。
 4. **版本取次版本。** 只加不删，按 `contracts.ts` 的比较方向（快照 → live，新增不阻断）与 `version.ts` 的先例（v0.2 → v0.3 是「只加字段」），`SCHEMA_VERSION` 与 `PLAN_VERSION` 都从 0.3.0 升到 **0.4.0**；主版本留给真正的破坏性变更。
 
 ### 待定项与建议默认值
@@ -823,12 +836,11 @@ A1 的连带决定（本册按已有口径自行定，不是设计新增）：
 | 编号 | 缺什么 | 影响 | 谁定 | 建议默认值（建议、未裁定） | 采纳建议默认值时受影响的既有文件 |
 |---|---|---|---|---|---|
 | D2 | “领域公开定义”的落点、字段集、版本与生成物位置 | M5 | 用户 | 在各域所属包的公开入口声明名称、输入、结果、可用阶段、所需资源并关联可用组件与资产，生成物由脚本写到 `components/registry/`，不新增第二套装配语言 | 无（新增文件） |
-| D3 | 跨实例公开结果的“结果种类”权威枚举 | M2、M4 | 用户 | 把“空间锚点”与“镜头与屏幕投影”列为允许跨实例公开的两类，其余四类留在实例内；形状见第四节 B-C4 的字段级形状。正本给的跨实例例子就是屏幕锚点与可见性（L717） | `compiler/src/host-template.ts` 的投影提交时机；02 的 HUD 消费侧 |
 | D4 | 新增域错误码的命名与编号规则 | M4 | 用户 | 沿用 `E_DOMAIN_<域>_<情形>` 具名 code 加 `RefuseError` 三段式，不新增数字编号体系 | 无 |
 | D5 | L2 的默认 `budgetMs`、表容量与误差界数值 | M3 | 用户（未决阈值需授权） | 不设默认数值；M3 只验超时、超容量、无表三类失败可定位 | 若填数值：`packages/engine/schema/src/threshold-defaults.ts`、`doc/reference/thresholds.md` |
 | D6 | 穿越序号在分段、跳帧、检查点重放下的持久化位置 | M2 | 用户 | 沿用 B-C5 全轨迹序号，建议随检查点保存，缺失时重算前缀。仅存放位置待定 | 无 |
 | D7 | 多三维实例并存的资源预算与共享边界 | M6 | 用户 | 默认单实例单场景；多实例只验先后卸载，不设并发上限 | 无 |
-| D9 | 状态型模拟的子帧插值规则 | M1、M3 | 用户 | 整数帧命中；子帧请求显式拒绝，先在 L1 上补线性插值并标明误差来源 | 无 |
+| D9 | 新增状态通道可采用的插值模型及误差 | M1、M3 | 对应领域，阈值另定 | 连续量按已验证模型读取，离散变化按分段归属。显式 L2 只读预建表，非格点拒绝 | 无 |
 | D10 | 04 是否允许在 05 之前以“不接接触”的半交付态通过（第八节的降级路径） | M2、04 册排期 | 用户 | 不允许记作通过：只允许 04 先交姿态与混合，足底接触与握点残差在 04 的完成判据里标为未覆盖，05 落地后单点补齐 | 04 册的完成判据表；无源码改动 |
 | D11 | 是否新增依赖规则拦截 `scene3d → game` | 第八节的二维碰撞边界、05 册 M05-2 与 M05-7 | 用户（改依赖规则属方向性变更） | 本轮不改规则：同层互导现无机械拦截（`no-family-imports-downstream` 的 `to` 只含 compiler、runtime、validator、gates、postprocess、sdk 六个包），边界靠评审。这条与 05 册 D-05-10 是同一条，任一册裁定即两册同步 | `.dependency-cruiser.cjs`、`tests/unit/deps/dep-rules.test.ts` |
 | D12 | `ResultRef` 未写到字段级的三件事：`resultName` 的命名与命名空间规则；同实例引用是否也走 `ResultRef`；引用是否绑定装配版本、异步资产过期时引用如何失效 | M2、M4 | 用户（进冻结面后改动需授权） | 只按正本三段落地（`instancePath`／`objectId`／`resultName`），不预加版本号、可选标记、通配或任何句柄字段；`resultName` 先与生产者公开的定义同名，不另立命名空间 | `packages/engine/schema/src/results.ts`、`packages/engine/schema/contracts/results.json` |
@@ -942,7 +954,7 @@ A1 的连带决定（本册按已有口径自行定，不是设计新增）：
 
 ### 开发顺序与交接
 
-1. M2 前由生产与读取双方用样例对齐数据。M3 先验证已解析依赖，M4 接真实绑定，M5 用现有可用组件跑通安装包发现与装配。02 的排版不等主线，跨实例 HUD 等 M4、D3 和 07。未裁定的字段、全局阈值及契约变更只阻塞相应出口。
+1. 沿用 M2 的结果契约、M3 的调度与 M4 的真实绑定，M5 验安装包发现和装配。02 排版独立推进，跨实例 HUD 直接接显式投影，与 07 联验多视图。未裁定的字段、全局阈值及契约变更只阻塞相应出口。
 2. 03 交空间查询，05 先用解析面验证运动，06 接同一端口并用真实水域复验。04 接根轨迹与曲线，07 接最终末端，08 接已提交视图、遮罩和图层。06 先迁喷溅，08 再迁地板。按实际依赖分别交接，尚缺的下游联验保持未覆盖。
 3. 每域随实现更新所属可复用组件、清单与资产解析，统一生成目录、随包说明和合法及非法输入。SDK 维护者从仓库外安装，按 describe 选择组件，保存装配，由 CLI 与 SDK 重开同一输入。核对绑定对象、实际求解、读取方与成片。切断消费仍有数值时必须检出失败。只改作者参数复验，不准私有导入、逐帧预算或另设一套解析器。
 

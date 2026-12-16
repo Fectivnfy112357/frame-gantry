@@ -2,13 +2,13 @@
 
 | 项 | 内容 |
 |---|---|
-| 在本套文档中的位置 | 第 6 份，共 8 份。建议开工位次第 4（01 → 05 → 06） |
-| 依赖 | 01 基座（B-C1、B-C2、B-C3、B-C4、B-C5、B-C6、B-C8、B-C9）；05 运动与物理（接触事件的生产方） |
-| 下游 | 08 材质与视觉效果（湿润遮罩与水体着色的消费方）、04 人物与骨骼动画（尾迹请求）、07 摄影机与光照（太阳方向）、03 三维造型与空间（地表与表面命中）、02 二维绘制（二维粒子与水滴规则） |
-| 唯一依据 | [领域求解与场景复用长期开发计划](./domain-solvers.md)（1146 行，SHA-256 `57394ad87219ae00…fd90f16c3`） |
+| 在本套文档中的位置 | 第 6 份，共 8 份。05 通用事件就绪后与 04 并行 |
+| 依赖 | 01 的基座契约、03 的有限表面与遮挡、05 的最终接触。解析边界和独立覆盖可先行 |
+| 下游 | 08 读湿润覆盖，07 读太阳方向。04 的最终末端经 05 形成真实接触。02 仅复用适用的粒子采样规则 |
+| 设计依据 | [领域设计](domain-solvers.md) · [开发总计划](engine-development.md) · [环境响应](engine-development.md#f-姿态约束和环境响应) |
 | 同时遵守 | [领域求解基座](./domain-solvers-dev-01-skeleton-and-core.md) |
 | 覆盖的正本章节 | §五 水体与自然效果领域 · L338–L357（含[自然环境的通用场景](./domain-solvers.md#自然环境的通用场景)，该表 351–357 行）；§解除题材绑定的水体行 · L1002；§技术复用清单的水面与粒子行 · L512 |
-| 本册状态 | 待开发。本册只做设计，不含代码；所有接口形状均为**落地提议**，语义字段不可改 |
+| 本册状态 | 已有静态矩形雨区与遮蔽的 CPU 覆盖。扩展有限水域、动态波源、天气场和真实材质消费。 |
 
 本册回答一个问题：水体与自然效果这一域，在基座已经立起来、05 已经能产出通用接触事件之后，要拆成哪几个模块、各自交出什么、按什么顺序做、每一步怎样算做完。设计正本对这一段的要求不复杂但很硬：**CPU 算事件，GPU 做密集变形，两者不得互相冒充**。
 
@@ -80,7 +80,7 @@
 | `environment/waves.ts` | 接触事件 → 波源窗口：冲击/衰减/泡沫/喷溅的存活窗口；按时刻查询活跃波源；交给 GPU 的槽位**数值**（不含通道登记） | 拟设：逻辑现在散在 `buildWater` 的 `entries` 排序与槽位循环（`scene-doc.ts:810`–834） | §表面扰动 · L353；§可复用的结果 · L803；§采样 · L189 | `water.ts` 的着色参数；`spray.ts` |
 | `environment/flow.ts` | 河床、流向或喷口 → 速度场与发射初态；持续发射的时间窗（喷泉、瀑布） | 拟设 | §水流与发射 · L352 | 粒子与喷溅模块 |
 | `environment/wind.ts` | 空间风场采样（点 + 秒 → 风矢量、强度与**局部弯曲参数**）；本册只出参数，形变由持有该几何的域（03 的植被/散布、05 的柔性体或组件）应用，树根锚点不随风冠移动 | 拟设 | §风与植被响应 · L354；§群体分布与队形求解 · L326（环境只提供风等外场） | `precipitation.ts`、`particles.ts`、群体 `field.ts`（05/02 侧） |
-| `environment/precipitation.ts` | 发射区域、遮蔽物、表面朝向 → 落点、覆盖遮罩与积水范围（湿润遮罩的**产生**） | 拟设 | §降水与覆盖 · L355；§七个领域共同交付 · L417；§七 作者输入与结果 · L382 | 08 的材质遮罩消费；`waves.ts`（雨滴扰动，见[第九节](#九与其他份的边界)） |
+| `environment/precipitation.ts` | 发射区域、遮蔽物、表面朝向 → 落点、覆盖遮罩与积水范围（湿润遮罩的**产生**） | 降雨演化拟设，静态覆盖已有 [wet-coverage.ts](../../packages/engine/scene3d/src/environment/wet-coverage.ts) | §降水与覆盖 · L355；§七个领域共同交付 · L417；§七 作者输入与结果 · L382 | 08 的材质遮罩消费；`waves.ts`（雨滴扰动，见[第九节](#九与其他份的边界)） |
 | `environment/atmosphere.ts` | 太阳方向、海拔、密度 → 天空颜色与沿视线衰减 | 拟设：天空与雾现在在 `scene-doc.ts` 内（`sunDirection` 定义于 864–868 行，天空着色器与水面 uniform 各自取用） | §天空与大气 · L356；§六 自然光 · L376 | 07 的 `lighting/daylight.ts`；`water.ts` 的高光方向 |
 | `environment/particles.ts` | 源、寿命、环境场 → 密度、粒径与发光强度；按索引与时刻采样；**共享噪声与生命周期采样的唯一入口**（速度场由 `wind.ts`/`flow.ts` 提供，各介质保留自己的演化规则） | 部分现有：`game/src/particles.ts` 的按索引采样与 `PARTICLE_BUDGET` 可复用 | §烟火与悬浮粒子 · L357；§五 扩展能力 · L344；§技术复用清单 · L512 | 组件与适配器；`precipitation.ts`、`spray.ts` |
 | `environment/spray.ts` | `dropletSample`/`dropletAt` 迁入；喷溅样本与实例矩阵（提交给适配器） | 现有·待拆：`motion.ts:86` 与 `motion.ts:90`–109；`staging.ts:66`–101 的 `spray` | §现有代码怎样拆 · L160（`dropletSample` 与 `dropletAt` 进 `environment/spray.ts`）；§同一物理规律 · L817 | `direction`/组件；`staging.test.ts` 迁出后 |
@@ -334,6 +334,13 @@ export function dropletSample(source: WaveSource, index: number, seconds: number
 
 ## 六、开发顺序 W0–W7
 
+### 将场采样接入同一次表演
+
+1. **W0–W2。** 在 03 的有效范围内自研水域边界、静水位和接触高度模型，矩阵变换使用 Three。解析矩形先判断局部范围，复杂岸线才读有界几何。场按源秒、空间、尺度和边界策略查询。显示法线与物理位移分开。用常量、线性斜坡、局部缩放、旋转后岸线及空命中检查坐标与梯度。
+2. **W3、W4。** 05 交最终穿越后按源事件身份生成波源与水滴。候选接触不触发。切段与倒放先按[映射规则](computation-foundation.md#倒放切段与重复播放)求源窗口，再向更早源时间补足存活期。波形在源时刻取样，事件音按输出窗口归属。重复取样、多个机位、同一帧两次穿越分别检查。
+3. **W5、W6。** 复用 `createWetCoverage` 的描述、区域、字节与采样上限。先验证静态雨区，再接真实遮挡、变化时段和湿润响应。移走遮蔽物时局部重算，换光源保留场。06 给范围与时间，08 登记并取样，07 读太阳方向。用 [覆盖精度](../../tests/contract/domain-coverage-precision.test.ts) 和真实同名实例的干湿画面对照。
+4. **W7。** CPU 负责事件与稀疏查询，已有 GLSL 路径做密集变形与着色。按实际读者分配纹理和粒子缓冲，释放后不得回写。对照加载前、连续推进、冷恢复和卸载显存，切断材质读取要能发现覆盖未显示。
+
 顺序按"先有水域、再有事件消费、最后接天气"排。每步给动作、落点、出口、会骗过检查的假通过、回退点。**命令都是仓库现有脚本**（`package.json` 实读：`typecheck`、`test`、`test:contract`、`depcruise`、`md:lint`、`docs:check`）。
 
 ### W0 现状重枚举与消费者台账
@@ -416,7 +423,7 @@ export function dropletSample(source: WaveSource, index: number, seconds: number
 
 ### W5 风场、降水与湿润遮罩
 
-**动作**：落 `wind.ts`、`precipitation.ts`；`WetCoverage` 作为**表面响应**（设计 L799）交给 08；遮蔽物按对象 ID 引用（设计 L716），不遍历场景树。
+**动作。** `wind.ts` 与 `precipitation.ts` 消费按 ID 绑定的遮蔽物和范围。保留 `environment/wet-coverage.ts` 的静态场计算，按需扩展动态生产者，交给 08 同一只读覆盖接口。不遍历场景树。
 
 **落点**：`environment/wind.ts`、`environment/precipitation.ts`；交接点写进 `environment/index.ts` 的公开定义。
 

@@ -5,8 +5,8 @@
 | 在本套文档中的位置 | 第 2 份，共 8 份 |
 | 依赖 | 01 的 B-C1、B-C2、B-C3、B-C9，HUD 另读 B-C4、B-C7（01 §八 七份下游文档依赖基座的哪一条） |
 | 与主线的关系 | 排版与字形可并行。HUD 等 01 绑定与 07 投影，群体联验等 05 分配、08 成像和 01 媒体生产 |
-| 唯一依据 | [领域求解与场景复用长期开发计划](./domain-solvers.md)（1146 行，SHA-256 `57394ad87219ae00faef1b1248c256eae15c9b282436c82f52a9ee0fd90f16c3`） |
-| 本册状态 | 待开发。只做文档设计，不含实现 |
+| 设计依据 | [领域设计](domain-solvers.md) · [开发总计划](engine-development.md) · [独立二维](engine-development.md#a-锁定现有行为和独立二维) |
+| 本册状态 | W0–W8 的基础实现进入回归。新增截面复用、独立静帧与跨视图读者验证。 |
 
 本册回答一个问题：二维绘制这一支从版式、字排、插画、像素到静帧出口，各自由哪个模块负责、交出什么可验证的结果、按什么顺序做、每一步怎样算做完。它把设计正本的「一、二维绘制领域」连同散落在拆分表、过拟合诊断、复用清单和组件改造表里的二维条目收成一条可开工的路径，并把与其余六份的切面写在第九节。
 
@@ -92,15 +92,15 @@ B-C4 的六类结果里，本册只生产「空间锚点」的二维形态（图
 | 子领域 | 落点 | 现状 | 输入 → 输出 | 失败边界 | 依据 |
 |---|---|---|---|---|---|
 | 版式与约束 | `authoring/src/geometry/relative-panel.ts` | 现有：`containPanel` 只回答倍率与小数摆放矩形，不取整、不重采样 | 设计尺寸 + 输出画幅 + inset → `{ scale, bounds }` | `E_PANEL_FIT` 三类参数校验（现状读法：画幅、设计尺寸、inset） | 设计 L216 |
-| 文字与字幕 | `authoring/src/typography/type.ts` | 现有·待改：`typeMetrics` 用固定比例表（sans 0.55、serif 0.52、mono 0.6、cjk 1.0）、`typeLayout` 断行、`typeMask` 轮廓由调用方给；比例表在 W1 删除，不留兼容读法 | 文本 + 字体资产 + 字号/字距/行宽 → 行框与度量（来自排版结果）、揭示面积 | 无字体资产、无字形、整形失败分别具名拒绝，不回落比例表 | 设计 L217、L227；02-D1 |
-| 数据图形 | 拟设 `authoring/src/geometry/scale.ts` | 拟设。注意现有 `authoring/src/motion/scale.ts` 是「主体高度 + 参照物 → 机位距离与像素比例」，不是数值尺度，两者不可合并 | 数值域 + 值域 + 刻度 → 图元位置与标签位置 | 全等、负值与缺失值必须可区分；标签重叠须报告 | 设计 L218 |
+| 文字与字幕 | `authoring/src/typography/type.ts` | 现有。`typeMetrics` 与 `typeLayout` 消费排版结果，`typeMask` 消费轮廓 | 文本 + 字体资产 + 字号/字距/行宽 → 行框与度量（来自排版结果）、揭示面积 | 无字体资产、无字形、整形失败分别具名拒绝，不回落比例表 | 设计 L217、L227；02-D1 |
+| 数据图形 | 现有 `authoring/src/geometry/scale.ts` | 现有。注意现有 `authoring/src/motion/scale.ts` 是「主体高度 + 参照物 → 机位距离与像素比例」，不是数值尺度，两者不可合并 | 数值域 + 值域 + 刻度 → 图元位置与标签位置 | 全等、负值与缺失值必须可区分；标签重叠须报告 | 设计 L218 |
 | 地图与关系图 | `authoring/src/geometry/anchor-route.ts` | 现有：`routeAnchors`、`anchorRoute`、`ANCHOR_ROUTE_SPEC` | 节点面板 + 连线 + 边锚点 → 路径点列与箭头端点 | 反转路线不得把交叉线误连为站点 | 设计 L219 |
 | 矢量插画 | `authoring/src/geometry/illustration.ts` | 现有 `composeIllustration` 组合部件与局部蒙版，人物层序待重构 | 已选道具 + 姿势 + 显式层序 → 图层（轮廓、裁剪范围） | 层序冲突显式报告；不静默换姿势或补道具 | 设计 L220、L528 |
 | 像素与精灵 | `game/src/sprite.ts`、`game/src/tilemap.ts` | 现有：`spriteFrame` 以帧号为唯一时间输入；`tileAt` 越界返回 `null`，不用 0 冒充空瓦片 | 图集规格 + 帧号 → 帧矩形；瓦片表 + 坐标 → tile id 或 `null` | 帧号按 `count` 回绕；越界不得用 0 顶替 | 设计 L221 |
 | 平面动效 | `authoring/src/motion/anim.ts` | 现有：`animKey`、`animCurve`、`animStagger`；插值名是闭集，越界报 `E_AUTHORING_ANIM_INTERP` | 关键帧 + 时刻 → 值、曲线、错峰 | 插值名越界具名失败；不过冲语义必须显式声明 | 设计 L222 |
-| 屏幕标注 | 拟设 `authoring/src/geometry/labels.ts` | 拟设。投影输入是 01 `results` 契约的 `ScreenProjection`（2026-12-14 裁定 A1），本册不定义第二份 | 投影点 + 视口 + 可见性（只读） → 标签框与引线端点 | 镜后与侧越界按声明隐藏或贴边，遮挡另判；不重算投影；`unknown` 不得当 `visible` | 设计 L223、L798；01 §四 B-C4 的字段级形状（A1） |
-| 字形 | 拟设 `authoring/src/typography/glyphs.ts` | 拟设。`glyphs.ts` 是本册唯一的排版入口，也是字体解析与整形依赖的唯一落点（02-D1 已定）；`glyph-cells.ts` 按码点取字，W1 与 `glyphs.ts` 同提交删除（见第五节） | 字体资产 + 文本 + 字重/字号/字距/行宽/基线 → `GlyphRun` | 缺字体、缺字形、整形失败、依赖不可用分别具名拒绝 | 设计 L229；02-D1 |
-| 通用采样 | 拟设 `authoring/src/geometry/sampling.ts` | 拟设。现有 `geometry/spline.ts` 的弧长采样只服务路径，不分配份额 | 局部曲线/带孔区域/覆盖遮罩 + 密度或最小间距 → `PointTargetSet` | 放不下时返回已放数量与未满足条件，不重试不减量 | 设计 L231 |
+| 屏幕标注 | 现有 `authoring/src/geometry/labels.ts` | 现有。投影输入是 01 `results` 契约的 `ScreenProjection`（2026-12-14 裁定 A1），本册不定义第二份 | 投影点 + 视口 + 可见性（只读） → 标签框与引线端点 | 镜后与侧越界按声明隐藏或贴边，遮挡另判；不重算投影；`unknown` 不得当 `visible` | 设计 L223、L798；01 §四 B-C4 的字段级形状（A1） |
+| 字形 | 现有 `authoring/src/typography/glyphs.ts` | 现有。`glyphs.ts` 是本册唯一的排版入口，也是字体解析与整形依赖的唯一落点（02-D1 已定），禁止恢复码点估宽 | 字体资产 + 文本 + 字重/字号/字距/行宽/基线 → `GlyphRun` | 缺字体、缺字形、整形失败、依赖不可用分别具名拒绝 | 设计 L229；02-D1 |
+| 通用采样 | 现有 `authoring/src/geometry/sampling.ts` | 现有。现有 `geometry/spline.ts` 的弧长采样只服务路径，不分配份额 | 局部曲线/带孔区域/覆盖遮罩 + 密度或最小间距 → `PointTargetSet` | 放不下时返回已放数量与未满足条件，不重试不减量 | 设计 L231 |
 | 平面响应 | `authoring/src/motion/response.ts` | 现有：`resolveResponse` 以 `frame` 输入，`binds` 只收 `speed` 与 `height`，曲线闭集，含 `cap`、`cuts` 与 `auditTrailBinding` | 速度/高度 + 曲线 + 断点 → 尾迹长度、透明度、材质强度 | 曲线名越界具名；伪拖影由审计拒绝 | 设计 L168；01 §八 文件级边界归属 ·「平面响应」行 |
 | 二维离散重叠 | `game/src/collide.ts` | 现有：`sweepAabb` 按整数帧推进，起点重叠返回 0，未命中返回 `null` | AABB + 每帧速度 + 目标 AABB → 首次重叠帧或 `null` | 不兼做连续求交；只贴边未进入按事件语义区分 | 设计 L464；01 §八 文件级边界归属 ·「二维碰撞的两种用途」行 |
 | 静帧出口 | `packages/sdk/api/src/illustrate.ts` | 现有：`illustrate = encodePng(renderIllustration(composeIllustration(design)))` | 造型输入 → PNG 字节 | 越界尺寸报 `E_AUTHORING_ILLUSTRATION`；不得触发浏览器与 WebGL | 设计 L210、L492、L1001 |
@@ -134,7 +134,7 @@ B-C4 的六类结果里，本册只生产「空间锚点」的二维形态（图
 | C-02-4 | 布局区域与溢出 | 设计 L216、L218 | 版式与尺度解算 | 同上 |
 | C-02-5 | 图层、锚点与层序 | 设计 L205、L208、L528、L1001 | 插画组合 | 同上 |
 | C-02-6 | 平面响应 | 设计 L168；01 §八 文件级边界归属 ·「平面响应」行 | `response.ts` | 现有类型，只改时间源 |
-| C-02-7 | 屏幕标注 | 设计 L223、L798 | `labels.ts`（只消费投影） | `ScreenProjection`／`Visibility` 由 `results` 契约冻结（01 已裁项 A1）；跨实例公开范围与投影生产方见 02-D3 |
+| C-02-7 | 屏幕标注 | 设计 L223、L798 | `labels.ts`（只消费投影） | `ScreenProjection`／`Visibility` 由 `results` 契约冻结（01 已裁项 A1）；跨实例公开范围与投影生产方见 01 的绑定与 07 的视图提交 |
 | C-02-8 | 二维离散重叠 | 设计 L464；01 §八 文件级边界归属 ·「二维碰撞的两种用途」行 | `collide.ts` | 不改返回值语义 |
 | C-02-9 | 静帧等价 | 设计 L210、L492、L1001 | `illustrate.ts` | 无版本面 |
 
@@ -178,7 +178,7 @@ export interface GlyphPlacement {
 
 **字宽与字形度量的唯一来源**：真实字宽、行盒、基线、字距一律取自已固定字体文件的排版结果（`GlyphRun`）。`FAMILY_ADVANCE` 固定比例表与按码位估宽的分支同提交删除，不留别名、开关或兼容读法；`TYPE_FAMILIES` 若保留，只能作为字体资产的族选择器，不得再折算字宽。无字体资产的调用具名拒绝。依据：真实字宽由字体就绪的宿主测量（设计 L208），缺轮廓不得静默替代（设计 L230）。
 
-**现状锚点**：`typography/type.ts` 的 `typeMetrics` 用固定比例表算宽，注释写明「测量必须是确定整数，Node 侧与页面侧同值，真实字形栅格归渲染层」；`typeMask` 接收调用方给的 `maskPath`。这与设计 L227 的定位一致：现有度量与布局可作排版起点，轮廓由调用方提供。`typography/glyph-cells.ts` 的 `layoutGlyphCells` 则按 `for (const ch of text)` 逐码点取字形并累加 `advance`，与设计 L229 的「不能把每个 Unicode 码点当一个等宽字形」直接冲突，处置见第五节（删除，不留并行排版语义）。02-D1 已于 2026-12-14 裁定：允许引入解析与整形依赖，比例表与 `layoutGlyphCells` 同提交删除，不保留兼容读法。
+**现有入口。** [字形模块](../../packages/engine/authoring/src/typography/glyphs.ts)读取字体与轮廓，[文字模块](../../packages/engine/authoring/src/typography/type.ts)消费排版结果。以真实字体替换和缺字形输入复验度量来源。
 
 **禁止**：用描边模拟字重；用码点索引代替字形编号；让文字节点与几何消费者各自算一套定位；在排版阶段读宿主测量值又把结果当作确定性输入。
 
@@ -347,7 +347,7 @@ export interface LabelBox {
 }
 ```
 
-**现状锚点**：仓库没有 `labels.ts`；现有 `compiler/src/adapters/vector-layer.ts` 能画 `marker` 与路径（`path` 原子），但没有投影消费者。也就是说本契约只能消费别人给的屏幕点，不能自己解机位。
+**现有入口。** [placeScreenLabel](../../packages/engine/authoring/src/geometry/labels.ts)读取投影并计算标签。生产者负责视图与投影，标签侧只处理视口、引线和显示策略。
 
 **禁止**：在 02 里解相机或重投影；用避让结果反推三维位置；把「视锥外」写成「被遮挡」。
 
@@ -383,7 +383,7 @@ export interface LabelBox {
 |---|---|---|---|---|---|
 | 已删除的 `authoring/src/figure/illustration.ts` | `composeFigure` 里 `pose === "stroll"` 自动在腕部画伞，`subject === "floating"` 决定构图与水，`sing` 与 `pray` 改变手臂层序 | 只组合已选道具与姿势；道具按手腕附着，层序显式 | 手工曲线作为造型资产；比例、骨架与附着 | 删除姿势到道具、姿势到层序、题材到环境的隐式分支 | 设计 L528、L1001 |
 | `raster/src/illustration.ts` | `Illustration.water: boolean`，水线固定在归一化高度 0.43 附近 | 水下蒙版、方向、强度由插画场景提供；栅格层只按覆盖与效果参数采样 | `compositeTiled`、`grain`、`halftone`、`finish` 三档与尺寸上限 | 固定水线与其专属扰动、发光参数 | 设计 L529、L167 |
-| `authoring/src/typography/type.ts` | 度量用固定比例表；`typeMask` 轮廓由调用方给 | 保留断行与揭示为排版起点；度量改由 `glyphs.ts` 的排版结果提供，轮廓来源改由 `glyphs.ts` 提供 | `typeLayout` 的断行与溢出报告、`typeMask` 的揭示与面积 | `FAMILY_ADVANCE` 比例表与按码位估宽的分支；`typeMetrics` 在无字体资产时的比例表回落；把「轮廓由调用方任意给」作为公开语义 | 设计 L227、L229；02-D1 |
+| `authoring/src/typography/type.ts` | 原入口曾按固定比例估宽，现已改为排版结果 | 保留断行与揭示为排版起点；度量改由 `glyphs.ts` 的排版结果提供，轮廓来源改由 `glyphs.ts` 提供 | `typeLayout` 的断行与溢出报告、`typeMask` 的揭示与面积 | `FAMILY_ADVANCE` 比例表与按码位估宽的分支；`typeMetrics` 在无字体资产时的比例表回落；把「轮廓由调用方任意给」作为公开语义 | 设计 L227、L229；02-D1 |
 | `authoring/src/typography/glyph-cells.ts` | `layoutGlyphCells` 逐码点取字形、累加推进量，没字形即抛错 | 删除：排版只保留 `glyphs.ts` 一条路径，该文件与 `layoutGlyphCells` 一并移除，不降级成夹具或第二种排版入口 | 文件内对显式 `advance` 与 `cells` 的校验思路移进 `glyphs.test.ts` 的负例 | 整个文件与 `layoutGlyphCells`；与 `glyphs.ts` 落盘同一提交删除，4 处消费者同批改写（清单见 W1 出口） | 设计 L229（设计未点名该文件；删除依据是 L229 禁止按码点当等宽字形）；02-D1（2026-12-14） |
 | `authoring/src/motion/response.ts` | `resolveResponse` 以 `frame` 输入 | 输入换局部秒，其余保留 | 曲线闭集、`cap`、`cuts`、`auditTrailBinding` | 帧号作为采样输入 | 设计 L875；01 §八 文件级边界归属 ·「平面响应」行 |
 | `game/src/collide.ts` | `sweepAabb` 整数帧推进 | 保留语义，补文档与反例用例 | 起点重叠返回 0、未命中返回 `null`、`maxFrames` 上界 | 任何「顺手兼做连续」的返回值改动 | 设计 L464；01 §八 文件级边界归属 ·「二维碰撞的两种用途」行 |
@@ -401,13 +401,22 @@ export interface LabelBox {
 
 ## 六、开发顺序与验收出口
 
+### 在现有绘制路径上扩展
+
+W0–W8 保留原切换点与失败反例。已有入口直接补消费者测试。第五节的旧函数与原始行号用于检查迁移结果，禁止重新引入已删除的字宽估算或人物专用入口。
+
+1. **W1–W3。** 由 fontkit 提供字形整形与轮廓，沿用 `shapeGlyphRun`、`readGlyphOutlines` 与 `sampleTargets`。引擎负责断行、孔洞、有效面积、间距和份额。将同一字形交给插画填充与 05 的目标点分配。更换字体后沿依赖失效，缺字形不回落为矩形。
+2. **W4–W6。** 从 `part-cross-sections.ts`、`part-attachment.ts` 到 `part-surface.ts` 复用截面与局部坐标。弧形叶片和可转动连杆使用同一附着计算，换材料不重算骨架。沿用 @thi.ng 的填充和抖动及 pngjs，深度、边缘覆盖和线性预乘在 raster 内验证。三维场景不参与独立静帧初始化。
+3. **W7。** 通过 `placeScreenLabel` 消费 07 最终视图的只读投影，不能用 HUD 自己的局部时钟查世界。按[双源叠化](computation-foundation.md#片段到源时间的映射)同时显示两侧标签，交换读取顺序并冷跳到切点。改竖版只改布局和相应取景。标注若指定为曝光后叠加，不参与 08 的场景快门。
+4. **W8。** 对照[独立插画](../../tests/e2e/illustration.test.ts)、[投影](../../tests/contract/domain-projection.test.ts)以及装配后的实际像素。断开字体、覆盖或标签读者应分别暴露失败。独立 PNG 与 HUD 分开给结论。
+
 顺序按「先定结果，再定来源，最后接出口」排列：排版结果先立，轮廓与覆盖次之，采样第三，布局与图元其后，插画与栅格解绑，像素与动效跟上，标注与静帧收口。设计允许从任一领域接入、不规定开发先后（设计 §跨领域组合架构 · L536），所以本序列只约束二维内部依赖，不与 03–08 抢排期。
 
 每步给四样东西：动作与落点、出口命令与通过判据、会骗过检查的假通过写法、回退点。回退点统一为「回到该步之前的提交」，因为单点切换不留兼容层。
 
 ### W0 二维现状台账与消费者清单
 
-**动作**：按设计 §扫描口径与证据等级 · L423–L441 的口径重跑枚举，只取二维相关：`authoring/src/{geometry,typography,figure,motion}`、`raster/src`、`game/src`、`compiler/src/adapters`、`packages/sdk/api/src/illustrate.ts`，加上引用它们的组件与测试。为每个待改文件列出生产者、消费者与行为对照用例名。
+**动作**：按设计 §扫描口径与证据等级 · L423–L441 的口径重跑枚举，只取二维相关：`authoring/src/{geometry,typography,motion}`、`raster/src`、`game/src`、`compiler/src/adapters`、`packages/sdk/api/src/illustrate.ts`，加上引用它们的组件与测试。为每个待改文件列出生产者、消费者与行为对照用例名。
 
 **落点**：台账写进 `out/`，不进仓库（设计 L5：执行日志与分支进度放 `out/`）。
 
@@ -419,7 +428,7 @@ export interface LabelBox {
 
 ### W1 排版结果（C-02-1）
 
-**动作**：新建 `authoring/src/typography/glyphs.ts`，产出 `GlyphRun`；删除 `authoring/src/typography/glyph-cells.ts` 与 `layoutGlyphCells`；`type.ts` 保留断行与揭示作为排版起点、度量改由排版结果提供，把「轮廓由调用方任意给」从公开语义里去掉（02-D7）。02-D1 已于 2026-12-14 裁定允许引入字体解析与整形依赖，因此 W1 直接按已定口径做：依赖只落 `glyphs.ts`；`glyphs.ts` 落盘、`type.ts` 改度量来源、`glyph-cells.ts` 删除与 4 处消费者改写放在同一提交，不留比例表兼容层。
+**动作。** 复验 `typography/glyphs.ts` 生成的 `GlyphRun` 在度量、断行、轮廓与揭示上的一致性。新增消费者直接用该入口，禁止回退到码点估宽。
 
 **出口**：
 
@@ -450,7 +459,7 @@ export interface LabelBox {
 
 ### W3 通用采样（C-02-3）
 
-**动作**：新建 `authoring/src/geometry/sampling.ts`：边界按弧长、内部按有效面积或密度、整数份额先分、余数按稳定区域标识补足；产出带区域身份、单位与变换的点集；放不下时返回已放数与原因。
+**动作**：扩展 `authoring/src/geometry/sampling.ts`：边界按弧长、内部按有效面积或密度、整数份额先分、余数按稳定区域标识补足；产出带区域身份、单位与变换的点集；放不下时返回已放数与原因。
 
 **出口**：
 
@@ -464,7 +473,7 @@ export interface LabelBox {
 
 ### W4 布局、数据图形与关系图（C-02-4）
 
-**动作**：版式解算补「溢出可定位」；新建 `authoring/src/geometry/scale.ts` 做数值域到图元与标签位置；关系图沿用 `anchor-route.ts`。
+**动作**：版式解算补「溢出可定位」；扩展 `authoring/src/geometry/scale.ts` 做数值域到图元与标签位置；关系图沿用 `anchor-route.ts`。
 
 **出口**：
 
@@ -510,7 +519,7 @@ export interface LabelBox {
 
 ### W7 屏幕标注与静帧出口（C-02-7、C-02-9）
 
-**动作**：新建 `authoring/src/geometry/labels.ts`，只消费别人给的投影结果；静帧链保持不变，补「零渲染端依赖」的断言。
+**动作。** 扩展 `authoring/src/geometry/labels.ts` 的多视图读取用例，只消费宿主锁定视图后的投影。保持静帧入口不依赖三维宿主。
 
 **出口**：
 
@@ -564,7 +573,6 @@ export interface LabelBox {
 
 | 编号 | 缺什么 | 影响 | 谁定 | 建议默认（建议、未裁定） |
 |---|---|---|---|---|
-| 02-D3 | 屏幕投影由谁产出、是否算跨实例公开结果 | W7 | 用户（与 01 的 D3 同案） | 形状已定：`ScreenProjection` 与 `Visibility` 在 01 的 `results` 契约里（A1），02 直接消费。仍未裁定的是「屏幕投影是否允许跨实例公开」——01 待定 D3 的建议默认值把「空间锚点」与「镜头与屏幕投影」都列为允许，但尚未裁定——以及投影生产方职责（07 输出投影、02 只读）。定案前 W7 只做消费侧与四态派生，不定义投影生产方职责 |
 | 02-D4 | 标签避让算法与重叠判据 | W4、W7 | 用户 | 本册只做重叠检测与报告，不做自动避让；避让另立条目 |
 | 02-D5 | 像素动画的帧序与 fps 关系 | W6 | 用户 | 帧序按局部帧取整；重力等物理量按局部秒；不按视频帧推进（设计 L823 只说保留独立单位与模型） |
 | 02-D6 | 02 的点集与 05 的群体采样共享什么形状 | W3、05 | 用户（跨册） | 只共享只读值：区域标识、点列、单位、变换；不共享可写状态 |
@@ -589,7 +597,7 @@ export interface LabelBox {
 ### 冲突与缺口记录
 
 1. **两个 `sampling.ts`。** 设计在 `authoring/geometry/sampling.ts`（L231）与 `game/src/collective/` 下的 `formation.ts` 与 `sampling.ts`（L333）都用了这个名字，但没说二者关系，01 的文件级边界表也没列。本册按「02 产点集、05 采样队形」分工，需要 05 确认不合并。
-2. **屏幕投影的跨实例公开范围仍未裁定。** 形状已经落定：`ScreenProjection` 与 `Visibility` 在 01 的 `results` 契约里（2026-12-14 裁定 A1）。仍未裁定的是它算不算跨实例公开结果——01 的待定 D3 把「空间锚点」与「镜头与屏幕投影」都建议为允许，但尚未裁定；而屏幕标注在独立 HUD 实例时需要这一类结果（设计 L717、L798）。本册不擅自扩大，记为 02-D3；投影生产方在 07。
+2. **独立 HUD。** 现有绑定允许显式投影。生产者按自己的局部秒交付，02 只读结果。缺声明、视图错配或窗口外取样时验证失败或约定缺席，不取另一个实例的屏幕点。
 3. **`layer-effects.ts` 的归属。** 01 §三 的落点表把它列为拟设文件但不指派册；设计把它写在 §七 之下（L402–L405），所以本册按 08 处理，02 只声明「谁盖住谁」。请 08 确认。
 4. **`geometry/scale.ts` 与 `motion/scale.ts` 同名不同物。** 前者是数值尺度（设计 L218），后者是主体占屏比（现有 `authoring/src/motion/scale.ts`）。设计没给区分说明，建议在新建文件头注释写明用途，不新增契约。
 5. **二维水纹的分界。** 设计 L529 要求二维风格化水纹不引入三维水面，L1002 又把水体与自然效果整行交给 06。本册读作：02 拥有平面表现参数与其绘制，06 拥有水域、波源与相位；若 06 需要复用二维算子，只走公开出口。
