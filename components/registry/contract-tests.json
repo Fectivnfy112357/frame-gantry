@@ -306,7 +306,7 @@
         "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
         "sceneDigest": "df6b41e8b355fd471e32ae97ed8ea22b426017f5524f20547c0b4ab9b1b31eb7",
         "pixelDigest": "df6b41e8b355fd471e32ae97ed8ea22b426017f5524f20547c0b4ab9b1b31eb7",
-        "moduleDigest": "9491772fcd3b32e9eeade10755806d6b17222a3891a489b84959288643245f35",
+        "moduleDigest": "582f029ca7f0afc6864a2a61b2c58fb1aeaf835384be2b4457d28d8f10a735fe",
         "passed": true,
         "verdicts": [
           "G4/COMP-OK=pass",
@@ -323,7 +323,7 @@
         "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
         "sceneDigest": "a15278dd504b1f4525b435ee86d8c391940e042d1977b546bb7b2512c5a3ca64",
         "pixelDigest": "a15278dd504b1f4525b435ee86d8c391940e042d1977b546bb7b2512c5a3ca64",
-        "moduleDigest": "9491772fcd3b32e9eeade10755806d6b17222a3891a489b84959288643245f35",
+        "moduleDigest": "582f029ca7f0afc6864a2a61b2c58fb1aeaf835384be2b4457d28d8f10a735fe",
         "passed": true,
         "verdicts": [
           "G4/COMP-OK=pass",
@@ -340,7 +340,7 @@
         "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
         "sceneDigest": "35b38453de0c7fe7cc2fa9ccef4351fba960cb00761e89d1079540de19c5b6ea",
         "pixelDigest": "35b38453de0c7fe7cc2fa9ccef4351fba960cb00761e89d1079540de19c5b6ea",
-        "moduleDigest": "9491772fcd3b32e9eeade10755806d6b17222a3891a489b84959288643245f35",
+        "moduleDigest": "582f029ca7f0afc6864a2a61b2c58fb1aeaf835384be2b4457d28d8f10a735fe",
         "passed": true,
         "verdicts": [
           "G4/COMP-OK=pass",
@@ -357,7 +357,7 @@
         "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
         "sceneDigest": "f11a75ea973895916eda69ccd53873fe864ab8f92cd1780c664e3224f57a15c9",
         "pixelDigest": "f11a75ea973895916eda69ccd53873fe864ab8f92cd1780c664e3224f57a15c9",
-        "moduleDigest": "9491772fcd3b32e9eeade10755806d6b17222a3891a489b84959288643245f35",
+        "moduleDigest": "582f029ca7f0afc6864a2a61b2c58fb1aeaf835384be2b4457d28d8f10a735fe",
         "passed": true,
         "verdicts": [
           "G4/COMP-OK=pass",

@@ -1,5 +1,5 @@
 /**
- * CharacterDoc 的 2D 骨骼解释器。
+ * 按文档给出的任意骨架与槽位采样，不推断主体、比例或动作。
  *
  * 只求解二维骨骼，不处理三维蒙皮和动画裁剪。
  * 输入是一份纯数据的 CharacterDoc（`schema/src/docs/character.ts`），输出 `RigState`：
@@ -10,6 +10,7 @@
  *    超预算要么报 `degraded`（带误差上限）要么明确拒绝，不静默插值。
  *  - 不给 → **L1 逐帧纯查询**：O(骨数 + 槽数)、无跨帧状态；乱序 seek 与顺序出帧同值。
  */
+import { segmentFrame } from '../linkage/frame.ts'
 import type { CharacterDoc } from '@framegantry/schema'
 import { fail } from '../errors.ts'
 import { bakeBounded, checkL1Budget, type AuthoringDegrade } from '../levels.ts'
@@ -108,7 +109,6 @@ function slotAttachmentAt(keys: ReadonlyArray<{ t: number; attachment: string }>
 
 /** 单帧求解：先解父骨（自顶向下），子骨起点 = 父骨末端；静止位移按父骨角旋转（Spine 语义）。 */
 function solveFrame(doc: CharacterDoc, frame: number, animation: string | null, skin: string | null): RigState {
-  const toRad = Math.PI / 180
   const byId = new Map(doc.bones.map((b) => [b.id, b]))
   const animSpec = animation !== null ? (doc.animations ?? {})[animation] : undefined
   const done = new Map<string, BoneState>()
@@ -123,24 +123,14 @@ function solveFrame(doc: CharacterDoc, frame: number, animation: string | null, 
     }
     const parent = bone.parent !== undefined ? resolve(bone.parent, depth + 1) : null
     const delta = boneDeltaAt(animSpec?.bones?.[id] ?? [], frame)
-    const parentAngle = parent ? parent.rotation : 0
-    const rotation = parentAngle + (bone.rotation ?? 0) + delta.rotation
-    const originX = parent ? parent.endX : 0
-    const originY = parent ? parent.endY : 0
-    const offsetX = bone.x ?? 0
-    const offsetY = bone.y ?? 0
-    const cosP = Math.cos(parentAngle * toRad)
-    const sinP = Math.sin(parentAngle * toRad)
-    const x = originX + offsetX * cosP - offsetY * sinP + delta.x
-    const y = originY + offsetX * sinP + offsetY * cosP + delta.y
-    const state: BoneState = {
-      id,
-      x,
-      y,
-      endX: x + bone.length * Math.cos(rotation * toRad),
-      endY: y + bone.length * Math.sin(rotation * toRad),
-      rotation
-    }
+    const { root, end, angle } = segmentFrame(
+      { x: parent?.endX ?? 0, y: parent?.endY ?? 0 },
+      parent?.rotation ?? 0,
+      bone.length,
+      bone.rotation ?? 0,
+      { offsetX: bone.x ?? 0, offsetY: bone.y ?? 0, deltaX: delta.x, deltaY: delta.y, deltaAngle: delta.rotation }
+    )
+    const state: BoneState = { id, x: root.x, y: root.y, endX: end.x, endY: end.y, rotation: angle }
     done.set(id, state)
     return state
   }

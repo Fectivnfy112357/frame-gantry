@@ -57,7 +57,7 @@ test(`UT-AUTHORING-000 包形态：5 个导出、5 个子目录、32 成员、�
     .filter((d) => d.isDirectory())
     .map((d) => d.name)
     .sort()
-  assert.deepEqual(dirs, ['figure', 'geometry', 'motion', 'shading', 'typography'], '5 个子目录')
+  assert.deepEqual(dirs, ['geometry', 'linkage', 'motion', 'shading', 'typography'], '5 个子目录')
 
   const files: string[] = []
   const walk = (dir: string): void => {
@@ -84,7 +84,7 @@ test(`UT-AUTHORING-000 包形态：5 个导出、5 个子目录、32 成员、�
 test('UT-AUTHORING-000b 32 成员的参数面/默认值/错误码齐全，catalog.json 与源码一致', () => {
   const entries = catalogEntries()
   assert.equal(entries.length, 32)
-  const dirs = new Set(['geometry', 'shading', 'figure', 'typography', 'motion'])
+  const dirs = new Set(['geometry', 'shading', 'linkage', 'typography', 'motion'])
   for (const spec of entries) {
     assert.match(spec.name, /^[a-z]+\.[a-z-]+$/)
     assert.ok(dirs.has(spec.dir), spec.name + ' 的子目录合法')

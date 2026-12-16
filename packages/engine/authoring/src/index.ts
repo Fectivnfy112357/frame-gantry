@@ -1,7 +1,7 @@
 /** 通过 authoring 命名空间公开基础成员、文档求解与预算信息。组合求解器复用相同成员，文档校验由 SDK 的 checkDoc 负责。 */
 import { GEOMETRY_MEMBERS } from './geometry/index.ts'
 import { SHADING_MEMBERS } from './shading/index.ts'
-import { FIGURE_MEMBERS, FIGURE_DOC_MEMBERS } from './figure/index.ts'
+import { LINKAGE_MEMBERS } from './linkage/index.ts'
 import { TYPOGRAPHY_MEMBERS } from './typography/index.ts'
 import { MOTION_MEMBERS, MOTION_DOC_MEMBERS } from './motion/index.ts'
 import { AUTHORING_BUDGETS, AUTHORING_SOLVER_VERSION } from './levels.ts'
@@ -9,10 +9,9 @@ import { AUTHORING_BUDGETS, AUTHORING_SOLVER_VERSION } from './levels.ts'
 export const authoring = {
   ...GEOMETRY_MEMBERS,
   ...SHADING_MEMBERS,
-  ...FIGURE_MEMBERS,
+  ...LINKAGE_MEMBERS,
   ...TYPOGRAPHY_MEMBERS,
   ...MOTION_MEMBERS,
-  ...FIGURE_DOC_MEMBERS,
   ...MOTION_DOC_MEMBERS,
   /** 求解器版本（T 集合）与三级预算；数值可调、降级语义不可调 */
   meta: { solverVersion: AUTHORING_SOLVER_VERSION, budgets: AUTHORING_BUDGETS }
@@ -38,8 +37,8 @@ export type { StageDocLike } from './assemble.ts'
 export type { MemberName } from './catalog.ts'
 export type { MemberSpec, JsonSchema } from './spec.ts'
 export type { AuthoringDegrade, SolveLevel, BakedTable, BakeInput, LevelBudget, L1Budget, L2Budget } from './levels.ts'
-export type { CharacterQuery, BoneState, SlotState, RigState } from './figure/character.ts'
+export type { CharacterQuery, BoneState, SlotState, RigState } from './motion/rig-track.ts'
 export type { TimelineQuery, TimelineTable } from './motion/timeline.ts'
 export type { CameraDocQuery, CameraDocState } from './motion/camera-doc.ts'
 
-export type { RibbonScene } from './figure/ribbon.ts'
+export type { RibbonScene } from './geometry/ribbon.ts'

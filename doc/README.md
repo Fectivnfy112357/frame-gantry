@@ -36,7 +36,7 @@
 | 造型与运动 | 渲染与输出 |
 |---|---|
 | [几何、运动与求解器](authoring/geometry.md) | [资产声明与 Blender 导出](rendering/assets.md) |
-| [矢量图、像素人物与材质](authoring/illustration.md) | [捕获、分段与复现](rendering/capture.md) |
+| [二维部件、图层与材质](authoring/illustration.md) | [捕获、分段与复现](rendering/capture.md) |
 | [三维模型与场景](authoring/models.md) | [图层、色彩与曝光](rendering/compositing.md) |
 | [游戏画面与固定步长模拟](authoring/game.md) | [音频、封装与成片诊断](rendering/media.md) |
 

@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { RibbonScene } from '@framegantry/authoring'
-import { solveRibbons } from '../../packages/engine/authoring/src/figure/ribbon.ts'
+import { solveRibbons } from '../../packages/engine/authoring/src/geometry/ribbon.ts'
 import test from 'node:test'
 import { compositeMaterials, decodePng, upscaleNearest, uniqueColors, type MaterialScene } from '@framegantry/raster'
 

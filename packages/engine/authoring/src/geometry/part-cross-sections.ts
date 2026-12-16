@@ -107,3 +107,24 @@ export function roundRibbonEnd(contour: readonly Pt[], stations: readonly Statio
   })
   return { outline: [...contour.slice(0, where), ...cap, ...contour.slice(where)], stations: [...stations, ...extra] }
 }
+
+// 沿选定横向位置的实际折线量弧长。端帽和转角补面不属于可附着段。
+export function arcParameter(points: readonly [number, number][], rounded: boolean, across: number) {
+  const last = (points.length - (rounded ? capSamples : 0)) / 2 - 1
+  const lengths = [0]
+  let previous = sectionFrame(points, rounded, 0, across).root
+  for (let i = 1; i <= last; i++) {
+    const point = sectionFrame(points, rounded, i / last, across).root
+    lengths.push(lengths[i - 1]! + Math.hypot(point.x - previous.x, point.y - previous.y))
+    previous = point
+  }
+  return (t: number) => {
+    if (t <= 0 || t >= 1 || !lengths[last]) return t
+    const distance = lengths[last]! * t
+    let i = 1
+    while (i < last && lengths[i]! < distance) i++
+    const from = lengths[i - 1]!,
+      span = lengths[i]! - from
+    return (i - 1 + (span ? (distance - from) / span : 0)) / last
+  }
+}

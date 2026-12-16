@@ -1,4 +1,5 @@
-import { figureIk } from '../figure/kinematics.ts'
+import { linkageIk, linkageFk } from '../linkage/kinematics.ts'
+import { AuthoringError } from '../errors.ts'
 import { rad } from '../types.ts'
 import { inheritedLayout } from './part-attachment.ts'
 
@@ -33,10 +34,49 @@ export function partLinkages(raw: unknown, viewport: { width: number; height: nu
       return reject(path, 'expected length in [0.002,0.46]')
     return v
   }
+  // 仅引用之前已求解的链。两条共享目标的链不能依赖同一组内的声明顺序。
+  function anchor(value: unknown, path: string, previous: Set<string>): Pair {
+    if (Array.isArray(value)) return point(value, path)
+    const { chain, segment, at = 1 } = fields(value, ['chain', 'segment', 'at'], path)
+    if (typeof chain !== 'string' || !previous.has(chain))
+      return reject(path + '/chain', 'expected a chain from an earlier linkage')
+    const source = typeof segment === 'string' && chains.get(chain)?.get(segment)
+    if (!source) return reject(path + '/segment', 'unknown segment')
+    if (typeof at !== 'number' || !(at >= 0 && at <= 1)) return reject(path + '/at', 'expected position in [0,1]')
+    const distance = source.length * size * at
+    return [source.root.x + Math.cos(source.angle) * distance, source.root.y + Math.sin(source.angle) * distance]
+  }
   for (const [i, item] of raw.entries()) {
+    const previous = new Set(chains.keys())
     const key = 'linkages/' + i
+    if (item && typeof item === 'object' && 'segments' in item) {
+      const { id, root, segments } = fields(item, ['id', 'root', 'segments'], key)
+      if (typeof id !== 'string' || !/^[a-z][a-z0-9-]{0,31}$/.test(id) || chains.has(id))
+        return reject(key + '/id', 'expected a unique chain name')
+      const origin = anchor(root, key + '/root', previous)
+      if (!Array.isArray(segments) || segments.length > 128) return reject(key + '/segments', 'expected 1–128 segments')
+      const links = new Map<string, Segment>()
+      let frames: ReturnType<typeof linkageFk>
+      try {
+        frames = linkageFk({ rig: { segments } })
+      } catch (e) {
+        if (e instanceof AuthoringError) return reject(key + e.path, e.reason)
+        throw e
+      }
+      for (const [index, segment] of segments.entries()) {
+        const frame = frames[segment.id]!
+        const span = length(frame.length, key + '/segments/' + index + '/length')
+        links.set(segment.id, {
+          root: { x: origin[0] + size * frame.root.x, y: origin[1] + size * frame.root.y },
+          angle: rad(frame.angle),
+          length: span
+        })
+      }
+      chains.set(id, links)
+      continue
+    }
     const contact = fields(item, ['target', 'chains'], key)
-    const target = point(contact.target, key + '/target')
+    const target = anchor(contact.target, key + '/target', previous)
     if (!Array.isArray(contact.chains) || !contact.chains.length || contact.chains.length > 2)
       return reject(key + '/chains', 'expected one or two chains')
     for (const [j, entry] of contact.chains.entries()) {
@@ -44,13 +84,13 @@ export function partLinkages(raw: unknown, viewport: { width: number; height: nu
       const { id, root, lengths, side, tip } = fields(entry, ['id', 'root', 'lengths', 'side', 'tip'], path)
       if (typeof id !== 'string' || !/^[a-z][a-z0-9-]{0,31}$/.test(id) || chains.has(id))
         return reject(path + '/id', 'expected a unique lowercase chain name')
-      const a = point(root, path + '/root')
+      const a = anchor(root, path + '/root', previous)
       if (!Array.isArray(lengths) || lengths.length !== 2) return reject(path + '/lengths', 'expected two lengths')
       const first = length(lengths[0], path + '/lengths/0'),
         second = length(lengths[1], path + '/lengths/1')
       if (side !== 1 && side !== -1) return reject(path + '/side', 'expected 1 or -1')
       const segments = new Map<string, Segment>()
-      // 从接触点扣除有朝向的末段，再求两段 IK。不能把接触点直接当作腕点。
+      // 从接触点扣除有朝向的末段，再求两段 IK。接触点与倒数第二段端点不同。
       let end = target
       if (tip !== undefined) {
         const t = fields(tip, ['length', 'angle'], path + '/tip')
@@ -64,13 +104,14 @@ export function partLinkages(raw: unknown, viewport: { width: number; height: nu
       const dx = end[0] - a[0],
         dy = end[1] - a[1]
       if (Math.hypot(dx, dy) < 1e-9) return reject(path, 'coincident root and end have no bend direction')
-      const { mid, reachable } = figureIk({
+      const { mid, reachable, residual } = linkageIk({
         root: a,
         target: end,
         lengths: [size * first, size * second],
         poleHint: [a[0] - side * dy, a[1] + side * dx]
       })
-      if (!reachable) return reject(path, 'target outside two-link reach after tip offset')
+      if (!reachable)
+        return reject(path, 'target outside two-link reach after tip offset, residual=' + residual + ' px')
       segments.set('first', {
         root: { x: a[0], y: a[1] },
         angle: Math.atan2(mid.y - a[1], mid.x - a[0]),
@@ -95,10 +136,11 @@ export function bindLink(
     !raw ||
     typeof raw !== 'object' ||
     Array.isArray(raw) ||
-    Object.keys(raw).some((k) => k !== 'chain' && k !== 'segment')
+    Object.keys(raw).some((k) => k !== 'chain' && k !== 'segment' && k !== 'join')
   )
     return reject(path + '/link', 'expected chain and segment')
-  const { chain, segment } = raw as Record<string, unknown>
+  const { chain, segment, join } = raw as Record<string, unknown>
+  if (join !== undefined && join !== 'round') return reject(path + '/link/join', 'expected round')
   const parts = typeof chain === 'string' && chains.get(chain)
   if (!parts) return reject(path + '/link/chain', 'unknown chain')
   const part = typeof segment === 'string' && parts.get(segment)
@@ -118,5 +160,5 @@ export function bindLink(
   ]) {
     if (group[key] !== undefined) return reject(path + '/' + key, 'layout fixed by linked segment')
   }
-  return part
+  return { ...part, round: join === 'round' }
 }

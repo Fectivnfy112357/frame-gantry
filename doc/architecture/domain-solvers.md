@@ -100,7 +100,7 @@ packages/
       geometry/                    平面约束、路径与锚点
       typography/                  文字布局与测量输入
         glyphs.ts                  排版后的字形定位与受控轮廓读取
-      figure/                      平面角色、附着、插画组合
+      linkage/                     平面连杆、正逆解与附着
       motion/                      动画曲线、响应、镜头意图
       shading/                     颜色与表面设计
     raster/src/                    像素、材质采样、合成与 PNG
@@ -164,7 +164,7 @@ tests/
 | [water.ts](../../packages/engine/scene3d/src/water.ts) 与 direction.ts | 水域几何定义进 environment/water.ts，波源时间窗进 environment/waves.ts，专用着色代码按用途放 environment 或 materials | 保留 compiler 对反射目标、纹理与绘制顺序的所有权。移除以演员存在作为创建扰动的唯一条件 |
 | [game-doc.ts](../../packages/engine/scene3d/src/game-doc.ts) | 车辆模型进 motion/vehicle.ts，跨模型复用的采样进 motion/replay.ts | 保留输入解析、容量估算和烘焙入口。先证明另一类物体需要同一状态布局，再提取读写逻辑。二维 game/sim 继续独立运行 |
 | [direction.ts](../../packages/engine/scene3d/src/direction.ts) 与 vendor-entry.ts | 先提取材质选择、灯光范围和镜头姿态，再把 hall、platforms、cast 等组合移入对应组件 | vendor-entry 负责注入和绑定，direction 负责挂载与采样。移除题材分支前通过公开装配验证原有镜头能力 |
-| [二维插画](../../packages/engine/authoring/src/figure/illustration.ts)、[像素合成](../../packages/engine/raster/src/illustration.ts) | 前者只组合已选道具与姿势，后者消费局部蒙版。道具预设与水线由组件或装配输入提供 | 同步静帧 SDK、页面适配器和用例。删除步行隐式选伞与归一化固定水线 |
+| [二维插画](../../packages/engine/authoring/src/geometry/illustration.ts)、[像素合成](../../packages/engine/raster/src/illustration.ts) | 前者组合部件与材质，后者消费局部蒙版。造型与动作目标由组件或装配输入提供 | 同步静帧 SDK、页面适配器和用例。不得由动作推断道具或在栅格内固定水线 |
 | [shot-camera.ts](../../packages/engine/compiler/src/shot-camera.ts)、response-track.ts、host-template.ts | 保留轨道解析和提交，空间解归 scene3d 的 camera 与 lighting，平面响应归 authoring/motion | 先明确显式机位和自动取景的优先级，再删除最后写入者获胜的重复赋值。镜像只读取最终机位 |
 
 ### 按需求定位改动入口
@@ -204,7 +204,7 @@ tests/
 
 **作者输入与结果**　作者选择文字层次、可用区域、插画轮廓、人物姿势与道具、像素比例和调色板。引擎返回带锚点和裁剪范围的图层、精灵纹理或静帧。信息图、像素动画和二维插画可独立完成，三维贴面也可消费同一绘制结果。
 
-- **起点**　从 `authoring/src/geometry`、`typography`、`figure` 和 `raster` 取得路径、字排、人物和像素能力。检查 `composeFigure` 随步行动作自动配伞的条件，以及栅格合成中的固定水线。道具归组件选择，水线归局部蒙版输入。
+- **起点**　从 `authoring/src/geometry`、`typography`、`linkage` 和 `raster` 取得路径、字排、平面连杆和像素能力。静帧与装配复用部件求解。人物领域重构时，姿势、道具和局部蒙版分别输入。
 - **核心计算**　先解布局、换行、锚点与层叠关系，再生成路径、笔画、遮罩和绘制顺序。真实字宽由字体就绪的宿主测量。SVG 与 Canvas 负责路径绘制，PixiJS 负责精灵、纹理和遮罩，已有栅格模块处理调色板与抖动。人物域提供关节，绘制域决定轮廓和遮挡。
 - **扩展能力**　让精灵与二维粒子消费相同的时刻和种子，独立控制裁剪、混合与滤镜。三维贴面需要纹理时才生成对应资源。避免为导出 PNG 启动三维宿主。
 - **验收**　同一人物空手和持伞各做一次走与停，核对四种组合的手部锚点与遮挡。横版信息图改成竖版长文本，检查真实换行、裁剪与透明边缘。用无 Three 的静帧入口验证独立性。
@@ -217,7 +217,7 @@ tests/
 | 文字与字幕 | 片头、双语字幕、标牌 | 按字形度量、基线和时段生成行框与高亮区 | 换长文本和字体，逐行检查截断与时间边界 | [现有 `authoring/typography/type.ts`](../../packages/engine/authoring/src/typography/type.ts) |
 | 数据图形 | 折线图、排名、时间轴 | 由数值域、尺度和刻度求图元与标签位置 | 全等、负值和缺失值可区分，标签不重叠 | 拟设 `authoring/geometry/scale.ts` |
 | 地图与关系图 | 线路图、楼层导览、流程图 | 将给定节点和连线映射到平面，求路径、箭头与避让 | 反转路线，交叉线不会被误连为站点 | [现有 `authoring/geometry/anchor-route.ts`](../../packages/engine/authoring/src/geometry/anchor-route.ts) |
-| 矢量插画 | 图标、剪纸、角色侧影 | 从轮廓、孔洞和笔画生成路径、遮罩与分层 | 镜像和缩放后孔洞、描边和前后关系正确 | [现有 `authoring/figure/illustration.ts`](../../packages/engine/authoring/src/figure/illustration.ts) |
+| 矢量插画 | 图标、剪纸、角色侧影 | 从轮廓、孔洞和笔画生成路径、遮罩与分层 | 镜像和缩放后孔洞、描边和前后关系正确 | [现有 `authoring/geometry/illustration.ts`](../../packages/engine/authoring/src/geometry/illustration.ts) |
 | 像素与精灵 | 像素角色、瓦片地图、循环贴图 | 按网格、调色板和帧序列求像素覆盖与纹理区域 | 平移跨瓦片边界，无邻格串色或帧序错位 | [现有 `game/sprite.ts`](../../packages/engine/game/src/sprite.ts) |
 | 平面动效 | 界面演示、文字揭示、视差背景 | 用时钟和曲线求局部变换、裁剪、层级和透明度 | 反向定位同一帧，遮罩与内容保持同步 | [现有 `authoring/motion/anim.ts`](../../packages/engine/authoring/src/motion/anim.ts) |
 | 屏幕标注 | 产品引线、人物名牌、地形海拔标签 | 消费摄影域投影与可见性，求屏幕布局和引线端点 | 锚点移到镜头后方，按声明隐藏或指向边缘 | 拟设 `authoring/geometry/labels.ts` |
@@ -265,7 +265,7 @@ tests/
 
 **作者输入与结果**　作者指定身材、角色标识和动作目标，例如走上平台、右手扶栏、松手起跳。引擎输出根轨迹引用、关节局部姿态、手足世界轨迹和动作阶段。根节点动力学由运动域负责，人物域拥有骨长、关节和接触姿态。
 
-- **起点**　二维已有 `figureFk` 和 `figureIk`。三维 `performers.ts` 管理分部件角色与实例矩阵。保留可用的绑定方式，把跳水翻转、划水节奏、服饰与观众队列从通用姿态计算移入动作和群体预设。
+- **起点**　二维已有 `linkageFk` 和 `linkageIk`。三维 `performers.ts` 管理分部件角色与实例矩阵。保留可用的绑定方式，把跳水翻转、划水节奏、服饰与观众队列从通用姿态计算移入动作和群体预设。
 - **核心计算**　在 `character` 内依次处理身体比例、骨骼父子关系、正向运动学（FK）、手足逆向运动学（IK）、关节限位和接触锁定。复用 Three 对象层级与四元数。先混合动作姿态，再校正支撑脚与握点，最后写实例矩阵。目标不可达时报告目标、关节和剩余距离。
 - **扩展能力**　按骨长和绑定姿态重定向动作，按对象标识派生群体节奏与外观。用 Blender 离线制作的不同骨架资产评估 Bone、SkinnedMesh 与 AnimationMixer，验证指定时间采样、根运动归属、蒙皮和群体开销。二维复用动作意图，保留自己的平面关节解。
 - **验收**　高矮角色分别走上两种高度的平台并抓握同一栏杆，连续观察换脚、抓握和释放，量取足底滑移、穿透和腕部偏差。移除水面仍可走、坐、持物。插入观众或改变衣服不改变原角色的轨迹。
@@ -288,7 +288,7 @@ tests/
 
 | 交接点 | 实现位置与计算 | 需要独立验证的行为 |
 |---|---|---|
-| 静态造型 | 沿用 [ribbon.ts](../../packages/engine/authoring/src/figure/ribbon.ts) 的锚点、变宽带与局部区域，几何域提供镜像轴、闭合区和任意轮廓裁剪。斑纹绑定局部坐标或表面参数 | 改轮廓后孔洞仍透明，镜像后绕序、法线与图案朝向正确。轴上的连接点不漂移 |
+| 静态造型 | 沿用 [ribbon.ts](../../packages/engine/authoring/src/geometry/ribbon.ts) 的锚点、变宽带与局部区域，几何域提供镜像轴、闭合区和任意轮廓裁剪。斑纹绑定局部坐标或表面参数 | 改轮廓后孔洞仍透明，镜像后绕序、法线与图案朝向正确。轴上的连接点不漂移 |
 | 周期与局部变形 | 拟由 `authoring/figure/parts.ts` 组织二维父子变换，运动域按秒给出相位、幅度、左右偏差和沿部件的延迟。铰接旋转与沿表面弯曲可独立开关 | 换帧率后同秒相位一致。刚性扇骨保持长度，柔性尖端允许滞后。折叠再展开时图案仍贴合表面 |
 | 空间折叠 | 明显透视、自遮挡或正反面翻转时，由 `scene3d/geometry/` 生成薄面，角色域驱动局部关节或顶点权重，Three 适配器处理深度和两侧材质 | 用侧视与背视检查遮挡和接缝。只支持平面剪切的入口不能承诺真实翻面 |
 | 风格变化 | 造型层决定简化轮廓、像素网格对齐与结构线，着色层决定排线、颗粒和色阶，图层负责成像效果。各表示通过同一局部锚点跟随姿态 | 固定采样时刻切换线描、像素和印刷表现，检查连接点、区域身份和运动相位。作者可替换风格资产，无需重写振翅公式 |
@@ -446,7 +446,7 @@ tests/
 
 | 入口与证据 | 计算结果去了哪里 | 仍需解决的问题 |
 |---|---|---|
-| [静帧 SDK](../../packages/sdk/api/src/illustrate.ts) 实测 | 用 V8 精确覆盖率逐次统计 `illustrate({subject:'figure', pose, width:240, height:320})`。[骨架](../../packages/engine/authoring/src/figure/skeleton.ts)对 rest、stroll、pray、sing 分别调用 figureIk 0、1、2、2 次，均输出 PNG。[手臂绘制](../../packages/engine/authoring/src/figure/outfit.ts)读取肘腕位置 | 证明特定姿势触发二维 IK。任意握点、连续接触和[三维角色](../../components/shots/character/src/index.ts)的关节控制需分别验证。调用次数只帮助定位，不冻结为实现要求 |
+| [静帧 SDK](../../packages/sdk/api/src/illustrate.ts) 实测 | 用 V8 精确覆盖率逐次统计 `illustrate({subject:'figure', pose, width:240, height:320})`。基线 `figure/skeleton.ts` 对 rest、stroll、pray、sing 分别调用 figureIk 0、1、2、2 次，均输出 PNG。基线 `figure/outfit.ts` 读取肘腕位置 | 仅证明历史版本的特定姿势触发二维 IK。实验分支已移除该输入。任意握点、连续接触和[三维角色](../../components/shots/character/src/index.ts)的关节控制需分别验证。调用次数只帮助定位，不冻结为实现要求 |
 | 装配响应与矢量适配，源码追踪 | [响应轨](../../packages/engine/compiler/src/response-track.ts)经宿主传给[飞行组件](../../components/shots/scale-flight/src/index.ts)的尾迹和材质。[矢量适配器](../../packages/engine/compiler/src/adapters/vector-layer.ts)采样路径、锚点和粒子 | 保留间接消费。区分组件自算的位移与引擎解出的响应，不把整段运动归给同一方 |
 | [赛车组件](../../components/shots/game-race/src/index.ts)，源码追踪 | [场景绑定](../../packages/engine/scene3d/src/vendor-entry.ts)调用 bakeGame，组件按帧取车辆位姿、轮转和追踪机位 | 保留一次烘焙。拆分车辆与回放职责时，用改变转向输入后的状态表和车辆朝向核对。无需再运行一套二维模拟 |
 | [装配相机](../../packages/engine/compiler/src/assembly.ts)，源码追踪 | `camera.plan` 经 [cameraSolve](../../packages/engine/authoring/src/solve.ts) 参与[结构记录](../../packages/engine/compiler/src/structure-record.ts)。宿主接收的 `cameraTrack` 来自 `shotTrack.hostTrack` | 路径出现在记录里不足以证明主视图采用了它。按[最终视图的核对方法](#最终视图的核对方法)验证 |
@@ -507,7 +507,7 @@ flowchart TD
 | 梁、法线、局部轴、旋转、投影、包围盒 | 直接复用 Three 的 Vector3、Matrix4、Quaternion、Box3、Plane 等。保留 beamPose 的平行退化处理与截面约定 | 平行参考轴、零长度、父级缩放、镜像和负行列式分别测试。禁止给所有数学类型再包一层同构对象 |
 | 几何生成、合批和空间查询，[model-doc](../../packages/engine/scene3d/src/model-doc.ts)、[scenery](../../packages/engine/scene3d/src/scenery.ts) | 沿用 BufferGeometry、ExtrudeGeometry、InstancedMesh、BatchedMesh 和已接入的 three-bvh-csg。复杂静态网格的高频查询可评估现有 three-mesh-bvh | 简单矩形水面先做局部范围判断。只有重复查询收益覆盖建树和更新成本才接 BVH。保持透明排序、材质回调、阴影、可动节点与布尔降级证据 |
 | 二维形状、布尔、偏移和笔画，[geometry](../../packages/engine/authoring/src/geometry) | 保留二维拓扑、锚点和可达性计算，复用 SVG、Canvas 与矢量层绘制。三维 CSG 不替代二维布尔 | 共线重叠、自交、切点和空洞要有明确结果或具名错误。不能把栅格填充当成闭合轮廓成功 |
-| 角色，[figure](../../packages/engine/authoring/src/figure)、[performers](../../packages/engine/scene3d/src/performers.ts) | 保留已有二维 figureFk、两段 figureIk、附着与比例。三维先复用 Object3D 层级与四元数。有真实绑定资产时评估 Bone、SkinnedMesh、AnimationMixer | 当前程序角色属于分部件变换与实例化。骨骼蒙皮、动作混合、重定向还需独立证据。动画采样服从指定时间，不逐帧累积 delta |
+| 角色，[平面连杆](../../packages/engine/authoring/src/linkage)、[performers](../../packages/engine/scene3d/src/performers.ts) | 复用二维 linkageFk、两段 linkageIk 和附着，人物比例由人物领域定义。三维先复用 Object3D 层级与四元数。有真实绑定资产时评估 Bone、SkinnedMesh、AnimationMixer | 当前程序角色属于分部件变换与实例化。骨骼蒙皮、动作混合、重定向还需独立证据。动画采样服从指定时间，不逐帧累积 delta |
 | 多边形、抖动、像素和纹理 | [polygon](../../packages/engine/raster/src/polygon.ts) 已用 @thi.ng/rasterize，[dither](../../packages/engine/raster/src/dither.ts) 已用 @thi.ng/pixel-dither，PNG 沿用 pngjs。实时精灵和滤镜优先使用 [Pixi 适配器](../../packages/engine/compiler/src/adapters/pixi-page.ts) | 保留调色板、亚像素覆盖、材质分块、透明边缘和颜色空间。对同名滤镜先对照阈值、坐标与采样，不能默认与 CPU 输出逐像素相同 |
 | 水面、镜像、粒子、噪声 | 复用 [反射通道](../../packages/engine/compiler/src/adapters/planar-reflection.ts)、[实体纹理](../../packages/engine/compiler/src/adapters/entity-data.ts)、[粒子采样](../../packages/engine/game/src/particles.ts) 和 GLSL。CPU 算事件，GPU 做密集变形与着色 | 不在客户端逐像素循环。保留平面裁剪、排除自身、同帧最终相机、无消费者不分配、资源释放。二维粒子与弹道水滴只共享相同的时间和种子规则 |
 | 物理与回放 | 解析运动、[初态重放](../../packages/engine/game/src/sim.ts)、[车辆状态表](../../packages/engine/scene3d/src/game-doc.ts) 分别复用。优先修具体碰撞缺口 | 暂缓新增通用刚体、布料或流体依赖。只有真实堆叠、摩擦、双向耦合等需求无法覆盖，才比较算法、固定步长、初始化、内存、安装包和冷定位成本 |
@@ -525,7 +525,7 @@ flowchart TD
 | [staging.ts](../../packages/engine/scene3d/src/staging.ts)、[set-pieces.ts](../../packages/engine/scene3d/src/set-pieces.ts) | 梁、栏杆、楼梯和可变换编组有复用价值。静态构件、喷溅、地板反射混在一个工厂，spin 以每帧角度表达 | 按几何、运动、表面响应归属拆分。保留静态组和活动组的差别。重复布局先计算局部变换，避免逐帧重建 |
 | [performers.ts](../../packages/engine/scene3d/src/performers.ts) 的 anatomy、groundCast、performers | 人体比例、服装细节、相向交谈、泳姿、腾空求交和批次更新同处。转体采用 0.91π 和飞行时间的 0.88，属于编排选择 | 领域保留关节、目标、姿态采样和变换。动作片段持有转角、节奏与伸展。抛体仅求根运动，手部经世界变换后送入接触计算。个体外观由稳定对象标识派生 |
 | [motion.ts](../../packages/engine/scene3d/src/motion.ts) 的 waterTrack、[scene-doc.ts](../../packages/engine/scene3d/src/scene-doc.ts) 的 buildWater | 只测高度穿越，缺少水域几何。水面按帧推进，游姿按秒推进，尾迹按取整的帧间隔发射 | 将轨迹插值、有限面求交、入水与持续尾迹、波纹响应分开。用持续时间计算发射时刻，事件分发前统一判定边界 |
-| [二维插画组合](../../packages/engine/authoring/src/figure/illustration.ts) 的 composeFigure 与 [design](../../packages/engine/authoring/src/figure/design.ts) | stroll 自动带伞，floating 同时决定构图和水，sing、pray 决定手臂层序。姿势、道具、环境存在隐式绑定 | 把这些组合移到插画预设。道具按手腕附着，前后关系由姿态或显式层序决定。保留手工曲线作为造型资产，验证空手散步、静立持伞 |
+| [二维插画组合](../../packages/engine/authoring/src/geometry/illustration.ts) 的历史实现 `composeFigure` 与 `design` | stroll 自动带伞，floating 同时决定构图和水，sing、pray 决定手臂层序。姿势、道具、环境存在隐式绑定 | 把这些组合移到插画预设。道具按手腕附着，前后关系由姿态或显式层序决定。保留手工曲线作为造型资产，验证空手散步、静立持伞 |
 | [栅格插画](../../packages/engine/raster/src/illustration.ts) 的 renderIllustration | scene.water 在图像归一化高度 0.43 附近开始特定扰动和发光，构图变化后无法表达另一条水线 | 水下蒙版、方向、强度由插画场景提供。栅格层只按覆盖与效果参数采样。二维风格化水纹无需引入三维水面 |
 | [game-doc.ts](../../packages/engine/scene3d/src/game-doc.ts) 的 bakeGame、step、aiControl | 时间步进、状态表和插值可复用，转向、轮距、氮气、赛道进度属于车辆规则 | 将车辆控制和 HUD 信号留在车辆领域。状态存储只接收通道、步长与采样策略。用非车辆运动证明不必分配车轮和氮气数组 |
 | [相机编译](../../packages/engine/compiler/src/shot-camera.ts)、[宿主](../../packages/engine/compiler/src/host-template.ts)、direct | 本地相机已求值后可能被装配轨覆盖。阴影覆盖按大厅和水面尺寸估算，忽略偏心主体 | 正式相机轨只解析一次。存在装配轨时沿用其最终优先级，明确局部轨参与方式或排除冲突。镜像、景深、视锥和屏幕构图消费相同位姿。以可见主体和投影对象范围求阴影覆盖 |
@@ -1135,7 +1135,7 @@ flowchart LR
 
 ### 实施验证与单一实现交付
 
-- 从 [开发自测](../guides/testing.md) 选择受影响用例。核心入口包括 [镜头组合](../../tests/unit/scene3d/direction.test.ts)、[建筑](../../tests/unit/scene3d/architecture.test.ts)、[二维人物](../../tests/unit/authoring/figure.test.ts)、[游戏](../../tests/unit/scene3d/game-doc.test.ts)、[摄影与响应](../../tests/contract/camera-scale-and-response.test.ts)、[真实定位](../../tests/gates/seek.test.mjs) 和 [SDK 外部安装](../../tests/e2e/sdk-external-package.test.ts)。新增反例并在修复前确认可触发，禁止把更新快照作为唯一验收。
+- 从 [开发自测](../guides/testing.md) 选择受影响用例。核心入口包括 [镜头组合](../../tests/unit/scene3d/direction.test.ts)、[建筑](../../tests/unit/scene3d/architecture.test.ts)、[二维连杆](../../tests/unit/authoring/linkage.test.ts)、[游戏](../../tests/unit/scene3d/game-doc.test.ts)、[摄影与响应](../../tests/contract/camera-scale-and-response.test.ts)、[真实定位](../../tests/gates/seek.test.mjs) 和 [SDK 外部安装](../../tests/e2e/sdk-external-package.test.ts)。新增反例并在修复前确认可触发，禁止把更新快照作为唯一验收。
 - 功能块完成后按影响执行 `npm run verify`、`npm run build`、`npm test`。涉及检查、静默故障、真实浏览器和安装链时分别运行 `npm run test:gates`、`npm run test:silent` 和 `npm run test:e2e`。共享模块集中跑适用完整套件。按[随包手册](../../packages/sdk/api/docs/assembly-sdk.md)使用 CLI 和 SDK 独立出片，核对解码、运行后端、退出码和未执行项。
 - **不考虑旧项目兼容**。每个领域切换时先列出所有生产者和消费者，同时更新实现、绑定、仓内组件、示例、夹具、断言和文档。删除旧函数、旧单位、分流开关、别名和只服务历史输入的迁移代码。旧样本可作为对照数据，不保留第二条运行链。按职责存在的二维与三维、静帧与视频、解析与模拟路径均须有独立用途。
 - 涉及冻结契约、快照、重大依赖或后端变化时按[仓库规范](../../AGENTS.md)另行核对授权。需要变更时同步 schema、版本、指纹、字段说明与发布说明，直接切换到唯一有效版本。组件、索引、交叉报告和 JSON Schema 只通过已有生成脚本更新。没有契约变化时不人为升级版本。

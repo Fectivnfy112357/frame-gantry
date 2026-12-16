@@ -69,7 +69,7 @@ test(
             return nextResolve(specifier,context)
           }})
           const {illustrate}=await import('@framegantry/sdk/illustrate')
-          const image=illustrate({subject:'figure',pose:'rest',prop:'umbrella',setting:'rain',width:120,height:160})
+          const image=illustrate({slots:{count:9,finish:'relief'},width:120,height:160})
           if(Buffer.from(image.subarray(0,8)).toString('hex')!=='89504e470d0a1a0a')
             throw new Error('standalone SDK did not produce PNG')
         `
@@ -89,7 +89,7 @@ test(
           const themeId=input.theme.base
           const theme=sdk.loadTheme(root,themeId)
           if(!theme)throw new Error('missing packaged theme')
-          const png=sdk.illustrate({subject:'eye',width:160,height:80})
+          const png=sdk.illustrate({slots:{count:4},width:160,height:80})
           if(Buffer.from(png.subarray(0,8)).toString('hex')!=='89504e470d0a1a0a')throw new Error('invalid illustration PNG')
           const description=sdk.describe()
           const shipped=JSON.parse(readFileSync('node_modules/@framegantry/sdk/DESCRIBE.json','utf8'))
@@ -162,6 +162,12 @@ test(
             assert.deepEqual(await image(JSON.parse(child.stdout.trim().split('\\n').at(-1))),png)
           }
           assert.notDeepEqual(samples[0],samples[1])
+          for(const name of ['sprig','gripper']){
+            const doc=await load(name)
+            const original=await image(await runAssembly(await compile(doc,name)))
+            doc.components[0].slots.linkages[0].segments[0].angle+=12
+            assert.notDeepEqual(await image(await runAssembly(await compile(doc,name+'-turned'))),original)
+          }
           for(const key of ['sweepAngle','progression','marks','reliefStrength','coats','spine','regions'])
             assert.ok(op.inputs.some(x=>x.name===key),key)
           const fan=await load('turbine')

@@ -49,7 +49,7 @@ export interface JsonSchema {
 export interface MemberSpec {
   /** 点号名，形如 form.path；命名空间封闭在 catalog.ts 的 MEMBER_NAMES。 */
   name: string
-  dir: 'geometry' | 'shading' | 'figure' | 'typography' | 'motion'
+  dir: 'geometry' | 'shading' | 'linkage' | 'typography' | 'motion'
   summary: string
   /** L0 静态预计算 / L1 逐帧纯查询 / L2 有界烘焙。 */
   level: 'L0' | 'L1' | 'L2'

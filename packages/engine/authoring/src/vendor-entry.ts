@@ -11,10 +11,10 @@
 import { AUTHORING_BUDGETS, AUTHORING_SOLVER_VERSION, type AuthoringDegrade } from './levels.ts'
 import { shapeSolve, cameraSolve, motionSolve } from './solve.ts'
 import { stageAssemble } from './assemble.ts'
-import { solveRibbons } from './figure/ribbon.ts'
-import { composeFigure, type IllustrationDesign } from './figure/illustration.ts'
+import { solveRibbons } from './geometry/ribbon.ts'
+import { composeIllustration, type IllustrationDesign } from './geometry/illustration.ts'
 import { fail } from './errors.ts'
-import { solveCharacter } from './figure/character.ts'
+import { solveCharacter } from './motion/rig-track.ts'
 import { solveTimeline } from './motion/timeline.ts'
 import { solveCameraDoc } from './motion/camera-doc.ts'
 import { pathAtPhase } from './geometry/spline.ts'
@@ -53,14 +53,17 @@ export function install(win: any): any {
       },
       illustrate(
         pixi: { texture(spec: { width: number; height: number }): { commit(image: unknown): void } },
-        design: IllustrationDesign
+        design: IllustrationDesign,
+        position?: { x: number; y: number }
       ) {
         const render = win.__renderSdkRaster?.renderIllustration
         if (typeof render !== 'function' || typeof pixi?.texture !== 'function')
           fail('E_AUTHORING_ILLUSTRATION', '/pixi', 'needs a Pixi mount')
-        const scene = composeFigure(design)
+        const scene = composeIllustration(design)
         const image = render(scene)
-        pixi.texture({ width: scene.width, height: scene.height }).commit(image)
+        pixi
+          .texture({ width: scene.width, height: scene.height, ...(position ? { x: position.x, y: position.y } : {}) })
+          .commit(image)
       },
       timeline: solveTimeline,
       camera: solveCameraDoc,

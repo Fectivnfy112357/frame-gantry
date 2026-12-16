@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { solveRibbons } from '../../../packages/engine/authoring/src/figure/ribbon.ts'
+import { solveRibbons } from '../../../packages/engine/authoring/src/geometry/ribbon.ts'
 
 test('UT-AUTHORING-RIBBON-01 resolves asymmetric profiles, bands and dependent anchors', () => {
   const [parent, band, child] = solveRibbons({

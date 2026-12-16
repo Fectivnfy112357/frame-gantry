@@ -71,31 +71,43 @@ function checkFrame(design: IllustrationDesign) {
   const expected = decodePng(illustrate(design))
   assert.equal(actual.width, design.width)
   assert.equal(actual.height, design.height)
-  assert.deepEqual(actual.data, expected.data, 'browser frame differs from Node PNG at ' + cwd)
+  const rgba = expected.data
+  assert.ok(
+    actual.data.every((value, i) => value === rgba[i]),
+    'browser frame differs from Node PNG at ' + cwd
+  )
 }
 test('E2E-ILLUSTRATION-01 受控 Pixi 纹理经装配 CLI 输出的首帧与 SDK 静帧相同', () => {
-  checkFrame({ subject: 'bust', width: 272, height: 340, pitch: 8, yaw: -37, tilt: 5, palette: 'plum', mood: 'joy' })
+  checkFrame({ background: '#e4e9ec', width: 272, height: 340, slots: { count: 14, band: 0.2, material: 'warning' } })
 })
-test('拱廊、晶体虹膜与自适应采样经真实 Pixi 挂载保持 Node 像素', () => {
+test('共面连杆和自适应采样经真实 Pixi 挂载保持 Node 像素', () => {
   checkFrame({
-    subject: 'figure',
+    background: '#e4e9ec',
     width: 384,
     height: 280,
-    pose: 'pray',
-    armLayer: 'inFrontOfTorso',
-    mood: 'quiet',
-    iris: 'crystal',
-    hair: 'flowing',
-    clothes: 'gown',
-    setting: 'arcade',
     quality: 'adaptive',
-    seed: 46,
-    alignment: 'left'
+    slots: {
+      surfaceTilt: 12,
+      linkages: [
+        {
+          id: 'beam',
+          root: [0.35, 0.45],
+          segments: [
+            { id: 'a', angle: 0, length: 0.25 },
+            { id: 'b', parent: 'a', angle: 68, length: 0.25 }
+          ]
+        }
+      ],
+      surfaceGroups: [
+        { id: 'one', link: { chain: 'beam', segment: 'a' }, finish: 'relief' },
+        { id: 'two', link: { chain: 'beam', segment: 'b', join: 'round' }, finish: 'relief' }
+      ]
+    }
   })
 })
 test('无检查预览拒绝中途绘制失败，保留发生错误的实例和帧号', async () => {
   const { cwd, root } = fixture(
-    { subject: 'eye', width: 128, height: 128 },
+    { slots: {}, width: 128, height: 128 },
     `export default {mount(){},drawAt(ctx){if(ctx.frameIndex===1)throw new Error("draw interrupted")}}`
   )
   const doc = JSON.parse(readFileSync(join(cwd, 'assembly.json'), 'utf8'))
@@ -124,7 +136,7 @@ test('无检查预览拒绝中途绘制失败，保留发生错误的实例和�
 test('无检查预览拒绝非法透明度的挂载失败，合法纯黑画面可读回', async () => {
   for (const opacity of [2, 1]) {
     const { cwd, root } = fixture(
-      { subject: 'eye', width: 128, height: 128 },
+      { slots: {}, width: 128, height: 128 },
       `export default {mount(el,{raster,pixi}){
         const width=128,height=128
         const {image}=raster.compositeTiled({width,height,background:'#000',layers:[{

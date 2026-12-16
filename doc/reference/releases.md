@@ -34,13 +34,11 @@
 
 LUT 统一使用 `fglut/1.1.0`，显式声明作用域。修改文件后重新计算资产字节数和摘要。
 
-### 人物静帧
-- 人物姿态不再隐式选择道具、前后层序或水体。散步持伞明确填写 `prop: "umbrella"`，漂浮人物可独立选择布景；扰动仅作用于场景提供的蒙版。
+### 二维静帧与连杆
 
-- 新增可选的高清与自适应采样、晶体虹膜、合十姿态、长发长裙、拱廊和夜街透视布景。默认画幅上限不变。组件可使用 `raster.compositeTiled` 合成跨块材质。
-- 预览捕获检测到宿主明确报告的挂载或就绪失败时会抛出异常。调用方应处理 `E_COMPONENT_MOUNT` 与 `E_PAGE_READY`，不能只检查产物帧数。
+二维人物专用求解与预设已移除。原 `illustrate({subject, ...})` 输入不再支持。Node 与 Pixi 使用同一套[部件设计](../../packages/sdk/api/docs/assembly-sdk.md#生成二维部件静帧)。原 `figure.*` 四个成员由 `linkage.rig`、`linkage.fk`、`linkage.ik` 和 `linkage.attach` 替换。显式声明段和父级，取消人体默认骨架。通用文档格式不变。
 
-静帧可从 `@framegantry/sdk/illustrate` 独立导入，不加载装配编译、浏览器或 Three。SDK 根入口也提供同一个 `illustrate`。Pixi 组件挂载时用 `authoring.solve.illustrate(pixi, design)` 建立受控纹理。两者共享 [设计参数与错误规则](../../packages/sdk/api/docs/assembly-sdk.md)。旧的装配输入、CLI 退出码和低层求解器保持不变。实验中的 DOM 挂载脚本和参考图预设不随包提供。
+[分枝与局部裁剪](../../packages/sdk/api/docs/assembly-sdk.md#让部件沿分枝生长或转动)支持相对转角、根部圆接缝、按弧长附着及逐实例继承遮罩。原接触点逆解继续可用。挂载、就绪和绘制失败的处理方式见随包手册。
 
 ### 装配与运行
 

@@ -10,7 +10,7 @@ import { illustrate, loadTheme } from '@framegantry/sdk'
 import { decodePng } from '@framegantry/raster'
 import { findCaptureBrowser } from '../../packages/engine/runtime/src/render-env.ts'
 
-test('已编译的雨景与无 Three 静帧在装配纹理入口逐像素相等', { timeout: 45000 }, async () => {
+test('已编译的部件与无 Three 静帧在装配纹理入口逐像素相等', { timeout: 45000 }, async () => {
   const root = process.cwd()
   const project = resolve('out/figure-page-input')
   const dir = join(project, 'components/atoms/figure-probe')
@@ -20,8 +20,8 @@ test('已编译的雨景与无 Three 静帧在装配纹理入口逐像素相等'
   Object.assign(manifest, { id, inputs: [] })
   writeFileSync(join(dir, 'manifest.json'), JSON.stringify(manifest))
   const variants = [
-    { subject: 'figure', prop: 'umbrella', pose: 'rest', width: 128, height: 176, setting: 'rain' },
-    { subject: 'figure', prop: 'none', pose: 'rest', width: 128, height: 176, setting: 'transparent' }
+    { slots: { count: 9, finish: 'relief' }, width: 128, height: 176 },
+    { slots: { surfaceTilt: 20, surfaceGroups: [{ id: 'blades', count: 5 }] }, width: 128, height: 176 }
   ]
   writeFileSync(
     join(dir, 'src/index.ts'),

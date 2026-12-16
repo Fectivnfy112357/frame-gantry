@@ -6,7 +6,7 @@ import { applyRegions, type Region } from './part-regions.ts'
 import { rngStream } from '@framegantry/det'
 import { contactSources } from './part-occlusion.ts'
 import { fail } from '../errors.ts'
-import { solveRibbons, type RibbonScene } from '../figure/ribbon.ts'
+import { solveRibbons, type RibbonScene } from './ribbon.ts'
 import type { Pt } from '../types.ts'
 
 const TAU = Math.PI * 2
@@ -20,7 +20,7 @@ export const partPatternCapability = {
   result: '同一局部部件按指定规律生成有方向的实例；随每个实例计算闭合轮廓、表面带和稳定身份。',
   phase: 'mount',
   constraints:
-    '尺寸按画幅短边归一化。profile 接收 2–8 个半宽或半宽对，spine 从零开始控制横向偏移，与 bend 互斥。ring 可用 sweepAngle 留出开口，progression 插值相对长度、宽度和偏转。relief 支持 reliefStrength、marks 和按局部纵横权重混色的 coats。linkages 由共享目标反解两段关节，surfaceGroups[].link 将定长部件绑定到骨段或定向末段。共享曲面用 regions 协调多组角区变化，surfaceGroups 内用 attach {group, at, across, repeat, until} 沿前组逐件附着并继承根部深度。surfaceWaves 叠加共享高度与法向，coats[].waves 按局部截面合成多尺度纹理。共享曲面统一投影与样本深度，不推断照片或生长。',
+    '尺寸按画幅短边归一化。fitPadding 按投影轮廓统一取景，fitAlignment 在剩余横向空间内对齐。profile 接收 2–8 个半宽或半宽对，spine 从零开始控制横向偏移，与 bend 互斥。ring 可用 sweepAngle 留出开口，progression 插值相对长度、宽度和偏转。relief 支持 reliefStrength、marks 和按局部纵横权重混色的 coats。linkages 支持父子段相对角或共享目标的两段逆解，根点与目标均可引用前序链的段内位置。surfaceGroups[].link 绑定定长段，join:round 依据根部实际截面补齐弯折外侧。共享曲面用 regions 协调多组角区变化，surfaceGroups 内用 attach {group, at, across, repeat, until, spacing, clip} 沿前组逐件附着并继承根部深度，可按弧长排布、逐级裁剪。surfaceWaves 叠加共享高度与法向，coats[].waves 按局部截面合成多尺度纹理。共享曲面统一投影与样本深度，不推断照片或生长。',
   resources: ['requiresPixi', 'requiresWebGL'],
   level: 'mount-only'
 } as const

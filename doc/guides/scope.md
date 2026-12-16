@@ -9,7 +9,7 @@ FrameGantry 用于把结构化内容和可复用画面组件渲染为可重放�
 | 组合现有版式、图表和镜头 | [运行第一个装配项目](render.md) |
 | 更换数据、主题或增加可复用内容 | [组件开发](components.md) |
 | 调整姿态、路径、排版或运动曲线 | [造型求解](../authoring/geometry.md) |
-| 组合像素材质、裁剪和渐变 | [图形与人物](../authoring/illustration.md) |
+| 组合像素材质、裁剪和渐变 | [二维部件、图层与材质](../authoring/illustration.md) |
 | 制作三维镜头和可重放游戏画面 | [三维场景](../authoring/models.md) 与 [游戏画面](../authoring/game.md) |
 | 检查帧、色彩、音频和渲染环境 | [检查结果与证据](../quality/evidence.md) |
 

@@ -4,7 +4,9 @@
 
 ## 如何选求解器
 
-已知两段长度和接触位置时，用[接触点绑定](../../packages/sdk/api/docs/assembly-sdk.md#让关节部件跟随接触点)。求解器先扣除手掌或工具的定向偏移，复用 `figure.ik` 计算关节，再用同一段的轴向和长度生成轮廓、浮雕与附着截面。固定关节长度可以避免为了够到目标而拉伸部件，但无法保证相邻轮廓自动拼合。铰链可用一个跨接缝的子件，分成两片会让局部高光在中心重启。
+已知分枝关系时，用[连杆树](../../packages/sdk/api/docs/assembly-sdk.md#让部件沿分枝生长或转动)声明父段、长度和相对角。静帧和组件都会从同一段结果生成几何。改动局部角度时，未参与的分枝保持不变。
+
+已知两段长度和接触位置时，用[接触点绑定](../../packages/sdk/api/docs/assembly-sdk.md#让关节部件跟随接触点)。求解器先扣除手掌或工具的定向偏移，复用 `linkage.ik` 计算关节，再用同一段的轴向和长度生成轮廓、浮雕与附着截面。固定关节长度可以避免为了够到目标而拉伸部件，但无法保证相邻轮廓自动拼合。铰链可用一个跨接缝的子件，分成两片会让局部高光在中心重启。
 
 同一承托面跨多个组的起伏用 `surfaceWaves` 声明。求解器将高度和一阶偏导叠加到承托面，轮廓投影按波的二阶导数上界细分。材质的 `coats[].waves` 可独立使用，栅格阶段根据截面和逆投影的局部导数估算屏幕频率，分别衰减过密的纹理。
 
@@ -53,10 +55,10 @@
 | `material.grade` | shading | roughness 0.6；metalness 0 | MATERIAL_INPUT / MATERIAL_GRADE / MATERIAL_BASE / MATERIAL_RANGE |
 | `material.surface` | shading | samples 16 | SURFACE_INPUT / SURFACE_NOISE / SURFACE_SCALE / SURFACE_AMOUNT / SURFACE_SEED / SURFACE_SAMPLES |
 | `light.rig` | shading | key/fill/rim/ambient 均为 null（= 用 kind 预设） | LIGHT_INPUT / LIGHT_KIND / LIGHT_DIR / LIGHT_INTENSITY |
-| `figure.rig` | figure | height 7；headRatio 1/7；shoulder 0.24；arm 0.18；leg 0.47 | RIG_INPUT / RIG_UNITS / RIG_PROPORTION |
-| `figure.fk` | figure | angles {} | FK_INPUT / FK_RIG / FK_JOINT / FK_ANGLE |
-| `figure.ik` | figure | poleHint null（= 解算器选边） | IK_INPUT / IK_TARGET / IK_LENGTH |
-| `figure.attach` | figure | offset [0,0]；rotation 0 | ATTACH_INPUT / ATTACH_JOINT / ATTACH_OFFSET / ATTACH_ROTATION |
+| `linkage.rig` | linkage | 必填 segments，无默认拓扑 | RIG_INPUT / RIG_PARENT |
+| `linkage.fk` | linkage | angles {}，root [0,0] | FK_INPUT / FK_JOINT / FK_ANGLE / RIG_INPUT / RIG_PARENT |
+| `linkage.ik` | linkage | poleHint null（= 解算器选边） | IK_INPUT / IK_TARGET / IK_LENGTH |
+| `linkage.attach` | linkage | offset [0,0]；rotation 0 | ATTACH_INPUT / ATTACH_JOINT / ATTACH_OFFSET / ATTACH_ROTATION |
 | `type.metrics` | typography | 输入字体整形结果，无默认字体 | E_DOMAIN_2D_FONT_MISSING |
 | `type.layout` | typography | 输入整形结果与画幅，无默认值 | E_DOMAIN_2D_FONT_MISSING / LAYOUT_BLOCK |
 | `type.mask` | typography | 输入字形轮廓与揭示进度 | TYPE_MASK_INPUT / TYPE_PROGRESS |

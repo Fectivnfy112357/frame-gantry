@@ -172,3 +172,30 @@ test('a target inside the inner radius or beyond reach, ambiguous layout and unk
   }
   assert.throws(() => solvePartPattern({ linkages: [single] }, viewport), { path: '/slots/linkages' })
 })
+
+test('父段变化同时移动安装点与接触目标，正逆解共享投影前的结构', () => {
+  const pivot = { chain: 'base', segment: 'rail', at: 0.2 }
+  const stop = { chain: 'base', segment: 'rail', at: 0.85 }
+  const solve = (angle: number, root: unknown = pivot, target: unknown = stop) =>
+    solvePartSurface(
+      {
+        linkages: [
+          { id: 'base', root: [0.5, 0.5], segments: [{ id: 'rail', length: 0.4, angle }] },
+          { target, chains: [{ id: 'tool', lengths: [0.2, 0.2], side: 1, root }] }
+        ],
+        surfaceGroups: [group('tool', 'first'), group('tool', 'second')]
+      },
+      viewport
+    )
+  for (const angle of [-90, 0, 47, 180]) {
+    const [one, two] = solve(angle)
+    const theta = (angle * Math.PI) / 180
+    near(one!.root.x, 300 + 32 * Math.cos(theta))
+    near(one!.root.y, 200 + 32 * Math.sin(theta))
+    near(end(two!).x, 300 + 136 * Math.cos(theta))
+    near(end(two!).y, 200 + 136 * Math.sin(theta))
+  }
+  assert.throws(() => solve(30, { ...pivot, chain: 'tool' }), { path: '/slots/linkages/1/chains/0/root/chain' })
+  assert.throws(() => solve(0, pivot, { ...stop, at: 1.1 }), { path: '/slots/linkages/1/target/at' })
+  assert.throws(() => solve(90, pivot, [0, 0]), /residual=.* px/)
+})

@@ -8,11 +8,13 @@
  * 这样「哪个成员报的」从错误串就能读出来，不需要第二张对照表。
  */
 export class AuthoringError extends Error {
+  readonly reason: string
   readonly code: string
   readonly path: string
   constructor(code: string, path: string, message: string) {
     super(code + ': ' + path + ': ' + message)
     this.name = 'AuthoringError'
+    this.reason = message
     this.code = code
     this.path = path
   }

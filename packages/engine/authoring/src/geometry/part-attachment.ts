@@ -1,8 +1,8 @@
 import type { sectionFrame } from './part-cross-sections.ts'
 import { MAX_INSTANCES } from './part-pattern.ts'
 
-type Attachment = ReturnType<typeof sectionFrame> & { offset: number }
-export type Binding = (at: number, across: number) => Attachment
+type Attachment = ReturnType<typeof sectionFrame> & { offset: number; clips?: [number, number][][] }
+export type Binding = (at: number, across: number, arc: boolean, clip: boolean) => Attachment
 export const inheritedLayout = [
   'count',
   'radius',
@@ -30,7 +30,7 @@ export function solveAttachments(
     !raw ||
     typeof raw !== 'object' ||
     Array.isArray(raw) ||
-    Object.keys(raw).some((k) => !['group', 'at', 'across', 'repeat', 'until'].includes(k))
+    Object.keys(raw).some((k) => !['group', 'at', 'across', 'repeat', 'until', 'clip', 'spacing'].includes(k))
   )
     return reject(key, 'expected group, at, across and optional repeat with until')
   const a = raw as Record<string, unknown>
@@ -44,6 +44,9 @@ export function solveAttachments(
       return reject(key + '/' + name, 'expected value within [' + min + ', ' + max + ']')
     return n
   }
+  if (a.clip !== undefined && typeof a.clip !== 'boolean') return reject(key + '/clip', 'expected boolean')
+  if (a.spacing !== undefined && a.spacing !== 'arc' && a.spacing !== 'section')
+    return reject(key + '/spacing', 'expected section or arc')
   const repeat = read('repeat', 1, 1, MAX_INSTANCES)
   // 先检查展开规模，再建附着点。每个父件重启自己的局部变化。
   if (!Number.isInteger(repeat) || repeat * parent.length > MAX_INSTANCES)
@@ -59,7 +62,7 @@ export function solveAttachments(
   return parent.flatMap((frame) =>
     Array.from({ length: repeat }, (_, i) => {
       const progress = repeat === 1 ? 0 : i / (repeat - 1)
-      return { ...frame(at + (until - at) * progress, across), progress }
+      return { ...frame(at + (until - at) * progress, across, a.spacing === 'arc', a.clip === true), progress }
     })
   )
 }

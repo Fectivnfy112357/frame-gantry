@@ -6,6 +6,18 @@
   "modality": "pixi",
   "inputs": [
     {
+      "name": "fitPadding",
+      "type": "number",
+      "required": false,
+      "range": [0, 0.45]
+    },
+    {
+      "name": "fitAlignment",
+      "type": "enum",
+      "required": false,
+      "enum": ["left", "center", "right"]
+    },
+    {
       "name": "linkages",
       "type": "series",
       "required": false,

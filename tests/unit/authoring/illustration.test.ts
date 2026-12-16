@@ -1,159 +1,217 @@
+import { readFileSync } from 'node:fs'
+import { partInputFields } from '../../../packages/engine/authoring/src/geometry/part-surface.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { resolveDesign, type IllustrationDesign } from '../../../packages/engine/authoring/src/figure/design.ts'
-import { headMesh, view, projectHead, type Vertex } from '../../../packages/engine/authoring/src/figure/cranium.ts'
-import { skeleton } from '../../../packages/engine/authoring/src/figure/outfit.ts'
-import { composeFigure } from '@framegantry/authoring/internal'
+import { composeIllustration } from '@framegantry/authoring/internal'
 import { install } from '../../../packages/engine/authoring/src/vendor-entry.ts'
+import { solvePartSurface } from '../../../packages/engine/authoring/src/geometry/part-surface.ts'
+import { renderIllustration } from '@framegantry/raster'
 
-test('UT-ILLUSTRATION-01 颅面边反向成对且转头保距，俯仰绕耳轴', () => {
-  const mesh = headMesh(0.5)
-  const edges = new Set<string>()
-  for (const [a, b, c] of mesh.triangles) {
-    for (const [u, v] of [
-      [a, b],
-      [b, c],
-      [c, a]
-    ] as const) {
-      assert.ok(mesh.vertices[u] && u !== v && !edges.has(u + ' ' + v))
-      edges.add(u + ' ' + v)
-    }
-  }
-  for (const edge of edges) assert.ok(edges.has(edge.split(' ').reverse().join(' ')))
-  assert.equal(mesh.vertices.length - edges.size / 2 + mesh.triangles.length, 2)
-  const dist = ([x, y, z]: Vertex, [a, b, c]: Vertex) => Math.hypot(x - a, y - b, z - c)
-  const ear: Vertex = [50, 9, 0],
-    nose = mesh.surface(0, 18)
-  for (const yaw of [-90, 0, 90]) {
-    const up = view(yaw, 25),
-      down = view(yaw, -25)
-    assert.deepEqual(up.project(ear), down.project(ear))
-    assert.ok(up.project(nose)[1] + 40 < down.project(nose)[1])
-    for (const p of mesh.vertices) assert.ok(Math.abs(dist(p, ear) - dist(up.turn(p), up.turn(ear))) < 1e-8)
-  }
-  const side = projectHead(resolveDesign({ subject: 'bust', yaw: 90 }))
-  assert.ok(side.nose[0] > side.mouth[0] && side.mouth[0] > side.chin[0])
+const viewport = { width: 200, height: 200 }
+const segment = (id: string, angle: number, parent?: string) => ({
+  id,
+  angle,
+  length: 0.25,
+  ...(parent ? { parent } : {})
 })
-test('UT-ILLUSTRATION-02 远眼在遮挡前收窄，近眼在正侧面仍可见', () => {
-  for (const sign of [-1, 1]) {
-    let prev = Infinity,
-      initial = 0
-    for (let yaw = 55; yaw <= 70; yaw++) {
-      const h = projectHead(resolveDesign({ subject: 'bust', yaw: sign * yaw }))
-      const far = h.eyes.find((e) => e.sign === sign)!
-      const width = far.width * far.alpha
-      if (yaw === 55) {
-        initial = width
-        assert.ok(initial > 0)
-      } else assert.ok(width <= prev && prev - width < initial * 0.32)
-      prev = width
-    }
-    assert.equal(prev, 0)
-    for (const pitch of [-25, 0, 25]) {
-      const h = projectHead(resolveDesign({ subject: 'bust', yaw: 90 * sign, pitch }))
+function slots(angle: number, join?: string) {
+  return {
+    linkages: [{ id: 'tree', root: [0.25, 0.5], segments: [segment('tip', angle, 'stem'), segment('stem', 0)] }],
+    surfaceGroups: [
+      { id: 'main', link: { chain: 'tree', segment: 'stem' }, width: 0.1, profile: [0.5, 0.5] },
+      {
+        id: 'offshoot',
+        link: { chain: 'tree', segment: 'tip', ...(join ? { join } : {}) },
+        width: 0.1,
+        profile: [0.5, 0.5]
+      },
+      { id: 'end', attach: { group: 'offshoot', at: 1 }, length: 0.04, width: 0.03, material: 'warning' }
+    ]
+  }
+}
+
+test('父段绕接触点旋转，圆接缝填充外侧缺口，不改变真实端点、子件位置或投影', () => {
+  for (const angle of [-90, 90]) {
+    const raw = slots(angle),
+      joined = slots(angle, 'round')
+    for (const tilt of [0, 20]) {
+      const parts = (s: typeof raw) => solvePartSurface({ ...s, surfaceTilt: tilt }, viewport)
+      const a = parts(raw),
+        b = parts(joined)
       assert.deepEqual(
-        h.eyes.filter((e) => e.alpha > 0).map((e) => e.sign),
-        [-sign]
+        a.map((p) => p.root),
+        b.map((p) => p.root)
       )
-    }
-  }
-})
-test('UT-ILLUSTRATION-03 换装不动关节，身高影响骨长，演唱时手腕抬高', () => {
-  for (const pose of ['balance', 'dash', 'rest', 'stroll', 'sing'] as const) {
-    const d = resolveDesign({ subject: 'figure', pose })
-    const body = skeleton(d)
-    assert.deepEqual(body.limbs, skeleton({ ...d, clothes: 'apron' }).limbs)
-    assert.notDeepEqual(body.limbs, skeleton({ ...d, stature: 0.1 }).limbs)
-    const { shoulder, elbow, wrist } = body.limbs[0]!
-    assert.ok(Math.abs(Math.hypot(wrist[0] - elbow[0], wrist[1] - elbow[1]) - 96) < 1e-6)
-
-    if (pose === 'sing') assert.ok(wrist[1] < shoulder[1])
-  }
-})
-test('UT-ILLUSTRATION-04 极限姿态与三种取景均生成有限轮廓，禁止不明参数', () => {
-  for (const subject of ['bust', 'figure', 'floating'] as const)
-    for (const framing of ['full', 'eye', 'face'] as const) {
-      const scene = composeFigure({ subject, framing, yaw: -90, pitch: 25, tilt: -20, volume: 1, wind: -1, detail: 1 })
-      assert.ok(scene.layers.length > 5)
-      for (const l of scene.layers) assert.ok(l.contour.length >= 3 && l.contour.every((p) => p.every(Number.isFinite)))
-    }
-  for (const [key, value] of Object.entries({
-    subject: 'photo',
-    yaw: 91,
-    width: 10.5,
-    height: Infinity,
-    pitch: 26,
-    pose: 'rest',
-    layers: [],
-    callback: () => {},
-    gaze: NaN,
-    framing: 'raw',
-    palette: 'constructor'
-  })) {
-    assert.throws(() => composeFigure({ subject: 'bust', [key]: value } as IllustrationDesign), {
-      code: 'E_AUTHORING_ILLUSTRATION',
-      path: '/' + key
-    })
-  }
-  const channel = install({})
-  assert.ok(!('illustrate' in channel.query))
-  assert.throws(() => channel.solve.illustrate(null, { subject: 'eye' }), { path: '/pixi' })
-})
-
-test('站立和散步分别支持空手与持伞；伞随腕定位且在握持手之后方', () => {
-  for (const build of [0.2, 0.8])
-    for (const pose of ['rest', 'stroll'] as const) {
-      const figure = { subject: 'figure', pose, setting: 'rain', width: 240, height: 320, build } as const
-      const empty = composeFigure({ ...figure, prop: 'none' })
-      const held = composeFigure({ ...figure, prop: 'umbrella' })
-      assert.ok(!empty.layers.some((l) => l.id?.startsWith('umbrella-')))
-      const shaft = held.layers.find((l) => l.id === 'umbrella-0')
-      assert.ok(shaft)
-      const armIndex = held.layers.findIndex((l) => l.id === 'arm--1-0')
-      assert.ok(armIndex > held.layers.indexOf(shaft))
-      const p = [held.wrist[0], held.wrist[1]]
-      // 柄条长侧边应当穿过腕心附近，而非仅仅共享画面中的大包围框。
-      const dist = (a: number[], b: number[]) =>
-        Math.abs((b[0]! - a[0]!) * (a[1]! - p[1]!) - (a[0]! - p[0]!) * (b[1]! - a[1]!)) /
-        Math.hypot(b[0]! - a[0]!, b[1]! - a[1]!)
       assert.ok(
-        shaft.contour.some((a, i) => {
-          const b = shaft.contour[(i + 1) % shaft.contour.length]!
-          const t =
-            ((p[0]! - a[0]) * (b[0] - a[0]) + (p[1]! - a[1]) * (b[1] - a[1])) /
-            ((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2)
-          return t > 0 && t < 1 && dist(a, b) < 3
-        })
-      )
-      const armless = (prop: 'none' | 'umbrella') =>
-        skeleton(resolveDesign({ ...figure, prop })).limbs.map(({ hip, knee, foot, shoulder }) => ({
-          hip,
-          knee,
-          foot,
-          shoulder
-        }))
-      assert.deepEqual(armless('none'), armless('umbrella'))
-      assert.deepEqual(
-        skeleton(resolveDesign({ ...figure, setting: 'transparent', prop: 'umbrella' })).limbs,
-        skeleton(resolveDesign({ ...figure, prop: 'umbrella' })).limbs
+        Math.abs(
+          b.find((p) => p.id === 'end/part-0')!.root.y -
+            (100 + Math.sign(angle) * 50 * Math.cos((tilt * Math.PI) / 180))
+        ) < 1e-7
       )
     }
-  const dry = composeFigure({ subject: 'floating', setting: 'pool', width: 128, height: 96 })
-  assert.equal(dry.ripple, undefined)
-  assert.throws(
-    () =>
-      composeFigure({
-        subject: 'floating',
-        ripple: {
-          mask: [
-            [0, 0],
-            [1, 1],
-            [0, 1]
-          ],
-          direction: [0, 0],
-          strength: 1
+    const opacity = (s: typeof raw) =>
+      renderIllustration(composeIllustration({ ...viewport, slots: s })).data[
+        4 * (200 * (100 - Math.sign(angle) * 4) + 104) + 3
+      ]
+    assert.equal(opacity(raw), 0)
+    assert.equal(opacity(joined), 255)
+  }
+})
+test('连杆输入冲突、环和无效参照不能进入绘制', () => {
+  const a = slots(30)
+  const draw = (s: Record<string, unknown>) => composeIllustration({ ...viewport, slots: s })
+  assert.throws(() => draw(slots(30, 'bend')), { path: '/slots/surfaceGroups/1/link/join' })
+  assert.throws(() => draw({ ...a, linkages: [{ ...a.linkages[0], target: [0, 0] }] }), { path: '/slots/linkages/0' })
+  assert.throws(() => draw({ ...a, linkages: [{ ...a.linkages[0], segments: [segment('x', 0, 'x')] }] }), {
+    path: '/slots/linkages/0/segments/0/parent'
+  })
+  assert.throws(() => draw({ ...a, linkages: [] }), { path: '/slots/linkages' })
+})
+test('静帧与组件使用同一解，挂载和查询分离', () => {
+  const win = { __renderSdkRaster: { renderIllustration } }
+  const api = install(win)
+  const input = { ...viewport, slots: slots(45) }
+  let actual
+  api.solve.illustrate(
+    {
+      texture: () => ({
+        commit: (image: unknown) => {
+          actual = image
         }
-      }),
-    { path: '/ripple' }
+      })
+    },
+    input
   )
+  assert.deepEqual(actual, renderIllustration(composeIllustration(input)))
+  assert.equal(api.query.illustrate, undefined)
+  assert.throws(() => api.solve.illustrate(null, input), { path: '/pixi' })
+})
+
+test('装饰沿弯曲侧边按弧长排布，载体和后续结构保持固定', () => {
+  const path = {
+    id: 'rail',
+    count: 1,
+    radius: 0,
+    startAngle: 0,
+    length: 0.38,
+    width: 0.1,
+    spine: [0, 0.47, 0.36, 0.36],
+    finish: 'relief'
+  }
+  const place = (spacing: string) =>
+    solvePartSurface(
+      {
+        surfaceGroups: [
+          path,
+          { id: 'pin', attach: { group: 'rail', at: 0, across: 1, until: 1, repeat: 3, spacing }, length: 0.03 }
+        ]
+      },
+      viewport
+    )
+  const pins = place('arc').filter((p) => p.id.startsWith('pin/'))
+  const regular = place('section').filter((p) => p.id.startsWith('pin/'))
+  assert.deepEqual(pins[0]!.root, regular[0]!.root)
+  assert.deepEqual(pins[2]!.root, regular[2]!.root)
+  assert.ok(pins[1]!.root.x < regular[1]!.root.x - 3)
+  const points = place('arc').find((p) => p.id.startsWith('rail/'))!.contours[0]!.points
+  const edge = points.slice(0, points.length / 2)
+  let sum = 0,
+    mid = 0
+  for (let i = 1; i < edge.length; i++) {
+    const [x, y] = edge[i]!,
+      [a, b] = edge[i - 1]!
+    const d = Math.hypot(x - a, y - b)
+    if (pins[1]!.root.x >= a && pins[1]!.root.x <= x) mid = sum + Math.hypot(pins[1]!.root.x - a, pins[1]!.root.y - b)
+    sum += d
+  }
+  assert.ok(Math.abs(mid - sum / 2) < 1e-7)
+  assert.throws(() => place('bad'), { path: '/slots/surfaceGroups/1/attach/spacing' })
+})
+
+test('逐级裁剪跟随每个投影实例，隐藏的父件也能限制子件着色范围', () => {
+  const render = (clip: boolean, tilt: number) =>
+    renderIllustration(
+      composeIllustration({
+        ...viewport,
+        slots: {
+          surfaceTilt: tilt,
+          surfaceGroups: [
+            { id: 'rail', count: 2, radius: 0.05, length: 0.25, width: 0.1, profile: [0.5, 0.5], visible: false },
+            {
+              id: 'panel',
+              attach: { group: 'rail', at: 0.1, clip },
+              width: 0.18,
+              length: 0.35,
+              profile: [0.6, 0.6],
+              visible: false
+            },
+            { id: 'paint', attach: { group: 'panel', at: 0, clip }, length: 0.33, width: 0.22, profile: [0.6, 0.6] }
+          ]
+        }
+      })
+    ).data
+  for (const tilt of [0, 25]) {
+    const plain = render(false, tilt),
+      clipped = render(true, tilt)
+    for (const x of [60, 140]) {
+      const at = (y: number) => 4 * (y * 200 + x) + 3
+      assert.equal(plain[at(115)], 255)
+      assert.equal(clipped[at(115)], 0)
+      assert.equal(clipped[at(100)], 255)
+    }
+  }
+})
+
+test('静帧与装配的部件输入保持一致', () => {
+  const spec = JSON.parse(readFileSync('components/atoms/part-pattern/manifest.json', 'utf8'))
+  assert.deepEqual([...partInputFields].sort(), spec.inputs.map((i: { name: string }) => i.name).sort())
+})
+test('取景只依赖基础投影，跨画幅后附着、局部色标和遮罩保持对齐', () => {
+  const draw = (extra: Record<string, unknown>) =>
+    composeIllustration({
+      width: 360,
+      height: 200,
+      slots: {
+        surfaceTilt: 19,
+        linkages: [{ id: 'arm', root: [0.95, 0.8], segments: [segment('beam', 73)] }],
+        surfaceGroups: [
+          {
+            id: 'post',
+            link: { chain: 'arm', segment: 'beam' },
+            width: 0.1,
+            profile: [0.6, 0.5],
+            finish: 'relief',
+            radialMaterial: { to: 'warning' }
+          },
+          { id: 'paint', attach: { group: 'post', at: 0.2, clip: true }, length: 0.1, finish: 'relief', width: 0.05 }
+        ],
+        ...extra
+      }
+    })
+  const initial = draw({}),
+    aligned = draw({ fitPadding: 0.1, fitAlignment: 'right' })
+  const src = initial.layers.find((l) => l.id.startsWith('post/'))!,
+    dst = aligned.layers.find((l) => l.id.startsWith('post/'))!
+  const child = aligned.layers.find((l) => l.id.startsWith('paint/'))!
+  const scale = dst.relief!.length / src.relief!.length
+  const dx = dst.relief!.root[0] - scale * src.relief!.root[0],
+    dy = dst.relief!.root[1] - scale * src.relief!.root[1]
+  assert.ok(Math.max(...src.contour.map((p) => p[1])) > 200)
+  assert.ok(Math.abs(Math.min(...dst.contour.map((p) => p[1])) - 20) < 1e-7)
+  assert.ok(Math.abs(Math.max(...dst.contour.map((p) => p[1])) - 180) < 1e-7)
+  const xs = aligned.layers.flatMap((l) => l.contour.map((p) => p[0]))
+  const left = Math.min(...xs),
+    right = Math.max(...xs)
+  assert.ok(Math.abs((left + right) / 2 - (180 + 320 / 6)) < 1e-7)
+  assert.ok(left >= 20 && right <= 340)
+  assert.deepEqual(child.clips![0], dst.contour)
+  assert.equal(dst.materialEllipse!.radius, src.materialEllipse!.radius * scale)
+  for (const point of src.contour) {
+    const a = src.projection!(...point),
+      b = dst.projection!(point[0] * scale + dx, point[1] * scale + dy)
+    assert.ok(Math.hypot(b.point[0] - a.point[0] * scale - dx, b.point[1] - a.point[1] * scale - dy) < 1e-6)
+    assert.ok(Math.abs(b.depth - a.depth * scale) < 1e-6)
+  }
+  assert.throws(() => draw({ fitAlignment: 'right' }), { path: '/slots/fitPadding' })
+  assert.throws(() => draw({ fitPadding: 0.7 }), { path: '/slots/fitPadding' })
 })

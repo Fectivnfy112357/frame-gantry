@@ -1,7 +1,7 @@
 import { rngStream } from '@framegantry/det'
 import { fail } from '../errors.ts'
 import { MAX_INSTANCES, solvePatternAt, type PartInstance } from './part-pattern.ts'
-import { sectionFrame } from './part-cross-sections.ts'
+import { sectionFrame, arcParameter } from './part-cross-sections.ts'
 import { solveAttachments, type Binding } from './part-attachment.ts'
 import { materialKinds } from './part-coats.ts'
 import { partRegions } from './part-regions.ts'
@@ -45,13 +45,60 @@ const patternFields = new Set([
   'outerScale',
   'neighborSpacing'
 ])
+const sharedFields = new Set([
+  'fitPadding',
+  'fitAlignment',
+  'linkages',
+  'surfaceWaves',
+  'regions',
+  'centerX',
+  'centerY',
+  'lightAngle',
+  'lightAltitude',
+  'support',
+  'supportRadius',
+  'supportMaterial',
+  'supportRim',
+  'surfaceTilt',
+  'surfaceCrown',
+  'surfaceRings',
+  'surfaceContact',
+  'surfaceGroups'
+])
+export const partInputFields: ReadonlySet<string> = new Set([
+  ...sharedFields,
+  ...patternFields,
+  'material',
+  'layoutAspect',
+  'occlusion',
+  'depthOrder'
+])
 type DepthSample = { point: Pair; depth: number; normal: [number, number, number]; inverseY: Pair }
 type Projection = (x: number, y: number) => DepthSample
-interface SurfacePart extends PartInstance {
+export interface SurfacePart extends PartInstance {
   material: string
   rim?: string
   materialEllipse?: { center: Pair; radius: number; innerRadius?: number }
   projection: Projection
+  clips?: Pair[][]
+}
+
+// 在承托面上用根截面作直径，半圆向段的反方向展开，随后与主体一起投影。
+function roundJoint(points: Pair[], dx: number, dy: number): Pair[] {
+  const a = points[0]!,
+    b = points.at(-1)!
+  const mx = (a[0] + b[0]) / 2,
+    my = (a[1] + b[1]) / 2
+  const radius = Math.hypot(b[0] - a[0], b[1] - a[1]) / 2
+  const count = Math.max(6, Math.min(96, Math.ceil(Math.PI * Math.sqrt(radius))))
+  const arc: Pair[] = []
+  for (let i = 1; i < count; i++) {
+    const u = (Math.PI * i) / count,
+      c = Math.cos(u),
+      distance = radius * Math.sin(u)
+    arc.push([mx + (b[0] - mx) * c - dx * distance, my + (b[1] - my) * c - dy * distance])
+  }
+  return [...points, ...arc]
 }
 
 /** Same orthographic coordinate field for carrier, part roots, part contours and material sampling. */
@@ -205,24 +252,6 @@ export function solvePartSurface(slots: Readonly<Record<string, unknown>>, viewp
     }
     return { screen, inverse, sample, outline }
   }
-  const sharedFields = new Set([
-    'linkages',
-    'surfaceWaves',
-    'regions',
-    'centerX',
-    'centerY',
-    'lightAngle',
-    'lightAltitude',
-    'support',
-    'supportRadius',
-    'supportMaterial',
-    'supportRim',
-    'surfaceTilt',
-    'surfaceCrown',
-    'surfaceRings',
-    'surfaceContact',
-    'surfaceGroups'
-  ])
   for (const key of Object.keys(slots))
     if (!sharedFields.has(key)) return reject(key, 'use a named group for part inputs in shared surface mode')
   const groups = slots.surfaceGroups
@@ -281,7 +310,7 @@ export function solvePartSurface(slots: Readonly<Record<string, unknown>>, viewp
       return reject(path + '/surfaceFlex', 'inclination and surface flex would fold over the projection axis')
     const segment = bindLink(link, chains, raw, path, reject)
     const anchors = segment
-      ? [{ root: segment.root, angle: segment.angle, offset: 0, progress: 0 }]
+      ? [{ root: segment.root, angle: segment.angle, offset: 0, progress: 0, clips: undefined }]
       : solveAttachments(attach, pattern, frames, path, reject)
     const instances = anchors?.length ?? number(path + '/count', pattern.count, 12, 1, MAX_INSTANCES)
     if (!Number.isInteger(instances)) return reject(path + '/count', 'expected an integer')
@@ -323,14 +352,26 @@ export function solvePartSurface(slots: Readonly<Record<string, unknown>>, viewp
           ? { strength, twist, bulge, width: halfWidth, length, axis: [dx, dy] }
           : undefined
       )
-      bindings.push((at, across) => {
-        const frame = sectionFrame(part.contours[0]!.points, pattern.cap === 'round', at, across)
+      const clips = anchors?.[j]?.clips
+      const parameters = new Map<number, (t: number) => number>()
+      const points = part.contours[0]!.points
+      const rounded = pattern.cap === 'round'
+      // 当前实例的投影边界也可作遮罩，包括仅作为载体的不可见实例。
+      const outline = plane.outline(segment?.round ? roundJoint(points, dx, dy) : points)
+      bindings.push((at, across, arc, clip) => {
+        if (arc && !parameters.has(across)) parameters.set(across, arcParameter(points, rounded, across))
+        const frame = sectionFrame(points, rounded, arc ? parameters.get(across)!(at) : at, across)
         const x = frame.root.x - cx,
           y = frame.root.y - cy
         // 附着点取父曲面的真实高度，子曲面会自行叠加一次共享承托。
-        return { ...frame, offset: plane.sample(x, y)[0] - base(x, y)[0] }
+        return {
+          ...frame,
+          offset: plane.sample(x, y)[0] - base(x, y)[0],
+          ...(clip ? { clips: [...(clips ?? []), outline] } : {})
+        }
       })
-      return { part, plane, dx, dy }
+      // 只补外轮廓。原截面继续驱动子件附着和材质，不把圆接缝计入段长。
+      return { part, plane, dx, dy, outline, clips }
     })
     frames.set(id, bindings)
     return { id, visible, material: material as string, radial, placed }
@@ -362,12 +403,13 @@ export function solvePartSurface(slots: Readonly<Record<string, unknown>>, viewp
   }
   for (const { id, visible, material, radial, placed } of plan.sort((a, b) => (a.id < b.id ? -1 : 1))) {
     if (!visible) continue
-    for (const { part, plane, dx, dy } of placed) {
+    for (const { part, plane, dx, dy, outline, clips } of placed) {
       const { root } = part
       const [x, y] = plane.screen(root.x, root.y),
         [tx, ty] = plane.screen(root.x + dx * 0.01, root.y + dy * 0.01)
       out.push({
         ...part,
+        ...(clips ? { clips } : {}),
         id: id + '/' + part.id,
         root: { x, y },
         angle: Math.atan2(ty - y, tx - x),
@@ -376,7 +418,7 @@ export function solvePartSurface(slots: Readonly<Record<string, unknown>>, viewp
         projection: plane.inverse,
         contours: part.contours.map(({ id: cid, points, clipTo, role }) => ({
           id: id + '/' + cid,
-          points: plane.outline(points),
+          points: role === 'base' ? outline : plane.outline(points),
           ...(clipTo ? { clipTo: id + '/' + clipTo } : {}),
           role
         }))

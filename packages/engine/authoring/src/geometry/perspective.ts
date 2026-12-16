@@ -20,7 +20,7 @@ export function perspective(vanishing: Point, focal: number, eyeHeight: number) 
 }
 
 export function subjectLayout(width: number, span: number, zoom: number, alignment: 'center' | 'left' | 'right') {
-  // 仅消费剩余留白，避免窄幅画面把人物推到画框外。
+  // 仅消费剩余留白，避免窄幅画面把主体推到画框外。
   const offset = Math.max(0, width - span * zoom) / 2
   return width / 2 + (alignment === 'left' ? -1 : alignment === 'right' ? 1 : 0) * Math.min(width / 6, offset)
 }

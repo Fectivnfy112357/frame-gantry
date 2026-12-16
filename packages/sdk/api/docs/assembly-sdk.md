@@ -80,63 +80,39 @@ Three 组件在 `mount(el, opts)` 读取 `opts.scene3d`。几何和灯光只创�
 
 泳馆示例用自定义关节和指尖轨迹描述俯冲，用 `opts.entityGroup` 登记泳客并把组名交给 `buildScene` 的 `interactionGroup`。接触检测使用静水面，水波、倒影与水花均为近似效果。展廊更改梁架端点、材质和运镜，移动雕塑保留独立变换。两套示例的颜色采样位置以像素计，改画幅时应核对清单内的采样矩形。
 
-## 生成人物静帧
+## 生成二维部件静帧
 
-Node 的 `illustrate(design)` 同步返回 PNG 字节。独立静帧无需装配文档，也不生成视频检查结论。
-
-```js
-import { illustrate } from '@framegantry/sdk'
-import { writeFileSync } from 'node:fs'
-
-const png = illustrate({ subject: 'bust', width: 480, height: 600, yaw: -35, pitch: 8, mood: 'joy' })
-writeFileSync('portrait.png', png)
-```
-
-Pixi 组件在 `mount` 调用 `authoring.solve.illustrate(pixi, design)`。求解器创建与指定尺寸相同的受控纹理，放在组件原点。组件声明 Pixi 和 WebGL 能力，尺寸按组件画幅选择。装配图只传组件清单已声明的槽位。此函数不在 `drawAt` 暴露。
+`illustrate(design)` 同步返回 PNG。独立入口 `@framegantry/sdk/illustrate` 不加载 Three、装配编译或浏览器。SDK 根入口导出同一函数。组件在挂载期使用 `authoring.solve.illustrate(pixi, design)`，一次提交求解后的纹理。标准组件 `atom.part-pattern` 从画框、主题和实例种子构建设计，共用同一套几何、材质与投影计算。
 
 ```js
-export default {
-  mount(el, { authoring, pixi }) {
-    authoring.solve.illustrate(pixi, { subject: 'figure', pose: 'stroll', prop: 'umbrella', setting: 'rain', finish: 'print', width: 480, height: 680 })
-  },
-  drawAt() {}
-}
+import { illustrate } from '@framegantry/sdk/illustrate'
+
+const png = illustrate({
+  width: 640, height: 420, seed: 42, background: '#f6f3ea',
+  colors: { primary: '#208780', warning: '#e18a40' },
+  slots: {
+    linkages: [{ id: 'frame', root: [0.28, 0.65], segments: [
+      { id: 'base', length: 0.31, angle: -48 },
+      { id: 'beam', parent: 'base', length: 0.36, angle: 69 }
+    ] }],
+    surfaceGroups: [
+      { id: 'post', link: { chain: 'frame', segment: 'base' }, profile: [0.5, 0.5] },
+      { id: 'bar', link: { chain: 'frame', segment: 'beam', join: 'round' }, profile: [0.5, 0.5] },
+      { id: 'trim', attach: { group: 'bar', at: 0.2, repeat: 4, until: 0.8, clip: true },
+        lift: 0.01, length: 0.08, width: 0.04, partTurn: 55, material: 'warning' }
+    ]
+  }
+})
 ```
 
-两种入口共享下表。仅 `subject` 必填。颜色名称指定整套人物配色，角色随动作、风向和角度重算。没有参考图输入或自定义绘图回调。
-
-| 参数 | 可选值与含义 |
+| 设计参数 | 用法 |
 |---|---|
-| subject | `bust` 胸像、`figure` 全身、`floating` 漂浮人物、`eye` 单眼特写 |
-| width、height | 各为至少 64 的整数像素。默认上限 2048，显式选择 fine 或 adaptive 时每边上限 4096。指定宽度时由构图推算缺省高度 |
-| quality | 默认 `standard` 与 `fine` 都固定每像素 2×2 采样。后者允许更大画幅。`adaptive` 在轮廓和遮罩边缘保留 2×2，平坦区取中心样本，允许颜色微差 |
-| seed | 0 到 4294967295 的整数，默认 0。分别控制晶体纹理、长发、窗灯和空气粒子。独立于装配种子 |
-| iris | 默认 `classic`，`crystal` 随配色生成纤维和局部高光。闭眼时跳过虹膜 |
-| framing | `full`、`face`、`eye`。单眼主体固定为 eye，其他主体默认 full |
-| yaw、pitch、tilt | 左右转头 ±90°、俯仰 ±25°（正值抬头）、画面内侧倾 ±20°。角度相对躯干 |
-| mood、gaze、pupil | `quiet`、`joy`、`thoughtful`、`rest` 闭眼、`wink` 眨眼。视线 −1 到 1，瞳孔比例 0.5 到 1.4 |
-| hair、volume、wind | `bob`、`waves`、`tail`、`knot`、`flowing` 长发。头部体量 0 到 1，风向强度 −1 到 1 |
-| palette、tone | `copper`、`lagoon`、`plum`、`rose`。肤色为 `peach`、`honey`、`umber` |
-| finish、detail | `cel` 原色、`comic` 网点、`print` 纸纹。细节量 0 到 1，影响虹膜、裙褶和漂浮发束等局部密度 |
-| pose、prop、armLayer | 仅 figure。姿态为 `rest`、`sing`、`dash`、`balance`、`stroll` 散步、`pray` 合十（默认闭眼、俯首 12°）。道具独立选择 `none` 或 `umbrella`，后者附着在左腕。要在躯干与面部之后绘制手臂，选 `inFrontOfTorso`；默认 `behindTorso` |
-| setting、ripple | 环境为 `paper`、`sunset`、`garden`、`rain`、`arcade`、`avenue`、`pool` 与 `transparent`。完整环境只在 full 取景生成。可另外提供由归一化二维点组成的 `ripple.mask`、非零二维 `direction` 与 0 到 1 的 `strength`；未传蒙版就没有扰动，漂浮姿态本身不产生水面 |
-| alignment | 仅 figure 的 full 取景。默认 `center`，`left` 或 `right` 在可用留白内偏移人物，拱廊与夜街的消失点跟随主体 |
-| clothes、build、stature、energy | 仅 figure 和 floating。服装为 `coat`、`silk`、`track`、`apron`、`gown` 长裙。体宽、身高和动作幅度各为 0 到 1 |
+| `width`、`height`、`slots` | 必填。宽高为正整数像素。部件声明与[装配二维部件图案](#装配二维部件图案)相同。省去 `surfaceGroups` 时使用普通分布 |
+| `seed`、`colors`、`background` | 种子是 0 至 4294967295 的整数，默认 0。可按需覆盖 primary、secondary、positive、warning、neutral、highlight，色值为 #rrggbb。背景默认透明 |
+| `quality`、`finish` | 默认 adaptive，按块自适应。fine 固定采样，两者边长上限 4096。standard 上限 2048。输出处理可选 cel（默认）、print、comic。槽内 finish 控制部件表面 |
+| `ripple` | 可选局部扰动。mask 是至少三个像素点的多边形，direction 是非零二维方向，strength 在 0 到 1。只影响蒙版内已有颜色 |
 
-仅输出静帧时，从 `@framegantry/sdk/illustrate` 导入 `illustrate`。此入口不加载装配编译、Three 或浏览器运行时；根入口仍可用于同时编译装配的调用方。
-
-在 `drawAt` 中，`ctx.authoring.query.screenLabel(ctx.results.read(name), request)` 使用已绑定且选定的当前投影。传入 `viewId`、文字尺寸 `width`／`height`、安全边距 `margin` 与引线间距 `gap`。镜后或侧越界默认隐藏，`offscreen: 'edge'` 可指向有方向的视口边缘；近远裁剪、缺席与遮挡不画引线。只需要位置而不声称可见时，显式用 `requireVisible: false`；结果仍保留原始可见性。可用 `obstacle` 检测与另一矩形重叠，只报告，不自动避让；作者给出 `textOffset` 时只移动文字，不移动锚点。
-
-未知字段、越界值和不适用的主体选项抛出 `E_AUTHORING_ILLUSTRATION`，读取错误的 `path` 定位字段。缺少 Pixi 挂载环境时报同码和 `/pixi`。这些参数描述有限造型空间，不承诺所有姿势无穿插。挂载时只生成一张静帧。
-
-同一入口可以更换场景与取景。独立 PNG 不要求客户端划分采样区域。
-
-```ts
-const design = { subject: 'figure', palette: 'rose', hair: 'flowing', iris: 'crystal', seed: 46 } as const
-const hall = illustrate({ ...design, pose: 'pray', clothes: 'gown', setting: 'arcade', quality: 'adaptive', width: 3200, height: 1800 })
-const street = illustrate({ ...design, pose: 'dash', clothes: 'track', setting: 'avenue', alignment: 'right' })
-const eye = illustrate({ ...design, framing: 'eye', mood: 'joy', yaw: 20 })
-```
+旧的人物词表和 `figure.*` 求解器已删除。没有自动转换。作者提供部件比例、连接关系、目标及材质，不接收参考图、最终轮廓、逐像素数据或绘制回调。无效设计报 `E_AUTHORING_ILLUSTRATION`，部件约束失败报 `E_AUTHORING_PART_PATTERN`，错误带字段路径。静帧不证明连续动作质量。
 
 装配捕获时，即使未启用检查，`runAssembly` 和 `renderArtifact` 收到宿主的挂载失败记录也会抛出 `E_COMPONENT_MOUNT`。读取 `error.logPath` 查原始日志，完整的 `error.cause` 含 `instance`、`component`、`code`（无原始码时为 null）和 `message`。仅有聚合就绪失败时抛出 `E_PAGE_READY`，原因是失败列表。日志被截断时保留原因原文。捕获日志缺失不能证明页面成功就绪。
 
@@ -208,6 +184,8 @@ Pixi 使用 `await opts.pixi.vectorLayer(spec)`，three 使用 `await opts.vecto
 
 ## 装配二维部件图案
 
+取景与造型独立。可选 `slots.fitPadding` 为画幅短边的 0 至 0.45 倍。设置后，插画组合阶段用可见部件投影后的基础轮廓等比取景，可放大或缩小。裁剪前的完整基础轮廓参与边界，局部高光不参与。仅在启用留白时可选 `fitAlignment`，默认 center。left 和 right 在剩余横向留白内最多偏移可用宽度的六分之一。跟随内容取景会改变屏幕尺度，要求不同帧共用固定镜头时省略这两项。原始求解器的几何结果不受影响。
+
 通过 `describe('drawing.part-pattern').domains[0]` 找到随包的 `atom.part-pattern` 清单与装配示例。
 该组件接收画幅位置、长度、宽度、弯曲和宽度剖面，无需提供轮廓点。
 `profile` 用根部到末端的 2–8 个正数指定相对半宽，各值不超过 1。也可全部写成半宽对，如 `[[0.2,0.2],[0.6,0.2],[0.2,0.6],[0.05,0.05]]`，形成两侧交替突出的剖面。轴向右时第一项朝画布下方。半宽对不能混入标量或叠加 `profileBias`。长度、宽度与半径以画幅短边为单位。
@@ -260,6 +238,14 @@ Pixi 使用 `await opts.pixi.vectorLayer(spec)`，three 使用 `await opts.vecto
 组对象需要唯一的 `id`（小写字母起头，后续可用小写字母、数字或短横线，最多 32 个字符）。
 组内继续声明 `count/distribution/orientation`、形状、材料、圆端与变体等部件选项；未知字段拒绝挂载。
 `visible: false` 只隐藏该组，别组的几何、种子及位置不变。
+
+#### 让部件沿分枝生长或转动
+
+每个 `linkages` 元素可选择下面的目标逆解，或提供 `{id, root, segments}` 做正向求解。同一项不能混用。整组最多六项，链名唯一。根点按画幅宽高分别归一化。正解和逆解的 `root` 以及逆解的 `target` 也可以用 `{chain, segment, at}` 引用之前已求解的链。`at` 沿原始段轴从 0 到 1，默认 1。引用在投影前解析，不包含圆端、饰件或后续形变。同一目标下的链不得互引。每段声明 `id`、按短边计算的 `length`（0.002 至 0.46）和顺时针相对角 `angle`（度），可用 `parent` 指向本链任意一段。无父段时以根点和向右方向为基准。有父段时从父段末端开始。每链 1 至 128 段，允许乱序与分枝，拒绝环、缺失引用和重复标识。组内 `link` 的 `segment` 取段名。正向与逆向绑定均可用 `join: "round"` 在根截面背面补半圆，附着参数仍从原始根截面量起。不同宽度、不同材质不会自动融合。
+
+组内 `attach.spacing` 默认 `section`。选 `arc` 时，沿 `across` 指定的局部折线，以投影前弧长解释 `at` 和 `until`。圆端和根部补面不计入。设置 `attach.clip: true` 时，子件会裁到对应父实例的投影轮廓内，包括父件已继承的裁剪区域。隐藏的父件也可作遮罩。缺省不裁剪。
+
+随包的 `examples/authoring/part-pattern/sprig.json` 和 `gripper.json` 分别演示分枝与带局部色带的夹具。改变一段角度，只带动该段及后代。切换材质不改变结构。
 
 #### 让关节部件跟随接触点
 

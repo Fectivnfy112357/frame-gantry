@@ -8,6 +8,8 @@ interface Illustration {
   width: number
   height: number
   layers: readonly MaterialLayer[]
+  background?: string
+  depthContact?: number
   quality?: 'standard' | 'adaptive' | 'fine'
   finish: 'cel' | 'comic' | 'print'
   ripple?:
@@ -23,7 +25,17 @@ export function renderIllustration(scene: Illustration): RasterImage {
   const { width, height, quality = 'standard' } = scene
   const max = quality === 'standard' ? 2048 : 4096
   if (width > max || height > max) throw new RasterError('E_RASTER_SIZE', 'illustration dimensions exceed ' + max)
-  const { image } = compositeTiled({ width, height, layers: scene.layers, subsamples: 2 }, quality === 'adaptive')
+  const { image } = compositeTiled(
+    {
+      width,
+      height,
+      layers: scene.layers,
+      ...(scene.background !== undefined ? { background: scene.background } : {}),
+      depthContact: scene.depthContact ?? 0,
+      subsamples: 2
+    },
+    quality === 'adaptive'
+  )
   const dest = bytesOf(image)
   if (scene.ripple) {
     const {

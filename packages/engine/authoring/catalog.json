@@ -1824,75 +1824,59 @@
       ]
     },
     {
-      "name": "figure.rig",
-      "dir": "figure",
-      "summary": "比例骨架：由身高与比例表（头身比/肩宽/臂展/腿长）生成关节与骨段，不要求作者写坐标",
+      "name": "linkage.rig",
+      "dir": "linkage",
+      "summary": "按父段、长度和相对角构建平面连杆树，检查重名、断链和环",
       "level": "L0",
       "since": "0.1.0",
       "params": {
         "type": "object",
         "properties": {
-          "proportions": {
-            "type": "object",
-            "properties": {
-              "height": {
-                "type": "number",
-                "minimum": 0
+          "segments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "parent": {
+                  "type": "string"
+                },
+                "length": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "angle": {
+                  "type": "number"
+                }
               },
-              "headRatio": {
-                "type": "number",
-                "minimum": 0,
-                "maximum": 0.5
-              },
-              "shoulderRatio": {
-                "type": "number",
-                "minimum": 0,
-                "maximum": 1
-              },
-              "armRatio": {
-                "type": "number",
-                "minimum": 0,
-                "maximum": 1
-              },
-              "legRatio": {
-                "type": "number",
-                "minimum": 0,
-                "maximum": 1
-              }
+              "required": [
+                "id",
+                "length",
+                "angle"
+              ],
+              "additionalProperties": false
             },
-            "required": [],
-            "additionalProperties": false
-          },
-          "units": {
-            "type": "string",
-            "enum": [
-              "design"
-            ]
+            "minItems": 1,
+            "maxItems": 128
           }
         },
-        "required": [],
+        "required": [
+          "segments"
+        ],
         "additionalProperties": false
       },
-      "defaults": {
-        "proportions": {
-          "height": 7,
-          "headRatio": 0.14285714285714285,
-          "shoulderRatio": 0.24,
-          "armRatio": 0.18,
-          "legRatio": 0.47
-        },
-        "units": "design"
-      },
+      "defaults": {},
       "errors": [
         "E_AUTHORING_RIG_INPUT",
-        "E_AUTHORING_RIG_UNITS",
-        "E_AUTHORING_RIG_PROPORTION"
+        "E_AUTHORING_RIG_PARENT"
       ]
     },
     {
-      "name": "figure.fk",
-      "dir": "figure",
-      "summary": "关节角（度）→ 世界位姿；按骨段从根关节累加旋转，未知关节具名报错",
+      "name": "linkage.fk",
+      "dir": "linkage",
+      "summary": "平面连杆树累加局部转角，返回每段起止点、长度与绝对角度",
       "level": "L1",
       "since": "0.1.0",
       "params": {
@@ -1901,33 +1885,38 @@
           "rig": {
             "type": "object",
             "properties": {
-              "height": {
-                "type": "number"
-              },
-              "headRatio": {
-                "type": "number"
-              },
-              "joints": {
-                "type": "object",
-                "properties": {},
-                "required": [],
-                "additionalProperties": false
-              },
-              "bones": {
+              "segments": {
                 "type": "array",
                 "items": {
-                  "type": "array",
-                  "items": {
-                    "type": "number"
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "parent": {
+                      "type": "string"
+                    },
+                    "length": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "angle": {
+                      "type": "number"
+                    }
                   },
-                  "minItems": 2,
-                  "maxItems": 2
-                }
+                  "required": [
+                    "id",
+                    "length",
+                    "angle"
+                  ],
+                  "additionalProperties": false
+                },
+                "minItems": 1,
+                "maxItems": 128
               }
             },
             "required": [
-              "joints",
-              "bones"
+              "segments"
             ],
             "additionalProperties": false
           },
@@ -1935,8 +1924,7 @@
             "type": "object",
             "properties": {},
             "required": [],
-            "additionalProperties": false,
-            "description": "关节名 → 角度（度）"
+            "additionalProperties": true
           },
           "root": {
             "type": "array",
@@ -1950,32 +1938,27 @@
         "required": [
           "rig"
         ],
-        "additionalProperties": false,
-        "branchGroups": [
-          {
-            "id": "root-from-rig",
-            "relation": "derived-default",
-            "members": [
-              "root"
-            ],
-            "from": "rig.joints[hip] or rig.bones[0][0]"
-          }
-        ]
+        "additionalProperties": false
       },
       "defaults": {
-        "angles": {}
+        "angles": {},
+        "root": [
+          0,
+          0
+        ]
       },
       "errors": [
         "E_AUTHORING_FK_INPUT",
-        "E_AUTHORING_FK_RIG",
         "E_AUTHORING_FK_JOINT",
-        "E_AUTHORING_FK_ANGLE"
+        "E_AUTHORING_FK_ANGLE",
+        "E_AUTHORING_RIG_INPUT",
+        "E_AUTHORING_RIG_PARENT"
       ]
     },
     {
-      "name": "figure.ik",
-      "dir": "figure",
-      "summary": "两段闭式 IK：根到目标 + 两段长度 → 关节角与中点；够不到时 reachable=false 而不是贴上去",
+      "name": "linkage.ik",
+      "dir": "linkage",
+      "summary": "两段闭式 IK：根到目标 + 两段长度 → 关节角与中点；返回可达性和超出可达区间的距离 residual",
       "level": "L1",
       "since": "0.1.0",
       "params": {
@@ -2032,8 +2015,8 @@
       ]
     },
     {
-      "name": "figure.attach",
-      "dir": "figure",
+      "name": "linkage.attach",
+      "dir": "linkage",
       "summary": "部件绑定到关节：绕关节旋转 + 偏移，返回变换矩阵（2D 仿射 [a,b,c,d,e,f]）",
       "level": "L0",
       "since": "0.1.0",

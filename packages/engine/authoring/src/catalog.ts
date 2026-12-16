@@ -1,9 +1,9 @@
-/** 几何、材质、人物、排版和运动共用这份能力目录。描述参数与执行逻辑来自同一个成员定义，避免查询结果漂移。 */
+/** 几何、材质、连杆、排版和运动共用这份能力目录。描述参数与执行逻辑来自同一个成员定义，避免查询结果漂移。 */
 import { fail } from './errors.ts'
 import type { MemberSpec } from './spec.ts'
 import { GEOMETRY_SPECS } from './geometry/index.ts'
 import { SHADING_SPECS } from './shading/index.ts'
-import { FIGURE_SPECS } from './figure/index.ts'
+import { LINKAGE_SPECS } from './linkage/index.ts'
 import { TYPOGRAPHY_SPECS } from './typography/index.ts'
 import { MOTION_SPECS } from './motion/index.ts'
 
@@ -26,10 +26,10 @@ export const MEMBER_NAMES = [
   'material.grade',
   'material.surface',
   'light.rig',
-  'figure.rig',
-  'figure.fk',
-  'figure.ik',
-  'figure.attach',
+  'linkage.rig',
+  'linkage.fk',
+  'linkage.ik',
+  'linkage.attach',
   'type.metrics',
   'type.layout',
   'type.mask',
@@ -47,7 +47,7 @@ export type MemberName = (typeof MEMBER_NAMES)[number]
 const ALL_SPECS: MemberSpec[] = [
   ...GEOMETRY_SPECS,
   ...SHADING_SPECS,
-  ...FIGURE_SPECS,
+  ...LINKAGE_SPECS,
   ...TYPOGRAPHY_SPECS,
   ...MOTION_SPECS
 ]

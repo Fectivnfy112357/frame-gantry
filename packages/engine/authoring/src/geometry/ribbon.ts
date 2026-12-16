@@ -1,6 +1,6 @@
 import { fail } from '../errors.ts'
 import { at, type Pt, type Poly } from '../types.ts'
-import { pathAt, pathSpline } from '../geometry/spline.ts'
+import { pathAt, pathSpline } from './spline.ts'
 
 type Interval = readonly [number, number]
 type Anchor =
