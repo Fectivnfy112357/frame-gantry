@@ -172,3 +172,36 @@ test('浏览器窗口失焦时释放仍按住的键', { timeout: 15000 }, async 
     await browser.close()
   }
 })
+
+test('真实鼠标点选已绘制的精灵，空白与暂停拒绝', { timeout: 45000 }, async () => {
+  const { compiled } = await compilePreview()
+  const executablePath = findCaptureBrowser(process.env, homedir())
+  assert.ok(executablePath)
+  const browser = await puppeteer.launch({
+    executablePath,
+    args: ['--no-sandbox', '--allow-file-access-from-files', '--use-gl=angle', '--use-angle=gl-egl']
+  })
+  try {
+    const view = await browser.newPage()
+    await view.setViewport({ width: 960, height: 240 })
+    await view.goto(pathToFileURL(compiled.localPreviewEntry).href)
+    await view.evaluate(() => window.__ready)
+    const receipt = () => view.evaluate(() => window.__framegantryLocalPreview.receipt().picks)
+    await view.mouse.click(134, 66)
+    assert.equal((await receipt())[0]?.reason, 'paused')
+    await view.click('[data-local-preview-controls] button:first-child')
+    await view.mouse.click(40, 100)
+    await view.mouse.click(134, 66)
+    await view.waitForFunction(() => window.__framegantryLocalPreview.receipt().picks.length === 3)
+    const [, blank, hit] = await receipt()
+    assert.equal(blank.reason, 'no-object')
+    assert.equal(hit.accepted, true)
+    assert.equal(hit.target.objectId, 'runner/player')
+    assert.equal(hit.target.generation, 0)
+    assert.deepEqual(hit.seen.viewport, [320, 180])
+    assert.ok(hit.tick > hit.seen.frame)
+    assert.deepEqual(hit.target.localPoint, [14 - hit.seen.frame * 4, 6])
+  } finally {
+    await browser.close()
+  }
+})

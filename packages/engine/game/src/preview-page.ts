@@ -1,14 +1,20 @@
 import { createPreviewSession } from './preview-session.ts'
 import type { InputState } from './input.ts'
+import { createPreviewPicking, type PreviewView } from './preview-picking.ts'
 
 export function mount(
   surface: HTMLElement,
+  canvas: HTMLCanvasElement,
   fps: number,
   frames: number,
-  present: (frame: number, input: InputState) => void,
+  present: (frame: number, input: InputState) => PreviewView | undefined,
   dispose: () => void
 ) {
   const session = createPreviewSession(fps, frames, 8)
+  const picking = createPreviewPicking()
+  let view = present(0, { left: false, right: false, jump: false })
+  picking.publish(0, view, false)
+  const receipt = () => ({ ...session.receipt(), picks: picking.receipt() })
   const clock = () => Math.round(performance.now() * 1000)
   const controls = document.createElement('div')
   controls.setAttribute('data-local-preview-controls', '')
@@ -56,6 +62,24 @@ export function mount(
     held.clear()
   }
   const options = { signal: handlers.signal }
+  surface.addEventListener(
+    'click',
+    (event) => {
+      if (event.target !== surface && event.target !== canvas) return
+      const rect = canvas.getBoundingClientRect()
+      if (!view || !rect.width || !rect.height) {
+        picking.publish(0, undefined, false)
+        picking.click(0, 0, running)
+        return
+      }
+      picking.click(
+        ((event.clientX - rect.left) / rect.width) * view.width,
+        ((event.clientY - rect.top) / rect.height) * view.height,
+        running
+      )
+    },
+    options
+  )
   surface.addEventListener('keydown', key, options)
   surface.addEventListener('keyup', key, options)
   surface.addEventListener('blur', release, options)
@@ -77,6 +101,7 @@ export function mount(
     ended = true
     halt()
     session.stop(clock())
+    picking.cancel('stopped')
     handlers.abort()
     play.disabled = pause.disabled = stop.disabled = true
     dispose()
@@ -86,7 +111,8 @@ export function mount(
     try {
       const state = session.pulse(clock())
       if (state) {
-        present(state.frame, state.input)
+        view = present(state.frame, state.input)
+        picking.publish(state.frame, view, true)
         status.textContent = 'Frame ' + state.frame + '; pending ticks ' + state.debt
         if (state.complete) {
           halt()
@@ -118,6 +144,7 @@ export function mount(
       if (!running) return
       release()
       session.pause(clock())
+      picking.cancel('paused')
       halt()
       status.textContent = 'Paused'
     },
@@ -132,9 +159,7 @@ export function mount(
     options
   )
   save.addEventListener('click', () => {
-    const url = URL.createObjectURL(
-      new Blob([JSON.stringify(session.receipt(), null, 2)], { type: 'application/json' })
-    )
+    const url = URL.createObjectURL(new Blob([JSON.stringify(receipt(), null, 2)], { type: 'application/json' }))
     const link = document.createElement('a')
     link.href = url
     link.download = 'preview-input.json'
@@ -142,5 +167,5 @@ export function mount(
     setTimeout(() => URL.revokeObjectURL(url), 0)
   })
   window.addEventListener('pagehide', finish, options)
-  return { receipt: session.receipt }
+  return { receipt }
 }

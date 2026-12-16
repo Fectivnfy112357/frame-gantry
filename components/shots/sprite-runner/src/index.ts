@@ -9,6 +9,12 @@
 const CELL = 24
 const SHEET_COLUMNS = 2
 const SHEET_COUNT = 4
+// These disjoint rectangles are both the painted silhouette and the local
+// preview hit shape. The lower-left opening belongs to the background.
+const SPRITE_INK = [
+  [4, 2, 16, 15],
+  [10, 17, 10, 5]
+]
 
 function colorOf(R, hex, token) {
   if (typeof hex !== 'string' || hex.length === 0) throw new Error('E_PIXI_TOKEN_MISSING: ' + token)
@@ -68,8 +74,8 @@ export default {
     for (let i = 0; i < SHEET_COUNT; i++) {
       const col = i % SHEET_COLUMNS
       const row = Math.floor(i / SHEET_COLUMNS)
-      fillRect(sheet, R, col * CELL + 4, row * CELL + 2, 16, 20, accents[i])
-      fillRect(sheet, R, col * CELL + 4, row * CELL + 17, 6, 5, surface)
+      for (const [x, y, width, height] of SPRITE_INK)
+        fillRect(sheet, R, col * CELL + x, row * CELL + y, width, height, accents[i])
     }
     const st = {
       R: R,
@@ -107,11 +113,13 @@ export default {
   drawAt(ctx) {
     const st = ctx.el && ctx.el.__runner
     if (!st) return
-    st.tex.commit(paint(st, Math.floor(ctx.clock.localFrame), ctx.primitives, ctx.localPreviewInput))
+    st.tex.commit(
+      paint(st, Math.floor(ctx.clock.localFrame), ctx.primitives, ctx.localPreviewInput, ctx.localPreviewTarget)
+    )
   }
 }
 
-function paint(st, frame, p, previewInput) {
+function paint(st, frame, p, previewInput, publishTarget) {
   const R = st.R
   const img = R.create(st.w, st.h, st.surface)
   const keys = previewInput ?? st.sampleInput(frame)
@@ -146,20 +154,22 @@ function paint(st, frame, p, previewInput) {
     }
   }
 
+  const px = Math.round(player.x),
+    py = Math.round(player.y)
+  if (publishTarget) {
+    const visible = SPRITE_INK.flatMap(([x, y, width, height]) => {
+      const left = Math.max(0, px + x),
+        top = Math.max(0, py + y)
+      const right = Math.min(st.w, px + x + width),
+        bottom = Math.min(st.h, py + y + height)
+      return right > left && bottom > top ? [[left, top, right - left, bottom - top]] : []
+    })
+    // The persistent player is born once per mount. No screen or frame
+    // position participates in its identity.
+    publishTarget({ objectId: 'player', generation: 0, origin: [px, py], visible })
+  }
   const f = p.spriteFrame(st.sheetSpec, frame)
-  blit(
-    st.sheet,
-    img,
-    R,
-    f.x,
-    f.y,
-    f.width,
-    f.height,
-    Math.round(player.x),
-    Math.round(player.y),
-    player.width,
-    player.height
-  )
+  blit(st.sheet, img, R, f.x, f.y, f.width, f.height, px, py, player.width, player.height)
 
   fillRect(img, R, 0, 0, 4, 4, st.text)
   return img
