@@ -375,22 +375,26 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
     await item.release(item.value)
   }
   let disposed = false
-  const currentVersions = new Map<string, string>()
-  const inFlight = new Map<string, { version: string; promise: Promise<unknown> }>()
+  // Version denotes reusable input content. A stamp denotes the lifetime of this selection:
+  // selecting A again after B must not revive handles or writes from the first A.
+  type VersionStamp = { version: string }
+  const currentStamps = new Map<string, VersionStamp>()
+  const inFlight = new Map<string, { stamp: VersionStamp; promise: Promise<unknown> }>()
   async function shared(
     key: string,
-    version: string,
+    stamp: VersionStamp,
     run: () => unknown | Promise<unknown>,
     release?: (value: unknown) => void | Promise<void>
   ): Promise<unknown> {
+    const { version } = stamp
     const cached = cache.get(key)
     if (cached?.version === version) return cached.value
     const running = inFlight.get(key)
-    if (running?.version === version) return running.promise
+    if (running?.stamp === stamp) return running.promise
     const promise = Promise.resolve()
       .then(run)
       .then(async (value) => {
-        if (currentVersions.get(key) !== version) {
+        if (currentStamps.get(key) !== stamp) {
           if (release) {
             const item = { value, release }
             if (resource(value) && [...cache.values()].some((entry) => entry.value === value)) retired.push(item)
@@ -405,7 +409,7 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
         cache.set(key, { version, value, ...(disposer ? { release: disposer } : {}) })
         return value
       })
-    inFlight.set(key, { version, promise })
+    inFlight.set(key, { stamp, promise })
     try {
       return await promise
     } finally {
@@ -437,7 +441,7 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
     async dispose() {
       if (disposed) return
       disposed = true
-      currentVersions.clear()
+      currentStamps.clear()
       for (const item of cache.values()) if (item.release) retired.push({ value: item.value, release: item.release })
       cache.clear()
       await releaseRetired()
@@ -499,7 +503,7 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
           claims.push({ scope: node.identity.instancePath, owner, ...claim })
         }
       }
-      const ordered: Array<{ node: ResolvedDomainNode; value: unknown; version: string }> = []
+      const ordered: Array<{ node: ResolvedDomainNode; value: unknown; stamp: VersionStamp }> = []
       const resolved = new Map<string, unknown>()
       const versions = new Map<string, string>()
       const pending = new Map(nodes.map((node) => [domainIdentityKey(node.identity), node]))
@@ -532,7 +536,10 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
               versions.get(domainIdentityKey(identity))
             ])
           ])
-          currentVersions.set(key, version)
+          if (disposed) throw new Error('E_DOMAIN_STALE: scheduler disposed')
+          const selected = currentStamps.get(key)
+          const stamp = selected?.version === version ? selected : { version }
+          currentStamps.set(key, stamp)
           let value: unknown
           if (node.execution.level === 'L0') {
             if (
@@ -544,7 +551,7 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
             )
               throw new Error('E_DOMAIN_STATIC_DEPENDENCY: static result depends on sampled result')
             const execution = node.execution
-            value = await shared(key, version, () => execution.prepare(dependencies), execution.release)
+            value = await shared(key, stamp, () => execution.prepare(dependencies), execution.release)
           } else if (node.execution.level === 'L2') {
             const execution = node.execution
             const label = node.identity.instancePath + '/' + node.identity.objectId + '/' + node.identity.resultName
@@ -566,7 +573,7 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
               )
             )
               throw new Error('E_DOMAIN_STATIC_DEPENDENCY: baked result depends on sampled result')
-            value = await shared(key, version, async () => {
+            value = await shared(key, stamp, async () => {
               const started = now()
               const controller = new AbortController()
               let timedOut = false
@@ -697,12 +704,20 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
           }
           versions.set(key, version)
           resolved.set(key, value)
-          ordered.push({ node, value, version })
+          ordered.push({ node, value, stamp })
           pending.delete(key)
           progressed = true
         }
         if (!progressed) throw new Error('E_DOMAIN_DEPENDENCY: missing or cyclic resolved dependency')
       }
+      function assertCurrent() {
+        if (
+          disposed ||
+          ordered.some(({ node, stamp }) => currentStamps.get(domainIdentityKey(node.identity)) !== stamp)
+        )
+          throw new Error('E_DOMAIN_STALE: prepared result no longer matches current input')
+      }
+      assertCurrent()
       return {
         records: ordered
           .filter(({ node }) => node.execution.level === 'L2')
@@ -741,7 +756,7 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
           const item = ordered.find(({ node }) => domainIdentityKey(node.identity) === key)
           if (!item || item.node.execution.level !== 'L0')
             throw new Error('E_DOMAIN_PREPARED: not a static result ' + key)
-          if (currentVersions.get(key) !== item.version) throw new Error('E_DOMAIN_STALE: ' + key)
+          assertCurrent()
           return item.value
         },
         sample<T, U>(
@@ -750,8 +765,7 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
           draw: (view: T) => U,
           activeOnly = false
         ): U {
-          if (ordered.some(({ node, version }) => currentVersions.get(domainIdentityKey(node.identity)) !== version))
-            throw new Error('E_DOMAIN_STALE: prepared result no longer matches current input')
+          assertCurrent()
           if (
             !Number.isFinite(seconds) ||
             (!activeOnly &&

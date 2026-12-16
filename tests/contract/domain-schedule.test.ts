@@ -650,3 +650,57 @@ test('L2 超容量、空表与子帧分别拒绝且不静默降级', async () =>
     /E_DOMAIN_L2_SUBFRAME/
   )
 })
+
+test('输入回到旧版本时，不能复活旧批次的句柄或让迟到的异步结果替换新批次', async () => {
+  const scheduler = createDomainScheduler()
+  const identity = { instancePath: 'scene', objectId: 'part', resultName: 'shape' }
+  const freed: object[] = []
+  const node = (inputVersion: string, prepare: () => object | Promise<object>): ResolvedDomainNode => ({
+    identity,
+    inputVersion,
+    cache: inputContext,
+    dependencies: [],
+    control: [],
+    window: { fromSeconds: 0, toSeconds: 1 },
+    execution: {
+      level: 'L0',
+      prepare,
+      release: (value) => {
+        freed.push(value as object)
+      }
+    }
+  })
+  let deliver!: (value: object) => void
+  const oldValue = { mesh: 'already published A' }
+  const freshValue = { mesh: 'current A' }
+  const supersededValue = { mesh: 'stale C' }
+  try {
+    const old = await scheduler.prepare([node('A', () => oldValue)])
+    await scheduler.prepare([node('B', () => ({}))])
+    await scheduler.releaseRetired()
+    const current = await scheduler.prepare([node('A', () => freshValue)])
+    assert.deepEqual(freed, [oldValue])
+    assert.throws(() => old.readPrepared(identity), /E_DOMAIN_STALE/)
+    assert.equal(current.readPrepared(identity), freshValue)
+    const pending = scheduler.prepare([
+      node(
+        'C',
+        () =>
+          new Promise((resolve) => {
+            deliver = resolve
+          })
+      )
+    ])
+    const stale = assert.rejects(pending, /E_DOMAIN_STALE/)
+    await scheduler.prepare([node('D', () => ({}))])
+    const newest = await scheduler.prepare([node('C', () => freshValue)])
+    deliver(supersededValue)
+    await stale
+    assert.equal(newest.readPrepared(identity), freshValue)
+    const reused = await scheduler.prepare([node('C', () => assert.fail('fresh completion must be cached'))])
+    assert.equal(reused.readPrepared(identity), freshValue)
+    assert.equal(freed.filter((value) => value === supersededValue).length, 1)
+  } finally {
+    await scheduler.dispose()
+  }
+})
