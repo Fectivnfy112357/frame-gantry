@@ -100,7 +100,14 @@ async function renderScene(mode = 'opaque', exposure = true) {
       const source = readFileSync(join(orbit, 'src/index.ts'), 'utf8')
       const needle = "light('ambient')"
       assert.ok(source.includes(needle))
-      let changed = source.replace(needle, needle + '; scene.background=new three.Color(' + rgb + ')')
+      // Give each real GPU a stable, independently distinguishable matte. The
+      // stock moving ground/lighting would contaminate pixels used by the alpha oracle.
+      let changed = source
+        .replace(needle, needle + '; scene.background=new three.Color(' + rgb + ')')
+        .replace('body.castShadow = true', 'body.scale.setScalar(0.1); body.castShadow = true')
+        .replace('scene.add(ground)', '')
+        .replace('scene.add(ring)', '')
+        .replace('const t = ((ctx.clock.localFrame / ctx.clock.fps) % 2) / 2', 'const t = 0')
       if (mode === 'gpu-multiple-blend' && name === 'b')
         changed = changed.replace(
           'body.castShadow = true',
@@ -187,6 +194,9 @@ async function renderScene(mode = 'opaque', exposure = true) {
   theme.semantic['color.danger'] = glyphMode ? '#00000080' : '#ff0000'
   theme.semantic['color.success'] = '#00ff00'
   theme.semantic['color.accent'] = '#0000ff'
+  if (multiMode)
+    for (const key of ['post.grain.amount', 'post.vignette', 'post.bloom.strength', 'post.dof.aperture'])
+      theme.semantic[key] = '0'
   // Exercise CSS that the assembled page really receives, not a post-compile
   // edit that would be rejected by the artifact provenance guard.
   if (mode === 'paint-clip')
