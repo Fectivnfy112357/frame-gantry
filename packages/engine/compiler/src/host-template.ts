@@ -63,6 +63,7 @@ export interface HostInstance {
 
 export interface HostTemplateInput {
   localPreviewInstance?: string
+  localPreviewIdentity?: string
   screenStep?: number | 'free'
   plan: RenderPlan
   instances: HostInstance[]
@@ -340,7 +341,8 @@ export function renderHostHtml(input: HostTemplateInput): string {
       subframe,
       input.screenStep,
       input.solveRequirements,
-      preview
+      preview,
+      input.localPreviewIdentity
     ),
     '</script>',
     '</body></html>',
@@ -362,7 +364,8 @@ function bootstrap(
   subframe = false,
   screenStep?: HostTemplateInput['screenStep'],
   solveRequirements?: HostTemplateInput['solveRequirements'],
-  preview?: string
+  preview?: string,
+  localPreviewIdentity = ''
 ): string {
   const data = instances.map((i) => ({
     p: i.instancePath,
@@ -750,7 +753,9 @@ function bootstrap(
       '    }',
       '    var ruleSource=target.c.previewRuleSource;',
       '    if (ruleSource && (!Array.isArray(ruleSource.rules) || !Array.isArray(ruleSource.targets) || typeof ruleSource.sampleX !== "function")) throw new Error("E_LOCAL_PREVIEW: crossing rule source is incomplete");',
-      '    window.__framegantryLocalPreview = window.__framegantryPreviewVendor.mount(target.el, target.pixiApi.app.view, FPS, target.inst.e-target.inst.s, presentPreview, disposeInstances, ruleSource);'
+      '    window.__framegantryLocalPreview = window.__framegantryPreviewVendor.mount(target.el, target.pixiApi.app.view, FPS, target.inst.e-target.inst.s, presentPreview, disposeInstances, ' +
+        JSON.stringify(localPreviewIdentity) +
+        ', ruleSource);'
     )
   } else
     lines.push(

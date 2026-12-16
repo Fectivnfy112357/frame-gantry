@@ -611,14 +611,20 @@ export async function compilePlan(
     )
     writeFileSync(join(workDir, 'vendor/local-preview.min.js'), previewVendor.text)
     const entry = join(workDir, 'local-preview.html')
-    writeFileSync(
-      entry,
-      renderHostHtml({
-        ...hostInput,
-        vendorScripts: [...vendorScripts, './vendor/local-preview.min.js'],
-        localPreviewInstance: preview.instancePath
-      })
-    )
+    const previewHost = {
+      ...hostInput,
+      vendorScripts: [...vendorScripts, './vendor/local-preview.min.js'],
+      localPreviewInstance: preview.instancePath
+    }
+    const localPreviewIdentity = digestOf({
+      host: sha256Hex(renderHostHtml(previewHost)),
+      scripts: [...previewHost.vendorScripts, ...scriptFiles, './vendor/gsap.min.js'].map((file) => [
+        file,
+        sha256Hex(readFileSync(join(workDir, file)))
+      ]),
+      assets: assetFiles.map(({ logicalPath, sha256 }) => [logicalPath, sha256])
+    })
+    writeFileSync(entry, renderHostHtml({ ...previewHost, localPreviewIdentity }))
     if (side) side.localPreviewEntry = entry
   }
 

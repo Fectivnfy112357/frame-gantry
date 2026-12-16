@@ -1,4 +1,5 @@
 import type { InputKeyframe, InputState } from './input.ts'
+import type { PreviewPrefix } from './preview-prefix.ts'
 
 type Action = keyof InputState
 type Decision =
@@ -10,7 +11,8 @@ export function createPreviewSession(
   fps: number,
   frames: number,
   maxPerPulse: number,
-  adopt?: (tick: number, input: InputState) => void
+  adopt?: (tick: number, input: InputState) => void,
+  prefix?: PreviewPrefix
 ) {
   if (
     !Number.isSafeInteger(fps) ||
@@ -33,6 +35,21 @@ export function createPreviewSession(
   const pending: Extract<Decision, { accepted: true }>[] = []
   const adopted: InputKeyframe[] = []
   let read = 0
+  if (prefix) {
+    let cursor = 0
+    for (let tick = 0; tick < prefix.ticks; tick++) {
+      const entry = prefix.script[cursor]
+      if (entry?.frame === tick) {
+        state = { left: entry.left, right: entry.right, jump: entry.jump }
+        adopted.push({ frame: tick, ...state })
+        cursor++
+      }
+      adopt?.(tick, { ...state })
+    }
+    next = prefix.ticks
+    elapsed = next > 0 ? Number((BigInt(next - 1) * million + BigInt(fps) - 1n) / BigInt(fps)) : 0
+    if (!Number.isSafeInteger(elapsed)) throw new Error('E_PREVIEW_CLOCK')
+  }
   const clock = (now: number) => {
     if (!Number.isSafeInteger(now) || now < last) throw new Error('E_PREVIEW_CLOCK')
     last = now
@@ -105,6 +122,7 @@ export function createPreviewSession(
     input,
     pulse,
     stop,
+    inputState: () => ({ ...state }),
     receipt: () => ({
       fps,
       frames,

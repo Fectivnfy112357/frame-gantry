@@ -1,5 +1,6 @@
 import { createPreviewSession } from './preview-session.ts'
 import type { InputState } from './input.ts'
+import { readPreviewPrefix, type PreviewPrefix } from './preview-prefix.ts'
 import { createPreviewRules, type PreviewBodies, type PreviewRule } from './preview-rules.ts'
 import { createPreviewPicking, type PreviewView } from './preview-picking.ts'
 
@@ -10,6 +11,7 @@ export function mount(
   frames: number,
   present: (frame: number, input: InputState, ruleState: Readonly<Record<string, boolean>>) => PreviewView | undefined,
   dispose: () => void,
+  identity: string,
   source?: {
     rules: readonly PreviewRule[]
     targets: readonly string[]
@@ -22,24 +24,37 @@ export function mount(
   const lapFrames = source?.lapFrames
   if (lapFrames !== undefined && (!Number.isSafeInteger(lapFrames) || lapFrames < 2))
     throw new Error('E_PREVIEW_RULE: invalid lap length')
-  const rules = source && createPreviewRules(source.rules, source.targets, source.bodyIds)
-  const session = createPreviewSession(fps, frames, 8, (tick, input) => {
-    if (rules && source) {
-      const frame = lapFrames === undefined ? tick : tick % lapFrames
-      rules.step(
-        tick,
-        source.sampleX(frame, input),
-        input.jump,
-        source.sampleBodies?.(frame, input),
-        lapFrames === undefined ? 0 : Math.floor(tick / lapFrames)
-      )
-    }
-  })
+  function prepareRun(prefix?: PreviewPrefix) {
+    const rules = source && createPreviewRules(source.rules, source.targets, source.bodyIds)
+    const session = createPreviewSession(
+      fps,
+      frames,
+      8,
+      (tick, input) => {
+        if (rules && source) {
+          const frame = lapFrames === undefined ? tick : tick % lapFrames
+          rules.step(
+            tick,
+            source.sampleX(frame, input),
+            input.jump,
+            source.sampleBodies?.(frame, input),
+            lapFrames === undefined ? 0 : Math.floor(tick / lapFrames)
+          )
+        }
+      },
+      prefix
+    )
+    return { rules, session }
+  }
+  let { rules, session } = prepareRun()
+  let inherited = 0
+  let releaseOnResume = false
   const picking = createPreviewPicking()
   let view = present(0, { left: false, right: false, jump: false }, {})
   picking.publish(0, view, false)
   const receipt = () => ({
     ...session.receipt(),
+    inheritedTicks: inherited,
     picks: picking.receipt(),
     rules: rules?.receipt() ?? [],
     lap: rules?.lap() ?? 0
@@ -47,7 +62,8 @@ export function mount(
   const clock = () => Math.round(performance.now() * 1000)
   const controls = document.createElement('div')
   controls.setAttribute('data-local-preview-controls', '')
-  controls.style.cssText = 'position:fixed;z-index:2147483647;top:0;right:0;background:#fff;color:#111;padding:8px'
+  controls.style.cssText =
+    'position:fixed;z-index:2147483647;top:0;right:0;max-width:min(42vw,420px);background:#fff;color:#111;padding:8px;overflow-wrap:anywhere'
   const button = (label: string) => {
     const item = document.createElement('button')
     item.textContent = label
@@ -58,6 +74,13 @@ export function mount(
   const pause = button('Pause')
   const stop = button('Stop')
   const save = button('Save input receipt')
+  const savePrefix = button('Save restart point')
+  const restore = document.createElement('input')
+  restore.type = 'file'
+  restore.accept = '.json,application/json'
+  restore.setAttribute('aria-label', 'Restore restart point')
+  if (identity) controls.append(restore)
+  else savePrefix.hidden = true
   const status = document.createElement('output')
   status.textContent = 'Ready; focus the preview to use arrow keys and Space'
   controls.append(status)
@@ -166,6 +189,11 @@ export function mount(
     () => {
       if (running || ended) return
       session.resume(clock())
+      if (releaseOnResume) {
+        releaseOnResume = false
+        for (const action of ['left', 'right', 'jump'] as const)
+          if (session.inputState()[action]) session.input(clock(), action, false)
+      }
       running = true
       surface.focus()
       request = requestAnimationFrame(pulse)
@@ -192,13 +220,47 @@ export function mount(
     },
     options
   )
-  save.addEventListener('click', () => {
-    const url = URL.createObjectURL(new Blob([JSON.stringify(receipt(), null, 2)], { type: 'application/json' }))
+  function download(data: unknown, filename: string) {
+    const url = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }))
     const link = document.createElement('a')
     link.href = url
-    link.download = 'preview-input.json'
+    link.download = filename
     link.click()
     setTimeout(() => URL.revokeObjectURL(url), 0)
+  }
+  save.addEventListener('click', () => download(receipt(), 'preview-input.json'))
+  savePrefix.addEventListener('click', () => {
+    const { ticksCommitted, script } = session.receipt()
+    download(
+      { format: 'framegantry-local-preview-prefix/1', identity, ticks: ticksCommitted, script },
+      'preview-restart.json'
+    )
+  })
+  restore.addEventListener('change', async () => {
+    const file = restore.files?.[0]
+    restore.value = ''
+    if (!file) return
+    try {
+      const mayRestore = () => !running && !ended && session.receipt().ticksCommitted === 0 && !inherited
+      if (!mayRestore() || file.size > 1024 + frames * 128)
+        throw new Error('E_PREVIEW_PREFIX: needs a fresh preview and bounded recording')
+      const prefix = readPreviewPrefix(await file.text(), identity, frames)
+      if (!mayRestore()) throw new Error('E_PREVIEW_PREFIX: preview already running')
+      const candidate = prepareRun(prefix)
+      const frame = Math.max(0, prefix.ticks - 1)
+      const restoredView = present(frame, candidate.session.inputState(), candidate.rules?.state() ?? {})
+      // Swap only after validation and reconstruction. A restored prefix has
+      // no live key focus, no pending physical actions and no stored picks.
+      ;({ rules, session } = candidate)
+      inherited = prefix.ticks
+      releaseOnResume = true
+      view = restoredView
+      picking.publish(frame, view, false)
+      play.disabled = prefix.ticks === frames
+      status.textContent = 'Restored ' + prefix.ticks + ' ticks'
+    } catch (error) {
+      status.textContent = String(error)
+    }
   })
   window.addEventListener('pagehide', finish, options)
   return { receipt }

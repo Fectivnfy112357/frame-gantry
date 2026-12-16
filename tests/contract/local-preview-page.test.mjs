@@ -446,3 +446,119 @@ test('预览换圈清除标线状态，保留上圈凭据并允许新圈首次�
     await browser.close()
   }
 })
+
+test('从真实下载的结算前后记录冷恢复，新分支不重复结算且拒绝不同产物', { timeout: 25000 }, async () => {
+  const { doc, options, compiled } = await compilePreview()
+  const different = await compileAssembly(
+    { ...doc, composition: { ...doc.composition, seed: doc.composition.seed + 1 } },
+    { ...options, outDir: options.outDir + '-another-preview', localPreviewInstance: 'runner' }
+  )
+  const executablePath = findCaptureBrowser(process.env, homedir())
+  assert.ok(executablePath)
+  const browser = await puppeteer.launch({
+    executablePath,
+    args: ['--no-sandbox', '--allow-file-access-from-files', '--use-gl=angle', '--use-angle=gl-egl']
+  })
+  const open = async (entry) => {
+    const page = await browser.newPage()
+    await page.setViewport({ width: 960, height: 240 })
+    await page.goto(pathToFileURL(entry).href)
+    await page.evaluate(() => window.__ready)
+    await page.evaluate(() => {
+      let ms = 0
+      let id = 0
+      const queued = new Map()
+      Object.defineProperty(performance, 'now', { value: () => ms, configurable: true })
+      window.requestAnimationFrame = (callback) => {
+        queued.set(++id, callback)
+        return id
+      }
+      window.cancelAnimationFrame = (request) => queued.delete(request)
+      window.stepPreview = (count) => {
+        for (let i = 0; i < count; i++) {
+          ms += 125
+          for (const request of [...queued.keys()]) {
+            const callback = queued.get(request)
+            queued.delete(request)
+            callback?.(ms)
+          }
+        }
+      }
+    })
+    return page
+  }
+  const play = (page) => page.click('[data-local-preview-controls] button:first-child')
+  const step = (page, frames) => page.evaluate((count) => window.stepPreview(count), frames)
+  const receipt = (page) => page.evaluate(() => window.__framegantryLocalPreview.receipt())
+  const outline = (page) => page.screenshot({ clip: { x: 240, y: 24, width: 20, height: 2 } })
+  const restore = async (page, file, text) => {
+    const input = await page.$('[aria-label="Restore restart point"]')
+    assert.ok(input)
+    await input.uploadFile(file)
+    await page.waitForFunction(
+      (expected) => document.querySelector('[data-local-preview-controls] output').textContent.includes(expected),
+      {},
+      text
+    )
+  }
+  const save = async (page, folder) => {
+    mkdirSync(folder)
+    const session = await page.createCDPSession()
+    try {
+      await session.send('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: folder })
+      await page.click('[data-local-preview-controls] button:nth-of-type(5)')
+      const file = resolve(folder, 'preview-restart.json')
+      for (let i = 0; i < 60; i++) {
+        try {
+          if (readFileSync(file, 'utf8')) return file
+        } catch (error) {
+          if (error.code !== 'ENOENT') throw error
+        }
+        await new Promise((done) => setTimeout(done, 25))
+      }
+      assert.fail('restart file not downloaded')
+    } finally {
+      await session.detach()
+    }
+  }
+  try {
+    const live = await open(compiled.localPreviewEntry)
+    await play(live)
+    await step(live, 18)
+    const early = await receipt(live)
+    assert.deepEqual(early.rules, [])
+    const beforePixels = await outline(live)
+    const before = await save(live, options.outDir + '-before')
+    await step(live, 9)
+    const late = await receipt(live)
+    assert.equal(late.rules.length, 2)
+    const afterPixels = await outline(live)
+    assert.notDeepEqual(afterPixels, beforePixels)
+    const after = await save(live, options.outDir + '-after')
+
+    const fork = await open(compiled.localPreviewEntry)
+    await restore(fork, before, 'Restored ' + early.ticksCommitted + ' ticks')
+    assert.equal((await receipt(fork)).inheritedTicks, early.ticksCommitted)
+    assert.deepEqual(await outline(fork), beforePixels)
+    assert.deepEqual((await receipt(fork)).rules, [])
+    await play(fork)
+    await fork.keyboard.down('ArrowLeft')
+    await step(fork, 10)
+    assert.deepEqual((await receipt(fork)).rules, [])
+    assert.deepEqual((await receipt(live)).rules, late.rules)
+
+    const restored = await open(compiled.localPreviewEntry)
+    await restore(restored, after, 'Restored ' + late.ticksCommitted + ' ticks')
+    assert.deepEqual((await receipt(restored)).rules, late.rules)
+    assert.deepEqual(await outline(restored), afterPixels)
+    await play(restored)
+    await step(restored, 4)
+    assert.deepEqual((await receipt(restored)).rules, late.rules)
+
+    const mismatch = await open(different.localPreviewEntry)
+    await restore(mismatch, after, 'incompatible preview')
+    assert.equal((await receipt(mismatch)).ticksCommitted, 0)
+  } finally {
+    await browser.close()
+  }
+})
