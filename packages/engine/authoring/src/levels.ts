@@ -225,7 +225,7 @@ export function bakeBounded(input: BakeInput): BakedTable {
 
 function isCheckpointJson(value: unknown, ancestors = new Set<object>()): boolean {
   if (value === null || typeof value === 'string' || typeof value === 'boolean') return true
-  if (typeof value === 'number') return Number.isFinite(value) && !Object.is(value, -0)
+  if (typeof value === 'number') return Number.isFinite(value)
   if (typeof value !== 'object' || ancestors.has(value)) return false
   if (!Array.isArray(value) && Object.getPrototypeOf(value) !== Object.prototype) return false
   if (Object.getOwnPropertySymbols(value).length) return false
@@ -238,6 +238,26 @@ function isCheckpointJson(value: unknown, ancestors = new Set<object>()): boolea
     : Object.values(value).every((item) => isCheckpointJson(item, ancestors))
   ancestors.delete(value)
   return valid
+}
+
+function checkpointJson(value: unknown): string {
+  if (Object.is(value, -0)) return '-0'
+  if (Array.isArray(value)) return '[' + value.map(checkpointJson).join(',') + ']'
+  if (value !== null && typeof value === 'object')
+    return (
+      '{' +
+      Object.entries(value)
+        .map(([key, item]) => JSON.stringify(key) + ':' + checkpointJson(item))
+        .join(',') +
+      '}'
+    )
+  return JSON.stringify(value)
+}
+
+/** Byte-exact finite scalars in standard JSON, including the sign of zero. */
+export function encodeCheckpointJson(value: unknown): string {
+  if (!isCheckpointJson(value)) throw new Error('E_DOMAIN_CHECKPOINT_INPUT: state not serializable')
+  return checkpointJson(value)
 }
 
 /** 状态重放仅接受可序列化状态；预算由领域调用方提供，不设全局默认。 */
@@ -272,7 +292,7 @@ export function replayDomainCheckpoint<T>(input: {
     input.checkpoints.some((checkpoint) => !isCheckpointJson(checkpoint))
   )
     throw new Error('E_DOMAIN_CHECKPOINT_INPUT: state not serializable')
-  const serialized = JSON.stringify(input.checkpoints)
+  const serialized = checkpointJson(input.checkpoints)
   const checkpointBytes = new TextEncoder().encode(serialized).byteLength
   if (checkpointBytes > input.maxCheckpointBytes) throw new Error('E_DOMAIN_CHECKPOINT_CAPACITY')
   const eligible = input.checkpoints.filter(
@@ -288,8 +308,7 @@ export function replayDomainCheckpoint<T>(input: {
   const start = checkpoint?.step ?? 0
   const replaySteps = input.targetStep - start
   if (replaySteps > input.maxReplaySteps) throw new Error('E_DOMAIN_CHECKPOINT_STEPS')
-  const state = JSON.stringify(checkpoint ? checkpoint.state : input.initial)
-  if (state === undefined) throw new Error('E_DOMAIN_CHECKPOINT_INPUT: state not serializable')
+  const state = checkpointJson(checkpoint ? checkpoint.state : input.initial)
   let value = JSON.parse(state) as T
   for (let index = start; index < input.targetStep; index++) value = input.step(value, index)
   if (!isCheckpointJson(value)) throw new Error('E_DOMAIN_CHECKPOINT_INPUT: replay state not serializable')

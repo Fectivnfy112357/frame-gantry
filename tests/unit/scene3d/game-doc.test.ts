@@ -1,8 +1,13 @@
 import test from 'node:test'
+import { execFileSync } from 'node:child_process'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
 import { createDomainMount } from '../../../packages/engine/compiler/src/domain-mount.ts'
-import { replayDomainCheckpoint, type ResolvedDomainNode } from '../../../packages/engine/authoring/src/levels.ts'
+import {
+  encodeCheckpointJson,
+  replayDomainCheckpoint,
+  type ResolvedDomainNode
+} from '../../../packages/engine/authoring/src/levels.ts'
 import { deriveInstanceSeed } from '../../../packages/engine/registry/src/seed.ts'
 import { commitVehicleFrame } from '../../../packages/engine/scene3d/src/motion/vehicle-frame-table.ts'
 import { advanceVehicleMotion, initialVehicleMotion } from '../../../packages/engine/scene3d/src/motion/vehicle-step.ts'
@@ -789,4 +794,53 @@ test('机位最后校验失败不会写入已经准备好的车辆帧，重试�
     valid.scalars
   )
   assert.deepEqual([...targets.camera.subarray(6)], valid.camera)
+})
+
+test('车辆真实采用的转向符号在检查点恢复后不丢失', () => {
+  const spec = specOf(gameDoc())
+  const initial = initialVehicleMotion(spec.vehicle)
+  const adopted = { throttle: 0.3, brake: 0, steer: -0, nitro: 0 }
+  const model = { vehicle: spec.vehicle, dt: 1 / 24, ground: () => 0, collisionCircles: [] }
+  const previous = advanceVehicleMotion(initial, adopted, model)
+  assert.ok(Object.is(previous.steerNow, -0))
+  const recovered = replayDomainCheckpoint({
+    version: 'signed-steering',
+    initial,
+    targetStep: 1,
+    checkpoints: [{ version: 'signed-steering', step: 1, state: previous }],
+    maxCheckpointBytes: 2048,
+    maxReplaySteps: 0,
+    budgetMs: 2000,
+    step: () => {
+      throw new Error('already complete')
+    }
+  })
+  assert.ok(Object.is(recovered.value.steerNow, -0))
+  assert.equal(Math.atan2(recovered.value.steerNow, -1), -Math.PI)
+  const oldByteCount = new TextEncoder().encode(
+    JSON.stringify([{ version: 'signed-steering', step: 1, state: previous }])
+  ).byteLength
+  assert.equal(recovered.record.checkpointBytes, oldByteCount + 1)
+  const codec = new URL('../../../packages/engine/authoring/src/levels.ts', import.meta.url)
+  const serialized = encodeCheckpointJson({ state: previous, sample: [-0, 0], label: '驾驶' })
+  const output = execFileSync(
+    process.execPath,
+    [
+      '--input-type=module',
+      '-e',
+      `
+      import { replayDomainCheckpoint } from ${JSON.stringify(codec.href)}
+      const snapshot = JSON.parse(process.argv[1])
+      const restored = replayDomainCheckpoint({
+        version:'fresh',initial:snapshot.state,targetStep:1,
+        checkpoints:[{version:'fresh',step:1,state:snapshot.state}],
+        maxCheckpointBytes:2048,maxReplaySteps:0,budgetMs:2000,step:()=>{throw Error('already complete')}
+      })
+      process.stdout.write(JSON.stringify([Object.is(restored.value.steerNow,-0), Object.is(snapshot.sample[0],-0), Object.is(snapshot.sample[1],0), snapshot.label]))
+    `,
+      serialized
+    ],
+    { encoding: 'utf8' }
+  )
+  assert.deepEqual(JSON.parse(output), [true, true, true, '驾驶'])
 })
