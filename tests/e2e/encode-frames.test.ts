@@ -213,11 +213,23 @@ test('拼接外部编码段前核对实际帧率和轨道时基，不假定调�
     const baseline = join(dir, '24.mp4')
     const wrongRate = join(dir, '30.mp4')
     const wrongClock = join(dir, '90khz.mp4')
+    const fineClock = join(dir, '12mhz.mp4')
     const uneven = join(dir, 'uneven.mp4')
     const duplicate = join(dir, 'duplicate.mp4')
     await encodeFrames({ fps: 24, encodeSpec, framesDir, outFile: baseline, durationFrames: 8 })
     await encodeFrames({ fps: 30, encodeSpec, framesDir, outFile: wrongRate, durationFrames: 8 })
     execFileSync('ffmpeg', ['-v', 'error', '-i', baseline, '-c', 'copy', '-video_track_timescale', '90000', wrongClock])
+    execFileSync('ffmpeg', [
+      '-v',
+      'error',
+      '-i',
+      baseline,
+      '-c',
+      'copy',
+      '-video_track_timescale',
+      '12000000',
+      fineClock
+    ])
     // Keep the stream header clock unchanged but shift one packet by half a frame.
     execFileSync('ffmpeg', [
       '-v',
@@ -279,6 +291,11 @@ test('拼接外部编码段前核对实际帧率和轨道时基，不假定调�
     await assert.rejects(concatSegments({ ...input, segments: [baseline, wrongClock] }), /E_CONCAT_SEGMENT:.*time base/)
     await assert.rejects(concatSegments({ ...input, segments: [baseline, uneven] }), /E_CONCAT_SEGMENT:.*presentation/)
     await assert.rejects(concatSegments({ ...input, segments: [baseline, duplicate] }), /E_CONCAT_SEGMENT:.*duplicate/)
+    assert.deepEqual(
+      [...packetPts(fineClock)].sort((a, b) => a - b),
+      Array.from({ length: 8 }, (_, n) => n * 500_000)
+    )
+    await assert.rejects(concatSegments({ ...input, segments: [fineClock, fineClock] }), /E_CONCAT_CLOCK:.*4000000/)
     assert.equal(existsSync(outFile), false)
     assert.equal(existsSync(outFile + '.concat.txt'), false)
     await concatSegments({ ...input, segments: [baseline, baseline] })
@@ -293,6 +310,44 @@ test('拼接外部编码段前核对实际帧率和轨道时基，不假定调�
       pts.map(({ pts }: { pts: number }) => pts),
       Array.from({ length: 16 }, (_, i) => i * 512)
     )
+    for (const [numerator, denominator, fine] of [
+      [24_000, 1001, false],
+      [30_000, 1001, false],
+      [25, 1, true]
+    ] as const) {
+      const fps = numerator / denominator
+      const segment = join(dir, 'rate-' + numerator + '.mp4')
+      await encodeFrames({ fps, encodeSpec, framesDir, outFile: segment, durationFrames: 8 })
+      let source = segment
+      if (fine) {
+        source = join(dir, 'exact-fine.mp4')
+        execFileSync('ffmpeg', [
+          '-v',
+          'error',
+          '-i',
+          segment,
+          '-c',
+          'copy',
+          '-video_track_timescale',
+          '12000000',
+          source
+        ])
+      }
+      await concatSegments({ ...input, fps, segments: [source, source] })
+      const [n, d] = execFileSync(
+        'ffprobe',
+        ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=time_base', '-of', 'csv=p=0', outFile],
+        { encoding: 'utf8' }
+      )
+        .trim()
+        .split('/')
+        .map(BigInt) as [bigint, bigint]
+      const actual = packetPts(outFile).sort((a, b) => a - b)
+      assert.equal(actual.length, 16)
+      actual.forEach((value, index) =>
+        assert.equal(BigInt(value) * n * BigInt(numerator), d * BigInt(denominator) * BigInt(index))
+      )
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

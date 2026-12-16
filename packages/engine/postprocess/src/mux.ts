@@ -343,18 +343,49 @@ export async function concatSegments(i: ConcatInput): Promise<string> {
     reference ??= clip
     counts.push(clip.frames)
   }
-  return concatEncodedSegments(i, counts)
+  return concatEncodedSegments(i, counts, reference)
+}
+
+type ExternalVideoClock = { readonly frameTicks: bigint; readonly timeBase: Fraction }
+const MICROS_PER_SECOND = 1_000_000
+const MAX_MEDIA_TICKS = (1n << 63n) - 1n
+
+// AV_ROUND_NEAR_INF for nonnegative times (the concat cursor never goes negative).
+function nearestPositive(numerator: bigint, denominator: bigint): bigint {
+  const quotient = numerator / denominator
+  return quotient + ((numerator % denominator) * 2n >= denominator ? 1n : 0n)
+}
+
+function externalBoundaryMicros(frames: number, { frameTicks, timeBase }: ExternalVideoClock): number {
+  const { numerator, denominator } = timeBase
+  const ticks = BigInt(frames) * frameTicks
+  const micros = nearestPositive(ticks * numerator * BigInt(MICROS_PER_SECOND), denominator)
+  const restored = nearestPositive(micros * denominator, numerator * BigInt(MICROS_PER_SECOND))
+  if (ticks > MAX_MEDIA_TICKS || micros > BigInt(Number.MAX_SAFE_INTEGER) || restored !== ticks)
+    throw new Error(
+      'E_CONCAT_CLOCK: boundary at frame ' +
+        frames +
+        ' cannot preserve track PTS ' +
+        ticks +
+        ' through concat microseconds (would become ' +
+        restored +
+        ')'
+    )
+  return Number(micros)
 }
 
 /** The encodeFrames caller just encoded each sequence with the same video args. */
-export async function concatEncodedSegments(i: ConcatInput, counts: readonly number[]): Promise<string> {
+export async function concatEncodedSegments(
+  i: ConcatInput,
+  counts: readonly number[],
+  externalClock?: ExternalVideoClock
+): Promise<string> {
   if (i.segments.length === 0) throw new Error('E_CONCAT_NO_SEGMENTS: nothing to concat')
   const hasAudio = Boolean((i.audioForFilm ?? i.audio) && i.encodeSpec.streamLayout === 'video+audio')
   if (counts.length !== i.segments.length || counts.some((count) => !Number.isSafeInteger(count) || count <= 0))
     throw new Error('E_CONCAT_CLOCK: expected a positive frame count for every segment')
 
   const listFile = i.listFile ?? i.outFile + '.concat.txt'
-  mkdirSync(dirname(listFile), { recursive: true })
   let frames = 0
   let boundary = 0
   const lines = i.segments.map((file, index) => {
@@ -364,13 +395,23 @@ export async function concatEncodedSegments(i: ConcatInput, counts: readonly num
     frames += counts[index]!
     // The concat demuxer works in microseconds. Quantize absolute boundaries
     // and then subtract, so rounding cannot accumulate at each segment.
-    const next = Math.round((frames * 1_000_000) / i.fps)
+    if (!Number.isSafeInteger(frames)) throw new Error('E_CONCAT_CLOCK: unsafe cumulative frame count')
+    const next = externalClock
+      ? externalBoundaryMicros(frames, externalClock)
+      : Math.round((frames * MICROS_PER_SECOND) / i.fps)
     if (!Number.isSafeInteger(next) || next <= boundary)
       throw new Error('E_CONCAT_CLOCK: segment extent cannot be represented on the concat clock')
     const duration = next - boundary
     boundary = next
-    return line + '\nduration ' + Math.floor(duration / 1_000_000) + '.' + String(duration % 1_000_000).padStart(6, '0')
+    return (
+      line +
+      '\nduration ' +
+      Math.floor(duration / MICROS_PER_SECOND) +
+      '.' +
+      String(duration % MICROS_PER_SECOND).padStart(6, '0')
+    )
   })
+  mkdirSync(dirname(listFile), { recursive: true })
   writeFileSync(listFile, lines.join('\n') + '\n')
   await runMux(concatArgs({ ...i, listFile }, hasAudio ? audioEndSample(frames, i.fps) : undefined))
   return i.outFile
