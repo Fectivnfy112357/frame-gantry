@@ -191,3 +191,26 @@ test('登记后追加部分上传范围，Three 清空范围再回调也不生�
   position.onUploadCallback()
   assert.deepEqual(sample(index), { kind: 'visible' })
 })
+
+test('遮挡提交检查保留 Float32 正负零和末端索引的逐字节判断', () => {
+  const { panel } = fixture()
+  const index = createOpaqueGeometryIndex(THREE)
+  const position = panel.geometry.attributes.position
+  const indices = panel.geometry.index!
+  index.observe(panel)
+  position.onUploadCallback()
+  indices.onUploadCallback()
+  const original = index.get(panel)
+  assert.ok(original)
+
+  const z = position.array.findIndex((value: number, offset: number) => offset % 3 === 2 && Object.is(value, 0))
+  assert.ok(z >= 0)
+  position.array[z] = -0
+  assert.equal(index.get(panel), null)
+  position.array[z] = 0
+  assert.equal(index.get(panel), original)
+
+  const last = indices.count - 1
+  indices.setX(last, (indices.getX(last) + 1) % position.count)
+  assert.equal(index.get(panel), null)
+})

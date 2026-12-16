@@ -16,6 +16,12 @@ type Attribute = {
 function observeSnapshot(attribute: Attribute) {
   const array = attribute.array
   const snapshot = array.slice()
+  // Compare exact uploaded bytes without invoking a callback per element.
+  // Float32 word views preserve signed zero and make non-finite CPU edits differ.
+  const words = (value: Attribute['array']) =>
+    value instanceof Float32Array ? new Uint32Array(value.buffer, value.byteOffset, value.length) : value
+  const liveWords = words(array)
+  const savedWords = words(snapshot)
   const { version, count, itemSize, normalized } = attribute
   let uploaded = false
   let partial = false
@@ -25,8 +31,11 @@ function observeSnapshot(attribute: Attribute) {
     attribute.count === count &&
     attribute.itemSize === itemSize &&
     attribute.normalized === normalized
-  const same = () =>
-    refersTo() && attribute.updateRanges.length === 0 && snapshot.every((value, i) => Object.is(array[i], value))
+  const same = () => {
+    if (!refersTo() || attribute.updateRanges.length !== 0) return false
+    for (let i = 0; i < savedWords.length; i++) if (liveWords[i] !== savedWords[i]) return false
+    return true
+  }
   return {
     snapshot,
     refersTo,
