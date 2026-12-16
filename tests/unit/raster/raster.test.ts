@@ -344,3 +344,36 @@ test('面积采样和像素化以实际交叠面积计算分数格，图外透�
   const quarter = sampleGrid(src, { ...rect, x: 0.25, y: 0.25, w: 0.25, h: 0.25 }, { ...grid, cell: 0.25 }, 'area')
   assert.equal(quarter.coverage[0], 1)
 })
+
+test('面积采样和像素化在相同格线上停止，不额外覆盖一行一列', () => {
+  const src = createImage(1, 1, [100, 80, 60, 255])
+  const grid = { cell: 0.1, anchor: [0, 0] as [number, number] }
+  const rect = { x: 0.1, y: 0.1, w: 0.2, h: 0.2 }
+  assert.equal(rect.x + rect.w, 3 * grid.cell, '输入右边界与实际第三条格线相等')
+  const sampled = sampleGrid(src, rect, grid, 'area')
+  const drawn = pixelate(src, rect, { grid, edgePreserve: false })
+  assert.deepEqual([sampled.cols, sampled.rows], [2, 2])
+  assert.deepEqual([drawn.image.width, drawn.image.height], [2, 2])
+  assert.deepEqual([...sampled.coverage], [1, 1, 1, 1])
+  assert.deepEqual(drawn.image.data, sampled.color)
+  const coveredArea = [...sampled.coverage].reduce((a, b) => a + b, 0) * grid.cell ** 2
+  assert.ok(Math.abs(coveredArea - 0.04) < 1e-15)
+})
+
+test('分数格校验实际格线而不吞掉任意近的正宽，支持负索引与偏移原点', () => {
+  const cell = 0.1
+  const anchor = [0.1, 0.1] as [number, number]
+  const first = anchor[0] - 3 * cell
+  const span = gridCells({ cell, anchor }, { x: first, y: first, w: 0.2, h: 0.2 })
+  assert.deepEqual([span.cols, span.rows, span.snapped.x, span.snapped.y], [2, 2, first, first])
+  assert.deepEqual([span.remainder.x, span.remainder.y], [0, 0])
+
+  const bound = 3 * cell
+  const following = 0.3000000000000001
+  assert.ok(following > bound)
+  const x = 1 * cell
+  const width = following - x
+  assert.equal(x + width, following)
+  const stillSpills = gridCells({ cell, anchor: [0, 0] }, { x, y: x, w: width, h: width })
+  assert.deepEqual([stillSpills.cols, stillSpills.rows], [3, 3], '可表示的越界不能被全局容差吞掉')
+})

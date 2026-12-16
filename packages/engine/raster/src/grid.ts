@@ -26,25 +26,48 @@ export interface GridCells {
 
 export function gridCells(grid: GridSpec, rect: Rect): GridCells {
   const { cell, anchor } = grid
-  if (!(cell > 0)) throw new RasterError('E_RASTER_GRID', 'cell must be > 0, got ' + String(cell))
+  if (!Number.isFinite(cell) || cell <= 0)
+    throw new RasterError('E_RASTER_GRID', 'cell must be finite and > 0, got ' + String(cell))
   if (!anchor.every((n) => Number.isFinite(n))) throw new RasterError('E_RASTER_GRID', 'anchor must be finite numbers')
-  const x0 = Math.floor((rect.x - anchor[0]) / cell) * cell + anchor[0]
-  const y0 = Math.floor((rect.y - anchor[1]) / cell) * cell + anchor[1]
-  const w = Math.ceil((rect.x + rect.w - x0) / cell) * cell
-  const h = Math.ceil((rect.y + rect.h - y0) / cell) * cell
+  const x = gridAxis(rect.x, rect.w, cell, anchor[0])
+  const y = gridAxis(rect.y, rect.h, cell, anchor[1])
   return {
     cell,
     anchor,
-    cols: Math.round(w / cell),
-    rows: Math.round(h / cell),
-    snapped: { x: x0, y: y0, w, h },
-    remainder: {
-      x: mod(rect.x - anchor[0], cell),
-      y: mod(rect.y - anchor[1], cell),
-      w: mod(rect.w, cell),
-      h: mod(rect.h, cell)
-    }
+    cols: x.count,
+    rows: y.count,
+    snapped: { x: x.start, y: y.start, w: x.count * cell, h: y.count * cell },
+    remainder: { x: rect.x - x.start, y: rect.y - y.start, w: mod(rect.w, cell), h: mod(rect.h, cell) }
   }
+}
+
+/** Each end is compared to the represented lattice, not a quotient rounded independently. */
+function gridAxis(start: number, length: number, cell: number, anchor: number): { count: number; start: number } {
+  const end = start + length
+  if (!Number.isFinite(start) || !Number.isFinite(end) || length < 0 || (length > 0 && end === start))
+    throw new RasterError('E_RASTER_GRID', 'rectangle bounds are not finite, ordered, and representable')
+  const line = (i: number) => anchor + i * cell
+  const lower = (coordinate: number): number => {
+    // Division is only a hint. Check actual neighbouring lines to handle one-step
+    // quotient rounding without absorbing genuine overlaps into an epsilon.
+    let i = Math.floor((coordinate - anchor) / cell)
+    if (line(i) > coordinate) i--
+    else if (line(i + 1) <= coordinate) i++
+    if (
+      !Number.isSafeInteger(i) ||
+      !Number.isSafeInteger(i + 1) ||
+      !(line(i) <= coordinate && coordinate < line(i + 1))
+    )
+      throw new RasterError('E_RASTER_GRID', 'grid lines cannot be resolved around rectangle boundary')
+    return i
+  }
+  const first = lower(start)
+  const final = lower(end)
+  const stop = final + (line(final) === end ? 0 : 1)
+  const count = stop - first
+  if (!Number.isSafeInteger(count) || !Number.isFinite(count * cell))
+    throw new RasterError('E_RASTER_GRID', 'grid extent is not representable')
+  return { count, start: line(first) }
 }
 
 function mod(a: number, m: number): number {
