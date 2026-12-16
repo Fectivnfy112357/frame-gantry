@@ -127,6 +127,38 @@ function secondsSegment(start: number, end: number) {
   return { scale, span: end * scale - start * scale }
 }
 
+/** Internal source validation shared by analytic and piecewise horizontal-plane producers. */
+export function waterContactProvenance(
+  trackInput: string,
+  contacts: readonly DomainContact[],
+  initial?: DomainContact
+) {
+  const eventKey = (event: DomainContact) =>
+    JSON.stringify([event.subjectId, event.partId, event.surfaceId, event.kind, event.crossingIndex])
+  const eventValue = (event: DomainContact) =>
+    JSON.stringify([event.seconds, event.worldPoint, event.worldNormal, event.relativeVelocity])
+  const byKey = new Map(contacts.map((event) => [eventKey(event), event]))
+  function contactSource(scope: string) {
+    if (typeof scope !== 'string' || !scope) throw new Error('E_WATER_EVENT_ORIGIN: missing source scope')
+    return bindContactSource(scope, JSON.stringify([scope, trackInput]))
+  }
+  function bindContactSource(scope: string, version: string) {
+    if (typeof scope !== 'string' || !scope || version !== JSON.stringify([scope, trackInput]))
+      throw new Error('E_WATER_EVENT_ORIGIN: missing or stale source version')
+    return {
+      version,
+      isInitialOverlap(event: DomainContact): boolean {
+        if (!event || typeof event !== 'object') throw new Error('E_WATER_EVENT_ORIGIN: missing event')
+        const found = byKey.get(eventKey(event))
+        if (!found || eventValue(found) !== eventValue(event))
+          throw new Error('E_WATER_EVENT_ORIGIN: event not found in source version')
+        return initial !== undefined && eventKey(found) === eventKey(initial)
+      }
+    }
+  }
+  return { contactSource, bindContactSource }
+}
+
 /** 静态水平面的有序轨迹与接触；运动表面求交由运动领域的后续查询实现。 */
 export function waterTrack(
   subjectId: string,
@@ -339,29 +371,11 @@ export function waterTrack(
     fps,
     motion ?? null
   ])
-  const eventKey = (event: DomainContact) =>
-    JSON.stringify([event.subjectId, event.partId, event.surfaceId, event.kind, event.crossingIndex])
-  const eventValue = (event: DomainContact) =>
-    JSON.stringify([event.seconds, event.worldPoint, event.worldNormal, event.relativeVelocity])
-  const byKey = new Map(contacts.map((event) => [eventKey(event), event]))
-  function contactSource(scope: string) {
-    if (typeof scope !== 'string' || !scope) throw new Error('E_WATER_EVENT_ORIGIN: missing source scope')
-    return bindContactSource(scope, JSON.stringify([scope, trackInput]))
-  }
-  function bindContactSource(scope: string, version: string) {
-    if (typeof scope !== 'string' || !scope || version !== JSON.stringify([scope, trackInput]))
-      throw new Error('E_WATER_EVENT_ORIGIN: missing or stale source version')
-    return {
-      version,
-      isInitialOverlap(event: DomainContact): boolean {
-        if (!event || typeof event !== 'object') throw new Error('E_WATER_EVENT_ORIGIN: missing event')
-        const found = byKey.get(eventKey(event))
-        if (!found || eventValue(found) !== eventValue(event))
-          throw new Error('E_WATER_EVENT_ORIGIN: event not found in source version')
-        return initialOverlap && initial !== undefined && eventKey(found) === eventKey(initial)
-      }
-    }
-  }
+  const { contactSource, bindContactSource } = waterContactProvenance(
+    trackInput,
+    contacts,
+    initialOverlap ? initial : undefined
+  )
   /** 沿贴水游动段等时间间隔采样，不将尾迹计作入水。 */
   function wake(intervalFrames: number, depth: number): WakeSample[] {
     if (!Number.isFinite(intervalFrames) || intervalFrames <= 0 || !Number.isFinite(depth) || depth < 0)

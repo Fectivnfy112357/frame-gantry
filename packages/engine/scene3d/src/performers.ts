@@ -1,6 +1,6 @@
 import { createDomainClock, localSecondsOf, rngStream, type DomainClock } from '@framegantry/det'
 import type { Vec3 } from './model-doc.ts'
-import { compareDomainContacts, waterTrack, type WakeSample } from './motion.ts'
+import { compareDomainContacts, waterContactProvenance, waterTrack, type WakeSample } from './motion.ts'
 import type { DomainContact } from '@framegantry/schema'
 
 type Appearance = {
@@ -480,39 +480,84 @@ export function createPerformers(
       const flight =
         (velocity[1] + Math.sqrt(velocity[1] ** 2 + 2 * gravity * (launch[1] - level + hips * scale))) / gravity
       const takeoffSeconds = secondsOf(takeoff)
-      const pitch = (t: number) => Math.PI * 0.91 * clamp(t / (flight * 0.88))
+      const end = flight * 1.3
+      const angleLimit = Math.PI * 0.91
+      const rotationTime = flight * 0.88
+      const pitch = (t: number) => angleLimit * clamp(t / rotationTime)
       const span = reach * scale
+      const gap = (t: number) =>
+        launch[1] - level + hips * scale + t * (velocity[1] - (gravity * t) / 2) + span * Math.cos(pitch(t))
       function hand(t: number): Vec3 {
         const r = span * Math.sin(pitch(t))
         return [
           launch[0] + velocity[0] * t + Math.sin(yaw) * r,
-          launch[1] + hips * scale + velocity[1] * t - (gravity * t * t) / 2 + span * Math.cos(pitch(t)),
+          level + gap(t),
           launch[2] + velocity[2] * t + Math.cos(yaw) * r
         ]
       }
-      // 使用独立于出帧率的固定局部采样网格求交，水花、波源和指尖共享同一插值。
-      const intervals = 128
-      const path = waterTrack(
-        id,
-        'hands',
-        surface,
-        Array.from({ length: intervals + 1 }, (_, i) => {
-          const t = (flight * 1.3 * i) / intervals
-          return { frame: takeoff + t * fps, position: hand(t) }
-        }),
-        level,
-        fps
+      // Before the ballistic apex t <= flight/2, so the minimum rotated
+      // hand height above the launch is scale*(hips + reach*cos(angleLimit/1.76)) > 0.
+      // After the apex both ballistic height and the clamped cosine decrease.
+      let lo = velocity[1] / gravity
+      let hi = end
+      if (
+        !Number.isFinite(end) ||
+        Math.abs(takeoff) > Number.MAX_SAFE_INTEGER ||
+        Math.abs(takeoff + end * fps) > Number.MAX_SAFE_INTEGER ||
+        !hand(0).every(Number.isFinite) ||
+        !hand(end).every(Number.isFinite) ||
+        !(lo < hi) ||
+        !(gap(lo) > 0) ||
+        !(gap(hi) < 0)
       )
-      const source = path.contactSource(spec.instancePath)
-      const contacts = path.eventsIn(0, secondsOf(durationFrames)).filter((event) => event.kind === 'enter')
-      impacts.push(...contacts.filter((event) => !source.isInitialOverlap(event)))
+        throw new Error('E_DIVE_CONTACT: unsupported analytic root bracket')
+      for (let iteration = 0; iteration < 80; iteration++) {
+        const mid = lo + (hi - lo) / 2
+        if (mid === lo || mid === hi) break
+        if (gap(mid) > 0) lo = mid
+        else hi = mid
+      }
+      if (lo + (hi - lo) / 2 !== lo && lo + (hi - lo) / 2 !== hi)
+        throw new Error('E_DIVE_CONTACT: analytic root did not converge')
+      const point = hand(hi)
+      point[1] = level
+      const rootPitch = pitch(hi)
+      const angularVelocity = hi < rotationTime ? angleLimit / rotationTime : 0
+      const radialVelocity = span * angularVelocity * Math.cos(rootPitch)
+      const relativeVelocity: Vec3 = [
+        velocity[0] + Math.sin(yaw) * radialVelocity,
+        velocity[1] - gravity * hi - span * angularVelocity * Math.sin(rootPitch),
+        velocity[2] + Math.cos(yaw) * radialVelocity
+      ]
+      const eventSeconds = takeoffSeconds + hi
+      if (!(eventSeconds > takeoffSeconds) || ![eventSeconds, ...point, ...relativeVelocity].every(Number.isFinite))
+        throw new Error('E_DIVE_CONTACT: contact is not representable')
+      const worldNormal: Vec3 = [0, 1, 0]
+      Object.freeze(point)
+      Object.freeze(relativeVelocity)
+      Object.freeze(worldNormal)
+      const event: DomainContact = Object.freeze({
+        subjectId: id,
+        partId: 'hands',
+        surfaceId: surface,
+        kind: 'enter',
+        crossingIndex: 0,
+        seconds: eventSeconds,
+        worldPoint: point,
+        worldNormal,
+        relativeVelocity
+      })
+      const trackInput = JSON.stringify(['dive-hand-v1', id, surface, launch, velocity, takeoffSeconds, level, scale])
+      const source = waterContactProvenance(trackInput, [event]).contactSource(spec.instancePath)
+      const contacts = eventSeconds >= 0 && eventSeconds < secondsOf(durationFrames) ? [event] : []
+      impacts.push(...contacts)
       waveSources.push({ contacts, wakes: [], source })
-      samples.push((f, seconds) => {
+      samples.push((_, seconds) => {
         const t = seconds - takeoffSeconds
         const angle = pitch(t)
         const bend = t < 0 ? 0.15 * Math.sin(Math.PI * clamp(1 + t / 0.38)) ** 2 : 0
         const radius = span * Math.sin(angle)
-        contact.position.set(...path.at(f))
+        contact.position.set(...hand(Math.max(0, Math.min(end, t))))
         contact.position.y -= bend * scale
         actor.root.position.copy(contact.position)
         actor.root.position.x -= radius * Math.sin(yaw)

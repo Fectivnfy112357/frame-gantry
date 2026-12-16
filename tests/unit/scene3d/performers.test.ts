@@ -364,8 +364,14 @@ test('角色身高、触水时间和位置不受无关输入影响，自身种�
   assert.notEqual(reseeded.impact.seconds, base.impact.seconds)
   const tall = read(performers({ ...role, dives: [{ ...athlete, height: 1.8 }] }), clothing)
   assert.ok(Math.abs(tall.height - 1.8) < 1e-6)
-  assert.ok(Math.abs(tall.impact.seconds * 24 - 23.758133) < 1e-5)
-  assert.ok(Math.abs(tall.impact.worldPoint[0] - 2.327328) < 1e-5)
+  const scale = 1.8 / 1.74
+  const launchHeight = 2 + 0.89 * scale
+  const flight = (3 + Math.sqrt(9 + 2 * 9.81 * launchHeight)) / 9.81
+  const t = tall.impact.seconds
+  const angle = Math.PI * 0.91 * Math.min(1, t / (flight * 0.88))
+  const span = (0.43 + (0.3 + 0.314 + 0.076) * Math.cos(0.24)) * scale
+  assert.ok(Math.abs(launchHeight + 3 * t - (9.81 * t ** 2) / 2 + span * Math.cos(angle)) < 1e-12)
+  assert.ok(Math.abs(tall.impact.worldPoint[0] - (2 * t + span * Math.sin(angle))) < 1e-12)
   assert.notEqual(tall.impact.seconds, base.impact.seconds)
 })
 
@@ -382,5 +388,29 @@ test('同一秒的尾迹数与位置不随 24、25、30、60、120 fps 变化', 
         assert.ok(Math.abs(value - want[axis]!) < 1e-12, 'wake ' + i + ' position at the same seconds')
       }
     }
+  }
+})
+
+test('解析手轨迹跨越真实片尾时不提前发布入水，延长片段后共享同一根与速度', () => {
+  const nearFence = { ...dive, launch: [0, 6.702825, 0] as Vec3, velocity: [1, 3, 0] as Vec3, takeoff: 0 }
+  const short = performers({ ...spec, level: 0, clock: clockAt(0, 24, 36), dives: [nearFence] })
+  short.setFrame(clockAt(35.999999, 24, 36))
+  assert.ok(short.contacts[0]!.object.position.y > 0, 'the analytic hand is still above water')
+  assert.deepEqual(short.impacts, [])
+  const span = 0.43 + (0.3 + 0.314 + 0.076) * Math.cos(0.24)
+  const height = (t: number) => 6.702825 + 0.89 + 3 * t - (9.81 * t * t) / 2 + span * Math.cos(Math.PI * 0.91)
+  // This root is after rotation stops; quadratic and derivative are independent of the solver.
+  const exact = (3 + Math.sqrt(3 ** 2 + 2 * 9.81 * height(0))) / 9.81
+  assert.ok(exact > 1.5 && exact < 1.50001)
+  for (const fps of [24, 60]) {
+    const long = performers({ ...spec, level: 0, clock: clockAt(0, fps, 2 * fps), dives: [nearFence] })
+    assert.equal(long.impacts.length, 1)
+    const event = long.impacts[0]!
+    assert.ok(Math.abs(event.seconds - exact) < 1e-12)
+    assert.ok(Math.abs(event.relativeVelocity[1] - (3 - 9.81 * exact)) < 1e-12)
+    assert.equal(event.crossingIndex, 0)
+    assert.equal(long.waveSources.at(-1)!.source.isInitialOverlap(event), false)
+    long.setFrame(clockAt(event.seconds * fps, fps, 2 * fps))
+    assert.ok(long.contacts[0]!.object.position.distanceTo(new T.Vector3(...event.worldPoint)) < 1e-10)
   }
 })
