@@ -306,3 +306,38 @@ test('速度分式不会因中间乘积溢出或下溢而失真', () => {
     assert.deepEqual(track.trajectoryAt(0).velocity, [0, -velocity, 0])
   }
 })
+
+test('水平面相对速度在平移与旋转抵消后再检查可表示性', () => {
+  const keys = [
+    { frame: -1, position: [-8e307, 1, 1] as [number, number, number] },
+    { frame: 1, position: [8e307, -1, 1] as [number, number, number] }
+  ]
+  const track = (translation: number) =>
+    waterTrack('actor', 'hand', 'water', keys, 0, 1, {
+      origin: [0, 0, 0],
+      linearVelocity: [translation, 0, 0],
+      angularVelocity: [0, 1.4e308, 0]
+    })
+  assert.deepEqual(track(-1.4e308).entries[0]?.relativeVelocity, [8e307, -1, 0])
+  assert.throws(() => track(1.4e308), /E_TRAJECTORY_TIME: state is not representable/)
+})
+
+test('水平面相对速度保留可表示的超宽力臂与次正规旋转贡献', () => {
+  const make = (x0: number, x1: number, z: number, originZ: number, yawRate: number) =>
+    waterTrack(
+      'actor',
+      'hand',
+      'water',
+      [
+        { frame: -1, position: [x0, 1, z] },
+        { frame: 1, position: [x1, -1, z] }
+      ],
+      0,
+      1,
+      { origin: [0, 0, originZ], linearVelocity: [0, 0, 0], angularVelocity: [0, yawRate, 0] }
+    )
+  const wide = make(0, 0, 1e308, -1e308, 0.5)
+  assert.deepEqual(wide.entries[0]?.relativeVelocity, [-1e308, -1, 0])
+  const tiny = make(0, 2 * Number.MIN_VALUE, Number.MIN_VALUE, 0, 0.5)
+  assert.deepEqual(tiny.entries[0]?.relativeVelocity.slice(0, 2), [0, -1])
+})

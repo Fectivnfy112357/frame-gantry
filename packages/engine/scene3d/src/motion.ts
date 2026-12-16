@@ -231,10 +231,26 @@ export function waterTrack(
   }
   function relativeVelocity(position: Vec3, subjectVelocity: Vec3): Vec3 {
     if (!motion) return [...subjectVelocity]
-    const [x, y, z] = position.map((v, i) => v - motion.origin[i]!) as Vec3
-    const [wx, wy, wz] = motion.angularVelocity
-    const rotation: Vec3 = [wy * z - wz * y, wz * x - wx * z, wx * y - wy * x]
-    return subjectVelocity.map((v, i) => v - motion.linearVelocity[i]! - rotation[i]!) as Vec3
+    const yawRate = motion.angularVelocity[1]
+    const horizontal = (axis: 0 | 2, leverAxis: 0 | 2, rate: number) => {
+      const subject = subjectVelocity[axis]
+      const translation = motion.linearVelocity[axis]
+      const point = position[leverAxis]
+      const origin = motion.origin[leverAxis]
+      const relativeLinear = subject - translation
+      if (rate === 0 || point === origin) return relativeLinear
+      const lever = point - origin
+      const rotation = rate * lever
+      const result = relativeLinear - rotation
+      if (Number.isFinite(result) && Math.abs(rotation) >= 2 ** -1022) return result
+      // Use the same binary64 units for both terms before subtracting,
+      // so a large lever or an intermediate overflow cannot hide cancellation.
+      const linearUnits = binary64Units(subject) - binary64Units(translation)
+      const leverUnits = binary64Units(point) - binary64Units(origin)
+      return roundBinary64Ratio((linearUnits << 1074n) - binary64Units(rate) * leverUnits, 1n << 2148n)
+    }
+    // A supported horizontal surface can only rotate about Y or translate in XZ.
+    return [horizontal(0, 2, yawRate), subjectVelocity[1], horizontal(2, 0, -yawRate)]
   }
   const entries: DomainContact[] = []
   const contacts: DomainContact[] = []
