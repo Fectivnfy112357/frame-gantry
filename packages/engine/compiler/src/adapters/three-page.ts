@@ -24,9 +24,29 @@ import { prepareVector, type VectorClock, threeVectorLayer } from './vector-surf
 interface Vec3 {
   set(x: number, y: number, z: number): unknown
 }
+type DrawMaterial = {
+  transparent?: boolean
+  opacity?: number
+  blending?: number
+  transmission?: number
+  alphaToCoverage?: boolean
+}
+
 interface ThreeLike {
+  NoBlending?: number
+  NormalBlending?: number
+
   WebGLRenderer: new (o: Record<string, unknown>) => {
     getContext?(): WebGL2RenderingContext
+    outputColorSpace?: string
+    renderBufferDirect?(
+      camera: unknown,
+      scene: unknown,
+      geometry: unknown,
+      material: DrawMaterial,
+      object: unknown,
+      group: unknown
+    ): void
     debug?: {
       onShaderError?: (
         gl: WebGL2RenderingContext,
@@ -160,6 +180,14 @@ export interface MaterialOptions {
   emissive?: string
 }
 
+/** Display-referred sRGB8, opaque coverage, top row first. Not an HDR scene buffer. */
+export interface ThreeOpaqueExposureFrame {
+  canvas: HTMLCanvasElement
+  width: number
+  height: number
+  readRgba8(): Uint8Array
+}
+
 export interface ThreeAdapterApi {
   scene: unknown
   camera: unknown
@@ -192,6 +220,8 @@ export interface ThreeAdapterApi {
    * 用调用计数会让「独立 seek 同一帧」与顺序渲染分叉（实测 seek frame120 与顺序帧不一致）。
    */
   render(frameIndex?: number, absolute?: number, fps?: number): void
+  /** Replaces render for this exposure sample. Never claims a previous render. */
+  renderOpaqueExposure(frameIndex: number, absolute: number, fps: number): ThreeOpaqueExposureFrame | undefined
   /**
    * 三维盒体附件：组件给出**显式世界盒**（体积 / 遮挡 / 线网），
    * 运行时按实例的声明相机算出切片投影并挂进场景。
@@ -607,6 +637,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
     }
 
     let disposed = false
+    let exposureFrame: ThreeOpaqueExposureFrame | undefined
 
     // 后处理链的观测通道：只在建实例时写一行（真实渲染链路里「多趟是否生效」可被断言，
     // 不靠读源码猜）。不参与任何裁决。
@@ -1004,6 +1035,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         )
       },
       render(f = 0, absolute = f, fps = Number.NaN) {
+        exposureFrame = undefined
         ensureLive()
         for (const update of updates) update(f)
         for (const binding of bindings) binding.update(f, absolute, fps)
@@ -1044,6 +1076,92 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         // WebGL may lose the context during a pass without throwing. Do not record that draw.
         ensureLive()
         sdk.renderCounts![cfg.instancePath] = (sdk.renderCounts![cfg.instancePath] ?? 0) + 1
+      },
+      renderOpaqueExposure(f, absolute, fps) {
+        const renderDraw = renderer.renderBufferDirect
+        // Three may allocate an alpha channel even when its renderer is configured
+        // opaque. Require actual full coverage at readback, not a context attribute.
+        const canvasIsOpaque = () =>
+          !cfg.captureAlpha &&
+          Number.isFinite(f) &&
+          Number.isFinite(absolute) &&
+          gl?.getContextAttributes()?.preserveDrawingBuffer === true &&
+          gl.drawingBufferColorSpace === 'srgb' &&
+          renderer.outputColorSpace === 'srgb'
+        if (
+          !renderDraw ||
+          !canvasIsOpaque() ||
+          !gl ||
+          THREE.NoBlending === undefined ||
+          THREE.NormalBlending === undefined
+        ) {
+          api.render(f, absolute, fps)
+          return undefined
+        }
+        let qualifying = true
+        let draws = 0
+        renderer.renderBufferDirect = function (...args) {
+          const material = args[3]
+          qualifying &&=
+            material.transparent === false &&
+            material.opacity === 1 &&
+            !material.transmission &&
+            !material.alphaToCoverage &&
+            (material.blending === THREE.NoBlending || material.blending === THREE.NormalBlending)
+          renderDraw.apply(this, args)
+          qualifying &&= !gl.isEnabled(gl.BLEND)
+          draws++
+        }
+        try {
+          api.render(f, absolute, fps)
+        } finally {
+          renderer.renderBufferDirect = renderDraw
+        }
+        if (!draws || !qualifying || !canvasIsOpaque()) return undefined
+        const width = gl.drawingBufferWidth
+        const height = gl.drawingBufferHeight
+        if (!width || !height || width !== canvas.width || height !== canvas.height) return undefined
+        const refuse = (reason: string): never => {
+          throw Object.assign(new Error('E_EXPOSURE_LAYER_ORDER: ' + reason), { code: 'E_EXPOSURE_LAYER_ORDER' })
+        }
+        const receipt: ThreeOpaqueExposureFrame = {
+          canvas,
+          width,
+          height,
+          readRgba8() {
+            ensureLive()
+            if (
+              exposureFrame !== receipt ||
+              !canvasIsOpaque() ||
+              gl.drawingBufferWidth !== width ||
+              gl.drawingBufferHeight !== height ||
+              gl.getParameter(gl.READ_FRAMEBUFFER_BINDING) !== null ||
+              gl.getParameter(gl.PIXEL_PACK_BUFFER_BINDING) !== null ||
+              gl.getParameter(gl.PACK_ROW_LENGTH) !== 0 ||
+              (width * 4) % Number(gl.getParameter(gl.PACK_ALIGNMENT)) !== 0 ||
+              gl.getParameter(gl.PACK_SKIP_PIXELS) !== 0 ||
+              gl.getParameter(gl.PACK_SKIP_ROWS) !== 0
+            )
+              refuse('opaque Three sample is no longer readable')
+            const rgba = new Uint8Array(width * height * 4)
+            gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, rgba)
+            ensureLive()
+            if (gl.getError() !== gl.NO_ERROR) refuse('opaque Three readback failed')
+            for (let i = 3; i < rgba.length; i += 4) if (rgba[i] !== 255) refuse('opaque Three coverage failed')
+            const stride = width * 4
+            const row = new Uint8Array(stride)
+            for (let y = 0; y < Math.floor(height / 2); y++) {
+              const top = y * stride
+              const bottom = (height - 1 - y) * stride
+              row.set(rgba.subarray(top, top + stride))
+              rgba.copyWithin(top, bottom, bottom + stride)
+              rgba.set(row, bottom)
+            }
+            return rgba
+          }
+        }
+        exposureFrame = receipt
+        return receipt
       },
       dispose() {
         if (disposed) return
