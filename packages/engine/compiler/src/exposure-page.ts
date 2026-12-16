@@ -29,7 +29,7 @@ export function readExposurePage(artifact: object, time?: number): string | unde
     const marker = '/*FG_EXPOSURE_TIME*/'
     if (!source || source.split(marker).length !== 2) throw new Error('E_EXPOSURE_TEMPLATE')
     // HyperFrames 将起止秒量化到整数帧。所有 seek（包括首次 ready）都必须使用同一个精确姿态。
-    return source.replace(marker, 'f = ' + String(time) + ';')
+    return source.replace(marker, 'f = ' + String(time) + '; verifyExposure = true;')
   }
   const value = (artifact as Record<string, unknown>)[EXPOSURE_PAGE_PROP]
   return typeof value === 'string' ? value : undefined

@@ -1,3 +1,4 @@
+import { EXPOSURE_DOM_PAGE_INLINE } from './exposure-dom.ts'
 import type { RenderPlan, ResultRef } from '@framegantry/schema'
 import type { ThreeInstanceConfig } from './adapters/three.ts'
 import type { PixiInstanceConfig } from './adapters/pixi.ts'
@@ -472,11 +473,12 @@ function bootstrap(
     '    reportDrawFailure(o,window.__renderSdk.frame,GRAPHICS_FAILURE);',
     '  }',
     '  if(document.addEventListener) document.addEventListener("webglcontextlost",contextLost,true);',
+    ...(subframe ? ['  var composeExposure = (' + EXPOSURE_DOM_PAGE_INLINE + ')(COMP_W,COMP_H);'] : []),
     '  function drawAt(f) {',
     '    if(GRAPHICS_FAILURE) throw GRAPHICS_FAILURE;',
     // 时间线注册后可能先收到 seek。挂载与资源聚合完成后才允许触碰实例。
     '    if (!window.__renderSdk.ready || !window.__renderSdk.ready.ok) return;',
-    ...(subframe ? ['    /*FG_EXPOSURE_TIME*/'] : []),
+    ...(subframe ? ['    var verifyExposure = false; /*FG_EXPOSURE_TIME*/'] : []),
     '    window.__renderSdk.frame = f;',
     '    DOMAIN_MOUNT.sample(f / FPS);',
     '    var fk = Math.floor(f), paints = [];',
@@ -495,6 +497,11 @@ function bootstrap(
     // 生产者先交位姿；依赖者才能按同一帧读取锁定机位。全部求值成功后才交给渲染适配器。
     '        if (o.threeApi) o.threeApi.lockView(CAMERA_TRACK ? CAMERA_TRACK[fk] : undefined); paints.push(o);',
     '      } catch (err) { drawFailure(o,f,err); } }',
+    ...(subframe
+      ? [
+          '    if(verifyExposure) try { composeExposure(); } catch(err) { console.error("__renderSdk:draw-failed " + JSON.stringify({instance:err.instance || null,frame:f,code:err.code || null,message:String(err.message || err)})); throw err; }'
+        ]
+      : []),
     '    for (var pi = 0; pi < paints.length; pi++) { var o = paints[pi];',
     '      try { if (o.threeApi) o.threeApi.render(f - o.inst.s,f,FPS); if (o.pixiApi) o.pixiApi.render(f - o.inst.s); } catch (err) { drawFailure(o,f,err); }',
     '      if (o.threeApi || o.pixiApi) {',

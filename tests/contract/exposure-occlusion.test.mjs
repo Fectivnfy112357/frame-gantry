@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path'
 import test from 'node:test'
 import { buildHyperframesArgv, compileAssembly, loadTheme, renderArtifact } from '@framegantry/sdk'
 
-test('整景真浏览器先计算每个子帧的遮挡，再在线性空间合成曝光', { timeout: 60000 }, async () => {
+async function renderScene(mode = 'opaque', exposure = true) {
   const root = process.cwd()
   const toolchainRoot = process.env.FRAMEGANTRY_OCCLUSION_TOOLCHAIN ?? root
   mkdirSync('out', { recursive: true })
@@ -17,7 +17,7 @@ test('整景真浏览器先计算每个子帧的遮挡，再在线性空间合�
   )
   manifest.id = 'hud.occlusion-samples'
   manifest.inputs = []
-  manifest.themeTokens.consumes = ['color.surface', 'color.text']
+  manifest.themeTokens.consumes = ['color.surface', 'color.text', 'color.accent', 'color.success', 'color.danger']
   manifest.acceptance.colorDeviation.sampleRegions = []
   writeFileSync(join(componentDir, 'manifest.json'), JSON.stringify(manifest))
   writeFileSync(
@@ -26,12 +26,20 @@ test('整景真浏览器先计算每个子帧的遮挡，再在线性空间合�
       mount(el, { dom }) {
         dom.box({ id: 'screen', x: 32, y: 0, w: 32, h: 64, background: 'color.surface' })
         dom.box({ id: 'late', x: 64, y: 0, w: 32, h: 64, background: 'color.text' })
+        ${
+          mode === 'ordered'
+            ? `dom.box({ id: 'red', x: -3, y: 32, w: 70, h: 32, background: 'color.danger', opacity: 0.5 })
+        dom.box({ id: 'green', x: -1, y: 32, w: 70, h: 32, background: 'color.success', opacity: 0.5 })
+        dom.box({ id: 'blue', x: -2, y: 32, w: 70, h: 32, background: 'color.accent', opacity: 0.5 })`
+            : ''
+        }
+        ${mode === 'unknown' ? `dom.text({ id: 'glyph', text: 'anti-alias', x: 1, y: 5, w: 60, h: 40, color: 'color.text' })` : ''}
       },
       drawAt(ctx) {
         const early = ctx.frameIndex < 1
-        ctx.fill(early ? 'color.text' : 'color.surface')
+        ctx.fill(${mode === 'opaque' ? "early ? 'color.text' : 'color.surface'" : "'color.text'"})
         ctx.dom.get('late').set({ background: early ? 'color.surface' : 'color.text' })
-        ctx.dom.get('screen').set({ opacity: early ? 1 : 0 })
+        ctx.dom.get('screen').set({ opacity: ${mode === 'opaque' ? 'early ? 1 : 0' : '0.5'} })
       }
     }`
   )
@@ -40,6 +48,9 @@ test('整景真浏览器先计算每个子帧的遮挡，再在线性空间合�
   assert.ok(theme)
   theme.semantic['color.surface'] = '#000000'
   theme.semantic['color.text'] = '#ffffff'
+  theme.semantic['color.danger'] = '#ff0000'
+  theme.semantic['color.success'] = '#00ff00'
+  theme.semantic['color.accent'] = '#0000ff'
   const scene = {
     assemblyVersion: 'qpa/1.1.0',
     composition: { id: 'exposure-occlusion', width: 96, height: 64, durationFrames: 3, fps: 24, seed: 1 },
@@ -51,7 +62,7 @@ test('整景真浏览器先计算每个子帧的遮挡，再在线性空间合�
   const { artifact, plan } = await compileAssembly(scene, {
     root: project,
     outDir,
-    subframe: true,
+    subframe: exposure,
     themeId,
     theme,
     toolchainRoot
@@ -72,11 +83,11 @@ test('整景真浏览器先计算每个子帧的遮挡，再在线性空间合�
       envDrift: false
     }),
     segments: [{ index: 0, start: 1, end: 1, frames: 1 }],
-    exposure: { samples: 2, shutter: 1, authorized: true, shot: { start: 0, end: 3 } }
+    ...(exposure ? { exposure: { samples: 2, shutter: 1, authorized: true, shot: { start: 0, end: 3 } } } : {})
   })
   assert.equal(render.first.exitCode, 0)
   assert.equal(render.finalFrames.count, 1)
-  assert.deepEqual(render.exposure?.plans[0]?.times, [0.75, 1.25])
+  if (exposure) assert.deepEqual(render.exposure?.plans[0]?.times, [0.75, 1.25])
   assert.equal(render.first.renderEnv.rasterBackend, 'chrome-gpu')
   const png = join(render.finalFrames.dir, 'frame_000001.png')
   const raw = spawnSync(
@@ -87,7 +98,11 @@ test('整景真浏览器先计算每个子帧的遮挡，再在线性空间合�
   assert.ifError(raw.error)
   assert.equal(raw.status, 0, raw.stderr.toString())
   assert.equal(raw.stdout.length, 96 * 64 * 4)
-  const pixel = (x) => Array.from(raw.stdout.subarray((32 * 96 + x) * 4, (32 * 96 + x) * 4 + 4))
+  return (x, y = 32) => Array.from(raw.stdout.subarray((y * 96 + x) * 4, (y * 96 + x) * 4 + 4))
+}
+
+test('整景真浏览器先计算每个子帧的遮挡，再在线性空间合成曝光', { timeout: 60000 }, async () => {
+  const pixel = await renderScene()
   // The outer witnesses are each white in just one sample. It must not pass when
   // either sample is missing, both samples are snapped to one frame, or output is blank.
   assert.deepEqual(pixel(16), [188, 188, 188, 255], 'first sample witness')
@@ -95,4 +110,24 @@ test('整景真浏览器先计算每个子帧的遮挡，再在线性空间合�
   // At the center: (black over white), then (transparent over black). The
   // independently averaged layers would leave 0.25 linear light (137 in sRGB).
   assert.deepEqual(pixel(48), [0, 0, 0, 255], 'occlusion must happen before averaging')
+})
+
+test('曝光先以线性光合成半透明纯色矩形，并保持遮挡次序和画幅裁边', { timeout: 60000 }, async () => {
+  const pixel = await renderScene('ordered')
+  assert.deepEqual(pixel(16, 16), [255, 255, 255, 255], 'unpainted white witness')
+  assert.deepEqual(pixel(48, 16), [188, 188, 188, 255], '50% black over white, at both samples')
+  // White → red → green → blue with equal opacity gives (.25,.375,.625) linear.
+  // This sample also touches the frame boundary: all three rectangles begin offscreen.
+  assert.deepEqual(pixel(0, 48), [137, 165, 207, 255])
+  // Outside the additional rectangles, the original half-black/white pair is unchanged.
+  assert.deepEqual(pixel(63, 16), [188, 188, 188, 255])
+})
+
+test('曝光拒绝未经证明的文字覆盖，普通截图仍沿用原有绘制', { timeout: 60000 }, async () => {
+  await assert.rejects(
+    renderScene('unknown'),
+    (e) => e.code === 'E_EXPOSURE_LINEAR_COMPOSITION' && e.cause.instance === 'shapes'
+  )
+  const pixel = await renderScene('unknown', false)
+  assert.deepEqual(pixel(48, 48), [127, 127, 127, 255], 'ordinary browser painting is intentionally unchanged')
 })

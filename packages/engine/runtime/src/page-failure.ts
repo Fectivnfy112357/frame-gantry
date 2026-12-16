@@ -11,7 +11,14 @@ export function assertPageReady(log: string, logPath: string) {
       // 长消息可能被宿主截断，保留原文，不能将失败解释成已就绪。
       cause = payload
     }
-    const code = match[1] === 'mount' ? 'E_COMPONENT_MOUNT' : match[1] === 'draw' ? 'E_COMPONENT_DRAW' : 'E_PAGE_READY'
+    const code =
+      match[1] === 'draw' && cause?.code === 'E_EXPOSURE_LINEAR_COMPOSITION'
+        ? cause.code
+        : match[1] === 'mount'
+          ? 'E_COMPONENT_MOUNT'
+          : match[1] === 'draw'
+            ? 'E_COMPONENT_DRAW'
+            : 'E_PAGE_READY'
     throw Object.assign(new Error(code + ': ' + payload + ' (' + logPath + ')', { cause }), { code, logPath })
   }
 }
