@@ -64,7 +64,7 @@ function binary64Units(value: number): bigint {
   return bits >> 63n ? -units : units
 }
 
-function roundContactSeconds(numerator: bigint, denominator: bigint): number {
+function roundBinary64Ratio(numerator: bigint, denominator: bigint): number {
   if (numerator === 0n) return 0
   const negative = numerator < 0n !== denominator < 0n
   let n = numerator < 0n ? -numerator : numerator
@@ -88,14 +88,31 @@ function crossingSeconds(a: MotionPoint, b: MotionPoint, level: number, fps: num
   const height = binary64Units(a.position[1])
   const rise = binary64Units(b.position[1]) - height
   const numerator = frame * rise + (binary64Units(b.frame) - frame) * (binary64Units(level) - height)
-  return roundContactSeconds(numerator, rise * binary64Units(fps))
+  return roundBinary64Ratio(numerator, rise * binary64Units(fps))
 }
 
-function segmentVelocity(a: Vec3, b: Vec3, span: number, scale: number): Vec3 {
-  const velocity = a.map((value, i) => {
-    const end = b[i]!
-    const delta = end * scale - value * scale
-    return Number.isFinite(delta) ? delta / span : (end * 0.5 - value * 0.5) / (span * 0.5)
+function segmentVelocity(a: MotionPoint, b: MotionPoint, fps: number): Vec3 {
+  const frameSpan = b.frame - a.frame
+  const minNormal = 2 ** -1022
+  const velocity = a.position.map((start, i) => {
+    const end = b.position[i]!
+    if (end === start) return 0
+    const weightedDelta = (end - start) * fps
+    const result = weightedDelta / frameSpan
+    if (
+      Number.isFinite(frameSpan) &&
+      Number.isFinite(weightedDelta) &&
+      Number.isFinite(result) &&
+      Math.abs(weightedDelta) >= minNormal &&
+      Math.abs(result) >= minNormal
+    )
+      return result
+    // Avoid overflow or early underflow in the numerator and frame span.
+    // The units in Δposition × fps / Δframe leave one 2^-1074 factor.
+    return roundBinary64Ratio(
+      (binary64Units(end) - binary64Units(start)) * binary64Units(fps),
+      (binary64Units(b.frame) - binary64Units(a.frame)) << 1074n
+    )
   }) as Vec3
   if (!velocity.every(Number.isFinite)) throw new Error('E_TRAJECTORY_TIME: state is not representable')
   return velocity
@@ -200,15 +217,17 @@ export function waterTrack(
       throw new Error('E_TRAJECTORY_TIME: adjacent keys lose precision')
     const { scale, span } = secondsSegment(start, end)
     const fraction = (seconds * scale - start * scale) / span
-    const velocity = segmentVelocity(a.position, b.position, span, scale)
+    const velocity = segmentVelocity(a, b, fps)
     const position =
       seconds === start ? ([...a.position] as Vec3) : interpolateMotionPoint(a.position, b.position, fraction)
     if (!position.every(Number.isFinite)) throw new Error('E_TRAJECTORY_TIME: state is not representable')
     return { position, velocity }
   }
   function contactVelocity(right: number): Vec3 {
-    const { span, scale } = secondsSegment(secondsAtKeys[right - 1]!, secondsAtKeys[right]!)
-    return segmentVelocity(points[right - 1]!.position, points[right]!.position, span, scale)
+    // The event clock must still distinguish both endpoints, but its
+    // rounded endpoint seconds do not define the source derivative.
+    secondsSegment(secondsAtKeys[right - 1]!, secondsAtKeys[right]!)
+    return segmentVelocity(points[right - 1]!, points[right]!, fps)
   }
   function relativeVelocity(position: Vec3, subjectVelocity: Vec3): Vec3 {
     if (!motion) return [...subjectVelocity]

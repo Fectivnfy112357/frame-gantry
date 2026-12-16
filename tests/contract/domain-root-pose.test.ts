@@ -263,3 +263,46 @@ test('轨迹、进入、离开和初始接触共享有限的同段速度', () =>
   )
   assert.throws(() => track(1e308, -1e308, 4), /E_TRAJECTORY_TIME: state is not representable/)
 })
+
+test('接触速度和秒轨迹导数不随源帧起点平移', () => {
+  const fps = 3
+  for (const start of [0, 2 ** 52, 2 ** 52 + 1]) {
+    const track = waterTrack(
+      'actor',
+      'hand',
+      'water',
+      [
+        { frame: start, position: [0, 1, 0] },
+        { frame: start + 1, position: [3, -1, 0] }
+      ],
+      0,
+      fps
+    )
+    const [enter] = track.eventsIn(start / fps, (start + 2) / fps)
+    assert.deepEqual(enter?.relativeVelocity, [9, -6, 0])
+    assert.deepEqual(track.trajectoryAt(start / fps).velocity, [9, -6, 0])
+  }
+})
+
+test('速度分式不会因中间乘积溢出或下溢而失真', () => {
+  for (const [frame, y, fps, velocity] of [
+    [2, 5e307, 4, 1e308],
+    [Number.MIN_VALUE, Number.MIN_VALUE, Number.MIN_VALUE, Number.MIN_VALUE]
+  ] as const) {
+    const track = waterTrack(
+      'actor',
+      'hand',
+      'water',
+      [
+        { frame: -frame, position: [0, y, 0] },
+        { frame, position: [0, -y, 0] }
+      ],
+      0,
+      fps
+    )
+    const [enter] = track.eventsIn(0, 1)
+    assert.equal(enter?.seconds, 0)
+    assert.deepEqual(enter?.relativeVelocity, [0, -velocity, 0])
+    assert.deepEqual(track.trajectoryAt(0).velocity, [0, -velocity, 0])
+  }
+})
