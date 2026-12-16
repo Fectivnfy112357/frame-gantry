@@ -72,6 +72,10 @@ export function muxArgs(i: MuxInput, audioEndSample?: number): string[] {
   if (i.lutCube) args.push('-vf', 'lut3d=' + i.lutCube)
   args.push(...encoderArgs(i.encodeSpec, i.fps))
   args.push(...audioArgs(i.encodeSpec, i.audio !== null, audioEndSample))
+  // MP4 edit durations use the movie clock; a millisecond clock can round
+  // away part of an otherwise exact AAC endpoint. Keep the video track clock.
+  if (audioEndSample !== undefined && i.audio && i.encodeSpec.streamLayout === 'video+audio')
+    args.push('-movie_timescale', String(OUTPUT_SAMPLE_RATE))
   if (i.forceKeyframeAtStart) args.push('-force_key_frames', '0')
   args.push(i.outFile)
   return args

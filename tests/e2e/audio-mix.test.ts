@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { resolve, join } from 'node:path'
 import { PNG } from 'pngjs'
-import { mixFilterGraph, postprocess } from '@framegantry/postprocess'
+import { mixFilterGraph, mux, postprocess } from '@framegantry/postprocess'
 
 test('E2E-MIX-01 解码成片验证双轨起止、响度处理和尾部时长', async () => {
   mkdirSync('out/e2e', { recursive: true })
@@ -212,5 +212,61 @@ test('成片音轨以视频帧数封尾，而非较短或较长的混音区间',
     assert.ok(peak(24000) > 1000, 'the original tone is not silenced')
     if (mixDurationSeconds < 1.25) assert.equal(peak(48000), 0, 'missing tail is filled with silence')
     else assert.ok(peak(48000) > 1000, 'long mix audibly continues through the retained tail')
+  }
+})
+
+test('一帧 MP4 保留精确 AAC 样本终点及独立的视频时间基', async () => {
+  mkdirSync('out/e2e', { recursive: true })
+  const dir = mkdtempSync(resolve('out/e2e/mux-short-clock-'))
+  writeFileSync(join(dir, 'frame_000001.png'), PNG.sync.write(new PNG({ width: 64, height: 36, fill: true })))
+  const src = join(dir, 'tone.wav')
+  execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=0.1:sample_rate=44100', src])
+  for (const [fps, samples, videoRate] of [
+    [24, 2000, '24/1'],
+    [30, 1600, '30/1'],
+    [29.97, 1602, '2997/100'],
+    [60, 800, '60/1'],
+    [23.976, 2002, '2997/125']
+  ] as const) {
+    const outFile = join(dir, 'frame-' + fps + '.mp4')
+    await mux({
+      framesDir: dir,
+      fps,
+      audio: src,
+      outFile,
+      encodeSpec: {
+        codec: 'h264',
+        pix_fmt: 'yuv420p',
+        colorPrimaries: 'bt709',
+        colorTransfer: 'bt709',
+        colorMatrix: 'bt709',
+        streamLayout: 'video+audio'
+      }
+    })
+    const rows = JSON.parse(
+      execFileSync(
+        'ffprobe',
+        [
+          '-v',
+          'error',
+          '-show_entries',
+          'stream=codec_type,nb_frames,start_pts,duration_ts,r_frame_rate,time_base',
+          '-of',
+          'json',
+          outFile
+        ],
+        { encoding: 'utf8' }
+      )
+    ).streams
+    const video = rows.find(({ codec_type }: { codec_type: string }) => codec_type === 'video')
+    const audio = rows.find(({ codec_type }: { codec_type: string }) => codec_type === 'audio')
+    assert.equal(Number(video.nb_frames), 1)
+    assert.equal(video.r_frame_rate, videoRate)
+    const [fpsNumerator, fpsDenominator] = videoRate.split('/').map(BigInt) as [bigint, bigint]
+    const [tickNumerator, tickDenominator] = video.time_base.split('/').map(BigInt) as [bigint, bigint]
+    assert.equal(BigInt(video.duration_ts) * tickNumerator * fpsNumerator, tickDenominator * fpsDenominator)
+    assert.equal(audio.time_base, '1/48000')
+    assert.equal(audio.start_pts, 0)
+    assert.equal(audio.duration_ts, samples, 'exact audio duration at ' + fps + ' fps')
   }
 })
