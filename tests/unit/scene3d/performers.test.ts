@@ -414,3 +414,24 @@ test('解析手轨迹跨越真实片尾时不提前发布入水，延长片段�
     assert.ok(long.contacts[0]!.object.position.distanceTo(new T.Vector3(...event.worldPoint)) < 1e-10)
   }
 })
+
+test('静止水域按实际尺寸接纳跳水事件，不夹取域外落点', () => {
+  const { x, z } = { x: 4, z: 0 }
+  const offCenter = {
+    ...dive,
+    launch: [x, 2, z] as [number, number, number],
+    velocity: [0, 2, 0] as [number, number, number]
+  }
+  const cast = { ...spec, level: 0, dives: [offCenter] }
+  const outside = performers(cast, [4, 8])
+  const inside = performers(cast, [12, 8])
+  assert.equal(outside.impacts.length, 0)
+  assert.deepEqual(
+    outside.waveSources.flatMap((s) => s.contacts),
+    []
+  )
+  assert.equal(inside.impacts.length, 1)
+  assert.ok(inside.impacts[0]!.worldPoint[0] >= 3)
+  const atEdge = performers(cast, [2 * Math.abs(inside.impacts[0]!.worldPoint[0]), 8])
+  assert.deepEqual(atEdge.impacts, inside.impacts)
+})

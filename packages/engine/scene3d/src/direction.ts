@@ -190,8 +190,16 @@ export function createDirection(T: any, k: any, resolve?: (key: string) => unkno
       o.domain.add(
         {
           identity: { instancePath: o.instancePath, objectId: 'cast', resultName: 'contacts' },
-          inputVersion: JSON.stringify({ castSpec, surface, seed, fps, durationFrames, level: s.water?.level ?? 0 }),
-          cache: { seed, units: 'm', stepSeconds: 1 / fps, assets: [], solverVersion: 'performers-v1' },
+          inputVersion: JSON.stringify({
+            castSpec,
+            surface,
+            seed,
+            fps,
+            durationFrames,
+            level: s.water?.level ?? 0,
+            waterSize: s.water?.size
+          }),
+          cache: { seed, units: 'm', stepSeconds: 1 / fps, assets: [], solverVersion: 'performers-v2' },
           dependencies: [],
           control: [],
           window: {
@@ -201,19 +209,22 @@ export function createDirection(T: any, k: any, resolve?: (key: string) => unkno
           execution: {
             level: 'L0',
             prepare: () => {
-              cast = k.performers({
-                ...castSpec,
-                instancePath: o.instancePath,
-                seed,
-                clock: initialClock,
-                surface,
-                level: s.water?.level ?? 0,
-                skin: skins[1],
-                skins,
-                hair: finish('cloth', 'muted'),
-                outfits: ['muted', 'danger', 'text', 'warning', 'muted'].map((name) => finish('cloth', name)),
-                trim: finish('cloth', 'text')
-              })
+              cast = k.performers(
+                {
+                  ...castSpec,
+                  instancePath: o.instancePath,
+                  seed,
+                  clock: initialClock,
+                  surface,
+                  level: s.water?.level ?? 0,
+                  skin: skins[1],
+                  skins,
+                  hair: finish('cloth', 'muted'),
+                  outfits: ['muted', 'danger', 'text', 'warning', 'muted'].map((name) => finish('cloth', name)),
+                  trim: finish('cloth', 'text')
+                },
+                s.water?.size
+              )
               for (const contact of cast!.contacts) targets.declare(contact.id, contact)
               targets.seal()
               return cast!.waveSources.flatMap((group) => group.contacts)

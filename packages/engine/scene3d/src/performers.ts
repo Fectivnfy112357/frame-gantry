@@ -1,3 +1,4 @@
+import { centeredWaterFootprint } from './environment/water-footprint.ts'
 import { createDomainClock, localSecondsOf, rngStream, type DomainClock } from '@framegantry/det'
 import type { Vec3 } from './model-doc.ts'
 import { compareDomainContacts, waterContactProvenance, waterTrack, type WakeSample } from './motion.ts'
@@ -294,8 +295,10 @@ export function createPerformers(
   T: any,
   kit: { crowd: (actors: GroundActor[]) => { root: any; setTime: (seconds: number) => void } }
 ) {
-  function performers(spec: Cast) {
+  function performers(spec: Cast, waterSize?: readonly [number, number]) {
     const { level, surface, outfits, hair, skin, trim, seed } = spec
+    const footprint = waterSize ? centeredWaterFootprint(waterSize) : undefined
+    const inWater = (p: Vec3) => !footprint || footprint.contains(p[0], p[2])
     const initialClock = createDomainClock(spec.clock)
     const { fps, validFrames: durationFrames } = initialClock
     if (!(
@@ -431,10 +434,19 @@ export function createPerformers(
         level,
         fps
       )
-      const source = path.contactSource(spec.instancePath)
-      const trackWakes = path.wake(fps * WAKE_INTERVAL_SECONDS, 0.25)
+      const unboundedSource = path.contactSource(spec.instancePath)
+      const entries = path.entries.filter((contact) => inWater(contact.worldPoint))
+      const trackWakes = path.wake(fps * WAKE_INTERVAL_SECONDS, 0.25).filter((wake) => inWater(wake.worldPoint))
+      const accepted = [...new Set([...entries, ...trackWakes.map((wake) => wake.contact)])]
+      const source = footprint
+        ? waterContactProvenance(
+            JSON.stringify([unboundedSource.version, waterSize]),
+            accepted,
+            accepted.find((contact) => unboundedSource.isInitialOverlap(contact))
+          ).contactSource(spec.instancePath)
+        : unboundedSource
       wakes.push(...trackWakes)
-      waveSources.push({ contacts: path.entries, wakes: trackWakes, source })
+      waveSources.push({ contacts: entries, wakes: trackWakes, source })
       // 划水速率用米/秒：路径长度 ÷ 局部秒，不按帧数换算
       const speed = Math.hypot(to[0] - from[0], to[2] - from[2]) / secondsOf(durationFrames - 1)
       samples.push((f, seconds) => {
@@ -547,9 +559,19 @@ export function createPerformers(
         worldNormal,
         relativeVelocity
       })
-      const trackInput = JSON.stringify(['dive-hand-v1', id, surface, launch, velocity, takeoffSeconds, level, scale])
+      const trackInput = JSON.stringify([
+        'dive-hand-v1',
+        id,
+        surface,
+        launch,
+        velocity,
+        takeoffSeconds,
+        level,
+        scale,
+        waterSize
+      ])
       const source = waterContactProvenance(trackInput, [event]).contactSource(spec.instancePath)
-      const contacts = eventSeconds >= 0 && eventSeconds < secondsOf(durationFrames) ? [event] : []
+      const contacts = eventSeconds >= 0 && eventSeconds < secondsOf(durationFrames) && inWater(point) ? [event] : []
       impacts.push(...contacts)
       waveSources.push({ contacts, wakes: [], source })
       samples.push((_, seconds) => {

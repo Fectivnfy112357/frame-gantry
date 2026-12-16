@@ -3,6 +3,7 @@ export const WATER_VERT = `
 uniform float uPhase;
 #ifdef FG_CONTACTS
 uniform highp sampler2D uContacts;
+uniform vec2 uWaterHalfSize;
 #endif
 #ifdef FG_IMPACTS
 uniform vec4 uImpacts[FG_IMPACTS];
@@ -41,8 +42,11 @@ void main(){
 #endif
 #ifdef FG_CONTACTS
   vec3 wp0=(modelMatrix*vec4(p,1.0)).xyz;
+  mat4 waterLocal=inverse(modelMatrix);
   for(int i=0;i<textureSize(uContacts,0).x;++i){
     vec4 e=texelFetch(uContacts,ivec2(i,0),0);
+    vec2 contactXZ=(waterLocal*vec4(e.xyz,1.0)).xz;
+    if(any(greaterThan(abs(contactXZ),uWaterHalfSize)))continue;
     float immersion=wp0.y-e.y;
     if(e.w==0.0 || immersion<0.0 || immersion>=0.5)continue;
     vec2 delta=wp0.xz-e.xz;

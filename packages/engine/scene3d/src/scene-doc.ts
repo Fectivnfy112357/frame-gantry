@@ -1,3 +1,4 @@
+import { centeredWaterFootprint } from './environment/water-footprint.ts'
 import { createDomainClock, localSecondsOf, progressOf, type DomainClock } from '@framegantry/det'
 import { WATER_VERT, WATER_FRAG } from './water.ts'
 import type { DomainContact } from '@framegantry/schema'
@@ -783,6 +784,7 @@ export function createSceneDoc(opts: SceneBuildOptions): {
   function buildWater(w: WaterSpec, { waveSources, interactionGroup, clock }: SceneBuildInput): BuiltScene['water'] {
     if (!clock) fail('E_SCENE_FPS', '/clock', 'water phase needs the project clock')
     const fps = createDomainClock(clock).fps
+    const footprint = centeredWaterFootprint(w.size)
     if (
       waveSources &&
       (!Array.isArray(waveSources) ||
@@ -805,7 +807,7 @@ export function createSceneDoc(opts: SceneBuildOptions): {
     )
       fail('E_SCENE_SHAPE', '/waveSources', 'expected version-bound contact and wake lists')
     const ledger = waterEventLedger()
-    const entries = (waveSources ?? [])
+    const candidates = (waveSources ?? [])
       .flatMap(({ contacts, wakes, source }) => {
         const impacts = contacts.flatMap((contact) => {
           const { initial, duplicate, scope } = ledger.admit(source, contact)
@@ -829,10 +831,7 @@ export function createSceneDoc(opts: SceneBuildOptions): {
         return [...impacts, ...emissions]
       })
       .sort(compareWaterEmissions)
-    // 仅对同时存活的波源分配 uniform，整片时长不增加 GPU 槽位。
-    let first = 0,
-      peak = 0
-    for (const [i, e] of entries.entries()) {
+    for (const e of candidates) {
       if (
         !e?.contact?.surfaceId ||
         !e.contact.subjectId ||
@@ -843,9 +842,15 @@ export function createSceneDoc(opts: SceneBuildOptions): {
         !Number.isFinite(e.seconds) ||
         ![...e.worldPoint, ...e.relativeVelocity].every(Number.isFinite) ||
         e.worldPoint[1] !== w.level ||
-        e.contact.surfaceId !== entries[0]!.contact.surfaceId
+        e.contact.surfaceId !== candidates[0]!.contact.surfaceId
       )
         fail('E_SCENE_SHAPE', '/waveSources', 'invalid wave source')
+    }
+    const entries = candidates.filter(({ worldPoint }) => footprint.contains(worldPoint[0], worldPoint[2]))
+    // Only live, in-water emissions occupy bounded shader slots.
+    let first = 0,
+      peak = 0
+    for (const [i, e] of entries.entries()) {
       while (e.seconds - entries[first]!.seconds > 4) first++
       peak = Math.max(peak, i - first + 1)
     }
@@ -891,6 +896,7 @@ export function createSceneDoc(opts: SceneBuildOptions): {
       uPhase: { value: 0 },
       uAmp: { value: w.amplitude ?? 0.25 },
       uWaveLength: { value: w.wavelength ?? 6 },
+      uWaterHalfSize: { value: new THREE.Vector2(footprint.halfWidth, footprint.halfDepth) },
       uColor: { value: tokenColor(opts, w.color, '/water/color') },
       uSun: { value: new THREE.Vector3(0, 1, 0) },
       uSunColor: { value: new THREE.Color('#ffffff') }
