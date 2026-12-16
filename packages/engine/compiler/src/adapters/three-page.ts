@@ -255,7 +255,7 @@ export interface ThreeOpaqueExposureFrame {
   canvas: HTMLCanvasElement
   width: number
   height: number
-  readRgba8(): Uint8Array
+  readRgba8(storage?: Uint8Array): Uint8Array
 }
 
 export interface ThreeAdapterApi {
@@ -1253,7 +1253,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
           canvas,
           width,
           height,
-          readRgba8() {
+          readRgba8(storage) {
             ensureLive()
             if (
               exposureFrame !== receipt ||
@@ -1268,7 +1268,9 @@ export function installThreeRuntime(win: ThreeHostWindow): {
               gl.getParameter(gl.PACK_SKIP_ROWS) !== 0
             )
               refuse('opaque Three sample is no longer readable')
-            const rgba = new Uint8Array(width * height * 4)
+            const bytes = width * height * 4
+            if (storage && storage.byteLength < bytes) refuse('opaque Three readback buffer is too small')
+            const rgba = storage?.subarray(0, bytes) ?? new Uint8Array(bytes)
             gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, rgba)
             ensureLive()
             if (gl.getError() !== gl.NO_ERROR) refuse('opaque Three readback failed')

@@ -29,6 +29,7 @@ async function renderScene(mode = 'opaque', exposure = true) {
   manifest.acceptance.colorDeviation.sampleRegions = []
   writeFileSync(join(componentDir, 'manifest.json'), JSON.stringify(manifest))
   const subtitleMode = mode.startsWith('subtitle-')
+  const multiMode = mode.startsWith('gpu-multiple')
   const gpuMode = mode.startsWith('gpu-') || subtitleMode
   const glyphMode = mode.startsWith('glyph') || mode === 'gpu-mixed'
   const font = glyphMode ? readFileSync('tests/fixtures/fonts/typography-regular.ttf') : null
@@ -36,6 +37,7 @@ async function renderScene(mode = 'opaque', exposure = true) {
     join(componentDir, 'src/index.ts'),
     `export default {
       mount(el, { dom, authoring }) {
+        ${multiMode ? "dom.box({id:'moving', x:40, y:1, w:6, h:4, background:'color.text', opacity:0.5}); return" : ''}
         dom.box({ id: 'screen', x: 32, y: 0, w: 32, h: 64, background: '${gpuMode ? 'color.muted' : 'color.surface'}' })
         dom.box({ id: 'late', x: 64, y: 0, w: 32, h: 64, background: 'color.text' })
         ${
@@ -76,6 +78,7 @@ async function renderScene(mode = 'opaque', exposure = true) {
       },
       drawAt(ctx) {
         const early = ctx.frameIndex < 1
+        ${multiMode ? "ctx.dom.get('moving').set({x:early?40:48}); return" : ''}
         ctx.fill(${mode === 'opaque' ? "early ? 'color.text' : 'color.surface'" : "'color.text'"})
         ctx.dom.get('late').set({ background: early ? 'color.surface' : 'color.text' })
         ctx.dom.get('screen').set({ opacity: ${mode === 'opaque' ? 'early ? 1 : 0' : '0.5'} })
@@ -83,6 +86,29 @@ async function renderScene(mode = 'opaque', exposure = true) {
       }
     }`
   )
+  if (multiMode) {
+    for (const [name, rgb] of [
+      ['a', '0xff0000'],
+      ['b', '0x0000ff']
+    ]) {
+      const orbit = join(toolchainRoot, 'components/shots/orbit')
+      const component = join(project, 'components/shots/exposure-view-' + name)
+      mkdirSync(join(component, 'src'), { recursive: true })
+      const model = JSON.parse(readFileSync(join(orbit, 'manifest.json'), 'utf8'))
+      model.id = 'shot.exposure-view-' + name
+      writeFileSync(join(component, 'manifest.json'), JSON.stringify(model))
+      const source = readFileSync(join(orbit, 'src/index.ts'), 'utf8')
+      const needle = "light('ambient')"
+      assert.ok(source.includes(needle))
+      let changed = source.replace(needle, needle + '; scene.background=new three.Color(' + rgb + ')')
+      if (mode === 'gpu-multiple-blend' && name === 'b')
+        changed = changed.replace(
+          'body.castShadow = true',
+          'body.material.transparent=true; body.material.opacity=.5; body.castShadow=true'
+        )
+      writeFileSync(join(component, 'src/index.ts'), changed)
+    }
+  }
   if (mode === 'gpu-blend') {
     const orbit = join(toolchainRoot, 'components/shots/orbit')
     const blend = join(project, 'components/shots/exposure-blend')
@@ -184,7 +210,7 @@ async function renderScene(mode = 'opaque', exposure = true) {
       ...(subtitleMode && mode !== 'subtitle-base'
         ? [{ path: 'caption', stage: 'dom', component: { id: 'hud.exposure-captions', version: manifest.version } }]
         : []),
-      ...(gpuMode
+      ...(gpuMode && !multiMode
         ? [
             {
               path: 'gpu',
@@ -196,16 +222,15 @@ async function renderScene(mode = 'opaque', exposure = true) {
             }
           ]
         : []),
-      ...(mode === 'gpu-multiple'
-        ? [
-            {
-              path: 'another-gpu',
-              stage: 'three',
-              component: { id: 'shot.orbit', version: '1.0.0' }
-            }
-          ]
+      ...(multiMode
+        ? (mode === 'gpu-multiple-swap' ? ['b', 'a'] : ['a', 'b']).map((name) => ({
+            path: 'viewport-' + name,
+            stage: 'three',
+            rect: { x: name === 'a' ? 0 : 36, y: 0, w: 60, h: 64 },
+            component: { id: 'shot.exposure-view-' + name, version: '1.0.0' }
+          }))
         : []),
-      ...(!gpuMode || mode === 'gpu-mixed'
+      ...(!gpuMode || mode === 'gpu-mixed' || multiMode
         ? [
             {
               path: 'shapes',
@@ -265,9 +290,12 @@ async function renderScene(mode = 'opaque', exposure = true) {
       if (subtitleMode && !records.length) return 1
       assert.ok(records.length)
       assert.ok(
-        records.every((r) => r.instance === 'gpu' && r.draws === r.renders),
+        records.every(
+          (r) => (multiMode ? /^viewport-[ab]$/.test(r.instance) : r.instance === 'gpu') && r.draws === r.renders
+        ),
         'each sample seek renders once, not twice'
       )
+      if (multiMode) assert.deepEqual([...new Set(records.map((r) => r.instance))].sort(), ['viewport-a', 'viewport-b'])
       return records[0].frame
     })
     assert.deepEqual(
@@ -421,11 +449,11 @@ test('真实不透明 Three 样本可与界面矩形和字形按线性光合成'
   assert.notDeepEqual(mixed(2, 9), ordinary(2, 9), 'the computed mixed pixel is not the normal nonlinear screenshot')
 })
 
-test('混合材质、未知 CSS 画布布局与多 GPU 画布明确拒绝曝光', { timeout: 60000 }, async () => {
+test('混合材质、未知 CSS 画布布局与多视口中的不透明性失败都会拒绝曝光', { timeout: 60000 }, async () => {
   for (const [mode, expected] of [
     ['gpu-blend', /no current opaque Three receipt/],
     ['gpu-layout', /unsupported transform/],
-    ['gpu-multiple', /only one qualified opaque Three canvas/]
+    ['gpu-multiple-blend', /no current opaque Three receipt/]
   ]) {
     await assert.rejects(
       renderScene(mode),
@@ -456,4 +484,33 @@ test('显示参考字幕的颜色不继承已实际作用的场景 LUT', { timeo
   assert.deepEqual(output(68, 35), [255, 0, 0, 255], 'an uncovered scene pixel really passes the scene LUT')
   assert.deepEqual(output(2, 9), [0, 0, 255, 255], 'subtitle ink bypasses the scene LUT')
   assert.deepEqual(output(48, 35), [0, 255, 0, 255], 'the output-time subtitle maintains display color')
+})
+
+test('两个真实不透明 Three 视口保留裁剪与交换顺序，移动半透明前景按各子帧合成', { timeout: 120000 }, async () => {
+  const exposed = await renderScene('gpu-multiple')
+  const swap = await renderScene('gpu-multiple-swap')
+  const ordinary = await renderScene('gpu-multiple', false)
+  const pixelA = exposed(8, 2)
+  const pixelB = exposed(85, 2)
+  assert.ok(pixelA[0] > 100 && pixelA[2] < 10, 'visible red Three surface left of clip')
+  assert.ok(pixelB[2] > 100 && pixelB[0] < 10, 'visible blue Three surface right of clip')
+  for (const x of [8, 85]) assert.deepEqual(swap(x, 2), exposed(x, 2), 'only overlap is order-dependent')
+  assert.deepEqual(exposed(41, 8), pixelB, 'later browser stacking order wins on overlap')
+  assert.deepEqual(swap(41, 8), pixelA, 'reversed declarations reverse actual overlap color')
+  assert.deepEqual(ordinary(41, 8), pixelB, 'ordinary browser capture keeps the same stacking')
+  const mixQuarterWhite = (base) =>
+    base.slice(0, 3).map((byte) => {
+      const encoded = byte / 255
+      const linear = encoded <= 0.04045 ? encoded / 12.92 : ((encoded + 0.055) / 1.055) ** 2.4
+      const blended = 0.25 + 0.75 * linear
+      return Math.round(255 * (blended <= 0.0031308 ? 12.92 * blended : 1.055 * blended ** (1 / 2.4) - 0.055))
+    })
+  for (const x of [42, 50]) {
+    const expected = mixQuarterWhite(pixelB)
+    const actual = exposed(x, 2)
+    for (let j = 0; j < 3; j++)
+      assert.ok(Math.abs(actual[j] - expected[j]) <= 1, 'half-opacity paint occurs in only one shutter sample')
+    assert.equal(actual[3], 255)
+  }
+  assert.notDeepEqual(exposed(42, 2), ordinary(42, 2), 'regular integer-only paint does not leak into shutter result')
 })

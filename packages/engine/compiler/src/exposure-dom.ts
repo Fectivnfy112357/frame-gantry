@@ -291,10 +291,10 @@ function exposureDomComposer(
     if (rect.x0 >= rect.x1 || rect.y0 >= rect.y1) refuse(element, 'opaque Three canvas has no exposed area')
     paints.push({ ...rect, rgb: [], a: 1, gpu: { receipt, left, top } })
   }
-  function readThree({ receipt }: GpuPaint): Uint8Array {
+  function readThree({ receipt }: GpuPaint, storage?: Uint8Array): Uint8Array {
     try {
       // Mandatory: the adapter checks freshness, device/readback state and all alpha bytes.
-      const rgba = receipt.readRgba8()
+      const rgba = receipt.readRgba8(storage)
       if (!(rgba instanceof Uint8Array) || rgba.byteLength !== receipt.width * receipt.height * 4)
         refuse(receipt.canvas, 'opaque Three readback has the wrong shape')
       return rgba
@@ -312,7 +312,7 @@ function exposureDomComposer(
     element: Element,
     css: CSSStyleDeclaration,
     clip?: Rect,
-    receipt?: ThreeOpaqueExposureFrame
+    receipts: ReadonlyMap<Element, ThreeOpaqueExposureFrame> = new Map()
   ) {
     if (css.display === 'none') return
     if (css.visibility === 'hidden' && hiddenSubtree(element)) return
@@ -324,7 +324,8 @@ function exposureDomComposer(
     for (const leaf of children) {
       const style = getComputedStyle(leaf)
       if (style.display === 'none') continue
-      if (receipt && leaf === receipt.canvas) {
+      const receipt = receipts.get(leaf)
+      if (receipt) {
         if (leaf.tagName !== 'CANVAS' || children[0] !== leaf)
           refuse(leaf, 'opaque Three canvas is not the direct first paint of its instance')
         threePaint(paints, leaf as HTMLCanvasElement, style, receipt, clip)
@@ -362,7 +363,12 @@ function exposureDomComposer(
     }
     overlayHidden.clear()
   }
-  function compose(receipt?: ThreeOpaqueExposureFrame, overlay = false) {
+  function compose(frames: readonly ThreeOpaqueExposureFrame[] = [], overlay = false) {
+    const receipts = new Map<Element, ThreeOpaqueExposureFrame>()
+    for (const frame of frames) {
+      if (receipts.has(frame.canvas)) refuse(frame.canvas, 'duplicate opaque Three receipt for a single canvas')
+      receipts.set(frame.canvas, frame)
+    }
     fillOverrides = undefined
     if (devicePixelRatio !== 1) refuse(stage, 'viewport pixel scale does not match the paint grid')
     const box = stage.getBoundingClientRect()
@@ -408,7 +414,7 @@ function exposureDomComposer(
     elements.sort((a, b) => a.z - b.z)
     for (const { element, style } of elements) {
       if (!element.classList.contains('__box')) {
-        paintLayer(paints, element, style, undefined, receipt)
+        paintLayer(paints, element, style, undefined, receipts)
         continue
       }
       if (style.display === 'none') continue
@@ -426,10 +432,11 @@ function exposureDomComposer(
       if (instanceStyle.zIndex !== 'auto') refuse(instance, 'unknown stacking inside layout wrapper')
       const clip = bounds(element)
       addPaint(paints, element, style)
-      paintLayer(paints, instance, instanceStyle, clip, receipt)
+      paintLayer(paints, instance, instanceStyle, clip, receipts)
     }
-    if (receipt && paints.filter((paint) => paint.gpu).length !== 1)
-      refuse(receipt.canvas, 'opaque Three receipt does not have an owned visible canvas')
+    const owned = new Set(paints.flatMap(({ gpu }) => (gpu ? [gpu.receipt] : [])))
+    for (const frame of frames)
+      if (!owned.has(frame)) refuse(frame.canvas, 'opaque Three receipt does not have an owned visible canvas')
     if (!overlay && !paints.some((paint) => paint.a < 1 || paint.mask || paint.gpu)) {
       if (canvas) canvas.style.setProperty('display', 'none', 'important')
       return
@@ -453,16 +460,58 @@ function exposureDomComposer(
     const row = new Float64Array(width * 3)
     const alpha = overlay ? new Float64Array(width) : undefined
     const image = context.createImageData(width, 1)
-    const prepared = paints.map((p) => ({
-      ...p,
-      rgb: p.rgb.map((value) => decode(value / 255) * p.a),
-      rgba: p.gpu ? readThree(p.gpu) : undefined
-    }))
-    const decodeByte = receipt ? Float64Array.from({ length: 256 }, (_, i) => decode(i / 255)) : undefined
+    const decodeByte = frames.length ? Float64Array.from({ length: 256 }, (_, i) => decode(i / 255)) : undefined
+    const multiple = frames.length > 1
+    // At a pixel, the last opaque GPU paint erases everything before it. These planes
+    // let us read every canvas once while retaining only one color/owner per output pixel.
+    let gpuColors: Uint8Array | undefined
+    let gpuOwners: Uint32Array | undefined
+    let storage: Uint8Array | undefined
+    if (multiple) {
+      const pixels = width * height
+      const bytes = frames.reduce((largest, frame) => Math.max(largest, frame.width * frame.height * 4), 0)
+      if (!Number.isSafeInteger(pixels * 4) || !Number.isSafeInteger(bytes) || paints.length > 0xffffffff)
+        refuse(stage, 'opaque viewport readback has an unrepresentable size')
+      try {
+        gpuColors = new Uint8Array(pixels * 3)
+        gpuOwners = new Uint32Array(pixels)
+        storage = new Uint8Array(bytes)
+      } catch {
+        refuse(stage, 'opaque viewport readback allocation failed')
+      }
+    }
+    const prepared = paints.map<Paint & { rgba?: Uint8Array }>((p, index) => {
+      const premultiplied = p.rgb.map((value) => decode(value / 255) * p.a)
+      if (!p.gpu) return { ...p, rgb: premultiplied }
+      const rgba = readThree(p.gpu, storage)
+      if (!gpuColors || !gpuOwners) return { ...p, rgb: premultiplied, rgba }
+      const gpu = p.gpu
+      for (let y = p.y0; y < p.y1; y++) {
+        const source = ((y - gpu.top) * gpu.receipt.width - gpu.left) * 4
+        for (let x = p.x0; x < p.x1; x++) {
+          const pixel = y * width + x
+          const from = source + x * 4
+          gpuOwners[pixel] = index + 1
+          gpuColors[pixel * 3] = rgba[from]!
+          gpuColors[pixel * 3 + 1] = rgba[from + 1]!
+          gpuColors[pixel * 3 + 2] = rgba[from + 2]!
+        }
+      }
+      return { ...p, rgb: premultiplied }
+    })
     for (let y = 0; y < height; y++) {
       row.fill(0)
       alpha?.fill(0)
-      for (const p of prepared) {
+      if (gpuColors && gpuOwners)
+        for (let x = 0; x < width; x++) {
+          const pixel = y * width + x
+          if (!gpuOwners[pixel]) continue
+          row[x * 3] = decodeByte![gpuColors[pixel * 3]!]!
+          row[x * 3 + 1] = decodeByte![gpuColors[pixel * 3 + 1]!]!
+          row[x * 3 + 2] = decodeByte![gpuColors[pixel * 3 + 2]!]!
+        }
+      for (let index = 0; index < prepared.length; index++) {
+        const p = prepared[index]!
         if (y < p.y0 || y >= p.y1) continue
         if (p.gpu && p.rgba) {
           const offset = ((y - p.gpu.top) * p.gpu.receipt.width - p.gpu.left) * 4
@@ -475,8 +524,10 @@ function exposureDomComposer(
           }
           continue
         }
+        if (p.gpu) continue
         const coverage = coverageRow(p, y)
         for (let x = p.x0; x < p.x1; x++) {
+          if ((gpuOwners?.[y * width + x] ?? 0) > index + 1) continue
           const area = coverage ? coverage[(x - p.x0) * 4 + 3]! / 255 : 1
           const remain = 1 - area * p.a
           if (alpha) alpha[x] = area * p.a + remain * alpha[x]!
@@ -510,14 +561,14 @@ function exposureDomComposer(
       }
   }
 
-  const render = (receipt?: ThreeOpaqueExposureFrame, overlay = false) => {
+  const render = (frames?: readonly ThreeOpaqueExposureFrame[], overlay = false) => {
     // HyperFrames hides its composition root while loading; qualification is
     // for the visible capture, without changing the capture host's visibility.
     const previous = root.style.getPropertyValue('visibility')
     const priority = root.style.getPropertyPriority('visibility')
     root.style.setProperty('visibility', 'visible', 'important')
     try {
-      compose(receipt, overlay)
+      compose(frames, overlay)
     } finally {
       if (previous) root.style.setProperty('visibility', previous, priority)
       else root.style.removeProperty('visibility')

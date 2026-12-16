@@ -543,15 +543,15 @@ function bootstrap(
     '      } catch (err) { drawFailure(o,f,err); } }',
     ...(subframe
       ? [
-          '    var receipt;',
+          '    var receipts=[];',
           '    function unsupportedExposure(reason) { return Object.assign(new Error("E_EXPOSURE_LINEAR_COMPOSITION: "+reason),{code:"E_EXPOSURE_LINEAR_COMPOSITION"}); }',
-          '    if(verifyExposure) { var graphics=paints.filter(function(o){return o.threeApi||o.pixiApi;}); if(graphics.length>1 || graphics[0] && graphics[0].pixiApi) drawFailure(graphics[0],f,unsupportedExposure("only one qualified opaque Three canvas is supported")); }'
+          '    if(verifyExposure) { var pixi=paints.find(function(o){return o.pixiApi;}); if(pixi) drawFailure(pixi,f,unsupportedExposure("Pixi canvas is not supported by opaque Three exposure")); }'
         ]
       : []),
     '    for (var pi = 0; pi < paints.length; pi++) { var o = paints[pi];',
     ...(subframe
       ? [
-          '      try { if(o.threeApi && verifyExposure) { receipt=o.threeApi.renderOpaqueExposure(f-o.inst.s,f,FPS); if(!receipt || receipt.canvas!==o.threeApi.renderer.domElement) throw unsupportedExposure("no current opaque Three receipt"); } else { if(o.threeApi) o.threeApi.render(f-o.inst.s,f,FPS); if(o.pixiApi) o.pixiApi.render(f-o.inst.s); } } catch(err) { drawFailure(o,f,err); }'
+          '      try { if(o.threeApi && verifyExposure) { var receipt=o.threeApi.renderOpaqueExposure(f-o.inst.s,f,FPS); if(!receipt || receipt.canvas!==o.threeApi.renderer.domElement) throw unsupportedExposure("no current opaque Three receipt"); receipts.push(receipt); } else { if(o.threeApi) o.threeApi.render(f-o.inst.s,f,FPS); if(o.pixiApi) o.pixiApi.render(f-o.inst.s); } } catch(err) { drawFailure(o,f,err); }'
         ]
       : [
           '      try { if (o.threeApi) o.threeApi.render(f - o.inst.s,f,FPS); if (o.pixiApi) o.pixiApi.render(f - o.inst.s); } catch (err) { drawFailure(o,f,err); }'
@@ -570,7 +570,7 @@ function bootstrap(
     '    }',
     ...(subframe
       ? [
-          '    if(verifyExposure) try { composeExposure(receipt,' +
+          '    if(verifyExposure) try { composeExposure(receipts,' +
             String(exposureOverlay) +
             '); } catch(err) { console.error("__renderSdk:draw-failed " + JSON.stringify({instance:err.instance || null,frame:f,code:err.code || null,message:String(err.message || err)})); throw err; }'
         ]
