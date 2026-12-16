@@ -1,5 +1,5 @@
 // 游戏组件②：粒子场 + 确定性模拟（ctx.primitives）。
-// 粒子位置 = 初速*帧号 + 重力项，模拟结果由 simulateToFrame 从初态重放 —— 不保留跨帧累加器（DET-008）。
+// 粒子位置 = 初速*帧号 + 重力项，彗星在挂载期准备有限的模拟快照 —— 不保留绘制次序游标（DET-008）。
 //
 // 像素面走引擎的受控纹理源（能力名 pixi.texture-source）：画布/纹理/精灵都由适配器持有，
 // 组件只把一帧 rgba 缓冲交给 ctx.pixi.texture().commit()。本文件不建任何画布、
@@ -29,6 +29,18 @@ function disc(img, R, cx, cy, r, rgba) {
       if (dx * dx + dy * dy <= rr) R.setPixel(img, x, y, rgba)
     }
   }
+}
+
+// This recurrence moves strictly right and never upwards. Once its rounded
+// origin reaches either far edge, later frames cannot contribute a pixel.
+function prepareComet(width, height, frames) {
+  let state = { x: width / 2, y: height / 2, vx: 3, vy: 0 }
+  const snapshots = []
+  for (let frame = 0; frame < frames && Math.round(state.x) < width && Math.round(state.y) < height; frame++) {
+    snapshots.push(Object.freeze(state))
+    state = { x: state.x + state.vx, y: state.y + state.vy, vx: state.vx, vy: state.vy + 0.2 }
+  }
+  return Object.freeze(snapshots)
 }
 
 export default {
@@ -68,11 +80,7 @@ export default {
         jitter: 6,
         seed: opts.instanceSeed
       },
-      // 确定性模拟：一个绕行的"彗星"，用 simulateToFrame 从初态重放
-      simInitial: { x: w / 2, y: h / 2, vx: 3, vy: 0 }
-    }
-    st.simStep = function (s) {
-      return { x: s.x + s.vx, y: s.y + s.vy, vx: s.vx, vy: s.vy + 0.2 }
+      cometFrames: prepareComet(w, h, opts.clock.validFrames)
     }
     dom.tree({
       children: [
@@ -110,8 +118,8 @@ function paint(st, p, clock) {
     // 透明度在调色板内合成：往底色混，不引入 alpha 通道之外的第二套颜色
     disc(img, R, s.x, s.y, 1 + s.life * 2, mix(st.surface, st.accent, life))
   }
-  {
-    const comet = p.simulateToFrame(st.simInitial, Math.floor(frame), 1, st.simStep)
+  const comet = st.cometFrames[Math.max(0, Math.floor(frame))]
+  if (comet) {
     const cx = Math.round(comet.x)
     const cy = Math.round(comet.y)
     for (let y = cy; y < cy + 6; y++) {

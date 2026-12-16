@@ -330,3 +330,60 @@ test('精灵镜头只在挂载准备输入，乱序跳帧仍写出同一像素',
     )
   })
 })
+test('彗星退出可见区前逐帧等于全量重放，正序反序和冷定位均不重放', async () => {
+  const mod = await loadComponent('../../../components/shots/particle-storm/src/index.ts')
+  withHostDocument(() => {
+    const { ctx, commits } = harness()
+    const el = {}
+    const width = 64
+    const height = 36
+    let drawSteps = 0
+    const primitives = {
+      ...game,
+      particlesAtPhase: () => [],
+      simulateToFrame(...args: Parameters<typeof game.simulateToFrame>) {
+        drawSteps++
+        return game.simulateToFrame(...args)
+      }
+    }
+    const clock = (localFrame: number) => ({
+      fps: 24,
+      projectSeconds: (7 + localFrame) / 24,
+      instanceStartFrame: 7,
+      localFrame,
+      validFrames: 120
+    })
+    mod.mount(el, {
+      pixi: ctx.pixi,
+      raster: RASTER,
+      dom: ctx.dom,
+      slots: {},
+      rect: null,
+      composition: { width, height },
+      instanceSeed: 4,
+      clock: clock(0),
+      primitives
+    })
+    const referencePixels = (n: number) => {
+      let x = width / 2
+      let y = height / 2
+      let vy = 0
+      for (let i = 0; i < n; i++) {
+        x += 3
+        y += vy
+        vy += 0.2
+      }
+      const result = []
+      for (let py = Math.round(y); py < Math.min(height, Math.round(y) + 6); py++)
+        for (let px = Math.round(x); px < Math.min(width, Math.round(x) + 6); px++) result.push(py * width + px)
+      return result
+    }
+    for (const frame of [11, 0, 1, 2.5, 5, 10, 80, 3, 2.5, 11]) {
+      mod.drawAt({ el, clock: clock(frame), primitives })
+      const data = new Uint32Array(new Uint8Array(commits.at(-1)!.data).buffer)
+      const visible = Array.from(data).flatMap((pixel, index) => (pixel === data[0] ? [] : [index]))
+      assert.deepEqual(visible, referencePixels(Math.floor(frame)), 'frame ' + frame)
+    }
+    assert.equal(drawSteps, 0, 'draw must not replay simulation from the beginning')
+  })
+})

@@ -263,8 +263,7 @@ test('UT 组件 drawAt 走共享时钟与共用预算', async () => {
       jitter: 0,
       seed: 1
     },
-    simInitial: { x: 0, y: 0, vx: 0, vy: 0 },
-    simStep: () => ({ x: 0, y: 0, vx: 0, vy: 0 })
+    cometFrames: []
   }
   storm.drawAt({
     el: { __storm: st },
