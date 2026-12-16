@@ -41,6 +41,16 @@ test('UT-EXPOSURE-LINEAR-02 预乘在线性光里做：暗部半透明像素不�
 test('曝光累加逐张释放中间采样；逐时刻合成结果不被分层平均替代', async () => {
   const outDir = mkdtempSync('out/exposure-footprint-')
   const times: number[] = []
+  // Independent scalar oracle in linear light: each instant has a black background
+  // or opaque black foreground. Averaging opacity and background first leaks light.
+  const overBlack = (alpha: number, background: number) => (1 - alpha) * background
+  const instants = [
+    { alpha: 1, background: 1 },
+    { alpha: 0, background: 0 }
+  ]
+  const composed = instants.map(({ alpha, background }) => overBlack(alpha, background))
+  assert.deepEqual(composed, [0, 0])
+  assert.equal(overBlack(0.5, 0.5), 0.25)
   try {
     const result = await captureExposureFrameSequence({
       fps: 30,
@@ -56,9 +66,10 @@ test('曝光累加逐张释放中间采样；逐时刻合成结果不被分层�
       async renderSample(time, path) {
         assert.deepEqual(readdirSync(dirname(path)), [], 'previous sample is no longer needed')
         times.push(time)
-        // Pixel one alternates between opaque red and transparent blue; pixel two is
-        // already composed (a black foreground hides the white layer at its only bright instant).
-        encodeRgba(path, 2, 1, new Uint8Array(time < 4 ? [255, 0, 0, 255, 0, 0, 0, 255] : [0, 0, 255, 0, 0, 0, 0, 255]))
+        // Pixel one checks transparent color, pixel two carries the independently composed scene.
+        const black = composed[time < 4 ? 0 : 1]! * 255
+        const foreground = time < 4 ? [255, 0, 0, 255] : [0, 0, 255, 0]
+        encodeRgba(path, 2, 1, new Uint8Array([...foreground, black, black, black, 255]))
       }
     })
     assert.deepEqual(times, [3.875, 4.125])

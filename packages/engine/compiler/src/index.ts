@@ -651,7 +651,6 @@ export async function compilePlan(
   // 层组作用域需要**真实分层产物**：整片页只有一个合成面，按它调色只能是全片。
   // 这里为每个实际用到的层产出自己的合成页（共用脚本/资产，只差「显示哪一层」），
   // 并把这批页的字节身份绑到产物上。未声明层组时一个文件都不多产。
-  const exposureLayers = new Map<string, string>()
   if (gradeChain.layers.length > 0) {
     const used = new Set<CaptureLayerId>(['backdrop'])
     for (const h of hostInstances) if (h.hostLayer) used.add(h.hostLayer)
@@ -748,7 +747,6 @@ export async function compilePlan(
             }
           : { ...hostInput, layerFilter: id }
       const page = renderHostHtml({ ...layerInput, captureSubdir: true })
-      if (opts.subframe) exposureLayers.set(id, renderHostHtml({ ...layerInput, subframe: true, captureSubdir: true }))
       mkdirSync(join(workDir, 'capture-pages'), { recursive: true })
       const file = join(workDir, 'capture-pages/index.layer-' + id + '.html')
       writeFileSync(file, page)
@@ -771,7 +769,7 @@ export async function compilePlan(
     mkdirSync(join(workDir, 'capture-pages'), { recursive: true })
     const exposureFile = join(workDir, 'capture-pages/index.exposure.html')
     writeFileSync(exposureFile, renderHostHtml({ ...hostInput, subframe: true, captureSubdir: true }))
-    attachExposurePage(artifact, exposureFile, exposureLayers)
+    attachExposurePage(artifact, exposureFile)
   }
 
   return artifact

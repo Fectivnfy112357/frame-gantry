@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { resolve, join } from 'node:path'
 import test from 'node:test'
@@ -165,7 +165,7 @@ test('CT-LAYER-CLI-03 装配入口读取随包字体并给出调色后帧目录'
   assert.deepEqual(pixel(join(payload.framesDir, 'frame_000001.png'), 160), [189, 56, 248])
   assert.deepEqual(pixel(join(payload.framesDir, 'frame_000001.png'), 10), [15, 23, 42])
 })
-test('CT-LAYER-CLI-02 内部曝光按真实分数帧采两次，再分层调色', { skip: !chrome }, async () => {
+test('CT-LAYER-CLI-02 已申请的分层调色与快门曝光不能在不保持遮挡次序时一起运行', async () => {
   const { dir, doc } = sample(true)
   const outDir = join(dir, 'blur')
   const root = process.cwd()
@@ -177,35 +177,28 @@ test('CT-LAYER-CLI-02 内部曝光按真实分数帧采两次，再分层调色'
     themeId: doc.theme.base,
     subframe: true
   })
+  const framesDir = join(outDir, 'runtime-only-frames')
   const argv = buildHyperframesArgv({
-    compositionFile: artifact.entry,
-    outDir: join(outDir, 'frames'),
+    // Intentionally mismatched: a regression must stop short of launching a browser.
+    compositionFile: join(outDir, 'not-the-bound-composition.html'),
+    outDir: framesDir,
     fps: 24,
     compositionWidth: 320,
     compositionHeight: 180,
     workers: 1,
     envDrift: false
   })
-  const result = await renderArtifact(artifact, plan, {
-    root,
-    outDir,
-    workers: 1,
-    envDrift: false,
-    argv,
-    exposure: { samples: 2, shutter: 1, authorized: true, shot: { start: 0, end: 3 } }
-  })
-  const ref = { dir: join(result.exposure!.dir, 'layers/dom') }
-  const png = PNG.sync.read(readFileSync(join(ref.dir, 'frame_000001.png')))
-  const alpha = (x: number) => png.data[(10 * png.width + x) * 4 + 3]
-  assert.deepEqual([alpha(2), alpha(10), alpha(20), alpha(50), alpha(60)], [0, 128, 255, 128, 0], dir)
-  assert.deepEqual(pixel(join(outDir, 'frames/composited/frame_000001.png'), 160), [189, 56, 248])
-  const background = { dir: join(result.exposure!.dir, 'layers/backdrop') }
-  assert.deepEqual(pixel(join(background.dir, 'frame_000002.png'), 200), [56, 189, 248])
-  assert.deepEqual(pixel(join(background.dir, 'frame_000003.png'), 200), [226, 232, 240])
-  const logs = readdirSync(resolve(ref.dir, '../..')).filter((f) => f.endsWith('.log'))
-  assert.equal(logs.length, 4 * 2 * 2)
-  for (let frame = 1; frame <= 4; frame++) {
-    const suffix = 'frame_00000' + frame + '.png'
-    assert.deepEqual(pixel(join(outDir, 'frames', suffix), 10 + 40 * (frame - 1)), [15, 23, 42])
-  }
+  await assert.rejects(
+    renderArtifact(artifact, plan, {
+      root,
+      outDir,
+      framesDir,
+      workers: 1,
+      envDrift: false,
+      argv,
+      exposure: { samples: 2, shutter: 1, authorized: true, shot: { start: 0, end: 3 } }
+    }),
+    /^Error: E_EXPOSURE_LAYER_ORDER:.*compose.*before.*averaging/
+  )
+  assert.equal(existsSync(framesDir), false, 'reject this unsupported combination before capture')
 })

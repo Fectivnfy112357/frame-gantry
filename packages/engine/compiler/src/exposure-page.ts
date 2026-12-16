@@ -9,15 +9,11 @@
  * 不是对外契约。没有声明（`subframe` 关）时一个文件都不多产。
  */
 import { readFileSync } from 'node:fs'
-const templates = new WeakMap<object, ReadonlyMap<string, string>>()
+const templates = new WeakMap<object, string>()
 const EXPOSURE_PAGE_PROP = 'exposurePage'
 
-export function attachExposurePage(
-  artifact: object,
-  file: string,
-  layers: ReadonlyMap<string, string> = new Map()
-): void {
-  templates.set(artifact, new Map([...layers, ['', readFileSync(file, 'utf8')]]))
+export function attachExposurePage(artifact: object, file: string): void {
+  templates.set(artifact, readFileSync(file, 'utf8'))
   Object.defineProperty(artifact, EXPOSURE_PAGE_PROP, {
     value: file,
     enumerable: false,
@@ -26,10 +22,10 @@ export function attachExposurePage(
   })
 }
 
-export function readExposurePage(artifact: object, time?: number, layer = ''): string | undefined {
+export function readExposurePage(artifact: object, time?: number): string | undefined {
   if (time !== undefined) {
     if (!Number.isFinite(time) || time < 0) throw new Error('E_EXPOSURE_FRAME')
-    const source = templates.get(artifact)?.get(layer)
+    const source = templates.get(artifact)
     const marker = '/*FG_EXPOSURE_TIME*/'
     if (!source || source.split(marker).length !== 2) throw new Error('E_EXPOSURE_TEMPLATE')
     // HyperFrames 将起止秒量化到整数帧。所有 seek（包括首次 ready）都必须使用同一个精确姿态。

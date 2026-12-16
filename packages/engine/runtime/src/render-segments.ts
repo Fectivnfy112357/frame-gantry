@@ -82,7 +82,7 @@ export interface SegmentRenderOptions {
    * 曝光采样：给了才跑（缺省 = 一次都不跑）。子帧页由编译器产出
    * （`index.exposure.html`，绑在产物上，不序列化）。
    *
-   * 约束：只支持整段/单段（分段渲染下采样窗口与段边界会互相牵连，这里不猜）；
+   * 约束：只支持整段/单段和已合成的页面（不接受先平均各层、再叠回的捕获）；
    * 采样数与快门由调用方给（本包不造默认值），未授权时计划解算直接拒绝。
    */
   exposure?: {
@@ -710,6 +710,11 @@ async function renderArtifactInner(
 
   if (opts.exposure && (opts.segments?.length ?? 0) > 1)
     throw new Error('E_EXPOSURE_SEGMENTED: exposure sampling is not defined for segmented renders; render one segment')
+  if (opts.exposure && layerPlan)
+    throw new Error(
+      'E_EXPOSURE_LAYER_ORDER: cannot compose separately graded layers at each exposure instant before averaging; ' +
+        'use the composed page without layer-specific grading, or render the graded layers without exposure'
+    )
   const framesDir = opts.framesDir ?? join(opts.outDir, 'frames')
   mkdirSync(framesDir, { recursive: true })
 
@@ -768,63 +773,59 @@ async function renderArtifactInner(
   let exposureOutcome: ExposureSequenceResult | null = null
   if (opts.exposure && exposurePage && first.killed === null && first.exitCode === 0) {
     const base = mkdtempSync(join(opts.outDir, 'exposure-'))
-    for (const layer of layerPlan?.layers ?? [undefined]) {
-      const result = await captureExposureFrameSequence({
-        fps: plan.fps,
-        width: plan.compositionWidth,
-        height: plan.compositionHeight,
-        frames: Math.max(0, singleEnd - singleStart + 1),
-        firstFrame: singleStart,
-        shutter: opts.exposure.shutter,
-        shot: opts.exposure.shot,
-        hardCuts: plan.cuts.filter((c) => c.kind === 'hard').map((c) => c.frame),
-        samples: opts.exposure.samples,
-        authorized: opts.exposure.authorized,
-        outDir: layer ? layerDirOf(base, layer) : base,
-        renderSample: async (time, outPath) => {
-          // 每次采样建自己的临时目录，跑完只删它（不按固定名字删别人的产物）。
-          const dir = mkdtempSync(join(opts.outDir, 'exposure-sample-'))
-          const sampleFile = join(dirname(exposurePage), basename(dir) + '.html')
-          let owned = false
-          try {
-            const html = readExposurePage(artifact, time, layer)
-            if (!html) throw new Error('E_EXPOSURE_PAGE_UNBOUND')
-            writeFileSync(sampleFile, html, { flag: 'wx' })
-            owned = true
-            const sampleArgv = buildHyperframesArgv({
-              compositionFile: sampleFile,
-              outDir: dir,
-              fps: plan.fps,
-              compositionWidth: plan.compositionWidth,
-              compositionHeight: plan.compositionHeight,
-              workers: opts.workers,
-              envDrift: opts.envDrift,
-              range: { startFrame: 0, endFrame: 0 }
-            })
-            // 每次采样自己的日志（不复用固定名字：并发/重试时两份日志会互相覆盖，事后无法归因），
-            // 失败也走 finally 清掉这次采样的目录，成功才交给累加。
-            const logPath = join(base, basename(dir) + '.log')
-            assertCaptureArgv(artifact, sampleArgv, [sampleFile])
-            const captured = await capturePass(artifact, plan, opts, {
-              argv: sampleArgv,
-              framesDir: dir,
-              logPath,
-              layer,
-              startFrame: 0,
-              endFrame: 0
-            })
-            if (captured.killed !== null || captured.exitCode !== 0 || captured.frames.count !== 1)
-              throw new Error('E_EXPOSURE_CAPTURE: ' + logPath)
-            copyFileSync(join(dir, 'frame_000001.png'), outPath)
-          } finally {
-            if (owned) rmSync(sampleFile, { force: true })
-            rmSync(dir, { recursive: true, force: true })
-          }
+    const result = await captureExposureFrameSequence({
+      fps: plan.fps,
+      width: plan.compositionWidth,
+      height: plan.compositionHeight,
+      frames: Math.max(0, singleEnd - singleStart + 1),
+      firstFrame: singleStart,
+      shutter: opts.exposure.shutter,
+      shot: opts.exposure.shot,
+      hardCuts: plan.cuts.filter((c) => c.kind === 'hard').map((c) => c.frame),
+      samples: opts.exposure.samples,
+      authorized: opts.exposure.authorized,
+      outDir: base,
+      renderSample: async (time, outPath) => {
+        // 每次采样建自己的临时目录，跑完只删它（不按固定名字删别人的产物）。
+        const dir = mkdtempSync(join(opts.outDir, 'exposure-sample-'))
+        const sampleFile = join(dirname(exposurePage), basename(dir) + '.html')
+        let owned = false
+        try {
+          const html = readExposurePage(artifact, time)
+          if (!html) throw new Error('E_EXPOSURE_PAGE_UNBOUND')
+          writeFileSync(sampleFile, html, { flag: 'wx' })
+          owned = true
+          const sampleArgv = buildHyperframesArgv({
+            compositionFile: sampleFile,
+            outDir: dir,
+            fps: plan.fps,
+            compositionWidth: plan.compositionWidth,
+            compositionHeight: plan.compositionHeight,
+            workers: opts.workers,
+            envDrift: opts.envDrift,
+            range: { startFrame: 0, endFrame: 0 }
+          })
+          // 每次采样自己的日志（不复用固定名字：并发/重试时两份日志会互相覆盖，事后无法归因），
+          // 失败也走 finally 清掉这次采样的目录，成功才交给累加。
+          const logPath = join(base, basename(dir) + '.log')
+          assertCaptureArgv(artifact, sampleArgv, [sampleFile])
+          const captured = await capturePass(artifact, plan, opts, {
+            argv: sampleArgv,
+            framesDir: dir,
+            logPath,
+            startFrame: 0,
+            endFrame: 0
+          })
+          if (captured.killed !== null || captured.exitCode !== 0 || captured.frames.count !== 1)
+            throw new Error('E_EXPOSURE_CAPTURE: ' + logPath)
+          copyFileSync(join(dir, 'frame_000001.png'), outPath)
+        } finally {
+          if (owned) rmSync(sampleFile, { force: true })
+          rmSync(dir, { recursive: true, force: true })
         }
-      })
-      if (layerPlan && layer) assertCapturedLayerAlpha(layerPlan, base, layer, singleStart, result.frames)
-      exposureOutcome = { ...result, dir: base }
-    }
+      }
+    })
+    exposureOutcome = result
   }
   const segmentOutcomes: SegmentRunOutcome[] = [
     {
@@ -848,7 +849,7 @@ async function renderArtifactInner(
 
   // 曝光采样的产物**选入**本段：下游（编码/交付/报告）读 segments[].dir 拿到的就是累加后的帧；
   // first（捕获记录、凭据、日志）仍是普通捕获那一次，不被改写——两者不能混成一份。
-  if (exposureOutcome && !layerPlan && segmentOutcomes[0]) {
+  if (exposureOutcome && segmentOutcomes[0]) {
     segmentOutcomes[0].dir = exposureOutcome.dir
     segmentOutcomes[0].frames = exposureOutcome.frames
   }
