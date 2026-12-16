@@ -725,6 +725,20 @@ test('地形绘制顶点以同一 Float32 场的最小最大值归一化', () =>
     const colors = built.terrain.mesh.geometry.attributes.color
     const low = new THREE_CORE.Color(TOKENS['color.surface'])
     assert.deepEqual([colors.getX(lowest), colors.getY(lowest), colors.getZ(lowest)], low.toArray().map(Math.fround))
+    if (heightScale === 8e-46) {
+      const upper = y.indexOf(Math.fround(heightScale))
+      const ix = upper % 9
+      const iz = Math.floor(upper / 9)
+      const adjacent = [ix > 0 && upper - 1, ix < 8 && upper + 1, iz > 0 && upper - 9, iz < 8 && upper + 9]
+      const steep = adjacent.some((i) => i !== false && y[i] === 0)
+      // At this scale the encoded plane has exactly two levels. Either the
+      // upper vertex is flat or a single vertical step saturates the slope.
+      const upperColor = new THREE_CORE.Color(TOKENS['color.text']).lerp(low, steep ? 0.45 : 0)
+      assert.deepEqual(
+        [colors.getX(upper), colors.getY(upper), colors.getZ(upper)],
+        upperColor.toArray().map(Math.fround)
+      )
+    }
     return y
   }
   const unit = build(2)
@@ -732,6 +746,11 @@ test('地形绘制顶点以同一 Float32 场的最小最大值归一化', () =>
     build(4),
     unit.map((y) => 2 * y),
     'power-of-two scale preserves the normalized terrain shape'
+  )
+  build(8e-46)
+  assert.ok(
+    build(1e-46).every((y) => y === 0),
+    'sub-half-ULP height is flat'
   )
   build(0.1) // The absolute upper endpoint is quantized to Float32, not a second physical range.
 })

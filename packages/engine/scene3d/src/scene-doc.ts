@@ -742,7 +742,10 @@ export function createSceneDoc(opts: SceneBuildOptions): {
     const high = tokenColor(opts, t.colorBand.high, '/terrain/colorBand/high')
     const colors = new Float32Array(pos.count * 3)
     const c = new THREE.Color()
-    // 坡度：与四邻高度差的最大值；陡的地方向 low 色收，平的地方按高度取色
+    // Color bands and relative slope read the Float32 height field. Use its
+    // represented amplitude too; an amplitude below its first half-ULP is flat.
+    const representedHeight = Math.fround(t.heightScale)
+    // 陡的地方向 low 色收，平的地方按高度取色
     for (let iy = 0; iy <= n; iy++) {
       for (let ix = 0; ix <= n; ix++) {
         const i = iy * (n + 1) + ix
@@ -754,9 +757,9 @@ export function createSceneDoc(opts: SceneBuildOptions): {
         const slope = Math.min(
           1,
           (Math.abs(h - ups) + Math.abs(h - downs) + Math.abs(h - lefts) + Math.abs(h - rights)) /
-            (t.heightScale * 0.5 || 1)
+            (representedHeight * 0.5 || 1)
         )
-        const level = h / (t.heightScale || 1)
+        const level = h / (representedHeight || 1)
         if (level < 0.5) c.copy(low).lerp(mid, level / 0.5)
         else c.copy(mid).lerp(high, (level - 0.5) / 0.5)
         c.lerp(low, slope * 0.45)
