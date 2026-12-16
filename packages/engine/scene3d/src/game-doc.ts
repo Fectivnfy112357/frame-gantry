@@ -573,9 +573,9 @@ export function bakeGame(opts: BakeOptions): BakedTable {
 export function bakeGameWindow(
   opts: BakeOptions,
   window: VehicleWindow
-): { table: BakedTable; checkpoint: VehicleWindowCheckpoint } {
+): { table: BakedTable; checkpoint: VehicleWindowCheckpoint; steps: number } {
   const prepared = prepareGame(opts, window)
-  return { table: prepared.table, checkpoint: prepared.checkpoint! }
+  return { table: prepared.table, checkpoint: prepared.checkpoint!, steps: prepared.steps }
 }
 
 function checkpointIdentity(data: unknown): string {
@@ -591,7 +591,7 @@ function adoptedInputPrefix(inputs: readonly GameInput[], nextFrame: number): st
 function prepareGame(
   opts: BakeOptions,
   window?: VehicleWindow
-): { table: BakedTable; checkpoint?: VehicleWindowCheckpoint } {
+): { table: BakedTable; checkpoint?: VehicleWindowCheckpoint; steps: number } {
   const spec = opts.spec
   const v = spec.vehicle
   const clock = createDomainClock(opts.clock)
@@ -734,6 +734,7 @@ function prepareGame(
     return { throttle, brake, steer, nitro: boost }
   }
 
+  let steps = 0
   function step(f: number): void {
     const ai = spec.ai ? aiControl() : { throttle: 0, brake: 0, steer: 0, nitro: 0 }
     // 显式时间线覆盖 AI：时间线是作者意图，AI 只是填充。
@@ -742,6 +743,7 @@ function prepareGame(
     const steer = inputTimeline.at('steer', f) ?? ai.steer
     const nitroInput = inputTimeline.at('nitro', f) ?? ai.nitro
     state = advanceVehicleMotion(state, { throttle, brake, steer, nitro: nitroInput }, motionModel)
+    steps++
   }
 
   function currentRotation(): Vec3 {
@@ -963,6 +965,7 @@ function prepareGame(
   }
   return {
     table,
+    steps,
     ...(source !== undefined
       ? {
           checkpoint: { source, inputPrefix: adoptedInputPrefix(spec.inputs, to), nextFrame: to, motion: state, chase }

@@ -1,7 +1,14 @@
 import { createDomainClock, timeOf } from '@framegantry/det'
 import type { RootSample } from '@framegantry/schema'
 import type { BuiltScene, NormalizedScene } from '../scene-doc.ts'
-import { bakeGame, estimateTable, type BakeEntityInput, type BakedCamera, type HudValues } from '../game-doc.ts'
+import {
+  bakeGame,
+  bakeGameWindow,
+  estimateTable,
+  type BakeEntityInput,
+  type BakedCamera,
+  type HudValues
+} from '../game-doc.ts'
 
 interface VehicleFrame {
   root: RootSample
@@ -11,6 +18,128 @@ interface VehicleFrame {
   digest: string
   bytes: number
 }
+export interface VehicleCaptureCheckpoint {
+  owner: { instancePath: string; objectId: string }
+  state: ReturnType<typeof bakeGameWindow>['checkpoint']
+}
+
+interface VehicleCapturePreparation {
+  // The renderer supplies a local source range for each owned instance.
+  from: number
+  to: number
+  checkpoint?: VehicleCaptureCheckpoint
+  // Stage in memory. Only the caller, after all host preparation succeeds, can publish this record.
+  stage: (checkpoint: VehicleCaptureCheckpoint, steps: number) => void
+}
+
+/** Private host hook; component inputs cannot select or publish a checkpoint. */
+export function bindVehicleMotion(
+  T: any,
+  captureFor?: (instancePath: string, objectId: string) => VehicleCapturePreparation | undefined
+) {
+  return function (o: any, built: BuiltScene, consume: (frame: VehicleFrame) => void) {
+    const spec = built.gameSpec
+    if (!spec) throw new Error('E_DOMAIN_MOTION_GAME: scene requires game')
+    const clock = createDomainClock(o.clock)
+    const { fps, validFrames, instanceStartFrame } = clock
+    const objectId = spec.vehicle.entity
+    const entities: BakeEntityInput[] = built.entities.map((e) => ({
+      id: e.id,
+      position: e.object.position.toArray(),
+      rotation: [e.object.rotation.x, e.object.rotation.y, e.object.rotation.z],
+      motion: e.physics.motion,
+      collider: e.physics.collider
+    }))
+    const owner = { instancePath: o.instancePath as string, objectId }
+    const capture = captureFor?.(owner.instancePath, owner.objectId)
+    if (
+      capture?.checkpoint &&
+      (capture.checkpoint.owner.instancePath !== owner.instancePath ||
+        capture.checkpoint.owner.objectId !== owner.objectId)
+    )
+      throw new Error('E_DOMAIN_MOTION_CHECKPOINT_OWNER: wrong vehicle instance or object')
+    const from = capture?.from ?? 0
+    const to = capture?.to ?? validFrames
+    if (!Number.isSafeInteger(from) || !Number.isSafeInteger(to) || from < 0 || to <= from || to > validFrames)
+      throw new Error('E_DOMAIN_MOTION_WINDOW: invalid vehicle capture range')
+    const window = {
+      fromSeconds: (instanceStartFrame + from) / fps,
+      toSeconds: (instanceStartFrame + to) / fps
+    }
+    const layout = estimateTable(to - from, entities.length, !!spec.camera)
+    const limit = spec.budget.maxTableFloats
+    const terrain = built.terrain
+    // The bytes identify elevations; XZ extent and grid shape affect sampling those elevations.
+    const terrainVersion = terrain ? JSON.stringify([terrain.digest, terrain.size, terrain.segments]) : undefined
+    o.domain.add(
+      {
+        identity: { instancePath: o.instancePath, objectId, resultName: 'vehicle' },
+        inputVersion: JSON.stringify(
+          [spec, entities, validFrames, ...(capture ? [capture.checkpoint ?? null] : [])],
+          (_field, value: unknown) => (Object.is(value, -0) ? { negativeZero: true } : value)
+        ),
+        cache: {
+          seed: null,
+          units: 'm',
+          stepSeconds: timeOf(1, fps),
+          assets: terrainVersion ? [{ id: 'terrain', digest: terrainVersion }] : [],
+          solverVersion: 'vehicle-v1'
+        },
+        control: [{ objectId, channel: 'root', mode: 'hard', ...window }],
+        dependencies: [],
+        window,
+        execution: {
+          level: 'L2',
+          fps,
+          budgetMs: null,
+          maxTableBytes: layout.bytes,
+          maxBytesPerFrame: layout.bytes / (to - from),
+          bake() {
+            // 显式整帧表不允许关键帧降采样。限制以浮点数计，切镜字节另计入实际存储。
+            if (limit !== undefined && layout.floats > limit)
+              throw new Error('E_DOMAIN_L2_CAPACITY: ' + o.instancePath + '/' + objectId + '/vehicle at prepare')
+            const opts = { clock, spec, entities, ...(terrain ? { heightAt: terrain.heightAt } : {}) }
+            const prepared = capture
+              ? bakeGameWindow(opts, {
+                  from,
+                  to,
+                  ...(terrainVersion ? { terrainVersion } : {}),
+                  ...(capture.checkpoint ? { checkpoint: capture.checkpoint.state } : {})
+                })
+              : undefined
+            const table = prepared?.table ?? bakeGame(opts)
+            if (prepared && capture) capture.stage({ owner, state: prepared.checkpoint }, prepared.steps)
+            return {
+              frames: table.framesStored,
+              bytes: table.bytesStored,
+              read(index: number): VehicleFrame {
+                const frame = index + from
+                const pose = table.poseAt(frame).find((p) => p.id === objectId)!
+                const q = new T.Quaternion().setFromEuler(new T.Euler(...pose.rotation, 'YXZ'))
+                return {
+                  root: {
+                    objectId,
+                    seconds: timeOf(frame, fps),
+                    position: pose.position,
+                    quaternion: q.toArray(),
+                    worldVelocity: table.worldVelocityAt(frame)
+                  },
+                  camera: table.cameraAt(frame),
+                  spin: table.wheelSpinAt(frame),
+                  hud: table.hudAt(frame),
+                  digest: table.digest,
+                  bytes: table.bytesStored
+                }
+              }
+            }
+          }
+        }
+      },
+      consume
+    )
+  }
+}
+
 export const motionOperations = {
   vehicle: {
     component: 'shot.game-race',
@@ -22,80 +151,6 @@ export const motionOperations = {
     phase: 'mount → sample',
     resources: ['requiresThree'],
     level: 'L2',
-    bind: (T: any) =>
-      function (o: any, built: BuiltScene, consume: (frame: VehicleFrame) => void) {
-        const spec = built.gameSpec
-        if (!spec) throw new Error('E_DOMAIN_MOTION_GAME: scene requires game')
-        const clock = createDomainClock(o.clock)
-        const { fps, validFrames, instanceStartFrame } = clock
-        const objectId = spec.vehicle.entity
-        const entities: BakeEntityInput[] = built.entities.map((e) => ({
-          id: e.id,
-          position: e.object.position.toArray(),
-          rotation: [e.object.rotation.x, e.object.rotation.y, e.object.rotation.z],
-          motion: e.physics.motion,
-          collider: e.physics.collider
-        }))
-        const window = { fromSeconds: instanceStartFrame / fps, toSeconds: (instanceStartFrame + validFrames) / fps }
-        const layout = estimateTable(validFrames, entities.length, !!spec.camera)
-        const limit = spec.budget.maxTableFloats
-        const terrain = built.terrain
-        o.domain.add(
-          {
-            identity: { instancePath: o.instancePath, objectId, resultName: 'vehicle' },
-            inputVersion: JSON.stringify([spec, entities, validFrames]),
-            cache: {
-              seed: null,
-              units: 'm',
-              stepSeconds: timeOf(1, fps),
-              // The bytes identify elevations; XZ extent and grid shape also
-              // affect sampling those elevations at the same world point.
-              assets: terrain
-                ? [{ id: 'terrain', digest: JSON.stringify([terrain.digest, terrain.size, terrain.segments]) }]
-                : [],
-              solverVersion: 'vehicle-v1'
-            },
-            control: [{ objectId, channel: 'root', mode: 'hard', ...window }],
-            dependencies: [],
-            window,
-            execution: {
-              level: 'L2',
-              fps,
-              budgetMs: null,
-              maxTableBytes: layout.bytes,
-              maxBytesPerFrame: layout.bytes / validFrames,
-              bake() {
-                // 显式整帧表不允许关键帧降采样。限制以浮点数计，切镜字节另计入实际存储。
-                if (limit !== undefined && layout.floats > limit)
-                  throw new Error('E_DOMAIN_L2_CAPACITY: ' + o.instancePath + '/' + objectId + '/vehicle at prepare')
-                const table = bakeGame({ clock, spec, entities, ...(terrain ? { heightAt: terrain.heightAt } : {}) })
-                return {
-                  frames: table.framesStored,
-                  bytes: table.bytesStored,
-                  read(frame: number): VehicleFrame {
-                    const pose = table.poseAt(frame).find((p) => p.id === objectId)!
-                    const q = new T.Quaternion().setFromEuler(new T.Euler(...pose.rotation, 'YXZ'))
-                    return {
-                      root: {
-                        objectId,
-                        seconds: timeOf(frame, fps),
-                        position: pose.position,
-                        quaternion: q.toArray(),
-                        worldVelocity: table.worldVelocityAt(frame)
-                      },
-                      camera: table.cameraAt(frame),
-                      spin: table.wheelSpinAt(frame),
-                      hud: table.hudAt(frame),
-                      digest: table.digest,
-                      bytes: table.bytesStored
-                    }
-                  }
-                }
-              }
-            }
-          },
-          consume
-        )
-      }
+    bind: bindVehicleMotion
   }
 }

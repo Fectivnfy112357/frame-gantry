@@ -12,6 +12,7 @@ import { deriveInstanceSeed } from '../../../packages/engine/registry/src/seed.t
 import { commitVehicleFrame } from '../../../packages/engine/scene3d/src/motion/vehicle-frame-table.ts'
 import { bakeGameWindow } from '../../../packages/engine/scene3d/src/game-doc.ts'
 import { prepareVehicleInput } from '../../../packages/engine/scene3d/src/motion/vehicle-input.ts'
+import { bindVehicleMotion, type VehicleCaptureCheckpoint } from '../../../packages/engine/scene3d/src/motion/index.ts'
 import { advanceVehicleMotion, initialVehicleMotion } from '../../../packages/engine/scene3d/src/motion/vehicle-step.ts'
 import {
   SceneDocError,
@@ -1006,4 +1007,90 @@ test('车辆按已提交窗口续算；下一窗口从真实输入边界开始�
   )
   const expected = [68, 20, 46, 68].map((frame) => inspect(reference, frame))
   assert.deepEqual(JSON.parse(coldRead), { calls: groundCalls, frames: JSON.parse(JSON.stringify(expected)) })
+})
+
+test('宿主 L2 车辆只读捕获窗口，并在绝对帧使用真实局部源时间', async () => {
+  const fps = 24,
+    instanceStartFrame = 37,
+    validFrames = 17
+  const spec = specOf(
+    gameDoc({
+      inputs: [
+        { frame: 0, action: 'throttle', value: 0.8 },
+        { frame: 6, action: 'steer', value: 0.7 }
+      ]
+    })
+  )
+  const built = {
+    terrain: null,
+    gameSpec: spec,
+    entities: ENTITIES.map((e) => ({
+      id: e.id,
+      object: { position: new THREE.Vector3(...e.position), rotation: new THREE.Euler(...e.rotation) },
+      physics: e
+    }))
+  } as unknown as BuiltScene
+  type Receipt = { checkpoint: VehicleCaptureCheckpoint; steps: number }
+  type Sample = Parameters<Parameters<ReturnType<typeof bindVehicleMotion>>[2]>[0]
+  const make = (range?: { from: number; to: number; checkpoint?: VehicleCaptureCheckpoint }, name = 'race') => {
+    const mount = createDomainMount([])
+    const receipts: Receipt[] = []
+    let seen: Sample | null = null
+    bindVehicleMotion(
+      THREE,
+      range
+        ? (instancePath, objectId) => {
+            assert.equal(instancePath, name)
+            assert.equal(objectId, 'kart')
+            return { ...range, stage: (checkpoint, steps) => receipts.push({ checkpoint, steps }) }
+          }
+        : undefined
+    )(
+      {
+        instancePath: name,
+        clock: { fps, projectSeconds: instanceStartFrame / fps, instanceStartFrame, localFrame: 0, validFrames },
+        domain: mount.forInstance(name)
+      },
+      built,
+      (sample) => {
+        seen = sample
+      }
+    )
+    return {
+      mount,
+      receipts,
+      draw(localFrame: number) {
+        seen = null
+        mount.sample((instanceStartFrame + localFrame) / fps)
+        return seen as Sample | null
+      }
+    }
+  }
+  const baseline = make()
+  const initial = make({ from: 0, to: 7 })
+  const candidates = [baseline, initial]
+  try {
+    await baseline.mount.prepare()
+    await initial.mount.prepare()
+    const [receipt] = initial.receipts
+    assert.equal(receipt!.steps, 6)
+    const checkpoint = JSON.parse(encodeCheckpointJson(receipt!.checkpoint))
+    assert.throws(() => make({ from: 7, to: 17, checkpoint }, 'other-race'), /E_DOMAIN_MOTION_CHECKPOINT_OWNER/)
+    const continued = make({ from: 7, to: 17, checkpoint })
+    candidates.push(continued)
+    await continued.mount.prepare()
+    assert.equal(continued.receipts[0]!.steps, 10)
+    assert.equal(continued.draw(6), null)
+    const publicChannels = ({ root, camera, hud, spin }: Sample) => ({ root, camera, hud, spin })
+    for (const frame of [16, 7, 12, 8, 7]) {
+      const output = continued.draw(frame)
+      assert.ok(output)
+      assert.equal(output.root.seconds, frame / fps)
+      assert.deepEqual(publicChannels(output), publicChannels(baseline.draw(frame)!))
+    }
+    assert.equal(continued.draw(17), null)
+    assert.equal(continued.receipts.length, 1)
+  } finally {
+    await Promise.all(candidates.map((candidate) => candidate.mount.dispose()))
+  }
 })
