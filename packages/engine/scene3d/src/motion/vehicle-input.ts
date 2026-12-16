@@ -40,14 +40,16 @@ export function prepareVehicleInput(inputs: readonly GameInput[], steps: number)
       // Undefined leaves the channel to AI; explicit zero still owns it.
       return track[lo - 1]?.[1]
     },
-    cameraTrack(): Int8Array {
+    cameraTrack(from = 0, to = steps): Int8Array {
       // This remains part of the published output table and its existing digest.
-      const camera = new Int8Array(steps)
+      const camera = new Int8Array(to - from)
       const track = tracks.get('camera')
       if (track) {
         for (let i = 0; i < track.length; i++) {
           const [frame, value] = track[i]!
-          camera.fill(value, frame, track[i + 1]?.[0] ?? steps)
+          const start = Math.max(frame, from)
+          const end = Math.min(track[i + 1]?.[0] ?? steps, to)
+          if (start < end) camera.fill(value, start - from, end - from)
         }
       }
       return camera

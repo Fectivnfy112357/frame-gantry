@@ -3,7 +3,7 @@ import type { PlayDoc } from '@framegantry/schema'
 import type { Vec3 } from './model-doc.ts'
 import { fail, int, isObject, num, onlyKeys, vec } from './validate.ts'
 import { prepareVehicleInput } from './motion/vehicle-input.ts'
-import { advanceVehicleMotion, initialVehicleMotion } from './motion/vehicle-step.ts'
+import { advanceVehicleMotion, initialVehicleMotion, type VehicleMotionState } from './motion/vehicle-step.ts'
 import { commitVehicleFrame } from './motion/vehicle-frame-table.ts'
 
 /**
@@ -330,6 +330,22 @@ export interface BakeOptions {
   maxTableFloats?: number
 }
 
+interface VehicleWindowCheckpoint {
+  source: string
+  // This is the first unbaked output frame; motion is the state after publishing nextFrame - 1.
+  nextFrame: number
+  motion: VehicleMotionState
+  // Render smoothing is separate from dynamics and never affects the next fixed step.
+  chase: Vec3 | null
+}
+
+interface VehicleWindow {
+  from: number
+  to: number
+  terrainVersion?: string
+  checkpoint?: VehicleWindowCheckpoint
+}
+
 export interface BakedEntityPose {
   id: string
   position: Vec3
@@ -549,6 +565,22 @@ function horizontalRadius(c: BakeEntityInput['collider']): number {
  * 固定步长 dt = 1/fps，单线程；不做任何跨调用状态。同一输入两次烘焙 digest 相同。
  */
 export function bakeGame(opts: BakeOptions): BakedTable {
+  return prepareGame(opts).table
+}
+
+/** Internal preparation only. Draw/seek never advances the source. */
+export function bakeGameWindow(
+  opts: BakeOptions,
+  window: VehicleWindow
+): { table: BakedTable; checkpoint: VehicleWindowCheckpoint } {
+  const prepared = prepareGame(opts, window)
+  return { table: prepared.table, checkpoint: prepared.checkpoint! }
+}
+
+function prepareGame(
+  opts: BakeOptions,
+  window?: VehicleWindow
+): { table: BakedTable; checkpoint?: VehicleWindowCheckpoint } {
   const spec = opts.spec
   const v = spec.vehicle
   const clock = createDomainClock(opts.clock)
@@ -565,14 +597,54 @@ export function bakeGame(opts: BakeOptions): BakedTable {
   if (!entityIds.includes(v.entity))
     fail('E_GAME_REF_MISSING', '/game/vehicle/entity', 'vehicle entity is not in the bake entity list')
 
+  const from = window?.from ?? 0
+  const to = window?.to ?? durationFrames
+  const restart = window?.checkpoint
+  let source: string | undefined
+  if (window) {
+    if (!Number.isSafeInteger(from) || !Number.isSafeInteger(to) || from < 0 || to <= from || to > durationFrames)
+      fail('E_GAME_WINDOW', '/game/window', 'expected an in-range, nonempty integer [from,to) window')
+    if (opts.heightAt && !window.terrainVersion)
+      fail('E_GAME_WINDOW_SOURCE', '/game/window', 'height samples require a versioned terrain')
+    // The prepared caller owns the height function and verifies that its version identifies the samples.
+    source = JSON.stringify(
+      [
+        'vehicle-window-v1',
+        fps,
+        clock.instanceStartFrame,
+        durationFrames,
+        spec,
+        entities,
+        opts.heightAt ? window.terrainVersion : null
+      ],
+      (_field, value: unknown) => (Object.is(value, -0) ? { negativeZero: true } : value)
+    )
+    if (from === 0 ? restart !== undefined : !restart || restart.source !== source || restart.nextFrame !== from)
+      fail('E_GAME_WINDOW_CHECKPOINT', '/game/window', 'checkpoint does not match the source and the next frame')
+    if (restart) {
+      const fields = Object.keys(initialVehicleMotion(v)) as Array<keyof VehicleMotionState>
+      if (
+        !restart.motion ||
+        !fields.every((key) => Number.isFinite(restart.motion[key])) ||
+        (spec.camera
+          ? !Array.isArray(restart.chase) ||
+            restart.chase.length !== 3 ||
+            ![restart.chase[0], restart.chase[1], restart.chase[2]].every(Number.isFinite)
+          : restart.chase !== null)
+      )
+        fail('E_GAME_WINDOW_CHECKPOINT', '/game/window', 'invalid motion state or view history')
+    }
+  }
+
   // 表规模：先定存储模式（内存降级是的义务，阈值由调用方给）
   const perFrameFloats = estimateTable(1, entityCount, !!spec.camera).floats
-  const rawFloats = durationFrames * perFrameFloats
+  const rawFloats = (to - from) * perFrameFloats
   const limit = opts.maxTableFloats ?? spec.budget.maxTableFloats
   let mode: BakedTable['mode'] = 'per-frame'
   let stride = 1
   let storedFrames: number[] = []
   if (limit !== undefined && rawFloats > limit) {
+    if (window) fail('E_GAME_BAKE_BUDGET', '/game/budget', 'window cannot degrade to keyframes')
     mode = 'keyframe'
     stride = Math.max(1, Math.ceil(rawFloats / limit))
     storedFrames = []
@@ -588,18 +660,18 @@ export function bakeGame(opts: BakeOptions): BakedTable {
           '; shorten the clip, drop entities, or raise maxTableFloats'
       )
   } else {
-    for (let f = 0; f < durationFrames; f++) storedFrames.push(f)
+    for (let f = from; f < to; f++) storedFrames.push(f)
   }
 
   const inputTimeline = prepareVehicleInput(spec.inputs, durationFrames)
   const { overrides } = inputTimeline
-  const cameraTrack = spec.camera ? inputTimeline.cameraTrack() : new Int8Array()
+  const cameraTrack = spec.camera ? inputTimeline.cameraTrack(from, to) : new Int8Array()
 
   const waypoints = spec.ai ? spec.ai.waypoints : null
   const track = waypoints ? trackIndex(waypoints) : null
 
-  let state = initialVehicleMotion(v)
-  let chase: [number, number, number] | null = null
+  let state = restart ? { ...restart.motion } : initialVehicleMotion(v)
+  let chase: Vec3 | null = restart?.chase ? [...restart.chase] : null
 
   const vehicleEntity = entities.find((e) => e.id === v.entity) as BakeEntityInput
   const vehicleRadius = horizontalRadius(vehicleEntity.collider)
@@ -730,7 +802,7 @@ export function bakeGame(opts: BakeOptions): BakedTable {
   }
 
   let storePtr = 0
-  for (let f = 0; f < durationFrames; f++) {
+  for (let f = from; f < to; f++) {
     if (f > 0) step(f - 1)
     if (storedFrames[storePtr] === f) {
       record(f, storePtr)
@@ -740,6 +812,7 @@ export function bakeGame(opts: BakeOptions): BakedTable {
 
   function integerFrame(frame: number): number {
     if (!Number.isInteger(frame)) fail('E_GAME_SUBFRAME', '/game/frame', 'state table requires an integer frame')
+    if (window && (frame < from || frame >= to)) fail('E_GAME_WINDOW_MISS', '/game/frame', 'frame was not prepared')
     return clamp(frame, 0, durationFrames - 1)
   }
 
@@ -796,7 +869,7 @@ export function bakeGame(opts: BakeOptions): BakedTable {
     const f = integerFrame(frame)
     if (!spec.camera || spec.camera.mode !== 'chase') return { kind: 'scene' }
     // 视角切换：cameraTrack 已展开成「该帧生效值」（默认 0 = 场景相机轨）
-    if ((cameraTrack[f] as number) === 0) return { kind: 'scene' }
+    if ((cameraTrack[f - from] as number) === 0) return { kind: 'scene' }
     if (!cam) return { kind: 'scene' }
     const { a, b, t } = locate(f)
     const ca = a * 6
@@ -833,12 +906,21 @@ export function bakeGame(opts: BakeOptions): BakedTable {
   const floatsStored = channels.reduce((sum, c) => sum + c.length, 0)
   let digest = 0x811c9dc5
   const head = new TextEncoder().encode(
-    JSON.stringify([mode, stride, durationFrames, fps, entityIds, v.entity, spec.camera?.mode])
+    JSON.stringify([
+      mode,
+      stride,
+      durationFrames,
+      fps,
+      entityIds,
+      v.entity,
+      spec.camera?.mode,
+      ...(window ? [from, to] : [])
+    ])
   )
   digest = fnv(digest, head)
   for (const c of [...channels, cameraTrack]) digest = fnv(digest, new Uint8Array(c.buffer, c.byteOffset, c.byteLength))
 
-  return {
+  const table: BakedTable = {
     mode,
     stride,
     durationFrames,
@@ -858,5 +940,9 @@ export function bakeGame(opts: BakeOptions): BakedTable {
     hudAt,
     speedAt: (frame: number) => readScalar(speeds, frame),
     wheelSpinAt: (frame: number) => readScalar(spins, frame)
+  }
+  return {
+    table,
+    ...(source !== undefined ? { checkpoint: { source, nextFrame: to, motion: state, chase } } : {})
   }
 }

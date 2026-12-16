@@ -10,6 +10,7 @@ import {
 } from '../../../packages/engine/authoring/src/levels.ts'
 import { deriveInstanceSeed } from '../../../packages/engine/registry/src/seed.ts'
 import { commitVehicleFrame } from '../../../packages/engine/scene3d/src/motion/vehicle-frame-table.ts'
+import { bakeGameWindow } from '../../../packages/engine/scene3d/src/game-doc.ts'
 import { prepareVehicleInput } from '../../../packages/engine/scene3d/src/motion/vehicle-input.ts'
 import { advanceVehicleMotion, initialVehicleMotion } from '../../../packages/engine/scene3d/src/motion/vehicle-step.ts'
 import {
@@ -887,4 +888,109 @@ test('车辆实烘焙：乱序记录不改变输入持有边界，结束后不�
   assert.equal(reversed.cameraAt(3).kind, 'scene')
   assert.equal(reversed.cameraAt(4).kind, 'chase')
   assert.equal(reversed.cameraAt(8).kind, 'scene')
+})
+
+test('车辆按已提交窗口续算；下一窗口从真实输入边界开始，独立比较各读出通道', () => {
+  const durationFrames = 69
+  const spec = specOf(
+    gameDoc({
+      vehicle: vehicle({ drag: 0.25, grip: 0.66 }),
+      ai: {
+        waypoints: [
+          [0, 0, 0],
+          [3, 0, 14],
+          [-4, 0, 17]
+        ],
+        targetSpeed: 8,
+        lookahead: 3
+      },
+      camera: { mode: 'chase', distance: 7, height: 3, lookAhead: 5, damping: 0.5 },
+      inputs: [
+        { frame: 1, action: 'camera', value: 1 },
+        { frame: 16, action: 'steer', value: 0.4 },
+        { frame: 19, action: 'nitro', value: 1 },
+        { frame: 20, action: 'throttle', value: 0 },
+        { frame: 39, action: 'nitro', value: 0 },
+        { frame: 46, action: 'camera', value: 0 },
+        { frame: 52, action: 'camera', value: 1 }
+      ]
+    })
+  )
+  const clock = { fps: 24, projectSeconds: 2, instanceStartFrame: 48, localFrame: 0, validFrames: durationFrames }
+  const heightAt = (x: number, z: number) => Math.sin(x * 0.3 + z * 0.1) * 0.15
+  const opts = { clock, spec, entities: ENTITIES, heightAt }
+  const reference = bakeGame(opts)
+  const terrainVersion = 'fixture-height-v1'
+  const initial = bakeGameWindow(opts, { from: 0, to: 20, terrainVersion })
+  const persisted = JSON.stringify(initial.checkpoint)
+  let groundCalls = 0
+  const continuedOpts = {
+    ...opts,
+    entities: [...ENTITIES].reverse(),
+    heightAt(x: number, z: number) {
+      groundCalls++
+      return heightAt(x, z)
+    }
+  }
+  const continued = bakeGameWindow(continuedOpts, {
+    from: 20,
+    to: durationFrames,
+    terrainVersion,
+    checkpoint: JSON.parse(persisted)
+  })
+  assert.equal(groundCalls, (durationFrames - 20) * (4 + 8), 'continued generation did not re-run the prefix')
+  assert.equal(continued.table.framesStored, durationFrames - 20)
+  assert.equal(initial.table.framesStored, 20)
+  assert.equal(initial.table.bytesStored + continued.table.bytesStored, reference.bytesStored)
+  const inspect = (table: ReturnType<typeof bakeGame>, frame: number) => [
+    table.poseAt(frame),
+    table.worldVelocityAt(frame),
+    table.hudAt(frame),
+    table.cameraAt(frame),
+    table.wheelSpinAt(frame)
+  ]
+  for (const frame of [68, 0, 19, 52, 46, 21, 20, 1, 68]) {
+    assert.deepEqual(inspect((frame < 20 ? initial : continued).table, frame), inspect(reference, frame))
+  }
+  assert.equal(groundCalls, (durationFrames - 20) * (4 + 8), 'seeking the prepared window does not advance simulation')
+  assert.throws(() => continued.table.cameraAt(19), { code: 'E_GAME_WINDOW_MISS' })
+  assert.throws(() => initial.table.poseAt(20), { code: 'E_GAME_WINDOW_MISS' })
+  const restart = { from: 20, to: durationFrames, terrainVersion, checkpoint: initial.checkpoint }
+  assert.throws(() => bakeGameWindow(continuedOpts, { ...restart, terrainVersion: 'height-v2' }), {
+    code: 'E_GAME_WINDOW_CHECKPOINT'
+  })
+  assert.throws(() => bakeGameWindow(continuedOpts, { ...restart, from: 21 }), { code: 'E_GAME_WINDOW_CHECKPOINT' })
+  assert.throws(() => bakeGameWindow({ ...continuedOpts, clock: { ...clock, fps: 48 } }, restart), {
+    code: 'E_GAME_WINDOW_CHECKPOINT'
+  })
+  assert.throws(() => bakeGameWindow({ ...continuedOpts, maxTableFloats: 10 }, restart), { code: 'E_GAME_BAKE_BUDGET' })
+  assert.equal(groundCalls, (durationFrames - 20) * (4 + 8), 'refused histories do not begin solving')
+  assert.equal(JSON.stringify(initial.checkpoint), persisted)
+
+  const gameModule = new URL('../../../packages/engine/scene3d/src/game-doc.ts', import.meta.url)
+  const coldRead = execFileSync(
+    process.execPath,
+    [
+      '--input-type=module',
+      '-e',
+      `
+      import { readFileSync } from 'node:fs'
+      import { bakeGameWindow } from ${JSON.stringify(gameModule.href)}
+      const input = JSON.parse(readFileSync(0, 'utf8'))
+      let calls = 0
+      const {table} = bakeGameWindow({
+        ...input.opts,
+        heightAt(x,z) { calls++; return Math.sin(x * 0.3 + z * 0.1) * 0.15 }
+      }, input.restart)
+      const frames = input.frames.map((f) => [table.poseAt(f), table.worldVelocityAt(f), table.hudAt(f), table.cameraAt(f), table.wheelSpinAt(f)])
+      process.stdout.write(JSON.stringify({calls, frames}))
+      `
+    ],
+    {
+      input: encodeCheckpointJson({ opts: { spec, entities: ENTITIES, clock }, restart, frames: [68, 20, 46, 68] }),
+      encoding: 'utf8'
+    }
+  )
+  const expected = [68, 20, 46, 68].map((frame) => inspect(reference, frame))
+  assert.deepEqual(JSON.parse(coldRead), { calls: groundCalls, frames: JSON.parse(JSON.stringify(expected)) })
 })
