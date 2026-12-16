@@ -51,6 +51,65 @@ function planeCrossingFraction(a: number, b: number, level: number): number {
   return (level / scale - a / scale) / (b / scale - a / scale)
 }
 
+// A finite binary64 value is an integer multiple of 2^-1074. Keeping
+// those bits until the final clock conversion prevents double-rounding a root
+// across a half-open window, without snapping its actual neighbouring hits.
+const contactNumberBits = new DataView(new ArrayBuffer(8))
+function binary64Units(value: number): bigint {
+  contactNumberBits.setFloat64(0, value)
+  const bits = contactNumberBits.getBigUint64(0)
+  const exponent = Number((bits >> 52n) & 2047n)
+  const tail = bits & ((1n << 52n) - 1n)
+  const units = exponent === 0 ? tail : (tail | (1n << 52n)) << BigInt(exponent - 1)
+  return bits >> 63n ? -units : units
+}
+
+function roundContactSeconds(numerator: bigint, denominator: bigint): number {
+  if (numerator === 0n) return 0
+  const negative = numerator < 0n !== denominator < 0n
+  let n = numerator < 0n ? -numerator : numerator
+  let d = denominator < 0n ? -denominator : denominator
+  let exponent = n.toString(2).length - d.toString(2).length
+  if (exponent < 0 ? n << BigInt(-exponent) < d : n < d << BigInt(exponent)) exponent--
+  // Round the significand once, in units of the smallest representable bit.
+  const quantum = Math.max(-1074, exponent - 52)
+  if (quantum < 0) n <<= BigInt(-quantum)
+  else d <<= BigInt(quantum)
+  let result = n / d
+  const doubledRemainder = (n % d) * 2n
+  if (doubledRemainder > d || (doubledRemainder === d && result & 1n)) result++
+  return (negative ? -Number(result) : Number(result)) * 2 ** quantum
+}
+
+function crossingSeconds(a: MotionPoint, b: MotionPoint, level: number, fps: number): number {
+  if (a.position[1] === level) return a.frame / fps
+  if (b.position[1] === level) return b.frame / fps
+  const frame = binary64Units(a.frame)
+  const height = binary64Units(a.position[1])
+  const rise = binary64Units(b.position[1]) - height
+  const numerator = frame * rise + (binary64Units(b.frame) - frame) * (binary64Units(level) - height)
+  return roundContactSeconds(numerator, rise * binary64Units(fps))
+}
+
+function segmentVelocity(a: Vec3, b: Vec3, span: number, scale: number): Vec3 {
+  const velocity = a.map((value, i) => {
+    const end = b[i]!
+    const delta = end * scale - value * scale
+    return Number.isFinite(delta) ? delta / span : (end * 0.5 - value * 0.5) / (span * 0.5)
+  }) as Vec3
+  if (!velocity.every(Number.isFinite)) throw new Error('E_TRAJECTORY_TIME: state is not representable')
+  return velocity
+}
+
+function secondsSegment(start: number, end: number) {
+  if (!Number.isFinite(start) || !Number.isFinite(end))
+    throw new Error('E_TRAJECTORY_TIME: key seconds are not representable')
+  if (!(end > start)) throw new Error('E_TRAJECTORY_TIME: adjacent keys lose precision')
+  // Opposite finite endpoints can have an infinite difference.
+  const scale = Number.isFinite(end - start) ? 1 : 0.5
+  return { scale, span: end * scale - start * scale }
+}
+
 /** 静态水平面的有序轨迹与接触；运动表面求交由运动领域的后续查询实现。 */
 export function waterTrack(
   subjectId: string,
@@ -136,28 +195,20 @@ export function waterTrack(
       b = points[right]!
     const start = secondsAtKeys[right - 1]!,
       end = secondsAtKeys[right]!
-    if (!Number.isFinite(start) || !Number.isFinite(end))
-      throw new Error('E_TRAJECTORY_TIME: key seconds are not representable')
-    // The upper bound skips an entire run of identical second keys. Interior
-    // seconds still have a segment, but the aliased seam has no unique position.
-    if (!(end > start) || (seconds === start && secondsAtKeys[right - 2] === start))
+    // A run of aliased keys has no unique position at the seam.
+    if (seconds === start && secondsAtKeys[right - 2] === start)
       throw new Error('E_TRAJECTORY_TIME: adjacent keys lose precision')
-
-    // Two finite seconds of opposite sign can still have an infinite difference.
-    // In that case halve both differences before forming the dimensionless ratio.
-    const scale = Number.isFinite(end - start) ? 1 : 0.5
-    const span = end * scale - start * scale
+    const { scale, span } = secondsSegment(start, end)
     const fraction = (seconds * scale - start * scale) / span
-    const velocity = a.position.map((value, i) => {
-      const end = b.position[i]!
-      const delta = end * scale - value * scale
-      return Number.isFinite(delta) ? delta / span : (end * 0.5 - value * 0.5) / (span * 0.5)
-    }) as Vec3
+    const velocity = segmentVelocity(a.position, b.position, span, scale)
     const position =
       seconds === start ? ([...a.position] as Vec3) : interpolateMotionPoint(a.position, b.position, fraction)
-    if (!position.every(Number.isFinite) || !velocity.every(Number.isFinite))
-      throw new Error('E_TRAJECTORY_TIME: state is not representable')
+    if (!position.every(Number.isFinite)) throw new Error('E_TRAJECTORY_TIME: state is not representable')
     return { position, velocity }
+  }
+  function contactVelocity(right: number): Vec3 {
+    const { span, scale } = secondsSegment(secondsAtKeys[right - 1]!, secondsAtKeys[right]!)
+    return segmentVelocity(points[right - 1]!.position, points[right]!.position, span, scale)
   }
   function relativeVelocity(position: Vec3, subjectVelocity: Vec3): Vec3 {
     if (!motion) return [...subjectVelocity]
@@ -169,6 +220,8 @@ export function waterTrack(
   const entries: DomainContact[] = []
   const contacts: DomainContact[] = []
   const keep = (event: DomainContact): DomainContact => {
+    if (!Number.isFinite(event.seconds) || !event.relativeVelocity.every(Number.isFinite))
+      throw new Error('E_TRAJECTORY_TIME: state is not representable')
     Object.freeze(event.worldPoint)
     Object.freeze(event.worldNormal)
     Object.freeze(event.relativeVelocity)
@@ -182,9 +235,7 @@ export function waterTrack(
     const first = points[0]!,
       second = points[1]!
     const worldPoint: Vec3 = [first.position[0], level, first.position[2]]
-    const velocity = first.position.map(
-      (v, i) => ((second.position[i]! - v) * fps) / (second.frame - first.frame)
-    ) as Vec3
+    const velocity = contactVelocity(1)
     initial = keep({
       subjectId,
       partId,
@@ -221,19 +272,17 @@ export function waterTrack(
     if (entering && nextSide && nextSide.position[1] > level) continue
     if (leaving && previousSide && previousSide.position[1] > level) continue
     if (entering) crossingIndex++
-    const span = b.frame - a.frame
     const fraction = planeCrossingFraction(a.position[1], b.position[1], level)
-    const frame = a.frame + span * fraction
     // Contact geometry uses the local root, never a subtraction of rounded absolute times.
     const worldPoint = interpolateMotionPoint(a.position, b.position, fraction)
     worldPoint[1] = level
-    const velocity = a.position.map((v, k) => ((b.position[k]! - v) * fps) / span) as Vec3
+    const velocity = contactVelocity(i)
     const event = keep({
       subjectId,
       partId,
       surfaceId,
       kind: entering ? 'enter' : 'exit',
-      seconds: frame / fps,
+      seconds: crossingSeconds(a, b, level, fps),
       worldPoint,
       worldNormal: [0, 1, 0],
       relativeVelocity: relativeVelocity(worldPoint, velocity),

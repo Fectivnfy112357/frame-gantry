@@ -207,3 +207,59 @@ test('可表示的首尾秒跨越极宽区间时仍可求中点，不可表示�
   assert.throws(() => unrepresentable.trajectoryAt(0), /E_TRAJECTORY_TIME/)
   assert.deepEqual(unrepresentable.at(0), [1, 1, 0])
 })
+
+test('求交精确整帧归到后一半开窗且不吞相邻真实事件', () => {
+  for (const fps of [24, 30, 60]) {
+    const boundary = 15 / fps
+    const probe = (height: number) =>
+      waterTrack(
+        'actor',
+        'body',
+        'floor',
+        [
+          { frame: 0, position: [0, height, 0] },
+          { frame: 22, position: [22, height - 22, 0] }
+        ],
+        0,
+        fps
+      )
+    const before = probe(15 - 2 ** -48)
+    const exact = probe(15)
+    const after = probe(15 + 2 ** -48)
+    assert.ok(before.entries[0]!.seconds < boundary)
+    assert.ok(after.entries[0]!.seconds > boundary)
+    assert.equal(exact.entries[0]!.seconds, boundary)
+    assert.deepEqual(exact.eventsIn(boundary, 16 / fps), probe(15).eventsIn(boundary, 16 / fps))
+    assert.deepEqual(exact.eventsIn(0, boundary), [])
+    assert.deepEqual(exact.eventsIn(boundary, 16 / fps), exact.eventsIn(0, 16 / fps))
+    assert.equal(exact.eventsIn(boundary, 16 / fps).length, 1)
+  }
+})
+
+test('轨迹、进入、离开和初始接触共享有限的同段速度', () => {
+  const track = (a: number, b: number, fps: number) =>
+    waterTrack(
+      'actor',
+      'body',
+      'floor',
+      [
+        { frame: 0, position: [0, a, 0] },
+        { frame: 2, position: [0, b, 0] }
+      ],
+      0,
+      fps
+    )
+  const enter = track(1e308, -1e308, 1)
+  assert.deepEqual(enter.trajectoryAt(1).velocity, [0, -1e308, 0])
+  assert.deepEqual(enter.entries[0]!.relativeVelocity, enter.trajectoryAt(1).velocity)
+  const exit = track(-1e308, 1e308, 1)
+  assert.deepEqual(exit.trajectoryAt(0).velocity, [0, 1e308, 0])
+  assert.deepEqual(
+    exit.eventsIn(0, 2).map((event) => event.relativeVelocity),
+    [
+      [0, 1e308, 0],
+      [0, 1e308, 0]
+    ]
+  )
+  assert.throws(() => track(1e308, -1e308, 4), /E_TRAJECTORY_TIME: state is not representable/)
+})
