@@ -1,13 +1,16 @@
 import { coverageDescriptorSchema, type CoverageDescriptor } from '@framegantry/schema/internal/results'
+type ShelterPose = { readonly x: number; readonly z: number; readonly yaw: number }
 type Rect = { min: readonly [number, number]; max: readonly [number, number] }
 export interface WetCoverage {
   readonly descriptor: CoverageDescriptor
+  readonly animated: boolean
+  shelterPosesAt(seconds: number): readonly ShelterPose[]
   copyTexels(seconds?: number): Float32Array
   coverageAt(worldXZ: readonly [number, number], seconds: number): number
 }
 
 /**
- * 固定矩形雨区与世界地面上的投影遮蔽。遮蔽可按局部时间作平移，
+ * 固定矩形雨区与世界地面上的投影遮蔽。遮蔽可按局部时间平移、绕自身中心旋转，
  * 只保存当前取样的网格；逆序、跳转与重放都从同一初态计算。
  */
 export function createWetCoverage(input: {
@@ -16,6 +19,8 @@ export function createWetCoverage(input: {
   shelterRects: readonly Rect[]
   /** World X/Z velocity per rectangle; origins refer to the start of the valid window. */
   shelterVelocities?: readonly (readonly [number, number])[]
+  /** Initial yaw and angular speed in the world X/Z plane (radians and radians/s). */
+  shelterYaw?: readonly (readonly [number, number])[]
   subsamples: number
   byteLimit: number
   maxSampleTests: number
@@ -54,15 +59,18 @@ export function createWetCoverage(input: {
   )
     throw new Error('E_COVERAGE_RECT')
   const velocities = input.shelterVelocities
-  if (
-    velocities !== undefined &&
-    (!Array.isArray(velocities) ||
-      velocities.length !== input.shelterRects.length ||
-      Array.from(velocities).some(
-        (velocity) => !Array.isArray(velocity) || velocity.length !== 2 || !velocity.every(Number.isFinite)
+  const yaw = input.shelterYaw
+  const pairArray = (pairs: unknown) =>
+    pairs === undefined ||
+    (Array.isArray(pairs) &&
+      pairs.length === input.shelterRects.length &&
+      Array.from(pairs).every(
+        (pair) =>
+          Array.isArray(pair) &&
+          pair.length === 2 &&
+          pair.every((value) => typeof value === 'number' && Number.isFinite(value))
       ))
-  )
-    throw new Error('E_COVERAGE_MOTION')
+  if (!pairArray(velocities) || !pairArray(yaw)) throw new Error('E_COVERAGE_MOTION')
   const samples = input.subsamples
   const gridWidth = width * samples,
     gridHeight = height * samples
@@ -89,29 +97,71 @@ export function createWetCoverage(input: {
   const inside = (rect: Rect, x: number, z: number) =>
     x >= rect.min[0] && x < rect.max[0] && z >= rect.min[1] && z < rect.max[1]
   const values = new Float32Array(width * height)
-  const speeds: ReadonlyArray<readonly [number, number]> = velocities?.map(([x, z]) => [x / sizeX, z / sizeZ]) ?? []
-  const moving = speeds.some(([x, z]) => x !== 0 || z !== 0)
-  if (
-    moving &&
-    (!Number.isFinite(toSeconds - fromSeconds) ||
-      speeds.some(
-        ([x, z]) => !Number.isFinite(x * (toSeconds - fromSeconds)) || !Number.isFinite(z * (toSeconds - fromSeconds))
-      ))
-  )
-    throw new Error('E_COVERAGE_MOTION')
+  const motion = input.shelterRects.map((rect, i) => {
+    const [vx, vz] = velocities?.[i] ?? [0, 0]
+    const [angle, rate] = yaw?.[i] ?? [0, 0]
+    const halfX = (rect.max[0] - rect.min[0]) / 2
+    const halfZ = (rect.max[1] - rect.min[1]) / 2
+    const local = shelters[i]!
+    const centerX = local.min[0] + (local.max[0] - local.min[0]) / 2
+    const centerZ = local.min[1] + (local.max[1] - local.min[1]) / 2
+    const duration = toSeconds - fromSeconds
+    if (
+      (angle !== 0 || rate !== 0) &&
+      (![halfX, halfZ, centerX, centerZ].every(Number.isFinite) || halfX <= 0 || halfZ <= 0)
+    )
+      throw new Error('E_COVERAGE_MOTION')
+    if (
+      (vx !== 0 || vz !== 0 || rate !== 0) &&
+      ![
+        duration,
+        vx * duration,
+        vz * duration,
+        (vx / sizeX) * duration,
+        (vz / sizeZ) * duration,
+        angle + rate * duration
+      ].every(Number.isFinite)
+    )
+      throw new Error('E_COVERAGE_MOTION')
+    return { vx, vz, angle, rate, halfX, halfZ, centerX, centerZ }
+  })
+  const moving = motion.some(({ vx, vz, rate }) => vx !== 0 || vz !== 0 || rate !== 0)
+  function shelterPosesAt(seconds: number): readonly ShelterPose[] {
+    if (!Number.isFinite(seconds)) throw new Error('E_COVERAGE_TIME')
+    const elapsed = Math.max(0, Math.min(toSeconds, seconds) - fromSeconds)
+    return motion.map(({ vx, vz, angle, rate }) => ({
+      x: vx === 0 ? 0 : vx * elapsed,
+      z: vz === 0 ? 0 : vz * elapsed,
+      yaw: rate === 0 ? angle : angle + rate * elapsed
+    }))
+  }
   let computedAt: number | undefined
   function gridAt(seconds: number) {
     if (!Number.isFinite(seconds) || seconds < fromSeconds || seconds >= toSeconds) throw new Error('E_COVERAGE_TIME')
     if (computedAt === seconds || (!moving && computedAt !== undefined)) return values
-    const elapsed = seconds - fromSeconds
-    const placed = moving
-      ? shelters.map((rect, i): Rect => {
-          const [vx, vz] = speeds[i]!
-          const x = vx * elapsed,
-            z = vz * elapsed
-          return { min: [rect.min[0] + x, rect.min[1] + z], max: [rect.max[0] + x, rect.max[1] + z] }
-        })
-      : shelters
+    const placed = shelterPosesAt(seconds).map((pose, i) => {
+      const rect = shelters[i]!
+      const x = pose.x / sizeX,
+        z = pose.z / sizeZ
+      if (pose.yaw === 0) {
+        const translated: Rect = { min: [rect.min[0] + x, rect.min[1] + z], max: [rect.max[0] + x, rect.max[1] + z] }
+        return (sx: number, sz: number) => inside(translated, sx, sz)
+      }
+      const { halfX, halfZ, centerX, centerZ } = motion[i]!
+      const quarters = pose.yaw / (Math.PI / 2)
+      const cardinal = Number.isSafeInteger(quarters) && quarters * (Math.PI / 2) === pose.yaw
+      const quadrant = ((quarters % 4) + 4) % 4
+      const cosine = cardinal ? [1, 0, -1, 0][quadrant]! : Math.cos(pose.yaw)
+      const sine = cardinal ? [0, 1, 0, -1][quadrant]! : Math.sin(pose.yaw)
+      return (sx: number, sz: number) => {
+        // Undo rotation in meters, not in normalized UV units. X and Z may have different scales.
+        const dx = (sx - (centerX + x)) * sizeX
+        const dz = (sz - (centerZ + z)) * sizeZ
+        const rx = dx * cosine + dz * sine
+        const rz = -dx * sine + dz * cosine
+        return rx >= -halfX && rx < halfX && rz >= -halfZ && rz < halfZ
+      }
+    })
     for (let y = 0; y < height; y++)
       for (let x = 0; x < width; x++) {
         let sum = 0
@@ -119,7 +169,7 @@ export function createWetCoverage(input: {
           for (let sx = 0; sx < samples; sx++) {
             const sampleX = (x * samples + sx + 0.5) / gridWidth
             const sampleZ = (y * samples + sy + 0.5) / gridHeight
-            if (inside(rain, sampleX, sampleZ) && !placed.some((rect) => inside(rect, sampleX, sampleZ))) sum++
+            if (inside(rain, sampleX, sampleZ) && !placed.some((contains) => contains(sampleX, sampleZ))) sum++
           }
         values[y * width + x] = sum / (samples * samples)
       }
@@ -135,6 +185,8 @@ export function createWetCoverage(input: {
   Object.freeze(descriptor)
   return Object.freeze({
     descriptor,
+    animated: moving,
+    shelterPosesAt,
     copyTexels: (seconds = fromSeconds) => gridAt(seconds).slice(),
     coverageAt(worldXZ: readonly [number, number], seconds: number) {
       if (!Number.isFinite(seconds) || seconds < fromSeconds || seconds >= toSeconds) throw new Error('E_COVERAGE_TIME')

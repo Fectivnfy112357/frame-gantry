@@ -6,7 +6,8 @@ export default {
     if (!response.ok) throw new Error('E_RAIN_LAYOUT: cannot load layout')
     const layout = await response.json()
     const source = opts.slots?.label ? { ...layout, ...JSON.parse(opts.slots.label) } : layout
-    const { origin, size, rainRect, shelterRects, shelterVelocities, activeSeconds, roughness, equalTint } = source
+    const { origin, size, rainRect, shelterRects, shelterVelocities, shelterYaw, activeSeconds, roughness, equalTint } =
+      source
     if (
       !Array.isArray(activeSeconds) ||
       activeSeconds.length !== 2 ||
@@ -33,6 +34,7 @@ export default {
         rainRect,
         shelterRects,
         shelterVelocities,
+        shelterYaw,
         subsamples: 4,
         byteLimit: 40 * 32 * 4,
         maxSampleTests: 40 * 32 * 16 * 17
@@ -59,32 +61,38 @@ export default {
         tint.dispose()
       }
     }
-    const moving = []
-    for (const [i, { min, max }] of shelterRects.entries()) {
-      // The roof footprint is shown in plan as an outline so the shaded ground stays visible.
+    const roofs = []
+    for (const { min, max } of shelterRects) {
+      // Center-local outlines and the material both read the same solver pose.
+      const x = min[0] + (max[0] - min[0]) / 2
+      const z = min[1] + (max[1] - min[1]) / 2
       const y = origin[1] + 0.01
       const corners = [
-        [min[0], y, min[1]],
-        [max[0], y, min[1]],
-        [max[0], y, max[1]],
-        [min[0], y, max[1]]
+        [min[0] - x, 0, min[1] - z],
+        [max[0] - x, 0, min[1] - z],
+        [max[0] - x, 0, max[1] - z],
+        [min[0] - x, 0, max[1] - z]
       ]
       const outline = new T.BufferGeometry().setFromPoints(corners.map(([x, y, z]) => new T.Vector3(x, y, z)))
       const roof = new T.LineLoop(outline, trim)
+      roof.position.set(x, y, z)
       scene.add(roof)
-      const velocity = shelterVelocities?.[i]
-      if (velocity?.some((value) => value !== 0)) moving.push({ roof, velocity })
+      roofs.push({ roof, x, y, z })
     }
     camera.position.set(0, 12, 0)
     camera.up.set(0, 0, -1)
     camera.lookAt(0, 0, 0)
-    el.__wetCoverage = { field, moving, fromSeconds, toSeconds }
+    el.__wetCoverage = { field, roofs }
   },
   drawAt(ctx) {
-    const { field, moving, fromSeconds, toSeconds } = ctx.el.__wetCoverage
+    const { field, roofs } = ctx.el.__wetCoverage
     const seconds = ctx.clock.projectSeconds
     field.at(seconds)
-    const elapsed = Math.max(0, Math.min(toSeconds, seconds) - fromSeconds)
-    for (const { roof, velocity } of moving) roof.position.set(elapsed * velocity[0], 0, elapsed * velocity[1])
+    const poses = field.shelterPosesAt(seconds)
+    roofs.forEach(({ roof, x, y, z }, i) => {
+      const pose = poses[i]
+      roof.position.set(x + pose.x, y, z + pose.z)
+      roof.rotation.y = -pose.yaw
+    })
   }
 }

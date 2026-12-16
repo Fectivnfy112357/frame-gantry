@@ -68,3 +68,36 @@ test('世界原点平移或同比缩放不改变雨区边界两侧的覆盖与�
   assert.deepEqual(construct(2 ** 53, 2 ** 53), expected)
   assert.deepEqual(construct(0, 0, 2 ** -600), expected)
 })
+
+test('雨棚转向与平移按同一世界姿态采样，不把非正方形覆盖格当世界单位', () => {
+  const input = {
+    descriptor: {
+      owner: { instancePath: 'shot', objectId: 'yard', resultName: 'wet' },
+      surfaceId: 'yard-top',
+      space: 'world-xz' as const,
+      rect: { origin: [-4, 0, -6] as [number, number, number], size: [8, 12] as [number, number] },
+      resolution: [8, 12] as [number, number],
+      validWindow: { fromSeconds: 4, toSeconds: 6 }
+    },
+    rainRect: { min: [-4, -6], max: [4, 6] } as const,
+    shelterRects: [{ min: [-1, -2], max: [1, 2] }] as const,
+    subsamples: 2,
+    byteLimit: 1024,
+    maxSampleTests: 1024
+  }
+  const turning = createWetCoverage({ ...input, shelterYaw: [[0, Math.PI / 2]], shelterVelocities: [[1, 0]] })
+  const stationary = createWetCoverage(input)
+  const rotatedAndMoved = createWetCoverage({ ...input, shelterRects: [{ min: [-1, -1], max: [3, 1] }] })
+  assert.equal(turning.animated, true)
+  assert.deepEqual(turning.shelterPosesAt(5), [{ x: 1, z: 0, yaw: Math.PI / 2 }])
+  assert.deepEqual(turning.copyTexels(4), stationary.copyTexels(4))
+  const middle = turning.copyTexels(5)
+  assert.deepEqual(middle, rotatedAndMoved.copyTexels(5))
+  assert.equal(turning.coverageAt([2.5, 0.5], 5), 0)
+  assert.equal(turning.coverageAt([0.5, 1.5], 5), 1)
+  assert.deepEqual(turning.copyTexels(4), stationary.copyTexels(4))
+  assert.deepEqual(turning.copyTexels(5), middle)
+  assert.throws(() => turning.copyTexels(6), /E_COVERAGE_TIME/)
+  assert.throws(() => createWetCoverage({ ...input, shelterYaw: [[0, Infinity]] }), /E_COVERAGE_MOTION/)
+  assert.throws(() => createWetCoverage({ ...input, shelterYaw: [] }), /E_COVERAGE_MOTION/)
+})

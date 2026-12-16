@@ -65,11 +65,11 @@ export function buildCoverageSurface(
   // be attached under a moving/scaled transform while using a static grid.
   const sample = (point: readonly [number, number, number], seconds: number) =>
     registry.apply(d.owner.objectId, d.surfaceId, d.owner.resultName, point, seconds, 0, 1)
-  const moving = input.shelterVelocities?.some(([x, z]) => x !== 0 || z !== 0) ?? false
   let uploadedAt = d.validWindow.fromSeconds
   return {
     mesh,
     sample,
+    shelterPosesAt: coverage.shelterPosesAt,
     at(seconds: number) {
       mesh.updateWorldMatrix(true, false)
       if (
@@ -79,7 +79,7 @@ export function buildCoverageSurface(
         throw new Error('E_COVERAGE_TRANSFORM: ground must stay in its authored world placement')
       if (!Number.isFinite(seconds)) throw new Error('E_COVERAGE_TIME')
       const present = seconds >= d.validWindow.fromSeconds && seconds < d.validWindow.toSeconds
-      if (moving && present && seconds !== uploadedAt) {
+      if (coverage.animated && present && seconds !== uploadedAt) {
         const texels = coverage.copyTexels(seconds)
         if (lit) lit.update(texels)
         else {
