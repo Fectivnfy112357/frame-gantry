@@ -77,6 +77,17 @@ test('真实键盘驱动独立精灵预览，普通捕获页不接收输入', { 
       const r = window.__framegantryLocalPreview.receipt()
       return r.script.some((k) => k.left && k.jump) && r.ticksCommitted >= 4
     })
+    await view.waitForFunction(() => {
+      const timing = window.__framegantryLocalPreview.receipt().inputTiming
+      return timing.filter((r) => r.outcome === 'submitted' && r.nextAnimationUs !== undefined).length >= 2
+    })
+    const samples = (await receipt()).inputTiming
+    for (const row of samples) {
+      assert.equal(row.outcome, 'submitted')
+      assert.ok(row.frame >= row.tick)
+      assert.ok(row.eventUs <= row.arrivalUs && row.arrivalUs <= row.submittedUs)
+      assert.ok(row.submittedUs <= row.nextAnimationUs)
+    }
     // Pause via the browser's real button, after a rendered left-pressed frame.
     await view.click(select(2))
     const paused = await receipt()
@@ -87,6 +98,7 @@ test('真实键盘驱动独立精灵预览，普通捕获页不接收输入', { 
     const interactive = decodePng(await view.screenshot({ clip })).data
     await new Promise((done) => setTimeout(done, 400))
     assert.equal((await receipt()).ticksCommitted, paused.ticksCommitted)
+    assert.deepEqual((await receipt()).inputTiming, paused.inputTiming)
     await view.keyboard.up('ArrowLeft')
     await view.keyboard.up('Space')
 

@@ -50,12 +50,29 @@ export function mount(
   let inherited = 0
   let releaseOnResume = false
   const picking = createPreviewPicking()
-  let view = present(0, { left: false, right: false, jump: false }, {})
+  let shownInput: InputState = { left: false, right: false, jump: false }
+  const inputTiming = new Map<
+    number,
+    {
+      eventUs: number
+      arrivalUs: number
+      tick: number
+      outcome: 'queued' | 'coalesced' | 'submitted' | 'stopped'
+      frame?: number
+      submittedUs?: number
+      nextAnimationUs?: number
+      debt?: number
+    }
+  >()
+  let awaitingFrame: number[] = []
+  let lastLatencyUs: number | undefined
+  let view = present(0, shownInput, {})
   picking.publish(0, view, false)
   const receipt = () => ({
     ...session.receipt(),
     inheritedTicks: inherited,
     picks: picking.receipt(),
+    inputTiming: [...inputTiming].map(([sequence, timing]) => ({ sequence, ...timing })),
     rules: rules?.receipt() ?? [],
     lap: rules?.lap() ?? 0
   })
@@ -104,7 +121,12 @@ export function mount(
     event.preventDefault()
     const pressed = event.type === 'keydown'
     if (held.has(action) === pressed) return
-    session.input(clock(), action, pressed)
+    const arrivalUs = clock()
+    const decision = session.input(arrivalUs, action, pressed)
+    const eventUs = Math.round(event.timeStamp * 1000)
+    if (event.isTrusted && decision && Number.isSafeInteger(eventUs) && eventUs >= 0 && eventUs <= arrivalUs) {
+      inputTiming.set(decision.sequence, { eventUs, arrivalUs, tick: decision.tick, outcome: 'queued' })
+    }
     if (!running) return
     if (pressed) held.add(action)
     else held.delete(action)
@@ -154,6 +176,8 @@ export function mount(
     halt()
     session.stop(clock())
     picking.cancel('stopped')
+    for (const timing of inputTiming.values()) if (timing.outcome === 'queued') timing.outcome = 'stopped'
+    awaitingFrame = []
     handlers.abort()
     play.disabled = pause.disabled = stop.disabled = true
     dispose()
@@ -161,16 +185,42 @@ export function mount(
   function pulse() {
     if (!running) return
     try {
-      const state = session.pulse(clock())
+      const now = clock()
+      // A subsequent animation callback is a browser paint opportunity, not
+      // proof that a display panel has scanned out the previous frame.
+      for (const sequence of awaitingFrame) inputTiming.get(sequence)!.nextAnimationUs = now
+      awaitingFrame = []
+      const state = session.pulse(now)
       if (state) {
         view = present(state.frame, state.input, rules?.state() ?? {})
+        const submittedUs = clock()
+        const latest = new Map(state.applied.map((decision) => [decision.action, decision.sequence]))
+        for (const decision of state.applied) {
+          const observation = inputTiming.get(decision.sequence)
+          if (!observation) continue
+          observation.frame = state.frame
+          observation.debt = state.debt
+          if (
+            latest.get(decision.action) !== decision.sequence ||
+            shownInput[decision.action] === state.input[decision.action]
+          ) {
+            observation.outcome = 'coalesced'
+          } else {
+            observation.outcome = 'submitted'
+            observation.submittedUs = submittedUs
+            lastLatencyUs = submittedUs - observation.eventUs
+            awaitingFrame.push(decision.sequence)
+          }
+        }
+        shownInput = state.input
         picking.publish(state.frame, view, true)
         status.textContent =
           'Frame ' +
           state.frame +
           '; pending ticks ' +
           state.debt +
-          (lapFrames === undefined ? '' : '; lap ' + ((rules?.lap() ?? 0) + 1))
+          (lapFrames === undefined ? '' : '; lap ' + ((rules?.lap() ?? 0) + 1)) +
+          (lastLatencyUs === undefined ? '' : '; input to submission ' + (lastLatencyUs / 1000).toFixed(1) + ' ms')
         if (state.complete) {
           halt()
           play.disabled = pause.disabled = true
@@ -208,6 +258,7 @@ export function mount(
       session.pause(clock())
       picking.cancel('paused')
       halt()
+      awaitingFrame = []
       status.textContent = 'Paused'
     },
     options
@@ -255,6 +306,7 @@ export function mount(
       inherited = prefix.ticks
       releaseOnResume = true
       view = restoredView
+      shownInput = session.inputState()
       picking.publish(frame, view, false)
       play.disabled = prefix.ticks === frames
       status.textContent = 'Restored ' + prefix.ticks + ' ticks'

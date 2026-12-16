@@ -10,6 +10,7 @@ test('预览采用不早于输入时刻的首个未提交步，录制重读不�
     frame: 0,
     input: { left: false, right: false, jump: false },
     debt: 0,
+    applied: [],
     complete: false
   })
   session.input(10_000, 'left', true)
@@ -18,6 +19,14 @@ test('预览采用不早于输入时刻的首个未提交步，录制重读不�
   assert.equal(session.pulse(41_766), undefined)
   const frame = session.pulse(41_767)
   assert.equal(frame?.frame, 1)
+  assert.deepEqual(
+    frame?.applied.map((event) => [event.sequence, event.tick]),
+    [
+      [0, 1],
+      [1, 1],
+      [2, 1]
+    ]
+  )
   assert.deepEqual(frame?.input, { left: false, right: false, jump: true })
   const receipt = session.receipt()
   assert.deepEqual(

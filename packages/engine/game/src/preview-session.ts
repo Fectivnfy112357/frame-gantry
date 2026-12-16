@@ -81,6 +81,7 @@ export function createPreviewSession(
     const decision = { ...base, accepted: true as const, tick }
     pending.push(decision)
     receipts.push(decision)
+    return { ...decision }
   }
   function pulse(now: number) {
     const active = clock(now)
@@ -104,13 +105,14 @@ export function createPreviewSession(
       if (before !== read) adopted.push({ frame: tick, ...state })
       frame = tick
     }
+    const applied = pending.slice(0, read).map((decision) => ({ ...decision }))
     if (read) {
       pending.splice(0, read)
       read = 0
     }
     return frame === undefined
       ? undefined
-      : { frame, input: { ...state }, debt: available - next, complete: next === frames }
+      : { frame, input: { ...state }, debt: available - next, applied, complete: next === frames }
   }
   function stop(now: number) {
     pause(now)
