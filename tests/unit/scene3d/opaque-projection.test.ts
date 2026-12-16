@@ -59,6 +59,12 @@ test('不完整的遮挡证明不升级为可见或遮挡', () => {
   panel.material.transparent = true
   assert.deepEqual(sample(), unknown)
   panel.material.transparent = false
+  panel.material.wireframe = true
+  assert.deepEqual(sample(), unknown)
+  panel.material.wireframe = false
+  panel.material.vertexColors = true
+  assert.deepEqual(sample(), unknown)
+  panel.material.vertexColors = false
   panel.geometry.setDrawRange(0, 3)
   assert.deepEqual(sample(), unknown)
 })

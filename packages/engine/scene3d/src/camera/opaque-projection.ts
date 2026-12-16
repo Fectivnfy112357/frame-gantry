@@ -47,6 +47,8 @@ export function projectOpaqueAnchor(
       material.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile ||
       material.blending !== THREE.NormalBlending ||
       material.transparent ||
+      material.wireframe ||
+      material.vertexColors ||
       material.opacity !== 1 ||
       material.alphaTest !== 0 ||
       material.alphaHash ||
@@ -63,6 +65,7 @@ export function projectOpaqueAnchor(
       ![THREE.FrontSide, THREE.BackSide, THREE.DoubleSide].includes(material.side) ||
       !position ||
       position.itemSize !== 3 ||
+      !(position.array instanceof Float32Array) ||
       !Number.isSafeInteger(count) ||
       count <= 0 ||
       count % 3 !== 0 ||
