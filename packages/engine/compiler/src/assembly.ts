@@ -34,9 +34,9 @@ import { compilePlan, type CompileSideChannel } from './index.ts'
 import { orderReferences } from './bindings.ts'
 import { checkResultDeclarations } from './result-declarations.ts'
 import { resolveTheme } from './theme-resolve.ts'
-import { buildDeclaredStructure } from './structure-record.ts'
+import { buildDeclaredStructure, solveCameraTrack } from './structure-record.ts'
 import type { SolvableCameraPlan } from './structure-record.ts'
-import { solveShotTrack } from './shot-camera.ts'
+import { hostPathTrack, solveShotTrack } from './shot-camera.ts'
 import { bindResponses, sampleResponses, type ResponseTrack } from './response-track.ts'
 import { resolveScale } from '@framegantry/authoring/internal'
 
@@ -840,6 +840,21 @@ export async function compileAssembly(input: unknown, opts: AssemblyCompileOptio
       refuseQuality('unknown color region ' + key)
     if (region.expect.kind === 'ramp' && !quality.colors?.[key]?.axis) refuseQuality('missing ramp axis ' + key)
   }
+  const cutFrames = resolved.plan.cuts.filter((c) => c.kind === 'hard').map((c) => c.frame)
+  const preparedCameraPlan = cameraPlan
+    ? solveCameraTrack({
+        cameraPlan,
+        durationFrames: resolved.plan.durationFrames,
+        fps: resolved.plan.fps,
+        cutFrames
+      })
+    : undefined
+  // 镜绑定的既有提交不被装配计划静默覆盖。无竞争时才使用完整路径的同一预解。
+  const hostCameraTrack =
+    shotTrack?.hostTrack ??
+    (doc.camera?.plan && preparedCameraPlan
+      ? hostPathTrack(doc.camera.plan, doc.camera.shots, preparedCameraPlan, resolved.plan.durationFrames)
+      : undefined)
   const responseTrack = sampleResponses(interpreted.responses, resolved.plan.fps)
   const side: CompileSideChannel = { bundleInputs: {} }
   const artifact = await compilePlan(
@@ -865,7 +880,7 @@ export async function compileAssembly(input: unknown, opts: AssemblyCompileOptio
         stages: interpreted.interpretation.stages,
         atoms: interpreted.interpretation.atoms
       },
-      ...(shotTrack ? { cameraTrack: shotTrack.hostTrack } : {}),
+      ...(hostCameraTrack ? { cameraTrack: hostCameraTrack } : {}),
       ...(responseTrack ? { responseTrack: responseTrack.byInstance } : {}),
       solveRequirements: interpreted.interpretation.solveRequirements,
       resultInputs: declarations.byInstance,
@@ -892,9 +907,9 @@ export async function compileAssembly(input: unknown, opts: AssemblyCompileOptio
       plan: resolved.plan,
       assembly: doc,
       interpretation: interpreted.interpretation,
-      cutFrames: resolved.plan.cuts.filter((c) => c.kind === 'hard').map((c) => c.frame),
+      cutFrames,
       ...(shotTrack ? { shotTrack: shotTrack.value } : {}),
-      ...(cameraPlan ? { cameraPlan } : {})
+      ...(cameraPlan ? { cameraPlan, preparedCameraPlan } : {})
     })
   )
 

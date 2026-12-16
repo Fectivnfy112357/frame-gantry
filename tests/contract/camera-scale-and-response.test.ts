@@ -260,3 +260,46 @@ test('CT 旧图只有效果区间（没有 curve）：解释零失败、宿主�
   assert.ok(!html.includes('"rsp":'), '没有 curve 的 response 不产生逐帧响应值，宿主页不多出字段')
   assert.ok(html.includes('var CAMERA_TRACK = ['), '旧图的相机链仍然工作')
 })
+
+test('完整定点注视的独立相机路径将求解位姿送入实际宿主', async () => {
+  const plain = doc()
+  const { from, to, subject, reference } = plain.camera!.shots[0]!
+  const camera = {
+    shots: [{ from, to, subject, reference }],
+    plan: {
+      id: 'explicit-path',
+      unit: 'declared-scene-unit' as const,
+      shots: [
+        {
+          span: [0, 12] as [number, number],
+          rig: 'dolly' as const,
+          path: {
+            points: [
+              [0, 2, 6],
+              [2, 3, 6]
+            ] as Array<[number, number, number]>
+          },
+          lookAt: { kind: 'point' as const, at: [0, 0, 0] as [number, number, number] }
+        }
+      ]
+    }
+  }
+  const compiled = await compileInto('independent-path-view', doc({ camera }))
+  const html = readFileSync(compiled.artifact.entry, 'utf8')
+  const host = JSON.parse(/var CAMERA_TRACK = ([^;]+);/.exec(html)![1]!)
+  const fact = readStructureRecord(compiled.artifact)!.camera.value!
+  assert.deepEqual(
+    host,
+    fact.frames.map(({ frame, position, target, fov }) => ({ frame, position, target, fov }))
+  )
+  assert.notDeepEqual(host[0]!.position, host[11]!.position)
+  for (const [label, span] of [
+    ['missing-start', [1, 12]],
+    ['missing-end', [0, 11]]
+  ] as const) {
+    const partial = structuredClone(camera)
+    partial.plan.shots[0]!.span = [...span]
+    const previewOnly = await compileInto(label, doc({ camera: partial }))
+    assert.match(readFileSync(previewOnly.artifact.entry, 'utf8'), /var CAMERA_TRACK = null;/)
+  }
+})

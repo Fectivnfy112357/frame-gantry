@@ -46,6 +46,8 @@ export interface DeclaredStructureInput {
   interpretation?: AssemblyInterpretation | null
   /** 可求解的相机计划（装配图只带镜绑定，相机轨在 authoring 侧）。 */
   cameraPlan?: SolvableCameraPlan | null
+  /** 已准备的计划轨；结构记录与宿主共用同一解，但解算记录不是出片见证。 */
+  preparedCameraPlan?: CameraTrackValue
   /** 由镜绑定 + 尺度参照解出的逐帧位姿（`shot-camera.ts`）；优先级在 cameraPlan 之后。 */
   shotTrack?: CameraTrackValue | null
   /** 参与本次编译的排版文档（TypeDoc）；没有就是没有，不合成一个默认字号。 */
@@ -246,12 +248,14 @@ function withDeclaredCuts(
 function cameraOf(i: DeclaredStructureInput): { fact: StructureRecord['camera']; conflicts: StructureConflict[] } {
   const cutFrames = i.cutFrames ?? []
   if (i.cameraPlan) {
-    const solved = solveCameraTrack({
-      cameraPlan: i.cameraPlan,
-      durationFrames: i.plan.durationFrames,
-      fps: i.plan.fps,
-      cutFrames
-    })
+    const solved =
+      i.preparedCameraPlan ??
+      solveCameraTrack({
+        cameraPlan: i.cameraPlan,
+        durationFrames: i.plan.durationFrames,
+        fps: i.plan.fps,
+        cutFrames
+      })
     if (i.shotTrack) {
       // 两侧都先并入声明硬切：否则合并会把「被硬切断开那一帧」的速度从另一侧带回来。
       const merged = mergeCameraTrack(solved, withDeclaredCuts(i.shotTrack, cutFrames, i.plan.durationFrames))

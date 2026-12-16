@@ -376,6 +376,12 @@ console.log(compiled.localPreviewEntry)
 
 组件在挂载时用 `opts.scene3d.buildScene(doc, {models, clock:opts.clock})` 得到场景，再将挂载上下文、场景和接收函数传给 `opts.scene3d.camera.path(opts, built, consume)` 或 `opts.scene3d.motion.vehicle(opts, built, consume)`。前者只接受路径机位，以实例有效帧数确定末帧构图，单帧保持起点，按当前分数帧直接调用相机曲线，位置与目标相对原曲线无近似误差。后者由宿主准备整帧表，按整数帧交付车辆根姿态、世界速度、轮转、相机和 HUD。用 `game.budget.maxTableFloats` 限制浮点通道，切镜标记按每帧一字节另计。容量不足、烘焙超时、状态子帧分别拒绝为 `E_DOMAIN_L2_CAPACITY`、`E_DOMAIN_L2_TIMEOUT`、`E_DOMAIN_L2_SUBFRAME`。接收函数保存当次结果供 `drawAt` 使用。
 
+### 装配相机路径
+
+`camera.plan` 中显式的 `path` 与固定点注视可以驱动画面。各镜头的 `span` 从第 0 帧起按左闭右开区间连续覆盖全片；`camera.shots` 在这一路径只填写绑定，不另填 `scale` 或 `view`。装配共用一条整数帧主机位轨，沿用独立计划的视角；分数帧保持所在整数帧机位，不等同于上面的组件内连续路径。
+
+覆盖有缺口、要求景深、匹配或非固定点注视时，独立计划只做既有结构计算，不接管画面。已用尺度参照生成的绑定轨继续驱动画面；两条解冲突仍记录冲突，不把结构记录当成实拍证明。
+
 ## 阶段与空值
 
 - 阶段由清单 `modality/capabilities` 决定；three 需要 `requiresThree`。未知阶段不换臂。

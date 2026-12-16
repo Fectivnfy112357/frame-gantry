@@ -108,3 +108,26 @@ export function solveShotTrack(doc: AssemblyDoc, opts: { frameHeightPx: number }
     shots: scales
   }
 }
+
+/** 只接完整且可直接出片的位置轨。不借组件机位填空，也不替匹配、跟踪或景深伪造结果。 */
+export function hostPathTrack(
+  intents: NonNullable<NonNullable<AssemblyDoc['camera']>['plan']>,
+  bindings: NonNullable<AssemblyDoc['camera']>['shots'],
+  value: CameraTrackValue,
+  duration: number
+): ShotPose[] | undefined {
+  if (bindings.some((shot) => shot.scale !== undefined || shot.view !== undefined) || intents.matches?.length)
+    return undefined
+  let covered = 0
+  for (const shot of intents.shots) {
+    if (!shot.path || shot.lookAt?.kind !== 'point' || shot.dof || shot.span[0] !== covered || shot.span[1] <= covered)
+      return undefined
+    covered = shot.span[1]
+  }
+  if (covered < duration || value.frames.length !== duration) return undefined
+  for (const { position, target, fov } of value.frames) {
+    const length = Math.hypot(target[0] - position[0], target[1] - position[1], target[2] - position[2])
+    if (!Number.isFinite(length) || length === 0 || !Number.isFinite(fov)) return undefined
+  }
+  return value.frames.map(({ frame, position, target, fov }) => ({ frame, position, target, fov }))
+}
