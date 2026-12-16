@@ -76,18 +76,24 @@ export function mixFilterGraph(tracks: readonly MixTrackInput[], durationSeconds
         'tracks[' + i + '] fadeIn ' + fadeIn + 's + fadeOut ' + fadeOut + 's exceed duration ' + duration + 's'
       )
     }
-    const parts: string[] = ['atrim=duration=' + duration, 'asetpts=PTS-STARTPTS', 'volume=' + gain]
-    if (fadeIn > 0) parts.push('afade=t=in:st=0:d=' + fadeIn)
-    if (fadeOut > 0) parts.push('afade=t=out:st=' + (duration - fadeOut) + ':d=' + fadeOut)
     const delaySamples = Math.round(start * OUTPUT_SAMPLE_RATE)
-    if (!Number.isSafeInteger(delaySamples))
+    const endSamples = Math.round((start + duration) * OUTPUT_SAMPLE_RATE)
+    if (!Number.isSafeInteger(delaySamples) || !Number.isSafeInteger(endSamples) || endSamples <= delaySamples)
       throw new MixError(
         'E_MIX_TRACK',
-        'tracks[' + i + '].startSeconds cannot be represented on the output sample clock'
+        'tracks[' + i + '] bounds must form a nonempty interval on the output sample clock'
       )
-    // Resolve all tracks on the delivery sample clock before applying integer delays.
+    // Resolve both absolute endpoints on the same clock; rounding the duration
+    // separately can create a one-sample hole or overlap at a shared boundary.
+    const parts = [
+      'asetpts=PTS-STARTPTS',
+      'aresample=' + OUTPUT_SAMPLE_RATE,
+      'atrim=end_sample=' + (endSamples - delaySamples),
+      'volume=' + gain
+    ]
+    if (fadeIn > 0) parts.push('afade=t=in:st=0:d=' + fadeIn)
+    if (fadeOut > 0) parts.push('afade=t=out:st=' + (duration - fadeOut) + ':d=' + fadeOut)
     // FFmpeg's S suffix denotes samples, not milliseconds.
-    parts.push('aresample=' + OUTPUT_SAMPLE_RATE)
     if (delaySamples > 0) parts.push('adelay=delays=' + delaySamples + 'S:all=1')
     const label = 'm' + i
     chains.push('[' + i + ':a]' + parts.join(',') + '[' + label + ']')

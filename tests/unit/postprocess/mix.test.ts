@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { spawnSync } from 'node:child_process'
 import assert from 'node:assert/strict'
 import { mixFilterGraph, MixError } from '@framegantry/postprocess'
 
@@ -15,13 +16,13 @@ test('UT-MIX-01 多轨混音图：每轨先增益/淡入淡出/延迟，再 amix
   assert.deepEqual(g.inputs, ['/a.wav', '/b.wav'])
   assert.ok(
     g.filterComplex.startsWith(
-      '[0:a]atrim=duration=4,asetpts=PTS-STARTPTS,volume=1,afade=t=in:st=0:d=0.5,aresample=48000[m0];'
+      '[0:a]asetpts=PTS-STARTPTS,aresample=48000,atrim=end_sample=192000,volume=1,afade=t=in:st=0:d=0.5[m0];'
     ),
     g.filterComplex
   )
   assert.ok(
     g.filterComplex.includes(
-      '[1:a]atrim=duration=4,asetpts=PTS-STARTPTS,volume=0.5,afade=t=out:st=3:d=1,aresample=48000,adelay=delays=60000S:all=1[m1]'
+      '[1:a]asetpts=PTS-STARTPTS,aresample=48000,atrim=end_sample=192000,volume=0.5,afade=t=out:st=3:d=1,adelay=delays=60000S:all=1[m1]'
     ),
     g.filterComplex
   )
@@ -74,6 +75,50 @@ test('UT-MIX-03 非法输入显式失败：空轨、负增益、淡入淡出越�
 test('延迟在输出采样率上一次取整，不接受无法表示的轨道位置', () => {
   const spec = [{ src: '/a.wav', startSeconds: 0.5025 }]
   const g = mixFilterGraph(spec, 1)
-  assert.match(g.filterComplex, /aresample=48000,adelay=delays=24120S:all=1/)
+  assert.match(g.filterComplex, /aresample=48000,atrim=end_sample=48000,volume=1,adelay=delays=24120S:all=1/)
   assert.throws(() => mixFilterGraph([{ src: '/a.wav', startSeconds: Number.MAX_VALUE }], 1), /E_MIX_TRACK/)
+  assert.throws(() => mixFilterGraph([{ src: '/a.wav', durationSeconds: Number.MAX_VALUE }], 1), /E_MIX_TRACK/)
+  assert.throws(() => mixFilterGraph([{ src: '/a.wav', durationSeconds: 1e-10 }], 1), /E_MIX_TRACK/)
+})
+
+test('FFmpeg PCM 在共用整数样本边界立即换轨，并保留有意留白', () => {
+  const capture = (start: number, end: number, nextStart: number, sourceRate: number) => {
+    const { filterComplex, label } = mixFilterGraph(
+      [
+        { src: 'first', startSeconds: start, durationSeconds: end - start },
+        { src: 'next', startSeconds: nextStart, durationSeconds: 0.15 }
+      ],
+      0.3
+    )
+    const run = spawnSync('ffmpeg', [
+      '-v',
+      'error',
+      '-f',
+      'lavfi',
+      '-i',
+      'aevalsrc=0.4:s=' + sourceRate + ':d=0.4',
+      '-f',
+      'lavfi',
+      '-i',
+      'aevalsrc=0.3:s=48000:d=0.4',
+      '-filter_complex',
+      filterComplex,
+      '-map',
+      '[' + label + ']',
+      '-c:a',
+      'pcm_s16le',
+      '-f',
+      's16le',
+      'pipe:1'
+    ])
+    assert.ifError(run.error)
+    assert.equal(run.status, 0, String(run.stderr))
+    assert.equal(run.stdout.length, 14400 * 2)
+    return (lo: number, hi: number) => Array.from({ length: hi - lo }, (_, i) => run.stdout.readInt16LE((i + lo) * 2))
+  }
+  assert.deepEqual(capture(0, 0.1, 0.1, 48000)(4798, 4803), [13107, 13107, 9830, 9830, 9830])
+  assert.deepEqual(capture(0.00001, 0.10002, 0.10002, 48000)(4798, 4804), [13107, 13107, 13107, 9830, 9830, 9830])
+  assert.deepEqual(capture(0.00002, 0.10003, 0.10003, 48000)(4799, 4805), [13107, 13107, 9830, 9830, 9830, 9830])
+  assert.deepEqual(capture(0.00001, 0.10002, 0.10002, 44100)(4798, 4804), [13107, 13107, 13107, 9830, 9830, 9830])
+  assert.deepEqual(capture(0.00001, 0.10002, 0.1000625, 44100)(4799, 4806), [13107, 13107, 0, 0, 9830, 9830, 9830])
 })
