@@ -58,7 +58,8 @@ export function install(
     resolveToken?: (token: string) => string | number | null,
     graphics?: ReflectionHooks,
     readView?: () => unknown,
-    readScene?: () => unknown
+    readScene?: () => unknown,
+    ownsOpaqueUpload: () => boolean = () => false
   ) {
     const modelApi = createModelDoc({ THREE, resolveToken, toolNames: options.toolNames, csg: csg as any })
     const sceneApi = createSceneDoc({ THREE, graphics, resolveToken, buildModel: modelApi.build })
@@ -69,7 +70,7 @@ export function install(
       if (typeof value !== 'string') throw new Error('E_COVERAGE_TINT: missing theme color ' + token)
       return value
     }
-    const opaqueIndex = createOpaqueGeometryIndex(THREE)
+    const opaqueIndex = createOpaqueGeometryIndex(THREE, ownsOpaqueUpload)
     const kit = {
       ...scenery,
       coverageSurface: (
@@ -134,6 +135,7 @@ export function install(
       onDegraded?: (rec: unknown) => void
       readView?: () => unknown
       readScene?: () => unknown
+      ownsOpaqueUpload?: () => boolean
     } & Partial<ReflectionHooks>
   ) => {
     const api = makeApi(
@@ -143,7 +145,8 @@ export function install(
         ? { shader: hooks.shader, planarReflection: hooks.planarReflection }
         : undefined,
       hooks?.readView,
-      hooks?.readScene
+      hooks?.readScene,
+      hooks?.ownsOpaqueUpload
     )
     if (!hooks || typeof hooks.onDegraded !== 'function') return api
     const note = hooks.onDegraded

@@ -73,7 +73,7 @@ test('不完整的遮挡证明不升级为可见或遮挡', () => {
 
 test('上传证明允许局部索引复用，缓冲变化使结果退回未知', () => {
   const { camera, panel, sample } = fixture()
-  const index = createOpaqueGeometryIndex(THREE)
+  const index = createOpaqueGeometryIndex(THREE, () => true)
   const upload = () => {
     panel.geometry.attributes.position.onUploadCallback()
     panel.geometry.index!.onUploadCallback()
@@ -113,7 +113,7 @@ test('上传证明允许局部索引复用，缓冲变化使结果退回未知',
 
 test('显式登记并整批上传后，原有网格的顶点与索引新版可重新用于正式遮挡', () => {
   const { panel, sample } = fixture()
-  const index = createOpaqueGeometryIndex(THREE)
+  const index = createOpaqueGeometryIndex(THREE, () => true)
   const position = panel.geometry.attributes.position
   const indices = panel.geometry.index!
   index.observe(panel)
@@ -156,7 +156,7 @@ test('显式登记并整批上传后，原有网格的顶点与索引新版可�
 
 test('只声明部分上传范围，拒绝推断整个 CPU 快照已经提交给 GPU', () => {
   const { panel, sample } = fixture()
-  const index = createOpaqueGeometryIndex(THREE)
+  const index = createOpaqueGeometryIndex(THREE, () => true)
   const position = panel.geometry.attributes.position
   index.observe(panel)
   position.onUploadCallback()
@@ -174,7 +174,7 @@ test('只声明部分上传范围，拒绝推断整个 CPU 快照已经提交给
 
 test('登记后追加部分上传范围，Three 清空范围再回调也不生成遮挡索引', () => {
   const { panel, sample } = fixture()
-  const index = createOpaqueGeometryIndex(THREE)
+  const index = createOpaqueGeometryIndex(THREE, () => true)
   const position = panel.geometry.attributes.position
   index.observe(panel)
   position.onUploadCallback()
@@ -194,7 +194,7 @@ test('登记后追加部分上传范围，Three 清空范围再回调也不生�
 
 test('遮挡提交检查保留 Float32 正负零和末端索引的逐字节判断', () => {
   const { panel } = fixture()
-  const index = createOpaqueGeometryIndex(THREE)
+  const index = createOpaqueGeometryIndex(THREE, () => true)
   const position = panel.geometry.attributes.position
   const indices = panel.geometry.index!
   index.observe(panel)
@@ -213,4 +213,30 @@ test('遮挡提交检查保留 Float32 正负零和末端索引的逐字节判�
   const last = indices.count - 1
   indices.setX(last, (indices.getX(last) + 1) % position.count)
   assert.equal(index.get(panel), null)
+})
+
+test('不同渲染器的上传不能为本画布签发遮挡证明', () => {
+  const { panel, sample } = fixture()
+  let ownerActive = false
+  const index = createOpaqueGeometryIndex(THREE, () => ownerActive)
+  const position = panel.geometry.attributes.position
+  const indices = panel.geometry.index!
+  index.observe(panel)
+  position.onUploadCallback()
+  indices.onUploadCallback()
+  assert.deepEqual(sample(index), { kind: 'unknown', reason: 'no-occluder-set' })
+  ownerActive = true
+  position.onUploadCallback()
+  indices.onUploadCallback()
+  ownerActive = false
+  assert.equal(sample(index)?.kind, 'occluded')
+  for (let i = 0; i < position.count; i++) position.setX(i, position.getX(i) + 4)
+  position.needsUpdate = true
+  index.observe(panel)
+  position.onUploadCallback()
+  assert.deepEqual(sample(index), { kind: 'unknown', reason: 'no-occluder-set' })
+  ownerActive = true
+  position.onUploadCallback()
+  ownerActive = false
+  assert.deepEqual(sample(index), { kind: 'visible' })
 })

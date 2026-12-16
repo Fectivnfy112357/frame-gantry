@@ -49,18 +49,18 @@ function observeSnapshot(attribute: Attribute) {
   }
 }
 
-function watch(attribute: Attribute) {
+function watch(attribute: Attribute, ownsUpload: () => boolean) {
   const callback = attribute.onUploadCallback
   const clear = attribute.clearUpdateRanges
   let pending: ReturnType<typeof observeSnapshot> | undefined
   const attached = function (this: Attribute) {
-    pending?.acknowledge()
+    if (ownsUpload()) pending?.acknowledge()
     callback.call(this)
   }
   // WebGLAttributes clears the ranges before invoking onUploadCallback.
   // Remember a ranged submission before that evidence disappears.
   const clearAttached = function (this: Attribute) {
-    if (this.updateRanges.length > 0) pending?.markPartial()
+    if (ownsUpload() && this.updateRanges.length > 0) pending?.markPartial()
     clear.call(this)
   }
   const stillAttached = () => attribute.onUploadCallback === attached && attribute.clearUpdateRanges === clearAttached
@@ -77,14 +77,14 @@ function watch(attribute: Attribute) {
 }
 
 /** Ownership is per host scene. Each revision is enlisted before its full upload. */
-export function createOpaqueGeometryIndex(THREE: any) {
+export function createOpaqueGeometryIndex(THREE: any, ownsUpload: () => boolean) {
   const records = new WeakMap<object, { matches: () => boolean; current: () => boolean; get: () => MeshBVH }>()
   const attributes = new WeakMap<object, ReturnType<typeof watch>>()
   const enlisted = new WeakSet<object>()
   const track = (attribute: Attribute) => {
     let observer = attributes.get(attribute)
     if (!observer) {
-      observer = watch(attribute)
+      observer = watch(attribute, ownsUpload)
       attributes.set(attribute, observer)
     }
     const revision = observer.enroll()

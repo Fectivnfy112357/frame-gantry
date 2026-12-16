@@ -262,6 +262,7 @@ export interface ThreeAdapterApi {
   scene: unknown
   camera: unknown
   componentCamera: unknown
+  ownsOpaqueUpload(): boolean
   lockView(track?: { position: number[]; target: number[]; fov: number }): void
   renderer: unknown
   /** 受控材质：只接受已声明 token；未知 token 返回 null（不回落默认色） */
@@ -494,6 +495,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
   // 组件可在挂载期间直接向场景添加对象。仅在释放时核对其余实例的实际引用，
   // 同时覆盖已加载但尚未加入场景的资产，不在采样热路径扫描场景。
   const owners = new Set<() => Set<unknown>>()
+  let activeRenderer: unknown
   function unreferenced(resources: Iterable<any>) {
     const remaining = new Set(resources)
     for (const collect of owners) for (const item of collect()) remaining.delete(item)
@@ -530,6 +532,18 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       alpha: cfg.captureAlpha === true,
       preserveDrawingBuffer: true
     })
+    // Three BufferAttribute callbacks are shared across graphics contexts.
+    // Bind upload evidence to the actual renderer, including nested passes.
+    const drawOwned = renderer.render.bind(renderer)
+    renderer.render = (...args) => {
+      const previous = activeRenderer
+      activeRenderer = renderer
+      try {
+        drawOwned(...args)
+      } finally {
+        activeRenderer = previous
+      }
+    }
     const gl = renderer.getContext?.()
     reportGraphics(gl, cfg.instancePath, win.console)
     if (renderer.debug)
@@ -762,6 +776,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       scene,
       camera,
       componentCamera,
+      ownsOpaqueUpload: () => activeRenderer === renderer,
       lockView(track) {
         ensureLive()
         camera.copy(componentCamera, false)
