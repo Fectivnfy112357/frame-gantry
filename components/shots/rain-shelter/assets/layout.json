@@ -1,0 +1,7 @@
+{
+  "origin": [-5, 0, -4],
+  "size": [10, 8],
+  "rainRect": { "min": [-4, -3], "max": [2, 2] },
+  "shelterRects": [{ "min": [-3, -2], "max": [-1, 1] }],
+  "activeSeconds": [0.25, 0.75]
+}

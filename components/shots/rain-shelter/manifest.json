@@ -1,0 +1,86 @@
+{
+  "manifestVersion": "1.2.0",
+  "id": "shot.rain-shelter",
+  "version": "1.0.0",
+  "granularity": "shot",
+  "modality": "three",
+  "inputs": [
+    {
+      "name": "label",
+      "type": "text",
+      "required": false,
+      "maxLength": 2048
+    }
+  ],
+  "children": null,
+  "themeTokens": {
+    "consumes": [
+      "color.surface",
+      "color.muted",
+      "camera.fov",
+      "camera.near",
+      "camera.far"
+    ],
+    "optional": []
+  },
+  "assets": [
+    {
+      "path": "assets/layout.json",
+      "sha256": "fb4b7dbe8c108420bf6447a9417b00c51ec7e07ee66ee44ab8751c5a8296e87c",
+      "bytes": 187,
+      "kind": "other",
+      "required": true
+    }
+  ],
+  "license": {
+    "source": "self (procedural geometry, no third-party asset)",
+    "license": "MIT",
+    "redistributable": true
+  },
+  "timing": {
+    "durationFrames": 24,
+    "cutPointsDeclared": []
+  },
+  "randomness": {
+    "usesSeed": false
+  },
+  "acceptance": {
+    "maxStillFrames": 24,
+    "colorDeviation": {
+      "space": "srgb",
+      "metric": "maxChannelDelta",
+      "maxDelta": 6,
+      "sampleRegions": [
+        {
+          "id": "subject",
+          "frames": "all",
+          "rect": {
+            "x": 200,
+            "y": 80,
+            "width": 240,
+            "height": 200
+          },
+          "expect": {
+            "kind": "effect"
+          }
+        }
+      ]
+    }
+  },
+  "capabilities": {
+    "requiresWebGL": true,
+    "requiresThree": true,
+    "requiresPixi": false,
+    "perFrameRender": true
+  },
+  "drawContract": {
+    "perFrameRender": true,
+    "awaitReady": true,
+    "deterministic": true
+  },
+  "failureHints": {
+    "G11": "the capture browser must create a WebGL context for three components",
+    "G14": "perFrameRender=true requires exactly one scene render per drawn frame",
+    "G20": "the subject region must contain non-black pixels in at least one sampled frame"
+  }
+}

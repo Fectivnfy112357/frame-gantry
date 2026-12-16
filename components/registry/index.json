@@ -1,6 +1,6 @@
 {
   "indexVersion": "1.0.0",
-  "generatedAt": "2026-12-16T02:41:55.354Z",
+  "generatedAt": "2026-12-16T09:01:07.610Z",
   "entries": [
     {
       "id": "atom.crt",
@@ -1114,6 +1114,30 @@
         "camera.far"
       ],
       "assetBytes": 0,
+      "licenseSummary": {
+        "redistributable": true,
+        "kinds": [
+          "MIT"
+        ],
+        "sources": [
+          "self (procedural geometry, no third-party asset)"
+        ]
+      }
+    },
+    {
+      "id": "shot.rain-shelter",
+      "version": "1.0.0",
+      "granularity": "shot",
+      "modality": "three",
+      "manifestDigest": "e5788151e7e6fbc2ceab704a5c8219becf3ed57256cc8eddbe8f7a6636147d08",
+      "tokenSummary": [
+        "color.surface",
+        "color.muted",
+        "camera.fov",
+        "camera.near",
+        "camera.far"
+      ],
+      "assetBytes": 187,
       "licenseSummary": {
         "redistributable": true,
         "kinds": [

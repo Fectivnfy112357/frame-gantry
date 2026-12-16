@@ -1,7 +1,8 @@
-import { coverageDescriptorSchema, type CoverageDescriptor } from '@framegantry/schema'
+import { coverageDescriptorSchema, type CoverageDescriptor } from '@framegantry/schema/internal/results'
 type Rect = { min: readonly [number, number]; max: readonly [number, number] }
 export interface WetCoverage {
   readonly descriptor: CoverageDescriptor
+  copyTexels(): Float32Array
   coverageAt(worldXZ: readonly [number, number], seconds: number): number
 }
 
@@ -96,6 +97,7 @@ export function createWetCoverage(input: {
   Object.freeze(descriptor)
   return Object.freeze({
     descriptor,
+    copyTexels: () => values.slice(),
     coverageAt(worldXZ: readonly [number, number], seconds: number) {
       if (!Number.isFinite(seconds) || seconds < fromSeconds || seconds >= toSeconds) throw new Error('E_COVERAGE_TIME')
       if (!Array.isArray(worldXZ) || worldXZ.length !== 2 || !worldXZ.every(Number.isFinite))

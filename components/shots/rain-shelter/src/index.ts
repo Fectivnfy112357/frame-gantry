@@ -1,0 +1,61 @@
+/** Component owns the authored yard and shelter; the scene engine owns coverage and material sampling. */
+export default {
+  async mount(el, opts) {
+    const { three: T, scene, camera, scene3d, clock } = opts
+    const response = await fetch(opts.asset('assets/layout.json'))
+    if (!response.ok) throw new Error('E_RAIN_LAYOUT: cannot load layout')
+    const layout = await response.json()
+    const source = opts.slots?.label ? { ...layout, ...JSON.parse(opts.slots.label) } : layout
+    const { origin, size, rainRect, shelterRects, activeSeconds } = source
+    if (
+      !Array.isArray(activeSeconds) ||
+      activeSeconds.length !== 2 ||
+      !activeSeconds.every(Number.isFinite) ||
+      activeSeconds[0] < 0 ||
+      activeSeconds[1] > clock.validFrames / clock.fps ||
+      !Array.isArray(shelterRects) ||
+      shelterRects.length > 16
+    )
+      throw new Error('E_RAIN_LAYOUT: invalid active window or shelter count')
+    const start = clock.instanceStartFrame / clock.fps
+    const field = scene3d.coverageSurface(
+      {
+        descriptor: {
+          owner: { instancePath: opts.instancePath, objectId: 'yard', resultName: 'wet' },
+          surfaceId: 'yard-top',
+          space: 'world-xz',
+          rect: { origin, size },
+          resolution: [40, 32],
+          validWindow: { fromSeconds: start + activeSeconds[0], toSeconds: start + activeSeconds[1] }
+        },
+        rainRect,
+        shelterRects,
+        subsamples: 4,
+        byteLimit: 40 * 32 * 4,
+        maxSampleTests: 40 * 32 * 16 * 17
+      },
+      { dry: 'color.muted', wet: 'color.surface' }
+    )
+    scene.add(field.mesh)
+    const trim = new T.LineBasicMaterial({ color: '#aaaaaa' })
+    for (const { min, max } of shelterRects) {
+      // The roof footprint is shown in plan as an outline so the shaded ground stays visible.
+      const y = origin[1] + 0.01
+      const corners = [
+        [min[0], y, min[1]],
+        [max[0], y, min[1]],
+        [max[0], y, max[1]],
+        [min[0], y, max[1]]
+      ]
+      const outline = new T.BufferGeometry().setFromPoints(corners.map(([x, y, z]) => new T.Vector3(x, y, z)))
+      scene.add(new T.LineLoop(outline, trim))
+    }
+    camera.position.set(0, 12, 0)
+    camera.up.set(0, 0, -1)
+    camera.lookAt(0, 0, 0)
+    el.__wetCoverage = field
+  },
+  drawAt(ctx) {
+    ctx.el.__wetCoverage.at(ctx.clock.projectSeconds)
+  }
+}

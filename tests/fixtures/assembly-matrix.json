@@ -598,6 +598,15 @@
     "frames": 6
   },
   {
+    "component": "shot.rain-shelter",
+    "width": 640,
+    "height": 360,
+    "frames": 24,
+    "slots2": {
+      "label": "{\"rainRect\":{\"min\":[-4,-3],\"max\":[3,2]}}"
+    }
+  },
+  {
     "component": "shot.scale-flight",
     "width": 640,
     "height": 360,

@@ -1,3 +1,4 @@
+import { buildCoverageSurface } from './materials/coverage-surface.ts'
 import { createArchitecture } from './architecture.ts'
 import { createPerformers } from './performers.ts'
 import { createDirection } from './direction.ts'
@@ -55,8 +56,21 @@ export function install(
     const sceneApi = createSceneDoc({ THREE, graphics, resolveToken, buildModel: modelApi.build })
     const buildScene = sceneApi.build
     const scenery = createScenery(THREE, resolveToken)
+    function readCoverageTint(token: string): string {
+      const value = resolveToken?.(token)
+      if (typeof value !== 'string') throw new Error('E_COVERAGE_TINT: missing theme color ' + token)
+      return value
+    }
     const kit = {
       ...scenery,
+      coverageSurface: (
+        input: Parameters<typeof buildCoverageSurface>[1],
+        tint: Parameters<typeof buildCoverageSurface>[2]
+      ) =>
+        buildCoverageSurface(THREE, input, {
+          dry: readCoverageTint(tint.dry),
+          wet: readCoverageTint(tint.wet)
+        }),
       bindings,
       ...createStaging(THREE, scenery.staticGroup, graphics),
       beamPose: (
