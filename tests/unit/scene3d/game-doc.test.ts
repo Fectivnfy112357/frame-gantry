@@ -10,6 +10,7 @@ import {
 } from '../../../packages/engine/authoring/src/levels.ts'
 import { deriveInstanceSeed } from '../../../packages/engine/registry/src/seed.ts'
 import { commitVehicleFrame } from '../../../packages/engine/scene3d/src/motion/vehicle-frame-table.ts'
+import { prepareVehicleInput } from '../../../packages/engine/scene3d/src/motion/vehicle-input.ts'
 import { advanceVehicleMotion, initialVehicleMotion } from '../../../packages/engine/scene3d/src/motion/vehicle-step.ts'
 import {
   SceneDocError,
@@ -843,4 +844,47 @@ test('车辆真实采用的转向符号在检查点恢复后不丢失', () => {
     { encoding: 'utf8' }
   )
   assert.deepEqual(JSON.parse(output), [true, true, true, '驾驶'])
+})
+
+test('车辆输入可从远处检查点直接定位，值为零仍接管对应通道', () => {
+  const finalStep = 10_000_000_000
+  const records = [
+    { frame: 15, action: 'throttle', value: 0.5 },
+    { frame: finalStep, action: 'throttle', value: 0 },
+    { frame: 4, action: 'steer', value: -0 },
+    { frame: 15, action: 'throttle', value: 0.75 }
+  ] as const
+  const { at, overrides } = prepareVehicleInput(records, finalStep + 1)
+  assert.equal(at('throttle', finalStep), 0)
+  assert.equal(at('throttle', 14), undefined)
+  assert.equal(at('throttle', finalStep - 1), 0.75)
+  assert.equal(at('steer', 3), undefined)
+  assert.ok(Object.is(at('steer', finalStep), -0))
+  assert.deepEqual(overrides, [{ frame: 15, action: 'throttle', from: 0.5, to: 0.75 }])
+})
+
+test('车辆实烘焙：乱序记录不改变输入持有边界，结束后不读取未来输入', () => {
+  const ordered = specOf(
+    gameDoc({
+      camera: { mode: 'chase', distance: 6, height: 3, lookAhead: 4, damping: 0.6 },
+      inputs: [
+        { frame: 1, action: 'throttle', value: 0.7 },
+        { frame: 4, action: 'camera', value: 1 },
+        { frame: 7, action: 'throttle', value: 0 },
+        { frame: 8, action: 'camera', value: 0 }
+      ]
+    })
+  )
+  const baseline = bake(ordered, { durationFrames: 12 })
+  const reversed = bake(
+    { ...ordered, inputs: [...ordered.inputs].reverse().concat({ frame: 100, action: 'throttle', value: 1 }) },
+    { durationFrames: 12 }
+  )
+  assert.equal(reversed.digest, baseline.digest)
+  assert.equal(reversed.speedAt(1), 0)
+  assert.ok(reversed.speedAt(2) > 0)
+  assert.equal(reversed.speedAt(8), reversed.speedAt(7))
+  assert.equal(reversed.cameraAt(3).kind, 'scene')
+  assert.equal(reversed.cameraAt(4).kind, 'chase')
+  assert.equal(reversed.cameraAt(8).kind, 'scene')
 })

@@ -2,6 +2,7 @@ import { createDomainClock, timeOf, type DomainClock } from '@framegantry/det'
 import type { PlayDoc } from '@framegantry/schema'
 import type { Vec3 } from './model-doc.ts'
 import { fail, int, isObject, num, onlyKeys, vec } from './validate.ts'
+import { prepareVehicleInput } from './motion/vehicle-input.ts'
 import { advanceVehicleMotion, initialVehicleMotion } from './motion/vehicle-step.ts'
 import { commitVehicleFrame } from './motion/vehicle-frame-table.ts'
 
@@ -37,13 +38,6 @@ const ACTION_RANGE: Record<GameAction, [number, number]> = {
   steer: [-1, 1],
   nitro: [0, 1],
   camera: [0, 1]
-}
-
-const ACTION_INDEX: Record<Exclude<GameAction, 'camera'>, number> = {
-  throttle: 0,
-  brake: 1,
-  steer: 2,
-  nitro: 3
 }
 
 export interface GameInput {
@@ -597,58 +591,9 @@ export function bakeGame(opts: BakeOptions): BakedTable {
     for (let f = 0; f < durationFrames; f++) storedFrames.push(f)
   }
 
-  // 控制时间线：同帧同动作后写覆盖先写，并逐条记录
-  const controls = new Float64Array(durationFrames * 4)
-  const cameraEvents = new Int8Array(durationFrames)
-  const written = new Uint8Array(durationFrames * 5)
-  const overrides: BakedTable['overrides'] = []
-  for (const input of spec.inputs) {
-    const base = input.frame * 5
-    if (input.action === 'camera') {
-      if (written[base + 4] === 1 && cameraEvents[input.frame] !== input.value)
-        overrides.push({
-          frame: input.frame,
-          action: 'camera',
-          from: cameraEvents[input.frame] as number,
-          to: input.value
-        })
-      written[base + 4] = 1
-      cameraEvents[input.frame] = input.value
-    } else {
-      const slot = ACTION_INDEX[input.action]
-      const at = input.frame * 4 + slot
-      if (written[base + slot] === 1 && controls[at] !== input.value)
-        overrides.push({ frame: input.frame, action: input.action, from: controls[at] as number, to: input.value })
-      written[base + slot] = 1
-      controls[at] = input.value
-    }
-  }
-
-  // 视角切换是「该帧及之前最后一个 camera 事件」→ 先做前缀展开，查询 O(1)。
-  // 展开必须用事件标记判断本帧是否被显式写过：否则显式写 0（切回场景轨）会被前一帧的 1 覆盖。
-  const cameraTrack = new Int8Array(spec.camera ? durationFrames : 0)
-  for (let f = 0; f < durationFrames; f++) {
-    if (spec.camera)
-      cameraTrack[f] =
-        written[f * 5 + 4] === 1 ? (cameraEvents[f] as number) : f > 0 ? (cameraTrack[f - 1] as number) : 0
-  }
-
-  // 控制量是「状态」而不是「一次性事件」：显式时间线里某动作一旦出现，之后每帧沿用（与 2D 输入重放同口径）。
-  // 这也是「按住油门」能成立的原因；只有出现过的通道才接管，未出现过的通道仍由 AI 填。
-  const held = new Float64Array(durationFrames * 4)
-  const heldActive = new Uint8Array(durationFrames * 4)
-  for (let f = 0; f < durationFrames; f++) {
-    for (let i = 0; i < 4; i++) {
-      const at = f * 4 + i
-      if (written[f * 5 + i] === 1) {
-        held[at] = controls[at] as number
-        heldActive[at] = 1
-      } else if (f > 0) {
-        held[at] = held[(f - 1) * 4 + i] as number
-        heldActive[at] = heldActive[(f - 1) * 4 + i] as number
-      }
-    }
-  }
+  const inputTimeline = prepareVehicleInput(spec.inputs, durationFrames)
+  const { overrides } = inputTimeline
+  const cameraTrack = spec.camera ? inputTimeline.cameraTrack() : new Int8Array()
 
   const waypoints = spec.ai ? spec.ai.waypoints : null
   const track = waypoints ? trackIndex(waypoints) : null
@@ -698,13 +643,12 @@ export function bakeGame(opts: BakeOptions): BakedTable {
   }
 
   function step(f: number): void {
-    const c4 = f * 4
     const ai = spec.ai ? aiControl() : { throttle: 0, brake: 0, steer: 0, nitro: 0 }
-    // 显式时间线覆盖 AI：时间线是作者意图，AI 只是填充
-    const throttle = heldActive[c4] === 1 ? (held[c4] as number) : ai.throttle
-    const brake = heldActive[c4 + 1] === 1 ? (held[c4 + 1] as number) : ai.brake
-    const steer = heldActive[c4 + 2] === 1 ? (held[c4 + 2] as number) : ai.steer
-    const nitroInput = heldActive[c4 + 3] === 1 ? (held[c4 + 3] as number) : ai.nitro
+    // 显式时间线覆盖 AI：时间线是作者意图，AI 只是填充。
+    const throttle = inputTimeline.at('throttle', f) ?? ai.throttle
+    const brake = inputTimeline.at('brake', f) ?? ai.brake
+    const steer = inputTimeline.at('steer', f) ?? ai.steer
+    const nitroInput = inputTimeline.at('nitro', f) ?? ai.nitro
     state = advanceVehicleMotion(state, { throttle, brake, steer, nitro: nitroInput }, motionModel)
   }
 
