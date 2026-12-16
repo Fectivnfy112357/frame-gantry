@@ -30,11 +30,80 @@ type DrawMaterial = {
   blending?: number
   transmission?: number
   alphaToCoverage?: boolean
+  side?: number
+  depthTest?: boolean
+  depthWrite?: boolean
+  depthFunc?: number
+  premultipliedAlpha?: boolean
+  polygonOffset?: boolean
+  stencilWrite?: boolean
+  colorWrite?: boolean
+  wireframe?: boolean
+  displacementMap?: unknown
+  isMeshStandardMaterial?: boolean
+  isMeshPhysicalMaterial?: boolean
+  onBeforeCompile?: unknown
+}
+
+/** The two canonical adjacent triangles cover a rectangle once, including their shared raster edge. */
+function isSingleCoverageQuad(input: unknown, drawable: unknown): boolean {
+  const geometry = input as {
+    index?: { count: number; getX(i: number): number }
+    attributes?: {
+      position?: {
+        count: number
+        itemSize: number
+        getX(i: number): number
+        getY(i: number): number
+        getZ(i: number): number
+      }
+    }
+    morphAttributes?: object
+    drawRange?: { start: number; count: number }
+  }
+  const mesh = drawable as {
+    isMesh?: boolean
+    isInstancedMesh?: boolean
+    isSkinnedMesh?: boolean
+    isBatchedMesh?: boolean
+  }
+  const pos = geometry?.attributes?.position
+  const index = geometry?.index
+  if (
+    !mesh?.isMesh ||
+    mesh.isInstancedMesh ||
+    mesh.isSkinnedMesh ||
+    mesh.isBatchedMesh ||
+    !pos ||
+    pos.count !== 4 ||
+    pos.itemSize !== 3 ||
+    index?.count !== 6 ||
+    geometry.drawRange?.start !== 0 ||
+    geometry.drawRange.count < 6 ||
+    Object.keys(geometry.morphAttributes ?? {}).length
+  )
+    return false
+  const [l, r, l2, r2] = [0, 1, 2, 3].map((i) => pos.getX(i))
+  const [t, t2, b, b2] = [0, 1, 2, 3].map((i) => pos.getY(i))
+  return (
+    [l, r, t, b].every(Number.isFinite) &&
+    l! < r! &&
+    b! < t! &&
+    l === l2 &&
+    r === r2 &&
+    t === t2 &&
+    b === b2 &&
+    [0, 1, 2, 3].every((i) => pos.getZ(i) === 0) &&
+    [0, 2, 1, 2, 3, 1].every((v, i) => index.getX(i) === v)
+  )
 }
 
 interface ThreeLike {
   NoBlending?: number
   NormalBlending?: number
+  FrontSide?: number
+  LessEqualDepth?: number
+  Material?: { prototype: { onBeforeCompile: unknown } }
 
   WebGLRenderer: new (o: Record<string, unknown>) => {
     getContext?(): WebGL2RenderingContext
@@ -60,6 +129,7 @@ interface ThreeLike {
     setSize(w: number, h: number, updateStyle: boolean): void
     setClearColor(c: string, a?: number): void
     setRenderTarget(t: unknown): void
+    getRenderTarget?(): unknown
     render(scene: unknown, camera: unknown): void
     dispose(): void
     /** 直渲趟用：缺省 NoToneMapping；有 CustomToneMapping 时由 v1 接替 */
@@ -1100,16 +1170,71 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         }
         let qualifying = true
         let draws = 0
+        let sheets = 0
         renderer.renderBufferDirect = function (...args) {
           const material = args[3]
-          qualifying &&=
-            material.transparent === false &&
-            material.opacity === 1 &&
-            !material.transmission &&
-            !material.alphaToCoverage &&
-            (material.blending === THREE.NoBlending || material.blending === THREE.NormalBlending)
+          const rt = renderer.getRenderTarget?.()
           renderDraw.apply(this, args)
-          qualifying &&= !gl.isEnabled(gl.BLEND)
+          if (material.transparent) {
+            const [, , geometry, , object, group] = args
+            // Only one planar, single-sided draw overlaps opaque shared-depth scene geometry.
+            // Do not trust a material flag or geometry name as a fragment-order proof.
+            qualifying &&=
+              ++sheets === 1 &&
+              target !== null &&
+              rt === target &&
+              args[0] === camera &&
+              args[1] === scene &&
+              target.texture?.type === THREE.HalfFloatType &&
+              material.isMeshStandardMaterial === true &&
+              material.isMeshPhysicalMaterial !== true &&
+              material.onBeforeCompile === THREE.Material?.prototype.onBeforeCompile &&
+              material.side === THREE.FrontSide &&
+              material.depthFunc === THREE.LessEqualDepth &&
+              material.depthTest === true &&
+              material.depthWrite === false &&
+              material.colorWrite === true &&
+              !material.transmission &&
+              !material.alphaToCoverage &&
+              !material.polygonOffset &&
+              !material.stencilWrite &&
+              !material.wireframe &&
+              !material.displacementMap &&
+              Number.isFinite(material.opacity) &&
+              material.opacity! > 0 &&
+              material.opacity! < 1 &&
+              material.blending === THREE.NormalBlending &&
+              group === null &&
+              isSingleCoverageQuad(geometry, object) &&
+              gl.getFramebufferAttachmentParameter(
+                gl.DRAW_FRAMEBUFFER,
+                gl.COLOR_ATTACHMENT0,
+                gl.FRAMEBUFFER_ATTACHMENT_COMPONENT_TYPE
+              ) === gl.FLOAT &&
+              gl.getFramebufferAttachmentParameter(
+                gl.DRAW_FRAMEBUFFER,
+                gl.COLOR_ATTACHMENT0,
+                gl.FRAMEBUFFER_ATTACHMENT_COLOR_ENCODING
+              ) === gl.LINEAR &&
+              gl.isEnabled(gl.DEPTH_TEST) &&
+              gl.getParameter(gl.DEPTH_FUNC) === gl.LEQUAL &&
+              gl.getParameter(gl.DEPTH_WRITEMASK) === false &&
+              gl.isEnabled(gl.BLEND) &&
+              gl.getParameter(gl.BLEND_EQUATION_RGB) === gl.FUNC_ADD &&
+              gl.getParameter(gl.BLEND_EQUATION_ALPHA) === gl.FUNC_ADD &&
+              gl.getParameter(gl.BLEND_SRC_RGB) === (material.premultipliedAlpha ? gl.ONE : gl.SRC_ALPHA) &&
+              gl.getParameter(gl.BLEND_SRC_ALPHA) === gl.ONE &&
+              gl.getParameter(gl.BLEND_DST_RGB) === gl.ONE_MINUS_SRC_ALPHA &&
+              gl.getParameter(gl.BLEND_DST_ALPHA) === gl.ONE_MINUS_SRC_ALPHA
+          } else {
+            qualifying &&=
+              material.transparent === false &&
+              material.opacity === 1 &&
+              !material.transmission &&
+              !material.alphaToCoverage &&
+              (material.blending === THREE.NoBlending || material.blending === THREE.NormalBlending) &&
+              !gl.isEnabled(gl.BLEND)
+          }
           draws++
         }
         try {
