@@ -25,7 +25,7 @@ export function vehicleCapturePage(
   if (html.split(SLOT).length !== 2) return undefined
   const nonce = randomBytes(16).toString('hex')
   const payload = encodeCheckpointJson({ from, to, checkpoints: previous ? [previous] : [], nonce })
-  const page = join(dirname(artifact.entry), '.vehicle-capture-' + nonce + '.html')
+  const page = join(dirname(artifact.entry), 'vehicle-capture-' + nonce + '.html')
   const contents = html.replace(SLOT, () =>
     SLOT.replace('</script>', () => payload.replace(/</g, '\\u003c') + '</script>')
   )
