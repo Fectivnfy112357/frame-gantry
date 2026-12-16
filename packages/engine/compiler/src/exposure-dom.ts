@@ -39,6 +39,11 @@ function exposureDomComposer(
       ['clip-path', 'none'],
       ['clip', 'auto'],
       ['content-visibility', 'visible'],
+      ['contain', 'none'],
+      ['padding-top', '0px'],
+      ['padding-right', '0px'],
+      ['padding-bottom', '0px'],
+      ['padding-left', '0px'],
       ['-webkit-box-reflect', 'none'],
       ['transform', 'none'],
       ['translate', 'none'],
@@ -58,6 +63,7 @@ function exposureDomComposer(
     ] as const) {
       if (style.getPropertyValue(property) !== neutral) refuse(element, 'unsupported ' + property)
     }
+    if (element.scrollLeft || element.scrollTop) refuse(element, 'paint is shifted by scrolling')
     if (style.display === 'list-item' || element.getAnimations().length)
       refuse(element, 'list markers or active CSS animation')
     for (const name of ['::before', '::after']) {
@@ -143,7 +149,16 @@ function exposureDomComposer(
     if (box.left !== 0 || box.top !== 0 || box.width !== width || box.height !== height)
       refuse(stage, 'viewport does not match the paint grid')
     for (const element of [document.documentElement, document.body, root, stage]) {
-      wrapper(element, getComputedStyle(element))
+      const css = getComputedStyle(element)
+      wrapper(element, css)
+      if (![css.overflowX, css.overflowY].every((axis) => axis === 'visible' || axis === 'hidden'))
+        refuse(element, 'unverified viewport overflow')
+      const ancestor = element.getBoundingClientRect()
+      if (
+        (css.overflowX === 'hidden' && (ancestor.left > 0 || ancestor.right < width)) ||
+        (css.overflowY === 'hidden' && (ancestor.top > 0 || ancestor.bottom < height))
+      )
+        refuse(element, 'an ancestor clips the exposure viewport')
     }
     if (
       simpleChildren(root).some((child) => child !== stage) ||
