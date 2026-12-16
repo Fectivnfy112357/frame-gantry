@@ -47,6 +47,95 @@ test('UT-AUTHORING-026 camera.path：弧长等速（0.25/0.5/0.75 等距）', ()
   )
 })
 
+test('camera.path preserves arc length and sampled position across scales, including Z', () => {
+  for (const a of [1, 1e-13, 1e-150, 1e150]) {
+    const points: Array<[number, number, number]> = [
+      [0, 0, 0],
+      [0, 3 * a, 0],
+      [4 * a, 3 * a, 0]
+    ]
+    const lookAt = { kind: 'point', at: [0, 0, 1] } as const
+    for (const [s, x, y] of [
+      [1, 4, 3],
+      [0.5, 0.5, 3],
+      [0, 0, 0],
+      [0.25, 0, 1.75],
+      [0.5, 0.5, 3]
+    ] as const) {
+      const result = authoring['camera.path']({
+        spline: { points },
+        segments: 1,
+        s,
+        lookAt: { ...lookAt, at: [...lookAt.at] }
+      })
+      assert.ok(Math.abs(result.position[0] / a - x) < 1e-12, `scale ${a}, s ${s}, x ${result.position[0] / a}`)
+      assert.ok(Math.abs(result.position[1] / a - y) < 1e-12, `scale ${a}, s ${s}, y ${result.position[1] / a}`)
+      assert.ok(Math.abs(result.arcLength / a - 7) < 1e-12)
+    }
+    const result = authoring['camera.path']({
+      spline: {
+        points: [
+          [0, 0, 0],
+          [0, 0, 3 * a],
+          [4 * a, 0, 3 * a]
+        ]
+      },
+      segments: 1,
+      from: 0.25,
+      to: 0.75,
+      s: 0.5,
+      lookAt: { ...lookAt, at: [...lookAt.at] }
+    })
+    assert.ok(Math.abs(result.position[0] / a - 0.5) < 1e-12)
+    assert.ok(Math.abs(result.position[2] / a - 3) < 1e-12)
+    assert.ok(Math.abs(result.arcLength / a - 7) < 1e-12)
+  }
+})
+
+test('camera.path retains range, degeneracy and non-duplicated closed sampling conventions', () => {
+  const a: [number, number, number] = [0, 0, 0]
+  const b: [number, number, number] = [0, 3, 0]
+  const c: [number, number, number] = [4, 3, 0]
+  const lookAt = { kind: 'point' as const, at: [0, 0, 1] as [number, number, number] }
+  const points = [a, a, b, b, b, c, c]
+  const at = (s: number) => authoring['camera.path']({ spline: { points }, segments: 1, lookAt, s })
+  assert.deepEqual(at(0).position, a)
+  assert.deepEqual(at(3 / 7).position, b)
+  assert.deepEqual(at(1).position, c)
+  assert.deepEqual(
+    authoring['camera.path']({ spline: { points: [...points].reverse() }, segments: 1, lookAt, s: 0.5 }).position,
+    [0.5, 3, 0]
+  )
+  assert.throws(
+    () => authoring['camera.path']({ spline: { points: [a, a] }, segments: 1, lookAt, s: 1 }),
+    /E_AUTHORING_CAMERA_SPLINE/
+  )
+  const closed = (s: number) =>
+    authoring['camera.path']({
+      spline: { points: [a, b, c], closed: true },
+      segments: 1,
+      lookAt,
+      s
+    })
+  // Unlike path.at, camera.path queries only its generated samples; no implicit last-to-first span is measured.
+  assert.deepEqual(closed(0).position, a)
+  assert.deepEqual(closed(1).position, c)
+  assert.equal(closed(1).arcLength, 7)
+})
+
+test('camera.path rejects constant translated splines instead of measuring cancellation as motion', () => {
+  const point: [number, number, number] = [1e100, 1e100, 1e100]
+  assert.throws(
+    () =>
+      authoring['camera.path']({
+        spline: { points: [point, point, point] },
+        lookAt: { kind: 'point', at: [0, 0, 0] },
+        s: 0.5
+      }),
+    /E_AUTHORING_CAMERA_SPLINE/
+  )
+})
+
 test('UT-AUTHORING-027 camera.match：同轴/反打/越轴判定', () => {
   const a = {
     position: [0, 0, 5] as [number, number, number],

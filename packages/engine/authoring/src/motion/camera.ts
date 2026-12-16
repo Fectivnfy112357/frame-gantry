@@ -1,5 +1,6 @@
 /** 镜头轨迹以归一化弧长取样，位置和朝向共用弧长表。这里求解相机位姿，场景节点变换由场景树负责。 */
 import { fail } from '../errors.ts'
+import { buildArcLength, locateArcLength } from '../geometry/arc-length.ts'
 import { at, clamp, type Pt } from '../types.ts'
 import { arr, bool, num, obj, str, spec } from '../spec.ts'
 import type { MemberSpec } from '../spec.ts'
@@ -101,11 +102,11 @@ function sampleSpline3(points: Vec3[], tension: number, closed: boolean, segment
     const p1 = pick(i)
     const p2 = pick(i + 1)
     const p3 = pick(i + 2)
-    for (let k = 0; k < segments; k++) {
+    out.push(p1)
+    for (let k = 1; k < segments; k++) {
       const t = k / segments
       const t2 = t * t
       const t3 = t2 * t
-      const h00 = 2 * t3 - 3 * t2 + 1
       const h10 = t3 - 2 * t2 + t
       const h01 = -2 * t3 + 3 * t2
       const h11 = t3 - t2
@@ -113,25 +114,16 @@ function sampleSpline3(points: Vec3[], tension: number, closed: boolean, segment
       for (let axis = 0; axis < 3; axis++) {
         const m1 = (s * ((p2[axis] as number) - (p0[axis] as number))) / 2
         const m2 = (s * ((p3[axis] as number) - (p1[axis] as number))) / 2
-        out3[axis] = h00 * (p1[axis] as number) + h10 * m1 + h01 * (p2[axis] as number) + h11 * m2
+        // h00 + h01 = 1. Interpolate displacements to keep coincident control
+        // points exactly stationary even when their shared origin is large.
+        const base = p1[axis] as number
+        out3[axis] = base + (h01 * ((p2[axis] as number) - base) + h10 * m1 + h11 * m2)
       }
       out.push(out3)
     }
   }
   if (!closed) out.push(pick(n - 1))
   return out
-}
-
-function arcTable(samples: Vec3[]): { lengths: number[]; total: number } {
-  const lengths = [0]
-  let total = 0
-  for (let i = 1; i < samples.length; i++) {
-    const a = at(samples, i - 1)
-    const b = at(samples, i)
-    total += Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2])
-    lengths.push(total)
-  }
-  return { lengths, total }
 }
 
 export function cameraPath(input: CameraPathInput): {
@@ -160,20 +152,19 @@ export function cameraPath(input: CameraPathInput): {
   const target = vec3(lookAt.at, '/lookAt/at', 'E_AUTHORING_CAMERA_LOOKAT')
 
   const samples = sampleSpline3(points, input.spline.tension ?? 0.5, input.spline.closed === true, input.segments ?? 12)
-  const { lengths, total } = arcTable(samples)
-  if (total <= 0) fail('E_AUTHORING_CAMERA_SPLINE', '/spline/points', 'path has zero arc length')
-  const u = from + (to - from) * s
-  const wanted = u * total
-  let index = 0
-  while (index < lengths.length - 2 && (at(lengths, index + 1) as number) < wanted) index += 1
-  const l0 = at(lengths, index) as number
-  const l1 = at(lengths, index + 1) as number
-  const k = l1 - l0 <= 1e-12 ? 0 : clamp((wanted - l0) / (l1 - l0), 0, 1)
+  const table = buildArcLength(samples.length - 1, (i) => {
+    const a = at(samples, i)
+    const b = at(samples, i + 1)
+    return Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2])
+  })
+  if (!table) fail('E_AUTHORING_CAMERA_SPLINE', '/spline/points', 'path has no finite positive arc length')
+  const { index, t } = locateArcLength(table, from + (to - from) * s)
   const a = at(samples, index)
   const b = at(samples, index + 1)
-  const position: Vec3 = [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]
+  const position: Vec3 =
+    t === 0 ? [...a] : t === 1 ? [...b] : [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
   const roll = input.roll ?? 0
-  return { position, target, roll, s, arcLength: total }
+  return { position, target, roll, s, arcLength: table.total }
 }
 
 export function cameraMatch(input: { a: CameraState; b: CameraState; mode: 'same-axis' | 'reverse' | 'cross' }): {

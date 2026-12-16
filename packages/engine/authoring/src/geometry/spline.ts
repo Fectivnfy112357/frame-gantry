@@ -4,6 +4,7 @@ import { at, dist, type Poly, type Pt } from '../types.ts'
 import { arr, num, obj, bool, spec } from '../spec.ts'
 import type { MemberSpec } from '../spec.ts'
 import { polylineLength } from './geom.ts'
+import { buildArcLength, locateArcLength } from './arc-length.ts'
 import { catmullRom, fitAnchors, snapPolygonToGrid } from './snap.ts'
 import { motionPhase, type MotionPhaseSpec } from '@framegantry/det'
 
@@ -77,27 +78,17 @@ export function pathAt(input: PathAtInput): PathAtResult {
     fail('E_AUTHORING_PATH_INPUT', '/points', 'path.at needs points[] (or spline.points) with at least 2 points')
   }
   const closed = input.spline?.closed === true
-  const pts = closed ? [...source, at(source, 0)] : source
-  const total = polylineLength(source, closed)
-  if (total <= 0) fail('E_AUTHORING_PATH_DEGENERATE', '/points', 'path has zero arc length')
-  const target = s * total
-  let walked = 0
-  for (let i = 1; i < pts.length; i++) {
-    const a = at(pts, i - 1)
-    const b = at(pts, i)
-    const segLen = dist(a, b)
-    if (walked + segLen >= target - 1e-12) {
-      const k = segLen <= 1e-12 ? 0 : (target - walked) / segLen
-      const position = { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k }
-      const tangent = segLen <= 1e-12 ? { x: 1, y: 0 } : { x: (b.x - a.x) / segLen, y: (b.y - a.y) / segLen }
-      return { position, tangent, s, arcLength: total }
-    }
-    walked += segLen
-  }
-  const last = at(pts, pts.length - 1)
-  const prev = at(pts, pts.length - 2)
-  const L = dist(prev, last) || 1
-  return { position: last, tangent: { x: (last.x - prev.x) / L, y: (last.y - prev.y) / L }, s, arcLength: total }
+  const next = (i: number) => at(source, i + 1 < source.length ? i + 1 : 0)
+  const table = buildArcLength(source.length - (closed ? 0 : 1), (i) => dist(at(source, i), next(i)))
+  if (!table) fail('E_AUTHORING_PATH_DEGENERATE', '/points', 'path has no finite positive arc length')
+  const { index, t } = locateArcLength(table, s)
+  const a = at(source, index)
+  const b = next(index)
+  const dx = b.x - a.x
+  const dy = b.y - a.y
+  const length = Math.hypot(dx, dy)
+  const position = t === 0 ? { x: a.x, y: a.y } : t === 1 ? { x: b.x, y: b.y } : { x: a.x + dx * t, y: a.y + dy * t }
+  return { position, tangent: { x: dx / length, y: dy / length }, s, arcLength: table.total }
 }
 
 /** 用唯一 motionPhase 输出作为归一化弧长 s，逐帧由路径弧长采样位置。 */

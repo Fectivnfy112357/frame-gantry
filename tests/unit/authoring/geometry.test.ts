@@ -265,6 +265,49 @@ test('UT-AUTHORING-007 path.at：弧长参数、等速、乱序 seek 与顺序�
   assert.throws(() => authoring['path.at']({ points, s: 1.2 }), /E_AUTHORING_PATH_S/)
 })
 
+test('path.at preserves location, length and geometric tangent across scales', () => {
+  for (const a of [1, 1e-13, 1e-150, 1e150]) {
+    const points = [
+      { x: 0, y: 0 },
+      { x: 0, y: 3 * a },
+      { x: 4 * a, y: 3 * a }
+    ]
+    const at = (s: number) => authoring['path.at']({ points, s })
+    for (const [s, x, y] of [
+      [1, 4, 3],
+      [0.5, 0.5, 3],
+      [0, 0, 0],
+      [0.25, 0, 1.75],
+      [0.5, 0.5, 3]
+    ] as const) {
+      const result = at(s)
+      assert.ok(Math.abs(result.position.x / a - x) < 1e-12, `scale ${a}, s ${s}, x ${result.position.x / a}`)
+      assert.ok(Math.abs(result.position.y / a - y) < 1e-12, `scale ${a}, s ${s}, y ${result.position.y / a}`)
+      assert.ok(Math.abs(result.arcLength / a - 7) < 1e-12)
+    }
+    assert.deepEqual(at(0).tangent, { x: 0, y: 1 })
+  }
+})
+
+test('path.at selects real incoming tangents through repeated points and the closed seam', () => {
+  const a = { x: 0, y: 0 }
+  const b = { x: 0, y: 3 }
+  const c = { x: 4, y: 3 }
+  const points = [a, a, b, b, b, c, c]
+  const at = (s: number) => authoring['path.at']({ points, s })
+  const seam = 3 / 7
+  assert.deepEqual(at(0).tangent, { x: 0, y: 1 })
+  assert.deepEqual(at(seam - 1e-14).tangent, { x: 0, y: 1 })
+  assert.deepEqual(at(seam), { position: b, tangent: { x: 0, y: 1 }, s: seam, arcLength: 7 })
+  assert.deepEqual(at(seam + 1e-14).tangent, { x: 1, y: 0 })
+  assert.deepEqual(at(1).tangent, { x: 1, y: 0 })
+  const closed = (s: number) => authoring['path.at']({ spline: { points, closed: true }, s })
+  assert.deepEqual(closed(0), { position: a, tangent: { x: 0, y: 1 }, s: 0, arcLength: 12 })
+  assert.deepEqual(closed(1), { position: a, tangent: { x: -0.8, y: -0.6 }, s: 1, arcLength: 12 })
+  assert.deepEqual(authoring['path.at']({ points: [...points].reverse(), s: 0.5 }).position, { x: 0.5, y: 3 })
+  assert.throws(() => authoring['path.at']({ points: [a, a, a], s: 0.5 }), /E_AUTHORING_PATH_DEGENERATE/)
+})
+
 test('UT-AUTHORING-008 geo.module：构件盒体、开口是 cutter、网格复制', () => {
   const wall = authoring['geo.module']({ kind: 'wall', params: { w: 10, h: 3, t: 0.2 } })
   assert.equal(wall.boxes.length, 1)
