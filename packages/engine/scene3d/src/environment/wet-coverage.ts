@@ -63,6 +63,16 @@ export function createWetCoverage(input: {
     sampleTests > input.maxSampleTests
   )
     throw new Error('E_COVERAGE_BUDGET')
+  const localX = (worldX: number) => (worldX - originX) / sizeX
+  const localZ = (worldZ: number) => (worldZ - originZ) / sizeZ
+  // Compare in the descriptor's lattice so adding a large world origin cannot round
+  // a subcell center onto a different side of a rain or shelter boundary.
+  const localRect = (rect: Rect): Rect => ({
+    min: [localX(rect.min[0]), localZ(rect.min[1])],
+    max: [localX(rect.max[0]), localZ(rect.max[1])]
+  })
+  const rain = localRect(input.rainRect)
+  const shelters = input.shelterRects.map(localRect)
   const inside = (rect: Rect, x: number, z: number) =>
     x >= rect.min[0] && x < rect.max[0] && z >= rect.min[1] && z < rect.max[1]
   const values = new Float32Array(width * height)
@@ -71,13 +81,9 @@ export function createWetCoverage(input: {
       let sum = 0
       for (let sy = 0; sy < samples; sy++)
         for (let sx = 0; sx < samples; sx++) {
-          const worldX = originX + ((x * samples + sx + 0.5) / gridWidth) * sizeX
-          const worldZ = originZ + ((y * samples + sy + 0.5) / gridHeight) * sizeZ
-          if (
-            inside(input.rainRect, worldX, worldZ) &&
-            !input.shelterRects.some((rect) => inside(rect, worldX, worldZ))
-          )
-            sum++
+          const sampleX = (x * samples + sx + 0.5) / gridWidth
+          const sampleZ = (y * samples + sy + 0.5) / gridHeight
+          if (inside(rain, sampleX, sampleZ) && !shelters.some((rect) => inside(rect, sampleX, sampleZ))) sum++
         }
       values[y * width + x] = sum / (samples * samples)
     }
@@ -94,8 +100,8 @@ export function createWetCoverage(input: {
       if (!Number.isFinite(seconds) || seconds < fromSeconds || seconds >= toSeconds) throw new Error('E_COVERAGE_TIME')
       if (!Array.isArray(worldXZ) || worldXZ.length !== 2 || !worldXZ.every(Number.isFinite))
         throw new Error('E_COVERAGE_POINT')
-      const x = (worldXZ[0] - originX) / sizeX,
-        y = (worldXZ[1] - originZ) / sizeZ
+      const x = localX(worldXZ[0]),
+        y = localZ(worldXZ[1])
       if (x < 0 || x >= 1 || y < 0 || y >= 1) return 0
       return values[Math.floor(y * height) * width + Math.floor(x * width)]!
     }
