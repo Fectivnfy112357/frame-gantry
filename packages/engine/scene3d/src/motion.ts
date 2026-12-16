@@ -34,6 +34,23 @@ export interface WakeSample {
   relativeVelocity: Vec3
 }
 
+function interpolateMotionPoint(a: Vec3, b: Vec3, t: number): Vec3 {
+  return a.map((value, i) => {
+    const end = b[i]!
+    const delta = end - value
+    return Number.isFinite(delta) ? value + delta * t : (1 - t) * value + t * end
+  }) as Vec3
+}
+
+function planeCrossingFraction(a: number, b: number, level: number): number {
+  if (a === level) return 0
+  if (b === level) return 1
+  const span = b - a
+  if (Number.isFinite(span)) return (level - a) / span
+  const scale = Math.max(Math.abs(a), Math.abs(b))
+  return (level / scale - a / scale) / (b / scale - a / scale)
+}
+
 /** 静态水平面的有序轨迹与接触；运动表面求交由运动领域的后续查询实现。 */
 export function waterTrack(
   subjectId: string,
@@ -100,7 +117,7 @@ export function waterTrack(
     const a = points[next - 1]!,
       b = points[next]!
     const t = (frame - a.frame) / (b.frame - a.frame)
-    return a.position.map((value, i) => value + (b.position[i]! - value) * t) as Vec3
+    return interpolateMotionPoint(a.position, b.position, t)
   }
   const secondsAtKeys = points.map((point) => point.frame / fps)
   /** 按局部秒查询同一分段线性轨迹；不将越界请求回退为端点。 */
@@ -186,8 +203,10 @@ export function waterTrack(
     if (leaving && previousSide && previousSide.position[1] > level) continue
     if (entering) crossingIndex++
     const span = b.frame - a.frame
-    const frame = a.frame + (span * (a.position[1] - level)) / (a.position[1] - b.position[1])
-    const worldPoint = a.position.map((x, j) => x + ((b.position[j]! - x) * (frame - a.frame)) / span) as Vec3
+    const fraction = planeCrossingFraction(a.position[1], b.position[1], level)
+    const frame = a.frame + span * fraction
+    // Contact geometry uses the local root, never a subtraction of rounded absolute times.
+    const worldPoint = interpolateMotionPoint(a.position, b.position, fraction)
     worldPoint[1] = level
     const velocity = a.position.map((v, k) => ((b.position[k]! - v) * fps) / span) as Vec3
     const event = keep({

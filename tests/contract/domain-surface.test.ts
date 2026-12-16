@@ -61,3 +61,29 @@ test('同向射线不因方向分量的数值尺度改变有界世界命中', ()
     mesh.material.dispose()
   }
 })
+
+test('接触点使用同一个线段内根，不能从已舍入的绝对帧倒算位置', () => {
+  const frame = 2 ** 52
+  const track = waterTrack(
+    'stone',
+    'body',
+    'surface',
+    [
+      { frame, position: [0, 3, 0] },
+      { frame: frame + 2, position: [20, -5, 0] },
+      { frame: frame + 4, position: [40, 3, 0] }
+    ],
+    0,
+    1
+  )
+  const events = track.eventsIn(frame, frame + 4)
+  assert.deepEqual(
+    events.map((event) => [event.kind, event.crossingIndex, event.worldPoint]),
+    [
+      ['enter', 0, [7.5, 0, 0]],
+      ['exit', 0, [32.5, 0, 0]]
+    ]
+  )
+  assert.deepEqual(track.eventsIn(frame, events[1]!.seconds), [events[0]])
+  assert.deepEqual(track.eventsIn(events[1]!.seconds, frame + 4), [events[1]])
+})
