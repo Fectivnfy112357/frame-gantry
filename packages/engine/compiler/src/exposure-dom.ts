@@ -12,7 +12,8 @@ function exposureDomComposer(
   height: number,
   decode: (encoded: number) => number,
   encode: (linear: number) => number,
-  ownsVectorLayer: ((element: Element) => boolean) | undefined
+  ownsVectorLayer: ((element: Element) => boolean) | undefined,
+  vectorLayerFill: ((element: Element) => string | undefined) | undefined
 ) {
   type Rect = { x0: number; y0: number; x1: number; y1: number }
   type Mask = { path: Path2D; originX: number; originY: number; rule: CanvasFillRule }
@@ -122,7 +123,45 @@ function exposureDomComposer(
       })
     )
   }
-  function svgPaint(paints: Paint[], svg: SVGSVGElement, style: CSSStyleDeclaration, clip?: Rect) {
+  let fillOverrides: string[] | undefined
+  function readVectorAlpha(leaf: SVGGeometryElement, rgb: number[], cssAlpha: number) {
+    const fill = vectorLayerFill?.(leaf)
+    if (!fill || fill !== leaf.getAttribute('fill')) refuse(leaf, 'engine-owned SVG fill source is unverified')
+    if (leaf.style.fill || leaf.style.getPropertyValue('all')) refuse(leaf, 'engine-owned SVG fill is overridden')
+    if (!fillOverrides) {
+      fillOverrides = []
+      const inspect = (rules: CSSRuleList) => {
+        for (const rule of Array.from(rules)) {
+          if (rule instanceof CSSStyleRule && (rule.style.fill || rule.style.getPropertyValue('all')))
+            fillOverrides!.push(rule.selectorText)
+          if (rule instanceof CSSGroupingRule || rule instanceof CSSStyleRule) inspect(rule.cssRules)
+          if (rule instanceof CSSImportRule && rule.styleSheet) inspect(rule.styleSheet.cssRules)
+        }
+      }
+      try {
+        for (const sheet of [...Array.from(document.styleSheets), ...document.adoptedStyleSheets])
+          inspect(sheet.cssRules)
+      } catch {
+        refuse(leaf, 'engine-owned SVG fill cannot verify stylesheet cascade')
+      }
+    }
+    const matches = (selector: string) => {
+      try {
+        return leaf.matches(selector)
+      } catch {
+        return true
+      }
+    }
+    if (fillOverrides.some(matches)) refuse(leaf, 'engine-owned SVG fill is overridden')
+    const a = fill.length === 9 ? Number.parseInt(fill.slice(7, 9), 16) : 255
+    if (
+      rgb.some((value, i) => value !== Number.parseInt(fill.slice(i * 2 + 1, i * 2 + 3), 16)) ||
+      Math.round(cssAlpha * 255) !== a
+    )
+      refuse(leaf, 'engine-owned SVG fill does not match presentation paint')
+    return a / 255
+  }
+  function svgPaint(paints: Paint[], svg: SVGSVGElement, style: CSSStyleDeclaration, clip?: Rect, owned = false) {
     wrapper(svg, style)
     if (style.position !== 'absolute' || style.zIndex !== 'auto' || style.overflow !== 'hidden')
       refuse(svg, 'SVG requires an absolute, non-stacking, clipped viewport')
@@ -153,12 +192,12 @@ function exposureDomComposer(
         refuse(leaf, 'SVG stroke or marker has no linear-composition proof')
       if (paint.fill === 'none') continue
       const { rgb, a } = color(leaf, paint, paint.fill)
-      // Chromium serializes SVG solid RGBA8 colors approximately (e.g.
-      // #00000080 as rgba(0,0,0,0.5)). Recover the source alpha code before
-      // applying the unrounded element/fill opacity and coverage separately.
-      const alpha = (Math.round(a * 255) / 255) * Number(paint.fillOpacity) * Number(paint.opacity)
-      if (alpha === 0) continue
       const shape = leaf as SVGGeometryElement
+      // Owned vector fills are definitively UNORM8; Chromium can round their
+      // CSS serialization. Unowned SVG keeps its actual floating CSS alpha.
+      const sourceAlpha = owned ? readVectorAlpha(shape, rgb, a) : a
+      const alpha = sourceAlpha * Number(paint.fillOpacity) * Number(paint.opacity)
+      if (alpha === 0) continue
       let path: Path2D
       if (leaf.localName === 'circle') {
         const coords = ['cx', 'cy', 'r'].map((key) => {
@@ -206,7 +245,7 @@ function exposureDomComposer(
     if (children.length !== 1 || !svg || svg.namespaceURI !== 'http://www.w3.org/2000/svg' || svg.localName !== 'svg')
       refuse(holder, 'vector host requires one verified SVG surface')
     const svgStyle = getComputedStyle(svg)
-    if (svgStyle.display !== 'none') svgPaint(paints, svg as SVGSVGElement, svgStyle, clip)
+    if (svgStyle.display !== 'none') svgPaint(paints, svg as SVGSVGElement, svgStyle, clip, true)
   }
   function coverageRow(p: Paint, y: number) {
     if (!p.mask) return null
@@ -263,6 +302,7 @@ function exposureDomComposer(
     }
   }
   function compose() {
+    fillOverrides = undefined
     if (devicePixelRatio !== 1) refuse(stage, 'viewport pixel scale does not match the paint grid')
     const box = stage.getBoundingClientRect()
     if (box.left !== 0 || box.top !== 0 || box.width !== width || box.height !== height)
@@ -389,7 +429,7 @@ function exposureDomComposer(
 
 /** Self-contained script; only actual shutter captures enable it. */
 export const EXPOSURE_DOM_PAGE_INLINE =
-  '(function(width,height,ownsVectorLayer){const ' +
+  '(function(width,height,ownsVectorLayer,vectorLayerFill){const ' +
   ColorError.name +
   '=(' +
   ColorError.toString() +
@@ -399,4 +439,4 @@ export const EXPOSURE_DOM_PAGE_INLINE =
   decodeSrgbV1.toString() +
   '),(' +
   encodeSrgbV1.toString() +
-  '),ownsVectorLayer);})'
+  '),ownsVectorLayer,vectorLayerFill);})'

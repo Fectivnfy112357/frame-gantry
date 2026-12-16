@@ -477,7 +477,7 @@ function bootstrap(
       ? [
           '  var composeExposure = (' +
             EXPOSURE_DOM_PAGE_INLINE +
-            ')(COMP_W,COMP_H,window.__renderSdkVector && window.__renderSdkVector.isVectorLayerHost);'
+            ')(COMP_W,COMP_H,window.__renderSdkVector && window.__renderSdkVector.isVectorLayerHost,window.__renderSdkVector && window.__renderSdkVector.vectorLayerFill);'
         ]
       : []),
     '  function drawAt(f) {',

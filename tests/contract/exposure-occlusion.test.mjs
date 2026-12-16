@@ -21,7 +21,7 @@ async function renderScene(mode = 'opaque', exposure = true) {
   manifest.themeTokens.consumes = ['color.surface', 'color.text', 'color.accent', 'color.success', 'color.danger']
   manifest.acceptance.colorDeviation.sampleRegions = []
   writeFileSync(join(componentDir, 'manifest.json'), JSON.stringify(manifest))
-  const glyphMode = mode === 'glyph' || mode === 'glyph-mask'
+  const glyphMode = mode.startsWith('glyph')
   const font = glyphMode ? readFileSync('tests/fixtures/fonts/typography-regular.ttf') : null
   writeFileSync(
     join(componentDir, 'src/index.ts'),
@@ -61,6 +61,7 @@ async function renderScene(mode = 'opaque', exposure = true) {
         `
             : ''
         }
+        ${mode === 'svg-css-alpha' ? `dom.tree({tag:'svg',style:{x:0,y:0,w:96,h:64},attrs:{viewBox:'0 0 96 64'},children:[{tag:'path',attrs:{d:'M4 4H16V16H4Z',fill:'color.danger'}}]})` : ''}
         ${mode === 'unowned-vector' ? `dom.tree({tag:'div',style:{x:0,y:0},children:[{tag:'svg',style:{x:0,y:0,w:96,h:64},attrs:{viewBox:'0 0 96 64'},children:[{tag:'path',attrs:{d:'M4 4H16V16H4Z',fill:'color.surface'}}]}]})` : ''}
         ${mode === 'scrollbar' ? `dom.box({ id: 'scroll', x: 5, y: 8, w: 40, h: 32, background: 'color.surface', overflow: 'scroll' })` : ''}
       },
@@ -91,6 +92,9 @@ async function renderScene(mode = 'opaque', exposure = true) {
   if (mode === 'ancestor-clip')
     theme.semantic['color.surface'] =
       '#000000;} #__root {width:48px!important;overflow:hidden!important} :root{--fixture:0'
+  if (mode === 'svg-css-alpha') theme.semantic['color.danger'] = 'rgba(0,0,0,0.5)'
+  if (mode === 'glyph-css')
+    theme.semantic['color.surface'] = '#000000;} #__inst_0 svg path {fill:rgba(0,0,0,0.5)} :root{--fixture:0'
   const scene = {
     assemblyVersion: 'qpa/1.1.0',
     composition: { id: 'exposure-occlusion', width: 96, height: 64, durationFrames: 3, fps: 24, seed: 1 },
@@ -247,5 +251,17 @@ test('组件自己声明的同形嵌套不能冒充引擎字形图层', { timeou
   await assert.rejects(
     renderScene('unowned-vector'),
     (e) => e.code === 'E_EXPOSURE_LINEAR_COMPOSITION' && /flat, non-stacking solid DOM rectangles/.test(e.cause.message)
+  )
+})
+
+test('固有字体字节精度不改动普通 SVG 的 CSS 半透明规则', { timeout: 60000 }, async () => {
+  const exposed = await renderScene('svg-css-alpha')
+  assert.deepEqual(exposed(8, 8), [188, 188, 188, 255], 'floating CSS alpha remains exactly one half')
+})
+
+test('CSS 同名的半透明绘制仍不能覆写真字形的固有颜色而冒充原值', { timeout: 60000 }, async () => {
+  await assert.rejects(
+    renderScene('glyph-css'),
+    (e) => e.code === 'E_EXPOSURE_LINEAR_COMPOSITION' && /engine-owned SVG fill is overridden/.test(e.cause.message)
   )
 })

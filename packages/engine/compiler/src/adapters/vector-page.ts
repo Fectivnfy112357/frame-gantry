@@ -4,10 +4,15 @@ import { renderVectorAtoms } from './vector-atom.ts'
 
 let serial = 0
 const vectorHosts = new WeakSet<Element>()
+const vectorFills = new WeakMap<Element, string>()
 
 /** Private page-side ownership proof; attributes or classes cannot grant it. */
 export function isVectorLayerHost(element: Element): boolean {
   return vectorHosts.has(element)
+}
+
+export function vectorLayerFill(element: Element): string | undefined {
+  return vectorFills.get(element)
 }
 
 /** DOM 直接按设备尺寸挂 SVG。设计空间的父变换在本层抵消，不影响相邻 HTML。 */
@@ -53,6 +58,10 @@ export function mountVector(
     const svg = new DOMParser().parseFromString(source, 'image/svg+xml').documentElement
     if (svg.localName !== 'svg') throw new Error('E_VECTOR_SVG: invalid engine SVG')
     svg.setAttribute('style', 'position:absolute;left:' + left + 'px;top:' + top + 'px')
+    for (const node of Array.from(svg.children)) {
+      const fill = node.getAttribute('fill')
+      if (node.localName === 'path' && fill && /^#[a-f0-9]{6}(?:[a-f0-9]{2})?$/i.test(fill)) vectorFills.set(node, fill)
+    }
     holder.replaceChildren(svg)
   }
   draw(0)
