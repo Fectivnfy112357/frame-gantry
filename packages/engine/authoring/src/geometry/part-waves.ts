@@ -29,6 +29,7 @@ export function surfaceWaves(raw: unknown, size: number, reject: Reject) {
     }
   })
   return {
+    identity: terms.map(({ x, y, amp, phase }) => [x, y, amp, phase]),
     slopeY: terms.reduce((sum, t) => sum + Math.abs(t.amp * t.y), 0),
     add(x: number, y: number, height: number, dx: number, dy: number): [number, number, number] {
       for (const t of terms) {

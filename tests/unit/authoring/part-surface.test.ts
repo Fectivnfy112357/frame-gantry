@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { solvePartSurface } from '../../../packages/engine/authoring/src/geometry/part-surface.ts'
+import { projectedOutlineCache } from '../../../packages/engine/authoring/src/geometry/projected-outline.ts'
 import { compositeMaterials, compositeTiled, inspectMaterials } from '../../../packages/engine/raster/src/material.ts'
 
 const viewport = { width: 100, height: 100, seed: 71 }
@@ -642,4 +643,41 @@ test('弧长附着按选定边界折线积分，端帽不占区间且不改变�
   }
   assert.ok(Math.abs(children[2]!.root.x - fallback[3]!.root.x) > 0.1, 'arc and section differ on a strongly bent path')
   assert.throws(() => solve('uniform'), /attach.*spacing/)
+})
+
+test('截面改动重投影本件和附着件，无关件跳过波面投影且结果等于冷算', () => {
+  const rail = { id: 'rail', count: 1, radius: 0, startAngle: 0, width: 0.12, profile: [0.5, 0.5], band: 0 }
+  const tab = { id: 'tab', attach: { group: 'rail', at: 0.5, across: 1 }, length: 0.06, width: 0.02, band: 0 }
+  const witness = { ...rail, id: 'witness', startAngle: 180, radius: 0.26 }
+  const slots = {
+    surfaceTilt: 25,
+    surfaceWaves: [{ angle: 0, period: 0.16, height: 0.026 }],
+    surfaceGroups: [rail, tab, witness]
+  }
+  const cache = projectedOutlineCache()
+  let misses = 0
+  const observed: typeof cache = (surface, placement, points, compute) =>
+    cache(surface, placement, points, () => {
+      misses++
+      return compute()
+    })
+  const cold: typeof cache = (_surface, _placement, _points, compute) => compute()
+  const first = solvePartSurface(slots, viewport, observed)
+  assert.equal(misses, 3)
+  const changed = { ...slots, surfaceGroups: [{ ...rail, profile: [0.9, 0.9] }, tab, witness] }
+  const edited = solvePartSurface(changed, viewport, observed)
+  assert.equal(misses, 5, '仅父件和沿边附着件重新投影')
+  assert.notDeepEqual(edited[1]!.root, first[1]!.root)
+  assert.deepEqual(edited[2]!.contours, first[2]!.contours)
+  const strip = (parts: ReturnType<typeof solvePartSurface>) => parts.map(({ projection: _, ...part }) => part)
+  assert.deepEqual(strip(edited), strip(solvePartSurface(changed, viewport, cold)))
+  edited[2]!.contours[0]!.points[0]![0] = 999
+  assert.deepEqual(
+    strip(solvePartSurface(changed, viewport, observed)),
+    strip(solvePartSurface(changed, viewport, cold))
+  )
+  assert.equal(misses, 5, '返回的轮廓和缓存不能相互污染')
+  const tilted = { ...changed, surfaceTilt: -25 }
+  assert.deepEqual(strip(solvePartSurface(tilted, viewport, observed)), strip(solvePartSurface(tilted, viewport, cold)))
+  assert.equal(misses, 8, '公共投影条件变了，三个部件都要重算')
 })

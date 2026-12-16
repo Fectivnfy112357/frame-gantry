@@ -7,6 +7,7 @@ import { materialKinds } from './part-coats.ts'
 import { partRegions } from './part-regions.ts'
 import { surfaceWaves } from './part-waves.ts'
 import { partLinkages, bindLink } from './part-linkages.ts'
+import { projectedOutlineCache } from './projected-outline.ts'
 
 type Pair = [number, number]
 type Viewport = { width: number; height: number; seed?: number }
@@ -101,8 +102,14 @@ function roundJoint(points: Pair[], dx: number, dy: number): Pair[] {
   return [...points, ...arc]
 }
 
+const cachedOutline = projectedOutlineCache()
+
 /** Same orthographic coordinate field for carrier, part roots, part contours and material sampling. */
-export function solvePartSurface(slots: Readonly<Record<string, unknown>>, viewport: Viewport): SurfacePart[] {
+export function solvePartSurface(
+  slots: Readonly<Record<string, unknown>>,
+  viewport: Viewport,
+  reuseOutline = cachedOutline
+): SurfacePart[] {
   const reject = (field: string, text: string): never => fail('E_AUTHORING_PART_PATTERN', '/slots/' + field, text)
   function number(field: string, value: unknown, fallback: number, min: number, max: number): number {
     if (value === undefined) return fallback
@@ -144,6 +151,16 @@ export function solvePartSurface(slots: Readonly<Record<string, unknown>>, viewp
   if (rings.some((ring, i) => i > 0 && rings[i - 1]!.at + rings[i - 1]!.span > ring.at - ring.span))
     return reject('surfaceRings', 'radial bands must not overlap')
   const waves = surfaceWaves(slots.surfaceWaves, size, reject)
+  const surface = [
+    cx,
+    cy,
+    cs,
+    sn,
+    radius,
+    crown,
+    rings.map(({ at, span, height }) => [at, span, height]),
+    waves?.identity
+  ]
   const carrierSlope =
     (waves?.slopeY ?? 0) +
     Math.abs(crown) +
@@ -248,7 +265,11 @@ export function solvePartSurface(slots: Readonly<Record<string, unknown>>, viewp
       }
     }
     function outline(points: Pair[]) {
-      return waves && sn ? waves.project(points, screen, sn) : points.map(([x, y]) => screen(x, y))
+      if (!waves || !sn) return points.map(([x, y]) => screen(x, y))
+      // Use the actual bound position and deformation, not a group name or an
+      // edit counter. Two equivalent placements may share a result safely.
+      const placement = [lift, dx, dy, root, flex]
+      return reuseOutline(surface, placement, points, () => waves.project(points, screen, sn))
     }
     return { screen, inverse, sample, outline }
   }
