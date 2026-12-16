@@ -635,11 +635,7 @@ export interface CameraRig {
 export interface BuiltScene {
   root: any
   terrain: (HeightField & { mesh: any }) | null
-  water: {
-    mesh: any
-    setFrame(clock: DomainClock, sourceSeconds?: number): void
-    phaseAt(clock: DomainClock): number
-  } | null
+  water: { mesh: any; setFrame(clock: DomainClock): void; phaseAt(clock: DomainClock): number } | null
   sky: { mesh: any }
   lights: Array<{ id: string; light: any }>
   entities: BuiltEntity[]
@@ -888,19 +884,20 @@ export function createSceneDoc(opts: SceneBuildOptions): {
       uSun: { value: new THREE.Vector3(0, 1, 0) },
       uSunColor: { value: new THREE.Color('#ffffff') }
     })
-    const phaseAt = (input: DomainClock, sourceSeconds?: number): number => {
+    const phaseAt = (input: DomainClock): number => {
       const clock = createDomainClock(input)
       if (clock.fps !== fps) fail('E_SCENE_FPS', '/fps', 'sample fps must match the project fps')
-      return (sourceSeconds ?? localSecondsOf(clock)) * speed
+      return localSecondsOf(clock) * speed
     }
     return {
       mesh,
       phaseAt,
-      setFrame(clock: DomainClock, sourceSeconds = clock.localFrame / fps) {
-        mat.uniforms.uPhase.value = phaseAt(clock, sourceSeconds)
+      setFrame(clock: DomainClock) {
+        mat.uniforms.uPhase.value = phaseAt(clock)
+        const frameIndex = clock.localFrame
         let slot = 0
         for (const e of entries) {
-          const elapsed = sourceSeconds - e.seconds
+          const elapsed = frameIndex / fps - e.seconds
           if (elapsed < 0) break
           if (elapsed > 4) continue
           const speed = Math.abs(e.relativeVelocity[1]) + 0.2 * Math.hypot(e.relativeVelocity[0], e.relativeVelocity[2])

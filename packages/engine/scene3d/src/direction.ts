@@ -2,7 +2,6 @@ import { createDomainClock, type DomainClock } from '@framegantry/det'
 import { createSetPieces, type SetPiecesSpec } from './set-pieces.ts'
 import { platform, type Platform } from './platform.ts'
 import { projectScreenPoint } from './camera/projection.ts'
-import { sourcePlaybackFor } from './source-playback.ts'
 import { createSceneBindings } from './bindings.ts'
 
 import type { LightSpec, CameraSpec, SkySpec, WaterSpec } from './scene-doc.ts'
@@ -27,7 +26,6 @@ export function createDirection(T: any, k: any, resolve?: (key: string) => unkno
   function direct(o: any, s: Shot) {
     const { fps, frames: durationFrames, scene, camera } = o
     const initialClock = createDomainClock(o.clock)
-    const playback = sourcePlaybackFor(o)
     const seed = s.cast || s.hall || s.platforms?.length ? o.instanceSeed : 0
     const color = (name: string) => {
       const token = 'color.' + name
@@ -143,20 +141,9 @@ export function createDirection(T: any, k: any, resolve?: (key: string) => unkno
         )
           throw Error('E_SHOT_FRAME')
         pieces?.setFrame(clock)
-        if (playback) {
-          const { s: sourceSeconds } = playback.sample(clock)
-          const sourceFrame = sourceSeconds * fps
-          if (!Number.isFinite(sourceFrame) || sourceFrame < 0 || sourceFrame >= durationFrames)
-            throw Error('E_SHOT_FRAME: source outside prepared range')
-          const sourceClock = { ...clock, localFrame: sourceFrame }
-          cast?.setFrame(sourceClock, sourceSeconds)
-          spray?.setFrame(sourceFrame, sourceSeconds)
-          environment.water?.setFrame(sourceClock, sourceSeconds)
-        } else {
-          cast?.setFrame(clock)
-          spray?.setFrame(frame)
-          environment.water?.setFrame(clock)
-        }
+        cast?.setFrame(clock)
+        spray?.setFrame(frame)
+        environment.water?.setFrame(clock)
         const { position, lookAt } = environment.camera.poseAt(frame)
         camera.position.set(...position)
         camera.lookAt(...lookAt)

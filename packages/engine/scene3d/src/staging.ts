@@ -98,10 +98,10 @@ export function createStaging(T: any, batch: (meshes: any[]) => any, graphics?: 
     const tangent = new T.Vector3()
     const stretch = new T.Vector3()
     const orientation = new T.Quaternion()
-    function setFrame(f: number, sourceSeconds = f / fps) {
+    function setFrame(f: number) {
       let n = 0
       for (const entry of entries) {
-        const seconds = sourceSeconds - entry.seconds
+        const seconds = f / fps - entry.seconds
         if (seconds < 0 || seconds > (2 * Math.abs(entry.relativeVelocity[1])) / 9.81) continue
         for (let i = 0; i < count; i++) {
           const drop = dropletSample(entry, i, seconds)
