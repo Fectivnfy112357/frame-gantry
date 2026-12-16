@@ -56,6 +56,7 @@ test(
         ]
       }
       await writeFile(join(projectRoot, 'assembly.json'), JSON.stringify(doc))
+      await verifyInstalledSegmentDelivery(projectRoot)
       const standalone = spawnSync(
         process.execPath,
         [
@@ -370,4 +371,150 @@ async function exists(path: string): Promise<boolean> {
   } catch {
     return false
   }
+}
+
+function mediaCapture(command: string, args: string[], cwd: string) {
+  const child = spawnSync(command, args, { cwd, timeout: 120_000, maxBuffer: 8 * 1024 * 1024 })
+  assert.equal(child.status, 0, child.stderr?.toString() || String(child.error))
+  return child.stdout
+}
+
+async function verifyInstalledSegmentDelivery(projectRoot: string) {
+  // A tapered tone centered on the segment seam; non-silent audio makes a
+  // missing, shifted or duplicated track observable after AAC decode.
+  mediaCapture(
+    'ffmpeg',
+    [
+      '-v',
+      'error',
+      '-f',
+      'lavfi',
+      '-i',
+      'sine=frequency=997:sample_rate=48000:duration=0.08',
+      '-af',
+      'afade=t=in:d=0.01,afade=t=out:st=0.07:d=0.01,adelay=460:all=1,apad=whole_dur=1',
+      'seam.wav'
+    ],
+    projectRoot
+  )
+  const script = `
+    import assert from 'node:assert/strict'
+    import {existsSync,readFileSync,rmSync,statSync} from 'node:fs'
+    import {createHash} from 'node:crypto'
+    import {join} from 'node:path'
+    import {compileAssembly,loadTheme,runAssembly} from '@framegantry/sdk'
+    const root=process.cwd()
+    const doc=JSON.parse(readFileSync('assembly.json','utf8'))
+    const themeId=doc.theme.base
+    const theme=loadTheme(root,themeId)
+    const quality={audio:{src:join(root,'seam.wav'),lufs:-24,truePeakDbtp:-1,toleranceLu:6}}
+    const options={format:'mp4',check:true,workers:1,segmentFrames:12,resume:true,totalTimeoutMs:120000}
+    const compile=async (name)=>compileAssembly(doc,{root,outDir:join(root,'out',name),themeId,theme,quality})
+    const firstMeta='frames/seg-0000/segment.meta.json'
+    const secondMeta='frames/seg-0001/segment.meta.json'
+    const fileMissing='frames/seg-0001/frame_000012.png'
+    const sha=(file)=>createHash('sha256').update(readFileSync(file)).digest('hex')
+    const verify=(result,reused)=>{
+      assert.equal(result.capture?.exitCode,0)
+      assert.equal(result.frames,24)
+      assert.ok(result.outFile && existsSync(result.outFile))
+      assert.ok(result.audio)
+      assert.deepEqual(result.reusedSegments,reused)
+    }
+    const baseline=await compile('delivery-baseline')
+    verify(await runAssembly(baseline,options),[])
+    const recovery=await compile('delivery-recovery')
+    verify(await runAssembly(recovery,options),[])
+    const first=join(recovery.outDir,firstMeta)
+    const second=join(recovery.outDir,secondMeta)
+    const stamp=statSync(first).mtimeMs
+    const originalReceipt=sha(first)
+    const originalFrames=Array.from({length:12},(_,i)=>sha(join(recovery.outDir,'frames/seg-0000/frame_'+String(i+1).padStart(6,'0')+'.png')))
+    rmSync(join(recovery.outDir,fileMissing))
+    const movie=join(recovery.outDir,'out.mp4')
+    rmSync(movie)
+    await assert.rejects(runAssembly(recovery,{...options,totalTimeoutMs:1}),{code:'E_ASSEMBLY_CAPTURE',killed:'total-timeout'})
+    assert.ok(!existsSync(second))
+    assert.ok(!existsSync(movie),'interrupted capture did not produce an MP4')
+    assert.equal(statSync(first).mtimeMs,stamp)
+    // Recompile before resuming rather than reusing the original in-memory artifact.
+    const restarted=await compile('delivery-recovery')
+    verify(await runAssembly(restarted,options),[0])
+    assert.ok(existsSync(second))
+    assert.equal(statSync(first).mtimeMs,stamp)
+    assert.equal(sha(first),originalReceipt)
+    assert.deepEqual(originalFrames,Array.from({length:12},(_,i)=>sha(join(recovery.outDir,'frames/seg-0000/frame_'+String(i+1).padStart(6,'0')+'.png'))))
+  `
+  mediaCapture(process.execPath, ['--input-type=module', '-e', script], projectRoot)
+  const evidence = (directory: string) => {
+    const file = join(directory, 'out.mp4')
+    const timestamps = JSON.parse(
+      mediaCapture(
+        'ffprobe',
+        [
+          '-v',
+          'error',
+          '-select_streams',
+          'v:0',
+          '-show_streams',
+          '-show_frames',
+          '-show_entries',
+          'stream=time_base:frame=best_effort_timestamp',
+          '-of',
+          'json',
+          file
+        ],
+        projectRoot
+      ).toString()
+    )
+    const pts = timestamps.frames.map((frame: { best_effort_timestamp: number }) => frame.best_effort_timestamp)
+    const [numerator, denominator] = timestamps.streams[0].time_base.split('/').map(Number)
+    assert.equal(pts.length, 24)
+    for (let frame = 0; frame < pts.length; frame++) assert.equal(pts[frame] * numerator * 24, frame * denominator)
+    const decodedFrames = mediaCapture(
+      'ffmpeg',
+      ['-v', 'error', '-i', file, '-map', '0:v:0', '-f', 'framemd5', '-'],
+      projectRoot
+    )
+      .toString()
+      .split('\n')
+      .filter((line) => !line.startsWith('#') && line.trim())
+    assert.equal(decodedFrames.length, 24)
+    const frameHash = (line: string) => line.split(',').at(-1)?.trim()
+    assert.notEqual(frameHash(decodedFrames[11]!), frameHash(decodedFrames[12]!), 'motion changes across the seam')
+    const audioClock = JSON.parse(
+      mediaCapture(
+        'ffprobe',
+        [
+          '-v',
+          'error',
+          '-select_streams',
+          'a:0',
+          '-show_entries',
+          'stream=start_pts,time_base,duration_ts',
+          '-of',
+          'json',
+          file
+        ],
+        projectRoot
+      ).toString()
+    ).streams
+    assert.deepEqual(audioClock, [{ time_base: '1/48000', start_pts: 0, duration_ts: 48_000 }])
+    const audio = mediaCapture(
+      'ffmpeg',
+      ['-v', 'error', '-i', file, '-map', '0:a:0', '-ac', '1', '-ar', '48000', '-f', 's16le', '-'],
+      projectRoot
+    )
+    const rms = (from: number, to: number) => {
+      let sum = 0
+      for (let i = from; i < to; i++) sum += audio.readInt16LE(i * 2) ** 2
+      return Math.sqrt(sum / (to - from))
+    }
+    assert.ok(audio.length >= 48_000 * 2)
+    const cue = rms(23_040, 24_960)
+    assert.ok(cue > 500, 'audible cue spans the 24,000th sample at the seam')
+    assert.ok(rms(2_400, 16_800) < cue / 100 && rms(31_200, 45_600) < cue / 100)
+    return { pts, decodedFrames, audio }
+  }
+  assert.deepEqual(evidence('out/delivery-recovery'), evidence('out/delivery-baseline'))
 }
