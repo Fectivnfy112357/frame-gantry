@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import type { EncodeSpec } from '@framegantry/schema'
-import { mkdirSync, mkdtempSync, rmSync, existsSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PNG } from 'pngjs'
@@ -85,6 +85,7 @@ test('GT-ENC-MISMATCH 帧数不符 → E_FRAMECOUNT_MISMATCH，不产出「差�
       }),
     /E_FRAMECOUNT_MISMATCH/
   )
+  assert.equal(existsSync(join(dir, 'out.mp4')), false, 'a rejected film must never occupy the final path')
 })
 
 test('分段编码保留同一整片音轨、帧顺序和每帧时间，缺少所声明的音轨则拒绝', async () => {
@@ -348,6 +349,55 @@ test('拼接外部编码段前核对实际帧率和轨道时基，不假定调�
         assert.equal(BigInt(value) * n * BigInt(numerator), d * BigInt(denominator) * BigInt(index))
       )
     }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('晚到的解码失败保留最后一份有效成片，成功重试才替换它', async () => {
+  const work = join(root, 'out/e2e')
+  mkdirSync(work, { recursive: true })
+  const dir = mkdtempSync(join(work, 'film-atomic-'))
+  try {
+    const outFile = join(dir, 'out.mp4')
+    const make = (name: string, colors: number[]) => {
+      const folder = join(dir, name)
+      mkdirSync(folder)
+      for (const [i, value] of colors.entries()) {
+        const frame = new PNG({ width: 32, height: 32 })
+        frame.data.fill(value)
+        for (let p = 3; p < frame.data.length; p += 4) frame.data[p] = 255
+        writeFileSync(join(folder, 'frame_' + String(i + 1).padStart(6, '0') + '.png'), PNG.sync.write(frame))
+      }
+      return folder
+    }
+    const spec: EncodeSpec = {
+      codec: 'h264',
+      pix_fmt: 'yuv420p',
+      colorPrimaries: 'bt709',
+      colorTransfer: 'bt709',
+      colorMatrix: 'bt709',
+      streamLayout: 'video'
+    }
+    const options = { outFile, fps: 24, encodeSpec: spec }
+    const old = make('old', [25, 80])
+    const a = make('replacement-a', [120])
+    const b = make('replacement-b', [200, 250])
+    const success = await encodeFrames({ ...options, framesDir: old, durationFrames: 2 })
+    assert.equal(success.outFile, outFile)
+    const previous = readFileSync(outFile)
+    const segments = [
+      { index: 0, dir: a, startFrame: 0, endFrame: 0, frames: 1 },
+      { index: 1, dir: b, startFrame: 1, endFrame: 2, frames: 2 }
+    ]
+    await assert.rejects(() => encodeFrames({ ...options, segments, durationFrames: 4 }), /E_FRAMECOUNT_MISMATCH/)
+    assert.deepEqual(readFileSync(outFile), previous, 'late validation must not replace the last valid final movie')
+    assert.ok(!readdirSync(dir).some((name) => name.startsWith('.encode-')))
+    const retry = await encodeFrames({ ...options, segments, durationFrames: 3 })
+    assert.equal(retry.outFile, outFile)
+    assert.equal(retry.frames, 3)
+    assert.notDeepEqual(readFileSync(outFile), previous)
+    assert.ok(!readdirSync(dir).some((name) => name.startsWith('.encode-')))
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

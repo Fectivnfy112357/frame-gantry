@@ -1,5 +1,5 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync } from 'node:fs'
+import { basename, dirname, join } from 'node:path'
 import type { EncodeSpec, MediaProbe } from '@framegantry/schema'
 import { mux, concatEncodedSegments, countSequenceFrames } from './mux.ts'
 import { probeMedia, countFrames } from './probe.ts'
@@ -65,6 +65,20 @@ export interface EncodeFramesOptions {
  */
 export async function encodeFrames(o: EncodeFramesOptions): Promise<FilmResult> {
   mkdirSync(dirname(o.outFile), { recursive: true })
+  // A late decode or media validation failure must not replace the last valid
+  // film. Stage beside the target so the final rename is on one filesystem.
+  const staging = mkdtempSync(join(dirname(o.outFile), '.encode-'))
+  const stagedFile = join(staging, basename(o.outFile))
+  try {
+    const verified = await encodeFramesTo(o, stagedFile)
+    renameSync(stagedFile, o.outFile)
+    return verified
+  } finally {
+    rmSync(staging, { recursive: true, force: true })
+  }
+}
+
+async function encodeFramesTo(o: EncodeFramesOptions, stagedFile: string): Promise<FilmResult> {
   const segmentInputs = o.segments ?? []
   const reports: SegmentEncodeReport[] = []
   let probe: MediaProbe | undefined
@@ -115,20 +129,20 @@ export async function encodeFrames(o: EncodeFramesOptions): Promise<FilmResult> 
           audio: null,
           audioForFilm: prepared.input,
           encodeSpec: o.encodeSpec,
-          outFile: o.outFile
+          outFile: stagedFile
         },
         segmentFrameCounts
       )
     } finally {
       rmSync(scratch, { recursive: true, force: true })
     }
-    probe = await probeOf(o.outFile)
+    probe = await probeOf(stagedFile)
     if (o.audio && o.encodeSpec.streamLayout === 'video+audio' && !probe?.streams.some((s) => s.codecType === 'audio'))
       throw new Error('E_MUX_AUDIO: requested audio stream is missing from ' + o.outFile)
     // 分段路径的响度只能在**拼接后的成片**上量（段内 -an，量段没有意义）
     if (probe && o.audio && probe.streams.some((s) => s.codecType === 'audio')) {
       try {
-        const measured = await measureAudio(o.outFile)
+        const measured = await measureAudio(stagedFile)
         if (measured.source !== 'decoded-final')
           throw new Error('E_ESTIMATE_AS_RESULT: measurement must come from the decoded final file')
         audio = measured
@@ -147,7 +161,7 @@ export async function encodeFrames(o: EncodeFramesOptions): Promise<FilmResult> 
       fps: o.fps,
       audio: o.audio ?? null,
       encodeSpec: o.encodeSpec,
-      outFile: o.outFile,
+      outFile: stagedFile,
       target,
       grade: o.grade ?? null
     })
@@ -164,7 +178,7 @@ export async function encodeFrames(o: EncodeFramesOptions): Promise<FilmResult> 
     })
   }
 
-  const frames = await countFrames(o.outFile)
+  const frames = await countFrames(stagedFile)
   const expectedFrames =
     o.durationFrames ?? (segmentInputs.length > 0 ? segmentInputs.reduce((a, s) => a + s.frames, 0) : frames)
   if (expectedFrames > 0 && frames !== expectedFrames)
