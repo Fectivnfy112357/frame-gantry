@@ -40,3 +40,24 @@ test('真实网格的表面命中被运动读取，未命中不伪造水平面',
   assert.deepEqual(raySurface(THREE, 'surface', mesh, [0, 5, 0], [0, -1, 0], 2), [])
   assert.throws(() => raySurface(THREE, 'surface', mesh, [0, 5, 0], [0, 0, 0], 5), /E_SURFACE_RAY/)
 })
+
+test('同向射线不因方向分量的数值尺度改变有界世界命中', () => {
+  const geometry = new THREE.PlaneGeometry(4, 4)
+  const mesh = new THREE.Mesh(geometry)
+  mesh.scale.set(-2, 3, 0.5)
+  mesh.position.set(1, 0, 2)
+  mesh.updateMatrixWorld()
+  try {
+    for (const scale of [1, 1e-200, 1e200]) {
+      const direction = [0, 0, -scale] as [number, number, number]
+      const hits = raySurface(THREE, 'plane', mesh, [1.5, 0.5, 5], direction, 4)
+      assert.equal(hits.length, 1)
+      assert.deepEqual(hits[0]!.worldPoint, [1.5, 0.5, 2])
+      assert.equal(hits[0]!.distance, 3)
+      assert.deepEqual(raySurface(THREE, 'plane', mesh, [1.5, 0.5, 5], direction, 2), [])
+    }
+  } finally {
+    geometry.dispose()
+    mesh.material.dispose()
+  }
+})

@@ -59,3 +59,16 @@ test('几何锚点的同秒世界位置供摄影投影读取', () => {
   assert.deepEqual(projection.point, [125, 50])
   assert.equal(projection.clip, 'inside')
 })
+
+test('镜像非均匀缩放后锚点法线与方向不受局部方向向量长度影响', () => {
+  const transform = new THREE.Matrix4().makeScale(-2, 3, 0.5).setPosition(7, 1, -8)
+  for (const scale of [1, 1e-200, 1e200]) {
+    const p = defineAttachPoint({ ...point, localNormal: [scale, scale, 0], localForward: [scale, 0, 0] })
+    const hit = attachWorldAt(THREE, p, () => transform.elements, 0)
+    assert.deepEqual(hit.position, [5, 7, -8])
+    const normal = new THREE.Vector3(...hit.normal)
+    assert.ok(normal.distanceTo(new THREE.Vector3(-3, 2, 0).normalize()) < 1e-12)
+    assert.ok(Math.abs(normal.dot(new THREE.Vector3(-2, -3, 0))) < 1e-12)
+    assert.ok(new THREE.Vector3(...hit.forward).distanceTo(new THREE.Vector3(-2, -3, 0).normalize()) < 1e-12)
+  }
+})

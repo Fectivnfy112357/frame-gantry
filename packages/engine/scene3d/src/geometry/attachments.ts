@@ -1,4 +1,5 @@
 import { attachPointSchema, type AttachPoint, type Vec3 } from '@framegantry/schema'
+import { unitDirection } from './unit-direction.ts'
 
 /** 几何侧登记的局部连接点是数据，不传可变场景对象。 */
 export function defineAttachPoint(input: unknown): AttachPoint {
@@ -45,17 +46,17 @@ export function attachWorldAt(
     !point.localForward.every(Number.isFinite)
   )
     throw new Error('E_ATTACH_DIRECTION')
-  const localNormal = new THREE.Vector3(...point.localNormal)
-  const localForward = new THREE.Vector3(...point.localForward)
-  if (localNormal.clone().cross(localForward).lengthSq() === 0) throw new Error('E_ATTACH_DIRECTION')
-  const normal = localNormal.applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(matrix))
-  const forward = localForward.transformDirection(matrix)
-  forward.addScaledVector(normal, -forward.dot(normal))
-  if (!Number.isFinite(forward.lengthSq()) || forward.lengthSq() === 0) throw new Error('E_ATTACH_DIRECTION')
-  forward.normalize()
+  const localNormal = unitDirection(new THREE.Vector3(...point.localNormal))
+  const localForward = unitDirection(new THREE.Vector3(...point.localForward))
+  if (!localNormal || !localForward || !unitDirection(localNormal.clone().cross(localForward)))
+    throw new Error('E_ATTACH_DIRECTION')
+  const normal = unitDirection(localNormal.applyMatrix3(new THREE.Matrix3().getNormalMatrix(matrix)))
+  if (!normal) throw new Error('E_ATTACH_TRANSFORM')
+  const forward = unitDirection(localForward.applyMatrix3(new THREE.Matrix3().setFromMatrix4(matrix)))
+  if (!forward || !unitDirection(forward.addScaledVector(normal, -forward.dot(normal))))
+    throw new Error('E_ATTACH_DIRECTION')
   const position = new THREE.Vector3(...point.localPosition).applyMatrix4(matrix).toArray() as Vec3
-  if (!position.every(Number.isFinite) || !normal.toArray().every(Number.isFinite))
-    throw new Error('E_ATTACH_TRANSFORM')
+  if (!position.every(Number.isFinite)) throw new Error('E_ATTACH_TRANSFORM')
   return {
     position,
     normal: normal.toArray() as Vec3,
