@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, rmSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
-import { addPremultipliedSample, decodeSrgbV1, encodeSrgbV1, exposureCapturePlan } from '@framegantry/compiler'
+import { decodeSrgbV1, encodeSrgbV1, exposureCapturePlan } from '@framegantry/compiler'
 import type { ExposureCapturePlan, ShotBounds } from '@framegantry/compiler'
 import { decodeRgba, encodeRgba } from './png.ts'
 
@@ -11,7 +11,7 @@ import { decodeRgba, encodeRgba } from './png.ts'
  *  1 每个采样时刻都是**绝对帧时**（可为小数），交给 `renderSample` 用子帧页
  *     （`index.exposure.html`，绘制时间不折叠到整数帧）渲一帧；
  *  2 解出的 8 位 sRGB 值先按 `decodeSrgbV1` 还原到**线性光**，预乘 alpha 后按权重求和
- *     （`addPremultipliedSample`，与顺序无关）；结果反预乘、再按 `encodeSrgbV1` 编回 sRGB 写 PNG；
+ *     累加使用采样计划的固定顺序；结果反预乘、再按 `encodeSrgbV1` 编回 sRGB 写 PNG；
  *  3 一个输出帧 = N 次真实渲染的加权平均，不是同一张图复制 N 份。
  *
  * 编码口径（输入/输出都写死在这里，不靠猜）：
@@ -56,26 +56,27 @@ export interface ExposureSequenceResult {
   plans: ExposureCapturePlan[]
 }
 
-/**
- * 8 位 sRGB 直通像素 → **线性光 + 预乘 alpha**（0..1）。
- *
- * 为什么不能直接对 8 位值乘 alpha：那是在编码域里做平均，和线性光里的平均不是同一个量。
- * 这里先解 sRGB（color v1 的同一对函数），再乘 alpha——累加器里只有线性光预乘值。
- */
-export function premultiplyLinear(rgba: Uint8Array, out = new Float64Array(rgba.length)): Float64Array {
+// Pre-evaluate the existing transfer function at the only 256 values a decoded PNG can supply.
+const SRGB8_TO_LINEAR = Float64Array.from({ length: 256 }, (_, code) => decodeSrgbV1(code / 255))
+
+/** Decode and add a composed RGBA sample without materializing a second Float64 frame. */
+function accumulateSrgb8(out: Float64Array, rgba: Uint8Array, weight: number): void {
   if (rgba.length % 4 !== 0 || out.length !== rgba.length)
     throw new Error('E_EXPOSURE_PIXELS: RGBA length and output must match a multiple of 4')
   for (let p = 0; p < rgba.length; p += 4) {
-    const a = (rgba[p + 3] as number) / 255
-    if (a === 0) {
-      out.fill(0, p, p + 4)
-      continue
-    }
-    out[p] = decodeSrgbV1((rgba[p] as number) / 255) * a
-    out[p + 1] = decodeSrgbV1((rgba[p + 1] as number) / 255) * a
-    out[p + 2] = decodeSrgbV1((rgba[p + 2] as number) / 255) * a
-    out[p + 3] = a
+    const a = rgba[p + 3]! / 255
+    if (a === 0) continue
+    // Keep decode → premultiply → weight → add in the established arithmetic order.
+    out[p] = out[p]! + SRGB8_TO_LINEAR[rgba[p]!]! * a * weight
+    out[p + 1] = out[p + 1]! + SRGB8_TO_LINEAR[rgba[p + 1]!]! * a * weight
+    out[p + 2] = out[p + 2]! + SRGB8_TO_LINEAR[rgba[p + 2]!]! * a * weight
+    out[p + 3] = out[p + 3]! + a * weight
   }
+}
+
+/** Convert straight RGBA8 to linear premultiplied values, with no prior sample. */
+export function premultiplyLinear(rgba: Uint8Array, out = new Float64Array(rgba.length)): Float64Array {
+  accumulateSrgb8(out.fill(0), rgba, 1)
   return out
 }
 
@@ -119,6 +120,7 @@ export async function captureExposureFrameSequence(o: ExposureSequenceInput): Pr
   const workDir = mkdtempSync(join(o.outDir, 'samples-'))
   try {
     const plans: ExposureCapturePlan[] = []
+    let accumulator: Float64Array | undefined
     for (let i = 0; i < o.frames; i++) {
       const absolute = o.firstFrame + i
       const plan = exposureCapturePlan(
@@ -132,8 +134,7 @@ export async function captureExposureFrameSequence(o: ExposureSequenceInput): Pr
           'E_EXPOSURE_DUPLICATE_SAMPLE: plan repeats a sample instant at absolute frame ' + String(absolute)
         )
       plans.push(plan)
-      const acc = new Float64Array(o.width * o.height * 4)
-      const scratch = new Float64Array(acc.length)
+      accumulator?.fill(0)
       for (const [k, time] of plan.times.entries()) {
         const samplePath = join(workDir, 'frame_' + String(i + 1).padStart(6, '0') + '.s' + String(k) + '.png')
         await o.renderSample(time, samplePath)
@@ -151,14 +152,16 @@ export async function captureExposureFrameSequence(o: ExposureSequenceInput): Pr
               'x' +
               o.height
           )
-        addPremultipliedSample(acc, premultiplyLinear(png.rgba, scratch), plan.weights[k]!)
+        accumulator ??= new Float64Array(png.rgba.length)
+        accumulateSrgb8(accumulator, png.rgba, plan.weights[k]!)
         unlinkSync(samplePath)
       }
+      if (!accumulator) throw new Error('E_EXPOSURE_EMPTY: capture produced no samples')
       encodeRgba(
         join(o.outDir, 'frame_' + String(i + 1).padStart(6, '0') + '.png'),
         o.width,
         o.height,
-        linearPremultipliedToSrgb8(acc)
+        linearPremultipliedToSrgb8(accumulator)
       )
     }
     return { dir: o.outDir, frames: o.frames, plans }

@@ -66,7 +66,6 @@ export {
   MOTION_BLUR_DEFAULT_ENABLED,
   ExposureError,
   accumulatePremultiplied,
-  addPremultipliedSample,
   analyticCoverage,
   assertMotionBlurAllowed,
   exposureCapturePlan,

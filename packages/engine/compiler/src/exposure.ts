@@ -140,7 +140,7 @@ export function accumulatePremultiplied(frames: readonly Float64Array[], weights
 }
 
 /** Add one composed frame so a host can release samples before reading the next. */
-export function addPremultipliedSample(out: Float64Array, frame: Float64Array, weight: number): void {
+function addPremultipliedSample(out: Float64Array, frame: Float64Array, weight: number): void {
   if (frame.length !== out.length) throw new ExposureError('E_EXPOSURE_SHAPE', 'sample shapes differ')
   for (let k = 0; k < out.length; k++) out[k] = out[k]! + frame[k]! * weight
 }

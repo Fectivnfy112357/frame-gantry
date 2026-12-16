@@ -80,3 +80,36 @@ test('曝光累加逐张释放中间采样；逐时刻合成结果不被分层�
     rmSync(outDir, { recursive: true, force: true })
   }
 })
+
+test('多帧复用线性累加器不保留前帧，透明样本不泄漏编码颜色', async () => {
+  const outDir = mkdtempSync('out/exposure-frame-reuse-')
+  try {
+    const result = await captureExposureFrameSequence({
+      fps: 30,
+      width: 1,
+      height: 1,
+      frames: 2,
+      firstFrame: 4,
+      shutter: 0.5,
+      shot: { start: 0, end: 9 },
+      samples: 2,
+      authorized: true,
+      outDir,
+      async renderSample(time, path) {
+        const pixel = time < 4.5 ? [241, 12, 97, 255] : time < 5 ? [0, 220, 0, 0] : [124, 91, 48, 128]
+        encodeRgba(path, 1, 1, new Uint8Array(pixel))
+      }
+    })
+    assert.deepEqual(
+      result.plans.map((plan) => plan.times),
+      [
+        [3.875, 4.125],
+        [4.875, 5.125]
+      ]
+    )
+    assert.deepEqual(Array.from(decodeRgba(join(outDir, 'frame_000001.png')).rgba), [241, 12, 97, 255])
+    assert.deepEqual(Array.from(decodeRgba(join(outDir, 'frame_000002.png')).rgba), [124, 91, 48, 64])
+  } finally {
+    rmSync(outDir, { recursive: true, force: true })
+  }
+})
