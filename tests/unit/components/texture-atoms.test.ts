@@ -387,3 +387,43 @@ test('彗星退出可见区前逐帧等于全量重放，正序反序和冷定�
     assert.equal(drawSteps, 0, 'draw must not replay simulation from the beginning')
   })
 })
+
+test('精灵预览提交的输入可以冷重放成相同像素', async () => {
+  const { createPreviewSession } = await import('../../../packages/engine/game/src/preview-session.ts')
+  const mod = await loadComponent('../../../components/shots/sprite-runner/src/index.ts')
+  withHostDocument(() => {
+    const session = createPreviewSession(10, 20, 2)
+    const clock = (frame: number) => ({
+      fps: 10,
+      localFrame: frame,
+      projectSeconds: frame / 10,
+      instanceStartFrame: 0,
+      validFrames: 20
+    })
+    const make = () => {
+      const setup = harness()
+      const el = {}
+      mod.mount(el, { ...setup.ctx, raster: RASTER, slots: {}, rect: null, clock: clock(0), primitives: game })
+      return {
+        draw: (frame: number, input?: game.InputState) => {
+          mod.drawAt({ el, primitives: game, clock: clock(frame), localPreviewInput: input })
+          return setup.commits.at(-1)!.data
+        }
+      }
+    }
+    const live = make()
+    session.resume(0)
+    session.pulse(0)
+    session.input(1, 'jump', true)
+    session.input(200_001, 'left', true)
+    const frames = [session.pulse(200_001)!, session.pulse(300_000)!, session.pulse(400_000)!]
+    const expected = frames.map((f) => live.draw(f.frame, f.input))
+    const replay = make()
+    const read = game.prepareInputReplay(session.receipt().script)
+    for (const i of [2, 0, 1, 0]) {
+      const { frame } = frames[i]!
+      assert.deepEqual(replay.draw(frame, read(frame)), expected[i])
+    }
+    assert.notDeepEqual(replay.draw(frames[2]!.frame), expected[2])
+  })
+})

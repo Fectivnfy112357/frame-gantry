@@ -62,6 +62,7 @@ export interface HostInstance {
 }
 
 export interface HostTemplateInput {
+  localPreviewInstance?: string
   screenStep?: number | 'free'
   plan: RenderPlan
   instances: HostInstance[]
@@ -121,6 +122,7 @@ export function renderHostHtml(input: HostTemplateInput): string {
   const { plan, instances, scriptFiles, extraCss, layerFilter } = input
   const fontFacts = input.fontFacts ?? []
   const subframe = input.subframe === true
+  const preview = input.localPreviewInstance
   // 分层页的页面底色必须透明：不透明底会把「其它层」当成黑色画进去，合成时无法分辨。
   // 铺底层（backdrop）页保留底色——它就是整片页里那块不可见的整帧背景。
   const transparentPage = input.exposureOverlay || (layerFilter !== undefined && layerFilter !== 'backdrop')
@@ -134,7 +136,11 @@ export function renderHostHtml(input: HostTemplateInput): string {
   const emitNoTimelineFlag = input.hasNoTimelineFlag === true && !faults.includes('no-notimeline')
 
   const rootAttrs = [
-    faults.includes('no-root') ? '' : ' data-composition-id="' + esc(plan.compositionId) + '"',
+    preview
+      ? ' data-local-preview="true"'
+      : faults.includes('no-root')
+        ? ''
+        : ' data-composition-id="' + esc(plan.compositionId) + '"',
     ' data-width="' + String(plan.compositionWidth) + '"',
     ' data-height="' + String(plan.compositionHeight) + '"',
     ' data-fps="' + String(plan.fps) + '"',
@@ -325,7 +331,8 @@ export function renderHostHtml(input: HostTemplateInput): string {
       fontFacts,
       subframe,
       input.screenStep,
-      input.solveRequirements
+      input.solveRequirements,
+      preview
     ),
     '</script>',
     '</body></html>',
@@ -346,7 +353,8 @@ function bootstrap(
   fontFacts: FontFactForPage[] = [],
   subframe = false,
   screenStep?: HostTemplateInput['screenStep'],
-  solveRequirements?: HostTemplateInput['solveRequirements']
+  solveRequirements?: HostTemplateInput['solveRequirements'],
+  preview?: string
 ): string {
   const data = instances.map((i) => ({
     p: i.instancePath,
@@ -516,7 +524,7 @@ function bootstrap(
             ')(COMP_W,COMP_H,window.__renderSdkVector && window.__renderSdkVector.isVectorLayerHost,window.__renderSdkVector && window.__renderSdkVector.vectorLayerFill);'
         ]
       : []),
-    '  function drawAt(f) {',
+    preview ? '  function drawAt(f, previewInput) {' : '  function drawAt(f) {',
     '    if(GRAPHICS_FAILURE) throw GRAPHICS_FAILURE;',
     // 时间线注册后可能先收到 seek。挂载与资源聚合完成后才允许触碰实例。
     '    if (!window.__renderSdk.ready || !window.__renderSdk.ready.ok) return;',
@@ -535,7 +543,11 @@ function bootstrap(
     '        o.draws++; o.vectors.forEach(function(draw){draw(f-o.inst.s)});',
     '        window.__renderSdk.drawCounts[o.inst.p] = o.draws;',
     // 仅挂载的静态组件和托管矢量层可省略回调。显式提供的非函数仍应报告绘制失败。
-    '        if (o.c.drawAt !== undefined || typeof o.c.mount !== "function") o.c.drawAt(ctxFor(o, f));',
+    preview
+      ? '        if (o.c.drawAt !== undefined || typeof o.c.mount !== "function") { var ctx = ctxFor(o, f); if(o.inst.p===' +
+        JSON.stringify(preview) +
+        ') ctx.localPreviewInput=previewInput; o.c.drawAt(ctx); }'
+      : '        if (o.c.drawAt !== undefined || typeof o.c.mount !== "function") o.c.drawAt(ctxFor(o, f));',
     // 盒体效果前提被违反时，这一帧不许出——静默空画面不能进成片。
     '      if (FATAL) throw FATAL;',
     // 生产者先交位姿；依赖者才能按同一帧读取锁定机位。全部求值成功后才交给渲染适配器。
@@ -676,7 +688,9 @@ function bootstrap(
   // 先登记字体加载，再构建和注册时间线。没有字体时不注入测量逻辑。
   if (fontFacts.length)
     lines.push('  var FONTS = ' + JSON.stringify(fontFacts) + ';' + FONT_READY_INLINE + ' __fgAwaitFonts(FONTS);')
-  if (faults.includes('no-notimeline')) {
+  if (preview) {
+    // The preview is not a capture timeline and cannot be selected by capture workers.
+  } else if (faults.includes('no-notimeline')) {
     lines.push(
       '  var tl = { paused: true, time: function(){ return 0; }, duration: function(){ return DURATION / FPS; }, pause: function(){}, seek: function(){}, progress: function(){ return 0; }, kill: function(){} };'
     )
@@ -713,7 +727,14 @@ function bootstrap(
   lines.push('    window.__renderSdk.ready = r;')
   // 首帧画完立刻用**实际渲染出的文本**验字形覆盖（浏览器自己的字体引擎判），
   // 缺字不静默交给兜底字体；没有声明字体时这一步不执行。
-  lines.push('    drawAt(0);')
+  if (preview) {
+    lines.push(
+      '    var target = components[' + JSON.stringify(preview) + '];',
+      '    if(!target) throw new Error("E_LOCAL_PREVIEW: target is missing");',
+      '    drawAt(target.inst.s, {left:false,right:false,jump:false});',
+      '    window.__framegantryLocalPreview = window.__framegantryPreviewVendor.mount(target.el, FPS, target.inst.e-target.inst.s, function(frame,input){ drawAt(target.inst.s+frame,input); }, disposeInstances);'
+    )
+  } else lines.push('    drawAt(0);')
   // 字形检查只读排版结果。首帧纳入就绪承诺，后续变化由 DOM 观察者检查，不向时间线反馈测量值。
   if (fontFacts.length) lines.push('    __fgWatchFonts();')
   lines.push('    return true;')

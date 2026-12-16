@@ -663,6 +663,8 @@ export function throwAssemblyFaults(faults: AssemblyFault[]): never {
 }
 
 export interface AssemblyCompileOptions {
+  /** Emit a separate local-only interactive page for one sprite-runner instance. */
+  localPreviewInstance?: string
   quality?: ProjectQuality
   root: string
   outDir: string
@@ -868,6 +870,7 @@ export async function compileAssembly(input: unknown, opts: AssemblyCompileOptio
       solveRequirements: interpreted.interpretation.solveRequirements,
       resultInputs: declarations.byInstance,
       subframe: opts.subframe,
+      localPreviewInstance: opts.localPreviewInstance,
       displayReferenceInstances: opts.displayReferenceInstances
     },
     side

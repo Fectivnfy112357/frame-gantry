@@ -1,0 +1,108 @@
+import assert from 'node:assert/strict'
+import { mkdtempSync, mkdirSync, readFileSync } from 'node:fs'
+import { resolve, sep } from 'node:path'
+import { homedir } from 'node:os'
+import { pathToFileURL } from 'node:url'
+import test from 'node:test'
+import puppeteer from 'puppeteer-core'
+import { compileAssembly, loadTheme } from '@framegantry/sdk'
+import { decodePng } from '@framegantry/raster'
+import { findCaptureBrowser } from '../../packages/engine/runtime/src/render-env.ts'
+
+async function compilePreview() {
+  const root = process.cwd()
+  mkdirSync(resolve('out'), { recursive: true })
+  const outDir = mkdtempSync(resolve('out') + sep + 'local-preview-')
+  const doc = {
+    assemblyVersion: 'qpa/1.1.0',
+    composition: { id: 'preview-proof', width: 320, height: 180, fps: 8, durationFrames: 96, seed: 4 },
+    theme: { base: 'dark-grid' },
+    components: [
+      {
+        path: 'runner',
+        startFrame: 7,
+        durationFrames: 80,
+        stage: 'pixi',
+        component: { id: 'shot.sprite-runner', version: '1.0.0' }
+      }
+    ]
+  }
+  const options = { root, outDir, themeId: doc.theme.base, theme: loadTheme(root, doc.theme.base, root) }
+  const compiled = await compileAssembly(doc, { ...options, localPreviewInstance: 'runner' })
+  assert.ok(compiled.localPreviewEntry)
+  return { doc, options, compiled }
+}
+
+test('本地预览编译不改变捕获页或渲染计划', async () => {
+  const { doc, options, compiled } = await compilePreview()
+  const ordinary = await compileAssembly(doc, { ...options, outDir: options.outDir + '-ordinary' })
+  assert.equal(readFileSync(compiled.artifact.entry, 'utf8'), readFileSync(ordinary.artifact.entry, 'utf8'))
+  assert.deepEqual(compiled.plan, ordinary.plan)
+  const preview = readFileSync(compiled.localPreviewEntry, 'utf8')
+  assert.match(preview, /local-preview\.min\.js/)
+  assert.doesNotMatch(preview, /window\.__timelines\s*=|data-composition-id="preview-proof"/)
+  await assert.rejects(
+    compileAssembly(doc, {
+      ...options,
+      outDir: options.outDir + '-invalid',
+      localPreviewInstance: 'missing'
+    }),
+    /E_LOCAL_PREVIEW/
+  )
+})
+
+test('真实键盘驱动独立精灵预览，普通捕获页不接收输入', { timeout: 45000 }, async () => {
+  const { compiled } = await compilePreview()
+  const executablePath = findCaptureBrowser(process.env, homedir())
+  assert.ok(executablePath)
+  const browser = await puppeteer.launch({
+    executablePath,
+    args: ['--no-sandbox', '--allow-file-access-from-files', '--use-gl=angle', '--use-angle=gl-egl']
+  })
+  try {
+    const view = await browser.newPage()
+    const ordinary = await browser.newPage()
+    for (const page of [view, ordinary]) await page.setViewport({ width: 320, height: 180 })
+    await view.goto(pathToFileURL(compiled.localPreviewEntry).href)
+    await view.evaluate(() => window.__ready)
+    const select = (nth) => '[data-local-preview-controls] button:nth-of-type(' + nth + ')'
+    const receipt = () => view.evaluate(() => window.__framegantryLocalPreview.receipt())
+    await view.click(select(1))
+    await view.keyboard.down('ArrowLeft')
+    await view.keyboard.down('Space')
+    await view.waitForFunction(() => {
+      const r = window.__framegantryLocalPreview.receipt()
+      return r.script.some((k) => k.left && k.jump) && r.ticksCommitted >= 4
+    })
+    // Pause via the browser's real button, after a rendered left-pressed frame.
+    await view.click(select(2))
+    const paused = await receipt()
+    const frame = paused.ticksCommitted - 1
+    assert.ok(frame >= 3 && frame < 12)
+    assert.ok(paused.script.some((k) => k.left && k.jump && k.frame <= frame))
+    const clip = { x: 110, y: 27, width: 80, height: 61 }
+    const interactive = decodePng(await view.screenshot({ clip })).data
+    await new Promise((done) => setTimeout(done, 400))
+    assert.equal((await receipt()).ticksCommitted, paused.ticksCommitted)
+    await view.keyboard.up('ArrowLeft')
+    await view.keyboard.up('Space')
+
+    await ordinary.goto(pathToFileURL(compiled.artifact.entry).href)
+    await ordinary.evaluate(async (f) => {
+      await window.__ready
+      window.__timelines['preview-proof'].time((f + 7) / 8)
+    }, frame)
+    const offline = decodePng(await ordinary.screenshot({ clip })).data
+    assert.notDeepEqual(interactive, offline)
+    await ordinary.keyboard.press('ArrowLeft')
+    assert.deepEqual(decodePng(await ordinary.screenshot({ clip })).data, offline)
+    assert.equal(await ordinary.evaluate(() => '__framegantryLocalPreview' in window), false)
+
+    await view.click(select(3))
+    const stopped = await receipt()
+    await view.keyboard.press('Space')
+    assert.deepEqual(await receipt(), stopped)
+  } finally {
+    await browser.close()
+  }
+})

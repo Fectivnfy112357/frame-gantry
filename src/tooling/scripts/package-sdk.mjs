@@ -97,7 +97,8 @@ try {
       'authoring/src/internal.ts',
       'raster/src/browser.ts',
       'det/src/index.ts',
-      'game/src/index.ts'
+      'game/src/index.ts',
+      'game/src/preview-page.ts'
     ].map((file) => join('packages/engine', file)),
     bundle: true,
     platform: 'browser',

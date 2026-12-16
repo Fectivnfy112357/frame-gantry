@@ -107,14 +107,14 @@ export default {
   drawAt(ctx) {
     const st = ctx.el && ctx.el.__runner
     if (!st) return
-    st.tex.commit(paint(st, Math.floor(ctx.clock.localFrame), ctx.primitives))
+    st.tex.commit(paint(st, Math.floor(ctx.clock.localFrame), ctx.primitives, ctx.localPreviewInput))
   }
 }
 
-function paint(st, frame, p) {
+function paint(st, frame, p, previewInput) {
   const R = st.R
   const img = R.create(st.w, st.h, st.surface)
-  const keys = st.sampleInput(frame)
+  const keys = previewInput ?? st.sampleInput(frame)
   // 玩家位置由「帧号 + 输入脚本」直接算出（不累加）：乱序 seek 同帧同画面
   let x = 120 + frame * 4
   if (keys.left) x = 120 + (12 - (frame % 12)) * 4

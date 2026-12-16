@@ -1,0 +1,106 @@
+import type { InputKeyframe, InputState } from './input.ts'
+
+type Action = keyof InputState
+type Decision =
+  | { sequence: number; activeUs: number; action: Action; pressed: boolean; accepted: true; tick: number }
+  | { sequence: number; activeUs: number; action: Action; pressed: boolean; accepted: false; reason: 'paused' | 'end' }
+
+/** Local preview ticks own the adopted-input log; a screen never advances the simulation. */
+export function createPreviewSession(fps: number, frames: number, maxPerPulse: number) {
+  if (
+    !Number.isSafeInteger(fps) ||
+    fps < 1 ||
+    !Number.isSafeInteger(frames) ||
+    frames < 1 ||
+    !Number.isSafeInteger(maxPerPulse) ||
+    maxPerPulse < 1
+  )
+    throw new Error('E_PREVIEW_CLOCK')
+  const million = 1_000_000n
+  let elapsed = 0
+  let start: number | undefined
+  let last = 0
+  let next = 0
+  let stopped = false
+  let sequence = 0
+  let state: InputState = { left: false, right: false, jump: false }
+  const receipts: Decision[] = []
+  const pending: Extract<Decision, { accepted: true }>[] = []
+  const adopted: InputKeyframe[] = []
+  let read = 0
+  const clock = (now: number) => {
+    if (!Number.isSafeInteger(now) || now < last) throw new Error('E_PREVIEW_CLOCK')
+    last = now
+    const active = elapsed + (start === undefined ? 0 : now - start)
+    if (!Number.isSafeInteger(active)) throw new Error('E_PREVIEW_CLOCK')
+    return active
+  }
+  const tickAt = (active: number, ceil = false) => {
+    const q = (BigInt(active) * BigInt(fps) + (ceil ? million - 1n : 0n)) / million
+    return q >= BigInt(frames) ? frames : Number(q)
+  }
+  function resume(now: number) {
+    clock(now)
+    if (!stopped && start === undefined && next < frames) start = now
+  }
+  function pause(now: number) {
+    elapsed = clock(now)
+    start = undefined
+  }
+  function input(now: number, action: Action, pressed: boolean) {
+    if (stopped) return
+    const activeUs = clock(now)
+    const tick = Math.max(next, tickAt(activeUs, true))
+    const base = { sequence: sequence++, activeUs, action, pressed }
+    if (start === undefined || tick >= frames) {
+      receipts.push({ ...base, accepted: false, reason: tick >= frames ? 'end' : 'paused' })
+      return
+    }
+    const decision = { ...base, accepted: true as const, tick }
+    pending.push(decision)
+    receipts.push(decision)
+  }
+  function pulse(now: number) {
+    const active = clock(now)
+    const available = Math.min(frames, tickAt(active) + 1)
+    if (stopped || start === undefined) return undefined
+    const limit = Math.min(available, next + maxPerPulse)
+    let frame: number | undefined
+    while (next < limit) {
+      const tick = next++
+      const before = read
+      while (read < pending.length && pending[read]!.tick === tick) {
+        const { action, pressed } = pending[read++]!
+        state = { ...state, [action]: pressed }
+      }
+      if (before !== read) adopted.push({ frame: tick, ...state })
+      frame = tick
+    }
+    if (read) {
+      pending.splice(0, read)
+      read = 0
+    }
+    return frame === undefined
+      ? undefined
+      : { frame, input: { ...state }, debt: available - next, complete: next === frames }
+  }
+  function stop(now: number) {
+    pause(now)
+    stopped = true
+  }
+  return {
+    resume,
+    pause,
+    input,
+    pulse,
+    stop,
+    receipt: () => ({
+      fps,
+      frames,
+      ticksCommitted: next,
+      // An accepted event can still be pending if the preview stopped before its adoption tick.
+      decisions: receipts.map((r) => ({ ...r })),
+      script: adopted.map((r) => ({ ...r }))
+    })
+  }
+}

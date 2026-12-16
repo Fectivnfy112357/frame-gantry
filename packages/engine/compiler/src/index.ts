@@ -134,6 +134,7 @@ export {
 export type { CompileFault } from './host-template.ts'
 
 export interface CompileOptions {
+  localPreviewInstance?: string
   quality?: import('@framegantry/schema').ProjectQuality
   outDir: string
   /** Caller project root: component/theme/asset and project evidence files only. */
@@ -203,6 +204,7 @@ function installedPackageRoot(toolchainRoot: string, packageName: string): strin
 
 /** 侧通道：不写进 BuildArtifact（冻结契约），只供 G25⑦ 的发布审计取证。 */
 export interface CompileSideChannel {
+  localPreviewEntry?: string
   bundleInputs: Record<string, string[]>
   variantSelections?: Record<string, string>
   fontDigest?: string
@@ -598,6 +600,27 @@ export async function compilePlan(
   }
   const html = renderHostHtml(hostInput)
   writeFileSync(join(workDir, 'index.html'), html)
+  if (opts.localPreviewInstance !== undefined) {
+    const preview = hostInstances.find((instance) => instance.instancePath === opts.localPreviewInstance)
+    if (!preview || preview.componentId !== 'shot.sprite-runner' || !Number.isSafeInteger(plan.fps))
+      throw new Error('E_LOCAL_PREVIEW: select an existing shot.sprite-runner instance at an integer frame rate')
+    const previewVendor = await bundleVendor(
+      join(toolchainRoot, 'packages/engine/game/src/preview-page.ts'),
+      '__framegantryPreviewVendor',
+      { toolchainRoot }
+    )
+    writeFileSync(join(workDir, 'vendor/local-preview.min.js'), previewVendor.text)
+    const entry = join(workDir, 'local-preview.html')
+    writeFileSync(
+      entry,
+      renderHostHtml({
+        ...hostInput,
+        vendorScripts: [...vendorScripts, './vendor/local-preview.min.js'],
+        localPreviewInstance: preview.instancePath
+      })
+    )
+    if (side) side.localPreviewEntry = entry
+  }
 
   const structureFacts: StructureFacts = {
     compositionRootCount: (html.match(/data-composition-id=/g) ?? []).length,
