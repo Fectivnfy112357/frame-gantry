@@ -75,3 +75,30 @@ test('工件必须完整进入指定区域，缺样本不视为区外，出生�
   rules.step(5, 0, false, box(4))
   assert.deepEqual(rules.receipt(), [{ frame: 3, rule: 'inspect', target: 'accepted', value: true }])
 })
+
+test('换圈清除圈内状态但保留会话记录，跨圈位置跳变和按住的键不触发', () => {
+  const rules = createPreviewRules(
+    [
+      { ...crossing, reset: 'lap' },
+      { ...crossing, id: 'global', target: 'history' },
+      { id: 'permit', jumpBeforeX: 3, target: 'permit', value: true, reset: 'lap' }
+    ],
+    ['passed', 'history', 'permit']
+  )
+  rules.step(0, 0, true)
+  rules.step(1, 3, true)
+  assert.deepEqual(rules.state(), { passed: true, history: true, permit: true })
+  assert.throws(() => rules.step(2, 0, true, {}, 2), /invalid lap/)
+  rules.step(2, 0, true, {}, 1)
+  assert.deepEqual(rules.state(), { history: true })
+  assert.equal(rules.lap(), 1)
+  assert.equal(rules.receipt().length, 3)
+  rules.step(3, 0, false)
+  rules.step(4, 0, true)
+  rules.step(5, 3, true)
+  assert.deepEqual(rules.state(), { passed: true, history: true, permit: true })
+  assert.deepEqual(rules.receipt().slice(3), [
+    { frame: 4, rule: 'permit', target: 'permit', value: true, lap: 1 },
+    { frame: 5, rule: 'first', target: 'passed', value: true, lap: 1 }
+  ])
+})

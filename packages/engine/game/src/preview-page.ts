@@ -13,19 +13,37 @@ export function mount(
   source?: {
     rules: readonly PreviewRule[]
     targets: readonly string[]
+    lapFrames?: number
     bodyIds?: readonly string[]
     sampleBodies?: (tick: number, input: InputState) => PreviewBodies
     sampleX: (tick: number, input: InputState) => number
   }
 ) {
+  const lapFrames = source?.lapFrames
+  if (lapFrames !== undefined && (!Number.isSafeInteger(lapFrames) || lapFrames < 2))
+    throw new Error('E_PREVIEW_RULE: invalid lap length')
   const rules = source && createPreviewRules(source.rules, source.targets, source.bodyIds)
   const session = createPreviewSession(fps, frames, 8, (tick, input) => {
-    if (rules && source) rules.step(tick, source.sampleX(tick, input), input.jump, source.sampleBodies?.(tick, input))
+    if (rules && source) {
+      const frame = lapFrames === undefined ? tick : tick % lapFrames
+      rules.step(
+        tick,
+        source.sampleX(frame, input),
+        input.jump,
+        source.sampleBodies?.(frame, input),
+        lapFrames === undefined ? 0 : Math.floor(tick / lapFrames)
+      )
+    }
   })
   const picking = createPreviewPicking()
   let view = present(0, { left: false, right: false, jump: false }, {})
   picking.publish(0, view, false)
-  const receipt = () => ({ ...session.receipt(), picks: picking.receipt(), rules: rules?.receipt() ?? [] })
+  const receipt = () => ({
+    ...session.receipt(),
+    picks: picking.receipt(),
+    rules: rules?.receipt() ?? [],
+    lap: rules?.lap() ?? 0
+  })
   const clock = () => Math.round(performance.now() * 1000)
   const controls = document.createElement('div')
   controls.setAttribute('data-local-preview-controls', '')
@@ -124,7 +142,12 @@ export function mount(
       if (state) {
         view = present(state.frame, state.input, rules?.state() ?? {})
         picking.publish(state.frame, view, true)
-        status.textContent = 'Frame ' + state.frame + '; pending ticks ' + state.debt
+        status.textContent =
+          'Frame ' +
+          state.frame +
+          '; pending ticks ' +
+          state.debt +
+          (lapFrames === undefined ? '' : '; lap ' + ((rules?.lap() ?? 0) + 1))
         if (state.complete) {
           halt()
           play.disabled = pause.disabled = true

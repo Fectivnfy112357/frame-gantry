@@ -407,3 +407,42 @@ test('质检工件的真实画面完整入区才改变质检框，独立于角�
     await browser.close()
   }
 })
+
+test('预览换圈清除标线状态，保留上圈凭据并允许新圈首次结算', { timeout: 25000 }, async () => {
+  const { compiled } = await compilePreview()
+  const executablePath = findCaptureBrowser(process.env, homedir())
+  assert.ok(executablePath)
+  const browser = await puppeteer.launch({
+    executablePath,
+    args: ['--no-sandbox', '--allow-file-access-from-files', '--use-gl=angle', '--use-angle=gl-egl']
+  })
+  try {
+    const view = await browser.newPage()
+    await view.setViewport({ width: 960, height: 240 })
+    await view.goto(pathToFileURL(compiled.localPreviewEntry).href)
+    await view.evaluate(() => window.__ready)
+    const border = () => view.screenshot({ clip: { x: 240, y: 24, width: 20, height: 2 } })
+    const dark = await border()
+    await view.click('[data-local-preview-controls] button:first-child')
+    await view.waitForFunction(() => window.__framegantryLocalPreview.receipt().rules.length === 2)
+    assert.notDeepEqual(await border(), dark)
+    await view.waitForFunction(() => window.__framegantryLocalPreview.receipt().lap === 1)
+    const wrapped = await view.evaluate(() => window.__framegantryLocalPreview.receipt())
+    assert.ok(wrapped.ticksCommitted <= 70)
+    assert.equal(wrapped.rules.length, 2)
+    assert.deepEqual(await border(), dark)
+    await view.waitForFunction(() => window.__framegantryLocalPreview.receipt().rules.length === 4)
+    const again = await view.evaluate(() => window.__framegantryLocalPreview.receipt().rules)
+    assert.deepEqual(again.slice(0, 2), wrapped.rules)
+    assert.deepEqual(
+      again.slice(2).map(({ frame, lap }) => [frame, lap]),
+      [
+        [72, 1],
+        [77, 1]
+      ]
+    )
+    assert.notDeepEqual(await border(), dark)
+  } finally {
+    await browser.close()
+  }
+})

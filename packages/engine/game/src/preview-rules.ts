@@ -7,9 +7,10 @@ export type PreviewRule = {
   target: string
   value: boolean
   requires?: string
+  reset?: 'lap'
 } & ({ lineX: number } | { jumpBeforeX: number } | { enter: Readonly<{ body: string; area: Rect }> })
 
-type Settlement = { frame: number; rule: string; target: string; value: boolean }
+type Settlement = { frame: number; rule: string; target: string; value: boolean; lap?: number }
 
 function validRect(rect: Rect | undefined): rect is Rect {
   return (
@@ -29,6 +30,7 @@ export function createPreviewRules(
 ) {
   const rules = structuredClone(declarations)
   const ids = new Set<string>()
+  const resets = new Map<string, boolean>()
   const registered = new Set(targets)
   const bodyIds = new Set(bodies)
   for (const rule of rules) {
@@ -43,20 +45,31 @@ export function createPreviewRules(
       (rule.requires !== undefined && !registered.has(rule.requires)) ||
       typeof rule.target !== 'string' ||
       !registered.has(rule.target) ||
-      typeof rule.value !== 'boolean'
+      typeof rule.value !== 'boolean' ||
+      (rule.reset !== undefined && rule.reset !== 'lap') ||
+      (resets.has(rule.target) && resets.get(rule.target) !== (rule.reset === 'lap'))
     )
       throw new Error('E_PREVIEW_RULE: invalid trigger or target declaration')
     ids.add(rule.id)
+    resets.set(rule.target, rule.reset === 'lap')
   }
   let previousX: number | undefined
   let previousJump = false
   let previousOccupancy = new Set<string>()
   let committedFrame = -1
-  const settled = new Set<string>()
-  const result = new Map<string, boolean>()
+  let lap = 0
+  let settled = new Set<string>()
+  let result = new Map<string, boolean>()
   const receipts: Settlement[] = []
-  function step(frame: number, x: number, jump = false, geometry: PreviewBodies = {}) {
+  function step(frame: number, x: number, jump = false, geometry: PreviewBodies = {}, nextLap = lap) {
     if (frame !== committedFrame + 1 || !Number.isFinite(x)) throw new Error('E_PREVIEW_RULE: missing motion sample')
+    if (!Number.isSafeInteger(nextLap) || nextLap < lap || nextLap > lap + 1 || (frame === 0 && nextLap !== 0))
+      throw new Error('E_PREVIEW_RULE: invalid lap')
+    const wrap = nextLap !== lap
+    const activeRules = wrap
+      ? new Set(rules.filter(({ id, reset }) => reset !== 'lap' && settled.has(id)).map(({ id }) => id))
+      : settled
+    const prior = wrap ? new Map([...result].filter(([target]) => !resets.get(target))) : result
     const occupancy = new Set<string>()
     for (const rule of rules) {
       if (!('enter' in rule)) continue
@@ -75,10 +88,10 @@ export function createPreviewRules(
     }
     // Observations are discrete. No subframe contact root is asserted.
     const candidates = rules.filter((rule) => {
-      if (settled.has(rule.id) || (rule.requires !== undefined && result.get(rule.requires) !== true)) return false
-      if ('lineX' in rule) return previousX !== undefined && previousX < rule.lineX && x >= rule.lineX
+      if (activeRules.has(rule.id) || (rule.requires !== undefined && prior.get(rule.requires) !== true)) return false
+      if ('lineX' in rule) return !wrap && previousX !== undefined && previousX < rule.lineX && x >= rule.lineX
       if ('jumpBeforeX' in rule) return jump && !previousJump && x < rule.jumpBeforeX
-      return committedFrame >= 0 && !previousOccupancy.has(rule.id) && occupancy.has(rule.id)
+      return !wrap && committedFrame >= 0 && !previousOccupancy.has(rule.id) && occupancy.has(rule.id)
     })
     const writes = new Map<string, boolean>()
     for (const rule of candidates) {
@@ -88,10 +101,13 @@ export function createPreviewRules(
     }
     // No result, receipt or motion cursor becomes visible until the whole
     // tick's proposed writes have been checked.
+    result = prior
+    settled = activeRules
+    lap = nextLap
     for (const [target, value] of writes) result.set(target, value)
     for (const { id, target, value } of candidates) {
       settled.add(id)
-      receipts.push({ frame, rule: id, target, value })
+      receipts.push({ frame, rule: id, target, value, ...(lap > 0 ? { lap } : {}) })
     }
     previousX = x
     previousJump = jump
@@ -100,6 +116,7 @@ export function createPreviewRules(
   }
   return {
     step,
+    lap: () => lap,
     state: () => Object.fromEntries(result) as Readonly<Record<string, boolean>>,
     receipt: () => structuredClone(receipts)
   }

@@ -10,6 +10,7 @@ const CELL = 24
 const SHEET_COLUMNS = 2
 const SHEET_COUNT = 4
 const GATE_X = 200
+const PREVIEW_LAP_FRAMES = 52
 const INSPECTION = { x: 240, y: 24, width: 32, height: 20 }
 function conveyorPart(frame, keys) {
   return { x: keys.left ? 40 : 40 + frame * 8, y: 29, width: 12, height: 8 }
@@ -58,15 +59,24 @@ export default {
   previewRuleSource: {
     targets: ['gatePassed', 'permit', 'certifiedPass', 'partInside'],
     bodyIds: ['conveyor-part'],
+    lapFrames: PREVIEW_LAP_FRAMES,
     rules: [
-      { id: 'first-crossing', lineX: GATE_X, target: 'gatePassed', value: true },
-      { id: 'take-permit', jumpBeforeX: GATE_X, target: 'permit', value: true },
-      { id: 'certified-crossing', lineX: GATE_X, requires: 'permit', target: 'certifiedPass', value: true },
+      { id: 'first-crossing', lineX: GATE_X, target: 'gatePassed', value: true, reset: 'lap' },
+      { id: 'take-permit', jumpBeforeX: GATE_X, target: 'permit', value: true, reset: 'lap' },
+      {
+        id: 'certified-crossing',
+        lineX: GATE_X,
+        requires: 'permit',
+        target: 'certifiedPass',
+        value: true,
+        reset: 'lap'
+      },
       {
         id: 'inspection-entry',
         enter: { body: 'conveyor-part', area: INSPECTION },
         target: 'partInside',
-        value: true
+        value: true,
+        reset: 'lap'
       }
     ],
     sampleX: playerX,
@@ -156,6 +166,7 @@ function paint(st, frame, p, previewInput, publishTarget, ruleState) {
   const R = st.R
   const img = R.create(st.w, st.h, st.surface)
   const keys = previewInput ?? st.sampleInput(frame)
+  if (ruleState) frame %= PREVIEW_LAP_FRAMES
   // 玩家位置由「帧号 + 输入脚本」直接算出（不累加）：乱序 seek 同帧同画面
   const x = playerX(frame, keys)
   const groundY = st.h - 96
