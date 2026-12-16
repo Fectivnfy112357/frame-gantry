@@ -606,7 +606,7 @@ export interface DomainContact {
 | `scene3d/src/water.ts` 与 `direction.ts` | `environment/water.ts`、`environment/waves.ts`，专用着色按用途放 `environment` 或 `materials` | 拆分；compiler 对反射目标、纹理与绘制顺序的所有权保留 | L164 |
 | `scene3d/src/game-doc.ts` | `motion/vehicle.ts`、`motion/replay.ts` | 拆分；保留输入解析、容量估算与烘焙入口 | L165 |
 | `scene3d/src/direction.ts` 与 `vendor-entry.ts` | 先提材质选择、灯光范围、镜头姿态，再把 hall、platforms、cast 移入组件 | 拆分；`vendor-entry` 负责注入与绑定，`direction` 负责挂载与采样 | L166 |
-| `authoring/src/figure/illustration.ts`、`raster/src/illustration.ts` | 前者只组合已选道具与姿势，后者消费局部蒙版 | 拆分；同步静帧 SDK、页面适配器与用例 | L167 |
+| `authoring/src/geometry/illustration.ts`、`raster/src/illustration.ts` | 前者组合显式声明的部件，后者消费局部蒙版 | 拆分；同步静帧 SDK、页面适配器与用例 | L167 |
 | `compiler/src/{shot-camera,response-track,host-template}.ts` | 轨道解析与提交保留，空间解归 `scene3d/camera` 与 `lighting`，平面响应归 `authoring/motion` | 拆分；先明确显式机位与自动取景的优先级 | L168 |
 | [泳馆](../../packages/sdk/api/examples/scenery/components/shots/pool/src/index.ts) 与 [展廊](../../packages/sdk/api/examples/scenery/components/shots/gallery/src/index.ts) | 留在示例层，不进基座 | 位置意图保留，新增可引用的支撑面与边线（走 B-C4 的表面命中与附着点）；改台高或旋转整组时人物自动跟随；**展廊只验证重复件、遮挡和镜面，不能替代水体与动作验收** | L532 |
 

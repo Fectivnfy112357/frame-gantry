@@ -446,7 +446,7 @@ tests/
 
 | 入口与证据 | 计算结果去了哪里 | 仍需解决的问题 |
 |---|---|---|
-| [静帧 SDK](../../packages/sdk/api/src/illustrate.ts) 实测 | 用 V8 精确覆盖率逐次统计 `illustrate({subject:'figure', pose, width:240, height:320})`。基线 `figure/skeleton.ts` 对 rest、stroll、pray、sing 分别调用 figureIk 0、1、2、2 次，均输出 PNG。基线 `figure/outfit.ts` 读取肘腕位置 | 仅证明历史版本的特定姿势触发二维 IK。实验分支已移除该输入。任意握点、连续接触和[三维角色](../../components/shots/character/src/index.ts)的关节控制需分别验证。调用次数只帮助定位，不冻结为实现要求 |
+| [静帧 SDK](../../packages/sdk/api/src/illustrate.ts) 历史实测 | 用 V8 精确覆盖率逐次统计 `illustrate({subject:'figure', pose, width:240, height:320})`。基线 `figure/skeleton.ts` 对 rest、stroll、pray、sing 分别调用 figureIk 0、1、2、2 次，均输出 PNG。基线 `figure/outfit.ts` 读取肘腕位置 | 仅证明历史版本的特定姿势触发二维 IK。当前接口已移除该输入。任意握点、连续接触和[三维角色](../../components/shots/character/src/index.ts)的关节控制需分别验证。调用次数只帮助定位，不冻结为实现要求 |
 | 装配响应与矢量适配，源码追踪 | [响应轨](../../packages/engine/compiler/src/response-track.ts)经宿主传给[飞行组件](../../components/shots/scale-flight/src/index.ts)的尾迹和材质。[矢量适配器](../../packages/engine/compiler/src/adapters/vector-layer.ts)采样路径、锚点和粒子 | 保留间接消费。区分组件自算的位移与引擎解出的响应，不把整段运动归给同一方 |
 | [赛车组件](../../components/shots/game-race/src/index.ts)，源码追踪 | [场景绑定](../../packages/engine/scene3d/src/vendor-entry.ts)调用 bakeGame，组件按帧取车辆位姿、轮转和追踪机位 | 保留一次烘焙。拆分车辆与回放职责时，用改变转向输入后的状态表和车辆朝向核对。无需再运行一套二维模拟 |
 | [装配相机](../../packages/engine/compiler/src/assembly.ts)，源码追踪 | `camera.plan` 经 [cameraSolve](../../packages/engine/authoring/src/solve.ts) 参与[结构记录](../../packages/engine/compiler/src/structure-record.ts)。宿主接收的 `cameraTrack` 来自 `shotTrack.hostTrack` | 路径出现在记录里不足以证明主视图采用了它。按[最终视图的核对方法](#最终视图的核对方法)验证 |
@@ -489,7 +489,7 @@ flowchart TD
     N --> O[独立检查]
 ```
 
-- [装配解释](../../packages/engine/compiler/src/assembly.ts) 的 interpretAssembly、compileAssembly 解析受控数据与组件，生成计划。浏览器路径之外，[静帧 SDK](../../packages/sdk/api/src/illustrate.ts) 直接走 composeFigure → renderIllustration → encodePng。静帧不应因为复用运动学而被迫启动浏览器。
+- [装配解释](../../packages/engine/compiler/src/assembly.ts) 的 interpretAssembly、compileAssembly 解析受控数据与组件，生成计划。浏览器路径之外，[静帧 SDK](../../packages/sdk/api/src/illustrate.ts) 直接走 composeIllustration → renderIllustration → encodePng。静帧不应因为复用运动学而被迫启动浏览器。
 - [打包器](../../packages/engine/compiler/src/bundle.ts) 将三维及曲面布尔依赖绑定到宿主的同一份 Three。Pixi 滤镜同样共享宿主实例。[宿主](../../packages/engine/compiler/src/host-template.ts) 安装 Scene3D、建立实例适配器并绑定主题读权限。GSAP 传入时间位置，Pixi 停止自己的 ticker。
 - [Scene3D](../../packages/engine/scene3d/src/vendor-entry.ts) 在 makeApi 中注入 Three 给模型、场景、构件、建筑和演员。比如 [beamPose](../../packages/engine/scene3d/src/motion.ts) 用 Vector3 与 Matrix4 构造正交基，完全可在 CPU 上运行。[场景编排](../../packages/engine/scene3d/src/direction.ts) 同时创建材质、挂载根节点并调用各自的 setFrame。
 - 每帧宿主先执行组件 drawAt，再应用存在的装配相机轨，最后调用 threeApi.render。[Three 适配器](../../packages/engine/compiler/src/adapters/three-page.ts) 创建 WebGLRenderer，执行镜像、主画面、可选泛光和合成。一次宿主渲染可能有多趟 GPU 绘制。不要让领域模块直接创建第二个 renderer 或启动时钟。
@@ -998,7 +998,7 @@ sequenceDiagram
 | 工作项 | 变更和删除对象 | 交付信号 |
 |---|---|---|
 | 几何与结构 | 从 hall、platform 抽出沿局部路径铺设、柱网、截面、桁架与附着点，复用 staging 和 set-pieces。迁出固定钟表、端墙、看台和滑道方位 | 历史大厅、无钟厂房和跨河桁架能共享构件。镜像或旋转后支点仍相接，改变高度后附属物不悬浮 |
-| 二维绘制 | 从 composeFigure 释放姿势与道具绑定，从栅格合成移出固定水线。独立验证后再接入三维标牌 | 两种体型分别空手与持物，同姿态可换场景。静帧和装配使用同一造型结果 |
+| 二维绘制 | 保持 `composeIllustration` 仅组合显式指定的部件，波纹限定在输入蒙版内。独立验证后再接入三维标牌 | 两种体型分别空手与持物，同姿态可换场景。静帧和装配使用同一造型结果 |
 | 水体与自然效果 | 有限接触及对象随机流完成后，将 performers 内的尾迹发射间隔与强度交由环境域处理，人物只提供路径与动作阶段。用独立发射源验证粒子寿命和风场 | 落石与雨滴共用有限表面。关闭水域仍可单独发射粒子，跳帧后无过期波源 |
 | 材质与视觉效果 | 先用静态遮罩验证表面参数，再接入环境产生的湿润区域。收敛重复的表面映射，明确曝光写入位置 | 干湿变化只作用于目标实例和遮罩区域，切换材质无需重建结构，无消费者的通道不执行 |
 | 三维人物 | 抽根运动、关节姿态、附着、动作混合、群体分布与实例同步。将跳水转角和两种划水节奏作为动作数据。先做足底与手部目标，再评估蒙皮 | 不同骨长可走上不同高度的平台，抓握点对齐，不可达目标明确报告。去掉水面后步行与坐姿仍可用 |

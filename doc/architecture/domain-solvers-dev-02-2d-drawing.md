@@ -40,7 +40,7 @@
 | §一、二维绘制领域 | L203–L232 | 八个子领域的求解边界、契约、落点与验收出口 |
 | §二维内容与布局的通用场景 | L212–L223 | 八行逐行的输入、输出、失败边界与换场景判据 |
 | §字形与图形的几何输出 | L225–L232 | 排版一次、两来源、通用采样、独立验算四条落地 |
-| §解除题材绑定 · 二维绘制 | L1001 | composeFigure 与栅格合成两处解绑的删除清单与对照 |
+| §解除题材绑定 · 二维绘制 | L1001 | 旧 `composeFigure` 与栅格合成解除绑定的回归对照 |
 | §技术复用清单 · 二维 | L509、L511 | 二维拓扑与矢量绘制的保留项；栅格、像素与抖动滤镜的复用边界 |
 | §内置组件与示例的改造范围 | L973、L978、L979 | 精灵图格、像素化与半调算子、dataviz 与 layouts 的消费者改造 |
 | §代码去向与过拟合风险 | L528–L529 | 姿势、道具、环境的隐式绑定与固定水线的诊断落地 |
@@ -95,7 +95,7 @@ B-C4 的六类结果里，本册只生产「空间锚点」的二维形态（图
 | 文字与字幕 | `authoring/src/typography/type.ts` | 现有·待改：`typeMetrics` 用固定比例表（sans 0.55、serif 0.52、mono 0.6、cjk 1.0）、`typeLayout` 断行、`typeMask` 轮廓由调用方给；比例表在 W1 删除，不留兼容读法 | 文本 + 字体资产 + 字号/字距/行宽 → 行框与度量（来自排版结果）、揭示面积 | 无字体资产、无字形、整形失败分别具名拒绝，不回落比例表 | 设计 L217、L227；02-D1 |
 | 数据图形 | 拟设 `authoring/src/geometry/scale.ts` | 拟设。注意现有 `authoring/src/motion/scale.ts` 是「主体高度 + 参照物 → 机位距离与像素比例」，不是数值尺度，两者不可合并 | 数值域 + 值域 + 刻度 → 图元位置与标签位置 | 全等、负值与缺失值必须可区分；标签重叠须报告 | 设计 L218 |
 | 地图与关系图 | `authoring/src/geometry/anchor-route.ts` | 现有：`routeAnchors`、`anchorRoute`、`ANCHOR_ROUTE_SPEC` | 节点面板 + 连线 + 边锚点 → 路径点列与箭头端点 | 反转路线不得把交叉线误连为站点 | 设计 L219 |
-| 矢量插画 | `authoring/src/figure/illustration.ts` | 现有·待拆：`composeFigure` 同时决定姿势、道具、构图与水 | 已选道具 + 姿势 + 显式层序 → 图层（轮廓、裁剪范围） | 层序冲突显式报告；不静默换姿势或补道具 | 设计 L220、L528 |
+| 矢量插画 | `authoring/src/geometry/illustration.ts` | 现有 `composeIllustration` 组合部件与局部蒙版，人物层序待重构 | 已选道具 + 姿势 + 显式层序 → 图层（轮廓、裁剪范围） | 层序冲突显式报告；不静默换姿势或补道具 | 设计 L220、L528 |
 | 像素与精灵 | `game/src/sprite.ts`、`game/src/tilemap.ts` | 现有：`spriteFrame` 以帧号为唯一时间输入；`tileAt` 越界返回 `null`，不用 0 冒充空瓦片 | 图集规格 + 帧号 → 帧矩形；瓦片表 + 坐标 → tile id 或 `null` | 帧号按 `count` 回绕；越界不得用 0 顶替 | 设计 L221 |
 | 平面动效 | `authoring/src/motion/anim.ts` | 现有：`animKey`、`animCurve`、`animStagger`；插值名是闭集，越界报 `E_AUTHORING_ANIM_INTERP` | 关键帧 + 时刻 → 值、曲线、错峰 | 插值名越界具名失败；不过冲语义必须显式声明 | 设计 L222 |
 | 屏幕标注 | 拟设 `authoring/src/geometry/labels.ts` | 拟设。投影输入是 01 `results` 契约的 `ScreenProjection`（2026-12-14 裁定 A1），本册不定义第二份 | 投影点 + 视口 + 可见性（只读） → 标签框与引线端点 | 镜后与侧越界按声明隐藏或贴边，遮挡另判；不重算投影；`unknown` 不得当 `visible` | 设计 L223、L798；01 §四 B-C4 的字段级形状（A1） |
@@ -103,13 +103,13 @@ B-C4 的六类结果里，本册只生产「空间锚点」的二维形态（图
 | 通用采样 | 拟设 `authoring/src/geometry/sampling.ts` | 拟设。现有 `geometry/spline.ts` 的弧长采样只服务路径，不分配份额 | 局部曲线/带孔区域/覆盖遮罩 + 密度或最小间距 → `PointTargetSet` | 放不下时返回已放数量与未满足条件，不重试不减量 | 设计 L231 |
 | 平面响应 | `authoring/src/motion/response.ts` | 现有：`resolveResponse` 以 `frame` 输入，`binds` 只收 `speed` 与 `height`，曲线闭集，含 `cap`、`cuts` 与 `auditTrailBinding` | 速度/高度 + 曲线 + 断点 → 尾迹长度、透明度、材质强度 | 曲线名越界具名；伪拖影由审计拒绝 | 设计 L168；01 §八 文件级边界归属 ·「平面响应」行 |
 | 二维离散重叠 | `game/src/collide.ts` | 现有：`sweepAabb` 按整数帧推进，起点重叠返回 0，未命中返回 `null` | AABB + 每帧速度 + 目标 AABB → 首次重叠帧或 `null` | 不兼做连续求交；只贴边未进入按事件语义区分 | 设计 L464；01 §八 文件级边界归属 ·「二维碰撞的两种用途」行 |
-| 静帧出口 | `packages/sdk/api/src/illustrate.ts` | 现有：`illustrate = encodePng(renderIllustration(composeFigure(design)))` | 造型输入 → PNG 字节 | 越界尺寸报 `E_RASTER_SIZE`；不得触发浏览器与 WebGL | 设计 L210、L492、L1001 |
+| 静帧出口 | `packages/sdk/api/src/illustrate.ts` | 现有：`illustrate = encodePng(renderIllustration(composeIllustration(design)))` | 造型输入 → PNG 字节 | 越界尺寸报 `E_AUTHORING_ILLUSTRATION`；不得触发浏览器与 WebGL | 设计 L210、L492、L1001 |
 | 绘制执行（只读消费） | `compiler/src/adapters/vector-layer.ts`、`vector-atom.ts`、`pixi-page.ts`、`raster.ts`、`dom.ts` | 现有：组件只提交 `VectorAtom` 声明，颜色只写 token 名，未知 token 显式拒绝 | 图层与原子声明 → 实际绘制 | 组件不得自算路径、自拼 `d` 串或写死色值 | 设计 L208、L404、L178 |
 
 ### 依赖方向
 
 1. **二维包不向上依赖。** `authoring`、`raster` 属 L2，`game` 属 L3（01 §二 分层与依赖方向）。本册新增的 `glyphs.ts`、`sampling.ts`、`labels.ts`、`scale.ts` 都在 `authoring` 内，禁止 import `compiler`、`runtime`、`validator`、`gates`、`sdk`。判据是设计对领域的要求：领域不导入 compiler、runtime 或 SDK（设计 §新能力怎样接到客户端 · L193）。
-2. **静帧链不引入渲染端。** 设计点名静帧 SDK 直接走 composeFigure → renderIllustration → encodePng，静帧不应因为复用运动学而被迫启动浏览器（设计 §当前技术栈在何处参与计算 · L492）。因此 `sdk/api/src/illustrate.ts` 只能依赖 `authoring` 与 `raster` 的公开出口，不得 import `scene3d` 或 `compiler`。
+2. **静帧链不引入渲染端。** 设计点名静帧 SDK 直接走 composeIllustration → renderIllustration → encodePng，静帧不应因为复用运动学而被迫启动浏览器（设计 §当前技术栈在何处参与计算 · L492）。因此 `sdk/api/src/illustrate.ts` 只能依赖 `authoring` 与 `raster` 的公开出口，不得 import `scene3d` 或 `compiler`。
 3. **点集以值出域。** `game/src/collective/` 只处理数值和只读空间输入，且「不让 game 依赖字体、Three 或具体组件」（设计 §群体分布与队形求解 · L326）。本册由 `authoring` 产出只读点集，05 在绑定期以值消费；`game` 不得 import `authoring/src/typography/**`。
 4. **跨包只走声明出口。** 新模块由本包相对导入，跨包引用走包根或 `exports`；深导入 `@framegantry/<pkg>/src/**` 一律禁止（01 §二 三条不可越过的边界）。
 
@@ -305,7 +305,7 @@ export interface Layer2D {
 }
 ```
 
-**现状锚点**：`authoring/src/figure/illustration.ts` 的 `composeFigure` 用 `layers`、`front`、`face` 三个数组拼顺序，`raised`（`sing` 或 `pray`）决定手臂是早画还是晚画，`d.subject === "floating"` 同时决定构图与水。这些都是姿态到层序、题材到环境的隐式绑定，正是设计 L528 点名要移出的部分。
+**已删除的实现**：`authoring/src/figure/illustration.ts` 的 `composeFigure` 用 `layers`、`front`、`face` 三个数组拼顺序，`raised`（`sing` 或 `pray`）决定手臂是早画还是晚画，`d.subject === "floating"` 同时决定构图与水。重构人物领域时，姿态、层序和环境应分别声明。
 
 **禁止**：用姿势名当层序开关；把裁剪范围写进绘制调用方；让图层持有可写宿主对象。
 
@@ -365,11 +365,11 @@ export interface LabelBox {
 
 ### C-02-9 静帧等价
 
-**语义**：用无 Three 的静帧入口验证独立性（设计 L210）；静帧和装配使用同一造型结果（设计 L1001）；现有链路是 `illustrate` → `composeFigure` → `renderIllustration` → `encodePng`，静帧不应因为复用运动学而被迫启动浏览器（设计 L492）；独立静帧出口按能力直接输出 PNG（设计 §七个领域的目标架构 · L80）。
+**语义**：用无 Three 的静帧入口验证独立性（设计 L210）；静帧和装配使用同一造型结果（设计 L1001）；现有链路是 `illustrate` → `composeIllustration` → `renderIllustration` → `encodePng`，静帧不应因为复用运动学而被迫启动浏览器（设计 L492）；独立静帧出口按能力直接输出 PNG（设计 §七个领域的目标架构 · L80）。
 
 **最少数据**：造型输入、输出尺寸、像素密度、色彩空间、透明约定；产物是 PNG 字节与可核对的尺寸。
 
-**失败口径**：静帧链出现浏览器、WebGL 或宿主上下文依赖即失败，不是「降级为软件渲染」；尺寸越界具名拒绝（现状 `E_RASTER_SIZE`）。
+**失败口径**：静帧链出现浏览器、WebGL 或宿主上下文依赖即失败，不是「降级为软件渲染」；尺寸越界具名拒绝（现状 `E_AUTHORING_ILLUSTRATION`）。
 
 **现状锚点**：`packages/sdk/api/src/illustrate.ts` 只有一条表达式链，注释写明「装配渲染沿用组件挂载通道，不改变成片状态」；`raster/src/illustration.ts` 的 `renderIllustration` 对 `standard` 设 2048，其余两档设 4096 上限。
 
@@ -381,7 +381,7 @@ export interface LabelBox {
 
 | 文件 | 现状 | 目标 | 保留 | 删除或移出 | 依据 |
 |---|---|---|---|---|---|
-| `authoring/src/figure/illustration.ts` | `composeFigure` 里 `pose === "stroll"` 自动在腕部画伞，`subject === "floating"` 决定构图与水，`sing` 与 `pray` 改变手臂层序 | 只组合已选道具与姿势；道具按手腕附着，层序显式 | 手工曲线作为造型资产；比例、骨架与附着 | 删除姿势到道具、姿势到层序、题材到环境的隐式分支 | 设计 L528、L1001 |
+| 已删除的 `authoring/src/figure/illustration.ts` | `composeFigure` 里 `pose === "stroll"` 自动在腕部画伞，`subject === "floating"` 决定构图与水，`sing` 与 `pray` 改变手臂层序 | 只组合已选道具与姿势；道具按手腕附着，层序显式 | 手工曲线作为造型资产；比例、骨架与附着 | 删除姿势到道具、姿势到层序、题材到环境的隐式分支 | 设计 L528、L1001 |
 | `raster/src/illustration.ts` | `Illustration.water: boolean`，水线固定在归一化高度 0.43 附近 | 水下蒙版、方向、强度由插画场景提供；栅格层只按覆盖与效果参数采样 | `compositeTiled`、`grain`、`halftone`、`finish` 三档与尺寸上限 | 固定水线与其专属扰动、发光参数 | 设计 L529、L167 |
 | `authoring/src/typography/type.ts` | 度量用固定比例表；`typeMask` 轮廓由调用方给 | 保留断行与揭示为排版起点；度量改由 `glyphs.ts` 的排版结果提供，轮廓来源改由 `glyphs.ts` 提供 | `typeLayout` 的断行与溢出报告、`typeMask` 的揭示与面积 | `FAMILY_ADVANCE` 比例表与按码位估宽的分支；`typeMetrics` 在无字体资产时的比例表回落；把「轮廓由调用方任意给」作为公开语义 | 设计 L227、L229；02-D1 |
 | `authoring/src/typography/glyph-cells.ts` | `layoutGlyphCells` 逐码点取字形、累加推进量，没字形即抛错 | 删除：排版只保留 `glyphs.ts` 一条路径，该文件与 `layoutGlyphCells` 一并移除，不降级成夹具或第二种排版入口 | 文件内对显式 `advance` 与 `cells` 的校验思路移进 `glyphs.test.ts` 的负例 | 整个文件与 `layoutGlyphCells`；与 `glyphs.ts` 落盘同一提交删除，4 处消费者同批改写（清单见 W1 出口） | 设计 L229（设计未点名该文件；删除依据是 L229 禁止按码点当等宽字形）；02-D1（2026-12-14） |
@@ -479,7 +479,7 @@ export interface LabelBox {
 
 ### W5 插画组合与栅格解绑（C-02-5）
 
-**动作**：`composeFigure` 只组合已选道具与姿势，道具按手腕附着，层序显式；`renderIllustration` 的 `water: boolean` 换成蒙版输入，删固定水线。
+**动作**：保持 `composeIllustration` 按声明组合部件，`renderIllustration` 按局部蒙版处理波纹。人物领域重构时验证道具按手腕附着、姿势和层序可独立调整。
 
 **出口**：
 

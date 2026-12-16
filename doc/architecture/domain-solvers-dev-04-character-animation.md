@@ -39,7 +39,7 @@
 
 - `scene3d/src/character/` 全套：`index.ts`、`rig.ts`、`actions/`、`blending.ts`、`constraints.ts`、`pose.ts`、`locomotion.ts`、`grip.ts`、`gaze.ts`、`interaction.ts`、`crowd.ts`。
 - `scene3d/src/performers.ts` 的拆分与删除，`scene3d/src/direction.ts` 里 cast 组合与“有泳者即有水面”判断的删除，`vendor-entry.ts` 的人物域注入。
-- 平面侧与角色有关的部分：`authoring/src/figure/` 的 `rig`、`kinematics`、`attach` 成员语义（设计 §技术复用清单 · L510），以及拟设的 `authoring/figure/parts.ts`（设计 §非人形部件与可变形表面 · L292）。
+- 平面侧与角色有关的部分：`authoring/src/linkage/` 的 `linkage.rig`、`linkage.fk`、`linkage.ik`、`linkage.attach` 成员语义（设计 §技术复用清单 · L510），以及拟设的 `authoring/figure/parts.ts`（设计 §非人形部件与可变形表面 · L292）。
 - 非人形部件与可变形表面中**人物域的那一半**：部件身份、局部附着、周期与局部变形、三维侧“角色域驱动局部关节或顶点权重”（设计 §非人形部件与可变形表面 · L285–L294）。
 - 组件 `character`、`character-action` 的改造（设计 §内置组件与示例的改造范围 · L973）。
 - `tests/unit/scene3d/performers.test.ts` 现有五条用例的对照扩展。
@@ -116,7 +116,7 @@
 
 **`retarget.ts` 只出现在目标树，不进上表**：没有消费者就不落文件（L87），进入条件见 D4-7。设计的目标树在本目录下列了 `index.ts`、`actions/`、`blending.ts`、`constraints.ts`、`retarget.ts` 五项；本册只建前四项，第五项 `retarget.ts` 读作“将来才落”，不当成现在要建的目录。
 
-**平面侧不复制实现**：`authoring/figure` 已有 `figureRig`、`figureFk`、`figureIk`、`figureAttach` 四个成员与 `doc.character` 消费者，它们的语义归本册（L510），实现留在 authoring 包内，二维保留自己的平面关节解（设计 §三 人物与骨骼动画领域 · L270）。
+**平面侧不复制实现**。人物领域定义比例与动作约束，复用 `authoring/src/linkage` 的建链、正解、逆解与附着。通用连杆计算留在 authoring 包内，二维保留自己的平面关节解（设计 §三 人物与骨骼动画领域 · L270）。
 
 ## 四、核心接口与契约
 

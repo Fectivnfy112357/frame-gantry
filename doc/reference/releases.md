@@ -6,7 +6,7 @@
 
 ### 二维部件图案
 
-新增[接触点绑定](../../packages/sdk/api/docs/assembly-sdk.md#让关节部件跟随接触点)。可选 `linkages` 与组内 `link` 使多个部件共用同一关节解，原有装配无需迁移。随包提供双袖与折臂台灯。修正 `figure.ik` 在最短可达距离处的离轴偏差，完全折返或不可达内侧的关节位置可能略有变化。
+新增[接触点绑定](../../packages/sdk/api/docs/assembly-sdk.md#让关节部件跟随接触点)。可选 `linkages` 与组内 `link` 使多个部件共用同一关节解，原有装配无需迁移。随包提供双袖与折臂台灯。修正 `linkage.ik` 在最短可达距离处的离轴偏差，完全折返或不可达内侧的关节位置可能略有变化。
 
 新增可选的共享起伏 `surfaceWaves` 和局部色层 `coats[].waves`。随包的 `silk.json` 和 `morpho.json` 分别演示连续布面与变宽翼面。字段与错误行为见[连续起伏与多尺度纹理](../../packages/sdk/api/docs/assembly-sdk.md#连续起伏与多尺度纹理)。
 

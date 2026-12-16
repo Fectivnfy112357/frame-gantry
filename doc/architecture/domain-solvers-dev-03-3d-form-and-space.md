@@ -443,7 +443,7 @@ export interface RouteQuery {            // 函数面留 03
 | `water.ts`、`direction.ts` | 归 06（水域几何、波源）／08（专用着色）／01（挂载与采样顺序） | **本册不改**，也不改 compiler 对反射目标、纹理与绘制顺序的所有权。`direction` 里本册要删的只有 `Shot.hall`／`platforms`／`pieces` 三条题材分支，随上表各行迁出 | `direction.ts` 的 `direct()`、`vendor-entry` 的 `stage` 组装 | 设计 L164 |
 | `game-doc.ts` | 归 05：`motion/vehicle.ts`、`motion/replay.ts` | **本册不改**。它读 `terrain.heightAt` 的入参形态随 G-5 变更、由 05 在迁移时改；`?? (() => 0)` 的删除也在那一批 | `vendor-entry.buildScene` 的 `bakeGame` 调用 | 设计 L165、L795 |
 | `direction.ts`、`vendor-entry.ts` | 归 01（编排与注入）／07（镜头姿态）与各域组件 | **本册只改一处**：`vendor-entry` 的 kit 收口（见下节）。`direction` 的题材分支删除随上表；镜头姿态不归本册 | `direction.ts` 的 `Shot` 全部字段 | 设计 L166 |
-| 二维插画 `authoring/figure/illustration.ts`、`raster/illustration.ts` | 归 02 | **本册不碰**；只在 D3 把 `SurfaceHit` 交给 02 的高程标注消费 | 无 | 设计 L167、L223、L262 |
+| 二维插画 `authoring/src/geometry/illustration.ts`、`raster/src/illustration.ts` | 归 02 | **本册不碰**；只在 D3 把 `SurfaceHit` 交给 02 的高程标注消费 | 无 | 设计 L167、L223、L262 |
 | `shot-camera.ts`、`response-track.ts`、`host-template.ts` | 归 **07**（空间解、最终提交）／02（平面响应）／01（宿主与注入） | **本册不碰**。07 的取景要用 G-5 的命中与 G-8 的遮挡体：接口在 03、决策在 07 | 无 | 设计 L168、L785 |
 
 ### vendor-entry 的 kit 收口
