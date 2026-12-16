@@ -9,6 +9,7 @@
 const CELL = 24
 const SHEET_COLUMNS = 2
 const SHEET_COUNT = 4
+const GATE_X = 200
 // These disjoint rectangles are both the painted silhouette and the local
 // preview hit shape. The lower-left opening belongs to the background.
 const SPRITE_INK = [
@@ -45,7 +46,16 @@ function blit(src, dst, R, sx, sy, sw, sh, dx, dy, dw, dh) {
   }
 }
 
+function playerX(frame, keys) {
+  return keys.left ? 120 + (12 - (frame % 12)) * 4 : 120 + frame * 4
+}
+
 export default {
+  previewRuleSource: {
+    targets: ['gatePassed'],
+    rules: [{ id: 'first-crossing', lineX: GATE_X, target: 'gatePassed', value: true }],
+    sampleX: playerX
+  },
   mount(el, opts) {
     const px = opts && opts.pixi
     const R = opts && opts.raster
@@ -114,18 +124,24 @@ export default {
     const st = ctx.el && ctx.el.__runner
     if (!st) return
     st.tex.commit(
-      paint(st, Math.floor(ctx.clock.localFrame), ctx.primitives, ctx.localPreviewInput, ctx.localPreviewTarget)
+      paint(
+        st,
+        Math.floor(ctx.clock.localFrame),
+        ctx.primitives,
+        ctx.localPreviewInput,
+        ctx.localPreviewTarget,
+        ctx.localPreviewRuleState
+      )
     )
   }
 }
 
-function paint(st, frame, p, previewInput, publishTarget) {
+function paint(st, frame, p, previewInput, publishTarget, ruleState) {
   const R = st.R
   const img = R.create(st.w, st.h, st.surface)
   const keys = previewInput ?? st.sampleInput(frame)
   // 玩家位置由「帧号 + 输入脚本」直接算出（不累加）：乱序 seek 同帧同画面
-  let x = 120 + frame * 4
-  if (keys.left) x = 120 + (12 - (frame % 12)) * 4
+  const x = playerX(frame, keys)
   const groundY = st.h - 96
   const player = {
     x: x,
@@ -152,6 +168,10 @@ function paint(st, frame, p, previewInput, publishTarget) {
         id === 1 ? st.surface : st.muted
       )
     }
+  }
+
+  if (ruleState) {
+    fillRect(img, R, GATE_X, Math.max(0, groundY - 48), 2, 48, ruleState.gatePassed ? st.text : st.muted)
   }
 
   const px = Math.round(player.x),

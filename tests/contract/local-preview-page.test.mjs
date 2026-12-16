@@ -260,3 +260,49 @@ test('真实精灵在点选与采用之间离开视口时保留身份', { timeou
     await browser.close()
   }
 })
+
+test('预览规则采用真实键盘输入并在首次越线后绘制可见结果', { timeout: 20000 }, async () => {
+  const { compiled } = await compilePreview()
+  const executablePath = findCaptureBrowser(process.env, homedir())
+  assert.ok(executablePath)
+  const browser = await puppeteer.launch({
+    executablePath,
+    args: ['--no-sandbox', '--allow-file-access-from-files', '--use-gl=angle', '--use-angle=gl-egl']
+  })
+  try {
+    const view = await browser.newPage()
+    await view.setViewport({ width: 960, height: 240 })
+    await view.goto(pathToFileURL(compiled.localPreviewEntry).href)
+    await view.evaluate(() => window.__ready)
+    const receipt = () => view.evaluate(() => window.__framegantryLocalPreview.receipt())
+    const marker = () => view.screenshot({ clip: { x: 200, y: 44, width: 2, height: 8 } })
+    const before = await marker()
+    await view.click('[data-local-preview-controls] button:first-child')
+    await view.keyboard.down('ArrowLeft')
+    await view.waitForFunction(() => window.__framegantryLocalPreview.receipt().ticksCommitted >= 23)
+    assert.deepEqual((await receipt()).rules, [])
+    assert.deepEqual(await marker(), before)
+    await view.keyboard.up('ArrowLeft')
+    await view.waitForFunction(() => window.__framegantryLocalPreview.receipt().rules.length === 1)
+    assert.notDeepEqual(await marker(), before)
+    const first = await receipt()
+    const release = first.decisions.find((decision) => decision.action === 'left' && !decision.pressed)
+    assert.ok(release?.accepted)
+    assert.deepEqual(first.rules, [{ frame: release.tick, rule: 'first-crossing', target: 'gatePassed', value: true }])
+    await view.keyboard.down('ArrowLeft')
+    await view.waitForFunction(
+      (tick) => window.__framegantryLocalPreview.receipt().ticksCommitted >= tick,
+      {},
+      release.tick + 3
+    )
+    await view.keyboard.up('ArrowLeft')
+    await view.waitForFunction(
+      (tick) => window.__framegantryLocalPreview.receipt().ticksCommitted >= tick,
+      {},
+      release.tick + 6
+    )
+    assert.deepEqual((await receipt()).rules, first.rules)
+  } finally {
+    await browser.close()
+  }
+})

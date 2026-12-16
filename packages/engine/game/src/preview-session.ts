@@ -6,7 +6,12 @@ type Decision =
   | { sequence: number; activeUs: number; action: Action; pressed: boolean; accepted: false; reason: 'paused' | 'end' }
 
 /** Local preview ticks own the adopted-input log; a screen never advances the simulation. */
-export function createPreviewSession(fps: number, frames: number, maxPerPulse: number) {
+export function createPreviewSession(
+  fps: number,
+  frames: number,
+  maxPerPulse: number,
+  adopt?: (tick: number, input: InputState) => void
+) {
   if (
     !Number.isSafeInteger(fps) ||
     fps < 1 ||
@@ -67,12 +72,18 @@ export function createPreviewSession(fps: number, frames: number, maxPerPulse: n
     const limit = Math.min(available, next + maxPerPulse)
     let frame: number | undefined
     while (next < limit) {
-      const tick = next++
+      const tick = next
       const before = read
-      while (read < pending.length && pending[read]!.tick === tick) {
-        const { action, pressed } = pending[read++]!
-        state = { ...state, [action]: pressed }
+      let cursor = read
+      let proposed = state
+      while (cursor < pending.length && pending[cursor]!.tick === tick) {
+        const { action, pressed } = pending[cursor++]!
+        proposed = { ...proposed, [action]: pressed }
       }
+      adopt?.(tick, { ...proposed })
+      next++
+      read = cursor
+      state = proposed
       if (before !== read) adopted.push({ frame: tick, ...state })
       frame = tick
     }

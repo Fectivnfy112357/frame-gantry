@@ -1,5 +1,6 @@
 import { createPreviewSession } from './preview-session.ts'
 import type { InputState } from './input.ts'
+import { createPreviewRules, type PreviewCrossingRule } from './preview-rules.ts'
 import { createPreviewPicking, type PreviewView } from './preview-picking.ts'
 
 export function mount(
@@ -7,14 +8,22 @@ export function mount(
   canvas: HTMLCanvasElement,
   fps: number,
   frames: number,
-  present: (frame: number, input: InputState) => PreviewView | undefined,
-  dispose: () => void
+  present: (frame: number, input: InputState, ruleState: Readonly<Record<string, boolean>>) => PreviewView | undefined,
+  dispose: () => void,
+  source?: {
+    rules: readonly PreviewCrossingRule[]
+    targets: readonly string[]
+    sampleX: (tick: number, input: InputState) => number
+  }
 ) {
-  const session = createPreviewSession(fps, frames, 8)
+  const rules = source && createPreviewRules(source.rules, source.targets)
+  const session = createPreviewSession(fps, frames, 8, (tick, input) => {
+    if (rules && source) rules.step(tick, source.sampleX(tick, input))
+  })
   const picking = createPreviewPicking()
-  let view = present(0, { left: false, right: false, jump: false })
+  let view = present(0, { left: false, right: false, jump: false }, {})
   picking.publish(0, view, false)
-  const receipt = () => ({ ...session.receipt(), picks: picking.receipt() })
+  const receipt = () => ({ ...session.receipt(), picks: picking.receipt(), rules: rules?.receipt() ?? [] })
   const clock = () => Math.round(performance.now() * 1000)
   const controls = document.createElement('div')
   controls.setAttribute('data-local-preview-controls', '')
@@ -111,7 +120,7 @@ export function mount(
     try {
       const state = session.pulse(clock())
       if (state) {
-        view = present(state.frame, state.input)
+        view = present(state.frame, state.input, rules?.state() ?? {})
         picking.publish(state.frame, view, true)
         status.textContent = 'Frame ' + state.frame + '; pending ticks ' + state.debt
         if (state.complete) {

@@ -532,7 +532,7 @@ function bootstrap(
             ')(COMP_W,COMP_H,window.__renderSdkVector && window.__renderSdkVector.isVectorLayerHost,window.__renderSdkVector && window.__renderSdkVector.vectorLayerFill);'
         ]
       : []),
-    preview ? '  function drawAt(f, previewInput, previewTarget) {' : '  function drawAt(f) {',
+    preview ? '  function drawAt(f, previewInput, previewTarget, previewRuleState) {' : '  function drawAt(f) {',
     '    if(GRAPHICS_FAILURE) throw GRAPHICS_FAILURE;',
     // 时间线注册后可能先收到 seek。挂载与资源聚合完成后才允许触碰实例。
     '    if (!window.__renderSdk.ready || !window.__renderSdk.ready.ok) return;',
@@ -555,7 +555,7 @@ function bootstrap(
     preview
       ? '        if (o.c.drawAt !== undefined || typeof o.c.mount !== "function") { var ctx = ctxFor(o, f); if(o.inst.p===' +
         JSON.stringify(preview) +
-        ') { ctx.localPreviewInput=previewInput; ctx.localPreviewTarget=previewTarget; } o.c.drawAt(ctx); }'
+        ') { ctx.localPreviewInput=previewInput; ctx.localPreviewTarget=previewTarget; ctx.localPreviewRuleState=previewRuleState; } o.c.drawAt(ctx); }'
       : '        if (o.c.drawAt !== undefined || typeof o.c.mount !== "function") o.c.drawAt(ctxFor(o, f));',
     // 盒体效果前提被违反时，这一帧不许出——静默空画面不能进成片。
     '      if (FATAL) throw FATAL;',
@@ -740,7 +740,7 @@ function bootstrap(
     lines.push(
       '    var target = components[' + JSON.stringify(preview) + '];',
       '    if(!target) throw new Error("E_LOCAL_PREVIEW: target is missing");',
-      '    function presentPreview(frame,input){ var f=target.inst.s+frame, mark; drawAt(f,input,function(object){mark=object;});',
+      '    function presentPreview(frame,input,ruleState){ var f=target.inst.s+frame, mark; drawAt(f,input,function(object){mark=object;},ruleState);',
       // Only the single untransformed sprite view supplies visible coverage here.
       // Other layers may occlude it, so they cannot silently inherit these hits.
       '      if(!mark || target.el.style.transform || INSTANCES.some(function(i){return i!==target.inst && f>=i.s && f<i.e})) return;',
@@ -748,7 +748,9 @@ function bootstrap(
       // Preserve the live identity even when its painted shape has completely left the viewport.
       '      return {viewId:target.inst.p,width:COMP_W,height:COMP_H,targets:[{objectId:target.inst.p+"/"+mark.objectId,generation:mark.generation,origin:[panel.x+mark.origin[0],panel.y+mark.origin[1]],visible:mark.visible.map(function(box){return [panel.x+box[0],panel.y+box[1],box[2],box[3]]})}]};',
       '    }',
-      '    window.__framegantryLocalPreview = window.__framegantryPreviewVendor.mount(target.el, target.pixiApi.app.view, FPS, target.inst.e-target.inst.s, presentPreview, disposeInstances);'
+      '    var ruleSource=target.c.previewRuleSource;',
+      '    if (ruleSource && (!Array.isArray(ruleSource.rules) || !Array.isArray(ruleSource.targets) || typeof ruleSource.sampleX !== "function")) throw new Error("E_LOCAL_PREVIEW: crossing rule source is incomplete");',
+      '    window.__framegantryLocalPreview = window.__framegantryPreviewVendor.mount(target.el, target.pixiApi.app.view, FPS, target.inst.e-target.inst.s, presentPreview, disposeInstances, ruleSource);'
     )
   } else
     lines.push(
