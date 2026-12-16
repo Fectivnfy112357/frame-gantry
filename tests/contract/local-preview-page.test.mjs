@@ -27,7 +27,7 @@ async function compilePreview() {
       }
     ]
   }
-  const options = { root, outDir, themeId: doc.theme.base, theme: loadTheme(root, doc.theme.base, root) }
+  const options = { root, outDir, themeId: doc.theme.base, theme: loadTheme(root, doc.theme.base) }
   const compiled = await compileAssembly(doc, { ...options, localPreviewInstance: 'runner' })
   assert.ok(compiled.localPreviewEntry)
   return { doc, options, compiled }
@@ -67,6 +67,9 @@ test('真实键盘驱动独立精灵预览，普通捕获页不接收输入', { 
     await view.evaluate(() => window.__ready)
     const select = (nth) => '[data-local-preview-controls] button:nth-of-type(' + nth + ')'
     const receipt = () => view.evaluate(() => window.__framegantryLocalPreview.receipt())
+    assert.equal(await view.evaluate(() => document.activeElement === document.body), true)
+    await view.keyboard.press('ArrowLeft')
+    assert.deepEqual((await receipt()).decisions, [])
     await view.click(select(1))
     await view.keyboard.down('ArrowLeft')
     await view.keyboard.down('Space')
@@ -97,6 +100,28 @@ test('真实键盘驱动独立精灵预览，普通捕获页不接收输入', { 
     await ordinary.keyboard.press('ArrowLeft')
     assert.deepEqual(decodePng(await ordinary.screenshot({ clip })).data, offline)
     assert.equal(await ordinary.evaluate(() => '__framegantryLocalPreview' in window), false)
+
+    // Block the actual browser event loop long enough to exceed the eight-step
+    // budget. The real preview reports remaining debt instead of dropping it.
+    await view.evaluate(() => {
+      const status = document.querySelector('[data-local-preview-controls] output')
+      window.previewDebt = []
+      const observer = new MutationObserver(() => {
+        const match = /pending ticks (\d+)/.exec(status.textContent)
+        if (match) window.previewDebt.push(Number(match[1]))
+      })
+      observer.observe(status, { childList: true })
+    })
+    await view.click(select(1))
+    await view.evaluate(() => {
+      const until = performance.now() + 1550
+      while (performance.now() < until) {
+        /* simulate a stall in the rendering event loop */
+      }
+    })
+    await view.waitForFunction(() => window.previewDebt.some((n) => n > 0))
+    await view.waitForFunction(() => window.previewDebt.at(-1) === 0)
+    assert.ok((await receipt()).ticksCommitted > paused.ticksCommitted)
 
     await view.click(select(3))
     const stopped = await receipt()
