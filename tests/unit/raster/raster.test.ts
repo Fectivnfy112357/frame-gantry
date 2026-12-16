@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { defBayer } from '@thi.ng/pixel-dither'
+import { pixelFootprint } from '../../../packages/engine/raster/src/pixel-footprint.ts'
 import {
   BAYER_MATRICES,
   COVERAGE_BYTE_LIMIT,
@@ -401,4 +402,38 @@ test('极小采样格保留完整像素及一半图外覆盖，不把不透明�
       assert.deepEqual(pixelAt(pixelate(src, rect, { grid }).image, 0, 0), [255, 0, 0, 255])
     }
   }
+})
+
+test('极小实有边长在像素内部成立；公共网格不接受重合的绝对端点', () => {
+  const src = createImage(2, 1, [255, 0, 0, 255])
+  setPixel(src, 1, 0, [0, 0, 255, 255])
+  const cell = 1e-180
+  for (const [x, r, b] of [
+    [0.5, 255, 0],
+    [1, 0, 255]
+  ] as const) {
+    assert.deepEqual(pixelFootprint(src, x, 0.5, cell), { r, g: 0, b, alphaWeight: 1, coverage: 1 })
+  }
+  assert.equal(pixelFootprint(src, 2, 0.5, cell).coverage, 0, 'last right edge is outside')
+  assert.equal(pixelFootprint(src, 0.5, 1, cell).coverage, 0, 'last bottom edge is outside')
+  const exactVotes = new Map<number, number>()
+  pixelFootprint(src, 0.5, 0, 0.5, exactVotes)
+  assert.deepEqual([...exactVotes.keys()], [0xff0000], 'right edge does not count the next pixel')
+  const spillVotes = new Map<number, number>()
+  pixelFootprint(src, 0.5, 0, 0.5 + Number.EPSILON / 2, spillVotes)
+  assert.ok(spillVotes.get(0x0000ff)! > 0, 'a positive overlap is not rounded away at the same edge')
+  const rect = { x: 0.5, y: 0.5, w: cell, h: cell }
+  const grid = { cell, anchor: [0.5, 0.5] as [number, number] }
+  assert.throws(() => sampleGrid(src, rect, grid, 'area'), /E_RASTER_GRID/)
+  assert.throws(() => pixelate(src, rect, { grid }), /E_RASTER_GRID/)
+})
+
+test('边缘保留颜色按真实相同权重保留首先出现的颜色', () => {
+  const src = createImage(3, 1)
+  setPixel(src, 0, 0, [255, 0, 0, 1])
+  setPixel(src, 1, 0, [255, 0, 0, 2])
+  setPixel(src, 2, 0, [0, 0, 255, 3])
+  const grid = { cell: 3, anchor: [0, 0] as [number, number] }
+  const rect = { x: 0, y: 0, w: 3, h: 3 }
+  assert.deepEqual(pixelAt(pixelate(src, rect, { grid }).image, 0, 0), [255, 0, 0, 255])
 })
