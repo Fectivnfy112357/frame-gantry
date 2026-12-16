@@ -3,6 +3,7 @@ import type { PlayDoc } from '@framegantry/schema'
 import type { Vec3 } from './model-doc.ts'
 import { fail, int, isObject, num, onlyKeys, vec } from './validate.ts'
 import { advanceVehicleMotion, initialVehicleMotion } from './motion/vehicle-step.ts'
+import { commitVehicleFrame } from './motion/vehicle-frame-table.ts'
 
 /**
  * 3D 游戏系统：烘焙表、固定步长物理、街机载具层、AI 控制、HUD 读数。
@@ -732,71 +733,56 @@ export function bakeGame(opts: BakeOptions): BakedTable {
     const fx = Math.sin(heading)
     const fz = Math.cos(heading)
     const want: [number, number, number] = [x - fx * spec2.distance, y + spec2.height, z - fz * spec2.distance]
-    if (chase === null) chase = want
-    else {
-      const k = 1 - clamp(spec2.damping, 0, 1) * 0.95
-      chase = [
-        chase[0] + (want[0] - chase[0]) * k,
-        chase[1] + (want[1] - chase[1]) * k,
-        chase[2] + (want[2] - chase[2]) * k
-      ]
-    }
-    return {
-      position: [chase[0], chase[1], chase[2]] as Vec3,
-      lookAt: [x + fx * spec2.lookAhead, y + 0.6, z + fz * spec2.lookAhead] as Vec3
-    }
+    const k = 1 - clamp(spec2.damping, 0, 1) * 0.95
+    const position: Vec3 = chase
+      ? [chase[0] + (want[0] - chase[0]) * k, chase[1] + (want[1] - chase[1]) * k, chase[2] + (want[2] - chase[2]) * k]
+      : want
+    return { position, lookAt: [x + fx * spec2.lookAhead, y + 0.6, z + fz * spec2.lookAhead] }
   }
 
+  const poseRow = new Float32Array(entityCount * 6)
+  const frameTable = { poses, velocity: velocities, scalars: [speeds, spins, nitros, progress, steers], camera: cam }
   function record(f: number, slotIdx: number): void {
     const { x, y, z, heading, speed, lateral, vy, nitro, wheelSpin, steerNow } = state
     const rot = currentRotation()
-    if (!rot.every(Number.isFinite)) fail('E_GAME_STEP_STATE', '/game/vehicle', 'render pose is not finite')
     for (let e = 0; e < entityCount; e++) {
       const entity = entities[e] as BakeEntityInput
-      const base = (slotIdx * entityCount + e) * 6
+      const base = e * 6
       if (entity.id === v.entity) {
-        poses[base] = x
-        poses[base + 1] = y
-        poses[base + 2] = z
-        poses[base + 3] = rot[0]
-        poses[base + 4] = rot[1]
-        poses[base + 5] = rot[2]
+        poseRow[base] = x
+        poseRow[base + 1] = y
+        poseRow[base + 2] = z
+        poseRow[base + 3] = rot[0]
+        poseRow[base + 4] = rot[1]
+        poseRow[base + 5] = rot[2]
       } else {
-        poses[base] = entity.position[0]
-        poses[base + 1] = entity.position[1]
-        poses[base + 2] = entity.position[2]
-        poses[base + 3] = entity.rotation[0]
-        poses[base + 4] = entity.rotation[1]
-        poses[base + 5] = entity.rotation[2]
+        poseRow[base] = entity.position[0]
+        poseRow[base + 1] = entity.position[1]
+        poseRow[base + 2] = entity.position[2]
+        poseRow[base + 3] = entity.rotation[0]
+        poseRow[base + 4] = entity.rotation[1]
+        poseRow[base + 5] = entity.rotation[2]
       }
     }
-    // 碰撞响应可能改变纵向速度，记录步末状态而非碰撞前的位移差。
-    velocities.set(
-      [
+    if (!rot.every(Number.isFinite)) fail('E_GAME_STEP_STATE', '/game/vehicle', 'render pose is not finite')
+    const progressNow =
+      waypoints && track
+        ? projectOnTrack(waypoints, track, x, z).arc / (track.total || 1)
+        : f / Math.max(1, durationFrames - 1)
+    const camera = cam ? chaseCamera() : null
+
+    commitVehicleFrame(slotIdx, frameTable, {
+      poses: poseRow,
+      // Collisions may change the final velocity; do not derive it from the pre-collision position delta.
+      velocity: [
         Math.sin(heading) * speed + Math.cos(heading) * lateral,
         vy,
         Math.cos(heading) * speed - Math.sin(heading) * lateral
       ],
-      slotIdx * 3
-    )
-    speeds[slotIdx] = speed
-    spins[slotIdx] = wheelSpin
-    nitros[slotIdx] = nitro
-    steers[slotIdx] = steerNow
-    progress[slotIdx] =
-      waypoints && track
-        ? projectOnTrack(waypoints, track, x, z).arc / (track.total || 1)
-        : f / Math.max(1, durationFrames - 1)
-    if (cam) {
-      const c = chaseCamera()
-      const cb = slotIdx * 6
-      cam[cb] = c.position[0]
-      cam[cb + 1] = c.position[1]
-      cam[cb + 2] = c.position[2]
-      cam[cb + 3] = c.lookAt[0]
-      cam[cb + 4] = c.lookAt[1]
-      cam[cb + 5] = c.lookAt[2]
-    }
+      scalars: [speed, wheelSpin, nitro, progressNow, steerNow],
+      camera: camera ? [...camera.position, ...camera.lookAt] : null
+    })
+    if (camera) chase = camera.position
   }
 
   let storePtr = 0

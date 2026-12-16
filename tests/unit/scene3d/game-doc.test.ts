@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import { createDomainMount } from '../../../packages/engine/compiler/src/domain-mount.ts'
 import { replayDomainCheckpoint, type ResolvedDomainNode } from '../../../packages/engine/authoring/src/levels.ts'
 import { deriveInstanceSeed } from '../../../packages/engine/registry/src/seed.ts'
+import { commitVehicleFrame } from '../../../packages/engine/scene3d/src/motion/vehicle-frame-table.ts'
 import { advanceVehicleMotion, initialVehicleMotion } from '../../../packages/engine/scene3d/src/motion/vehicle-step.ts'
 import {
   SceneDocError,
@@ -750,4 +751,42 @@ test('载具无法同时满足既有碰撞约束时不提交相互穿入的步�
     collisionCircles: [first, { x: 4, z: 0, radius: 1 }]
   })
   assert.deepEqual(separated, resolvable)
+})
+
+test('车辆渲染表拒绝本来有限但无法写进 Float32 的实体姿态', () => {
+  const spec = specOf(gameDoc())
+  const entities = ENTITIES.map((entity) =>
+    entity.id === 'arch' ? { ...entity, position: [1e40, 2, -4] as [number, number, number] } : entity
+  )
+  assert.throws(() => bake(spec, { durationFrames: 2, entities }), { code: 'E_GAME_FRAME_CHANNEL' })
+})
+
+test('机位最后校验失败不会写入已经准备好的车辆帧，重试提交完整一行', () => {
+  const targets = {
+    poses: new Float32Array(12),
+    velocity: new Float32Array(6),
+    scalars: Array.from({ length: 5 }, () => new Float32Array(2)),
+    camera: new Float32Array(12)
+  }
+  const view = () => structuredClone(targets)
+  const valid = {
+    poses: new Float32Array([1, 2, 3, 4, 5, 6]),
+    velocity: [7, 8, 9],
+    scalars: [10, 11, 12, 13, 14],
+    camera: [15, 16, 17, 18, 19, 20]
+  }
+  commitVehicleFrame(0, targets, valid)
+  const before = view()
+  assert.throws(() => commitVehicleFrame(1, targets, { ...valid, camera: [15, 16, 17, 18, 19, 1e40] }), {
+    code: 'E_GAME_FRAME_CHANNEL'
+  })
+  assert.deepEqual(view(), before)
+  commitVehicleFrame(1, targets, valid)
+  assert.deepEqual([...targets.poses.subarray(6)], [...valid.poses])
+  assert.deepEqual([...targets.velocity.subarray(3)], valid.velocity)
+  assert.deepEqual(
+    targets.scalars.map((channel) => channel[1]),
+    valid.scalars
+  )
+  assert.deepEqual([...targets.camera.subarray(6)], valid.camera)
 })
