@@ -51,6 +51,19 @@ export default {
         el.enroll()
         el.revision = revision
       }
+    } else if (frameIndex >= 65) {
+      el.panel.position.x = 0
+      if (el.revision !== 'partial') {
+        position.array.set(el.initialPosition)
+        position.array[1] = position.array[1] - 0.01
+        // On the CPU this triangle moves away from the sightline. The submitted
+        // range contains only the first vertex's Y component, so GPU red stays.
+        for (let i = 1; i < position.count; i++) position.array[3 * i] = position.array[3 * i] + 10
+        position.needsUpdate = true
+        el.enroll()
+        position.addUpdateRange(1, 1)
+        el.revision = 'partial'
+      }
     } else {
       // The GPU retains the mounted position buffer when an edit is not marked for upload.
       position.array[0] = frameIndex >= 64 ? 0 : -1
