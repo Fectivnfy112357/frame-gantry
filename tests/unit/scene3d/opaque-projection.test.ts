@@ -110,3 +110,64 @@ test('上传证明允许局部索引复用，缓冲变化使结果退回未知',
   assert.notEqual(index.get(panel), tree)
   assert.deepEqual(sample(index), sample())
 })
+
+test('显式登记并整批上传后，原有网格的顶点与索引新版可重新用于正式遮挡', () => {
+  const { panel, sample } = fixture()
+  const index = createOpaqueGeometryIndex(THREE)
+  const position = panel.geometry.attributes.position
+  const indices = panel.geometry.index!
+  index.observe(panel)
+  position.onUploadCallback()
+  indices.onUploadCallback()
+  const old = index.get(panel)
+  assert.ok(old)
+  const bytesBefore = [...old.geometry.attributes.position.array]
+  const unknown = { kind: 'unknown', reason: 'no-occluder-set' }
+  const uploadCallback = position.onUploadCallback
+
+  for (let i = 0; i < position.count; i++) position.setX(i, position.getX(i) + 4)
+  position.needsUpdate = true
+  index.observe(panel)
+  index.observe(panel)
+  assert.equal(position.onUploadCallback, uploadCallback, 'no callback cascade from repeated observation')
+  assert.deepEqual(sample(index), unknown)
+  position.onUploadCallback()
+  const moved = index.get(panel)
+  assert.ok(moved)
+  assert.notEqual(moved, old)
+  assert.deepEqual(sample(index), sample())
+  assert.deepEqual(sample(index), { kind: 'visible' })
+  assert.deepEqual([...old.geometry.attributes.position.array], bytesBefore, 'borrowed snapshots do not change')
+
+  for (let i = 0; i < position.count; i++) position.setX(i, position.getX(i) - 4)
+  position.needsUpdate = true
+  // Collapse the submitted indices to a point. Checking the old tree would claim occlusion.
+  for (let i = 0; i < indices.count; i++) indices.setX(i, 0)
+  indices.needsUpdate = true
+  index.observe(panel)
+  position.onUploadCallback()
+  assert.deepEqual(sample(index), unknown, 'both changed attributes must be uploaded')
+  indices.onUploadCallback()
+  assert.ok(index.get(panel))
+  assert.notEqual(index.get(panel), moved)
+  assert.deepEqual(sample(index), sample())
+  assert.deepEqual(sample(index), { kind: 'visible' })
+})
+
+test('只声明部分上传范围，拒绝推断整个 CPU 快照已经提交给 GPU', () => {
+  const { panel, sample } = fixture()
+  const index = createOpaqueGeometryIndex(THREE)
+  const position = panel.geometry.attributes.position
+  index.observe(panel)
+  position.onUploadCallback()
+  panel.geometry.index!.onUploadCallback()
+  assert.equal(sample(index)?.kind, 'occluded')
+  position.array[0]! += 2
+  position.array[3]! += 4
+  position.addUpdateRange(0, 1)
+  position.needsUpdate = true
+  index.observe(panel)
+  position.clearUpdateRanges()
+  position.onUploadCallback()
+  assert.deepEqual(sample(index), { kind: 'unknown', reason: 'no-occluder-set' })
+})

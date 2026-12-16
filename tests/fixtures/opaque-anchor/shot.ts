@@ -13,6 +13,10 @@ export default {
     unsupported.position.set(-2, 0, 1)
     o.scene.add(panel, unsupported)
     o.scene3d.observeOpaqueMesh(panel)
+    el.enroll = () => o.scene3d.observeOpaqueMesh(panel)
+    el.initialPosition = panel.geometry.attributes.position.array.slice()
+    el.initialIndex = panel.geometry.index.array.slice()
+    el.revision = null
     el.panel = panel
     el.unsupported = unsupported
     o.camera.position.set(0, 0, 6)
@@ -33,7 +37,23 @@ export default {
   drawAt({el, frameIndex}) {
     el.panel.position.x = frameIndex < 24 ? 0 : 3
     el.unsupported.visible = frameIndex >= 48 && frameIndex < 64
-    // The GPU retains the mounted position buffer when an edit is not marked for upload.
-    el.panel.geometry.attributes.position.array[0] = frameIndex >= 64 ? 0 : -1
+    const { position } = el.panel.geometry.attributes
+    const indices = el.panel.geometry.index
+    if (frameIndex >= 67) {
+      el.panel.position.x = 0
+      const revision = frameIndex >= 68 ? 'flat-index' : 'original'
+      if (el.revision !== revision) {
+        position.array.set(el.initialPosition)
+        position.needsUpdate = true
+        if (revision === 'flat-index') indices.array.fill(0)
+        else indices.array.set(el.initialIndex)
+        indices.needsUpdate = true
+        el.enroll()
+        el.revision = revision
+      }
+    } else {
+      // The GPU retains the mounted position buffer when an edit is not marked for upload.
+      position.array[0] = frameIndex >= 64 ? 0 : -1
+    }
   }
 }

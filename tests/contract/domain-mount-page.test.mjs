@@ -896,6 +896,15 @@ test('完整不透明 Three 场景提供可见性，实际标注与遮挡像素�
     assert.equal(unmarked.label.text, 'unknown', 'CPU-only editing invalidates the enrolled index')
     assert.equal(unmarked.label.shown, false)
     assert.deepEqual(unmarked.pixel, visible.pixel)
+    const repaired = await sample(67 / 24)
+    assert.equal(repaired.label.text, 'occluded', 'full vertex upload regains verified occlusion')
+    assert.equal(repaired.label.shown, false)
+    assert.deepEqual(repaired.pixel, hidden.pixel, 'restored GPU vertex data paints the red occluder')
+    const reindexed = await sample(68 / 24)
+    assert.equal(reindexed.label.text, 'visible', 'uploaded index revision removes the occluding face')
+    assert.equal(reindexed.label.shown, true)
+    assert.deepEqual(reindexed.pixel, visible.pixel)
+    assert.deepEqual(await sample(67 / 24), repaired, 'reverse seek uploads and queries the earlier revision again')
   } finally {
     await browser.close()
   }

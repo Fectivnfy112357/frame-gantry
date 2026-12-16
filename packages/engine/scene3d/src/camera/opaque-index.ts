@@ -12,47 +12,68 @@ type Attribute = {
   onUploadCallback: () => void
 }
 
-function watch(attribute: Attribute) {
+function observeSnapshot(attribute: Attribute) {
   const array = attribute.array
   const snapshot = array.slice()
   const { version, count, itemSize, normalized } = attribute
   let uploaded = false
-  const same = () =>
+  const refersTo = () =>
     attribute.array === array &&
     attribute.version === version &&
     attribute.count === count &&
     attribute.itemSize === itemSize &&
-    attribute.normalized === normalized &&
-    attribute.updateRanges.length === 0 &&
-    snapshot.every((value, i) => Object.is(array[i], value))
-
-  const callback = attribute.onUploadCallback
-  attribute.onUploadCallback = function () {
-    if (same()) uploaded = true
-    callback.call(this)
+    attribute.normalized === normalized
+  const same = () =>
+    refersTo() && attribute.updateRanges.length === 0 && snapshot.every((value, i) => Object.is(array[i], value))
+  return {
+    snapshot,
+    refersTo,
+    acknowledge() {
+      if (same()) uploaded = true
+    },
+    current: () => uploaded && same()
   }
-  return { snapshot, current: () => uploaded && same() }
 }
 
-/** Ownership is per host scene. A revised mesh must enlist new buffer objects before first upload. */
+function watch(attribute: Attribute) {
+  const callback = attribute.onUploadCallback
+  let pending: ReturnType<typeof observeSnapshot> | undefined
+  const attached = function (this: Attribute) {
+    pending?.acknowledge()
+    callback.call(this)
+  }
+  attribute.onUploadCallback = attached
+  return {
+    enroll() {
+      if (attribute.onUploadCallback !== attached) return undefined
+      if (!pending?.refersTo()) pending = observeSnapshot(attribute)
+      return pending
+    },
+    attached: () => attribute.onUploadCallback === attached
+  }
+}
+
+/** Ownership is per host scene. Each revision is enlisted before its full upload. */
 export function createOpaqueGeometryIndex(THREE: any) {
-  const records = new WeakMap<object, { current: () => boolean; build: () => MeshBVH }>()
+  const records = new WeakMap<object, { matches: () => boolean; current: () => boolean; get: () => MeshBVH }>()
   const attributes = new WeakMap<object, ReturnType<typeof watch>>()
   const enlisted = new WeakSet<object>()
-  const trees = new WeakMap<object, MeshBVH>()
   const track = (attribute: Attribute) => {
-    const existing = attributes.get(attribute)
-    if (existing) return existing
-    const observed = watch(attribute)
-    attributes.set(attribute, observed)
-    return observed
+    let observer = attributes.get(attribute)
+    if (!observer) {
+      observer = watch(attribute)
+      attributes.set(attribute, observer)
+    }
+    const revision = observer.enroll()
+    if (!revision) return undefined
+    return { ...revision, current: () => observer!.attached() && revision.current() }
   }
   return {
     observe(mesh: any) {
       if (!mesh?.isMesh) return
       enlisted.add(mesh)
       const geometry = mesh.geometry
-      if (!geometry?.isBufferGeometry || records.has(geometry)) return
+      if (!geometry?.isBufferGeometry || records.get(geometry)?.matches()) return
       const position: Attribute | undefined = geometry.attributes.position
       const index: Attribute | null = geometry.index
       if (
@@ -80,15 +101,22 @@ export function createOpaqueGeometryIndex(THREE: any) {
       )
         return
       const p = track(position)
-      const i = index ? track(index) : null
+      const i = index ? track(index) : undefined
+      if (!p || (index && !i)) return
+      const matches = () =>
+        geometry.attributes.position === position && geometry.index === index && p.refersTo() && (!i || i.refersTo())
+      let tree: MeshBVH | undefined
       records.set(geometry, {
-        current: () =>
-          geometry.attributes.position === position && geometry.index === index && p.current() && (!i || i.current()),
-        build: () => {
-          const source = new THREE.BufferGeometry()
-          source.setAttribute('position', new THREE.BufferAttribute(p.snapshot, 3))
-          if (i) source.setIndex(new THREE.BufferAttribute(i.snapshot, 1))
-          return new MeshBVH(source, { indirect: true })
+        matches,
+        current: () => matches() && p.current() && (!i || i.current()),
+        get: () => {
+          if (!tree) {
+            const source = new THREE.BufferGeometry()
+            source.setAttribute('position', new THREE.BufferAttribute(p.snapshot, 3))
+            if (i) source.setIndex(new THREE.BufferAttribute(i.snapshot, 1))
+            tree = new MeshBVH(source, { indirect: true })
+          }
+          return tree
         }
       })
     },
@@ -99,12 +127,7 @@ export function createOpaqueGeometryIndex(THREE: any) {
       if (!record) return null
       // CPU edits without needsUpdate are not guaranteed to be reflected in the upload.
       if (!record.current()) return null
-      let tree = trees.get(geometry)
-      if (!tree) {
-        tree = record.build()
-        trees.set(geometry, tree)
-      }
-      return tree
+      return record.get()
     }
   }
 }
