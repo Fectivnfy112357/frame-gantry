@@ -782,3 +782,68 @@ test('依赖回到原输入时，隔离迟到生产者并保护它仍借用的�
     await scheduler.dispose()
   }
 })
+
+test('同一对象再次发布后，旧释放批准不能抢在新绑定提交前回收它', async () => {
+  const scheduler = createDomainScheduler()
+  const source = { instancePath: 'scene', objectId: 'part', resultName: 'mesh' }
+  const reader = { ...source, resultName: 'dependent' }
+  const object = {}
+  let released = 0
+  let ready!: () => void
+  let finish!: () => void
+  const started = new Promise<void>((resolve) => {
+    ready = resolve
+  })
+  const gate = new Promise<void>((resolve) => {
+    finish = resolve
+  })
+  const node = (inputVersion: string, value: object): ResolvedDomainNode => ({
+    identity: source,
+    inputVersion,
+    cache: inputContext,
+    dependencies: [],
+    control: [],
+    window: { fromSeconds: 0, toSeconds: 1 },
+    execution: {
+      level: 'L0',
+      prepare: () => value,
+      release: () => {
+        if (value === object) released++
+      }
+    }
+  })
+  try {
+    const first = node('A', object)
+    const pending = scheduler.prepare([
+      first,
+      {
+        ...first,
+        identity: reader,
+        dependencies: [source],
+        execution: {
+          level: 'L0',
+          prepare: async () => {
+            ready()
+            await gate
+            return {}
+          }
+        }
+      }
+    ])
+    const rejected = assert.rejects(pending, /E_DOMAIN_STALE/)
+    await started
+    await scheduler.prepare([node('B', {})])
+    await scheduler.releaseRetired()
+    await scheduler.prepare([node('A', object)])
+    await scheduler.releaseRetired()
+    await scheduler.prepare([node('C', {})])
+    finish()
+    await rejected
+    assert.equal(released, 0, 'last host commit still draws A')
+    await scheduler.releaseRetired()
+    assert.equal(released, 1)
+  } finally {
+    finish()
+    await scheduler.dispose()
+  }
+})

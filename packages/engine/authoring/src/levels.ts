@@ -472,12 +472,19 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
     // Entries enter this queue only after a host commit, or if they were never published.
     // Completion of a borrow may reclaim those entries, not a newer pending host binding.
     for (const item of pending) {
-      if (
-        resource(item.value) &&
-        (borrows.has(item.value) || [...cache.values()].some((entry) => entry.value === item.value))
-      ) {
-        approvedRetirements.push(item)
-        continue
+      if (resource(item.value)) {
+        if (
+          retired.some((entry) => entry.value === item.value) ||
+          [...cache.values()].some((entry) => entry.value === item.value)
+        ) {
+          // A re-adopted object needs fresh approval after its latest host binding is replaced.
+          retired.push(item)
+          continue
+        }
+        if (borrows.has(item.value)) {
+          approvedRetirements.push(item)
+          continue
+        }
       }
       try {
         await releaseOnce(item)
