@@ -762,7 +762,6 @@ test('依赖回到原输入时，隔离迟到生产者并保护它仍借用的�
     unblock()
     await rejected
     assert.equal(releasedWhileRunning, false)
-    await scheduler.releaseRetired()
     assert.equal(a.released, true)
     assert.equal(freed.filter((value) => value === a).length, 1)
     const current = await scheduler.prepare([

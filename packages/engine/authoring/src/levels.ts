@@ -365,6 +365,7 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
   >()
   type Retirement = { value: unknown; release: (value: unknown) => void | Promise<void> }
   const retired: Retirement[] = []
+  const approvedRetirements: Retirement[] = []
   const released = new WeakSet<object>()
   const resource = (value: unknown): value is object =>
     (typeof value === 'object' && value !== null) || typeof value === 'function'
@@ -423,7 +424,7 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
           if (release) {
             const item = { value, release }
             if (resource(value) && (borrows.has(value) || [...cache.values()].some((entry) => entry.value === value)))
-              retired.push(item)
+              approvedRetirements.unshift(item)
             else await releaseOnce(item)
           }
           throw new Error('E_DOMAIN_STALE: ' + key)
@@ -441,7 +442,7 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
           if (count === 1) borrows.delete(value)
           else borrows.set(value, count - 1)
         }
-        if (disposed && borrowed.size) await releaseRetired()
+        await reclaimApproved()
       })
     inFlight.set(key, { stamp, promise })
     try {
@@ -461,17 +462,23 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
       cache.delete(key)
       if (item.release) retired.push({ value: item.value, release: item.release })
     }
-    const pending = retired.splice(0).reverse()
-    const live = new Set([...cache.values()].map((entry) => entry.value).filter(resource))
-    const releasable: Retirement[] = []
-    // 仍被其他结果引用的对象保留释放责任；最后一个只读借用者离开时也能回收。
-    for (const item of pending) {
-      if (resource(item.value) && (live.has(item.value) || borrows.has(item.value))) retired.unshift(item)
-      else releasable.push(item)
-    }
-    // 先解除依赖者，再释放来源；直到宿主提交新绑定前不能释放旧结果。
+    approvedRetirements.unshift(...retired.splice(0).reverse())
+    await reclaimApproved()
+  }
+  async function reclaimApproved() {
+    if (!approvedRetirements.length) return
+    const pending = approvedRetirements.splice(0)
     const errors: unknown[] = []
-    for (const item of releasable) {
+    // Entries enter this queue only after a host commit, or if they were never published.
+    // Completion of a borrow may reclaim those entries, not a newer pending host binding.
+    for (const item of pending) {
+      if (
+        resource(item.value) &&
+        (borrows.has(item.value) || [...cache.values()].some((entry) => entry.value === item.value))
+      ) {
+        approvedRetirements.push(item)
+        continue
+      }
       try {
         await releaseOnce(item)
       } catch (error) {
