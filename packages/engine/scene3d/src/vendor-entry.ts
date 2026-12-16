@@ -13,6 +13,7 @@ import * as bindings from './bindings.ts'
 import { validateGameSpec } from './game-doc.ts'
 import { bindDomain, domains } from './domains.ts'
 import { projectOpaqueAnchor } from './camera/opaque-projection.ts'
+import { createOpaqueGeometryIndex } from './camera/opaque-index.ts'
 
 /**
  * scene3d 的 vendor 入口：宿主以 <script src="./vendor/scene3d.min.js"> 注入，
@@ -63,6 +64,7 @@ export function install(
       if (typeof value !== 'string') throw new Error('E_COVERAGE_TINT: missing theme color ' + token)
       return value
     }
+    const opaqueIndex = createOpaqueGeometryIndex(THREE)
     const kit = {
       ...scenery,
       coverageSurface: (
@@ -84,12 +86,17 @@ export function install(
       ) => beamPose(THREE, from, to, section, reference),
       routeSamples,
       dropletAt,
+      observeOpaqueMesh(mesh: any) {
+        let scene = mesh
+        while (scene?.parent) scene = scene.parent
+        if (mesh?.isMesh && scene && scene === readScene?.()) opaqueIndex.observe(mesh)
+      },
       // Call from a published result reader: the host has locked the producer's current view.
       projectOpaqueAnchor: (
         point: Parameters<typeof projectOpaqueAnchor>[3],
         viewport: Parameters<typeof projectOpaqueAnchor>[4],
         identity: Parameters<typeof projectOpaqueAnchor>[5]
-      ) => projectOpaqueAnchor(THREE, readView?.(), readScene?.(), point, viewport, identity),
+      ) => projectOpaqueAnchor(THREE, readView?.(), readScene?.(), point, viewport, identity, opaqueIndex),
       waterTrack,
       build: modelApi.build,
       validate: modelApi.validate,

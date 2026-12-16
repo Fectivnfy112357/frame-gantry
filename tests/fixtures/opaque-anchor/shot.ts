@@ -12,6 +12,7 @@ export default {
     unsupported.frustumCulled = false
     unsupported.position.set(-2, 0, 1)
     o.scene.add(panel, unsupported)
+    o.scene3d.observeOpaqueMesh(panel)
     el.panel = panel
     el.unsupported = unsupported
     o.camera.position.set(0, 0, 6)
@@ -31,6 +32,8 @@ export default {
   },
   drawAt({el, frameIndex}) {
     el.panel.position.x = frameIndex < 24 ? 0 : 3
-    el.unsupported.visible = frameIndex >= 48
+    el.unsupported.visible = frameIndex >= 48 && frameIndex < 64
+    // The GPU retains the mounted position buffer when an edit is not marked for upload.
+    el.panel.geometry.attributes.position.array[0] = frameIndex >= 64 ? 0 : -1
   }
 }

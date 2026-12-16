@@ -1,6 +1,5 @@
+import { MAX_OPAQUE_TRIANGLES, type createOpaqueGeometryIndex } from './opaque-index.ts'
 import { projectScreenPoint } from './projection.ts'
-
-const MAX_TRIANGLES = 10000
 
 /** Single-canvas proof. The passed scene must be the renderer's whole scene, not a mesh subset. */
 export function projectOpaqueAnchor(
@@ -9,7 +8,8 @@ export function projectOpaqueAnchor(
   scene: any,
   point: Parameters<typeof projectScreenPoint>[2],
   viewport: Parameters<typeof projectScreenPoint>[3],
-  identity: Parameters<typeof projectScreenPoint>[4]
+  identity: Parameters<typeof projectScreenPoint>[4],
+  geometryIndex?: ReturnType<typeof createOpaqueGeometryIndex>
 ): ReturnType<typeof projectScreenPoint> {
   const projection = projectScreenPoint(THREE, camera, point, viewport, identity)
   if (
@@ -81,7 +81,7 @@ export function projectOpaqueAnchor(
     triangles += count / 3
     meshes.push({ mesh, count })
   })
-  if (!complete || triangles > MAX_TRIANGLES) return projection
+  if (!complete || triangles > MAX_OPAQUE_TRIANGLES) return projection
 
   // Use the host camera at the same sample and live submitted positions, without
   // mutating the borrowed geometry or trusting cached Three bounding volumes.
@@ -110,6 +110,24 @@ export function projectOpaqueAnchor(
       determinant === 0
     )
       return projection
+    const tree = geometryIndex?.get(mesh)
+    if (tree === null) return projection
+    if (tree) {
+      // A reflection is already accounted for in the inverse ray; Three flips
+      // the raster front-face convention for a reflected object as well.
+      const localRay = ray.clone().applyMatrix4(matrix.clone().invert())
+      for (const candidate of tree.raycast(localRay, mesh.material.side)) {
+        const world = candidate.point.applyMatrix4(matrix)
+        const distance = world.distanceTo(ray.origin)
+        if (!(distance < nearest)) continue
+        const z = world.project(camera).z
+        if (!Number.isFinite(z)) return projection
+        if (z < -1 || z > 1) continue
+        nearest = distance
+        by = mesh.name
+      }
+      continue
+    }
     const { index, attributes } = mesh.geometry
     const position = attributes.position
     for (let i = 0; i < count; i += 3) {

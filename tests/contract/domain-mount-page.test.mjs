@@ -882,6 +882,7 @@ test('完整不透明 Three 场景提供可见性，实际标注与遮挡像素�
     const hidden = await sample(0.5)
     const visible = await sample(1.5)
     const unknown = await sample(2.5)
+    const unmarked = await sample(2.75)
     assert.equal(hidden.label.text, 'occluded')
     assert.equal(hidden.label.shown, false)
     assert.ok(hidden.pixel[0] > hidden.pixel[1] + 30, 'red opaque panel must cover the anchor pixel')
@@ -892,6 +893,9 @@ test('完整不透明 Three 场景提供可见性，实际标注与遮挡像素�
     assert.equal(unknown.label.text, 'unknown')
     assert.equal(unknown.label.shown, false)
     assert.deepEqual(unknown.pixel, visible.pixel, 'off-ray unsupported material must not change the anchor pixel')
+    assert.equal(unmarked.label.text, 'unknown', 'CPU-only editing invalidates the enrolled index')
+    assert.equal(unmarked.label.shown, false)
+    assert.deepEqual(unmarked.pixel, visible.pixel)
   } finally {
     await browser.close()
   }

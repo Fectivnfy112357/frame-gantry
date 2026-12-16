@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
+import { createOpaqueGeometryIndex } from '../../../packages/engine/scene3d/src/camera/opaque-index.ts'
 import { projectOpaqueAnchor } from '../../../packages/engine/scene3d/src/camera/opaque-projection.ts'
 
 function fixture(camera = new THREE.PerspectiveCamera(48, 1, 0.5, 20)) {
@@ -13,7 +14,7 @@ function fixture(camera = new THREE.PerspectiveCamera(48, 1, 0.5, 20)) {
   camera.position.z = 6
   camera.lookAt(0, 0, 0)
   camera.updateMatrixWorld()
-  const sample = () =>
+  const sample = (index?: ReturnType<typeof createOpaqueGeometryIndex>) =>
     projectOpaqueAnchor(
       THREE,
       camera,
@@ -25,9 +26,10 @@ function fixture(camera = new THREE.PerspectiveCamera(48, 1, 0.5, 20)) {
         resultName: 'screen',
         viewId: 'shot',
         seconds: 1
-      }
+      },
+      index
     ).visibility
-  return { panel, sample }
+  return { camera, panel, sample }
 }
 
 test('限定遮挡沿当前机位的射线读取绘制几何和单双面语义', () => {
@@ -67,4 +69,44 @@ test('不完整的遮挡证明不升级为可见或遮挡', () => {
   panel.material.vertexColors = false
   panel.geometry.setDrawRange(0, 3)
   assert.deepEqual(sample(), unknown)
+})
+
+test('上传证明允许局部索引复用，缓冲变化使结果退回未知', () => {
+  const { camera, panel, sample } = fixture()
+  const index = createOpaqueGeometryIndex(THREE)
+  const upload = () => {
+    panel.geometry.attributes.position.onUploadCallback()
+    panel.geometry.index!.onUploadCallback()
+  }
+  const unknown = { kind: 'unknown', reason: 'no-occluder-set' }
+  index.observe(panel)
+  assert.deepEqual(sample(index), unknown)
+  upload()
+  const tree = index.get(panel)
+  assert.ok(tree)
+  assert.deepEqual(sample(index), sample())
+  panel.scale.x = -2
+  assert.deepEqual(sample(index), sample())
+  panel.position.x = 4
+  camera.position.x = 1
+  camera.lookAt(0, 0, 0)
+  camera.updateMatrixWorld()
+  assert.deepEqual(sample(index), sample())
+  assert.equal(index.get(panel), tree, 'moving and reflecting the mesh and camera do not rebuild local geometry')
+  panel.position.x = 0
+  const position = panel.geometry.attributes.position
+  position.array[0]! += 0.125
+  assert.deepEqual(sample(index), unknown, 'unmarked CPU edit is not proof of GPU upload')
+  position.array[0]! -= 0.125
+  position.needsUpdate = true
+  upload()
+  assert.deepEqual(sample(index), unknown, 'retired enrolled buffers must be replaced rather than re-approved')
+  panel.geometry = new THREE.PlaneGeometry(0.2, 0.2)
+  assert.deepEqual(sample(index), unknown, 'replacement must be enlisted before drawing')
+  index.observe(panel)
+  assert.deepEqual(sample(index), unknown)
+  upload()
+  assert.ok(index.get(panel))
+  assert.notEqual(index.get(panel), tree)
+  assert.deepEqual(sample(index), sample())
 })
