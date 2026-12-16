@@ -11,7 +11,8 @@ function exposureDomComposer(
   width: number,
   height: number,
   decode: (encoded: number) => number,
-  encode: (linear: number) => number
+  encode: (linear: number) => number,
+  ownsVectorLayer: ((element: Element) => boolean) | undefined
 ) {
   type Rect = { x0: number; y0: number; x1: number; y1: number }
   type Mask = { path: Path2D; originX: number; originY: number; rule: CanvasFillRule }
@@ -152,7 +153,10 @@ function exposureDomComposer(
         refuse(leaf, 'SVG stroke or marker has no linear-composition proof')
       if (paint.fill === 'none') continue
       const { rgb, a } = color(leaf, paint, paint.fill)
-      const alpha = a * Number(paint.fillOpacity) * Number(paint.opacity)
+      // Chromium serializes SVG solid RGBA8 colors approximately (e.g.
+      // #00000080 as rgba(0,0,0,0.5)). Recover the source alpha code before
+      // applying the unrounded element/fill opacity and coverage separately.
+      const alpha = (Math.round(a * 255) / 255) * Number(paint.fillOpacity) * Number(paint.opacity)
       if (alpha === 0) continue
       const shape = leaf as SVGGeometryElement
       let path: Path2D
@@ -187,6 +191,23 @@ function exposureDomComposer(
       paints.push({ ...rect, rgb, a: alpha, mask: { path, originX: left, originY: top, rule: paint.fillRule } })
     }
   }
+  function vectorLayerPaint(paints: Paint[], holder: Element, style: CSSStyleDeclaration, clip?: Rect) {
+    if (style.visibility === 'hidden' && hiddenSubtree(holder)) return
+    wrapper(holder, style)
+    if (
+      style.position !== 'absolute' ||
+      style.zIndex !== 'auto' ||
+      style.overflow !== 'visible' ||
+      color(holder, style).a
+    )
+      refuse(holder, 'vector host must be a neutral untransformed holder')
+    const children = simpleChildren(holder)
+    const svg = children[0]
+    if (children.length !== 1 || !svg || svg.namespaceURI !== 'http://www.w3.org/2000/svg' || svg.localName !== 'svg')
+      refuse(holder, 'vector host requires one verified SVG surface')
+    const svgStyle = getComputedStyle(svg)
+    if (svgStyle.display !== 'none') svgPaint(paints, svg as SVGSVGElement, svgStyle, clip)
+  }
   function coverageRow(p: Paint, y: number) {
     if (!p.mask) return null
     if (!maskContext) {
@@ -217,6 +238,10 @@ function exposureDomComposer(
     for (const leaf of children) {
       const style = getComputedStyle(leaf)
       if (style.display === 'none') continue
+      if (ownsVectorLayer?.(leaf)) {
+        vectorLayerPaint(paints, leaf, style, clip)
+        continue
+      }
       if (leaf.namespaceURI === 'http://www.w3.org/2000/svg' && leaf.localName === 'svg') {
         svgPaint(paints, leaf as SVGSVGElement, style, clip)
         continue
@@ -364,7 +389,7 @@ function exposureDomComposer(
 
 /** Self-contained script; only actual shutter captures enable it. */
 export const EXPOSURE_DOM_PAGE_INLINE =
-  '(function(width,height){const ' +
+  '(function(width,height,ownsVectorLayer){const ' +
   ColorError.name +
   '=(' +
   ColorError.toString() +
@@ -374,4 +399,4 @@ export const EXPOSURE_DOM_PAGE_INLINE =
   decodeSrgbV1.toString() +
   '),(' +
   encodeSrgbV1.toString() +
-  '));})'
+  '),ownsVectorLayer);})'

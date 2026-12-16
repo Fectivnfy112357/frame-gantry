@@ -3,6 +3,12 @@ import { buildVectorLayer, type VectorLayerSpec, type ResolveToken } from './vec
 import { renderVectorAtoms } from './vector-atom.ts'
 
 let serial = 0
+const vectorHosts = new WeakSet<Element>()
+
+/** Private page-side ownership proof; attributes or classes cannot grant it. */
+export function isVectorLayerHost(element: Element): boolean {
+  return vectorHosts.has(element)
+}
 
 /** DOM 直接按设备尺寸挂 SVG。设计空间的父变换在本层抵消，不影响相邻 HTML。 */
 export function mountVector(
@@ -50,6 +56,7 @@ export function mountVector(
     holder.replaceChildren(svg)
   }
   draw(0)
+  vectorHosts.add(holder)
   root.appendChild(holder)
   return dynamic ? draw : null
 }

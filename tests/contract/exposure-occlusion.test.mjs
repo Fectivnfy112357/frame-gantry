@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import test from 'node:test'
@@ -20,10 +21,12 @@ async function renderScene(mode = 'opaque', exposure = true) {
   manifest.themeTokens.consumes = ['color.surface', 'color.text', 'color.accent', 'color.success', 'color.danger']
   manifest.acceptance.colorDeviation.sampleRegions = []
   writeFileSync(join(componentDir, 'manifest.json'), JSON.stringify(manifest))
+  const glyphMode = mode === 'glyph' || mode === 'glyph-mask'
+  const font = glyphMode ? readFileSync('tests/fixtures/fonts/typography-regular.ttf') : null
   writeFileSync(
     join(componentDir, 'src/index.ts'),
     `export default {
-      mount(el, { dom }) {
+      mount(el, { dom, authoring }) {
         dom.box({ id: 'screen', x: 32, y: 0, w: 32, h: 64, background: 'color.surface' })
         dom.box({ id: 'late', x: 64, y: 0, w: 32, h: 64, background: 'color.text' })
         ${
@@ -43,6 +46,22 @@ async function renderScene(mode = 'opaque', exposure = true) {
         ]})`
             : ''
         }
+        ${
+          glyphMode
+            ? `
+        const { outlines } = authoring.solve.typography({
+          font: {id:'fixture', digest:'${createHash('sha256').update(font).digest('hex')}', data:Uint8Array.from(atob('${font.toString('base64')}'), (c) => c.charCodeAt(0))},
+          text:'O', fontSize:28, maxAdvance:90, contourTolerance:.1
+        })
+        const atoms = [[0,0],[39,20]].flatMap(([x,y]) => outlines.map(({contours}) => ({
+          kind:'path', closed:true, fill:{kind:'solid',token:'color.danger'},
+          contours:contours.map(({points}) => points.map(([px,py]) => [px+x,py+y]))
+        })))
+        dom.vectorLayer({width:96,height:64,atoms${mode === 'glyph-mask' ? ', mask:[atoms[0]]' : ''}})
+        `
+            : ''
+        }
+        ${mode === 'unowned-vector' ? `dom.tree({tag:'div',style:{x:0,y:0},children:[{tag:'svg',style:{x:0,y:0,w:96,h:64},attrs:{viewBox:'0 0 96 64'},children:[{tag:'path',attrs:{d:'M4 4H16V16H4Z',fill:'color.surface'}}]}]})` : ''}
         ${mode === 'scrollbar' ? `dom.box({ id: 'scroll', x: 5, y: 8, w: 40, h: 32, background: 'color.surface', overflow: 'scroll' })` : ''}
       },
       drawAt(ctx) {
@@ -59,7 +78,7 @@ async function renderScene(mode = 'opaque', exposure = true) {
   assert.ok(theme)
   theme.semantic['color.surface'] = '#000000'
   theme.semantic['color.text'] = '#ffffff'
-  theme.semantic['color.danger'] = '#ff0000'
+  theme.semantic['color.danger'] = glyphMode ? '#00000080' : '#ff0000'
   theme.semantic['color.success'] = '#00ff00'
   theme.semantic['color.accent'] = '#0000ff'
   // Exercise CSS that the assembled page really receives, not a post-compile
@@ -204,4 +223,29 @@ test('SVG 描边没有覆盖证明时拒绝曝光；普通截图继续绘制 SVG
   const ordinary = await renderScene('svg', false)
   assert.deepEqual(ordinary(9, 9), [127, 127, 127, 255])
   assert.deepEqual(ordinary(13, 13), [255, 255, 255, 255])
+})
+
+test('真实字体字形使用引擎的既有轮廓，在线性曝光中保留字腔和叠放', { timeout: 60000 }, async () => {
+  const exposed = await renderScene('glyph')
+  const ordinary = await renderScene('glyph', false)
+  // Fixture O at 28px: the outer left edge is 1.12px, counter starts at 3.92px.
+  assert.deepEqual(exposed(2, 9), [187, 187, 187, 255], 'glyph ink uses the original 128/255 opacity')
+  assert.deepEqual(exposed(8, 10), [255, 255, 255, 255], 'counter is unpainted')
+  assert.deepEqual(exposed(41, 29), [137, 137, 137, 255], 'glyph is above the underlying half-black box')
+  assert.deepEqual(ordinary(2, 9), [127, 127, 127, 255], 'ordinary browser glyph paint is retained')
+  assert.deepEqual(ordinary(8, 10), [255, 255, 255, 255])
+})
+
+test('引擎矢量字形带未支持的遮罩时仍明确拒绝曝光', { timeout: 60000 }, async () => {
+  await assert.rejects(
+    renderScene('glyph-mask'),
+    (e) => e.code === 'E_EXPOSURE_LINEAR_COMPOSITION' && /SVG circle and path/.test(e.cause.message)
+  )
+})
+
+test('组件自己声明的同形嵌套不能冒充引擎字形图层', { timeout: 60000 }, async () => {
+  await assert.rejects(
+    renderScene('unowned-vector'),
+    (e) => e.code === 'E_EXPOSURE_LINEAR_COMPOSITION' && /flat, non-stacking solid DOM rectangles/.test(e.cause.message)
+  )
 })

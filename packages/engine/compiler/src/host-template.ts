@@ -473,7 +473,13 @@ function bootstrap(
     '    reportDrawFailure(o,window.__renderSdk.frame,GRAPHICS_FAILURE);',
     '  }',
     '  if(document.addEventListener) document.addEventListener("webglcontextlost",contextLost,true);',
-    ...(subframe ? ['  var composeExposure = (' + EXPOSURE_DOM_PAGE_INLINE + ')(COMP_W,COMP_H);'] : []),
+    ...(subframe
+      ? [
+          '  var composeExposure = (' +
+            EXPOSURE_DOM_PAGE_INLINE +
+            ')(COMP_W,COMP_H,window.__renderSdkVector && window.__renderSdkVector.isVectorLayerHost);'
+        ]
+      : []),
     '  function drawAt(f) {',
     '    if(GRAPHICS_FAILURE) throw GRAPHICS_FAILURE;',
     // 时间线注册后可能先收到 seek。挂载与资源聚合完成后才允许触碰实例。
