@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync, readdirSync } from 'node:fs'
+import { join, dirname } from 'node:path'
+import { decodeRgba, encodeRgba } from '../../../packages/engine/runtime/src/png.ts'
 import { test } from 'node:test'
-import { linearPremultipliedToSrgb8, premultiplyLinear } from '../../../packages/engine/runtime/src/exposure-capture.ts'
+import {
+  captureExposureFrameSequence,
+  linearPremultipliedToSrgb8,
+  premultiplyLinear
+} from '../../../packages/engine/runtime/src/exposure-capture.ts'
 
 test('UT-EXPOSURE-LINEAR-01 8 位 sRGB → 线性预乘 → 回写是恒等（无误差累积）', () => {
   const rgba = new Uint8Array([10, 128, 250, 255, 0, 0, 0, 0, 200, 30, 60, 128])
@@ -29,4 +36,36 @@ test('UT-EXPOSURE-LINEAR-02 预乘在线性光里做：暗部半透明像素不�
   const out = linearPremultipliedToSrgb8(acc)
   assert.ok(Math.abs((out[0] as number) - 128) <= 2, 'premultiplied average keeps the encoded colour, got ' + out[0])
   assert.ok(Math.abs((out[3] as number) - 64) <= 2, 'alpha averages linearly, got ' + out[3])
+})
+
+test('曝光累加逐张释放中间采样；逐时刻合成结果不被分层平均替代', async () => {
+  const outDir = mkdtempSync('out/exposure-footprint-')
+  const times: number[] = []
+  try {
+    const result = await captureExposureFrameSequence({
+      fps: 30,
+      width: 2,
+      height: 1,
+      frames: 1,
+      firstFrame: 4,
+      shutter: 0.5,
+      shot: { start: 1, end: 10 },
+      samples: 2,
+      authorized: true,
+      outDir,
+      async renderSample(time, path) {
+        assert.deepEqual(readdirSync(dirname(path)), [], 'previous sample is no longer needed')
+        times.push(time)
+        // Pixel one alternates between opaque red and transparent blue; pixel two is
+        // already composed (a black foreground hides the white layer at its only bright instant).
+        encodeRgba(path, 2, 1, new Uint8Array(time < 4 ? [255, 0, 0, 255, 0, 0, 0, 255] : [0, 0, 255, 0, 0, 0, 0, 255]))
+      }
+    })
+    assert.deepEqual(times, [3.875, 4.125])
+    assert.deepEqual(result.plans[0]!.weights, [0.5, 0.5])
+    assert.deepEqual(Array.from(decodeRgba(join(outDir, 'frame_000001.png')).rgba), [255, 0, 0, 128, 0, 0, 0, 255])
+    assert.deepEqual(readdirSync(outDir), ['frame_000001.png'])
+  } finally {
+    rmSync(outDir, { recursive: true, force: true })
+  }
 })

@@ -98,7 +98,7 @@ export function resolveExposureWindow(r: ExposureRequest): ResolvedWindow {
       stop = s
     }
   }
-  const degenerate = end - start <= 1e-9
+  const degenerate = end <= start
   return {
     start: degenerate ? r.frame : start,
     end: degenerate ? r.frame : end,
@@ -119,10 +119,10 @@ export interface ExposureSample {
 /** 固定步长、固定相位：第 i 个样本取区间内 (i+0.5)/count 处，不做抖动。 */
 export function exposureSamples(w: ResolvedWindow, count: number): ExposureSample[] {
   if (!Number.isInteger(count) || count < 1) throw new ExposureError('E_EXPOSURE_SAMPLES', 'count must be >= 1')
-  if (w.end - w.start <= 1e-12) return [{ time: w.start, weight: 1 }]
-  const step = (w.end - w.start) / count
+  if (w.end <= w.start) return [{ time: w.start, weight: 1 }]
   const out: ExposureSample[] = []
-  for (let i = 0; i < count; i++) out.push({ time: w.start + (i + 0.5) * step, weight: 1 / count })
+  for (let i = 0; i < count; i++)
+    out.push({ time: w.start + ((i + 0.5) / count) * (w.end - w.start), weight: 1 / count })
   return out
 }
 
@@ -134,15 +134,15 @@ export function accumulatePremultiplied(frames: readonly Float64Array[], weights
   if (frames.length === 0) throw new ExposureError('E_EXPOSURE_EMPTY', 'at least one sample is required')
   if (frames.length !== weights.length)
     throw new ExposureError('E_EXPOSURE_WEIGHTS', 'frames and weights must have the same length')
-  const width = frames[0]!.length
-  for (const f of frames) if (f.length !== width) throw new ExposureError('E_EXPOSURE_SHAPE', 'sample shapes differ')
-  const out = new Float64Array(width)
-  for (let i = 0; i < frames.length; i++) {
-    const w = weights[i]!
-    const f = frames[i]!
-    for (let k = 0; k < width; k++) out[k] = out[k]! + f[k]! * w
-  }
+  const out = new Float64Array(frames[0]!.length)
+  for (let i = 0; i < frames.length; i++) addPremultipliedSample(out, frames[i]!, weights[i]!)
   return out
+}
+
+/** Add one composed frame so a host can release samples before reading the next. */
+export function addPremultipliedSample(out: Float64Array, frame: Float64Array, weight: number): void {
+  if (frame.length !== out.length) throw new ExposureError('E_EXPOSURE_SHAPE', 'sample shapes differ')
+  for (let k = 0; k < out.length; k++) out[k] = out[k]! + frame[k]! * weight
 }
 
 /**
@@ -177,17 +177,12 @@ export function exposureCapturePlan(
   const window = resolveExposureWindow(request)
   const points = exposureSamples(window, samples)
   const times = points.map((p) => p.time)
-  // 采样时刻必须真的落在窗口内，且不能全是整帧：那说明快门退化了，按「当前时刻单样本」处理，
-  // 不允许把同一次渲染复制成 N 份冒充运动模糊。
+  // Render each representable instant once; formatting for diagnostics does not define time identity.
   for (const t of times)
-    if (t < window.start - 1e-9 || t > window.end + 1e-9)
+    if (!Number.isFinite(t) || t < window.start || t > window.end)
       throw new ExposureError('E_EXPOSURE_SAMPLE_OUTSIDE', 'sample at ' + t + ' is outside the resolved window')
-  const distinct = new Set(times.map((t) => t.toFixed(6)))
-  if (distinct.size === 1 && points.length > 1)
-    throw new ExposureError(
-      'E_EXPOSURE_DEGENERATE_PLAN',
-      'all samples land on the same instant; refusing to fake ' + points.length + ' samples from one render'
-    )
+  if (new Set(times).size !== times.length)
+    throw new ExposureError('E_EXPOSURE_DEGENERATE_PLAN', 'sample instants cannot be distinguished at this frame scale')
   return { frame: request.frame, times, weights: points.map((p) => p.weight), window, samples }
 }
 

@@ -5,6 +5,7 @@ import {
   accumulatePremultiplied,
   analyticCoverage,
   assertMotionBlurAllowed,
+  exposureCapturePlan,
   exposureSamples,
   resolveExposureWindow
 } from '../../../packages/engine/compiler/src/exposure.ts'
@@ -98,4 +99,24 @@ test('UT 固定步长采样是纯函数，累加与解析覆盖率一致', () =>
   assert.ok(e8 <= 1 / 8 + 0.02, '8-sample edge error within 1/N: ' + e8)
   assert.ok(e16 <= 1 / 16 + 0.02, '16-sample edge error within 1/N: ' + e16)
   assert.ok(e16 <= e8 + 1e-9, 'more samples do not get worse: ' + e16 + ' <= ' + e8)
+})
+
+test('短而可表示的快门保留四个子帧，不以显示小数位判为重复', () => {
+  const frame = 40
+  const plan = exposureCapturePlan({ frame, fps: 30, shutter: 2e-8, shot }, 4, true)
+  assert.equal(new Set(plan.times).size, 4)
+  for (const [i, time] of plan.times.entries()) {
+    const expected = -1e-8 + (2e-8 * (i + 0.5)) / 4
+    assert.ok(Math.abs((time - frame - expected) / 2e-8) < 1e-6)
+  }
+  const largeFrame = 2 ** 50
+  assert.throws(
+    () =>
+      exposureCapturePlan(
+        { frame: largeFrame, fps: 30, shutter: 0.5, shot: { start: 0, end: largeFrame * 2 } },
+        8,
+        true
+      ),
+    /E_EXPOSURE_DEGENERATE_PLAN/
+  )
 })

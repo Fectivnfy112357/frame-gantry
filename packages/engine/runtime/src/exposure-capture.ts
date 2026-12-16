@@ -1,6 +1,6 @@
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
-import { accumulatePremultiplied, decodeSrgbV1, encodeSrgbV1, exposureCapturePlan } from '@framegantry/compiler'
+import { addPremultipliedSample, decodeSrgbV1, encodeSrgbV1, exposureCapturePlan } from '@framegantry/compiler'
 import type { ExposureCapturePlan, ShotBounds } from '@framegantry/compiler'
 import { decodeRgba, encodeRgba } from './png.ts'
 
@@ -11,7 +11,7 @@ import { decodeRgba, encodeRgba } from './png.ts'
  *  1 每个采样时刻都是**绝对帧时**（可为小数），交给 `renderSample` 用子帧页
  *     （`index.exposure.html`，绘制时间不折叠到整数帧）渲一帧；
  *  2 解出的 8 位 sRGB 值先按 `decodeSrgbV1` 还原到**线性光**，预乘 alpha 后按权重求和
- *     （`accumulatePremultiplied`，与顺序无关）；结果反预乘、再按 `encodeSrgbV1` 编回 sRGB 写 PNG；
+ *     （`addPremultipliedSample`，与顺序无关）；结果反预乘、再按 `encodeSrgbV1` 编回 sRGB 写 PNG；
  *  3 一个输出帧 = N 次真实渲染的加权平均，不是同一张图复制 N 份。
  *
  * 编码口径（输入/输出都写死在这里，不靠猜）：
@@ -62,12 +62,15 @@ export interface ExposureSequenceResult {
  * 为什么不能直接对 8 位值乘 alpha：那是在编码域里做平均，和线性光里的平均不是同一个量。
  * 这里先解 sRGB（color v1 的同一对函数），再乘 alpha——累加器里只有线性光预乘值。
  */
-export function premultiplyLinear(rgba: Uint8Array): Float64Array {
-  if (rgba.length % 4 !== 0) throw new Error('E_EXPOSURE_PIXELS: RGBA length must be a multiple of 4')
-  const out = new Float64Array(rgba.length)
+export function premultiplyLinear(rgba: Uint8Array, out = new Float64Array(rgba.length)): Float64Array {
+  if (rgba.length % 4 !== 0 || out.length !== rgba.length)
+    throw new Error('E_EXPOSURE_PIXELS: RGBA length and output must match a multiple of 4')
   for (let p = 0; p < rgba.length; p += 4) {
     const a = (rgba[p + 3] as number) / 255
-    if (a <= 0) continue
+    if (a === 0) {
+      out.fill(0, p, p + 4)
+      continue
+    }
     out[p] = decodeSrgbV1((rgba[p] as number) / 255) * a
     out[p + 1] = decodeSrgbV1((rgba[p + 1] as number) / 255) * a
     out[p + 2] = decodeSrgbV1((rgba[p + 2] as number) / 255) * a
@@ -129,7 +132,8 @@ export async function captureExposureFrameSequence(o: ExposureSequenceInput): Pr
           'E_EXPOSURE_DUPLICATE_SAMPLE: plan repeats a sample instant at absolute frame ' + String(absolute)
         )
       plans.push(plan)
-      const samples: Float64Array[] = []
+      const acc = new Float64Array(o.width * o.height * 4)
+      const scratch = new Float64Array(acc.length)
       for (const [k, time] of plan.times.entries()) {
         const samplePath = join(workDir, 'frame_' + String(i + 1).padStart(6, '0') + '.s' + String(k) + '.png')
         await o.renderSample(time, samplePath)
@@ -147,9 +151,9 @@ export async function captureExposureFrameSequence(o: ExposureSequenceInput): Pr
               'x' +
               o.height
           )
-        samples.push(premultiplyLinear(png.rgba))
+        addPremultipliedSample(acc, premultiplyLinear(png.rgba, scratch), plan.weights[k]!)
+        unlinkSync(samplePath)
       }
-      const acc = accumulatePremultiplied(samples, plan.weights)
       encodeRgba(
         join(o.outDir, 'frame_' + String(i + 1).padStart(6, '0') + '.png'),
         o.width,
