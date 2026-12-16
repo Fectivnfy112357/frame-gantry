@@ -186,3 +186,24 @@ test('同一输出帧内分段线性轨迹的入水和离水都有精确源时�
   assert.deepEqual(path.eventsIn(0, exit.seconds), [enter])
   assert.deepEqual(path.eventsIn(exit.seconds, 1 / fps), [exit])
 })
+
+test('可表示的首尾秒跨越极宽区间时仍可求中点，不可表示的秒端点明确拒绝', () => {
+  const track = (fps: number) =>
+    waterTrack(
+      'actor',
+      'body',
+      'floor',
+      [
+        { frame: -1, position: [0, 1, 0] },
+        { frame: 1, position: [2, 1, 0] }
+      ],
+      0,
+      fps
+    )
+  const wide = track(1e-308)
+  assert.deepEqual(wide.trajectoryAt(0), { position: [1, 1, 0], velocity: [1e-308, 0, 0] })
+  assert.deepEqual(wide.at(0), [1, 1, 0])
+  const unrepresentable = track(1e-309)
+  assert.throws(() => unrepresentable.trajectoryAt(0), /E_TRAJECTORY_TIME/)
+  assert.deepEqual(unrepresentable.at(0), [1, 1, 0])
+})

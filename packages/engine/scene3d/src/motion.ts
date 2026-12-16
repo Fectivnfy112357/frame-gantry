@@ -135,16 +135,28 @@ export function waterTrack(
     const a = points[right - 1]!,
       b = points[right]!
     const start = secondsAtKeys[right - 1]!,
-      span = secondsAtKeys[right]! - start
+      end = secondsAtKeys[right]!
+    if (!Number.isFinite(start) || !Number.isFinite(end))
+      throw new Error('E_TRAJECTORY_TIME: key seconds are not representable')
     // The upper bound skips an entire run of identical second keys. Interior
     // seconds still have a segment, but the aliased seam has no unique position.
-    if (!(span > 0) || (seconds === start && secondsAtKeys[right - 2] === start))
+    if (!(end > start) || (seconds === start && secondsAtKeys[right - 2] === start))
       throw new Error('E_TRAJECTORY_TIME: adjacent keys lose precision')
-    const velocity = a.position.map((value, i) => (b.position[i]! - value) / span) as Vec3
+
+    // Two finite seconds of opposite sign can still have an infinite difference.
+    // In that case halve both differences before forming the dimensionless ratio.
+    const scale = Number.isFinite(end - start) ? 1 : 0.5
+    const span = end * scale - start * scale
+    const fraction = (seconds * scale - start * scale) / span
+    const velocity = a.position.map((value, i) => {
+      const end = b.position[i]!
+      const delta = end * scale - value * scale
+      return Number.isFinite(delta) ? delta / span : (end * 0.5 - value * 0.5) / (span * 0.5)
+    }) as Vec3
     const position =
-      seconds === start
-        ? ([...a.position] as Vec3)
-        : interpolateMotionPoint(a.position, b.position, (seconds - start) / span)
+      seconds === start ? ([...a.position] as Vec3) : interpolateMotionPoint(a.position, b.position, fraction)
+    if (!position.every(Number.isFinite) || !velocity.every(Number.isFinite))
+      throw new Error('E_TRAJECTORY_TIME: state is not representable')
     return { position, velocity }
   }
   function relativeVelocity(position: Vec3, subjectVelocity: Vec3): Vec3 {
