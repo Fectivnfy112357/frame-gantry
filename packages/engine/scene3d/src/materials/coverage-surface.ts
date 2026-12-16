@@ -48,6 +48,8 @@ export function buildCoverageSurface(
   geometry.rotateX(-Math.PI / 2)
   const mesh = new T.Mesh(geometry, material)
   mesh.position.set(x + sizeX / 2, y, z + sizeZ / 2)
+  mesh.updateMatrix()
+  const placed = [...mesh.matrix.elements]
   // This adapter owns the single committed world-space placement; it must not
   // be attached under a moving/scaled transform while using a static grid.
   const sample = (point: readonly [number, number, number], seconds: number) =>
@@ -56,6 +58,12 @@ export function buildCoverageSurface(
     mesh,
     sample,
     at(seconds: number) {
+      mesh.updateWorldMatrix(true, false)
+      if (
+        !mesh.parent?.isScene ||
+        mesh.matrixWorld.elements.some((value: number, index: number) => value !== placed[index])
+      )
+        throw new Error('E_COVERAGE_TRANSFORM: ground must stay in its authored world placement')
       material.uniforms.present.value = sample([x, y, z], seconds) === null ? 0 : 1
     }
   }

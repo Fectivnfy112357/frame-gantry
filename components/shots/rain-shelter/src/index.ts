@@ -37,7 +37,7 @@ export default {
       { dry: 'color.muted', wet: 'color.surface' }
     )
     scene.add(field.mesh)
-    const trim = new T.LineBasicMaterial({ color: '#aaaaaa' })
+    const trim = shelterRects.length ? new T.LineBasicMaterial({ color: '#aaaaaa' }) : null
     for (const { min, max } of shelterRects) {
       // The roof footprint is shown in plan as an outline so the shaded ground stays visible.
       const y = origin[1] + 0.01

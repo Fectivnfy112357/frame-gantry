@@ -25,14 +25,21 @@ test('真实雨棚组件的材质从世界覆盖读取干湿，冷启动和反�
       }
     ]
   }
-  const { artifact } = await compileAssembly(doc, {
-    root,
-    outDir,
-    packagedComponentRoot: join(root, 'components'),
-    toolchainRoot: root,
-    theme: loadTheme(root, doc.theme.base, root),
-    themeId: doc.theme.base
-  })
+  const compile = (descriptor, dir) =>
+    compileAssembly(descriptor, {
+      root,
+      outDir: dir,
+      packagedComponentRoot: join(root, 'components'),
+      toolchainRoot: root,
+      theme: loadTheme(root, doc.theme.base, root),
+      themeId: doc.theme.base
+    })
+  const { artifact } = await compile(doc, outDir)
+  const emptyDoc = {
+    ...doc,
+    components: [{ ...doc.components[0], slots: { label: '{"shelterRects":[]}' } }]
+  }
+  const { artifact: emptyYard } = await compile(emptyDoc, join(outDir, 'empty'))
   const executablePath = findCaptureBrowser(process.env, homedir())
   assert.ok(executablePath)
   const browser = await puppeteer.launch({
@@ -40,10 +47,10 @@ test('真实雨棚组件的材质从世界覆盖读取干湿，冷启动和反�
     args: ['--no-sandbox', '--allow-file-access-from-files', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
   })
   try {
-    const open = async () => {
+    const open = async (entry = artifact.entry) => {
       const page = await browser.newPage()
       await page.setViewport({ width: 320, height: 180 })
-      await page.goto(pathToFileURL(artifact.entry).href)
+      await page.goto(pathToFileURL(entry).href)
       await page.evaluate(() =>
         Promise.race([window.__ready, new Promise((_, rej) => setTimeout(() => rej(new Error('not ready')), 5000))])
       )
@@ -75,6 +82,13 @@ test('真实雨棚组件的材质从世界覆盖读取干湿，冷启动和反�
     assert.equal(Buffer.compare(await sample(warm, 6), active), 0, 'reverse seek')
     const cold = await open()
     assert.equal(Buffer.compare(await sample(cold, 6), active), 0, 'cold replacement')
+    await cold.close()
+    await warm.close()
+    const openYard = await open(emptyYard.entry)
+    const emptyBefore = PNG.sync.read(await sample(openYard, 5))
+    const emptyWet = PNG.sync.read(await sample(openYard, 6))
+    assert.ok(delta(emptyBefore, emptyWet, 120, 90) > 20, 'removing shelter wets its prior footprint')
+    assert.ok(delta(emptyBefore, emptyWet, 220, 90) < 8, 'no-shelter yard remains dry outside rain')
   } finally {
     await browser.close()
   }
