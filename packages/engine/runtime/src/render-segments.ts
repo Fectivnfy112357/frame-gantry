@@ -441,7 +441,7 @@ async function renderSegmented(
           ...(layerPresent ? { layerPresent } : {}),
           ...(layerPlan ? { layerIds: layerPlan.layers } : {})
         })
-        if (
+        const frameProof =
           verdict.reuse &&
           meta.exitCode === 0 &&
           meta.signal === null &&
@@ -449,10 +449,11 @@ async function renderSegmented(
           meta.renderer === (graphics[0]?.renderer ?? '') &&
           !graphicsIssue(meta.env!, graphics, requiresGraphics(plan)) &&
           meta.logDigest === digestOf(text) &&
-          meta.layersDigest === layerEvidence(layerPlan?.layers ?? [], dir, logPath) &&
-          meta.frameDigest === digestOf(scanFrames(dir).frameFileSha256)
-        ) {
-          const files = scanFrameFiles(dir)
+          meta.layersDigest === layerEvidence(layerPlan?.layers ?? [], dir, logPath)
+            ? scanFrames(dir)
+            : null
+        const frameHashes = frameProof?.frameFileSha256
+        if (frameProof && frameHashes?.length === seg.frames && meta.frameDigest === digestOf(frameHashes)) {
           const reusedLayers: SegmentLayerOutcomes = {}
           if (layerPlan) {
             const prefix = 'hyperframes.seg-' + String(seg.index).padStart(4, '0')
@@ -470,18 +471,20 @@ async function renderSegmented(
           }
           outcomes.push({
             reused: true,
-            exitCode: meta.exitCode,
-            signal: meta.signal,
+            exitCode: 0,
+            signal: null,
             index: seg.index,
             startFrame: seg.start,
             endFrame: seg.end,
-            frames: files.length,
+            frames: frameProof.count,
             dir,
             logPath,
             killed: null,
             waitingLockMs: 0,
             durationMs: 0,
             env: meta.env as FrameStageResult['renderEnv'],
+            firstSha256: frameHashes[0]!,
+            lastSha256: frameHashes[frameHashes.length - 1]!,
             ...(layerPlan ? { layer: reusedLayers } : {})
           })
           logs.push(text)
