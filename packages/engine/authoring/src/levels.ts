@@ -660,14 +660,15 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
                   node.execution.budgetMs,
                   node.execution.maxTableBytes,
                   node.execution.maxBytesPerFrame,
-                  node.execution.abortable === true,
-                  node.window
+                  node.execution.abortable === true
                 ]
               : node.execution.level === 'L1'
                 ? [node.execution.level, node.execution.maxError, node.execution.error]
                 : [node.execution.level]
           const version = JSON.stringify([
             policy,
+            // An unchanged source can produce different results over a different window.
+            [node.window.fromSeconds, node.window.toSeconds],
             node.inputVersion,
             node.cache,
             node.dependencies.map((identity) => [

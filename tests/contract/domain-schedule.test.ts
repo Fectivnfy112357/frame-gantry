@@ -1,6 +1,7 @@
 import test from 'node:test'
-import { waterTrack } from '@framegantry/scene3d'
+import { dropletSample, waterTrack } from '@framegantry/scene3d'
 import assert from 'node:assert/strict'
+import { cameraPath } from '../../packages/engine/authoring/src/motion/camera.ts'
 import {
   createDomainScheduler,
   replayDomainCheckpoint,
@@ -1250,5 +1251,100 @@ test('不同输入的生产者不能发布已释放的对象', async () => {
   } finally {
     await scheduler.dispose()
     assert.equal(releases, 1)
+  }
+})
+
+test('接触有效窗使相关结果局部失效，热重算与独立冷准备一致', async () => {
+  const contactTrack = waterTrack(
+    'actor',
+    'hand',
+    'surface',
+    [
+      { frame: 0, position: [0, 1, 0] },
+      { frame: 16, position: [0, -1, 0] }
+    ],
+    0,
+    8
+  )
+  const buildGraph = () => {
+    const scheduler = createDomainScheduler()
+    const counts = { contacts: 0, spray: 0, camera: 0 }
+    const id = (resultName: keyof typeof counts) => ({ instancePath: 'shot', objectId: resultName, resultName })
+    async function evaluate(toSeconds: number, cameraX: number) {
+      const node = (
+        resultName: keyof typeof counts,
+        inputVersion: string,
+        prepare: (values: readonly unknown[]) => unknown,
+        dependencies: Array<keyof typeof counts> = [],
+        window = { fromSeconds: 0, toSeconds: 2 }
+      ): ResolvedDomainNode => ({
+        identity: id(resultName),
+        cache: inputContext,
+        inputVersion,
+        dependencies: dependencies.map(id),
+        control: [],
+        window,
+        execution: {
+          level: 'L0',
+          prepare(values) {
+            counts[resultName]++
+            return prepare(values)
+          }
+        }
+      })
+      const prepared = await scheduler.prepare([
+        node(
+          'spray',
+          'spray',
+          ([contacts]) => {
+            const [contact] = contacts as typeof contactTrack.entries
+            return contact ? dropletSample(contact, 0, 0) : null
+          },
+          ['contacts']
+        ),
+        node('contacts', 'same cast', () => contactTrack.eventsIn(0, toSeconds), [], { fromSeconds: 0, toSeconds }),
+        node('camera', String(cameraX), () =>
+          cameraPath({
+            spline: {
+              points: [
+                [cameraX, 2, 4],
+                [cameraX, 2, 8]
+              ]
+            },
+            lookAt: { kind: 'point', at: [0, 0, 0] },
+            s: 0.5
+          })
+        )
+      ])
+      await scheduler.releaseRetired()
+      return {
+        contacts: prepared.readPrepared(id('contacts')),
+        spray: prepared.readPrepared(id('spray')),
+        camera: prepared.readPrepared(id('camera'))
+      }
+    }
+    return { scheduler, counts, evaluate }
+  }
+  const warm = buildGraph()
+  const cold = buildGraph()
+  const cameraCold = buildGraph()
+  try {
+    const before = await warm.evaluate(1, 0)
+    assert.deepEqual(before.contacts, [])
+    assert.equal(before.spray, null)
+    const widened = await warm.evaluate(2, 0)
+    const fresh = await cold.evaluate(2, 0)
+    assert.deepEqual(widened, fresh)
+    assert.equal(fresh.contacts instanceof Array && fresh.contacts.length, 1)
+    assert.deepEqual(fresh.spray && (fresh.spray as { position: number[] }).position, [0, 0, 0])
+    assert.deepEqual(warm.counts, { contacts: 2, spray: 2, camera: 1 })
+    const newCamera = await warm.evaluate(2, 1)
+    assert.deepEqual(newCamera, await cameraCold.evaluate(2, 1))
+    assert.notDeepEqual(newCamera.camera, widened.camera)
+    assert.equal(newCamera.contacts, widened.contacts)
+    assert.equal(newCamera.spray, widened.spray)
+    assert.deepEqual(warm.counts, { contacts: 2, spray: 2, camera: 2 })
+  } finally {
+    await Promise.all([warm.scheduler.dispose(), cold.scheduler.dispose(), cameraCold.scheduler.dispose()])
   }
 })
