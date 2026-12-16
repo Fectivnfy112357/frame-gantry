@@ -201,7 +201,7 @@ test('拼接外部编码段前核对实际帧率和轨道时基，不假定调�
     const framesDir = join(dir, 'frames')
     mkdirSync(framesDir)
     const png = PNG.sync.write(new PNG({ width: 32, height: 32, fill: true }))
-    for (let index = 1; index <= 4; index++) writeFileSync(join(framesDir, 'frame_00000' + index + '.png'), png)
+    for (let index = 1; index <= 8; index++) writeFileSync(join(framesDir, 'frame_00000' + index + '.png'), png)
     const encodeSpec: EncodeSpec = {
       codec: 'h264',
       pix_fmt: 'yuv420p',
@@ -213,13 +213,72 @@ test('拼接外部编码段前核对实际帧率和轨道时基，不假定调�
     const baseline = join(dir, '24.mp4')
     const wrongRate = join(dir, '30.mp4')
     const wrongClock = join(dir, '90khz.mp4')
-    await encodeFrames({ fps: 24, encodeSpec, framesDir, outFile: baseline, durationFrames: 4 })
-    await encodeFrames({ fps: 30, encodeSpec, framesDir, outFile: wrongRate, durationFrames: 4 })
+    const uneven = join(dir, 'uneven.mp4')
+    const duplicate = join(dir, 'duplicate.mp4')
+    await encodeFrames({ fps: 24, encodeSpec, framesDir, outFile: baseline, durationFrames: 8 })
+    await encodeFrames({ fps: 30, encodeSpec, framesDir, outFile: wrongRate, durationFrames: 8 })
     execFileSync('ffmpeg', ['-v', 'error', '-i', baseline, '-c', 'copy', '-video_track_timescale', '90000', wrongClock])
+    // Keep the stream header clock unchanged but shift one packet by half a frame.
+    execFileSync('ffmpeg', [
+      '-v',
+      'error',
+      '-i',
+      baseline,
+      '-c',
+      'copy',
+      '-bsf:v',
+      'setts=pts=PTS+if(eq(N\\,1)\\,256\\,0)',
+      uneven
+    ])
+    const headerClock = (path: string) =>
+      execFileSync(
+        'ffprobe',
+        [
+          '-v',
+          'error',
+          '-show_entries',
+          'stream=r_frame_rate,avg_frame_rate,time_base,duration_ts,nb_frames',
+          '-of',
+          'csv=p=0',
+          path
+        ],
+        { encoding: 'utf8' }
+      )
+    assert.equal(headerClock(uneven), headerClock(baseline))
+    const packetPts = (path: string) =>
+      execFileSync(
+        'ffprobe',
+        ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'packet=pts', '-of', 'csv=p=0', path],
+        { encoding: 'utf8' }
+      )
+        .trim()
+        .split('\n')
+        .map(Number)
+    const reordered = packetPts(baseline)
+    assert.ok(
+      reordered.some((pts, i) => i > 0 && pts < reordered[i - 1]!),
+      'positive fixture actually uses B-frame reorder'
+    )
+    assert.equal(packetPts(uneven)[1], reordered[1]! + 256)
+    execFileSync('ffmpeg', [
+      '-v',
+      'error',
+      '-i',
+      baseline,
+      '-c',
+      'copy',
+      '-bsf:v',
+      'setts=pts=if(eq(N\\,1)\\,' + reordered[2] + '\\,PTS)',
+      duplicate
+    ])
+    assert.equal(headerClock(duplicate), headerClock(baseline))
+    assert.equal(packetPts(duplicate)[1], packetPts(duplicate)[2])
     const outFile = join(dir, 'external.mp4')
     const input = { fps: 24, encodeSpec, audio: null, outFile }
     await assert.rejects(concatSegments({ ...input, segments: [baseline, wrongRate] }), /E_CONCAT_SEGMENT:.*frame rate/)
     await assert.rejects(concatSegments({ ...input, segments: [baseline, wrongClock] }), /E_CONCAT_SEGMENT:.*time base/)
+    await assert.rejects(concatSegments({ ...input, segments: [baseline, uneven] }), /E_CONCAT_SEGMENT:.*presentation/)
+    await assert.rejects(concatSegments({ ...input, segments: [baseline, duplicate] }), /E_CONCAT_SEGMENT:.*duplicate/)
     assert.equal(existsSync(outFile), false)
     assert.equal(existsSync(outFile + '.concat.txt'), false)
     await concatSegments({ ...input, segments: [baseline, baseline] })
@@ -232,7 +291,7 @@ test('拼接外部编码段前核对实际帧率和轨道时基，不假定调�
     ).frames
     assert.deepEqual(
       pts.map(({ pts }: { pts: number }) => pts),
-      Array.from({ length: 8 }, (_, i) => i * 512)
+      Array.from({ length: 16 }, (_, i) => i * 512)
     )
   } finally {
     rmSync(dir, { recursive: true, force: true })

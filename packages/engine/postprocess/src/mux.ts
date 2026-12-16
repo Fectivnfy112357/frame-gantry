@@ -4,6 +4,8 @@ import { dirname, join, resolve } from 'node:path'
 import type { EncodeSpec } from '@framegantry/schema'
 import { mustRun, ToolError } from './ffmpeg.ts'
 
+const MEDIA_TIMEOUT_MS = 300000
+
 export interface MuxInput {
   framesDir: string
   fps: number
@@ -98,7 +100,7 @@ export function countSequenceFrames(directory: string): number {
 
 async function runMux(args: string[]) {
   try {
-    await mustRun('ffmpeg', args, { timeoutMs: 300000 })
+    await mustRun('ffmpeg', args, { timeoutMs: MEDIA_TIMEOUT_MS })
   } catch (error) {
     if (error instanceof ToolError && /matches no streams/.test(error.stderr) && /'1:a:0'/.test(error.stderr))
       throw new Error('E_MUX_AUDIO: supplied file does not contain the requested audio stream', { cause: error })
@@ -171,19 +173,23 @@ async function inspectSegment(file: string, i: ConcatInput) {
   }
   let metadata: { streams?: Array<Record<string, unknown>>; packets?: Array<{ flags?: string }> }
   try {
-    const probe = await mustRun('ffprobe', [
-      '-v',
-      'error',
-      '-read_intervals',
-      '%+#1',
-      '-show_streams',
-      '-show_packets',
-      '-show_entries',
-      'stream=codec_type,codec_name,r_frame_rate,avg_frame_rate,time_base,start_pts,duration_ts,nb_frames,width,height,sample_aspect_ratio,pix_fmt,color_range,color_primaries,color_transfer,color_space:packet=flags',
-      '-of',
-      'json',
-      resolve(file)
-    ])
+    const probe = await mustRun(
+      'ffprobe',
+      [
+        '-v',
+        'error',
+        '-read_intervals',
+        '%+#1',
+        '-show_streams',
+        '-show_packets',
+        '-show_entries',
+        'stream=codec_type,codec_name,r_frame_rate,avg_frame_rate,time_base,start_pts,duration_ts,nb_frames,width,height,sample_aspect_ratio,pix_fmt,color_range,color_primaries,color_transfer,color_space:packet=flags',
+        '-of',
+        'json',
+        resolve(file)
+      ],
+      { timeoutMs: MEDIA_TIMEOUT_MS }
+    )
     metadata = JSON.parse(probe.stdout)
   } catch (error) {
     throw new Error('E_CONCAT_SEGMENT: unreadable stream metadata: ' + file, { cause: error })
@@ -227,7 +233,90 @@ async function inspectSegment(file: string, i: ConcatInput) {
     !metadata.packets?.[0]?.flags?.includes('K')
   )
     return fail('time base needs integral frame ticks and a keyframe first packet')
-  return { frames, timeBase, geometry: [stream.width, stream.height, stream.sample_aspect_ratio] }
+  return {
+    frames,
+    timeBase,
+    frameTicks: (rate.denominator * timeBase.denominator) / (rate.numerator * timeBase.numerator),
+    geometry: [stream.width, stream.height, stream.sample_aspect_ratio]
+  }
+}
+
+// External H.264 clips may store packets in decode order rather than display order.
+// Keep a bounded reorder buffer (16 pending pictures, the supported AVC DPB ceiling),
+// not all timestamps in the clip. Metadata headers alone cannot certify a CFR grid.
+const MAX_PENDING_PICTURES = 16
+// Three signed 64-bit decimal fields plus the two separators.
+const MAX_PACKET_ROW = 3 * 20 + 2
+async function inspectSegmentClock(file: string, frames: number, ticks: bigint): Promise<bigint> {
+  const fail = (reason: string): never => {
+    throw new Error('E_CONCAT_SEGMENT: ' + reason + ': ' + file)
+  }
+  let partial = ''
+  let count = 0
+  let nextFrame = 0n
+  let firstDts: bigint | undefined
+  const pending = new Set<bigint>()
+  const packet = (line: string) => {
+    const row = /^(-?\d{1,19}),(-?\d{1,19}),(\d{1,19})$/.exec(line.replace(/\r$/, ''))
+    if (!row) return fail('presentation packet has missing or unreadable clock metadata')
+    const pts = BigInt(row[1]!)
+    const dts = BigInt(row[2]!)
+    const duration = BigInt(row[3]!)
+    firstDts ??= dts
+    if (count >= frames || pts < 0 || pts % ticks !== 0n)
+      return fail('presentation packet is outside the declared frame grid')
+    const frame = pts / ticks
+    if (frame >= BigInt(frames) || frame < nextFrame || pending.has(frame))
+      return fail('presentation grid has a missing, duplicate or out-of-range frame')
+    if (dts !== firstDts + BigInt(count) * ticks || duration !== ticks)
+      return fail('packet decode clock or duration disagrees with the declared frame grid')
+    count++
+    if (frame === nextFrame) {
+      nextFrame++
+      while (pending.delete(nextFrame)) nextFrame++
+    } else {
+      pending.add(frame)
+      if (pending.size > MAX_PENDING_PICTURES) return fail('presentation reordering exceeds the AVC picture budget')
+    }
+  }
+  try {
+    await mustRun(
+      'ffprobe',
+      [
+        '-v',
+        'error',
+        '-select_streams',
+        'v:0',
+        '-show_packets',
+        '-show_entries',
+        'packet=pts,dts,duration',
+        '-of',
+        'csv=p=0',
+        resolve(file)
+      ],
+      {
+        timeoutMs: MEDIA_TIMEOUT_MS,
+        onBytes(chunk) {
+          const text = chunk.toString('ascii')
+          let start = 0
+          for (let end = text.indexOf('\n'); end >= 0; end = text.indexOf('\n', start)) {
+            packet(partial + text.slice(start, end))
+            partial = ''
+            start = end + 1
+          }
+          partial += text.slice(start)
+          if (partial.length > MAX_PACKET_ROW) fail('presentation packet clock row is too long')
+        }
+      }
+    )
+    if (partial) packet(partial)
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith('E_CONCAT_SEGMENT:')) throw error
+    throw new Error('E_CONCAT_SEGMENT: could not verify the packet clock: ' + file, { cause: error })
+  }
+  if (firstDts === undefined || count !== frames || nextFrame !== BigInt(frames))
+    return fail('presentation packet count does not cover the declared frame grid')
+  return firstDts
 }
 
 /** Lower-level callers supply pre-encoded, compatible single-track clips, never their claimed counts. */
@@ -235,15 +324,22 @@ export async function concatSegments(i: ConcatInput): Promise<string> {
   if (i.segments.length === 0) throw new Error('E_CONCAT_NO_SEGMENTS: nothing to concat')
   const counts: number[] = []
   let reference: Awaited<ReturnType<typeof inspectSegment>> | undefined
+  let decodeStart: bigint | undefined
   for (const file of i.segments) {
     const clip = await inspectSegment(file, i)
     if (reference) {
       const { numerator, denominator } = clip.timeBase
       if (numerator * reference.timeBase.denominator !== denominator * reference.timeBase.numerator)
         throw new Error('E_CONCAT_SEGMENT: video time base differs from the first segment: ' + file)
+      if (clip.frameTicks !== reference.frameTicks)
+        throw new Error('E_CONCAT_SEGMENT: video frame tick interval differs from the first segment: ' + file)
       if (clip.geometry.some((value, index) => value !== reference?.geometry[index]))
         throw new Error('E_CONCAT_SEGMENT: dimensions or sample aspect ratio differ from the first segment: ' + file)
     }
+    const firstDts = await inspectSegmentClock(file, clip.frames, clip.frameTicks)
+    if (decodeStart !== undefined && firstDts !== decodeStart)
+      throw new Error('E_CONCAT_SEGMENT: video decode clock origin differs from the first segment: ' + file)
+    decodeStart ??= firstDts
     reference ??= clip
     counts.push(clip.frames)
   }
