@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, rmSync, existsSync, writeFileSync } from 'node:
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PNG } from 'pngjs'
-import { encodeFrames } from '@framegantry/postprocess'
+import { concatSegments, encodeFrames } from '@framegantry/postprocess'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
 
@@ -187,6 +187,52 @@ test('分段编码保留同一整片音轨、帧顺序和每帧时间，缺少�
     await assert.rejects(
       encodeFrames({ ...options, segments, outFile: join(dir, 'missing.mp4'), audio: silent }),
       /E_MUX_AUDIO/
+    )
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('拼接外部编码段前核对实际帧率和轨道时基，不假定调用方已统一', async () => {
+  const work = join(root, 'out/e2e')
+  mkdirSync(work, { recursive: true })
+  const dir = mkdtempSync(join(work, 'external-segment-clock-'))
+  try {
+    const framesDir = join(dir, 'frames')
+    mkdirSync(framesDir)
+    const png = PNG.sync.write(new PNG({ width: 32, height: 32, fill: true }))
+    for (let index = 1; index <= 4; index++) writeFileSync(join(framesDir, 'frame_00000' + index + '.png'), png)
+    const encodeSpec: EncodeSpec = {
+      codec: 'h264',
+      pix_fmt: 'yuv420p',
+      colorPrimaries: 'bt709',
+      colorTransfer: 'bt709',
+      colorMatrix: 'bt709',
+      streamLayout: 'video'
+    }
+    const baseline = join(dir, '24.mp4')
+    const wrongRate = join(dir, '30.mp4')
+    const wrongClock = join(dir, '90khz.mp4')
+    await encodeFrames({ fps: 24, encodeSpec, framesDir, outFile: baseline, durationFrames: 4 })
+    await encodeFrames({ fps: 30, encodeSpec, framesDir, outFile: wrongRate, durationFrames: 4 })
+    execFileSync('ffmpeg', ['-v', 'error', '-i', baseline, '-c', 'copy', '-video_track_timescale', '90000', wrongClock])
+    const outFile = join(dir, 'external.mp4')
+    const input = { fps: 24, encodeSpec, audio: null, outFile }
+    await assert.rejects(concatSegments({ ...input, segments: [baseline, wrongRate] }), /E_CONCAT_SEGMENT:.*frame rate/)
+    await assert.rejects(concatSegments({ ...input, segments: [baseline, wrongClock] }), /E_CONCAT_SEGMENT:.*time base/)
+    assert.equal(existsSync(outFile), false)
+    assert.equal(existsSync(outFile + '.concat.txt'), false)
+    await concatSegments({ ...input, segments: [baseline, baseline] })
+    const pts = JSON.parse(
+      execFileSync(
+        'ffprobe',
+        ['-v', 'error', '-select_streams', 'v:0', '-show_frames', '-show_entries', 'frame=pts', '-of', 'json', outFile],
+        { encoding: 'utf8' }
+      )
+    ).frames
+    assert.deepEqual(
+      pts.map(({ pts }: { pts: number }) => pts),
+      Array.from({ length: 8 }, (_, i) => i * 512)
     )
   } finally {
     rmSync(dir, { recursive: true, force: true })

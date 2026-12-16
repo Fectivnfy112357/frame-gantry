@@ -12,7 +12,16 @@ import { mustRun } from './ffmpeg.ts'
 
 export * from './ffmpeg.ts'
 export * from './loudnorm.ts'
-export * from './mux.ts'
+export {
+  encoderArgs,
+  audioArgs,
+  muxArgs,
+  mux,
+  concatArgs,
+  concatSegments,
+  type ConcatInput,
+  type MuxInput
+} from './mux.ts'
 export * from './probe.ts'
 export * from './measure.ts'
 export * from './mix.ts'

@@ -3,7 +3,6 @@ import { existsSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import type { EncodeSpec } from '@framegantry/schema'
 import { mustRun, ToolError } from './ffmpeg.ts'
-import { countFrames } from './probe.ts'
 
 export interface MuxInput {
   framesDir: string
@@ -156,19 +155,106 @@ export function concatArgs(i: ConcatInput, endSample?: number): string[] {
   return args
 }
 
-export async function concatSegments(i: ConcatInput, segmentFrameCounts?: readonly number[]): Promise<string> {
+type Fraction = { numerator: bigint; denominator: bigint }
+
+function positiveFraction(value: unknown): Fraction | null {
+  if (typeof value !== 'string' || !/^\d+\/\d+$/.test(value)) return null
+  const [n, d] = value.split('/') as [string, string]
+  const numerator = BigInt(n)
+  const denominator = BigInt(d)
+  return numerator > 0n && denominator > 0n ? { numerator, denominator } : null
+}
+
+async function inspectSegment(file: string, i: ConcatInput) {
+  const fail = (reason: string): never => {
+    throw new Error('E_CONCAT_SEGMENT: ' + reason + ': ' + file)
+  }
+  let metadata: { streams?: Array<Record<string, unknown>>; packets?: Array<{ flags?: string }> }
+  try {
+    const probe = await mustRun('ffprobe', [
+      '-v',
+      'error',
+      '-read_intervals',
+      '%+#1',
+      '-show_streams',
+      '-show_packets',
+      '-show_entries',
+      'stream=codec_type,codec_name,r_frame_rate,avg_frame_rate,time_base,start_pts,duration_ts,nb_frames,width,height,sample_aspect_ratio,pix_fmt,color_range,color_primaries,color_transfer,color_space:packet=flags',
+      '-of',
+      'json',
+      resolve(file)
+    ])
+    metadata = JSON.parse(probe.stdout)
+  } catch (error) {
+    throw new Error('E_CONCAT_SEGMENT: unreadable stream metadata: ' + file, { cause: error })
+  }
+  const stream = metadata.streams?.[0]
+  if (metadata.streams?.length !== 1 || !stream || stream.codec_type !== 'video')
+    return fail('expected exactly one video stream without a segment audio track')
+  if (
+    stream.codec_name !== i.encodeSpec.codec ||
+    stream.pix_fmt !== i.encodeSpec.pix_fmt ||
+    stream.color_range !== 'tv' ||
+    stream.color_primaries !== i.encodeSpec.colorPrimaries ||
+    stream.color_transfer !== i.encodeSpec.colorTransfer ||
+    stream.color_space !== i.encodeSpec.colorMatrix
+  )
+    return fail('codec, pixel format or color metadata disagrees with the encoding specification')
+  const rate = positiveFraction(stream.r_frame_rate)
+  const average = positiveFraction(stream.avg_frame_rate)
+  if (
+    !rate ||
+    !average ||
+    Number(rate.numerator) / Number(rate.denominator) !== i.fps ||
+    rate.numerator * average.denominator !== average.numerator * rate.denominator
+  )
+    return fail('frame rate disagrees with the requested constant video clock')
+  const timeBase = positiveFraction(stream.time_base)
+  const frames = Number(stream.nb_frames)
+  const ticks = Number(stream.duration_ts)
+  if (
+    !timeBase ||
+    stream.start_pts !== 0 ||
+    !Number.isSafeInteger(frames) ||
+    frames <= 0 ||
+    !Number.isSafeInteger(ticks) ||
+    ticks <= 0 ||
+    BigInt(ticks) * timeBase.numerator * rate.numerator !== BigInt(frames) * timeBase.denominator * rate.denominator
+  )
+    return fail('declared frame count and duration do not fit a zero-origin time base')
+  if (
+    (rate.denominator * timeBase.denominator) % (rate.numerator * timeBase.numerator) !== 0n ||
+    !metadata.packets?.[0]?.flags?.includes('K')
+  )
+    return fail('time base needs integral frame ticks and a keyframe first packet')
+  return { frames, timeBase, geometry: [stream.width, stream.height, stream.sample_aspect_ratio] }
+}
+
+/** Lower-level callers supply pre-encoded, compatible single-track clips, never their claimed counts. */
+export async function concatSegments(i: ConcatInput): Promise<string> {
+  if (i.segments.length === 0) throw new Error('E_CONCAT_NO_SEGMENTS: nothing to concat')
+  const counts: number[] = []
+  let reference: Awaited<ReturnType<typeof inspectSegment>> | undefined
+  for (const file of i.segments) {
+    const clip = await inspectSegment(file, i)
+    if (reference) {
+      const { numerator, denominator } = clip.timeBase
+      if (numerator * reference.timeBase.denominator !== denominator * reference.timeBase.numerator)
+        throw new Error('E_CONCAT_SEGMENT: video time base differs from the first segment: ' + file)
+      if (clip.geometry.some((value, index) => value !== reference?.geometry[index]))
+        throw new Error('E_CONCAT_SEGMENT: dimensions or sample aspect ratio differ from the first segment: ' + file)
+    }
+    reference ??= clip
+    counts.push(clip.frames)
+  }
+  return concatEncodedSegments(i, counts)
+}
+
+/** The encodeFrames caller just encoded each sequence with the same video args. */
+export async function concatEncodedSegments(i: ConcatInput, counts: readonly number[]): Promise<string> {
   if (i.segments.length === 0) throw new Error('E_CONCAT_NO_SEGMENTS: nothing to concat')
   const hasAudio = Boolean((i.audioForFilm ?? i.audio) && i.encodeSpec.streamLayout === 'video+audio')
-  let counts = segmentFrameCounts
-  if (!counts && hasAudio) {
-    const measured: number[] = []
-    for (const file of i.segments) measured.push(await countFrames(file))
-    counts = measured
-  }
-  if (
-    counts &&
-    (counts.length !== i.segments.length || counts.some((count) => !Number.isSafeInteger(count) || count <= 0))
-  )
+  if (counts.length !== i.segments.length || counts.some((count) => !Number.isSafeInteger(count) || count <= 0))
     throw new Error('E_CONCAT_CLOCK: expected a positive frame count for every segment')
 
   const listFile = i.listFile ?? i.outFile + '.concat.txt'
@@ -178,19 +264,16 @@ export async function concatSegments(i: ConcatInput, segmentFrameCounts?: readon
   const lines = i.segments.map((file, index) => {
     const absolute = resolve(file)
     if (/[\r\n]/.test(absolute)) throw new Error('E_CONCAT_PATH: invalid line break in segment file')
-    let line = "file '" + absolute.replace(/'/g, "'\\''") + "'"
-    if (counts) {
-      frames += counts[index]!
-      // The concat demuxer works in microseconds. Quantize absolute boundaries
-      // and then subtract, so rounding cannot accumulate at each segment.
-      const next = Math.round((frames * 1_000_000) / i.fps)
-      if (!Number.isSafeInteger(next) || next <= boundary)
-        throw new Error('E_CONCAT_CLOCK: segment extent cannot be represented on the concat clock')
-      const duration = next - boundary
-      boundary = next
-      line += '\nduration ' + Math.floor(duration / 1_000_000) + '.' + String(duration % 1_000_000).padStart(6, '0')
-    }
-    return line
+    const line = "file '" + absolute.replace(/'/g, "'\\''") + "'"
+    frames += counts[index]!
+    // The concat demuxer works in microseconds. Quantize absolute boundaries
+    // and then subtract, so rounding cannot accumulate at each segment.
+    const next = Math.round((frames * 1_000_000) / i.fps)
+    if (!Number.isSafeInteger(next) || next <= boundary)
+      throw new Error('E_CONCAT_CLOCK: segment extent cannot be represented on the concat clock')
+    const duration = next - boundary
+    boundary = next
+    return line + '\nduration ' + Math.floor(duration / 1_000_000) + '.' + String(duration % 1_000_000).padStart(6, '0')
   })
   writeFileSync(listFile, lines.join('\n') + '\n')
   await runMux(concatArgs({ ...i, listFile }, hasAudio ? audioEndSample(frames, i.fps) : undefined))

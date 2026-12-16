@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { EncodeSpec, MediaProbe } from '@framegantry/schema'
-import { mux, concatSegments, countSequenceFrames } from './mux.ts'
+import { mux, concatEncodedSegments, countSequenceFrames } from './mux.ts'
 import { probeMedia, countFrames } from './probe.ts'
 import { measureAudio } from './measure.ts'
 import type { AudioTarget } from './loudnorm.ts'
@@ -108,7 +108,7 @@ export async function encodeFrames(o: EncodeFramesOptions): Promise<FilmResult> 
         target
       )
       normalizeError = prepared.error
-      await concatSegments(
+      await concatEncodedSegments(
         {
           segments: files,
           fps: o.fps,
