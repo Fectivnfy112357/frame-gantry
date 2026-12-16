@@ -76,4 +76,14 @@
 
 一次性求解放在 `opts.authoring`，绘制时从 `ctx.authoring` 查询。近似求解须说明误差，预计算须遵守内存和采样预算。具体限制见 [求解等级](../../packages/engine/authoring/src/levels.ts)。路径采样要验证端点、退化段和等速移动。跨镜头响应不应把上个镜头的末帧当作本镜头的初始速度。
 
+## 单画布锚点遮挡
+
+在 Three 组件的 `opts.domain.publish` 中声明 `screenProjection` 输出，在其 `sample(seconds)` 内调用 `opts.scene3d.projectOpaqueAnchor(worldPoint, viewport, identity)`。依赖组件在宿主锁定生产者的本帧机位后读取结果，再用 `screenLabel` 的 `requireVisible: true` 决定是否绘制。透视、正交和裁剪均以宿主提交的机位为准。不要在组件绘制前自行按组件相机判断。
+
+检查对象来自宿主绑定的完整 Three 场景，不接受自选遮挡物列表。此查询只证明单画布中从机位到锚点的射线关系；不包括跨画布图层、透明、线框、骨骼、形变等一般情况。要提供可验证遮挡，使用具有稳定唯一名称、禁用视锥裁剪、完整绘制三角形的普通网格，以及简单不透明且写深度的基础材质。遇到未覆盖的渲染特性返回 `unknown`，不能把它当作无遮挡。
+
+可选地，在挂载时将静态网格加入 `opts.scene`，再调用 `opts.scene3d.observeOpaqueMesh(mesh)`。首个可确认上传前没有索引证明，读为 `unknown`。确认上传后，机位和刚体变换不重建局部索引；仍会比对原缓冲区的身份、版本及内容。编辑缓冲区会使该网格退回 `unknown`。要重新提供索引证明，用新的几何和缓冲区替换，再在首次绘制前重新登记。索引不是实时形变路径。
+
+可复用的[场景组件](../../tests/fixtures/opaque-anchor/shot.ts)与[标注组件](../../tests/fixtures/opaque-anchor/label.ts)展示了遮挡、标注显示、透明材质和未上传修改的区别。
+
 [返回文档目录](../README.md)
