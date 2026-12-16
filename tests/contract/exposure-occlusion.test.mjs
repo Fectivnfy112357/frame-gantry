@@ -34,6 +34,7 @@ async function renderScene(mode = 'opaque', exposure = true) {
             : ''
         }
         ${mode === 'unknown' ? `dom.text({ id: 'glyph', text: 'anti-alias', x: 1, y: 5, w: 60, h: 40, color: 'color.text' })` : ''}
+        ${mode === 'scrollbar' ? `dom.box({ id: 'scroll', x: 5, y: 8, w: 40, h: 32, background: 'color.surface', overflow: 'scroll' })` : ''}
       },
       drawAt(ctx) {
         const early = ctx.frameIndex < 1
@@ -55,7 +56,14 @@ async function renderScene(mode = 'opaque', exposure = true) {
     assemblyVersion: 'qpa/1.1.0',
     composition: { id: 'exposure-occlusion', width: 96, height: 64, durationFrames: 3, fps: 24, seed: 1 },
     theme: { base: themeId },
-    components: [{ path: 'shapes', stage: 'dom', component: { id: manifest.id, version: manifest.version } }]
+    components: [
+      {
+        path: 'shapes',
+        stage: 'dom',
+        component: { id: manifest.id, version: manifest.version },
+        ...(mode === 'ordered' ? { rect: { x: 0, y: 0, w: 67, h: 64 } } : {})
+      }
+    ]
   }
   const outDir = join(project, 'render')
   const framesDir = join(outDir, 'frames')
@@ -121,6 +129,7 @@ test('曝光先以线性光合成半透明纯色矩形，并保持遮挡次序�
   assert.deepEqual(pixel(0, 48), [137, 165, 207, 255])
   // Outside the additional rectangles, the original half-black/white pair is unchanged.
   assert.deepEqual(pixel(63, 16), [188, 188, 188, 255])
+  assert.deepEqual(pixel(70, 48), [255, 255, 255, 255], 'the instance clip does not clip the backdrop')
 })
 
 test('曝光拒绝未经证明的文字覆盖，普通截图仍沿用原有绘制', { timeout: 60000 }, async () => {
@@ -130,4 +139,11 @@ test('曝光拒绝未经证明的文字覆盖，普通截图仍沿用原有绘�
   )
   const pixel = await renderScene('unknown', false)
   assert.deepEqual(pixel(48, 48), [127, 127, 127, 255], 'ordinary browser painting is intentionally unchanged')
+})
+
+test('合成资格不允许普通矩形夹带浏览器生成的滚动条像素', { timeout: 60000 }, async () => {
+  await assert.rejects(
+    renderScene('scrollbar'),
+    (e) => e.code === 'E_EXPOSURE_LINEAR_COMPOSITION' && /scrollbar paint/.test(e.cause.message)
+  )
 })

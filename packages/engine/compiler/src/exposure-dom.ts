@@ -30,6 +30,8 @@ function exposureDomComposer(
     for (const [property, neutral] of [
       ['background-image', 'none'],
       ['background-blend-mode', 'normal'],
+      ['background-clip', 'border-box'],
+      ['border-image-source', 'none'],
       ['mix-blend-mode', 'normal'],
       ['filter', 'none'],
       ['backdrop-filter', 'none'],
@@ -130,6 +132,8 @@ function exposureDomComposer(
       )
         refuse(leaf, 'only flat, non-stacking solid DOM rectangles have verifiable paint')
       check(leaf, style)
+      if (!['visible', 'hidden', 'clip'].includes(style.overflow))
+        refuse(leaf, 'scrollbar paint has no linear-composition proof')
       addPaint(paints, leaf, style, Number(style.opacity), clip)
     }
   }
