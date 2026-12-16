@@ -24,3 +24,29 @@ export function replayInput(script: readonly InputKeyframe[], frameIndex: number
   }
   return state
 }
+
+/** Snapshot a replay once at preparation time; each sampling request is independent. */
+export function prepareInputReplay(script: readonly InputKeyframe[]): (frameIndex: number) => InputState {
+  const ordered = script
+    .map((key) => ({ frame: key.frame, left: key.left === true, right: key.right === true, jump: key.jump === true }))
+    .sort((a, b) => a.frame - b.frame)
+  const binary = !ordered.some((key) => Number.isNaN(key.frame))
+  return (frameIndex) => {
+    let first = 0
+    if (binary) {
+      // Upper bound; stable sorting makes the last original key win on ties.
+      let end = ordered.length
+      while (first < end) {
+        const mid = first + Math.floor((end - first) / 2)
+        if (ordered[mid]!.frame > frameIndex) end = mid
+        else first = mid + 1
+      }
+    } else {
+      // The existing one-shot replay accepts NaN frame keys. Preserve their
+      // historical stable-sort/first-greater semantics without sorting again.
+      while (first < ordered.length && !(ordered[first]!.frame > frameIndex)) first++
+    }
+    const key = ordered[first - 1]
+    return { left: key?.left ?? false, right: key?.right ?? false, jump: key?.jump ?? false }
+  }
+}

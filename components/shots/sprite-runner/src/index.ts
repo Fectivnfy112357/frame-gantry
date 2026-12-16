@@ -90,12 +90,12 @@ export default {
           1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
         ]
       },
-      input: [
+      sampleInput: opts.primitives.prepareInputReplay([
         { frame: 0, right: true },
         { frame: 12, left: true },
         { frame: 30, jump: true },
         { frame: 36, right: true }
-      ]
+      ])
     }
     dom.tree({
       children: [{ id: 'label', style: { x: 16, y: 14, color: 'color.text', font: 'type.family.body' }, text: label }]
@@ -114,7 +114,7 @@ export default {
 function paint(st, frame, p) {
   const R = st.R
   const img = R.create(st.w, st.h, st.surface)
-  const keys = p.replayInput(st.input, frame)
+  const keys = st.sampleInput(frame)
   // 玩家位置由「帧号 + 输入脚本」直接算出（不累加）：乱序 seek 同帧同画面
   let x = 120 + frame * 4
   if (keys.left) x = 120 + (12 - (frame % 12)) * 4

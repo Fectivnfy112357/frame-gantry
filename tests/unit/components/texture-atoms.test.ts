@@ -278,3 +278,55 @@ test('UT dataviz.relation-graph：label 落到 SVG 文本叶（不是再开一�
   assert.equal(run('beta'), 'beta')
   assert.equal(run(''), 'relations', '缺省 label 写图名，不是空文本')
 })
+
+test('精灵镜头只在挂载准备输入，乱序跳帧仍写出同一像素', async () => {
+  const mod = await loadComponent('../../../components/shots/sprite-runner/src/index.ts')
+  withHostDocument(() => {
+    const { ctx, commits } = harness()
+    const el = {}
+    const clock = (frame: number) => ({
+      fps: 24,
+      localFrame: frame,
+      projectSeconds: frame / 24,
+      instanceStartFrame: 0,
+      validFrames: 48
+    })
+    let preparations = 0
+    const primitives = {
+      ...game,
+      replayInput: () => {
+        throw new Error('不得逐帧重放脚本')
+      },
+      prepareInputReplay: (keys: Parameters<typeof game.prepareInputReplay>[0]) => {
+        preparations++
+        return game.prepareInputReplay(keys)
+      }
+    }
+    mod.mount(el, { ...ctx, raster: RASTER, slots: {}, rect: null, clock: clock(0), primitives })
+    for (const f of [31.5, 11.9, 12, 3, 31.5]) mod.drawAt({ el, clock: clock(f), primitives })
+    assert.equal(preparations, 1)
+    assert.notDeepEqual(commits[2]!.data, commits[3]!.data, '输入在第 12 帧改变可见玩家画面')
+    assert.deepEqual(commits[1]!.data, commits[5]!.data)
+    const reference = harness()
+    const referenceEl = {}
+    const referencePrimitives = {
+      ...game,
+      prepareInputReplay: (keys: Parameters<typeof game.prepareInputReplay>[0]) => (f: number) =>
+        game.replayInput(keys, f)
+    }
+    mod.mount(referenceEl, {
+      ...reference.ctx,
+      raster: RASTER,
+      slots: {},
+      rect: null,
+      clock: clock(0),
+      primitives: referencePrimitives
+    })
+    for (const f of [31.5, 11.9, 12, 3, 31.5])
+      mod.drawAt({ el: referenceEl, clock: clock(f), primitives: referencePrimitives })
+    assert.deepEqual(
+      commits.map((frame) => frame.data),
+      reference.commits.map((frame) => frame.data)
+    )
+  })
+})

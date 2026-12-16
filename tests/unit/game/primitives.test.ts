@@ -8,7 +8,8 @@ import {
   simulateToFrame,
   aabbOverlaps,
   sweepAabb,
-  replayInput
+  replayInput,
+  prepareInputReplay
 } from '@framegantry/game'
 
 /**
@@ -146,4 +147,23 @@ test('同源帧的二维粒子不受求值顺序和批次大小影响，合法�
   assert.deepEqual(particlesAtPhase({ ...cfg, count: 2 }, clock, 2), sampled.slice(0, 2))
   assert.notDeepEqual(particlesAtPhase({ ...cfg, seed: 1 }, clock, 2), sampled)
   assert.deepEqual(particlesAtPhase(cfg, { ...clock, frames: 1 }, 0), particlesAt(cfg, 0))
+})
+
+test('预备输入独立读帧，保持乱序、同帧覆盖和旧边界语义', () => {
+  const script = [
+    { frame: 12, right: true },
+    { frame: -1, left: true },
+    { frame: 12, jump: true },
+    { frame: 3.5, right: true }
+  ]
+  for (const keys of [script, [], [{ frame: 2 }, { frame: NaN, left: true }, { frame: -Infinity, jump: true }]]) {
+    const read = prepareInputReplay(keys)
+    for (const frame of [12, 3.5, 3.499, -Infinity, Infinity, NaN, 12, -1])
+      assert.deepEqual(read(frame), replayInput(keys, frame))
+  }
+  const read = prepareInputReplay(script)
+  script[2]!.jump = false
+  script.reverse()
+  read(12).jump = false
+  assert.deepEqual(read(12), { left: false, right: false, jump: true })
 })
