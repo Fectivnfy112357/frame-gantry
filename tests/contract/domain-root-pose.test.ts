@@ -322,6 +322,22 @@ test('水平面相对速度在平移与旋转抵消后再检查可表示性', ()
   assert.throws(() => track(1.4e308), /E_TRAJECTORY_TIME: state is not representable/)
 })
 
+test('平移与旋转的有限大项抵消不能抹掉主体速度', () => {
+  const track = waterTrack(
+    'actor',
+    'hand',
+    'water',
+    [
+      { frame: -1, position: [-1, 1, 1] },
+      { frame: 1, position: [1, -1, 1] }
+    ],
+    0,
+    1,
+    { origin: [0, 0, 0], linearVelocity: [-1e308, 0, 0], angularVelocity: [0, 1e308, 0] }
+  )
+  assert.deepEqual(track.entries[0]?.relativeVelocity, [1, -1, 0])
+})
+
 test('水平面相对速度保留可表示的超宽力臂与次正规旋转贡献', () => {
   const make = (x0: number, x1: number, z: number, originZ: number, yawRate: number) =>
     waterTrack(

@@ -237,14 +237,11 @@ export function waterTrack(
       const translation = motion.linearVelocity[axis]
       const point = position[leverAxis]
       const origin = motion.origin[leverAxis]
-      const relativeLinear = subject - translation
-      if (rate === 0 || point === origin) return relativeLinear
-      const lever = point - origin
-      const rotation = rate * lever
-      const result = relativeLinear - rotation
-      if (Number.isFinite(result) && Math.abs(rotation) >= 2 ** -1022) return result
-      // Use the same binary64 units for both terms before subtracting,
-      // so a large lever or an intermediate overflow cannot hide cancellation.
+      if (rate === 0 || point === origin) return subject - translation
+      if (!Number.isFinite(subject) || !Number.isFinite(point))
+        throw new Error('E_TRAJECTORY_TIME: state is not representable')
+      // Round once after subtracting both surface contributions. Even when
+      // every intermediate is finite, a rounded sum can erase subject motion.
       const linearUnits = binary64Units(subject) - binary64Units(translation)
       const leverUnits = binary64Units(point) - binary64Units(origin)
       return roundBinary64Ratio((linearUnits << 1074n) - binary64Units(rate) * leverUnits, 1n << 2148n)
