@@ -553,7 +553,9 @@ async function renderSegmented(
         ? vehicleCheckpointIn(result.renderLog.text!, vehicleJob.nonce, seg.start, seg.end + 1, vehicle.instancePath)
         : undefined
     if (vehicleJob && !checkpoint)
-      throw new Error('E_DOMAIN_VEHICLE_CAPTURE: missing or invalid preparation receipt for ' + logPath)
+      process.emitWarning(logPath + ': vehicle preparation receipt unavailable; the next segment will bake cold', {
+        code: 'FG_VEHICLE_CHECKPOINT_UNAVAILABLE'
+      })
     logs.push(result.renderLog.text!)
     if (!layerSequenceState(dir, seg.frames).complete)
       throw new Error('E_SEGMENT_FRAME_COUNT: ' + dir + ' expected 1..' + seg.frames)
@@ -582,7 +584,7 @@ async function renderSegmented(
           progressObserved: result.progressObserved,
           layersDigest: layerEvidence(layerPlan?.layers ?? [], dir, logPath),
           layerPlanDigest: layerPlan?.binding.layerPlanDigest ?? null,
-          ...(vehicleJob ? { vehicleCaptureNonce: vehicleJob.nonce } : {}),
+          ...(vehicleJob && checkpoint ? { vehicleCaptureNonce: vehicleJob.nonce } : {}),
           frameDigest: digestOf(result.frames.frameFileSha256),
           start: seg.start,
           end: seg.end,
