@@ -167,7 +167,7 @@ function exposureDomComposer(
         path.arc(coords[0]!, coords[1]!, coords[2]!, 0, 2 * Math.PI)
       } else {
         // Computed SVG d, not the attribute: CSS can change the actual shape.
-        const d = /^path\("([MmZzLlHhVvCcSsQqTtAa0-9., +eE\-]+)"\)$/.exec(paint.getPropertyValue('d'))?.[1]
+        const d = /^path\("([MmZzLlHhVvCcSsQqTtAa0-9., +eE-]+)"\)$/.exec(paint.getPropertyValue('d'))?.[1]
         if (!d) refuse(leaf, 'SVG path data is not a directly readable path')
         path = new Path2D(d)
       }
