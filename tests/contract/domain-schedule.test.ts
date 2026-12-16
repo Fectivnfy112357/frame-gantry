@@ -704,3 +704,82 @@ test('输入回到旧版本时，不能复活旧批次的句柄或让迟到的�
     await scheduler.dispose()
   }
 })
+
+test('依赖回到原输入时，隔离迟到生产者并保护它仍借用的资源', async () => {
+  const scheduler = createDomainScheduler()
+  const source = { instancePath: 'shot', objectId: 'part', resultName: 'source' }
+  const consumer = { ...source, resultName: 'derived' }
+  const a = { id: 'old', released: false }
+  const b = { id: 'interim', released: false }
+  const fresh = { id: 'fresh', released: false }
+  const freed: unknown[] = []
+  let start!: () => void, unblock!: () => void
+  const started = new Promise<void>((resolve) => {
+    start = resolve
+  })
+  const waiting = new Promise<void>((resolve) => {
+    unblock = resolve
+  })
+  const node = (
+    identity: typeof source,
+    inputVersion: string,
+    dependencies: (typeof source)[],
+    prepare: (values: readonly unknown[]) => unknown | Promise<unknown>
+  ): ResolvedDomainNode => ({
+    identity,
+    inputVersion,
+    dependencies,
+    cache: inputContext,
+    control: [],
+    window: { fromSeconds: 0, toSeconds: 1 },
+    execution: {
+      level: 'L0',
+      prepare,
+      release: (value) => {
+        freed.push(value)
+        if (value === a || value === b || value === fresh) (value as typeof a).released = true
+      }
+    }
+  })
+  const sourceA = (value: typeof a) => node(source, 'A', [], () => value)
+  try {
+    const slow = scheduler.prepare([
+      sourceA(a),
+      node(consumer, 'stable', [source], async ([parent]) => {
+        start()
+        await waiting
+        assert.equal(a.released, false)
+        return { parent }
+      })
+    ])
+    const rejected = assert.rejects(slow, /E_DOMAIN_STALE/)
+    await started
+    await scheduler.prepare([node(source, 'B', [], () => b)])
+    await scheduler.releaseRetired()
+    // If the assertion was to fail, still allow the pending owner to settle.
+    const releasedWhileRunning = a.released
+    await scheduler.prepare([sourceA(fresh)])
+    unblock()
+    await rejected
+    assert.equal(releasedWhileRunning, false)
+    await scheduler.releaseRetired()
+    assert.equal(a.released, true)
+    assert.equal(freed.filter((value) => value === a).length, 1)
+    const current = await scheduler.prepare([
+      sourceA(fresh),
+      node(consumer, 'stable', [source], ([parent]) => ({ parent }))
+    ])
+    assert.equal((current.readPrepared(consumer) as { parent: unknown }).parent, fresh)
+    assert.equal(fresh.released, false)
+    await scheduler.prepare([node(source, 'B', [], () => ({ id: 'B2' }))])
+    const third = { id: 'third', released: false }
+    const again = await scheduler.prepare([
+      sourceA(third),
+      node(consumer, 'stable', [source], ([parent]) => ({ parent }))
+    ])
+    assert.equal((again.readPrepared(consumer) as { parent: unknown }).parent, third)
+  } finally {
+    unblock()
+    await scheduler.dispose()
+  }
+})

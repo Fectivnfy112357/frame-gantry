@@ -358,9 +358,10 @@ const domainIdentityKey = (identity: DomainResultIdentity) =>
 /** 准备结果按实例及完整输入版本复用；每次采样先求值，再锁定视图并绘制。 */
 export function createDomainScheduler(options: { now?: () => number } = {}) {
   const now = options.now ?? (() => performance.now())
+  type VersionStamp = { key: string; version: string; dependencies: readonly VersionStamp[] }
   const cache = new Map<
     string,
-    { version: string; value: unknown; release?: (value: unknown) => void | Promise<void> }
+    { stamp: VersionStamp; value: unknown; release?: (value: unknown) => void | Promise<void> }
   >()
   type Retirement = { value: unknown; release: (value: unknown) => void | Promise<void> }
   const retired: Retirement[] = []
@@ -377,27 +378,52 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
   let disposed = false
   // Version denotes reusable input content. A stamp denotes the lifetime of this selection:
   // selecting A again after B must not revive handles or writes from the first A.
-  type VersionStamp = { version: string }
   const currentStamps = new Map<string, VersionStamp>()
   const inFlight = new Map<string, { stamp: VersionStamp; promise: Promise<unknown> }>()
+  const borrows = new Map<object, number>()
+  function dependencyClosure(stamp: VersionStamp) {
+    const pending = [...stamp.dependencies]
+    const found = new Set<VersionStamp>()
+    while (pending.length) {
+      const item = pending.pop()!
+      if (found.has(item)) continue
+      found.add(item)
+      for (const dependency of item.dependencies) pending.push(dependency)
+    }
+    return found
+  }
+  function isCurrent(stamp: VersionStamp, dependencies = dependencyClosure(stamp)): boolean {
+    if (disposed || currentStamps.get(stamp.key) !== stamp) return false
+    for (const dependency of dependencies) if (currentStamps.get(dependency.key) !== dependency) return false
+    return true
+  }
   async function shared(
     key: string,
     stamp: VersionStamp,
     run: () => unknown | Promise<unknown>,
     release?: (value: unknown) => void | Promise<void>
   ): Promise<unknown> {
-    const { version } = stamp
+    const dependencies = dependencyClosure(stamp)
+    const valid = () => isCurrent(stamp, dependencies)
+    if (!valid()) throw new Error('E_DOMAIN_STALE: ' + key)
     const cached = cache.get(key)
-    if (cached?.version === version) return cached.value
+    if (cached?.stamp === stamp) return cached.value
     const running = inFlight.get(key)
     if (running?.stamp === stamp) return running.promise
+    const borrowed = new Set<object>()
+    for (const dep of dependencies) {
+      const entry = cache.get(dep.key)
+      if (entry?.stamp === dep && resource(entry.value)) borrowed.add(entry.value)
+    }
+    for (const value of borrowed) borrows.set(value, (borrows.get(value) ?? 0) + 1)
     const promise = Promise.resolve()
       .then(run)
       .then(async (value) => {
-        if (currentStamps.get(key) !== stamp) {
+        if (!valid()) {
           if (release) {
             const item = { value, release }
-            if (resource(value) && [...cache.values()].some((entry) => entry.value === value)) retired.push(item)
+            if (resource(value) && (borrows.has(value) || [...cache.values()].some((entry) => entry.value === value)))
+              retired.push(item)
             else await releaseOnce(item)
           }
           throw new Error('E_DOMAIN_STALE: ' + key)
@@ -406,8 +432,16 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
         const sameResource = previous && resource(value) && Object.is(previous.value, value)
         if (previous?.release && !sameResource) retired.push({ value: previous.value, release: previous.release })
         const disposer = sameResource ? (previous.release ?? release) : release
-        cache.set(key, { version, value, ...(disposer ? { release: disposer } : {}) })
+        cache.set(key, { stamp, value, ...(disposer ? { release: disposer } : {}) })
         return value
+      })
+      .finally(async () => {
+        for (const value of borrowed) {
+          const count = borrows.get(value)!
+          if (count === 1) borrows.delete(value)
+          else borrows.set(value, count - 1)
+        }
+        if (disposed && borrowed.size) await releaseRetired()
       })
     inFlight.set(key, { stamp, promise })
     try {
@@ -417,12 +451,22 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
     }
   }
   async function releaseRetired() {
+    // This is called after the host commits new bindings. Retire cached downstream
+    // results that still name older inputs, before releasing their upstream resources.
+    const obsolete = [...cache].filter(([, entry]) => !isCurrent(entry.stamp))
+    const depth = new Map<VersionStamp, number>()
+    for (const [, item] of obsolete) depth.set(item.stamp, dependencyClosure(item.stamp).size)
+    obsolete.sort(([, a], [, b]) => depth.get(a.stamp)! - depth.get(b.stamp)!)
+    for (const [key, item] of obsolete) {
+      cache.delete(key)
+      if (item.release) retired.push({ value: item.value, release: item.release })
+    }
     const pending = retired.splice(0).reverse()
     const live = new Set([...cache.values()].map((entry) => entry.value).filter(resource))
     const releasable: Retirement[] = []
     // 仍被其他结果引用的对象保留释放责任；最后一个只读借用者离开时也能回收。
     for (const item of pending) {
-      if (resource(item.value) && live.has(item.value)) retired.unshift(item)
+      if (resource(item.value) && (live.has(item.value) || borrows.has(item.value))) retired.unshift(item)
       else releasable.push(item)
     }
     // 先解除依赖者，再释放来源；直到宿主提交新绑定前不能释放旧结果。
@@ -442,8 +486,6 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
       if (disposed) return
       disposed = true
       currentStamps.clear()
-      for (const item of cache.values()) if (item.release) retired.push({ value: item.value, release: item.release })
-      cache.clear()
       await releaseRetired()
     },
     async prepare(nodes: readonly ResolvedDomainNode[]) {
@@ -506,6 +548,7 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
       const ordered: Array<{ node: ResolvedDomainNode; value: unknown; stamp: VersionStamp }> = []
       const resolved = new Map<string, unknown>()
       const versions = new Map<string, string>()
+      const stamps = new Map<string, VersionStamp>()
       const pending = new Map(nodes.map((node) => [domainIdentityKey(node.identity), node]))
       if (pending.size !== nodes.length) throw new Error('E_DOMAIN_DUPLICATE: duplicate result identity')
       while (pending.size) {
@@ -537,8 +580,14 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
             ])
           ])
           if (disposed) throw new Error('E_DOMAIN_STALE: scheduler disposed')
+          const dependencyStamps = node.dependencies.map((identity) => stamps.get(domainIdentityKey(identity))!)
+          if (dependencyStamps.some((stamp) => currentStamps.get(stamp.key) !== stamp))
+            throw new Error('E_DOMAIN_STALE: dependency selection changed before ' + key)
           const selected = currentStamps.get(key)
-          const stamp = selected?.version === version ? selected : { version }
+          const stamp =
+            selected?.version === version && dependencyStamps.every((dep, i) => selected.dependencies[i] === dep)
+              ? selected
+              : { key, version, dependencies: dependencyStamps }
           currentStamps.set(key, stamp)
           let value: unknown
           if (node.execution.level === 'L0') {
@@ -703,6 +752,7 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
               )
           }
           versions.set(key, version)
+          stamps.set(key, stamp)
           resolved.set(key, value)
           ordered.push({ node, value, stamp })
           pending.delete(key)
