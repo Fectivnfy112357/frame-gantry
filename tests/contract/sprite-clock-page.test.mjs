@@ -43,6 +43,24 @@ test('精灵与粒子使用同一局部帧源，精灵跨格不串色且倒序�
       })
       const page = await browser.newPage()
       await page.setViewport({ width: 320, height: 180 })
+      if (name === 'particle-storm') {
+        await page.evaluateOnNewDocument(() => {
+          let game
+          window.replayCalls = 0
+          Object.defineProperty(window, '__renderSdkGame', {
+            get: () => game,
+            set(source) {
+              game = {
+                ...source,
+                simulateToFrame(...args) {
+                  window.replayCalls++
+                  return source.simulateToFrame(...args)
+                }
+              }
+            }
+          })
+        })
+      }
       await page.goto(pathToFileURL(artifact.entry).href)
       const frames = []
       for (const n of [0, 2, 5, 6, 2]) {
@@ -62,6 +80,25 @@ test('精灵与粒子使用同一局部帧源，精灵跨格不串色且倒序�
         assert.deepEqual(pixel(moved, 150, 70), pixel(first, 150, 70))
         assert.notDeepEqual(pixel(moved, 140, 70), pixel(other, 152, 70))
         assert.deepEqual(pixel(moved, 140, 70), pixel(wrapped, 156, 70))
+      }
+      if (name === 'particle-storm') {
+        assert.equal(await page.evaluate(() => window.replayCalls), 0, 'painting must not replay from frame zero')
+        const fresh = await browser.newPage()
+        try {
+          await fresh.setViewport({ width: 320, height: 180 })
+          await fresh.goto(pathToFileURL(artifact.entry).href)
+          await fresh.evaluate(async () => {
+            await window.__ready
+            window.__timelines.game.time(12 / 24)
+          })
+          assert.deepEqual(decodePng(await fresh.screenshot()).data, other.data, 'cold seek preserves comet pixels')
+        } finally {
+          await fresh.close()
+        }
+        const pixel = (img, x, y) => Array.from(img.data.slice((y * img.width + x) * 4, (y * img.width + x) * 4 + 4))
+        // Frame 5 at the real component's nonzero start has x=175,y=92.
+        assert.deepEqual(pixel(other, 178, 94), pixel(first, 163, 92))
+        assert.notDeepEqual(pixel(other, 178, 94), pixel(first, 178, 94))
       }
       await page.close()
     }
