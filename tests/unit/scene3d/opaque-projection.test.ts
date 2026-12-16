@@ -1,0 +1,64 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import * as THREE from 'three'
+import { projectOpaqueAnchor } from '../../../packages/engine/scene3d/src/camera/opaque-projection.ts'
+
+function fixture(camera = new THREE.PerspectiveCamera(48, 1, 0.5, 20)) {
+  const scene = new THREE.Scene()
+  const panel = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial())
+  panel.position.z = 1
+  panel.name = 'panel'
+  panel.frustumCulled = false
+  scene.add(panel)
+  camera.position.z = 6
+  camera.lookAt(0, 0, 0)
+  camera.updateMatrixWorld()
+  const sample = () =>
+    projectOpaqueAnchor(
+      THREE,
+      camera,
+      scene,
+      [0, 0, 0],
+      { width: 480, height: 480 },
+      {
+        objectId: 'target',
+        resultName: 'screen',
+        viewId: 'shot',
+        seconds: 1
+      }
+    ).visibility
+  return { panel, sample }
+}
+
+test('限定遮挡沿当前机位的射线读取绘制几何和单双面语义', () => {
+  const { panel, sample } = fixture()
+  assert.deepEqual(sample(), { kind: 'occluded', by: ['panel'], evidence: 'ray' })
+  panel.position.x = 4
+  assert.deepEqual(sample(), { kind: 'visible' })
+  panel.position.x = 0
+  panel.position.z = 5.75
+  assert.deepEqual(sample(), { kind: 'visible' }, 'near-plane discarded fragments must not occlude')
+  panel.position.z = 1
+  panel.rotation.y = Math.PI
+  assert.deepEqual(sample(), { kind: 'visible' })
+  panel.material.side = THREE.BackSide
+  assert.deepEqual(sample(), { kind: 'occluded', by: ['panel'], evidence: 'ray' })
+  panel.rotation.y = 0
+  panel.scale.x = -1
+  panel.material.side = THREE.FrontSide
+  assert.deepEqual(sample(), { kind: 'occluded', by: ['panel'], evidence: 'ray' })
+})
+
+test('不完整的遮挡证明不升级为可见或遮挡', () => {
+  const { panel, sample } = fixture()
+  const unknown = { kind: 'unknown', reason: 'no-occluder-set' }
+  panel.frustumCulled = true
+  assert.deepEqual(sample(), unknown)
+  panel.frustumCulled = false
+  panel.position.x = 4
+  panel.material.transparent = true
+  assert.deepEqual(sample(), unknown)
+  panel.material.transparent = false
+  panel.geometry.setDrawRange(0, 3)
+  assert.deepEqual(sample(), unknown)
+})

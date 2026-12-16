@@ -12,6 +12,7 @@ import { createSceneDoc } from './scene-doc.ts'
 import * as bindings from './bindings.ts'
 import { validateGameSpec } from './game-doc.ts'
 import { bindDomain, domains } from './domains.ts'
+import { projectOpaqueAnchor } from './camera/opaque-projection.ts'
 
 /**
  * scene3d 的 vendor 入口：宿主以 <script src="./vendor/scene3d.min.js"> 注入，
@@ -50,7 +51,8 @@ export function install(
   function makeApi(
     resolveToken?: (token: string) => string | number | null,
     graphics?: ReflectionHooks,
-    readView?: () => unknown
+    readView?: () => unknown,
+    readScene?: () => unknown
   ) {
     const modelApi = createModelDoc({ THREE, resolveToken, toolNames: options.toolNames, csg: csg as any })
     const sceneApi = createSceneDoc({ THREE, graphics, resolveToken, buildModel: modelApi.build })
@@ -81,6 +83,12 @@ export function install(
       ) => beamPose(THREE, from, to, section, reference),
       routeSamples,
       dropletAt,
+      // Call from a published result reader: the host has locked the producer's current view.
+      projectOpaqueAnchor: (
+        point: Parameters<typeof projectOpaqueAnchor>[3],
+        viewport: Parameters<typeof projectOpaqueAnchor>[4],
+        identity: Parameters<typeof projectOpaqueAnchor>[5]
+      ) => projectOpaqueAnchor(THREE, readView?.(), readScene?.(), point, viewport, identity),
       waterTrack,
       build: modelApi.build,
       validate: modelApi.validate,
@@ -108,7 +116,11 @@ export function install(
    */
   const bindFor = (
     theme: Record<string, string> | undefined,
-    hooks?: { onDegraded?: (rec: unknown) => void; readView?: () => unknown } & Partial<ReflectionHooks>
+    hooks?: {
+      onDegraded?: (rec: unknown) => void
+      readView?: () => unknown
+      readScene?: () => unknown
+    } & Partial<ReflectionHooks>
   ) => {
     const api = makeApi(
       (t: string) =>
@@ -116,7 +128,8 @@ export function install(
       hooks?.shader && hooks?.planarReflection
         ? { shader: hooks.shader, planarReflection: hooks.planarReflection }
         : undefined,
-      hooks?.readView
+      hooks?.readView,
+      hooks?.readScene
     )
     if (!hooks || typeof hooks.onDegraded !== 'function') return api
     const note = hooks.onDegraded
