@@ -3,9 +3,9 @@ import { ColorError, decodeSrgbV1, encodeSrgbV1 } from './color/v1.ts'
 /**
  * The screenshot backend cannot recover individual colors from a flattened
  * translucent pixel. On a materialized exposure sample, qualify a small paint
- * subset before letting Chromium capture it. Only source-over solid, aligned
- * DOM rectangles have sufficient paint information here; other renderers and
- * effects stay available to the normal non-exposure page.
+ * subset before letting Chromium capture it. Solid DOM rectangles and bounded
+ * SVG fill masks have sufficient paint information; other renderers and effects
+ * stay available to the normal non-exposure page.
  */
 function exposureDomComposer(
   width: number,
@@ -14,8 +14,10 @@ function exposureDomComposer(
   encode: (linear: number) => number
 ) {
   type Rect = { x0: number; y0: number; x1: number; y1: number }
-  type Paint = Rect & { rgb: number[]; a: number }
+  type Mask = { path: Path2D; originX: number; originY: number; rule: CanvasFillRule }
+  type Paint = Rect & { rgb: number[]; a: number; mask?: Mask }
   let canvas: HTMLCanvasElement | null = null
+  let maskContext: CanvasRenderingContext2D | null = null
   const code = 'E_EXPOSURE_LINEAR_COMPOSITION'
   const stage = document.getElementById('__stage')!
   const root = document.getElementById('__root')!
@@ -77,11 +79,9 @@ function exposureDomComposer(
       if (node.nodeType === 3 && node.textContent?.trim()) refuse(element, 'text paint requires a linear compositor')
     return Array.from(element.children)
   }
-  function color(element: Element, style: CSSStyleDeclaration) {
-    const match = /^rgba?\((\d+(?:\.\d+)?), (\d+(?:\.\d+)?), (\d+(?:\.\d+)?)(?:, (\d+(?:\.\d+)?))?\)$/.exec(
-      style.backgroundColor
-    )
-    if (!match) refuse(element, 'unsupported background color space')
+  function color(element: Element, style: CSSStyleDeclaration, paint = style.backgroundColor) {
+    const match = /^rgba?\((\d+(?:\.\d+)?), (\d+(?:\.\d+)?), (\d+(?:\.\d+)?)(?:, (\d+(?:\.\d+)?))?\)$/.exec(paint)
+    if (!match) refuse(element, 'unsupported paint color space')
     const rgb = match.slice(1, 4).map((x) => Number(x))
     const a = match[4] === undefined ? 1 : Number(match[4])
     if (rgb.some((c) => c < 0 || c > 255) || a < 0 || a > 1) refuse(element, 'background color range')
@@ -92,15 +92,19 @@ function exposureDomComposer(
     if (![left, top, right, bottom].every(Number.isInteger)) refuse(element, 'non-pixel-aligned rectangle')
     return { x0: Math.max(0, left), y0: Math.max(0, top), x1: Math.min(width, right), y1: Math.min(height, bottom) }
   }
+  function clipped(rect: Rect, clip?: Rect): Rect {
+    return {
+      x0: Math.max(rect.x0, clip?.x0 ?? 0),
+      y0: Math.max(rect.y0, clip?.y0 ?? 0),
+      x1: Math.min(rect.x1, clip?.x1 ?? width),
+      y1: Math.min(rect.y1, clip?.y1 ?? height)
+    }
+  }
   function addPaint(paints: Paint[], element: Element, css: CSSStyleDeclaration, opacity = 1, clip?: Rect) {
     const { rgb, a } = color(element, css)
     if (a === 0 || opacity === 0 || css.visibility === 'hidden') return
-    const rect = bounds(element)
-    const x0 = Math.max(rect.x0, clip?.x0 ?? 0),
-      y0 = Math.max(rect.y0, clip?.y0 ?? 0),
-      x1 = Math.min(rect.x1, clip?.x1 ?? width),
-      y1 = Math.min(rect.y1, clip?.y1 ?? height)
-    if (x0 < x1 && y0 < y1) paints.push({ x0, y0, x1, y1, rgb, a: a * opacity })
+    const rect = clipped(bounds(element), clip)
+    if (rect.x0 < rect.x1 && rect.y0 < rect.y1) paints.push({ ...rect, rgb, a: a * opacity })
   }
   function wrapper(element: Element, css: CSSStyleDeclaration) {
     check(element, css)
@@ -117,6 +121,90 @@ function exposureDomComposer(
       })
     )
   }
+  function svgPaint(paints: Paint[], svg: SVGSVGElement, style: CSSStyleDeclaration, clip?: Rect) {
+    wrapper(svg, style)
+    if (style.position !== 'absolute' || style.zIndex !== 'auto' || style.overflow !== 'hidden')
+      refuse(svg, 'SVG requires an absolute, non-stacking, clipped viewport')
+    const { left, top, width: vw, height: vh } = svg.getBoundingClientRect()
+    const viewport = clipped(bounds(svg), clip)
+    if (!vw || !vh) return
+    const viewBox = svg.viewBox.baseVal
+    if (
+      svg.hasAttribute('viewBox') &&
+      (viewBox.x !== 0 || viewBox.y !== 0 || viewBox.width !== vw || viewBox.height !== vh)
+    )
+      refuse(svg, 'SVG viewBox must match the pixel-aligned viewport without rescaling')
+    addPaint(paints, svg, style, 1, clip)
+    for (const leaf of simpleChildren(svg)) {
+      const paint = getComputedStyle(leaf)
+      if (paint.display === 'none') continue
+      if (
+        leaf.namespaceURI !== 'http://www.w3.org/2000/svg' ||
+        !['path', 'circle'].includes(leaf.localName) ||
+        simpleChildren(leaf).length
+      )
+        refuse(leaf, 'only direct SVG circle and path fills have verifiable coverage')
+      check(leaf, paint)
+      if (paint.visibility === 'hidden') continue
+      if (paint.visibility !== 'visible' || paint.shapeRendering !== 'auto')
+        refuse(leaf, 'SVG visibility or coverage algorithm')
+      if (paint.stroke !== 'none' || [paint.markerStart, paint.markerMid, paint.markerEnd].some((m) => m !== 'none'))
+        refuse(leaf, 'SVG stroke or marker has no linear-composition proof')
+      if (paint.fill === 'none') continue
+      const { rgb, a } = color(leaf, paint, paint.fill)
+      const alpha = a * Number(paint.fillOpacity) * Number(paint.opacity)
+      if (alpha === 0) continue
+      const shape = leaf as SVGGeometryElement
+      let path: Path2D
+      if (leaf.localName === 'circle') {
+        const coords = ['cx', 'cy', 'r'].map((key) => {
+          const value = paint.getPropertyValue(key)
+          if (!/^-?\d+(?:\.\d+)?px$/.test(value)) refuse(leaf, 'SVG circle uses non-pixel ' + key)
+          return Number.parseFloat(value)
+        })
+        if (coords[2]! <= 0) continue
+        path = new Path2D()
+        path.arc(coords[0]!, coords[1]!, coords[2]!, 0, 2 * Math.PI)
+      } else {
+        // Computed SVG d, not the attribute: CSS can change the actual shape.
+        const d = /^path\("([MmZzLlHhVvCcSsQqTtAa0-9., +eE\-]+)"\)$/.exec(paint.getPropertyValue('d'))?.[1]
+        if (!d) refuse(leaf, 'SVG path data is not a directly readable path')
+        path = new Path2D(d)
+      }
+      const { x, y, width: w, height: h } = shape.getBBox()
+      if (![x, y, w, h].every(Number.isFinite)) refuse(leaf, 'SVG paint bounds are not finite')
+      const rect = clipped(
+        {
+          x0: Math.floor(left + x),
+          y0: Math.floor(top + y),
+          x1: Math.ceil(left + x + w),
+          y1: Math.ceil(top + y + h)
+        },
+        viewport
+      )
+      if (rect.x0 >= rect.x1 || rect.y0 >= rect.y1) continue
+      if (paint.fillRule !== 'nonzero' && paint.fillRule !== 'evenodd') refuse(leaf, 'SVG fill rule')
+      paints.push({ ...rect, rgb, a: alpha, mask: { path, originX: left, originY: top, rule: paint.fillRule } })
+    }
+  }
+  function coverageRow(p: Paint, y: number) {
+    if (!p.mask) return null
+    if (!maskContext) {
+      const mask = document.createElement('canvas')
+      mask.width = width
+      mask.height = 1
+      maskContext = mask.getContext('2d', { willReadFrequently: true })
+      if (!maskContext) refuse(stage, 'SVG coverage canvas is unavailable')
+      maskContext.fillStyle = 'white'
+    }
+    // The browser supplies geometric coverage only. Reuse one CPU-backed
+    // scanline across all shapes, rather than retaining a bitmap per layer.
+    maskContext.setTransform(1, 0, 0, 1, 0, 0)
+    maskContext.clearRect(p.x0, 0, p.x1 - p.x0, 1)
+    maskContext.setTransform(1, 0, 0, 1, p.mask.originX, p.mask.originY - y)
+    maskContext.fill(p.mask.path, p.mask.rule)
+    return maskContext.getImageData(p.x0, 0, p.x1 - p.x0, 1).data
+  }
   const isInstance = (element: Element) => element.tagName === 'DIV' && /^__inst_\d+$/.test(element.id)
   function paintLayer(paints: Paint[], element: Element, css: CSSStyleDeclaration, clip?: Rect) {
     if (css.display === 'none') return
@@ -129,8 +217,11 @@ function exposureDomComposer(
     for (const leaf of children) {
       const style = getComputedStyle(leaf)
       if (style.display === 'none') continue
-      // No arbitrary CSS/DOM, antialiased paths, glyphs, or partially covered
-      // GPU canvases may reach the opaque browser-composition shortcut.
+      if (leaf.namespaceURI === 'http://www.w3.org/2000/svg' && leaf.localName === 'svg') {
+        svgPaint(paints, leaf as SVGSVGElement, style, clip)
+        continue
+      }
+      // Unqualified effects, glyphs and GPU canvases may not reach the opaque shortcut.
       if (
         leaf.tagName !== 'DIV' ||
         simpleChildren(leaf).length ||
@@ -209,7 +300,7 @@ function exposureDomComposer(
       addPaint(paints, element, style)
       paintLayer(paints, instance, instanceStyle, clip)
     }
-    if (!paints.some((paint) => paint.a < 1)) {
+    if (!paints.some((paint) => paint.a < 1 || paint.mask)) {
       if (canvas) canvas.style.setProperty('display', 'none', 'important')
       return
     }
@@ -236,12 +327,14 @@ function exposureDomComposer(
       row.fill(0)
       for (const p of prepared) {
         if (y < p.y0 || y >= p.y1) continue
-        const remain = 1 - p.a
+        const coverage = coverageRow(p, y)
         for (let x = p.x0; x < p.x1; x++) {
+          const area = coverage ? coverage[(x - p.x0) * 4 + 3]! / 255 : 1
+          const remain = 1 - area * p.a
           const i = x * 3
-          row[i] = p.rgb[0]! + remain * row[i]!
-          row[i + 1] = p.rgb[1]! + remain * row[i + 1]!
-          row[i + 2] = p.rgb[2]! + remain * row[i + 2]!
+          row[i] = area * p.rgb[0]! + remain * row[i]!
+          row[i + 1] = area * p.rgb[1]! + remain * row[i + 1]!
+          row[i + 2] = area * p.rgb[2]! + remain * row[i + 2]!
         }
       }
       for (let x = 0; x < width; x++) {

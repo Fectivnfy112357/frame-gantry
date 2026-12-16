@@ -34,6 +34,15 @@ async function renderScene(mode = 'opaque', exposure = true) {
             : ''
         }
         ${mode === 'unknown' ? `dom.text({ id: 'glyph', text: 'anti-alias', x: 1, y: 5, w: 60, h: 40, color: 'color.text' })` : ''}
+        ${
+          mode === 'svg' || mode === 'svg-stroke'
+            ? `dom.tree({tag:'svg',style:{x:0,y:0,w:96,h:64},attrs:{viewBox:'0 0 96 64'},children:[
+          {tag:'path',attrs:{d:'M8.5 8H24V24H8.5Z M12 12H16V16H12Z',fill:'color.surface',fillRule:'evenodd'},style:{opacity:.5}},
+          {tag:'circle',attrs:{cx:30,cy:16,r:4,fill:'color.surface'${mode === 'svg-stroke' ? ",stroke:'color.text',strokeWidth:1" : ''}},style:{opacity:.5}},
+          {tag:'path',id:'shift',attrs:{d:'M70 8H75V24H70Z',fill:'color.danger'},style:{opacity:.5}}
+        ]})`
+            : ''
+        }
         ${mode === 'scrollbar' ? `dom.box({ id: 'scroll', x: 5, y: 8, w: 40, h: 32, background: 'color.surface', overflow: 'scroll' })` : ''}
       },
       drawAt(ctx) {
@@ -41,6 +50,7 @@ async function renderScene(mode = 'opaque', exposure = true) {
         ctx.fill(${mode === 'opaque' ? "early ? 'color.text' : 'color.surface'" : "'color.text'"})
         ctx.dom.get('late').set({ background: early ? 'color.surface' : 'color.text' })
         ctx.dom.get('screen').set({ opacity: ${mode === 'opaque' ? 'early ? 1 : 0' : '0.5'} })
+        ${mode === 'svg' ? `ctx.dom.get('shift').set({attrs:{d:early?'M70 8H75V24H70Z':'M80 8H85V24H80Z'}})` : ''}
       }
     }`
   )
@@ -170,4 +180,28 @@ test('曝光拒绝不能按矩形解释的内容裁剪和宿主祖先裁剪', { 
       mode
     )
   }
+})
+
+test('曝光以浏览器的 SVG 覆盖遮罩逐样本合成，保留孔洞、圆形和分数像素', { timeout: 60000 }, async () => {
+  const pixels = await renderScene('svg')
+  assert.deepEqual(pixels(6, 9), [255, 255, 255, 255], 'outside the SVG path')
+  assert.deepEqual(pixels(9, 9), [188, 188, 188, 255], 'inside the half-opacity path')
+  // Canvas exposes a UNORM8 mask; half coverage is code 128, not exact 0.5.
+  const edgeLinear = 1 - 0.5 * (128 / 255)
+  const edgeCode = Math.round(255 * (1.055 * edgeLinear ** (1 / 2.4) - 0.055))
+  assert.deepEqual(pixels(8, 9), [edgeCode, edgeCode, edgeCode, 255], 'half geometric coverage times half opacity')
+  assert.deepEqual(pixels(13, 13), [255, 255, 255, 255], 'the even-odd hole does not paint')
+  assert.deepEqual(pixels(30, 16), [188, 188, 188, 255], 'circle uses its own real coverage mask')
+  assert.deepEqual(pixels(72, 16), [225, 188, 188, 255], 'previous local geometry paints only the early exposure')
+  assert.deepEqual(pixels(82, 16), [188, 137, 137, 255], 'updated local geometry paints only the late exposure')
+})
+
+test('SVG 描边没有覆盖证明时拒绝曝光；普通截图继续绘制 SVG', { timeout: 60000 }, async () => {
+  await assert.rejects(
+    renderScene('svg-stroke'),
+    (e) => e.code === 'E_EXPOSURE_LINEAR_COMPOSITION' && /stroke/.test(e.cause.message)
+  )
+  const ordinary = await renderScene('svg', false)
+  assert.deepEqual(ordinary(9, 9), [127, 127, 127, 255])
+  assert.deepEqual(ordinary(13, 13), [255, 255, 255, 255])
 })
