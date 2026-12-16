@@ -695,6 +695,81 @@ export function attachRenderFacts(artifact: BuildArtifact, plan: RenderPlan, out
   )
 }
 
+/** Sample absolute times from the sealed page; a capture directory never sets the shutter window. */
+async function renderExposureWindow(
+  artifact: BuildArtifact,
+  plan: RenderPlan,
+  opts: CaptureTask,
+  exposure: NonNullable<SegmentRenderOptions['exposure']>,
+  exposurePage: string,
+  base: string,
+  window: Pick<SegmentPlanEntry, 'start' | 'frames'>
+): Promise<ExposureSequenceResult> {
+  const renderSample = async (time: number, outPath: string, displayReference = false) => {
+    // 每次采样建自己的临时目录，跑完只删它（不按固定名字删别人的产物）。
+    const dir = mkdtempSync(join(opts.outDir, 'exposure-sample-'))
+    const sampleFile = join(dirname(exposurePage), basename(dir) + '.html')
+    let owned = false
+    try {
+      const html = readExposurePage(artifact, time, displayReference)
+      if (!html) throw new Error('E_EXPOSURE_PAGE_UNBOUND')
+      writeFileSync(sampleFile, html, { flag: 'wx' })
+      owned = true
+      const sampleArgv = buildHyperframesArgv({
+        compositionFile: sampleFile,
+        outDir: dir,
+        fps: plan.fps,
+        compositionWidth: plan.compositionWidth,
+        compositionHeight: plan.compositionHeight,
+        workers: opts.workers,
+        envDrift: opts.envDrift,
+        range: { startFrame: 0, endFrame: 0 }
+      })
+      // 每次采样自己的日志（不复用固定名字：并发/重试时两份日志会互相覆盖，事后无法归因），
+      // 失败也走 finally 清掉这次采样的目录，成功才交给累加。
+      const logPath = join(base, basename(dir) + '.log')
+      assertCaptureArgv(artifact, sampleArgv, [sampleFile])
+      const captured = await capturePass(
+        artifact,
+        plan,
+        displayReference ? { ...opts, captureBackend: 'alpha' } : opts,
+        {
+          argv: sampleArgv,
+          framesDir: dir,
+          logPath,
+          startFrame: 0,
+          endFrame: 0
+        }
+      )
+      if (captured.killed !== null || captured.exitCode !== 0 || captured.frames.count !== 1)
+        throw new Error('E_EXPOSURE_CAPTURE: ' + logPath)
+      copyFileSync(join(dir, 'frame_000001.png'), outPath)
+    } finally {
+      if (owned) rmSync(sampleFile, { force: true })
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }
+  return captureExposureFrameSequence({
+    fps: plan.fps,
+    width: plan.compositionWidth,
+    height: plan.compositionHeight,
+    frames: window.frames,
+    firstFrame: window.start,
+    shutter: exposure.shutter,
+    shot: exposure.shot,
+    hardCuts: plan.cuts.filter((c) => c.kind === 'hard').map((c) => c.frame),
+    samples: exposure.samples,
+    authorized: exposure.authorized,
+    outDir: base,
+    renderSample,
+    ...(hasDisplayReferencePage(artifact)
+      ? {
+          renderDisplayReference: (frame, path) => renderSample(frame, path, true)
+        }
+      : {})
+  })
+}
+
 async function renderArtifactInner(
   artifact: BuildArtifact,
   plan: RenderPlan,
@@ -778,71 +853,15 @@ async function renderArtifactInner(
     throw new Error('E_EXPOSURE_PAGE_UNBOUND: artifact carries no subframe page; recompile with subframe enabled')
   let exposureOutcome: ExposureSequenceResult | null = null
   if (opts.exposure && exposurePage && first.killed === null && first.exitCode === 0) {
-    const base = mkdtempSync(join(opts.outDir, 'exposure-'))
-    const renderSample = async (time: number, outPath: string, displayReference = false) => {
-      // 每次采样建自己的临时目录，跑完只删它（不按固定名字删别人的产物）。
-      const dir = mkdtempSync(join(opts.outDir, 'exposure-sample-'))
-      const sampleFile = join(dirname(exposurePage), basename(dir) + '.html')
-      let owned = false
-      try {
-        const html = readExposurePage(artifact, time, displayReference)
-        if (!html) throw new Error('E_EXPOSURE_PAGE_UNBOUND')
-        writeFileSync(sampleFile, html, { flag: 'wx' })
-        owned = true
-        const sampleArgv = buildHyperframesArgv({
-          compositionFile: sampleFile,
-          outDir: dir,
-          fps: plan.fps,
-          compositionWidth: plan.compositionWidth,
-          compositionHeight: plan.compositionHeight,
-          workers: opts.workers,
-          envDrift: opts.envDrift,
-          range: { startFrame: 0, endFrame: 0 }
-        })
-        // 每次采样自己的日志（不复用固定名字：并发/重试时两份日志会互相覆盖，事后无法归因），
-        // 失败也走 finally 清掉这次采样的目录，成功才交给累加。
-        const logPath = join(base, basename(dir) + '.log')
-        assertCaptureArgv(artifact, sampleArgv, [sampleFile])
-        const captured = await capturePass(
-          artifact,
-          plan,
-          displayReference ? { ...opts, captureBackend: 'alpha' } : opts,
-          {
-            argv: sampleArgv,
-            framesDir: dir,
-            logPath,
-            startFrame: 0,
-            endFrame: 0
-          }
-        )
-        if (captured.killed !== null || captured.exitCode !== 0 || captured.frames.count !== 1)
-          throw new Error('E_EXPOSURE_CAPTURE: ' + logPath)
-        copyFileSync(join(dir, 'frame_000001.png'), outPath)
-      } finally {
-        if (owned) rmSync(sampleFile, { force: true })
-        rmSync(dir, { recursive: true, force: true })
-      }
-    }
-    const result = await captureExposureFrameSequence({
-      fps: plan.fps,
-      width: plan.compositionWidth,
-      height: plan.compositionHeight,
-      frames: Math.max(0, singleEnd - singleStart + 1),
-      firstFrame: singleStart,
-      shutter: opts.exposure.shutter,
-      shot: opts.exposure.shot,
-      hardCuts: plan.cuts.filter((c) => c.kind === 'hard').map((c) => c.frame),
-      samples: opts.exposure.samples,
-      authorized: opts.exposure.authorized,
-      outDir: base,
-      renderSample,
-      ...(hasDisplayReferencePage(artifact)
-        ? {
-            renderDisplayReference: (frame, path) => renderSample(frame, path, true)
-          }
-        : {})
-    })
-    exposureOutcome = result
+    exposureOutcome = await renderExposureWindow(
+      artifact,
+      plan,
+      opts,
+      opts.exposure,
+      exposurePage,
+      mkdtempSync(join(opts.outDir, 'exposure-')),
+      { start: singleStart, frames: Math.max(0, singleEnd - singleStart + 1) }
+    )
   }
   const firstSegmentHash = exposureOutcome
     ? sha256Hex(readFileSync(join(exposureOutcome.dir, 'frame_' + pad(1) + '.png')))
