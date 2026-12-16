@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import test from 'node:test'
 import { buildHyperframesArgv, compileAssembly, loadTheme, renderArtifact } from '@framegantry/sdk'
@@ -18,16 +18,24 @@ async function renderScene(mode = 'opaque', exposure = true) {
   )
   manifest.id = 'hud.occlusion-samples'
   manifest.inputs = []
-  manifest.themeTokens.consumes = ['color.surface', 'color.text', 'color.accent', 'color.success', 'color.danger']
+  manifest.themeTokens.consumes = [
+    'color.surface',
+    'color.text',
+    'color.accent',
+    'color.success',
+    'color.danger',
+    'color.muted'
+  ]
   manifest.acceptance.colorDeviation.sampleRegions = []
   writeFileSync(join(componentDir, 'manifest.json'), JSON.stringify(manifest))
-  const glyphMode = mode.startsWith('glyph')
+  const gpuMode = mode.startsWith('gpu-')
+  const glyphMode = mode.startsWith('glyph') || mode === 'gpu-mixed'
   const font = glyphMode ? readFileSync('tests/fixtures/fonts/typography-regular.ttf') : null
   writeFileSync(
     join(componentDir, 'src/index.ts'),
     `export default {
       mount(el, { dom, authoring }) {
-        dom.box({ id: 'screen', x: 32, y: 0, w: 32, h: 64, background: 'color.surface' })
+        dom.box({ id: 'screen', x: 32, y: 0, w: 32, h: 64, background: '${gpuMode ? 'color.muted' : 'color.surface'}' })
         dom.box({ id: 'late', x: 64, y: 0, w: 32, h: 64, background: 'color.text' })
         ${
           mode === 'ordered'
@@ -74,10 +82,26 @@ async function renderScene(mode = 'opaque', exposure = true) {
       }
     }`
   )
-  const themeId = 'dark-grid'
+  if (mode === 'gpu-blend') {
+    const orbit = join(toolchainRoot, 'components/shots/orbit')
+    const blend = join(project, 'components/shots/exposure-blend')
+    mkdirSync(join(blend, 'src'), { recursive: true })
+    const model = JSON.parse(readFileSync(join(orbit, 'manifest.json'), 'utf8'))
+    model.id = 'shot.exposure-blend'
+    writeFileSync(join(blend, 'manifest.json'), JSON.stringify(model))
+    const source = readFileSync(join(orbit, 'src/index.ts'), 'utf8')
+    const needle = 'body.castShadow = true'
+    assert.ok(source.includes(needle))
+    writeFileSync(
+      join(blend, 'src/index.ts'),
+      source.replace(needle, 'body.material.transparent=true; body.material.opacity=.5; ' + needle)
+    )
+  }
+  const themeId = gpuMode ? 'light-editorial' : 'dark-grid'
   const theme = loadTheme(root, themeId, toolchainRoot)
   assert.ok(theme)
-  theme.semantic['color.surface'] = '#000000'
+  theme.semantic['color.surface'] = gpuMode ? '#ffffff' : '#000000'
+  theme.semantic['color.muted'] = '#000000'
   theme.semantic['color.text'] = '#ffffff'
   theme.semantic['color.danger'] = glyphMode ? '#00000080' : '#ff0000'
   theme.semantic['color.success'] = '#00ff00'
@@ -95,17 +119,41 @@ async function renderScene(mode = 'opaque', exposure = true) {
   if (mode === 'svg-css-alpha') theme.semantic['color.danger'] = 'rgba(0,0,0,0.5)'
   if (mode === 'glyph-css')
     theme.semantic['color.surface'] = '#000000;} #__inst_0 svg path {fill:rgba(0,0,0,0.5)} :root{--fixture:0'
+  if (mode === 'gpu-layout')
+    theme.semantic['color.muted'] = '#000000;} canvas[data-instance="gpu"]{transform:scale(.5)} :root{--fixture:0'
   const scene = {
     assemblyVersion: 'qpa/1.1.0',
     composition: { id: 'exposure-occlusion', width: 96, height: 64, durationFrames: 3, fps: 24, seed: 1 },
     theme: { base: themeId },
     components: [
-      {
-        path: 'shapes',
-        stage: 'dom',
-        component: { id: manifest.id, version: manifest.version },
-        ...(mode === 'ordered' ? { rect: { x: 0, y: 0, w: 67, h: 64 } } : {})
-      }
+      ...(gpuMode
+        ? [
+            {
+              path: 'gpu',
+              stage: 'three',
+              component: { id: mode === 'gpu-blend' ? 'shot.exposure-blend' : 'shot.orbit', version: '1.0.0' }
+            }
+          ]
+        : []),
+      ...(mode === 'gpu-multiple'
+        ? [
+            {
+              path: 'another-gpu',
+              stage: 'three',
+              component: { id: 'shot.orbit', version: '1.0.0' }
+            }
+          ]
+        : []),
+      ...(!gpuMode || mode === 'gpu-mixed'
+        ? [
+            {
+              path: 'shapes',
+              stage: 'dom',
+              component: { id: manifest.id, version: manifest.version },
+              ...(mode === 'ordered' ? { rect: { x: 0, y: 0, w: 67, h: 64 } } : {})
+            }
+          ]
+        : [])
     ]
   }
   const outDir = join(project, 'render')
@@ -140,6 +188,26 @@ async function renderScene(mode = 'opaque', exposure = true) {
   assert.equal(render.finalFrames.count, 1)
   if (exposure) assert.deepEqual(render.exposure?.plans[0]?.times, [0.75, 1.25])
   assert.equal(render.first.renderEnv.rasterBackend, 'chrome-gpu')
+  if (gpuMode && exposure) {
+    const logs = readdirSync(render.finalFrames.dir).filter(
+      (file) => file.startsWith('exposure-sample-') && file.endsWith('.log')
+    )
+    assert.equal(logs.length, 2)
+    const rows = logs.map((file) => {
+      const text = readFileSync(join(render.finalFrames.dir, file), 'utf8')
+      const records = [...text.matchAll(/__renderSdk:exposure-render (\{[^\n]+\})/g)].map((line) => JSON.parse(line[1]))
+      assert.ok(records.length)
+      assert.ok(
+        records.every((r) => r.instance === 'gpu' && r.draws === r.renders),
+        'each sample seek renders once, not twice'
+      )
+      return records[0].frame
+    })
+    assert.deepEqual(
+      rows.sort((a, b) => a - b),
+      [0.75, 1.25]
+    )
+  }
   const png = join(render.finalFrames.dir, 'frame_000001.png')
   const raw = spawnSync(
     'ffmpeg',
@@ -264,4 +332,38 @@ test('CSS 同名的半透明绘制仍不能覆写真字形的固有颜色而冒�
     renderScene('glyph-css'),
     (e) => e.code === 'E_EXPOSURE_LINEAR_COMPOSITION' && /engine-owned SVG fill is overridden/.test(e.cause.message)
   )
+})
+
+test('真实不透明 Three 样本可与界面矩形和字形按线性光合成', { timeout: 60000 }, async () => {
+  const base = await renderScene('gpu-only')
+  const mixed = await renderScene('gpu-mixed')
+  const ordinary = await renderScene('gpu-mixed', false)
+  const blendBlack = (bytes, alpha) =>
+    bytes
+      .slice(0, 3)
+      .map((value) => {
+        const n = value / 255
+        const linear = n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4
+        const v = linear * (1 - alpha)
+        return Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055))
+      })
+      .concat(255)
+  assert.deepEqual(mixed(8, 10), base(8, 10), 'glyph hole preserves the actual GPU color')
+  assert.deepEqual(mixed(2, 9), blendBlack(base(2, 9), 128 / 255), 'exact font ink over an opaque actual sample')
+  assert.deepEqual(mixed(48, 16), blendBlack(base(48, 16), 0.5), 'half-opacity UI over actual Three pixels')
+  assert.notDeepEqual(mixed(2, 9), ordinary(2, 9), 'the computed mixed pixel is not the normal nonlinear screenshot')
+})
+
+test('混合材质、未知 CSS 画布布局与多 GPU 画布明确拒绝曝光', { timeout: 60000 }, async () => {
+  for (const [mode, expected] of [
+    ['gpu-blend', /no current opaque Three receipt/],
+    ['gpu-layout', /unsupported transform/],
+    ['gpu-multiple', /only one qualified opaque Three canvas/]
+  ]) {
+    await assert.rejects(
+      renderScene(mode),
+      (e) => e.code === 'E_EXPOSURE_LINEAR_COMPOSITION' && expected.test(e.cause.message),
+      mode
+    )
+  }
 })

@@ -505,17 +505,36 @@ function bootstrap(
     '      } catch (err) { drawFailure(o,f,err); } }',
     ...(subframe
       ? [
-          '    if(verifyExposure) try { composeExposure(); } catch(err) { console.error("__renderSdk:draw-failed " + JSON.stringify({instance:err.instance || null,frame:f,code:err.code || null,message:String(err.message || err)})); throw err; }'
+          '    var receipt;',
+          '    function unsupportedExposure(reason) { return Object.assign(new Error("E_EXPOSURE_LINEAR_COMPOSITION: "+reason),{code:"E_EXPOSURE_LINEAR_COMPOSITION"}); }',
+          '    if(verifyExposure) { var graphics=paints.filter(function(o){return o.threeApi||o.pixiApi;}); if(graphics.length>1 || graphics[0] && graphics[0].pixiApi) drawFailure(graphics[0],f,unsupportedExposure("only one qualified opaque Three canvas is supported")); }'
         ]
       : []),
     '    for (var pi = 0; pi < paints.length; pi++) { var o = paints[pi];',
-    '      try { if (o.threeApi) o.threeApi.render(f - o.inst.s,f,FPS); if (o.pixiApi) o.pixiApi.render(f - o.inst.s); } catch (err) { drawFailure(o,f,err); }',
+    ...(subframe
+      ? [
+          '      try { if(o.threeApi && verifyExposure) { receipt=o.threeApi.renderOpaqueExposure(f-o.inst.s,f,FPS); if(!receipt || receipt.canvas!==o.threeApi.renderer.domElement) throw unsupportedExposure("no current opaque Three receipt"); } else { if(o.threeApi) o.threeApi.render(f-o.inst.s,f,FPS); if(o.pixiApi) o.pixiApi.render(f-o.inst.s); } } catch(err) { drawFailure(o,f,err); }'
+        ]
+      : [
+          '      try { if (o.threeApi) o.threeApi.render(f - o.inst.s,f,FPS); if (o.pixiApi) o.pixiApi.render(f - o.inst.s); } catch (err) { drawFailure(o,f,err); }'
+        ]),
     '      if (o.threeApi || o.pixiApi) {',
     '        o.renders = window.__renderSdk.renderCounts[o.inst.p] || 0;',
     // DET-007 的观测通道：按实例标记绝对帧号，draws 与 renders 按页面累计
-    '        console.info("__renderSdk:render-count " + JSON.stringify({ instance: o.inst.p, frame: f, draws: o.draws, renders: o.renders }));',
+    ...(subframe
+      ? [
+          '        console.info((verifyExposure?"__renderSdk:exposure-render ":"__renderSdk:render-count ") + JSON.stringify({ instance: o.inst.p, frame: f, draws: o.draws, renders: o.renders }));'
+        ]
+      : [
+          '        console.info("__renderSdk:render-count " + JSON.stringify({ instance: o.inst.p, frame: f, draws: o.draws, renders: o.renders }));'
+        ]),
     '      }',
     '    }',
+    ...(subframe
+      ? [
+          '    if(verifyExposure) try { composeExposure(receipt); } catch(err) { console.error("__renderSdk:draw-failed " + JSON.stringify({instance:err.instance || null,frame:f,code:err.code || null,message:String(err.message || err)})); throw err; }'
+        ]
+      : []),
     '  }',
     // mount 可以是异步：返回的 Promise 必须被收集，失败归因到组件，不吞掉
     '  var mounts = [];',

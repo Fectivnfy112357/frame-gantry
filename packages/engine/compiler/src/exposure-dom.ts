@@ -1,3 +1,4 @@
+import type { ThreeOpaqueExposureFrame } from './adapters/three-page.ts'
 import { ColorError, decodeSrgbV1, encodeSrgbV1 } from './color/v1.ts'
 
 /**
@@ -17,7 +18,8 @@ function exposureDomComposer(
 ) {
   type Rect = { x0: number; y0: number; x1: number; y1: number }
   type Mask = { path: Path2D; originX: number; originY: number; rule: CanvasFillRule }
-  type Paint = Rect & { rgb: number[]; a: number; mask?: Mask }
+  type GpuPaint = { receipt: ThreeOpaqueExposureFrame; left: number; top: number }
+  type Paint = Rect & { rgb: number[]; a: number; mask?: Mask; gpu?: GpuPaint }
   let canvas: HTMLCanvasElement | null = null
   let maskContext: CanvasRenderingContext2D | null = null
   const code = 'E_EXPOSURE_LINEAR_COMPOSITION'
@@ -265,8 +267,53 @@ function exposureDomComposer(
     maskContext.fill(p.mask.path, p.mask.rule)
     return maskContext.getImageData(p.x0, 0, p.x1 - p.x0, 1).data
   }
+  function threePaint(
+    paints: Paint[],
+    element: HTMLCanvasElement,
+    style: CSSStyleDeclaration,
+    receipt: ThreeOpaqueExposureFrame,
+    clip?: Rect
+  ) {
+    wrapper(element, style)
+    if (
+      style.display !== 'block' ||
+      style.position !== 'static' ||
+      style.zIndex !== 'auto' ||
+      style.overflow !== 'clip' ||
+      style.objectFit !== 'fill' ||
+      color(element, style).a !== 0
+    )
+      refuse(element, 'opaque Three receipt requires a neutral direct canvas')
+    const { left, top, width: vw, height: vh } = element.getBoundingClientRect()
+    if (vw !== receipt.width || vh !== receipt.height || element.width !== vw || element.height !== vh)
+      refuse(element, 'opaque Three receipt must map one-to-one to device pixels')
+    const rect = clipped(bounds(element), clip)
+    if (rect.x0 >= rect.x1 || rect.y0 >= rect.y1) refuse(element, 'opaque Three canvas has no exposed area')
+    paints.push({ ...rect, rgb: [], a: 1, gpu: { receipt, left, top } })
+  }
+  function readThree({ receipt }: GpuPaint): Uint8Array {
+    try {
+      // Mandatory: the adapter checks freshness, device/readback state and all alpha bytes.
+      const rgba = receipt.readRgba8()
+      if (!(rgba instanceof Uint8Array) || rgba.byteLength !== receipt.width * receipt.height * 4)
+        refuse(receipt.canvas, 'opaque Three readback has the wrong shape')
+      return rgba
+    } catch (error) {
+      const e = error as Error & { code?: string; instance?: string }
+      if (e.code === 'E_EXPOSURE_LAYER_ORDER')
+        refuse(receipt.canvas, e.message.replace(/^E_EXPOSURE_LAYER_ORDER: */, ''))
+      e.instance ??= identify(receipt.canvas) || receipt.canvas.tagName
+      throw error
+    }
+  }
   const isInstance = (element: Element) => element.tagName === 'DIV' && /^__inst_\d+$/.test(element.id)
-  function paintLayer(paints: Paint[], element: Element, css: CSSStyleDeclaration, clip?: Rect) {
+  function paintLayer(
+    paints: Paint[],
+    element: Element,
+    css: CSSStyleDeclaration,
+    clip?: Rect,
+    receipt?: ThreeOpaqueExposureFrame
+  ) {
     if (css.display === 'none') return
     if (css.visibility === 'hidden' && hiddenSubtree(element)) return
     const children = simpleChildren(element)
@@ -277,6 +324,12 @@ function exposureDomComposer(
     for (const leaf of children) {
       const style = getComputedStyle(leaf)
       if (style.display === 'none') continue
+      if (receipt && leaf === receipt.canvas) {
+        if (leaf.tagName !== 'CANVAS' || children[0] !== leaf)
+          refuse(leaf, 'opaque Three canvas is not the direct first paint of its instance')
+        threePaint(paints, leaf as HTMLCanvasElement, style, receipt, clip)
+        continue
+      }
       if (ownsVectorLayer?.(leaf)) {
         vectorLayerPaint(paints, leaf, style, clip)
         continue
@@ -301,7 +354,7 @@ function exposureDomComposer(
       addPaint(paints, leaf, style, Number(style.opacity), clip)
     }
   }
-  function compose() {
+  function compose(receipt?: ThreeOpaqueExposureFrame) {
     fillOverrides = undefined
     if (devicePixelRatio !== 1) refuse(stage, 'viewport pixel scale does not match the paint grid')
     const box = stage.getBoundingClientRect()
@@ -345,7 +398,7 @@ function exposureDomComposer(
     elements.sort((a, b) => a.z - b.z)
     for (const { element, style } of elements) {
       if (!element.classList.contains('__box')) {
-        paintLayer(paints, element, style)
+        paintLayer(paints, element, style, undefined, receipt)
         continue
       }
       if (style.display === 'none') continue
@@ -363,9 +416,11 @@ function exposureDomComposer(
       if (instanceStyle.zIndex !== 'auto') refuse(instance, 'unknown stacking inside layout wrapper')
       const clip = bounds(element)
       addPaint(paints, element, style)
-      paintLayer(paints, instance, instanceStyle, clip)
+      paintLayer(paints, instance, instanceStyle, clip, receipt)
     }
-    if (!paints.some((paint) => paint.a < 1 || paint.mask)) {
+    if (receipt && paints.filter((paint) => paint.gpu).length !== 1)
+      refuse(receipt.canvas, 'opaque Three receipt does not have an owned visible canvas')
+    if (!paints.some((paint) => paint.a < 1 || paint.mask || paint.gpu)) {
       if (canvas) canvas.style.setProperty('display', 'none', 'important')
       return
     }
@@ -387,11 +442,27 @@ function exposureDomComposer(
     if (!context) refuse(stage, 'opaque output canvas is unavailable')
     const row = new Float64Array(width * 3)
     const image = context.createImageData(width, 1)
-    const prepared = paints.map((p) => ({ ...p, rgb: p.rgb.map((value) => decode(value / 255) * p.a) }))
+    const prepared = paints.map((p) => ({
+      ...p,
+      rgb: p.rgb.map((value) => decode(value / 255) * p.a),
+      rgba: p.gpu ? readThree(p.gpu) : undefined
+    }))
+    const decodeByte = receipt ? Float64Array.from({ length: 256 }, (_, i) => decode(i / 255)) : undefined
     for (let y = 0; y < height; y++) {
       row.fill(0)
       for (const p of prepared) {
         if (y < p.y0 || y >= p.y1) continue
+        if (p.gpu && p.rgba) {
+          const offset = ((y - p.gpu.top) * p.gpu.receipt.width - p.gpu.left) * 4
+          for (let x = p.x0; x < p.x1; x++) {
+            const i = x * 3,
+              base = offset + x * 4
+            row[i] = decodeByte![p.rgba[base]!]!
+            row[i + 1] = decodeByte![p.rgba[base + 1]!]!
+            row[i + 2] = decodeByte![p.rgba[base + 2]!]!
+          }
+          continue
+        }
         const coverage = coverageRow(p, y)
         for (let x = p.x0; x < p.x1; x++) {
           const area = coverage ? coverage[(x - p.x0) * 4 + 3]! / 255 : 1
@@ -412,14 +483,14 @@ function exposureDomComposer(
     }
   }
 
-  return () => {
+  return (receipt?: ThreeOpaqueExposureFrame) => {
     // HyperFrames hides its composition root while loading; qualification is
     // for the visible capture, without changing the capture host's visibility.
     const previous = root.style.getPropertyValue('visibility')
     const priority = root.style.getPropertyPriority('visibility')
     root.style.setProperty('visibility', 'visible', 'important')
     try {
-      compose()
+      compose(receipt)
     } finally {
       if (previous) root.style.setProperty('visibility', previous, priority)
       else root.style.removeProperty('visibility')
