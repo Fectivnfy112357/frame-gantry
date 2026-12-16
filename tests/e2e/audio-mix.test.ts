@@ -50,6 +50,7 @@ test('E2E-MIX-01 解码成片验证双轨起止、响度处理和尾部时长', 
   assert.equal(result.audioError, null)
   assert.equal(result.audio?.source, 'decoded-final')
   assert.ok(Math.abs(result.probe.format.durationSec - 3) < 1 / 24)
+  assertMuxClock(outFile, 72, 3)
   const pcm = execFileSync('ffmpeg', [
     '-loglevel',
     'error',
@@ -147,5 +148,69 @@ test('轨道以统一采样时钟定位，48 kHz 和 44.1 kHz 脉冲没有毫秒
     assert.deepEqual([strongest(24060, 24200), strongest(36060, 36200)], [24120, 36120])
   } finally {
     rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+function assertMuxClock(file: string, frames: number, duration: number) {
+  const rows = JSON.parse(
+    execFileSync(
+      'ffprobe',
+      [
+        '-v',
+        'error',
+        '-show_entries',
+        'stream=codec_type,nb_frames,duration_ts,duration,time_base',
+        '-of',
+        'json',
+        file
+      ],
+      { encoding: 'utf8' }
+    )
+  ).streams
+  const video = rows.find(({ codec_type }: { codec_type: string }) => codec_type === 'video')
+  const audio = rows.find(({ codec_type }: { codec_type: string }) => codec_type === 'audio')
+  assert.equal(Number(video.nb_frames), frames)
+  assert.equal(Number(video.duration), duration)
+  assert.equal(audio.time_base, '1/48000')
+  assert.equal(audio.duration_ts, duration * 48000, 'mux audio ends on the video sample boundary')
+}
+
+test('成片音轨以视频帧数封尾，而非较短或较长的混音区间', async () => {
+  mkdirSync('out/e2e', { recursive: true })
+  const dir = mkdtempSync(resolve('out/e2e/mix-mux-clock-'))
+  const png = PNG.sync.write(new PNG({ width: 64, height: 36, fill: true }))
+  for (let i = 1; i <= 30; i++) writeFileSync(join(dir, 'frame_' + String(i).padStart(6, '0') + '.png'), png)
+  const src = join(dir, 'tone.wav')
+  execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=2:sample_rate=44100', src])
+  for (const mixDurationSeconds of [0.75, 1.75]) {
+    const outFile = join(dir, 'mix-' + mixDurationSeconds + '.mp4')
+    const result = await postprocess({
+      framesDir: dir,
+      fps: 24,
+      audio: src,
+      audioTracks: [{ src }],
+      mixDurationSeconds,
+      target: { lufs: null, truePeakDbtp: null },
+      outFile,
+      encodeSpec: {
+        codec: 'h264',
+        pix_fmt: 'yuv420p',
+        colorPrimaries: 'bt709',
+        colorTransfer: 'bt709',
+        colorMatrix: 'bt709',
+        streamLayout: 'video+audio'
+      }
+    })
+    assert.equal(result.audioError, null)
+    assertMuxClock(outFile, 30, 1.25)
+    const pcm = execFileSync('ffmpeg', ['-v', 'error', '-i', outFile, '-vn', '-ac', '1', '-f', 's16le', 'pipe:1'])
+    const peak = (from: number) => {
+      let max = 0
+      for (let i = from; i < from + 2048; i++) max = Math.max(max, Math.abs(pcm.readInt16LE(i * 2)))
+      return max
+    }
+    assert.ok(peak(24000) > 1000, 'the original tone is not silenced')
+    if (mixDurationSeconds < 1.25) assert.equal(peak(48000), 0, 'missing tail is filled with silence')
+    else assert.ok(peak(48000) > 1000, 'long mix audibly continues through the retained tail')
   }
 })

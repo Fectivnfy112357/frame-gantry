@@ -1,5 +1,5 @@
 import { OUTPUT_SAMPLE_RATE } from '@framegantry/schema'
-import { existsSync, writeFileSync, mkdirSync } from 'node:fs'
+import { existsSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { EncodeSpec } from '@framegantry/schema'
 import { mustRun } from './ffmpeg.ts'
@@ -57,21 +57,21 @@ export function encoderArgs(encodeSpec: EncodeSpec, fps: number): string[] {
 }
 
 /** 音轨参数的唯一构造点（与 encoderArgs 成对，concat 复用同一对）。 */
-export function audioArgs(encodeSpec: EncodeSpec, hasAudio: boolean): string[] {
-  // 以视频时长为准，短音轨补静音，避免 -shortest 截去画面尾帧。
-  if (hasAudio && encodeSpec.streamLayout === 'video+audio')
-    return ['-c:a', 'aac', '-ar', String(OUTPUT_SAMPLE_RATE), '-af', 'apad', '-shortest']
-  return ['-an']
+export function audioArgs(encodeSpec: EncodeSpec, hasAudio: boolean, endSample?: number): string[] {
+  if (!hasAudio || encodeSpec.streamLayout !== 'video+audio') return ['-an']
+  const aac = ['-c:a', 'aac', '-ar', String(OUTPUT_SAMPLE_RATE)]
+  if (endSample === undefined) return [...aac, '-af', 'apad', '-shortest']
+  return [...aac, '-af', 'aresample=' + OUTPUT_SAMPLE_RATE + ',apad,atrim=end_sample=' + endSample]
 }
 
 /** 帧序列 → mp4 的完整参数。 */
-export function muxArgs(i: MuxInput): string[] {
+export function muxArgs(i: MuxInput, audioEndSample?: number): string[] {
   const pattern = join(i.framesDir, 'frame_%06d.png')
-  const args = ['-hide_banner', '-nostats', '-y', '-framerate', String(i.fps), '-i', pattern]
+  const args = ['-hide_banner', '-nostats', '-y', '-framerate', String(i.fps), '-start_number', '1', '-i', pattern]
   if (i.audio) args.push('-i', i.audio)
   if (i.lutCube) args.push('-vf', 'lut3d=' + i.lutCube)
   args.push(...encoderArgs(i.encodeSpec, i.fps))
-  args.push(...audioArgs(i.encodeSpec, i.audio !== null))
+  args.push(...audioArgs(i.encodeSpec, i.audio !== null, audioEndSample))
   if (i.forceKeyframeAtStart) args.push('-force_key_frames', '0')
   args.push(i.outFile)
   return args
@@ -79,10 +79,19 @@ export function muxArgs(i: MuxInput): string[] {
 
 /** 封装：帧序列 + 可选音轨 → mp4。编码参数严格来自 encodeSpec（不改写）。 */
 export async function mux(i: MuxInput): Promise<string> {
-  const pattern = join(i.framesDir, 'frame_%06d.png')
   if (!existsSync(join(i.framesDir, 'frame_000001.png'))) throw new Error('E_NO_FRAMES: ' + i.framesDir)
-  void pattern
-  await mustRun('ffmpeg', muxArgs(i), { timeoutMs: 300000 })
+  let endSample: number | undefined
+  if (i.audio && i.encodeSpec.streamLayout === 'video+audio') {
+    // image2 reads the contiguous, one-based sequence. Bound audio to that
+    // clock before encoding rather than letting -shortest depend on mux queues.
+    const names = new Set(readdirSync(i.framesDir))
+    let frames = 1
+    while (names.has('frame_' + String(frames + 1).padStart(6, '0') + '.png')) frames++
+    endSample = Math.round((frames * OUTPUT_SAMPLE_RATE) / i.fps)
+    if (!Number.isSafeInteger(endSample) || endSample <= 0)
+      throw new Error('E_MIX_DURATION: video extent cannot be represented on the output sample clock')
+  }
+  await mustRun('ffmpeg', muxArgs(i, endSample), { timeoutMs: 300000 })
   return i.outFile
 }
 
