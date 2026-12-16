@@ -12,6 +12,7 @@ import { createSceneDoc } from './scene-doc.ts'
 import * as bindings from './bindings.ts'
 import { validateGameSpec } from './game-doc.ts'
 import { bindDomain, domains } from './domains.ts'
+import { bindVehicleMotion } from './motion/index.ts'
 import { projectOpaqueAnchor } from './camera/opaque-projection.ts'
 import { createOpaqueGeometryIndex } from './camera/opaque-index.ts'
 
@@ -38,7 +39,11 @@ interface CsgAdapter {
 
 export function install(
   win: any,
-  options: { resolveToken?: (token: string) => string | number | null; toolNames?: readonly string[] } = {}
+  options: {
+    resolveToken?: (token: string) => string | number | null
+    toolNames?: readonly string[]
+    vehicleCapture?: NonNullable<Parameters<typeof bindVehicleMotion>[1]>
+  } = {}
 ): any {
   if (win && win[SCENE3D_GLOBAL]) return win[SCENE3D_GLOBAL]
   const THREE = win && win.THREE
@@ -106,6 +111,7 @@ export function install(
       heightAt: sceneApi.heightAt,
       validateGame: validateGameSpec,
       ...Object.fromEntries(Object.entries(domains).map(([name, members]) => [name, bindDomain(members, THREE)])),
+      ...(options.vehicleCapture ? { motion: { vehicle: bindVehicleMotion(THREE, options.vehicleCapture) } } : {}),
       modelApi
     }
     const stage = { ...kit, ...createArchitecture(THREE, kit), ...createPerformers(THREE, kit) }
