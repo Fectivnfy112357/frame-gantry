@@ -1,3 +1,4 @@
+import { WATER_WAVE_LIFE_SECONDS, firstLiveWaterWave } from './environment/wave-window.ts'
 import { centeredWaterFootprint } from './environment/water-footprint.ts'
 import { createDomainClock, localSecondsOf, progressOf, type DomainClock } from '@framegantry/det'
 import { WATER_VERT, WATER_FRAG } from './water.ts'
@@ -851,7 +852,7 @@ export function createSceneDoc(opts: SceneBuildOptions): {
     let first = 0,
       peak = 0
     for (const [i, e] of entries.entries()) {
-      while (e.seconds - entries[first]!.seconds > 4) first++
+      while (e.seconds - entries[first]!.seconds >= WATER_WAVE_LIFE_SECONDS) first++
       peak = Math.max(peak, i - first + 1)
     }
     const seg = w.segments ?? 32
@@ -911,12 +912,12 @@ export function createSceneDoc(opts: SceneBuildOptions): {
       phaseAt,
       setFrame(clock: DomainClock) {
         mat.uniforms.uPhase.value = phaseAt(clock)
-        const frameIndex = clock.localFrame
+        const seconds = clock.localFrame / fps
         let slot = 0
-        for (const e of entries) {
-          const elapsed = frameIndex / fps - e.seconds
+        for (let i = firstLiveWaterWave(entries, seconds); i < entries.length; i++) {
+          const e = entries[i]!
+          const elapsed = seconds - e.seconds
           if (elapsed < 0) break
-          if (elapsed > 4) continue
           const speed = Math.abs(e.relativeVelocity[1]) + 0.2 * Math.hypot(e.relativeVelocity[0], e.relativeVelocity[2])
           waves[slot++]!.set(e.worldPoint[0], e.worldPoint[2], elapsed, speed * 0.018)
         }

@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE_CORE from 'three'
+import { firstLiveWaterWave } from '../../../packages/engine/scene3d/src/environment/wave-window.ts'
 import {
   beamPose,
   routeSamples,
@@ -830,4 +831,47 @@ test('接触候选冲突发生在水面资源创建之前，有效重试仅分�
   const water = isolated.build(shot, { clock: clockAt(0, 24), waveSources: [first, first] }).water!
   assert.deepEqual(allocations, ['reflection', 'material'])
   assert.equal(water.mesh.material.uniforms.uImpacts.value.length, 1)
+})
+
+test('波源窗口右端不再活跃，冷跳到更早的时刻仍能取回该波源', () => {
+  const fps = 24
+  const track = waterTrack(
+    'orb',
+    'body',
+    'pool',
+    [
+      { frame: 0, position: [0, 1, 0] },
+      { frame: 48, position: [0, -1, 0] }
+    ],
+    0,
+    fps
+  )
+  assert.equal(track.entries[0]!.seconds, 1)
+  const built = sceneApi.build(sceneDoc({ entities: [], water: { level: 0, size: [40, 40], color: 'color.accent' } }), {
+    clock: clockAt(0, fps),
+    waveSources: [{ contacts: track.entries, wakes: [], source: track.contactSource('shot') }]
+  })
+  const active = (frame: number) => {
+    built.water!.setFrame(clockAt(frame, fps))
+    return built.water!.mesh.material.uniforms.uImpacts.value[0].z
+  }
+  assert.ok(active(119) >= 0)
+  assert.equal(active(120), -1, 'the end of a half-open lifespan must not occupy a slot')
+  assert.equal(active(24), 0)
+  assert.equal(active(23), -1)
+})
+
+test('大水域事件表冷跳只需对数次查询定位活跃窗口', () => {
+  const size = 16384
+  let accesses = 0
+  const ordered = Array.from({ length: size }, (_, i) => ({
+    get seconds() {
+      accesses++
+      return i / 2
+    }
+  }))
+  assert.equal(firstLiveWaterWave(ordered, 8000), 15993)
+  assert.ok(accesses <= Math.ceil(Math.log2(size)) + 1)
+  assert.equal(firstLiveWaterWave(ordered, 0), 0)
+  assert.equal(firstLiveWaterWave(ordered, 8500), size)
 })

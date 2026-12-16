@@ -1,3 +1,5 @@
+import { WATER_WAVE_LIFE_SECONDS } from './environment/wave-window.ts'
+
 /** 网格只求长波、冲击和实体接触。短波的解析坡度逐像素求值，开销与波源数量无关。 */
 export const WATER_VERT = `
 uniform float uPhase;
@@ -24,7 +26,7 @@ void main(){
 #ifdef FG_IMPACTS
   for(int i=0;i<FG_IMPACTS;i++){
     vec4 e = uImpacts[i];
-    if(e.z < 0.0 || e.z > 4.0) continue;
+    if(e.z < 0.0 || e.z >= ${WATER_WAVE_LIFE_SECONDS.toFixed(1)}) continue;
     vec2 delta=p.xz-e.xy;
     float d=length(delta);
     // 深水重力波相速 sqrt(g/k)，初始冲击叠加快速衰减的径向速度。
