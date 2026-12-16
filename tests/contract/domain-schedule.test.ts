@@ -847,3 +847,42 @@ test('同一对象再次发布后，旧释放批准不能抢在新绑定提交�
     await scheduler.dispose()
   }
 })
+
+test('排他终点刚越过一个项目帧时，在准备阶段要求它的表行', async () => {
+  const fps = 30
+  const endFrame = 31
+  const onGrid = endFrame / fps
+  const justAfter = onGrid + Number.EPSILON
+  const base = {
+    identity: { instancePath: 'shot', objectId: 'probe', resultName: 'trajectory' },
+    cache: inputContext,
+    inputVersion: 'strict-window',
+    dependencies: [],
+    control: [],
+    window: { fromSeconds: 1, toSeconds: onGrid },
+    execution: {
+      level: 'L2' as const,
+      fps,
+      budgetMs: 1000,
+      maxTableBytes: 16,
+      maxBytesPerFrame: 8,
+      bake: () => ({ values: [[3]] })
+    }
+  }
+  const scheduler = createDomainScheduler()
+  await scheduler.prepare([base])
+  const input = { ...base, window: { ...base.window, toSeconds: justAfter } }
+  await assert.rejects(() => scheduler.prepare([input]), /E_DOMAIN_L2_NO_TABLE/)
+  const ready = await scheduler.prepare([
+    { ...input, execution: { ...input.execution, bake: () => ({ values: [[3], [7]] }) } }
+  ])
+  const result = (seconds: number) =>
+    ready.sample(
+      seconds,
+      (v) => v,
+      (v) => v
+    )
+  assert.deepEqual(result(onGrid), [[7]])
+  assert.throws(() => result(justAfter), /E_DOMAIN_TIME/)
+  await scheduler.dispose()
+})

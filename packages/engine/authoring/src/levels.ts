@@ -16,6 +16,7 @@
  */
 import { RefuseError } from '@framegantry/schema/internal/errors'
 import { fail } from './errors.ts'
+import { bakedFrameWindow } from './baked-frame-window.ts'
 
 /** 求解器版本（T 集合）：进 fingerprint，换一版求解器就不再是同一份输入。 */
 export const AUTHORING_SOLVER_VERSION = '0.2.0'
@@ -636,6 +637,8 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
               )
             )
               throw new Error('E_DOMAIN_STATIC_DEPENDENCY: baked result depends on sampled result')
+            const frameWindow = bakedFrameWindow(node.window.fromSeconds, node.window.toSeconds, execution.fps)
+            if (!frameWindow) throw new Error('E_DOMAIN_INPUT: unrepresentable L2 frame window for ' + label)
             value = await shared(key, stamp, async () => {
               const started = now()
               const controller = new AbortController()
@@ -668,14 +671,7 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
                 )
               )
                 throw new Error('E_DOMAIN_CHECKPOINT_INPUT: invalid replay record for ' + label)
-              const span = (node.window.toSeconds - node.window.fromSeconds) * execution.fps
-              const frames = Math.ceil(
-                span -
-                  Number.EPSILON *
-                    (Math.abs(node.window.toSeconds) + Math.abs(node.window.fromSeconds)) *
-                    execution.fps *
-                    4
-              )
+              const { frames } = frameWindow
               // 已按通道存储的定长表直接读取，避免再展开为双精度二维数组。
               let read: (frame: number) => unknown
               let tableBytes: number
@@ -733,6 +729,7 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
                 throw new Error('E_DOMAIN_L2_TIMEOUT: ' + label + ' at prepare')
               return {
                 read,
+                indexAt: frameWindow.indexAt,
                 elapsedMs: elapsed,
                 tableBytes,
                 ...(result.checkpoint ? { checkpoint: { ...result.checkpoint } } : {})
@@ -867,23 +864,25 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
                 refuse('E_DOMAIN_SAMPLE', String(error), 'check the input and active dependencies', error)
               }
             } else if (node.execution.level === 'L2') {
-              const frame = (seconds - node.window.fromSeconds) * node.execution.fps
-              const nearest = Math.round(frame)
-              // 秒与非零起点相减会引入舍入误差，只容忍该运算的浮点精度，不接受真实子帧。
-              const precision =
-                Number.EPSILON *
-                (Math.abs(seconds * node.execution.fps) + Math.abs(node.window.fromSeconds * node.execution.fps) + 1) *
-                4
-              if (!Number.isSafeInteger(nearest) || Math.abs(frame - nearest) > precision)
-                refuse('E_DOMAIN_L2_SUBFRAME', 'the baked table only stores integer frames', 'seek to a whole frame')
+              const table = value as {
+                read: (frame: number) => unknown
+                indexAt: (seconds: number) => number | undefined
+              }
+              const index = table.indexAt(seconds)
+              if (index === undefined)
+                return refuse(
+                  'E_DOMAIN_L2_SUBFRAME',
+                  'the baked table only stores integer frames',
+                  'seek to a whole frame'
+                )
               let row: unknown
               try {
-                row = (value as { read: (frame: number) => unknown }).read(nearest)
+                row = table.read(index)
               } catch (error) {
                 refuse('E_DOMAIN_SAMPLE', String(error), 'verify the baked table was built for this input', error)
               }
               if (!row)
-                refuse('E_DOMAIN_L2_NO_TABLE', 'missing frame ' + nearest, 'check the table covers the active window')
+                refuse('E_DOMAIN_L2_NO_TABLE', 'missing frame ' + index, 'check the table covers the active window')
               result = row
             } else result = value
             sampled.set(domainIdentityKey(node.identity), result)

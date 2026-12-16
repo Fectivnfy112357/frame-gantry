@@ -479,3 +479,88 @@ test('结果对象在两个实例共享时，最后一个持有者退出才释�
     assert.equal(releases, 1, mode)
   }
 })
+
+test('烘焙窗口拒绝可表示的近邻子帧，并按项目格线读取整数帧', async () => {
+  const fps = 30
+  const start = 45
+  const whole = (start + 1) / fps
+  const almost = whole + Number.EPSILON
+  assert.ok(almost > whole && almost < (start + 2) / fps)
+  const mount = createDomainMount([])
+  const seen: unknown[] = []
+  let reads = 0
+  mount.add(
+    {
+      identity,
+      cache: context,
+      inputVersion: 'strict-clock',
+      dependencies: [],
+      control: [],
+      window: { fromSeconds: start / fps, toSeconds: (start + 3) / fps },
+      execution: {
+        level: 'L2',
+        fps,
+        budgetMs: 1000,
+        maxTableBytes: 24,
+        maxBytesPerFrame: 8,
+        bake: () => ({
+          frames: 3,
+          bytes: 24,
+          read: (frame) => {
+            reads++
+            return [frame]
+          }
+        })
+      }
+    },
+    (value) => seen.push(value)
+  )
+  await mount.prepare()
+  mount.sample((start + 2) / fps)
+  mount.sample(whole)
+  assert.deepEqual(seen, [[2], [1]])
+  assert.throws(() => mount.sample(almost), /E_DOMAIN_L2_SUBFRAME/)
+  assert.equal(reads, 2, '真实子帧不能读取或提交整数帧结果')
+  mount.sample((start + 3) / fps)
+  assert.equal(reads, 2, '排他的结束秒不读取该表')
+  await mount.dispose()
+})
+
+test('烘焙表沿宿主项目帧格取样，非项目格起点保留局部时间窗', async () => {
+  for (const fps of [24, 30, 60, 120, 30000 / 1001]) {
+    for (const aligned of [true, false]) {
+      const startFrame = 3
+      const frameCount = 7
+      const from = aligned ? startFrame / fps : (startFrame + 0.25) / fps
+      const at = (i: number) => (aligned ? (startFrame + i) / fps : from + i / fps)
+      if (fps === 30 && aligned) assert.notEqual(at(2), from + 2 / fps)
+      const mount = createDomainMount([])
+      const seen: unknown[] = []
+      mount.add(
+        {
+          identity,
+          cache: context,
+          inputVersion: 'project-or-local-clock',
+          dependencies: [],
+          control: [],
+          window: { fromSeconds: from, toSeconds: at(frameCount) },
+          execution: {
+            level: 'L2',
+            fps,
+            budgetMs: 1000,
+            maxTableBytes: frameCount * 8,
+            maxBytesPerFrame: 8,
+            bake: () => ({ values: Array.from({ length: frameCount }, (_, i) => [i]) })
+          }
+        },
+        (value) => seen.push(value)
+      )
+      await mount.prepare()
+      for (const i of [6, 2, 0, 5, 2]) mount.sample(at(i))
+      mount.sample(at(frameCount))
+      assert.deepEqual(seen, [[6], [2], [0], [5], [2]])
+      assert.throws(() => mount.sample((at(1) + at(2)) / 2), /E_DOMAIN_L2_SUBFRAME/)
+      await mount.dispose()
+    }
+  }
+})
