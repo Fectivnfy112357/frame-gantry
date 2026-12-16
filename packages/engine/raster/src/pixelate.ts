@@ -4,8 +4,9 @@
  * 「主导色」按 alpha 加权投票：抗锯齿边缘的像素覆盖率低，权重小，所以细线的颜色不会被
  * 旁边的底色拉灰（edgePreserve 的最小可用实现）。
  */
-import { createImage, pixelAt, setPixel, type RasterImage, type Rect } from './image.ts'
+import { createImage, setPixel, type RasterImage, type Rect } from './image.ts'
 import { gridCells, type GridSpec } from './grid.ts'
+import { pixelFootprint } from './pixel-footprint.ts'
 
 export interface PixelateOptions {
   grid: GridSpec
@@ -32,28 +33,14 @@ export function pixelate(src: RasterImage, rect: Rect, opts: PixelateOptions): P
       const sx0 = g.snapped.x + gx * g.cell
       const sy0 = g.snapped.y + gy * g.cell
       votes.clear()
-      let sumR = 0
-      let sumG = 0
-      let sumB = 0
-      let sumA = 0
-      for (let y = sy0; y < sy0 + g.cell; y++) {
-        if (y < 0 || y >= src.height) continue
-        for (let x = sx0; x < sx0 + g.cell; x++) {
-          if (x < 0 || x >= src.width) continue
-          const p = pixelAt(src, x, y)
-          const a = p[3] / 255
-          if (a <= 0) continue
-          sumA += a
-          sumR += p[0] * a
-          sumG += p[1] * a
-          sumB += p[2] * a
-          if (edgePreserve) {
-            const key = (p[0] << 16) | (p[1] << 8) | p[2]
-            votes.set(key, (votes.get(key) ?? 0) + a)
-          }
-        }
-      }
-      if (sumA <= 0) {
+      const {
+        r,
+        g: green,
+        b,
+        alphaArea,
+        coverage
+      } = pixelFootprint(src, sx0, sy0, g.cell, edgePreserve ? votes : undefined)
+      if (alphaArea <= 0) {
         setPixel(out, gx, gy, [0, 0, 0, 0])
         continue
       }
@@ -68,7 +55,7 @@ export function pixelate(src: RasterImage, rect: Rect, opts: PixelateOptions): P
         }
         setPixel(out, gx, gy, [(bestKey >> 16) & 255, (bestKey >> 8) & 255, bestKey & 255, 255])
       } else {
-        setPixel(out, gx, gy, [sumR / sumA, sumG / sumA, sumB / sumA, Math.min(255, (sumA / (g.cell * g.cell)) * 255)])
+        setPixel(out, gx, gy, [r / alphaArea, green / alphaArea, b / alphaArea, coverage * 255])
       }
     }
   }

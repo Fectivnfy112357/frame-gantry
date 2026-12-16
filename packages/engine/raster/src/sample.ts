@@ -9,6 +9,7 @@
  */
 import { pixelAt, type RasterImage, type Rect, RasterError } from './image.ts'
 import { gridCells, type GridSpec } from './grid.ts'
+import { pixelFootprint } from './pixel-footprint.ts'
 
 export type SampleFilter = 'nearest' | 'area'
 
@@ -46,30 +47,20 @@ export function sampleGrid(
         coverage[i] = p[3] / 255
         continue
       }
-      let a = 0
-      let r = 0
-      let gg = 0
-      let b = 0
-      for (let y = 0; y < g.cell; y++) {
-        for (let x = 0; x < g.cell; x++) {
-          const sx = g.snapped.x + gx * g.cell + x
-          const sy = g.snapped.y + gy * g.cell + y
-          if (sx < 0 || sy < 0 || sx >= src.width || sy >= src.height) continue
-          const p = pixelAt(src, sx, sy)
-          const w = p[3] / 255
-          a += w
-          r += p[0] * w
-          gg += p[1] * w
-          b += p[2] * w
-        }
+      const {
+        r,
+        g: green,
+        b,
+        alphaArea,
+        coverage: areaCoverage
+      } = pixelFootprint(src, g.snapped.x + gx * g.cell, g.snapped.y + gy * g.cell, g.cell)
+      if (alphaArea > 0) {
+        color[i * 4] = r / alphaArea
+        color[i * 4 + 1] = green / alphaArea
+        color[i * 4 + 2] = b / alphaArea
+        color[i * 4 + 3] = areaCoverage * 255
       }
-      if (a > 0) {
-        color[i * 4] = r / a
-        color[i * 4 + 1] = gg / a
-        color[i * 4 + 2] = b / a
-        color[i * 4 + 3] = Math.min(255, (a / (g.cell * g.cell)) * 255)
-      }
-      coverage[i] = a / (g.cell * g.cell)
+      coverage[i] = areaCoverage
     }
   }
   return { cols: g.cols, rows: g.rows, cell: g.cell, origin: [g.snapped.x, g.snapped.y], color, coverage }

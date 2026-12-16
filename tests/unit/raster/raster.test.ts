@@ -326,3 +326,21 @@ test('UT-RASTER-GOLDEN 半灰扩散的 8x8 黑白棋盘', () => {
   })
   assert.deepEqual(result, expected)
 })
+
+test('面积采样和像素化以实际交叠面积计算分数格，图外透明不污染颜色', () => {
+  const src = createImage(2, 1)
+  setPixel(src, 0, 0, [255, 0, 0, 255])
+  setPixel(src, 1, 0, [0, 0, 255, 255])
+  const rect = { x: 0, y: 0, w: 1.5, h: 1.5 }
+  const grid = { cell: 1.5, anchor: [0, 0] as [number, number] }
+  const area = sampleGrid(src, rect, grid, 'area')
+  assert.deepEqual(Array.from(area.color), [170, 0, 85, 170])
+  assert.ok(Math.abs(area.coverage[0]! - 2 / 3) < 1e-7)
+  assert.deepEqual(pixelAt(pixelate(src, rect, { grid, edgePreserve: false }).image, 0, 0), [170, 0, 85, 170])
+  assert.deepEqual(pixelAt(pixelate(src, rect, { grid }).image, 0, 0), [255, 0, 0, 255])
+  const second = sampleGrid(src, { ...rect, x: 1.5 }, grid, 'area')
+  assert.deepEqual(Array.from(second.color), [0, 0, 255, 57])
+  assert.ok(Math.abs(second.coverage[0]! - 2 / 9) < 1e-7)
+  const quarter = sampleGrid(src, { ...rect, x: 0.25, y: 0.25, w: 0.25, h: 0.25 }, { ...grid, cell: 0.25 }, 'area')
+  assert.equal(quarter.coverage[0], 1)
+})
