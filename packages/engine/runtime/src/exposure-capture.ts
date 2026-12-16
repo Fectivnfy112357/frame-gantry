@@ -79,7 +79,7 @@ function accumulateSrgb8(out: Float64Array, rgba: Uint8Array, weight: number): v
 }
 
 /** Convert straight RGBA8 to linear premultiplied values, with no prior sample. */
-export function premultiplyLinear(rgba: Uint8Array, out = new Float64Array(rgba.length)): Float64Array {
+export function premultiplyLinear(rgba: Uint8Array, out: Float64Array = new Float64Array(rgba.length)): Float64Array {
   assertExposureShape(out, rgba)
   const intersects =
     rgba.byteOffset < out.byteOffset + out.byteLength && out.byteOffset < rgba.byteOffset + rgba.byteLength
