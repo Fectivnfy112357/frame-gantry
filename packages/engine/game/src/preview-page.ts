@@ -1,6 +1,6 @@
 import { createPreviewSession } from './preview-session.ts'
 import type { InputState } from './input.ts'
-import { createPreviewRules, type PreviewCrossingRule } from './preview-rules.ts'
+import { createPreviewRules, type PreviewRule } from './preview-rules.ts'
 import { createPreviewPicking, type PreviewView } from './preview-picking.ts'
 
 export function mount(
@@ -11,14 +11,14 @@ export function mount(
   present: (frame: number, input: InputState, ruleState: Readonly<Record<string, boolean>>) => PreviewView | undefined,
   dispose: () => void,
   source?: {
-    rules: readonly PreviewCrossingRule[]
+    rules: readonly PreviewRule[]
     targets: readonly string[]
     sampleX: (tick: number, input: InputState) => number
   }
 ) {
   const rules = source && createPreviewRules(source.rules, source.targets)
   const session = createPreviewSession(fps, frames, 8, (tick, input) => {
-    if (rules && source) rules.step(tick, source.sampleX(tick, input))
+    if (rules && source) rules.step(tick, source.sampleX(tick, input), input.jump)
   })
   const picking = createPreviewPicking()
   let view = present(0, { left: false, right: false, jump: false }, {})

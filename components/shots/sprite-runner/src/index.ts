@@ -52,8 +52,12 @@ function playerX(frame, keys) {
 
 export default {
   previewRuleSource: {
-    targets: ['gatePassed'],
-    rules: [{ id: 'first-crossing', lineX: GATE_X, target: 'gatePassed', value: true }],
+    targets: ['gatePassed', 'permit', 'certifiedPass'],
+    rules: [
+      { id: 'first-crossing', lineX: GATE_X, target: 'gatePassed', value: true },
+      { id: 'take-permit', jumpBeforeX: GATE_X, target: 'permit', value: true },
+      { id: 'certified-crossing', lineX: GATE_X, requires: 'permit', target: 'certifiedPass', value: true }
+    ],
     sampleX: playerX
   },
   mount(el, opts) {
@@ -172,6 +176,8 @@ function paint(st, frame, p, previewInput, publishTarget, ruleState) {
 
   if (ruleState) {
     fillRect(img, R, GATE_X, Math.max(0, groundY - 48), 2, 48, ruleState.gatePassed ? st.text : st.muted)
+    if (ruleState.permit) fillRect(img, R, GATE_X - 12, Math.max(0, groundY - 48), 6, 6, st.text)
+    fillRect(img, R, GATE_X + 4, Math.max(0, groundY - 48), 2, 48, ruleState.certifiedPass ? st.text : st.muted)
   }
 
   const px = Math.round(player.x),

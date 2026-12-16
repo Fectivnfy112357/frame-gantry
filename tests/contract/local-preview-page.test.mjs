@@ -306,3 +306,64 @@ test('预览规则采用真实键盘输入并在首次越线后绘制可见结�
     await browser.close()
   }
 })
+
+test('无证越线和在线右侧按空格均无效，返回左侧领证后重新越线才放行', { timeout: 25000 }, async () => {
+  const { compiled } = await compilePreview()
+  const executablePath = findCaptureBrowser(process.env, homedir())
+  assert.ok(executablePath)
+  const browser = await puppeteer.launch({
+    executablePath,
+    args: ['--no-sandbox', '--allow-file-access-from-files', '--use-gl=angle', '--use-angle=gl-egl']
+  })
+  try {
+    const view = await browser.newPage()
+    await view.setViewport({ width: 960, height: 240 })
+    await view.goto(pathToFileURL(compiled.localPreviewEntry).href)
+    await view.evaluate(() => window.__ready)
+    const receipt = () => view.evaluate(() => window.__framegantryLocalPreview.receipt())
+    const marker = () => view.screenshot({ clip: { x: 204, y: 44, width: 2, height: 8 } })
+    const before = await marker()
+    const afterNextInput = async (action, pressed, key) => {
+      const counts = (await receipt()).script.length
+      if (pressed) await view.keyboard.down(key)
+      else await view.keyboard.up(key)
+      await view.waitForFunction(
+        (field, level, length) => {
+          const { script } = window.__framegantryLocalPreview.receipt()
+          return script.length > length && script.at(-1)[field] === level
+        },
+        { timeout: 5000 },
+        action,
+        pressed,
+        counts
+      )
+    }
+    await view.click('[data-local-preview-controls] button:first-child')
+    await view.waitForFunction(() => window.__framegantryLocalPreview.receipt().rules.length === 1)
+    await afterNextInput('jump', true, 'Space')
+    await afterNextInput('jump', false, 'Space')
+    assert.deepEqual(
+      (await receipt()).rules.map(({ rule }) => rule),
+      ['first-crossing']
+    )
+    assert.deepEqual(await marker(), before)
+    await afterNextInput('left', true, 'ArrowLeft')
+    await afterNextInput('jump', true, 'Space')
+    await afterNextInput('jump', false, 'Space')
+    assert.deepEqual(
+      (await receipt()).rules.map(({ rule }) => rule),
+      ['first-crossing', 'take-permit']
+    )
+    assert.deepEqual(await marker(), before)
+    await afterNextInput('left', false, 'ArrowLeft')
+    const result = await receipt()
+    assert.deepEqual(
+      result.rules.map(({ rule }) => rule),
+      ['first-crossing', 'take-permit', 'certified-crossing']
+    )
+    assert.equal(result.rules.at(-1).frame, result.script.at(-1).frame)
+    assert.notDeepEqual(await marker(), before)
+  } finally {
+    await browser.close()
+  }
+})

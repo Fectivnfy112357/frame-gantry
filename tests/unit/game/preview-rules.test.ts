@@ -31,3 +31,26 @@ test('未登记写入拒绝；相反写入使整个时刻保持旧状态且不�
   assert.equal(session.receipt().ticksCommitted, 1)
   assert.deepEqual(session.receipt().script, [])
 })
+
+test('候选共同读取步前业务状态，领证不会使同一步越线倒补资格', () => {
+  const rules = createPreviewRules(
+    [
+      { id: 'certified', lineX: 3, target: 'passed', value: true, requires: 'permit' },
+      { id: 'issue', lineX: 3, target: 'permit', value: true }
+    ],
+    ['permit', 'passed']
+  )
+  rules.step(0, 2)
+  rules.step(1, 3)
+  assert.deepEqual(rules.state(), { permit: true })
+  rules.step(2, 2)
+  rules.step(3, 3)
+  assert.deepEqual(rules.state(), { permit: true, passed: true })
+  assert.deepEqual(
+    rules.receipt().map(({ frame, rule }) => [frame, rule]),
+    [
+      [1, 'issue'],
+      [3, 'certified']
+    ]
+  )
+})
