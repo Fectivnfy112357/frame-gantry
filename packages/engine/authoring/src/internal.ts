@@ -6,7 +6,7 @@
  * 只有引擎内部（compiler 的装配线）与取证脚本消费。
  */
 export { anchorRoute, type AnchorRouteInput } from './geometry/anchor-route.ts'
-export { composeIllustration, type IllustrationDesign } from './geometry/illustration.ts'
+export { composeIllustration, prepareIllustrationPaint, type IllustrationDesign } from './geometry/illustration.ts'
 export { pathAtPhase } from './geometry/spline.ts'
 export { placeScreenLabel, type ScreenLabelRequest } from './geometry/labels.ts'
 export { containPanel } from './geometry/relative-panel.ts'

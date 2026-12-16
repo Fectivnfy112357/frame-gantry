@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { partInputFields } from '../../../packages/engine/authoring/src/geometry/part-surface.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { composeIllustration } from '@framegantry/authoring/internal'
+import { composeIllustration, prepareIllustrationPaint } from '@framegantry/authoring/internal'
 import { install } from '../../../packages/engine/authoring/src/vendor-entry.ts'
 import { solvePartSurface } from '../../../packages/engine/authoring/src/geometry/part-surface.ts'
 import { renderIllustration } from '@framegantry/raster'
@@ -214,4 +214,26 @@ test('取景只依赖基础投影，跨画幅后附着、局部色标和遮罩�
   }
   assert.throws(() => draw({ fitAlignment: 'right' }), { path: '/slots/fitPadding' })
   assert.throws(() => draw({ fitPadding: 0.7 }), { path: '/slots/fitPadding' })
+})
+
+test('palette repaint retains fitted projected contours and resolves role colors independently', () => {
+  const design = { ...viewport, slots: { ...slots(45, 'round'), fitPadding: 0.12 } }
+  const paint = prepareIllustrationPaint(design)
+  const base = paint()
+  const override = { warning: '#813afe' }
+  const changed = paint(override)
+  assert.deepEqual(
+    renderIllustration(changed),
+    renderIllustration(composeIllustration({ ...design, colors: override }))
+  )
+  assert.notDeepEqual(
+    changed.layers.map((layer) => layer.colors),
+    base.layers.map((layer) => layer.colors)
+  )
+  assert.equal(changed.layers.length, base.layers.length)
+  for (const [i, layer] of changed.layers.entries()) {
+    assert.equal(layer.contour, base.layers[i]!.contour)
+    assert.equal(layer.projection, base.layers[i]!.projection)
+  }
+  assert.deepEqual(paint(), base)
 })

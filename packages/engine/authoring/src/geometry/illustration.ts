@@ -31,7 +31,15 @@ function record(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value)
 }
 
-export function composeIllustration(input: IllustrationDesign) {
+function paletteOverrides(colors: unknown): IllustrationDesign['colors'] {
+  if (!record(colors)) return reject('colors', 'expected palette')
+  for (const [k, value] of Object.entries(colors))
+    if (!Object.hasOwn(palette, k) || typeof value !== 'string' || !/^#[0-9a-f]{6}$/i.test(value))
+      reject('colors/' + k, 'expected a palette role and #rrggbb')
+  return colors
+}
+
+function planIllustration(input: IllustrationDesign) {
   if (!record(input)) return reject('', 'expected an illustration design')
   for (const k of Object.keys(input))
     if (!['width', 'height', 'slots', 'background', 'seed', 'colors', 'quality', 'finish', 'ripple'].includes(k))
@@ -57,10 +65,7 @@ export function composeIllustration(input: IllustrationDesign) {
     reject('background', 'expected #rrggbb')
   if (!record(slots)) return reject('slots', 'expected part pattern parameters')
   for (const k of Object.keys(slots)) if (!partInputFields.has(k)) reject('slots/' + k, 'unknown part input')
-  if (!record(colors)) return reject('colors', 'expected palette')
-  for (const [k, value] of Object.entries(colors))
-    if (!Object.hasOwn(palette, k) || typeof value !== 'string' || !/^#[0-9a-f]{6}$/i.test(value))
-      reject('colors/' + k, 'expected a palette role and #rrggbb')
+  const initialColors = { ...paletteOverrides(colors) }
   if (ripple !== undefined) {
     const pair = (a: unknown) => Array.isArray(a) && a.length === 2 && a.every(Number.isFinite)
     if (
@@ -77,10 +82,9 @@ export function composeIllustration(input: IllustrationDesign) {
     )
       reject('ripple', 'expected a polygon mask, nonzero direction and strength in [0,1]')
   }
-  const values = { ...palette, ...colors }
-  function color(v: unknown, path: string) {
+  function materialRole(v: unknown, path: string) {
     if (typeof v !== 'string' || !materialKinds.has(v)) return reject('slots/' + path, 'unknown material')
-    return values[v as keyof typeof palette]
+    return v as keyof typeof palette
   }
   const options = { width, height, seed }
   const projected = slots.surfaceGroups !== undefined
@@ -96,10 +100,11 @@ export function composeIllustration(input: IllustrationDesign) {
       const base = role === 'base'
       const fill = surface?.material ?? (backing ? (slots.supportMaterial ?? 'neutral') : (slots.material ?? 'primary'))
       const rim = surface ? surface.rim : backing ? slots.supportRim : undefined
-      const shades = role === 'band' ? [values.highlight] : [color(fill, backing ? 'supportMaterial' : 'material')]
-      if (role !== 'band' && rim !== undefined) shades.push(color(rim, 'supportRim'))
+      const shades =
+        role === 'band' ? ['highlight' as const] : [materialRole(fill, backing ? 'supportMaterial' : 'material')]
+      if (role !== 'band' && rim !== undefined) shades.push(materialRole(rim, 'supportRim'))
       const coats = base
-        ? part.coats?.map(({ material, ...rest }) => ({ ...rest, color: color(material, 'coats') }))
+        ? part.coats?.map(({ material, ...rest }) => ({ ...rest, color: materialRole(material, 'coats') }))
         : undefined
       return {
         id,
@@ -120,5 +125,43 @@ export function composeIllustration(input: IllustrationDesign) {
   const depthContact = slots.surfaceContact ?? 0
   if (typeof depthContact !== 'number' || !(depthContact >= 0 && depthContact <= 1))
     return reject('slots/surfaceContact', 'expected strength in [0,1]')
-  return { width, height, layers, quality, finish, ripple, depthContact, ...(background ? { background } : {}) }
+  return {
+    initialColors,
+    scene: { width, height, layers, quality, finish, ripple, depthContact, ...(background ? { background } : {}) }
+  }
+}
+
+function paintIllustration({ initialColors, scene }: ReturnType<typeof planIllustration>, overrides = {}) {
+  const colors = { ...palette, ...initialColors, ...paletteOverrides(overrides) }
+  const layers = scene.layers.map(({ colors: roles, coats, ...layer }) => ({
+    ...layer,
+    colors: roles.map((role) => colors[role]),
+    ...(coats ? { coats: coats.map(({ color, ...coat }) => ({ ...coat, color: colors[color] })) } : {})
+  }))
+  return { ...scene, layers }
+}
+
+export function composeIllustration(input: IllustrationDesign) {
+  return paintIllustration(planIllustration(input))
+}
+
+/** Capture the geometry and all raster options independently of caller-owned input. */
+export function prepareIllustrationPaint(input: IllustrationDesign) {
+  const {
+    initialColors,
+    scene: { layers, ...settings }
+  } = planIllustration(input)
+  // Fitted inverse projections are pure closures over the solver's own data.
+  const data = structuredClone({
+    ...settings,
+    layers: layers.map(({ projection, ...layer }) => layer)
+  })
+  const scene = {
+    ...data,
+    layers: data.layers.map((layer, index) => {
+      const projection = layers[index]?.projection
+      return projection ? { ...layer, projection } : layer
+    })
+  }
+  return (overrides?: IllustrationDesign['colors']) => paintIllustration({ initialColors, scene }, overrides)
 }

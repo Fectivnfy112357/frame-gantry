@@ -376,3 +376,16 @@ Pixi 使用 `await opts.pixi.vectorLayer(spec)`，three 使用 `await opts.vecto
 - 装配拒绝抛 `RefuseError`（`E_ASM_*` / `E_COMPONENT_REMOVED`），CLI 退出 11，并给声明内指针与替代建议。
 - 成功也只返回 12（`status:"unverified"`、`deliverable:false`）；不产生发布合格结论。
 - `inspect --media <film>` 只读成片：0 完成 / 20 用法 / 13 不可解码；不改出片、不给门禁。
+
+### Repaint a prepared illustration
+
+`prepareIllustration(design)` solves and fits the illustration once, then returns a
+handle with `paint(colors?)`. Each call uses the original design palette plus the
+supplied role colors, rerasterizes a new PNG, and does not retain its overrides for
+later calls. It is also available from `@framegantry/sdk/illustrate` without loading
+the scene compiler or a graphics backend.
+
+Use a new preparation after changing any design option other than role color
+values, including slot material assignments, coat flags, clipping, fitting, and
+raster finish. This is explicit geometry reuse, not a shared cache or a guarantee
+that color-dependent finish effects preserve the same RGB pattern.
