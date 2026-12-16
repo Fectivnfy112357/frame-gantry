@@ -40,7 +40,7 @@ import {
   layerPlanDigestOf
 } from '@framegantry/schema/internal/layers'
 import type { CaptureLayerId, LayerCaptureEntry } from '@framegantry/schema/internal/layers'
-import { renderHostHtml, type HostInstance } from './host-template.ts'
+import { renderHostHtml, type HostInstance, type HostTemplateInput } from './host-template.ts'
 import { attachExposurePage } from './exposure-page.ts'
 import { coversCodepoint, readFontFacts } from './font-file.ts'
 import type { FontFactForPage } from './font-ready.ts'
@@ -156,6 +156,7 @@ export interface CompileOptions {
   }
   /** 装配线的逐帧机位（尺度参照解出）。只走宿主注入，不进 RenderPlan（冻结契约不动）。 */
   cameraTrack?: Array<{ frame: number; position: number[]; target: number[]; fov: number }>
+  cameraPath?: HostTemplateInput['cameraPath']
   /** 装配镜声明的响应曲线解出的逐帧响应值（实例规范路径 → 绝对帧 → 值）；缺省无。 */
   responseTrack?: Record<string, Record<number, ResponseFrameValue>>
   solveRequirements?: SolverInterpretation['solveRequirements']
@@ -593,6 +594,7 @@ export async function compilePlan(
     preloadAssets,
     faults: opts.faults,
     ...(opts.cameraTrack ? { cameraTrack: opts.cameraTrack } : {}),
+    ...(opts.cameraPath ? { cameraPath: opts.cameraPath } : {}),
     ...(opts.responseTrack ? { responseTrack: opts.responseTrack } : {}),
     ...(opts.solveRequirements?.length ? { solveRequirements: opts.solveRequirements } : {}),
     // 字体事实（cmap 区间 + advance）随页下发：加载、逐字符覆盖、宽度都按它判。

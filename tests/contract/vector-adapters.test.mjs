@@ -132,3 +132,35 @@ test('CT 盒体积分随遮挡截断，世界线网可见', async () => {
   for (let y = 6; y < 10; y++) for (let x = 10; x < 86; x++) if (px(png, x, y)[1] > 200) green++
   assert.ok(green > 20, 'visible native line geometry')
 })
+
+test('体积切片拒绝不兼容的子帧机位，释放后不阻止同一机位', async () => {
+  await capture(
+    `
+import * as THREE from 'three'
+import {installThreeRuntime} from './packages/engine/compiler/src/adapters/three-page.ts'
+try {
+  const cfg={width:96,height:64,tokens:{},clearColor:'#000000',instancePath:'box',
+    material:{clearcoat:null,transmission:null,ior:null,roughness:null,metalness:null},
+    post:{enabled:false,bloom:{threshold:1,strength:0},vignette:0,grain:0,dof:null},
+    shadows:{enabled:false},camera:{position:[0,0,8],lookAt:[0,0,0],near:.1,far:20,fov:45}}
+  const steady={position:[0,0,8],target:[0,0,0],fov:45}
+  const offAxis={position:[1,0,8],target:[0,0,0],fov:45}
+  const api=installThreeRuntime({THREE,document,console}).create(document.body,cfg,[steady,steady])
+  const box=api.attachBoxEffects({volume:{min:[-2,-1,-1],max:[2,1,1],density:.7,color:'#ff0000'}})
+  api.lockView(steady,true)
+  let refused=false
+  try { api.lockView(offAxis,true) } catch(e) {
+    if (!String(e).includes('E_BOX_EFFECTS')) throw e
+    refused=true
+  }
+  if (!refused || api.camera.position.x!==0) throw Error('invalid sample replaced the committed pose')
+  box.dispose()
+  api.lockView(offAxis,true)
+  if (api.camera.position.x!==1) throw Error('disposed volume still constrains the camera')
+  api.render(.5)
+  window.vectorReady='ok'
+} catch(e) {window.vectorReady=String(e)}
+`,
+    'three-fractional-volume'
+  )
+})

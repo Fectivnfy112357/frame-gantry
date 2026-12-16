@@ -271,7 +271,7 @@ export interface ThreeAdapterApi {
   componentCamera: unknown
   ownsOpaqueUpload(): boolean
   onBeforePaintFromView(update: (view: PaintView) => void): void
-  lockView(track?: { position: number[]; target: number[]; fov: number }): void
+  lockView(track?: CameraPose, fractional?: boolean): void
   renderer: unknown
   /** 受控材质：只接受已声明 token；未知 token 返回 null（不回落默认色） */
   /** 受控材质：颜色取 token，粗糙度/金属度取 material.*（组件不传数字） */
@@ -781,6 +781,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
     }
     const updates = new Set<(frame: number) => void>()
     const viewUpdates = new Set<(view: PaintView) => void>()
+    const sampledVolumeChecks = new Set<(pose: CameraPose) => void>()
     const api: ThreeAdapterApi = {
       scene,
       camera,
@@ -790,8 +791,9 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         ensureLive()
         viewUpdates.add(update)
       },
-      lockView(track) {
+      lockView(track, fractional) {
         ensureLive()
+        if (track && fractional) for (const check of sampledVolumeChecks) check(track)
         camera.copy(componentCamera, false)
         if (track) {
           camera.position.set(track.position[0]!, track.position[1]!, track.position[2]!)
@@ -993,7 +995,10 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         //  - 切片面落进近裁面 / 越过远裁面 → 切片求值为空、整帧 0 像素（静默失败）。
         // 前提不成立时按既有 E_BOX_EFFECTS 路径抛错，由宿主在出帧前拦下。
         // cameraPoses 由宿主按**本实例活动帧窗口**切好；没有相机轨时为 null，整段跳过。
-        if (spec.volume && cameraPoses && cameraPoses.length > 0)
+        const verifyPose = spec.volume
+          ? (pose: CameraPose) => assertBoxEffectsCameraPoses(spec, [pose], far, { eyeZ, fov, near })
+          : undefined
+        if (verifyPose && cameraPoses && cameraPoses.length > 0)
           assertBoxEffectsCameraPoses(spec, cameraPoses, far, { eyeZ, fov, near })
         // 没有体积层时 view 不参与绘制（box-effects 只在有 volume 时校验它）。
         const view: [number, number, number, number] = sliceZ === null ? [0, 0, 0, 0] : [-halfW, -halfH, halfW, halfH]
@@ -1007,10 +1012,12 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         const handle = {
           object: attached.object,
           dispose() {
+            if (verifyPose) sampledVolumeChecks.delete(verifyPose)
             if (owned.delete(handle)) attached.dispose()
           }
         }
         owned.add(handle)
+        if (verifyPose) sampledVolumeChecks.add(verifyPose)
         return handle
       },
       /**
@@ -1336,6 +1343,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         bindings.clear()
         updates.clear()
         viewUpdates.clear()
+        sampledVolumeChecks.clear()
         owners.delete(collect)
         const exclusive = unreferenced(collect()).filter((resource) => !releasedShaders.has(resource))
         const resources: any[] = [

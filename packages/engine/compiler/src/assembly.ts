@@ -881,6 +881,7 @@ export async function compileAssembly(input: unknown, opts: AssemblyCompileOptio
         atoms: interpreted.interpretation.atoms
       },
       ...(hostCameraTrack ? { cameraTrack: hostCameraTrack } : {}),
+      ...(!shotTrack && hostCameraTrack && cameraPlan ? { cameraPath: cameraPlan } : {}),
       ...(responseTrack ? { responseTrack: responseTrack.byInstance } : {}),
       solveRequirements: interpreted.interpretation.solveRequirements,
       resultInputs: declarations.byInstance,

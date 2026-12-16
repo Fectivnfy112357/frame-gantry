@@ -43,13 +43,14 @@ function doc(over: Partial<AssemblyDoc> = {}): AssemblyDoc {
   } as AssemblyDoc
 }
 
-async function compileInto(name: string, d: AssemblyDoc) {
+async function compileInto(name: string, d: AssemblyDoc, subframe = false) {
   const outDir = join(scratch, name)
   rmSync(outDir, { recursive: true, force: true })
   mkdirSync(outDir, { recursive: true })
   return compileAssembly(d, {
     root,
     outDir,
+    subframe,
     packagedComponentRoot: join(root, 'components'),
     toolchainRoot: root,
     theme: loadTheme(root, d.theme.base, root),
@@ -284,8 +285,11 @@ test('完整定点注视的独立相机路径将求解位姿送入实际宿主',
       ]
     }
   }
-  const compiled = await compileInto('independent-path-view', doc({ camera }))
+  const compiled = await compileInto('independent-path-view', doc({ camera }), true)
   const html = readFileSync(compiled.artifact.entry, 'utf8')
+  assert.doesNotMatch(html, /var CAMERA_PATH/)
+  const exposure = readFileSync(join(scratch, 'independent-path-view', 'capture-pages/index.exposure.html'), 'utf8')
+  assert.match(exposure, /AUTHORING_API\.query\.camera\(CAMERA_PATH, f\)/)
   const host = JSON.parse(/var CAMERA_TRACK = ([^;]+);/.exec(html)![1]!)
   const fact = readStructureRecord(compiled.artifact)!.camera.value!
   assert.deepEqual(

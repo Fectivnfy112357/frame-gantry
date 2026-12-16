@@ -81,6 +81,7 @@ export interface HostTemplateInput {
   faults?: CompileFault[]
   /** 镜头尺度参照解出的逐帧位姿（装配线专用）；缺省时组件自己管相机，行为不变。 */
   cameraTrack?: Array<{ frame: number; position: number[]; target: number[]; fov: number }>
+  cameraPath?: import('@framegantry/authoring').CameraPlan
   /** 装配镜声明的响应曲线解出的逐帧响应值（实例规范路径 → 绝对帧 → 值）；缺省无。 */
   responseTrack?: Record<string, Record<number, ResponseFrameValue>>
   solveRequirements?: SolverInterpretation['solveRequirements']
@@ -342,7 +343,8 @@ export function renderHostHtml(input: HostTemplateInput): string {
       input.screenStep,
       input.solveRequirements,
       preview,
-      input.localPreviewIdentity
+      input.localPreviewIdentity,
+      subframe ? input.cameraPath : undefined
     ),
     '</script>',
     '</body></html>',
@@ -365,7 +367,8 @@ function bootstrap(
   screenStep?: HostTemplateInput['screenStep'],
   solveRequirements?: HostTemplateInput['solveRequirements'],
   preview?: string,
-  localPreviewIdentity = ''
+  localPreviewIdentity = '',
+  cameraPath?: HostTemplateInput['cameraPath']
 ): string {
   const data = instances.map((i) => ({
     p: i.instancePath,
@@ -391,6 +394,7 @@ function bootstrap(
     '  var DURATION = ' + plan.durationFrames + ';',
     // 镜头尺度参照解出的逐帧位姿。没有它时这一行是 null，相机仍由组件自己管。
     '  var CAMERA_TRACK = ' + JSON.stringify(cameraTrack ?? null) + ';',
+    ...(cameraPath ? ['  var CAMERA_PATH = ' + JSON.stringify(cameraPath).replace(/</g, '\\u003c') + ';'] : []),
     // 盒体效果的相机前提只按**该实例的活动帧窗口**取位姿：窗口外的相机运动与这一帧无关，
     // 拿整片相机轨去拒绝会误杀别的段落。window 为 null（没有相机轨）时整段前提校验跳过。
     '  var CAMERA_POSES = CAMERA_TRACK ? function (s, e) { var out = []; for (var cf = s; cf < e; cf++) { var cp = CAMERA_TRACK[cf]; if (cp) out.push({ frame: cf, position: cp.position, target: cp.target, fov: cp.fov }); } return out; } : null;',
@@ -546,6 +550,14 @@ function bootstrap(
     '    window.__renderSdk.frame = f;',
     '    DOMAIN_MOUNT.sample(f / FPS);',
     '    var fk = Math.floor(f), paints = [];',
+    ...(cameraPath
+      ? [
+          '    var fractionalView = f !== fk && f >= 0 && f < DURATION;',
+          '    var sharedView = fractionalView ? AUTHORING_API.query.camera(CAMERA_PATH, f) : CAMERA_TRACK[fk];',
+          '    if (fractionalView) { var p=sharedView.position,t=sharedView.target; var distance=Math.hypot(t[0]-p[0],t[1]-p[1],t[2]-p[2]); if (!Number.isFinite(distance) || distance===0) throw new Error("E_CAMERA_PATH_VIEW: invalid direction at frame " + f); }'
+        ]
+      : []),
+
     '    for (var di = 0; di < DRAW_ORDER.length; di++) {',
     '      var k = DRAW_ORDER[di], o = components[k];',
     '      var active = f >= o.inst.s && f < o.inst.e;',
@@ -564,7 +576,9 @@ function bootstrap(
     // 盒体效果前提被违反时，这一帧不许出——静默空画面不能进成片。
     '      if (FATAL) throw FATAL;',
     // 生产者先交位姿；依赖者才能按同一帧读取锁定机位。全部求值成功后才交给渲染适配器。
-    '        if (o.threeApi) o.threeApi.lockView(CAMERA_TRACK ? CAMERA_TRACK[fk] : undefined); paints.push(o);',
+    cameraPath
+      ? '        if (o.threeApi) o.threeApi.lockView(sharedView, fractionalView); paints.push(o);'
+      : '        if (o.threeApi) o.threeApi.lockView(CAMERA_TRACK ? CAMERA_TRACK[fk] : undefined); paints.push(o);',
     '      } catch (err) { drawFailure(o,f,err); } }',
     ...(subframe
       ? [
