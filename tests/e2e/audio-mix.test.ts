@@ -1,10 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { resolve, join } from 'node:path'
 import { PNG } from 'pngjs'
-import { postprocess } from '@framegantry/postprocess'
+import { mixFilterGraph, postprocess } from '@framegantry/postprocess'
 
 test('E2E-MIX-01 解码成片验证双轨起止、响度处理和尾部时长', async () => {
   mkdirSync('out/e2e', { recursive: true })
@@ -83,5 +83,69 @@ test('E2E-MIX-01 解码成片验证双轨起止、响度处理和尾部时长', 
   ] as const) {
     assert.equal(amplitude(t, 440) > 0.01, first, '440Hz ' + t)
     assert.equal(amplitude(t, 880) > 0.01, second, '880Hz ' + t)
+  }
+})
+
+test('轨道以统一采样时钟定位，48 kHz 和 44.1 kHz 脉冲没有毫秒取整误差', () => {
+  mkdirSync('out/e2e', { recursive: true })
+  const dir = mkdtempSync(resolve('out/e2e/mix-clock-'))
+  try {
+    const pulse = (rate: number) => {
+      const src = join(dir, rate + '.wav')
+      const pcm = Buffer.alloc((2 * rate) / 10)
+      pcm.writeInt16LE(16384, 0)
+      execFileSync(
+        'ffmpeg',
+        ['-loglevel', 'error', '-f', 's16le', '-ar', String(rate), '-ac', '1', '-i', 'pipe:0', src],
+        { input: pcm }
+      )
+      return src
+    }
+    const a = pulse(48000),
+      b = pulse(44100)
+    // Test the exact filter graph postprocess passes to FFmpeg, before AAC delay or ringing.
+    const graph = mixFilterGraph(
+      [
+        { src: a, startSeconds: 0.5025 },
+        { src: b, startSeconds: 0.7525 }
+      ],
+      1
+    )
+    const decoded = execFileSync('ffmpeg', [
+      '-loglevel',
+      'error',
+      '-i',
+      a,
+      '-i',
+      b,
+      '-filter_complex',
+      graph.filterComplex,
+      '-map',
+      '[' + graph.label + ']',
+      '-ar',
+      '48000',
+      '-ac',
+      '1',
+      '-f',
+      's16le',
+      'pipe:1'
+    ])
+    assert.equal(decoded.length / 2, 48000)
+    const strongest = (begin: number, end: number) => {
+      let peak = 0,
+        at = -1
+      for (let i = begin; i < end; i++) {
+        const v = Math.abs(decoded.readInt16LE(i * 2))
+        if (v > peak) {
+          peak = v
+          at = i
+        }
+      }
+      assert.ok(peak > 5000)
+      return at
+    }
+    assert.deepEqual([strongest(24060, 24200), strongest(36060, 36200)], [24120, 36120])
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
   }
 })

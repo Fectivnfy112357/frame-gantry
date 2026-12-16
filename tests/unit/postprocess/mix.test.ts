@@ -14,18 +14,20 @@ test('UT-MIX-01 多轨混音图：每轨先增益/淡入淡出/延迟，再 amix
   )
   assert.deepEqual(g.inputs, ['/a.wav', '/b.wav'])
   assert.ok(
-    g.filterComplex.startsWith('[0:a]atrim=duration=4,asetpts=PTS-STARTPTS,volume=1,afade=t=in:st=0:d=0.5[m0];'),
+    g.filterComplex.startsWith(
+      '[0:a]atrim=duration=4,asetpts=PTS-STARTPTS,volume=1,afade=t=in:st=0:d=0.5,aresample=48000[m0];'
+    ),
     g.filterComplex
   )
   assert.ok(
     g.filterComplex.includes(
-      '[1:a]atrim=duration=4,asetpts=PTS-STARTPTS,volume=0.5,afade=t=out:st=3:d=1,adelay=delays=1250:all=1[m1]'
+      '[1:a]atrim=duration=4,asetpts=PTS-STARTPTS,volume=0.5,afade=t=out:st=3:d=1,aresample=48000,adelay=delays=60000S:all=1[m1]'
     ),
     g.filterComplex
   )
   assert.ok(
     g.filterComplex.endsWith(
-      'amix=inputs=2:duration=longest:dropout_transition=0:normalize=0,aresample=48000,apad=whole_len=288000,atrim=end_sample=288000[aout]'
+      'amix=inputs=2:duration=longest:dropout_transition=0:normalize=0,apad=whole_len=288000,atrim=end_sample=288000[aout]'
     ),
     g.filterComplex
   )
@@ -34,10 +36,7 @@ test('UT-MIX-01 多轨混音图：每轨先增益/淡入淡出/延迟，再 amix
 
 test('UT-MIX-02 单轨走 anull（不引入 amix 的行为差异），且输入参数与轨数一致', () => {
   const g = mixFilterGraph([{ src: '/only.wav', durationSeconds: 2 }], 2)
-  assert.ok(
-    g.filterComplex.endsWith('[m0]anull,aresample=48000,apad=whole_len=96000,atrim=end_sample=96000[aout]'),
-    g.filterComplex
-  )
+  assert.ok(g.filterComplex.endsWith('[m0]anull,apad=whole_len=96000,atrim=end_sample=96000[aout]'), g.filterComplex)
   assert.deepEqual(g.inputs, ['/only.wav'])
 })
 
@@ -70,4 +69,11 @@ test('UT-MIX-03 非法输入显式失败：空轨、负增益、淡入淡出越�
     code(() => mixFilterGraph([{ src: '/a.wav' }], 0)),
     'E_MIX_DURATION'
   )
+})
+
+test('延迟在输出采样率上一次取整，不接受无法表示的轨道位置', () => {
+  const spec = [{ src: '/a.wav', startSeconds: 0.5025 }]
+  const g = mixFilterGraph(spec, 1)
+  assert.match(g.filterComplex, /aresample=48000,adelay=delays=24120S:all=1/)
+  assert.throws(() => mixFilterGraph([{ src: '/a.wav', startSeconds: Number.MAX_VALUE }], 1), /E_MIX_TRACK/)
 })

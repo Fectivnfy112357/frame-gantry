@@ -79,8 +79,16 @@ export function mixFilterGraph(tracks: readonly MixTrackInput[], durationSeconds
     const parts: string[] = ['atrim=duration=' + duration, 'asetpts=PTS-STARTPTS', 'volume=' + gain]
     if (fadeIn > 0) parts.push('afade=t=in:st=0:d=' + fadeIn)
     if (fadeOut > 0) parts.push('afade=t=out:st=' + (duration - fadeOut) + ':d=' + fadeOut)
-    const delayMs = Math.round(start * 1000)
-    if (delayMs > 0) parts.push('adelay=delays=' + delayMs + ':all=1')
+    const delaySamples = Math.round(start * OUTPUT_SAMPLE_RATE)
+    if (!Number.isSafeInteger(delaySamples))
+      throw new MixError(
+        'E_MIX_TRACK',
+        'tracks[' + i + '].startSeconds cannot be represented on the output sample clock'
+      )
+    // Resolve all tracks on the delivery sample clock before applying integer delays.
+    // FFmpeg's S suffix denotes samples, not milliseconds.
+    parts.push('aresample=' + OUTPUT_SAMPLE_RATE)
+    if (delaySamples > 0) parts.push('adelay=delays=' + delaySamples + 'S:all=1')
     const label = 'm' + i
     chains.push('[' + i + ':a]' + parts.join(',') + '[' + label + ']')
     labels.push('[' + label + ']')
@@ -93,16 +101,7 @@ export function mixFilterGraph(tracks: readonly MixTrackInput[], durationSeconds
   if (!Number.isSafeInteger(samples) || samples < 1) throw new MixError('E_MIX_DURATION', 'invalid output sample count')
   return {
     filterComplex:
-      chains.join(';') +
-      ';' +
-      mix +
-      ',aresample=' +
-      OUTPUT_SAMPLE_RATE +
-      ',apad=whole_len=' +
-      samples +
-      ',atrim=end_sample=' +
-      samples +
-      '[aout]',
+      chains.join(';') + ';' + mix + ',apad=whole_len=' + samples + ',atrim=end_sample=' + samples + '[aout]',
     inputs: tracks.map((t) => t.src),
     label: 'aout'
   }
