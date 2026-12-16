@@ -936,3 +936,192 @@ test('烘焙前拒绝无法区分中间整帧的时间窗，精确的同尺度�
   assert.equal(bakes, 1)
   await scheduler.dispose()
 })
+
+function signalGate() {
+  let resolve!: () => void
+  const promise = new Promise<void>((done) => {
+    resolve = done
+  })
+  return { promise, resolve }
+}
+
+const reviewNode = (
+  objectId: string,
+  inputVersion: string,
+  prepare: () => unknown | Promise<unknown>,
+  release?: (value: unknown) => void
+): ResolvedDomainNode => ({
+  identity: { instancePath: 'shot', objectId, resultName: 'shape' },
+  inputVersion,
+  cache: inputContext,
+  dependencies: [],
+  control: [],
+  window: { fromSeconds: 0, toSeconds: 1 },
+  execution: { level: 'L0', prepare, ...(release ? { release } : {}) }
+})
+
+test('旧批次尚未执行的结果不能覆盖后来已准备的版本，无关批次继续完成', async () => {
+  const scheduler = createDomainScheduler()
+  const wait = signalGate(),
+    ready = signalGate()
+  const foreignWait = signalGate(),
+    foreignReady = signalGate()
+  const delay = reviewNode('delay', 'old', async () => {
+    ready.resolve()
+    await wait.promise
+    return 'ready'
+  })
+  const foreign = reviewNode('foreign', 'one', async () => {
+    foreignReady.resolve()
+    await foreignWait.promise
+    return 9
+  })
+  let oldWrites = 0
+  const old = reviewNode('obj', 'a', () => {
+    oldWrites++
+    return 1
+  })
+  const recent = reviewNode('obj', 'b', () => 2)
+  try {
+    const previous = assert.rejects(scheduler.prepare([reviewNode('base', 'a', () => 1), delay, old]), /E_DOMAIN_STALE/)
+    const independent = scheduler.prepare([foreign])
+    await Promise.all([ready.promise, foreignReady.promise])
+    const latest = await scheduler.prepare([reviewNode('base', 'b', () => 2), recent])
+    assert.equal(latest.readPrepared(recent.identity), 2)
+    wait.resolve()
+    foreignWait.resolve()
+    await previous
+    assert.equal(oldWrites, 0)
+    assert.equal(latest.readPrepared(recent.identity), 2)
+    assert.equal((await independent).readPrepared(foreign.identity), 9)
+  } finally {
+    wait.resolve()
+    foreignWait.resolve()
+    await scheduler.dispose()
+  }
+})
+
+test('可取消烘焙超时先报告，实际取消清理期间仍持有借用', async () => {
+  const scheduler = createDomainScheduler()
+  const cleanup = signalGate(),
+    cleaned = signalGate(),
+    released = signalGate()
+  const state = { releases: 0 }
+  const base = reviewNode(
+    'base',
+    'a',
+    () => state,
+    () => {
+      state.releases++
+      released.resolve()
+    }
+  )
+  let observed: number | undefined
+  const task: ResolvedDomainNode = {
+    ...reviewNode('async', 'a', () => null),
+    dependencies: [base.identity],
+    execution: {
+      level: 'L2',
+      fps: 1,
+      budgetMs: 5,
+      maxTableBytes: 100,
+      maxBytesPerFrame: 10,
+      abortable: true,
+      async bake([value], signal) {
+        await new Promise<void>((resolve) => signal.addEventListener('abort', () => resolve(), { once: true }))
+        await cleanup.promise
+        observed = (value as typeof state).releases
+        cleaned.resolve()
+        // Rejection during cancellation must not be unhandled or skip release.
+        throw new Error('cancel cleanup complete')
+      }
+    }
+  }
+  try {
+    await assert.rejects(scheduler.prepare([base, task]), /E_DOMAIN_L2_TIMEOUT/)
+    await scheduler.dispose()
+    assert.equal(state.releases, 0)
+    cleanup.resolve()
+    await cleaned.promise
+    await released.promise
+    assert.equal(observed, 0)
+    assert.equal(state.releases, 1)
+  } finally {
+    cleanup.resolve()
+    await scheduler.dispose()
+  }
+})
+
+test('过期结果若别名指向待退役对象，等待宿主批准且只释放一次', async () => {
+  const scheduler = createDomainScheduler()
+  const ready = signalGate(),
+    wait = signalGate()
+  const x = { releases: 0 }
+  const release = (value: unknown) => {
+    if (value === x) x.releases++
+  }
+  try {
+    await scheduler.prepare([reviewNode('res', 'a', () => x, release)])
+    const previous = assert.rejects(
+      scheduler.prepare([
+        reviewNode(
+          'res',
+          'b',
+          async () => {
+            ready.resolve()
+            await wait.promise
+            return x
+          },
+          release
+        )
+      ]),
+      /E_DOMAIN_STALE/
+    )
+    await ready.promise
+    await scheduler.prepare([reviewNode('res', 'c', () => ({}), release)])
+    wait.resolve()
+    await previous
+    assert.equal(x.releases, 0)
+    await scheduler.releaseRetired()
+    await scheduler.releaseRetired()
+    assert.equal(x.releases, 1)
+  } finally {
+    wait.resolve()
+    await scheduler.dispose()
+  }
+})
+
+test('新批次尚未轮到共同对象时，旧生产者也不能抢先发布', async () => {
+  const scheduler = createDomainScheduler()
+  const oldReady = signalGate(),
+    oldWait = signalGate()
+  const newReady = signalGate(),
+    newWait = signalGate()
+  const late = reviewNode('subject', 'old', async () => {
+    oldReady.resolve()
+    await oldWait.promise
+    return 1
+  })
+  const current = reviewNode('subject', 'new', () => 2)
+  try {
+    const stale = assert.rejects(scheduler.prepare([late]), /E_DOMAIN_STALE/)
+    await oldReady.promise
+    const next = scheduler.prepare([
+      reviewNode('pause', 'new', async () => {
+        newReady.resolve()
+        await newWait.promise
+        return 0
+      }),
+      current
+    ])
+    await newReady.promise
+    oldWait.resolve()
+    await stale
+    newWait.resolve()
+    assert.equal((await next).readPrepared(current.identity), 2)
+  } finally {
+    oldWait.resolve()
+    newWait.resolve()
+    await scheduler.dispose()
+  }
+})

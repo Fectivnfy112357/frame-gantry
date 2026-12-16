@@ -359,7 +359,7 @@ const domainIdentityKey = (identity: DomainResultIdentity) =>
 /** 准备结果按实例及完整输入版本复用；每次采样先求值，再锁定视图并绘制。 */
 export function createDomainScheduler(options: { now?: () => number } = {}) {
   const now = options.now ?? (() => performance.now())
-  type VersionStamp = { key: string; version: string; dependencies: readonly VersionStamp[] }
+  type VersionStamp = { key: string; version: string; dependencies: readonly VersionStamp[]; selectedBy: number }
   const cache = new Map<
     string,
     { stamp: VersionStamp; value: unknown; release?: (value: unknown) => void | Promise<void> }
@@ -381,8 +381,11 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
   // Version denotes reusable input content. A stamp denotes the lifetime of this selection:
   // selecting A again after B must not revive handles or writes from the first A.
   const currentStamps = new Map<string, VersionStamp>()
+  const lastAdmission = new Map<string, number>()
+  let batch = 0
   const inFlight = new Map<string, { stamp: VersionStamp; promise: Promise<unknown> }>()
   const borrows = new Map<object, number>()
+  const delayedReleaseErrors: unknown[] = []
   function dependencyClosure(stamp: VersionStamp) {
     const pending = [...stamp.dependencies]
     const found = new Set<VersionStamp>()
@@ -399,14 +402,21 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
     for (const dependency of dependencies) if (currentStamps.get(dependency.key) !== dependency) return false
     return true
   }
+  function selectedForNewestAdmission(stamp: VersionStamp) {
+    return lastAdmission.get(stamp.key) === stamp.selectedBy
+  }
   async function shared(
     key: string,
     stamp: VersionStamp,
-    run: () => unknown | Promise<unknown>,
+    run: (holdUntil: (work: Promise<unknown>) => void) => unknown | Promise<unknown>,
     release?: (value: unknown) => void | Promise<void>
   ): Promise<unknown> {
     const dependencies = dependencyClosure(stamp)
-    const valid = () => isCurrent(stamp, dependencies)
+    const valid = () => {
+      if (!isCurrent(stamp, dependencies) || !selectedForNewestAdmission(stamp)) return false
+      for (const dep of dependencies) if (!selectedForNewestAdmission(dep)) return false
+      return true
+    }
     if (!valid()) throw new Error('E_DOMAIN_STALE: ' + key)
     const cached = cache.get(key)
     if (cached?.stamp === stamp) return cached.value
@@ -418,11 +428,21 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
       if (entry?.stamp === dep && resource(entry.value)) borrowed.add(entry.value)
     }
     for (const value of borrowed) borrows.set(value, (borrows.get(value) ?? 0) + 1)
+    let cleanup: Promise<unknown> | undefined
+    const endBorrow = async () => {
+      for (const value of borrowed) {
+        const count = borrows.get(value)!
+        if (count === 1) borrows.delete(value)
+        else borrows.set(value, count - 1)
+      }
+      await reclaimApproved()
+    }
     const promise = Promise.resolve()
-      .then(run)
+      .then(() => run((work) => (cleanup = work)))
       .then(async (value) => {
         if (!valid()) {
-          if (release) {
+          // A retired alias already carries the original host's disposal responsibility.
+          if (release && !(resource(value) && retired.some((entry) => entry.value === value))) {
             const item = { value, release }
             if (resource(value) && (borrows.has(value) || [...cache.values()].some((entry) => entry.value === value)))
               approvedRetirements.unshift(item)
@@ -438,12 +458,11 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
         return value
       })
       .finally(async () => {
-        for (const value of borrowed) {
-          const count = borrows.get(value)!
-          if (count === 1) borrows.delete(value)
-          else borrows.set(value, count - 1)
-        }
-        await reclaimApproved()
+        if (cleanup) {
+          // A deadline bounds reporting, not how long cooperative cancellation
+          // may continue to use inputs. Keep the original lease through settlement.
+          void cleanup.then(endBorrow, endBorrow).catch((error) => delayedReleaseErrors.push(error))
+        } else await endBorrow()
       })
     inFlight.set(key, { stamp, promise })
     try {
@@ -467,9 +486,9 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
     await reclaimApproved()
   }
   async function reclaimApproved() {
-    if (!approvedRetirements.length) return
+    if (!approvedRetirements.length && !delayedReleaseErrors.length) return
     const pending = approvedRetirements.splice(0)
-    const errors: unknown[] = []
+    const errors = delayedReleaseErrors.splice(0)
     // Entries enter this queue only after a host commit, or if they were never published.
     // Completion of a borrow may reclaim those entries, not a newer pending host binding.
     for (const item of pending) {
@@ -501,6 +520,7 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
       if (disposed) return
       disposed = true
       currentStamps.clear()
+      lastAdmission.clear()
       await releaseRetired()
     },
     async prepare(nodes: readonly ResolvedDomainNode[]) {
@@ -566,6 +586,10 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
       const stamps = new Map<string, VersionStamp>()
       const pending = new Map(nodes.map((node) => [domainIdentityKey(node.identity), node]))
       if (pending.size !== nodes.length) throw new Error('E_DOMAIN_DUPLICATE: duplicate result identity')
+      // Admit all of a batch's identities synchronously, even if later nodes
+      // cannot select or produce a result until an earlier await finishes.
+      const admitted = ++batch
+      for (const key of pending.keys()) lastAdmission.set(key, admitted)
       while (pending.size) {
         let progressed = false
         for (const [key, node] of pending) {
@@ -595,6 +619,7 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
             ])
           ])
           if (disposed) throw new Error('E_DOMAIN_STALE: scheduler disposed')
+          if (lastAdmission.get(key) !== admitted) throw new Error('E_DOMAIN_STALE: superseded prepare for ' + key)
           const dependencyStamps = node.dependencies.map((identity) => stamps.get(domainIdentityKey(identity))!)
           if (dependencyStamps.some((stamp) => currentStamps.get(stamp.key) !== stamp))
             throw new Error('E_DOMAIN_STALE: dependency selection changed before ' + key)
@@ -602,7 +627,8 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
           const stamp =
             selected?.version === version && dependencyStamps.every((dep, i) => selected.dependencies[i] === dep)
               ? selected
-              : { key, version, dependencies: dependencyStamps }
+              : { key, version, dependencies: dependencyStamps, selectedBy: admitted }
+          stamp.selectedBy = admitted
           currentStamps.set(key, stamp)
           let value: unknown
           if (node.execution.level === 'L0') {
@@ -639,7 +665,7 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
               throw new Error('E_DOMAIN_STATIC_DEPENDENCY: baked result depends on sampled result')
             const frameWindow = bakedFrameWindow(node.window.fromSeconds, node.window.toSeconds, execution.fps)
             if (!frameWindow) throw new Error('E_DOMAIN_INPUT: unrepresentable L2 frame window for ' + label)
-            value = await shared(key, stamp, async () => {
+            value = await shared(key, stamp, async (holdUntil) => {
               const started = now()
               const controller = new AbortController()
               let timedOut = false
@@ -651,6 +677,7 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
                   const deadline = new Promise<never>((_, reject) => {
                     timer = setTimeout(() => {
                       timedOut = true
+                      holdUntil(work)
                       controller.abort()
                       reject(new Error('E_DOMAIN_L2_TIMEOUT: ' + label + ' at prepare'))
                     }, execution.budgetMs!)
@@ -779,6 +806,8 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
           throw new Error('E_DOMAIN_STALE: prepared result no longer matches current input')
       }
       assertCurrent()
+      if (ordered.some(({ stamp }) => !selectedForNewestAdmission(stamp)))
+        throw new Error('E_DOMAIN_STALE: newer preparation admitted before delivery')
       return {
         records: ordered
           .filter(({ node }) => node.execution.level === 'L2')
