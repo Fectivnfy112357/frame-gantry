@@ -798,3 +798,101 @@ test('真实水面与喷溅在 24/60 fps 的顺播、反序和冷跳转中响应
     await browser.close()
   }
 })
+
+test('完整不透明 Three 场景提供可见性，实际标注与遮挡像素一致', { timeout: 45000 }, async () => {
+  const fixtures = join(root, 'tests/fixtures/opaque-anchor')
+  for (const [folder, id, source, manifest, declaration] of [
+    [
+      'shots/opaque-anchor',
+      'shot.opaque-anchor',
+      'shot.ts',
+      JSON.parse(readFileSync(join(component, 'manifest.json'), 'utf8')),
+      { outputs: { screen: { kind: 'screenProjection', objectIds: ['marker'] } } }
+    ],
+    [
+      'effects/opaque-label',
+      'effect.opaque-label',
+      'label.ts',
+      hudManifest,
+      { inputs: { anchor: { kind: 'screenProjection', required: true } } }
+    ]
+  ]) {
+    const dir = join(project, 'components', folder)
+    mkdirSync(join(dir, 'src'), { recursive: true })
+    writeFileSync(join(dir, 'manifest.json'), JSON.stringify({ ...manifest, id }))
+    writeFileSync(join(dir, 'src/index.ts'), readFileSync(join(fixtures, source)))
+    declareResults(dir, declaration)
+  }
+  const doc = structuredClone(input)
+  doc.theme.overrides['color.surface'] = '#16f135'
+  doc.components[0].component.id = 'shot.opaque-anchor'
+  doc.components.unshift({
+    path: 'label',
+    stage: 'dom',
+    component: { id: 'effect.opaque-label', version: '1.0.0' },
+    resultRefs: { anchor: { instancePath: 'pool', objectId: 'marker', resultName: 'screen' } }
+  })
+  const { artifact } = await compileAssembly(doc, {
+    root: project,
+    outDir: resolve('out/domain-opaque-anchor'),
+    packagedComponentRoot: join(root, 'components'),
+    toolchainRoot: root,
+    theme: loadTheme(root, doc.theme.base, root),
+    themeId: doc.theme.base
+  })
+  const browser = await puppeteer.launch({
+    executablePath: browserPath,
+    args: [
+      '--no-sandbox',
+      '--enable-unsafe-swiftshader',
+      '--use-gl=angle',
+      '--use-angle=swiftshader',
+      '--allow-file-access-from-files'
+    ]
+  })
+  try {
+    const page = await browser.newPage()
+    const diagnostics = []
+    page.on('pageerror', (error) => diagnostics.push(String(error)))
+    page.on('console', (message) => {
+      if (message.type() === 'error') diagnostics.push(message.text())
+    })
+    await page.setViewport({ width: 480, height: 270 })
+    await page.goto(pathToFileURL(artifact.entry).href)
+    const ready = await page.evaluate(() =>
+      Promise.race([
+        window.__ready.catch(() => false),
+        new Promise((resolve) => setTimeout(() => resolve(false), 8000))
+      ])
+    )
+    assert.equal(ready, true, diagnostics.join('\n'))
+    const capture = await page.createCDPSession()
+    const sample = async (seconds) => {
+      const label = await page.evaluate((t) => {
+        window.__timelines.pool.time(t)
+        const el = document.querySelector('[data-instance="label"] > div')
+        return { text: el.textContent, shown: el.style.display !== 'none', box: el.getBoundingClientRect().toJSON() }
+      }, seconds)
+      const screenshot = await capture.send('Page.captureScreenshot', { format: 'png', fromSurface: false })
+      const png = PNG.sync.read(Buffer.from(screenshot.data, 'base64'))
+      const pixel = (x, y) => Array.from(png.data.subarray((y * png.width + x) * 4, (y * png.width + x) * 4 + 3))
+      const marker = label.shown && pixel(Math.floor(label.box.left + 2), Math.floor(label.box.top + 2))
+      return { label, pixel: pixel(240, 135), marker }
+    }
+    const hidden = await sample(0.5)
+    const visible = await sample(1.5)
+    const unknown = await sample(2.5)
+    assert.equal(hidden.label.text, 'occluded')
+    assert.equal(hidden.label.shown, false)
+    assert.ok(hidden.pixel[0] > hidden.pixel[1] + 30, 'red opaque panel must cover the anchor pixel')
+    assert.equal(visible.label.text, 'visible')
+    assert.equal(visible.label.shown, true)
+    assert.ok(visible.marker[1] > visible.marker[0] + 100, 'label must actually paint')
+    assert.notDeepEqual(visible.pixel, hidden.pixel)
+    assert.equal(unknown.label.text, 'unknown')
+    assert.equal(unknown.label.shown, false)
+    assert.deepEqual(unknown.pixel, visible.pixel, 'off-ray unsupported material must not change the anchor pixel')
+  } finally {
+    await browser.close()
+  }
+})
