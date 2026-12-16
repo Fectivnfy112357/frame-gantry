@@ -205,3 +205,58 @@ test('真实鼠标点选已绘制的精灵，空白与暂停拒绝', { timeout: 
     await browser.close()
   }
 })
+
+test('真实精灵在点选与采用之间离开视口时保留身份', { timeout: 45000 }, async () => {
+  const { compiled } = await compilePreview()
+  const executablePath = findCaptureBrowser(process.env, homedir())
+  assert.ok(executablePath)
+  const browser = await puppeteer.launch({
+    executablePath,
+    args: ['--no-sandbox', '--allow-file-access-from-files', '--use-gl=angle', '--use-angle=gl-egl']
+  })
+  try {
+    const view = await browser.newPage()
+    await view.setViewport({ width: 960, height: 240 })
+    await view.goto(pathToFileURL(compiled.localPreviewEntry).href)
+    await view.evaluate(() => window.__ready)
+    // Control only the preview clock so the real browser click lands between
+    // the last partly visible frame and the first fully clipped frame.
+    await view.evaluate(() => {
+      let ms = 0
+      let id = 0
+      const queued = new Map()
+      Object.defineProperty(performance, 'now', { value: () => ms, configurable: true })
+      window.requestAnimationFrame = (callback) => {
+        queued.set(++id, callback)
+        return id
+      }
+      window.cancelAnimationFrame = (request) => queued.delete(request)
+      window.advancePreview = (frame) => {
+        ms = frame * 125
+        const scheduled = [...queued.keys()]
+        for (const request of scheduled) {
+          const callback = queued.get(request)
+          queued.delete(request)
+          callback?.(ms)
+        }
+        return window.__framegantryLocalPreview.receipt().ticksCommitted
+      }
+      document.querySelector('[data-local-preview-controls] button:first-child').click()
+      for (const frame of [0, 8, 16, 24, 32, 40, 48]) window.advancePreview(frame)
+    })
+    assert.equal(await view.evaluate(() => window.__framegantryLocalPreview.receipt().ticksCommitted), 49)
+    // Paint the pending compositor frame before hit-testing with a real mouse.
+    await view.screenshot({ clip: { x: 316, y: 64, width: 4, height: 7 } })
+    await view.mouse.click(317, 66)
+    assert.equal(await view.evaluate(() => window.advancePreview(49)), 50)
+    await view.mouse.click(317, 66)
+    const [shown, clipped] = await view.evaluate(() => window.__framegantryLocalPreview.receipt().picks)
+    assert.equal(shown?.accepted, true)
+    assert.equal(shown.seen.frame, 48)
+    assert.equal(shown.tick, 49)
+    assert.deepEqual(shown.target, { objectId: 'runner/player', generation: 0, localPoint: [5, 6] })
+    assert.equal(clipped?.reason, 'no-object')
+  } finally {
+    await browser.close()
+  }
+})

@@ -45,3 +45,24 @@ test('未显示、空白、暂停、旧代次和停止前未采纳的点选各�
     ['no-presented-frame', 'no-object', 'paused', 'object-changed', 'stopped']
   )
 })
+
+test('已点对象离开视口仍可按身份采纳，不能新点或误选替代对象', () => {
+  const picker = createPreviewPicking()
+  picker.publish(2, view, false)
+  picker.click(12, 12, true)
+  const hidden = { ...view.targets[0]!, origin: [101, 10] as const, visible: [] }
+  picker.publish(3, { ...view, targets: [hidden] }, true)
+  picker.click(12, 12, true)
+  const [adopted, blank] = picker.receipt()
+  assert.ok(adopted?.accepted)
+  assert.deepEqual(adopted.target, { objectId: 'a', generation: 2, localPoint: [2, 2] })
+  assert.ok(blank && !blank.accepted)
+  assert.equal(blank.reason, 'no-object')
+
+  picker.publish(4, view, false)
+  picker.click(12, 12, true)
+  picker.publish(5, { ...view, targets: [view.targets[1]!] }, true)
+  const gone = picker.receipt()[2]
+  assert.ok(gone && !gone.accepted)
+  assert.equal(gone.reason, 'object-changed')
+})

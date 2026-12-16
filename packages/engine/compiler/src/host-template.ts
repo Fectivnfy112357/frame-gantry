@@ -745,7 +745,8 @@ function bootstrap(
       // Other layers may occlude it, so they cannot silently inherit these hits.
       '      if(!mark || target.el.style.transform || INSTANCES.some(function(i){return i!==target.inst && f>=i.s && f<i.e})) return;',
       '      var panel=RASTER_API.panel(target.inst.r || null,{width:COMP_W,height:COMP_H});',
-      '      return {viewId:target.inst.p,width:COMP_W,height:COMP_H,targets:mark.visible.length?[{objectId:target.inst.p+"/"+mark.objectId,generation:mark.generation,origin:[panel.x+mark.origin[0],panel.y+mark.origin[1]],visible:mark.visible.map(function(box){return [panel.x+box[0],panel.y+box[1],box[2],box[3]]})}]:[]};',
+      // Preserve the live identity even when its painted shape has completely left the viewport.
+      '      return {viewId:target.inst.p,width:COMP_W,height:COMP_H,targets:[{objectId:target.inst.p+"/"+mark.objectId,generation:mark.generation,origin:[panel.x+mark.origin[0],panel.y+mark.origin[1]],visible:mark.visible.map(function(box){return [panel.x+box[0],panel.y+box[1],box[2],box[3]]})}]};',
       '    }',
       '    window.__framegantryLocalPreview = window.__framegantryPreviewVendor.mount(target.el, target.pixiApi.app.view, FPS, target.inst.e-target.inst.s, presentPreview, disposeInstances);'
     )
