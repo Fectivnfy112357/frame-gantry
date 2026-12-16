@@ -200,7 +200,7 @@ console.log(compiled.localPreviewEntry)
 
 ## 读取输出
 
-`renderArtifact` 返回的 `first.frames` 是原始捕获，`finalFrames.dir` 是最终序列目录。曝光启用时，`segments[].dir` 指向曝光合成帧，段首尾摘要与该目录内的 PNG 字节对应；若之后再做全片调色，最终结果仍从 `finalFrames.dir` 读取。CLI 使用 `render --assembly ... --json` 返回的 `framesDir`。不要拼接固定的合成目录名。层组 LUT 只修改指定层的 RGB，按宿主顺序合成后再应用全片 LUT。涉及 DOM 或 Pixi 的层组及全片 LUT 必须声明 `includesDisplayReference: true`。捕获成功仍返回 12。
+`renderArtifact` 返回的 `first.frames` 是原始捕获，`finalFrames.dir` 是最终序列目录。曝光启用时，`segments[].dir` 指向曝光合成帧，段首尾摘要与该目录内的 PNG 字节对应；若之后再做全片调色，最终结果仍从 `finalFrames.dir` 读取。 普通分段续渲复用已验完整段时，仍返回同一组段首尾摘要。CLI 使用 `render --assembly ... --json` 返回的 `framesDir`。不要拼接固定的合成目录名。层组 LUT 只修改指定层的 RGB，按宿主顺序合成后再应用全片 LUT。涉及 DOM 或 Pixi 的层组及全片 LUT 必须声明 `includesDisplayReference: true`。捕获成功仍返回 12。
 
 主题声明的字体相对该主题目录解析，工程主题整体优先。浏览器负责文本成形与换行，声明字体缺字会报告 `E_FONT_GLYPH_MISSING`。HTML 盒尺寸使用样式，SVG 几何属性只适用于对应的图元。
 
