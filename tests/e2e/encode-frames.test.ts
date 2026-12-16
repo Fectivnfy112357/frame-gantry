@@ -1,7 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, rmSync, existsSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { execFileSync } from 'node:child_process'
+import type { EncodeSpec } from '@framegantry/schema'
+import { mkdirSync, mkdtempSync, rmSync, existsSync, writeFileSync } from 'node:fs'
+import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PNG } from 'pngjs'
 import { encodeFrames } from '@framegantry/postprocess'
@@ -83,4 +85,110 @@ test('GT-ENC-MISMATCH 帧数不符 → E_FRAMECOUNT_MISMATCH，不产出「差�
       }),
     /E_FRAMECOUNT_MISMATCH/
   )
+})
+
+test('分段编码保留同一整片音轨、帧顺序和每帧时间，缺少所声明的音轨则拒绝', async () => {
+  const work = join(root, 'out/e2e')
+  mkdirSync(work, { recursive: true })
+  const dir = mkdtempSync(join(work, 'segment-sound-'))
+  try {
+    const fps = 30_000 / 1001
+    const levels = [30, 80, 130, 180, 230]
+    const makeFrames = (name: string, values: number[]) => {
+      const path = join(dir, name)
+      mkdirSync(path)
+      values.forEach((level, index) => {
+        const frame = new PNG({ width: 32, height: 32 })
+        frame.data.fill(level)
+        for (let i = 3; i < frame.data.length; i += 4) frame.data[i] = 255
+        writeFileSync(join(path, 'frame_' + String(index + 1).padStart(6, '0') + '.png'), PNG.sync.write(frame))
+      })
+      return path
+    }
+    const wholeDir = makeFrames('whole', levels)
+    const segments = [
+      { index: 0, dir: makeFrames('first', levels.slice(0, 1)), startFrame: 0, endFrame: 0, frames: 1 },
+      { index: 1, dir: makeFrames('middle', levels.slice(1, 3)), startFrame: 1, endFrame: 2, frames: 2 },
+      { index: 2, dir: makeFrames('last', levels.slice(3)), startFrame: 3, endFrame: 4, frames: 2 }
+    ]
+    const tone = join(dir, 'tone.wav')
+    execFileSync('ffmpeg', [
+      '-v',
+      'error',
+      '-f',
+      'lavfi',
+      '-i',
+      'sine=frequency=440:duration=1:sample_rate=44100',
+      tone
+    ])
+    const encodeSpec: EncodeSpec = {
+      codec: 'h264',
+      pix_fmt: 'yuv420p',
+      colorPrimaries: 'bt709',
+      colorTransfer: 'bt709',
+      colorMatrix: 'bt709',
+      streamLayout: 'video+audio'
+    }
+    const whole = join(dir, 'whole.mp4')
+    const sliced = join(dir, 'sliced.mp4')
+    const silent = join(dir, 'silent.mp4')
+    const options = { fps, encodeSpec, durationFrames: levels.length }
+    await encodeFrames({ ...options, framesDir: wholeDir, outFile: whole, audio: tone })
+    const result = await encodeFrames({
+      ...options,
+      segments,
+      outFile: relative(process.cwd(), sliced),
+      audio: tone
+    })
+    assert.ok(result.probe?.streams.some((stream) => stream.codecType === 'audio'))
+    await encodeFrames({ ...options, segments, outFile: silent, audio: null })
+
+    const decode = (file: string, args: string[]) =>
+      execFileSync('ffmpeg', ['-v', 'error', '-i', file, ...args, 'pipe:1'])
+    const streams = (file: string) =>
+      JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_streams', '-of', 'json', file], { encoding: 'utf8' }))
+        .streams
+    const inspectVideo = (file: string) => {
+      const gray = decode(file, ['-map', '0:v:0', '-pix_fmt', 'gray', '-f', 'rawvideo'])
+      assert.equal(gray.length, 32 * 32 * levels.length)
+      levels.forEach((level, index) => assert.ok(Math.abs(gray[index * 32 * 32 + 16 * 32 + 16]! - level) < 4))
+      const video = streams(file)[0]
+      const [numerator, denominator] = video.time_base.split('/').map(BigInt) as [bigint, bigint]
+      const framePts = JSON.parse(
+        execFileSync(
+          'ffprobe',
+          ['-v', 'error', '-select_streams', 'v:0', '-show_frames', '-show_entries', 'frame=pts', '-of', 'json', file],
+          { encoding: 'utf8' }
+        )
+      ).frames
+      assert.equal(framePts.length, levels.length)
+      framePts.forEach(({ pts }: { pts: number }, index: number) =>
+        assert.equal(BigInt(pts) * numerator * 30_000n, denominator * 1001n * BigInt(index), 'exact frame clock')
+      )
+    }
+    for (const file of [whole, sliced, silent]) inspectVideo(file)
+    const audio = streams(sliced)[1]
+    assert.deepEqual(
+      [audio.codec_type, audio.time_base, audio.start_pts, audio.duration_ts],
+      ['audio', '1/48000', 0, Math.round((5 * 48000) / fps)]
+    )
+    const pcm = (file: string) => decode(file, ['-map', '0:a:0', '-f', 's16le'])
+    const expectedPcm = pcm(whole)
+    assert.ok(expectedPcm.some((byte) => byte !== 0))
+    assert.deepEqual(pcm(sliced), expectedPcm)
+    const target = { lufs: -28, truePeakDbtp: -1 }
+    const gradedWhole = join(dir, 'normalized-whole.mp4')
+    const gradedSlices = join(dir, 'normalized-sliced.mp4')
+    await encodeFrames({ ...options, framesDir: wholeDir, outFile: gradedWhole, audio: tone, target })
+    await encodeFrames({ ...options, segments, outFile: gradedSlices, audio: tone, target })
+    assert.notDeepEqual(pcm(gradedWhole), expectedPcm, 'normalization actually changed the signal')
+    assert.deepEqual(pcm(gradedSlices), pcm(gradedWhole))
+    assert.equal(streams(silent).length, 1)
+    await assert.rejects(
+      encodeFrames({ ...options, segments, outFile: join(dir, 'missing.mp4'), audio: silent }),
+      /E_MUX_AUDIO/
+    )
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })

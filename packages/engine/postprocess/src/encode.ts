@@ -1,10 +1,11 @@
-import { existsSync, mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { EncodeSpec, MediaProbe } from '@framegantry/schema'
-import { mux, concatSegments } from './mux.ts'
+import { mux, concatSegments, countSequenceFrames } from './mux.ts'
 import { probeMedia, countFrames } from './probe.ts'
 import { measureAudio } from './measure.ts'
 import type { AudioTarget } from './loudnorm.ts'
+import { prepareAudioForMux } from './audio-preparation.ts'
 
 export interface SegmentEncodeInput {
   index: number
@@ -75,6 +76,7 @@ export async function encodeFrames(o: EncodeFramesOptions): Promise<FilmResult> 
     // 边渲边编：每段单独编码成 mp4 再 concat。段内不带音轨（音轨在 concat 时混入），
     // 每段首帧强制 IDR —— 否则 concat 后接缝处会多出可辨的预测残差。
     const files: string[] = []
+    const segmentFrameCounts: number[] = []
     for (const seg of segmentInputs) {
       const file = join(dirname(o.outFile), 'seg-' + String(seg.index).padStart(4, '0') + '.mp4')
       await mux({
@@ -87,6 +89,7 @@ export async function encodeFrames(o: EncodeFramesOptions): Promise<FilmResult> 
         lutCube: o.grade?.cubeFile ?? null
       })
       files.push(file)
+      segmentFrameCounts.push(countSequenceFrames(seg.dir))
       reports.push({
         index: seg.index,
         file,
@@ -96,15 +99,32 @@ export async function encodeFrames(o: EncodeFramesOptions): Promise<FilmResult> 
         frames: seg.frames
       })
     }
-    await concatSegments({
-      segments: files,
-      fps: o.fps,
-      audio: null,
-      audioForFilm: o.audio ?? null,
-      encodeSpec: o.encodeSpec,
-      outFile: o.outFile
-    })
+    const scratch = mkdtempSync(join(dirname(o.outFile), '.mux-'))
+    let normalizeError: string | null
+    try {
+      const prepared = await prepareAudioForMux(
+        o.encodeSpec.streamLayout === 'video+audio' ? (o.audio ?? null) : null,
+        join(scratch, 'normalized.wav'),
+        target
+      )
+      normalizeError = prepared.error
+      await concatSegments(
+        {
+          segments: files,
+          fps: o.fps,
+          audio: null,
+          audioForFilm: prepared.input,
+          encodeSpec: o.encodeSpec,
+          outFile: o.outFile
+        },
+        segmentFrameCounts
+      )
+    } finally {
+      rmSync(scratch, { recursive: true, force: true })
+    }
     probe = await probeOf(o.outFile)
+    if (o.audio && o.encodeSpec.streamLayout === 'video+audio' && !probe?.streams.some((s) => s.codecType === 'audio'))
+      throw new Error('E_MUX_AUDIO: requested audio stream is missing from ' + o.outFile)
     // 分段路径的响度只能在**拼接后的成片**上量（段内 -an，量段没有意义）
     if (probe && o.audio && probe.streams.some((s) => s.codecType === 'audio')) {
       try {
@@ -117,6 +137,7 @@ export async function encodeFrames(o: EncodeFramesOptions): Promise<FilmResult> 
         audioError = err instanceof Error ? err.message : String(err)
       }
     }
+    audioError ??= normalizeError
   } else {
     const framesDir = segmentInputs[0]?.dir ?? o.framesDir
     if (!framesDir) throw new Error('E_ENCODE_NO_INPUT: give framesDir or segments')

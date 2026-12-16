@@ -95,3 +95,23 @@ test('SIL-ENC-04 编码参数只有 mux.ts 一处产源', () => {
   walk('packages')
   assert.deepEqual(hits, ['packages/engine/postprocess/src/mux.ts'])
 })
+
+test('分段拼接显式映射整片音轨，复制视频并保留采样时钟', () => {
+  const args = concatArgs(
+    {
+      segments: ['/a.mp4', '/b.mp4'],
+      fps: 30_000 / 1001,
+      audio: null,
+      audioForFilm: '/film.wav',
+      encodeSpec: { ...spec, streamLayout: 'video+audio' },
+      outFile: '/o.mp4',
+      listFile: '/l.txt'
+    },
+    8008
+  )
+  assert.ok(containsSeq(args, ['-i', '/film.wav', '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy']))
+  assert.ok(containsSeq(args, ['-movie_timescale', '48000']))
+  assert.ok(args.includes('aresample=48000,apad,atrim=end_sample=8008'))
+  assert.ok(!args.includes('-shortest'))
+  assert.ok(!args.includes('libx264'))
+})

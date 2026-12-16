@@ -1,8 +1,9 @@
 import { OUTPUT_SAMPLE_RATE } from '@framegantry/schema'
 import { existsSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import type { EncodeSpec } from '@framegantry/schema'
-import { mustRun } from './ffmpeg.ts'
+import { mustRun, ToolError } from './ffmpeg.ts'
+import { countFrames } from './probe.ts'
 
 export interface MuxInput {
   framesDir: string
@@ -68,34 +69,52 @@ export function audioArgs(encodeSpec: EncodeSpec, hasAudio: boolean, endSample?:
 export function muxArgs(i: MuxInput, audioEndSample?: number): string[] {
   const pattern = join(i.framesDir, 'frame_%06d.png')
   const args = ['-hide_banner', '-nostats', '-y', '-framerate', String(i.fps), '-start_number', '1', '-i', pattern]
-  if (i.audio) args.push('-i', i.audio)
+  const hasAudio = Boolean(i.audio && i.encodeSpec.streamLayout === 'video+audio')
+  if (hasAudio) args.push('-i', i.audio!, '-map', '0:v:0', '-map', '1:a:0')
   if (i.lutCube) args.push('-vf', 'lut3d=' + i.lutCube)
   args.push(...encoderArgs(i.encodeSpec, i.fps))
-  args.push(...audioArgs(i.encodeSpec, i.audio !== null, audioEndSample))
+  args.push(...audioArgs(i.encodeSpec, hasAudio, audioEndSample))
   // MP4 edit durations use the movie clock; a millisecond clock can round
   // away part of an otherwise exact AAC endpoint. Keep the video track clock.
-  if (audioEndSample !== undefined && i.audio && i.encodeSpec.streamLayout === 'video+audio')
-    args.push('-movie_timescale', String(OUTPUT_SAMPLE_RATE))
+  if (audioEndSample !== undefined && hasAudio) args.push('-movie_timescale', String(OUTPUT_SAMPLE_RATE))
   if (i.forceKeyframeAtStart) args.push('-force_key_frames', '0')
   args.push(i.outFile)
   return args
 }
 
+function audioEndSample(frames: number, fps: number): number {
+  const end = Math.round((frames * OUTPUT_SAMPLE_RATE) / fps)
+  if (!Number.isSafeInteger(end) || end <= 0)
+    throw new Error('E_MIX_DURATION: video extent cannot be represented on the output sample clock')
+  return end
+}
+
+/** image2 reads the contiguous, one-based sequence. */
+export function countSequenceFrames(directory: string): number {
+  const names = new Set(readdirSync(directory))
+  let frames = 0
+  while (names.has('frame_' + String(frames + 1).padStart(6, '0') + '.png')) frames++
+  return frames
+}
+
+async function runMux(args: string[]) {
+  try {
+    await mustRun('ffmpeg', args, { timeoutMs: 300000 })
+  } catch (error) {
+    if (error instanceof ToolError && /matches no streams/.test(error.stderr) && /'1:a:0'/.test(error.stderr))
+      throw new Error('E_MUX_AUDIO: supplied file does not contain the requested audio stream', { cause: error })
+    throw error
+  }
+}
+
 /** 封装：帧序列 + 可选音轨 → mp4。编码参数严格来自 encodeSpec（不改写）。 */
 export async function mux(i: MuxInput): Promise<string> {
   if (!existsSync(join(i.framesDir, 'frame_000001.png'))) throw new Error('E_NO_FRAMES: ' + i.framesDir)
-  let endSample: number | undefined
-  if (i.audio && i.encodeSpec.streamLayout === 'video+audio') {
-    // image2 reads the contiguous, one-based sequence. Bound audio to that
-    // clock before encoding rather than letting -shortest depend on mux queues.
-    const names = new Set(readdirSync(i.framesDir))
-    let frames = 1
-    while (names.has('frame_' + String(frames + 1).padStart(6, '0') + '.png')) frames++
-    endSample = Math.round((frames * OUTPUT_SAMPLE_RATE) / i.fps)
-    if (!Number.isSafeInteger(endSample) || endSample <= 0)
-      throw new Error('E_MIX_DURATION: video extent cannot be represented on the output sample clock')
-  }
-  await mustRun('ffmpeg', muxArgs(i, endSample), { timeoutMs: 300000 })
+  const endSample =
+    i.audio && i.encodeSpec.streamLayout === 'video+audio'
+      ? audioEndSample(countSequenceFrames(i.framesDir), i.fps)
+      : undefined
+  await runMux(muxArgs(i, endSample))
   return i.outFile
 }
 
@@ -116,10 +135,13 @@ export interface ConcatInput {
  * 段拼接参数：**不二次编码视频**（每段已按 encoderArgs 编好，首帧是 IDR），
  * 只做容器级重封装 + 颜色标记 + 音轨。颜色/音频参数与 muxArgs 同源。
  */
-export function concatArgs(i: ConcatInput): string[] {
+export function concatArgs(i: ConcatInput, endSample?: number): string[] {
   const listFile = i.listFile ?? i.outFile + '.concat.txt'
   const audio = i.audioForFilm ?? i.audio
-  const args = ['-hide_banner', '-nostats', '-y', '-f', 'concat', '-safe', '0', '-i', listFile, '-c', 'copy']
+  const hasAudio = Boolean(audio && i.encodeSpec.streamLayout === 'video+audio')
+  const args = ['-hide_banner', '-nostats', '-y', '-f', 'concat', '-safe', '0', '-i', listFile]
+  if (hasAudio) args.push('-i', audio!, '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy')
+  else args.push('-map', '0:v:0', '-c', 'copy')
   args.push(
     '-colorspace',
     i.encodeSpec.colorMatrix,
@@ -128,16 +150,49 @@ export function concatArgs(i: ConcatInput): string[] {
     '-color_trc',
     i.encodeSpec.colorTransfer
   )
-  args.push(...audioArgs(i.encodeSpec, audio !== null))
+  args.push(...audioArgs(i.encodeSpec, hasAudio, endSample))
+  if (hasAudio && endSample !== undefined) args.push('-movie_timescale', String(OUTPUT_SAMPLE_RATE))
   args.push(i.outFile)
   return args
 }
 
-export async function concatSegments(i: ConcatInput): Promise<string> {
+export async function concatSegments(i: ConcatInput, segmentFrameCounts?: readonly number[]): Promise<string> {
   if (i.segments.length === 0) throw new Error('E_CONCAT_NO_SEGMENTS: nothing to concat')
+  const hasAudio = Boolean((i.audioForFilm ?? i.audio) && i.encodeSpec.streamLayout === 'video+audio')
+  let counts = segmentFrameCounts
+  if (!counts && hasAudio) {
+    const measured: number[] = []
+    for (const file of i.segments) measured.push(await countFrames(file))
+    counts = measured
+  }
+  if (
+    counts &&
+    (counts.length !== i.segments.length || counts.some((count) => !Number.isSafeInteger(count) || count <= 0))
+  )
+    throw new Error('E_CONCAT_CLOCK: expected a positive frame count for every segment')
+
   const listFile = i.listFile ?? i.outFile + '.concat.txt'
   mkdirSync(dirname(listFile), { recursive: true })
-  writeFileSync(listFile, i.segments.map((s) => "file '" + s.replace(/'/g, "'\\''") + "'").join('\n') + '\n')
-  await mustRun('ffmpeg', concatArgs({ ...i, listFile, audio: i.audioForFilm ?? i.audio }), { timeoutMs: 300000 })
+  let frames = 0
+  let boundary = 0
+  const lines = i.segments.map((file, index) => {
+    const absolute = resolve(file)
+    if (/[\r\n]/.test(absolute)) throw new Error('E_CONCAT_PATH: invalid line break in segment file')
+    let line = "file '" + absolute.replace(/'/g, "'\\''") + "'"
+    if (counts) {
+      frames += counts[index]!
+      // The concat demuxer works in microseconds. Quantize absolute boundaries
+      // and then subtract, so rounding cannot accumulate at each segment.
+      const next = Math.round((frames * 1_000_000) / i.fps)
+      if (!Number.isSafeInteger(next) || next <= boundary)
+        throw new Error('E_CONCAT_CLOCK: segment extent cannot be represented on the concat clock')
+      const duration = next - boundary
+      boundary = next
+      line += '\nduration ' + Math.floor(duration / 1_000_000) + '.' + String(duration % 1_000_000).padStart(6, '0')
+    }
+    return line
+  })
+  writeFileSync(listFile, lines.join('\n') + '\n')
+  await runMux(concatArgs({ ...i, listFile }, hasAudio ? audioEndSample(frames, i.fps) : undefined))
   return i.outFile
 }

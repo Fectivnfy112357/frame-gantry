@@ -4,7 +4,7 @@ import type { EncodeSpec } from '@framegantry/schema'
 import { mux } from './mux.ts'
 import { probeMedia } from './probe.ts'
 import { measureAudio } from './measure.ts'
-import { normalizeAudio } from './loudnorm.ts'
+import { prepareAudioForMux } from './audio-preparation.ts'
 import type { AudioTarget } from './loudnorm.ts'
 import { mixFilterGraph } from './mix.ts'
 import type { MixTrackInput } from './mix.ts'
@@ -81,21 +81,11 @@ export async function postprocess(i: PostprocessInput): Promise<{
       await mustRun('ffmpeg', args, { timeoutMs: 300000 })
       audioForMux = mixed
     }
-    let normalizeError: string | null = null
-    if (audioForMux && (i.target.lufs !== null || i.target.truePeakDbtp !== null)) {
-      const normalized = join(scratch, 'normalized.wav')
-      try {
-        await normalizeAudio(audioForMux, normalized, i.target)
-        audioForMux = normalized
-      } catch (err) {
-        // loudnorm 失败（例如 -inf 输入）不得连带吞掉视频证据：退回原始音轨继续 mux，并记录原因
-        normalizeError = err instanceof Error ? err.message : String(err)
-      }
-    }
+    const prepared = await prepareAudioForMux(audioForMux, join(scratch, 'normalized.wav'), i.target)
     const mediaPath = await mux({
       framesDir: i.framesDir,
       fps: i.fps,
-      audio: audioForMux,
+      audio: prepared.input,
       encodeSpec: i.encodeSpec,
       outFile: i.outFile,
       lutCube: i.grade?.cubeFile ?? null
@@ -115,7 +105,7 @@ export async function postprocess(i: PostprocessInput): Promise<{
         audioError = err instanceof Error ? err.message : String(err)
       }
     }
-    return { mediaPath, probe, audio, audioError: audioError ?? normalizeError }
+    return { mediaPath, probe, audio, audioError: audioError ?? prepared.error }
   } finally {
     rmSync(scratch, { recursive: true, force: true })
   }
