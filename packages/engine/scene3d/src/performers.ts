@@ -504,7 +504,7 @@ export function createPerformers(
         fps
       )
       const source = path.contactSource(spec.instancePath)
-      const contacts = path.entries.filter((e) => e.seconds >= 0 && e.seconds * fps < durationFrames)
+      const contacts = path.eventsIn(0, secondsOf(durationFrames)).filter((event) => event.kind === 'enter')
       impacts.push(...contacts.filter((event) => !source.isInitialOverlap(event)))
       waveSources.push({ contacts, wakes: [], source })
       samples.push((f, seconds) => {

@@ -634,3 +634,96 @@ test('真实资产加载次序互换时跨实例标注保持同一结果', { tim
     await browser.close()
   }
 })
+
+test('真实水面与喷溅在 24/60 帧输出和冷跳转下读取同一个入水事件', { timeout: 45000 }, async () => {
+  const browser = await puppeteer.launch({
+    executablePath: browserPath,
+    args: [
+      '--no-sandbox',
+      '--enable-unsafe-swiftshader',
+      '--use-gl=angle',
+      '--use-angle=swiftshader',
+      '--allow-file-access-from-files'
+    ]
+  })
+  try {
+    const read = async (artifact, orders) => {
+      const page = await browser.newPage()
+      try {
+        await page.setViewport({ width: 480, height: 270 })
+        await page.evaluateOnNewDocument(() => {
+          let api
+          Object.defineProperty(window, '__renderSdkDomainMount', {
+            set(module) {
+              api = {
+                createDomainMount(...args) {
+                  const host = module.createDomainMount(...args)
+                  const forInstance = host.forInstance
+                  host.forInstance = (path) => {
+                    const port = forInstance(path)
+                    return {
+                      ...port,
+                      add(node, consume) {
+                        return port.add(node, (value) => {
+                          if (node.identity.resultName === 'contacts') window.witnessContacts = structuredClone(value)
+                          return consume(value)
+                        })
+                      }
+                    }
+                  }
+                  return host
+                }
+              }
+            },
+            get: () => api
+          })
+        })
+        await page.goto(pathToFileURL(artifact.entry).href)
+        return await page.evaluate(async (seeks) => {
+          await window.__ready
+          return seeks.map((seconds) => {
+            window.__timelines.pool.time(seconds)
+            return structuredClone(window.witnessContacts)
+          })
+        }, orders)
+      } finally {
+        await page.close()
+      }
+    }
+    const events = []
+    for (const fps of [24, 60]) {
+      const doc = structuredClone(input)
+      const scaled = fps / doc.composition.fps
+      doc.composition.fps = fps
+      doc.composition.durationFrames *= scaled
+      doc.components[0].solve = { level: 'L0' }
+      const result = await compileAssembly(doc, {
+        root: project,
+        outDir: resolve('out', 'domain-contact-clock-' + fps),
+        packagedComponentRoot: join(root, 'components'),
+        toolchainRoot: root,
+        theme: loadTheme(root, doc.theme.base, root),
+        themeId: doc.theme.base
+      })
+      const forward = await read(result.artifact, [0, 0.5, 1.5])
+      const reverse = await read(result.artifact, [1.5, 0.5, 0])
+      assert.equal(forward[0].length, 1)
+      assert.deepEqual(reverse, forward.slice().reverse())
+      assert.deepEqual(forward, [forward[0], forward[0], forward[0]])
+      events.push(forward[0][0])
+    }
+    assert.deepEqual(
+      events.map(({ subjectId, partId, surfaceId, kind, crossingIndex }) => [
+        subjectId,
+        partId,
+        surfaceId,
+        kind,
+        crossingIndex
+      ]),
+      Array(2).fill(['diver', 'hands', events[0].surfaceId, 'enter', 0])
+    )
+    assert.ok(Math.abs(events[0].seconds - events[1].seconds) < 1e-12)
+  } finally {
+    await browser.close()
+  }
+})

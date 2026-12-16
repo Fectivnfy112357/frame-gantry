@@ -1,6 +1,7 @@
 import type { ResolvedDomainNode } from '@framegantry/authoring/internal'
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { waterTrack } from '@framegantry/scene3d'
 import { createDomainMount } from '../../../packages/engine/compiler/src/domain-mount.ts'
 
 const identity = { instancePath: 'shot', objectId: 'actor', resultName: 'contacts' }
@@ -624,4 +625,131 @@ test('挂载回调部分失败后恢复原输入，重新绑定新对象并与�
     await cold.dispose()
     await host.dispose()
   }
+})
+
+test('同一接触记录在不同显示帧率、分段、反序和重新准备下保留事件身份', async () => {
+  const eventFields = ['subjectId', 'partId', 'surfaceId', 'kind', 'crossingIndex', 'seconds'] as const
+  async function mountAt(fps: number) {
+    const host = createDomainMount([])
+    const queryIdentity = { ...identity, resultName: 'sampledContacts' }
+    const track = () =>
+      waterTrack(
+        'actor',
+        'hand',
+        'water',
+        [
+          { frame: 0, position: [0, 3, 0] },
+          { frame: fps, position: [1, -5, 0] },
+          { frame: 2 * fps, position: [2, 3, 0] }
+        ],
+        0,
+        fps
+      )
+    type Track = ReturnType<typeof track>
+    let version = ''
+    let frameEvents: unknown[] = []
+    host.add(
+      {
+        identity,
+        cache: context,
+        dependencies: [],
+        control: [],
+        inputVersion: 'fixed-contact-' + fps,
+        window: { fromSeconds: 0, toSeconds: 2 },
+        execution: { level: 'L0', prepare: track }
+      },
+      (value) => {
+        version = (value as Track).contactSource('shot').version
+      }
+    )
+    host.add(
+      {
+        identity: queryIdentity,
+        cache: context,
+        dependencies: [identity],
+        control: [],
+        inputVersion: 'fixed-window-' + fps,
+        window: { fromSeconds: 0, toSeconds: 2 },
+        execution: {
+          level: 'L1',
+          maxError: 0,
+          error: {
+            fromSeconds: 0,
+            toSeconds: 2,
+            bound: 0,
+            unit: 'identity',
+            reference: 'exact events',
+            metric: 'identity'
+          },
+          query: (seconds, [source]) =>
+            (source as Track)
+              .eventsIn(seconds, (Math.round(seconds * fps) + 1) / fps)
+              .map((event) => eventFields.map((key) => event[key]))
+        }
+      },
+      (value) => {
+        frameEvents = value as unknown[]
+      }
+    )
+    await host.prepare()
+    return {
+      version,
+      at: (frame: number) => {
+        frameEvents = []
+        host.sample(frame / fps)
+        return frameEvents
+      },
+      dispose: () => host.dispose()
+    }
+  }
+  const expected = [
+    ['actor', 'hand', 'water', 'enter', 0, 0.375],
+    ['actor', 'hand', 'water', 'exit', 0, 1.625]
+  ]
+  for (const fps of [24, 60]) {
+    const live = await mountAt(fps)
+    const cold = await mountAt(fps)
+    try {
+      const full = Array.from({ length: fps * 2 }, (_, frame) => live.at(frame))
+      assert.deepEqual(full.flat(), expected)
+      const cut = Math.ceil(0.375 * fps)
+      const split = [
+        ...Array.from({ length: cut }, (_, frame) => cold.at(frame)),
+        ...Array.from({ length: fps * 2 - cut }, (_, frame) => cold.at(frame + cut))
+      ]
+      assert.deepEqual(split, full)
+      assert.deepEqual(
+        Array.from({ length: fps * 2 }, (_, frame) => cold.at(fps * 2 - frame - 1)),
+        full.slice().reverse()
+      )
+      assert.equal(cold.version, live.version)
+      if (fps === 24) assert.deepEqual([full[8], full[9]], [[], [expected[0]]])
+      if (fps === 60) assert.deepEqual([full[21], full[22], full[23]], [[], [expected[0]], []])
+    } finally {
+      await cold.dispose()
+      await live.dispose()
+    }
+  }
+})
+
+test('接触记录的右端归下一窗口，即使秒乘帧率会落在结束帧内侧', () => {
+  const fps = 49
+  const fence = 1 / fps
+  const path = waterTrack(
+    'actor',
+    'hand',
+    'water',
+    [
+      { frame: 0, position: [0, 1, 0] },
+      { frame: 1, position: [1, 0, 0] },
+      { frame: 2, position: [2, -1, 0] }
+    ],
+    0,
+    fps
+  )
+  const event = path.entries[0]!
+  assert.equal(event.seconds, fence)
+  assert.ok(event.seconds * fps < 1, 'a frame-space round trip would incorrectly include the right endpoint')
+  assert.deepEqual(path.eventsIn(0, fence), [])
+  assert.deepEqual(path.eventsIn(fence, 2 / fps), [event])
 })
