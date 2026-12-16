@@ -531,7 +531,7 @@ export function createPerformers(
     }
     const sync = instances(T, rigs, root)
     impacts.sort(compareDomainContacts)
-    function setFrame(clock: DomainClock) {
+    function setFrame(clock: DomainClock, sourceSeconds = localSecondsOf(clock)) {
       createDomainClock(clock)
       if (
         clock.fps !== fps ||
@@ -540,8 +540,7 @@ export function createPerformers(
       )
         throw new Error('E_ACTOR_TIME')
       const f = clock.localFrame
-      const seconds = localSecondsOf(clock)
-      for (const sample of samples) sample(f, seconds)
+      for (const sample of samples) sample(f, sourceSeconds)
       sync()
     }
     setFrame(initialClock)

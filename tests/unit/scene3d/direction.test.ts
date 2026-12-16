@@ -151,3 +151,127 @@ test('泳馆只提交可序列化的镜头配置，统一采样指尖事件、�
   }
   assert.ok(verifiedPoint, '至少有一个样本可核验投影坐标')
 })
+
+test('一条源接触在半速剪切、停格和倒放中驱动真实水面与喷溅', async () => {
+  const { bindSourcePlayback, createSourcePlayback } =
+    await import('../../../packages/engine/scene3d/src/source-playback.ts')
+  const frames = 192
+  const fps = 24
+  const shotSpec = {
+    camera,
+    sky,
+    water: { size: [10, 10], level: 0, color: 'color.accent', segments: 8 },
+    cast: { dives: [{ id: 'diver', launch: [0, 2, 0], velocity: [1, 2, 0], takeoff: 24 }] },
+    spray: { count: 8, radius: 0.04 }
+  }
+  const open = async (start: number, playback?: ReturnType<typeof createSourcePlayback>, cameraSpec = camera) => {
+    const startFrame = start * fps
+    const clock = (t: number) => ({
+      fps,
+      projectSeconds: t,
+      instanceStartFrame: startFrame,
+      localFrame: (t - start) * fps,
+      validFrames: frames
+    })
+    const domain = createDomainMount([
+      { instancePath: 'shot/test', declaredPath: 'shot/test', pointer: '/components/0/solve', solve: { level: 'L0' } }
+    ])
+    const o = {
+      ...host(),
+      frames,
+      clock: clock(start),
+      domain,
+      composition: { width: 320, height: 180 },
+      entityGroup() {}
+    }
+    if (playback) bindSourcePlayback(o, playback)
+    const result = sdk
+      .bind(theme, { shader: () => new T.ShaderMaterial(), planarReflection() {} })
+      .direct(o, { ...shotSpec, camera: cameraSpec })
+    await domain.prepare()
+    const water = o.scene.getObjectByName('water') as any
+    const spray = o.scene.children.find((child: any) => child.geometry?.parameters?.radius === 0.04) as any
+    assert.ok(spray)
+    return {
+      impact: result.impacts[0],
+      sample(t: number) {
+        result.setFrame(clock(t))
+        return { wave: water.material.uniforms.uImpacts.value[0].z, drops: spray.count, view: o.camera.position.x }
+      }
+    }
+  }
+  const original = await open(0)
+  const event = original.impact
+  assert.equal(event.kind, 'enter')
+  const clip = createSourcePlayback({
+    outputStart: 10,
+    outputEnd: 14,
+    anchorOutput: 12,
+    anchorSource: event.seconds,
+    rate: 0.5
+  })
+  // Start at the exactly represented source contact on the right of the cut.
+  const left = await open(10, clip)
+  const right = await open(12, clip, {
+    ...camera,
+    points: [
+      [4, 2, 5],
+      [5, 2, 5]
+    ]
+  })
+  assert.deepEqual(left.impact, event)
+  assert.deepEqual(right.impact, event)
+  assert.deepEqual(clip.eventOccurrences([event], 10, 12), [])
+  assert.deepEqual(clip.eventOccurrences([event], 12, 14), [{ event, t: 12 }])
+  assert.equal(left.sample(11.75).drops, 0)
+  assert.equal(left.sample(11.75).wave, -1)
+  const r = right.sample(12)
+  const l = left.sample(12)
+  assert.deepEqual([r.wave, r.drops, l.wave, l.drops], [0, 8, 0, 8])
+  assert.equal(r.view, 4, 'camera uses right shot local time, not the retimed performance')
+  assert.ok(l.view > 0 && l.view < 1)
+  assert.equal(right.sample(12.25).wave, 0.125)
+  assert.deepEqual(right.sample(12), r)
+
+  const frozen = createSourcePlayback({
+    outputStart: 12,
+    outputEnd: 13,
+    anchorOutput: 12,
+    anchorSource: event.seconds,
+    rate: 0
+  })
+  const still = await open(12, frozen)
+  assert.deepEqual(frozen.eventOccurrences([event], 12, 13), [])
+  assert.equal(still.sample(12.5).wave, 0)
+  assert.equal(still.sample(12.5).drops, 8)
+  const backward = createSourcePlayback({
+    outputStart: 12,
+    outputEnd: 14,
+    anchorOutput: 13,
+    anchorSource: event.seconds,
+    rate: -0.5
+  })
+  const reverse = await open(12, backward)
+  assert.deepEqual(backward.eventOccurrences([event], 12, 14), [{ event, t: 13 }])
+  assert.equal(reverse.sample(13.25).drops, 0)
+  assert.equal(reverse.sample(13).wave, 0)
+  assert.equal(reverse.sample(13).drops, 8)
+  assert.equal(reverse.sample(12.75).wave, 0.125)
+})
+
+test('源事件按输出半开边界归属，倒放保留源起点并排除源末点', async () => {
+  const { createSourcePlayback } = await import('../../../packages/engine/scene3d/src/source-playback.ts')
+  const playback = createSourcePlayback({
+    outputStart: 0,
+    outputEnd: 1,
+    anchorOutput: 0,
+    anchorSource: 5,
+    rate: -1
+  })
+  const first = { seconds: 5 },
+    mid = { seconds: 4.5 },
+    end = { seconds: 4 }
+  assert.deepEqual(playback.eventOccurrences([end, mid, first], 0, 0.5), [{ event: first, t: 0 }])
+  assert.deepEqual(playback.eventOccurrences([end, mid, first], 0.5, 1), [{ event: mid, t: 0.5 }])
+  assert.throws(() => playback.sample({ ...clockAt(0), projectSeconds: 1 }), /sample outside clip/)
+})
