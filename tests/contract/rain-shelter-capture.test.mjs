@@ -40,6 +40,17 @@ test('真实雨棚组件的材质从世界覆盖读取干湿，冷启动和反�
     components: [{ ...doc.components[0], slots: { label: '{"shelterRects":[]}' } }]
   }
   const { artifact: emptyYard } = await compile(emptyDoc, join(outDir, 'empty'))
+  const pbr = async (wet) => {
+    const tuned = {
+      ...doc,
+      components: [
+        { ...doc.components[0], slots: { label: JSON.stringify({ equalTint: true, roughness: { dry: 0.8, wet } }) } }
+      ]
+    }
+    return (await compile(tuned, join(outDir, 'pbr-' + wet))).artifact
+  }
+  const sharp = await pbr(0.22)
+  const flat = await pbr(0.8)
   const executablePath = findCaptureBrowser(process.env, homedir())
   assert.ok(executablePath)
   const browser = await puppeteer.launch({
@@ -89,6 +100,21 @@ test('真实雨棚组件的材质从世界覆盖读取干湿，冷启动和反�
     const emptyWet = PNG.sync.read(await sample(openYard, 6))
     assert.ok(delta(emptyBefore, emptyWet, 120, 90) > 20, 'removing shelter wets its prior footprint')
     assert.ok(delta(emptyBefore, emptyWet, 220, 90) < 8, 'no-shelter yard remains dry outside rain')
+    await openYard.close()
+    const specular = await open(sharp.entry)
+    const uniform = await open(flat.entry)
+    const at = async (page, n) => PNG.sync.read(await sample(page, n))
+    const focus = (a, b) => {
+      let sum = 0
+      for (let y = 86; y < 94; y++) for (let x = 156; x < 164; x++) sum += delta(a, b, x, y)
+      return sum / 64
+    }
+    assert.ok(focus(await at(specular, 5), await at(uniform, 5)) < 2, 'before coverage, equal materials match')
+    assert.ok(
+      focus(await at(specular, 6), await at(uniform, 6)) > 10,
+      'different roughness at equal tint changes actual reflection'
+    )
+    assert.ok(focus(await at(specular, 18), await at(uniform, 18)) < 2, 'after coverage, equal materials match')
   } finally {
     await browser.close()
   }

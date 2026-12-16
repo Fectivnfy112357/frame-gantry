@@ -71,7 +71,8 @@ export function install(
       ) =>
         buildCoverageSurface(THREE, input, {
           dry: readCoverageTint(tint.dry),
-          wet: readCoverageTint(tint.wet)
+          wet: readCoverageTint(tint.wet),
+          ...(tint.roughness !== undefined ? { roughness: tint.roughness } : {})
         }),
       bindings,
       ...createStaging(THREE, scenery.staticGroup, graphics),

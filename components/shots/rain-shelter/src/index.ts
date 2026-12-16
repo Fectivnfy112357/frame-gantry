@@ -6,7 +6,7 @@ export default {
     if (!response.ok) throw new Error('E_RAIN_LAYOUT: cannot load layout')
     const layout = await response.json()
     const source = opts.slots?.label ? { ...layout, ...JSON.parse(opts.slots.label) } : layout
-    const { origin, size, rainRect, shelterRects, activeSeconds } = source
+    const { origin, size, rainRect, shelterRects, activeSeconds, roughness, equalTint } = source
     if (
       !Array.isArray(activeSeconds) ||
       activeSeconds.length !== 2 ||
@@ -34,9 +34,18 @@ export default {
         byteLimit: 40 * 32 * 4,
         maxSampleTests: 40 * 32 * 16 * 17
       },
-      { dry: 'color.muted', wet: 'color.surface' }
+      { dry: 'color.muted', wet: equalTint ? 'color.muted' : 'color.surface', roughness }
     )
     scene.add(field.mesh)
+    if (roughness !== undefined) {
+      const x = origin[0] + size[0] / 2,
+        z = origin[2] + size[1] / 2
+      const light = new T.DirectionalLight(undefined, 2)
+      light.position.set(x, origin[1] + Math.max(...size), z)
+      light.target.position.set(x, origin[1], z)
+      scene.add(light, light.target)
+      scene.add(new T.AmbientLight(undefined, 0.5))
+    }
     let trim
     if (shelterRects.length) {
       const tint = opts.material('color.accent')

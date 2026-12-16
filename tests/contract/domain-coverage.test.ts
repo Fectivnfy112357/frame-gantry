@@ -83,3 +83,44 @@ test('静态地面拒绝世界变换漂移，材质回收时释放其覆盖纹�
   surface.mesh.geometry.dispose()
   assert.equal(released, 1)
 })
+
+test('真实 Three 粗糙度图按明确端点读取覆盖，且不改变等色反照率', async () => {
+  const T = await import('three')
+  const { buildCoverageSurface } = await import('../../packages/engine/scene3d/src/materials/coverage-surface.ts')
+  const input = {
+    descriptor,
+    rainRect: { min: [0, 0], max: [4, 4] } as const,
+    shelterRects: [{ min: [0, 0], max: [1.5, 4] } as const],
+    subsamples: 2,
+    byteLimit: 1024,
+    maxSampleTests: 1024
+  }
+  assert.throws(
+    () => buildCoverageSurface(T, input, { dry: '#ffffff', wet: '#ffffff', roughness: { dry: 0.8, wet: -1 } }),
+    /E_COVERAGE_ROUGHNESS/
+  )
+  const surface = buildCoverageSurface(T, input, { dry: '#ffffff', wet: '#ffffff', roughness: { dry: 0.8, wet: 0.2 } })
+  const scene = new T.Scene()
+  scene.add(surface.mesh)
+  const material = surface.mesh.material
+  assert.ok(material.isMeshStandardMaterial)
+  assert.equal(material.roughness, 1)
+  const empty = [material.map, material.roughnessMap]
+  surface.at(1)
+  assert.equal(material.map.colorSpace, T.LinearSRGBColorSpace)
+  assert.equal(material.roughnessMap.colorSpace, T.NoColorSpace)
+  assert.deepEqual(
+    Array.from(material.roughnessMap.image.data.slice(0, 16)).filter((_, i) => i % 4 === 1),
+    [0.8, 0.5, 0.2, 0.2].map(Math.fround)
+  )
+  assert.deepEqual([...new Set(material.map.image.data)], [1])
+  const inWindow = [material.map, material.roughnessMap]
+  surface.at(3)
+  assert.equal(material.roughnessMap, empty[1])
+  assert.equal(material.roughnessMap.image.data[1], Math.fround(0.8))
+  let releases = 0
+  for (const tex of [...empty, ...inWindow]) tex.addEventListener('dispose', () => releases++)
+  material.dispose()
+  surface.mesh.geometry.dispose()
+  assert.equal(releases, 4)
+})
