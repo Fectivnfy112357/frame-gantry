@@ -1,7 +1,7 @@
 import { createDomainClock, localSecondsOf, progressOf, type DomainClock } from '@framegantry/det'
 import { WATER_VERT, WATER_FRAG } from './water.ts'
 import type { DomainContact } from '@framegantry/schema'
-import { compareDomainContacts, type WakeSample } from './motion.ts'
+import { compareWaterEmissions, waterEventLedger, type WakeSample, type WaterContactSource } from './motion.ts'
 import { geometryDigest } from './digest.ts'
 import type { DigestableObject } from './digest.ts'
 import type { BuiltModel, Vec3 } from './model-doc.ts'
@@ -656,7 +656,7 @@ export interface SceneBuildInput {
   waveSources?: Array<{
     contacts: DomainContact[]
     wakes: WakeSample[]
-    source: { isInitialOverlap(event: DomainContact): boolean }
+    source: WaterContactSource
   }>
   /** 模型描述名 → 模型描述文档（实体引用完整性在这里校验） */
   models?: Record<string, unknown>
@@ -781,6 +781,74 @@ export function createSceneDoc(opts: SceneBuildOptions): {
   }
 
   function buildWater(w: WaterSpec, { waveSources, interactionGroup, clock }: SceneBuildInput): BuiltScene['water'] {
+    if (!clock) fail('E_SCENE_FPS', '/clock', 'water phase needs the project clock')
+    const fps = createDomainClock(clock).fps
+    if (
+      waveSources &&
+      (!Array.isArray(waveSources) ||
+        waveSources.some(
+          (group) =>
+            !group ||
+            !Array.isArray(group.contacts) ||
+            !Array.isArray(group.wakes) ||
+            typeof group.source?.isInitialOverlap !== 'function' ||
+            group.contacts.some((contact) => !contact || typeof contact !== 'object') ||
+            group.wakes.some(
+              (wake) =>
+                !wake ||
+                typeof wake !== 'object' ||
+                !wake.contact ||
+                !Number.isSafeInteger(wake.emissionIndex) ||
+                wake.emissionIndex < 1
+            )
+        ))
+    )
+      fail('E_SCENE_SHAPE', '/waveSources', 'expected version-bound contact and wake lists')
+    const ledger = waterEventLedger()
+    const entries = (waveSources ?? [])
+      .flatMap(({ contacts, wakes, source }) => {
+        const impacts = contacts.flatMap((contact) => {
+          const { initial, duplicate, scope } = ledger.admit(source, contact)
+          return contact.kind === 'enter' && !initial && !duplicate
+            ? [
+                {
+                  contact,
+                  scope,
+                  emissionIndex: 0,
+                  seconds: contact.seconds,
+                  worldPoint: contact.worldPoint,
+                  relativeVelocity: contact.relativeVelocity
+                }
+              ]
+            : []
+        })
+        const emissions = wakes.flatMap((wake) => {
+          const { duplicate, scope } = ledger.admit(source, wake.contact, wake)
+          return duplicate ? [] : [{ ...wake, scope }]
+        })
+        return [...impacts, ...emissions]
+      })
+      .sort(compareWaterEmissions)
+    // 仅对同时存活的波源分配 uniform，整片时长不增加 GPU 槽位。
+    let first = 0,
+      peak = 0
+    for (const [i, e] of entries.entries()) {
+      if (
+        !e?.contact?.surfaceId ||
+        !e.contact.subjectId ||
+        !Array.isArray(e.worldPoint) ||
+        e.worldPoint.length !== 3 ||
+        !Array.isArray(e.relativeVelocity) ||
+        e.relativeVelocity.length !== 3 ||
+        !Number.isFinite(e.seconds) ||
+        ![...e.worldPoint, ...e.relativeVelocity].every(Number.isFinite) ||
+        e.worldPoint[1] !== w.level ||
+        e.contact.surfaceId !== entries[0]!.contact.surfaceId
+      )
+        fail('E_SCENE_SHAPE', '/waveSources', 'invalid wave source')
+      while (e.seconds - entries[first]!.seconds > 4) first++
+      peak = Math.max(peak, i - first + 1)
+    }
     const seg = w.segments ?? 32
     const geo = new THREE.PlaneGeometry(w.size[0], w.size[1], seg, seg)
     geo.rotateX(-Math.PI / 2)
@@ -812,68 +880,6 @@ export function createSceneDoc(opts: SceneBuildOptions): {
         }
       })
     } else mat = new THREE.ShaderMaterial({ vertexShader: WATER_VERT, fragmentShader: WATER_FRAG })
-    if (!clock) fail('E_SCENE_FPS', '/clock', 'water phase needs the project clock')
-    const fps = createDomainClock(clock).fps
-    if (
-      waveSources &&
-      (!Array.isArray(waveSources) ||
-        waveSources.some(
-          (group) =>
-            !group ||
-            !Array.isArray(group.contacts) ||
-            !Array.isArray(group.wakes) ||
-            typeof group.source?.isInitialOverlap !== 'function' ||
-            group.contacts.some((contact) => !contact || typeof contact !== 'object') ||
-            group.wakes.some(
-              (wake) =>
-                !wake ||
-                typeof wake !== 'object' ||
-                !wake.contact ||
-                !Number.isSafeInteger(wake.emissionIndex) ||
-                wake.emissionIndex < 1
-            )
-        ))
-    )
-      fail('E_SCENE_SHAPE', '/waveSources', 'expected version-bound contact and wake lists')
-    const entries = (waveSources ?? [])
-      .flatMap(({ contacts, wakes, source }) => {
-        const impacts = contacts.flatMap((contact) => {
-          const initial = source.isInitialOverlap(contact)
-          return contact.kind === 'enter' && !initial
-            ? [
-                {
-                  contact,
-                  seconds: contact.seconds,
-                  worldPoint: contact.worldPoint,
-                  relativeVelocity: contact.relativeVelocity
-                }
-              ]
-            : []
-        })
-        for (const wake of wakes) source.isInitialOverlap(wake.contact)
-        return [...impacts, ...wakes]
-      })
-      .sort((a, b) => a.seconds - b.seconds || compareDomainContacts(a.contact, b.contact))
-    // 仅对同时存活的波源分配 uniform，整片时长不增加 GPU 槽位。
-    let first = 0,
-      peak = 0
-    for (const [i, e] of entries.entries()) {
-      if (
-        !e?.contact?.surfaceId ||
-        !e.contact.subjectId ||
-        !Array.isArray(e.worldPoint) ||
-        e.worldPoint.length !== 3 ||
-        !Array.isArray(e.relativeVelocity) ||
-        e.relativeVelocity.length !== 3 ||
-        !Number.isFinite(e.seconds) ||
-        ![...e.worldPoint, ...e.relativeVelocity].every(Number.isFinite) ||
-        e.worldPoint[1] !== w.level ||
-        e.contact.surfaceId !== entries[0]!.contact.surfaceId
-      )
-        fail('E_SCENE_SHAPE', '/waveSources', 'invalid wave source')
-      while (e.seconds - entries[first]!.seconds > 4) first++
-      peak = Math.max(peak, i - first + 1)
-    }
     const waves = Array.from({ length: peak }, () => new THREE.Vector4(0, 0, -1, 0))
     if (waves.length) {
       mat.defines.FG_IMPACTS = waves.length

@@ -127,16 +127,58 @@ function secondsSegment(start: number, end: number) {
   return { scale, span: end * scale - start * scale }
 }
 
+export interface WaterContactSource {
+  readonly version: string
+  isInitialOverlap(event: DomainContact): boolean
+}
+
+const waterSourceScopes = new WeakMap<WaterContactSource, { scope: string; version: string }>()
+
+const eventKey = (event: DomainContact) =>
+  JSON.stringify([event.subjectId, event.partId, event.surfaceId, event.kind, event.crossingIndex])
+const eventValue = (event: DomainContact) =>
+  JSON.stringify([event.seconds, event.worldPoint, event.worldNormal, event.relativeVelocity])
+
+/** Same owning instance and crossing is one fact, not another splash or wave on retry. */
+export function waterEventLedger() {
+  const accepted = new Map<string, { version: string; value: string }>()
+  return {
+    admit(source: WaterContactSource, contact: DomainContact, wake?: WakeSample) {
+      const origin = waterSourceScopes.get(source)
+      if (!origin) throw new Error('E_WATER_EVENT_ORIGIN: missing bound source')
+      const initial = source.isInitialOverlap(contact)
+      const key = JSON.stringify([origin.scope, eventKey(contact), wake?.emissionIndex ?? 0])
+      const value = JSON.stringify([
+        eventValue(contact),
+        wake ? [wake.seconds, wake.worldPoint, wake.relativeVelocity] : null
+      ])
+      const previous = accepted.get(key)
+      if (previous && (previous.version !== origin.version || previous.value !== value))
+        throw new Error('E_WATER_EVENT_CONFLICT: incompatible candidates for the same event identity')
+      if (!previous) accepted.set(key, { version: origin.version, value })
+      return { scope: origin.scope, initial, duplicate: previous !== undefined }
+    }
+  }
+}
+
+export function compareWaterEmissions(
+  a: { seconds: number; contact: DomainContact; scope: string; emissionIndex: number },
+  b: { seconds: number; contact: DomainContact; scope: string; emissionIndex: number }
+): number {
+  return (
+    a.seconds - b.seconds ||
+    compareDomainContacts(a.contact, b.contact) ||
+    (a.scope < b.scope ? -1 : a.scope > b.scope ? 1 : 0) ||
+    a.emissionIndex - b.emissionIndex
+  )
+}
+
 /** Internal source validation shared by analytic and piecewise horizontal-plane producers. */
 export function waterContactProvenance(
   trackInput: string,
   contacts: readonly DomainContact[],
   initial?: DomainContact
 ) {
-  const eventKey = (event: DomainContact) =>
-    JSON.stringify([event.subjectId, event.partId, event.surfaceId, event.kind, event.crossingIndex])
-  const eventValue = (event: DomainContact) =>
-    JSON.stringify([event.seconds, event.worldPoint, event.worldNormal, event.relativeVelocity])
   const byKey = new Map(contacts.map((event) => [eventKey(event), event]))
   function contactSource(scope: string) {
     if (typeof scope !== 'string' || !scope) throw new Error('E_WATER_EVENT_ORIGIN: missing source scope')
@@ -145,7 +187,7 @@ export function waterContactProvenance(
   function bindContactSource(scope: string, version: string) {
     if (typeof scope !== 'string' || !scope || version !== JSON.stringify([scope, trackInput]))
       throw new Error('E_WATER_EVENT_ORIGIN: missing or stale source version')
-    return {
+    const source = Object.freeze({
       version,
       isInitialOverlap(event: DomainContact): boolean {
         if (!event || typeof event !== 'object') throw new Error('E_WATER_EVENT_ORIGIN: missing event')
@@ -154,7 +196,9 @@ export function waterContactProvenance(
           throw new Error('E_WATER_EVENT_ORIGIN: event not found in source version')
         return initial !== undefined && eventKey(found) === eventKey(initial)
       }
-    }
+    })
+    waterSourceScopes.set(source, { scope, version })
+    return source
   }
   return { contactSource, bindContactSource }
 }

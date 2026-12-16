@@ -1,4 +1,11 @@
-import { beamPose, dropletSample, routeSamples } from './motion.ts'
+import {
+  beamPose,
+  compareWaterEmissions,
+  dropletSample,
+  routeSamples,
+  waterEventLedger,
+  type WaterContactSource
+} from './motion.ts'
 import type { DomainContact } from '@framegantry/schema'
 import type { Vec3 } from './model-doc.ts'
 import type { ReflectionHooks } from './scene-doc.ts'
@@ -65,7 +72,7 @@ export function createStaging(T: any, batch: (meshes: any[]) => any, graphics?: 
     return { place, box, beam, rail, stairs, build: () => batch(meshes) }
   }
   function spray(
-    sources: Array<{ contacts: DomainContact[]; source: { isInitialOverlap(event: DomainContact): boolean } }>,
+    sources: Array<{ contacts: DomainContact[]; source: WaterContactSource }>,
     fps: number,
     count: number,
     radius: number,
@@ -85,12 +92,18 @@ export function createStaging(T: any, batch: (meshes: any[]) => any, graphics?: 
       )
     )
       throw new Error('E_SPRAY_INPUT')
-    const entries = sources.flatMap(({ contacts, source }) =>
-      contacts.filter((event) => {
-        const initial = source.isInitialOverlap(event)
-        return event.kind === 'enter' && !initial
-      })
-    )
+    const ledger = waterEventLedger()
+    const entries = sources
+      .flatMap(({ contacts, source }) =>
+        contacts.flatMap((contact) => {
+          const { initial, duplicate, scope } = ledger.admit(source, contact)
+          return contact.kind === 'enter' && !initial && !duplicate
+            ? [{ contact, seconds: contact.seconds, scope, emissionIndex: 0 }]
+            : []
+        })
+      )
+      .sort(compareWaterEmissions)
+      .map(({ contact }) => contact)
     const root = new T.InstancedMesh(new T.SphereGeometry(radius, 7, 5), material, entries.length * count)
     root.frustumCulled = false
     const m = new T.Matrix4()

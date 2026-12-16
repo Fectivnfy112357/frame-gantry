@@ -754,3 +754,80 @@ test('地形绘制顶点以同一 Float32 场的最小最大值归一化', () =>
   )
   build(0.1) // The absolute upper endpoint is quantized to Float32, not a second physical range.
 })
+
+test('真实水面只消费一次同源接触，拒绝同身份的不同版本', () => {
+  const fps = 24
+  const trajectory = (x: number) =>
+    waterTrack(
+      'orb',
+      'body',
+      'pool',
+      [
+        { frame: 0, position: [x, 1, 0] },
+        { frame: 24, position: [x, -1, 0] }
+      ],
+      0,
+      fps
+    )
+  const track = trajectory(0)
+  const changed = trajectory(1)
+  const group = (path: string) => ({ contacts: track.entries, wakes: [], source: track.contactSource(path) })
+  const doc = sceneDoc({ entities: [], water: { level: 0, size: [40, 40], color: 'color.accent' } })
+  const sample = (waveSources: NonNullable<Parameters<typeof sceneApi.build>[1]>['waveSources']) => {
+    const water = sceneApi.build(doc, { clock: clockAt(0, fps), waveSources }).water!
+    water.setFrame(clockAt(16, fps))
+    return water.mesh.material.uniforms.uImpacts.value.map((v: { toArray(): number[] }) => v.toArray())
+  }
+  assert.deepEqual(sample([group('shot'), group('shot')]), sample([group('shot')]))
+  assert.equal(sample([group('shot-a'), group('shot-b')]).length, 2)
+  assert.throws(
+    () => sample([group('shot'), { contacts: changed.entries, wakes: [], source: changed.contactSource('shot') }]),
+    /E_WATER_EVENT_CONFLICT/
+  )
+})
+
+test('接触候选冲突发生在水面资源创建之前，有效重试仅分配一份', () => {
+  const allocations: string[] = []
+  const isolated = createSceneDoc({
+    THREE: THREE_CORE,
+    resolveToken,
+    buildModel: modelApi.build,
+    graphics: {
+      planarReflection() {
+        allocations.push('reflection')
+      },
+      shader() {
+        allocations.push('material')
+        return new THREE_CORE.ShaderMaterial()
+      }
+    }
+  })
+  const track = (x: number) =>
+    waterTrack(
+      'actor',
+      'hands',
+      'pool',
+      [
+        { frame: 0, position: [x, 1, 0] },
+        { frame: 24, position: [x, -1, 0] }
+      ],
+      0,
+      24
+    )
+  const a = track(0)
+  const b = track(1)
+  const first = { contacts: a.entries, wakes: [], source: a.contactSource('owning-shot') }
+  const conflicting = { contacts: b.entries, wakes: [], source: b.contactSource('owning-shot') }
+  const shot = sceneDoc({
+    entities: [],
+    water: { level: 0, size: [40, 40], color: 'color.accent', reflection: { kind: 'planar', id: 'pool' } }
+  })
+  assert.throws(
+    () => isolated.build(shot, { clock: clockAt(0, 24), waveSources: [first, conflicting] }),
+    /E_WATER_EVENT_CONFLICT/
+  )
+  assert.deepEqual(allocations, [])
+  const water = isolated.build(shot, { clock: clockAt(0, 24), waveSources: [first, first] }).water!
+  assert.deepEqual(allocations, ['reflection', 'material'])
+  assert.equal(water.mesh.material.uniforms.uImpacts.value.length, 1)
+})

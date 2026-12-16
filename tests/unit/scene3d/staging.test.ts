@@ -202,3 +202,32 @@ for (const id of ['pool', 'gallery']) {
     assert.match(readFileSync(artifact.entry, 'utf8'), /scene3d\.min\.js/)
   })
 }
+
+test('喷溅按同源接触去重，异源同刻事件逆序提交仍给出相同实例', () => {
+  const track = (x: number) =>
+    scene.waterTrack(
+      'actor',
+      'body',
+      'water',
+      [
+        { frame: 0, position: [x, 1, 0] },
+        { frame: 9, position: [x, -1, 0] }
+      ],
+      0,
+      24
+    )
+  const a = track(0)
+  const b = track(3)
+  const group = (which: typeof a, id: string) => ({ contacts: which.entries, source: which.contactSource(id) })
+  const first = group(a, 'a')
+  const second = group(b, 'b')
+  const matrices = (groups: (typeof first)[]) => {
+    const spray = scene.spray(groups, 24, 8, 0.03, new T.MeshBasicMaterial())
+    spray.setFrame(7)
+    return Array.from(spray.root.instanceMatrix.array.slice(0, spray.root.count * 16))
+  }
+  assert.equal(matrices([first, first]).length, 8 * 16)
+  assert.equal(matrices([first, second]).length, 16 * 16)
+  assert.deepEqual(matrices([second, first, first]), matrices([first, second]))
+  assert.throws(() => matrices([first, group(b, 'a')]), /E_WATER_EVENT_CONFLICT/)
+})
