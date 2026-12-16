@@ -48,7 +48,11 @@ export const motionOperations = {
               seed: null,
               units: 'm',
               stepSeconds: timeOf(1, fps),
-              assets: terrain ? [{ id: 'terrain', digest: terrain.digest }] : [],
+              // The bytes identify elevations; XZ extent and grid shape also
+              // affect sampling those elevations at the same world point.
+              assets: terrain
+                ? [{ id: 'terrain', digest: JSON.stringify([terrain.digest, terrain.size, terrain.segments]) }]
+                : [],
               solverVersion: 'vehicle-v1'
             },
             control: [{ objectId, channel: 'root', mode: 'hard', ...window }],

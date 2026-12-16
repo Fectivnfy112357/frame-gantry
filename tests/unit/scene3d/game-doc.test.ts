@@ -1,13 +1,25 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import * as THREE from 'three'
+import { createDomainMount } from '../../../packages/engine/compiler/src/domain-mount.ts'
+import type { ResolvedDomainNode } from '../../../packages/engine/authoring/src/levels.ts'
+import { deriveInstanceSeed } from '../../../packages/engine/registry/src/seed.ts'
 import {
   SceneDocError,
   bakeGame,
+  bindDomain,
+  domains,
+  heightFieldOf,
   estimateTable,
   validateGameSpec,
   validateSceneDoc
 } from '../../../packages/engine/scene3d/src/index.ts'
-import type { BakeEntityInput, GameSpec, GameValidateContext } from '../../../packages/engine/scene3d/src/index.ts'
+import type {
+  BakeEntityInput,
+  BuiltScene,
+  GameSpec,
+  GameValidateContext
+} from '../../../packages/engine/scene3d/src/index.ts'
 
 /**
  * 三维游戏系统：烘焙表、固定步长物理、街机载具层、AI、HUD。
@@ -504,4 +516,133 @@ test('UT-SCENE-23 橡皮筋与不可用档位：显式拒绝而不是静默忽�
     })
   )
   assert.equal(ok.ai?.rubberBand, 0)
+})
+
+test('地形尺寸、配色和输出帧率更新只重算真实车辆读取的输入', async () => {
+  const bindVehicle = bindDomain(domains.motion, THREE).vehicle
+  type VehicleFrame = Parameters<Parameters<typeof bindVehicle>[2]>[0]
+  const spec = specOf(gameDoc({ vehicle: vehicle({ start: { position: [1, 0.45, 1], heading: 0 } }) }))
+  function terrain(width: number, tint = 'color.muted') {
+    return heightFieldOf({
+      size: [width, width],
+      segments: 8,
+      heightScale: 2,
+      seed: 17,
+      colorBand: { low: tint, mid: tint, high: tint }
+    })
+  }
+  function fixture(initialWidth: number, initialFps: number, reverse = false) {
+    const mount = createDomainMount([])
+    const counts = { vehicle: 0, unrelated: 0 }
+    let latest: VehicleFrame | undefined
+    let scenery: unknown
+    const scenerySeed = deriveInstanceSeed(7, 'scenery')
+    const unrelated: ResolvedDomainNode = {
+      identity: { instancePath: 'scenery', objectId: 'ground', resultName: 'heights' },
+      inputVersion: 'static terrain',
+      cache: { seed: scenerySeed, units: 'm', assets: [], stepSeconds: null, solverVersion: 'terrain-v1' },
+      dependencies: [],
+      control: [],
+      window: { fromSeconds: 0, toSeconds: 2 },
+      execution: {
+        level: 'L0',
+        prepare() {
+          counts.unrelated++
+          return heightFieldOf({
+            size: [4, 4],
+            segments: 2,
+            heightScale: 1,
+            seed: scenerySeed,
+            colorBand: { low: 'color.muted', mid: 'color.muted', high: 'color.muted' }
+          }).heights
+        }
+      }
+    }
+    function registerVehicle(width: number, fps: number, tint?: string) {
+      let node!: ResolvedDomainNode
+      bindVehicle(
+        {
+          instancePath: 'race',
+          clock: { fps, projectSeconds: 0, instanceStartFrame: 0, localFrame: 0, validFrames: fps * 2 },
+          domain: {
+            add(value: ResolvedDomainNode) {
+              node = value
+            }
+          }
+        },
+        {
+          terrain: terrain(width, tint),
+          gameSpec: spec,
+          entities: ENTITIES.map((e) => ({
+            id: e.id,
+            physics: e,
+            object: { position: new THREE.Vector3(...e.position), rotation: new THREE.Euler(...e.rotation) }
+          }))
+        } as unknown as BuiltScene,
+        (frame) => {
+          latest = frame
+        }
+      )
+      const execution = node.execution
+      assert.equal(execution.level, 'L2')
+      return {
+        ...node,
+        execution: {
+          ...execution,
+          bake: (...args: Parameters<typeof execution.bake>) => {
+            counts.vehicle++
+            return execution.bake(...args)
+          }
+        }
+      }
+    }
+    const addScenery = () =>
+      mount.add(unrelated, (value) => {
+        scenery = value
+      })
+    if (reverse) addScenery()
+    mount.add(registerVehicle(initialWidth, initialFps), (frame) => {
+      latest = frame as VehicleFrame
+    })
+    if (!reverse) addScenery()
+    return {
+      mount,
+      counts,
+      registerVehicle,
+      sample() {
+        mount.sample(1.5)
+        assert.ok(latest)
+        return { vehicle: latest, scenery }
+      }
+    }
+  }
+
+  const warm = fixture(8, 24)
+  const resizedCold = fixture(16, 24, true)
+  const fpsCold = fixture(16, 48, true)
+  try {
+    const a = terrain(8)
+    const b = terrain(16)
+    assert.deepEqual(a.heights, b.heights)
+    assert.notEqual(a.heightAt(1, 1), b.heightAt(1, 1))
+    await warm.mount.prepare()
+    const initial = warm.sample()
+    await resizedCold.mount.prepare()
+    const resized = resizedCold.sample()
+    assert.notEqual(resized.vehicle.root.position[1], initial.vehicle.root.position[1])
+    await warm.mount.revise([warm.registerVehicle(16, 24)])
+    assert.deepEqual(warm.sample(), resized)
+    assert.equal(warm.sample().scenery, initial.scenery)
+    assert.deepEqual(warm.counts, { vehicle: 2, unrelated: 1 })
+    await warm.mount.revise([warm.registerVehicle(16, 24, 'color.accent')])
+    assert.deepEqual(warm.sample(), resized)
+    assert.deepEqual(warm.counts, { vehicle: 2, unrelated: 1 })
+    await fpsCold.mount.prepare()
+    await warm.mount.revise([warm.registerVehicle(16, 48)])
+    assert.deepEqual(warm.sample(), fpsCold.sample())
+    assert.equal(warm.sample().scenery, initial.scenery)
+    assert.deepEqual(warm.counts, { vehicle: 3, unrelated: 1 })
+  } finally {
+    await Promise.all([warm.mount.dispose(), resizedCold.mount.dispose(), fpsCold.mount.dispose()])
+  }
 })
