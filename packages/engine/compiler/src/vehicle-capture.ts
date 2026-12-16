@@ -89,8 +89,23 @@ export function prepareVehicleCapture(raw: string, duration: number, instances: 
       }
     },
     receipts,
-    record() {
-      return request.nonce ? encodeCheckpointJson({ nonce: request.nonce, from, to, receipts: receipts() }) : null
+    recordChunks(): string[] {
+      if (!request.nonce) return []
+      // Hyperframes truncates individual console lines. Transport byte chunks,
+      // not the state as one formatted line, and keep the signed-zero codec.
+      const state = new TextEncoder().encode(
+        encodeCheckpointJson({ nonce: request.nonce, from, to, receipts: receipts() })
+      )
+      const chunkBytes = 512
+      const count = Math.ceil(state.length / chunkBytes)
+      return Array.from({ length: count }, (_, index) =>
+        JSON.stringify({
+          nonce: request.nonce,
+          index,
+          count,
+          data: btoa(String.fromCharCode(...state.subarray(index * chunkBytes, (index + 1) * chunkBytes)))
+        })
+      )
     }
   }
 }

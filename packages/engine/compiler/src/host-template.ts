@@ -745,7 +745,7 @@ function bootstrap(
     )
   } else
     lines.push(
-      '    drawAt(VEHICLE_CAPTURE ? VEHICLE_CAPTURE.from : 0); if(VEHICLE_CAPTURE) { window.__renderSdk.vehicleCapture = VEHICLE_CAPTURE.receipts(); var vehicleReceipt=VEHICLE_CAPTURE.record(); if(vehicleReceipt) console.info("__renderSdk:vehicle-prepared " + vehicleReceipt); }'
+      '    drawAt(VEHICLE_CAPTURE ? VEHICLE_CAPTURE.from : 0); if(VEHICLE_CAPTURE) { window.__renderSdk.vehicleCapture = VEHICLE_CAPTURE.receipts(); VEHICLE_CAPTURE.recordChunks().forEach(function(chunk){console.info("__renderSdk:vehicle-prepared " + chunk);}); }'
     )
   // 字形检查只读排版结果。首帧纳入就绪承诺，后续变化由 DOM 观察者检查，不向时间线反馈测量值。
   if (fontFacts.length) lines.push('    __fgWatchFonts();')

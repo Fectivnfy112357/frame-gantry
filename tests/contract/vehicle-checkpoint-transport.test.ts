@@ -18,25 +18,37 @@ const record = {
   to: 16,
   receipts: [{ checkpoint, steps: 9 }]
 }
-const line = (value: unknown) => '[Browser] __renderSdk:vehicle-prepared ' + encodeCheckpointJson(value)
+function logOf(record: unknown): string {
+  const bytes = Buffer.from(encodeCheckpointJson(record))
+  const count = Math.ceil(bytes.length / 97)
+  return Array.from(
+    { length: count },
+    (_, index) =>
+      '[Browser] __renderSdk:vehicle-prepared ' +
+      JSON.stringify({ nonce, index, count, data: bytes.subarray(index * 97, (index + 1) * 97).toString('base64') })
+  )
+    .reverse()
+    .join('\n')
+}
 
 test('只复用实际捕获同一边界与拥有者的检查点；完整步数和有符号零必须保留', () => {
-  const duplicate = line(record) + '\n' + line(record)
+  const duplicate = logOf(record) + '\n' + logOf(record)
   const revived = vehicleCheckpointIn(duplicate, nonce, 7, 16, 'race')
   assert.ok(revived)
+  assert.equal(vehicleCheckpointIn(logOf(record).split('\n').slice(1).join('\n'), nonce, 7, 16, 'race'), undefined)
   assert.deepEqual(revived, checkpoint)
   assert.equal(vehicleCheckpointIn(duplicate, nonce, 7, 16, 'other'), undefined)
   assert.equal(vehicleCheckpointIn(duplicate, nonce, 7, 17, 'race'), undefined)
   assert.equal(vehicleCheckpointIn(duplicate, 'f'.repeat(32), 7, 16, 'race'), undefined)
   assert.equal(
-    vehicleCheckpointIn(line({ ...record, receipts: [{ checkpoint, steps: 16 }] }), nonce, 7, 16, 'race'),
+    vehicleCheckpointIn(logOf({ ...record, receipts: [{ checkpoint, steps: 16 }] }), nonce, 7, 16, 'race'),
     undefined
   )
   assert.equal(
     vehicleCheckpointIn(
       duplicate +
         '\n' +
-        line({
+        logOf({
           ...record,
           receipts: [
             { checkpoint: { ...checkpoint, state: { ...checkpoint.state, motion: { steerNow: 0 } } }, steps: 9 }

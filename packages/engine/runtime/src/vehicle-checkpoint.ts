@@ -42,32 +42,57 @@ export function vehicleCheckpointIn(
   instancePath: string
 ): VehicleRenderCheckpoint | undefined {
   if (!/^[a-f0-9]{32}$/.test(nonce)) return undefined
-  const confirmations: VehicleRenderCheckpoint[] = []
+  let count: number | undefined
+  const chunks = new Map<number, string>()
   for (const line of log.split('\n')) {
     const at = line.indexOf(PREFIX)
     if (at < 0) continue
     try {
-      const record = JSON.parse(line.slice(at + PREFIX.length))
-      if (record?.nonce !== nonce) continue
-      if (record.from !== from || record.to !== to || !Array.isArray(record.receipts) || record.receipts.length !== 1)
-        return undefined
-      const { checkpoint, steps } = record.receipts[0]
+      const item = JSON.parse(line.slice(at + PREFIX.length))
+      if (item?.nonce !== nonce) continue
       if (
-        steps !== to - from - (from === 0 ? 1 : 0) ||
-        checkpoint?.owner?.instancePath !== instancePath ||
-        !checkpoint.owner.objectId ||
-        checkpoint?.state?.nextFrame !== to ||
-        typeof checkpoint.state.source !== 'string' ||
-        typeof checkpoint.state.inputPrefix !== 'string'
+        !Number.isSafeInteger(item.count) ||
+        item.count < 1 ||
+        !Number.isSafeInteger(item.index) ||
+        item.index < 0 ||
+        item.index >= item.count ||
+        (count !== undefined && count !== item.count) ||
+        typeof item.data !== 'string' ||
+        item.data.length > 684 ||
+        !/^[A-Za-z0-9+/]+={0,2}$/.test(item.data) ||
+        (chunks.has(item.index) && chunks.get(item.index) !== item.data)
       )
         return undefined
-      confirmations.push(checkpoint)
+      count = item.count
+      chunks.set(item.index, item.data)
     } catch {
       return undefined
     }
   }
-  if (!confirmations.length) return undefined
-  // Serial adapters can report from more than one page. They must agree.
-  const exact = encodeCheckpointJson(confirmations[0])
-  return confirmations.every((cp) => encodeCheckpointJson(cp) === exact) ? confirmations[0] : undefined
+  if (count === undefined || chunks.size !== count) return undefined
+  try {
+    const data = [...chunks].sort(([a], [b]) => a - b).map(([, value]) => Buffer.from(value, 'base64'))
+    const record = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(data)))
+    if (
+      record?.nonce !== nonce ||
+      record.from !== from ||
+      record.to !== to ||
+      !Array.isArray(record.receipts) ||
+      record.receipts.length !== 1
+    )
+      return undefined
+    const { checkpoint, steps } = record.receipts[0]
+    if (
+      steps !== to - from - (from === 0 ? 1 : 0) ||
+      checkpoint?.owner?.instancePath !== instancePath ||
+      !checkpoint.owner.objectId ||
+      checkpoint?.state?.nextFrame !== to ||
+      typeof checkpoint.state.source !== 'string' ||
+      typeof checkpoint.state.inputPrefix !== 'string'
+    )
+      return undefined
+    return checkpoint
+  } catch {
+    return undefined
+  }
 }
