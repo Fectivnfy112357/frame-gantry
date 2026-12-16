@@ -16,26 +16,57 @@ export function createTerrainBlocks(THREE: any, source: any, cells: number, bloc
   root.matrixAutoUpdate = false
   const active = new Map<string, any>()
 
-  function prepare(id: string) {
+  const levels = new Map<string, number>()
+
+  function prepare(id: string, step: number) {
     const { x, z, w, h } = spans.get(id)!
-    const row = w + 1
     const geo = new THREE.BufferGeometry()
+    const draw: number[] = []
+    const sourceIds: number[] = []
+    const compact = new Map<number, number>()
+    const vertex = (gx: number, gz: number) => adopted(gz * (cells + 1) + gx)
+    function adopted(sourceId: number) {
+      const previous = compact.get(sourceId)
+      if (previous !== undefined) return previous
+      const next = sourceIds.length
+      sourceIds.push(sourceId)
+      compact.set(sourceId, next)
+      return next
+    }
+    if (step === 1) {
+      for (let j = z; j <= z + h; j++) for (let i = x; i <= x + w; i++) vertex(i, j)
+      for (let j = z; j < z + h; j++)
+        for (let k = 0; k < w * 6; k++) draw.push(adopted(sourceGeo.index.getX((j * cells + x) * 6 + k)))
+    } else {
+      for (let j = z; j < z + h; j += step) {
+        for (let i = x; i < x + w; i += step) {
+          const right = i + step
+          const bottom = j + step
+          if (i !== x && j !== z && right !== x + w && bottom !== z + h) {
+            const [a, b, c, d] = [vertex(i, j), vertex(right, j), vertex(i, bottom), vertex(right, bottom)]
+            draw.push(a!, c!, b!, b!, c!, d!)
+            continue
+          }
+          // Keep every perimeter vertex of the block, regardless of the neighbor's detail level.
+          const ring = [vertex(i, j)]
+          for (let k = i === x ? 1 : step; k <= step; k += i === x ? 1 : step) ring.push(vertex(i, j + k))
+          for (let k = bottom === z + h ? 1 : step; k <= step; k += bottom === z + h ? 1 : step)
+            ring.push(vertex(i + k, bottom))
+          for (let k = right === x + w ? 1 : step; k <= step; k += right === x + w ? 1 : step)
+            ring.push(vertex(right, bottom - k))
+          if (j === z) for (let k = 1; k < step; k++) ring.push(vertex(right - k, j))
+          const center = vertex(i + step / 2, j + step / 2)
+          for (let k = 0; k < ring.length; k++) draw.push(center, ring[k]!, ring[(k + 1) % ring.length]!)
+        }
+      }
+    }
     for (const name of ['position', 'normal', 'color']) {
       const original = sourceGeo.getAttribute(name)
-      const copy = new Float32Array(row * (h + 1) * 3)
-      for (let j = 0; j <= h; j++) {
-        const offset = ((j + z) * (cells + 1) + x) * 3
-        copy.set(original.array.subarray(offset, offset + row * 3), j * row * 3)
-      }
+      const copy = new Float32Array(sourceIds.length * 3)
+      sourceIds.forEach((sourceId, i) => copy.set(original.array.subarray(sourceId * 3, sourceId * 3 + 3), i * 3))
       geo.setAttribute(name, new THREE.BufferAttribute(copy, 3))
     }
-    const local = (i: number) => (Math.floor(i / (cells + 1)) - z) * row + (i % (cells + 1)) - x
-    const indices = new Uint32Array(w * h * 6)
-    for (let j = 0; j < h; j++) {
-      const offset = ((j + z) * cells + x) * 6
-      for (let k = 0; k < w * 6; k++) indices[j * w * 6 + k] = local(sourceGeo.index.getX(offset + k))
-    }
-    geo.setIndex(new THREE.BufferAttribute(indices, 1))
+    geo.setIndex(new THREE.BufferAttribute(Uint32Array.from(draw), 1))
     const mesh = new THREE.Mesh(geo, source.material)
     mesh.name = 'terrain:' + id
     mesh.receiveShadow = source.receiveShadow
@@ -43,27 +74,57 @@ export function createTerrainBlocks(THREE: any, source: any, cells: number, bloc
     return mesh
   }
 
-  function setVisible(ids: readonly string[]) {
+  function apply(ids: readonly string[], desired: (id: string) => number) {
     const requested = new Set(ids)
     if (requested.size !== ids.length || ids.some((id) => !spans.has(id)))
       throw new Error('E_TERRAIN_BLOCK: unknown or duplicate block')
+    const steps = new Map(ids.map((id) => [id, desired(id)]))
     const incoming = new Map<string, any>()
     try {
-      for (const id of ids) if (!active.has(id)) incoming.set(id, prepare(id))
+      for (const id of ids) {
+        const step = steps.get(id)!
+        if (levels.get(id) !== step) incoming.set(id, prepare(id, step))
+      }
     } catch (error) {
       for (const mesh of incoming.values()) mesh.geometry.dispose()
       throw error
     }
     for (const [id, mesh] of active) {
-      if (requested.has(id)) continue
+      if (requested.has(id) && !incoming.has(id)) continue
       root.remove(mesh)
       active.delete(id)
+      levels.delete(id)
       mesh.geometry.dispose()
     }
     for (const [id, mesh] of incoming) {
       active.set(id, mesh)
+      levels.set(id, steps.get(id)!)
       root.add(mesh)
     }
   }
-  return { root, ids: [...spans.keys()], setVisible }
+  const centers = new Map(
+    [...spans].map(([id, { x, z, w, h }]) => {
+      const p = sourceGeo.getAttribute('position')
+      const a = z * (cells + 1) + x
+      const b = (z + h) * (cells + 1) + x + w
+      return [id, new THREE.Vector3((p.getX(a) + p.getX(b)) / 2, 0, (p.getZ(a) + p.getZ(b)) / 2)]
+    })
+  )
+  function setVisible(ids: readonly string[]) {
+    apply(ids, (id) => levels.get(id) ?? 1)
+  }
+  function updateDetail(camera: { x: number; y: number; z: number }, near: number) {
+    if (![camera.x, camera.y, camera.z, near].every(Number.isFinite) || near <= 0)
+      throw new Error('E_TERRAIN_BLOCK: invalid view distance')
+    root.updateWorldMatrix(true, false)
+    const world = new THREE.Vector3()
+    apply([...active.keys()], (id) => {
+      const { w, h } = spans.get(id)!
+      if (w % 2 || h % 2) return 1
+      world.copy(centers.get(id)).applyMatrix4(root.matrixWorld)
+      return Math.hypot(world.x - camera.x, world.y - camera.y, world.z - camera.z) < near ? 1 : 2
+    })
+    return [...levels].sort(([a], [b]) => a.localeCompare(b))
+  }
+  return { root, ids: [...spans.keys()], setVisible, updateDetail }
 }

@@ -917,3 +917,47 @@ test('地形块共享源顶点法线，卸载只释放块几何，重新载入�
   assert.deepEqual(border(restored), border(retained))
   assert.deepEqual(support(), before)
 })
+
+test('近远地形块跨接缝使用同一组边与属性，切远再回近不改物理地表', () => {
+  const built = sceneApi.build(sceneDoc(), { models: { rock: ROCK }, clock: clockAt(0) })
+  const terrain = built.terrain!
+  built.root.updateMatrixWorld(true)
+  const support = () => raySurface(THREE_CORE, 'dune', terrain.mesh, [0.2, 6, -0.7], [0, -1, 0], 12)
+  const before = support()
+  assert.ok(before.length !== 0)
+  const blocks = terrain.splitForDisplay(8)
+  const get = (id: string) => blocks.root.getObjectByName('terrain:' + id)
+  const fineSnapshot = Array.from(get('8:0').geometry.index.array)
+  const levels = new Map(blocks.updateDetail({ x: -5, y: 0, z: -5 }, 6))
+  assert.equal(levels.get('0:0'), 1)
+  assert.equal(levels.get('8:0'), 2)
+  assert.ok(get('8:0').geometry.index.count < fineSnapshot.length)
+  function seam(geometry: any) {
+    const position = geometry.attributes.position
+    const normal = geometry.attributes.normal
+    const color = geometry.attributes.color
+    const edges: number[][] = []
+    for (let i = 0; i < geometry.index.count; i += 3) {
+      const vertices = [0, 1, 2].map((j) => geometry.index.getX(i + j))
+      const [a, b, c] = vertices.map((v) => [position.getX(v), position.getZ(v)])
+      assert.ok((b![1]! - a![1]!) * (c![0]! - a![0]!) - (b![0]! - a![0]!) * (c![1]! - a![1]!) > 0)
+      const edge = vertices.filter((v) => position.getX(v) === 0)
+      if (edge.length === 2) {
+        edge.sort((u, v) => position.getZ(u) - position.getZ(v))
+        edges.push(edge.flatMap((v) => [position, normal, color].flatMap((a) => [a.getZ(v), a.getX(v), a.getY(v)])))
+      }
+    }
+    return edges.sort((a, b) => a[0]! - b[0]!)
+  }
+  const fineEdge = seam(get('0:0').geometry)
+  assert.equal(fineEdge.length, 8)
+  assert.deepEqual(seam(get('8:0').geometry), fineEdge)
+  assert.deepEqual(support(), before)
+  const coarse = get('8:0')
+  assert.throws(() => blocks.updateDetail({ x: NaN, y: 0, z: 0 }, 6), /E_TERRAIN_BLOCK/)
+  assert.equal(get('8:0'), coarse)
+  blocks.updateDetail({ x: 5, y: 0, z: -5 }, 6)
+  assert.notEqual(get('8:0'), coarse)
+  assert.deepEqual(Array.from(get('8:0').geometry.index.array), fineSnapshot)
+  assert.deepEqual(support(), before)
+})

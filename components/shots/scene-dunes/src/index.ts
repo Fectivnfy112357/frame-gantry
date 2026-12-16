@@ -30,6 +30,13 @@ export default {
     if (built.terrain) {
       const blocks = built.terrain.splitForDisplay(28)
       console.info('__renderSdk:scene-terrain-blocks ' + JSON.stringify(blocks.ids))
+      const fineViewRange = 32 // Shot tuning in meters, not a global solver threshold.
+      let previousDetail
+      opts.onBeforePaintFromView((eye) => {
+        const detail = JSON.stringify(blocks.updateDetail(eye, fineViewRange))
+        if (detail !== previousDetail) console.info('__renderSdk:scene-terrain-detail ' + detail)
+        previousDetail = detail
+      })
       console.info(
         '__renderSdk:scene-terrain ' +
           JSON.stringify({

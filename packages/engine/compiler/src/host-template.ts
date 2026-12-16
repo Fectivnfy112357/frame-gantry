@@ -483,6 +483,7 @@ function bootstrap(
     '    if (!o.threeApi) return {}',
     '    return {',
     '      three: window.THREE, scene: o.threeApi.scene, camera: o.threeApi.componentCamera,',
+    '      onBeforePaintFromView: o.threeApi.onBeforePaintFromView,',
     '      material: function (token, options) { return o.threeApi.material(token, options) },',
     // 受控着色入口：宿主注入当前实例的主题访问检查
     '      shader: function (spec) { return o.threeApi.shader(spec,o.theme) }, planarReflection:o.threeApi.planarReflection, entityGroup:o.threeApi.entityGroup,',

@@ -165,7 +165,7 @@ interface ThreeLike {
     near: number,
     far: number
   ) => {
-    position: Vec3
+    position: Vec3 & { x: number; y: number; z: number }
     lookAt(x: number, y: number, z: number): void
     fov: number
     copy(source: unknown, recursive: boolean): void
@@ -263,6 +263,7 @@ export interface ThreeAdapterApi {
   camera: unknown
   componentCamera: unknown
   ownsOpaqueUpload(): boolean
+  onBeforePaintFromView(update: (position: { x: number; y: number; z: number }) => void): void
   lockView(track?: { position: number[]; target: number[]; fov: number }): void
   renderer: unknown
   /** 受控材质：只接受已声明 token；未知 token 返回 null（不回落默认色） */
@@ -772,11 +773,16 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       assertGraphicsContext(gl, disposed, cfg.instancePath)
     }
     const updates = new Set<(frame: number) => void>()
+    const viewUpdates = new Set<(position: { x: number; y: number; z: number }) => void>()
     const api: ThreeAdapterApi = {
       scene,
       camera,
       componentCamera,
       ownsOpaqueUpload: () => activeRenderer === renderer,
+      onBeforePaintFromView(update) {
+        ensureLive()
+        viewUpdates.add(update)
+      },
       lockView(track) {
         ensureLive()
         camera.copy(componentCamera, false)
@@ -1122,6 +1128,11 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       render(f = 0, absolute = f, fps = Number.NaN) {
         exposureFrame = undefined
         ensureLive()
+        // A component's draft camera can be superseded by the assembly track at lockView.
+        for (const update of viewUpdates) {
+          const { x, y, z } = camera.position
+          update({ x, y, z })
+        }
         for (const update of updates) update(f)
         for (const binding of bindings) binding.update(f, absolute, fps)
         entities.update(absolute)
@@ -1310,6 +1321,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         disposed = true
         bindings.clear()
         updates.clear()
+        viewUpdates.clear()
         owners.delete(collect)
         const exclusive = unreferenced(collect()).filter((resource) => !releasedShaders.has(resource))
         const resources: any[] = [
