@@ -52,3 +52,34 @@ test('真实雨区与遮蔽面生成的覆盖只供同实例表面读取，窗�
     /E_COVERAGE_BUDGET/
   )
 })
+
+test('静态地面拒绝世界变换漂移，材质回收时释放其覆盖纹理', async () => {
+  const T = await import('three')
+  const { buildCoverageSurface } = await import('../../packages/engine/scene3d/src/materials/coverage-surface.ts')
+  const surface = buildCoverageSurface(
+    T,
+    {
+      descriptor,
+      rainRect: { min: [0, 0], max: [4, 4] },
+      shelterRects: [],
+      subsamples: 1,
+      byteLimit: 1024,
+      maxSampleTests: 1024
+    },
+    { dry: '#ffffff', wet: '#000000' }
+  )
+  const scene = new T.Scene()
+  scene.add(surface.mesh)
+  surface.at(1)
+  assert.equal(surface.sample([1, 0, 1], 1), 1)
+  assert.equal(surface.sample([4, 0, 1], 1), 0)
+  assert.equal(surface.sample([1, 0, 1], 3), null)
+  surface.mesh.position.x += 1
+  assert.throws(() => surface.at(1), /E_COVERAGE_TRANSFORM/)
+  const texture = surface.mesh.material.uniforms.coverage.value
+  let released = 0
+  texture.addEventListener('dispose', () => released++)
+  surface.mesh.material.dispose()
+  surface.mesh.geometry.dispose()
+  assert.equal(released, 1)
+})

@@ -17,6 +17,7 @@
     "consumes": [
       "color.surface",
       "color.muted",
+      "color.accent",
       "camera.fov",
       "camera.near",
       "camera.far"
