@@ -37,10 +37,10 @@ export function pixelate(src: RasterImage, rect: Rect, opts: PixelateOptions): P
         r,
         g: green,
         b,
-        alphaArea,
+        alphaWeight,
         coverage
       } = pixelFootprint(src, sx0, sy0, g.cell, edgePreserve ? votes : undefined)
-      if (alphaArea <= 0) {
+      if (alphaWeight <= 0) {
         setPixel(out, gx, gy, [0, 0, 0, 0])
         continue
       }
@@ -55,7 +55,7 @@ export function pixelate(src: RasterImage, rect: Rect, opts: PixelateOptions): P
         }
         setPixel(out, gx, gy, [(bestKey >> 16) & 255, (bestKey >> 8) & 255, bestKey & 255, 255])
       } else {
-        setPixel(out, gx, gy, [r / alphaArea, green / alphaArea, b / alphaArea, coverage * 255])
+        setPixel(out, gx, gy, [r / alphaWeight, green / alphaWeight, b / alphaWeight, coverage * 255])
       }
     }
   }

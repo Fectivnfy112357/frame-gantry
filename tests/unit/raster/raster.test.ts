@@ -377,3 +377,28 @@ test('分数格校验实际格线而不吞掉任意近的正宽，支持负索�
   const stillSpills = gridCells({ cell, anchor: [0, 0] }, { x, y: x, w: width, h: width })
   assert.deepEqual([stillSpills.cols, stillSpills.rows], [3, 3], '可表示的越界不能被全局容差吞掉')
 })
+
+test('极小采样格保留完整像素及一半图外覆盖，不把不透明像素变透明', () => {
+  const src = createImage(1, 1)
+  setPixel(src, 0, 0, [255, 0, 0, 255])
+  for (const cell of [0.3, 1e-180]) {
+    for (const [x, expectedAlpha, expectedCoverage] of [
+      [0, 255, 1],
+      [-cell / 2, 128, 0.5]
+    ] as const) {
+      const rect = { x, y: 0, w: cell, h: cell }
+      const grid = { cell, anchor: [x, 0] as [number, number] }
+      const sampled = sampleGrid(src, rect, grid, 'area')
+      assert.deepEqual([sampled.cols, sampled.rows], [1, 1])
+      assert.equal(sampled.coverage[0], expectedCoverage)
+      assert.deepEqual(Array.from(sampled.color), [255, 0, 0, expectedAlpha])
+      assert.deepEqual(pixelAt(pixelate(src, rect, { grid, edgePreserve: false }).image, 0, 0), [
+        255,
+        0,
+        0,
+        expectedAlpha
+      ])
+      assert.deepEqual(pixelAt(pixelate(src, rect, { grid }).image, 0, 0), [255, 0, 0, 255])
+    }
+  }
+})

@@ -10,14 +10,15 @@ export function pixelFootprint(img: RasterImage, x: number, y: number, cell: num
   let r = 0,
     g = 0,
     b = 0,
-    alphaArea = 0
+    alphaWeight = 0
   for (let py = Math.max(0, Math.floor(y)); py < yEnd; py++) {
-    const h = Math.min(bottom, py + 1) - Math.max(y, py)
+    const h = (Math.min(bottom, py + 1) - Math.max(y, py)) / cell
     for (let px = Math.max(0, Math.floor(x)); px < xEnd; px++) {
       const i = (py * img.width + px) * 4
       const alpha = bytes[i + 3]!
       if (alpha === 0) continue
-      const w = Math.min(right, px + 1) - Math.max(x, px)
+      const w = (Math.min(right, px + 1) - Math.max(x, px)) / cell
+      // Normalize each overlap before multiplying; the absolute cell area may underflow.
       const weight = (alpha / 255) * w * h
       const red = bytes[i]!,
         green = bytes[i + 1]!,
@@ -25,13 +26,13 @@ export function pixelFootprint(img: RasterImage, x: number, y: number, cell: num
       r += red * weight
       g += green * weight
       b += blue * weight
-      alphaArea += weight
+      alphaWeight += weight
       if (votes && weight > 0) {
         const key = (red << 16) | (green << 8) | blue
         votes.set(key, (votes.get(key) ?? 0) + weight)
       }
     }
   }
-  const coverage = alphaArea === 0 ? 0 : Math.min(1, alphaArea / cell / cell)
-  return { r, g, b, alphaArea, coverage }
+  const coverage = Math.min(1, alphaWeight)
+  return { r, g, b, alphaWeight, coverage }
 }

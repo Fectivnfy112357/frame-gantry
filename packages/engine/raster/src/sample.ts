@@ -51,13 +51,13 @@ export function sampleGrid(
         r,
         g: green,
         b,
-        alphaArea,
+        alphaWeight,
         coverage: areaCoverage
       } = pixelFootprint(src, g.snapped.x + gx * g.cell, g.snapped.y + gy * g.cell, g.cell)
-      if (alphaArea > 0) {
-        color[i * 4] = r / alphaArea
-        color[i * 4 + 1] = green / alphaArea
-        color[i * 4 + 2] = b / alphaArea
+      if (alphaWeight > 0) {
+        color[i * 4] = r / alphaWeight
+        color[i * 4 + 1] = green / alphaWeight
+        color[i * 4 + 2] = b / alphaWeight
         color[i * 4 + 3] = areaCoverage * 255
       }
       coverage[i] = areaCoverage
