@@ -110,15 +110,64 @@ export function createTerrainBlocks(THREE: any, source: any, cells: number, bloc
       return [id, new THREE.Vector3((p.getX(a) + p.getX(b)) / 2, 0, (p.getZ(a) + p.getZ(b)) / 2)]
     })
   )
+  const bounds = new Map(
+    [...spans].map(([id, { x, z, w, h }]) => {
+      const p = sourceGeo.getAttribute('position')
+      const box = new THREE.Box3()
+      const point = new THREE.Vector3()
+      for (let j = z; j <= z + h; j++)
+        for (let i = x; i <= x + w; i++) box.expandByPoint(point.fromBufferAttribute(p, j * (cells + 1) + i))
+      return [id, box]
+    })
+  )
+  let requested: readonly string[] = []
+
   function setVisible(ids: readonly string[]) {
     apply(ids, (id) => levels.get(id) ?? 1)
+    requested = [...ids]
   }
-  function updateDetail(camera: { x: number; y: number; z: number }, near: number) {
+  function updateDetail(
+    camera: { x: number; y: number; z: number },
+    near: number,
+    clip?: { projection: readonly number[]; inverseWorld: readonly number[] }
+  ) {
     if (![camera.x, camera.y, camera.z, near].every(Number.isFinite) || near <= 0)
       throw new Error('E_TERRAIN_BLOCK: invalid view distance')
     root.updateWorldMatrix(true, false)
     const world = new THREE.Vector3()
-    apply([...active.keys()], (id) => {
+    let visible = requested
+    // Never drop an offscreen shadow caster. Missing or invalid clip data keeps all requested blocks.
+    if (
+      clip &&
+      !source.castShadow &&
+      [clip.projection, clip.inverseWorld].every((matrix) => matrix.length === 16 && matrix.every(Number.isFinite))
+    ) {
+      const view = new THREE.Matrix4().fromArray(clip.inverseWorld)
+      const projection = new THREE.Matrix4().fromArray(clip.projection).multiply(view)
+      const frustum = new THREE.Frustum().setFromProjectionMatrix(projection)
+      if (
+        frustum.planes.every(
+          (plane: any) =>
+            Number.isFinite(plane.constant) && Number.isFinite(plane.normal.lengthSq()) && plane.normal.lengthSq() > 0
+        )
+      ) {
+        const box = new THREE.Box3()
+        visible = requested.filter((id) => {
+          box.copy(bounds.get(id)).applyMatrix4(root.matrixWorld)
+          // Keep boxes on a clip plane despite Float32 projection rounding in the renderer.
+          const scale = Math.max(
+            1,
+            ...box.min.toArray().map(Math.abs),
+            ...box.max.toArray().map(Math.abs),
+            Math.abs(camera.x),
+            Math.abs(camera.y),
+            Math.abs(camera.z)
+          )
+          return !Number.isFinite(scale) || frustum.intersectsBox(box.expandByScalar(scale * 2 ** -18))
+        })
+      }
+    }
+    apply(visible, (id) => {
       const { w, h } = spans.get(id)!
       if (w % 2 || h % 2) return 1
       world.copy(centers.get(id)).applyMatrix4(root.matrixWorld)

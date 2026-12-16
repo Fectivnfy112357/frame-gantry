@@ -961,3 +961,45 @@ test('近远地形块跨接缝使用同一组边与属性，切远再回近不�
   assert.deepEqual(Array.from(get('8:0').geometry.index.array), fineSnapshot)
   assert.deepEqual(support(), before)
 })
+
+test('相机外的显示块释放，切回时恢复，辅助视角或阴影不依据主相机裁剪', () => {
+  const built = sceneApi.build(sceneDoc(), { models: { rock: ROCK }, clock: clockAt(0) })
+  const terrain = built.terrain!
+  const blocks = terrain.splitForDisplay(8)
+  const source = terrain.mesh
+  built.root.position.set(2, 0, 3)
+  built.root.updateMatrixWorld(true)
+  const before = raySurface(THREE_CORE, 'dune', source, [2.2, 6, 2.3], [0, -1, 0], 12)
+  assert.ok(before.length)
+  const camera = new THREE_CORE.PerspectiveCamera(10, 1, 0.1, 100)
+  camera.position.set(-4, 5, -3)
+  const aim = (x: number, z: number) => {
+    camera.lookAt(x, 0, z)
+    camera.updateMatrixWorld(true)
+    return {
+      projection: camera.projectionMatrix.elements,
+      inverseWorld: camera.matrixWorldInverse.elements
+    }
+  }
+  const sw = aim(-4, -3)
+  assert.deepEqual(blocks.updateDetail(camera.position, 20, sw), [['0:0', 1]])
+  const first = blocks.root.getObjectByName('terrain:0:0')
+  let released = 0
+  first.geometry.addEventListener('dispose', () => released++)
+  camera.position.set(8, 5, 9)
+  const ne = aim(8, 9)
+  assert.deepEqual(blocks.updateDetail(camera.position, 20, ne), [['8:8', 1]])
+  assert.equal(released, 1)
+  assert.deepEqual(raySurface(THREE_CORE, 'dune', source, [2.2, 6, 2.3], [0, -1, 0], 12), before)
+  camera.position.set(-4, 5, -3)
+  assert.deepEqual(blocks.updateDetail(camera.position, 20, aim(-4, -3)), [['0:0', 1]])
+  assert.notEqual(blocks.root.getObjectByName('terrain:0:0'), first)
+  const touching = aim(2, 3)
+  camera.position.set(2, 5, 3)
+  assert.equal(blocks.updateDetail(camera.position, 20, aim(2, 3)).length, 4)
+  assert.equal(blocks.updateDetail(camera.position, 20).length, 4)
+  source.castShadow = true
+  assert.equal(blocks.updateDetail(camera.position, 20, ne).length, 4)
+  source.castShadow = false
+  assert.equal(blocks.updateDetail(camera.position, 20, { ...touching, projection: Array(16).fill(0) }).length, 4)
+})

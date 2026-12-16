@@ -166,6 +166,8 @@ interface ThreeLike {
     far: number
   ) => {
     position: Vec3 & { x: number; y: number; z: number }
+    projectionMatrix?: { elements: readonly number[] }
+    matrixWorldInverse?: { elements: readonly number[] }
     lookAt(x: number, y: number, z: number): void
     fov: number
     copy(source: unknown, recursive: boolean): void
@@ -258,12 +260,17 @@ export interface ThreeOpaqueExposureFrame {
   readRgba8(storage?: Uint8Array): Uint8Array
 }
 
+interface PaintView {
+  position: { x: number; y: number; z: number }
+  clip?: { projection: readonly number[]; inverseWorld: readonly number[] }
+}
+
 export interface ThreeAdapterApi {
   scene: unknown
   camera: unknown
   componentCamera: unknown
   ownsOpaqueUpload(): boolean
-  onBeforePaintFromView(update: (position: { x: number; y: number; z: number }) => void): void
+  onBeforePaintFromView(update: (view: PaintView) => void): void
   lockView(track?: { position: number[]; target: number[]; fov: number }): void
   renderer: unknown
   /** 受控材质：只接受已声明 token；未知 token 返回 null（不回落默认色） */
@@ -773,7 +780,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       assertGraphicsContext(gl, disposed, cfg.instancePath)
     }
     const updates = new Set<(frame: number) => void>()
-    const viewUpdates = new Set<(position: { x: number; y: number; z: number }) => void>()
+    const viewUpdates = new Set<(view: PaintView) => void>()
     const api: ThreeAdapterApi = {
       scene,
       camera,
@@ -1131,7 +1138,14 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         // A component's draft camera can be superseded by the assembly track at lockView.
         for (const update of viewUpdates) {
           const { x, y, z } = camera.position
-          update({ x, y, z })
+          const projection = camera.projectionMatrix?.elements
+          const inverseWorld = camera.matrixWorldInverse?.elements
+          // A reflected camera can see blocks outside the primary camera.
+          const clip =
+            !mirrors.hasActiveViews() && projection && inverseWorld
+              ? { projection: [...projection], inverseWorld: [...inverseWorld] }
+              : undefined
+          update({ position: { x, y, z }, ...(clip ? { clip } : {}) })
         }
         for (const update of updates) update(f)
         for (const binding of bindings) binding.update(f, absolute, fps)

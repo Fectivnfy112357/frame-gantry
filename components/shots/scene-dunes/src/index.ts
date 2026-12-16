@@ -32,8 +32,8 @@ export default {
       console.info('__renderSdk:scene-terrain-blocks ' + JSON.stringify(blocks.ids))
       const fineViewRange = 32 // Shot tuning in meters, not a global solver threshold.
       let previousDetail
-      opts.onBeforePaintFromView((eye) => {
-        const detail = JSON.stringify(blocks.updateDetail(eye, fineViewRange))
+      opts.onBeforePaintFromView(({ position, clip }) => {
+        const detail = JSON.stringify(blocks.updateDetail(position, fineViewRange, clip))
         if (detail !== previousDetail) console.info('__renderSdk:scene-terrain-detail ' + detail)
         previousDetail = detail
       })

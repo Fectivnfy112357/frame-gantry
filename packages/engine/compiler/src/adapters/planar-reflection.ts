@@ -97,8 +97,9 @@ export function reflectionPasses(T: any, renderer: any, scene: any, camera: any,
       throw new Error('E_REFLECTION_ID: ' + spec?.id)
     passes.set(spec.id, create(spec))
   }
+  const hasActiveViews = () => [...passes.values()].some((p) => p.active())
   function render() {
-    if (!passes.size || ![...passes.values()].some((p) => p.active())) return
+    if (!hasActiveViews()) return
     scene.updateMatrixWorld(true)
     camera.updateMatrixWorld(true)
     const previous = renderer.getRenderTarget()
@@ -120,6 +121,7 @@ export function reflectionPasses(T: any, renderer: any, scene: any, camera: any,
   return {
     register,
     render,
+    hasActiveViews,
     readers,
     resource: (id: string, source: string, reader: unknown) => passes.get(id)?.resource(source, reader),
     release(reader: unknown) {
