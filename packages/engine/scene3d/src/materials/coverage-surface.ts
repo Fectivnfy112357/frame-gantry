@@ -65,6 +65,8 @@ export function buildCoverageSurface(
   // be attached under a moving/scaled transform while using a static grid.
   const sample = (point: readonly [number, number, number], seconds: number) =>
     registry.apply(d.owner.objectId, d.surfaceId, d.owner.resultName, point, seconds, 0, 1)
+  const moving = input.shelterVelocities?.some(([x, z]) => x !== 0 || z !== 0) ?? false
+  let uploadedAt = d.validWindow.fromSeconds
   return {
     mesh,
     sample,
@@ -75,7 +77,17 @@ export function buildCoverageSurface(
         mesh.matrixWorld.elements.some((value: number, index: number) => value !== placed[index])
       )
         throw new Error('E_COVERAGE_TRANSFORM: ground must stay in its authored world placement')
-      const present = sample([x, y, z], seconds) !== null
+      if (!Number.isFinite(seconds)) throw new Error('E_COVERAGE_TIME')
+      const present = seconds >= d.validWindow.fromSeconds && seconds < d.validWindow.toSeconds
+      if (moving && present && seconds !== uploadedAt) {
+        const texels = coverage.copyTexels(seconds)
+        if (lit) lit.update(texels)
+        else {
+          texture.image.data.set(texels)
+          texture.needsUpdate = true
+        }
+        uploadedAt = seconds
+      }
       if (lit) lit.setPresent(present)
       else material.uniforms.present.value = present ? 1 : 0
     }
@@ -94,9 +106,7 @@ function litMaterial(
   const dry = new T.Color(tint.dry),
     wet = new T.Color(tint.wet),
     color = new T.Color()
-  function maps(samples: Float32Array, w: number, h: number) {
-    const albedo = new Float32Array(samples.length * 4)
-    const rough = new Float32Array(samples.length * 4)
+  function write(samples: Float32Array, w: number, h: number, albedo: Float32Array, rough: Float32Array) {
     for (let i = 0; i < samples.length; i++) {
       const amount = samples[i]!
       // Plane UV V increases toward -Z; array records increasing world Z.
@@ -106,6 +116,11 @@ function litMaterial(
       rough[offset + 1] = amount === 1 ? roughness.wet : roughness.dry + (roughness.wet - roughness.dry) * amount
       rough[offset + 3] = 1
     }
+  }
+  function maps(samples: Float32Array, w: number, h: number) {
+    const albedo = new Float32Array(samples.length * 4)
+    const rough = new Float32Array(samples.length * 4)
+    write(samples, w, h, albedo, rough)
     const tex = (values: Float32Array, space: string) => {
       const texture = new T.DataTexture(values, w, h, T.RGBAFormat, T.FloatType)
       texture.colorSpace = space
@@ -123,5 +138,13 @@ function litMaterial(
   material.addEventListener('dispose', () => {
     for (const texture of [covered.map, covered.roughnessMap, absent.map, absent.roughnessMap]) texture.dispose()
   })
-  return { material, setPresent }
+  return {
+    material,
+    setPresent,
+    update(samples: Float32Array) {
+      write(samples, width, height, covered.map.image.data, covered.roughnessMap.image.data)
+      covered.map.needsUpdate = true
+      covered.roughnessMap.needsUpdate = true
+    }
+  }
 }

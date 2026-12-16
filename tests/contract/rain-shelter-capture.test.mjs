@@ -51,6 +51,12 @@ test('真实雨棚组件的材质从世界覆盖读取干湿，冷启动和反�
   }
   const sharp = await pbr(0.22)
   const flat = await pbr(0.8)
+  const motion = async (label, name) => {
+    const entry = { ...doc, components: [{ ...doc.components[0], slots: { label: JSON.stringify(label) } }] }
+    return (await compile(entry, join(outDir, name))).artifact
+  }
+  const movingYard = await motion({ shelterVelocities: [[8, 0]] }, 'moving')
+  const movedYard = await motion({ shelterRects: [{ min: [-1, -2], max: [1, 1] }] }, 'moved')
   const executablePath = findCaptureBrowser(process.env, homedir())
   assert.ok(executablePath)
   const browser = await puppeteer.launch({
@@ -101,6 +107,20 @@ test('真实雨棚组件的材质从世界覆盖读取干湿，冷启动和反�
     assert.ok(delta(emptyBefore, emptyWet, 120, 90) > 20, 'removing shelter wets its prior footprint')
     assert.ok(delta(emptyBefore, emptyWet, 220, 90) < 8, 'no-shelter yard remains dry outside rain')
     await openYard.close()
+    const movingPage = await open(movingYard.entry)
+    const movedPage = await open(movedYard.entry)
+    const movingStart = await sample(movingPage, 6)
+    const movingMid = await sample(movingPage, 12)
+    assert.deepEqual(movingStart, active)
+    assert.deepEqual(movingMid, await sample(movedPage, 12), '位移两米后等同同一坐标下的静态雨棚')
+    const translated = PNG.sync.read(movingMid)
+    assert.ok(delta(wet, translated, 120, 90) > 20, '旧棚下重新淋湿')
+    assert.ok(delta(wet, translated, 160, 90) > 20, '新棚下停止淋湿')
+    await sample(movingPage, 18)
+    assert.deepEqual(await sample(movingPage, 6), movingStart, '反序跳回有效窗起点')
+    const coldMoving = await open(movingYard.entry)
+    assert.deepEqual(await sample(coldMoving, 12), movingMid, '独立页面直接跳到中点')
+    await Promise.all([movingPage.close(), movedPage.close(), coldMoving.close()])
     const specular = await open(sharp.entry)
     const uniform = await open(flat.entry)
     const at = async (page, n) => PNG.sync.read(await sample(page, n))

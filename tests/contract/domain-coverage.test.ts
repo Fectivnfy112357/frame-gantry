@@ -124,3 +124,43 @@ test('真实 Three 粗糙度图按明确端点读取覆盖，且不改变等色�
   surface.mesh.geometry.dispose()
   assert.equal(releases, 4)
 })
+
+test('移动遮蔽按实际时刻更新同一光照材质，逆序和重入无历史残留', async () => {
+  const T = await import('three')
+  const { buildCoverageSurface } = await import('../../packages/engine/scene3d/src/materials/coverage-surface.ts')
+  const input = {
+    descriptor,
+    rainRect: { min: [0, 0], max: [4, 4] } as const,
+    shelterRects: [{ min: [0, 0], max: [1, 4] }] as const,
+    shelterVelocities: [[2, 0]] as const,
+    subsamples: 2,
+    byteLimit: 1024,
+    maxSampleTests: 1024
+  }
+  for (const shelterVelocities of [[], [[NaN, 0]], [[Infinity, 0]]])
+    assert.throws(
+      () => createWetCoverage({ ...input, shelterVelocities: shelterVelocities as [number, number][] }),
+      /E_COVERAGE_MOTION/
+    )
+  const surface = buildCoverageSurface(T, input, { dry: '#fff', wet: '#fff', roughness: { dry: 0.8, wet: 0.2 } })
+  new T.Scene().add(surface.mesh)
+  const material = surface.mesh.material
+  surface.at(1)
+  const coverageMap = material.roughnessMap
+  const row = () => Array.from(coverageMap.image.data.slice(0, 16)).filter((_, i) => i % 4 === 1)
+  const expected = (values: number[]) => values.map(Math.fround)
+  assert.deepEqual(row(), expected([0.8, 0.2, 0.2, 0.2]))
+  assert.equal(surface.sample([1.5, 0, 1.5], 1.25), 0.5)
+  surface.at(1.25)
+  assert.equal(material.roughnessMap, coverageMap)
+  assert.deepEqual(row(), expected([0.5, 0.5, 0.2, 0.2]))
+  surface.at(2)
+  assert.deepEqual(row(), expected([0.2, 0.2, 0.8, 0.2]))
+  surface.at(3)
+  assert.equal(surface.sample([1, 0, 1], 3), null)
+  assert.notEqual(material.roughnessMap, coverageMap)
+  surface.at(1)
+  assert.deepEqual(row(), expected([0.8, 0.2, 0.2, 0.2]))
+  material.dispose()
+  surface.mesh.geometry.dispose()
+})
