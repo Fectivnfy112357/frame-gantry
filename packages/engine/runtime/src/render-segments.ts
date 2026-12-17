@@ -381,8 +381,10 @@ async function renderSegmented(
   const logs: string[] = []
   const device = opts.resume ? await probeCaptureDevice(requiresGraphics(plan)) : null
   if (device?.renderer) opts.renderer = device.renderer
-  // Start with the one actual integer-sampled world for which this chain has a proven owner.
-  // Layer captures, shutters, custom worker combinations, and arbitrary scenes keep their existing paths.
+  // A single authored vehicle may appear at a nonzero instance address among
+  // other layers. Its checkpoint belongs to its own active source interval.
+  // Shutters, split layers, multi-worker, and multiple vehicle producers stay on the normal path.
+  const candidates = plan.components.filter(({ id }) => id === 'shot.game-race')
   const vehicle =
     opts.resume &&
     opts.workers === 1 &&
@@ -391,14 +393,13 @@ async function renderSegmented(
     segments.length > 1 &&
     base === 0 &&
     segments.every((s, i) => (i === 0 || segments[i - 1]!.end + 1 === s.start) && s.end + 1 - s.start === s.frames) &&
-    plan.components.length === 1 &&
-    plan.components[0]?.id === 'shot.game-race' &&
-    plan.components[0]?.startFrame === 0 &&
-    plan.components[0]?.endFrame === plan.durationFrames
-      ? plan.components[0]
+    candidates.length === 1
+      ? candidates[0]
       : undefined
   let checkpoint: VehicleRenderCheckpoint | undefined
   for (const seg of segments) {
+    const owner = vehicle && vehicle.startFrame <= seg.end && vehicle.endFrame > seg.start ? vehicle : undefined
+    const receiptClock = owner ? { outputFps: plan.fps, instance: owner, previous: checkpoint } : undefined
     const dir = join(framesDir, 'seg-' + String(seg.index).padStart(4, '0'))
     mkdirSync(dir, { recursive: true })
     const logPath = join(opts.outDir, 'hyperframes.seg-' + String(seg.index).padStart(4, '0') + '.log')
@@ -509,8 +510,15 @@ async function renderSegmented(
             ...(layerPlan ? { layer: reusedLayers } : {})
           })
           const resumed =
-            vehicle && typeof meta.vehicleCaptureNonce === 'string'
-              ? vehicleReceiptIn(text, meta.vehicleCaptureNonce, seg.start, seg.end + 1, vehicle.instancePath)
+            owner && typeof meta.vehicleCaptureNonce === 'string'
+              ? vehicleReceiptIn(
+                  text,
+                  meta.vehicleCaptureNonce,
+                  seg.start,
+                  seg.end + 1,
+                  owner.instancePath,
+                  receiptClock
+                )
               : undefined
           // A reused segment may predate receipts. Retain the last trusted prefix.
           if (resumed && meta.vehicleContactDigest === digestOf(encodeCheckpointJson(resumed.contacts)))
@@ -532,7 +540,7 @@ async function renderSegmented(
     )
     // 分片真正 spawn 的是这份重建后的 argv：与接纳处同一判据，不能只查 opts.argv
     assertCaptureArgv(artifact, argv)
-    const vehicleJob = vehicle ? vehicleCapturePage(artifact, seg.start, seg.end + 1, checkpoint) : undefined
+    const vehicleJob = owner ? vehicleCapturePage(artifact, seg.start, seg.end + 1, checkpoint) : undefined
     let result: FrameStageResult
     try {
       const launchArgv = vehicleJob
@@ -551,8 +559,15 @@ async function renderSegmented(
       vehicleJob?.dispose()
     }
     const preparedVehicle =
-      vehicleJob && vehicle
-        ? vehicleReceiptIn(result.renderLog.text!, vehicleJob.nonce, seg.start, seg.end + 1, vehicle.instancePath)
+      vehicleJob && owner
+        ? vehicleReceiptIn(
+            result.renderLog.text!,
+            vehicleJob.nonce,
+            seg.start,
+            seg.end + 1,
+            owner.instancePath,
+            receiptClock
+          )
         : undefined
     if (preparedVehicle) checkpoint = preparedVehicle.checkpoint
     if (vehicleJob && !preparedVehicle)

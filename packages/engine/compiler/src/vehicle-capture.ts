@@ -1,4 +1,4 @@
-import { relateTimeGrids } from '@framegantry/det'
+import { relateTimeGrids, sourceEventSecond } from '@framegantry/det'
 import { encodeCheckpointJson } from '@framegantry/authoring/internal'
 
 interface VehicleCaptureInstance {
@@ -13,7 +13,12 @@ interface VehicleCaptureState {
   state: { nextFrame: number }
 }
 
-type CommittedContact = { readonly step: number; readonly order: number; readonly seconds: number }
+type CommittedContact = {
+  readonly step: number
+  readonly order: number
+  readonly seconds: number
+  readonly contact: { readonly seconds: number }
+}
 type CaptureReceipt = { checkpoint: VehicleCaptureState; steps: number; contacts: readonly CommittedContact[] }
 
 /** Host-private job data. Never read from a component slot or an assembly document. */
@@ -58,6 +63,7 @@ export function prepareVehicleCapture(
   )
     fail('invalid private source clock')
   const grid = profile ? relateTimeGrids(outputFps!, profile.physicsFps) : undefined
+  const sourceRate = profile?.physicsFps ?? outputFps
   if (profile && grid!.ceil(1) > profile.maxStepsPerOutputFrame) fail('private source clock exceeds step budget')
   const { from, to } = request
   const selected = instances.filter(({ cid, s, e }) => cid === 'shot.game-race' && s < to && e > from)
@@ -123,7 +129,7 @@ export function prepareVehicleCapture(
           let previousStep = -1
           let previousOrder = -1
           let previousSeconds = -Infinity
-          for (const { step, order, seconds } of contacts) {
+          for (const { step, order, seconds, contact } of contacts) {
             if (
               !Number.isSafeInteger(step) ||
               step < firstOwnedStep ||
@@ -131,7 +137,9 @@ export function prepareVehicleCapture(
               step < previousStep ||
               order !== (step === previousStep ? previousOrder + 1 : 0) ||
               !Number.isFinite(seconds) ||
-              seconds < previousSeconds
+              seconds < previousSeconds ||
+              (sourceRate !== undefined &&
+                (!contact || seconds !== sourceEventSecond(step, contact.seconds, sourceRate)))
             )
               fail('invalid committed contact sequence')
             previousStep = step

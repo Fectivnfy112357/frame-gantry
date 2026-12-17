@@ -17,4 +17,11 @@ export * from './binary64.ts'
 export * from './discrete-time.ts'
 export * from './contour-spans.ts'
 export { proximalHingeCos } from './hinge.ts'
-export { prepareSourceSteps } from './source-steps.ts'
+export {
+  prepareSourceSteps,
+  sourceEventSecond,
+  appendSourceEvents,
+  validSourceEventPrefix,
+  EMPTY_SOURCE_EVENTS,
+  type SourceEventPrefix
+} from './source-steps.ts'

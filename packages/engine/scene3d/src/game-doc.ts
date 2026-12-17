@@ -1,4 +1,14 @@
-import { createDomainClock, prepareSourceSteps, timeOf, type DomainClock } from '@framegantry/det'
+import {
+  appendSourceEvents,
+  createDomainClock,
+  EMPTY_SOURCE_EVENTS,
+  prepareSourceSteps,
+  sourceEventSecond,
+  timeOf,
+  validSourceEventPrefix,
+  type DomainClock,
+  type SourceEventPrefix
+} from '@framegantry/det'
 import type { PlayDoc } from '@framegantry/schema'
 import type { Vec3 } from './model-doc.ts'
 import { fail, int, isObject, num, onlyKeys, vec } from './validate.ts'
@@ -347,7 +357,7 @@ interface VehicleWindowCheckpoint {
   nextFrame: number
   motion: VehicleMotionState
   // Bounded replay evidence, not the event payload or a delivery cursor.
-  contactPrefix: { count: number; digest: number }
+  contactPrefix: SourceEventPrefix
   // Optional view receipt is independent of dynamics and tied to its recurrence.
   chase: ReturnType<ReturnType<typeof vehicleChaseView>['checkpoint']>
 }
@@ -684,12 +694,7 @@ function prepareGame(
       (window.recoverPrefix ? candidate.nextFrame <= from : candidate.nextFrame === from) &&
       candidate.source === source &&
       candidate.inputPrefix === inputPrefixAt(candidate.nextFrame) &&
-      Number.isSafeInteger(candidate.contactPrefix?.count) &&
-      candidate.contactPrefix.count >= 0 &&
-      Number.isInteger(candidate.contactPrefix.digest) &&
-      candidate.contactPrefix.digest >= 0 &&
-      candidate.contactPrefix.digest <= 0xffffffff &&
-      (candidate.contactPrefix.count !== 0 || candidate.contactPrefix.digest === 0x811c9dc5) &&
+      validSourceEventPrefix(candidate.contactPrefix) &&
       candidate.motion &&
       fields.every((key) => Number.isFinite(candidate.motion[key]))
     // A missing/stale historical filter cannot be invented from the final
@@ -864,7 +869,7 @@ function prepareGame(
   }
 
   let storePtr = 0
-  let contactPrefix = restart?.contactPrefix ?? { count: 0, digest: 0x811c9dc5 }
+  let contactPrefix = restart?.contactPrefix ?? EMPTY_SOURCE_EVENTS
   const contactEncoder = source !== undefined ? new TextEncoder() : undefined
   const contacts: VehicleCommittedContact[] = []
   // The partition is at committed step boundaries, not at output timestamp
@@ -883,21 +888,13 @@ function prepareGame(
       }
       // Build the whole event row before changing the journal. Warm-up steps
       // update the prefix only; lookahead steps never reach this hook.
-      const bytes = contactEncoder.encode(checkpointIdentity([step, solved.horizontalContacts]) + '\n')
-      const next = {
-        count: contactPrefix.count + solved.horizontalContacts.length,
-        digest: fnv(contactPrefix.digest, bytes)
-      }
-      if (!Number.isSafeInteger(next.count))
-        fail('E_GAME_STEP_STATE', '/game/vehicle', 'contact count is not representable')
+      const next = appendSourceEvents(contactPrefix, step, solved.horizontalContacts, contactEncoder)
+      if (!next) return fail('E_GAME_STEP_STATE', '/game/vehicle', 'contact count is not representable')
       if (step >= firstOwnedStep) {
-        const start = timeOf(step, sourceTime.physicsFps)
-        const end = timeOf(step + 1, sourceTime.physicsFps)
-        if (!(end > start)) fail('E_GAME_STEP_STATE', '/game/vehicle', 'contact step aliases its right boundary')
         const events = solved.horizontalContacts.map((contact, order) => {
-          const seconds = start + contact.seconds
-          if (!Number.isFinite(seconds) || seconds >= end || (seconds === start && contact.seconds !== 0))
-            fail('E_GAME_STEP_STATE', '/game/vehicle', 'committed contact time is not representable')
+          const seconds = sourceEventSecond(step, contact.seconds, sourceTime.physicsFps)
+          if (seconds === undefined)
+            return fail('E_GAME_STEP_STATE', '/game/vehicle', 'committed contact time is not representable')
           return { step, order, seconds, contact }
         })
         solved.adoptConstraints()

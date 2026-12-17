@@ -5,12 +5,19 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { encodeCheckpointJson } from '../../packages/engine/authoring/src/levels.ts'
 import { sha256Hex, type BuildArtifact } from '@framegantry/schema'
+import { appendSourceEvents, EMPTY_SOURCE_EVENTS } from '@framegantry/det'
 import { vehicleCapturePage, vehicleReceiptIn } from '../../packages/engine/runtime/src/vehicle-checkpoint.ts'
 
 const nonce = '0123456789abcdef0123456789abcdef'
 const checkpoint = {
   owner: { instancePath: 'race', objectId: 'kart' },
-  state: { nextFrame: 16, source: 'test', inputPrefix: 'test-controls', motion: { steerNow: -0 } }
+  state: {
+    nextFrame: 16,
+    source: 'test',
+    inputPrefix: 'test-controls',
+    motion: { steerNow: -0 },
+    contactPrefix: EMPTY_SOURCE_EVENTS
+  }
 }
 const record = {
   nonce,
@@ -142,13 +149,45 @@ test('片段恢复要求已提交接触和检查点来自同一完整收据', ()
     outgoing: [0, 0]
   }
   const event = { step: 6, order: 0, seconds: 0.27, contact }
-  function read(contacts: unknown) {
-    return vehicleReceiptIn(logOf({ ...record, receipts: [{ checkpoint, steps: 9, contacts }] }), nonce, 7, 16, 'race')
+  const previous = { ...checkpoint, state: { ...checkpoint.state, nextFrame: 7 } }
+  const accepted = {
+    ...checkpoint,
+    state: { ...checkpoint.state, contactPrefix: appendSourceEvents(EMPTY_SOURCE_EVENTS, 6, [contact])! }
   }
-  assert.deepEqual(read([event]), { checkpoint, contacts: [event] })
+  function read(contacts: unknown, cp = accepted) {
+    return vehicleReceiptIn(
+      logOf({ ...record, receipts: [{ checkpoint: cp, steps: 9, contacts }] }),
+      nonce,
+      7,
+      16,
+      'race',
+      { outputFps: 24, previous }
+    )
+  }
+  assert.deepEqual(read([event]), { checkpoint: accepted, contacts: [event] })
+  assert.equal(read([event], checkpoint), undefined)
+  assert.equal(read([{ ...event, contact: { ...contact, ownerId: 'other-wall' } }]), undefined)
   assert.equal(read(undefined), undefined)
   assert.equal(read([{ ...event, step: 5 }]), undefined)
   assert.equal(read([{ ...event, step: 15 }]), undefined)
   assert.equal(read([event, event]), undefined)
+  assert.equal(read([{ ...event, seconds: 0.23 }]), undefined)
+  assert.equal(read([{ ...event, seconds: 7 / 24, contact: { ...contact, seconds: 1 / 24 } }]), undefined)
   assert.equal(read([{ ...event, contact: { ...contact, proxySurfaceXZ: [3, 0, 0] } }]), undefined)
+})
+
+test('绝对捕获窗内的非零实例起点按局部帧检查源步，不能冒充全片纪元', () => {
+  const from = 21,
+    to = 39
+  const receipt = logOf({ ...record, from, to, receipts: [{ checkpoint, steps: 15, contacts: [] }] })
+  const clock = { outputFps: 24, instance: { startFrame: 23, endFrame: 70 } }
+  assert.deepEqual(vehicleReceiptIn(receipt, nonce, from, to, 'race', clock), { checkpoint, contacts: [] })
+  assert.equal(
+    vehicleReceiptIn(receipt, nonce, from, to, 'race', {
+      ...clock,
+      instance: { ...clock.instance, startFrame: 22 }
+    }),
+    undefined
+  )
+  assert.equal(vehicleReceiptIn(receipt, nonce, from, to, 'race', { outputFps: 24 }), undefined)
 })

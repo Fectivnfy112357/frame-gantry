@@ -74,3 +74,63 @@ export function prepareSourceSteps<S, P extends Step<S>>(input: {
     }
   }
 }
+
+/** Half-open event ownership with a representable source offset. */
+export function sourceEventSecond(step: number, offset: number, fps: number): number | undefined {
+  if (
+    !Number.isSafeInteger(step) ||
+    step < 0 ||
+    !Number.isSafeInteger(step + 1) ||
+    !Number.isFinite(fps) ||
+    fps <= 0 ||
+    !Number.isFinite(offset) ||
+    offset < 0 ||
+    offset >= 1 / fps
+  )
+    return undefined
+  const start = step / fps
+  const end = (step + 1) / fps
+  const seconds = start + offset
+  return Number.isFinite(seconds) &&
+    Number.isFinite(end) &&
+    end > start &&
+    seconds < end &&
+    (offset === 0 || seconds !== start)
+    ? seconds
+    : undefined
+}
+
+/** A bounded record of the ordered, already adopted source events. */
+export type SourceEventPrefix = Readonly<{ count: number; digest: number }>
+export const EMPTY_SOURCE_EVENTS: SourceEventPrefix = Object.freeze({ count: 0, digest: 0x811c9dc5 })
+
+export function validSourceEventPrefix(input: unknown): input is SourceEventPrefix {
+  if (!input || typeof input !== 'object') return false
+  const { count, digest } = input as SourceEventPrefix
+  return (
+    Number.isSafeInteger(count) &&
+    count >= 0 &&
+    Number.isInteger(digest) &&
+    digest >= 0 &&
+    digest <= 0xffffffff &&
+    (count !== 0 || digest === EMPTY_SOURCE_EVENTS.digest)
+  )
+}
+
+/** Compare replay prefixes; this checksum is not an authenticity credential. */
+export function appendSourceEvents(
+  prefix: SourceEventPrefix,
+  step: number,
+  events: readonly unknown[],
+  encoder = new TextEncoder()
+): SourceEventPrefix | undefined {
+  const count = prefix.count + events.length
+  if (!Number.isSafeInteger(count)) return undefined
+  if (!events.length) return prefix
+  const encoded = JSON.stringify([step, events], (_key, value: unknown) =>
+    Object.is(value, -0) ? { negativeZero: true } : value
+  )
+  let digest = prefix.digest
+  for (const byte of encoder.encode(encoded + '\n')) digest = Math.imul(digest ^ byte, 0x01000193) >>> 0
+  return { count, digest }
+}

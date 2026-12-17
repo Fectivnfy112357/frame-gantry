@@ -1,7 +1,14 @@
 import { randomBytes } from 'node:crypto'
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { relateTimeGrids } from '@framegantry/det'
+import {
+  appendSourceEvents,
+  EMPTY_SOURCE_EVENTS,
+  relateTimeGrids,
+  sourceEventSecond,
+  validSourceEventPrefix,
+  type SourceEventPrefix
+} from '@framegantry/det'
 import { encodeCheckpointJson } from '@framegantry/authoring/internal'
 import { sha256Hex, type BuildArtifact } from '@framegantry/schema'
 
@@ -16,7 +23,7 @@ interface PrivateSourceClock {
 
 export interface VehicleRenderCheckpoint {
   owner: { instancePath: string; objectId: string }
-  state: { nextFrame: number; source: string; inputPrefix: string }
+  state: { nextFrame: number; source: string; inputPrefix: string; contactPrefix?: SourceEventPrefix }
 }
 
 interface VehicleStepContact {
@@ -63,7 +70,7 @@ function validContactSequence(
       !Number.isFinite(c.seconds) ||
       c.seconds < 0 ||
       (c.kind === 'initial-correction' && c.seconds !== 0) ||
-      (physicsFps !== undefined && c.seconds >= 1 / physicsFps) ||
+      (physicsFps !== undefined && entry.seconds !== sourceEventSecond(entry.step, c.seconds, physicsFps)) ||
       typeof c.ownerId !== 'string' ||
       !c.ownerId ||
       ![c.proxySurfaceXZ, c.centreAtContact, c.normal, c.incoming, c.outgoing].every(vec2)
@@ -113,9 +120,18 @@ export function vehicleReceiptIn(
   from: number,
   to: number,
   instancePath: string,
-  expectedClock?: { outputFps: number; sourceClock: PrivateSourceClock }
+  expectedClock?: {
+    outputFps: number
+    sourceClock?: PrivateSourceClock
+    instance?: { startFrame: number; endFrame: number }
+    previous?: VehicleRenderCheckpoint
+  }
 ): VehicleRenderReceipt | undefined {
-  if (!/^[a-f0-9]{32}$/.test(nonce)) return undefined
+  if (
+    !/^[a-f0-9]{32}$/.test(nonce) ||
+    (expectedClock && (!Number.isFinite(expectedClock.outputFps) || expectedClock.outputFps <= 0))
+  )
+    return undefined
   let count: number | undefined
   const chunks = new Map<number, string>()
   for (const line of log.split('\n')) {
@@ -166,25 +182,69 @@ export function vehicleReceiptIn(
         : actual !== undefined
     )
       return undefined
-    const grid = expectedClock && relateTimeGrids(expectedClock.outputFps, expectedClock.sourceClock.physicsFps)
-    const coldSteps = grid ? grid.floor(to - 1) + 1 : to - 1
-    const lastPrefix = Math.max(0, from - 1)
+    const localFrom = expectedClock?.instance
+      ? Math.max(from, expectedClock.instance.startFrame) - expectedClock.instance.startFrame
+      : from
+    const localTo = expectedClock?.instance
+      ? Math.min(to, expectedClock.instance.endFrame) - expectedClock.instance.startFrame
+      : to
+    if (![localFrom, localTo].every(Number.isSafeInteger) || localFrom < 0 || localTo <= localFrom) return undefined
+    const grid = expectedClock && profile && relateTimeGrids(expectedClock.outputFps, profile.physicsFps)
+    const coldSteps = grid ? grid.floor(localTo - 1) + 1 : localTo - 1
+    const lastPrefix = Math.max(0, localFrom - 1)
     const suffixSteps = coldSteps - (grid?.floor(lastPrefix) ?? lastPrefix)
     const { checkpoint, steps, contacts } = record.receipts[0]
     const firstOwnedStep = grid?.floor(lastPrefix) ?? lastPrefix
-    const committedEnd = grid?.floor(to - 1) ?? to - 1
+    const committedEnd = grid?.floor(localTo - 1) ?? localTo - 1
     if (
       !Number.isSafeInteger(steps) ||
       steps < suffixSteps ||
       steps > coldSteps ||
       checkpoint?.owner?.instancePath !== instancePath ||
       !checkpoint.owner.objectId ||
-      checkpoint?.state?.nextFrame !== to ||
+      checkpoint?.state?.nextFrame !== localTo ||
       typeof checkpoint.state.source !== 'string' ||
       typeof checkpoint.state.inputPrefix !== 'string' ||
-      !validContactSequence(contacts, firstOwnedStep, committedEnd, profile?.physicsFps)
+      !validContactSequence(contacts, firstOwnedStep, committedEnd, profile?.physicsFps ?? expectedClock?.outputFps)
     )
       return undefined
+    // Every production receipt carries the cumulative journal. A true
+    // adjacent continuation lets us recompute it without replaying motion.
+    // If an earlier or cold prefix was rebuilt, only the new window is
+    // transported, so the cumulative checksum cannot be independently folded here.
+    if (expectedClock) {
+      const prefix = checkpoint.state.contactPrefix
+      if (!validSourceEventPrefix(prefix) || prefix.count < contacts.length) return undefined
+      const previous = expectedClock.previous
+      let verified =
+        localFrom === 0
+          ? EMPTY_SOURCE_EVENTS
+          : steps === suffixSteps &&
+              previous?.state.nextFrame === localFrom &&
+              previous.owner.instancePath === checkpoint.owner.instancePath &&
+              previous.owner.objectId === checkpoint.owner.objectId &&
+              previous.state.source === checkpoint.state.source &&
+              validSourceEventPrefix(previous.state.contactPrefix)
+            ? previous.state.contactPrefix
+            : undefined
+      if (verified) {
+        const encoder = new TextEncoder()
+        for (let i = 0; i < contacts.length;) {
+          const step = contacts[i]!.step
+          let end = i + 1
+          while (contacts[end]?.step === step) end++
+          verified = appendSourceEvents(
+            verified,
+            step,
+            contacts.slice(i, end).map(({ contact }) => contact),
+            encoder
+          )
+          if (!verified) return undefined
+          i = end
+        }
+        if (verified.count !== prefix.count || verified.digest !== prefix.digest) return undefined
+      }
+    }
     return { checkpoint, contacts }
   } catch {
     return undefined

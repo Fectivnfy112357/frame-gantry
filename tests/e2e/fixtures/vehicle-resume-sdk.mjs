@@ -13,7 +13,16 @@ const { artifact, plan } = await compileAssembly(
     assemblyVersion: 'qpa/1.1.0',
     composition: { id: 'checkpoint-race', width, height, fps, durationFrames: 120, seed: 21 },
     theme: { base: themeId },
-    components: [{ path: 'race', stage: 'three', component: { id: 'shot.game-race', version: '1.0.0' } }]
+    components: [
+      { path: 'badge', stage: 'dom', component: { id: 'effect.pulse', version: '1.0.0' } },
+      {
+        path: 'race',
+        startFrame: 8,
+        durationFrames: 112,
+        stage: 'three',
+        component: { id: 'shot.game-race', version: '1.0.0' }
+      }
+    ]
   },
   { root, outDir: join(root, 'build'), themeId, theme: loadTheme(root, themeId) }
 )
@@ -73,7 +82,12 @@ const facts = captured.segments.map((s) => {
     const ordered = [...parts.values()].sort((a, b) => a.index - b.index)
     assert.equal(ordered.length, ordered[0].count)
     const r = JSON.parse(Buffer.concat(ordered.map((part) => Buffer.from(part.data, 'base64'))).toString('utf8'))
-    receipts.push({ from: r.from, to: r.to, steps: r.receipts[0].steps })
+    receipts.push({
+      from: r.from,
+      to: r.to,
+      steps: r.receipts[0].steps,
+      localEnd: r.receipts[0].checkpoint.state.nextFrame
+    })
   }
   return { id: s.index, reused: !!s.reused, job: !!meta.vehicleCaptureNonce, receipts }
 })
@@ -97,8 +111,8 @@ else {
   assert.deepEqual(
     facts.map((f) => f.receipts[0]),
     [
-      { from: 0, to: 22, steps: 21 },
-      { from: 22, to: 33, steps: 11 }
+      { from: 0, to: 22, steps: 13, localEnd: 14 },
+      { from: 22, to: 33, steps: 11, localEnd: 25 }
     ]
   )
   assert.deepEqual(hashes, JSON.parse(readFileSync(join(root, 'baseline.json'), 'utf8')).hashes)
