@@ -1,4 +1,5 @@
 import { localSecondsOf, progressOf, type DomainClock } from '@framegantry/det'
+import type { RigidFrame } from './character/rigid-attachment.ts'
 import type { Vec3 } from './model-doc.ts'
 import type { createStaging } from './staging.ts'
 import type { createScenery } from './scenery.ts'
@@ -20,6 +21,16 @@ function tuple(values: number[], length = 3) {
   if (!Array.isArray(values) || values.length !== length || !values.every(Number.isFinite))
     throw Error('E_PIECE_VECTOR')
   return values
+}
+
+type Side = 'left' | 'right'
+const supportReaders = new WeakMap<object, (clock: DomainClock, side: Side) => RigidFrame>()
+
+/** Read the authored support relative to the shot root, independent of the last displayed frame. */
+export function setPieceSupportFrame(group: object, clock: DomainClock, side: Side): RigidFrame {
+  const read = supportReaders.get(group)
+  if (!read) throw Error('E_PIECE_SUPPORT: unknown support group')
+  return read(clock, side)
 }
 
 export function createSetPieces(T: any, k: Kit, resolve?: (key: string) => unknown) {
@@ -63,7 +74,49 @@ export function createSetPieces(T: any, k: Kit, resolve?: (key: string) => unkno
       }
       const group = frame.build()
       root.add(group)
-      return { group, start: new T.Vector3(...from), end: new T.Vector3(...to), spin }
+      const start = new T.Vector3(...from),
+        end = new T.Vector3(...to),
+        rates = [...spin] as Vec3
+      const poseAt = (clock: DomainClock) => {
+        const seconds = localSecondsOf(clock)
+        const progress = progressOf(clock)
+        return {
+          position: new T.Vector3().lerpVectors(start, end, progress),
+          rotation: new T.Euler(rates[0] * seconds, rates[1] * seconds, rates[2] * seconds, 'XYZ')
+        }
+      }
+      supportReaders.set(group, (clock, side) => {
+        const { position, rotation } = poseAt(clock)
+        // At a clamped translation boundary the derivative belongs to the
+        // requested side. Rotation still uses the continuous source clock.
+        const frame = clock.localFrame
+        const last = clock.validFrames - 1
+        const moving = last > 0 && (side === 'left' ? frame > 0 && frame <= last : frame >= 0 && frame < last)
+        const velocity = moving
+          ? end
+              .clone()
+              .sub(start)
+              .multiplyScalar(clock.fps / last)
+          : new T.Vector3()
+        // Three's XYZ Euler is Rx * Ry * Rz; accumulate each rate around
+        // its world axis after the preceding rotations.
+        const { x, y } = rotation
+        const angular: Vec3 = [
+          rates[0] + rates[2] * Math.sin(y),
+          rates[1] * Math.cos(x) - rates[2] * Math.sin(x) * Math.cos(y),
+          rates[1] * Math.sin(x) + rates[2] * Math.cos(x) * Math.cos(y)
+        ]
+        const result: RigidFrame = {
+          position: position.toArray(),
+          quaternion: new T.Quaternion().setFromEuler(rotation).toArray(),
+          worldVelocity: velocity.toArray(),
+          worldAngularVelocity: angular
+        }
+        if (![...result.position, ...result.quaternion, ...result.worldVelocity, ...angular].every(Number.isFinite))
+          throw Error('E_PIECE_SUPPORT: unrepresentable support frame')
+        return result
+      })
+      return { group, start, poseAt }
     })
     if (floor) {
       if (tuple(floor.size, 2).some((x) => x <= 0)) throw Error('E_PIECE_SIZE')
@@ -71,11 +124,10 @@ export function createSetPieces(T: any, k: Kit, resolve?: (key: string) => unkno
     }
     /** 进度取有效帧数，角速度取项目时钟（弧度/秒）；spin 不再按帧累加。 */
     function setFrame(clock: DomainClock) {
-      const t = progressOf(clock)
-      const seconds = localSecondsOf(clock)
-      for (const { group, start, end, spin } of tracks) {
-        group.position.lerpVectors(start, end, t)
-        group.rotation.set(spin[0] * seconds, spin[1] * seconds, spin[2] * seconds)
+      for (const { group, poseAt } of tracks) {
+        const { position, rotation } = poseAt(clock)
+        group.position.copy(position)
+        group.rotation.copy(rotation)
       }
     }
     for (const { group, start } of tracks) {

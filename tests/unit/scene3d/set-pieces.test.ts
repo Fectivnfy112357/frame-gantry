@@ -3,8 +3,13 @@ import assert from 'node:assert/strict'
 import * as T from 'three'
 import { createScenery } from '../../../packages/engine/scene3d/src/scenery.ts'
 import { createStaging } from '../../../packages/engine/scene3d/src/staging.ts'
-import { createSetPieces, type SetPiecesSpec } from '../../../packages/engine/scene3d/src/set-pieces.ts'
+import {
+  createSetPieces,
+  setPieceSupportFrame,
+  type SetPiecesSpec
+} from '../../../packages/engine/scene3d/src/set-pieces.ts'
 import { createDomainClock, timeOf } from '../../../packages/engine/det/src/index.ts'
+import { attachedRigidFrame, releaseFromLeft } from '../../../packages/engine/scene3d/src/character/rigid-attachment.ts'
 
 const resolve = (key: string) => (key === 'color.text' ? '#ffffff' : null)
 const scenery = createScenery(T, resolve)
@@ -96,4 +101,44 @@ test('未定义的材质、主题色或非法阵列输入在构建时拒绝', ()
   repeat.count = 2
   repeat.step[1] = NaN
   assert.throws(() => setPieces(array), /E_PIECE_VECTOR/)
+})
+
+test('移动旋转构件的局部附着跟随实际绘制，释放速度取边界左导数', () => {
+  const input = spec()
+  input.groups[1]!.spin = [0.2, -0.7, 1.3]
+  const { root, setFrame } = setPieces(input)
+  const support = root.children[1]!
+  const local = {
+    position: [0.5, 0.25, -0.2] as [number, number, number],
+    quaternion: [0, 0, 0, 1] as [number, number, number, number],
+    velocity: [0, 0, 0] as [number, number, number],
+    angularVelocity: [0, 0, 0] as [number, number, number]
+  }
+  const shown = (frame: number) => {
+    setFrame(clock(frame))
+    return support.localToWorld(new T.Vector3(...local.position))
+  }
+  const at = (frame: number, side: 'left' | 'right') =>
+    attachedRigidFrame(T, setPieceSupportFrame(support, clock(frame), side), local)
+  const boundary = shown(10)
+  const before = shown(10 - 1e-5)
+  const behind = shown(10 + 1e-5)
+  shown(1)
+  assert.ok(new T.Vector3(...at(10, 'left').position).distanceTo(boundary) < 1e-12)
+  const release = releaseFromLeft('attachment', 10 / 24, (seconds, side) => {
+    assert.equal(seconds, 10 / 24)
+    return at(10, side)
+  })
+  assert.ok(
+    new T.Vector3(...release.linearVelocity).distanceTo(
+      boundary
+        .clone()
+        .sub(before)
+        .multiplyScalar(24 / 1e-5)
+    ) < 1e-5
+  )
+  assert.ok(
+    new T.Vector3(...at(10, 'right').worldVelocity).distanceTo(behind.sub(boundary).multiplyScalar(24 / 1e-5)) < 1e-5
+  )
+  assert.throws(() => setPieceSupportFrame(root, clock(10), 'left'), /E_PIECE_SUPPORT/)
 })
