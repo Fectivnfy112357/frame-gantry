@@ -93,7 +93,12 @@ export function solveVehicleMotion(
   const rz = -Math.sin(heading)
   const vx = fx * speed + rx * lateral
   const vz = fz * speed + rz * lateral
-  const horizontal = solveHorizontalContact({ x, z, vx, vz }, dt, collisionCircles, 0.35)
+  // The constraint versions must survive not just the horizontal solve,
+  // but everything else that contributes to the same committed step.
+  const source = 'gather' in collisionCircles ? collisionCircles : undefined
+  const snapshot = source?.openStep?.()
+  const obstacles = snapshot ? { count: source!.count, gather: snapshot.gather } : collisionCircles
+  const horizontal = solveHorizontalContact({ x, z, vx, vz }, dt, obstacles, 0.35)
   const terminal = sampleHorizontalMotion(horizontal, dt)
   x = terminal.x
   z = terminal.z
@@ -132,6 +137,7 @@ export function solveVehicleMotion(
   const next = { x, y, z, heading, speed, lateral, vy, wheelSpin, nitro, steerNow: steer }
   if (!Object.values(next).every(Number.isFinite))
     fail('E_GAME_STEP_STATE', '/game/vehicle', 'step produced a non-finite state')
+  snapshot?.validate()
   return {
     end: next,
     hasHorizontalContact: horizontal.affected,

@@ -1,3 +1,4 @@
+import { prepareHorizontalRegions } from '../../../packages/engine/scene3d/src/motion/horizontal-regions.ts'
 import test from 'node:test'
 import { execFileSync } from 'node:child_process'
 import assert from 'node:assert/strict'
@@ -1368,4 +1369,25 @@ test('接触轨迹不能因表容量不足而静默变成稀疏帧插值', () =>
     maxTableFloats
   })
   assert.equal(clear.mode, 'keyframe')
+})
+
+test('地面读取期间约束换代时，车辆不发布含旧碰撞的整步状态', () => {
+  const v = specOf(gameDoc()).vehicle
+  const before = Object.freeze(initialVehicleMotion(v))
+  const input = { throttle: 1, brake: 0, steer: 0, nitro: 0 }
+  let generation = 1
+  const regions = prepareHorizontalRegions([{ id: 'seam', circle: { x: 0, z: 4, radius: 1 } }], () => generation)
+  const model = { vehicle: v, dt: 1, collisionCircles: regions }
+  const changedGround = () => {
+    generation = 2
+    return 0
+  }
+  assert.throws(
+    () => advanceVehicleMotion(before, input, { ...model, ground: changedGround }),
+    /E_GAME_CONSTRAINT_STALE: seam/
+  )
+  assert.deepEqual(before, initialVehicleMotion(v))
+  const retried = advanceVehicleMotion(before, input, { ...model, ground: () => 0 })
+  assert.equal(retried.z, 3)
+  assert.equal(retried.speed, 0)
 })
