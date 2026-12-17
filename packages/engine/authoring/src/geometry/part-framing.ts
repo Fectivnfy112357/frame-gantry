@@ -3,11 +3,20 @@ import { subjectLayout } from './perspective.ts'
 import type { PartInstance } from './part-pattern.ts'
 import type { SurfacePart } from './part-surface.ts'
 import { fail } from '../errors.ts'
+import { projectedOutlineCache } from './projected-outline.ts'
 
 type Part = PartInstance | SurfacePart
+const cacheFittedContour = projectedOutlineCache()
 
 // 构图只读已解出的投影轮廓。等比变换同时作用于屏幕和局部材质空间，逆投影的导数不变。
-export function fitParts(parts: Part[], width: number, height: number, padding: unknown, alignment: unknown) {
+export function fitParts(
+  parts: Part[],
+  width: number,
+  height: number,
+  padding: unknown,
+  alignment: unknown,
+  reuseOutline = cacheFittedContour
+) {
   if (padding === undefined && alignment === undefined) return parts
   if (typeof padding !== 'number' || !(padding >= 0 && padding <= 0.45))
     fail('E_AUTHORING_PART_PATTERN', '/slots/fitPadding', 'expected margin in [0,0.45]')
@@ -40,8 +49,14 @@ export function fitParts(parts: Part[], width: number, height: number, padding: 
   const y0 = height / 2 - ((top + bottom) * scale) / 2
   const map = basis([x0, y0], 0, scale, scale)
   const masks = new Map<Point[], Point[]>()
-  const transformMask = (points: Point[]) => {
-    if (!masks.has(points)) masks.set(points, points.map(map))
+  const placement = [x0, y0, scale]
+  const transformMask = (points: Point[], identity?: readonly unknown[]) => {
+    if (!masks.has(points)) {
+      // All parts depend on the global fit, but only this contour depends
+      // on its own coordinates. Material changes are not a fit dependency.
+      const fitted = identity ? reuseOutline(identity, placement, points, () => points.map(map)) : points.map(map)
+      masks.set(points, fitted)
+    }
     return masks.get(points)!
   }
   return parts.map((part): Part => {
@@ -51,7 +66,7 @@ export function fitParts(parts: Part[], width: number, height: number, padding: 
       root: { x, y },
       contours: part.contours.map((c) => ({
         ...c,
-        points: transformMask(c.points),
+        points: transformMask(c.points, [part.id, c.id]),
         ...(c.contactShadow ? { contactShadow: { ...c.contactShadow, radius: c.contactShadow.radius * scale } } : {})
       }))
     }
@@ -69,7 +84,7 @@ export function fitParts(parts: Part[], width: number, height: number, padding: 
     return {
       ...part,
       ...fitted,
-      ...(part.clips ? { clips: part.clips.map(transformMask) } : {}),
+      ...(part.clips ? { clips: part.clips.map((clip) => transformMask(clip)) } : {}),
       ...(ellipse
         ? {
             materialEllipse: {
