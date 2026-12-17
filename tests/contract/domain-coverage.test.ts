@@ -235,3 +235,50 @@ test('稀疏覆盖按实际上传方的版本合并，换渲染器或恢复上�
   material.dispose()
   surface.mesh.geometry.dispose()
 })
+
+test('无光照地面只上传固定雨区内的单通道纹理，干区与 CPU 原网格一致', async () => {
+  const T = await import('three')
+  const { buildCoverageSurface } = await import('../../packages/engine/scene3d/src/materials/coverage-surface.ts')
+  const surface = buildCoverageSurface(
+    T,
+    {
+      descriptor,
+      rainRect: { min: [1, 1], max: [3, 3] },
+      shelterRects: [{ min: [1, 1], max: [2, 3] }],
+      shelterVelocities: [[1, 0]],
+      subsamples: 1,
+      byteLimit: 1024,
+      maxSampleTests: 1024
+    },
+    { dry: '#fff', wet: '#000' }
+  )
+  new T.Scene().add(surface.mesh)
+  const uniforms = surface.mesh.material.uniforms
+  const texture = uniforms.coverage.value
+  assert.deepEqual(uniforms.fullGrid.value.toArray(), [4, 4])
+  assert.deepEqual(uniforms.cropGrid.value.toArray(), [1, 1, 2, 2])
+  assert.equal(texture.format, T.RedFormat)
+  assert.deepEqual([texture.image.width, texture.image.height], [2, 2])
+  for (const second of [1, 2, 1]) {
+    surface.at(second)
+    assert.deepEqual(
+      [...texture.image.data],
+      (
+        [
+          [1.5, 1.5],
+          [2.5, 1.5],
+          [1.5, 2.5],
+          [2.5, 2.5]
+        ] as const
+      ).map(([x, z]) => surface.sample([x, 0, z], second))
+    )
+    assert.equal(surface.sample([0.5, 0, 1.5], second), 0)
+  }
+  const version = texture.version
+  surface.at(1.01)
+  assert.equal(texture.version, version, '量化后的覆盖不变，不重发纹理')
+  surface.at(3)
+  assert.equal(uniforms.present.value, 0)
+  surface.mesh.material.dispose()
+  surface.mesh.geometry.dispose()
+})

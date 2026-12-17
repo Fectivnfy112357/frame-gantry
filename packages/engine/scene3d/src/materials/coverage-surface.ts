@@ -19,7 +19,20 @@ export function buildCoverageSurface(
   registry.registerEnvironment(d.owner.resultName, coverage)
   const [width, height] = d.resolution
   const lit = response ? litMaterial(T, coverage.copyTexels(), width, height, tint, response) : null
-  const texture = lit ? null : new T.DataTexture(coverage.copyTexels(), width, height, T.RedFormat, T.FloatType)
+  // Three's partial-upload path only supports RGBA. Keep a single-channel
+  // texture, but do not transfer texels that can never contain rain.
+  const [cropX, cropZ, cropWidth, cropHeight] = coverage.texelBounds
+  const crop = (values: Float32Array) => {
+    const output = new Float32Array(Math.max(1, cropWidth * cropHeight))
+    for (let z = 0; z < cropHeight; z++) {
+      const start = (z + cropZ) * width + cropX
+      output.set(values.subarray(start, start + cropWidth), z * cropWidth)
+    }
+    return output
+  }
+  const texture = lit
+    ? null
+    : new T.DataTexture(crop(coverage.copyTexels()), cropWidth || 1, cropHeight || 1, T.RedFormat, T.FloatType)
   if (texture) {
     texture.minFilter = texture.magFilter = T.NearestFilter
     texture.generateMipmaps = false
@@ -31,6 +44,8 @@ export function buildCoverageSurface(
       uniforms: {
         coverage: { value: texture },
         present: { value: 0 },
+        fullGrid: { value: new T.Vector2(width, height) },
+        cropGrid: { value: new T.Vector4(cropX, cropZ, cropWidth, cropHeight) },
         dry: { value: new T.Color(tint.dry) },
         wet: { value: new T.Color(tint.wet) }
       },
@@ -43,10 +58,16 @@ export function buildCoverageSurface(
       fragmentShader: `
       uniform sampler2D coverage;
       uniform float present;
+      uniform vec2 fullGrid;
+      uniform vec4 cropGrid;
       uniform vec3 dry, wet;
       varying vec2 coverageUV;
       void main() {
-        float amount = present * texture2D(coverage, coverageUV).r;
+        vec2 cell = clamp(floor(coverageUV * fullGrid), vec2(0.), fullGrid - vec2(1.)) - cropGrid.xy;
+        float amount = 0.;
+        if (present > 0. && all(greaterThanEqual(cell, vec2(0.))) && all(lessThan(cell, cropGrid.zw))) {
+          amount = texture2D(coverage, (cell + vec2(.5)) / cropGrid.zw).r;
+        }
         gl_FragColor = vec4(mix(dry, wet, amount), 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -84,8 +105,11 @@ export function buildCoverageSurface(
         const texels = coverage.copyTexels(seconds)
         if (lit) lit.update(texels)
         else {
-          texture.image.data.set(texels)
-          texture.needsUpdate = true
+          const next = crop(texels)
+          if (next.some((value, i) => value !== texture.image.data[i])) {
+            texture.image.data.set(next)
+            texture.needsUpdate = true
+          }
         }
         preparedAt = seconds
       }
