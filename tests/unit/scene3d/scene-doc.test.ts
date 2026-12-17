@@ -1013,3 +1013,138 @@ test('相机外的显示块释放，切回时恢复，辅助视角或阴影不�
   source.castShadow = false
   assert.equal(blocks.updateDetail(camera.position, 20, { ...touching, projection: Array(16).fill(0) }).length, 4)
 })
+
+test('显示地块只替换真的读取被编辑顶点的块，母网格移动同步更新视图与物理范围', () => {
+  const built = sceneApi.build(sceneDoc(), { models: { rock: ROCK }, clock: clockAt(0) })
+  const terrain = built.terrain!
+  const tiles = terrain.splitForDisplay(8)
+  const tile = (id: string) => tiles.root.getObjectByName('terrain:' + id)
+  const old = tile('0:0')
+  const unchanged = tile('8:0')
+  const source = terrain.mesh
+  let released = 0
+  old.geometry.addEventListener('dispose', () => released++)
+  const p = source.geometry.getAttribute('position')
+  const before = p.getY(18)
+  p.setY(18, before + 2)
+  p.needsUpdate = true
+  source.position.set(5, 0, -4)
+  tiles.updateDetail({ x: 0, y: 2, z: 0 }, 1e3)
+  built.root.updateMatrixWorld(true)
+  assert.equal(released, 1)
+  assert.notEqual(tile('0:0'), old)
+  assert.equal(tile('8:0'), unchanged)
+  assert.deepEqual(tiles.root.matrix.elements, source.matrix.elements)
+  const vertex = new THREE_CORE.Vector3().fromBufferAttribute(p, 18).applyMatrix4(source.matrixWorld)
+  const found = terrain.raySurface([vertex.x, vertex.y + 2, vertex.z], [0, -1, 0], 3)
+  assert.ok(found.length)
+  assert.ok(Math.abs(found[0]!.worldPoint[1] - vertex.y) < 1e-10)
+  assert.ok(Math.abs(tile('0:0').geometry.getAttribute('position').getY(10) - vertex.y) < 1e-10)
+})
+
+test('拓扑换版后不沿用规则网格粗模，跨块索引选择不能替换已提交视图', () => {
+  const built = sceneApi.build(sceneDoc(), { models: { rock: ROCK } })
+  const terrain = built.terrain!
+  const source = terrain.mesh
+  const tiles = terrain.splitForDisplay(8)
+  const view = { x: -5, y: 0, z: -5 }
+  const coarse = new Map(tiles.updateDetail(view, 5))
+  assert.equal(coarse.get('8:0'), 2)
+  const index = source.geometry.index
+  const [a, b, c] = [index.getX(0), index.getX(1), index.getX(2)]
+  index.setX(0, b)
+  index.setX(1, c)
+  index.setX(2, a)
+  index.needsUpdate = true
+  const changedView = new Map(tiles.updateDetail(view, 5))
+  assert.ok([...changedView.values()].every((step) => step === 1))
+  const old = [...tiles.root.children]
+  index.setX(0, 16 * 17 + 16)
+  index.needsUpdate = true
+  assert.throws(() => tiles.updateDetail(view, 5), /source triangle crosses a declared tile/)
+  assert.deepEqual(tiles.root.children, old)
+})
+
+test('建树、顶点新版与热查询分别计时，逐三角形全扫描核对真实地表', (t) => {
+  const built = sceneApi.build(
+    sceneDoc({
+      terrain: {
+        size: [32, 24],
+        segments: 48,
+        heightScale: 3,
+        seed: 17,
+        colorBand: { low: 'color.surface', mid: 'color.muted', high: 'color.text' }
+      },
+      entities: []
+    })
+  )
+  const terrain = built.terrain!
+  const mesh = terrain.mesh
+  mesh.scale.set(-1.1, 1.35, 0.75)
+  mesh.position.set(2, 0.4, -3)
+  built.root.updateMatrixWorld(true)
+  const geo = mesh.geometry
+  const points = Array.from(
+    { length: 24 },
+    (_, i) => new THREE_CORE.Vector3(-7.77 + 0.63 * i, 6.5, -1.27 + Math.sin(1.7 * i) * 6)
+  )
+  const direction = new THREE_CORE.Vector3(0, -1, 0)
+  const vector = () => new THREE_CORE.Vector3()
+  const from = vector(),
+    closest = vector(),
+    hit = vector()
+  const ray = new THREE_CORE.Ray(from, direction)
+  const tri = new THREE_CORE.Triangle()
+  function exact(point: typeof from) {
+    from.copy(point)
+    let nearest = Infinity
+    let first = Infinity
+    const pos = geo.getAttribute('position')
+    const ix = geo.index
+    for (let i = 0; i < ix.count; i += 3) {
+      for (const [j, v] of [tri.a, tri.b, tri.c].entries())
+        v.fromBufferAttribute(pos, ix.getX(i + j)).applyMatrix4(mesh.matrixWorld)
+      if (ray.intersectTriangle(tri.a, tri.b, tri.c, false, hit)) first = Math.min(first, from.distanceTo(hit))
+      nearest = Math.min(nearest, from.distanceTo(tri.closestPointToPoint(from, closest)))
+    }
+    return [first, nearest]
+  }
+  const pointOf = (p: typeof from): [number, number, number] => [p.x, p.y, p.z]
+  function fast(p: typeof from) {
+    return [
+      terrain.raySurface(pointOf(p), [0, -1, 0], 15)[0]!.distance,
+      terrain.closestSurface(pointOf(p), 15)!.distance
+    ]
+  }
+  const tick = (f: () => unknown) => {
+    const start = performance.now()
+    const result = f()
+    return { result, ms: performance.now() - start }
+  }
+  const build = tick(() => fast(points[0]!))
+  const batch = tick(() => points.map(fast))
+  const brute = tick(() => points.map(exact))
+  function compare(actual: unknown, expected: unknown) {
+    ;(actual as number[][]).forEach((row, i) =>
+      row.forEach((v, j) =>
+        assert.ok(Math.abs(v - (expected as number[][])[i]![j]!) < 1e-6, 'world-space hit/distance mismatch')
+      )
+    )
+  }
+  compare(batch.result, brute.result)
+  const p = geo.getAttribute('position')
+  for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + 0.1)
+  p.needsUpdate = true
+  const update = tick(() => fast(points[0]!))
+  compare([update.result], [exact(points[0]!)])
+  t.diagnostic(
+    JSON.stringify({
+      faces: geo.index.count / 3,
+      queries: points.length * 2,
+      firstQueryMs: build.ms,
+      hotQueryBatchMs: batch.ms,
+      scanBatchMs: brute.ms,
+      firstQueryAfterUpdateMs: update.ms
+    })
+  )
+})

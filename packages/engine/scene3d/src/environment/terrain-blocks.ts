@@ -11,12 +11,23 @@ export function createTerrainBlocks(THREE: any, source: any, cells: number, bloc
   }
   const root = new THREE.Group()
   root.name = 'terrain-blocks'
-  source.updateMatrix()
+  if (source.matrixAutoUpdate) source.updateMatrix()
   root.matrix.copy(source.matrix)
   root.matrixAutoUpdate = false
-  const active = new Map<string, any>()
-
+  const attributes = ['position', 'normal', 'color'] as const
+  type Block = { mesh: any; sourceIds: number[] }
+  const active = new Map<string, Block>()
   const levels = new Map<string, number>()
+  function readRevision() {
+    return [sourceGeo.index, ...attributes.map((name) => sourceGeo.getAttribute(name))].flatMap((attribute) => [
+      attribute,
+      attribute.version
+    ])
+  }
+  let revision = readRevision()
+  const sameRevision = (next: readonly unknown[]) => next.every((value, i) => value === revision[i])
+  const topologyModified = (next: readonly unknown[]) => next[0] !== revision[0] || next[1] !== revision[1]
+  let allowCoarse = true
 
   function prepare(id: string, step: number) {
     const { x, z, w, h } = spans.get(id)!
@@ -36,7 +47,14 @@ export function createTerrainBlocks(THREE: any, source: any, cells: number, bloc
     if (step === 1) {
       for (let j = z; j <= z + h; j++) for (let i = x; i <= x + w; i++) vertex(i, j)
       for (let j = z; j < z + h; j++)
-        for (let k = 0; k < w * 6; k++) draw.push(adopted(sourceGeo.index.getX((j * cells + x) * 6 + k)))
+        for (let k = 0; k < w * 6; k++) {
+          const sourceId = sourceGeo.index.getX((j * cells + x) * 6 + k)
+          const gx = sourceId % (cells + 1)
+          const gz = Math.floor(sourceId / (cells + 1))
+          if (!Number.isSafeInteger(sourceId) || gx < x || gx > x + w || gz < z || gz > z + h)
+            throw new Error('E_TERRAIN_BLOCK: source triangle crosses a declared tile')
+          draw.push(adopted(sourceId))
+        }
     } else {
       for (let j = z; j < z + h; j += step) {
         for (let i = x; i < x + w; i += step) {
@@ -60,7 +78,7 @@ export function createTerrainBlocks(THREE: any, source: any, cells: number, bloc
         }
       }
     }
-    for (const name of ['position', 'normal', 'color']) {
+    for (const name of attributes) {
       const original = sourceGeo.getAttribute(name)
       const copy = new Float32Array(sourceIds.length * 3)
       sourceIds.forEach((sourceId, i) => copy.set(original.array.subarray(sourceId * 3, sourceId * 3 + 3), i * 3))
@@ -71,59 +89,100 @@ export function createTerrainBlocks(THREE: any, source: any, cells: number, bloc
     mesh.name = 'terrain:' + id
     mesh.receiveShadow = source.receiveShadow
     mesh.castShadow = source.castShadow
-    return mesh
+    return { mesh, sourceIds }
   }
 
-  function apply(ids: readonly string[], desired: (id: string) => number) {
+  function equalAttributes(block: Block) {
+    return attributes.every((name) => {
+      const current = sourceGeo.getAttribute(name).array
+      const prior = block.mesh.geometry.getAttribute(name).array
+      return block.sourceIds.every(
+        (sourceId, i) =>
+          current[sourceId * 3] === prior[i * 3] &&
+          current[sourceId * 3 + 1] === prior[i * 3 + 1] &&
+          current[sourceId * 3 + 2] === prior[i * 3 + 2]
+      )
+    })
+  }
+
+  function apply(ids: readonly string[], desired: (id: string) => number, next = readRevision()) {
     const requested = new Set(ids)
     if (requested.size !== ids.length || ids.some((id) => !spans.has(id)))
       throw new Error('E_TERRAIN_BLOCK: unknown or duplicate block')
     const steps = new Map(ids.map((id) => [id, desired(id)]))
-    const incoming = new Map<string, any>()
+    const incoming = new Map<string, Block>()
+    const changed = !sameRevision(next)
+    const newTopology = topologyModified(next)
     try {
       for (const id of ids) {
         const step = steps.get(id)!
-        if (levels.get(id) !== step) incoming.set(id, prepare(id, step))
+        const present = active.get(id)
+        if (!present || levels.get(id) !== step || newTopology || (changed && !equalAttributes(present)))
+          incoming.set(id, prepare(id, step))
       }
     } catch (error) {
-      for (const mesh of incoming.values()) mesh.geometry.dispose()
+      for (const { mesh } of incoming.values()) mesh.geometry.dispose()
       throw error
     }
-    for (const [id, mesh] of active) {
+    for (const [id, { mesh }] of active) {
       if (requested.has(id) && !incoming.has(id)) continue
       root.remove(mesh)
       active.delete(id)
       levels.delete(id)
       mesh.geometry.dispose()
     }
-    for (const [id, mesh] of incoming) {
-      active.set(id, mesh)
+    for (const [id, block] of incoming) {
+      active.set(id, block)
       levels.set(id, steps.get(id)!)
-      root.add(mesh)
+      root.add(block.mesh)
+    }
+    revision = next
+    if (newTopology) allowCoarse = false
+  }
+  const readCenters = () =>
+    new Map(
+      [...spans].map(([id, { x, z, w, h }]) => {
+        const p = sourceGeo.getAttribute('position')
+        const a = z * (cells + 1) + x
+        const b = (z + h) * (cells + 1) + x + w
+        return [id, new THREE.Vector3((p.getX(a) + p.getX(b)) / 2, 0, (p.getZ(a) + p.getZ(b)) / 2)]
+      })
+    )
+  const readBounds = () =>
+    new Map(
+      [...spans].map(([id, { x, z, w, h }]) => {
+        const p = sourceGeo.getAttribute('position')
+        const box = new THREE.Box3()
+        const point = new THREE.Vector3()
+        for (let j = z; j <= z + h; j++)
+          for (let i = x; i <= x + w; i++) box.expandByPoint(point.fromBufferAttribute(p, j * (cells + 1) + i))
+        return [id, box]
+      })
+    )
+  let centers = readCenters()
+  let bounds = readBounds()
+  let boundsPosition = revision.slice(2, 4)
+  let requested: readonly string[] = []
+  function refreshBounds(next: readonly unknown[]) {
+    if (next[2] === boundsPosition[0] && next[3] === boundsPosition[1]) return
+    centers = readCenters()
+    bounds = readBounds()
+    boundsPosition = next.slice(2, 4)
+  }
+  function copyTransform() {
+    if (source.matrixAutoUpdate) source.updateMatrix()
+    if (!root.matrix.equals(source.matrix)) {
+      root.matrix.copy(source.matrix)
+      root.matrixWorldNeedsUpdate = true
     }
   }
-  const centers = new Map(
-    [...spans].map(([id, { x, z, w, h }]) => {
-      const p = sourceGeo.getAttribute('position')
-      const a = z * (cells + 1) + x
-      const b = (z + h) * (cells + 1) + x + w
-      return [id, new THREE.Vector3((p.getX(a) + p.getX(b)) / 2, 0, (p.getZ(a) + p.getZ(b)) / 2)]
-    })
-  )
-  const bounds = new Map(
-    [...spans].map(([id, { x, z, w, h }]) => {
-      const p = sourceGeo.getAttribute('position')
-      const box = new THREE.Box3()
-      const point = new THREE.Vector3()
-      for (let j = z; j <= z + h; j++)
-        for (let i = x; i <= x + w; i++) box.expandByPoint(point.fromBufferAttribute(p, j * (cells + 1) + i))
-      return [id, box]
-    })
-  )
-  let requested: readonly string[] = []
 
   function setVisible(ids: readonly string[]) {
-    apply(ids, (id) => levels.get(id) ?? 1)
+    const next = readRevision()
+    const nearOnly = !allowCoarse || topologyModified(next)
+    apply(ids, (id) => (nearOnly ? 1 : (levels.get(id) ?? 1)), next)
+    refreshBounds(next)
+    copyTransform()
     requested = [...ids]
   }
   function updateDetail(
@@ -133,6 +192,10 @@ export function createTerrainBlocks(THREE: any, source: any, cells: number, bloc
   ) {
     if (![camera.x, camera.y, camera.z, near].every(Number.isFinite) || near <= 0)
       throw new Error('E_TERRAIN_BLOCK: invalid view distance')
+    const next = readRevision()
+    const nearOnly = !allowCoarse || topologyModified(next)
+    refreshBounds(next)
+    copyTransform()
     root.updateWorldMatrix(true, false)
     const world = new THREE.Vector3()
     let visible = requested
@@ -167,12 +230,16 @@ export function createTerrainBlocks(THREE: any, source: any, cells: number, bloc
         })
       }
     }
-    apply(visible, (id) => {
-      const { w, h } = spans.get(id)!
-      if (w % 2 || h % 2) return 1
-      world.copy(centers.get(id)).applyMatrix4(root.matrixWorld)
-      return Math.hypot(world.x - camera.x, world.y - camera.y, world.z - camera.z) < near ? 1 : 2
-    })
+    apply(
+      visible,
+      (id) => {
+        const { w, h } = spans.get(id)!
+        if (nearOnly || w % 2 || h % 2) return 1
+        world.copy(centers.get(id)).applyMatrix4(root.matrixWorld)
+        return Math.hypot(world.x - camera.x, world.y - camera.y, world.z - camera.z) < near ? 1 : 2
+      },
+      next
+    )
     return [...levels].sort(([a], [b]) => a.localeCompare(b))
   }
   return { root, ids: [...spans.keys()], setVisible, updateDetail }
