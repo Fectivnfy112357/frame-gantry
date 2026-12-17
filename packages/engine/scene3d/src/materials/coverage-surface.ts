@@ -1,4 +1,4 @@
-import { createWetCoverage } from '../environment/wet-coverage.ts'
+import { coverageTexelBounds, createWetCoverage } from '../environment/wet-coverage.ts'
 import { createMaskRegistry } from './masks.ts'
 
 /** Bounded horizontal world-XZ surface. The material owns its single-channel coverage texture. */
@@ -21,7 +21,7 @@ export function buildCoverageSurface(
   const lit = response ? litMaterial(T, coverage.copyTexels(), width, height, tint, response) : null
   // Three's partial-upload path only supports RGBA. Keep a single-channel
   // texture, but do not transfer texels that can never contain rain.
-  const [cropX, cropZ, cropWidth, cropHeight] = coverage.texelBounds
+  const [cropX, cropZ, cropWidth, cropHeight] = coverageTexelBounds(coverage)
   const crop = (values: Float32Array) => {
     const output = new Float32Array(Math.max(1, cropWidth * cropHeight))
     for (let z = 0; z < cropHeight; z++) {

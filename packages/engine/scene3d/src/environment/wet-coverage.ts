@@ -4,10 +4,19 @@ type Rect = { min: readonly [number, number]; max: readonly [number, number] }
 export interface WetCoverage {
   readonly descriptor: CoverageDescriptor
   readonly animated: boolean
-  readonly texelBounds: readonly [x: number, z: number, width: number, height: number]
   shelterPosesAt(seconds: number): readonly ShelterPose[]
   copyTexels(seconds?: number): Float32Array
   coverageAt(worldXZ: readonly [number, number], seconds: number): number
+}
+
+type TexelBounds = readonly [x: number, z: number, width: number, height: number]
+const texelBoundsByCoverage = new WeakMap<WetCoverage, TexelBounds>()
+
+/** Adapter-only upload footprint; not part of the environment result. */
+export function coverageTexelBounds(coverage: WetCoverage): TexelBounds {
+  const bounds = texelBoundsByCoverage.get(coverage)
+  if (!bounds) throw new Error('E_COVERAGE_SOURCE')
+  return bounds
 }
 
 /**
@@ -212,11 +221,10 @@ export function createWetCoverage(input: {
   Object.freeze(descriptor.resolution)
   Object.freeze(descriptor.validWindow)
   Object.freeze(descriptor)
-  const texelBounds: WetCoverage['texelBounds'] =
+  const texelBounds: TexelBounds =
     rainX0 < rainX1 && rainZ0 < rainZ1 ? [cellX0, cellZ0, cellX1 - cellX0, cellZ1 - cellZ0] : [0, 0, 0, 0]
-  return Object.freeze({
+  const coverage = Object.freeze({
     descriptor,
-    texelBounds: Object.freeze(texelBounds),
     animated: moving,
     shelterPosesAt,
     copyTexels: (seconds = fromSeconds) => gridAt(seconds).slice(),
@@ -230,4 +238,6 @@ export function createWetCoverage(input: {
       return gridAt(seconds)[Math.floor(y * height) * width + Math.floor(x * width)]!
     }
   })
+  texelBoundsByCoverage.set(coverage, Object.freeze(texelBounds))
+  return coverage
 }
