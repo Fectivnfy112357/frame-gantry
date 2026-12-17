@@ -178,3 +178,45 @@ test('移动构件按根所有者同一时刻和同侧的刚体状态组合世�
   new T.Group().add(support)
   assert.throws(() => setPieceWorldSupportFrame(support, clock(7), 'left', owner), /reparented/)
 })
+
+test('释放取采用边界的左侧速度，而不是同位姿的右侧驱动', () => {
+  const input = spec()
+  input.groups[1] = { ...input.groups[1]!, from: [0, 0, 0], to: [0, 0, 0], spin: [0, 0, 0] }
+  const { root, setFrame } = setPieces(input)
+  const support = root.children[1]!
+  const boundary = clock(6)
+  const owner = {
+    root,
+    at(c: ReturnType<typeof clock>, side: 'left' | 'right') {
+      assert.equal(c, boundary)
+      return {
+        position: [0, 0, 0] as [number, number, number],
+        quaternion: [0, 0, 0, 1] as [number, number, number, number],
+        worldVelocity: (side === 'left' ? [3, 0, 0] : [0, 1, 0]) as [number, number, number],
+        worldAngularVelocity: (side === 'left' ? [0, 0, 2] : [0, 0, -1]) as [number, number, number]
+      }
+    }
+  }
+  const anchor = [0, 2, 0] as [number, number, number]
+  const grip = (side: 'left' | 'right') =>
+    attachedRigidFrame(T, setPieceWorldSupportFrame(support, boundary, side, owner), {
+      position: anchor,
+      quaternion: [0, 0, 0, 1],
+      velocity: [0, 0, 0],
+      angularVelocity: [0, 0, 0]
+    })
+  setFrame(boundary)
+  const world = support.localToWorld(new T.Vector3(...anchor)).toArray()
+  setFrame(clock(1))
+  const released = releaseFromLeft('prop', boundary.projectSeconds, (seconds, side) => {
+    assert.equal(seconds, boundary.projectSeconds)
+    return grip(side)
+  })
+  assert.deepEqual(released.position, world)
+  assert.deepEqual(released.quaternion, [0, 0, 0, 1])
+  assert.deepEqual(released.linearVelocity, [-1, 0, 0])
+  assert.deepEqual(released.angularVelocity, [0, 0, 2])
+  const right = grip('right')
+  assert.deepEqual(right.position, released.position)
+  assert.deepEqual(right.worldVelocity, [2, 1, 0])
+})
