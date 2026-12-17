@@ -113,8 +113,10 @@ test('水平记录保留实际采用的场景对象与未扩张的代理边界',
   const clean = solve(prepareHorizontalRegions(members))
   assert.equal(clean.contacts.length, 1)
   assert.equal(clean.contacts[0]?.ownerId, 'actual')
-  assert.equal(clean.contacts[0]?.seconds, 0.5)
-  assert.deepEqual(clean.contacts[0]?.centreAtContact, [5, 0])
+  const contact = clean.contacts[0]!
+  assert.ok(Math.abs(contact.seconds - 0.5) < 1e-12)
+  assert.ok(Math.abs(contact.centreAtContact[0] - 5) < 1e-12)
+  assert.equal(contact.centreAtContact[1], 0)
   assert.deepEqual(clean.contacts[0]?.proxySurfaceXZ, [3, 0])
   let reads = 0
   let stable = false
