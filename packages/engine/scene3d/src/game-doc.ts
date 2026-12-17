@@ -345,6 +345,8 @@ interface VehicleWindowCheckpoint {
   // This is the first unbaked output frame; motion is the state after publishing nextFrame - 1.
   nextFrame: number
   motion: VehicleMotionState
+  // Bounded replay evidence, not the event payload or a delivery cursor.
+  contactPrefix: { count: number; digest: number }
   // Render smoothing is separate from dynamics and never affects the next fixed step.
   chase: Vec3 | null
 }
@@ -626,7 +628,7 @@ function prepareGame(
     // The prepared caller owns the height function and verifies that its version identifies the samples.
     const { inputs: _inputs, ...model } = spec
     source = checkpointIdentity([
-      'vehicle-window-v2',
+      'vehicle-window-v3',
       VEHICLE_SOLVER_VERSION,
       fps,
       clock.instanceStartFrame,
@@ -645,6 +647,12 @@ function prepareGame(
       (window.recoverPrefix ? candidate.nextFrame <= from : candidate.nextFrame === from) &&
       candidate.source === source &&
       candidate.inputPrefix === inputPrefixAt(candidate.nextFrame) &&
+      Number.isSafeInteger(candidate.contactPrefix?.count) &&
+      candidate.contactPrefix.count >= 0 &&
+      Number.isInteger(candidate.contactPrefix.digest) &&
+      candidate.contactPrefix.digest >= 0 &&
+      candidate.contactPrefix.digest <= 0xffffffff &&
+      (candidate.contactPrefix.count !== 0 || candidate.contactPrefix.digest === 0x811c9dc5) &&
       candidate.motion &&
       fields.every((key) => Number.isFinite(candidate.motion[key])) &&
       (spec.camera
@@ -846,10 +854,24 @@ function prepareGame(
   let storePtr = 0
   let publishedTick = restart ? sourceTime.atFrame(restart.nextFrame - 1).step : 0
   let preparedStep: ReturnType<typeof calculateStep> | undefined
+  let contactPrefix = restart?.contactPrefix ?? { count: 0, digest: 0x811c9dc5 }
+  const contactEncoder = source !== undefined ? new TextEncoder() : undefined
+  function commitStep(solved: ReturnType<typeof calculateStep>, step: number) {
+    if (contactEncoder && solved.horizontalContacts.length > 0) {
+      // Fold only accepted source steps. A lookahead sample can read a
+      // right-side contact, but cannot advance this committed prefix.
+      const bytes = contactEncoder.encode(checkpointIdentity([step, solved.horizontalContacts]) + '\n')
+      contactPrefix = {
+        count: contactPrefix.count + solved.horizontalContacts.length,
+        digest: fnv(contactPrefix.digest, bytes)
+      }
+    }
+    state = solved.end
+  }
   for (let f = restart?.nextFrame ?? 0; f < to; f++) {
     const { step: target, offset } = sourceTime.atFrame(f)
     while (publishedTick < target) {
-      state = (preparedStep ?? calculateStep(publishedTick)).end
+      commitStep(preparedStep ?? calculateStep(publishedTick), publishedTick)
       publishedTick++
       preparedStep = undefined
     }
@@ -1004,7 +1026,7 @@ function prepareGame(
     steps,
     ...(source !== undefined
       ? {
-          checkpoint: { source, inputPrefix: inputPrefixAt(to), nextFrame: to, motion: state, chase }
+          checkpoint: { source, inputPrefix: inputPrefixAt(to), nextFrame: to, motion: state, contactPrefix, chase }
         }
       : {})
   }

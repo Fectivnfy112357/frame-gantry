@@ -1432,7 +1432,18 @@ test('独立时钟在整步边界读到即时接触，不消费下一步末态�
   const before = bakeGameWindow(opts, { from: 0, to: 2 })
   assert.equal(before.steps, 2)
   assert.equal(before.checkpoint.motion.speed, 2, 'checkpoint retains the completed step, before the next contact')
+  assert.equal(before.checkpoint.contactPrefix.count, 0, 'right-side lookahead does not commit its contact')
   const resumed = bakeGameWindow(opts, { from: 2, to: 4, checkpoint: before.checkpoint })
+  const full = bakeGameWindow(opts, { from: 0, to: 4 })
+  const rebuilt = bakeGameWindow(opts, {
+    from: 2,
+    to: 4,
+    recoverPrefix: true,
+    checkpoint: { ...before.checkpoint, contactPrefix: { count: -1, digest: 0 } }
+  })
+  assert.equal(resumed.checkpoint.contactPrefix.count, 2)
+  assert.deepEqual(resumed.checkpoint.contactPrefix, full.checkpoint.contactPrefix)
+  assert.deepEqual(rebuilt.checkpoint.contactPrefix, full.checkpoint.contactPrefix)
   for (const frame of [3, 2]) {
     assert.deepEqual(resumed.table.poseAt(frame), cold.poseAt(frame))
     assert.deepEqual(resumed.table.worldVelocityAt(frame), cold.worldVelocityAt(frame))
