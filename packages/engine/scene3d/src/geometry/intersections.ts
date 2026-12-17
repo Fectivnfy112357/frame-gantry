@@ -137,6 +137,20 @@ interface SurfaceIndex {
 // CPU-only, owned by the live drawing geometry. Both query paths share the
 // same topology/range/version key and never mutate the draw index.
 const surfaceIndices = new WeakMap<object, SurfaceIndex>()
+const watchedGeometries = new WeakSet<object>()
+
+function watchSurfaceLifetime(source: any) {
+  if (watchedGeometries.has(source)) return
+  const retire = () => {
+    // Existing synchronous reads still own their local index reference.
+    // New reads must not use a tree from a disposed/reused drawing geometry.
+    surfaceIndices.delete(source)
+    watchedGeometries.delete(source)
+    source.removeEventListener('dispose', retire)
+  }
+  source.addEventListener('dispose', retire)
+  watchedGeometries.add(source)
+}
 
 function surfaceIndex(THREE: any, source: any, material: any): SurfaceIndex | null {
   const ranges = drawingRanges(source, material)
@@ -158,6 +172,7 @@ function surfaceIndex(THREE: any, source: any, material: any): SurfaceIndex | nu
       throw new Error('E_SURFACE_INDEX: invalid triangle vertex')
     const cpu = new THREE.BufferGeometry().setAttribute('position', position).setIndex(draw)
     prepared = { position, index, version, triangleIds, tree: new MeshBVH(cpu, { indirect: true }) }
+    watchSurfaceLifetime(source)
     surfaceIndices.set(source, prepared)
   }
 

@@ -237,3 +237,45 @@ test('射线与最近点共享当前绘制拓扑，保留跨树节点的原始�
     mesh.material.dispose()
   }
 })
+
+test('同源射线与最近点复用局部树，刚体移动不重建，释放后不复用旧树', () => {
+  const geometry = new THREE.PlaneGeometry(2, 2)
+  const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial())
+  let built = 0
+  class CountingGeometry extends THREE.BufferGeometry {
+    constructor() {
+      super()
+      built++
+    }
+  }
+  const T = { ...THREE, BufferGeometry: CountingGeometry }
+  const ray = () => raySurface(T, 'deck', mesh, [0, 0, 10], [0, 0, -1], 20)
+  const nearest = () => closestSurface(T, 'deck', mesh, [0, 0, 10], 20)
+  try {
+    mesh.updateMatrixWorld(true)
+    assert.equal(ray()[0]?.distance, 10)
+    assert.equal(nearest()?.distance, 10)
+    assert.equal(built, 1)
+
+    mesh.position.z = 3
+    mesh.updateMatrixWorld(true)
+    assert.equal(nearest()?.distance, 7)
+    assert.equal(ray()[0]?.distance, 7)
+    assert.equal(built, 1)
+
+    geometry.getAttribute('position').needsUpdate = true
+    assert.equal(ray()[0]?.distance, 7)
+    assert.equal(built, 2)
+
+    geometry.dispose()
+    // Three allows a disposed geometry to be submitted again; its next read
+    // must prepare a fresh index, even if version and topology stayed equal.
+    assert.equal(nearest()?.distance, 7)
+    assert.equal(built, 3)
+    assert.equal(ray()[0]?.distance, 7)
+    assert.equal(built, 3)
+  } finally {
+    geometry.dispose()
+    mesh.material.dispose()
+  }
+})
