@@ -3,6 +3,7 @@ import { createDomainClock, localSecondsOf, rngStream, worldObjectStream, type D
 import type { Vec3 } from './model-doc.ts'
 import { compareDomainContacts, waterContactProvenance, waterTrack, type WakeSample } from './motion.ts'
 import { firstSurfaceEntry } from './motion/surface-contact.ts'
+import { prepareReleasedFlight } from './motion/released-flight.ts'
 import { solveLocalPose, type SolvedEndpoint, type SolvedJoint } from './character/pose.ts'
 import type { DomainContact } from '@framegantry/schema'
 
@@ -573,11 +574,20 @@ export function createPerformers(
         )
         tips.push({ id: 'palm-' + i, joint: wrist, localPosition: arm.palmTip, localVelocity: zero })
       }
-      const rootPosition = (t: number): Vec3 => [
-        launch[0] + velocity[0] * t,
-        launch[1] + hips * scale + t * (velocity[1] - (gravity * t) / 2),
-        launch[2] + velocity[2] * t
-      ]
+      // The authored launch already supplies the motion origin and velocity.
+      // Pose processing reads that trajectory; it never integrates root state.
+      const rootFlight = prepareReleasedFlight(
+        T,
+        {
+          objectId: id,
+          seconds: 0,
+          position: [launch[0], launch[1] + hips * scale, launch[2]],
+          linearVelocity: velocity,
+          angularVelocity: zero,
+          quaternion: [0, 0, 0, 1]
+        },
+        [0, -gravity, 0]
+      )
       const midpoint = (a: Vec3, b: Vec3): Vec3 => a.map((coordinate, i) => coordinate / 2 + b[i]! / 2) as Vec3
       // Before the ballistic apex t <= flight/2, so the minimum rotated
       // hand height above the launch is scale*(hips + reach*cos(angleLimit/1.76)) > 0.
@@ -604,14 +614,15 @@ export function createPerformers(
           // pose may produce a physical endpoint or velocity.
           const angle = pitch(seconds)
           const angular = seconds <= rotationTime ? angleLimit / rotationTime : 0
+          const rootMotion = rootFlight(seconds)
           const final = solveLocalPose(
             T,
             {
               objectId: id,
               seconds: takeoffSeconds + seconds,
-              position: rootPosition(seconds),
+              position: rootMotion.position,
               quaternion: new T.Quaternion().setFromEuler(new T.Euler(angle, yaw, 0, 'YXZ')).toArray(),
-              worldVelocity: [velocity[0], velocity[1] - gravity * seconds, velocity[2]]
+              worldVelocity: rootMotion.worldVelocity
             },
             [Math.cos(yaw) * angular, 0, -Math.sin(yaw) * angular],
             joints,
@@ -640,7 +651,7 @@ export function createPerformers(
       if (!entry) throw new Error('E_DIVE_CONTACT: analytic root is outside the flight')
       const contacts = entry.event ? [entry.event] : []
       const trackInput = JSON.stringify([
-        'dive-hand-v5',
+        'dive-hand-v6',
         id,
         surface,
         launch,
@@ -660,7 +671,7 @@ export function createPerformers(
         const source = Math.max(0, Math.min(end, t))
         contact.position.set(...projectedHand(source))
         contact.position.y -= bend * scale
-        actor.root.position.set(...rootPosition(source))
+        actor.root.position.set(...rootFlight(source).position)
         actor.root.position.y -= bend * scale
         actor.root.rotation.set(angle, yaw, 0, 'YXZ')
         actor.head.rotation.x = 0.17 * Math.sin(angle)
