@@ -2,6 +2,7 @@ import { centeredWaterFootprint } from './environment/water-footprint.ts'
 import { createDomainClock, localSecondsOf, rngStream, type DomainClock } from '@framegantry/det'
 import type { Vec3 } from './model-doc.ts'
 import { compareDomainContacts, waterContactProvenance, waterTrack, type WakeSample } from './motion.ts'
+import { descendingGapEntry } from './motion/continuous-crossing.ts'
 import type { DomainContact } from '@framegantry/schema'
 
 type Appearance = {
@@ -510,38 +511,32 @@ export function createPerformers(
       // Before the ballistic apex t <= flight/2, so the minimum rotated
       // hand height above the launch is scale*(hips + reach*cos(angleLimit/1.76)) > 0.
       // After the apex both ballistic height and the clamped cosine decrease.
-      let lo = velocity[1] / gravity
-      let hi = end
+      const apex = velocity[1] / gravity
       if (
         !Number.isFinite(end) ||
         Math.abs(takeoff) > Number.MAX_SAFE_INTEGER ||
         Math.abs(takeoff + end * fps) > Number.MAX_SAFE_INTEGER ||
         !hand(0).every(Number.isFinite) ||
         !hand(end).every(Number.isFinite) ||
-        !(lo < hi) ||
-        !(gap(lo) > 0) ||
-        !(gap(hi) < 0)
+        !(apex < end) ||
+        !(gap(apex) > 0) ||
+        !(gap(end) < 0)
       )
         throw new Error('E_DIVE_CONTACT: unsupported analytic root bracket')
-      for (let iteration = 0; iteration < 80; iteration++) {
-        const mid = lo + (hi - lo) / 2
-        if (mid === lo || mid === hi) break
-        if (gap(mid) > 0) lo = mid
-        else hi = mid
-      }
-      if (lo + (hi - lo) / 2 !== lo && lo + (hi - lo) / 2 !== hi)
-        throw new Error('E_DIVE_CONTACT: analytic root did not converge')
-      const point = hand(hi)
+      const entry = descendingGapEntry({ from: apex, to: end, gap })
+      if (!entry) throw new Error('E_DIVE_CONTACT: analytic root is outside the flight')
+      const contactTime = entry.seconds
+      const point = hand(contactTime)
       point[1] = level
-      const rootPitch = pitch(hi)
-      const angularVelocity = hi < rotationTime ? angleLimit / rotationTime : 0
+      const rootPitch = pitch(contactTime)
+      const angularVelocity = contactTime < rotationTime ? angleLimit / rotationTime : 0
       const radialVelocity = span * angularVelocity * Math.cos(rootPitch)
       const relativeVelocity: Vec3 = [
         velocity[0] + Math.sin(yaw) * radialVelocity,
-        velocity[1] - gravity * hi - span * angularVelocity * Math.sin(rootPitch),
+        velocity[1] - gravity * contactTime - span * angularVelocity * Math.sin(rootPitch),
         velocity[2] + Math.cos(yaw) * radialVelocity
       ]
-      const eventSeconds = takeoffSeconds + hi
+      const eventSeconds = takeoffSeconds + contactTime
       if (!(eventSeconds > takeoffSeconds) || ![eventSeconds, ...point, ...relativeVelocity].every(Number.isFinite))
         throw new Error('E_DIVE_CONTACT: contact is not representable')
       const worldNormal: Vec3 = [0, 1, 0]
@@ -560,7 +555,7 @@ export function createPerformers(
         relativeVelocity
       })
       const trackInput = JSON.stringify([
-        'dive-hand-v1',
+        'dive-hand-v2',
         id,
         surface,
         launch,
