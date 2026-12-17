@@ -210,11 +210,47 @@ export interface GlyphOutline {
   contours: { points: Point[]; closed: true; orientation: 1 | -1 }[]
 }
 
+// Keep one font's placed outlines. The published digest is validated by
+// the loader; compare bytes as well so an in-place edit by a direct caller
+// cannot make previously prepared geometry appear current.
+const maxCachedFontBytes = 4 * 1024 * 1024
+const maxCachedOutlinePoints = 8192
+type OutlineCache = {
+  digest: string
+  bytes: Uint8Array
+  face: FontFace
+  outlines: Map<string, { value: GlyphOutline; cost: number }>
+  cost: number
+}
+let currentOutlineCache: OutlineCache | undefined
+
+function copyOutline(value: GlyphOutline): GlyphOutline {
+  return {
+    ...value,
+    contours: value.contours.map((ring) => ({ ...ring, points: ring.points.map(([x, y]) => [x, y]) }))
+  }
+}
+
 export function readGlyphOutlines(font: FontAsset, run: GlyphRun, tolerance: number): GlyphOutline[] {
   const reject = (why: string): never => fail('E_AUTHORING_OUTLINE_MISSING', '/glyphs', why)
   if (font.id !== run.fontAssetId || font.digest !== run.fontDigest) reject('font asset differs from the shaped run')
   if (!Number.isFinite(tolerance) || tolerance <= 0) reject('curve tolerance must be positive in design units')
-  const face = parseFace(font.data)
+  let cache: OutlineCache | undefined
+  if (font.data.length <= maxCachedFontBytes) {
+    const previous = currentOutlineCache
+    if (
+      previous?.digest === font.digest &&
+      previous.bytes.length === font.data.length &&
+      previous.bytes.every((byte, i) => byte === font.data[i])
+    )
+      cache = previous
+    else {
+      const bytes = new Uint8Array(font.data)
+      cache = { digest: font.digest, bytes, face: parseFace(bytes), outlines: new Map(), cost: 0 }
+      currentOutlineCache = cache
+    }
+  }
+  const face = cache?.face ?? parseFace(font.data)
   function distanceToChord(p: Point, a: Point, b: Point) {
     const x = b[0] - a[0],
       y = b[1] - a[1]
@@ -226,6 +262,12 @@ export function readGlyphOutlines(font: FontAsset, run: GlyphRun, tolerance: num
     glyphs.map(({ gid, transform }): GlyphOutline => {
       if (!Number.isInteger(gid) || gid <= 0 || gid >= face.numGlyphs)
         reject('glyph index outside the selected font: ' + gid)
+      const key =
+        cache && transform.every(Number.isFinite)
+          ? JSON.stringify([gid, tolerance, ...transform].map((value) => (Object.is(value, -0) ? '-0' : value)))
+          : undefined
+      const reused = key === undefined ? undefined : cache?.outlines.get(key)
+      if (reused) return copyOutline(reused.value)
       const [xx, yx, xy, yy, tx, ty] = transform
       const point = (x: number, y: number): Point => [xx * x + xy * y + tx, yx * x + yy * y + ty]
       const contours: GlyphOutline['contours'] = []
@@ -290,7 +332,20 @@ export function readGlyphOutlines(font: FontAsset, run: GlyphRun, tolerance: num
         }
       }
       if (points.length) reject('unterminated outline for glyph ' + gid)
-      return { gid, fillRule: 'nonzero', units: 'design', contours }
+      const result: GlyphOutline = { gid, fillRule: 'nonzero', units: 'design', contours }
+      if (cache && key !== undefined) {
+        const cost = contours.reduce((n, ring) => n + ring.points.length, 16)
+        if (cost <= maxCachedOutlinePoints) {
+          while (cache.cost + cost > maxCachedOutlinePoints) {
+            const oldest = cache.outlines.keys().next().value!
+            cache.cost -= cache.outlines.get(oldest)!.cost
+            cache.outlines.delete(oldest)
+          }
+          cache.outlines.set(key, { value: copyOutline(result), cost })
+          cache.cost += cost
+        }
+      }
+      return result
     })
   )
 }

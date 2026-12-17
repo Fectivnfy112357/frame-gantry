@@ -99,3 +99,27 @@ test('真实字形轮廓保留内孔方向，并绑定排版时的同一份字�
   )
   assert.throws(() => readGlyphOutlines({ ...font, id: 'another-face' }, run, 0.1), /E_AUTHORING_OUTLINE_MISSING/)
 })
+
+test('placed glyph geometry is detached and a changed placement or font bytes cannot reuse stale coverage', () => {
+  const fixture = { ...font, data: Uint8Array.from(font.data) }
+  const run = shapeGlyphRun({ font: fixture, text: 'A', fontSize: 32 })
+  const first = readGlyphOutlines(fixture, run, 0.1)
+  const saved = structuredClone(first)
+  first[0]!.contours[0]!.points[0] = [-100, -100]
+  assert.deepEqual(readGlyphOutlines(fixture, run, 0.1), saved)
+  const glyph = run.lines[0]!.glyphs[0]!
+  const [xx, yx, xy, yy, tx, ty] = glyph.transform
+  glyph.transform = [xx, yx, xy, yy, tx + 32, ty]
+  const moved = readGlyphOutlines(fixture, run, 0.1)
+  for (const [i, ring] of saved[0]!.contours.entries()) {
+    assert.equal(moved[0]!.contours[i]!.orientation, ring.orientation)
+    assert.equal(moved[0]!.contours[i]!.points.length, ring.points.length)
+    for (const [j, [x, y]] of ring.points.entries()) {
+      const [nextX, nextY] = moved[0]!.contours[i]!.points[j]!
+      assert.ok(Math.abs(nextX - (x + 32)) < 1e-9)
+      assert.ok(Math.abs(nextY - y) < 1e-9)
+    }
+  }
+  fixture.data.fill(0)
+  assert.throws(() => readGlyphOutlines(fixture, run, 0.1), /E_AUTHORING_SHAPING_FAILED/)
+})
