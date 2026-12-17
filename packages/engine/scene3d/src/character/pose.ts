@@ -1,4 +1,5 @@
 import type { PoseSample, RootSample, Vec3, Quat } from '@framegantry/schema'
+import { rigidPointVelocity } from './rigid-attachment.ts'
 export interface SolvedJoint {
   id: string
   parent: string | null
@@ -72,10 +73,14 @@ export function solveLocalPose(
     resolving.add(id)
     const parent = joint.parent === null ? rootState : resolve(joint.parent)
     const offset = new THREE.Vector3(...joint.localPosition).applyQuaternion(parent.rotation)
-    const velocity = parent.velocity
-      .clone()
-      .add(parent.angular.clone().cross(offset))
-      .add(new THREE.Vector3(...joint.localVelocity).applyQuaternion(parent.rotation))
+    const velocity = new THREE.Vector3(
+      ...rigidPointVelocity(
+        parent.velocity.toArray(),
+        parent.angular.toArray(),
+        offset.toArray(),
+        new THREE.Vector3(...joint.localVelocity).applyQuaternion(parent.rotation).toArray()
+      )
+    )
     const state = {
       position: parent.position.clone().add(offset),
       rotation: parent.rotation.clone().multiply(quat(joint.localRotation)),
@@ -115,12 +120,13 @@ export function solveLocalPose(
     endpointIds.add(endpoint.id)
     const joint = resolve(endpoint.joint)
     const offset = new THREE.Vector3(...endpoint.localPosition).applyQuaternion(joint.rotation)
-    const velocity = joint.velocity
-      .clone()
-      .add(joint.angular.clone().cross(offset))
-      .add(new THREE.Vector3(...endpoint.localVelocity).applyQuaternion(joint.rotation))
+    const worldVelocity = rigidPointVelocity(
+      joint.velocity.toArray(),
+      joint.angular.toArray(),
+      offset.toArray(),
+      new THREE.Vector3(...endpoint.localVelocity).applyQuaternion(joint.rotation).toArray()
+    )
     const worldPoint = joint.position.clone().add(offset).toArray() as Vec3
-    const worldVelocity = velocity.toArray() as Vec3
     if (![...worldPoint, ...worldVelocity].every(Number.isFinite))
       throw new Error('E_POSE_INPUT: non-finite endpoint state')
     return { pointId: endpoint.id, worldPoint, worldVelocity }

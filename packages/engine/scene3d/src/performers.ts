@@ -3,6 +3,7 @@ import { createDomainClock, localSecondsOf, rngStream, type DomainClock } from '
 import type { Vec3 } from './model-doc.ts'
 import { compareDomainContacts, waterContactProvenance, waterTrack, type WakeSample } from './motion.ts'
 import { descendingGapEntry } from './motion/continuous-crossing.ts'
+import { rigidPointVelocity } from './character/rigid-attachment.ts'
 import type { DomainContact } from '@framegantry/schema'
 
 type Appearance = {
@@ -529,13 +530,17 @@ export function createPerformers(
       const point = hand(contactTime)
       point[1] = level
       const rootPitch = pitch(contactTime)
-      const angularVelocity = contactTime < rotationTime ? angleLimit / rotationTime : 0
-      const radialVelocity = span * angularVelocity * Math.cos(rootPitch)
-      const relativeVelocity: Vec3 = [
-        velocity[0] + Math.sin(yaw) * radialVelocity,
-        velocity[1] - gravity * contactTime - span * angularVelocity * Math.sin(rootPitch),
-        velocity[2] + Math.cos(yaw) * radialVelocity
-      ]
+      // Entry carries the incoming derivative, including a contact at the end of the turn.
+      const angularVelocity = contactTime <= rotationTime ? angleLimit / rotationTime : 0
+      const relativeVelocity = rigidPointVelocity(
+        [velocity[0], velocity[1] - gravity * contactTime, velocity[2]],
+        [Math.cos(yaw) * angularVelocity, 0, -Math.sin(yaw) * angularVelocity],
+        [
+          Math.sin(yaw) * span * Math.sin(rootPitch),
+          span * Math.cos(rootPitch),
+          Math.cos(yaw) * span * Math.sin(rootPitch)
+        ]
+      )
       const eventSeconds = takeoffSeconds + contactTime
       if (!(eventSeconds > takeoffSeconds) || ![eventSeconds, ...point, ...relativeVelocity].every(Number.isFinite))
         throw new Error('E_DIVE_CONTACT: contact is not representable')
@@ -555,7 +560,7 @@ export function createPerformers(
         relativeVelocity
       })
       const trackInput = JSON.stringify([
-        'dive-hand-v2',
+        'dive-hand-v3',
         id,
         surface,
         launch,
