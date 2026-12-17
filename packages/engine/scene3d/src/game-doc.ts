@@ -3,7 +3,12 @@ import type { PlayDoc } from '@framegantry/schema'
 import type { Vec3 } from './model-doc.ts'
 import { fail, int, isObject, num, onlyKeys, vec } from './validate.ts'
 import { prepareVehicleInput } from './motion/vehicle-input.ts'
-import { advanceVehicleMotion, initialVehicleMotion, type VehicleMotionState } from './motion/vehicle-step.ts'
+import {
+  VEHICLE_SOLVER_VERSION,
+  advanceVehicleMotion,
+  initialVehicleMotion,
+  type VehicleMotionState
+} from './motion/vehicle-step.ts'
 import { commitVehicleFrame } from './motion/vehicle-frame-table.ts'
 
 /**
@@ -621,6 +626,7 @@ function prepareGame(
     const { inputs, ...model } = spec
     source = checkpointIdentity([
       'vehicle-window-v2',
+      VEHICLE_SOLVER_VERSION,
       fps,
       clock.instanceStartFrame,
       durationFrames,

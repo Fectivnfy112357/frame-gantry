@@ -58,6 +58,7 @@ test(
       await writeFile(join(projectRoot, 'assembly.json'), JSON.stringify(doc))
       await verifyInstalledSegmentDelivery(projectRoot)
       await verifyInstalledVehicleRecovery(projectRoot)
+      await verifyInstalledVehicleContact(projectRoot)
       const standalone = spawnSync(
         process.execPath,
         [
@@ -533,4 +534,18 @@ async function verifyInstalledVehicleRecovery(projectRoot: string): Promise<void
     assert.equal(result.status, 0, mode + ': ' + result.stdout + result.stderr)
     await writeFile(join(projectRoot, mode + '.json'), result.stdout)
   }
+}
+
+async function verifyInstalledVehicleContact(projectRoot: string): Promise<void> {
+  const fixture = 'vehicle-contact-sdk.mjs'
+  const chrome = findCaptureBrowser(process.env, homedir())
+  assert.ok(chrome)
+  await writeFile(join(projectRoot, fixture), await readFile(join(repoRoot, 'tests/e2e/fixtures', fixture)))
+  const result = spawnSync(process.execPath, [fixture], {
+    cwd: projectRoot,
+    env: { ...process.env, FRAMEGANTRY_CONTACT_CHROME: chrome },
+    encoding: 'utf8',
+    timeout: 45000
+  })
+  assert.equal(result.status, 0, result.stdout + result.stderr)
 }

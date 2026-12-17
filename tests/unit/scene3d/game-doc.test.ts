@@ -353,9 +353,12 @@ test('UT-SCENE-18 AI：航点 + 前瞻 + 速度剖面让车沿中心线前进，
       }
     })
   )
-  const table = bake(spec)
+  // Measure lane following without a collider blocking a waypoint. The
+  // driver is not an obstacle planner; the contact path is tested separately.
+  const table = bake(spec, { entities: [ENTITIES[0]!] })
   const end = table.hudAt(239)
-  assert.ok(end.progress > 0.15, 'progress=' + end.progress)
+  // Progress wraps at the finish, so check points over the whole run.
+  assert.ok(Array.from({ length: 240 }, (_, f) => table.hudAt(f).progress).some((progress) => progress > 0.75))
   assert.ok(end.speedMs > 1, 'speed=' + end.speedMs)
   for (const f of [30, 60, 120, 200]) {
     const s = table.hudAt(f).steering
@@ -1093,4 +1096,130 @@ test('宿主 L2 车辆只读捕获窗口，并在绝对帧使用真实局部源�
   } finally {
     await Promise.all(candidates.map((candidate) => candidate.mount.dispose()))
   }
+})
+
+test('实际车辆烘焙检测一步内穿过的障碍，切触不减速，右端命中归下一步', () => {
+  const spec = specOf(gameDoc({ inputs: [{ frame: 0, action: 'throttle', value: 1 }] }))
+  const kart: BakeEntityInput = { ...ENTITIES[0]!, collider: { shape: 'sphere', radius: 0.5 } }
+  const obstacle: BakeEntityInput = {
+    ...ENTITIES[1]!,
+    position: [0, 0.45, 4],
+    collider: { shape: 'sphere', radius: 0.5 }
+  }
+  const run = (position: [number, number, number]) =>
+    bake(spec, { fps: 1, durationFrames: 4, entities: [kart, { ...obstacle, position }] })
+  const hit = run([0, 0.45, 4])
+  assert.deepEqual([hit.poseAt(1)[0]!.position[2], hit.worldVelocityAt(1)[2]], [3, 0])
+  assert.equal(hit.poseAt(2)[0]!.position[2], 3)
+  assert.equal(hit.wheelSpinAt(1), Math.fround(3 / 0.32))
+  assert.equal(hit.wheelSpinAt(2), hit.wheelSpinAt(1))
+  const tangent = run([1, 0.45, 4])
+  assert.deepEqual([tangent.poseAt(1)[0]!.position[2], tangent.worldVelocityAt(1)[2]], [17.5, 17.5])
+  const atEnd = run([0, 0.45, 18.5])
+  assert.deepEqual([atEnd.poseAt(1)[0]!.position[2], atEnd.worldVelocityAt(1)[2]], [17.5, 17.5])
+  assert.deepEqual([atEnd.poseAt(2)[0]!.position[2], atEnd.worldVelocityAt(2)[2]], [17.5, 0])
+})
+
+test('同刻进入不相容的两个障碍约束，顺序互换均拒绝而不提交步末状态', () => {
+  const v = specOf(gameDoc()).vehicle
+  const before = Object.freeze(initialVehicleMotion(v))
+  const obstacle = { z: 4, radius: 1.25 }
+  const obstacles = [
+    { ...obstacle, x: -0.75 },
+    { ...obstacle, x: 0.75 }
+  ]
+  for (const order of [obstacles, [...obstacles].reverse()]) {
+    let groundCalls = 0
+    assert.throws(
+      () =>
+        advanceVehicleMotion(
+          before,
+          { throttle: 1, brake: 0, steer: 0, nitro: 0 },
+          {
+            vehicle: v,
+            dt: 1,
+            ground: () => {
+              groundCalls++
+              return 0
+            },
+            collisionCircles: order
+          }
+        ),
+      { code: 'E_GAME_STEP_CONTACT_CONFLICT' }
+    )
+    assert.equal(groundCalls, 0)
+    assert.deepEqual(before, initialVehicleMotion(v))
+  }
+})
+
+test('车辆擦撞后重查剩余步长：旧路径上的障碍不再阻挡；冷恢复与正序烘焙相同', () => {
+  const spec = specOf(gameDoc({ inputs: [{ frame: 0, action: 'throttle', value: 1 }] }))
+  const kart: BakeEntityInput = { ...ENTITIES[0]!, collider: { shape: 'sphere', radius: 0.5 } }
+  const obstacle: BakeEntityInput = {
+    ...ENTITIES[1]!,
+    position: [0.6, 0.45, 4],
+    collider: { shape: 'sphere', radius: 0.5 }
+  }
+  const coincidesWithDiscardedPath: BakeEntityInput = {
+    ...obstacle,
+    id: 'behind',
+    position: [0, 0.45, 9]
+  }
+  const clock = { fps: 1, projectSeconds: 10, instanceStartFrame: 10, localFrame: 0, validFrames: 4 }
+  const withSecond = { spec, entities: [coincidesWithDiscardedPath, kart, obstacle], clock }
+  const a = bakeGame(withSecond)
+  const b = bakeGame({ ...withSecond, entities: [kart, obstacle] })
+  const getKart = (table: ReturnType<typeof bakeGame>) => table.poseAt(1).find(({ id }) => id === 'kart')!
+  // Hit (0,3.2) with normal (-.6,-.8). Project a 17.5 m/s forward
+  // velocity onto the tangent and keep 35% of the tangential component.
+  const vx = -17.5 * 0.6 * 0.8 * 0.35
+  const vz = 17.5 * 0.6 * 0.6 * 0.35
+  const residual = 1 - 3.2 / 17.5
+  assert.deepEqual(a.worldVelocityAt(1), [Math.fround(vx), 0, Math.fround(vz)])
+  assert.deepEqual(getKart(a).position.map(Math.fround), [
+    Math.fround(vx * residual),
+    Math.fround(0.45),
+    Math.fround(3.2 + vz * residual)
+  ])
+  assert.deepEqual(getKart(a), getKart(b))
+  const prefix = bakeGameWindow(withSecond, { from: 0, to: 2 })
+  const cold = bakeGameWindow(withSecond, { from: 2, to: 4, checkpoint: JSON.parse(JSON.stringify(prefix.checkpoint)) })
+  for (const f of [3, 2, 3]) {
+    assert.deepEqual(cold.table.poseAt(f), a.poseAt(f))
+    assert.deepEqual(cold.table.worldVelocityAt(f), a.worldVelocityAt(f))
+  }
+  const formerSource = JSON.parse(prefix.checkpoint.source)
+  formerSource.splice(1, 1)
+  assert.throws(
+    () =>
+      bakeGameWindow(withSecond, {
+        from: 2,
+        to: 4,
+        checkpoint: { ...prefix.checkpoint, source: JSON.stringify(formerSource) }
+      }),
+    { code: 'E_GAME_WINDOW_CHECKPOINT' }
+  )
+})
+
+test('一次固定步擦过第一障碍后命中第二障碍，按重算后的路径而非声明顺序推进', () => {
+  const v = specOf(gameDoc()).vehicle
+  const before = Object.freeze(initialVehicleMotion(v))
+  const glancing = { x: 0.6, z: 4, radius: 1 }
+  const afterTurn = { x: -1.6, z: 4.4, radius: 0.5 }
+  const input = { throttle: 1, brake: 0, steer: 0, nitro: 0 }
+  const run = (collisionCircles: [typeof glancing, typeof glancing]) =>
+    advanceVehicleMotion(before, input, { vehicle: v, dt: 1, ground: () => 0, collisionCircles })
+  const a = run([glancing, afterTurn])
+  const b = run([afterTurn, glancing])
+  assert.deepEqual(a, b)
+  // First hit (0,3.2); the deflected ray advances 1.5 m along (-.8,.6)
+  // before the second circle removes the remaining inward motion.
+  for (const [value, expected] of [
+    [a.x, -1.2],
+    [a.z, 4.1],
+    [a.speed, 0],
+    [a.lateral, 0]
+  ])
+    assert.ok(Math.abs(value! - expected!) < 1e-13)
+  assert.deepEqual(before, initialVehicleMotion(v))
 })

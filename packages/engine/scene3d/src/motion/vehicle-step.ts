@@ -1,5 +1,8 @@
 import type { VehicleSpec } from '../game-doc.ts'
 import { fail } from '../validate.ts'
+import { solveHorizontalContact, type HorizontalObstacle } from './horizontal-contact.ts'
+
+export const VEHICLE_SOLVER_VERSION = 'vehicle-swept-contact-v1'
 
 export interface VehicleMotionState {
   x: number
@@ -25,7 +28,7 @@ interface VehicleStepModel {
   vehicle: VehicleSpec
   dt: number
   ground: (x: number, z: number) => number
-  collisionCircles: readonly { x: number; z: number; radius: number }[]
+  collisionCircles: readonly HorizontalObstacle[]
 }
 
 export function initialVehicleMotion(v: VehicleSpec): VehicleMotionState {
@@ -75,8 +78,18 @@ export function advanceVehicleMotion(
   const fz = Math.cos(heading)
   const rx = Math.cos(heading)
   const rz = -Math.sin(heading)
-  x += (fx * speed + rx * lateral) * dt
-  z += (fz * speed + rz * lateral) * dt
+  const vx = fx * speed + rx * lateral
+  const vz = fz * speed + rz * lateral
+  const horizontal = solveHorizontalContact({ x, z, vx, vz }, dt, collisionCircles, 0.35)
+  x = horizontal.x
+  z = horizontal.z
+  if (horizontal.affected) {
+    wheelSpin += (horizontal.travelX * fx + horizontal.travelZ * fz) / v.wheelRadius
+    speed = Math.max(0, horizontal.vx * fx + horizontal.vz * fz)
+    lateral = horizontal.vx * rx + horizontal.vz * rz
+  } else {
+    wheelSpin += (speed * dt) / v.wheelRadius
+  }
 
   // 四角高度采样 + 车身弹簧阻尼（悬挂的参数化口径，）
   const wb2 = v.wheelbase / 2
@@ -95,37 +108,6 @@ export function advanceVehicleMotion(
     if (vy < 0) vy = 0
   }
 
-  let correctedContact = false
-  for (const o of collisionCircles) {
-    const r = o.radius
-    if (r <= 0) continue
-    const dx = x - o.x
-    const dz = z - o.z
-    const d = Math.hypot(dx, dz)
-    if (d >= r) continue
-    const nx = d > 1e-6 ? dx / d : 1
-    const nz = d > 1e-6 ? dz / d : 0
-    x = o.x + nx * r
-    z = o.z + nz * r
-    // 撞击：纵向速度按比例衰减、侧滑清零（简化但确定；切向力不入模型）
-    speed *= 0.35
-    lateral = 0
-    correctedContact = true
-  }
-
-  if (correctedContact) {
-    for (const { x: obstacleX, z: obstacleZ, radius } of collisionCircles) {
-      const distance = Math.hypot(x - obstacleX, z - obstacleZ)
-      // Projection can round by a few representable increments. This only
-      // bounds arithmetic error, not a configurable physical penetration.
-      const scale = Math.max(Math.abs(x), Math.abs(z), Math.abs(obstacleX), Math.abs(obstacleZ), radius)
-      const roundoff = scale * Number.EPSILON * 8
-      if (radius - distance > roundoff)
-        fail('E_GAME_STEP_CONTACT_CONFLICT', '/game/vehicle', 'contact correction leaves overlapping constraints')
-    }
-  }
-
-  wheelSpin += (speed * dt) / v.wheelRadius
   if (boosting) nitro = Math.max(0, nitro - dt / v.nitro.durationSec)
   else nitro = Math.min(1, nitro + dt / v.nitro.rechargeSec)
 

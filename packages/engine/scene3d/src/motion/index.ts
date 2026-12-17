@@ -1,4 +1,5 @@
 import { createDomainClock, timeOf } from '@framegantry/det'
+import { VEHICLE_SOLVER_VERSION } from './vehicle-step.ts'
 import type { RootSample } from '@framegantry/schema'
 import type { BuiltScene, NormalizedScene } from '../scene-doc.ts'
 import {
@@ -83,7 +84,7 @@ export function bindVehicleMotion(
           units: 'm',
           stepSeconds: timeOf(1, fps),
           assets: terrainVersion ? [{ id: 'terrain', digest: terrainVersion }] : [],
-          solverVersion: 'vehicle-v1'
+          solverVersion: VEHICLE_SOLVER_VERSION
         },
         control: [{ objectId, channel: 'root', mode: 'hard', ...window }],
         dependencies: [],

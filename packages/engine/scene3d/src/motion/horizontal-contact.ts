@@ -1,0 +1,165 @@
+import { fail } from '../validate.ts'
+
+export interface HorizontalObstacle {
+  x: number
+  z: number
+  radius: number
+}
+
+type HorizontalState = { x: number; z: number; vx: number; vz: number }
+
+const pointer = '/game/vehicle'
+const conflict = (why: string): never => fail('E_GAME_STEP_CONTACT_CONFLICT', pointer, why)
+
+/** Bound reconstruction roundoff at a circle boundary, not physical overlap. */
+function reconstructedBoundary(x: number, z: number, obstacle: HorizontalObstacle, distance: number): boolean {
+  const scale = Math.max(Math.abs(x), Math.abs(z), Math.abs(obstacle.x), Math.abs(obstacle.z), obstacle.radius)
+  return Math.abs(distance - obstacle.radius) <= scale * Number.EPSILON * 8
+}
+
+/** Analytic entry along a ray, in metres. Exact grazing and the right endpoint are not entries. */
+function circleEntry(
+  start: HorizontalState,
+  ux: number,
+  uz: number,
+  travel: number,
+  obstacle: HorizontalObstacle
+): { distance: number; error: number } | null {
+  const ox = obstacle.x - start.x,
+    oz = obstacle.z - start.z
+  if (![ox, oz].every(Number.isFinite))
+    return fail('E_GAME_STEP_STATE', pointer, 'obstacle separation is not representable')
+  const radius = obstacle.radius
+  // Local, scaled arithmetic avoids a length-squared overflow and the
+  // cancellation of b²-4ac for a narrow intersection far along the ray.
+  const scale = Math.max(Math.abs(ox), Math.abs(oz), radius)
+  const x = ox / scale,
+    z = oz / scale,
+    r = radius / scale
+  if (r === 0) return fail('E_GAME_STEP_STATE', pointer, 'obstacle radius is not representable in the query')
+  const along = x * ux + z * uz
+  if (along <= 0) return null
+  const across = Math.abs(x * uz - z * ux)
+  if (across >= r) return null
+  const halfChord = Math.sqrt(r - across) * Math.sqrt(r + across)
+  const fromCenter = Math.hypot(ox, oz)
+  // The two endpoints can both be outside. Use the near root, rationalized
+  // near the starting boundary; the far root can never cause an entry.
+  const gap = (fromCenter - radius) / scale
+  const distance = gap <= 0 ? 0 : gap * ((fromCenter / scale + r) / (along + halfChord)) * scale
+  if (!Number.isFinite(distance)) return fail('E_GAME_STEP_STATE', pointer, 'contact root is not representable')
+  if (distance >= travel) return null
+  return { distance, error: 8 * Number.EPSILON * scale }
+}
+
+function penetration(state: HorizontalState, obstacle: HorizontalObstacle): number | null {
+  const distance = Math.hypot(state.x - obstacle.x, state.z - obstacle.z)
+  return distance < obstacle.radius && !reconstructedBoundary(state.x, state.z, obstacle, distance) ? distance : null
+}
+
+function removeInwardVelocity(state: HorizontalState, nx: number, nz: number, contactRetention: number) {
+  const inward = state.vx * nx + state.vz * nz
+  if (inward >= 0) return
+  const tangent = (-state.vx * nz + state.vz * nx) * contactRetention
+  state.vx = -nz * tangent
+  state.vz = nx * tangent
+}
+
+/**
+ * Supported model: a swept centre against static expanded circles in XZ.
+ * Stages a whole step, never writes the prior state, never resolves an
+ * ambiguous simultaneous contact by array order.
+ */
+export function solveHorizontalContact(
+  start: Readonly<HorizontalState>,
+  dt: number,
+  obstacles: readonly HorizontalObstacle[],
+  contactRetention: number
+): HorizontalState & { affected: boolean; travelX: number; travelZ: number } {
+  const state = { ...start }
+  let affected = false
+  let remaining = dt
+  let travelX = 0,
+    travelZ = 0
+  // Distinct simultaneous overlaps have no declared arbitration in this
+  // model. A unique initial overlap can be projected once if it clears all.
+  let touching: HorizontalObstacle | undefined
+  for (const obstacle of obstacles) {
+    if (![obstacle.x, obstacle.z, obstacle.radius].every(Number.isFinite) || obstacle.radius <= 0)
+      return fail('E_GAME_STEP_STATE', pointer, 'invalid horizontal obstacle')
+    const distance = penetration(state, obstacle)
+    if (distance === null) continue
+    if (touching) conflict('simultaneous initial overlaps lack a unique correction')
+    touching = obstacle
+  }
+  if (touching) {
+    const x = state.x - touching.x,
+      z = state.z - touching.z
+    const distance = Math.hypot(x, z)
+    if (distance === 0) conflict('initial overlap has no unique outward direction')
+    const nx = x / distance,
+      nz = z / distance
+    state.x = touching.x + nx * touching.radius
+    state.z = touching.z + nz * touching.radius
+    if (obstacles.some((obstacle) => penetration(state, obstacle) !== null))
+      conflict('initial correction leaves overlapping constraints')
+    removeInwardVelocity(state, nx, nz, contactRetention)
+    affected = true
+  }
+
+  // One contact per obstacle is the supported complexity of this arcade
+  // step. Continuous cycles/more complex constraint sets fail as a unit.
+  for (let accepted = 0; remaining > 0; accepted++) {
+    const speed = Math.hypot(state.vx, state.vz),
+      travel = speed * remaining
+    if (!Number.isFinite(travel)) return fail('E_GAME_STEP_STATE', pointer, 'horizontal travel is not representable')
+    if (travel === 0) break
+    const ux = state.vx / speed,
+      uz = state.vz / speed
+    let first: { obstacle: HorizontalObstacle; distance: number; error: number } | undefined
+    const candidates = []
+    for (const obstacle of obstacles) {
+      // This straight segment starts on the last circle with no inward
+      // component; it cannot enter it before another accepted contact.
+      if (obstacle === touching) continue
+      const entry = circleEntry(state, ux, uz, travel, obstacle)
+      if (!entry) continue
+      const candidate = { obstacle, ...entry }
+      candidates.push(candidate)
+      if (!first || candidate.distance < first.distance) first = candidate
+    }
+    if (!first) {
+      state.x += state.vx * remaining
+      state.z += state.vz * remaining
+      travelX += state.vx * remaining
+      travelZ += state.vz * remaining
+      break
+    }
+    const { obstacle, distance, error } = first
+    if (candidates.some((other) => other !== first && other.distance - distance <= error + other.error))
+      conflict('simultaneous contacts lack a declared resolution')
+    if (accepted >= obstacles.length) conflict('contact sequence does not converge within the supported model')
+    state.x += ux * distance
+    state.z += uz * distance
+    travelX += ux * distance
+    travelZ += uz * distance
+    const dx = state.x - obstacle.x,
+      dz = state.z - obstacle.z
+    const d = Math.hypot(dx, dz)
+    if (d === 0 || !reconstructedBoundary(state.x, state.z, obstacle, d))
+      return fail('E_GAME_STEP_STATE', pointer, 'contact position cannot reconstruct the circle boundary')
+    const nx = dx / d,
+      nz = dz / d
+    state.x = obstacle.x + nx * obstacle.radius
+    state.z = obstacle.z + nz * obstacle.radius
+    if (!(state.vx * nx + state.vz * nz < 0))
+      return fail('E_GAME_STEP_STATE', pointer, 'entry has no representable inward velocity')
+    removeInwardVelocity(state, nx, nz, contactRetention)
+    remaining -= distance / speed
+    touching = obstacle
+    affected = true
+  }
+  if (affected && obstacles.some((obstacle) => penetration(state, obstacle) !== null))
+    conflict('resolved step ends inside an obstacle')
+  return { ...state, affected, travelX, travelZ }
+}
