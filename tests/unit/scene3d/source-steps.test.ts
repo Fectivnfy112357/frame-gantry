@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { prepareSourceSteps } from '../../../packages/engine/scene3d/src/motion/source-steps.ts'
+import { prepareSourceSteps } from '@framegantry/det'
 
 function makeSource(lockAt: number) {
   const h = 0.01

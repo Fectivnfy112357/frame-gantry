@@ -2,6 +2,7 @@ import { createDomainClock, timeOf } from '@framegantry/det'
 import { VEHICLE_SOLVER_VERSION } from './vehicle-step.ts'
 import type { VehicleSourceClock } from './vehicle-clock.ts'
 import type { RootSample } from '@framegantry/schema'
+import type { PerformanceSeedScope } from '../performers.ts'
 import type { BuiltScene, NormalizedScene } from '../scene-doc.ts'
 import {
   bakeGame,
@@ -39,8 +40,10 @@ interface VehicleCapturePreparation {
 /** Private host hook; component inputs cannot select or publish a checkpoint. */
 export function bindVehicleMotion(
   T: any,
-  captureFor?: (instancePath: string, objectId: string) => VehicleCapturePreparation | undefined
+  captureFor?: (instancePath: string, objectId: string) => VehicleCapturePreparation | undefined,
+  authoredWorld?: Pick<PerformanceSeedScope, 'worldKey' | 'bindings'>
 ) {
+  const authoredOwners = new Map(authoredWorld?.bindings?.map(({ instancePath, ownerKey }) => [instancePath, ownerKey]))
   return function (o: any, built: BuiltScene, consume: (frame: VehicleFrame) => void) {
     const spec = built.gameSpec
     if (!spec) throw new Error('E_DOMAIN_MOTION_GAME: scene requires game')
@@ -57,6 +60,9 @@ export function bindVehicleMotion(
       }))
       .sort((a, b) => (a.id < b.id ? -1 : a.id === b.id ? 0 : 1))
     const owner = { instancePath: o.instancePath as string, objectId }
+    const ownerKey = authoredOwners.get(owner.instancePath)
+    const worldSourceKey =
+      authoredWorld?.worldKey && ownerKey ? ([authoredWorld.worldKey, ownerKey, objectId] as const) : undefined
     const capture = captureFor?.(owner.instancePath, owner.objectId)
     if (
       capture?.checkpoint &&
@@ -81,7 +87,12 @@ export function bindVehicleMotion(
       {
         identity: { instancePath: o.instancePath, objectId, resultName: 'vehicle' },
         inputVersion: JSON.stringify(
-          [spec, entities, validFrames, ...(capture ? [capture.checkpoint ?? null, capture.sourceClock ?? null] : [])],
+          [
+            spec,
+            entities,
+            validFrames,
+            ...(capture ? [worldSourceKey ?? null, capture.checkpoint ?? null, capture.sourceClock ?? null] : [])
+          ],
           (_field, value: unknown) => (Object.is(value, -0) ? { negativeZero: true } : value)
         ),
         cache: {
@@ -116,6 +127,7 @@ export function bindVehicleMotion(
                   from,
                   to,
                   recoverPrefix: true,
+                  ...(worldSourceKey ? { worldSourceKey } : {}),
                   ...(terrainVersion ? { terrainVersion } : {}),
                   ...(capture.checkpoint ? { checkpoint: capture.checkpoint.state } : {})
                 })

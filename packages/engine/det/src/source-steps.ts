@@ -1,7 +1,7 @@
 type Step<S> = Readonly<{
   end: S
-  atStart(): S
-  at(offset: number): S
+  atStart?(): S
+  at?(offset: number): S
 }>
 
 /**
@@ -12,11 +12,15 @@ type Step<S> = Readonly<{
 export function prepareSourceSteps<S, P extends Step<S>>(input: {
   startTick: number
   state: S
-  dt: number
+  dt?: number
   propose(state: Readonly<S>, tick: number): P
   record(proposed: P, tick: number): void
 }) {
-  if (!Number.isSafeInteger(input.startTick) || input.startTick < 0 || !Number.isFinite(input.dt) || input.dt <= 0)
+  if (
+    !Number.isSafeInteger(input.startTick) ||
+    input.startTick < 0 ||
+    (input.dt !== undefined && (!Number.isFinite(input.dt) || input.dt <= 0))
+  )
     throw new Error('E_SOURCE_STEP: unrepresentable start')
   let tick = input.startTick
   let state = input.state
@@ -37,12 +41,13 @@ export function prepareSourceSteps<S, P extends Step<S>>(input: {
       while (tick < target) {
         const next = prepare()
         try {
+          const stateAtEnd = next.end
           input.record(next, tick)
+          state = stateAtEnd
         } catch (error) {
           proposal = undefined
           throw error
         }
-        state = next.end
         tick++
         proposal = undefined
       }
@@ -51,10 +56,13 @@ export function prepareSourceSteps<S, P extends Step<S>>(input: {
       return state
     },
     prospective(offset: number): S {
+      if (input.dt === undefined) throw new Error('E_SOURCE_STEP: discrete source has no continuous window')
       if (!Number.isFinite(offset) || offset < 0 || offset >= input.dt)
         throw new Error('E_SOURCE_STEP: offset outside half-open interval')
       const next = prepare()
       try {
+        if (typeof next.atStart !== 'function' || typeof next.at !== 'function')
+          throw new Error('E_SOURCE_STEP: proposal has no continuous evaluator')
         return offset === 0 ? next.atStart() : next.at(offset)
       } catch (error) {
         proposal = undefined

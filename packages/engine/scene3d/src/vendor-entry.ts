@@ -121,7 +121,9 @@ export function install(
       heightAt: sceneApi.heightAt,
       validateGame: validateGameSpec,
       ...Object.fromEntries(Object.entries(domains).map(([name, members]) => [name, bindDomain(members, THREE)])),
-      ...(options.vehicleCapture ? { motion: { vehicle: bindVehicleMotion(THREE, options.vehicleCapture) } } : {}),
+      ...(options.vehicleCapture
+        ? { motion: { vehicle: bindVehicleMotion(THREE, options.vehicleCapture, performanceSeed) } }
+        : {}),
       modelApi
     }
     const stage = { ...kit, ...createArchitecture(THREE, kit), ...createPerformers(THREE, kit, performanceSeed) }

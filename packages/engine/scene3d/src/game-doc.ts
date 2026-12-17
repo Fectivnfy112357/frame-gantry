@@ -1,4 +1,4 @@
-import { createDomainClock, timeOf, type DomainClock } from '@framegantry/det'
+import { createDomainClock, prepareSourceSteps, timeOf, type DomainClock } from '@framegantry/det'
 import type { PlayDoc } from '@framegantry/schema'
 import type { Vec3 } from './model-doc.ts'
 import { fail, int, isObject, num, onlyKeys, vec } from './validate.ts'
@@ -12,7 +12,6 @@ import {
 } from './motion/vehicle-step.ts'
 import { commitVehicleFrame } from './motion/vehicle-frame-table.ts'
 import { prepareHorizontalRegions } from './motion/horizontal-regions.ts'
-import { prepareSourceSteps } from './motion/source-steps.ts'
 import { vehicleChaseView } from './motion/vehicle-view-history.ts'
 
 /**
@@ -357,6 +356,7 @@ interface VehicleWindow {
   from: number
   to: number
   terrainVersion?: string
+  worldSourceKey?: readonly [worldKey: string, ownerKey: string, objectKey: string]
   checkpoint?: VehicleWindowCheckpoint
   /** Host may replay from an earlier compatible checkpoint or from the initial state. */
   recoverPrefix?: boolean
@@ -650,6 +650,11 @@ function prepareGame(
   if (window) {
     if (!Number.isSafeInteger(from) || !Number.isSafeInteger(to) || from < 0 || to <= from || to > durationFrames)
       fail('E_GAME_WINDOW', '/game/window', 'expected an in-range, nonempty integer [from,to) window')
+    if (
+      window.worldSourceKey &&
+      (window.worldSourceKey.length !== 3 || !window.worldSourceKey.every((key) => key.trim()))
+    )
+      fail('E_GAME_WINDOW_SOURCE', '/game/window', 'explicit world checkpoint owner is not representable')
     if (opts.heightAt && !window.terrainVersion)
       fail('E_GAME_WINDOW_SOURCE', '/game/window', 'height samples require a versioned terrain')
     // Only values actually read before the next committed step are relevant.
@@ -657,7 +662,8 @@ function prepareGame(
     // cut mode and look target never enter the world/checkpoint source key.
     const { wheelNodes: _wheelNodes, ...dynamics } = v
     source = checkpointIdentity([
-      'vehicle-window-v5',
+      'vehicle-window-v6',
+      window.worldSourceKey ?? null,
       VEHICLE_SOLVER_VERSION,
       fps,
       clock.instanceStartFrame,

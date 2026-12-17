@@ -1042,7 +1042,11 @@ test('宿主 L2 车辆只读捕获窗口，并在绝对帧使用真实局部源�
   } as unknown as BuiltScene
   type Receipt = { checkpoint: VehicleCaptureCheckpoint; steps: number }
   type Sample = Parameters<Parameters<ReturnType<typeof bindVehicleMotion>>[2]>[0]
-  const make = (range?: { from: number; to: number; checkpoint?: VehicleCaptureCheckpoint }, name = 'race') => {
+  const make = (
+    range?: { from: number; to: number; checkpoint?: VehicleCaptureCheckpoint },
+    name = 'race',
+    ownerKey = 'installed-author-vehicle'
+  ) => {
     const mount = createDomainMount([])
     const receipts: Receipt[] = []
     let seen: Sample | null = null
@@ -1054,7 +1058,8 @@ test('宿主 L2 车辆只读捕获窗口，并在绝对帧使用真实局部源�
             assert.equal(objectId, 'kart')
             return { ...range, stage: (checkpoint, steps) => receipts.push({ checkpoint, steps }) }
           }
-        : undefined
+        : undefined,
+      { worldKey: 'declared-world', bindings: [{ instancePath: name, ownerKey }] }
     )(
       {
         instancePath: name,
@@ -1109,8 +1114,11 @@ test('宿主 L2 车辆只读捕获窗口，并在绝对帧使用真实局部源�
       checkpoint: { ...checkpoint, state: { ...checkpoint.state, inputPrefix: 'another input history' } }
     })
     const cold = make({ from: 11, to: 17 })
-    candidates.push(replayed, stale, cold)
-    for (const candidate of [replayed, stale, cold]) {
+    // Even at the identical local address with the identical inputs, a
+    // different declared object cannot adopt the other entity's work.
+    const reassigned = make({ from: 11, to: 17, checkpoint }, 'race', 'other-author-vehicle')
+    candidates.push(replayed, stale, cold, reassigned)
+    for (const candidate of [replayed, stale, cold, reassigned]) {
       await candidate.mount.prepare()
       assert.equal(candidate.draw(10), null)
       assert.equal(candidate.draw(17), null)
@@ -1121,6 +1129,8 @@ test('宿主 L2 车辆只读捕获窗口，并在绝对帧使用真实局部源�
     assert.equal(replayed.receipts[0]!.steps, 10)
     assert.equal(stale.receipts[0]!.steps, 16)
     assert.equal(cold.receipts[0]!.steps, 16)
+    assert.equal(reassigned.receipts[0]!.steps, 16)
+    assert.notEqual(reassigned.receipts[0]!.checkpoint.state.source, replayed.receipts[0]!.checkpoint.state.source)
     assert.deepEqual(stale.receipts[0]!.checkpoint, replayed.receipts[0]!.checkpoint)
   } finally {
     await Promise.all(candidates.map((candidate) => candidate.mount.dispose()))
