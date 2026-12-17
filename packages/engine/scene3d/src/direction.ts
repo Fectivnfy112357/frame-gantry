@@ -196,6 +196,7 @@ export function createDirection(
           }
         })
       }
+      const ownerKey = performanceSeed?.bindings?.find((binding) => binding.instancePath === o.instancePath)?.ownerKey
       o.domain.add(
         {
           identity: { instancePath: o.instancePath, objectId: 'cast', resultName: 'contacts' },
@@ -203,11 +204,14 @@ export function createDirection(
             castSpec,
             surface,
             seed,
-            performanceSeed: performanceSeed && {
-              worldKey: performanceSeed.worldKey,
-              worldSeed: performanceSeed.worldSeed,
-              ownerKey: performanceSeed.bindings?.find((binding) => binding.instancePath === o.instancePath)?.ownerKey
-            },
+            performanceSeed:
+              performanceSeed && ownerKey !== undefined
+                ? {
+                    worldKey: performanceSeed.worldKey,
+                    worldSeed: performanceSeed.worldSeed,
+                    ownerKey
+                  }
+                : undefined,
             fps,
             durationFrames,
             level: s.water?.level ?? 0,

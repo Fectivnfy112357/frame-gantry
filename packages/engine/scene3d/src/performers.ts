@@ -337,14 +337,14 @@ export function createPerformers(
     // An explicit assembly entity separates otherwise identical local names.
     // A local name alone can isolate random draws but does not prove identity.
     const appearance = (label: string, a?: Athlete): Appearance => {
-      // Only explicitly named athletes use the composition's motion seed.
-      // Anonymous decorative extras retain their instance-local random stream.
+      // World continuity requires both a declared assembly owner and a
+      // named athlete. A local name alone cannot enroll an unrelated cast.
       const physical = (purpose: string) =>
-        world && a
+        world && a && ownerKey !== undefined
           ? worldObjectStream({
               worldKey: world.worldKey,
               worldSeed: world.worldSeed,
-              objectKey: ownerKey === undefined ? a.id : JSON.stringify([ownerKey, a.id]),
+              objectKey: JSON.stringify([ownerKey, a.id]),
               purpose
             })
           : undefined

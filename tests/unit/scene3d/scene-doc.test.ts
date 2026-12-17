@@ -366,6 +366,25 @@ test('UT-SCENE-06 物理形状在文档里声明并原样带出（不从网格�
   assert.ok(Math.abs(e.bounds.size[0] - 1) < 1e-6, 'box model bounds are 1m on x')
 })
 
+test('follow camera uses the current world pose and cannot follow a retired object generation', () => {
+  const built = sceneApi.build(sceneDoc({ camera: { type: 'follow', target: 'rock-a', distance: 4, height: 2 } }), {
+    models: { rock: ROCK }
+  })
+  const entity = built.entities[0]!
+  const stage = new THREE_CORE.Group()
+  stage.position.set(10, 20, 30)
+  built.root.scale.set(2, 2, 2)
+  stage.add(built.root)
+
+  assert.deepEqual(built.camera.poseAt(15.5), { position: [14, 23, 32], lookAt: [14, 21, 28] })
+  entity.object.position.set(1, 3, 2)
+  assert.deepEqual(built.camera.poseAt(3), { position: [12, 28, 38], lookAt: [12, 26, 34] })
+
+  built.root.remove(entity.object)
+  built.root.add(entity.object)
+  assert.throws(() => built.camera.poseAt(3), /E_SCENE_BINDING_STALE: camera\/target\/rock-a/)
+})
+
 test('UT-SCENE-07 结构化校验：未知字段、范围、引用完整性、尺度匹配、时间线为正都明确拒绝', () => {
   const cases: Array<{ name: string; doc: Record<string, unknown>; code: string }> = [
     { name: 'unknown top field', doc: { ...sceneDoc(), heightmap: 1 }, code: 'E_SCENE_UNKNOWN_FIELD' },
@@ -926,6 +945,26 @@ test('地形块共享源顶点法线，卸载只释放块几何，重新载入�
   )
   assert.deepEqual(border(restored), border(retained))
   assert.deepEqual(support(), before)
+})
+
+test('正式地形表面查询刷新同一场景变换，不能读取已卸载或复活的旧地表', () => {
+  const built = sceneApi.build(sceneDoc(), { models: { rock: ROCK } })
+  const terrain = built.terrain!
+  const query = (x: number) => terrain.raySurface([x, 18, -0.7], [0, -1, 0], 20)
+  const before = query(0.2)[0]!
+  const blocks = terrain.splitForDisplay(8)
+  built.root.position.set(20, 4, 0)
+  const after = query(20.2)[0]!
+  assert.equal(after.faceId, before.faceId)
+  assert.ok(Math.abs(after.worldPoint[1] - before.worldPoint[1] - 4) < 1e-12)
+  assert.deepEqual(query(0.2), [])
+  assert.equal(terrain.closestSurface(after.worldPoint, 1)?.faceId, after.faceId)
+
+  built.root.remove(terrain.mesh)
+  built.root.add(terrain.mesh)
+  assert.throws(() => query(20.2), /E_SCENE_BINDING_STALE: terrain/)
+  assert.throws(() => terrain.closestSurface(after.worldPoint, 1), /E_SCENE_BINDING_STALE: terrain/)
+  assert.throws(() => blocks.updateDetail({ x: 20, y: 3, z: 2 }, 30), /E_SCENE_BINDING_STALE: terrain/)
 })
 
 test('近远地形块跨接缝使用同一组边与属性，切远再回近不改物理地表', () => {

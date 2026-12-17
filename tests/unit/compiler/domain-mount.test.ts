@@ -934,3 +934,60 @@ test('挂载依赖倒序登记时，上游资源先交给生产消费者；仅�
     await mount.dispose()
   }
 })
+
+test('宿主只在依赖结果采样成功后按同一顺序发布，并拒绝重入改变此帧', async () => {
+  const mount = createDomainMount([])
+  const source = { ...identity, resultName: 'motion' }
+  const view = { ...identity, resultName: 'view' }
+  const claims: string[] = []
+  let refuseView = true
+  const base = {
+    cache: context,
+    inputVersion: 'v1',
+    control: [],
+    window: { fromSeconds: 0, toSeconds: 2 }
+  }
+  const first: ResolvedDomainNode & { execution: Extract<ResolvedDomainNode['execution'], { level: 'L1' }> } = {
+    ...base,
+    identity: source,
+    dependencies: [],
+    execution: {
+      level: 'L1',
+      maxError: 0,
+      error: { bound: 0, unit: 'm', reference: 'motion', metric: 'position', ...base.window },
+      query: (seconds) => seconds * 2
+    }
+  }
+  const second: ResolvedDomainNode = {
+    ...first,
+    identity: view,
+    dependencies: [source],
+    execution: {
+      ...first.execution,
+      query: (seconds, [motion]) => {
+        if (refuseView) throw new Error('cannot sample unrelated generation')
+        return Number(motion) + seconds
+      }
+    }
+  }
+  mount.add(second, (value) => {
+    assert.deepEqual(claims, ['motion:1'])
+    claims.push('view:' + value)
+  })
+  mount.add(first, (value) => {
+    assert.throws(() => mount.sample(1.5), /E_DOMAIN_SAMPLE: reentrant/)
+    assert.throws(() => mount.revise([first]), /E_DOMAIN_MOUNT: cannot revise now/)
+    claims.push('motion:' + value)
+  })
+  try {
+    await mount.prepare()
+    assert.throws(() => mount.sample(0.5), /E_DOMAIN_SAMPLE/)
+    assert.deepEqual(claims, [], 'partial query batch must not update views')
+    refuseView = false
+    mount.sample(0.5)
+    assert.deepEqual(claims, ['motion:1', 'view:1.5'])
+    await mount.revise([first])
+  } finally {
+    await mount.dispose()
+  }
+})

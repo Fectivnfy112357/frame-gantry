@@ -1,5 +1,6 @@
 import type { closestSurface, raySurface } from './geometry/intersections.ts'
 import { bindSurfaceQueries } from './geometry/surface-selection.ts'
+import { bindSceneObjectLifetime } from './bindings.ts'
 import { createTerrainBlocks } from './environment/terrain-blocks.ts'
 import { WATER_WAVE_LIFE_SECONDS, firstLiveWaterWave } from './environment/wave-window.ts'
 import { centeredWaterFootprint } from './environment/water-footprint.ts'
@@ -711,7 +712,7 @@ export function createSceneDoc(opts: SceneBuildOptions): {
   const THREE = opts.THREE
   if (!THREE) throw new Error('createSceneDoc requires THREE (vendor single bundle)')
 
-  function buildTerrain(t: TerrainSpec): NonNullable<BuiltScene['terrain']> {
+  function buildTerrain(t: TerrainSpec, owner: any): NonNullable<BuiltScene['terrain']> {
     const field = heightFieldOf(t)
     const n = t.segments
     // 顶点网格手写、不做几何旋转：PlaneGeometry + rotateX 会用 cos(-π/2)=6.12e-17
@@ -789,24 +790,43 @@ export function createSceneDoc(opts: SceneBuildOptions): {
     const mesh = new THREE.Mesh(geo, material)
     mesh.name = 'terrain'
     mesh.receiveShadow = true
+    owner.add(mesh)
+    const readSurface = bindSceneObjectLifetime(mesh, owner, 'terrain')
     const queries = bindSurfaceQueries(THREE, [{ surfaceId: 'terrain', mesh }])
+    const sync = () => readSurface().updateWorldMatrix(true, false)
     let split = false
     return {
       ...field,
       mesh,
-      raySurface: (origin, direction, maxDistance) => queries.ray({ origin, direction, maxDistance }),
-      closestSurface: queries.nearest,
+      raySurface(origin, direction, maxDistance) {
+        sync()
+        return queries.ray({ origin, direction, maxDistance })
+      },
+      closestSurface(point, maxDistance) {
+        sync()
+        return queries.nearest(point, maxDistance)
+      },
       splitForDisplay(blockCells) {
-        if (split || !mesh.parent)
-          throw new SceneDocError('E_SCENE_TERRAIN_BLOCK', '/terrain', 'terrain must be attached and unsplit')
+        if (split) throw new SceneDocError('E_SCENE_TERRAIN_BLOCK', '/terrain', 'terrain is already split')
+        readSurface()
         const blocks = createTerrainBlocks(THREE, mesh, n, blockCells)
         blocks.setVisible(blocks.ids)
-        mesh.parent.add(blocks.root)
+        owner.add(blocks.root)
         // Leave the original geometry owned by the scene for physical reads
         // and normal teardown; only the tile copies participate in drawing.
         mesh.visible = false
         split = true
-        return blocks
+        return {
+          ...blocks,
+          setVisible(ids) {
+            readSurface()
+            blocks.setVisible(ids)
+          },
+          updateDetail(...args) {
+            readSurface()
+            return blocks.updateDetail(...args)
+          }
+        }
       }
     }
   }
@@ -1122,7 +1142,7 @@ export function createSceneDoc(opts: SceneBuildOptions): {
     }
   }
 
-  function buildCameraRig(spec: CameraSpec, entities: BuiltEntity[], durationFrames: number): CameraRig {
+  function buildCameraRig(spec: CameraSpec, entities: BuiltEntity[], owner: any, durationFrames: number): CameraRig {
     const fov = spec.fov ?? tokenNumber(opts, 'camera.fov', '/camera/fov')
     if (spec.type === 'fixed') {
       return { spec, fov, poseAt: () => ({ position: [...spec.position] as Vec3, lookAt: [...spec.lookAt] as Vec3 }) }
@@ -1146,12 +1166,15 @@ export function createSceneDoc(opts: SceneBuildOptions): {
     }
     if (spec.type === 'follow') {
       const target = entities.find((e) => e.id === spec.target)
+      if (!target) fail('E_SCENE_REF_MISSING', '/camera/target', 'unknown entity ' + spec.target)
+      const world = new THREE.Vector3()
+      const readTarget = bindSceneObjectLifetime(target.object, owner, 'camera/target/' + spec.target)
       return {
         spec,
         fov,
         poseAt() {
-          // 解析式：由目标位姿直接算，不做跨帧阻尼积分（「禁止」行）
-          const p = target ? target.object.position : { x: 0, y: 0, z: 0 }
+          // 只读本次已经应用的目标位姿，不从上一帧积分或绑定到同名的新对象。
+          const p = readTarget().getWorldPosition(world)
           const az = ((spec.azimuth ?? 0) * Math.PI) / 180
           const damping = spec.damping ?? 0
           const d = spec.distance * (1 - damping * 0.25)
@@ -1196,8 +1219,7 @@ export function createSceneDoc(opts: SceneBuildOptions): {
     const root = new THREE.Group()
     root.name = '__scene'
 
-    const terrain = doc.terrain ? buildTerrain(doc.terrain) : null
-    if (terrain) root.add(terrain.mesh)
+    const terrain = doc.terrain ? buildTerrain(doc.terrain, root) : null
 
     const sky = buildSky(doc.sky, 55)
     root.add(sky.mesh)
@@ -1248,7 +1270,7 @@ export function createSceneDoc(opts: SceneBuildOptions): {
       entities.push({ id: e.id, model: e.model, object, physics: e.physics, group: e.group, tags: e.tags, bounds })
     }
 
-    const camera = buildCameraRig(doc.camera, entities, durationFrames)
+    const camera = buildCameraRig(doc.camera, entities, root, durationFrames)
 
     const digestParts: string[] = []
     digestParts.push(geometryDigest(root as DigestableObject))

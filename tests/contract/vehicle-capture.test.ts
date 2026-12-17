@@ -85,3 +85,19 @@ test('宿主收据同时发布末态与已提交事件，并拒绝重放前缀�
   vehicle.stage(next, 25, [first, last])
   assert.deepEqual(job.receipts(), [{ checkpoint: next, steps: 25, contacts: [first, last] }])
 })
+
+test('重叠车辆分别烘焙各自局部源窗；最后一个未准备前不返回部分收据', () => {
+  const second = { p: 'second-race', cid: 'shot.game-race', s: 59, e: 70 }
+  const job = prepareVehicleCapture(json([]), 160, [second, ...instances], 24)
+  const race = job.forVehicle('race', 'kart')!
+  const other = job.forVehicle(second.p, 'kart')!
+  assert.deepEqual([race.from, race.to, other.from, other.to], [13, 38, 0, 11])
+  race.stage({ owner, state: { nextFrame: 38 } }, 37)
+  assert.throws(() => job.receipts(), /not all selected vehicle windows/)
+  other.stage({ owner: { instancePath: second.p, objectId: 'kart' }, state: { nextFrame: 11 } }, 10)
+  assert.deepEqual(
+    job.receipts().map((item) => item.checkpoint.owner.instancePath),
+    [second.p, 'race']
+  )
+  assert.throws(() => prepareVehicleCapture(json([]), 160, [second, second], 24), /duplicate vehicle owner/)
+})

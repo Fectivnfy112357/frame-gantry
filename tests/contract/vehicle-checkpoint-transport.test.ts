@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path'
 import { encodeCheckpointJson } from '../../packages/engine/authoring/src/levels.ts'
 import { sha256Hex, type BuildArtifact } from '@framegantry/schema'
 import { appendSourceEvents, EMPTY_SOURCE_EVENTS } from '@framegantry/det'
-import { vehicleCapturePage, vehicleReceiptIn } from '../../packages/engine/runtime/src/vehicle-checkpoint.ts'
+import { vehicleCapturePage, vehicleReceiptsIn } from '../../packages/engine/runtime/src/vehicle-checkpoint.ts'
 
 const nonce = '0123456789abcdef0123456789abcdef'
 const checkpoint = {
@@ -24,6 +24,22 @@ const record = {
   from: 7,
   to: 16,
   receipts: [{ checkpoint, steps: 9, contacts: [] }]
+}
+function vehicleReceiptIn(
+  log: string,
+  nonceValue: string,
+  from: number,
+  to: number,
+  instancePath: string,
+  opts?: Parameters<typeof vehicleReceiptsIn>[4] & {
+    instance?: { startFrame: number; endFrame: number }
+    previous?: Parameters<typeof vehicleReceiptsIn>[5][number]['previous']
+  }
+) {
+  const { outputFps = 24, sourceClock, instance = { startFrame: 0, endFrame: 100 }, previous } = opts ?? {}
+  return vehicleReceiptsIn(log, nonceValue, from, to, { outputFps, sourceClock }, [
+    { instancePath, ...instance, previous }
+  ])?.[0]
 }
 function logOf(record: unknown): string {
   const bytes = Buffer.from(encodeCheckpointJson(record))
@@ -92,10 +108,12 @@ test('派生捕获页仅填入已校验模板的数据槽，并且清理时不�
     writeFileSync(entry, html)
     const artifact = { entry, hostHtmlDigest: sha256Hex(html) } as BuildArtifact
     const special = '<' + '/script>'
-    const job = vehicleCapturePage(artifact, 16, 20, {
-      ...checkpoint,
-      state: { ...checkpoint.state, inputPrefix: special }
-    })
+    const job = vehicleCapturePage(artifact, 16, 20, [
+      {
+        ...checkpoint,
+        state: { ...checkpoint.state, inputPrefix: special }
+      }
+    ])
     assert.ok(job)
     assert.equal(dirname(job.page), dir)
     assert.notEqual(job.page, entry)
@@ -190,4 +208,29 @@ test('绝对捕获窗内的非零实例起点按局部帧检查源步，不能�
     undefined
   )
   assert.equal(vehicleReceiptIn(receipt, nonce, from, to, 'race', { outputFps: 24 }), undefined)
+})
+
+test('重叠车辆实例按各自源窗验收；缺席、重复、调换或篡改任何一份都不发布批次', () => {
+  const first = { ...checkpoint, state: { ...checkpoint.state, nextFrame: 16 } }
+  const second = {
+    ...checkpoint,
+    owner: { instancePath: 'race-2', objectId: 'kart' },
+    state: { ...checkpoint.state, nextFrame: 7, source: 'second-source' }
+  }
+  const owners = [
+    { instancePath: 'race', startFrame: 0, endFrame: 40 },
+    { instancePath: 'race-2', startFrame: 9, endFrame: 25 }
+  ]
+  const a = { checkpoint: first, steps: 15, contacts: [] }
+  const b = { checkpoint: second, steps: 6, contacts: [] }
+  const decode = (rows: unknown[]) =>
+    vehicleReceiptsIn(logOf({ ...record, receipts: rows }), nonce, 7, 16, { outputFps: 24 }, owners)
+  assert.deepEqual(decode([b, a]), [
+    { checkpoint: first, contacts: [] },
+    { checkpoint: second, contacts: [] }
+  ])
+  assert.equal(decode([b]), undefined)
+  assert.equal(decode([a, a]), undefined)
+  assert.equal(decode([a, { ...b, steps: 7 }]), undefined)
+  assert.equal(decode([a, { ...b, checkpoint: { ...second, state: first.state } }]), undefined)
 })

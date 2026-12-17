@@ -19,6 +19,15 @@ const { artifact, plan } = await compileAssembly(
         path: 'race',
         startFrame: 8,
         durationFrames: 112,
+        rect: { x: 0, y: 0, w: width / 2, h: height },
+        stage: 'three',
+        component: { id: 'shot.game-race', version: '1.0.0' }
+      },
+      {
+        path: 'second-race',
+        startFrame: 14,
+        durationFrames: 106,
+        rect: { x: width / 2, y: 0, w: width / 2, h: height },
         stage: 'three',
         component: { id: 'shot.game-race', version: '1.0.0' }
       }
@@ -82,12 +91,15 @@ const facts = captured.segments.map((s) => {
     const ordered = [...parts.values()].sort((a, b) => a.index - b.index)
     assert.equal(ordered.length, ordered[0].count)
     const r = JSON.parse(Buffer.concat(ordered.map((part) => Buffer.from(part.data, 'base64'))).toString('utf8'))
-    receipts.push({
-      from: r.from,
-      to: r.to,
-      steps: r.receipts[0].steps,
-      localEnd: r.receipts[0].checkpoint.state.nextFrame
-    })
+    for (const { checkpoint, steps } of r.receipts) {
+      receipts.push({
+        path: checkpoint.owner.instancePath,
+        from: r.from,
+        to: r.to,
+        steps,
+        localEnd: checkpoint.state.nextFrame
+      })
+    }
   }
   return { id: s.index, reused: !!s.reused, job: !!meta.vehicleCaptureNonce, receipts }
 })
@@ -109,10 +121,16 @@ else {
     ]
   )
   assert.deepEqual(
-    facts.map((f) => f.receipts[0]),
+    facts.map((f) => f.receipts),
     [
-      { from: 0, to: 22, steps: 13, localEnd: 14 },
-      { from: 22, to: 33, steps: 11, localEnd: 25 }
+      [
+        { path: 'race', from: 0, to: 22, steps: 13, localEnd: 14 },
+        { path: 'second-race', from: 0, to: 22, steps: 7, localEnd: 8 }
+      ],
+      [
+        { path: 'race', from: 22, to: 33, steps: 11, localEnd: 25 },
+        { path: 'second-race', from: 22, to: 33, steps: 11, localEnd: 19 }
+      ]
     ]
   )
   assert.deepEqual(hashes, JSON.parse(readFileSync(join(root, 'baseline.json'), 'utf8')).hashes)

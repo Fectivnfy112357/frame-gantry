@@ -67,13 +67,15 @@ export function prepareVehicleCapture(
   if (profile && grid!.ceil(1) > profile.maxStepsPerOutputFrame) fail('private source clock exceeds step budget')
   const { from, to } = request
   const selected = instances.filter(({ cid, s, e }) => cid === 'shot.game-race' && s < to && e > from)
+  const byOwner = new Map(selected.map((instance) => [instance.p, instance]))
   if (!selected.length) fail('no active vehicle instance')
+  if (byOwner.size !== selected.length) fail('duplicate vehicle owner')
   const checkpoints = new Map<string, VehicleCaptureState>()
   for (const cp of request.checkpoints) {
     if (!cp?.owner || typeof cp.owner.instancePath !== 'string' || typeof cp.owner.objectId !== 'string' || !cp.state)
       fail('invalid checkpoint envelope')
     const path = cp.owner.instancePath
-    if (checkpoints.has(path) || !selected.some(({ p }) => p === path)) fail('unexpected checkpoint owner')
+    if (checkpoints.has(path) || !byOwner.has(path)) fail('unexpected checkpoint owner')
     checkpoints.set(path, cp)
   }
   for (const instance of selected) {
@@ -95,7 +97,7 @@ export function prepareVehicleCapture(
     from,
     to,
     forVehicle(instancePath: string, objectId: string) {
-      const instance = selected.find(({ p }) => p === instancePath)
+      const instance = byOwner.get(instancePath)
       if (!instance) return undefined
       if (used.has(instancePath)) fail('duplicate vehicle preparation')
       used.add(instancePath)

@@ -14,6 +14,7 @@ export function createDomainMount(solveRequirements: SolverInterpretation['solve
   let disposed = false
   let started = false
   let preparing = false
+  let sampling = false
   const delivered = new Map<string, string>()
   let prepared: Awaited<ReturnType<typeof prepareDeclaredSolvers>> | undefined
   const key = (identity: ResolvedDomainNode['identity']) =>
@@ -79,12 +80,13 @@ export function createDomainMount(solveRequirements: SolverInterpretation['solve
       for (const [i, { consume }] of changed.entries()) deliver(consume, values[i])
       await scheduler.releaseRetired()
       assertLive()
-      const positions = new Map(next.identities.map((id, i) => [key(id), i]))
+      const itemsByKey = new Map(items.map((item) => [key(item.node.identity), item]))
       dynamic.length = 0
-      for (const item of items) {
-        if (item.node.execution.level !== 'L0')
-          dynamic.push({ ...item, index: positions.get(key(item.node.identity))! })
-        else delivered.set(key(item.node.identity), next.versionOf(item.node.identity)!)
+      for (const [index, identity] of next.identities.entries()) {
+        const id = key(identity)
+        const item = itemsByKey.get(id)!
+        if (item.node.execution.level === 'L0') delivered.set(id, next.versionOf(identity)!)
+        else dynamic.push({ ...item, index })
       }
       consumers = items
       prepared = next
@@ -101,7 +103,7 @@ export function createDomainMount(solveRequirements: SolverInterpretation['solve
   }
   /** 由宿主切换已登记结果的输入快照。引用拓扑或实例窗口变化走重新装配。 */
   function revise(replacements: readonly ResolvedDomainNode[]) {
-    if (!started || preparing || disposed) throw new Error('E_DOMAIN_MOUNT: cannot revise now')
+    if (!started || preparing || sampling || disposed) throw new Error('E_DOMAIN_MOUNT: cannot revise now')
     const patches = new Map(replacements.map((node) => [key(node.identity), node]))
     if (patches.size !== replacements.length) throw new Error('E_DOMAIN_DUPLICATE: revision patches')
     const next = consumers.map((existing) => {
@@ -213,20 +215,23 @@ export function createDomainMount(solveRequirements: SolverInterpretation['solve
     revise,
     sample(seconds: number) {
       if (!prepared) throw new Error('E_DOMAIN_NOT_READY: mount not prepared')
+      if (sampling) throw new Error('E_DOMAIN_SAMPLE: reentrant host sample')
       resolved!.beginSample()
-      const active = dynamic.filter(
-        ({ node }) =>
-          node.execution.level !== 'L0' && seconds >= node.window.fromSeconds && seconds < node.window.toSeconds
-      )
+      const active = dynamic.filter(({ node }) => seconds >= node.window.fromSeconds && seconds < node.window.toSeconds)
       if (!active.length) return
-      prepared.sample(
-        seconds,
-        (values) => values,
-        (values) => {
-          for (const { index, consume } of active) deliver(consume, values[index])
-        },
-        true
-      )
+      sampling = true
+      try {
+        prepared.sample(
+          seconds,
+          (values) => values,
+          (values) => {
+            for (const { index, consume } of active) deliver(consume, values[index])
+          },
+          true
+        )
+      } finally {
+        sampling = false
+      }
     }
   }
 }
