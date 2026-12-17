@@ -27,3 +27,19 @@ test('扫过多个空间分区时与全量约束一致，关键分区缺失不�
   ready = true
   assert.deepEqual(run(indexed), full)
 })
+
+test('已读取的邻区在整步返回前换代时拒绝发布，新一步可从原状态重试', () => {
+  const state = Object.freeze({ x: 0, z: 0, vx: 1, vz: 0 })
+  // The swept box reads this circle, but the ray misses it. No final
+  // penetration requery would catch the lost revision on this path.
+  const members = [{ id: 'neighbour', circle: { x: 0.9, z: 0.5, radius: 0.5 } }]
+  let reads = 0
+  let stable = false
+  const regions = prepareHorizontalRegions(members, () => (stable || ++reads > 1 ? 2 : 1))
+  assert.throws(() => solveHorizontalContact(state, 1, regions, 0.35), /E_GAME_CONSTRAINT_STALE: neighbour/)
+  assert.deepEqual(state, { x: 0, z: 0, vx: 1, vz: 0 })
+  stable = true
+  const retried = solveHorizontalContact(state, 1, regions, 0.35)
+  assert.equal(retried.x, 1)
+  assert.equal(retried.affected, false)
+})

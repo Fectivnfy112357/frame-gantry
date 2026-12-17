@@ -10,6 +10,10 @@ export interface HorizontalObstacle {
 export interface HorizontalConstraintSource {
   readonly count: number
   gather(x0: number, z0: number, x1: number, z1: number): readonly HorizontalObstacle[]
+  openStep?(): {
+    gather: HorizontalConstraintSource['gather']
+    validate(): void
+  }
 }
 
 type HorizontalState = { x: number; z: number; vx: number; vz: number }
@@ -145,7 +149,9 @@ export function solveHorizontalContact(
   const source = 'gather' in obstacles ? obstacles : undefined
   const all = 'gather' in obstacles ? undefined : obstacles
   const total = source?.count ?? all!.length
-  const gather = (x: number, z: number, endX = x, endZ = z) => source?.gather(x, z, endX, endZ) ?? all!
+  const snapshot = source?.openStep?.()
+  const gather = (x: number, z: number, endX = x, endZ = z) =>
+    (snapshot ? snapshot.gather(x, z, endX, endZ) : source?.gather(x, z, endX, endZ)) ?? all!
   const state = { ...start }
   let affected = false
   let remaining = dt,
@@ -249,5 +255,6 @@ export function solveHorizontalContact(
   }
   if (affected && gather(state.x, state.z).some((obstacle) => penetration(state, obstacle) !== null))
     conflict('resolved step ends inside an obstacle')
+  snapshot?.validate()
   return { ...state, dt, affected, travelX, travelZ, legs }
 }

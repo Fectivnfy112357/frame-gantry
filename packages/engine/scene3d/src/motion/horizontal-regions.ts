@@ -21,7 +21,7 @@ function union(a: Bounds, b: Bounds): Bounds {
 /** Static collision bounds and resident constraints are independent of visual terrain or camera selection. */
 export function prepareHorizontalRegions(
   members: readonly Member[],
-  isReady: (id: string) => boolean = () => true
+  revisionAt: (id: string) => boolean | number = () => true
 ): HorizontalConstraintSource {
   const circles = new Map<string, HorizontalObstacle>()
   const leaves = members.map(({ id, circle }) => {
@@ -46,24 +46,59 @@ export function prepareHorizontalRegions(
     return { left, right, bounds: union(left.bounds, right.bounds) }
   }
   const root = leaves.length ? tree(0, leaves.length) : undefined
+  function gather(
+    x0: number,
+    z0: number,
+    x1: number,
+    z1: number,
+    read: (id: string) => void
+  ): readonly HorizontalObstacle[] {
+    const result: HorizontalObstacle[] = []
+    const area = [x0, z0, x1, z1].every(Number.isFinite) ? bounds(x0, x1, z0, z1) : undefined
+    function visit(node: Node) {
+      const other = node.bounds
+      if (area && (other.x1 < area.x0 || other.x0 > area.x1 || other.z1 < area.z0 || other.z0 > area.z1)) return
+      if ('id' in node) {
+        read(node.id)
+        result.push(circles.get(node.id)!)
+      } else {
+        visit(node.left)
+        visit(node.right)
+      }
+    }
+    if (root) visit(root)
+    return result
+  }
+  function revision(id: string): true | number {
+    const value = revisionAt(id)
+    if (value === false) throw new Error('E_GAME_CONSTRAINT_MISSING: ' + id)
+    if (value === true || (Number.isSafeInteger(value) && value >= 0)) return value
+    throw new Error('E_GAME_CONSTRAINT_OWNER: invalid revision for ' + id)
+  }
+  function confirm(id: string, expected: true | number) {
+    if (revision(id) !== expected) throw new Error('E_GAME_CONSTRAINT_STALE: ' + id)
+  }
   return {
     count: circles.size,
     gather(x0, z0, x1, z1) {
-      const result: HorizontalObstacle[] = []
-      const area = [x0, z0, x1, z1].every(Number.isFinite) ? bounds(x0, x1, z0, z1) : undefined
-      function visit(node: Node) {
-        const other = node.bounds
-        if (area && (other.x1 < area.x0 || other.x0 > area.x1 || other.z1 < area.z0 || other.z0 > area.z1)) return
-        if ('id' in node) {
-          if (!isReady(node.id)) throw new Error('E_GAME_CONSTRAINT_MISSING: ' + node.id)
-          result.push(circles.get(node.id)!)
-        } else {
-          visit(node.left)
-          visit(node.right)
+      return gather(x0, z0, x1, z1, (id) => {
+        revision(id)
+      })
+    },
+    openStep() {
+      const seen = new Map<string, true | number>()
+      return {
+        gather(x0, z0, x1, z1) {
+          return gather(x0, z0, x1, z1, (id) => {
+            const previous = seen.get(id)
+            if (previous === undefined) seen.set(id, revision(id))
+            else confirm(id, previous)
+          })
+        },
+        validate() {
+          for (const [id, expected] of seen) confirm(id, expected)
         }
       }
-      if (root) visit(root)
-      return result
     }
   }
 }
