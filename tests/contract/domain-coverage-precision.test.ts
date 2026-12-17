@@ -139,3 +139,59 @@ test('稀疏雨区只扫实际命中的子像素，半开边界和反序取样�
   ] as const)
     assert.deepEqual(createWetCoverage({ ...input, rainRect }).copyTexels(11), new Float32Array(16))
 })
+
+test('同一已采用接触只湿润自己的有界地面，局部面积和衰减可反序重取', () => {
+  const descriptor = {
+    owner: { instancePath: 'wet-shot', objectId: 'floor', resultName: 'wetness' },
+    surfaceId: 'floor',
+    space: 'world-xz' as const,
+    rect: { origin: [0, 0, 0] as [number, number, number], size: [4, 4] as [number, number] },
+    resolution: [4, 4] as [number, number],
+    validWindow: { fromSeconds: 0, toSeconds: 3 }
+  }
+  const impulse = {
+    event: {
+      subjectId: 'drop',
+      partId: 'origin',
+      surfaceId: 'floor',
+      kind: 'enter' as const,
+      seconds: 0.375,
+      crossingIndex: 0,
+      worldPoint: [0.5, 0, 0.5] as [number, number, number],
+      worldNormal: [0, 1, 0] as [number, number, number],
+      relativeVelocity: [0, -1, 0] as [number, number, number]
+    },
+    radius: 0.4,
+    lifetime: 0.5
+  }
+  const input = {
+    descriptor,
+    rainRect: null,
+    shelterRects: [],
+    impacts: [impulse, impulse],
+    subsamples: 2,
+    byteLimit: 64,
+    maxSampleTests: 192
+  }
+  const coverage = createWetCoverage(input)
+  for (const [time, amount] of [
+    [0.625, 0.5],
+    [0.125, 0],
+    [0.375, 1],
+    [0.875, 0],
+    [0.375, 1]
+  ] as const) {
+    assert.equal(coverage.coverageAt([0.5, 0.5], time), amount)
+    assert.equal(coverage.coverageAt([1.5, 0.5], time), 0)
+    assert.equal(coverage.coverageAt([-0.001, 0.5], time), 0)
+    assert.equal(coverage.copyTexels(time).filter((value) => value > 0).length, amount > 0 ? 1 : 0)
+  }
+  assert.throws(
+    () =>
+      createWetCoverage({
+        ...input,
+        impacts: [{ ...impulse, event: { ...impulse.event, surfaceId: 'other' } }]
+      }),
+    /E_COVERAGE_IMPACT/
+  )
+})

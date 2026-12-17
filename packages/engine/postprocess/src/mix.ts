@@ -1,4 +1,5 @@
 import { OUTPUT_SAMPLE_RATE } from '@framegantry/schema'
+import { mustRun } from './ffmpeg.ts'
 /**
  * 音频原语的 ffmpeg 落值（L6 侧）。
  *
@@ -111,4 +112,28 @@ export function mixFilterGraph(tracks: readonly MixTrackInput[], durationSeconds
     inputs: tracks.map((t) => t.src),
     label: 'aout'
   }
+}
+
+/** Use the same sample-clock graph for all final mix consumers. */
+export async function mixAudioFile(
+  tracks: readonly MixTrackInput[],
+  durationSeconds: number,
+  out: string
+): Promise<string> {
+  const graph = mixFilterGraph(tracks, durationSeconds)
+  const args = ['-hide_banner', '-nostats', '-y']
+  for (const src of graph.inputs) args.push('-i', src)
+  args.push(
+    '-filter_complex',
+    graph.filterComplex,
+    '-map',
+    '[' + graph.label + ']',
+    '-ac',
+    '2',
+    '-t',
+    String(durationSeconds),
+    out
+  )
+  await mustRun('ffmpeg', args, { timeoutMs: 300000 })
+  return out
 }

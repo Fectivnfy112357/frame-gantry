@@ -6,6 +6,7 @@ import { probeMedia, countFrames } from './probe.ts'
 import { measureAudio } from './measure.ts'
 import type { AudioTarget } from './loudnorm.ts'
 import { prepareAudioForMux } from './audio-preparation.ts'
+import { mixAudioFile, type MixTrackInput } from './mix.ts'
 
 export interface SegmentEncodeInput {
   index: number
@@ -48,6 +49,8 @@ export interface EncodeFramesOptions {
   /** 分段：每段一个目录（按序），与 renderFrames 的产物同源 */
   segments?: readonly SegmentEncodeInput[]
   audio?: string | null
+  /** Absolute, source-event-aligned tracks; mixed once for the whole delivery. */
+  audioTracks?: MixTrackInput[]
   target?: AudioTarget
   /** 期望帧数；给了就做 `nb_frames == expectedFrames` 自检，差一帧即拒绝 */
   durationFrames?: number
@@ -116,11 +119,15 @@ async function encodeFramesTo(o: EncodeFramesOptions, stagedFile: string): Promi
     const scratch = mkdtempSync(join(dirname(o.outFile), '.mux-'))
     let normalizeError: string | null
     try {
-      const prepared = await prepareAudioForMux(
-        o.encodeSpec.streamLayout === 'video+audio' ? (o.audio ?? null) : null,
-        join(scratch, 'normalized.wav'),
-        target
-      )
+      const requested = o.encodeSpec.streamLayout === 'video+audio'
+      const plannedDuration = segmentFrameCounts.reduce((total, frames) => total + frames, 0) / o.fps
+      const audioInput =
+        requested && o.audioTracks?.length
+          ? await mixAudioFile(o.audioTracks, plannedDuration, join(scratch, 'mix.wav'))
+          : requested
+            ? (o.audio ?? null)
+            : null
+      const prepared = await prepareAudioForMux(audioInput, join(scratch, 'normalized.wav'), target)
       normalizeError = prepared.error
       await concatEncodedSegments(
         {
@@ -137,10 +144,14 @@ async function encodeFramesTo(o: EncodeFramesOptions, stagedFile: string): Promi
       rmSync(scratch, { recursive: true, force: true })
     }
     probe = await probeOf(stagedFile)
-    if (o.audio && o.encodeSpec.streamLayout === 'video+audio' && !probe?.streams.some((s) => s.codecType === 'audio'))
+    if (
+      (o.audio || o.audioTracks?.length) &&
+      o.encodeSpec.streamLayout === 'video+audio' &&
+      !probe?.streams.some((s) => s.codecType === 'audio')
+    )
       throw new Error('E_MUX_AUDIO: requested audio stream is missing from ' + o.outFile)
     // 分段路径的响度只能在**拼接后的成片**上量（段内 -an，量段没有意义）
-    if (probe && o.audio && probe.streams.some((s) => s.codecType === 'audio')) {
+    if (probe && (o.audio || o.audioTracks?.length) && probe.streams.some((s) => s.codecType === 'audio')) {
       try {
         const measured = await measureAudio(stagedFile)
         if (measured.source !== 'decoded-final')
@@ -160,6 +171,7 @@ async function encodeFramesTo(o: EncodeFramesOptions, stagedFile: string): Promi
       framesDir,
       fps: o.fps,
       audio: o.audio ?? null,
+      audioTracks: o.audioTracks,
       encodeSpec: o.encodeSpec,
       outFile: stagedFile,
       target,
@@ -177,6 +189,13 @@ async function encodeFramesTo(o: EncodeFramesOptions, stagedFile: string): Promi
       frames: segmentInputs[0]?.frames ?? 0
     })
   }
+
+  if (
+    o.audioTracks?.length &&
+    o.encodeSpec.streamLayout === 'video+audio' &&
+    !probe?.streams.some((stream) => stream.codecType === 'audio')
+  )
+    throw Error('E_MUX_AUDIO: prepared contact audio is missing from ' + o.outFile)
 
   const frames = await countFrames(stagedFile)
   const expectedFrames =

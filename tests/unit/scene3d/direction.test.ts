@@ -213,3 +213,97 @@ test('真实镜头的命名演员运动随机流不随装配地址或外观流�
   assert.deepEqual(await build('shot/children[0]', 7, 43, null), local, 'unbound local actor never reads world scope')
   assert.notEqual((await build('shot/children[1]', 11, 42, null)).seconds, local.seconds, 'local names cannot alias')
 })
+
+test('正式支持镜头以同一锚点锁脚、放手与取样，并只为最后采用的有界接触编排声音', async () => {
+  const component = (await import(new URL('components/shots/support-study/src/index.ts', root).href)).default
+  async function build(impact: 'hit' | 'miss' | 'floor' | 'floor-miss') {
+    const domain = createDomainMount([])
+    domain.bind({
+      instancePath: 'anchor-reader',
+      name: 'landing',
+      kind: 'attachPoint',
+      space: 'local',
+      required: true,
+      ref: { instancePath: 'shot/test', objectId: 'carrier', resultName: 'landing' },
+      window: { fromSeconds: 2.5, toSeconds: 4.25 }
+    })
+    const staged: Array<{ asset: string; gain: number; contacts: readonly unknown[] }> = []
+    const groups = new Map<string, any>()
+    const opts = {
+      ...host(),
+      frames: 42,
+      clock: clockAt(0, 42),
+      slots: { impact },
+      asset: (logical: string) => logical,
+      domain: domain.forInstance('shot/test'),
+      entityGroup(group: { entities: any[] }) {
+        for (const entity of group.entities) groups.set(entity.id, entity.object)
+      },
+      scene3d: sdk.bind(theme, {
+        stageContactSound(asset: string, gain: number, contacts: readonly unknown[]) {
+          staged.push({ asset, gain, contacts })
+        }
+      })
+    }
+    const el: Record<string, any> = {}
+    component.mount(el, opts)
+    assert.deepEqual(staged, [], 'no contact before the whole preparation')
+    await domain.prepare()
+    assert.deepEqual(domain.read('anchor-reader', 'landing', 3), {
+      objectId: 'carrier',
+      pointId: 'landing',
+      localPosition: [0.25, 0.08, 0],
+      localNormal: [0, 1, 0],
+      localForward: [0, 0, 1]
+    })
+    return { take: el.take, groups, staged, domain, scene: opts.scene }
+  }
+  const hit = await build('hit')
+  const miss = await build('miss')
+  const floor = await build('floor')
+  const dry = await build('floor-miss')
+  try {
+    for (const f of [12, 6, 15, 12]) {
+      hit.take.setFrame(clockAt(f, 42))
+      const t = f / 24
+      const expected = new T.Vector3(-0.65 + 1.5 * (f / 41) + 0.25 * Math.cos(1.2 * t), 1.18, -0.25 * Math.sin(1.2 * t))
+      assert.ok(hit.groups.get('actor').position.distanceTo(expected) < 1e-12)
+    }
+    const events = hit.take.impacts.map((event: unknown) => domainContactSchema.parse(event))
+    assert.equal(events.length, 1)
+    const event = events[0]!
+    assert.equal(event.subjectId, 'sample')
+    assert.equal(event.partId, 'origin')
+    assert.equal(event.worldPoint[1], 0)
+    assert.ok(event.seconds > 1 && event.seconds < 1.2)
+    assert.deepEqual(hit.staged, [{ asset: 'assets/contact.wav', gain: 0.7, contacts: events }])
+    const prop = hit.scene.getObjectByName('supported-drop:sample')!
+    hit.take.setFrame(clockAt(event.seconds * 24, 42))
+    assert.ok(prop.position.distanceTo(new T.Vector3(...event.worldPoint)) < 1e-10)
+    assert.equal(hit.staged.length, 1, 'seek and the second view do not play a cue again')
+    assert.deepEqual(miss.take.impacts, [])
+    assert.deepEqual(miss.staged, [{ asset: 'assets/contact.wav', gain: 0.7, contacts: [] }])
+
+    const wetMesh = floor.scene.getObjectByName('contact-wetness:yard') as InstanceType<typeof T.Mesh>
+    const dryMesh = dry.scene.getObjectByName('contact-wetness:yard') as InstanceType<typeof T.Mesh>
+    const data = (mesh: InstanceType<typeof T.Mesh>) =>
+      Array.from(mesh.material.uniforms.coverage.value.image.data as Float32Array)
+    for (const f of [6, 27, 40, 27]) {
+      floor.take.setFrame(clockAt(f, 42))
+      dry.take.setFrame(clockAt(f, 42))
+      assert.equal(
+        data(wetMesh).some((value) => value > 0),
+        f === 27
+      )
+      assert.ok(data(dryMesh).every((value) => value === 0))
+    }
+    assert.deepEqual(floor.staged, [{ asset: 'assets/contact.wav', gain: 0.7, contacts: floor.take.impacts }])
+    assert.equal(floor.take.impacts[0].seconds, event.seconds)
+    assert.deepEqual(dry.staged, [{ asset: 'assets/contact.wav', gain: 0.7, contacts: [] }])
+  } finally {
+    await hit.domain.dispose()
+    await miss.domain.dispose()
+    await floor.domain.dispose()
+    await dry.domain.dispose()
+  }
+})

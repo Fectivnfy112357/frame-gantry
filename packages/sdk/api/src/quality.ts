@@ -298,6 +298,10 @@ export async function runAssembly(
       }
       if (format === 'mp4' && colors.every((c) => c.status === 'pass')) {
         outFile = join(outDir, 'out.mp4')
+        const contactTracks = rendered.contactAudio
+        if (contactTracks?.length) {
+          context.plan = { ...context.plan, encodeSpec: { ...context.plan.encodeSpec, streamLayout: 'video+audio' } }
+        }
         const encoded = await encodeFrames({
           ...(quality.audio
             ? {
@@ -305,12 +309,15 @@ export async function runAssembly(
                 target: { lufs: quality.audio.lufs, truePeakDbtp: quality.audio.truePeakDbtp }
               }
             : {}),
+          ...(contactTracks?.length
+            ? {
+                audioTracks: quality.audio ? [{ src: quality.audio.src }, ...contactTracks] : contactTracks
+              }
+            : {}),
           framesDir,
           outFile,
           fps: compiled.plan.fps,
-          encodeSpec: quality.audio
-            ? { ...compiled.plan.encodeSpec, streamLayout: 'video+audio' }
-            : compiled.plan.encodeSpec,
+          encodeSpec: context.plan.encodeSpec,
           durationFrames: frames
         })
         if (check) {
@@ -319,9 +326,9 @@ export async function runAssembly(
           if (ffprobeVersion) renderEnv.ffprobeVersion = ffprobeVersion
         }
         if (encoded.probe) context.media = { path: outFile, probe: encoded.probe, audio: encoded.audio ?? null }
-        if (quality.audio) {
+        if (quality.audio || contactTracks?.length) {
           audio = encoded.audio ?? null
-          if (!check) verdicts.push(...(await audioQualityGate.run({ ...context, stage: 'P' })))
+          if (!check && quality.audio) verdicts.push(...(await audioQualityGate.run({ ...context, stage: 'P' })))
         }
       }
 

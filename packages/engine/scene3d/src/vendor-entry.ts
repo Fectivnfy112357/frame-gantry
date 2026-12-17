@@ -68,7 +68,8 @@ export function install(
     graphics?: ReflectionHooks,
     readView?: () => unknown,
     readScene?: () => unknown,
-    ownsOpaqueUpload: () => boolean = () => false
+    ownsOpaqueUpload: () => boolean = () => false,
+    stageContactSound?: Parameters<typeof createDirection>[5]
   ) {
     const modelApi = createModelDoc({ THREE, resolveToken, toolNames: options.toolNames, csg: csg as any })
     const sceneApi = createSceneDoc({ THREE, graphics, resolveToken, buildModel: modelApi.build })
@@ -127,7 +128,7 @@ export function install(
       modelApi
     }
     const stage = { ...kit, ...createArchitecture(THREE, kit), ...createPerformers(THREE, kit, performanceSeed) }
-    return { ...stage, ...createDirection(THREE, stage, resolveToken, readView, performanceSeed) }
+    return { ...stage, ...createDirection(THREE, stage, resolveToken, readView, performanceSeed, stageContactSound) }
   }
 
   const base = makeApi(options.resolveToken)
@@ -147,6 +148,7 @@ export function install(
       readView?: () => unknown
       readScene?: () => unknown
       ownsOpaqueUpload?: () => boolean
+      stageContactSound?: Parameters<typeof createDirection>[5]
     } & Partial<ReflectionHooks>
   ) => {
     const api = makeApi(
@@ -157,7 +159,8 @@ export function install(
         : undefined,
       hooks?.readView,
       hooks?.readScene,
-      hooks?.ownsOpaqueUpload
+      hooks?.ownsOpaqueUpload,
+      hooks?.stageContactSound
     )
     if (!hooks || typeof hooks.onDegraded !== 'function') return api
     const note = hooks.onDegraded

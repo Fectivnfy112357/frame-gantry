@@ -1,0 +1,45 @@
+{
+  "assemblyVersion": "qpa/1.1.0",
+  "composition": {
+    "id": "support-study",
+    "width": 480,
+    "height": 270,
+    "fps": 24,
+    "durationFrames": 42,
+    "seed": 7
+  },
+  "theme": {
+    "base": "dark-grid",
+    "overrides": {
+      "camera.fov": "42",
+      "color.surface": "#91acc4",
+      "color.text": "#f9ebcf",
+      "color.muted": "#222b2e",
+      "color.accent": "#104638",
+      "color.warning": "#77503b",
+      "color.danger": "#9f3934",
+      "color.success": "#d5a080",
+      "light.ambient.intensity": "0.88",
+      "light.ambient.color": "#c8d4ea",
+      "light.key.intensity": "4.9",
+      "light.fill.intensity": "84",
+      "light.fill.color": "#ffe3c0",
+      "light.key.color": "#ffe2bc",
+      "post.bloom.threshold": "1",
+      "post.bloom.strength": "0.24",
+      "post.grain.amount": ".007",
+      "post.dof.aperture": "0",
+      "post.vignette": ".32"
+    }
+  },
+  "components": [
+    {
+      "path": "support-study",
+      "stage": "three",
+      "component": {
+        "id": "shot.support-study",
+        "version": "1.0.0"
+      }
+    }
+  ]
+}

@@ -1,6 +1,8 @@
-import { localSecondsOf, progressOf, type DomainClock } from '@framegantry/det'
+import { localSecondsOf, type DomainClock } from '@framegantry/det'
 import { attachedRigidFrame, type RigidFrame } from './character/rigid-attachment.ts'
 import type { Vec3 } from './model-doc.ts'
+import type { AttachPoint, ResultRef } from '@framegantry/schema'
+import { bindSceneObjectLifetime } from './bindings.ts'
 import type { createStaging } from './staging.ts'
 import type { createScenery } from './scenery.ts'
 
@@ -8,13 +10,14 @@ type Kit = Pick<ReturnType<typeof createStaging>, 'structure' | 'polishedFloor'>
   Pick<ReturnType<typeof createScenery>, 'surface'>
 type Finish = Parameters<Kit['surface']>[0] | { kind: 'luminous'; color: string; power: number }
 type Part = { material: string; repeat?: { count: number; step: Vec3 } } & (
-  { kind: 'box'; at: Vec3; size: Vec3 } | { kind: 'beam'; from: Vec3; to: Vec3; section: [number, number] }
+  | { kind: 'box'; at: Vec3; size: Vec3; topAnchors?: Record<string, [number, number]> }
+  | { kind: 'beam'; from: Vec3; to: Vec3; section: [number, number] }
 )
 
 export interface SetPiecesSpec {
   materials: Record<string, Finish>
   floor?: { id: string; size: [number, number]; tint: string }
-  groups: { parts: Part[]; from?: Vec3; to?: Vec3; spin?: Vec3 }[]
+  groups: { id?: string; parts: Part[]; from?: Vec3; to?: Vec3; spin?: Vec3 }[]
 }
 
 function tuple(values: number[], length = 3) {
@@ -48,7 +51,7 @@ export function setPieceWorldSupportFrame(
   group: object,
   clock: DomainClock,
   side: Side,
-  parent: { root: object; at(clock: DomainClock, side: Side): RigidFrame }
+  parent: { root: object; at(clock: DomainClock, side: Side, exactSeconds?: number): RigidFrame }
 ): RigidFrame {
   const reader = supportReader(group)
   if (parent.root !== reader.root) throw Error('E_PIECE_SUPPORT: wrong root owner')
@@ -65,6 +68,15 @@ export function createSetPieces(T: any, k: Kit, resolve?: (key: string) => unkno
   function setPieces({ materials, groups, floor }: SetPiecesSpec) {
     const root = new T.Group()
     const palette = new Map<string, any>()
+    const owners = new Set<string>()
+    const anchors = new Map<
+      string,
+      {
+        point: AttachPoint
+        checkLifetime: () => void
+        at(clock: DomainClock, side: Side, exactSeconds?: number): RigidFrame
+      }
+    >()
     function material(name: string) {
       if (!Object.hasOwn(materials, name)) throw Error('E_PIECE_MATERIAL: ' + name)
       if (!palette.has(name)) {
@@ -79,7 +91,11 @@ export function createSetPieces(T: any, k: Kit, resolve?: (key: string) => unkno
       return palette.get(name)
     }
     // 每个活动组独立合批。帧采样只改组变换，不重建实例矩阵。
-    const tracks = groups.map(({ parts, from = [0, 0, 0], to = from, spin = [0, 0, 0] }) => {
+    const tracks = groups.map(({ id, parts, from = [0, 0, 0], to = from, spin = [0, 0, 0] }) => {
+      if (id !== undefined && (typeof id !== 'string' || !id || owners.has(id)))
+        throw Error('E_PIECE_SUPPORT: duplicate or invalid owner ' + id)
+      if (id) owners.add(id)
+      const points = new Map<string, Vec3>()
       tuple(from)
       tuple(to)
       tuple(spin)
@@ -93,7 +109,35 @@ export function createSetPieces(T: any, k: Kit, resolve?: (key: string) => unkno
           tuple(p)
           return [p[0] + step[0] * i, p[1] + step[1] * i, p[2] + step[2] * i]
         }
-        if (part.kind === 'box' && tuple(part.size).some((x) => x <= 0)) throw Error('E_PIECE_SIZE')
+        if (part.kind === 'box') {
+          if (tuple(part.size).some((x) => x <= 0)) throw Error('E_PIECE_SIZE')
+          if (part.topAnchors !== undefined) {
+            if (
+              !id ||
+              count !== 1 ||
+              !part.topAnchors ||
+              typeof part.topAnchors !== 'object' ||
+              Array.isArray(part.topAnchors)
+            )
+              throw Error('E_PIECE_SUPPORT: a top anchor needs a named group and one explicit box')
+            for (const [name, point] of Object.entries(part.topAnchors)) {
+              if (
+                !name ||
+                points.has(name) ||
+                !Array.isArray(point) ||
+                point.length !== 2 ||
+                !point.every(Number.isFinite) ||
+                Math.abs(point[0]) > part.size[0] / 2 ||
+                Math.abs(point[1]) > part.size[2] / 2
+              )
+                throw Error('E_PIECE_SUPPORT: invalid or duplicate finite top anchor ' + name)
+              const [x, y, z] = tuple(part.at)
+              const local: Vec3 = [x! + point[0], y! + part.size[1] / 2, z! + point[1]]
+              if (!local.every(Number.isFinite)) throw Error('E_PIECE_SUPPORT: unrepresentable anchor')
+              points.set(name, local)
+            }
+          }
+        } else if ('topAnchors' in part) throw Error('E_PIECE_SUPPORT: only explicit box tops are supported')
         for (let i = 0; i < count; i++) {
           if (part.kind === 'box') frame.box(offset(part.at, i), part.size, m)
           else if (part.kind === 'beam') frame.beam(offset(part.from, i), offset(part.to, i), part.section, m)
@@ -105,26 +149,25 @@ export function createSetPieces(T: any, k: Kit, resolve?: (key: string) => unkno
       const start = new T.Vector3(...from),
         end = new T.Vector3(...to),
         rates = [...spin] as Vec3
-      const poseAt = (clock: DomainClock) => {
-        const seconds = localSecondsOf(clock)
-        const progress = progressOf(clock)
+      const poseAt = (clock: DomainClock, seconds = localSecondsOf(clock)) => {
+        const endSeconds = (clock.validFrames - 1) / clock.fps
+        const progress = endSeconds > 0 ? Math.min(1, Math.max(0, seconds / endSeconds)) : 0
         return {
           position: new T.Vector3().lerpVectors(start, end, progress),
           rotation: new T.Euler(rates[0] * seconds, rates[1] * seconds, rates[2] * seconds, 'XYZ')
         }
       }
-      function supportAt(clock: DomainClock, side: Side): RigidFrame {
-        const { position, rotation } = poseAt(clock)
+      function supportAt(clock: DomainClock, side: Side, seconds = localSecondsOf(clock)): RigidFrame {
+        const { position, rotation } = poseAt(clock, seconds)
         // At a clamped translation boundary the derivative belongs to the
         // requested side. Rotation still uses the continuous source clock.
-        const frame = clock.localFrame
-        const last = clock.validFrames - 1
-        const moving = last > 0 && (side === 'left' ? frame > 0 && frame <= last : frame >= 0 && frame < last)
+        const last = (clock.validFrames - 1) / clock.fps
+        const moving = last > 0 && (side === 'left' ? seconds > 0 && seconds <= last : seconds >= 0 && seconds < last)
         const velocity = moving
           ? end
               .clone()
               .sub(start)
-              .multiplyScalar(clock.fps / last)
+              .multiplyScalar(1 / last)
           : new T.Vector3()
         // Three's XYZ Euler is Rx * Ry * Rz; accumulate each rate around
         // its world axis after the preceding rotations.
@@ -145,6 +188,34 @@ export function createSetPieces(T: any, k: Kit, resolve?: (key: string) => unkno
         return result
       }
       supportReaders.set(group, { T, root, read: supportAt })
+      for (const [pointId, position] of points) {
+        const point: AttachPoint = {
+          objectId: id!,
+          pointId,
+          localPosition: position,
+          localNormal: [0, 1, 0],
+          localForward: [0, 0, 1]
+        }
+        const read = bindSceneObjectLifetime(group, root, id + '/' + pointId)
+        anchors.set(JSON.stringify([id, pointId]), {
+          point,
+          checkLifetime() {
+            read()
+          },
+          at(clock, side, seconds) {
+            read()
+            root.updateWorldMatrix(true, false)
+            if (!root.matrixWorld.equals(new T.Matrix4()))
+              throw Error('E_PIECE_SUPPORT: moving shot root needs its own declared motion')
+            return attachedRigidFrame(T, supportAt(clock, side, seconds), {
+              position,
+              quaternion: [0, 0, 0, 1],
+              velocity: [0, 0, 0],
+              angularVelocity: [0, 0, 0]
+            })
+          }
+        })
+      }
       return { group, start, poseAt }
     })
     if (floor) {
@@ -163,7 +234,13 @@ export function createSetPieces(T: any, k: Kit, resolve?: (key: string) => unkno
       group.position.copy(start)
       group.rotation.set(0, 0, 0)
     }
-    return { root, setFrame }
+    function anchor(ref: ResultRef, owner: string) {
+      const value =
+        ref?.instancePath === owner ? anchors.get(JSON.stringify([ref.objectId, ref.resultName])) : undefined
+      if (!value) throw Error('E_PIECE_SUPPORT: unresolved local shot anchor ' + JSON.stringify(ref))
+      return value
+    }
+    return { root, setFrame, anchor, outputs: [...anchors.values()] }
   }
   return { setPieces }
 }

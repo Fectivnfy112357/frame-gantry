@@ -13,6 +13,7 @@ import {
   renderArtifact as capture,
   scanFrames,
   scanFrameFiles,
+  readContactAudio,
   type SegmentRenderOptions
 } from '@framegantry/runtime'
 import type { RenderPlan } from '@framegantry/schema'
@@ -115,5 +116,6 @@ export async function renderArtifact(...args: Parameters<typeof capture>) {
   }
   const finalFrames = dir === frames ? result.first.frames : scanFrames(dir)
   if (finalFrames.count !== result.first.frames.count) throw new Error('E_FINAL_FRAME_COUNT')
-  return { ...result, finalFrames }
+  const contactAudio = readContactAudio(result.first.renderLog.text ?? '', plan, artifact)
+  return { ...result, finalFrames, ...(contactAudio.length ? { contactAudio } : {}) }
 }

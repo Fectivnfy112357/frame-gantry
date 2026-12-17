@@ -440,7 +440,12 @@ function bootstrap(
     '  var PRIM_NS = PRIM_PAGE ? PRIM_PAGE.ns : {};',
     '  var PRIM_FAILURES = [];',
     '  if (!PRIM_PAGE) PRIM_FAILURES.push("E_PRIM_VENDOR_MISSING: vendor/primitives.min.js must load before the host script");',
-    '  var ASSETS = window.__renderSdkAssets || Object.create(null);',
+    '  var ASSETS = window.__renderSdkAssets || Object.create(null), CONTACT_AUDIO = new Map(), WORLD_AUDIO_OWNERS = new Map(' +
+      JSON.stringify((worldOwners ?? []).map(({ instancePath, ownerKey }) => [instancePath, ownerKey])).replace(
+        /</g,
+        '\\u003c'
+      ) +
+      ');',
     '  window.__renderSdkAssetLoads = window.__renderSdkAssetLoads || [];',
     // 资产取用唯一入口：只接受清单里的逻辑路径，未声明即抛错（不回落、不拼路径）
     '  function resolveAsset(cid, logicalPath, instancePath) {',
@@ -454,7 +459,7 @@ function bootstrap(
     // fill 的目标是铺底容器，不是实例自己的整帧 div：实例 div 铺满画布，往它上面写背景
     // 等于在顶层画一张不透明整帧色块，会把下面的 three / pixi 层整层盖掉（CT-RASTER-03 的成因）。
     '  var BACKDROP = document.getElementById("__backdrop");',
-    '  var components = {};',
+    '  var components = {}; function stageContactSound(inst,asset,gain,events){if(CONTACT_AUDIO.has(inst.p)||typeof asset!=="string"||!asset||!Number.isFinite(gain)||gain<0||!Array.isArray(events)) throw new Error("E_DOMAIN_CONTACT_AUDIO: invalid track " + inst.p); resolveAsset(inst.cid,asset,inst.p); var rows=events.map(function(event){if(!event||event.kind!=="enter"||!Number.isFinite(event.seconds)||event.seconds<0||event.seconds>=(inst.e-inst.s)/FPS)throw new Error("E_DOMAIN_CONTACT_AUDIO: invalid adopted contact " + inst.p); return { time:inst.s/FPS+event.seconds, subject:event.subjectId, part:event.partId, surface:event.surfaceId, crossing:event.crossingIndex };}); CONTACT_AUDIO.set(inst.p,{asset:asset,gain:gain,worldOwner:WORLD_AUDIO_OWNERS.get(inst.p)||null,rows:rows}); }',
     '  var DOMAIN_MOUNT = window.__renderSdkDomainMount.createDomainMount(SOLVE_REQUIREMENTS);',
     '  var DRAW_ORDER = [];',
     // 宿主不把实例记录（含宿主元素）挂到页全局：组件只能拿状态袋与 ctx.dom
@@ -512,7 +517,7 @@ function bootstrap(
     '      environment: function (url) { return o.threeApi.setEnvironment(url) },',
     // 模型描述构造器（宿主以 ctx 注入，组件不 import 能力包）
     // 实例级绑定：token 解析走该实例的 guard（未声明 token 会被记成越权读，而不是静默取到值）
-    '      scene3d: SCENE3D && typeof SCENE3D.bind === "function" ? SCENE3D.bind(o.theme, { readView:function(){return o.threeApi.camera}, readScene:function(){return o.threeApi.scene}, ownsOpaqueUpload:o.threeApi.ownsOpaqueUpload, onDegraded: authoringNote, planarReflection:o.threeApi.planarReflection, shader:function(spec){ return o.threeApi.shader(spec,o.theme) } }) : SCENE3D',
+    '      scene3d: SCENE3D && typeof SCENE3D.bind === "function" ? SCENE3D.bind(o.theme, { readView:function(){return o.threeApi.camera}, readScene:function(){return o.threeApi.scene}, ownsOpaqueUpload:o.threeApi.ownsOpaqueUpload, stageContactSound:function(asset,gain,events){stageContactSound(o.inst,asset,gain,events)}, onDegraded: authoringNote, planarReflection:o.threeApi.planarReflection, shader:function(spec){ return o.threeApi.shader(spec,o.theme) } }) : SCENE3D',
     '    }',
     '  }',
     // pixi 通道的受控入口：应用 / 舞台 / 受控滤镜 / 色值 / 受控纹理源。组件不自建画布、不 new 应用。
@@ -788,7 +793,9 @@ function bootstrap(
     )
   // 字形检查只读排版结果。首帧纳入就绪承诺，后续变化由 DOM 观察者检查，不向时间线反馈测量值。
   if (fontFacts.length) lines.push('    __fgWatchFonts();')
-  lines.push('    return true;')
+  lines.push(
+    '    CONTACT_AUDIO.forEach(function(track,instance){console.info("__renderSdk:contact-audio-track " + JSON.stringify({instance:instance,asset:track.asset,gain:track.gain,count:track.rows.length,worldOwner:track.worldOwner})); track.rows.forEach(function(event,index){console.info("__renderSdk:contact-audio-event " + JSON.stringify({instance:instance,index:index,event:event}));});}); return true;'
+  )
   lines.push(
     '  }).catch(function(e){ window.__renderSdk.ready = null; disposeInstances(); console.error("__renderSdk:ready-failed " + JSON.stringify([String((e && e.message) || e)])); throw e; });'
   )

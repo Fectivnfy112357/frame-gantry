@@ -1,0 +1,84 @@
+import type { DomainContact, Quat, ResultRef, Vec3 } from '@framegantry/schema'
+import { preparePropPlayback } from '../character/prop-playback.ts'
+import { attachedRigidFrame, type RigidFrame } from '../character/rigid-attachment.ts'
+import { centeredWaterFootprint } from '../environment/water-footprint.ts'
+import { waterContactProvenance } from '../motion.ts'
+import { firstSurfaceEntry } from './surface-contact.ts'
+
+export interface SupportedDrop {
+  id: string
+  model: unknown
+  support: ResultRef
+  /** Metres from the declared anchor to the asset origin in the anchor's frame. */
+  offset: Vec3
+  orientation?: Quat
+  fromSeconds: number
+  releaseSeconds: number
+  toSeconds: number
+}
+
+const gravity: Vec3 = [0, -9.81, 0]
+const zero: Vec3 = [0, 0, 0]
+
+/** Use one released trajectory for visible state and the declared origin's bounded contact. */
+export function prepareSupportedDrop(
+  T: typeof import('three'),
+  drop: SupportedDrop,
+  object: Parameters<typeof preparePropPlayback>[1]['object'] & { visible: boolean },
+  worldRoot: Parameters<typeof preparePropPlayback>[1]['worldRoot'],
+  anchor: (seconds: number, side: 'left' | 'right') => RigidFrame,
+  source: { scope: string; surfaceId: string; level: number; size: [number, number] }
+) {
+  const { id, offset, orientation = [0, 0, 0, 1], fromSeconds, releaseSeconds, toSeconds } = drop
+  const motion = preparePropPlayback(T, {
+    objectId: id,
+    object,
+    worldRoot,
+    from: fromSeconds,
+    release: releaseSeconds,
+    to: toSeconds,
+    acceleration: gravity,
+    attachedAt: (seconds, side) =>
+      attachedRigidFrame(T, anchor(seconds, side), {
+        position: offset,
+        quaternion: orientation,
+        velocity: zero,
+        angularVelocity: zero
+      })
+  })
+  const { position, linearVelocity } = motion.release
+  if (position[1] < source.level) throw Error('E_PROP_CONTACT: release origin already below the declared surface')
+  const footprint = centeredWaterFootprint(source.size)
+  const from = Math.max(0, -linearVelocity[1] / gravity[1])
+  const to = toSeconds - releaseSeconds
+  const gap = (local: number) => position[1] - source.level + local * (linearVelocity[1] + (local / 2) * gravity[1])
+  const event =
+    to > from
+      ? firstSurfaceEntry({
+          identity: { subjectId: id, partId: 'origin', surfaceId: source.surfaceId, crossingIndex: 0 },
+          span: { from, to, gap },
+          sourceOrigin: releaseSeconds,
+          visibility: { from: releaseSeconds, to: toSeconds },
+          endpointAt(elapsed) {
+            const frame = motion.flightAtElapsed(elapsed)
+            return { point: frame.position, velocity: frame.worldVelocity }
+          },
+          surfaceAt(_, [x, , z]) {
+            return footprint.contains(x, z) ? { point: [x, source.level, z], normal: [0, 1, 0], velocity: zero } : null
+          }
+        })?.event
+      : null
+  const contacts: DomainContact[] = event ? [event] : []
+  const ownership = waterContactProvenance(
+    JSON.stringify(['supported-origin-v1', motion.release, source.surfaceId, source.level, source.size, toSeconds]),
+    contacts
+  ).contactSource(source.scope)
+  return {
+    object,
+    waveSource: { contacts, wakes: [], source: ownership },
+    setSeconds(seconds: number) {
+      object.visible = seconds >= fromSeconds && seconds < toSeconds
+      if (object.visible) motion.drawAt(seconds)
+    }
+  }
+}

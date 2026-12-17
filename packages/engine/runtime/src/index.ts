@@ -46,6 +46,7 @@ export * from './render-segments.ts'
 export * from './credential.ts'
 export * from './backends.ts'
 export * from './layers.ts'
+export * from './contact-audio.ts'
 
 export interface RenderOptions {
   layer?: import('@framegantry/schema/internal/layers').CaptureLayerId

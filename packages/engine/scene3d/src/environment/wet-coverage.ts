@@ -1,3 +1,5 @@
+import type { DomainContact } from '@framegantry/schema'
+import { prepareEffectWindow } from './effect-window.ts'
 import { coverageDescriptorSchema, type CoverageDescriptor } from '@framegantry/schema/internal/results'
 type ShelterPose = { readonly x: number; readonly z: number; readonly yaw: number }
 type Rect = { min: readonly [number, number]; max: readonly [number, number] }
@@ -38,7 +40,9 @@ export function copyCoverageUpload(coverage: WetCoverage, seconds?: number): Flo
  */
 export function createWetCoverage(input: {
   descriptor: CoverageDescriptor
-  rainRect: Rect
+  rainRect: Rect | null
+  /** Adopted contacts that wet this material's own finite surface. */
+  impacts?: readonly { event: DomainContact; radius: number; lifetime: number }[]
   shelterRects: readonly Rect[]
   /** World X/Z velocity per rectangle; origins refer to the start of the valid window. */
   shelterVelocities?: readonly (readonly [number, number])[]
@@ -66,7 +70,27 @@ export function createWetCoverage(input: {
     !Array.isArray(input.shelterRects)
   )
     throw new Error('E_COVERAGE_INPUT')
-  const rectangles = [input.rainRect, ...input.shelterRects]
+  const rectangles = [...(input.rainRect === null ? [] : [input.rainRect]), ...input.shelterRects]
+  const impacts = input.impacts ?? []
+  if (
+    !Array.isArray(impacts) ||
+    impacts.some(
+      ({ event, radius, lifetime }) =>
+        !event ||
+        event.kind !== 'enter' ||
+        event.surfaceId !== descriptor.surfaceId ||
+        !Number.isFinite(event.seconds) ||
+        !Array.isArray(event.worldPoint) ||
+        event.worldPoint.length !== 3 ||
+        !event.worldPoint.every(Number.isFinite) ||
+        event.worldPoint[1] !== descriptor.rect.origin[1] ||
+        !Number.isFinite(radius) ||
+        radius <= 0 ||
+        !Number.isFinite(lifetime) ||
+        lifetime <= 0
+    )
+  )
+    throw Error('E_COVERAGE_IMPACT: inconsistent contact, plane or footprint')
   if (
     rectangles.some(
       (rect) =>
@@ -100,7 +124,7 @@ export function createWetCoverage(input: {
   const sampleCount = gridWidth * gridHeight
   // 预算约束显式分配的 Float32 覆盖网格，不包含调用方持有的输入。
   const peakBytes = width * height * 4
-  const sampleTests = sampleCount * (input.shelterRects.length + 1)
+  const sampleTests = sampleCount * (input.shelterRects.length + 1 + impacts.length)
   if (
     ![gridWidth, gridHeight, sampleCount, peakBytes, sampleTests].every(Number.isSafeInteger) ||
     peakBytes > input.byteLimit ||
@@ -115,7 +139,7 @@ export function createWetCoverage(input: {
     min: [localX(rect.min[0]), localZ(rect.min[1])],
     max: [localX(rect.max[0]), localZ(rect.max[1])]
   })
-  const rain = localRect(input.rainRect)
+  const rain = input.rainRect === null ? null : localRect(input.rainRect)
   const shelters = input.shelterRects.map(localRect)
   // Search the same sample centers used by coverage evaluation. Multiplying
   // a world edge by the resolution and rounding can shift a half-open fence.
@@ -129,21 +153,47 @@ export function createWetCoverage(input: {
     }
     return lo
   }
-  const rainX0 = firstCenterAtOrAfter(rain.min[0], gridWidth)
-  const rainX1 = firstCenterAtOrAfter(rain.max[0], gridWidth)
-  const rainZ0 = firstCenterAtOrAfter(rain.min[1], gridHeight)
-  const rainZ1 = firstCenterAtOrAfter(rain.max[1], gridHeight)
-  // The rain footprint is fixed. Cells outside it stay zero on every seek,
-  // even while shelters move or the consumer samples out of order.
-  const cellX0 = Math.floor(rainX0 / samples),
-    cellX1 = Math.ceil(rainX1 / samples)
-  const cellZ0 = Math.floor(rainZ0 / samples),
-    cellZ1 = Math.ceil(rainZ1 / samples)
+  const span = (rect: Rect | null) =>
+    rect
+      ? ([
+          firstCenterAtOrAfter(rect.min[0], gridWidth),
+          firstCenterAtOrAfter(rect.max[0], gridWidth),
+          firstCenterAtOrAfter(rect.min[1], gridHeight),
+          firstCenterAtOrAfter(rect.max[1], gridHeight)
+        ] as const)
+      : ([0, 0, 0, 0] as const)
+  const [rainX0, rainX1, rainZ0, rainZ1] = span(rain)
+  const impactRegions = impacts
+    .map(({ event, radius, lifetime }) => ({
+      value: { x: localX(event.worldPoint[0]), z: localZ(event.worldPoint[2]), radius, lifetime },
+      start: event.seconds,
+      lifetime
+    }))
+    .sort((a, b) => a.start - b.start)
+  const effect = prepareEffectWindow(impactRegions)
+  const areas = [
+    span(rain),
+    ...impactRegions.map(({ value: { x, z, radius } }) =>
+      span({ min: [x - radius / sizeX, z - radius / sizeZ], max: [x + radius / sizeX, z + radius / sizeZ] })
+    )
+  ].filter(([x0, x1, z0, z1]) => x0 < x1 && z0 < z1)
+  const hasCoverage = areas.length > 0
+  const area = areas.reduce(
+    ([x0, x1, z0, z1], v) => [Math.min(x0, v[0]), Math.max(x1, v[1]), Math.min(z0, v[2]), Math.max(z1, v[3])] as const,
+    [gridWidth, 0, gridHeight, 0] as const
+  )
+  const [cellX0, cellX1, cellZ0, cellZ1] = hasCoverage
+    ? [
+        Math.floor(area[0] / samples),
+        Math.ceil(area[1] / samples),
+        Math.floor(area[2] / samples),
+        Math.ceil(area[3] / samples)
+      ]
+    : [0, 0, 0, 0]
   const inside = (rect: Rect, x: number, z: number) =>
     x >= rect.min[0] && x < rect.max[0] && z >= rect.min[1] && z < rect.max[1]
-  const hasRain = rainX0 < rainX1 && rainZ0 < rainZ1
-  const cropWidth = hasRain ? cellX1 - cellX0 : 0
-  const cropHeight = hasRain ? cellZ1 - cellZ0 : 0
+  const cropWidth = cellX1 - cellX0
+  const cropHeight = cellZ1 - cellZ0
   const values = new Float32Array(cropWidth * cropHeight)
   const motion = input.shelterRects.map((rect, i) => {
     const [vx, vz] = velocities?.[i] ?? [0, 0]
@@ -173,7 +223,7 @@ export function createWetCoverage(input: {
       throw new Error('E_COVERAGE_MOTION')
     return { vx, vz, angle, rate, halfX, halfZ, centerX, centerZ }
   })
-  const moving = motion.some(({ vx, vz, rate }) => vx !== 0 || vz !== 0 || rate !== 0)
+  const moving = impacts.length > 0 || motion.some(({ vx, vz, rate }) => vx !== 0 || vz !== 0 || rate !== 0)
   function shelterPosesAt(seconds: number): readonly ShelterPose[] {
     if (!Number.isFinite(seconds)) throw new Error('E_COVERAGE_TIME')
     const elapsed = Math.max(0, Math.min(toSeconds, seconds) - fromSeconds)
@@ -210,21 +260,47 @@ export function createWetCoverage(input: {
         return rx >= -halfX && rx < halfX && rz >= -halfZ && rz < halfZ
       }
     })
-    for (let y = cellZ0; rainZ1 > rainZ0 && rainX1 > rainX0 && y < cellZ1; y++) {
-      const startZ = Math.max(y * samples, rainZ0)
-      const endZ = Math.min((y + 1) * samples, rainZ1)
-      for (let x = cellX0; x < cellX1; x++) {
-        const startX = Math.max(x * samples, rainX0)
-        const endX = Math.min((x + 1) * samples, rainX1)
-        let sum = (endX - startX) * (endZ - startZ)
-        if (placed.length)
-          for (let rz = startZ; rz < endZ; rz++)
-            for (let rx = startX; rx < endX; rx++) {
-              const sampleX = (rx + 0.5) / gridWidth
-              const sampleZ = (rz + 0.5) / gridHeight
-              if (placed.some((contains) => contains(sampleX, sampleZ))) sum--
+    if (impactRegions.length) {
+      const visible: Array<{ x: number; z: number; radius: number; wetness: number }> = []
+      effect.forEachAt(seconds, ({ x, z, radius, lifetime }, age) => {
+        if (age < lifetime) visible.push({ x, z, radius, wetness: 1 - age / lifetime })
+      })
+      for (let row = 0; row < cropHeight; row++)
+        for (let col = 0; col < cropWidth; col++) {
+          let sum = 0
+          for (let j = 0; j < samples; j++)
+            for (let i = 0; i < samples; i++) {
+              const sx = ((col + cellX0) * samples + i + 0.5) / gridWidth
+              const sz = ((row + cellZ0) * samples + j + 0.5) / gridHeight
+              let sample = rain && inside(rain, sx, sz) && !placed.some((contains) => contains(sx, sz)) ? 1 : 0
+              for (const region of visible) {
+                if (
+                  region.wetness > sample &&
+                  Math.hypot((sx - region.x) * sizeX, (sz - region.z) * sizeZ) < region.radius
+                )
+                  sample = region.wetness
+              }
+              sum += sample
             }
-        values[(y - cellZ0) * cropWidth + x - cellX0] = sum / (samples * samples)
+          values[row * cropWidth + col] = sum / (samples * samples)
+        }
+    } else {
+      for (let y = cellZ0; y < cellZ1; y++) {
+        const startZ = Math.max(y * samples, rainZ0)
+        const endZ = Math.min((y + 1) * samples, rainZ1)
+        for (let x = cellX0; x < cellX1; x++) {
+          const startX = Math.max(x * samples, rainX0)
+          const endX = Math.min((x + 1) * samples, rainX1)
+          let sum = (endX - startX) * (endZ - startZ)
+          if (placed.length)
+            for (let rz = startZ; rz < endZ; rz++)
+              for (let rx = startX; rx < endX; rx++) {
+                const sampleX = (rx + 0.5) / gridWidth
+                const sampleZ = (rz + 0.5) / gridHeight
+                if (placed.some((contains) => contains(sampleX, sampleZ))) sum--
+              }
+          values[(y - cellZ0) * cropWidth + x - cellX0] = sum / (samples * samples)
+        }
       }
     }
     computedAt = seconds
@@ -237,7 +313,7 @@ export function createWetCoverage(input: {
   Object.freeze(descriptor.resolution)
   Object.freeze(descriptor.validWindow)
   Object.freeze(descriptor)
-  const texelBounds: TexelBounds = hasRain ? [cellX0, cellZ0, cropWidth, cropHeight] : [0, 0, 0, 0]
+  const texelBounds: TexelBounds = hasCoverage ? [cellX0, cellZ0, cropWidth, cropHeight] : [0, 0, 0, 0]
   const coverage = Object.freeze({
     descriptor,
     animated: moving,

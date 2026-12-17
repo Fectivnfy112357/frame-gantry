@@ -6,9 +6,8 @@ import { probeMedia } from './probe.ts'
 import { measureAudio } from './measure.ts'
 import { prepareAudioForMux } from './audio-preparation.ts'
 import type { AudioTarget } from './loudnorm.ts'
-import { mixFilterGraph } from './mix.ts'
+import { mixAudioFile } from './mix.ts'
 import type { MixTrackInput } from './mix.ts'
-import { mustRun } from './ffmpeg.ts'
 
 export * from './ffmpeg.ts'
 export * from './loudnorm.ts'
@@ -72,23 +71,7 @@ export async function postprocess(i: PostprocessInput): Promise<{
       if (!Number.isFinite(duration) || duration <= 0) {
         throw new Error('E_MIX_DURATION: audioTracks given without a positive mixDurationSeconds')
       }
-      const graph = mixFilterGraph(i.audioTracks, duration)
-      const mixed = join(scratch, 'mix.wav')
-      const args = ['-hide_banner', '-nostats', '-y']
-      for (const src of graph.inputs) args.push('-i', src)
-      args.push(
-        '-filter_complex',
-        graph.filterComplex,
-        '-map',
-        '[' + graph.label + ']',
-        '-ac',
-        '2',
-        '-t',
-        String(duration),
-        mixed
-      )
-      await mustRun('ffmpeg', args, { timeoutMs: 300000 })
-      audioForMux = mixed
+      audioForMux = await mixAudioFile(i.audioTracks, duration, join(scratch, 'mix.wav'))
     }
     const prepared = await prepareAudioForMux(audioForMux, join(scratch, 'normalized.wav'), i.target)
     const mediaPath = await mux({

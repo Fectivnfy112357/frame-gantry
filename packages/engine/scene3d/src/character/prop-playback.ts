@@ -30,16 +30,22 @@ export function preparePropPlayback(
   if (![from, release, to].every(Number.isFinite) || !(from < release && release < to))
     throw Error('E_PROP_WINDOW: expected nonempty attachment and flight intervals')
   const state = releaseFromLeft(objectId, release, attachedAt)
-  const flight = prepareReleasedFlight(T, state, input.acceleration)
+  const flightAtElapsed = prepareReleasedFlight(T, { ...state, seconds: 0 }, input.acceleration)
   const identity = new T.Matrix4()
+  function sample(seconds: number) {
+    if (!Number.isFinite(seconds) || seconds < from || seconds >= to) throw Error('E_PROP_WINDOW')
+    return seconds < release ? attachedAt(seconds, 'right') : flightAtElapsed(seconds - release)
+  }
   return {
+    release: state,
+    flightAtElapsed,
+    sample,
     drawAt(seconds: number) {
-      if (!Number.isFinite(seconds) || seconds < from || seconds >= to) throw Error('E_PROP_WINDOW')
       // Output is a world value. Do not write it as a local pose beneath an arbitrary transform.
       worldRoot.updateWorldMatrix(true, false)
       if (object.parent !== worldRoot || !worldRoot.matrixWorld.equals(identity))
         throw Error('E_PROP_OWNER: prop requires its declared identity world root')
-      const frame = seconds < release ? attachedAt(seconds, 'right') : flight(seconds)
+      const frame = sample(seconds)
       if (
         frame.position.length !== 3 ||
         frame.quaternion.length !== 4 ||

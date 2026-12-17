@@ -6,7 +6,9 @@ import { firstSurfaceEntry } from './motion/surface-contact.ts'
 import { prepareReleasedFlight } from './motion/released-flight.ts'
 import { solveLocalPose, type SolvedEndpoint, type SolvedJoint } from './character/pose.ts'
 import { hingePose } from './character/hinge-pose.ts'
-import type { DomainContact } from '@framegantry/schema'
+import type { DomainContact, ResultRef } from '@framegantry/schema'
+import type { RigidFrame } from './character/rigid-attachment.ts'
+import { prepareSupportPose } from './character/support-pose.ts'
 
 type Appearance = {
   skin: any
@@ -55,6 +57,15 @@ interface Cast {
   }>
   swimmers?: Array<Athlete & { from: Vec3; to: Vec3; stroke?: 'breast' | 'crawl' }>
   dives?: Array<Athlete & { launch: Vec3; velocity: Vec3; takeoff: number }>
+  stances?: Array<
+    Athlete & {
+      support: ResultRef
+      fromSeconds: number
+      toSeconds: number
+      foot: 'left' | 'right'
+      pelvis: [height: number, forward: number]
+    }
+  >
 }
 
 const tau = 2 * Math.PI
@@ -312,7 +323,11 @@ export function createPerformers(
   world?: PerformanceSeedScope
 ) {
   const declaredOwners = new Map(world?.bindings?.map(({ instancePath, ownerKey }) => [instancePath, ownerKey]))
-  function performers(spec: Cast, waterSize?: readonly [number, number]) {
+  function performers(
+    spec: Cast,
+    waterSize?: readonly [number, number],
+    supportFor?: (ref: ResultRef) => (seconds: number, side: 'left' | 'right') => RigidFrame
+  ) {
     const { level, surface, outfits, hair, skin, trim, seed } = spec
     const footprint = waterSize ? centeredWaterFootprint(waterSize) : undefined
     const inWater = (p: Vec3) => !footprint || footprint.contains(p[0], p[2])
@@ -510,6 +525,52 @@ export function createPerformers(
           knee.rotation.x = breast ? 1.25 * pull : 0.09 + 0.25 * Math.max(0, side * Math.cos(phase * 3))
           foot.rotation.x = -1.14
         }
+      })
+    }
+    for (const stance of spec.stances ?? []) {
+      const { support, fromSeconds, toSeconds, foot, pelvis } = stance
+      if (
+        !supportFor ||
+        !Number.isFinite(fromSeconds) ||
+        !Number.isFinite(toSeconds) ||
+        fromSeconds < 0 ||
+        toSeconds <= fromSeconds ||
+        toSeconds > secondsOf(durationFrames) ||
+        (foot !== 'left' && foot !== 'right') ||
+        !Array.isArray(pelvis) ||
+        pelvis.length !== 2 ||
+        !pelvis.every(Number.isFinite) ||
+        pelvis[0] <= 0
+      )
+        throw Error('E_SUPPORT_PHASE: invalid local support phase')
+      const at = supportFor(support)
+      const { actor, contact } = athlete(stance)
+      // The named actor owns a separate draw group so the admitted source
+      // interval, not a dummy pose, controls its presence.
+      root.add(actor.root)
+      const leg = actor.sides[foot === 'left' ? 0 : 1]!
+      const sole = leg.foot.children[0]!
+      const scale = actor.scale
+      const solve = prepareSupportPose(T, stance.id, {
+        proximal: leg.thigh.position.clone().multiply(actor.root.scale).toArray(),
+        first: -leg.knee.position.y * scale,
+        second: -leg.foot.position.y * scale,
+        terminal: [0, (sole.position.y - sole.scale.y) * scale, sole.position.z * scale],
+        rootHeight: pelvis[0],
+        rootForward: pelvis[1]
+      })
+      // Establish reachability before registering any output. The relative
+      // hinge target will be the same in every rigidly carried sample.
+      solve(fromSeconds, at(fromSeconds, 'right'))
+      samples.push((_, seconds) => {
+        actor.root.visible = seconds >= fromSeconds && seconds < toSeconds
+        if (!actor.root.visible) return
+        const state = solve(seconds, at(seconds, 'right'))
+        actor.root.position.set(...state.root.position)
+        actor.root.quaternion.set(...state.root.quaternion)
+        for (const [i, node] of [leg.thigh, leg.knee, leg.foot].entries())
+          node.quaternion.set(...state.pose.joints[i]!.localRotation)
+        contact.position.set(...state.pose.endpoints[0]!.worldPoint)
       })
     }
     for (const dive of spec.dives ?? []) {

@@ -417,3 +417,15 @@ Use a new preparation after changing any design option other than role color
 values, including slot material assignments, coat flags, clipping, fitting, and
 raster finish. This is explicit geometry reuse, not a shared cache or a guarantee
 that color-dependent finish effects preserve the same RGB pattern.
+
+### Moving support and contact effects
+
+The packaged example `examples/scenery/support-study.json` calls `ctx.scene3d.direct` from an ordinary component. The author supplies intentions and assets; the component does not submit solved matrices, impact times or wetness pixels.
+
+- Give a moving set-piece group a unique `id`. On one explicit box, `topAnchors: {anchorName:[x,z]}` declares a point on its finite top face, in metres relative to the box center. Use `{instancePath, objectId: groupId, resultName: anchorName}` to select that anchor. Phase readers currently require a same-shot rigid owner. A missing face/owner, repeated source box, or parent motion without a declared basis is refused.
+- `cast.stances` binds a named actor's left or right sole, with `pelvis:[height,forward]` in metres relative to the anchor and a local `[fromSeconds,toSeconds)` phase. The support supplies the carried root; the pose solver owns the articulated leg and checks its final endpoint. An unreachable pose is an error, not a clamped foot.
+- `drops` binds a ModelDoc's origin and authored `offset` (plus optional quaternion `orientation`) to the same anchor. Its `releaseSeconds` lies strictly inside the local source interval. Release reads the exact left-hand rigid velocity, including angular offset. This mode solves origin contact against one explicit finite horizontal plane, not arbitrary mesh collision or rolling contact.
+- Use the shot's existing `water` to consume that event as waves/spray, or choose `contactFloor:{id,level,size,wetness:{radius,lifetimeSeconds,resolution,dry,wet}}` to feed the same event into a bounded, independently sampled floor material. `dry` and `wet` are theme color tokens. The footprint never wets a different floor; outside the authored footprint or effect lifetime it returns dry.
+- `contactSound:{asset,gain?}` names a declared audio asset. The SDK places one cue for each adopted entry at its project sample time; the image frame rate does not quantize it. Repeated render segments and agreeing views of an explicitly shared world owner do not replay the cue. Conflicting declarations refuse rather than choosing by camera order. This local-source feature does not add cross-shot playback or time-remapping contracts.
+
+The example's `impact` slot selects `hit`, `miss`, `floor`, or `floor-miss`. Miss variants leave the support and release method unchanged and move the released origin clear of the finite plane, so they produce no wetness, waves or sound.

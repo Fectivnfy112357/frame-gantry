@@ -1,8 +1,11 @@
-import { createDomainClock, type DomainClock } from '@framegantry/det'
+import { createDomainClock, localSecondsOf, type DomainClock } from '@framegantry/det'
 import { createSetPieces, type SetPiecesSpec } from './set-pieces.ts'
 import { platform, type Platform } from './platform.ts'
 import { projectScreenPoint } from './camera/projection.ts'
 import { bindSceneObjectLifetime, createSceneBindings } from './bindings.ts'
+import { waterEventLedger } from './motion.ts'
+import { prepareSupportedDrop, type SupportedDrop } from './motion/supported-drop.ts'
+import type { DomainContact, ResultRef } from '@framegantry/schema'
 
 import type { LightSpec, CameraSpec, SkySpec, WaterSpec } from './scene-doc.ts'
 import type { HallSpec } from './architecture.ts'
@@ -19,7 +22,22 @@ interface Shot {
   hall?: HallSpec
   platforms?: Platform[]
   water?: WaterSpec
-  cast?: Pick<Cast, 'spectators' | 'swimmers' | 'dives'>
+  cast?: Pick<Cast, 'spectators' | 'swimmers' | 'dives' | 'stances'>
+  drops?: SupportedDrop[]
+  contactSound?: { asset: string; gain?: number }
+  /** Explicit finite, wettable landing surface; never infer it from a camera or prop. */
+  contactFloor?: {
+    id: string
+    level: number
+    size: [number, number]
+    wetness: {
+      radius: number
+      lifetimeSeconds: number
+      resolution: [number, number]
+      dry: string
+      wet: string
+    }
+  }
   spray?: { count: number; radius: number }
 }
 export function createDirection(
@@ -27,7 +45,8 @@ export function createDirection(
   k: any,
   resolve?: (key: string) => unknown,
   readView?: () => any,
-  performanceSeed?: PerformanceSeedScope
+  performanceSeed?: PerformanceSeedScope,
+  stageContactSound?: (asset: string, gain: number, events: readonly DomainContact[]) => void
 ) {
   function direct(o: any, s: Shot) {
     const { fps, frames: durationFrames, scene, camera } = o
@@ -40,10 +59,65 @@ export function createDirection(
       return new T.Color(hex)
     }
     const finish = (kind: string, name: string, wear = 0) => k.surface({ kind, color: 'color.' + name, seed, wear })
+    const floor = s.contactFloor
     if (!s.water && (s.cast?.swimmers?.length || s.cast?.dives?.length || s.spray)) throw Error('E_PERFORMER_WATER')
+    const plane = s.water ?? floor
+    if (s.drops?.length && (!plane || (s.water && floor)))
+      throw Error('E_PROP_CONTACT: choose exactly one finite water or wettable landing surface')
+    if (
+      floor &&
+      (!floor.id ||
+        !Number.isFinite(floor.level) ||
+        !Array.isArray(floor.size) ||
+        floor.size.length !== 2 ||
+        !floor.size.every((value) => Number.isFinite(value) && value > 0) ||
+        !floor.wetness ||
+        !Number.isFinite(floor.wetness.radius) ||
+        floor.wetness.radius <= 0 ||
+        !Number.isFinite(floor.wetness.lifetimeSeconds) ||
+        floor.wetness.lifetimeSeconds <= 0)
+    )
+      throw Error('E_COVERAGE_IMPACT: invalid declared floor or wetness')
+    if (s.contactSound && (!plane || typeof stageContactSound !== 'function'))
+      throw Error('E_DOMAIN_CONTACT_AUDIO: needs a contact producer and the capture host')
     if (s.samples !== undefined) o.multisample(s.samples)
     const pieces = s.pieces && createSetPieces(T, k, resolve).setPieces(s.pieces)
     if (pieces) scene.add(pieces.root)
+    const instanceStartSeconds = initialClock.instanceStartFrame / fps
+    const secondsLimit = durationFrames / fps
+    if (pieces?.outputs.length) {
+      if (!o.domain?.publish) throw Error('E_DOMAIN_MOUNT: missing attach-point producer')
+      for (const { point, checkLifetime } of pieces.outputs) {
+        o.domain.publish({
+          ref: { instancePath: o.instancePath, objectId: point.objectId, resultName: point.pointId },
+          kind: 'attachPoint',
+          space: 'local',
+          instanceStartSeconds,
+          window: {
+            fromSeconds: instanceStartSeconds,
+            toSeconds: (initialClock.instanceStartFrame + durationFrames) / fps
+          },
+          checkLifetime,
+          dependencies: [],
+          sample: () => point
+        })
+      }
+    }
+    function anchorFor(ref: ResultRef) {
+      if (!pieces || !ref || Object.keys(ref).length !== 3)
+        throw Error('E_PIECE_SUPPORT: missing explicit ResultRef and supporting set piece')
+      const anchor = pieces.anchor(ref, o.instancePath)
+      return (seconds: number, side: 'left' | 'right') =>
+        anchor.at(
+          {
+            ...initialClock,
+            localFrame: seconds * fps,
+            projectSeconds: instanceStartSeconds + seconds
+          },
+          side,
+          seconds
+        )
+    }
     if (s.fill) o.light('fill')
     if (s.hall) scene.add(k.hall({ ...s.hall, seed }))
     if (s.platforms?.length) {
@@ -67,32 +141,75 @@ export function createDirection(
       for (const deck of s.platforms) platform(frame, deck, boards, metal)
       scene.add(frame.build())
     }
-    const surface = s.water?.reflection?.id ?? 'surface'
+    const surface = s.water?.reflection?.id ?? floor?.id ?? 'surface'
     const skins = s.cast
       ? [0.72, 1, 1.18].map((a) => new T.MeshStandardMaterial({ color: color('success').multiplyScalar(a) }))
       : []
     let cast: ReturnType<ReturnType<typeof createPerformers>['performers']> | null = null
+    let drops: ReturnType<typeof prepareSupportedDrop>[] = []
+    const sources = () => [...(cast?.waveSources ?? []), ...drops.map((item) => item.waveSource)]
     let applyFrame: ((clock: DomainClock) => void) | null = null
-    const result: { setFrame(clock: DomainClock): void; impacts: import('@framegantry/schema').DomainContact[] } = {
+    const result: { setFrame(clock: DomainClock): void; impacts: readonly DomainContact[] } = {
       setFrame(clock) {
         if (!applyFrame) throw new Error('E_DOMAIN_NOT_READY: ' + o.instancePath)
         applyFrame(clock)
       },
       impacts: []
     }
-    const finishScene = (prepared: import('@framegantry/schema').DomainContact[]) => {
+    const finishScene = (prepared: DomainContact[]) => {
       let offset = 0
-      const waveSources = (cast?.waveSources ?? []).map((group) => {
+      const waveSources = sources().map((group) => {
         const contacts = prepared.slice(offset, offset + group.contacts.length)
         offset += group.contacts.length
         return { ...group, contacts }
       })
       if (offset !== prepared.length) throw new Error('E_DOMAIN_OUTPUT: contact count changed')
+      const ledger = waterEventLedger()
+      const enters: DomainContact[] = []
+      for (const { contacts, source } of waveSources) {
+        for (const event of contacts) {
+          const { initial, duplicate } = ledger.admit(source, event)
+          if (event.kind === 'enter' && !initial && !duplicate) enters.push(event)
+        }
+      }
+      // The material occupies exactly the finite floor adopted by contact.
+      // It and sound consume the same committed event, never a prediction.
+      const wetGround = floor
+        ? k.coverageSurface(
+            {
+              descriptor: {
+                owner: { instancePath: o.instancePath, objectId: floor.id, resultName: 'wetness' },
+                surfaceId: floor.id,
+                space: 'world-xz',
+                rect: { origin: [-floor.size[0] / 2, floor.level, -floor.size[1] / 2], size: floor.size },
+                resolution: floor.wetness.resolution,
+                validWindow: { fromSeconds: 0, toSeconds: secondsLimit }
+              },
+              rainRect: null,
+              shelterRects: [],
+              impacts: enters
+                .filter(({ surfaceId }) => surfaceId === floor.id)
+                .map((event) => ({
+                  event,
+                  radius: floor.wetness.radius,
+                  lifetime: floor.wetness.lifetimeSeconds
+                })),
+              subsamples: 2,
+              byteLimit: 8 * 1024 * 1024,
+              maxSampleTests: 16 * 1024 * 1024
+            },
+            { dry: floor.wetness.dry, wet: floor.wetness.wet }
+          )
+        : null
+      if (wetGround) {
+        wetGround.mesh.name = 'contact-wetness:' + floor!.id
+        scene.add(wetGround.mesh)
+      }
       if (cast) scene.add(cast.root)
       const interactionGroup = cast?.contacts.length ? surface + 'Contacts' : undefined
       if (interactionGroup && cast) o.entityGroup({ id: interactionGroup, entities: cast.contacts })
       const spray =
-        s.spray && cast?.impacts.length
+        s.spray && prepared.length
           ? k.spray(
               waveSources,
               fps,
@@ -115,7 +232,7 @@ export function createDirection(
         {
           interactionGroup,
           clock: initialClock,
-          waveSources: cast && s.water ? waveSources : undefined
+          waveSources: waveSources.length && s.water ? waveSources : undefined
         }
       )
       const key = environment.lights.find((l: { id: string }) => l.id === 'key').light
@@ -148,8 +265,10 @@ export function createDirection(
           throw Error('E_SHOT_FRAME')
         pieces?.setFrame(clock)
         cast?.setFrame(clock)
+        for (const item of drops) item.setSeconds(localSecondsOf(clock))
         spray?.setFrame(frame)
         environment.water?.setFrame(clock)
+        wetGround?.at(localSecondsOf(clock))
         const { position, lookAt } = environment.camera.poseAt(frame)
         camera.position.set(...position)
         camera.lookAt(...lookAt)
@@ -157,14 +276,15 @@ export function createDirection(
       }
 
       applyFrame = setFrame
-      result.impacts = cast?.impacts ?? []
+      result.impacts = [...(cast?.impacts ?? []), ...drops.flatMap(({ waveSource }) => waveSource.contacts)]
       setFrame(initialClock)
+      if (s.contactSound) stageContactSound!(s.contactSound.asset, s.contactSound.gain ?? 1, enters)
     }
-    if (s.cast) {
+    if (s.cast || s.drops?.length) {
       if (!o.domain || typeof o.domain.add !== 'function') throw new Error('E_DOMAIN_MOUNT: missing domain preparation')
       const castSpec = s.cast
       const targets = createSceneBindings<() => any>(o.instancePath)
-      for (const subject of [...(castSpec.swimmers ?? []), ...(castSpec.dives ?? [])]) {
+      for (const subject of [...(castSpec?.swimmers ?? []), ...(castSpec?.dives ?? []), ...(castSpec?.stances ?? [])]) {
         targets.require(subject.id)
         const ref = { instancePath: o.instancePath, objectId: subject.id, resultName: 'screen' }
         o.domain.publish({
@@ -173,8 +293,11 @@ export function createDirection(
           space: 'screen',
           instanceStartSeconds: initialClock.instanceStartFrame / fps,
           window: {
-            fromSeconds: initialClock.instanceStartFrame / fps,
-            toSeconds: (initialClock.instanceStartFrame + durationFrames) / fps
+            fromSeconds: 'fromSeconds' in subject ? instanceStartSeconds + subject.fromSeconds : instanceStartSeconds,
+            toSeconds:
+              'toSeconds' in subject
+                ? instanceStartSeconds + subject.toSeconds
+                : (initialClock.instanceStartFrame + durationFrames) / fps
           },
           dependencies: [],
           checkLifetime: () => {
@@ -202,6 +325,24 @@ export function createDirection(
           identity: { instancePath: o.instancePath, objectId: 'cast', resultName: 'contacts' },
           inputVersion: JSON.stringify({
             castSpec,
+            drops: s.drops,
+            // Only the declared supporting groups are read for contact;
+            // visual finish changes never belong to this physical key.
+            supportGroups: s.pieces?.groups
+              .filter(
+                ({ id }) =>
+                  !!id &&
+                  [...(castSpec?.stances ?? []), ...(s.drops ?? [])].some(({ support }) => support.objectId === id)
+              )
+              .map(({ id, from, to, spin, parts }) => [
+                id,
+                from,
+                to,
+                spin,
+                parts.flatMap((part) =>
+                  part.kind === 'box' && part.topAnchors ? [[part.at, part.size, part.topAnchors]] : []
+                )
+              ]),
             surface,
             seed,
             performanceSeed:
@@ -214,10 +355,9 @@ export function createDirection(
                 : undefined,
             fps,
             durationFrames,
-            level: s.water?.level ?? 0,
-            waterSize: s.water?.size
+            contactPlane: plane && [plane.level, plane.size]
           }),
-          cache: { seed, units: 'm', stepSeconds: 1 / fps, assets: [], solverVersion: 'performers-v3' },
+          cache: { seed, units: 'm', stepSeconds: 1 / fps, assets: [], solverVersion: 'performance-contacts-v4' },
           dependencies: [],
           control: [],
           window: {
@@ -227,26 +367,54 @@ export function createDirection(
           execution: {
             level: 'L0',
             prepare: () => {
-              cast = k.performers(
-                {
-                  ...castSpec,
-                  instancePath: o.instancePath,
-                  seed,
-                  clock: initialClock,
-                  surface,
-                  level: s.water?.level ?? 0,
-                  skin: skins[1],
-                  skins,
-                  hair: finish('cloth', 'muted'),
-                  outfits: ['muted', 'danger', 'text', 'warning', 'muted'].map((name) => finish('cloth', name)),
-                  trim: finish('cloth', 'text')
-                },
-                s.water?.size
-              )
-              for (const contact of cast!.contacts)
+              if (castSpec)
+                cast = k.performers(
+                  {
+                    ...castSpec,
+                    instancePath: o.instancePath,
+                    seed,
+                    clock: initialClock,
+                    surface,
+                    level: s.water?.level ?? 0,
+                    skin: skins[1],
+                    skins,
+                    hair: finish('cloth', 'muted'),
+                    outfits: ['muted', 'danger', 'text', 'warning', 'muted'].map((name) => finish('cloth', name)),
+                    trim: finish('cloth', 'text')
+                  },
+                  s.water?.size,
+                  anchorFor
+                )
+              const ids = new Set(cast?.contacts.map(({ id }) => id))
+              drops = (s.drops ?? []).map((drop) => {
+                if (
+                  typeof drop.id !== 'string' ||
+                  !drop.id ||
+                  ids.has(drop.id) ||
+                  !Number.isFinite(drop.fromSeconds) ||
+                  drop.fromSeconds < 0 ||
+                  drop.toSeconds > secondsLimit
+                )
+                  throw Error('E_PROP_DECLARATION: duplicate prop or unsupported source interval')
+                ids.add(drop.id)
+                const support = anchorFor(drop.support)
+                const object = k.build(drop.model).root
+                object.name = 'supported-drop:' + drop.id
+                // Keep staged resources in the host's teardown path. A
+                // prepared value is still not visible until the whole mount.
+                object.visible = false
+                scene.add(object)
+                return prepareSupportedDrop(T, drop, object, scene, support, {
+                  scope: o.instancePath,
+                  surfaceId: surface,
+                  level: plane!.level,
+                  size: plane!.size
+                })
+              })
+              for (const contact of cast?.contacts ?? [])
                 targets.declare(contact.id, bindSceneObjectLifetime(contact.object, cast!.root, contact.id))
               targets.seal()
-              return cast!.waveSources.flatMap((group) => group.contacts)
+              return sources().flatMap((group) => group.contacts)
             }
           }
         },
