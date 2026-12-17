@@ -3,7 +3,7 @@ import { createDomainClock, localSecondsOf, rngStream, worldObjectStream, type D
 import type { Vec3 } from './model-doc.ts'
 import { compareDomainContacts, waterContactProvenance, waterTrack, type WakeSample } from './motion.ts'
 import { firstSurfaceEntry } from './motion/surface-contact.ts'
-import { rigidPointVelocity } from './character/rigid-attachment.ts'
+import { solveLocalPose, type SolvedEndpoint, type SolvedJoint } from './character/pose.ts'
 import type { DomainContact } from '@framegantry/schema'
 
 type Appearance = {
@@ -155,7 +155,7 @@ function anatomy(T: any) {
       const elbow = joint(arm, 0, -upperArm)
       part(elbow, skin, [0, 0, 0], [0.046, 0.05, 0.048])
       part(elbow, skin, [0, -0.125, 0], [0.048, 0.26, 0.05], taper)
-      part(elbow, skin, [0, -palmCenter, 0], [0.039, palmRadius, 0.029])
+      const palm = part(elbow, skin, [0, -palmCenter, 0], [0.039, palmRadius, 0.029])
       const thigh = joint(pelvis, side * 0.089, 0)
       part(thigh, pants, [0, long ? -0.2 : -0.15, 0], [0.099, long ? 0.44 : 0.34, 0.103], taper)
       if (!long) part(thigh, trim, [0, -0.302, 0], [0.076, 0.023, 0.079], taper)
@@ -171,7 +171,7 @@ function anatomy(T: any) {
       if (!long) part(knee, skin, [0, -0.108, -0.012], [0.067, 0.15, 0.058])
       const foot = joint(knee, 0, -0.409)
       part(foot, long ? hair : skin, [0, -0.022, 0.056], [0.054, 0.048, 0.122])
-      return { side, arm, elbow, thigh, knee, foot }
+      return { side, arm, elbow, palm, thigh, knee, foot }
     })
     return { root, pelvis, chest, head, sides, scale, phase }
   }
@@ -531,7 +531,7 @@ export function createPerformers(
       const span = reach * scale
       const gap = (t: number) =>
         launch[1] - level + hips * scale + t * (velocity[1] - (gravity * t) / 2) + span * Math.cos(pitch(t))
-      function hand(t: number): Vec3 {
+      function projectedHand(t: number): Vec3 {
         const r = span * Math.sin(pitch(t))
         return [
           launch[0] + velocity[0] * t + Math.sin(yaw) * r,
@@ -539,6 +539,46 @@ export function createPerformers(
           launch[2] + velocity[2] * t + Math.cos(yaw) * r
         ]
       }
+      const zero: Vec3 = [0, 0, 0]
+      const diveArms = actor.sides.map(({ side, arm, elbow, palm }) => ({
+        arm,
+        elbow,
+        wristOffset: elbow.position.clone().multiplyScalar(scale).toArray() as Vec3,
+        shoulder: arm.position.clone().multiplyScalar(scale).toArray() as Vec3,
+        palmTip: [0, (palm.position.y - palm.scale.y) * scale, 0] as Vec3,
+        rotation: new T.Quaternion().setFromEuler(new T.Euler(-Math.PI, 0, -side * handAngle))
+      }))
+      const joints: SolvedJoint[] = []
+      const tips: SolvedEndpoint[] = []
+      for (const [i, arm] of diveArms.entries()) {
+        const shoulder = 'arm-' + i
+        const wrist = 'wrist-' + i
+        joints.push(
+          {
+            id: shoulder,
+            parent: null,
+            localPosition: arm.shoulder,
+            localRotation: arm.rotation.toArray(),
+            localVelocity: zero,
+            angularVelocity: zero
+          },
+          {
+            id: wrist,
+            parent: shoulder,
+            localPosition: arm.wristOffset,
+            localRotation: [0, 0, 0, 1],
+            localVelocity: zero,
+            angularVelocity: zero
+          }
+        )
+        tips.push({ id: 'palm-' + i, joint: wrist, localPosition: arm.palmTip, localVelocity: zero })
+      }
+      const rootPosition = (t: number): Vec3 => [
+        launch[0] + velocity[0] * t,
+        launch[1] + hips * scale + t * (velocity[1] - (gravity * t) / 2),
+        launch[2] + velocity[2] * t
+      ]
+      const midpoint = (a: Vec3, b: Vec3): Vec3 => a.map((coordinate, i) => coordinate / 2 + b[i]! / 2) as Vec3
       // Before the ballistic apex t <= flight/2, so the minimum rotated
       // hand height above the launch is scale*(hips + reach*cos(angleLimit/1.76)) > 0.
       // After the apex both ballistic height and the clamped cosine decrease.
@@ -547,8 +587,8 @@ export function createPerformers(
         !Number.isFinite(end) ||
         Math.abs(takeoff) > Number.MAX_SAFE_INTEGER ||
         Math.abs(takeoff + end * fps) > Number.MAX_SAFE_INTEGER ||
-        !hand(0).every(Number.isFinite) ||
-        !hand(end).every(Number.isFinite) ||
+        !projectedHand(0).every(Number.isFinite) ||
+        !projectedHand(end).every(Number.isFinite) ||
         !(apex < end) ||
         !(gap(apex) > 0) ||
         !(gap(end) < 0)
@@ -560,21 +600,37 @@ export function createPerformers(
         sourceOrigin: takeoffSeconds,
         visibility: { from: 0, to: secondsOf(durationFrames) },
         endpointAt(seconds) {
-          const rootPitch = pitch(seconds)
-          // Use the incoming derivative at the end of the turn.
+          // Analytic projection certifies the bracket. Only a final local
+          // pose may produce a physical endpoint or velocity.
+          const angle = pitch(seconds)
           const angular = seconds <= rotationTime ? angleLimit / rotationTime : 0
-          return {
-            point: hand(seconds),
-            velocity: rigidPointVelocity(
-              [velocity[0], velocity[1] - gravity * seconds, velocity[2]],
-              [Math.cos(yaw) * angular, 0, -Math.sin(yaw) * angular],
-              [
-                Math.sin(yaw) * span * Math.sin(rootPitch),
-                span * Math.cos(rootPitch),
-                Math.cos(yaw) * span * Math.sin(rootPitch)
-              ]
+          const final = solveLocalPose(
+            T,
+            {
+              objectId: id,
+              seconds: takeoffSeconds + seconds,
+              position: rootPosition(seconds),
+              quaternion: new T.Quaternion().setFromEuler(new T.Euler(angle, yaw, 0, 'YXZ')).toArray(),
+              worldVelocity: [velocity[0], velocity[1] - gravity * seconds, velocity[2]]
+            },
+            [Math.cos(yaw) * angular, 0, -Math.sin(yaw) * angular],
+            joints,
+            tips
+          )
+          // The visible width multiplier stretches only X; symmetric palm
+          // tips cancel that displacement at their midpoint, before world rotation.
+          const [a, b] = final.endpoints
+          const point = midpoint(a!.worldPoint, b!.worldPoint)
+          const predicted = projectedHand(seconds)
+          if (
+            point.some(
+              (value, k) =>
+                Math.abs(value - predicted[k]!) >
+                Math.max(1, Math.abs(value), Math.abs(predicted[k]!)) * Number.EPSILON * 32
             )
-          }
+          )
+            throw new Error('E_DIVE_CONTACT: final pose invalidates analytic bracket')
+          return { point, velocity: midpoint(a!.worldVelocity, b!.worldVelocity) }
         },
         surfaceAt(_, [x, , z]) {
           const point: Vec3 = [x, level, z]
@@ -584,7 +640,7 @@ export function createPerformers(
       if (!entry) throw new Error('E_DIVE_CONTACT: analytic root is outside the flight')
       const contacts = entry.event ? [entry.event] : []
       const trackInput = JSON.stringify([
-        'dive-hand-v4',
+        'dive-hand-v5',
         id,
         surface,
         launch,
@@ -601,18 +657,18 @@ export function createPerformers(
         const t = seconds - takeoffSeconds
         const angle = pitch(t)
         const bend = t < 0 ? 0.15 * Math.sin(Math.PI * clamp(1 + t / 0.38)) ** 2 : 0
-        const radius = span * Math.sin(angle)
-        contact.position.set(...hand(Math.max(0, Math.min(end, t))))
+        const source = Math.max(0, Math.min(end, t))
+        contact.position.set(...projectedHand(source))
         contact.position.y -= bend * scale
-        actor.root.position.copy(contact.position)
-        actor.root.position.x -= radius * Math.sin(yaw)
-        actor.root.position.z -= radius * Math.cos(yaw)
-        actor.root.position.y -= span * Math.cos(angle)
+        actor.root.position.set(...rootPosition(source))
+        actor.root.position.y -= bend * scale
         actor.root.rotation.set(angle, yaw, 0, 'YXZ')
         actor.head.rotation.x = 0.17 * Math.sin(angle)
-        for (const { arm, side, thigh, knee, foot } of actor.sides) {
-          arm.rotation.x = -Math.PI
-          arm.rotation.z = -side * handAngle
+        for (const { arm, elbow, rotation } of diveArms) {
+          arm.quaternion.copy(rotation)
+          elbow.quaternion.identity()
+        }
+        for (const { thigh, knee, foot } of actor.sides) {
           thigh.rotation.x = -Math.acos(clamp(1 - bend / 0.82))
           knee.rotation.x = -2 * thigh.rotation.x
           foot.rotation.x = t < 0 ? thigh.rotation.x : -1.26 * clamp(t / 0.18)

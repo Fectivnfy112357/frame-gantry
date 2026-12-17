@@ -72,6 +72,25 @@ test('两只手的真实网格末端与入水事件重合，改变跳台和起�
   assert.deepEqual(doubled.impacts[0]!.worldPoint, e.worldPoint)
 })
 
+test('最终双掌速度来自当前关节与主动旋转，不能把根速度或屏幕采样差当作接触速度', () => {
+  const inputs = { ...dive, height: 1.81, launch: [0, 0.42, 0] as Vec3, velocity: [0.8, 2.2, 2.4] as Vec3 }
+  for (const seed of [5, 123]) {
+    const a = performers({ ...spec, level: 0, seed, dives: [inputs] })
+    const event = a.impacts[0]!
+    assert.ok(event)
+    const span = 0.00001
+    a.setFrame(clockAt((event.seconds - span) * 30))
+    const before = a.contacts[0]!.object.position.clone()
+    a.setFrame(clockAt((event.seconds + span) * 30))
+    const after = a.contacts[0]!.object.position.clone()
+    const secant = after.sub(before).multiplyScalar(0.5 / span)
+    assert.ok(secant.distanceTo(new T.Vector3(...event.relativeVelocity)) < 1e-6)
+    const t = event.seconds - inputs.takeoff / 30
+    const ballistic = new T.Vector3(inputs.velocity[0], inputs.velocity[1] - 9.81 * t, inputs.velocity[2])
+    assert.ok(ballistic.distanceTo(new T.Vector3(...event.relativeVelocity)) > 0.3)
+  }
+})
+
 test('角色采样使用宿主的非零起点与分数帧时钟', () => {
   const clock = { fps: 30, projectSeconds: 2, instanceStartFrame: 60, localFrame: 0, validFrames: 100 }
   const group = performers({ ...spec, clock, dives: [dive] })
