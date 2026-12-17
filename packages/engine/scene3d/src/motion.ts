@@ -352,7 +352,9 @@ export function waterTrack(
     const leaving = ga <= 0n && gb > 0n
     if ((i === 1 && ga === 0n && gb > 0n) || (leaving && tangentStart)) continue
     if (!entering && !leaving) continue
-    if (entering && gb === 0n && later[i]! > 0n) continue
+    // A final zero, or an ending plateau, has no observed right-side
+    // entry. It belongs to a continued trajectory, not this half-open source.
+    if (entering && gb === 0n && later[i]! >= 0n) continue
     if (leaving && ga === 0n && earlier[i - 1]! > 0n) continue
     if (entering) crossingIndex++
     const fraction = roundBinary64Ratio(ga, ga - gb)
@@ -365,12 +367,15 @@ export function waterTrack(
     // A key at a crossing owns its right-side entering derivative.
     const right = gb === 0n && entering && (gaps[i + 1] ?? 0n) < 0n ? i + 1 : i
     const velocity = contactVelocity(right)
+    const seconds = crossingSeconds(a, b, ga, gb, fpsUnits)
+    if (ga !== 0n && gb !== 0n && (seconds === secondsAtKeys[i - 1] || seconds === secondsAtKeys[i]))
+      throw new Error('E_TRAJECTORY_TIME: interior contact aliases a key boundary')
     const event = keep({
       subjectId,
       partId,
       surfaceId,
       kind: entering ? 'enter' : 'exit',
-      seconds: crossingSeconds(a, b, ga, gb, fpsUnits),
+      seconds,
       worldPoint,
       worldNormal: [0, 1, 0],
       relativeVelocity: relativeVelocity(worldPoint, velocity),
@@ -386,7 +391,7 @@ export function waterTrack(
   }
   // 完整输入直接作为版本，不用有碰撞风险的短哈希；scope 由调用方提供稳定实例身份。
   const trackInput = JSON.stringify([
-    'water-track-v3',
+    'water-track-v4',
     subjectId,
     partId,
     surfaceId,

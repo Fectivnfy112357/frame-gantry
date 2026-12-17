@@ -444,3 +444,23 @@ test('同一绘制几何的两种可见分组同时复用，索引换版均失�
     no.dispose()
   }
 })
+
+test('末端只到达水面不是本轨迹入水，续段给出右侧速度后才交付事件', () => {
+  const track = (end: boolean) =>
+    waterTrack(
+      'tip',
+      'part',
+      'surface',
+      [
+        { frame: 0, position: [0, 2, 0] },
+        { frame: 10, position: [1, 0, 0] },
+        ...(end ? [{ frame: 20, position: [3, -1, 0] } satisfies Parameters<typeof waterTrack>[3][number]] : [])
+      ],
+      0,
+      10
+    )
+  assert.deepEqual(track(false).entries, [])
+  assert.deepEqual(track(true).eventsIn(0, 1), [])
+  assert.equal(track(true).eventsIn(1, 2)[0]?.seconds, 1)
+  assert.deepEqual(track(true).eventsIn(1, 2)[0]?.relativeVelocity, [2, -1, 0])
+})
