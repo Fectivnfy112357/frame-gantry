@@ -61,7 +61,7 @@ export function createPreviewRules(
   let settled = new Set<string>()
   let result = new Map<string, boolean>()
   const receipts: Settlement[] = []
-  function step(frame: number, x: number, jump = false, geometry: PreviewBodies = {}, nextLap = lap) {
+  function prepare(frame: number, x: number, jump = false, geometry: PreviewBodies = {}, nextLap = lap) {
     if (frame !== committedFrame + 1 || !Number.isFinite(x)) throw new Error('E_PREVIEW_RULE: missing motion sample')
     if (!Number.isSafeInteger(nextLap) || nextLap < lap || nextLap > lap + 1 || (frame === 0 && nextLap !== 0))
       throw new Error('E_PREVIEW_RULE: invalid lap')
@@ -99,23 +99,25 @@ export function createPreviewRules(
         throw new Error('E_PREVIEW_RULE_CONFLICT: ' + rule.target)
       writes.set(rule.target, rule.value)
     }
-    // No result, receipt or motion cursor becomes visible until the whole
-    // tick's proposed writes have been checked.
-    result = prior
-    settled = activeRules
-    lap = nextLap
-    for (const [target, value] of writes) result.set(target, value)
-    for (const { id, target, value } of candidates) {
-      settled.add(id)
-      receipts.push({ frame, rule: id, target, value, ...(lap > 0 ? { lap } : {}) })
+    return () => {
+      if (frame !== committedFrame + 1) throw new Error('E_PREVIEW_RULE: settlement no longer owns this step')
+      result = prior
+      settled = activeRules
+      lap = nextLap
+      for (const [target, value] of writes) result.set(target, value)
+      for (const { id, target, value } of candidates) {
+        settled.add(id)
+        receipts.push({ frame, rule: id, target, value, ...(lap > 0 ? { lap } : {}) })
+      }
+      previousX = x
+      previousJump = jump
+      previousOccupancy = occupancy
+      committedFrame = frame
     }
-    previousX = x
-    previousJump = jump
-    previousOccupancy = occupancy
-    committedFrame = frame
   }
   return {
-    step,
+    prepare,
+    step: (...args: Parameters<typeof prepare>) => prepare(...args)(),
     lap: () => lap,
     state: () => Object.fromEntries(result) as Readonly<Record<string, boolean>>,
     receipt: () => structuredClone(receipts)

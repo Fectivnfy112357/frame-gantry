@@ -3,6 +3,7 @@ export type PreviewTarget = {
   objectId: string
   generation: number
   origin: readonly [number, number]
+  xAxis?: -1 | 1
   visible: readonly Box[]
 }
 export type PreviewView = {
@@ -14,7 +15,7 @@ export type PreviewView = {
 
 type Position = readonly [number, number]
 type Hit = { objectId: string; generation: number; localPoint: Position }
-type Seen = { viewId: string; frame: number; viewport: readonly [number, number]; point: Position }
+type Seen = { viewId: string; frame: number; revision: number; viewport: readonly [number, number]; point: Position }
 type Rejection = 'no-presented-frame' | 'outside-viewport' | 'no-object' | 'paused' | 'stopped'
 type Receipt =
   | { sequence: number; accepted: false; reason: Rejection; seen?: Seen }
@@ -22,36 +23,40 @@ type Receipt =
   | { sequence: number; accepted: true; seen: Seen; tick: number; target: Hit }
 
 export function createPreviewPicking() {
-  let presented: { frame: number; view: PreviewView } | undefined
+  let presented: { frame: number; revision: number; view: PreviewView } | undefined
+  let revision = 0
   let sequence = 0
-  const pending: { sequence: number; seen: Seen; target: Hit }[] = []
+  const pending: { sequence: number; seen: Seen; target: Hit; tick: number }[] = []
   const receipts: Receipt[] = []
 
-  function publish(frame: number, view: PreviewView | undefined, adopt: boolean) {
-    presented = view ? { frame, view: structuredClone(view) } : undefined
-    if (!adopt) return
+  function publish(frame: number, view: PreviewView | undefined) {
+    revision++
+    presented = view ? { frame, revision, view: structuredClone(view) } : undefined
+  }
+
+  function adopt(tick: number, generationOf: (object: string) => number | undefined) {
     let adopted = 0
-    for (const { sequence, seen, target } of pending) {
-      if (frame <= seen.frame) break
+    for (const { sequence, seen, target, tick: requested } of pending) {
+      if (requested > tick) break
+      if (requested < tick) throw new Error('E_PREVIEW_PICK: adoption missed its simulation step')
       adopted++
-      const current = view?.targets.find((item) => item.objectId === target.objectId)
       receipts.push(
-        current?.generation === target.generation
-          ? { sequence, accepted: true, seen, target, tick: frame }
-          : { sequence, accepted: false, reason: 'object-changed', seen, tick: frame }
+        generationOf(target.objectId) === target.generation
+          ? { sequence, accepted: true, seen, target, tick }
+          : { sequence, accepted: false, reason: 'object-changed', seen, tick }
       )
     }
     pending.splice(0, adopted)
   }
 
-  function click(x: number, y: number, running: boolean) {
+  function click(x: number, y: number, running: boolean, tick?: number) {
     const id = sequence++
     if (!presented) {
       receipts.push({ sequence: id, accepted: false, reason: 'no-presented-frame' })
       return
     }
-    const { frame, view } = presented
-    const seen: Seen = { frame, viewId: view.viewId, viewport: [view.width, view.height], point: [x, y] }
+    const { frame, revision, view } = presented
+    const seen: Seen = { frame, revision, viewId: view.viewId, viewport: [view.width, view.height], point: [x, y] }
     if (![x, y].every(Number.isFinite) || x < 0 || y < 0 || x >= view.width || y >= view.height) {
       receipts.push({ sequence: id, accepted: false, reason: 'outside-viewport', seen })
       return
@@ -60,6 +65,12 @@ export function createPreviewPicking() {
       receipts.push({ sequence: id, accepted: false, reason: 'paused', seen })
       return
     }
+    if (tick === undefined) {
+      receipts.push({ sequence: id, accepted: false, reason: 'stopped', seen })
+      return
+    }
+    if (!Number.isSafeInteger(tick) || tick <= frame || (pending.at(-1)?.tick ?? -1) > tick)
+      throw new Error('E_PREVIEW_PICK: invalid simulation step')
     const hit = [...view.targets]
       .reverse()
       .find(({ visible }) =>
@@ -72,7 +83,12 @@ export function createPreviewPicking() {
     pending.push({
       sequence: id,
       seen,
-      target: { objectId: hit.objectId, generation: hit.generation, localPoint: [x - hit.origin[0], y - hit.origin[1]] }
+      tick,
+      target: {
+        objectId: hit.objectId,
+        generation: hit.generation,
+        localPoint: [(x - hit.origin[0]) * (hit.xAxis ?? 1), y - hit.origin[1]]
+      }
     })
   }
 
@@ -81,5 +97,11 @@ export function createPreviewPicking() {
     if (reason === 'stopped') presented = undefined
   }
 
-  return { publish, click, cancel, receipt: () => structuredClone(receipts).sort((a, b) => a.sequence - b.sequence) }
+  return {
+    publish,
+    adopt,
+    click,
+    cancel,
+    receipt: () => structuredClone(receipts).sort((a, b) => a.sequence - b.sequence)
+  }
 }

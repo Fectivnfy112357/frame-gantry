@@ -14,6 +14,7 @@ import type { AssemblyDoc } from '@framegantry/schema'
 import type { CameraTrackValue, CameraFrameFact, CameraSpeedFact } from '@framegantry/schema/internal'
 
 export type Vec3 = [number, number, number]
+export const DEFAULT_SHOT_AZIMUTH = 25
 
 export interface ShotPose {
   frame: number
@@ -36,7 +37,7 @@ function poseAt(
   scale: ScaleSolution
 ): { position: Vec3; fov: number; roll: number } {
   const view = shot.view ?? {}
-  const az = ((view.azimuth ?? 25) * Math.PI) / 180
+  const az = ((view.azimuth ?? DEFAULT_SHOT_AZIMUTH) * Math.PI) / 180
   const el = ((view.elevation ?? 8) * Math.PI) / 180
   const d = scale.distance
   return {
@@ -66,7 +67,8 @@ export function solveShotTrack(doc: AssemblyDoc, opts: { frameHeightPx: number }
   for (let frame = 0; frame < duration; frame++) {
     const index = Math.max(
       0,
-      shots.findIndex((s) => frame >= s.from && frame < s.to)
+      // Assembly camera bindings use inclusive frame endpoints (unlike camera.plan spans).
+      shots.findIndex((s) => frame >= s.from && frame <= s.to)
     )
     const shot = shots[index]!
     const scale = scales[index]!.scale

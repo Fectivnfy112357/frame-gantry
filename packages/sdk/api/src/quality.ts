@@ -24,6 +24,7 @@ import {
 } from '@framegantry/validator'
 import { encodeFrames, toolVersion } from '@framegantry/postprocess'
 import { renderArtifact } from './assembly-render.ts'
+import { prepareDirectedAssembly } from './director.ts'
 
 export class QualityError extends Error {
   code: number
@@ -114,6 +115,7 @@ export async function runAssembly(
       colors,
       audio,
       verdicts,
+      credentialDigest: compiled.credentialDigest,
       exitCode: blocked() ? 10 : 12,
       status: blocked() ? 'blocked' : 'unverified',
       deliverable: false
@@ -131,6 +133,9 @@ export async function runAssembly(
     for (const [key, value] of Object.entries({ segmentFrames, totalTimeoutMs, stallGapMs })) {
       if (value !== undefined && (!Number.isSafeInteger(value) || value < 1))
         throw new QualityError(11, key + ' must be a positive integer')
+    }
+    if (!preflight) {
+      compiled = await prepareDirectedAssembly(compiled)
     }
     const segments = segmentFrames ? planSegments(compiled.plan, undefined, { frameBudget: segmentFrames }) : undefined
     if (resume !== undefined && (typeof resume !== 'boolean' || !segments || segments.length < 2))

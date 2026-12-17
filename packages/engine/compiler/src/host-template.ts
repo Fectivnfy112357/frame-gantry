@@ -64,6 +64,7 @@ export interface HostInstance {
 export interface HostTemplateInput {
   localPreviewInstance?: string
   localPreviewIdentity?: string
+  cameraWitness?: boolean
   screenStep?: number | 'free'
   plan: RenderPlan
   instances: HostInstance[]
@@ -347,7 +348,8 @@ export function renderHostHtml(input: HostTemplateInput): string {
       preview,
       input.localPreviewIdentity,
       subframe ? input.cameraPath : undefined,
-      input.worldOwners
+      input.worldOwners,
+      input.cameraWitness
     ),
     '</script>',
     '</body></html>',
@@ -372,7 +374,8 @@ function bootstrap(
   preview?: string,
   localPreviewIdentity = '',
   cameraPath?: HostTemplateInput['cameraPath'],
-  worldOwners?: HostTemplateInput['worldOwners']
+  worldOwners?: HostTemplateInput['worldOwners'],
+  cameraWitness = false
 ): string {
   const data = instances.map((i) => ({
     p: i.instancePath,
@@ -496,7 +499,7 @@ function bootstrap(
     '    if (!c || !el) continue;',
     '    components[inst.p] = { c: c, el: el, state: __fgState(), inst: inst, threeApi: null, pixiApi: null, ss: supersampleFor(inst.m), draws: 0, renders: 0, domNodes: {}, vectors: [], optionalRefs: Object.create(null), boundRefs: Object.create(null), theme: guardTheme(THEME, inst.a, inst.p) };',
     '  }',
-    '  function disposeInstances(){ if(document.removeEventListener) document.removeEventListener("webglcontextlost",contextLost,true); DOMAIN_MOUNT.dispose().catch(function(e){console.error("__renderSdk:dispose-failed " + JSON.stringify({message:String(e)}))}); Object.values(components).forEach(function(o){ ["threeApi","pixiApi"].forEach(function(k){var api=o[k]; o[k]=null; if(api && typeof api.dispose === "function") try {api.dispose()} catch(e){console.error("__renderSdk:dispose-failed " + JSON.stringify({instance:o.inst.p,message:String(e)}))} }); }); }',
+    '  var draining=null; function disposeInstances(){ if(draining)return draining; if(document.removeEventListener) document.removeEventListener("webglcontextlost",contextLost,true); draining=DOMAIN_MOUNT.dispose().catch(function(e){console.error("__renderSdk:dispose-failed " + JSON.stringify({message:String(e)}))}).then(function(){Object.values(components).forEach(function(o){ ["threeApi","pixiApi"].forEach(function(k){var api=o[k]; o[k]=null; if(api && typeof api.dispose === "function") try {api.dispose()} catch(e){console.error("__renderSdk:dispose-failed " + JSON.stringify({instance:o.inst.p,message:String(e)}))} }); });}); return draining; }',
     '  if(window.addEventListener) window.addEventListener("pagehide",function(e){ if(!e.persisted) disposeInstances(); });',
     '  function threeExtras(o) {',
     '    if (!o.threeApi) return {}',
@@ -555,8 +558,10 @@ function bootstrap(
             ')(COMP_W,COMP_H,window.__renderSdkVector && window.__renderSdkVector.isVectorLayerHost,window.__renderSdkVector && window.__renderSdkVector.vectorLayerFill);'
         ]
       : []),
-    preview ? '  function drawAt(f, previewInput, previewTarget, previewRuleState) {' : '  function drawAt(f) {',
-    '    if(GRAPHICS_FAILURE) throw GRAPHICS_FAILURE;',
+    preview
+      ? '  function drawAt(f, previewInput, previewTarget, previewRuleState, previewReverse) {'
+      : '  function drawAt(f) {',
+    '    if(GRAPHICS_FAILURE) throw GRAPHICS_FAILURE; if(draining) return;',
     // 时间线注册后可能先收到 seek。挂载与资源聚合完成后才允许触碰实例。
     '    if (!window.__renderSdk.ready || !window.__renderSdk.ready.ok) return;',
     ...(subframe ? ['    var verifyExposure = false; /*FG_EXPOSURE_TIME*/'] : []),
@@ -586,7 +591,7 @@ function bootstrap(
     preview
       ? '        if (o.c.drawAt !== undefined || typeof o.c.mount !== "function") { var ctx = ctxFor(o, f); if(o.inst.p===' +
         JSON.stringify(preview) +
-        ') { ctx.localPreviewInput=previewInput; ctx.localPreviewTarget=previewTarget; ctx.localPreviewRuleState=previewRuleState; } o.c.drawAt(ctx); }'
+        ') { ctx.localPreviewInput=previewInput; ctx.localPreviewTarget=previewTarget; ctx.localPreviewRuleState=previewRuleState; ctx.localPreviewReverse=previewReverse; } o.c.drawAt(ctx); }'
       : '        if (o.c.drawAt !== undefined || typeof o.c.mount !== "function") o.c.drawAt(ctxFor(o, f));',
     // 盒体效果前提被违反时，这一帧不许出——静默空画面不能进成片。
     '      if (FATAL) throw FATAL;',
@@ -730,6 +735,31 @@ function bootstrap(
     '  }'
   ]
 
+  if (cameraWitness)
+    lines.push(
+      '  window.__framegantryCameraWitness=function(frame,requests){',
+      '    if(!Number.isSafeInteger(frame)||frame<0||frame>=DURATION||!window.__renderSdk.ready?.ok||!CAMERA_TRACK||!CAMERA_TRACK[frame]) throw new Error("E_CAMERA_WITNESS: frame unavailable");',
+      '    drawAt(frame); DOMAIN_MOUNT.resetViewReads(); var view=CAMERA_TRACK[frame];',
+      '    return {frame:frame,position:view.position,fov:view.fov,observations:requests.map(function(q){',
+      '      var o=components[q.consumer], s=components[q.ref.instancePath];',
+      '      if(!o || !s || !s.threeApi || frame<o.inst.s || frame>=o.inst.e || frame<s.inst.s || frame>=s.inst.e) return null;',
+      '      var linked=o.inst.refs[q.name]; if(!linked || linked.instancePath!==q.ref.instancePath || linked.objectId!==q.ref.objectId || linked.resultName!==q.ref.resultName) throw new Error("E_CAMERA_WITNESS: fact does not match the bound source");',
+      '      var projection=DOMAIN_MOUNT.read(o.inst.p,q.name,frame/FPS);',
+      '      if(!projection || !("clip" in projection) || projection.viewId!==s.inst.p || projection.seconds!==(frame/FPS-s.inst.s/FPS)) return null;',
+      '      var canvas=s.threeApi.renderer.domElement, bounds=canvas.getBoundingClientRect();',
+      '      if(bounds.x!==0 || bounds.y!==0 || bounds.width!==projection.viewport.width || bounds.height!==projection.viewport.height || bounds.width!==COMP_W || bounds.height!==COMP_H) return null;',
+      // Single-canvas evidence cannot certify paint from other layers. A hidden
+      // wrapper is safe only if no descendant resets its inherited visibility.
+      '      var overlapping=Object.values(components).some(function(v){',
+      '        if(frame<v.inst.s||frame>=v.inst.e)return false; var css=getComputedStyle(v.el);',
+      '        if(css.backgroundColor!=="rgba(0, 0, 0, 0)"||css.backgroundImage!=="none"||css.opacity!=="1"||css.transform!=="none"||css.boxShadow!=="none")return true;',
+      '        return Array.from(v.el.children).some(function(child){if(child===canvas || getComputedStyle(child).display==="none")return false; return [child].concat(Array.from(child.querySelectorAll("*"))).some(function(n){var style=getComputedStyle(n);return style.visibility!=="hidden" && style.display!=="none" && n.getClientRects().length>0;});});',
+      '      });',
+      '      return {viewId:projection.viewId,clip:projection.clip,point:projection.point,viewport:projection.viewport,visibility:overlapping?"unknown":projection.visibility.kind};',
+      '    })};',
+      '  };'
+    )
+
   // 先登记字体加载，再构建和注册时间线。没有字体时不注入测量逻辑。
   if (fontFacts.length)
     lines.push('  var FONTS = ' + JSON.stringify(fontFacts) + ';' + FONT_READY_INLINE + ' __fgAwaitFonts(FONTS);')
@@ -776,16 +806,16 @@ function bootstrap(
     lines.push(
       '    var target = components[' + JSON.stringify(preview) + '];',
       '    if(!target) throw new Error("E_LOCAL_PREVIEW: target is missing");',
-      '    function presentPreview(frame,input,ruleState){ var f=target.inst.s+frame, mark; drawAt(f,input,function(object){mark=object;},ruleState);',
-      // Only the single untransformed sprite view supplies visible coverage here.
+      '    function presentPreview(frame,input,ruleState,reverse){ var f=target.inst.s+frame, marks=[]; drawAt(f,input,function(object){marks.push(object);},ruleState,reverse);',
+      // Only the single supported untransformed painter supplies visible coverage here.
       // Other layers may occlude it, so they cannot silently inherit these hits.
-      '      if(!mark || target.el.style.transform || INSTANCES.some(function(i){return i!==target.inst && f>=i.s && f<i.e})) return;',
+      '      if(!marks.length || target.el.style.transform || INSTANCES.some(function(i){return i!==target.inst && f>=i.s && f<i.e})) return;',
       '      var panel=RASTER_API.panel(target.inst.r || null,{width:COMP_W,height:COMP_H});',
       // Preserve the live identity even when its painted shape has completely left the viewport.
-      '      return {viewId:target.inst.p,width:COMP_W,height:COMP_H,targets:[{objectId:target.inst.p+"/"+mark.objectId,generation:mark.generation,origin:[panel.x+mark.origin[0],panel.y+mark.origin[1]],visible:mark.visible.map(function(box){return [panel.x+box[0],panel.y+box[1],box[2],box[3]]})}]};',
+      '      return {viewId:reverse?target.inst.p+"/reverse":target.inst.p,width:COMP_W,height:COMP_H,targets:marks.map(function(mark){return {objectId:target.inst.p+"/"+mark.objectId,generation:mark.generation,xAxis:mark.xAxis,origin:[panel.x+mark.origin[0],panel.y+mark.origin[1]],visible:mark.visible.map(function(box){return [panel.x+box[0],panel.y+box[1],box[2],box[3]]})}})};',
       '    }',
       '    var ruleSource=target.c.previewRuleSource;',
-      '    if (ruleSource && (!Array.isArray(ruleSource.rules) || !Array.isArray(ruleSource.targets) || typeof ruleSource.sampleX !== "function")) throw new Error("E_LOCAL_PREVIEW: crossing rule source is incomplete");',
+      '    if (ruleSource && (!Array.isArray(ruleSource.rules) || !Array.isArray(ruleSource.targets) || typeof ruleSource.sampleX !== "function")) throw new Error("E_LOCAL_PREVIEW: crossing rule source is incomplete"); if(ruleSource && ruleSource.objectGeneration) {var owner=target.inst.p+"/", generation=ruleSource.objectGeneration; ruleSource=Object.assign({},ruleSource,{objectGeneration:function(object,tick,input){return object.indexOf(owner)===0?generation(object.slice(owner.length),tick,input):undefined}});}',
       '    var liveRace=target.inst.cid==="shot.game-race", canvas=liveRace ? target.el.querySelector("canvas") : target.pixiApi.app.view; if(!canvas || (liveRace && typeof target.state.vehiclePreview!=="function")) throw new Error("E_LOCAL_PREVIEW: active renderer or vehicle source is missing"); window.__framegantryLocalPreview = window.__framegantryPreviewVendor.mount(target.el, canvas, FPS, target.inst.e-target.inst.s, presentPreview, disposeInstances, ' +
         JSON.stringify(localPreviewIdentity) +
         ', ruleSource, liveRace ? target.state.vehiclePreview : undefined);'

@@ -54,7 +54,16 @@ import { scanPerFrameFullScreenGradient } from './lint-theme.ts'
 import type { CompileFault } from './host-template.ts'
 
 export { resolveTheme } from './theme-resolve.ts'
-export { compileAssembly, interpretAssembly, checkStageArm, checkSlotArm, checkSolveArm } from './assembly.ts'
+export {
+  compileAssembly,
+  compileCameraWitness,
+  compileDirectedAssembly,
+  readCameraPlanningInput,
+  interpretAssembly,
+  checkStageArm,
+  checkSlotArm,
+  checkSolveArm
+} from './assembly.ts'
 export type { AssemblyCompileOptions, AssemblyCompileResult, AssemblyInterpretation } from './assembly.ts'
 export { buildCaptureSealed, sealCaptureIntoArtifact } from './credential.ts'
 export { visibilityWitnessVariant, assertSingleDelta } from './assembly-variant.ts'
@@ -62,6 +71,7 @@ export type { VisibilityVariant } from './assembly-variant.ts'
 export { assertNoBarrel } from './closure.ts'
 export { renderHostHtml } from './host-template.ts'
 export { resolvePanel } from './adapters/raster.ts'
+export { DEFAULT_SHOT_AZIMUTH } from './shot-camera.ts'
 export {
   MOTION_BLUR_DEFAULT_ENABLED,
   ExposureError,
@@ -135,6 +145,7 @@ export type { CompileFault } from './host-template.ts'
 
 export interface CompileOptions {
   localPreviewInstance?: string
+  cameraWitness?: boolean
   quality?: import('@framegantry/schema').ProjectQuality
   outDir: string
   /** Caller project root: component/theme/asset and project evidence files only. */
@@ -599,6 +610,7 @@ export async function compilePlan(
     ...(opts.responseTrack ? { responseTrack: opts.responseTrack } : {}),
     ...(opts.solveRequirements?.length ? { solveRequirements: opts.solveRequirements } : {}),
     ...(opts.worldOwners?.length ? { worldOwners: opts.worldOwners } : {}),
+    ...(opts.cameraWitness ? { cameraWitness: true } : {}),
     // 字体事实（cmap 区间 + advance）随页下发：加载、逐字符覆盖、宽度都按它判。
     ...(fontResult.facts.length > 0 ? { fontFacts: fontResult.facts } : {})
   }

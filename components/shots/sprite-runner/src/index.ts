@@ -80,7 +80,9 @@ export default {
       }
     ],
     sampleX: playerX,
-    sampleBodies: (frame, keys) => ({ 'conveyor-part': conveyorPart(frame, keys) })
+    sampleBodies: (frame, keys) => ({ 'conveyor-part': conveyorPart(frame, keys) }),
+    // These two bodies are initialized with the scene and are not respawned on a lap or camera change.
+    objectGeneration: (id) => (id === 'player' || id === 'conveyor-part' ? 0 : undefined)
   },
   mount(el, opts) {
     const px = opts && opts.pixi
@@ -156,15 +158,19 @@ export default {
         ctx.primitives,
         ctx.localPreviewInput,
         ctx.localPreviewTarget,
-        ctx.localPreviewRuleState
+        ctx.localPreviewRuleState,
+        ctx.localPreviewReverse
       )
     )
   }
 }
 
-function paint(st, frame, p, previewInput, publishTarget, ruleState) {
-  const R = st.R
-  const img = R.create(st.w, st.h, st.surface)
+function paint(st, frame, p, previewInput, publishTarget, ruleState, reverse) {
+  const api = st.R
+  const R = reverse
+    ? { pixelAt: api.pixelAt, setPixel: (image, x, y, rgba) => api.setPixel(image, st.w - 1 - x, y, rgba) }
+    : api
+  const img = api.create(st.w, st.h, st.surface)
   const keys = previewInput ?? st.sampleInput(frame)
   if (ruleState) frame %= PREVIEW_LAP_FRAMES
   // 玩家位置由「帧号 + 输入脚本」直接算出（不累加）：乱序 seek 同帧同画面
@@ -197,30 +203,62 @@ function paint(st, frame, p, previewInput, publishTarget, ruleState) {
     }
   }
 
-  if (ruleState) {
+  const part = ruleState ? conveyorPart(frame, keys) : null
+  if (ruleState && part) {
     fillRect(img, R, GATE_X, Math.max(0, groundY - 48), 2, 48, ruleState.gatePassed ? st.text : st.muted)
     if (ruleState.permit) fillRect(img, R, GATE_X - 12, Math.max(0, groundY - 48), 6, 6, st.text)
     fillRect(img, R, GATE_X + 4, Math.max(0, groundY - 48), 2, 48, ruleState.certifiedPass ? st.text : st.muted)
     const { x, y, width, height } = INSPECTION
     fillRect(img, R, x, y, width, height, ruleState.partInside ? st.text : st.muted)
     fillRect(img, R, x + 1, y + 1, width - 2, height - 2, st.surface)
-    const part = conveyorPart(frame, keys)
     fillRect(img, R, part.x, part.y, part.width, part.height, st.muted)
   }
 
   const px = Math.round(player.x),
     py = Math.round(player.y)
   if (publishTarget) {
-    const visible = SPRITE_INK.flatMap(([x, y, width, height]) => {
-      const left = Math.max(0, px + x),
-        top = Math.max(0, py + y)
-      const right = Math.min(st.w, px + x + width),
-        bottom = Math.min(st.h, py + y + height)
-      return right > left && bottom > top ? [[left, top, right - left, bottom - top]] : []
-    })
-    // The persistent player is born once per mount. No screen or frame
-    // position participates in its identity.
-    publishTarget({ objectId: 'player', generation: 0, origin: [px, py], visible })
+    const clipped = ([x, y, width, height]) => {
+      const left = Math.max(0, x),
+        top = Math.max(0, y)
+      const right = Math.min(st.w, x + width),
+        bottom = Math.min(st.h, y + height)
+      return right > left && bottom > top ? [[reverse ? st.w - right : left, top, right - left, bottom - top]] : []
+    }
+    const publish = (objectId, x, y, ink) =>
+      publishTarget({
+        objectId,
+        generation: 0,
+        origin: [reverse ? st.w - x : x, y],
+        xAxis: reverse ? -1 : 1,
+        visible: ink.flatMap(clipped)
+      })
+    if (part) {
+      // The sheet's backing rectangle also covers the earlier painted conveyor body.
+      const { x, y, width, height } = part
+      const x1 = Math.max(x, px),
+        x2 = Math.min(x + width, px + CELL)
+      const y1 = Math.max(y, py),
+        y2 = Math.min(y + height, py + CELL)
+      publish(
+        'conveyor-part',
+        x,
+        y,
+        x1 >= x2 || y1 >= y2
+          ? [[x, y, width, height]]
+          : [
+              [x, y, width, y1 - y],
+              [x, y2, width, y + height - y2],
+              [x, y1, x1 - x, y2 - y1],
+              [x2, y1, x + width - x2, y2 - y1]
+            ]
+      )
+    }
+    publish(
+      'player',
+      px,
+      py,
+      SPRITE_INK.map(([x, y, width, height]) => [px + x, py + y, width, height])
+    )
   }
   const f = p.spriteFrame(st.sheetSpec, frame)
   blit(st.sheet, img, R, f.x, f.y, f.width, f.height, px, py, player.width, player.height)

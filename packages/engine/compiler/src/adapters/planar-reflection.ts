@@ -32,9 +32,13 @@ export function reflectionPasses(T: any, renderer: any, scene: any, camera: any,
     const aim = new T.Vector3()
     let target: any
     let depth = false
-    const consumers = new Set<unknown>()
+    const consumers = new Map<unknown, Set<string>>()
     function resource(source: string, reader: unknown) {
-      consumers.add(reader)
+      const channels = consumers.get(reader) ?? new Set<string>()
+      channels.add(source)
+      consumers.set(reader, channels)
+      // A matrix depends on the adopted view and plane, not any raster pass.
+      if (source === 'pass.viewProjection') return vp
       if (!target)
         target = new T.WebGLRenderTarget(
           Math.max(1, Math.round(width * scale)),
@@ -45,10 +49,10 @@ export function reflectionPasses(T: any, renderer: any, scene: any, camera: any,
         target.depthTexture = new T.DepthTexture(target.width, target.height)
         depth = true
       }
-      return source === 'pass.depth' ? target.depthTexture : source === 'pass.color' ? target.texture : vp
+      return source === 'pass.depth' ? target.depthTexture : target.texture
     }
     function draw() {
-      if (!target) return
+      if (!consumers.size) return
       if (!scene.getObjectById(surface.id)) throw new Error('E_REFLECTION_SURFACE: ' + spec.id)
       plane.set(normal, 0).applyMatrix4(surface.matrixWorld)
       const distance = plane.distanceToPoint(camera.position)
@@ -75,38 +79,47 @@ export function reflectionPasses(T: any, renderer: any, scene: any, camera: any,
       p[14] = clip.w
       mirror.projectionMatrixInverse.copy(mirror.projectionMatrix).invert()
       vp.multiplyMatrices(mirror.projectionMatrix, mirror.matrixWorldInverse)
+      if (!target) return
       renderer.setRenderTarget(target)
       const gl = renderer.getContext?.()
       if (gl && gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE)
         throw new Error('E_REFLECTION_FRAMEBUFFER: ' + spec.id)
       renderer.render(scene, mirror)
     }
-    function dispose() {
+    function releaseTarget() {
       target?.dispose()
       target = undefined
       depth = false
+    }
+    function dispose() {
+      releaseTarget()
       consumers.clear()
     }
     function release(reader: unknown) {
-      if (consumers.delete(reader) && !consumers.size) dispose()
+      if (consumers.delete(reader) && ![...consumers.values()].some((c) => c.has('pass.color') || c.has('pass.depth')))
+        releaseTarget()
     }
-    return { surface, draw, resource, release, dispose, active: () => !!target }
+    return { surface, draw, resource, release, dispose, active: () => consumers.size > 0, raster: () => !!target }
   }
   function register(spec: ReflectionSpec) {
     if (!spec || typeof spec.id !== 'string' || !spec.id.trim() || passes.has(spec.id))
       throw new Error('E_REFLECTION_ID: ' + spec?.id)
     passes.set(spec.id, create(spec))
   }
-  const hasActiveViews = () => [...passes.values()].some((p) => p.active())
+  const hasActiveViews = () => [...passes.values()].some((p) => p.raster())
   function render() {
-    if (!hasActiveViews()) return
+    if (![...passes.values()].some((p) => p.active())) return
     scene.updateMatrixWorld(true)
     camera.updateMatrixWorld(true)
+    if (!hasActiveViews()) {
+      for (const pass of passes.values()) pass.draw()
+      return
+    }
     const previous = renderer.getRenderTarget()
     const hidden = new Set<any>()
     try {
       // 所有读取镜像目标的对象和反射面都从镜像绘制中排除，禁止多镜递归。
-      for (const pass of passes.values()) if (pass.active() && pass.surface.visible) hidden.add(pass.surface)
+      for (const pass of passes.values()) if (pass.raster() && pass.surface.visible) hidden.add(pass.surface)
       scene.traverseVisible((o: any) => {
         if (Array.isArray(o.material) ? o.material.some((m: unknown) => readers.has(m)) : readers.has(o.material))
           hidden.add(o)

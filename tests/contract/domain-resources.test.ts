@@ -160,3 +160,38 @@ test('无水不建水面，无读者不建镜像，释放最后读者即停止�
     assert.equal(disposed, 1)
   }
 })
+
+test('只读反射机位矩阵不分配栅格资源，颜色的最后读者退出后仍可读机位', () => {
+  const { mount, three, calls } = runtime()
+  const api = mount('reflector')
+  try {
+    const surface = new three.Object3D()
+    ;(api.scene as { add(object: unknown): void }).add(surface)
+    api.planarReflection({ id: 'mirror', surface, normal: [0, 1, 0] })
+    const fragment = 'void main(){gl_FragColor=vec4(1.0);}'
+    const matrixReader = api.shader({
+      fragment,
+      uniforms: { uView: { source: 'pass.viewProjection', pass: 'mirror', type: 'mat4' } }
+    }) as { uniforms: Record<string, { value: { toArray(): number[] } }>; dispose(): void }
+    api.render(0)
+    const first = matrixReader.uniforms.uView!.value.toArray()
+    assert.equal(calls.targets, 0)
+    assert.equal(calls.mirrors, 0)
+    const colorReader = api.shader({
+      fragment,
+      uniforms: { uColor: { source: 'pass.color', pass: 'mirror', type: 'sampler2D' } }
+    }) as { dispose(): void }
+    api.render(1)
+    assert.equal(calls.targets, 1)
+    assert.equal(calls.mirrors, 1)
+    colorReader.dispose()
+    api.lockView({ position: [2, 4, 7], target: [0, 0, 0], fov: 50 })
+    api.render(2)
+    assert.equal(calls.freed, 1)
+    assert.equal(calls.mirrors, 1)
+    assert.notDeepEqual(first, matrixReader.uniforms.uView!.value.toArray())
+    matrixReader.dispose()
+  } finally {
+    api.dispose()
+  }
+})

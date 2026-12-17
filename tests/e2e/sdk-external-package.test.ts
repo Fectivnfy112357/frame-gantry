@@ -64,6 +64,7 @@ test(
       await verifyInstalledScene(projectRoot, 'support-contact-sdk.mjs', 75_000)
       await verifyInstalledScene(projectRoot, 'dive-clearance-sdk.mjs')
       await verifyInstalledScene(projectRoot, 'vehicle-clock-sdk.mjs', 75_000)
+      await verifyInstalledScene(projectRoot, 'interaction-imaging-sdk.mjs', 100_000)
       const standalone = spawnSync(
         process.execPath,
         [

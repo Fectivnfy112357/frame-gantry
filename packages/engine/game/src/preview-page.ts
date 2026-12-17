@@ -9,14 +9,20 @@ export function mount(
   canvas: HTMLCanvasElement,
   fps: number,
   frames: number,
-  present: (frame: number, input: InputState, ruleState: Readonly<Record<string, boolean>>) => PreviewView | undefined,
-  dispose: () => void,
+  present: (
+    frame: number,
+    input: InputState,
+    ruleState: Readonly<Record<string, boolean>>,
+    reverse: boolean
+  ) => PreviewView | undefined,
+  dispose: () => void | Promise<void>,
   identity: string,
   source?: {
     rules: readonly PreviewRule[]
     targets: readonly string[]
     lapFrames?: number
     bodyIds?: readonly string[]
+    objectGeneration?: (object: string, tick: number, input: InputState) => number | undefined
     sampleBodies?: (tick: number, input: InputState) => PreviewBodies
     sampleX: (tick: number, input: InputState) => number
   },
@@ -29,6 +35,7 @@ export function mount(
   const lapFrames = source?.lapFrames
   if (lapFrames !== undefined && (!Number.isSafeInteger(lapFrames) || lapFrames < 2))
     throw new Error('E_PREVIEW_RULE: invalid lap length')
+  const picking = createPreviewPicking()
   function prepareRun(prefix?: PreviewPrefix) {
     const motion = createMotion?.()
     const rules = source && createPreviewRules(source.rules, source.targets, source.bodyIds)
@@ -37,10 +44,10 @@ export function mount(
       frames,
       8,
       (tick, input) => {
-        motion?.adopt(tick, input)
+        let settle: (() => void) | undefined
         if (rules && source) {
           const frame = lapFrames === undefined ? tick : tick % lapFrames
-          rules.step(
+          settle = rules.prepare(
             tick,
             source.sampleX(frame, input),
             input.jump,
@@ -48,6 +55,10 @@ export function mount(
             lapFrames === undefined ? 0 : Math.floor(tick / lapFrames)
           )
         }
+        motion?.adopt(tick, input)
+        settle?.()
+        if (!prefix || tick >= prefix.ticks)
+          picking.adopt(tick, (object) => source?.objectGeneration?.(object, tick, input))
       },
       prefix
     )
@@ -56,7 +67,8 @@ export function mount(
   let { rules, session, motion } = prepareRun()
   let inherited = 0
   let releaseOnResume = false
-  const picking = createPreviewPicking()
+  let reverse = false
+  let visibleFrame = 0
   let shownInput: InputState = { left: false, right: false, jump: false }
   const inputTiming = new Map<
     number,
@@ -74,8 +86,8 @@ export function mount(
   let awaitingFrame: number[] = []
   let lastLatencyUs: number | undefined
   motion?.present(0)
-  let view = present(0, shownInput, {})
-  picking.publish(0, view, false)
+  let view = present(0, shownInput, {}, reverse)
+  picking.publish(0, view)
   const receipt = () => ({
     ...session.receipt(),
     inheritedTicks: inherited,
@@ -101,6 +113,7 @@ export function mount(
   const stop = button('Stop')
   const save = button('Save input receipt')
   const savePrefix = button('Save restart point')
+  const reverseView = source?.objectGeneration ? button('Reverse view') : undefined
   const restore = document.createElement('input')
   restore.type = 'file'
   restore.accept = '.json,application/json'
@@ -151,14 +164,16 @@ export function mount(
       if (event.target !== surface && event.target !== canvas) return
       const rect = canvas.getBoundingClientRect()
       if (!view || !rect.width || !rect.height) {
-        picking.publish(0, undefined, false)
+        picking.publish(visibleFrame, undefined)
         picking.click(0, 0, running)
         return
       }
+      const target = running ? Math.max(visibleFrame + 1, session.actionTick(clock()).tick) : undefined
       picking.click(
         ((event.clientX - rect.left) / rect.width) * view.width,
         ((event.clientY - rect.top) / rect.height) * view.height,
-        running
+        running,
+        target !== undefined && target < frames ? target : undefined
       )
     },
     options
@@ -189,7 +204,8 @@ export function mount(
     awaitingFrame = []
     handlers.abort()
     play.disabled = pause.disabled = stop.disabled = true
-    dispose()
+    if (reverseView) reverseView.disabled = true
+    void dispose()
   }
   function pulse() {
     if (!running) return
@@ -202,7 +218,7 @@ export function mount(
       const state = session.pulse(now)
       if (state) {
         motion?.present(state.frame)
-        view = present(state.frame, state.input, rules?.state() ?? {})
+        view = present(state.frame, state.input, rules?.state() ?? {}, reverse)
         const submittedUs = clock()
         const latest = new Map(state.applied.map((decision) => [decision.action, decision.sequence]))
         for (const decision of state.applied) {
@@ -223,7 +239,8 @@ export function mount(
           }
         }
         shownInput = state.input
-        picking.publish(state.frame, view, true)
+        visibleFrame = state.frame
+        picking.publish(visibleFrame, view)
         status.textContent =
           'Frame ' +
           state.frame +
@@ -232,6 +249,7 @@ export function mount(
           (lapFrames === undefined ? '' : '; lap ' + ((rules?.lap() ?? 0) + 1)) +
           (lastLatencyUs === undefined ? '' : '; input to submission ' + (lastLatencyUs / 1000).toFixed(1) + ' ms')
         if (state.complete) {
+          picking.cancel('stopped')
           halt()
           play.disabled = pause.disabled = true
           return
@@ -281,6 +299,23 @@ export function mount(
     },
     options
   )
+  reverseView?.addEventListener(
+    'click',
+    () => {
+      // Install a new view of the already committed state; never advance the host clock or rules.
+      try {
+        reverse = !reverse
+        view = present(visibleFrame, shownInput, rules?.state() ?? {}, reverse)
+        picking.publish(visibleFrame, view)
+        surface.focus()
+      } catch (error) {
+        finish()
+        status.textContent = String(error)
+        throw error
+      }
+    },
+    options
+  )
   function download(data: unknown, filename: string) {
     const url = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }))
     const link = document.createElement('a')
@@ -312,7 +347,7 @@ export function mount(
       candidate.motion?.present(frame)
       let restoredView: PreviewView | undefined
       try {
-        restoredView = present(frame, candidate.session.inputState(), candidate.rules?.state() ?? {})
+        restoredView = present(frame, candidate.session.inputState(), candidate.rules?.state() ?? {}, reverse)
       } catch (error) {
         motion?.present(Math.max(0, session.receipt().ticksCommitted - 1))
         throw error
@@ -324,7 +359,8 @@ export function mount(
       releaseOnResume = true
       view = restoredView
       shownInput = session.inputState()
-      picking.publish(frame, view, false)
+      visibleFrame = frame
+      picking.publish(visibleFrame, view)
       play.disabled = prefix.ticks === frames
       status.textContent = 'Restored ' + prefix.ticks + ' ticks'
     } catch (error) {

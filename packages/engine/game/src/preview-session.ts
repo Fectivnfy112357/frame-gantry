@@ -69,10 +69,13 @@ export function createPreviewSession(
     elapsed = clock(now)
     start = undefined
   }
+  function actionTick(now: number) {
+    const activeUs = clock(now)
+    return { activeUs, tick: Math.max(next, tickAt(activeUs, true)) }
+  }
   function input(now: number, action: Action, pressed: boolean) {
     if (stopped) return
-    const activeUs = clock(now)
-    const tick = Math.max(next, tickAt(activeUs, true))
+    const { activeUs, tick } = actionTick(now)
     const base = { sequence: sequence++, activeUs, action, pressed }
     if (start === undefined || tick >= frames) {
       receipts.push({ ...base, accepted: false, reason: tick >= frames ? 'end' : 'paused' })
@@ -122,6 +125,7 @@ export function createPreviewSession(
     resume,
     pause,
     input,
+    actionTick,
     pulse,
     stop,
     inputState: () => ({ ...state }),

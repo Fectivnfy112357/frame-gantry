@@ -195,6 +195,11 @@ export function createDomainMount(solveRequirements: SolverInterpretation['solve
       assertLive()
       return value
     },
+    resetViewReads() {
+      assertLive()
+      if (sampling || !resolved) throw new Error('E_DOMAIN_NOT_READY: cannot begin view observation')
+      resolved.beginSample()
+    },
     dispose() {
       if (disposal) return disposal
       disposed = true

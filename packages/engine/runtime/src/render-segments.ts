@@ -853,6 +853,7 @@ async function renderExposureWindow(
     hardCuts: plan.cuts.filter((c) => c.kind === 'hard').map((c) => c.frame),
     samples: exposure.samples,
     authorized: exposure.authorized,
+    workers: opts.workers,
     outDir: base,
     renderSample,
     ...(hasDisplayReferencePage(artifact)

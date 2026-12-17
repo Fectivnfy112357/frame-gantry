@@ -1296,6 +1296,10 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         const refuse = (reason: string): never => {
           throw Object.assign(new Error('E_EXPOSURE_LAYER_ORDER: ' + reason), { code: 'E_EXPOSURE_LAYER_ORDER' })
         }
+        // Submit this qualified view even if the host has more independent views
+        // to paint. Synchronize only when the compositor actually needs its bytes.
+        gl.flush()
+        const submittedMs = performance.now()
         const receipt: ThreeOpaqueExposureFrame = {
           canvas,
           width,
@@ -1318,7 +1322,14 @@ export function installThreeRuntime(win: ThreeHostWindow): {
             const bytes = width * height * 4
             if (storage && storage.byteLength < bytes) refuse('opaque Three readback buffer is too small')
             const rgba = storage?.subarray(0, bytes) ?? new Uint8Array(bytes)
+            const waitStartedMs = performance.now()
+            // WebGL finish establishes completion on this context. These are host
+            // observations, not device hardware timestamps or draw-only timings.
+            gl.finish()
+            const deviceReadyMs = performance.now()
+            ensureLive()
             gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, rgba)
+            const readableMs = performance.now()
             ensureLive()
             if (gl.getError() !== gl.NO_ERROR) refuse('opaque Three readback failed')
             for (let i = 3; i < rgba.length; i += 4) if (rgba[i] !== 255) refuse('opaque Three coverage failed')
@@ -1331,6 +1342,18 @@ export function installThreeRuntime(win: ThreeHostWindow): {
               rgba.copyWithin(top, bottom, bottom + stride)
               rgba.set(row, bottom)
             }
+            win.console.info(
+              '__renderSdk:exposure-readback ' +
+                JSON.stringify({
+                  instance: cfg.instancePath,
+                  frame: absolute,
+                  submittedMs,
+                  waitStartedMs,
+                  deviceReadyMs,
+                  readableMs,
+                  bytes
+                })
+            )
             return rgba
           }
         }

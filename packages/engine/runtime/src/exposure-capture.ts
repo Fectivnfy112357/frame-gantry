@@ -1,9 +1,11 @@
-import { mkdirSync, mkdtempSync, rmSync, unlinkSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { performance } from 'node:perf_hooks'
 import { isSharedArrayBuffer } from 'node:util/types'
 import { decodeSrgbV1, encodeSrgbV1, exposureCapturePlan } from '@framegantry/compiler'
 import type { ExposureCapturePlan, ShotBounds } from '@framegantry/compiler'
 import { decodeRgba, encodeRgba } from './png.ts'
+import { addExposureRows, createExposureRows } from './exposure-rows.ts'
 
 /**
  * 逐曝光采样 + 预乘累加。
@@ -45,6 +47,8 @@ export interface ExposureSequenceInput {
   samples: number
   /** 授权位：未授权时计划解算直接拒绝 */
   authorized: boolean
+  /** Existing host worker limit; independent CPU rows can share one captured sample. */
+  workers?: number
   outDir: string
   /** 按绝对帧时（可为小数）渲一帧，产物写到 outPath */
   renderSample(time: number, outPath: string): Promise<void>
@@ -64,19 +68,6 @@ const SRGB8_TO_LINEAR = Float64Array.from({ length: 256 }, (_, code) => decodeSr
 function assertExposureShape(out: Float64Array, rgba: Uint8Array): void {
   if (rgba.length % 4 !== 0 || out.length !== rgba.length)
     throw new Error('E_EXPOSURE_PIXELS: RGBA length and output must match a multiple of 4')
-}
-
-/** Decode and add a composed RGBA sample without materializing a second Float64 frame. */
-function accumulateSrgb8(out: Float64Array, rgba: Uint8Array, weight: number): void {
-  for (let p = 0; p < rgba.length; p += 4) {
-    const a = rgba[p + 3]! / 255
-    if (a === 0) continue
-    // Keep decode → premultiply → weight → add in the established arithmetic order.
-    out[p] = out[p]! + SRGB8_TO_LINEAR[rgba[p]!]! * a * weight
-    out[p + 1] = out[p + 1]! + SRGB8_TO_LINEAR[rgba[p + 1]!]! * a * weight
-    out[p + 2] = out[p + 2]! + SRGB8_TO_LINEAR[rgba[p + 2]!]! * a * weight
-    out[p + 3] = out[p + 3]! + a * weight
-  }
 }
 
 /** Display-referred source-over: one integer-time paint, never a shutter sample. */
@@ -102,7 +93,7 @@ export function premultiplyLinear(rgba: Uint8Array, out: Float64Array = new Floa
   const mayShareStorage =
     rgba.buffer === out.buffer || (isSharedArrayBuffer(rgba.buffer) && isSharedArrayBuffer(out.buffer))
   if (intersects && mayShareStorage) throw new Error('E_EXPOSURE_PIXELS: input and output views must not overlap')
-  accumulateSrgb8(out.fill(0), rgba, 1)
+  addExposureRows(out.fill(0), rgba, SRGB8_TO_LINEAR, 1)
   return out
 }
 
@@ -142,11 +133,21 @@ export async function captureExposureFrameSequence(o: ExposureSequenceInput): Pr
     throw new Error('E_EXPOSURE_FRAMES: frames must be a positive integer')
   if (!Number.isSafeInteger(o.samples) || o.samples < 1)
     throw new Error('E_EXPOSURE_SAMPLES: samples must be a positive integer')
+  const workers = o.workers ?? 1
+  if (
+    !Number.isSafeInteger(workers) ||
+    workers < 1 ||
+    ![o.width, o.height].every((n) => Number.isSafeInteger(n) && n > 0)
+  )
+    throw new Error('E_EXPOSURE_SHAPE: positive integer dimensions and worker budget required')
   mkdirSync(o.outDir, { recursive: true })
   const workDir = mkdtempSync(join(o.outDir, 'samples-'))
+  let rows: ReturnType<typeof createExposureRows> | undefined
+  let captureMs = 0
+  let decodeMs = 0
+  let reduceMs = 0
   try {
     const plans: ExposureCapturePlan[] = []
-    let accumulator: Float64Array | undefined
     for (let i = 0; i < o.frames; i++) {
       const absolute = o.firstFrame + i
       const plan = exposureCapturePlan(
@@ -160,11 +161,16 @@ export async function captureExposureFrameSequence(o: ExposureSequenceInput): Pr
           'E_EXPOSURE_DUPLICATE_SAMPLE: plan repeats a sample instant at absolute frame ' + String(absolute)
         )
       plans.push(plan)
-      accumulator?.fill(0)
+      rows?.out.fill(0)
       for (const [k, time] of plan.times.entries()) {
         const samplePath = join(workDir, 'frame_' + String(i + 1).padStart(6, '0') + '.s' + String(k) + '.png')
+        const requested = performance.now()
         await o.renderSample(time, samplePath)
+        const captured = performance.now()
+        captureMs += captured - requested
         const png = decodeRgba(samplePath)
+        const decoded = performance.now()
+        decodeMs += decoded - captured
         if (png.width !== o.width || png.height !== o.height)
           throw new Error(
             'E_EXPOSURE_SHAPE: sample ' +
@@ -178,30 +184,48 @@ export async function captureExposureFrameSequence(o: ExposureSequenceInput): Pr
               'x' +
               o.height
           )
-        accumulator ??= new Float64Array(png.rgba.length)
-        assertExposureShape(accumulator, png.rgba)
-        accumulateSrgb8(accumulator, png.rgba, plan.weights[k]!)
+        rows ??= createExposureRows(o.width, o.height, workers, SRGB8_TO_LINEAR)
+        assertExposureShape(rows.out, png.rgba)
+        await rows.add(png.rgba, plan.weights[k]!)
+        reduceMs += performance.now() - decoded
         unlinkSync(samplePath)
       }
-      if (!accumulator) throw new Error('E_EXPOSURE_EMPTY: capture produced no samples')
+      if (!rows) throw new Error('E_EXPOSURE_EMPTY: capture produced no samples')
       if (o.renderDisplayReference) {
         const path = join(workDir, 'display-reference.png')
         await o.renderDisplayReference(absolute, path)
         const png = decodeRgba(path)
         if (png.width !== o.width || png.height !== o.height)
           throw new Error('E_EXPOSURE_SHAPE: display-reference frame does not match output dimensions')
-        compositeDisplayReference(accumulator, png.rgba)
+        compositeDisplayReference(rows.out, png.rgba)
         unlinkSync(path)
       }
       encodeRgba(
         join(o.outDir, 'frame_' + String(i + 1).padStart(6, '0') + '.png'),
         o.width,
         o.height,
-        linearPremultipliedToSrgb8(accumulator)
+        linearPremultipliedToSrgb8(rows.out)
       )
     }
+    writeFileSync(
+      join(o.outDir, 'exposure-execution.json'),
+      JSON.stringify({
+        frames: o.frames,
+        lanes: rows?.lanes ?? 0,
+        captureMs,
+        decodeMs,
+        reduceMs,
+        inFlightSamples: 1,
+        reductionStorageBytes: rows?.peakStorageBytes ?? 0,
+        decodedSampleBytes: o.width * o.height * 4,
+        outputPixelsBytes: o.width * o.height * 4,
+        input: 'sRGB8',
+        accumulation: 'linear-premultiplied-f64'
+      }) + '\n'
+    )
     return { dir: o.outDir, frames: o.frames, plans }
   } finally {
+    await rows?.close()
     rmSync(workDir, { recursive: true, force: true })
   }
 }

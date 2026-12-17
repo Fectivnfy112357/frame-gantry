@@ -29,6 +29,11 @@ export interface CameraSelectionWindow {
   lockedId?: string
 }
 
+type MeasuredCandidate = Omit<CameraCandidate, 'shot'>
+type MeasuredWindow<C extends MeasuredCandidate> = Omit<CameraSelectionWindow, 'candidates'> & {
+  candidates: readonly C[]
+}
+
 type Rejection = { from: number; candidate: string; reason: string; fact?: CameraFact }
 
 export type CameraSelection =
@@ -53,26 +58,56 @@ export function selectCameraSequence(input: {
   if (!input.id || input.id.length > 80 || input.windows.length === 0 || !validCost(input.switchPenalty))
     throw new Error('E_CAMERA_SELECTION: expected an id, windows and a finite non-negative switch penalty')
 
+  const measured = selectMeasuredCameras(input.windows, input.switchPenalty, (c, [from, to]) => {
+    if (c.shot.span[0] !== from || c.shot.span[1] !== to)
+      throw new Error('E_CAMERA_SELECTION: candidate span is invalid at frame ' + from)
+    return Boolean(c.shot.path && c.shot.lookAt?.kind === 'point' && !c.shot.dof)
+  })
+  if (!measured.ok) return measured
+  return {
+    ok: true,
+    plan: {
+      id: input.id,
+      unit: 'declared-scene-unit',
+      shots: measured.best.candidates.map((c) => structuredClone(c.shot))
+    },
+    choices: measured.best.candidates.map((c, i) => ({
+      from: input.windows[i]!.span[0],
+      id: c.id,
+      locked: input.windows[i]!.lockedId === c.id
+    })),
+    penalty: measured.best.penalty,
+    rejections: measured.rejections
+  }
+}
+
+/** Bound camera orientations and authored tracks share the same required-fact and sequence selection. */
+export function selectMeasuredCameras<C extends MeasuredCandidate>(
+  windows: readonly MeasuredWindow<C>[],
+  switchPenalty: number | ((before: C, after: C) => number),
+  valid: (candidate: C, span: [number, number]) => boolean = () => true
+) {
   const rejections: Rejection[] = []
   let nextFrame = 0
-  const layers = input.windows.map((window) => {
+  const layers = windows.map((window) => {
     const [from, to] = window.span
     if (!Number.isSafeInteger(to) || from !== nextFrame || to <= from)
       throw new Error('E_CAMERA_SELECTION: windows must be ordered and contiguous from frame zero')
     nextFrame = to
     const required = recordFacts(window.required, from, to)
     const seen = new Set<string>()
-    const allowed: CameraCandidate[] = []
+    const allowed: C[] = []
     for (const c of window.candidates) {
-      if (!c.id || seen.has(c.id) || !validCost(c.penalty) || c.shot.span[0] !== from || c.shot.span[1] !== to)
+      if (!c.id || seen.has(c.id) || !validCost(c.penalty))
         throw new Error('E_CAMERA_SELECTION: candidate identity, cost or span is invalid at frame ' + from)
+      const supported = valid(c, window.span)
       seen.add(c.id)
       const observations = recordFacts(c.observations, from, to)
       if (window.lockedId !== undefined && c.id !== window.lockedId) {
         rejections.push({ from, candidate: c.id, reason: 'locked-to-other-candidate' })
         continue
       }
-      if (!c.shot.path || c.shot.lookAt?.kind !== 'point' || c.shot.dof) {
+      if (!supported) {
         rejections.push({ from, candidate: c.id, reason: 'unsupported-camera' })
         continue
       }
@@ -92,9 +127,9 @@ export function selectCameraSequence(input: {
   })
 
   const impossible = layers.findIndex((row) => row.length === 0)
-  if (impossible >= 0) return { ok: false, from: input.windows[impossible]!.span[0], rejections }
+  if (impossible >= 0) return { ok: false as const, from: windows[impossible]!.span[0], rejections }
 
-  type Route = { penalty: number; candidates: CameraCandidate[] }
+  type Route = { penalty: number; candidates: C[] }
   function compare(a: Route, b: Route): number {
     if (a.penalty !== b.penalty) return a.penalty - b.penalty
     for (let i = 0; i < a.candidates.length; i++) {
@@ -111,7 +146,10 @@ export function selectCameraSequence(input: {
       .map((c) => {
         let best: Route | undefined
         for (const prev of routes) {
-          const cost = prev.penalty + (prev.candidates.at(-1)!.id === c.id ? 0 : input.switchPenalty) + c.penalty
+          const last = prev.candidates.at(-1)!
+          const change =
+            typeof switchPenalty === 'number' ? (last.id === c.id ? 0 : switchPenalty) : switchPenalty(last, c)
+          const cost = prev.penalty + change + c.penalty
           if (!Number.isFinite(cost)) continue
           const route = { penalty: cost, candidates: [...prev.candidates, c] }
           if (!best || compare(route, best) < 0) best = route
@@ -122,17 +160,7 @@ export function selectCameraSequence(input: {
     if (routes.length === 0) throw new Error('E_CAMERA_SELECTION: sequence cost exceeds finite range')
   }
   const best = routes.reduce((a, b) => (compare(a, b) <= 0 ? a : b))
-  return {
-    ok: true,
-    plan: { id: input.id, unit: 'declared-scene-unit', shots: best.candidates.map((c) => structuredClone(c.shot)) },
-    choices: best.candidates.map((c, i) => ({
-      from: input.windows[i]!.span[0],
-      id: c.id,
-      locked: input.windows[i]!.lockedId === c.id
-    })),
-    penalty: best.penalty,
-    rejections
-  }
+  return { ok: true as const, best, rejections }
 }
 
 function validCost(cost: number): boolean {

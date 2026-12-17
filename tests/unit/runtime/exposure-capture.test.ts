@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync, readdirSync } from 'node:fs'
+import { mkdtempSync, rmSync, readdirSync, readFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
+import { availableParallelism } from 'node:os'
 import { decodeRgba, encodeRgba } from '../../../packages/engine/runtime/src/png.ts'
 import { test } from 'node:test'
 import {
@@ -75,9 +76,49 @@ test('曝光累加逐张释放中间采样；逐时刻合成结果不被分层�
     assert.deepEqual(times, [3.875, 4.125])
     assert.deepEqual(result.plans[0]!.weights, [0.5, 0.5])
     assert.deepEqual(Array.from(decodeRgba(join(outDir, 'frame_000001.png')).rgba), [255, 0, 0, 128, 0, 0, 0, 255])
-    assert.deepEqual(readdirSync(outDir), ['frame_000001.png'])
+    assert.deepEqual(readdirSync(outDir), ['exposure-execution.json', 'frame_000001.png'])
   } finally {
     rmSync(outDir, { recursive: true, force: true })
+  }
+})
+
+test('快门使用同一组样本时，独立行的并行执行与标量像素完全一致', async () => {
+  const width = 960
+  const height = 550
+  const scalar = mkdtempSync('out/exposure-scalar-')
+  const parallel = mkdtempSync('out/exposure-parallel-')
+  try {
+    const run = (outDir: string, workers: number) =>
+      captureExposureFrameSequence({
+        fps: 30,
+        width,
+        height,
+        frames: 2,
+        firstFrame: 4,
+        shutter: 0.5,
+        shot: { start: 1, end: 10 },
+        samples: 2,
+        authorized: true,
+        outDir,
+        workers,
+        async renderSample(time, path) {
+          const pixels = new Uint8Array(width * height * 4)
+          const seed = Math.round(time * 1000)
+          for (let i = 0; i < pixels.length; i++) pixels[i] = (i * 37 + seed * (i % 7)) % 256
+          encodeRgba(path, width, height, pixels)
+        }
+      })
+    await run(scalar, 1)
+    await run(parallel, 3)
+    for (const frame of ['frame_000001.png', 'frame_000002.png'])
+      assert.deepEqual(readFileSync(join(parallel, frame)), readFileSync(join(scalar, frame)))
+    const counts = JSON.parse(readFileSync(join(parallel, 'exposure-execution.json'), 'utf8'))
+    assert.equal(counts.lanes, Math.min(availableParallelism(), 2))
+    assert.equal(counts.inFlightSamples, 1)
+    assert.equal(counts.reductionStorageBytes, width * height * (4 * 8 + (counts.lanes > 1 ? 4 : 0)))
+  } finally {
+    rmSync(scalar, { recursive: true, force: true })
+    rmSync(parallel, { recursive: true, force: true })
   }
 })
 

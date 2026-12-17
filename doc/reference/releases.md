@@ -58,6 +58,7 @@ LUT 统一使用 `fglut/1.1.0`，显式声明作用域。修改文件后重新�
 - 音频归一化补偿限幅器的前瞻延迟。逐帧审片复用扫描行缓冲，保留原采样尺度与累加顺序。
 
 - CLI 和 SDK 接受 `qpa/1.1.0`。项目组件根写入 `roots.extras`。安装包提供 `framegantry` 命令、内置组件和主题。
+- 离线 `runAssembly` 可用已绑定的实际视图观测选择未锁定的机位。精灵本地预览可反打点选；快门曝光按已有工人数上限归并独立像素行。没有新增装配字段。
 - `preflight` 编译并执行静态检查。`render` 默认输出 PNG 序列，`--format mp4` 追加封装，`--check` 启用完整开发检查。SDK 使用 `compileAssembly` 与 `runAssembly`，底层捕获接口为 `renderArtifact`。
 - `inspect` 与 `inspectFilm` 按需诊断成片。`describe` 查询支持范围，`checkDoc` 校验声明文档。
 - 原语目录与实现不一致时，SDK 报 `E_PRIMITIVE_CATALOG_MISMATCH`。按错误码分支的调用方应使用该名称。

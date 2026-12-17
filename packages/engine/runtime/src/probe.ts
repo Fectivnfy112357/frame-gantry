@@ -1,8 +1,9 @@
 import puppeteer from 'puppeteer-core'
 import { createServer } from 'node:http'
 import { readFileSync, statSync } from 'node:fs'
-import { basename, join, normalize, resolve } from 'node:path'
+import { basename, dirname, join, normalize, resolve } from 'node:path'
 import type { ProbeReport } from '@framegantry/schema'
+import type { ResultRef, ScreenProjection } from '@framegantry/schema/internal/results'
 import { detectChromeVersion, findCaptureBrowser } from './render-env.ts'
 import { EXPECTED_GL_FLAGS } from './render-env.ts'
 
@@ -111,6 +112,72 @@ async function launchProbe(opts: Pick<ProbeOptions, 'browserPath' | 'disableWebg
     ]
   })
   return { browser, chromeVersion, executablePath }
+}
+
+export type CameraWitnessRequest = { consumer: string; name: string; ref: ResultRef }
+type CameraObservation = Pick<ScreenProjection, 'viewId' | 'clip' | 'point' | 'viewport'> & {
+  visibility: ScreenProjection['visibility']['kind']
+}
+export type CameraWitnessFrame = {
+  frame: number
+  position: [number, number, number]
+  fov: number
+  observations: Array<CameraObservation | null>
+}
+
+/** Own one local browser; each candidate builds and draws through its actual narrowed view. */
+export async function openCameraWitness() {
+  const { browser } = await launchProbe({})
+  return {
+    async read(
+      indexHtml: string,
+      width: number,
+      height: number,
+      timeLimit: number,
+      frames: ReadonlyArray<{ frame: number; requests: CameraWitnessRequest[] }>
+    ): Promise<CameraWitnessFrame[]> {
+      const served = await serveWorkDir(dirname(indexHtml))
+      let page: Awaited<ReturnType<typeof browser.newPage>> | undefined
+      try {
+        page = await browser.newPage()
+        page.setDefaultTimeout(timeLimit)
+        await page.setViewport({ width, height })
+        const root = served.url + '/' + basename(indexHtml)
+        await page.goto(root, { waitUntil: 'domcontentloaded', timeout: timeLimit })
+        return await page.evaluate(
+          async (input, timeout) => {
+            const host = window as unknown as {
+              __ready?: Promise<unknown>
+              __framegantryCameraWitness?: (frame: number, requests: CameraWitnessRequest[]) => CameraWitnessFrame
+            }
+            if (!host.__ready || !host.__framegantryCameraWitness)
+              throw new Error('E_CAMERA_WITNESS: missing host observation')
+            let timer: ReturnType<typeof setTimeout> | undefined
+            try {
+              await Promise.race([
+                host.__ready,
+                new Promise((_, reject) => {
+                  timer = setTimeout(() => reject(new Error('E_CAMERA_WITNESS: host did not become ready')), timeout)
+                })
+              ])
+              return input.map(({ frame, requests }) => host.__framegantryCameraWitness!(frame, requests))
+            } finally {
+              clearTimeout(timer)
+            }
+          },
+          frames,
+          timeLimit
+        )
+      } finally {
+        try {
+          await page?.close()
+        } finally {
+          await served.close()
+        }
+      }
+    },
+    close: () => browser.close()
+  }
 }
 
 // 复用前重新探测当前执行设备。该观测仅用于比对，不能代替出片页的渲染器记录。

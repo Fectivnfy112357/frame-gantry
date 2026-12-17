@@ -147,7 +147,6 @@ async function main(argv: string[]): Promise<void> {
     capture: undefined,
     isolatePath: quality.isolatePath,
     requested: cmd,
-    credentialDigest: compiled.credentialDigest,
     assemblyVersion: compiled.doc.assemblyVersion,
     outDir
   }

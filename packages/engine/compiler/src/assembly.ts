@@ -688,6 +688,35 @@ export interface AssemblyCompileOptions {
   displayReferenceInstances?: readonly string[]
 }
 
+const observeCamera = Symbol('observe-adopted-camera')
+const directedCuts = Symbol('use-adopted-camera-cuts')
+const assemblyInputs = new WeakMap<
+  AssemblyCompileResult,
+  {
+    doc: AssemblyDoc
+    options: AssemblyCompileOptions
+    resultInputs: ReturnType<typeof checkResultDeclarations>['byInstance']
+  }
+>()
+
+/** Internal candidate compilation; normal capture and project JSON never carry the witness switch. */
+export function compileCameraWitness(input: unknown, opts: AssemblyCompileOptions) {
+  const bound = { ...opts, [observeCamera]: true }
+  return compileAssembly(input, bound)
+}
+
+/** Original admitted declaration and compiler settings for the SDK's offline camera preparation. */
+export function readCameraPlanningInput(compiled: AssemblyCompileResult) {
+  const input = assemblyInputs.get(compiled)
+  return input && structuredClone(input)
+}
+
+/** Only a chosen, observed track can promote new camera changes into capture cuts. */
+export function compileDirectedAssembly(input: unknown, opts: AssemblyCompileOptions) {
+  const bound = { ...opts, [directedCuts]: true }
+  return compileAssembly(input, bound)
+}
+
 export interface AssemblyCompileResult extends CompileSideChannel {
   fontFamilies: string[]
   quality: ProjectQuality
@@ -712,7 +741,10 @@ export interface AssemblyCompileResult extends CompileSideChannel {
  * 关键点：plan 与实例由 resolveComposition（生产 resolver）产出，这里不另造解析器；
  * 解释器只做「声明是否可解释」的判定与原子归属，二者用一致性断言绑在一起。
  */
-export async function compileAssembly(input: unknown, opts: AssemblyCompileOptions): Promise<AssemblyCompileResult> {
+export async function compileAssembly(
+  input: unknown,
+  opts: AssemblyCompileOptions & { [observeCamera]?: boolean; [directedCuts]?: boolean }
+): Promise<AssemblyCompileResult> {
   const parsed = parseAssembly(input)
   if (!parsed.ok) throwAssemblyFaults(parsed.faults)
   const doc = parsed.doc
@@ -862,9 +894,14 @@ export async function compileAssembly(input: unknown, opts: AssemblyCompileOptio
       ? hostPathTrack(doc.camera.plan, doc.camera.shots, preparedCameraPlan, resolved.plan.durationFrames)
       : undefined)
   const submittedPath = !shotTrack && hostCameraTrack ? cameraPlan : null
+  if (opts[observeCamera] && !hostCameraTrack)
+    throw new Error('E_CAMERA_WITNESS: no camera track was adopted by the normal host')
   // Only cuts from the adopted camera path constrain capture. A diagnostic-only
   // path must not split the actual shutter or create an artificial segment boundary.
-  if (submittedPath) {
+  const adoptedCuts =
+    submittedPath?.shots.map(({ span }) => span[0]) ??
+    (shotTrack && opts[directedCuts] ? shotTrack.value.cutBreaks : [])
+  if (adoptedCuts.length) {
     const outside = (frame: number) => frame <= 0 || frame >= resolved.plan.durationFrames
     const hasThreeAt = (frame: number) =>
       resolved.plan.components.some(
@@ -872,9 +909,7 @@ export async function compileAssembly(input: unknown, opts: AssemblyCompileOptio
           component.capabilities.requiresThree && component.startFrame <= frame && frame <= component.endFrame
       )
     const knownCuts = new Set(cutFrames)
-    for (const {
-      span: [frame]
-    } of submittedPath.shots) {
+    for (const frame of adoptedCuts) {
       if (outside(frame) || knownCuts.has(frame) || !hasThreeAt(frame - 1) || !hasThreeAt(frame)) continue
       resolved.plan.cuts.push({ frame, kind: 'hard' })
       knownCuts.add(frame)
@@ -914,6 +949,7 @@ export async function compileAssembly(input: unknown, opts: AssemblyCompileOptio
       worldOwners: resolveWorldOwners(doc, resolved.instances),
       subframe: opts.subframe,
       localPreviewInstance: opts.localPreviewInstance,
+      cameraWitness: opts[observeCamera],
       displayReferenceInstances: opts.displayReferenceInstances
     },
     side
@@ -941,7 +977,7 @@ export async function compileAssembly(input: unknown, opts: AssemblyCompileOptio
     })
   )
 
-  return {
+  const compiled = {
     doc,
     ...side,
     fontFamilies: [...new Set(themeFonts?.map((f) => f.family))],
@@ -958,4 +994,8 @@ export async function compileAssembly(input: unknown, opts: AssemblyCompileOptio
     artifact,
     credentialDigest: credential.digest
   }
+  const { [observeCamera]: witness, [directedCuts]: adopted, ...settings } = opts
+  if (!witness && !adopted && doc.camera && !doc.camera.plan && doc.operations?.length)
+    assemblyInputs.set(compiled, structuredClone({ doc, options: settings, resultInputs: declarations.byInstance }))
+  return compiled
 }
