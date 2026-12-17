@@ -200,7 +200,11 @@ export function createDirection(
             castSpec,
             surface,
             seed,
-            performanceSeed,
+            performanceSeed: performanceSeed && {
+              worldKey: performanceSeed.worldKey,
+              worldSeed: performanceSeed.worldSeed,
+              ownerKey: performanceSeed.bindings?.find((binding) => binding.instancePath === o.instancePath)?.ownerKey
+            },
             fps,
             durationFrames,
             level: s.water?.level ?? 0,

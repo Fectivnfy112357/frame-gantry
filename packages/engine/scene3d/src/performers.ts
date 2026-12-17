@@ -295,13 +295,18 @@ function instances(T: any, rigs: any, root: any) {
   }
 }
 
-export type PerformanceSeedScope = Readonly<{ worldKey: string; worldSeed: number }>
+export type PerformanceSeedScope = Readonly<{
+  worldKey: string
+  worldSeed: number
+  bindings?: readonly { instancePath: string; ownerKey: string }[]
+}>
 
 export function createPerformers(
   T: any,
   kit: { crowd: (actors: GroundActor[]) => { root: any; setTime: (seconds: number) => void } },
   world?: PerformanceSeedScope
 ) {
+  const declaredOwners = new Map(world?.bindings?.map(({ instancePath, ownerKey }) => [instancePath, ownerKey]))
   function performers(spec: Cast, waterSize?: readonly [number, number]) {
     const { level, surface, outfits, hair, skin, trim, seed } = spec
     const footprint = waterSize ? centeredWaterFootprint(waterSize) : undefined
@@ -323,12 +328,21 @@ export function createPerformers(
     const root = new T.Group(),
       rigs = new T.Group(),
       body = anatomy(T)
-    // 实例种子 + 对象 ID + 用途：换顺序、加观众或换衣服都不改别的角色抽到的数
+    const ownerKey = declaredOwners.get(spec.instancePath)
+    // An explicit assembly entity separates otherwise identical local names.
+    // A local name alone can isolate random draws but does not prove identity.
     const appearance = (label: string, a?: Athlete): Appearance => {
       // Only explicitly named athletes use the composition's motion seed.
       // Anonymous decorative extras retain their instance-local random stream.
       const physical = (purpose: string) =>
-        world && a ? worldObjectStream({ ...world, objectKey: a.id, purpose }) : undefined
+        world && a
+          ? worldObjectStream({
+              worldKey: world.worldKey,
+              worldSeed: world.worldSeed,
+              objectKey: ownerKey === undefined ? a.id : JSON.stringify([ownerKey, a.id]),
+              purpose
+            })
+          : undefined
       const gait = physical('performer.gait.phase')
       return {
         label,

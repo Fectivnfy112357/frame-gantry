@@ -153,7 +153,7 @@ test('泳馆只提交可序列化的镜头配置，统一采样指尖事件、�
 })
 
 test('真实镜头的命名演员运动随机流不随装配地址或外观流变动', async () => {
-  async function build(path: string, decorationSeed: number, worldSeed: number) {
+  async function build(path: string, decorationSeed: number, worldSeed: number, ownerKey = 'lead-entity') {
     const domain = createDomainMount([
       { instancePath: path, declaredPath: path, pointer: '/components/0/solve', solve: { level: 'L0' } }
     ])
@@ -166,7 +166,12 @@ test('真实镜头的命名演员运动随机流不随装配地址或外观流�
       clock: clockAt(0, 72),
       entityGroup: () => {}
     }
-    const runtime = install({ THREE: T }, { performanceSeed: { worldSeed, worldKey: 'workshop' } })
+    const runtime = install(
+      { THREE: T },
+      {
+        performanceSeed: { worldSeed, worldKey: 'workshop', bindings: [{ instancePath: path, ownerKey }] }
+      }
+    )
     const scene = runtime.bind(theme, {
       planarReflection: () => {},
       shader: () => new T.ShaderMaterial()
@@ -186,4 +191,5 @@ test('真实镜头的命名演员运动随机流不随装配地址或外观流�
   const original = await build('shot/children[0]', 7, 42)
   assert.deepEqual(await build('shot/children[1]', 11, 42), original)
   assert.notEqual((await build('shot/children[1]', 11, 43)).seconds, original.seconds)
+  assert.notEqual((await build('shot/children[1]', 11, 42, 'other-entity')).seconds, original.seconds)
 })

@@ -161,6 +161,7 @@ export interface CompileOptions {
   responseTrack?: Record<string, Record<number, ResponseFrameValue>>
   solveRequirements?: SolverInterpretation['solveRequirements']
   resultInputs?: Record<string, ResultInputs>
+  worldOwners?: HostTemplateInput['worldOwners']
   /**
    * 子帧页：另出一页 `index.exposure.html`，绘制时间不折叠到整数帧。
    * 缺省 false = 不产该页，整片页与既有产物逐位不变。
@@ -597,6 +598,7 @@ export async function compilePlan(
     ...(opts.cameraPath ? { cameraPath: opts.cameraPath } : {}),
     ...(opts.responseTrack ? { responseTrack: opts.responseTrack } : {}),
     ...(opts.solveRequirements?.length ? { solveRequirements: opts.solveRequirements } : {}),
+    ...(opts.worldOwners?.length ? { worldOwners: opts.worldOwners } : {}),
     // 字体事实（cmap 区间 + advance）随页下发：加载、逐字符覆盖、宽度都按它判。
     ...(fontResult.facts.length > 0 ? { fontFacts: fontResult.facts } : {})
   }

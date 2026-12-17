@@ -28,7 +28,13 @@ import type {
   Theme,
   TimelineNode
 } from '@framegantry/schema'
-import { ComponentIndex, inputViolation, resolveComposition, resolveAssembly } from '@framegantry/registry'
+import {
+  ComponentIndex,
+  inputViolation,
+  resolveComposition,
+  resolveAssembly,
+  resolveWorldOwners
+} from '@framegantry/registry'
 import type { AssemblyResolution, ResolvedComposition } from '@framegantry/registry'
 import { compilePlan, type CompileSideChannel } from './index.ts'
 import { orderReferences } from './bindings.ts'
@@ -905,6 +911,7 @@ export async function compileAssembly(input: unknown, opts: AssemblyCompileOptio
       ...(responseTrack ? { responseTrack: responseTrack.byInstance } : {}),
       solveRequirements: interpreted.interpretation.solveRequirements,
       resultInputs: declarations.byInstance,
+      worldOwners: resolveWorldOwners(doc, resolved.instances),
       subframe: opts.subframe,
       localPreviewInstance: opts.localPreviewInstance,
       displayReferenceInstances: opts.displayReferenceInstances

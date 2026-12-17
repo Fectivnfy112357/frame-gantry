@@ -47,7 +47,14 @@ export function install(
   } = {}
 ): any {
   if (win && win[SCENE3D_GLOBAL]) return win[SCENE3D_GLOBAL]
-  const performanceSeed = options.performanceSeed && Object.freeze({ ...options.performanceSeed })
+  const performanceSeed =
+    options.performanceSeed &&
+    Object.freeze({
+      ...options.performanceSeed,
+      ...(options.performanceSeed.bindings
+        ? { bindings: Object.freeze(options.performanceSeed.bindings.map((binding) => Object.freeze({ ...binding }))) }
+        : {})
+    })
   const THREE = win && win.THREE
   if (!THREE) throw new Error('E_SCENE3D_NO_THREE: vendor/three.min.js must run before vendor/scene3d.min.js')
   const csg: CsgAdapter = {

@@ -85,6 +85,8 @@ export interface HostTemplateInput {
   /** 装配镜声明的响应曲线解出的逐帧响应值（实例规范路径 → 绝对帧 → 值）；缺省无。 */
   responseTrack?: Record<string, Record<number, ResponseFrameValue>>
   solveRequirements?: SolverInterpretation['solveRequirements']
+  /** Compiler-private ownership map, never serialized into RenderPlan or ResultRef. */
+  worldOwners?: readonly { instancePath: string; ownerKey: string }[]
   /**
    * 分层捕获页：只显示该层，其它层与铺底容器隐藏。
    * 缺省（undefined）= 整片页，页面标记与行为逐位不变。
@@ -344,7 +346,8 @@ export function renderHostHtml(input: HostTemplateInput): string {
       input.solveRequirements,
       preview,
       input.localPreviewIdentity,
-      subframe ? input.cameraPath : undefined
+      subframe ? input.cameraPath : undefined,
+      input.worldOwners
     ),
     '</script>',
     '</body></html>',
@@ -368,7 +371,8 @@ function bootstrap(
   solveRequirements?: HostTemplateInput['solveRequirements'],
   preview?: string,
   localPreviewIdentity = '',
-  cameraPath?: HostTemplateInput['cameraPath']
+  cameraPath?: HostTemplateInput['cameraPath'],
+  worldOwners?: HostTemplateInput['worldOwners']
 ): string {
   const data = instances.map((i) => ({
     p: i.instancePath,
@@ -472,7 +476,11 @@ function bootstrap(
     '  var SCENE3D = null, SCENE3D_FAILURE = null, VEHICLE_CAPTURE = null; var VEHICLE_JOB = document.getElementById("__fgVehicleCapture"); if(VEHICLE_JOB && VEHICLE_JOB.textContent) try { VEHICLE_CAPTURE = window.__renderSdkDomainMount.prepareVehicleCapture(VEHICLE_JOB.textContent,DURATION,INSTANCES,FPS); } catch(e) { PRIM_FAILURES.push(String(e)); }',
     '  if (window.__renderSdkScene3dVendor && window.__renderSdkScene3dVendor.install) {',
     '    try { SCENE3D = window.__renderSdkScene3dVendor.install(window, { resolveToken: function (t) { return THEME[t] }, toolNames: AUTHORING_API && AUTHORING_API.toolNames || [], performanceSeed: ' +
-      JSON.stringify({ worldKey: plan.compositionId, worldSeed: plan.seed }).replace(/</g, '\\u003c') +
+      JSON.stringify({
+        worldKey: plan.compositionId,
+        worldSeed: plan.seed,
+        ...(worldOwners?.length ? { bindings: worldOwners } : {})
+      }).replace(/</g, '\\u003c') +
       ', vehicleCapture: VEHICLE_CAPTURE ? VEHICLE_CAPTURE.forVehicle : undefined }) }',
     '    catch (errS3) { SCENE3D_FAILURE = errS3; console.error("scene3d install failed", errS3 && errS3.message) }',
     '  }',
