@@ -1297,6 +1297,21 @@ test('已采用的运动段在接触时刻右侧生效，乱序读取不会使�
     assert.equal(sample.z, expectedZ)
     assert.equal(Math.abs(sample.vz), expectedVelocity)
   }
+  assert.equal(step.contacts.length, 1)
+  const contact = step.contacts[0]!
+  assert.equal(contact.kind, 'enter')
+  assert.equal(contact.seconds, 0.5)
+  assert.deepEqual(contact.centreAtContact, [0, 0.5])
+  assert.deepEqual(contact.normal, [0, -1])
+  assert.deepEqual(contact.incoming, [0, 1])
+  assert.ok(contact.outgoing.every((v) => v === 0))
+  const initialOverlap = solveHorizontalContact(initial, 1, [{ x: 0, z: 0.25, radius: 0.5 }], 0.35)
+  assert.deepEqual(
+    initialOverlap.contacts.map(({ kind, seconds }) => [kind, seconds]),
+    [['initial-correction', 0]]
+  )
+  const exactEnd = solveHorizontalContact(initial, 0.5, [{ x: 0, z: 0.75, radius: 0.25 }], 0.35)
+  assert.deepEqual(exactEnd.contacts, [])
   assert.throws(() => sampleHorizontalMotion(step, 1.125), { code: 'E_GAME_STEP_STATE' })
   assert.deepEqual(initial, { x: 0, z: 0, vx: 0, vz: 1 })
 })

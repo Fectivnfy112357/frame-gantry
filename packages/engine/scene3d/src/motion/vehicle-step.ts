@@ -140,7 +140,7 @@ export function solveVehicleMotion(
   snapshot?.validate()
   return {
     end: next,
-    hasHorizontalContact: horizontal.affected,
+    horizontalContacts: horizontal.contacts,
     atStart(): VehicleMotionState {
       // A right-side boundary read shows instantaneous contact only, not
       // the regular speed/steering/suspension integration for the coming step.

@@ -19,12 +19,22 @@ export interface HorizontalConstraintSource {
 type HorizontalState = { x: number; z: number; vx: number; vz: number }
 
 type MotionLeg = Readonly<{ from: number; to: number; state: Readonly<HorizontalState> }>
+type HorizontalContact = Readonly<{
+  kind: 'enter' | 'initial-correction'
+  seconds: number
+  obstacle: Readonly<HorizontalObstacle>
+  centreAtContact: readonly [x: number, z: number]
+  normal: readonly [x: number, z: number]
+  incoming: readonly [x: number, z: number]
+  outgoing: readonly [x: number, z: number]
+}>
 type HorizontalStep = HorizontalState & {
   readonly dt: number
   readonly affected: boolean
   readonly travelX: number
   readonly travelZ: number
   readonly legs: readonly MotionLeg[]
+  readonly contacts: readonly HorizontalContact[]
 }
 
 /** Read the adopted path, not the prediction that existed before contact. */
@@ -157,6 +167,28 @@ export function solveHorizontalContact(
   let remaining = dt,
     elapsed = 0
   const legs: MotionLeg[] = []
+  const contacts: HorizontalContact[] = []
+  function respond(
+    kind: HorizontalContact['kind'],
+    seconds: number,
+    obstacle: HorizontalObstacle,
+    nx: number,
+    nz: number
+  ) {
+    const incoming: HorizontalContact['incoming'] = [state.vx, state.vz]
+    removeInwardVelocity(state, nx, nz, contactRetention)
+    if (![state.x, state.z, state.vx, state.vz].every(Number.isFinite))
+      return fail('E_GAME_STEP_STATE', pointer, 'accepted contact state is not representable')
+    contacts.push({
+      kind,
+      seconds,
+      obstacle: { x: obstacle.x, z: obstacle.z, radius: obstacle.radius },
+      centreAtContact: [state.x, state.z],
+      normal: [nx, nz],
+      incoming,
+      outgoing: [state.vx, state.vz]
+    })
+  }
   function legTo(to: number) {
     if (to <= elapsed) return
     legs.push({ from: elapsed, to, state: { ...state } })
@@ -186,7 +218,7 @@ export function solveHorizontalContact(
     state.z = touching.z + nz * touching.radius
     if (gather(state.x, state.z).some((obstacle) => penetration(state, obstacle) !== null))
       conflict('initial correction leaves overlapping constraints')
-    removeInwardVelocity(state, nx, nz, contactRetention)
+    respond('initial-correction', 0, touching, nx, nz)
     affected = true
   }
 
@@ -248,7 +280,7 @@ export function solveHorizontalContact(
     state.z = obstacle.z + nz * obstacle.radius
     if (!(state.vx * nx + state.vz * nz < 0))
       return fail('E_GAME_STEP_STATE', pointer, 'entry has no representable inward velocity')
-    removeInwardVelocity(state, nx, nz, contactRetention)
+    respond('enter', boundary, obstacle, nx, nz)
     remaining = rest
     touching = obstacle
     affected = true
@@ -256,5 +288,5 @@ export function solveHorizontalContact(
   if (affected && gather(state.x, state.z).some((obstacle) => penetration(state, obstacle) !== null))
     conflict('resolved step ends inside an obstacle')
   snapshot?.validate()
-  return { ...state, dt, affected, travelX, travelZ, legs }
+  return { ...state, dt, affected, travelX, travelZ, legs, contacts }
 }

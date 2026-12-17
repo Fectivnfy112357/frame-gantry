@@ -753,7 +753,7 @@ function prepareGame(
     const steer = inputTimeline.at('steer', f) ?? ai.steer
     const nitroInput = inputTimeline.at('nitro', f) ?? ai.nitro
     const solved = solveVehicleMotion(state, { throttle, brake, steer, nitro: nitroInput }, motionModel)
-    if (mode === 'keyframe' && solved.hasHorizontalContact) {
+    if (mode === 'keyframe' && solved.horizontalContacts.length) {
       // A sparse table does not store the adopted contact legs: interpolating
       // across missing rows can move contact earlier or through an obstacle.
       fail('E_GAME_BAKE_BUDGET', '/game/budget', 'horizontal contact requires per-frame storage')
