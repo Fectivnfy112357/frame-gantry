@@ -305,6 +305,9 @@ export interface ThreeAdapterApi {
    * 用调用计数会让「独立 seek 同一帧」与顺序渲染分叉（实测 seek frame120 与顺序帧不一致）。
    */
   render(frameIndex?: number, absolute?: number, fps?: number): void
+  renderCameraWitness(frameIndex: number, absolute: number, fps: number): void
+  provesCameraPaint(mesh: object, absolute: number): boolean
+  cameraPaintSize(absolute: number): number
   /** Replaces render for this exposure sample. Never claims a previous render. */
   renderOpaqueExposure(frameIndex: number, absolute: number, fps: number): ThreeOpaqueExposureFrame | undefined
   /**
@@ -788,6 +791,43 @@ export function installThreeRuntime(win: ThreeHostWindow): {
     const updates = new Set<(frame: number) => void>()
     const viewUpdates = new Set<(view: PaintView) => void>()
     const sampledVolumeChecks = new Set<(pose: CameraPose) => void>()
+    function cameraPaintState(mesh: any, material: any) {
+      return [
+        mesh.name,
+        mesh.geometry,
+        material,
+        mesh.geometry?.index,
+        mesh.geometry?.attributes.position,
+        mesh.geometry?.drawRange.start,
+        mesh.geometry?.drawRange.count,
+        material.constructor,
+        material.visible,
+        material.side,
+        material.depthTest,
+        material.depthWrite,
+        material.depthFunc,
+        material.colorWrite,
+        material.transparent,
+        material.opacity,
+        material.wireframe,
+        material.vertexColors,
+        material.alphaTest,
+        material.alphaHash,
+        material.alphaToCoverage,
+        material.map,
+        material.alphaMap,
+        material.clippingPlanes,
+        material.clippingPlanes?.length,
+        material.polygonOffset,
+        material.stencilWrite,
+        material.blending,
+        material.onBeforeCompile,
+        ...mesh.matrixWorld.elements,
+        ...(camera.projectionMatrix?.elements ?? []),
+        ...(camera.matrixWorldInverse?.elements ?? [])
+      ]
+    }
+    let cameraPaint: { absolute: number; draws: WeakMap<object, readonly unknown[]>; size: number } | undefined
     const api: ThreeAdapterApi = {
       scene,
       camera,
@@ -1147,6 +1187,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       },
       render(f = 0, absolute = f, fps = Number.NaN) {
         exposureFrame = undefined
+        cameraPaint = undefined
         ensureLive()
         // A component's draft camera can be superseded by the assembly track at lockView.
         for (const update of viewUpdates) {
@@ -1199,6 +1240,53 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         // WebGL may lose the context during a pass without throwing. Do not record that draw.
         ensureLive()
         sdk.renderCounts![cfg.instancePath] = (sdk.renderCounts![cfg.instancePath] ?? 0) + 1
+      },
+      renderCameraWitness(f, absolute, fps) {
+        const draw = renderer.renderBufferDirect
+        const draws = new WeakMap<object, readonly unknown[]>()
+        const info = (renderer as { info?: { render: { calls: number } } }).info
+        if (typeof draw !== 'function' || !info || !gl) {
+          api.render(f, absolute, fps)
+          return
+        }
+        let supported = true
+        let size = 0
+        renderer.renderBufferDirect = function (...args) {
+          const [view, drawScene, geometry, material, drawable, group] = args
+          const object = drawable as { isMesh?: boolean; geometry?: unknown } | undefined
+          const main = view === camera && drawScene === scene && object?.isMesh
+          const before = main && cameraPaintState(object, material)
+          const count = info.render.calls
+          draw.apply(this, args)
+          if (!main || !object) return
+          if (
+            !before ||
+            group ||
+            geometry !== object.geometry ||
+            info.render.calls !== count + 1 ||
+            draws.has(object) ||
+            !cameraPaintState(object, material).every((value, i) => Object.is(value, before[i]))
+          ) {
+            supported = false
+          } else {
+            draws.set(object, before)
+            size++
+          }
+        }
+        try {
+          api.render(f, absolute, fps)
+          if (supported) cameraPaint = { absolute, draws, size }
+        } finally {
+          renderer.renderBufferDirect = draw
+        }
+      },
+      provesCameraPaint(mesh: any, absolute) {
+        if (!cameraPaint || cameraPaint.absolute !== absolute || !mesh?.geometry || !mesh.material) return false
+        const state = cameraPaint.draws.get(mesh)
+        return Boolean(state && cameraPaintState(mesh, mesh.material).every((value, i) => Object.is(value, state[i])))
+      },
+      cameraPaintSize(absolute) {
+        return cameraPaint?.absolute === absolute ? cameraPaint.size : -1
       },
       renderOpaqueExposure(f, absolute, fps) {
         const renderDraw = renderer.renderBufferDirect

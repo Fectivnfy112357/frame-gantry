@@ -995,7 +995,7 @@ export async function compileAssembly(
     credentialDigest: credential.digest
   }
   const { [observeCamera]: witness, [directedCuts]: adopted, ...settings } = opts
-  if (!witness && !adopted && doc.camera && !doc.camera.plan && doc.operations?.length)
+  if (!witness && !adopted && doc.camera && doc.operations?.some(({ visible }) => visible.length > 0))
     assemblyInputs.set(compiled, structuredClone({ doc, options: settings, resultInputs: declarations.byInstance }))
   return compiled
 }

@@ -84,9 +84,10 @@ function operationWindows(shots: readonly Shot[], operations: NonNullable<Assemb
 export async function prepareDirectedAssembly(compiled: AssemblyCompileResult): Promise<AssemblyCompileResult> {
   const original = readCameraPlanningInput(compiled)
   const camera = original?.doc.camera
-  if (!original || !camera || camera.plan || !camera.shots.some((shot) => shot.view?.azimuth === undefined))
-    return compiled
+  if (!original || !camera) return compiled
   const { doc, options, resultInputs } = original
+  const operations = doc.operations ?? []
+  if (!operations.some(({ visible }) => visible.length > 0)) return compiled
   const { durationFrames, width, height } = doc.composition
   const authored = camera.shots
   const dir = join(compiled.outDir, 'director')
@@ -94,12 +95,9 @@ export async function prepareDirectedAssembly(compiled: AssemblyCompileResult): 
   const run = mkdtempSync(join(dir, 'views-'))
   const receipt = (data: unknown) =>
     writeFileSync(join(run, 'camera-selection.json'), JSON.stringify(data, null, 2) + '\n')
-  if (
-    authored.some((shot, i) => !shot.scale || shot.from !== (i === 0 ? 0 : authored[i - 1]!.to + 1)) ||
-    authored.at(-1)?.to !== durationFrames - 1
-  ) {
-    receipt({ status: 'unavailable', reason: 'requires a complete authored shot track and scale references' })
-    return compiled
+  const refuse = (reason: string, detail: object): never => {
+    receipt({ status: 'blocked', reason, ...detail })
+    throw new Error('E_CAMERA_SELECTION: ' + reason + '; evidence ' + run)
   }
 
   const declaredBindings: CameraWitnessRequest[] = compiled.resolved.instances.flatMap((instance) =>
@@ -111,7 +109,7 @@ export async function prepareDirectedAssembly(compiled: AssemblyCompileResult): 
   )
   const facts: Fact[] = []
   const missing: Array<CameraFact & { reason: string }> = []
-  for (const operation of doc.operations ?? []) {
+  for (const operation of operations) {
     for (const visible of new Set(operation.visible)) {
       const id = JSON.stringify([operation.id, visible])
       const frame = operation.state.frame
@@ -140,11 +138,50 @@ export async function prepareDirectedAssembly(compiled: AssemblyCompileResult): 
       facts.push({ id, frame, ...matches[0]! })
     }
   }
-  if (missing.length || !facts.length) {
-    receipt({ status: 'unavailable', reason: 'not all required operation facts have one observable source', missing })
-    return compiled
+  if (missing.length || !facts.length)
+    refuse('required operation facts have no unique adopted-view binding', { missing })
+  const lockedTrack = camera.plan || authored.every((shot) => shot.view?.azimuth !== undefined)
+  if (lockedTrack) {
+    // The author controls the trajectory or chose each direction. Measure the
+    // locked track itself, and never unlock a view to overcome a missing fact.
+    const host = await openCameraWitness()
+    try {
+      const witness = await compileCameraWitness(doc, {
+        ...options,
+        outDir: join(run, 'locked-witness'),
+        localPreviewInstance: undefined
+      })
+      const requests = frameRequests(facts[0]!.frame, facts.at(-1)!.frame, facts)
+      const measured = await host.read(
+        witness.artifact.entry,
+        width,
+        height,
+        compiled.plan.thresholds.readinessTimeoutMs,
+        requests
+      )
+      const rejected = requests.flatMap(({ frame, requests }, i) =>
+        requests.flatMap((fact, j) => {
+          const state = observationState(measured[i]?.frame === frame ? (measured[i]?.observations[j] ?? null) : null)
+          return state === 'visible' ? [] : [{ ...fact, reason: state }]
+        })
+      )
+      if (rejected.length)
+        refuse('required operation facts conflict with the author-locked views', { rejected, measured })
+      receipt({ status: 'verified-author-lock', measured })
+      return compiled
+    } catch (error) {
+      if (error instanceof Error && error.message.startsWith('E_CAMERA_SELECTION:')) throw error
+      return refuse('cannot observe required facts in the author-locked track', { detail: String(error) })
+    } finally {
+      await host.close()
+    }
   }
-  const shots = operationWindows(authored, doc.operations ?? [])
+  if (
+    authored.some((shot, i) => !shot.scale || shot.from !== (i === 0 ? 0 : authored[i - 1]!.to + 1)) ||
+    authored.at(-1)?.to !== durationFrames - 1
+  )
+    refuse('required operation facts need a complete, observable authored track', { facts })
+  const shots = operationWindows(authored, operations)
   const windows = shots.map((shot) => {
     const required = facts.filter(({ frame }) => frame >= shot.from && frame <= shot.to)
     return {
@@ -214,12 +251,7 @@ export async function prepareDirectedAssembly(compiled: AssemblyCompileResult): 
       })),
       positionCost
     )
-    if (!chosen.ok) {
-      receipt({ status: 'blocked', ...chosen })
-      throw new Error(
-        'E_CAMERA_SELECTION: required operation facts conflict at frame ' + chosen.from + '; evidence ' + run
-      )
-    }
+    if (!chosen.ok) return refuse('required operation facts conflict at frame ' + chosen.from, chosen)
     const adopted = chosen.best.candidates
     const expected = adopted.flatMap((candidate) => candidate.evidence)
     const finalDoc = withCamera(adopted.map(({ azimuth }) => azimuth))
@@ -238,10 +270,8 @@ export async function prepareDirectedAssembly(compiled: AssemblyCompileResult): 
       localPreviewInstance: undefined
     })
     const finalEvidence = await host.read(proof.artifact.entry, width, height, timeout, allRequests)
-    if (!isDeepStrictEqual(expected, finalEvidence)) {
-      receipt({ status: 'blocked', reason: 'merged path changed an adopted view', expected, finalEvidence })
-      throw new Error('E_CAMERA_SELECTION: merged path did not reproduce the observed candidate views')
-    }
+    if (!isDeepStrictEqual(expected, finalEvidence))
+      refuse('merged path did not reproduce the observed candidate views', { expected, finalEvidence })
     receipt({
       status: 'adopted',
       choices: final.map(({ from, to, view }) => ({

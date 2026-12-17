@@ -71,7 +71,12 @@ export function install(
     readScene?: () => unknown,
     ownsOpaqueUpload: () => boolean = () => false,
     stageContactSound?: Parameters<typeof createDirection>[5],
-    certifyProjection?: (result: ReturnType<typeof projectOpaqueAnchor>) => void
+    certifyProjection?: (
+      result: ReturnType<typeof projectOpaqueAnchor>,
+      paintVisibility: ReturnType<typeof projectOpaqueAnchor>['visibility']
+    ) => void,
+    readPaint?: (mesh: object) => boolean,
+    paintSize?: () => number
   ) {
     const modelApi = createModelDoc({ THREE, resolveToken, toolNames: options.toolNames, csg: csg as any })
     const sceneApi = createSceneDoc({ THREE, graphics, resolveToken, buildModel: modelApi.build })
@@ -88,6 +93,9 @@ export function install(
       return value
     }
     const opaqueIndex = createOpaqueGeometryIndex(THREE, ownsOpaqueUpload)
+    // An ID can only claim its enrolled mesh during this mount. Reused
+    // names cannot revive proof for another object generation.
+    const opaqueObjects = new Map<string, WeakRef<object> | null>()
     const kit = {
       ...scenery,
       coverageSurface: (
@@ -112,7 +120,11 @@ export function install(
       observeOpaqueMesh(mesh: any) {
         let scene = mesh
         while (scene?.parent) scene = scene.parent
-        if (mesh?.isMesh && scene && scene === readScene?.()) opaqueIndex.observe(mesh)
+        if (!mesh?.isMesh || !scene || scene !== readScene?.()) return
+        opaqueIndex.observe(mesh)
+        if (!readPaint || typeof mesh.name !== 'string' || !mesh.name) return
+        if (!opaqueObjects.has(mesh.name)) opaqueObjects.set(mesh.name, new WeakRef(mesh))
+        else if (opaqueObjects.get(mesh.name)?.deref() !== mesh) opaqueObjects.set(mesh.name, null)
       },
       // Call from a published result reader: the host has locked the producer's current view.
       projectOpaqueAnchor: (
@@ -121,7 +133,23 @@ export function install(
         identity: Parameters<typeof projectOpaqueAnchor>[5]
       ) => {
         const result = projectOpaqueAnchor(THREE, readView?.(), readScene?.(), point, viewport, identity, opaqueIndex)
-        certifyProjection?.(result)
+        if (certifyProjection && readPaint && paintSize) {
+          const verified = projectOpaqueAnchor(
+            THREE,
+            readView?.(),
+            readScene?.(),
+            point,
+            viewport,
+            identity,
+            opaqueIndex,
+            {
+              target: opaqueObjects.get(identity.objectId)?.deref(),
+              size: paintSize,
+              contains: readPaint
+            }
+          )
+          certifyProjection(result, verified.visibility)
+        }
         return result
       },
       waterTrack,
@@ -176,7 +204,9 @@ export function install(
       readScene?: () => unknown
       ownsOpaqueUpload?: () => boolean
       stageContactSound?: Parameters<typeof createDirection>[5]
-      certifyProjection?: (result: ReturnType<typeof projectOpaqueAnchor>) => void
+      certifyProjection?: Parameters<typeof makeApi>[6]
+      readPaint?: (mesh: object) => boolean
+      paintSize?: () => number
     } & Partial<ReflectionHooks>
   ) => {
     const api = makeApi(
@@ -189,7 +219,9 @@ export function install(
       hooks?.readScene,
       hooks?.ownsOpaqueUpload,
       hooks?.stageContactSound,
-      hooks?.certifyProjection
+      hooks?.certifyProjection,
+      hooks?.readPaint,
+      hooks?.paintSize
     )
     if (!hooks || typeof hooks.onDegraded !== 'function') return api
     const note = hooks.onDegraded

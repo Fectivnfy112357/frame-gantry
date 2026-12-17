@@ -9,7 +9,8 @@ export function projectOpaqueAnchor(
   point: Parameters<typeof projectScreenPoint>[2],
   viewport: Parameters<typeof projectScreenPoint>[3],
   identity: Parameters<typeof projectScreenPoint>[4],
-  geometryIndex?: ReturnType<typeof createOpaqueGeometryIndex>
+  geometryIndex?: ReturnType<typeof createOpaqueGeometryIndex>,
+  paint?: { target: object | undefined; size: () => number; contains: (mesh: object) => boolean }
 ): ReturnType<typeof projectScreenPoint> {
   const projection = projectScreenPoint(THREE, camera, point, viewport, identity)
   if (
@@ -81,12 +82,25 @@ export function projectOpaqueAnchor(
     triangles += count / 3
     meshes.push({ mesh, count })
   })
-  if (!complete || triangles > MAX_OPAQUE_TRIANGLES) return projection
+  // Compare refreshed transforms to the actual paint receipt. Reading a
+  // result cannot make a late edit into evidence for the preceding draw.
+  scene.updateMatrixWorld(true)
+  if (
+    !complete ||
+    triangles > MAX_OPAQUE_TRIANGLES ||
+    (paint &&
+      (meshes.length !== paint.size() ||
+        !meshes.some(({ mesh }) => mesh === paint.target) ||
+        meshes.some(({ mesh }) => !paint.contains(mesh))))
+  )
+    return projection
 
   // Use the host camera at the same sample and live submitted positions, without
   // mutating the borrowed geometry or trusting cached Three bounding volumes.
-  scene.updateMatrixWorld(true)
-  const [x, y] = projection.point
+  const [projectedX, projectedY] = projection.point
+  // For a visible-surface claim use the addressed raster pixel center.
+  const [x, y] = paint ? [Math.floor(projectedX) + 0.5, Math.floor(projectedY) + 0.5] : projection.point
+  if (x >= viewport.width || y >= viewport.height) return projection
   const raycaster = new THREE.Raycaster()
   raycaster.setFromCamera(new THREE.Vector2((x / viewport.width) * 2 - 1, 1 - (y / viewport.height) * 2), camera)
   const ray = raycaster.ray
@@ -94,8 +108,32 @@ export function projectOpaqueAnchor(
   if (!Number.isFinite(maxDistance) || maxDistance <= 0) return projection
   const vertices = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()]
   const hit = new THREE.Vector3()
-  let nearest = maxDistance
+  let nearest = paint ? Infinity : maxDistance
   let by: string | undefined
+  let nearestMesh: object | undefined
+  let targetHit = false
+  let tied = false
+  function admit(mesh: any, candidate: any) {
+    const distance = candidate.distanceTo(ray.origin)
+    if (!Number.isFinite(distance)) return false
+    if (!paint && !(distance < nearest)) return true
+    const z = candidate.project(camera).z
+    if (!Number.isFinite(z)) return false
+    if (z < -1 || z > 1) return true
+    if (paint && mesh === paint.target) targetHit = true
+    if (paint && nearestMesh && mesh !== nearestMesh && Math.abs(distance - nearest) <= 1e-6 * Math.max(1, nearest)) {
+      // Near-equal depth cannot show which object survived the depth test.
+      tied = true
+      return true
+    }
+    if (distance < nearest) {
+      by = mesh.name
+      nearestMesh = mesh
+      nearest = distance
+      tied = false
+    }
+    return true
+  }
   for (const { mesh, count } of meshes) {
     const matrix = mesh.matrixWorld
     const determinant = matrix.determinant()
@@ -111,20 +149,13 @@ export function projectOpaqueAnchor(
     )
       return projection
     const tree = geometryIndex?.get(mesh)
-    if (tree === null) return projection
+    if (tree === null || (paint && !tree)) return projection
     if (tree) {
       // A reflection is already accounted for in the inverse ray; Three flips
       // the raster front-face convention for a reflected object as well.
       const localRay = ray.clone().applyMatrix4(matrix.clone().invert())
       for (const candidate of tree.raycast(localRay, mesh.material.side)) {
-        const world = candidate.point.applyMatrix4(matrix)
-        const distance = world.distanceTo(ray.origin)
-        if (!(distance < nearest)) continue
-        const z = world.project(camera).z
-        if (!Number.isFinite(z)) return projection
-        if (z < -1 || z > 1) continue
-        nearest = distance
-        by = mesh.name
+        if (!admit(mesh, candidate.point.applyMatrix4(matrix))) return projection
       }
       continue
     }
@@ -141,14 +172,10 @@ export function projectOpaqueAnchor(
       const flip = (mesh.material.side === THREE.BackSide) !== determinant < 0
       const [a, b, c] = vertices
       if (!ray.intersectTriangle(a, flip ? c : b, flip ? b : c, mesh.material.side !== THREE.DoubleSide, hit)) continue
-      const distance = hit.distanceTo(ray.origin)
-      if (!(distance < nearest)) continue
-      const z = hit.clone().project(camera).z
-      if (!Number.isFinite(z)) return projection
-      if (z < -1 || z > 1) continue
-      nearest = distance
-      by = mesh.name
+      if (!admit(mesh, hit.clone())) return projection
     }
   }
+  if (paint && (!targetHit || tied || !nearestMesh)) return projection
+  if (paint && nearestMesh === paint.target) return { ...projection, visibility: { kind: 'visible' } }
   return { ...projection, visibility: by ? { kind: 'occluded', by: [by], evidence: 'ray' } : { kind: 'visible' } }
 }

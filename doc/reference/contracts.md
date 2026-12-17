@@ -12,7 +12,7 @@ Three 的 [镜头配置](../../packages/sdk/api/docs/assembly-sdk.md#按镜头�
 
 独立装配机位沿用既有 `camera.plan` 字段；出片适用条件、采样方式与冲突行为见[装配相机路径](../../packages/sdk/api/docs/assembly-sdk.md#装配相机路径)。[按已测事实挑选相机](../../packages/sdk/api/docs/assembly-sdk.md#按已测事实挑选相机)只输出既有相机计划，不改装配契约。
 
-离线 SDK 可用现有操作的有效可见声明与已绑定投影补选未锁定方向；见[按已测事实挑选相机](../../packages/sdk/api/docs/assembly-sdk.md#按已测事实挑选相机)。仍不修改装配格式、硬切范围或运行时片段契约。
+离线 SDK 可用现有操作的必看声明、已绑定投影和实际绘制证据补选未锁定方向。作者锁定机位也要证明必看对象；缺席、遮挡或不能证明时拒绝捕获。详见[按已测事实挑选相机](../../packages/sdk/api/docs/assembly-sdk.md#按已测事实挑选相机)。仍不修改装配格式、硬切范围或运行时片段契约。
 
 二维部件图案通过已有清单槽装配。其轮廓、表面带、可选浮雕采样框架与接触来源只在组件挂载时计算；共享承托面模式在同一个组件内统一正交投影，并按栅格样本的深度合成，不跨组件，不新增 Project、RenderPlan 或组件清单字段。见[随包手册](../../packages/sdk/api/docs/assembly-sdk.md#装配二维部件图案)。
 

@@ -113,6 +113,9 @@ async function inspectDirector() {
     },
     drawAt(ctx){const {el,frameIndex,slots,theme}=ctx; el.target.material.color.set(theme['color.accent']); el.axis.material.color.set(theme['color.surface']); el.leftRight.material.color.set(theme['color.surface']);
       el.leftRight.position.x=(frameIndex<6?1:-1)*(slots.label==='reverse'?-1:1)*0.92;
+      if(slots.label==='stable')el.leftRight.position.x=-0.92;
+      if(slots.label==='empty')el.target.visible=el.leftRight.visible=el.axis.visible=false;
+      if(slots.label==='empty-draw')el.target.geometry.setDrawRange(0,0);
       if(slots.label==='unknown'){el.axis.material.transparent=true;el.axis.material.opacity=0.6;}
     }
   }`,
@@ -151,7 +154,7 @@ async function inspectDirector() {
           trigger: { frame },
           source: { path: 'shot', frame },
           state: { path: 'meter', frame },
-          visible: ['shot']
+          visible: label === 'missing' ? ['meter'] : ['shot']
         })),
         camera: {
           shots: (unsplit ? [0] : [0, 6]).map((from) => ({
@@ -159,9 +162,34 @@ async function inspectDirector() {
             to: unsplit ? 11 : from + 5,
             subject: 'shot',
             reference: { stage: 'three' },
-            scale: { subjectHeight: 1.4, referenceHeight: 1.4, unit: 'scene-unit' },
-            ...(locked && from === 0 ? { view: { azimuth: 25 } } : {})
-          }))
+            ...(locked !== 'absolute'
+              ? { scale: { subjectHeight: 1.4, referenceHeight: 1.4, unit: 'scene-unit' } }
+              : {}),
+            ...(locked === 'all' || (locked === true && from === 0) ? { view: { azimuth: 25 } } : {})
+          })),
+          ...(locked === 'absolute'
+            ? {
+                plan: {
+                  id: 'author-lock',
+                  unit: 'declared-scene-unit',
+                  shots: [
+                    {
+                      span: [0, 12],
+                      rig: 'dolly',
+                      path: {
+                        points: [
+                          [1.55, 0.515, 3.32],
+                          [1.55, 0.515, 3.5]
+                        ]
+                      },
+                      lookAt: { kind: 'point', at: [0, 0, 0] },
+                      from: 0,
+                      to: 0
+                    }
+                  ]
+                }
+              }
+            : {})
         }
       },
       name
@@ -218,15 +246,40 @@ async function inspectDirector() {
       )
     console.log(JSON.stringify({ name, adopted: trace.choices, rejections: trace.rejections }))
   }
-  await assert.rejects(runAssembly(await build('director-unknown', 'unknown')), /required operation facts conflict/)
-  await assert.rejects(
-    runAssembly(await build('director-unattested', 'unattested')),
-    /required operation facts conflict/
-  )
-  await assert.rejects(
-    runAssembly(await build('director-locked', 'forward', true)),
-    /required operation facts conflict/
-  )
+  async function traceOf(name) {
+    const dir = join(output(name), 'director')
+    const records = readdirSync(dir).filter((n) => n.startsWith('views-'))
+    assert.equal(records.length, 1)
+    return JSON.parse(readFileSync(join(dir, records[0], 'camera-selection.json'), 'utf8'))
+  }
+  for (const lock of ['all', 'absolute']) {
+    const name = 'director-locked-ok-' + lock
+    const locked = await build(name, 'stable', lock)
+    const result = await runAssembly(locked)
+    assert.equal(result.frames, 12)
+    assert.equal(result.credentialDigest, locked.credentialDigest, 'verified manual camera must not be rewritten')
+    assert.equal((await traceOf(name)).status, 'verified-author-lock')
+  }
+  for (const [label, lock, reason] of [
+    ['unknown', false, /required operation facts conflict/],
+    ['unattested', false, /required operation facts conflict/],
+    ['forward', true, /required operation facts conflict/],
+    ['forward', 'all', /required operation facts conflict with the author-locked views/],
+    ['forward', 'absolute', /required operation facts conflict with the author-locked views/],
+    ['empty', false, /required operation facts conflict/],
+    ['empty-draw', false, /required operation facts conflict/],
+    ['missing', false, /no unique adopted-view binding/]
+  ]) {
+    const name = 'director-refused-' + label + '-' + lock
+    await assert.rejects(runAssembly(await build(name, label, lock)), reason)
+    const frames = join(output(name), 'frames')
+    assert.ok(!existsSync(frames) || !readdirSync(frames).some((entry) => entry.endsWith('.png')))
+    const trace = await traceOf(name)
+    assert.equal(trace.status, 'blocked')
+    if (label === 'empty' || label === 'empty-draw')
+      assert.ok(trace.rejections.every((row) => row.reason === 'unknown'))
+    console.log(JSON.stringify({ name, refusal: trace.reason }))
+  }
 }
 
 async function inspectExposure() {
