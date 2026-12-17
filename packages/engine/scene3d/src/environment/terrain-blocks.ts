@@ -2,7 +2,6 @@
 export function createTerrainBlocks(THREE: any, source: any, cells: number, blockCells: number) {
   if (!Number.isSafeInteger(blockCells) || blockCells < 1 || blockCells > cells)
     throw new Error('E_TERRAIN_BLOCK: invalid block width')
-  const sourceGeo = source.geometry
   const spans = new Map<string, { x: number; z: number; w: number; h: number }>()
   for (let z = 0; z < cells; z += blockCells) {
     for (let x = 0; x < cells; x += blockCells) {
@@ -19,10 +18,21 @@ export function createTerrainBlocks(THREE: any, source: any, cells: number, bloc
   const active = new Map<string, Block>()
   const levels = new Map<string, number>()
   function readRevision() {
-    return [sourceGeo.index, ...attributes.map((name) => sourceGeo.getAttribute(name))].flatMap((attribute) => [
-      attribute,
-      attribute.version
-    ])
+    const { geometry, material } = source
+    const index = geometry.index
+    const data = attributes.map((name) => geometry.getAttribute(name))
+    if (
+      !index ||
+      index.count !== cells * cells * 6 ||
+      geometry.drawRange.start !== 0 ||
+      geometry.drawRange.count < index.count ||
+      Array.isArray(material) ||
+      data.some(
+        (attr) => !attr || attr.isInterleavedBufferAttribute || attr.itemSize !== 3 || attr.count !== (cells + 1) ** 2
+      )
+    )
+      throw new Error('E_TERRAIN_BLOCK: source no longer describes the complete regular grid')
+    return [index, ...data].flatMap((attribute) => [attribute, attribute.version])
   }
   let revision = readRevision()
   const sameRevision = (next: readonly unknown[]) => next.every((value, i) => value === revision[i])
@@ -48,7 +58,7 @@ export function createTerrainBlocks(THREE: any, source: any, cells: number, bloc
       for (let j = z; j <= z + h; j++) for (let i = x; i <= x + w; i++) vertex(i, j)
       for (let j = z; j < z + h; j++)
         for (let k = 0; k < w * 6; k++) {
-          const sourceId = sourceGeo.index.getX((j * cells + x) * 6 + k)
+          const sourceId = source.geometry.index.getX((j * cells + x) * 6 + k)
           const gx = sourceId % (cells + 1)
           const gz = Math.floor(sourceId / (cells + 1))
           if (!Number.isSafeInteger(sourceId) || gx < x || gx > x + w || gz < z || gz > z + h)
@@ -79,7 +89,7 @@ export function createTerrainBlocks(THREE: any, source: any, cells: number, bloc
       }
     }
     for (const name of attributes) {
-      const original = sourceGeo.getAttribute(name)
+      const original = source.geometry.getAttribute(name)
       const copy = new Float32Array(sourceIds.length * 3)
       sourceIds.forEach((sourceId, i) => copy.set(original.array.subarray(sourceId * 3, sourceId * 3 + 3), i * 3))
       geo.setAttribute(name, new THREE.BufferAttribute(copy, 3))
@@ -94,7 +104,7 @@ export function createTerrainBlocks(THREE: any, source: any, cells: number, bloc
 
   function equalAttributes(block: Block) {
     return attributes.every((name) => {
-      const current = sourceGeo.getAttribute(name).array
+      const current = source.geometry.getAttribute(name).array
       const prior = block.mesh.geometry.getAttribute(name).array
       return block.sourceIds.every(
         (sourceId, i) =>
@@ -136,13 +146,18 @@ export function createTerrainBlocks(THREE: any, source: any, cells: number, bloc
       levels.set(id, steps.get(id)!)
       root.add(block.mesh)
     }
+    for (const { mesh } of active.values()) {
+      mesh.material = source.material
+      mesh.castShadow = source.castShadow
+      mesh.receiveShadow = source.receiveShadow
+    }
     revision = next
     if (newTopology) allowCoarse = false
   }
   const readCenters = () =>
     new Map(
       [...spans].map(([id, { x, z, w, h }]) => {
-        const p = sourceGeo.getAttribute('position')
+        const p = source.geometry.getAttribute('position')
         const a = z * (cells + 1) + x
         const b = (z + h) * (cells + 1) + x + w
         return [id, new THREE.Vector3((p.getX(a) + p.getX(b)) / 2, 0, (p.getZ(a) + p.getZ(b)) / 2)]
@@ -151,7 +166,7 @@ export function createTerrainBlocks(THREE: any, source: any, cells: number, bloc
   const readBounds = () =>
     new Map(
       [...spans].map(([id, { x, z, w, h }]) => {
-        const p = sourceGeo.getAttribute('position')
+        const p = source.geometry.getAttribute('position')
         const box = new THREE.Box3()
         const point = new THREE.Vector3()
         for (let j = z; j <= z + h; j++)
