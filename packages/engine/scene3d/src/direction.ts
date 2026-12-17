@@ -10,6 +10,7 @@ import type { DomainContact, ResultRef } from '@framegantry/schema'
 import type { LightSpec, CameraSpec, SkySpec, WaterSpec } from './scene-doc.ts'
 import type { HallSpec } from './architecture.ts'
 import type { createPerformers, PerformanceSeedScope } from './performers.ts'
+import type { createDiveConstraintSources } from './character/dive-constraint-sources.ts'
 
 type Cast = Parameters<ReturnType<typeof createPerformers>['performers']>[0]
 interface Shot {
@@ -46,10 +47,12 @@ export function createDirection(
   resolve?: (key: string) => unknown,
   readView?: () => any,
   performanceSeed?: PerformanceSeedScope,
-  stageContactSound?: (asset: string, gain: number, events: readonly DomainContact[]) => void
+  stageContactSound?: (asset: string, gain: number, events: readonly DomainContact[]) => void,
+  captureDiveConstraints?: ReturnType<typeof createDiveConstraintSources>['capture']
 ) {
   function direct(o: any, s: Shot) {
     const { fps, frames: durationFrames, scene, camera } = o
+    const diveConstraints = s.cast?.dives?.length ? captureDiveConstraints?.(scene) : undefined
     const initialClock = createDomainClock(o.clock)
     const seed = s.cast || s.hall || s.platforms?.length ? o.instanceSeed : 0
     const color = (name: string) => {
@@ -268,6 +271,7 @@ export function createDirection(
           frame >= durationFrames
         )
           throw Error('E_SHOT_FRAME')
+        diveConstraints?.verify()
         pieces?.setFrame(clock)
         cast?.setFrame(clock)
         for (const item of drops) item.setSeconds(localSecondsOf(clock))
@@ -393,15 +397,16 @@ export function createDirection(
             fps,
             durationFrames,
             contactPlane: plane && [plane.level, plane.size],
-            diveKeepouts: castSpec?.dives?.length ? pieces?.fixedBoxes : undefined
+            diveKeepouts: diveConstraints?.members
           }),
-          cache: { seed, units: 'm', stepSeconds: 1 / fps, assets: [], solverVersion: 'performance-contacts-v5' },
+          cache: { seed, units: 'm', stepSeconds: 1 / fps, assets: [], solverVersion: 'performance-contacts-v6' },
           dependencies: requested.length ? [supportIdentity] : [],
           control: [],
           window,
           execution: {
             level: 'L0',
             prepare: ([preparedSupports]: readonly unknown[]) => {
+              diveConstraints?.verify()
               const readSupport = preparedSupports as typeof anchorFor | undefined
               if (requested.length && typeof readSupport !== 'function')
                 throw Error('E_PIECE_SUPPORT: anchor producer did not prepare its dependency')
@@ -422,7 +427,7 @@ export function createDirection(
                   },
                   s.water?.size,
                   readSupport,
-                  pieces?.fixedBoxes
+                  diveConstraints?.members
                 )
               const ids = new Set(cast?.contacts.map(({ id }) => id))
               drops = (s.drops ?? []).map((drop) => {

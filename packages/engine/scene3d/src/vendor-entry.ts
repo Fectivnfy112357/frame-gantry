@@ -2,6 +2,7 @@ import { buildCoverageSurface } from './materials/coverage-surface.ts'
 import { createArchitecture } from './architecture.ts'
 import { createPerformers, type PerformanceSeedScope } from './performers.ts'
 import { createDirection } from './direction.ts'
+import { createDiveConstraintSources } from './character/dive-constraint-sources.ts'
 import { createStaging } from './staging.ts'
 import { createScenery } from './scenery.ts'
 import { beamPose, dropletAt, waterTrack, routeSamples } from './motion.ts'
@@ -73,7 +74,12 @@ export function install(
   ) {
     const modelApi = createModelDoc({ THREE, resolveToken, toolNames: options.toolNames, csg: csg as any })
     const sceneApi = createSceneDoc({ THREE, graphics, resolveToken, buildModel: modelApi.build })
-    const buildScene = sceneApi.build
+    const diveConstraints = createDiveConstraintSources(THREE)
+    const buildScene: typeof sceneApi.build = (doc, input) => {
+      const built = sceneApi.build(doc, input)
+      diveConstraints.add(built)
+      return built
+    }
     const scenery = createScenery(THREE, resolveToken)
     function readCoverageTint(token: string): string {
       const value = resolveToken?.(token)
@@ -133,7 +139,18 @@ export function install(
       ...createPerformers(THREE, kit, performanceSeed),
       localVehicle: bindLiveVehicle(THREE)
     }
-    return { ...stage, ...createDirection(THREE, stage, resolveToken, readView, performanceSeed, stageContactSound) }
+    return {
+      ...stage,
+      ...createDirection(
+        THREE,
+        stage,
+        resolveToken,
+        readView,
+        performanceSeed,
+        stageContactSound,
+        diveConstraints.capture
+      )
+    }
   }
 
   const base = makeApi(options.resolveToken)

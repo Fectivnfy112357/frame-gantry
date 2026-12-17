@@ -10,8 +10,13 @@ import { hingePose } from './character/hinge-pose.ts'
 import type { DomainContact, ResultRef } from '@framegantry/schema'
 import { rigidPointVelocity, type RigidFrame } from './character/rigid-attachment.ts'
 import { prepareSupportPose } from './character/support-pose.ts'
-import { resolvePalmClearance } from './character/terminal-clearance.ts'
-import type { FixedPieceBox } from './set-pieces.ts'
+import {
+  certifyDiveClearance,
+  diveTerminalTrack,
+  resolvePalmClearance,
+  type ArmRotations
+} from './character/terminal-clearance.ts'
+import type { DiveConstraint } from './character/dive-constraint-sources.ts'
 
 type Appearance = {
   skin: any
@@ -330,7 +335,7 @@ export function createPerformers(
     spec: Cast,
     waterSize?: readonly [number, number],
     supportFor?: (ref: ResultRef) => (seconds: number, side: 'left' | 'right') => RigidFrame,
-    diveKeepouts: readonly FixedPieceBox[] = []
+    diveKeepouts: readonly DiveConstraint[] = []
   ) {
     const { level, surface, outfits, hair, skin, trim, seed } = spec
     const footprint = waterSize ? centeredWaterFootprint(waterSize) : undefined
@@ -620,7 +625,7 @@ export function createPerformers(
         palmTip: [0, (palm.position.y - palm.scale.y) * scale, 0] as Vec3,
         rotation: new T.Quaternion().setFromEuler(new T.Euler(-Math.PI, 0, -side * handAngle))
       }))
-      let joints: SolvedJoint[] = []
+      const joints: SolvedJoint[] = []
       const tips: SolvedEndpoint[] = []
       for (const [i, arm] of diveArms.entries()) {
         const shoulder = 'arm-' + i
@@ -680,37 +685,65 @@ export function createPerformers(
       // 05 predicts the unconstrained point, with no result publication.
       const candidate = descendingGapEntry({ from: apex, to: end, gap })
       if (!candidate) throw Error('E_DIVE_CONTACT: analytic root is outside the flight')
-      const tentative = projectedHand(candidate.seconds)
       const widthScale = actor.root.scale.x / scale
-      const constraint = inWater(tentative)
-        ? resolvePalmClearance(T, diveArms, [tentative[0], level, tentative[2]], launch, yaw, widthScale, diveKeepouts)
-        : null
-      // 04 owns adopted local joints, including the actual elbow degrees of
-      // freedom. The same joints feed both drawing and 05's final endpoint.
-      if (constraint)
-        joints = joints.map((joint, index) => ({
-          ...joint,
-          localRotation: index % 2 ? constraint.poses[index >> 1]!.elbow : constraint.poses[index >> 1]!.shoulder
-        }))
-      const local = solveLocalPose(
-        T,
-        { objectId: id, seconds: takeoffSeconds, position: zero, quaternion: [0, 0, 0, 1], worldVelocity: zero },
-        zero,
-        joints,
-        tips
-      )
-      const localPoint = midpoint(local.endpoints[0]!.worldPoint, local.endpoints[1]!.worldPoint)
-      if (constraint) {
-        const base = constraint.lateral(launch)
-        if (
-          local.endpoints.some(
-            ({ worldPoint }) => constraint.side * (base + worldPoint[0] * widthScale - constraint.bound) <= 0
-          )
-        )
-          throw Error('E_DIVE_CONSTRAINT: final terminal does not clear the fixed obstacle')
+      const trajectory = {
+        launch: rootFlight(0).position,
+        velocity,
+        gravity,
+        yaw,
+        angleLimit,
+        rotationTime,
+        end,
+        widthScale,
+        prelaunchDip: 0.15 * scale
       }
-      if (constraint && (localPoint[2] !== 0 || !(localPoint[1] > 0 && localPoint[1] <= span)))
-        throw Error('E_DIVE_CONTACT: no certified descending bracket for the final pose')
+      function solvePalms(rotations?: readonly ArmRotations[]) {
+        const result = solveLocalPose(
+          T,
+          { objectId: id, seconds: takeoffSeconds, position: zero, quaternion: [0, 0, 0, 1], worldVelocity: zero },
+          zero,
+          rotations
+            ? joints.map((joint, index) => ({
+                ...joint,
+                localRotation: index % 2 ? rotations[index >> 1]!.elbow : rotations[index >> 1]!.shoulder
+              }))
+            : joints,
+          tips
+        )
+        return result.endpoints.map(({ worldPoint }) => worldPoint)
+      }
+      function certify(palms: Vec3[]) {
+        return certifyDiveClearance(
+          [...palms, midpoint(palms[0]!, palms[1]!)].map((p) => diveTerminalTrack(trajectory, p)),
+          diveKeepouts
+        )
+      }
+      let palms = solvePalms()
+      // An obstacle may be encountered on the way to the original predicted
+      // water crossing, not just at that mathematical root. No collision cue
+      // is published from this prediction. 04 re-solves from the same launch.
+      const blockedBy = diveKeepouts.length ? certify(palms) : null
+      const constraint =
+        blockedBy &&
+        resolvePalmClearance(
+          T,
+          diveArms,
+          launch,
+          yaw,
+          widthScale,
+          diveKeepouts,
+          (poses) => {
+            const candidate = solvePalms(poses)
+            const point = midpoint(candidate[0]!, candidate[1]!)
+            if (point[2] !== 0 || !(point[1] > 0 && point[1] <= span))
+              return 'no certified descending bracket for the final pose'
+            const problem = certify(candidate)
+            if (problem === null) palms = candidate
+            return problem
+          },
+          blockedBy
+        )
+      const localPoint = midpoint(palms[0]!, palms[1]!)
       const finalGap = constraint
         ? (seconds: number) => rootFlight(seconds).position[1] + localPoint[1] * Math.cos(pitch(seconds)) - level
         : gap
@@ -748,7 +781,7 @@ export function createPerformers(
       if (!entry) throw new Error('E_DIVE_CONTACT: analytic root is outside the flight')
       const contacts = entry.event ? [entry.event] : []
       const trackInput = JSON.stringify([
-        'dive-hand-v7',
+        'dive-hand-v8',
         id,
         surface,
         launch,
@@ -757,7 +790,7 @@ export function createPerformers(
         level,
         scale,
         waterSize,
-        constraint?.poses ?? null
+        constraint || null
       ])
       const source = waterContactProvenance(trackInput, contacts).contactSource(spec.instancePath)
       impacts.push(...contacts)
@@ -775,8 +808,8 @@ export function createPerformers(
         actor.head.rotation.x = 0.17 * Math.sin(angle)
         for (const [i, { arm, elbow, rotation }] of diveArms.entries()) {
           if (constraint) {
-            arm.quaternion.fromArray(constraint.poses[i]!.shoulder)
-            elbow.quaternion.fromArray(constraint.poses[i]!.elbow)
+            arm.quaternion.fromArray(constraint[i]!.shoulder)
+            elbow.quaternion.fromArray(constraint[i]!.elbow)
           } else {
             arm.quaternion.copy(rotation)
             elbow.quaternion.identity()
