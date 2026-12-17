@@ -10,6 +10,7 @@ import {
   type SetPiecesSpec
 } from '../../../packages/engine/scene3d/src/set-pieces.ts'
 import { createDomainClock, timeOf } from '../../../packages/engine/det/src/index.ts'
+import { mountMovingSupport } from '../../../packages/engine/scene3d/examples/moving-support.ts'
 import { preparePropPlayback } from '../../../packages/engine/scene3d/src/character/prop-playback.ts'
 import { attachedRigidFrame, releaseFromLeft } from '../../../packages/engine/scene3d/src/character/rigid-attachment.ts'
 
@@ -287,4 +288,50 @@ test('显式装配的道具沿真实构件运动，释放后可冷跳且不再�
   other.add(prop)
   assert.throws(() => playback.drawAt(0.5), /E_PROP_OWNER/)
   assert.deepEqual(prop.position.toArray(), late.toArray())
+})
+
+test('独立运动根的双关节骨架以平台局部点锁脚并发布最终末端', () => {
+  const Tscene = new T.Scene()
+  const input = spec()
+  input.groups[1] = { ...input.groups[1]!, from: [0, 0, 0], to: [1, 0, 0], spin: [0, 0, 0] }
+  const platform = setPieces(input)
+  Tscene.add(platform.root)
+  const support = platform.root.children[1]!
+  const clockAt = (seconds: number) => clock(seconds * 24, 25)
+  const leg = mountMovingSupport(T, {
+    scene: Tscene,
+    support,
+    supportOwner: {
+      root: platform.root,
+      at: () => ({
+        position: [0, 0, 0],
+        quaternion: [0, 0, 0, 1],
+        worldVelocity: [0, 0, 0],
+        worldAngularVelocity: [0, 0, 0]
+      })
+    },
+    localFoot: [0.25, 0.1, 0],
+    phase: [0, 1],
+    boneLength: 0.8,
+    clockAt,
+    rootAt: (seconds) => ({
+      objectId: 'leg',
+      seconds,
+      position: [seconds * 0.25, 1.2, 0],
+      quaternion: [0, 0, 0, 1],
+      worldVelocity: [0.25, 0, 0]
+    })
+  })
+  for (const seconds of [0.3, 0.8, 0.3]) {
+    platform.setFrame(clockAt(seconds))
+    const expected = support.localToWorld(new T.Vector3(0.25, 0.1, 0))
+    const pose = leg.drawAt(seconds)
+    assert.ok(leg.foot.getWorldPosition(new T.Vector3()).distanceTo(expected) < 1e-12)
+    assert.ok(new T.Vector3(...pose.endpoints[0]!.worldPoint).distanceTo(expected) < 1e-12)
+    assert.ok(new T.Vector3(...pose.endpoints[0]!.worldVelocity).distanceTo(new T.Vector3(1, 0, 0)) < 1e-12)
+    assert.deepEqual(leg.root.position.toArray(), [seconds * 0.25, 1.2, 0])
+  }
+  assert.throws(() => leg.drawAt(1), /E_SUPPORT_PHASE/)
+  leg.dispose()
+  assert.equal(leg.root.parent, null)
 })
