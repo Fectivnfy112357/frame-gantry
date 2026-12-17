@@ -42,6 +42,9 @@ export function buildInstanceTree(
   opts: { fps: number; durationFrames: number; projectSeed: number }
 ): TreeResult {
   const instances: Instance[] = []
+  // This indexes only the current assembly addresses. Neither the authored
+  // node ID nor an array-index path proves cross-version world identity.
+  const byPath = new Map<string, Instance>()
   const roundingLog: RoundingLogEntry[] = []
 
   const walk = (
@@ -53,6 +56,7 @@ export function buildInstanceTree(
   ) => {
     list.forEach((node, index) => {
       const path = parentPath === null ? node.id : parentPath + '/children[' + index + ']'
+      if (byPath.has(path)) throw new Error('E_INSTANCE_ADDRESS_DUPLICATE: ' + path)
       const start = toFrames(node.startSeconds, node.startFrame, opts.fps, path + '.start', roundingLog) ?? inheritStart
       const dur = toFrames(node.durationSeconds, node.durationFrames, opts.fps, path + '.duration', roundingLog)
       const end = dur !== undefined ? start + dur : node.children?.length ? inheritEnd : inheritEnd
@@ -70,10 +74,8 @@ export function buildInstanceTree(
         children: []
       }
       instances.push(inst)
-      if (parentPath) {
-        const p = instances.find((x) => x.instancePath === parentPath)
-        if (p) p.children.push(path)
-      }
+      byPath.set(path, inst)
+      if (parentPath !== null) byPath.get(parentPath)!.children.push(path)
       if (node.children?.length) walk(node.children, path, depth + 1, start, end)
     })
   }

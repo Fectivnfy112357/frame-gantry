@@ -520,3 +520,25 @@ test('初始重叠只在真实轨迹起点建立，其他轨迹事件不能冒�
   assert.throws(() => restored.isInitialOverlap(null as any), /E_WATER_EVENT_ORIGIN/)
   assert.deepEqual(a.eventsIn(0.1, 0.2), [])
 })
+
+test('编译拒绝重复装配地址，包括顶层 ID 与派生子地址相撞', () => {
+  const component = { id: 'hud.status', version: '1.0.0' }
+  const nested = { id: 'overlay', component, children: [{ id: 'text', component }] }
+  const alias = { id: 'overlay/children[0]', component }
+  const build = (nodes: Parameters<typeof buildInstanceTree>[0]) =>
+    buildInstanceTree(nodes, {} as any, { fps: 24, durationFrames: 48, projectSeed: 1 })
+  const tree = build([nested])
+  assert.deepEqual(
+    tree.instances.map(({ instancePath, children }) => [instancePath, children]),
+    [
+      ['overlay', ['overlay/children[0]']],
+      ['overlay/children[0]', []]
+    ]
+  )
+  for (const nodes of [
+    [nested, alias],
+    [alias, nested],
+    [nested, nested]
+  ])
+    assert.throws(() => build(nodes), /E_INSTANCE_ADDRESS_DUPLICATE: overlay/)
+})
