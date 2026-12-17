@@ -134,6 +134,7 @@ export function solveVehicleMotion(
     fail('E_GAME_STEP_STATE', '/game/vehicle', 'step produced a non-finite state')
   return {
     end: next,
+    hasHorizontalContact: horizontal.affected,
     at(elapsed: number): VehicleMotionState {
       if (elapsed === dt) return { ...next }
       if (!Number.isFinite(elapsed) || elapsed <= 0 || elapsed >= dt || startY < targetY)

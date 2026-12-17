@@ -1345,3 +1345,27 @@ test('同一创作输入与物理步长在不同交付帧率下共享整步世�
   assert.deepEqual(resumedOffGrid.table.worldVelocityAt(3), offGrid.worldVelocityAt(3))
   assert.equal(resumedOffGrid.steps, 6, 'restore recalculates only the overlapping source step and requested suffix')
 })
+
+test('接触轨迹不能因表容量不足而静默变成稀疏帧插值', () => {
+  const spec = specOf(gameDoc({ inputs: [{ frame: 0, action: 'throttle', value: 1 }] }))
+  const kart: BakeEntityInput = { ...ENTITIES[0]!, collider: { shape: 'sphere', radius: 0.5 } }
+  const obstacle: BakeEntityInput = {
+    ...ENTITIES[1]!,
+    position: [0, 0.45, 4],
+    collider: { shape: 'sphere', radius: 0.5 }
+  }
+  const settings = { fps: 1, durationFrames: 10 }
+  const full = bake(spec, { ...settings, entities: [kart, obstacle] })
+  assert.equal(full.poseAt(1)[0]!.position[2], 3)
+  const maxTableFloats = estimateTable(4, 2).floats
+  assert.throws(
+    () => bake(spec, { ...settings, entities: [kart, obstacle], maxTableFloats }),
+    /horizontal contact requires per-frame storage/
+  )
+  const clear = bake(spec, {
+    ...settings,
+    entities: [kart, { ...obstacle, position: [10, 0.45, 4] }],
+    maxTableFloats
+  })
+  assert.equal(clear.mode, 'keyframe')
+})
