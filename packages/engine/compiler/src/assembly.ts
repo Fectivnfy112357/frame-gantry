@@ -855,6 +855,26 @@ export async function compileAssembly(input: unknown, opts: AssemblyCompileOptio
     (doc.camera?.plan && preparedCameraPlan
       ? hostPathTrack(doc.camera.plan, doc.camera.shots, preparedCameraPlan, resolved.plan.durationFrames)
       : undefined)
+  const submittedPath = !shotTrack && hostCameraTrack ? cameraPlan : null
+  // Only cuts from the adopted camera path constrain capture. A diagnostic-only
+  // path must not split the actual shutter or create an artificial segment boundary.
+  if (submittedPath) {
+    const outside = (frame: number) => frame <= 0 || frame >= resolved.plan.durationFrames
+    const hasThreeAt = (frame: number) =>
+      resolved.plan.components.some(
+        (component) =>
+          component.capabilities.requiresThree && component.startFrame <= frame && frame <= component.endFrame
+      )
+    const knownCuts = new Set(cutFrames)
+    for (const {
+      span: [frame]
+    } of submittedPath.shots) {
+      if (outside(frame) || knownCuts.has(frame) || !hasThreeAt(frame - 1) || !hasThreeAt(frame)) continue
+      resolved.plan.cuts.push({ frame, kind: 'hard' })
+      knownCuts.add(frame)
+    }
+    resolved.plan.cuts.sort((a, b) => a.frame - b.frame)
+  }
   const responseTrack = sampleResponses(interpreted.responses, resolved.plan.fps)
   const side: CompileSideChannel = { bundleInputs: {} }
   const artifact = await compilePlan(
@@ -881,7 +901,7 @@ export async function compileAssembly(input: unknown, opts: AssemblyCompileOptio
         atoms: interpreted.interpretation.atoms
       },
       ...(hostCameraTrack ? { cameraTrack: hostCameraTrack } : {}),
-      ...(!shotTrack && hostCameraTrack && cameraPlan ? { cameraPath: cameraPlan } : {}),
+      ...(submittedPath ? { cameraPath: submittedPath } : {}),
       ...(responseTrack ? { responseTrack: responseTrack.byInstance } : {}),
       solveRequirements: interpreted.interpretation.solveRequirements,
       resultInputs: declarations.byInstance,

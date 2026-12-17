@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path'
 import test from 'node:test'
 import { buildHyperframesArgv, compileAssembly, loadTheme, renderArtifact } from '@framegantry/sdk'
 
-async function renderScene(mode, exposure = true) {
+async function renderScene(mode, exposure = true, authoredCut = false) {
   const root = process.cwd()
   const toolchainRoot = process.env.FRAMEGANTRY_OCCLUSION_TOOLCHAIN ?? root
   mkdirSync('out', { recursive: true })
@@ -40,7 +40,42 @@ async function renderScene(mode, exposure = true) {
     assemblyVersion: 'qpa/1.1.0',
     composition: { id: 'exposure-sheet', width: 96, height: 64, durationFrames: 3, fps: 24, seed: 1 },
     theme: { base: themeId },
-    components: [{ path: 'gpu', stage: 'three', component: { id: 'shot.exposure-sheet', version: '1.0.0' } }]
+    components: [{ path: 'gpu', stage: 'three', component: { id: 'shot.exposure-sheet', version: '1.0.0' } }],
+    ...(authoredCut
+      ? {
+          camera: {
+            shots: [{ from: 0, to: 2, subject: 'gpu', reference: { stage: 'three' } }],
+            plan: {
+              id: 'author-cut',
+              unit: 'declared-scene-unit',
+              shots: [
+                {
+                  span: [0, 1],
+                  rig: 'dolly',
+                  path: {
+                    points: [
+                      [-3, 0, 6],
+                      [-2, 0, 6]
+                    ]
+                  },
+                  lookAt: { kind: 'point', at: [0, 0, 0] }
+                },
+                {
+                  span: [1, 3],
+                  rig: 'dolly',
+                  path: {
+                    points: [
+                      [2, 0, 6],
+                      [3, 0, 6]
+                    ]
+                  },
+                  lookAt: { kind: 'point', at: [0, 0, 0] }
+                }
+              ]
+            }
+          }
+        }
+      : {})
   }
   const outDir = join(project, 'render')
   const framesDir = join(outDir, 'frames')
@@ -72,7 +107,9 @@ async function renderScene(mode, exposure = true) {
   })
   assert.equal(render.first.exitCode, 0)
   assert.equal(render.finalFrames.count, 1)
-  if (exposure) assert.deepEqual(render.exposure?.plans[0]?.times, [0.75, 1.25])
+  const expectedTimes = authoredCut ? [1.125, 1.375] : [0.75, 1.25]
+  if (exposure) assert.deepEqual(render.exposure?.plans[0]?.times, expectedTimes)
+  if (authoredCut) assert.deepEqual(plan.cuts, [{ frame: 1, kind: 'hard' }])
   assert.equal(render.first.renderEnv.rasterBackend, 'chrome-gpu')
   if (exposure) {
     const logs = readdirSync(render.finalFrames.dir).filter(
@@ -91,7 +128,7 @@ async function renderScene(mode, exposure = true) {
     })
     assert.deepEqual(
       rows.sort((a, b) => a - b),
-      [0.75, 1.25]
+      expectedTimes
     )
   }
   const png = join(render.finalFrames.dir, 'frame_000001.png')
@@ -115,4 +152,9 @@ test('independent opaque-scene sheet', { timeout: 60000 }, async () => {
   assert.deepEqual(mixed(38, 32), [0, 0, 0, 255])
   assert.deepEqual(mixed(58, 32), [156, 156, 156, 255])
   await assert.rejects(renderScene('gpu-sheet-twice'), (e) => e.code === 'E_EXPOSURE_LINEAR_COMPOSITION')
+})
+
+test('作者切镜的第一帧不捕获左镜的曝光样本', { timeout: 60000 }, async () => {
+  const actual = await renderScene('gpu-sheet', true, true)
+  assert.deepEqual(actual(52, 32), [156, 156, 156, 255])
 })

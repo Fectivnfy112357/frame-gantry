@@ -307,3 +307,27 @@ test('完整定点注视的独立相机路径将求解位姿送入实际宿主',
     assert.match(readFileSync(previewOnly.artifact.entry, 'utf8'), /var CAMERA_TRACK = null;/)
   }
 })
+
+test('只有实际采用的路径为捕获登记作者硬切', async () => {
+  const original = doc().camera!.shots[0]!
+  const { from, to, subject, reference } = original
+  const point = (x: number): [number, number, number] => [x, 2, 6]
+  const camera = {
+    shots: [{ from, to, subject, reference }],
+    plan: {
+      id: 'two-views',
+      unit: 'declared-scene-unit' as const,
+      shots: [0, 6].map((start, i) => ({
+        span: [start, start + 6] as [number, number],
+        rig: 'dolly' as const,
+        path: { points: [point(i * 4), point(i * 4 + 1)] },
+        lookAt: { kind: 'point' as const, at: [0, 0, 0] as [number, number, number] }
+      }))
+    }
+  }
+  const adopted = await compileInto('authored-cut-adopted', doc({ camera }))
+  assert.deepEqual(adopted.plan.cuts, [{ frame: 6, kind: 'hard' }])
+  const competing = await compileInto('authored-cut-record-only', doc({ camera: { ...camera, shots: [original] } }))
+  assert.deepEqual(competing.plan.cuts, [])
+  assert.equal(readStructureRecord(competing.artifact)!.camera.status, 'declared-unconfirmed')
+})
