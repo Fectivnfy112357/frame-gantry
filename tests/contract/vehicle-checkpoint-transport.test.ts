@@ -138,9 +138,11 @@ test('物理时钟配置必须与捕获收据一致，物理步数独立于交�
   const sourceClock = { authoredFps: 24, physicsFps: 120, maxStepsPerOutputFrame: 3 }
   const log = (steps: number) => logOf({ ...record, sourceClock, receipts: [{ checkpoint, steps, contacts: [] }] })
   const expected = { outputFps: 50, sourceClock }
-  assert.deepEqual(vehicleReceiptIn(log(22), nonce, 7, 16, 'race', expected), { checkpoint, contacts: [] })
+  // Output frame 6 adopted through tick 14; frame 15 needs 36 and a right sample.
+  assert.deepEqual(vehicleReceiptIn(log(23), nonce, 7, 16, 'race', expected), { checkpoint, contacts: [] })
+  assert.equal(vehicleReceiptIn(log(22), nonce, 7, 16, 'race', expected), undefined)
   assert.equal(vehicleReceiptIn(log(9), nonce, 7, 16, 'race', expected), undefined)
-  assert.equal(vehicleReceiptIn(log(22), nonce, 7, 16, 'race'), undefined)
+  assert.equal(vehicleReceiptIn(log(23), nonce, 7, 16, 'race'), undefined)
   assert.equal(vehicleReceiptIn(log(18), nonce, 7, 16, 'race', { ...expected, outputFps: 60 }), undefined)
   assert.deepEqual(vehicleReceiptIn(log(19), nonce, 7, 16, 'race', { ...expected, outputFps: 60 }), {
     checkpoint,
@@ -174,7 +176,7 @@ test('片段恢复要求已提交接触和检查点来自同一完整收据', ()
   }
   function read(contacts: unknown, cp = accepted) {
     return vehicleReceiptIn(
-      logOf({ ...record, receipts: [{ checkpoint: cp, steps: 9, contacts }] }),
+      logOf({ ...record, receipts: [{ checkpoint: cp, steps: 9, ...(contacts === undefined ? {} : { contacts }) }] }),
       nonce,
       7,
       16,

@@ -265,11 +265,14 @@ test('正式支持镜头以同一锚点锁脚、放手与取样，并只为最�
   const floor = await build('floor')
   const dry = await build('floor-miss')
   try {
+    for (const { groups } of [hit, miss, floor, dry])
+      assert.equal(groups.size, 0, 'a platform stance contributes no water shader proxy')
     for (const f of [12, 6, 15, 12]) {
       hit.take.setFrame(clockAt(f, 42))
       const t = f / 24
       const expected = new T.Vector3(-0.65 + 1.5 * (f / 41) + 0.25 * Math.cos(1.2 * t), 1.18, -0.25 * Math.sin(1.2 * t))
-      assert.ok(hit.groups.get('actor').position.distanceTo(expected) < 1e-12)
+      const endpoint = hit.scene.getObjectByName('support-endpoint:actor')!
+      assert.ok(endpoint.position.distanceTo(expected) < 1e-12)
     }
     const events = hit.take.impacts.map((event: unknown) => domainContactSchema.parse(event))
     assert.equal(events.length, 1)

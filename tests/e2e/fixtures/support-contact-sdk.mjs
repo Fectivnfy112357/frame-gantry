@@ -12,13 +12,18 @@ const rms = (pcm, lo, hi) => {
   for (let index = lo; index < hi; index++) squared += pcm.readInt16LE(index * 2) ** 2
   return Math.sqrt(squared / (hi - lo))
 }
-for (const impact of ['floor', 'floor-miss']) {
+let whole
+for (const [name, impact, segmentFrames] of [
+  ['whole', 'floor'],
+  ['split', 'floor', 14],
+  ['negative', 'floor-miss']
+]) {
   const doc = JSON.parse(readFileSync(join(example, 'support-study.json'), 'utf8'))
   doc.components[0].slots = { impact }
   const themeId = doc.theme.base
-  const outDir = join(root, 'out', 'support-' + impact)
+  const outDir = join(root, 'out', 'support-audio-' + name)
   const compiled = await compileAssembly(doc, { root, outDir, themeId, theme: loadTheme(root, themeId) })
-  const result = await runAssembly(compiled, { format: 'mp4', workers: 1 })
+  const result = await runAssembly(compiled, { format: 'mp4', workers: 1, segmentFrames })
   assert.ok(result.outFile && result.frames === 42, JSON.stringify(result.verdicts))
   const log = readFileSync(join(outDir, 'hyperframes.log'), 'utf8')
   const rows = Array.from(log.matchAll(/__renderSdk:contact-audio-event (\{[^\n]+\})/g), ([, row]) => JSON.parse(row))
@@ -69,5 +74,7 @@ for (const impact of ['floor', 'floor-miss']) {
   assert.ok(signal > 200, 'the precise contact window contains actual decoded audio')
   assert.ok(rms(decoded.stdout, index - 6000, index - 3000) < signal / 40)
   assert.ok(rms(decoded.stdout, index + 6000, index + 8000) < signal / 40)
-  console.log(JSON.stringify({ impact, seconds: event.time, index, signal }))
+  if (name === 'whole') whole = decoded.stdout
+  else assert.deepEqual(decoded.stdout, whole, 'segment re-preparation must not add or move a sound')
+  console.log(JSON.stringify({ name, impact, seconds: event.time, index, signal }))
 }

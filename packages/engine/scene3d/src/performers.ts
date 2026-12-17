@@ -545,6 +545,7 @@ export function createPerformers(
         throw Error('E_SUPPORT_PHASE: invalid local support phase')
       const at = supportFor(support)
       const { actor, contact } = athlete(stance)
+      contact.name = 'support-endpoint:' + stance.id
       // The named actor owns a separate draw group so the admitted source
       // interval, not a dummy pose, controls its presence.
       root.add(actor.root)

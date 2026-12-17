@@ -9,7 +9,7 @@ import {
   setPieceWorldSupportFrame,
   type SetPiecesSpec
 } from '../../../packages/engine/scene3d/src/set-pieces.ts'
-import { createDomainClock, timeOf } from '../../../packages/engine/det/src/index.ts'
+import { createDomainClock } from '../../../packages/engine/det/src/index.ts'
 import { mountMovingSupport } from '../../../packages/engine/scene3d/examples/moving-support.ts'
 import { preparePropPlayback } from '../../../packages/engine/scene3d/src/character/prop-playback.ts'
 import { attachedRigidFrame, releaseFromLeft } from '../../../packages/engine/scene3d/src/character/rigid-attachment.ts'
@@ -25,7 +25,7 @@ const { setPieces } = createSetPieces(T, { ...scenery, ...staging }, resolve)
 const clock = (frame: number, validFrames = 11, fps = 24) =>
   createDomainClock({
     fps,
-    projectSeconds: timeOf(frame, fps),
+    projectSeconds: frame / fps,
     instanceStartFrame: 0,
     localFrame: frame,
     validFrames

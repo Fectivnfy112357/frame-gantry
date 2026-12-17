@@ -59,6 +59,9 @@ test(
       await verifyInstalledSegmentDelivery(projectRoot)
       await verifyInstalledVehicleRecovery(projectRoot)
       await verifyInstalledVehicleContact(projectRoot)
+      await verifyInstalledScene(projectRoot, 'vehicle-live-sdk.mjs')
+      await verifyInstalledScene(projectRoot, 'support-motion-sdk.mjs')
+      await verifyInstalledScene(projectRoot, 'support-contact-sdk.mjs', 75_000)
       const standalone = spawnSync(
         process.execPath,
         [
@@ -537,7 +540,10 @@ async function verifyInstalledVehicleRecovery(projectRoot: string): Promise<void
 }
 
 async function verifyInstalledVehicleContact(projectRoot: string): Promise<void> {
-  const fixture = 'vehicle-contact-sdk.mjs'
+  await verifyInstalledScene(projectRoot, 'vehicle-contact-sdk.mjs')
+}
+
+async function verifyInstalledScene(projectRoot: string, fixture: string, timeout = 45_000): Promise<void> {
   const chrome = findCaptureBrowser(process.env, homedir())
   assert.ok(chrome)
   await writeFile(join(projectRoot, fixture), await readFile(join(repoRoot, 'tests/e2e/fixtures', fixture)))
@@ -545,7 +551,7 @@ async function verifyInstalledVehicleContact(projectRoot: string): Promise<void>
     cwd: projectRoot,
     env: { ...process.env, FRAMEGANTRY_CONTACT_CHROME: chrome },
     encoding: 'utf8',
-    timeout: 45000
+    timeout
   })
-  assert.equal(result.status, 0, result.stdout + result.stderr)
+  assert.equal(result.status, 0, fixture + ': ' + result.stdout + result.stderr + (result.error?.message ?? ''))
 }

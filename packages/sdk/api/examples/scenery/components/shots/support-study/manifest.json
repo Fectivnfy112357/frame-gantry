@@ -28,6 +28,7 @@
       "light.shadow.softness",
       "camera.fov",
       "color.warning",
+      "color.danger",
       "color.success"
     ],
     "optional": []

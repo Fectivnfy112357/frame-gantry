@@ -278,8 +278,11 @@ test('接触速度和秒轨迹导数不随源帧起点平移', () => {
       0,
       fps
     )
-    const [enter] = track.eventsIn(start / fps, (start + 2) / fps)
-    assert.deepEqual(enter?.relativeVelocity, [9, -6, 0])
+    const [enter] = track.eventsIn(start / fps, (start + 1) / fps)
+    assert.ok(enter)
+    assert.deepEqual(enter.relativeVelocity, [9, -6, 0])
+    assert.deepEqual(enter.worldPoint, [1.5, 0, 0])
+    assert.equal(track.eventsIn((start + 1) / fps, (start + 2) / fps).length, 0)
     assert.deepEqual(track.trajectoryAt(start / fps).velocity, [9, -6, 0])
   }
 })

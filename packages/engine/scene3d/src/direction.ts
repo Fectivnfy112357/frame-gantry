@@ -206,8 +206,13 @@ export function createDirection(
         scene.add(wetGround.mesh)
       }
       if (cast) scene.add(cast.root)
-      const interactionGroup = cast?.contacts.length ? surface + 'Contacts' : undefined
-      if (interactionGroup && cast) o.entityGroup({ id: interactionGroup, entities: cast.contacts })
+      // Only actors with a declared water action have a point proxy in this
+      // shader. A support stance's latched sole is for pose/projection, not
+      // a foam source (nor does a dry floor acquire a water entity group).
+      const waterActors = new Set([...(s.cast?.swimmers ?? []), ...(s.cast?.dives ?? [])].map(({ id }) => id))
+      const waterBodies = s.water ? (cast?.contacts ?? []).filter(({ id }) => waterActors.has(id)) : []
+      const interactionGroup = waterBodies.length ? surface + 'Contacts' : undefined
+      if (interactionGroup) o.entityGroup({ id: interactionGroup, entities: waterBodies })
       const spray =
         s.spray && prepared.length
           ? k.spray(

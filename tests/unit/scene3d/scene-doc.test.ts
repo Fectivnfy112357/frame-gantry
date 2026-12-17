@@ -588,9 +588,11 @@ test('入水时刻、波源和弹道水滴同源，沉水、上岸和岸边移�
     { frame: 10, position: [10, -1, 0] },
     { frame: 12, position: [12, -1, 0] },
     { frame: 120, position: [3, 1, 0] },
-    { frame: 130, position: [4, 0, 2] }
+    { frame: 130, position: [4, 0, 2] },
+    { frame: 131, position: [4, -0.1, 2] }
   ]
   const track = waterTrack('orb', 'body', 'pool', keys, 0, fps)
+  assert.deepEqual(waterTrack('orb', 'body', 'pool', keys.slice(0, -1), 0, fps).entries, track.entries.slice(0, 1))
   assert.deepEqual(
     track.entries.map((e) => e.seconds * fps),
     [7.5, 130]

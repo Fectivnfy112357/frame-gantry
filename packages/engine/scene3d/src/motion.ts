@@ -58,6 +58,15 @@ function crossingSeconds(a: MotionPoint, b: MotionPoint, gapA: bigint, gapB: big
   return roundBinary64Ratio(numerator, delta * fpsUnits)
 }
 
+/** Greatest representable second strictly before a finite boundary. */
+function previousSecond(value: number): number {
+  if (value === 0) return -Number.MIN_VALUE
+  const bits = new DataView(new ArrayBuffer(8))
+  bits.setFloat64(0, value)
+  bits.setBigUint64(0, bits.getBigUint64(0) + (value < 0 ? 1n : -1n))
+  return bits.getFloat64(0)
+}
+
 function segmentVelocity(a: MotionPoint, b: MotionPoint, fps: number): Vec3 {
   const frameSpan = b.frame - a.frame
   const minNormal = 2 ** -1022
@@ -367,9 +376,13 @@ export function waterTrack(
     // A key at a crossing owns its right-side entering derivative.
     const right = gb === 0n && entering && (gaps[i + 1] ?? 0n) < 0n ? i + 1 : i
     const velocity = contactVelocity(right)
-    const seconds = crossingSeconds(a, b, ga, gb, fpsUnits)
-    if (ga !== 0n && gb !== 0n && (seconds === secondsAtKeys[i - 1] || seconds === secondsAtKeys[i]))
-      throw new Error('E_TRAJECTORY_TIME: interior contact aliases a key boundary')
+    const rounded = crossingSeconds(a, b, ga, gb, fpsUnits)
+    const end = secondsAtKeys[i]!
+    // The exact root is interior. Serialize to the closest in-window
+    // binary64 second if round-to-nearest would assign it to the next span.
+    // Seconds cannot always distinguish it from the left key; position and
+    // velocity still come from the actual root and the active segment.
+    const seconds = ga !== 0n && gb !== 0n && rounded === end ? previousSecond(end) : rounded
     const event = keep({
       subjectId,
       partId,
@@ -391,7 +404,7 @@ export function waterTrack(
   }
   // 完整输入直接作为版本，不用有碰撞风险的短哈希；scope 由调用方提供稳定实例身份。
   const trackInput = JSON.stringify([
-    'water-track-v4',
+    'water-track-v5',
     subjectId,
     partId,
     surfaceId,
