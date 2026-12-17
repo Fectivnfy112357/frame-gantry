@@ -2,7 +2,7 @@ import { centeredWaterFootprint } from './environment/water-footprint.ts'
 import { createDomainClock, localSecondsOf, rngStream, type DomainClock } from '@framegantry/det'
 import type { Vec3 } from './model-doc.ts'
 import { compareDomainContacts, waterContactProvenance, waterTrack, type WakeSample } from './motion.ts'
-import { descendingGapEntry } from './motion/continuous-crossing.ts'
+import { firstSurfaceEntry } from './motion/surface-contact.ts'
 import { rigidPointVelocity } from './character/rigid-attachment.ts'
 import type { DomainContact } from '@framegantry/schema'
 
@@ -524,43 +524,37 @@ export function createPerformers(
         !(gap(end) < 0)
       )
         throw new Error('E_DIVE_CONTACT: unsupported analytic root bracket')
-      const entry = descendingGapEntry({ from: apex, to: end, gap })
-      if (!entry) throw new Error('E_DIVE_CONTACT: analytic root is outside the flight')
-      const contactTime = entry.seconds
-      const point = hand(contactTime)
-      point[1] = level
-      const rootPitch = pitch(contactTime)
-      // Entry carries the incoming derivative, including a contact at the end of the turn.
-      const angularVelocity = contactTime <= rotationTime ? angleLimit / rotationTime : 0
-      const relativeVelocity = rigidPointVelocity(
-        [velocity[0], velocity[1] - gravity * contactTime, velocity[2]],
-        [Math.cos(yaw) * angularVelocity, 0, -Math.sin(yaw) * angularVelocity],
-        [
-          Math.sin(yaw) * span * Math.sin(rootPitch),
-          span * Math.cos(rootPitch),
-          Math.cos(yaw) * span * Math.sin(rootPitch)
-        ]
-      )
-      const eventSeconds = takeoffSeconds + contactTime
-      if (!(eventSeconds > takeoffSeconds) || ![eventSeconds, ...point, ...relativeVelocity].every(Number.isFinite))
-        throw new Error('E_DIVE_CONTACT: contact is not representable')
-      const worldNormal: Vec3 = [0, 1, 0]
-      Object.freeze(point)
-      Object.freeze(relativeVelocity)
-      Object.freeze(worldNormal)
-      const event: DomainContact = Object.freeze({
-        subjectId: id,
-        partId: 'hands',
-        surfaceId: surface,
-        kind: 'enter',
-        crossingIndex: 0,
-        seconds: eventSeconds,
-        worldPoint: point,
-        worldNormal,
-        relativeVelocity
+      const entry = firstSurfaceEntry({
+        identity: { subjectId: id, partId: 'hands', surfaceId: surface, crossingIndex: 0 },
+        span: { from: apex, to: end, gap },
+        sourceOrigin: takeoffSeconds,
+        visibility: { from: 0, to: secondsOf(durationFrames) },
+        endpointAt(seconds) {
+          const rootPitch = pitch(seconds)
+          // Use the incoming derivative at the end of the turn.
+          const angular = seconds <= rotationTime ? angleLimit / rotationTime : 0
+          return {
+            point: hand(seconds),
+            velocity: rigidPointVelocity(
+              [velocity[0], velocity[1] - gravity * seconds, velocity[2]],
+              [Math.cos(yaw) * angular, 0, -Math.sin(yaw) * angular],
+              [
+                Math.sin(yaw) * span * Math.sin(rootPitch),
+                span * Math.cos(rootPitch),
+                Math.cos(yaw) * span * Math.sin(rootPitch)
+              ]
+            )
+          }
+        },
+        surfaceAt(_, [x, , z]) {
+          const point: Vec3 = [x, level, z]
+          return inWater(point) ? { point, normal: [0, 1, 0], velocity: [0, 0, 0] } : null
+        }
       })
+      if (!entry) throw new Error('E_DIVE_CONTACT: analytic root is outside the flight')
+      const contacts = entry.event ? [entry.event] : []
       const trackInput = JSON.stringify([
-        'dive-hand-v3',
+        'dive-hand-v4',
         id,
         surface,
         launch,
@@ -570,8 +564,7 @@ export function createPerformers(
         scale,
         waterSize
       ])
-      const source = waterContactProvenance(trackInput, [event]).contactSource(spec.instancePath)
-      const contacts = eventSeconds >= 0 && eventSeconds < secondsOf(durationFrames) && inWater(point) ? [event] : []
+      const source = waterContactProvenance(trackInput, contacts).contactSource(spec.instancePath)
       impacts.push(...contacts)
       waveSources.push({ contacts, wakes: [], source })
       samples.push((_, seconds) => {

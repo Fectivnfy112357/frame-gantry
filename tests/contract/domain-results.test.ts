@@ -268,8 +268,8 @@ test('接触相对速度减去平移与旋转导致的表面点速度', async ()
     () =>
       waterTrack('stone', 'body', 'pool', keys, 0, 24, {
         origin: [0, 0, 0],
-        linearVelocity: [0, 1, 0],
-        angularVelocity: [0, 0, 0]
+        linearVelocity: [0, 0, 0],
+        angularVelocity: [1, 0, 0]
       }),
     /E_WATER_SURFACE_MOTION/
   )

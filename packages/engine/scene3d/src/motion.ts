@@ -43,23 +43,19 @@ function interpolateMotionPoint(a: Vec3, b: Vec3, t: number): Vec3 {
   }) as Vec3
 }
 
-function planeCrossingFraction(a: number, b: number, level: number): number {
-  if (a === level) return 0
-  if (b === level) return 1
-  const span = b - a
-  if (Number.isFinite(span)) return (level - a) / span
-  const scale = Math.max(Math.abs(a), Math.abs(b))
-  return (level / scale - a / scale) / (b / scale - a / scale)
+/**
+ * Exact gap numerators share one denominator. Classifying with the
+ * represented inputs avoids rounding a shallow crossing back onto a key.
+ */
+function planeGap(point: MotionPoint, level: number, fpsUnits: bigint, liftUnits: bigint): bigint {
+  return (binary64Units(point.position[1]) - binary64Units(level)) * fpsUnits - liftUnits * binary64Units(point.frame)
 }
 
-function crossingSeconds(a: MotionPoint, b: MotionPoint, level: number, fps: number): number {
-  if (a.position[1] === level) return a.frame / fps
-  if (b.position[1] === level) return b.frame / fps
+function crossingSeconds(a: MotionPoint, b: MotionPoint, gapA: bigint, gapB: bigint, fpsUnits: bigint): number {
   const frame = binary64Units(a.frame)
-  const height = binary64Units(a.position[1])
-  const rise = binary64Units(b.position[1]) - height
-  const numerator = frame * rise + (binary64Units(b.frame) - frame) * (binary64Units(level) - height)
-  return roundBinary64Ratio(numerator, rise * binary64Units(fps))
+  const delta = gapA - gapB
+  const numerator = frame * delta + (binary64Units(b.frame) - frame) * gapA
+  return roundBinary64Ratio(numerator, delta * fpsUnits)
 }
 
 function segmentVelocity(a: MotionPoint, b: MotionPoint, fps: number): Vec3 {
@@ -183,7 +179,8 @@ export function waterContactProvenance(
   return { contactSource, bindContactSource }
 }
 
-/** 静态水平面的有序轨迹与接触；运动表面求交由运动领域的后续查询实现。 */
+/** Piecewise world trajectory against a horizontal plane, optionally with constant translation.
+ * `level` is the surface height at local source second zero. Tilt is unsupported. */
 export function waterTrack(
   subjectId: string,
   partId: string,
@@ -211,13 +208,7 @@ export function waterTrack(
     )
   )
     throw new Error('E_WATER_TRACK: invalid surface motion')
-  // 本入口只求交不变的水平面；会改变平面位置或法线的运动必须由时变表面求交。
-  if (
-    surfaceMotion &&
-    (surfaceMotion.linearVelocity[1] !== 0 ||
-      surfaceMotion.angularVelocity[0] !== 0 ||
-      surfaceMotion.angularVelocity[2] !== 0)
-  )
+  if (surfaceMotion && (surfaceMotion.angularVelocity[0] !== 0 || surfaceMotion.angularVelocity[2] !== 0))
     throw new Error('E_WATER_SURFACE_MOTION: time-varying surface intersection is not supported')
   const motion = surfaceMotion && {
     origin: [...surfaceMotion.origin] as Vec3,
@@ -252,6 +243,21 @@ export function waterTrack(
     return interpolateMotionPoint(a.position, b.position, t)
   }
   const secondsAtKeys = points.map((point) => point.frame / fps)
+  const fpsUnits = binary64Units(fps)
+  const lift = motion?.linearVelocity[1] ?? 0
+  const liftUnits = binary64Units(lift)
+  const gaps = points.map((point) => planeGap(point, level, fpsUnits, liftUnits))
+  // Sign of the nearest non-zero neighbour. A long surface plateau is a
+  // single grazing interval, not one full scan from each of its keys.
+  const earlier = new Array<bigint>(points.length).fill(0n)
+  const later = new Array<bigint>(points.length).fill(0n)
+  for (let i = 1; i < points.length; i++) earlier[i] = gaps[i - 1] || earlier[i - 1]!
+  for (let i = points.length - 2; i >= 0; i--) later[i] = gaps[i + 1] || later[i + 1]!
+  function planeHeightAt(frame: number): number {
+    if (lift === 0) return level
+    const units = binary64Units(level) * fpsUnits + liftUnits * binary64Units(frame)
+    return roundBinary64Ratio(units, fpsUnits << 1074n)
+  }
   /** 按局部秒查询同一分段线性轨迹；不将越界请求回退为端点。 */
   function trajectoryAt(seconds: number): { position: Vec3; velocity: Vec3 } {
     if (!Number.isFinite(seconds) || seconds < secondsAtKeys[0]! || seconds >= secondsAtKeys.at(-1)!)
@@ -302,13 +308,12 @@ export function waterTrack(
       const leverUnits = binary64Units(point) - binary64Units(origin)
       return roundBinary64Ratio((linearUnits << 1074n) - binary64Units(rate) * leverUnits, 1n << 2148n)
     }
-    // A supported horizontal surface can only rotate about Y or translate in XZ.
-    return [horizontal(0, 2, yawRate), subjectVelocity[1], horizontal(2, 0, -yawRate)]
+    return [horizontal(0, 2, yawRate), subjectVelocity[1] - lift, horizontal(2, 0, -yawRate)]
   }
   const entries: DomainContact[] = []
   const contacts: DomainContact[] = []
   const keep = (event: DomainContact): DomainContact => {
-    if (!Number.isFinite(event.seconds) || !event.relativeVelocity.every(Number.isFinite))
+    if (![event.seconds, ...event.worldPoint, ...event.relativeVelocity].every(Number.isFinite))
       throw new Error('E_TRAJECTORY_TIME: state is not representable')
     Object.freeze(event.worldPoint)
     Object.freeze(event.worldNormal)
@@ -317,18 +322,17 @@ export function waterTrack(
   }
   let crossingIndex = -1
   let initial: DomainContact | undefined
-  const initialOverlap = points[0]!.position[1] < level
-  if (initialOverlap || (points[0]!.position[1] === level && points[1]!.position[1] <= level)) {
+  const initialOverlap = gaps[0]! < 0n
+  if (initialOverlap || (gaps[0] === 0n && gaps[1]! <= 0n)) {
     crossingIndex = 0
-    const first = points[0]!,
-      second = points[1]!
-    const worldPoint: Vec3 = [first.position[0], level, first.position[2]]
+    const first = points[0]!
+    const worldPoint: Vec3 = [first.position[0], planeHeightAt(first.frame), first.position[2]]
     const velocity = contactVelocity(1)
     initial = keep({
       subjectId,
       partId,
       surfaceId,
-      kind: initialOverlap || second.position[1] < level ? 'enter' : 'persist',
+      kind: initialOverlap || gaps[1]! < 0n ? 'enter' : 'persist',
       seconds: first.frame / fps,
       worldPoint,
       worldNormal: [0, 1, 0],
@@ -341,40 +345,32 @@ export function waterTrack(
   for (let i = 1; i < points.length; i++) {
     const a = points[i - 1]!,
       b = points[i]!
+    const ga = gaps[i - 1]!,
+      gb = gaps[i]!
     const tangentStart = initial?.kind === 'persist' && contacts.at(-1) === initial
-    const entering =
-      (a.position[1] > level && b.position[1] <= level) ||
-      (tangentStart && a.position[1] === level && b.position[1] < level)
-    const leaving = a.position[1] <= level && b.position[1] > level
-    if ((i === 1 && a.position[1] === level && b.position[1] > level) || (leaving && tangentStart)) continue
+    const entering = (ga > 0n && gb <= 0n) || (tangentStart && ga === 0n && gb < 0n)
+    const leaving = ga <= 0n && gb > 0n
+    if ((i === 1 && ga === 0n && gb > 0n) || (leaving && tangentStart)) continue
     if (!entering && !leaving) continue
-    // 沿表面连续滑行后返回外侧仍是擦边；寻找两侧第一个非零间隙。
-    const nextSide = b.position[1] === level ? points.slice(i + 1).find((p) => p.position[1] !== level) : undefined
-    const previousSide =
-      a.position[1] === level
-        ? points
-            .slice(0, i - 1)
-            .reverse()
-            .find((p) => p.position[1] !== level)
-        : undefined
-    if (entering && nextSide && nextSide.position[1] > level) continue
-    if (leaving && previousSide && previousSide.position[1] > level) continue
+    if (entering && gb === 0n && later[i]! > 0n) continue
+    if (leaving && ga === 0n && earlier[i - 1]! > 0n) continue
     if (entering) crossingIndex++
-    const fraction = planeCrossingFraction(a.position[1], b.position[1], level)
-    // Contact geometry uses the local root, never a subtraction of rounded absolute times.
+    const fraction = roundBinary64Ratio(ga, ga - gb)
+    // Contact geometry uses the local root, never rounded absolute seconds.
     const worldPoint = interpolateMotionPoint(a.position, b.position, fraction)
-    worldPoint[1] = level
-    // A crossing landing exactly on a key belongs to the segment
-    // entering the water next, not to the discarded approach prediction.
-    // A plateau/terminal touch has no certified descending right segment.
-    const right = b.position[1] === level && entering && (points[i + 1]?.position[1] ?? level) < level ? i + 1 : i
+    const ya = binary64Units(a.position[1])
+    const delta = ga - gb
+    worldPoint[1] =
+      lift === 0 ? level : roundBinary64Ratio(ya * delta + (binary64Units(b.position[1]) - ya) * ga, delta << 1074n)
+    // A key at a crossing owns its right-side entering derivative.
+    const right = gb === 0n && entering && (gaps[i + 1] ?? 0n) < 0n ? i + 1 : i
     const velocity = contactVelocity(right)
     const event = keep({
       subjectId,
       partId,
       surfaceId,
       kind: entering ? 'enter' : 'exit',
-      seconds: crossingSeconds(a, b, level, fps),
+      seconds: crossingSeconds(a, b, ga, gb, fpsUnits),
       worldPoint,
       worldNormal: [0, 1, 0],
       relativeVelocity: relativeVelocity(worldPoint, velocity),
@@ -390,7 +386,7 @@ export function waterTrack(
   }
   // 完整输入直接作为版本，不用有碰撞风险的短哈希；scope 由调用方提供稳定实例身份。
   const trackInput = JSON.stringify([
-    'water-track-v2',
+    'water-track-v3',
     subjectId,
     partId,
     surfaceId,
@@ -426,10 +422,19 @@ export function waterTrack(
         const p = at(frame),
           // 起点使用求交时保存的位置，不从秒反推帧再作一次边界判定。
           prev = index === 1 ? (start === initial ? points[0]!.position : start.worldPoint) : at(frame - intervalFrames)
-        if ([p, prev].some(([, height]) => height > level || level - height > depth)) continue
+        const previousHeight = index === 1 ? start.worldPoint[1] : planeHeightAt(frame - intervalFrames)
+        const height = planeHeightAt(frame)
+        if (
+          ![height, previousHeight].every(Number.isFinite) ||
+          p[1] > height ||
+          height - p[1] > depth ||
+          prev[1] > previousHeight ||
+          previousHeight - prev[1] > depth
+        )
+          continue
         const velocity = p.map((v, j) => ((v - prev[j]!) * fps) / intervalFrames) as Vec3
         if (Math.hypot(velocity[0], velocity[2]) === 0) continue
-        const worldPoint: Vec3 = [p[0], level, p[2]]
+        const worldPoint: Vec3 = [p[0], height, p[2]]
         events.push({
           contact: start,
           emissionIndex: index,

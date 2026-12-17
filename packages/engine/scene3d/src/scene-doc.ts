@@ -1,4 +1,5 @@
-import { closestSurface, raySurface } from './geometry/intersections.ts'
+import type { closestSurface, raySurface } from './geometry/intersections.ts'
+import { bindSurfaceQueries } from './geometry/surface-selection.ts'
 import { createTerrainBlocks } from './environment/terrain-blocks.ts'
 import { WATER_WAVE_LIFE_SECONDS, firstLiveWaterWave } from './environment/wave-window.ts'
 import { centeredWaterFootprint } from './environment/water-footprint.ts'
@@ -788,12 +789,13 @@ export function createSceneDoc(opts: SceneBuildOptions): {
     const mesh = new THREE.Mesh(geo, material)
     mesh.name = 'terrain'
     mesh.receiveShadow = true
+    const queries = bindSurfaceQueries(THREE, [{ surfaceId: 'terrain', mesh }])
     let split = false
     return {
       ...field,
       mesh,
-      raySurface: (origin, direction, distance) => raySurface(THREE, 'terrain', mesh, origin, direction, distance),
-      closestSurface: (point, distance) => closestSurface(THREE, 'terrain', mesh, point, distance),
+      raySurface: (origin, direction, maxDistance) => queries.ray({ origin, direction, maxDistance }),
+      closestSurface: queries.nearest,
       splitForDisplay(blockCells) {
         if (split || !mesh.parent)
           throw new SceneDocError('E_SCENE_TERRAIN_BLOCK', '/terrain', 'terrain must be attached and unsplit')
