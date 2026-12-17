@@ -47,13 +47,15 @@ export function bindVehicleMotion(
     const clock = createDomainClock(o.clock)
     const { fps, validFrames, instanceStartFrame } = clock
     const objectId = spec.vehicle.entity
-    const entities: BakeEntityInput[] = built.entities.map((e) => ({
-      id: e.id,
-      position: e.object.position.toArray(),
-      rotation: [e.object.rotation.x, e.object.rotation.y, e.object.rotation.z],
-      motion: e.physics.motion,
-      collider: e.physics.collider
-    }))
+    const entities = built.entities
+      .map((e): BakeEntityInput => ({
+        id: e.id,
+        position: e.object.position.toArray(),
+        rotation: [e.object.rotation.x, e.object.rotation.y, e.object.rotation.z],
+        motion: e.physics.motion,
+        collider: e.physics.collider
+      }))
+      .sort((a, b) => (a.id < b.id ? -1 : a.id === b.id ? 0 : 1))
     const owner = { instancePath: o.instancePath as string, objectId }
     const capture = captureFor?.(owner.instancePath, owner.objectId)
     if (

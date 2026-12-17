@@ -63,7 +63,15 @@ export function createDomainMount(solveRequirements: SolverInterpretation['solve
         )
       }
       assertLive()
-      const staticConsumers = items.filter(({ node }) => node.execution.level === 'L0')
+      const statics = new Map(
+        items.filter(({ node }) => node.execution.level === 'L0').map((item) => [key(item.node.identity), item])
+      )
+      // Delivery must use the accepted dependency order, not registration order.
+      // Otherwise a view may try to acquire resources its producer hasn't mounted.
+      const staticConsumers = next.identities.flatMap((identity) => {
+        const item = statics.get(key(identity))
+        return item ? [item] : []
+      })
       const changed = staticConsumers.filter(
         ({ node }) => delivered.get(key(node.identity)) !== next.versionOf(node.identity)
       )

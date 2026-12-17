@@ -150,6 +150,13 @@ test('泳馆只提交可序列化的镜头配置，统一采样指尖事件、�
     )
   }
   assert.ok(verifiedPoint, '至少有一个样本可核验投影坐标')
+  const sameTime = (60 + Math.ceil(impact.seconds * 24)) / 24
+  const target = groups[0].entities.find((entity: { id: string }) => entity.id === 'jump').object
+  const owner = target.parent
+  assert.ok(domain.read('hud', 'label', sameTime))
+  owner.remove(target)
+  owner.add(target)
+  assert.throws(() => domain.read('hud', 'label', sameTime), /E_DOMAIN_SAMPLE.*E_SCENE_BINDING_STALE/)
 })
 
 test('真实镜头的命名演员运动随机流不随装配地址或外观流变动', async () => {

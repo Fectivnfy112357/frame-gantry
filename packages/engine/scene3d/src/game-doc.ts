@@ -13,6 +13,7 @@ import {
 import { commitVehicleFrame } from './motion/vehicle-frame-table.ts'
 import { prepareHorizontalRegions } from './motion/horizontal-regions.ts'
 import { prepareSourceSteps } from './motion/source-steps.ts'
+import { vehicleChaseView } from './motion/vehicle-view-history.ts'
 
 /**
  * 3D 游戏系统：烘焙表、固定步长物理、街机载具层、AI 控制、HUD 读数。
@@ -348,8 +349,8 @@ interface VehicleWindowCheckpoint {
   motion: VehicleMotionState
   // Bounded replay evidence, not the event payload or a delivery cursor.
   contactPrefix: { count: number; digest: number }
-  // Render smoothing is separate from dynamics and never affects the next fixed step.
-  chase: Vec3 | null
+  // Optional view receipt is independent of dynamics and tied to its recurrence.
+  chase: ReturnType<ReturnType<typeof vehicleChaseView>['checkpoint']>
 }
 
 interface VehicleWindow {
@@ -652,12 +653,11 @@ function prepareGame(
     if (opts.heightAt && !window.terrainVersion)
       fail('E_GAME_WINDOW_SOURCE', '/game/window', 'height samples require a versioned terrain')
     // Only values actually read before the next committed step are relevant.
-    // Camera mode/cut/look-ahead select the view, not the recursive chase
-    // position. Tilt parameters that really affect that position remain in its key.
+    // The camera's recurrence has a separate receipt below: position/height,
+    // cut mode and look target never enter the world/checkpoint source key.
     const { wheelNodes: _wheelNodes, ...dynamics } = v
-    const chaseHistory = spec.camera && [spec.camera.distance, spec.camera.height, spec.camera.damping]
     source = checkpointIdentity([
-      'vehicle-window-v4',
+      'vehicle-window-v5',
       VEHICLE_SOLVER_VERSION,
       fps,
       clock.instanceStartFrame,
@@ -666,7 +666,6 @@ function prepareGame(
       spec.ai,
       vehicleRadius,
       collisionCircles,
-      chaseHistory,
       opts.heightAt ? window.terrainVersion : null,
       ...(opts.sourceClock ? [opts.sourceClock.authoredFps, opts.sourceClock.physicsFps] : [])
     ])
@@ -686,13 +685,11 @@ function prepareGame(
       candidate.contactPrefix.digest <= 0xffffffff &&
       (candidate.contactPrefix.count !== 0 || candidate.contactPrefix.digest === 0x811c9dc5) &&
       candidate.motion &&
-      fields.every((key) => Number.isFinite(candidate.motion[key])) &&
-      (spec.camera
-        ? Array.isArray(candidate.chase) &&
-          candidate.chase.length === 3 &&
-          [candidate.chase[0], candidate.chase[1], candidate.chase[2]].every(Number.isFinite)
-        : candidate.chase === null)
-    if (!stateValid) {
+      fields.every((key) => Number.isFinite(candidate.motion[key]))
+    // A missing/stale historical filter cannot be invented from the final
+    // pose; an explicit unfiltered or absent camera needs no such history.
+    const viewValid = stateValid && vehicleChaseView(spec.camera, candidate.chase).compatible
+    if (!stateValid || !viewValid) {
       if (!window.recoverPrefix && (from > 0 || restart !== undefined))
         fail(
           'E_GAME_WINDOW_CHECKPOINT',
@@ -738,7 +735,7 @@ function prepareGame(
   const track = waypoints ? trackIndex(waypoints) : null
 
   const initialState = restart ? { ...restart.motion } : initialVehicleMotion(v)
-  let chase: Vec3 | null = restart?.chase ? [...restart.chase] : null
+  const chase = vehicleChaseView(spec.camera, restart?.chase)
 
   const motionModel = { vehicle: v, dt, ground, collisionCircles: prepareHorizontalRegions(collisionCircles) }
 
@@ -816,19 +813,6 @@ function prepareGame(
     return [pitch, heading, roll]
   }
 
-  function chaseCamera(visible: VehicleMotionState): { position: Vec3; lookAt: Vec3 } {
-    const { x, y, z, heading } = visible
-    const spec2 = spec.camera as GameCameraSpec
-    const fx = Math.sin(heading)
-    const fz = Math.cos(heading)
-    const want: [number, number, number] = [x - fx * spec2.distance, y + spec2.height, z - fz * spec2.distance]
-    const k = 1 - clamp(spec2.damping, 0, 1) * 0.95
-    const position: Vec3 = chase
-      ? [chase[0] + (want[0] - chase[0]) * k, chase[1] + (want[1] - chase[1]) * k, chase[2] + (want[2] - chase[2]) * k]
-      : want
-    return { position, lookAt: [x + fx * spec2.lookAhead, y + 0.6, z + fz * spec2.lookAhead] }
-  }
-
   const poseRow = new Float32Array(entityCount * 6)
   const frameTable = { poses, velocity: velocities, scalars: [speeds, spins, nitros, progress, steers], camera: cam }
   function record(f: number, slotIdx: number, visible: VehicleMotionState): void {
@@ -858,7 +842,7 @@ function prepareGame(
       waypoints && track
         ? projectOnTrack(waypoints, track, x, z).arc / (track.total || 1)
         : f / Math.max(1, durationFrames - 1)
-    const camera = cam ? chaseCamera(visible) : null
+    const camera = cam ? chase.sample(visible) : null
 
     commitVehicleFrame(slotIdx, frameTable, {
       poses: poseRow,
@@ -871,7 +855,6 @@ function prepareGame(
       scalars: [speed, wheelSpin, nitro, progressNow, steerNow],
       camera: camera ? [...camera.position, ...camera.lookAt] : null
     })
-    if (camera) chase = camera.position
   }
 
   let storePtr = 0
@@ -925,7 +908,7 @@ function prepareGame(
       (offset > 0 || opts.sourceClock) && (f >= from || cam) ? sourceSteps.prospective(offset) : sourceSteps.committed()
     if (f < from) {
       // Warm camera history without publishing skipped source rows.
-      if (cam) chase = chaseCamera(visible).position
+      if (cam) chase.sample(visible)
       continue
     }
     record(f, storePtr, visible)
@@ -1075,7 +1058,7 @@ function prepareGame(
             nextFrame: to,
             motion: sourceSteps.committed(),
             contactPrefix,
-            chase
+            chase: chase.checkpoint()
           }
         }
       : {})

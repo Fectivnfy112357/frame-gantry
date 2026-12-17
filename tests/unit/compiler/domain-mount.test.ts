@@ -867,3 +867,70 @@ test('取样回调重入销毁时停止分发，并使并发销毁调用收到�
     assert.deepEqual((settled as PromiseRejectedResult).reason.errors, [releaseError])
   }
 })
+
+test('挂载依赖倒序登记时，上游资源先交给生产消费者；仅重排资产清单不重算', async () => {
+  const mount = createDomainMount([])
+  const upstream = { ...identity, resultName: 'surface' }
+  const downstream = { ...identity, resultName: 'material' }
+  const seen: string[] = []
+  let calls = 0
+  const first: ResolvedDomainNode = {
+    identity: upstream,
+    inputVersion: 'terrain',
+    cache: {
+      ...context,
+      assets: [
+        { id: 'mesh', digest: 'm1' },
+        { id: 'normal', digest: 'n1' }
+      ]
+    },
+    window: { fromSeconds: 0, toSeconds: 3 },
+    dependencies: [],
+    control: [],
+    execution: { level: 'L0', prepare: () => ++calls }
+  }
+  const second: ResolvedDomainNode = {
+    ...first,
+    dependencies: [upstream],
+    identity: downstream,
+    execution: { level: 'L0', prepare: ([surface]) => surface }
+  }
+  mount.add(second, (surface) => {
+    assert.equal(surface, calls)
+    assert.equal(seen.at(-1), 'surface:' + calls)
+    seen.push('material:' + calls)
+  })
+  mount.add(first, (surface) => seen.push('surface:' + surface))
+  try {
+    await mount.prepare()
+    await mount.revise([
+      {
+        ...first,
+        cache: {
+          assets: [...first.cache.assets].reverse(),
+          solverVersion: 'v1',
+          stepSeconds: null,
+          units: 'm',
+          seed: null
+        }
+      }
+    ])
+    assert.equal(calls, 1)
+    assert.deepEqual(seen, ['surface:1', 'material:1'])
+    await mount.revise([
+      {
+        ...first,
+        cache: {
+          ...first.cache,
+          assets: [
+            { id: 'mesh', digest: 'm2' },
+            { id: 'normal', digest: 'n1' }
+          ]
+        }
+      }
+    ])
+    assert.deepEqual(seen, ['surface:1', 'material:1', 'surface:2', 'material:2'])
+  } finally {
+    await mount.dispose()
+  }
+})

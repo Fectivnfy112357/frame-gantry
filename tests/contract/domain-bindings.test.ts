@@ -218,3 +218,45 @@ test('命名对象的旧绑定在脱离和重新进入相同槽位后均不得�
   world.add(owner)
   assert.throws(current, /E_SCENE_BINDING_STALE/)
 })
+
+test('缓存的跨实例结果仍依赖有效的上游代次与时间窗口', () => {
+  const base = { ...producer.ref, resultName: 'anchor' }
+  let live = true
+  let sampled = 0
+  const root = {
+    ...producer,
+    ref: base,
+    checkLifetime: () => {
+      if (!live) throw new Error('retired anchor')
+    }
+  }
+  const view = {
+    ...producer,
+    dependencies: [base],
+    sample(s: number) {
+      sampled++
+      return producer.sample(s)
+    }
+  }
+  const bound = resolveDomainBindings([view, root], [consumer])
+  const first = bound.read('hud', 'label', 1.5)
+  assert.equal(bound.read('hud', 'label', 1.5), first)
+  assert.equal(sampled, 1)
+  live = false
+  assert.throws(() => bound.read('hud', 'label', 1.5), /E_DOMAIN_SAMPLE.*retired anchor/)
+  assert.equal(sampled, 1)
+  assert.throws(
+    () =>
+      resolveDomainBindings(
+        [
+          view,
+          {
+            ...root,
+            window: { fromSeconds: 1.25, toSeconds: 3 }
+          }
+        ],
+        [consumer]
+      ),
+    /E_DOMAIN_TIME.*dependency.*anchor/
+  )
+})

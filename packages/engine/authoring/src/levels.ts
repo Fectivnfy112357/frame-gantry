@@ -570,7 +570,11 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
           !(context.seed === null || Number.isSafeInteger(context.seed)) ||
           !(context.stepSeconds === null || (Number.isFinite(context.stepSeconds) && context.stepSeconds > 0)) ||
           !Array.isArray(context.assets) ||
-          context.assets.some((asset) => !asset.id || !asset.digest)
+          context.assets.some(
+            (asset) =>
+              !asset || typeof asset.id !== 'string' || !asset.id || typeof asset.digest !== 'string' || !asset.digest
+          ) ||
+          new Set(context.assets.map(({ id }) => id)).size !== context.assets.length
         )
           throw new Error('E_DOMAIN_INPUT: incomplete cache context ' + owner)
         for (const claim of node.control) {
@@ -684,12 +688,16 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
               : node.execution.level === 'L1'
                 ? [node.execution.level, node.execution.maxError, node.execution.error]
                 : [node.execution.level]
+          const { units, seed, stepSeconds, solverVersion, assets } = node.cache
+          const versionsByAsset = assets
+            .map(({ id, digest }) => [id, digest] as const)
+            .sort(([a], [b]) => (a < b ? -1 : a === b ? 0 : 1))
           const version = JSON.stringify([
             policy,
             // An unchanged source can produce different results over a different window.
             [node.window.fromSeconds, node.window.toSeconds],
             node.inputVersion,
-            node.cache,
+            [units, seed, stepSeconds, solverVersion, versionsByAsset],
             node.dependencies.map((identity) => [
               domainIdentityKey(identity),
               versions.get(domainIdentityKey(identity))

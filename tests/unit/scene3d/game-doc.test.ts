@@ -1494,7 +1494,7 @@ test('改切镜输入、注视点或无碰撞装饰不重算车辆前缀，改�
     entities: [...ENTITIES, effect],
     spec: {
       ...spec,
-      camera: { ...camera, lookAhead: 9 },
+      camera: { ...camera, lookAhead: 9, height: 6, distance: 11 },
       inputs: [...spec.inputs, { frame: 4, action: 'camera' as const, value: 1 }]
     }
   }
@@ -1504,6 +1504,11 @@ test('改切镜输入、注视点或无碰撞装饰不重算车辆前缀，改�
   assert.equal(cold.steps, 39)
   assert.equal(continued.table.digest, cold.table.digest)
   assert.equal(continued.table.cameraAt(24).kind, 'chase')
+  assert.equal(continued.checkpoint.source, head.checkpoint.source)
+  const withoutChase = bakeGameWindow({ ...opts, spec: { ...spec, camera: null } }, range)
+  assert.equal(withoutChase.steps, continued.steps)
+  assert.equal(withoutChase.checkpoint.chase, null)
+  assert.deepEqual(withoutChase.checkpoint.motion, continued.checkpoint.motion)
   assert.deepEqual(continued.checkpoint.contactPrefix, cold.checkpoint.contactPrefix)
   assert.throws(
     () =>

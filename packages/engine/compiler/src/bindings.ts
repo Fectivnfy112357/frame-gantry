@@ -12,6 +12,8 @@ export type Producer = {
   window: Window
   instanceStartSeconds: number
   dependencies: ResultRef[]
+  /** Internal ownership proof; checked even when this sample is already cached. */
+  checkLifetime?: () => void
   sample: (seconds: number) => unknown
 }
 export type Consumer = {
@@ -106,7 +108,15 @@ export function resolveDomainBindings(producers: readonly Producer[], consumers:
     const item = sources.get(id)
     if (!item) throw new Error('E_DOMAIN_MISSING: dependency ' + [...chain, id].join(' -> '))
     visiting.add(id)
-    for (const dependency of item.dependencies) visit(key(dependency), [...chain, id])
+    for (const dependency of item.dependencies) {
+      const depId = key(dependency)
+      visit(depId, [...chain, id])
+      const source = sources.get(depId)!
+      if (source.window.fromSeconds > item.window.fromSeconds || source.window.toSeconds < item.window.toSeconds)
+        throw new Error(
+          'E_DOMAIN_TIME: dependency ' + [...chain, id, depId].join(' -> ') + ' does not cover its reader'
+        )
+    }
     visiting.delete(id)
     visited.add(id)
   }
@@ -141,6 +151,17 @@ export function resolveDomainBindings(producers: readonly Producer[], consumers:
       )
     visit(key(source.ref), [id])
     selected.set(id, { source, consumer })
+  }
+  function assertProducerLive(source: Producer) {
+    const seen = new Set<Producer>()
+    const pending = [source]
+    while (pending.length) {
+      const item = pending.pop()!
+      if (seen.has(item)) continue
+      seen.add(item)
+      item.checkLifetime?.()
+      for (const dependency of item.dependencies) pending.push(sources.get(key(dependency))!)
+    }
   }
   const samples = new Map<Producer, Readonly<ScreenProjection> | Readonly<AttachPoint>>()
   let sampleTime = NaN
@@ -186,12 +207,14 @@ export function resolveDomainBindings(producers: readonly Producer[], consumers:
         sampleTime = seconds
       }
       const cached = samples.get(item.source)
-      if (cached) return cached
       // 活动窗口可以晚于实例首帧。跨实例同步用全片秒，结果时间属于来源实例。
       const localSeconds = seconds - item.source.instanceStartSeconds
       let result: ScreenProjection | AttachPoint
       try {
+        assertProducerLive(item.source)
+        if (cached) return cached
         const raw = item.source.sample(localSeconds)
+        assertProducerLive(item.source)
         result =
           item.source.kind === 'screenProjection' ? screenProjectionSchema.parse(raw) : attachPointSchema.parse(raw)
       } catch (cause) {

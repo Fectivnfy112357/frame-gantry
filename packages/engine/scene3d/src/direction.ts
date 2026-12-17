@@ -177,6 +177,9 @@ export function createDirection(
             toSeconds: (initialClock.instanceStartFrame + durationFrames) / fps
           },
           dependencies: [],
+          checkLifetime: () => {
+            targets.read(subject.id)()
+          },
           sample: (seconds: number) => {
             const target = targets.read(subject.id)()
             scene.updateMatrixWorld(true)
