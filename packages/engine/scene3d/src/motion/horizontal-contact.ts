@@ -15,6 +15,7 @@ export interface HorizontalConstraintSource {
   gather(x0: number, z0: number, x1: number, z1: number): readonly HorizontalObstacle[]
   openStep?(): {
     gather: HorizontalConstraintSource['gather']
+    check(): void
     validate(): void
   }
 }

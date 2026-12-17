@@ -137,3 +137,22 @@ test('水平记录保留实际采用的场景对象与未扩张的代理边界',
   assert.equal(next.contacts[0]?.ownerId, 'actual')
   assert.deepEqual(next.contacts[0]?.proxySurfaceXZ, [3, 0])
 })
+
+test('预读远区不淘汰已提交近区，远区提交前换代仍保留近区', () => {
+  const members = Array.from({ length: 32 }, (_, i) => ({
+    id: 'post:' + i,
+    circle: { x: 0, z: i * 4, radius: 0.5 }
+  }))
+  let generation = 1
+  const regions = prepareHorizontalRegions(members, (id) => (id === 'post:31' ? generation : 1))
+  const near = regions.openStep!()
+  const adopted = near.gather(0, 0, 0, 0)[0]
+  near.validate()
+  const distant = regions.openStep!()
+  distant.gather(0, 124, 0, 124)
+  distant.check()
+  assert.equal(regions.gather(0, 0, 0, 0)[0], adopted)
+  generation++
+  assert.throws(() => distant.validate(), /E_GAME_CONSTRAINT_STALE: post:31/)
+  assert.equal(regions.gather(0, 0, 0, 0)[0], adopted)
+})

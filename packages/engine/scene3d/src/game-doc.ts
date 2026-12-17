@@ -12,6 +12,7 @@ import {
 } from './motion/vehicle-step.ts'
 import { commitVehicleFrame } from './motion/vehicle-frame-table.ts'
 import { prepareHorizontalRegions } from './motion/horizontal-regions.ts'
+import { prepareSourceSteps } from './motion/source-steps.ts'
 
 /**
  * 3D 游戏系统：烘焙表、固定步长物理、街机载具层、AI 控制、HUD 读数。
@@ -717,7 +718,7 @@ function prepareGame(
   const waypoints = spec.ai ? spec.ai.waypoints : null
   const track = waypoints ? trackIndex(waypoints) : null
 
-  let state = restart ? { ...restart.motion } : initialVehicleMotion(v)
+  const initialState = restart ? { ...restart.motion } : initialVehicleMotion(v)
   let chase: Vec3 | null = restart?.chase ? [...restart.chase] : null
 
   const vehicleEntity = entities.find((e) => e.id === v.entity) as BakeEntityInput
@@ -743,7 +744,12 @@ function prepareGame(
   const progress = new Float32Array(storedFrames.length)
   const steers = new Float32Array(storedFrames.length)
 
-  function aiControl(): { throttle: number; brake: number; steer: number; nitro: number } {
+  function aiControl(state: Readonly<VehicleMotionState>): {
+    throttle: number
+    brake: number
+    steer: number
+    nitro: number
+  } {
     const { x, z, heading, speed, nitro } = state
     const ai = spec.ai as AiSpec
     const t = track as TrackIndex
@@ -768,9 +774,8 @@ function prepareGame(
     return { throttle, brake, steer, nitro: boost }
   }
 
-  let steps = 0
-  function calculateStep(f: number) {
-    const ai = spec.ai ? aiControl() : { throttle: 0, brake: 0, steer: 0, nitro: 0 }
+  function calculateStep(state: Readonly<VehicleMotionState>, f: number) {
+    const ai = spec.ai ? aiControl(state) : { throttle: 0, brake: 0, steer: 0, nitro: 0 }
     // 显式时间线覆盖 AI：时间线是作者意图，AI 只是填充。
     const throttle = inputTimeline.at('throttle', f) ?? ai.throttle
     const brake = inputTimeline.at('brake', f) ?? ai.brake
@@ -782,7 +787,6 @@ function prepareGame(
       // across missing rows can move contact earlier or through an obstacle.
       fail('E_GAME_BAKE_BUDGET', '/game/budget', 'horizontal contact requires per-frame storage')
     }
-    steps++
     return solved
   }
 
@@ -864,8 +868,6 @@ function prepareGame(
   }
 
   let storePtr = 0
-  let publishedTick = restart ? sourceTime.atFrame(restart.nextFrame - 1).step : 0
-  let preparedStep: ReturnType<typeof calculateStep> | undefined
   let contactPrefix = restart?.contactPrefix ?? { count: 0, digest: 0x811c9dc5 }
   const contactEncoder = source !== undefined ? new TextEncoder() : undefined
   const contacts: VehicleCommittedContact[] = []
@@ -873,40 +875,47 @@ function prepareGame(
   // boundaries. If a previous window read a lookahead, this window owns the
   // contact only when it commits that source step.
   const firstOwnedStep = window ? sourceTime.atFrame(Math.max(0, from - 1)).step : 0
-  function commitStep(solved: ReturnType<typeof calculateStep>, step: number) {
-    if (contactEncoder && solved.horizontalContacts.length > 0) {
-      // Fold only accepted source steps. A lookahead sample can read a
-      // right-side contact, but cannot advance this committed prefix.
+  const sourceSteps = prepareSourceSteps({
+    startTick: restart ? sourceTime.atFrame(restart.nextFrame - 1).step : 0,
+    state: initialState,
+    dt,
+    propose: calculateStep,
+    record(solved, step) {
+      if (!contactEncoder || solved.horizontalContacts.length === 0) {
+        solved.adoptConstraints()
+        return
+      }
+      // Build the whole event row before changing the journal. Warm-up steps
+      // update the prefix only; lookahead steps never reach this hook.
       const bytes = contactEncoder.encode(checkpointIdentity([step, solved.horizontalContacts]) + '\n')
-      contactPrefix = {
+      const next = {
         count: contactPrefix.count + solved.horizontalContacts.length,
         digest: fnv(contactPrefix.digest, bytes)
       }
+      if (!Number.isSafeInteger(next.count))
+        fail('E_GAME_STEP_STATE', '/game/vehicle', 'contact count is not representable')
       if (step >= firstOwnedStep) {
         const start = timeOf(step, sourceTime.physicsFps)
-        solved.horizontalContacts.forEach((contact, order) => {
+        const end = timeOf(step + 1, sourceTime.physicsFps)
+        if (!(end > start)) fail('E_GAME_STEP_STATE', '/game/vehicle', 'contact step aliases its right boundary')
+        const events = solved.horizontalContacts.map((contact, order) => {
           const seconds = start + contact.seconds
-          if (!Number.isFinite(seconds))
+          if (!Number.isFinite(seconds) || seconds >= end || (seconds === start && contact.seconds !== 0))
             fail('E_GAME_STEP_STATE', '/game/vehicle', 'committed contact time is not representable')
-          contacts.push({ step, order, seconds, contact })
+          return { step, order, seconds, contact }
         })
-      }
+        solved.adoptConstraints()
+        for (const event of events) contacts.push(event)
+      } else solved.adoptConstraints()
+      contactPrefix = next
     }
-    state = solved.end
-  }
+  })
   for (let f = restart?.nextFrame ?? 0; f < to; f++) {
     const { step: target, offset } = sourceTime.atFrame(f)
-    while (publishedTick < target) {
-      commitStep(preparedStep ?? calculateStep(publishedTick), publishedTick)
-      publishedTick++
-      preparedStep = undefined
-    }
+    sourceSteps.advanceTo(target)
     if (f >= from && storedFrames[storePtr] !== f) continue
-    let visible = state
-    if ((offset > 0 || opts.sourceClock) && (f >= from || cam)) {
-      preparedStep ??= calculateStep(publishedTick)
-      visible = offset === 0 ? preparedStep.atStart() : preparedStep.at(offset)
-    }
+    const visible =
+      (offset > 0 || opts.sourceClock) && (f >= from || cam) ? sourceSteps.prospective(offset) : sourceSteps.committed()
     if (f < from) {
       // Warm camera history without publishing skipped source rows.
       if (cam) chase = chaseCamera(visible).position
@@ -1049,11 +1058,18 @@ function prepareGame(
   }
   return {
     table,
-    steps,
+    steps: sourceSteps.evaluations,
     contacts,
     ...(source !== undefined
       ? {
-          checkpoint: { source, inputPrefix: inputPrefixAt(to), nextFrame: to, motion: state, contactPrefix, chase }
+          checkpoint: {
+            source,
+            inputPrefix: inputPrefixAt(to),
+            nextFrame: to,
+            motion: sourceSteps.committed(),
+            contactPrefix,
+            chase
+          }
         }
       : {})
   }

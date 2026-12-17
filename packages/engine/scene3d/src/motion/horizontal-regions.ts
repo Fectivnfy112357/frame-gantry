@@ -136,7 +136,17 @@ export function prepareHorizontalRegions(
       const requireOpen = () => {
         if (closed) throw new Error('E_GAME_CONSTRAINT_OWNER: step already closed')
       }
+      const check = () => {
+        requireOpen()
+        try {
+          for (const [id, expected] of seen) confirm(id, expected)
+        } catch (error) {
+          closed = true
+          throw error
+        }
+      }
       return {
+        check,
         gather(x0, z0, x1, z1) {
           requireOpen()
           try {
@@ -158,9 +168,8 @@ export function prepareHorizontalRegions(
           }
         },
         validate() {
-          requireOpen()
+          check()
           closed = true
-          for (const [id, expected] of seen) confirm(id, expected)
           resident = pages
         }
       }

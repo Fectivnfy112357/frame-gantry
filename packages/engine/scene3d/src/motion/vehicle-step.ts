@@ -7,7 +7,7 @@ import {
   type HorizontalConstraintSource
 } from './horizontal-contact.ts'
 
-export const VEHICLE_SOLVER_VERSION = 'vehicle-swept-contact-v4'
+export const VEHICLE_SOLVER_VERSION = 'vehicle-swept-contact-v5'
 
 export interface VehicleMotionState {
   x: number
@@ -57,7 +57,9 @@ export function advanceVehicleMotion(
   input: Readonly<VehicleStepInput>,
   model: Readonly<VehicleStepModel>
 ): VehicleMotionState {
-  return solveVehicleMotion(previous, input, model).end
+  const solved = solveVehicleMotion(previous, input, model)
+  solved.adoptConstraints()
+  return solved.end
 }
 
 export function solveVehicleMotion(
@@ -137,11 +139,18 @@ export function solveVehicleMotion(
   const next = { x, y, z, heading, speed, lateral, vy, wheelSpin, nitro, steerNow: steer }
   if (!Object.values(next).every(Number.isFinite))
     fail('E_GAME_STEP_STATE', '/game/vehicle', 'step produced a non-finite state')
-  snapshot?.validate()
+  snapshot?.check()
+  let adopted = false
   return {
     end: next,
+    adoptConstraints() {
+      if (adopted) return
+      snapshot?.validate()
+      adopted = true
+    },
     horizontalContacts: horizontal.contacts,
     atStart(): VehicleMotionState {
+      if (!adopted) snapshot?.check()
       // A right-side boundary read shows instantaneous contact only, not
       // the regular speed/steering/suspension integration for the coming step.
       const point = sampleHorizontalMotion(horizontal, 0)
@@ -157,6 +166,7 @@ export function solveVehicleMotion(
       }
     },
     at(elapsed: number): VehicleMotionState {
+      if (!adopted) snapshot?.check()
       if (elapsed === dt) return { ...next }
       if (!Number.isFinite(elapsed) || elapsed <= 0 || elapsed >= dt || startY < targetY)
         return fail('E_GAME_SOURCE_CLOCK', '/game/clock', 'step has no supported interior pose')
