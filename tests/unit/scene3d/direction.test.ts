@@ -151,3 +151,39 @@ test('泳馆只提交可序列化的镜头配置，统一采样指尖事件、�
   }
   assert.ok(verifiedPoint, '至少有一个样本可核验投影坐标')
 })
+
+test('真实镜头的命名演员运动随机流不随装配地址或外观流变动', async () => {
+  async function build(path: string, decorationSeed: number, worldSeed: number) {
+    const domain = createDomainMount([
+      { instancePath: path, declaredPath: path, pointer: '/components/0/solve', solve: { level: 'L0' } }
+    ])
+    const o = {
+      ...host(),
+      instancePath: path,
+      instanceSeed: decorationSeed,
+      domain: domain.forInstance(path),
+      frames: 72,
+      clock: clockAt(0, 72),
+      entityGroup: () => {}
+    }
+    const runtime = install({ THREE: T }, { performanceSeed: { worldSeed, worldKey: 'workshop' } })
+    const scene = runtime.bind(theme, {
+      planarReflection: () => {},
+      shader: () => new T.ShaderMaterial()
+    })
+    const actor = scene.direct(o, {
+      camera,
+      sky,
+      water: { size: [10, 10], level: 0, color: 'color.accent' },
+      cast: { dives: [{ id: 'lead', launch: [0, 1, 0], velocity: [1, 2, 0], takeoff: 2 }] }
+    })
+    await domain.prepare()
+    const event = actor.impacts[0]
+    assert.ok(event)
+    await domain.dispose()
+    return event
+  }
+  const original = await build('shot/children[0]', 7, 42)
+  assert.deepEqual(await build('shot/children[1]', 11, 42), original)
+  assert.notEqual((await build('shot/children[1]', 11, 43)).seconds, original.seconds)
+})

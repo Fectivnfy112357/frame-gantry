@@ -471,7 +471,9 @@ function bootstrap(
     // scene3d（模型描述构造）：必须在 three 之后 install；失败不吞，日志里留原因
     '  var SCENE3D = null, SCENE3D_FAILURE = null, VEHICLE_CAPTURE = null; var VEHICLE_JOB = document.getElementById("__fgVehicleCapture"); if(VEHICLE_JOB && VEHICLE_JOB.textContent) try { VEHICLE_CAPTURE = window.__renderSdkDomainMount.prepareVehicleCapture(VEHICLE_JOB.textContent,DURATION,INSTANCES,FPS); } catch(e) { PRIM_FAILURES.push(String(e)); }',
     '  if (window.__renderSdkScene3dVendor && window.__renderSdkScene3dVendor.install) {',
-    '    try { SCENE3D = window.__renderSdkScene3dVendor.install(window, { resolveToken: function (t) { return THEME[t] }, toolNames: AUTHORING_API && AUTHORING_API.toolNames || [], vehicleCapture: VEHICLE_CAPTURE ? VEHICLE_CAPTURE.forVehicle : undefined }) }',
+    '    try { SCENE3D = window.__renderSdkScene3dVendor.install(window, { resolveToken: function (t) { return THEME[t] }, toolNames: AUTHORING_API && AUTHORING_API.toolNames || [], performanceSeed: ' +
+      JSON.stringify({ worldKey: plan.compositionId, worldSeed: plan.seed }).replace(/</g, '\\u003c') +
+      ', vehicleCapture: VEHICLE_CAPTURE ? VEHICLE_CAPTURE.forVehicle : undefined }) }',
     '    catch (errS3) { SCENE3D_FAILURE = errS3; console.error("scene3d install failed", errS3 && errS3.message) }',
     '  }',
     '  for (var n = 0; n < INSTANCES.length; n++) {',

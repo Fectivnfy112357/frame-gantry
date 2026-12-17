@@ -107,3 +107,35 @@ export function jitter(seed: number, label: string, index: number, amplitude = 1
   const s = rngStream(seed, label)
   return (s.at(index) * 2 - 1) * amplitude
 }
+
+/**
+ * Path-free world substream. The owner supplies the stable keys; this function
+ * never treats an instance path, resource index, or input version as an identity.
+ */
+export function worldObjectStream(input: {
+  worldSeed: number
+  worldKey: string
+  objectKey: string
+  purpose: string
+  generation?: { ruleKey: string; candidateKey: string }
+}): RngStream {
+  const { worldSeed, worldKey, objectKey, purpose, generation } = input
+  const text = (value: unknown) => typeof value === 'string' && value.trim().length > 0
+  if (
+    !Number.isInteger(worldSeed) ||
+    ![worldKey, objectKey, purpose].every(text) ||
+    (generation !== undefined && (!generation || !text(generation.ruleKey) || !text(generation.candidateKey)))
+  )
+    throw new DeterminismError('E_DET_WORLD_IDENTITY', 'world, object, purpose and any generation need explicit keys')
+  return rngStream(
+    0,
+    JSON.stringify([
+      worldSeed,
+      worldKey,
+      objectKey,
+      purpose,
+      generation?.ruleKey ?? null,
+      generation?.candidateKey ?? null
+    ])
+  )
+}

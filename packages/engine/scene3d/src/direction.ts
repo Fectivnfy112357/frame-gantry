@@ -2,11 +2,11 @@ import { createDomainClock, type DomainClock } from '@framegantry/det'
 import { createSetPieces, type SetPiecesSpec } from './set-pieces.ts'
 import { platform, type Platform } from './platform.ts'
 import { projectScreenPoint } from './camera/projection.ts'
-import { createSceneBindings } from './bindings.ts'
+import { bindSceneObjectLifetime, createSceneBindings } from './bindings.ts'
 
 import type { LightSpec, CameraSpec, SkySpec, WaterSpec } from './scene-doc.ts'
 import type { HallSpec } from './architecture.ts'
-import type { createPerformers } from './performers.ts'
+import type { createPerformers, PerformanceSeedScope } from './performers.ts'
 
 type Cast = Parameters<ReturnType<typeof createPerformers>['performers']>[0]
 interface Shot {
@@ -22,7 +22,13 @@ interface Shot {
   cast?: Pick<Cast, 'spectators' | 'swimmers' | 'dives'>
   spray?: { count: number; radius: number }
 }
-export function createDirection(T: any, k: any, resolve?: (key: string) => unknown, readView?: () => any) {
+export function createDirection(
+  T: any,
+  k: any,
+  resolve?: (key: string) => unknown,
+  readView?: () => any,
+  performanceSeed?: PerformanceSeedScope
+) {
   function direct(o: any, s: Shot) {
     const { fps, frames: durationFrames, scene, camera } = o
     const initialClock = createDomainClock(o.clock)
@@ -157,7 +163,7 @@ export function createDirection(T: any, k: any, resolve?: (key: string) => unkno
     if (s.cast) {
       if (!o.domain || typeof o.domain.add !== 'function') throw new Error('E_DOMAIN_MOUNT: missing domain preparation')
       const castSpec = s.cast
-      const targets = createSceneBindings<any>(o.instancePath)
+      const targets = createSceneBindings<() => any>(o.instancePath)
       for (const subject of [...(castSpec.swimmers ?? []), ...(castSpec.dives ?? [])]) {
         targets.require(subject.id)
         const ref = { instancePath: o.instancePath, objectId: subject.id, resultName: 'screen' }
@@ -172,11 +178,11 @@ export function createDirection(T: any, k: any, resolve?: (key: string) => unkno
           },
           dependencies: [],
           sample: (seconds: number) => {
-            const target = targets.read(subject.id)
+            const target = targets.read(subject.id)()
             scene.updateMatrixWorld(true)
             const view = readView?.()
             if (!view) throw new Error('E_DOMAIN_VIEW: missing host view for ' + o.instancePath)
-            const point = target.object.getWorldPosition(new T.Vector3()).toArray()
+            const point = target.getWorldPosition(new T.Vector3()).toArray()
             return projectScreenPoint(
               T,
               view,
@@ -194,12 +200,13 @@ export function createDirection(T: any, k: any, resolve?: (key: string) => unkno
             castSpec,
             surface,
             seed,
+            performanceSeed,
             fps,
             durationFrames,
             level: s.water?.level ?? 0,
             waterSize: s.water?.size
           }),
-          cache: { seed, units: 'm', stepSeconds: 1 / fps, assets: [], solverVersion: 'performers-v2' },
+          cache: { seed, units: 'm', stepSeconds: 1 / fps, assets: [], solverVersion: 'performers-v3' },
           dependencies: [],
           control: [],
           window: {
@@ -225,7 +232,8 @@ export function createDirection(T: any, k: any, resolve?: (key: string) => unkno
                 },
                 s.water?.size
               )
-              for (const contact of cast!.contacts) targets.declare(contact.id, contact)
+              for (const contact of cast!.contacts)
+                targets.declare(contact.id, bindSceneObjectLifetime(contact.object, cast!.root, contact.id))
               targets.seal()
               return cast!.waveSources.flatMap((group) => group.contacts)
             }

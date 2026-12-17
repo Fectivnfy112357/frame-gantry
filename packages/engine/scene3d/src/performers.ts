@@ -1,5 +1,5 @@
 import { centeredWaterFootprint } from './environment/water-footprint.ts'
-import { createDomainClock, localSecondsOf, rngStream, type DomainClock } from '@framegantry/det'
+import { createDomainClock, localSecondsOf, rngStream, worldObjectStream, type DomainClock } from '@framegantry/det'
 import type { Vec3 } from './model-doc.ts'
 import { compareDomainContacts, waterContactProvenance, waterTrack, type WakeSample } from './motion.ts'
 import { firstSurfaceEntry } from './motion/surface-contact.ts'
@@ -14,6 +14,7 @@ type Appearance = {
   height: number
   /** 本角色自身的随机标识（由实例种子 + 对象 ID 派生），不随声明顺序或观众数变化 */
   seed: number
+  gaitPhase?: number
   /** 子流标签前缀：有对象 ID 用 ID，群体用稳定组标识 + 组内索引 */
   label: string
 }
@@ -82,6 +83,7 @@ function anatomy(T: any) {
     outfit,
     trim = outfit,
     seed,
+    gaitPhase,
     label,
     bottoms
   }: Appearance & { bottoms?: any }) {
@@ -93,7 +95,7 @@ function anatomy(T: any) {
     ))
       throw new Error('E_ACTOR_INPUT')
     const build = rngStream(seed, label + '.appearance.build')
-    const gait = rngStream(seed, label + '.gait.phase')
+    const phase = gaitPhase ?? rngStream(seed, label + '.gait.phase').next() * tau
     const width = 0.86 + build.next() * 0.28
     const pants = bottoms ?? outfit
     const long = bottoms && build.next() < 0.38
@@ -171,7 +173,7 @@ function anatomy(T: any) {
       part(foot, long ? hair : skin, [0, -0.022, 0.056], [0.054, 0.048, 0.122])
       return { side, arm, elbow, thigh, knee, foot }
     })
-    return { root, pelvis, chest, head, sides, scale, phase: gait.next() * tau }
+    return { root, pelvis, chest, head, sides, scale, phase }
   }
 }
 
@@ -293,9 +295,12 @@ function instances(T: any, rigs: any, root: any) {
   }
 }
 
+export type PerformanceSeedScope = Readonly<{ worldKey: string; worldSeed: number }>
+
 export function createPerformers(
   T: any,
-  kit: { crowd: (actors: GroundActor[]) => { root: any; setTime: (seconds: number) => void } }
+  kit: { crowd: (actors: GroundActor[]) => { root: any; setTime: (seconds: number) => void } },
+  world?: PerformanceSeedScope
 ) {
   function performers(spec: Cast, waterSize?: readonly [number, number]) {
     const { level, surface, outfits, hair, skin, trim, seed } = spec
@@ -319,15 +324,26 @@ export function createPerformers(
       rigs = new T.Group(),
       body = anatomy(T)
     // 实例种子 + 对象 ID + 用途：换顺序、加观众或换衣服都不改别的角色抽到的数
-    const appearance = (label: string, a?: Athlete): Appearance => ({
-      label,
-      height: a?.height ?? 1.53 + rngStream(seed, label + '.appearance.height').next() * 0.32,
-      skin: spec.skins?.length ? rngStream(seed, label + '.appearance.skin').pick(spec.skins) : skin,
-      hair,
-      trim,
-      outfit: a?.outfit ?? rngStream(seed, label + '.appearance.outfit').pick(outfits),
-      seed: rngStream(seed, label + '.identity').int(0, 0xffffffff)
-    })
+    const appearance = (label: string, a?: Athlete): Appearance => {
+      // Only explicitly named athletes use the composition's motion seed.
+      // Anonymous decorative extras retain their instance-local random stream.
+      const physical = (purpose: string) =>
+        world && a ? worldObjectStream({ ...world, objectKey: a.id, purpose }) : undefined
+      const gait = physical('performer.gait.phase')
+      return {
+        label,
+        height:
+          a?.height ??
+          1.53 +
+            (physical('performer.rig.height')?.next() ?? rngStream(seed, label + '.appearance.height').next()) * 0.32,
+        ...(gait ? { gaitPhase: gait.next() * tau } : {}),
+        skin: spec.skins?.length ? rngStream(seed, label + '.appearance.skin').pick(spec.skins) : skin,
+        hair,
+        trim,
+        outfit: a?.outfit ?? rngStream(seed, label + '.appearance.outfit').pick(outfits),
+        seed: rngStream(seed, label + '.identity').int(0, 0xffffffff)
+      }
+    }
     const contacts: { id: string; object: any }[] = []
     const impacts: DomainContact[] = [],
       wakes: WakeSample[] = [],

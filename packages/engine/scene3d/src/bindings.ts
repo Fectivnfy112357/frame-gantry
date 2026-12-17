@@ -55,3 +55,36 @@ export function bindSkeletonBone<T extends { name: string; isBone: boolean }>(
     throw new Error('E_SCENE_BONE_DUPLICATE: ' + instancePath + '/' + anchor + '/' + boneName + ' asset=' + asset)
   return matches[0]!
 }
+
+interface SceneBindingNode {
+  parent: SceneBindingNode | null
+  addEventListener(type: 'removed', listener: () => void): void
+  removeEventListener(type: 'removed', listener: () => void): void
+}
+
+/**
+ * An existing result binding belongs to this object's presence in its owner.
+ * Even reusing the same ID and object cannot make a retired generation live.
+ */
+export function bindSceneObjectLifetime<T extends SceneBindingNode>(
+  object: T,
+  owner: SceneBindingNode,
+  id: string
+): () => T {
+  let live = true
+  if (object.parent !== owner) throw new Error('E_SCENE_BINDING_OWNER: ' + id)
+  const retire = () => {
+    live = false
+    object.removeEventListener('removed', retire)
+    owner.removeEventListener('removed', retire)
+  }
+  object.addEventListener('removed', retire)
+  owner.addEventListener('removed', retire)
+  return () => {
+    if (!live || object.parent !== owner) {
+      if (live) retire()
+      throw new Error('E_SCENE_BINDING_STALE: ' + id)
+    }
+    return object
+  }
+}

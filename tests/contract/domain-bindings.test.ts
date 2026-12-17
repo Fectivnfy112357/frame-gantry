@@ -1,7 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { resolveDomainBindings } from '../../packages/engine/compiler/src/bindings.ts'
-import { createSceneBindings, bindSkeletonBone } from '../../packages/engine/scene3d/src/bindings.ts'
+import {
+  bindSceneObjectLifetime,
+  createSceneBindings,
+  bindSkeletonBone
+} from '../../packages/engine/scene3d/src/bindings.ts'
 import * as THREE from 'three'
 
 const ref = { instancePath: 'shot/actor', objectId: 'actor', resultName: 'screen' }
@@ -193,4 +197,24 @@ test('合法不可投影返回结果对象，资源失败保留错误而非返�
     [consumer]
   )
   assert.throws(() => failed.read('hud', 'label', 1.5), /E_ASSET_LOAD/)
+})
+
+test('命名对象的旧绑定在脱离和重新进入相同槽位后均不得复活', () => {
+  const world = new THREE.Scene()
+  const owner = new THREE.Group()
+  const hand = new THREE.Object3D()
+  const replacement = new THREE.Object3D()
+  hand.name = replacement.name = 'hand'
+  world.add(owner)
+  owner.add(hand)
+  const old = bindSceneObjectLifetime(hand, owner, 'hand')
+  assert.equal(old(), hand)
+  owner.remove(hand)
+  owner.add(replacement)
+  assert.throws(old, /E_SCENE_BINDING_STALE/)
+  const current = bindSceneObjectLifetime(replacement, owner, 'hand')
+  assert.equal(current(), replacement)
+  world.remove(owner)
+  world.add(owner)
+  assert.throws(current, /E_SCENE_BINDING_STALE/)
 })

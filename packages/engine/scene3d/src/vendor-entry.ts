@@ -1,6 +1,6 @@
 import { buildCoverageSurface } from './materials/coverage-surface.ts'
 import { createArchitecture } from './architecture.ts'
-import { createPerformers } from './performers.ts'
+import { createPerformers, type PerformanceSeedScope } from './performers.ts'
 import { createDirection } from './direction.ts'
 import { createStaging } from './staging.ts'
 import { createScenery } from './scenery.ts'
@@ -42,10 +42,12 @@ export function install(
   options: {
     resolveToken?: (token: string) => string | number | null
     toolNames?: readonly string[]
+    performanceSeed?: PerformanceSeedScope
     vehicleCapture?: NonNullable<Parameters<typeof bindVehicleMotion>[1]>
   } = {}
 ): any {
   if (win && win[SCENE3D_GLOBAL]) return win[SCENE3D_GLOBAL]
+  const performanceSeed = options.performanceSeed && Object.freeze({ ...options.performanceSeed })
   const THREE = win && win.THREE
   if (!THREE) throw new Error('E_SCENE3D_NO_THREE: vendor/three.min.js must run before vendor/scene3d.min.js')
   const csg: CsgAdapter = {
@@ -115,8 +117,8 @@ export function install(
       ...(options.vehicleCapture ? { motion: { vehicle: bindVehicleMotion(THREE, options.vehicleCapture) } } : {}),
       modelApi
     }
-    const stage = { ...kit, ...createArchitecture(THREE, kit), ...createPerformers(THREE, kit) }
-    return { ...stage, ...createDirection(THREE, stage, resolveToken, readView) }
+    const stage = { ...kit, ...createArchitecture(THREE, kit), ...createPerformers(THREE, kit, performanceSeed) }
+    return { ...stage, ...createDirection(THREE, stage, resolveToken, readView, performanceSeed) }
   }
 
   const base = makeApi(options.resolveToken)
