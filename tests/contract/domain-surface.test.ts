@@ -399,3 +399,48 @@ test('同一连续求交入口可绑定不同主体，保留移动面的点速�
   assert.equal(solve('tool', 7.25, true)?.event, null)
   assert.equal(solve('tool', 8, false)?.event, null)
 })
+
+test('同一绘制几何的两种可见分组同时复用，索引换版均失效', () => {
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute(
+    'position',
+    new THREE.Float32BufferAttribute([-1, 0, -1, 0, 0, 1, 1, 0, -1, -1, 2, -1, 0, 2, 1, 1, 2, -1], 3)
+  )
+  geometry.setIndex([0, 1, 2, 3, 4, 5])
+  geometry.addGroup(0, 3, 0)
+  geometry.addGroup(3, 3, 1)
+  geometry.computeVertexNormals()
+  const yes = new THREE.MeshBasicMaterial()
+  const no = new THREE.MeshBasicMaterial({ visible: false })
+  const lower = new THREE.Mesh(geometry, [yes, no])
+  const upper = new THREE.Mesh(geometry, [no, yes])
+  let builds = 0
+  const T = {
+    ...THREE,
+    BufferGeometry: class CountingGeometry extends THREE.BufferGeometry {
+      constructor() {
+        super()
+        builds++
+      }
+    }
+  }
+  const ray = (mesh: typeof lower) => raySurface(T, 'deck', mesh, [0, 5, 0], [0, -1, 0], 10)[0]!
+  const near = (mesh: typeof lower) => closestSurface(T, 'deck', mesh, [0, 5, 0], 10)
+  try {
+    for (let n = 0; n < 5; n++) {
+      assert.equal(ray(lower).faceId, 0)
+      assert.equal(ray(upper).faceId, 1)
+      assert.equal(near(lower)?.worldPoint[1], 0)
+      assert.equal(near(upper)?.worldPoint[1], 2)
+    }
+    assert.equal(builds, 2)
+    geometry.setIndex([3, 4, 5, 0, 1, 2])
+    assert.equal(ray(lower).worldPoint[1], 2)
+    assert.equal(ray(upper).worldPoint[1], 0)
+    assert.equal(builds, 4)
+  } finally {
+    geometry.dispose()
+    yes.dispose()
+    no.dispose()
+  }
+})

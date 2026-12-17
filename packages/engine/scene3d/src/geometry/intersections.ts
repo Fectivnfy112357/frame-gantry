@@ -127,16 +127,21 @@ export function raySurface(
 }
 
 interface SurfaceIndex {
-  position: unknown
-  index: unknown
-  version: string
   triangleIds: number[]
   tree: TriangleIndex
 }
 
-// CPU-only, owned by the live drawing geometry. Both query paths share the
-// same topology/range/version key and never mutate the draw index.
-const surfaceIndices = new WeakMap<object, SurfaceIndex>()
+interface GeometryRevision {
+  position: unknown
+  index: unknown
+  version: string
+  variants: Map<string, SurfaceIndex>
+}
+
+// CPU-only. Ray and nearest queries share the local mesh revision, while
+// meshes sharing that geometry may legitimately select different groups.
+const surfaceIndices = new WeakMap<object, GeometryRevision>()
+const maxRangeVariants = 4
 const watchedGeometries = new WeakSet<object>()
 
 function watchSurfaceLifetime(source: any) {
@@ -157,25 +162,38 @@ function surfaceIndex(THREE: any, source: any, material: any): SurfaceIndex | nu
   if (!ranges) return null
   const position = source.attributes.position
   const index = source.index
-  const version = JSON.stringify([position.version ?? position.data?.version, index?.version, ranges])
-  let prepared = surfaceIndices.get(source)
-  if (!prepared || prepared.position !== position || prepared.index !== index || prepared.version !== version) {
-    // A compact CPU index preserves the identity of the drawing triangles.
-    // Indirect BVH construction does not reorder the drawing index.
-    const triangleIds = [
-      ...new Set(ranges.flatMap(({ start, count }) => Array.from({ length: count / 3 }, (_, i) => start / 3 + i)))
-    ].sort((a, b) => a - b)
-    const draw = triangleIds.flatMap((id) =>
-      [0, 1, 2].map((corner) => (index ? index.getX(3 * id + corner) : 3 * id + corner))
-    )
-    if (!draw.every((vertex) => Number.isSafeInteger(vertex) && vertex >= 0 && vertex < position.count))
-      throw new Error('E_SURFACE_INDEX: invalid triangle vertex')
-    const cpu = new THREE.BufferGeometry().setAttribute('position', position).setIndex(draw)
-    prepared = { position, index, version, triangleIds, tree: buildTriangleIndex(cpu) }
+  const version = JSON.stringify([position.version ?? position.data?.version, index?.version])
+  let revision = surfaceIndices.get(source)
+  if (!revision || revision.position !== position || revision.index !== index || revision.version !== version) {
+    revision = { position, index, version, variants: new Map() }
     watchSurfaceLifetime(source)
-    surfaceIndices.set(source, prepared)
+    surfaceIndices.set(source, revision)
   }
-
+  // Normalize only actual visible ranges. Rearrangement of equivalent group
+  // declarations cannot change the triangle identities or expire the index.
+  const rangeKey = JSON.stringify(ranges.sort((a, b) => a.start - b.start || a.count - b.count))
+  const cached = revision.variants.get(rangeKey)
+  if (cached) {
+    revision.variants.delete(rangeKey)
+    revision.variants.set(rangeKey, cached)
+    return cached
+  }
+  // A compact CPU index preserves the identity of drawing triangles.
+  // Indirect BVH construction does not reorder the drawing index.
+  const triangleIds = [
+    ...new Set(ranges.flatMap(({ start, count }) => Array.from({ length: count / 3 }, (_, i) => start / 3 + i)))
+  ].sort((a, b) => a - b)
+  const draw = triangleIds.flatMap((id) =>
+    [0, 1, 2].map((corner) => (index ? index.getX(3 * id + corner) : 3 * id + corner))
+  )
+  if (!draw.every((vertex) => Number.isSafeInteger(vertex) && vertex >= 0 && vertex < position.count))
+    throw new Error('E_SURFACE_INDEX: invalid triangle vertex')
+  const cpu = new THREE.BufferGeometry().setAttribute('position', position).setIndex(draw)
+  const prepared = { triangleIds, tree: buildTriangleIndex(cpu) }
+  // Eviction drops only the cache's reference. Existing synchronous readers
+  // keep the local tree until they finish. No GPU resource belongs to this map.
+  if (revision.variants.size >= maxRangeVariants) revision.variants.delete(revision.variants.keys().next().value!)
+  revision.variants.set(rangeKey, prepared)
   return prepared
 }
 
