@@ -3,6 +3,7 @@ import { fail } from '../errors.ts'
 import { at, type Poly } from '../types.ts'
 import { arr, bool, num, obj, spec, str, type MemberSpec } from '../spec.ts'
 import type { GlyphOutline, GlyphRun } from './glyphs.ts'
+import { filledArea } from '../geometry/filled-area.ts'
 
 function readRun(input: { run: GlyphRun }): GlyphRun {
   const run = input?.run
@@ -54,16 +55,6 @@ function clipRight(poly: Poly, cut: number): Poly {
   return out
 }
 
-function signedArea(poly: Poly): number {
-  let sum = 0
-  for (let i = 0; i < poly.length; i++) {
-    const a = at(poly, i)
-    const b = at(poly, (i + 1) % poly.length)
-    sum += a.x * b.y - b.x * a.y
-  }
-  return sum / 2
-}
-
 export function typeMask(input: { outlines: readonly GlyphOutline[]; progress: number }) {
   if (
     !Array.isArray(input?.outlines) ||
@@ -90,15 +81,30 @@ export function typeMask(input: { outlines: readonly GlyphOutline[]; progress: n
     })
   )
   const cut = left + (right - left) * progress
-  const areaOf = (perGlyph: Poly[][]) =>
-    perGlyph.reduce((total, rings) => total + Math.abs(rings.reduce((sum, ring) => sum + signedArea(ring), 0)), 0)
+  const areaOf = (perGlyph: Poly[][]) => {
+    // Glyphs are separate paint operations; sum their own painted areas, not
+    // global winding (overlapping glyphs must not cancel each other).
+    const area = perGlyph.reduce(
+      (total, rings) =>
+        total +
+        filledArea(
+          rings.map((ring) => ring.map(({ x, y }) => [x, y])),
+          'nonzero'
+        ),
+      0
+    )
+    if (!Number.isFinite(area))
+      fail('E_AUTHORING_TYPE_MASK_INPUT', '/outlines', 'filled area is not representable in design coordinates')
+    return area
+  }
   const revealed =
     progress <= 0
       ? []
       : progress >= 1
         ? glyphs
         : glyphs.map((rings) => rings.map((ring) => clipRight(ring, cut)).filter((ring) => ring.length >= 3))
-  return { progress, revealed: revealed.flat(), area: areaOf(revealed), fullArea: areaOf(glyphs) }
+  const fullArea = areaOf(glyphs)
+  return { progress, revealed: revealed.flat(), area: revealed === glyphs ? fullArea : areaOf(revealed), fullArea }
 }
 
 const point = arr(num(), { minItems: 2, maxItems: 2 })

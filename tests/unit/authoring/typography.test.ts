@@ -40,3 +40,54 @@ test('UT-AUTHORING-024 字形揭示保留内孔，只按已测轮廓计算面积
   assert.ok(area(0.25) < area(0.5))
   assert.throws(() => area(2), /E_AUTHORING_TYPE_PROGRESS/)
 })
+
+test('02 字形覆盖以非零绕组计数，重叠墨迹不挖空或重复加面积', () => {
+  type Shape = ReturnType<typeof readGlyphOutlines>[number]
+  const ring = (points: Shape['contours'][number]['points']): Shape['contours'][number] => ({
+    closed: true,
+    orientation: 1,
+    points
+  })
+  // Glyph ink union is a 6×4 rectangle, not a 2-band even/odd fill, nor two 4×4 areas.
+  const connected: Shape = {
+    gid: 1,
+    units: 'design',
+    fillRule: 'nonzero',
+    contours: [
+      ring([
+        [0, 0],
+        [4, 0],
+        [4, 4],
+        [0, 4]
+      ]),
+      ring([
+        [2, 0],
+        [6, 0],
+        [6, 4],
+        [2, 4]
+      ])
+    ]
+  }
+  const mask = authoring['type.mask']({ outlines: [connected], progress: 0.5 })
+  assert.equal(mask.area, 12)
+  assert.equal(mask.fullArea, 24)
+
+  // The clip above and this intersecting pair exercise the same scanline
+  // rules, including a crossing strictly between the contour vertices.
+  const crossing: Shape = {
+    ...connected,
+    contours: [
+      ring([
+        [0, 0],
+        [8, 0],
+        [4, 8]
+      ]),
+      ring([
+        [4, 0],
+        [8, 8],
+        [0, 8]
+      ])
+    ]
+  }
+  assert.equal(authoring['type.mask']({ outlines: [crossing], progress: 1 }).area, 48)
+})
