@@ -94,6 +94,28 @@ export function createWetCoverage(input: {
   })
   const rain = localRect(input.rainRect)
   const shelters = input.shelterRects.map(localRect)
+  // Search the same sample centers used by coverage evaluation. Multiplying
+  // a world edge by the resolution and rounding can shift a half-open fence.
+  const firstCenterAtOrAfter = (bound: number, count: number) => {
+    let lo = 0,
+      hi = count
+    while (lo < hi) {
+      const middle = lo + Math.floor((hi - lo) / 2)
+      if ((middle + 0.5) / count < bound) lo = middle + 1
+      else hi = middle
+    }
+    return lo
+  }
+  const rainX0 = firstCenterAtOrAfter(rain.min[0], gridWidth)
+  const rainX1 = firstCenterAtOrAfter(rain.max[0], gridWidth)
+  const rainZ0 = firstCenterAtOrAfter(rain.min[1], gridHeight)
+  const rainZ1 = firstCenterAtOrAfter(rain.max[1], gridHeight)
+  // The rain footprint is fixed. Cells outside it stay zero on every seek,
+  // even while shelters move or the consumer samples out of order.
+  const cellX0 = Math.floor(rainX0 / samples),
+    cellX1 = Math.ceil(rainX1 / samples)
+  const cellZ0 = Math.floor(rainZ0 / samples),
+    cellZ1 = Math.ceil(rainZ1 / samples)
   const inside = (rect: Rect, x: number, z: number) =>
     x >= rect.min[0] && x < rect.max[0] && z >= rect.min[1] && z < rect.max[1]
   const values = new Float32Array(width * height)
@@ -162,17 +184,23 @@ export function createWetCoverage(input: {
         return rx >= -halfX && rx < halfX && rz >= -halfZ && rz < halfZ
       }
     })
-    for (let y = 0; y < height; y++)
-      for (let x = 0; x < width; x++) {
-        let sum = 0
-        for (let sy = 0; sy < samples; sy++)
-          for (let sx = 0; sx < samples; sx++) {
-            const sampleX = (x * samples + sx + 0.5) / gridWidth
-            const sampleZ = (y * samples + sy + 0.5) / gridHeight
-            if (inside(rain, sampleX, sampleZ) && !placed.some((contains) => contains(sampleX, sampleZ))) sum++
-          }
+    for (let y = cellZ0; rainZ1 > rainZ0 && rainX1 > rainX0 && y < cellZ1; y++) {
+      const startZ = Math.max(y * samples, rainZ0)
+      const endZ = Math.min((y + 1) * samples, rainZ1)
+      for (let x = cellX0; x < cellX1; x++) {
+        const startX = Math.max(x * samples, rainX0)
+        const endX = Math.min((x + 1) * samples, rainX1)
+        let sum = (endX - startX) * (endZ - startZ)
+        if (placed.length)
+          for (let rz = startZ; rz < endZ; rz++)
+            for (let rx = startX; rx < endX; rx++) {
+              const sampleX = (rx + 0.5) / gridWidth
+              const sampleZ = (rz + 0.5) / gridHeight
+              if (placed.some((contains) => contains(sampleX, sampleZ))) sum--
+            }
         values[y * width + x] = sum / (samples * samples)
       }
+    }
     computedAt = seconds
     return values
   }

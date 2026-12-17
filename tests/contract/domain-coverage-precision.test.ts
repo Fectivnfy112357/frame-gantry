@@ -101,3 +101,41 @@ test('雨棚转向与平移按同一世界姿态采样，不把非正方形覆�
   assert.throws(() => createWetCoverage({ ...input, shelterYaw: [[0, Infinity]] }), /E_COVERAGE_MOTION/)
   assert.throws(() => createWetCoverage({ ...input, shelterYaw: [] }), /E_COVERAGE_MOTION/)
 })
+
+test('稀疏雨区只扫实际命中的子像素，半开边界和反序取样等于全格扫描', () => {
+  const input = {
+    descriptor: {
+      owner: { instancePath: 'shot', objectId: 'yard', resultName: 'wet' },
+      surfaceId: 'yard-top',
+      space: 'world-xz' as const,
+      rect: { origin: [0, 0, 0] as [number, number, number], size: [8, 4] as [number, number] },
+      resolution: [4, 4] as [number, number],
+      validWindow: { fromSeconds: 10, toSeconds: 12 }
+    },
+    rainRect: { min: [1.5, 0.75], max: [4.5, 2.75] } as const,
+    shelterRects: [{ min: [1, 1], max: [3, 2] }] as const,
+    shelterVelocities: [[1, 0]] as const,
+    subsamples: 2,
+    byteLimit: 64,
+    maxSampleTests: 128
+  }
+  const coverage = createWetCoverage(input)
+  for (const time of [11, 10, 11.5, 10.5, 11]) {
+    const expected = new Float32Array(16)
+    for (let j = 0; j < 8; j++)
+      for (let i = 0; i < 8; i++) {
+        const x = i + 0.5,
+          z = (j + 0.5) / 2,
+          shift = time - 10
+        const rain = x >= 1.5 && x < 4.5 && z >= 0.75 && z < 2.75
+        const blocked = x >= 1 + shift && x < 3 + shift && z >= 1 && z < 2
+        if (rain && !blocked) expected[Math.floor(j / 2) * 4 + Math.floor(i / 2)]! += 0.25
+      }
+    assert.deepEqual(coverage.copyTexels(time), expected)
+  }
+  for (const rainRect of [
+    { min: [9, 0], max: [10, 4] },
+    { min: [0.6, 0.75], max: [1.4, 2.75] }
+  ] as const)
+    assert.deepEqual(createWetCoverage({ ...input, rainRect }).copyTexels(11), new Float32Array(16))
+})
