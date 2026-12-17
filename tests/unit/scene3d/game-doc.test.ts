@@ -1472,3 +1472,59 @@ test('独立时钟在整步边界读到即时接触，不消费下一步末态�
     code: 'E_GAME_WINDOW_CHECKPOINT'
   })
 })
+
+test('改切镜输入、注视点或无碰撞装饰不重算车辆前缀，改道路约束或积累参数必须拒绝', () => {
+  const camera = { mode: 'chase' as const, distance: 7, height: 3, lookAhead: 5, damping: 0.5 }
+  const spec = specOf(
+    gameDoc({
+      camera,
+      inputs: [
+        { frame: 0, action: 'throttle', value: 1 },
+        { frame: 3, action: 'camera', value: 0 }
+      ]
+    })
+  )
+  const clock = { fps: 24, projectSeconds: 0, instanceStartFrame: 0, localFrame: 0, validFrames: 40 }
+  const opts = { spec, entities: ENTITIES, clock }
+  const head = bakeGameWindow(opts, { from: 0, to: 20 })
+  const range = { from: 20, to: 40, checkpoint: head.checkpoint }
+  const effect: BakeEntityInput = { id: 'badge', position: [0, 2, 1], rotation: [0, 0, 0], motion: 'static' }
+  const changed = {
+    ...opts,
+    entities: [...ENTITIES, effect],
+    spec: {
+      ...spec,
+      camera: { ...camera, lookAhead: 9 },
+      inputs: [...spec.inputs, { frame: 4, action: 'camera' as const, value: 1 }]
+    }
+  }
+  const continued = bakeGameWindow(changed, range)
+  const cold = bakeGameWindow(changed, { from: 20, to: 40, recoverPrefix: true })
+  assert.equal(continued.steps, 20)
+  assert.equal(cold.steps, 39)
+  assert.equal(continued.table.digest, cold.table.digest)
+  assert.equal(continued.table.cameraAt(24).kind, 'chase')
+  assert.deepEqual(continued.checkpoint.contactPrefix, cold.checkpoint.contactPrefix)
+  assert.throws(
+    () =>
+      bakeGameWindow(
+        { ...opts, entities: [...ENTITIES, { ...effect, collider: { shape: 'sphere', radius: 0.5 } }] },
+        range
+      ),
+    { code: 'E_GAME_WINDOW_CHECKPOINT' }
+  )
+  assert.throws(
+    () =>
+      bakeGameWindow(
+        {
+          ...opts,
+          spec: {
+            ...spec,
+            camera: { ...camera, damping: 0.8 }
+          }
+        },
+        range
+      ),
+    { code: 'E_GAME_WINDOW_CHECKPOINT' }
+  )
+})

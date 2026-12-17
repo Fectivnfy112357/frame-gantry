@@ -49,13 +49,11 @@ export function vehicleSourceClock(
     inputs,
     atFrame: sampling.locate,
     sourceSteps: possibleSteps + 1,
-    // Checkpoint motion remains at the last committed tick. The recorded
-    // frame (and camera history), however, may read its right-side contact.
-    prefixAt(nextFrame: number) {
+    // The recorded frame (and chase history) may read right-side contact.
+    // Camera cuts select a presentation row; they never feed motion/smoothing.
+    motionPrefixAt(nextFrame: number) {
       const last = sampling.locate(nextFrame - 1)
-      return authored.filter(
-        (event) => adopted(event) < (event.action === 'camera' ? nextFrame : last.step + (config ? 1 : 0))
-      )
+      return authored.filter((event) => event.action !== 'camera' && adopted(event) < last.step + (config ? 1 : 0))
     }
   }
 }

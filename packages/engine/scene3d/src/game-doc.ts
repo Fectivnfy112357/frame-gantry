@@ -618,7 +618,7 @@ function prepareGame(
   const { fps, validFrames: durationFrames } = clock
   const sourceTime = vehicleSourceClock(fps, durationFrames, spec.inputs, opts.sourceClock)
   const dt = timeOf(1, sourceTime.physicsFps)
-  const inputPrefixAt = (nextFrame: number) => checkpointIdentity(sourceTime.prefixAt(nextFrame))
+  const inputPrefixAt = (nextFrame: number) => checkpointIdentity(sourceTime.motionPrefixAt(nextFrame))
   const ground = opts.heightAt ?? (() => 0)
 
   // 构造顺序不影响结果：实体按 id 排序
@@ -629,6 +629,19 @@ function prepareGame(
   if (!entityIds.includes(v.entity))
     fail('E_GAME_REF_MISSING', '/game/vehicle/entity', 'vehicle entity is not in the bake entity list')
 
+  const vehicleEntity = entities.find((e) => e.id === v.entity) as BakeEntityInput
+  const vehicleRadius = horizontalRadius(vehicleEntity.collider)
+  const collisionCircles = entities
+    .filter((e) => e.id !== v.entity && e.motion !== 'dynamic' && e.collider)
+    .map((e) => {
+      const stationaryRadius = horizontalRadius(e.collider)
+      return {
+        id: e.id,
+        stationaryRadius,
+        circle: { x: e.position[0], z: e.position[2], radius: vehicleRadius + stationaryRadius }
+      }
+    })
+
   const from = window?.from ?? 0
   const to = window?.to ?? durationFrames
   let restart = window?.checkpoint
@@ -638,18 +651,24 @@ function prepareGame(
       fail('E_GAME_WINDOW', '/game/window', 'expected an in-range, nonempty integer [from,to) window')
     if (opts.heightAt && !window.terrainVersion)
       fail('E_GAME_WINDOW_SOURCE', '/game/window', 'height samples require a versioned terrain')
-    // The prepared caller owns the height function and verifies that its version identifies the samples.
-    const { inputs: _inputs, ...model } = spec
+    // Only values actually read before the next committed step are relevant.
+    // Camera mode/cut/look-ahead select the view, not the recursive chase
+    // position. Tilt parameters that really affect that position remain in its key.
+    const { wheelNodes: _wheelNodes, ...dynamics } = v
+    const chaseHistory = spec.camera && [spec.camera.distance, spec.camera.height, spec.camera.damping]
     source = checkpointIdentity([
-      'vehicle-window-v3',
+      'vehicle-window-v4',
       VEHICLE_SOLVER_VERSION,
       fps,
       clock.instanceStartFrame,
       durationFrames,
-      model,
-      entities,
+      dynamics,
+      spec.ai,
+      vehicleRadius,
+      collisionCircles,
+      chaseHistory,
       opts.heightAt ? window.terrainVersion : null,
-      ...(opts.sourceClock ? [opts.sourceClock] : [])
+      ...(opts.sourceClock ? [opts.sourceClock.authoredFps, opts.sourceClock.physicsFps] : [])
     ])
     const fields = Object.keys(initialVehicleMotion(v)) as Array<keyof VehicleMotionState>
     const candidate = restart
@@ -721,18 +740,6 @@ function prepareGame(
   const initialState = restart ? { ...restart.motion } : initialVehicleMotion(v)
   let chase: Vec3 | null = restart?.chase ? [...restart.chase] : null
 
-  const vehicleEntity = entities.find((e) => e.id === v.entity) as BakeEntityInput
-  const vehicleRadius = horizontalRadius(vehicleEntity.collider)
-  const collisionCircles = entities
-    .filter((e) => e.id !== v.entity && e.motion !== 'dynamic' && e.collider)
-    .map((e) => {
-      const stationaryRadius = horizontalRadius(e.collider)
-      return {
-        id: e.id,
-        stationaryRadius,
-        circle: { x: e.position[0], z: e.position[2], radius: vehicleRadius + stationaryRadius }
-      }
-    })
   const motionModel = { vehicle: v, dt, ground, collisionCircles: prepareHorizontalRegions(collisionCircles) }
 
   const poses = new Float32Array(storedFrames.length * entityCount * 6)
