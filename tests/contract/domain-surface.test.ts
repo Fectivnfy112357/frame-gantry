@@ -190,3 +190,50 @@ test('非均匀缩放后按世界距离选择最近三角形，并跟随绘制�
   assert.equal(probe(6), null)
   assert.equal(probe(11)?.distance, 10)
 })
+
+test('射线与最近点共享当前绘制拓扑，保留跨树节点的原始面号', () => {
+  // Unordered heights force BVH partitioning without changing drawing order.
+  const levels = Array.from({ length: 29 }, (_, i) => (i * 13) % 29)
+  const geo = new THREE.BufferGeometry().setAttribute(
+    'position',
+    new THREE.Float32BufferAttribute(
+      levels.flatMap((y) => [-1, y, -1, 0, y, 1, 1, y, -1]),
+      3
+    )
+  )
+  const drawIndex = levels.flatMap((_, i) => [i * 3, i * 3 + 1, i * 3 + 2])
+  geo.setIndex(drawIndex)
+  geo.computeVertexNormals()
+  const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial())
+  mesh.scale.set(-3, 2, 4)
+  mesh.position.set(7, 1, 11)
+  mesh.updateMatrixWorld(true)
+  const start: [number, number, number] = [7, 62, 11]
+  const ray = () => raySurface(THREE, 'deck', mesh, start, [0, -1, 0], 61)
+  const nearest = () => closestSurface(THREE, 'deck', mesh, start, 61)
+  try {
+    const expected = levels.map((height, faceId) => ({ faceId, y: height * 2 + 1 })).sort((a, b) => b.y - a.y)
+    assert.deepEqual(
+      ray().map((h) => ({ faceId: h.faceId, y: h.worldPoint[1] })),
+      expected
+    )
+    assert.deepEqual(nearest(), ray()[0])
+    assert.deepEqual([...geo.index!.array], drawIndex, '查询不能重排绘制索引')
+
+    const last = levels.indexOf(28)
+    geo.setDrawRange(last * 3, 3)
+    for (const [corner, vertex] of [0, 1, 2].entries()) geo.index!.setX(last * 3 + corner, vertex)
+    geo.index!.needsUpdate = true
+    assert.deepEqual(
+      ray().map((h) => ({ faceId: h.faceId, y: h.worldPoint[1] })),
+      [{ faceId: last, y: 1 }]
+    )
+    assert.deepEqual(nearest(), ray()[0])
+    geo.setDrawRange(0, 0)
+    assert.deepEqual(ray(), [])
+    assert.equal(nearest(), null)
+  } finally {
+    geo.dispose()
+    mesh.material.dispose()
+  }
+})
