@@ -62,6 +62,8 @@ test(
       await verifyInstalledScene(projectRoot, 'vehicle-live-sdk.mjs')
       await verifyInstalledScene(projectRoot, 'support-motion-sdk.mjs')
       await verifyInstalledScene(projectRoot, 'support-contact-sdk.mjs', 75_000)
+      await verifyInstalledScene(projectRoot, 'dive-clearance-sdk.mjs')
+      await verifyInstalledScene(projectRoot, 'vehicle-clock-sdk.mjs', 75_000)
       const standalone = spawnSync(
         process.execPath,
         [

@@ -6,7 +6,11 @@ import { dirname, join } from 'node:path'
 import { encodeCheckpointJson } from '../../packages/engine/authoring/src/levels.ts'
 import { sha256Hex, type BuildArtifact } from '@framegantry/schema'
 import { appendSourceEvents, EMPTY_SOURCE_EVENTS } from '@framegantry/det'
-import { vehicleCapturePage, vehicleReceiptsIn } from '../../packages/engine/runtime/src/vehicle-checkpoint.ts'
+import {
+  configuredVehicleSourceClock,
+  vehicleCapturePage,
+  vehicleReceiptsIn
+} from '../../packages/engine/runtime/src/vehicle-checkpoint.ts'
 
 const nonce = '0123456789abcdef0123456789abcdef'
 const checkpoint = {
@@ -235,4 +239,19 @@ test('重叠车辆实例按各自源窗验收；缺席、重复、调换或篡�
   assert.equal(decode([a, a]), undefined)
   assert.equal(decode([a, { ...b, steps: 7 }]), undefined)
   assert.equal(decode([a, { ...b, checkpoint: { ...second, state: first.state } }]), undefined)
+})
+
+test('运行宿主只接纳完整配置、明确的独立帧率和可用的步预算', () => {
+  assert.equal(configuredVehicleSourceClock(undefined, 24), undefined)
+  const profile = { authoredFps: 24, physicsFps: 120, maxStepsPerOutputFrame: 5 }
+  const config = JSON.stringify(profile)
+  assert.deepEqual(configuredVehicleSourceClock(config, 24), profile)
+  assert.deepEqual(configuredVehicleSourceClock(config, 60), profile)
+  assert.throws(() => configuredVehicleSourceClock(config.replace(':5', ':4'), 24), /invalid private source clock/)
+  assert.throws(
+    () => configuredVehicleSourceClock(JSON.stringify({ ...profile, source: 'author' }), 24),
+    /invalid private source clock/
+  )
+  assert.throws(() => configuredVehicleSourceClock('[]', 24), /invalid private source clock/)
+  assert.throws(() => configuredVehicleSourceClock('{bad', 24), /invalid private source clock/)
 })

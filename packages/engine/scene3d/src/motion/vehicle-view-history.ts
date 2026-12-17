@@ -3,6 +3,14 @@ import type { Vec3 } from '../model-doc.ts'
 type Heading = readonly [forwardX: number, forwardZ: number]
 type ViewBasis = Readonly<{ position: Vec3; heading: Heading; damping: number }>
 type RootViewState = Readonly<{ x: number; y: number; z: number; heading: number }>
+export type ChaseRootRow = readonly [x: number, y: number, z: number, heading: number]
+// A technical checkpoint can carry at most ~300 KiB of raw view inputs;
+// the world state and the current filtered view have independent lifetimes.
+export const VIEW_HISTORY_ROWS = 2048
+export function readChaseRootRows(value: unknown, nextFrame: number): ChaseRootRow[] | null {
+  if (!Array.isArray(value) || value.length !== nextFrame || value.length > VIEW_HISTORY_ROWS) return null
+  return value.every((row) => tuple(row, 4)) ? value.map((row) => [...row] as unknown as ChaseRootRow) : null
+}
 type CameraView = Readonly<{ distance: number; height: number; lookAhead: number; damping: number }>
 
 const tuple = (value: unknown, n: number) =>
@@ -54,6 +62,11 @@ export function vehicleChaseView(camera: CameraView | null, candidate?: ViewBasi
         throw new Error('E_GAME_CAMERA: chase view not representable')
       state = { position, heading, damping }
       return sample
+    },
+    rebuild(rows: readonly ChaseRootRow[]): void {
+      if (!camera) throw new Error('E_GAME_VIEW_HISTORY: missing chase view')
+      state = null
+      for (const [x, y, z, heading] of rows) this.sample({ x, y, z, heading })
     },
     checkpoint(): ViewBasis | null {
       return state && { position: [...state.position], heading: [...state.heading], damping: state.damping }

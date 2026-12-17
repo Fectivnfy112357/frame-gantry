@@ -1529,19 +1529,21 @@ test('改切镜输入、注视点或无碰撞装饰不重算车辆前缀，改�
       ),
     { code: 'E_GAME_WINDOW_CHECKPOINT' }
   )
+  const moreDamping = { ...opts, spec: { ...spec, camera: { ...camera, damping: 0.8 } } }
+  const changedView = bakeGameWindow(moreDamping, range)
+  const changedCold = bakeGameWindow(moreDamping, { from: 20, to: 40, recoverPrefix: true })
+  assert.equal(changedView.steps, 20)
+  assert.equal(changedCold.steps, 39)
+  assert.equal(changedView.table.digest, changedCold.table.digest)
+  assert.notDeepEqual(changedView.table.cameraAt(24), continued.table.cameraAt(24))
   assert.throws(
     () =>
-      bakeGameWindow(
-        {
-          ...opts,
-          spec: {
-            ...spec,
-            camera: { ...camera, damping: 0.8 }
-          }
-        },
-        range
-      ),
-    { code: 'E_GAME_WINDOW_CHECKPOINT' }
+      bakeGameWindow(moreDamping, {
+        ...range,
+        checkpoint: { ...head.checkpoint, viewRows: null },
+        recoverPrefix: true
+      }),
+    { code: 'E_GAME_VIEW_HISTORY' }
   )
 })
 
@@ -1594,4 +1596,42 @@ test('线上真实约束对象卸载或恢复到相同名称时，旧源步不�
   refreshed.adopt(0, key)
   refreshed.adopt(1, key)
   assert.equal(refreshed.receipt().sourceTicks, 1)
+})
+
+test('实际车辆换阻尼只重建显示前缀，不再调用已经采用的物理地面采样', () => {
+  const base = {
+    entities: ENTITIES,
+    clock: { fps: 24, projectSeconds: 0, instanceStartFrame: 0, localFrame: 0, validFrames: 60 }
+  }
+  const camera = { mode: 'chase' as const, distance: 7, height: 3, lookAhead: 5, damping: 0.3 }
+  const input = specOf(
+    gameDoc({
+      camera,
+      inputs: [
+        { frame: 0, action: 'throttle', value: 1 },
+        { frame: 12, action: 'steer', value: 0.4 }
+      ]
+    })
+  )
+  let queries = 0
+  const heightAt = (x: number, z: number) => {
+    queries++
+    return x * 0.01 - z * 0.02
+  }
+  const range = { from: 30, to: 60, terrainVersion: 'same-terrain-v1' }
+  const prefix = bakeGameWindow({ ...base, spec: input, heightAt }, { ...range, from: 0, to: 30 })
+  const next = { ...base, spec: { ...input, camera: { ...camera, damping: 0.87 } }, heightAt }
+  queries = 0
+  const reused = bakeGameWindow(next, { ...range, checkpoint: prefix.checkpoint, recoverPrefix: true })
+  const warmQueries = queries
+  queries = 0
+  const cold = bakeGameWindow(next, { ...range, recoverPrefix: true })
+  assert.ok(warmQueries > 0 && queries > warmQueries)
+  assert.equal(reused.steps, 30)
+  assert.equal(cold.steps, 59)
+  assert.deepEqual(reused.checkpoint.motion, cold.checkpoint.motion)
+  assert.deepEqual(reused.checkpoint.contactPrefix, cold.checkpoint.contactPrefix)
+  assert.deepEqual(reused.checkpoint.viewRows, cold.checkpoint.viewRows)
+  assert.equal(reused.table.digest, cold.table.digest)
+  for (let f = 30; f < 60; f++) assert.deepEqual(reused.table.cameraAt(f), cold.table.cameraAt(f))
 })

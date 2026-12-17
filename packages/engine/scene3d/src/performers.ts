@@ -3,12 +3,15 @@ import { createDomainClock, localSecondsOf, rngStream, worldObjectStream, type D
 import type { Vec3 } from './model-doc.ts'
 import { compareDomainContacts, waterContactProvenance, waterTrack, type WakeSample } from './motion.ts'
 import { firstSurfaceEntry } from './motion/surface-contact.ts'
+import { descendingGapEntry } from './motion/continuous-crossing.ts'
 import { prepareReleasedFlight } from './motion/released-flight.ts'
 import { solveLocalPose, type SolvedEndpoint, type SolvedJoint } from './character/pose.ts'
 import { hingePose } from './character/hinge-pose.ts'
 import type { DomainContact, ResultRef } from '@framegantry/schema'
-import type { RigidFrame } from './character/rigid-attachment.ts'
+import { rigidPointVelocity, type RigidFrame } from './character/rigid-attachment.ts'
 import { prepareSupportPose } from './character/support-pose.ts'
+import { resolvePalmClearance } from './character/terminal-clearance.ts'
+import type { FixedPieceBox } from './set-pieces.ts'
 
 type Appearance = {
   skin: any
@@ -326,7 +329,8 @@ export function createPerformers(
   function performers(
     spec: Cast,
     waterSize?: readonly [number, number],
-    supportFor?: (ref: ResultRef) => (seconds: number, side: 'left' | 'right') => RigidFrame
+    supportFor?: (ref: ResultRef) => (seconds: number, side: 'left' | 'right') => RigidFrame,
+    diveKeepouts: readonly FixedPieceBox[] = []
   ) {
     const { level, surface, outfits, hair, skin, trim, seed } = spec
     const footprint = waterSize ? centeredWaterFootprint(waterSize) : undefined
@@ -585,6 +589,7 @@ export function createPerformers(
       )
         throw new Error('E_DIVE_LAUNCH')
       const { actor, contact } = athlete(dive)
+      contact.name = 'dive-endpoint:' + id
       const yaw = Math.atan2(velocity[0], velocity[2])
       const gravity = 9.81,
         scale = actor.scale
@@ -615,7 +620,7 @@ export function createPerformers(
         palmTip: [0, (palm.position.y - palm.scale.y) * scale, 0] as Vec3,
         rotation: new T.Quaternion().setFromEuler(new T.Euler(-Math.PI, 0, -side * handAngle))
       }))
-      const joints: SolvedJoint[] = []
+      let joints: SolvedJoint[] = []
       const tips: SolvedEndpoint[] = []
       for (const [i, arm] of diveArms.entries()) {
         const shoulder = 'arm-' + i
@@ -670,45 +675,71 @@ export function createPerformers(
         !(gap(end) < 0)
       )
         throw new Error('E_DIVE_CONTACT: unsupported analytic root bracket')
+      const identity = { subjectId: id, partId: 'hands', surfaceId: surface, crossingIndex: 0 }
+      const visibility = { from: 0, to: secondsOf(durationFrames) }
+      // 05 predicts the unconstrained point, with no result publication.
+      const candidate = descendingGapEntry({ from: apex, to: end, gap })
+      if (!candidate) throw Error('E_DIVE_CONTACT: analytic root is outside the flight')
+      const tentative = projectedHand(candidate.seconds)
+      const widthScale = actor.root.scale.x / scale
+      const constraint = inWater(tentative)
+        ? resolvePalmClearance(T, diveArms, [tentative[0], level, tentative[2]], launch, yaw, widthScale, diveKeepouts)
+        : null
+      // 04 owns adopted local joints, including the actual elbow degrees of
+      // freedom. The same joints feed both drawing and 05's final endpoint.
+      if (constraint)
+        joints = joints.map((joint, index) => ({
+          ...joint,
+          localRotation: index % 2 ? constraint.poses[index >> 1]!.elbow : constraint.poses[index >> 1]!.shoulder
+        }))
+      const local = solveLocalPose(
+        T,
+        { objectId: id, seconds: takeoffSeconds, position: zero, quaternion: [0, 0, 0, 1], worldVelocity: zero },
+        zero,
+        joints,
+        tips
+      )
+      const localPoint = midpoint(local.endpoints[0]!.worldPoint, local.endpoints[1]!.worldPoint)
+      if (constraint) {
+        const base = constraint.lateral(launch)
+        if (
+          local.endpoints.some(
+            ({ worldPoint }) => constraint.side * (base + worldPoint[0] * widthScale - constraint.bound) <= 0
+          )
+        )
+          throw Error('E_DIVE_CONSTRAINT: final terminal does not clear the fixed obstacle')
+      }
+      if (constraint && (localPoint[2] !== 0 || !(localPoint[1] > 0 && localPoint[1] <= span)))
+        throw Error('E_DIVE_CONTACT: no certified descending bracket for the final pose')
+      const finalGap = constraint
+        ? (seconds: number) => rootFlight(seconds).position[1] + localPoint[1] * Math.cos(pitch(seconds)) - level
+        : gap
+      function finalHand(seconds: number) {
+        const angle = pitch(seconds)
+        const angular = seconds <= rotationTime ? angleLimit / rotationTime : 0
+        const rootMotion = rootFlight(seconds)
+        // The real model applies horizontal style scaling in its root before
+        // pitch and yaw. Transform the solved midpoint by that same root.
+        const rotation = new T.Quaternion().setFromEuler(new T.Euler(angle, yaw, 0, 'YXZ'))
+        const offset = new T.Vector3(localPoint[0] * widthScale, localPoint[1], localPoint[2]).applyQuaternion(rotation)
+        const point = offset
+          .clone()
+          .add(new T.Vector3(...rootMotion.position))
+          .toArray() as Vec3
+        const velocity = rigidPointVelocity(
+          rootMotion.worldVelocity,
+          [Math.cos(yaw) * angular, 0, -Math.sin(yaw) * angular],
+          offset.toArray(),
+          zero
+        )
+        return { point, velocity }
+      }
       const entry = firstSurfaceEntry({
-        identity: { subjectId: id, partId: 'hands', surfaceId: surface, crossingIndex: 0 },
-        span: { from: apex, to: end, gap },
+        identity,
+        span: { from: apex, to: end, gap: finalGap },
         sourceOrigin: takeoffSeconds,
-        visibility: { from: 0, to: secondsOf(durationFrames) },
-        endpointAt(seconds) {
-          // Analytic projection certifies the bracket. Only a final local
-          // pose may produce a physical endpoint or velocity.
-          const angle = pitch(seconds)
-          const angular = seconds <= rotationTime ? angleLimit / rotationTime : 0
-          const rootMotion = rootFlight(seconds)
-          const final = solveLocalPose(
-            T,
-            {
-              objectId: id,
-              seconds: takeoffSeconds + seconds,
-              position: rootMotion.position,
-              quaternion: new T.Quaternion().setFromEuler(new T.Euler(angle, yaw, 0, 'YXZ')).toArray(),
-              worldVelocity: rootMotion.worldVelocity
-            },
-            [Math.cos(yaw) * angular, 0, -Math.sin(yaw) * angular],
-            joints,
-            tips
-          )
-          // The visible width multiplier stretches only X; symmetric palm
-          // tips cancel that displacement at their midpoint, before world rotation.
-          const [a, b] = final.endpoints
-          const point = midpoint(a!.worldPoint, b!.worldPoint)
-          const predicted = projectedHand(seconds)
-          if (
-            point.some(
-              (value, k) =>
-                Math.abs(value - predicted[k]!) >
-                Math.max(1, Math.abs(value), Math.abs(predicted[k]!)) * Number.EPSILON * 32
-            )
-          )
-            throw new Error('E_DIVE_CONTACT: final pose invalidates analytic bracket')
-          return { point, velocity: midpoint(a!.worldVelocity, b!.worldVelocity) }
-        },
+        visibility,
+        endpointAt: finalHand,
         surfaceAt(_, [x, , z]) {
           const point: Vec3 = [x, level, z]
           return inWater(point) ? { point, normal: [0, 1, 0], velocity: [0, 0, 0] } : null
@@ -717,7 +748,7 @@ export function createPerformers(
       if (!entry) throw new Error('E_DIVE_CONTACT: analytic root is outside the flight')
       const contacts = entry.event ? [entry.event] : []
       const trackInput = JSON.stringify([
-        'dive-hand-v6',
+        'dive-hand-v7',
         id,
         surface,
         launch,
@@ -725,7 +756,8 @@ export function createPerformers(
         takeoffSeconds,
         level,
         scale,
-        waterSize
+        waterSize,
+        constraint?.poses ?? null
       ])
       const source = waterContactProvenance(trackInput, contacts).contactSource(spec.instancePath)
       impacts.push(...contacts)
@@ -735,15 +767,20 @@ export function createPerformers(
         const angle = pitch(t)
         const bend = t < 0 ? 0.15 * Math.sin(Math.PI * clamp(1 + t / 0.38)) ** 2 : 0
         const source = Math.max(0, Math.min(end, t))
-        contact.position.set(...projectedHand(source))
+        contact.position.set(...finalHand(source).point)
         contact.position.y -= bend * scale
         actor.root.position.set(...rootFlight(source).position)
         actor.root.position.y -= bend * scale
         actor.root.rotation.set(angle, yaw, 0, 'YXZ')
         actor.head.rotation.x = 0.17 * Math.sin(angle)
-        for (const { arm, elbow, rotation } of diveArms) {
-          arm.quaternion.copy(rotation)
-          elbow.quaternion.identity()
+        for (const [i, { arm, elbow, rotation }] of diveArms.entries()) {
+          if (constraint) {
+            arm.quaternion.fromArray(constraint.poses[i]!.shoulder)
+            elbow.quaternion.fromArray(constraint.poses[i]!.elbow)
+          } else {
+            arm.quaternion.copy(rotation)
+            elbow.quaternion.identity()
+          }
         }
         for (const { thigh, knee, foot } of actor.sides) {
           thigh.rotation.x = -Math.acos(clamp(1 - bend / 0.82))

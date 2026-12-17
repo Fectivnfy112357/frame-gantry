@@ -15,7 +15,7 @@ import { sha256Hex, type BuildArtifact } from '@framegantry/schema'
 const SLOT = '<script type="application/json" id="__fgVehicleCapture"></script>'
 const PREFIX = '__renderSdk:vehicle-prepared '
 
-interface PrivateSourceClock {
+export interface PrivateSourceClock {
   authoredFps: number
   physicsFps: number
   maxStepsPerOutputFrame: number
@@ -93,6 +93,35 @@ interface VehicleReceiptOwner {
   endFrame: number
   previous?: VehicleRenderCheckpoint
 }
+/** Runtime-only launch configuration; never comes from component, schema or the delivered plan. */
+export function configuredVehicleSourceClock(
+  value: string | undefined,
+  outputFps: number
+): PrivateSourceClock | undefined {
+  if (value === undefined) return undefined
+  const invalid = () => new Error('E_DOMAIN_VEHICLE_CAPTURE: invalid private source clock configuration')
+  let profile: PrivateSourceClock
+  try {
+    profile = JSON.parse(value)
+  } catch {
+    throw invalid()
+  }
+  if (
+    !profile ||
+    Object.keys(profile).length !== 3 ||
+    ![profile.authoredFps, profile.physicsFps, outputFps].every((rate) => Number.isFinite(rate) && rate > 0) ||
+    !Number.isSafeInteger(profile.maxStepsPerOutputFrame) ||
+    profile.maxStepsPerOutputFrame < 1 ||
+    relateTimeGrids(outputFps, profile.physicsFps).ceil(1) > profile.maxStepsPerOutputFrame
+  )
+    throw invalid()
+  return Object.freeze({
+    authoredFps: profile.authoredFps,
+    physicsFps: profile.physicsFps,
+    maxStepsPerOutputFrame: profile.maxStepsPerOutputFrame
+  })
+}
+
 interface ReceiptClock {
   outputFps: number
   sourceClock?: PrivateSourceClock

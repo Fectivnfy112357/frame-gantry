@@ -22,7 +22,12 @@ import {
 } from './motion/vehicle-step.ts'
 import { commitVehicleFrame } from './motion/vehicle-frame-table.ts'
 import { prepareHorizontalRegions } from './motion/horizontal-regions.ts'
-import { vehicleChaseView } from './motion/vehicle-view-history.ts'
+import {
+  readChaseRootRows,
+  vehicleChaseView,
+  VIEW_HISTORY_ROWS,
+  type ChaseRootRow
+} from './motion/vehicle-view-history.ts'
 
 /**
  * 3D 游戏系统：烘焙表、固定步长物理、街机载具层、AI 控制、HUD 读数。
@@ -362,6 +367,9 @@ interface VehicleWindowCheckpoint {
   contactPrefix: SourceEventPrefix
   // Optional view receipt is independent of dynamics and tied to its recurrence.
   chase: ReturnType<ReturnType<typeof vehicleChaseView>['checkpoint']>
+  // Raw samples read by the view (including its last right-side query).
+  // These are not roots to publish or physical checkpoints to replay.
+  viewRows: readonly ChaseRootRow[] | null
 }
 
 interface VehicleWindow {
@@ -717,7 +725,7 @@ function prepareGame(
     // cut mode and look target never enter the world/checkpoint source key.
     const { wheelNodes: _wheelNodes, ...dynamics } = v
     source = checkpointIdentity([
-      'vehicle-window-v6',
+      'vehicle-window-v7',
       window.worldSourceKey ?? null,
       VEHICLE_SOLVER_VERSION,
       fps,
@@ -742,10 +750,7 @@ function prepareGame(
       validSourceEventPrefix(candidate.contactPrefix) &&
       candidate.motion &&
       fields.every((key) => Number.isFinite(candidate.motion[key]))
-    // A missing/stale historical filter cannot be invented from the final
-    // pose; an explicit unfiltered or absent camera needs no such history.
-    const viewValid = stateValid && vehicleChaseView(spec.camera, candidate.chase).compatible
-    if (!stateValid || !viewValid) {
+    if (!stateValid) {
       if (!window.recoverPrefix && (from > 0 || restart !== undefined))
         fail(
           'E_GAME_WINDOW_CHECKPOINT',
@@ -792,6 +797,13 @@ function prepareGame(
 
   const initialState = restart ? { ...restart.motion } : initialVehicleMotion(v)
   const chase = vehicleChaseView(spec.camera, restart?.chase)
+  let viewRows = window ? (restart ? readChaseRootRows(restart.viewRows, restart.nextFrame) : []) : null
+  if (restart && !chase.compatible) {
+    // This is presentation only: never rerun a trusted physical prefix to
+    // invent a replacement damping history.
+    if (!viewRows) fail('E_GAME_VIEW_HISTORY', '/game/window', 'view-prefix samples are unavailable or over budget')
+    chase.rebuild(viewRows!)
+  }
 
   const poses = new Float32Array(storedFrames.length * entityCount * 6)
   const velocities = new Float32Array(storedFrames.length * 3)
@@ -932,7 +944,13 @@ function prepareGame(
     sourceSteps.advanceTo(target)
     if (f >= from && storedFrames[storePtr] !== f) continue
     const visible =
-      (offset > 0 || opts.sourceClock) && (f >= from || cam) ? sourceSteps.prospective(offset) : sourceSteps.committed()
+      (offset > 0 || opts.sourceClock) && (f >= from || cam || viewRows)
+        ? sourceSteps.prospective(offset)
+        : sourceSteps.committed()
+    if (viewRows) {
+      if (viewRows.length >= VIEW_HISTORY_ROWS) viewRows = null
+      else viewRows.push([visible.x, visible.y, visible.z, visible.heading])
+    }
     if (f < from) {
       // Warm camera history without publishing skipped source rows.
       if (cam) chase.sample(visible)
@@ -1085,7 +1103,8 @@ function prepareGame(
             nextFrame: to,
             motion: sourceSteps.committed(),
             contactPrefix,
-            chase: chase.checkpoint()
+            chase: chase.checkpoint(),
+            viewRows
           }
         }
       : {})

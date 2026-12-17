@@ -54,7 +54,13 @@ import { captureExposureFrameSequence, exposureShot } from './exposure-capture.t
 import type { ExposureSequenceResult } from './exposure-capture.ts'
 import { assertCaptureOptions, buildHyperframesArgv } from './argv.ts'
 import { exposureCapturePlan, hasDisplayReferencePage, readExposurePage } from '@framegantry/compiler'
-import { vehicleCapturePage, vehicleReceiptsIn, type VehicleRenderCheckpoint } from './vehicle-checkpoint.ts'
+import {
+  configuredVehicleSourceClock,
+  vehicleCapturePage,
+  vehicleReceiptsIn,
+  type VehicleRenderCheckpoint,
+  type PrivateSourceClock
+} from './vehicle-checkpoint.ts'
 import type { CaptureLayerId } from '@framegantry/schema/internal/layers'
 
 export interface SegmentRenderOptions {
@@ -372,7 +378,8 @@ async function renderSegmented(
   segments: readonly SegmentPlanEntry[],
   framesDir: string,
   credentialDigest: string,
-  layerPlan: LayerCapturePlan | null
+  layerPlan: LayerCapturePlan | null,
+  sourceClock?: PrivateSourceClock
 ): Promise<SegmentRenderOutput> {
   mkdirSync(framesDir, { recursive: true })
   const outcomes: SegmentRunOutcome[] = []
@@ -385,7 +392,7 @@ async function renderSegmented(
   // instances overlap across a segment. Shutters, split layers and multiple
   // workers still use ordinary capture: they do not own one source journal.
   const vehicles =
-    opts.resume &&
+    (opts.resume || sourceClock) &&
     opts.workers === 1 &&
     !layerPlan &&
     !opts.exposure &&
@@ -394,6 +401,8 @@ async function renderSegmented(
     segments.every((s, i) => (i === 0 || segments[i - 1]!.end + 1 === s.start) && s.end + 1 - s.start === s.frames)
       ? plan.components.filter(({ id }) => id === 'shot.game-race')
       : []
+  if (sourceClock && !vehicles.length)
+    throw new Error('E_DOMAIN_VEHICLE_CAPTURE: private clock requires a single-worker, contiguous vehicle capture')
   const checkpoints = new Map<string, VehicleRenderCheckpoint>()
   const contactDigest = (batch: NonNullable<ReturnType<typeof vehicleReceiptsIn>>) =>
     digestOf(encodeCheckpointJson(batch.map(({ checkpoint, contacts }) => [checkpoint.owner, contacts])))
@@ -410,7 +419,7 @@ async function renderSegmented(
         previous: checkpoints.get(instancePath)
       }))
     const readReceipt = (log: string, nonce: string) =>
-      vehicleReceiptsIn(log, nonce, seg.start, seg.end + 1, { outputFps: plan.fps }, owners)
+      vehicleReceiptsIn(log, nonce, seg.start, seg.end + 1, { outputFps: plan.fps, sourceClock }, owners)
     const dir = join(framesDir, 'seg-' + String(seg.index).padStart(4, '0'))
     mkdirSync(dir, { recursive: true })
     const logPath = join(opts.outDir, 'hyperframes.seg-' + String(seg.index).padStart(4, '0') + '.log')
@@ -424,6 +433,7 @@ async function renderSegmented(
       workers: opts.workers,
       envDrift: opts.envDrift,
       captureBackend: opts.captureBackend ?? 'alpha',
+      ...(sourceClock ? { sourceClock } : {}),
       start: seg.start,
       end: seg.end,
       frames: seg.frames
@@ -486,7 +496,17 @@ async function renderSegmented(
             ? scanFrames(dir)
             : null
         const frameHashes = frameProof?.frameFileSha256
-        if (frameProof && frameHashes?.length === seg.frames && meta.frameDigest === digestOf(frameHashes)) {
+        const resumed =
+          frameProof && owners.length && typeof meta.vehicleCaptureNonce === 'string'
+            ? readReceipt(text, meta.vehicleCaptureNonce)
+            : undefined
+        const usableReceipt = resumed && meta.vehicleContactDigest === contactDigest(resumed) ? resumed : undefined
+        if (
+          frameProof &&
+          frameHashes?.length === seg.frames &&
+          meta.frameDigest === digestOf(frameHashes) &&
+          (!sourceClock || !owners.length || usableReceipt)
+        ) {
           const reusedLayers: SegmentLayerOutcomes = {}
           if (layerPlan) {
             const prefix = 'hyperframes.seg-' + String(seg.index).padStart(4, '0')
@@ -520,13 +540,8 @@ async function renderSegmented(
             lastSha256: frameHashes[frameHashes.length - 1]!,
             ...(layerPlan ? { layer: reusedLayers } : {})
           })
-          const resumed =
-            owners.length && typeof meta.vehicleCaptureNonce === 'string'
-              ? readReceipt(text, meta.vehicleCaptureNonce)
-              : undefined
-          // Old/incomplete segment receipts cannot supply even one owner of
-          // this step; keep their last verified prefixes instead.
-          if (resumed && meta.vehicleContactDigest === contactDigest(resumed)) adopt(resumed)
+          // An incomplete batch cannot replace even one owner's prefix.
+          if (usableReceipt) adopt(usableReceipt)
           logs.push(text)
           continue
         }
@@ -549,7 +564,8 @@ async function renderSegmented(
           artifact,
           seg.start,
           seg.end + 1,
-          owners.flatMap(({ previous }) => (previous ? [previous] : []))
+          owners.flatMap(({ previous }) => (previous ? [previous] : [])),
+          sourceClock
         )
       : undefined
     let result: FrameStageResult
@@ -570,6 +586,8 @@ async function renderSegmented(
       vehicleJob?.dispose()
     }
     const preparedVehicle = vehicleJob ? readReceipt(result.renderLog.text!, vehicleJob.nonce) : undefined
+    if (vehicleJob && sourceClock && !preparedVehicle)
+      throw new Error('E_DOMAIN_VEHICLE_CAPTURE: missing or invalid private-clock receipt ' + logPath)
     if (vehicleJob && !preparedVehicle)
       process.emitWarning(
         logPath + ': vehicle receipt unavailable; the next segment will replay from a trusted prefix',
@@ -627,7 +645,7 @@ async function renderSegmented(
       ) + '\n'
     )
     renameSync(tempMeta, metaPath)
-    if (preparedVehicle) adopt(preparedVehicle)
+    if (preparedVehicle && opts.resume) adopt(preparedVehicle)
     outcomes.push({
       exitCode: result.exitCode,
       signal: result.signal,
@@ -1037,9 +1055,21 @@ async function renderArtifactInner(
   assertCaptureArgv(artifact, opts.argv)
 
   const segments = opts.segments ?? []
+  const sourceClock = configuredVehicleSourceClock(process.env.FRAMEGANTRY_PRIVATE_VEHICLE_CLOCK, plan.fps)
+  if (sourceClock && (segments.length < 2 || !opts.buildArgv))
+    throw new Error('E_DOMAIN_VEHICLE_CAPTURE: private clock requires actual segmented capture argv')
   if (segments.length > 1) {
     if (opts.exposure) assertExposurePartitions(plan, segments)
-    const raw = await renderSegmented(artifact, plan, opts, segments, framesDir, credential.digest, layerPlan)
+    const raw = await renderSegmented(
+      artifact,
+      plan,
+      opts,
+      segments,
+      framesDir,
+      credential.digest,
+      layerPlan,
+      sourceClock
+    )
     if (opts.exposure && exposurePage) {
       assertCaptureComplete(raw.first)
       return renderSegmentedExposure(artifact, plan, opts, opts.exposure, exposurePage, raw, credential.digest)

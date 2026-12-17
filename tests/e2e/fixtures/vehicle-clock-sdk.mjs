@@ -1,0 +1,150 @@
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { buildHyperframesArgv, compileAssembly, loadTheme, renderArtifact } from '@framegantry/sdk'
+
+const root = process.cwd()
+const dir = join(root, 'components/shots/game-race')
+assert.equal(process.env.FRAMEGANTRY_PRIVATE_VEHICLE_CLOCK, undefined)
+process.env.FRAMEGANTRY_PRIVATE_VEHICLE_CLOCK = JSON.stringify({
+  authoredFps: 24,
+  physicsFps: 120,
+  maxStepsPerOutputFrame: 5
+})
+const width = 320,
+  height = 180,
+  themeId = 'dark-grid'
+const read = (path) => JSON.parse(readFileSync(path, 'utf8'))
+const report = {}
+const theme = loadTheme(root, themeId)
+try {
+  mkdirSync(dir, { recursive: true })
+  cpSync(join(root, 'node_modules/@framegantry/sdk/components/shots/game-race'), dir, { recursive: true })
+  const scenePath = join(dir, 'assets/scene.json')
+  const scene = read(scenePath)
+  delete scene.water
+  scene.terrain.heightScale = 0.01
+  const [kart, pylon] = scene.entities
+  kart.transform.position = [0, 0.45, 0]
+  pylon.transform.position = [0, 0.45, 2.5]
+  scene.entities = [kart, pylon]
+  Object.assign(scene.game.vehicle, {
+    engineForce: 691200,
+    drag: 0,
+    maxSpeed: 120,
+    grip: 1,
+    start: { position: [0, 0.45, 0], heading: 0 }
+  })
+  delete scene.game.ai
+  scene.game.inputs = [{ frame: 3, action: 'throttle', value: 1 }]
+  const data = Buffer.from(JSON.stringify(scene))
+  writeFileSync(scenePath, data)
+  const manifestPath = join(dir, 'manifest.json')
+  const manifest = read(manifestPath)
+  Object.assign(
+    manifest.assets.find(({ path }) => path === 'assets/scene.json'),
+    {
+      bytes: data.length,
+      sha256: createHash('sha256').update(data).digest('hex')
+    }
+  )
+  writeFileSync(manifestPath, JSON.stringify(manifest))
+  for (const fps of [24, 60]) {
+    const durationFrames = fps + 1
+    const doc = {
+      assemblyVersion: 'qpa/1.1.0',
+      composition: { id: 'clock-race', fps, width, height, durationFrames, seed: 21 },
+      theme: { base: themeId },
+      components: [{ path: 'race', stage: 'three', component: { id: 'shot.game-race', version: '1.0.0' } }]
+    }
+    const path = join(root, 'out/private-clock-' + fps)
+    const { artifact, plan } = await compileAssembly(doc, { root, outDir: join(path, 'build'), theme, themeId })
+    const mid = fps / 2
+    const segments = [
+      { index: 0, start: 0, end: mid - 1, frames: mid },
+      { index: 1, start: mid, end: fps, frames: fps + 1 - mid }
+    ]
+    const run = (label, resume) => {
+      const outDir = join(path, label),
+        framesDir = join(outDir, 'frames')
+      const argv = buildHyperframesArgv({
+        compositionFile: artifact.entry,
+        outDir: framesDir,
+        fps,
+        compositionWidth: width,
+        compositionHeight: height,
+        workers: 1,
+        envDrift: false
+      })
+      return renderArtifact(artifact, plan, {
+        root,
+        outDir,
+        framesDir,
+        workers: 1,
+        envDrift: false,
+        selfCompare: false,
+        segments,
+        resume,
+        argv
+      })
+    }
+    const inspect = (capture) =>
+      capture.segments.map((seg) => {
+        const meta = read(join(seg.dir, 'segment.meta.json'))
+        const uniq = new Map()
+        for (const line of readFileSync(seg.logPath, 'utf8').split('\n')) {
+          const key = '__renderSdk:vehicle-prepared '
+          if (line.includes(key)) {
+            const chunk = JSON.parse(line.slice(line.indexOf(key) + key.length))
+            if (chunk.nonce === meta.vehicleCaptureNonce) uniq.set(chunk.index, chunk)
+          }
+        }
+        const records = [...uniq.values()].sort((a, b) => a.index - b.index)
+        assert.ok(records.length && records[0].count === records.length, 'complete real browser receipt')
+        const decoded = JSON.parse(
+          Buffer.concat(records.map(({ data }) => Buffer.from(data, 'base64'))).toString('utf8')
+        )
+        assert.deepEqual(decoded.sourceClock, { authoredFps: 24, physicsFps: 120, maxStepsPerOutputFrame: 5 })
+        return decoded.receipts[0]
+      })
+    const baseline = await run('cold', false)
+    const seeded = await run('resumed', true)
+    rmSync(join(seeded.segments[1].dir, 'segment.meta.json'))
+    const resumed = await run('resumed', true)
+    assert.equal(resumed.first.renderEnv.rasterBackend, 'chrome-gpu')
+    assert.deepEqual(
+      resumed.segments.map(({ reused }) => !!reused),
+      [true, false]
+    )
+    assert.equal(resumed.finalFrames.count, durationFrames)
+    assert.deepEqual(resumed.finalFrames.frameFileSha256, baseline.finalFrames.frameFileSha256)
+    assert.ok(new Set(resumed.finalFrames.frameFileSha256).size > 3)
+    const cold = inspect(baseline),
+      warm = inspect(resumed)
+    assert.equal(cold[1].steps, 121)
+    assert.equal(warm[0].steps, 61 - 120 / fps)
+    assert.equal(warm[1].steps, 61 + 120 / fps)
+    assert.ok(
+      warm[0].contacts.length > 0,
+      'real vehicle reaches a physical constraint after the authored frame-3 input'
+    )
+    assert.ok(warm[0].contacts.every(({ step }) => step >= 15))
+    assert.deepEqual(warm[1].checkpoint.state.motion, cold[1].checkpoint.state.motion)
+    report[fps] = {
+      steps: warm.map(({ steps }) => steps),
+      frames: durationFrames,
+      warmMotion: warm[1].checkpoint.state.motion,
+      contacts: warm.flatMap(({ contacts }) => contacts),
+      contactPrefix: warm[1].checkpoint.state.contactPrefix,
+      sharedHalfSecondFrame: resumed.finalFrames.frameFileSha256[mid]
+    }
+  }
+  assert.deepEqual(report[24].warmMotion, report[60].warmMotion)
+  assert.deepEqual(report[24].contacts, report[60].contacts)
+  assert.deepEqual(report[24].contactPrefix, report[60].contactPrefix)
+  console.log(JSON.stringify(report))
+} finally {
+  delete process.env.FRAMEGANTRY_PRIVATE_VEHICLE_CLOCK
+  rmSync(dir, { recursive: true, force: true })
+}

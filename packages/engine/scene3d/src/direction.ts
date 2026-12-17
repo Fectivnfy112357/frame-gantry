@@ -392,7 +392,8 @@ export function createDirection(
                 : undefined,
             fps,
             durationFrames,
-            contactPlane: plane && [plane.level, plane.size]
+            contactPlane: plane && [plane.level, plane.size],
+            diveKeepouts: castSpec?.dives?.length ? pieces?.fixedBoxes : undefined
           }),
           cache: { seed, units: 'm', stepSeconds: 1 / fps, assets: [], solverVersion: 'performance-contacts-v5' },
           dependencies: requested.length ? [supportIdentity] : [],
@@ -420,7 +421,8 @@ export function createDirection(
                     trim: finish('cloth', 'text')
                   },
                   s.water?.size,
-                  readSupport
+                  readSupport,
+                  pieces?.fixedBoxes
                 )
               const ids = new Set(cast?.contacts.map(({ id }) => id))
               drops = (s.drops ?? []).map((drop) => {

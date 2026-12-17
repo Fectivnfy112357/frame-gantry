@@ -14,6 +14,7 @@ type Part = { material: string; repeat?: { count: number; step: Vec3 } } & (
   | { kind: 'beam'; from: Vec3; to: Vec3; section: [number, number] }
 )
 
+export type FixedPieceBox = Readonly<{ min: Vec3; max: Vec3 }>
 export interface SetPiecesSpec {
   materials: Record<string, Finish>
   floor?: { id: string; size: [number, number]; tint: string }
@@ -69,6 +70,7 @@ export function createSetPieces(T: any, k: Kit, resolve?: (key: string) => unkno
     const root = new T.Group()
     const palette = new Map<string, any>()
     const owners = new Set<string>()
+    const fixedBoxes: FixedPieceBox[] = []
     const anchors = new Map<
       string,
       {
@@ -96,6 +98,7 @@ export function createSetPieces(T: any, k: Kit, resolve?: (key: string) => unkno
         throw Error('E_PIECE_SUPPORT: duplicate or invalid owner ' + id)
       if (id) owners.add(id)
       const points = new Map<string, Vec3>()
+      const fixed = from.every((v, i) => v === to[i]) && spin.every((v) => v === 0)
       tuple(from)
       tuple(to)
       tuple(spin)
@@ -139,8 +142,17 @@ export function createSetPieces(T: any, k: Kit, resolve?: (key: string) => unkno
           }
         } else if ('topAnchors' in part) throw Error('E_PIECE_SUPPORT: only explicit box tops are supported')
         for (let i = 0; i < count; i++) {
-          if (part.kind === 'box') frame.box(offset(part.at, i), part.size, m)
-          else if (part.kind === 'beam') frame.beam(offset(part.from, i), offset(part.to, i), part.section, m)
+          if (part.kind === 'box') {
+            const at = offset(part.at, i)
+            frame.box(at, part.size, m)
+            if (fixed) {
+              const center = at.map((value, axis) => value + from[axis]!) as Vec3
+              const min = center.map((value, axis) => value - part.size[axis]! / 2) as Vec3
+              const max = center.map((value, axis) => value + part.size[axis]! / 2) as Vec3
+              if (![...min, ...max].every(Number.isFinite)) throw Error('E_PIECE_VECTOR: unrepresentable box')
+              fixedBoxes.push({ min, max })
+            }
+          } else if (part.kind === 'beam') frame.beam(offset(part.from, i), offset(part.to, i), part.section, m)
           else throw Error('E_PIECE_KIND')
         }
       }
@@ -240,7 +252,7 @@ export function createSetPieces(T: any, k: Kit, resolve?: (key: string) => unkno
       if (!value) throw Error('E_PIECE_SUPPORT: unresolved local shot anchor ' + JSON.stringify(ref))
       return value
     }
-    return { root, setFrame, anchor, outputs: [...anchors.values()] }
+    return { root, setFrame, anchor, outputs: [...anchors.values()], fixedBoxes }
   }
   return { setPieces }
 }
