@@ -669,7 +669,7 @@ export function throwAssemblyFaults(faults: AssemblyFault[]): never {
 }
 
 export interface AssemblyCompileOptions {
-  /** Emit a separate local-only interactive page for one sprite-runner instance. */
+  /** Emit an independent local-only preview for a supported sprite or race instance. */
   localPreviewInstance?: string
   quality?: ProjectQuality
   root: string

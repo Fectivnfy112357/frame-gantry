@@ -330,6 +330,8 @@ type PreparedTable = ({ values: number[][] } | { frames: number; bytes: number; 
 
 export interface ResolvedDomainNode {
   identity: DomainResultIdentity
+  /** A prerequisite with no independent author-facing solve selection. */
+  internal?: true
   /** 输入快照及其依赖的完整上下文；不相关的种子、步长或资产显式填 null／空数组。 */
   inputVersion: string
   cache: {

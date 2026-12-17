@@ -967,6 +967,26 @@ test('正式地形表面查询刷新同一场景变换，不能读取已卸载�
   assert.throws(() => blocks.updateDetail({ x: 20, y: 3, z: 2 }, 30), /E_SCENE_BINDING_STALE: terrain/)
 })
 
+test('程序生成分块按规则与网格坐标持有独立代次，显隐往返不复活旧资源', () => {
+  const build = () => sceneApi.build(sceneDoc(), { models: { rock: ROCK } }).terrain!.splitForDisplay(8)
+  const blocks = build()
+  const first = blocks.allocation('0:0')!
+  const other = blocks.allocation('8:0')!
+  assert.equal(first.rule, 'regular-terrain-cell')
+  assert.equal(first.candidate, '0:0')
+  const original = blocks.readAllocation(first)
+  blocks.setVisible(['8:0'])
+  assert.throws(() => blocks.readAllocation(first), /E_TERRAIN_BLOCK_STALE/)
+  blocks.setVisible(['8:0', '0:0'])
+  const second = blocks.allocation('0:0')!
+  assert.equal(second.candidate, first.candidate)
+  assert.equal(second.generation, first.generation + 1)
+  assert.notEqual(blocks.readAllocation(second), original)
+  assert.equal(blocks.allocation('8:0'), other)
+  assert.throws(() => blocks.readAllocation({ ...second }), /E_TERRAIN_BLOCK_STALE/)
+  assert.throws(() => build().readAllocation(second), /E_TERRAIN_BLOCK_STALE/)
+})
+
 test('近远地形块跨接缝使用同一组边与属性，切远再回近不改物理地表', () => {
   const built = sceneApi.build(sceneDoc(), { models: { rock: ROCK }, clock: clockAt(0) })
   const terrain = built.terrain!

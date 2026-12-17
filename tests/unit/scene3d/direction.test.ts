@@ -217,7 +217,9 @@ test('真实镜头的命名演员运动随机流不随装配地址或外观流�
 test('正式支持镜头以同一锚点锁脚、放手与取样，并只为最后采用的有界接触编排声音', async () => {
   const component = (await import(new URL('components/shots/support-study/src/index.ts', root).href)).default
   async function build(impact: 'hit' | 'miss' | 'floor' | 'floor-miss') {
-    const domain = createDomainMount([])
+    const domain = createDomainMount([
+      { instancePath: 'shot/test', declaredPath: 'shot/test', pointer: '/components/0/solve', solve: { level: 'L0' } }
+    ])
     domain.bind({
       instancePath: 'anchor-reader',
       name: 'landing',

@@ -1,3 +1,11 @@
+import { bindSceneObjectLifetime } from '../bindings.ts'
+
+type TerrainBlockIdentity = Readonly<{
+  rule: 'regular-terrain-cell'
+  candidate: string
+  generation: number
+}>
+
 /** Visual regions of one regular terrain grid. Source owns material and support geometry. */
 export function createTerrainBlocks(THREE: any, source: any, cells: number, blockCells: number) {
   if (!Number.isSafeInteger(blockCells) || blockCells < 1 || blockCells > cells)
@@ -14,9 +22,12 @@ export function createTerrainBlocks(THREE: any, source: any, cells: number, bloc
   root.matrix.copy(source.matrix)
   root.matrixAutoUpdate = false
   const attributes = ['position', 'normal', 'color'] as const
-  type Block = { mesh: any; sourceIds: number[] }
+  type Block = { mesh: any; sourceIds: number[]; identity: TerrainBlockIdentity; readMesh?: () => any }
   const active = new Map<string, Block>()
   const levels = new Map<string, number>()
+  // Generations belong to the mathematical cell, never to a slot in the
+  // active list. Retiring a visual resource does not retire physical terrain.
+  const generations = new Map<string, number>()
   function readRevision() {
     const { geometry, material } = source
     const index = geometry.index
@@ -99,7 +110,10 @@ export function createTerrainBlocks(THREE: any, source: any, cells: number, bloc
     mesh.name = 'terrain:' + id
     mesh.receiveShadow = source.receiveShadow
     mesh.castShadow = source.castShadow
-    return { mesh, sourceIds }
+    const generation = (generations.get(id) ?? 0) + 1
+    if (!Number.isSafeInteger(generation)) throw Error('E_TERRAIN_BLOCK: exhausted resource generation')
+    const identity: TerrainBlockIdentity = Object.freeze({ rule: 'regular-terrain-cell', candidate: id, generation })
+    return { mesh, sourceIds, identity }
   }
 
   function equalAttributes(block: Block) {
@@ -142,11 +156,14 @@ export function createTerrainBlocks(THREE: any, source: any, cells: number, bloc
       mesh.geometry.dispose()
     }
     for (const [id, block] of incoming) {
-      active.set(id, block)
-      levels.set(id, steps.get(id)!)
       root.add(block.mesh)
+      block.readMesh = bindSceneObjectLifetime(block.mesh, root, 'terrain/' + id)
+      active.set(id, block)
+      generations.set(id, block.identity.generation)
+      levels.set(id, steps.get(id)!)
     }
-    for (const { mesh } of active.values()) {
+    for (const { identity } of active.values()) {
+      const mesh = readAllocation(identity)
       mesh.material = source.material
       mesh.castShadow = source.castShadow
       mesh.receiveShadow = source.receiveShadow
@@ -257,5 +274,20 @@ export function createTerrainBlocks(THREE: any, source: any, cells: number, bloc
     )
     return [...levels].sort(([a], [b]) => a.localeCompare(b))
   }
-  return { root, ids: [...spans.keys()], setVisible, updateDetail }
+  function readAllocation(lease: TerrainBlockIdentity) {
+    const block = active.get(lease?.candidate)
+    // The lease belongs to the live producer, not a serialized guess.
+    if (!block || block.identity !== lease) throw Error('E_TERRAIN_BLOCK_STALE: missing or retired visual resource')
+    return block.readMesh!()
+  }
+  return {
+    root,
+    ids: [...spans.keys()],
+    setVisible,
+    updateDetail,
+    allocation(id: string): TerrainBlockIdentity | null {
+      return active.get(id)?.identity ?? null
+    },
+    readAllocation
+  }
 }

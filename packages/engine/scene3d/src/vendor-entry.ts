@@ -12,7 +12,7 @@ import { createSceneDoc } from './scene-doc.ts'
 import * as bindings from './bindings.ts'
 import { validateGameSpec } from './game-doc.ts'
 import { bindDomain, domains } from './domains.ts'
-import { bindVehicleMotion } from './motion/index.ts'
+import { bindLiveVehicle, bindVehicleMotion } from './motion/index.ts'
 import { projectOpaqueAnchor } from './camera/opaque-projection.ts'
 import { createOpaqueGeometryIndex } from './camera/opaque-index.ts'
 
@@ -127,7 +127,12 @@ export function install(
         : {}),
       modelApi
     }
-    const stage = { ...kit, ...createArchitecture(THREE, kit), ...createPerformers(THREE, kit, performanceSeed) }
+    const stage = {
+      ...kit,
+      ...createArchitecture(THREE, kit),
+      ...createPerformers(THREE, kit, performanceSeed),
+      localVehicle: bindLiveVehicle(THREE)
+    }
     return { ...stage, ...createDirection(THREE, stage, resolveToken, readView, performanceSeed, stageContactSound) }
   }
 

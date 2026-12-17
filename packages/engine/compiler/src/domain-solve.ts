@@ -35,7 +35,9 @@ export async function prepareDeclaredSolvers(
     }
   }
   for (const requirement of interpretation.solveRequirements) {
-    const matches = candidates.filter((candidate) => candidate.identity.instancePath === requirement.instancePath)
+    const matches = candidates.filter(
+      (candidate) => !candidate.internal && candidate.identity.instancePath === requirement.instancePath
+    )
     const names = matches.map((candidate) => candidate.identity.objectId + '/' + candidate.identity.resultName).sort()
     const refuse = (why: string): never => {
       throw new RefuseError('E_DOMAIN_OUTPUT', {

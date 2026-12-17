@@ -1,9 +1,11 @@
-import { createDomainClock, timeOf } from '@framegantry/det'
+import { createDomainClock, timeOf, type DomainClock } from '@framegantry/det'
 import { VEHICLE_SOLVER_VERSION } from './vehicle-step.ts'
 import type { VehicleSourceClock } from './vehicle-clock.ts'
 import type { RootSample } from '@framegantry/schema'
 import type { PerformanceSeedScope } from '../performers.ts'
 import type { BuiltScene, NormalizedScene } from '../scene-doc.ts'
+import { bindSceneObjectLifetime } from '../bindings.ts'
+import { createVehicleSession } from './vehicle-session.ts'
 import {
   bakeGame,
   bakeGameWindow,
@@ -37,6 +39,95 @@ interface VehicleCapturePreparation {
   stage: (checkpoint: VehicleCaptureCheckpoint, steps: number, contacts: readonly VehicleCommittedContact[]) => void
 }
 
+function mountedVehicleWorld(built: BuiltScene) {
+  const entities = built.entities
+    .map((e): BakeEntityInput => ({
+      id: e.id,
+      position: e.object.position.toArray(),
+      rotation: [e.object.rotation.x, e.object.rotation.y, e.object.rotation.z],
+      motion: e.physics.motion,
+      collider: e.physics.collider
+    }))
+    .sort((a, b) => (a.id < b.id ? -1 : a.id === b.id ? 0 : 1))
+  const handles = new Map<string, () => boolean>()
+  for (const entry of built.entities) {
+    if (entry.id === built.gameSpec?.vehicle.entity || entry.physics.motion === 'dynamic' || !entry.physics.collider)
+      continue
+    const read = bindSceneObjectLifetime(entry.object, built.root, 'vehicle/constraint/' + entry.id)
+    const { x, z } = entry.object.position
+    const shape = JSON.stringify(entry.physics.collider)
+    handles.set(entry.id, () => {
+      const { position } = read()
+      return position.x === x && position.z === z && JSON.stringify(entry.physics.collider) === shape
+    })
+  }
+  function constraintRevision(id: string) {
+    const live = handles.get(id)
+    if (!live) return false
+    try {
+      return live()
+    } catch (error) {
+      if (!(error instanceof Error) || !error.message.startsWith('E_SCENE_BINDING_STALE:')) throw error
+      return false
+    }
+  }
+  return { entities, constraintRevision }
+}
+
+/** Existing local preview creates an isolated run; ordinary capture still uses the L2 path. */
+export function bindLiveVehicle(T: any) {
+  return (built: BuiltScene, clock: DomainClock, consume: (frame: VehicleFrame) => void) => {
+    const spec = built.gameSpec
+    if (!spec) throw Error('E_GAME_SESSION: scene requires game')
+    const validated = createDomainClock(clock)
+    const { entities, constraintRevision } = mountedVehicleWorld(built)
+    const terrain = built.terrain
+    return () => {
+      const run = createVehicleSession({
+        spec,
+        entities,
+        constraintRevision,
+        clock: validated,
+        ...(terrain ? { heightAt: terrain.heightAt } : {})
+      })
+      return {
+        adopt: run.adopt,
+        receipt: run.receipt,
+        present(frame: number) {
+          const { motion, rotation } = run.read(frame)
+          const { x, y, z, heading, speed, lateral, vy, wheelSpin, nitro, steerNow } = motion
+          const q = new T.Quaternion().setFromEuler(new T.Euler(...rotation, 'YXZ'))
+          consume({
+            root: {
+              objectId: spec.vehicle.entity,
+              seconds: timeOf(frame, validated.fps),
+              position: [x, y, z],
+              quaternion: q.toArray(),
+              worldVelocity: [
+                Math.sin(heading) * speed + Math.cos(heading) * lateral,
+                vy,
+                Math.cos(heading) * speed - Math.sin(heading) * lateral
+              ]
+            },
+            camera: { kind: 'scene' },
+            spin: wheelSpin,
+            hud: {
+              frame,
+              speedMs: speed,
+              speedKmh: speed * 3.6,
+              nitro,
+              progress: frame / Math.max(1, validated.validFrames - 1),
+              steering: steerNow
+            },
+            digest: 'live-source',
+            bytes: 0
+          })
+        }
+      }
+    }
+  }
+}
+
 /** Private host hook; component inputs cannot select or publish a checkpoint. */
 export function bindVehicleMotion(
   T: any,
@@ -50,15 +141,7 @@ export function bindVehicleMotion(
     const clock = createDomainClock(o.clock)
     const { fps, validFrames, instanceStartFrame } = clock
     const objectId = spec.vehicle.entity
-    const entities = built.entities
-      .map((e): BakeEntityInput => ({
-        id: e.id,
-        position: e.object.position.toArray(),
-        rotation: [e.object.rotation.x, e.object.rotation.y, e.object.rotation.z],
-        motion: e.physics.motion,
-        collider: e.physics.collider
-      }))
-      .sort((a, b) => (a.id < b.id ? -1 : a.id === b.id ? 0 : 1))
+    const { entities, constraintRevision } = mountedVehicleWorld(built)
     const owner = { instancePath: o.instancePath as string, objectId }
     const ownerKey = authoredOwners.get(owner.instancePath)
     const worldSourceKey =
@@ -119,6 +202,7 @@ export function bindVehicleMotion(
               clock,
               spec,
               entities,
+              constraintRevision,
               ...(terrain ? { heightAt: terrain.heightAt } : {}),
               ...(capture?.sourceClock ? { sourceClock: capture.sourceClock } : {})
             }

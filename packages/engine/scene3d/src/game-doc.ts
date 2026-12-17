@@ -343,6 +343,8 @@ export interface BakeOptions {
   entities: BakeEntityInput[]
   /** 与渲染网格同一份高度数组的采样函数；缺省 = 平地 0 */
   heightAt?: (x: number, z: number) => number
+  /** Host-owned static constraint generation; absence is not empty space. */
+  constraintRevision?: (id: string) => boolean | number
   clock: DomainClock
   /** Separate authoring and physics rates for privately configured preparation. */
   sourceClock?: VehicleSourceClock
@@ -619,17 +621,12 @@ function checkpointIdentity(data: unknown): string {
   return JSON.stringify(data, (_field, value: unknown) => (Object.is(value, -0) ? { negativeZero: true } : value))
 }
 
-function prepareGame(
-  opts: BakeOptions,
-  window?: VehicleWindow
-): Omit<PreparedVehicleWindow, 'checkpoint'> & { checkpoint?: VehicleWindowCheckpoint } {
-  const spec = opts.spec
-  const v = spec.vehicle
-  const clock = createDomainClock(opts.clock)
-  const { fps, validFrames: durationFrames } = clock
-  const sourceTime = vehicleSourceClock(fps, durationFrames, spec.inputs, opts.sourceClock)
-  const dt = timeOf(1, sourceTime.physicsFps)
-  const inputPrefixAt = (nextFrame: number) => checkpointIdentity(sourceTime.motionPrefixAt(nextFrame))
+/** Shared preparation for the actual live race and offline source. */
+export function prepareVehicleWorld(
+  opts: Pick<BakeOptions, 'spec' | 'entities' | 'heightAt' | 'constraintRevision'>,
+  dt: number
+) {
+  const v = opts.spec.vehicle
   const ground = opts.heightAt ?? (() => 0)
 
   // 构造顺序不影响结果：实体按 id 排序
@@ -652,6 +649,54 @@ function prepareGame(
         circle: { x: e.position[0], z: e.position[2], radius: vehicleRadius + stationaryRadius }
       }
     })
+
+  function currentRotation(visible: VehicleMotionState): Vec3 {
+    const { x, z, heading } = visible
+    const wb2 = v.wheelbase / 2
+    const tr2 = v.track / 2
+    const fx = Math.sin(heading)
+    const fz = Math.cos(heading)
+    const rx = Math.cos(heading)
+    const rz = -Math.sin(heading)
+    const sample = (ox: number, oz: number): number => ground(x + rx * ox + fx * oz, z + rz * ox + fz * oz)
+    const front = (sample(-tr2, wb2) + sample(tr2, wb2)) / 2
+    const rear = (sample(-tr2, -wb2) + sample(tr2, -wb2)) / 2
+    const right = (sample(tr2, wb2) + sample(tr2, -wb2)) / 2
+    const left = (sample(-tr2, wb2) + sample(-tr2, -wb2)) / 2
+    // 姿态只做视觉夹紧（±0.35 rad），不影响轨迹；顺序是 YXZ（组件按此设 Euler order）
+    const pitch = clamp(-(front - rear) / v.wheelbase, -0.35, 0.35)
+    const roll = clamp((right - left) / v.track, -0.35, 0.35)
+    return [pitch, heading, roll]
+  }
+  const model = {
+    vehicle: v,
+    dt,
+    ground,
+    collisionCircles: prepareHorizontalRegions(collisionCircles, opts.constraintRevision)
+  }
+  return { entities, entityIds, entityCount, vehicleRadius, collisionCircles, model, currentRotation }
+}
+
+function prepareGame(
+  opts: BakeOptions,
+  window?: VehicleWindow
+): Omit<PreparedVehicleWindow, 'checkpoint'> & { checkpoint?: VehicleWindowCheckpoint } {
+  const spec = opts.spec
+  const v = spec.vehicle
+  const clock = createDomainClock(opts.clock)
+  const { fps, validFrames: durationFrames } = clock
+  const sourceTime = vehicleSourceClock(fps, durationFrames, spec.inputs, opts.sourceClock)
+  const dt = timeOf(1, sourceTime.physicsFps)
+  const inputPrefixAt = (nextFrame: number) => checkpointIdentity(sourceTime.motionPrefixAt(nextFrame))
+  const {
+    entities,
+    entityIds,
+    entityCount,
+    vehicleRadius,
+    collisionCircles,
+    model: motionModel,
+    currentRotation
+  } = prepareVehicleWorld(opts, dt)
 
   const from = window?.from ?? 0
   const to = window?.to ?? durationFrames
@@ -748,8 +793,6 @@ function prepareGame(
   const initialState = restart ? { ...restart.motion } : initialVehicleMotion(v)
   const chase = vehicleChaseView(spec.camera, restart?.chase)
 
-  const motionModel = { vehicle: v, dt, ground, collisionCircles: prepareHorizontalRegions(collisionCircles) }
-
   const poses = new Float32Array(storedFrames.length * entityCount * 6)
   const velocities = new Float32Array(storedFrames.length * 3)
   const cam = spec.camera ? new Float32Array(storedFrames.length * 6) : null
@@ -803,25 +846,6 @@ function prepareGame(
       fail('E_GAME_BAKE_BUDGET', '/game/budget', 'horizontal contact requires per-frame storage')
     }
     return solved
-  }
-
-  function currentRotation(visible: VehicleMotionState): Vec3 {
-    const { x, z, heading } = visible
-    const wb2 = v.wheelbase / 2
-    const tr2 = v.track / 2
-    const fx = Math.sin(heading)
-    const fz = Math.cos(heading)
-    const rx = Math.cos(heading)
-    const rz = -Math.sin(heading)
-    const sample = (ox: number, oz: number): number => ground(x + rx * ox + fx * oz, z + rz * ox + fz * oz)
-    const front = (sample(-tr2, wb2) + sample(tr2, wb2)) / 2
-    const rear = (sample(-tr2, -wb2) + sample(tr2, -wb2)) / 2
-    const right = (sample(tr2, wb2) + sample(tr2, -wb2)) / 2
-    const left = (sample(-tr2, wb2) + sample(-tr2, -wb2)) / 2
-    // 姿态只做视觉夹紧（±0.35 rad），不影响轨迹；顺序是 YXZ（组件按此设 Euler order）
-    const pitch = clamp(-(front - rear) / v.wheelbase, -0.35, 0.35)
-    const roll = clamp((right - left) / v.track, -0.35, 0.35)
-    return [pitch, heading, roll]
   }
 
   const poseRow = new Float32Array(entityCount * 6)

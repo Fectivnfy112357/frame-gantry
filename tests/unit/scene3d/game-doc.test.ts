@@ -12,8 +12,13 @@ import {
 import { deriveInstanceSeed } from '../../../packages/engine/registry/src/seed.ts'
 import { commitVehicleFrame } from '../../../packages/engine/scene3d/src/motion/vehicle-frame-table.ts'
 import { bakeGameWindow } from '../../../packages/engine/scene3d/src/game-doc.ts'
+import { createVehicleSession } from '../../../packages/engine/scene3d/src/motion/vehicle-session.ts'
 import { prepareVehicleInput } from '../../../packages/engine/scene3d/src/motion/vehicle-input.ts'
-import { bindVehicleMotion, type VehicleCaptureCheckpoint } from '../../../packages/engine/scene3d/src/motion/index.ts'
+import {
+  bindLiveVehicle,
+  bindVehicleMotion,
+  type VehicleCaptureCheckpoint
+} from '../../../packages/engine/scene3d/src/motion/index.ts'
 import { advanceVehicleMotion, initialVehicleMotion } from '../../../packages/engine/scene3d/src/motion/vehicle-step.ts'
 import {
   sampleHorizontalMotion,
@@ -100,6 +105,18 @@ const ENTITIES: BakeEntityInput[] = [
     collider: { shape: 'sphere', radius: 1.2 }
   }
 ]
+
+function mountedFixture(spec: GameSpec, terrain: unknown = null, members = ENTITIES): BuiltScene {
+  const root = new THREE.Group()
+  const entities = members.map((physics) => {
+    const object = new THREE.Object3D()
+    object.position.fromArray(physics.position)
+    object.rotation.set(...physics.rotation)
+    root.add(object)
+    return { id: physics.id, physics, object }
+  })
+  return { root, entities, gameSpec: spec, terrain } as unknown as BuiltScene
+}
 
 function bake(
   spec: GameSpec,
@@ -588,15 +605,7 @@ test('地形尺寸、配色和输出帧率更新只重算真实车辆读取的�
             }
           }
         },
-        {
-          terrain: terrain(width, tint),
-          gameSpec: spec,
-          entities: ENTITIES.map((e) => ({
-            id: e.id,
-            physics: e,
-            object: { position: new THREE.Vector3(...e.position), rotation: new THREE.Euler(...e.rotation) }
-          }))
-        } as unknown as BuiltScene,
+        mountedFixture(spec, terrain(width, tint)),
         (frame) => {
           latest = frame
         }
@@ -1031,15 +1040,7 @@ test('宿主 L2 车辆只读捕获窗口，并在绝对帧使用真实局部源�
       ]
     })
   )
-  const built = {
-    terrain: null,
-    gameSpec: spec,
-    entities: ENTITIES.map((e) => ({
-      id: e.id,
-      object: { position: new THREE.Vector3(...e.position), rotation: new THREE.Euler(...e.rotation) },
-      physics: e
-    }))
-  } as unknown as BuiltScene
+  const built = mountedFixture(spec)
   type Receipt = { checkpoint: VehicleCaptureCheckpoint; steps: number }
   type Sample = Parameters<Parameters<ReturnType<typeof bindVehicleMotion>>[2]>[0]
   const make = (
@@ -1542,4 +1543,55 @@ test('改切镜输入、注视点或无碰撞装饰不重算车辆前缀，改�
       ),
     { code: 'E_GAME_WINDOW_CHECKPOINT' }
   )
+})
+
+test('同一车辆固定源步在线采用真实键输入，离线用等价控制重建；绘制不会增加步数', () => {
+  const spec = specOf(gameDoc({ inputs: [{ frame: 0, action: 'throttle', value: 1 }] }))
+  const clock = { fps: 24, projectSeconds: 0, instanceStartFrame: 0, localFrame: 0, validFrames: 24 }
+  const offline = bakeGame({ spec, clock, entities: ENTITIES })
+  const live = createVehicleSession({ spec, clock, entities: ENTITIES })
+  for (let i = 0; i < 24; i++) {
+    live.adopt(i, { left: false, right: false, jump: true })
+    const { motion, rotation } = live.read(i)
+    const kart = offline.poseAt(i).find(({ id }) => id === 'kart')!
+    assert.deepEqual([motion.x, motion.y, motion.z].map(Math.fround), kart.position)
+    assert.ok(rotation.every((value, axis) => Math.fround(value) === kart.rotation[axis]))
+    assert.deepEqual(live.read(i).motion, motion)
+    assert.equal(live.receipt().evaluations, i)
+  }
+  assert.throws(() => live.read(0), /E_GAME_SESSION_SAMPLE/)
+  assert.throws(() => live.adopt(24, { left: false, right: false, jump: true }), /E_GAME_SESSION_INPUT/)
+})
+
+test('线上真实约束对象卸载或恢复到相同名称时，旧源步不得提交', () => {
+  const spec = specOf(gameDoc())
+  const items = ENTITIES.map((entity) =>
+    entity.id === 'pylon' ? { ...entity, position: [0, 0.5, 1] as [number, number, number] } : entity
+  )
+  const built = mountedFixture(spec, null, items)
+  const clock = { fps: 24, projectSeconds: 0, instanceStartFrame: 0, localFrame: 0, validFrames: 24 }
+  let latest: unknown
+  const create = bindLiveVehicle(THREE)(built, clock, (value) => {
+    latest = value
+  })
+  const run = create()
+  const key = { left: false, right: false, jump: true }
+  run.adopt(0, key)
+  run.present(0)
+  const first = latest
+  const pylon = built.entities.find(({ id }) => id === 'pylon')!.object
+  built.root.remove(pylon)
+  assert.throws(() => run.adopt(1, key), /E_GAME_CONSTRAINT_MISSING: pylon/)
+  built.root.add(pylon)
+  assert.throws(() => run.adopt(1, key), /E_GAME_CONSTRAINT_MISSING: pylon/)
+  run.present(0)
+  assert.deepEqual(latest, first)
+  assert.equal(run.receipt().sourceTicks, 0)
+  assert.equal(run.receipt().eventCount, 0)
+
+  const nextScene = mountedFixture(spec, null, items)
+  const refreshed = bindLiveVehicle(THREE)(nextScene, clock, () => {})()
+  refreshed.adopt(0, key)
+  refreshed.adopt(1, key)
+  assert.equal(refreshed.receipt().sourceTicks, 1)
 })

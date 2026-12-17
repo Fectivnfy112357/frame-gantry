@@ -429,3 +429,8 @@ The packaged example `examples/scenery/support-study.json` calls `ctx.scene3d.di
 - `contactSound:{asset,gain?}` names a declared audio asset. The SDK places one cue for each adopted entry at its project sample time; the image frame rate does not quantize it. Repeated render segments and agreeing views of an explicitly shared world owner do not replay the cue. Conflicting declarations refuse rather than choosing by camera order. This local-source feature does not add cross-shot playback or time-remapping contracts.
 
 The example's `impact` slot selects `hit`, `miss`, `floor`, or `floor-miss`. Miss variants leave the support and release method unchanged and move the released origin clear of the finite plane, so they produce no wetness, waves or sound.
+
+
+#### Local fixed-step race preview
+
+For a `shot.game-race` instance named `race`, pass `localPreviewInstance: 'race'` to `compileAssembly`. The separate `localPreviewEntry` uses the existing preview controls. Left/Right steer, Space accelerates. Frames and cameras only read the last committed source step; physics never advances while drawing or when paused. Saving and restoring the existing input prefix reconstructs a fresh local run with the wheel/contact solver used by ordinary offline captures. Live local keys do not alter the assembly, its ordinary capture page, the authored input script or the offline L2 result. The private preview receipt includes the steps actually evaluated and adopted contact evidence.

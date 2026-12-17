@@ -19,18 +19,25 @@ export function mount(
     bodyIds?: readonly string[]
     sampleBodies?: (tick: number, input: InputState) => PreviewBodies
     sampleX: (tick: number, input: InputState) => number
+  },
+  createMotion?: () => {
+    adopt(frame: number, input: InputState): void
+    present(frame: number): void
+    receipt(): unknown
   }
 ) {
   const lapFrames = source?.lapFrames
   if (lapFrames !== undefined && (!Number.isSafeInteger(lapFrames) || lapFrames < 2))
     throw new Error('E_PREVIEW_RULE: invalid lap length')
   function prepareRun(prefix?: PreviewPrefix) {
+    const motion = createMotion?.()
     const rules = source && createPreviewRules(source.rules, source.targets, source.bodyIds)
     const session = createPreviewSession(
       fps,
       frames,
       8,
       (tick, input) => {
+        motion?.adopt(tick, input)
         if (rules && source) {
           const frame = lapFrames === undefined ? tick : tick % lapFrames
           rules.step(
@@ -44,9 +51,9 @@ export function mount(
       },
       prefix
     )
-    return { rules, session }
+    return { rules, session, motion }
   }
-  let { rules, session } = prepareRun()
+  let { rules, session, motion } = prepareRun()
   let inherited = 0
   let releaseOnResume = false
   const picking = createPreviewPicking()
@@ -66,6 +73,7 @@ export function mount(
   >()
   let awaitingFrame: number[] = []
   let lastLatencyUs: number | undefined
+  motion?.present(0)
   let view = present(0, shownInput, {})
   picking.publish(0, view, false)
   const receipt = () => ({
@@ -74,7 +82,8 @@ export function mount(
     picks: picking.receipt(),
     inputTiming: [...inputTiming].map(([sequence, timing]) => ({ sequence, ...timing })),
     rules: rules?.receipt() ?? [],
-    lap: rules?.lap() ?? 0
+    lap: rules?.lap() ?? 0,
+    ...(motion ? { motion: motion.receipt() } : {})
   })
   const clock = () => Math.round(performance.now() * 1000)
   const controls = document.createElement('div')
@@ -192,6 +201,7 @@ export function mount(
       awaitingFrame = []
       const state = session.pulse(now)
       if (state) {
+        motion?.present(state.frame)
         view = present(state.frame, state.input, rules?.state() ?? {})
         const submittedUs = clock()
         const latest = new Map(state.applied.map((decision) => [decision.action, decision.sequence]))
@@ -299,10 +309,17 @@ export function mount(
       if (!mayRestore()) throw new Error('E_PREVIEW_PREFIX: preview already running')
       const candidate = prepareRun(prefix)
       const frame = Math.max(0, prefix.ticks - 1)
-      const restoredView = present(frame, candidate.session.inputState(), candidate.rules?.state() ?? {})
+      candidate.motion?.present(frame)
+      let restoredView: PreviewView | undefined
+      try {
+        restoredView = present(frame, candidate.session.inputState(), candidate.rules?.state() ?? {})
+      } catch (error) {
+        motion?.present(Math.max(0, session.receipt().ticksCommitted - 1))
+        throw error
+      }
       // Swap only after validation and reconstruction. A restored prefix has
       // no live key focus, no pending physical actions and no stored picks.
-      ;({ rules, session } = candidate)
+      ;({ rules, session, motion } = candidate)
       inherited = prefix.ticks
       releaseOnResume = true
       view = restoredView

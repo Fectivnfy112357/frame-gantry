@@ -606,8 +606,19 @@ export async function compilePlan(
   writeFileSync(join(workDir, 'index.html'), html)
   if (opts.localPreviewInstance !== undefined) {
     const preview = hostInstances.find((instance) => instance.instancePath === opts.localPreviewInstance)
-    if (!preview || preview.componentId !== 'shot.sprite-runner' || !Number.isSafeInteger(plan.fps))
-      throw new Error('E_LOCAL_PREVIEW: select an existing shot.sprite-runner instance at an integer frame rate')
+    if (
+      !preview ||
+      !['shot.sprite-runner', 'shot.game-race'].includes(preview.componentId) ||
+      !Number.isSafeInteger(plan.fps)
+    )
+      throw new Error(
+        'E_LOCAL_PREVIEW: select an existing shot.sprite-runner or shot.game-race at an integer frame rate'
+      )
+    if (
+      preview.componentId === 'shot.game-race' &&
+      opts.solveRequirements?.some(({ instancePath }) => instancePath === preview.instancePath)
+    )
+      throw new Error('E_LOCAL_PREVIEW: a local race run cannot replace the explicitly requested offline solver')
     const previewVendor = await bundleVendor(
       join(toolchainRoot, 'packages/engine/game/src/preview-page.ts'),
       '__framegantryPreviewVendor',

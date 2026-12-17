@@ -646,7 +646,10 @@ function bootstrap(
     '      rect: o2.inst.r || null, composition: { width: COMP_W, height: COMP_H }, raster: RASTER_API, authoring: AUTHORING_MOUNT,',
     '      supersample: o2.ss || null, domain: DOMAIN_MOUNT.forInstance(inst.p), results: { bind: function(name, kind, space, required) { if (typeof name !== "string" || !name || typeof required !== "boolean" || !((kind === "screenProjection" && space === "screen") || (kind === "attachPoint" && space === "local"))) throw new Error("E_DOMAIN_BIND_INPUT: " + inst.p); if (o2.boundRefs[name]) throw new Error("E_DOMAIN_DUPLICATE: " + inst.p + "/" + name); o2.boundRefs[name] = true; var declared = inst.refInputs && Object.prototype.hasOwnProperty.call(inst.refInputs,name) ? inst.refInputs[name] : null; if (declared && (declared.kind !== kind || declared.required !== required)) throw new Error("E_DOMAIN_DECLARATION: " + inst.p + "/" + name + " does not match compiled input"); var ref = Object.prototype.hasOwnProperty.call(inst.refs,name) ? inst.refs[name] : null; if (!ref) { if (required) throw new Error("E_DOMAIN_MISSING: " + inst.p + "/" + name); o2.optionalRefs[name] = true; return; } DOMAIN_MOUNT.bind({ instancePath:inst.p, name:name, ref:ref, kind:kind, space:space, required:required, window:{fromSeconds:inst.s/FPS,toSeconds:inst.e/FPS} }); } } };',
     '    extras.dom.vectorLayer=function(spec){var r=o2.inst.r; var draw=window.__renderSdkVector.mountVector(o2.el,spec,function(token){return o2.theme[token]},FPS,o2.inst.e-o2.inst.s,r?r.w:COMP_W,r?r.h:COMP_H); if(draw)o2.vectors.push(draw)};',
-    '    var tx = threeExtras(o2);',
+    '    var tx = threeExtras(o2);' +
+      (preview
+        ? 'if(inst.p===' + JSON.stringify(preview) + ' && inst.cid==="shot.game-race")extras.localVehiclePreview=true;'
+        : ''),
     '    if (o2.threeApi) extras.multisample = o2.threeApi.multisample;',
     '    for (var key in tx) extras[key] = tx[key];',
     '    var px = pixiExtras(o2);',
@@ -783,9 +786,9 @@ function bootstrap(
       '    }',
       '    var ruleSource=target.c.previewRuleSource;',
       '    if (ruleSource && (!Array.isArray(ruleSource.rules) || !Array.isArray(ruleSource.targets) || typeof ruleSource.sampleX !== "function")) throw new Error("E_LOCAL_PREVIEW: crossing rule source is incomplete");',
-      '    window.__framegantryLocalPreview = window.__framegantryPreviewVendor.mount(target.el, target.pixiApi.app.view, FPS, target.inst.e-target.inst.s, presentPreview, disposeInstances, ' +
+      '    var liveRace=target.inst.cid==="shot.game-race", canvas=liveRace ? target.el.querySelector("canvas") : target.pixiApi.app.view; if(!canvas || (liveRace && typeof target.state.vehiclePreview!=="function")) throw new Error("E_LOCAL_PREVIEW: active renderer or vehicle source is missing"); window.__framegantryLocalPreview = window.__framegantryPreviewVendor.mount(target.el, canvas, FPS, target.inst.e-target.inst.s, presentPreview, disposeInstances, ' +
         JSON.stringify(localPreviewIdentity) +
-        ', ruleSource);'
+        ', ruleSource, liveRace ? target.state.vehiclePreview : undefined);'
     )
   } else
     lines.push(

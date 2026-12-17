@@ -320,29 +320,61 @@ export function createDirection(
         })
       }
       const ownerKey = performanceSeed?.bindings?.find((binding) => binding.instancePath === o.instancePath)?.ownerKey
+      const requested = [...(castSpec?.stances ?? []), ...(s.drops ?? [])].map(({ support }) => support)
+      const supportIdentity = { instancePath: o.instancePath, objectId: 'set-pieces', resultName: 'support-motion' }
+      const window = {
+        fromSeconds: instanceStartSeconds,
+        toSeconds: (initialClock.instanceStartFrame + durationFrames) / fps
+      }
+      if (requested.length) {
+        const anchorKeys = new Set(
+          requested.map((ref) => JSON.stringify([ref?.instancePath, ref?.objectId, ref?.resultName]))
+        )
+        const dependencyGroups = s.pieces?.groups
+          .filter(({ id }) => id && requested.some((ref) => ref?.objectId === id))
+          .map(({ id, from, to, spin, parts }) => [
+            id,
+            from,
+            to,
+            spin,
+            parts.flatMap((part) =>
+              part.kind === 'box' && part.topAnchors ? [[part.at, part.size, part.repeat?.count, part.topAnchors]] : []
+            )
+          ])
+        o.domain.add(
+          {
+            identity: supportIdentity,
+            internal: true,
+            inputVersion: JSON.stringify([fps, durationFrames, [...anchorKeys].sort(), dependencyGroups]),
+            cache: { seed: null, units: 'm', stepSeconds: null, assets: [], solverVersion: 'set-piece-anchor-v1' },
+            dependencies: [],
+            control: [],
+            window,
+            execution: {
+              level: 'L0',
+              prepare() {
+                const bound = new Map<string, ReturnType<typeof anchorFor>>()
+                for (const ref of requested) {
+                  const source = anchorFor(ref)
+                  bound.set(JSON.stringify([ref.instancePath, ref.objectId, ref.resultName]), source)
+                }
+                return (ref: ResultRef) => {
+                  const origin = bound.get(JSON.stringify([ref.instancePath, ref.objectId, ref.resultName]))
+                  if (!origin) throw Error('E_PIECE_SUPPORT: undeclared dependency in prepared anchor set')
+                  return origin
+                }
+              }
+            }
+          },
+          () => {}
+        )
+      }
       o.domain.add(
         {
           identity: { instancePath: o.instancePath, objectId: 'cast', resultName: 'contacts' },
           inputVersion: JSON.stringify({
             castSpec,
             drops: s.drops,
-            // Only the declared supporting groups are read for contact;
-            // visual finish changes never belong to this physical key.
-            supportGroups: s.pieces?.groups
-              .filter(
-                ({ id }) =>
-                  !!id &&
-                  [...(castSpec?.stances ?? []), ...(s.drops ?? [])].some(({ support }) => support.objectId === id)
-              )
-              .map(({ id, from, to, spin, parts }) => [
-                id,
-                from,
-                to,
-                spin,
-                parts.flatMap((part) =>
-                  part.kind === 'box' && part.topAnchors ? [[part.at, part.size, part.topAnchors]] : []
-                )
-              ]),
             surface,
             seed,
             performanceSeed:
@@ -357,16 +389,16 @@ export function createDirection(
             durationFrames,
             contactPlane: plane && [plane.level, plane.size]
           }),
-          cache: { seed, units: 'm', stepSeconds: 1 / fps, assets: [], solverVersion: 'performance-contacts-v4' },
-          dependencies: [],
+          cache: { seed, units: 'm', stepSeconds: 1 / fps, assets: [], solverVersion: 'performance-contacts-v5' },
+          dependencies: requested.length ? [supportIdentity] : [],
           control: [],
-          window: {
-            fromSeconds: initialClock.instanceStartFrame / fps,
-            toSeconds: (initialClock.instanceStartFrame + durationFrames) / fps
-          },
+          window,
           execution: {
             level: 'L0',
-            prepare: () => {
+            prepare: ([preparedSupports]: readonly unknown[]) => {
+              const readSupport = preparedSupports as typeof anchorFor | undefined
+              if (requested.length && typeof readSupport !== 'function')
+                throw Error('E_PIECE_SUPPORT: anchor producer did not prepare its dependency')
               if (castSpec)
                 cast = k.performers(
                   {
@@ -383,7 +415,7 @@ export function createDirection(
                     trim: finish('cloth', 'text')
                   },
                   s.water?.size,
-                  anchorFor
+                  readSupport
                 )
               const ids = new Set(cast?.contacts.map(({ id }) => id))
               drops = (s.drops ?? []).map((drop) => {
@@ -397,7 +429,7 @@ export function createDirection(
                 )
                   throw Error('E_PROP_DECLARATION: duplicate prop or unsupported source interval')
                 ids.add(drop.id)
-                const support = anchorFor(drop.support)
+                const support = readSupport!(drop.support)
                 const object = k.build(drop.model).root
                 object.name = 'supported-drop:' + drop.id
                 // Keep staged resources in the host's teardown path. A

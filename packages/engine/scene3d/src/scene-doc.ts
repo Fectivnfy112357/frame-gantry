@@ -822,6 +822,14 @@ export function createSceneDoc(opts: SceneBuildOptions): {
             readSurface()
             blocks.setVisible(ids)
           },
+          allocation(id) {
+            readSurface()
+            return blocks.allocation(id)
+          },
+          readAllocation(lease) {
+            readSurface()
+            return blocks.readAllocation(lease)
+          },
           updateDetail(...args) {
             readSurface()
             return blocks.updateDetail(...args)

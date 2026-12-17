@@ -91,14 +91,17 @@ export default {
       throw new Error('shot.game-race: HUD overlay failed to mount')
 
     const race = (el.__race = { built, wheels, kart: kart.object })
-    opts.scene3d.motion.vehicle(opts, built, (sample) => {
+    const adopt = (sample) => {
       if (!race.sample)
         console.info(
           '__renderSdk:scene-game ' +
             JSON.stringify({ digest: sample.digest, bytes: sample.bytes, terrainDigest: built.terrain?.digest })
         )
       race.sample = sample
-    })
+    }
+    if (opts.localVehiclePreview) {
+      el.vehiclePreview = opts.scene3d.localVehicle(built, opts.clock, adopt)
+    } else opts.scene3d.motion.vehicle(opts, built, adopt)
   },
 
   // 位姿、轮转、相机、水面相位与 HUD 全部只由 frameIndex 算出（DET-008）：
