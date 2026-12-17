@@ -260,6 +260,12 @@ export interface ThreeOpaqueExposureFrame {
   readRgba8(storage?: Uint8Array): Uint8Array
 }
 
+function deviceHostNow() {
+  // The recorder replaces performance.now on the instance with film time.
+  // Use the browser clock intrinsic only for diagnostics, never to evaluate the film.
+  return Performance.prototype.now.call(performance)
+}
+
 interface PaintView {
   position: { x: number; y: number; z: number }
   clip?: { projection: readonly number[]; inverseWorld: readonly number[] }
@@ -1299,7 +1305,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         // Submit this qualified view even if the host has more independent views
         // to paint. Synchronize only when the compositor actually needs its bytes.
         gl.flush()
-        const submittedMs = performance.now()
+        const submittedMs = deviceHostNow()
         const receipt: ThreeOpaqueExposureFrame = {
           canvas,
           width,
@@ -1322,14 +1328,14 @@ export function installThreeRuntime(win: ThreeHostWindow): {
             const bytes = width * height * 4
             if (storage && storage.byteLength < bytes) refuse('opaque Three readback buffer is too small')
             const rgba = storage?.subarray(0, bytes) ?? new Uint8Array(bytes)
-            const waitStartedMs = performance.now()
+            const waitStartedMs = deviceHostNow()
             // WebGL finish establishes completion on this context. These are host
             // observations, not device hardware timestamps or draw-only timings.
             gl.finish()
-            const deviceReadyMs = performance.now()
+            const deviceReadyMs = deviceHostNow()
             ensureLive()
             gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, rgba)
-            const readableMs = performance.now()
+            const readableMs = deviceHostNow()
             ensureLive()
             if (gl.getError() !== gl.NO_ERROR) refuse('opaque Three readback failed')
             for (let i = 3; i < rgba.length; i += 4) if (rgba[i] !== 255) refuse('opaque Three coverage failed')

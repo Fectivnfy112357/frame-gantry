@@ -200,6 +200,12 @@ export function createDomainMount(solveRequirements: SolverInterpretation['solve
       if (sampling || !resolved) throw new Error('E_DOMAIN_NOT_READY: cannot begin view observation')
       resolved.beginSample()
     },
+    readCertifiedView(instancePath: string, name: string, seconds: number, certify: (result: unknown) => boolean) {
+      if (sampling || !resolved) throw new Error('E_DOMAIN_NOT_READY: cannot observe adopted views')
+      const value = resolved.read(instancePath, name, seconds, certify)
+      assertLive()
+      return value
+    },
     dispose() {
       if (disposal) return disposal
       disposed = true

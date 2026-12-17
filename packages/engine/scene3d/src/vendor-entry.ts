@@ -70,7 +70,8 @@ export function install(
     readView?: () => unknown,
     readScene?: () => unknown,
     ownsOpaqueUpload: () => boolean = () => false,
-    stageContactSound?: Parameters<typeof createDirection>[5]
+    stageContactSound?: Parameters<typeof createDirection>[5],
+    certifyProjection?: (result: ReturnType<typeof projectOpaqueAnchor>) => void
   ) {
     const modelApi = createModelDoc({ THREE, resolveToken, toolNames: options.toolNames, csg: csg as any })
     const sceneApi = createSceneDoc({ THREE, graphics, resolveToken, buildModel: modelApi.build })
@@ -118,7 +119,11 @@ export function install(
         point: Parameters<typeof projectOpaqueAnchor>[3],
         viewport: Parameters<typeof projectOpaqueAnchor>[4],
         identity: Parameters<typeof projectOpaqueAnchor>[5]
-      ) => projectOpaqueAnchor(THREE, readView?.(), readScene?.(), point, viewport, identity, opaqueIndex),
+      ) => {
+        const result = projectOpaqueAnchor(THREE, readView?.(), readScene?.(), point, viewport, identity, opaqueIndex)
+        certifyProjection?.(result)
+        return result
+      },
       waterTrack,
       build: modelApi.build,
       validate: modelApi.validate,
@@ -171,6 +176,7 @@ export function install(
       readScene?: () => unknown
       ownsOpaqueUpload?: () => boolean
       stageContactSound?: Parameters<typeof createDirection>[5]
+      certifyProjection?: (result: ReturnType<typeof projectOpaqueAnchor>) => void
     } & Partial<ReflectionHooks>
   ) => {
     const api = makeApi(
@@ -182,7 +188,8 @@ export function install(
       hooks?.readView,
       hooks?.readScene,
       hooks?.ownsOpaqueUpload,
-      hooks?.stageContactSound
+      hooks?.stageContactSound,
+      hooks?.certifyProjection
     )
     if (!hooks || typeof hooks.onDegraded !== 'function') return api
     const note = hooks.onDegraded

@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { buildHyperframesArgv, compileAssembly, loadTheme, renderArtifact, runAssembly } from '@framegantry/sdk'
 import puppeteer from 'puppeteer-core'
-import { PNG } from 'pngjs'
 
 const root = process.cwd()
 const toolchainRoot = join(root, 'node_modules/@framegantry/sdk')
@@ -107,7 +107,8 @@ async function inspectDirector() {
       el.axis=panel('axial-wall',0.26,2.4);
       el.axis.position.z=el.leftRight.position.z=2;
       o.domain.publish({ref:{instancePath:o.instancePath,objectId:'inserted',resultName:'visible'},kind:'screenProjection',space:'screen',instanceStartSeconds:o.clock.instanceStartFrame/o.fps,window:{fromSeconds:0,toSeconds:o.frames/o.fps},dependencies:[],sample(seconds){
-        return o.scene3d.projectOpaqueAnchor(el.target.position.toArray(),{width:o.composition.width,height:o.composition.height},{objectId:'inserted',resultName:'visible',viewId:o.instancePath,seconds});
+        const observed=o.scene3d.projectOpaqueAnchor(el.target.position.toArray(),{width:o.composition.width,height:o.composition.height},{objectId:'inserted',resultName:'visible',viewId:o.instancePath,seconds});
+        return o.slots.label==='unattested'?{...observed,visibility:{kind:'visible'}}:observed;
       }});
     },
     drawAt(ctx){const {el,frameIndex,slots,theme}=ctx; el.target.material.color.set(theme['color.accent']); el.axis.material.color.set(theme['color.surface']); el.leftRight.material.color.set(theme['color.surface']);
@@ -185,6 +186,28 @@ async function inspectDirector() {
     )
     assert.ok(trace.rejections.some(({ reason }) => reason === 'occluded'))
     assert.ok(trace.measured.flatMap((row) => row.observations).every(({ visibility }) => visibility === 'visible'))
+    for (const frame of ['frame_000003.png', 'frame_000009.png']) {
+      const pixel = execFileSync('ffmpeg', [
+        '-v',
+        'error',
+        '-i',
+        join(result.framesDir, frame),
+        '-frames:v',
+        '1',
+        '-vf',
+        'crop=1:1:240:135',
+        '-pix_fmt',
+        'rgba',
+        '-f',
+        'rawvideo',
+        'pipe:1'
+      ])
+      assert.equal(pixel.length, 4)
+      assert.ok(
+        pixel[1] > 100 && pixel[2] > 150 && pixel[3] === 255,
+        'final capture must show the bright target, not the dark blocking wall'
+      )
+    }
     if (unsplit)
       assert.deepEqual(
         trace.choices.map(({ from, to }) => [from, to]),
@@ -197,6 +220,10 @@ async function inspectDirector() {
   }
   await assert.rejects(runAssembly(await build('director-unknown', 'unknown')), /required operation facts conflict/)
   await assert.rejects(
+    runAssembly(await build('director-unattested', 'unattested')),
+    /required operation facts conflict/
+  )
+  await assert.rejects(
     runAssembly(await build('director-locked', 'forward', true)),
     /required operation facts conflict/
   )
@@ -205,18 +232,26 @@ async function inspectDirector() {
 async function inspectExposure() {
   const doc = {
     ...base('exposure-scheduling', [960, 550], 24, 5),
+    theme: { base: 'light-editorial' },
     components: [{ path: 'subject', stage: 'three', component: { id: 'shot.orbit', version: '1.0.0' } }]
   }
-  const compiled = await compile(doc, 'exposure', { subframe: true })
+  const compiled = await compile(doc, 'exposure', {
+    subframe: true,
+    themeId: doc.theme.base,
+    theme: loadTheme(root, doc.theme.base)
+  })
   const capture = (name, workers) => {
     const dir = output(name)
     const framesDir = join(dir, 'frames')
+    // Existing G11 keeps browser multi-worker runs explicitly unverified.
+    // This is the controlled pixel comparison, not a changed delivery promise.
+    const envDrift = workers > 1
     return renderArtifact(compiled.artifact, compiled.plan, {
       root,
       outDir: dir,
       framesDir,
       workers,
-      envDrift: false,
+      envDrift,
       argv: buildHyperframesArgv({
         compositionFile: compiled.artifact.entry,
         outDir: framesDir,
@@ -224,7 +259,7 @@ async function inspectExposure() {
         compositionWidth: 960,
         compositionHeight: 550,
         workers,
-        envDrift: false,
+        envDrift,
         range: { startFrame: 2, endFrame: 2 }
       }),
       segments: [{ index: 0, start: 2, end: 2, frames: 1 }],
@@ -234,7 +269,7 @@ async function inspectExposure() {
   const scalar = await capture('exposure-scalar', 1)
   const parallel = await capture('exposure-parallel', 2)
   assert.ok(scalar.exposure?.dir && parallel.exposure?.dir)
-  const image = (dir) => PNG.sync.read(readFileSync(join(dir, 'frame_000001.png'))).data
+  const image = (dir) => readFileSync(join(dir, 'frame_000001.png'))
   assert.deepEqual(image(parallel.exposure.dir), image(scalar.exposure.dir))
   const proof = JSON.parse(readFileSync(join(parallel.exposure.dir, 'exposure-execution.json'), 'utf8'))
   assert.equal(proof.lanes, 2)
@@ -248,6 +283,10 @@ async function inspectExposure() {
       .map((line) => JSON.parse(line.split(marker)[1]))
   )
   assert.ok(timings.length >= 2)
+  assert.ok(
+    timings.some((t) => t.readableMs > t.submittedMs),
+    'virtual film timestamps must not impersonate device timing'
+  )
   assert.ok(
     timings.every(
       (t) => t.readableMs >= t.deviceReadyMs && t.deviceReadyMs >= t.waitStartedMs && t.waitStartedMs >= t.submittedMs

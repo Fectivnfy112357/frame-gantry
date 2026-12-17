@@ -463,7 +463,8 @@ function bootstrap(
     // 等于在顶层画一张不透明整帧色块，会把下面的 three / pixi 层整层盖掉（CT-RASTER-03 的成因）。
     '  var BACKDROP = document.getElementById("__backdrop");',
     '  var components = {}; function stageContactSound(inst,asset,gain,events){if(CONTACT_AUDIO.has(inst.p)||typeof asset!=="string"||!asset||!Number.isFinite(gain)||gain<0||!Array.isArray(events)) throw new Error("E_DOMAIN_CONTACT_AUDIO: invalid track " + inst.p); resolveAsset(inst.cid,asset,inst.p); var rows=events.map(function(event){if(!event||event.kind!=="enter"||!Number.isFinite(event.seconds)||event.seconds<0||event.seconds>=(inst.e-inst.s)/FPS)throw new Error("E_DOMAIN_CONTACT_AUDIO: invalid adopted contact " + inst.p); return { time:inst.s/FPS+event.seconds, subject:event.subjectId, part:event.partId, surface:event.surfaceId, crossing:event.crossingIndex };}); CONTACT_AUDIO.set(inst.p,{asset:asset,gain:gain,worldOwner:WORLD_AUDIO_OWNERS.get(inst.p)||null,rows:rows}); }',
-    '  var DOMAIN_MOUNT = window.__renderSdkDomainMount.createDomainMount(SOLVE_REQUIREMENTS);',
+    '  var DOMAIN_MOUNT = window.__renderSdkDomainMount.createDomainMount(SOLVE_REQUIREMENTS);' +
+      (cameraWitness ? ' var CAMERA_PROJECTIONS = new WeakMap();' : ''),
     '  var DRAW_ORDER = [];',
     // 宿主不把实例记录（含宿主元素）挂到页全局：组件只能拿状态袋与 ctx.dom
     '  window.__renderSdk = { instances: INSTANCES, frame: -1, themeViolations: [], authoringDegraded: (window.__renderSdk && window.__renderSdk.authoringDegraded) || [], renderCounts: (window.__renderSdk && window.__renderSdk.renderCounts) || {}, drawCounts: {} };',
@@ -520,7 +521,11 @@ function bootstrap(
     '      environment: function (url) { return o.threeApi.setEnvironment(url) },',
     // 模型描述构造器（宿主以 ctx 注入，组件不 import 能力包）
     // 实例级绑定：token 解析走该实例的 guard（未声明 token 会被记成越权读，而不是静默取到值）
-    '      scene3d: SCENE3D && typeof SCENE3D.bind === "function" ? SCENE3D.bind(o.theme, { readView:function(){return o.threeApi.camera}, readScene:function(){return o.threeApi.scene}, ownsOpaqueUpload:o.threeApi.ownsOpaqueUpload, stageContactSound:function(asset,gain,events){stageContactSound(o.inst,asset,gain,events)}, onDegraded: authoringNote, planarReflection:o.threeApi.planarReflection, shader:function(spec){ return o.threeApi.shader(spec,o.theme) } }) : SCENE3D',
+    '      scene3d: SCENE3D && typeof SCENE3D.bind === "function" ? SCENE3D.bind(o.theme, { readView:function(){return o.threeApi.camera}, readScene:function(){return o.threeApi.scene}, ownsOpaqueUpload:o.threeApi.ownsOpaqueUpload, stageContactSound:function(asset,gain,events){stageContactSound(o.inst,asset,gain,events)}, onDegraded: authoringNote, planarReflection:o.threeApi.planarReflection, shader:function(spec){ return o.threeApi.shader(spec,o.theme) }' +
+      (cameraWitness
+        ? ', certifyProjection:function(result){CAMERA_PROJECTIONS.set(result,{owner:o.inst.p,shape:JSON.stringify(result)});}'
+        : '') +
+      ' }) : SCENE3D',
     '    }',
     '  }',
     // pixi 通道的受控入口：应用 / 舞台 / 受控滤镜 / 色值 / 受控纹理源。组件不自建画布、不 new 应用。
@@ -739,12 +744,12 @@ function bootstrap(
     lines.push(
       '  window.__framegantryCameraWitness=function(frame,requests){',
       '    if(!Number.isSafeInteger(frame)||frame<0||frame>=DURATION||!window.__renderSdk.ready?.ok||!CAMERA_TRACK||!CAMERA_TRACK[frame]) throw new Error("E_CAMERA_WITNESS: frame unavailable");',
-      '    drawAt(frame); DOMAIN_MOUNT.resetViewReads(); var view=CAMERA_TRACK[frame];',
+      '    drawAt(frame); CAMERA_PROJECTIONS=new WeakMap(); DOMAIN_MOUNT.resetViewReads(); var view=CAMERA_TRACK[frame];',
       '    return {frame:frame,position:view.position,fov:view.fov,observations:requests.map(function(q){',
       '      var o=components[q.consumer], s=components[q.ref.instancePath];',
       '      if(!o || !s || !s.threeApi || frame<o.inst.s || frame>=o.inst.e || frame<s.inst.s || frame>=s.inst.e) return null;',
       '      var linked=o.inst.refs[q.name]; if(!linked || linked.instancePath!==q.ref.instancePath || linked.objectId!==q.ref.objectId || linked.resultName!==q.ref.resultName) throw new Error("E_CAMERA_WITNESS: fact does not match the bound source");',
-      '      var projection=DOMAIN_MOUNT.read(o.inst.p,q.name,frame/FPS);',
+      '      var projection=DOMAIN_MOUNT.readCertifiedView(o.inst.p,q.name,frame/FPS,function(raw){var record=raw && CAMERA_PROJECTIONS.get(raw);return !!record && record.owner===s.inst.p && record.shape===JSON.stringify(raw);});',
       '      if(!projection || !("clip" in projection) || projection.viewId!==s.inst.p || projection.seconds!==(frame/FPS-s.inst.s/FPS)) return null;',
       '      var canvas=s.threeApi.renderer.domElement, bounds=canvas.getBoundingClientRect();',
       '      if(bounds.x!==0 || bounds.y!==0 || bounds.width!==projection.viewport.width || bounds.height!==projection.viewport.height || bounds.width!==COMP_W || bounds.height!==COMP_H) return null;',
@@ -830,7 +835,7 @@ function bootstrap(
     '    CONTACT_AUDIO.forEach(function(track,instance){console.info("__renderSdk:contact-audio-track " + JSON.stringify({instance:instance,asset:track.asset,gain:track.gain,count:track.rows.length,worldOwner:track.worldOwner})); track.rows.forEach(function(event,index){console.info("__renderSdk:contact-audio-event " + JSON.stringify({instance:instance,index:index,event:event}));});}); return true;'
   )
   lines.push(
-    '  }).catch(function(e){ window.__renderSdk.ready = null; disposeInstances(); console.error("__renderSdk:ready-failed " + JSON.stringify([String((e && e.message) || e)])); throw e; });'
+    '  }).catch(async function(e){ window.__renderSdk.ready = null; await disposeInstances(); console.error("__renderSdk:ready-failed " + JSON.stringify([String((e && e.message) || e)])); throw e; });'
   )
   lines.push('})();')
   return lines.join('\n')

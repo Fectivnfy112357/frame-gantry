@@ -163,7 +163,7 @@ export function resolveDomainBindings(producers: readonly Producer[], consumers:
       for (const dependency of item.dependencies) pending.push(sources.get(key(dependency))!)
     }
   }
-  const samples = new Map<Producer, Readonly<ScreenProjection> | Readonly<AttachPoint>>()
+  const samples = new Map<Producer, { value: Readonly<ScreenProjection> | Readonly<AttachPoint>; raw: unknown }>()
   let sampleTime = NaN
   return {
     beginSample() {
@@ -180,7 +180,8 @@ export function resolveDomainBindings(producers: readonly Producer[], consumers:
     read(
       instancePath: string,
       name: string,
-      seconds: number
+      seconds: number,
+      certify?: (result: unknown) => boolean
     ): Readonly<ScreenProjection> | Readonly<AttachPoint> | null {
       const item = selected.get(JSON.stringify([instancePath, name]))
       const refuse = (code: string, why: string, alternative: string, cause?: unknown): never => {
@@ -210,10 +211,11 @@ export function resolveDomainBindings(producers: readonly Producer[], consumers:
       // 活动窗口可以晚于实例首帧。跨实例同步用全片秒，结果时间属于来源实例。
       const localSeconds = seconds - item.source.instanceStartSeconds
       let result: ScreenProjection | AttachPoint
+      let raw: unknown
       try {
         assertProducerLive(item.source)
-        if (cached) return cached
-        const raw = item.source.sample(localSeconds)
+        if (cached) return !certify || certify(cached.raw) ? cached.value : null
+        raw = item.source.sample(localSeconds)
         assertProducerLive(item.source)
         result =
           item.source.kind === 'screenProjection' ? screenProjectionSchema.parse(raw) : attachPointSchema.parse(raw)
@@ -230,8 +232,8 @@ export function resolveDomainBindings(producers: readonly Producer[], consumers:
           'check the source identity and local clock'
         )
       const value = frozen(result)
-      samples.set(item.source, value)
-      return value
+      samples.set(item.source, { value, raw })
+      return !certify || certify(raw) ? value : null
     }
   }
 }
