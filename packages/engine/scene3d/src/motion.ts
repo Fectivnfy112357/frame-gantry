@@ -364,7 +364,11 @@ export function waterTrack(
     // Contact geometry uses the local root, never a subtraction of rounded absolute times.
     const worldPoint = interpolateMotionPoint(a.position, b.position, fraction)
     worldPoint[1] = level
-    const velocity = contactVelocity(i)
+    // A crossing landing exactly on a key belongs to the segment
+    // entering the water next, not to the discarded approach prediction.
+    // A plateau/terminal touch has no certified descending right segment.
+    const right = b.position[1] === level && entering && (points[i + 1]?.position[1] ?? level) < level ? i + 1 : i
+    const velocity = contactVelocity(right)
     const event = keep({
       subjectId,
       partId,
@@ -386,7 +390,7 @@ export function waterTrack(
   }
   // 完整输入直接作为版本，不用有碰撞风险的短哈希；scope 由调用方提供稳定实例身份。
   const trackInput = JSON.stringify([
-    'water-track-v1',
+    'water-track-v2',
     subjectId,
     partId,
     surfaceId,

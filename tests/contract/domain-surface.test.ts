@@ -279,3 +279,28 @@ test('同源射线与最近点复用局部树，刚体移动不重建，释放�
     mesh.material.dispose()
   }
 })
+
+test('真实贴水轨迹在键帧入水时使用右侧入水速度，分窗仍只归属一次', () => {
+  const track = waterTrack(
+    'actor',
+    'sole',
+    'water',
+    [
+      { frame: 0, position: [0, 2, 0] },
+      { frame: 2, position: [1, 0, 0] },
+      { frame: 4, position: [4, -0.25, 0] }
+    ],
+    0,
+    2
+  )
+  assert.deepEqual(track.eventsIn(0, 1), [], '接口以半开源秒范围交付')
+  const events = track.eventsIn(1, 2)
+  assert.equal(events.length, 1)
+  const [entry] = events
+  assert.equal(entry?.kind, 'enter')
+  assert.equal(entry?.seconds, 1)
+  assert.deepEqual(entry?.worldPoint, [1, 0, 0])
+  assert.deepEqual(entry?.relativeVelocity, [3, -0.25, 0], '废弃的接近段速度为 [1, -2, 0]')
+  assert.deepEqual(entry?.relativeVelocity, track.trajectoryAt(1).velocity)
+  assert.deepEqual(track.eventsIn(1, 1.5), events)
+})
