@@ -108,3 +108,32 @@ test('径向光在长短轴等比例处同亮，边缘衰减', () => {
   assert.deepEqual(pixelAt(img, 105, 50), pixelAt(img, 75, 70))
   assert.ok(pixelAt(img, 75, 50)[3] > pixelAt(img, 105, 50)[3])
 })
+
+test('材料坐标跨块只准备一次，不因覆盖开口或着色而跟着切块', () => {
+  let beginReads = 0
+  const materialSpace = [...box(0, 0, 137, 73)]
+  Object.defineProperty(materialSpace, 0, {
+    configurable: true,
+    get() {
+      beginReads++
+      return [0, 0]
+    }
+  })
+  const layer = {
+    contour: box(0, 0, 137, 73),
+    materialSpace,
+    openings: [box(28, 28, 78, 10)],
+    colors: ['#000000', '#ffffff'],
+    direction: [1, 0] as const
+  }
+  const scene: MaterialScene = { width: 137, height: 73, subsamples: 1, layers: [layer] }
+  const fixed = compositeTiled(scene)
+  assert.ok(fixed.tiles > 1)
+  // The first material coordinate is read for validation and bounds only.
+  assert.equal(beginReads, 2)
+  assert.deepEqual(fixed.image.data, compositeMaterials(scene).data)
+  const noOpening = compositeTiled({ ...scene, layers: [{ ...layer, openings: undefined }] }).image
+  for (const x of [40, 65, 100]) assert.deepEqual(pixelAt(fixed.image, x, 40), pixelAt(noOpening, x, 40))
+  assert.equal(pixelAt(fixed.image, 65, 32)[3], 0)
+  assert.equal(pixelAt(noOpening, 65, 32)[3], 255)
+})

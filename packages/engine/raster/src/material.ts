@@ -182,6 +182,20 @@ function checkBudget(scene: MaterialScene, layerId?: string) {
   return samples
 }
 
+function polygonBounds(points: Polygon) {
+  let minX = Infinity,
+    minY = Infinity,
+    maxX = -Infinity,
+    maxY = -Infinity
+  for (const [x, y] of points) {
+    minX = Math.min(minX, x)
+    minY = Math.min(minY, y)
+    maxX = Math.max(maxX, x)
+    maxY = Math.max(maxY, y)
+  }
+  return { minX, minY, maxX, maxY }
+}
+
 function prepare(scene: MaterialScene, layerId?: string) {
   const { width, height, layers } = scene
   const named = new Map<string, number>()
@@ -258,16 +272,10 @@ function prepare(scene: MaterialScene, layerId?: string) {
     ) {
       throw new RasterError('E_RASTER_MATERIAL', 'light offsets must contain three finite channels within [-255, 255]')
     }
-    let minX = Infinity,
-      minY = Infinity,
-      maxX = -Infinity,
-      maxY = -Infinity
-    for (const [x, y] of layer.contour) {
-      minX = Math.min(minX, x)
-      minY = Math.min(minY, y)
-      maxX = Math.max(maxX, x)
-      maxY = Math.max(maxY, y)
-    }
+    const coverageBounds = polygonBounds(layer.contour)
+    // Material space is not the visible contour. It is fixed for all tiles,
+    // including tiles whose coverage is clipped or cut by an opening.
+    const materialBounds = layer.materialSpace ? polygonBounds(layer.materialSpace) : coverageBounds
     const projectionLight = layer.projectionLight
     const azimuth = ((projectionLight?.[0] ?? 0) * Math.PI) / 180
     const altitude = ((projectionLight?.[1] ?? 90) * Math.PI) / 180
@@ -278,10 +286,8 @@ function prepare(scene: MaterialScene, layerId?: string) {
     ] as const
     return {
       ray,
-      minX,
-      minY,
-      maxX,
-      maxY,
+      ...coverageBounds,
+      materialBounds,
       layer,
       index,
       caster,
@@ -360,16 +366,7 @@ function paint(
         ? shadowDistances(coverageOf(source), stride)
         : undefined
     const range = (shadow?.radius ?? 0) * subsamples * 3
-    let left = Infinity,
-      top = Infinity,
-      right = -Infinity,
-      bottom = -Infinity
-    for (const [x, y] of layer.materialSpace ?? layer.contour) {
-      left = Math.min(left, x)
-      right = Math.max(right, x)
-      top = Math.min(top, y)
-      bottom = Math.max(bottom, y)
-    }
+    const { minX: left, minY: top, maxX: right, maxY: bottom } = entry.materialBounds
     if (left === right || top === bottom) continue
     const light = layer.light
     for (let sample = 0; sample < samples; sample++) {
