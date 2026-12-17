@@ -10,6 +10,7 @@ import {
   type VehicleMotionState
 } from './motion/vehicle-step.ts'
 import { commitVehicleFrame } from './motion/vehicle-frame-table.ts'
+import { prepareHorizontalRegions } from './motion/horizontal-regions.ts'
 
 /**
  * 3D 游戏系统：烘焙表、固定步长物理、街机载具层、AI 控制、HUD 读数。
@@ -704,8 +705,11 @@ function prepareGame(
   const vehicleRadius = horizontalRadius(vehicleEntity.collider)
   const collisionCircles = entities
     .filter((e) => e.id !== v.entity && e.motion !== 'dynamic' && e.collider)
-    .map((e) => ({ x: e.position[0], z: e.position[2], radius: vehicleRadius + horizontalRadius(e.collider) }))
-  const motionModel = { vehicle: v, dt, ground, collisionCircles }
+    .map((e) => ({
+      id: e.id,
+      circle: { x: e.position[0], z: e.position[2], radius: vehicleRadius + horizontalRadius(e.collider) }
+    }))
+  const motionModel = { vehicle: v, dt, ground, collisionCircles: prepareHorizontalRegions(collisionCircles) }
 
   const poses = new Float32Array(storedFrames.length * entityCount * 6)
   const velocities = new Float32Array(storedFrames.length * 3)

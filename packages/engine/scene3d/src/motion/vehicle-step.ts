@@ -1,8 +1,13 @@
 import type { VehicleSpec } from '../game-doc.ts'
 import { fail } from '../validate.ts'
-import { sampleHorizontalMotion, solveHorizontalContact, type HorizontalObstacle } from './horizontal-contact.ts'
+import {
+  sampleHorizontalMotion,
+  solveHorizontalContact,
+  type HorizontalObstacle,
+  type HorizontalConstraintSource
+} from './horizontal-contact.ts'
 
-export const VEHICLE_SOLVER_VERSION = 'vehicle-swept-contact-v2'
+export const VEHICLE_SOLVER_VERSION = 'vehicle-swept-contact-v3'
 
 export interface VehicleMotionState {
   x: number
@@ -28,7 +33,7 @@ interface VehicleStepModel {
   vehicle: VehicleSpec
   dt: number
   ground: (x: number, z: number) => number
-  collisionCircles: readonly HorizontalObstacle[]
+  collisionCircles: readonly HorizontalObstacle[] | HorizontalConstraintSource
 }
 
 export function initialVehicleMotion(v: VehicleSpec): VehicleMotionState {

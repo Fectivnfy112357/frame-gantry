@@ -7,6 +7,11 @@ export interface HorizontalObstacle {
   radius: number
 }
 
+export interface HorizontalConstraintSource {
+  readonly count: number
+  gather(x0: number, z0: number, x1: number, z1: number): readonly HorizontalObstacle[]
+}
+
 type HorizontalState = { x: number; z: number; vx: number; vz: number }
 
 type MotionLeg = Readonly<{ from: number; to: number; state: Readonly<HorizontalState> }>
@@ -132,11 +137,15 @@ function removeInwardVelocity(state: HorizontalState, nx: number, nz: number, co
 export function solveHorizontalContact(
   start: Readonly<HorizontalState>,
   dt: number,
-  obstacles: readonly HorizontalObstacle[],
+  obstacles: readonly HorizontalObstacle[] | HorizontalConstraintSource,
   contactRetention: number
 ): HorizontalStep {
   if (![start.x, start.z, start.vx, start.vz, dt].every(Number.isFinite) || dt <= 0)
     return fail('E_GAME_STEP_STATE', pointer, 'non-finite horizontal state or step')
+  const source = 'gather' in obstacles ? obstacles : undefined
+  const all = 'gather' in obstacles ? undefined : obstacles
+  const total = source?.count ?? all!.length
+  const gather = (x: number, z: number, endX = x, endZ = z) => source?.gather(x, z, endX, endZ) ?? all!
   const state = { ...start }
   let affected = false
   let remaining = dt,
@@ -152,7 +161,7 @@ export function solveHorizontalContact(
   // Distinct simultaneous overlaps have no declared arbitration in this
   // model. A unique initial overlap can be projected once if it clears all.
   let touching: HorizontalObstacle | undefined
-  for (const obstacle of obstacles) {
+  for (const obstacle of gather(state.x, state.z)) {
     if (![obstacle.x, obstacle.z, obstacle.radius].every(Number.isFinite) || obstacle.radius <= 0)
       return fail('E_GAME_STEP_STATE', pointer, 'invalid horizontal obstacle')
     const distance = penetration(state, obstacle)
@@ -169,7 +178,7 @@ export function solveHorizontalContact(
       nz = z / distance
     state.x = touching.x + nx * touching.radius
     state.z = touching.z + nz * touching.radius
-    if (obstacles.some((obstacle) => penetration(state, obstacle) !== null))
+    if (gather(state.x, state.z).some((obstacle) => penetration(state, obstacle) !== null))
       conflict('initial correction leaves overlapping constraints')
     removeInwardVelocity(state, nx, nz, contactRetention)
     affected = true
@@ -189,7 +198,9 @@ export function solveHorizontalContact(
       uz = state.vz / speed
     let first: { obstacle: HorizontalObstacle; distance: number; error: number } | undefined
     const candidates = []
-    for (const obstacle of obstacles) {
+    // Re-gather after every accepted response; the prior leg's candidates
+    // do not cover the new trajectory. Query bounds are inclusive.
+    for (const obstacle of gather(state.x, state.z, state.x + state.vx * remaining, state.z + state.vz * remaining)) {
       // This straight segment starts on the last circle with no inward
       // component; it cannot enter it before another accepted contact.
       if (obstacle === touching) continue
@@ -210,7 +221,7 @@ export function solveHorizontalContact(
     const { obstacle, distance, error } = first
     if (candidates.some((other) => other !== first && other.distance - distance <= error + other.error))
       conflict('simultaneous contacts lack a declared resolution')
-    if (accepted >= obstacles.length) conflict('contact sequence does not converge within the supported model')
+    if (accepted >= total) conflict('contact sequence does not converge within the supported model')
     const rest = remaining - distance / speed
     const boundary = distance === 0 ? elapsed : dt - rest
     if (distance > 0 && !(boundary > elapsed && boundary < dt))
@@ -236,7 +247,7 @@ export function solveHorizontalContact(
     touching = obstacle
     affected = true
   }
-  if (affected && obstacles.some((obstacle) => penetration(state, obstacle) !== null))
+  if (affected && gather(state.x, state.z).some((obstacle) => penetration(state, obstacle) !== null))
     conflict('resolved step ends inside an obstacle')
   return { ...state, dt, affected, travelX, travelZ, legs }
 }
