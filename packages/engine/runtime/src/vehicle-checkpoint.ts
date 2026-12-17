@@ -83,7 +83,9 @@ export function vehicleCheckpointIn(
       return undefined
     const { checkpoint, steps } = record.receipts[0]
     if (
-      steps !== to - from - (from === 0 ? 1 : 0) ||
+      !Number.isSafeInteger(steps) ||
+      steps < to - Math.max(from, 1) ||
+      steps > to - 1 ||
       checkpoint?.owner?.instancePath !== instancePath ||
       !checkpoint.owner.objectId ||
       checkpoint?.state?.nextFrame !== to ||

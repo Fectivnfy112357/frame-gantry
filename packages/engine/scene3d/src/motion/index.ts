@@ -104,6 +104,7 @@ export function bindVehicleMotion(
               ? bakeGameWindow(opts, {
                   from,
                   to,
+                  recoverPrefix: true,
                   ...(terrainVersion ? { terrainVersion } : {}),
                   ...(capture.checkpoint ? { checkpoint: capture.checkpoint.state } : {})
                 })

@@ -52,8 +52,13 @@ export function prepareVehicleCapture(raw: string, duration: number, instances: 
   for (const instance of selected) {
     const start = Math.max(instance.s, from) - instance.s
     const checkpoint = checkpoints.get(instance.p)
-    if (start > 0 ? checkpoint?.state.nextFrame !== start : checkpoint !== undefined)
-      fail('checkpoint does not cover the start of ' + instance.p)
+    if (
+      checkpoint &&
+      (!Number.isSafeInteger(checkpoint.state.nextFrame) ||
+        checkpoint.state.nextFrame <= 0 ||
+        checkpoint.state.nextFrame > start)
+    )
+      fail('checkpoint extends outside the prefix of ' + instance.p)
   }
   function receipts() {
     if (report.size !== selected.length) fail('not all selected vehicle windows were prepared')
@@ -69,9 +74,11 @@ export function prepareVehicleCapture(raw: string, duration: number, instances: 
       used.add(instancePath)
       const checkpoint = checkpoints.get(instancePath)
       if (checkpoint && checkpoint.owner.objectId !== objectId) fail('checkpoint object mismatch')
+      const localStart = Math.max(instance.s, from) - instance.s
       const localEnd = Math.min(instance.e, to) - instance.s
+      const prefixStart = checkpoint?.state.nextFrame ?? 1
       return {
-        from: Math.max(instance.s, from) - instance.s,
+        from: localStart,
         to: localEnd,
         ...(checkpoint ? { checkpoint } : {}),
         stage(next: VehicleCaptureState, steps: number) {
@@ -79,8 +86,9 @@ export function prepareVehicleCapture(raw: string, duration: number, instances: 
             next.owner.instancePath !== instancePath ||
             next.owner.objectId !== objectId ||
             next.state.nextFrame !== localEnd ||
-            !Number.isSafeInteger(steps) ||
-            steps < 0 ||
+            // A healthy checkpoint consumes only its suffix. A stale or
+            // absent checkpoint replays from frame zero, which has no step.
+            (steps !== localEnd - 1 && steps !== localEnd - prefixStart) ||
             report.has(instancePath)
           )
             fail('invalid vehicle preparation receipt')

@@ -350,6 +350,8 @@ interface VehicleWindow {
   to: number
   terrainVersion?: string
   checkpoint?: VehicleWindowCheckpoint
+  /** Host may replay from an earlier compatible checkpoint or from the initial state. */
+  recoverPrefix?: boolean
 }
 
 export interface BakedEntityPose {
@@ -615,7 +617,7 @@ function prepareGame(
 
   const from = window?.from ?? 0
   const to = window?.to ?? durationFrames
-  const restart = window?.checkpoint
+  let restart = window?.checkpoint
   let source: string | undefined
   if (window) {
     if (!Number.isSafeInteger(from) || !Number.isSafeInteger(to) || from < 0 || to <= from || to > durationFrames)
@@ -634,31 +636,30 @@ function prepareGame(
       entities,
       opts.heightAt ? window.terrainVersion : null
     ])
-    if (
-      from === 0
-        ? restart !== undefined
-        : !restart ||
-          restart.source !== source ||
-          restart.nextFrame !== from ||
-          restart.inputPrefix !== adoptedInputPrefix(inputs, from)
-    )
-      fail(
-        'E_GAME_WINDOW_CHECKPOINT',
-        '/game/window',
-        'checkpoint does not match the source, input prefix and next frame'
-      )
-    if (restart) {
-      const fields = Object.keys(initialVehicleMotion(v)) as Array<keyof VehicleMotionState>
-      if (
-        !restart.motion ||
-        !fields.every((key) => Number.isFinite(restart.motion[key])) ||
-        (spec.camera
-          ? !Array.isArray(restart.chase) ||
-            restart.chase.length !== 3 ||
-            ![restart.chase[0], restart.chase[1], restart.chase[2]].every(Number.isFinite)
-          : restart.chase !== null)
-      )
-        fail('E_GAME_WINDOW_CHECKPOINT', '/game/window', 'invalid motion state or view history')
+    const fields = Object.keys(initialVehicleMotion(v)) as Array<keyof VehicleMotionState>
+    const candidate = restart
+    const stateValid =
+      candidate !== undefined &&
+      Number.isSafeInteger(candidate.nextFrame) &&
+      candidate.nextFrame > 0 &&
+      (window.recoverPrefix ? candidate.nextFrame <= from : candidate.nextFrame === from) &&
+      candidate.source === source &&
+      candidate.inputPrefix === adoptedInputPrefix(inputs, candidate.nextFrame) &&
+      candidate.motion &&
+      fields.every((key) => Number.isFinite(candidate.motion[key])) &&
+      (spec.camera
+        ? Array.isArray(candidate.chase) &&
+          candidate.chase.length === 3 &&
+          [candidate.chase[0], candidate.chase[1], candidate.chase[2]].every(Number.isFinite)
+        : candidate.chase === null)
+    if (!stateValid) {
+      if (!window.recoverPrefix && (from > 0 || restart !== undefined))
+        fail(
+          'E_GAME_WINDOW_CHECKPOINT',
+          '/game/window',
+          'checkpoint does not match the source, input prefix, state and next frame'
+        )
+      restart = undefined
     }
   }
 
@@ -830,8 +831,14 @@ function prepareGame(
   }
 
   let storePtr = 0
-  for (let f = from; f < to; f++) {
+  for (let f = restart?.nextFrame ?? 0; f < to; f++) {
     if (f > 0) step(f - 1)
+    if (f < from) {
+      // The view has its own history. Warm it as the straight-through run
+      // would, without allocating or publishing any skipped source rows.
+      if (cam) chase = chaseCamera().position
+      continue
+    }
     if (storedFrames[storePtr] === f) {
       record(f, storePtr)
       storePtr++

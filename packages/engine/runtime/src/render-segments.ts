@@ -506,10 +506,12 @@ async function renderSegmented(
             lastSha256: frameHashes[frameHashes.length - 1]!,
             ...(layerPlan ? { layer: reusedLayers } : {})
           })
-          checkpoint =
+          const resumed =
             vehicle && typeof meta.vehicleCaptureNonce === 'string'
               ? vehicleCheckpointIn(text, meta.vehicleCaptureNonce, seg.start, seg.end + 1, vehicle.instancePath)
               : undefined
+          // A reused segment may predate receipts. Retain the last trusted prefix.
+          if (resumed) checkpoint = resumed
           logs.push(text)
           continue
         }
@@ -527,10 +529,7 @@ async function renderSegmented(
     )
     // 分片真正 spawn 的是这份重建后的 argv：与接纳处同一判据，不能只查 opts.argv
     assertCaptureArgv(artifact, argv)
-    const vehicleJob =
-      vehicle && (seg.start === 0 || checkpoint?.state.nextFrame === seg.start)
-        ? vehicleCapturePage(artifact, seg.start, seg.end + 1, checkpoint)
-        : undefined
+    const vehicleJob = vehicle ? vehicleCapturePage(artifact, seg.start, seg.end + 1, checkpoint) : undefined
     let result: FrameStageResult
     try {
       const launchArgv = vehicleJob
@@ -548,14 +547,18 @@ async function renderSegmented(
     } finally {
       vehicleJob?.dispose()
     }
-    checkpoint =
+    const preparedVehicle =
       vehicleJob && vehicle
         ? vehicleCheckpointIn(result.renderLog.text!, vehicleJob.nonce, seg.start, seg.end + 1, vehicle.instancePath)
         : undefined
-    if (vehicleJob && !checkpoint)
-      process.emitWarning(logPath + ': vehicle preparation receipt unavailable; the next segment will bake cold', {
-        code: 'FG_VEHICLE_CHECKPOINT_UNAVAILABLE'
-      })
+    if (preparedVehicle) checkpoint = preparedVehicle
+    if (vehicleJob && !preparedVehicle)
+      process.emitWarning(
+        logPath + ': vehicle receipt unavailable; the next segment will replay from a trusted prefix',
+        {
+          code: 'FG_VEHICLE_CHECKPOINT_UNAVAILABLE'
+        }
+      )
     logs.push(result.renderLog.text!)
     if (!layerSequenceState(dir, seg.frames).complete)
       throw new Error('E_SEGMENT_FRAME_COUNT: ' + dir + ' expected 1..' + seg.frames)
@@ -584,7 +587,7 @@ async function renderSegmented(
           progressObserved: result.progressObserved,
           layersDigest: layerEvidence(layerPlan?.layers ?? [], dir, logPath),
           layerPlanDigest: layerPlan?.binding.layerPlanDigest ?? null,
-          ...(vehicleJob && checkpoint ? { vehicleCaptureNonce: vehicleJob.nonce } : {}),
+          ...(vehicleJob && preparedVehicle ? { vehicleCaptureNonce: vehicleJob.nonce } : {}),
           frameDigest: digestOf(result.frames.frameFileSha256),
           start: seg.start,
           end: seg.end,

@@ -37,6 +37,16 @@ test('只复用实际捕获同一边界与拥有者的检查点；完整步数�
   assert.ok(revived)
   assert.equal(vehicleCheckpointIn(logOf(record).split('\n').slice(1).join('\n'), nonce, 7, 16, 'race'), undefined)
   assert.deepEqual(revived, checkpoint)
+  assert.deepEqual(
+    vehicleCheckpointIn(logOf({ ...record, receipts: [{ checkpoint, steps: 15 }] }), nonce, 7, 16, 'race'),
+    checkpoint,
+    'replay from the initial state can count unpublished prefix steps'
+  )
+  assert.equal(
+    vehicleCheckpointIn(logOf({ ...record, receipts: [{ checkpoint, steps: 8 }] }), nonce, 7, 16, 'race'),
+    undefined,
+    'an incomplete suffix cannot publish a checkpoint'
+  )
   assert.equal(vehicleCheckpointIn(duplicate, nonce, 7, 16, 'other'), undefined)
   assert.equal(vehicleCheckpointIn(duplicate, nonce, 7, 17, 'race'), undefined)
   assert.equal(vehicleCheckpointIn(duplicate, 'f'.repeat(32), 7, 16, 'race'), undefined)

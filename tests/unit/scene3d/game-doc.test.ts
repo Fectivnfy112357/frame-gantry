@@ -1022,9 +1022,11 @@ test('宿主 L2 车辆只读捕获窗口，并在绝对帧使用真实局部源�
     validFrames = 17
   const spec = specOf(
     gameDoc({
+      camera: { mode: 'chase', distance: 7, height: 3, lookAhead: 5, damping: 0.5 },
       inputs: [
         { frame: 0, action: 'throttle', value: 0.8 },
-        { frame: 6, action: 'steer', value: 0.7 }
+        { frame: 6, action: 'steer', value: 0.7 },
+        { frame: 7, action: 'camera', value: 1 }
       ]
     })
   )
@@ -1097,6 +1099,28 @@ test('宿主 L2 车辆只读捕获窗口，并在绝对帧使用真实局部源�
     }
     assert.equal(continued.draw(17), null)
     assert.equal(continued.receipts.length, 1)
+    // Missing an intermediate receipt must not expose prefix frames or
+    // change pose, velocity, HUD or chase history in the resumed window.
+    const replayed = make({ from: 11, to: 17, checkpoint })
+    const stale = make({
+      from: 11,
+      to: 17,
+      checkpoint: { ...checkpoint, state: { ...checkpoint.state, inputPrefix: 'another input history' } }
+    })
+    const cold = make({ from: 11, to: 17 })
+    candidates.push(replayed, stale, cold)
+    for (const candidate of [replayed, stale, cold]) {
+      await candidate.mount.prepare()
+      assert.equal(candidate.draw(10), null)
+      assert.equal(candidate.draw(17), null)
+      for (const frame of [16, 11, 15, 11]) {
+        assert.deepEqual(publicChannels(candidate.draw(frame)!), publicChannels(baseline.draw(frame)!))
+      }
+    }
+    assert.equal(replayed.receipts[0]!.steps, 10)
+    assert.equal(stale.receipts[0]!.steps, 16)
+    assert.equal(cold.receipts[0]!.steps, 16)
+    assert.deepEqual(stale.receipts[0]!.checkpoint, replayed.receipts[0]!.checkpoint)
   } finally {
     await Promise.all(candidates.map((candidate) => candidate.mount.dispose()))
   }
