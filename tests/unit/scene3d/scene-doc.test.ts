@@ -813,21 +813,28 @@ test('接触候选冲突发生在水面资源创建之前，有效重试仅分�
       'pool',
       [
         { frame: 0, position: [x, 1, 0] },
-        { frame: 24, position: [x, -1, 0] }
+        { frame: 24, position: [x, -1, 0] },
+        { frame: 48, position: [x, 1, 0] },
+        { frame: 72, position: [x, -1, 0] }
       ],
       0,
       24
     )
   const a = track(0)
   const b = track(1)
-  const first = { contacts: a.entries, wakes: [], source: a.contactSource('owning-shot') }
-  const conflicting = { contacts: b.entries, wakes: [], source: b.contactSource('owning-shot') }
+  const first = { contacts: a.entries.slice(0, 1), wakes: [], source: a.contactSource('owning-shot') }
+  const conflicting = { contacts: b.entries.slice(1), wakes: [], source: b.contactSource('owning-shot') }
+  assert.notEqual(first.contacts[0]!.crossingIndex, conflicting.contacts[0]!.crossingIndex)
   const shot = sceneDoc({
     entities: [],
     water: { level: 0, size: [40, 40], color: 'color.accent', reflection: { kind: 'planar', id: 'pool' } }
   })
   assert.throws(
     () => isolated.build(shot, { clock: clockAt(0, 24), waveSources: [first, conflicting] }),
+    /E_WATER_EVENT_CONFLICT/
+  )
+  assert.throws(
+    () => isolated.build(shot, { clock: clockAt(0, 24), waveSources: [conflicting, first] }),
     /E_WATER_EVENT_CONFLICT/
   )
   assert.deepEqual(allocations, [])

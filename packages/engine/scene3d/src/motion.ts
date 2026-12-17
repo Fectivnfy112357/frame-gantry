@@ -112,21 +112,30 @@ const eventValue = (event: DomainContact) =>
 
 /** Same owning instance and crossing is one fact, not another splash or wave on retry. */
 export function waterEventLedger() {
-  const accepted = new Map<string, { version: string; value: string }>()
+  const versions = new Map<string, string>()
+  const accepted = new Map<string, string>()
   return {
     admit(source: WaterContactSource, contact: DomainContact, wake?: WakeSample) {
       const origin = waterSourceScopes.get(source)
       if (!origin) throw new Error('E_WATER_EVENT_ORIGIN: missing bound source')
       const initial = source.isInitialOverlap(contact)
-      const key = JSON.stringify([origin.scope, eventKey(contact), wake?.emissionIndex ?? 0])
+      // One prepared track version owns each scoped subject/part/surface.
+      // Even non-overlapping event IDs may mix a superseded prefix with a
+      // new tail. Check the track before consumer time/footprint filtering.
+      const track = JSON.stringify([origin.scope, contact.subjectId, contact.partId, contact.surfaceId])
+      const version = versions.get(track)
+      if (version !== undefined && version !== origin.version)
+        throw new Error('E_WATER_EVENT_CONFLICT: incompatible versions of the same contact track')
+      const key = JSON.stringify([track, contact.kind, contact.crossingIndex, wake?.emissionIndex ?? 0])
       const value = JSON.stringify([
         eventValue(contact),
         wake ? [wake.seconds, wake.worldPoint, wake.relativeVelocity] : null
       ])
       const previous = accepted.get(key)
-      if (previous && (previous.version !== origin.version || previous.value !== value))
+      if (previous !== undefined && previous !== value)
         throw new Error('E_WATER_EVENT_CONFLICT: incompatible candidates for the same event identity')
-      if (!previous) accepted.set(key, { version: origin.version, value })
+      if (version === undefined) versions.set(track, origin.version)
+      if (previous === undefined) accepted.set(key, value)
       return { scope: origin.scope, initial, duplicate: previous !== undefined }
     }
   }
