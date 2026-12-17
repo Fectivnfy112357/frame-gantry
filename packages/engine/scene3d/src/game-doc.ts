@@ -704,10 +704,14 @@ function prepareGame(
   const vehicleRadius = horizontalRadius(vehicleEntity.collider)
   const collisionCircles = entities
     .filter((e) => e.id !== v.entity && e.motion !== 'dynamic' && e.collider)
-    .map((e) => ({
-      id: e.id,
-      circle: { x: e.position[0], z: e.position[2], radius: vehicleRadius + horizontalRadius(e.collider) }
-    }))
+    .map((e) => {
+      const stationaryRadius = horizontalRadius(e.collider)
+      return {
+        id: e.id,
+        stationaryRadius,
+        circle: { x: e.position[0], z: e.position[2], radius: vehicleRadius + stationaryRadius }
+      }
+    })
   const motionModel = { vehicle: v, dt, ground, collisionCircles: prepareHorizontalRegions(collisionCircles) }
 
   const poses = new Float32Array(storedFrames.length * entityCount * 6)

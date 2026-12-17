@@ -5,6 +5,9 @@ export interface HorizontalObstacle {
   x: number
   z: number
   radius: number
+  readonly ownerId?: string
+  // The stationary proxy radius, before expansion by the moving envelope.
+  readonly stationaryRadius?: number
 }
 
 export interface HorizontalConstraintSource {
@@ -23,6 +26,8 @@ type HorizontalContact = Readonly<{
   kind: 'enter' | 'initial-correction'
   seconds: number
   obstacle: Readonly<HorizontalObstacle>
+  ownerId?: string
+  proxySurfaceXZ?: readonly [x: number, z: number]
   centreAtContact: readonly [x: number, z: number]
   normal: readonly [x: number, z: number]
   incoming: readonly [x: number, z: number]
@@ -179,10 +184,19 @@ export function solveHorizontalContact(
     removeInwardVelocity(state, nx, nz, contactRetention)
     if (![state.x, state.z, state.vx, state.vz].every(Number.isFinite))
       return fail('E_GAME_STEP_STATE', pointer, 'accepted contact state is not representable')
+    // This is the boundary of the supported XZ proxy, not a contact
+    // point on an authored box or on the visible mesh. There is no Y.
+    const radius = obstacle.stationaryRadius
+    const proxySurfaceXZ =
+      radius === undefined ? undefined : ([obstacle.x + nx * radius, obstacle.z + nz * radius] as const)
+    if (proxySurfaceXZ && !proxySurfaceXZ.every(Number.isFinite))
+      return fail('E_GAME_STEP_STATE', pointer, 'horizontal proxy surface is not representable')
     contacts.push({
       kind,
       seconds,
       obstacle: { x: obstacle.x, z: obstacle.z, radius: obstacle.radius },
+      ...(obstacle.ownerId === undefined ? {} : { ownerId: obstacle.ownerId }),
+      ...(proxySurfaceXZ === undefined ? {} : { proxySurfaceXZ }),
       centreAtContact: [state.x, state.z],
       normal: [nx, nz],
       incoming,

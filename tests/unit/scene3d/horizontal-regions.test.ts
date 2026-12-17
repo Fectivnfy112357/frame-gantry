@@ -14,7 +14,7 @@ test('扫过多个空间分区时与全量约束一致，关键分区缺失不�
   const full = solveHorizontalContact(
     start,
     1,
-    members.map(({ circle }) => circle),
+    members.map(({ id, circle }) => ({ ...circle, ownerId: id })),
     0.35
   )
   assert.equal(full.affected, true)
@@ -59,11 +59,14 @@ test('物理页跨步按扫掠范围保留，邻区退出后重入与冷索引�
   assert.equal(regions.gather(0, 0, 0, 0)[0], first)
 
   const seam = regions.openStep!()
-  assert.deepEqual(seam.gather(0, 60, 0, 64), [members[15]!.circle, members[16]!.circle])
+  assert.deepEqual(
+    seam.gather(0, 60, 0, 64),
+    [15, 16].map((i) => ({ ...members[i]!.circle, ownerId: members[i]!.id }))
+  )
   seam.validate()
   assert.equal(regions.gather(0, 0, 0, 0)[0], first, 'both sides of the seam were read')
   const distant = regions.openStep!()
-  assert.deepEqual(distant.gather(0, 124, 0, 124), [members[31]!.circle])
+  assert.deepEqual(distant.gather(0, 124, 0, 124), [{ ...members[31]!.circle, ownerId: members[31]!.id }])
   distant.validate()
 
   const revisited = regions.openStep!()
@@ -90,8 +93,45 @@ test('邻区未就绪时保留上一次已提交的物理页', () => {
   near.validate()
   ready = false
   const distant = regions.openStep!()
-  assert.deepEqual(distant.gather(0, 120, 0, 120), [members[30]!.circle])
+  assert.deepEqual(distant.gather(0, 120, 0, 120), [{ ...members[30]!.circle, ownerId: members[30]!.id }])
   assert.throws(() => distant.gather(0, 124, 0, 124), /E_GAME_CONSTRAINT_MISSING: post:31/)
   assert.throws(() => distant.validate(), /step already closed/)
   assert.equal(regions.gather(0, 0, 0, 0)[0], first)
+})
+
+test('水平记录保留实际采用的场景对象与未扩张的代理边界', () => {
+  const members = [
+    { id: 'actual', circle: { x: 0, z: 0, radius: 5 }, stationaryRadius: 3 },
+    ...Array.from({ length: 32 }, (_, i) => ({
+      id: 'off:' + i,
+      circle: { x: 0, z: 12 + 2 * i, radius: 0.5 }
+    }))
+  ]
+  const start = Object.freeze({ x: 9, z: 0, vx: -8, vz: 0 })
+  const solve = (regions: ReturnType<typeof prepareHorizontalRegions>) =>
+    solveHorizontalContact(start, 1, regions, 0.35)
+  const clean = solve(prepareHorizontalRegions(members))
+  assert.equal(clean.contacts.length, 1)
+  assert.equal(clean.contacts[0]?.ownerId, 'actual')
+  assert.equal(clean.contacts[0]?.seconds, 0.5)
+  assert.deepEqual(clean.contacts[0]?.centreAtContact, [5, 0])
+  assert.deepEqual(clean.contacts[0]?.proxySurfaceXZ, [3, 0])
+  let reads = 0
+  let stable = false
+  const retry = prepareHorizontalRegions([...members].reverse(), (id) => (id === 'actual' && !stable ? ++reads : 2))
+  assert.throws(() => solve(retry), /E_GAME_CONSTRAINT_STALE: actual/)
+  stable = true
+  assert.deepEqual(solve(retry), clean)
+  const regions = prepareHorizontalRegions(members)
+  const boundary = solveHorizontalContact({ ...start, x: 13 }, 1, regions, 0.35)
+  assert.equal(boundary.contacts.length, 0)
+  const next = solveHorizontalContact(
+    { x: boundary.x, z: boundary.z, vx: boundary.vx, vz: boundary.vz },
+    1,
+    regions,
+    0.35
+  )
+  assert.equal(next.contacts[0]?.seconds, 0)
+  assert.equal(next.contacts[0]?.ownerId, 'actual')
+  assert.deepEqual(next.contacts[0]?.proxySurfaceXZ, [3, 0])
 })

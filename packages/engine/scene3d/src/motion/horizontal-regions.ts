@@ -1,8 +1,13 @@
 import type { HorizontalObstacle, HorizontalConstraintSource } from './horizontal-contact.ts'
 
 type Bounds = { x0: number; x1: number; z0: number; z1: number }
-type Member = { id: string; circle: HorizontalObstacle }
-type Record = { id: string; bounds: Bounds; shape: readonly [x: number, z: number, radius: number] }
+type Member = { id: string; circle: HorizontalObstacle; stationaryRadius?: number }
+type Record = {
+  id: string
+  bounds: Bounds
+  shape: readonly [x: number, z: number, radius: number]
+  stationaryRadius?: number
+}
 type Node = { bounds: Bounds } & ({ left: Node; right: Node } | { members: readonly Record[] })
 type Page = Extract<Node, { members: readonly Record[] }>
 type Payload = ReadonlyMap<string, HorizontalObstacle>
@@ -48,18 +53,23 @@ export function prepareHorizontalRegions(
   revisionAt: (id: string) => boolean | number = () => true
 ): HorizontalConstraintSource {
   const ids = new Set<string>()
-  const leaves = members.map(({ id, circle }): Record => {
+  const leaves = members.map(({ id, circle, stationaryRadius }): Record => {
     const { x, z, radius } = circle
     if (!id || ids.has(id)) throw new Error('E_GAME_CONSTRAINT_OWNER: duplicate or missing owner')
     if (![x, z, radius].every(Number.isFinite) || radius <= 0)
       throw new Error('E_GAME_STEP_STATE: invalid horizontal obstacle')
+    if (
+      stationaryRadius !== undefined &&
+      (!Number.isFinite(stationaryRadius) || stationaryRadius <= 0 || stationaryRadius > radius)
+    )
+      throw new Error('E_GAME_STEP_STATE: invalid stationary proxy radius')
     ids.add(id)
     const span = [x - radius, x + radius, z - radius, z + radius]
     // Overflow in the broad phase must not discard a constraint.
     const area = span.every(Number.isFinite)
       ? bounds(span[0]!, span[1]!, span[2]!, span[3]!)
       : { x0: -Infinity, x1: Infinity, z0: -Infinity, z1: Infinity }
-    return { id, bounds: area, shape: [x, z, radius] }
+    return { id, bounds: area, shape: [x, z, radius], stationaryRadius }
   })
   const root = leaves.length ? tree(leaves) : undefined
   let resident = new Map<Page, Payload>()
@@ -90,7 +100,12 @@ export function prepareHorizontalRegions(
     return result
   }
   function hydrate(page: Page): Payload {
-    return new Map(page.members.map(({ id, shape: [x, z, radius] }) => [id, Object.freeze({ x, z, radius })]))
+    return new Map(
+      page.members.map(({ id, shape: [x, z, radius], stationaryRadius }) => [
+        id,
+        Object.freeze({ x, z, radius, ownerId: id, ...(stationaryRadius === undefined ? {} : { stationaryRadius }) })
+      ])
+    )
   }
   function getPage(pages: Map<Page, Payload>, page: Page): Payload {
     const existing = pages.get(page)
