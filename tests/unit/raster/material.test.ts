@@ -176,3 +176,45 @@ test('UT-RASTER-18 inherits ancestor openings and can share the parent material 
   assert.deepEqual(pixelAt(image, 2, 0), [0, 0, 0, 0])
   assert.deepEqual(pixelAt(image, 3, 0), [178, 178, 178, 255])
 })
+
+test('recolored coverage keeps holes and a local contour edit invalidates only its own sampled result', () => {
+  const outline: [number, number][] = [
+    [1, 1],
+    [9, 1],
+    [9, 9],
+    [1, 9]
+  ]
+  const opening: [number, number][] = [
+    [3, 3],
+    [7, 3],
+    [7, 7],
+    [3, 7]
+  ]
+  const draw = (color: string, subsamples: 1 | 2 = 1) =>
+    compositeMaterials({
+      width: 10,
+      height: 10,
+      subsamples,
+      layers: [{ contour: outline, openings: [opening], colors: [color] }]
+    })
+  const red = draw('#ff0000')
+  const blue = draw('#0000ff')
+  assert.deepEqual(
+    red.data.filter((_, i) => i % 4 === 3),
+    blue.data.filter((_, i) => i % 4 === 3)
+  )
+  assert.notDeepEqual(pixelAt(red, 1, 1), pixelAt(blue, 1, 1))
+  assert.equal(pixelAt(blue, 4, 4)[3], 0)
+
+  opening[2] = [3, 7]
+  const edited = draw('#0000ff')
+  assert.equal(pixelAt(edited, 6, 6)[3], 255)
+  assert.equal(pixelAt(edited, 4, 4)[3], 0)
+  assert.equal(pixelAt(edited, 0, 0)[3], 0)
+  opening[2] = [7, 7]
+  assert.deepEqual(draw('#0000ff').data, blue.data)
+
+  outline[1] = [9.75, 1]
+  outline[2] = [9.75, 9]
+  assert.equal(pixelAt(draw('#0000ff', 2), 9, 4)[3], 128)
+})

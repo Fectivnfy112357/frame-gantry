@@ -75,20 +75,55 @@ function clamp(value: number, max: number): number {
   return Math.max(0, Math.min(max, value))
 }
 
+// Retain only row spans, not full masks. Placement, clipping, and material
+// remain separate: equal contour bytes on the same lattice reuse crossings.
+const sampleSpanLimit = 8192
+const sampleSpanCache = new Map<string, { polygon: Polygon; spans: number[]; cost: number }>()
+let retainedSampleSpans = 0
+
 // 逐样本合成需要半开区间和精确的采样中心，整数填多边形会把边界向左偏一列。
 function sampleMask(polygon: Polygon, stride: number, rows: number, scale: number, x0: number, y0: number): Uint8Array {
   const coverage = new Uint8Array(stride * rows)
+  const key = JSON.stringify([stride, rows, scale, x0, y0, polygon.length, ...polygon[0]!])
+  const cached = sampleSpanCache.get(key)
+  if (cached?.polygon.every(([x, y], i) => Object.is(x, polygon[i]![0]) && Object.is(y, polygon[i]![1]))) {
+    for (let i = 0; i < cached.spans.length; i += 2) coverage.fill(1, cached.spans[i], cached.spans[i + 1])
+    sampleSpanCache.delete(key)
+    sampleSpanCache.set(key, cached)
+    return coverage
+  }
+  if (cached) {
+    retainedSampleSpans -= cached.cost
+    sampleSpanCache.delete(key)
+  }
   const spans = prepareContourSpans([polygon], 'evenodd')
+  const baseCost = polygon.length * 2 + 64
+  let ranges: number[] | undefined = baseCost <= sampleSpanLimit ? [] : undefined
   for (let row = 0; row < rows; row++) {
     const y = y0 + (row + 0.5) / scale
     if (
       !spans(y, (from, to) => {
         const start = clamp(Math.ceil(from * scale - 0.5) - x0 * scale, stride)
         const end = clamp(Math.ceil(to * scale - 0.5) - x0 * scale, stride)
-        coverage.fill(1, row * stride + start, row * stride + end)
+        if (end <= start) return
+        const beginSample = row * stride + start
+        const endSample = row * stride + end
+        coverage.fill(1, beginSample, endSample)
+        if (ranges && baseCost + ranges.length + 2 <= sampleSpanLimit) ranges.push(beginSample, endSample)
+        else ranges = undefined
       })
     )
       throw new RasterError('E_RASTER_POLY', 'material sample crossing is not representable')
+  }
+  if (ranges) {
+    const cost = baseCost + ranges.length
+    while (retainedSampleSpans + cost > sampleSpanLimit) {
+      const oldest = sampleSpanCache.keys().next().value!
+      retainedSampleSpans -= sampleSpanCache.get(oldest)!.cost
+      sampleSpanCache.delete(oldest)
+    }
+    sampleSpanCache.set(key, { polygon: polygon.map(([x, y]) => [x, y]), spans: ranges, cost })
+    retainedSampleSpans += cost
   }
   return coverage
 }
