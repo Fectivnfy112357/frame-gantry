@@ -1,3 +1,4 @@
+import { relateTimeGrids } from '@framegantry/det'
 import { encodeCheckpointJson } from '@framegantry/authoring/internal'
 
 interface VehicleCaptureInstance {
@@ -15,7 +16,12 @@ interface VehicleCaptureState {
 type CaptureReceipt = { checkpoint: VehicleCaptureState; steps: number }
 
 /** Host-private job data. Never read from a component slot or an assembly document. */
-export function prepareVehicleCapture(raw: string, duration: number, instances: readonly VehicleCaptureInstance[]) {
+export function prepareVehicleCapture(
+  raw: string,
+  duration: number,
+  instances: readonly VehicleCaptureInstance[],
+  outputFps?: number
+) {
   const report = new Map<string, CaptureReceipt>()
   const used = new Set<string>()
   const fail = (reason: string): never => {
@@ -26,6 +32,7 @@ export function prepareVehicleCapture(raw: string, duration: number, instances: 
     to: number
     checkpoints: VehicleCaptureState[]
     nonce?: string
+    sourceClock?: { authoredFps: number; physicsFps: number; maxStepsPerOutputFrame: number }
   }
   if (
     !request ||
@@ -38,6 +45,19 @@ export function prepareVehicleCapture(raw: string, duration: number, instances: 
     (request.nonce !== undefined && !/^[a-f0-9]{32}$/.test(request.nonce))
   )
     fail('invalid render window')
+  const profile = request.sourceClock
+  if (
+    profile !== undefined &&
+    (!profile ||
+      ![profile.authoredFps, profile.physicsFps, outputFps].every(
+        (rate) => typeof rate === 'number' && rate > 0 && Number.isFinite(rate)
+      ) ||
+      !Number.isSafeInteger(profile.maxStepsPerOutputFrame) ||
+      profile.maxStepsPerOutputFrame < 1)
+  )
+    fail('invalid private source clock')
+  const grid = profile ? relateTimeGrids(outputFps!, profile.physicsFps) : undefined
+  if (profile && grid!.ceil(1) > profile.maxStepsPerOutputFrame) fail('private source clock exceeds step budget')
   const { from, to } = request
   const selected = instances.filter(({ cid, s, e }) => cid === 'shot.game-race' && s < to && e > from)
   if (!selected.length) fail('no active vehicle instance')
@@ -76,11 +96,15 @@ export function prepareVehicleCapture(raw: string, duration: number, instances: 
       if (checkpoint && checkpoint.owner.objectId !== objectId) fail('checkpoint object mismatch')
       const localStart = Math.max(instance.s, from) - instance.s
       const localEnd = Math.min(instance.e, to) - instance.s
-      const prefixStart = checkpoint?.state.nextFrame ?? 1
+      const throughFrame = localEnd - 1
+      const prefixFrame = (checkpoint?.state.nextFrame ?? 1) - 1
+      const coldSteps = grid?.ceil(throughFrame) ?? throughFrame
+      const prefixStep = grid?.floor(prefixFrame) ?? prefixFrame
       return {
         from: localStart,
         to: localEnd,
         ...(checkpoint ? { checkpoint } : {}),
+        ...(profile ? { sourceClock: profile } : {}),
         stage(next: VehicleCaptureState, steps: number) {
           if (
             next.owner.instancePath !== instancePath ||
@@ -88,7 +112,7 @@ export function prepareVehicleCapture(raw: string, duration: number, instances: 
             next.state.nextFrame !== localEnd ||
             // A healthy checkpoint consumes only its suffix. A stale or
             // absent checkpoint replays from frame zero, which has no step.
-            (steps !== localEnd - 1 && steps !== localEnd - prefixStart) ||
+            (steps !== coldSteps && steps !== coldSteps - prefixStep) ||
             report.has(instancePath)
           )
             fail('invalid vehicle preparation receipt')
@@ -102,7 +126,13 @@ export function prepareVehicleCapture(raw: string, duration: number, instances: 
       // Hyperframes truncates individual console lines. Transport byte chunks,
       // not the state as one formatted line, and keep the signed-zero codec.
       const state = new TextEncoder().encode(
-        encodeCheckpointJson({ nonce: request.nonce, from, to, receipts: receipts() })
+        encodeCheckpointJson({
+          nonce: request.nonce,
+          from,
+          to,
+          ...(profile ? { sourceClock: profile } : {}),
+          receipts: receipts()
+        })
       )
       const chunkBytes = 512
       const count = Math.ceil(state.length / chunkBytes)

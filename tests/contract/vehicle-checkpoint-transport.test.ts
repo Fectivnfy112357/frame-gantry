@@ -104,3 +104,19 @@ test('派生捕获页仅填入已校验模板的数据槽，并且清理时不�
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('物理时钟配置必须与捕获收据一致，物理步数独立于交付帧数', () => {
+  const sourceClock = { authoredFps: 24, physicsFps: 120, maxStepsPerOutputFrame: 3 }
+  const log = (steps: number) => logOf({ ...record, sourceClock, receipts: [{ checkpoint, steps }] })
+  const expected = { outputFps: 50, sourceClock }
+  assert.deepEqual(vehicleCheckpointIn(log(22), nonce, 7, 16, 'race', expected), checkpoint)
+  assert.equal(vehicleCheckpointIn(log(9), nonce, 7, 16, 'race', expected), undefined)
+  assert.equal(vehicleCheckpointIn(log(22), nonce, 7, 16, 'race'), undefined)
+  assert.equal(
+    vehicleCheckpointIn(log(22), nonce, 7, 16, 'race', {
+      ...expected,
+      sourceClock: { ...sourceClock, authoredFps: 30 }
+    }),
+    undefined
+  )
+})

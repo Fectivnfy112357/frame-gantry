@@ -1,5 +1,6 @@
 import { createDomainClock, timeOf } from '@framegantry/det'
 import { VEHICLE_SOLVER_VERSION } from './vehicle-step.ts'
+import type { VehicleSourceClock } from './vehicle-clock.ts'
 import type { RootSample } from '@framegantry/schema'
 import type { BuiltScene, NormalizedScene } from '../scene-doc.ts'
 import {
@@ -29,6 +30,7 @@ interface VehicleCapturePreparation {
   from: number
   to: number
   checkpoint?: VehicleCaptureCheckpoint
+  sourceClock?: VehicleSourceClock
   // Stage in memory. Only the caller, after all host preparation succeeds, can publish this record.
   stage: (checkpoint: VehicleCaptureCheckpoint, steps: number) => void
 }
@@ -76,13 +78,13 @@ export function bindVehicleMotion(
       {
         identity: { instancePath: o.instancePath, objectId, resultName: 'vehicle' },
         inputVersion: JSON.stringify(
-          [spec, entities, validFrames, ...(capture ? [capture.checkpoint ?? null] : [])],
+          [spec, entities, validFrames, ...(capture ? [capture.checkpoint ?? null, capture.sourceClock ?? null] : [])],
           (_field, value: unknown) => (Object.is(value, -0) ? { negativeZero: true } : value)
         ),
         cache: {
           seed: null,
           units: 'm',
-          stepSeconds: timeOf(1, fps),
+          stepSeconds: timeOf(1, capture?.sourceClock?.physicsFps ?? fps),
           assets: terrainVersion ? [{ id: 'terrain', digest: terrainVersion }] : [],
           solverVersion: VEHICLE_SOLVER_VERSION
         },
@@ -99,7 +101,13 @@ export function bindVehicleMotion(
             // 显式整帧表不允许关键帧降采样。限制以浮点数计，切镜字节另计入实际存储。
             if (limit !== undefined && layout.floats > limit)
               throw new Error('E_DOMAIN_L2_CAPACITY: ' + o.instancePath + '/' + objectId + '/vehicle at prepare')
-            const opts = { clock, spec, entities, ...(terrain ? { heightAt: terrain.heightAt } : {}) }
+            const opts = {
+              clock,
+              spec,
+              entities,
+              ...(terrain ? { heightAt: terrain.heightAt } : {}),
+              ...(capture?.sourceClock ? { sourceClock: capture.sourceClock } : {})
+            }
             const prepared = capture
               ? bakeGameWindow(opts, {
                   from,

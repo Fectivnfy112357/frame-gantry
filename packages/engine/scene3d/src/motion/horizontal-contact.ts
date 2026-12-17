@@ -1,4 +1,4 @@
-import { binary64Units } from '../geometry/binary64-units.ts'
+import { binary64Units } from '@framegantry/det'
 import { fail } from '../validate.ts'
 
 export interface HorizontalObstacle {

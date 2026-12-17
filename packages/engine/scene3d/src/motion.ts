@@ -1,4 +1,4 @@
-import { binary64Units, roundBinary64Ratio } from './geometry/binary64-units.ts'
+import { binary64Units, roundBinary64Ratio } from '@framegantry/det'
 import type { DomainContact, RootSample } from '@framegantry/schema'
 import type { Vec3 } from './model-doc.ts'
 

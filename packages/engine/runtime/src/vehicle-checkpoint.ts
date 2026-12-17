@@ -1,11 +1,18 @@
 import { randomBytes } from 'node:crypto'
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { relateTimeGrids } from '@framegantry/det'
 import { encodeCheckpointJson } from '@framegantry/authoring/internal'
 import { sha256Hex, type BuildArtifact } from '@framegantry/schema'
 
 const SLOT = '<script type="application/json" id="__fgVehicleCapture"></script>'
 const PREFIX = '__renderSdk:vehicle-prepared '
+
+interface PrivateSourceClock {
+  authoredFps: number
+  physicsFps: number
+  maxStepsPerOutputFrame: number
+}
 
 export interface VehicleRenderCheckpoint {
   owner: { instancePath: string; objectId: string }
@@ -17,14 +24,21 @@ export function vehicleCapturePage(
   artifact: BuildArtifact,
   from: number,
   to: number,
-  previous?: VehicleRenderCheckpoint
+  previous?: VehicleRenderCheckpoint,
+  sourceClock?: PrivateSourceClock
 ) {
   const html = readFileSync(artifact.entry, 'utf8')
   if (sha256Hex(html) !== artifact.hostHtmlDigest)
     throw new Error('E_DOMAIN_VEHICLE_CAPTURE: original page identity changed')
   if (html.split(SLOT).length !== 2) return undefined
   const nonce = randomBytes(16).toString('hex')
-  const payload = encodeCheckpointJson({ from, to, checkpoints: previous ? [previous] : [], nonce })
+  const payload = encodeCheckpointJson({
+    from,
+    to,
+    checkpoints: previous ? [previous] : [],
+    nonce,
+    ...(sourceClock ? { sourceClock } : {})
+  })
   const page = join(dirname(artifact.entry), 'vehicle-capture-' + nonce + '.html')
   const contents = html.replace(SLOT, () =>
     SLOT.replace('</script>', () => payload.replace(/</g, '\\u003c') + '</script>')
@@ -39,7 +53,8 @@ export function vehicleCheckpointIn(
   nonce: string,
   from: number,
   to: number,
-  instancePath: string
+  instancePath: string,
+  expectedClock?: { outputFps: number; sourceClock: PrivateSourceClock }
 ): VehicleRenderCheckpoint | undefined {
   if (!/^[a-f0-9]{32}$/.test(nonce)) return undefined
   let count: number | undefined
@@ -81,11 +96,26 @@ export function vehicleCheckpointIn(
       record.receipts.length !== 1
     )
       return undefined
+    const profile = expectedClock?.sourceClock
+    const actual = record.sourceClock
+    if (
+      profile
+        ? !actual ||
+          actual.authoredFps !== profile.authoredFps ||
+          actual.physicsFps !== profile.physicsFps ||
+          actual.maxStepsPerOutputFrame !== profile.maxStepsPerOutputFrame
+        : actual !== undefined
+    )
+      return undefined
+    const grid = expectedClock && relateTimeGrids(expectedClock.outputFps, expectedClock.sourceClock.physicsFps)
+    const coldSteps = grid?.ceil(to - 1) ?? to - 1
+    const lastPrefix = Math.max(0, from - 1)
+    const suffixSteps = coldSteps - (grid?.floor(lastPrefix) ?? lastPrefix)
     const { checkpoint, steps } = record.receipts[0]
     if (
       !Number.isSafeInteger(steps) ||
-      steps < to - Math.max(from, 1) ||
-      steps > to - 1 ||
+      steps < suffixSteps ||
+      steps > coldSteps ||
       checkpoint?.owner?.instancePath !== instancePath ||
       !checkpoint.owner.objectId ||
       checkpoint?.state?.nextFrame !== to ||

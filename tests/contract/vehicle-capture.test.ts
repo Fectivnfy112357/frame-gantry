@@ -28,7 +28,11 @@ test('捕获宿主按合成区间求实际实例源帧，只有准备成功后�
 })
 
 test('窗口起点不匹配、错误来源、超界范围不会准备或报告成功', () => {
-  assert.throws(() => prepareVehicleCapture(json([]), 160, instances), /checkpoint does not cover/)
+  assert.equal(prepareVehicleCapture(json([]), 160, instances).forVehicle('race', 'kart')!.checkpoint, undefined)
+  assert.throws(
+    () => prepareVehicleCapture(json([{ owner, state: { nextFrame: 14 } }]), 160, instances),
+    /checkpoint extends outside the prefix/
+  )
   const checkpoint = { owner, state: { nextFrame: 13 } }
   assert.throws(
     () => prepareVehicleCapture(json([checkpoint, checkpoint]), 160, instances),
@@ -41,4 +45,20 @@ test('窗口起点不匹配、错误来源、超界范围不会准备或报告�
   assert.throws(() => prepareVehicleCapture(json([checkpoint]), 60, instances), /invalid render window/)
   const job = prepareVehicleCapture(json([checkpoint]), 160, instances)
   assert.throws(() => job.forVehicle('race', 'racer'), /checkpoint object mismatch/)
+})
+
+test('私有捕获任务按独立物理步数验收，不能把输出帧数当物理步数', () => {
+  const sourceClock = { authoredFps: 24, physicsFps: 120, maxStepsPerOutputFrame: 3 }
+  const checkpoint = { owner, state: { nextFrame: 13 } }
+  const raw = JSON.stringify({ from: 50, to: 75, checkpoints: [checkpoint], sourceClock })
+  const job = prepareVehicleCapture(raw, 160, instances, 50)
+  const capture = job.forVehicle('race', 'kart')!
+  assert.deepEqual(capture.sourceClock, sourceClock)
+  const next = { owner, state: { nextFrame: 38 } }
+  assert.throws(() => capture.stage(next, 25), /invalid vehicle preparation receipt/)
+  // Published through local output 37 = ceil(88.8) source steps;
+  // the older checkpoint stores the completed step at output 12 = floor(28.8).
+  capture.stage(next, 61)
+  assert.equal(job.receipts()[0]?.steps, 61)
+  assert.throws(() => prepareVehicleCapture(raw, 160, instances, 24), /step budget/)
 })
