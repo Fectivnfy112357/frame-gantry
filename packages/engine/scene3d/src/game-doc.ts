@@ -6,7 +6,7 @@ import { prepareVehicleInput } from './motion/vehicle-input.ts'
 import { vehicleSourceClock, type VehicleSourceClock } from './motion/vehicle-clock.ts'
 import {
   VEHICLE_SOLVER_VERSION,
-  advanceVehicleMotion,
+  solveVehicleMotion,
   initialVehicleMotion,
   type VehicleMotionState
 } from './motion/vehicle-step.ts'
@@ -745,19 +745,20 @@ function prepareGame(
   }
 
   let steps = 0
-  function step(f: number): void {
+  function calculateStep(f: number) {
     const ai = spec.ai ? aiControl() : { throttle: 0, brake: 0, steer: 0, nitro: 0 }
     // 显式时间线覆盖 AI：时间线是作者意图，AI 只是填充。
     const throttle = inputTimeline.at('throttle', f) ?? ai.throttle
     const brake = inputTimeline.at('brake', f) ?? ai.brake
     const steer = inputTimeline.at('steer', f) ?? ai.steer
     const nitroInput = inputTimeline.at('nitro', f) ?? ai.nitro
-    state = advanceVehicleMotion(state, { throttle, brake, steer, nitro: nitroInput }, motionModel)
+    const solved = solveVehicleMotion(state, { throttle, brake, steer, nitro: nitroInput }, motionModel)
     steps++
+    return solved
   }
 
-  function currentRotation(): Vec3 {
-    const { x, z, heading } = state
+  function currentRotation(visible: VehicleMotionState): Vec3 {
+    const { x, z, heading } = visible
     const wb2 = v.wheelbase / 2
     const tr2 = v.track / 2
     const fx = Math.sin(heading)
@@ -775,8 +776,8 @@ function prepareGame(
     return [pitch, heading, roll]
   }
 
-  function chaseCamera(): { position: Vec3; lookAt: Vec3 } {
-    const { x, y, z, heading } = state
+  function chaseCamera(visible: VehicleMotionState): { position: Vec3; lookAt: Vec3 } {
+    const { x, y, z, heading } = visible
     const spec2 = spec.camera as GameCameraSpec
     const fx = Math.sin(heading)
     const fz = Math.cos(heading)
@@ -790,9 +791,9 @@ function prepareGame(
 
   const poseRow = new Float32Array(entityCount * 6)
   const frameTable = { poses, velocity: velocities, scalars: [speeds, spins, nitros, progress, steers], camera: cam }
-  function record(f: number, slotIdx: number): void {
-    const { x, y, z, heading, speed, lateral, vy, nitro, wheelSpin, steerNow } = state
-    const rot = currentRotation()
+  function record(f: number, slotIdx: number, visible: VehicleMotionState): void {
+    const { x, y, z, heading, speed, lateral, vy, nitro, wheelSpin, steerNow } = visible
+    const rot = currentRotation(visible)
     for (let e = 0; e < entityCount; e++) {
       const entity = entities[e] as BakeEntityInput
       const base = e * 6
@@ -817,7 +818,7 @@ function prepareGame(
       waypoints && track
         ? projectOnTrack(waypoints, track, x, z).arc / (track.total || 1)
         : f / Math.max(1, durationFrames - 1)
-    const camera = cam ? chaseCamera() : null
+    const camera = cam ? chaseCamera(visible) : null
 
     commitVehicleFrame(slotIdx, frameTable, {
       poses: poseRow,
@@ -834,21 +835,28 @@ function prepareGame(
   }
 
   let storePtr = 0
+  let publishedTick = restart ? sourceTime.atFrame(restart.nextFrame - 1).step : 0
+  let preparedStep: ReturnType<typeof calculateStep> | undefined
   for (let f = restart?.nextFrame ?? 0; f < to; f++) {
-    if (f > 0) {
-      const end = sourceTime.sourceStepAtFrame(f)
-      for (let sourceStep = end - sourceTime.stepsPerFrame; sourceStep < end; sourceStep++) step(sourceStep)
+    const { step: target, offset } = sourceTime.atFrame(f)
+    while (publishedTick < target) {
+      state = (preparedStep ?? calculateStep(publishedTick)).end
+      publishedTick++
+      preparedStep = undefined
+    }
+    if (f >= from && storedFrames[storePtr] !== f) continue
+    let visible = state
+    if (offset > 0 && (f >= from || cam)) {
+      preparedStep ??= calculateStep(publishedTick)
+      visible = preparedStep.at(offset)
     }
     if (f < from) {
-      // The view has its own history. Warm it as the straight-through run
-      // would, without allocating or publishing any skipped source rows.
-      if (cam) chase = chaseCamera().position
+      // Warm camera history without publishing skipped source rows.
+      if (cam) chase = chaseCamera(visible).position
       continue
     }
-    if (storedFrames[storePtr] === f) {
-      record(f, storePtr)
-      storePtr++
-    }
+    record(f, storePtr, visible)
+    storePtr++
   }
 
   function integerFrame(frame: number): number {

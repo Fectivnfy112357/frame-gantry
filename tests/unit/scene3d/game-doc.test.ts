@@ -1330,5 +1330,18 @@ test('同一创作输入与物理步长在不同交付帧率下共享整步世�
   assert.equal(first.steps, 115)
   assert.equal(resumed.steps, 10)
   assert.deepEqual(resumed.table.worldVelocityAt(24), high.worldVelocityAt(60))
-  assert.throws(() => bakeGame(make(50)), { code: 'E_GAME_SOURCE_CLOCK' })
+  const offGrid = bakeGame(make(50))
+  assert.deepEqual(offGrid.poseAt(25), high.poseAt(30))
+  const through = bakeGame(make(120))
+  const z = (table: ReturnType<typeof bakeGame>, frame: number) =>
+    table.poseAt(frame).find(({ id }) => id === 'kart')!.position[2]
+  // At output frame 1, completed source step 2 is followed by 0.4
+  // of the adopted step 2→3. A held previous pose would fail.
+  assert.ok(z(offGrid, 1) > z(through, 2) && z(offGrid, 1) < z(through, 3))
+  assert.throws(() => offGrid.poseAt(1.5), { code: 'E_GAME_SUBFRAME' })
+  const prefix = bakeGameWindow(make(50), { from: 0, to: 2 })
+  const resumedOffGrid = bakeGameWindow(make(50), { from: 2, to: 4, checkpoint: prefix.checkpoint })
+  assert.deepEqual(resumedOffGrid.table.poseAt(3), offGrid.poseAt(3))
+  assert.deepEqual(resumedOffGrid.table.worldVelocityAt(3), offGrid.worldVelocityAt(3))
+  assert.equal(resumedOffGrid.steps, 6, 'restore recalculates only the overlapping source step and requested suffix')
 })

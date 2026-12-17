@@ -1,5 +1,5 @@
 import type { GameInput } from '../game-doc.ts'
-import { binary64Units } from '../geometry/binary64-units.ts'
+import { binary64Units, roundBinary64Ratio } from '../geometry/binary64-units.ts'
 import { fail } from '../validate.ts'
 
 /** Private bake configuration, not an Assembly/SceneDoc field. */
@@ -26,16 +26,28 @@ export function vehicleSourceClock(
   const physics = binary64Units(physicsFps)
   const author = binary64Units(authoredFps)
   const output = binary64Units(outputFps)
-  // This reader only has authoritative state at completed source ticks.
-  // Do not substitute a held or interpolated pose for an off-grid request.
-  if (frames > 1 && physics % output !== 0n) invalid('output frames do not land on completed source steps')
-  const stepsPerFrame = frames > 1 ? Number(physics / output) : 1
+  const wholeSteps = physics / output
+  const remainder = physics % output
+  const bound = Number(wholeSteps + (remainder === 0n ? 0n : 1n))
+  const possibleSteps = Number((BigInt(frames - 1) * physics + output - 1n) / output)
   if (
-    !Number.isSafeInteger(stepsPerFrame) ||
-    !Number.isSafeInteger((frames - 1) * stepsPerFrame) ||
-    (config && (!Number.isSafeInteger(config.maxStepsPerOutputFrame) || config.maxStepsPerOutputFrame < stepsPerFrame))
+    !Number.isSafeInteger(bound) ||
+    !Number.isSafeInteger(possibleSteps + 1) ||
+    (config && (!Number.isSafeInteger(config.maxStepsPerOutputFrame) || config.maxStepsPerOutputFrame < bound))
   )
     invalid('step count is not representable or exceeds the preparation budget')
+  function atFrame(frame: number) {
+    if (remainder === 0n) return { step: frame * Number(wholeSteps), offset: 0 }
+    const scaled = BigInt(frame) * physics
+    const tick = scaled / output
+    const part = scaled % output
+    if (part === 0n) return { step: Number(tick), offset: 0 }
+    // part/output is a fraction of one physical step. Convert directly
+    // to seconds; two successive conversions can move a contact sample.
+    const offset = roundBinary64Ratio(part << 1074n, output * physics)
+    if (!(offset > 0 && offset < 1 / physicsFps)) invalid('interior sampling time aliases a source step boundary')
+    return { step: Number(tick), offset }
+  }
 
   function adopted(input: GameInput): number {
     if (!config) return input.frame
@@ -52,16 +64,15 @@ export function vehicleSourceClock(
 
   return {
     physicsFps,
-    stepsPerFrame,
     inputs,
-    sourceStepAtFrame: (frame: number) => frame * stepsPerFrame,
-    sourceSteps: (frames - 1) * stepsPerFrame + 1,
+    atFrame,
+    sourceSteps: possibleSteps + 1,
     // Published output frame k has seen camera changes through k,
     // but the step starting at its exact source tick is not consumed yet.
     prefixAt(nextFrame: number) {
-      const lastFrame = nextFrame - 1
+      const last = atFrame(nextFrame - 1)
       return authored.filter(
-        (event) => adopted(event) < (event.action === 'camera' ? nextFrame : lastFrame * stepsPerFrame)
+        (event) => adopted(event) < (event.action === 'camera' ? nextFrame : last.step + (last.offset > 0 ? 1 : 0))
       )
     }
   }

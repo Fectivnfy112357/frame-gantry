@@ -57,6 +57,14 @@ export function advanceVehicleMotion(
   input: Readonly<VehicleStepInput>,
   model: Readonly<VehicleStepModel>
 ): VehicleMotionState {
+  return solveVehicleMotion(previous, input, model).end
+}
+
+export function solveVehicleMotion(
+  previous: Readonly<VehicleMotionState>,
+  input: Readonly<VehicleStepInput>,
+  model: Readonly<VehicleStepModel>
+) {
   const { vehicle: v, dt, ground, collisionCircles } = model
   const { throttle, brake, steer, nitro: nitroInput } = input
   let { x, y, z, heading, speed, lateral, vy, wheelSpin, nitro } = previous
@@ -108,6 +116,10 @@ export function advanceVehicleMotion(
   const avg = (fl + fr + rl + rr) / 4
   const targetY = avg + v.rideHeight
   vy += (v.suspension.stiffness * (targetY - y) - v.suspension.damping * vy) * dt
+  const segmentVy = vy
+  const startY = y
+  const startSpin = previous.wheelSpin
+  const startNitro = nitro
   y += vy * dt
   if (y <= targetY) {
     y = targetY
@@ -120,5 +132,37 @@ export function advanceVehicleMotion(
   const next = { x, y, z, heading, speed, lateral, vy, wheelSpin, nitro, steerNow: steer }
   if (!Object.values(next).every(Number.isFinite))
     fail('E_GAME_STEP_STATE', '/game/vehicle', 'step produced a non-finite state')
-  return next
+  return {
+    end: next,
+    at(elapsed: number): VehicleMotionState {
+      if (elapsed === dt) return { ...next }
+      if (!Number.isFinite(elapsed) || elapsed <= 0 || elapsed >= dt || startY < targetY)
+        return fail('E_GAME_SOURCE_CLOCK', '/game/clock', 'step has no supported interior pose')
+      const point = sampleHorizontalMotion(horizontal, elapsed)
+      let distance = 0
+      for (const leg of horizontal.legs) {
+        const span = Math.min(leg.to, elapsed) - leg.from
+        if (span <= 0) break
+        distance += (leg.state.vx * fx + leg.state.vz * fz) * span
+      }
+      const yy = Math.max(targetY, startY + segmentVy * elapsed)
+      const sample = {
+        x: point.x,
+        y: yy,
+        z: point.z,
+        heading,
+        speed: Math.max(0, point.vx * fx + point.vz * fz),
+        lateral: point.vx * rx + point.vz * rz,
+        vy: yy === targetY && segmentVy < 0 ? 0 : segmentVy,
+        wheelSpin: startSpin + distance / v.wheelRadius,
+        nitro: boosting
+          ? Math.max(0, startNitro - elapsed / v.nitro.durationSec)
+          : Math.min(1, startNitro + elapsed / v.nitro.rechargeSec),
+        steerNow: steer
+      }
+      if (!Object.values(sample).every(Number.isFinite))
+        return fail('E_GAME_SOURCE_CLOCK', '/game/clock', 'interior pose is not representable')
+      return sample
+    }
+  }
 }
