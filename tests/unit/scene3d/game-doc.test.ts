@@ -14,7 +14,10 @@ import { bakeGameWindow } from '../../../packages/engine/scene3d/src/game-doc.ts
 import { prepareVehicleInput } from '../../../packages/engine/scene3d/src/motion/vehicle-input.ts'
 import { bindVehicleMotion, type VehicleCaptureCheckpoint } from '../../../packages/engine/scene3d/src/motion/index.ts'
 import { advanceVehicleMotion, initialVehicleMotion } from '../../../packages/engine/scene3d/src/motion/vehicle-step.ts'
-import { solveHorizontalContact } from '../../../packages/engine/scene3d/src/motion/horizontal-contact.ts'
+import {
+  sampleHorizontalMotion,
+  solveHorizontalContact
+} from '../../../packages/engine/scene3d/src/motion/horizontal-contact.ts'
 import {
   SceneDocError,
   bakeGame,
@@ -1247,4 +1250,28 @@ test('步末零点与提前、延后一位的真实进入不合并为同一触�
       assert.equal(result.affected, false, 'right endpoint at distance=' + distance + ', radius=' + radius)
     }
   }
+})
+
+test('已采用的运动段在接触时刻右侧生效，乱序读取不会使用作废预测', () => {
+  const initial = Object.freeze({ x: 0, z: 0, vx: 0, vz: 1 })
+  const step = solveHorizontalContact(initial, 1, [{ x: 0, z: 0.75, radius: 0.25 }], 0.35)
+  assert.deepEqual(
+    step.legs.map(({ from, to }) => [from, to]),
+    [
+      [0, 0.5],
+      [0.5, 1]
+    ]
+  )
+  for (const [time, expectedZ, expectedVelocity] of [
+    [0.875, 0.5, 0],
+    [0.25, 0.25, 1],
+    [0.5, 0.5, 0],
+    [1, 0.5, 0]
+  ] as const) {
+    const sample = sampleHorizontalMotion(step, time)
+    assert.equal(sample.z, expectedZ)
+    assert.equal(Math.abs(sample.vz), expectedVelocity)
+  }
+  assert.throws(() => sampleHorizontalMotion(step, 1.125), { code: 'E_GAME_STEP_STATE' })
+  assert.deepEqual(initial, { x: 0, z: 0, vx: 0, vz: 1 })
 })

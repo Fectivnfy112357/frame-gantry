@@ -9,6 +9,30 @@ export interface HorizontalObstacle {
 
 type HorizontalState = { x: number; z: number; vx: number; vz: number }
 
+type MotionLeg = Readonly<{ from: number; to: number; state: Readonly<HorizontalState> }>
+type HorizontalStep = HorizontalState & {
+  readonly dt: number
+  readonly affected: boolean
+  readonly travelX: number
+  readonly travelZ: number
+  readonly legs: readonly MotionLeg[]
+}
+
+/** Read the adopted path, not the prediction that existed before contact. */
+export function sampleHorizontalMotion(step: HorizontalStep, seconds: number): HorizontalState {
+  if (!Number.isFinite(seconds) || seconds < 0 || seconds > step.dt)
+    return fail('E_GAME_STEP_STATE', pointer, 'horizontal sample lies outside the solved step')
+  if (seconds === step.dt) {
+    const { x, z, vx, vz } = step
+    return { x, z, vx, vz }
+  }
+  const leg = step.legs.find(({ from, to }) => seconds >= from && seconds < to)
+  if (!leg) return fail('E_GAME_STEP_STATE', pointer, 'horizontal sample has no adopted trajectory leg')
+  const { x, z, vx, vz } = leg.state
+  const elapsed = seconds - leg.from
+  return elapsed === 0 ? { x, z, vx, vz } : { x: x + vx * elapsed, z: z + vz * elapsed, vx, vz }
+}
+
 const pointer = '/game/vehicle'
 const conflict = (why: string): never => fail('E_GAME_STEP_CONTACT_CONFLICT', pointer, why)
 
@@ -110,12 +134,19 @@ export function solveHorizontalContact(
   dt: number,
   obstacles: readonly HorizontalObstacle[],
   contactRetention: number
-): HorizontalState & { affected: boolean; travelX: number; travelZ: number } {
+): HorizontalStep {
   if (![start.x, start.z, start.vx, start.vz, dt].every(Number.isFinite) || dt <= 0)
     return fail('E_GAME_STEP_STATE', pointer, 'non-finite horizontal state or step')
   const state = { ...start }
   let affected = false
-  let remaining = dt
+  let remaining = dt,
+    elapsed = 0
+  const legs: MotionLeg[] = []
+  function legTo(to: number) {
+    if (to <= elapsed) return
+    legs.push({ from: elapsed, to, state: { ...state } })
+    elapsed = to
+  }
   let travelX = 0,
     travelZ = 0
   // Distinct simultaneous overlaps have no declared arbitration in this
@@ -150,7 +181,10 @@ export function solveHorizontalContact(
     const speed = Math.hypot(state.vx, state.vz),
       travel = speed * remaining
     if (!Number.isFinite(travel)) return fail('E_GAME_STEP_STATE', pointer, 'horizontal travel is not representable')
-    if (travel === 0) break
+    if (travel === 0) {
+      legTo(dt)
+      break
+    }
     const ux = state.vx / speed,
       uz = state.vz / speed
     let first: { obstacle: HorizontalObstacle; distance: number; error: number } | undefined
@@ -166,6 +200,7 @@ export function solveHorizontalContact(
       if (!first || candidate.distance < first.distance) first = candidate
     }
     if (!first) {
+      legTo(dt)
       state.x += state.vx * remaining
       state.z += state.vz * remaining
       travelX += state.vx * remaining
@@ -176,6 +211,11 @@ export function solveHorizontalContact(
     if (candidates.some((other) => other !== first && other.distance - distance <= error + other.error))
       conflict('simultaneous contacts lack a declared resolution')
     if (accepted >= obstacles.length) conflict('contact sequence does not converge within the supported model')
+    const rest = remaining - distance / speed
+    const boundary = distance === 0 ? elapsed : dt - rest
+    if (distance > 0 && !(boundary > elapsed && boundary < dt))
+      return fail('E_GAME_STEP_STATE', pointer, 'contact time aliases an existing step boundary')
+    legTo(boundary)
     state.x += ux * distance
     state.z += uz * distance
     travelX += ux * distance
@@ -192,11 +232,11 @@ export function solveHorizontalContact(
     if (!(state.vx * nx + state.vz * nz < 0))
       return fail('E_GAME_STEP_STATE', pointer, 'entry has no representable inward velocity')
     removeInwardVelocity(state, nx, nz, contactRetention)
-    remaining -= distance / speed
+    remaining = rest
     touching = obstacle
     affected = true
   }
   if (affected && obstacles.some((obstacle) => penetration(state, obstacle) !== null))
     conflict('resolved step ends inside an obstacle')
-  return { ...state, affected, travelX, travelZ }
+  return { ...state, dt, affected, travelX, travelZ, legs }
 }

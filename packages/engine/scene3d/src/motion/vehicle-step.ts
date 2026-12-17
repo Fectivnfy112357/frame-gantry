@@ -1,6 +1,6 @@
 import type { VehicleSpec } from '../game-doc.ts'
 import { fail } from '../validate.ts'
-import { solveHorizontalContact, type HorizontalObstacle } from './horizontal-contact.ts'
+import { sampleHorizontalMotion, solveHorizontalContact, type HorizontalObstacle } from './horizontal-contact.ts'
 
 export const VEHICLE_SOLVER_VERSION = 'vehicle-swept-contact-v2'
 
@@ -81,12 +81,13 @@ export function advanceVehicleMotion(
   const vx = fx * speed + rx * lateral
   const vz = fz * speed + rz * lateral
   const horizontal = solveHorizontalContact({ x, z, vx, vz }, dt, collisionCircles, 0.35)
-  x = horizontal.x
-  z = horizontal.z
+  const terminal = sampleHorizontalMotion(horizontal, dt)
+  x = terminal.x
+  z = terminal.z
   if (horizontal.affected) {
     wheelSpin += (horizontal.travelX * fx + horizontal.travelZ * fz) / v.wheelRadius
-    speed = Math.max(0, horizontal.vx * fx + horizontal.vz * fz)
-    lateral = horizontal.vx * rx + horizontal.vz * rz
+    speed = Math.max(0, terminal.vx * fx + terminal.vz * fz)
+    lateral = terminal.vx * rx + terminal.vz * rz
   } else {
     wheelSpin += (speed * dt) / v.wheelRadius
   }
