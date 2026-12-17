@@ -1,5 +1,6 @@
 import type { Quat, RootSample, Vec3 } from '@framegantry/schema'
 import { solveLocalPose, type SolvedJoint } from '../src/character/pose.ts'
+import { raySurface } from '../src/geometry/intersections.ts'
 import { setPieceWorldSupportFrame } from '../src/set-pieces.ts'
 
 /** Internal Three host example: the caller owns the explicitly selected set-piece group and clock. */
@@ -9,7 +10,8 @@ export function mountMovingSupport(
     scene: any
     support: object
     supportOwner: Parameters<typeof setPieceWorldSupportFrame>[3]
-    localFoot: Vec3
+    surface: { mesh: any; id: string; faceId: number }
+    entryRay: { origin: Vec3; direction: Vec3; distance: number }
     rootAt(seconds: number): RootSample
     clockAt(seconds: number): Parameters<typeof setPieceWorldSupportFrame>[1]
     phase: readonly [number, number]
@@ -18,9 +20,45 @@ export function mountMovingSupport(
 ) {
   const { scene, support, rootAt, clockAt, boneLength } = options
   const [from, to] = options.phase
-  const anchor = new T.Vector3(...options.localFoot)
-  if (![from, to, boneLength, ...anchor.toArray()].every(Number.isFinite) || !(from < to && boneLength > 0))
-    throw Error('E_SUPPORT_PHASE')
+  if (![from, to, boneLength].every(Number.isFinite) || !(from < to && boneLength > 0)) throw Error('E_SUPPORT_PHASE')
+  const { mesh, id, faceId } = options.surface
+  if (
+    !id ||
+    !Number.isSafeInteger(faceId) ||
+    faceId < 0 ||
+    mesh?.parent !== support ||
+    !mesh.isMesh ||
+    mesh.isInstancedMesh ||
+    mesh.isSkinnedMesh ||
+    mesh.morphTargetInfluences?.length
+  )
+    throw Error('E_SUPPORT_SURFACE: expected explicit rigid mesh owned by the declared group')
+  if (mesh.matrixAutoUpdate) mesh.updateMatrix()
+  const localMatrix = mesh.matrix.clone()
+  const geometry = mesh.geometry
+  const position = geometry.attributes.position
+  const version = position?.version ?? position?.data?.version
+  const index = geometry.index
+  const indexVersion = index?.version
+  const surfaceKey = () =>
+    JSON.stringify([
+      geometry.drawRange,
+      geometry.groups,
+      (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).map((m: any) => m?.visible)
+    ])
+  const key = surfaceKey()
+  const basisAt = (seconds: number) =>
+    setPieceWorldSupportFrame(support, clockAt(seconds), 'right', options.supportOwner)
+  const start = basisAt(from)
+  const startRotation = new T.Quaternion(...start.quaternion)
+  const startPosition = new T.Vector3(...start.position)
+  // Query adopted phase-start geometry without temporarily seeking the rendered group.
+  const proxy = new T.Mesh(geometry, mesh.material)
+  proxy.matrixWorld.compose(startPosition, startRotation, new T.Vector3(1, 1, 1)).multiply(localMatrix)
+  const { origin, direction, distance } = options.entryRay
+  const hit = raySurface(T, id, proxy, origin, direction, distance).find((h) => h.faceId === faceId)
+  if (!hit || hit.surfaceId !== id) throw Error('E_SUPPORT_SURFACE: declared phase-start face not hit')
+  const anchor = new T.Vector3(...hit.worldPoint).sub(startPosition).applyQuaternion(startRotation.invert())
   const zero: Vec3 = [0, 0, 0]
   const root = new T.Group()
   const hip = new T.Group()
@@ -46,7 +84,19 @@ export function mountMovingSupport(
     // root and an XY leg plane. A spatial target outside that plane fails.
     if (motion.seconds !== seconds || motion.quaternion.some((value, i) => value !== (i === 3 ? 1 : 0)))
       throw Error('E_SUPPORT_ROOT')
-    const frame = setPieceWorldSupportFrame(support, clockAt(seconds), 'right', options.supportOwner)
+    if (mesh.matrixAutoUpdate) mesh.updateMatrix()
+    if (
+      mesh.parent !== support ||
+      !localMatrix.equals(mesh.matrix) ||
+      mesh.geometry !== geometry ||
+      geometry.attributes.position !== position ||
+      (position?.version ?? position?.data?.version) !== version ||
+      geometry.index !== index ||
+      index?.version !== indexVersion ||
+      surfaceKey() !== key
+    )
+      throw Error('E_SUPPORT_SURFACE: locked face changed or lost')
+    const frame = basisAt(seconds)
     const offset = anchor.clone().applyQuaternion(new T.Quaternion(...frame.quaternion))
     const target = offset
       .clone()
