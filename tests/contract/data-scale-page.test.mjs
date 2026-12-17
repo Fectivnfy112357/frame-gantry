@@ -6,6 +6,7 @@ import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import puppeteer from 'puppeteer-core'
+import { PNG } from 'pngjs'
 import { compileAssembly } from '@framegantry/compiler'
 import { loadTheme } from '@framegantry/sdk'
 import { findCaptureBrowser } from '../../packages/engine/runtime/src/render-env.ts'
@@ -62,7 +63,7 @@ test('真实装配中的折线断开缺失数据，柱图区分负值与缺失',
   }
 })
 
-test('装配实装字形随画幅换行，溢出有尺寸且裁剪外保持透明', { timeout: 45000 }, async () => {
+test('装配实装字形随画幅换行，保留字孔和正常舞台的裁剪边界', { timeout: 45000 }, async () => {
   const root = process.cwd()
   const project = resolve('out/reflow-project')
   const dir = join(project, 'components/dataviz/typography-probe')
@@ -90,28 +91,34 @@ test('装配实装字形随画幅换行，溢出有尺寸且裁剪外保持透�
           { id: 'chart', align: 'start', inset: 0, priority: 0, w: 42, h: 135 }
         ]
       })
-      const c = new OffscreenCanvas(w, h)
-
-      const ctx = c.getContext('2d')
       const region = layout.regions.find(r => r.id === 'text').box
-      ctx.beginPath(); ctx.rect(region.x, region.y, region.w, region.h); ctx.clip()
-      ctx.fillStyle = '#f00'; ctx.translate(region.x, region.y)
-      for (const { contours, fillRule } of outlines) {
-        ctx.beginPath()
-        for (const { points } of contours) {
-          ctx.moveTo(...points[0])
-          for(const p of points.slice(1)) ctx.lineTo(...p)
-          ctx.closePath()
-        }
-        ctx.fill(fillRule)
-      }
-      // 刻意画一块穿过下边界的图元，确保透明不是因为没有内容触及裁剪区。
-      ctx.fillRect(0, region.h - 6, 6, 12)
-      globalThis.reflowProbe = {lines:run.lines.length, region, overflow:layout.overflow,
-        alpha: [ctx.getImageData(region.x+2, region.y+region.h-2,1,1).data[3],
-          ctx.getImageData(region.x+2, region.y+region.h+2,1,1).data[3],
-          ctx.getImageData(0,0,1,1).data[3]],
-        ink:ctx.getImageData(23, 16, w-40, Math.ceil(region.h)).data.some((v,i)=> i%4===3 && v!==0)
+      const fill = { kind: 'solid', token: 'color.accent' }
+      const atoms = outlines.filter(glyph => glyph.contours.length).map(({ contours }) => ({
+        kind: 'path', closed: true, fill,
+        contours: contours.map(({ points }) => points.map(([x, y]) => [x + region.x, y + region.y]))
+      }))
+      // Submit geometry to the normal mounted vector renderer. The marker
+      // intentionally covers both sides of the solved lower clip boundary.
+      const markerX = region.x + region.w - 8, markerY = region.y + region.h
+      atoms.push({ kind: 'path', closed: true, fill, contours: [[
+        [markerX, markerY - 6], [markerX + 6, markerY - 6],
+        [markerX + 6, markerY + 6], [markerX, markerY + 6]
+      ]] })
+      o.dom.vectorLayer({ width: w, height: h, clip: [region.x, region.y, region.w, region.h], atoms })
+      const [first] = outlines
+      const outside = first.contours.find(c => c.orientation === 1).points
+      const inside = first.contours.find(c => c.orientation === -1).points
+      const minX = ring => Math.min(...ring.map(([x]) => x))
+      const maxX = ring => Math.max(...ring.map(([x]) => x))
+      const minY = ring => Math.min(...ring.map(([, y]) => y))
+      const maxY = ring => Math.max(...ring.map(([, y]) => y))
+      const cy = (minY(inside) + maxY(inside)) / 2
+      globalThis.reflowProbe = {
+        lines: run.lines.length, region, overflow: layout.overflow,
+        hole: [region.x + (minX(inside) + maxX(inside)) / 2, region.y + cy],
+        ink: [region.x + (minX(outside) + minX(inside)) / 2, region.y + cy],
+        markerIn: [markerX + 2, markerY - 2],
+        markerOut: [markerX + 2, markerY + 2]
       }
     }, drawAt() {}
   }`
@@ -140,23 +147,30 @@ test('装配实装字形随画幅换行，溢出有尺寸且裁剪外保持透�
         themeId: doc.theme.base
       })
       const page = await browser.newPage()
+      await page.setViewport({ width, height, deviceScaleFactor: 1 })
       await page.goto(pathToFileURL(artifact.entry).href)
-      result.push(
-        await page.evaluate(async () => {
-          await window.__ready
-          return globalThis.reflowProbe
-        })
-      )
+      const geometry = await page.evaluate(async () => {
+        await window.__ready
+        return globalThis.reflowProbe
+      })
+      const pixels = PNG.sync.read(Buffer.from(await page.screenshot()))
+      const pixel = ([x, y]) => {
+        const offset = (Math.floor(y) * pixels.width + Math.floor(x)) * 4
+        return Array.from(pixels.data.subarray(offset, offset + 4))
+      }
+      const background = pixel([0, 0])
+      const ink = pixel(geometry.ink)
+      assert.notDeepEqual(ink, background, 'visible glyph stroke must differ from the stage background')
+      assert.deepEqual(pixel(geometry.hole), background, 'the real shaped counter must remain unfilled')
+      assert.notDeepEqual(pixel(geometry.markerIn), background, 'the marker reaches the inside of the layout clip')
+      assert.deepEqual(pixel(geometry.markerOut), background, 'normal stage clips only the portion past the layout box')
+      result.push(geometry)
       await page.close()
     }
     const [wide, tall] = result
     assert.ok(tall.lines > wide.lines)
     assert.equal(wide.overflow.length, 0)
     assert.deepEqual(tall.overflow, [{ id: 'chart', axis: 'y', needed: 135, available: 190 - tall.region.h - 5 }])
-    for (const sample of result) {
-      assert.deepEqual(sample.alpha, [255, 0, 0])
-      assert.equal(sample.ink, true)
-    }
   } finally {
     await browser.close()
   }
