@@ -23,7 +23,7 @@ test('捕获宿主按合成区间求实际实例源帧，只有准备成功后�
   )
   assert.throws(() => vehicle.stage({ owner, state: { nextFrame: 37 } }, 24), /invalid vehicle preparation receipt/)
   vehicle.stage({ owner, state: { nextFrame: 38 } }, 25)
-  assert.deepEqual(job.receipts(), [{ checkpoint: { owner, state: { nextFrame: 38 } }, steps: 25 }])
+  assert.deepEqual(job.receipts(), [{ checkpoint: { owner, state: { nextFrame: 38 } }, steps: 25, contacts: [] }])
   assert.throws(() => job.forVehicle('race', 'kart'), /duplicate vehicle preparation/)
 })
 
@@ -64,4 +64,19 @@ test('私有捕获任务按独立物理步数验收，不能把输出帧数当�
   const aligned = prepareVehicleCapture(raw, 160, instances, 60).forVehicle('race', 'kart')!
   assert.throws(() => aligned.stage(next, 50), /invalid vehicle preparation receipt/)
   aligned.stage(next, 51)
+})
+
+test('宿主收据同时发布末态与已提交事件，并拒绝重放前缀或未提交的预读', () => {
+  const checkpoint = { owner, state: { nextFrame: 13 } }
+  const job = prepareVehicleCapture(json([checkpoint]), 160, instances, 24)
+  const vehicle = job.forVehicle('race', 'kart')!
+  const next = { owner, state: { nextFrame: 38 } }
+  const first = { step: 12, order: 0, seconds: 0.5, contact: { ownerId: 'post' } }
+  const last = { step: 36, order: 0, seconds: 1.5, contact: { ownerId: 'kerb' } }
+  assert.throws(() => vehicle.stage(next, 25, [{ ...first, step: 11 }]), /invalid committed contact sequence/)
+  assert.throws(() => vehicle.stage(next, 25, [{ ...last, step: 37 }]), /invalid committed contact sequence/)
+  assert.throws(() => vehicle.stage(next, 25, [first, first]), /invalid committed contact sequence/)
+  assert.throws(() => job.receipts(), /not all selected vehicle windows/)
+  vehicle.stage(next, 25, [first, last])
+  assert.deepEqual(job.receipts(), [{ checkpoint: next, steps: 25, contacts: [first, last] }])
 })

@@ -582,13 +582,25 @@ export function bakeGame(opts: BakeOptions): BakedTable {
   return prepareGame(opts).table
 }
 
-/** Internal preparation only. Draw/seek never advances the source. */
-export function bakeGameWindow(
-  opts: BakeOptions,
-  window: VehicleWindow
-): { table: BakedTable; checkpoint: VehicleWindowCheckpoint; steps: number } {
+export interface VehicleCommittedContact {
+  /** Source-step index, independent of the output sampling rate. */
+  readonly step: number
+  readonly order: number
+  readonly seconds: number
+  readonly contact: ReturnType<typeof solveVehicleMotion>['horizontalContacts'][number]
+}
+
+interface PreparedVehicleWindow {
+  table: BakedTable
+  checkpoint: VehicleWindowCheckpoint
+  steps: number
+  contacts: readonly VehicleCommittedContact[]
+}
+
+/** Internal window data; never emits effects during prepare or seek. */
+export function bakeGameWindow(opts: BakeOptions, window: VehicleWindow): PreparedVehicleWindow {
   const prepared = prepareGame(opts, window)
-  return { table: prepared.table, checkpoint: prepared.checkpoint!, steps: prepared.steps }
+  return { table: prepared.table, checkpoint: prepared.checkpoint!, steps: prepared.steps, contacts: prepared.contacts }
 }
 
 function checkpointIdentity(data: unknown): string {
@@ -598,7 +610,7 @@ function checkpointIdentity(data: unknown): string {
 function prepareGame(
   opts: BakeOptions,
   window?: VehicleWindow
-): { table: BakedTable; checkpoint?: VehicleWindowCheckpoint; steps: number } {
+): Omit<PreparedVehicleWindow, 'checkpoint'> & { checkpoint?: VehicleWindowCheckpoint } {
   const spec = opts.spec
   const v = spec.vehicle
   const clock = createDomainClock(opts.clock)
@@ -856,6 +868,11 @@ function prepareGame(
   let preparedStep: ReturnType<typeof calculateStep> | undefined
   let contactPrefix = restart?.contactPrefix ?? { count: 0, digest: 0x811c9dc5 }
   const contactEncoder = source !== undefined ? new TextEncoder() : undefined
+  const contacts: VehicleCommittedContact[] = []
+  // The partition is at committed step boundaries, not at output timestamp
+  // boundaries. If a previous window read a lookahead, this window owns the
+  // contact only when it commits that source step.
+  const firstOwnedStep = window ? sourceTime.atFrame(Math.max(0, from - 1)).step : 0
   function commitStep(solved: ReturnType<typeof calculateStep>, step: number) {
     if (contactEncoder && solved.horizontalContacts.length > 0) {
       // Fold only accepted source steps. A lookahead sample can read a
@@ -864,6 +881,15 @@ function prepareGame(
       contactPrefix = {
         count: contactPrefix.count + solved.horizontalContacts.length,
         digest: fnv(contactPrefix.digest, bytes)
+      }
+      if (step >= firstOwnedStep) {
+        const start = timeOf(step, sourceTime.physicsFps)
+        solved.horizontalContacts.forEach((contact, order) => {
+          const seconds = start + contact.seconds
+          if (!Number.isFinite(seconds))
+            fail('E_GAME_STEP_STATE', '/game/vehicle', 'committed contact time is not representable')
+          contacts.push({ step, order, seconds, contact })
+        })
       }
     }
     state = solved.end
@@ -1024,6 +1050,7 @@ function prepareGame(
   return {
     table,
     steps,
+    contacts,
     ...(source !== undefined
       ? {
           checkpoint: { source, inputPrefix: inputPrefixAt(to), nextFrame: to, motion: state, contactPrefix, chase }

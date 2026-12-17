@@ -1442,6 +1442,17 @@ test('独立时钟在整步边界读到即时接触，不消费下一步末态�
     checkpoint: { ...before.checkpoint, contactPrefix: { count: -1, digest: 0 } }
   })
   assert.equal(resumed.checkpoint.contactPrefix.count, 2)
+  assert.deepEqual(before.contacts, [])
+  assert.deepEqual(resumed.contacts, full.contacts)
+  assert.deepEqual(rebuilt.contacts, full.contacts)
+  assert.equal(full.contacts[0]?.step, 1)
+  assert.equal(full.contacts[0]?.seconds, 0.5)
+  assert.equal(full.contacts[0]?.contact.ownerId, obstacle.id)
+  const coldLater = bakeGameWindow(opts, { from: 3, to: 4, recoverPrefix: true })
+  assert.deepEqual(
+    coldLater.contacts,
+    full.contacts.filter(({ step }) => step >= 2)
+  )
   assert.deepEqual(resumed.checkpoint.contactPrefix, full.checkpoint.contactPrefix)
   assert.deepEqual(rebuilt.checkpoint.contactPrefix, full.checkpoint.contactPrefix)
   for (const frame of [3, 2]) {

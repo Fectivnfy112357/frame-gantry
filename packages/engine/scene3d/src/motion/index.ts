@@ -9,7 +9,8 @@ import {
   estimateTable,
   type BakeEntityInput,
   type BakedCamera,
-  type HudValues
+  type HudValues,
+  type VehicleCommittedContact
 } from '../game-doc.ts'
 
 interface VehicleFrame {
@@ -32,7 +33,7 @@ interface VehicleCapturePreparation {
   checkpoint?: VehicleCaptureCheckpoint
   sourceClock?: VehicleSourceClock
   // Stage in memory. Only the caller, after all host preparation succeeds, can publish this record.
-  stage: (checkpoint: VehicleCaptureCheckpoint, steps: number) => void
+  stage: (checkpoint: VehicleCaptureCheckpoint, steps: number, contacts: readonly VehicleCommittedContact[]) => void
 }
 
 /** Private host hook; component inputs cannot select or publish a checkpoint. */
@@ -118,7 +119,8 @@ export function bindVehicleMotion(
                 })
               : undefined
             const table = prepared?.table ?? bakeGame(opts)
-            if (prepared && capture) capture.stage({ owner, state: prepared.checkpoint }, prepared.steps)
+            if (prepared && capture)
+              capture.stage({ owner, state: prepared.checkpoint }, prepared.steps, prepared.contacts)
             return {
               frames: table.framesStored,
               bytes: table.bytesStored,

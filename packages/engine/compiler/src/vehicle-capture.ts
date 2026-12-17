@@ -13,7 +13,8 @@ interface VehicleCaptureState {
   state: { nextFrame: number }
 }
 
-type CaptureReceipt = { checkpoint: VehicleCaptureState; steps: number }
+type CommittedContact = { readonly step: number; readonly order: number; readonly seconds: number }
+type CaptureReceipt = { checkpoint: VehicleCaptureState; steps: number; contacts: readonly CommittedContact[] }
 
 /** Host-private job data. Never read from a component slot or an assembly document. */
 export function prepareVehicleCapture(
@@ -100,12 +101,15 @@ export function prepareVehicleCapture(
       const prefixFrame = (checkpoint?.state.nextFrame ?? 1) - 1
       const coldSteps = grid ? grid.floor(throughFrame) + 1 : throughFrame
       const prefixStep = grid?.floor(prefixFrame) ?? prefixFrame
+      const firstOwnedFrame = Math.max(0, localStart - 1)
+      const firstOwnedStep = grid?.floor(firstOwnedFrame) ?? firstOwnedFrame
+      const endStep = grid?.floor(throughFrame) ?? throughFrame
       return {
         from: localStart,
         to: localEnd,
         ...(checkpoint ? { checkpoint } : {}),
         ...(profile ? { sourceClock: profile } : {}),
-        stage(next: VehicleCaptureState, steps: number) {
+        stage(next: VehicleCaptureState, steps: number, contacts: readonly CommittedContact[] = []) {
           if (
             next.owner.instancePath !== instancePath ||
             next.owner.objectId !== objectId ||
@@ -116,7 +120,25 @@ export function prepareVehicleCapture(
             report.has(instancePath)
           )
             fail('invalid vehicle preparation receipt')
-          report.set(instancePath, { checkpoint: next, steps })
+          let previousStep = -1
+          let previousOrder = -1
+          let previousSeconds = -Infinity
+          for (const { step, order, seconds } of contacts) {
+            if (
+              !Number.isSafeInteger(step) ||
+              step < firstOwnedStep ||
+              step >= endStep ||
+              step < previousStep ||
+              order !== (step === previousStep ? previousOrder + 1 : 0) ||
+              !Number.isFinite(seconds) ||
+              seconds < previousSeconds
+            )
+              fail('invalid committed contact sequence')
+            previousStep = step
+            previousOrder = order
+            previousSeconds = seconds
+          }
+          report.set(instancePath, { checkpoint: next, steps, contacts })
         }
       }
     },
