@@ -1,4 +1,4 @@
-import { MeshBVH } from 'three-mesh-bvh'
+import { buildTriangleIndex, type TriangleIndex } from '../geometry/bvh.ts'
 
 export const MAX_OPAQUE_TRIANGLES = 10000
 
@@ -78,7 +78,7 @@ function watch(attribute: Attribute, ownsUpload: () => boolean) {
 
 /** Ownership is per host scene. Each revision is enlisted before its full upload. */
 export function createOpaqueGeometryIndex(THREE: any, ownsUpload: () => boolean) {
-  const records = new WeakMap<object, { matches: () => boolean; current: () => boolean; get: () => MeshBVH }>()
+  const records = new WeakMap<object, { matches: () => boolean; current: () => boolean; get: () => TriangleIndex }>()
   const attributes = new WeakMap<object, ReturnType<typeof watch>>()
   const enlisted = new WeakSet<object>()
   const track = (attribute: Attribute) => {
@@ -128,7 +128,7 @@ export function createOpaqueGeometryIndex(THREE: any, ownsUpload: () => boolean)
       if (!p || (index && !i)) return
       const matches = () =>
         geometry.attributes.position === position && geometry.index === index && p.refersTo() && (!i || i.refersTo())
-      let tree: MeshBVH | undefined
+      let tree: TriangleIndex | undefined
       records.set(geometry, {
         matches,
         current: () => matches() && p.current() && (!i || i.current()),
@@ -137,13 +137,13 @@ export function createOpaqueGeometryIndex(THREE: any, ownsUpload: () => boolean)
             const source = new THREE.BufferGeometry()
             source.setAttribute('position', new THREE.BufferAttribute(p.snapshot, 3))
             if (i) source.setIndex(new THREE.BufferAttribute(i.snapshot, 1))
-            tree = new MeshBVH(source, { indirect: true })
+            tree = buildTriangleIndex(source)
           }
           return tree
         }
       })
     },
-    get(mesh: any): MeshBVH | null | undefined {
+    get(mesh: any): TriangleIndex | null | undefined {
       if (!enlisted.has(mesh)) return undefined
       const geometry = mesh.geometry as object
       const record = records.get(geometry)

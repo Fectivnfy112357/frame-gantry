@@ -1,4 +1,4 @@
-import { MeshBVH } from 'three-mesh-bvh'
+import { buildTriangleIndex, type TriangleIndex } from './bvh.ts'
 import type { SurfaceHit, Vec3 } from '@framegantry/schema'
 import { unitDirection } from './unit-direction.ts'
 
@@ -131,7 +131,7 @@ interface SurfaceIndex {
   index: unknown
   version: string
   triangleIds: number[]
-  tree: MeshBVH
+  tree: TriangleIndex
 }
 
 // CPU-only, owned by the live drawing geometry. Both query paths share the
@@ -171,7 +171,7 @@ function surfaceIndex(THREE: any, source: any, material: any): SurfaceIndex | nu
     if (!draw.every((vertex) => Number.isSafeInteger(vertex) && vertex >= 0 && vertex < position.count))
       throw new Error('E_SURFACE_INDEX: invalid triangle vertex')
     const cpu = new THREE.BufferGeometry().setAttribute('position', position).setIndex(draw)
-    prepared = { position, index, version, triangleIds, tree: new MeshBVH(cpu, { indirect: true }) }
+    prepared = { position, index, version, triangleIds, tree: buildTriangleIndex(cpu) }
     watchSurfaceLifetime(source)
     surfaceIndices.set(source, prepared)
   }
