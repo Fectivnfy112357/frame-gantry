@@ -1,4 +1,4 @@
-import { prepareContourSpans } from '@framegantry/det'
+import { contourCrossingX, firstContourSample, prepareContourSpans } from '@framegantry/det'
 import { fail } from '../errors.ts'
 
 type Point = readonly [number, number]
@@ -24,7 +24,7 @@ export function outlineContains(contours: readonly Ring[], rule: FillRule, [x, y
       const [ax, ay] = ring[i]!
       const [bx, by] = ring[(i + 1) % ring.length]!
       if (ay > y === by > y) continue
-      if (ax + ((bx - ax) * (y - ay)) / (by - ay) <= x) continue
+      if (contourCrossingX([ax, ay], [bx, by], y) <= x) continue
       parity ^= 1
       winding += by > ay ? 1 : -1
     }
@@ -86,26 +86,23 @@ export function outlineCoverage(input: {
     fail('E_DOMAIN_2D_COVERAGE', '/layers/' + layer, 'coverage cannot fit the declared byte budget')
   const samples = new Uint8Array(width * height)
   const step = 1 / scale
-  const spans = prepareContourSpans(contours, rule, (a, b, yy) => a[0] + ((b[0] - a[0]) * (yy - a[1])) / (b[1] - a[1]))
-  // Use the original represented grid centers, not a separately rounded
-  // inverse transform of the boundary into sample indices.
-  function firstSample(bound: number) {
-    let lo = 0,
-      hi = width
-    while (lo < hi) {
-      const m = lo + Math.floor((hi - lo) / 2)
-      const offset = (m + 0.5) * step
-      if (offset < spanX && x + offset < bound) lo = m + 1
-      else hi = m
-    }
-    return lo
+  const spans = prepareContourSpans(contours, rule)
+  // Centers at or beyond the modeled edge cannot receive coverage, even
+  // though ceil may allocate a partial last cell.
+  const centerAt = (i: number) => {
+    const offset = (i + 0.5) * step
+    return offset < spanX ? x + offset : Infinity
   }
   for (let row = 0; row < height; row++) {
     const dy = (row + 0.5) * step
     if (dy >= spanY) continue
     if (
       !spans(y + dy, (from, to) => {
-        samples.fill(255, row * width + firstSample(from), row * width + firstSample(to))
+        samples.fill(
+          255,
+          row * width + firstContourSample(width, from, centerAt),
+          row * width + firstContourSample(width, to, centerAt)
+        )
       })
     )
       fail('E_DOMAIN_2D_COVERAGE', '/layers/' + layer, 'outline sample crossing is not representable')

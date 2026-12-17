@@ -1,9 +1,9 @@
-import { prepareContourSpans } from '@framegantry/det'
+import { contourCrossingX, prepareContourSpans } from '@framegantry/det'
 
 type Point = readonly [number, number]
 type Segment = { a: Point; b: Point }
 
-const xAt = (e: Segment, y: number) => e.a[0] + ((e.b[0] - e.a[0]) * (y - e.a[1])) / (e.b[1] - e.a[1])
+const xAt = (e: Segment, y: number) => contourCrossingX(e.a, e.b, y)
 
 /**
  * Integrate the same half-open spans used by the outline coverage reader.

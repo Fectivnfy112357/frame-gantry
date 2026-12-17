@@ -218,3 +218,49 @@ test('recolored coverage keeps holes and a local contour edit invalidates only i
   outline[2] = [9.75, 9]
   assert.equal(pixelAt(draw('#0000ff', 2), 9, 4)[3], 128)
 })
+
+test('布局轮廓覆盖与真实材质使用同一采样边界，孔洞和换色不改几何覆盖', async () => {
+  const { outlineCoverage } = await import('../../../packages/engine/authoring/src/geometry/coverage.ts')
+  // Multiple centers are exactly on these hole edges. Reversed direction
+  // must not switch a boundary sample, and ink inside the hole stays absent.
+  const outer = [
+    [0.125, 0],
+    [9.4, 0],
+    [10.125, 6.875],
+    [1.875, 6.875]
+  ] as const
+  const hole = box(3.125, 2.125, 7.125, 4.625)
+  const width = 12,
+    height = 8,
+    scale = 4
+  const mask = outlineCoverage({
+    contours: [outer, hole],
+    rule: 'evenodd',
+    bounds: { x: 0, y: 0, width, height },
+    scale,
+    budgetBytes: width * height * scale * scale,
+    layer: 'bent-piece',
+    outlineError: 0
+  })
+  const scene: MaterialScene = {
+    width,
+    height,
+    subsamples: scale,
+    layers: [{ contour: outer, openings: [hole], colors: ['#ff0000'] }]
+  }
+  const rendered = compositeMaterials(scene)
+  const recolored = compositeMaterials({
+    ...scene,
+    layers: [{ ...scene.layers[0]!, contour: [...outer].reverse(), colors: ['#0000ff'] }]
+  })
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++) {
+      let count = 0
+      for (let j = 0; j < scale; j++)
+        for (let i = 0; i < scale; i++)
+          count += Number(mask.samples[(y * scale + j) * mask.width + x * scale + i] === 255)
+      const alpha = Math.round((255 * count) / (scale * scale))
+      assert.equal(pixelAt(rendered, x, y)[3], alpha)
+      assert.equal(pixelAt(recolored, x, y)[3], alpha)
+    }
+})

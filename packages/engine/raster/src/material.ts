@@ -1,4 +1,4 @@
-import { prepareContourSpans } from '@framegantry/det'
+import { firstContourSample, prepareContourSpans } from '@framegantry/det'
 import { depthFragments, DEPTH_CONTACT_RADIUS } from './depth-fragments.ts'
 import { prepareRelief, type Relief } from './relief.ts'
 import { prepareCoats, type Coat } from './coats.ts'
@@ -97,14 +97,15 @@ function sampleMask(polygon: Polygon, stride: number, rows: number, scale: numbe
     sampleSpanCache.delete(key)
   }
   const spans = prepareContourSpans([polygon], 'evenodd')
+  const centerAt = (col: number) => x0 + (col + 0.5) / scale
   const baseCost = polygon.length * 2 + 64
   let ranges: number[] | undefined = baseCost <= sampleSpanLimit ? [] : undefined
   for (let row = 0; row < rows; row++) {
     const y = y0 + (row + 0.5) / scale
     if (
       !spans(y, (from, to) => {
-        const start = clamp(Math.ceil(from * scale - 0.5) - x0 * scale, stride)
-        const end = clamp(Math.ceil(to * scale - 0.5) - x0 * scale, stride)
+        const start = firstContourSample(stride, from, centerAt, Math.ceil(from * scale - 0.5) - x0 * scale)
+        const end = firstContourSample(stride, to, centerAt, Math.ceil(to * scale - 0.5) - x0 * scale)
         if (end <= start) return
         const beginSample = row * stride + start
         const endSample = row * stride + end
