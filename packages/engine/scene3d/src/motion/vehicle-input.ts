@@ -3,11 +3,11 @@ import type { GameAction, GameInput } from '../game-doc.ts'
 type Change = readonly [step: number, value: number]
 
 /** Only authored changes occupy storage. An absolute step can be looked up without replaying earlier input. */
-export function prepareVehicleInput(inputs: readonly GameInput[], steps: number) {
+export function prepareVehicleInput(inputs: readonly GameInput[], frames: number, steps = frames) {
   const changes = new Map<GameAction, Map<number, number>>()
   const overrides: Array<{ frame: number; action: GameAction; from: number; to: number }> = []
   for (const { frame, action, value } of inputs) {
-    if (frame < 0 || frame >= steps) continue
+    if (frame < 0 || frame >= (action === 'camera' ? frames : steps)) continue
     let channel = changes.get(action)
     if (!channel) {
       channel = new Map()
@@ -40,7 +40,7 @@ export function prepareVehicleInput(inputs: readonly GameInput[], steps: number)
       // Undefined leaves the channel to AI; explicit zero still owns it.
       return track[lo - 1]?.[1]
     },
-    cameraTrack(from = 0, to = steps): Int8Array {
+    cameraTrack(from = 0, to = frames): Int8Array {
       // This remains part of the published output table and its existing digest.
       const camera = new Int8Array(to - from)
       const track = tracks.get('camera')
@@ -48,7 +48,7 @@ export function prepareVehicleInput(inputs: readonly GameInput[], steps: number)
         for (let i = 0; i < track.length; i++) {
           const [frame, value] = track[i]!
           const start = Math.max(frame, from)
-          const end = Math.min(track[i + 1]?.[0] ?? steps, to)
+          const end = Math.min(track[i + 1]?.[0] ?? frames, to)
           if (start < end) camera.fill(value, start - from, end - from)
         }
       }

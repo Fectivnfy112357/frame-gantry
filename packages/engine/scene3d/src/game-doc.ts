@@ -3,6 +3,7 @@ import type { PlayDoc } from '@framegantry/schema'
 import type { Vec3 } from './model-doc.ts'
 import { fail, int, isObject, num, onlyKeys, vec } from './validate.ts'
 import { prepareVehicleInput } from './motion/vehicle-input.ts'
+import { vehicleSourceClock, type VehicleSourceClock } from './motion/vehicle-clock.ts'
 import {
   VEHICLE_SOLVER_VERSION,
   advanceVehicleMotion,
@@ -332,6 +333,8 @@ export interface BakeOptions {
   /** 与渲染网格同一份高度数组的采样函数；缺省 = 平地 0 */
   heightAt?: (x: number, z: number) => number
   clock: DomainClock
+  /** Separate authoring and physics rates for privately configured preparation. */
+  sourceClock?: VehicleSourceClock
   /** 表规模上限（float 个数）。只约束内存，不判质量；缺省不设限（阈值属 ） */
   maxTableFloats?: number
 }
@@ -590,12 +593,6 @@ function checkpointIdentity(data: unknown): string {
   return JSON.stringify(data, (_field, value: unknown) => (Object.is(value, -0) ? { negativeZero: true } : value))
 }
 
-function adoptedInputPrefix(inputs: readonly GameInput[], nextFrame: number): string {
-  // At nextFrame - 1 the camera track has already been read, but physics
-  // has only consumed controls through nextFrame - 2.
-  return checkpointIdentity(inputs.filter(({ action, frame }) => frame < nextFrame - (action === 'camera' ? 0 : 1)))
-}
-
 function prepareGame(
   opts: BakeOptions,
   window?: VehicleWindow
@@ -604,8 +601,9 @@ function prepareGame(
   const v = spec.vehicle
   const clock = createDomainClock(opts.clock)
   const { fps, validFrames: durationFrames } = clock
-  // 固定步长按宿主时钟的项目帧率换算；烘焙不伪造实际采样时刻。
-  const dt = timeOf(1, fps)
+  const sourceTime = vehicleSourceClock(fps, durationFrames, spec.inputs, opts.sourceClock)
+  const dt = timeOf(1, sourceTime.physicsFps)
+  const inputPrefixAt = (nextFrame: number) => checkpointIdentity(sourceTime.prefixAt(nextFrame))
   const ground = opts.heightAt ?? (() => 0)
 
   // 构造顺序不影响结果：实体按 id 排序
@@ -626,7 +624,7 @@ function prepareGame(
     if (opts.heightAt && !window.terrainVersion)
       fail('E_GAME_WINDOW_SOURCE', '/game/window', 'height samples require a versioned terrain')
     // The prepared caller owns the height function and verifies that its version identifies the samples.
-    const { inputs, ...model } = spec
+    const { inputs: _inputs, ...model } = spec
     source = checkpointIdentity([
       'vehicle-window-v2',
       VEHICLE_SOLVER_VERSION,
@@ -635,7 +633,8 @@ function prepareGame(
       durationFrames,
       model,
       entities,
-      opts.heightAt ? window.terrainVersion : null
+      opts.heightAt ? window.terrainVersion : null,
+      ...(opts.sourceClock ? [opts.sourceClock] : [])
     ])
     const fields = Object.keys(initialVehicleMotion(v)) as Array<keyof VehicleMotionState>
     const candidate = restart
@@ -645,7 +644,7 @@ function prepareGame(
       candidate.nextFrame > 0 &&
       (window.recoverPrefix ? candidate.nextFrame <= from : candidate.nextFrame === from) &&
       candidate.source === source &&
-      candidate.inputPrefix === adoptedInputPrefix(inputs, candidate.nextFrame) &&
+      candidate.inputPrefix === inputPrefixAt(candidate.nextFrame) &&
       candidate.motion &&
       fields.every((key) => Number.isFinite(candidate.motion[key])) &&
       (spec.camera
@@ -691,7 +690,7 @@ function prepareGame(
     for (let f = from; f < to; f++) storedFrames.push(f)
   }
 
-  const inputTimeline = prepareVehicleInput(spec.inputs, durationFrames)
+  const inputTimeline = prepareVehicleInput(sourceTime.inputs, durationFrames, sourceTime.sourceSteps)
   const { overrides } = inputTimeline
   const cameraTrack = spec.camera ? inputTimeline.cameraTrack(from, to) : new Int8Array()
 
@@ -836,7 +835,10 @@ function prepareGame(
 
   let storePtr = 0
   for (let f = restart?.nextFrame ?? 0; f < to; f++) {
-    if (f > 0) step(f - 1)
+    if (f > 0) {
+      const end = sourceTime.sourceStepAtFrame(f)
+      for (let sourceStep = end - sourceTime.stepsPerFrame; sourceStep < end; sourceStep++) step(sourceStep)
+    }
     if (f < from) {
       // The view has its own history. Warm it as the straight-through run
       // would, without allocating or publishing any skipped source rows.
@@ -985,7 +987,7 @@ function prepareGame(
     steps,
     ...(source !== undefined
       ? {
-          checkpoint: { source, inputPrefix: adoptedInputPrefix(spec.inputs, to), nextFrame: to, motion: state, chase }
+          checkpoint: { source, inputPrefix: inputPrefixAt(to), nextFrame: to, motion: state, chase }
         }
       : {})
   }

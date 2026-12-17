@@ -1299,3 +1299,36 @@ test('已采用的运动段在接触时刻右侧生效，乱序读取不会使�
   assert.throws(() => sampleHorizontalMotion(step, 1.125), { code: 'E_GAME_STEP_STATE' })
   assert.deepEqual(initial, { x: 0, z: 0, vx: 0, vz: 1 })
 })
+
+test('同一创作输入与物理步长在不同交付帧率下共享整步世界状态', () => {
+  const spec = specOf(
+    gameDoc({
+      inputs: [
+        { frame: 0, action: 'throttle', value: 1 },
+        { frame: 12, action: 'throttle', value: 0 },
+        { frame: 18, action: 'steer', value: 0.7 }
+      ]
+    })
+  )
+  const sourceClock = { authoredFps: 24, physicsFps: 120, maxStepsPerOutputFrame: 5 }
+  const make = (fps: number) => ({
+    spec,
+    sourceClock,
+    entities: ENTITIES,
+    clock: { fps, projectSeconds: 0, instanceStartFrame: 0, localFrame: 0, validFrames: fps * 2 }
+  })
+  const low = bakeGame(make(24))
+  const high = bakeGame(make(60))
+  for (const seconds of [0, 0.5, 1, 1.5]) {
+    const a = seconds * 24
+    const b = seconds * 60
+    assert.deepEqual(low.poseAt(a), high.poseAt(b))
+    assert.deepEqual(low.worldVelocityAt(a), high.worldVelocityAt(b))
+  }
+  const first = bakeGameWindow(make(24), { from: 0, to: 24 })
+  const resumed = bakeGameWindow(make(24), { from: 24, to: 26, checkpoint: first.checkpoint })
+  assert.equal(first.steps, 115)
+  assert.equal(resumed.steps, 10)
+  assert.deepEqual(resumed.table.worldVelocityAt(24), high.worldVelocityAt(60))
+  assert.throws(() => bakeGame(make(50)), { code: 'E_GAME_SOURCE_CLOCK' })
+})
