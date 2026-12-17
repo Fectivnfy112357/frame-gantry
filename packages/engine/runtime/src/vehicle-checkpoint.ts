@@ -19,6 +19,65 @@ export interface VehicleRenderCheckpoint {
   state: { nextFrame: number; source: string; inputPrefix: string }
 }
 
+interface VehicleStepContact {
+  step: number
+  order: number
+  seconds: number
+  contact: {
+    kind: 'enter' | 'initial-correction'
+    seconds: number
+    ownerId: string
+    proxySurfaceXZ: [number, number]
+    centreAtContact: [number, number]
+    normal: [number, number]
+    incoming: [number, number]
+    outgoing: [number, number]
+  }
+}
+
+function validContactSequence(
+  entries: unknown,
+  first: number,
+  end: number,
+  physicsFps?: number
+): entries is VehicleStepContact[] {
+  if (!Array.isArray(entries)) return false
+  let step = -1,
+    order = -1,
+    seconds = -Infinity
+  const vec2 = (candidate: unknown): boolean =>
+    Array.isArray(candidate) && candidate.length === 2 && candidate.every(Number.isFinite)
+  for (const entry of entries) {
+    const c = entry?.contact
+    if (
+      !Number.isSafeInteger(entry?.step) ||
+      entry.step < first ||
+      entry.step >= end ||
+      entry.step < step ||
+      entry.order !== (entry.step === step ? order + 1 : 0) ||
+      !Number.isFinite(entry.seconds) ||
+      entry.seconds < 0 ||
+      entry.seconds < seconds ||
+      !c ||
+      (c.kind !== 'enter' && c.kind !== 'initial-correction') ||
+      !Number.isFinite(c.seconds) ||
+      c.seconds < 0 ||
+      (c.kind === 'initial-correction' && c.seconds !== 0) ||
+      (physicsFps !== undefined && c.seconds >= 1 / physicsFps) ||
+      typeof c.ownerId !== 'string' ||
+      !c.ownerId ||
+      ![c.proxySurfaceXZ, c.centreAtContact, c.normal, c.incoming, c.outgoing].every(vec2)
+    )
+      return false
+    step = entry.step
+    order = entry.order
+    seconds = entry.seconds
+  }
+  return true
+}
+
+type VehicleRenderReceipt = { checkpoint: VehicleRenderCheckpoint; contacts: readonly VehicleStepContact[] }
+
 /** Derive one owned page from the admitted page. Callers do not supply a replacement path. */
 export function vehicleCapturePage(
   artifact: BuildArtifact,
@@ -48,14 +107,14 @@ export function vehicleCapturePage(
 }
 
 /** A checked capture log belongs to one segment, one room-independent nonce and one compiled owner. */
-export function vehicleCheckpointIn(
+export function vehicleReceiptIn(
   log: string,
   nonce: string,
   from: number,
   to: number,
   instancePath: string,
   expectedClock?: { outputFps: number; sourceClock: PrivateSourceClock }
-): VehicleRenderCheckpoint | undefined {
+): VehicleRenderReceipt | undefined {
   if (!/^[a-f0-9]{32}$/.test(nonce)) return undefined
   let count: number | undefined
   const chunks = new Map<number, string>()
@@ -111,7 +170,9 @@ export function vehicleCheckpointIn(
     const coldSteps = grid ? grid.floor(to - 1) + 1 : to - 1
     const lastPrefix = Math.max(0, from - 1)
     const suffixSteps = coldSteps - (grid?.floor(lastPrefix) ?? lastPrefix)
-    const { checkpoint, steps } = record.receipts[0]
+    const { checkpoint, steps, contacts } = record.receipts[0]
+    const firstOwnedStep = grid?.floor(lastPrefix) ?? lastPrefix
+    const committedEnd = grid?.floor(to - 1) ?? to - 1
     if (
       !Number.isSafeInteger(steps) ||
       steps < suffixSteps ||
@@ -120,10 +181,11 @@ export function vehicleCheckpointIn(
       !checkpoint.owner.objectId ||
       checkpoint?.state?.nextFrame !== to ||
       typeof checkpoint.state.source !== 'string' ||
-      typeof checkpoint.state.inputPrefix !== 'string'
+      typeof checkpoint.state.inputPrefix !== 'string' ||
+      !validContactSequence(contacts, firstOwnedStep, committedEnd, profile?.physicsFps)
     )
       return undefined
-    return checkpoint
+    return { checkpoint, contacts }
   } catch {
     return undefined
   }

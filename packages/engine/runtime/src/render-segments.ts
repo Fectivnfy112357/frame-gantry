@@ -1,3 +1,4 @@
+import { encodeCheckpointJson } from '@framegantry/authoring/internal'
 import {
   mkdirSync,
   statSync,
@@ -53,7 +54,7 @@ import { captureExposureFrameSequence, exposureShot } from './exposure-capture.t
 import type { ExposureSequenceResult } from './exposure-capture.ts'
 import { assertCaptureOptions, buildHyperframesArgv } from './argv.ts'
 import { exposureCapturePlan, hasDisplayReferencePage, readExposurePage } from '@framegantry/compiler'
-import { vehicleCapturePage, vehicleCheckpointIn, type VehicleRenderCheckpoint } from './vehicle-checkpoint.ts'
+import { vehicleCapturePage, vehicleReceiptIn, type VehicleRenderCheckpoint } from './vehicle-checkpoint.ts'
 import type { CaptureLayerId } from '@framegantry/schema/internal/layers'
 
 export interface SegmentRenderOptions {
@@ -430,6 +431,7 @@ async function renderSegmented(
           frameDigest?: string
           frames?: number
           vehicleCaptureNonce?: string
+          vehicleContactDigest?: string
           env?: FrameStageResult['renderEnv']
         }
         // 段帧也按编号集合验（1..N）：计数相等但缺一帧又多一张旧图时不能续用。
@@ -508,10 +510,11 @@ async function renderSegmented(
           })
           const resumed =
             vehicle && typeof meta.vehicleCaptureNonce === 'string'
-              ? vehicleCheckpointIn(text, meta.vehicleCaptureNonce, seg.start, seg.end + 1, vehicle.instancePath)
+              ? vehicleReceiptIn(text, meta.vehicleCaptureNonce, seg.start, seg.end + 1, vehicle.instancePath)
               : undefined
           // A reused segment may predate receipts. Retain the last trusted prefix.
-          if (resumed) checkpoint = resumed
+          if (resumed && meta.vehicleContactDigest === digestOf(encodeCheckpointJson(resumed.contacts)))
+            checkpoint = resumed.checkpoint
           logs.push(text)
           continue
         }
@@ -549,9 +552,9 @@ async function renderSegmented(
     }
     const preparedVehicle =
       vehicleJob && vehicle
-        ? vehicleCheckpointIn(result.renderLog.text!, vehicleJob.nonce, seg.start, seg.end + 1, vehicle.instancePath)
+        ? vehicleReceiptIn(result.renderLog.text!, vehicleJob.nonce, seg.start, seg.end + 1, vehicle.instancePath)
         : undefined
-    if (preparedVehicle) checkpoint = preparedVehicle
+    if (preparedVehicle) checkpoint = preparedVehicle.checkpoint
     if (vehicleJob && !preparedVehicle)
       process.emitWarning(
         logPath + ': vehicle receipt unavailable; the next segment will replay from a trusted prefix',
@@ -587,7 +590,12 @@ async function renderSegmented(
           progressObserved: result.progressObserved,
           layersDigest: layerEvidence(layerPlan?.layers ?? [], dir, logPath),
           layerPlanDigest: layerPlan?.binding.layerPlanDigest ?? null,
-          ...(vehicleJob && preparedVehicle ? { vehicleCaptureNonce: vehicleJob.nonce } : {}),
+          ...(vehicleJob && preparedVehicle
+            ? {
+                vehicleCaptureNonce: vehicleJob.nonce,
+                vehicleContactDigest: digestOf(encodeCheckpointJson(preparedVehicle.contacts))
+              }
+            : {}),
           frameDigest: digestOf(result.frames.frameFileSha256),
           start: seg.start,
           end: seg.end,
