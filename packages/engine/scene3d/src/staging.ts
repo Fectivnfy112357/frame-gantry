@@ -112,7 +112,9 @@ export function createStaging(T: any, batch: (meshes: any[]) => any, graphics?: 
         lifetime: (2 * Math.abs(value.relativeVelocity[1])) / 9.81
       }))
     )
-    const root = new T.InstancedMesh(new T.SphereGeometry(radius, 7, 5), material, entries.length * count)
+    const capacity = active.peak * count
+    if (!Number.isSafeInteger(capacity * 16)) throw new Error('E_SPRAY_INPUT: instance capacity is not representable')
+    const root = new T.InstancedMesh(new T.SphereGeometry(radius, 7, 5), material, capacity)
     root.frustumCulled = false
     const m = new T.Matrix4()
     const up = new T.Vector3(0, 1, 0)
@@ -138,7 +140,11 @@ export function createStaging(T: any, batch: (meshes: any[]) => any, graphics?: 
         }
       })
       root.count = n
-      root.instanceMatrix.needsUpdate = true
+      root.instanceMatrix.clearUpdateRanges()
+      if (n > 0) {
+        root.instanceMatrix.addUpdateRange(0, n * 16)
+        root.instanceMatrix.needsUpdate = true
+      }
     }
     root.count = 0
     return { root, setFrame }

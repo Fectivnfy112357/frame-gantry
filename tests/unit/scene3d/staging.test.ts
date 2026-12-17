@@ -241,6 +241,15 @@ test('效果窗口与全扫描一致：很早的长事件、同刻顺序、边�
     { value: 'same-2', start: 64, lifetime: 4 }
   ]
   const window = prepareEffectWindow(entries)
+  assert.equal(
+    window.peak,
+    Math.max(
+      ...entries.map(
+        ({ start: seconds }) =>
+          entries.filter(({ start, lifetime }) => seconds >= start && seconds - start <= lifetime).length
+      )
+    )
+  )
   for (const seconds of [64, 1, 45 + 1e-9, 68, 45, -1, 44, 128, 64]) {
     const found: Array<[string, number]> = []
     window.forEachAt(seconds, (value, age) => found.push([value, age]))
@@ -248,5 +257,41 @@ test('效果窗口与全扫描一致：很早的长事件、同刻顺序、边�
       .filter(({ start, lifetime }) => seconds >= start && seconds - start <= lifetime)
       .map(({ value, start }) => [value, seconds - start])
     assert.deepEqual(found, expected)
+  }
+})
+
+test('正式喷溅只为同时存活的事件分配实例，回跳仍能画出较早的接触', () => {
+  const fps = 24
+  const track = (id: string, start: number, x: number) =>
+    scene.waterTrack(
+      id,
+      'body',
+      'water',
+      [
+        { frame: start, position: [x, 1, 0] },
+        { frame: start + 12, position: [x, -1, 0] }
+      ],
+      0,
+      fps
+    )
+  const a = track('first', 0, 0)
+  const b = track('later', 240, 2)
+  const spray = scene.spray(
+    [a, b].map((value) => ({ contacts: value.entries, source: value.contactSource('shot') })),
+    fps,
+    8,
+    0.03,
+    material
+  )
+  assert.equal(spray.root.instanceMatrix.array.length, 8 * 16)
+  for (const [frame, x] of [
+    [246, 2],
+    [6, 0],
+    [120, null],
+    [246, 2]
+  ] as const) {
+    spray.setFrame(frame)
+    assert.equal(spray.root.count, x === null ? 0 : 8)
+    if (x !== null) assert.equal(spray.root.instanceMatrix.array[12], x)
   }
 })

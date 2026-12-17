@@ -22,6 +22,25 @@ export function prepareEffectWindow<T>(sorted: readonly Effect<T>[]) {
     )
       throw new Error('E_ENVIRONMENT_EFFECT_WINDOW: invalid effect interval')
   }
+  // Occupancy can increase only at an event start. Find the first start
+  // after each effect expires, using the same represented age as sampling
+  // rather than rounding a separately constructed end time.
+  const expirations = new Uint32Array(sorted.length)
+  let live = 0
+  let peak = 0
+  for (let i = 0; i < sorted.length; i++) {
+    const { start, lifetime } = sorted[i]!
+    let lo = i + 1
+    let hi = sorted.length
+    while (lo < hi) {
+      const mid = lo + Math.floor((hi - lo) / 2)
+      if (sorted[mid]!.start - start > lifetime) hi = mid
+      else lo = mid + 1
+    }
+    if (lo < sorted.length) expirations[lo]!++
+    live += 1 - expirations[i]!
+    peak = Math.max(peak, live)
+  }
   function build(from: number, to: number): WindowNode<T> {
     if (to - from === 1) {
       const leaf = { ...sorted[from]! }
@@ -40,6 +59,7 @@ export function prepareEffectWindow<T>(sorted: readonly Effect<T>[]) {
   }
   const root = sorted.length ? build(0, sorted.length) : undefined
   return {
+    peak,
     forEachAt(seconds: number, visit: (value: T, age: number) => void) {
       if (!Number.isFinite(seconds)) throw new Error('E_ENVIRONMENT_EFFECT_WINDOW: invalid sample time')
       function read(node: WindowNode<T>): void {
