@@ -382,6 +382,14 @@ console.log(compiled.localPreviewEntry)
 
 覆盖有缺口、要求景深、匹配或非固定点注视时，独立计划只做既有结构计算，不接管画面。已用尺度参照生成的绑定轨继续驱动画面；两条解冲突仍记录冲突，不把结构记录当成实拍证明。
 
+### 按已测事实挑选相机
+
+`selectCameraSequence({ id, windows, switchPenalty })` 是离线的选镜步骤，不会自动执行候选渲染。把作者定好的相邻窗口、必看事实和各候选在同一时间测得的视图结果交给它；不要用其他机位或其他帧的可见性代替。成功时将 `result.plan` 交给现有的 `camera.plan`，再用 SDK 编译出片。该方法不新增装配字段。
+
+每个窗口使用从零连续覆盖的左闭右开 `span: [from, to]`。必看事实用 `{ id, frame }` 描述，候选用 `{ id, shot, observations, penalty }` 描述。候选机位只支持可出片的显式路径和固定点注视，镜头跨度须与窗口一致。观测用同一个事实 ID 和绝对帧，状态为 `visible`、`occluded`、`outside` 或 `unknown`。缺失和未证实均不算通过。候选的非负局部代价由调用方给出，切换候选 ID 加 `switchPenalty`，同代价按候选 ID 序列稳定择优。
+
+`lockedId` 只保留选定候选，不强行覆盖必看约束。成功结果给出 `choices`、`rejections` 与总代价；无解返回 `ok: false`、首个不可行窗口的起始帧和排除原因，不生成机位轨。该步骤不自动调整时长、采集可见性或估算构图与运动代价。
+
 ## 阶段与空值
 
 - 阶段由清单 `modality/capabilities` 决定；three 需要 `requiresThree`。未知阶段不换臂。

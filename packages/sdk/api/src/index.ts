@@ -11,3 +11,12 @@ export { loadTheme } from './theme-load.ts'
 export { SdkError, RefuseError, InternalError } from '@framegantry/schema'
 
 export { runAssembly, auditPublication, QualityError } from './quality.ts'
+
+export { selectCameraSequence } from './camera-selection.ts'
+export type {
+  CameraCandidate,
+  CameraFact,
+  CameraFactObservation,
+  CameraSelection,
+  CameraSelectionWindow
+} from './camera-selection.ts'
