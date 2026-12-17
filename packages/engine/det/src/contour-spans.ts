@@ -47,19 +47,28 @@ export function prepareContourSpans(rings: readonly Ring[], rule: Rule, crossX =
         a = b
       }
     }
-    crossings.sort((a, b) => a.x - b.x)
-    let state = 0
-    let start = 0
-    for (let i = 0; i < crossings.length;) {
-      const x = crossings[i]!.x
-      const before = state
-      do {
-        const { delta } = crossings[i++]!
-        state = rule === 'evenodd' ? state ^ 1 : state + delta
-      } while (crossings[i]?.x === x)
-      if (!before && state) start = x
-      if (before && !state) consume(start, x)
-    }
+    consumeContourCrossings(crossings, rule, consume)
     return true
+  }
+}
+
+/** Resolve a row of already computed intersections using the same fill policy. */
+export function consumeContourCrossings(
+  crossings: { x: number; delta: number }[],
+  rule: Rule,
+  consume: (start: number, end: number) => void
+) {
+  crossings.sort((a, b) => a.x - b.x)
+  let state = 0
+  let start = 0
+  for (let i = 0; i < crossings.length;) {
+    const x = crossings[i]!.x
+    const before = state
+    do {
+      const { delta } = crossings[i++]!
+      state = rule === 'evenodd' ? state ^ 1 : state + delta
+    } while (crossings[i]?.x === x)
+    if (!before && state) start = x
+    if (before && !state) consume(start, x)
   }
 }

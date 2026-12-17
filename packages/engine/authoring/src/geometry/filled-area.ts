@@ -1,7 +1,7 @@
-import { contourCrossingX, prepareContourSpans } from '@framegantry/det'
+import { consumeContourCrossings, contourCrossingX } from '@framegantry/det'
 
 type Point = readonly [number, number]
-type Segment = { a: Point; b: Point }
+type Segment = { a: Point; b: Point; delta: 1 | -1 }
 
 const xAt = (e: Segment, y: number) => contourCrossingX(e.a, e.b, y)
 
@@ -18,7 +18,7 @@ export function filledArea(rings: readonly (readonly Point[])[], rule: 'nonzero'
     for (const p of ring) {
       const q = previous!
       cuts.add(p[1])
-      if (p[1] !== q[1]) edges.push(p[1] < q[1] ? { a: p, b: q } : { a: q, b: p })
+      if (p[1] !== q[1]) edges.push(p[1] < q[1] ? { a: p, b: q, delta: -1 } : { a: q, b: p, delta: 1 })
       previous = p
     }
   }
@@ -45,14 +45,27 @@ export function filledArea(rings: readonly (readonly Point[])[], rule: 'nonzero'
   }
   let area = 0
   const rows = [...cuts].sort((a, b) => a - b)
-  const spans = prepareContourSpans(rings, rule)
+  const active: Segment[] = []
+  const crossings: { x: number; delta: number }[] = []
+  let next = 0
   for (let i = 1; i < rows.length; i++) {
     const first = rows[i - 1]!,
       last = rows[i]!
     const span = last - first
     const mid = first + span / 2
     if (!(first < mid && mid < last)) return NaN
-    if (!spans(mid, (lo, hi) => (area += (hi - lo) * span))) return NaN
+    while (next < edges.length && edges[next]!.a[1] <= mid) active.push(edges[next++]!)
+    crossings.length = 0
+    let retained = 0
+    for (const edge of active) {
+      if (edge.b[1] <= mid) continue
+      const x = xAt(edge, mid)
+      if (!Number.isFinite(x)) return NaN
+      crossings.push({ x, delta: edge.delta })
+      active[retained++] = edge
+    }
+    active.length = retained
+    consumeContourCrossings(crossings, rule, (lo, hi) => (area += (hi - lo) * span))
   }
   return area
 }
