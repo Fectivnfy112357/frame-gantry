@@ -1,5 +1,5 @@
 import { localSecondsOf, progressOf, type DomainClock } from '@framegantry/det'
-import type { RigidFrame } from './character/rigid-attachment.ts'
+import { attachedRigidFrame, type RigidFrame } from './character/rigid-attachment.ts'
 import type { Vec3 } from './model-doc.ts'
 import type { createStaging } from './staging.ts'
 import type { createScenery } from './scenery.ts'
@@ -24,13 +24,41 @@ function tuple(values: number[], length = 3) {
 }
 
 type Side = 'left' | 'right'
-const supportReaders = new WeakMap<object, (clock: DomainClock, side: Side) => RigidFrame>()
+type SupportReader = {
+  T: any
+  root: object
+  read(clock: DomainClock, side: Side): RigidFrame
+}
+const supportReaders = new WeakMap<object, SupportReader>()
+
+function supportReader(group: object) {
+  const reader = supportReaders.get(group)
+  if (!reader || !('parent' in group) || group.parent !== reader.root)
+    throw Error('E_PIECE_SUPPORT: unknown or reparented support group')
+  return reader
+}
 
 /** Read the authored support relative to the shot root, independent of the last displayed frame. */
 export function setPieceSupportFrame(group: object, clock: DomainClock, side: Side): RigidFrame {
-  const read = supportReaders.get(group)
-  if (!read) throw Error('E_PIECE_SUPPORT: unknown support group')
-  return read(clock, side)
+  return supportReader(group).read(clock, side)
+}
+
+/** The root owner must supply a rigid world sample, not infer velocity from mutable render transforms. */
+export function setPieceWorldSupportFrame(
+  group: object,
+  clock: DomainClock,
+  side: Side,
+  parent: { root: object; at(clock: DomainClock, side: Side): RigidFrame }
+): RigidFrame {
+  const reader = supportReader(group)
+  if (parent.root !== reader.root) throw Error('E_PIECE_SUPPORT: wrong root owner')
+  const relative = reader.read(clock, side)
+  return attachedRigidFrame(reader.T, parent.at(clock, side), {
+    position: relative.position,
+    quaternion: relative.quaternion,
+    velocity: relative.worldVelocity,
+    angularVelocity: relative.worldAngularVelocity
+  })
 }
 
 export function createSetPieces(T: any, k: Kit, resolve?: (key: string) => unknown) {
@@ -85,7 +113,7 @@ export function createSetPieces(T: any, k: Kit, resolve?: (key: string) => unkno
           rotation: new T.Euler(rates[0] * seconds, rates[1] * seconds, rates[2] * seconds, 'XYZ')
         }
       }
-      supportReaders.set(group, (clock, side) => {
+      function supportAt(clock: DomainClock, side: Side): RigidFrame {
         const { position, rotation } = poseAt(clock)
         // At a clamped translation boundary the derivative belongs to the
         // requested side. Rotation still uses the continuous source clock.
@@ -115,7 +143,8 @@ export function createSetPieces(T: any, k: Kit, resolve?: (key: string) => unkno
         if (![...result.position, ...result.quaternion, ...result.worldVelocity, ...angular].every(Number.isFinite))
           throw Error('E_PIECE_SUPPORT: unrepresentable support frame')
         return result
-      })
+      }
+      supportReaders.set(group, { T, root, read: supportAt })
       return { group, start, poseAt }
     })
     if (floor) {

@@ -6,6 +6,7 @@ import { createStaging } from '../../../packages/engine/scene3d/src/staging.ts'
 import {
   createSetPieces,
   setPieceSupportFrame,
+  setPieceWorldSupportFrame,
   type SetPiecesSpec
 } from '../../../packages/engine/scene3d/src/set-pieces.ts'
 import { createDomainClock, timeOf } from '../../../packages/engine/det/src/index.ts'
@@ -141,4 +142,39 @@ test('移动旋转构件的局部附着跟随实际绘制，释放速度取边�
     new T.Vector3(...at(10, 'right').worldVelocity).distanceTo(behind.sub(boundary).multiplyScalar(24 / 1e-5)) < 1e-5
   )
   assert.throws(() => setPieceSupportFrame(root, clock(10), 'left'), /E_PIECE_SUPPORT/)
+})
+
+test('移动构件按根所有者同一时刻和同侧的刚体状态组合世界导数', () => {
+  const { root, setFrame } = setPieces(spec())
+  const support = root.children[1]!
+  const owner = {
+    root,
+    at(c: ReturnType<typeof clock>, side: 'left' | 'right') {
+      assert.equal(side, 'left')
+      const s = c.localFrame / c.fps
+      return {
+        position: [s, 2 * s, 3 * s] as [number, number, number],
+        quaternion: new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), 0.9 * s).toArray(),
+        worldVelocity: [1, 2, 3] as [number, number, number],
+        worldAngularVelocity: [0, 0.9, 0] as [number, number, number]
+      }
+    }
+  }
+  const shown = (frame: number) => {
+    const c = clock(frame)
+    const state = owner.at(c, 'left')
+    root.position.set(...state.position)
+    root.quaternion.set(...state.quaternion)
+    setFrame(c)
+    return support.getWorldPosition(new T.Vector3())
+  }
+  const at = shown(7)
+  const earlier = shown(7 - 1e-5)
+  shown(2)
+  const state = setPieceWorldSupportFrame(support, clock(7), 'left', owner)
+  assert.ok(new T.Vector3(...state.position).distanceTo(at) < 1e-12)
+  assert.ok(new T.Vector3(...state.worldVelocity).distanceTo(at.sub(earlier).multiplyScalar(24 / 1e-5)) < 1e-5)
+  assert.throws(() => setPieceWorldSupportFrame(support, clock(7), 'left', { ...owner, root: {} }), /wrong root owner/)
+  new T.Group().add(support)
+  assert.throws(() => setPieceWorldSupportFrame(support, clock(7), 'left', owner), /reparented/)
 })
