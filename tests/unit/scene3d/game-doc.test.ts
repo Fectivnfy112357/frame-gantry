@@ -14,6 +14,7 @@ import { bakeGameWindow } from '../../../packages/engine/scene3d/src/game-doc.ts
 import { prepareVehicleInput } from '../../../packages/engine/scene3d/src/motion/vehicle-input.ts'
 import { bindVehicleMotion, type VehicleCaptureCheckpoint } from '../../../packages/engine/scene3d/src/motion/index.ts'
 import { advanceVehicleMotion, initialVehicleMotion } from '../../../packages/engine/scene3d/src/motion/vehicle-step.ts'
+import { solveHorizontalContact } from '../../../packages/engine/scene3d/src/motion/horizontal-contact.ts'
 import {
   SceneDocError,
   bakeGame,
@@ -1222,4 +1223,28 @@ test('一次固定步擦过第一障碍后命中第二障碍，按重算后的�
   ])
     assert.ok(Math.abs(value! - expected!) < 1e-13)
   assert.deepEqual(before, initialVehicleMotion(v))
+})
+
+test('步末零点与提前、延后一位的真实进入不合并为同一触点', () => {
+  const start = { x: 0, z: 0, vx: 0, vz: 1 }
+  const run = (z: number) => solveHorizontalContact(start, 1, [{ x: 0, z, radius: 20 }], 0.35)
+  for (const [z, hit] of [
+    [21 - 2 ** -47, true],
+    [21, false],
+    [21 + 2 ** -47, false]
+  ] as const) {
+    assert.equal(run(z).affected, hit, 'circle center z=' + z)
+    assert.equal(run(z).vz, hit ? 0 : 1)
+  }
+  for (let distance = 1; distance <= 80; distance++) {
+    for (let radius = 1; radius <= 100; radius++) {
+      const result = solveHorizontalContact(
+        { ...start, vz: distance },
+        1,
+        [{ x: 0, z: distance + radius, radius }],
+        0.35
+      )
+      assert.equal(result.affected, false, 'right endpoint at distance=' + distance + ', radius=' + radius)
+    }
+  }
 })

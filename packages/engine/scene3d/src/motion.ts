@@ -1,3 +1,4 @@
+import { binary64Units } from './geometry/binary64-units.ts'
 import type { DomainContact, RootSample } from '@framegantry/schema'
 import type { Vec3 } from './model-doc.ts'
 
@@ -49,19 +50,6 @@ function planeCrossingFraction(a: number, b: number, level: number): number {
   if (Number.isFinite(span)) return (level - a) / span
   const scale = Math.max(Math.abs(a), Math.abs(b))
   return (level / scale - a / scale) / (b / scale - a / scale)
-}
-
-// A finite binary64 value is an integer multiple of 2^-1074. Keeping
-// those bits until the final clock conversion prevents double-rounding a root
-// across a half-open window, without snapping its actual neighbouring hits.
-const contactNumberBits = new DataView(new ArrayBuffer(8))
-function binary64Units(value: number): bigint {
-  contactNumberBits.setFloat64(0, value)
-  const bits = contactNumberBits.getBigUint64(0)
-  const exponent = Number((bits >> 52n) & 2047n)
-  const tail = bits & ((1n << 52n) - 1n)
-  const units = exponent === 0 ? tail : (tail | (1n << 52n)) << BigInt(exponent - 1)
-  return bits >> 63n ? -units : units
 }
 
 function roundBinary64Ratio(numerator: bigint, denominator: bigint): number {

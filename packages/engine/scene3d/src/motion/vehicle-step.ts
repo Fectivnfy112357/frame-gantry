@@ -2,7 +2,7 @@ import type { VehicleSpec } from '../game-doc.ts'
 import { fail } from '../validate.ts'
 import { solveHorizontalContact, type HorizontalObstacle } from './horizontal-contact.ts'
 
-export const VEHICLE_SOLVER_VERSION = 'vehicle-swept-contact-v1'
+export const VEHICLE_SOLVER_VERSION = 'vehicle-swept-contact-v2'
 
 export interface VehicleMotionState {
   x: number

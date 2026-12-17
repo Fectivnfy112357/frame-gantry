@@ -1,3 +1,4 @@
+import { binary64Units } from '../geometry/binary64-units.ts'
 import { fail } from '../validate.ts'
 
 export interface HorizontalObstacle {
@@ -17,12 +18,31 @@ function reconstructedBoundary(x: number, z: number, obstacle: HorizontalObstacl
   return Math.abs(distance - obstacle.radius) <= scale * Number.EPSILON * 8
 }
 
+/** Resolve a numerically ambiguous tangent or half-open fence without snapping. */
+function entersExact(start: HorizontalState, remaining: number, obstacle: HorizontalObstacle): boolean {
+  const dt = binary64Units(remaining)
+  const vx = binary64Units(start.vx) * dt
+  const vz = binary64Units(start.vz) * dt
+  const x = (binary64Units(start.x) - binary64Units(obstacle.x)) << 1074n
+  const z = (binary64Units(start.z) - binary64Units(obstacle.z)) << 1074n
+  const radius = binary64Units(obstacle.radius) << 1074n
+  const a = vx * vx + vz * vz
+  const b = x * vx + z * vz
+  if (b >= 0n) return false
+  const c = x * x + z * z - radius * radius
+  if (c <= 0n) return true
+  // F(t) = A*t² + 2*B*t + C. If the closest point is at or past
+  // t=1, only a *strictly* negative right-end value enters in this step.
+  return a + b <= 0n ? a + 2n * b + c < 0n : b * b > a * c
+}
+
 /** Analytic entry along a ray, in metres. Exact grazing and the right endpoint are not entries. */
 function circleEntry(
   start: HorizontalState,
   ux: number,
   uz: number,
   travel: number,
+  remaining: number,
   obstacle: HorizontalObstacle
 ): { distance: number; error: number } | null {
   const ox = obstacle.x - start.x,
@@ -38,18 +58,33 @@ function circleEntry(
     r = radius / scale
   if (r === 0) return fail('E_GAME_STEP_STATE', pointer, 'obstacle radius is not representable in the query')
   const along = x * ux + z * uz
-  if (along <= 0) return null
   const across = Math.abs(x * uz - z * ux)
-  if (across >= r) return null
+  const arithmeticBound = 16 * Number.EPSILON
+  if (along <= 0 || across >= r) {
+    const mightRoundIntoMiss = along >= -arithmeticBound && across <= r + arithmeticBound
+    if (mightRoundIntoMiss && entersExact(start, remaining, obstacle))
+      return fail('E_GAME_STEP_STATE', pointer, 'near-grazing entry has no reliable numerical root')
+    return null
+  }
   const halfChord = Math.sqrt(r - across) * Math.sqrt(r + across)
+  const uncertainGrazing = r - across <= arithmeticBound || along <= arithmeticBound
+  if (uncertainGrazing && !entersExact(start, remaining, obstacle)) return null
   const fromCenter = Math.hypot(ox, oz)
   // The two endpoints can both be outside. Use the near root, rationalized
   // near the starting boundary; the far root can never cause an entry.
   const gap = (fromCenter - radius) / scale
   const distance = gap <= 0 ? 0 : gap * ((fromCenter / scale + r) / (along + halfChord)) * scale
   if (!Number.isFinite(distance)) return fail('E_GAME_STEP_STATE', pointer, 'contact root is not representable')
-  if (distance >= travel) return null
-  return { distance, error: 8 * Number.EPSILON * scale }
+  // Half-chord sensitivity grows towards grazing. This bound only chooses
+  // whether to evaluate exact predicates; it never moves a contact across
+  // a window or silently promotes a near miss to a hit.
+  const error = arithmeticBound * scale * Math.max(1, r / halfChord)
+  if (Math.abs(distance - travel) <= error) {
+    if (!entersExact(start, remaining, obstacle)) return null
+    if (distance >= travel)
+      return fail('E_GAME_STEP_STATE', pointer, 'entry is before the step end but its distance aliases the boundary')
+  } else if (distance >= travel) return null
+  return { distance, error }
 }
 
 function penetration(state: HorizontalState, obstacle: HorizontalObstacle): number | null {
@@ -76,6 +111,8 @@ export function solveHorizontalContact(
   obstacles: readonly HorizontalObstacle[],
   contactRetention: number
 ): HorizontalState & { affected: boolean; travelX: number; travelZ: number } {
+  if (![start.x, start.z, start.vx, start.vz, dt].every(Number.isFinite) || dt <= 0)
+    return fail('E_GAME_STEP_STATE', pointer, 'non-finite horizontal state or step')
   const state = { ...start }
   let affected = false
   let remaining = dt
@@ -122,7 +159,7 @@ export function solveHorizontalContact(
       // This straight segment starts on the last circle with no inward
       // component; it cannot enter it before another accepted contact.
       if (obstacle === touching) continue
-      const entry = circleEntry(state, ux, uz, travel, obstacle)
+      const entry = circleEntry(state, ux, uz, travel, remaining, obstacle)
       if (!entry) continue
       const candidate = { obstacle, ...entry }
       candidates.push(candidate)
