@@ -43,3 +43,55 @@ test('已读取的邻区在整步返回前换代时拒绝发布，新一步可�
   assert.equal(retried.x, 1)
   assert.equal(retried.affected, false)
 })
+
+test('物理页跨步按扫掠范围保留，邻区退出后重入与冷索引相同', () => {
+  const members = Array.from({ length: 32 }, (_, i) => ({
+    id: 'post:' + i,
+    circle: { x: 0, z: i * 4, radius: 0.5 }
+  }))
+  const regions = prepareHorizontalRegions(members)
+  const near = regions.openStep!()
+  const first = near.gather(0, 0, 0, 0)[0]
+  assert.ok(first)
+  assert.equal(near.gather(0, 0, 0, 0)[0], first)
+  near.validate()
+  assert.throws(() => near.gather(0, 0, 0, 0), /step already closed/)
+  assert.equal(regions.gather(0, 0, 0, 0)[0], first)
+
+  const seam = regions.openStep!()
+  assert.deepEqual(seam.gather(0, 60, 0, 64), [members[15]!.circle, members[16]!.circle])
+  seam.validate()
+  assert.equal(regions.gather(0, 0, 0, 0)[0], first, 'both sides of the seam were read')
+  const distant = regions.openStep!()
+  assert.deepEqual(distant.gather(0, 124, 0, 124), [members[31]!.circle])
+  distant.validate()
+
+  const revisited = regions.openStep!()
+  const rebuilt = revisited.gather(0, 0, 0, 0)[0]
+  assert.notEqual(rebuilt, first, 'a page unused by the committed step is evicted')
+  assert.deepEqual(rebuilt, first)
+  revisited.validate()
+  const start = { x: 0, z: -2, vx: 0, vz: 4 }
+  assert.deepEqual(
+    solveHorizontalContact(start, 1, regions, 0.35),
+    solveHorizontalContact(start, 1, prepareHorizontalRegions([...members].reverse()), 0.35)
+  )
+})
+
+test('邻区未就绪时保留上一次已提交的物理页', () => {
+  const members = Array.from({ length: 32 }, (_, i) => ({
+    id: 'post:' + i,
+    circle: { x: 0, z: i * 4, radius: 0.5 }
+  }))
+  let ready = true
+  const regions = prepareHorizontalRegions(members, (id) => ready || id !== 'post:31')
+  const near = regions.openStep!()
+  const first = near.gather(0, 0, 0, 0)[0]
+  near.validate()
+  ready = false
+  const distant = regions.openStep!()
+  assert.deepEqual(distant.gather(0, 120, 0, 120), [members[30]!.circle])
+  assert.throws(() => distant.gather(0, 124, 0, 124), /E_GAME_CONSTRAINT_MISSING: post:31/)
+  assert.throws(() => distant.validate(), /step already closed/)
+  assert.equal(regions.gather(0, 0, 0, 0)[0], first)
+})
