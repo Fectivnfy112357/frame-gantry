@@ -6,6 +6,7 @@ import {
   waterEventLedger,
   type WaterContactSource
 } from './motion.ts'
+import { prepareEffectWindow } from './environment/effect-window.ts'
 import type { DomainContact } from '@framegantry/schema'
 import type { Vec3 } from './model-doc.ts'
 import type { ReflectionHooks } from './scene-doc.ts'
@@ -104,6 +105,13 @@ export function createStaging(T: any, batch: (meshes: any[]) => any, graphics?: 
       )
       .sort(compareWaterEmissions)
       .map(({ contact }) => contact)
+    const active = prepareEffectWindow(
+      entries.map((value) => ({
+        value,
+        start: value.seconds,
+        lifetime: (2 * Math.abs(value.relativeVelocity[1])) / 9.81
+      }))
+    )
     const root = new T.InstancedMesh(new T.SphereGeometry(radius, 7, 5), material, entries.length * count)
     root.frustumCulled = false
     const m = new T.Matrix4()
@@ -113,9 +121,7 @@ export function createStaging(T: any, batch: (meshes: any[]) => any, graphics?: 
     const orientation = new T.Quaternion()
     function setFrame(f: number) {
       let n = 0
-      for (const entry of entries) {
-        const seconds = f / fps - entry.seconds
-        if (seconds < 0 || seconds > (2 * Math.abs(entry.relativeVelocity[1])) / 9.81) continue
+      active.forEachAt(f / fps, (entry, seconds) => {
         for (let i = 0; i < count; i++) {
           const drop = dropletSample(entry, i, seconds)
           if (!drop) continue
@@ -130,7 +136,7 @@ export function createStaging(T: any, batch: (meshes: any[]) => any, graphics?: 
             .setPosition(...drop.position)
           root.setMatrixAt(n++, m)
         }
-      }
+      })
       root.count = n
       root.instanceMatrix.needsUpdate = true
     }

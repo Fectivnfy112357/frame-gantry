@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
+import { prepareEffectWindow } from '../../../packages/engine/scene3d/src/environment/effect-window.ts'
 import { install } from '../../../packages/engine/scene3d/src/vendor-entry.ts'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -230,4 +231,22 @@ test('喷溅按同源接触去重，异源同刻事件逆序提交仍给出相�
   assert.equal(matrices([first, second]).length, 16 * 16)
   assert.deepEqual(matrices([second, first, first]), matrices([first, second]))
   assert.throws(() => matrices([first, group(b, 'a')]), /E_WATER_EVENT_CONFLICT/)
+})
+
+test('效果窗口与全扫描一致：很早的长事件、同刻顺序、边界和乱序查询', () => {
+  const entries = [
+    { value: 'long', start: 0, lifetime: 45 },
+    ...Array.from({ length: 64 }, (_, i) => ({ value: String(i), start: i + 1, lifetime: 1 })),
+    { value: 'same-1', start: 64, lifetime: 0 },
+    { value: 'same-2', start: 64, lifetime: 4 }
+  ]
+  const window = prepareEffectWindow(entries)
+  for (const seconds of [64, 1, 45 + 1e-9, 68, 45, -1, 44, 128, 64]) {
+    const found: Array<[string, number]> = []
+    window.forEachAt(seconds, (value, age) => found.push([value, age]))
+    const expected = entries
+      .filter(({ start, lifetime }) => seconds >= start && seconds - start <= lifetime)
+      .map(({ value, start }) => [value, seconds - start])
+    assert.deepEqual(found, expected)
+  }
 })
