@@ -1,3 +1,4 @@
+import { closestSurface, raySurface } from './geometry/intersections.ts'
 import { createTerrainBlocks } from './environment/terrain-blocks.ts'
 import { WATER_WAVE_LIFE_SECONDS, firstLiveWaterWave } from './environment/wave-window.ts'
 import { centeredWaterFootprint } from './environment/water-footprint.ts'
@@ -640,7 +641,12 @@ export interface CameraRig {
 export interface BuiltScene {
   root: any
   terrain:
-    | (HeightField & { mesh: any; splitForDisplay: (blockCells: number) => ReturnType<typeof createTerrainBlocks> })
+    | (HeightField & {
+        mesh: any
+        raySurface: (origin: Vec3, direction: Vec3, maxDistance: number) => ReturnType<typeof raySurface>
+        closestSurface: (point: Vec3, maxDistance: number) => ReturnType<typeof closestSurface>
+        splitForDisplay: (blockCells: number) => ReturnType<typeof createTerrainBlocks>
+      })
     | null
   water: { mesh: any; setFrame(clock: DomainClock): void; phaseAt(clock: DomainClock): number } | null
   sky: { mesh: any }
@@ -786,6 +792,8 @@ export function createSceneDoc(opts: SceneBuildOptions): {
     return {
       ...field,
       mesh,
+      raySurface: (origin, direction, distance) => raySurface(THREE, 'terrain', mesh, origin, direction, distance),
+      closestSurface: (point, distance) => closestSurface(THREE, 'terrain', mesh, point, distance),
       splitForDisplay(blockCells) {
         if (split || !mesh.parent)
           throw new SceneDocError('E_SCENE_TERRAIN_BLOCK', '/terrain', 'terrain must be attached and unsplit')

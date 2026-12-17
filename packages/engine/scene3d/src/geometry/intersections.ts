@@ -1,3 +1,4 @@
+import { MeshBVH } from 'three-mesh-bvh'
 import type { SurfaceHit, Vec3 } from '@framegantry/schema'
 import { unitDirection } from './unit-direction.ts'
 
@@ -57,7 +58,7 @@ function localGeometry(THREE: any, source: any, material: any) {
     geometry.setDrawRange(0, rows)
     for (const range of ranges) geometry.addGroup(range.start, range.count, 0)
   } else geometry.setDrawRange(ranges[0]!.start, ranges[0]!.count)
-  return { geometry, grouped }
+  return { geometry, grouped, ranges }
 }
 
 /** 基于已提交的静态网格变换采样；距离按世界米排序，不用默认高度代替未命中。 */
@@ -150,4 +151,145 @@ export function raySurface(
     })
   }
   return results.sort((a, b) => a.distance - b.distance || a.faceId - b.faceId)
+}
+
+interface NearestIndex {
+  position: unknown
+  index: unknown
+  version: string
+  triangleIds: number[]
+  tree: MeshBVH
+}
+
+const nearestIndices = new WeakMap<object, NearestIndex>()
+
+/** Read the nearest point on drawn triangles in world metres, not in scaled mesh coordinates. */
+export function closestSurface(
+  THREE: any,
+  surfaceId: string,
+  mesh: any,
+  point: Vec3,
+  maxDistance: number
+): SurfaceHit | null {
+  const source = mesh?.geometry
+  const matrix = mesh?.matrixWorld
+  if (
+    !surfaceId ||
+    !mesh?.isMesh ||
+    mesh.isSkinnedMesh ||
+    mesh.isInstancedMesh ||
+    mesh.morphTargetInfluences?.some((weight: number) => weight !== 0) ||
+    !source?.attributes?.position ||
+    !matrix ||
+    !Array.isArray(point) ||
+    point.length !== 3 ||
+    !point.every(Number.isFinite) ||
+    !Number.isFinite(maxDistance) ||
+    maxDistance < 0
+  )
+    throw new Error('E_SURFACE_POINT')
+  const matrixElements = matrix.elements
+  const determinant = matrix.determinant()
+  if (
+    !matrixElements.every(Number.isFinite) ||
+    matrixElements[3] !== 0 ||
+    matrixElements[7] !== 0 ||
+    matrixElements[11] !== 0 ||
+    matrixElements[15] !== 1 ||
+    !Number.isFinite(determinant) ||
+    determinant === 0
+  )
+    throw new Error('E_SURFACE_POINT')
+
+  const view = localGeometry(THREE, source, mesh.material)
+  if (!view) return null
+  const position = source.attributes.position
+  const index = source.index
+  const version = JSON.stringify([position.version ?? position.data?.version, index?.version, view.ranges])
+  let prepared = nearestIndices.get(source)
+  if (!prepared || prepared.position !== position || prepared.index !== index || prepared.version !== version) {
+    // A compact CPU index preserves the identity of the drawing triangles.
+    // Indirect BVH construction does not reorder the drawing index.
+    const triangleIds = [
+      ...new Set(view.ranges.flatMap(({ start, count }) => Array.from({ length: count / 3 }, (_, i) => start / 3 + i)))
+    ].sort((a, b) => a - b)
+    const draw = triangleIds.flatMap((id) =>
+      [0, 1, 2].map((corner) => (index ? index.getX(3 * id + corner) : 3 * id + corner))
+    )
+    if (!draw.every((vertex) => Number.isSafeInteger(vertex) && vertex >= 0 && vertex < position.count))
+      throw new Error('E_SURFACE_POINT: invalid triangle vertex')
+    const cpu = new THREE.BufferGeometry().setAttribute('position', position).setIndex(draw)
+    prepared = { position, index, version, triangleIds, tree: new MeshBVH(cpu, { indirect: true }) }
+    nearestIndices.set(source, prepared)
+  }
+
+  const world = new THREE.Vector3(...point)
+  const normalMatrix = new THREE.Matrix3().getNormalMatrix(matrix)
+  let best: SurfaceHit | null = null
+  prepared.tree.shapecast({
+    intersectsBounds(box) {
+      const worldBox = box.clone().applyMatrix4(matrix)
+      const gap = worldBox.clampPoint(world, new THREE.Vector3()).sub(world)
+      const lowerBound = Math.hypot(gap.x, gap.y, gap.z)
+      // Near a representational edge keep the node; the exact candidate
+      // comparison below still uses the requested world-distance limit.
+      const scale = Math.max(
+        ...world.toArray().map(Math.abs),
+        ...worldBox.min.toArray().map(Math.abs),
+        ...worldBox.max.toArray().map(Math.abs)
+      )
+      return !Number.isFinite(lowerBound) || lowerBound - scale * Number.EPSILON * 16 <= (best?.distance ?? maxDistance)
+    },
+    intersectsTriangle(_, triangleIndex) {
+      const faceId = prepared.triangleIds[triangleIndex]
+      if (faceId === undefined) throw new Error('E_SURFACE_POINT: unknown source triangle')
+      const vertex = (corner: number) => {
+        const row = faceId * 3 + corner
+        return new THREE.Vector3().fromBufferAttribute(position, index ? index.getX(row) : row)
+      }
+      const triangle = new THREE.Triangle(vertex(0), vertex(1), vertex(2))
+      const localNormal = triangle.getNormal(new THREE.Vector3())
+      const normal = unitDirection(localNormal.clone().applyMatrix3(normalMatrix))
+      if (!normal) return false // A degenerate triangle has no usable support normal.
+      const worldTriangle = new THREE.Triangle(
+        triangle.a.clone().applyMatrix4(matrix),
+        triangle.b.clone().applyMatrix4(matrix),
+        triangle.c.clone().applyMatrix4(matrix)
+      )
+      const target = worldTriangle.closestPointToPoint(world, new THREE.Vector3())
+      const delta = target.clone().sub(world)
+      const distance = Math.hypot(delta.x, delta.y, delta.z)
+      if (!Number.isFinite(distance)) throw new Error('E_SURFACE_POINT: invalid distance')
+      if (
+        distance > maxDistance ||
+        (best && (distance > best.distance || (distance === best.distance && faceId >= best.faceId)))
+      )
+        return false
+      const barycentric = worldTriangle.getBarycoord(target, new THREE.Vector3())
+      const smooth = localNormal.clone()
+      const attribute = source.attributes.normal
+      if (barycentric && attribute) {
+        smooth.set(0, 0, 0)
+        for (const [corner, weight] of [barycentric.x, barycentric.y, barycentric.z].entries()) {
+          const row = faceId * 3 + corner
+          smooth.addScaledVector(
+            new THREE.Vector3().fromBufferAttribute(attribute, index ? index.getX(row) : row),
+            weight
+          )
+        }
+        if (smooth.dot(localNormal) < 0) smooth.negate()
+      }
+      const smoothWorld = unitDirection(smooth.applyMatrix3(normalMatrix)) ?? normal
+      best = {
+        surfaceId,
+        faceId,
+        distance,
+        worldPoint: target.toArray(),
+        worldNormal: normal.toArray(),
+        worldNormalSmooth: smoothWorld.toArray()
+      }
+      return false
+    }
+  })
+  return best
 }

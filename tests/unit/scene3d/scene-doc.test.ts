@@ -160,11 +160,14 @@ test('地形射线按实际绘制三角形取有界支撑，不夹取场边缘',
   const [a, b, c, d] = [40, 41, 49, 50].map((i) => terrain.heights[i]!)
   const triangle = (2 * a! + b! + c!) / 4
   const bilinear = (9 * a! + 3 * b! + 3 * c! + d!) / 16
-  const probe = (x: number) => raySurface(THREE_CORE, 'terrain', mesh, [x, 5, 0.25], [0, -1, 0], 10)
+  const probe = (x: number) => terrain.raySurface([x, 5, 0.25], [0, -1, 0], 10)
   const [hit] = probe(0.25)
   assert.ok(hit)
   assert.ok(Math.abs(hit.worldPoint[1] - triangle) < 1e-12)
   assert.ok(Math.abs(hit.distance - (5 - triangle)) < 1e-12)
+  const nearest = terrain.closestSurface(hit.worldPoint, 1)
+  assert.ok(nearest && nearest.distance < 1e-12)
+  assert.equal(nearest.faceId, hit.faceId)
   assert.ok(Math.abs(terrain.heightAt(0.25, 0.25) - bilinear) < 1e-12)
   assert.notEqual(triangle, bilinear)
   assert.deepEqual(probe(5), [])

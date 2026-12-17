@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
 import { surfaceHitSchema } from '@framegantry/schema'
-import { raySurface, waterTrack } from '@framegantry/scene3d'
+import { closestSurface, raySurface, waterTrack } from '@framegantry/scene3d'
 
 test('真实网格的表面命中被运动读取，未命中不伪造水平面', () => {
   const geometry = new THREE.BufferGeometry()
@@ -167,4 +167,26 @@ test('查询只使用已提交的世界仿射矩阵，并对顶点版本改变�
     geometry.dispose()
     mesh.material.dispose()
   }
+})
+
+test('非均匀缩放后按世界距离选择最近三角形，并跟随绘制版本', () => {
+  const geometry = new THREE.BufferGeometry().setAttribute(
+    'position',
+    new THREE.Float32BufferAttribute([1, -3, -2, 1, 3, -2, 1, 0, 3, -3, 2, -2, 3, 2, -2, 0, 2, 3], 3)
+  )
+  const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial())
+  mesh.scale.set(5, 1, 1)
+  mesh.updateMatrixWorld(true)
+  const probe = (limit: number) => closestSurface(THREE, 'scaled', mesh, [0, 0, 0], limit)
+  assert.equal(probe(6)?.faceId, 1)
+  assert.equal(probe(6)?.distance, 2)
+  assert.equal(probe(1), null)
+  geometry.setDrawRange(0, 3)
+  assert.equal(probe(6)?.faceId, 0)
+  assert.equal(probe(6)?.distance, 5)
+  const positions = geometry.getAttribute('position')
+  for (let i = 0; i < 3; i++) positions.setX(i, 2)
+  positions.needsUpdate = true
+  assert.equal(probe(6), null)
+  assert.equal(probe(11)?.distance, 10)
 })
