@@ -112,6 +112,8 @@ test('物理时钟配置必须与捕获收据一致，物理步数独立于交�
   assert.deepEqual(vehicleCheckpointIn(log(22), nonce, 7, 16, 'race', expected), checkpoint)
   assert.equal(vehicleCheckpointIn(log(9), nonce, 7, 16, 'race', expected), undefined)
   assert.equal(vehicleCheckpointIn(log(22), nonce, 7, 16, 'race'), undefined)
+  assert.equal(vehicleCheckpointIn(log(18), nonce, 7, 16, 'race', { ...expected, outputFps: 60 }), undefined)
+  assert.deepEqual(vehicleCheckpointIn(log(19), nonce, 7, 16, 'race', { ...expected, outputFps: 60 }), checkpoint)
   assert.equal(
     vehicleCheckpointIn(log(22), nonce, 7, 16, 'race', {
       ...expected,

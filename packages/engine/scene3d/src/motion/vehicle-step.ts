@@ -7,7 +7,7 @@ import {
   type HorizontalConstraintSource
 } from './horizontal-contact.ts'
 
-export const VEHICLE_SOLVER_VERSION = 'vehicle-swept-contact-v3'
+export const VEHICLE_SOLVER_VERSION = 'vehicle-swept-contact-v4'
 
 export interface VehicleMotionState {
   x: number
@@ -141,6 +141,21 @@ export function solveVehicleMotion(
   return {
     end: next,
     hasHorizontalContact: horizontal.affected,
+    atStart(): VehicleMotionState {
+      // A right-side boundary read shows instantaneous contact only, not
+      // the regular speed/steering/suspension integration for the coming step.
+      const point = sampleHorizontalMotion(horizontal, 0)
+      if (point.x === previous.x && point.z === previous.z && point.vx === vx && point.vz === vz) return { ...previous }
+      const sx = Math.sin(previous.heading)
+      const sz = Math.cos(previous.heading)
+      return {
+        ...previous,
+        x: point.x,
+        z: point.z,
+        speed: Math.max(0, point.vx * sx + point.vz * sz),
+        lateral: point.vx * sz - point.vz * sx
+      }
+    },
     at(elapsed: number): VehicleMotionState {
       if (elapsed === dt) return { ...next }
       if (!Number.isFinite(elapsed) || elapsed <= 0 || elapsed >= dt || startY < targetY)

@@ -851,9 +851,9 @@ function prepareGame(
     }
     if (f >= from && storedFrames[storePtr] !== f) continue
     let visible = state
-    if (offset > 0 && (f >= from || cam)) {
+    if ((offset > 0 || opts.sourceClock) && (f >= from || cam)) {
       preparedStep ??= calculateStep(publishedTick)
-      visible = preparedStep.at(offset)
+      visible = offset === 0 ? preparedStep.atStart() : preparedStep.at(offset)
     }
     if (f < from) {
       // Warm camera history without publishing skipped source rows.

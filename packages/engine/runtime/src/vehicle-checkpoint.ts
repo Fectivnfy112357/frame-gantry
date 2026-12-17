@@ -108,7 +108,7 @@ export function vehicleCheckpointIn(
     )
       return undefined
     const grid = expectedClock && relateTimeGrids(expectedClock.outputFps, expectedClock.sourceClock.physicsFps)
-    const coldSteps = grid?.ceil(to - 1) ?? to - 1
+    const coldSteps = grid ? grid.floor(to - 1) + 1 : to - 1
     const lastPrefix = Math.max(0, from - 1)
     const suffixSteps = coldSteps - (grid?.floor(lastPrefix) ?? lastPrefix)
     const { checkpoint, steps } = record.receipts[0]

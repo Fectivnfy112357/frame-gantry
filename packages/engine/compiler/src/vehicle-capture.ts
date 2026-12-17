@@ -98,7 +98,7 @@ export function prepareVehicleCapture(
       const localEnd = Math.min(instance.e, to) - instance.s
       const throughFrame = localEnd - 1
       const prefixFrame = (checkpoint?.state.nextFrame ?? 1) - 1
-      const coldSteps = grid?.ceil(throughFrame) ?? throughFrame
+      const coldSteps = grid ? grid.floor(throughFrame) + 1 : throughFrame
       const prefixStep = grid?.floor(prefixFrame) ?? prefixFrame
       return {
         from: localStart,
@@ -110,8 +110,8 @@ export function prepareVehicleCapture(
             next.owner.instancePath !== instancePath ||
             next.owner.objectId !== objectId ||
             next.state.nextFrame !== localEnd ||
-            // A healthy checkpoint consumes only its suffix. A stale or
-            // absent checkpoint replays from frame zero, which has no step.
+            // A healthy checkpoint consumes only its suffix; stale or
+            // absent checkpoints replay from zero, including any right-side sample.
             (steps !== coldSteps && steps !== coldSteps - prefixStep) ||
             report.has(instancePath)
           )

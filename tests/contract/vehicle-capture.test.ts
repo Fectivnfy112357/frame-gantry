@@ -61,4 +61,7 @@ test('私有捕获任务按独立物理步数验收，不能把输出帧数当�
   capture.stage(next, 61)
   assert.equal(job.receipts()[0]?.steps, 61)
   assert.throws(() => prepareVehicleCapture(raw, 160, instances, 24), /step budget/)
+  const aligned = prepareVehicleCapture(raw, 160, instances, 60).forVehicle('race', 'kart')!
+  assert.throws(() => aligned.stage(next, 50), /invalid vehicle preparation receipt/)
+  aligned.stage(next, 51)
 })

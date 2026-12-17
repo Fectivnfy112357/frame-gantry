@@ -27,7 +27,7 @@ export function vehicleSourceClock(
   const authorToPhysics = relateTimeGrids(authoredFps, physicsFps)
   const authorToOutput = relateTimeGrids(authoredFps, outputFps)
   const bound = sampling.ceil(1)
-  const possibleSteps = sampling.ceil(frames - 1)
+  const possibleSteps = sampling.floor(frames - 1)
   if (
     !Number.isSafeInteger(possibleSteps + 1) ||
     (config && (!Number.isSafeInteger(config.maxStepsPerOutputFrame) || config.maxStepsPerOutputFrame < bound))
@@ -49,12 +49,12 @@ export function vehicleSourceClock(
     inputs,
     atFrame: sampling.locate,
     sourceSteps: possibleSteps + 1,
-    // Published output frame k has seen camera changes through k,
-    // but the step starting at its exact source tick is not consumed yet.
+    // Checkpoint motion remains at the last committed tick. The recorded
+    // frame (and camera history), however, may read its right-side contact.
     prefixAt(nextFrame: number) {
       const last = sampling.locate(nextFrame - 1)
       return authored.filter(
-        (event) => adopted(event) < (event.action === 'camera' ? nextFrame : last.step + (last.offset > 0 ? 1 : 0))
+        (event) => adopted(event) < (event.action === 'camera' ? nextFrame : last.step + (config ? 1 : 0))
       )
     }
   }

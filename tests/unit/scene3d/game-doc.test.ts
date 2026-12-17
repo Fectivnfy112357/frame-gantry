@@ -1328,8 +1328,8 @@ test('同一创作输入与物理步长在不同交付帧率下共享整步世�
   }
   const first = bakeGameWindow(make(24), { from: 0, to: 24 })
   const resumed = bakeGameWindow(make(24), { from: 24, to: 26, checkpoint: first.checkpoint })
-  assert.equal(first.steps, 115)
-  assert.equal(resumed.steps, 10)
+  assert.equal(first.steps, 116)
+  assert.equal(resumed.steps, 11)
   assert.deepEqual(resumed.table.worldVelocityAt(24), high.worldVelocityAt(60))
   const offGrid = bakeGame(make(50))
   assert.deepEqual(offGrid.poseAt(25), high.poseAt(30))
@@ -1390,4 +1390,48 @@ test('地面读取期间约束换代时，车辆不发布含旧碰撞的整步�
   const retried = advanceVehicleMotion(before, input, { ...model, ground: () => 0 })
   assert.equal(retried.z, 3)
   assert.equal(retried.speed, 0)
+})
+
+test('独立时钟在整步边界读到即时接触，不消费下一步末态或普通加速', () => {
+  const spec = specOf(
+    gameDoc({
+      vehicle: vehicle({ engineForce: 960 }),
+      inputs: [{ frame: 0, action: 'throttle', value: 1 }]
+    })
+  )
+  const kart: BakeEntityInput = { ...ENTITIES[0]!, collider: { shape: 'sphere', radius: 0.5 } }
+  const obstacle: BakeEntityInput = {
+    ...ENTITIES[1]!,
+    position: [0, 0.45, 2],
+    collider: { shape: 'sphere', radius: 0.5 }
+  }
+  const sourceClock = { authoredFps: 2, physicsFps: 2, maxStepsPerOutputFrame: 1 }
+  const clock = { fps: 2, projectSeconds: 0, instanceStartFrame: 0, localFrame: 0, validFrames: 4 }
+  const opts = { spec, entities: [kart, obstacle], sourceClock, clock }
+  const cold = bakeGame(opts)
+  assert.equal(cold.speedAt(0), 0, 'ordinary acceleration is not an instantaneous state change')
+  assert.equal(cold.poseAt(1)[0]!.position[2], 1)
+  assert.equal(cold.speedAt(1), 0, 'entry on the boundary takes effect in the next step')
+  const clear = bakeGame({ ...opts, entities: [kart] })
+  assert.equal(clear.speedAt(1), 2, 'without contact, do not publish the next full speed')
+  const before = bakeGameWindow(opts, { from: 0, to: 2 })
+  assert.equal(before.steps, 2)
+  assert.equal(before.checkpoint.motion.speed, 2, 'checkpoint retains the completed step, before the next contact')
+  const resumed = bakeGameWindow(opts, { from: 2, to: 4, checkpoint: before.checkpoint })
+  for (const frame of [3, 2]) {
+    assert.deepEqual(resumed.table.poseAt(frame), cold.poseAt(frame))
+    assert.deepEqual(resumed.table.worldVelocityAt(frame), cold.worldVelocityAt(frame))
+  }
+  const newInput = specOf(
+    gameDoc({
+      vehicle: vehicle({ engineForce: 960 }),
+      inputs: [
+        { frame: 0, action: 'throttle', value: 1 },
+        { frame: 1, action: 'throttle', value: 0 }
+      ]
+    })
+  )
+  assert.throws(() => bakeGameWindow({ ...opts, spec: newInput }, { from: 2, to: 4, checkpoint: before.checkpoint }), {
+    code: 'E_GAME_WINDOW_CHECKPOINT'
+  })
 })
