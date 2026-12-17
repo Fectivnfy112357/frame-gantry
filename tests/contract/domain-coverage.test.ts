@@ -282,3 +282,67 @@ test('无光照地面只上传固定雨区内的单通道纹理，干区与 CPU 
   surface.mesh.material.dispose()
   surface.mesh.geometry.dispose()
 })
+
+test('有光照材质只改偏移雨区内的上传行，CPU 快照仍按全世界网格寻址', async () => {
+  const T = await import('three')
+  const { copyCoverageUpload, coverageTexelBounds } =
+    await import('../../packages/engine/scene3d/src/environment/wet-coverage.ts')
+  const { buildCoverageSurface } = await import('../../packages/engine/scene3d/src/materials/coverage-surface.ts')
+  const input = {
+    descriptor: { ...descriptor, resolution: [8, 8] as [number, number] },
+    rainRect: { min: [1, 2.5], max: [2, 3] } as const,
+    shelterRects: [{ min: [1, 2.5], max: [1.5, 3] } as const],
+    shelterVelocities: [[0.5, 0]] as const,
+    subsamples: 1,
+    byteLimit: 1024,
+    maxSampleTests: 1024
+  }
+  const cpu = createWetCoverage(input)
+  assert.deepEqual(coverageTexelBounds(cpu), [2, 5, 2, 1])
+  const crop = copyCoverageUpload(cpu, 1)
+  assert.deepEqual([...crop], [0, 1])
+  crop.fill(5)
+  const full = cpu.copyTexels(1)
+  assert.equal(full.length, 64)
+  assert.equal(full[5 * 8 + 3], 1)
+  assert.equal(
+    full.reduce((n, value) => n + value, 0),
+    1
+  )
+  assert.deepEqual([...copyCoverageUpload(cpu, 2)], [1, 0])
+
+  const surface = buildCoverageSurface(T, input, {
+    dry: '#ffffff',
+    wet: '#ffffff',
+    roughness: { dry: 0.8, wet: 0.2 }
+  })
+  const records = new WeakMap<object, object>()
+  const renderer = {
+    properties: {
+      get(texture: object) {
+        if (!records.has(texture)) records.set(texture, {})
+        return records.get(texture)
+      }
+    }
+  }
+  new T.Scene().add(surface.mesh)
+  const material = surface.mesh.material
+  try {
+    surface.at(1)
+    surface.mesh.onBeforeRender(renderer)
+    for (const texture of [material.map, material.roughnessMap]) texture.onUpdate(texture)
+    surface.at(2)
+    surface.mesh.onBeforeRender(renderer)
+    const texture = material.roughnessMap
+    const start = ((8 - 1 - 5) * 8 + 2) * 4
+    assert.deepEqual(texture.updateRanges, [{ start, count: 8 }])
+    const values = texture.image.data as Float32Array
+    assert.equal(values[start + 1], Math.fround(0.2))
+    assert.equal(values[start + 5], Math.fround(0.8))
+    assert.equal(values[start - 3], Math.fround(0.8))
+    assert.equal(surface.sample([1.25, 0, 2.75], 2), 1)
+  } finally {
+    material.dispose()
+    surface.mesh.geometry.dispose()
+  }
+})

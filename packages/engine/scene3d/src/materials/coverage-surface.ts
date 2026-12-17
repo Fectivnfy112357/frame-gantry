@@ -1,4 +1,4 @@
-import { coverageTexelBounds, createWetCoverage } from '../environment/wet-coverage.ts'
+import { copyCoverageUpload, coverageTexelBounds, createWetCoverage } from '../environment/wet-coverage.ts'
 import { createMaskRegistry } from './masks.ts'
 
 /** Bounded horizontal world-XZ surface. The material owns its single-channel coverage texture. */
@@ -18,21 +18,21 @@ export function buildCoverageSurface(
   const registry = createMaskRegistry(d.owner.instancePath)
   registry.registerEnvironment(d.owner.resultName, coverage)
   const [width, height] = d.resolution
-  const lit = response ? litMaterial(T, coverage.copyTexels(), width, height, tint, response) : null
+  const footprint = coverageTexelBounds(coverage)
+  const [cropX, cropZ, cropWidth, cropHeight] = footprint
+  const initial = copyCoverageUpload(coverage)
+  const lit = response ? litMaterial(T, initial, width, height, footprint, tint, response) : null
   // Three's partial-upload path only supports RGBA. Keep a single-channel
   // texture, but do not transfer texels that can never contain rain.
-  const [cropX, cropZ, cropWidth, cropHeight] = coverageTexelBounds(coverage)
-  const crop = (values: Float32Array) => {
-    const output = new Float32Array(Math.max(1, cropWidth * cropHeight))
-    for (let z = 0; z < cropHeight; z++) {
-      const start = (z + cropZ) * width + cropX
-      output.set(values.subarray(start, start + cropWidth), z * cropWidth)
-    }
-    return output
-  }
   const texture = lit
     ? null
-    : new T.DataTexture(crop(coverage.copyTexels()), cropWidth || 1, cropHeight || 1, T.RedFormat, T.FloatType)
+    : new T.DataTexture(
+        initial.length ? initial : new Float32Array(1),
+        cropWidth || 1,
+        cropHeight || 1,
+        T.RedFormat,
+        T.FloatType
+      )
   if (texture) {
     texture.minFilter = texture.magFilter = T.NearestFilter
     texture.generateMipmaps = false
@@ -102,12 +102,11 @@ export function buildCoverageSurface(
       if (!Number.isFinite(seconds)) throw new Error('E_COVERAGE_TIME')
       const present = seconds >= d.validWindow.fromSeconds && seconds < d.validWindow.toSeconds
       if (coverage.animated && present && seconds !== preparedAt) {
-        const texels = coverage.copyTexels(seconds)
+        const texels = copyCoverageUpload(coverage, seconds)
         if (lit) lit.update(texels)
         else {
-          const next = crop(texels)
-          if (next.some((value, i) => value !== texture.image.data[i])) {
-            texture.image.data.set(next)
+          if (texels.some((value, i) => value !== texture.image.data[i])) {
+            texture.image.data.set(texels)
             texture.needsUpdate = true
           }
         }
@@ -124,6 +123,7 @@ function litMaterial(
   data: Float32Array,
   width: number,
   height: number,
+  footprint: ReturnType<typeof coverageTexelBounds>,
   tint: { dry: string; wet: string },
   roughness: { dry: number; wet: number }
 ) {
@@ -131,21 +131,31 @@ function litMaterial(
   const dry = new T.Color(tint.dry),
     wet = new T.Color(tint.wet),
     color = new T.Color()
-  function write(samples: Float32Array, w: number, h: number, albedo: Float32Array, rough: Float32Array) {
-    for (let i = 0; i < samples.length; i++) {
-      const amount = samples[i]!
-      // Plane UV V increases toward -Z; array records increasing world Z.
-      const offset = ((h - 1 - Math.floor(i / w)) * w + (i % w)) * 4
-      color.copy(dry).lerp(wet, amount)
-      albedo.set([color.r, color.g, color.b, 1], offset)
-      rough[offset + 1] = amount === 1 ? roughness.wet : roughness.dry + (roughness.wet - roughness.dry) * amount
-      rough[offset + 3] = 1
-    }
+  const [x0, z0, w, h] = footprint
+  function writeSample(amount: number, offset: number, albedo: Float32Array, rough: Float32Array) {
+    color.copy(dry).lerp(wet, amount)
+    albedo[offset] = color.r
+    albedo[offset + 1] = color.g
+    albedo[offset + 2] = color.b
+    albedo[offset + 3] = 1
+    rough[offset + 1] = amount === 1 ? roughness.wet : roughness.dry + (roughness.wet - roughness.dry) * amount
+    rough[offset + 3] = 1
   }
-  function maps(samples: Float32Array, w: number, h: number) {
-    const albedo = new Float32Array(samples.length * 4)
-    const rough = new Float32Array(samples.length * 4)
-    write(samples, w, h, albedo, rough)
+  function writeFootprint(samples: Float32Array, albedo: Float32Array, rough: Float32Array, previous?: Float32Array) {
+    for (let z = 0; z < h; z++)
+      for (let x = 0; x < w; x++) {
+        const i = z * w + x
+        if (previous && samples[i] === previous[i]) continue
+        // Plane UV V increases toward -Z; source samples increase along world Z.
+        const offset = ((height - 1 - z0 - z) * width + x0 + x) * 4
+        writeSample(samples[i]!, offset, albedo, rough)
+      }
+  }
+  function maps(w: number, h: number, cropped?: Float32Array) {
+    const albedo = new Float32Array(w * h * 4)
+    const rough = new Float32Array(w * h * 4)
+    for (let i = 0; i < albedo.length; i += 4) writeSample(0, i, albedo, rough)
+    if (cropped?.length) writeFootprint(cropped, albedo, rough)
     const tex = (values: Float32Array, space: string) => {
       const texture = new T.DataTexture(values, w, h, T.RGBAFormat, T.FloatType)
       texture.colorSpace = space
@@ -156,8 +166,8 @@ function litMaterial(
     }
     return { map: tex(albedo, T.LinearSRGBColorSpace), roughnessMap: tex(rough, T.NoColorSpace) }
   }
-  const covered = maps(data, width, height)
-  const absent = maps(new Float32Array(1), 1, 1)
+  const covered = maps(width, height, data)
+  const absent = maps(1, 1)
   let present = false
   let samples = data
   function setPresent(active: boolean) {
@@ -177,7 +187,7 @@ function litMaterial(
       texture.clearUpdateRanges()
       if (receipt && receipt.renderer === renderer && receipt.record === record) {
         if (receipt.samples !== samples) {
-          const ranges = changedCoverageRows(receipt.samples, samples, width, height)
+          const ranges = changedCoverageRows(receipt.samples, samples, width, height, footprint)
           if (ranges) {
             for (const { start, count } of ranges) texture.addUpdateRange(start * 4, count * 4)
             texture.needsUpdate = true
@@ -204,20 +214,26 @@ function litMaterial(
     prepareForDraw,
     update(next: Float32Array) {
       if (next.every((amount, i) => amount === samples[i])) return
+      writeFootprint(next, covered.map.image.data, covered.roughnessMap.image.data, samples)
       samples = next
-      write(samples, width, height, covered.map.image.data, covered.roughnessMap.image.data)
     }
   }
 }
 
-function changedCoverageRows(previous: Float32Array, current: Float32Array, width: number, height: number) {
+function changedCoverageRows(
+  previous: Float32Array,
+  current: Float32Array,
+  width: number,
+  height: number,
+  [x0, z0, cropWidth, cropHeight]: ReturnType<typeof coverageTexelBounds>
+) {
   const ranges: Array<{ start: number; count: number }> = []
   let covered = 0
-  for (let y = height - 1; y >= 0; y--) {
-    let lo = width,
+  for (let y = cropHeight - 1; y >= 0; y--) {
+    let lo = cropWidth,
       hi = -1
-    for (let x = 0; x < width; x++) {
-      const i = y * width + x
+    for (let x = 0; x < cropWidth; x++) {
+      const i = y * cropWidth + x
       if (previous[i] !== current[i]) {
         lo = Math.min(lo, x)
         hi = x
@@ -225,7 +241,7 @@ function changedCoverageRows(previous: Float32Array, current: Float32Array, widt
     }
     if (hi < lo) continue
     const count = hi - lo + 1
-    ranges.push({ start: (height - y - 1) * width + lo, count })
+    ranges.push({ start: (height - y - z0 - 1) * width + x0 + lo, count })
     covered += count
   }
   // A span per row is required by Three's RGBA upload. When spans approach

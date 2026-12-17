@@ -10,13 +10,26 @@ export interface WetCoverage {
 }
 
 type TexelBounds = readonly [x: number, z: number, width: number, height: number]
-const texelBoundsByCoverage = new WeakMap<WetCoverage, TexelBounds>()
+const uploadByCoverage = new WeakMap<
+  WetCoverage,
+  {
+    bounds: TexelBounds
+    copy(seconds?: number): Float32Array
+  }
+>()
 
 /** Adapter-only upload footprint; not part of the environment result. */
 export function coverageTexelBounds(coverage: WetCoverage): TexelBounds {
-  const bounds = texelBoundsByCoverage.get(coverage)
-  if (!bounds) throw new Error('E_COVERAGE_SOURCE')
-  return bounds
+  const upload = uploadByCoverage.get(coverage)
+  if (!upload) throw new Error('E_COVERAGE_SOURCE')
+  return upload.bounds
+}
+
+/** Only the authored footprint allocates/copies data in the material path. */
+export function copyCoverageUpload(coverage: WetCoverage, seconds?: number): Float32Array {
+  const upload = uploadByCoverage.get(coverage)
+  if (!upload) throw new Error('E_COVERAGE_SOURCE')
+  return upload.copy(seconds)
 }
 
 /**
@@ -128,7 +141,10 @@ export function createWetCoverage(input: {
     cellZ1 = Math.ceil(rainZ1 / samples)
   const inside = (rect: Rect, x: number, z: number) =>
     x >= rect.min[0] && x < rect.max[0] && z >= rect.min[1] && z < rect.max[1]
-  const values = new Float32Array(width * height)
+  const hasRain = rainX0 < rainX1 && rainZ0 < rainZ1
+  const cropWidth = hasRain ? cellX1 - cellX0 : 0
+  const cropHeight = hasRain ? cellZ1 - cellZ0 : 0
+  const values = new Float32Array(cropWidth * cropHeight)
   const motion = input.shelterRects.map((rect, i) => {
     const [vx, vz] = velocities?.[i] ?? [0, 0]
     const [angle, rate] = yaw?.[i] ?? [0, 0]
@@ -208,7 +224,7 @@ export function createWetCoverage(input: {
               const sampleZ = (rz + 0.5) / gridHeight
               if (placed.some((contains) => contains(sampleX, sampleZ))) sum--
             }
-        values[y * width + x] = sum / (samples * samples)
+        values[(y - cellZ0) * cropWidth + x - cellX0] = sum / (samples * samples)
       }
     }
     computedAt = seconds
@@ -221,13 +237,18 @@ export function createWetCoverage(input: {
   Object.freeze(descriptor.resolution)
   Object.freeze(descriptor.validWindow)
   Object.freeze(descriptor)
-  const texelBounds: TexelBounds =
-    rainX0 < rainX1 && rainZ0 < rainZ1 ? [cellX0, cellZ0, cellX1 - cellX0, cellZ1 - cellZ0] : [0, 0, 0, 0]
+  const texelBounds: TexelBounds = hasRain ? [cellX0, cellZ0, cropWidth, cropHeight] : [0, 0, 0, 0]
   const coverage = Object.freeze({
     descriptor,
     animated: moving,
     shelterPosesAt,
-    copyTexels: (seconds = fromSeconds) => gridAt(seconds).slice(),
+    copyTexels(seconds = fromSeconds) {
+      const sampled = gridAt(seconds)
+      const full = new Float32Array(width * height)
+      for (let z = 0; z < cropHeight; z++)
+        full.set(sampled.subarray(z * cropWidth, (z + 1) * cropWidth), (z + cellZ0) * width + cellX0)
+      return full
+    },
     coverageAt(worldXZ: readonly [number, number], seconds: number) {
       if (!Number.isFinite(seconds) || seconds < fromSeconds || seconds >= toSeconds) throw new Error('E_COVERAGE_TIME')
       if (!Array.isArray(worldXZ) || worldXZ.length !== 2 || !worldXZ.every(Number.isFinite))
@@ -235,9 +256,15 @@ export function createWetCoverage(input: {
       const x = localX(worldXZ[0]),
         y = localZ(worldXZ[1])
       if (x < 0 || x >= 1 || y < 0 || y >= 1) return 0
-      return gridAt(seconds)[Math.floor(y * height) * width + Math.floor(x * width)]!
+      const localCol = Math.floor(x * width) - cellX0
+      const localRow = Math.floor(y * height) - cellZ0
+      if (localCol < 0 || localCol >= cropWidth || localRow < 0 || localRow >= cropHeight) return 0
+      return gridAt(seconds)[localRow * cropWidth + localCol]!
     }
   })
-  texelBoundsByCoverage.set(coverage, Object.freeze(texelBounds))
+  uploadByCoverage.set(coverage, {
+    bounds: Object.freeze(texelBounds),
+    copy: (seconds = fromSeconds) => gridAt(seconds).slice()
+  })
   return coverage
 }
