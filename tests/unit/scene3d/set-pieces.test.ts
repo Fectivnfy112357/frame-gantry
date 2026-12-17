@@ -10,6 +10,7 @@ import {
   type SetPiecesSpec
 } from '../../../packages/engine/scene3d/src/set-pieces.ts'
 import { createDomainClock, timeOf } from '../../../packages/engine/det/src/index.ts'
+import { preparePropPlayback } from '../../../packages/engine/scene3d/src/character/prop-playback.ts'
 import { attachedRigidFrame, releaseFromLeft } from '../../../packages/engine/scene3d/src/character/rigid-attachment.ts'
 
 const resolve = (key: string) => (key === 'color.text' ? '#ffffff' : null)
@@ -219,4 +220,71 @@ test('释放取采用边界的左侧速度，而不是同位姿的右侧驱动',
   const right = grip('right')
   assert.deepEqual(right.position, released.position)
   assert.deepEqual(right.worldVelocity, [2, 1, 0])
+})
+
+test('显式装配的道具沿真实构件运动，释放后可冷跳且不再读取支撑', () => {
+  const scene = new T.Scene()
+  const { root, setFrame } = setPieces(spec())
+  const prop = new T.Object3D()
+  const support = root.children[1]!
+  scene.add(root, prop)
+  const offset = [0.5, 1, 0] as [number, number, number]
+  const fromSource = (seconds: number) => clock(seconds * 24)
+  const owner = {
+    root,
+    at: () => ({
+      position: [0, 0, 0] as [number, number, number],
+      quaternion: [0, 0, 0, 1] as [number, number, number, number],
+      worldVelocity: [0, 0, 0] as [number, number, number],
+      worldAngularVelocity: [0, 0, 0] as [number, number, number]
+    })
+  }
+  let reads = 0
+  const boundary = 10 / 24
+  const playback = preparePropPlayback(T, {
+    objectId: 'prop',
+    object: prop,
+    worldRoot: scene,
+    from: 0,
+    release: boundary,
+    to: 1,
+    acceleration: [0, -8, 0],
+    attachedAt(seconds, side) {
+      reads++
+      const base = setPieceWorldSupportFrame(support, fromSource(seconds), side, owner)
+      return attachedRigidFrame(T, base, {
+        position: offset,
+        quaternion: [0, 0, 0, 1],
+        velocity: [0, 0, 0],
+        angularVelocity: [0, 0, 0]
+      })
+    }
+  })
+  const step = (seconds: number) => {
+    setFrame(fromSource(seconds))
+    playback.drawAt(seconds)
+  }
+  step(0.2)
+  assert.ok(prop.position.distanceTo(support.localToWorld(new T.Vector3(...offset))) < 1e-12)
+  step(boundary)
+  const start = prop.position.clone()
+  const spinStart = prop.quaternion.clone()
+  const finiteLeft = support.localToWorld(new T.Vector3(...offset)).clone()
+  setFrame(clock(10 - 1e-5))
+  finiteLeft.sub(support.localToWorld(new T.Vector3(...offset))).multiplyScalar(24 / 1e-5)
+  const countBeforeFlight = reads
+  step(boundary + 0.25)
+  const expected = start.addScaledVector(finiteLeft, 0.25).add(new T.Vector3(0, -0.25, 0))
+  assert.ok(expected.distanceTo(prop.position) < 1e-5)
+  assert.ok(prop.quaternion.angleTo(spinStart) > 0)
+  const late = prop.position.clone()
+  step(0.1)
+  step(boundary + 0.25)
+  assert.deepEqual(prop.position.toArray(), late.toArray())
+  assert.equal(reads, countBeforeFlight + 1)
+  assert.throws(() => playback.drawAt(1), /E_PROP_WINDOW/)
+  const other = new T.Group()
+  other.add(prop)
+  assert.throws(() => playback.drawAt(0.5), /E_PROP_OWNER/)
+  assert.deepEqual(prop.position.toArray(), late.toArray())
 })
