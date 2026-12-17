@@ -1,3 +1,4 @@
+import { proximalHingeCos } from '@framegantry/det'
 import { segmentFrame } from './frame.ts'
 import { fail } from '../errors.ts'
 import { clamp, deg, type Pt } from '../types.ts'
@@ -102,19 +103,9 @@ export function linkageIk(input: {
   const baseAngle = Math.atan2(dy, dx)
   // 内边界是精确折返。把防除零偏移加在所有最短距离上会使折返关节离轴。
   // 等长且首尾重合时沿用垂直折叠的约定。
-  let cosA: number
-  if (d === min) cosA = Math.sign(l1 - l2)
-  else if (d === max) cosA = 1
-  else {
-    // (l1² - l2² + d²) / (2 l1 d), factored and scaled before multiplication.
-    // abs(l1 - l2) / d <= 1 in the interior; preserve the difference in caller units.
-    const scale = Math.max(l1, l2, d)
-    const a = l1 / scale
-    const b = l2 / scale
-    const cosine = (((l1 - l2) / d) * (a + b) + d / scale) / (2 * a)
-    if (!Number.isFinite(cosine)) fail('E_AUTHORING_IK_INPUT', '/lengths', 'triangle angle is not representable')
-    cosA = clamp(cosine, -1, 1)
-  }
+  const cosine = proximalHingeCos(l1, l2, d)
+  if (!Number.isFinite(cosine)) fail('E_AUTHORING_IK_INPUT', '/lengths', 'triangle angle is not representable')
+  const cosA = clamp(cosine, -1, 1)
   const alpha = Math.acos(cosA)
   const side = (() => {
     if (!input.poleHint || raw === 0) return 1

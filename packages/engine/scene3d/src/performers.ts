@@ -5,6 +5,7 @@ import { compareDomainContacts, waterContactProvenance, waterTrack, type WakeSam
 import { firstSurfaceEntry } from './motion/surface-contact.ts'
 import { prepareReleasedFlight } from './motion/released-flight.ts'
 import { solveLocalPose, type SolvedEndpoint, type SolvedJoint } from './character/pose.ts'
+import { hingePose } from './character/hinge-pose.ts'
 import type { DomainContact } from '@framegantry/schema'
 
 type Appearance = {
@@ -235,9 +236,12 @@ export function groundCast(T: any, actors: GroundActor[]) {
         const swingFoot = p > 0.5
         const forward = walking ? (swingFoot ? half * swing : half * (1 - 4 * p)) : seated ? 0 : side * lean
         const down = depth - (walking && swingFoot ? 0.105 * Math.sin((p - 0.5) * tau) : 0)
-        const bend = Math.acos(clamp(Math.hypot(forward, down) / 0.82))
-        thigh.rotation.x = seated ? -Math.PI / 2 : -Math.atan2(forward, down) - bend
-        knee.rotation.x = seated ? Math.PI / 2 : bend * 2
+        // The displayed bones are intentionally not the same length.
+        // This decorative gait can show the nearest reachable pose; it does
+        // not claim an authored support lock without a physical binding.
+        const planted = seated ? undefined : hingePose(-knee.position.y, -foot.position.y, forward, down)
+        thigh.rotation.x = planted?.first ?? -Math.PI / 2
+        knee.rotation.x = planted?.second ?? Math.PI / 2
         foot.rotation.x = -thigh.rotation.x - knee.rotation.x
         arm.rotation.x = seated ? -0.48 : walking ? 0.43 * swing : 0.04 * sway + 0.12
         arm.rotation.z = side * (0.095 + 0.055 * Math.sin(actor.phase))

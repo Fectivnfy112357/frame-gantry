@@ -357,3 +357,26 @@ test('水平面相对速度保留可表示的超宽力臂与次正规旋转贡�
   const tiny = make(0, 2 * Number.MIN_VALUE, Number.MIN_VALUE, 0, 0.5)
   assert.deepEqual(tiny.entries[0]?.relativeVelocity.slice(0, 2), [0, -1])
 })
+
+test('不等长杆件的局部约束保留真实长度与残差，不能用等长腿近似', async () => {
+  const { hingePose } = await import('../../packages/engine/scene3d/src/character/hinge-pose.ts')
+  const end = (first: number, second: number, solve: ReturnType<typeof hingePose>) => {
+    const a = solve.first,
+      b = a + solve.second
+    return [-first * Math.sin(a) - second * Math.sin(b), first * Math.cos(a) + second * Math.cos(b)]
+  }
+  for (const [a, b, x, y] of [
+    [1.2, 2.5, 0.3, 1.6],
+    [2.5, 1.2, -1.1, 2.2],
+    [0.411, 0.409, 0.04, 0.8]
+  ] as const) {
+    const solve = hingePose(a, b, x, y)
+    const [forward, down] = end(a, b, solve)
+    assert.ok(Math.hypot(forward! - x, down! - y) < 1e-14)
+    assert.equal(solve.residual, 0)
+  }
+  const short = hingePose(0.8, 0.4, 0, 0)
+  assert.ok(Math.abs(short.residual - 0.4) < 1e-15)
+  assert.ok(Math.abs(end(0.8, 0.4, short)[1]! - 0.4) < 1e-15)
+  assert.ok(Math.abs(hingePose(1, 2, 0, 4).residual - 1) < 1e-15)
+})
