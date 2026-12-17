@@ -1,3 +1,4 @@
+import { prepareContourSpans } from '@framegantry/det'
 import { fail } from '../errors.ts'
 
 type Point = readonly [number, number]
@@ -85,13 +86,30 @@ export function outlineCoverage(input: {
     fail('E_DOMAIN_2D_COVERAGE', '/layers/' + layer, 'coverage cannot fit the declared byte budget')
   const samples = new Uint8Array(width * height)
   const step = 1 / scale
-  for (let row = 0; row < height; row++)
-    for (let col = 0; col < width; col++) {
-      const dx = (col + 0.5) * step
-      const dy = (row + 0.5) * step
-      if (dx < spanX && dy < spanY && outlineContains(contours, rule, [x + dx, y + dy]))
-        samples[row * width + col] = 255
+  const spans = prepareContourSpans(contours, rule, (a, b, yy) => a[0] + ((b[0] - a[0]) * (yy - a[1])) / (b[1] - a[1]))
+  // Use the original represented grid centers, not a separately rounded
+  // inverse transform of the boundary into sample indices.
+  function firstSample(bound: number) {
+    let lo = 0,
+      hi = width
+    while (lo < hi) {
+      const m = lo + Math.floor((hi - lo) / 2)
+      const offset = (m + 0.5) * step
+      if (offset < spanX && x + offset < bound) lo = m + 1
+      else hi = m
     }
+    return lo
+  }
+  for (let row = 0; row < height; row++) {
+    const dy = (row + 0.5) * step
+    if (dy >= spanY) continue
+    if (
+      !spans(y + dy, (from, to) => {
+        samples.fill(255, row * width + firstSample(from), row * width + firstSample(to))
+      })
+    )
+      fail('E_DOMAIN_2D_COVERAGE', '/layers/' + layer, 'outline sample crossing is not representable')
+  }
   return {
     width,
     height,

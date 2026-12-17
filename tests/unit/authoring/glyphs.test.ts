@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { readGlyphOutlines, shapeGlyphRun } from '../../../packages/engine/authoring/src/typography/glyphs.ts'
+import { outlineCoverage } from '../../../packages/engine/authoring/src/geometry/coverage.ts'
+import { compositeMaterials } from '../../../packages/engine/raster/src/material.ts'
 
 const data = readFileSync(
   new URL('../../../components/themes/font-present/assets/inter-present.woff2', import.meta.url)
@@ -122,4 +124,41 @@ test('placed glyph geometry is detached and a changed placement or font bytes ca
   }
   fixture.data.fill(0)
   assert.throws(() => readGlyphOutlines(fixture, run, 0.1), /E_AUTHORING_SHAPING_FAILED/)
+})
+
+test('the real font counter agrees with a material part opening on the same sample centers', () => {
+  const data = readFileSync(new URL('../../fixtures/fonts/typography-regular.ttf', import.meta.url))
+  const face = { id: 'outline', data, digest: createHash('sha256').update(data).digest('hex') }
+  const run = shapeGlyphRun({ font: face, text: 'O', fontSize: 24 })
+  const [glyph] = readGlyphOutlines(face, run, 0.1)
+  const outer = glyph!.contours.find((ring) => ring.orientation === 1)!.points
+  const hole = glyph!.contours.find((ring) => ring.orientation === -1)!.points
+  const left = Math.min(...outer.map(([x]) => x))
+  const top = Math.min(...outer.map(([, y]) => y))
+  const place = (ring: typeof outer) => ring.map(([x, y]) => [x - left + 1, y - top + 1] as const)
+  const contour = place(outer)
+  const opening = place(hole)
+  const width = Math.ceil(Math.max(...contour.map(([x]) => x))) + 1
+  const height = Math.ceil(Math.max(...contour.map(([, y]) => y))) + 1
+  const text = outlineCoverage({
+    contours: [contour, opening],
+    rule: 'nonzero',
+    bounds: { x: 0, y: 0, width, height },
+    scale: 1,
+    budgetBytes: width * height,
+    layer: 'glyph',
+    outlineError: 0.1
+  })
+  const part = compositeMaterials({
+    width,
+    height,
+    subsamples: 1,
+    layers: [{ contour, openings: [opening], colors: ['#ffffff'] }]
+  })
+  const alpha = part.data.filter((_, i) => i % 4 === 3)
+  assert.deepEqual(Array.from(alpha), Array.from(text.samples))
+  const centerX = Math.floor(opening.reduce((sum, [x]) => sum + x, 0) / opening.length)
+  const centerY = Math.floor(opening.reduce((sum, [, y]) => sum + y, 0) / opening.length)
+  assert.equal(text.samples[centerY * width + centerX], 0)
+  assert.ok(text.samples.includes(255))
 })

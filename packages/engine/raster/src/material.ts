@@ -1,3 +1,4 @@
+import { prepareContourSpans } from '@framegantry/det'
 import { depthFragments, DEPTH_CONTACT_RADIUS } from './depth-fragments.ts'
 import { prepareRelief, type Relief } from './relief.ts'
 import { prepareCoats, type Coat } from './coats.ts'
@@ -77,24 +78,17 @@ function clamp(value: number, max: number): number {
 // 逐样本合成需要半开区间和精确的采样中心，整数填多边形会把边界向左偏一列。
 function sampleMask(polygon: Polygon, stride: number, rows: number, scale: number, x0: number, y0: number): Uint8Array {
   const coverage = new Uint8Array(stride * rows)
-  const intersections: number[] = []
+  const spans = prepareContourSpans([polygon], 'evenodd')
   for (let row = 0; row < rows; row++) {
     const y = y0 + (row + 0.5) / scale
-    intersections.length = 0
-    let previous = polygon[polygon.length - 1]!
-    for (const current of polygon) {
-      if (previous[1] > y !== current[1] > y) {
-        const t = (y - previous[1]) / (current[1] - previous[1])
-        intersections.push(previous[0] + (current[0] - previous[0]) * t)
-      }
-      previous = current
-    }
-    intersections.sort((a, b) => a - b)
-    for (let i = 0; i + 1 < intersections.length; i += 2) {
-      const start = clamp(Math.ceil(intersections[i]! * scale - 0.5) - x0 * scale, stride)
-      const end = clamp(Math.ceil(intersections[i + 1]! * scale - 0.5) - x0 * scale, stride)
-      coverage.fill(1, row * stride + start, row * stride + end)
-    }
+    if (
+      !spans(y, (from, to) => {
+        const start = clamp(Math.ceil(from * scale - 0.5) - x0 * scale, stride)
+        const end = clamp(Math.ceil(to * scale - 0.5) - x0 * scale, stride)
+        coverage.fill(1, row * stride + start, row * stride + end)
+      })
+    )
+      throw new RasterError('E_RASTER_POLY', 'material sample crossing is not representable')
   }
   return coverage
 }
