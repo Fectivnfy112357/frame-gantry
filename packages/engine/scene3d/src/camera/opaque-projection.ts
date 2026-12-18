@@ -13,6 +13,9 @@ export function projectOpaqueAnchor(
   paint?: { target: object | undefined; size: () => number; contains: (mesh: object) => boolean }
 ): ReturnType<typeof projectScreenPoint> {
   const projection = projectScreenPoint(THREE, camera, point, viewport, identity)
+  // A witnessed draw is evidence for the explicitly enrolled, still-named
+  // subject, not for a stale name left by a renamed or replaced object.
+  if (paint && (paint.target as { name?: string } | undefined)?.name !== identity.objectId) return projection
   if (
     !projection.point ||
     projection.clip !== 'inside' ||

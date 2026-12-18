@@ -29,7 +29,7 @@ function fixture(camera = new THREE.PerspectiveCamera(48, 1, 0.5, 20)) {
       },
       index
     ).visibility
-  return { camera, panel, sample }
+  return { camera, panel, sample, scene }
 }
 
 test('限定遮挡沿当前机位的射线读取绘制几何和单双面语义', () => {
@@ -239,4 +239,43 @@ test('不同渲染器的上传不能为本画布签发遮挡证明', () => {
   position.onUploadCallback()
   ownerActive = false
   assert.deepEqual(sample(index), { kind: 'visible' })
+})
+
+test('named painted targets do not change ownership when crossing, hiding or changing name', () => {
+  const { camera, panel: target, scene } = fixture()
+  const blocker = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial())
+  blocker.name = 'blocker'
+  blocker.frustumCulled = false
+  blocker.position.set(4, 0, 2)
+  scene.add(blocker)
+  const index = createOpaqueGeometryIndex(THREE, () => true)
+  for (const mesh of [target, blocker]) {
+    index.observe(mesh)
+    mesh.geometry.attributes.position!.onUploadCallback()
+    mesh.geometry.index!.onUploadCallback()
+  }
+  const identity = { objectId: target.name, resultName: 'screen', viewId: 'shot', seconds: 1 }
+  const pose = camera.matrixWorld.toArray()
+  const project = (painted: object[]) =>
+    projectOpaqueAnchor(THREE, camera, scene, [0, 0, 1], { width: 480, height: 480 }, identity, index, {
+      target,
+      size: () => painted.length,
+      contains: (mesh) => painted.includes(mesh)
+    }).visibility
+  const both = [target, blocker]
+  assert.deepEqual(project(both), { kind: 'visible' })
+  blocker.position.x = 0
+  assert.deepEqual(project(both), { kind: 'occluded', by: ['blocker'], evidence: 'ray' })
+  blocker.position.z = 1
+  const unknown = { kind: 'unknown', reason: 'no-occluder-set' }
+  assert.deepEqual(project(both), unknown, 'coplanar overlap cannot establish paint ownership')
+  target.visible = false
+  assert.deepEqual(project([blocker]), unknown)
+  target.visible = true
+  blocker.position.x = 4
+  target.name = 'replacement-name'
+  assert.deepEqual(project(both), unknown, 'a prior enrolled name may not certify a different subject')
+  target.name = identity.objectId
+  assert.deepEqual(project(both), { kind: 'visible' })
+  assert.deepEqual(camera.matrixWorld.toArray(), pose)
 })

@@ -117,7 +117,7 @@ export function install(
     const opaqueIndex = createOpaqueGeometryIndex(THREE, ownsOpaqueUpload)
     // An ID can only claim its enrolled mesh during this mount. Reused
     // names cannot revive proof for another object generation.
-    const opaqueObjects = new Map<string, WeakRef<object> | null>()
+    const opaqueObjects = new Map<string, WeakRef<{ name: string }> | null>()
     const { motion: componentMotion, geom } = bindComponentDomains(THREE)
     const { motion: scheduledMotion, ...otherDomains } = domains
     const kit = {
@@ -160,23 +160,17 @@ export function install(
         viewport: Parameters<typeof projectOpaqueAnchor>[4],
         identity: Parameters<typeof projectOpaqueAnchor>[5]
       ) => {
-        const result = projectOpaqueAnchor(THREE, readView?.(), readScene?.(), point, viewport, identity, opaqueIndex)
+        const view = readView?.()
+        const scene = readScene?.()
+        const result = projectOpaqueAnchor(THREE, view, scene, point, viewport, identity, opaqueIndex)
         if (certifyProjection && readPaint && paintSize) {
-          const mesh = opaqueObjects.get(identity.objectId)?.deref()
-          const verified = projectOpaqueAnchor(
-            THREE,
-            readView?.(),
-            readScene?.(),
-            point,
-            viewport,
-            identity,
-            opaqueIndex,
-            {
-              target: mesh,
-              size: paintSize,
-              contains: readPaint
-            }
-          )
+          const enrolled = opaqueObjects.get(identity.objectId)?.deref()
+          const mesh = enrolled?.name === identity.objectId ? enrolled : undefined
+          const verified = projectOpaqueAnchor(THREE, view, scene, point, viewport, identity, opaqueIndex, {
+            target: mesh,
+            size: paintSize,
+            contains: readPaint
+          })
           certifyProjection(result, verified.visibility, mesh)
         }
         return result
