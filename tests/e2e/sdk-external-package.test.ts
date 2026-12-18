@@ -421,6 +421,7 @@ describe('Installed package acceptance', () => {
   for (const [name, fixture] of [
     ['planar figure stance and foreground grip', 'illustration-grip-sdk.mjs'],
     ['finite chart geometry in wide and narrow panels', 'chart-series-sdk.mjs'],
+    ['HUD labels follow only the committed visible projection', 'view-label-sdk.mjs'],
     ['collective formation and finite-life particles', 'collective-formation-sdk.mjs'],
     ['environment at the same source second', 'environment-clock-sdk.mjs'],
     ['wet surface ownership survives cuts without cross-scene leakage', 'rain-ownership-sdk.mjs'],
