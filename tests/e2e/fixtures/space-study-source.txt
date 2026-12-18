@@ -1,0 +1,99 @@
+const profiles = {
+  steelframe: [[-5,4],[-3,4],[3,4],[5,4]],
+  truss: [[-5,2.5],[-3,4.8],[3,4.8],[5,2.5]]
+}
+export default {
+  mount(el, ctx) {
+    const { three: T, scene3d, scene } = ctx, { geom } = scene3d
+    const build = scene3d.structure()
+    const leaf = scene3d.surface({kind:'cloth',color:'color.success',seed:ctx.instanceSeed})
+    const zinc = scene3d.surface({kind:'metal',color:'color.warning'})
+    const charcoal = scene3d.surface({kind:'stone',color:'color.muted'})
+    const led = new T.MeshBasicMaterial({color:'#ffad32'})
+    const variant = ctx.slots.case
+    const source = geom.structureGrid({id:'bay', start:-7, depth:14, bays:5, supports:[-5,-3,3,5], profile:profiles[variant],
+      base:0, crossBrace:variant === 'truss', levels:variant === 'steelframe'?[2.4]:[]})
+    const root = new T.Group()
+    root.rotation.y = Math.PI / 2
+    root.scale.x = -1
+    root.position.y = variant === 'truss' ? 1.7 : 0
+    scene.add(root)
+    const deck = new T.Mesh(new T.BoxGeometry(10,0.35,14),charcoal)
+    deck.position.y = variant === 'truss' ? -0.15 : -0.25
+    root.add(deck)
+    const sections = {section:[.15,.21], post:[.19,.26], span:[.19,.19], level:[.08,.11], brace:[.13,.14]}
+    for (const {kind,from,to} of source.members) build.beam(from,to,sections[kind],zinc)
+    for (let e of [-1,1]) {
+      build.rail([[e*4.45,0,-7],[e*4.45,0,7]],0.75,1.3,0.085,zinc)
+      build.box([e*4.25,0.08,0],[1.15,0.18,14],charcoal)
+    }
+    if (variant === 'steelframe') {
+      for (let p of [-3,0,3]) build.box([0,3.94,p],[5.95,0.08,2.95],charcoal)
+      build.stairs([3.5,0,7],[3.5,-0.56,8.8],1.25,4,zinc)
+    }
+    root.add(build.build())
+    root.updateWorldMatrix(true,true)
+    const slot = source.frames[1], edge = slot.anchors[0]
+    const point = geom.attachAt(edge, () => root.matrixWorld.elements, 0)
+    const endpoint = new T.Vector3(...slot.chords[0].from).applyMatrix4(root.matrixWorld)
+    if (endpoint.distanceTo(new T.Vector3(...point.position)) > 1e-6) throw Error('study anchor separation')
+    const ground = new T.Mesh(new T.PlaneGeometry(34,34,8,8).rotateX(-Math.PI/2),charcoal)
+    ground.position.y = variant === 'truss' ? -0.65 : -0.55
+    scene.add(ground)
+    if (variant === 'truss') {
+      const water = new T.Mesh(new T.PlaneGeometry(5.5,33).rotateX(-Math.PI/2),new T.MeshStandardMaterial({color:'#33567e',roughness:.46,metalness:.12}))
+      water.position.y = -.62
+      scene.add(water)
+      const tracks = scene3d.structure()
+      for (const z of [-.72,.72]) tracks.beam([-7,1.89,z],[7,1.89,z],[.075,.08],zinc)
+      for (let index=0;index<23;index++) tracks.box([-6.9+index*.625,1.81,0],[.16,.13,1.82],charcoal)
+      scene.add(tracks.build())
+      const abutments = scene3d.structure()
+      for (const x of [-7,7]) abutments.box([x,.57,0],[.72,2.3,9.75],charcoal)
+      scene.add(abutments.build())
+    }
+    ground.updateWorldMatrix(true, false)
+    deck.updateWorldMatrix(true, false)
+    const query = geom.query([{mesh:ground,surfaceId:'ground'},{mesh:deck,surfaceId:'deck'}])
+    const ray = { origin: [0.25,9,0.4], direction: [0,-1,0], maxDistance: 12 }
+    const hits = query.ray(ray)
+    if (hits[0]?.surfaceId!=='deck' || !hits.some(hit=>hit.surfaceId==='ground')) throw Error('study surface ordering')
+    const lower = query.support(ray, { surfaceId: 'ground' })
+    const upper = query.support(ray, { surfaceId: 'deck', faceId: hits[0].faceId })
+    if (!lower || !upper || upper.worldPoint[1] <= lower.worldPoint[1]) throw Error('study selected support')
+    let refused = false
+    try { query.support(ray) } catch (err) { refused = String(err).includes('E_SURFACE_AMBIGUOUS') }
+    if (!refused) throw Error('study guessed multi-layer support')
+    const marker = new T.Mesh(new T.SphereGeometry(.19,16,10),led)
+    marker.position.set(...hits[0].worldPoint)
+    marker.position.y += 0.18
+    scene.add(marker)
+    const bounds = geom.worldBounds('bay',root,0)
+    if (bounds.max[0]-bounds.min[0]<13 || bounds.max[2]-bounds.min[2]<9) throw Error('study parent extent')
+    const scatter = geom.scatterOn({cells:{x:[-6,6],z:[-6,6]},surface:{support:(q)=>query.support(q, {surfaceId:'ground'})},rayTop:6,rayBottom:-2,spacing:1.35,density:0.10,seed:ctx.instanceSeed,exclude:[{id:'walk',min:[-8,-2,-5.4],max:[8,4,5.4]},...(variant==='truss'?[{id:'stream',min:[-3,-2,-17],max:[3,4,17]}]:[])]})
+    if (!scatter.instances.length || !scatter.rejected.some(x=>x.by==='walk')) throw Error('study exclusion')
+    const {object:reeds,ids} = geom.array({geometry:new T.ConeGeometry(.24,.9,5).translate(0,.45,0),material:leaf},scatter.instances)
+    if (ids.some((id, i) => id !== scatter.instances[i].id)) throw Error('study lost instance identity')
+    scene.add(reeds)
+    const mount = new T.Group()
+    mount.position.set(0,variant==='truss'?2.2:.65,1.1)
+    scene.add(mount)
+    const slide = geom.slideAssembly({track:{pivot:[0,0,0],axis:[1,0,0]},part:{pivot:[0,0,0],axis:[0,0,1]},limit:[-3.1,3.1]})
+    const pallet = new T.Mesh(new T.BoxGeometry(.5,.65,1.3),led)
+    pallet.matrixAutoUpdate = false
+    mount.add(pallet)
+    const take = scene3d.direct(ctx, {
+      camera:{type:'path',points:[[15,14,20],[20,9.5,15]],lookAt:[0,1.3,0],ease:'linear'},
+      sky:{kind:'gradient',zenith:'color.surface',horizon:'color.text',sun:{elevation:38,azimuth:312}},
+      fill:true
+    })
+    el.study = clock => {
+      take.setFrame(clock)
+      const sample = slide.at(10*clock.localFrame/(clock.validFrames-1)-5)
+      pallet.matrix.copy(sample.local)
+      pallet.matrixWorldNeedsUpdate = true
+      window.__spaceStudy = { case: variant, frame: clock.localFrame, marker: marker.position.toArray(), supports: [lower.surfaceId, upper.surfaceId], distance: sample.distance, ridges: scatter.instances.length, sectionCount: source.members.length }
+    }
+  },
+  drawAt({el,clock}) { el.study(clock) }
+}

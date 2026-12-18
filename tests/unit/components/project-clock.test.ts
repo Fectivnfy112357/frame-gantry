@@ -1,3 +1,4 @@
+import { bindComponentDomains } from '../../../packages/engine/scene3d/src/domains.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
@@ -33,7 +34,7 @@ for (const name of components) {
       }
       await component.mount(el, {
         three: T,
-        scene3d: { environment: environmentOperations, character: bindCharacter(T) },
+        scene3d: { ...bindComponentDomains(T), environment: environmentOperations, character: bindCharacter(T) },
         scene,
         camera,
         clock,

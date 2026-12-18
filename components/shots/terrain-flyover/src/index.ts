@@ -10,7 +10,9 @@ export default {
     const scene = opts && opts.scene
     const camera = opts && opts.camera
     const material = opts && opts.material
-    if (!three || !scene || !camera || !material) throw new Error('shot.terrain-flyover requires the three channel')
+    const spatial = opts && opts.scene3d
+    if (!three || !scene || !camera || !material || !spatial)
+      throw new Error('shot.terrain-flyover requires the three channel')
     opts.light('key')
     opts.light('fill')
     opts.light('ambient')
@@ -36,9 +38,25 @@ export default {
       }
     }
 
-    camera.position.set(0, 1.35, 6.2)
+    // A conservative clearance envelope stays valid as cells translate along Z.
+    // Sample the actual cell tops at mount, not the procedural height formula.
+    const envelope = Math.max(
+      ...cells.map(({ mesh }, i) => {
+        mesh.updateWorldMatrix(true, false)
+        const x = mesh.matrixWorld.elements[12]
+        const y = mesh.matrixWorld.elements[13]
+        const z = mesh.matrixWorld.elements[14]
+        const [hit] = spatial.geom
+          .query([{ mesh, surfaceId: 'cell-' + i }])
+          .ray({ origin: [x, y + 10, z], direction: [0, -1, 0], maxDistance: 20 })
+        if (!hit) throw new Error('E_FLYOVER_CLEARANCE: cell ' + i)
+        return hit.worldPoint[1]
+      })
+    )
+    const clearance = Math.max(1.35, envelope + 0.35)
+    camera.position.set(0, clearance, 6.2)
     camera.lookAt(0, 0.2, -2)
-    el.__flyover = { cells, camera }
+    el.__flyover = { cells, camera, clearance }
   },
 
   drawAt(ctx) {
@@ -52,7 +70,7 @@ export default {
       c.mesh.position.z = z
     }
     const bob = Math.sin(((seconds % 2) / 2) * Math.PI * 2) * 0.12
-    st.camera.position.y = 1.35 + bob
+    st.camera.position.y = st.clearance + bob
     st.camera.position.x = Math.sin(((seconds % 4) / 4) * Math.PI * 2) * 0.6
     st.camera.lookAt(0, 0.2, -2)
   }

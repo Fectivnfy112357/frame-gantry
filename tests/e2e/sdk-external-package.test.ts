@@ -413,6 +413,21 @@ describe('Installed package acceptance', () => {
     }
   )
 
+  test('Installed domains: geometry and bounded space assembly', { timeout: 120_000 }, async () => {
+    const source = 'space-study-source.txt'
+    await writeFile(join(projectRoot, source), await readFile(join(repoRoot, 'tests/e2e/fixtures', source)))
+    await verifyInstalledScene(projectRoot, 'space-study-sdk.mjs', 105_000)
+  })
+  for (const [name, fixture] of [
+    ['planar figure stance and foreground grip', 'illustration-grip-sdk.mjs'],
+    ['collective formation and finite-life particles', 'collective-formation-sdk.mjs'],
+    ['environment at the same source second', 'environment-clock-sdk.mjs']
+  ]) {
+    test('Installed domains: ' + name, { timeout: 120_000 }, async () => {
+      await verifyInstalledScene(projectRoot, fixture!, 105_000)
+    })
+  }
+
   // Each case keeps its existing child-process watchdog. A group of
   // unrelated browser sessions no longer shares a single startup/decode timer.
   for (const mode of ['clock', 'reopen']) {
