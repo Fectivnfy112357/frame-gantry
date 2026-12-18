@@ -29,7 +29,7 @@ test('造型源码允许恰好 1000 行，超过一行即拒绝', () => {
   }
 })
 
-test(`UT-AUTHORING-000 包形态：5 个导出、5 个子目录、32 成员、单文件 ≤${sourceLineLimit} 行、跨族依赖 <3`, () => {
+test(`UT-AUTHORING-000 包形态：5 个导出、6 个实现子目录、32 成员、单文件 ≤${sourceLineLimit} 行、跨族依赖 <3`, () => {
   const runtimeExports = Object.keys(pkg).sort()
   assert.deepEqual(
     runtimeExports,
@@ -48,7 +48,7 @@ test(`UT-AUTHORING-000 包形态：5 个导出、5 个子目录、32 成员、�
     .filter((d) => d.isDirectory())
     .map((d) => d.name)
     .sort()
-  assert.deepEqual(dirs, ['geometry', 'linkage', 'motion', 'shading', 'typography'], '5 个子目录')
+  assert.deepEqual(dirs, ['figure', 'geometry', 'linkage', 'motion', 'shading', 'typography'], '6 个声明的实现子目录')
 
   const files: string[] = []
   const walk = (dir: string): void => {
