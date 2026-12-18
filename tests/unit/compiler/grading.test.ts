@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import {
   GradeError,
+  type GradeScope,
   isIdentityLut,
   lutToCube,
   parseLut,
@@ -101,6 +102,52 @@ test('UT 作用链：仅场景、全片须声明、每域最多一次、同层�
       ]),
     /E_GRADE_DUPLICATE/
   )
+})
+
+test('the same physical layer has one active LUT writer regardless of declaration order', () => {
+  const identity = load('identity-2')
+  const swap = load('swap-rg-2')
+  const desat = load('desat-half-8')
+  const scene = { kind: 'scene' } as const
+  const film = { kind: 'film', includesDisplayReference: true } as const
+  const layer = (id: 'three' | 'dom'): GradeScope => ({
+    kind: 'layers',
+    layers: [id],
+    includesDisplayReference: id === 'dom'
+  })
+  const inBothOrders = (lut: typeof swap, scope: typeof scene | typeof film) =>
+    Array.from([0, 1], (order) =>
+      resolveGradeChain([
+        { lut, scope, order },
+        { lut: identity, scope, order: 1 - order }
+      ])
+    )
+  for (const chain of inBothOrders(swap, scene)) assert.equal(chain.scene, swap)
+  for (const chain of inBothOrders(swap, film)) assert.equal(chain.film?.lut, swap)
+  for (const order of [0, 1]) {
+    for (const [scope, code] of [
+      [scene, 'E_GRADE_DUPLICATE'],
+      [layer('three'), 'E_GRADE_DOMAIN_TWICE'],
+      [film, 'E_GRADE_DOMAIN_TWICE']
+    ] as const)
+      assert.throws(
+        () =>
+          resolveGradeChain([
+            { lut: swap, scope: scene, order },
+            { lut: desat, scope, order: 1 - order }
+          ]),
+        (error) =>
+          error instanceof GradeError &&
+          error.code === code &&
+          ['three', swap.id, desat.id].every((detail) => error.message.includes(detail))
+      )
+    const disjoint = resolveGradeChain([
+      { lut: swap, scope: scene, order },
+      { lut: desat, scope: layer('dom'), order: 1 - order }
+    ])
+    assert.equal(disjoint.scene, swap)
+    assert.deepEqual(disjoint.layers, [{ lut: desat, layers: ['dom'] }])
+  }
 })
 
 test('UT .cube 导出与资产逐格一致', () => {

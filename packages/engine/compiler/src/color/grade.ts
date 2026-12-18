@@ -249,55 +249,40 @@ export function resolveGradeChain(decls: readonly GradeDecl[]): GradeChain {
   const sorted = [...decls].sort((a, b) => a.order - b.order)
   let scene: LutRecord | null = null
   let film: { lut: LutRecord; includesDisplayReference: true } | null = null
-  let sceneTouched = false
   const layers: Array<{ lut: LutRecord; layers: CaptureLayerId[] }> = []
-  const layerTouched = new Set<CaptureLayerId>()
+  const writes = new Map<CaptureLayerId, GradeDecl>()
   for (const d of sorted) {
-    const identity = isIdentityLut(d.lut)
-    if (d.scope.kind === 'scene') {
-      if (scene !== null)
-        throw new GradeError('E_GRADE_DUPLICATE', 'more than one scene-scope lut on layer ' + d.lut.id)
-      if (!identity) {
-        if (film !== null) throw new GradeError('E_GRADE_DOMAIN_TWICE', 'scene and film both touch the srgb domain')
-        // 场景层就是 three 表面的输出：已经按层组调过 three 时再按场景调一次 = 同域两次。
-        if (layerTouched.has('three'))
-          throw new GradeError('E_GRADE_DOMAIN_TWICE', 'three layer is already graded by a layer-scope lut')
-        scene = d.lut
-        sceneTouched = true
-      }
-    } else if (d.scope.kind === 'film') {
-      if (d.scope.includesDisplayReference !== true)
+    if (d.scope.kind === 'film' && d.scope.includesDisplayReference !== true)
+      throw new GradeError(
+        'E_GRADE_FILM_UNDECLARED',
+        'film-scope lut ' + d.lut.id + ' must declare includesDisplayReference: true (it will grade UI/video too)'
+      )
+    // Identity LUTs declare intent but do not acquire a pixel write point,
+    // irrespective of whether they were declared before or after an active LUT.
+    if (isIdentityLut(d.lut)) continue
+    const targets =
+      d.scope.kind === 'scene' ? (['three'] as const) : d.scope.kind === 'film' ? CAPTURE_LAYER_ORDER : d.scope.layers
+    for (const layer of targets) {
+      const prior = writes.get(layer)
+      if (prior)
         throw new GradeError(
-          'E_GRADE_FILM_UNDECLARED',
-          'film-scope lut ' + d.lut.id + ' must declare includesDisplayReference: true (it will grade UI/video too)'
+          prior.scope.kind === d.scope.kind ? 'E_GRADE_DUPLICATE' : 'E_GRADE_DOMAIN_TWICE',
+          layer +
+            ' would be graded by ' +
+            prior.lut.id +
+            ' (' +
+            prior.scope.kind +
+            ') and ' +
+            d.lut.id +
+            ' (' +
+            d.scope.kind +
+            ')'
         )
-      if (film !== null) throw new GradeError('E_GRADE_DUPLICATE', 'more than one film-scope lut on layer ' + d.lut.id)
-      if (!identity) {
-        if (sceneTouched || layerTouched.size > 0)
-          throw new GradeError(
-            'E_GRADE_DOMAIN_TWICE',
-            'film scope covers every layer; a scene/layer-scope lut already touches the srgb domain'
-          )
-        film = { lut: d.lut, includesDisplayReference: true }
-      }
-    } else {
-      if (!identity) {
-        const chosen = [...d.scope.layers]
-        for (const id of chosen) {
-          if (film !== null)
-            throw new GradeError(
-              'E_GRADE_DOMAIN_TWICE',
-              'film scope already grades every layer; layer ' + id + ' would be touched twice'
-            )
-          if (id === 'three' && sceneTouched)
-            throw new GradeError('E_GRADE_DOMAIN_TWICE', 'scene scope already grades the three surface')
-          if (layerTouched.has(id))
-            throw new GradeError('E_GRADE_DUPLICATE', 'layer ' + id + ' is graded by more than one layer-scope lut')
-          layerTouched.add(id)
-        }
-        layers.push({ lut: d.lut, layers: chosen })
-      }
+      writes.set(layer, d)
     }
+    if (d.scope.kind === 'scene') scene = d.lut
+    else if (d.scope.kind === 'film') film = { lut: d.lut, includesDisplayReference: true }
+    else layers.push({ lut: d.lut, layers: [...d.scope.layers] })
   }
   return { scene, film, layers }
 }

@@ -9,6 +9,7 @@ import { bindDirectionalShadows } from '@framegantry/scene3d/internal/shadow-bin
 import { bindShader, type CustomShaderSpec } from './shader-bindings.ts'
 export type { ShaderUniformSource, CustomShaderSpec } from './shader-bindings.ts'
 import type { ThreeInstanceConfig } from './three.ts'
+import { createColorWrites, type ColorWritePoint } from '@framegantry/authoring/internal'
 import { COLOR_V1, SCENE_OUTPUT_GLSL, patchCustomToneMapping } from '../color/v1.ts'
 import { attachBoxEffects as attachBoxEffectsImpl, assertBoxEffectsCameraPoses } from './box-effects.ts'
 import type { BoxEffectSpec, CameraPose } from './box-effects.ts'
@@ -318,6 +319,7 @@ export interface ThreeAdapterApi {
    * 用调用计数会让「独立 seek 同一帧」与顺序渲染分叉（实测 seek frame120 与顺序帧不一致）。
    */
   render(frameIndex?: number, absolute?: number, fps?: number): void
+  colorWrite(): Readonly<ColorWritePoint & { applied: boolean }> | undefined
   renderCameraWitness(frameIndex: number, absolute: number, fps: number): void
   provesCameraPaint(mesh: object, absolute: number): boolean
   cameraPaintSize(absolute: number): number
@@ -544,6 +546,18 @@ export function installThreeRuntime(win: ThreeHostWindow): {
     const trackDof = cameraPoses?.some((pose) => pose.depthOfField !== undefined) === true
     if (trackDof && !cfg.post.enabled)
       throw new Error('E_DOMAIN_CAMERA_FOCUS_PASS: no depth composite at ' + cfg.instancePath)
+    const grade = cfg.grade
+    if (grade && (!cfg.post.enabled || !THREE.DataTexture))
+      throw new Error('E_GRADE_SCENE_PASS: no scene composite texture write at ' + cfg.instancePath)
+    const sceneGradePoint = {
+      id: cfg.instancePath + '/scene-lut',
+      scope: 'scene',
+      stage: 'composite-pass',
+      colorSpaceAfter: 'srgb'
+    } as const
+    const colorWrites = grade ? createColorWrites() : undefined
+    colorWrites?.register(sceneGradePoint)
+    let gradeReceipt: ReturnType<ThreeAdapterApi['colorWrite']>
     const canvas = win.document.createElement('canvas')
     canvas.width = cfg.width
     canvas.height = cfg.height
@@ -597,7 +611,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
           transfer: 'srgb',
           sceneMap: cfg.post.enabled ? 'composite' : materialToneMapping !== undefined ? 'material' : 'none',
           targetType: THREE.HalfFloatType === undefined ? 'unorm8' : 'half-float',
-          grade: cfg.grade ? 'scene:' + cfg.grade.dim : 'none'
+          grade: grade ? 'scene:' + grade.dim : 'none'
         })
     )
     renderer.shadowMap.enabled = cfg.shadows.enabled
@@ -683,17 +697,17 @@ export function installThreeRuntime(win: ThreeHostWindow): {
     }
     // 场景作用域调色：LUT 作为数据纹理（不做色彩空间转换），缺省 1×1 占位 + uLutOn=0
     let lutTexture: unknown = null
-    if (cfg.post.enabled && cfg.grade) {
-      const d = cfg.grade.dim
+    if (grade) {
+      const d = grade.dim
       const rgba = new Uint8Array(d * d * d * 4)
       for (let b = 0; b < d; b++)
         for (let g = 0; g < d; g++)
           for (let r = 0; r < d; r++) {
             const src = ((b * d + g) * d + r) * 3
             const dst = (g * d * d + b * d + r) * 4
-            rgba[dst] = cfg.grade.entries[src] as number
-            rgba[dst + 1] = cfg.grade.entries[src + 1] as number
-            rgba[dst + 2] = cfg.grade.entries[src + 2] as number
+            rgba[dst] = grade.entries[src] as number
+            rgba[dst + 1] = grade.entries[src + 1] as number
+            rgba[dst + 2] = grade.entries[src + 2] as number
             rgba[dst + 3] = 255
           }
       const tex = new THREE.DataTexture!(rgba, d * d, d, THREE.RGBAFormat)
@@ -731,8 +745,8 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       uDofScale: { value: themeDepth.cocScale },
       uDofLimit: { value: themeDepth.limit },
       uLut: { value: lutTexture },
-      uLutDim: { value: cfg.grade ? cfg.grade.dim : 2 },
-      uLutOn: { value: cfg.grade ? 1 : 0 }
+      uLutDim: { value: grade ? grade.dim : 2 },
+      uLutOn: { value: grade ? 1 : 0 }
     }
     const blurScene = bloom && pass(blurUniforms, BLUR_FRAG)
     const compositeScene = pass(compositeUniforms, (bloom ? '#define FG_BLOOM\n' : '') + COMPOSITE_FRAG)
@@ -1332,11 +1346,14 @@ export function installThreeRuntime(win: ThreeHostWindow): {
           })
         )
       },
+      colorWrite: () => gradeReceipt,
       render(f = 0, absolute = f, fps = Number.NaN) {
+        gradeReceipt = undefined
         exposureFrame = undefined
         cameraPaint = undefined
         ensureLive()
         finalView.read()
+        const colorSample = colorWrites?.beginSample()
         try {
           // A repeated or fractional seek still starts a fresh attachment proof.
           channels.beginFrame(renderAttempt++)
@@ -1379,7 +1396,9 @@ export function installThreeRuntime(win: ThreeHostWindow): {
               renderer.setRenderTarget(null)
             }
             // 合成到屏幕：屏幕永远是最后一次目标。
-            renderer.render(compositeScene, quadCamera)
+            const composite = () => renderer.render(compositeScene, quadCamera)
+            if (colorSample) colorSample.apply(sceneGradePoint.id, sceneGradePoint.stage, composite)
+            else composite()
           } else {
             renderer.setRenderTarget(null)
             drawView(finalView.read())
@@ -1387,6 +1406,8 @@ export function installThreeRuntime(win: ThreeHostWindow): {
           finalView.read()
           // WebGL may lose the context during a pass without throwing. Do not record that draw.
           ensureLive()
+          const receipt = colorSample?.report()[0]
+          if (receipt?.applied) gradeReceipt = Object.freeze(receipt)
           sdk.renderCounts![cfg.instancePath] = (sdk.renderCounts![cfg.instancePath] ?? 0) + 1
         } finally {
           emission?.endFrame()
@@ -1667,6 +1688,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       dispose() {
         if (disposed) return
         disposed = true
+        gradeReceipt = undefined
         bindings.clear()
         updates.clear()
         viewUpdates.clear()

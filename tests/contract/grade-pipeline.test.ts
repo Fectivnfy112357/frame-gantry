@@ -7,7 +7,12 @@ import { build } from 'esbuild'
 import { PNG } from 'pngjs'
 import puppeteer from 'puppeteer-core'
 import { findCaptureBrowser } from '../../packages/engine/runtime/src/render-env.ts'
-import { lutToCube, parseLut, sampleLutTrilinear } from '../../packages/engine/compiler/src/color/grade.ts'
+import {
+  lutToCube,
+  parseLut,
+  resolveGradeChain,
+  sampleLutTrilinear
+} from '../../packages/engine/compiler/src/color/grade.ts'
 import { gradeFrameSequence } from '../../packages/engine/postprocess/src/grade.ts'
 import { COLOR_VECTORS } from '../fixtures/color-pipeline/vectors.ts'
 
@@ -50,16 +55,22 @@ const PAGE = [
   "    const host = document.createElement('div')",
   '    document.body.append(host)',
   '    const grade = c.grade ? { dim: c.grade.dim, entries: new Uint8Array(c.grade.entries) } : null',
+  '    if (c.name === "display") {',
+  '      let rejected=false; try { const direct = cfg(grade); direct.post.enabled=false; runtime.create(host, direct) }',
+  '      catch(error) { rejected = String(error).includes("E_GRADE_SCENE_PASS"); }',
+  '      if (!rejected || host.childNodes.length) throw Error("missing composite must not claim or allocate a grade pass")',
+  '    }',
   '    const api = runtime.create(host, cfg(grade))',
+  '    if (api.colorWrite()) throw Error("no render has yet applied a grade")',
   '    const mat = new T.MeshBasicMaterial({ color: new T.Color().setRGB(0, 0, 0, T.LinearSRGBColorSpace) })',
   '    api.scene.add(new T.Mesh(new T.PlaneGeometry(40, 40), mat))',
   '    for (const v of c.vectors) {',
   '      mat.color.setRGB(v[0], v[1], v[2], T.LinearSRGBColorSpace)',
   '      api.render(0)',
-  '      out.push({ case: c.name, linear: v, px: readCenter(host) })',
+  '      out.push({ case: c.name, linear: v, px: readCenter(host), write: api.colorWrite() || null })',
   '    }',
-  '    api.dispose()',
-  '    host.remove()',
+  '    if (c.name === "display") host.style.cssText="position:absolute;left:80px;top:0"',
+  '    else { api.dispose(); host.remove() }',
   '  }',
   '  return out',
   '}',
@@ -72,6 +83,14 @@ test('CT 场景作用域调色只改场景层，全片 LUT 与三线性参考逐
   const swap = parseLut(readFileSync(join(LUTS, 'swap-rg-2.json'), 'utf8'), hashes['swap-rg-2']!.sha256)
   const red = COLOR_VECTORS.find((v) => v.name === 'red-y1')!
   const gray = COLOR_VECTORS.find((v) => v.name === 'gray-y1')!
+  const receipt = {
+    id: '/color/grade/scene-lut',
+    scope: 'scene',
+    stage: 'composite-pass',
+    colorSpaceAfter: 'srgb',
+    applied: true
+  }
+  type Sample = { case: string; linear: number[]; px: number[]; write: typeof receipt | null }
 
   // 1) 真 Chrome：场景层 LUT 生效，恒等 LUT 不改像素，显示参考层（DOM）不被改
   const { outputFiles } = await build({
@@ -93,8 +112,9 @@ test('CT 场景作用域调色只改场景层，全片 LUT 与三线性参考逐
     ]
   })
   const captured = await (async (): Promise<{
-    sceneRows: Array<{ case: string; linear: number[]; px: number[] }>
+    sceneRows: Sample[]
     domPixel: number[]
+    scenePixel: number[]
   }> => {
     try {
       const page = await browser.newPage()
@@ -106,41 +126,50 @@ test('CT 场景作用域调色只改场景层，全片 LUT 与三线性参考逐
       await page.waitForFunction(() => Boolean((window as { pipelineReady?: boolean }).pipelineReady), {
         timeout: 10000
       })
+      const scope = { kind: 'scene' } as const
+      const picture = (order: number) => {
+        const lut = resolveGradeChain([
+          { lut: swap, scope, order },
+          { lut: identity, scope, order: 1 - order }
+        ]).scene!
+        return { dim: lut.dim, entries: Array.from(lut.entries) }
+      }
       const cases = [
         { name: 'none', grade: null, vectors: [red.linear, gray.linear] },
         {
           name: 'identity',
-          grade: { dim: identity.dim, entries: Array.from(identity.entries) },
+          grade: resolveGradeChain([{ lut: identity, scope, order: 0 }]).scene,
           vectors: [red.linear, gray.linear]
         },
-        {
-          name: 'swap-rg',
-          grade: { dim: swap.dim, entries: Array.from(swap.entries) },
-          vectors: [red.linear, gray.linear]
-        }
+        { name: 'adjust-first', grade: picture(0), vectors: [red.linear, gray.linear] },
+        { name: 'display', grade: picture(1), vectors: [red.linear] }
       ]
       const sceneRows = (await page.evaluate(
         (cs) => (window as unknown as { measureGrade: (c: unknown) => Promise<unknown> }).measureGrade(cs),
         cases
-      )) as Array<{ case: string; linear: number[]; px: number[] }>
+      )) as Sample[]
       const shot = await page.screenshot({ type: 'png' })
       const png = PNG.sync.read(Buffer.from(shot))
-      const domPixel = Array.from(png.data.subarray((60 * png.width + 60) * 4, (60 * png.width + 60) * 4 + 4))
+      const pixel = (x: number, y: number) =>
+        Array.from(png.data.subarray((y * png.width + x) * 4, (y * png.width + x) * 4 + 4))
       if (OUT) {
         mkdirSync(OUT, { recursive: true })
         writeFileSync(join(OUT, 'ct-qc-10-dom.png'), Buffer.from(shot))
       }
-      return { sceneRows, domPixel }
+      return { sceneRows, domPixel: pixel(60, 60), scenePixel: pixel(112, 32) }
     } finally {
       await browser.close()
     }
   })()
-  const { sceneRows, domPixel } = captured
+  const { sceneRows, domPixel, scenePixel } = captured
 
   const at = (c: string) => sceneRows.filter((r) => r.case === c).map((r) => r.px)
   const [noLutRed, noLutGray] = at('none')
   const [idRed, idGray] = at('identity')
-  const [swapRed] = at('swap-rg')
+  const [swapRed] = at('adjust-first')
+  assert.deepEqual(at('display')[0], swapRed, 'identity ordering must not change the layer pixels')
+  assert.deepEqual(scenePixel, swapRed, 'actual graded scene and unchanged display reference coexist in the same frame')
+  for (const row of sceneRows) assert.deepEqual(row.write, ['none', 'identity'].includes(row.case) ? null : receipt)
   assert.deepEqual(idRed!.slice(0, 3), noLutRed!.slice(0, 3), 'identity lut leaves the scene frame untouched')
   assert.deepEqual(idGray!.slice(0, 3), noLutGray!.slice(0, 3), 'identity lut leaves gray untouched')
   assert.deepEqual(swapRed!.slice(0, 3), [0, 234, 0], 'scene-scope swap-rg turns encoded red into green')

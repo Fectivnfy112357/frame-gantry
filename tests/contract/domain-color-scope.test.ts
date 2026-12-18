@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createExposureWrites, validateStyleScope } from '../../packages/engine/authoring/src/shading/style.ts'
+import { createColorWrites, validateStyleScope } from '../../packages/engine/authoring/src/shading/style.ts'
 
-test('a scope has one exposure writer and separate receipts for each sample', () => {
-  const ledger = createExposureWrites()
+test('a scope has one color writer and separate receipts for each sample', () => {
+  const ledger = createColorWrites()
   const point = { id: 'linear-scene', scope: 'scene', stage: 'composite-pass', colorSpaceAfter: 'srgb' } as const
   ledger.register(point)
   assert.throws(() => ledger.register({ ...point, id: 'second' }), /linear-scene, second/)

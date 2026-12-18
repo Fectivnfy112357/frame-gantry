@@ -35,4 +35,6 @@ export type {
   TrailAuditResult
 } from './motion/response.ts'
 
+export { createColorWrites, type ColorWritePoint } from './shading/style.ts'
+
 export const authoringPreparationModule = import.meta.url

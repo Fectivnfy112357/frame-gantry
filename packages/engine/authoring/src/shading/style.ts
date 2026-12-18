@@ -4,7 +4,7 @@ const exposureScopes = ['scene', 'figure', 'layer'] as const
 export type ExposureScope = (typeof exposureScopes)[number]
 const styleScopes = [...exposureScopes, 'label', 'subtitle'] as const
 export type StyleScope = (typeof styleScopes)[number]
-export type ExposureWritePoint = Readonly<{
+export type ColorWritePoint = Readonly<{
   id: string
   scope: ExposureScope
   stage: 'composite-pass' | 'material-pass'
@@ -34,11 +34,12 @@ export function validateStyleScope(
  * A registry belongs to one image pipeline; per-sample receipts belong to its actual draws.
  * It performs no tone mapping, and marking a write is part of invoking its real consumer.
  */
-export function createExposureWrites() {
-  const writers = new Map<string, ExposureWritePoint>()
+export function createColorWrites() {
+  const writers = new Map<string, ColorWritePoint>()
   const scopes = new Map<ExposureScope, string>()
-  function register(point: ExposureWritePoint) {
-    if (!point?.id || !exposureScopes.includes(point.scope)) refuse(point?.id || 'exposure', 'missing writer or scope')
+  function register(point: ColorWritePoint) {
+    if (!point?.id || !exposureScopes.includes(point.scope))
+      refuse(point?.id || 'color write', 'missing writer or scope')
     if (point.colorSpaceAfter !== 'srgb' || !['composite-pass', 'material-pass'].includes(point.stage))
       refuse(point.id, 'writer must declare the actual supported pass and its output encoding')
     if (writers.has(point.id)) refuse(point.id, 'duplicate writer id')
@@ -50,10 +51,10 @@ export function createExposureWrites() {
   function beginSample() {
     const declared = new Map(writers)
     const applied = new Set<string>()
-    function apply<T>(id: string, stage: ExposureWritePoint['stage'], write: () => T): T {
+    function apply<T>(id: string, stage: ColorWritePoint['stage'], write: () => T): T {
       const writer = declared.get(id)
       if (!writer || writer.stage !== stage) refuse(id, 'no such writer in this pass')
-      if (applied.has(id)) refuse(id, 'exposure already written for this sample')
+      if (applied.has(id)) refuse(id, 'color already written for this sample')
       applied.add(id)
       try {
         return write()
