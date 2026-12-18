@@ -403,7 +403,7 @@ export async function compilePlan(
     writeFileSync(join(workDir, 'vendor/vector.min.js'), vector.text)
     vendorScripts.push('./vendor/vector.min.js')
   }
-  let scenePreparations: CompiledScenePreparations | undefined
+  let sceneBrowserSolver: string | undefined
   if (plan.envRequirement.requiresThree) {
     const threeVendor = await bundleVendor({ contents: THREE_VENDOR_ENTRY, resolveDir: toolchainRoot }, 'THREE', {
       toolchainRoot
@@ -425,11 +425,7 @@ export async function compilePlan(
     })
     writeFileSync(join(workDir, SCENE3D_VENDOR_FILE), scene3dVendor.text)
     vendorScripts.push('./' + SCENE3D_VENDOR_FILE)
-    scenePreparations = compileScenePreparations(
-      workDir,
-      sha256Hex([scene3dVendor.digest, threeVendor.digest].join(':')),
-      plannedAssets
-    )
+    sceneBrowserSolver = sha256Hex([scene3dVendor.digest, threeVendor.digest].join(':'))
   }
   // pixi 通道：核心用官方 UMD 单文件原样复制，选中滤镜单独打包并别名到全局 PIXI。
   // 顺序固定：核心先定义 window.PIXI，滤镜与适配器在它之后加载。
@@ -467,6 +463,7 @@ export async function compilePlan(
   const globals = new Map<string, string>()
   const bundles = new Map<string, { digest: string; file: string }>()
   const scriptFiles: string[] = []
+  const sceneBindings = new Map<string, string>()
   for (const [i, u] of unique.entries()) {
     const g = globalNameFor(i)
     const entryTs = join(u.dir, 'src/index.ts')
@@ -474,6 +471,7 @@ export async function compilePlan(
     const entry = existsSync(entryTs) ? entryTs : entryJs
     const file = 'components/' + basename(u.dir) + '@' + (manifests.get(u.key)?.version ?? '0.0.0') + '.js'
     const b = await bundleComponent(entry, g)
+    if (b.sceneBinding) sceneBindings.set(u.id, b.sceneBinding)
     writeFileSync(join(workDir, file), b.text)
     globals.set(u.key, g)
     bundles.set(u.key, { digest: b.digest, file })
@@ -611,6 +609,10 @@ export async function compilePlan(
     workDir,
     plan
   )
+  const scenePreparations: CompiledScenePreparations | undefined =
+    sceneBrowserSolver && sceneBindings.size
+      ? await compileScenePreparations(workDir, sceneBrowserSolver, plannedAssets, sceneBindings)
+      : undefined
   const hostInput = {
     ...(videoLayer ? { videoLayer } : {}),
     ...(opts.quality?.screenStep !== undefined ? { screenStep: opts.quality.screenStep } : {}),

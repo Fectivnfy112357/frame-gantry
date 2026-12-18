@@ -365,6 +365,7 @@ export interface BuildOptions {
   /** authoring 注入的封闭工具名单；不提供时有 tool 的 ModelDoc 会 fail-closed */
   toolNames?: readonly string[]
   preparedModel?: (raw: unknown) => PreparedModel | undefined
+  preparedPrimitive?: (input: ModelPrimitiveInput) => object | undefined
 }
 
 /**
@@ -415,150 +416,149 @@ function scaleVec(v: unknown, len: 2 | 3, where: string, s: number): number[] {
   return vec(v, len, where).map((n) => n * s)
 }
 
-export interface PreparedModel {
-  doc: Omit<NormalizedDoc, 'byId'>
-  meshes: Record<string, object>
-}
+export type PreparedModel = Omit<NormalizedDoc, 'byId'>
 
-function makeGeometry(
-  THREE: any,
-  doc: Pick<NormalizedDoc, 'unitScale'>,
-  node: NormalizedNode,
-  where: string
-): { geometry: any; material?: string } {
-  const s = doc.unitScale
+type SimpleShape =
+  | 'BoxGeometry'
+  | 'RoundedBoxGeometry'
+  | 'SphereGeometry'
+  | 'ConeGeometry'
+  | 'TorusGeometry'
+  | 'PlaneGeometry'
+  | 'CapsuleGeometry'
+export type ModelPrimitiveInput =
+  | { constructor: SimpleShape; args: number[] }
+  | { constructor: 'CylinderGeometry'; args: number[]; open: boolean }
+  | { constructor: 'LatheGeometry'; args: number[]; points: number[][] }
+  | { constructor: 'TubeGeometry'; args: number[]; points: number[][]; closed: boolean }
+  | {
+      constructor: 'ExtrudeGeometry'
+      points: number[][]
+      options: {
+        depth: number
+        steps: number
+        bevelEnabled: boolean
+        bevelSize: number
+        bevelThickness: number
+      }
+    }
+
+export function modelPrimitiveInput(node: NormalizedNode, s: number): ModelPrimitiveInput | null {
+  const where = '/nodes/' + node.id
   switch (node.type) {
+    case 'group':
+    case 'instance':
+    case 'csg':
+      return null
     case 'box': {
       const size = node.size === undefined ? [1, 1, 1] : scaleVec(node.size, 3, where + '/size', s)
       const radius = node.radius === undefined ? 0 : num(node.radius, where + '/radius', { min: 0 }) * s
-      if (radius > 0) {
-        if (typeof THREE.RoundedBoxGeometry !== 'function')
-          fail('E_MODEL_ROUNDED_BOX', where + '/radius', 'RoundedBoxGeometry is not in the vendor bundle')
-        const segments = int(node.segments ?? 2, where + '/segments', 1)
-        return {
-          geometry: new THREE.RoundedBoxGeometry(
-            size[0] as number,
-            size[1] as number,
-            size[2] as number,
-            segments,
-            radius,
-            node.material as string | undefined
-          )
-        }
-      }
-      return { geometry: new THREE.BoxGeometry(size[0] as number, size[1] as number, size[2] as number) }
+      return radius > 0
+        ? {
+            constructor: 'RoundedBoxGeometry',
+            args: [...size, int(node.segments ?? 2, where + '/segments', 1), radius]
+          }
+        : { constructor: 'BoxGeometry', args: size }
     }
-    case 'sphere': {
-      const radius = num(node.radius ?? 0.5, where + '/radius', { positive: true }) * s
+    case 'sphere':
       return {
-        geometry: new THREE.SphereGeometry(
-          radius,
+        constructor: 'SphereGeometry',
+        args: [
+          num(node.radius ?? 0.5, where + '/radius', { positive: true }) * s,
           int(node.widthSegments ?? 32, where + '/widthSegments'),
           int(node.heightSegments ?? 16, where + '/heightSegments')
-        )
+        ]
       }
-    }
-    case 'cylinder': {
-      const rt = num(node.radiusTop ?? node.radius ?? 0.5, where + '/radiusTop', { min: 0 }) * s
-      const rb = num(node.radiusBottom ?? node.radius ?? 0.5, where + '/radiusBottom', { min: 0 }) * s
-      const h = num(node.height ?? 1, where + '/height', { positive: true }) * s
+    case 'cylinder':
       return {
-        geometry: new THREE.CylinderGeometry(
-          rt,
-          rb,
-          h,
-          int(node.radialSegments ?? 24, where + '/radialSegments'),
-          1,
-          node.openEnded === true
-        )
+        constructor: 'CylinderGeometry',
+        args: [
+          num(node.radiusTop ?? node.radius ?? 0.5, where + '/radiusTop', { min: 0 }) * s,
+          num(node.radiusBottom ?? node.radius ?? 0.5, where + '/radiusBottom', { min: 0 }) * s,
+          num(node.height ?? 1, where + '/height', { positive: true }) * s,
+          int(node.radialSegments ?? 24, where + '/radialSegments')
+        ],
+        open: node.openEnded === true
       }
-    }
-    case 'cone': {
+    case 'cone':
       return {
-        geometry: new THREE.ConeGeometry(
+        constructor: 'ConeGeometry',
+        args: [
           num(node.radius ?? 0.5, where + '/radius', { positive: true }) * s,
           num(node.height ?? 1, where + '/height', { positive: true }) * s,
           int(node.radialSegments ?? 24, where + '/radialSegments')
-        )
+        ]
       }
-    }
-    case 'torus': {
+    case 'torus':
       return {
-        geometry: new THREE.TorusGeometry(
+        constructor: 'TorusGeometry',
+        args: [
           num(node.radius ?? 1, where + '/radius', { positive: true }) * s,
           num(node.tube ?? 0.2, where + '/tube', { positive: true }) * s,
           int(node.radialSegments ?? 16, where + '/radialSegments'),
           int(node.tubularSegments ?? 64, where + '/tubularSegments')
-        )
+        ]
       }
-    }
-    case 'plane': {
+    case 'plane':
       return {
-        geometry: new THREE.PlaneGeometry(
+        constructor: 'PlaneGeometry',
+        args: [
           num(node.width ?? 1, where + '/width', { positive: true }) * s,
           num(node.height ?? 1, where + '/height', { positive: true }) * s,
           int(node.widthSegments ?? 1, where + '/widthSegments'),
           int(node.heightSegments ?? 1, where + '/heightSegments')
-        )
+        ]
       }
-    }
-    case 'capsule': {
+    case 'capsule':
       return {
-        geometry: new THREE.CapsuleGeometry(
+        constructor: 'CapsuleGeometry',
+        args: [
           num(node.radius ?? 0.3, where + '/radius', { positive: true }) * s,
           num(node.length ?? 0.6, where + '/length', { min: 0 }) * s,
           int(node.capSegments ?? 8, where + '/capSegments'),
           int(node.radialSegments ?? 16, where + '/radialSegments')
-        )
+        ]
       }
-    }
-    case 'lathe': {
-      const points = (node.points as unknown[]) ?? []
-      if (!Array.isArray(points) || points.length < 2)
-        fail('E_MODEL_LATHE', where + '/points', 'lathe needs >= 2 points')
-      const v2 = points.map((p, i) => {
-        const [x, y] = scaleVec(p, 2, where + '/points/' + i, s)
-        return new THREE.Vector2(x, y)
-      })
-      return { geometry: new THREE.LatheGeometry(v2, int(node.segments ?? 32, where + '/segments', 3)) }
-    }
+    case 'lathe':
     case 'tube': {
-      const points = (node.points as unknown[]) ?? []
-      if (!Array.isArray(points) || points.length < 2) fail('E_MODEL_TUBE', where + '/points', 'tube needs >= 2 points')
-      const v3 = points.map((p, i) => {
-        const [x, y, z] = scaleVec(p, 3, where + '/points/' + i, s)
-        return new THREE.Vector3(x, y, z)
-      })
-      const curve = new THREE.CatmullRomCurve3(v3, node.closed === true)
+      const points = node.points ?? []
+      const isLathe = node.type === 'lathe'
+      if (!Array.isArray(points) || points.length < 2)
+        fail(isLathe ? 'E_MODEL_LATHE' : 'E_MODEL_TUBE', where + '/points', node.type + ' needs >= 2 points')
+      if (isLathe)
+        return {
+          constructor: 'LatheGeometry',
+          points: points.map((p, i) => scaleVec(p, 2, where + '/points/' + i, s)),
+          args: [int(node.segments ?? 32, where + '/segments', 3)]
+        }
       return {
-        geometry: new THREE.TubeGeometry(
-          curve,
+        constructor: 'TubeGeometry',
+        points: points.map((p, i) => scaleVec(p, 3, where + '/points/' + i, s)),
+        args: [
           int(node.tubularSegments ?? 64, where + '/tubularSegments', 2),
           num(node.radius ?? 0.1, where + '/radius', { positive: true }) * s,
-          int(node.radialSegments ?? 8, where + '/radialSegments', 3),
-          node.closed === true
-        )
+          int(node.radialSegments ?? 8, where + '/radialSegments', 3)
+        ],
+        closed: node.closed === true
       }
     }
     case 'extrude': {
-      const shapePts = (node.shape as unknown[]) ?? []
-      if (!Array.isArray(shapePts) || shapePts.length < 3)
+      const outline = node.shape ?? []
+      if (!Array.isArray(outline) || outline.length < 3)
         fail('E_MODEL_EXTRUDE', where + '/shape', 'extrude needs >= 3 outline points')
-      const shape = new THREE.Shape()
-      for (const [i, p] of shapePts.entries()) {
-        const [x, y] = scaleVec(p, 2, where + '/shape/' + i, s)
-        if (i === 0) shape.moveTo(x, y)
-        else shape.lineTo(x, y)
-      }
-      shape.closePath()
+      const bevelEnabled = node.bevelEnabled === true
+      const bevelSize = num(node.bevelSize ?? 0, where + '/bevelSize', { min: 0 }) * s
+      const bevelThickness = num(node.bevelThickness ?? 0, where + '/bevelThickness', { min: 0 }) * s
       return {
-        geometry: new THREE.ExtrudeGeometry(shape, {
+        constructor: 'ExtrudeGeometry',
+        points: outline.map((p, i) => scaleVec(p, 2, where + '/shape/' + i, s)),
+        options: {
           depth: num(node.depth ?? 0.2, where + '/depth', { positive: true }) * s,
-          bevelEnabled: node.bevelEnabled === true,
-          bevelSize: num(node.bevelSize ?? 0, where + '/bevelSize', { min: 0 }) * s,
-          bevelThickness: num(node.bevelThickness ?? 0, where + '/bevelThickness', { min: 0 }) * s,
-          steps: int(node.steps ?? 1, where + '/steps')
-        })
+          steps: int(node.steps ?? 1, where + '/steps'),
+          bevelEnabled,
+          bevelSize: bevelEnabled ? bevelSize : 0,
+          bevelThickness: bevelEnabled ? bevelThickness : 0
+        }
       }
     }
     default:
@@ -566,20 +566,47 @@ function makeGeometry(
   }
 }
 
-/** Material-independent primitives can be prepared before a canvas exists.
- * CSG, instancing and parenting are still assembled by the same scene owner. */
-export function prepareModelPrimitives(THREE: any, raw: unknown, tools: ReadonlySet<string>): PreparedModel {
-  const { byId: _, ...doc } = validateModelDoc(raw, tools)
-  const meshes: Record<string, object> = {}
-  for (const node of doc.nodes) {
-    if (node.type === 'group' || node.type === 'instance' || node.type === 'csg') continue
-    const { geometry } = makeGeometry(THREE, doc, node, '/nodes/' + node.id)
-    const data = new THREE.BufferGeometry().copy(geometry).toJSON()
-    // Only buffer geometry data. UUIDs and object/user metadata are not input.
-    meshes[node.id] = data.data
+function makePrimitive(THREE: any, input: ModelPrimitiveInput, where: string) {
+  switch (input.constructor) {
+    case 'CylinderGeometry':
+      return new THREE.CylinderGeometry(...input.args, 1, input.open)
+    case 'LatheGeometry':
+      return new THREE.LatheGeometry(
+        input.points.map(([x, y]) => new THREE.Vector2(x, y)),
+        ...input.args
+      )
+    case 'TubeGeometry': {
+      const points = input.points.map(([x, y, z]) => new THREE.Vector3(x, y, z))
+      return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points, input.closed), ...input.args, input.closed)
+    }
+    case 'ExtrudeGeometry': {
+      const shape = new THREE.Shape()
+      input.points.forEach(([x, y], i) => (i === 0 ? shape.moveTo(x, y) : shape.lineTo(x, y)))
+      shape.closePath()
+      return new THREE.ExtrudeGeometry(shape, input.options)
+    }
+    case 'RoundedBoxGeometry':
+      if (typeof THREE.RoundedBoxGeometry !== 'function')
+        fail('E_MODEL_ROUNDED_BOX', where + '/radius', 'RoundedBoxGeometry is not in the vendor bundle')
+      return new THREE.RoundedBoxGeometry(...input.args)
+    default:
+      return new THREE[input.constructor](...input.args)
+  }
+}
+
+/** An opaque renderer buffer, not a file path or material/placement variant. */
+export function prepareModelPrimitive(THREE: any, input: ModelPrimitiveInput, id: string): object {
+  const geometry = makePrimitive(THREE, input, '/nodes/' + id)
+  try {
+    return new THREE.BufferGeometry().copy(geometry).toJSON().data
+  } finally {
     geometry.dispose()
   }
-  return { doc, meshes }
+}
+
+export function prepareModelDocument(raw: unknown, tools: ReadonlySet<string>): PreparedModel {
+  const { byId: _, ...doc } = validateModelDoc(raw, tools)
+  return doc
 }
 
 export function createModelDoc(opts: BuildOptions): {
@@ -657,7 +684,7 @@ export function createModelDoc(opts: BuildOptions): {
   function build(docRaw: unknown): BuiltModel {
     const prepared = opts.preparedModel?.(docRaw)
     const doc = prepared
-      ? { ...prepared.doc, byId: new Map(prepared.doc.nodes.map((node) => [node.id, node])) }
+      ? { ...prepared, byId: new Map(prepared.nodes.map((node) => [node.id, node])) }
       : validateModelDoc(docRaw, toolNames)
     const materials = buildMaterials(doc)
     const degraded: DegradedBoolean[] = []
@@ -710,11 +737,13 @@ export function createModelDoc(opts: BuildOptions): {
       } else if (node.type === 'csg') {
         obj = buildCsg(node, where)
       } else {
-        const entry = prepared?.meshes[node.id]
+        const input = modelPrimitiveInput(node, doc.unitScale)
+        if (!input) fail('E_MODEL_NODE_TYPE', where, 'expected primitive geometry')
+        const stored = opts.preparedPrimitive?.(input)
         const geometry =
-          entry !== undefined
-            ? new THREE.BufferGeometryLoader().parse({ data: entry })
-            : makeGeometry(THREE, doc, node, where).geometry
+          stored !== undefined
+            ? new THREE.BufferGeometryLoader().parse({ data: stored })
+            : makePrimitive(THREE, input, where)
         obj = new THREE.Mesh(geometry, materialFor(node))
       }
       obj.name = node.id

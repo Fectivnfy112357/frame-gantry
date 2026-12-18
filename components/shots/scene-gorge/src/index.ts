@@ -2,11 +2,8 @@
 // 构造器由宿主注入（ctx.scene3d，vendor/scene3d.min.js），组件不 import 能力包；
 // 材质只写 token 名（在 scene.json 里），色值由主题在构造期解析，缺 token 直接报错。
 //
-// 资产路径写成字面量表：引用闭包 要求 required 资产在组件产物里出现（动态拼接的路径不算引用）。
-const MODELS = {
-  spire: 'assets/spire.model.json',
-  boulder: 'assets/boulder.model.json'
-}
+// The component's actual asset readers and the compiler use the same binding.
+import SCENE_INPUTS from './scene-inputs.json'
 
 export default {
   async mount(el, opts) {
@@ -17,10 +14,10 @@ export default {
     if (!opts.scene3d || typeof opts.scene3d.buildScene !== 'function')
       throw new Error('shot.scene-gorge requires ctx.scene3d.buildScene (vendor/scene3d.min.js)')
 
-    const doc = await fetch(opts.asset('assets/scene.json')).then((r) => r.json())
+    const doc = await fetch(opts.asset(SCENE_INPUTS.scene)).then((r) => r.json())
     const models = {}
-    for (const name of Object.keys(MODELS)) {
-      models[name] = await fetch(opts.asset(MODELS[name])).then((r) => r.json())
+    for (const name of Object.keys(SCENE_INPUTS.models)) {
+      models[name] = await fetch(opts.asset(SCENE_INPUTS.models[name])).then((r) => r.json())
     }
 
     const built = opts.scene3d.buildScene(doc, { models, clock: opts.clock })

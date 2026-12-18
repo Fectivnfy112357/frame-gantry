@@ -91,6 +91,12 @@ export function install(
         ((raw) => {
           const model = prepared('model', sceneInputSignature(raw))
           return model?.kind === 'model' ? model.value : undefined
+        }),
+      preparedPrimitive:
+        prepared &&
+        ((input) => {
+          const geometry = prepared('model-geometry', sceneInputSignature(input))
+          return geometry?.kind === 'model-geometry' ? geometry.value : undefined
         })
     })
     const sceneApi = createSceneDoc({ THREE, graphics, resolveToken, buildModel: modelApi.build, prepared })

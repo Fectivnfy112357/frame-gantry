@@ -162,7 +162,7 @@ function installSightlineFixture() {
       const T=o.three;
       if(o.slots.label==='framed-custom-up'||o.slots.label==='blocked-custom-up')o.camera.up.set(0.5,1,0);
       const panel=(id,w,h)=>{const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial()); m.name=id; m.frustumCulled=false; o.scene.add(m); o.scene3d.observeOpaqueMesh(m); return m};
-      el.target=panel('inserted',o.slots.label==='unfittable'?10:o.slots.label.startsWith('framed')?1.2:0.8,0.8);
+      el.target=panel('inserted',o.slots.label==='unfittable'?10:o.slots.label?.startsWith('framed')?1.2:0.8,0.8);
       el.leftRight=panel('slot-wall',0.65,2.4);
       el.axis=panel('axial-wall',0.26,2.4);
       el.axis.position.z=el.leftRight.position.z=1.2;
@@ -243,7 +243,7 @@ async function inspectDirector() {
                     subjectHeight: 1.4,
                     referenceHeight: 1.4,
                     unit: 'scene-unit',
-                    ...(label === 'framed'
+                    ...(label.startsWith('framed')
                       ? { framing: 0.36 }
                       : label === 'unfittable'
                         ? { framing: 0.9 }
@@ -819,14 +819,14 @@ async function inspectSceneDependencies() {
       .map((line) => JSON.parse(line.split('__renderSdk:scene-prepared ')[1]))
     assert.deepEqual(
       [...new Set(actual.filter(({ instance }) => instance === 'gorge').map(({ kind }) => kind))].sort(),
-      ['camera-path', 'model', 'terrain', 'world-layout']
+      ['camera-path', 'model', 'model-geometry', 'terrain', 'world-layout']
     )
     return { calculated, frames: result.finalFrames.frameFileSha256 }
   }
   function ran(result) {
     return result.calculated
       .filter((row) => row.calculations)
-      .map(({ kind, asset }) => kind + ':' + asset)
+      .map(({ kind, asset, object }) => kind + ':' + asset + (object ? '/' + object : ''))
       .sort()
   }
   function assertValidRevision(prior, edit, cold, expected) {
@@ -837,11 +837,24 @@ async function inspectSceneDependencies() {
       cold.frames,
       'reopened picture must match the same edited inputs from cold preparation'
     )
-    assert.equal(ran(cold).length, 5)
+    assert.equal(ran(cold).length, 9)
   }
   try {
     const original = await take('reopen')
-    assert.equal(ran(original).length, 5)
+    assert.equal(ran(original).length, 9)
+    // A real, admitted optional declaration is not a producer binding.
+    for (const [kind, path] of [
+      ['scene', 'assets/unused-scene.json'],
+      ['model-doc', 'assets/unused-model.json']
+    ]) {
+      manifest.assets.push({ kind, path, required: false })
+      replace(path, { unused: 'invalid for a SceneDoc or ModelDoc, but valid inert JSON' })
+    }
+    const optional = await take('reopen')
+    assert.deepEqual(ran(optional), [])
+    assert.deepEqual(optional.frames, original.frames)
+    assert.ok(optional.calculated.every(({ asset }) => !asset.includes('unused-')))
+
     const scene = JSON.parse(sceneBefore)
     scene.camera.points[0][0] += 3
     replace(scenePath, scene)
@@ -849,11 +862,22 @@ async function inspectSceneDependencies() {
     assertValidRevision(original, cameraEdited, await take('camera-cold'), ['camera-path:' + scenePath])
 
     const model = JSON.parse(modelBefore)
-    model.nodes.find(({ id }) => id === 'shaft').size[1] *= 1.25
     model.materials.stone.base = 'color.accent'
     replace(modelPath, model)
+    const materialEdited = await take('reopen')
+    assertValidRevision(cameraEdited, materialEdited, await take('material-cold'), ['model:' + modelPath])
+    assert.equal(
+      materialEdited.calculated.filter(({ kind, calculations }) => kind === 'model-geometry' && calculations).length,
+      0
+    )
+
+    model.nodes.find(({ id }) => id === 'shaft').size[1] *= 1.25
+    replace(modelPath, model)
     const modelEdited = await take('reopen')
-    assertValidRevision(cameraEdited, modelEdited, await take('model-cold'), ['model:' + modelPath])
+    assertValidRevision(materialEdited, modelEdited, await take('model-cold'), [
+      'model-geometry:' + modelPath + '/shaft',
+      'model:' + modelPath
+    ])
 
     scene.terrain.seed += 23
     replace(scenePath, scene)
@@ -865,12 +889,16 @@ async function inspectSceneDependencies() {
     console.log(
       JSON.stringify({
         original: ran(original),
+        unusedOptional: ran(optional),
+        material: ran(materialEdited),
         camera: ran(cameraEdited),
         model: ran(modelEdited),
         terrain: ran(terrainEdited),
         allEditedFramesEqualCold: true
       })
     )
+    replace(modelPath, { materials: {}, nodes: [{ id: 'shaft', type: 'unreal-node' }] })
+    await assert.rejects(compile(doc, 'scene-admitted-bad-input'), /E_MODEL_/)
   } finally {
     writeFileSync(join(folder, scenePath), sceneBefore)
     writeFileSync(join(folder, modelPath), modelBefore)

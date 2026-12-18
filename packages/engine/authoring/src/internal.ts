@@ -33,3 +33,5 @@ export type {
   TrailAuditResult
 } from './motion/response.ts'
 export { MEMBER_NAMES as modelAuthoringMembers } from './catalog.ts'
+
+export const authoringPreparationModule = import.meta.url

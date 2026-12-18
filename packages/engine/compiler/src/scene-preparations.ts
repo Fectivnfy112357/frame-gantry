@@ -1,7 +1,13 @@
+import { fileURLToPath } from 'node:url'
+import { build } from 'esbuild'
 import { randomBytes } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { encodeCheckpointJson, modelAuthoringMembers } from '@framegantry/authoring/internal'
+import { dirname, join } from 'node:path'
+import {
+  authoringPreparationModule,
+  encodeCheckpointJson,
+  modelAuthoringMembers
+} from '@framegantry/authoring/internal'
 import * as ThreeCore from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { sha256Hex } from '@framegantry/schema'
@@ -12,7 +18,10 @@ import {
   sceneInputSignature,
   scenePreparationInputs,
   terrainMeshInput,
-  prepareModelPrimitives,
+  scenePreparationModule,
+  modelPrimitiveInput,
+  prepareModelDocument,
+  prepareModelPrimitive,
   type ScenePreparedEntry,
   type ScenePureResult
 } from '@framegantry/scene3d/internal'
@@ -28,19 +37,81 @@ type PreparedRecord = {
   kind: Kind
   key: string
   reads: readonly string[]
+  object?: string
   calculations: 0 | 1
+}
+
+const NODE_SCENE_PREPARATION_PROTOCOL = 'framegantry-scene-preparation/1'
+
+let nodeImplementation: Promise<string> | undefined
+function nodeImplementationDigest() {
+  return (nodeImplementation ??= (async () => {
+    const thisModule = fileURLToPath(import.meta.url)
+    const pureProviders = [...new Set([scenePreparationModule, authoringPreparationModule])]
+      .map((url) => fileURLToPath(url))
+      .filter((path) => path !== thisModule)
+    // The installed SDK bundles internal Node modules into the executable
+    // containing this function. Source execution instead resolves the actual
+    // provider modules here. Neither case requires .ts beside a packed file.
+    const references = [
+      ...pureProviders,
+      fileURLToPath(import.meta.resolve('three')),
+      fileURLToPath(import.meta.resolve('three/examples/jsm/geometries/RoundedBoxGeometry.js'))
+    ]
+    const resolved = await build({
+      stdin: {
+        contents: references.map((path, i) => 'export * as provider' + i + ' from ' + JSON.stringify(path)).join('\n'),
+        resolveDir: dirname(thisModule)
+      },
+      platform: 'node',
+      format: 'esm',
+      bundle: true,
+      write: false,
+      legalComments: 'none',
+      logLevel: 'silent'
+    })
+    return sha256Hex(
+      encodeCheckpointJson([
+        NODE_SCENE_PREPARATION_PROTOCOL,
+        process.versions.node,
+        process.versions.v8,
+        sha256Hex(readFileSync(thisModule)),
+        sha256Hex(resolved.outputFiles[0]!.contents)
+      ])
+    )
+  })())
+}
+
+type SceneBinding = { scene: string; models: Record<string, string> }
+function readBinding(text: string): SceneBinding {
+  const value: unknown = JSON.parse(text)
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    throw new Error('E_SCENE_PREPARATION: invalid binding')
+  const config = value as Partial<SceneBinding>
+  if (
+    Object.keys(config).some((key) => !['scene', 'models'].includes(key)) ||
+    typeof config.scene !== 'string' ||
+    !config.models ||
+    typeof config.models !== 'object' ||
+    Array.isArray(config.models) ||
+    !Object.values(config.models).every((path) => typeof path === 'string')
+  )
+    throw new Error('E_SCENE_PREPARATION: invalid scene/model binding')
+  return config as SceneBinding
 }
 
 /** Only deterministic CPU inputs/pure outputs cross builds. The actual scene,
  * materialization, view state and renderer-owned resources remain in the page. */
-export function compileScenePreparations(
+export async function compileScenePreparations(
   workDir: string,
-  solver: string,
-  assets: readonly PlannedAsset[]
-): CompiledScenePreparations {
+  browserImplementation: string,
+  assets: readonly PlannedAsset[],
+  bindings: ReadonlyMap<string, string>
+): Promise<CompiledScenePreparations> {
+  if (!bindings.size) return {}
+  const solver = sha256Hex(encodeCheckpointJson([browserImplementation, await nodeImplementationDigest()]))
   const records: PreparedRecord[] = []
   const prepared = new Map<string, Map<string, ScenePreparedEntry>>()
-  const sceneOwners = new Set(assets.filter(({ kind }) => kind === 'scene').map(({ componentId }) => componentId))
   const cache = join(workDir, '.scene-preparations', solver)
   const tools = new Set(modelAuthoringMembers.filter((name) => /^(geo|form|path)\./.test(name)))
   function use<K extends Kind>(
@@ -48,11 +119,12 @@ export function compileScenePreparations(
     kind: K,
     input: unknown,
     reads: readonly string[],
-    solve: () => Extract<ScenePureResult, { kind: NoInfer<K> }>
+    solve: () => Extract<ScenePureResult, { kind: NoInfer<K> }>,
+    object?: string
   ): Extract<ScenePureResult, { kind: K }> {
     type R = Extract<ScenePureResult, { kind: K }>
     const signature = sceneInputSignature(input)
-    const identity = encodeCheckpointJson([asset.componentId, kind, signature, reads])
+    const identity = encodeCheckpointJson([asset.componentId, kind, signature])
     const key = sha256Hex(identity)
     const path = join(cache, key + '.json')
     let result: R | undefined
@@ -82,43 +154,79 @@ export function compileScenePreparations(
         rmSync(pending, { force: true })
       }
     }
-    records.push({ asset: asset.logicalPath, component: asset.componentId, kind, key, reads, calculations })
+    records.push({
+      asset: asset.logicalPath,
+      component: asset.componentId,
+      kind,
+      key,
+      reads,
+      ...(object ? { object } : {}),
+      calculations
+    })
     const lookup = prepared.get(asset.componentId) ?? new Map<string, ScenePreparedEntry>()
     lookup.set(encodeCheckpointJson([kind, signature]), { input: signature, result })
     prepared.set(asset.componentId, lookup)
     return result
   }
 
-  for (const asset of assets) {
-    if (!sceneOwners.has(asset.componentId) || !['scene', 'model-doc'].includes(asset.kind)) continue
+  function admitted(component: string, file: string, kind: PlannedAsset['kind']) {
+    const asset = assets.find((row) => row.componentId === component && row.logicalPath === file && row.kind === kind)
+    if (!asset)
+      throw new Error('E_SCENE_PREPARATION: bound asset is not in the compiled closure: ' + component + '#' + file)
     const bytes = readFileSync(join(workDir, asset.diskPath))
     if (sha256Hex(bytes) !== asset.sha256) throw new Error('E_SCENE_PREPARATION: asset differs after admission')
-    const raw = JSON.parse(bytes.toString('utf8')) as unknown
-    if (asset.kind === 'model-doc') {
-      use(asset, 'model', raw, [asset.logicalPath], () => ({
-        kind: 'model',
-        value: prepareModelPrimitives(THREE, raw, tools)
-      }))
-      continue
-    }
+    return { asset, raw: JSON.parse(bytes.toString('utf8')) as unknown }
+  }
+  for (const [component, text] of bindings) {
+    const binding = readBinding(text)
+    const { asset, raw } = admitted(component, binding.scene, 'scene')
     const scene = scenePreparationInputs(raw)
-    const world = use(asset, 'world-layout', scene.world, [asset.logicalPath + '#world'], () => ({
+    const world = use(asset, 'world-layout', scene.world, [binding.scene + '#world'], () => ({
       kind: 'world-layout',
       value: normalizeSceneWorld(scene.world)
     })).value
     if (world.terrain) {
       const input = terrainMeshInput(world.terrain)
-      use(asset, 'terrain', input, [asset.logicalPath + '#terrain/{size,segments,seed,heightScale}'], () => ({
+      use(asset, 'terrain', input, [binding.scene + '#terrain/{size,segments,seed,heightScale}'], () => ({
         kind: 'terrain',
         value: prepareTerrainMesh(THREE, input)
       }))
     }
     if (scene.camera.type === 'path') {
       const input = { points: scene.camera.points, lookAt: scene.camera.lookAt }
-      use(asset, 'camera-path', input, [asset.logicalPath + '#camera/{points,lookAt}'], () => ({
+      use(asset, 'camera-path', input, [binding.scene + '#camera/{points,lookAt}'], () => ({
         kind: 'camera-path',
         value: preparePathCoefficients(input)
       }))
+    }
+    const modelFiles = new Set(
+      world.entities.map(({ model }) => {
+        const file = Object.hasOwn(binding.models, model) && binding.models[model]
+        if (!file) throw new Error('E_SCENE_PREPARATION: missing bound model ' + component + '/' + model)
+        return file
+      })
+    )
+    for (const file of modelFiles) {
+      const model = admitted(component, file, 'model-doc')
+      const doc = use(model.asset, 'model', model.raw, [file], () => ({
+        kind: 'model',
+        value: prepareModelDocument(model.raw, tools)
+      })).value
+      for (const node of doc.nodes) {
+        const input = modelPrimitiveInput(node, doc.unitScale)
+        if (!input) continue
+        use(
+          model.asset,
+          'model-geometry',
+          input,
+          [file + '#nodes/' + node.id + '/shape'],
+          () => ({
+            kind: 'model-geometry',
+            value: prepareModelPrimitive(THREE, input, node.id)
+          }),
+          node.id
+        )
+      }
     }
   }
   if (records.length) writeFileSync(join(workDir, 'scene-preparation.json'), JSON.stringify(records, null, 2) + '\n')

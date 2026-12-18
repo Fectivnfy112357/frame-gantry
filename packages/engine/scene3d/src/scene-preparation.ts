@@ -7,6 +7,7 @@ export type ScenePureResult =
   | { kind: 'world-layout'; value: SceneWorld }
   | { kind: 'terrain'; value: PreparedTerrain }
   | { kind: 'model'; value: PreparedModel }
+  | { kind: 'model-geometry'; value: object }
   | { kind: 'camera-path'; value: PathCoefficients }
 
 export interface ScenePreparedEntry {

@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { dirname, resolve } from 'node:path'
 import { build, buildSync } from 'esbuild'
 import type { Plugin } from 'esbuild'
 import { sha256Hex } from '@framegantry/schema'
@@ -15,8 +15,31 @@ export interface BundleResult {
  * 每组件单文件 bundle。format=iife + globalName：宿主按「先挂全局、后截图」的顺序执行，
  * 避免 type=module 的异步加载把首帧抢在 mount 之前（这正是 SIL-01 那类静默失败的温床）。
  */
-export async function bundleComponent(entry: string, globalName: string): Promise<BundleResult> {
-  return componentResult(await build(componentOptions(entry, globalName)), globalName)
+export async function bundleComponent(
+  entry: string,
+  globalName: string
+): Promise<BundleResult & { sceneBinding?: string }> {
+  const bindingFile = resolve(dirname(entry), 'scene-inputs.json')
+  let bindingBytes: string | undefined
+  const result = await build({
+    ...componentOptions(entry, globalName),
+    plugins: [
+      {
+        name: 'scene-input-binding',
+        setup(program) {
+          program.onLoad({ filter: /scene-inputs\.json$/ }, ({ path }) => {
+            if (path !== bindingFile) return
+            bindingBytes = readFileSync(path, 'utf8')
+            return { contents: bindingBytes, loader: 'json', resolveDir: dirname(path) }
+          })
+        }
+      }
+    ]
+  })
+  const emitted = Object.values(result.metafile?.outputs ?? {}).some(({ inputs }) =>
+    Object.entries(inputs).some(([path, { bytesInOutput }]) => bytesInOutput > 0 && resolve(path) === bindingFile)
+  )
+  return { ...componentResult(result, globalName), ...(emitted && bindingBytes ? { sceneBinding: bindingBytes } : {}) }
 }
 
 function componentOptions(entry: string, globalName: string) {
