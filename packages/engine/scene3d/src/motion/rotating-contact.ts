@@ -78,10 +78,13 @@ export function prepareRotatingFootprintContacts(input: {
     for (const axis of [0, 2] as const) {
       for (const sign of [-1, 1] as const) {
         const ratio = (sign * (axis === 0 ? hx : hz)) / radius
-        if (Math.abs(ratio) >= 1) continue // no crossing at a tangent
+        if (Math.abs(ratio) > 1) continue
         const a = Math.acos(ratio)
         const shift = axis === 2 ? Math.PI / 2 : 0
-        for (const base of [shift + a, shift - a]) {
+        // An isolated tangent does not change interior state. Its root still
+        // matters at source start, where a boundary point has no adopted past.
+        const branches = Math.abs(ratio) === 1 ? [shift + a] : [shift + a, shift - a]
+        for (const base of branches) {
           const first = Math.ceil((lo - base) / tau),
             last = Math.floor((hi - base) / tau)
           if (last - first + 1 > maxRoots - roots.length)

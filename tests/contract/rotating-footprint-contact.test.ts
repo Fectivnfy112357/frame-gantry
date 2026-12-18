@@ -36,3 +36,54 @@ test('constant orientation, outside top, and missing declared motion do not inve
   assert.throws(() => prepareRotatingFootprintContacts({ ...input, radiansPerSecond: undefined! }), /E_CONTACT_MOTION/)
   assert.throws(() => prepareRotatingFootprintContacts({ ...input, maxRoots: 0 }), /E_CONTACT_MOTION_BUDGET/)
 })
+
+test('the source-start tangent owns a right-side entry and later exit, but does not duplicate on split', () => {
+  const solve = prepareRotatingFootprintContacts({
+    ...input,
+    point: [1, -1, 0],
+    halfSize: [1, 0.5],
+    radiansPerSecond: 1,
+    level: 0,
+    maxRoots: 50
+  })
+  const rows = solve(input.source)
+  assert.deepEqual(
+    rows.map(({ event, isInitialOverlap }) => [event.kind, isInitialOverlap]),
+    [
+      ['enter', false],
+      ['exit', false]
+    ]
+  )
+  assert.equal(rows[0]!.event.seconds, 0)
+  assert.deepEqual(rows[0]!.event.worldNormal, [1, 0, -0])
+  const exit = rows[1]!.event.seconds
+  assert.ok(Math.abs(exit - Math.PI / 6) < 1e-15)
+  assert.deepEqual([...solve({ from: 0, to: exit }), ...solve({ from: exit, to: 1 })], rows)
+})
+
+test('full interior touching a tangent is not another enter; a source remaining on the boundary never enters', () => {
+  const inner = prepareRotatingFootprintContacts({
+    ...input,
+    point: [0, -1, 1],
+    halfSize: [1, 2],
+    radiansPerSecond: Math.PI
+  })(input.source)
+  assert.deepEqual(
+    inner.map(({ event }) => event.kind),
+    ['enter']
+  )
+  const edge = prepareRotatingFootprintContacts({
+    ...input,
+    point: [1, -1, 0],
+    halfSize: [1, 2],
+    radiansPerSecond: 0
+  })(input.source)
+  assert.deepEqual(edge, [])
+  const corner = prepareRotatingFootprintContacts({
+    ...input,
+    point: [1, -1, 1],
+    halfSize: [1, 1],
+    radiansPerSecond: 1
+  })(input.source)
+  assert.deepEqual(corner, [])
+})
