@@ -1,6 +1,6 @@
 import { axes, mapPoint, stableById, validatePoint, type Point } from './distribution.ts'
 import type { IndividualState } from './formation.ts'
-import { sampleField, type Field } from './field.ts'
+import { sampleDeclaredField, snapshotField, type Field } from './field.ts'
 
 type StepPolicy = Readonly<{
   stepSeconds: number
@@ -15,8 +15,9 @@ type StepPolicy = Readonly<{
 type Checkpoint = Readonly<{ tick: number; individuals: readonly IndividualState[] }>
 const key = (x: number, y: number, z: number) => x + '/' + y + '/' + z
 
-/** Fixed-step steering. Each tick reads one immutable input snapshot. */
-export function steerOnce(input: readonly IndividualState[], policy: StepPolicy, tick?: number): IndividualState[] {
+function snapshotPolicy(input: StepPolicy): StepPolicy {
+  const { stepSeconds, radius, minSeparation, separation, alignment, cohesion, acceleration } = input
+  const policy = { stepSeconds, radius, minSeparation, separation, alignment, cohesion }
   if (
     !(
       Number.isFinite(policy.stepSeconds) &&
@@ -30,13 +31,50 @@ export function steerOnce(input: readonly IndividualState[], policy: StepPolicy,
     policy.minSeparation > policy.radius
   )
     throw Error('E_COLLECTIVE_STEERING: invalid fixed-step neighborhood policy')
+  if (acceleration === undefined) return policy
+  const { epochSeconds } = acceleration
+  const field = snapshotField(acceleration.field)
+  if (field.quantity !== 'acceleration') throw Error('E_COLLECTIVE_FIELD_UNIT: steering only adopts acceleration')
+  if (!Number.isFinite(epochSeconds))
+    throw Error('E_COLLECTIVE_FIELD_TIME: acceleration needs an explicit source tick and epoch')
+  return { ...policy, acceleration: { epochSeconds, field: { ...field, quantity: 'acceleration' } } }
+}
+
+const checkpointPolicies = new WeakMap<Checkpoint, StepPolicy>()
+const policyKeys = ['stepSeconds', 'radius', 'minSeparation', 'separation', 'alignment', 'cohesion'] as const
+
+function samePolicy(a: StepPolicy, b: StepPolicy): boolean {
+  if (!policyKeys.every((k) => Object.is(a[k], b[k]))) return false
+  const x = a.acceleration
+  const y = b.acceleration
+  if (!x || !y) return x === y
+  if (
+    !Object.is(x.epochSeconds, y.epochSeconds) ||
+    x.field.kind !== y.field.kind ||
+    x.field.strength !== y.field.strength
+  )
+    return false
+  if ('sample' in x.field) return 'sample' in y.field && x.field.sample === y.field.sample
+  if ('sample' in y.field) return false
+  const f = x.field
+  const g = y.field
+  return (
+    Object.is(f.radius, g.radius) &&
+    axes.every((i) => Object.is(f.center[i], g.center[i]) && Object.is(f.axis[i], g.axis[i]))
+  )
+}
+
+/** Fixed-step steering. Each tick reads one immutable input snapshot. */
+export function steerOnce(input: readonly IndividualState[], policy: StepPolicy, tick?: number): IndividualState[] {
+  return steerDeclared(input, snapshotPolicy(policy), tick)
+}
+
+function steerDeclared(input: readonly IndividualState[], policy: StepPolicy, tick?: number): IndividualState[] {
   const { radius, minSeparation, stepSeconds } = policy
   const external = policy.acceleration
   let seconds: number | undefined
   if (external !== undefined) {
-    if (external.field?.quantity !== 'acceleration')
-      throw Error('E_COLLECTIVE_FIELD_UNIT: steering only adopts acceleration')
-    if (typeof tick !== 'number' || !Number.isSafeInteger(tick) || tick < 0 || !Number.isFinite(external.epochSeconds))
+    if (typeof tick !== 'number' || !Number.isSafeInteger(tick) || tick < 0)
       throw Error('E_COLLECTIVE_FIELD_TIME: acceleration needs an explicit source tick and epoch')
     seconds = external.epochSeconds + tick * stepSeconds
     const next = external.epochSeconds + (tick + 1) * stepSeconds
@@ -88,7 +126,7 @@ export function steerOnce(input: readonly IndividualState[], policy: StepPolicy,
       }
     }
     const acceleration: Point = external
-      ? sampleField(external.field, Object.freeze([...position] as Point), seconds!).vector
+      ? sampleDeclaredField(external.field, Object.freeze([...position] as Point), seconds!).vector
       : [0, 0, 0]
     const next = mapPoint(
       (axis) =>
@@ -118,6 +156,12 @@ export function prepareSteering(
     (throughTick - start.tick + 1) * Math.max(1, start.individuals.length) > budget.maxStateRows
   )
     throw Error('E_COLLECTIVE_STEERING_BUDGET: requested state window exceeds declared budget')
+  const declared = snapshotPolicy(policy)
+  const prior = checkpointPolicies.get(start)
+  // Nonzero checkpoints are local handles, not portable state. Callback references are
+  // identity only; callbacks must remain pure functions of their declared inputs.
+  if ((start.tick !== 0 || prior) && (!prior || !samePolicy(prior, declared)))
+    throw Error('E_COLLECTIVE_STEERING_RESTORE: checkpoint provenance or source policy does not match')
   const firstTick = start.tick
   function snapshot(items: readonly IndividualState[]): readonly IndividualState[] {
     return Object.freeze(
@@ -133,12 +177,15 @@ export function prepareSteering(
     )
   }
   const frames = [snapshot(start.individuals)]
-  for (let tick = firstTick; tick < throughTick; tick++) frames.push(snapshot(steerOnce(frames.at(-1)!, policy, tick)))
+  for (let tick = firstTick; tick < throughTick; tick++)
+    frames.push(snapshot(steerDeclared(frames.at(-1)!, declared, tick)))
   return {
     at(tick: number): Checkpoint {
       if (!Number.isSafeInteger(tick) || tick < firstTick || tick > throughTick)
         throw Error('E_COLLECTIVE_STEERING_WINDOW: requested tick was not prepared')
-      return { tick, individuals: frames[tick - firstTick]! }
+      const checkpoint = Object.freeze({ tick, individuals: frames[tick - firstTick]! })
+      checkpointPolicies.set(checkpoint, declared)
+      return checkpoint
     }
   }
 }

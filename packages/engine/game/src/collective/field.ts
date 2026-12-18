@@ -7,6 +7,35 @@ export type Field =
   | (Common & Readonly<{ kind: 'external' | 'guide'; sample: Sampler }>)
   | (Common & Readonly<{ kind: 'radial' | 'vortex'; center: Point; axis: Point; radius: number }>)
 
+/** Capture the declared inputs by value, without running user callbacks. */
+export function snapshotField(field: Field): Field {
+  if (!field || typeof field !== 'object') throw Error('E_COLLECTIVE_FIELD: invalid declaration')
+  const { kind, quantity, strength } = field
+  if (quantity !== 'displacement' && quantity !== 'velocity' && quantity !== 'acceleration')
+    throw Error('E_COLLECTIVE_FIELD_UNIT: unknown quantity')
+  if (typeof strength !== 'function') throw Error('E_COLLECTIVE_FIELD: invalid strength')
+  switch (kind) {
+    case 'external':
+    case 'guide': {
+      const { sample } = field
+      if (typeof sample !== 'function') throw Error('E_COLLECTIVE_FIELD: invalid sampler')
+      return { kind, quantity, strength, sample }
+    }
+    case 'radial':
+    case 'vortex': {
+      const { center, axis, radius } = field
+      validatePoint(center)
+      validatePoint(axis)
+      const axisLength = Math.hypot(...axis)
+      if (!(axisLength > 0 && Number.isFinite(axisLength) && Number.isFinite(radius) && radius >= 0))
+        throw Error('E_COLLECTIVE_FIELD: invalid axis or radius')
+      return { kind, quantity, strength, center: [...center], axis: [...axis], radius }
+    }
+    default:
+      throw Error('E_COLLECTIVE_FIELD: unknown kind')
+  }
+}
+
 /** Pure field read. It never advances phase or converts unlike quantities by implication. */
 export function sampleField(
   field: Field,
@@ -15,17 +44,19 @@ export function sampleField(
 ): Readonly<{ quantity: Quantity; vector: Point }> {
   validatePoint(position)
   if (!Number.isFinite(seconds)) throw Error('E_COLLECTIVE_FIELD: non-finite source seconds')
-  const strength = field.strength(seconds)
+  return sampleDeclaredField(snapshotField(field), position, seconds)
+}
+
+export function sampleDeclaredField(field: Field, position: Point, seconds: number) {
+  const { strength: strengthAt, quantity } = field
+  const strength = strengthAt(seconds)
   if (!Number.isFinite(strength)) throw Error('E_COLLECTIVE_FIELD: non-finite strength')
   let value: Point
   if ('sample' in field) {
-    value = strength === 0 ? [0, 0, 0] : field.sample(position, seconds)
+    const { sample } = field
+    value = strength === 0 ? [0, 0, 0] : sample(position, seconds)
   } else {
-    validatePoint(field.center)
-    validatePoint(field.axis)
     const axisLength = Math.hypot(...field.axis)
-    if (!(axisLength > 0 && Number.isFinite(axisLength) && Number.isFinite(field.radius) && field.radius >= 0))
-      throw Error('E_COLLECTIVE_FIELD: invalid axis or radius')
     const [ax, ay, az] = mapPoint((i) => field.axis[i] / axisLength)
     const [dx, dy, dz] = mapPoint((i) => position[i] - field.center[i])
     const along = ax * dx + ay * dy + az * dz
@@ -42,7 +73,7 @@ export function sampleField(
   validatePoint(value)
   const vector = mapPoint((i) => value[i] * strength)
   validatePoint(vector)
-  return { quantity: field.quantity, vector }
+  return { quantity, vector }
 }
 
 export function addFields(a: ReturnType<typeof sampleField>, b: ReturnType<typeof sampleField>) {

@@ -167,3 +167,73 @@ test('external acceleration joins the adopted steering tick, resumes on source t
     /E_COLLECTIVE_FIELD_UNIT/
   )
 })
+
+test('steering continuation is pinned to local immutable state and the same source policy', () => {
+  const start = { tick: 0, individuals: [{ id: 'p', position: zero, velocity: zero }] }
+  const field = {
+    kind: 'external' as const,
+    quantity: 'acceleration' as const,
+    strength: (seconds: number) => Number(seconds < 11),
+    sample: (): Point => [2, 0, 0]
+  }
+  const policy = {
+    stepSeconds: 0.5,
+    radius: 1,
+    minSeparation: 0,
+    separation: 0,
+    alignment: 0,
+    cohesion: 0,
+    acceleration: { epochSeconds: 10, field }
+  }
+  const budget = { maxSteps: 8, maxStateRows: 12 }
+  const run = prepareSteering(start, 4, policy, budget)
+  const checkpoint = run.at(1)
+  assert.ok(Object.isFrozen(checkpoint))
+  assert.deepEqual(prepareSteering(checkpoint, 4, { ...policy }, budget).at(4), run.at(4))
+  for (const invalid of [
+    { ...policy, stepSeconds: 0.25 },
+    { ...policy, acceleration: { ...policy.acceleration, epochSeconds: 0 } },
+    { ...policy, acceleration: { ...policy.acceleration, field: { ...field, sample: (): Point => [2, 0, 0] } } },
+    { ...policy, acceleration: undefined }
+  ]) {
+    assert.throws(() => prepareSteering(checkpoint, 4, invalid, budget), /E_COLLECTIVE_STEERING_RESTORE/)
+  }
+  assert.throws(() => prepareSteering({ ...checkpoint }, 4, policy, budget), /E_COLLECTIVE_STEERING_RESTORE/)
+})
+
+test('field discriminants are closed and callbacks cannot mutate the prepared declaration', () => {
+  const start = { tick: 0, individuals: [{ id: 'p', position: zero, velocity: zero }] }
+  const field = {
+    kind: 'external' as const,
+    quantity: 'acceleration' as const,
+    strength: () => {
+      Object.assign(field, { quantity: 'velocity', sample: () => [100, 0, 0] })
+      return 1
+    },
+    sample: (): Point => [2, 0, 0]
+  }
+  const policy = {
+    stepSeconds: 0.5,
+    radius: 1,
+    minSeparation: 0,
+    separation: 0,
+    alignment: 0,
+    cohesion: 0,
+    acceleration: { epochSeconds: 10, field }
+  }
+  const budget = { maxSteps: 8, maxStateRows: 12 }
+  const run = prepareSteering(start, 2, policy, budget)
+  assert.deepEqual(run.at(2).individuals[0], { id: 'p', position: [1.5, 0, 0], velocity: [2, 0, 0] })
+  assert.throws(() => prepareSteering(run.at(1), 2, policy, budget), /E_COLLECTIVE_FIELD_UNIT/)
+  const unknown = {
+    kind: 'spin' as never,
+    quantity: 'acceleration' as const,
+    strength: () => {
+      assert.fail('invalid field executed a callback')
+    },
+    center: zero,
+    axis: [0, 1, 0] as Point,
+    radius: 2
+  }
+  assert.throws(() => sampleField(unknown, zero, 0), /E_COLLECTIVE_FIELD: unknown kind/)
+})
