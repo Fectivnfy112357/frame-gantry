@@ -49,7 +49,7 @@
 
 可将 [实体位置组](../rendering/assets.md#绑定着色器输入) 名称作为 `buildScene(doc, {clock: ctx.clock, interactionGroup:'actors'})` 传入，和 waveSources 一起使用或单独启用。水面在世界坐标水平放置时，对水面至水下半个项目单位以内的可见接触点产生局部持续扰动。位于水面上方、隐藏或远离水面的接触点没有效果。提高水面网格的分段数可表现更小的扰动。
 
-引擎内部可用 [motion.ts](../../packages/engine/scene3d/src/motion.ts) 的 `rootSampleAt` 从同秒轨迹取得根位置、朝向与速度，并由 [pose.ts](../../packages/engine/scene3d/src/character/pose.ts) 的 `solveLocalPose` 组合局部关节及世界末端。相机空间投影在 [projection.ts](../../packages/engine/scene3d/src/camera/projection.ts)，空间锚点与静态网格射线查询分别在 [attachments.ts](../../packages/engine/scene3d/src/geometry/attachments.ts) 和 [intersections.ts](../../packages/engine/scene3d/src/geometry/intersections.ts)。这些接口尚未接入宿主的最终视图提交和跨实例绑定。
+引擎内部可用 [trajectory.ts](../../packages/engine/scene3d/src/motion/trajectory.ts) 的 `rootSampleAt` 从同秒轨迹取得根位置、朝向与速度，并由 [pose.ts](../../packages/engine/scene3d/src/character/pose.ts) 的 `solveLocalPose` 组合局部关节及世界末端。相机空间投影在 [projection.ts](../../packages/engine/scene3d/src/camera/projection.ts)，空间锚点与静态网格射线查询分别在 [attachments.ts](../../packages/engine/scene3d/src/geometry/attachments.ts) 和 [intersections.ts](../../packages/engine/scene3d/src/geometry/intersections.ts)。这些接口尚未接入宿主的最终视图提交和跨实例绑定。
 
 有界雨区覆盖的 CPU 查询在 [wet-coverage.ts](../../packages/engine/scene3d/src/environment/wet-coverage.ts)：输入世界 XZ 的矩形雨区与已投影矩形遮蔽范围、网格、有效秒窗和调用方提供的内存及采样工作量预算，输出只读覆盖描述与查询。材质侧 [masks.ts](../../packages/engine/scene3d/src/materials/masks.ts) 按实例、对象和表面登记并读取覆盖。静态地面组件 shot.rain-shelter 已实际使用此覆盖；布局资产及可选 label JSON 覆写可声明雨区、遮蔽及有效窗口。roughness 的 dry 和 wet 端点必须分别由作者给出（范围 [0,1]），只在已放置且有效的覆盖区域内插值；覆盖率本身不等于粗糙度。缺席、雨区外和棚下保持干态。未给端点时只使用色带。雨棚可用 `shelterVelocities` 为每个已投影矩形声明 X/Z 速度（米/秒），从有效窗口起点按时间平移；岸外和窗口外仍按原口径处理。雨棚轮廓和材质使用同一时刻，反向或直接跳帧不需重放。此接口不计算动态雨量、蓄水、雨棚旋转或三维遮蔽投影。
 
