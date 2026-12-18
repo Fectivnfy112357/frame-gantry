@@ -93,6 +93,7 @@ try {
       'compiler/src/adapters/raster-page.ts',
       'scene3d/src/vendor-entry.ts',
       'scene3d/src/three-global-shim.ts',
+      'scene3d/src/lighting/shadow-binding.ts',
       'authoring/src/vendor-entry.ts',
       'authoring/src/internal.ts',
       'raster/src/browser.ts',
@@ -112,7 +113,7 @@ try {
     if (!path.startsWith('packages/engine/')) throw new Error('unexpected browser input: ' + path)
     await cp(join(root, path), join(stage, path))
   }
-  for (const name of ['authoring', 'raster', 'det', 'game', 'schema']) {
+  for (const name of ['authoring', 'raster', 'det', 'game', 'schema', 'scene3d']) {
     const path = join('packages/engine', name, 'package.json')
     await cp(join(root, path), join(stage, path))
   }

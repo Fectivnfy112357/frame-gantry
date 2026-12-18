@@ -13,4 +13,3 @@ export {
   type ViewBasis,
   type ViewTrace
 } from './motion/vehicle-view-history.ts'
-export { bindDirectionalShadows } from './lighting/shadow-binding.ts'

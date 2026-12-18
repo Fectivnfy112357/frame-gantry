@@ -1,7 +1,7 @@
 import { entityData, type EntityGroup } from './entity-data.ts'
 import { reflectionPasses, type ReflectionSpec } from './planar-reflection.ts'
 import { assertGraphicsContext, reportGraphics, cleanup } from './graphics.ts'
-import { bindDirectionalShadows } from '@framegantry/scene3d/internal'
+import { bindDirectionalShadows } from '@framegantry/scene3d/internal/shadow-binding'
 import { beginShaderChannelFrame, bindShader, type CustomShaderSpec } from './shader-bindings.ts'
 export type { ShaderUniformSource, CustomShaderSpec } from './shader-bindings.ts'
 import type { ThreeInstanceConfig } from './three.ts'
