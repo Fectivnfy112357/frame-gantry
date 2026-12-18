@@ -271,3 +271,75 @@ test('Pixi 按实例释放真实有裁剪和半透明遮罩的图层，挂载尚
   assert.equal(r, 255, 'source hue is retained at a half-covered pixel')
   assert.ok(g >= 125 && g <= 130 && g === b, 'half alpha composes once over the white background')
 })
+
+test('Three transparent composites encode straight linear color, then supply premultiplied pixels to the browser', async () => {
+  const png = await capture(
+    `
+import * as THREE from 'three'
+import {installThreeRuntime} from './packages/engine/compiler/src/adapters/three-page.ts'
+import {toneMapV1,encodeSrgbV1} from './packages/engine/compiler/src/color/v1.ts'
+try {
+  document.body.style.backgroundColor='#204060'
+  const materialColor = new THREE.Color('#d06d20')
+  const linear = materialColor.toArray()
+  const encoded = toneMapV1(linear).map(encodeSrgbV1)
+  const seen = []
+  class ObservedRenderer extends THREE.WebGLRenderer {
+    constructor(options) {
+      super(options)
+      const draw=this.render.bind(this)
+      this.render=(scene, camera)=>{
+        const target=this.getRenderTarget()
+        draw(scene,camera)
+        if(target && target.width===96 && target.height===64) {
+          if(target.texture.type!==THREE.HalfFloatType) throw Error('expected half-float linear main target')
+          for(const x of [35,61,48]) {
+            const values=new Uint16Array(4)
+            this.readRenderTargetPixels(target,x,32,1,1,values)
+            seen.push(Array.from(values,THREE.DataUtils.fromHalfFloat))
+          }
+        }
+      }
+    }
+  }
+  const cfg={width:96,height:64,tokens:{},clearColor:'#000000',instancePath:'transparent-layer',captureAlpha:true,
+    material:{clearcoat:null,transmission:null,ior:null,roughness:null,metalness:null},
+    post:{enabled:true,bloom:{threshold:1,strength:0},vignette:0,grain:0,dof:null},
+    shadows:{enabled:false},camera:{position:[0,0,6],lookAt:[0,0,0],near:.1,far:20,fov:45}}
+  const api=installThreeRuntime({THREE:{...THREE,WebGLRenderer:ObservedRenderer},document,console}).create(document.body,cfg)
+  for(const [x,opacity] of [[-1,1],[1,.5]]) {
+    const mesh=new THREE.Mesh(new THREE.PlaneGeometry(1.3,1.8),
+      new THREE.MeshBasicMaterial({color:materialColor,transparent:opacity<1,opacity}))
+    mesh.position.x=x
+    api.scene.add(mesh)
+  }
+  api.lockView(undefined)
+  api.render(0)
+  const close=(actual,expected,tolerance,label)=>{
+    if(actual.length!==expected.length || actual.some((v,i)=>!Number.isFinite(v) || Math.abs(v-expected[i])>tolerance))
+      throw Error(label+': '+JSON.stringify({actual,expected}))
+  }
+  if(seen.length!==3) throw Error('missing actual main target readback '+JSON.stringify(seen))
+  seen.forEach((value,i)=>{
+    const a=[1,.5,0][i]
+    close(value,[...linear.map(v=>v*a),a],.001,'linear premultiplied main target')
+  })
+  const gl=api.renderer.getContext()
+  if(gl.getContextAttributes().premultipliedAlpha!==true) throw Error('browser must expect premultiplied drawing buffer')
+  for(const [x,a] of [[35,1],[61,.5],[48,0]]) {
+    const pixel=new Uint8Array(4)
+    gl.readPixels(x,32,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel)
+    close([...pixel],[...encoded.map(v=>Math.round(v*a*255)),Math.round(a*255)],1,'encoded premultiplied screen')
+  }
+  window.vectorReady='ok'
+} catch(error) {window.vectorReady=String(error)}
+`,
+    'three-transparent-layer-alpha'
+  )
+  const opaque = px(png, 35, 32).slice(0, 3)
+  const translucent = px(png, 61, 32).slice(0, 3)
+  const backdrop = [32, 64, 96]
+  assert.deepEqual(px(png, 48, 32), backdrop)
+  assert.ok(opaque[0] > opaque[1] && opaque[1] > opaque[2])
+  assert.ok(translucent.every((value, i) => Math.abs(value - (opaque[i] + backdrop[i]) / 2) <= 2))
+})

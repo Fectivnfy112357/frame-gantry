@@ -479,11 +479,15 @@ const COMPOSITE_FRAG = [
   // 场景整合 → 场景色调映射 v1 → sRGB 编码（只编码一次）。
   // 离屏 target 里是线性值；ShaderMaterial 不会自动套 outputColorSpace，
   // 少这一步会把线性值直接写屏 → 整帧明显偏暗（实测首版均值 6/255，被 画面连续性 判成黑场）。
-  '  col = toneMapV1(col);',
+  // 透明层的离屏混合存的是预乘线性 RGB。非线性映射与 LUT 必须处理直色，
+  // 编码后才按同一覆盖率预乘，交给浏览器的预乘画布。
+  '  float alpha = uCaptureAlpha ? clamp(base.a,0.0,1.0) : 1.0;',
+  '  if (alpha == 0.0) { gl_FragColor = vec4(0.0); return; }',
+  '  col = toneMapV1(col / alpha);',
   '  col = linearToSrgbV1(col);',
   // 场景作用域调色：只作用在这一层编码后的值上（显示参考层在页面里，不经过这里）
   '  if (uLutOn > 0.5) col = lutSampleV1(col);',
-  '  gl_FragColor = vec4(col, uCaptureAlpha ? clamp(base.a,0.0,1.0) : 1.0);',
+  '  gl_FragColor = vec4(col * alpha, alpha);',
   '}'
 ].join('\n')
 
@@ -574,6 +578,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       antialias: false,
       // 透明捕获只给分层页的 three 块开：整片页与未声明层组仍是 alpha:false（逐位不变）。
       alpha: cfg.captureAlpha === true,
+      premultipliedAlpha: true,
       preserveDrawingBuffer: true
     })
     // Three BufferAttribute callbacks are shared across graphics contexts.
