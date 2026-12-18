@@ -87,12 +87,13 @@ test('actual example draws and clears opacity, clipping and absence without muta
     }
   )
   const reads = resolveDomainBindings(producers, hud)
-  function snapshot(frame: number) {
+  function snapshot(frame: number, edit?: () => void) {
     subject.drawAt({
       el: shot,
       frameIndex: frame,
       theme: { 'color.surface': '#223344', 'color.text': '#aabbcc', 'color.accent': '#113399' }
     })
+    edit?.()
     camera.updateMatrixWorld(true)
     locked = camera.clone()
     // Perturb the mutable candidate camera; the consumer must read the committed snapshot.
@@ -121,6 +122,7 @@ test('actual example draws and clears opacity, clipping and absence without muta
   for (const [frame, reason] of [
     [9, 'occluded'],
     [18, 'unknown'],
+    [29, 'unknown'],
     [35, 'lateral'],
     [42, 'behind'],
     [51, 'absent']
@@ -129,10 +131,25 @@ test('actual example draws and clears opacity, clipping and absence without muta
     assert.equal(result.rendered?.text, '')
     assert.equal(result.rendered?.visible, false)
     assert.equal(result.line?.visible, false)
+    if (frame === 29) {
+      assert.equal(shot.subject.visible, false)
+      assert.equal(result.projection?.clip, 'inside')
+      assert.deepEqual(result.projection?.point, [240, 135])
+    }
     if (reason === 'absent') assert.equal(result.projection, null)
     else if (reason === 'occluded' || reason === 'unknown') assert.equal(result.projection?.visibility.kind, reason)
     else assert.equal(result.projection?.clip, reason)
   }
+  const gap = snapshot(0, () => {
+    // A named and visible mesh may still miss the ray: move its vertices,
+    // not its local anchor or transform.
+    shot.subject.geometry.translate(2, 0, 0)
+  })
+  assert.equal(shot.subject.visible, true)
+  assert.equal(gap.projection?.clip, 'inside')
+  assert.equal(gap.projection?.visibility.kind, 'unknown')
+  assert.equal(gap.rendered?.text, '')
+  shot.subject.geometry.translate(-2, 0, 0)
   assert.deepEqual(snapshot(26).rendered, first.rendered)
   assert.deepEqual(snapshot(0), first)
 })

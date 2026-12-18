@@ -518,6 +518,7 @@ Chase damping is visual. A resumed capture can prewarm changed damping from its 
 `framegantry render --assembly view-label-study.json --format png-sequence --out out/view-label`。
 
 镜头组件提供实际的不透明目标，按该时刻已经提交的视图发布 `ScreenProjection`。
-HUD 通过 `resultRefs` 绑定目标，显示 `slots.label` 指定的文字。示例仅显示已证实可见的
-目标；遮挡、遮挡未知、离屏和结果缺席都清除文字与引线，不重新计算相机、不沿用上一帧。
+HUD 通过 `resultRefs` 绑定目标，显示 `slots.label` 指定的文字。示例要求同一道锁定视图射线
+命中目标自身的真实几何，作为定位参考，不证明目标已经通过最终渲染。目标隐藏、被遮挡、
+遮挡未知、离屏或结果缺席时都清除文字与引线，不重新计算相机、不沿用上一帧。
 套用到自己的工程时，让 HUD 所采用的视图身份、画幅与绑定的投影生产者一致。

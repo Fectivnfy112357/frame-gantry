@@ -49,8 +49,9 @@ try {
   const first = await frame(0)
   assert.deepEqual(first, { text: 'Plate A', visible: true, from: [240, 135] })
   const visible = Buffer.from(await page.screenshot())
-  for (const index of [9, 18, 35, 42, 51]) {
+  for (const index of [9, 18, 29, 35, 42, 51]) {
     assert.deepEqual(await frame(index), { text: '', visible: false, from: [0, 0] })
+    if (index === 29) assert.notDeepEqual(Buffer.from(await page.screenshot()), visible)
   }
   assert.deepEqual(await frame(26), first)
   assert.deepEqual(await frame(0), first)
