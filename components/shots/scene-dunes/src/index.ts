@@ -26,7 +26,7 @@ export default {
     scene.add(built.root)
     if (built.root.userData.fog) scene.fog = built.root.userData.fog
 
-    // 留痕（不进判据）：地形高度数组是渲染与物理共用的那一份，摘要 + 一次物理侧采样可复核。
+    // 留痕：按可查询三角面取地表位置；未命中为 null，不夹到地图边缘。
     if (built.terrain) {
       const blocks = built.terrain.splitForDisplay(28)
       console.info('__renderSdk:scene-terrain-blocks ' + JSON.stringify(blocks.ids))
@@ -37,13 +37,19 @@ export default {
         if (detail !== previousDetail) console.info('__renderSdk:scene-terrain-detail ' + detail)
         previousDetail = detail
       })
+      const bounds = new opts.three.Box3().setFromObject(built.terrain.mesh)
+      const hits = built.terrain.raySurface(
+        [0, bounds.max.y, 0],
+        [0, -1, 0],
+        Math.max(Number.MIN_VALUE, bounds.max.y - bounds.min.y)
+      )
       console.info(
         '__renderSdk:scene-terrain ' +
           JSON.stringify({
             heights: built.terrain.heights.length,
             segments: built.terrain.segments,
             digest: built.terrain.digest,
-            sample: built.terrain.heightAt(0, 0)
+            sample: hits[0]?.worldPoint[1] ?? null
           })
       )
     }

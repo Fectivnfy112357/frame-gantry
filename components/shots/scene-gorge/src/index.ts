@@ -15,16 +15,23 @@ export default {
     opts.onBeforePaintFromView(({ position }) => built.sky.mesh.position.set(position.x, position.y, position.z))
     el.__scene = built
     el.__pathFov = built.camera.fov
-    if (built.terrain)
+    if (built.terrain) {
+      const bounds = new opts.three.Box3().setFromObject(built.terrain.mesh)
+      const hits = built.terrain.raySurface(
+        [0, bounds.max.y, 0],
+        [0, -1, 0],
+        Math.max(Number.MIN_VALUE, bounds.max.y - bounds.min.y)
+      )
       console.info(
         '__renderSdk:scene-terrain ' +
           JSON.stringify({
             heights: built.terrain.heights.length,
             segments: built.terrain.segments,
             digest: built.terrain.digest,
-            sample: built.terrain.heightAt(0, 0)
+            sample: hits[0]?.worldPoint[1] ?? null
           })
       )
+    }
     console.info(
       '__renderSdk:scene ' +
         JSON.stringify({

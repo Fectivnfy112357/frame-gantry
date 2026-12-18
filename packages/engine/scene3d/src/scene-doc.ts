@@ -1,6 +1,8 @@
+import { hash2 } from './noise-hash.ts'
 import { terrainVertexColors } from './materials/terrain.ts'
-import type { closestSurface, raySurface } from './geometry/intersections.ts'
-import { bindSurfaceQueries } from './geometry/surface-selection.ts'
+import { bindTerrainQueries } from './terrain/query.ts'
+import { heightFieldOf, type HeightField } from './terrain/field.ts'
+import { prepareTerrainMesh, terrainMeshInput } from './terrain/mesh.ts'
 import { bindSceneObjectLifetime } from './bindings.ts'
 import { createTerrainBlocks } from './environment/terrain-blocks.ts'
 import { createAtmosphere, SKY_VERT, SKY_FRAG } from './environment/atmosphere.ts'
@@ -23,6 +25,8 @@ import { sceneInputSignature, type ScenePreparedSource } from './scene-preparati
 
 // 错误类型与校验原语只有一份（validate.ts）；这里再导出是为了既有调用方按包根导入不改。
 export { SceneDocError } from './validate.ts'
+export { buildHeightField, heightFieldOf, terrainPreparationInput, type HeightField } from './terrain/field.ts'
+export { prepareTerrainMesh, terrainMeshInput, type PreparedTerrain } from './terrain/mesh.ts'
 
 /**
  * 场景描述文档（SceneDoc，）：{ terrain, water, sky, lights[], entities[], camera, timeline }。
@@ -35,7 +39,7 @@ export { SceneDocError } from './validate.ts'
  *    不读墙钟、不累加「自上次绘制以来过了多少毫秒」；顺序渲染与任意帧 seek 必须同帧同画面。
  *  - 地形与物理同源：高度数组只算一次，渲染网格与物理采样读同一份数组，
  *    物理侧不重新对噪声函数采样。本文把这件事做成可观测的：build 结果同时给出
- *    heights（网格用的那份）、heightAt(x,z)（物理侧该用的那个）与 mesh 顶点。
+ *    heights（网格用的那份）、heightAt(x,z)（仅非接触标量）与 mesh 顶点。
  *  - 实体按 id 排序后构造：物理求解对构造顺序敏感，排序把「书写顺序」这一自由度消掉。
  *
  * 本包不 import three：THREE 由 vendor 单包提供为全局对象，运行时注入（第 4 条）。
@@ -468,184 +472,6 @@ export function scenePreparationInputs(raw: unknown) {
   return { world: source.world, camera }
 }
 
-export function terrainPreparationInput({ segments, seed, heightScale }: TerrainSpec) {
-  return { segments, seed, heightScale }
-}
-
-// ---------------------------------------------------------------------------
-// 确定性噪声：整数哈希 + 双线性平滑插值。纯 JS、无 Math.random、无墙钟。
-// ---------------------------------------------------------------------------
-
-function hash2(ix: number, iy: number, seed: number): number {
-  let h = Math.imul(ix | 0, 374761393) ^ Math.imul(iy | 0, 668265263) ^ Math.imul(seed | 0, 1442695041)
-  h = Math.imul(h ^ (h >>> 13), 1274126177)
-  h = h ^ (h >>> 16)
-  return (h >>> 0) / 4294967295
-}
-
-function smooth(t: number): number {
-  return t * t * (3 - 2 * t)
-}
-
-function valueNoise(x: number, y: number, seed: number): number {
-  const x0 = Math.floor(x)
-  const y0 = Math.floor(y)
-  const fx = smooth(x - x0)
-  const fy = smooth(y - y0)
-  const a = hash2(x0, y0, seed)
-  const b = hash2(x0 + 1, y0, seed)
-  const c = hash2(x0, y0 + 1, seed)
-  const d = hash2(x0 + 1, y0 + 1, seed)
-  const top = a + (b - a) * fx
-  const bottom = c + (d - c) * fx
-  return top + (bottom - top) * fy
-}
-
-/**
- * 高度数组：**物理与渲染共用的那一份**。返回值归一化到 [0,1] 后乘 heightScale。
- * 采样口径：网格顶点 (ix,iy) ↔ heights[iy*(segments+1)+ix]，世界坐标
- * x = ix/segments*size[0] - size[0]/2、z = iy/segments*size[1] - size[1]/2。
- */
-export function buildHeightField(t: ReturnType<typeof terrainPreparationInput>): Float32Array {
-  const n = t.segments
-  const out = new Float32Array((n + 1) * (n + 1))
-  let min = Infinity
-  let max = -Infinity
-  for (let iy = 0; iy <= n; iy++) {
-    for (let ix = 0; ix <= n; ix++) {
-      // 三倍频：基频 2.5 个周期 + 2 个倍频，gain 0.5（归一化后仍在 [0,1]）
-      let v = 0
-      let amp = 1
-      let freq = 2.5
-      let norm = 0
-      for (let o = 0; o < 3; o++) {
-        v += valueNoise((ix / n) * freq, (iy / n) * freq, t.seed + o * 1013) * amp
-        norm += amp
-        amp *= 0.5
-        freq *= 2
-      }
-      // Normalize the same stored field that the mesh and interpolator read.
-      // Comparing unrounded extrema to rounded samples can produce negative heights.
-      v = Math.fround(v / norm)
-      const idx = iy * (n + 1) + ix
-      out[idx] = v
-      if (v < min) min = v
-      if (v > max) max = v
-    }
-  }
-  // 归一到 [0,1]：不同种子下高度尺度含义一致
-  const span = max - min || 1
-  for (let i = 0; i < out.length; i++) out[i] = (((out[i] as number) - min) / span) * t.heightScale
-  return out
-}
-
-export interface HeightField {
-  /** 网格用的那份数组（渲染与物理共用；不做第二份拷贝） */
-  heights: Float32Array
-  size: [number, number]
-  segments: number
-  /** 物理侧应调用的采样：对同一份数组做双线性插值，不重新对噪声采样 */
-  heightAt(x: number, z: number): number
-  digest: string
-}
-
-export function heightFieldOf(t: TerrainSpec, heights = buildHeightField(t)): HeightField {
-  const n = t.segments
-  const w = t.size[0]
-  const h = t.size[1]
-  const heightAt = (x: number, z: number): number => {
-    const u = Math.min(Math.max((x + w / 2) / w, 0), 1) * n
-    const v = Math.min(Math.max((z + h / 2) / h, 0), 1) * n
-    const ix = Math.min(Math.floor(u), n - 1)
-    const iy = Math.min(Math.floor(v), n - 1)
-    const fx = u - ix
-    const fy = v - iy
-    const h00 = heights[iy * (n + 1) + ix] as number
-    const h10 = heights[iy * (n + 1) + ix + 1] as number
-    const h01 = heights[(iy + 1) * (n + 1) + ix] as number
-    const h11 = heights[(iy + 1) * (n + 1) + ix + 1] as number
-    const top = h00 + (h10 - h00) * fx
-    const bottom = h01 + (h11 - h01) * fx
-    return top + (bottom - top) * fy
-  }
-  // 摘要取数组字节（Float32 位模式）：同种子同参数必须同摘要
-  const bytes = new Uint8Array(new Float32Array(heights).buffer)
-  let a = 0x811c9dc5
-  for (let i = 0; i < bytes.length; i++) {
-    a ^= bytes[i] as number
-    a = Math.imul(a, 0x01000193) >>> 0
-  }
-  return { heights, size: t.size, segments: n, heightAt, digest: (a >>> 0).toString(16).padStart(8, '0') }
-}
-
-export interface PreparedTerrain {
-  heights: number[]
-  data: object
-  // Pure material weights; the actual theme still owns color values.
-  bands: number[]
-}
-
-export function terrainMeshInput(t: TerrainSpec) {
-  return { ...terrainPreparationInput(t), size: t.size }
-}
-
-export function prepareTerrainMesh(THREE: any, t: ReturnType<typeof terrainMeshInput>): PreparedTerrain {
-  const heights = buildHeightField(t)
-  const n = t.segments
-  // This uses one common source for the visible surface and physical samples.
-  const count = (n + 1) * (n + 1)
-  const positions = new Float32Array(count * 3)
-  for (let iy = 0; iy <= n; iy++) {
-    for (let ix = 0; ix <= n; ix++) {
-      const i = iy * (n + 1) + ix
-      positions[i * 3] = (ix / n) * t.size[0] - t.size[0] / 2
-      positions[i * 3 + 1] = heights[i] as number
-      positions[i * 3 + 2] = (iy / n) * t.size[1] - t.size[1] / 2
-    }
-  }
-  const indices = new Uint32Array(n * n * 6)
-  let k = 0
-  for (let iy = 0; iy < n; iy++) {
-    for (let ix = 0; ix < n; ix++) {
-      const a = iy * (n + 1) + ix
-      const b = a + 1
-      const c = a + (n + 1)
-      const d = c + 1
-      indices[k++] = a
-      indices[k++] = c
-      indices[k++] = b
-      indices[k++] = b
-      indices[k++] = c
-      indices[k++] = d
-    }
-  }
-  const geometry = new THREE.BufferGeometry()
-  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
-  geometry.setIndex(new THREE.BufferAttribute(indices, 1))
-  geometry.computeVertexNormals()
-  const bands: number[] = []
-  const representedHeight = Math.fround(t.heightScale)
-  for (let iy = 0; iy <= n; iy++) {
-    for (let ix = 0; ix <= n; ix++) {
-      const i = iy * (n + 1) + ix
-      const h = heights[i]!
-      const ups = iy > 0 ? heights[i - (n + 1)]! : h
-      const downs = iy < n ? heights[i + (n + 1)]! : h
-      const lefts = ix > 0 ? heights[i - 1]! : h
-      const rights = ix < n ? heights[i + 1]! : h
-      const slope = Math.min(
-        1,
-        (Math.abs(h - ups) + Math.abs(h - downs) + Math.abs(h - lefts) + Math.abs(h - rights)) /
-          (representedHeight * 0.5 || 1)
-      )
-      bands.push(h / (representedHeight || 1), slope * 0.45)
-    }
-  }
-  const data = geometry.toJSON().data
-  geometry.dispose()
-  return { heights: [...heights], bands, data }
-}
-
 // ---------------------------------------------------------------------------
 // 着色器（水与天空）：时间只由帧号给的 uniform 决定，不用累加相位。
 // 颜色 uniform 传线性值（three 的 Color 已按工作色彩空间线性化），
@@ -693,12 +519,11 @@ export interface CameraRig {
 export interface BuiltScene {
   root: any
   terrain:
-    | (HeightField & {
-        mesh: any
-        raySurface: (origin: Vec3, direction: Vec3, maxDistance: number) => ReturnType<typeof raySurface>
-        closestSurface: (point: Vec3, maxDistance: number) => ReturnType<typeof closestSurface>
-        splitForDisplay: (blockCells: number) => ReturnType<typeof createTerrainBlocks>
-      })
+    | (HeightField &
+        ReturnType<typeof bindTerrainQueries> & {
+          mesh: any
+          splitForDisplay: (blockCells: number) => ReturnType<typeof createTerrainBlocks>
+        })
     | null
   water: {
     mesh: any
@@ -792,20 +617,11 @@ export function createSceneDoc(opts: SceneBuildOptions): {
     mesh.receiveShadow = true
     owner.add(mesh)
     const readSurface = bindSceneObjectLifetime(mesh, owner, 'terrain')
-    const queries = bindSurfaceQueries(THREE, [{ surfaceId: 'terrain', mesh }])
-    const sync = () => readSurface().updateWorldMatrix(true, false)
     let split = false
     return {
       ...field,
       mesh,
-      raySurface(origin, direction, maxDistance) {
-        sync()
-        return queries.ray({ origin, direction, maxDistance })
-      },
-      closestSurface(point, maxDistance) {
-        sync()
-        return queries.nearest(point, maxDistance)
-      },
+      ...bindTerrainQueries(THREE, mesh, readSurface),
       splitForDisplay(blockCells) {
         if (split) throw new SceneDocError('E_SCENE_TERRAIN_BLOCK', '/terrain', 'terrain is already split')
         readSurface()
@@ -1234,6 +1050,7 @@ export function createSceneDoc(opts: SceneBuildOptions): {
   return {
     validate: validateSceneDoc,
     build,
+    /** 非接触标量：支撑、碰撞与落点必须对已挂载的实际三角面查询。 */
     heightAt(docRaw: unknown, x: number, z: number): number {
       const doc = validateSceneDoc(docRaw)
       if (!doc.terrain) throw new SceneDocError('E_SCENE_NO_TERRAIN', '/terrain', 'scene has no terrain to sample')

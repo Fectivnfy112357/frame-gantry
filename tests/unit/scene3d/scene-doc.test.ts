@@ -171,6 +171,11 @@ test('地形射线按实际绘制三角形取有界支撑，不夹取场边缘',
   assert.equal(nearest.faceId, hit.faceId)
   assert.ok(Math.abs(terrain.heightAt(0.25, 0.25) - bilinear) < 1e-12)
   assert.notEqual(triangle, bilinear)
+  const vertical = (x: number, z: number) => terrain.raySurface([x, 5, z], [0, -1, 0], 10)[0]?.worldPoint[1]
+  assert.ok(Math.abs(vertical(0.5, 0.5)! - (b! + c!) / 2) < 1e-12, 'shared diagonal uses its two vertices')
+  assert.ok(Math.abs(vertical(0.75, 0.75)! - (b! + c! + 2 * d!) / 4) < 1e-12, 'other side uses its own face')
+  assert.equal(vertical(5, 5), undefined)
+  assert.equal(terrain.heightAt(5, 5), terrain.heightAt(4, 4), 'legacy non-contact scalar deliberately clamps')
   assert.deepEqual(probe(5), [])
   assert.ok(terrain.heightAt(5, 0.25) !== 0, '标量场保留域外夹取，不能代做支撑查询')
   mesh.geometry.setDrawRange(0, hit.faceId * 3)
