@@ -1,5 +1,5 @@
 import { copyCoverageUpload, coverageTexelBounds, createWetCoverage } from '../environment/wet-coverage.ts'
-import { createMaskRegistry } from './masks.ts'
+import { coverageMasksOf } from './masks.ts'
 
 /** Bounded horizontal world-XZ surface. The material owns its single-channel coverage texture. */
 export function buildCoverageSurface(
@@ -20,47 +20,89 @@ export function buildCoverageSurface(
     throw new Error('E_COVERAGE_ROUGHNESS: expected two endpoints within [0,1]')
   const coverage = createWetCoverage(input)
   const d = coverage.descriptor
-  const registry = createMaskRegistry(instancePath)
-  registry.registerEnvironment(d.owner.resultName, coverage)
-  const [width, height] = d.resolution
-  const footprint = coverageTexelBounds(coverage)
-  const [cropX, cropZ, cropWidth, cropHeight] = footprint
-  const initial = copyCoverageUpload(coverage)
-  const lit = response ? litMaterial(T, initial, width, height, footprint, tint, response) : null
-  // Three's partial-upload path only supports RGBA. Keep a single-channel
-  // texture, but do not transfer texels that can never contain rain.
-  const texture = lit
-    ? null
-    : new T.DataTexture(
-        initial.length ? initial : new Float32Array(1),
-        cropWidth || 1,
-        cropHeight || 1,
-        T.RedFormat,
-        T.FloatType
-      )
-  if (texture) {
-    texture.minFilter = texture.magFilter = T.NearestFilter
-    texture.generateMipmaps = false
-    texture.needsUpdate = true
+  const registry = coverageMasksOf(scene as object, instancePath)
+  const release = registry.registerEnvironment(d.owner.resultName, coverage)
+  let material: any, geometry: any
+  const ownedTextures = new Set<any>()
+  let disposed = false
+  function dispose() {
+    if (disposed) return
+    disposed = true
+    const textures = [...ownedTextures]
+    ownedTextures.clear()
+    const errors: unknown[] = []
+    try {
+      for (const cleanup of [
+        () => material?.removeEventListener('dispose', dispose),
+        ...textures.map((t) => () => t.dispose())
+      ]) {
+        try {
+          cleanup()
+        } catch (error) {
+          errors.push(error)
+        }
+      }
+    } finally {
+      release()
+    }
+    if (errors.length === 1) throw errors[0]
+    if (errors.length) throw new AggregateError(errors, 'coverage texture disposal failed')
   }
-  const material =
-    lit?.material ??
-    new T.ShaderMaterial({
-      uniforms: {
-        coverage: { value: texture },
-        present: { value: 0 },
-        fullGrid: { value: new T.Vector2(width, height) },
-        cropGrid: { value: new T.Vector4(cropX, cropZ, cropWidth, cropHeight) },
-        dry: { value: new T.Color(tint.dry) },
-        wet: { value: new T.Color(tint.wet) }
-      },
-      vertexShader: `
+  try {
+    const [width, height] = d.resolution
+    const footprint = coverageTexelBounds(coverage)
+    const [cropX, cropZ, cropWidth, cropHeight] = footprint
+    const initial = copyCoverageUpload(coverage)
+    const lit = response
+      ? litMaterial(
+          T,
+          initial,
+          width,
+          height,
+          footprint,
+          tint,
+          response,
+          (value) => {
+            material = value
+          },
+          (value) => ownedTextures.add(value)
+        )
+      : null
+    // Three's partial-upload path only supports RGBA. Keep a single-channel
+    // texture, but do not transfer texels that can never contain rain.
+    const texture = lit
+      ? null
+      : new T.DataTexture(
+          initial.length ? initial : new Float32Array(1),
+          cropWidth || 1,
+          cropHeight || 1,
+          T.RedFormat,
+          T.FloatType
+        )
+    if (texture) {
+      ownedTextures.add(texture)
+      texture.minFilter = texture.magFilter = T.NearestFilter
+      texture.generateMipmaps = false
+      texture.needsUpdate = true
+    }
+    material =
+      lit?.material ??
+      new T.ShaderMaterial({
+        uniforms: {
+          coverage: { value: texture },
+          present: { value: 0 },
+          fullGrid: { value: new T.Vector2(width, height) },
+          cropGrid: { value: new T.Vector4(cropX, cropZ, cropWidth, cropHeight) },
+          dry: { value: new T.Color(tint.dry) },
+          wet: { value: new T.Color(tint.wet) }
+        },
+        vertexShader: `
       varying vec2 coverageUV;
       void main() {
         coverageUV = vec2(uv.x, 1. - uv.y);
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
       }`,
-      fragmentShader: `
+        fragmentShader: `
       uniform sampler2D coverage;
       uniform float present;
       uniform vec2 fullGrid;
@@ -77,77 +119,83 @@ export function buildCoverageSurface(
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`
-    })
-  if (texture) material.addEventListener('dispose', () => texture.dispose())
-  const [sizeX, sizeZ] = d.rect.size
-  const [x, y, z] = d.rect.origin
-  const geometry = new T.PlaneGeometry(sizeX, sizeZ)
-  geometry.rotateX(-Math.PI / 2)
-  const mesh = new T.Mesh(geometry, material)
-  mesh.position.set(x + sizeX / 2, y, z + sizeZ / 2)
-  mesh.updateMatrix()
-  const placed = [...mesh.matrix.elements]
-  // This adapter owns the single committed world-space placement; it must not
-  // be attached under a moving/scaled transform while using a static grid.
-  let disposed = false
-  function dispose() {
-    disposed = true
-    material.removeEventListener('dispose', dispose)
-  }
-  material.addEventListener('dispose', dispose)
-  function requireAdopted() {
-    if (disposed) throw new Error('E_COVERAGE_SCOPE: ' + instancePath + '/' + d.surfaceId + ' released')
-    let owner = mesh.parent
-    while (owner && owner !== scene) owner = owner.parent
-    if (owner !== scene || mesh.material !== material || mesh.geometry !== geometry)
-      throw new Error('E_COVERAGE_SCOPE: ' + instancePath + '/' + d.surfaceId + ' is not bound to its adopted scene')
-    mesh.updateWorldMatrix(true, false)
-    if (mesh.matrixWorld.elements.some((value: number, index: number) => value !== placed[index]))
-      throw new Error('E_COVERAGE_TRANSFORM: ground must stay in its authored world placement')
-  }
-  // Guard the actual material resource, not just the original mesh hook.
-  // A second mesh may not borrow a wetness texture by reusing this material.
-  material.onBeforeRender = (
-    renderer: unknown,
-    drawingScene: unknown,
-    _camera: unknown,
-    drawGeometry: unknown,
-    drawObject: unknown
-  ) => {
-    requireAdopted()
-    if (drawingScene !== scene || drawObject !== mesh || drawGeometry !== geometry)
-      throw new Error('E_COVERAGE_SCOPE: ' + instancePath + '/' + d.surfaceId + ' received a foreign draw')
-    lit?.prepareForDraw(renderer)
-  }
-  let preparedAt = d.validWindow.fromSeconds
-  return {
-    mesh,
-    sample(point: readonly [number, number, number], seconds: number) {
-      requireAdopted()
-      return registry.apply(d.owner.objectId, d.surfaceId, d.owner.resultName, point, seconds, 0, 1)
-    },
-    shelterPosesAt(seconds: number) {
-      requireAdopted()
-      return coverage.shelterPosesAt(seconds)
-    },
-    at(seconds: number) {
-      requireAdopted()
-      if (!Number.isFinite(seconds)) throw new Error('E_COVERAGE_TIME')
-      const present = seconds >= d.validWindow.fromSeconds && seconds < d.validWindow.toSeconds
-      if (coverage.animated && present && seconds !== preparedAt) {
-        const texels = copyCoverageUpload(coverage, seconds)
-        if (lit) lit.update(texels)
-        else {
-          if (texels.some((value, i) => value !== texture.image.data[i])) {
-            texture.image.data.set(texels)
-            texture.needsUpdate = true
-          }
-        }
-        preparedAt = seconds
-      }
-      if (lit) lit.setPresent(present)
-      else material.uniforms.present.value = present ? 1 : 0
+      })
+    const [sizeX, sizeZ] = d.rect.size
+    const [x, y, z] = d.rect.origin
+    geometry = new T.PlaneGeometry(sizeX, sizeZ)
+    geometry.rotateX(-Math.PI / 2)
+    const mesh = new T.Mesh(geometry, material)
+    mesh.position.set(x + sizeX / 2, y, z + sizeZ / 2)
+    mesh.updateMatrix()
+    const placed = [...mesh.matrix.elements]
+    // This adapter owns the single committed world-space placement; it must not
+    // be attached under a moving/scaled transform while using a static grid.
+    material.addEventListener('dispose', dispose)
+    function requireAdopted() {
+      if (disposed) throw new Error('E_COVERAGE_SCOPE: ' + instancePath + '/' + d.surfaceId + ' released')
+      let owner = mesh.parent
+      while (owner && owner !== scene) owner = owner.parent
+      if (owner !== scene || mesh.material !== material || mesh.geometry !== geometry)
+        throw new Error('E_COVERAGE_SCOPE: ' + instancePath + '/' + d.surfaceId + ' is not bound to its adopted scene')
+      mesh.updateWorldMatrix(true, false)
+      if (mesh.matrixWorld.elements.some((value: number, index: number) => value !== placed[index]))
+        throw new Error('E_COVERAGE_TRANSFORM: ground must stay in its authored world placement')
     }
+    // Guard the actual material resource, not just the original mesh hook.
+    // A second mesh may not borrow a wetness texture by reusing this material.
+    material.onBeforeRender = (
+      renderer: unknown,
+      drawingScene: unknown,
+      _camera: unknown,
+      drawGeometry: unknown,
+      drawObject: unknown
+    ) => {
+      requireAdopted()
+      if (drawingScene !== scene || drawObject !== mesh || drawGeometry !== geometry)
+        throw new Error('E_COVERAGE_SCOPE: ' + instancePath + '/' + d.surfaceId + ' received a foreign draw')
+      lit?.prepareForDraw(renderer)
+    }
+    let preparedAt = d.validWindow.fromSeconds
+    return {
+      mesh,
+      sample(point: readonly [number, number, number], seconds: number) {
+        requireAdopted()
+        return registry.apply(d.owner.objectId, d.surfaceId, d.owner.resultName, point, seconds, 0, 1)
+      },
+      shelterPosesAt(seconds: number) {
+        requireAdopted()
+        return coverage.shelterPosesAt(seconds)
+      },
+      at(seconds: number) {
+        requireAdopted()
+        if (!Number.isFinite(seconds)) throw new Error('E_COVERAGE_TIME')
+        const present = seconds >= d.validWindow.fromSeconds && seconds < d.validWindow.toSeconds
+        if (coverage.animated && present && seconds !== preparedAt) {
+          const texels = copyCoverageUpload(coverage, seconds)
+          if (lit) lit.update(texels)
+          else {
+            if (texels.some((value, i) => value !== texture.image.data[i])) {
+              texture.image.data.set(texels)
+              texture.needsUpdate = true
+            }
+          }
+          preparedAt = seconds
+        }
+        if (lit) lit.setPresent(present)
+        else material.uniforms.present.value = present ? 1 : 0
+      }
+    }
+  } catch (error) {
+    // Keep the construction diagnostic. A partially allocated backend object
+    // must neither retain its claim nor prevent other allocations being freed.
+    for (const cleanup of [() => geometry?.dispose(), () => material?.dispose(), dispose]) {
+      try {
+        cleanup()
+      } catch {
+        // The original construction failed independently of cleanup.
+      }
+    }
+    throw error
   }
 }
 
@@ -158,9 +206,12 @@ function litMaterial(
   height: number,
   footprint: ReturnType<typeof coverageTexelBounds>,
   tint: { dry: string; wet: string },
-  roughness: { dry: number; wet: number }
+  roughness: { dry: number; wet: number },
+  ownMaterial: (material: any) => void,
+  ownTexture: (texture: any) => void
 ) {
   const material = new T.MeshStandardMaterial({ roughness: 1, metalness: 0 })
+  ownMaterial(material)
   const dry = new T.Color(tint.dry),
     wet = new T.Color(tint.wet),
     color = new T.Color()
@@ -191,6 +242,7 @@ function litMaterial(
     if (cropped?.length) writeFootprint(cropped, albedo, rough)
     const tex = (values: Float32Array, space: string) => {
       const texture = new T.DataTexture(values, w, h, T.RGBAFormat, T.FloatType)
+      ownTexture(texture)
       texture.colorSpace = space
       texture.minFilter = texture.magFilter = T.NearestFilter
       texture.generateMipmaps = false
@@ -238,9 +290,6 @@ function litMaterial(
       }
     }
   }
-  material.addEventListener('dispose', () => {
-    for (const texture of [covered.map, covered.roughnessMap, absent.map, absent.roughnessMap]) texture.dispose()
-  })
   return {
     material,
     setPresent,

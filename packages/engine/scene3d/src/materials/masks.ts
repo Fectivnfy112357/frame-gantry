@@ -20,7 +20,7 @@ export function createMaskRegistry(instancePath: string) {
   if (!instancePath) throw new Error('E_MASK_SCOPE')
   const masks = new Map<string, { producer: Producer; sample: Sample }>()
   const keyOf = (objectId: string, surfaceId: string, key: string) => JSON.stringify([objectId, surfaceId, key])
-  function register(ref: StaticMask, producer: Producer, coverage: Sample): void {
+  function register(ref: StaticMask, producer: Producer, coverage: Sample): () => void {
     if (!ref?.owner || ref.owner.instancePath !== instancePath)
       throw new Error('E_MASK_SCOPE: ' + (ref?.owner?.instancePath ?? 'unbound') + ' cannot write ' + instancePath)
     if (
@@ -47,17 +47,22 @@ export function createMaskRegistry(instancePath: string) {
     )
       throw new Error('E_MASK_WINDOW: ' + instancePath + ' ' + ref.key)
     const id = keyOf(ref.owner.objectId, ref.surfaceId, ref.key)
-    if (masks.has(id)) throw new Error('E_MASK_DUPLICATE: ' + id)
-    masks.set(id, {
+    if (masks.has(id)) throw new Error('E_MASK_DUPLICATE: ' + instancePath + '/' + id)
+    const entry = {
       producer,
-      sample: (point, seconds) =>
+      sample: (point: Point, seconds: number) =>
         window && (seconds < window.fromSeconds || seconds >= window.toSeconds) ? null : coverage(point, seconds)
-    })
+    }
+    masks.set(id, entry)
+    // A stale release can never revoke a later producer at the same key.
+    return () => {
+      if (masks.get(id) === entry) masks.delete(id)
+    }
   }
-  function registerStatic(ref: StaticMask, coverage: Sample): void {
-    register(ref, 'static', coverage)
+  function registerStatic(ref: StaticMask, coverage: Sample) {
+    return register(ref, 'static', coverage)
   }
-  function registerEnvironment(key: string, coverage: WetCoverage): void {
+  function registerEnvironment(key: string, coverage: WetCoverage) {
     const parsed = coverageDescriptorSchema.safeParse(coverage?.descriptor)
     if (!parsed.success || typeof coverage?.coverageAt !== 'function')
       throw new Error('E_MASK_FRAME: ' + instancePath + ' ' + key)
@@ -69,7 +74,7 @@ export function createMaskRegistry(instancePath: string) {
       units: 'm',
       transformOwner: 'surface'
     }
-    register(
+    return register(
       { owner: descriptor.owner, surfaceId: descriptor.surfaceId, key, frame, validWindow: descriptor.validWindow },
       'environment',
       (point, seconds) => coverage.coverageAt([point[0], point[2]], seconds)
@@ -111,4 +116,16 @@ export function createMaskRegistry(instancePath: string) {
     return dry + (wet - dry) * amount
   }
   return { registerStatic, registerEnvironment, coverageAt, apply }
+}
+
+// Scene identity distinguishes separate mount generations that reused the same
+// instance path. Rebinding the kit to the same scene cannot create another registry.
+const mounted = new WeakMap<object, Map<string, ReturnType<typeof createMaskRegistry>>>()
+
+export function coverageMasksOf(scene: object, instancePath: string) {
+  let instances = mounted.get(scene)
+  if (!instances) mounted.set(scene, (instances = new Map()))
+  let registry = instances.get(instancePath)
+  if (!registry) instances.set(instancePath, (registry = createMaskRegistry(instancePath)))
+  return registry
 }
