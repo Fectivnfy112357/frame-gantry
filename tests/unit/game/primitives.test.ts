@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {
   spriteFrame,
   tileAt,
+  tileRow,
   particlesAt,
   particlesAtPhase,
   simulateToFrame,
@@ -37,6 +38,10 @@ test('UT-GAME-02 tileAt 按行列取 tile id，越界返回 null', () => {
   assert.equal(tileAt(map, 3, 0), null)
   assert.equal(tileAt(map, 0, 2), null)
   assert.equal(tileAt(map, -1, 0), null)
+  const sparse = { columns: 3, rows: 2, data: [0, 2, 3, 4] }
+  assert.deepEqual(tileRow(sparse, 0), [0, 2, 3])
+  assert.deepEqual(tileRow(sparse, 1), [4, null, null])
+  assert.deepEqual(tileRow(sparse, 2), [null, null, null])
 })
 
 // 粒子位置是帧号的函数（不依赖上一帧的累计状态）

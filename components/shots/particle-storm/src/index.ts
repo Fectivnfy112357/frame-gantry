@@ -1,5 +1,5 @@
 // 游戏组件②：粒子场 + 确定性模拟（ctx.primitives）。
-// 粒子位置 = 初速*帧号 + 重力项，彗星在挂载期准备有限的模拟快照 —— 不保留绘制次序游标（DET-008）。
+// 粒子与彗星都按局部秒直接采样，不按交付帧或绘制顺序推进（DET-008）。
 //
 // 像素面走引擎的受控纹理源（能力名 pixi.texture-source）：画布/纹理/精灵都由适配器持有，
 // 组件只把一帧 rgba 缓冲交给 ctx.pixi.texture().commit()。本文件不建任何画布、
@@ -31,16 +31,21 @@ function disc(img, R, cx, cy, r, rgba) {
   }
 }
 
-// This recurrence moves strictly right and never upwards. Once its rounded
-// origin reaches either far edge, later frames cannot contribute a pixel.
-function prepareComet(width, height, frames) {
-  let state = { x: width / 2, y: height / 2, vx: 3, vy: 0 }
-  const snapshots = []
-  for (let frame = 0; frame < frames && Math.round(state.x) < width && Math.round(state.y) < height; frame++) {
-    snapshots.push(Object.freeze(state))
-    state = { x: state.x + state.vx, y: state.y + state.vy, vx: state.vx, vy: state.vy + 0.2 }
+// The authored effect uses a fixed reference rate for its pixel parameters;
+// output fps only converts the shared instance clock to elapsed seconds.
+const EFFECT_FPS = 24
+const FIELD_LIFE = 48
+const FIELD_CLOCK = { fps: EFFECT_FPS, frames: FIELD_LIFE + 1, holdSeconds: 0 }
+
+function cometAt(width, height, tick) {
+  const whole = Math.floor(tick)
+  const fraction = tick - whole
+  // Exact discrete ballistic sequence at reference samples, interpolated
+  // within a step without relying on earlier paints or a preallocated table.
+  return {
+    x: width / 2 + 3 * tick,
+    y: height / 2 + 0.1 * whole * (whole - 1) + 0.2 * whole * fraction
   }
-  return Object.freeze(snapshots)
 }
 
 export default {
@@ -76,11 +81,10 @@ export default {
         velocityX: 0,
         velocityY: -3,
         gravity: 0.25,
-        lifeFrames: 48,
+        lifeFrames: FIELD_LIFE,
         jitter: 6,
         seed: opts.instanceSeed
-      },
-      cometFrames: prepareComet(w, h, opts.clock.validFrames)
+      }
     }
     dom.tree({
       children: [
@@ -105,16 +109,11 @@ export default {
 function paint(st, p, clock) {
   const R = st.R
   const img = R.create(st.w, st.h, st.surface)
-  const frame = clock.localFrame
+  const tick = Math.max(0, p.localSecondsOf(clock)) * EFFECT_FPS
   // No live particles means neither allocating a sample table nor leaving an
   // expired mark in the raster. The background and comet still own this image.
-  if (frame < st.field.lifeFrames) {
-    const parts = p.particlesAtPhase(
-      st.field,
-      { fps: clock.fps, frames: clock.validFrames, holdSeconds: 0 },
-      frame,
-      p.PARTICLE_BUDGET
-    )
+  if (tick < st.field.lifeFrames) {
+    const parts = p.particlesAtPhase(st.field, FIELD_CLOCK, tick, p.PARTICLE_BUDGET)
     for (let i = 0; i < parts.length; i++) {
       const s = parts[i]
       if (!(s.life > 0)) continue
@@ -123,10 +122,10 @@ function paint(st, p, clock) {
       disc(img, R, s.x, s.y, 1 + s.life * 2, mix(st.surface, st.accent, life))
     }
   }
-  const comet = st.cometFrames[Math.max(0, Math.floor(frame))]
-  if (comet) {
-    const cx = Math.round(comet.x)
-    const cy = Math.round(comet.y)
+  const comet = cometAt(st.w, st.h, tick)
+  const cx = Math.round(comet.x)
+  const cy = Math.round(comet.y)
+  if (cx < st.w && cy < st.h) {
     for (let y = cy; y < cy + 6; y++) {
       for (let x = cx; x < cx + 6; x++) {
         if (x >= 0 && x < st.w && y >= 0 && y < st.h) R.setPixel(img, x, y, st.text)
