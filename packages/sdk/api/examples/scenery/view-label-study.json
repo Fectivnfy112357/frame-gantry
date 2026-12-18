@@ -29,7 +29,8 @@
         "version": "1.0.0"
       },
       "slots": {
-        "label": "Plate A"
+        "label": "Plate A",
+        "view": "label-subject"
       },
       "resultRefs": {
         "anchor": {

@@ -84,6 +84,8 @@ export default {
     el.veil.visible = frameIndex >= 16 && frameIndex < 24
     el.subject.visible = frameIndex < 28 || frameIndex >= 32
     // After a second visible window, exercise lateral and rear clipping.
-    el.subject.position.set(frameIndex >= 32 && frameIndex < 40 ? 12 : 0, 0, frameIndex >= 40 ? 7 : 0)
+    const x =
+      frameIndex >= 32 && frameIndex < 40 ? 12 : frameIndex >= 43 && frameIndex < 46 ? -1 : frameIndex >= 46 ? 1 : 0
+    el.subject.position.set(x, 0, frameIndex >= 40 ? 7 : 0)
   }
 }

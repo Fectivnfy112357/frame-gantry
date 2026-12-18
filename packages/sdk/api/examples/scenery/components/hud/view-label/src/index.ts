@@ -1,5 +1,5 @@
 // This example consumes only the committed result, never the scene or camera.
-const labelGeometry = { viewId: 'label-subject', width: 128, height: 24, margin: 10, gap: 10, requireVisible: true }
+const labelGeometry = { width: 128, height: 24, margin: 10, gap: 10 }
 
 export default {
   mount(_: unknown, ctx: any) {
@@ -21,7 +21,11 @@ export default {
   drawAt(ctx: any) {
     const projection = ctx.results.read('anchor')
     const label = ctx.slots.label
-    const placement = ctx.authoring.query.screenLabel(projection, labelGeometry)
+    const placement = ctx.authoring.query.screenLabel(projection, {
+      ...labelGeometry,
+      viewId: ctx.slots.view,
+      offscreen: ctx.slots.offscreen
+    })
     const caption = ctx.dom.get('caption')
     const leader = ctx.dom.get('leader')
     if (!label || !placement.box || !placement.leader) {

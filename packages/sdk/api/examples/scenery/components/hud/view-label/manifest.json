@@ -10,6 +10,17 @@
       "type": "text",
       "required": true,
       "maxLength": 10
+    },
+    {
+      "name": "view",
+      "type": "text",
+      "required": true
+    },
+    {
+      "name": "offscreen",
+      "type": "enum",
+      "required": false,
+      "enum": ["hide", "edge"]
     }
   ],
   "children": null,
