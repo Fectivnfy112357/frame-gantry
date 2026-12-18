@@ -1,3 +1,4 @@
+import { PARTICLE_BUDGET } from '@framegantry/game'
 import type { Vec3 } from '../model-doc.ts'
 import type { DomainContact } from '@framegantry/schema'
 import { compareWaterEmissions, waterEventLedger, type WaterContactSource } from '../motion/contact-replay.ts'
@@ -25,6 +26,7 @@ export function prepareSpray(
     )
   )
     throw new Error('E_SPRAY_INPUT')
+  if (count > PARTICLE_BUDGET) throw new Error('E_GAME_PARTICLE_BUDGET: spray source exceeds shared particle budget')
   const ledger = waterEventLedger()
   const entries = sources
     .flatMap(({ contacts, source }) =>
@@ -45,7 +47,10 @@ export function prepareSpray(
     }))
   )
   const capacity = active.peak * count
-  if (!Number.isSafeInteger(capacity * 16)) throw new Error('E_SPRAY_INPUT: instance capacity is not representable')
+  // The reserved rows (not the number surviving at one selected frame)
+  // decide whether the production InstancedMesh may be allocated.
+  if (!Number.isSafeInteger(capacity) || capacity > PARTICLE_BUDGET)
+    throw new Error('E_GAME_PARTICLE_BUDGET: overlapping spray exceeds shared particle budget')
   const m = new T.Matrix4()
   const up = new T.Vector3(0, 1, 0)
   const tangent = new T.Vector3()
