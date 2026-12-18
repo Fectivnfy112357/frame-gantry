@@ -1,3 +1,5 @@
+import { sceneInputSignature } from '../../../packages/engine/scene3d/src/scene-preparation.ts'
+import { prepareTerrainMesh, terrainMeshInput } from '../../../packages/engine/scene3d/src/terrain/mesh.ts'
 import { sampleWake } from '../../../packages/engine/scene3d/src/environment/wake.ts'
 import { beamPose } from '../../../packages/engine/scene3d/src/geometry/alignment.ts'
 import { routeSamples } from '../../../packages/engine/scene3d/src/geometry/route.ts'
@@ -1257,4 +1259,30 @@ test('建树、顶点新版与热查询分别计时，逐三角形全扫描核�
       firstQueryAfterUpdateMs: update.ms
     })
   )
+})
+
+test('prepared terrain holds geometry only; different adopted palettes never rewrite its heights or query', () => {
+  const doc = sceneDoc({ entities: [], water: null })
+  const initial = sceneApi.validate(doc)
+  assert.ok(initial.terrain)
+  const input = terrainMeshInput(initial.terrain)
+  const value = prepareTerrainMesh(THREE_CORE, input)
+  const original = structuredClone(value)
+  assert.deepEqual(Object.keys(value).sort(), ['data', 'heights'])
+  const adopted = createSceneDoc({
+    THREE: THREE_CORE,
+    resolveToken: (name) => (name.startsWith('color.') ? '#000000' : resolveToken(name)),
+    buildModel: modelApi.build,
+    prepared: (kind, key) => {
+      if (kind !== 'terrain') return undefined
+      assert.equal(key, sceneInputSignature(input))
+      return { kind, value }
+    }
+  })
+  const cold = sceneApi.build(doc).terrain!
+  const dark = adopted.build(doc).terrain!
+  assert.deepEqual(dark.heights, cold.heights)
+  assert.equal(dark.heightAt(0.7, -1.2), cold.heightAt(0.7, -1.2))
+  assert.notDeepEqual(dark.mesh.geometry.getAttribute('color').array, cold.mesh.geometry.getAttribute('color').array)
+  assert.deepEqual(value, original)
 })

@@ -138,18 +138,37 @@ export function terrainShading(
 
 /** The existing three-color look: resolve the exact ordered Three linear operations in one material owner. */
 export function terrainVertexColors(
-  bands: readonly number[],
+  heights: Float32Array,
+  segments: number,
+  heightScale: number,
   palette: readonly [any, any, any],
   color: any
 ): Float32Array {
   const [low, mid, high] = palette
-  const colors = new Float32Array((bands.length / 2) * 3)
-  for (let i = 0; i < bands.length / 2; i++) {
-    const level = bands[2 * i]!
-    if (level < 0.5) color.copy(low).lerp(mid, level / 0.5)
-    else color.copy(mid).lerp(high, (level - 0.5) / 0.5)
-    color.lerp(low, bands[2 * i + 1]!)
-    colors.set([color.r, color.g, color.b], i * 3)
+  const colors = new Float32Array(heights.length * 3)
+  const representedHeight = Math.fround(heightScale)
+  const stride = segments + 1
+  for (let iy = 0; iy <= segments; iy++) {
+    for (let ix = 0; ix <= segments; ix++) {
+      const i = iy * stride + ix
+      const h = heights[i]!
+      const ups = iy > 0 ? heights[i - stride]! : h
+      const downs = iy < segments ? heights[i + stride]! : h
+      const lefts = ix > 0 ? heights[i - 1]! : h
+      const rights = ix < segments ? heights[i + 1]! : h
+      const slope = Math.min(
+        1,
+        (Math.abs(h - ups) + Math.abs(h - downs) + Math.abs(h - lefts) + Math.abs(h - rights)) /
+          (representedHeight * 0.5 || 1)
+      )
+      const level = h / (representedHeight || 1)
+      if (level < 0.5) color.copy(low).lerp(mid, level / 0.5)
+      else color.copy(mid).lerp(high, (level - 0.5) / 0.5)
+      color.lerp(low, slope * 0.45)
+      colors[i * 3] = color.r
+      colors[i * 3 + 1] = color.g
+      colors[i * 3 + 2] = color.b
+    }
   }
   return colors
 }

@@ -597,7 +597,7 @@ export function createSceneDoc(opts: SceneBuildOptions): {
     const sealed = opts.prepared?.('terrain', sceneInputSignature(input))
     const value = sealed?.kind === 'terrain' ? sealed.value : prepareTerrainMesh(THREE, input)
     const heights = Float32Array.from(value.heights)
-    if (heights.length !== (t.segments + 1) ** 2 || value.bands.length !== heights.length * 2)
+    if (heights.length !== (t.segments + 1) ** 2)
       fail('E_SCENE_PREPARATION', '/terrain', 'sealed samples disagree with terrain dimensions')
     const field = heightFieldOf(t, heights)
     const n = t.segments
@@ -605,7 +605,7 @@ export function createSceneDoc(opts: SceneBuildOptions): {
     const low = tokenColor(opts, t.colorBand.low, '/terrain/colorBand/low')
     const mid = tokenColor(opts, t.colorBand.mid, '/terrain/colorBand/mid')
     const high = tokenColor(opts, t.colorBand.high, '/terrain/colorBand/high')
-    const colors = terrainVertexColors(value.bands, [low, mid, high], new THREE.Color())
+    const colors = terrainVertexColors(heights, n, t.heightScale, [low, mid, high], new THREE.Color())
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3))
     const material = new THREE.MeshStandardMaterial({
       vertexColors: true,
