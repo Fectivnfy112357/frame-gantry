@@ -63,10 +63,6 @@ export function reflectionPasses(
     let target: any
     let targetBound = false
     function draw(_: number, demand: ReadonlySet<ChannelKind>) {
-      if (rasterDemand(demand) && !target)
-        target = new T.WebGLRenderTarget(size.width, size.height, { type: T.HalfFloatType })
-      if (demand.has('pass.depth') && !target.depthTexture)
-        target.depthTexture = new T.DepthTexture(target.width, target.height)
       if (!scene.getObjectById(surface.id)) throw new Error('E_REFLECTION_SURFACE: ' + id)
       plane.set(normal, 0).applyMatrix4(surface.matrixWorld)
       const distance = plane.distanceToPoint(camera.position)
@@ -93,7 +89,11 @@ export function reflectionPasses(
       p[14] = clip.w
       mirror.projectionMatrixInverse.copy(mirror.projectionMatrix).invert()
       vp.multiplyMatrices(mirror.projectionMatrix, mirror.matrixWorldInverse)
-      if (!target) return
+      if (!rasterDemand(demand)) return
+      if (rasterDemand(demand) && !target)
+        target = new T.WebGLRenderTarget(size.width, size.height, { type: T.HalfFloatType })
+      if (demand.has('pass.depth') && !target.depthTexture)
+        target.depthTexture = new T.DepthTexture(target.width, target.height)
       renderer.setRenderTarget(target)
       targetBound = true
       const gl = renderer.getContext?.()

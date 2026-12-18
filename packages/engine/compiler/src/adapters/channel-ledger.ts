@@ -38,6 +38,7 @@ type Entry = {
   readers: Map<string, Set<ChannelKind>>
   resource?: ReturnType<ChannelProducer['create']>
   frame?: number
+  drawnChannels?: ReadonlySet<ChannelKind>
 }
 
 function reject(reader: string, id: string, why: string): never {
@@ -142,7 +143,13 @@ export function createChannelLedger() {
         const found = live.get(id)
         if (found !== allocation || found.readers.get(reader) !== token)
           return reject(reader, id, 'read after release for ' + channel)
-        if (!found.resource || frame === undefined || found.frame !== frame || !done.has(order))
+        if (
+          !found.resource ||
+          frame === undefined ||
+          found.frame !== frame ||
+          !done.has(order) ||
+          !found.drawnChannels?.has(channel)
+        )
           return reject(reader, id, channel + ' not ready in this draw: read before ' + order + ' completed')
         const value = found.resource.value(channel)
         if (value === undefined || value === null) reject(reader, id, 'missing produced value for ' + channel)
@@ -155,6 +162,7 @@ export function createChannelLedger() {
     if (!resource) return
     delete entry.resource
     delete entry.frame
+    delete entry.drawnChannels
     totals.get(entry.id)!.releases++
     resource.dispose()
   }
@@ -166,6 +174,7 @@ export function createChannelLedger() {
     for (const entry of live.values()) {
       if (entry.configuration.lifetime === 'frame') expired.push(entry)
       delete entry.frame
+      delete entry.drawnChannels
     }
     disposeEntries(expired)
     frame = next
@@ -195,7 +204,9 @@ export function createChannelLedger() {
         entry.resource = entry.producer.create(entry.configuration)
         totals.get(entry.id)!.creations++
       }
-      entry.resource.draw(frame, demand(entry.id))
+      const channels = demand(entry.id)
+      entry.resource.draw(frame, channels)
+      entry.drawnChannels = channels
       totals.get(entry.id)!.draws++
       entry.frame = frame
     }
@@ -222,7 +233,10 @@ export function createChannelLedger() {
         released.push(entry)
       } else
         try {
-          entry.resource?.releaseChannels?.(demand(entry.id))
+          const remaining = demand(entry.id)
+          if (entry.drawnChannels)
+            entry.drawnChannels = new Set([...entry.drawnChannels].filter((channel) => remaining.has(channel)))
+          entry.resource?.releaseChannels?.(remaining)
         } catch (error) {
           errors.push(error)
         }

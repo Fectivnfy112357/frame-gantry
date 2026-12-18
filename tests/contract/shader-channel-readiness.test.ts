@@ -100,6 +100,8 @@ function observedScene() {
     bind,
     member,
     second,
+    detachSurface: () => scene.remove(surface),
+    adoptSurface: () => scene.add(surface),
     begin: () => ledger.beginFrame(attempt++),
     end: ledger.endFrame,
     drawMirrors: mirrors.render,
@@ -251,5 +253,25 @@ test('实体共用按 ID 排列的本次纹理；实体失败不会留下部分�
   scene.end()
   assert.equal(scene.counts().mirrorDraws, 2)
   assert.equal(scene.entityTextures(), 1)
+  mirror.close()
+})
+
+test('an unadopted mirror allocates no render target and can recover on the next sample', () => {
+  const scene = observedScene()
+  const mirror = scene.bind({ uColor: reflectedColor })
+  scene.detachSurface()
+  scene.begin()
+  scene.entities.update(0)
+  assert.throws(() => scene.drawMirrors(), /E_REFLECTION_SURFACE: deck/)
+  assert.deepEqual(scene.counts(), { targets: 0, mirrorDraws: 0 })
+  assert.throws(() => mirror.uniforms.uColor!.value, /not ready in this draw/)
+  scene.end()
+  scene.adoptSurface()
+  scene.begin()
+  scene.entities.update(1)
+  scene.drawMirrors()
+  assert.ok(mirror.uniforms.uColor!.value instanceof T.Texture)
+  assert.deepEqual(scene.counts(), { targets: 1, mirrorDraws: 1 })
+  scene.end()
   mirror.close()
 })
