@@ -132,12 +132,24 @@ export function prepareRotatingFootprintContacts(input: {
         // An isolated tangent does not change interior state. Its root still
         // matters at source start, where a boundary point has no adopted past.
         const branches = Math.abs(ratio) === 1 ? [shift + a] : [shift + a, shift - a]
-        for (const base of branches) {
+        // Author coordinates decide the exact left fence. Inverting acos at
+        // that same fence can put its root on either side by one ulp.
+        const startOnFace = (axis === 0 ? dx : dz) === sign * (axis === 0 ? hx : hz)
+        const initialBranch = branches.length === 1 || (axis === 0 ? dz >= 0 : dx <= 0) ? 0 : 1
+        for (const [index, base] of branches.entries()) {
+          const starts = startOnFace && index === initialBranch
+          const initialTurn = starts ? Math.round((phase - base) / tau) : undefined
+          if (starts) {
+            if (roots.length >= maxRoots) throw Error('E_CONTACT_MOTION_BUDGET: too many bounded crossings')
+            roots.push({ t: 0, axis, sign })
+          }
           const first = Math.ceil((lo - base) / tau),
             last = Math.floor((hi - base) / tau)
-          if (last - first + 1 > maxRoots - roots.length)
+          const replaces = initialTurn !== undefined && initialTurn >= first && initialTurn <= last ? 1 : 0
+          if (last - first + 1 - replaces > maxRoots - roots.length)
             throw Error('E_CONTACT_MOTION_BUDGET: too many bounded crossings')
           for (let turn = first; turn <= last; turn++) {
+            if (turn === initialTurn) continue
             const t = (base + turn * tau - phase) / w
             if (t >= 0 && t < duration) roots.push({ t, axis, sign })
           }

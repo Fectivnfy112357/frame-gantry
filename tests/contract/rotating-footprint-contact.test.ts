@@ -107,3 +107,38 @@ test('unmodelled motion keys and malformed records are refused instead of produc
     assert.throws(() => read(extra), /E_CONTACT_TIME/)
   }
 })
+
+test('author coordinates, not inverse-trig rounding, decide an exact oblique source fence', () => {
+  for (const [x, z] of [
+    [1, 1],
+    [4, 3],
+    [1, -1],
+    [4, -3]
+  ] as const) {
+    const source = { from: 10, to: 11 }
+    const setup = { ...input, source, point: [x, -1, z] as Vec3, halfSize: [x, 10] as const, level: 0 }
+    const entering = prepareRotatingFootprintContacts({ ...setup, radiansPerSecond: Math.sign(z) })
+    const rows = entering(source)
+    assert.deepEqual(
+      rows.map(({ event }) => [event.kind, event.seconds]),
+      [['enter', 10]]
+    )
+    assert.equal(rows[0]!.isInitialOverlap, false)
+    assert.deepEqual(entering({ from: 10.5, to: 11 }), [])
+    const leaving = prepareRotatingFootprintContacts({ ...setup, radiansPerSecond: -Math.sign(z) })
+    assert.deepEqual(leaving(source), [])
+  }
+  const source = { from: 10, to: 11 }
+  const zSide = prepareRotatingFootprintContacts({
+    ...input,
+    source,
+    point: [1, -1, 1],
+    halfSize: [10, 1],
+    level: 0,
+    radiansPerSecond: -1
+  })(source)
+  assert.deepEqual(
+    zSide.map(({ event }) => [event.kind, event.seconds]),
+    [['enter', 10]]
+  )
+})
