@@ -61,8 +61,8 @@ test('the renderer binding uses the adopted pose under a rotated parent and reus
     light.shadow.updateMatrices(light)
     proveBox(caster, light)
     proveBox(receiver, light)
-    if (target) assert.ok(target.distanceTo(light.target.position) > 0)
-    target = light.target.position.clone()
+    if (target) assert.ok(target.distanceTo(light.shadow.camera.position) > 0)
+    target = light.shadow.camera.position.clone()
   }
   assert.equal(measurements, 1)
   const attribute = caster.geometry.attributes.position!
@@ -143,14 +143,68 @@ test('a moved skeleton is measured from adopted bone matrices rather than its bi
   arm.bind(new THREE.Skeleton([joint]))
   world.add(arm)
   shadows.update(camera, true)
-  const before = light.target.position.clone()
+  light.shadow.updateMatrices(light)
+  const before = light.shadow.camera.position.clone()
   joint.position.set(81, 9, -3)
   shadows.update(camera, true)
   light.shadow.updateMatrices(light)
-  assert.ok(light.target.position.distanceTo(before) > 20)
+  assert.ok(light.shadow.camera.position.distanceTo(before) > 20)
   for (let i = 0; i < count; i++) {
     const p = arm.getVertexPosition(i, new THREE.Vector3()).applyMatrix4(arm.matrixWorld).project(light.shadow.camera)
     assert.ok(Math.abs(p.x) < 1 && Math.abs(p.y) < 1 && Math.abs(p.z) < 1)
+  }
+  shadows.dispose()
+})
+
+test('a shadow fit never changes the authored direction, including a target-only edit on disable', () => {
+  const { light, caster, receiver, camera, shadows } = mount()
+  const original = light.shadow.updateMatrices
+  caster.position.set(45, 8, -12)
+  shadows.update(camera, true)
+  light.shadow.updateMatrices(light)
+  proveBox(caster, light)
+  assert.notDeepEqual(light.shadow.camera.position.toArray(), light.position.toArray())
+  assert.deepEqual(light.position.toArray(), [2, 6, 3])
+  assert.deepEqual(light.target.position.toArray(), [0, 0, 0])
+  light.target.position.set(0, 2, 0)
+  shadows.update(camera, false)
+  assert.equal(light.shadow.updateMatrices, original)
+  assert.deepEqual(light.position.clone().sub(light.target.position).toArray(), [2, 4, 3])
+  shadows.update(camera, true)
+  light.shadow.updateMatrices(light)
+  assert.ok(
+    light.shadow.camera.getWorldDirection(new THREE.Vector3()).distanceTo(new THREE.Vector3(-2, -4, -3).normalize()) <
+      1e-12
+  )
+  receiver.visible = false
+  shadows.update(camera, true)
+  assert.equal(light.shadow.updateMatrices, original)
+  assert.deepEqual(light.target.position.toArray(), [0, 2, 0])
+  shadows.dispose()
+  assert.deepEqual(light.position.toArray(), [2, 6, 3])
+})
+
+test('two directional shadows sharing one authored target keep independent directions across repeated samples', () => {
+  const { light, caster, world, camera, shadows } = mount()
+  const second = new THREE.DirectionalLight()
+  second.position.set(-7, 3, 1)
+  second.target = light.target
+  second.castShadow = true
+  world.add(second)
+  caster.position.x = 62
+  for (let tick = 0; tick < 3; tick++) {
+    shadows.update(camera, true)
+    for (const [lamp, direction] of [
+      [light, [2, 6, 3]],
+      [second, [-7, 3, 1]]
+    ] as const) {
+      lamp.shadow.updateMatrices(lamp)
+      assert.deepEqual(lamp.position.toArray(), [...direction])
+      assert.deepEqual(lamp.target.position.toArray(), [0, 0, 0])
+      const toward = lamp.shadow.camera.getWorldDirection(new THREE.Vector3()).negate()
+      assert.ok(toward.distanceTo(new THREE.Vector3(...direction).normalize()) < 1e-12)
+      proveBox(caster, lamp)
+    }
   }
   shadows.dispose()
 })

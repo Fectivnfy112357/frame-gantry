@@ -1,13 +1,12 @@
-import type { Vec3 } from '@framegantry/schema'
 import { fitDirectionalShadow, type LightBounds } from './exposure.ts'
 
 type LightSource = {
   requested: boolean
   lastEnabled: boolean
-  authoredSource: any
-  authoredTarget: any
-  adoptedSource: any | null
-  adoptedTarget: any | null
+  fit: { matrixWorld: any; target: { matrixWorld: any } }
+  originalUpdate: (light: any) => void
+  ownUpdate: PropertyDescriptor | undefined
+  fitted: boolean
 }
 
 const draws = (node: any) => node.isMesh || node.isLine || node.isPoints
@@ -108,9 +107,7 @@ export function bindDirectionalShadows(THREE: any, root: any) {
       lights.delete(node)
       releaseMap(node)
       node.castShadow = source.requested
-      // Preserve any authorized change applied after the last fitted sample.
-      if (source.adoptedSource?.equals(node.position)) node.position.copy(source.authoredSource)
-      if (source.adoptedTarget?.equals(node.target.position)) node.target.position.copy(source.authoredTarget)
+      restoreUpdate(node, source)
     }
   }
   function added(node: any) {
@@ -123,10 +120,10 @@ export function bindDirectionalShadows(THREE: any, root: any) {
       lights.set(node, {
         requested: node.castShadow,
         lastEnabled: node.castShadow,
-        authoredSource: node.position.clone(),
-        authoredTarget: node.target.position.clone(),
-        adoptedSource: null,
-        adoptedTarget: null
+        fit: { matrixWorld: new THREE.Matrix4(), target: { matrixWorld: new THREE.Matrix4() } },
+        originalUpdate: node.shadow.updateMatrices,
+        ownUpdate: Object.getOwnPropertyDescriptor(node.shadow, 'updateMatrices'),
+        fitted: false
       })
     for (const child of node.children) added(child)
   }
@@ -135,6 +132,13 @@ export function bindDirectionalShadows(THREE: any, root: any) {
   }
   function onRemove(event: { child: object }) {
     removed(event.child)
+  }
+
+  function restoreUpdate(light: any, source: LightSource) {
+    if (!source.fitted) return
+    if (source.ownUpdate) Object.defineProperty(light.shadow, 'updateMatrices', source.ownUpdate)
+    else delete light.shadow.updateMatrices
+    source.fitted = false
   }
 
   function update(camera: any, enabled: boolean) {
@@ -165,6 +169,7 @@ export function bindDirectionalShadows(THREE: any, root: any) {
     if (!casters.length || !receivers.length) {
       for (const [light, source] of lights) {
         light.castShadow = source.lastEnabled = false
+        restoreUpdate(light, source)
         releaseMap(light)
       }
       return
@@ -177,18 +182,13 @@ export function bindDirectionalShadows(THREE: any, root: any) {
     }
     const casterBounds = casters.map(adopt).filter((bound): bound is LightBounds => !!bound)
     const receiverBounds = receivers.map(adopt).filter((bound): bound is LightBounds => !!bound)
-    const toWorld = (object: any, v: any) => (object.parent ? object.parent.localToWorld(v.clone()) : v.clone())
-    const toParent = (object: any, v: Vec3) => {
-      const p = new THREE.Vector3(...v)
-      return object.parent ? object.parent.worldToLocal(p) : p
-    }
     const plans = new Map<any, ReturnType<typeof fitDirectionalShadow>>()
     // Resolve all range queries first, so failure cannot half-apply a new set.
-    for (const [light, source] of active) {
+    for (const [light] of active) {
       if (!casterBounds.length || !receiverBounds.length) break
-      if (!source.adoptedSource?.equals(light.position)) source.authoredSource.copy(light.position)
-      if (!source.adoptedTarget?.equals(light.target.position)) source.authoredTarget.copy(light.target.position)
-      const direction = toWorld(light, source.authoredSource).sub(toWorld(light.target, source.authoredTarget))
+      const direction = light
+        .getWorldPosition(new THREE.Vector3())
+        .sub(light.target.getWorldPosition(new THREE.Vector3()))
       plans.set(
         light,
         fitDirectionalShadow(THREE, {
@@ -204,19 +204,25 @@ export function bindDirectionalShadows(THREE: any, root: any) {
       const plan = plans.get(light)
       light.castShadow = source.lastEnabled = !!plan
       if (!plan) {
+        restoreUpdate(light, source)
         releaseMap(light)
         continue
       }
-      light.position.copy(toParent(light, plan.position))
-      light.target.position.copy(toParent(light.target, plan.target))
-      source.adoptedSource = light.position.clone()
-      source.adoptedTarget = light.target.position.clone()
+      source.fit.matrixWorld.makeTranslation(...plan.position)
+      source.fit.target.matrixWorld.makeTranslation(...plan.target)
+      if (!source.fitted) {
+        // Three's directional shadow update reads only the two matrices.
+        // Substitute shadow-space sources only here; direct lighting always
+        // observes the real authored light and target.
+        light.shadow.updateMatrices = function (owner: any) {
+          source.originalUpdate.call(this, owner === light ? source.fit : owner)
+        }
+        source.fitted = true
+      }
       const { left, right, bottom, top, near, far, up } = plan
       Object.assign(light.shadow.camera, { left, right, bottom, top, near, far })
       light.shadow.camera.up.set(...up)
       light.shadow.camera.updateProjectionMatrix()
-      light.updateWorldMatrix(true, false)
-      light.target.updateWorldMatrix(true, false)
       light.shadow.needsUpdate = true
     }
   }
