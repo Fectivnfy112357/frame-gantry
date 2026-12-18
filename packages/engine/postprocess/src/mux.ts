@@ -82,6 +82,10 @@ export function muxArgs(i: MuxInput, audioEndSample?: number): string[] {
     '-hide_banner',
     '-nostats',
     '-y',
+    // Do not allow image2 to conceal a corrupt PNG as a successfully decoded frame.
+    '-xerror',
+    '-err_detect',
+    'explode',
     '-framerate',
     frameRateArg(i.fps),
     '-start_number',

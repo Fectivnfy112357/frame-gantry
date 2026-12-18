@@ -24,6 +24,7 @@ import {
 } from '@framegantry/validator'
 import { encodeFrames, mustRun, toolVersion, type MixTrackInput } from '@framegantry/postprocess'
 import { renderArtifact } from './assembly-render.ts'
+import { commitAssemblyFilm } from './media-publication.ts'
 import { prepareDirectedAssembly } from './director.ts'
 import {
   hashNarrationSource,
@@ -139,6 +140,14 @@ export async function runAssembly(
   const verdicts: GateVerdict[] = []
   let execution: GateContext | undefined
   let scratch: string | undefined
+  let filmStaging: string | undefined
+  let pendingFilm:
+    | {
+        file: string
+        hasAudio: boolean
+        stages?: { videoReused: boolean; soundtrackSha256: string | null; decoded: boolean; requested: boolean }
+      }
+    | undefined
   let soundtrackDir: string | undefined
   let frozenSoundtrack: Awaited<ReturnType<typeof freezeSoundtrack>> | undefined
   let edited: Awaited<ReturnType<typeof planNarrationEdit>> | undefined
@@ -419,8 +428,8 @@ export async function runAssembly(
         }
       }
       if (format === 'mp4' && colors.every((c) => c.status === 'pass')) {
-        const targetFile = join(captureOut, 'out.mp4')
-        if (!edited) outFile = targetFile
+        if (!edited) filmStaging = mkdtempSync(join(outDir, '.delivery-'))
+        const targetFile = join(filmStaging ?? captureOut, 'out.mp4')
         const soundtrack = edited?.audio ?? frozenSoundtrack?.path
         if (!edited && quality.audio && !envDrift && hasNarrationLocks(original))
           baselineMaster = frozenSoundtrack?.sha256
@@ -448,23 +457,22 @@ export async function runAssembly(
           durationFrames: frames,
           ...(resume && !edited ? { videoCacheDir: join(outDir, '.video-stage') } : {})
         })
-        if (encoded.videoReused !== undefined)
-          writeFileSync(
-            join(outDir, 'delivery-stages.json'),
-            JSON.stringify(
-              {
-                capture: { credential: compiled.credentialDigest, reusedSegments },
-                video: { reused: encoded.videoReused },
-                audio: {
-                  decoded: encoded.audio?.source === 'decoded-final',
-                  requested: Boolean(soundtrack || contactTracks?.length),
-                  masterSha256: frozenSoundtrack?.sha256 ?? null
-                }
-              },
-              null,
-              2
-            ) + '\n'
-          )
+        if (!edited) {
+          pendingFilm = {
+            file: targetFile,
+            hasAudio: encoded.probe?.streams.some((stream) => stream.codecType === 'audio') ?? false,
+            ...(encoded.videoReused === undefined
+              ? {}
+              : {
+                  stages: {
+                    videoReused: encoded.videoReused,
+                    soundtrackSha256: frozenSoundtrack?.sha256 ?? null,
+                    decoded: encoded.audio?.source === 'decoded-final',
+                    requested: Boolean(soundtrack || contactTracks?.length)
+                  }
+                })
+          }
+        }
         if (check) {
           const [ffmpegVersion, ffprobeVersion] = await Promise.all([toolVersion('ffmpeg'), toolVersion('ffprobe')])
           if (ffmpegVersion) renderEnv.ffmpegVersion = ffmpegVersion
@@ -480,6 +488,25 @@ export async function runAssembly(
         if (quality.audio || contactTracks?.length) {
           audio = encoded.audio ?? null
           if (!check && quality.audio) verdicts.push(...(await audioQualityGate.run({ ...context, stage: 'P' })))
+          if (!edited && quality.audio && audio?.source !== 'decoded-final') {
+            verdicts.push(
+              makeVerdict({
+                gateId: 'G21',
+                stage: 'P',
+                ruleId: 'G21/AUD-DECODE-REQUIRED',
+                status: 'block',
+                objectKind: 'media',
+                objectId: compiled.plan.compositionId,
+                field: 'audio.source',
+                current: encoded.audioError ?? 'no measured decoded soundtrack',
+                limit: 'decoded-final',
+                evidence: targetFile,
+                remediation: 'verify that the staged film can be decoded and measured',
+                inputTrust: ['X'],
+                semantic: 'F2'
+              })
+            )
+          }
         }
       }
 
@@ -523,6 +550,38 @@ export async function runAssembly(
       renameSync(stagedFilm, outFile)
       if (context.media) context.media.path = outFile
       finishedEdit = true
+    } else if (pendingFilm && !blocked()) {
+      const committed = await commitAssemblyFilm(outDir, pendingFilm.file, {
+        frames,
+        fps: compiled.plan.fps,
+        audio: pendingFilm.hasAudio
+      })
+      outFile = committed.file
+      if (execution?.media) execution.media.path = outFile
+      const stages = pendingFilm.stages
+      if (stages) {
+        const diagnostic = join(filmStaging!, 'stages.json')
+        try {
+          writeFileSync(
+            diagnostic,
+            JSON.stringify(
+              {
+                movieSha256: committed.sha256,
+                capture: { credential: compiled.credentialDigest, reusedSegments },
+                video: { reused: stages.videoReused },
+                audio: { decoded: stages.decoded, requested: stages.requested, masterSha256: stages.soundtrackSha256 }
+              },
+              null,
+              2
+            ) + '\n'
+          )
+          renameSync(diagnostic, join(outDir, 'delivery-stages.json'))
+        } catch (error) {
+          process.emitWarning('Could not write optional delivery-stage diagnostics: ' + String(error), {
+            code: 'FG_DELIVERY_DIAGNOSTIC'
+          })
+        }
+      }
     }
     const response = result()
     if (
@@ -564,6 +623,7 @@ export async function runAssembly(
     }
     throw error
   } finally {
+    if (filmStaging) rmSync(filmStaging, { recursive: true, force: true })
     if (soundtrackDir) rmSync(soundtrackDir, { recursive: true, force: true })
     if (scratch && !finishedEdit) rmSync(scratch, { recursive: true, force: true })
     // 开发入口只记已发生的运行；捕获失败也要覆盖同一目录里上一次的证据。

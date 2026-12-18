@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { cpSync, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { delimiter, join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import { compileAssembly, loadTheme, runAssembly } from '@framegantry/sdk'
 
 const root = process.cwd()
@@ -49,6 +50,8 @@ assert.equal(result.frames, 24)
 assert.ok(result.outFile)
 assert.equal(stage().video.reused, false)
 const firstFile = result.outFile
+const successRecord = (movie = firstFile) => join(delivery, '.delivery-success', sha(movie) + '.json')
+assert.equal(JSON.parse(readFileSync(successRecord(), 'utf8')).sha256, sha(firstFile))
 const firstVideo = frames(firstFile)
 const firstAudio = pcm(firstFile)
 const cache = join(delivery, '.video-stage', 'video.mp4')
@@ -91,12 +94,139 @@ assert.notDeepEqual(pcm(firstFile), firstAudio, 'actual gain in the decoded file
 assert.ok(rms(firstAudio, 10000, 30000) > rms(pcm(firstFile), 10000, 30000))
 assert.equal(sha(receipt1), secondCapture)
 
+// A legal WAV with a short real tone and a long undeclared silent tail:
+// the mux can decode it, but G21 must preserve the last good film.
+const successfulMovie = sha(firstFile)
+const successfulRecord = sha(successRecord())
+const successfulStage = sha(join(delivery, 'delivery-stages.json'))
+const publishedReceipts = readdirSync(join(delivery, '.delivery-success'))
+const keepLastFilm = () => {
+  assert.equal(sha(firstFile), successfulMovie)
+  assert.equal(sha(successRecord()), successfulRecord)
+  assert.equal(sha(join(delivery, 'delivery-stages.json')), successfulStage)
+  assert.deepEqual(readdirSync(join(delivery, '.delivery-success')), publishedReceipts)
+}
+const badAudio = join(root, 'decodable-with-silent-tail.wav')
+ffmpeg([
+  '-f',
+  'lavfi',
+  '-i',
+  'sine=frequency=541:sample_rate=48000:duration=0.2',
+  '-af',
+  'apad=whole_len=48000',
+  badAudio
+])
+const failed = await runAssembly(await build(delivery, { ...soundtrack, src: badAudio }), options)
+assert.equal(failed.status, 'blocked')
+assert.equal(failed.outFile, undefined)
+assert.equal(failed.audio?.source, 'decoded-final')
+assert.ok(failed.verdicts.some(({ ruleId, status }) => ruleId === 'G21/AUD-SILENCE' && status === 'block'))
+keepLastFilm()
+
+// Interrupt a real fresh SDK process at the actual clock check. The encoded
+// stream must already be independently readable. The pause exists only in
+// the outside test shell; the SDK neither knows about nor trusts that marker.
+const interruptedSource = join(root, 'interrupted-bed.wav')
+ffmpeg(['-f', 'lavfi', '-i', 'sine=frequency=659:sample_rate=48000:duration=1', interruptedSource])
+const childSetup = join(root, 'run-interrupted.json')
+writeFileSync(
+  childSetup,
+  JSON.stringify({ assembly, quality: { audio: { ...soundtrack, src: interruptedSource } }, options })
+)
+const childEntry = join(root, 'run-interrupted.mjs')
+writeFileSync(
+  childEntry,
+  `
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { compileAssembly, loadTheme, runAssembly } from '@framegantry/sdk'
+const root = process.cwd()
+const { assembly, quality, options } = JSON.parse(readFileSync(${JSON.stringify(childSetup)}, 'utf8'))
+const themeId = assembly.theme.base
+const compiled = await compileAssembly(assembly, {
+  root, themeId, theme: loadTheme(root, themeId), outDir: join(root, 'out/staged-media'), quality
+})
+const result = await runAssembly(compiled, options)
+if (!result.outFile) process.exitCode = 1
+`
+)
+const wrapper = join(root, 'interrupt-bin')
+const marker = join(root, 'final-probe-paused.txt')
+mkdirSync(wrapper)
+const realProbe = execFileSync('sh', ['-c', 'command -v ffprobe'], { encoding: 'utf8' }).trim()
+writeFileSync(
+  join(wrapper, 'ffprobe'),
+  [
+    '#!/usr/bin/env bash',
+    'set -eu',
+    'for arg in "$@"; do',
+    '  if [[ "$arg" == *"/.delivery-"*"/.encode-"*"/out.mp4" && " $* " == *" -show_packets "* ]]; then',
+    '    printf "%s\n" "$arg" >"$FG_INTERRUPTION_MARKER.tmp"',
+    '    mv "$FG_INTERRUPTION_MARKER.tmp" "$FG_INTERRUPTION_MARKER"',
+    '    while kill -0 "$PPID" 2>/dev/null; do sleep 0.08; done',
+    '    exit 74',
+    '  fi',
+    'done',
+    'exec "$FG_REAL_PROBE" "$@"',
+    ''
+  ].join('\n'),
+  { mode: 0o755 }
+)
+const child = spawn(process.execPath, [childEntry], {
+  cwd: root,
+  stdio: ['ignore', 'pipe', 'pipe'],
+  env: {
+    ...process.env,
+    PATH: wrapper + delimiter + process.env.PATH,
+    FG_INTERRUPTION_MARKER: marker,
+    FG_REAL_PROBE: realProbe
+  }
+})
+let childOutput = ''
+child.stdout.on('data', (chunk) => (childOutput += chunk))
+child.stderr.on('data', (chunk) => (childOutput += chunk))
+const childExit = new Promise((resolve, reject) => {
+  child.once('exit', (code, signal) => resolve({ code, signal }))
+  child.once('error', reject)
+})
+try {
+  for (let i = 0; i < 300 && !existsSync(marker) && child.exitCode === null; i++) await delay(100)
+  assert.ok(existsSync(marker), 'must pause at an actual staged encoded candidate: ' + childOutput)
+  const stagedCandidate = readFileSync(marker, 'utf8').trim()
+  assert.deepEqual(frames(stagedCandidate), firstVideo)
+  assert.notEqual(sha(stagedCandidate), successfulMovie, 'use different audio to reveal accidental publication')
+  keepLastFilm()
+} finally {
+  child.kill('SIGKILL')
+  assert.deepEqual(await childExit, { code: null, signal: 'SIGKILL' })
+}
+keepLastFilm()
+result = await runAssembly(await build(delivery, { ...soundtrack, src: interruptedSource }), options)
+assert.deepEqual(result.reusedSegments, [0, 1])
+assert.equal(stage().video.reused, true)
+assert.notEqual(sha(firstFile), successfulMovie, 'recovery after the real interruption publishes the verified new film')
+assert.equal(stage().movieSha256, sha(firstFile))
+assert.equal(JSON.parse(readFileSync(successRecord(), 'utf8')).sha256, sha(firstFile))
+assert.deepEqual(frames(firstFile), firstVideo)
+console.log(
+  JSON.stringify({
+    protection: 'G21 and SIGKILL retained the same film/receipt; recovered capture and video',
+    successfulMovie,
+    after: sha(firstFile)
+  })
+)
+
 const missingOut = join(root, 'out', 'missing-soundtrack')
 await assert.rejects(
   runAssembly(await build(missingOut, { ...soundtrack, src: join(root, 'does-not-exist.wav') }), options),
   /E_MEDIA_SOUNDTRACK:.*does-not-exist\.wav/
 )
-assert.equal(existsSync(join(missingOut, 'frames')), false, 'missing required soundtrack is refused before capture')
+assert.equal(
+  existsSync(join(missingOut, 'frames/frame_000001.png')),
+  false,
+  'missing soundtrack is refused before any captured frame'
+)
+assert.equal(existsSync(join(missingOut, 'hyperframes.log')), false, 'no capture process produced a log')
 assert.equal(existsSync(join(missingOut, 'out.mp4')), false)
 console.log(
   JSON.stringify({
@@ -130,7 +260,8 @@ contactDoc.composition.fps = 2
 contactDoc.composition.durationFrames = 28
 contactDoc.components[0].slots = { impact: 'floor' }
 contactDoc.components[0].startFrame = 22
-contactDoc.components[0].durationFrames = 4
+contactDoc.components[0].durationFrames = 6
+contactDoc.components.unshift({ ...assembly.components[0], startFrame: 0, durationFrames: 22 })
 const contactTheme = loadTheme(root, contactDoc.theme.base)
 const contactBuild = (name) =>
   compileAssembly(contactDoc, {
@@ -142,7 +273,7 @@ const contactBuild = (name) =>
 for (const [name, segmentFrames] of [['contact-absolute'], ['contact-seam', 24]]) {
   const compiled = await contactBuild(name)
   const movie = await runAssembly(compiled, { ...options, segmentFrames, resume: Boolean(segmentFrames) || undefined })
-  assert.ok(movie.outFile && movie.frames === 28)
+  assert.ok(movie.outFile && movie.frames === 28, JSON.stringify(movie.verdicts.filter((v) => v.status === 'block')))
   const log = readFileSync(join(compiled.outDir, 'hyperframes.log'), 'utf8')
   const entries = [...log.matchAll(/__renderSdk:contact-audio-event (\{[^\n]+\})/g)].map(([, row]) => JSON.parse(row))
   const events = new Set(entries.map((row) => row.event.time))

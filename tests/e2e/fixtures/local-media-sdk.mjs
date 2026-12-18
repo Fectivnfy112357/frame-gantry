@@ -121,7 +121,7 @@ writeFileSync(
   })
 )
 // Mount only the declared background, never construct a video DOM element in a custom component.
-writeFileSync(join(component, 'src/index.ts'), "export default { mount(_, ctx) { ctx.fill('color.surface') } };\n")
+writeFileSync(join(component, 'src/index.ts'), 'export default { mount() {}, drawAt() {} };\n')
 const doc = {
   assemblyVersion: 'qpa/1.1.0',
   composition: { id: 'masked-footage', fps, width, height, durationFrames: 6, seed: 7 },

@@ -354,7 +354,7 @@ test('拼接外部编码段前核对实际帧率和轨道时基，不假定调�
   }
 })
 
-test('晚到的解码失败保留最后一份有效成片，成功重试才替换它', async () => {
+test('同样数量、尺寸和命名的 PNG 在解码阶段损坏时保留原成片，修复后才替换', async () => {
   const work = join(root, 'out/e2e')
   mkdirSync(work, { recursive: true })
   const dir = mkdtempSync(join(work, 'film-atomic-'))
@@ -390,8 +390,18 @@ test('晚到的解码失败保留最后一份有效成片，成功重试才替�
       { index: 0, dir: a, startFrame: 0, endFrame: 0, frames: 1 },
       { index: 1, dir: b, startFrame: 1, endFrame: 2, frames: 2 }
     ]
-    await assert.rejects(() => encodeFrames({ ...options, segments, durationFrames: 4 }), /E_FRAMECOUNT_MISMATCH/)
-    assert.deepEqual(readFileSync(outFile), previous, 'late validation must not replace the last valid final movie')
+    const secondFrame = join(b, 'frame_000002.png')
+    const valid = readFileSync(secondFrame)
+    const damaged = Buffer.from(valid)
+    const data = damaged.indexOf('IDAT') + 4
+    assert.ok(data > 4)
+    // Keep the signature, IHDR, chunk lengths, total size and file name. Break
+    // the compressed bytes of the second picture, not the frame inventory.
+    damaged[data] = damaged[data + 1] = 0
+    writeFileSync(secondFrame, damaged)
+    await assert.rejects(() => encodeFrames({ ...options, segments, durationFrames: 3 }), /inflate|decoding|IDAT/i)
+    assert.deepEqual(readFileSync(outFile), previous, 'actual PNG decode failure must not replace the last valid film')
+    writeFileSync(secondFrame, valid)
     assert.ok(!readdirSync(dir).some((name) => name.startsWith('.encode-')))
     const retry = await encodeFrames({ ...options, segments, durationFrames: 3 })
     assert.equal(retry.outFile, outFile)
