@@ -82,3 +82,72 @@ test('a repeated knot keeps the path finite; a motionless rail or undefined view
   assert.throws(() => coincident(NaN), /finite local frame/)
   assert.deepEqual(coincident(23).position, [2, 0, 0])
 })
+
+test('an exact arc join uses the incoming target knot when the position rail dwells', () => {
+  const sample = bindSceneCameraPath(
+    THREE,
+    { durationFrames: 101, ease: 'linear' },
+    {
+      position: {
+        segments: [
+          [
+            [0, 1, 0, 0],
+            [0, 0, 0, 0],
+            [0, 0, 0, 0]
+          ],
+          [
+            [1, 0, 0, 0],
+            [0, 0, 0, 0],
+            [0, 0, 0, 0]
+          ],
+          [
+            [1, 1, 0, 0],
+            [0, 0, 0, 0],
+            [0, 0, 0, 0]
+          ]
+        ]
+      },
+      lookAt: {
+        line: [
+          [0, 1, 0],
+          [3, 1, 0]
+        ]
+      }
+    }
+  )
+  assert.deepEqual(sample(100).lookAt, [3, 1, 0])
+  assert.deepEqual(sample(50), { position: [1, 0, 0], lookAt: [1, 1, 0] })
+  assert.deepEqual(sample(0).lookAt, [0, 1, 0])
+  assert.deepEqual(sample(50).lookAt, [1, 1, 0])
+})
+
+test('first and last dwells retain authored endpoint targets rather than skipping them', () => {
+  const fixed = (x: number): [number, number, number, number] => [x, 0, 0, 0]
+  const sample = bindSceneCameraPath(
+    THREE,
+    { durationFrames: 9, ease: 'linear' },
+    {
+      position: {
+        segments: [
+          [fixed(0), fixed(0), fixed(0)],
+          [[0, 1, 0, 0], fixed(0), fixed(0)],
+          [fixed(1), fixed(0), fixed(0)]
+        ]
+      },
+      lookAt: {
+        line: [
+          [0, 1, 0],
+          [3, 1, 0]
+        ]
+      }
+    }
+  )
+  const last = sample(8)
+  const middle = sample(4)
+  const first = sample(0)
+  assert.deepEqual(last, { position: [1, 0, 0], lookAt: [3, 1, 0] })
+  assert.deepEqual(first, { position: [0, 0, 0], lookAt: [0, 1, 0] })
+  assert.ok(Math.abs(middle.position[0] - 0.5) < 1e-12)
+  assert.deepEqual(sample(4), middle)
+  assert.deepEqual(sample(8), last)
+})

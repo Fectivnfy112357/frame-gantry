@@ -1,3 +1,4 @@
+import { buildArcLength, locateArcLength } from '@framegantry/authoring/internal'
 import { progressOf } from '@framegantry/det'
 import type { Vec3 } from '@framegantry/schema'
 import { pathSampler, type PathCoefficients } from './path-coefficients.ts'
@@ -25,19 +26,28 @@ export function bindSceneCameraPath(
     throw new Error('E_DOMAIN_CAMERA_PATH: invalid path time or fixed target')
   const positionAt = pathSampler(path.position)
   const targetAt = path.lookAt ? pathSampler(path.lookAt) : () => [...target!] as Vec3
-  const curve = new THREE.Curve()
-  curve.getPoint = (parameter: number, out = new THREE.Vector3()) => out.set(...positionAt(parameter))
-  // Keep Three's resolution per polynomial span so short portions of a long
-  // rail still receive arc samples. Straight two-knot rails need no lookup.
-  if ('segments' in path.position) curve.arcLengthDivisions *= path.position.segments.length
-  if (!(curve.getLength() > 0) || !Number.isFinite(curve.getLength()))
-    throw new Error('E_DOMAIN_CAMERA_PATH_DEGENERATE: path has no finite positive length')
+  // Retain the established Three sampling density and authored spline, but
+  // use the same cumulative-distance and inverse lookup as 03 routes and
+  // the assembly camera. The target still rides on the position parameter.
+  const divisions = 'line' in path.position ? 1 : new THREE.Curve().arcLengthDivisions * path.position.segments.length
+  const previous = new THREE.Vector3(...positionAt(0))
+  const next = new THREE.Vector3()
+  const arc = buildArcLength(divisions, (index) => {
+    next.set(...positionAt((index + 1) / divisions))
+    const length = next.distanceTo(previous)
+    previous.copy(next)
+    return length
+  })
+  if (!arc) throw new Error('E_DOMAIN_CAMERA_PATH_DEGENERATE: path has no finite positive length')
   return (frame) => {
     if (!Number.isFinite(frame)) throw new Error('E_DOMAIN_CAMERA_PATH: expected a finite local frame')
     const phase = progressOf({ localFrame: frame, validFrames: durationFrames })
     const fraction = ease === 'linear' ? phase : phase < 0.5 ? 2 * phase * phase : 1 - (-2 * phase + 2) ** 2 / 2
-    const parameter =
-      fraction === 0 || fraction === 1 || 'line' in path.position ? fraction : curve.getUtoTmapping(fraction)
+    let parameter = fraction
+    if (fraction !== 0 && fraction !== 1 && 'segments' in path.position) {
+      const { index, t } = locateArcLength(arc, fraction)
+      parameter = (index + t) / divisions
+    }
     const position = positionAt(parameter)
     const lookAt = targetAt(parameter)
     const forward = unitDirection(new THREE.Vector3(...lookAt).sub(new THREE.Vector3(...position)))
