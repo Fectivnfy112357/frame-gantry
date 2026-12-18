@@ -32,7 +32,7 @@ test('真实水面倒影跟随场景移动、隐藏、入水与倒序定位，�
       draw(scene,camera)
     }
     function consumer(x){
-      const material=api.shader({fragment:'uniform sampler2D mirrorColor; void main() { gl_FragColor = texture2D(mirrorColor, vec2(0.5)); }',uniforms:{mirrorColor:{source:'pass.color',pass:'shared',type:'sampler2D'}}})
+      const material=api.shader({fragment:'uniform sampler2D uMirrorColor; void main() { gl_FragColor = texture2D(uMirrorColor, vec2(0.5)); }',uniforms:{uMirrorColor:{source:'pass.color',pass:'shared',type:'sampler2D'}}})
       const mesh=new T.Mesh(new T.PlaneGeometry(.5,.5),material)
       mesh.position.set(x,1,0)
       api.scene.add(mesh)
@@ -41,6 +41,7 @@ test('真实水面倒影跟随场景移动、隐藏、入水与倒序定位，�
     function sample(frame){
       targets=[]
       const before=allocations
+      api.lockView()
       api.render(frame)
       return {targets, allocations:allocations-before}
     }
