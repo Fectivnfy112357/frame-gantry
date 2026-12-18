@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as T from 'three'
 import { buildCoverageSurface } from '../../../packages/engine/scene3d/src/materials/coverage-surface.ts'
-import { createMaskRegistry } from '../../../packages/engine/scene3d/src/materials/masks.ts'
+import { coverageMasksOf, createMaskRegistry } from '../../../packages/engine/scene3d/src/materials/masks.ts'
 
 const bound = {
   owner: { instancePath: 'assembly/wet', objectId: 'deck', resultName: 'rain' },
@@ -71,4 +71,41 @@ test('mask names are instance and surface scoped; invalid, duplicate and absent 
   assert.throws(() => wet.apply('deck', 'deck-b', 'rain', [4, 0, 0], 1, 0.7, 0.3), /E_MASK_MISSING.*deck-b/)
   assert.throws(() => wet.registerStatic(ref, () => 0), /E_MASK_DUPLICATE/)
   assert.throws(() => wet.registerStatic({ ...ref, frame: undefined as never }, () => 0), /E_MASK_FRAME/)
+})
+
+test('shared material reader cannot sample a detached, moved or released adopted wet surface', () => {
+  const scene = new T.Scene()
+  const instancePath = bound.owner.instancePath
+  const surface = buildCoverageSurface(
+    T,
+    {
+      descriptor: {
+        ...bound,
+        rect: { origin: [...bound.rect.origin], size: [...bound.rect.size] },
+        resolution: [...bound.resolution]
+      },
+      rainRect: { min: [4, 0], max: [6, 4] },
+      shelterRects: [],
+      subsamples: 1,
+      byteLimit: 64,
+      maxSampleTests: 32
+    },
+    { dry: '#333333', wet: '#445566', roughness: { dry: 1, wet: 0.25 } },
+    { instancePath, scene }
+  )
+  const read = (x: number) =>
+    coverageMasksOf(scene, instancePath).coverageAt('deck', 'deck-a', 'rain', [x, 0, 0.5], 1, 'environment')
+  assert.throws(() => read(4.5), /E_COVERAGE_SCOPE.*adopted/)
+  scene.add(surface.mesh)
+  assert.equal(read(4.5), 1)
+  assert.equal(read(6.5), 0)
+  surface.mesh.position.y += 1
+  assert.throws(() => read(4.5), /E_COVERAGE_TRANSFORM/)
+  surface.mesh.position.y -= 1
+  assert.equal(read(4.5), 1)
+  surface.mesh.removeFromParent()
+  assert.throws(() => read(4.5), /E_COVERAGE_SCOPE.*adopted/)
+  surface.mesh.material.dispose()
+  surface.mesh.geometry.dispose()
+  assert.throws(() => read(4.5), /E_MASK_MISSING.*rain/)
 })

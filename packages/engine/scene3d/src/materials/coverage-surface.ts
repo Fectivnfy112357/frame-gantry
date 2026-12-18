@@ -21,10 +21,23 @@ export function buildCoverageSurface(
   const coverage = createWetCoverage(input)
   const d = coverage.descriptor
   const registry = coverageMasksOf(scene as object, instancePath)
-  const release = registry.registerEnvironment(d.owner.resultName, coverage)
-  let material: any, geometry: any
+  let material: any, geometry: any, mesh: any
+  let placed: readonly number[] = []
+  // Any material reader of the shared registry must observe the same live
+  // geometry binding as direct reads and draws.
+  const release = registry.registerEnvironment(d.owner.resultName, coverage, requireAdopted)
   const ownedTextures = new Set<any>()
   let disposed = false
+  function requireAdopted() {
+    if (disposed) throw new Error('E_COVERAGE_SCOPE: ' + instancePath + '/' + d.surfaceId + ' released')
+    let owner = mesh?.parent
+    while (owner && owner !== scene) owner = owner.parent
+    if (owner !== scene || mesh.material !== material || mesh.geometry !== geometry)
+      throw new Error('E_COVERAGE_SCOPE: ' + instancePath + '/' + d.surfaceId + ' is not bound to its adopted scene')
+    mesh.updateWorldMatrix(true, false)
+    if (mesh.matrixWorld.elements.some((value: number, index: number) => value !== placed[index]))
+      throw new Error('E_COVERAGE_TRANSFORM: ground must stay in its authored world placement')
+  }
   function dispose() {
     if (disposed) return
     disposed = true
@@ -124,23 +137,13 @@ export function buildCoverageSurface(
     const [x, y, z] = d.rect.origin
     geometry = new T.PlaneGeometry(sizeX, sizeZ)
     geometry.rotateX(-Math.PI / 2)
-    const mesh = new T.Mesh(geometry, material)
+    mesh = new T.Mesh(geometry, material)
     mesh.position.set(x + sizeX / 2, y, z + sizeZ / 2)
     mesh.updateMatrix()
-    const placed = [...mesh.matrix.elements]
+    placed = [...mesh.matrix.elements]
     // This adapter owns the single committed world-space placement; it must not
     // be attached under a moving/scaled transform while using a static grid.
     material.addEventListener('dispose', dispose)
-    function requireAdopted() {
-      if (disposed) throw new Error('E_COVERAGE_SCOPE: ' + instancePath + '/' + d.surfaceId + ' released')
-      let owner = mesh.parent
-      while (owner && owner !== scene) owner = owner.parent
-      if (owner !== scene || mesh.material !== material || mesh.geometry !== geometry)
-        throw new Error('E_COVERAGE_SCOPE: ' + instancePath + '/' + d.surfaceId + ' is not bound to its adopted scene')
-      mesh.updateWorldMatrix(true, false)
-      if (mesh.matrixWorld.elements.some((value: number, index: number) => value !== placed[index]))
-        throw new Error('E_COVERAGE_TRANSFORM: ground must stay in its authored world placement')
-    }
     // Guard the actual material resource, not just the original mesh hook.
     // A second mesh may not borrow a wetness texture by reusing this material.
     material.onBeforeRender = (
@@ -159,8 +162,8 @@ export function buildCoverageSurface(
     return {
       mesh,
       sample(point: readonly [number, number, number], seconds: number) {
-        requireAdopted()
-        return registry.apply(d.owner.objectId, d.surfaceId, d.owner.resultName, point, seconds, 0, 1)
+        if (disposed) requireAdopted()
+        return registry.coverageAt(d.owner.objectId, d.surfaceId, d.owner.resultName, point, seconds, 'environment')
       },
       shelterPosesAt(seconds: number) {
         requireAdopted()
