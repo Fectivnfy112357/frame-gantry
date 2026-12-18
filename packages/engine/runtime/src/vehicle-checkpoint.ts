@@ -25,6 +25,7 @@ export interface VehicleRenderCheckpoint {
     source: string
     inputPrefix: string
     contactPrefix: SourceEventPrefix
+    motion?: Readonly<Record<string, number>>
     chase?: ViewBasis | null
     viewTrace?: ViewTrace | null
   }

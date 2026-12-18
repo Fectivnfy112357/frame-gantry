@@ -38,6 +38,7 @@ test('checksums reject a broken capsule; competing repairs admit one healthy sam
       nextFrame: 11,
       sourceStep: 10,
       inputPrefix: 'inputs',
+      motion: { x: 2, z: -1, speed: 6 },
       contactPrefix: EMPTY_SOURCE_EVENTS
     }
   }
@@ -86,6 +87,21 @@ test('checksums reject a broken capsule; competing repairs admit one healthy sam
     assert.ok(fires.map((log) => sha256Hex(log)).includes(JSON.parse(JSON.parse(healthy).body).capture.log))
     assert.deepEqual(store.before(owner, 15), [{ ...checkpoint, state: { ...checkpoint.state, chase: null } }])
     store.seal(owner, checkpoint, 'later healthy attempt')
+    store.seal(
+      owner,
+      { ...checkpoint, state: { ...checkpoint.state, motion: { speed: 6, z: -1, x: 2 } } },
+      'same motion in another field order'
+    )
+    assert.throws(
+      () =>
+        store.seal(
+          owner,
+          { ...checkpoint, state: { ...checkpoint.state, motion: { x: 3, z: -1, speed: 6 } } },
+          'conflict'
+        ),
+      /E_GAME_WINDOW_CHECKPOINT_CONFLICT/
+    )
+    assert.deepEqual(store.before(owner, 15)[0]?.state, { ...checkpoint.state, chase: null })
     assert.equal(readFileSync(full, 'utf8'), healthy)
     assert.deepEqual(
       readdirSync(directory, { recursive: true, encoding: 'utf8' }).filter((name) => name.endsWith('.json')),

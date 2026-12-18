@@ -401,7 +401,26 @@ export function vehicleContinuation(
         }
       }
       const current = capsuleReader(name, scope, checkpoint.owner.objectId)
-      if (!current(join(dir, name))?.entry) publish(name, data, current)
+      const path = join(dir, name)
+      let elected = current(path)?.entry
+      if (!elected) {
+        publish(name, data, current)
+        elected = current(path)?.entry
+      }
+      // The filename identifies the physical input/event prefix, not its
+      // computed state. A co-writer cannot silently pair its view/trace with a
+      // different physical result that won the same name.
+      if (elected) {
+        const prior = elected.checkpoint.state.motion
+        const next = physical.motion
+        const keys = Object.keys(prior ?? {})
+        if (
+          (prior === undefined) !== (next === undefined) ||
+          keys.length !== Object.keys(next ?? {}).length ||
+          keys.some((key) => !Object.hasOwn(next!, key) || !Object.is(prior![key], next![key]))
+        )
+          throw new Error('E_GAME_WINDOW_CHECKPOINT_CONFLICT: disagreeing physical results at ' + physical.nextFrame)
+      }
 
       // The mutable latest chase seed is a separate, bounded cache entry;
       // replacing it cannot overwrite the physical state or root samples.
