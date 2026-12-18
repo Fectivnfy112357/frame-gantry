@@ -1,0 +1,97 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import * as THREE from 'three'
+import type { SurfaceHit } from '@framegantry/schema/internal/results'
+import {
+  terrainShading,
+  terrainVertexColors,
+  type TerrainShadingInput
+} from '../../../packages/engine/scene3d/src/materials/terrain.ts'
+
+const base: TerrainShadingInput = {
+  surfaceId: 'upper',
+  frame: { origin: [1, 1, 1], axis: 'y-up', units: 'm', transformOwner: 'surface' },
+  mapping: 'triplanar',
+  textureScale: 2,
+  bands: [
+    { id: 'earth', fromHeight: -2, toHeight: 3 },
+    { id: 'rock', fromHeight: 0, toHeight: 4, maxSlope: 0.9 }
+  ],
+  cells: [
+    { id: 'seam', chunkKey: 'east' },
+    { id: 'seam', chunkKey: 'west' }
+  ],
+  chunkKeys: ['west', 'east'],
+  normalize: true
+}
+const hit: SurfaceHit = {
+  surfaceId: 'upper',
+  faceId: 0,
+  worldPoint: [3, 2, 5],
+  worldNormal: [1, 1, 0],
+  worldNormalSmooth: [0, 1, 0],
+  distance: 1
+}
+
+test('same XZ hit on different layer rejects; matched chunks and declared coordinates agree', () => {
+  const before = structuredClone(hit)
+  const out = terrainShading(base, { hitAt: () => hit })
+  assert.deepEqual(hit, before)
+  assert.deepEqual(
+    out.samples.map((v) => v.local),
+    [
+      [1, 0.5, 2],
+      [1, 0.5, 2]
+    ]
+  )
+  assert.deepEqual(
+    out.samples.map((v) => v.mappingWeights),
+    [
+      [0.5, 0.5, 0],
+      [0.5, 0.5, 0]
+    ]
+  )
+  assert.deepEqual(
+    out.weights.slice(0, 2).map((v) => v.weight),
+    out.weights.slice(2).map((v) => v.weight)
+  )
+  assert.deepEqual(out.alignedChunks, ['west', 'east'])
+  assert.throws(
+    () => terrainShading(base, { hitAt: () => ({ ...hit, surfaceId: 'lower', worldPoint: [3, 0, 5] }) }),
+    /upper\/east\/seam.*lower/
+  )
+  assert.throws(
+    () => terrainShading({ ...base, chunkKeys: ['east', 'other'] }, { hitAt: () => hit }),
+    /chunks.*other.*west/
+  )
+  assert.throws(() => terrainShading({ ...base, frame: undefined as never }, { hitAt: () => hit }), /upper\/frame/)
+  assert.throws(() => terrainShading({ ...base, normalize: false }, { hitAt: () => hit }), /unit weight sum/)
+})
+
+test('actual height and bound coverage change weights without changing hit or neighbouring dry chunk definition', () => {
+  function atHeight(height: number) {
+    return terrainShading(base, { hitAt: () => ({ ...hit, worldPoint: [3, height + 1, 5] }) }).weights[1]!.weight
+  }
+  assert.notEqual(atHeight(0.5), atHeight(2))
+  const shaded = terrainShading(
+    { ...base, coverage: [{ band: 'rock', at: ([x]) => (x < 3 ? 1 : 0) }] },
+    {
+      hitAt: ({ chunkKey }) => (chunkKey === 'east' ? hit : { ...hit, worldPoint: [2, 2, 5] })
+    }
+  )
+  assert.equal(shaded.weights[1]!.weight, 0)
+  assert.ok(shaded.weights[3]!.weight > 0)
+  assert.throws(
+    () => terrainShading({ ...base, coverage: [{ band: 'absent', at: () => 1 }] }, { hitAt: () => hit }),
+    /coverage\/absent/
+  )
+})
+
+test('scene palette composes the fixed sequence in linear Three colors without mutating its palette', () => {
+  const low = new THREE.Color(0, 0, 0)
+  const mid = new THREE.Color(1, 0.5, 0)
+  const high = new THREE.Color(1, 1, 1)
+  const got = terrainVertexColors([0, 0.5, 0.25, 0, 0.75, 0.5], [low, mid, high], new THREE.Color())
+  assert.deepEqual([...got], [0, 0, 0, 0.5, 0.25, 0, 0.5, 0.375, 0.25])
+  assert.deepEqual(mid.toArray(), [1, 0.5, 0])
+})

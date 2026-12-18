@@ -1,0 +1,129 @@
+type Rect = Readonly<{ x: number; y: number; width: number; height: number }>
+type PixelSize = Readonly<{ width: number; height: number; pixelRatio: number }>
+export type ReadableOutput = Readonly<{
+  id: string
+  kind: 'vector' | 'raster' | 'pixi' | 'three-target' | 'dom'
+  size: PixelSize
+  localToOutput: readonly number[]
+  colorSpace: 'linear-bt709' | 'srgb'
+  alpha: 'straight' | 'premultiplied'
+  bounds: Rect
+  owner: string
+  depth?: 'none' | 'sampler2d'
+  velocity?: 'none' | 'sampler2d'
+}>
+
+type Source = 'mask' | 'emissive' | 'trajectory'
+export type LayerEffect =
+  | Readonly<{ kind: 'crop'; order: number; clip: Rect }>
+  | Readonly<{
+      kind: 'blur' | 'glow' | 'shadow' | 'trail'
+      order: number
+      footprintPx: number
+      source?: Source
+      needsDepth?: boolean
+      needsVelocity?: boolean
+    }>
+
+type Pass = Readonly<{
+  effect: LayerEffect
+  inputBounds: Rect
+  outputBounds: Rect
+  readFootprintPx: number
+  textureSize: PixelSize | null
+}>
+
+function refuse(id: string, detail: string): never {
+  throw Object.assign(new Error(id + ': ' + detail), { code: 'E_DOMAIN_LAYER_EFFECT' })
+}
+
+const finite = Number.isFinite
+function validRect(rect: Rect) {
+  return (
+    rect &&
+    [rect.x, rect.y, rect.width, rect.height, rect.x + rect.width, rect.y + rect.height].every(finite) &&
+    rect.width >= 0 &&
+    rect.height >= 0
+  )
+}
+
+function intersect(a: Rect, b: Rect): Rect {
+  const x = Math.max(a.x, b.x)
+  const y = Math.max(a.y, b.y)
+  return {
+    x,
+    y,
+    width: Math.max(0, Math.min(a.x + a.width, b.x + b.width) - x),
+    height: Math.max(0, Math.min(a.y + a.height, b.y + b.height) - y)
+  }
+}
+function expand(a: Rect, margin: number): Rect {
+  if (!a.width || !a.height) return a
+  return { x: a.x - margin, y: a.y - margin, width: a.width + margin * 2, height: a.height + margin * 2 }
+}
+
+export function planLayerEffects(
+  input: ReadableOutput,
+  effects: readonly LayerEffect[],
+  sources: ReadonlySet<Source>,
+  fits: (size: PixelSize) => boolean
+) {
+  const { id, size, localToOutput } = input
+  if (
+    !id ||
+    !input.owner ||
+    !size ||
+    ![size.width, size.height, size.pixelRatio].every((n) => finite(n) && n > 0) ||
+    !Number.isSafeInteger(size.width) ||
+    !Number.isSafeInteger(size.height) ||
+    !validRect(input.bounds) ||
+    localToOutput?.length !== 16 ||
+    !localToOutput.every(finite) ||
+    !['vector', 'raster', 'pixi', 'three-target', 'dom'].includes(input.kind) ||
+    !['linear-bt709', 'srgb'].includes(input.colorSpace) ||
+    !['straight', 'premultiplied'].includes(input.alpha)
+  )
+    refuse(id, 'invalid readable output descriptor')
+  const declared = new Set<number>()
+  for (const effect of effects) {
+    if (!Number.isSafeInteger(effect.order) || effect.order < 0 || declared.has(effect.order))
+      refuse(id, 'missing or duplicate order ' + effect.order + ' for ' + effect.kind)
+    declared.add(effect.order)
+  }
+  let bounds = { ...input.bounds }
+  // Once authored, a crop persists: filtering a cropped source cannot leak past its output region.
+  let clip: Rect | undefined
+  const passes: Pass[] = []
+  for (const effect of [...effects].sort((a, b) => a.order - b.order)) {
+    const inputBounds = bounds
+    if (effect.kind === 'crop') {
+      if (!validRect(effect.clip)) refuse(id, 'invalid crop rectangle')
+      clip = clip ? intersect(clip, effect.clip) : { ...effect.clip }
+      bounds = intersect(bounds, clip)
+      passes.push({ effect, inputBounds, outputBounds: bounds, textureSize: null, readFootprintPx: 0 })
+      continue
+    }
+    if (!['blur', 'glow', 'shadow', 'trail'].includes(effect.kind)) refuse(id, 'unknown effect ' + effect.kind)
+    if (input.kind === 'dom') refuse(id, effect.kind + ' requires a readable texture from the declared source')
+    if (effect.needsDepth && input.depth !== 'sampler2d') refuse(id, effect.kind + ' requires depth')
+    if (effect.needsVelocity && input.velocity !== 'sampler2d') refuse(id, effect.kind + ' requires velocity')
+    const needed = effect.kind === 'glow' ? 'emissive' : effect.kind === 'trail' ? 'trajectory' : effect.source
+    if ((needed && !sources.has(needed)) || (effect.source !== undefined && effect.source !== needed))
+      refuse(id, effect.kind + ' requires source ' + needed)
+    const footprint = effect.footprintPx
+    if (!finite(footprint) || footprint < 0) refuse(id, 'invalid footprint for ' + effect.kind)
+    const expanded = expand(bounds, footprint / size.pixelRatio)
+    bounds = clip ? intersect(expanded, clip) : expanded
+    if (!validRect(bounds)) refuse(id, 'effective bounds exceed the finite output range')
+    let textureSize: PixelSize | null = null
+    if (bounds.width && bounds.height) {
+      const width = Math.ceil((bounds.x + bounds.width) * size.pixelRatio) - Math.floor(bounds.x * size.pixelRatio)
+      const height = Math.ceil((bounds.y + bounds.height) * size.pixelRatio) - Math.floor(bounds.y * size.pixelRatio)
+      textureSize = { width, height, pixelRatio: size.pixelRatio }
+      if (![width, height].every((n) => Number.isSafeInteger(n) && n > 0) || !fits(textureSize))
+        refuse(id, effect.kind + ' footprint ' + footprint + ' does not fit ' + width + 'x' + height)
+    }
+    passes.push({ effect, inputBounds, outputBounds: bounds, textureSize, readFootprintPx: footprint })
+  }
+  return { id, owner: input.owner, outputBounds: bounds, passes }
+}

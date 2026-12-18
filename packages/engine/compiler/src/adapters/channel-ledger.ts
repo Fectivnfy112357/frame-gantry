@@ -1,0 +1,213 @@
+export type ChannelKind =
+  | 'pass.color'
+  | 'pass.depth'
+  | 'pass.viewProjection'
+  | 'pass.refraction'
+  | 'post.target'
+  | 'entity.data'
+  | 'asset.texture'
+export type ChannelOrder = 'before-main' | 'after-main'
+type ChannelSize = Readonly<{ width: number; height: number; pixelRatio: number }>
+
+export type ChannelRequest = Readonly<{
+  channel: ChannelKind
+  id: string
+  reader: string
+  size?: ChannelSize
+  colorSpace?: 'linear-bt709' | 'srgb'
+  order: ChannelOrder
+  lifetime: 'frame' | 'instance'
+}>
+
+type ChannelProducer = Readonly<{
+  channels: readonly ChannelKind[]
+  order: ChannelOrder
+  create(request: ChannelRequest): {
+    draw(frame: number): void
+    value(channel: ChannelKind): unknown
+    dispose(): void
+  }
+}>
+
+type Entry = {
+  id: string
+  producer: ChannelProducer
+  configuration: ChannelRequest
+  readers: Map<string, Set<ChannelKind>>
+  resource?: ReturnType<ChannelProducer['create']>
+  frame?: number
+}
+
+function reject(reader: string, id: string, why: string): never {
+  throw Object.assign(new Error(reader + ' ' + id + ': ' + why), { code: 'E_SHADER_BINDING' })
+}
+
+function shape(request: ChannelRequest) {
+  const s = request.size
+  return JSON.stringify([
+    s ? [s.width, s.height, s.pixelRatio] : null,
+    request.colorSpace,
+    request.order,
+    request.lifetime
+  ])
+}
+
+function validSize(s: ChannelSize) {
+  return (
+    Number.isSafeInteger(s.width) &&
+    Number.isSafeInteger(s.height) &&
+    s.width > 0 &&
+    s.height > 0 &&
+    Number.isFinite(s.pixelRatio) &&
+    s.pixelRatio > 0
+  )
+}
+
+export function createChannelLedger() {
+  const producers = new Map<string, ChannelProducer>()
+  const live = new Map<string, Entry>()
+  const totals = new Map<string, { creations: number; releases: number; draws: number }>()
+  let frame: number | undefined
+  const done = new Set<ChannelOrder>()
+  function register(id: string, producer: ChannelProducer) {
+    if (
+      !id ||
+      producers.has(id) ||
+      !producer.channels.length ||
+      new Set(producer.channels).size !== producer.channels.length ||
+      !['before-main', 'after-main'].includes(producer.order)
+    )
+      reject('producer', id, 'invalid or duplicate producer')
+    producers.set(id, { ...producer, channels: [...producer.channels] })
+    totals.set(id, { creations: 0, releases: 0, draws: 0 })
+  }
+  function request(config: ChannelRequest) {
+    const { id, reader, channel, order, size, colorSpace, lifetime } = config
+    const producer = producers.get(id)
+    if (!id || !reader || !producer?.channels.includes(channel)) return reject(reader, id, 'no producer for ' + channel)
+    if (
+      (size !== undefined && !validSize(size)) ||
+      (colorSpace !== undefined && !['linear-bt709', 'srgb'].includes(colorSpace)) ||
+      !['frame', 'instance'].includes(lifetime) ||
+      !['before-main', 'after-main'].includes(order)
+    )
+      return reject(reader, id, 'invalid size, encoding, order, or lifetime')
+    if (['pass.color', 'post.target', 'pass.refraction'].includes(channel) && (!size || !colorSpace))
+      return reject(reader, id, channel + ' requires explicit dimensions and encoding')
+    let entry = live.get(id)
+    if (entry && shape(config) !== shape(entry.configuration))
+      return reject(
+        reader,
+        id,
+        'configuration ' +
+          shape(config) +
+          ' conflicts with ' +
+          [...entry.readers.keys()].join(', ') +
+          ' ' +
+          shape(entry.configuration)
+      )
+    if (producer.order !== order)
+      return reject(reader, id, 'requested ' + order + ' but producer runs ' + producer.order)
+    if (!entry) {
+      entry = {
+        id,
+        producer,
+        configuration: { ...config, ...(size ? { size: { ...size } } : {}) },
+        readers: new Map()
+      }
+      live.set(id, entry)
+    }
+    let claims = entry.readers.get(reader)
+    if (!claims) {
+      claims = new Set()
+      entry.readers.set(reader, claims)
+    }
+    if (claims.has(channel)) return reject(reader, id, 'duplicate request for ' + channel)
+    claims.add(channel)
+    const allocation = entry
+    const token = claims
+    return {
+      read() {
+        const found = live.get(id)
+        if (found !== allocation || found.readers.get(reader) !== token)
+          return reject(reader, id, 'read after release for ' + channel)
+        if (!found.resource || frame === undefined || found.frame !== frame || !done.has(order))
+          return reject(reader, id, 'read before ' + order + ' completed for ' + channel)
+        const value = found.resource.value(channel)
+        if (value === undefined || value === null) reject(reader, id, 'missing produced value for ' + channel)
+        return value
+      }
+    }
+  }
+  function disposeResource(entry: Entry) {
+    const resource = entry.resource
+    if (!resource) return
+    delete entry.resource
+    delete entry.frame
+    totals.get(entry.id)!.releases++
+    resource.dispose()
+  }
+  function beginFrame(next: number) {
+    if (!Number.isSafeInteger(next) || next < 0) reject('host', '', 'invalid frame')
+    for (const entry of live.values()) {
+      if (entry.configuration.lifetime === 'frame') disposeResource(entry)
+      delete entry.frame
+    }
+    frame = next
+    done.clear()
+  }
+  function draw(order: ChannelOrder) {
+    if (
+      frame === undefined ||
+      done.has(order) ||
+      !['before-main', 'after-main'].includes(order) ||
+      (order === 'after-main' && !done.has('before-main'))
+    )
+      return reject('host', order, 'invalid or duplicate draw phase')
+    for (const entry of live.values()) {
+      if (entry.producer.order !== order || !entry.readers.size) continue
+      if (!entry.resource) {
+        entry.resource = entry.producer.create(entry.configuration)
+        totals.get(entry.id)!.creations++
+      }
+      entry.resource.draw(frame)
+      totals.get(entry.id)!.draws++
+      entry.frame = frame
+    }
+    done.add(order)
+  }
+  function release(reader: string) {
+    for (const entry of live.values()) {
+      if (!entry.readers.delete(reader) || entry.readers.size) continue
+      live.delete(entry.id)
+      disposeResource(entry)
+    }
+  }
+  function dispose() {
+    const entries = [...live.values()]
+    live.clear()
+    for (const entry of entries) disposeResource(entry)
+    frame = undefined
+    done.clear()
+  }
+  return {
+    register,
+    request,
+    beginFrame,
+    draw,
+    release,
+    dispose,
+    report: () =>
+      [...producers.entries()].map(([id, producer]) => {
+        const entry = live.get(id)
+        return {
+          id,
+          channels: [...producer.channels],
+          order: producer.order,
+          readers: [...(entry?.readers.keys() ?? [])],
+          created: !!entry?.resource,
+          ...totals.get(id)!
+        }
+      })
+  }
+}

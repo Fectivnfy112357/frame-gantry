@@ -1,0 +1,69 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import * as T from 'three'
+import { buildCoverageSurface } from '../../../packages/engine/scene3d/src/materials/coverage-surface.ts'
+import { createMaskRegistry } from '../../../packages/engine/scene3d/src/materials/masks.ts'
+
+const bound = {
+  owner: { instancePath: 'assembly/wet', objectId: 'deck', resultName: 'rain' },
+  surfaceId: 'deck-a',
+  space: 'world-xz',
+  rect: { origin: [4, 0, 0], size: [4, 4] },
+  resolution: [4, 4],
+  validWindow: { fromSeconds: 1, toSeconds: 3 }
+} as const
+
+test('actual material uses wet coverage only over its translated finite region and within the declared source window', () => {
+  const build = (instancePath: string, rain: boolean) =>
+    buildCoverageSurface(
+      T,
+      {
+        descriptor: {
+          ...bound,
+          owner: { ...bound.owner, instancePath },
+          rect: { origin: [...bound.rect.origin], size: [...bound.rect.size] },
+          resolution: [...bound.resolution]
+        },
+        rainRect: rain ? { min: [4, 0], max: [6, 4] } : null,
+        shelterRects: [],
+        subsamples: 1,
+        byteLimit: 64,
+        maxSampleTests: 32
+      },
+      { dry: '#333333', wet: '#445566' }
+    )
+  const wet = build('assembly/wet', true)
+  const dry = build('assembly/dry', false)
+  assert.equal(wet.sample([4.5, 0, 0.5], 1), 1)
+  assert.equal(wet.sample([6.5, 0, 0.5], 1), 0)
+  assert.equal(wet.sample([0.5, 0, 0.5], 1), 0)
+  assert.equal(wet.sample([4.5, 0, 0.5], 0.99), null)
+  assert.equal(wet.sample([4.5, 0, 0.5], 3), null)
+  assert.equal(dry.sample([4.5, 0, 0.5], 1), 0)
+})
+
+test('mask names are instance and surface scoped; invalid, duplicate and absent producers do not turn into coverage', () => {
+  const wet = createMaskRegistry('assembly/wet')
+  const dry = createMaskRegistry('assembly/dry')
+  const ref = {
+    owner: { ...bound.owner },
+    surfaceId: 'deck-a',
+    key: 'rain',
+    frame: { space: 'world-xz', origin: [4, 0, 0], axis: 'y-up', units: 'm', transformOwner: 'surface' },
+    validWindow: { fromSeconds: 1, toSeconds: 3 }
+  } satisfies Parameters<typeof wet.registerStatic>[0]
+  wet.registerStatic(ref, ([x]) => (x < 5 ? 1 : 0))
+  ref.validWindow.toSeconds = 100
+  assert.equal(wet.apply('deck', 'deck-a', 'rain', [4, 0, 0], 1, 0.7, 0.3), 0.3)
+  assert.equal(wet.apply('deck', 'deck-a', 'rain', [5, 0, 0], 1, 0.7, 0.3), 0.7)
+  assert.equal(wet.apply('deck', 'deck-a', 'rain', [4, 0, 0], 3, 0.7, 0.3), null)
+  assert.throws(
+    () => wet.coverageAt('deck', 'deck-a', 'rain', [4, 0, 0], 1, 'environment'),
+    /E_MASK_MISSING.*environment/
+  )
+  assert.throws(() => dry.registerStatic(ref, () => 0), /E_MASK_SCOPE.*assembly\/wet.*assembly\/dry/)
+  assert.throws(() => dry.apply('deck', 'deck-a', 'rain', [4, 0, 0], 1, 0.7, 0.3), /E_MASK_MISSING.*assembly\/dry/)
+  assert.throws(() => wet.apply('deck', 'deck-b', 'rain', [4, 0, 0], 1, 0.7, 0.3), /E_MASK_MISSING.*deck-b/)
+  assert.throws(() => wet.registerStatic(ref, () => 0), /E_MASK_DUPLICATE/)
+  assert.throws(() => wet.registerStatic({ ...ref, frame: undefined as never }, () => 0), /E_MASK_FRAME/)
+})
