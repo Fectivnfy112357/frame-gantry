@@ -7,41 +7,50 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import puppeteer from 'puppeteer-core'
 import { homedir } from 'node:os'
 import { findCaptureBrowser } from '../../packages/engine/runtime/src/render-env.ts'
-import test from 'node:test'
+import test, { after, before, describe } from 'node:test'
 
 const repoRoot = fileURLToPath(new URL('../../', import.meta.url))
 
-test(
-  'E2E-SDK-EXTERNAL-01 installs one SDK tarball and renders without project engine sources',
-  { timeout: 300_000 },
-  async () => {
-    const tempRoot = await mkdtemp(join(tmpdir(), 'framegantry-external-sdk-'))
-    try {
-      const packDir = join(tempRoot, 'pack')
-      const projectRoot = join(tempRoot, 'project')
-      await Promise.all([mkdir(packDir), mkdir(projectRoot)])
-      const packed = spawnSync(process.execPath, ['src/tooling/scripts/package-sdk.mjs', packDir, '1.0.0-local.dev'], {
-        cwd: repoRoot,
-        encoding: 'utf8',
-        timeout: 180_000
-      })
-      assert.equal(packed.status, 0, packed.stdout + packed.stderr)
-      const tarball = join(packDir, 'framegantry-sdk-1.0.0-local.dev.tgz')
+describe('Installed package acceptance', () => {
+  let tempRoot: string | undefined
+  let projectRoot: string
 
-      await writeFile(join(projectRoot, 'package.json'), JSON.stringify({ private: true, type: 'module' }) + '\n')
-      const install = spawnSync('npm', ['install', tarball, '--no-audit', '--no-fund'], {
-        cwd: projectRoot,
-        encoding: 'utf8',
-        timeout: 180_000
-      })
-      assert.equal(install.status, 0, install.stdout + install.stderr)
-      assert.equal(
-        await exists(join(projectRoot, 'packages/engine')),
-        false,
-        'consumer project must not contain engine sources'
-      )
-      assert.equal(await exists(join(projectRoot, 'components')), false, 'built-in components must not need copying')
+  before(async () => {
+    tempRoot = await mkdtemp(join(tmpdir(), 'framegantry-external-sdk-'))
+    const packDir = join(tempRoot, 'pack')
+    projectRoot = join(tempRoot, 'project')
+    await Promise.all([mkdir(packDir), mkdir(projectRoot)])
+    const packed = spawnSync(process.execPath, ['src/tooling/scripts/package-sdk.mjs', packDir, '1.0.0-local.dev'], {
+      cwd: repoRoot,
+      encoding: 'utf8',
+      timeout: 180_000
+    })
+    assert.equal(packed.status, 0, packed.stdout + packed.stderr)
+    const tarball = join(packDir, 'framegantry-sdk-1.0.0-local.dev.tgz')
 
+    await writeFile(join(projectRoot, 'package.json'), JSON.stringify({ private: true, type: 'module' }) + '\n')
+    const install = spawnSync('npm', ['install', tarball, '--no-audit', '--no-fund'], {
+      cwd: projectRoot,
+      encoding: 'utf8',
+      timeout: 180_000
+    })
+    assert.equal(install.status, 0, install.stdout + install.stderr)
+    assert.equal(
+      await exists(join(projectRoot, 'packages/engine')),
+      false,
+      'consumer project must not contain engine sources'
+    )
+    assert.equal(await exists(join(projectRoot, 'components')), false, 'built-in components must not need copying')
+  })
+
+  after(async () => {
+    if (tempRoot) await rm(tempRoot, { recursive: true, force: true })
+  })
+
+  test(
+    'E2E-SDK-EXTERNAL-01 installs one SDK tarball and renders without project engine sources',
+    { timeout: 300_000 },
+    async () => {
       const doc = {
         assemblyVersion: 'qpa/1.1.0',
         composition: { id: 'external', fps: 24, width: 320, height: 240, durationFrames: 24, seed: 7 },
@@ -63,8 +72,6 @@ test(
       await verifyInstalledScene(projectRoot, 'support-motion-sdk.mjs')
       await verifyInstalledScene(projectRoot, 'support-contact-sdk.mjs', 75_000)
       await verifyInstalledScene(projectRoot, 'dive-clearance-sdk.mjs')
-      await verifyInstalledScene(projectRoot, 'vehicle-clock-sdk.mjs', 75_000)
-      await verifyInstalledScene(projectRoot, 'interaction-imaging-sdk.mjs', 100_000)
       const standalone = spawnSync(
         process.execPath,
         [
@@ -330,7 +337,7 @@ test(
         { cwd: projectRoot, encoding: 'utf8', timeout: 120000 }
       )
       assert.equal(compiled.status, 12, compiled.stderr)
-      const proofDir = join(tempRoot, 'atoms')
+      const proofDir = join(tempRoot!, 'atoms')
       const atoms = spawnSync(
         process.execPath,
         ['src/tooling/scripts/installed-atoms.mjs', '--project', projectRoot, '--out', proofDir],
@@ -366,11 +373,22 @@ test(
       assert.deepEqual(fingerprint.variantSelections, {})
       assert.equal(fingerprint.status, 'unverified')
       assert.ok((await readFile(join(outputDir, 'out.mp4'))).byteLength > 0)
-    } finally {
-      await rm(tempRoot, { recursive: true, force: true })
     }
+  )
+
+  // Each case keeps its existing child-process watchdog. A group of
+  // unrelated browser sessions no longer shares a single startup/decode timer.
+  for (const mode of ['clock', 'reopen']) {
+    test('Installed vehicle: ' + mode, { timeout: 90_000 }, async () => {
+      await verifyInstalledScene(projectRoot, 'vehicle-clock-sdk.mjs', 75_000, [mode])
+    })
   }
-)
+  for (const mode of ['preview', 'director', 'exposure', 'narration', 'scene']) {
+    test('Installed interaction and imaging: ' + mode, { timeout: 120_000 }, async () => {
+      await verifyInstalledScene(projectRoot, 'interaction-imaging-sdk.mjs', 100_000, [mode])
+    })
+  }
+})
 
 async function exists(path: string): Promise<boolean> {
   try {
@@ -546,17 +564,26 @@ async function verifyInstalledVehicleContact(projectRoot: string): Promise<void>
   await verifyInstalledScene(projectRoot, 'vehicle-contact-sdk.mjs')
 }
 
-async function verifyInstalledScene(projectRoot: string, fixture: string, timeout = 45_000): Promise<void> {
+async function verifyInstalledScene(
+  projectRoot: string,
+  fixture: string,
+  timeout = 45_000,
+  args: readonly string[] = []
+): Promise<void> {
   const chrome = findCaptureBrowser(process.env, homedir())
   assert.ok(chrome)
   await writeFile(join(projectRoot, fixture), await readFile(join(repoRoot, 'tests/e2e/fixtures', fixture)))
-  const result = spawnSync(process.execPath, [fixture], {
+  const result = spawnSync(process.execPath, [fixture, ...args], {
     cwd: projectRoot,
     env: { ...process.env, FRAMEGANTRY_CONTACT_CHROME: chrome },
     encoding: 'utf8',
     timeout
   })
-  assert.equal(result.status, 0, fixture + ': ' + result.stdout + result.stderr + (result.error?.message ?? ''))
+  assert.equal(
+    result.status,
+    0,
+    [fixture, ...args].join(' ') + ': ' + result.stdout + result.stderr + (result.error?.message ?? '')
+  )
 }
 
 test('仓外 SDK 真实素材取样及独立媒体阶段恢复（不借引擎源码）', { timeout: 300_000 }, async () => {

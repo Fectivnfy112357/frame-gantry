@@ -42,8 +42,9 @@ for (const [id, solve] of [
           get: () => api,
           set(module) {
             api = {
-              createDomainMount(requirements) {
-                const mount = module.createDomainMount(requirements)
+              ...module,
+              createDomainMount(...args) {
+                const mount = module.createDomainMount(...args)
                 const forInstance = mount.forInstance
                 mount.forInstance = (path) => {
                   const port = forInstance(path)

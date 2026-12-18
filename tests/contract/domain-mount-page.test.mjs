@@ -383,8 +383,9 @@ test('HUD 先后声明都读取同一真实角色与最终相机投影', { timeo
         get: () => api,
         set(module) {
           api = {
-            createDomainMount(requirements) {
-              const mount = module.createDomainMount(requirements)
+            ...module,
+            createDomainMount(...args) {
+              const mount = module.createDomainMount(...args)
               const forInstance = mount.forInstance
               mount.forInstance = (path) => {
                 const port = forInstance(path)
@@ -688,6 +689,7 @@ test('真实水面与喷溅在 24/60 fps 的顺播、反序和冷跳转中响应
           Object.defineProperty(window, '__renderSdkDomainMount', {
             set(module) {
               api = {
+                ...module,
                 createDomainMount(...args) {
                   const host = module.createDomainMount(...args)
                   const forInstance = host.forInstance

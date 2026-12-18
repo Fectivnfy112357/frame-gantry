@@ -4,6 +4,8 @@ import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } f
 import { join } from 'node:path'
 import { buildHyperframesArgv, compileAssembly, loadTheme, renderArtifact, runAssembly } from '@framegantry/sdk'
 
+const mode = process.argv[2]
+assert.ok(mode === 'clock' || mode === 'reopen', 'select the clock or reopen case')
 const root = process.cwd()
 const dir = join(root, 'components/shots/game-race')
 const vehicleClock = { instancePath: 'race', authoredFps: 24, physicsFps: 120, maxStepsPerOutputFrame: 5 }
@@ -48,7 +50,7 @@ try {
     writeFileSync(manifestPath, JSON.stringify(manifest))
   }
   writeScene()
-  for (const fps of [24, 60]) {
+  for (const fps of mode === 'clock' ? [24, 60] : [60]) {
     const durationFrames = fps + 1
     const doc = {
       assemblyVersion: 'qpa/1.1.0',
@@ -56,7 +58,7 @@ try {
       theme: { base: themeId },
       components: [{ path: 'race', stage: 'three', component: { id: 'shot.game-race', version: '1.0.0' } }]
     }
-    const path = join(root, 'out/vehicle-clock-' + fps)
+    const path = join(root, 'out/vehicle-' + mode + '-' + fps)
     const compiled = await compileAssembly(doc, { root, outDir: join(path, 'build'), theme, themeId })
     const mid = fps / 2
     const segments = [
@@ -108,45 +110,7 @@ try {
         assert.deepEqual(decoded.sourceClock, vehicleClock)
         return decoded.receipts[0]
       })
-    const baseline = await run('cold', false)
-    if (fps === 60) {
-      await assert.rejects(run('wrong-owner', false, { ...vehicleClock, instancePath: 'missing' }), /active admitted/)
-      const ordinary = await run('ordinary', false, null, undefined)
-      assert.notDeepEqual(ordinary.finalFrames.frameFileSha256, baseline.finalFrames.frameFileSha256)
-      const single = await run('single', false, vehicleClock, [])
-      assert.deepEqual(single.finalFrames.frameFileSha256, baseline.finalFrames.frameFileSha256)
-      const delivery = await runAssembly(compiled, { vehicleClock, format: 'png-sequence' })
-      assert.equal(delivery.frames, durationFrames)
-      assert.equal(
-        createHash('sha256')
-          .update(readFileSync(join(delivery.framesDir, 'frame_000031.png')))
-          .digest('hex'),
-        baseline.finalFrames.frameFileSha256[30]
-      )
-    }
-    const seeded = await run('resumed', true)
-    rmSync(join(seeded.segments[1].dir, 'segment.meta.json'))
-    const resumed = await run('resumed', true)
-    assert.equal(resumed.first.renderEnv.rasterBackend, 'chrome-gpu')
-    assert.deepEqual(
-      resumed.segments.map(({ reused }) => !!reused),
-      [true, false]
-    )
-    assert.equal(resumed.finalFrames.count, durationFrames)
-    assert.deepEqual(resumed.finalFrames.frameFileSha256, baseline.finalFrames.frameFileSha256)
-    assert.ok(new Set(resumed.finalFrames.frameFileSha256).size > 3)
-    const cold = inspect(baseline),
-      warm = inspect(resumed)
-    assert.equal(cold[1].steps, 121)
-    assert.equal(warm[0].steps, 61 - 120 / fps)
-    assert.equal(warm[1].steps, 61 + 120 / fps)
-    assert.ok(
-      warm[0].contacts.length > 0,
-      'real vehicle reaches a physical constraint after the authored frame-3 input'
-    )
-    assert.ok(warm[0].contacts.every(({ step }) => step >= 15))
-    assert.deepEqual(warm[1].checkpoint.state.motion, cold[1].checkpoint.state.motion)
-    if (fps === 60) {
+    if (mode === 'reopen') {
       // Store completed source steps 20 and 40. An edit at source
       // step 30 invalidates the later checkpoint, not the earlier one.
       const part = (start, end) => [{ index: 0, start, end, frames: end - start + 1 }]
@@ -214,7 +178,46 @@ try {
           priorInputsChangedSteps: inspect(rejected)[0].steps
         })
       )
+      continue
     }
+    const baseline = await run('cold', false)
+    if (fps === 60) {
+      await assert.rejects(run('wrong-owner', false, { ...vehicleClock, instancePath: 'missing' }), /active admitted/)
+      const ordinary = await run('ordinary', false, null, undefined)
+      assert.notDeepEqual(ordinary.finalFrames.frameFileSha256, baseline.finalFrames.frameFileSha256)
+      const single = await run('single', false, vehicleClock, [])
+      assert.deepEqual(single.finalFrames.frameFileSha256, baseline.finalFrames.frameFileSha256)
+      const delivery = await runAssembly(compiled, { vehicleClock, format: 'png-sequence' })
+      assert.equal(delivery.frames, durationFrames)
+      assert.equal(
+        createHash('sha256')
+          .update(readFileSync(join(delivery.framesDir, 'frame_000031.png')))
+          .digest('hex'),
+        baseline.finalFrames.frameFileSha256[30]
+      )
+    }
+    const seeded = await run('resumed', true)
+    rmSync(join(seeded.segments[1].dir, 'segment.meta.json'))
+    const resumed = await run('resumed', true)
+    assert.equal(resumed.first.renderEnv.rasterBackend, 'chrome-gpu')
+    assert.deepEqual(
+      resumed.segments.map(({ reused }) => !!reused),
+      [true, false]
+    )
+    assert.equal(resumed.finalFrames.count, durationFrames)
+    assert.deepEqual(resumed.finalFrames.frameFileSha256, baseline.finalFrames.frameFileSha256)
+    assert.ok(new Set(resumed.finalFrames.frameFileSha256).size > 3)
+    const cold = inspect(baseline),
+      warm = inspect(resumed)
+    assert.equal(cold[1].steps, 121)
+    assert.equal(warm[0].steps, 61 - 120 / fps)
+    assert.equal(warm[1].steps, 61 + 120 / fps)
+    assert.ok(
+      warm[0].contacts.length > 0,
+      'real vehicle reaches a physical constraint after the authored frame-3 input'
+    )
+    assert.ok(warm[0].contacts.every(({ step }) => step >= 15))
+    assert.deepEqual(warm[1].checkpoint.state.motion, cold[1].checkpoint.state.motion)
     report[fps] = {
       steps: warm.map(({ steps }) => steps),
       frames: durationFrames,
@@ -224,10 +227,12 @@ try {
       sharedHalfSecondFrame: resumed.finalFrames.frameFileSha256[mid]
     }
   }
-  assert.deepEqual(report[24].warmMotion, report[60].warmMotion)
-  assert.deepEqual(report[24].contacts, report[60].contacts)
-  assert.deepEqual(report[24].contactPrefix, report[60].contactPrefix)
-  console.log(JSON.stringify(report))
+  if (mode === 'clock') {
+    assert.deepEqual(report[24].warmMotion, report[60].warmMotion)
+    assert.deepEqual(report[24].contacts, report[60].contacts)
+    assert.deepEqual(report[24].contactPrefix, report[60].contactPrefix)
+    console.log(JSON.stringify(report))
+  }
 } finally {
   rmSync(dir, { recursive: true, force: true })
 }
