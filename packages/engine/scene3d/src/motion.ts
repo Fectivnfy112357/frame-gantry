@@ -505,31 +505,6 @@ export function rootSampleAt(
   }
 }
 
-/** 弹道水滴按事件时间直接取样，支持乱序 seek。 */
-export function dropletAt(entry: DomainContact, index: number, seconds: number): Vec3 | null {
-  return dropletSample(entry, index, seconds)?.position ?? null
-}
-
-export function dropletSample(entry: DomainContact, index: number, seconds: number) {
-  if (!Number.isSafeInteger(index) || index < 0 || !Number.isFinite(seconds)) throw new Error('E_DROPLET_SAMPLE')
-  if (seconds < 0) return null
-  const angle = index * 2.399963229728653
-  const normalSpeed = Math.abs(entry.relativeVelocity[1])
-  const launch = normalSpeed * (0.17 + 0.44 * ((Math.imul(index + 1, 0x6c8e9cf5) >>> 0) / 4294967296))
-  const height = seconds * (launch - 4.905 * seconds)
-  if (height < 0) return null
-  const spread = normalSpeed * (0.07 + 0.32 * ((Math.imul(index + 1, 0x9e3779b9) >>> 0) / 4294967296))
-  const vx = Math.cos(angle) * spread + entry.relativeVelocity[0] * 0.2
-  const vz = Math.sin(angle) * spread + entry.relativeVelocity[2] * 0.2
-  const position: Vec3 = [
-    entry.worldPoint[0] + vx * seconds,
-    entry.worldPoint[1] + height,
-    entry.worldPoint[2] + vz * seconds
-  ]
-  const velocity: Vec3 = [vx, launch - 9.81 * seconds, vz]
-  return { position, velocity }
-}
-
 /** 单位梁沿局部 Y 轴展开。备选轴避免垂直梁退化。 */
 export function beamPose(T: any, from: Vec3, to: Vec3, section: [number, number], reference: Vec3 = [0, 0, 1]) {
   if (

@@ -1,3 +1,4 @@
+import { mountSpray } from './environment/spray-mesh.ts'
 import { createDomainClock, localSecondsOf, type DomainClock } from '@framegantry/det'
 import { createSetPieces, type SetPiecesSpec } from './set-pieces.ts'
 import { platform, type Platform } from './platform.ts'
@@ -221,16 +222,16 @@ export function createDirection(
       const waterBodies = s.water ? (cast?.contacts ?? []).filter(({ id }) => waterActors.has(id)) : []
       const interactionGroup = waterBodies.length ? surface + 'Contacts' : undefined
       if (interactionGroup) o.entityGroup({ id: interactionGroup, entities: waterBodies })
-      const spray =
-        s.spray && prepared.length
-          ? k.spray(
-              waveSources,
-              fps,
-              s.spray.count,
-              s.spray.radius,
-              new T.MeshBasicMaterial({ color: color('text').multiplyScalar(1.55) })
-            )
-          : null
+      const spray = s.spray
+        ? mountSpray(
+            T,
+            waveSources,
+            fps,
+            s.spray.count,
+            s.spray.radius,
+            () => new T.MeshBasicMaterial({ color: color('text').multiplyScalar(1.55) })
+          )
+        : null
       if (spray) scene.add(spray.root)
       const environment = k.buildScene(
         {

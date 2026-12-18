@@ -1,3 +1,5 @@
+import { mountSpray } from '../../../packages/engine/scene3d/src/environment/spray-mesh.ts'
+import { dropletAt } from '../../../packages/engine/scene3d/src/environment/spray.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
@@ -11,6 +13,13 @@ import { compileAssembly, loadTheme } from '@framegantry/sdk'
 const vendor = install({ THREE: T })
 const scene = vendor.bind({})
 const material = new T.MeshStandardMaterial()
+const sprayMesh = (
+  sources: Parameters<typeof mountSpray>[1],
+  fps: number,
+  count: number,
+  radius: number,
+  material: object
+) => mountSpray(T, sources, fps, count, radius, () => material)!
 
 test('梁返回可继续调整的网格，变换后两个端点与输入一致', () => {
   const frame = scene.structure()
@@ -77,8 +86,8 @@ test('初始浸没不产生喷溅，缺少来源查询时拒绝', () => {
   )
   const material = new T.MeshBasicMaterial()
   const source = track.contactSource('shot')
-  assert.throws(() => scene.spray([{ contacts: track.entries }] as any, 24, 20, 0.03, material), /E_SPRAY_INPUT/)
-  const spray = scene.spray([{ contacts: track.entries, source }], 24, 20, 0.03, material)
+  assert.throws(() => sprayMesh([{ contacts: track.entries }] as any, 24, 20, 0.03, material), /E_SPRAY_INPUT/)
+  const spray = sprayMesh([{ contacts: track.entries, source }], 24, 20, 0.03, material)
   spray.setFrame(0)
   assert.equal(spray.root.count, 0)
   spray.setFrame(37)
@@ -98,13 +107,7 @@ test('入水前零实例不裁掉后续水花，乱序重建与移动接触点�
       0,
       24
     )
-    const spray = scene.spray(
-      [{ contacts: track.entries, source: track.contactSource('shot') }],
-      24,
-      20,
-      0.03,
-      material
-    )
+    const spray = sprayMesh([{ contacts: track.entries, source: track.contactSource('shot') }], 24, 20, 0.03, material)
     assert.equal(track.entries[0].seconds, 4.5 / 24)
     return spray
   }
@@ -124,7 +127,7 @@ test('入水前零实例不裁掉后续水花，乱序重建与移动接触点�
   const moved = make(3)
   moved.setFrame(7)
   assert.ok(Math.abs(moved.root.instanceMatrix.array[12] - Number(visible[12]) - 3) < 1e-6)
-  assert.throws(() => scene.spray([], 0, 20, 0.03, material), /E_SPRAY_INPUT/)
+  assert.throws(() => sprayMesh([], 0, 20, 0.03, material), /E_SPRAY_INPUT/)
 })
 
 test('水滴长轴跟随弹道速度，中心与接触事件的解析采样一致', () => {
@@ -141,14 +144,12 @@ test('水滴长轴跟随弹道速度，中心与接触事件的解析采样一�
     fps
   )
   const [hit] = track.entries
-  const spray = scene.spray(
-    [{ contacts: track.entries, source: track.contactSource('shot') }],
-    fps,
-    32,
-    0.018,
-    material
-  )
-  const sample = (time: number) => new T.Vector3(...scene.dropletAt(hit, 0, time))
+  const spray = sprayMesh([{ contacts: track.entries, source: track.contactSource('shot') }], fps, 32, 0.018, material)
+  const sample = (time: number) => {
+    const position = dropletAt(hit, 0, time)
+    assert.ok(position, '水滴在预期采样窗存活')
+    return new T.Vector3(...position)
+  }
   const m = new T.Matrix4()
   for (const t of [0.14, 0.48]) {
     spray.setFrame((hit.seconds + t) * fps)
@@ -223,7 +224,7 @@ test('喷溅按同源接触去重，异源同刻事件逆序提交仍给出相�
   const first = group(a, 'a')
   const second = group(b, 'b')
   const matrices = (groups: (typeof first)[]) => {
-    const spray = scene.spray(groups, 24, 8, 0.03, new T.MeshBasicMaterial())
+    const spray = sprayMesh(groups, 24, 8, 0.03, new T.MeshBasicMaterial())
     spray.setFrame(7)
     return Array.from(spray.root.instanceMatrix.array.slice(0, spray.root.count * 16))
   }
@@ -276,7 +277,7 @@ test('正式喷溅只为同时存活的事件分配实例，回跳仍能画出�
     )
   const a = track('first', 0, 0)
   const b = track('later', 240, 2)
-  const spray = scene.spray(
+  const spray = sprayMesh(
     [a, b].map((value) => ({ contacts: value.entries, source: value.contactSource('shot') })),
     fps,
     8,

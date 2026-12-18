@@ -177,8 +177,8 @@ export async function compileScenePreparations(
       }))
     }
     if (scene.camera.type === 'path') {
-      const input = { points: scene.camera.points, lookAt: scene.camera.lookAt }
-      use(asset, 'camera-path', input, [binding.scene + '#camera/{points,lookAt}'], () => ({
+      const input = { points: scene.camera.points, lookAt: scene.camera.lookAt, loop: scene.camera.loop === true }
+      use(asset, 'camera-path', input, [binding.scene + '#camera/{points,lookAt,loop}'], () => ({
         kind: 'camera-path',
         value: preparePathCoefficients(input)
       }))

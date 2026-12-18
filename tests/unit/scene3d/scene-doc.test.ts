@@ -1,3 +1,4 @@
+import { dropletAt } from '../../../packages/engine/scene3d/src/environment/spray.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE_CORE from 'three'
@@ -7,7 +8,6 @@ import {
   routeSamples,
   raySurface,
   waterTrack,
-  dropletAt,
   createModelDoc,
   createSceneDoc,
   SceneDocError,

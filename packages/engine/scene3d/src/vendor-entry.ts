@@ -5,7 +5,7 @@ import { createDirection } from './direction.ts'
 import { createDiveConstraintSources } from './character/dive-constraint-sources.ts'
 import { createStaging } from './staging.ts'
 import { createScenery } from './scenery.ts'
-import { beamPose, dropletAt, waterTrack, routeSamples } from './motion.ts'
+import { beamPose, waterTrack, routeSamples } from './motion.ts'
 import type { ReflectionHooks } from './scene-doc.ts'
 import { Brush, Evaluator, ADDITION, SUBTRACTION, INTERSECTION } from 'three-bvh-csg'
 import { createModelDoc } from './model-doc.ts'
@@ -134,7 +134,6 @@ export function install(
         reference?: Parameters<typeof beamPose>[4]
       ) => beamPose(THREE, from, to, section, reference),
       routeSamples,
-      dropletAt,
       observeOpaqueMesh(mesh: any) {
         let scene = mesh
         while (scene?.parent) scene = scene.parent

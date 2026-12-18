@@ -1,5 +1,6 @@
 import test from 'node:test'
-import { dropletSample, waterTrack } from '@framegantry/scene3d'
+import { waterTrack } from '@framegantry/scene3d'
+import { dropletSample } from '../../packages/engine/scene3d/src/environment/spray.ts'
 import assert from 'node:assert/strict'
 import { cameraPath } from '../../packages/engine/authoring/src/motion/camera.ts'
 import {

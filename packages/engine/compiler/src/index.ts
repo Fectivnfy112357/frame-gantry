@@ -80,7 +80,8 @@ export type { VisibilityVariant } from './assembly-variant.ts'
 export { assertNoBarrel } from './closure.ts'
 export { renderHostHtml } from './host-template.ts'
 export { resolvePanel } from './adapters/raster.ts'
-export { DEFAULT_SHOT_AZIMUTH, readShotFraming } from './shot-camera.ts'
+export { DEFAULT_SHOT_AZIMUTH } from './shot-camera.ts'
+export { readShotFraming } from '@framegantry/scene3d/internal'
 export {
   MOTION_BLUR_DEFAULT_ENABLED,
   ExposureError,
@@ -1074,6 +1075,6 @@ export function themeToCss(theme: ResolvedTheme): string {
   return lines.join('\n')
 }
 
-export type { ObservedShotFraming } from './shot-camera.ts'
+export type { ObservedShotFraming } from '@framegantry/scene3d/internal'
 
 export { readVehicleCaptureClock, type VehicleCaptureClock } from './vehicle-capture.ts'

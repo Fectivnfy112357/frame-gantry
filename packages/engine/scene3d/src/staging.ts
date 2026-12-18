@@ -1,13 +1,4 @@
-import {
-  beamPose,
-  compareWaterEmissions,
-  dropletSample,
-  routeSamples,
-  waterEventLedger,
-  type WaterContactSource
-} from './motion.ts'
-import { prepareEffectWindow } from './environment/effect-window.ts'
-import type { DomainContact } from '@framegantry/schema'
+import { beamPose, routeSamples } from './motion.ts'
 import type { Vec3 } from './model-doc.ts'
 import type { ReflectionHooks } from './scene-doc.ts'
 
@@ -72,83 +63,6 @@ export function createStaging(T: any, batch: (meshes: any[]) => any, graphics?: 
     }
     return { place, box, beam, rail, stairs, build: () => batch(meshes) }
   }
-  function spray(
-    sources: Array<{ contacts: DomainContact[]; source: WaterContactSource }>,
-    fps: number,
-    count: number,
-    radius: number,
-    material: any
-  ) {
-    if (
-      !(
-        Array.isArray(sources) &&
-        Number.isSafeInteger(count) &&
-        count > 0 &&
-        fps > 0 &&
-        radius > 0 &&
-        Number.isFinite(fps + radius)
-      ) ||
-      sources.some(
-        (group) => !group || !Array.isArray(group.contacts) || typeof group.source?.isInitialOverlap !== 'function'
-      )
-    )
-      throw new Error('E_SPRAY_INPUT')
-    const ledger = waterEventLedger()
-    const entries = sources
-      .flatMap(({ contacts, source }) =>
-        contacts.flatMap((contact) => {
-          const { initial, duplicate, scope } = ledger.admit(source, contact)
-          return contact.kind === 'enter' && !initial && !duplicate
-            ? [{ contact, seconds: contact.seconds, scope, emissionIndex: 0 }]
-            : []
-        })
-      )
-      .sort(compareWaterEmissions)
-      .map(({ contact }) => contact)
-    const active = prepareEffectWindow(
-      entries.map((value) => ({
-        value,
-        start: value.seconds,
-        lifetime: (2 * Math.abs(value.relativeVelocity[1])) / 9.81
-      }))
-    )
-    const capacity = active.peak * count
-    if (!Number.isSafeInteger(capacity * 16)) throw new Error('E_SPRAY_INPUT: instance capacity is not representable')
-    const root = new T.InstancedMesh(new T.SphereGeometry(radius, 7, 5), material, capacity)
-    root.frustumCulled = false
-    const m = new T.Matrix4()
-    const up = new T.Vector3(0, 1, 0)
-    const tangent = new T.Vector3()
-    const stretch = new T.Vector3()
-    const orientation = new T.Quaternion()
-    function setFrame(f: number) {
-      let n = 0
-      active.forEachAt(f / fps, (entry, seconds) => {
-        for (let i = 0; i < count; i++) {
-          const drop = dropletSample(entry, i, seconds)
-          if (!drop) continue
-          tangent.set(...drop.velocity)
-          const speed = tangent.length()
-          orientation.setFromUnitVectors(up, speed > 0 ? tangent.normalize() : up)
-          const r = 0.72 + ((i * 37) % 53) / 44
-          // 运动方向的短拖尾，近顶点时回到近球形。
-          stretch.set(r, r + Math.min(2.6, speed / (radius * fps * 6)), r)
-          m.makeRotationFromQuaternion(orientation)
-            .scale(stretch)
-            .setPosition(...drop.position)
-          root.setMatrixAt(n++, m)
-        }
-      })
-      root.count = n
-      root.instanceMatrix.clearUpdateRanges()
-      if (n > 0) {
-        root.instanceMatrix.addUpdateRange(0, n * 16)
-        root.instanceMatrix.needsUpdate = true
-      }
-    }
-    root.count = 0
-    return { root, setFrame }
-  }
   function polishedFloor(id: string, size: [number, number], tint: string) {
     if (!graphics) throw new Error('E_FLOOR_REFLECTION')
     const mesh = new T.Mesh(new T.PlaneGeometry(...size).rotateX(-Math.PI / 2), null)
@@ -179,5 +93,5 @@ export function createStaging(T: any, batch: (meshes: any[]) => any, graphics?: 
     })
     return mesh
   }
-  return { structure, spray, polishedFloor }
+  return { structure, polishedFloor }
 }

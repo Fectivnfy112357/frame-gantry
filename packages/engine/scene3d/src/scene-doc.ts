@@ -5,7 +5,7 @@ import { createTerrainBlocks } from './environment/terrain-blocks.ts'
 import { createAtmosphere, SKY_VERT, SKY_FRAG } from './environment/atmosphere.ts'
 import { prepareWaterWaves } from './environment/wave-window.ts'
 import { centeredWaterFootprint } from './environment/water-footprint.ts'
-import { createDomainClock, localSecondsOf, progressOf, type DomainClock } from '@framegantry/det'
+import { createDomainClock, localSecondsOf, type DomainClock } from '@framegantry/det'
 import { WATER_VERT, WATER_FRAG, createWaterSurface, parseWaterAsset } from './environment/water.ts'
 import type { DomainContact } from '@framegantry/schema'
 import type { WakeSample, WaterContactSource } from './motion.ts'
@@ -15,7 +15,8 @@ import type { BuiltModel, Vec3 } from './model-doc.ts'
 import { ID, SceneDocError, fail, int, isObject, onlyKeys, num, token, vec } from './validate.ts'
 import type { GameSpec } from './game-doc.ts'
 import { validateGameSpec } from './game-doc.ts'
-import { preparePathCoefficients, pathSampler, type PathCoefficients } from './camera/path-coefficients.ts'
+import { preparePathCoefficients } from './camera/path-coefficients.ts'
+import { bindSceneCameraPath } from './camera/path.ts'
 import { sceneInputSignature, type ScenePreparedSource } from './scene-preparation.ts'
 
 // 错误类型与校验原语只有一份（validate.ts）；这里再导出是为了既有调用方按包根导入不改。
@@ -756,25 +757,6 @@ function tokenNumber(opts: SceneBuildOptions, name: string, where: string): numb
   return n
 }
 
-/** A path is local to its declared camera definition; it does not read world
- * meshes, terrain, or mutable component objects after preparation. */
-function prepareScenePath(
-  spec: Extract<CameraSpec, { type: 'path' }>,
-  durationFrames: number,
-  coefficients: PathCoefficients
-) {
-  const ease = spec.ease ?? 'inOut'
-  const positionAt = pathSampler(coefficients.position)
-  const targetAt = coefficients.lookAt && pathSampler(coefficients.lookAt)
-  return (frameIndex: number) => {
-    const tRaw = progressOf({ localFrame: frameIndex, validFrames: durationFrames })
-    const t = ease === 'linear' ? tRaw : tRaw < 0.5 ? 2 * tRaw * tRaw : 1 - Math.pow(-2 * tRaw + 2, 2) / 2
-    const position = positionAt(t)
-    const lookAt = targetAt ? targetAt(t) : ([...(spec.lookAt as Vec3)] as Vec3)
-    return { position, lookAt }
-  }
-}
-
 export function createSceneDoc(opts: SceneBuildOptions): {
   validate: (doc: unknown) => NormalizedScene
   build: (doc: unknown, input?: SceneBuildInput) => BuiltScene
@@ -1113,10 +1095,22 @@ export function createSceneDoc(opts: SceneBuildOptions): {
       return { spec, fov, poseAt: () => ({ position: [...spec.position] as Vec3, lookAt: [...spec.lookAt] as Vec3 }) }
     }
     if (spec.type === 'path') {
-      const shape = { points: spec.points, lookAt: spec.lookAt }
+      const shape = { points: spec.points, lookAt: spec.lookAt, loop: spec.loop === true }
       const cached = opts.prepared?.('camera-path', sceneInputSignature(shape))
       const coefficients = cached?.kind === 'camera-path' ? cached.value : preparePathCoefficients(shape)
-      return { spec, fov, poseAt: prepareScenePath(spec, durationFrames, coefficients) }
+      return {
+        spec,
+        fov,
+        poseAt: bindSceneCameraPath(
+          THREE,
+          {
+            durationFrames,
+            ease: spec.ease,
+            ...(Array.isArray(spec.lookAt[0]) ? {} : { target: spec.lookAt as Vec3 })
+          },
+          coefficients
+        )
+      }
     }
     if (spec.type === 'follow') {
       const target = entities.find((e) => e.id === spec.target)
