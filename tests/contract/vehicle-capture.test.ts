@@ -33,9 +33,9 @@ test('捕获宿主按合成区间求实际实例源帧，只有准备成功后�
     () => vehicle.stage({ owner, state: state(37) }, 24, [], checkpoint.state),
     /invalid vehicle preparation receipt/
   )
-  vehicle.stage({ owner, state: state(38) }, 25, [], checkpoint.state)
+  vehicle.stage({ owner, state: state(38) }, 26, [], checkpoint.state)
   assert.deepEqual(job.receipts(), [
-    { checkpoint: { owner, state: state(38) }, steps: 25, adopted: checkpoint.state, contacts: [] }
+    { checkpoint: { owner, state: state(38) }, steps: 26, adopted: checkpoint.state, contacts: [] }
   ])
   assert.throws(() => job.forVehicle('race', 'kart'), /duplicate vehicle preparation/)
 })
@@ -90,26 +90,26 @@ test('宿主收据同时发布末态与已提交事件，并拒绝重放前缀�
   const first = { step: 12, order: 0, seconds: 0.5, contact: { ownerId: 'post', seconds: 0 } }
   const last = { step: 36, order: 0, seconds: 1.5, contact: { ownerId: 'kerb', seconds: 0 } }
   assert.throws(
-    () => vehicle.stage(next, 25, [{ ...first, step: 11 }], checkpoint.state),
+    () => vehicle.stage(next, 26, [{ ...first, step: 11 }], checkpoint.state),
     /invalid committed contact sequence/
   )
   assert.throws(
-    () => vehicle.stage(next, 25, [{ ...last, step: 37 }], checkpoint.state),
+    () => vehicle.stage(next, 26, [{ ...last, step: 37 }], checkpoint.state),
     /invalid committed contact sequence/
   )
-  assert.throws(() => vehicle.stage(next, 25, [first, first], checkpoint.state), /invalid committed contact sequence/)
+  assert.throws(() => vehicle.stage(next, 26, [first, first], checkpoint.state), /invalid committed contact sequence/)
   assert.throws(
-    () => vehicle.stage(next, 25, [{ ...first, seconds: 12.5 / 24 }], checkpoint.state),
+    () => vehicle.stage(next, 26, [{ ...first, seconds: 12.5 / 24 }], checkpoint.state),
     /invalid committed contact sequence/
   )
   assert.throws(
-    () => vehicle.stage(next, 25, [{ ...first, seconds: 13 / 24, contact: { seconds: 1 / 24 } }], checkpoint.state),
+    () => vehicle.stage(next, 26, [{ ...first, seconds: 13 / 24, contact: { seconds: 1 / 24 } }], checkpoint.state),
     /invalid committed contact sequence/
   )
   assert.throws(() => job.receipts(), /not all selected vehicle windows/)
-  vehicle.stage(next, 25, [first, last], checkpoint.state)
+  vehicle.stage(next, 26, [first, last], checkpoint.state)
   assert.deepEqual(job.receipts(), [
-    { checkpoint: next, steps: 25, adopted: checkpoint.state, contacts: [first, last] }
+    { checkpoint: next, steps: 26, adopted: checkpoint.state, contacts: [first, last] }
   ])
 })
 
@@ -119,9 +119,9 @@ test('重叠车辆分别烘焙各自局部源窗；最后一个未准备前不�
   const race = job.forVehicle('race', 'kart')!
   const other = job.forVehicle(second.p, 'kart')!
   assert.deepEqual([race.from, race.to, other.from, other.to], [13, 38, 0, 11])
-  race.stage({ owner, state: state(38) }, 37, [], null)
+  race.stage({ owner, state: state(38) }, 38, [], null)
   assert.throws(() => job.receipts(), /not all selected vehicle windows/)
-  other.stage({ owner: { instancePath: second.p, objectId: 'kart' }, state: state(11) }, 10, [], null)
+  other.stage({ owner: { instancePath: second.p, objectId: 'kart' }, state: state(11) }, 11, [], null)
   assert.deepEqual(
     job.receipts().map((item) => item.checkpoint.owner.instancePath),
     [second.p, 'race']
@@ -139,10 +139,10 @@ test('同一段只让指定车辆采用独立步长，其他车辆保留自己�
   assert.deepEqual(selected.sourceClock, sourceClock)
   assert.equal(other.sourceClock, undefined)
   selected.stage({ owner, state: state(12, 55) }, 56, [], null)
-  other.stage({ owner: { instancePath: second.p, objectId: 'kart' }, state: state(12) }, 11, [], null)
+  other.stage({ owner: { instancePath: second.p, objectId: 'kart' }, state: state(12) }, 12, [], null)
   assert.deepEqual(
     capture.receipts().map(({ steps }) => steps),
-    [56, 11]
+    [56, 12]
   )
 })
 
@@ -160,7 +160,7 @@ test('同一源步的不同已采用输入不可用数值步数来冒充所选�
   )
   const next = { owner, state: state(38) }
   const capture = job.forVehicle('race', 'kart')!
-  assert.throws(() => capture.stage(next, 25, [], state(13, 12, 'unknown')), /invalid vehicle preparation receipt/)
-  capture.stage(next, 25, [], early)
+  assert.throws(() => capture.stage(next, 26, [], state(13, 12, 'unknown')), /invalid vehicle preparation receipt/)
+  capture.stage(next, 26, [], early)
   assert.equal(job.receipts()[0]?.adopted?.inputPrefix, 'new-input')
 })

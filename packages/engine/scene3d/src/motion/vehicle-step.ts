@@ -7,7 +7,7 @@ import {
   type HorizontalConstraintSource
 } from './horizontal-contact.ts'
 
-export const VEHICLE_SOLVER_VERSION = 'vehicle-swept-contact-v6'
+export const VEHICLE_SOLVER_VERSION = 'vehicle-swept-contact-v7'
 
 export interface VehicleMotionState {
   x: number
@@ -104,13 +104,11 @@ export function solveVehicleMotion(
   // 四角高度采样 + 车身弹簧阻尼（悬挂的参数化口径，）
   const wb2 = v.wheelbase / 2
   const tr2 = v.track / 2
-  const sample = (ox: number, oz: number): number => ground(x + rx * ox + fx * oz, z + rz * ox + fz * oz)
-  const fl = sample(-tr2, wb2)
-  const fr = sample(tr2, wb2)
-  const rl = sample(-tr2, -wb2)
-  const rr = sample(tr2, -wb2)
-  const avg = (fl + fr + rl + rr) / 4
-  const targetY = avg + v.rideHeight
+  const bodySupportAt = (px: number, pz: number) => {
+    const sample = (ox: number, oz: number) => ground(px + rx * ox + fx * oz, pz + rz * ox + fz * oz)
+    return (sample(-tr2, wb2) + sample(tr2, wb2) + sample(-tr2, -wb2) + sample(tr2, -wb2)) / 4 + v.rideHeight
+  }
+  const targetY = bodySupportAt(x, z)
   vy += (v.suspension.stiffness * (targetY - y) - v.suspension.damping * vy) * dt
   const segmentVy = vy
   const startY = y
@@ -157,7 +155,7 @@ export function solveVehicleMotion(
     at(elapsed: number): VehicleMotionState {
       if (!adopted) snapshot?.check()
       if (elapsed === dt) return { ...next }
-      if (!Number.isFinite(elapsed) || elapsed <= 0 || elapsed >= dt || startY < targetY)
+      if (!Number.isFinite(elapsed) || elapsed <= 0 || elapsed >= dt)
         return fail('E_GAME_SOURCE_CLOCK', '/game/clock', 'step has no supported interior pose')
       const point = sampleHorizontalMotion(horizontal, elapsed)
       let distance = 0
@@ -166,7 +164,10 @@ export function solveVehicleMotion(
         if (span <= 0) break
         distance += (leg.state.vx * fx + leg.state.vz * fz) * span
       }
-      const yy = Math.max(targetY, startY + segmentVy * elapsed)
+      // Sample the same bounded scalar ground model where the accepted
+      // horizontal trajectory actually is, not at its future end position.
+      const support = bodySupportAt(point.x, point.z)
+      const yy = Math.max(support, startY + segmentVy * elapsed)
       const sample = {
         x: point.x,
         y: yy,
@@ -174,7 +175,7 @@ export function solveVehicleMotion(
         heading,
         speed: Math.max(0, point.vx * fx + point.vz * fz),
         lateral: point.vx * rx + point.vz * rz,
-        vy: yy === targetY && segmentVy < 0 ? 0 : segmentVy,
+        vy: yy === support && segmentVy < 0 ? 0 : segmentVy,
         wheelSpin: startSpin + distance / v.wheelRadius,
         nitro: boosting
           ? Math.max(0, startNitro - elapsed / v.nitro.durationSec)

@@ -247,7 +247,7 @@ export function vehicleReceiptsIn(
       const localFrom = Math.max(from, startFrame) - startFrame
       const localTo = Math.min(to, endFrame) - startFrame
       const committedEnd = at(localTo - 1)
-      const coldSteps = committedEnd + (grid ? 1 : 0)
+      const coldSteps = committedEnd + 1
       const firstOwnedStep = at(Math.max(0, localFrom - 1))
       const suffixSteps = coldSteps - firstOwnedStep
       const { checkpoint, steps, contacts, adopted } = row

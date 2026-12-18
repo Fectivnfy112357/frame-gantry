@@ -380,7 +380,12 @@ const domainIdentityKey = (identity: DomainResultIdentity) =>
 /** 准备结果按实例及完整输入版本复用；每次采样先求值，再锁定视图并绘制。 */
 export function createDomainScheduler(options: { now?: () => number } = {}) {
   const now = options.now ?? (() => performance.now())
-  type VersionStamp = { key: string; version: string; dependencies: readonly VersionStamp[] }
+  type VersionStamp = {
+    key: string
+    local: string
+    dependencies: readonly VersionStamp[]
+    content?: Promise<string>
+  }
   const cache = new Map<
     string,
     { stamp: VersionStamp; value: unknown; release?: (value: unknown) => void | Promise<void> }
@@ -606,7 +611,6 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
       }
       const ordered: Array<{ node: ResolvedDomainNode; value: unknown; stamp: VersionStamp }> = []
       const resolved = new Map<string, unknown>()
-      const versions = new Map<string, string>()
       const stamps = new Map<string, VersionStamp>()
       const pending = new Map(nodes.map((node) => [domainIdentityKey(node.identity), node]))
       if (pending.size !== nodes.length) throw new Error('E_DOMAIN_DUPLICATE: duplicate result identity')
@@ -694,23 +698,20 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
           const versionsByAsset = assets
             .map(({ id, digest }) => [id, digest] as const)
             .sort(([a], [b]) => (a < b ? -1 : a === b ? 0 : 1))
-          const version = JSON.stringify([
+          const local = JSON.stringify([
             policy,
             // An unchanged source can produce different results over a different window.
             [node.window.fromSeconds, node.window.toSeconds],
             node.inputVersion,
-            [units, seed, stepSeconds, solverVersion, versionsByAsset],
-            node.dependencies.map((identity) => [
-              domainIdentityKey(identity),
-              versions.get(domainIdentityKey(identity))
-            ])
+            [units, seed, stepSeconds, solverVersion, versionsByAsset]
           ])
           const selected = desiredStamps.get(key)
           const stamp =
-            selected?.version === version && dependencyStamps.every((dep, i) => selected.dependencies[i] === dep)
+            selected?.local === local &&
+            selected.dependencies.length === dependencyStamps.length &&
+            dependencyStamps.every((dep, i) => selected.dependencies[i] === dep)
               ? selected
-              : { key, version, dependencies: dependencyStamps }
-          versions.set(key, version)
+              : { key, local, dependencies: dependencyStamps }
           stamps.set(key, stamp)
           planned.push({ node, stamp, ...(frameWindow ? { frameWindow } : {}) })
           pending.delete(key)
@@ -836,6 +837,22 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
         resolved.set(key, value)
         ordered.push({ node, value, stamp })
       }
+      // A stamp reserves the requested lifetime synchronously above. Hash
+      // only local inputs plus ordered upstream identifiers and bounded
+      // digests; hashing never admits an older async request.
+      const encoder = new TextEncoder()
+      for (const { stamp } of ordered) {
+        stamp.content ??= Promise.all(
+          stamp.dependencies.map(async (dependency) => [dependency.key, await dependency.content!])
+        ).then(async (dependencies) => {
+          const bytes = encoder.encode(JSON.stringify([stamp.local, dependencies]))
+          const hash = await globalThis.crypto.subtle.digest('SHA-256', bytes)
+          return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, '0')).join('')
+        })
+      }
+      const versions = new Map(
+        await Promise.all(ordered.map(async ({ stamp }) => [stamp.key, await stamp.content!] as const))
+      )
       function assertCurrent() {
         if (disposed || ordered.some(({ stamp }) => !isCurrent(stamp)))
           throw new Error('E_DOMAIN_STALE: prepared result no longer matches current input')

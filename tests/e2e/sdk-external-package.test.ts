@@ -376,6 +376,28 @@ describe('Installed package acceptance', () => {
     }
   )
 
+  test(
+    'Installed vehicle: long chase prefix and actual terrain at four delivery rates',
+    { timeout: 180_000 },
+    async () => {
+      await verifyInstalledScene(projectRoot, 'vehicle-long-sdk.mjs', 160_000)
+    }
+  )
+  test(
+    'Installed preview: share world-space prefix without admitting changed physical or screen input',
+    { timeout: 90_000 },
+    async () => {
+      await verifyInstalledScene(projectRoot, 'preview-restart-viewport-sdk.mjs', 75_000)
+    }
+  )
+  test(
+    'Installed support: measure actual unequal joints and separate reflection from landing',
+    { timeout: 90_000 },
+    async () => {
+      await verifyInstalledScene(projectRoot, 'support-geometry-sdk.mjs', 75_000)
+    }
+  )
+
   // Each case keeps its existing child-process watchdog. A group of
   // unrelated browser sessions no longer shares a single startup/decode timer.
   for (const mode of ['clock', 'reopen']) {

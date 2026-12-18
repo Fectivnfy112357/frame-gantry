@@ -701,23 +701,36 @@ export async function compilePlan(
         (file) => './' + file
       )
     )
+    // Only the shipped isolated race consumes the keyboard prefix with
+    // no viewport/pointer input. Verify code identity, not just an editable
+    // component id; keep authored rects, physical inputs and ownership.
+    const shippedRace = join(toolchainRoot, 'components/shots/game-race')
+    const viewportIndependent =
+      preview.componentId === 'shot.game-race' &&
+      producers.length === 1 &&
+      preview.three !== undefined &&
+      existsSync(join(shippedRace, 'src/index.ts')) &&
+      currentComponentDigest(opts.componentDirs.get(preview.componentId)!) === currentComponentDigest(shippedRace)
     const localPreviewIdentity = digestOf({
       project: [
         realpathSync(opts.repoRoot),
         plan.compositionId,
         plan.fps,
         plan.seed,
-        plan.compositionWidth,
-        plan.compositionHeight
+        ...(viewportIndependent ? [] : [plan.compositionWidth, plan.compositionHeight])
       ],
       // Include host implementation as well as scoped component and vendor
       // bytes. A compiler that no longer speaks this source shape must not
       // accept an old receipt even when its project description is identical.
       host: sha256Hex(previewHostImplementation()),
-      producers: producers.map(({ globalName: _assigned, ...producer }) => ({
-        ...producer,
-        responses: opts.responseTrack?.[producer.instancePath]
-      })),
+      producers: producers.map(({ globalName: _assigned, three, ...producer }) => {
+        const { width: _viewWidth, height: _viewHeight, ...channels } = three ?? {}
+        return {
+          ...producer,
+          three: viewportIndependent ? channels : three,
+          responses: opts.responseTrack?.[producer.instancePath]
+        }
+      }),
       scripts: [...usedIds].sort().map((id) => [id, currentComponentDigest(opts.componentDirs.get(id)!)]),
       vendors: previewHost.vendorScripts
         .filter(

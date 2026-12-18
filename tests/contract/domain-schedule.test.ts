@@ -1348,3 +1348,46 @@ test('接触有效窗使相关结果局部失效，热重算与独立冷准备�
     await Promise.all([warm.scheduler.dispose(), cold.scheduler.dispose(), cameraCold.scheduler.dispose()])
   }
 })
+
+test('deep result versions are fixed-length digests and only actual dependencies propagate replacement', async () => {
+  const scheduler = createDomainScheduler()
+  const counts = new Map<string, number>()
+  const key = (name: string) => ({ instancePath: 'shot', objectId: name, resultName: 'geometry' })
+  const make = (name: string, version: string, dependencies: string[]): ResolvedDomainNode => ({
+    identity: key(name),
+    inputVersion: version,
+    cache: inputContext,
+    dependencies: dependencies.map(key),
+    control: [],
+    window: { fromSeconds: 0, toSeconds: 1 },
+    execution: {
+      level: 'L0',
+      prepare() {
+        counts.set(name, 1 + (counts.get(name) ?? 0))
+        return name
+      }
+    }
+  })
+  const graph = (base: string) => [
+    make('a0', base, []),
+    ...Array.from({ length: 63 }, (_, i) => make('a' + (i + 1), 'same', ['a' + i])),
+    make('independent', 'unchanged', []),
+    make('merge', 'unchanged', ['a63', 'independent'])
+  ]
+  try {
+    const first = await scheduler.prepare(graph('first'))
+    for (const identity of first.identities) assert.match(first.versionOf(identity)!, /^[0-9a-f]{64}$/)
+    const repeat = await scheduler.prepare(graph('first').reverse())
+    for (const identity of first.identities) assert.equal(first.versionOf(identity), repeat.versionOf(identity))
+    assert.ok([...counts.values()].every((count) => count === 1))
+    const changed = await scheduler.prepare(graph('second'))
+    assert.notEqual(changed.versionOf(key('a63')), first.versionOf(key('a63')))
+    assert.notEqual(changed.versionOf(key('merge')), first.versionOf(key('merge')))
+    assert.equal(changed.versionOf(key('independent')), first.versionOf(key('independent')))
+    assert.equal(counts.get('merge'), 2)
+    assert.equal(counts.get('independent'), 1)
+    assert.throws(() => first.readPrepared(key('merge')), /E_DOMAIN_STALE/)
+  } finally {
+    await scheduler.dispose()
+  }
+})

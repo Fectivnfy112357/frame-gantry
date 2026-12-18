@@ -4,9 +4,10 @@ type Heading = readonly [forwardX: number, forwardZ: number]
 type ViewBasis = Readonly<{ position: Vec3; heading: Heading; damping: number }>
 type RootViewState = Readonly<{ x: number; y: number; z: number; heading: number }>
 export type ChaseRootRow = readonly [x: number, y: number, z: number, heading: number]
-// A technical checkpoint can carry at most ~300 KiB of raw view inputs;
-// the world state and the current filtered view have independent lifetimes.
-export const VIEW_HISTORY_ROWS = 2048
+// Raw inputs only support edits to the recurrence; the fixed-size filtered
+// basis is enough for captures with the same damping, however long the prefix.
+// The disk envelope applies a separate exact-byte bound.
+export const VIEW_HISTORY_ROWS = 512
 export function readChaseRootRows(value: unknown, nextFrame: number): ChaseRootRow[] | null {
   if (!Array.isArray(value) || value.length !== nextFrame || value.length > VIEW_HISTORY_ROWS) return null
   return value.every((row) => tuple(row, 4)) ? value.map((row) => [...row] as unknown as ChaseRootRow) : null

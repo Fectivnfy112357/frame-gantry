@@ -66,7 +66,7 @@ try {
   await page.keyboard.up('Space')
   const committed = await page.evaluate(() => window.__framegantryLocalPreview.receipt())
   assert.equal(committed.motion.sourceTicks, committed.ticksCommitted - 1)
-  assert.equal(committed.motion.evaluations, committed.motion.sourceTicks)
+  assert.equal(committed.motion.evaluations, committed.motion.sourceTicks + 1)
   assert.ok(
     committed.script.some(({ jump }) => jump),
     'a real keyboard event was adopted'

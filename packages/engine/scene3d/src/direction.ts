@@ -52,6 +52,8 @@ export function createDirection(
 ) {
   function direct(o: any, s: Shot) {
     const { fps, frames: durationFrames, scene, camera } = o
+    const floor = s.contactFloor
+    if (s.water && floor) throw Error('E_PROP_CONTACT: choose exactly one finite water or wettable landing surface')
     const diveConstraints = s.cast?.dives?.length ? captureDiveConstraints?.(scene) : undefined
     const initialClock = createDomainClock(o.clock)
     const seed = s.cast || s.hall || s.platforms?.length ? o.instanceSeed : 0
@@ -62,10 +64,9 @@ export function createDirection(
       return new T.Color(hex)
     }
     const finish = (kind: string, name: string, wear = 0) => k.surface({ kind, color: 'color.' + name, seed, wear })
-    const floor = s.contactFloor
     if (!s.water && (s.cast?.swimmers?.length || s.cast?.dives?.length || s.spray)) throw Error('E_PERFORMER_WATER')
     const plane = s.water ?? floor
-    if (s.drops?.length && (!plane || (s.water && floor)))
+    if (s.drops?.length && !plane)
       throw Error('E_PROP_CONTACT: choose exactly one finite water or wettable landing surface')
     if (
       floor &&
@@ -144,7 +145,8 @@ export function createDirection(
       for (const deck of s.platforms) platform(frame, deck, boards, metal)
       scene.add(frame.build())
     }
-    const surface = s.water?.reflection?.id ?? floor?.id ?? 'surface'
+    // Reflection owns a view buffer, never a physical contact namespace.
+    const surface = floor?.id ?? 'surface'
     const skins = s.cast
       ? [0.72, 1, 1.18].map((a) => new T.MeshStandardMaterial({ color: color('success').multiplyScalar(a) }))
       : []

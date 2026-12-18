@@ -717,6 +717,7 @@ function prepareGame(
   const from = window?.from ?? 0
   const to = window?.to ?? durationFrames
   let restart: VehicleWindowCheckpoint | undefined
+  let restartRows: ChaseRootRow[] | null = null
   let source: string | undefined
   if (window) {
     if (!Number.isSafeInteger(from) || !Number.isSafeInteger(to) || from < 0 || to <= from || to > durationFrames)
@@ -749,24 +750,38 @@ function prepareGame(
     const fields = Object.keys(initialVehicleMotion(v)) as Array<keyof VehicleMotionState>
     const candidates = [...(window.checkpoints ?? [])].sort((a, b) => b.nextFrame - a.nextFrame)
     const sealedSource = source
-    restart = candidates.find(
-      (candidate) =>
-        Number.isSafeInteger(candidate.nextFrame) &&
-        candidate.nextFrame > 0 &&
-        (window.recoverPrefix ? candidate.nextFrame <= from : candidate.nextFrame === from) &&
-        candidate.source === sealedSource &&
-        candidate.sourceStep === sourceTime.atFrame(candidate.nextFrame - 1).step &&
-        candidate.inputPrefix === inputPrefixAt(candidate.nextFrame) &&
-        validSourceEventPrefix(candidate.contactPrefix) &&
-        candidate.motion &&
-        fields.every((key) => Number.isFinite(candidate.motion[key]))
-    )
-    if (!restart && !window.recoverPrefix && (from > 0 || candidates.length))
+    let inaccessibleView = false
+    for (const candidate of candidates) {
+      if (
+        !Number.isSafeInteger(candidate.nextFrame) ||
+        candidate.nextFrame <= 0 ||
+        (window.recoverPrefix ? candidate.nextFrame > from : candidate.nextFrame !== from) ||
+        candidate.source !== sealedSource ||
+        candidate.sourceStep !== sourceTime.atFrame(candidate.nextFrame - 1).step ||
+        candidate.inputPrefix !== inputPrefixAt(candidate.nextFrame) ||
+        !validSourceEventPrefix(candidate.contactPrefix) ||
+        !candidate.motion ||
+        !fields.every((key) => Number.isFinite(candidate.motion[key]))
+      )
+        continue
+      const rows = readChaseRootRows(candidate.viewRows, candidate.nextFrame)
+      if (!vehicleChaseView(spec.camera, candidate.chase).compatible && !rows) {
+        inaccessibleView = true
+        continue
+      }
+      restart = candidate
+      restartRows = rows
+      break
+    }
+    if (!restart && !window.recoverPrefix && (from > 0 || candidates.length)) {
+      if (inaccessibleView)
+        fail('E_GAME_VIEW_HISTORY', '/game/window', 'view-prefix samples are unavailable or over budget')
       fail(
         'E_GAME_WINDOW_CHECKPOINT',
         '/game/window',
         'checkpoint does not match the source, input prefix, state and next frame'
       )
+    }
   }
 
   // 表规模：先定存储模式（内存降级是的义务，阈值由调用方给）
@@ -805,13 +820,8 @@ function prepareGame(
 
   const initialState = restart ? { ...restart.motion } : initialVehicleMotion(v)
   const chase = vehicleChaseView(spec.camera, restart?.chase)
-  let viewRows = window ? (restart ? readChaseRootRows(restart.viewRows, restart.nextFrame) : []) : null
-  if (restart && !chase.compatible) {
-    // This is presentation only: never rerun a trusted physical prefix to
-    // invent a replacement damping history.
-    if (!viewRows) fail('E_GAME_VIEW_HISTORY', '/game/window', 'view-prefix samples are unavailable or over budget')
-    chase.rebuild(viewRows!)
-  }
+  let viewRows = window ? (restart ? restartRows : []) : null
+  if (!chase.compatible && viewRows) chase.rebuild(viewRows)
 
   const poses = new Float32Array(storedFrames.length * entityCount * 6)
   const velocities = new Float32Array(storedFrames.length * 3)
@@ -951,10 +961,9 @@ function prepareGame(
     const { step: target, offset } = sourceTime.atFrame(f)
     sourceSteps.advanceTo(target)
     if (f >= from && storedFrames[storePtr] !== f) continue
-    const visible =
-      (offset > 0 || opts.sourceClock) && (f >= from || cam || viewRows)
-        ? sourceSteps.prospective(offset)
-        : sourceSteps.committed()
+    // Rendering reads the adopted right side, including a contact exactly
+    // on this boundary. The proposal is not committed to the event ledger.
+    const visible = f >= from || cam || viewRows ? sourceSteps.prospective(offset) : sourceSteps.committed()
     if (viewRows) {
       if (viewRows.length >= VIEW_HISTORY_ROWS) viewRows = null
       else viewRows.push([visible.x, visible.y, visible.z, visible.heading])

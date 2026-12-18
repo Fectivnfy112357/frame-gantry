@@ -30,7 +30,7 @@ export function createVehicleSession(options: BakeOptions) {
   let tickExpected = 0
   let activeKeys: Readonly<RaceKeys> = neutralRaceKeys
   const pendingKeys = new Map<number, Readonly<RaceKeys>>()
-  let rotation = world.currentRotation(initial)
+  let presented = { motion: initial, rotation: world.currentRotation(initial) }
   const source = prepareSourceSteps({
     state: initial,
     startTick: 0,
@@ -61,7 +61,6 @@ export function createVehicleSession(options: BakeOptions) {
       proposal.adoptConstraints()
       activeKeys = pendingKeys.get(step) ?? activeKeys
       pendingKeys.delete(step)
-      rotation = final
       for (const event of committed) events.push(event)
       prefix = next
     }
@@ -80,15 +79,16 @@ export function createVehicleSession(options: BakeOptions) {
       const { step, offset } = grid.atFrame(tick)
       source.advanceTo(step)
       pendingKeys.set(step + (offset === 0 ? 0 : 1), { ...keys })
+      const motion = source.prospective(offset)
+      const rotation = world.currentRotation(motion)
+      if (!rotation.every(Number.isFinite)) throw Error('E_GAME_STEP_STATE: invalid live orientation')
+      presented = { motion, rotation }
       tickExpected++
     },
     read(frame: number) {
       if (frame !== Math.max(0, tickExpected - 1))
         throw Error('E_GAME_SESSION_SAMPLE: no committed state at this source frame')
-      const { offset } = grid.atFrame(frame)
-      if (offset === 0) return { motion: { ...source.committed() }, rotation: [...rotation] as typeof rotation }
-      const motion = source.prospective(offset)
-      return { motion, rotation: world.currentRotation(motion) }
+      return { motion: { ...presented.motion }, rotation: [...presented.rotation] as typeof presented.rotation }
     },
     receipt() {
       return {

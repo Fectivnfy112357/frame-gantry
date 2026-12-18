@@ -59,6 +59,39 @@ test('独立镜头按实例首尾和子帧求相机与水面，太阳和高光�
     /E_PLATFORM/
   )
 })
+test('物理接触面互斥，同高或异高都在任何资源挂载前拒绝', () => {
+  const scene = sdk.bind(theme)
+  for (const [waterLevel, floorLevel] of [
+    [0, 0],
+    [0, 0.4],
+    [0.4, 0]
+  ]) {
+    const o = host()
+    assert.throws(
+      () =>
+        scene.direct(o, {
+          camera,
+          sky,
+          water: { size: [4, 3], level: waterLevel, color: 'color.accent', segments: 24 },
+          contactFloor: {
+            id: 'yard',
+            level: floorLevel,
+            size: [4, 3],
+            wetness: {
+              radius: 0.3,
+              lifetimeSeconds: 0.5,
+              resolution: [16, 16],
+              dry: 'color.warning',
+              wet: 'color.accent'
+            }
+          }
+        }),
+      /E_PROP_CONTACT/
+    )
+    assert.equal(o.scene.children.length, 0)
+  }
+})
+
 test('泳馆只提交可序列化的镜头配置，统一采样指尖事件、反射和人员接触', async () => {
   const component = (await import(new URL('components/shots/pool/src/index.ts', root).href)).default
   const el: any = {}
@@ -122,7 +155,8 @@ test('泳馆只提交可序列化的镜头配置，统一采样指尖事件、�
     .map((item) => domainContactSchema.parse(item))
     .find((item) => item.subjectId === impact.subjectId && item.kind === 'enter')
   assert.deepEqual(event, impact)
-  assert.equal(impact.surfaceId, passes[0].id)
+  assert.equal(impact.surfaceId, 'surface')
+  assert.notEqual(impact.surfaceId, passes[0].id)
   const waves = passes[0].surface.material.uniforms.uImpacts.value as InstanceType<typeof T.Vector4>[]
   let verifiedPoint = false
   for (const f of [Math.ceil(impact.seconds * 24), 0, Math.ceil(impact.seconds * 24)]) {

@@ -50,7 +50,7 @@ function tree(members: Record[]): Node {
  */
 export function prepareHorizontalRegions(
   members: readonly Member[],
-  revisionAt: (id: string) => boolean | number = () => true
+  revisionAt: ((id: string) => boolean | number) & { validateDirectory?(): void } = () => true
 ): HorizontalConstraintSource {
   const ids = new Set<string>()
   const leaves = members.map(({ id, circle, stationaryRadius }): Record => {
@@ -126,10 +126,14 @@ export function prepareHorizontalRegions(
   return {
     count: ids.size,
     gather(x0, z0, x1, z1) {
+      revisionAt.validateDirectory?.()
       const pages = new Map<Page, Payload>()
       return gather(x0, z0, x1, z1, revision, (page) => getPage(pages, page))
     },
     openStep() {
+      // The mounted scene can invalidate its static directory, not just
+      // an owner already reached by the old swept-box lookup.
+      revisionAt.validateDirectory?.()
       const seen = new Map<string, true | number>()
       const pages = new Map<Page, Payload>()
       let closed = false
@@ -139,6 +143,7 @@ export function prepareHorizontalRegions(
       const check = () => {
         requireOpen()
         try {
+          revisionAt.validateDirectory?.()
           for (const [id, expected] of seen) confirm(id, expected)
         } catch (error) {
           closed = true

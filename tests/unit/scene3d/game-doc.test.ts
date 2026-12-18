@@ -972,7 +972,7 @@ test('车辆按已提交窗口续算；下一窗口从真实输入边界开始�
     terrainVersion,
     checkpoints: [JSON.parse(persisted)]
   })
-  assert.equal(groundCalls, (durationFrames - 20) * (4 + 8), 'continued generation did not re-run the prefix')
+  assert.equal(groundCalls, (durationFrames - 20) * (4 + 8) + 4, 'continued generation did not re-run the prefix')
   assert.equal(continued.table.framesStored, durationFrames - 20)
   assert.equal(initial.table.framesStored, 20)
   assert.equal(initial.table.bytesStored + continued.table.bytesStored, reference.bytesStored)
@@ -986,7 +986,11 @@ test('车辆按已提交窗口续算；下一窗口从真实输入边界开始�
   for (const frame of [68, 0, 19, 52, 46, 21, 20, 1, 68]) {
     assert.deepEqual(inspect((frame < 20 ? initial : continued).table, frame), inspect(reference, frame))
   }
-  assert.equal(groundCalls, (durationFrames - 20) * (4 + 8), 'seeking the prepared window does not advance simulation')
+  assert.equal(
+    groundCalls,
+    (durationFrames - 20) * (4 + 8) + 4,
+    'seeking the prepared window does not advance simulation'
+  )
   assert.throws(() => continued.table.cameraAt(19), { code: 'E_GAME_WINDOW_MISS' })
   assert.throws(() => initial.table.poseAt(20), { code: 'E_GAME_WINDOW_MISS' })
   const restart = { from: 20, to: durationFrames, terrainVersion, checkpoints: [initial.checkpoint] }
@@ -998,7 +1002,7 @@ test('车辆按已提交窗口续算；下一窗口从真实输入边界开始�
     code: 'E_GAME_WINDOW_CHECKPOINT'
   })
   assert.throws(() => bakeGameWindow({ ...continuedOpts, maxTableFloats: 10 }, restart), { code: 'E_GAME_BAKE_BUDGET' })
-  assert.equal(groundCalls, (durationFrames - 20) * (4 + 8), 'refused histories do not begin solving')
+  assert.equal(groundCalls, (durationFrames - 20) * (4 + 8) + 4, 'refused histories do not begin solving')
   const tailSpec = { ...spec, inputs: [...spec.inputs, { frame: 19, action: 'steer' as const, value: -0.6 }] }
   const fullTail = bakeGame({ ...opts, spec: tailSpec })
   const recoveredTail = bakeGameWindow({ ...opts, spec: tailSpec }, restart)
@@ -1105,7 +1109,7 @@ test('宿主 L2 车辆只读捕获窗口，并在绝对帧使用真实局部源�
     await baseline.mount.prepare()
     await initial.mount.prepare()
     const [receipt] = initial.receipts
-    assert.equal(receipt!.steps, 6)
+    assert.equal(receipt!.steps, 7)
     const checkpoint = JSON.parse(encodeCheckpointJson(receipt!.checkpoint))
     assert.throws(
       () => make({ from: 7, to: 17, checkpoints: [checkpoint] }, 'other-race'),
@@ -1114,7 +1118,7 @@ test('宿主 L2 车辆只读捕获窗口，并在绝对帧使用真实局部源�
     const continued = make({ from: 7, to: 17, checkpoints: [checkpoint] })
     candidates.push(continued)
     await continued.mount.prepare()
-    assert.equal(continued.receipts[0]!.steps, 10)
+    assert.equal(continued.receipts[0]!.steps, 11)
     assert.equal(continued.draw(6), null)
     const publicChannels = ({ root, camera, hud, spin }: Sample) => ({ root, camera, hud, spin })
     for (const frame of [16, 7, 12, 8, 7]) {
@@ -1146,10 +1150,10 @@ test('宿主 L2 车辆只读捕获窗口，并在绝对帧使用真实局部源�
         assert.deepEqual(publicChannels(candidate.draw(frame)!), publicChannels(baseline.draw(frame)!))
       }
     }
-    assert.equal(replayed.receipts[0]!.steps, 10)
-    assert.equal(stale.receipts[0]!.steps, 16)
-    assert.equal(cold.receipts[0]!.steps, 16)
-    assert.equal(reassigned.receipts[0]!.steps, 16)
+    assert.equal(replayed.receipts[0]!.steps, 11)
+    assert.equal(stale.receipts[0]!.steps, 17)
+    assert.equal(cold.receipts[0]!.steps, 17)
+    assert.equal(reassigned.receipts[0]!.steps, 17)
     assert.notEqual(reassigned.receipts[0]!.checkpoint.state.source, replayed.receipts[0]!.checkpoint.state.source)
     assert.deepEqual(stale.receipts[0]!.checkpoint, replayed.receipts[0]!.checkpoint)
   } finally {
@@ -1175,7 +1179,7 @@ test('实际车辆烘焙检测一步内穿过的障碍，切触不减速，右�
   const tangent = run([1, 0.45, 4])
   assert.deepEqual([tangent.poseAt(1)[0]!.position[2], tangent.worldVelocityAt(1)[2]], [17.5, 17.5])
   const atEnd = run([0, 0.45, 18.5])
-  assert.deepEqual([atEnd.poseAt(1)[0]!.position[2], atEnd.worldVelocityAt(1)[2]], [17.5, 17.5])
+  assert.deepEqual([atEnd.poseAt(1)[0]!.position[2], atEnd.worldVelocityAt(1)[2]], [17.5, 0])
   assert.deepEqual([atEnd.poseAt(2)[0]!.position[2], atEnd.worldVelocityAt(2)[2]], [17.5, 0])
 })
 
@@ -1474,6 +1478,17 @@ test('独立时钟在整步边界读到即时接触，不消费下一步末态�
   assert.equal(cold.speedAt(0), 0, 'ordinary acceleration is not an instantaneous state change')
   assert.equal(cold.poseAt(1)[0]!.position[2], 1)
   assert.equal(cold.speedAt(1), 0, 'entry on the boundary takes effect in the next step')
+  const normalClock = bakeGameWindow({ ...opts, sourceClock: undefined }, { from: 0, to: 4 })
+  const liveBoundary = createVehicleSession({ ...opts, sourceClock: undefined })
+  const input = { jump: true, left: false, right: false }
+  liveBoundary.adopt(0, input)
+  liveBoundary.adopt(1, input)
+  assert.equal(liveBoundary.receipt().eventCount, 0, 'at-start read does not commit a step')
+  assert.equal(liveBoundary.read(1).motion.speed, 0)
+  assert.equal(normalClock.table.speedAt(1), 0)
+  assert.deepEqual(normalClock.table.worldVelocityAt(1), cold.worldVelocityAt(1))
+  liveBoundary.adopt(2, input)
+  assert.equal(liveBoundary.receipt().contacts.filter(({ seconds }) => seconds === 0.5).length, 1)
   const clear = bakeGame({ ...opts, entities: [kart] })
   assert.equal(clear.speedAt(1), 2, 'without contact, do not publish the next full speed')
   const before = bakeGameWindow(opts, { from: 0, to: 2 })
@@ -1550,8 +1565,8 @@ test('改切镜输入、注视点或无碰撞装饰不重算车辆前缀，改�
   }
   const continued = bakeGameWindow(changed, range)
   const cold = bakeGameWindow(changed, { from: 20, to: 40, recoverPrefix: true })
-  assert.equal(continued.steps, 20)
-  assert.equal(cold.steps, 39)
+  assert.equal(continued.steps, 21)
+  assert.equal(cold.steps, 40)
   assert.equal(continued.table.digest, cold.table.digest)
   assert.equal(continued.table.cameraAt(24).kind, 'chase')
   assert.equal(continued.checkpoint.source, head.checkpoint.source)
@@ -1571,19 +1586,30 @@ test('改切镜输入、注视点或无碰撞装饰不重算车辆前缀，改�
   const moreDamping = { ...opts, spec: { ...spec, camera: { ...camera, damping: 0.8 } } }
   const changedView = bakeGameWindow(moreDamping, range)
   const changedCold = bakeGameWindow(moreDamping, { from: 20, to: 40, recoverPrefix: true })
-  assert.equal(changedView.steps, 20)
-  assert.equal(changedCold.steps, 39)
+  assert.equal(changedView.steps, 21)
+  assert.equal(changedCold.steps, 40)
   assert.equal(changedView.table.digest, changedCold.table.digest)
   assert.notDeepEqual(changedView.table.cameraAt(24), continued.table.cameraAt(24))
-  assert.throws(
-    () =>
-      bakeGameWindow(moreDamping, {
-        ...range,
-        checkpoints: [{ ...head.checkpoint, viewRows: null }],
-        recoverPrefix: true
-      }),
-    { code: 'E_GAME_VIEW_HISTORY' }
-  )
+  const inaccessible = { ...head.checkpoint, viewRows: null }
+  assert.throws(() => bakeGameWindow(moreDamping, { ...range, checkpoints: [inaccessible] }), {
+    code: 'E_GAME_VIEW_HISTORY'
+  })
+  const earlier = bakeGameWindow(opts, { from: 0, to: 12 })
+  const prior = bakeGameWindow(moreDamping, {
+    ...range,
+    checkpoints: [earlier.checkpoint, inaccessible],
+    recoverPrefix: true
+  })
+  assert.equal(prior.adopted?.nextFrame, 12)
+  assert.equal(prior.table.digest, changedCold.table.digest)
+  const fromOrigin = bakeGameWindow(moreDamping, {
+    ...range,
+    checkpoints: [inaccessible],
+    recoverPrefix: true
+  })
+  assert.equal(fromOrigin.adopted, null)
+  assert.deepEqual(fromOrigin.checkpoint, changedCold.checkpoint)
+  assert.equal(fromOrigin.table.digest, changedCold.table.digest)
 })
 
 test('同一车辆固定源步在线采用真实键输入，离线用等价控制重建；绘制不会增加步数', () => {
@@ -1598,7 +1624,7 @@ test('同一车辆固定源步在线采用真实键输入，离线用等价控�
     assert.deepEqual([motion.x, motion.y, motion.z].map(Math.fround), kart.position)
     assert.ok(rotation.every((value, axis) => Math.fround(value) === kart.rotation[axis]))
     assert.deepEqual(live.read(i).motion, motion)
-    assert.equal(live.receipt().evaluations, i)
+    assert.equal(live.receipt().evaluations, i + 1)
   }
   assert.throws(() => live.read(0), /E_GAME_SESSION_SAMPLE/)
   assert.throws(() => live.adopt(24, { left: false, right: false, jump: true }), /E_GAME_SESSION_INPUT/)
@@ -1637,6 +1663,45 @@ test('线上真实约束对象卸载或恢复到相同名称时，旧源步不�
   assert.equal(refreshed.receipt().sourceTicks, 1)
 })
 
+test('已挂牌静态障碍移进或移出扫掠区会使整个目录失效，未移动远物不挡路径', () => {
+  const spec = specOf(gameDoc({ vehicle: vehicle({ engineForce: 960 }) }))
+  const clock = { fps: 2, projectSeconds: 0, instanceStartFrame: 0, localFrame: 0, validFrames: 4 }
+  const key = { left: false, right: false, jump: true }
+  const kart: BakeEntityInput = { ...ENTITIES[0]!, collider: { shape: 'sphere', radius: 0.5 } }
+  for (const [from, to] of [
+    [1.5, 1.5],
+    [1.5, 20],
+    [20, 1.5],
+    [20, 20]
+  ]) {
+    const built = mountedFixture(spec, null, [
+      kart,
+      {
+        ...ENTITIES[1]!,
+        position: [0, 0.45, from!],
+        collider: { shape: 'sphere', radius: 0.5 }
+      }
+    ])
+    let z = 0
+    const run = bindLiveVehicle(THREE)(built, clock, ({ root }) => {
+      z = root.position[2]
+    })()
+    run.adopt(0, key)
+    run.present(0)
+    const before = run.receipt()
+    built.entities.find(({ id }) => id === 'pylon')!.object.position.z = to
+    if (from !== to) {
+      assert.throws(() => run.adopt(1, key), /E_GAME_CONSTRAINT_MISSING: pylon/)
+      assert.deepEqual(run.receipt(), before)
+    } else {
+      run.adopt(1, key)
+      run.present(1)
+      assert.equal(z, from === 1.5 ? 0.5 : 1)
+      assert.equal(run.receipt().eventCount, from === 1.5 ? 1 : 0)
+    }
+  }
+})
+
 test('实际车辆换阻尼只重建显示前缀，不再调用已经采用的物理地面采样', () => {
   const base = {
     entities: ENTITIES,
@@ -1666,8 +1731,8 @@ test('实际车辆换阻尼只重建显示前缀，不再调用已经采用的�
   queries = 0
   const cold = bakeGameWindow(next, { ...range, recoverPrefix: true })
   assert.ok(warmQueries > 0 && queries > warmQueries)
-  assert.equal(reused.steps, 30)
-  assert.equal(cold.steps, 59)
+  assert.equal(reused.steps, 31)
+  assert.equal(cold.steps, 60)
   assert.deepEqual(reused.checkpoint.motion, cold.checkpoint.motion)
   assert.deepEqual(reused.checkpoint.contactPrefix, cold.checkpoint.contactPrefix)
   assert.deepEqual(reused.checkpoint.viewRows, cold.checkpoint.viewRows)

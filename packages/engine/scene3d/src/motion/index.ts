@@ -76,6 +76,11 @@ function mountedVehicleWorld(built: BuiltScene) {
       return false
     }
   }
+  constraintRevision.validateDirectory = () => {
+    for (const id of handles.keys()) {
+      if (!constraintRevision(id)) throw Error('E_GAME_CONSTRAINT_MISSING: ' + id)
+    }
+  }
   return { entities, constraintRevision }
 }
 

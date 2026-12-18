@@ -6,6 +6,7 @@ import {
   mkdirSync,
   openSync,
   readFileSync,
+  readSync,
   readdirSync,
   renameSync,
   rmSync,
@@ -18,9 +19,12 @@ import type { VehicleCaptureClock } from '@framegantry/compiler'
 import { vehiclePrefixIdentity, type VehicleRenderCheckpoint } from './vehicle-checkpoint.ts'
 
 type Owner = { instancePath: string; startFrame: number; endFrame: number }
+const CAPSULE_FORMAT = 'framegantry-vehicle-continuation/4'
+const CAPSULE_BYTES = 64_000
+
 type Scope = { fps: number; instance: Owner; project: string; clock: VehicleCaptureClock | null }
 type Capsule = {
-  format: 'framegantry-vehicle-continuation/3'
+  format: typeof CAPSULE_FORMAT
   scope: Scope
   checkpoint: VehicleRenderCheckpoint
   capture: { credential: string; log: string }
@@ -40,14 +44,24 @@ function sealedSnapshot(path: string, name: string, scope: Scope, ownerId: strin
   try {
     const file = fstatSync(fd, { bigint: true })
     const fingerprint = [file.dev, file.ino, file.size, file.mtimeNs, file.ctimeNs].join(':')
-    if (!file.isFile() || file.size > 64000n) return { fingerprint }
+    if (!file.isFile() || file.size > BigInt(CAPSULE_BYTES)) return { fingerprint }
     try {
-      const wrapped = JSON.parse(readFileSync(fd, 'utf8')) as { body: string; digest: string }
+      // Bound the actual read as well; a damaged file that grows after
+      // fstat must not turn validation into an unbounded read.
+      const bytes = Buffer.allocUnsafe(Number(file.size) + 1)
+      let count = 0
+      while (count < bytes.length) {
+        const n = readSync(fd, bytes, count, bytes.length - count, null)
+        if (!n) break
+        count += n
+      }
+      if (count !== bytes.length - 1) return { fingerprint }
+      const wrapped = JSON.parse(bytes.toString('utf8', 0, count)) as { body: string; digest: string }
       if (typeof wrapped.body !== 'string' || sha256Hex(wrapped.body) !== wrapped.digest) return { fingerprint }
       const entry = JSON.parse(wrapped.body) as Capsule
       const identity = vehiclePrefixIdentity(entry.checkpoint?.state)
       if (
-        entry.format === 'framegantry-vehicle-continuation/3' &&
+        entry.format === CAPSULE_FORMAT &&
         digestOf(entry.scope) === digestOf(scope) &&
         /^[a-f0-9]{64}$/.test(entry.capture?.credential) &&
         /^[a-f0-9]{64}$/.test(entry.capture?.log) &&
@@ -178,15 +192,27 @@ export function vehicleContinuation(
       const scope = scopeFor(owner)
       const dir = folder(scope)
       const proof: Capsule = {
-        format: 'framegantry-vehicle-continuation/3',
+        format: CAPSULE_FORMAT,
         scope,
-        checkpoint: { ...checkpoint, state: Object.assign({}, checkpoint.state, { chase: null }) },
+        checkpoint,
         capture: { credential, log: sha256Hex(log) }
       }
       const identity = vehiclePrefixIdentity(proof.checkpoint.state)
       if (!identity) throw new Error('E_DOMAIN_VEHICLE_CAPTURE: invalid sealed checkpoint')
-      const body = encodeCheckpointJson(proof)
-      const data = encodeCheckpointJson({ body, digest: sha256Hex(body) })
+      function envelope() {
+        const body = encodeCheckpointJson(proof)
+        return Buffer.from(encodeCheckpointJson({ body, digest: sha256Hex(body) }))
+      }
+      let data = envelope()
+      if (data.byteLength > CAPSULE_BYTES) {
+        // Raw view inputs can replay a bounded prefix at a different damping.
+        // A matching chase recurrence only needs its compact filtered basis.
+        proof.checkpoint = { ...checkpoint, state: { ...checkpoint.state, viewRows: null } } as VehicleRenderCheckpoint
+        data = envelope()
+      }
+      // A derived cache must never take down an otherwise valid capture.
+      // An over-budget value is not admitted through the reader or election.
+      if (data.byteLength > CAPSULE_BYTES) return
       mkdirSync(dir, { recursive: true })
       const part = join(dir, '.entry-' + randomBytes(12).toString('hex'))
       try {

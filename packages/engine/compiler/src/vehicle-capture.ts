@@ -162,7 +162,7 @@ export function prepareVehicleCapture(
       const grid = vehicleProfile && relateTimeGrids(outputFps!, vehicleProfile.physicsFps)
       const sourceRate = vehicleProfile?.physicsFps ?? outputFps
       const throughFrame = localEnd - 1
-      const coldSteps = grid ? grid.floor(throughFrame) + 1 : throughFrame
+      const coldSteps = (grid?.floor(throughFrame) ?? throughFrame) + 1
       const candidateIdentities = new Set(
         candidates
           .filter(({ state }) => state.sourceStep === (grid?.floor(state.nextFrame - 1) ?? state.nextFrame - 1))
