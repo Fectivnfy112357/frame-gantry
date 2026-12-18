@@ -48,7 +48,7 @@ import {
   type HostTemplateInput
 } from './host-template.ts'
 import { prepareLocalMediaLayer, type LocalMediaLayer } from './local-media.ts'
-import { attachExposurePage } from './exposure-page.ts'
+import { attachExposurePage, exposureResponseSource } from './exposure-page.ts'
 import { coversCodepoint, readFontFacts } from './font-file.ts'
 import type { FontFactForPage } from './font-ready.ts'
 import type { ResponseFrameValue } from './response-track.ts'
@@ -228,12 +228,13 @@ function installedPackageRoot(toolchainRoot: string, packageName: string): strin
   return null
 }
 
-/** 侧通道：不写进 BuildArtifact（冻结契约），只供 G25⑦ 的发布审计取证。 */
+/** 编译内部侧通道，不进入冻结的 BuildArtifact 契约。 */
 export interface CompileSideChannel {
   localPreviewEntry?: string
   bundleInputs: Record<string, string[]>
   variantSelections?: Record<string, string>
   fontDigest?: string
+  [exposureResponseSource]?: NonNullable<Parameters<typeof attachExposurePage>[3]>['source']
 }
 
 /**
@@ -620,6 +621,9 @@ export async function compilePlan(
     sceneBrowserSolver && sceneBindings.size
       ? await compileScenePreparations(workDir, sceneBrowserSolver, plannedAssets, sceneBindings)
       : undefined
+  const responseTrack = Object.values(opts.responseTrack ?? {}).some((frames) => Object.keys(frames).length > 0)
+    ? opts.responseTrack
+    : undefined
   const hostInput = {
     ...(videoLayer ? { videoLayer } : {}),
     ...(opts.quality?.screenStep !== undefined ? { screenStep: opts.quality.screenStep } : {}),
@@ -645,7 +649,7 @@ export async function compilePlan(
     faults: opts.faults,
     ...(opts.cameraTrack ? { cameraTrack: opts.cameraTrack } : {}),
     ...(opts.cameraPath ? { cameraPath: opts.cameraPath } : {}),
-    ...(opts.responseTrack ? { responseTrack: opts.responseTrack } : {}),
+    ...(responseTrack ? { responseTrack } : {}),
     ...(opts.solveRequirements?.length ? { solveRequirements: opts.solveRequirements } : {}),
     ...(opts.worldOwners?.length ? { worldOwners: opts.worldOwners } : {}),
     ...(opts.cameraWitness ? { cameraWitness: true } : {}),
@@ -729,7 +733,7 @@ export async function compilePlan(
         return {
           ...producer,
           three: viewportIndependent ? channels : three,
-          responses: opts.responseTrack?.[producer.instancePath]
+          responses: responseTrack?.[producer.instancePath]
         }
       }),
       scripts: [...usedIds].sort().map((id) => [id, currentComponentDigest(opts.componentDirs.get(id)!)]),
@@ -945,7 +949,9 @@ export async function compilePlan(
   if (opts.subframe === true) {
     mkdirSync(join(workDir, 'capture-pages'), { recursive: true })
     const exposureFile = join(workDir, 'capture-pages/index.exposure.html')
-    const exposureInput = { ...hostInput, subframe: true, captureSubdir: true }
+    const source = side?.[exposureResponseSource]
+    const integerOnly = !source && responseTrack !== undefined
+    const exposureInput = { ...hostInput, subframe: true, captureSubdir: true, sealResponse: source !== undefined }
     writeFileSync(
       exposureFile,
       renderHostHtml({
@@ -956,7 +962,7 @@ export async function compilePlan(
     const overlay = displayPaths.size
       ? renderHostHtml({ ...exposureInput, exposureDisplayPaths: displayPaths, exposureOverlay: true })
       : undefined
-    attachExposurePage(artifact, exposureFile, overlay)
+    attachExposurePage(artifact, exposureFile, overlay, { ...(source ? { source } : {}), integerOnly })
   }
 
   return artifact

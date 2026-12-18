@@ -99,6 +99,8 @@ export interface HostTemplateInput {
   cameraPath?: import('@framegantry/authoring').CameraPlan
   /** 装配镜声明的响应曲线解出的逐帧响应值（实例规范路径 → 绝对帧 → 值）；缺省无。 */
   responseTrack?: Record<string, Record<number, ResponseFrameValue>>
+  /** Only Assembly's bound response declarations can materialize a sealed sample. */
+  sealResponse?: boolean
   solveRequirements?: SolverInterpretation['solveRequirements']
   /** Compiler-private ownership map, never serialized into RenderPlan or ResultRef. */
   worldOwners?: readonly { instancePath: string; ownerKey: string }[]
@@ -434,7 +436,8 @@ export function renderHostHtml(input: HostTemplateInput): string {
       input.worldOwners,
       input.cameraWitness,
       input.videoLayer,
-      input.scenePreparations
+      input.scenePreparations,
+      subframe && !preview && input.sealResponse === true
     ),
     '</script>',
     '</body></html>',
@@ -462,7 +465,8 @@ function bootstrap(
   worldOwners?: HostTemplateInput['worldOwners'],
   cameraWitness = false,
   videoLayer?: PreparedLocalMediaLayer,
-  scenePreparations?: CompiledScenePreparations
+  scenePreparations?: CompiledScenePreparations,
+  sealResponse = false
 ): string {
   const data = instances.map((i) => ({
     p: i.instancePath,
@@ -663,7 +667,7 @@ function bootstrap(
     '    if (!window.__renderSdk.ready || !window.__renderSdk.ready.ok) return;',
     ...(subframe
       ? [
-          responseTrack
+          sealResponse
             ? '    var verifyExposure = false, exactResponse = null; /*FG_EXPOSURE_TIME*/ /*FG_EXPOSURE_RESPONSE*/ if (!verifyExposure && !Number.isInteger(f)) throw new Error("E_EXPOSURE_TEMPLATE: fractional response requires a sealed sample");'
             : '    var verifyExposure = false; /*FG_EXPOSURE_TIME*/'
         ]
@@ -696,7 +700,7 @@ function bootstrap(
         JSON.stringify(preview) +
         ') { ctx.localPreviewInput=previewInput; ctx.localPreviewTarget=previewTarget; ctx.localPreviewRuleState=previewRuleState; ctx.localPreviewReverse=previewReverse; ctx.localPreviewMotion=previewMotion; } o.c.drawAt(ctx); }'
       : '        if (o.c.drawAt !== undefined || typeof o.c.mount !== "function") o.c.drawAt(ctxFor(o, f' +
-        (subframe && responseTrack ? ', exactResponse' : '') +
+        (sealResponse ? ', exactResponse' : '') +
         '));',
     // 盒体效果前提被违反时，这一帧不许出——静默空画面不能进成片。
     '      if (FATAL) throw FATAL;',
@@ -800,7 +804,7 @@ function bootstrap(
     // 未知名字由 det.ease 抛 E_EASE_UNKNOWN：drawAt 的 catch 会把它变成该实例本帧的失败日志，
     // 而不是静默画出 inOut。
     '  function rng(seed) { var s = seed >>> 0; return function () { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296 } }',
-    subframe && responseTrack ? '  function ctxFor(o, f, exactResponse) {' : '  function ctxFor(o, f) {',
+    sealResponse ? '  function ctxFor(o, f, exactResponse) {' : '  function ctxFor(o, f) {',
     '    var el = o.el',
     '    var rand = rng(o.inst.seed + (f - o.inst.s))',
     '    function noteRole(role) {',
@@ -811,7 +815,7 @@ function bootstrap(
     '      if (window.__renderSdk.themeViolations.length <= 20) console.warn("__renderSdk:theme-violation " + JSON.stringify({ instance: o.inst.p, token: role }))',
     '    }',
     // 声明曲线解出的响应值（按绝对帧）；窗口外为 null——没有声明就是没有，不拿 0 冒充
-    subframe && responseTrack
+    sealResponse
       ? '    var rsp = (exactResponse === null ? o.inst.rsp : exactResponse[o.inst.p])?.[f] ?? null'
       : '    var rsp = o.inst.rsp && o.inst.rsp[f] ? o.inst.rsp[f] : null',
     '    var ctx = {',

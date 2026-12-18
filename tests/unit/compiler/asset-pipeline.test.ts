@@ -10,6 +10,7 @@ import {
   compilePlan,
   copyAssets,
   planAssets,
+  readExposurePage,
   readyAggregateForTest,
   renderHostHtml,
   requiredAssetUrls
@@ -249,6 +250,55 @@ test('UT-ASSET-06 compilePlan 落盘资产、写实际清单，并把映射与�
   assert.ok(html.includes('rel="preload" href="./assets/shot.assets/assets/model.glb"'))
   assert.ok(html.includes('readyAggregate(mounts'), '首帧必须等 __ready 落定')
   assert.ok(html.includes('E_ASSET_UNDECLARED'), '未声明的取用必须显式报错')
+
+  // Generic compilePlan may have an integer table but no authored curve source.
+  const integer = {
+    frame: 0,
+    cutResetFrame: null,
+    shot: 0,
+    binds: 'speed' as const,
+    source: 'speed',
+    value: 1,
+    x: 0.5,
+    trailLength: 0.5,
+    trailOpacity: 0.55,
+    roughnessDelta: -0.15,
+    materialEmissive: 0.5
+  }
+  for (const [name, table, supportsFraction] of [
+    ['none', undefined, true],
+    ['empty', {}, true],
+    ['empty-owner', { '/': {} }, true],
+    ['integer-only', { '/': { 0: integer } }, false]
+  ] as const) {
+    const generic = await compilePlan(
+      structuredClone(plan),
+      [
+        { id: 'shot.assets', version: '1.0.0', instancePath: '/', parent: null, startFrame: 0, endFrame: 24, slots: {} }
+      ] as never,
+      manifests,
+      {
+        outDir: join(outDir, name),
+        repoRoot: root,
+        assembly: { version: 'qpa/1.1.0', digest: 'a'.repeat(64), roots: [], stages: {}, atoms: [] },
+        componentDirs: new Map([['shot.assets', dir]]),
+        theme: { id: 't', tokens: {} },
+        themeId: 't',
+        subframe: true,
+        ...(table ? { responseTrack: table } : {})
+      }
+    )
+    const sealed = readExposurePage(generic, 0)!
+    assert.match(sealed, /f = 0; verifyExposure = true;/)
+    assert.doesNotMatch(sealed, /exactResponse|FG_EXPOSURE_RESPONSE/)
+    if (supportsFraction) {
+      assert.doesNotMatch(sealed, /"rsp":/)
+      assert.match(readExposurePage(generic, 0.5)!, /f = 0\.5; verifyExposure = true;/)
+    } else {
+      assert.match(sealed, /"rsp":\{"0":\{"frame":0/)
+      assert.throws(() => readExposurePage(generic, 0.5), /integer response table cannot represent/)
+    }
+  }
 })
 
 test('UT-ASSET-07 缺资产的工程在编译期就失败（不会走到渲染）', async () => {

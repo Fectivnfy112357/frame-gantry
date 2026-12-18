@@ -1,4 +1,4 @@
-import { attachExposureResponses } from './exposure-page.ts'
+import { exposureResponseSource } from './exposure-page.ts'
 import type { LocalMediaLayer } from './local-media.ts'
 import { refuseQuality, parseQuality, checkBudget, type ProjectQuality } from '@framegantry/schema'
 import { fileURLToPath } from 'node:url'
@@ -966,7 +966,12 @@ export async function compileAssembly(
     resolved.plan.cuts.sort((a, b) => a.frame - b.frame)
   }
   const responseTrack = sampleResponses(interpreted.responses, resolved.plan.fps)
-  const side: CompileSideChannel = { bundleInputs: {} }
+  const side: CompileSideChannel = {
+    bundleInputs: {},
+    ...(interpreted.responses.length
+      ? { [exposureResponseSource]: { shots: interpreted.responses, fps: resolved.plan.fps } }
+      : {})
+  }
   const artifact = await compilePlan(
     resolved.plan,
     resolved.instances,
@@ -1004,7 +1009,6 @@ export async function compileAssembly(
     },
     side
   )
-  attachExposureResponses(artifact, interpreted.responses, resolved.plan.fps)
   for (const c of resolved.plan.components) {
     const entry = artifact.componentClosure.find((e) => e.id === c.id && e.version === c.version)
     if (entry) c.moduleDigest = entry.moduleDigest
