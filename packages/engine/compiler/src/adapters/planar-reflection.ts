@@ -6,7 +6,15 @@ export interface ReflectionSpec {
   scale?: number
 }
 
-export function reflectionPasses(T: any, renderer: any, scene: any, camera: any, width: number, height: number) {
+export function reflectionPasses(
+  T: any,
+  renderer: any,
+  scene: any,
+  camera: any,
+  width: number,
+  height: number,
+  drawView: (view: any) => void
+) {
   const passes = new Map<string, ReturnType<typeof create>>()
   const readers = new Set<unknown>()
   function create(spec: ReflectionSpec) {
@@ -86,7 +94,7 @@ export function reflectionPasses(T: any, renderer: any, scene: any, camera: any,
       const gl = renderer.getContext?.()
       if (gl && gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE)
         throw new Error('E_REFLECTION_FRAMEBUFFER: ' + spec.id)
-      renderer.render(scene, mirror)
+      drawView(mirror)
     }
     function releaseDepth(keepColor: boolean) {
       const texture = target?.depthTexture

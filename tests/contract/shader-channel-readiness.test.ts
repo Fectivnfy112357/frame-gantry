@@ -40,7 +40,7 @@ function observedScene() {
   const member = new T.Object3D()
   const surface = new T.Object3D()
   scene.add(member, surface)
-  const mirrors = reflectionPasses(Three, renderer, scene, camera, 16, 16)
+  const mirrors = reflectionPasses(Three, renderer, scene, camera, 16, 16, () => renderer.render())
   mirrors.register({ id: 'deck', surface, normal: [0, 1, 0] })
   const entities = entityData(Three, scene, 'shot/a')
   entities.register({ id: 'markers', entities: [{ id: 'marker', object: member }] })

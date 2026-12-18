@@ -2,7 +2,7 @@ import { entityData, type EntityGroup } from './entity-data.ts'
 import { bindPostTargets } from './post-targets.ts'
 import { reflectionPasses, type ReflectionSpec } from './planar-reflection.ts'
 import { assertGraphicsContext, reportGraphics, cleanup } from './graphics.ts'
-import { adoptedView } from './adopted-view.ts'
+import { adoptedView, renderWithAdoptedView } from './adopted-view.ts'
 import { bindDirectionalShadows } from '@framegantry/scene3d/internal/shadow-binding'
 import { beginShaderChannelFrame, bindShader, type CustomShaderSpec } from './shader-bindings.ts'
 export type { ShaderUniformSource, CustomShaderSpec } from './shader-bindings.ts'
@@ -728,7 +728,9 @@ export function installThreeRuntime(win: ThreeHostWindow): {
     const blurScene = bloom && pass(blurUniforms, BLUR_FRAG)
     const compositeScene = pass(compositeUniforms, (bloom ? '#define FG_BLOOM\n' : '') + COMPOSITE_FRAG)
     const halfTexel = new THREE.Vector2(1 / halfW, 1 / halfH) as { x: number; y: number }
-    const mirrors = reflectionPasses(THREE, renderer, scene, camera, cfg.width, cfg.height)
+    const drawView = (view: any) =>
+      renderWithAdoptedView(THREE, scene, view, cfg.instancePath, finalView.read, () => renderer.render(scene, view))
+    const mirrors = reflectionPasses(THREE, renderer, scene, camera, cfg.width, cfg.height, drawView)
     const entities = entityData(THREE, scene, cfg.instancePath, gl)
     const bindings = new Set<ReturnType<typeof bindShader>>()
     const textures = new Map<unknown, TextureChannel>()
@@ -766,7 +768,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
             try {
               if (multisampleCount) target.samples = multisampleCount
               selectTarget(target, 'main')
-              renderer.render(scene, finalView.read())
+              drawView(finalView.read())
             } finally {
               activePostScene = undefined
             }
@@ -1324,7 +1326,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
             renderer.render(compositeScene, quadCamera)
           } else {
             renderer.setRenderTarget(null)
-            renderer.render(scene, finalView.read())
+            drawView(finalView.read())
           }
           finalView.read()
           // WebGL may lose the context during a pass without throwing. Do not record that draw.
