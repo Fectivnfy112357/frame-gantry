@@ -736,21 +736,21 @@ export function createSceneDoc(opts: SceneBuildOptions): {
         value: primarySun ? primarySun.color.clone().multiplyScalar(primarySun.intensity) : new THREE.Color('#ffffff')
       }
     })
-    const phaseAt = (input: DomainClock): number => {
+    const sourceSecondsAt = (input: DomainClock): number => {
       const clock = createDomainClock(input)
       if (clock.fps !== fps) fail('E_SCENE_FPS', '/fps', 'sample fps must match the project fps')
-      return surface.phaseAt(localSecondsOf(clock))
+      return localSecondsOf(clock)
     }
     owner.add(mesh)
     const readWater = bindSceneObjectLifetime(mesh, owner, 'water')
     return {
       mesh,
       surface,
-      phaseAt,
+      phaseAt: (clock: DomainClock) => surface.phaseAt(sourceSecondsAt(clock)),
       setFrame(clock: DomainClock) {
         readWater()
-        mat.uniforms.uPhase.value = phaseAt(clock)
-        const seconds = clock.localFrame / fps
+        const seconds = sourceSecondsAt(clock)
+        mat.uniforms.uPhase.value = surface.phaseAt(seconds)
         let slot = effects.forEachAt(seconds, (index, x, z, age, strength) => waves[index]!.set(x, z, age, strength))
         while (slot < waves.length) waves[slot++]!.z = -1
       }

@@ -526,3 +526,101 @@ test('one real rig takes adjacent grasp targets exactly once, in either declarat
     assert.throws(() => mount(reverse, true, 'same-target'), /multiple writers/)
   }
 })
+
+test('泳池接触准备与源秒波源不受反射开启或画幅影响，水位和有限范围则会失效', async () => {
+  const component = (await import(new URL('components/shots/pool/src/index.ts', root).href)).default
+  async function render(
+    visual: boolean,
+    width: number,
+    level?: number,
+    size?: readonly [number, number],
+    frame?: number
+  ) {
+    const domain = createDomainMount([
+      { instancePath: 'shot/test', declaredPath: 'shot/test', pointer: '/components/0/solve', solve: { level: 'L0' } }
+    ])
+    let inputVersion: string | undefined
+    let prepared: unknown
+    let registrations = 0
+    const scene3d = sdk.bind(theme, {
+      readView: () => new T.PerspectiveCamera(40, width / 180),
+      planarReflection: () => registrations++,
+      shader: () => new T.ShaderMaterial()
+    })
+    const h = host()
+    const el: any = {}
+    const o = {
+      ...h,
+      three: T,
+      scene3d: {
+        ...scene3d,
+        direct(context: unknown, intent: any) {
+          const water = { ...intent.water }
+          if (!visual) delete water.reflection
+          if (level !== undefined) water.level = level
+          if (size !== undefined) water.size = size
+          return scene3d.direct(context, { ...intent, water })
+        }
+      },
+      domain: {
+        publish: domain.publish,
+        add(node: Parameters<typeof domain.add>[0], consume: Parameters<typeof domain.add>[1]) {
+          domain.add(node, (value) => {
+            if (node.identity.resultName === 'contacts') {
+              inputVersion = node.inputVersion
+              prepared = value
+            }
+            consume(value)
+          })
+        }
+      },
+      composition: { width, height: 180 },
+      frames: 72,
+      clock: clockAt(0, 72),
+      entityGroup: () => {},
+      multisample: () => {}
+    }
+    try {
+      component.mount(el, o)
+      await domain.prepare()
+      const event = el.take.impacts[0]
+      const at = frame ?? (event ? event.seconds * 24 + 0.125 : 0)
+      const read = () => {
+        component.drawAt({ el, clock: clockAt(at, 72) })
+        const viewX = width === 320 ? 2 : 5
+        h.paintFrom(viewX, 3, 7)
+        assert.equal(h.scene.getObjectByName('sky').position.x, viewX)
+        const mesh = h.scene.getObjectByName('water')
+        const uniforms = mesh.material.uniforms
+        return {
+          phase: uniforms.uPhase.value,
+          waves:
+            uniforms.uImpacts?.value
+              .filter((wave: any) => wave.z >= 0 && wave.w > 0)
+              .map((wave: any) => wave.toArray()) ?? []
+        }
+      }
+      const sample = read()
+      component.drawAt({ el, clock: clockAt(0, 72) })
+      assert.deepEqual(read(), sample)
+      assert.equal(registrations, visual ? 1 : 0)
+      assert.ok(inputVersion)
+      return { inputVersion, prepared, ...sample, impact: event }
+    } finally {
+      await domain.dispose()
+    }
+  }
+  const baseline = await render(false, 320)
+  assert.ok(baseline.impact)
+  assert.ok(baseline.waves.some(([, , age, power]: number[]) => age! > 0 && power! > 0))
+  assert.deepEqual(await render(true, 320), baseline)
+  assert.deepEqual(await render(true, 640), baseline)
+  const raised = await render(false, 320, baseline.impact.worldPoint[1] + 0.125)
+  assert.notEqual(raised.inputVersion, baseline.inputVersion)
+  assert.notDeepEqual(raised.prepared, baseline.prepared)
+  const outside = await render(false, 320, undefined, [0.001, 0.001], baseline.impact.seconds * 24 + 0.125)
+  assert.notEqual(outside.inputVersion, baseline.inputVersion)
+  assert.notDeepEqual(outside.prepared, baseline.prepared)
+  assert.equal(outside.impact, undefined)
+  assert.deepEqual(outside.waves, [])
+})
