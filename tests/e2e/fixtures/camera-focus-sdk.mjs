@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { compileAssembly, loadTheme } from '@framegantry/sdk'
@@ -27,8 +27,7 @@ const path = {
 }
 const lookAt = { kind: 'point', at: [0, 0, 0] }
 const shotFocus = [{ focus: 8.6, range: 1, aperture: 6 }, undefined, { focus: 11.5, range: 1, aperture: 6 }]
-const variants = {}
-for (const id of ['shot-focus', 'theme-only', 'sharp-control']) {
+async function compileView(id, { viewPath, focus, sharp = false }) {
   const doc = {
     assemblyVersion: 'qpa/1.1.0',
     composition: { id, width, height, fps, durationFrames: 12, seed: 7 },
@@ -44,9 +43,9 @@ for (const id of ['shot-focus', 'theme-only', 'sharp-control']) {
         shots: [0, 4, 8].map((start, index) => ({
           rig: 'dolly',
           span: [start, start + 4],
-          path,
+          ...(viewPath ? { path: viewPath } : {}),
           lookAt,
-          ...(id === 'shot-focus' && shotFocus[index] ? { dof: shotFocus[index] } : {})
+          ...(focus?.[index] ? { dof: focus[index] } : {})
         }))
       }
     }
@@ -63,7 +62,7 @@ for (const id of ['shot-focus', 'theme-only', 'sharp-control']) {
         ...theme.semantic,
         'post.grain.amount': '0',
         'post.bloom.strength': '0',
-        ...(id === 'sharp-control' ? { 'post.dof.aperture': '0' } : {})
+        ...(sharp ? { 'post.dof.aperture': '0' } : {})
       }
     }
   })
@@ -74,7 +73,27 @@ for (const id of ['shot-focus', 'theme-only', 'sharp-control']) {
     id
   )
   assert.ok(existsSync(artifact.exposurePage))
-  variants[id] = { normal: artifact.entry, fractional: artifact.exposurePage }
+  return { normal: artifact.entry, fractional: artifact.exposurePage }
+}
+const variants = {
+  'shot-focus': await compileView('shot-focus', { viewPath: path, focus: shotFocus }),
+  'theme-only': await compileView('theme-only', { viewPath: path }),
+  'sharp-control': await compileView('sharp-control', { viewPath: path, sharp: true })
+}
+
+// The fixed dolly has no authored path or competing scale/view. Its solver
+// default optical axis is +Z at distance 6, so the two targets are 4.59 and 7.5
+// units from the camera; the right mast shifts to about x=255 on this viewport.
+const fixedFocus = await compileView('fixed-focus', {
+  focus: [{ focus: 4.6, range: 1, aperture: 6 }, undefined, { focus: 7.5, range: 1, aperture: 6 }],
+  sharp: true
+})
+const fixedSharp = await compileView('fixed-sharp', { sharp: true })
+for (const { normal } of [fixedFocus, fixedSharp]) {
+  const html = readFileSync(normal, 'utf8')
+  const adopted = JSON.parse(/var CAMERA_TRACK = ([^;]+);/.exec(html)[1])
+  assert.deepEqual(adopted[0].position, [0, 0, 6])
+  assert.equal(adopted[0].fov, 35)
 }
 
 // Crops are derived from the fixed declared camera and the component's known
@@ -179,6 +198,19 @@ try {
       mode + ': far focus did not protect the fine background ticks'
     )
   }
+  const sharp = await measure(fixedSharp.normal, 'fixed-sharp', 'normal', [2, 5, 9])
+  const focused = await measure(fixedFocus.normal, 'fixed-focus', 'normal', [2, 5, 9])
+  const fixedPillar = [141, 50, 179, 84]
+  const fixedTicks = [244, 91, 266, 127]
+  const values = {
+    nearShot: { pillar: error(focused[0], sharp[0], fixedPillar), ticks: error(focused[0], sharp[0], fixedTicks) },
+    farShot: { pillar: error(focused[2], sharp[2], fixedPillar), ticks: error(focused[2], sharp[2], fixedTicks) }
+  }
+  report.fixed = values
+  writeFileSync(join(output, 'report.json'), JSON.stringify(report, null, 2) + '\n')
+  assert.deepEqual(focused[1], sharp[1], 'fixed: unclaimed shot must match the zero-aperture theme')
+  assert.ok(values.nearShot.pillar < values.farShot.pillar, 'fixed: near focus did not protect the foreground edge')
+  assert.ok(values.farShot.ticks < values.nearShot.ticks, 'fixed: far focus did not protect the background ticks')
   console.log(JSON.stringify(report))
 } finally {
   await browser.close()
