@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { compileAssembly, loadTheme } from '@framegantry/sdk'
+import { buildHyperframesArgv, compileAssembly, loadTheme, renderArtifact } from '@framegantry/sdk'
 import puppeteer from 'puppeteer-core'
 
 const safely = (read, fallback) => {
@@ -257,4 +257,98 @@ try {
 } finally {
   clearInterval(interval)
   await browser.close()
+}
+
+// A second, real SDK export: measure simultaneous production shutter
+// storage and hardware capture, not the deliberately retained manual
+// readback above. The CPU accumulator exists during the second GPU sample.
+const exposureDoc = {
+  ...scene,
+  composition: { ...scene.composition, id: 'dual-shutter-residency', durationFrames: 5 },
+  theme: { base: 'light-editorial' },
+  components: scene.components.map(({ path, stage, rect }) => ({
+    path,
+    stage,
+    rect,
+    component: { id: 'shot.orbit', version: '1.0.0' }
+  }))
+}
+const exposed = join(outDir, 'production-shutter')
+const exposureCompiled = await compileAssembly(exposureDoc, {
+  root,
+  outDir: exposed,
+  subframe: true,
+  themeId: exposureDoc.theme.base,
+  theme: loadTheme(root, exposureDoc.theme.base)
+})
+const framesDir = join(exposed, 'frames')
+const workers = 2
+const exposureMemory = []
+const watchExposure = setInterval(
+  () =>
+    exposureMemory.push({
+      atMs: performance.now(),
+      nodeArrayBuffers: process.memoryUsage().arrayBuffers,
+      ...processTreeMemory(process.pid)
+    }),
+  25
+)
+try {
+  const captured = await renderArtifact(exposureCompiled.artifact, exposureCompiled.plan, {
+    root,
+    outDir: exposed,
+    framesDir,
+    workers,
+    envDrift: true,
+    argv: buildHyperframesArgv({
+      compositionFile: exposureCompiled.artifact.entry,
+      outDir: framesDir,
+      fps,
+      compositionWidth: width,
+      compositionHeight: height,
+      workers,
+      envDrift: true,
+      range: { startFrame: 2, endFrame: 2 }
+    }),
+    segments: [{ index: 0, start: 2, end: 2, frames: 1 }],
+    exposure: { authorized: true, samples: 2, shutter: 0.5, shot: { start: 0, end: 4 } }
+  })
+  assert.ok(captured.exposure?.dir)
+  const proof = JSON.parse(readFileSync(join(captured.exposure.dir, 'exposure-execution.json'), 'utf8'))
+  assert.equal(proof.lanes, 2)
+  assert.equal(proof.inFlightSamples, 1)
+  assert.equal(proof.reductionStorageBytes, width * height * (4 * 8 + 4))
+  const marker = '__renderSdk:exposure-readback '
+  const logs = readdirSync(captured.exposure.dir).filter((f) => f.endsWith('.log'))
+  const gpuWork = logs.flatMap((filename) =>
+    readFileSync(join(captured.exposure.dir, filename), 'utf8')
+      .split('\n')
+      .filter((line) => line.includes(marker))
+      .map((line) => JSON.parse(line.slice(line.indexOf(marker) + marker.length)))
+  )
+  assert.ok(gpuWork.length >= 2 && gpuWork.every((row) => row.readableMs >= row.deviceReadyMs))
+  const simultaneous = exposureMemory.filter(
+    (row) => row.clients > 0 && row.nodeArrayBuffers >= proof.reductionStorageBytes
+  )
+  assert.ok(simultaneous.length, 'must observe nonzero production buffer and assigned GPU client in the same sample')
+  const rm = (key) => Math.max(...simultaneous.map((row) => row.drm[key] ?? 0))
+  const summary = {
+    scope: 'two simultaneous production 4K viewport draws, two shutter samples, two real CPU row lanes',
+    productionShutter: proof,
+    gpuWork,
+    overlapSamples: simultaneous.length,
+    nodeObservedArrayBuffersBytes: Math.max(...simultaneous.map((row) => row.nodeArrayBuffers)),
+    sceneProcessTreeRssPeakKiB: Math.max(...simultaneous.map((row) => row.rssKiB)),
+    sceneProcessTreePssPeakKiB: Math.max(...simultaneous.map((row) => row.pssKiB ?? 0)) || null,
+    distinctDrmClients: Math.max(...simultaneous.map((row) => row.clients)),
+    drmResidentSystemBytes: rm('drm-resident-system0'),
+    crossFrameProductionGpuTemporalHistory: 'unallocated; no temporal consumer in this path'
+  }
+  writeFileSync(
+    join(exposed, 'measured-residency.json'),
+    JSON.stringify({ ...summary, observations: exposureMemory }, null, 2)
+  )
+  console.log(JSON.stringify(summary))
+} finally {
+  clearInterval(watchExposure)
 }

@@ -74,7 +74,7 @@ test('checksums reject a broken capsule; competing repairs admit one healthy sam
     )
     const healthy = readFileSync(full, 'utf8')
     assert.ok(fires.map((log) => sha256Hex(log)).includes(JSON.parse(JSON.parse(healthy).body).capture.log))
-    assert.deepEqual(store.before(owner, 15), [checkpoint])
+    assert.deepEqual(store.before(owner, 15), [{ ...checkpoint, state: { ...checkpoint.state, chase: null } }])
     store.seal(owner, checkpoint, 'later healthy attempt')
     assert.equal(readFileSync(full, 'utf8'), healthy)
     assert.deepEqual(

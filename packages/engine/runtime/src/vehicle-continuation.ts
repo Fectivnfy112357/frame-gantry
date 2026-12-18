@@ -9,18 +9,32 @@ import {
   readSync,
   readdirSync,
   renameSync,
+  statSync,
   rmSync,
   writeFileSync
 } from 'node:fs'
 import { join } from 'node:path'
 import { encodeCheckpointJson } from '@framegantry/authoring/internal'
+import {
+  readViewTrace,
+  vehicleChaseView,
+  VEHICLE_VIEW_VERSION,
+  VIEW_TRACE_MAX_BASE64,
+  type ViewBasis,
+  type ViewTrace
+} from '@framegantry/scene3d/internal'
 import { digestOf, sha256Hex, type BuildArtifact, type RenderPlan } from '@framegantry/schema'
 import type { VehicleCaptureClock } from '@framegantry/compiler'
 import { vehiclePrefixIdentity, type VehicleRenderCheckpoint } from './vehicle-checkpoint.ts'
 
 type Owner = { instancePath: string; startFrame: number; endFrame: number }
-const CAPSULE_FORMAT = 'framegantry-vehicle-continuation/4'
+const CAPSULE_FORMAT = 'framegantry-vehicle-continuation/5'
 const CAPSULE_BYTES = 64_000
+const TRACE_BYTES = VIEW_TRACE_MAX_BASE64 + 1_024
+// Total optional world-track and view evidence per owned run directory.
+const DERIVED_BYTES = 48 * 1_024 * 1_024
+const TRACE_KIND = 'vehicle-root-segment/1'
+const CAPSULE_NAME = /^\d{12}-[a-f0-9]{64}\.json$/
 
 type Scope = { fps: number; instance: Owner; project: string; clock: VehicleCaptureClock | null }
 type Capsule = {
@@ -30,10 +44,14 @@ type Capsule = {
   capture: { credential: string; log: string }
 }
 
-const stamp = (state: VehicleRenderCheckpoint) => String(state.state.nextFrame).padStart(12, '0')
+type Snapshot<T> = { fingerprint: string; entry?: T }
+type Reader<T> = (path: string) => Snapshot<T> | undefined
 
-type Snapshot = { fingerprint: string; entry?: Capsule }
-function sealedSnapshot(path: string, name: string, scope: Scope, ownerId: string): Snapshot | undefined {
+function hashedSnapshot<T>(
+  path: string,
+  limit: number,
+  accept: (value: unknown) => T | undefined
+): Snapshot<T> | undefined {
   let fd: number
   try {
     fd = openSync(path, 'r')
@@ -44,10 +62,10 @@ function sealedSnapshot(path: string, name: string, scope: Scope, ownerId: strin
   try {
     const file = fstatSync(fd, { bigint: true })
     const fingerprint = [file.dev, file.ino, file.size, file.mtimeNs, file.ctimeNs].join(':')
-    if (!file.isFile() || file.size > BigInt(CAPSULE_BYTES)) return { fingerprint }
+    if (!file.isFile() || file.size > BigInt(limit)) return { fingerprint }
     try {
-      // Bound the actual read as well; a damaged file that grows after
-      // fstat must not turn validation into an unbounded read.
+      // Bound the actual descriptor read, including a corrupt file that
+      // grows after the stat. A rename cannot affect this opened inode.
       const bytes = Buffer.allocUnsafe(Number(file.size) + 1)
       let count = 0
       while (count < bytes.length) {
@@ -58,8 +76,27 @@ function sealedSnapshot(path: string, name: string, scope: Scope, ownerId: strin
       if (count !== bytes.length - 1) return { fingerprint }
       const wrapped = JSON.parse(bytes.toString('utf8', 0, count)) as { body: string; digest: string }
       if (typeof wrapped.body !== 'string' || sha256Hex(wrapped.body) !== wrapped.digest) return { fingerprint }
-      const entry = JSON.parse(wrapped.body) as Capsule
-      const identity = vehiclePrefixIdentity(entry.checkpoint?.state)
+      const entry = accept(JSON.parse(wrapped.body))
+      return { fingerprint, ...(entry === undefined ? {} : { entry }) }
+    } catch {
+      return { fingerprint }
+    }
+  } finally {
+    closeSync(fd)
+  }
+}
+function envelope(value: unknown) {
+  const body = encodeCheckpointJson(value)
+  return Buffer.from(encodeCheckpointJson({ body, digest: sha256Hex(body) }))
+}
+const checkpointName = (state: VehicleRenderCheckpoint['state']) => {
+  const identity = vehiclePrefixIdentity(state)
+  if (identity) return String(state.nextFrame).padStart(12, '0') + '-' + sha256Hex(identity) + '.json'
+}
+function capsuleReader(name: string, scope: Scope, ownerId: string): Reader<Capsule> {
+  return (path) =>
+    hashedSnapshot(path, CAPSULE_BYTES, (raw) => {
+      const entry = raw as Capsule
       if (
         entry.format === CAPSULE_FORMAT &&
         digestOf(entry.scope) === digestOf(scope) &&
@@ -67,18 +104,102 @@ function sealedSnapshot(path: string, name: string, scope: Scope, ownerId: strin
         /^[a-f0-9]{64}$/.test(entry.capture?.log) &&
         entry.checkpoint?.owner?.instancePath === scope.instance.instancePath &&
         entry.checkpoint.owner.objectId === ownerId &&
-        identity &&
-        name === stamp(entry.checkpoint) + '-' + sha256Hex(identity) + '.json'
+        !entry.checkpoint.state.chase &&
+        !entry.checkpoint.state.viewTrace &&
+        checkpointName(entry.checkpoint.state) === name
       )
-        return { fingerprint, entry }
-    } catch {
-      // The file was read through one opened descriptor; a concurrent
-      // publisher cannot turn a truncated entry into a partially read result.
+        return entry
+    })
+}
+
+type TraceRecord = { kind: typeof TRACE_KIND; name: string; parent: string | null; trace: ViewTrace }
+function traceReader(name: string): Reader<TraceRecord> {
+  const nextFrame = Number(name.slice(0, 12))
+  return (path) =>
+    hashedSnapshot(path, TRACE_BYTES, (raw) => {
+      const row = raw as TraceRecord
+      if (
+        row.kind === TRACE_KIND &&
+        row.name === name &&
+        row.trace &&
+        (row.trace.from === 0
+          ? row.parent === null
+          : typeof row.parent === 'string' &&
+            CAPSULE_NAME.test(row.parent) &&
+            Number(row.parent.slice(0, 12)) === row.trace.from) &&
+        readViewTrace(row.trace, nextFrame)
+      )
+        return row
+    })
+}
+
+const traceFile = (name: string) => name + '.trace'
+const viewFile = (name: string) => name + '.view'
+function roomForDerived(dir: string, bytes: number) {
+  for (const file of readdirSync(dir)) {
+    if (!file.endsWith('.trace') && !file.endsWith('.view')) continue
+    try {
+      bytes += statSync(join(dir, file)).size
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
     }
-    return { fingerprint }
-  } finally {
-    closeSync(fd)
+    if (bytes > DERIVED_BYTES) return false
   }
+  return bytes <= DERIVED_BYTES
+}
+function readChase(dir: string, name: string, damping: number): ViewBasis | undefined {
+  const rec = hashedSnapshot(join(dir, viewFile(name)), CAPSULE_BYTES, (raw) => {
+    const value = raw as { name: string; version: string; basis: ViewBasis }
+    if (value.name === name && value.version === VEHICLE_VIEW_VERSION && value.basis?.damping === damping) {
+      const camera = vehicleChaseView({ damping, distance: 0, height: 0, lookAhead: 0 }, value.basis)
+      if (camera.compatible) return camera.checkpoint() ?? undefined
+    }
+  })
+  return rec?.entry
+}
+function rebuildView(
+  dir: string,
+  name: string,
+  scope: Scope,
+  ownerId: string,
+  source: string,
+  damping: number,
+  memo: Map<string, ViewBasis | null>
+): ViewBasis | undefined {
+  const chain: Array<{ id: string; fingerprint: string }> = []
+  let previous: string | null = name
+  let total = 0
+  // Walk decreasing frame ranges. Each link must belong to an independently
+  // integrity-checked physical prefix of this same installed world's producer.
+  for (; previous && !memo.get(previous);) {
+    const proof = capsuleReader(previous, scope, ownerId)(join(dir, previous))?.entry
+    const snapshot: Snapshot<TraceRecord> | undefined = traceReader(previous)(join(dir, traceFile(previous)))
+    const row: TraceRecord | undefined = snapshot?.entry
+    if (
+      !proof ||
+      proof.checkpoint.state.source !== source ||
+      !snapshot ||
+      !row ||
+      (total += row.trace.data.length) > DERIVED_BYTES
+    )
+      return undefined
+    chain.push({ id: previous, fingerprint: snapshot.fingerprint })
+    previous = row.parent
+  }
+  const chase = vehicleChaseView(
+    { damping, distance: 0, height: 0, lookAhead: 0 },
+    previous ? memo.get(previous) : null
+  )
+  for (const { id, fingerprint } of chain.reverse()) {
+    const snapshot = traceReader(id)(join(dir, traceFile(id)))
+    const row = snapshot?.entry
+    if (!row || snapshot.fingerprint !== fingerprint) return undefined
+    const actual = readViewTrace(row.trace, Number(id.slice(0, 12)))
+    if (!actual) return undefined
+    chase.append(actual)
+    memo.set(id, chase.checkpoint())
+  }
+  return chase.checkpoint() ?? undefined
 }
 
 function linkOnce(from: string, to: string) {
@@ -91,10 +212,10 @@ function linkOnce(from: string, to: string) {
   }
 }
 
-function publishCapsule(dir: string, name: string, part: string, scope: Scope, ownerId: string) {
+function publishCapsule<T>(dir: string, name: string, part: string, snapshot: Reader<T>) {
   const target = join(dir, name)
   if (linkOnce(part, target)) return
-  const existing = sealedSnapshot(target, name, scope, ownerId)
+  const existing = snapshot(target)
   if (existing?.entry) return
   if (!existing) {
     linkOnce(part, target)
@@ -110,13 +231,11 @@ function publishCapsule(dir: string, name: string, part: string, scope: Scope, o
     try {
       linkSync(elected, staged)
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT' && sealedSnapshot(target, name, scope, ownerId)?.entry)
-        return
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT' && snapshot(target)?.entry) return
       throw error
     }
-    if (!sealedSnapshot(staged, name, scope, ownerId)?.entry)
-      throw new Error('E_DOMAIN_VEHICLE_CAPTURE: invalid elected checkpoint')
-    const latest = sealedSnapshot(target, name, scope, ownerId)
+    if (!snapshot(staged)?.entry) throw new Error('E_DOMAIN_VEHICLE_CAPTURE: invalid elected checkpoint')
+    const latest = snapshot(target)
     if (latest?.entry) return
     if (!latest) {
       linkOnce(staged, target)
@@ -125,7 +244,7 @@ function publishCapsule(dir: string, name: string, part: string, scope: Scope, o
     if (latest.fingerprint === existing.fingerprint) renameSync(staged, target)
   } finally {
     rmSync(staged, { force: true })
-    if (sealedSnapshot(target, name, scope, ownerId)?.entry) rmSync(elected, { force: true })
+    if (snapshot(target)?.entry) rmSync(elected, { force: true })
   }
 }
 
@@ -145,7 +264,7 @@ export function vehicleContinuation(
     clock: clock?.instancePath === owner.instancePath ? clock : null
   })
   const folder = (scope: Scope) => join(outDir, '.vehicle-continuation', digestOf(scope))
-  const vehicleId = () => {
+  const vehicleView = () => {
     // This is the declared input of the only currently eligible production adapter.
     // Do not assume the previous instance still builds the same physical owner.
     const asset = plan.assets.find(
@@ -155,8 +274,11 @@ export function vehicleContinuation(
     if (!file) return undefined
     const bytes = readFileSync(file.diskPath)
     if (sha256Hex(bytes) !== asset!.sha256) return undefined
-    const id: unknown = JSON.parse(bytes.toString('utf8'))?.game?.vehicle?.entity
-    return typeof id === 'string' && id.length > 0 ? id : undefined
+    const game = JSON.parse(bytes.toString('utf8'))?.game
+    const id: unknown = game?.vehicle?.entity
+    const damping: unknown = game?.camera?.damping
+    if (typeof id === 'string' && id.length > 0)
+      return { id, damping: typeof damping === 'number' && damping >= 0 && damping <= 1 ? damping : null }
   }
   return {
     before(owner: Owner, absoluteFrame: number) {
@@ -167,16 +289,29 @@ export function vehicleContinuation(
       const scope = scopeFor(owner)
       const dir = folder(scope)
       try {
-        const id = vehicleId()
-        if (!id) return recovered
+        const view = vehicleView()
+        if (!view) return recovered
+        const { id, damping } = view
+        const bases = new Map<string, ViewBasis | null>()
         for (const name of readdirSync(dir).sort().reverse()) {
-          if (!/^\d{12}-[a-f0-9]{64}\.json$/.test(name) || Number(name.slice(0, 12)) > nextLimit) continue
+          if (!CAPSULE_NAME.test(name) || Number(name.slice(0, 12)) > nextLimit) continue
           try {
-            const entry = sealedSnapshot(join(dir, name), name, scope, id)?.entry
+            const entry = capsuleReader(name, scope, id)(join(dir, name))?.entry
             const identity = vehiclePrefixIdentity(entry?.checkpoint.state)
             if (entry && identity && !seen.has(identity)) {
+              let chase: ViewBasis | undefined
+              if (damping !== null && damping > 0) {
+                try {
+                  chase =
+                    readChase(dir, name, damping) ??
+                    rebuildView(dir, name, scope, id, entry.checkpoint.state.source, damping, bases)
+                } catch {
+                  // View evidence never invalidates the actual physical capsule.
+                }
+                if (!chase) continue
+              }
               seen.add(identity)
-              recovered.push(entry.checkpoint)
+              recovered.push({ ...entry.checkpoint, state: { ...entry.checkpoint.state, chase: chase ?? null } })
             }
             if (recovered.length >= 20) break
           } catch {
@@ -188,44 +323,77 @@ export function vehicleContinuation(
       }
       return recovered
     },
-    seal(owner: Owner, checkpoint: VehicleRenderCheckpoint, log: string) {
+    seal(
+      owner: Owner,
+      checkpoint: VehicleRenderCheckpoint,
+      log: string,
+      adopted?: VehicleRenderCheckpoint['state'] | null
+    ) {
       const scope = scopeFor(owner)
       const dir = folder(scope)
+      const name = checkpointName(checkpoint.state)
+      if (!name) throw new Error('E_DOMAIN_VEHICLE_CAPTURE: invalid sealed checkpoint')
+      const { chase, viewTrace: trace, ...physical } = checkpoint.state
       const proof: Capsule = {
         format: CAPSULE_FORMAT,
         scope,
-        checkpoint,
+        checkpoint: { ...checkpoint, state: physical },
         capture: { credential, log: sha256Hex(log) }
       }
-      const identity = vehiclePrefixIdentity(proof.checkpoint.state)
-      if (!identity) throw new Error('E_DOMAIN_VEHICLE_CAPTURE: invalid sealed checkpoint')
-      function envelope() {
-        const body = encodeCheckpointJson(proof)
-        return Buffer.from(encodeCheckpointJson({ body, digest: sha256Hex(body) }))
-      }
-      let data = envelope()
-      if (data.byteLength > CAPSULE_BYTES) {
-        // Raw view inputs can replay a bounded prefix at a different damping.
-        // A matching chase recurrence only needs its compact filtered basis.
-        proof.checkpoint = { ...checkpoint, state: { ...checkpoint.state, viewRows: null } } as VehicleRenderCheckpoint
-        data = envelope()
-      }
-      // A derived cache must never take down an otherwise valid capture.
-      // An over-budget value is not admitted through the reader or election.
+      const data = envelope(proof)
       if (data.byteLength > CAPSULE_BYTES) return
       mkdirSync(dir, { recursive: true })
-      const part = join(dir, '.entry-' + randomBytes(12).toString('hex'))
-      try {
-        writeFileSync(part, data, { flag: 'wx', mode: 0o600 })
-        publishCapsule(
-          dir,
-          stamp(checkpoint) + '-' + sha256Hex(identity) + '.json',
-          part,
-          scope,
-          checkpoint.owner.objectId
-        )
-      } finally {
-        rmSync(part, { force: true })
+      function publish<T>(filename: string, bytes: Buffer, reader: Reader<T>) {
+        const part = join(dir, '.entry-' + randomBytes(12).toString('hex'))
+        try {
+          writeFileSync(part, bytes, { flag: 'wx', mode: 0o600 })
+          publishCapsule(dir, filename, part, reader)
+        } finally {
+          rmSync(part, { force: true })
+        }
+      }
+      publish(name, data, capsuleReader(name, scope, checkpoint.owner.objectId))
+
+      // The mutable latest chase seed is a separate, bounded cache entry;
+      // replacing it cannot overwrite the physical state or root samples.
+      function replaceDerived(file: string, bytes: Buffer) {
+        const part = file + '-' + randomBytes(12).toString('hex')
+        try {
+          writeFileSync(part, bytes, { flag: 'wx', mode: 0o600 })
+          renameSync(part, file)
+        } finally {
+          rmSync(part, { force: true })
+        }
+      }
+      if (
+        chase &&
+        vehicleChaseView({ damping: chase.damping, distance: 0, height: 0, lookAhead: 0 }, chase).checkpoint()
+      ) {
+        const bytes = envelope({ name, version: VEHICLE_VIEW_VERSION, basis: chase })
+        const file = join(dir, viewFile(name))
+        if (
+          bytes.length <= CAPSULE_BYTES &&
+          (readChase(dir, name, chase.damping) || roomForDerived(dir, bytes.length))
+        ) {
+          replaceDerived(file, bytes)
+        }
+      }
+      const parent = adopted ? checkpointName(adopted) : null
+      if (
+        trace &&
+        trace.from === (adopted?.nextFrame ?? 0) &&
+        parent !== undefined &&
+        readViewTrace(trace, physical.nextFrame)
+      ) {
+        const bytes = envelope({ kind: TRACE_KIND, name, parent, trace } satisfies TraceRecord)
+        const filename = traceFile(name)
+        if (bytes.length <= TRACE_BYTES) {
+          const reader = traceReader(name)
+          const existing = reader(join(dir, filename))?.entry
+          if (!existing && roomForDerived(dir, bytes.length)) publish(filename, bytes, reader)
+          else if (existing && trace.from < existing.trace.from && roomForDerived(dir, bytes.length))
+            replaceDerived(join(dir, filename), bytes)
+        }
       }
     }
   }

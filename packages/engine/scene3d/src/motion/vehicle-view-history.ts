@@ -1,16 +1,49 @@
 import type { Vec3 } from '../model-doc.ts'
 
 type Heading = readonly [forwardX: number, forwardZ: number]
-type ViewBasis = Readonly<{ position: Vec3; heading: Heading; damping: number }>
+export type ViewBasis = Readonly<{ position: Vec3; heading: Heading; damping: number }>
 type RootViewState = Readonly<{ x: number; y: number; z: number; heading: number }>
 export type ChaseRootRow = readonly [x: number, y: number, z: number, heading: number]
-// Raw inputs only support edits to the recurrence; the fixed-size filtered
-// basis is enough for captures with the same damping, however long the prefix.
-// The disk envelope applies a separate exact-byte bound.
-export const VIEW_HISTORY_ROWS = 512
-export function readChaseRootRows(value: unknown, nextFrame: number): ChaseRootRow[] | null {
-  if (!Array.isArray(value) || value.length !== nextFrame || value.length > VIEW_HISTORY_ROWS) return null
-  return value.every((row) => tuple(row, 4)) ? value.map((row) => [...row] as unknown as ChaseRootRow) : null
+export type ViewTrace = Readonly<{ from: number; data: string }>
+export const VEHICLE_VIEW_VERSION = 'vehicle-chase-v1'
+// The transport emits at most one bounded delta per adopted window. Larger
+// shows attach successive deltas instead of copying the entire prefix.
+export const VIEW_TRACE_FRAMES = 8192
+const ROW_BYTES = 4 * Float64Array.BYTES_PER_ELEMENT
+export const VIEW_TRACE_MAX_BASE64 = 4 * Math.ceil((VIEW_TRACE_FRAMES * ROW_BYTES) / 3)
+export function encodeViewTrace(from: number, rows: readonly ChaseRootRow[]): ViewTrace {
+  const buffer = new Uint8Array(rows.length * ROW_BYTES)
+  const view = new DataView(buffer.buffer)
+  for (const [i, row] of rows.entries()) for (let n = 0; n < 4; n++) view.setFloat64((i * 4 + n) * 8, row[n]!, true)
+  let binary = ''
+  for (let i = 0; i < buffer.length; i += 4096) binary += String.fromCharCode(...buffer.subarray(i, i + 4096))
+  return { from, data: btoa(binary) }
+}
+export function readViewTrace(trace: ViewTrace | null | undefined, nextFrame: number): ChaseRootRow[] | null {
+  if (
+    !trace ||
+    !Number.isSafeInteger(trace.from) ||
+    trace.from < 0 ||
+    trace.from >= nextFrame ||
+    nextFrame - trace.from > VIEW_TRACE_FRAMES ||
+    typeof trace.data !== 'string' ||
+    trace.data.length !== 4 * Math.ceil(((nextFrame - trace.from) * ROW_BYTES) / 3)
+  )
+    return null
+  try {
+    const binary = atob(trace.data)
+    if (binary.length !== (nextFrame - trace.from) * ROW_BYTES) return null
+    const view = new DataView(Uint8Array.from(binary, (c) => c.charCodeAt(0)).buffer)
+    const rows: ChaseRootRow[] = []
+    for (let p = 0; p < view.byteLength; p += ROW_BYTES) {
+      const row: ChaseRootRow = [0, 8, 16, 24].map((i) => view.getFloat64(p + i, true)) as unknown as ChaseRootRow
+      if (!row.every(Number.isFinite)) return null
+      rows.push(row)
+    }
+    return rows
+  } catch {
+    return null
+  }
 }
 type CameraView = Readonly<{ distance: number; height: number; lookAhead: number; damping: number }>
 
@@ -64,9 +97,8 @@ export function vehicleChaseView(camera: CameraView | null, candidate?: ViewBasi
       state = { position, heading, damping }
       return sample
     },
-    rebuild(rows: readonly ChaseRootRow[]): void {
+    append(rows: readonly ChaseRootRow[]): void {
       if (!camera) throw new Error('E_GAME_VIEW_HISTORY: missing chase view')
-      state = null
       for (const [x, y, z, heading] of rows) this.sample({ x, y, z, heading })
     },
     checkpoint(): ViewBasis | null {

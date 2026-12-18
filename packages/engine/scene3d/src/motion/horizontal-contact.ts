@@ -37,6 +37,7 @@ type HorizontalContact = Readonly<{
 type HorizontalStep = HorizontalState & {
   readonly dt: number
   readonly affected: boolean
+  readonly rightStart: Readonly<HorizontalState>
   readonly travelX: number
   readonly travelZ: number
   readonly legs: readonly MotionLeg[]
@@ -203,9 +204,10 @@ export function solveHorizontalContact(
   start: Readonly<HorizontalState>,
   dt: number,
   obstacles: readonly HorizontalObstacle[] | HorizontalConstraintSource,
-  contactRetention: number
+  contactRetention: number,
+  beforeForces: ContactNormal = [start.vx, start.vz]
 ): HorizontalStep {
-  if (![start.x, start.z, start.vx, start.vz, dt].every(Number.isFinite) || dt <= 0)
+  if (![start.x, start.z, start.vx, start.vz, ...beforeForces, dt].every(Number.isFinite) || dt <= 0)
     return fail('E_GAME_STEP_STATE', pointer, 'non-finite horizontal state or step')
   const source = 'gather' in obstacles ? obstacles : undefined
   const all = 'gather' in obstacles ? undefined : obstacles
@@ -214,6 +216,22 @@ export function solveHorizontalContact(
   const gather = (x: number, z: number, endX = x, endZ = z) =>
     (snapshot ? snapshot.gather(x, z, endX, endZ) : source?.gather(x, z, endX, endZ)) ?? all!
   const state = { ...start }
+  const rightStart = { x: start.x, z: start.z, vx: beforeForces[0], vz: beforeForces[1] }
+  function adoptRightBoundary(seconds: number, normals: readonly ContactNormal[]) {
+    if (seconds !== 0) return
+    const incoming = [rightStart.vx, rightStart.vz] as const
+    // Geometry and active constraints come from the accepted step. Its
+    // instantaneous response acts on the velocity *before* ordinary forces.
+    rightStart.x = state.x
+    rightStart.z = state.z
+    if (normals.length === 1) {
+      const [nx, nz] = normals[0]!
+      removeInwardVelocity(rightStart, nx, nz, contactRetention)
+    } else if (normals.some(([nx, nz]) => rightStart.vx * nx + rightStart.vz * nz < 0)) {
+      ;[rightStart.vx, rightStart.vz] = chooseContactVelocity([rightStart.vx, rightStart.vz], normals, contactRetention)
+    }
+    return { incoming, outgoing: [rightStart.vx, rightStart.vz] as const }
+  }
   let affected = false
   let remaining = dt,
     elapsed = 0
@@ -225,9 +243,10 @@ export function solveHorizontalContact(
     obstacle: HorizontalObstacle,
     nx: number,
     nz: number,
-    simultaneous?: { incoming: ContactNormal; outgoing: ContactNormal }
+    simultaneous?: { incoming: ContactNormal; outgoing: ContactNormal },
+    boundary?: { incoming: ContactNormal; outgoing: ContactNormal }
   ) {
-    const incoming: HorizontalContact['incoming'] = simultaneous?.incoming ?? [state.vx, state.vz]
+    const incoming: HorizontalContact['incoming'] = boundary?.incoming ?? simultaneous?.incoming ?? [state.vx, state.vz]
     if (simultaneous) [state.vx, state.vz] = simultaneous.outgoing
     else removeInwardVelocity(state, nx, nz, contactRetention)
     if (![state.x, state.z, state.vx, state.vz].every(Number.isFinite))
@@ -248,7 +267,7 @@ export function solveHorizontalContact(
       centreAtContact: [state.x, state.z],
       normal: [nx, nz],
       incoming,
-      outgoing: [state.vx, state.vz]
+      outgoing: boundary?.outgoing ?? [state.vx, state.vz]
     })
   }
   function legTo(to: number) {
@@ -280,7 +299,8 @@ export function solveHorizontalContact(
     state.z = touching.z + nz * touching.radius
     if (gather(state.x, state.z).some((obstacle) => penetration(state, obstacle) !== null))
       conflict('initial correction leaves overlapping constraints')
-    respond('initial-correction', 0, touching, nx, nz)
+    const adopted = adoptRightBoundary(0, [[nx, nz]])
+    respond('initial-correction', 0, touching, nx, nz, undefined, adopted)
     affected = true
   }
 
@@ -358,19 +378,18 @@ export function solveHorizontalContact(
       // Correct representational drift onto the proven single circle only.
       state.x = obstacle.x + nx * obstacle.radius
       state.z = obstacle.z + nz * obstacle.radius
-      respond('enter', boundary, obstacle, nx, nz)
+      const adopted = adoptRightBoundary(boundary, [[nx, nz]])
+      respond('enter', boundary, obstacle, nx, nz, undefined, adopted)
     } else {
       const incoming = [state.vx, state.vz] as const
-      const outgoing = chooseContactVelocity(
-        incoming,
-        impending.map(({ normal }) => normal),
-        contactRetention
-      )
+      const normals = impending.map(({ normal }) => normal)
+      const adopted = adoptRightBoundary(boundary, normals)
+      const outgoing = chooseContactVelocity(incoming, normals, contactRetention)
       for (const {
         obstacle,
         normal: [nx, nz]
       } of impending)
-        respond('enter', boundary, obstacle, nx, nz, { incoming, outgoing })
+        respond('enter', boundary, obstacle, nx, nz, { incoming, outgoing }, adopted)
     }
     remaining = rest
     affected = true
@@ -378,5 +397,5 @@ export function solveHorizontalContact(
   if (affected && gather(state.x, state.z).some((obstacle) => penetration(state, obstacle) !== null))
     conflict('resolved step ends inside an obstacle')
   snapshot?.validate()
-  return { ...state, dt, affected, travelX, travelZ, legs, contacts }
+  return { ...state, dt, affected, rightStart, travelX, travelZ, legs, contacts }
 }

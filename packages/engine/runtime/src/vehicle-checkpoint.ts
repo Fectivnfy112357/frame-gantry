@@ -10,6 +10,7 @@ import {
   type SourceEventPrefix
 } from '@framegantry/det'
 import { encodeCheckpointJson } from '@framegantry/authoring/internal'
+import { readViewTrace, type ViewBasis, type ViewTrace } from '@framegantry/scene3d/internal'
 import { sha256Hex, type BuildArtifact } from '@framegantry/schema'
 import type { VehicleCaptureClock } from '@framegantry/compiler'
 
@@ -24,6 +25,8 @@ export interface VehicleRenderCheckpoint {
     source: string
     inputPrefix: string
     contactPrefix: SourceEventPrefix
+    chase?: ViewBasis | null
+    viewTrace?: ViewTrace | null
   }
 }
 
@@ -268,18 +271,20 @@ export function vehicleReceiptsIn(
       // checksum. A cold/older prefix can be rebuilt without transporting
       // the earlier contacts again, but that history isn't reverified here.
       const adoptedIdentity = vehiclePrefixIdentity(adopted)
-      const used =
-        adoptedIdentity &&
-        previous?.find(
-          ({ owner, state }) =>
-            owner.instancePath === instancePath &&
-            state.source === checkpoint.state.source &&
-            state.nextFrame <= localFrom &&
-            state.sourceStep === at(state.nextFrame - 1) &&
-            vehiclePrefixIdentity(state) === adoptedIdentity
-        )
+      const used = adoptedIdentity
+        ? previous?.find(
+            ({ owner, state }) =>
+              owner.instancePath === instancePath &&
+              state.source === checkpoint.state.source &&
+              state.nextFrame <= localFrom &&
+              state.sourceStep === at(state.nextFrame - 1) &&
+              vehiclePrefixIdentity(state) === adoptedIdentity
+          )
+        : undefined
       if (adopted === null ? steps !== coldSteps : !used || steps !== coldSteps - used.state.sourceStep)
         return undefined
+      const trace = checkpoint.state.viewTrace as ViewTrace | null | undefined
+      if (trace && (trace.from !== (used?.state.nextFrame ?? 0) || !readViewTrace(trace, localTo))) return undefined
       const prefix = checkpoint.state.contactPrefix
       if (!validSourceEventPrefix(prefix) || prefix.count < contacts.length) return undefined
       let verified =

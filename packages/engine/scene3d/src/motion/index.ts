@@ -4,7 +4,6 @@ import type { VehicleSourceClock } from './vehicle-clock.ts'
 import type { RootSample } from '@framegantry/schema'
 import type { PerformanceSeedScope } from '../performers.ts'
 import type { BuiltScene, NormalizedScene } from '../scene-doc.ts'
-import { bindSceneObjectLifetime } from '../bindings.ts'
 import { createVehicleSession } from './vehicle-session.ts'
 import {
   bakeGame,
@@ -44,42 +43,92 @@ interface VehicleCapturePreparation {
   ) => void
 }
 
+// The built scene owns its declared static collision directory. The
+// user-facing edit path builds a new scene; drawing may not change these
+// physical inputs behind the already prepared broad phase.
+const mountedWorlds = new WeakMap<BuiltScene, ReturnType<typeof bindMountedWorld>>()
 function mountedVehicleWorld(built: BuiltScene) {
+  const existing = mountedWorlds.get(built)
+  if (existing) return existing
+  const world = bindMountedWorld(built)
+  mountedWorlds.set(built, world)
+  return world
+}
+function bindMountedWorld(built: BuiltScene) {
   const entities = built.entities
     .map((e): BakeEntityInput => ({
       id: e.id,
       position: e.object.position.toArray(),
       rotation: [e.object.rotation.x, e.object.rotation.y, e.object.rotation.z],
       motion: e.physics.motion,
-      collider: e.physics.collider
+      collider: structuredClone(e.physics.collider)
     }))
     .sort((a, b) => (a.id < b.id ? -1 : a.id === b.id ? 0 : 1))
-  const handles = new Map<string, () => boolean>()
-  for (const entry of built.entities) {
-    if (entry.id === built.gameSpec?.vehicle.entity || entry.physics.motion === 'dynamic' || !entry.physics.collider)
-      continue
-    const read = bindSceneObjectLifetime(entry.object, built.root, 'vehicle/constraint/' + entry.id)
-    const { x, z } = entry.object.position
-    const shape = JSON.stringify(entry.physics.collider)
-    handles.set(entry.id, () => {
-      const { position } = read()
-      return position.x === x && position.z === z && JSON.stringify(entry.physics.collider) === shape
+  const entries = built.entities.filter(
+    ({ id, physics }) => id !== built.gameSpec?.vehicle.entity && physics.motion !== 'dynamic' && physics.collider
+  )
+  let retired: string | undefined
+  const restore: Array<() => void> = []
+  function retire(id: string) {
+    if (retired !== undefined) return
+    retired = id
+  }
+  function watchValue(target: object, key: PropertyKey, id: string, message: string) {
+    const original = Object.getOwnPropertyDescriptor(target, key)
+    if (!original || !original.configurable || !('value' in original))
+      throw Error('E_GAME_CONSTRAINT_OWNER: cannot protect ' + id + '/' + String(key))
+    Object.defineProperty(target, key, {
+      configurable: true,
+      enumerable: original.enumerable,
+      get: () => original.value,
+      set(next: unknown) {
+        if (Object.is(next, original.value)) return
+        retire(id)
+        throw Error('E_GAME_CONSTRAINT_STATIC: ' + id + ': ' + message + '; rebuild the scene')
+      }
     })
+    restore.push(() => Object.defineProperty(target, key, original))
   }
-  function constraintRevision(id: string) {
-    const live = handles.get(id)
-    if (!live) return false
-    try {
-      return live()
-    } catch (error) {
-      if (!(error instanceof Error) || !error.message.startsWith('E_SCENE_BINDING_STALE:')) throw error
-      return false
+  function watchCollider(entry: (typeof entries)[number]) {
+    const { id, physics } = entry
+    const stable = 'mounted collider is immutable'
+    watchValue(entry, 'physics', id, stable)
+    // Use the immutable scene-owned declaration, not a per-step recomputed hash.
+    watchValue(physics, 'motion', id, stable)
+    watchValue(physics, 'collider', id, stable)
+    const collider = physics.collider
+    watchValue(collider, 'shape', id, stable)
+    if (collider.shape === 'box') {
+      watchValue(collider, 'size', id, stable)
+      for (const key of [0, 1, 2]) watchValue(collider.size, key, id, stable)
+    } else watchValue(collider, 'radius', id, stable)
+  }
+  const ids = new Set(entries.map(({ id }) => id))
+  function release() {
+    retire(entries[0]?.id ?? '<world>')
+    while (restore.length) restore.pop()!()
+  }
+  try {
+    for (const entry of entries) {
+      const { id, object } = entry
+      if (object.parent !== built.root) throw Error('E_GAME_CONSTRAINT_OWNER: ' + id)
+      watchValue(entry, 'object', id, 'mounted static owner is immutable')
+      watchValue(object, 'position', id, 'mounted position is immutable')
+      for (const key of ['x', 'z']) watchValue(object.position, key, id, 'mounted position is immutable')
+      watchCollider(entry)
+      const removed = () => retire(id)
+      object.addEventListener('removed', removed)
+      restore.push(() => object.removeEventListener('removed', removed))
     }
+    built.root.addEventListener('removed', release)
+    restore.push(() => built.root.removeEventListener('removed', release))
+  } catch (error) {
+    release()
+    throw error
   }
+  const constraintRevision = (id: string) => retired === undefined && ids.has(id)
   constraintRevision.validateDirectory = () => {
-    for (const id of handles.keys()) {
-      if (!constraintRevision(id)) throw Error('E_GAME_CONSTRAINT_MISSING: ' + id)
-    }
+    if (retired !== undefined) throw Error('E_GAME_CONSTRAINT_MISSING: ' + retired)
   }
   return { entities, constraintRevision }
 }

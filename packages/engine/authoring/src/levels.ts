@@ -548,8 +548,27 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
       desiredStamps.clear()
       await releaseRetired()
     },
-    async prepare(nodes: readonly ResolvedDomainNode[]) {
+    async prepare(request: readonly ResolvedDomainNode[]) {
       if (disposed) throw new Error('E_DOMAIN_STALE: scheduler disposed')
+      // One request owns one read set. None of the caller's mutable
+      // declarations may change the dependencies across an awaited producer.
+      const nodes = request.map((node): ResolvedDomainNode => ({
+        ...node,
+        identity: Object.freeze({ ...node.identity }),
+        dependencies: node.dependencies.map((dep) => Object.freeze({ ...dep })),
+        window: { ...node.window },
+        control: node.control.map((claim) => ({ ...claim })),
+        cache: {
+          ...node.cache,
+          assets: Array.isArray(node.cache?.assets)
+            ? node.cache.assets.map((asset) => ({ ...asset }))
+            : node.cache?.assets
+        },
+        execution:
+          node.execution.level === 'L1'
+            ? { ...node.execution, error: { ...node.execution.error } }
+            : { ...node.execution }
+      }))
       const claims: Array<{
         scope: string
         owner: string

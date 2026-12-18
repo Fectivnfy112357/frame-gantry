@@ -23,9 +23,11 @@ import {
 import { commitVehicleFrame } from './motion/vehicle-frame-table.ts'
 import { prepareHorizontalRegions } from './motion/horizontal-regions.ts'
 import {
-  readChaseRootRows,
+  encodeViewTrace,
+  readViewTrace,
+  type ViewTrace,
   vehicleChaseView,
-  VIEW_HISTORY_ROWS,
+  VIEW_TRACE_FRAMES,
   type ChaseRootRow
 } from './motion/vehicle-view-history.ts'
 
@@ -370,7 +372,7 @@ interface VehicleWindowCheckpoint {
   chase: ReturnType<ReturnType<typeof vehicleChaseView>['checkpoint']>
   // Raw samples read by the view (including its last right-side query).
   // These are not roots to publish or physical checkpoints to replay.
-  viewRows: readonly ChaseRootRow[] | null
+  viewTrace: ViewTrace | null
 }
 
 interface VehicleWindow {
@@ -734,7 +736,7 @@ function prepareGame(
     // cut mode and look target never enter the world/checkpoint source key.
     const { wheelNodes: _wheelNodes, ...dynamics } = v
     source = checkpointIdentity([
-      'vehicle-window-v7',
+      'vehicle-window-v8',
       window.worldSourceKey ?? null,
       VEHICLE_SOLVER_VERSION,
       fps,
@@ -764,7 +766,7 @@ function prepareGame(
         !fields.every((key) => Number.isFinite(candidate.motion[key]))
       )
         continue
-      const rows = readChaseRootRows(candidate.viewRows, candidate.nextFrame)
+      const rows = candidate.viewTrace?.from === 0 ? readViewTrace(candidate.viewTrace, candidate.nextFrame) : null
       if (!vehicleChaseView(spec.camera, candidate.chase).compatible && !rows) {
         inaccessibleView = true
         continue
@@ -820,8 +822,9 @@ function prepareGame(
 
   const initialState = restart ? { ...restart.motion } : initialVehicleMotion(v)
   const chase = vehicleChaseView(spec.camera, restart?.chase)
-  let viewRows = window ? (restart ? restartRows : []) : null
-  if (!chase.compatible && viewRows) chase.rebuild(viewRows)
+  if (!chase.compatible && restartRows) chase.append(restartRows)
+  const traceFrom = restart?.nextFrame ?? 0
+  let traceRows: ChaseRootRow[] | null = window && to - traceFrom <= VIEW_TRACE_FRAMES ? [] : null
 
   const poses = new Float32Array(storedFrames.length * entityCount * 6)
   const velocities = new Float32Array(storedFrames.length * 3)
@@ -960,14 +963,14 @@ function prepareGame(
   for (let f = restart?.nextFrame ?? 0; f < to; f++) {
     const { step: target, offset } = sourceTime.atFrame(f)
     sourceSteps.advanceTo(target)
-    if (f >= from && storedFrames[storePtr] !== f) continue
+    if (f >= from && storedFrames[storePtr] !== f) {
+      traceRows = null
+      continue
+    }
     // Rendering reads the adopted right side, including a contact exactly
     // on this boundary. The proposal is not committed to the event ledger.
-    const visible = f >= from || cam || viewRows ? sourceSteps.prospective(offset) : sourceSteps.committed()
-    if (viewRows) {
-      if (viewRows.length >= VIEW_HISTORY_ROWS) viewRows = null
-      else viewRows.push([visible.x, visible.y, visible.z, visible.heading])
-    }
+    const visible = f >= from || cam || traceRows ? sourceSteps.prospective(offset) : sourceSteps.committed()
+    traceRows?.push([visible.x, visible.y, visible.z, visible.heading])
     if (f < from) {
       // Warm camera history without publishing skipped source rows.
       if (cam) chase.sample(visible)
@@ -1131,7 +1134,7 @@ function prepareGame(
             motion: sourceSteps.committed(),
             contactPrefix,
             chase: chase.checkpoint(),
-            viewRows
+            viewTrace: traceRows?.length === to - traceFrom ? encodeViewTrace(traceFrom, traceRows) : null
           }
         }
       : {})

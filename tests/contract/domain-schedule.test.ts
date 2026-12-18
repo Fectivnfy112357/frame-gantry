@@ -1391,3 +1391,49 @@ test('deep result versions are fixed-length digests and only actual dependencies
     await scheduler.dispose()
   }
 })
+
+test('异步准备不读取用户在途中改写的依赖或污染原关系的缓存', async () => {
+  const scheduler = createDomainScheduler()
+  const identity = (objectId: string) => ({ instancePath: 'root', objectId, resultName: 'value' })
+  const node = (
+    id: string,
+    prepare: Extract<ResolvedDomainNode['execution'], { level: 'L0' }>['prepare']
+  ): ResolvedDomainNode => ({
+    identity: identity(id),
+    inputVersion: 'stable',
+    cache: inputContext,
+    dependencies: [],
+    window: { fromSeconds: 0, toSeconds: 4 },
+    control: [],
+    execution: { level: 'L0', prepare }
+  })
+  const a = node('a', () => 11)
+  let resume!: () => void
+  let entered!: () => void
+  const hold = new Promise<void>((resolve) => {
+    resume = resolve
+  })
+  const inB = new Promise<void>((resolve) => {
+    entered = resolve
+  })
+  const b = node('b', async () => {
+    entered()
+    await hold
+    return 22
+  })
+  const dependent = node('out', ([value]) => value)
+  dependent.dependencies = [identity('a')]
+  const sequence = [a, b, dependent]
+  const preparing = scheduler.prepare(sequence)
+  await inB
+  dependent.dependencies[0]!.objectId = 'b'
+  resume()
+  const first = await preparing
+  assert.equal(first.readPrepared(identity('out')), 11)
+  const alternate = await scheduler.prepare(sequence)
+  assert.equal(alternate.readPrepared(identity('out')), 22)
+  dependent.dependencies[0]!.objectId = 'a'
+  const back = await scheduler.prepare(sequence)
+  assert.equal(back.readPrepared(identity('out')), 11)
+  assert.equal(back.versionOf(identity('out')), first.versionOf(identity('out')))
+})

@@ -14,6 +14,7 @@ import { deriveInstanceSeed } from '../../../packages/engine/registry/src/seed.t
 import { commitVehicleFrame } from '../../../packages/engine/scene3d/src/motion/vehicle-frame-table.ts'
 import { bakeGameWindow } from '../../../packages/engine/scene3d/src/game-doc.ts'
 import { createVehicleSession } from '../../../packages/engine/scene3d/src/motion/vehicle-session.ts'
+import { readViewTrace } from '../../../packages/engine/scene3d/src/motion/vehicle-view-history.ts'
 import { prepareVehicleInput } from '../../../packages/engine/scene3d/src/motion/vehicle-input.ts'
 import {
   bindLiveVehicle,
@@ -120,7 +121,7 @@ function mountedFixture(spec: GameSpec, terrain: unknown = null, members = ENTIT
     object.position.fromArray(physics.position)
     object.rotation.set(...physics.rotation)
     root.add(object)
-    return { id: physics.id, physics, object }
+    return { id: physics.id, physics: structuredClone(physics), object }
   })
   return { root, entities, gameSpec: spec, terrain } as unknown as BuiltScene
 }
@@ -1003,7 +1004,7 @@ test('车辆按已提交窗口续算；下一窗口从真实输入边界开始�
   })
   assert.throws(() => bakeGameWindow({ ...continuedOpts, maxTableFloats: 10 }, restart), { code: 'E_GAME_BAKE_BUDGET' })
   assert.equal(groundCalls, (durationFrames - 20) * (4 + 8) + 4, 'refused histories do not begin solving')
-  const tailSpec = { ...spec, inputs: [...spec.inputs, { frame: 19, action: 'steer' as const, value: -0.6 }] }
+  const tailSpec = { ...spec, inputs: [...spec.inputs, { frame: 20, action: 'steer' as const, value: -0.6 }] }
   const fullTail = bakeGame({ ...opts, spec: tailSpec })
   const recoveredTail = bakeGameWindow({ ...opts, spec: tailSpec }, restart)
   assert.notDeepEqual(inspect(fullTail, 22), inspect(reference, 22), 'an unconsumed boundary input changes the tail')
@@ -1011,7 +1012,7 @@ test('车辆按已提交窗口续算；下一窗口从真实输入边界开始�
   assert.throws(
     () =>
       bakeGameWindow(
-        { ...opts, spec: { ...spec, inputs: [...spec.inputs, { frame: 18, action: 'steer', value: -0.6 }] } },
+        { ...opts, spec: { ...spec, inputs: [...spec.inputs, { frame: 19, action: 'steer', value: -0.6 }] } },
         restart
       ),
     { code: 'E_GAME_WINDOW_CHECKPOINT' }
@@ -1155,7 +1156,10 @@ test('宿主 L2 车辆只读捕获窗口，并在绝对帧使用真实局部源�
     assert.equal(cold.receipts[0]!.steps, 17)
     assert.equal(reassigned.receipts[0]!.steps, 17)
     assert.notEqual(reassigned.receipts[0]!.checkpoint.state.source, replayed.receipts[0]!.checkpoint.state.source)
-    assert.deepEqual(stale.receipts[0]!.checkpoint, replayed.receipts[0]!.checkpoint)
+    const staleState = stale.receipts[0]!.checkpoint.state
+    const resumedState = replayed.receipts[0]!.checkpoint.state
+    assert.deepEqual({ ...staleState, viewTrace: null }, { ...resumedState, viewTrace: null })
+    assert.deepEqual(readViewTrace(staleState.viewTrace, 17)?.slice(7), readViewTrace(resumedState.viewTrace, 17))
   } finally {
     await Promise.all(candidates.map((candidate) => candidate.mount.dispose()))
   }
@@ -1458,6 +1462,58 @@ test('地面读取期间约束换代时，车辆不发布含旧碰撞的整步�
   assert.equal(retried.speed, 0)
 })
 
+test('零时刻侧向纠正与斜碰只施加瞬时响应，不提前借用未来加速', () => {
+  const spec = specOf(
+    gameDoc({ vehicle: vehicle({ engineForce: 960 }), inputs: [{ frame: 0, action: 'throttle', value: 1 }] })
+  )
+  const clock = { fps: 2, validFrames: 4, instanceStartFrame: 0, projectSeconds: 0, localFrame: 0 }
+  const kart: BakeEntityInput = { ...ENTITIES[0]!, collider: { shape: 'sphere', radius: 0.5 } }
+  const side: BakeEntityInput = {
+    ...ENTITIES[1]!,
+    position: [0.5, 0.45, 0],
+    collider: { shape: 'sphere', radius: 0.5 }
+  }
+  const inputs = { jump: true, left: false, right: false }
+  for (const useSeparateClock of [false, true]) {
+    const sourceClock = useSeparateClock ? { authoredFps: 2, physicsFps: 2, maxStepsPerOutputFrame: 1 } : undefined
+    for (const obstacle of [side, null]) {
+      const entities = obstacle ? [kart, obstacle] : [kart]
+      const options = { spec, clock, entities, sourceClock }
+      const expected = obstacle ? -0.5 : 0
+      const before = bakeGameWindow(options, { from: 0, to: 1 })
+      const full = bakeGameWindow(options, { from: 0, to: 4 })
+      const warm = bakeGameWindow(options, { from: 1, to: 4, checkpoints: [before.checkpoint] })
+      const live = createVehicleSession(options)
+      live.adopt(0, inputs)
+      assert.equal(live.read(0).motion.x, expected)
+      assert.equal(live.read(0).motion.speed, 0)
+      assert.equal(full.table.poseAt(0)[0]?.position[0], expected)
+      assert.equal(full.table.speedAt(0), 0)
+      assert.equal(live.receipt().eventCount, 0)
+      live.adopt(1, inputs)
+      assert.equal(live.receipt().eventCount, obstacle ? 1 : 0)
+      assert.equal(full.contacts.length, obstacle ? 1 : 0)
+      assert.deepEqual(warm.contacts, full.contacts)
+    }
+  }
+  const prior = { ...initialVehicleMotion(spec.vehicle), speed: 1 }
+  const step = solveVehicleMotion(
+    prior,
+    { throttle: 0.5, brake: 0, nitro: 0, steer: 0 },
+    {
+      vehicle: spec.vehicle,
+      dt: 0.5,
+      ground: () => 0,
+      collisionCircles: [{ x: -3, z: 4, radius: 5 }]
+    }
+  )
+  assert.equal(step.horizontalContacts[0]?.seconds, 0)
+  assert.deepEqual(step.horizontalContacts[0]?.incoming, [0, 1])
+  assert.ok(Math.abs(step.horizontalContacts[0]!.outgoing[1] - 0.126) < 1e-12)
+  assert.ok(Math.abs(step.atStart().speed - 0.126) < 1e-12, 'only the already witnessed velocity is projected')
+  assert.ok(Math.abs(step.end.speed - 0.252) < 1e-12, 'the rest of the step still integrates the declared input')
+})
+
 test('独立时钟在整步边界读到即时接触，不消费下一步末态或普通加速', () => {
   const spec = specOf(
     gameDoc({
@@ -1590,7 +1646,7 @@ test('改切镜输入、注视点或无碰撞装饰不重算车辆前缀，改�
   assert.equal(changedCold.steps, 40)
   assert.equal(changedView.table.digest, changedCold.table.digest)
   assert.notDeepEqual(changedView.table.cameraAt(24), continued.table.cameraAt(24))
-  const inaccessible = { ...head.checkpoint, viewRows: null }
+  const inaccessible = { ...head.checkpoint, viewTrace: null }
   assert.throws(() => bakeGameWindow(moreDamping, { ...range, checkpoints: [inaccessible] }), {
     code: 'E_GAME_VIEW_HISTORY'
   })
@@ -1689,17 +1745,76 @@ test('已挂牌静态障碍移进或移出扫掠区会使整个目录失效，�
     run.adopt(0, key)
     run.present(0)
     const before = run.receipt()
-    built.entities.find(({ id }) => id === 'pylon')!.object.position.z = to
+    const position = built.entities.find(({ id }) => id === 'pylon')!.object.position
+    const move = () => {
+      position.z = to
+    }
     if (from !== to) {
+      assert.throws(move, /E_GAME_CONSTRAINT_STATIC: pylon/)
+      assert.equal(position.z, from)
       assert.throws(() => run.adopt(1, key), /E_GAME_CONSTRAINT_MISSING: pylon/)
       assert.deepEqual(run.receipt(), before)
     } else {
+      move()
       run.adopt(1, key)
       run.present(1)
       assert.equal(z, from === 1.5 ? 0.5 : 1)
       assert.equal(run.receipt().eventCount, from === 1.5 ? 1 : 0)
     }
   }
+})
+
+test('静态目录的正常步只读变更位，所有绑定随真实场景拆卸一起退役', () => {
+  const spec = specOf(gameDoc({ vehicle: vehicle({ engineForce: 960 }) }))
+  const clock = { fps: 2, projectSeconds: 0, instanceStartFrame: 0, localFrame: 0, validFrames: 4 }
+  const keys = { left: false, right: false, jump: true }
+  const base = { ...ENTITIES[0]!, collider: { shape: 'sphere' as const, radius: 0.5 } }
+  const obstacle = (i: number): BakeEntityInput => ({
+    ...ENTITIES[1]!,
+    id: 'far-' + i,
+    position: [i + 20, 0.45, 50],
+    collider: { shape: 'sphere', radius: 0.5 }
+  })
+  const host = new THREE.Scene()
+  const built = mountedFixture(spec, null, [base, ...Array.from({ length: 150 }, (_, i) => obstacle(i))])
+  host.add(built.root)
+  let physicsReads = 0
+  for (const entity of built.entities.slice(1)) {
+    entity.physics = new Proxy(entity.physics, {
+      get(target, key, receiver) {
+        if (key === 'collider') physicsReads++
+        return Reflect.get(target, key, receiver)
+      }
+    })
+  }
+  const bind = bindLiveVehicle(THREE)
+  const one = bind(built, clock, () => {})()
+  const two = bind(built, clock, () => {})()
+  assert.ok(physicsReads >= 150)
+  physicsReads = 0
+  one.adopt(0, keys)
+  one.adopt(1, keys)
+  two.adopt(0, keys)
+  assert.equal(physicsReads, 0, 'registered constraints are not rescanned during normal steps')
+  const far = built.entities.find(({ id }) => id === 'far-5')!
+  assert.throws(() => {
+    far.object.position.z = 0
+  }, /E_GAME_CONSTRAINT_STATIC: far-5/)
+  assert.throws(() => one.adopt(2, keys), /E_GAME_CONSTRAINT_MISSING: far-5/)
+  assert.throws(() => two.adopt(1, keys), /E_GAME_CONSTRAINT_MISSING: far-5/)
+  host.remove(built.root)
+  far.object.position.z = 3
+  assert.equal(far.object.position.z, 3, 'owned proxies are restored on world teardown')
+  const edited = mountedFixture(spec, null, [base, { ...obstacle(5), position: [0, 0.45, 1.5] }])
+  const restarted = bind(edited, clock, () => {})()
+  restarted.adopt(0, keys)
+  restarted.adopt(1, keys)
+  assert.equal(restarted.receipt().eventCount, 1, 'a new authored world really adopts the changed static position')
+  const invalid = mountedFixture(spec, null, [base, obstacle(0), obstacle(1)])
+  Object.defineProperty(invalid.entities[2]!.object.position, 'x', { value: 99, configurable: false })
+  assert.throws(() => bind(invalid, clock, () => {}), /E_GAME_CONSTRAINT_OWNER: cannot protect far-1/)
+  invalid.entities[1]!.object.position.z = 35
+  assert.equal(invalid.entities[1]!.object.position.z, 35, 'failed enrollment rolls its own changes back')
 })
 
 test('实际车辆换阻尼只重建显示前缀，不再调用已经采用的物理地面采样', () => {
@@ -1735,7 +1850,10 @@ test('实际车辆换阻尼只重建显示前缀，不再调用已经采用的�
   assert.equal(cold.steps, 60)
   assert.deepEqual(reused.checkpoint.motion, cold.checkpoint.motion)
   assert.deepEqual(reused.checkpoint.contactPrefix, cold.checkpoint.contactPrefix)
-  assert.deepEqual(reused.checkpoint.viewRows, cold.checkpoint.viewRows)
+  assert.deepEqual(
+    readViewTrace(reused.checkpoint.viewTrace, 60),
+    readViewTrace(cold.checkpoint.viewTrace, 60)?.slice(30)
+  )
   assert.equal(reused.table.digest, cold.table.digest)
   for (let f = 30; f < 60; f++) assert.deepEqual(reused.table.cameraAt(f), cold.table.cameraAt(f))
 })

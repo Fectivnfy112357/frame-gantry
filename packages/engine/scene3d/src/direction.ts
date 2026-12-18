@@ -5,6 +5,7 @@ import { projectScreenPoint } from './camera/projection.ts'
 import { bindSceneObjectLifetime, createSceneBindings } from './bindings.ts'
 import { waterEventLedger } from './motion.ts'
 import { prepareSupportedDrop, type SupportedDrop } from './motion/supported-drop.ts'
+import { bindPlanarGrasp, type PlanarGrasp } from './character/planar-grasp.ts'
 import type { DomainContact, ResultRef } from '@framegantry/schema'
 
 import type { LightSpec, CameraSpec, SkySpec, WaterSpec } from './scene-doc.ts'
@@ -25,6 +26,7 @@ interface Shot {
   water?: WaterSpec
   cast?: Pick<Cast, 'spectators' | 'swimmers' | 'dives' | 'stances'>
   drops?: SupportedDrop[]
+  planarGrasps?: readonly PlanarGrasp[]
   contactSound?: { asset: string; gain?: number }
   /** Explicit finite, wettable landing surface; never infer it from a camera or prop. */
   contactFloor?: {
@@ -151,6 +153,7 @@ export function createDirection(
       ? [0.72, 1, 1.18].map((a) => new T.MeshStandardMaterial({ color: color('success').multiplyScalar(a) }))
       : []
     let cast: ReturnType<ReturnType<typeof createPerformers>['performers']> | null = null
+    let grasps: Array<ReturnType<ReturnType<typeof bindPlanarGrasp>['prepare']>> = []
     let drops: ReturnType<typeof prepareSupportedDrop>[] = []
     const sources = () => [...(cast?.waveSources ?? []), ...drops.map((item) => item.waveSource)]
     let applyFrame: ((clock: DomainClock) => void) | null = null
@@ -274,8 +277,10 @@ export function createDirection(
         )
           throw Error('E_SHOT_FRAME')
         diveConstraints?.verify()
+        const solvedGrasps = grasps.map((grasp) => grasp.sample(clock))
         pieces?.setFrame(clock)
         cast?.setFrame(clock)
+        for (const [index, grasp] of grasps.entries()) grasp.adopt(solvedGrasps[index]!)
         for (const item of drops) item.setSeconds(localSecondsOf(clock))
         spray?.setFrame(frame)
         environment.water?.setFrame(clock)
@@ -291,7 +296,9 @@ export function createDirection(
       setFrame(initialClock)
       if (s.contactSound) stageContactSound!(s.contactSound.asset, s.contactSound.gain ?? 1, enters)
     }
-    if (s.cast || s.drops?.length) {
+    if (s.planarGrasps !== undefined && !Array.isArray(s.planarGrasps))
+      throw Error('E_POSE_GRASP: expected a list of declared phases')
+    if (s.cast || s.drops?.length || s.planarGrasps?.length) {
       if (!o.domain || typeof o.domain.add !== 'function') throw new Error('E_DOMAIN_MOUNT: missing domain preparation')
       const castSpec = s.cast
       const targets = createSceneBindings<() => any>(o.instancePath)
@@ -331,7 +338,19 @@ export function createDirection(
         })
       }
       const ownerKey = performanceSeed?.bindings?.find((binding) => binding.instancePath === o.instancePath)?.ownerKey
-      const requested = [...(castSpec?.stances ?? []), ...(s.drops ?? [])].map(({ support }) => support)
+      const declaredGrasps = (s.planarGrasps ?? []).map((grasp): PlanarGrasp => {
+        if (
+          !grasp?.rig ||
+          !Array.isArray(grasp.rig.joints) ||
+          !grasp.support ||
+          Object.keys(grasp.support).length !== 3
+        )
+          throw Error('E_POSE_GRASP: expected a declared rig, joint chain and an exact ResultRef')
+        return { ...grasp, rig: { ...grasp.rig, joints: [...grasp.rig.joints] }, support: { ...grasp.support } }
+      })
+      const requested = [...(castSpec?.stances ?? []), ...(s.drops ?? []), ...declaredGrasps].map(
+        ({ support }) => support
+      )
       const supportIdentity = { instancePath: o.instancePath, objectId: 'set-pieces', resultName: 'support-motion' }
       const window = {
         fromSeconds: instanceStartSeconds,
@@ -380,6 +399,52 @@ export function createDirection(
           () => {}
         )
       }
+      const graspIdentity = { instancePath: o.instancePath, objectId: 'planar-grasps', resultName: 'joint-bindings' }
+      if (declaredGrasps.length) {
+        const owned = new Set<object>()
+        const names = new Set<string>()
+        const bindings = declaredGrasps.map((grasp) => {
+          if (!grasp || names.has(grasp.id)) throw Error('E_POSE_GRASP: duplicate or missing constraint owner')
+          names.add(grasp.id)
+          // The proof checks the entire affine target segment, not just
+          // frame samples. A rotating target has a different swept path.
+          const group = s.pieces?.groups.find(({ id }) => id === grasp.support?.objectId)
+          if (!group || group.spin?.some((value) => value !== 0))
+            throw Error('E_POSE_GRASP: phase requires a translating declared local anchor')
+          const binding = bindPlanarGrasp(T, scene, o.instancePath, secondsLimit, grasp)
+          if (binding.joints.some((joint) => owned.has(joint)))
+            throw Error('E_POSE_GRASP: multiple writers for one joint')
+          for (const joint of binding.joints) owned.add(joint)
+          return binding
+        })
+        o.domain.add(
+          {
+            identity: graspIdentity,
+            internal: true,
+            inputVersion: JSON.stringify(bindings.map(({ signature }) => signature)),
+            cache: { seed: null, units: 'm', stepSeconds: null, assets: [], solverVersion: 'planar-grasp-v1' },
+            dependencies: [supportIdentity],
+            control: declaredGrasps.map(({ id, fromSeconds, toSeconds }) => ({
+              objectId: id,
+              channel: 'pose',
+              mode: 'hard',
+              fromSeconds: instanceStartSeconds + fromSeconds,
+              toSeconds: instanceStartSeconds + toSeconds
+            })),
+            window,
+            execution: {
+              level: 'L0',
+              prepare: ([preparedSupports]: readonly unknown[]) => {
+                if (typeof preparedSupports !== 'function') throw Error('E_POSE_GRASP: missing prepared target')
+                return bindings.map((binding, i) => binding.prepare(preparedSupports(declaredGrasps[i]!.support)))
+              }
+            }
+          },
+          (prepared: typeof grasps) => {
+            grasps = prepared
+          }
+        )
+      }
       o.domain.add(
         {
           identity: { instancePath: o.instancePath, objectId: 'cast', resultName: 'contacts' },
@@ -402,7 +467,7 @@ export function createDirection(
             diveKeepouts: diveConstraints?.members
           }),
           cache: { seed, units: 'm', stepSeconds: 1 / fps, assets: [], solverVersion: 'performance-contacts-v6' },
-          dependencies: requested.length ? [supportIdentity] : [],
+          dependencies: requested.length ? [supportIdentity, ...(declaredGrasps.length ? [graspIdentity] : [])] : [],
           control: [],
           window,
           execution: {

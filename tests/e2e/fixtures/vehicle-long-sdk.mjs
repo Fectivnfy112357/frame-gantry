@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { basename, join } from 'node:path'
 import { buildHyperframesArgv, compileAssembly, loadTheme, renderArtifact } from '@framegantry/sdk'
 
@@ -33,6 +34,7 @@ function prepared(capture) {
   return result.receipts[0]
 }
 
+const physical = ({ state: { chase: _chase, viewTrace: _trace, ...state }, owner }) => ({ state, owner })
 const framesAtSameTime = []
 for (const fps of [24, 25, 50, 60]) {
   const here = join(root, 'out', 'long-vehicle', String(fps))
@@ -82,8 +84,10 @@ for (const fps of [24, 25, 50, 60]) {
   const bytes = statSync(filename).size
   const current = JSON.parse(JSON.parse(readFileSync(filename, 'utf8')).body)
   assert.ok(bytes < 64_000)
-  assert.ok(current.checkpoint.state.chase?.position.length === 3)
-  assert.equal(current.checkpoint.state.viewRows, null)
+  assert.equal(current.checkpoint.state.chase, undefined)
+  assert.equal(current.checkpoint.state.viewTrace, undefined)
+  assert.ok(JSON.parse(JSON.parse(readFileSync(filename + '.view', 'utf8')).body).basis.position.length === 3)
+  assert.equal(JSON.parse(JSON.parse(readFileSync(filename + '.trace', 'utf8')).body).trace.from, late - 4)
   const count = sealed().length
   const rewritten = await at('repeated-seal', late - 4, late - 2, await compile('reopened-build'))
   assert.equal(sealed().length, count)
@@ -95,13 +99,13 @@ for (const fps of [24, 25, 50, 60]) {
   assert.equal(warmReceipt.adopted?.nextFrame, late - 1)
   assert.equal(coldReceipt.adopted, null)
   assert.ok(warmReceipt.steps < coldReceipt.steps && coldReceipt.steps > 10_000)
-  assert.deepEqual(warmReceipt.checkpoint, coldReceipt.checkpoint)
+  assert.deepEqual(physical(warmReceipt.checkpoint), physical(coldReceipt.checkpoint))
   assert.deepEqual(warm.finalFrames.frameFileSha256, cold.finalFrames.frameFileSha256)
   writeFileSync(filename, '{"body":"damaged envelope"}')
   const recovered = await at('damaged-newest', late - 1, late, await compile('damage-build'))
   const recoveredReceipt = prepared(recovered)
   assert.equal(recoveredReceipt.adopted?.nextFrame, earlyReceipt.checkpoint.state.nextFrame)
-  assert.deepEqual(recoveredReceipt.checkpoint, coldReceipt.checkpoint)
+  assert.deepEqual(physical(recoveredReceipt.checkpoint), physical(coldReceipt.checkpoint))
   assert.deepEqual(recovered.finalFrames.frameFileSha256, warm.finalFrames.frameFileSha256)
   show({
     fps,
@@ -114,6 +118,70 @@ for (const fps of [24, 25, 50, 60]) {
     events: warmReceipt.checkpoint.state.contactPrefix,
     framePngSha256: warm.finalFrames.frameFileSha256
   })
+  if (fps === 24) {
+    const local = join(root, 'components/shots/game-race')
+    assert.equal(existsSync(local), false)
+    cpSync(join(root, 'node_modules/@framegantry/sdk/components/shots/game-race'), local, { recursive: true })
+    const scenePath = join(local, 'assets/scene.json')
+    const manifestPath = join(local, 'manifest.json')
+    const doc = JSON.parse(readFileSync(scenePath, 'utf8'))
+    const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
+    const original = doc.game.camera.damping
+    const damping = original === 0.83 ? 0.62 : 0.83
+    function save() {
+      const bytes = Buffer.from(JSON.stringify(doc))
+      Object.assign(
+        manifest.assets.find(({ path }) => path === 'assets/scene.json'),
+        {
+          bytes: bytes.byteLength,
+          sha256: createHash('sha256').update(bytes).digest('hex')
+        }
+      )
+      writeFileSync(scenePath, bytes)
+      writeFileSync(manifestPath, JSON.stringify(manifest))
+    }
+    try {
+      const originalView = await at('original-next-window', late + 1, late + 2)
+      doc.game.camera.damping = damping
+      save()
+      const changed = await compile('view-only-reopen')
+      const rewarmed = await at('rewarmed-damping', late + 1, late + 2, changed)
+      const reCold = await at('cold-damping', late + 1, late + 2, changed, true, join(here, 'cold-new-damping'))
+      const viewProof = prepared(rewarmed),
+        coldViewProof = prepared(reCold)
+      assert.equal(viewProof.adopted?.nextFrame, late + 1)
+      assert.ok(viewProof.steps < 40 && coldViewProof.steps > 10_000)
+      assert.equal(viewProof.checkpoint.state.chase.damping, damping)
+      assert.deepEqual(viewProof.checkpoint.state.chase, coldViewProof.checkpoint.state.chase)
+      assert.deepEqual(physical(viewProof.checkpoint), physical(coldViewProof.checkpoint))
+      assert.deepEqual(rewarmed.finalFrames.frameFileSha256, reCold.finalFrames.frameFileSha256)
+      assert.notDeepEqual(rewarmed.finalFrames.frameFileSha256, originalView.finalFrames.frameFileSha256)
+      const newer = await at('rewarmed-then-saved', late + 3, late + 4, changed)
+      const nextViewProof = prepared(newer)
+      assert.equal(nextViewProof.adopted?.nextFrame, late + 3)
+      assert.ok(nextViewProof.steps <= clock.maxStepsPerOutputFrame * 4)
+      const target = sealed().find((path) => basename(path).startsWith(String(late + 5).padStart(12, '0') + '-'))
+      assert.ok(target)
+      const durable = join(checkpointDirectory, target)
+      const durableBytes = readFileSync(durable)
+      writeFileSync(durable + '.view', 'damaged compact view only')
+      const repairedView = prepared(await at('repair-compact-view', late + 5, late + 6, changed))
+      assert.equal(repairedView.adopted?.nextFrame, late + 5)
+      assert.ok(repairedView.steps <= clock.maxStepsPerOutputFrame * 4)
+      assert.deepEqual(readFileSync(durable), durableBytes)
+      show({
+        viewOnlyDamping: [original, damping],
+        archivePrefixFrame: viewProof.adopted.nextFrame,
+        warmPhysicalSteps: viewProof.steps,
+        coldPhysicalSteps: coldViewProof.steps,
+        reSavedDampingSteps: nextViewProof.steps,
+        damagedViewPhysicalSteps: repairedView.steps,
+        exactCurrentFramePngSha256: rewarmed.finalFrames.frameFileSha256
+      })
+    } finally {
+      rmSync(local, { recursive: true, force: true })
+    }
+  }
   // The last requested output is at the common t=87s source boundary.
   const final = warmReceipt.checkpoint.state
   assert.equal(final.sourceStep, time * clock.physicsFps)

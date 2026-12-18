@@ -53,7 +53,7 @@ export function vehicleSourceClock(
     // Camera cuts select a presentation row; they never feed motion/smoothing.
     motionPrefixAt(nextFrame: number) {
       const last = sampling.locate(nextFrame - 1)
-      return authored.filter((event) => event.action !== 'camera' && adopted(event) < last.step + (config ? 1 : 0))
+      return authored.filter((event) => event.action !== 'camera' && adopted(event) < last.step + 1)
     }
   }
 }

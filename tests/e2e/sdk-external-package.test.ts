@@ -384,6 +384,13 @@ describe('Installed package acceptance', () => {
     }
   )
   test(
+    'Installed vehicle: default boundary input and a real contact survive a long resume',
+    { timeout: 90_000 },
+    async () => {
+      await verifyInstalledScene(projectRoot, 'vehicle-world-input-sdk.mjs', 75_000)
+    }
+  )
+  test(
     'Installed preview: share world-space prefix without admitting changed physical or screen input',
     { timeout: 90_000 },
     async () => {
@@ -395,6 +402,14 @@ describe('Installed package acceptance', () => {
     { timeout: 90_000 },
     async () => {
       await verifyInstalledScene(projectRoot, 'support-geometry-sdk.mjs', 75_000)
+    }
+  )
+
+  test(
+    'Installed Generic 3D grasp: same target, different joint ratios and mechanical arm',
+    { timeout: 90_000 },
+    async () => {
+      await verifyInstalledScene(projectRoot, 'planar-grasp-sdk.mjs', 75_000)
     }
   )
 

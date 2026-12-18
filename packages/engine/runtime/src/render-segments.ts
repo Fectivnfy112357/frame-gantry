@@ -401,6 +401,7 @@ function captureCheckpoints(
       return true
     })
     .slice(0, 20)
+    .map(({ owner, state: { viewTrace: _viewTrace, ...state } }) => ({ owner, state }))
 }
 
 async function renderSegmented(
@@ -681,9 +682,9 @@ async function renderSegmented(
     renameSync(tempMeta, metaPath)
     if (preparedVehicle && continuation && result.progressObserved && result.killed === null && result.exitCode === 0) {
       adopt(preparedVehicle)
-      for (const { checkpoint } of preparedVehicle) {
+      for (const { checkpoint, adopted } of preparedVehicle) {
         const owner = owners.find(({ instancePath }) => instancePath === checkpoint.owner.instancePath)!
-        continuation.seal(owner, checkpoint, result.renderLog.text!)
+        continuation.seal(owner, checkpoint, result.renderLog.text!, adopted)
       }
     }
     outcomes.push({
@@ -1194,11 +1195,12 @@ async function renderArtifactInner(
         )
         if (!prepared) throw new Error('E_DOMAIN_VEHICLE_CAPTURE: missing or invalid targeted clock receipt ' + logPath)
         if (continuation && result.progressObserved && result.frames.count === singleEnd + 1 - singleStart)
-          for (const { checkpoint } of prepared)
+          for (const { checkpoint, adopted } of prepared)
             continuation.seal(
               owners.find(({ instancePath }) => instancePath === checkpoint.owner.instancePath)!,
               checkpoint,
-              result.renderLog.text!
+              result.renderLog.text!,
+              adopted
             )
       }
       return result

@@ -7,7 +7,7 @@ import {
   type HorizontalConstraintSource
 } from './horizontal-contact.ts'
 
-export const VEHICLE_SOLVER_VERSION = 'vehicle-swept-contact-v7'
+export const VEHICLE_SOLVER_VERSION = 'vehicle-swept-contact-v8'
 
 export interface VehicleMotionState {
   x: number
@@ -89,7 +89,11 @@ export function solveVehicleMotion(
   const source = 'gather' in collisionCircles ? collisionCircles : undefined
   const snapshot = source?.openStep?.()
   const obstacles = snapshot ? { count: source!.count, gather: snapshot.gather } : collisionCircles
-  const horizontal = solveHorizontalContact({ x, z, vx, vz }, dt, obstacles, 0.35)
+  const beforeFx = Math.sin(previous.heading)
+  const beforeFz = Math.cos(previous.heading)
+  const beforeVx = beforeFx * previous.speed + beforeFz * previous.lateral
+  const beforeVz = beforeFz * previous.speed - beforeFx * previous.lateral
+  const horizontal = solveHorizontalContact({ x, z, vx, vz }, dt, obstacles, 0.35, [beforeVx, beforeVz])
   const terminal = sampleHorizontalMotion(horizontal, dt)
   x = terminal.x
   z = terminal.z
@@ -140,16 +144,15 @@ export function solveVehicleMotion(
       if (!adopted) snapshot?.check()
       // A right-side boundary read shows instantaneous contact only, not
       // the regular speed/steering/suspension integration for the coming step.
-      const point = sampleHorizontalMotion(horizontal, 0)
-      if (point.x === previous.x && point.z === previous.z && point.vx === vx && point.vz === vz) return { ...previous }
-      const sx = Math.sin(previous.heading)
-      const sz = Math.cos(previous.heading)
+      const point = horizontal.rightStart
+      if (point.x === previous.x && point.z === previous.z && point.vx === beforeVx && point.vz === beforeVz)
+        return { ...previous }
       return {
         ...previous,
         x: point.x,
         z: point.z,
-        speed: Math.max(0, point.vx * sx + point.vz * sz),
-        lateral: point.vx * sz - point.vz * sx
+        speed: Math.max(0, point.vx * beforeFx + point.vz * beforeFz),
+        lateral: point.vx * beforeFz - point.vz * beforeFx
       }
     },
     at(elapsed: number): VehicleMotionState {

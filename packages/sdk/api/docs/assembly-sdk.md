@@ -471,6 +471,27 @@ The packaged example `examples/scenery/support-study.json` calls `ctx.scene3d.di
 The example's `impact` slot selects `hit`, `miss`, `floor`, or `floor-miss`. Miss variants leave the support and release method unchanged and move the released origin clear of the finite plane, so they produce no wetness, waves or sound.
 
 
+### Optional two-link grasp in a Three component
+
+A component using `ctx.scene3d.direct(ctx, shot)` may set `shot.planarGrasps`. Each entry binds one actor-owned rig to one of this shot's declared box-top anchors; the same solver can drive a figure or a mechanical assembly. Supply the **mounted** model root, its actual skeleton and three unique joint names, not a table of solved matrices:
+
+```ts
+const grasp = {
+  id: 'tool-grip',
+  rig: {
+    root: model.scene,
+    skeleton: skin.skeleton,
+    asset: 'assets/rig.gltf',
+    joints: ['shoulder', 'elbow', 'grip']
+  },
+  support: { instancePath: ctx.instancePath, objectId: 'carrier', resultName: 'grasp-point' },
+  fromSeconds: 0.2,
+  toSeconds: 1.4
+}
+```
+
+Mount `model.scene` directly under `ctx.scene` after loading the declared asset, then pass `planarGrasps: [grasp]` to `direct`. The proximal, distal and terminal bones must be a direct chain. Both rest links point along their parent's local −Y; rotate the fixed rigid base to select a world-space plane. The terminal bone's origin is the world grip point. The phase is half-open and evaluated at the absolute shot clock; outside it the joints return to their bind rotations. The target may translate on the binding plane but may not rotate. Preparation checks the whole target path for reachability, including its closest approach to the root; folded or extended singularities, shared joint writers, and out-of-plane or unreachable targets are refused. This does not provide general three-dimensional IK, authored joint-limit tables, a moving root, or collision or sound events. Root and contact ownership stay with their original producers.
+
 #### Local fixed-step race preview
 
 For a `shot.game-race` instance named `race`, pass `localPreviewInstance: 'race'` to `compileAssembly`. The separate `localPreviewEntry` uses the existing preview controls. Left/Right steer, Space accelerates. Frames and cameras only read the last committed source step; physics never advances while drawing or when paused. Saving and restoring the existing input prefix reconstructs a fresh local run with the wheel/contact solver used by ordinary offline captures. Live local keys do not alter the assembly, its ordinary capture page, the authored input script or the offline L2 result. The private preview receipt includes the steps actually evaluated and adopted contact evidence.
@@ -478,4 +499,6 @@ For a `shot.game-race` instance named `race`, pass `localPreviewInstance: 'race'
 For a particular capture, pass `vehicleClock: { instancePath: 'race', authoredFps: 24, physicsFps: 120, maxStepsPerOutputFrame: 5 }` to `runAssembly` or `renderArtifact`. The first rate interprets existing authored action frames; the second advances physics; the project FPS still determines output samples. This option applies only to the selected `shot.game-race` instance and this invocation, not other vehicles, interactive preview, the Assembly JSON or CLI. Use one composed, unexposed worker; multiple capture segments must be contiguous from zero. Incompatible jobs requiring other camera witness timing or narration editing are refused instead of silently using a different clock. Without the option the asset's ordinary project time convention applies.
 
 
-In the one-worker vehicle path, a direct SDK capture with `resume: true` and a partial range can reuse a sealed physical checkpoint when reopened under a new capture credential. It does not reuse old PNGs. The accepted vehicle, stage window, output and source clocks, physical dependencies and the already-adopted input prefix must agree; changed prior controls, geometry or rate require reconstruction. A changed future input alone does not discard an otherwise valid earlier checkpoint.
+In the one-worker vehicle path, a direct SDK capture with `resume: true` and a partial range can reuse a sealed physical checkpoint when reopened under a new capture credential. It does not reuse old PNGs. The accepted vehicle, stage window, output and source clocks, physical dependencies and the already-adopted input prefix must agree; changed prior controls, geometry or rate require reconstruction. An input strictly after the last sampled source step does not discard an otherwise valid earlier checkpoint. At the last sampled step, the visible right side can already read a boundary contact without committing that step's event; its input must still match.
+
+Chase damping is visual. A resumed capture can prewarm changed damping from its separate, verified world-sample sections and then reuse the same physical checkpoint. Archive records are a bounded, disposable local optimization (up to 8,192 consecutive samples per archived section and 48 MiB of derived view data per scoped output). Longer histories can be recorded as bounded sections. Incomplete or damaged archives cannot be substituted for world data; an older usable prefix or a cold capture remains valid.
