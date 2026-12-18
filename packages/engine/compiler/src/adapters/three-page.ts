@@ -1,3 +1,4 @@
+import { emissivePass } from './emissive-pass.ts'
 import { createChannelLedger } from './channel-ledger.ts'
 import { entityData, type EntityGroup } from './entity-data.ts'
 import { bindPostTargets } from './post-targets.ts'
@@ -355,34 +356,28 @@ const SHADER_DEFAULT_VERT = [
 /**
  * 多趟后处理（composer 链替代单趟手写后处理）。
  *
- * 固定顺序：场景 → 亮度提取（半分辨率）→ 横向模糊 → 纵向模糊 → 合成
+ * 固定顺序：场景 → 有发光输入才绘制半分辨率发光掩码 → 横向模糊与阈值 → 纵向模糊 → 合成
  * （泛光叠加 + 可选景深 + 暗角 + 颗粒 + 输出色彩空间）。
  * 每一趟只由「上一趟的 target + 主题参数 + 帧号」决定：没有噪声序列、没有时间累积，
  * 所以独立 seek 第 N 帧与顺序渲染第 N 帧仍然是同一个值（DET 口径不变）。
  */
-const BRIGHT_FRAG = [
-  'precision highp float;',
-  'varying vec2 vUv;',
-  'uniform sampler2D uScene;',
-  'uniform float uThreshold;',
-  'void main(){',
-  '  vec3 c = texture2D(uScene, vUv).rgb;',
-  '  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));',
-  '  float w = smoothstep(uThreshold, uThreshold + 0.25, l);',
-  '  gl_FragColor = vec4(c * w, 1.0);',
-  '}'
-].join('\n')
-
-/** 可分离高斯（5 抽）：uDir 决定横向还是纵向，模糊半径由半分辨率 texel 决定。 */
 const BLUR_FRAG = [
   'precision highp float;',
   'varying vec2 vUv;',
   'uniform sampler2D uScene;',
   'uniform vec2 uDir;',
+  'uniform float uThreshold;',
+  'uniform bool uThresholdSource;',
+  'vec3 radiance(vec2 uv) {',
+  '  vec3 color = texture2D(uScene, uv).rgb;',
+  '  if (!uThresholdSource) return color;',
+  '  float luminance = dot(color, vec3(0.2126, 0.7152, 0.0722));',
+  '  return color * smoothstep(uThreshold, uThreshold + 0.25, luminance);',
+  '}',
   'void main(){',
-  '  vec3 acc = texture2D(uScene, vUv).rgb * 0.2270270270;',
-  '  acc += (texture2D(uScene, vUv + uDir * 1.3846153846).rgb + texture2D(uScene, vUv - uDir * 1.3846153846).rgb) * 0.3162162162;',
-  '  acc += (texture2D(uScene, vUv + uDir * 3.2307692308).rgb + texture2D(uScene, vUv - uDir * 3.2307692308).rgb) * 0.0702702703;',
+  '  vec3 acc = radiance(vUv) * 0.2270270270;',
+  '  acc += (radiance(vUv + uDir * 1.3846153846) + radiance(vUv - uDir * 1.3846153846)) * 0.3162162162;',
+  '  acc += (radiance(vUv + uDir * 3.2307692308) + radiance(vUv - uDir * 3.2307692308)) * 0.0702702703;',
   '  gl_FragColor = vec4(acc, 1.0);',
   '}'
 ].join('\n')
@@ -460,7 +455,7 @@ const COMPOSITE_FRAG = [
   '    }',
   '  }',
   '#ifdef FG_BLOOM',
-  '  col += texture2D(uBloom, vUv).rgb * uStrength;',
+  '  if (uStrength != 0.0) col += texture2D(uBloom, vUv).rgb * uStrength;',
   '#endif',
   '  if (uDofScale > 0.0) {',
   '    float dist = linearDepth(texture2D(uDepth, vUv).x);',
@@ -679,15 +674,12 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       return s
     }
 
-    // 趟 1：亮度提取（半分辨率，阈值取 post.bloom.threshold）
-    const brightUniforms: Record<string, { value: unknown }> = {
-      uScene: { value: null },
-      uThreshold: { value: cfg.post.bloom.threshold }
-    }
-    // 趟 2/3：横向与纵向模糊共用一份材质，只换 uDir 与输入 target
+    // The horizontal read thresholds actual emitted radiance; the vertical read only blurs.
     const blurUniforms: Record<string, { value: unknown }> = {
       uScene: { value: null },
-      uDir: { value: new THREE.Vector2(0, 0) }
+      uDir: { value: new THREE.Vector2(0, 0) },
+      uThreshold: { value: cfg.post.bloom.threshold },
+      uThresholdSource: { value: false }
     }
     // 场景作用域调色：LUT 作为数据纹理（不做色彩空间转换），缺省 1×1 占位 + uLutOn=0
     let lutTexture: unknown = null
@@ -742,12 +734,13 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       uLutDim: { value: cfg.grade ? cfg.grade.dim : 2 },
       uLutOn: { value: cfg.grade ? 1 : 0 }
     }
-    const brightScene = bloom && pass(brightUniforms, BRIGHT_FRAG)
     const blurScene = bloom && pass(blurUniforms, BLUR_FRAG)
     const compositeScene = pass(compositeUniforms, (bloom ? '#define FG_BLOOM\n' : '') + COMPOSITE_FRAG)
     const halfTexel = new THREE.Vector2(1 / halfW, 1 / halfH) as { x: number; y: number }
     const drawView = (view: any) =>
       renderWithAdoptedView(THREE, scene, view, cfg.instancePath, finalView.read, () => renderer.render(scene, view))
+    const emission = bloom ? emissivePass(THREE, scene, renderer, cfg.instancePath) : undefined
+    let drawingEmission = false
     const channels = createChannelLedger()
     let renderAttempt = 0
     let shaderSequence = 0
@@ -805,14 +798,25 @@ export function installThreeRuntime(win: ThreeHostWindow): {
               activePostScene = undefined
             }
           },
-          drawBloom(source, { a, b }) {
-            brightUniforms.uScene!.value = source.texture
+          hasBloomSource() {
+            if (emission?.hasSource()) return true
+            emission?.releaseUnused()
+            return false
+          },
+          drawBloom({ a, b }) {
             selectTarget(a, 'bloom-a')
-            renderer.render(brightScene, quadCamera)
+            drawingEmission = true
+            try {
+              emission!.draw(() => drawView(finalView.read()))
+            } finally {
+              drawingEmission = false
+            }
             blurUniforms.uScene!.value = a.texture
+            blurUniforms.uThresholdSource!.value = true
             ;(blurUniforms.uDir!.value as { set(x: number, y: number): void }).set(halfTexel.x, 0)
             selectTarget(b, 'bloom-b')
             renderer.render(blurScene, quadCamera)
+            blurUniforms.uThresholdSource!.value = false
             blurUniforms.uScene!.value = b.texture
             ;(blurUniforms.uDir!.value as { set(x: number, y: number): void }).set(0, halfTexel.y)
             selectTarget(a, 'bloom-a')
@@ -1146,8 +1150,8 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         if (!KNOWN_POST_KINDS.has(kind)) return {}
         if (kind === 'bloom')
           return {
-            threshold: Number(brightUniforms.uThreshold!.value),
-            strength: Number(compositeUniforms.uStrength!.value)
+            threshold: cfg.post.bloom.threshold,
+            strength: cfg.post.bloom.strength
           }
         if (kind === 'grain') return { amount: Number(compositeUniforms.uGrain!.value) }
         if (kind === 'vignette') return { amount: Number(compositeUniforms.uVignette!.value) }
@@ -1367,6 +1371,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
               compositeUniforms.uScene!.value = output.scene.texture
               compositeUniforms.uDepth!.value = needsDepth ? output.scene.depthTexture : output.scene.texture
               compositeUniforms.uBloom!.value = output.bloom?.texture
+              compositeUniforms.uStrength!.value = output.bloom ? cfg.post.bloom.strength : 0
             } finally {
               renderer.setRenderTarget(null)
             }
@@ -1398,7 +1403,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         renderer.renderBufferDirect = function (...args) {
           const [view, drawScene, geometry, material, drawable, group] = args
           const object = drawable as { isMesh?: boolean; geometry?: unknown } | undefined
-          const main = view === camera && drawScene === scene && object?.isMesh
+          const main = !drawingEmission && view === camera && drawScene === scene && object?.isMesh
           const before = main && cameraPaintState(object, material)
           if (main) {
             const key = paintViewKey(measurePaintView())
@@ -1517,7 +1522,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
           const material = args[3]
           const rt = renderer.getRenderTarget?.()
           renderDraw.apply(this, args)
-          if (material.transparent) {
+          if (!drawingEmission && material.transparent) {
             const [, , geometry, , object, group] = args
             // Only one planar, single-sided draw overlaps opaque shared-depth scene geometry.
             // Do not trust a material flag or geometry name as a fragment-order proof.
@@ -1668,6 +1673,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
           shadows,
           ...exclusive,
           channels,
+          { dispose: () => emission?.releaseUnused() },
           lutTexture,
           quadGeo,
           renderer,

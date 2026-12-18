@@ -43,6 +43,13 @@ function fakeThree() {
     setPixelRatio() {}
     setSize() {}
     setClearColor() {}
+    getClearColor() {
+      return new T.Color()
+    }
+    getClearAlpha() {
+      return 0
+    }
+    renderBufferDirect() {}
     setRenderTarget(t: unknown) {
       calls.setRenderTarget.push(t)
     }
@@ -72,6 +79,9 @@ function fakeThree() {
     traverse(visit: (item: unknown) => void) {
       visit(this)
       for (const child of this.children) visit(child)
+    }
+    traverseVisible(visit: (item: unknown) => void) {
+      this.traverse(visit)
     }
   }
   class Color {
@@ -340,15 +350,15 @@ test('UT-THREE-03 运行时 material/light/post 由主题值构造，未知 toke
 })
 
 // 每帧恰好一次场景 render（DET-007 的运行时根因）+ 多趟后处理
-test('UT-THREE-04 每次 render() 只做一次场景渲染，后处理趟数固定为多趟链', () => {
+test('UT-THREE-04 无发光源时只绘制场景与合成，并且不分配泛光目标', () => {
   const { win, THREE } = fakeWindow()
   const rt = installThreeRuntime(win as never)
   const api = rt.create({ appendChild() {} } as never, cfg())
   // 传相对帧号：颗粒/帧号派生 uniform 必须由帧号决定（否则独立 seek 会与顺序渲染分叉）
   for (let f = 0; f < 5; f++) api.render(f)
   assert.equal(THREE.calls.sceneRenders, 5, 'one scene render per frame')
-  // 后处理开启：场景 + 亮度提取 + 横向模糊 + 纵向模糊 + 合成 = 5 趟
-  assert.equal(THREE.calls.render, 25, 'post on: five passes per frame')
+  assert.equal(THREE.calls.render, 10, 'two passes per frame without a radiance source')
+  assert.equal(THREE.calls.targets.length, 1, 'only the main target is allocated')
   assert.equal(win.__renderSdk.renderCounts['/seg/shot/three'], 5)
   assert.equal(win.__renderSdk.drawCounts['/seg/shot/three'] ?? 0, 0, 'adapter never fabricates draw counts')
 })
@@ -359,7 +369,7 @@ test('UT-THREE-05 post 开关决定是否走多趟链，且屏幕始终是最后
   const rt = installThreeRuntime(win as never)
   const on = rt.create({ appendChild() {} } as never, cfg())
   on.render()
-  assert.equal(THREE.calls.setRenderTarget.length, 5, 'post on: five target switches')
+  assert.equal(THREE.calls.setRenderTarget.length, 2, 'post on without a source: main and screen')
   assert.equal(THREE.calls.setRenderTarget[THREE.calls.setRenderTarget.length - 1], null, 'last target is the screen')
   assert.deepEqual(on.post('pipeline'), { passes: 5, dof: 0, enabled: 1 })
 
@@ -476,6 +486,7 @@ test('资源释放失败继续销毁其它目标，释放后不能重新绘制',
     if (++released === 1) throw Error('dispose')
   }
   const api = installThreeRuntime(win as never).create({ appendChild() {} }, cfg())
+  paintSource(api)
   api.render(0)
   api.dispose()
   api.dispose()
@@ -685,11 +696,20 @@ test('主画面多采样同时核对深度和颜色能力，场景共享几何�
   assert.equal(released, 2)
 })
 
+function paintSource(api: ReturnType<ReturnType<typeof installThreeRuntime>['create']>) {
+  // CPU-held Three material; this allocation test does not assert GPU pixels.
+  ;(api.scene as InstanceType<typeof T.Scene>).add(
+    new T.Mesh(new T.PlaneGeometry(), new T.MeshStandardMaterial({ emissive: 0xffffff }))
+  )
+}
+
 test('后处理目标按实际帧惰性分配，尺寸独立，重复定位复用本实例目标', () => {
   const { win, THREE } = fakeWindow()
   const rt = installThreeRuntime(win as never)
   const left = rt.create({ appendChild() {} }, { ...cfg(), instancePath: '/left', width: 15, height: 11 })
   const right = rt.create({ appendChild() {} }, { ...cfg(), instancePath: '/right', width: 29, height: 17 })
+  paintSource(left)
+  paintSource(right)
   const dropped: unknown[] = []
   THREE.WebGLRenderTarget.prototype.dispose = function () {
     dropped.push(this)

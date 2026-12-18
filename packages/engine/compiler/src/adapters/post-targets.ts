@@ -13,9 +13,10 @@ export function bindPostTargets<T extends Target>(input: {
   allocate(size: Extent, depth: boolean): T
   needsDepth: boolean
   drawScene(target: T): void
-  drawBloom(scene: T, pair: Pair<T>): void
+  hasBloomSource(): boolean
+  drawBloom(pair: Pair<T>): void
 }) {
-  const { ledger, instance, size, bloomSize, allocate, needsDepth, drawScene, drawBloom } = input
+  const { ledger, instance, size, bloomSize, allocate, needsDepth, drawScene, hasBloomSource, drawBloom } = input
   const mainId = instance + '/scene-color'
   ledger.register(mainId, {
     channels: ['post.target'],
@@ -37,11 +38,10 @@ export function bindPostTargets<T extends Target>(input: {
     })
 
   const composite = reserve(mainId, 'composite', size, 'before-main')
-  const bloomSource = bloomSize ? reserve(mainId, 'bloom-extraction', size, 'before-main') : undefined
+  const bloomId = instance + '/bloom-targets'
   let blurred: ReturnType<typeof reserve> | undefined
-  if (bloomSize && bloomSource) {
-    const id = instance + '/bloom-targets'
-    ledger.register(id, {
+  if (bloomSize) {
+    ledger.register(bloomId, {
       channels: ['post.target'],
       order: 'after-main',
       create(request) {
@@ -55,7 +55,7 @@ export function bindPostTargets<T extends Target>(input: {
         }
         const pair = { a, b }
         return {
-          draw: () => drawBloom(bloomSource.read() as T, pair),
+          draw: () => drawBloom(pair),
           value: () => a,
           dispose() {
             try {
@@ -67,13 +67,18 @@ export function bindPostTargets<T extends Target>(input: {
         }
       }
     })
-    blurred = reserve(id, 'composite-bloom', bloomSize, 'after-main')
   }
   return {
     draw() {
       ledger.draw('before-main')
-      ledger.draw('after-main')
-      return { scene: composite.read() as T, bloom: blurred?.read() as T | undefined }
+      if (bloomSize && hasBloomSource()) {
+        blurred ??= reserve(bloomId, 'composite-bloom', bloomSize, 'after-main')
+        ledger.draw('after-main')
+      } else if (blurred) {
+        blurred = undefined
+        ledger.release(instance + '/composite-bloom')
+      }
+      return { scene: composite.read() as T, bloom: blurred ? (blurred.read() as T) : undefined }
     }
   }
 }

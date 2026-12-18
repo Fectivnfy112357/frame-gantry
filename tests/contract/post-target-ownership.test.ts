@@ -9,6 +9,7 @@ test('失败的半分辨率分配释放已创建成员，原尺寸主目标仍�
   const bloom = { width: 6, height: 5 }
   let count = 0
   let injected = false
+  let emits = true
   const ledger = createChannelLedger()
   const chain = bindPostTargets({
     ledger,
@@ -34,13 +35,14 @@ test('失败的半分辨率分配释放已创建成员，原尺寸主目标仍�
     drawScene(target) {
       events.push('scene:' + target.texture)
     },
-    drawBloom(target, { a, b }) {
-      events.push('bloom:' + [target.texture, a.texture, b.texture].join('/'))
+    hasBloomSource: () => emits,
+    drawBloom({ a, b }) {
+      events.push('bloom:' + [a.texture, b.texture].join('/'))
     }
   })
   assert.deepEqual(events, [])
   const mainReport = () => ledger.report().find(({ id }) => id === '/shot/scene-color')!
-  assert.deepEqual(mainReport().readers, ['/shot/composite', '/shot/bloom-extraction'])
+  assert.deepEqual(mainReport().readers, ['/shot/composite'])
   assert.equal(mainReport().creations, 0)
   ledger.beginFrame(0)
   assert.throws(() => chain.draw(), /attachment allocation failed/)
@@ -52,9 +54,16 @@ test('失败的半分辨率分配释放已创建成员，原尺寸主目标仍�
   assert.equal(adopted.bloom?.texture, '4')
   assert.equal(mainReport().creations, 1)
   assert.equal(mainReport().draws, 2)
-  assert.deepEqual(events.slice(-4), ['scene:1', 'allocate:4:6x5:false', 'allocate:5:6x5:false', 'bloom:1/4/5'])
+  assert.deepEqual(events.slice(-4), ['scene:1', 'allocate:4:6x5:false', 'allocate:5:6x5:false', 'bloom:4/5'])
+  emits = false
+  ledger.beginFrame(2)
+  assert.equal(chain.draw().bloom, undefined)
+  assert.deepEqual(events.slice(-3), ['scene:1', 'dispose:5', 'dispose:4'])
+  emits = true
+  ledger.beginFrame(3)
+  assert.equal(chain.draw().bloom?.texture, '6')
   ledger.dispose()
   ledger.dispose()
-  assert.deepEqual(events.slice(-3), ['dispose:1', 'dispose:5', 'dispose:4'])
+  assert.deepEqual(events.slice(-3), ['dispose:1', 'dispose:7', 'dispose:6'])
   assert.equal(mainReport().releases, 1)
 })
