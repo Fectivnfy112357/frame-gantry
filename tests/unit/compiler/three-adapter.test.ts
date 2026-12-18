@@ -49,12 +49,23 @@ function fakeThree() {
     getClearAlpha() {
       return 0
     }
-    renderBufferDirect() {}
+    info = { render: { calls: 0, triangles: 0, lines: 0 } }
+    target: unknown
+    renderBufferDirect(_view: unknown, _scene: unknown, _geo: unknown, _mat: unknown, _obj: unknown, _group: unknown) {
+      this.info.render.calls++
+      this.info.render.triangles++
+    }
+    getRenderTarget() {
+      return this.target
+    }
     setRenderTarget(t: unknown) {
       calls.setRenderTarget.push(t)
+      this.target = t
     }
-    render(scene: unknown) {
+    render(scene: unknown, view: unknown) {
       calls.render++
+      for (const object of (scene as { children?: any[] }).children ?? [])
+        if (object.isMesh === true) this.renderBufferDirect(view, scene, object.geometry, object.material, object, null)
       // 场景渲染与全屏后处理趟分开计数：DET-007 关心的是「每帧场景渲染一次」
       if (
         scene &&

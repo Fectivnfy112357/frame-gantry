@@ -793,7 +793,9 @@ export function installThreeRuntime(win: ThreeHostWindow): {
             try {
               if (multisampleCount) target.samples = multisampleCount
               selectTarget(target, 'main')
-              drawView(finalView.read())
+              const view = finalView.read()
+              if (emission) emission.adoptMain(view, target, () => drawView(view))
+              else drawView(view)
             } finally {
               activePostScene = undefined
             }
@@ -807,7 +809,8 @@ export function installThreeRuntime(win: ThreeHostWindow): {
             selectTarget(a, 'bloom-a')
             drawingEmission = true
             try {
-              emission!.draw(() => drawView(finalView.read()))
+              const view = finalView.read()
+              emission!.draw(view, a, () => drawView(view))
             } finally {
               drawingEmission = false
             }
@@ -1386,6 +1389,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
           ensureLive()
           sdk.renderCounts![cfg.instancePath] = (sdk.renderCounts![cfg.instancePath] ?? 0) + 1
         } finally {
+          emission?.endFrame()
           channels.endFrame()
         }
       },

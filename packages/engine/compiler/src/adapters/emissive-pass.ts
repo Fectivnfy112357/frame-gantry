@@ -2,6 +2,10 @@
 export function emissivePass(THREE: any, scene: any, renderer: any, instance: string) {
   type Variant = { material: any; version: number; dispose: () => void }
   const variants = new Map<any, Variant>()
+  type SourceDraw = { material: any; color: any; intensity: number; map: any }
+  type Adopted = WeakMap<object, Map<unknown, Map<number, SourceDraw>>>
+  let adopted: Adopted = new WeakMap()
+  let count = 0
   const emitting = (m: any) =>
     m?.visible !== false &&
     m?.colorWrite !== false &&
@@ -13,16 +17,51 @@ export function emissivePass(THREE: any, scene: any, renderer: any, instance: st
     throw Object.assign(new Error(instance + ' ' + detail), { code: 'E_EMISSIVE_PASS' })
   }
 
-  function hasSource() {
-    let found = false
-    scene.traverseVisible?.((object: any) => {
-      if (found) return
-      const materials = Array.isArray(object.material) ? object.material : [object.material]
-      found = materials.some(emitting)
-    })
-    return found
+  function adoptMain(view: unknown, output: unknown, renderView: () => void) {
+    const direct = renderer.renderBufferDirect
+    const stats = renderer.info?.render
+    if (typeof direct !== 'function' || !stats) return fail('renderer cannot prove the submitted main-color draws')
+    // A proof only belongs to this exact main framebuffer transaction.
+    adopted = new WeakMap()
+    count = 0
+    const pending: Adopted = new WeakMap()
+    let accepted = 0
+    try {
+      renderer.renderBufferDirect = function (...args: any[]) {
+        const [camera, drawing, , material, object, group] = args
+        if (
+          camera !== view ||
+          drawing !== scene ||
+          !object?.isMesh ||
+          renderer.getRenderTarget() !== output ||
+          !emitting(material)
+        )
+          return direct.apply(this, args)
+        const { calls, triangles, lines } = stats
+        const result = direct.apply(this, args)
+        // Three counts a zero-length draw call; require a submitted primitive.
+        if (stats.calls > calls && (stats.triangles - triangles >= 1 || stats.lines - lines >= 1)) {
+          let groups = pending.get(object)
+          if (!groups) pending.set(object, (groups = new Map()))
+          let faces = groups.get(group)
+          if (!faces) groups.set(group, (faces = new Map()))
+          faces.set(material.side, {
+            material,
+            color: material.emissive.clone(),
+            intensity: material.emissiveIntensity,
+            map: material.emissiveMap
+          })
+          accepted++
+        }
+        return result
+      }
+      renderView()
+      adopted = pending
+      count = accepted
+    } finally {
+      renderer.renderBufferDirect = direct
+    }
   }
-
   function variant(source: any) {
     let entry = variants.get(source)
     if (!entry) {
@@ -98,7 +137,7 @@ export function emissivePass(THREE: any, scene: any, renderer: any, instance: st
     }
   }
 
-  function draw(renderView: () => void) {
+  function draw(view: unknown, output: unknown, renderView: () => void) {
     const direct = renderer.renderBufferDirect
     if (typeof direct !== 'function') fail('renderer does not expose the actual emissive draw boundary')
     const clearColor = renderer.getClearColor(new THREE.Color()).clone()
@@ -113,11 +152,19 @@ export function emissivePass(THREE: any, scene: any, renderer: any, instance: st
       renderer.shadowMap.autoUpdate = false
       renderer.shadowMap.needsUpdate = false
       renderer.renderBufferDirect = function (...args: any[]) {
-        const material = args[3]
-        if (args[1] !== scene || !material) return direct.apply(this, args)
-        if (!emitting(material)) return suppress(material, () => direct.apply(this, args))
+        const [camera, drawing, , material, object, group] = args
+        if (drawing !== scene || camera !== view || renderer.getRenderTarget() !== output || !material)
+          return direct.apply(this, args)
+        const source = adopted.get(object)?.get(group)?.get(material.side)
+        if (!source || source.material !== material) return suppress(material, () => direct.apply(this, args))
         used.add(material)
-        args[3] = variant(material)
+        const priorMap = variants.get(material)?.material.emissiveMap
+        const drawMaterial = variant(material)
+        if (priorMap !== undefined && priorMap !== source.map) drawMaterial.needsUpdate = true
+        drawMaterial.emissive.copy(source.color)
+        drawMaterial.emissiveIntensity = source.intensity
+        drawMaterial.emissiveMap = source.map
+        args[3] = drawMaterial
         return direct.apply(this, args)
       }
       renderView()
@@ -131,7 +178,12 @@ export function emissivePass(THREE: any, scene: any, renderer: any, instance: st
   }
 
   return {
-    hasSource,
+    adoptMain,
+    hasSource: () => count > 0,
+    endFrame() {
+      adopted = new WeakMap()
+      count = 0
+    },
     draw,
     releaseUnused() {
       for (const record of variants.values()) record.dispose()

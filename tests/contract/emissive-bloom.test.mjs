@@ -18,25 +18,34 @@ window.readEmission=(strength)=>{
   const cfg={instancePath:'studio',width:128,height:96,material:{},camera:{position:[0,0,5],lookAt:[0,0,0],fov:45,near:0.1,far:100},shadows:{enabled:false},clearColor:'#000000',post:{enabled:true,bloom:{threshold:.20,strength},vignette:0,grain:0,dof:null}}
   const api=installThreeRuntime({document,console,THREE:T}).create(document.body,cfg)
   const ordinary=new T.Mesh(new T.PlaneGeometry(.55,.85),new T.MeshBasicMaterial({color:new T.Color().setRGB(9,9,9)}))
-  const emissionColor=new T.Color().setRGB(1,0,0)
+  const emissionColor=new T.Color().setRGB(1,.7,.4)
   const source=new T.Mesh(new T.PlaneGeometry(.55,.85),new T.MeshStandardMaterial({color:0,emissive:emissionColor,emissiveIntensity:8}))
-  const block=new T.Mesh(new T.PlaneGeometry(.9,1.3),new T.MeshBasicMaterial({color:0}))
+  const blockerGeometry=new T.PlaneGeometry(.9,1.3)
+  const block=new T.Mesh(blockerGeometry,new T.MeshBasicMaterial({color:0}))
+  const veil=new T.Mesh(blockerGeometry,new T.MeshBasicMaterial({color:0,transparent:true,opacity:.5,depthWrite:false}))
   ordinary.position.x=1.15
   source.position.x=-1.15
   block.position.set(-1.05,0,.45)
-  api.scene.add(source,ordinary,block)
+  veil.position.copy(block.position)
+  api.scene.add(source,ordinary,block,veil)
   const r=api.renderer,g=r.getContext()
   const bytes=new Uint8Array(128*96*4)
   const impressions=[]
   let actual=[]
   const draw=r.render.bind(r)
   r.render=(s,c)=>{actual.push(r.getRenderTarget()?.width||0); draw(s,c)}
-  function sample(frame, intensity, mode) {
-    source.material.emissiveIntensity=intensity
-    block.visible=mode!=='none'
-    block.material.transparent=mode==='veil'
-    block.material.opacity=mode==='veil'?.5:1
-    block.material.depthWrite=mode!=='veil'
+  const emissionMaterial=source.material
+  const nonSource=new T.MeshBasicMaterial({color:0})
+  function sample(frame, intensity, mode, selection='regular') {
+    emissionMaterial.emissiveIntensity=intensity
+    block.visible=mode==='opaque'
+    veil.visible=mode==='veil'
+    source.layers.set(selection==='off-layer' ? 2 : 0)
+    source.geometry.setDrawRange(0,selection==='empty' ? 0 : Infinity)
+    source.geometry.clearGroups()
+    const grouped=selection==='unused-material' || selection==='used-material'
+    source.material=grouped ? [nonSource,emissionMaterial] : emissionMaterial
+    if(grouped) source.geometry.addGroup(0,6,selection==='used-material' ? 1 : 0)
     actual=[]
     api.render(frame,frame,24)
     g.readPixels(0,0,128,96,g.RGBA,g.UNSIGNED_BYTE,bytes)
@@ -53,7 +62,9 @@ window.readEmission=(strength)=>{
       actual:[...actual]
     })
   }
-  sample(3,8,'none'); sample(1,0,'none'); sample(4,8,'opaque'); sample(5,8,'veil'); sample(3,8,'none')
+  sample(3,4,'none'); sample(1,0,'none'); sample(4,4,'opaque'); sample(5,4,'veil'); sample(3,4,'none')
+  sample(6,4,'none','unused-material'); sample(7,4,'none','off-layer')
+  sample(8,4,'none','empty'); sample(9,4,'none','used-material')
   api.dispose()
   return impressions
 }
@@ -76,7 +87,9 @@ window.readEmission=(strength)=>{
     })
     await page.addScriptTag({ content: outputFiles[0].text })
     const off = await page.evaluate(() => window.readEmission(0))
-    const [open, dark, hidden, translucent, seek] = await page.evaluate(() => window.readEmission(1))
+    const [open, dark, hidden, translucent, seek, unused, excluded, empty, group] = await page.evaluate(() =>
+      window.readEmission(1)
+    )
     assert.deepEqual(errors, [])
     assert.ok(off[0].source > 0 && off[0].bright > 0)
     assert.ok(open.sourceHalo > off[0].sourceHalo, JSON.stringify({ off, open, dark, hidden, translucent }))
@@ -85,10 +98,16 @@ window.readEmission=(strength)=>{
     assert.equal(open.brightHalo, off[0].brightHalo)
     assert.deepEqual(dark, off[1])
     assert.equal(hidden.sourceHalo, off[2].sourceHalo)
-    assert.ok(translucent.sourceHalo > off[3].sourceHalo)
+    assert.ok(
+      off[3].source > off[2].source && off[3].source < off[0].source,
+      'the actual main image test fixture must pass part of the emission through the veil'
+    )
+    assert.ok(translucent.sourceHalo > off[3].sourceHalo, JSON.stringify({ off, open, translucent }))
     assert.ok(translucent.sourceHalo < open.sourceHalo)
     assert.deepEqual(open.actual, [128, 64, 64, 64, 0])
     assert.deepEqual(dark.actual, [128, 0])
+    for (const [index, sample] of [unused, excluded, empty].entries()) assert.deepEqual(sample, off[index + 5])
+    assert.deepEqual(group, open, 'the actually painted emissive material group still lights the scene')
   } finally {
     await browser.close()
   }
