@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { compileAssembly, loadTheme } from '@framegantry/sdk'
 import puppeteer from 'puppeteer-core'
@@ -29,7 +29,9 @@ try {
         {
           assemblyVersion: 'qpa/1.1.0',
           composition: { id, width, height, fps, durationFrames: fps * 2, seed: 19 },
-          theme: { base: themeId },
+          // Grain belongs to presentation and is keyed by the output frame.
+          // Disable it here to isolate water/sky evolution in the pixel comparison.
+          theme: { base: themeId, overrides: { 'post.grain.amount': '0' } },
           components: [
             {
               path: 'subject',
@@ -71,7 +73,7 @@ try {
             }
           })
         }, kind)
-        await page.goto(pathToFileURL(artifact.entry).href)
+        await page.goto(pathToFileURL(join(dirname(artifact.entry), 'capture-pages', 'index.exposure.html')).href)
         await page.evaluate(() => window.__ready)
         async function sample(seconds) {
           const receipt = await page.evaluate(
@@ -83,7 +85,10 @@ try {
             seconds
           )
           assert.ok(receipt)
-          assert.ok(Math.abs(receipt.frame - fps * seconds) < 1e-8)
+          assert.ok(
+            Math.abs(receipt.frame - fps * seconds) < 1e-8,
+            JSON.stringify({ kind, fps, seconds, frame: receipt.frame })
+          )
           const png = await page.screenshot()
           return { positions: receipt.positions, hash: createHash('sha256').update(png).digest('hex'), png }
         }
@@ -91,7 +96,7 @@ try {
         const target = await sample(0.375)
         assert.notEqual(target.hash, before.hash)
         assert.notDeepEqual(target.positions, before.positions)
-        await sample(0.8)
+        await sample(0.75)
         const repeat = await sample(0.375)
         assert.equal(repeat.hash, target.hash)
         assert.deepEqual(repeat.positions, target.positions)

@@ -35,10 +35,11 @@ const facts = []
 try {
   for (const variant of ['steelframe', 'truss']) {
     const out = join(root, 'out', 'space-study-' + variant)
+    const compositionId = 'space-' + variant
     const { artifact } = await compileAssembly(
       {
         assemblyVersion: 'qpa/1.1.0',
-        composition: { id: 'space-' + variant, ...composition },
+        composition: { id: compositionId, ...composition },
         theme: { base: themeId },
         components: [
           {
@@ -59,11 +60,11 @@ try {
       const rows = []
       for (const [run, frame] of [0, 24, 47, 0].entries()) {
         const evidence = await page.evaluate(
-          ({ frame, leaf }) => {
-            window.__timelines[leaf].time(frame / 24)
+          ({ frame, compositionId }) => {
+            window.__timelines[compositionId].time(frame / 24)
             return window.__spaceStudy
           },
-          { frame, leaf }
+          { frame, compositionId }
         )
         const png = Buffer.from(await page.screenshot())
         writeFileSync(join(out, 'frame-' + frame + '-' + run + '.png'), png)
