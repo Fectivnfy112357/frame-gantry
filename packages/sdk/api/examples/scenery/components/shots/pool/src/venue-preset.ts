@@ -1,8 +1,18 @@
-import type { Vec3 } from './model-doc.ts'
-import type { createStaging } from './staging.ts'
-import type { createSurface } from './materials/surface.ts'
-
-type Kit = Pick<ReturnType<typeof createStaging>, 'structure'> & { surface: ReturnType<typeof createSurface> }
+type Vec3 = [number, number, number]
+interface Kit {
+  structure(): any
+  surface(spec: { kind: 'metal' | 'wood' | 'stone'; color: string; seed: number; wear: number; scale: number }): any
+  geom: {
+    structureGrid(spec: {
+      id: string
+      start: number
+      depth: number
+      bays: number
+      supports: number[]
+      profile: [number, number][]
+    }): { frames: { z: number; chords: { from: Vec3; to: Vec3 }[]; anchors: { localPosition: Vec3 }[] }[] }
+  }
+}
 
 export interface HallSpec {
   /** 柱心之间的跨度。两侧另有独立的侧廊进深。 */
@@ -19,7 +29,7 @@ export interface HallSpec {
 }
 
 /** 主厅沿 +Z 开敞。建筑只拥有自身的结构与装饰，不占用场景的光源、相机或地面。 */
-export function createArchitecture(T: any, kit: Kit) {
+export function createVenuePreset(T: any, kit: Kit) {
   function hall({
     span = 12,
     depth = 30,
@@ -166,6 +176,14 @@ export function createArchitecture(T: any, kit: Kit) {
       [half + aisle * 0.55, eave + rise * 0.46],
       [edge, eave]
     ]
+    const structure = kit.geom.structureGrid({
+      id: 'main-structure',
+      start: back,
+      depth,
+      bays,
+      supports: [-half, half],
+      profile
+    })
     const paneCount = Math.ceil(pitch / 0.366)
     for (let i = 1; i < profile.length; i++) {
       const [a, h] = profile[i - 1]!,
@@ -182,8 +200,10 @@ export function createArchitecture(T: any, kit: Kit) {
       }
       const links = Math.ceil((b - a) / 0.77)
       for (let j = 0; j <= bays; j++) {
-        const z = back + j * pitch
-        beam(point(0, z), point(1, z), [0.12, 0.12], enamel)
+        const frame = structure.frames[j]!
+        const z = frame.z
+        const chord = frame.chords[i - 1]!
+        beam(chord.from, chord.to, [0.12, 0.12], enamel)
         beam(point(0, z, -0.38), point(1, z, -0.38), [0.077, 0.076], iron)
         for (let l = 0; l < links; l++) {
           const t = l / links
@@ -224,8 +244,8 @@ export function createArchitecture(T: any, kit: Kit) {
       full(side * edge, eave - 0.46, 0.135, 0.14, iron)
     }
     for (let j = 0; j <= bays; j++) {
-      const z = back + j * pitch
-      for (const x of [-half, half]) column(x, z, j)
+      const { z, anchors } = structure.frames[j]!
+      for (const anchor of anchors) column(anchor.localPosition[0], z, j)
       beam([-half, tie, z], [half, tie, z], [0.037, 0.037], iron)
       beam([0, tie, z], [0, eave + rise, z], [0.035, 0.035], iron)
       for (const s of [-1, 1])

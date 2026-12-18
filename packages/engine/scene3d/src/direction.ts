@@ -1,7 +1,6 @@
 import { mountSpray } from './environment/spray-mesh.ts'
 import { createDomainClock, localSecondsOf, type DomainClock } from '@framegantry/det'
 import { createSetPieces, type SetPiecesSpec } from './set-pieces.ts'
-import { platform, type Platform } from './platform.ts'
 import { projectScreenPoint } from './camera/projection.ts'
 import { bindSceneObjectLifetime, createSceneBindings } from './bindings.ts'
 import { waterEventLedger } from './motion.ts'
@@ -10,7 +9,6 @@ import { bindPlanarGrasp, type PlanarGrasp } from './character/planar-grasp.ts'
 import type { DomainContact, ResultRef } from '@framegantry/schema'
 
 import type { LightSpec, CameraSpec, SkySpec, WaterSpec } from './scene-doc.ts'
-import type { HallSpec } from './architecture.ts'
 import type { createPerformers, PerformanceSeedScope } from './character/index.ts'
 import type { createDiveConstraintSources } from './character/dive-constraint-sources.ts'
 
@@ -22,8 +20,6 @@ interface Shot {
   lights?: LightSpec[]
   samples?: number
   fill?: boolean
-  hall?: HallSpec
-  platforms?: Platform[]
   water?: WaterSpec
   cast?: Pick<Cast, 'spectators' | 'swimmers' | 'dives' | 'stances'>
   drops?: SupportedDrop[]
@@ -44,6 +40,22 @@ interface Shot {
   }
   spray?: { count: number; radius: number }
 }
+const SHOT_FIELDS = {
+  camera: true,
+  sky: true,
+  pieces: true,
+  lights: true,
+  samples: true,
+  fill: true,
+  water: true,
+  cast: true,
+  drops: true,
+  planarGrasps: true,
+  contactSound: true,
+  contactFloor: true,
+  spray: true
+} satisfies Record<keyof Shot, true>
+
 export function createDirection(
   T: any,
   k: any,
@@ -54,12 +66,15 @@ export function createDirection(
   captureDiveConstraints?: ReturnType<typeof createDiveConstraintSources>['capture']
 ) {
   function direct(o: any, s: Shot) {
+    if (!s || typeof s !== 'object' || Array.isArray(s)) throw Error('E_SHOT_INPUT: expected scene intent')
+    for (const field of Object.keys(s))
+      if (!Object.hasOwn(SHOT_FIELDS, field)) throw Error('E_SHOT_INPUT: unknown /' + field)
     const { fps, frames: durationFrames, scene, camera } = o
     const floor = s.contactFloor
     if (s.water && floor) throw Error('E_PROP_CONTACT: choose exactly one finite water or wettable landing surface')
     const diveConstraints = s.cast?.dives?.length ? captureDiveConstraints?.(scene) : undefined
     const initialClock = createDomainClock(o.clock)
-    const seed = s.cast || s.hall || s.platforms?.length ? o.instanceSeed : 0
+    const seed = s.cast ? o.instanceSeed : 0
     const color = (name: string) => {
       const token = 'color.' + name
       const hex = resolve?.(token)
@@ -126,28 +141,6 @@ export function createDirection(
         )
     }
     if (s.fill) o.light('fill')
-    if (s.hall) scene.add(k.hall({ ...s.hall, seed }))
-    if (s.platforms?.length) {
-      const frame = k.structure(),
-        wood = finish('wood', 'warning', 0.26),
-        metal = finish('metal', 'text')
-      metal.metalness = 0.22
-      metal.emissive.copy(metal.color).multiplyScalar(0.17)
-      wood.roughness = 0.38
-      wood.clearcoat = 0.42
-      wood.clearcoatRoughness = 0.28
-      wood.color.multiplyScalar(0.89)
-      const boards = [
-        wood,
-        ...[0.56, 1.5, 0.82, 1.15].map((a) => {
-          const m = wood.clone()
-          m.color.multiplyScalar(a)
-          return m
-        })
-      ]
-      for (const deck of s.platforms) platform(frame, deck, boards, metal)
-      scene.add(frame.build())
-    }
     // Reflection owns a view buffer, never a physical contact namespace.
     const surface = floor?.id ?? 'surface'
     const skins = s.cast

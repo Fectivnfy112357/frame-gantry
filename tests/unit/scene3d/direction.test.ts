@@ -56,7 +56,7 @@ test('独立镜头按实例首尾和子帧求相机与水面，太阳和高光�
   assert.throws(() => scene.direct(host(), { camera, sky, cast: { swimmers: [{}] } }), /E_PERFORMER_WATER/)
   assert.throws(
     () => scene.direct(host(), { camera, sky, platforms: [{ center: [0, 0, 0], size: [2, 3], base: 1 }] }),
-    /E_PLATFORM/
+    /E_SHOT_INPUT: unknown \/platforms/
   )
 })
 test('物理接触面互斥，同高或异高都在任何资源挂载前拒绝', () => {
@@ -92,17 +92,10 @@ test('物理接触面互斥，同高或异高都在任何资源挂载前拒绝',
   }
 })
 
-test('泳馆只提交可序列化的镜头配置，统一采样指尖事件、反射和人员接触', async () => {
+test('泳馆由组件自建场馆并提交可序列化的镜头配置，统一采样指尖事件、反射和人员接触', async () => {
   const component = (await import(new URL('components/shots/pool/src/index.ts', root).href)).default
   const el: any = {}
   let input: any
-  component.mount(el, {
-    scene3d: {
-      direct: (_: unknown, s: unknown) => {
-        input = structuredClone(s)
-      }
-    }
-  })
   const groups: any[] = [],
     passes: any[] = []
   const finalView = new T.PerspectiveCamera()
@@ -142,7 +135,17 @@ test('泳馆只提交可序列化的镜头配置，统一采样指尖事件、�
     entityGroup: (s: unknown) => groups.push(s),
     multisample: (n: number) => assert.equal(n, 4)
   }
-  el.take = scene.direct(o, input)
+  component.mount(el, {
+    ...o,
+    three: T,
+    scene3d: {
+      ...scene,
+      direct: (context: unknown, intent: unknown) => {
+        input = structuredClone(intent)
+        return scene.direct(context, input)
+      }
+    }
+  })
   assert.throws(() => el.take.setFrame(clockAt(0, 72)), /E_DOMAIN_NOT_READY/)
   assert.equal(groups.length, 0)
   await domain.prepare()

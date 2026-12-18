@@ -2,7 +2,6 @@ import { environmentOperations } from './environment/index.ts'
 import { buildCoverageSurface } from './materials/coverage-surface.ts'
 import { createSurface } from './materials/surface.ts'
 import { createPlanarSurface } from './materials/planar-surface.ts'
-import { createArchitecture } from './architecture.ts'
 import { bindCharacter, createPerformers, type PerformanceSeedScope } from './character/index.ts'
 import { createDirection } from './direction.ts'
 import { createDiveConstraintSources } from './character/dive-constraint-sources.ts'
@@ -189,7 +188,6 @@ export function install(
     }
     const stage = {
       ...kit,
-      ...createArchitecture(THREE, kit),
       ...createPerformers(THREE, kit, performanceSeed),
       localVehicle: bindLiveVehicle(THREE)
     }

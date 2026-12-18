@@ -1,5 +1,101 @@
+import { createVenuePreset } from './venue-preset.ts'
+
 export default {
   mount(el, ctx) {
+    const { hall } = createVenuePreset(ctx.three, ctx.scene3d)
+    ctx.scene.add(
+      hall({
+        span: 24,
+        depth: 60,
+        back: -30,
+        bays: 13,
+        aisle: 6,
+        eave: 10,
+        rise: 4,
+        gallery: 4.7,
+        seed: ctx.instanceSeed
+      })
+    )
+    const deck = ctx.scene3d.structure()
+    const wood = ctx.scene3d.surface({ kind: 'wood', color: 'color.warning', seed: ctx.instanceSeed, wear: 0.26 })
+    const metal = ctx.scene3d.surface({ kind: 'metal', color: 'color.text', seed: ctx.instanceSeed })
+    metal.metalness = 0.22
+    metal.emissive.copy(metal.color).multiplyScalar(0.17)
+    wood.roughness = 0.38
+    wood.clearcoat = 0.42
+    wood.clearcoatRoughness = 0.28
+    wood.color.multiplyScalar(0.89)
+    const boards = [
+      wood,
+      ...[0.56, 1.5, 0.82, 1.15].map((a) => {
+        const m = wood.clone()
+        m.color.multiplyScalar(a)
+        return m
+      })
+    ]
+    for (const platform of [
+      {
+        objectId: 'main-walk',
+        center: [1, 1.21, 5],
+        size: [22, 2.85],
+        axis: 'x',
+        base: -0.35,
+        rails: [
+          { id: 'edge-1', height: 1, edge: 'negative', from: -10, to: -4 },
+          { id: 'edge-2', height: 1, edge: 'negative', from: -2, to: 10 }
+        ],
+        stairs: [
+          [[-3, 1.21, 7], [-5, -0.3, 7], 1, 9],
+          [[-1, 1.21, 7], [1, -0.3, 7], 1, 9]
+        ]
+      },
+      { objectId: 'stairs-landing', center: [-2, 1.21, 6.97], size: [2, 1.09], axis: 'x', base: -0.2 },
+      {
+        objectId: 'left-entry',
+        center: [-10.9, 1.21, 5],
+        size: [1.8, 2.85],
+        axis: 'z',
+        base: -0.35,
+        stairs: [[[-10.9, 1.21, 3.58], [-10.9, 0.3, 1.93], 1.8, 5]]
+      },
+      {
+        objectId: 'near-walk',
+        center: [1, 0.3, -4.5],
+        size: [22, 1.75],
+        axis: 'x',
+        base: -0.35,
+        rails: [{ id: 'edge-1', height: 1, edge: 'negative', from: -9, to: 10 }]
+      },
+      {
+        objectId: 'middle-walk',
+        center: [1, 0.3, -13],
+        size: [22, 1.75],
+        axis: 'x',
+        base: -0.35,
+        rails: [{ id: 'edge-1', height: 1, edge: 'negative', from: -9, to: 10 }]
+      },
+      {
+        objectId: 'far-walk',
+        center: [1, 0.3, -21.5],
+        size: [22, 1.75],
+        axis: 'x',
+        base: -0.35,
+        rails: [{ id: 'edge-1', height: 1, edge: 'negative', from: -9, to: 10 }]
+      },
+      { objectId: 'left-walk', center: [-10.9, 0.3, -11.5], size: [1.8, 30], axis: 'z', base: -0.35 },
+      {
+        objectId: 'upper-deck',
+        center: [-8, 4.8, -1],
+        size: [2, 1.45],
+        axis: 'x',
+        chute: { start: [-8, 4.8, -0.275], end: [-4.5, 0.06, 2.15], width: 0.88 },
+        base: -0.3,
+        rails: [{ id: 'edge-1', height: 1, edge: 'negative', from: -1, to: 1 }],
+        stairs: [[[-10.5, 0.3, -1], [-9, 4.8, -1], 1, 16]]
+      }
+    ])
+      ctx.scene3d.geom.platform(deck, platform, boards, metal)
+    ctx.scene.add(deck.build())
     el.take = ctx.scene3d.direct(ctx, {
       samples: 4,
       camera: {
@@ -27,7 +123,6 @@ export default {
         { id: 'stairs', type: 'point', position: [-9, 6.5, 5], distance: 12 },
         { id: 'landing', type: 'point', position: [-0.6, 4.3, 10], distance: 8 }
       ],
-      hall: { span: 24, depth: 60, back: -30, bays: 13, aisle: 6, eave: 10, rise: 4, gallery: 4.7 },
       water: {
         level: 0,
         size: [36, 62],
@@ -48,40 +143,6 @@ export default {
           }
         ]
       },
-      platforms: [
-        {
-          center: [1, 1.21, 5],
-          size: [22, 2.85],
-          base: -0.35,
-          rails: [
-            [-10, -4],
-            [-2, 10]
-          ],
-          stairs: [
-            [[-3, 1.21, 7], [-5, -0.3, 7], 1, 9],
-            [[-1, 1.21, 7], [1, -0.3, 7], 1, 9]
-          ]
-        },
-        { center: [-2, 1.21, 6.97], size: [2, 1.09], base: -0.2 },
-        {
-          center: [-10.9, 1.21, 5],
-          size: [1.8, 2.85],
-          base: -0.35,
-          stairs: [[[-10.9, 1.21, 3.58], [-10.9, 0.3, 1.93], 1.8, 5]]
-        },
-        { center: [1, 0.3, -4.5], size: [22, 1.75], base: -0.35, rails: [[-9, 10]] },
-        { center: [1, 0.3, -13], size: [22, 1.75], base: -0.35, rails: [[-9, 10]] },
-        { center: [1, 0.3, -21.5], size: [22, 1.75], base: -0.35, rails: [[-9, 10]] },
-        { center: [-10.9, 0.3, -11.5], size: [1.8, 30], base: -0.35 },
-        {
-          center: [-8, 4.8, -1],
-          size: [2, 1.45],
-          chute: { end: [-4.5, 0.06, 2.15], width: 0.88 },
-          base: -0.3,
-          rails: [[-1, 1]],
-          stairs: [[[-10.5, 0.3, -1], [-9, 4.8, -1], 1, 16]]
-        }
-      ],
       cast: {
         spectators: [
           { from: [-9.68, 1.21, 5.6], to: [-6, 1.21, 5.6], count: 6, spread: 0.45, facing: 1, walk: 0.3 },

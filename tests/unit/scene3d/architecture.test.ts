@@ -1,13 +1,18 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
-import { createArchitecture } from '../../../packages/engine/scene3d/src/architecture.ts'
+import { createVenuePreset } from '../../../packages/sdk/api/examples/scenery/components/shots/pool/src/venue-preset.ts'
+import { structureGrid } from '../../../packages/engine/scene3d/src/architecture/structure.ts'
 import { createSurface } from '../../../packages/engine/scene3d/src/materials/surface.ts'
 import { staticGroup } from '../../../packages/engine/scene3d/src/geometry/batching.ts'
 import { createStaging } from '../../../packages/engine/scene3d/src/staging.ts'
 
 const kit = { surface: createSurface(T, () => 'rgb(187,167,161)') }
-const { hall } = createArchitecture(T, { ...kit, ...createStaging(T, (meshes) => staticGroup(T, meshes)) })
+const { hall } = createVenuePreset(T, {
+  ...kit,
+  ...createStaging(T, (meshes) => staticGroup(T, meshes)),
+  geom: { structureGrid }
+})
 const wide = { span: 24, depth: 60, back: -30, bays: 13, aisle: 6, eave: 10, rise: 4, gallery: 4.7 }
 function batches(root: any) {
   const meshes: any[] = []
