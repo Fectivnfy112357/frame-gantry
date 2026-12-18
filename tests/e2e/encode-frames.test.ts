@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, rmSync, existsSync, readdirSync, readFileSync, 
 import { join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PNG } from 'pngjs'
-import { concatSegments, encodeFrames } from '@framegantry/postprocess'
+import { concatSegments, encodeFrames, ToolError } from '@framegantry/postprocess'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
 
@@ -399,7 +399,10 @@ test('同样数量、尺寸和命名的 PNG 在解码阶段损坏时保留原成
     // the compressed bytes of the second picture, not the frame inventory.
     damaged[data] = damaged[data + 1] = 0
     writeFileSync(secondFrame, damaged)
-    await assert.rejects(() => encodeFrames({ ...options, segments, durationFrames: 3 }), /inflate|decoding|IDAT/i)
+    await assert.rejects(
+      () => encodeFrames({ ...options, segments, durationFrames: 3 }),
+      (error) => error instanceof ToolError && /inflate|decoding|IDAT/i.test(error.stderr)
+    )
     assert.deepEqual(readFileSync(outFile), previous, 'actual PNG decode failure must not replace the last valid film')
     writeFileSync(secondFrame, valid)
     assert.ok(!readdirSync(dir).some((name) => name.startsWith('.encode-')))
