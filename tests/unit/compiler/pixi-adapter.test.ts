@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { installPixiRuntime, pixiConfigFor } from '@framegantry/compiler'
+import { installPixiRuntime } from '../../../packages/engine/compiler/src/adapters/pixi-page.ts'
+import { pixiConfigFor } from '../../../packages/engine/compiler/src/adapters/pixi.ts'
 import { createImage, imageBytes, isRasterImage } from '@framegantry/raster'
 
 /**
@@ -59,6 +60,10 @@ function fakeRuntime() {
     y = 0
     addChild(...c: unknown[]) {
       this.children.push(...c)
+    }
+    removeChild(child: unknown) {
+      const index = this.children.indexOf(child)
+      if (index >= 0) this.children.splice(index, 1)
     }
   }
   class Graphics {
@@ -248,7 +253,8 @@ test('UT-PIXI-06 render(frameIndex) 每帧一次 renderer.render，CRT time 直�
 // 尺寸与缓冲长度不符必须显式失败（静默裁切会把「图错了」变成「图糊了」）。
 test('UT pixi.texture：引擎建面并挂精灵，commit 上传整帧，形状不符抛错', () => {
   const rt = fakeRuntime()
-  const puts: Array<{ w: number; h: number; len: number }> = []
+  const puts: Array<{ w: number; h: number; len: number; leading: number[] }> = []
+  const released: string[] = []
   const { win, canvases } = fakeWindow(rt)
   ;(win as Record<string, unknown>).ImageData = class {
     data: unknown
@@ -265,8 +271,8 @@ test('UT pixi.texture：引擎建面并挂精灵，commit 上传整帧，形状�
   win.document.createElement = (...a: unknown[]) => {
     const cv = originalCreate(...(a as [])) as any
     cv.getContext = () => ({
-      putImageData(img: { width: number; height: number; data: { length: number } }) {
-        puts.push({ w: img.width, h: img.height, len: img.data.length })
+      putImageData(img: { width: number; height: number; data: Uint8ClampedArray }) {
+        puts.push({ w: img.width, h: img.height, len: img.data.length, leading: [...img.data.slice(0, 4)] })
       }
     })
     return cv
@@ -275,6 +281,10 @@ test('UT pixi.texture：引擎建面并挂精灵，commit 上传整帧，形状�
     static from(src: unknown) {
       return {
         source: src,
+        destroy(all: boolean) {
+          assert.equal(all, true)
+          released.push('texture')
+        },
         baseTexture: {
           scaleMode: -1,
           updates: 0,
@@ -303,6 +313,9 @@ test('UT pixi.texture：引擎建面并挂精灵，commit 上传整帧，形状�
       this.width = 0
       this.height = 0
     }
+    destroy() {
+      released.push('sprite')
+    }
   }
   ;(rt.PIXI as Record<string, unknown>).Texture = Texture
   ;(rt.PIXI as Record<string, unknown>).Sprite = FakeSprite
@@ -318,15 +331,15 @@ test('UT pixi.texture：引擎建面并挂精灵，commit 上传整帧，形状�
   // 句柄上只有这四个键——没有 canvas、没有 2D/WebGL 上下文、没有采样模式开关。
   // 形状/长度检查只是失败快，**不是**权限证据。
   assert.deepEqual(Object.keys(tex).sort(), ['commit', 'dispose', 'height', 'width'])
-  const sprite = ((api.stage as { children: unknown[] }).children.pop() ?? null) as any
+  const sprite = api.stage.children[0]
   assert.ok(sprite, '纹理源必须把精灵挂到舞台')
   assert.deepEqual([sprite.position.x, sprite.position.y], [12, 6], '精灵落在面板原点')
   assert.equal(sprite.texture.baseTexture.scaleMode, 1, '最近邻采样：像素算子不能被插值糊掉')
 
-  const img = createImage(8, 4, [10, 20, 30, 255])
+  const img = createImage(8, 4, [10, 20, 30, 128])
   tex.commit(img as never)
   assert.equal(puts.length, 1)
-  assert.deepEqual(puts[0], { w: 8, h: 4, len: 128 })
+  assert.deepEqual(puts[0], { w: 8, h: 4, len: 128, leading: [10, 20, 30, 128] })
   assert.equal(sprite.texture.baseTexture.updates, 1, 'commit 后必须让纹理重新上传')
 
   // 结构相同但不是引擎签发的对象：直接拒（长度对也不行）——这是权限边界，不是形状检查
@@ -342,11 +355,52 @@ test('UT pixi.texture：引擎建面并挂精灵，commit 上传整帧，形状�
   assert.equal(imageBytes(img)[0], 10, '快照写入不能回写引擎缓冲')
   assert.throws(() => api.texture({ width: 0, height: 4 }), /E_PIXI_TEXTURE_SIZE/)
 
+  const second = installPixiRuntime(win as never).create({ appendChild() {} } as never, cfg())
+  const active = second.texture({ width: 8, height: 4 })
+  assert.throws(() => {
+    const invalid = installPixiRuntime({ ...win, __renderSdkRaster: undefined } as never).create(
+      { appendChild() {} } as never,
+      cfg()
+    )
+    const count = canvases.length
+    try {
+      invalid.texture({ width: 8, height: 4 })
+    } finally {
+      assert.equal(canvases.length, count, 'must reject missing producer before allocating a source surface')
+      assert.equal(invalid.stage.children.length, 0)
+    }
+  }, /E_PIXI_TEXTURE_NO_RASTER/)
+  tex.dispose()
+  tex.dispose()
+  assert.deepEqual(released, ['sprite', 'texture'])
+  assert.equal(api.stage.children.length, 0)
+  assert.equal(sprite.texture.source.width, 0)
+  assert.throws(() => tex.commit(img as never), /E_PIXI_TEXTURE_DISPOSED/)
+  const stage = api.stage
+  const add = stage.addChild.bind(stage)
+  stage.addChild = (sprite: unknown) => {
+    add(sprite)
+    throw new Error('publish failure')
+  }
+  assert.throws(() => api.texture({ width: 8, height: 4 }), /publish failure/)
+  assert.equal(stage.children.length, 0)
+  assert.deepEqual(released, ['sprite', 'texture', 'sprite', 'texture'])
+  stage.addChild = add
+  const hosted = api.texture({ width: 8, height: 4 })
+  api.dispose()
+  hosted.dispose()
+  assert.deepEqual(released, ['sprite', 'texture', 'sprite', 'texture', 'sprite', 'texture'])
+  assert.equal(stage.children.length, 0)
+  assert.throws(() => hosted.commit(img as never), /E_GRAPHICS_CONTEXT_LOST/)
+  active.commit(img as never)
+  assert.equal(second.stage.children.length, 1)
+
   // 没有 ImageData 的宿主必须显式失败，不能悄悄不更新纹理（这里给的是合法引擎图）
   delete (win as Record<string, unknown>).ImageData
   assert.throws(
-    () => api.texture({ width: 2, height: 2 }).commit(createImage(2, 2) as never),
+    () => second.texture({ width: 2, height: 2 }).commit(createImage(2, 2) as never),
     /E_PIXI_TEXTURE_IMAGEDATA/
   )
+  second.dispose()
   assert.ok(canvases.length >= 2, '纹理源自建面必须由适配器持有，而不是组件')
 })

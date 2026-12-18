@@ -62,7 +62,10 @@ function newSurface(width: number, height: number): CanvasRenderingContext2D {
   canvas.width = width
   canvas.height = height
   const ctx = canvas.getContext('2d')
-  if (!ctx) throw new Error('E_VECTOR_SURFACE_CONTEXT: 2D raster unavailable')
+  if (!ctx) {
+    canvas.width = canvas.height = 0
+    throw new Error('E_VECTOR_SURFACE_CONTEXT: 2D raster unavailable')
+  }
   return ctx
 }
 
@@ -91,22 +94,23 @@ async function prepareTextureSurface(input: LayerInput) {
   const output = outputOf('vector color', input)
   const clip = planVector(input, output)
   const ctx = newSurface(width, height)
-  const mask = input.mask ? newSurface(width, height) : undefined
-  const effects = mask ? createCanvasMaskScope(output.owner) : undefined
-  if (effects && mask) {
-    effects.register(ctx.canvas, output)
-    effects.register(mask.canvas, outputOf('vector mask', input))
-  }
+  let mask: CanvasRenderingContext2D | undefined
+  const effects = input.mask ? createCanvasMaskScope(output.owner) : undefined
   const dispose = () => {
-    if (!effects || !mask) return
-    effects.release(ctx.canvas)
-    effects.release(mask.canvas)
-    // The color canvas belongs to the uploaded renderer resource. The
-    // auxiliary coverage canvas does not and can relinquish its backing immediately.
-    mask.canvas.width = 0
-    mask.canvas.height = 0
+    if (effects && mask) {
+      effects.release(ctx.canvas)
+      effects.release(mask.canvas)
+      mask.canvas.width = mask.canvas.height = 0
+    }
+    // Renderer handles are disposed before their backing store is released.
+    ctx.canvas.width = ctx.canvas.height = 0
   }
   try {
+    if (effects) {
+      mask = newSurface(width, height)
+      effects.register(ctx.canvas, output)
+      effects.register(mask.canvas, outputOf('vector mask', input))
+    }
     await rasterize(ctx, width, height, input.atoms, clip)
     if (mask && effects && input.mask) {
       await rasterize(mask, width, height, input.mask)
@@ -157,12 +161,14 @@ async function prepareTextureSurface(input: LayerInput) {
 /** 局部透明图层经原子 SVG 光栅化后由 Pixi 合成。 */
 export async function pixiVectorLayer(
   pixi: { Texture: { from: (canvas: HTMLCanvasElement) => any }; Sprite: new (texture: any) => any },
-  input: LayerInput
+  input: LayerInput,
+  assertMounted?: () => void
 ) {
   const source = await prepareTextureSurface(input)
   let texture: any
   let object: any
   try {
+    assertMounted?.()
     texture = pixi.Texture.from(source.canvas)
     object = new pixi.Sprite(texture)
   } catch (error) {

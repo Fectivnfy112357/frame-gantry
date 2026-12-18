@@ -56,7 +56,7 @@ export interface PixiHostWindow {
   /** 页面侧栅格 API（window.__renderSdkRaster.api）：受控纹理源靠它认「引擎签发的图」并取字节拷贝 */
   __renderSdkRaster?: { api?: { isImage(x: unknown): boolean; bytes(img: never): Uint8ClampedArray } }
   /** 页面全局的 ImageData：只有受控纹理源用它上传像素，组件不碰 */
-  ImageData?: new (data: Uint8ClampedArray, width: number, height: number) => unknown
+  ImageData?: new (data: Uint8ClampedArray, width: number, height: number) => ImageData
 }
 
 /** 组件可写的像素面：与 @framegantry/raster 的 RasterImage 同形（rgba，长度 = w*h*4）。 */
@@ -211,6 +211,17 @@ export function installPixiRuntime(win: PixiHostWindow): {
     app.ticker.stop()
     reportGraphics(app.renderer.gl, cfg.instancePath, win.console)
     let disposed = false
+    const mountedLayers = new Set<() => void>()
+    const assertMounted = () =>
+      assertGraphicsContext(disposed ? undefined : app.renderer.gl, disposed, cfg.instancePath)
+    function ownLayer(releases: Iterable<() => void>) {
+      const dispose = () => {
+        if (!mountedLayers.delete(dispose)) return
+        cleanup(win.console, cfg.instancePath, releases)
+      }
+      mountedLayers.add(dispose)
+      return dispose
+    }
 
     const F = win.PIXI_FILTERS
     function needFilterClass(name: string): new () => any {
@@ -267,6 +278,7 @@ export function installPixiRuntime(win: PixiHostWindow): {
      * NEAREST 不是审美选择：插值会把像素算子刚画出来的格糊成渐变，等于把被检的行为抹掉。
      */
     function texture(spec: { width: number; height: number; x?: number; y?: number }): PixiTextureSource {
+      assertMounted()
       const rw = Number(spec && spec.width)
       const rh = Number(spec && spec.height)
       if (!Number.isFinite(rw) || !Number.isFinite(rh) || rw < 1 || rh < 1)
@@ -277,26 +289,47 @@ export function installPixiRuntime(win: PixiHostWindow): {
       const h = Math.round(rh)
       if (!PIXI.Texture || typeof PIXI.Texture.from !== 'function' || typeof PIXI.Sprite !== 'function')
         throw new Error('E_PIXI_TEXTURE_MISSING: window.PIXI has no Texture/Sprite (vendor/pixi.min.js too old)')
-      const surface = win.document.createElement('canvas')
-      surface.width = w
-      surface.height = h
-      const g2d = typeof surface.getContext === 'function' ? surface.getContext('2d') : null
-      if (!g2d) throw new Error('E_PIXI_TEXTURE_CANVAS: 2d context unavailable for a controlled texture source')
-      const tex = PIXI.Texture.from(surface)
-      tex.baseTexture.scaleMode = PIXI.SCALE_MODES.NEAREST
-      const sprite = new PIXI.Sprite(tex)
-      sprite.position.set(Number(spec.x) || 0, Number(spec.y) || 0)
-      sprite.width = w
-      sprite.height = h
-      app.stage.addChild(sprite)
       const ID = win.ImageData
-      const RASTER = win.__renderSdkRaster && win.__renderSdkRaster.api
+      const RASTER = win.__renderSdkRaster?.api
       if (!RASTER || typeof RASTER.isImage !== 'function' || typeof RASTER.bytes !== 'function')
         throw new Error('E_PIXI_TEXTURE_NO_RASTER: the raster page API must be installed before pixi.texture-source')
+      const surface = win.document.createElement('canvas')
+      let texture: ReturnType<PixiLike['Texture']['from']> | undefined
+      let sprite: InstanceType<PixiLike['Sprite']> | undefined
+      const dispose = ownLayer([
+        () => {
+          if (sprite) app.stage.removeChild?.(sprite)
+        },
+        () => sprite?.destroy?.(),
+        () => texture?.destroy?.(true),
+        () => {
+          surface.width = surface.height = 0
+        }
+      ])
+      let g2d: CanvasRenderingContext2D
+      try {
+        surface.width = w
+        surface.height = h
+        const ctx = typeof surface.getContext === 'function' ? surface.getContext('2d') : null
+        if (!ctx) throw new Error('E_PIXI_TEXTURE_CANVAS: 2d context unavailable for a controlled texture source')
+        g2d = ctx
+        texture = PIXI.Texture.from(surface)
+        texture.baseTexture.scaleMode = PIXI.SCALE_MODES.NEAREST
+        sprite = new PIXI.Sprite(texture)
+        sprite.position.set(Number(spec.x) || 0, Number(spec.y) || 0)
+        sprite.width = w
+        sprite.height = h
+        app.stage.addChild(sprite)
+      } catch (error) {
+        dispose()
+        throw error
+      }
       return {
         width: w,
         height: h,
         commit(frame: PixiTextureFrame) {
+          assertMounted()
+          if (!mountedLayers.has(dispose)) throw new Error('E_PIXI_TEXTURE_DISPOSED: ' + cfg.instancePath)
           // 权限边界：只认**引擎签发的图**（raster 包用 Symbol.for 打的牌子 + 私有 WeakMap 缓冲）。
           // 结构相同、字节长度也对的伪造对象在这里被拒——长度检查只是失败快，不是权限证据。
           if (!RASTER.isImage(frame))
@@ -315,15 +348,9 @@ export function installPixiRuntime(win: PixiHostWindow): {
           if (!u8 || u8.length !== w * h * 4)
             throw new Error('E_PIXI_TEXTURE_SHAPE: engine image buffer must be ' + w * h * 4 + ' bytes (rgba)')
           g2d.putImageData(new ID(u8, w, h), 0, 0)
-          tex.baseTexture.update()
+          texture!.baseTexture.update()
         },
-        dispose() {
-          cleanup(win.console, cfg.instancePath, [
-            () => app.stage.removeChild?.(sprite),
-            () => sprite.destroy?.(),
-            () => tex.destroy?.(true)
-          ])
-        }
+        dispose
       }
     }
 
@@ -334,22 +361,34 @@ export function installPixiRuntime(win: PixiHostWindow): {
       PIXI,
       texture,
       async vectorLayer(spec, clock) {
+        assertMounted()
+        const [x, y] = spec.position ?? [0, 0, 0]
+        const scale = spec.scale ?? 1
         const layer = await pixiVectorLayer(
           PIXI,
           prepareVector(spec, (token) => api.color(token), clock)
         )
-        const [x, y] = spec.position ?? [0, 0, 0]
-        layer.object.position.set(x, y)
-        layer.object.scale.set(spec.scale ?? 1)
-        app.stage.addChild(layer.object)
-        if (layer.update) updates.add(layer.update)
-        return {
-          dispose() {
+        const dispose = ownLayer([
+          () => {
             if (layer.update) updates.delete(layer.update)
-            app.stage.removeChild(layer.object)
-            layer.dispose()
-          }
+          },
+          () => {
+            if (layer.object.parent === app.stage) app.stage.removeChild(layer.object)
+          },
+          layer.dispose
+        ])
+        try {
+          // Image decoding is asynchronous; a retired mount cannot adopt its pending output.
+          assertMounted()
+          layer.object.position.set(x, y)
+          layer.object.scale.set(scale)
+          app.stage.addChild(layer.object)
+          if (layer.update) updates.add(layer.update)
+        } catch (error) {
+          dispose()
+          throw error
         }
+        return { dispose }
       },
       filter(name: string) {
         if (typeof name !== 'string' || name.length === 0) throw new Error('E_PIXI_FILTER_UNKNOWN: <empty>')
@@ -373,7 +412,7 @@ export function installPixiRuntime(win: PixiHostWindow): {
       dispose() {
         if (disposed) return
         disposed = true
-        updates.clear()
+        for (const dispose of mountedLayers) dispose()
         cleanup(win.console, cfg.instancePath, [() => app.destroy(false)])
       }
     }

@@ -164,3 +164,63 @@ try {
     'three-fractional-volume'
   )
 })
+
+test('Pixi 按实例释放真实有裁剪和半透明遮罩的图层，挂载尚未完成则不发布', async () => {
+  const png = await capture(
+    `
+ import * as PIXI from 'pixi.js'
+ import {installPixiRuntime} from './packages/engine/compiler/src/adapters/pixi-page.ts'
+ ;(async()=>{
+   const samePath={width:48,height:64,tokens:{red:'#ff0000',half:'#ffffff80'},instancePath:'/layers'}
+   const runtime=installPixiRuntime({PIXI,document,console})
+   const a=runtime.create(document.body,samePath)
+   const b=runtime.create(document.body,samePath)
+   const fill=(token)=>({kind:'solid',token})
+   const rectangle={kind:'path',contours:[[[0,0],[36,0],[36,40],[0,40]]],closed:true,fill:fill('red')}
+   const spec={position:[8,10,0],width:36,height:40,atoms:[rectangle],clip:[10,0,26,40],
+     mask:[{kind:'arc',center:[18,20],radius:14,sweep:360,fill:fill('half')}]}
+   const getLayer=(api)=>{ const child=api.stage.children[0]; return {
+     child, base:child.texture.baseTexture, surface:child.texture.baseTexture.resource.source
+   }}
+   const ax=await a.vectorLayer(spec), bx=await b.vectorLayer(spec)
+   const beforeA=getLayer(a), beforeB=getLayer(b)
+   a.render(0);b.render(0)
+   ax.dispose();ax.dispose()
+   if(a.stage.children.length || !beforeA.child.destroyed || !beforeA.base.destroyed || beforeA.surface.width!==0)
+     throw Error('retired layer was not released')
+   if(b.stage.children.length!==1 || beforeB.child.destroyed || beforeB.base.destroyed || beforeB.surface.width!==36)
+     throw Error('unrelated layer was retired')
+   a.render(0)
+   const surfaces=[]
+   const create=document.createElement.bind(document)
+   const decode=Image.prototype.decode
+   let unblock
+   const hold=new Promise(resolve=>{unblock=resolve})
+   document.createElement=(...args)=>{const node=create(...args); if(args[0]==='canvas')surfaces.push(node); return node}
+   Image.prototype.decode=async function(){await hold;return decode.call(this)}
+   let pending
+   const stage=a.stage
+   try {
+     pending=a.vectorLayer(spec).then(()=>'',error=>error.code)
+     if(surfaces.length!==2) throw Error('expected a private color and mask during preparation')
+     a.dispose()
+   } finally {
+     Image.prototype.decode=decode;document.createElement=create;unblock()
+   }
+   if(await pending!=='E_GRAPHICS_CONTEXT_LOST' || !stage.destroyed ||
+      !surfaces.every(canvas=>canvas.width===0 && canvas.height===0))
+     throw Error('unloaded asynchronous layer survived')
+   b.render(0)
+   window.addEventListener('pagehide',()=>{b.dispose();bx.dispose()},{once:true})
+ })().then(()=>window.vectorReady='ok',error=>window.vectorReady=String(error))
+ `,
+    'pixi-layer-ownership'
+  )
+  const background = [255, 255, 255]
+  assert.deepEqual(px(png, 26, 30), background, 'retired left mount must not present a stale mask')
+  assert.deepEqual(px(png, 48 + 16, 30), background, 'mask coverage is clipped in the same local pixel coordinates')
+  assert.deepEqual(px(png, 48 + 26, 15), background, 'cropped rectangle still has no paint outside the mask')
+  const [r, g, b] = px(png, 48 + 26, 30)
+  assert.equal(r, 255, 'source hue is retained at a half-covered pixel')
+  assert.ok(g >= 125 && g <= 130 && g === b, 'half alpha composes once over the white background')
+})
