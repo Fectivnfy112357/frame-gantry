@@ -36,7 +36,7 @@ export function createWindField(input: {
     if (world.length !== 3 || !world.every(Number.isFinite) || !Number.isFinite(seconds))
       throw new Error('E_WIND_SAMPLE: invalid position or source seconds')
     if (world.some((coordinate, axis) => coordinate < min[axis]! || coordinate >= max[axis]!))
-      return { strength: 0, phase: 0 }
+      return { strength: 0, phase: 0, inside: false }
     // Finite spatial field and source-time variation; no frame counter, state or
     // replacement of the consuming geometry's world anchor.
     const drift =
@@ -46,9 +46,23 @@ export function createWindField(input: {
       seconds / periodSeconds
     if (!Number.isFinite(drift)) throw new Error('E_WIND_SAMPLE: unrepresentable phase')
     const phase = (drift - Math.floor(drift) + offset) % 1
-    return { strength: speed * ((1 + Math.sin(2 * Math.PI * phase)) / 2), phase }
+    return { strength: speed * ((1 + Math.sin(2 * Math.PI * phase)) / 2), phase, inside: true }
   }
   return {
+    /** Fixed-point exposure: integrate the local wind over time, not a moving fluid trajectory. */
+    exposureAt(world: Readonly<Vec3>, fromSeconds: number, toSeconds: number): Vec3 {
+      const from = read(world, fromSeconds)
+      const to = read(world, toSeconds)
+      const duration = toSeconds - fromSeconds
+      if (!Number.isFinite(duration) || duration < 0) throw new Error('E_WIND_SAMPLE: invalid exposure window')
+      if (!from.inside || duration === 0 || speed === 0) return [0, 0, 0]
+      const scale =
+        speed *
+        (duration / 2 +
+          (Math.cos(2 * Math.PI * from.phase) - Math.cos(2 * Math.PI * to.phase)) * (periodSeconds / (4 * Math.PI)))
+      if (!Number.isFinite(scale)) throw new Error('E_WIND_SAMPLE: unrepresentable exposure')
+      return [direction[0] * scale, direction[1] * scale, direction[2] * scale]
+    },
     sampleAt(world: Readonly<Vec3>, seconds: number): Vec3 {
       const { strength } = read(world, seconds)
       return strength === 0 ? [0, 0, 0] : [direction[0] * strength, direction[1] * strength, direction[2] * strength]

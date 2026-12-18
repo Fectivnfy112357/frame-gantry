@@ -42,6 +42,28 @@ test('wind reversal reverses local bending while leaving a named geometry anchor
   assert.notEqual(east.strengthAt([1, 3, 2], 0.75), east.strengthAt(sample, 0.75))
 })
 
+test('fixed-point wind exposure integrates the actual speed instead of multiplying by a terminal sample', () => {
+  const wind = createWindField({
+    id: 'timed-field',
+    seed: 9,
+    min: [-1, -1, -1],
+    max: [1, 1, 1],
+    velocity: [8, 0, 0],
+    wavelength: 3,
+    periodSeconds: 2,
+    bendPerSpeed: 0
+  })
+  const pos = [0, 0, 0] as const
+  assert.deepEqual(wind.exposureAt(pos, 0, 0), [0, 0, 0])
+  assert.ok(Math.abs(wind.exposureAt(pos, 0, 2)[0] - 8) < 1e-12)
+  assert.ok(
+    Math.abs(wind.exposureAt(pos, 0, 0.75)[0] + wind.exposureAt(pos, 0.75, 2)[0] - wind.exposureAt(pos, 0, 2)[0]) <
+      1e-12
+  )
+  assert.deepEqual(wind.exposureAt([1, 1, 1], 0, 2), [0, 0, 0])
+  assert.throws(() => wind.exposureAt(pos, 2, 1), /invalid exposure window/)
+})
+
 test('an isolated nozzle changes flow direction, with half-open emission and no particles after expiry', () => {
   const input = {
     id: 'nozzle',

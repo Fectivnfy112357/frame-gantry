@@ -11,6 +11,8 @@ export default {
     const camera = opts && opts.camera
     const material = opts && opts.material
     if (!three || !scene || !camera || !material) throw new Error('shot.water-surface requires the three channel')
+    const environment = opts.scene3d?.environment
+    if (typeof environment?.waterPhaseAt !== 'function') throw new Error('E_WATER_PHASE_BINDING')
     opts.light('key')
     opts.light('fill')
     opts.light('ambient')
@@ -38,15 +40,14 @@ export default {
 
     camera.position.set(0, 1.5, 5.4)
     camera.lookAt(0, -0.3, 0)
-    el.__water = { crests, buoy, camera }
+    el.__water = { crests, buoy, camera, phaseAt: (seconds) => environment.waterPhaseAt(seconds, 5.28) }
   },
 
   drawAt(ctx) {
     const st = ctx.el && ctx.el.__water
     if (!st) return
     const seconds = ctx.clock.localFrame / ctx.clock.fps
-    // 角速度 5.28 弧度/秒；同一时刻可独立重取。
-    const phase = seconds * 5.28
+    const phase = st.phaseAt(seconds)
     for (let i = 0; i < st.crests.length; i++) {
       const bar = st.crests[i]
       bar.position.x = Math.sin(phase + i * 0.7) * 0.55

@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
+import { environmentOperations } from '../../../packages/engine/scene3d/src/environment/index.ts'
 
 const components = [
   'character',
@@ -23,6 +24,7 @@ for (const name of components) {
     const el: Record<string, unknown> = {}
     await component.mount(el, {
       three: T,
+      scene3d: { environment: environmentOperations },
       scene,
       camera,
       material: () => new T.MeshStandardMaterial(),
@@ -81,3 +83,27 @@ for (const name of ['modeldoc', 'asset3d']) {
     for (const fps of [30, 60, 120]) assert.deepEqual(sample(fps, 0.375), expected)
   })
 }
+
+test('environment shots reject missing bound operations before adding any scene resources', async () => {
+  for (const [name, failure] of [
+    ['water-surface', /E_WATER_PHASE_BINDING/],
+    ['sky-environment', /E_WIND_FIELD_BINDING/]
+  ] as const) {
+    const component = (await import('../../../components/shots/' + name + '/src/index.ts')).default
+    const scene = new T.Scene()
+    const el = {}
+    assert.throws(
+      () =>
+        component.mount(el, {
+          three: T,
+          scene,
+          camera: new T.PerspectiveCamera(),
+          material: () => {
+            throw new Error('must not allocate material before environment binding')
+          }
+        }),
+      failure
+    )
+    assert.equal(scene.children.length, 0)
+  }
+})

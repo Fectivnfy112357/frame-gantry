@@ -9,6 +9,19 @@ export default {
     const camera = opts && opts.camera
     const material = opts && opts.material
     if (!three || !scene || !camera || !material) throw new Error('shot.sky-environment requires the three channel')
+    const environment = opts.scene3d?.environment
+    if (typeof environment?.wind !== 'function') throw new Error('E_WIND_FIELD_BINDING')
+    // Cloud cards are artistic anchors with local wind exposure, not a volumetric fluid simulation.
+    const wind = environment.wind({
+      id: 'deck',
+      seed: 0,
+      min: [-15, 0, -17],
+      max: [16, 4, -13],
+      velocity: [2.88, 0, 0],
+      wavelength: 18,
+      periodSeconds: 4,
+      bendPerSpeed: 0
+    })
     opts.light('key')
     opts.light('fill')
     opts.light('ambient')
@@ -26,7 +39,7 @@ export default {
     for (let i = 0; i < CLOUDS; i++) {
       const cloud = new three.Mesh(new three.BoxGeometry(3.2, 0.7, 1.2), material('color.text'))
       cloud.position.set(-14 + i * 4.4, 0.9 + (i % 3) * 0.8, -16 + (i % 2) * 2.4)
-      clouds.push({ mesh: cloud, baseX: cloud.position.x, baseY: cloud.position.y })
+      clouds.push({ mesh: cloud, anchor: cloud.position.toArray() })
       scene.add(cloud)
     }
 
@@ -38,7 +51,7 @@ export default {
 
     camera.position.set(0, 1.1, 6)
     camera.lookAt(0, 1.4, -20)
-    el.__sky = { sun, clouds, horizon, camera }
+    el.__sky = { sun, clouds, horizon, camera, wind }
   },
 
   drawAt(ctx) {
@@ -47,11 +60,12 @@ export default {
     const seconds = ctx.clock.localFrame / ctx.clock.fps
     for (let i = 0; i < st.clouds.length; i++) {
       const c = st.clouds[i]
-      // 漂移 = 初值 + 局部秒数 × 速度；到边界回绕
+      // The authored display span wraps; the field itself never wraps its physical bounds.
       const span = 30
-      const x = ((((c.baseX + seconds * 1.44 + span / 2) % span) + span) % span) - span / 2
+      const [dx] = st.wind.exposureAt(c.anchor, 0, seconds)
+      const x = ((((c.anchor[0] + dx + span / 2) % span) + span) % span) - span / 2
       c.mesh.position.x = x
-      c.mesh.position.y = c.baseY + Math.sin(seconds * 1.2 + i) * 0.12
+      c.mesh.position.y = c.anchor[1] + Math.sin(seconds * 1.2 + i) * 0.12
     }
     st.sun.position.y = 2.2 + Math.sin(seconds * 0.96) * 0.5
     st.camera.position.y = 1.1 + Math.sin(seconds * 1.2) * 0.08
