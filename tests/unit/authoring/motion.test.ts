@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { authoring, cameraSolve, motionSolve } from '@framegantry/authoring'
+import { install as installAuthoring } from '../../../packages/engine/authoring/src/vendor-entry.ts'
 
 /** motion/ 的 7 个求解成员 + 两个 solver 的纯函数性（乱序 seek 与顺序一致）。 */
 
@@ -313,4 +314,54 @@ test('UT-AUTHORING-032 solver 纯函数性：乱序 seek 与顺序一致（camer
     )
     .reverse()
   assert.deepEqual(rev, seq)
+})
+
+test('bound assembly view uses one arc preparation per shot and preserves closed, eased fractional seeks', () => {
+  const plan = {
+    id: 'bound-closed',
+    shots: [
+      {
+        span: [0, 12],
+        rig: 'dolly',
+        path: {
+          points: [
+            [0, 0, 5],
+            [2, 0, 5],
+            [2, 4, 5]
+          ],
+          tension: 0.8,
+          closed: true
+        },
+        ease: 'quad-in-out',
+        lookAt: { kind: 'point', at: [0, 0, 0] }
+      }
+    ]
+  } as Parameters<typeof cameraSolve>[0]
+  const frames = [0, 2.75, 7.5, 11.75]
+  const equivalent = frames.map((frame) => cameraSolve(plan, frame))
+  const browser = installAuthoring({})
+  const bound = browser.bindCameraPlan(plan)
+  const hypot = Math.hypot
+  let arcSpans = 0
+  try {
+    Math.hypot = (...values) => {
+      arcSpans++
+      return hypot(...values)
+    }
+    assert.deepEqual(bound(frames[3]!), equivalent[3])
+    const initialized = arcSpans
+    assert.ok(initialized > 0)
+    for (const i of [0, 2, 1, 0, 3]) assert.deepEqual(bound(frames[i]!), equivalent[i])
+    assert.equal(arcSpans, initialized)
+  } finally {
+    Math.hypot = hypot
+  }
+  assert.deepEqual(equivalent[0]!.position, [0, 0, 5])
+  const bad = structuredClone(plan)
+  bad.shots[0]!.path!.points = [
+    [0, 0, 5],
+    [0, 0, 5],
+    [0, 0, 5]
+  ]
+  assert.throws(() => browser.bindCameraPlan(bad)(2.75), /E_AUTHORING_CAMERA_SPLINE/)
 })

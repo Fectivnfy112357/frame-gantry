@@ -126,13 +126,21 @@ function sampleSpline3(points: Vec3[], tension: number, closed: boolean, segment
   return out
 }
 
-export function cameraPath(input: CameraPathInput): {
+type CameraPathSample = {
   position: Vec3
   target: Vec3
   roll: number
   s: number
   arcLength: number
-} {
+}
+
+export function cameraPath(input: CameraPathInput): CameraPathSample {
+  if (!input || typeof input !== 'object') fail('E_AUTHORING_CAMERA_INPUT', '/', 'expected an object')
+  return prepareCameraPath(input)(input.s)
+}
+
+/** Prepare the authored approximation once; sampling preserves the original knots/arc contract. */
+export function prepareCameraPath(input: Omit<CameraPathInput, 's'>): (s: number) => CameraPathSample {
   if (typeof input !== 'object' || input === null) fail('E_AUTHORING_CAMERA_INPUT', '/', 'expected an object')
   if (!Array.isArray(input.spline?.points) || input.spline.points.length < 2) {
     fail('E_AUTHORING_CAMERA_SPLINE', '/spline/points', 'expected at least 2 control points')
@@ -143,8 +151,6 @@ export function cameraPath(input: CameraPathInput): {
   if (!Number.isFinite(from) || !Number.isFinite(to) || from < 0 || to > 1 || from > to) {
     fail('E_AUTHORING_CAMERA_RANGE', '/from', 'from/to must be within [0,1] and from <= to')
   }
-  const s = input.s
-  if (!Number.isFinite(s) || s < 0 || s > 1) fail('E_AUTHORING_CAMERA_S', '/s', 's must be within [0,1]')
   const lookAt = input.lookAt
   if (!lookAt || !['point', 'entity', 'layer'].includes(lookAt.kind)) {
     fail('E_AUTHORING_CAMERA_LOOKAT', '/lookAt/kind', 'lookAt.kind must be point | entity | layer')
@@ -158,13 +164,20 @@ export function cameraPath(input: CameraPathInput): {
     return Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2])
   })
   if (!table) fail('E_AUTHORING_CAMERA_SPLINE', '/spline/points', 'path has no finite positive arc length')
-  const { index, t } = locateArcLength(table, from + (to - from) * s)
-  const a = at(samples, index)
-  const b = at(samples, index + 1)
-  const position: Vec3 =
-    t === 0 ? [...a] : t === 1 ? [...b] : [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
-  const roll = input.roll ?? 0
-  return { position, target, roll, s, arcLength: table.total }
+  return (s) => {
+    if (!Number.isFinite(s) || s < 0 || s > 1) fail('E_AUTHORING_CAMERA_S', '/s', 's must be within [0,1]')
+    const { index, t } = locateArcLength(table, from + (to - from) * s)
+    const a = at(samples, index)
+    const b = at(samples, index + 1)
+    const position: Vec3 =
+      t === 0
+        ? [...a]
+        : t === 1
+          ? [...b]
+          : [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
+    const roll = input.roll ?? 0
+    return { position, target: [...target], roll, s, arcLength: table.total }
+  }
 }
 
 export function cameraMatch(input: { a: CameraState; b: CameraState; mode: 'same-axis' | 'reverse' | 'cross' }): {

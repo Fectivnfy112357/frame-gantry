@@ -559,6 +559,7 @@ function bootstrap(
     // authoring 双通道：声明在这里、装配在 mount/ctx 两处，降级一律走 authoringDegraded 通道。
     // 通道源码压成一行：宿主结构行数贴着 宿主静态检查 的 300 行线（见 authoring-channel.ts）。
     '  var AUTHORING_API = window.__renderSdkAuthoring || (window.__renderSdkAuthoringVendor && window.__renderSdkAuthoringVendor.install ? window.__renderSdkAuthoringVendor.install(window) : null);',
+    ...(cameraPath ? ['  var CAMERA_SAMPLE = AUTHORING_API.bindCameraPlan(CAMERA_PATH);'] : []),
     '  var authoringNote = function (rec) { window.__renderSdk.authoringDegraded.push(rec); if (window.__renderSdk.authoringDegraded.length <= 20) console.info("__renderSdk:authoring-degraded " + JSON.stringify(rec)); };',
     '  ' + AUTHORING_PAGE_INLINE,
     '  var AUTHORING_MOUNT = __fgAuthoringMount(AUTHORING_API, authoringNote);',
@@ -669,7 +670,7 @@ function bootstrap(
     ...(cameraPath
       ? [
           '    var fractionalView = f !== fk && f >= 0 && f < DURATION;',
-          '    var sharedView = fractionalView ? AUTHORING_API.query.camera(CAMERA_PATH, f) : CAMERA_TRACK[fk];',
+          '    var sharedView = fractionalView ? CAMERA_SAMPLE(f) : CAMERA_TRACK[fk];',
           '    if (fractionalView) { var p=sharedView.position,t=sharedView.target; var distance=Math.hypot(t[0]-p[0],t[1]-p[1],t[2]-p[2]); if (!Number.isFinite(distance) || distance===0) throw new Error("E_CAMERA_PATH_VIEW: invalid direction at frame " + f); }'
         ]
       : []),

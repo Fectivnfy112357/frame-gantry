@@ -32,7 +32,7 @@ import type {
   StructureEntity,
   StructureRecord
 } from '@framegantry/schema/internal'
-import { cameraSolve } from '@framegantry/authoring'
+import { bindCameraPlan } from '@framegantry/authoring/internal'
 import type { CameraPlan } from '@framegantry/authoring'
 import type { AssemblyInterpretation } from './assembly.ts'
 
@@ -175,8 +175,9 @@ export function solveCameraTrack(p: {
     dir: [number, number, number]
     fov: number
   } | null = null
+  const cameraAt = bindCameraPlan(p.cameraPlan)
   for (let frame = 0; frame < p.durationFrames; frame++) {
-    const s = cameraSolve(p.cameraPlan, frame)
+    const s = cameraAt(frame)
     const target = s.target
     const dir: [number, number, number] = [
       target[0] - s.position[0],

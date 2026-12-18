@@ -289,7 +289,8 @@ test('完整定点注视的独立相机路径将求解位姿送入实际宿主',
   const html = readFileSync(compiled.artifact.entry, 'utf8')
   assert.doesNotMatch(html, /var CAMERA_PATH/)
   const exposure = readFileSync(join(scratch, 'independent-path-view', 'capture-pages/index.exposure.html'), 'utf8')
-  assert.match(exposure, /AUTHORING_API\.query\.camera\(CAMERA_PATH, f\)/)
+  assert.equal(exposure.match(/AUTHORING_API\.bindCameraPlan\(CAMERA_PATH\)/g)?.length, 1)
+  assert.match(exposure, /fractionalView \? CAMERA_SAMPLE\(f\)/)
   const host = JSON.parse(/var CAMERA_TRACK = ([^;]+);/.exec(html)![1]!)
   const fact = readStructureRecord(compiled.artifact)!.camera.value!
   assert.deepEqual(

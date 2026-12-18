@@ -7,6 +7,8 @@
  */
 export { anchorRoute, type AnchorRouteInput } from './geometry/anchor-route.ts'
 export { composeIllustration, prepareIllustrationPaint, type IllustrationDesign } from './geometry/illustration.ts'
+export { arcSegmentAt, buildArcLength } from './geometry/arc-length.ts'
+export { bindCameraPlan } from './solve.ts'
 export { pathAtPhase } from './geometry/spline.ts'
 export { placeScreenLabel, type ScreenLabelRequest } from './geometry/labels.ts'
 export { containPanel } from './geometry/relative-panel.ts'

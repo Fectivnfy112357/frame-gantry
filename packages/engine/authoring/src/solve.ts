@@ -4,7 +4,14 @@ import type { FigureDoc, ShapeDoc } from '@framegantry/schema'
 import { fail } from './errors.ts'
 import { at, type Poly } from './types.ts'
 import { pointInPoly } from './geometry/geom.ts'
-import { cameraDof, cameraPath, cameraRig, type CameraState, type CameraKind, type Vec3 } from './motion/camera.ts'
+import {
+  cameraDof,
+  prepareCameraPath,
+  cameraRig,
+  type CameraState,
+  type CameraKind,
+  type Vec3
+} from './motion/camera.ts'
 import { animKey, type AnimInterp, type KeyFrame } from './motion/anim.ts'
 import { celRamp } from './shading/ramp.ts'
 
@@ -239,46 +246,64 @@ export interface CameraPlan {
   matches?: Array<{ after: number; mode: 'same-axis' | 'reverse' | 'cross' }>
 }
 
-export function cameraSolve(
-  plan: CameraPlan,
+type CameraPlanSample = CameraState & {
   frame: number
-): CameraState & { frame: number; shot: number; s: number; depthOfField?: ReturnType<typeof cameraDof> } {
+  shot: number
+  s: number
+  depthOfField?: ReturnType<typeof cameraDof>
+}
+
+export function cameraSolve(plan: CameraPlan, frame: number): CameraPlanSample {
+  return bindCameraPlan(plan)(frame)
+}
+
+/** A view sampler owns one prepared path per adopted shot, not one per seek. */
+export function bindCameraPlan(plan: CameraPlan): (frame: number) => CameraPlanSample {
   if (typeof plan !== 'object' || plan === null || !Array.isArray(plan.shots) || plan.shots.length === 0) {
     fail('E_AUTHORING_SOLVE_CAMERA', '/shots', 'camera plan needs at least one shot')
   }
-  if (!Number.isFinite(frame) || frame < 0)
-    fail('E_AUTHORING_SOLVE_FRAME', '/frame', 'frame must be a non-negative number')
-  const shots = plan.shots
-  let index = shots.findIndex((s) => frame >= s.span[0] && frame < s.span[1])
-  if (index < 0) index = frame < (at(shots, 0).span[0] as number) ? 0 : shots.length - 1
-  const shot = at(shots, index)
-  const depth = shot.dof ? { depthOfField: cameraDof(shot.dof) } : {}
-  const span = shot.span[1] - shot.span[0]
-  const raw = span <= 0 ? 0 : (frame - shot.span[0]) / span
-  const s = clamp01(shot.ease ? ease(shot.ease, clamp01(raw)) : clamp01(raw))
-
-  if (shot.path) {
-    const pose = cameraPath({
-      spline: shot.path,
-      lookAt: shot.lookAt ?? { kind: 'point', at: [0, 0, 0] },
-      from: shot.from ?? 0,
-      to: shot.to ?? 1,
-      s
-    })
-    const state: CameraState = {
-      kind: shot.rig,
-      position: pose.position,
-      target: pose.target,
-      fov: 35,
-      roll: pose.roll,
-      up: [0, 1, 0]
+  const shots = structuredClone(plan.shots)
+  const cameras = new Map<number, (s: number) => CameraState>()
+  const depths = new Map<number, ReturnType<typeof cameraDof>>()
+  return (frame) => {
+    if (!Number.isFinite(frame) || frame < 0)
+      fail('E_AUTHORING_SOLVE_FRAME', '/frame', 'frame must be a non-negative number')
+    let index = shots.findIndex((shot) => frame >= shot.span[0] && frame < shot.span[1])
+    if (index < 0) index = frame < at(shots, 0).span[0] ? 0 : shots.length - 1
+    const shot = at(shots, index)
+    let camera = cameras.get(index)
+    if (!camera) {
+      if (shot.dof) depths.set(index, cameraDof(shot.dof))
+      if (shot.path) {
+        const path = prepareCameraPath({
+          spline: shot.path,
+          lookAt: shot.lookAt ?? { kind: 'point', at: [0, 0, 0] },
+          from: shot.from ?? 0,
+          to: shot.to ?? 1
+        })
+        camera = (s) => {
+          const pose = path(s)
+          return {
+            kind: shot.rig,
+            position: pose.position,
+            target: pose.target,
+            fov: 35,
+            roll: pose.roll,
+            up: [0, 1, 0]
+          }
+        }
+      } else {
+        const state = cameraRig({ kind: shot.rig, target: shot.lookAt?.at ?? [0, 0, 0], distance: 6 })
+        camera = () => ({ ...state, position: [...state.position], target: [...state.target], up: [...state.up] })
+      }
+      cameras.set(index, camera)
     }
-    return { ...state, frame, shot: index, s, ...depth }
+    const span = shot.span[1] - shot.span[0]
+    const raw = span <= 0 ? 0 : (frame - shot.span[0]) / span
+    const s = clamp01(shot.ease ? ease(shot.ease, clamp01(raw)) : clamp01(raw))
+    const depth = depths.get(index)
+    return { ...camera(s), frame, shot: index, s, ...(depth ? { depthOfField: { ...depth } } : {}) }
   }
-
-  const target = shot.lookAt?.at ?? ([0, 0, 0] as Vec3)
-  const state = cameraRig({ kind: shot.rig, target, distance: 6 })
-  return { ...state, frame, shot: index, s, ...depth }
 }
 
 function clamp01(v: number): number {

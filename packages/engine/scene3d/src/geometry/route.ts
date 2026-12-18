@@ -1,3 +1,4 @@
+import { arcSegmentAt, buildArcLength } from '@framegantry/authoring/internal'
 import { ModelDocError, type Vec3 } from '../model-doc.ts'
 import type { RouteSample } from '@framegantry/schema'
 import { unitDirection } from './unit-direction.ts'
@@ -6,32 +7,31 @@ import { unitDirection } from './unit-direction.ts'
 function shapeRoute(path: readonly Vec3[], closed = false) {
   if (path.length < 2 || path.some((p) => p.length !== 3 || !p.every(Number.isFinite)))
     throw new ModelDocError('E_ROUTE_PATH', '/path', 'expected finite route vertices')
-  const spans: { a: Vec3; b: Vec3; start: number; end: number; length: number }[] = []
-  let total = 0
+  const spans: { a: Vec3; b: Vec3; source: number; length: number }[] = []
   for (let n = 1; n < path.length + Number(closed); n++) {
     const a = path[n - 1]!,
       b = path[n % path.length]!
-    const len = Math.hypot(...b.map((v, i) => v - a[i]!))
-    if (!len) continue
-    const end = total + len
-    if (!Number.isFinite(end) || end <= total)
+    const length = Math.hypot(...b.map((v, i) => v - a[i]!))
+    if (!Number.isFinite(length))
       throw new ModelDocError('E_ROUTE_LENGTH', '/path/' + n, 'arc length is unrepresentable')
-    spans.push({ a: [...a], b: [...b], start: total, end, length: len })
-    total = end
+    if (length > 0) spans.push({ a: [...a], b: [...b], source: n, length })
   }
-  if (!total) throw new ModelDocError('E_ROUTE_LENGTH', '/path', 'route has zero length')
+  const table = buildArcLength(spans.length, (i) => spans[i]!.length)
+  if (!table)
+    throw new ModelDocError(
+      'E_ROUTE_LENGTH',
+      '/path',
+      spans.length ? 'arc length is unrepresentable' : 'route has zero length'
+    )
+  for (let i = 1; i < table.ends.length; i++)
+    if (table.ends[i] === table.ends[i - 1])
+      throw new ModelDocError('E_ROUTE_LENGTH', '/path/' + spans[i]!.source, 'arc length is unrepresentable')
   return {
-    total,
-    vertices: spans.map((s) => s.start).concat(total),
+    total: table.total,
+    vertices: [0, ...table.ends],
     at(distance: number) {
-      let lo = 0,
-        hi = spans.length - 1
-      while (lo < hi) {
-        const m = (lo + hi) >>> 1
-        if (spans[m]!.end <= distance) lo = m + 1
-        else hi = m
-      }
-      const { a, b, start, length } = spans[lo]!
+      const { index, start } = arcSegmentAt(table, distance, 'outgoing')
+      const { a, b, length } = spans[index]!
       const ratio = (distance - start) / length
       return {
         point:

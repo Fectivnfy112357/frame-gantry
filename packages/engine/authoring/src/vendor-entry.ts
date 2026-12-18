@@ -9,7 +9,7 @@
  * 等于把 zod 塞进每个工程的 vendor。文档闭包预检在编译期做（node 侧），页面只需要求解。
  */
 import { AUTHORING_BUDGETS, AUTHORING_SOLVER_VERSION, type AuthoringDegrade } from './levels.ts'
-import { shapeSolve, cameraSolve, motionSolve } from './solve.ts'
+import { shapeSolve, bindCameraPlan, cameraSolve, motionSolve } from './solve.ts'
 import { stageAssemble } from './assemble.ts'
 import { solveRibbons } from './geometry/ribbon.ts'
 import { composeIllustration, type IllustrationDesign } from './geometry/illustration.ts'
@@ -35,6 +35,7 @@ export function install(win: any): any {
   const api = {
     version: AUTHORING_SOLVER_VERSION,
     levels: AUTHORING_BUDGETS,
+    bindCameraPlan,
     /** L0 静态预计算 + L2 有界烘焙（mount 期一次） */
     solve: {
       shape: shapeSolve,

@@ -36,16 +36,25 @@ export function locateArcLength(table: ArcLengthTable, fraction: number): { inde
   if (fraction === 0) return { index: table.first, t: 0 }
   if (fraction === 1) return { index: table.last, t: 1 }
   const target = fraction * table.total
+  const { index, start, end } = arcSegmentAt(table, target)
+  // Use exact bounds, not a world-unit epsilon. The lower bound above picks the
+  // first segment reaching target even if adjacent distances compare equal.
+  return { index, t: target <= start ? 0 : target >= end ? 1 : (target - start) / (end - start) }
+}
+
+/** Absolute distance; a spatial route uses the outgoing tangent at an exact corner. */
+export function arcSegmentAt(
+  table: ArcLengthTable,
+  distance: number,
+  join: 'incoming' | 'outgoing' = 'incoming'
+): { index: number; start: number; end: number } {
   let lo = table.first
   let hi = table.last
   while (lo < hi) {
     const mid = lo + Math.floor((hi - lo) / 2)
-    if (table.ends[mid]! < target) lo = mid + 1
+    const end = table.ends[mid]!
+    if (end < distance || (end === distance && join === 'outgoing')) lo = mid + 1
     else hi = mid
   }
-  const start = lo === 0 ? 0 : table.ends[lo - 1]!
-  const end = table.ends[lo]!
-  // Use exact bounds, not a world-unit epsilon. The lower bound above picks the
-  // first segment reaching target even if adjacent distances compare equal.
-  return { index: lo, t: target <= start ? 0 : target >= end ? 1 : (target - start) / (end - start) }
+  return { index: lo, start: lo === 0 ? 0 : table.ends[lo - 1]!, end: table.ends[lo]! }
 }
