@@ -21,7 +21,8 @@ const component = (path, startFrame, durationFrames, x, label) => ({
   component: { id: 'shot.rain-shelter', version: '1.0.0' },
   slots: { label: JSON.stringify(label) }
 })
-const rain = { shelterRects: [], activeSeconds: [0.25, 0.5] }
+const rainRect = { min: [-2, -1], max: [0, 1] }
+const rain = { rainRect, shelterRects: [], activeSeconds: [0.25, 0.5] }
 const dry = { rainRect: null, shelterRects: [], activeSeconds: [0, 0.5] }
 const layers = [
   component('wet-yard', 0, 12, 0, rain),
@@ -60,6 +61,32 @@ try {
     const page = await browser.newPage()
     page.on('pageerror', (e) => errors.push(String(e)))
     await page.setViewport({ width, height })
+    await page.evaluateOnNewDocument(() => {
+      // Observe the installed runtime's actual cameras and CSS canvases without
+      // changing scene inputs, the view, frame, materials or render path.
+      const mounts = new Map()
+      let adapter
+      Object.defineProperty(window, '__renderSdkThreeAdapter', {
+        get: () => adapter,
+        set(source) {
+          adapter = {
+            ...source,
+            installThreeRuntime(win) {
+              const runtime = source.installThreeRuntime(win)
+              return {
+                ...runtime,
+                create(el, config, track) {
+                  const api = runtime.create(el, config, track)
+                  mounts.set(config.instancePath, api)
+                  return api
+                }
+              }
+            }
+          }
+        }
+      })
+      window.__rainOwnerProbe = mounts
+    })
     await page.goto(pathToFileURL(entry).href, { waitUntil: 'load', timeout: 15_000 })
     await page.evaluate(async () => {
       await window.__ready
@@ -76,13 +103,79 @@ try {
     )
     return Buffer.from(await page.screenshot())
   }
+  function retain(name, image) {
+    writeFileSync(join(outDir, name + '.png'), image)
+    return image
+  }
+  const world = { wet: [-1, 0, 0], outside: [1, 0, 0], separate: [-1, 0, 0], separateOutside: [1, 0, 0] }
+  function project(page, left) {
+    return page.evaluate(
+      ({ left, world, rainRect }) => {
+        const mounts = window.__rainOwnerProbe
+        const T = window.THREE
+        const rainAt = ([x, , z]) =>
+          x >= rainRect.min[0] && x < rainRect.max[0] && z >= rainRect.min[1] && z < rainRect.max[1]
+        return Object.fromEntries(
+          Object.entries(world).map(([name, coordinates]) => {
+            const owner = name.startsWith('separate') ? 'other-yard' : left
+            const api = mounts.get(owner)
+            if (!api) throw new Error('missing actual mount ' + owner)
+            const canvas = api.renderer.domElement
+            const rect = canvas.getBoundingClientRect()
+            const camera = api.camera
+            const p = new T.Vector3(...coordinates).project(camera)
+            const pixel = [
+              Math.floor(rect.left + ((p.x + 1) * rect.width) / 2),
+              Math.floor(rect.top + ((1 - p.y) * rect.height) / 2)
+            ]
+            const ray = new T.Raycaster()
+            ray.setFromCamera(
+              new T.Vector2(
+                (2 * (pixel[0] + 0.5 - rect.left)) / rect.width - 1,
+                1 - (2 * (pixel[1] + 0.5 - rect.top)) / rect.height
+              ),
+              camera
+            )
+            const meshes = []
+            api.scene.traverseVisible((object) => {
+              if (object.isMesh) meshes.push(object)
+            })
+            const hit = meshes.length === 1 ? ray.intersectObject(meshes[0], false)[0]?.point.toArray() : undefined
+            return [
+              name,
+              {
+                owner,
+                pixel,
+                intendedWorld: coordinates,
+                groundHit: hit ?? null,
+                meshCount: meshes.length,
+                inRainRect: hit ? rainAt(hit) : null,
+                canvas: [rect.left, rect.top, rect.width, rect.height],
+                ndc: p.toArray(),
+                camera: { position: camera.position.toArray(), fov: camera.fov, aspect: camera.aspect }
+              }
+            ]
+          })
+        )
+      },
+      { left, world, rainRect }
+    )
+  }
+
   const warm = await open(ordinary.artifact.entry)
-  const pre = await sample(warm, 5)
-  const wet = await sample(warm, 6)
-  await sample(warm, 11)
-  const cut = await sample(warm, 12)
-  assert.deepEqual(await sample(warm, 6), wet)
-  const points = { wet: [80, 90], outside: [136, 90], separate: [240, 90] }
+  const pre = retain('pre-rain', await sample(warm, 5))
+  const preProjection = await project(warm, 'wet-yard')
+  const wet = retain('active-rain', await sample(warm, 6))
+  const activeProjection = await project(warm, 'wet-yard')
+  retain('last-warm-frame', await sample(warm, 11))
+  const cut = retain('warm-cut', await sample(warm, 12))
+  const cutProjection = await project(warm, 'new-yard')
+  const replay = retain('reverse-seek', await sample(warm, 6))
+  const projections = [preProjection, activeProjection, cutProjection]
+  writeFileSync(join(outDir, 'projection.json'), JSON.stringify({ rainRect, projections }, null, 2))
+  const points = projections.map((frame) =>
+    Object.fromEntries(Object.entries(frame).map(([name, probe]) => [name, probe.pixel]))
+  )
   // Read the delivered PNG, not a canvas that omits the composition layers.
   // This is browser-native decoding; the installed SDK needs no test-only package.
   const table = await warm.evaluate(
@@ -90,15 +183,15 @@ try {
       const canvas = new OffscreenCanvas(width, height)
       const context = canvas.getContext('2d', { willReadFrequently: true })
       if (!context) throw new Error('could not read captured pixels')
-      const result = Object.fromEntries(Object.keys(points).map((name) => [name, []]))
-      for (const source of frames) {
+      const result = Object.fromEntries(Object.keys(points[0]).map((name) => [name, []]))
+      for (const [i, source] of frames.entries()) {
         const bytes = Uint8Array.from(atob(source), (character) => character.charCodeAt(0))
         const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }))
         try {
           if (bitmap.width !== width || bitmap.height !== height) throw new Error('unexpected capture size')
           context.clearRect(0, 0, width, height)
           context.drawImage(bitmap, 0, 0)
-          for (const [name, [x, y]] of Object.entries(points))
+          for (const [name, [x, y]] of Object.entries(points[i]))
             result[name].push([...context.getImageData(x, y, 1, 1).data])
         } finally {
           bitmap.close()
@@ -108,21 +201,49 @@ try {
     },
     { frames: [pre, wet, cut].map((frame) => frame.toString('base64')), points, width, height }
   )
+  writeFileSync(join(outDir, 'ownership.json'), JSON.stringify(table, null, 2))
   await warm.close()
   const cold = await open(ordinary.artifact.entry)
-  assert.deepEqual(await sample(cold, 12), cut, 'new scene at the cut must match the cold seek')
+  const coldCut = retain('cold-cut', await sample(cold, 12))
   await cold.close()
   const reverse = await open(reversed.artifact.entry)
-  assert.deepEqual(await sample(reverse, 6), wet, 'disjoint world scopes do not change with declaration order')
-  assert.deepEqual(await sample(reverse, 12), cut)
+  const reversedWet = retain('reordered-wet', await sample(reverse, 6))
+  const reversedCut = retain('reordered-cut', await sample(reverse, 12))
   await reverse.close()
   assert.deepEqual(errors, [])
+  assert.deepEqual(replay, wet)
+  assert.deepEqual(coldCut, cut, 'new scene at the cut must match the cold seek')
+  assert.deepEqual(reversedWet, wet, 'disjoint world scopes do not change with declaration order')
+  assert.deepEqual(reversedCut, cut)
+  for (const frame of projections) {
+    for (const [name, probe] of Object.entries(frame)) {
+      assert.equal(probe.meshCount, 1, name + ' has one actual ground receiver')
+      assert.ok(probe.groundHit, name + ' is a projected ground point rather than background')
+      assert.ok(probe.pixel[1] >= 0 && probe.pixel[1] < height, JSON.stringify(probe))
+      assert.ok(
+        name.startsWith('separate')
+          ? probe.pixel[0] >= width / 2 && probe.pixel[0] < width
+          : probe.pixel[0] >= 0 && probe.pixel[0] < width / 2,
+        JSON.stringify(probe)
+      )
+      assert.equal(probe.inRainRect, name === 'wet' || name === 'separate', JSON.stringify(probe))
+    }
+  }
   assert.notDeepEqual(table.wet[0], table.wet[1], 'rain must change the center within its actual coverage')
   assert.deepEqual(table.wet[0], table.wet[2], 'new dry local surface does not inherit the preceding rain')
   assert.deepEqual(table.outside[0], table.outside[1], 'outside the rain rect stays untouched')
+  assert.deepEqual(
+    table.outside[1],
+    table.separateOutside[1],
+    'same world point in the dry yard is the same color at the active second'
+  )
+  assert.notDeepEqual(
+    table.wet[1],
+    table.separate[1],
+    'covered left point and dry right counterpart differ at the same second'
+  )
   assert.deepEqual(table.separate[0], table.separate[1], 'equal local surface ids may not mix even in one output')
   assert.deepEqual(table.separate[1], table.separate[2])
-  writeFileSync(join(outDir, 'ownership.json'), JSON.stringify(table, null, 2))
 } finally {
   await browser.close()
 }
