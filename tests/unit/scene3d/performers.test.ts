@@ -5,6 +5,7 @@ import * as T from 'three'
 import { deriveInstanceSeed } from '@framegantry/registry'
 import { renderHostHtml } from '@framegantry/compiler'
 import type { RenderPlan } from '@framegantry/schema'
+import { install } from '../../../packages/engine/scene3d/src/vendor-entry.ts'
 import { createScenery } from '../../../packages/engine/scene3d/src/scenery.ts'
 import { createPerformers, groundCast, type GroundActor } from '../../../packages/engine/scene3d/src/character/index.ts'
 import type { Vec3 } from '../../../packages/engine/scene3d/src/model-doc.ts'
@@ -69,6 +70,37 @@ test('两只手的真实网格末端与入水事件重合，改变跳台和起�
   const doubled = performers({ ...spec, clock: clockAt(0, 60, 200), dives: [{ ...dive, takeoff: 18 }] })
   assert.ok(Math.abs(doubled.impacts[0]!.seconds - e.seconds) < 1e-7)
   assert.deepEqual(doubled.impacts[0]!.worldPoint, e.worldPoint)
+})
+
+test('vendor dive clip boundaries preserve drawn joints and palm contact under cold and reverse seeks', () => {
+  const sdk = install({ THREE: T }).bind({}) as { performers: typeof performers }
+  const at = (fps: number) => {
+    const group = sdk.performers({ ...spec, clock: clockAt(0, fps, 4 * fps), dives: [{ ...dive, takeoff: 0.6 * fps }] })
+    return {
+      impact: group.impacts[0]!,
+      read(seconds: number) {
+        group.setFrame(clockAt(seconds * fps, fps, 4 * fps))
+        return (group.root.children as InstanceType<typeof T.Object3D>[]).flatMap((item) =>
+          item instanceof T.InstancedMesh ? Array.from(item.instanceMatrix.array) : item.position.toArray()
+        )
+      }
+    }
+  }
+  const a = at(24)
+  const b = at(60)
+  const close = (x: readonly number[], y: readonly number[], limit: number) => {
+    assert.equal(x.length, y.length)
+    assert.ok(x.every((v, i) => Math.abs(v - y[i]!) <= limit))
+  }
+  assert.deepEqual(a.impact.worldPoint, b.impact.worldPoint)
+  const times = [0.1, 0.22, 0.6, 0.78, a.impact.seconds, 2.7]
+  const cold = times.map((seconds) => at(24).read(seconds))
+  for (const i of [5, 1, 4, 0, 3, 2]) {
+    const t = times[i]!
+    assert.deepEqual(a.read(t), cold[i])
+    close(b.read(t), cold[i]!, 1e-6)
+    close(a.read(t - 0.000001), a.read(t + 0.000001), 0.0002)
+  }
 })
 
 test('最终双掌速度来自当前关节与主动旋转，不能把根速度或屏幕采样差当作接触速度', () => {

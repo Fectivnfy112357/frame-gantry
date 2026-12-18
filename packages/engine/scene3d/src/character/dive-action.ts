@@ -1,6 +1,7 @@
 import type { Vec3 } from '@framegantry/schema'
 import { descendingGapEntry } from '../motion/continuous-crossing.ts'
 import { prepareReleasedFlight } from '../motion/released-flight.ts'
+import { blendPose, type ActionClip, type JointPose } from './blend.ts'
 import { solveLocalPose, type SolvedEndpoint, type SolvedJoint } from './pose.ts'
 import { rigidPointVelocity } from './rigid-attachment.ts'
 import {
@@ -216,31 +217,90 @@ export function prepareDiveAction(
     )
     return { point, velocity }
   }
+  const xAxis = new T.Vector3(1, 0, 0)
+  const aroundX = (angle: number) => new T.Quaternion().setFromAxisAngle(xAxis, angle)
+  const crouchAt = (t: number) =>
+    t < 0 ? preset.crouchDepth * Math.sin(Math.PI * clamp(1 + t / preset.crouchSeconds)) ** 2 : 0
+  const localPoseBase = Object.fromEntries(
+    diveArms.flatMap(({ arm, elbow, rotation }, i) => [
+      [arm.name, constraint ? new T.Quaternion().fromArray(constraint[i]!.shoulder) : rotation],
+      [elbow.name, constraint ? new T.Quaternion().fromArray(constraint[i]!.elbow) : new T.Quaternion()]
+    ])
+  ) as JointPose
+  // Arms hold the already-certified palm pose throughout. Only the moving
+  // local channels are clips; outside each window use its pre/settled pose.
+  const head = actor.head.name
+  const feet = actor.sides.map(({ foot }) => foot.name)
+  const sampleLegs = (legAngle: number) =>
+    Object.fromEntries(
+      actor.sides.flatMap(({ thigh, knee, foot }) => [
+        [thigh.name, aroundX(legAngle)],
+        [knee.name, aroundX(-2 * legAngle)],
+        [foot.name, aroundX(legAngle)]
+      ])
+    )
+  const clips: ActionClip[] = [
+    {
+      id: 'crouch',
+      from: -preset.crouchSeconds,
+      to: 0,
+      joints: actor.sides.flatMap(({ thigh, knee, foot }) => [thigh.name, knee.name, foot.name]),
+      mode: 'override',
+      weight: () => 1,
+      sample(t) {
+        return sampleLegs(-Math.acos(clamp(1 - crouchAt(t) / (actor.dimensions.upperLeg + actor.dimensions.lowerLeg))))
+      }
+    },
+    {
+      id: 'turn-gaze',
+      from: 0,
+      to: rotationTime,
+      joints: [head],
+      mode: 'override',
+      weight: () => 1,
+      sample: (t) => ({ [head]: aroundX(preset.gazeRadians * Math.sin(pitch(t))) })
+    },
+    {
+      id: 'point-ankles',
+      from: 0,
+      to: preset.ankleSeconds,
+      joints: feet,
+      mode: 'override',
+      weight: () => 1,
+      sample: (t) =>
+        Object.fromEntries(feet.map((foot) => [foot, aroundX(-preset.ankleRadians * (t / preset.ankleSeconds))]))
+    }
+  ]
+  const neutralLegs = sampleLegs(0)
+  const neutralHead = aroundX(0)
+  const settledHead = aroundX(preset.gazeRadians * Math.sin(angleLimit))
+  const settledFeet = Object.fromEntries(feet.map((foot) => [foot, aroundX(-preset.ankleRadians)]))
+  function poseAt(t: number) {
+    const base = {
+      ...localPoseBase,
+      ...neutralLegs,
+      ...(t >= preset.ankleSeconds ? settledFeet : undefined),
+      [head]: t >= rotationTime ? settledHead : neutralHead
+    }
+    return blendPose(
+      T,
+      actor.rig.id,
+      base,
+      clips.map((clip) => ({ clip, seconds: t }))
+    ).pose
+  }
+
   function apply(seconds: number) {
     const t = seconds - takeoffSeconds
-    const angle = pitch(t)
-    const bend = t < 0 ? preset.crouchDepth * Math.sin(Math.PI * clamp(1 + t / preset.crouchSeconds)) ** 2 : 0
     const source = Math.max(0, Math.min(end, t))
+    const bend = crouchAt(t)
     const endpoint = finalHand(source).point
     endpoint[1] -= bend * scale
+    actor.rig.adopt(poseAt(t))
+    // Keep root travel and clearance certification on the same existing owner.
     actor.root.position.set(...rootFlight(source).position)
     actor.root.position.y -= bend * scale
-    actor.root.rotation.set(angle, yaw, 0, 'YXZ')
-    actor.head.rotation.x = preset.gazeRadians * Math.sin(angle)
-    for (const [i, { arm, elbow, rotation }] of diveArms.entries()) {
-      if (constraint) {
-        arm.quaternion.fromArray(constraint[i]!.shoulder)
-        elbow.quaternion.fromArray(constraint[i]!.elbow)
-      } else {
-        arm.quaternion.copy(rotation)
-        elbow.quaternion.identity()
-      }
-    }
-    for (const { thigh, knee, foot } of actor.sides) {
-      thigh.rotation.x = -Math.acos(clamp(1 - bend / (actor.dimensions.upperLeg + actor.dimensions.lowerLeg)))
-      knee.rotation.x = -2 * thigh.rotation.x
-      foot.rotation.x = t < 0 ? thigh.rotation.x : -preset.ankleRadians * clamp(t / preset.ankleSeconds)
-    }
+    actor.root.rotation.set(pitch(t), yaw, 0, 'YXZ')
     return endpoint
   }
   return {
