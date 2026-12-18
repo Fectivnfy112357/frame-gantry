@@ -1,5 +1,5 @@
 /** 组合顺序决定输出，例如运动先对齐节拍，再求曲线与弹簧叠加，最后裁剪值域。组件按帧查询同一结果，不维护跨帧状态。 */
-import { createDomainClock, ease, type DomainClock } from '@framegantry/det'
+import { createDomainClock, ease, progressOf, type DomainClock } from '@framegantry/det'
 import type { FigureDoc, ShapeDoc } from '@framegantry/schema'
 import { fail } from './errors.ts'
 import { at, type Poly } from './types.ts'
@@ -298,9 +298,8 @@ export function bindCameraPlan(plan: CameraPlan): (frame: number) => CameraPlanS
       }
       cameras.set(index, camera)
     }
-    const span = shot.span[1] - shot.span[0]
-    const raw = span <= 0 ? 0 : (frame - shot.span[0]) / span
-    const s = clamp01(shot.ease ? ease(shot.ease, clamp01(raw)) : clamp01(raw))
+    const progress = progressOf({ localFrame: frame - shot.span[0], validFrames: shot.span[1] - shot.span[0] })
+    const s = shot.ease ? clamp01(ease(shot.ease, progress)) : progress
     const depth = depths.get(index)
     return { ...camera(s), frame, shot: index, s, ...(depth ? { depthOfField: { ...depth } } : {}) }
   }

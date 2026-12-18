@@ -137,3 +137,45 @@ test('existing declared camera path produces the same boundary for integer and f
   invalid.shots[0]!.dof!.focus = 0
   assert.throws(() => cameraSolve(invalid, 0), /E_AUTHORING_DOF_FOCUS/)
 })
+
+test('compiled and fractional rails finish on the last frame, hold until the cut and reverse without prior state', () => {
+  const left: [number, number, number] = [0, 3, 7]
+  const right: [number, number, number] = [8, 3, 7]
+  const lookAt = { kind: 'point', at: [0, 0, 0] } as const
+  const plan: CameraPlan = {
+    id: 'rail-ends',
+    shots: [
+      {
+        span: [0, 5],
+        rig: 'dolly',
+        path: { points: [left, right] },
+        ease: 'quad-in',
+        lookAt: { ...lookAt, at: [...lookAt.at] }
+      },
+      {
+        span: [5, 10],
+        rig: 'dolly',
+        path: { points: [right, left] },
+        ease: 'quad-out',
+        lookAt: { ...lookAt, at: [...lookAt.at] }
+      },
+      { span: [10, 11], rig: 'dolly', path: { points: [right, left] }, from: 0.25, to: 0.75 }
+    ]
+  }
+  const prepared = solveCameraTrack({ cameraPlan: plan, durationFrames: 11, fps: 24, cutFrames: [] })
+  const hosts = hostPathTrack(plan as Parameters<typeof hostPathTrack>[0], [], prepared, 11)!
+  const x = (f: number) => cameraSolve(plan, f).position[0]
+  assert.equal(hosts[4]!.position[0], 8)
+  assert.equal(hosts[5]!.position[0], 8)
+  assert.equal(hosts[9]!.position[0], 0)
+  assert.deepEqual(prepared.cutBreaks, [5, 10])
+  assert.ok(!prepared.speeds.some(({ frame }) => frame === 5 || frame === 10))
+  for (const [f, expected] of [
+    [9.9, 0],
+    [1.5, 1.125],
+    [4.75, 8],
+    [5.5, 6.125],
+    [10.9, 6]
+  ] as const)
+    assert.ok(Math.abs(x(f) - expected) < 1e-10, 'source frame ' + f)
+})

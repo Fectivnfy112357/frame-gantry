@@ -298,7 +298,8 @@ test('完整定点注视的独立相机路径将求解位姿送入实际宿主',
     host,
     fact.frames.map(({ frame, position, target, fov }) => ({ frame, position, target, fov }))
   )
-  assert.notDeepEqual(host[0]!.position, host[11]!.position)
+  assert.deepEqual(host[0]!.position, [0, 2, 6])
+  assert.deepEqual(host[11]!.position, [2, 3, 6])
   for (const [label, span] of [
     ['missing-start', [1, 12]],
     ['missing-end', [0, 11]]
