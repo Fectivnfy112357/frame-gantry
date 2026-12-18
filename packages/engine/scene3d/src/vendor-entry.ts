@@ -43,7 +43,6 @@ export function install(
   win: any,
   options: {
     resolveToken?: (token: string) => string | number | null
-    toolNames?: readonly string[]
     performanceSeed?: PerformanceSeedScope
     vehicleCapture?: NonNullable<Parameters<typeof bindVehicleMotion>[1]>
   } = {}
@@ -84,7 +83,6 @@ export function install(
     const modelApi = createModelDoc({
       THREE,
       resolveToken,
-      toolNames: options.toolNames,
       csg: csg as any,
       preparedModel:
         prepared &&

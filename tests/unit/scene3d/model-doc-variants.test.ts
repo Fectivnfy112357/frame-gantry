@@ -3,19 +3,11 @@ import assert from 'node:assert/strict'
 import * as THREE_CORE from 'three'
 import { createModelDoc, MAX_MODEL_VARIANTS, ModelDocError } from '../../../packages/engine/scene3d/src/index.ts'
 import { VARIANT_MAX_SETS, readVariantSelection } from '@framegantry/schema'
-
-/**
- * ModelDoc 的 tool / params / variants。
- *
- * 三条判据各一条用例：
- *  - tool+params 成对、名字形状合法、原样透出（`UT-MODEL-10`）；
- *  - variants ≤ 3 组、select ∈ options、选择结果稳定（`UT-MODEL-11`）；
- *  - 布尔失败仍走 degraded，且记录里有那个节点 id（`UT-MODEL-12`）。
- */
+import { prepareModelDocument } from '@framegantry/scene3d/internal'
 
 const THREE = { ...THREE_CORE }
 const TOKENS: Record<string, string> = { 'color.surface': '#1f2937', 'material.roughness': '#777777' }
-const md = createModelDoc({ THREE, resolveToken: (t) => TOKENS[t] ?? null, toolNames: ['geo.module'] })
+const md = createModelDoc({ THREE, resolveToken: (t) => TOKENS[t] ?? null })
 
 const baseDoc = {
   units: 'm' as const,
@@ -23,38 +15,16 @@ const baseDoc = {
   nodes: [{ id: 'box', type: 'box', size: [1, 1, 1], material: 'body' }]
 }
 
-test('UT-MODEL-10 tool+params 成对出现、名字形状合法、原样透出；缺一半就拒绝', () => {
-  const withTool = md.build({
-    ...baseDoc,
-    tool: 'geo.module',
-    params: { kind: 'wall', width: 2, height: 3 }
-  })
-  assert.equal(withTool.tool, 'geo.module')
-  assert.deepEqual(withTool.params, { kind: 'wall', width: 2, height: 3 })
-  assert.deepEqual(withTool.variants, {}, '没声明 variants 时选择结果为空表')
-
-  assert.throws(
-    () => md.build({ ...baseDoc, tool: 'geo.module' }),
-    (err: Error) => (err as ModelDocError).code === 'E_MODEL_TOOL_PARAMS',
-    'tool 没有 params → 拒绝'
-  )
-  assert.throws(
-    () => md.build({ ...baseDoc, params: { width: 1 } }),
-    (err: Error) => (err as ModelDocError).code === 'E_MODEL_TOOL',
-    'params 没有 tool → 拒绝'
-  )
-  assert.throws(
-    () => md.build({ ...baseDoc, tool: 'geo', params: {} }),
-    (err: Error) => (err as ModelDocError).code === 'E_MODEL_TOOL',
-    'tool 名字必须是 <ns>.<member>'
-  )
-  for (const operation of [md.validate, md.build]) {
-    assert.throws(
-      () => operation({ ...baseDoc, tool: 'geo.nonexistent', params: {} }),
-      (err: Error) => (err as ModelDocError).code === 'E_MODEL_TOOL_UNKNOWN',
-      '名单外 tool 必须在 validate/build 期具名拒绝'
-    )
+test('模型文档拒绝已经删除的工具与参数字段，而不是忽略它们', () => {
+  for (const [path, value] of [
+    ['tool', 'geo.module'],
+    ['params', {}]
+  ] as const) {
+    for (const read of [md.build, md.validate, prepareModelDocument]) {
+      assert.throws(() => read({ ...baseDoc, [path]: value }), { code: 'E_MODEL_UNKNOWN_FIELD', pointer: '/' + path })
+    }
   }
+  assert.deepEqual(md.build(baseDoc).variants, {})
 })
 
 test('UT-MODEL-11 variants ≤ 3 组、select ∈ options；选择结果稳定且与 schema 的取法一致', () => {

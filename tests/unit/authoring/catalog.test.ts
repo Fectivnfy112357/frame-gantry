@@ -6,19 +6,10 @@ import { fileURLToPath } from 'node:url'
 import * as pkg from '@framegantry/authoring'
 import { authoring } from '@framegantry/authoring'
 import { MEMBER_NAMES, catalogEntries } from '../../../packages/engine/authoring/src/catalog.ts'
-import { install as installAuthoring } from '../../../packages/engine/authoring/src/vendor-entry.ts'
 import { validateParams, type JsonSchema } from '../../../packages/engine/authoring/src/spec.ts'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const pkgRoot = resolve(here, '../../../packages/engine/authoring')
-
-test('UT-AUTHORING-049 ModelDoc 工具名单只从 MEMBER_NAMES 派生并经 vendor 注入', () => {
-  const installed = installAuthoring({}) as { toolNames: readonly string[] }
-  const expected = MEMBER_NAMES.filter((name) => /^(geo|form|path)\./.test(name))
-  assert.deepEqual(installed.toolNames, expected)
-  assert.ok(installed.toolNames.includes('geo.module'))
-  assert.ok(!installed.toolNames.includes('camera.rig'))
-})
 
 /**
  * 核对公开成员、组合求解器、依赖边界与可组合的绘制行为。

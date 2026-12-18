@@ -1,7 +1,7 @@
 /**
  * 全局 THREE 的再导出垫片（第 4 条：能力包不自带第二份 three）。
  *
- * three-bvh-csg / three-mesh-bvh 的源码里写的是 import ... from 'three'。
+ * 布尔与空间索引依赖的源码里写的是 import ... from 'three'。
  * 打法：esbuild 用别名把 'three' 解析到本文件，这里从全局 window.THREE 取值再导出。
  * 这样 vendor 里只有一份 three（three.min.js），instanceof 判定与材质混用不会失效。
  *

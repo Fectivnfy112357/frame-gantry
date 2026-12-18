@@ -71,10 +71,6 @@ test('UT-AUTHORING-046 宿主接线：authoring 源码只占一行、两条通�
   assert.ok(html.includes('authoring: __fgAuthoringQuery(AUTHORING_API)'), 'drawAt 期通道进 ctx')
   assert.ok(html.includes('__renderSdk:authoring-degraded'))
   assert.ok(html.includes('__renderSdk:authoring-channel'), '哨兵必须在页面里（否则运行期无法区分 0 次与没通道）')
-  assert.ok(
-    html.includes('toolNames: AUTHORING_API && AUTHORING_API.toolNames || []'),
-    'ModelDoc 名单由 authoring 注入 scene3d'
-  )
   assert.equal(AUTHORING_VENDOR_FILE, 'vendor/authoring.min.js')
 
   const lines = html.split('\n').length

@@ -3,11 +3,7 @@ import { build } from 'esbuild'
 import { randomBytes } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import {
-  authoringPreparationModule,
-  encodeCheckpointJson,
-  modelAuthoringMembers
-} from '@framegantry/authoring/internal'
+import { authoringPreparationModule, encodeCheckpointJson } from '@framegantry/authoring/internal'
 import * as ThreeCore from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { sha256Hex } from '@framegantry/schema'
@@ -98,7 +94,6 @@ export async function compileScenePreparations(
   const producers = new Map<string, SceneProducer>()
   const prepared = new Map<string, Map<string, ScenePreparedEntry>>()
   const cache = join(workDir, '.scene-preparations', solver)
-  const tools = new Set(modelAuthoringMembers.filter((name) => /^(geo|form|path)\./.test(name)))
   function use<K extends Kind>(
     asset: PlannedAsset,
     kind: K,
@@ -206,7 +201,7 @@ export async function compileScenePreparations(
       sources.set(file, model.asset.sha256)
       const doc = use(model.asset, 'model', model.raw, [file], () => ({
         kind: 'model',
-        value: prepareModelDocument(model.raw, tools)
+        value: prepareModelDocument(model.raw)
       })).value
       for (const node of doc.nodes) {
         const input = modelPrimitiveInput(node, doc.unitScale)

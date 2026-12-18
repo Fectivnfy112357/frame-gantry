@@ -18,9 +18,7 @@ export type { DocVariantSet, MaterialSpec, ModelDoc, ModelNode, Transform, Vec2,
  * 三维线网/体积/遮挡的引擎侧附件由 compiler 的盒体适配器绘制；介质与遮挡只认显式世界盒。
  * 真实模型、贴图与环境附件受 U-A 阻塞，不属于本能力承诺；不得用泛光代称体积。
  *
- * 模型文档包括 `tool` / `params` / `variants` 三个字段。
- *  - `tool` + `params`：工具名由 authoring 从 `MEMBER_NAMES` 派生并经宿主注入；scene3d 在
- *    validate/build 期拒绝名单外名称。`params` 仍是纯数据并原样透出，模型校验不执行工具求解。
+ * 模型文档只装配已确定的几何；可调造型由空间域计算。
  *  - `variants`：单 doc ≤ 3 组；选择结果（`select ?? options[0]`）进 `BuiltModel.variants`，
  *    由调用方交给 fingerprint 的 V 集合。**几何摘要只看几何**，变体不进 digest——
  *    换变体是换组合，不是换构造。
@@ -44,10 +42,6 @@ export interface BuiltModel {
   /** 两次构造应相等的几何摘要 */
   digest: string
   degraded: DegradedBoolean[]
-  /** 文档声明的求解工具名（缺省 = 直接写节点树，不经工具） */
-  tool?: string
-  /** 工具参数面（原样透出，供组件与报告读） */
-  params?: Record<string, unknown>
   /** 变体选择结果（键为变体集名）；进 fingerprint 的 V 集合 */
   variants: Record<string, string>
   /** 节点 id → 对象（组件按名字找部件：换材质、挂相机、做动画） */
@@ -87,8 +81,6 @@ const NODE_PARAMS: Record<string, string[]> = {
 const COMMON_KEYS = ['id', 'type', 'material', 'transform', 'children']
 const TOKEN = /^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9]+)+$/
 const ID = /^[A-Za-z_][A-Za-z0-9_-]*$/
-/** 求解工具名：`<命名空间>.<成员>`（与 authoring 的成员名同形；名单本身在 authoring） */
-const TOOL = /^[a-z]+\.[a-z][a-z0-9-]*$/
 
 function fail(code: string, pointer: string, message: string): never {
   throw new ModelDocError(code, pointer, message)
@@ -130,8 +122,6 @@ export interface NormalizedDoc {
   materials: Record<string, MaterialSpec>
   nodes: NormalizedNode[]
   byId: Map<string, NormalizedNode>
-  tool?: string
-  params?: Record<string, unknown>
   /** 变体集声明（已校验 ≤ MAX_MODEL_VARIANTS 组、select ∈ options） */
   variants?: Record<string, DocVariantSet>
 }
@@ -149,10 +139,10 @@ export function modelVariantSelection(doc: NormalizedDoc): Record<string, string
 }
 
 /** 结构校验：未知字段拒绝、数值范围、材质只允许 token/数值、引用完整性。 */
-export function validateModelDoc(raw: unknown, toolNames: ReadonlySet<string> = new Set()): NormalizedDoc {
+export function validateModelDoc(raw: unknown): NormalizedDoc {
   if (!isObject(raw)) fail('E_MODEL_SHAPE', '', 'model doc must be an object')
   for (const k of Object.keys(raw)) {
-    if (!['units', 'materials', 'nodes', 'tool', 'params', 'variants'].includes(k))
+    if (!['units', 'materials', 'nodes', 'variants'].includes(k))
       fail('E_MODEL_UNKNOWN_FIELD', '/' + k, 'unknown field')
   }
   const units = (raw.units ?? 'm') as 'm' | 'cm' | 'mm'
@@ -202,19 +192,6 @@ export function validateModelDoc(raw: unknown, toolNames: ReadonlySet<string> = 
       materials[name] = out
     }
   }
-
-  // tool + params：成对出现。只写 tool 不写 params = 作者以为参数有缺省；只写 params 不写 tool =
-  // 一份没人消费的参数表。两种都明确拒绝（描述是内容，缺一半就会被读成「引擎没实现」）。
-  const tool = raw.tool
-  const params = raw.params
-  if (tool !== undefined || params !== undefined) {
-    if (typeof tool !== 'string' || !TOOL.test(tool))
-      fail('E_MODEL_TOOL', '/tool', 'tool must be "<namespace>.<member>" such as geo.module, got ' + String(tool))
-    if (!toolNames.has(tool)) fail('E_MODEL_TOOL_UNKNOWN', '/tool', 'unknown authoring tool ' + tool)
-    if (!isObject(params)) fail('E_MODEL_TOOL_PARAMS', '/params', 'tool needs a params object (pure JSON data)')
-  }
-  if (tool === undefined && params !== undefined)
-    fail('E_MODEL_TOOL', '/tool', 'params without tool: declare which solver produces the nodes')
 
   const variants: Record<string, DocVariantSet> = {}
   if (raw.variants !== undefined) {
@@ -345,8 +322,6 @@ export function validateModelDoc(raw: unknown, toolNames: ReadonlySet<string> = 
     materials,
     nodes,
     byId,
-    ...(typeof tool === 'string' ? { tool } : {}),
-    ...(isObject(params) ? { params: params as Record<string, unknown> } : {}),
     ...(Object.keys(variants).length > 0 ? { variants } : {})
   }
 }
@@ -362,8 +337,6 @@ export interface BuildOptions {
   csg?: CsgAdapter
   /** token 解析：材质只接受 token 名；解析不到时**报错**，不回落默认色 */
   resolveToken?: (token: string) => string | number | null
-  /** authoring 注入的封闭工具名单；不提供时有 tool 的 ModelDoc 会 fail-closed */
-  toolNames?: readonly string[]
   preparedModel?: (raw: unknown) => PreparedModel | undefined
   preparedPrimitive?: (input: ModelPrimitiveInput) => object | undefined
 }
@@ -604,8 +577,8 @@ export function prepareModelPrimitive(THREE: any, input: ModelPrimitiveInput, id
   }
 }
 
-export function prepareModelDocument(raw: unknown, tools: ReadonlySet<string>): PreparedModel {
-  const { byId: _, ...doc } = validateModelDoc(raw, tools)
+export function prepareModelDocument(raw: unknown): PreparedModel {
+  const { byId: _, ...doc } = validateModelDoc(raw)
   return doc
 }
 
@@ -616,7 +589,6 @@ export function createModelDoc(opts: BuildOptions): {
 } {
   const THREE = opts.THREE
   if (!THREE) throw new Error('createModelDoc requires THREE (vendor single bundle)')
-  const toolNames = new Set(opts.toolNames ?? [])
 
   function buildMaterials(doc: NormalizedDoc): Record<string, any> {
     const out: Record<string, any> = {}
@@ -685,7 +657,7 @@ export function createModelDoc(opts: BuildOptions): {
     const prepared = opts.preparedModel?.(docRaw)
     const doc = prepared
       ? { ...prepared, byId: new Map(prepared.nodes.map((node) => [node.id, node])) }
-      : validateModelDoc(docRaw, toolNames)
+      : validateModelDoc(docRaw)
     const materials = buildMaterials(doc)
     const degraded: DegradedBoolean[] = []
     const nodeIndex: Record<string, unknown> = {}
@@ -807,11 +779,9 @@ export function createModelDoc(opts: BuildOptions): {
       degraded,
       nodeIndex,
       materials,
-      ...(doc.tool ? { tool: doc.tool } : {}),
-      ...(doc.params ? { params: doc.params } : {}),
       variants: modelVariantSelection(doc)
     }
   }
 
-  return { build, validate: (doc) => validateModelDoc(doc, toolNames), isClosedManifold }
+  return { build, validate: validateModelDoc, isClosedManifold }
 }

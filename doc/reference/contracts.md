@@ -10,6 +10,8 @@
 
 Three 的 [镜头配置](../../packages/sdk/api/docs/assembly-sdk.md#按镜头声明三维场景) 在组件挂载期读取。挂载和逐帧上下文中的 `frames` 均为 `endFrame - startFrame`，不含结束帧。镜头参数留在组件内部，复用装配的主题、时钟和种子。
 
+`ModelDoc` 接收已确定的几何节点与变体；`tool`、`params` 不属于模型文档契约，写入会以 `E_MODEL_UNKNOWN_FIELD` 指向该字段。
+
 独立装配机位沿用既有 `camera.plan` 字段；出片适用条件、采样方式与冲突行为见[装配相机路径](../../packages/sdk/api/docs/assembly-sdk.md#装配相机路径)。[按已测事实挑选相机](../../packages/sdk/api/docs/assembly-sdk.md#按已测事实挑选相机)只输出既有相机计划，不改装配契约。
 
 离线 SDK 可用现有操作的必看声明、已绑定投影和实际绘制证据补选未锁定方向。作者锁定机位也要证明必看对象；缺席、遮挡或不能证明时拒绝捕获。详见[按已测事实挑选相机](../../packages/sdk/api/docs/assembly-sdk.md#按已测事实挑选相机)。仍不修改装配格式、硬切范围或运行时片段契约。 现有 SDK 运行入口可根据可复核的旧出片收据显式短改一句旁白；无源、越锁或接缝失证不发布。
