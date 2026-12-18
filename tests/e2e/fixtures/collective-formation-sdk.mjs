@@ -18,7 +18,7 @@ const manifest = {
   modality: 'dom',
   inputs: [{ name: 'reverse', type: 'enum', enum: ['yes', 'no'], required: false }],
   children: null,
-  themeTokens: { consumes: ['color.surface', 'color.text', 'color.accent'], optional: [] },
+  themeTokens: { consumes: ['color.surface', 'color.text', 'color.accent', 'color.warning'], optional: [] },
   assets: [],
   license: { source: 'self', license: 'MIT', redistributable: true },
   timing: { durationFrames: 48, cutPointsDeclared: [] },
@@ -60,9 +60,20 @@ export default {
         id,
         style: { x: 0, y: 0, w: 6, h: 6, background: tokens[i] }
       })),
+      { id: 'field-member', style: { x: 10, y: 5, w: 4, h: 4, background: 'color.warning' } },
       { id: 'ephemeral-particle', style: { x: 52, y: 52, w: 6, h: 6, background: 'color.accent' } }
     ] })
     el.formation = formation
+    const epoch = ctx.clock.projectSeconds
+    el.steering = p.prepareSteering({
+      tick: 0, individuals: [{ id: 'field-member', position: [10,5,0], velocity: zero }]
+    }, 2, {
+      stepSeconds: .5, radius: 1, minSeparation: 0, separation: 0, alignment: 0, cohesion: 0,
+      acceleration: { epochSeconds: epoch, field: {
+        kind: 'external', quantity: 'acceleration', sample: () => [24,0,0],
+        strength: (t) => t < epoch + .5 ? 1 : 0
+      }}
+    }, { maxSteps: 2, maxStateRows: 3 })
     el.particles = {
       count: 1, originX: 52, originY: 52, velocityX: 0, velocityY: 0, gravity: 0, lifeFrames: 8, jitter: 0, seed: 2
     }
@@ -74,7 +85,10 @@ export default {
     for (const { id, position } of rows) ctx.dom.get(id).set({ x: position[0], y: position[1] })
     const [particle] = p.particlesAt(ctx.el.particles, ctx.clock.localFrame)
     ctx.dom.get('ephemeral-particle').set({ opacity: particle.life })
-    window.formationProof = { assignments: formation.assignments, positions: rows.map(({id,position}) => ({id,position})) }
+    const step = Math.floor(p.localSecondsOf(ctx.clock) / .5)
+    const [field] = ctx.el.steering.at(Math.min(step,2)).individuals
+    ctx.dom.get(field.id).set({ x: field.position[0], y: field.position[1] })
+    window.formationProof = { field, assignments: formation.assignments, positions: rows.map(({id,position}) => ({id,position})) }
   }
 }`
 )
@@ -148,6 +162,14 @@ try {
         assert.equal(rgba.status, 0, rgba.stderr.toString())
         const pixel = (x, y) => rgba.stdout.subarray((y * 64 + x) * 4, (y * 64 + x) * 4 + 3)
         const background = pixel(1, 1)
+        const fieldX = 10 + 6 * (frame / 12)
+        assert.deepEqual(values.field, {
+          id: 'field-member',
+          position: [fieldX, 5, 0],
+          velocity: [frame === 0 ? 0 : 12, 0, 0]
+        })
+        assert.notDeepEqual(pixel(fieldX + 2, 7), background)
+        if (frame > 0) assert.deepEqual(pixel(12, 7), background)
         assert.notDeepEqual(pixel(x + 3, 19), background)
         assert.notDeepEqual(pixel(x + 3, 43), background)
         assert.equal(!pixel(54, 54).equals(background), expectedParticle)

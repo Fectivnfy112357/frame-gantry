@@ -123,3 +123,47 @@ test('steering reads the prior snapshot, seeks without stepping, and identifies 
     )
   }
 })
+
+test('external acceleration joins the adopted steering tick, resumes on source time and does not use display reads', () => {
+  const start = { tick: 0, individuals: [{ id: 'persistent', position: zero, velocity: zero }] }
+  const policy = { stepSeconds: 0.5, radius: 1, minSeparation: 0, separation: 0, alignment: 0, cohesion: 0 }
+  const budget = { maxSteps: 8, maxStateRows: 12 }
+  const calls: number[] = []
+  const field = {
+    kind: 'external',
+    quantity: 'acceleration',
+    sample(position: Point, seconds: number): Point {
+      assert.ok(Object.isFrozen(position))
+      calls.push(seconds)
+      return [2, 0, 0]
+    },
+    strength: (seconds: number) => (seconds < 11 ? 1 : 0)
+  } as const
+  const driven = { ...policy, acceleration: { epochSeconds: 10, field } }
+  const timeline = prepareSteering(start, 4, driven, budget)
+  assert.deepEqual(calls, [10, 10.5])
+  assert.deepEqual(timeline.at(4).individuals, [{ id: 'persistent', position: [3.5, 0, 0], velocity: [2, 0, 0] }])
+  timeline.at(0)
+  timeline.at(4)
+  assert.deepEqual(calls, [10, 10.5])
+  assert.deepEqual(prepareSteering(timeline.at(1), 4, driven, budget).at(4), timeline.at(4))
+  assert.deepEqual(calls, [10, 10.5, 10.5])
+  assert.deepEqual(prepareSteering(start, 4, policy, budget).at(4).individuals, start.individuals)
+  assert.throws(() => steerOnce(start.individuals, driven), /E_COLLECTIVE_FIELD_TIME/)
+  assert.throws(
+    () => steerOnce(start.individuals, { ...driven, acceleration: { epochSeconds: 1e100, field } }, 0),
+    /E_COLLECTIVE_FIELD_TIME/
+  )
+  assert.throws(
+    () =>
+      steerOnce(
+        start.individuals,
+        {
+          ...driven,
+          acceleration: { epochSeconds: 10, field: { ...field, quantity: 'displacement' as never } }
+        },
+        0
+      ),
+    /E_COLLECTIVE_FIELD_UNIT/
+  )
+})

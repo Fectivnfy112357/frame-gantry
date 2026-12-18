@@ -1,5 +1,6 @@
 import { axes, mapPoint, stableById, validatePoint, type Point } from './distribution.ts'
 import type { IndividualState } from './formation.ts'
+import { sampleField, type Field } from './field.ts'
 
 type StepPolicy = Readonly<{
   stepSeconds: number
@@ -8,12 +9,14 @@ type StepPolicy = Readonly<{
   separation: number
   alignment: number
   cohesion: number
+  /** Source epoch is the time of tick zero, including when resuming a later checkpoint. */
+  acceleration?: Readonly<{ epochSeconds: number; field: Field & { quantity: 'acceleration' } }>
 }>
 type Checkpoint = Readonly<{ tick: number; individuals: readonly IndividualState[] }>
 const key = (x: number, y: number, z: number) => x + '/' + y + '/' + z
 
 /** Fixed-step steering. Each tick reads one immutable input snapshot. */
-export function steerOnce(input: readonly IndividualState[], policy: StepPolicy): IndividualState[] {
+export function steerOnce(input: readonly IndividualState[], policy: StepPolicy, tick?: number): IndividualState[] {
   if (
     !(
       Number.isFinite(policy.stepSeconds) &&
@@ -28,6 +31,18 @@ export function steerOnce(input: readonly IndividualState[], policy: StepPolicy)
   )
     throw Error('E_COLLECTIVE_STEERING: invalid fixed-step neighborhood policy')
   const { radius, minSeparation, stepSeconds } = policy
+  const external = policy.acceleration
+  let seconds: number | undefined
+  if (external !== undefined) {
+    if (external.field?.quantity !== 'acceleration')
+      throw Error('E_COLLECTIVE_FIELD_UNIT: steering only adopts acceleration')
+    if (typeof tick !== 'number' || !Number.isSafeInteger(tick) || tick < 0 || !Number.isFinite(external.epochSeconds))
+      throw Error('E_COLLECTIVE_FIELD_TIME: acceleration needs an explicit source tick and epoch')
+    seconds = external.epochSeconds + tick * stepSeconds
+    const next = external.epochSeconds + (tick + 1) * stepSeconds
+    if (!Number.isFinite(seconds) || !Number.isFinite(next) || !(next > seconds))
+      throw Error('E_COLLECTIVE_FIELD_TIME: source step cannot be represented')
+  }
   const cells = new Map<string, IndividualState[]>()
   const ordered = stableById(input)
   const cellOf = (p: Point) => {
@@ -72,11 +87,16 @@ export function steerOnce(input: readonly IndividualState[], policy: StepPolicy)
         }
       }
     }
+    const acceleration: Point = external
+      ? sampleField(external.field, Object.freeze([...position] as Point), seconds!).vector
+      : [0, 0, 0]
     const next = mapPoint(
       (axis) =>
         velocity[axis] +
         stepSeconds *
-          (force[axis] + (nearby ? (align[axis] * policy.alignment + center[axis] * policy.cohesion) / nearby : 0))
+          (acceleration[axis] +
+            force[axis] +
+            (nearby ? (align[axis] * policy.alignment + center[axis] * policy.cohesion) / nearby : 0))
     )
     const point = mapPoint((axis) => position[axis] + stepSeconds * next[axis])
     validatePoint(next)
@@ -113,7 +133,7 @@ export function prepareSteering(
     )
   }
   const frames = [snapshot(start.individuals)]
-  for (let tick = firstTick; tick < throughTick; tick++) frames.push(snapshot(steerOnce(frames.at(-1)!, policy)))
+  for (let tick = firstTick; tick < throughTick; tick++) frames.push(snapshot(steerOnce(frames.at(-1)!, policy, tick)))
   return {
     at(tick: number): Checkpoint {
       if (!Number.isSafeInteger(tick) || tick < firstTick || tick > throughTick)

@@ -3,7 +3,7 @@ import { mapPoint, validatePoint, type Point } from './distribution.ts'
 export type Quantity = 'displacement' | 'velocity' | 'acceleration'
 type Sampler = (position: Point, seconds: number) => Point
 type Common = Readonly<{ quantity: Quantity; strength: (seconds: number) => number }>
-type Field =
+export type Field =
   | (Common & Readonly<{ kind: 'external' | 'guide'; sample: Sampler }>)
   | (Common & Readonly<{ kind: 'radial' | 'vortex'; center: Point; axis: Point; radius: number }>)
 
