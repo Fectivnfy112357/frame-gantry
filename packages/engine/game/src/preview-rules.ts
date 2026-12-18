@@ -79,6 +79,8 @@ export function createPreviewRules(
   let held: HeldMotion | undefined
   let motion: MotionCommit | undefined
   const receipts: Settlement[] = []
+  let display:
+    { before: ReadonlyMap<string, boolean>; timed: { target: string; value: boolean; at: number } | null } | undefined
   function prepare(
     frame: number,
     x: number,
@@ -107,7 +109,12 @@ export function createPreviewRules(
               ? [{ rule: rule.id, x: rule.lineX, reset: rule.reset }]
               : []
           )
-    const { first, held: nextHeld, movement: nextMotion } = solvePreviewTravel(frame, startX, x, retained, proposals)
+    const {
+      first,
+      contactFraction,
+      held: nextHeld,
+      movement: nextMotion
+    } = solvePreviewTravel(frame, startX, x, retained, proposals)
     const acceptedX = nextMotion.x
     const geometry = acceptBodies?.(acceptedX) ?? proposedBodies
     const occupancy = new Set<string>()
@@ -141,7 +148,13 @@ export function createPreviewRules(
     }
     function commit() {
       if (frame !== committedFrame + 1) throw new Error('E_PREVIEW_RULE: settlement no longer owns this step')
-      result = prior
+      const timed = contactFraction === null ? undefined : candidates.find(({ id }) => id === first?.rule)
+      display = {
+        before: result,
+        timed:
+          timed && contactFraction !== null ? { target: timed.target, value: timed.value, at: contactFraction } : null
+      }
+      result = new Map(prior)
       settled = activeRules
       lap = nextLap
       for (const [target, value] of writes) result.set(target, value)
@@ -165,6 +178,16 @@ export function createPreviewRules(
     readAt(frame: number, fraction: number) {
       if (!motion || motion.frame !== frame) throw new Error('E_PREVIEW_RULE: no adopted interval for this frame')
       return previewTravelAt(motion, fraction)
+    },
+    stateAt(frame: number, fraction: number): Readonly<Record<string, boolean>> {
+      if (!display || frame !== committedFrame || !Number.isFinite(fraction) || fraction < 0 || fraction > 1)
+        throw new Error('E_PREVIEW_RULE: missing committed rule display')
+      if (fraction === 1) return Object.fromEntries(result)
+      const flags = Object.fromEntries(display.before)
+      // Only the solver's measured contact has a substep time. Occupancy,
+      // key sampling and ordinary rules become visible at the step endpoint.
+      if (display.timed && fraction >= display.timed.at) flags[display.timed.target] = display.timed.value
+      return flags
     },
     lap: () => lap,
     state: () => Object.fromEntries(result) as Readonly<Record<string, boolean>>,

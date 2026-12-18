@@ -1,4 +1,4 @@
-import { prepareScenePath, type BuiltScene, type CameraSpec, type NormalizedScene } from '../scene-doc.ts'
+import type { BuiltScene, CameraSpec, NormalizedScene } from '../scene-doc.ts'
 import { createDomainClock } from '@framegantry/det'
 
 const supportsPath = (camera: NormalizedScene['camera']): camera is Extract<CameraSpec, { type: 'path' }> =>
@@ -14,16 +14,16 @@ export const cameraOperations = {
     phase: 'mount → sample',
     resources: ['requiresThree'],
     level: 'L1',
-    bind: (THREE: any) =>
+    bind: () =>
       function (
         o: any,
-        built: { camera: Pick<BuiltScene['camera'], 'spec'>; durationFrames: number },
+        built: Pick<BuiltScene, 'camera' | 'durationFrames'>,
         consume: (pose: ReturnType<BuiltScene['camera']['poseAt']>) => void
       ) {
         const { fps, instanceStartFrame, validFrames } = createDomainClock(o.clock)
         const window = { fromSeconds: instanceStartFrame / fps, toSeconds: (instanceStartFrame + validFrames) / fps }
         if (!supportsPath(built.camera.spec)) throw new Error('E_DOMAIN_CAMERA_PATH: expected path camera')
-        const sample = prepareScenePath(THREE, built.camera.spec, built.durationFrames)
+        const sample = built.camera.poseAt
         o.domain.add(
           {
             identity: { instancePath: o.instancePath, objectId: 'camera', resultName: 'path' },

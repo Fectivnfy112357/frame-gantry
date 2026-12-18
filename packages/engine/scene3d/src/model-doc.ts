@@ -364,6 +364,7 @@ export interface BuildOptions {
   resolveToken?: (token: string) => string | number | null
   /** authoring 注入的封闭工具名单；不提供时有 tool 的 ModelDoc 会 fail-closed */
   toolNames?: readonly string[]
+  preparedModel?: (raw: unknown) => PreparedModel | undefined
 }
 
 /**
@@ -410,6 +411,177 @@ export function isClosedManifold(geometry: any): boolean {
   return true
 }
 
+function scaleVec(v: unknown, len: 2 | 3, where: string, s: number): number[] {
+  return vec(v, len, where).map((n) => n * s)
+}
+
+export interface PreparedModel {
+  doc: Omit<NormalizedDoc, 'byId'>
+  meshes: Record<string, object>
+}
+
+function makeGeometry(
+  THREE: any,
+  doc: Pick<NormalizedDoc, 'unitScale'>,
+  node: NormalizedNode,
+  where: string
+): { geometry: any; material?: string } {
+  const s = doc.unitScale
+  switch (node.type) {
+    case 'box': {
+      const size = node.size === undefined ? [1, 1, 1] : scaleVec(node.size, 3, where + '/size', s)
+      const radius = node.radius === undefined ? 0 : num(node.radius, where + '/radius', { min: 0 }) * s
+      if (radius > 0) {
+        if (typeof THREE.RoundedBoxGeometry !== 'function')
+          fail('E_MODEL_ROUNDED_BOX', where + '/radius', 'RoundedBoxGeometry is not in the vendor bundle')
+        const segments = int(node.segments ?? 2, where + '/segments', 1)
+        return {
+          geometry: new THREE.RoundedBoxGeometry(
+            size[0] as number,
+            size[1] as number,
+            size[2] as number,
+            segments,
+            radius,
+            node.material as string | undefined
+          )
+        }
+      }
+      return { geometry: new THREE.BoxGeometry(size[0] as number, size[1] as number, size[2] as number) }
+    }
+    case 'sphere': {
+      const radius = num(node.radius ?? 0.5, where + '/radius', { positive: true }) * s
+      return {
+        geometry: new THREE.SphereGeometry(
+          radius,
+          int(node.widthSegments ?? 32, where + '/widthSegments'),
+          int(node.heightSegments ?? 16, where + '/heightSegments')
+        )
+      }
+    }
+    case 'cylinder': {
+      const rt = num(node.radiusTop ?? node.radius ?? 0.5, where + '/radiusTop', { min: 0 }) * s
+      const rb = num(node.radiusBottom ?? node.radius ?? 0.5, where + '/radiusBottom', { min: 0 }) * s
+      const h = num(node.height ?? 1, where + '/height', { positive: true }) * s
+      return {
+        geometry: new THREE.CylinderGeometry(
+          rt,
+          rb,
+          h,
+          int(node.radialSegments ?? 24, where + '/radialSegments'),
+          1,
+          node.openEnded === true
+        )
+      }
+    }
+    case 'cone': {
+      return {
+        geometry: new THREE.ConeGeometry(
+          num(node.radius ?? 0.5, where + '/radius', { positive: true }) * s,
+          num(node.height ?? 1, where + '/height', { positive: true }) * s,
+          int(node.radialSegments ?? 24, where + '/radialSegments')
+        )
+      }
+    }
+    case 'torus': {
+      return {
+        geometry: new THREE.TorusGeometry(
+          num(node.radius ?? 1, where + '/radius', { positive: true }) * s,
+          num(node.tube ?? 0.2, where + '/tube', { positive: true }) * s,
+          int(node.radialSegments ?? 16, where + '/radialSegments'),
+          int(node.tubularSegments ?? 64, where + '/tubularSegments')
+        )
+      }
+    }
+    case 'plane': {
+      return {
+        geometry: new THREE.PlaneGeometry(
+          num(node.width ?? 1, where + '/width', { positive: true }) * s,
+          num(node.height ?? 1, where + '/height', { positive: true }) * s,
+          int(node.widthSegments ?? 1, where + '/widthSegments'),
+          int(node.heightSegments ?? 1, where + '/heightSegments')
+        )
+      }
+    }
+    case 'capsule': {
+      return {
+        geometry: new THREE.CapsuleGeometry(
+          num(node.radius ?? 0.3, where + '/radius', { positive: true }) * s,
+          num(node.length ?? 0.6, where + '/length', { min: 0 }) * s,
+          int(node.capSegments ?? 8, where + '/capSegments'),
+          int(node.radialSegments ?? 16, where + '/radialSegments')
+        )
+      }
+    }
+    case 'lathe': {
+      const points = (node.points as unknown[]) ?? []
+      if (!Array.isArray(points) || points.length < 2)
+        fail('E_MODEL_LATHE', where + '/points', 'lathe needs >= 2 points')
+      const v2 = points.map((p, i) => {
+        const [x, y] = scaleVec(p, 2, where + '/points/' + i, s)
+        return new THREE.Vector2(x, y)
+      })
+      return { geometry: new THREE.LatheGeometry(v2, int(node.segments ?? 32, where + '/segments', 3)) }
+    }
+    case 'tube': {
+      const points = (node.points as unknown[]) ?? []
+      if (!Array.isArray(points) || points.length < 2) fail('E_MODEL_TUBE', where + '/points', 'tube needs >= 2 points')
+      const v3 = points.map((p, i) => {
+        const [x, y, z] = scaleVec(p, 3, where + '/points/' + i, s)
+        return new THREE.Vector3(x, y, z)
+      })
+      const curve = new THREE.CatmullRomCurve3(v3, node.closed === true)
+      return {
+        geometry: new THREE.TubeGeometry(
+          curve,
+          int(node.tubularSegments ?? 64, where + '/tubularSegments', 2),
+          num(node.radius ?? 0.1, where + '/radius', { positive: true }) * s,
+          int(node.radialSegments ?? 8, where + '/radialSegments', 3),
+          node.closed === true
+        )
+      }
+    }
+    case 'extrude': {
+      const shapePts = (node.shape as unknown[]) ?? []
+      if (!Array.isArray(shapePts) || shapePts.length < 3)
+        fail('E_MODEL_EXTRUDE', where + '/shape', 'extrude needs >= 3 outline points')
+      const shape = new THREE.Shape()
+      for (const [i, p] of shapePts.entries()) {
+        const [x, y] = scaleVec(p, 2, where + '/shape/' + i, s)
+        if (i === 0) shape.moveTo(x, y)
+        else shape.lineTo(x, y)
+      }
+      shape.closePath()
+      return {
+        geometry: new THREE.ExtrudeGeometry(shape, {
+          depth: num(node.depth ?? 0.2, where + '/depth', { positive: true }) * s,
+          bevelEnabled: node.bevelEnabled === true,
+          bevelSize: num(node.bevelSize ?? 0, where + '/bevelSize', { min: 0 }) * s,
+          bevelThickness: num(node.bevelThickness ?? 0, where + '/bevelThickness', { min: 0 }) * s,
+          steps: int(node.steps ?? 1, where + '/steps')
+        })
+      }
+    }
+    default:
+      fail('E_MODEL_NODE_TYPE', where + '/type', 'node type ' + node.type + ' is not a geometry node')
+  }
+}
+
+/** Material-independent primitives can be prepared before a canvas exists.
+ * CSG, instancing and parenting are still assembled by the same scene owner. */
+export function prepareModelPrimitives(THREE: any, raw: unknown, tools: ReadonlySet<string>): PreparedModel {
+  const { byId: _, ...doc } = validateModelDoc(raw, tools)
+  const meshes: Record<string, object> = {}
+  for (const node of doc.nodes) {
+    if (node.type === 'group' || node.type === 'instance' || node.type === 'csg') continue
+    const { geometry } = makeGeometry(THREE, doc, node, '/nodes/' + node.id)
+    const data = new THREE.BufferGeometry().copy(geometry).toJSON()
+    // Only buffer geometry data. UUIDs and object/user metadata are not input.
+    meshes[node.id] = data.data
+    geometry.dispose()
+  }
+  return { doc, meshes }
+}
+
 export function createModelDoc(opts: BuildOptions): {
   build: (doc: unknown) => BuiltModel
   validate: (doc: unknown) => NormalizedDoc
@@ -418,10 +590,6 @@ export function createModelDoc(opts: BuildOptions): {
   const THREE = opts.THREE
   if (!THREE) throw new Error('createModelDoc requires THREE (vendor single bundle)')
   const toolNames = new Set(opts.toolNames ?? [])
-
-  function scaleVec(v: unknown, len: 2 | 3, where: string, s: number): number[] {
-    return vec(v, len, where).map((n) => n * s)
-  }
 
   function buildMaterials(doc: NormalizedDoc): Record<string, any> {
     const out: Record<string, any> = {}
@@ -470,148 +638,6 @@ export function createModelDoc(opts: BuildOptions): {
     return out
   }
 
-  function makeGeometry(doc: NormalizedDoc, node: NormalizedNode, where: string): { geometry: any; material?: string } {
-    const s = doc.unitScale
-    switch (node.type) {
-      case 'box': {
-        const size = node.size === undefined ? [1, 1, 1] : scaleVec(node.size, 3, where + '/size', s)
-        const radius = node.radius === undefined ? 0 : num(node.radius, where + '/radius', { min: 0 }) * s
-        if (radius > 0) {
-          if (typeof THREE.RoundedBoxGeometry !== 'function')
-            fail('E_MODEL_ROUNDED_BOX', where + '/radius', 'RoundedBoxGeometry is not in the vendor bundle')
-          const segments = int(node.segments ?? 2, where + '/segments', 1)
-          return {
-            geometry: new THREE.RoundedBoxGeometry(
-              size[0] as number,
-              size[1] as number,
-              size[2] as number,
-              segments,
-              radius,
-              node.material as string | undefined
-            )
-          }
-        }
-        return { geometry: new THREE.BoxGeometry(size[0] as number, size[1] as number, size[2] as number) }
-      }
-      case 'sphere': {
-        const radius = num(node.radius ?? 0.5, where + '/radius', { positive: true }) * s
-        return {
-          geometry: new THREE.SphereGeometry(
-            radius,
-            int(node.widthSegments ?? 32, where + '/widthSegments'),
-            int(node.heightSegments ?? 16, where + '/heightSegments')
-          )
-        }
-      }
-      case 'cylinder': {
-        const rt = num(node.radiusTop ?? node.radius ?? 0.5, where + '/radiusTop', { min: 0 }) * s
-        const rb = num(node.radiusBottom ?? node.radius ?? 0.5, where + '/radiusBottom', { min: 0 }) * s
-        const h = num(node.height ?? 1, where + '/height', { positive: true }) * s
-        return {
-          geometry: new THREE.CylinderGeometry(
-            rt,
-            rb,
-            h,
-            int(node.radialSegments ?? 24, where + '/radialSegments'),
-            1,
-            node.openEnded === true
-          )
-        }
-      }
-      case 'cone': {
-        return {
-          geometry: new THREE.ConeGeometry(
-            num(node.radius ?? 0.5, where + '/radius', { positive: true }) * s,
-            num(node.height ?? 1, where + '/height', { positive: true }) * s,
-            int(node.radialSegments ?? 24, where + '/radialSegments')
-          )
-        }
-      }
-      case 'torus': {
-        return {
-          geometry: new THREE.TorusGeometry(
-            num(node.radius ?? 1, where + '/radius', { positive: true }) * s,
-            num(node.tube ?? 0.2, where + '/tube', { positive: true }) * s,
-            int(node.radialSegments ?? 16, where + '/radialSegments'),
-            int(node.tubularSegments ?? 64, where + '/tubularSegments')
-          )
-        }
-      }
-      case 'plane': {
-        return {
-          geometry: new THREE.PlaneGeometry(
-            num(node.width ?? 1, where + '/width', { positive: true }) * s,
-            num(node.height ?? 1, where + '/height', { positive: true }) * s,
-            int(node.widthSegments ?? 1, where + '/widthSegments'),
-            int(node.heightSegments ?? 1, where + '/heightSegments')
-          )
-        }
-      }
-      case 'capsule': {
-        return {
-          geometry: new THREE.CapsuleGeometry(
-            num(node.radius ?? 0.3, where + '/radius', { positive: true }) * s,
-            num(node.length ?? 0.6, where + '/length', { min: 0 }) * s,
-            int(node.capSegments ?? 8, where + '/capSegments'),
-            int(node.radialSegments ?? 16, where + '/radialSegments')
-          )
-        }
-      }
-      case 'lathe': {
-        const points = (node.points as unknown[]) ?? []
-        if (!Array.isArray(points) || points.length < 2)
-          fail('E_MODEL_LATHE', where + '/points', 'lathe needs >= 2 points')
-        const v2 = points.map((p, i) => {
-          const [x, y] = scaleVec(p, 2, where + '/points/' + i, s)
-          return new THREE.Vector2(x, y)
-        })
-        return { geometry: new THREE.LatheGeometry(v2, int(node.segments ?? 32, where + '/segments', 3)) }
-      }
-      case 'tube': {
-        const points = (node.points as unknown[]) ?? []
-        if (!Array.isArray(points) || points.length < 2)
-          fail('E_MODEL_TUBE', where + '/points', 'tube needs >= 2 points')
-        const v3 = points.map((p, i) => {
-          const [x, y, z] = scaleVec(p, 3, where + '/points/' + i, s)
-          return new THREE.Vector3(x, y, z)
-        })
-        const curve = new THREE.CatmullRomCurve3(v3, node.closed === true)
-        return {
-          geometry: new THREE.TubeGeometry(
-            curve,
-            int(node.tubularSegments ?? 64, where + '/tubularSegments', 2),
-            num(node.radius ?? 0.1, where + '/radius', { positive: true }) * s,
-            int(node.radialSegments ?? 8, where + '/radialSegments', 3),
-            node.closed === true
-          )
-        }
-      }
-      case 'extrude': {
-        const shapePts = (node.shape as unknown[]) ?? []
-        if (!Array.isArray(shapePts) || shapePts.length < 3)
-          fail('E_MODEL_EXTRUDE', where + '/shape', 'extrude needs >= 3 outline points')
-        const shape = new THREE.Shape()
-        for (const [i, p] of shapePts.entries()) {
-          const [x, y] = scaleVec(p, 2, where + '/shape/' + i, s)
-          if (i === 0) shape.moveTo(x, y)
-          else shape.lineTo(x, y)
-        }
-        shape.closePath()
-        return {
-          geometry: new THREE.ExtrudeGeometry(shape, {
-            depth: num(node.depth ?? 0.2, where + '/depth', { positive: true }) * s,
-            bevelEnabled: node.bevelEnabled === true,
-            bevelSize: num(node.bevelSize ?? 0, where + '/bevelSize', { min: 0 }) * s,
-            bevelThickness: num(node.bevelThickness ?? 0, where + '/bevelThickness', { min: 0 }) * s,
-            steps: int(node.steps ?? 1, where + '/steps')
-          })
-        }
-      }
-      default:
-        fail('E_MODEL_NODE_TYPE', where + '/type', 'node type ' + node.type + ' is not a geometry node')
-    }
-  }
-
   function applyTransform(obj: any, t: Transform | undefined, s: number, where: string): void {
     if (!t) return
     if (t.position !== undefined) {
@@ -629,7 +655,10 @@ export function createModelDoc(opts: BuildOptions): {
   }
 
   function build(docRaw: unknown): BuiltModel {
-    const doc = validateModelDoc(docRaw, toolNames)
+    const prepared = opts.preparedModel?.(docRaw)
+    const doc = prepared
+      ? { ...prepared.doc, byId: new Map(prepared.doc.nodes.map((node) => [node.id, node])) }
+      : validateModelDoc(docRaw, toolNames)
     const materials = buildMaterials(doc)
     const degraded: DegradedBoolean[] = []
     const nodeIndex: Record<string, unknown> = {}
@@ -681,7 +710,11 @@ export function createModelDoc(opts: BuildOptions): {
       } else if (node.type === 'csg') {
         obj = buildCsg(node, where)
       } else {
-        const { geometry } = makeGeometry(doc, node, where)
+        const entry = prepared?.meshes[node.id]
+        const geometry =
+          entry !== undefined
+            ? new THREE.BufferGeometryLoader().parse({ data: entry })
+            : makeGeometry(THREE, doc, node, where).geometry
         obj = new THREE.Mesh(geometry, materialFor(node))
       }
       obj.name = node.id

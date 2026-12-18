@@ -23,103 +23,34 @@ export default {
       models[name] = await fetch(opts.asset(MODELS[name])).then((r) => r.json())
     }
 
-    const checked = opts.scene3d.validateScene(doc)
-    const window = {
-      fromSeconds: opts.clock.instanceStartFrame / opts.fps,
-      toSeconds: (opts.clock.instanceStartFrame + opts.frames) / opts.fps
-    }
-    const address = (objectId) => ({ instancePath: opts.instancePath, objectId, resultName: 'resource' })
-    function bindInput(objectId, file, value) {
-      const identity = address(objectId)
-      const inputVersion = JSON.stringify(value)
-      opts.domain.add(
-        {
-          identity,
-          internal: true,
-          inputVersion,
-          cache: {
-            seed: null,
-            units: 'm',
-            stepSeconds: null,
-            assets: [{ id: file, digest: inputVersion }],
-            solverVersion: 'gorge-input-v1'
-          },
-          dependencies: [],
-          control: [],
-          window,
-          execution: { level: 'L0', prepare: () => value }
-        },
-        () => {}
+    const built = opts.scene3d.buildScene(doc, { models, clock: opts.clock })
+    opts.scene3d.camera.path(opts, built, (pose) => {
+      el.__pose = pose
+    })
+    scene.add(built.root)
+    if (built.root.userData.fog) scene.fog = built.root.userData.fog
+    el.__scene = built
+    el.__pathFov = built.camera.fov
+    if (built.terrain)
+      console.info(
+        '__renderSdk:scene-terrain ' +
+          JSON.stringify({
+            heights: built.terrain.heights.length,
+            segments: built.terrain.segments,
+            digest: built.terrain.digest,
+            sample: built.terrain.heightAt(0, 0)
+          })
       )
-      return identity
-    }
-    const terrain = bindInput('terrain', 'assets/scene.json#terrain', doc.terrain ?? null)
-    const modelNames = Object.keys(MODELS).sort()
-    const definitions = modelNames.map((name) => bindInput('model-' + name, MODELS[name], models[name]))
-    const { terrain: _terrain, camera: cameraInput, ...topology } = doc
-    el.__pathFov = checked.camera.fov
-    opts.domain.add(
-      {
-        identity: address('world'),
-        internal: true,
-        inputVersion: JSON.stringify({ ...topology, camera: cameraInput }),
-        cache: {
-          seed: null,
-          units: 'm',
-          stepSeconds: null,
-          assets: [{ id: 'assets/scene.json#layout', digest: JSON.stringify(topology) }],
-          solverVersion: 'gorge-world-v1'
-        },
-        dependencies: [terrain, ...definitions],
-        control: [],
-        window,
-        execution: {
-          level: 'L0',
-          prepare([surface, ...parts]) {
-            const modelDocs = Object.fromEntries(modelNames.map((name, index) => [name, parts[index]]))
-            return opts.scene3d.buildScene(
-              { ...topology, camera: cameraInput, ...(surface ? { terrain: surface } : {}) },
-              { models: modelDocs, clock: opts.clock }
-            )
-          }
-        }
-      },
-      (built) => {
-        scene.add(built.root)
-        if (built.root.userData.fog) scene.fog = built.root.userData.fog
-        el.__scene = built
-        if (built.terrain)
-          console.info(
-            '__renderSdk:scene-terrain ' +
-              JSON.stringify({
-                heights: built.terrain.heights.length,
-                segments: built.terrain.segments,
-                digest: built.terrain.digest,
-                sample: built.terrain.heightAt(0, 0)
-              })
-          )
-        console.info(
-          '__renderSdk:scene ' +
-            JSON.stringify({
-              digest: built.digest,
-              terrain: Boolean(built.terrain),
-              water: Boolean(built.water),
-              entities: built.entities.map((e) => e.id),
-              camera: built.camera.spec.type,
-              durationFrames: built.durationFrames
-            })
-        )
-      }
-    )
-    opts.scene3d.camera.path(
-      opts,
-      {
-        durationFrames: opts.frames,
-        camera: { spec: checked.camera }
-      },
-      (pose) => {
-        el.__pose = pose
-      }
+    console.info(
+      '__renderSdk:scene ' +
+        JSON.stringify({
+          digest: built.digest,
+          terrain: Boolean(built.terrain),
+          water: Boolean(built.water),
+          entities: built.entities.map((e) => e.id),
+          camera: built.camera.spec.type,
+          durationFrames: built.durationFrames
+        })
     )
   },
 

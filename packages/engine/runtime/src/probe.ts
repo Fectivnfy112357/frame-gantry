@@ -120,6 +120,12 @@ export type CameraWitnessRequest = { consumer: string; name: string; ref: Result
 type CameraObservation = Pick<ScreenProjection, 'viewId' | 'clip' | 'point' | 'viewport'> & {
   visibility: ScreenProjection['visibility']['kind']
   subjectBounds: { min: [number, number, number]; max: [number, number, number] } | null
+  view: {
+    viewProjection: number[]
+    referenceUp: [number, number, number]
+    right: [number, number, number]
+    up: [number, number, number]
+  } | null
 }
 export type CameraWitnessFrame = {
   frame: number
@@ -127,7 +133,6 @@ export type CameraWitnessFrame = {
   target: [number, number, number]
   fov: number
   roll: number
-  up: [number, number, number] | null
   observations: Array<CameraObservation | null>
 }
 

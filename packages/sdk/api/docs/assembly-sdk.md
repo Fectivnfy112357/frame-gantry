@@ -382,6 +382,8 @@ console.log(compiled.localPreviewEntry)
 
 组件在挂载时用 `opts.scene3d.buildScene(doc, {models, clock:opts.clock})` 得到场景，再将挂载上下文、场景和接收函数传给 `opts.scene3d.camera.path(opts, built, consume)` 或 `opts.scene3d.motion.vehicle(opts, built, consume)`。前者只接受路径机位，以实例有效帧数确定末帧构图，单帧保持起点，按当前分数帧直接调用相机曲线，位置与目标相对原曲线无近似误差。后者由宿主准备整帧表，按整数帧交付车辆根姿态、世界速度、轮转、相机和 HUD。用 `game.budget.maxTableFloats` 限制浮点通道，切镜标记按每帧一字节另计。容量不足、烘焙超时、状态子帧分别拒绝为 `E_DOMAIN_L2_CAPACITY`、`E_DOMAIN_L2_TIMEOUT`、`E_DOMAIN_L2_SUBFRAME`。接收函数保存当次结果供 `drawAt` 使用。
 
+对已登记的 SceneDoc，在同一编译输出目录重新编译时，世界布局、地形样本和网格、ModelDoc 的纯基元缓冲、路径机位的连续曲线按各自实际输入复用。改镜头不会重算这些不相关的世界结果；改模型不重算独立镜头路径。新的浏览器仍会建立自己的 GPU 资源，并按实际机位重新计算依赖视图的反射、裁切与画面。这里不是同一页面内热换资源，也不承诺不同输出目录共享计算缓存。
+
 ### 装配相机路径
 
 `camera.plan` 中显式的 `path` 与固定点注视可以驱动画面。各镜头的 `span` 从第 0 帧起按左闭右开区间连续覆盖全片；`camera.shots` 在这一路径只填写绑定，不另填 `scale` 或 `view`。装配共用一条主机位轨，沿用独立计划的视角。普通页面按整帧取样；子帧曝光页面按请求时刻求同一条路径，在各镜的左闭右开区间内取值，不跨切点混合。确实采用的路径在切点两侧均有三维内容时，会把换镜边界交给分段和快门采样；仅写入结构记录的计划不影响裁窗。只支持静止相机的体积切片也会在实际子帧检查前提，不符合时拒绝该帧。

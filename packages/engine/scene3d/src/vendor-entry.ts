@@ -10,6 +10,7 @@ import type { ReflectionHooks } from './scene-doc.ts'
 import { Brush, Evaluator, ADDITION, SUBTRACTION, INTERSECTION } from 'three-bvh-csg'
 import { createModelDoc } from './model-doc.ts'
 import { createSceneDoc } from './scene-doc.ts'
+import { sceneInputSignature, type ScenePreparedSource } from './scene-preparation.ts'
 import * as bindings from './bindings.ts'
 import { validateGameSpec } from './game-doc.ts'
 import { bindDomain, domains } from './domains.ts'
@@ -77,10 +78,22 @@ export function install(
       mesh?: object
     ) => void,
     readPaint?: (mesh: object) => boolean,
-    paintSize?: () => number
+    paintSize?: () => number,
+    prepared?: ScenePreparedSource
   ) {
-    const modelApi = createModelDoc({ THREE, resolveToken, toolNames: options.toolNames, csg: csg as any })
-    const sceneApi = createSceneDoc({ THREE, graphics, resolveToken, buildModel: modelApi.build })
+    const modelApi = createModelDoc({
+      THREE,
+      resolveToken,
+      toolNames: options.toolNames,
+      csg: csg as any,
+      preparedModel:
+        prepared &&
+        ((raw) => {
+          const model = prepared('model', sceneInputSignature(raw))
+          return model?.kind === 'model' ? model.value : undefined
+        })
+    })
+    const sceneApi = createSceneDoc({ THREE, graphics, resolveToken, buildModel: modelApi.build, prepared })
     const diveConstraints = createDiveConstraintSources(THREE)
     const buildScene: typeof sceneApi.build = (doc, input) => {
       const built = sceneApi.build(doc, input)
@@ -209,6 +222,7 @@ export function install(
       certifyProjection?: Parameters<typeof makeApi>[6]
       readPaint?: (mesh: object) => boolean
       paintSize?: () => number
+      prepared?: ScenePreparedSource
     } & Partial<ReflectionHooks>
   ) => {
     const api = makeApi(
@@ -223,7 +237,8 @@ export function install(
       hooks?.stageContactSound,
       hooks?.certifyProjection,
       hooks?.readPaint,
-      hooks?.paintSize
+      hooks?.paintSize,
+      hooks?.prepared
     )
     if (!hooks || typeof hooks.onDegraded !== 'function') return api
     const note = hooks.onDegraded

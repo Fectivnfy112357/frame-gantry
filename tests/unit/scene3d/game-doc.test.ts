@@ -1,3 +1,4 @@
+import { createDomainScheduler } from '@framegantry/authoring/internal'
 import { prepareHorizontalRegions } from '../../../packages/engine/scene3d/src/motion/horizontal-regions.ts'
 import test from 'node:test'
 import { execFileSync } from 'node:child_process'
@@ -573,7 +574,7 @@ test('地形尺寸、配色和输出帧率更新只重算真实车辆读取的�
     })
   }
   function fixture(initialWidth: number, initialFps: number, reverse = false) {
-    const mount = createDomainMount([])
+    const scheduler = createDomainScheduler()
     const counts = { vehicle: 0, unrelated: 0 }
     let latest: VehicleFrame | undefined
     let scenery: unknown
@@ -629,21 +630,30 @@ test('地形尺寸、配色和输出帧率更新只重算真实车辆读取的�
         }
       }
     }
-    const addScenery = () =>
-      mount.add(unrelated, (value) => {
-        scenery = value
-      })
-    if (reverse) addScenery()
-    mount.add(registerVehicle(initialWidth, initialFps), (frame) => {
-      latest = frame as VehicleFrame
-    })
-    if (!reverse) addScenery()
+    let next = registerVehicle(initialWidth, initialFps)
+    let view: Awaited<ReturnType<typeof scheduler.prepare>>
+    async function prepare() {
+      view = await scheduler.prepare(reverse ? [next, unrelated] : [unrelated, next])
+    }
     return {
-      mount,
       counts,
+      prepare,
+      async update(node: ResolvedDomainNode) {
+        next = node as typeof next
+        await prepare()
+      },
+      dispose: () => scheduler.dispose(),
       registerVehicle,
       sample() {
-        mount.sample(1.5)
+        view.sample(
+          1.5,
+          (values) => values,
+          (values) => {
+            latest = values[view.identities.findIndex(({ instancePath }) => instancePath === 'race')] as VehicleFrame
+            scenery = values[view.identities.findIndex(({ instancePath }) => instancePath === 'scenery')]
+          },
+          true
+        )
         assert.ok(latest)
         return { vehicle: latest, scenery }
       }
@@ -658,25 +668,25 @@ test('地形尺寸、配色和输出帧率更新只重算真实车辆读取的�
     const b = terrain(16)
     assert.deepEqual(a.heights, b.heights)
     assert.notEqual(a.heightAt(1, 1), b.heightAt(1, 1))
-    await warm.mount.prepare()
+    await warm.prepare()
     const initial = warm.sample()
-    await resizedCold.mount.prepare()
+    await resizedCold.prepare()
     const resized = resizedCold.sample()
     assert.notEqual(resized.vehicle.root.position[1], initial.vehicle.root.position[1])
-    await warm.mount.revise([warm.registerVehicle(16, 24)])
+    await warm.update(warm.registerVehicle(16, 24))
     assert.deepEqual(warm.sample(), resized)
     assert.equal(warm.sample().scenery, initial.scenery)
     assert.deepEqual(warm.counts, { vehicle: 2, unrelated: 1 })
-    await warm.mount.revise([warm.registerVehicle(16, 24, 'color.accent')])
+    await warm.update(warm.registerVehicle(16, 24, 'color.accent'))
     assert.deepEqual(warm.sample(), resized)
     assert.deepEqual(warm.counts, { vehicle: 2, unrelated: 1 })
-    await fpsCold.mount.prepare()
-    await warm.mount.revise([warm.registerVehicle(16, 48)])
+    await fpsCold.prepare()
+    await warm.update(warm.registerVehicle(16, 48))
     assert.deepEqual(warm.sample(), fpsCold.sample())
     assert.equal(warm.sample().scenery, initial.scenery)
     assert.deepEqual(warm.counts, { vehicle: 3, unrelated: 1 })
   } finally {
-    await Promise.all([warm.mount.dispose(), resizedCold.mount.dispose(), fpsCold.mount.dispose()])
+    await Promise.all([warm.dispose(), resizedCold.dispose(), fpsCold.dispose()])
   }
 })
 

@@ -150,3 +150,22 @@ test('物理锁在右边界延至下一步，同刻争占不发表运动或规�
   assert.deepEqual(opposed.state(), {})
   assert.deepEqual(opposed.movement(), before)
 })
+
+test('限位在真正接触相位点亮，普通规则等到已采用步骤末端', () => {
+  const rules = createPreviewRules(
+    [
+      { id: 'held', target: 'held', value: true, lineX: 4, effect: 'lock-motion' },
+      { id: 'ordinary-line', target: 'passed', value: true, lineX: 3 },
+      { id: 'ordinary-key', target: 'key', value: true, jumpBeforeX: 9 }
+    ],
+    ['held', 'passed', 'key']
+  )
+  rules.step(0, 0)
+  rules.step(1, 10, true)
+  assert.deepEqual(rules.stateAt(1, 0.35), {})
+  assert.deepEqual(rules.stateAt(1, 0.4), { held: true })
+  assert.deepEqual(rules.stateAt(1, 0.99), { held: true })
+  assert.deepEqual(rules.stateAt(1, 1), { held: true, passed: true, key: true })
+  assert.equal(rules.readAt(1, 0.4), 4)
+  assert.throws(() => rules.stateAt(0, 0.4), /missing committed rule display/)
+})

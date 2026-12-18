@@ -160,8 +160,9 @@ function installSightlineFixture() {
     `export default {
     mount(el,o) {
       const T=o.three;
+      if(o.slots.label==='framed-custom-up'||o.slots.label==='blocked-custom-up')o.camera.up.set(0.5,1,0);
       const panel=(id,w,h)=>{const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial()); m.name=id; m.frustumCulled=false; o.scene.add(m); o.scene3d.observeOpaqueMesh(m); return m};
-      el.target=panel('inserted',o.slots.label==='unfittable'?10:o.slots.label==='framed'?1.2:0.8,0.8);
+      el.target=panel('inserted',o.slots.label==='unfittable'?10:o.slots.label.startsWith('framed')?1.2:0.8,0.8);
       el.leftRight=panel('slot-wall',0.65,2.4);
       el.axis=panel('axial-wall',0.26,2.4);
       el.axis.position.z=el.leftRight.position.z=1.2;
@@ -186,6 +187,7 @@ function installSightlineFixture() {
       if(slots.label==='empty')el.target.visible=el.leftRight.visible=el.axis.visible=false;
       if(slots.label==='empty-draw')el.target.geometry.setDrawRange(0,0);
       if(slots.label==='unknown'){el.axis.material.transparent=true;el.axis.material.opacity=0.6;}
+      if(slots.label==='blocked-custom-up'){el.axis.scale.x=14;el.axis.scale.y=14;}
     }
   }`,
     { outputs: { visible: { kind: 'screenProjection', objectIds: ['inserted'] } } }
@@ -292,7 +294,8 @@ async function inspectDirector() {
     ['director-duration', 'forward', [-1, 1]],
     ['director-translated', 'translated', [-1, 1]],
     ['director-offscreen-roll', 'offscreen', [-1, 1]],
-    ['director-explicit-framing', 'framed', [-1, 1]]
+    ['director-explicit-framing', 'framed', [-1, 1]],
+    ['director-custom-up', 'framed-custom-up', [-1, 1]]
   ]) {
     const unsplit = name === 'director-duration'
     const compiled = await build(name, label, false, unsplit)
@@ -321,7 +324,22 @@ async function inspectDirector() {
     const subjectX = label === 'offscreen' ? 8 : label === 'translated' ? 1.25 : 0
     assert.ok(trace.measured.every(({ target }) => Math.abs(target[0] - subjectX) < 1e-6))
     if (label === 'offscreen')
-      assert.ok(trace.measured.every(({ roll, up }) => roll === 30 && up && Math.abs(up[0]) > 0.2))
+      assert.ok(
+        trace.measured.every(
+          ({ roll, observations }) =>
+            roll === 30 && observations.every(({ view }) => view && Math.abs(view.up[0]) > 0.2)
+        )
+      )
+    if (label === 'framed-custom-up') {
+      const views = trace.measured.flatMap(({ observations }) => observations.map(({ view }) => view))
+      assert.ok(
+        views.length > 0 &&
+          views.every(
+            ({ referenceUp, up, viewProjection }) =>
+              referenceUp[0] === 0.5 && Math.abs(up[0]) > 0.2 && viewProjection.length === 16
+          )
+      )
+    }
     assert.ok(
       trace.measured
         .flatMap(({ observations }) => observations)
@@ -354,7 +372,7 @@ async function inspectDirector() {
         'final capture must show the bright target, not the dark blocking wall'
       )
     }
-    if (label === 'framed') {
+    if (label.startsWith('framed')) {
       const data = execFileSync('ffmpeg', [
         '-v',
         'error',
@@ -457,6 +475,7 @@ async function inspectDirector() {
   }
   for (const [label, lock, reason] of [
     ['unknown', false, /required operation facts conflict/],
+    ['blocked-custom-up', false, /required operation facts conflict/],
     ['unattested', false, /no certified draw geometry/],
     ['forward', true, /required operation facts conflict/],
     ['forward', 'all', /required operation facts conflict with the author-locked views/],
@@ -754,18 +773,33 @@ async function inspectSceneDependencies() {
       }
     ]
   }
-  const asset = 'assets/spire.model.json'
-  const assetPath = join(folder, asset)
+  const scenePath = 'assets/scene.json'
+  const modelPath = 'assets/spire.model.json'
   const manifestPath = join(folder, 'manifest.json')
-  const before = readFileSync(assetPath)
   const manifestBefore = readFileSync(manifestPath)
-  const take = async (name) => {
-    const { artifact, plan, outDir } = await compile(doc, 'scene-deps-' + name)
+  const sceneBefore = readFileSync(join(folder, scenePath))
+  const modelBefore = readFileSync(join(folder, modelPath))
+  const manifest = JSON.parse(manifestBefore)
+  const replace = (asset, value) => {
+    const bytes = Buffer.from(JSON.stringify(value))
+    writeFileSync(join(folder, asset), bytes)
+    Object.assign(
+      manifest.assets.find(({ path }) => path === asset),
+      {
+        bytes: bytes.length,
+        sha256: createHash('sha256').update(bytes).digest('hex')
+      }
+    )
+    writeFileSync(manifestPath, JSON.stringify(manifest))
+  }
+  const take = async (workspace) => {
+    const { artifact, plan, outDir } = await compile(doc, 'scene-deps-' + workspace)
     const framesDir = join(outDir, 'frames')
     const result = await renderArtifact(artifact, plan, {
       root,
       outDir,
       framesDir,
+      resume: workspace === 'reopen',
       workers: 1,
       envDrift: false,
       argv: buildHyperframesArgv({
@@ -778,47 +812,68 @@ async function inspectSceneDependencies() {
         envDrift: false
       })
     })
-    const versions = {}
-    const tag = '__renderSdk:domain-version '
-    for (const line of result.first.renderLog.text.split('\n'))
-      if (line.includes(tag)) {
-        const { identity, version } = JSON.parse(line.slice(line.indexOf(tag) + tag.length))
-        versions[identity.objectId] = version
-      }
-    assert.deepEqual(Object.keys(versions).sort(), ['camera', 'model-boulder', 'model-spire', 'terrain', 'world'])
-    return { versions, frames: result.finalFrames.frameFileSha256 }
+    const calculated = JSON.parse(readFileSync(join(outDir, 'scene-preparation.json'), 'utf8'))
+    const actual = result.first.renderLog.text
+      .split('\n')
+      .filter((line) => line.includes('__renderSdk:scene-prepared '))
+      .map((line) => JSON.parse(line.split('__renderSdk:scene-prepared ')[1]))
+    assert.deepEqual(
+      [...new Set(actual.filter(({ instance }) => instance === 'gorge').map(({ kind }) => kind))].sort(),
+      ['camera-path', 'model', 'terrain', 'world-layout']
+    )
+    return { calculated, frames: result.finalFrames.frameFileSha256 }
+  }
+  function ran(result) {
+    return result.calculated
+      .filter((row) => row.calculations)
+      .map(({ kind, asset }) => kind + ':' + asset)
+      .sort()
+  }
+  function assertValidRevision(prior, edit, cold, expected) {
+    assert.deepEqual(ran(edit), expected)
+    assert.notDeepEqual(edit.frames, prior.frames)
+    assert.deepEqual(
+      edit.frames,
+      cold.frames,
+      'reopened picture must match the same edited inputs from cold preparation'
+    )
+    assert.equal(ran(cold).length, 5)
   }
   try {
-    const original = await take('base')
-    const model = JSON.parse(before)
+    const original = await take('reopen')
+    assert.equal(ran(original).length, 5)
+    const scene = JSON.parse(sceneBefore)
+    scene.camera.points[0][0] += 3
+    replace(scenePath, scene)
+    const cameraEdited = await take('reopen')
+    assertValidRevision(original, cameraEdited, await take('camera-cold'), ['camera-path:' + scenePath])
+
+    const model = JSON.parse(modelBefore)
     model.nodes.find(({ id }) => id === 'shaft').size[1] *= 1.25
     model.materials.stone.base = 'color.accent'
-    const revised = Buffer.from(JSON.stringify(model))
-    const manifest = JSON.parse(manifestBefore)
-    Object.assign(
-      manifest.assets.find(({ path }) => path === asset),
-      {
-        bytes: revised.length,
-        sha256: createHash('sha256').update(revised).digest('hex')
-      }
-    )
-    writeFileSync(assetPath, revised)
-    writeFileSync(manifestPath, JSON.stringify(manifest))
-    const result = await take('revised')
-    const changed = Object.keys(original.versions)
-      .filter((id) => original.versions[id] !== result.versions[id])
-      .sort()
-    assert.deepEqual(changed, ['model-spire', 'world'])
-    assert.notDeepEqual(result.frames, original.frames)
+    replace(modelPath, model)
+    const modelEdited = await take('reopen')
+    assertValidRevision(cameraEdited, modelEdited, await take('model-cold'), ['model:' + modelPath])
+
+    scene.terrain.seed += 23
+    replace(scenePath, scene)
+    const terrainEdited = await take('reopen')
+    assertValidRevision(modelEdited, terrainEdited, await take('terrain-cold'), [
+      'terrain:' + scenePath,
+      'world-layout:' + scenePath
+    ])
     console.log(
       JSON.stringify({
-        changed,
-        kept: Object.keys(original.versions).filter((id) => !changed.includes(id)),
-        observableFramesChanged: true
+        original: ran(original),
+        camera: ran(cameraEdited),
+        model: ran(modelEdited),
+        terrain: ran(terrainEdited),
+        allEditedFramesEqualCold: true
       })
     )
   } finally {
-    writeFileSync(assetPath, before)
+    writeFileSync(join(folder, scenePath), sceneBefore)
+    writeFileSync(join(folder, modelPath), modelBefore)
     writeFileSync(manifestPath, manifestBefore)
   }
 }

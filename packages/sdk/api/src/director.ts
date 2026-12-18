@@ -41,9 +41,9 @@ function adoptedObservation(
 ): CameraFactObservation['state'] {
   const state = observationState(observation)
   if (state !== 'visible' || intended === undefined) return state
-  if (!frame || !observation?.subjectBounds) return 'unknown'
-  const { width, height } = observation.viewport
-  const projected = readShotFraming(frame, observation.subjectBounds, width / height)
+  if (!frame || !observation?.subjectBounds || !observation.view) return 'unknown'
+  const { height } = observation.viewport
+  const projected = readShotFraming(observation.view.viewProjection, observation.subjectBounds)
   if (!projected?.fit || Math.abs(projected.height - intended) > 1 / height) return 'outside'
   return 'visible'
 }
@@ -78,11 +78,20 @@ function observedProposal(
   const min = [Infinity, Infinity, Infinity]
   const max = [-Infinity, -Infinity, -Infinity]
   let aspect = Infinity
+  let referenceUp: CameraWitnessFrame['target'] | undefined
   for (const [i, frame] of frames.entries()) {
     for (const [k, observation] of frame.observations.entries()) {
       const geometry = observation?.subjectBounds
       const fact = requests[i]?.requests[k]
-      if (!geometry || !fact || frame.frame !== requests[i]?.frame) continue
+      if (!geometry || !fact || !observation.view || frame.frame !== requests[i]?.frame) continue
+      const up = observation.view.referenceUp
+      if (
+        !up.every(Number.isFinite) ||
+        !Math.hypot(...up) ||
+        (referenceUp && up.some((value, axis) => value !== referenceUp![axis]))
+      )
+        return null
+      referenceUp = up
       aspect = Math.min(aspect, observation.viewport.width / observation.viewport.height)
       const center: CameraWitnessFrame['target'] = [0, 0, 0]
       for (let axis = 0; axis < 3; axis++) {
@@ -96,7 +105,7 @@ function observedProposal(
       bounds.set(key, samples)
     }
   }
-  if (![...min, ...max, aspect].every(Number.isFinite) || aspect <= 0) return null
+  if (![...min, ...max, aspect].every(Number.isFinite) || aspect <= 0 || !referenceUp) return null
   // Choose the strongest observed horizontal travel. For a still subject,
   // prefer looking at its wider supported face rather than world origin.
   let dx = 0,
@@ -152,6 +161,7 @@ function observedProposal(
     center,
     halfExtents: [(max[0]! - min[0]!) / 2, (max[1]! - min[1]!) / 2, (max[2]! - min[2]!) / 2],
     aspect,
+    referenceUp,
     angles: [heading - opening, heading + opening, heading].map(degrees)
   }
 }
@@ -509,7 +519,7 @@ export async function prepareDirectedAssembly(
       const previous = final.at(-1)
       const frameGeometry = (frame: number) => {
         const sample = framing.find(({ from, to }) => frame >= from && frame <= to)
-        return sample && [sample.center, sample.halfExtents, sample.aspect]
+        return sample && [sample.center, sample.halfExtents, sample.aspect, sample.referenceUp]
       }
       const sameTarget = isDeepStrictEqual(frameGeometry(step.from), previous && frameGeometry(previous.to))
       if (!originalStarts.has(step.from) && previous?.view?.azimuth === step.view?.azimuth && sameTarget) {

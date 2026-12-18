@@ -1,3 +1,5 @@
+import { encodeCheckpointJson } from '@framegantry/authoring/internal'
+import type { CompiledScenePreparations } from './scene-preparations.ts'
 import type { PreparedLocalMediaLayer } from './local-media.ts'
 import { EXPOSURE_DOM_PAGE_INLINE } from './exposure-dom.ts'
 import type { RenderPlan, ResultRef } from '@framegantry/schema'
@@ -80,6 +82,7 @@ export interface HostTemplateInput {
   /** 静态可枚举的资产映射：<componentId>#<logicalPath> → URL（唯一产源是编译器） */
   assetMap?: Record<string, string>
   assetVersions?: Record<string, { digest: string }>
+  scenePreparations?: CompiledScenePreparations
   /** required 资产的预取条目（只覆盖 required，不是整份清单预加载） */
   preloadAssets?: string[]
   faults?: CompileFault[]
@@ -422,7 +425,8 @@ export function renderHostHtml(input: HostTemplateInput): string {
       subframe ? input.cameraPath : undefined,
       input.worldOwners,
       input.cameraWitness,
-      input.videoLayer
+      input.videoLayer,
+      input.scenePreparations
     ),
     '</script>',
     '</body></html>',
@@ -449,7 +453,8 @@ function bootstrap(
   cameraPath?: HostTemplateInput['cameraPath'],
   worldOwners?: HostTemplateInput['worldOwners'],
   cameraWitness = false,
-  videoLayer?: PreparedLocalMediaLayer
+  videoLayer?: PreparedLocalMediaLayer,
+  scenePreparations?: CompiledScenePreparations
 ): string {
   const data = instances.map((i) => ({
     p: i.instancePath,
@@ -577,6 +582,9 @@ function bootstrap(
     '  }',
     '  var draining=null; function disposeInstances(){ if(draining)return draining; if(document.removeEventListener) document.removeEventListener("webglcontextlost",contextLost,true); draining=DOMAIN_MOUNT.dispose().catch(function(e){console.error("__renderSdk:dispose-failed " + JSON.stringify({message:String(e)}))}).then(function(){Object.values(components).forEach(function(o){ ["threeApi","pixiApi"].forEach(function(k){var api=o[k]; o[k]=null; if(api && typeof api.dispose === "function") try {api.dispose()} catch(e){console.error("__renderSdk:dispose-failed " + JSON.stringify({instance:o.inst.p,message:String(e)}))} }); });}); return draining; }',
     '  if(window.addEventListener) window.addEventListener("pagehide",function(e){ if(!e.persisted) disposeInstances(); });',
+    '  var SCENE_PREPARED = JSON.parse(' +
+      JSON.stringify(encodeCheckpointJson(scenePreparations ?? {})).replace(/</g, '\\u003c') +
+      ');',
     '  function threeExtras(o) {',
     '    if (!o.threeApi) return {}',
     '    return {',
@@ -596,7 +604,7 @@ function bootstrap(
     '      environment: function (url) { return o.threeApi.setEnvironment(url) },',
     // 模型描述构造器（宿主以 ctx 注入，组件不 import 能力包）
     // 实例级绑定：token 解析走该实例的 guard（未声明 token 会被记成越权读，而不是静默取到值）
-    '      scene3d: SCENE3D && typeof SCENE3D.bind === "function" ? SCENE3D.bind(o.theme, { readView:function(){return o.threeApi.camera}, readScene:function(){return o.threeApi.scene}, ownsOpaqueUpload:o.threeApi.ownsOpaqueUpload, stageContactSound:function(asset,gain,events){stageContactSound(o.inst,asset,gain,events)}, onDegraded: authoringNote, planarReflection:o.threeApi.planarReflection, shader:function(spec){ return o.threeApi.shader(spec,o.theme) }' +
+    '      scene3d: SCENE3D && typeof SCENE3D.bind === "function" ? SCENE3D.bind(o.theme, { readView:function(){return o.threeApi.camera}, readScene:function(){return o.threeApi.scene}, ownsOpaqueUpload:o.threeApi.ownsOpaqueUpload, stageContactSound:function(asset,gain,events){stageContactSound(o.inst,asset,gain,events)}, prepared: SCENE_PREPARED[o.inst.cid] && function(kind,input){var entries=SCENE_PREPARED[o.inst.cid];var found=entries.find(function(row){return row.result.kind===kind&&row.input===input});if(!found)return undefined;console.info("__renderSdk:scene-prepared "+JSON.stringify({instance:o.inst.p,kind:kind}));return structuredClone(found.result);}, onDegraded: authoringNote, planarReflection:o.threeApi.planarReflection, shader:function(spec){ return o.threeApi.shader(spec,o.theme) }' +
       (cameraWitness
         ? ', readPaint:function(mesh){return CAMERA_WITNESS_FRAME!==null && o.threeApi.provesCameraPaint(mesh,CAMERA_WITNESS_FRAME);}, paintSize:function(){return CAMERA_WITNESS_FRAME===null?-1:o.threeApi.cameraPaintSize(CAMERA_WITNESS_FRAME);}, certifyProjection:function(result,visibility,mesh){if(CAMERA_WITNESS_FRAME!==null)CAMERA_PROJECTIONS.set(result,{owner:o.inst.p,shape:JSON.stringify(result),visibility:visibility.kind,subjectBounds:o.threeApi.cameraSubjectBounds(mesh)});}'
         : '') +
@@ -827,8 +835,8 @@ function bootstrap(
     lines.push(
       '  window.__framegantryCameraWitness=function(frame,requests){',
       '    if(!Number.isSafeInteger(frame)||frame<0||frame>=DURATION||!window.__renderSdk.ready?.ok||!CAMERA_TRACK||!CAMERA_TRACK[frame]) throw new Error("E_CAMERA_WITNESS: frame unavailable");',
-      '    CAMERA_WITNESS_FRAME=frame; try { drawAt(frame); CAMERA_PROJECTIONS=new WeakMap(); DOMAIN_MOUNT.resetViewReads(); var view=CAMERA_TRACK[frame], owner=Object.values(components).find(function(o){return o.threeApi&&frame>=o.inst.s&&frame<o.inst.e}), up=owner&&owner.threeApi.camera.matrixWorld.elements.slice(4,7);',
-      '    return {frame:frame,position:view.position,target:view.target,fov:view.fov,roll:view.roll||0,up:up||null,observations:requests.map(function(q){',
+      '    CAMERA_WITNESS_FRAME=frame; try { drawAt(frame); CAMERA_PROJECTIONS=new WeakMap(); DOMAIN_MOUNT.resetViewReads(); var view=CAMERA_TRACK[frame];',
+      '    return {frame:frame,position:view.position,target:view.target,fov:view.fov,roll:view.roll||0,observations:requests.map(function(q){',
       '      var o=components[q.consumer], s=components[q.ref.instancePath];',
       '      if(!o || !s || !s.threeApi || frame<o.inst.s || frame>=o.inst.e || frame<s.inst.s || frame>=s.inst.e) return null;',
       '      var linked=o.inst.refs[q.name]; if(!linked || linked.instancePath!==q.ref.instancePath || linked.objectId!==q.ref.objectId || linked.resultName!==q.ref.resultName) throw new Error("E_CAMERA_WITNESS: fact does not match the bound source");',
@@ -848,7 +856,7 @@ function bootstrap(
       '        if(css.backgroundColor!=="rgba(0, 0, 0, 0)"||css.backgroundImage!=="none"||css.opacity!=="1"||css.transform!=="none"||css.boxShadow!=="none")return true;',
       '        return Array.from(v.el.children).some(function(child){if(child===canvas || getComputedStyle(child).display==="none")return false; return [child].concat(Array.from(child.querySelectorAll("*"))).some(function(n){var style=getComputedStyle(n);return style.visibility!=="hidden" && style.display!=="none" && n.getClientRects().length>0;});});',
       '      });',
-      '      return {viewId:projection.viewId,clip:projection.clip,point:projection.point,viewport:projection.viewport,visibility:overlapping?"unknown":evidence.visibility,subjectBounds:evidence.subjectBounds};',
+      '      return {viewId:projection.viewId,clip:projection.clip,point:projection.point,viewport:projection.viewport,visibility:overlapping?"unknown":evidence.visibility,subjectBounds:evidence.subjectBounds,view:s.threeApi.cameraPaintView(frame)};',
       '    })}; } finally { CAMERA_WITNESS_FRAME=null; }',
       '  };'
     )
@@ -889,7 +897,7 @@ function bootstrap(
   lines.push('      throw new Error("__ready failed: " + r.failures.join(" | "));')
   lines.push('    }')
   lines.push(
-    '    var prepared = await DOMAIN_MOUNT.prepare(); prepared.records.forEach(function(r){ console.info("__renderSdk:domain-prepare " + JSON.stringify({identity:r.identity,level:r.level,elapsedMs:r.elapsedMs,budgetMs:r.budgetMs,tableBytes:r.tableBytes})); }); await Promise.all(prepared.identities.filter(function(id){return INSTANCES.some(function(inst){return inst.p===id.instancePath && inst.cid==="shot.scene-gorge"})}).map(async function(id){var bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(prepared.versionOf(id))); var version=Array.from(new Uint8Array(bytes),function(n){return n.toString(16).padStart(2,"0")}).join(""); console.info("__renderSdk:domain-version "+JSON.stringify({identity:id,version:version}));}));'
+    '    var prepared = await DOMAIN_MOUNT.prepare(); prepared.records.forEach(function(r){ console.info("__renderSdk:domain-prepare " + JSON.stringify({identity:r.identity,level:r.level,elapsedMs:r.elapsedMs,budgetMs:r.budgetMs,tableBytes:r.tableBytes})); });'
   )
   lines.push('    DRAW_ORDER = DOMAIN_MOUNT.order(Object.keys(components)); CONTACT_AUDIO_SEALED = true;')
   lines.push('    window.__renderSdk.ready = r;')

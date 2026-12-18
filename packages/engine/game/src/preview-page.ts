@@ -42,13 +42,11 @@ export function mount(
     const motion = createMotion?.()
     const rules = source && createPreviewRules(source.rules, source.targets, source.bodyIds)
     let sample: PreviewMotion | undefined
-    let priorFlags: Readonly<Record<string, boolean>> = {}
     const session = createPreviewSession(
       fps,
       frames,
       8,
       (tick, input) => {
-        const prior = rules?.state() ?? {}
         let settle: (() => void) | undefined
         let nextSample: PreviewMotion | undefined
         if (rules && source) {
@@ -80,13 +78,12 @@ export function mount(
         settle?.()
         picks?.()
         sample = nextSample
-        priorFlags = prior
       },
       prefix
     )
-    return { rules, session, motion, sample: () => sample, before: () => priorFlags }
+    return { rules, session, motion, sample: () => sample }
   }
-  let { rules, session, motion, sample, before } = prepareRun()
+  let { rules, session, motion, sample } = prepareRun()
   let inherited = 0
   let releaseOnResume = false
   let reverse = false
@@ -118,10 +115,7 @@ export function mount(
     let state = rules?.state() ?? {}
     let movement = adopted
     if (authoredMotionLocks && rules && source && adopted && presentedPhase < 1) {
-      const accepted = rules.movement()
-      if (!accepted) throw new Error('E_PREVIEW_RULE: no accepted trajectory for presentation')
-      const changedAt = accepted.trajectory.length === 2 ? accepted.trajectory[1]!.from : 0
-      if (presentedPhase < changedAt) state = before()
+      state = rules.stateAt(visibleFrame, presentedPhase)
       movement = source.sampleMotion(adopted.frame, shownInput, rules.readAt(visibleFrame, presentedPhase))
     }
     view = present(visibleFrame, shownInput, state, reverse, movement)
@@ -261,7 +255,8 @@ export function mount(
         const lastInput = shownInput
         shownInput = state.input
         visibleFrame = state.frame
-        presentedPhase = authoredMotionLocks && !state.complete ? session.phaseAt(now, state.frame) : 1
+        const lapBoundary = lapFrames !== undefined && state.frame % lapFrames === 0
+        presentedPhase = authoredMotionLocks && !state.complete && !lapBoundary ? session.phaseAt(now, state.frame) : 1
         redrawPublished()
         const submittedUs = clock()
         const latest = new Map(state.applied.map((decision) => [decision.action, decision.sequence]))
@@ -404,7 +399,7 @@ export function mount(
       }
       // Swap only after validation and reconstruction. A restored prefix has
       // no live key focus, no pending physical actions and no stored picks.
-      ;({ rules, session, motion, sample, before } = candidate)
+      ;({ rules, session, motion, sample } = candidate)
       inherited = prefix.ticks
       releaseOnResume = true
       view = restoredView

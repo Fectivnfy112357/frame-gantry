@@ -21,6 +21,7 @@ export type ObservedShotFraming = ReadonlyArray<{
   center: Vec3
   halfExtents: Vec3
   aspect: number
+  referenceUp: Vec3
 }>
 
 export interface ShotPose {
@@ -57,13 +58,23 @@ function poseAt(
 
 const dot = (a: readonly number[], b: readonly number[]) => a.reduce((sum, n, i) => sum + n * b[i]!, 0)
 
-function frameProjection(offset: readonly number[], rollDeg: number, fov: number, aspect: number) {
+const cross = ([x, y, z]: Vec3, [a, b, c]: Vec3): Vec3 => [y * c - z * b, z * a - x * c, x * b - y * a]
+
+function frameProjection(offset: Vec3, rollDeg: number, fov: number, aspect: number, referenceUp: Vec3) {
   const length = Math.hypot(...offset)
-  const forward = offset.map((n) => n / length)
-  const horizontal = Math.hypot(forward[0]!, forward[2]!)
-  if (!Number.isFinite(length) || horizontal <= 1e-6 || !Number.isFinite(aspect) || aspect <= 0) return undefined
-  const right = [forward[2]! / horizontal, 0, -forward[0]! / horizontal]
-  const up = [forward[1]! * right[2]!, forward[2]! * right[0]! - forward[0]! * right[2]!, -forward[1]! * right[0]!]
+  const forward = offset.map((n) => n / length) as Vec3
+  const crossUp = cross(referenceUp, forward)
+  const horizontal = Math.hypot(...crossUp)
+  if (
+    !Number.isFinite(length) ||
+    !Number.isFinite(horizontal) ||
+    horizontal <= 1e-6 ||
+    !Number.isFinite(aspect) ||
+    aspect <= 0
+  )
+    return undefined
+  const right = crossUp.map((n) => n / horizontal) as Vec3
+  const up = cross(forward, right)
   const roll = (rollDeg * Math.PI) / 180
   const cos = Math.cos(roll),
     sin = Math.sin(roll)
@@ -113,19 +124,27 @@ function projectedFrame(corners: readonly ProjectedCorner[], distance: number) {
 
 /** Recheck that the subject really obeys the authored framing from the adopted
  * viewport, not only at the surveyed bounding-box center. */
-export function readShotFraming(
-  pose: { position: Vec3; target: Vec3; fov: number; roll?: number },
-  bounds: { min: Vec3; max: Vec3 },
-  aspect: number
-) {
-  const projection = frameProjection(
-    pose.position.map((value, axis) => value - pose.target[axis]!),
-    pose.roll ?? 0,
-    pose.fov,
-    aspect
-  )
-  if (!projection) return undefined
-  return projectedFrame(projectedCorners(projection, bounds.min, bounds.max, pose.target), projection.length)
+export function readShotFraming(viewProjection: readonly number[], bounds: { min: Vec3; max: Vec3 }) {
+  if (viewProjection.length !== 16 || !viewProjection.every(Number.isFinite)) return undefined
+  let minY = Infinity,
+    maxY = -Infinity,
+    fit = true
+  for (const x of [bounds.min[0], bounds.max[0]])
+    for (const y of [bounds.min[1], bounds.max[1]])
+      for (const z of [bounds.min[2], bounds.max[2]]) {
+        const row = (at: number) =>
+          viewProjection[at]! * x + viewProjection[4 + at]! * y + viewProjection[8 + at]! * z + viewProjection[12 + at]!
+        const w = row(3)
+        if (!Number.isFinite(w) || w <= 0) return undefined
+        const u = row(0) / w,
+          v = row(1) / w,
+          depth = row(2) / w
+        if (![u, v, depth].every(Number.isFinite)) return undefined
+        minY = Math.min(minY, v)
+        maxY = Math.max(maxY, v)
+        fit = fit && Math.abs(u) <= 1 + 1e-12 && Math.abs(v) <= 1 + 1e-12 && Math.abs(depth) <= 1 + 1e-12
+      }
+  return { height: (maxY - minY) / 2, fit }
 }
 
 /** Use actual frustum occupancy. An impossible explicit proportion yields a
@@ -135,7 +154,7 @@ function fitDistance(
   framing: ObservedShotFraming[number],
   proportion: number
 ): number {
-  const projection = frameProjection(pose.position, pose.roll, pose.fov, framing.aspect)
+  const projection = frameProjection(pose.position, pose.roll, pose.fov, framing.aspect, framing.referenceUp)
   if (!projection) throw new Error('E_CAMERA_SELECTION: cannot frame the admitted subject at this elevation/aspect')
   const extents = framing.halfExtents
   const corners = projectedCorners(

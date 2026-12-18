@@ -342,7 +342,7 @@ test('实例挂载只取得自己的登记能力，不取得宿主的读写和�
     dependencies: [],
     sample: () => value
   }
-  assert.deepEqual(Object.keys(port).sort(), ['add', 'publish', 'revise'])
+  assert.deepEqual(Object.keys(port).sort(), ['add', 'publish'])
   assert.ok(Object.isFrozen(port))
   assert.throws(() => host.forInstance('other').add(node, () => {}), /E_DOMAIN_SCOPE/)
   assert.throws(() => host.forInstance('other').publish(producer), /E_DOMAIN_SCOPE/)
@@ -359,126 +359,38 @@ test('实例挂载只取得自己的登记能力，不取得宿主的读写和�
   assert.throws(() => port.publish(producer), /E_DOMAIN_MOUNT/)
 })
 
-test('挂载宿主更新输入时只重建受影响依赖，旧版本未交付前不开放采样', async () => {
-  const host = createDomainMount([])
+test('结果对象在两个实例共享时，最后一个持有者退出才释放一次', async () => {
   const window = { fromSeconds: 0, toSeconds: 1 }
-  const trace: string[] = []
-  function staticNode(
-    resultName: string,
-    value: number,
-    dependencies: ResolvedDomainNode['dependencies'] = []
-  ): ResolvedDomainNode {
+  const host = createDomainMount([])
+  const shared = { name: 'shared' }
+  let releases = 0
+  function node(instancePath: string, version: string, value: object, owns = true): ResolvedDomainNode {
     return {
-      identity: { ...identity, resultName },
+      identity: { ...identity, instancePath },
       cache: context,
-      inputVersion: String(value),
-      dependencies,
+      inputVersion: version,
+      dependencies: [],
       control: [],
       window,
       execution: {
         level: 'L0',
-        prepare(inputs) {
-          trace.push('prepare ' + resultName + ':' + value)
-          return { value: value + ((inputs[0] as { value: number } | undefined)?.value ?? 0) }
-        },
-        release() {
-          trace.push('release ' + resultName + ':' + value)
-        }
-      }
-    }
-  }
-  const geometry = staticNode('geometry', 10)
-  const input = staticNode('input', 3)
-  const dependent = staticNode('dependent', 1, [input.identity])
-  let shown = 0
-  host.add(geometry, () => {
-    trace.push('show geometry')
-  })
-  host.add(input, () => {})
-  host.add(dependent, (value) => {
-    shown = (value as { value: number }).value
-    trace.push('show ' + shown)
-  })
-  await host.prepare()
-  assert.equal(shown, 4)
-  trace.length = 0
-  const next = staticNode('input', 8)
-  assert.throws(() => host.forInstance('other').revise([next]), /E_DOMAIN_SCOPE/)
-  assert.equal(await host.forInstance('shot').revise([]), undefined)
-  assert.throws(
-    () => host.forInstance('shot').revise([{ ...next, dependencies: [{ ...identity, instancePath: 'other' }] }]),
-    /E_DOMAIN_SCOPE/
-  )
-  const pending = host.forInstance('shot').revise([next])
-  assert.throws(() => host.sample(0), /E_DOMAIN_NOT_READY/)
-  assert.equal(await pending, undefined)
-  host.sample(0)
-  assert.equal(shown, 9)
-  assert.deepEqual(trace, [
-    'prepare input:8',
-    'prepare dependent:1',
-    'show 9',
-    'release dependent:1',
-    'release input:3'
-  ])
-  const invalid = {
-    ...next,
-    inputVersion: 'invalid',
-    execution: {
-      level: 'L0' as const,
-      prepare() {
-        throw new Error('asset rejected')
-      }
-    }
-  }
-  await assert.rejects(() => host.revise([invalid]), /asset rejected/)
-  assert.throws(() => host.sample(0), /E_DOMAIN_NOT_READY/)
-  await host.revise([next])
-  host.sample(0)
-  assert.equal(shown, 9)
-  await host.dispose()
-})
-
-test('结果对象在两个实例共享时，最后一个持有者退出才释放一次', async () => {
-  const window = { fromSeconds: 0, toSeconds: 1 }
-  for (const mode of ['dispose', 'together', 'successive']) {
-    const host = createDomainMount([])
-    const shared = { name: 'shared' }
-    let releases = 0
-    function node(instancePath: string, version: string, value: object, owns = true): ResolvedDomainNode {
-      return {
-        identity: { ...identity, instancePath },
-        cache: context,
-        inputVersion: version,
-        dependencies: [],
-        control: [],
-        window,
-        execution: {
-          level: 'L0',
-          prepare: () => value,
-          ...(owns
-            ? {
-                release: (result: unknown) => {
-                  if (result === shared) releases++
-                }
+        prepare: () => value,
+        ...(owns
+          ? {
+              release: (result: unknown) => {
+                if (result === shared) releases++
               }
-            : {})
-        }
+            }
+          : {})
       }
     }
-    host.forInstance('A').add(node('A', '1', shared), () => {})
-    host.forInstance('B').add(node('B', '1', shared, mode !== 'successive'), () => {})
-    await host.prepare()
-    if (mode === 'together') await host.revise([node('A', '2', {}), node('B', '2', {})])
-    if (mode === 'successive') {
-      await host.forInstance('A').revise([node('A', '2', {})])
-      assert.equal(releases, 0, 'B still reads the resource')
-      await host.forInstance('B').revise([node('B', '2', {}, false)])
-    }
-    assert.equal(releases, mode === 'dispose' ? 0 : 1)
-    await host.dispose()
-    assert.equal(releases, 1, mode)
   }
+  host.forInstance('A').add(node('A', '1', shared), () => {})
+  host.forInstance('B').add(node('B', '1', shared), () => {})
+  await host.prepare()
+  assert.equal(releases, 0)
+  await host.dispose()
+  assert.equal(releases, 1)
 })
 
 test('烘焙窗口拒绝可表示的近邻子帧，并按项目格线读取整数帧', async () => {
@@ -563,67 +475,6 @@ test('烘焙表沿宿主项目帧格取样，非项目格起点保留局部时�
       assert.throws(() => mount.sample((at(1) + at(2)) / 2), /E_DOMAIN_L2_SUBFRAME/)
       await mount.dispose()
     }
-  }
-})
-
-test('挂载回调部分失败后恢复原输入，重新绑定新对象并与冷挂载一致', async () => {
-  type Result = { n: number; released: boolean }
-  const host = createDomainMount([])
-  const cold = createDomainMount([])
-  const calls: number[] = []
-  let shown: Result | undefined
-  let coldResult: Result | undefined
-  const node = (n: number): ResolvedDomainNode => ({
-    identity,
-    cache: context,
-    inputVersion: String(n),
-    dependencies: [],
-    control: [],
-    window: { fromSeconds: 0, toSeconds: 1 },
-    execution: {
-      level: 'L0',
-      prepare() {
-        calls.push(n)
-        return { n, released: false }
-      },
-      release(value) {
-        ;(value as Result).released = true
-      }
-    }
-  })
-  try {
-    host.forInstance('shot').add(node(1), (value) => {
-      shown = value as Result
-      // A component may have already touched its view before throwing.
-      if (shown.n === 2) throw new Error('component rejected revision after binding')
-    })
-    cold.forInstance('shot').add(node(1), (value) => {
-      coldResult = value as Result
-    })
-    await host.prepare()
-    const original = shown!
-    assert.equal(original.released, false)
-    await assert.rejects(host.forInstance('shot').revise([node(2)]), /component rejected revision/)
-    assert.equal(shown!.n, 2)
-    assert.equal(original.released, false)
-    assert.throws(() => host.sample(0), /E_DOMAIN_NOT_READY/)
-    const failed = shown!
-    await host.forInstance('shot').revise([node(1)])
-    await cold.prepare()
-    assert.deepEqual(shown, coldResult)
-    assert.notEqual(shown, original)
-    assert.equal(original.released, true)
-    assert.equal(failed.released, true)
-    assert.equal(shown!.released, false)
-    // An unchanged warm revision neither prepares nor redelivers the result.
-    const warm = shown
-    calls.length = 0
-    await host.forInstance('shot').revise([node(1)])
-    assert.equal(shown, warm)
-    assert.deepEqual(calls, [])
-  } finally {
-    await cold.dispose()
-    await host.dispose()
   }
 })
 
@@ -868,7 +719,7 @@ test('取样回调重入销毁时停止分发，并使并发销毁调用收到�
   }
 })
 
-test('挂载依赖倒序登记时，上游资源先交给生产消费者；仅重排资产清单不重算', async () => {
+test('挂载依赖倒序登记时，上游资源先交给生产消费者', async () => {
   const mount = createDomainMount([])
   const upstream = { ...identity, resultName: 'surface' }
   const downstream = { ...identity, resultName: 'material' }
@@ -903,33 +754,8 @@ test('挂载依赖倒序登记时，上游资源先交给生产消费者；仅�
   mount.add(first, (surface) => seen.push('surface:' + surface))
   try {
     await mount.prepare()
-    await mount.revise([
-      {
-        ...first,
-        cache: {
-          assets: [...first.cache.assets].reverse(),
-          solverVersion: 'v1',
-          stepSeconds: null,
-          units: 'm',
-          seed: null
-        }
-      }
-    ])
     assert.equal(calls, 1)
     assert.deepEqual(seen, ['surface:1', 'material:1'])
-    await mount.revise([
-      {
-        ...first,
-        cache: {
-          ...first.cache,
-          assets: [
-            { id: 'mesh', digest: 'm2' },
-            { id: 'normal', digest: 'n1' }
-          ]
-        }
-      }
-    ])
-    assert.deepEqual(seen, ['surface:1', 'material:1', 'surface:2', 'material:2'])
   } finally {
     await mount.dispose()
   }
@@ -976,7 +802,6 @@ test('宿主只在依赖结果采样成功后按同一顺序发布，并拒绝�
   })
   mount.add(first, (value) => {
     assert.throws(() => mount.sample(1.5), /E_DOMAIN_SAMPLE: reentrant/)
-    assert.throws(() => mount.revise([first]), /E_DOMAIN_MOUNT: cannot revise now/)
     claims.push('motion:' + value)
   })
   try {
@@ -986,7 +811,6 @@ test('宿主只在依赖结果采样成功后按同一顺序发布，并拒绝�
     refuseView = false
     mount.sample(0.5)
     assert.deepEqual(claims, ['motion:1', 'view:1.5'])
-    await mount.revise([first])
   } finally {
     await mount.dispose()
   }

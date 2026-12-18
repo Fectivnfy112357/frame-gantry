@@ -34,7 +34,7 @@ export function solvePreviewTravel(
         ]
       : [{ from: 0, to: 1, fromX: held ? x : fromX, toX: x }]
   const movement: MotionCommit = { frame, x, owner: held?.rule ?? null, trajectory }
-  return { held, first, movement }
+  return { held, first, contactFraction: first ? contact : null, movement }
 }
 
 /** Read one already-committed interval. At a boundary the right-hand segment is effective. */

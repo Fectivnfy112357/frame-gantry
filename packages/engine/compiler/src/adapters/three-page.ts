@@ -272,6 +272,13 @@ interface PaintView {
   clip?: { projection: readonly number[]; inverseWorld: readonly number[] }
 }
 
+export interface CameraPaintView {
+  viewProjection: number[]
+  referenceUp: [number, number, number]
+  right: [number, number, number]
+  up: [number, number, number]
+}
+
 export interface ThreeAdapterApi {
   scene: unknown
   camera: unknown
@@ -309,6 +316,7 @@ export interface ThreeAdapterApi {
   renderCameraWitness(frameIndex: number, absolute: number, fps: number): void
   provesCameraPaint(mesh: object, absolute: number): boolean
   cameraPaintSize(absolute: number): number
+  cameraPaintView(absolute: number): CameraPaintView | null
   cameraSubjectBounds(mesh: unknown): { min: readonly number[]; max: readonly number[] } | null
   /** Replaces render for this exposure sample. Never claims a previous render. */
   renderOpaqueExposure(frameIndex: number, absolute: number, fps: number): ThreeOpaqueExposureFrame | undefined
@@ -829,7 +837,43 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         ...(camera.matrixWorldInverse?.elements ?? [])
       ]
     }
-    let cameraPaint: { absolute: number; draws: WeakMap<object, readonly unknown[]>; size: number } | undefined
+    let cameraPaint:
+      { absolute: number; draws: WeakMap<object, readonly unknown[]>; size: number; view: CameraPaintView } | undefined
+    function measurePaintView(): CameraPaintView | null {
+      const witnessed = camera as typeof camera & {
+        matrixWorld?: { elements: readonly number[] }
+        up?: { x: number; y: number; z: number }
+      }
+      const world = witnessed.matrixWorld?.elements
+      const projection = witnessed.projectionMatrix?.elements
+      const inverse = witnessed.matrixWorldInverse?.elements
+      if (
+        !world ||
+        !projection ||
+        !inverse ||
+        !witnessed.up ||
+        [world, projection, inverse].some((matrix) => matrix.length !== 16 || !matrix.every(Number.isFinite))
+      )
+        return null
+      const viewProjection = Array.from({ length: 16 }, (_, i) => {
+        const column = i - (i % 4)
+        const row = i % 4
+        return (
+          projection[row]! * inverse[column]! +
+          projection[4 + row]! * inverse[column + 1]! +
+          projection[8 + row]! * inverse[column + 2]! +
+          projection[12 + row]! * inverse[column + 3]!
+        )
+      })
+      return {
+        viewProjection,
+        referenceUp: [witnessed.up.x, witnessed.up.y, witnessed.up.z],
+        right: world.slice(0, 3) as CameraPaintView['right'],
+        up: world.slice(4, 7) as CameraPaintView['up']
+      }
+    }
+    const paintViewKey = (view: CameraPaintView | null) =>
+      view && JSON.stringify([view.viewProjection, view.referenceUp, view.right, view.up])
     const api: ThreeAdapterApi = {
       scene,
       camera,
@@ -1254,11 +1298,18 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         }
         let supported = true
         let size = 0
+        let firstMainView: string | undefined
         renderer.renderBufferDirect = function (...args) {
           const [view, drawScene, geometry, material, drawable, group] = args
           const object = drawable as { isMesh?: boolean; geometry?: unknown } | undefined
           const main = view === camera && drawScene === scene && object?.isMesh
           const before = main && cameraPaintState(object, material)
+          if (main) {
+            const key = paintViewKey(measurePaintView())
+            if (firstMainView !== undefined && firstMainView !== key) supported = false
+            if (!key) supported = false
+            else firstMainView = key
+          }
           const count = info.render.calls
           draw.apply(this, args)
           if (!main || !object) return
@@ -1278,7 +1329,9 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         }
         try {
           api.render(f, absolute, fps)
-          if (supported) cameraPaint = { absolute, draws, size }
+          const submitted = measurePaintView()
+          if (supported && submitted && (firstMainView === undefined || firstMainView === paintViewKey(submitted)))
+            cameraPaint = { absolute, draws, size, view: submitted }
         } finally {
           renderer.renderBufferDirect = draw
         }
@@ -1290,6 +1343,11 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       },
       cameraPaintSize(absolute) {
         return cameraPaint?.absolute === absolute ? cameraPaint.size : -1
+      },
+      cameraPaintView(absolute) {
+        if (cameraPaint?.absolute !== absolute || paintViewKey(cameraPaint.view) !== paintViewKey(measurePaintView()))
+          return null
+        return cameraPaint.view
       },
       cameraSubjectBounds(candidate) {
         const mesh = candidate as any

@@ -14,6 +14,8 @@ import type { BuiltModel, Vec3 } from './model-doc.ts'
 import { ID, SceneDocError, fail, int, isObject, onlyKeys, num, token, vec } from './validate.ts'
 import type { GameSpec } from './game-doc.ts'
 import { validateGameSpec } from './game-doc.ts'
+import { preparePathCoefficients, pathSampler, type PathCoefficients } from './camera/path-coefficients.ts'
+import { sceneInputSignature, type ScenePreparedSource } from './scene-preparation.ts'
 
 // 错误类型与校验原语只有一份（validate.ts）；这里再导出是为了既有调用方按包根导入不改。
 export { SceneDocError } from './validate.ts'
@@ -143,7 +145,7 @@ export interface SceneDoc {
 }
 
 /** 校验后的场景：只做结构归一（排序、补默认），不构造 three 对象。 */
-export interface NormalizedScene {
+export interface SceneWorld {
   units: 'm'
   terrain: TerrainSpec | null
   water: WaterSpec | null
@@ -151,10 +153,13 @@ export interface NormalizedScene {
   lights: LightSpec[]
   /** 已按 id 排序 */
   entities: EntitySpec[]
-  camera: CameraSpec
   durationFrames: number
   /** 已校验的游戏配置；null = 这份场景不带游戏层 */
   game: GameSpec | null
+}
+
+export interface NormalizedScene extends SceneWorld {
+  camera: CameraSpec
 }
 
 const TERRAIN_KEYS = ['size', 'segments', 'heightScale', 'seed', 'colorBand']
@@ -418,10 +423,14 @@ function normalizeCamera(raw: unknown, where: string): CameraSpec {
   fail('E_SCENE_CAMERA_TYPE', where + '/type', 'camera.type must be fixed | path | follow | handheld')
 }
 
-/** 结构校验：未知字段拒绝、数值范围、引用完整性、时间线为正。 */
-export function validateSceneDoc(raw: unknown): NormalizedScene {
+function sceneParts(raw: unknown) {
   if (!isObject(raw)) fail('E_SCENE_SHAPE', '', 'scene doc must be an object')
   onlyKeys(raw, ['units', 'terrain', 'water', 'sky', 'lights', 'entities', 'camera', 'timeline', 'game'], '')
+  const { camera, ...world } = raw
+  return { camera, world }
+}
+
+export function normalizeSceneWorld(raw: Record<string, unknown>): SceneWorld {
   if (raw.units !== undefined && raw.units !== 'm')
     fail('E_SCENE_UNITS', '/units', 'only metres are supported; convert elsewhere instead of mixing units')
   const terrain = raw.terrain === null ? null : normalizeTerrain(raw.terrain, '/terrain')
@@ -443,13 +452,6 @@ export function validateSceneDoc(raw: unknown): NormalizedScene {
   }
   // 排序把书写顺序这一自由度消掉（第 1 条）：物理求解对构造顺序敏感
   entities.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
-  const camera = normalizeCamera(raw.camera, '/camera')
-  if (camera.type === 'follow' && !entityIds.has(camera.target))
-    fail(
-      'E_SCENE_REF_MISSING',
-      '/camera/target',
-      'unknown follow target ' + camera.target + '; add that entity or point the camera at an existing id'
-    )
   const tl = raw.timeline
   if (!isObject(tl)) fail('E_SCENE_SHAPE', '/timeline', 'timeline must be an object')
   onlyKeys(tl, ['durationFrames'], '/timeline')
@@ -463,7 +465,34 @@ export function validateSceneDoc(raw: unknown): NormalizedScene {
           dynamicIds: new Set(entities.filter((e) => e.physics.motion === 'dynamic').map((e) => e.id)),
           durationFrames
         })
-  return { units: 'm', terrain, water, sky, lights, entities, camera, durationFrames, game }
+  return { units: 'm', terrain, water, sky, lights, entities, durationFrames, game }
+}
+
+function readSceneCamera(raw: unknown, world: SceneWorld): CameraSpec {
+  const camera = normalizeCamera(raw, '/camera')
+  if (camera.type === 'follow' && !world.entities.some(({ id }) => id === camera.target))
+    fail(
+      'E_SCENE_REF_MISSING',
+      '/camera/target',
+      'unknown follow target ' + camera.target + '; add that entity or point the camera at an existing id'
+    )
+  return camera
+}
+
+export function validateSceneDoc(raw: unknown): NormalizedScene {
+  const input = sceneParts(raw)
+  const world = normalizeSceneWorld(input.world)
+  return { ...world, camera: readSceneCamera(input.camera, world) }
+}
+
+export function scenePreparationInputs(raw: unknown) {
+  const source = sceneParts(raw)
+  const camera = normalizeCamera(source.camera, '/camera')
+  return { world: source.world, camera }
+}
+
+export function terrainPreparationInput({ segments, seed, heightScale }: TerrainSpec) {
+  return { segments, seed, heightScale }
 }
 
 // ---------------------------------------------------------------------------
@@ -500,7 +529,7 @@ function valueNoise(x: number, y: number, seed: number): number {
  * 采样口径：网格顶点 (ix,iy) ↔ heights[iy*(segments+1)+ix]，世界坐标
  * x = ix/segments*size[0] - size[0]/2、z = iy/segments*size[1] - size[1]/2。
  */
-export function buildHeightField(t: TerrainSpec): Float32Array {
+export function buildHeightField(t: ReturnType<typeof terrainPreparationInput>): Float32Array {
   const n = t.segments
   const out = new Float32Array((n + 1) * (n + 1))
   let min = Infinity
@@ -543,8 +572,7 @@ export interface HeightField {
   digest: string
 }
 
-export function heightFieldOf(t: TerrainSpec): HeightField {
-  const heights = buildHeightField(t)
+export function heightFieldOf(t: TerrainSpec, heights = buildHeightField(t)): HeightField {
   const n = t.segments
   const w = t.size[0]
   const h = t.size[1]
@@ -571,6 +599,74 @@ export function heightFieldOf(t: TerrainSpec): HeightField {
     a = Math.imul(a, 0x01000193) >>> 0
   }
   return { heights, size: t.size, segments: n, heightAt, digest: (a >>> 0).toString(16).padStart(8, '0') }
+}
+
+export interface PreparedTerrain {
+  heights: number[]
+  data: object
+  // Pure material weights; the actual theme still owns color values.
+  bands: number[]
+}
+
+export function terrainMeshInput(t: TerrainSpec) {
+  return { ...terrainPreparationInput(t), size: t.size }
+}
+
+export function prepareTerrainMesh(THREE: any, t: ReturnType<typeof terrainMeshInput>): PreparedTerrain {
+  const heights = buildHeightField(t)
+  const n = t.segments
+  // This uses one common source for the visible surface and physical samples.
+  const count = (n + 1) * (n + 1)
+  const positions = new Float32Array(count * 3)
+  for (let iy = 0; iy <= n; iy++) {
+    for (let ix = 0; ix <= n; ix++) {
+      const i = iy * (n + 1) + ix
+      positions[i * 3] = (ix / n) * t.size[0] - t.size[0] / 2
+      positions[i * 3 + 1] = heights[i] as number
+      positions[i * 3 + 2] = (iy / n) * t.size[1] - t.size[1] / 2
+    }
+  }
+  const indices = new Uint32Array(n * n * 6)
+  let k = 0
+  for (let iy = 0; iy < n; iy++) {
+    for (let ix = 0; ix < n; ix++) {
+      const a = iy * (n + 1) + ix
+      const b = a + 1
+      const c = a + (n + 1)
+      const d = c + 1
+      indices[k++] = a
+      indices[k++] = c
+      indices[k++] = b
+      indices[k++] = b
+      indices[k++] = c
+      indices[k++] = d
+    }
+  }
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
+  geometry.setIndex(new THREE.BufferAttribute(indices, 1))
+  geometry.computeVertexNormals()
+  const bands: number[] = []
+  const representedHeight = Math.fround(t.heightScale)
+  for (let iy = 0; iy <= n; iy++) {
+    for (let ix = 0; ix <= n; ix++) {
+      const i = iy * (n + 1) + ix
+      const h = heights[i]!
+      const ups = iy > 0 ? heights[i - (n + 1)]! : h
+      const downs = iy < n ? heights[i + (n + 1)]! : h
+      const lefts = ix > 0 ? heights[i - 1]! : h
+      const rights = ix < n ? heights[i + 1]! : h
+      const slope = Math.min(
+        1,
+        (Math.abs(h - ups) + Math.abs(h - downs) + Math.abs(h - lefts) + Math.abs(h - rights)) /
+          (representedHeight * 0.5 || 1)
+      )
+      bands.push(h / (representedHeight || 1), slope * 0.45)
+    }
+  }
+  const data = geometry.toJSON().data
+  geometry.dispose()
+  return { heights: [...heights], bands, data }
 }
 
 // ---------------------------------------------------------------------------
@@ -621,6 +717,8 @@ export interface SceneBuildOptions {
   buildModel: (doc: unknown) => BuiltModel
   /** token 解析：解析不到时显式报错，不回落默认色 */
   resolveToken?: (token: string) => string | number | null
+  /** Compiled pure values under the admitted host's asset scope. */
+  prepared?: ScenePreparedSource
 }
 
 export interface BuiltEntity {
@@ -706,27 +804,14 @@ function tokenNumber(opts: SceneBuildOptions, name: string, where: string): numb
 
 /** A path is local to its declared camera definition; it does not read world
  * meshes, terrain, or mutable component objects after preparation. */
-export function prepareScenePath(THREE: any, spec: Extract<CameraSpec, { type: 'path' }>, durationFrames: number) {
-  function preparePath(points: Vec3[]): (t: number) => Vec3 {
-    if (points.length === 2) {
-      const a = points[0] as Vec3
-      const b = points[1] as Vec3
-      return (t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
-    }
-    const curve = new THREE.CatmullRomCurve3(
-      points.map((p) => new THREE.Vector3(p[0], p[1], p[2])),
-      false,
-      'catmullrom',
-      0.5
-    )
-    return (t) => {
-      const v = curve.getPoint(t)
-      return [v.x, v.y, v.z]
-    }
-  }
+function prepareScenePath(
+  spec: Extract<CameraSpec, { type: 'path' }>,
+  durationFrames: number,
+  coefficients: PathCoefficients
+) {
   const ease = spec.ease ?? 'inOut'
-  const positionAt = preparePath(spec.points)
-  const targetAt = Array.isArray(spec.lookAt[0]) ? preparePath(spec.lookAt as Vec3[]) : null
+  const positionAt = pathSampler(coefficients.position)
+  const targetAt = coefficients.lookAt && pathSampler(coefficients.lookAt)
   return (frameIndex: number) => {
     const tRaw = progressOf({ localFrame: frameIndex, validFrames: durationFrames })
     const t = ease === 'linear' ? tRaw : tRaw < 0.5 ? 2 * tRaw * tRaw : 1 - Math.pow(-2 * tRaw + 2, 2) / 2
@@ -745,73 +830,28 @@ export function createSceneDoc(opts: SceneBuildOptions): {
   if (!THREE) throw new Error('createSceneDoc requires THREE (vendor single bundle)')
 
   function buildTerrain(t: TerrainSpec, owner: any): NonNullable<BuiltScene['terrain']> {
-    const field = heightFieldOf(t)
+    const input = terrainMeshInput(t)
+    const sealed = opts.prepared?.('terrain', sceneInputSignature(input))
+    const value = sealed?.kind === 'terrain' ? sealed.value : prepareTerrainMesh(THREE, input)
+    const heights = Float32Array.from(value.heights)
+    if (heights.length !== (t.segments + 1) ** 2 || value.bands.length !== heights.length * 2)
+      fail('E_SCENE_PREPARATION', '/terrain', 'sealed samples disagree with terrain dimensions')
+    const field = heightFieldOf(t, heights)
     const n = t.segments
-    // 顶点网格手写、不做几何旋转：PlaneGeometry + rotateX 会用 cos(-π/2)=6.12e-17
-    // 给 y 叠一个 ~1e-16 的误差，顶点就不再逐位等于高度数组（实测踩到）。
-    // 判据是「顶点就是 heights 里那一项」，所以坐标必须直接由数组写出来。
-    const count = (n + 1) * (n + 1)
-    const positions = new Float32Array(count * 3)
-    for (let iy = 0; iy <= n; iy++) {
-      for (let ix = 0; ix <= n; ix++) {
-        const i = iy * (n + 1) + ix
-        positions[i * 3] = (ix / n) * t.size[0] - t.size[0] / 2
-        positions[i * 3 + 1] = field.heights[i] as number
-        positions[i * 3 + 2] = (iy / n) * t.size[1] - t.size[1] / 2
-      }
-    }
-    const indices = new Uint32Array(n * n * 6)
-    let k = 0
-    for (let iy = 0; iy < n; iy++) {
-      for (let ix = 0; ix < n; ix++) {
-        const a = iy * (n + 1) + ix
-        const b = a + 1
-        const c = a + (n + 1)
-        const d = c + 1
-        indices[k++] = a
-        indices[k++] = c
-        indices[k++] = b
-        indices[k++] = b
-        indices[k++] = c
-        indices[k++] = d
-      }
-    }
-    const geo = new THREE.BufferGeometry()
-    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3))
-    geo.setIndex(new THREE.BufferAttribute(indices, 1))
-    geo.computeVertexNormals()
-    const pos = geo.attributes.position
-
+    const geo = new THREE.BufferGeometryLoader().parse({ data: value.data })
     const low = tokenColor(opts, t.colorBand.low, '/terrain/colorBand/low')
     const mid = tokenColor(opts, t.colorBand.mid, '/terrain/colorBand/mid')
     const high = tokenColor(opts, t.colorBand.high, '/terrain/colorBand/high')
-    const colors = new Float32Array(pos.count * 3)
+    const colors = new Float32Array(heights.length * 3)
     const c = new THREE.Color()
-    // Color bands and relative slope read the Float32 height field. Use its
-    // represented amplitude too; an amplitude below its first half-ULP is flat.
-    const representedHeight = Math.fround(t.heightScale)
-    // 陡的地方向 low 色收，平的地方按高度取色
-    for (let iy = 0; iy <= n; iy++) {
-      for (let ix = 0; ix <= n; ix++) {
-        const i = iy * (n + 1) + ix
-        const h = field.heights[i] as number
-        const ups = iy > 0 ? (field.heights[i - (n + 1)] as number) : h
-        const downs = iy < n ? (field.heights[i + (n + 1)] as number) : h
-        const lefts = ix > 0 ? (field.heights[i - 1] as number) : h
-        const rights = ix < n ? (field.heights[i + 1] as number) : h
-        const slope = Math.min(
-          1,
-          (Math.abs(h - ups) + Math.abs(h - downs) + Math.abs(h - lefts) + Math.abs(h - rights)) /
-            (representedHeight * 0.5 || 1)
-        )
-        const level = h / (representedHeight || 1)
-        if (level < 0.5) c.copy(low).lerp(mid, level / 0.5)
-        else c.copy(mid).lerp(high, (level - 0.5) / 0.5)
-        c.lerp(low, slope * 0.45)
-        colors[i * 3] = c.r
-        colors[i * 3 + 1] = c.g
-        colors[i * 3 + 2] = c.b
-      }
+    for (let i = 0; i < heights.length; i++) {
+      const level = value.bands[2 * i]!
+      if (level < 0.5) c.copy(low).lerp(mid, level / 0.5)
+      else c.copy(mid).lerp(high, (level - 0.5) / 0.5)
+      c.lerp(low, value.bands[2 * i + 1]!)
+      colors[i * 3] = c.r
+      colors[i * 3 + 1] = c.g
+      colors[i * 3 + 2] = c.b
     }
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3))
     const material = new THREE.MeshStandardMaterial({
@@ -1170,7 +1210,10 @@ export function createSceneDoc(opts: SceneBuildOptions): {
       return { spec, fov, poseAt: () => ({ position: [...spec.position] as Vec3, lookAt: [...spec.lookAt] as Vec3 }) }
     }
     if (spec.type === 'path') {
-      return { spec, fov, poseAt: prepareScenePath(THREE, spec, durationFrames) }
+      const shape = { points: spec.points, lookAt: spec.lookAt }
+      const cached = opts.prepared?.('camera-path', sceneInputSignature(shape))
+      const coefficients = cached?.kind === 'camera-path' ? cached.value : preparePathCoefficients(shape)
+      return { spec, fov, poseAt: prepareScenePath(spec, durationFrames, coefficients) }
     }
     if (spec.type === 'follow') {
       const target = entities.find((e) => e.id === spec.target)
@@ -1211,15 +1254,9 @@ export function createSceneDoc(opts: SceneBuildOptions): {
     }
   }
 
-  function build(docRaw: unknown, input: SceneBuildInput = {}): BuiltScene {
-    if (input === null || typeof input !== 'object' || Array.isArray(input))
-      fail('E_SCENE_SHAPE', '/input', 'expected object')
-    onlyKeys(
-      input as unknown as Record<string, unknown>,
-      ['clock', 'interactionGroup', 'waveSources', 'models', 'tokens'],
-      '/input'
-    )
-    const doc = validateSceneDoc(docRaw)
+  // Only static world inputs enter this producer. The camera rig is built
+  // afterwards, and only follow cameras consume the mounted entity pose.
+  function buildWorld(doc: SceneWorld, input: SceneBuildInput): Omit<BuiltScene, 'camera'> {
     if (doc.water && !input.clock) fail('E_SCENE_FPS', '/clock', 'water phase needs the project clock')
     if (doc.game && !input.clock) throw new Error('E_GAME_FPS: buildScene needs the host project clock')
     // 独立预览使用资产时间线。进入宿主后，末帧构图服从实际实例长度。
@@ -1278,8 +1315,6 @@ export function createSceneDoc(opts: SceneBuildOptions): {
       entities.push({ id: e.id, model: e.model, object, physics: e.physics, group: e.group, tags: e.tags, bounds })
     }
 
-    const camera = buildCameraRig(doc.camera, entities, root, durationFrames)
-
     const digestParts: string[] = []
     digestParts.push(geometryDigest(root as DigestableObject))
     if (terrain) digestParts.push(terrain.digest)
@@ -1296,10 +1331,28 @@ export function createSceneDoc(opts: SceneBuildOptions): {
       sky,
       lights,
       entities,
-      camera,
       durationFrames,
       gameSpec: doc.game,
       digest: (h >>> 0).toString(16).padStart(8, '0')
+    }
+  }
+
+  function build(docRaw: unknown, input: SceneBuildInput = {}): BuiltScene {
+    if (input === null || typeof input !== 'object' || Array.isArray(input))
+      fail('E_SCENE_SHAPE', '/input', 'expected object')
+    onlyKeys(
+      input as unknown as Record<string, unknown>,
+      ['clock', 'interactionGroup', 'waveSources', 'models', 'tokens'],
+      '/input'
+    )
+    const raw = sceneParts(docRaw)
+    const cached = opts.prepared?.('world-layout', sceneInputSignature(raw.world))
+    const definition = cached?.kind === 'world-layout' ? cached.value : normalizeSceneWorld(raw.world)
+    const camera = readSceneCamera(raw.camera, definition)
+    const world = buildWorld(definition, input)
+    return {
+      ...world,
+      camera: buildCameraRig(camera, world.entities, world.root, world.durationFrames)
     }
   }
 

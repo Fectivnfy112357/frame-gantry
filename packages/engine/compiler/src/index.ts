@@ -1,3 +1,4 @@
+import { compileScenePreparations, type CompiledScenePreparations } from './scene-preparations.ts'
 import { realpathSync, mkdirSync, writeFileSync, copyFileSync, existsSync, readFileSync } from 'node:fs'
 import { dirname, join, basename } from 'node:path'
 import { createRequire } from 'node:module'
@@ -402,6 +403,7 @@ export async function compilePlan(
     writeFileSync(join(workDir, 'vendor/vector.min.js'), vector.text)
     vendorScripts.push('./vendor/vector.min.js')
   }
+  let scenePreparations: CompiledScenePreparations | undefined
   if (plan.envRequirement.requiresThree) {
     const threeVendor = await bundleVendor({ contents: THREE_VENDOR_ENTRY, resolveDir: toolchainRoot }, 'THREE', {
       toolchainRoot
@@ -423,6 +425,11 @@ export async function compilePlan(
     })
     writeFileSync(join(workDir, SCENE3D_VENDOR_FILE), scene3dVendor.text)
     vendorScripts.push('./' + SCENE3D_VENDOR_FILE)
+    scenePreparations = compileScenePreparations(
+      workDir,
+      sha256Hex([scene3dVendor.digest, threeVendor.digest].join(':')),
+      plannedAssets
+    )
   }
   // pixi 通道：核心用官方 UMD 单文件原样复制，选中滤镜单独打包并别名到全局 PIXI。
   // 顺序固定：核心先定义 window.PIXI，滤镜与适配器在它之后加载。
@@ -621,6 +628,7 @@ export async function compilePlan(
     media,
     themeTokens: opts.theme.tokens,
     assetMap,
+    ...(scenePreparations ? { scenePreparations } : {}),
     assetVersions: Object.fromEntries(
       plannedAssets.map((asset) => [asset.componentId + '#' + asset.logicalPath, { digest: asset.sha256 }])
     ),

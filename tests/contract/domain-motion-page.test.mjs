@@ -50,22 +50,7 @@ for (const [id, solve] of [
                   return {
                     ...port,
                     add(node, consume) {
-                      const shifted =
-                        node.execution.level === 'L1'
-                          ? {
-                              ...node,
-                              inputVersion: node.inputVersion + ':new-camera-offset',
-                              execution: {
-                                ...node.execution,
-                                query(...args) {
-                                  const value = node.execution.query(...args)
-                                  return { ...value, position: [value.position[0] + 4, ...value.position.slice(1)] }
-                                }
-                              }
-                            }
-                          : null
-                      if (shifted) window.reviseFixture = () => port.revise([shifted])
-                      port.add(shifted && window.coldCameraOffset ? shifted : node, (value) => {
+                      port.add(node, (value) => {
                         if (!node.internal) {
                           window.observed = structuredClone(value)
                           if (window.shiftResult) (value.root ?? value).position[0] += 4
@@ -136,17 +121,6 @@ for (const [id, solve] of [
         const altered = await frame(true)
         assert.ok(!original.equals(altered))
         assert.ok(original.equals(await frame(false)))
-        if (solve.level === 'L1') {
-          await page.evaluate(() => window.reviseFixture())
-          const updated = await frame(false)
-          assert.ok(!original.equals(updated), 'revised input changes the actual camera output')
-          await page.evaluateOnNewDocument(() => {
-            window.coldCameraOffset = true
-          })
-          await page.goto(pathToFileURL(result.artifact.entry).href)
-          await page.evaluate(() => window.__ready)
-          assert.ok(updated.equals(await frame(false)), 'same-page revision matches a cold page with the revised input')
-        }
         if (solve.level === 'L2') {
           const exposure = readExposurePage(result.artifact)
           assert.ok(exposure)

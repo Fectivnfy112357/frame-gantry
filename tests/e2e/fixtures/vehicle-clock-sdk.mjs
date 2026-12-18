@@ -163,7 +163,12 @@ try {
       const identicalEarly = await run('reopen', true, vehicleClock, part(0, 10))
       assert.deepEqual(identicalEarly.finalFrames.frameFileSha256, early.finalFrames.frameFileSha256)
       assert.deepEqual(sealed(), beforeSecondCapture, 'fresh capture nonce cannot create a duplicate physical capsule')
-      await run('reopen', true, vehicleClock, part(11, 20))
+      const oldCapsule = join(prefixFolder, beforeSecondCapture[0])
+      writeFileSync(oldCapsule, '{"body":"deliberately truncated capsule"}')
+      await run('reopen', true, vehicleClock, part(0, 10))
+      assert.deepEqual(sealed(), beforeSecondCapture, 'repair promotes the healthy same-name capsule, not a duplicate')
+      const repairedWarm = inspect(await run('reopen', true, vehicleClock, part(11, 20)))[0]
+      assert.equal(repairedWarm.adopted?.sourceStep, 20, 'an actual later capture uses the repaired capsule')
       scene.game.inputs[0].value = 0.75
       writeScene()
       const olderInputs = await compileAssembly(doc, {
