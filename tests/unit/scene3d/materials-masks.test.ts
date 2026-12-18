@@ -14,8 +14,8 @@ const bound = {
 } as const
 
 test('actual material uses wet coverage only over its translated finite region and within the declared source window', () => {
+  const scene = new T.Scene()
   const build = (instancePath: string, rain: boolean) => {
-    const scene = new T.Scene()
     const surface = buildCoverageSurface(
       T,
       {
@@ -31,7 +31,7 @@ test('actual material uses wet coverage only over its translated finite region a
         byteLimit: 64,
         maxSampleTests: 32
       },
-      { dry: '#333333', wet: '#445566' },
+      { dry: '#333333', wet: '#445566', roughness: { dry: 0.75, wet: 0.25 } },
       { instancePath, scene }
     )
     scene.add(surface.mesh)
@@ -45,6 +45,26 @@ test('actual material uses wet coverage only over its translated finite region a
   assert.equal(wet.sample([4.5, 0, 0.5], 0.99), null)
   assert.equal(wet.sample([4.5, 0, 0.5], 3), null)
   assert.equal(dry.sample([4.5, 0, 0.5], 1), 0)
+  wet.at(1)
+  dry.at(1)
+  const at = (surface: typeof wet, x: number) => {
+    const i = (3 * 4 + x) * 4
+    return {
+      color: Array.from(surface.mesh.material.map.image.data.slice(i, i + 4)),
+      roughness: surface.mesh.material.roughnessMap.image.data[i + 1]
+    }
+  }
+  assert.deepEqual(at(wet, 2), at(dry, 2), 'outside the mask leaves the actual material texel bitwise dry')
+  assert.deepEqual(at(dry, 0), at(dry, 2))
+  assert.notDeepEqual(at(wet, 0).color, at(dry, 0).color)
+  assert.equal(at(wet, 0).roughness, 0.25)
+  assert.equal(at(dry, 0).roughness, 0.75)
+  wet.mesh.geometry.dispose()
+  assert.throws(
+    () => coverageMasksOf(scene, 'assembly/wet').coverageAt('deck', 'deck-a', 'rain', [4.5, 0, 0.5], 1, 'environment'),
+    /E_MASK_MISSING.*assembly\/wet.*deck/
+  )
+  assert.equal(dry.sample([4.5, 0, 0.5], 1), 0, 'releasing the wet owner does not revoke its dry namesake')
 })
 
 test('mask names are instance and surface scoped; invalid, duplicate and absent producers do not turn into coverage', () => {
@@ -71,6 +91,10 @@ test('mask names are instance and surface scoped; invalid, duplicate and absent 
   assert.throws(() => wet.apply('deck', 'deck-b', 'rain', [4, 0, 0], 1, 0.7, 0.3), /E_MASK_MISSING.*deck-b/)
   assert.throws(() => wet.registerStatic(ref, () => 0), /E_MASK_DUPLICATE/)
   assert.throws(() => wet.registerStatic({ ...ref, frame: undefined as never }, () => 0), /E_MASK_FRAME/)
+  assert.throws(
+    () => wet.registerStatic({ ...ref, frame: { ...ref.frame, transformOwner: 'other' as never } }, () => 0),
+    /E_MASK_FRAME/
+  )
 })
 
 test('shared material reader cannot sample a detached, moved or released adopted wet surface', () => {
