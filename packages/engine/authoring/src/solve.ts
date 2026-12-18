@@ -287,7 +287,7 @@ export interface MotionTrack {
   target: string
   keys: KeyFrame[]
   interp?: AnimInterp
-  spring?: { stiffness: number; damping: number; mass: number }
+  spring?: { stiffness: number; damping: number; mass?: number }
 }
 
 /**
@@ -312,7 +312,8 @@ export function motionSolve(doc: MotionDocLike, input: DomainClock): Record<stri
     fail('E_AUTHORING_SOLVE_FRAME', '/frame', 'frame must be a non-negative number')
   if (!Number.isFinite(fps) || fps <= 0) fail('E_AUTHORING_SOLVE_FPS', '/fps', 'fps must be positive')
 
-  // 求解顺序固定：节拍吸附 → 曲线求值 → 弹簧叠加 → 值域裁剪
+  // 求解顺序固定：节拍吸附 → 曲线求值 → 弹簧叠加。
+  // 资产声明的范围由资产校验负责；这里不是目标属性的写入者，不裁剪求解值。
   const beats = doc.beats
   const snapped = (keys: KeyFrame[]): KeyFrame[] => {
     if (!beats || beats.snap === 'none') return keys
@@ -333,6 +334,13 @@ export function motionSolve(doc: MotionDocLike, input: DomainClock): Record<stri
     if (typeof track.target !== 'string' || track.target.length === 0) {
       fail('E_AUTHORING_SOLVE_MOTION', '/tracks/' + i + '/target', 'track needs a non-empty target')
     }
+    const path = '/tracks/' + i
+    if (!Array.isArray(track.keys) || !track.keys.length)
+      fail('E_AUTHORING_SOLVE_MOTION', path + '/keys', 'expected nonempty scalar keyframes')
+    for (const [index, key] of track.keys.entries()) {
+      if (!key || !Number.isFinite(key.at) || !Number.isFinite(key.value))
+        fail('E_AUTHORING_SOLVE_VALUE', path + '/keys/' + index, 'expected finite scalar keys')
+    }
     const keys = snapped(track.keys)
     const unique = new Map<number, KeyFrame>()
     for (const k of keys) unique.set(k.at, k)
@@ -340,18 +348,22 @@ export function motionSolve(doc: MotionDocLike, input: DomainClock): Record<stri
     const solved = animKey({ keys: ordered, at: frame, ...(track.interp ? { interp: track.interp } : {}) })
     let value = solved.value
     if (track.spring) {
-      const { stiffness, damping } = track.spring
-      if (!Number.isFinite(stiffness) || !Number.isFinite(damping) || stiffness <= 0 || damping < 0) {
-        fail('E_AUTHORING_SOLVE_SPRING', '/tracks/' + i + '/spring', 'spring needs stiffness > 0 and damping >= 0')
-      }
+      const { stiffness, damping, mass = 1 } = track.spring
+      if (![stiffness, damping, mass].every(Number.isFinite) || stiffness <= 0 || damping < 0 || mass <= 0)
+        fail(
+          'E_AUTHORING_SOLVE_SPRING',
+          path + '/spring',
+          'spring needs positive stiffness and mass, and nonnegative damping'
+        )
       // 弹簧叠加：以收到的值为目标、从 0 起振，用解析阻尼解在 t 处收敛
       const omega = Math.sqrt(stiffness)
-      const zeta = damping / (2 * Math.sqrt(stiffness * (track.spring.mass ?? 1)))
+      const zeta = damping / (2 * Math.sqrt(stiffness * mass))
       const t = Math.max(0, frame - (ordered[0]?.at ?? 0)) / fps
       const envelope = zeta < 1 ? Math.exp(-zeta * omega * t) : Math.exp(-omega * t)
       value = value * (1 - Math.cos(omega * t) * envelope)
     }
-    values[track.target] = Math.min(1, Math.max(0, value))
+    if (!Number.isFinite(value)) fail('E_AUTHORING_SOLVE_VALUE', path, 'sample is not a finite scalar')
+    Object.defineProperty(values, track.target, { value, enumerable: true, configurable: true, writable: true })
   }
   return values
 }

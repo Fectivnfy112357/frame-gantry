@@ -4,6 +4,7 @@ import { attachedRigidFrame, type RigidFrame } from '../character/rigid-attachme
 import { centeredWaterFootprint } from '../environment/water-footprint.ts'
 import { waterContactProvenance } from '../motion.ts'
 import { firstSurfaceEntry } from './surface-contact.ts'
+import { prepareConstantAcceleration } from './trajectory.ts'
 
 export interface SupportedDrop {
   id: string
@@ -49,9 +50,10 @@ export function prepareSupportedDrop(
   const { position, linearVelocity } = motion.release
   if (position[1] < source.level) throw Error('E_PROP_CONTACT: release origin already below the declared surface')
   const footprint = centeredWaterFootprint(source.size)
-  const from = Math.max(0, -linearVelocity[1] / gravity[1])
+  const translation = prepareConstantAcceleration({ position, velocity: linearVelocity }, gravity)
+  const from = translation.turningSeconds(1) ?? 0
   const to = toSeconds - releaseSeconds
-  const gap = (local: number) => position[1] - source.level + local * (linearVelocity[1] + (local / 2) * gravity[1])
+  const gap = (local: number) => translation.at(local).position[1] - source.level
   const event =
     to > from
       ? firstSurfaceEntry({

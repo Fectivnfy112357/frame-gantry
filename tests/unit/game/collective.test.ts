@@ -1,0 +1,125 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { distribute, type Point } from '../../../packages/engine/game/src/collective/distribution.ts'
+import { assignTargets } from '../../../packages/engine/game/src/collective/assignment.ts'
+import { addFields, sampleField } from '../../../packages/engine/game/src/collective/field.ts'
+import { prepareFormation } from '../../../packages/engine/game/src/collective/formation.ts'
+import { arrivalResidual, prepareSteering, steerOnce } from '../../../packages/engine/game/src/collective/steering.ts'
+import { particlesAt } from '../../../packages/engine/game/src/particles.ts'
+
+const zero = [0, 0, 0] as const
+test('stable individuals are independent of appearance, partition, traversal and particle lifetime', () => {
+  const input = [
+    { id: 'b', group: 'one' },
+    { id: 'a', group: 'one' },
+    { id: 'c', group: 'one' }
+  ]
+  const regions = new Map([['one', { min: [-1, 2, 0] as Point, max: [1, 3, 2] as Point }]])
+  const initial = distribute(input, regions, 123)
+  const changed = input.map((member, i) => ({ ...member, color: 'red', batch: i % 2 })).reverse()
+  assert.deepEqual(distribute(changed, regions, 123), initial)
+  assert.deepEqual(distribute(input.slice(0, 1), regions, 123)[0], initial[1])
+  const spec = {
+    count: 2,
+    originX: 0,
+    originY: 0,
+    velocityX: 2,
+    velocityY: 0,
+    gravity: 0,
+    lifeFrames: 1,
+    seed: 123,
+    jitter: 0
+  }
+  assert.equal(particlesAt(spec, 0)[0]!.life, 1)
+  assert.equal(particlesAt(spec, 2)[0]!.life, 0)
+  assert.deepEqual(distribute(input, regions, 123), initial)
+  assert.notDeepEqual(distribute(input, regions, 124), initial)
+})
+
+test('fixed assignment chooses the stable ID on a tie and retains identity through a direct seek', () => {
+  const initial = [
+    { id: 'B', position: [0, 0, 2] as Point, velocity: zero },
+    { id: 'A', position: zero, velocity: [2, 0, 0] as Point }
+  ]
+  const targets = [
+    { id: 'east', position: [2, 0, 0] as Point },
+    { id: 'west', position: [-2, 0, 0] as Point }
+  ]
+  const assignment = assignTargets(initial, targets, 'nearest', 'unique')
+  assert.deepEqual(assignment, [
+    { individualId: 'A', targetId: 'east' },
+    { individualId: 'B', targetId: 'west' }
+  ])
+  assert.deepEqual(assignTargets([...initial].reverse(), [...targets].reverse(), 'nearest', 'unique'), assignment)
+  assert.throws(() => assignTargets(initial, targets.slice(0, 1), 'nearest', 'unique'), /one-to-one/)
+  const input = {
+    initial,
+    targets,
+    arrivalSeconds: new Map([
+      ['west', 2],
+      ['east', 1]
+    ]),
+    startSeconds: 0,
+    mode: 'nearest',
+    occupancy: 'unique'
+  } as const
+  const formation = prepareFormation(input)
+  const direct = formation.at(0.5)
+  assert.deepEqual(direct[0], { id: 'A', position: [1.25, 0, 0], velocity: [2.5, 0, 0] })
+  const sequential = prepareFormation(input)
+  sequential.at(0)
+  sequential.at(0.25)
+  assert.deepEqual(sequential.at(0.5), direct)
+  assert.deepEqual(formation.at(2), [
+    { id: 'A', position: [2, 0, 0], velocity: zero },
+    { id: 'B', position: [-2, 0, 0], velocity: zero }
+  ])
+  assert.deepEqual(formation.assignments, assignment)
+})
+
+test('center and zero radius are defined, and disabling an external field does not read it', () => {
+  const vortex = {
+    kind: 'vortex',
+    quantity: 'velocity',
+    center: zero,
+    axis: [0, 1, 0] as Point,
+    radius: 3,
+    strength: () => 2
+  } as const
+  assert.deepEqual(sampleField(vortex, zero, 1).vector, zero)
+  assert.deepEqual(sampleField(vortex, [1, 0, 0], 1).vector, [0, 0, -2])
+  assert.deepEqual(sampleField({ ...vortex, radius: 0 }, [1, 0, 0], 1).vector, zero)
+  const wind = {
+    kind: 'external',
+    quantity: 'acceleration',
+    sample: () => {
+      throw Error('read disabled wind')
+    },
+    strength: () => 0
+  } as const
+  assert.deepEqual(sampleField(wind, [1, 0, 0], 3).vector, zero)
+  assert.throws(() => addFields(sampleField(wind, zero, 3), sampleField(vortex, zero, 3)), /E_COLLECTIVE_FIELD_UNIT/)
+})
+
+test('steering reads the prior snapshot, seeks without stepping, and identifies missed arrival', () => {
+  const initial = [
+    { id: 'A', position: zero, velocity: zero },
+    { id: 'B', position: zero, velocity: zero }
+  ]
+  const budget = { maxSteps: 8, maxStateRows: 18 }
+  for (const stepSeconds of [0.5, 0.25]) {
+    const policy = { stepSeconds, radius: 2, minSeparation: 1, separation: 2, alignment: 0, cohesion: 0 }
+    const timeline = prepareSteering({ tick: 0, individuals: initial }, 4, policy, budget)
+    const reversed = prepareSteering({ tick: 0, individuals: [...initial].reverse() }, 4, policy, budget)
+    assert.deepEqual(timeline.at(4), reversed.at(4))
+    const restored = prepareSteering(timeline.at(2), 4, policy, budget)
+    assert.deepEqual(restored.at(4), timeline.at(4))
+    assert.deepEqual(timeline.at(1).individuals, steerOnce(initial, policy))
+    assert.equal(arrivalResidual(timeline.at(1).individuals[0]!, zero), 2 * stepSeconds ** 2)
+    assert.throws(() => timeline.at(5), /E_COLLECTIVE_STEERING_WINDOW/)
+    assert.throws(
+      () => prepareSteering({ tick: 0, individuals: initial }, 6, policy, { ...budget, maxStateRows: 5 }),
+      /E_COLLECTIVE_STEERING_BUDGET/
+    )
+  }
+})

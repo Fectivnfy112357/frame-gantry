@@ -1,0 +1,37 @@
+import { stableById, validatePoint, type Located, type Point } from './distribution.ts'
+import { assignTargets } from './assignment.ts'
+import { hermite } from './sampling.ts'
+
+export type IndividualState = Readonly<Located & { velocity: Point }>
+
+export function prepareFormation(input: {
+  initial: readonly IndividualState[]
+  targets: readonly Located[]
+  startSeconds: number
+  /** One explicit deadline per target; shared targets share a deadline. */
+  arrivalSeconds: ReadonlyMap<string, number>
+  mode: 'ordered' | 'nearest'
+  occupancy: 'unique' | 'shared'
+}) {
+  if (!Number.isFinite(input.startSeconds)) throw Error('E_COLLECTIVE_TIME: invalid formation start')
+  const initial = new Map(stableById(input.initial).map((item) => [item.id, item]))
+  const targets = new Map(stableById(input.targets).map((item) => [item.id, item]))
+  const assignments = Object.freeze(assignTargets(input.initial, input.targets, input.mode, input.occupancy))
+  const paths = assignments.map(({ individualId, targetId }) => {
+    const person = initial.get(individualId)!
+    const target = targets.get(targetId)!
+    const arrival = input.arrivalSeconds.get(targetId)
+    if (arrival === undefined) throw Error('E_COLLECTIVE_TIME: target arrival was not declared')
+    validatePoint(person.velocity)
+    const at = hermite(person.position, person.velocity, target.position, input.startSeconds, arrival)
+    return { id: individualId, at }
+  })
+  const start = input.startSeconds
+  return {
+    assignments,
+    at(seconds: number): readonly IndividualState[] {
+      if (!Number.isFinite(seconds) || seconds < start) throw Error('E_COLLECTIVE_TIME: outside formation')
+      return paths.map(({ id, at }) => ({ id, ...at(seconds) }))
+    }
+  }
+}

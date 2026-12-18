@@ -1,0 +1,60 @@
+import { createDomainClock, type DomainClock } from '@framegantry/det'
+import type { Vec3 } from '@framegantry/schema'
+
+type Initial = Readonly<{ position: Vec3; velocity: Vec3 }>
+type Sample = { position: Vec3; velocity: Vec3 }
+export interface TrajectoryQuery {
+  at(seconds: number): Sample
+  readonly validRange: Readonly<{ startSeconds: number; endSeconds: number }>
+}
+
+const axes = [0, 1, 2] as const
+const finiteVector = (vec: Vec3): boolean => vec.length === 3 && axes.every((axis) => Number.isFinite(vec[axis]))
+
+/** One constant-acceleration model for visible poses and monotone search intervals. */
+export function prepareConstantAcceleration(initial: Initial, acceleration: Vec3) {
+  if (![initial.position, initial.velocity, acceleration].every(finiteVector))
+    throw Error('E_TRAJECTORY_INPUT: expected finite position, velocity and acceleration')
+  const position: Vec3 = [...initial.position]
+  const velocity: Vec3 = [...initial.velocity]
+  const force: Vec3 = [...acceleration]
+  return {
+    at(elapsed: number): Sample {
+      if (!Number.isFinite(elapsed) || elapsed < 0) throw Error('E_TRAJECTORY_TIME: invalid elapsed seconds')
+      if (elapsed === 0) return { position: [...position], velocity: [...velocity] }
+      const p: Vec3 = [...position]
+      const v: Vec3 = [...velocity]
+      for (const axis of axes) {
+        p[axis] += elapsed * (velocity[axis] + (elapsed / 2) * force[axis])
+        v[axis] += elapsed * force[axis]
+      }
+      if (![p, v].every(finiteVector)) throw Error('E_TRAJECTORY_INPUT: unrepresentable sample')
+      return { position: p, velocity: v }
+    },
+    turningSeconds(axis: (typeof axes)[number]): number | undefined {
+      if (force[axis] === 0) return undefined
+      const t = -velocity[axis] / force[axis]
+      return Number.isFinite(t) && t >= 0 ? t : undefined
+    }
+  }
+}
+
+/** Initial state is at the start of the instance; queries use the project's source seconds. */
+export function ballistic(input: { initial: Initial; acceleration: Vec3; clock: DomainClock }): TrajectoryQuery {
+  if (!input.clock) throw Error('E_TRAJECTORY_CLOCK: clock is required')
+  const { fps, instanceStartFrame, validFrames } = createDomainClock(input.clock)
+  const startSeconds = instanceStartFrame / fps
+  const endSeconds = (instanceStartFrame + validFrames) / fps
+  if (!(Number.isFinite(endSeconds) && endSeconds > startSeconds))
+    throw Error('E_TRAJECTORY_CLOCK: unrepresentable instance range')
+  const validRange = Object.freeze({ startSeconds, endSeconds })
+  const motion = prepareConstantAcceleration(input.initial, input.acceleration)
+  return {
+    validRange,
+    at(seconds) {
+      if (!Number.isFinite(seconds) || seconds < startSeconds || seconds >= endSeconds)
+        throw Error('E_TRAJECTORY_TIME: outside instance range')
+      return motion.at(seconds - startSeconds)
+    }
+  }
+}
