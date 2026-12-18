@@ -268,6 +268,8 @@ export interface AssemblyCameraShot {
   }
   /** 机位方向（加性，度）：给了 scale 才用得上；缺省 azimuth 25 / elevation 8 / fov 35。 */
   view?: { azimuth?: number; elevation?: number; fov?: number; roll?: number }
+  /** Positive linear scene exposure gain before tone mapping. Omitted and 1 are neutral. */
+  exposureGain?: number
 }
 
 /**
@@ -331,6 +333,15 @@ const cameraPlanSchema = z.strictObject({
 })
 
 const cameraShotSchema = z.strictObject({
+  exposureGain: z
+    .number()
+    .finite()
+    .positive()
+    .refine(
+      (gain) => Number.isFinite(Math.fround(gain)) && Math.fround(gain) >= 2 ** -126,
+      'exposureGain must be representable as a normal finite GPU float'
+    )
+    .optional(),
   from: z.number().int().nonnegative(),
   to: z.number().int().nonnegative(),
   subject: pathSchema,

@@ -6,6 +6,7 @@ import { EXPOSURE_DOM_PAGE_INLINE } from './exposure-dom.ts'
 import type { RenderPlan, ResultRef } from '@framegantry/schema'
 import type { ThreeInstanceConfig } from './adapters/three.ts'
 import type { PixiInstanceConfig } from './adapters/pixi.ts'
+import { shotExposureAt, type ShotExposureIntent } from './shot-exposure.ts'
 import { READY_AGGREGATION_SOURCE } from './ready.ts'
 import { FONT_READY_INLINE } from './font-ready.ts'
 import type { FontFactForPage } from './font-ready.ts'
@@ -97,6 +98,7 @@ export interface HostTemplateInput {
     depthOfField?: { near: number; far: number; cocScale: number }
   }>
   cameraPath?: import('@framegantry/authoring').CameraPlan
+  shotExposure?: readonly ShotExposureIntent[]
   /** 装配镜声明的响应曲线解出的逐帧响应值（实例规范路径 → 绝对帧 → 值）；缺省无。 */
   responseTrack?: Record<string, Record<number, ResponseFrameValue>>
   /** Only Assembly's bound response declarations can materialize a sealed sample. */
@@ -437,7 +439,8 @@ export function renderHostHtml(input: HostTemplateInput): string {
       input.cameraWitness,
       input.videoLayer,
       input.scenePreparations,
-      subframe && !preview && input.sealResponse === true
+      subframe && !preview && input.sealResponse === true,
+      input.shotExposure
     ),
     '</script>',
     '</body></html>',
@@ -466,7 +469,8 @@ function bootstrap(
   cameraWitness = false,
   videoLayer?: PreparedLocalMediaLayer,
   scenePreparations?: CompiledScenePreparations,
-  sealResponse = false
+  sealResponse = false,
+  shotExposure?: readonly ShotExposureIntent[]
 ): string {
   const data = instances.map((i) => ({
     p: i.instancePath,
@@ -492,6 +496,15 @@ function bootstrap(
     '  var DURATION = ' + plan.durationFrames + ';',
     // 镜头尺度参照解出的逐帧位姿。没有它时这一行是 null，相机仍由组件自己管。
     '  var CAMERA_TRACK = ' + JSON.stringify(cameraTrack ?? null) + ';',
+    ...(shotExposure?.length
+      ? [
+          '  var SHOT_EXPOSURE=' +
+            JSON.stringify(shotExposure) +
+            ', SHOT_EXPOSURE_AT=(' +
+            shotExposureAt.toString() +
+            ');'
+        ]
+      : []),
     ...(cameraPath ? ['  var CAMERA_PATH = ' + JSON.stringify(cameraPath).replace(/</g, '\\u003c') + ';'] : []),
     // 盒体效果的相机前提只按**该实例的活动帧窗口**取位姿：窗口外的相机运动与这一帧无关，
     // 拿整片相机轨去拒绝会误杀别的段落。window 为 null（没有相机轨）时整段前提校验跳过。
@@ -677,6 +690,7 @@ function bootstrap(
     '    window.__renderSdk.frame = f;',
     '    DOMAIN_MOUNT.sample(f / FPS);',
     '    var fk = Math.floor(f), paints = [];',
+    ...(shotExposure?.length ? ['    var sceneExposure = SHOT_EXPOSURE_AT(SHOT_EXPOSURE,f);'] : []),
     ...(cameraPath
       ? [
           '    var fractionalView = f !== fk && f >= 0 && f < DURATION;',
@@ -706,8 +720,12 @@ function bootstrap(
     '      if (FATAL) throw FATAL;',
     // 生产者先交位姿；依赖者才能按同一帧读取锁定机位。全部求值成功后才交给渲染适配器。
     cameraPath
-      ? '        if (o.threeApi) o.threeApi.lockView(sharedView, fractionalView); paints.push(o);'
-      : '        if (o.threeApi) o.threeApi.lockView(CAMERA_TRACK ? CAMERA_TRACK[fk] : undefined); paints.push(o);',
+      ? '        if (o.threeApi) o.threeApi.lockView(sharedView, fractionalView' +
+        (shotExposure?.length ? ', sceneExposure' : '') +
+        '); paints.push(o);'
+      : '        if (o.threeApi) o.threeApi.lockView(CAMERA_TRACK ? CAMERA_TRACK[fk] : undefined' +
+        (shotExposure?.length ? ', false, sceneExposure' : '') +
+        '); paints.push(o);',
     '      } catch (err) { drawFailure(o,f,err); } }',
     ...(subframe
       ? [
@@ -734,6 +752,11 @@ function bootstrap(
         ]),
     '      if (o.threeApi || o.pixiApi) {',
     '        o.renders = window.__renderSdk.renderCounts[o.inst.p] || 0;',
+    ...(shotExposure?.length
+      ? [
+          '        var adoptedExposure=o.threeApi && o.threeApi.sceneExposureWrite(); if(adoptedExposure && adoptedExposure.frame===f) console.info("__renderSdk:shot-exposure " + JSON.stringify({instance:o.inst.p,apply:"three-scene-composite",...adoptedExposure}));'
+        ]
+      : []),
     // DET-007 的观测通道：按实例标记绝对帧号，draws 与 renders 按页面累计
     ...(subframe
       ? [

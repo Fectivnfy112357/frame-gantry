@@ -181,6 +181,7 @@ export interface CompileOptions {
   /** 装配线的逐帧机位（尺度参照解出）。只走宿主注入，不进 RenderPlan（冻结契约不动）。 */
   cameraTrack?: Array<{ frame: number; position: number[]; target: number[]; fov: number; roll?: number }>
   cameraPath?: HostTemplateInput['cameraPath']
+  shotExposure?: HostTemplateInput['shotExposure']
   /** 装配镜声明的响应曲线解出的逐帧响应值（实例规范路径 → 绝对帧 → 值）；缺省无。 */
   responseTrack?: Record<string, Record<number, ResponseFrameValue>>
   solveRequirements?: SolverInterpretation['solveRequirements']
@@ -648,6 +649,7 @@ export async function compilePlan(
     preloadAssets,
     faults: opts.faults,
     ...(opts.cameraTrack ? { cameraTrack: opts.cameraTrack } : {}),
+    ...(opts.shotExposure ? { shotExposure: opts.shotExposure } : {}),
     ...(opts.cameraPath ? { cameraPath: opts.cameraPath } : {}),
     ...(responseTrack ? { responseTrack } : {}),
     ...(opts.solveRequirements?.length ? { solveRequirements: opts.solveRequirements } : {}),

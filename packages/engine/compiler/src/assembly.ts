@@ -1,3 +1,4 @@
+import { shotExposureIntents } from './shot-exposure.ts'
 import { exposureResponseSource } from './exposure-page.ts'
 import type { LocalMediaLayer } from './local-media.ts'
 import { refuseQuality, parseQuality, checkBudget, type ProjectQuality } from '@framegantry/schema'
@@ -935,6 +936,7 @@ export async function compileAssembly(
       ? hostPathTrack(doc.camera.plan, doc.camera.shots, preparedCameraPlan, resolved.plan.durationFrames)
       : undefined)
   const submittedPath = !shotTrack && hostCameraTrack ? cameraPlan : null
+  const shotExposure = shotExposureIntents(doc.camera?.shots ?? [])
   for (const { span } of requestedFocus) {
     const hasView = resolved.plan.components.some(
       (component) =>
@@ -996,6 +998,7 @@ export async function compileAssembly(
         atoms: interpreted.interpretation.atoms
       },
       ...(hostCameraTrack ? { cameraTrack: hostCameraTrack } : {}),
+      ...(shotExposure.length ? { shotExposure } : {}),
       ...(submittedPath ? { cameraPath: submittedPath } : {}),
       ...(responseTrack ? { responseTrack: responseTrack.byInstance } : {}),
       solveRequirements: interpreted.interpretation.solveRequirements,

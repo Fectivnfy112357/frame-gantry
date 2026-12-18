@@ -119,10 +119,8 @@ export const SRGB_TRANSFER_GLSL = [
 ].join('\n')
 
 export const TONE_MAP_V1_GLSL = [
-  'vec3 toneMapV1(vec3 c){',
-  '  vec3 x = max(c, vec3(0.0));',
-  '  float y = dot(x, vec3(' + COLOR_V1.luma.join(', ') + '));',
-  '  float d = 1.0 + y;',
+  'vec3 toneMapV1Positive(vec3 x, float y, float white){',
+  '  float d = white + y;',
   '  float l = y / d;',
   '  vec3 c1 = x / d;',
   '  float m = max(c1.r, max(c1.g, c1.b));',
@@ -131,6 +129,19 @@ export const TONE_MAP_V1_GLSL = [
   '    return l + (c1 - vec3(l)) * k;',
   '  }',
   '  return c1;',
+  '}',
+  'vec3 toneMapV1(vec3 c){',
+  '  vec3 x = max(c, vec3(0.0));',
+  '  float y = dot(x, vec3(' + COLOR_V1.luma.join(', ') + '));',
+  '  return toneMapV1Positive(x, y, 1.0);',
+  '}',
+  'vec3 toneMapV1SceneExposure(vec3 c, float gain){',
+  '  if (gain <= 1.0) return toneMapV1(gain == 1.0 ? c : c * gain);',
+  '  vec3 x = max(c, vec3(0.0));',
+  '  float y = dot(x, vec3(' + COLOR_V1.luma.join(', ') + '));',
+  // Dividing numerator and denominator by gain gives the same gain-before-tone
+  // operation without an overflowing HDR intermediate for large finite gains.
+  '  return (y == 0.0) ? vec3(0.0) : toneMapV1Positive(x, y, 1.0 / gain);',
   '}'
 ].join('\n')
 

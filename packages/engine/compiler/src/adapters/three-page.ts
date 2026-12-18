@@ -10,6 +10,7 @@ import { bindShader, type CustomShaderSpec } from './shader-bindings.ts'
 export type { ShaderUniformSource, CustomShaderSpec } from './shader-bindings.ts'
 import type { ThreeInstanceConfig } from './three.ts'
 import { createColorWrites, type ColorWritePoint } from '@framegantry/authoring/internal'
+import type { ShotExposureIntent } from '../shot-exposure.ts'
 import { COLOR_V1, SCENE_OUTPUT_GLSL, patchCustomToneMapping } from '../color/v1.ts'
 import { attachBoxEffects as attachBoxEffectsImpl, assertBoxEffectsCameraPoses } from './box-effects.ts'
 import type { BoxEffectSpec, CameraPose } from './box-effects.ts'
@@ -291,7 +292,7 @@ export interface ThreeAdapterApi {
   componentCamera: unknown
   ownsOpaqueUpload(): boolean
   onBeforePaintFromView(update: (view: PaintView) => void): void
-  lockView(track?: CameraPose, fractional?: boolean): void
+  lockView(track?: CameraPose, fractional?: boolean, exposure?: ShotExposureIntent): void
   renderer: unknown
   /** 受控材质：只接受已声明 token；未知 token 返回 null（不回落默认色） */
   /** 受控材质：颜色取 token，粗糙度/金属度取 material.*（组件不传数字） */
@@ -319,6 +320,7 @@ export interface ThreeAdapterApi {
    * 用调用计数会让「独立 seek 同一帧」与顺序渲染分叉（实测 seek frame120 与顺序帧不一致）。
    */
   render(frameIndex?: number, absolute?: number, fps?: number): void
+  sceneExposureWrite(): Readonly<ShotExposureIntent & { frame: number }> | undefined
   colorWrite(): Readonly<ColorWritePoint & { applied: boolean }> | undefined
   renderCameraWitness(frameIndex: number, absolute: number, fps: number): void
   provesCameraPaint(mesh: object, absolute: number): boolean
@@ -397,6 +399,7 @@ const COMPOSITE_FRAG = [
   'uniform sampler2D uDepth;',
   'uniform vec2 uTexel;',
   'uniform float uStrength;',
+  'uniform float uSceneExposureGain;',
   'uniform float uGrain;',
   'uniform float uVignette;',
   'uniform float uFrame;',
@@ -483,7 +486,7 @@ const COMPOSITE_FRAG = [
   // 编码后才按同一覆盖率预乘，交给浏览器的预乘画布。
   '  float alpha = uCaptureAlpha ? clamp(base.a,0.0,1.0) : 1.0;',
   '  if (alpha == 0.0) { gl_FragColor = vec4(0.0); return; }',
-  '  col = toneMapV1(col / alpha);',
+  '  col = toneMapV1SceneExposure(col / alpha, uSceneExposureGain);',
   '  col = linearToSrgbV1(col);',
   // 场景作用域调色：只作用在这一层编码后的值上（显示参考层在页面里，不经过这里）
   '  if (uLutOn > 0.5) col = lutSampleV1(col);',
@@ -740,6 +743,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       uCaptureAlpha: { value: cfg.captureAlpha === true },
       uTexel: { value: new THREE.Vector2(1 / cfg.width, 1 / cfg.height) },
       uStrength: { value: cfg.post.bloom.strength },
+      uSceneExposureGain: { value: 1 },
       uGrain: { value: cfg.post.grain },
       uVignette: { value: cfg.post.vignette },
       uFrame: { value: 0 },
@@ -849,6 +853,8 @@ export function installThreeRuntime(win: ThreeHostWindow): {
 
     let disposed = false
     let exposureFrame: ThreeOpaqueExposureFrame | undefined
+    let sceneExposure: ShotExposureIntent | undefined
+    let sceneExposureReceipt: Readonly<ShotExposureIntent & { frame: number }> | undefined
 
     // 后处理链的观测通道：只在建实例时写一行（真实渲染链路里「多趟是否生效」可被断言，
     // 不靠读源码猜）。不参与任何裁决。
@@ -985,7 +991,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         ensureLive()
         viewUpdates.add(update)
       },
-      lockView(track, fractional) {
+      lockView(track, fractional, exposure) {
         ensureLive()
         // Lock may repeat at the very same source second. An unsuccessful lock
         // or a not-yet-rendered view cannot vouch for the previous draw.
@@ -993,6 +999,10 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         cameraPaint = undefined
         exposureFrame = undefined
         gradeReceipt = undefined
+        sceneExposure = undefined
+        sceneExposureReceipt = undefined
+        if (exposure && exposure.gain !== 1 && !post)
+          throw new Error('E_SHOT_EXPOSURE_PASS: non-neutral gain requires the scene composite at ' + cfg.instancePath)
         if (track && fractional) for (const check of sampledVolumeChecks) check(track)
         camera.copy(componentCamera, false)
         if (track) {
@@ -1006,6 +1016,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         if (track?.depthOfField && !needsDepth)
           throw new Error('E_DOMAIN_CAMERA_FOCUS_PASS: no depth composite at ' + cfg.instancePath)
         finalView.publish()
+        sceneExposure = exposure
         focus = track?.depthOfField
       },
       renderer,
@@ -1358,12 +1369,18 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         )
       },
       colorWrite: () => gradeReceipt,
+      sceneExposureWrite: () => sceneExposureReceipt,
       render(f = 0, absolute = f, fps = Number.NaN) {
         gradeReceipt = undefined
+        sceneExposureReceipt = undefined
         exposureFrame = undefined
         cameraPaint = undefined
         ensureLive()
         finalView.read()
+        if (sceneExposure && !(absolute >= sceneExposure.from && absolute < sceneExposure.end))
+          throw new Error(
+            'E_SHOT_EXPOSURE_TIME: exposure does not belong to frame ' + absolute + ' at ' + cfg.instancePath
+          )
         const colorSample = colorWrites?.beginSample()
         try {
           // A repeated or fractional seek still starts a fresh attachment proof.
@@ -1391,6 +1408,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
           if (post) {
             try {
               compositeUniforms.uFrame!.value = f
+              compositeUniforms.uSceneExposureGain!.value = sceneExposure?.gain ?? 1
               compositeUniforms.uNear!.value = (camera as any).near
               compositeUniforms.uFar!.value = (camera as any).far
               const depth = focus ?? themeDepth
@@ -1417,6 +1435,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
           finalView.read()
           // WebGL may lose the context during a pass without throwing. Do not record that draw.
           ensureLive()
+          if (sceneExposure && post) sceneExposureReceipt = Object.freeze({ ...sceneExposure, frame: absolute })
           const receipt = colorSample?.report()[0]
           if (receipt?.applied) gradeReceipt = Object.freeze(receipt)
           sdk.renderCounts![cfg.instancePath] = (sdk.renderCounts![cfg.instancePath] ?? 0) + 1

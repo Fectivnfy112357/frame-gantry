@@ -455,6 +455,14 @@ describe('Installed package acceptance', () => {
     }
   )
 
+  test(
+    'Installed domains: shot exposure changes linear Three colour once and leaves the HUD unchanged',
+    { timeout: 120_000 },
+    async () => {
+      await verifyInstalledScene(projectRoot, 'shot-exposure-sdk.mjs', 105_000)
+    }
+  )
+
   test('Installed domains: declared shot focus changes actual near and far pixels', { timeout: 120_000 }, async () => {
     await verifyInstalledScene(projectRoot, 'camera-focus-sdk.mjs', 105_000)
   })
@@ -670,6 +678,8 @@ async function verifyInstalledScene(
     encoding: 'utf8',
     timeout
   })
+  if (fixture === 'shot-exposure-sdk.mjs' && process.env.FRAMEGANTRY_REQUIRE_HARDWARE_GPU === '1')
+    console.log(result.stdout.trim())
   assert.equal(
     result.status,
     0,
