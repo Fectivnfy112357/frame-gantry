@@ -332,11 +332,9 @@ test('精灵镜头只在挂载准备输入，乱序跳帧仍写出同一像素',
     )
   })
 })
-test('彗星退出可见区前逐帧等于全量重放，正序反序和冷定位均不重放', async () => {
+test('彗星按同一秒读取独立全量重放，正序反序和冷定位均不在组件内重放', async () => {
   const mod = await loadComponent('../../../components/shots/particle-storm/src/index.ts')
   withHostDocument(() => {
-    const { ctx, commits } = harness()
-    const el = {}
     const width = 64
     const height = 36
     let drawSteps = 0
@@ -348,43 +346,62 @@ test('彗星退出可见区前逐帧等于全量重放，正序反序和冷定�
         return game.simulateToFrame(...args)
       }
     }
-    const clock = (localFrame: number) => ({
-      fps: 24,
-      projectSeconds: (7 + localFrame) / 24,
-      instanceStartFrame: 7,
-      localFrame,
-      validFrames: 120
-    })
-    mod.mount(el, {
-      pixi: ctx.pixi,
-      raster: RASTER,
-      dom: ctx.dom,
-      slots: {},
-      rect: null,
-      composition: { width, height },
-      instanceSeed: 4,
-      clock: clock(0),
-      primitives
-    })
-    const referencePixels = (n: number) => {
+    const make = (fps: number) => {
+      const { ctx, commits } = harness()
+      const el = {}
+      const clock = (seconds: number) => ({
+        fps,
+        projectSeconds: 1 + seconds,
+        instanceStartFrame: fps,
+        localFrame: seconds * fps,
+        validFrames: fps * 5
+      })
+      mod.mount(el, {
+        pixi: ctx.pixi,
+        raster: RASTER,
+        dom: ctx.dom,
+        slots: {},
+        rect: null,
+        composition: { width, height },
+        instanceSeed: 4,
+        clock: clock(0),
+        primitives
+      })
+      return (seconds: number) => {
+        mod.drawAt({ el, clock: clock(seconds), primitives })
+        const data = new Uint32Array(new Uint8Array(commits.at(-1)!.data).buffer)
+        return Array.from(data).flatMap((pixel, index) => (pixel === data[0] ? [] : [index]))
+      }
+    }
+    const referencePixels = (referenceTick: number) => {
+      // Independent step replay. Record adjacent states then interpolate the
+      // position before rounding; do not reproduce the production closed form.
+      const whole = Math.floor(referenceTick)
       let x = width / 2
       let y = height / 2
       let vy = 0
-      for (let i = 0; i < n; i++) {
+      for (let i = 0; i < whole; i++) {
         x += 3
         y += vy
         vy += 0.2
       }
+      const fraction = referenceTick - whole
+      const lerp = (a: number, b: number) => (1 - fraction) * a + fraction * b
+      const rx = Math.round(lerp(x, x + 3))
+      const ry = Math.round(lerp(y, y + vy))
       const result = []
-      for (let py = Math.round(y); py < Math.min(height, Math.round(y) + 6); py++)
-        for (let px = Math.round(x); px < Math.min(width, Math.round(x) + 6); px++) result.push(py * width + px)
+      for (let py = ry; py < Math.min(height, ry + 6); py++)
+        for (let px = rx; px < Math.min(width, rx + 6); px++) result.push(py * width + px)
       return result
     }
-    for (const frame of [11, 0, 1, 2.5, 5, 10, 80, 3, 2.5, 11]) {
-      mod.drawAt({ el, clock: clock(frame), primitives })
-      const data = new Uint32Array(new Uint8Array(commits.at(-1)!.data).buffer)
-      const visible = Array.from(data).flatMap((pixel, index) => (pixel === data[0] ? [] : [index]))
-      assert.deepEqual(visible, referencePixels(Math.floor(frame)), 'frame ' + frame)
+    assert.notDeepEqual(referencePixels(2.5), referencePixels(2), 'subframe is not a held integer sample')
+    const ascending = [0, 1, 2.5, 3, 5, 10, 11, 80]
+    const reverseAndRevisit = [11, 0, 1, 2.5, 5, 10, 80, 3, 2.5, 11]
+    for (const fps of [24, 30, 60, 120]) {
+      const sequential = make(fps)
+      const seek = make(fps)
+      for (const tick of ascending) assert.deepEqual(sequential(tick / 24), referencePixels(tick), fps + ' ' + tick)
+      for (const tick of reverseAndRevisit) assert.deepEqual(seek(tick / 24), referencePixels(tick), fps + ' ' + tick)
     }
     assert.equal(drawSteps, 0, 'draw must not replay simulation from the beginning')
   })
