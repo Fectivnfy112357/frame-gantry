@@ -287,8 +287,9 @@ test('上下文丢失或主阶段附件不完整时明确拒绝，修复后另�
       })
     })
     const api = installThreeRuntime(win as never).create({ appendChild() {} }, { ...cfg(), width })
-    assert.equal(THREE.calls.targets[0]!.w, width)
+    assert.equal(THREE.calls.targets.length, 0)
     assert.throws(() => api.render(0), { code: 'E_GRAPHICS_FRAMEBUFFER' })
+    assert.equal(THREE.calls.targets[0]!.w, width)
     assert.equal(THREE.calls.setRenderTarget.at(-1), null)
     complete = true
     api.render(1)
@@ -304,10 +305,12 @@ test('按效果需求分配主视角深度，景深和接触遮蔽共享一份�
     for (const occlusion of [0, 0.5])
       for (const dof of [null, { aperture: 0.1, focus: 8, range: 2 }]) {
         const { win, THREE } = fakeWindow()
-        installThreeRuntime(win as never).create(
+        const api = installThreeRuntime(win as never).create(
           { appendChild() {} },
           { ...cfg(), post: { ...cfg().post, enabled, dof, occlusion } }
         )
+        assert.equal(THREE.calls.targets.length, 0)
+        api.render()
         const depths = THREE.calls.targets.filter((t) => (t.o as { depthTexture?: unknown })?.depthTexture)
         assert.equal(depths.length, enabled && (occlusion > 0 || !!dof) ? 1 : 0)
         if (!enabled) assert.equal(THREE.calls.targets.length, 0)
@@ -481,6 +484,7 @@ test('资源释放失败继续销毁其它目标，释放后不能重新绘制',
     if (++released === 1) throw Error('dispose')
   }
   const api = installThreeRuntime(win as never).create({ appendChild() {} }, cfg())
+  api.render(0)
   api.dispose()
   api.dispose()
   assert.equal(released, 3)
@@ -492,7 +496,9 @@ test('资源释放失败继续销毁其它目标，释放后不能重新绘制',
 test('UT-THREE-09 景深档：未登记不建深度纹理，登记后建深度纹理且 post(dof) 返回登记值', () => {
   const plain = fakeWindow()
   const rtPlain = installThreeRuntime(plain.win as never)
-  rtPlain.create({ appendChild() {} } as never, cfg())
+  const plainApi = rtPlain.create({ appendChild() {} } as never, cfg())
+  assert.equal(plain.THREE.calls.targets.length, 0)
+  plainApi.render()
   const firstPlain = plain.THREE.calls.targets[0] as { o: unknown }
   assert.equal(firstPlain.o, undefined, 'default tier must not allocate a depth texture')
 
@@ -502,6 +508,8 @@ test('UT-THREE-09 景深档：未登记不建深度纹理，登记后建深度�
     ...cfg(),
     post: { ...cfg().post, dof: { aperture: 0.7, focus: 5, range: 2 } }
   })
+  assert.equal(withDof.THREE.calls.targets.length, 0)
+  api.render()
   const firstDof = withDof.THREE.calls.targets[0] as { o: { depthTexture?: unknown } }
   assert.ok(firstDof.o && firstDof.o.depthTexture, 'dof tier allocates a depth texture')
   assert.deepEqual(api.post('dof'), { aperture: 0.7, focus: 5, range: 2 })
@@ -523,9 +531,10 @@ test('关泛光时仅保留主目标和合成，深度只按实际使用分配�
         }
       }
     )
+    assert.equal(THREE.calls.targets.length, 0)
+    api.render(0)
     assert.equal(THREE.calls.targets.length, 1)
     assert.equal(!!(THREE.calls.targets[0]!.o as any)?.depthTexture, !!occlusion)
-    api.render(0)
     assert.deepEqual(api.post('pipeline'), { passes: 2, dof: 0, enabled: 1 })
     assert.equal(THREE.calls.render, 2)
     ;(api.renderer as any).render = () => {
@@ -682,4 +691,58 @@ test('主画面多采样同时核对深度和颜色能力，场景共享几何�
   api.dispose()
   api.dispose()
   assert.equal(released, 2)
+})
+
+test('后处理目标按实际帧惰性分配，尺寸独立，重复定位复用本实例目标', () => {
+  const { win, THREE } = fakeWindow()
+  const rt = installThreeRuntime(win as never)
+  const left = rt.create({ appendChild() {} }, { ...cfg(), instancePath: '/left', width: 15, height: 11 })
+  const right = rt.create({ appendChild() {} }, { ...cfg(), instancePath: '/right', width: 29, height: 17 })
+  const dropped: unknown[] = []
+  THREE.WebGLRenderTarget.prototype.dispose = function () {
+    dropped.push(this)
+  }
+  assert.equal(THREE.calls.targets.length, 0)
+  left.render(3.25, 6.25, 30)
+  const [main, bloomA, bloomB] = THREE.calls.setRenderTarget
+  assert.deepEqual(THREE.calls.setRenderTarget, [main, bloomA, bloomB, bloomA, null])
+  assert.deepEqual(
+    THREE.calls.targets.map(({ w, h }) => [w, h]),
+    [
+      [15, 11],
+      [7, 5],
+      [7, 5]
+    ]
+  )
+  right.render(0)
+  const [otherMain, otherA, otherB] = THREE.calls.setRenderTarget.slice(5)
+  assert.notEqual(otherMain, main)
+  assert.deepEqual(
+    THREE.calls.targets.slice(3).map(({ w, h }) => [w, h]),
+    [
+      [29, 17],
+      [14, 8],
+      [14, 8]
+    ]
+  )
+  left.dispose()
+  assert.deepEqual(new Set(dropped), new Set([main, bloomA, bloomB]))
+  right.render(3.25, 6.25, 30)
+  right.render(3.25, 6.25, 30)
+  assert.deepEqual(THREE.calls.setRenderTarget.slice(-10), [
+    otherMain,
+    otherA,
+    otherB,
+    otherA,
+    null,
+    otherMain,
+    otherA,
+    otherB,
+    otherA,
+    null
+  ])
+  assert.equal(THREE.calls.targets.length, 6)
+  right.dispose()
+  assert.equal(new Set(dropped).size, 6)
+  assert.equal(dropped.length, 6)
 })

@@ -149,12 +149,15 @@ export function createChannelLedger() {
   }
   function beginFrame(next: number) {
     if (!Number.isSafeInteger(next) || next < 0) reject('host', '', 'invalid frame')
+    frame = undefined
+    done.clear()
+    const expired: Entry[] = []
     for (const entry of live.values()) {
-      if (entry.configuration.lifetime === 'frame') disposeResource(entry)
+      if (entry.configuration.lifetime === 'frame') expired.push(entry)
       delete entry.frame
     }
+    disposeEntries(expired)
     frame = next
-    done.clear()
   }
   function draw(order: ChannelOrder) {
     if (
@@ -176,19 +179,32 @@ export function createChannelLedger() {
     }
     done.add(order)
   }
+  function disposeEntries(entries: readonly Entry[]) {
+    const errors: unknown[] = []
+    for (const entry of entries)
+      try {
+        disposeResource(entry)
+      } catch (error) {
+        errors.push(error)
+      }
+    if (errors.length === 1) throw errors[0]
+    if (errors.length) throw new AggregateError(errors, 'channel resource disposal failed')
+  }
   function release(reader: string) {
+    const released: Entry[] = []
     for (const entry of live.values()) {
       if (!entry.readers.delete(reader) || entry.readers.size) continue
       live.delete(entry.id)
-      disposeResource(entry)
+      released.push(entry)
     }
+    disposeEntries(released)
   }
   function dispose() {
     const entries = [...live.values()]
     live.clear()
-    for (const entry of entries) disposeResource(entry)
     frame = undefined
     done.clear()
+    disposeEntries(entries)
   }
   return {
     register,

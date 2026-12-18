@@ -1,4 +1,5 @@
 import { entityData, type EntityGroup } from './entity-data.ts'
+import { bindPostTargets } from './post-targets.ts'
 import { reflectionPasses, type ReflectionSpec } from './planar-reflection.ts'
 import { assertGraphicsContext, reportGraphics, cleanup } from './graphics.ts'
 import { adoptedView } from './adopted-view.ts'
@@ -640,16 +641,9 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       const o = extra ?? hdrOptions
       return o === undefined ? new THREE.WebGLRenderTarget(w, h) : new THREE.WebGLRenderTarget(w, h, o)
     }
-    const target = !cfg.post.enabled
-      ? null
-      : needsDepth
-        ? rt(cfg.width, cfg.height, {
-            ...(hdrOptions ?? {}),
-            depthTexture: new THREE.DepthTexture(cfg.width, cfg.height)
-          })
-        : rt(cfg.width, cfg.height)
-    const bloomA = bloom ? rt(halfW, halfH) : null
-    const bloomB = bloom ? rt(halfW, halfH) : null
+    let multisampleCount = 0
+    // Non-owning pointer for a direct draw witness; the ledger retains the output.
+    let activePostScene: any
     const quadCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
     const quadGeo = cfg.post.enabled ? new THREE.PlaneGeometry(2, 2) : null
 
@@ -670,12 +664,12 @@ export function installThreeRuntime(win: ThreeHostWindow): {
 
     // 趟 1：亮度提取（半分辨率，阈值取 post.bloom.threshold）
     const brightUniforms: Record<string, { value: unknown }> = {
-      uScene: { value: target?.texture },
+      uScene: { value: null },
       uThreshold: { value: cfg.post.bloom.threshold }
     }
     // 趟 2/3：横向与纵向模糊共用一份材质，只换 uDir 与输入 target
     const blurUniforms: Record<string, { value: unknown }> = {
-      uScene: { value: bloomA?.texture },
+      uScene: { value: null },
       uDir: { value: new THREE.Vector2(0, 0) }
     }
     // 场景作用域调色：LUT 作为数据纹理（不做色彩空间转换），缺省 1×1 占位 + uLutOn=0
@@ -711,9 +705,9 @@ export function installThreeRuntime(win: ThreeHostWindow): {
     }
     // 趟 4：合成（泛光 + 可选景深 + 暗角 + 颗粒 + 映射/编码 + 可选场景调色）
     const compositeUniforms: Record<string, { value: unknown }> = {
-      uScene: { value: target?.texture },
-      uBloom: { value: bloomA?.texture },
-      uDepth: { value: needsDepth ? target.depthTexture : target?.texture },
+      uScene: { value: null },
+      uBloom: { value: null },
+      uDepth: { value: null },
       uOcclusion: { value: occlusion },
       uCaptureAlpha: { value: cfg.captureAlpha === true },
       uTexel: { value: new THREE.Vector2(1 / cfg.width, 1 / cfg.height) },
@@ -750,6 +744,48 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         checked.add(output)
       }
     }
+
+    const post = cfg.post.enabled
+      ? bindPostTargets<any>({
+          instance: cfg.instancePath,
+          size: { width: cfg.width, height: cfg.height },
+          ...(bloom ? { bloomSize: { width: halfW, height: halfH } } : {}),
+          needsDepth,
+          allocate({ width, height }, depth) {
+            if (!depth) return rt(width, height)
+            const attachment = new THREE.DepthTexture(width, height)
+            try {
+              return rt(width, height, { ...(hdrOptions ?? {}), depthTexture: attachment })
+            } catch (error) {
+              ;(attachment as { dispose(): void }).dispose()
+              throw error
+            }
+          },
+          drawScene(target) {
+            activePostScene = target
+            try {
+              if (multisampleCount) target.samples = multisampleCount
+              selectTarget(target, 'main')
+              renderer.render(scene, finalView.read())
+            } finally {
+              activePostScene = undefined
+            }
+          },
+          drawBloom(source, { a, b }) {
+            brightUniforms.uScene!.value = source.texture
+            selectTarget(a, 'bloom-a')
+            renderer.render(brightScene, quadCamera)
+            blurUniforms.uScene!.value = a.texture
+            ;(blurUniforms.uDir!.value as { set(x: number, y: number): void }).set(halfTexel.x, 0)
+            selectTarget(b, 'bloom-b')
+            renderer.render(blurScene, quadCamera)
+            blurUniforms.uScene!.value = b.texture
+            ;(blurUniforms.uDir!.value as { set(x: number, y: number): void }).set(0, halfTexel.y)
+            selectTarget(a, 'bloom-a')
+            renderer.render(blurScene, quadCamera)
+          }
+        })
+      : null
 
     let disposed = false
     let exposureFrame: ThreeOpaqueExposureFrame | undefined
@@ -1017,17 +1053,17 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         ensureLive()
         // 主颜色附件和深度附件必须支持同一采样数。设备不支持时不能让驱动自行降档。
         if (
-          !target ||
+          !post ||
           !gl ||
           !Number.isInteger(samples) ||
           samples < 2 ||
-          target.samples ||
+          multisampleCount ||
           ![gl.RGBA16F, gl.DEPTH_COMPONENT24].every((format) =>
             gl.getInternalformatParameter(gl.RENDERBUFFER, format, gl.SAMPLES)?.includes(samples)
           )
         )
           throw Object.assign(Error('E_SCENE_MSAA: ' + samples), { code: 'E_SCENE_MSAA' })
-        target.samples = samples
+        multisampleCount = samples
         win.console.info('__renderSdk:msaa ' + JSON.stringify({ instance: cfg.instancePath, samples }))
       },
       light(kind) {
@@ -1272,33 +1308,19 @@ export function installThreeRuntime(win: ThreeHostWindow): {
           finalView.read()
           ensureLive()
           frame.finish('reflection-rendered')
-          if (cfg.post.enabled) {
+          if (post) {
             try {
               compositeUniforms.uFrame!.value = f
               compositeUniforms.uNear!.value = (camera as any).near
               compositeUniforms.uFar!.value = (camera as any).far
-              // 趟 0：场景 → 场景 target（全分辨率）
-              selectTarget(target, 'main')
-              renderer.render(scene, finalView.read())
-              if (bloom) {
-                // 趟 1：亮度提取（全分辨率 → 半分辨率 A）
-                selectTarget(bloomA, 'bloom-a')
-                renderer.render(brightScene, quadCamera)
-                // 趟 2：横向模糊（A → B）
-                blurUniforms.uScene!.value = bloomA.texture
-                ;(blurUniforms.uDir!.value as { set(x: number, y: number): void }).set(halfTexel.x, 0)
-                selectTarget(bloomB, 'bloom-b')
-                renderer.render(blurScene, quadCamera)
-                // 趟 3：纵向模糊（B → A）
-                blurUniforms.uScene!.value = bloomB.texture
-                ;(blurUniforms.uDir!.value as { set(x: number, y: number): void }).set(0, halfTexel.y)
-                selectTarget(bloomA, 'bloom-a')
-                renderer.render(blurScene, quadCamera)
-              }
+              const output = post.draw()
+              compositeUniforms.uScene!.value = output.scene.texture
+              compositeUniforms.uDepth!.value = needsDepth ? output.scene.depthTexture : output.scene.texture
+              compositeUniforms.uBloom!.value = output.bloom?.texture
             } finally {
               renderer.setRenderTarget(null)
             }
-            // 趟 4：合成 → 屏幕（屏幕永远是最后一次目标）
+            // 合成到屏幕：屏幕永远是最后一次目标。
             renderer.render(compositeScene, quadCamera)
           } else {
             renderer.setRenderTarget(null)
@@ -1451,11 +1473,11 @@ export function installThreeRuntime(win: ThreeHostWindow): {
             // Do not trust a material flag or geometry name as a fragment-order proof.
             qualifying &&=
               ++sheets === 1 &&
-              target !== null &&
-              rt === target &&
+              !!activePostScene &&
+              rt === activePostScene &&
               args[0] === camera &&
               args[1] === scene &&
-              target.texture?.type === THREE.HalfFloatType &&
+              activePostScene.texture?.type === THREE.HalfFloatType &&
               material.isMeshStandardMaterial === true &&
               material.isMeshPhysicalMaterial !== true &&
               material.onBeforeCompile === THREE.Material?.prototype.onBeforeCompile &&
@@ -1597,9 +1619,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
           ...exclusive,
           mirrors,
           entities,
-          target,
-          bloomA,
-          bloomB,
+          post,
           lutTexture,
           quadGeo,
           renderer,
