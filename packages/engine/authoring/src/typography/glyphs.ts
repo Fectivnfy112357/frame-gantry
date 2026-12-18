@@ -262,14 +262,19 @@ export function readGlyphOutlines(font: FontAsset, run: GlyphRun, tolerance: num
     glyphs.map(({ gid, transform }): GlyphOutline => {
       if (!Number.isInteger(gid) || gid <= 0 || gid >= face.numGlyphs)
         reject('glyph index outside the selected font: ' + gid)
-      const key =
-        cache && transform.every(Number.isFinite)
-          ? JSON.stringify([gid, tolerance, ...transform].map((value) => (Object.is(value, -0) ? '-0' : value)))
-          : undefined
+      if (transform.length !== 6 || ![...transform].every(Number.isFinite))
+        reject('glyph ' + gid + ': non-finite or incomplete transform')
+      const key = cache
+        ? JSON.stringify([gid, tolerance, ...transform].map((value) => (Object.is(value, -0) ? '-0' : value)))
+        : undefined
       const reused = key === undefined ? undefined : cache?.outlines.get(key)
       if (reused) return copyOutline(reused.value)
       const [xx, yx, xy, yy, tx, ty] = transform
-      const point = (x: number, y: number): Point => [xx * x + xy * y + tx, yx * x + yy * y + ty]
+      const point = (x: number, y: number): Point => {
+        const placed: Point = [xx * x + xy * y + tx, yx * x + yy * y + ty]
+        if (!placed.every(Number.isFinite)) reject('glyph ' + gid + ': contour point is not representable')
+        return placed
+      }
       const contours: GlyphOutline['contours'] = []
       let points: Point[] = []
       function curve(control: Point[], nesting = 0) {
@@ -319,12 +324,18 @@ export function readGlyphOutlines(font: FontAsset, run: GlyphRun, tolerance: num
             const last = points.at(-1)
             if (points[0] && last?.[0] === points[0][0] && last[1] === points[0][1]) points.pop()
             let area = 0
-            for (let i = 0; i < points.length; i++) {
-              const p = points[i]!,
-                next = points[(i + 1) % points.length]!
-              area += p[0] * next[1] - next[0] * p[1]
+            const origin = points[0]
+            if (origin) {
+              // Translation must not change the winding; local products also
+              // avoid subtracting two nearly equal world-coordinate products.
+              for (let i = 1; i + 1 < points.length; i++) {
+                const p = points[i]!,
+                  next = points[i + 1]!
+                area += (p[0] - origin[0]) * (next[1] - origin[1]) - (next[0] - origin[0]) * (p[1] - origin[1])
+              }
             }
-            if (points.length >= 3 && area !== 0 && Number.isFinite(area))
+            if (!Number.isFinite(area)) reject('glyph ' + gid + ': contour winding is not representable')
+            if (points.length >= 3 && area !== 0)
               contours.push({ points, closed: true, orientation: area > 0 ? 1 : -1 })
             points = []
             break
@@ -332,6 +343,7 @@ export function readGlyphOutlines(font: FontAsset, run: GlyphRun, tolerance: num
         }
       }
       if (points.length) reject('unterminated outline for glyph ' + gid)
+      if (commands.length && !contours.length) reject('glyph ' + gid + ': no representable contour in design space')
       const result: GlyphOutline = { gid, fillRule: 'nonzero', units: 'design', contours }
       if (cache && key !== undefined) {
         const cost = contours.reduce((n, ring) => n + ring.points.length, 16)

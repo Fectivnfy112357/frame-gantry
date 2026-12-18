@@ -3,14 +3,14 @@ import { filledBands, filledSpanAt } from './filled-area.ts'
 
 type Point = readonly [number, number]
 type Ring = readonly Point[]
-/** Actual coverage input consumed by the target sampler; no rasterizer or
- * origin discriminator is needed to sample an accepted mask. */
+/** Coverage can drive point placement, but it never supplies a vector boundary. */
 type CoverageSamples = {
   width: number
   height: number
   scale: number
   origin: Point
   samples: Uint8Array
+  source: 'outline-rasterized' | 'measured'
   errorNote: string
 }
 type Affine = readonly [number, number, number, number, number, number]
@@ -93,21 +93,32 @@ function choose(by: Region): Prepared {
       }
     }
     case 'coverage': {
-      const { width, height, scale, origin, samples, errorNote } = by.mask
+      const { width, height, scale, origin, samples, source, errorNote } = by.mask
       if (
+        !Number.isSafeInteger(width) ||
+        !Number.isSafeInteger(height) ||
         !Number.isSafeInteger(width * height) ||
         width <= 0 ||
         height <= 0 ||
+        !(samples instanceof Uint8Array) ||
         samples.length !== width * height ||
+        (source !== 'measured' && source !== 'outline-rasterized') ||
         !Number.isFinite(scale) ||
         scale <= 0 ||
-        !origin.every(Number.isFinite) ||
+        !Array.isArray(origin) ||
+        origin.length !== 2 ||
+        ![...origin].every(Number.isFinite) ||
+        typeof errorNote !== 'string' ||
         !errorNote.trim()
       )
-        bad('coverage needs samples, scale and error information')
+        bad('coverage needs byte samples, scale, provenance and error information')
       const [x, y] = origin
-      const w = width / scale,
-        h = height / scale
+      if (
+        !(x + width / scale > x) ||
+        !(y + height / scale > y) ||
+        ![x + width / scale, y + height / scale].every(Number.isFinite)
+      )
+        bad('coverage grid cannot be represented in target units')
       let total = 0
       const cells: Array<{ start: number; end: number; i: number }> = []
       for (const [i, alpha] of samples.entries()) {
@@ -120,12 +131,8 @@ function choose(by: Region): Prepared {
       return {
         measure: area,
         area,
-        boundary: [
-          [x, y],
-          [x + w, y],
-          [x + w, y + h],
-          [x, y + h]
-        ],
+        // The rectangular image extent is not an authored contour.
+        boundary: [],
         holes: [],
         read(u, v) {
           const target = u * total

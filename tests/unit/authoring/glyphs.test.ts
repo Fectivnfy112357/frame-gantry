@@ -102,6 +102,29 @@ test('真实字形轮廓保留内孔方向，并绑定排版时的同一份字�
   assert.throws(() => readGlyphOutlines({ ...font, id: 'another-face' }, run, 0.1), /E_AUTHORING_OUTLINE_MISSING/)
 })
 
+test('placed outline winding survives translation and unrepresentable geometry is rejected with the glyph index', () => {
+  const run = shapeGlyphRun({ font, text: 'A', fontSize: 32 })
+  const precise = readGlyphOutlines(font, run, 0.1)
+  const glyph = run.lines[0]!.glyphs[0]!
+  const [xx, yx, xy, yy] = glyph.transform
+  glyph.transform = [xx, yx, xy, yy, 2 ** 40, -(2 ** 40)]
+  const translated = readGlyphOutlines(font, run, 0.1)
+  assert.deepEqual(
+    translated[0]!.contours.map((ring) => ring.orientation),
+    precise[0]!.contours.map((ring) => ring.orientation)
+  )
+  glyph.transform = [xx, yx, xy, yy, Infinity, 0]
+  assert.throws(() => readGlyphOutlines(font, run, 0.1), {
+    code: 'E_AUTHORING_OUTLINE_MISSING',
+    message: /glyph 1.*transform/
+  })
+  glyph.transform = [xx, yx, xy, yy, Number.MAX_VALUE, Number.MAX_VALUE]
+  assert.throws(() => readGlyphOutlines(font, run, 0.1), {
+    code: 'E_AUTHORING_OUTLINE_MISSING',
+    message: /glyph 1.*contour/
+  })
+})
+
 test('placed glyph geometry is detached and a changed placement or font bytes cannot reuse stale coverage', () => {
   const fixture = { ...font, data: Uint8Array.from(font.data) }
   const run = shapeGlyphRun({ font: fixture, text: 'A', fontSize: 32 })

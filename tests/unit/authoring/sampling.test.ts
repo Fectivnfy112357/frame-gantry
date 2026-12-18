@@ -97,6 +97,26 @@ test('能以同一接口采样带孔轮廓与带误差说明的覆盖，仅使�
   assert.equal(r.points.length, 1)
   assert.equal(r.regions[0]?.area, 0.5)
   assert.ok(r.points[0]!.x > 100.5 && r.points[0]!.x < 101)
+  assert.deepEqual(r.regions[0]?.boundary, [], 'coverage extent cannot masquerade as a vector boundary')
+  assert.equal(r.regions[0]?.outline, undefined)
+  assert.throws(
+    () =>
+      sampleTargets({
+        ...common,
+        count: 1,
+        regions: [{ id: 'mask', kind: 'coverage', mask: { ...pixel, errorNote: '' } }]
+      }),
+    /E_DOMAIN_2D_SAMPLE_INPUT/
+  )
+  assert.throws(
+    () =>
+      sampleTargets({
+        ...common,
+        count: 1,
+        regions: [{ id: 'mask', kind: 'coverage', mask: { ...pixel, width: 0.5, height: 8 } }]
+      }),
+    /E_DOMAIN_2D_SAMPLE_INPUT/
+  )
 })
 
 test('同一采样器复用图形轮廓、剪纸孔洞和字体形状，未声明的叠字不参与分配', () => {
