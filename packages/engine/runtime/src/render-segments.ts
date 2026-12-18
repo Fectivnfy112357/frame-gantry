@@ -61,6 +61,7 @@ import {
   type VehicleCaptureClock
 } from '@framegantry/compiler'
 import {
+  liveVehicleCheckpoints,
   vehicleCapturePage,
   vehiclePrefixIdentity,
   vehicleReceiptsIn,
@@ -432,16 +433,17 @@ async function renderSegmented(
   const vehicles = useCheckpoints ? plan.components.filter(({ id }) => id === 'shot.game-race') : []
   if (sourceClock && !useCheckpoints)
     throw new Error('E_DOMAIN_VEHICLE_CAPTURE: independent clock needs contiguous capture segments from frame zero')
-  const checkpoints = new Map<string, VehicleRenderCheckpoint>()
+  const checkpoints = liveVehicleCheckpoints(vehicles)
   const continuation = opts.resume
     ? vehicleContinuation(opts.outDir, plan, artifact, credentialDigest, sourceClock)
     : undefined
   const contactDigest = (batch: NonNullable<ReturnType<typeof vehicleReceiptsIn>>) =>
     digestOf(encodeCheckpointJson(batch.map(({ checkpoint, contacts }) => [checkpoint.owner, contacts])))
-  const adopt = (batch: NonNullable<ReturnType<typeof vehicleReceiptsIn>>) => {
-    for (const { checkpoint } of batch) checkpoints.set(checkpoint.owner.instancePath, checkpoint)
+  const adopt = (batch: NonNullable<ReturnType<typeof vehicleReceiptsIn>>, nextFrame: number) => {
+    for (const { checkpoint } of batch) checkpoints.adopt(checkpoint, nextFrame)
   }
   for (const seg of segments) {
+    checkpoints.advance(seg.start)
     const owners = vehicles
       .filter(({ startFrame, endFrame }) => startFrame <= seg.end && endFrame > seg.start)
       .map(({ instancePath, startFrame, endFrame }) => {
@@ -574,7 +576,7 @@ async function renderSegmented(
             ...(layerPlan ? { layer: reusedLayers } : {})
           })
           // An incomplete batch cannot replace even one owner's prefix.
-          if (usableReceipt) adopt(usableReceipt)
+          if (usableReceipt) adopt(usableReceipt, seg.end + 1)
           logs.push(text)
           continue
         }
@@ -681,7 +683,7 @@ async function renderSegmented(
     )
     renameSync(tempMeta, metaPath)
     if (preparedVehicle && continuation && result.progressObserved && result.killed === null && result.exitCode === 0) {
-      adopt(preparedVehicle)
+      adopt(preparedVehicle, seg.end + 1)
       for (const { checkpoint, adopted } of preparedVehicle) {
         const owner = owners.find(({ instancePath }) => instancePath === checkpoint.owner.instancePath)!
         continuation.seal(owner, checkpoint, result.renderLog.text!, adopted)

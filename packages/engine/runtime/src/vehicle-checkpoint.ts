@@ -31,6 +31,29 @@ export interface VehicleRenderCheckpoint {
   }
 }
 
+/** In-process carry only. Durable receipts own the raw view ancestry. */
+export function liveVehicleCheckpoints(owners: readonly { instancePath: string; endFrame: number }[]) {
+  const ends = new Map(owners.map(({ instancePath, endFrame }) => [instancePath, endFrame]))
+  const live = new Map<string, VehicleRenderCheckpoint>()
+  const active = (id: string, frame: number) => (ends.get(id) ?? -1) > frame
+  return {
+    advance(frame: number) {
+      for (const id of live.keys()) if (!active(id, frame)) live.delete(id)
+    },
+    get(id: string) {
+      return live.get(id)
+    },
+    adopt(checkpoint: VehicleRenderCheckpoint, nextFrame: number) {
+      const {
+        owner,
+        state: { viewTrace: _viewTrace, ...state }
+      } = checkpoint
+      if (active(owner.instancePath, nextFrame)) live.set(owner.instancePath, { owner, state })
+      else live.delete(owner.instancePath)
+    }
+  }
+}
+
 export function vehiclePrefixIdentity(state: VehicleRenderCheckpoint['state'] | undefined): string | undefined {
   if (
     !state ||

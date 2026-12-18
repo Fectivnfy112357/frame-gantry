@@ -6,7 +6,11 @@ import { dirname, join } from 'node:path'
 import { encodeCheckpointJson } from '../../packages/engine/authoring/src/levels.ts'
 import { sha256Hex, type BuildArtifact } from '@framegantry/schema'
 import { appendSourceEvents, EMPTY_SOURCE_EVENTS } from '@framegantry/det'
-import { vehicleCapturePage, vehicleReceiptsIn } from '../../packages/engine/runtime/src/vehicle-checkpoint.ts'
+import {
+  liveVehicleCheckpoints,
+  vehicleCapturePage,
+  vehicleReceiptsIn
+} from '../../packages/engine/runtime/src/vehicle-checkpoint.ts'
 
 import { readVehicleCaptureClock } from '../../packages/engine/compiler/src/vehicle-capture.ts'
 
@@ -22,6 +26,28 @@ const checkpoint = {
     contactPrefix: EMPTY_SOURCE_EVENTS
   }
 }
+test('segmented carry releases ended owners but does not mutate the durable trace', () => {
+  const live = liveVehicleCheckpoints([
+    { instancePath: 'race', endFrame: 24 },
+    { instancePath: 'other-race', endFrame: 48 }
+  ])
+  const trace = { from: 0, data: 'separate durable trace' }
+  const first = { ...checkpoint, state: { ...checkpoint.state, viewTrace: trace } }
+  const other = { ...first, owner: { ...first.owner, instancePath: 'other-race' } }
+  live.adopt(first, 16)
+  live.adopt(other, 16)
+  live.advance(16)
+  assert.deepEqual(live.get('race'), checkpoint)
+  assert.strictEqual(first.state.viewTrace, trace)
+  live.advance(24)
+  assert.equal(live.get('race'), undefined)
+  live.adopt(first, 24)
+  assert.equal(live.get('race'), undefined)
+  assert.deepEqual(live.get('other-race'), { ...checkpoint, owner: other.owner })
+  live.adopt(other, 48)
+  assert.equal(live.get('other-race'), undefined)
+})
+
 const previous = { ...checkpoint, state: { ...checkpoint.state, nextFrame: 7, sourceStep: 6 } }
 const record = {
   nonce,
